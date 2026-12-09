@@ -1429,7 +1429,7 @@
 		<!-- Section Codes TVA (Story tva1-1b, #394) — Administrateur seul : contrairement à la
 		     carte des taux, elle n'est pas montrée aux autres rôles (C-1-14). -->
 		{#if isAdmin}
-			<section class="rounded-lg border border-border bg-white p-6 shadow-sm">
+			<section class="rounded-lg border border-border bg-surface p-6 shadow-sm">
 				<div class="flex items-center justify-between">
 					<h2 class="text-lg font-semibold">{msg('vat-codes-title', 'Codes TVA')}</h2>
 					<Button variant="outline" size="sm" href="/settings/vat-codes" data-testid="settings-vat-codes-manage-link">{msg('settings-manage', 'Gérer')}</Button>
@@ -1443,7 +1443,7 @@
 		{/if}
 
 		<!-- Section TVA (Story tva1-3, Administrateur) : assujettissement et réglages par année -->
-		<section class="rounded-lg border border-border bg-white p-6 shadow-sm">
+		<section class="rounded-lg border border-border bg-surface p-6 shadow-sm">
 			<div class="flex items-center justify-between">
 				<h2 class="text-lg font-semibold">{msg('vat-settings-card-title', 'TVA')}</h2>
 				<Button variant="outline" size="sm" href="/settings/vat" data-testid="settings-vat-settings-manage-link">{msg('settings-manage', 'Gérer')}</Button>

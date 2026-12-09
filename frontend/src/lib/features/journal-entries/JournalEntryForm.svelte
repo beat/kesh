@@ -1750,7 +1750,7 @@
 					{@const d = deviations.lines[i]}
 					<!-- Story 81-5a (AC-6 a) — l'écart averti, jamais bloquant. -->
 					<tr>
-						<td colspan={tableColCount} class="pb-2 text-xs text-amber-700" data-testid="journal-entries-vat-deviation-{i}">
+						<td colspan={tableColCount} class="pb-2 text-xs text-warning" data-testid="journal-entries-vat-deviation-{i}">
 							{i18nMsg(
 								'journal-entries-vat-deviation',
 								'TVA attendue { $expected }, saisie { $found } (écart { $diff })',

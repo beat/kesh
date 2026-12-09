@@ -7,6 +7,7 @@
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { toast } from 'svelte-sonner';
 	import { Plus, Pencil, Archive, RotateCcw, FolderTree, Snowflake, LockOpen } from '@lucide/svelte';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
 		fetchAccounts,
@@ -851,13 +852,11 @@
 					{/if}
 					<!-- Story 88-1a (AC-9) : les bornes de gel du compte, en forme suisse. -->
 					{#each freezeMarks(account) as mark (mark.kind)}
-						<span
-							class="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-xs font-medium text-sky-800 whitespace-nowrap"
+						<StatusBadge
+							tone="info"
+							label={freezeMarkLabel(mark.kind, mark.through)}
 							data-testid="account-row-{account.number}-freeze-{mark.kind}"
-						>
-							<Snowflake class="h-3 w-3" aria-hidden="true" />
-							{freezeMarkLabel(mark.kind, mark.through)}
-						</span>
+						/>
 					{/each}
 				</div>
 				{#if canModify()}

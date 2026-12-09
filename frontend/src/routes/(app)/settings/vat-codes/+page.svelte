@@ -278,7 +278,7 @@
 								<td class="py-2 pr-2">{hasDeductible(c.kind) ? `${c.deductiblePct} %` : '—'}</td>
 								<td class="py-2 pr-2">
 									{#if c.active}
-										<span class="text-green-700">{i18nMsg('vat-codes-active', 'Actif')}</span>
+										<span class="text-success">{i18nMsg('vat-codes-active', 'Actif')}</span>
 									{:else}
 										<span class="text-text-muted">{i18nMsg('vat-codes-inactive', 'Inactif')}</span>
 									{/if}

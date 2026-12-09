@@ -575,7 +575,7 @@
 			{:else if form && sections && payable}
 				<div data-testid="vat-form-view">
 					{#if form.period.provisional}
-						<p class="mb-4 rounded border border-amber-500 bg-amber-50 p-3" role="status" data-testid="vat-form-provisional">
+						<p class="mb-4 rounded border border-warning bg-warning-soft p-3" role="status" data-testid="vat-form-provisional">
 							{i18nMsg('vat-form-provisional', 'Provisoire — la période n’est pas terminée')}
 						</p>
 					{/if}

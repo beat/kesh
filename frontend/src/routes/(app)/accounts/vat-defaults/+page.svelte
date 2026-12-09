@@ -149,10 +149,10 @@
 			{i18nMsg('accounts-vat-defaults-result-applied', '{ $count } code(s) posé(s).', { count: resultat.poses })}
 		</p>
 		{#if resultat.refus.length > 0}
-			<p class="mt-1 font-medium text-red-800">
+			<p class="mt-1 font-medium text-error">
 				{i18nMsg('accounts-vat-defaults-result-refused', '{ $count } refus :', { count: resultat.refus.length })}
 			</p>
-			<ul class="mt-1 list-disc pl-5 text-red-800">
+			<ul class="mt-1 list-disc pl-5 text-error">
 				{#each resultat.refus as r (r.accountId)}
 					<li data-testid="account-vat-defaults-refusal-{r.accountId}" data-code={r.code}>
 						<span class="font-mono">{r.number}</span> {r.name} — {r.texte}
@@ -196,7 +196,7 @@
 	</p>
 
 	{#if codesLoader.etat === 'error'}
-		<p class="mb-3 text-sm text-red-800" role="alert" data-testid="account-vat-defaults-codes-error">
+		<p class="mb-3 text-sm text-error" role="alert" data-testid="account-vat-defaults-codes-error">
 			{i18nMsg(
 				'accounts-vat-defaults-codes-error',
 				"La liste des codes TVA n'a pas pu être chargée : rechargez la page.",
