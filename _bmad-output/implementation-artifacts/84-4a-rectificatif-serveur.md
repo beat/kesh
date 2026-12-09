@@ -250,7 +250,7 @@ VAT_RETURN_ALREADY_FILED`, Dépendances). Test des deux.
 
 **AC-10 — Le brouillon rectificatif suit le chemin commun.** Lecture (`GET /{id}`, `GET /{id}/lines`), XML
 (`GET /{id}/xml`), refus du brouillon périmé et accusé (`VAT_RETURN_STALE`, `acknowledgeStale`, 84-3a C-3a-6, accusé
-toujours possible depuis C-0-15) et suppression
+possible depuis C-0-15, sauf réglage de l'année changé : refus de certitude, C-0-20) et suppression
 (`DELETE /{id}`, brouillon seulement, audit `vat_return.draft_deleted`) sont **ceux de 84-3a**, sans branche propre au
 rectificatif sauf le type du XML (AC-12) et le remplacement au dépôt (AC-14). Supprimer le brouillon rectificatif
 laisse la période **rouverte** ; un nouveau `POST /{id}/corrections` sur la version rouverte repart d'un instantané
@@ -907,3 +907,4 @@ documentation, soit cinq modules au plus ; elle est déjà le découpage « serv
   `vat_return.reopened` consigne l'instant et le motif remplacés d'une version regelée qui se rouvre, et la fiche ne le
   disait pas : `replaced_reopened_at` et `replaced_reopen_reason` ajoutés aux `details` (AC-4, test des deux cas) ;
   « même règle » ambigu retiré, test d'égalité des instants ajouté à l'AC-4. Statut : `ready-for-dev`.
+- 2026-12-09 — **Validation ciblée C-0-20** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `84f267a90` (propagation de C-0-20). **Décompte : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW.** MEDIUM remédié : AC-10 disait l'accusé « toujours possible depuis C-0-15 » ; la formule porte désormais l'exception du réglage de l'année changé (refus de certitude, C-0-20). Vérifié sans écart : le renvoi à 84-3a pour `VAT_RETURN_STALE` et `acknowledgeStale` (AC-10 hérite de la règle amendée de 84-3a). Axes non exercés : pas de compilation, pas de test. Statut inchangé (`ready-for-dev`).

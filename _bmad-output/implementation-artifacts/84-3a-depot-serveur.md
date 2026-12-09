@@ -675,7 +675,7 @@ trace d'un geste refusé après le verrou (stale, already filed) absente (rollba
 **AC-16 — i18n, quatre locales** (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, bloc `# Story 84-3a`) :
 `error-vat-return-not-found`, `error-vat-return-already-filed`, `error-vat-return-draft-exists`, `error-vat-return-period-not-ended` (variables
 `$year`, `$period`, `$till` en date suisse), `error-vat-return-stale`, `error-vat-return-immutable` (aucune clé
-« non accusable » : le brouillon périmé est toujours accusable, C-0-15, arbitrage A5), et les quatre clés d'audit de l'AC-15. Textes FR : phrases pour l'utilisateur, qui disent
+« non accusable » que `error-vat-return-stale-settings-changed` (réglage changé, C-0-20, C-3a-27) ; le brouillon périmé reste accusable pour les autres écarts, C-0-15, arbitrage A5), et les quatre clés d'audit de l'AC-15. Textes FR : phrases pour l'utilisateur, qui disent
 quoi faire (« Supprimez le brouillon et recréez-le pour reprendre les chiffres du grand livre » ; « Un décompte déposé
 ne se supprime pas ; pour le corriger, rouvrez-le »). Aucun nom de code du jeu suisse dans les textes. Garde des clés :
 chaque clé neuve dans les quatre catalogues (garde existante de `textes_coherents.rs` ou celle des erreurs). Le
@@ -1131,3 +1131,4 @@ sur une autre connexion **après** les verrous voit les mêmes lignes ; la vue t
   (`fmt-p2.log`) ; clippy workspace `-D warnings` vert, 0 avertissement (`clippy-p2.log`, après le commit) ; nextest
   ciblée (`binary(vat_returns_e2e)` et tests `depots_tva` de la lib) **48/48** (`review-p2.log`) ; aucun fichier
   `kesh-db` ni `.ftl` touché.
+- 2026-12-09 — **Validation ciblée C-0-20** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `84f267a90` (propagation de C-0-20 aux fiches 84-3b, 84-5 et à la marque en tête d'AC-10). **Décompte : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW.** MEDIUM remédié : la section « Textes FR » disait qu'aucune clé « non accusable » n'existait ; elle nomme désormais `error-vat-return-stale-settings-changed` (C-0-20, C-3a-27). Vérifié sans écart : l'amendement de C-3a-6 et le bloc « Amendé par C-0-20 » d'AC-10 contre `depots_tva.rs` (`settings_changed`, `Ecarts::acknowledgeable`, `vat_returns.rs`) et `errors.rs` (clé livrée) ; C-3a-27 contre le code livré. Axes non exercés : pas de compilation, pas de test, pas de grep des `.ftl`. Statut inchangé.
