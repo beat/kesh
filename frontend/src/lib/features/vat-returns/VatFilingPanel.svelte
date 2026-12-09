@@ -152,11 +152,15 @@
 
 	function surDepot(): void {
 		fileOpen = false;
+		// Revue de code P1 (L2) : les avertissements de la réouverture ne valent plus pour la période
+		// redéposée (ceux du dépôt sont montrés par le dialogue).
+		notices = [];
 		onStale();
 	}
 
 	function surSuppression(): void {
 		deleteOpen = false;
+		notices = [];
 		onStale();
 	}
 
@@ -289,7 +293,10 @@
 				onStale();
 			}
 		} catch (e) {
-			reopenOpen = surEchec(e, true);
+			// Revue de code P1 (M1) : sans verrou lu, le dialogue n'a rien à confirmer ; il se ferme
+			// et le refus s'affiche dans le panneau, *Rouvrir…* restant offert.
+			reopenOpen = false;
+			surEchec(e, false);
 		}
 	}
 
@@ -608,7 +615,8 @@
 					}}
 					{periodLabel}
 					{annualFiled}
-					submitting={reopenSubmitting || lockVersion === null}
+					submitting={reopenSubmitting}
+					loading={lockVersion === null}
 					errorMsg={reopenError}
 					infoMsg={reopenInfo}
 					refusalAction={actionDuRefus}

@@ -6034,3 +6034,7 @@ journal-entries-freeze-vat-return-link = Eingereichte Abrechnung anzeigen
 journal-entries-freeze-vat-return-remedy = Um diese Buchung in ihrer Periode zu korrigieren, öffnet ein Administrator die eingereichte Abrechnung dieser Periode wieder; andernfalls erfassen Sie eine Korrekturbuchung mit Datum in einer offenen Periode.
 vat-recoding-remedy-vat-return-frozen = Damit diese Buchung umcodiert werden kann, muss ein Administrator die MWST-Abrechnung ihrer Periode wieder öffnen.
 vat-recoding-remedy-vat-period-filed = Damit diese Buchung umcodiert werden kann, muss ein Administrator die MWST-Abrechnung ihrer Periode wieder öffnen.
+# Story 84-4b — Code-Review P1
+vat-returns-reopen-description = Das Wiederöffnen dieser Abrechnung erlaubt, die Periode zu korrigieren und eine Korrekturabrechnung einzureichen.
+vat-returns-delta-sign-change = { $previous } → { $current }
+vat-returns-stale-later-correction = Die Abweichungen werden nach dieser Einreichung durch eine neue Korrekturabrechnung der Periode korrigiert.

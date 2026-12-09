@@ -192,4 +192,27 @@ describe('AC-4, AC-9 — relecture après un geste', () => {
 		expect(m.listVatReturns).toHaveBeenCalledTimes(2);
 		await waitFor(() => expect(m.listVatReturnsOfPeriod).toHaveBeenCalledTimes(2));
 	});
+
+	it('revue P1 (M2) — conflit de version : la section relit, le dialogue reste ouvert et garde le motif', async () => {
+		const deposee = {
+			...annee(2025, 'quarterly', { 2: { status: 'filed', currentReturnId: 8, revision: 1, filedAt: '2025-07-10T09:30:00' } }),
+			returns: [resume({ id: 8 })],
+		};
+		m.listVatReturns.mockResolvedValue(deposee);
+		m.listVatReturnsOfPeriod.mockResolvedValue(deposee);
+		// Relecture du détail asynchrone : la réponse arrive après un tour de boucle.
+		m.getVatReturn.mockImplementation(() => new Promise((r) => setTimeout(() => r(depose({ version: 2 })), 5)));
+		m.reopenVatReturn.mockRejectedValue(erreur(409, 'OPTIMISTIC_LOCK_CONFLICT', undefined, 'Conflit.'));
+		rendre(null);
+		await fireEvent.click(await screen.findByTestId('vat-return-reopen'));
+		await waitFor(() => expect((screen.getByTestId('vat-return-reopen-motif') as HTMLTextAreaElement).disabled).toBe(false));
+		await fireEvent.input(screen.getByTestId('vat-return-reopen-motif'), { target: { value: 'Mon motif' } });
+		await waitFor(() => expect((screen.getByTestId('vat-return-reopen-confirm') as HTMLButtonElement).disabled).toBe(false));
+		await fireEvent.click(screen.getByTestId('vat-return-reopen-confirm'));
+		await screen.findByTestId('vat-return-reopen-info');
+		await waitFor(() => expect(m.listVatReturns).toHaveBeenCalledTimes(2));
+		await new Promise((r) => setTimeout(r, 30));
+		expect((screen.getByTestId('vat-return-reopen-motif') as HTMLTextAreaElement).value).toBe('Mon motif');
+		expect(screen.getByTestId('vat-return-reopen-info').textContent).toContain('il a été relu');
+	});
 });

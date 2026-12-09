@@ -6132,3 +6132,7 @@ journal-entries-freeze-vat-return-link = Voir le décompte déposé
 journal-entries-freeze-vat-return-remedy = Pour corriger cette écriture dans sa période, un administrateur rouvre le décompte déposé de cette période ; sinon, passez une écriture correctrice datée d’une période ouverte.
 vat-recoding-remedy-vat-return-frozen = Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période.
 vat-recoding-remedy-vat-period-filed = Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période.
+# Story 84-4b — revue de code P1
+vat-returns-reopen-description = Rouvrir ce décompte permet de corriger la période et de déposer un décompte rectificatif.
+vat-returns-delta-sign-change = { $previous } → { $current }
+vat-returns-stale-later-correction = Les écarts se corrigeront par un nouveau rectificatif de la période, après ce dépôt.

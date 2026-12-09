@@ -1654,7 +1654,10 @@ const ATTENDU = {
 	// réouverture, de l'écart, de l'historique, des notices et de la vue d'une version,
 	// `journal-entries-freeze-vat-return-*` de la fiche d'écriture. Relevé par la garde
 	// (« expected 5087 to be 5021 »), sur la branche de la story ; aucun site de gabarit neuf.
-	sitesTotal: 5087,
+	// Revue de code P1 de 84-4b : **5090** (+3 : `vat-returns-reopen-description`,
+	// `vat-returns-delta-sign-change`, `vat-returns-stale-later-correction`), relevé par la garde
+	// (« expected 5090 to be 5087 »).
+	sitesTotal: 5090,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

@@ -195,6 +195,8 @@ test('rectificatif d’un décompte TVA : rouvrir, corriger, écart, déposer, h
 	await expect(motif).toBeEnabled();
 	await expect(confirmer).toBeDisabled();
 	await page.getByTestId('vat-return-reopen-dialog').screenshot({ path: capturePath(testInfo, '02-dialogue-reouverture-motif-vide') });
+	// Revue de code P1 (L6) : axe à zéro violation sur le dialogue ouvert.
+	await axeSansViolation(page, '[data-testid="vat-return-reopen-dialog"]');
 	await motif.fill('a'.repeat(501));
 	await expect(confirmer).toBeDisabled();
 	await motif.fill('   Vente au mauvais montant   ');

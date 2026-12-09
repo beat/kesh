@@ -107,7 +107,9 @@
 	async function reload(): Promise<void> {
 		const y = year;
 		if (await loadList(y)) {
-			details = {};
+			// Revue de code P1 de 84-4b (M2) : les décomptes lus restent affichés jusqu'à l'arrivée des
+			// nouveaux (aucun vidage) — vider démontait le panneau et son dialogue de réouverture,
+			// et le motif saisi se perdait sur un conflit de version (AC-11).
 			loadDetails();
 			historyKey += 1;
 		}
@@ -301,7 +303,13 @@
 			{/key}
 		{/if}
 		{#if filingPeriod && period !== null && hasFiledVersion}
-			<VatReturnHistory {year} {period} refreshKey={historyKey} onOpen={ouvrirVersion} />
+			<VatReturnHistory
+				{year}
+				{period}
+				refreshKey={historyKey}
+				onOpen={ouvrirVersion}
+				shownIds={showsVersion ? [] : [currentId, draftId]}
+			/>
 		{/if}
 	{:else}
 		<p class="text-sm" data-testid="vat-returns-loading">{i18nMsg('common-loading', 'Chargement…')}</p>

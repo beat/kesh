@@ -100,6 +100,14 @@ describe('VatReturnHistory — AC-12', () => {
 		expect(onOpen).toHaveBeenCalledWith(8);
 	});
 
+	it('revue P1 (L3) : pas de Lire sur la version courante ni le brouillon, déjà affichés par le panneau', async () => {
+		servir([V1, V2]);
+		render(VatReturnHistory, { year: 2025, period: 2, refreshKey: 0, onOpen, shownIds: [9] });
+		await screen.findAllByTestId('vat-return-history-row');
+		expect(screen.getByTestId('vat-return-history-open-8')).toBeTruthy();
+		expect(screen.queryByTestId('vat-return-history-open-9')).toBeNull();
+	});
+
 	it('pas de colonne de montant (aucun montant confirmé, C-4b-12)', async () => {
 		servir([V1, V2]);
 		rendre();

@@ -1288,7 +1288,7 @@ mod tests {
         // Story 84-4a : les refus et le motif de cette réouverture, même objet ;
         // Story 84-3b : la phrase « comment corriger » du dialogue de dépôt ; Story 84-4b :
         // l'écran de la réouverture d'un DÉCOMPTE DE TVA et son remède, même objet).
-        const EXEMPTEES: [&str; 37] = [
+        const EXEMPTEES: [&str; 38] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1334,6 +1334,7 @@ mod tests {
             "journal-entries-freeze-vat-return-remedy",
             "vat-recoding-remedy-vat-return-frozen",
             "vat-recoding-remedy-vat-period-filed",
+            "vat-returns-reopen-description",
         ];
         // Les six clés de #569 (anti-test-muet : nommées, elles doivent être au domaine).
         const CLES_569: [&str; 6] = [
@@ -1433,7 +1434,7 @@ mod tests {
             "fiscal-year-out-of-order-warning",
         ];
         // Même domaine et mêmes exemptions que G8 (`les_prescriptions_de_reouverture_disent_l_ordre`).
-        const EXEMPTEES: [&str; 37] = [
+        const EXEMPTEES: [&str; 38] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1476,6 +1477,7 @@ mod tests {
             "journal-entries-freeze-vat-return-remedy",
             "vat-recoding-remedy-vat-return-frozen",
             "vat-recoding-remedy-vat-period-filed",
+            "vat-returns-reopen-description",
         ];
         let verbe = regex::Regex::new(r"[Rr]ouvr|[Rr]éouv").unwrap();
         let catalogues: HashMap<&str, HashMap<String, String>> =

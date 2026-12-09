@@ -6040,3 +6040,7 @@ journal-entries-freeze-vat-return-link = See the filed return
 journal-entries-freeze-vat-return-remedy = To correct this entry in its period, an administrator reopens the filed return of this period; otherwise, post a correcting entry dated in an open period.
 vat-recoding-remedy-vat-return-frozen = Before this entry can be recoded, an administrator must reopen the VAT return of its period.
 vat-recoding-remedy-vat-period-filed = Before this entry can be recoded, an administrator must reopen the VAT return of its period.
+# Story 84-4b — code review P1
+vat-returns-reopen-description = Reopening this return lets you correct the period and file a corrective return.
+vat-returns-delta-sign-change = { $previous } → { $current }
+vat-returns-stale-later-correction = The differences will be corrected by a new corrective return of the period, after this filing.

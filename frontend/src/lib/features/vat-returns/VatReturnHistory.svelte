@@ -23,9 +23,14 @@
 		refreshKey: number;
 		/** Ouvre une version (vue en lecture seule, AC-13). */
 		onOpen: (id: number) => void;
+		/**
+		 * Revue de code P1 (L3) — les versions déjà montrées par le panneau (courante, brouillon) :
+		 * pas de *Lire* pour elles (il ne ferait rien).
+		 */
+		shownIds?: readonly (number | null)[];
 	}
 
-	let { year, period, refreshKey, onOpen }: Props = $props();
+	let { year, period, refreshKey, onOpen, shownIds = [] }: Props = $props();
 
 	let versions = $state<VatReturnSummary[] | null>(null);
 	let error = $state<string | null>(null);
@@ -121,12 +126,14 @@
 							{/if}
 						</td>
 						<td>
-							<button
-								type="button"
-								class="text-primary underline"
-								data-testid="vat-return-history-open-{v.id}"
-								onclick={() => onOpen(v.id)}>{i18nMsg('vat-returns-history-open', 'Lire')}</button
-							>
+							{#if !shownIds.includes(v.id)}
+								<button
+									type="button"
+									class="text-primary underline"
+									data-testid="vat-return-history-open-{v.id}"
+									onclick={() => onOpen(v.id)}>{i18nMsg('vat-returns-history-open', 'Lire')}</button
+								>
+							{/if}
 						</td>
 					</tr>
 				{/each}

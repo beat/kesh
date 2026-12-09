@@ -6035,3 +6035,7 @@ journal-entries-freeze-vat-return-link = Vedere il rendiconto depositato
 journal-entries-freeze-vat-return-remedy = Per correggere questa registrazione nel suo periodo, un amministratore riapre il rendiconto depositato di questo periodo; altrimenti, registrate una scrittura correttiva datata in un periodo aperto.
 vat-recoding-remedy-vat-return-frozen = Per ricodificare questa registrazione, un amministratore deve riaprire il rendiconto IVA del suo periodo.
 vat-recoding-remedy-vat-period-filed = Per ricodificare questa registrazione, un amministratore deve riaprire il rendiconto IVA del suo periodo.
+# Story 84-4b — revisione del codice P1
+vat-returns-reopen-description = Riaprire questo rendiconto permette di correggere il periodo e di depositare un rendiconto correttivo.
+vat-returns-delta-sign-change = { $previous } → { $current }
+vat-returns-stale-later-correction = Gli scarti si correggeranno con un nuovo correttivo del periodo, dopo questo deposito.

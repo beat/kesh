@@ -118,3 +118,13 @@ describe('AC-2, AC-11 — envoi, refus, saisie gardée', () => {
 		expect(motif().value).toBe('');
 	});
 });
+
+describe('Revue P1 (L6) — accessibilité du dialogue', () => {
+	it('une description du dialogue, et la raison du bouton désactivé dite avant toute saisie', () => {
+		rendre();
+		expect(screen.getByTestId('vat-return-reopen-description').textContent).toContain('décompte rectificatif');
+		const id = confirmer().getAttribute('aria-describedby');
+		expect(id).toBeTruthy();
+		expect(document.getElementById(id!)?.textContent).toContain('Le motif de la réouverture est obligatoire.');
+	});
+});

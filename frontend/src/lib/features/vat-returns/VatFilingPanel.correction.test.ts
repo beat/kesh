@@ -216,6 +216,68 @@ describe('AC-10, AC-11 — refus, conflit, issue inconnue', () => {
 	});
 });
 
+// Revue de code P1 (M1) — la lecture du verrou à l'ouverture du dialogue.
+describe('Revue P1 (M1) — lecture du verrou à l’ouverture', () => {
+	it('échec de la lecture (500) : le dialogue se ferme, le message du serveur dans le panneau, Rouvrir de nouveau offert', async () => {
+		m.getVatReturn.mockRejectedValue(erreur(500, 'INTERNAL_ERROR', undefined, 'Erreur du serveur.'));
+		rendre();
+		await fireEvent.click(screen.getByTestId('vat-return-reopen'));
+		await waitFor(() => expect(screen.queryByTestId('vat-return-reopen-dialog')).toBeNull());
+		expect(screen.getByTestId('vat-returns-message').textContent).toContain('Erreur du serveur.');
+		expect(screen.getByTestId('vat-return-reopen')).toBeTruthy();
+	});
+
+	it('lecture en cours : Annuler reste actif (seul Rouvrir attend le verrou)', async () => {
+		m.getVatReturn.mockReturnValue(new Promise(() => {}));
+		rendre();
+		await fireEvent.click(screen.getByTestId('vat-return-reopen'));
+		expect((screen.getByTestId('vat-return-reopen-cancel') as HTMLButtonElement).disabled).toBe(false);
+		expect((screen.getByTestId('vat-return-reopen-confirm') as HTMLButtonElement).disabled).toBe(true);
+		await fireEvent.click(screen.getByTestId('vat-return-reopen-cancel'));
+		await waitFor(() => expect(screen.queryByTestId('vat-return-reopen-dialog')).toBeNull());
+	});
+});
+
+// Revue de code P1 (L2) — les notices d'un geste ne survivent pas au dépôt ni à la suppression.
+describe('Revue P1 (L2) — notices effacées après dépôt ou suppression', () => {
+	const brouillon = () => decompte({ id: 9, kind: 'correction', revision: 2, supersedesId: 8, delta: deltaServi(), version: 1 });
+
+	it('après la suppression du brouillon rectificatif', async () => {
+		m.createVatReturnCorrection.mockResolvedValue({
+			...brouillon(),
+			notices: [{ code: 'PRESCRIPTION_LIKELY', params: { year: 2025, prescribedFrom: '2031-01-01' } }],
+		});
+		m.deleteVatReturn.mockResolvedValue(undefined);
+		const r = rendre({ filingPeriod: rouverte(), current: versionRouverte(), yearReturns: [resume({ status: 'reopened' })] });
+		await fireEvent.click(screen.getByTestId('vat-return-prepare-correction'));
+		await screen.findByTestId('vat-return-reopen-notices');
+		await r.rerender({ filingPeriod: rouverte(9), current: versionRouverte(), draft: brouillon() });
+		await fireEvent.click(screen.getByTestId('vat-returns-delete'));
+		await fireEvent.click(screen.getByTestId('vat-returns-delete-confirm'));
+		await waitFor(() => expect(screen.queryByTestId('vat-return-reopen-notices')).toBeNull());
+	});
+
+	it('après le dépôt du rectificatif', async () => {
+		m.createVatReturnCorrection.mockResolvedValue({
+			...brouillon(),
+			notices: [{ code: 'PRESCRIPTION_LIKELY', params: { year: 2025, prescribedFrom: '2031-01-01' } }],
+		});
+		m.fileVatReturn.mockResolvedValue({
+			vatReturn: { ...brouillon(), status: 'filed' },
+			staleAcknowledged: false,
+			booksLock: { current: null, proposedThrough: null, canAdvance: false },
+			notices: [],
+		});
+		const r = rendre({ filingPeriod: rouverte(), current: versionRouverte(), yearReturns: [resume({ status: 'reopened' })] });
+		await fireEvent.click(screen.getByTestId('vat-return-prepare-correction'));
+		await screen.findByTestId('vat-return-reopen-notices');
+		await r.rerender({ filingPeriod: rouverte(9), current: versionRouverte(), draft: brouillon() });
+		await fireEvent.click(screen.getByTestId('vat-returns-file'));
+		await fireEvent.click(screen.getByTestId('vat-returns-file-confirm-button'));
+		await waitFor(() => expect(screen.queryByTestId('vat-return-reopen-notices')).toBeNull());
+	});
+});
+
 describe('AC-6 — Préparer le rectificatif', () => {
 	it('période rouverte sans brouillon : phrase et bouton (Comptable), appel avec la version rouverte, relecture, notices', async () => {
 		m.createVatReturnCorrection.mockResolvedValue({

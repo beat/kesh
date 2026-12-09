@@ -29,6 +29,11 @@
 		/** Une concordance annuelle est déposée pour l'année (avertissement). */
 		annualFiled: boolean;
 		submitting?: boolean;
+		/**
+		 * Revue de code P1 (M1) — le verrou de la version se lit encore : seul *Rouvrir* attend ;
+		 * *Annuler*, Échap et la fermeture restent offerts.
+		 */
+		loading?: boolean;
 		/** Le refus du serveur (message traduit). */
 		errorMsg?: string;
 		/** La phrase d'un conflit de version (le décompte a été relu). */
@@ -45,6 +50,7 @@
 		periodLabel,
 		annualFiled,
 		submitting = false,
+		loading = false,
 		errorMsg = '',
 		infoMsg = '',
 		refusalAction,
@@ -78,7 +84,7 @@
 	});
 
 	function confirmer(): void {
-		if (erreurMotif !== null || submitting) return;
+		if (erreurMotif !== null || submitting || loading) return;
 		onConfirm(trime);
 	}
 </script>
@@ -94,6 +100,12 @@
 			<Dialog.Title>
 				{i18nMsg('vat-returns-reopen-title', 'Rouvrir le décompte { $period }', { period: periodLabel })}
 			</Dialog.Title>
+			<Dialog.Description data-testid="vat-return-reopen-description">
+				{i18nMsg(
+					'vat-returns-reopen-description',
+					'Rouvrir ce décompte permet de corriger la période et de déposer un décompte rectificatif.',
+				)}
+			</Dialog.Description>
 		</Dialog.Header>
 
 		<div class="space-y-3 text-sm">
@@ -141,8 +153,14 @@
 					aria-describedby={touched && erreurMotif !== null ? 'vat-return-reopen-motif-error' : undefined}
 					data-testid="vat-return-reopen-motif"
 				></textarea>
-				{#if touched && erreurMotif !== null}
-					<p id="vat-return-reopen-motif-error" class="text-xs text-destructive" data-testid="vat-return-reopen-motif-error">
+				{#if erreurMotif !== null}
+					<!-- Revue de code P1 (L6) : la raison du bouton désactivé est dite dès l'ouverture,
+					     en texte discret ; en rouge une fois le champ touché. -->
+					<p
+						id="vat-return-reopen-motif-error"
+						class="text-xs {touched ? 'text-destructive' : 'text-muted-foreground'}"
+						data-testid={touched ? 'vat-return-reopen-motif-error' : 'vat-return-reopen-motif-hint'}
+					>
 						{erreurMotif}
 					</p>
 				{/if}
@@ -170,7 +188,12 @@
 			<Button variant="outline" onclick={() => onOpenChange(false)} disabled={submitting} data-testid="vat-return-reopen-cancel">
 				{i18nMsg('vat-returns-cancel', 'Annuler')}
 			</Button>
-			<Button onclick={confirmer} disabled={submitting || erreurMotif !== null} data-testid="vat-return-reopen-confirm">
+			<Button
+				onclick={confirmer}
+				disabled={submitting || loading || erreurMotif !== null}
+				aria-describedby={erreurMotif !== null ? 'vat-return-reopen-motif-error' : undefined}
+				data-testid="vat-return-reopen-confirm"
+			>
 				{i18nMsg('vat-returns-reopen-confirm', 'Rouvrir')}
 			</Button>
 		</Dialog.Footer>

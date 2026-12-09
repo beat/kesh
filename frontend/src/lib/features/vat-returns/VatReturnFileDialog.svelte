@@ -281,10 +281,18 @@
 						{/if}
 					{/if}
 					<p data-testid="vat-returns-stale-later">
-						{i18nMsg(
-							'vat-returns-stale-later',
-							'Les écarts entreront dans le décompte d’une période suivante, ou se corrigeront par un rectificatif.',
-						)}
+						{#if vatReturn.kind === 'correction'}
+							<!-- Story 84-4b, revue de code P1 (L5) : un rectificatif se corrige par un autre. -->
+							{i18nMsg(
+								'vat-returns-stale-later-correction',
+								'Les écarts se corrigeront par un nouveau rectificatif de la période, après ce dépôt.',
+							)}
+						{:else}
+							{i18nMsg(
+								'vat-returns-stale-later',
+								'Les écarts entreront dans le décompte d’une période suivante, ou se corrigeront par un rectificatif.',
+							)}
+						{/if}
 					</p>
 					{@render avertissementRectificatif()}
 					<label class="flex items-start gap-2">

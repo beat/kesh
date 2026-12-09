@@ -76,4 +76,22 @@ describe('VatReturnDelta — AC-8', () => {
 		expect(screen.queryByTestId('vat-return-delta-none')).toBeNull();
 		expect((screen.getByTestId('vat-return-delta-details') as HTMLDetailsElement).open).toBe(true);
 	});
+
+	it('revue P1 (L4) : « -0.00 » servi n’est pas un avoir — libellé du montant à payer', () => {
+		const d = deltaServi();
+		d.totals.payable = { previous: '10.00', current: '-0.00', delta: '-10.00' };
+		render(VatReturnDelta, { delta: d });
+		const ligne = screen.getAllByTestId('vat-return-delta-total').find((t) => t.getAttribute('data-total') === 'payable')!;
+		expect(ligne.textContent).toContain('Montant à payer');
+		expect(ligne.textContent).not.toContain('Avoir');
+	});
+
+	it('revue P1 (L4) : un montant devenu négatif se lit « avoir », l’ancien libellé dit aussi le changement de signe', () => {
+		const d = deltaServi();
+		d.totals.payable = { previous: '10.00', current: '-5.00', delta: '-15.00' };
+		render(VatReturnDelta, { delta: d });
+		const ligne = screen.getAllByTestId('vat-return-delta-total').find((t) => t.getAttribute('data-total') === 'payable')!;
+		expect(ligne.textContent).toContain('Avoir de l’assujetti');
+		expect(ligne.textContent).toContain('Montant à payer');
+	});
 });

@@ -31,8 +31,24 @@
 	const acquisitions = $derived(tauxChanges(delta.acquisitions));
 
 	/** Le libellé du montant à payer : chiffre 500, ou 510 (avoir) quand le rectificatif rend un avoir. */
+	/** Le chiffre d'un montant à payer : 510 (avoir) s'il est négatif et non nul, 500 sinon. */
+	function chiffreAPayer(montant: string): number {
+		const m = montant.trim();
+		return m.startsWith('-') && isNonZeroDelta(m) ? VAT_FORM_BOX_CREDIT : VAT_FORM_BOX_PAYABLE;
+	}
+
+	/**
+	 * Le libellé du montant à payer (revue de code P1, L4) : celui du rectificatif ; si le signe a
+	 * changé depuis la version déposée (à payer devenu avoir, ou l'inverse), les deux libellés.
+	 */
 	function libelleAPayer(t: VatReturnDeltaTotal): string {
-		return vatFormBoxLabel(t.current.trim().startsWith('-') ? VAT_FORM_BOX_CREDIT : VAT_FORM_BOX_PAYABLE);
+		const avant = chiffreAPayer(t.previous);
+		const apres = chiffreAPayer(t.current);
+		if (avant === apres) return vatFormBoxLabel(apres);
+		return i18nMsg('vat-returns-delta-sign-change', '{ $previous } → { $current }', {
+			previous: vatFormBoxLabel(avant),
+			current: vatFormBoxLabel(apres),
+		});
 	}
 
 	const totaux = $derived<{ key: string; label: string; total: VatReturnDeltaTotal }[]>([
