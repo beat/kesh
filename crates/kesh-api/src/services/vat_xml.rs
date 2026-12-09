@@ -243,6 +243,7 @@ pub fn lire_type_de_depot(brut: Option<&str>) -> Result<SubmissionType, AppError
         Some("2") => Ok(SubmissionType::Corrective),
         Some("3") => Err(AppError::VatXmlSubmissionTypeNotServed {
             submission_type: SubmissionType::AnnualReconciliation.code(),
+            year: None,
         }),
         Some(autre) => Err(AppError::Validation(format!(
             "submissionType : « {autre} » n'est pas un type de dépôt (1 ou 2)"
@@ -878,6 +879,8 @@ pub struct XmlTva {
     pub provisoire: bool,
     /// Décompte rectificatif (suffixe `-rectificatif`).
     pub rectificatif: bool,
+    /// Concordance annuelle (suffixe `-concordance`, Story 84-5).
+    pub concordance: bool,
     /// Le compte rendu (en-tête).
     pub compte_rendu: CompteRendu,
 }
@@ -981,6 +984,7 @@ pub async fn xml_tva_avec(
         au,
         provisoire: form.period.provisional,
         rectificatif: demande.type_de_depot == SubmissionType::Corrective,
+        concordance: false,
         compte_rendu,
     })
 }

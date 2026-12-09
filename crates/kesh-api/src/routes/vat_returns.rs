@@ -60,6 +60,10 @@ use crate::routes::api_keys::ensure_not_pat;
 use crate::routes::vat_periods::reponse_du_xml_avec;
 use crate::routes::vat_settings::annee_du_chemin;
 use crate::services::acces::ContexteAcces;
+use crate::services::concordance_annuelle::{
+    creer_concordance_in_tx, ecarts_de_la_concordance_in_tx, lecture_de_la_concordance,
+    notices_du_depot_in_tx,
+};
 use crate::services::depots_tva::{
     self, EXIGENCE_DEPOSER, Ecarts, Notice, codes_des_notices, concordance_deposee_in_tx,
     controler_periode_finie, controler_periode_libre_in_tx, creer_brouillon_in_tx, delta_du_depot,
@@ -100,12 +104,16 @@ pub struct FileVatReturnBody {
     pub version: i32,
     #[serde(default)]
     pub acknowledge_stale: Option<bool>,
+    /// Story 84-5 (AC-12.2, C-5-7) : l'accusé d'irréversibilité, exigé au dépôt
+    /// d'une concordance annuelle seulement.
+    #[serde(default)]
+    pub acknowledge_irreversible: Option<bool>,
 }
 
 impl_validation_extractor!(
     FileVatReturnExtractor,
     FileVatReturnBody,
-    "version, acknowledgeStale?"
+    "version, acknowledgeStale?, acknowledgeIrreversible?"
 );
 
 /// Corps de `DELETE /vat-returns/{id}` (AC-13).
@@ -170,8 +178,9 @@ fn periode_du_filtre(brut: &str) -> Result<u32, AppError> {
     }
 }
 
-/// Le genre demandé à la création (C-3a-5) : `initial` seul ici ; `correction`
-/// se crée par `POST /vat-returns/{id}/corrections` (84-4a), `annual` par 84-5.
+/// Le genre demandé à la création (C-3a-5) : `initial`, ou `annual` (la
+/// concordance annuelle, Story 84-5) ; `correction` se crée par
+/// `POST /vat-returns/{id}/corrections` (84-4a).
 fn genre_de_la_creation(kind: Option<&str>) -> Result<VatReturnKind, AppError> {
     match kind {
         None => Ok(VatReturnKind::Initial),
@@ -181,24 +190,31 @@ fn genre_de_la_creation(kind: Option<&str>) -> Result<VatReturnKind, AppError> {
                 "kind : un décompte rectificatif se crée par POST /api/v1/vat-returns/{id}/corrections"
                     .to_string(),
             )),
-            Ok(VatReturnKind::Annual) => Err(AppError::Validation(
-                "kind : la concordance annuelle ne se crée pas encore par cette route".to_string(),
-            )),
+            Ok(VatReturnKind::Annual) => Ok(VatReturnKind::Annual),
             Err(_) => Err(AppError::Validation(format!(
-                "kind : « {k} » n'est pas un genre de décompte (initial)"
+                "kind : « {k} » n'est pas un genre de décompte (initial, annual)"
             ))),
         },
     }
 }
 
-/// La période du corps (C-3a-21 b) : de 1 à 12.
-fn periode_du_corps(period: u32) -> Result<u32, AppError> {
-    if (1..=12).contains(&period) {
-        Ok(period)
-    } else {
-        Err(AppError::Validation(format!(
-            "period : {period} n'est pas une période de 1 à 12"
-        )))
+/// La période du corps (C-3a-21 b) : de 1 à 12 pour un décompte initial ; `0`
+/// et seulement `0` pour une concordance annuelle (Story 84-5, AC-11.1), et
+/// `0` exige `kind = annual`.
+fn periode_du_corps(period: u32, kind: VatReturnKind) -> Result<u32, AppError> {
+    match (kind, period) {
+        (VatReturnKind::Annual, 0) => Ok(0),
+        (VatReturnKind::Annual, p) => Err(AppError::Validation(format!(
+            "period : une concordance annuelle porte la période 0, non {p}"
+        ))),
+        (_, 0) => Err(AppError::Validation(
+            "period : la période 0 est celle de la concordance annuelle (kind: \"annual\")"
+                .to_string(),
+        )),
+        (_, p) if (1..=12).contains(&p) => Ok(p),
+        (_, p) => Err(AppError::Validation(format!(
+            "period : {p} n'est pas une période de 1 à 12"
+        ))),
     }
 }
 
@@ -348,9 +364,19 @@ pub async fn create_vat_return(
     let acces = ContexteAcces::depuis_api(&current_user);
     acces.exiger(EXIGENCE_DEPOSER)?;
     let kind = genre_de_la_creation(body.kind.as_deref())?;
-    let period = periode_du_corps(body.period)?;
+    let period = periode_du_corps(body.period, kind)?;
     // L'année, bornée comme celle de `GET /?year=` (revue P1, L5).
     let year = annee_du_chemin(&body.year.to_string())?;
+    if kind == VatReturnKind::Annual {
+        return creer_concordance(
+            &state,
+            &current_user,
+            &acces,
+            year,
+            body.round_payable_to_5ct,
+        )
+        .await;
+    }
     let mut tx = begin(&state).await?;
     let v = creer_brouillon_in_tx(
         &mut tx,
@@ -384,6 +410,91 @@ pub async fn create_vat_return(
     let mut reponse = (StatusCode::CREATED, Json(detail)).into_response();
     reponse.headers_mut().insert(header::LOCATION, location);
     Ok(reponse)
+}
+
+/// Les `basis` de l'instantané d'une concordance, en snake_case (audit).
+fn basis_pour_audit(
+    i: &kesh_core::accounting::vat_returns::InstantaneDecompte,
+) -> serde_json::Value {
+    serde_json::json!(
+        i.annual
+            .iter()
+            .flat_map(|a| a.basis.iter())
+            .map(|b| serde_json::json!({
+                "period": b.period,
+                "return_id": b.return_id,
+                "revision": b.revision,
+                "status": b.status,
+            }))
+            .collect::<Vec<_>>()
+    )
+}
+
+/// `POST /api/v1/vat-returns` avec `kind = annual` (Story 84-5, AC-11) : le
+/// brouillon de la concordance annuelle, figé par `creer_concordance_in_tx`,
+/// dans une transaction ; audit `vat_return.created` ; `201`, le décompte et
+/// ses `notices`, `Location`.
+async fn creer_concordance(
+    state: &AppState,
+    current_user: &CurrentUser,
+    acces: &ContexteAcces,
+    year: i32,
+    arrondi: Option<bool>,
+) -> Result<Response, AppError> {
+    let mut tx = begin(state).await?;
+    let (v, _, notices) =
+        creer_concordance_in_tx(&mut tx, acces, &*state.horloge, year, arrondi).await?;
+    let i = v.instantane()?;
+    let mut details = details_de_creation(&mut tx, current_user.company_id, &v).await?;
+    details["basis"] = basis_pour_audit(&i);
+    details["notices"] = codes_des_notices(&notices);
+    auditer(
+        &mut tx,
+        NewAuditLogEntry::for_actor(
+            current_user.user_id,
+            current_user.api_key_id,
+            "vat_return.created",
+            "vat_return",
+            v.id,
+            Some(details),
+        ),
+    )
+    .await?;
+    commit(tx).await?;
+    let detail = depots_tva::detail_de_l_enregistrement(acces, &state.lecture(), &v).await?;
+    let location = HeaderValue::from_str(&format!("/api/v1/vat-returns/{}", v.id))
+        .map_err(|e| AppError::Internal(format!("en-tête Location : {e}")))?;
+    let mut reponse = (StatusCode::CREATED, Json(avec_notices(detail, &notices)?)).into_response();
+    reponse.headers_mut().insert(header::LOCATION, location);
+    Ok(reponse)
+}
+
+/// `GET /api/v1/vat-returns/annual-reconciliation?year=` (Story 84-5, AC-10) :
+/// la comparaison de l'année (dernière version déposée de chaque période contre
+/// le grand livre de l'année), tous rôles, clés `read` comprises ; `year`
+/// obligatoire (`400`) ; lecture sans trace.
+pub async fn get_annual_reconciliation(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Query(paires): Query<Vec<(String, String)>>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let mut annees = paires.iter().filter(|(n, _)| n == "year");
+    let brut = match (annees.next(), annees.next()) {
+        (Some((_, v)), None) => v.as_str(),
+        (None, _) => {
+            return Err(AppError::Validation("year : paramètre requis".to_string()));
+        }
+        (Some(_), Some(_)) => {
+            return Err(AppError::Validation(
+                "year : le paramètre ne peut être donné qu'une fois".to_string(),
+            ));
+        }
+    };
+    let year = annee_du_chemin(brut)?;
+    let acces = ContexteAcces::depuis_api(&current_user);
+    Ok(Json(
+        lecture_de_la_concordance(&acces, &state.lecture(), year).await?,
+    ))
 }
 
 /// Ce que le dépôt rend de sa transaction.
@@ -420,13 +531,24 @@ async fn deposer(
     controler_periode_finie(&i, state.horloge.aujourd_hui())?;
     // Étape 5 : recalcul et comparaison, `match` exhaustif sur le genre.
     let kind = v.kind()?;
+    let mut calcul = None;
     let ecarts: Ecarts = match kind {
         VatReturnKind::Initial | VatReturnKind::Correction => {
             ecarts_du_brouillon_in_tx(&mut tx, acces, &*state.horloge, &v, &i).await?
         }
-        // Servi par 84-5 (concordance annuelle) ; inatteignable avant elle.
+        // Story 84-5 (AC-12) : l'accusé d'irréversibilité, après les refus de
+        // statut et de version (`lock_for_filing_in_tx`), avant le recalcul ;
+        // puis le recalcul de la concordance sur la transaction.
         VatReturnKind::Annual => {
-            return Err(AppError::VatXmlSubmissionTypeNotServed { submission_type: 3 });
+            if body.acknowledge_irreversible != Some(true) {
+                return Err(AppError::VatAnnualIrreversible {
+                    year: i32::from(v.year),
+                });
+            }
+            let (e, c) =
+                ecarts_de_la_concordance_in_tx(&mut tx, acces, &*state.horloge, &v, &i).await?;
+            calcul = c;
+            e
         }
     };
     let perime = !ecarts.est_vide();
@@ -495,6 +617,40 @@ async fn deposer(
             Some(d) => delta_totals_pour_audit(&d.delta),
             None => serde_json::Value::Null,
         };
+    }
+    // Story 84-5 (AC-12.5, C-0-16, C-0-17) : une concordance regèle, dans la
+    // même transaction, les versions de l'année encore rouvertes ; l'audit les
+    // liste, la réponse porte les notices de la concordance.
+    if kind == VatReturnKind::Annual {
+        let regelees =
+            vat_returns::mark_reopened_refiled_in_tx(&mut tx, company_id, i32::from(v.year), id)
+                .await
+                .map_err(|e| erreur_du_depot(e, id))?;
+        notices = notices_du_depot_in_tx(
+            &mut tx,
+            acces,
+            calcul.as_ref(),
+            &i,
+            &regelees,
+            state.horloge.aujourd_hui(),
+        )
+        .await?;
+        details["irreversible_acknowledged"] = serde_json::json!(true);
+        details["basis"] = basis_pour_audit(&i);
+        details["notices"] = codes_des_notices(&notices);
+        details["basis_changed"] = serde_json::json!(ecarts.basis_changed.unwrap_or(false));
+        details["refiled_return_ids"] = serde_json::json!(
+            regelees
+                .iter()
+                .map(|r| serde_json::json!({
+                    "return_id": r.id,
+                    "period": r.period,
+                    "revision": r.revision,
+                    "reopened_at": r.reopened_at,
+                    "reopen_reason": r.reopen_reason,
+                }))
+                .collect::<Vec<_>>()
+        );
     }
     auditer(
         &mut tx,
@@ -686,6 +842,14 @@ async fn rouvrir(
     details["notices"] = codes_des_notices(&notices);
     details["replaced_reopened_at"] = serde_json::json!(v.reopened_at);
     details["replaced_reopen_reason"] = serde_json::json!(v.reopen_reason);
+    // Story 84-5 (AC-15.1) : ce que la concordance déposée a déclaré pour la
+    // période, tel que la notice le porte (snake_case à l'audit).
+    if let Some(n) = notices
+        .iter()
+        .find(|n| n.code == depots_tva::NOTICE_ANNUAL_RECONCILIATION_FILED)
+    {
+        details["declared_delta"] = n.params["declaredDelta"].clone();
+    }
     auditer(
         &mut tx,
         NewAuditLogEntry::for_actor(
@@ -859,17 +1023,25 @@ mod tests {
             genre_de_la_creation(Some("initial")).unwrap(),
             VatReturnKind::Initial
         );
-        for k in ["correction", "annual", "x"] {
+        // Story 84-5 : `annual` se crée par cette route.
+        assert_eq!(
+            genre_de_la_creation(Some("annual")).unwrap(),
+            VatReturnKind::Annual
+        );
+        for k in ["correction", "x"] {
             let e = genre_de_la_creation(Some(k)).unwrap_err();
             assert!(
                 matches!(&e, AppError::Validation(m) if m.starts_with("kind")),
                 "{k}"
             );
         }
-        assert!(periode_du_corps(1).is_ok() && periode_du_corps(12).is_ok());
-        for p in [0, 13] {
+        use VatReturnKind::{Annual, Initial};
+        assert!(periode_du_corps(1, Initial).is_ok() && periode_du_corps(12, Initial).is_ok());
+        assert_eq!(periode_du_corps(0, Annual).unwrap(), 0);
+        for (p, k) in [(0, Initial), (13, Initial), (1, Annual), (4, Annual)] {
             assert!(
-                matches!(periode_du_corps(p), Err(AppError::Validation(m)) if m.starts_with("period"))
+                matches!(periode_du_corps(p, k), Err(AppError::Validation(m)) if m.starts_with("period")),
+                "{p} {k:?}"
             );
         }
     }

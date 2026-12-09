@@ -5831,7 +5831,7 @@ vat-form-rate-of-other-period-detail = Erwarteter Satz zum Buchungsdatum: { $exp
 vat-form-rate-of-other-period-detail-no-expected = Erwarteter Satz zum Buchungsdatum: keiner; gefundener Satz: { $found } %.
 # Story 83-5b (Epic 83) — die MWST-Abrechnung im XML-Format des ESTV-Portals (eCH-0217).
 vat-xml-filename-corrective = berichtigung
-error-vat-xml-submission-type-not-served = Die Abstimmung des Geschäftsjahres (Typ 3) wird noch nicht erstellt: Sie setzt die eingereichten Abrechnungen voraus.
+error-vat-xml-submission-type-not-served = Die Jahresabstimmung (Typ 3) lässt sich nicht aus dem Hauptbuch einer Periode erstellen: Bereiten Sie sie über die Jahresabstimmung des Jahres vor, die die eingereichten Abrechnungen vergleicht.
 error-vat-xml-form-not-fileable = Das Formular lässt Zeilen ungezählt: Korrigieren Sie diese (Details in der Abrechnungsansicht), bevor Sie die XML-Datei erstellen.
 error-vat-xml-rejected = Die XML-Datei kann nicht erstellt werden: Die ESTV würde sie aus den aufgeführten Gründen zurückweisen.
 vat-xml-finding-form = { $element }: vom Schema der ESTV abgelehnte Form.
@@ -5897,3 +5897,17 @@ vat-return-notice-prescription-absolute = Die Steuerperiode { $year } ist seit m
 audit-log-action-vat-return-reopened = MWST-Abrechnung wieder geöffnet
 # Story 84-3a — Code-Review P1 (C-0-20)
 error-vat-return-stale-settings-changed = Die MWST-Einstellung des Jahres hat sich seit dem Entwurf geändert: Stellen Sie sie vor der Einreichung wieder her, oder löschen Sie den Entwurf und erstellen Sie ihn nach der aktuellen Einstellung neu.
+## Story 84-5 — die Jahresabstimmung (Server: Ablehnungen, Hinweise, Name der XML-Datei)
+vat-xml-filename-annual = jahresabstimmung
+error-vat-annual-reconciliation-not-ready-period-not-filed = Die Jahresabstimmung lässt sich noch nicht vorbereiten: Für eine Periode des Jahres ist keine Abrechnung eingereicht. Reichen Sie zuerst die Abrechnung jeder Periode ein.
+error-vat-annual-reconciliation-not-ready-period-draft-pending = Die Jahresabstimmung lässt sich noch nicht vorbereiten: In einer Periode des Jahres wartet ein Abrechnungsentwurf. Reichen Sie ihn zuerst ein oder löschen Sie ihn.
+error-vat-annual-reconciliation-not-ready-no-difference = Keine Differenz zwischen den eingereichten Abrechnungen und dem Hauptbuch des Jahres: Es ist nichts einzureichen.
+error-vat-annual-irreversible = Eine Jahresabstimmung lässt sich nicht mehr berichtigen: Bestätigen Sie, dass Sie dies verstanden haben (acknowledgeIrreversible), bevor Sie die Einreichung der Jahresabstimmung { $year } erfassen.
+vat-return-notice-period-reopened = Wieder geöffnete Perioden ({ $periods }): Sie werden bei der Einreichung der Jahresabstimmung wieder gesperrt; ihre Korrekturen werden durch sie deklariert.
+vat-return-notice-fiscal-year-open = Das Geschäftsjahr { $name } ist nicht abgeschlossen: Die Jahresabstimmung wird nach dem Abschluss erstellt.
+vat-return-notice-correction-deadline-passed = Die Korrekturfrist des Geschäftsjahres ist abgelaufen (Abrechnung fällig am { $date }, Art. 72 MWSTG).
+vat-return-notice-period-finalized = Die ESTV betrachtet das Jahr seit dem { $date } als finalisiert.
+vat-return-notice-period-split-mismatch = Die Summe der Differenzen pro Periode ergibt bei den Ziffern { $boxes } nicht diejenige des Jahres: Die Differenz des Jahres ist massgebend.
+vat-return-notice-period-outside-registration = Ausserhalb der Eintragung eingereichte Perioden ({ $periods }): Die Jahresabstimmung zählt sie nicht.
+vat-return-notice-portal-import-unconfirmed = Der Import der Jahresabstimmung (Typ 3) ins Portal der ESTV ist durch keine Seite der ESTV bestätigt: Lehnt das Portal ihn ab, erfassen Sie die Spalte «Differenz» der gedruckten Tabelle.
+vat-return-notice-no-difference = Keine Differenz zu den eingereichten Abrechnungen: Es ist nichts einzureichen.

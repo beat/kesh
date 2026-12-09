@@ -5837,7 +5837,7 @@ vat-form-rate-of-other-period-detail = Expected rate at the entry date: { $expec
 vat-form-rate-of-other-period-detail-no-expected = Expected rate at the entry date: none; rate found: { $found } %.
 # Story 83-5b (Epic 83) — the VAT return in the XML format of the FTA portal (eCH-0217).
 vat-xml-filename-corrective = corrective
-error-vat-xml-submission-type-not-served = The annual reconciliation (type 3) is not produced yet: it needs the filed returns.
+error-vat-xml-submission-type-not-served = The annual reconciliation (type 3) is not drawn from the ledger of a period: prepare it from the annual reconciliation of the year, which compares the filed returns.
 error-vat-xml-form-not-fileable = The form leaves lines uncounted: correct them (details on the VAT return screen) before producing the XML file.
 error-vat-xml-rejected = The XML file cannot be produced: the FTA would reject it for the reasons listed.
 vat-xml-finding-form = { $element }: form rejected by the FTA schema.
@@ -5903,3 +5903,17 @@ vat-return-notice-prescription-absolute = The { $year } tax period ended more th
 audit-log-action-vat-return-reopened = VAT return reopened
 # Story 84-3a — code review P1 (C-0-20)
 error-vat-return-stale-settings-changed = The VAT setting of the year has changed since the draft: restore it before filing, or delete the draft and create it again under the current setting.
+## Story 84-5 — the annual reconciliation (server: refusals, notices, XML file name)
+vat-xml-filename-annual = reconciliation
+error-vat-annual-reconciliation-not-ready-period-not-filed = The annual reconciliation cannot be prepared yet: a period of the year has no filed return. File the return of each period first.
+error-vat-annual-reconciliation-not-ready-period-draft-pending = The annual reconciliation cannot be prepared yet: a draft return is waiting in a period of the year. File it or delete it first.
+error-vat-annual-reconciliation-not-ready-no-difference = No difference between the filed returns and the ledger of the year: there is nothing to file.
+error-vat-annual-irreversible = An annual reconciliation can no longer be corrected: confirm that you understand (acknowledgeIrreversible) before recording the filing of the { $year } reconciliation.
+vat-return-notice-period-reopened = Reopened periods ({ $periods }): they are frozen again when the annual reconciliation is filed; their corrections are declared by it.
+vat-return-notice-fiscal-year-open = The fiscal year { $name } is not closed: the annual reconciliation is drawn up after the accounts are closed.
+vat-return-notice-correction-deadline-passed = The correction deadline of the fiscal year has passed (return due on { $date }, art. 72 VAT Act).
+vat-return-notice-period-finalized = The FTA has considered the year finalised since { $date }.
+vat-return-notice-period-split-mismatch = The sum of the differences per period does not give that of the year in boxes { $boxes }: the difference of the year prevails.
+vat-return-notice-period-outside-registration = Periods filed outside the registration ({ $periods }): the annual reconciliation does not count them.
+vat-return-notice-portal-import-unconfirmed = Importing the annual reconciliation (type 3) into the FTA portal is confirmed by no FTA page: if the portal refuses it, enter the “Difference” column of the printed table.
+vat-return-notice-no-difference = No difference with the filed returns: there is nothing to file.

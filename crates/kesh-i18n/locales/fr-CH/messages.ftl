@@ -5929,7 +5929,7 @@ vat-form-rate-of-other-period-detail-no-expected = Taux attendu à la date de l�
 # Story 83-5b (Epic 83) — le décompte au format XML du portail de l’AFC (eCH-0217) : nom du
 # fichier rectificatif, refus de l’API, constatations (crate kesh-vat et Kesh), écran.
 vat-xml-filename-corrective = rectificatif
-error-vat-xml-submission-type-not-served = Le décompte de concordance annuelle (type 3) n’est pas encore produit : il exige les décomptes déposés.
+error-vat-xml-submission-type-not-served = La concordance annuelle (type 3) ne se tire pas du grand livre d’une période : préparez-la depuis la concordance annuelle de l’année, qui compare les décomptes déposés.
 error-vat-xml-form-not-fileable = Le formulaire laisse des lignes non comptées : corrigez-les (détail à l’écran du décompte) avant de produire le fichier XML.
 error-vat-xml-rejected = Le fichier XML ne peut pas être produit : l’AFC le refuserait pour les raisons listées.
 vat-xml-finding-form = { $element } : forme refusée par le schéma de l’AFC.
@@ -5995,3 +5995,17 @@ vat-return-notice-prescription-absolute = La période fiscale { $year } est fini
 audit-log-action-vat-return-reopened = Décompte TVA rouvert
 # Story 84-3a — revue de code P1 (C-0-20)
 error-vat-return-stale-settings-changed = Le réglage TVA de l’année a changé depuis le brouillon : rétablissez-le avant de déposer, ou supprimez le brouillon et recréez-le selon le réglage actuel.
+## Story 84-5 — la concordance annuelle (serveur : refus, notices, nom du fichier XML)
+vat-xml-filename-annual = concordance
+error-vat-annual-reconciliation-not-ready-period-not-filed = La concordance annuelle ne se prépare pas encore : une période de l’année n’a aucun décompte déposé. Déposez d’abord le décompte de chaque période.
+error-vat-annual-reconciliation-not-ready-period-draft-pending = La concordance annuelle ne se prépare pas encore : un brouillon de décompte attend dans une période de l’année. Déposez-le ou supprimez-le d’abord.
+error-vat-annual-reconciliation-not-ready-no-difference = Aucune différence entre les décomptes déposés et le grand livre de l’année : il n’y a rien à déposer.
+error-vat-annual-irreversible = Une concordance annuelle ne se corrige plus : confirmez que vous avez compris (acknowledgeIrreversible) avant d’enregistrer le dépôt de la concordance { $year }.
+vat-return-notice-period-reopened = Périodes rouvertes ({ $periods }) : elles sont regelées au dépôt de la concordance annuelle ; leurs corrections sont déclarées par elle.
+vat-return-notice-fiscal-year-open = L'exercice { $name } n'est pas clos : la concordance annuelle s'établit après la clôture des comptes.
+vat-return-notice-correction-deadline-passed = Le délai de correction de l'exercice est dépassé (décompte dû le { $date }, art. 72 LTVA).
+vat-return-notice-period-finalized = L'AFC tient l'année pour finalisée depuis le { $date }.
+vat-return-notice-period-split-mismatch = La somme des différences par période ne donne pas celle de l'année aux chiffres { $boxes } : la différence de l'année fait foi.
+vat-return-notice-period-outside-registration = Périodes déposées hors de l'inscription ({ $periods }) : la concordance annuelle ne les compte pas.
+vat-return-notice-portal-import-unconfirmed = L'import de la concordance annuelle (type 3) au portail de l'AFC n'est confirmé par aucune page de l'AFC : si le portail le refuse, saisissez la colonne « Différence » du tableau imprimé.
+vat-return-notice-no-difference = Aucune différence avec les décomptes déposés : il n'y a rien à déposer.
