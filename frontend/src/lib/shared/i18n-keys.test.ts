@@ -1640,14 +1640,17 @@ const ATTENDU = {
 	// Story 84-2 (AC-10, AC-12) : +7 — `edit-permission-messages.ts` (la cause renommée
 	// `…-vat-return-frozen` remplace `…-vat-return-filed`, + `…-vat-period-filed`,
 	// + `…-remaining-other-attributes`, + un second site de `…-remaining-read-only`) et
-	// `failed-proposal-label.ts` (les quatre `reconciliation-failed-vat-*`) : **4805**, relevé
-	// par la garde (« expected 4805 to be 4798 »).
-	// Fusion de story/84-2 dans story/84-3a (2026-12-08) : les deux côtés gardés, **4938**,
-	// relevé par la garde.
-	// Fusion de 84-2 dans epic/tva-4-depots : **4938**, relevé par la garde après la fusion.
-	// Story 84-3a : aucun site neuf ; fusion dans l'epic relevée par la garde.
-	// Fusion de epic/tva-4-depots dans story/84-4a : relevé par la garde.
-	sitesTotal: 4938,
+	// `failed-proposal-label.ts` (les quatre `reconciliation-failed-vat-*`) : 4798 → 4805 sur sa
+	// branche. Fusion de 84-2 dans epic/tva-4-depots : **4938**, relevé par la garde après la
+	// fusion. Story 84-3a : aucun site neuf ; fusion dans l'epic relevée par la garde.
+	// Story 84-3b (AC-12, 2026-12-09) : **4938 → 5019** — les sites `vat-returns-*` du dossier
+	// `vat-returns/` et `journal-entries-form-vat-frozen(-no-cause)` du formulaire d'écriture ;
+	// l'extraction de `VatFormFigures.svelte` et de `VatXmlReport.svelte` déplace des sites sans en
+	// ajouter. Relevé par la garde (« expected 5019 to be 4938 »), sur la branche de la story.
+	// Revue de code P1 de 84-3b : **5021** (+2 : `vat-returns-stale-reason-other`,
+	// `vat-returns-prepare-form-error`), relevé par la garde (« expected 5021 to be 5019 »).
+	// Story 84-4a : aucun site frontend neuf ; fusion de 84-3b dans l'epic relevée par la garde.
+	sitesTotal: 5021,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

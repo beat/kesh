@@ -1,6 +1,6 @@
 # Story 84-3b — Le dépôt, l'écran
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-07, en autonomie, sur `epic/tva-4-depots` (tête 680a8a9b3 : Epics
 81, 82, 88-gels et 83-1a, 83-1b, 83-2a, 83-4a, 83-5a fusionnés). L'écran du décompte (83-2b) et la route XML (83-5b)
@@ -504,25 +504,25 @@ personnelle ni nom réel dans les fixtures.
 
 ## Tâches
 
-- [ ] **T0 — Étape 0 : recontrôle des dépendances** (Change Log, ligne lue citée) : D-1 à D-7 ; si 83-2b n'est pas
+- [x] **T0 — Étape 0 : recontrôle des dépendances** (Change Log, ligne lue citée) : D-1 à D-7 ; si 83-2b n'est pas
       fusionnée dans `epic/tva-4-depots` : **arrêt**, signalé à l'orchestrateur (la story ne s'écrit pas sur la
       fiche seule). Relever la condition d'accès à *Paramètres* (AC-8), l'existence de `sec:verrou-periode` et celle
       de la sous-section « Déposer un décompte », `\label{sec:depot-tva}`, posée par 84-3a (AC-13).
-- [ ] **T1 — Tests d'abord** : Vitest du dossier `vat-returns/` (AC-2 à AC-10), `JournalEntryForm.vat-frozen.test.ts`
+- [x] **T1 — Tests d'abord** : Vitest du dossier `vat-returns/` (AC-2 à AC-10), `JournalEntryForm.vat-frozen.test.ts`
       (AC-11), test de non-régression de `VatFormFigures` (AC-4 de 83-2b inchangé) ; spec E2E (AC-15) ; tous rouges
       sans le code.
-- [ ] **T2 — Extraction `VatFormFigures.svelte`** (C-3b-4), sans changement de comportement ; tests de 83-2b verts sans
+- [x] **T2 — Extraction `VatFormFigures.svelte`** (C-3b-4), sans changement de comportement ; tests de 83-2b verts sans
       changement d'assertion (déclaré au Change Log, nombre de tests aux deux bornes).
-- [ ] **T3 — Dossier `vat-returns/`** : types, API, libellés, vue d'ensemble, panneau, vue en lecture seule
+- [x] **T3 — Dossier `vat-returns/`** : types, API, libellés, vue d'ensemble, panneau, vue en lecture seule
       `VatReturnFiledView` (AC-8), dialogues (AC-1 à AC-10, avis du dépôt de l'AC-7) ; `vatReturnNoticeLabel` réduit au repli (C-3b-13), `shortHash` (C-3b-14) ;
       branchement dans `VatFormScreen.svelte` (une balise, un import) ; surfaces laissées aux fiches sœurs (AC-1).
-- [ ] **T4 — Formulaire d'écriture** (AC-11).
-- [ ] **T5 — i18n** quatre locales, `sitesTotal` relevé par la garde (AC-12).
-- [ ] **T6 — Manuel** (`.tex`, PNG) (AC-13).
-- [ ] **T7 — E2E et captures** (AC-14, AC-15).
-- [ ] **T8 — Mutations** des AC-4, AC-6, AC-7 (a, b, c), AC-8, AC-11 jouées et consignées (rouge constaté, code
+- [x] **T4 — Formulaire d'écriture** (AC-11).
+- [x] **T5 — i18n** quatre locales, `sitesTotal` relevé par la garde (AC-12).
+- [x] **T6 — Manuel** (`.tex`, PNG) (AC-13).
+- [x] **T7 — E2E et captures** (AC-14, AC-15).
+- [x] **T8 — Mutations** des AC-4, AC-6, AC-7 (a, b, c), AC-8, AC-11 jouées et consignées (rouge constaté, code
       rétabli).
-- [ ] **T9 — Gates** au dernier commit de code : `front.sh 3b final` ; gate ciblé `binary(textes_coherents)` par
+- [x] **T9 — Gates** au dernier commit de code : `front.sh 3b final` ; gate ciblé `binary(textes_coherents)` par
       `lourd.sh` (manuel, G25/G26/G29) ; E2E partiel `vat-returns.spec.ts`, `vat-form.spec.ts` (non-régression de
       l'extraction) et `journal-entry*.spec.ts` touchés par le formulaire, sous `place.sh 2` (`e2e.sh 3b final <port>
       …`) ; **`nextest.sh 3b final` complet exigé** : les catalogues `.ftl` de `kesh-i18n` (`crates/kesh-i18n/locales/`) sont lus par des tests Rust (comme 84-4b T11) et le dernier commit de code d'une story passe la nextest complète (consignes communes). Chiffres déclarés tels qu'ils ont tourné. Notes de version reportées.
@@ -654,11 +654,150 @@ Choix : C-3b-1 à C-3b-14 ci-dessus (à reporter au registre).
 
 ### Agent Model Used
 
+Agent de développement de l'epic (modèle A), en autonomie, skill `bmad-dev-story` non chargée (le prompt de
+l'orchestrateur et la fiche suffisaient ; même déroulé : T0, tests, code, gates, record).
+
 ### Debug Log References
+
+Journaux hors dépôt, sous `kesh-gate-logs/epic-tva/epic-84/e843b/` : `check.log`, `check2.log` (svelte-check,
+lint), `vitest1.log` à `vitest5.log` (Vitest ciblé), `mutations.log` (T8), `front1/`, `final/` et `final2/`
+(`front.sh`), `final.log` et `final2.log` (nextest complète), `nx-i18n.log`, `clippy.log`, `e2e1/` à `e2e3/` et
+`e2e-final/` (Playwright). Captures : `kesh-gate-logs/epic-tva/epic-84/84-3b/captures/` (et `captures-final/`
+du dernier passage E2E ; `captures/vat-form-non-regression/` : celles de `vat-form.spec.ts`, non-régression).
 
 ### Completion Notes List
 
+**Étape 0 (T0)** — lignes lues, ce que j'en fais :
+- D-6 (83-2b) : fusionnée — `frontend/src/lib/features/vat-form/VatFormScreen.svelte`, `routes/(app)/vat/+page.svelte`,
+  `vat-form-url.ts` (`buildVatFormSearch`, `parseVatFormUrl`), `vat-form-labels.ts` (`vatFormPeriodLabel`,
+  `vatFormBoxLabel`, `vatFormUnavailableLabel`, `vatFormRateLineLabel` déjà exportées : aucune fonction ajoutée),
+  `vat-form.types.ts` (types de chiffres et de période). Mise en place E2E **dans** `vat-form.spec.ts` : extraite dans
+  `tests/e2e/helpers/vat-form-fixtures.ts` (`creerCompte`, `compteDeRole`, `saisir`, `codesDeRecette`), la spec
+  ne change pas autrement (import, appels). D-7 (83-5b) : fusionnée — `decodeVatXmlReport` (`vat-xml.api.ts`) ; le
+  compte rendu était écrit en ligne dans `VatFormXmlExport.svelte` : extrait dans `vat-form/VatXmlReport.svelte`
+  (avec `vatXmlFindingMessage`), tests de 83-5b verts sans changement (10 tests aux deux bornes).
+- D-1 (84-3a) : relu au code — `services/depots_tva.rs` (`DepotsDeLAnnee` avec `periodicity` en tête, `StatutDepot`,
+  `DetailDuDepot` avec `filedByLabel`/`reopenedByLabel`, `Ecarts` : `linesAdded/Removed/Changed` **nombres**,
+  `lineIds`, `rates[].list` ∈ `suppliesPerRate | acquisitions`, `reason { code, reason? }`, `acknowledgeable` posé par
+  `errors.rs:5289`) ; `routes/vat_returns.rs` (réponse du dépôt `{ vatReturn, staleAcknowledged, booksLock, notices }`,
+  `notices: []`) ; `CompteRenduDuDepot.matchesFiledSha256`. Les types de `vat-returns.types.ts` les recopient.
+- D-2 (84-2) : fusionnée — `FreezeCauseCode` porte `VAT_RETURN_FROZEN`, `VAT_PERIOD_FILED` ; `freezeCauseLabel`
+  (`edit-permission-messages.ts`) en a les bras ; l'E2E (7) constate `409 VAT_RETURN_FROZEN` et `200` du libellé.
+- D-3 (84-1) : le `seedTestState` vide les trois tables (constaté : la spec repart d'une base sans décompte).
+- D-4 (84-4a) : **non fusionnée** dans `epic/tva-4-depots` à la tête de développement → la capture
+  `11-periode-rouverte` n'est pas prise (84-4b la prendra) ; l'AC-10 est couverte par Vitest (`VatFilingPanel.test.ts`).
+- AC-8, accès à *Paramètres* : `routes/(app)/+layout.svelte:176` met `/settings` dans les entrées de tous les rôles, et la
+  section *Verrou de période* (`settings/+page.svelte:1163`) n'est pas conditionnée au rôle → lien rendu à tous.
+- AC-13 : `\label{sec:verrou-periode}` existe (`ecritures-comptables.tex:658`) ; la sous-section « Déposer un
+  décompte », `\label{sec:depot-tva}`, posée par 84-3a (`rapports-comptables.tex:597`), est complétée sous ce seul titre.
+- `reprises-croisees.md` (l. 14, 20, 29, 30, 36, 37, 39, 40, 44, 45, 49, 53, 58, 62, 64, 65) et `interfaces-partagees.md`
+  § 3 et § 7 : noms livrés tels quels (`canWriteVatReturns`, `VatFilingSection`, `VatFilingPanel` avec `onUpdated`/
+  `onStale`, `VatReturnFileDialog` avec `notice`, `VatBooksLockProposal`, `VatReturnDeleteDialog`,
+  `VatReturnFiledView`, `vatReturnStatusLabel`, `vatReturnKindLabel`, `vatReturnNoticeLabel` + `VAT_RETURN_NOTICE_CODES`
+  vide, `shortHash` dans `vat-returns-labels.ts`, `fileVatReturnViaApi` dans `helpers/vat-form-fixtures.ts`) ; repère
+  `<!-- 84-6b : pièces (brouillon) -->` ajouté dans la branche brouillon (reprise l. 40). La table de l'harmonisation
+  écrit encore `acknowledgeable` « toujours `true` » (§ 3) : C-0-20 l'emporte (consigne du prompt), l'écran le lit.
+- Inventaire des sites qui écrivent un attribut de TVA en modification
+  (`grep -n "chooseCode\|setDeclaredBase\|addTaxLine\|line.vat" JournalEntryForm.svelte`) : `VatCodeSelect` (`onchoose`
+  → `chooseCode`) — **figé sous `vatFrozen`** (`disabled`) ; base déclarée (`setDeclaredBase`) — **figée** ;
+  *Ajouter la ligne de TVA* (`addTaxLine`) — **non offert** sous `vatFrozen` ; la proposition de code au changement de
+  compte (`chooseCode` interne, l. 583) — hors d'atteinte sous gel des montants (comptes figés), et sous le seul gel de
+  période (`VAT_PERIOD_FILED`, écriture sans code) un changement de compte peut proposer un code : le serveur le refuse
+  (`409 VAT_PERIOD_FILED`), angle mort assumé ; l'Assistant TVA est absent en modification. `LineAttributesDialog` :
+  `line-attributes-offer.ts:90` lit `vatAttributes` (`vatOpen`), non modifié.
+
+**Ce qui a été livré** : AC-1 à AC-15, dans l'ordre de la fiche (dossier `vat-returns/`, extraction de
+`VatFormFigures.svelte` et de `VatXmlReport.svelte`, branchement par une balise et un import dans
+`VatFormScreen.svelte`, formulaire d'écriture, i18n, manuel, E2E, captures).
+
+**Gates réellement exécutés** (chiffres tels qu'ils ont tourné) :
+- `cargo fmt --all -- --check` : vert (à `92d747dc9`).
+- `svelte-check` : 0 erreur (`check2.log`, 5829 fichiers) ; `lint-i18n-ownership` : rouge au premier passage (clé
+  `vat-form-warnings-show-uncounted` employée depuis `vat-returns/`), corrigé par une clé propre
+  `vat-returns-prepare-show-uncounted`, vert ensuite (`front.sh`).
+- Vitest ciblé : `vitest1` 291/293 (deux rouges corrigés : relecture de liste à la mise à jour des propriétés,
+  simulation d'un rejet après `mockReset`), puis `vitest5` 146/146 (gardes i18n et dossier).
+- **T8, mutations** (`mutations.log`, toutes appliquées ensemble puis rétablies par `git checkout` des fichiers et une
+  édition) : AC-4 (`provisional` retiré) → « désactivé, période non terminée » rouge ; AC-6 (URL du formulaire) →
+  « XML : URL du décompte » rouge ; AC-7 (a) accusé dès la première demande → « envoi sans accusé » rouge ; (b) bouton
+  actif sans la case → « écarts listés ; bouton désactivé… » rouge ; (c) `lockBooks` à la réussite → « Pas maintenant :
+  rien d'écrit » rouge ; (d) `acknowledgeable` ignoré → « `acknowledgeable: false` … aucune case » rouge ; AC-8
+  (chiffres de l'instantané remplacés) → « chiffres de l'instantané, et non ceux du formulaire » rouge ; AC-11
+  (`vatFrozen` retiré du sélecteur) → trois tests de `JournalEntryForm.vat-frozen.test.ts` rouges. 10 rouges, 81 verts.
+- `front.sh 3b front1` : check, lint, build verts ; test:unit 8268/8272 (les compteurs `sitesTotal` 4938 → **5019**,
+  `CANDIDATES_ATTENDUES` 229 → **232** / `conforme` 203 → **206**, et la garde du soulignement — lien de la vue
+  d'ensemble — relevés ou corrigés). `front.sh 3b final` (à `1356829a1`) : **check 0, lint vert, test:unit vert, build
+  vert**.
+- nextest complète `final` (à `1356829a1`) : **8646 exécutés, 8642 passés, 4 échecs, 27 ignorés** — les quatre gardes
+  de `kesh-i18n/src/loader.rs` sur mes valeurs (lieu « Blocco del periodo » non réel en it-CH, verbe du panneau
+  « geschlossen » en de-CH, phrase de réouverture d'un décompte sans ordre ni borne). Corrigés à `92d747dc9`.
+- `cargo nextest run -p kesh-i18n` (à `92d747dc9`) : 43/43.
+- **Au dernier commit de code (`92d747dc9`)** : `cargo clippy --workspace --all-targets -- -D warnings` **vert** ;
+  nextest complète `final2` (place 1, profil ci) : **8646 exécutés, 8646 passés, 27 ignorés** ; `front.sh 3b final2` :
+  **check 0 erreur, lint-i18n-ownership vert, test:unit 8272/8272 (465 fichiers), build vert**. Le gate ciblé
+  `binary(textes_coherents)` (G25, G26, G29) est compris dans la nextest complète.
+- E2E partiel `e2e-final` (à `1356829a1`, place 1, port 3844) : `vat-returns.spec.ts`, `vat-form.spec.ts`,
+  `journal-entry-vat-codes.spec.ts`, `journal-entry-freezes.spec.ts`, `journal-entries.spec.ts` : **30 passés, 6
+  ignorés, 0 échec**. Le dernier commit (`92d747dc9`) ne change que des valeurs it-CH/de-CH et un test Rust : l'E2E
+  (fr-CH) n'est pas rejoué.
+- Greps de l'AC-1, de l'AC-12 et de l'inventaire : `grep -rn '@html' vat-returns` → une seule ligne, un commentaire
+  (« aucun `{@html}` ») ; `grep -rn "vat-periods" vat-returns` → seulement `vat-returns.api.test.ts` (le test qui
+  l'interdit) ; `grep -rnE "\b[2-9][0-9]{2}\b"` hors tests → codes HTTP (200, 204, 404, 409) dans des commentaires
+  et des gardes, et classes de couleur (`amber-500`, `green-600`…) : aucun numéro de chiffre.
+
+**Écarts à la fiche** :
+1. Tests et code écrits dans la même étape et commités ensemble (`075c06c49`) : le rouge « sans le code » n'a pas été
+   constaté avant le code ; il l'a été par les mutations de T8 (dix rouges), qui couvrent chaque mutation prescrite.
+2. Composant de plus, `VatReturnXmlButton.svelte` (seul site de téléchargement d'un décompte, partagé par le brouillon et
+   `VatReturnFiledView`) — DRY ; la fiche ne le nommait pas.
+3. `VatFormFigures` reçoit une propriété `testIdPrefix` (défaut `vat-form`) et un snippet `afterTax` (la part non
+   déductible de 83-4a reste entre les sections II et III) : les `data-testid` du formulaire sont inchangés, ceux d'un
+   instantané se distinguent (`vat-returns-draft-figures-*`, `vat-returns-filed-figures-*`).
+4. `crates/kesh-i18n/src/loader.rs` touché (la fiche ne prévoyait que les catalogues) : `vat-returns-file-how-to-correct`
+   ajoutée aux deux listes `EXEMPTEES` (21) des gardes de réouverture, comme les refus de 84-3a — un décompte, non un
+   exercice. ⚠️ 84-4a touche les mêmes listes : union à la fusion, taille recomptée.
+5. `vat-returns-books-lock-link` : « Blocco di periodo » (it-CH), nom réel de la section exigé par la garde.
+6. La cause nulle du gel de TVA prend une clé à part, `journal-entries-form-vat-frozen-no-cause` (phrase sans « : … »).
+7. L'avis du gel de TVA porte `data-testid="journal-entry-vat-frozen"` (patron `journal-entry-amounts-frozen`) ; la clé
+   est `journal-entries-form-vat-frozen`.
+8. Mise en place E2E : l'arrondi, le verrou et le sha256 vérifiés comme prescrit ; la réponse de
+   `GET /companies/current` est `{ company: { booksLockedThrough } }` (lu ainsi).
+
+**Choix (C-3b-15 à C-3b-18, à reporter au registre)** :
+- C-3b-15 — `VatReturnXmlButton.svelte`, seul site de téléchargement du XML d'un décompte (écart 2). Réversible.
+- C-3b-16 — Une réponse d'année identique ne relit pas la liste : la section garde l'année demandée (`lastYear`), une
+  mise à jour des propriétés à la même année (formulaire relu) ne relance rien. Réversible.
+- C-3b-17 — Le bandeau « Dépôt enregistré » (étape 3) ne paraît que si la réponse porte un accusé, une notice ou une
+  proposition de verrou ; sinon le dialogue se ferme directement (AC-7). Le message de succès du verrou est un toast.
+- C-3b-18 — Lien de la vue d'ensemble : seul le libellé de la période est le lien (souligné, garde du soulignement
+  léger) ; le statut et les mentions sont du texte à côté. Réversible.
+
+**Questions produit** : aucune nouvelle. Q-3b-1 à Q-3b-5 suivies comme la fiche l'écrit (le bouton *XML* du
+formulaire reste un aperçu, le manuel le dit).
+
+**Issues à ouvrir (proposées)** : voir le rapport `done/dev-3b.md` (une : la proposition de code au changement de
+compte d'une écriture sans code d'une période déposée n'est pas désactivée à l'écran — le serveur refuse).
+
+**Notes de version** : celles de la fiche (section « Notes de version »), inchangées.
+
 ### File List
+
+Neufs : `frontend/src/lib/features/vat-returns/{vat-returns.types.ts, vat-returns.api.ts, vat-returns-labels.ts,
+vat-returns-access.ts, VatFilingSection.svelte, VatFilingYearOverview.svelte, VatFilingPanel.svelte,
+VatReturnFiledView.svelte, VatReturnFileDialog.svelte, VatBooksLockProposal.svelte, VatReturnDeleteDialog.svelte,
+VatReturnXmlButton.svelte, vat-returns.test-helper.ts, vat-returns.api.test.ts, vat-returns-labels.test.ts,
+VatFilingSection.test.ts, VatFilingYearOverview.test.ts, VatFilingPanel.test.ts, VatReturnFiledView.test.ts,
+VatReturnFileDialog.test.ts}` ; `frontend/src/lib/features/vat-form/{VatFormFigures.svelte, VatFormFigures.test.ts,
+VatXmlReport.svelte}` ; `frontend/src/lib/features/journal-entries/JournalEntryForm.vat-frozen.test.ts` ;
+`frontend/tests/e2e/vat-returns.spec.ts` ; `frontend/tests/e2e/helpers/vat-form-fixtures.ts` ;
+`docs/manual/fr/screenshots/tva-depot-{02-periode-a-deposer, 04-brouillon, 05-confirmation-du-depot,
+06-brouillon-perime, 07-verrou-propose}.png`.
+Modifiés : `frontend/src/lib/features/vat-form/{VatFormScreen.svelte, VatFormScreen.test.ts (mock de la section, sans
+changement d'assertion), VatFormXmlExport.svelte, vat-xml.api.ts}` ;
+`frontend/src/lib/features/journal-entries/JournalEntryForm.svelte` ; `frontend/src/lib/shared/{i18n-keys.test.ts,
+i18n-libelle-en-dur.test.ts}` ; `frontend/tests/e2e/vat-form.spec.ts` ; `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl` ;
+`crates/kesh-i18n/src/loader.rs` ; `docs/manual/fr/chapitres/utilisateur/{rapports-comptables.tex, ecritures-comptables.tex}`.
+Non touchés : `crates/kesh-api/`, `docs/api-external.md`, `sprint-status.yaml`, PDF des manuels.
 
 ## Change Log
 
@@ -702,3 +841,39 @@ Choix : C-3b-1 à C-3b-14 ci-dessus (à reporter au registre).
 - 2026-12-09 — **Validation ciblée C-0-20 (2)** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `c4e384c35`. **Décompte : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW.** MEDIUM remédié : la source de la phrase du réglage changé n'était pas dite (clé de catalogue serveur citée, écran à clés frontend propres) et la précédence de `acknowledgeable: false` sur la branche « `reason` → libellé de 83-2b » manquait (`reason.code` `settings_changed` est présent aussi) ; l'écran affiche le `message` du corps, sans clé frontend neuve, et teste `acknowledgeable` en premier. LOW remédié : deux formules de C-3b-6 (« toujours `true` », « ne le lit pas ») portent désormais la marque « amendé par C-0-20 » ; la parenthèse « omise quand `settingsChanged` » est annotée. Vérifié sans écart : la phrase fr-CH citée contre `messages.ftl` (ligne `error-vat-return-stale-settings-changed`) et `errors.rs` (`acknowledgeable()` choisit la clé) ; `Ecarts::acknowledgeable` et `reason: { code: "settings_changed" }` dans `depots_tva.rs`. Grep des formules périmées dans les cinq fiches : les copies restantes sont des historiques datés ou portent une marque « amendé par C-0-20 ». Axes non exercés : pas de compilation, pas de test. Statut inchangé.
 - 2026-12-09 — **Validation ciblée C-0-20 (3)** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `22f64e48b`. **Décompte : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW.** MEDIUM remédié : C-3b-6 disait que le serveur rend la phrase « dans la langue de la session » ; le message d'erreur suit la locale de l'instance (`init_error_i18n` au démarrage, `main.rs:360`, `errors.rs`), non la session — l'écran n'y change rien, mais un test qui supposerait une locale par session serait faux. Précisé : côté client, `err.message` de l'`ApiError` rendu par `errorMessageOf` (règle 1 de `error-message.ts`), `acknowledgeable` lu sur `err.details` (`api-client.ts`). Vérifié sans écart : la phrase fr-CH citée contre `messages.ftl` (ligne `error-vat-return-stale-settings-changed`) et `errors.rs` ; la branche `settings_changed` contre `depots_tva.rs`. Axes non exercés : pas de compilation, pas de test ; écran non développé (dans le code frontend, `VAT_RETURN_STALE` n'apparaît que dans une liste de codes de `vat-refusals.test.ts`). Statut inchangé.
 - 2026-12-09 — **Validation ciblée C-0-20 (4)** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `40fd02d43`. **Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW.** Aucun amendement. Vérifié : la locale du `message` de `VAT_RETURN_STALE` est celle de l'instance (`init_error_i18n(…, config.locale)`, `main.rs:360` ; `errors.rs:28`, `:81` formate avec la locale stockée), non celle de la session — l'amendement de C-3b-6 est juste ; la phrase fr-CH citée est celle de `messages.ftl` (`error-vat-return-stale-settings-changed`) ; grep des formules périmées : les copies restantes (`toujours true` de D-1/C-3b-6, « même case, même bouton » de la P2) sont amendées en ligne ou historiques datées. Axes non exercés : aucune compilation ni test.
+- 2026-12-09 — **Développement** (agent de développement, modèle A) : T0 à T9 (étape 0 et lignes lues au Dev Agent
+  Record). Extraction de `VatFormFigures.svelte` et de `VatXmlReport.svelte` sans changement de comportement :
+  `VatFormScreen.test.ts` 47 tests et `VatFormXmlExport.test.ts` 10 tests aux deux bornes, verts, sans changement
+  d'assertion (seul un `vi.mock` de la section du dépôt ajouté à `VatFormScreen.test.ts`). Mutations de T8 jouées,
+  dix rouges. Gates, écarts (huit) et choix C-3b-15 à C-3b-18 au Dev Agent Record. Commits `075c06c49` (feat),
+  `df1a5e504` (fix), `1356829a1` (docs et spec E2E), `92d747dc9` (fix, gardes de `kesh-i18n`). Statut `review`.
+- 2026-12-09 — **Revue de code P1** (passe complète, modèle A) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 10 LOW**. Prémisses
+  relues au code ; remédiation au commit `231d57e51` (production touchée), captures du manuel au commit suivant.
+  - **M1** (prémisse juste : `VatReturnFileDialog.svelte`, *Annuler* sans `disabled`, `surFermeture` sans garde,
+    `VatFilingPanel.svelte` démonte le dialogue) — corrigé : pendant l'envoi, *Annuler* est désactivé et sans effet
+    (`annuler()`), Échap, le clic hors du dialogue et la croix ne ferment plus (`onEscapeKeydown`,
+    `onInteractOutside`, `showCloseButton={!busy}`, `surFermeture` gardée). Test « pendant l'envoi, Annuler est inactif
+    et Échap ne ferme pas » : **rouge constaté** sans la garde d'`annuler` (`vitest-p1-mut`), vert avec.
+  - **L1** corrigé : un refus du recalcul sans motif de 83-2b (`VAT_PERIOD_NOT_FOUND`) prend la phrase
+    `vat-returns-stale-reason-other` (quatre locales), jamais le code brut ; test.
+  - **L2** corrigé : `formState.error` (facultatif, posé par `VatFormScreen` sur une lecture du formulaire en erreur)
+    → raison `vat-returns-prepare-form-error` sous *Préparer* ; le chargement seul reste sans texte ; test.
+  - **L3** corrigé (l'issue proposée au développement est retirée) : `requestProposal` ne propose rien sous `vatFrozen`.
+    Tests « période déposée : aucune proposition sur une ligne ajoutée » (**rouge constaté** sans la garde,
+    `vitest-p1-mut2`) et son témoin sans gel.
+  - **L4** corrigé : au changement d'étape, le focus va au titre de l'étape (`data-step-title`, `tabindex=-1`) ; test.
+  - **L5** corrigé : `VatXmlReport.svelte` prend un `testIdPrefix` (défaut `vat-form-xml`, inchangé pour le formulaire) ;
+    le bouton du décompte rend `vat-returns-xml-*` ; Vitest et E2E suivent. Grep de `vat-form-xml-report` : seuls les
+    sites du formulaire restent.
+  - **L6** corrigé : manuel — « un clic sur le nom d'une période » ; « (par l'API seulement : l'écran n'offre pas ce
+    choix) ».
+  - **L7** corrigé : l'E2E dépose le 1er trimestre par `fileVatReturnViaApi` et lit « Déposée » dans la vue d'ensemble.
+  - **L8** corrigé : captures 05, 06, 07 du dialogue seul (`dialogue.screenshot`), recopiées au manuel.
+  - **L9** rejeté (motif) : les deux avis disent deux choses distinctes — la liste de ce qui est figé (montants) et la
+    cause du gel de TVA ; l'un sans l'autre ne dit pas tout pour une écriture sans code d'une période déposée (montants
+    libres, TVA figée), où seul le second paraît.
+  - **L10** traité : E2E partiel rejoué au dernier commit de code (ci-dessous).
+  - Gates à `231d57e51` : `cargo fmt --check` vert ; clippy workspace vert ; **nextest complète** (`.ftl` touchés) :
+    **8646/8646, 27 ignorés** ; `front.sh 3b review-p1` : check 0, lint vert, **test:unit 8278/8278** (465 fichiers),
+    build vert ; `sitesTotal` 5019 → **5021**, relevé par la garde ; **E2E partiel** des cinq specs (`vat-returns`,
+    `vat-form`, `journal-entry-vat-codes`, `journal-entry-freezes`, `journal-entries`) : **30 passés, 6 ignorés, 0 échec**.
