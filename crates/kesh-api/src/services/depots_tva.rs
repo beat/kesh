@@ -4,8 +4,10 @@
 //! **Lectures** (règles R1 à R7) : la liste d'une année et le statut de dépôt
 //! de chaque période ([`depots_de_l_annee`]), le détail
 //! ([`detail_du_depot`]), les lignes de l'instantané ([`lignes_du_depot`]) et
-//! le XML de l'instantané ([`xml_du_depot`], tracé `report.exported`). Toutes
-//! exigent [`EXIGENCE_LIRE_DEPOT`] avant toute lecture.
+//! le XML de l'instantané ([`xml_du_depot`], tracé `report.exported`) ;
+//! depuis la Story 84-6a, les pièces du dépôt ([`pieces_du_depot`],
+//! [`piece_a_servir`], [`piece_de_l_enregistrement`]). Toutes exigent
+//! [`EXIGENCE_LIRE_DEPOT`] avant toute lecture.
 //!
 //! **Construction d'un brouillon et recalcul du dépôt** : des fonctions qui
 //! reçoivent la **transaction d'écriture du handler** (`*_in_tx`) et n'y font
