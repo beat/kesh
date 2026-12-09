@@ -986,3 +986,22 @@ frontend/src/lib/features/vat-returns/` : deux commentaires seulement, aucun ren
   (place 1) **8667/8667, 27 ignorés** ; `cargo nextest run -p kesh-i18n` 43/43 ; `front.sh 4b review-p1` : check
   vert, lint-i18n-ownership vert, test:unit **8376/8376 (471 fichiers)**, build vert ; E2E partiel **2/2**
   (`vat-return-correction.spec.ts`, `vat-returns.spec.ts`). Statut : `review`.
+- 2026-12-09 — **Revue de code P2** (passe ciblée sur la remédiation P1, modèle A) : **0 CRITICAL, 0 HIGH, 0 MEDIUM,
+  7 LOW**. Verdict de la passe sur la P1 : M1, M2, L2 à L6 justes et testés ; rejet de L1 fondé. Les sept LOW, dans
+  le périmètre, corrigés en un lot (commit `28cb0e18b`), prémisses vérifiées au code, **5 tests rouges constatés**
+  (`e844b/p2-rouge.log`) puis verts :
+  (L-1) `VatFilingSection` ne passe au panneau qu'un détail **concordant** avec la liste relue (même statut, même
+  révision ; `detailConcordant`) : l'ancien détail « déposé » n'est plus rendu sous « Rouverte » le temps d'un
+  aller-retour ; un conflit ne change ni l'un ni l'autre, le dialogue reste monté (M2 gardé). Test d'intégration.
+  (L-2) sur conflit dans le dialogue, `lockVersion = null` et la version refusée est retenue (`versionRefusee`) ;
+  *Rouvrir* ne revient qu'avec le détail relu d'une autre version. Test (bouton désactivé, puis renvoi à la version 6).
+  (L-3) jeton `reopenSeq` : la lecture d'un dialogue annulé (`fermerReouverture`) ou rouvert depuis est ignorée. Test.
+  (L-4) depuis la vue d'une version passée, *Lire* sur la courante ou le brouillon ramène à la période. Test.
+  (L-5) commentaire orphelin retiré (`VatReturnDelta.svelte`).
+  (L-6) figure `tva-rectificatif-07-historique-apres-depot.png` reprise de l'E2E de la P1 (sans *Lire* sur la v2).
+  (L-7) `vatReturnPayablePhrase` juge « négatif non nul » par `isNonZeroDelta`, règle commune avec l'écart (le site de
+  84-3b, même dossier, unifié). Test « -.00 ».
+  Aucun `.ftl` ni Rust touché. **Gates réellement passés** (à `28cb0e18b`) : `cargo fmt --check` vert ; Vitest ciblé
+  234/234 et `npm run check` 0 erreur ; `front.sh 4b review-p2` : check, lint-i18n-ownership, test:unit **8381/8381
+  (471 fichiers)**, build verts ; E2E partiel **2/2** (`vat-return-correction.spec.ts`, `vat-returns.spec.ts`).
+  Clippy et nextest non relancés (aucune ligne Rust, aucun catalogue). Statut : `review`.
