@@ -23,6 +23,7 @@
 	import VatReturnFiledView from './VatReturnFiledView.svelte';
 	import VatReturnDelta from './VatReturnDelta.svelte';
 	import VatReturnHistory from './VatReturnHistory.svelte';
+	import VatReturnDocumentsPanel from './VatReturnDocumentsPanel.svelte';
 	import { getVatReturn, listVatReturns } from './vat-returns.api';
 	import { canWriteVatReturns } from './vat-returns-access';
 	import { vatReturnStatusLabel } from './vat-returns-labels';
@@ -307,6 +308,8 @@
 						<VatReturnDelta delta={version.delta} />
 					{/if}
 					<VatReturnFiledView vatReturn={version} onGone={() => void reload()} />
+					<!-- Story 84-6b (AC-1) : les pièces de la version lue (remplacée, le plus souvent). -->
+					<VatReturnDocumentsPanel returnId={version.id} status={version.status} onStale={() => void reload()} />
 				{:else}
 					<p class="text-sm" data-testid="vat-returns-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
 				{/if}

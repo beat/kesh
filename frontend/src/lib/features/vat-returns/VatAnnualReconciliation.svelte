@@ -32,6 +32,7 @@
 	import VatReturnXmlButton from './VatReturnXmlButton.svelte';
 	import VatReturnFileDialog from './VatReturnFileDialog.svelte';
 	import VatReturnDeleteDialog from './VatReturnDeleteDialog.svelte';
+	import VatReturnDocumentsPanel from './VatReturnDocumentsPanel.svelte';
 	import { createAnnualReconciliation, getAnnualReconciliation, getVatReturn } from './vat-returns.api';
 	import { canWriteVatReturns } from './vat-returns-access';
 	import { vatReturnStatusLabel } from './vat-returns-labels';
@@ -600,6 +601,7 @@
 				</p>
 				<!-- 84-6b : pièces (concordance) -->
 				<VatReturnXmlButton vatReturnId={filedId} onGone={relire} />
+				<VatReturnDocumentsPanel returnId={filedId} status="filed" onStale={relire} />
 			</div>
 		{:else if draftId !== null}
 			<div class="space-y-2" data-testid="vat-returns-annual-draft">
@@ -608,6 +610,7 @@
 					<p class="text-sm text-destructive" role="alert" data-testid="vat-returns-annual-draft-error">{draftError}</p>
 				{/if}
 				<!-- 84-6b : pièces (concordance) -->
+				<VatReturnDocumentsPanel returnId={draftId} status="draft" onStale={relire} />
 				<div class="flex flex-wrap items-start gap-2">
 					<VatReturnXmlButton vatReturnId={draftId} onGone={relire} />
 					{#if canWrite}

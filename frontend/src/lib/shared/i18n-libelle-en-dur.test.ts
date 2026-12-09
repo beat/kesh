@@ -653,7 +653,12 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // neutre) ; `conforme` **206**, `ecartee` **27**, relevés par la garde (« expected 233 to be 232 »).
 // Fusion de epic/tva-4-depots (84-4b) dans story/84-5 (2026-12-09) : relevé par la garde après la
 // fusion.
-const CANDIDATES_ATTENDUES = 238;
+// **241** (Story 84-6b, AC-13, 2026-12-09) : 238 + 3 — deux déclarations de
+// `vat-return-documents.ts` (`vatReturnDocumentKindLabel`, `vatDocumentWarningLabel` : le genre brut
+// et le message du serveur ne sont pas des littéraux) et `dropZoneLabel` de
+// `VatReturnDocumentsPanel.svelte`, toutes conformes ; `conforme` **214**, `ecartee` **27**,
+// relevés par la garde (« expected 241 to be 238 »).
+const CANDIDATES_ATTENDUES = 241;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1170,7 +1175,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 211 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 214 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
