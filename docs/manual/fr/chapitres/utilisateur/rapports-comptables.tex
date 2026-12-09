@@ -676,6 +676,18 @@ La correction se fait depuis l'écran \emph{Mensuel} → \emph{Décompte TVA}, d
 
 \paragraph{Limites.} Une réouverture ne s'annule pas sans déposer de rectificatif : rouvrir par erreur laisse la période dégelée jusqu'au dépôt d'un rectificatif. La prescription est signalée, non contrôlée. L'écart n'est pas comptabilisé par Kesh : l'écriture de décompte viendra avec la comptabilisation du décompte. Les avertissements ne s'affichent qu'au geste qui les rend (réouverture, préparation, dépôt) : une relecture de la page ne les montre plus.
 
+\subsubsection{Les pièces du dépôt}\label{sec:pieces-depot-tva}
+
+Un décompte déposé garde ses \textbf{pièces} : le \textbf{fichier XML réellement envoyé} au portail de l'AFC, le \textbf{PDF que rend le portail} après l'envoi, et \textbf{toute autre pièce} reçue à son sujet (une lettre de l'AFC, un scan). Elles se joignent par l'API, \texttt{/api/v1/vat-returns/\{id\}/documents} ; les règles viennent ici, l'écran ensuite.
+
+\paragraph{À quel décompte.} Une pièce se joint à un décompte \textbf{déposé}, rouvert ou remplacé --- une lettre de l'AFC peut viser une version qu'un rectificatif a remplacée ---, jamais à un brouillon, qui se supprime : le PDF du portail n'existe qu'après l'envoi. Tout genre de décompte porte ses pièces : le décompte d'une période, son rectificatif et la concordance annuelle. Les rôles Comptable et Administrateur joignent une pièce ; tous les rôles les lisent et les téléchargent.
+
+\paragraph{Le type, jugé au contenu.} Kesh contrôle chaque pièce à ses octets, jamais à son nom : le \emph{XML envoyé} doit être un XML bien formé (un seul élément racine, aucune déclaration de type de document, aucune entité inconnue) ; le \emph{PDF du portail} doit être un PDF ; une \emph{autre pièce} peut être un PDF, une image PNG ou JPEG, ou un XML bien formé. Un fichier qui ne l'est pas est refusé, avec le type reconnu. Une pièce pèse au plus 10~Mio.
+
+\paragraph{Le XML envoyé et celui du dépôt.} Kesh compare l'empreinte du XML envoyé à celle du fichier du dépôt (« J'ai déposé ce décompte ») : s'ils diffèrent --- vous avez transmis un autre fichier que celui du brouillon, ou un fichier modifié ---, Kesh le \textbf{signale} et garde la pièce : c'est le fichier réellement envoyé qui fait preuve.
+
+\paragraph{Conservée, jamais supprimée.} Une pièce ne se supprime pas et ne se remplace pas : elle se conserve avec le décompte pendant le délai légal --- dix ans, vingt pour les pièces relatives à un immeuble (art.~70 al.~2-3 et 42 al.~6 LTVA). Joindre deux fois la même pièce ne crée pas de doublon : Kesh rend la pièce déjà jointe, avec son genre d'origine, et signale un genre différent. Le nom d'origine ne sert qu'à l'affichage ; Kesh garde le fichier sous son \textbf{empreinte} (SHA-256), la vérifie à chaque téléchargement --- un fichier absent ou altéré n'est pas servi, et la sauvegarde complète le restaure --- et l'emporte dans la sauvegarde complète, qui la vérifie aussi à la restauration. Joindre une pièce s'inscrit au journal d'audit.
+
 \subsection{Codes TVA}\label{sec:codes-tva}
 
 \emph{Paramètres} → \emph{Codes TVA}, réservé aux administrateurs. Un \textbf{code TVA} dit ce

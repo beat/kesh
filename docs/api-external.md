@@ -244,7 +244,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Codes TVA ¹ᶜ | `GET /vat-codes`, `GET /vat-codes/proposal` (code proposé pour un compte à une date) (*depuis la release de l'Epic 81*) | — ¹ |
 | Paramètres TVA ¹ᵈ | `GET /vat-settings`, `GET /vat-settings/status` (*depuis la release de l'Epic 81*) | — ¹ |
 | Décompte de TVA ¹ᵉ | `GET /vat-periods/{year}` (périodes de l'année), `GET /vat-periods/{year}/{period}/form` (formulaire de décompte d'une période), `GET /vat-periods/{year}/{period}/form/export` (le formulaire en PDF, ses lignes comptées en CSV : `format` `pdf` ou `csv`), `GET /vat-periods/{year}/{period}/concordance` (concordance du formulaire et des comptes de TVA), `GET /vat-periods/{year}/{period}/xml` (le décompte au format XML eCH-0217 du portail de l'AFC : `submissionType` `1` ou `2`, `rounding` `cent` ou `fiveCents`) (*depuis la release de l'Epic 83*) | — |
-| Décomptes de TVA déposés | `GET /vat-returns?year=` (décomptes de l'année et statut de dépôt de chaque période), `GET /vat-returns/{id}`, `GET /vat-returns/{id}/lines`, `GET /vat-returns/{id}/xml` (le XML de l'instantané) (*depuis la release de l'Epic 84* ; § « Les décomptes déposés ») | `POST /vat-returns` (brouillon), `POST /vat-returns/{id}/file` (dépôt), `DELETE /vat-returns/{id}` (brouillon seulement), `POST /vat-returns/{id}/corrections` (rectificatif) — Comptable et Administrateur ; `POST /vat-returns/{id}/reopen` (réouverture) — Administrateur, fermée aux clés |
+| Décomptes de TVA déposés | `GET /vat-returns?year=` (décomptes de l'année et statut de dépôt de chaque période), `GET /vat-returns/{id}`, `GET /vat-returns/{id}/lines`, `GET /vat-returns/{id}/xml` (le XML de l'instantané), `GET /vat-returns/{id}/documents` et `GET /vat-returns/{id}/documents/{docId}` (les pièces du dépôt) (*depuis la release de l'Epic 84* ; § « Les décomptes déposés ») | `POST /vat-returns` (brouillon), `POST /vat-returns/{id}/file` (dépôt), `DELETE /vat-returns/{id}` (brouillon seulement), `POST /vat-returns/{id}/corrections` (rectificatif), `POST /vat-returns/{id}/documents` (une pièce ; aucune suppression) — Comptable et Administrateur ; `POST /vat-returns/{id}/reopen` (réouverture) — Administrateur, fermée aux clés |
 | Recodage TVA | `GET /vat-recoding/lines` (lignes sans code TVA et code proposé ; clés d'un Administrateur ou d'un Comptable, § « Recoder les écritures sans code TVA ») (*depuis la release de l'Epic 82*) | `POST /vat-recoding/apply` (lot, `{ accepted, failed }`) (*depuis la release de l'Epic 82*) |
 | Appariement TVA | `GET /vat-recoding/pairings` (lignes de TVA sans code et lien base ↔ TVA proposé ; clés d'un Administrateur ou d'un Comptable, § « Apparier les lignes de TVA ») (*depuis la release de l'Epic 82*) | `POST /vat-recoding/pairings/apply` (lot, `{ accepted, failed }`) (*depuis la release de l'Epic 82*) |
 | Comptes bancaires | `GET /bank-accounts` ⁹ ¹² | `POST /bank-accounts` ¹¹ ¹², `PUT /bank-accounts/{id}` ⁷ ¹², `PATCH /bank-accounts/{id}` (lien au grand livre) ¹², `DELETE /bank-accounts/{id}` (archivage), `POST /bank-accounts/{id}/close`, `POST /bank-accounts/{id}/reopen` ⁹, `POST /bank-accounts/{id}/opening-balance` ¹¹ |
@@ -2857,6 +2857,90 @@ remplacée se lit (détail, lignes, XML) comme une version déposée.
 sans déposer de rectificatif ; les prescriptions sont signalées, non contrôlées ; le
 delta n'est pas comptabilisé.
 
+#### Les pièces du dépôt — `/api/v1/vat-returns/{id}/documents`
+
+*(depuis la release de l'Epic 84.)* Chaque dépôt garde ses pièces : le **XML réellement
+envoyé** au portail de l'AFC (`xml_sent`), le **PDF rendu par le portail** (`portal_pdf`)
+et **toute autre pièce** reçue (`other` : une lettre de l'AFC, un scan). Elles se
+conservent avec le décompte pendant le délai légal (dix ans, vingt pour un immeuble :
+art. 70 al. 2-3 et 42 al. 6 LTVA) : **aucune route ne les supprime** — un `DELETE` rend
+`405` — et la sauvegarde complète (`.keshbackup`) les emporte et les restaure, empreinte
+vérifiée. Tout genre de décompte en porte : initial, rectificatif et concordance annuelle.
+
+| Route | Rôle | Effet |
+|---|---|---|
+| `POST /vat-returns/{id}/documents` | Comptable, Administrateur (clés `read-write` du même rang ; une clé `read` reçoit `403 API_KEY_READ_ONLY`) | joint une pièce, `201` (ou `200` pour une pièce déjà jointe) |
+| `GET /vat-returns/{id}/documents` | tous, clés `read` comprises | la liste des pièces |
+| `GET /vat-returns/{id}/documents/{docId}` | tous, clés `read` comprises | les octets de la pièce |
+
+**Joindre une pièce** (`multipart/form-data`, deux champs : `kind` — `xml_sent`,
+`portal_pdf` ou `other` — et `file`, avec son nom d'origine). Le décompte doit être déposé
+(`filed`, `reopened` ou `superseded`) ; refus, dans cet ordre :
+
+- forme : champ manquant, `kind` hors liste, champ inconnu, second `file` ou fichier vide →
+  `400 VALIDATION_ERROR`, le message nomme le champ ;
+- taille : au-delà de **10 Mio** → `413 VAT_DOCUMENT_TOO_LARGE`, `details { maxBytes }` ;
+- type, **jugé au contenu**, jamais au nom ni au `Content-Type` envoyé : `xml_sent` doit être
+  un XML **bien formé** (UTF-8, marque d'ordre des octets tolérée, un seul élément racine,
+  aucune déclaration `DOCTYPE`, aucune entité non définie) ; `portal_pdf` un PDF (commence
+  par `%PDF-`) ; `other` un PDF, une image PNG ou JPEG, ou un XML bien formé → sinon `400
+  VAT_DOCUMENT_INVALID_TYPE`, `details { kind, detected }`, `detected` dans `pdf`, `png`,
+  `jpeg`, `xml`, `unknown`. Un fichier nommé `x.pdf` qui contient un PNG est refusé en
+  `portal_pdf` et admis en `other` comme `image/png` ;
+- décompte inconnu ou d'une autre société → `404 VAT_RETURN_NOT_FOUND` ; brouillon → `409
+  VAT_RETURN_NOT_FILED`, `details { vatReturnId, status }` (une pièce ne se joint qu'à un
+  décompte déposé). Aucun fichier n'est écrit sur ces refus.
+
+Le fichier est conservé sous un nom tiré de son empreinte, jamais de son nom d'origine, qui
+ne sert qu'à l'affichage (contrôles retirés, 255 octets au plus) ; aucun chemin ne sort par
+l'API. Réponse :
+
+```json
+{
+  "document": {
+    "id": 7, "kind": "xml_sent", "originalFilename": "decompte-T1.xml",
+    "mimeType": "application/xml", "sizeBytes": 4821, "sha256": "…",
+    "uploadedAt": "2026-04-10T09:15:02", "uploadedBy": { "id": 1, "username": "admin" },
+    "xmlMatchesSnapshot": true
+  },
+  "duplicate": false,
+  "xmlMatchesSnapshot": true,
+  "warnings": []
+}
+```
+
+**Idempotence** : la même pièce (même empreinte SHA-256) déjà jointe au décompte, **quel
+que soit son genre**, est rendue telle quelle avec `200` et `duplicate: true`, sans ligne
+ni trace neuve — rejouer un envoi dont la réponse s'est perdue ne crée pas de doublon. Si
+le genre demandé diffère, la réponse porte l'avertissement `VAT_DOCUMENT_ALREADY_ATTACHED`,
+`details { existingKind, requestedKind }` ; la pièce garde son genre.
+
+**Le XML envoyé contre l'instantané** : pour un `xml_sent`, `xmlMatchesSnapshot` vaut
+`true` si son empreinte est celle du XML de l'instantané (`xmlSha256` du décompte, le
+fichier de `GET /vat-returns/{id}/xml`), `false` sinon, `null` si le décompte n'a pas
+d'empreinte ; `null` pour les autres genres. À `false`, la pièce est **enregistrée** et la
+réponse porte l'avertissement `VAT_XML_SENT_DIFFERS` : signalé, jamais refusé.
+
+Les avertissements ont la forme `{ code, message, details? }` ; `warnings` est vide s'il
+n'y a rien à signaler. Trace `vat_return.document_added` (`document_id, kind,
+original_filename, sha256, size_bytes, mime_type` et, pour un `xml_sent` dont le décompte a
+une empreinte, `matches_snapshot`), au nom de la clé d'API qui joint la pièce le cas
+échéant. Rejoué sur interblocage.
+
+**La liste** (`GET /vat-returns/{id}/documents`) : un **tableau** des pièces sous la forme
+de `document` ci-dessus, triées par `uploadedAt` puis `id`, `xmlMatchesSnapshot` recalculé ;
+tableau vide pour un brouillon. Décompte inconnu ou d'une autre société → `404
+VAT_RETURN_NOT_FOUND`.
+
+**Le téléchargement** (`GET /vat-returns/{id}/documents/{docId}`) : les octets, avec
+`Content-Type` (le type enregistré), `Content-Disposition: attachment` (nom d'origine, en
+repli ASCII et en `filename*=UTF-8''…`) et `X-Content-Type-Options: nosniff`. Décompte
+inconnu ou d'une autre société → `404 VAT_RETURN_NOT_FOUND` ; pièce inconnue, d'un autre
+décompte ou d'une autre société → `404 VAT_RETURN_DOCUMENT_NOT_FOUND`, `details {
+vatReturnId, documentId }` ; fichier absent du dossier des documents, ou dont l'empreinte
+n'est plus celle conservée → `410 VAT_RETURN_DOCUMENT_GONE`, `details { documentId }` (la
+sauvegarde complète le restaure).
+
 ---
 
 ## 8. Sécurité & bonnes pratiques
@@ -2965,6 +3049,11 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `VAT_RETURN_PERIOD_NOT_ENDED` | `POST /vat-returns`, `POST /vat-returns/{id}/file` : la période n'est pas terminée. `details { year, period, till }`. *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_STALE` | `POST /vat-returns/{id}/file` : le brouillon diffère du grand livre (accusable : `acknowledgeable: true`, levé par `acknowledgeStale: true`) ou du réglage de l'année, changé ou supprimé depuis le brouillon (refus de certitude : `acknowledgeable: false`, `reason.code` `settings_changed`). `details` : les écarts (§ « Les décomptes déposés »). *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_IMMUTABLE` | `DELETE /vat-returns/{id}` d'un décompte qui n'est pas un brouillon. `details { status }`. *(depuis la release de l'Epic 84.)* |
+| `409` | `VAT_RETURN_NOT_FILED` | `POST /vat-returns/{id}/documents` sur un brouillon : une pièce ne se joint qu'à un décompte déposé. `details { vatReturnId, status }`. *(depuis la release de l'Epic 84.)* |
+| `413` | `VAT_DOCUMENT_TOO_LARGE` | `POST /vat-returns/{id}/documents` : la pièce dépasse 10 Mio. `details { maxBytes }`. *(depuis la release de l'Epic 84.)* |
+| `400` | `VAT_DOCUMENT_INVALID_TYPE` | `POST /vat-returns/{id}/documents` : le contenu ne correspond pas au genre (jugé aux octets). `details { kind, detected }`. *(depuis la release de l'Epic 84.)* |
+| `404` | `VAT_RETURN_DOCUMENT_NOT_FOUND` | `GET /vat-returns/{id}/documents/{docId}` : pièce inconnue, d'un autre décompte ou d'une autre société. `details { vatReturnId, documentId }`. *(depuis la release de l'Epic 84.)* |
+| `410` | `VAT_RETURN_DOCUMENT_GONE` | `GET /vat-returns/{id}/documents/{docId}` : le fichier de la pièce est absent du dossier des documents ou n'a plus l'empreinte conservée. `details { documentId }`. *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_NOT_CORRECTABLE` | `POST /vat-returns/{id}/file` d'un rectificatif dont la version remplacée n'est plus rouverte ; `POST /vat-returns/{id}/corrections` sur une version qui n'est pas rouverte. `details { reason: "not_reopened", status, kind, revision }`. *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_NOT_REOPENABLE` | `POST /vat-returns/{id}/reopen` d'une version qui ne se rouvre pas. `details { reason, year, period, revision }`, `reason` : `not_filed`, `already_reopened`, `superseded`, `annual_not_correctable`. *(depuis la release de l'Epic 84.)* |
 | `400` | `VAT_ROLE_DEFERRED_NOT_SUPPORTED` | `POST` / `PUT /journal-entries` : une ligne porte le rôle TVA `base_deferred` ou `tax_deferred`, pas encore pris en charge. `details.line` (rang 1-based). *(depuis la release de l'Epic 81.)* |
