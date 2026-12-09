@@ -205,7 +205,7 @@ fn periode_du_corps(period: u32, kind: VatReturnKind) -> Result<u32, AppError> {
     match (kind, period) {
         (VatReturnKind::Annual, 0) => Ok(0),
         (VatReturnKind::Annual, p) => Err(AppError::Validation(format!(
-            "period : une concordance annuelle porte la période 0, non {p}"
+            "period : une concordance annuelle (kind: \"annual\") porte la période 0, non {p}"
         ))),
         (_, 0) => Err(AppError::Validation(
             "period : la période 0 est celle de la concordance annuelle (kind: \"annual\")"

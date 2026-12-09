@@ -307,11 +307,11 @@ async fn la_lecture_sans_ecart_puis_avec_un_t2_corrige(pool: MySqlPool) {
     assert!(!n.contains(&"NO_DIFFERENCE".to_string()));
     assert_eq!(
         b["lines"].as_array().unwrap().len(),
-        2,
-        "base fixe et ligne par taux, puis TVA : {b}"
+        3,
+        "base au chiffre fixe, base et TVA à la ligne par taux : {b}"
     );
     assert_eq!(b["periods"][1]["filing"]["status"], "reopened");
-    assert_eq!(b["periods"][1]["linesDelta"], 2);
+    assert_eq!(b["periods"][1]["linesDelta"], 3);
     assert!(b["periods"][0]["figures"].as_array().unwrap().is_empty());
     let par_taux = b["suppliesPerRate"].as_array().unwrap();
     assert!(
@@ -1095,7 +1095,8 @@ async fn la_route_du_grand_livre_garde_son_refus_du_type_3(pool: MySqlPool) {
 async fn le_grand_livre_d_une_periode_egale_le_formulaire(pool: MySqlPool) {
     let (c, k) = monter(&pool).await;
     annee_avec_t2_corrige(&c, &k).await;
-    saisir(&c, vente(&c, "2025-08-20", k.normal, "77.70", "6.29")).await;
+    // Une seconde écriture dans le T2 rouvert (le T3 est déposé, gelé).
+    saisir(&c, vente(&c, "2025-06-20", k.normal, "77.70", "6.29")).await;
     let b = lire(&c).await;
     for p in 1..=4 {
         let (s, f) = get(&c, &format!("/api/v1/vat-periods/2025/{p}/form")).await;
@@ -1205,7 +1206,7 @@ async fn la_vue_de_lecture_tardive_rend_le_depot_perime(pool: MySqlPool) {
     .execute(&mut *tx)
     .await
     .unwrap();
-    let neuve: i64 = sqlx::query_scalar("SELECT LAST_INSERT_ID()")
+    let neuve: u64 = sqlx::query_scalar("SELECT LAST_INSERT_ID()")
         .fetch_one(&mut *tx)
         .await
         .unwrap();
