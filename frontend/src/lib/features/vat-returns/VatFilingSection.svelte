@@ -15,10 +15,16 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { formatSwissDateTime } from '$lib/shared/utils/swiss-date';
+	import { vatFormPeriodLabel } from '$lib/features/vat-form/vat-form-labels';
 	import VatFilingYearOverview from './VatFilingYearOverview.svelte';
 	import VatFilingPanel from './VatFilingPanel.svelte';
+	import VatReturnFiledView from './VatReturnFiledView.svelte';
+	import VatReturnDelta from './VatReturnDelta.svelte';
+	import VatReturnHistory from './VatReturnHistory.svelte';
 	import { getVatReturn, listVatReturns } from './vat-returns.api';
 	import { canWriteVatReturns } from './vat-returns-access';
+	import { vatReturnStatusLabel } from './vat-returns-labels';
 	import type { VatFilingFormState, VatReturnDetail, VatReturnsOfYear } from './vat-returns.types';
 
 	interface Props {
@@ -26,9 +32,16 @@
 		period: number | null;
 		formState: VatFilingFormState;
 		onShowUncounted?: () => void;
+		/** Story 84-4b (AC-14) — la version lue (`returnId` de l'adresse), ou `null`. */
+		returnId?: number | null;
+		/**
+		 * Story 84-4b (AC-14) — écrit `returnId` dans l'adresse (`null` le retire) ; `replace` vrai :
+		 * sans entrée d'historique.
+		 */
+		onReturnIdChange?: (id: number | null, replace: boolean) => void;
 	}
 
-	let { year, period, formState, onShowUncounted }: Props = $props();
+	let { year, period, formState, onShowUncounted, returnId = null, onReturnIdChange }: Props = $props();
 
 	let data = $state<VatReturnsOfYear | null>(null);
 	let listError = $state<string | null>(null);
@@ -90,13 +103,91 @@
 		}
 	}
 
-	/** Relit la liste de l'année, puis le décompte de la période. */
+	/** Relit la liste de l'année, puis le décompte de la période (et l'historique, 84-4b). */
 	async function reload(): Promise<void> {
 		const y = year;
 		if (await loadList(y)) {
 			details = {};
 			loadDetails();
+			historyKey += 1;
 		}
+	}
+
+	// ------------------------------------------------------------------ Story 84-4b
+
+	/** Change après chaque relecture : l'historique se relit (AC-12). */
+	let historyKey = $state(0);
+	/** La version lue par `returnId` quand elle n'est ni la courante ni le brouillon (AC-13, AC-14). */
+	let version = $state<VatReturnDetail | null>(null);
+	let versionError = $state<string | null>(null);
+	let versionNotFound = $state(false);
+	let versionSeq = 0;
+
+	const role = $derived(authState.currentUser?.role ?? null);
+	const periodLabel = $derived(
+		shown?.periodicity && period !== null ? vatFormPeriodLabel(shown.periodicity, period, shown.year) : '',
+	);
+
+	/** Vrai si l'identifiant est la version courante ou le brouillon d'une période de la liste. */
+	function estDeLaPeriode(id: number, d: VatReturnsOfYear): boolean {
+		return d.periods.some((p) => p.filing.currentReturnId === id || p.filing.draftId === id);
+	}
+
+	/** La vue d'une version passée remplace le panneau (AC-14). */
+	const showsVersion = $derived(returnId !== null && shown !== null && !estDeLaPeriode(returnId, shown));
+	/** L'historique est monté dès qu'une version de la période est déposée (AC-12). */
+	const hasFiledVersion = $derived(
+		filingPeriod !== null &&
+			(filingPeriod.filing.status === 'filed' ||
+				filingPeriod.filing.status === 'reopened' ||
+				(shown?.returns ?? []).some((r) => r.period === period && r.status !== 'draft')),
+	);
+
+	async function loadVersion(id: number): Promise<void> {
+		const s = ++versionSeq;
+		versionError = null;
+		version = null;
+		try {
+			const d = await getVatReturn(id);
+			if (s !== versionSeq) return;
+			version = d;
+		} catch (e) {
+			if (s !== versionSeq) return;
+			if (isApiError(e) && e.status === 404) {
+				versionNotFound = true;
+				onReturnIdChange?.(null, true);
+				return;
+			}
+			versionError = errorMessageOf(e);
+		}
+	}
+
+	// La version désignée par l'adresse : courante ou brouillon → vue de la période, `returnId`
+	// retiré sans entrée d'historique ; sinon la vue de la version, lue.
+	$effect(() => {
+		const id = returnId;
+		const s = shown;
+		untrack(() => {
+			if (id === null) {
+				versionSeq++;
+				version = null;
+				versionError = null;
+				return;
+			}
+			versionNotFound = false;
+			if (s === null) return;
+			if (estDeLaPeriode(id, s)) {
+				onReturnIdChange?.(null, true);
+				return;
+			}
+			if (version?.id !== id) void loadVersion(id);
+		});
+	});
+
+	/** *Lire* depuis l'historique : la version courante ou le brouillon est déjà affiché. */
+	function ouvrirVersion(id: number): void {
+		if (shown && estDeLaPeriode(id, shown)) return;
+		onReturnIdChange?.(id, false);
 	}
 
 	function onUpdated(v: VatReturnDetail): void {
@@ -131,9 +222,64 @@
 <div class="space-y-4" data-testid="vat-returns-section">
 	{#if listError}
 		<p class="text-sm text-destructive" role="alert" data-testid="vat-returns-list-error">{listError}</p>
+		<!-- Story 84-4b (AC-11) : une relecture qui échoue laisse *Relire* offert. -->
+		<button type="button" class="rounded border px-3 py-1 text-sm" data-testid="vat-return-reload" onclick={() => void reload()}
+			>{i18nMsg('vat-returns-reload', 'Relire')}</button
+		>
 	{:else if shown}
 		<VatFilingYearOverview data={shown} {period} />
-		{#if filingPeriod}
+		{#if versionNotFound}
+			<p class="text-sm text-destructive" role="alert" data-testid="vat-returns-version-not-found">
+				{i18nMsg('vat-returns-version-not-found', 'Ce décompte est introuvable : il a pu être supprimé. La période a été relue.')}
+			</p>
+		{/if}
+		{#if showsVersion}
+			<!-- Story 84-4b (AC-13) : une version passée, en lecture seule (aucun geste d'écriture). -->
+			<section class="space-y-3 rounded border p-4" data-testid="vat-return-version">
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					{#if version}
+						<h3 class="text-lg font-semibold" data-testid="vat-return-version-title">
+							{i18nMsg('vat-returns-version-title', 'Version { $revision } — { $status }', {
+								revision: version.revision,
+								status: vatReturnStatusLabel(version.status),
+							})}
+						</h3>
+					{/if}
+					<button
+						type="button"
+						class="rounded border px-3 py-1 text-sm"
+						data-testid="vat-return-version-back"
+						onclick={() => onReturnIdChange?.(null, false)}>{i18nMsg('vat-returns-version-back', 'Retour à la période')}</button
+					>
+				</div>
+				{#if versionError}
+					<p class="text-sm text-destructive" role="alert" data-testid="vat-return-version-error">{versionError}</p>
+				{:else if version}
+					{#if version.reopenedAt}
+						<p class="text-sm" data-testid="vat-return-version-reopened">
+							{#if version.reopenedByLabel}
+								{i18nMsg('vat-returns-reopened-on-by', 'Rouverte le { $date } par { $author } : { $reason }', {
+									date: formatSwissDateTime(version.reopenedAt),
+									author: version.reopenedByLabel,
+									reason: version.reopenReason ?? '',
+								})}
+							{:else}
+								{i18nMsg('vat-returns-reopened-on', 'Rouverte le { $date } : { $reason }', {
+									date: formatSwissDateTime(version.reopenedAt),
+									reason: version.reopenReason ?? '',
+								})}
+							{/if}
+						</p>
+					{/if}
+					{#if version.kind === 'correction' && version.delta}
+						<VatReturnDelta delta={version.delta} />
+					{/if}
+					<VatReturnFiledView vatReturn={version} onGone={() => void reload()} />
+				{:else}
+					<p class="text-sm" data-testid="vat-returns-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
+				{/if}
+			</section>
+		{:else if filingPeriod}
 			{#if detailError}
 				<p class="text-sm text-destructive" role="alert" data-testid="vat-returns-detail-error">{detailError}</p>
 			{/if}
@@ -148,8 +294,14 @@
 					{onUpdated}
 					onStale={() => void reload()}
 					{onShowUncounted}
+					{role}
+					{periodLabel}
+					yearReturns={shown.returns}
 				/>
 			{/key}
+		{/if}
+		{#if filingPeriod && period !== null && hasFiledVersion}
+			<VatReturnHistory {year} {period} refreshKey={historyKey} onOpen={ouvrirVersion} />
 		{/if}
 	{:else}
 		<p class="text-sm" data-testid="vat-returns-loading">{i18nMsg('common-loading', 'Chargement…')}</p>

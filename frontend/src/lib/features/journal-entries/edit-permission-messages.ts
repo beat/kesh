@@ -71,6 +71,32 @@ export function freezeCauseLabel(cause: FreezeCause): string {
 }
 
 /**
+ * Story 84-4b (AC-15) — le décompte de TVA qui gèle l'écriture : la **première** cause de TVA
+ * (`VAT_RETURN_FROZEN`, `VAT_PERIOD_FILED`) de `freezes`, dans l'ordre du serveur — cause principale
+ * ou « Aussi » —, qui porte un `vatReturnId` ; `null` sinon. La fiche en tire le lien *Voir le
+ * décompte déposé* (`/vat?returnId=…`) ; une concordance annuelle y mène aussi (vue de la version).
+ */
+export function vatReturnFreezeOf(editPermission: EditPermission | undefined): { vatReturnId: number } | null {
+	for (const g of editPermission?.freezes ?? []) {
+		if (g.code !== 'VAT_RETURN_FROZEN' && g.code !== 'VAT_PERIOD_FILED') continue;
+		const id = g.details?.vatReturnId;
+		if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) return { vatReturnId: id };
+	}
+	return null;
+}
+
+/**
+ * Story 84-4b (AC-15) — le remède d'un gel de TVA : il nomme **le décompte de la période** (la cause
+ * peut venir d'une concordance annuelle, qui ne se rouvre pas) et les deux voies (C-0-7, C-4b-9).
+ */
+export function vatReturnFreezeRemedy(): string {
+	return i18nMsg(
+		'journal-entries-freeze-vat-return-remedy',
+		'Pour corriger cette écriture dans sa période, un administrateur rouvre le décompte déposé de cette période ; sinon, passez une écriture correctrice datée d’une période ouverte.'
+	);
+}
+
+/**
  * Ce que la fiche dit des gels, **en plus** du motif de `modificationBlockedBy`
  * — chaque partie `null` quand elle n'a rien à ajouter.
  */

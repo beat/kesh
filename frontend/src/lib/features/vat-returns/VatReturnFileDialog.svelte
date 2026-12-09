@@ -33,7 +33,7 @@
 	} from '$lib/features/vat-form/vat-form-labels';
 	import VatBooksLockProposal from './VatBooksLockProposal.svelte';
 	import { fileVatReturn } from './vat-returns.api';
-	import { vatReturnNoticeLabel } from './vat-returns-labels';
+	import VatReturnNotices from './VatReturnNotices.svelte';
 	import type { VatReturnDetail, VatReturnFiled, VatReturnStaleDetails } from './vat-returns.types';
 
 	interface Props {
@@ -314,11 +314,13 @@
 				{#if result.staleAcknowledged}
 					{@render avertissementRectificatif()}
 				{/if}
-				{#each result.notices as n, i (`${n.code}-${i}`)}
-					<p class="rounded border p-3" role="status" data-code={n.code} data-testid="vat-returns-file-notice">
-						{vatReturnNoticeLabel(n)}
-					</p>
-				{/each}
+				<!-- Story 84-4b (AC-5) : phrases, ce que la concordance a déclaré et liens d'action, par le composant commun. -->
+				<VatReturnNotices
+					notices={result.notices}
+					testId="vat-returns-file-notices"
+					itemTestId="vat-returns-file-notice"
+					statusPerItem
+				/>
 				{#if result.booksLock.canAdvance}
 					<VatBooksLockProposal booksLock={result.booksLock} onDone={fermerApres} />
 				{/if}

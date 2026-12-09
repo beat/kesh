@@ -19,7 +19,12 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 			: fallback
 }));
 
-import { editPermissionNotice, freezeCauseLabel } from './edit-permission-messages';
+import {
+	editPermissionNotice,
+	freezeCauseLabel,
+	vatReturnFreezeOf,
+	vatReturnFreezeRemedy
+} from './edit-permission-messages';
 import type { EditPermission, FreezeCause, ModificationBlocker } from './journal-entries.types';
 
 const PERMIS = { verdict: 'allowed', cause: null } as const;
@@ -211,5 +216,38 @@ describe('editPermissionNotice — ce que les gels ajoutent au motif', () => {
 
 	it('motif égal à la cause, bouton offert : rien de plus (sortie anticipée inchangée)', () => {
 		expect(editPermissionNotice(fiche(false, 'PERIOD_LOCKED', permission(VERROU, [VERROU])), true)).toBeNull();
+	});
+});
+
+// Story 84-4b (AC-15) — le remède d'un gel de TVA : la première cause de TVA de la liste du serveur
+// (cause principale ou « Aussi »), avec son `vatReturnId`.
+describe('vatReturnFreezeOf — AC-15', () => {
+	it('rien sans editPermission, sans gel ou sans cause de TVA', () => {
+		expect(vatReturnFreezeOf(undefined)).toBeNull();
+		expect(vatReturnFreezeOf(permission(null, []))).toBeNull();
+		expect(vatReturnFreezeOf(permission(VERROU, [VERROU, CLOS]))).toBeNull();
+	});
+
+	it('cause principale de TVA', () => {
+		expect(vatReturnFreezeOf(permission(COMPTEE, [COMPTEE]))).toEqual({ vatReturnId: 11 });
+		expect(vatReturnFreezeOf(permission(PERIODE, [PERIODE]))).toEqual({ vatReturnId: 11 });
+	});
+
+	it('cause de TVA dans la liste « Aussi », derrière un gel plus strict', () => {
+		expect(vatReturnFreezeOf(permission(CLOS, [CLOS, { ...COMPTEE, details: { ...COMPTEE.details, vatReturnId: 21 } }]))).toEqual({
+			vatReturnId: 21,
+		});
+	});
+
+	it('la première dans l’ordre du serveur ; une cause sans identifiant est sautée', () => {
+		const sans: FreezeCause = { code: 'VAT_RETURN_FROZEN', label: null, details: null };
+		const autre: FreezeCause = { ...PERIODE, details: { ...PERIODE.details, vatReturnId: 33 } };
+		expect(vatReturnFreezeOf(permission(sans, [sans, autre, COMPTEE]))).toEqual({ vatReturnId: 33 });
+	});
+
+	it('la phrase du remède nomme le décompte de la période et les deux voies', () => {
+		const t = vatReturnFreezeRemedy();
+		expect(t).toContain('rouvre le décompte déposé de cette période');
+		expect(t).toContain('écriture correctrice');
 	});
 });

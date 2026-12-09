@@ -13,6 +13,8 @@ import {
 	VAT_RETURN_NOTICE_CODES,
 	shortHash,
 	vatReturnKindLabel,
+	vatReturnNoticeAction,
+	vatReturnNoticeDeclaredDelta,
 	vatReturnNoticeLabel,
 	vatReturnPayablePhrase,
 	vatReturnStatusLabel,
@@ -41,14 +43,95 @@ describe('vatReturnKindLabel', () => {
 	});
 });
 
-describe('vatReturnNoticeLabel (C-3b-13)', () => {
-	it('liste des codes vide ; toute notice prend la phrase générique et un console.warn, jamais le code', () => {
-		expect(VAT_RETURN_NOTICE_CODES).toEqual([]);
+describe('vatReturnNoticeLabel (C-3b-13, Story 84-4b AC-5)', () => {
+	it('les cinq codes de 84-4a (littéral ; 84-5 y ajoute le sien, arbitrage A7)', () => {
+		expect([...VAT_RETURN_NOTICE_CODES]).toEqual([
+			'BOOKS_LOCK_COVERS_PERIOD',
+			'FISCAL_YEAR_CLOSED_IN_PERIOD',
+			'ANNUAL_RECONCILIATION_FILED',
+			'PRESCRIPTION_LIKELY',
+			'PRESCRIPTION_ABSOLUTE',
+		]);
+	});
+
+	it('une phrase par code, variables en forme suisse, jamais le code brut ni de console.warn', () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		const t = vatReturnNoticeLabel({ code: 'BOOKS_LOCK_COVERS_PERIOD', params: { periodEnd: '2025-06-30' } });
+		const lock = vatReturnNoticeLabel({
+			code: 'BOOKS_LOCK_COVERS_PERIOD',
+			params: { booksLockedThrough: '2025-06-30', periodEnd: '2025-03-31' },
+		});
+		expect(lock).toContain('30.06.2025');
+		expect(lock).toContain('31.03.2025');
+		expect(lock).toContain('verrou de période');
+		const fy = vatReturnNoticeLabel({ code: 'FISCAL_YEAR_CLOSED_IN_PERIOD', params: { fiscalYearNames: ['2024', '2025'] } });
+		expect(fy).toContain('2024, 2025');
+		const annual = vatReturnNoticeLabel({
+			code: 'ANNUAL_RECONCILIATION_FILED',
+			params: { year: 2025, annualReturnId: 12, filedAt: '2026-04-01T08:00:00', declaredDelta: [] },
+		});
+		expect(annual).toContain('concordance annuelle est déposée pour 2025');
+		expect(annual).toContain('ne pas déclarer deux fois la même différence');
+		const likely = vatReturnNoticeLabel({ code: 'PRESCRIPTION_LIKELY', params: { year: 2018, prescribedFrom: '2024-01-01' } });
+		expect(likely).toContain('01.01.2024');
+		const absolue = vatReturnNoticeLabel({
+			code: 'PRESCRIPTION_ABSOLUTE',
+			params: { year: 2013, absolutelyPrescribedFrom: '2024-01-01' },
+		});
+		expect(absolue).toContain('aucune interruption ne la prolonge');
+		for (const t of [lock, fy, annual, likely, absolue]) {
+			expect(t).not.toMatch(/[A-Z]{3,}_[A-Z_]+/);
+			expect(t).not.toContain('vat-returns-notice-');
+		}
+		expect(warn).not.toHaveBeenCalled();
+	});
+
+	it('paramètres en plus ignorés sans erreur', () => {
+		expect(
+			vatReturnNoticeLabel({ code: 'PRESCRIPTION_LIKELY', params: { year: 2018, prescribedFrom: '2024-01-01', extra: 1 } }),
+		).toContain('2018');
+	});
+
+	it('code inconnu : phrase générique et console.warn, jamais le code', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const t = vatReturnNoticeLabel({ code: 'PERIOD_REOPENED_X', params: {} });
 		expect(t).toContain('point à vérifier');
-		expect(t).not.toContain('BOOKS_LOCK_COVERS_PERIOD');
+		expect(t).not.toContain('PERIOD_REOPENED_X');
 		expect(warn).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('vatReturnNoticeAction et vatReturnNoticeDeclaredDelta (AC-5)', () => {
+	it('lien d’action : verrou → Paramètres, exercice → Exercices, concordance → sa vue ; prescription : aucun', () => {
+		expect(vatReturnNoticeAction({ code: 'BOOKS_LOCK_COVERS_PERIOD', params: {} })?.href).toBe('/settings');
+		expect(vatReturnNoticeAction({ code: 'FISCAL_YEAR_CLOSED_IN_PERIOD', params: {} })?.href).toBe('/settings/fiscal-years');
+		expect(
+			vatReturnNoticeAction({ code: 'ANNUAL_RECONCILIATION_FILED', params: { annualReturnId: 12, year: 2025 } })?.href,
+		).toBe('/vat?returnId=12');
+		expect(vatReturnNoticeAction({ code: 'PRESCRIPTION_LIKELY', params: {} })).toBeNull();
+		expect(vatReturnNoticeAction({ code: 'PRESCRIPTION_ABSOLUTE', params: {} })).toBeNull();
+		expect(vatReturnNoticeAction({ code: 'X', params: {} })).toBeNull();
+		// identifiant invalide : pas de lien
+		expect(vatReturnNoticeAction({ code: 'ANNUAL_RECONCILIATION_FILED', params: { annualReturnId: 'a' } })).toBeNull();
+	});
+
+	it('declaredDelta : une ligne par élément dans l’ordre servi, libellé du chiffre, montant suisse ; vide → rien', () => {
+		const n = (declaredDelta: unknown) => ({
+			code: 'ANNUAL_RECONCILIATION_FILED',
+			params: { year: 2025, annualReturnId: 12, filedAt: '2026-04-01T08:00:00', declaredDelta },
+		});
+		expect(vatReturnNoticeDeclaredDelta(n([]))).toEqual([]);
+		expect(vatReturnNoticeDeclaredDelta(n(undefined))).toEqual([]);
+		const lignes = vatReturnNoticeDeclaredDelta(
+			n([
+				{ box: 500, amount: '1250.00' },
+				{ box: 200, amount: '-80.00' },
+			]),
+		);
+		expect(lignes).toEqual([
+			{ box: 500, label: 'Montant à payer', amount: '1’250.00' },
+			{ box: 200, label: 'Total des contre-prestations convenues', amount: '-80.00' },
+		]);
+		expect(vatReturnNoticeDeclaredDelta({ code: 'PRESCRIPTION_LIKELY', params: {} })).toEqual([]);
 	});
 });
 

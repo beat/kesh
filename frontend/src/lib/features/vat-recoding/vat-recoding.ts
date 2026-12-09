@@ -502,11 +502,20 @@ export const VAT_RECODING_REMEDY_LABELS: Record<string, [string, string]> = {
 		'Pour recoder cette écriture, un administrateur doit rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.',
 	],
 	ACCOUNT_FROZEN_FULL: ['account-frozen-full', 'Levez le gel du compte pour la recoder.'],
+	// Story 84-4b (AC-15) — un décompte de TVA déposé : le rouvrir.
+	VAT_RETURN_FROZEN: [
+		'vat-return-frozen',
+		'Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période.',
+	],
+	VAT_PERIOD_FILED: [
+		'vat-period-filed',
+		'Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période.',
+	],
 };
 
 /**
- * Le remède d'une cause de gel ; `null` sans remède (décompte de TVA déposé — `VAT_RETURN_FROZEN`,
- * `VAT_PERIOD_FILED` : rouvrir le décompte vient avec la Story 84-4b —, cause inconnue).
+ * Le remède d'une cause de gel (décompte de TVA déposé compris depuis la Story 84-4b : le rouvrir) ;
+ * `null` pour une cause sans remède ou inconnue.
  */
 export function remedeGel(code: string): string | null {
 	const entry = VAT_RECODING_REMEDY_LABELS[code];

@@ -5,12 +5,16 @@
  * **`switch` littéraux, sans clé composée** (C-3b-8) : aucun site de gabarit neuf ; une valeur
  * inconnue (bundle périmé) s'affiche brute. Patron de `freezeCauseLabel`.
  *
- * `vatReturnNoticeLabel` est **réduit au repli** ici (C-3b-13) : 84-4b et 84-5 y ajoutent leurs cas
- * et leurs codes dans `VAT_RETURN_NOTICE_CODES`, sans récrire la fonction ni la clé du repli.
+ * `vatReturnNoticeLabel` (C-3b-13) : 84-4b y a ajouté les cinq codes de 84-4a et leurs liens
+ * (`vatReturnNoticeAction`, `vatReturnNoticeDeclaredDelta`) ; 84-5 y ajoute le sien, sans récrire
+ * la fonction ni la clé du repli.
  */
 
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { formatReportAmount } from '$lib/features/reports/reports.api';
+import { formatSwissDate } from '$lib/shared/utils/swiss-date';
+import { vatFormBoxLabel } from '$lib/features/vat-form/vat-form-labels';
+import { buildVatFormSearch } from '$lib/features/vat-form/vat-form-url';
 import type { VatReturnNotice } from './vat-returns.types';
 
 /**
@@ -49,18 +53,68 @@ export function vatReturnKindLabel(kind: string): string {
 }
 
 /**
- * Les codes de notice dont `vatReturnNoticeLabel` a un libellé propre. **Vide ici** (C-3b-13) :
- * 84-4b y ajoute ses cinq codes, 84-5 le sien.
+ * Les codes de notice dont `vatReturnNoticeLabel` a un libellé propre : les cinq de 84-4a (AC-6),
+ * dans l'ordre où le serveur les rend ; 84-5 y ajoute le sien (arbitrage A7).
  */
-export const VAT_RETURN_NOTICE_CODES: readonly string[] = [];
+export const VAT_RETURN_NOTICE_CODES: readonly string[] = [
+	'BOOKS_LOCK_COVERS_PERIOD',
+	'FISCAL_YEAR_CLOSED_IN_PERIOD',
+	'ANNUAL_RECONCILIATION_FILED',
+	'PRESCRIPTION_LIKELY',
+	'PRESCRIPTION_ABSOLUTE',
+];
+
+/** Une chaîne d'un paramètre de notice, sinon `''` (paramètre absent ou d'un autre type). */
+function texte(v: unknown): string {
+	return typeof v === 'string' || typeof v === 'number' ? String(v) : '';
+}
+
+/** Une date d'un paramètre de notice, en forme suisse. */
+function date(v: unknown): string {
+	const t = texte(v);
+	return t === '' ? '' : formatSwissDate(t);
+}
 
 /**
- * La phrase d'une notice de la réponse d'un dépôt (`[{ code, params }]`). Aucun cas de code ici
- * (C-3b-13) : toute notice prend la phrase générique `vat-returns-notice-unknown` et un
- * `console.warn` — jamais le code brut.
+ * La phrase d'une notice de la réponse d'un geste (`[{ code, params }]` : réouverture, création du
+ * rectificatif, dépôt). Story 84-4b (AC-5, C-4b-8) : une phrase par code, qui dit **quoi faire**
+ * (les liens viennent de `vatReturnNoticeAction`) ; les paramètres en plus sont ignorés. Un code
+ * inconnu prend la phrase générique `vat-returns-notice-unknown` et un `console.warn` — jamais le
+ * code brut.
  */
 export function vatReturnNoticeLabel(notice: VatReturnNotice): string {
+	const p = notice.params ?? {};
 	switch (notice.code) {
+		case 'BOOKS_LOCK_COVERS_PERIOD':
+			return i18nMsg(
+				'vat-returns-notice-books-lock-covers-period',
+				'Le verrou de période couvre la période jusqu’au { $through } (la période finit le { $periodEnd }) : pour corriger ses écritures, levez d’abord le verrou de période.',
+				{ through: date(p.booksLockedThrough), periodEnd: date(p.periodEnd) },
+			);
+		case 'FISCAL_YEAR_CLOSED_IN_PERIOD':
+			return i18nMsg(
+				'vat-returns-notice-fiscal-year-closed-in-period',
+				'Un exercice qui couvre la période est clôturé ({ $names }) : pour corriger ses écritures, rouvrez d’abord cet exercice.',
+				{ names: Array.isArray(p.fiscalYearNames) ? p.fiscalYearNames.map(texte).join(', ') : texte(p.fiscalYearNames) },
+			);
+		case 'ANNUAL_RECONCILIATION_FILED':
+			return i18nMsg(
+				'vat-returns-notice-annual-reconciliation-filed',
+				'Une concordance annuelle est déposée pour { $year } ; elle a pu déclarer déjà une part de cette correction. Le rectificatif déclarera l’écart entier avec la version remplacée : assurez-vous de ne pas déclarer deux fois la même différence.',
+				{ year: texte(p.year) },
+			);
+		case 'PRESCRIPTION_LIKELY':
+			return i18nMsg(
+				'vat-returns-notice-prescription-likely',
+				'La période fiscale { $year } est probablement prescrite depuis le { $date }, sauf interruption : vérifiez avant de déposer un rectificatif.',
+				{ year: texte(p.year), date: date(p.prescribedFrom) },
+			);
+		case 'PRESCRIPTION_ABSOLUTE':
+			return i18nMsg(
+				'vat-returns-notice-prescription-absolute',
+				'La période fiscale { $year } est prescrite depuis le { $date } (prescription absolue) : aucune interruption ne la prolonge.',
+				{ year: texte(p.year), date: date(p.absolutelyPrescribedFrom) },
+			);
 		default:
 			console.warn('[vatReturnNoticeLabel] notice sans libellé :', notice.code);
 			return i18nMsg(
@@ -68,6 +122,64 @@ export function vatReturnNoticeLabel(notice: VatReturnNotice): string {
 				'Kesh signale un point à vérifier sur ce dépôt ; le journal d’audit en garde le détail.',
 			);
 	}
+}
+
+/** Le lien d'action d'une notice (AC-5) : où faire ce que la phrase demande. */
+export interface VatReturnNoticeLink {
+	href: string;
+	label: string;
+}
+
+/**
+ * Story 84-4b (AC-5) — le lien d'action d'une notice : *Paramètres → Verrou de période*,
+ * *Paramètres → Exercices*, la concordance déposée (`/vat?returnId=…`) ; `null` pour la prescription
+ * et pour un code inconnu. **Aucun geste n'est fait d'office** : un lien seulement.
+ */
+export function vatReturnNoticeAction(notice: VatReturnNotice): VatReturnNoticeLink | null {
+	switch (notice.code) {
+		case 'BOOKS_LOCK_COVERS_PERIOD':
+			return { href: '/settings', label: i18nMsg('vat-returns-books-lock-link', 'Paramètres → Verrou de période') };
+		case 'FISCAL_YEAR_CLOSED_IN_PERIOD':
+			return {
+				href: '/settings/fiscal-years',
+				label: i18nMsg('vat-returns-notice-fiscal-years-link', 'Paramètres → Exercices'),
+			};
+		case 'ANNUAL_RECONCILIATION_FILED': {
+			const id = notice.params?.annualReturnId;
+			if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return null;
+			return {
+				href: `/vat?${buildVatFormSearch({ year: null, period: null, box: null, rate: null, returnId: id })}`,
+				label: i18nMsg('vat-returns-notice-annual-link', 'Voir la concordance'),
+			};
+		}
+		default:
+			return null;
+	}
+}
+
+/** Une ligne de ce que la concordance a déjà déclaré pour la période. */
+export interface VatReturnDeclaredLine {
+	box: number;
+	label: string;
+	amount: string;
+}
+
+/**
+ * Story 84-4b (AC-5, arbitrage A2) — ce que la concordance a déjà déclaré pour la période
+ * (`declaredDelta` de `ANNUAL_RECONCILIATION_FILED`) : une ligne par élément, dans l'ordre servi,
+ * libellé du chiffre par la fonction de 83-2b (`vatFormBoxLabel`) et montant suisse (chaîne servie,
+ * aucun calcul) ; rien pour un tableau vide, absent ou une autre notice.
+ */
+export function vatReturnNoticeDeclaredDelta(notice: VatReturnNotice): VatReturnDeclaredLine[] {
+	if (notice.code !== 'ANNUAL_RECONCILIATION_FILED') return [];
+	const d = notice.params?.declaredDelta;
+	if (!Array.isArray(d)) return [];
+	return d.flatMap((x: unknown) => {
+		if (typeof x !== 'object' || x === null) return [];
+		const { box, amount } = x as { box?: unknown; amount?: unknown };
+		if (typeof box !== 'number' || typeof amount !== 'string') return [];
+		return [{ box, label: vatFormBoxLabel(box), amount: formatReportAmount(amount) }];
+	});
 }
 
 /**
