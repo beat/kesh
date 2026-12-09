@@ -228,14 +228,15 @@ describe('étape 3 — après le dépôt', () => {
 
 	it('notices : chacune par la phrase générique, jamais le code ; un console.warn', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		m.fileVatReturn.mockResolvedValue(reponse({ notices: [{ code: 'PERIOD_REOPENED', params: {} }, { code: 'X_Y', params: {} }] }));
+		// Story 84-5 (arbitrage A7) : `PERIOD_REOPENED` a désormais son libellé ; la sonde prend un code sans cas.
+		m.fileVatReturn.mockResolvedValue(reponse({ notices: [{ code: 'W_Z', params: {} }, { code: 'X_Y', params: {} }] }));
 		rendre();
 		await confirmer();
 		const n = await screen.findAllByTestId('vat-returns-file-notice');
 		expect(n).toHaveLength(2);
 		for (const x of n) {
 			expect(x.textContent).toContain('point à vérifier');
-			expect(x.textContent).not.toContain('PERIOD_REOPENED');
+			expect(x.textContent).not.toContain('W_Z');
 			expect(x.getAttribute('role')).toBe('status');
 		}
 		expect(warn).toHaveBeenCalled();

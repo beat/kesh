@@ -14,7 +14,13 @@ import {
 	decodeVatXmlReport,
 	type VatXmlReport,
 } from '$lib/features/vat-form/vat-xml.api';
-import type { VatReturnDetail, VatReturnFiled, VatReturnsOfYear } from './vat-returns.types';
+import type {
+	VatAnnualCreated,
+	VatAnnualReconciliation,
+	VatReturnDetail,
+	VatReturnFiled,
+	VatReturnsOfYear,
+} from './vat-returns.types';
 
 const BASE = '/api/v1/vat-returns';
 
@@ -41,10 +47,30 @@ export function createVatReturn(year: number, period: number): Promise<VatReturn
 	return apiClient.post<VatReturnDetail>(BASE, { year, period }, { retry: false });
 }
 
-/** « J'ai déposé ce décompte » ; `acknowledgeStale` seulement après l'accusé explicite (C-3b-6). */
-export function fileVatReturn(id: number, version: number, acknowledgeStale: boolean): Promise<VatReturnFiled> {
-	const body = acknowledgeStale ? { version, acknowledgeStale: true } : { version };
+/**
+ * « J'ai déposé ce décompte » ; `acknowledgeStale` seulement après l'accusé explicite (C-3b-6).
+ * Story 84-5 (AC-22) : `acknowledgeIrreversible` (facultatif) n'entre dans le corps que vrai —
+ * l'accusé d'irréversibilité d'une concordance annuelle.
+ */
+export function fileVatReturn(
+	id: number,
+	version: number,
+	acknowledgeStale: boolean,
+	acknowledgeIrreversible = false,
+): Promise<VatReturnFiled> {
+	const body: Record<string, unknown> = acknowledgeStale ? { version, acknowledgeStale: true } : { version };
+	if (acknowledgeIrreversible) body.acknowledgeIrreversible = true;
 	return apiClient.post<VatReturnFiled>(`${BASE}/${id}/file`, body, { retry: false });
+}
+
+/** Story 84-5 (AC-10) — la concordance annuelle de l'année : comparaison, blocages, délais, notices. */
+export function getAnnualReconciliation(year: number): Promise<VatAnnualReconciliation> {
+	return apiClient.get<VatAnnualReconciliation>(`${BASE}/annual-reconciliation?year=${year}`);
+}
+
+/** Story 84-5 (AC-11) — prépare le brouillon de la concordance annuelle (arrondi = réglage de l'année). */
+export function createAnnualReconciliation(year: number): Promise<VatAnnualCreated> {
+	return apiClient.post<VatAnnualCreated>(BASE, { year, period: 0, kind: 'annual' }, { retry: false });
 }
 
 /** Supprime un brouillon (`204`). */

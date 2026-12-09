@@ -8,12 +8,116 @@
 import type { VatPeriodicity } from '$lib/features/vat-settings/vat-settings.types';
 import { chiffres } from '$lib/features/vat-form/vat-form.test-helper';
 import type {
+	VatAnnualPeriod,
+	VatAnnualReconciliation,
 	VatFilingFormState,
 	VatFilingPeriod,
 	VatPeriodFiling,
 	VatReturnDetail,
 	VatReturnsOfYear,
 } from './vat-returns.types';
+
+/**
+ * Story 84-5 — une concordance annuelle 2025, trimestrielle, **prête** : quatre périodes déposées,
+ * une vente ajoutée au 2e trimestre (rouvert) : différence de 200.00 au chiffre 200, 16.20 d'impôt.
+ */
+export function concordanceAnnuelle(p: Partial<VatAnnualReconciliation> = {}): VatAnnualReconciliation {
+	const periode = (n: number, q: Partial<VatAnnualPeriod> = {}): VatAnnualPeriod => ({
+		period: n,
+		from: '2025-01-01',
+		till: '2025-12-31',
+		required: true,
+		filing: filing({ status: 'filed', currentReturnId: 10 + n, revision: 1, filedAt: '2026-01-20T09:00:00' }),
+		figures: [],
+		linesDelta: 0,
+		...q,
+	});
+	return {
+		year: 2025,
+		from: '2025-01-01',
+		till: '2025-12-31',
+		method: 'effective',
+		periodicity: 'quarterly',
+		consideration: 'agreed',
+		roundPayableTo5ct: false,
+		ready: true,
+		provisional: false,
+		blocking: [],
+		notices: [{ code: 'PERIOD_REOPENED', params: { periods: [{ period: 2, declaredDelta: [] }] }, message: 'serveur' }],
+		deadlines: [
+			{
+				fiscalYearId: 1,
+				fiscalYearName: '2025',
+				fiscalYearEnd: '2025-12-31',
+				assumedFiscalYearEnd: false,
+				correctionDay: '2026-06-29',
+				deadlinePeriod: { year: 2026, period: 2, from: '2026-04-01', till: '2026-06-30', periodicityAssumed: false },
+				filingDue: '2026-08-31',
+				finalizedOn: '2026-08-28',
+				finalized: false,
+				deadlinePassed: false,
+				status: 'open',
+			},
+		],
+		annual: null,
+		figures: [
+			{ box: 200, filed: '10000.00', ledger: '10200.00', delta: '200.00', declared: null },
+			{ box: 299, filed: '10000.00', ledger: '10200.00', delta: '200.00', declared: null },
+			{ box: 400, filed: '50.00', ledger: '50.00', delta: '0.00', declared: null },
+			{ box: 500, filed: '760.00', ledger: '776.20', delta: '16.20', declared: null },
+		],
+		suppliesPerRate: [
+			{
+				box: 303,
+				category: 'normal',
+				rate: '8.10',
+				filedBase: '10000.00',
+				ledgerBase: '10200.00',
+				deltaBase: '200.00',
+				filedTax: '810.00',
+				ledgerTax: '826.20',
+				deltaTax: '16.20',
+			},
+		],
+		acquisitions: [],
+		totals: {
+			taxDue: { filed: '810.00', ledger: '826.20', delta: '16.20' },
+			inputTax: { filed: '50.00', ledger: '50.00', delta: '0.00' },
+			payable: { filed: '760.00', ledger: '776.20', delta: '16.20', declared: null },
+			payableRounded: { delta: '16.20' },
+		},
+		periods: [
+			periode(1),
+			periode(2, {
+				filing: filing({ status: 'reopened', currentReturnId: 12, revision: 1, filedAt: '2025-07-10T09:00:00' }),
+				figures: [{ box: 200, filed: '2000.00', ledger: '2200.00', delta: '200.00' }],
+				linesDelta: 1,
+			}),
+			periode(3),
+			periode(4),
+		],
+		lines: [
+			{
+				journalEntryId: 41,
+				journalEntryLineId: 410,
+				entryNumber: 17,
+				entryDate: '2025-05-12',
+				accountId: 3,
+				accountNumber: '3200',
+				vatCodeId: 5,
+				vatCode: 'V81',
+				rateCategory: 'normal',
+				vatRole: 'base',
+				lineAmount: '-200.00',
+				formBox: 303,
+				rate: '8.10',
+				amount: '16.20',
+				baseAmount: '200.00',
+			},
+		],
+		...p,
+	};
+}
 
 /** Un statut de dépôt ; `none` par défaut. */
 export function filing(p: Partial<VatPeriodFiling> = {}): VatPeriodFiling {

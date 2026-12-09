@@ -52,15 +52,37 @@ export function vatReturnKindLabel(kind: string): string {
  * Les codes de notice dont `vatReturnNoticeLabel` a un libellé propre. **Vide ici** (C-3b-13) :
  * 84-4b y ajoute ses cinq codes, 84-5 le sien.
  */
-export const VAT_RETURN_NOTICE_CODES: readonly string[] = [];
+export const VAT_RETURN_NOTICE_CODES: readonly string[] = ['PERIOD_REOPENED'];
 
 /**
- * La phrase d'une notice de la réponse d'un dépôt (`[{ code, params }]`). Aucun cas de code ici
- * (C-3b-13) : toute notice prend la phrase générique `vat-returns-notice-unknown` et un
- * `console.warn` — jamais le code brut.
+ * Story 84-5 — les numéros de période d'un paramètre `periods` : nombres (`[2, 3]`) ou objets
+ * (`[{ period: 2, … }]`) ; toute autre valeur est ignorée.
+ */
+export function periodNumbersOf(value: unknown): number[] {
+	if (!Array.isArray(value)) return [];
+	const out: number[] = [];
+	for (const v of value) {
+		if (typeof v === 'number') out.push(v);
+		else if (v && typeof v === 'object' && typeof (v as { period?: unknown }).period === 'number')
+			out.push((v as { period: number }).period);
+	}
+	return out;
+}
+
+/**
+ * La phrase d'une notice de la réponse d'un dépôt (`[{ code, params }]`). Un code sans cas prend
+ * la phrase générique `vat-returns-notice-unknown` et un `console.warn` — jamais le code brut
+ * (C-3b-13). Story 84-5 (arbitrage A7) : `PERIOD_REOPENED`, à la création et au dépôt d'une
+ * concordance annuelle.
  */
 export function vatReturnNoticeLabel(notice: VatReturnNotice): string {
 	switch (notice.code) {
+		case 'PERIOD_REOPENED':
+			return i18nMsg(
+				'vat-returns-notice-period-reopened',
+				'Périodes rouvertes ({ $periods }) : elles sont regelées au dépôt de la concordance annuelle ; leurs corrections sont déclarées par elle.',
+				{ periods: periodNumbersOf(notice.params?.periods).join(', ') },
+			);
 		default:
 			console.warn('[vatReturnNoticeLabel] notice sans libellé :', notice.code);
 			return i18nMsg(

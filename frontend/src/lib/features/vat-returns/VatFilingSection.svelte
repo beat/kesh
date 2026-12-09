@@ -17,6 +17,7 @@
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import VatFilingYearOverview from './VatFilingYearOverview.svelte';
 	import VatFilingPanel from './VatFilingPanel.svelte';
+	import VatAnnualReconciliation from './VatAnnualReconciliation.svelte';
 	import { getVatReturn, listVatReturns } from './vat-returns.api';
 	import { canWriteVatReturns } from './vat-returns-access';
 	import type { VatFilingFormState, VatReturnDetail, VatReturnsOfYear } from './vat-returns.types';
@@ -92,12 +93,22 @@
 
 	/** Relit la liste de l'année, puis le décompte de la période. */
 	async function reload(): Promise<void> {
+		// Story 84-5 : un geste sur une période relit aussi la concordance annuelle.
+		annualToken += 1;
+		await reloadList();
+	}
+
+	/** Relit la liste et le décompte de la période, sans relire la concordance annuelle. */
+	async function reloadList(): Promise<void> {
 		const y = year;
 		if (await loadList(y)) {
 			details = {};
 			loadDetails();
 		}
 	}
+
+	/** Story 84-5 — le jeton de relecture de la concordance annuelle. */
+	let annualToken = $state(0);
 
 	function onUpdated(v: VatReturnDetail): void {
 		details[v.id] = v;
@@ -150,6 +161,10 @@
 					{onShowUncounted}
 				/>
 			{/key}
+		{/if}
+		{#if shown.periodicity !== null}
+			<!-- Story 84-5 (AC-21) — la concordance annuelle de l'année réglée, après le panneau de la période. -->
+			<VatAnnualReconciliation {year} refreshToken={annualToken} onChanged={() => void reloadList()} />
 		{/if}
 	{:else}
 		<p class="text-sm" data-testid="vat-returns-loading">{i18nMsg('common-loading', 'Chargement…')}</p>

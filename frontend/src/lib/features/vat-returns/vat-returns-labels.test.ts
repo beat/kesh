@@ -42,13 +42,27 @@ describe('vatReturnKindLabel', () => {
 });
 
 describe('vatReturnNoticeLabel (C-3b-13)', () => {
-	it('liste des codes vide ; toute notice prend la phrase générique et un console.warn, jamais le code', () => {
-		expect(VAT_RETURN_NOTICE_CODES).toEqual([]);
+	it('un code sans cas prend la phrase générique et un console.warn, jamais le code', () => {
+		// Story 84-5 (arbitrage A7) : la liste porte `PERIOD_REOPENED`, seul code ajouté par cette story.
+		expect(VAT_RETURN_NOTICE_CODES).toEqual(['PERIOD_REOPENED']);
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const t = vatReturnNoticeLabel({ code: 'BOOKS_LOCK_COVERS_PERIOD', params: { periodEnd: '2025-06-30' } });
 		expect(t).toContain('point à vérifier');
 		expect(t).not.toContain('BOOKS_LOCK_COVERS_PERIOD');
 		expect(warn).toHaveBeenCalledTimes(1);
+	});
+
+	it('Story 84-5 (A7) — PERIOD_REOPENED : les périodes, nombres ou objets, sans avertissement', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const t = vatReturnNoticeLabel({
+			code: 'PERIOD_REOPENED',
+			params: { periods: [{ period: 2, declaredDelta: [] }, { period: 4 }] },
+		});
+		expect(t).toBe(
+			'Périodes rouvertes (2, 4) : elles sont regelées au dépôt de la concordance annuelle ; leurs corrections sont déclarées par elle.',
+		);
+		expect(vatReturnNoticeLabel({ code: 'PERIOD_REOPENED', params: { periods: [3] } })).toContain('(3)');
+		expect(warn).not.toHaveBeenCalled();
 	});
 });
 

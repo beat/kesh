@@ -66,6 +66,10 @@ const AUTRES_CODES_VAT = [
 	'VAT_RETURN_NOT_CORRECTABLE',
 	// Story 84-4a — le refus de la réouverture d'un décompte déposé.
 	'VAT_RETURN_NOT_REOPENABLE',
+	// Story 84-5 — la concordance annuelle : création refusée (période non déposée, brouillon en
+	// attente, aucune différence) et dépôt sans l'accusé d'irréversibilité.
+	'VAT_ANNUAL_RECONCILIATION_NOT_READY',
+	'VAT_ANNUAL_IRREVERSIBLE',
 ];
 
 /** Les codes `VAT_*` des lignes `| \`<statut>\` | \`VAT_…\` |` de la § 10, tous statuts. */

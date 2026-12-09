@@ -1650,7 +1650,11 @@ const ATTENDU = {
 	// Revue de code P1 de 84-3b : **5021** (+2 : `vat-returns-stale-reason-other`,
 	// `vat-returns-prepare-form-error`), relevé par la garde (« expected 5021 to be 5019 »).
 	// Fusion de story/84-3b dans story/84-5 (2026-12-09) : relevé par la garde après la fusion.
-	sitesTotal: 5021,
+	// Story 84-5 (AC-25, 2026-12-09) : **5021 → 5104**, relevé par la garde (« expected 5104 to be
+	// 5021 ») — `VatAnnualReconciliation.svelte` +61, `vat-annual.ts` +21, `vat-returns-labels.ts` +1
+	// (`vat-returns-notice-period-reopened`) ; les propriétés neuves de `VatReturnFileDialog.svelte`
+	// n'ajoutent aucun site.
+	sitesTotal: 5104,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

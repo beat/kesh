@@ -157,7 +157,151 @@ export interface VatReturnStaleDetails {
 	/** `{ code, reason? }` : refus du recalcul, ou `settings_changed` (non accusable). */
 	reason?: { code: string; reason?: string };
 	acknowledgeable?: boolean;
+	/** Story 84-5 (AC-12, AC-22) — concordance annuelle : une période déposée ou rectifiée a changé. */
+	basisChanged?: boolean;
+	/** Story 84-5 (AC-22) — concordance annuelle : ce qui empêcherait aujourd'hui de la préparer. */
+	blocking?: VatAnnualBlocking[];
 }
+
+// ---------------------------------------------------------------------------
+// Story 84-5 (AC-10, AC-21) — la concordance annuelle.
+// ---------------------------------------------------------------------------
+
+/** Un blocage de la concordance annuelle (`period_not_filed`, `period_draft_pending`, …). */
+export interface VatAnnualBlocking {
+	code: string;
+	params: Record<string, unknown>;
+}
+
+/** Une notice de la concordance annuelle ; `message` est la phrase du serveur (repli). */
+export interface VatAnnualNotice {
+	code: string;
+	params: Record<string, unknown>;
+	message?: string;
+}
+
+/** Le statut d'un délai de correction (AC-7). */
+export type VatAnnualDeadlineStatus = 'open' | 'finalized' | 'deadline_passed';
+
+/** Le délai de correction d'un exercice qui chevauche l'année (`DelaiDeCorrection`). */
+export interface VatAnnualDeadline {
+	fiscalYearId: number | null;
+	fiscalYearName: string | null;
+	fiscalYearEnd: string;
+	assumedFiscalYearEnd: boolean;
+	correctionDay: string;
+	deadlinePeriod: { year: number; period: number; from: string; till: string; periodicityAssumed: boolean };
+	filingDue: string;
+	finalizedOn: string;
+	finalized: boolean;
+	deadlinePassed: boolean;
+	status: VatAnnualDeadlineStatus | string;
+}
+
+/** Un chiffre comparé : déposé (somme des bases), grand livre, différence ; `declared` si déposée. */
+export interface VatAnnualFigure {
+	box: number;
+	filed: string;
+	ledger: string;
+	delta: string;
+	/** Le delta de la concordance déposée ; `null` (ou absent) sans concordance déposée. */
+	declared?: string | null;
+}
+
+/** Une ligne par taux comparée (base et impôt). */
+export interface VatAnnualRateLine {
+	box: number;
+	category: string;
+	rate: string;
+	filedBase: string;
+	ledgerBase: string;
+	deltaBase: string;
+	filedTax: string;
+	ledgerTax: string;
+	deltaTax: string;
+}
+
+/** Un total comparé. */
+export interface VatAnnualTotal {
+	filed: string;
+	ledger: string;
+	delta: string;
+	declared?: string | null;
+}
+
+/** Les totaux comparés ; le solde arrondi n'a que son delta. */
+export interface VatAnnualTotals {
+	taxDue: VatAnnualTotal;
+	inputTax: VatAnnualTotal;
+	payable: VatAnnualTotal;
+	payableRounded: { delta: string };
+}
+
+/** Un montant déclaré par la concordance pour une période (`declaredDelta`). */
+export interface VatAnnualDeclaredAmount {
+	box: number;
+	amount: string;
+}
+
+/** Une période comparée : sa version de base et ses chiffres non nuls. */
+export interface VatAnnualPeriod {
+	period: number;
+	from: string;
+	till: string;
+	required: boolean;
+	filing: VatPeriodFiling;
+	figures: VatAnnualFigure[];
+	linesDelta: number;
+	/** Présent si la concordance est déposée. */
+	declaredDelta?: VatAnnualDeclaredAmount[];
+	/** Présent si la concordance est déposée : la période a changé depuis. */
+	changedSinceAnnual?: boolean;
+}
+
+/** Une ligne d'instantané (forme de `GET /{id}/lines`) ; ici, une ligne du delta. */
+export interface VatReturnLine {
+	journalEntryId: number;
+	journalEntryLineId: number;
+	entryNumber: number;
+	entryDate: string;
+	accountId: number;
+	accountNumber: string;
+	vatCodeId: number;
+	vatCode: string;
+	rateCategory: string | null;
+	vatRole: string;
+	lineAmount: string;
+	formBox: number | null;
+	rate: string | null;
+	amount: string;
+	baseAmount: string;
+}
+
+/** `GET /api/v1/vat-returns/annual-reconciliation?year=` (AC-10). */
+export interface VatAnnualReconciliation {
+	year: number;
+	from: string;
+	till: string;
+	method: string;
+	periodicity: VatPeriodicity | string;
+	consideration: string;
+	roundPayableTo5ct: boolean;
+	ready: boolean;
+	provisional: boolean;
+	blocking: VatAnnualBlocking[];
+	notices: VatAnnualNotice[];
+	deadlines: VatAnnualDeadline[];
+	annual: { draftId: number | null; filedId: number | null; filedAt: string | null } | null;
+	figures: VatAnnualFigure[];
+	suppliesPerRate: VatAnnualRateLine[];
+	acquisitions: VatAnnualRateLine[];
+	totals: VatAnnualTotals;
+	periods: VatAnnualPeriod[];
+	lines: VatReturnLine[];
+}
+
+/** `201` de `POST /api/v1/vat-returns` pour une concordance : le détail et ses notices. */
+export type VatAnnualCreated = VatReturnDetail & { notices?: VatReturnNotice[] };
 
 /**
  * L'état du formulaire de la période, reçu de l'écran du décompte (C-3b-3) : il décide du bouton

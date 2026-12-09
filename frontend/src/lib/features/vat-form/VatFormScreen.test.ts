@@ -47,6 +47,9 @@ vi.mock('$lib/features/vat-returns/vat-returns.api', () => ({
 	fileVatReturn: vi.fn(),
 	deleteVatReturn: vi.fn(),
 	downloadVatReturnXml: vi.fn(),
+	// Story 84-5 — la concordance annuelle montée par la section : sa lecture reste en attente.
+	getAnnualReconciliation: vi.fn(() => new Promise(() => {})),
+	createAnnualReconciliation: vi.fn(),
 }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (key: string, fallback: string, args?: Record<string, string | number>) => {

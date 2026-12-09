@@ -15,6 +15,11 @@
   sur le message du serveur (la section relit la liste) ; toute autre erreur reste dans le dialogue,
   la case cochée ne se perd pas. Fermer (Échap, *Annuler*) n'envoie rien. Générique sur `kind` :
   84-4b le réemploie pour un rectificatif (prop `notice`).
+
+  Story 84-5 (AC-22) — la concordance annuelle le réemploie par des propriétés **facultatives** :
+  titre et texte propres de l'étape 1, case d'accusé qui seule active *Confirmer*,
+  `acknowledgeIrreversible` dans chaque corps envoyé, avertissement propre, phrases de
+  `basisChanged` et du `blocking` à l'étape périmé. Sans elles, le rendu de 84-3b est inchangé.
 -->
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
@@ -47,9 +52,44 @@
 		onFiled: (result: VatReturnFiled) => void;
 		/** Refus qui ferme le dialogue (version périmée, déjà déposé, `404`) : message du serveur. */
 		onConflict: (message: string) => void;
+		// Story 84-5 (AC-22) — propriétés FACULTATIVES de la concordance annuelle ; absentes, le
+		// dialogue rend exactement celui de 84-3b.
+		/** Titre propre de l'étape 1. */
+		confirmTitle?: string;
+		/** Texte propre de l'étape 1, qui remplace les gels d'une période (rendu après `notice`). */
+		confirmBody?: Snippet;
+		/** Libellé d'une case d'accusé qui seule active le bouton de l'étape 1. */
+		confirmAckLabel?: string;
+		/** Libellé propre du bouton de l'étape 1. */
+		confirmButtonLabel?: string;
+		/** Vrai : chaque envoi porte `acknowledgeIrreversible: true`. */
+		acknowledgeIrreversible?: boolean;
+		/** Phrase propre de l'avertissement « rectificatif probable » (étape périmé et après le dépôt). */
+		staleWarning?: string;
+		/** Phrase de `basisChanged` à l'étape périmé. */
+		staleBasisChangedLabel?: string;
+		/** Phrases du `blocking` rendu par `VAT_RETURN_STALE`, à l'étape périmé. */
+		staleBlockingLabels?: (blocking: NonNullable<VatReturnStaleDetails['blocking']>) => string[];
 	}
 
-	let { vatReturn, notice, onCancel, onFiled, onConflict }: Props = $props();
+	let {
+		vatReturn,
+		notice,
+		onCancel,
+		onFiled,
+		onConflict,
+		confirmTitle,
+		confirmBody,
+		confirmAckLabel,
+		confirmButtonLabel,
+		acknowledgeIrreversible = false,
+		staleWarning,
+		staleBasisChangedLabel,
+		staleBlockingLabels,
+	}: Props = $props();
+
+	/** L'accusé de l'étape 1 (seulement si `confirmAckLabel` est posé). */
+	let confirmAck = $state(false);
 
 	type Etape = 'confirm' | 'stale' | 'after';
 	let etape = $state<Etape>('confirm');
@@ -95,7 +135,9 @@
 		busy = true;
 		error = null;
 		try {
-			const r = await fileVatReturn(vatReturn.id, vatReturn.version, acknowledgeStale);
+			const r = acknowledgeIrreversible
+				? await fileVatReturn(vatReturn.id, vatReturn.version, acknowledgeStale, true)
+				: await fileVatReturn(vatReturn.id, vatReturn.version, acknowledgeStale);
 			result = r;
 			if (!r.booksLock.canAdvance && !r.staleAcknowledged && r.notices.length === 0) {
 				onFiled(r);
@@ -146,10 +188,11 @@
 
 {#snippet avertissementRectificatif()}
 	<p class="rounded border border-amber-500 bg-amber-50 p-3" role="status" data-testid="vat-returns-stale-rectificatif-probable">
-		{i18nMsg(
-			'vat-returns-stale-rectificatif-probable',
-			'Ces chiffres diffèrent de vos livres : un décompte rectificatif sera probablement nécessaire. Gardez une copie du fichier que vous avez envoyé à l’AFC.',
-		)}
+		{staleWarning ??
+			i18nMsg(
+				'vat-returns-stale-rectificatif-probable',
+				'Ces chiffres diffèrent de vos livres : un décompte rectificatif sera probablement nécessaire. Gardez une copie du fichier que vous avez envoyé à l’AFC.',
+			)}
 	</p>
 {/snippet}
 
@@ -167,10 +210,13 @@
 	>
 		{#if etape === 'confirm'}
 			<Dialog.Header>
-				<Dialog.Title>{i18nMsg('vat-returns-file-title', 'J’ai déposé ce décompte')}</Dialog.Title>
+				<Dialog.Title>{confirmTitle ?? i18nMsg('vat-returns-file-title', 'J’ai déposé ce décompte')}</Dialog.Title>
 			</Dialog.Header>
 			<div class="space-y-2 text-sm" data-testid="vat-returns-file-confirm">
 				{@render notice?.()}
+				{#if confirmBody}
+					{@render confirmBody()}
+				{:else}
 				<p class="font-medium">
 					{i18nMsg('vat-returns-file-only-after', 'Confirmez seulement après avoir déposé le fichier XML sur le portail de l’AFC.')}
 				</p>
@@ -203,6 +249,13 @@
 						'En cas d’erreur, un administrateur peut rouvrir le décompte pour déposer un rectificatif.',
 					)}
 				</p>
+				{/if}
+				{#if confirmAckLabel}
+					<label class="flex items-start gap-2">
+						<input type="checkbox" class="mt-1" data-testid="vat-returns-file-confirm-ack" bind:checked={confirmAck} />
+						<span>{confirmAckLabel}</span>
+					</label>
+				{/if}
 				{#if error}
 					<p class="text-destructive" role="alert" data-testid="vat-returns-file-error">{error}</p>
 				{/if}
@@ -211,8 +264,12 @@
 				<Button variant="outline" onclick={annuler} disabled={busy} data-testid="vat-returns-file-cancel">
 					{i18nMsg('vat-returns-cancel', 'Annuler')}
 				</Button>
-				<Button onclick={() => envoyer(false)} disabled={busy} data-testid="vat-returns-file-confirm-button">
-					{i18nMsg('vat-returns-file-confirm', 'J’ai déposé ce décompte')}
+				<Button
+					onclick={() => envoyer(false)}
+					disabled={busy || (confirmAckLabel !== undefined && !confirmAck)}
+					data-testid="vat-returns-file-confirm-button"
+				>
+					{confirmButtonLabel ?? i18nMsg('vat-returns-file-confirm', 'J’ai déposé ce décompte')}
 				</Button>
 			</Dialog.Footer>
 		{:else if etape === 'stale' && stale}
@@ -225,6 +282,16 @@
 				{#if !acknowledgeable}
 					<p data-testid="vat-returns-stale-not-acknowledgeable">{staleMessage}</p>
 				{:else}
+					{#if stale.basisChanged && staleBasisChangedLabel}
+						<p data-testid="vat-returns-stale-basis-changed">{staleBasisChangedLabel}</p>
+					{/if}
+					{#if staleBlockingLabels && (stale.blocking ?? []).length > 0}
+						<ul class="list-disc pl-5" data-testid="vat-returns-stale-blocking">
+							{#each staleBlockingLabels(stale.blocking ?? []) as phrase, i (i)}
+								<li>{phrase}</li>
+							{/each}
+						</ul>
+					{/if}
 					{#if motif !== null}
 						<p data-testid="vat-returns-stale-reason">{motif}</p>
 					{:else}

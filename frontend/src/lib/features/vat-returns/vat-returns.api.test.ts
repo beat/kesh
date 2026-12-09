@@ -22,7 +22,9 @@ vi.mock('$lib/shared/utils/download', async (orig) => ({
 
 import {
 	VAT_RETURN_XML_FALLBACK_FILENAME,
+	createAnnualReconciliation,
 	createVatReturn,
+	getAnnualReconciliation,
 	deleteVatReturn,
 	downloadVatReturnXml,
 	fileVatReturn,
@@ -57,6 +59,25 @@ describe('vat-returns.api', () => {
 		expect(m.post.mock.calls).toEqual([
 			['/api/v1/vat-returns/7/file', { version: 3 }, { retry: false }],
 			['/api/v1/vat-returns/7/file', { version: 3, acknowledgeStale: true }, { retry: false }],
+		]);
+	});
+
+	it('Story 84-5 — concordance annuelle : lecture, création { year, period: 0, kind }, sans rejeu', async () => {
+		m.get.mockResolvedValue({});
+		await getAnnualReconciliation(2025);
+		expect(m.get).toHaveBeenCalledWith('/api/v1/vat-returns/annual-reconciliation?year=2025');
+		await createAnnualReconciliation(2025);
+		expect(m.post).toHaveBeenCalledWith('/api/v1/vat-returns', { year: 2025, period: 0, kind: 'annual' }, { retry: false });
+	});
+
+	it('Story 84-5 — dépôt avec l’accusé d’irréversibilité, seul ou avec l’accusé du périmé', async () => {
+		await fileVatReturn(30, 2, false, true);
+		await fileVatReturn(30, 2, true, true);
+		await fileVatReturn(30, 2, false, false);
+		expect(m.post.mock.calls).toEqual([
+			['/api/v1/vat-returns/30/file', { version: 2, acknowledgeIrreversible: true }, { retry: false }],
+			['/api/v1/vat-returns/30/file', { version: 2, acknowledgeStale: true, acknowledgeIrreversible: true }, { retry: false }],
+			['/api/v1/vat-returns/30/file', { version: 2 }, { retry: false }],
 		]);
 	});
 
