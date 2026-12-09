@@ -219,7 +219,9 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
     // fichier, tête et forme, **sans numéro de ligne** (une ligne ajoutée plus haut dans un
     // fichier de production ne doit pas rougir ce test). Un item ajouté, retiré ou renommé
     // rougit : on le range alors ici, avec sa forme.
-    let attendus: [(&str, &str, FormeItem); 36] = [
+    // Une tranche, non un tableau de taille fixe : la taille n'est plus une copie du compte
+    // (revue P2 de la fusion de la v0.26.0 dans la release des Epics 81 à 83).
+    let attendus: &[(&str, &str, FormeItem)] = &[
         (
             "kesh-api/src/auth/bootstrap.rs",
             "mod installations_atteintes",
