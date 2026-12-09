@@ -1037,3 +1037,42 @@ journal de `front.sh 4a final`.
   `loader.rs` résolu par union). Gates et écarts : Dev Agent Record. Statut : `review`.
 - 2026-12-09 — **Validation ciblée C-0-20** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `84f267a90` (propagation de C-0-20). **Décompte : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW.** MEDIUM remédié : AC-10 disait l'accusé « toujours possible depuis C-0-15 » ; la formule porte désormais l'exception du réglage de l'année changé (refus de certitude, C-0-20). Vérifié sans écart : le renvoi à 84-3a pour `VAT_RETURN_STALE` et `acknowledgeStale` (AC-10 hérite de la règle amendée de 84-3a). Axes non exercés : pas de compilation, pas de test. Statut inchangé (`ready-for-dev`). *(Annoté le 2026-12-09 à la fusion de l'epic dans la branche de développement : la
   fiche était déjà en `review` sur cette branche ; statut gardé.)*
+- 2026-12-09 — **Revue de code P1** (passe complète, modèle A ; rapport hors dépôt `84-4a-review-p1.md`) :
+  **0 CRITICAL, 0 HIGH, 2 MEDIUM, 8 LOW.** Avant la remédiation : fusion d'`epic/tva-4-depots` (`63b7229fb`, 84-3a
+  fusionnée, C-0-20 propagée ; `baeaeda39`, conflits résolus par union, `sitesTotal` 4938 relevé par la garde) ;
+  `reprises-croisees.md` lu : C-0-20 vaut pour le dépôt d'un rectificatif (même chemin `POST /{id}/file` ; aucun test ni
+  texte de 84-4a ne suppose un réglage changé accusable, vérifié) ; `VAT_RETURN_NOT_REOPENABLE` ajouté au tableau de la
+  § 10 d'`api-external.md` et à `AUTRES_CODES_VAT` de `vat-refusals.test.ts` ; `interfaces-partagees.md` aligné sur
+  `entete_fige_de_la_societe` à cinq arguments (84-5 l'était déjà).
+  - **M1** (prémisse vérifiée : `mark_reopened_in_tx` reprend `lock_for_update_in_tx`, la défense de la route convertit
+    `NonRouvrable` en `already_reopened`) — corrigé : Dev Agent Record annoté (la mutation 9 survivait), et test neuf
+    `la_reouverture_lit_la_concordance_et_l_instant_apres_les_verrous` (une transaction tient la sentinelle et pose une
+    concordance déposée après l'horloge ; la réouverture attend, puis rend la notice et `reopened_at = filed_at + 1 ms`).
+    Il rougit, par raisonnement sur le code, sous la mutation 9 et sous une lecture de la concordance ou de l'instant
+    avant les verrous ; **aucune mutation jouée**. Le scénario symétrique (réouverture d'abord, puis dépôt de la
+    concordance qui regèle) reste à 84-5 (AC-17 (4)).
+  - **M2** — corrigé : tests neufs `le_rectificatif_perime_et_la_version_rouverte` (AC-10 rectificatif périmé sans accusé →
+    `409 VAT_RETURN_STALE` ; AC-14 rien ne reste : remplacée `reopened`, version inchangée, rectificatif `draft`, aucun
+    `vat_return.filed` de plus ; puis accusé → `superseded` ; AC-16 `/lines` et `/xml` d'une version `reopened` ; AC-20
+    `GET /audit-log` rend `actionLabel` traduit et `details.motif`), `la_reouverture_degele_attributs_et_recodage` et
+    `…_sous_la_concordance` (AC-7 (1) et (5) : `PATCH …/line-attributes` et recodage refusés avant, admis après la
+    réouverture ; le T2 refusé sous la concordance).
+  - **L1** corrigé : `supersededById` ne retient qu'une version déposée (`filed_at` non nul) ; doc API alignée ; test.
+  - **L2** corrigé côté API (`declaredDelta` vide tant que la concordance n'est pas servie) ; le manuel, qui décrit la
+    release complète (84-5 comprise), est à recontrôler à l'intégration de l'epic.
+  - **L3** corrigé : statut du rectificatif établi (exercice rouvert le temps du geste), notices asserties à la création
+    **et** au dépôt.
+  - **L4** corrigé : les quatre messages de refus comparés (quatre distincts).
+  - **L5** corrigé : le refus `superseded` nomme la dernière version déposée (clé
+    `error-vat-return-not-reopenable-superseded-latest`, quatre locales, exemptée des gardes G8 — 26) ; test.
+  - **L6** rejeté : prémisse fausse — `periode_du_filtre` rend « `period : « x » n'est pas une période de 0 à 12` », la
+    forme exacte de `champ` (`vat_settings.rs:303-305`, `{nom} : {message}`).
+  - **L7** (discipline) : déclaré ; clippy workspace rejoué au commit de la remédiation.
+  - **L8** hors périmètre : texte d'issue au rapport de remédiation.
+  - En plus (patron de 84-3a, revue P1 L8) : les réponses de la réouverture et du rectificatif sont bâties depuis
+    l'enregistrement lu dans la transaction (`detail_de_l_enregistrement`).
+  Gates réellement passés, au commit de code `f55d16827` : `cargo fmt` vert ; clippy workspace vert (`clippy-p1.log`) ;
+  nextest ciblée 1077/1077 (`cible-p1`) ; **nextest complète 8666/8666, 27 ignorés** (`review-p1b`, après `cargo clean
+  -p kesh-import -p kesh-payment` : la première, `review-p1`, rendait 25 rouges de fixtures introuvables, cible
+  déplacée depuis un worktree supprimé) ; `front.sh` vert : check, lint-i18n, build, test:unit 8179/8179 (456 fichiers).
+  Statut : `review`.
