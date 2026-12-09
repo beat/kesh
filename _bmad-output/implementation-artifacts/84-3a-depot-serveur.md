@@ -149,8 +149,7 @@ Conception finale de la TVA opposable (hors dépôt) : § 0 (principes 5 et 6), 
   `409 VAT_RETURN_ALREADY_FILED`, `details: { existingId, status, revision }` (la correction passe par la réouverture,
   84-4a).
 - **C-3a-6 — Brouillon périmé : accusé explicite, refus seulement sur certitude** *(rédaction d'origine ci-dessous :
-  la règle vivante est celle de l'encadré « Remplacé par C-0-15 » qui la suit ; le refus « sans accusé possible » et
-  `acknowledgeable: false` n'existent plus)*. Au dépôt, Kesh recalcule le
+  la règle vivante est celle de l'encadré « Remplacé par C-0-15 » qui la suit ; le refus « sans accusé possible » n'existe plus, sauf pour le réglage de l'année changé ou disparu, `acknowledgeable: false` — *amendé par C-0-20*)*. Au dépôt, Kesh recalcule le
   formulaire de la période **sur la connexion de la transaction**, après **tous** les verrous de C-3a-11 (la vue de
   lecture de la transaction ne doit s'ouvrir qu'après eux, AC-9), et le compare à
   l'instantané (chiffres, lignes par taux, ensemble des lignes comptées et de leurs valeurs) et à l'en-tête figé (UID,
@@ -546,7 +545,7 @@ acknowledgeable }`. **Ordre** *(validation P1)* : le réglage de l'année est lu
 aucun recalcul (une périodicité changée peut ne plus connaître le numéro de la période). Sinon le recalcul, appliqué à l'arrondi de l'instantané
 (`avec_arrondi`, C-3a-9). Si le recalcul refuse (`409 VAT_FORM_UNAVAILABLE` ou `404 VAT_PERIOD_NOT_FOUND`),
 `details.reason` reprend son code et son motif, `figures` vide ; ces refus ne remontent **jamais** tels quels du
-dépôt. *(Harmonisation de l'epic, C-0-15, arbitrage A5 :)* **`acknowledgeable` est toujours `true`** — le champ reste
+dépôt. *(Harmonisation de l'epic, C-0-15, arbitrage A5 :)* **`acknowledgeable` est toujours `true`** *(amendé par C-0-20 : faux pour `settings_changed`, voir plus bas)* — le champ reste
 au contrat ; `settingsChanged` et `reason` sont **informatifs** et ne rendent jamais le décompte inaccusable. Avec
 `acknowledgeStale: true`, tout écart — réglage changé ou disparu et recalcul qui refuse compris — se dépose sur
 l'instantané, `staleAcknowledged: true`, et l'audit porte `stale_acknowledged: true` et les écarts (`stale`). Les
@@ -559,7 +558,7 @@ exacts). Tests e2e : (i) écriture comptée modifiée après la création → `4
 (`acknowledgeable: true`, `linesChanged: 1`, chiffre 200 listé) ; avec accusé → `200`, `xmlSha256` = celui de
 l'instantané (non du grand livre), audit à `stale_acknowledged: true` ; (ii) écriture codée neuve datée de la période
 → `linesAdded: 1` ; (iii) réglage de l'année passé en TDFN (périodicité semestrielle, la période 3 n'existant plus)
-après la création → `409 VAT_RETURN_STALE` `acknowledgeable: true`, `settingsChanged: true` — jamais
+après la création → `409 VAT_RETURN_STALE` `acknowledgeable: true` (*amendé par C-0-20 : `acknowledgeable: false`, voir le bloc ci-dessous*), `settingsChanged: true` — jamais
 `404 VAT_PERIOD_NOT_FOUND` —, puis, avec accusé, `200`, `staleAcknowledged: true`, `xmlSha256` = celui de
 l'instantané, audit à `stale_acknowledged: true` et `stale.settings_changed: true` ; de même l'année de réglage
 supprimée après la création (aucune période déposée) → `409` accusable, `settingsChanged: true`, jamais `409
@@ -1133,3 +1132,4 @@ sur une autre connexion **après** les verrous voit les mêmes lignes ; la vue t
   `kesh-db` ni `.ftl` touché.
 - 2026-12-09 — **Validation ciblée C-0-20** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `84f267a90` (propagation de C-0-20 aux fiches 84-3b, 84-5 et à la marque en tête d'AC-10). **Décompte : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW.** MEDIUM remédié : la section « Textes FR » disait qu'aucune clé « non accusable » n'existait ; elle nomme désormais `error-vat-return-stale-settings-changed` (C-0-20, C-3a-27). Vérifié sans écart : l'amendement de C-3a-6 et le bloc « Amendé par C-0-20 » d'AC-10 contre `depots_tva.rs` (`settings_changed`, `Ecarts::acknowledgeable`, `vat_returns.rs`) et `errors.rs` (clé livrée) ; C-3a-27 contre le code livré. Axes non exercés : pas de compilation, pas de test, pas de grep des `.ftl`. Statut inchangé.
 - 2026-12-09 — **Validation ciblée C-0-20 (2)** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `c4e384c35`. **Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW.** LOW remédié : deux formules vivantes de C-3a-6 (« toujours vrai », « informatifs ») sans marque d'amendement, et la clé d'audit `stale.settings_changed` de l'AC-15 devenue inatteignable à vrai, annotées « amendé par C-0-20 ». Vérifié sans écart : la section « Textes FR » amendée, le bloc d'AC-10, C-3a-27 contre `depots_tva.rs` (`reglage_change`, `Ecarts::acknowledgeable`) et `errors.rs`. Axes non exercés : pas de compilation, pas de test. Statut inchangé.
+- 2026-12-09 — **Validation ciblée C-0-20 (3)** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `22f64e48b`. **Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW.** LOW remédiés : la formule d'en-tête de C-3a-6 (« le refus sans accusé possible et `acknowledgeable: false` n'existent plus »), redevenue fausse depuis C-0-20, corrigée et marquée ; deux formules de la règle d'AC-10 (« `acknowledgeable` est toujours `true` », test (iii) « `acknowledgeable: true` »), non marquées, annotées « amendé par C-0-20 » (la règle vivante restait écrite plus bas, sans renvoi). Vérifié sans écart : la clé `error-vat-return-stale-settings-changed` (fr-CH, de, it, en) et le cas `settings_changed` contre `depots_tva.rs` et `errors.rs` ; grep des formules périmées (`toujours accusable`, `toujours possible`, `toujours \`true\``, `même case, même bouton`, `acknowledgeable: true`, `n'est pas lu`, `accusable`) dans les cinq fiches : les copies restantes sont des historiques datés ou portent la marque. Axes non exercés : pas de compilation, pas de test. Statut inchangé.
