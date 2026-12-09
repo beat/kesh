@@ -141,6 +141,20 @@ describe('AC-2 — lecture sans course', () => {
 		expect(e.textContent).toContain('Décompte introuvable');
 	});
 
+	it('revue P1 (L4) : erreur → Réessayer relit ; aucun formulaire pendant le chargement ni l’erreur', async () => {
+		const d = differee<VatReturnDocument[]>();
+		m.list.mockReturnValueOnce(d.promise).mockResolvedValueOnce([piece()]);
+		rendre();
+		expect(screen.queryByTestId('vat-return-documents-form')).toBeNull();
+		d.reject(erreur(500, 'INTERNAL_ERROR', 'Base indisponible'));
+		await screen.findByTestId('vat-return-documents-error');
+		expect(screen.queryByTestId('vat-return-documents-form')).toBeNull();
+		await fireEvent.click(screen.getByTestId('vat-return-documents-retry'));
+		await screen.findByTestId('vat-return-documents-row-1');
+		expect(m.list).toHaveBeenCalledTimes(2);
+		expect(screen.getByTestId('vat-return-documents-form')).toBeTruthy();
+	});
+
 	it('liste', async () => {
 		m.list.mockResolvedValue([piece()]);
 		rendre();
@@ -355,9 +369,29 @@ describe('AC-8 — vide et borne côté écran', () => {
 		await screen.findByTestId('vat-return-documents-none');
 		await choisirGenre('other');
 		await choisirFichier(fichier('gros.pdf', VAT_DOCUMENT_MAX_BYTES + 1));
-		expect(espaces(erreurDuFormulaire()?.textContent)).toContain('Ce fichier dépasse 10,5 Mo');
+		const t = espaces(erreurDuFormulaire()?.textContent);
+		expect(t).toContain('Ce fichier dépasse la taille maximale de 10 Mio');
+		expect(t).toMatch(/\(10.485.760 octets\)/);
 		await fireEvent.click(joindre());
 		expect(m.add).not.toHaveBeenCalled();
+	});
+
+	it('revue P1 (L1) : un fichier refusé de peu ne se lit pas « dépasse 10,5 Mo » à côté de « 10,5 Mo »', async () => {
+		rendre();
+		await screen.findByTestId('vat-return-documents-none');
+		await choisirFichier(fichier('juste.pdf', 10_486_000));
+		const t = espaces(erreurDuFormulaire()?.textContent);
+		expect(t).toContain('10 Mio');
+		expect(t).not.toContain('10,5 Mo');
+	});
+
+	it('revue P1 (L3) : le nom accessible de la zone de dépôt dit le fichier choisi', async () => {
+		rendre();
+		await screen.findByTestId('vat-return-documents-none');
+		const zone = screen.getByTestId('vat-return-documents-drop-zone');
+		expect(zone.getAttribute('aria-label')).toBe('Glissez la pièce ici ou cliquez pour choisir un fichier');
+		await choisirFichier(fichier('quittance-été.pdf', 100));
+		expect(zone.getAttribute('aria-label')).toContain('quittance-été.pdf');
 	});
 
 	it('exactement la borne : envoyé', async () => {
@@ -537,7 +571,7 @@ describe('AC-2 — returnId changé pendant un envoi', () => {
 		await waitFor(() => expect(m.list).toHaveBeenLastCalledWith(2));
 		const lecturesAvant = m.list.mock.calls.length;
 		expect(screen.queryByTestId('vat-return-documents-file-name')).toBeNull();
-		expect(joindre().disabled).toBe(true);
+		expect(((await screen.findByTestId('vat-return-documents-submit')) as HTMLButtonElement).disabled).toBe(true);
 		d.resolve(reponse());
 		await waitFor(() => expect(m.notifySuccess).toHaveBeenCalledWith('Pièce jointe.'));
 		await new Promise((res) => setTimeout(res, 0));

@@ -56,7 +56,11 @@ export const VAT_DOCUMENT_WARNING_LABELS: Record<string, [string, string]> = {
 export function vatDocumentWarningLabel(w: VatReturnWarning): string {
 	const entry = VAT_DOCUMENT_WARNING_LABELS[w.code];
 	if (!entry) return w.message;
-	const existing = typeof w.details?.existingKind === 'string' ? vatReturnDocumentKindLabel(w.details.existingKind) : '';
+	const existingKind = w.details?.existingKind;
+	// Revue de code P1 (L5) : sans le genre existant, la phrase de l'écran serait trouée ; le
+	// message du serveur la remplace.
+	if (w.code === 'VAT_DOCUMENT_ALREADY_ATTACHED' && typeof existingKind !== 'string') return w.message;
+	const existing = typeof existingKind === 'string' ? vatReturnDocumentKindLabel(existingKind) : '';
 	return i18nMsg(`vat-returns-documents-${entry[0]}`, entry[1], { existing });
 }
 

@@ -1670,7 +1670,9 @@ const ATTENDU = {
 	// Story 84-6b (AC-13, 2026-12-09) : **5173 → 5201** sur sa branche, relevé par la garde
 	// (« expected 5201 to be 5173 ») — `VatReturnDocumentsPanel.svelte` +26,
 	// `vat-return-documents.ts` +2 (les deux sites de gabarit).
-	sitesTotal: 5201,
+	// Revue de code P1 de 84-6b : **5203** (+2 : `vat-returns-documents-file-chosen`,
+	// `vat-returns-documents-retry`), relevé par la garde (« expected 5203 to be 5201 »).
+	sitesTotal: 5203,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

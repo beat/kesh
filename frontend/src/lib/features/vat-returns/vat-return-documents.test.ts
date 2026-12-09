@@ -112,6 +112,14 @@ describe('AC-3, AC-9 — libellés', () => {
 		);
 		expect(vatDocumentWarningLabel({ code: 'VAT_AUTRE_CHOSE', message: 'Message du serveur' })).toBe('Message du serveur');
 	});
+	it('revue P1 (L5) : déjà joint sans genre existant → le message du serveur, jamais une phrase trouée', () => {
+		expect(vatDocumentWarningLabel({ code: 'VAT_DOCUMENT_ALREADY_ATTACHED', message: 'Déjà jointe (serveur)' })).toBe(
+			'Déjà jointe (serveur)',
+		);
+		expect(
+			vatDocumentWarningLabel({ code: 'VAT_DOCUMENT_ALREADY_ATTACHED', message: 'Déjà jointe (serveur)', details: { existingKind: 3 } }),
+		).toBe('Déjà jointe (serveur)');
+	});
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

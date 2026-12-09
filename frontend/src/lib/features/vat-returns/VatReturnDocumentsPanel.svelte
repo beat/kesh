@@ -86,14 +86,27 @@
 		if (fileCheck === 'empty')
 			return i18nMsg('vat-returns-documents-empty-file', 'Ce fichier est vide : choisissez la pièce elle-même.');
 		if (fileCheck === 'tooLarge')
-			return i18nMsg('vat-returns-documents-too-large', 'Ce fichier dépasse { $max } : Kesh n’accepte pas de pièce plus grande.', {
-				max: formatBackupSize(VAT_DOCUMENT_MAX_BYTES, locale),
-			});
+			// Revue de code P1 (L1) : la borne en Mio et en octets exacts — en unités décimales, elle
+			// s'arrondirait à la taille d'un fichier refusé de peu (« 10,5 Mo » des deux côtés).
+			return i18nMsg(
+				'vat-returns-documents-too-large',
+				'Ce fichier dépasse la taille maximale de { $mib } Mio ({ $max } octets) : Kesh n’accepte pas de pièce plus grande.',
+				{
+					mib: VAT_DOCUMENT_MAX_BYTES / 1_048_576,
+					max: new Intl.NumberFormat(locale).format(VAT_DOCUMENT_MAX_BYTES),
+				},
+			);
 		return null;
 	});
 	const shownError = $derived(localError ?? formError);
-	/** Le texte de la zone de dépôt, aussi son nom accessible. */
+	/** Le texte de la zone de dépôt. */
 	const dropZoneLabel = $derived(i18nMsg('vat-returns-documents-drop-zone', 'Glissez la pièce ici ou cliquez pour choisir un fichier'));
+	/** Revue de code P1 (L3) : le nom accessible de la zone dit le fichier choisi. */
+	const dropZoneName = $derived(
+		file
+			? i18nMsg('vat-returns-documents-file-chosen', 'Fichier choisi : { $name }. Cliquez pour en choisir un autre.', { name: file.name })
+			: dropZoneLabel,
+	);
 
 	/** Lit la liste du décompte `id` ; `quiet` garde la liste affichée pendant la relecture. */
 	function load(id: number, quiet = false): void {
@@ -233,7 +246,16 @@
 		{#if phase.kind === 'loading'}
 			<p class="text-sm" role="status" data-testid="vat-return-documents-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
 		{:else if phase.kind === 'error'}
-			<p class="text-sm text-destructive" role="alert" data-testid="vat-return-documents-error">{phase.message}</p>
+			<div class="space-y-1">
+				<p class="text-sm text-destructive" role="alert" data-testid="vat-return-documents-error">{phase.message}</p>
+				<!-- Revue de code P1 (L4) : relire la liste sans recharger la page. -->
+				<button
+					type="button"
+					class="rounded border px-2 py-1 text-sm"
+					data-testid="vat-return-documents-retry"
+					onclick={() => load(returnId)}>{i18nMsg('vat-returns-documents-retry', 'Réessayer')}</button
+				>
+			</div>
 		{:else if phase.documents.length === 0}
 			<p class="text-sm" data-testid="vat-return-documents-none">{i18nMsg('vat-returns-documents-none', 'Aucune pièce jointe pour ce dépôt.')}</p>
 		{:else}
@@ -301,7 +323,8 @@
 			)}
 		</p>
 
-		{#if canWrite}
+		<!-- Revue de code P1 (L4) : le formulaire après la lecture de la liste seulement. -->
+		{#if canWrite && phase.kind === 'ready'}
 			<form
 				class="space-y-2 border-t pt-3"
 				data-testid="vat-return-documents-form"
@@ -331,7 +354,7 @@
 					data-testid="vat-return-documents-drop-zone"
 					role="button"
 					tabindex="0"
-					aria-label={dropZoneLabel}
+					aria-label={dropZoneName}
 					class="flex min-h-20 cursor-pointer items-center justify-center rounded border-2 border-dashed p-3 text-sm transition-colors"
 					class:border-border={!dragActive}
 					class:border-primary={dragActive}

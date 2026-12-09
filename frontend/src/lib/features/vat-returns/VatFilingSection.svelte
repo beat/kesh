@@ -267,7 +267,8 @@
 			</p>
 		{/if}
 		{#if showsVersion}
-			<!-- Story 84-4b (AC-13) : une version passée, en lecture seule (aucun geste d'écriture). -->
+			<!-- Story 84-4b (AC-13) : une version passée, en lecture seule (aucun geste d'écriture sur le
+			     décompte) ; seules ses pièces peuvent s'y joindre (Story 84-6b, D-6b-1). -->
 			<section class="space-y-3 rounded border p-4" data-testid="vat-return-version">
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					{#if version}
