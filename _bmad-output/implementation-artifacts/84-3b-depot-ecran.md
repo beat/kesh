@@ -522,7 +522,7 @@ personnelle ni nom réel dans les fixtures.
 - [x] **T7 — E2E et captures** (AC-14, AC-15).
 - [x] **T8 — Mutations** des AC-4, AC-6, AC-7 (a, b, c), AC-8, AC-11 jouées et consignées (rouge constaté, code
       rétabli).
-- [ ] **T9 — Gates** au dernier commit de code : `front.sh 3b final` ; gate ciblé `binary(textes_coherents)` par
+- [x] **T9 — Gates** au dernier commit de code : `front.sh 3b final` ; gate ciblé `binary(textes_coherents)` par
       `lourd.sh` (manuel, G25/G26/G29) ; E2E partiel `vat-returns.spec.ts`, `vat-form.spec.ts` (non-régression de
       l'extraction) et `journal-entry*.spec.ts` touchés par le formulaire, sous `place.sh 2` (`e2e.sh 3b final <port>
       …`) ; **`nextest.sh 3b final` complet exigé** : les catalogues `.ftl` de `kesh-i18n` (`crates/kesh-i18n/locales/`) sont lus par des tests Rust (comme 84-4b T11) et le dernier commit de code d'une story passe la nextest complète (consignes communes). Chiffres déclarés tels qu'ils ont tourné. Notes de version reportées.
@@ -732,7 +732,10 @@ du dernier passage E2E ; `captures/vat-form-non-regression/` : celles de `vat-fo
   de `kesh-i18n/src/loader.rs` sur mes valeurs (lieu « Blocco del periodo » non réel en it-CH, verbe du panneau
   « geschlossen » en de-CH, phrase de réouverture d'un décompte sans ordre ni borne). Corrigés à `92d747dc9`.
 - `cargo nextest run -p kesh-i18n` (à `92d747dc9`) : 43/43.
-- GATES_FINAL2
+- **Au dernier commit de code (`92d747dc9`)** : `cargo clippy --workspace --all-targets -- -D warnings` **vert** ;
+  nextest complète `final2` (place 1, profil ci) : **8646 exécutés, 8646 passés, 27 ignorés** ; `front.sh 3b final2` :
+  **check 0 erreur, lint-i18n-ownership vert, test:unit 8272/8272 (465 fichiers), build vert**. Le gate ciblé
+  `binary(textes_coherents)` (G25, G26, G29) est compris dans la nextest complète.
 - E2E partiel `e2e-final` (à `1356829a1`, place 1, port 3844) : `vat-returns.spec.ts`, `vat-form.spec.ts`,
   `journal-entry-vat-codes.spec.ts`, `journal-entry-freezes.spec.ts`, `journal-entries.spec.ts` : **30 passés, 6
   ignorés, 0 échec**. Le dernier commit (`92d747dc9`) ne change que des valeurs it-CH/de-CH et un test Rust : l'E2E
