@@ -25,7 +25,7 @@ Mission :
    Change Log de chaque fiche touchée : « Validation ciblée C-0-20 (4) », décompte, « passe ciblée, modèle C ». Ne change
    aucun statut.
 4. Versionne ce prompt dans `_bmad-output/implementation-artifacts/84-c020-validation-prompt-ciblee-4.md` sans préfixe
-   de station (aucun `/home/...`). Commit : `docs(epic-84) : validation ciblée C-0-20 (4)` (chemins exacts ; si
+   de station (aucun chemin absolu de station). Commit : `docs(epic-84) : validation ciblée C-0-20 (4)` (chemins exacts ; si
    `index.lock`, attends 10 s). Pas de Co-Authored-By, aucun push. Aucune compilation, aucun test, aucun script du
    dépôt, aucun `gh`.
 
