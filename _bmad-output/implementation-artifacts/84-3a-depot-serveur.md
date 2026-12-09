@@ -1,6 +1,6 @@
 # Story 84-3a — Le dépôt, côté serveur : `…/vat-returns`
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-07, en autonomie, sur `epic/tva-4-depots` (tête 3d8c680f0 : Epics
 81, 82, 88-gels et 83-1a, 83-1b, 83-2a, 83-4a, 83-5a fusionnés ; 83-5b en fiche `ready-for-dev`, non développée).
