@@ -147,7 +147,7 @@
 						{prepareBlock.text}
 						{#if prepareBlock.kind === 'blocking' && onShowUncounted}
 							<button type="button" class="underline" data-testid="vat-returns-prepare-show-uncounted" onclick={onShowUncounted}
-								>{i18nMsg('vat-form-warnings-show-uncounted', 'voir les lignes non comptées')}</button
+								>{i18nMsg('vat-returns-prepare-show-uncounted', 'voir les lignes non comptées')}</button
 							>
 						{/if}
 					</p>

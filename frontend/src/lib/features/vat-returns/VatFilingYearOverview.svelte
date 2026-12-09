@@ -60,15 +60,18 @@
 	{:else}
 		<ul class="divide-y rounded border text-sm">
 			{#each data.periods as p (p.number)}
-				<li data-testid="vat-returns-overview-row-{p.number}" data-status={p.filing.status}>
+				<li
+					class="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 {p.number === period ? 'bg-muted font-medium' : ''}"
+					data-testid="vat-returns-overview-row-{p.number}"
+					data-status={p.filing.status}
+				>
 					<a
-						class="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 hover:bg-muted {p.number === period ? 'bg-muted font-medium' : ''}"
+						class="min-w-40 underline"
 						href={adresse(p.number)}
 						aria-current={p.number === period ? 'true' : undefined}
 						data-testid="vat-returns-overview-link-{p.number}"
-						onclick={(e) => aller(e, p.number)}
+						onclick={(e) => aller(e, p.number)}>{libelle(p.number)}</a
 					>
-						<span class="min-w-40">{libelle(p.number)}</span>
 						<span class="inline-flex items-center gap-1" data-testid="vat-returns-overview-status-{p.number}">
 							<span class="inline-block h-2 w-2 rounded-full {repere(p.filing.status)}" aria-hidden="true"></span>
 							{vatReturnStatusLabel(p.filing.status)}
@@ -91,7 +94,6 @@
 								>{vatFormUnavailableLabel(p.unavailableReason)}</span
 							>
 						{/if}
-					</a>
 				</li>
 			{/each}
 		</ul>

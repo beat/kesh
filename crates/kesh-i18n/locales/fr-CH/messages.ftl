@@ -6057,3 +6057,4 @@ vat-returns-delete-body-correction = Supprimer ce brouillon de rectificatif ? Le
 vat-returns-delete-confirm = Supprimer
 journal-entries-form-vat-frozen = Les codes TVA de cette écriture ne se modifient pas : { $cause }
 journal-entries-form-vat-frozen-no-cause = Les codes TVA de cette écriture ne se modifient pas.
+vat-returns-prepare-show-uncounted = voir les lignes non comptées

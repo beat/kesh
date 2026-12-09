@@ -5960,3 +5960,4 @@ vat-returns-delete-body-correction = Eliminare questa bozza di correttivo? Il re
 vat-returns-delete-confirm = Eliminare
 journal-entries-form-vat-frozen = I codici IVA di questa registrazione non si modificano: { $cause }
 journal-entries-form-vat-frozen-no-cause = I codici IVA di questa registrazione non si modificano.
+vat-returns-prepare-show-uncounted = vedere le righe non contate

@@ -1643,7 +1643,11 @@ const ATTENDU = {
 	// `failed-proposal-label.ts` (les quatre `reconciliation-failed-vat-*`) : 4798 → 4805 sur sa
 	// branche. Fusion de 84-2 dans epic/tva-4-depots : **4938**, relevé par la garde après la
 	// fusion. Story 84-3a : aucun site neuf ; fusion dans l'epic relevée par la garde.
-	sitesTotal: 4938,
+	// Story 84-3b (AC-12, 2026-12-09) : **4938 → 5019** — les sites `vat-returns-*` du dossier
+	// `vat-returns/` et `journal-entries-form-vat-frozen(-no-cause)` du formulaire d'écriture ;
+	// l'extraction de `VatFormFigures.svelte` et de `VatXmlReport.svelte` déplace des sites sans en
+	// ajouter. Relevé par la garde (« expected 5019 to be 4938 »), sur la branche de la story.
+	sitesTotal: 5019,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

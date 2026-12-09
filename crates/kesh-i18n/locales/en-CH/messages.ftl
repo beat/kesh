@@ -5965,3 +5965,4 @@ vat-returns-delete-body-correction = Delete this correction draft? The filed ret
 vat-returns-delete-confirm = Delete
 journal-entries-form-vat-frozen = The VAT codes of this entry cannot be changed: { $cause }
 journal-entries-form-vat-frozen-no-cause = The VAT codes of this entry cannot be changed.
+vat-returns-prepare-show-uncounted = show the uncounted lines

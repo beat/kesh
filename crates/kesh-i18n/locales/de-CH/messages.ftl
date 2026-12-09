@@ -5959,3 +5959,4 @@ vat-returns-delete-body-correction = Diesen Korrekturentwurf löschen? Die einge
 vat-returns-delete-confirm = Löschen
 journal-entries-form-vat-frozen = Die MWST-Codes dieser Buchung lassen sich nicht ändern: { $cause }
 journal-entries-form-vat-frozen-no-cause = Die MWST-Codes dieser Buchung lassen sich nicht ändern.
+vat-returns-prepare-show-uncounted = ungezählte Zeilen anzeigen
