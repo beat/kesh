@@ -178,7 +178,7 @@ fn codes_des_notices(b: &Value) -> Vec<String> {
         .collect()
 }
 
-fn chiffre<'a>(b: &'a Value, boite: u64) -> &'a Value {
+fn chiffre(b: &Value, boite: u64) -> &Value {
     b["figures"]
         .as_array()
         .unwrap()

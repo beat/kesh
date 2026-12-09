@@ -645,7 +645,10 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **232** (Story 84-3b, AC-12, 2026-12-09) : 229 + 3 déclarations de `vat-returns-labels.ts`, toutes
 // par `i18nMsg` (le statut ou le genre inconnu brut n'étant pas un littéral) ; `conforme` **206**,
 // `ecartee` **26**, relevés par la garde (« expected 232 to be 229 »).
-const CANDIDATES_ATTENDUES = 232;
+// **237** (Story 84-5, 2026-12-09) : 232 + 5 déclarations de `vat-annual.ts` et de la section
+// « Concordance annuelle », toutes conformes ; `conforme` **211**, `ecartee` **26**, relevés par la
+// garde (« expected 237 to be 232 »).
+const CANDIDATES_ATTENDUES = 237;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1162,7 +1165,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 206 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 211 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
