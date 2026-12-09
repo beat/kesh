@@ -163,8 +163,8 @@ Conception finale de la TVA opposable (hors dépôt) : § 0 (principes 5 et 6), 
   (§ 0.4). Alternative : refus systématique ; écartée par la consigne « signaler, jamais bloquer, sauf certitude ».
   *(Remplacé par C-0-15 / harmonisation de l'epic, arbitrage A5 : le brouillon périmé se dépose **toujours** avec
   accusé. Règle vivante : tout écart — chiffres, lignes, en-tête, réglage changé ou disparu, recalcul qui refuse — rend
-  `409 VAT_RETURN_STALE` avec `acknowledgeable: true` (le champ reste au contrat, toujours vrai) ; `settingsChanged`
-  et `reason` restent informatifs ; avec `acknowledgeStale: true`, le dépôt se fait sur l'instantané,
+  `409 VAT_RETURN_STALE` avec `acknowledgeable: true` (le champ reste au contrat, toujours vrai — *amendé par C-0-20 : faux pour `settings_changed`*) ; `settingsChanged`
+  et `reason` restent informatifs (*amendé par C-0-20 : plus pour `settings_changed`*) ; avec `acknowledgeStale: true`, le dépôt se fait sur l'instantané,
   `staleAcknowledged: true`, audit `stale_acknowledged`/`stale`. Seuls refus de certitude au dépôt : version optimiste
   périmée, décompte qui n'est plus un brouillon, période déjà déposée.)* *(**Amendé par C-0-20**, revue de code P1 : le
   réglage de l'année changé ou disparu redevient un refus de certitude, `acknowledgeable: false`, `reason: { code:
@@ -652,7 +652,7 @@ construction directe) → corps `VAT_RETURN_NOT_CORRECTABLE` avec `reason: "not_
   consideration, rounding_5ct, computed_amount_due, lines }` (nombre de lignes de l'instantané) ;
 - `vat_return.filed` : `{ year, period, kind, revision, period_start, period_end, xml_sha256, computed_amount_due,
   xml_payable_tax, stale_acknowledged, stale }` (`stale` : les écarts de l'AC-10, **en snake_case comme tout `details` d'audit** — `figures`, `rates`, `lines_added`,
-  `lines_removed`, `lines_changed`, `header`, `settings_changed`, `reason` — ou `null`) ;
+  `lines_removed`, `lines_changed`, `header`, `settings_changed`, `reason` — ou `null` ; *amendé par C-0-20 : un dépôt n'aboutit jamais avec `settings_changed` vrai, la clé est toujours `false` dans `vat_return.filed`*) ;
 - `vat_return.draft_deleted` : `{ year, period, kind, revision, computed_amount_due }`.
 (`computed_amount_due` : C-3a-18 ; aucune clé `amount_due`, colonne `NULL` dans tout l'epic, que seule la story
 « Comptabiliser et payer », hors epic, écrira, C-0-9, C-0-11.)
@@ -1132,3 +1132,4 @@ sur une autre connexion **après** les verrous voit les mêmes lignes ; la vue t
   ciblée (`binary(vat_returns_e2e)` et tests `depots_tva` de la lib) **48/48** (`review-p2.log`) ; aucun fichier
   `kesh-db` ni `.ftl` touché.
 - 2026-12-09 — **Validation ciblée C-0-20** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `84f267a90` (propagation de C-0-20 aux fiches 84-3b, 84-5 et à la marque en tête d'AC-10). **Décompte : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW.** MEDIUM remédié : la section « Textes FR » disait qu'aucune clé « non accusable » n'existait ; elle nomme désormais `error-vat-return-stale-settings-changed` (C-0-20, C-3a-27). Vérifié sans écart : l'amendement de C-3a-6 et le bloc « Amendé par C-0-20 » d'AC-10 contre `depots_tva.rs` (`settings_changed`, `Ecarts::acknowledgeable`, `vat_returns.rs`) et `errors.rs` (clé livrée) ; C-3a-27 contre le code livré. Axes non exercés : pas de compilation, pas de test, pas de grep des `.ftl`. Statut inchangé.
+- 2026-12-09 — **Validation ciblée C-0-20 (2)** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `c4e384c35`. **Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW.** LOW remédié : deux formules vivantes de C-3a-6 (« toujours vrai », « informatifs ») sans marque d'amendement, et la clé d'audit `stale.settings_changed` de l'AC-15 devenue inatteignable à vrai, annotées « amendé par C-0-20 ». Vérifié sans écart : la section « Textes FR » amendée, le bloc d'AC-10, C-3a-27 contre `depots_tva.rs` (`reglage_change`, `Ecarts::acknowledgeable`) et `errors.rs`. Axes non exercés : pas de compilation, pas de test. Statut inchangé.
