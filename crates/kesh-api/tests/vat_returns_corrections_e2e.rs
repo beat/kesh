@@ -1263,9 +1263,12 @@ async fn deux_reouvertures_et_deux_rectificatifs_simultanes(pool: MySqlPool) {
 /// tard** que l'horloge (arrêtée) du serveur ; la réouverture attend la
 /// sentinelle (rang 1 de `lock_for_update_in_tx`), puis voit la concordance :
 /// notice présente et `reopened_at = filed_at + 1 ms`. Si la route lisait la
-/// concordance ou l'instant avant ses verrous — ou ne prenait pas ses verrous
-/// en tête (mutation 9) —, la concordance, non encore validée, lui échapperait :
-/// aucune notice, et `reopened_at` vaudrait l'instant de l'horloge.
+/// **concordance** avant ses verrous — ou ne prenait pas ses verrous en tête
+/// (mutation 9) —, la concordance, non encore validée, lui échapperait : aucune
+/// notice, et `reopened_at` vaudrait l'instant de l'horloge. ⚠️ Seule la lecture
+/// de la concordance est discriminante ici : l'horloge étant arrêtée, lire
+/// l'instant avant ou après les verrous rend la même valeur ; l'ordre de la
+/// lecture de l'instant n'est gardé que par le code (horloge qui avance : 84-5).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_reouverture_lit_la_concordance_et_l_instant_apres_les_verrous(pool: MySqlPool) {
     let (c, k) = monter(&pool).await;
@@ -1520,4 +1523,67 @@ async fn la_reouverture_degele_attributs_et_recodage(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_reouverture_degele_attributs_et_recodage_sous_la_concordance(pool: MySqlPool) {
     degel_des_attributs(&pool, true).await;
+}
+
+// ---------------------------------------------------------------------------
+// Revue de code P2 — L2 : la « dernière version déposée » sur trois versions
+// ---------------------------------------------------------------------------
+
+/// Rouvre `id` puis dépose son rectificatif ; rend `(id, version)` du rectificatif
+/// déposé.
+async fn rouvrir_et_remplacer(c: &Ctx, id: i64, version: i64) -> (i64, i64) {
+    let (s, b) = rouvrir(c, id, version, "Correction").await;
+    assert_eq!(s, 200, "{b}");
+    let (s, r) = corriger(c, id, b["version"].as_i64().unwrap()).await;
+    assert_eq!(s, 201, "{r}");
+    let nouveau = r["id"].as_i64().unwrap();
+    let (s, d) = deposer(c, nouveau, r["version"].as_i64().unwrap()).await;
+    assert_eq!(s, 200, "{d}");
+    (nouveau, d["vatReturn"]["version"].as_i64().unwrap())
+}
+
+/// r1 → r2 → r3 : rouvrir r1 ou r2 (toutes deux remplacées) nomme la version 3,
+/// la révision maximale **courante** — ni la première trouvée, ni une version
+/// remplacée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_refus_superseded_nomme_la_derniere_de_trois_versions(pool: MySqlPool) {
+    let (c, k) = monter(&pool).await;
+    saisir(&c, vente(&c, "2025-02-03", k.normal, "1000.00", "81.00")).await;
+    let (r1, v1) = deposer_initial(&c, 1).await;
+    let (r2, v2) = rouvrir_et_remplacer(&c, r1, v1).await;
+    let (r3, _) = rouvrir_et_remplacer(&c, r2, v2).await;
+    let (_, h) = get(&c, "/api/v1/vat-returns?year=2025&period=1").await;
+    let revisions: Vec<(i64, i64, String)> = h["returns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| {
+            (
+                v["id"].as_i64().unwrap(),
+                v["revision"].as_i64().unwrap(),
+                v["status"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        revisions,
+        [
+            (r1, 1, "superseded".to_string()),
+            (r2, 2, "superseded".to_string()),
+            (r3, 3, "filed".to_string()),
+        ]
+    );
+    for remplacee in [r1, r2] {
+        let (_, lue) = get(&c, &format!("/api/v1/vat-returns/{remplacee}")).await;
+        let (s, b) = rouvrir(&c, remplacee, lue["version"].as_i64().unwrap(), "Erreur").await;
+        assert_eq!(
+            (s, b["error"]["details"]["reason"].as_str()),
+            (409, Some("superseded")),
+            "{b}"
+        );
+        let message = b["error"]["message"].as_str().unwrap();
+        assert!(message.contains("version 3"), "{remplacee} : {message}");
+        assert!(!message.contains("version 2,"), "{message}");
+    }
+    invariant(&pool).await;
 }
