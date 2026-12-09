@@ -1503,6 +1503,7 @@ async fn concurrence_reouverture_gagnante_puis_depot(pool: MySqlPool) {
     );
     assert_eq!(s2, 200, "dépôt : {r2}");
     assert_eq!(r2["staleAcknowledged"], false);
+    assert_eq!(r2["notices"][0]["code"], "PERIOD_REOPENED", "{r2}");
     let periodes: Vec<i64> = r2["notices"][0]["params"]["periods"]
         .as_array()
         .unwrap()
@@ -1690,6 +1691,7 @@ async fn le_delta_declare_du_depot_vient_de_l_instantane(pool: MySqlPool) {
     .await;
     assert_eq!(s, 200, "{r}");
     assert_eq!(r["staleAcknowledged"], true);
+    assert_eq!(r["notices"][0]["code"], "PERIOD_REOPENED", "{r}");
     let periodes = r["notices"][0]["params"]["periods"].as_array().unwrap();
     let t2 = periodes.iter().find(|p| p["period"] == 2).unwrap();
     let t3 = periodes.iter().find(|p| p["period"] == 3).unwrap();
