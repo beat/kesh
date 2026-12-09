@@ -110,7 +110,7 @@ interface Detail {
 	delta: { figures: { box: number; delta: string }[] } | null;
 }
 
-test('rectificatif d’un décompte TVA : rouvrir, corriger, écart, déposer, historique, refus, rôles', async ({ page }, testInfo) => {
+test('rectificatif d’un décompte TVA : rouvrir, corriger, écart, déposer, historique, refus, rôles', async ({ page, browser }, testInfo) => {
 	test.setTimeout(300_000);
 	await login(page);
 	const prec = Number(todayInZurich().slice(0, 4)) - 1;
@@ -159,7 +159,9 @@ test('rectificatif d’un décompte TVA : rouvrir, corriger, écart, déposer, h
 		await fileVatReturnViaApi(ctx, prec, 2);
 		// Avant la réouverture, le montant de l'écriture comptée est refusé par le gel.
 		const montant = await corpsDeModification(ctx, vente, (e) => ({
-			lines: e.lines.map((l) => (l.accountId === produitId ? { ...l, credit: '1200.00' } : l)),
+			lines: e.lines.map((l) =>
+				l.accountId === produitId ? { ...l, credit: '1200.00' } : l.accountId === tresorerieId ? { ...l, debit: '1281.00' } : l,
+			),
 		}));
 		const refus = await ctx.put(`/api/v1/journal-entries/${vente}`, { data: montant });
 		expect(refus.status()).toBe(409);
@@ -354,16 +356,23 @@ test('rectificatif d’un décompte TVA : rouvrir, corriger, écart, déposer, h
 	await page.goto(`/vat?year=${prec}&period=1`);
 	await expect(page.getByTestId('vat-return-prepare-correction')).toBeVisible();
 
-	// La Consultation : historique et lecture, aucun geste.
+	// La Consultation : historique et lecture, aucun geste. Dans une page neuve : après trois
+	// téléchargements et quatre connexions, la page du test épuisait ses ressources
+	// (`net::ERR_INSUFFICIENT_RESOURCES` au chargement de /login, constaté deux fois).
 	await clearAuthStorage(page);
-	const consultation = await createUser(page, 'Consultation');
-	await login(page, consultation, USER_PASSWORD);
-	await page.goto(`/vat?year=${prec}&period=1`);
-	await expect(page.getByTestId('vat-return-history')).toBeVisible();
-	for (const t of ['vat-return-reopen', 'vat-return-prepare-correction', 'vat-returns-file', 'vat-returns-delete']) {
-		await expect(page.getByTestId(t)).toHaveCount(0);
+	const neuve = await browser.newPage({ baseURL: testInfo.project.use.baseURL });
+	try {
+		const consultation = await createUser(neuve, 'Consultation');
+		await login(neuve, consultation, USER_PASSWORD);
+		await neuve.goto(`/vat?year=${prec}&period=1`);
+		await expect(neuve.getByTestId('vat-return-history')).toBeVisible();
+		for (const t of ['vat-return-reopen', 'vat-return-prepare-correction', 'vat-returns-file', 'vat-returns-delete']) {
+			await expect(neuve.getByTestId(t)).toHaveCount(0);
+		}
+		await neuve.getByTestId(`vat-return-history-open-${id1}`).click();
+		await expect(neuve.getByTestId('vat-return-version')).toContainText('Version 1');
+		await capturer(neuve, testInfo, '11-consultation-historique');
+	} finally {
+		await neuve.close();
 	}
-	await page.getByTestId(`vat-return-history-open-${id1}`).click();
-	await expect(page.getByTestId('vat-return-version')).toContainText('Version 1');
-	await capturer(page, testInfo, '11-consultation-historique');
 });
