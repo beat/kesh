@@ -778,7 +778,9 @@ rouges), `vitest-vert1..3.log`, `check.log`, `mut1..12.log` (mutations), `i18n.l
   les deux : 43/43.
 - `front.sh 4b final` (à `536164209`) : `check` vert (0 erreur), `lint-i18n-ownership` vert, `build` vert,
   `test:unit` **8364/8366** — deux échecs de `i18n-libelle-en-dur.test.ts` (compte 232 → 233), corrigés par
-  `1fcf9fd98` ; `front.sh 4b final2` (à `1fcf9fd98`) : voir la ligne ajoutée ci-dessous.
+  `1fcf9fd98` ; `front.sh 4b final2` (à `1fcf9fd98`, dernier commit de code) : `check` vert, `lint-i18n-ownership`
+  vert, `test:unit` **8366/8366, 471 fichiers**, `build` vert. `1fcf9fd98` ne touche qu'un test frontend : la nextest
+  et l'E2E de `536164209` valent pour lui.
 - E2E partiel (place 1, port 3847, à `536164209`) : **6/6 passés** — `vat-return-correction.spec.ts`,
   `journal-entry-freezes.spec.ts` (2), `vat-recoding.spec.ts`, `vat-returns.spec.ts`, `vat-form.spec.ts`.
 - Vitest ciblé pendant le développement : 113 → 517 → 3326 tests (dossiers touchés), rouges puis verts.
