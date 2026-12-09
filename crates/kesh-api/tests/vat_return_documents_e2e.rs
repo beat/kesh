@@ -488,11 +488,14 @@ async fn taille_bornee(pool: MySqlPool) {
     let (s, b) = poster(&a, id, "other", "gros.pdf", &trop).await;
     assert_eq!((s, code_erreur(&b)), (413, "VAT_DOCUMENT_TOO_LARGE"), "{b}");
     assert_eq!(b["error"]["details"]["maxBytes"], MAX);
-    // Revue P1, L3 : la borne du message vient de la constante.
-    assert!(
-        b["error"]["message"].as_str().unwrap().contains("10 "),
+    // Revue P1, L3 : la borne du message vient de la constante, par la variable
+    // Fluent `{ $maxMib }` résolue (jamais laissée brute).
+    let message = b["error"]["message"].as_str().unwrap();
+    assert_eq!(
+        message, "La pièce dépasse la taille maximale de 10 Mio.",
         "{b}"
     );
+    assert!(!message.contains('{') && !message.contains('$'), "{b}");
     assert!(fichiers(a.docs.path()).is_empty());
     assert_eq!(nombre_de_pieces(&pool).await, 0);
     // Bien au-delà de l'enveloppe : la couche `DefaultBodyLimit` refuse aussi.
@@ -649,6 +652,28 @@ async fn formulaire_multipart(pool: MySqlPool) {
             "le message nomme {champ} : {b}"
         );
     }
+    // Revue P1, L6 : un champ sans nom (corps multipart écrit à la main,
+    // `reqwest` nommant toujours ses parties) se dit « (sans nom) ».
+    let corps = "--frontiere\r\nContent-Disposition: form-data\r\n\r\nx\r\n--frontiere--\r\n";
+    let (s, b) = reponse(
+        a.client
+            .post(format!("{}/api/v1/vat-returns/{id}/documents", a.base_url))
+            .bearer_auth(&a.admin)
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "multipart/form-data; boundary=frontiere",
+            )
+            .body(corps),
+    )
+    .await;
+    assert_eq!((s, code_erreur(&b)), (400, "VALIDATION_ERROR"), "{b}");
+    assert!(
+        b["error"]["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("(sans nom) : champ inconnu"),
+        "{b}"
+    );
     assert_eq!(nombre_de_pieces(&pool).await, 0);
     assert!(fichiers(a.docs.path()).is_empty());
 }

@@ -148,8 +148,11 @@ fn ecritures_du_texte(sql: &str) -> Vec<(String, String)> {
 
 /// Les sites d'une source : `site → nombre d'instructions`, hors blocs
 /// `#[cfg(test)]`. Chaque littéral est lu deux fois — échappements neutralisés
-/// et texte brut — et la lecture qui trouve le plus d'écritures est retenue
-/// (l'union des deux ne rate ni `\n` devant un verbe, ni une chaîne brute).
+/// et texte brut — et la lecture la plus riche (celle qui trouve le plus
+/// d'écritures) est retenue, non leur union : la lecture neutralisée voit le
+/// verbe qui suit un `\n` d'un littéral ordinaire, la lecture brute le texte
+/// d'une chaîne brute. Un `\` collé devant un verbe (`\UPDATE`), qu'aucun SQL
+/// valide ne porte, n'est vu par aucune des deux (revue P2, L4).
 fn sites_de_la_source(rel: &str, source: &str) -> BTreeMap<Site, usize> {
     let (litteraux, masque) = decouper(source);
     let tests = blocs_de_test(&masque);
