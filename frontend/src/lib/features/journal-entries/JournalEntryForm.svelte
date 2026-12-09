@@ -1617,7 +1617,7 @@
 									size="sm"
 									class="mt-1"
 									data-testid="journal-entries-vat-add-tax-line-{i}"
-									disabled={!canWriteEntry(phase)}
+									disabled={!canWriteEntry(phase) || amountsFrozen}
 									onclick={() => addTaxLine(offer)}
 								>
 									{i18nMsg('journal-entries-vat-add-tax-line', 'Ajouter la ligne de TVA')}
