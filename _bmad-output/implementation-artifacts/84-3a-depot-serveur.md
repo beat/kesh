@@ -1119,3 +1119,15 @@ sur une autre connexion **après** les verrous voit les mêmes lignes ; la vue t
   Gates (au commit `ee9bbff7d`) : fmt vert ; clippy workspace `-D warnings` vert, 0 avertissement ; **nextest
   complète 8645/8645**, 27 ignorés (`kesh-db` touché) ; `front.sh 3a review-p1` : check (0 erreur), lint-i18n-ownership,
   test:unit **8179/8179** (456 fichiers), build — tous verts.
+- **2026-12-09 — Revue de code P2** (passe ciblée sur la remédiation P1, modèle A) : **0 CRITICAL, 0 HIGH, 2 MEDIUM,
+  5 LOW** ; aucun défaut dans le code de production remédié. Corrigés (commit `28a72b874`, aucun changement de
+  comportement) : M1 — la fiche amendée pour C-0-20 (AC-10 : règle vivante, tests (iii) et mutation prescrite amendés,
+  (v) inchangé ; C-3a-6 et Q-3a-4 annotés « amendé par C-0-20 ») ; forme objet `reason: { code }` acceptée par
+  l'orchestrateur. L-1 doc-comment d'`Ecarts.reason` ; L-3 test e2e d'un mode changé seul puis d'un réglage changé avec
+  un grand livre changé (refus non accusables) ; L-4 l'appariement par rang dit approximatif après un `PUT` qui retire
+  une ligne (AC-10 et doc-comment d'`apparier`) ; L-5 nouvelle signature de `delete_draft_in_tx` annotée à la fiche
+  84-1 (table des fonctions). L-2 : sans correctif (journal de fmt désormais écrit, `fmt-p2.log` ; clippy rejoué après
+  le commit). M2 (fiches 84-3b et 84-5) : à l'orchestrateur. Gates (au commit `28a72b874`) : `cargo fmt --check` vert
+  (`fmt-p2.log`) ; clippy workspace `-D warnings` vert, 0 avertissement (`clippy-p2.log`, après le commit) ; nextest
+  ciblée (`binary(vat_returns_e2e)` et tests `depots_tva` de la lib) **48/48** (`review-p2.log`) ; aucun fichier
+  `kesh-db` ni `.ftl` touché.
