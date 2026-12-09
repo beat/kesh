@@ -53,7 +53,7 @@
 	>
 	{#if report}
 		<div class="text-sm">
-			<VatXmlReport {report} />
+			<VatXmlReport {report} testIdPrefix="vat-returns-xml" />
 		</div>
 		{#if report.matchesFiledSha256 === false}
 			<p class="rounded border border-amber-500 bg-amber-50 p-3 text-sm" role="status" data-testid="vat-returns-xml-hash-differs">

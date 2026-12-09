@@ -60,7 +60,13 @@ function account(id: number, number: string, accountType: AccountResponse['accou
 const VENTES = 1;
 const TVA_DUE = 2;
 const BANQUE = 5;
-const ACCOUNTS = [account(VENTES, '3000', 'Revenue'), account(TVA_DUE, '2200', 'Liability', 'VatPayable'), account(BANQUE, '1020', 'Asset')];
+const VENTES_A_DEFAUT = 6;
+const ACCOUNTS = [
+	account(VENTES, '3000', 'Revenue'),
+	account(TVA_DUE, '2200', 'Liability', 'VatPayable'),
+	account(BANQUE, '1020', 'Asset'),
+	{ ...account(VENTES_A_DEFAUT, '3200', 'Revenue'), defaultVatCodeId: 1 } as AccountResponse,
+];
 
 const statut: VatStatusResponse = {
 	date: DATE,
@@ -226,6 +232,24 @@ describe('JournalEntryForm — gel des attributs de TVA (84-3b, AC-11)', () => {
 		expect(base(1).disabled).toBe(false);
 		expect(credit(0).disabled).toBe(false);
 		expect(screen.queryByTestId('journal-entry-vat-frozen')).toBeNull();
+	});
+
+	it.each([
+		['sans gel : la proposition part (témoin)', SANS_GEL, 1],
+		['période déposée : aucune proposition sur une ligne ajoutée (revue P1, L3)', GEL_PERIODE, 0],
+	])('%s', async (_n, permission, attendus) => {
+		monter(SANS_CODE, permission);
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: /Ajouter une ligne/ }));
+		await settle();
+		const input = screen.getAllByRole('textbox', { name: 'Compte' })[2];
+		await fireEvent.focus(input);
+		await fireEvent.input(input, { target: { value: '3200' } });
+		const option = screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes('3200'));
+		await fireEvent.mouseDown(option!);
+		await fireEvent.blur(input);
+		await settle();
+		expect(proposeMock).toHaveBeenCalledTimes(attendus);
 	});
 
 	it('cause nulle : la phrase sans « : … »', async () => {

@@ -5,7 +5,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 import { createUser, todayInZurich, USER_PASSWORD } from './helpers/api-fixtures';
-import { codesDeRecette, compteDeRole, creerCompte, saisir } from './helpers/vat-form-fixtures';
+import { codesDeRecette, compteDeRole, creerCompte, fileVatReturnViaApi, saisir } from './helpers/vat-form-fixtures';
 
 /**
  * Story 84-3b (AC-14, AC-15) — le dépôt d'un décompte de TVA depuis l'écran *Mensuel → Décompte
@@ -240,7 +240,7 @@ test('dépôt d’un décompte TVA : statuts, brouillon, XML, périmé, verrou, 
 	expect(fichier.suggestedFilename()).toBe(nomAttendu);
 	const octets = readFileSync((await fichier.path())!);
 	expect(octets.toString('utf8')).toContain('VATDeclaration');
-	await expect(page.getByTestId('vat-form-xml-report')).toBeVisible();
+	await expect(page.getByTestId('vat-returns-xml-report')).toBeVisible();
 
 	// (4) Le grand livre change (montant de la vente comptée, permis avant le dépôt).
 	const ctx4 = await authedApiContext(page);
@@ -266,7 +266,8 @@ test('dépôt d’un décompte TVA : statuts, brouillon, XML, périmé, verrou, 
 	await expect(dialogue).toBeVisible();
 	await expect(page.getByTestId('vat-returns-file-freezes')).toContainText('quelle que soit leur date');
 	await expect(page.getByTestId('vat-returns-file-allowed')).toContainText('le lettrage');
-	await capturer(page, testInfo, '05-confirmation-du-depot');
+	// Revue P1 (L8) : le dialogue seul — le formulaire du dessous n'est pas relu après le changement par l'API.
+	await dialogue.screenshot({ path: capturePath(testInfo, '05-confirmation-du-depot') });
 	// (10) Axe à zéro violation sur le dialogue de l'étape 1.
 	await axeSansViolation(page, '[data-testid="vat-returns-file-dialog"]');
 	await page.getByTestId('vat-returns-file-confirm-button').click();
@@ -275,7 +276,7 @@ test('dépôt d’un décompte TVA : statuts, brouillon, XML, périmé, verrou, 
 	const enregistrer = page.getByTestId('vat-returns-stale-submit');
 	await expect(enregistrer).toBeDisabled();
 	await expect(page.getByTestId('vat-returns-stale-rectificatif-probable')).toBeVisible();
-	await capturer(page, testInfo, '06-brouillon-perime');
+	await dialogue.screenshot({ path: capturePath(testInfo, '06-brouillon-perime') });
 	await page.getByTestId('vat-returns-stale-ack').check();
 	await expect(enregistrer).toBeEnabled();
 	const reponseDepot = page.waitForResponse((r) => r.url().endsWith(`/api/v1/vat-returns/${brouillonId}/file`) && r.status() === 200);
@@ -286,7 +287,7 @@ test('dépôt d’un décompte TVA : statuts, brouillon, XML, périmé, verrou, 
 	// (5) Le verrou proposé : la fin du 4e trimestre ; Pas maintenant → rien d'écrit.
 	const proposition = page.getByTestId('vat-returns-lock-proposal');
 	await expect(proposition).toContainText(`31.12.${prec}`);
-	await capturer(page, testInfo, '07-verrou-propose');
+	await dialogue.screenshot({ path: capturePath(testInfo, '07-verrou-propose') });
 	await page.getByTestId('vat-returns-lock-skip').click();
 	await expect(dialogue).toBeHidden();
 	const ctx5 = await authedApiContext(page);
@@ -335,6 +336,15 @@ test('dépôt d’un décompte TVA : statuts, brouillon, XML, périmé, verrou, 
 		await disposeContextSafe(ctx7);
 	}
 
+	// Revue P1 (L7) : l'aide partagée « décompte déposé » (84-4b, 84-5, 84-6b) exercée une fois — le 1er
+	// trimestre, sans écriture, préparé et déposé par l'API, se lit « Déposée » à l'écran.
+	const ctxApi = await authedApiContext(page);
+	try {
+		expect(await fileVatReturnViaApi(ctxApi, prec, 1)).toBeGreaterThan(0);
+	} finally {
+		await disposeContextSafe(ctxApi);
+	}
+
 	// (8) Le 3e trimestre : brouillon supprimé, puis préparé de nouveau, déposé, verrou avancé.
 	await page.goto(`/vat?year=${prec}&period=3`);
 	await page.getByTestId('vat-returns-prepare').click();
@@ -342,6 +352,7 @@ test('dépôt d’un décompte TVA : statuts, brouillon, XML, périmé, verrou, 
 	await page.getByTestId('vat-returns-delete').click();
 	await page.getByTestId('vat-returns-delete-confirm').click();
 	await expect(statut(3)).toContainText('Non déposée');
+	await expect(statut(1)).toContainText('Déposée');
 	await page.getByTestId('vat-returns-prepare').click();
 	await expect(page.getByTestId('vat-returns-draft')).toBeVisible();
 	await page.getByTestId('vat-returns-file').click();

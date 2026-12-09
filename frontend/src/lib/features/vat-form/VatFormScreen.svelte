@@ -405,6 +405,7 @@
 		blocking: form?.warnings.some((w) => w.blocking) ?? false,
 		provisional,
 		unavailableReason: unavailable?.reason ?? null,
+		error: shown?.status === 'error',
 	});
 </script>
 

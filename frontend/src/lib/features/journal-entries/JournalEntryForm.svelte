@@ -602,8 +602,13 @@
 	 * Demande la proposition du compte de la ligne `index`, ou retire le code proposé quand
 	 * la demande ne peut pas partir (compte vidé, compte de TVA, colonne masquée, date
 	 * illisible) — aucun rattrapage (AC-3).
+	 *
+	 * Story 84-3b (revue de code P1, L3) — sous gel des attributs de TVA (`vatFrozen`), aucune
+	 * proposition : le sélecteur étant désactivé, un code proposé ne pourrait plus être retiré, et
+	 * le serveur refuserait l'écriture (`409 VAT_PERIOD_FILED`).
 	 */
 	function requestProposal(index: number) {
+		if (vatFrozen) return;
 		if (!isProposable(index)) return;
 		const uid = uidOf(index);
 		const line = lines[index];

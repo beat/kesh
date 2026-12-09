@@ -63,7 +63,10 @@
 	const showsFiled = $derived(status === 'filed' || status === 'reopened');
 
 	/** La raison qui désactive *Préparer le dépôt* (C-3b-9), ou `null`. */
-	const prepareBlock = $derived.by<{ kind: 'provisional' | 'unavailable' | 'blocking' | 'loading'; text: string } | null>(() => {
+	const prepareBlock = $derived.by<{
+		kind: 'provisional' | 'unavailable' | 'form-error' | 'blocking' | 'loading';
+		text: string;
+	} | null>(() => {
 		if (formState.provisional)
 			return {
 				kind: 'provisional',
@@ -72,10 +75,20 @@
 					'La période n’est pas terminée : le dépôt se prépare dès le lendemain de son dernier jour.',
 				),
 			};
-		if (!formState.served)
-			return formState.unavailableReason
-				? { kind: 'unavailable', text: vatFormUnavailableLabel(formState.unavailableReason) }
-				: { kind: 'loading', text: '' };
+		if (!formState.served) {
+			if (formState.unavailableReason)
+				return { kind: 'unavailable', text: vatFormUnavailableLabel(formState.unavailableReason) };
+			// Revue de code P1 (L2) : un formulaire illisible dit sa raison ; seul le chargement en cours n'en a pas.
+			if (formState.error)
+				return {
+					kind: 'form-error',
+					text: i18nMsg(
+						'vat-returns-prepare-form-error',
+						'Le formulaire de la période n’a pas pu être lu : le dépôt se prépare une fois le formulaire affiché.',
+					),
+				};
+			return { kind: 'loading', text: '' };
+		}
 		if (formState.blocking)
 			return {
 				kind: 'blocking',

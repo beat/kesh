@@ -5960,3 +5960,6 @@ vat-returns-delete-confirm = Löschen
 journal-entries-form-vat-frozen = Die MWST-Codes dieser Buchung lassen sich nicht ändern: { $cause }
 journal-entries-form-vat-frozen-no-cause = Die MWST-Codes dieser Buchung lassen sich nicht ändern.
 vat-returns-prepare-show-uncounted = ungezählte Zeilen anzeigen
+# Story 84-3b — Code-Review P1
+vat-returns-stale-reason-other = Kesh konnte die Abrechnung der Periode nicht aus Ihren Büchern neu berechnen: Die Abweichungen lassen sich nicht auflisten.
+vat-returns-prepare-form-error = Das Formular der Periode konnte nicht gelesen werden: Die Einreichung lässt sich vorbereiten, sobald das Formular angezeigt wird.

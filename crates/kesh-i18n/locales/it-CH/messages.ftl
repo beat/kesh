@@ -5961,3 +5961,6 @@ vat-returns-delete-confirm = Eliminare
 journal-entries-form-vat-frozen = I codici IVA di questa registrazione non si modificano: { $cause }
 journal-entries-form-vat-frozen-no-cause = I codici IVA di questa registrazione non si modificano.
 vat-returns-prepare-show-uncounted = vedere le righe non contate
+# Story 84-3b — revisione del codice P1
+vat-returns-stale-reason-other = Kesh non ha potuto ricalcolare il rendiconto del periodo dai vostri libri: gli scarti non possono essere elencati.
+vat-returns-prepare-form-error = Il modulo del periodo non ha potuto essere letto: il deposito si prepara una volta visualizzato il modulo.

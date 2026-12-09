@@ -6058,3 +6058,6 @@ vat-returns-delete-confirm = Supprimer
 journal-entries-form-vat-frozen = Les codes TVA de cette écriture ne se modifient pas : { $cause }
 journal-entries-form-vat-frozen-no-cause = Les codes TVA de cette écriture ne se modifient pas.
 vat-returns-prepare-show-uncounted = voir les lignes non comptées
+# Story 84-3b — revue de code P1
+vat-returns-stale-reason-other = Kesh n’a pas pu recalculer le décompte de la période depuis vos livres : les écarts ne peuvent pas être listés.
+vat-returns-prepare-form-error = Le formulaire de la période n’a pas pu être lu : le dépôt se prépare une fois le formulaire affiché.

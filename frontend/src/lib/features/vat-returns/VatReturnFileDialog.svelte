@@ -17,7 +17,7 @@
   84-4b le réemploie pour un rectificatif (prop `notice`).
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -29,6 +29,7 @@
 		vatFormBoxLabel,
 		vatFormRateLineLabel,
 		vatFormUnavailableLabel,
+		VAT_FORM_UNAVAILABLE_LABELS,
 	} from '$lib/features/vat-form/vat-form-labels';
 	import VatBooksLockProposal from './VatBooksLockProposal.svelte';
 	import { fileVatReturn } from './vat-returns.api';
@@ -64,8 +65,27 @@
 	const motif = $derived.by<string | null>(() => {
 		if (!stale) return null;
 		if (stale.settingsChanged) return staleMessage;
-		if (stale.reason) return vatFormUnavailableLabel(stale.reason.reason ?? stale.reason.code);
+		if (stale.reason) {
+			// Revue de code P1 (L1) : un motif de 83-2b connu prend son libellé ; tout autre refus du
+			// recalcul (`VAT_PERIOD_NOT_FOUND`, sans `reason`) une phrase générique, jamais le code brut.
+			const r = stale.reason.reason;
+			return r && r in VAT_FORM_UNAVAILABLE_LABELS
+				? vatFormUnavailableLabel(r)
+				: i18nMsg(
+						'vat-returns-stale-reason-other',
+						'Kesh n’a pas pu recalculer le décompte de la période depuis vos livres : les écarts ne peuvent pas être listés.',
+					);
+		}
 		return null;
+	});
+
+	// Revue de code P1 (L4) : à chaque changement d'étape, le focus va au titre de l'étape (le bouton
+	// focalisé de l'étape précédente a disparu) ; le lecteur d'écran l'annonce.
+	$effect(() => {
+		if (etape === 'confirm') return;
+		void tick().then(() => {
+			document.querySelector<HTMLElement>('[data-testid="vat-returns-file-dialog"] [data-step-title]')?.focus();
+		});
 	});
 
 	const FERMANTS = new Set(['OPTIMISTIC_LOCK_CONFLICT', 'VAT_RETURN_ALREADY_FILED']);
@@ -111,9 +131,16 @@
 	}
 
 	function surFermeture(open: boolean): void {
-		if (open) return;
+		// Revue de code P1 (M1) : Échap ne ferme pas pendant l'envoi — un dépôt enregistré après la
+		// fermeture laisserait l'écran sur un brouillon déjà déposé.
+		if (open || busy) return;
 		if (etape === 'after') fermerApres();
 		else onCancel();
+	}
+
+	/** *Annuler* : sans effet pendant l'envoi (M1), même si le clic passe le bouton désactivé. */
+	function annuler(): void {
+		if (!busy) onCancel();
 	}
 </script>
 
@@ -127,7 +154,17 @@
 {/snippet}
 
 <Dialog.Root open={true} onOpenChange={surFermeture}>
-	<Dialog.Content data-testid="vat-returns-file-dialog" data-step={etape}>
+	<Dialog.Content
+		data-testid="vat-returns-file-dialog"
+		data-step={etape}
+		showCloseButton={!busy}
+		onEscapeKeydown={(e) => {
+			if (busy) e.preventDefault();
+		}}
+		onInteractOutside={(e) => {
+			if (busy) e.preventDefault();
+		}}
+	>
 		{#if etape === 'confirm'}
 			<Dialog.Header>
 				<Dialog.Title>{i18nMsg('vat-returns-file-title', 'J’ai déposé ce décompte')}</Dialog.Title>
@@ -171,7 +208,7 @@
 				{/if}
 			</div>
 			<Dialog.Footer>
-				<Button variant="outline" onclick={onCancel} data-testid="vat-returns-file-cancel">
+				<Button variant="outline" onclick={annuler} disabled={busy} data-testid="vat-returns-file-cancel">
 					{i18nMsg('vat-returns-cancel', 'Annuler')}
 				</Button>
 				<Button onclick={() => envoyer(false)} disabled={busy} data-testid="vat-returns-file-confirm-button">
@@ -180,7 +217,9 @@
 			</Dialog.Footer>
 		{:else if etape === 'stale' && stale}
 			<Dialog.Header>
-				<Dialog.Title>{i18nMsg('vat-returns-stale-title', 'Vos livres ont changé depuis le brouillon')}</Dialog.Title>
+				<Dialog.Title tabindex={-1} data-step-title
+					>{i18nMsg('vat-returns-stale-title', 'Vos livres ont changé depuis le brouillon')}</Dialog.Title
+				>
 			</Dialog.Header>
 			<div class="space-y-2 text-sm" data-testid="vat-returns-stale">
 				{#if !acknowledgeable}
@@ -258,7 +297,7 @@
 				{/if}
 			</div>
 			<Dialog.Footer>
-				<Button variant="outline" onclick={onCancel} data-testid="vat-returns-file-cancel">
+				<Button variant="outline" onclick={annuler} disabled={busy} data-testid="vat-returns-file-cancel">
 					{i18nMsg('vat-returns-cancel', 'Annuler')}
 				</Button>
 				{#if acknowledgeable}
@@ -269,7 +308,7 @@
 			</Dialog.Footer>
 		{:else if etape === 'after' && result}
 			<Dialog.Header>
-				<Dialog.Title>{i18nMsg('vat-returns-file-after-title', 'Dépôt enregistré')}</Dialog.Title>
+				<Dialog.Title tabindex={-1} data-step-title>{i18nMsg('vat-returns-file-after-title', 'Dépôt enregistré')}</Dialog.Title>
 			</Dialog.Header>
 			<div class="space-y-3 text-sm" data-testid="vat-returns-file-after">
 				{#if result.staleAcknowledged}

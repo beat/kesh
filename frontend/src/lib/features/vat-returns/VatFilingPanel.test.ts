@@ -88,6 +88,16 @@ describe('AC-4 — période sans dépôt', () => {
 		expect(screen.getByTestId('vat-returns-prepare-reason').textContent).toContain('Période non couverte');
 	});
 
+	it('désactivé, formulaire illisible : sa raison ; en chargement : aucune (revue P1, L2)', () => {
+		const r = rendre({ formState: formServi({ served: false, error: true }) });
+		expect(prep().disabled).toBe(true);
+		expect(screen.getByTestId('vat-returns-prepare-reason').textContent).toContain('n’a pas pu être lu');
+		r.unmount();
+		rendre({ formState: formServi({ served: false }) });
+		expect(prep().disabled).toBe(true);
+		expect(screen.queryByTestId('vat-returns-prepare-reason')).toBeNull();
+	});
+
 	it('désactivé, avertissement bloquant : sa raison et le lien vers les lignes non comptées', async () => {
 		rendre({ formState: formServi({ blocking: true }) });
 		expect(prep().disabled).toBe(true);

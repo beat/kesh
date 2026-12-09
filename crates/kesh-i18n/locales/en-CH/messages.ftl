@@ -5966,3 +5966,6 @@ vat-returns-delete-confirm = Delete
 journal-entries-form-vat-frozen = The VAT codes of this entry cannot be changed: { $cause }
 journal-entries-form-vat-frozen-no-cause = The VAT codes of this entry cannot be changed.
 vat-returns-prepare-show-uncounted = show the uncounted lines
+# Story 84-3b — code review P1
+vat-returns-stale-reason-other = Kesh could not recompute the return of the period from your books: the differences cannot be listed.
+vat-returns-prepare-form-error = The form of the period could not be read: the filing can be prepared once the form is displayed.

@@ -82,7 +82,9 @@ describe('VatReturnFiledView', () => {
 		render(VatReturnFiledView, { vatReturn: depose() });
 		await fireEvent.click(screen.getByTestId('vat-returns-download-xml'));
 		expect(m.downloadVatReturnXml).toHaveBeenCalledWith(8);
-		expect((await screen.findByTestId('vat-form-xml-report')).textContent).toContain('connu et faux');
+		expect((await screen.findByTestId('vat-returns-xml-report')).textContent).toContain('connu et faux');
+		// Revue P1 (L5) : le compte rendu du décompte ne prend pas les data-testid de celui du formulaire.
+		expect(screen.queryByTestId('vat-form-xml-report')).toBeNull();
 		const avis = screen.getByTestId('vat-returns-xml-hash-differs');
 		expect(avis.getAttribute('role')).toBe('status');
 		expect(avis.textContent).toContain('le fichier que vous avez envoyé à l’AFC fait foi');
@@ -92,7 +94,7 @@ describe('VatReturnFiledView', () => {
 		m.downloadVatReturnXml.mockResolvedValue(rapport(v));
 		render(VatReturnFiledView, { vatReturn: depose() });
 		await fireEvent.click(screen.getByTestId('vat-returns-download-xml'));
-		await screen.findByTestId('vat-form-xml-report');
+		await screen.findByTestId('vat-returns-xml-report');
 		expect(screen.queryByTestId('vat-returns-xml-hash-differs')).toBeNull();
 	});
 

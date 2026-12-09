@@ -89,6 +89,21 @@ describe('étape 1 — confirmation', () => {
 		expect(m.fileVatReturn).toHaveBeenCalledWith(7, 4, false);
 	});
 
+	it('pendant l’envoi, Annuler est inactif et Échap ne ferme pas ; la réponse mène à l’étape suivante (revue P1, M1)', async () => {
+		let fin!: (r: VatReturnFiled) => void;
+		m.fileVatReturn.mockReturnValue(new Promise<VatReturnFiled>((r) => (fin = r)));
+		rendre();
+		await confirmer();
+		const annuler = screen.getByTestId('vat-returns-file-cancel') as HTMLButtonElement;
+		expect(annuler.disabled).toBe(true);
+		await fireEvent.click(annuler);
+		await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+		expect(onCancel).not.toHaveBeenCalled();
+		fin(reponse({ booksLock: { current: null, proposedThrough: '2025-06-30', canAdvance: true } }));
+		expect(await screen.findByTestId('vat-returns-lock-proposal')).toBeTruthy();
+		expect(onCancel).not.toHaveBeenCalled();
+	});
+
 	it('Annuler ferme sans rien envoyer', async () => {
 		rendre();
 		await fireEvent.click(screen.getByTestId('vat-returns-file-cancel'));
@@ -165,6 +180,19 @@ describe('étape 2 — brouillon périmé', () => {
 		expect(screen.getByTestId('vat-returns-stale-reason').textContent).toContain('Période non couverte');
 		expect(screen.queryByTestId('vat-returns-stale-figures')).toBeNull();
 		expect(screen.getByTestId('vat-returns-stale-ack')).toBeTruthy();
+	});
+
+	it('recalcul refusé sans motif de 83-2b (`VAT_PERIOD_NOT_FOUND`) : phrase générique, jamais le code (revue P1, L1)', async () => {
+		await jusquAuPerime({ reason: { code: 'VAT_PERIOD_NOT_FOUND' }, acknowledgeable: true });
+		const t = screen.getByTestId('vat-returns-stale-reason').textContent ?? '';
+		expect(t).toContain('n’a pas pu recalculer');
+		expect(t).not.toContain('VAT_PERIOD_NOT_FOUND');
+	});
+
+	it('changement d’étape : le focus va au titre de l’étape (revue P1, L4)', async () => {
+		await jusquAuPerime();
+		await waitFor(() => expect(document.activeElement?.hasAttribute('data-step-title')).toBe(true));
+		expect(document.activeElement?.textContent).toContain('Vos livres ont changé');
 	});
 
 	it('refus après l’accusé : message dans le dialogue, pas de nouvel envoi', async () => {

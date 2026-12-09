@@ -1647,7 +1647,9 @@ const ATTENDU = {
 	// `vat-returns/` et `journal-entries-form-vat-frozen(-no-cause)` du formulaire d'écriture ;
 	// l'extraction de `VatFormFigures.svelte` et de `VatXmlReport.svelte` déplace des sites sans en
 	// ajouter. Relevé par la garde (« expected 5019 to be 4938 »), sur la branche de la story.
-	sitesTotal: 5019,
+	// Revue de code P1 de 84-3b : **5021** (+2 : `vat-returns-stale-reason-other`,
+	// `vat-returns-prepare-form-error`), relevé par la garde (« expected 5021 to be 5019 »).
+	sitesTotal: 5021,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

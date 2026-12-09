@@ -172,4 +172,6 @@ export interface VatFilingFormState {
 	provisional: boolean;
 	/** Motif d'indisponibilité du formulaire (83-2b), ou `null`. */
 	unavailableReason: string | null;
+	/** Revue de code P1 (L2) — la lecture du formulaire a échoué (erreur réseau ou du serveur). */
+	error?: boolean;
 }

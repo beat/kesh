@@ -22,9 +22,14 @@
 
 	interface Props {
 		report: VatXmlReport;
+		/**
+		 * Préfixe des `data-testid` (`vat-form-xml` pour le formulaire, défaut inchangé) : le compte
+		 * rendu du XML d'un décompte s'affiche sur la même page (revue de code P1 de 84-3b, L5).
+		 */
+		testIdPrefix?: string;
 	}
 
-	let { report }: Props = $props();
+	let { report, testIdPrefix = 'vat-form-xml' }: Props = $props();
 
 	/** Les avertissements, l'écart avec le grand livre en tête. */
 	const warnings = $derived.by<VatXmlFinding[]>(() => {
@@ -33,16 +38,16 @@
 	});
 </script>
 
-<div class="rounded border p-3" role="status" data-testid="vat-form-xml-report">
+<div class="rounded border p-3" role="status" data-testid="{testIdPrefix}-report">
 	<p class="font-medium">{i18nMsg('vat-form-xml-report-title', 'Fichier XML')}</p>
 	{#if warnings.length > 0}
-		<ul class="list-disc pl-5" data-testid="vat-form-xml-warnings">
+		<ul class="list-disc pl-5" data-testid="{testIdPrefix}-warnings">
 			{#each warnings as w, i (`${w.code}-${i}`)}
-				<li data-code={w.code} data-testid="vat-form-xml-warning">{vatXmlFindingMessage(w)}</li>
+				<li data-code={w.code} data-testid="{testIdPrefix}-warning">{vatXmlFindingMessage(w)}</li>
 			{/each}
 		</ul>
 	{/if}
 	{#each report.notices as n, i (`${n.code}-${i}`)}
-		<p class="text-muted-foreground" data-code={n.code} data-testid="vat-form-xml-notice">{vatXmlFindingMessage(n)}</p>
+		<p class="text-muted-foreground" data-code={n.code} data-testid="{testIdPrefix}-notice">{vatXmlFindingMessage(n)}</p>
 	{/each}
 </div>
