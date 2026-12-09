@@ -1,6 +1,6 @@
 # Story 84-5 — La concordance annuelle
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-07, en autonomie (mode non interactif), sur `epic/tva-4-depots`
 (tête 680a8a9b3 ; le code de `crates/`, `frontend/` et `docs/` y est identique à 3d8c680f0 : Epics 81, 82, la partie
