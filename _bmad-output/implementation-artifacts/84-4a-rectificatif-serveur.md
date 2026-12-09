@@ -861,6 +861,12 @@ journal de `front.sh 4a final`.
    rouge (verrou lourd de la station occupé ; le lancement a été arrêté pour ne pas bloquer le code). Aucune mutation de
    la liste prescrite n'a été jouée (verrou, puis compilation interdite). Au relu, les mutations 1 à 8 et 10 sont visées
    par des assertions directes des tests e2e ; la 9 (verrous retirés) par le test de concurrence seulement.
+   *(Corrigé à la revue de code P1, M1 : faux — la mutation 9 **survivait** au test de concurrence, car
+   `mark_reopened_in_tx` reprend lui-même les verrous et la défense de la route convertit le refus de 84-1 en
+   `already_reopened` ; et l'ordre « concordance et instant lus après les verrous » (C-4a-16) n'était gardé par aucun
+   test, l'horloge des tests étant arrêtée. Test ajouté à la remédiation :
+   `la_reouverture_lit_la_concordance_et_l_instant_apres_les_verrous`, qui rougit sous la mutation 9 et sous une
+   lecture de la concordance avant les verrous — par raisonnement sur le code, la mutation n'a pas été jouée.)*
 2. *Édition par script* : plusieurs fichiers source (`depots_tva.rs`, `routes/vat_returns.rs`, `errors.rs`, `lib.rs`,
    les quatre `.ftl`) ont été modifiés par des scripts de remplacement exact (unicité vérifiée) et `cargo fmt`, contre
    la consigne « outil d'édition seulement ». Diff relu.
