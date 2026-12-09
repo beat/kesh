@@ -1,6 +1,6 @@
 # Story 84-4b — Le décompte rectificatif, l'écran
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-07, en autonomie, sur `epic/tva-4-depots` (tête 680a8a9b3 : Epics
 81, 82, la partie « gels » de l'Epic 88 et quatre stories de l'Epic 83 fusionnées ; fiches 84-1, 84-2, 84-3a, 84-4a,
