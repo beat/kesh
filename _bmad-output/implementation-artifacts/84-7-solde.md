@@ -57,8 +57,9 @@ et ses notes de version prêtes pour la release**.
    résolus », à compléter et signer à T1). L'ensemble est celui du registre `LIB_ROUTES`
    (`crates/kesh-api/tests/audit_route_registry.rs:536`) : toute route classée `Rejouee` ou `Exemptee(…)`, plus
    tout écrivain du journal hors route (tâches de fond, MCP, `kesh-seed`). Pour **chacun**, la fiche écrit : la
-   primitive d'écriture appelée, si sa transaction tient une ressource des rangs 2 à 5 de C-0-13 (exercice, version de décompte, écriture) **avant** l'`INSERT` lié à
-   `companies`, l'enveloppe de rejeu (fichier:ligne) et si elle **englobe l'écriture** (angle mort (iii bis) du
+   primitive d'écriture appelée, si sa transaction tient une ressource des rangs 2 à 5 de C-0-13 (`vat_years`,
+   exercice, version de décompte, écriture) **avant** son verrou sur `companies` (clé étrangère de l'`INSERT`, ou
+   verrou direct ; classe au § Inventaire), l'enveloppe de rejeu (fichier:ligne) et si elle **englobe l'écriture** (angle mort (iii bis) du
    registre, `audit_route_registry.rs` doc du module). Verdict par ligne : *rejoué*, *exempté (raison)*, ou
    *à envelopper*.
 2. **Tout écrivain classé « à envelopper » est enveloppé** (`kesh_db::retry::retry_on_deadlock` pour une écriture
@@ -73,9 +74,10 @@ et ses notes de version prêtes pour la release**.
 3. **Les routes `SansEcritureAuJournal` non rejouées qui pourraient former le même cycle** sont triées dans le même
    inventaire : une route qui, dans une transaction, verrouille une ressource **de l'ordre unique C-0-13 autre que la
    sentinelle** — `vat_years` (rang 2), un exercice (rang 3), une version de décompte (rang 4), une écriture ou ses
-   lignes (rang 5), ou l'exercice et l'écriture du journal — **puis** insère ou met à jour une ligne liée à
-   `companies` (clé étrangère : verrou partagé sur la ligne de la société) est un écrivain au sens de ce cycle, même
-   sans écrire au journal. Un site qui prend la sentinelle **en premier** (rang 1, C-0-8) est résolu par
+   lignes (rang 5), ou l'exercice et l'écriture du journal — **puis** prend un verrou sur la ligne de la société
+   (clé étrangère d'un `INSERT`, ou d'un `UPDATE` qui change `company_id`, d'une ligne liée à `companies` ; ou verrou
+   direct, `FOR UPDATE`, `LOCK IN SHARE MODE`, `UPDATE companies`) est un écrivain au sens de ce cycle, même sans
+   écrire au journal. Un site qui prend la sentinelle **en premier** (rang 1, C-0-8) est résolu par
    construction : il se sérialise avec le dépôt au lieu de le croiser. Verdict écrit pour chacune des routes non
    rejouées du registre (liste au § Inventaire), **les routes de l'Epic 84 comprises** (création et suppression d'un
    brouillon, création d'un brouillon de concordance, pièces de 84-6a : aucune n'est `Rejouee` au registre, certaines
@@ -155,7 +157,9 @@ et ses notes de version prêtes pour la release**.
     inchangé) ; Kesh ne le supprime pas d'office (C-7-4). Après suppression, la période peut être rouverte puis
     corrigée comme toute période (C-0-12) : test de bout en bout. Rouvrir la période **sans** supprimer le brouillon
     le rend de nouveau déposable (sa version remplacée repasse `reopened`) : la notice dit « rouvrez la période » pour
-    ce cas, et le test le vérifie en une ligne (dépôt du brouillon `200` après réouverture).
+    ce cas, et le test le vérifie : dernière étape du volet « brouillon à jour » de
+    `le_brouillon_orphelin_se_refuse_en_nommant_la_concordance` (après le refus, réouverture de la version regelée
+    `200`, puis dépôt du brouillon `200`).
 12. **Écran** : la notice s'affiche à la réponse du dépôt de la concordance comme les autres
     (`VAT_RETURN_NOTICE_CODES`, `frontend/src/lib/features/vat-returns/vat-returns-labels.ts:60`, + libellé dans
     `vatReturnNoticeLabel`, clé `vat-returns-notice-correction-draft-orphaned`) ; `vatReturnNoticeAction` rend,
@@ -170,9 +174,11 @@ et ses notes de version prêtes pour la release**.
 
 14. **Horloge réglable de test** : `HorlogeReglable` dans `crates/kesh-api/tests/common/horloge.rs` (instant partagé
     sous `Arc<Mutex<DateTime<Utc>>>`, `regler(instant)`, implémente `kesh_core::horloge::Horloge`) et un montage qui
-    l'accepte : `common::tva::etat_avec_horloge(pool, Arc<dyn Horloge>)` et `setup_avec_horloge` (le serveur de
-    `setup_a` se monte dans `setup_a`), dont `etat(pool, Some(instant))` et `setup_a` deviennent des cas
-    particuliers à `HorlogeFixe` — contrat et appelants inchangés, DRY (C-7-6). Aucun code de production ne la connaît (garde
+    l'accepte : `common::tva::etat_avec_horloge(pool, Arc<dyn Horloge>)` et `setup_avec_horloge(pool, Arc<dyn
+    Horloge>)` (`setup_a` monte lui-même son serveur par `servir(etat(…))`, `tests/common/tva.rs:124-135` : le montage
+    à horloge réglable doit donc être un second point d'entrée), dont `etat(pool, Some(instant))` et
+    `setup_a(pool, Some(instant))` deviennent des cas particuliers à `HorlogeFixe` (avec `None`, l'horloge par défaut
+    de `AppState::new_for_tests`, comme aujourd'hui) — contrat et appelants inchangés, DRY (C-7-6). Aucun code de production ne la connaît (garde
     `date_du_jour_garde.rs` inchangée et verte).
 15. **Test discriminant** `la_reouverture_lit_l_instant_apres_ses_verrous` (`vat_returns_corrections_e2e.rs`) :
     serveur à `HorlogeReglable` sur T1 ; une transaction de test tient la sentinelle de la société ; `POST
@@ -234,7 +240,7 @@ et ses notes de version prêtes pour la release**.
   bout en bout, seconde société.
 - [ ] **T5 — Notice** : `NOTICE_CORRECTION_DRAFT_ORPHANED` dans `kesh-core` (`vat_annual.rs`, champ de
   `FaitsDesNotices`, fonction pure `notices`, tests unitaires purs de rang et de paramètres ; les tests existants qui comptent sur `NOTICE_CODES` suivent :
-  `vat_annual_tests.rs:1307-1330` (assertion `codes == NOTICE_CODES` et `n[1]`, désormais la notice neuve),
+  `vat_annual_tests.rs:1301-1336`, `les_notices_dans_l_ordre` (assertion `codes == NOTICE_CODES` et `n[1]`, désormais la notice neuve),
   `concordance_annuelle.rs:933-948` (une phrase par code)) ; calcul des brouillons
   orphelins dans `notices_du_depot_in_tx` (`services/concordance_annuelle.rs:566`) ou à son appel
   (`routes/vat_returns.rs:629`) ; `details` d'audit ; traduction (`notice_traduite`) ; les autres appelants de
@@ -261,7 +267,7 @@ et ses notes de version prêtes pour la release**.
 | `depot_rejoue_quand_il_perd_le_cycle_d_un_ecrivain` | même fichier | l'enveloppe de `vat_returns::file` (M2) |
 | `depot_et_creation_concurrents_aboutissent_tous_deux` (refondu) | même fichier | — (garde d'absence de 500 par la route réelle ; ne prétend pas discriminer) |
 | `concordance_signale_le_brouillon_rectificatif_orphelin` | `crates/kesh-api/tests/vat_annual_e2e.rs` | la notice (M3) ; le champ d'audit |
-| `le_brouillon_orphelin_se_refuse_en_nommant_la_concordance` (deux volets : brouillon à jour, puis brouillon rendu périmé par une écriture datée de la période — le refus reste `not_reopened`, non `VAT_RETURN_STALE`) | même fichier | `annualReturnId` et le message (M4) ; la détection avant le recalcul |
+| `le_brouillon_orphelin_se_refuse_en_nommant_la_concordance` (deux volets : brouillon à jour — puis réouverture sans suppression et dépôt `200` (AC-11) ; brouillon rendu périmé par une écriture codée datée de la période, saisie **après** la création du brouillon et **avant** le dépôt de la concordance, période encore rouverte — après la regel, le gel de 84-2 la refuserait (`VAT_PERIOD_FILED`) ; le refus reste `not_reopened`, non `VAT_RETURN_STALE`) | même fichier | `annualReturnId` et le message (M4) ; la détection avant le recalcul |
 | `le_brouillon_orphelin_se_supprime_puis_la_periode_se_corrige` | même fichier | — (bout en bout : suppression `204`, réouverture `200`, nouveau rectificatif `201`, dépôt `200`) |
 | volet seconde société dans les deux tests de l'AC-8 / AC-10 | même fichier | un filtre `company_id` absent |
 | `notices_rangent_le_brouillon_orphelin_apres_les_periodes_rouvertes` (pur) | `crates/kesh-core/src/accounting/vat_annual.rs` (tests) | le rang de `NOTICE_CODES` |
@@ -348,18 +354,22 @@ et ses notes de version prêtes pour la release**.
 
 ### Inventaire des sites non résolus (AC-1, AC-3 — à compléter et signer à T1)
 
-**Classe** : « une transaction qui tient une ressource des rangs 2 à 5 (`vat_years`, exercice, version de décompte, écriture) sans avoir pris la sentinelle d'abord, puis insère ou met à jour une ligne liée à `companies`, en
-concurrence d'un dépôt qui tient `companies` puis attend l'exercice, ne rend jamais 500 ». Un site est **résolu**
-s'il est enveloppé d'un rejeu qui englobe l'écriture, ou s'il ne peut pas former le cycle (il ne tient aucun exercice
-ni aucune écriture avant son insertion), ou s'il est un angle mort écrit.
+**Classe** : « une transaction qui tient une ressource des rangs 2 à 5 (`vat_years`, exercice, version de décompte,
+écriture) sans avoir pris la sentinelle d'abord, **puis** prend un verrou sur la ligne de la société — par la clé
+étrangère d'un `INSERT` (ou d'un `UPDATE` qui change `company_id`) d'une ligne liée à `companies`, ou directement
+(`SELECT … FROM companies … FOR UPDATE` / `LOCK IN SHARE MODE`, `UPDATE companies`) —, en concurrence d'un dépôt qui
+tient `companies` puis attend une ressource des rangs 2 à 5, ne rend jamais 500 ». Un site est **résolu** s'il est
+enveloppé d'un rejeu qui englobe l'écriture, ou s'il ne peut pas former le cycle (il prend la sentinelle, ou un
+verrou sur `companies`, **avant** toute ressource des rangs 2 à 5, ou il ne tient aucune ressource des rangs 2 à 5
+avant son verrou sur `companies`), ou s'il est un angle mort écrit.
 
 | Ensemble | Sites | Relevé de la fiche (à confirmer) |
 |---|---|---|
 | Routes `Rejouee` (35) | `audit_route_registry.rs:650-880` | toutes enveloppées dans le corps (volet (c)) ; **à vérifier ligne à ligne** que l'enveloppe englobe l'écriture (angle mort (iii bis)) |
 | `Exemptee` de `lib.rs` | `admin::full_import` | exempté (restauration, geste exclusif) — garder |
 | `Exemptee` des routes de test | `/seed`, `/reset` | jamais montées en production |
-| `SansEcritureAuJournal` non rejouées | *(liste exacte : les entrées du registre dont le handler n'appelle aucune enveloppe — à extraire par T1 depuis le registre et les handlers)*, en particulier : `bank_imports::create`, `bank_statements_manual::create`, `paypal_imports::create`, `wise_imports::create`, `stripe_imports::create`, `*_downloads::create`, `reconciliation::post_reject`, `post_unreject_transaction`, `payment_batches::cancel_payment_batch`, `imported_supplier_invoices::post_inbox_import`, `discard_import`, `invoice_pdf::refreeze_invoice_pdf`, `dunning_reminders::*`, `vat::*`, `vat_settings::*`, `vat_codes::*` (sauf `delete`), `projects::*`, `contacts::*` | attendu : aucune ne verrouille un exercice ni une écriture avant d'insérer ; `vat::*` et `vat_settings::*` prennent la sentinelle **en premier** (`routes/vat.rs:329`, `vat_settings.rs:662`), même ordre que le dépôt, sans cycle |
-| Routes de l'Epic 84, non `Rejouee` au registre (`SansEcritureAuJournal`) | `vat_returns::create_vat_return` (brouillon initial, rectificatif de période, brouillon de concordance), `delete_vat_return`, les pièces de 84-6a (`POST /{id}/documents`) ; **enveloppées quand même** : `file_vat_return` (`routes/vat_returns.rs:703`), `reopen_vat_return` (`:889`), `create_vat_return_correction` (`:981`) | rangs 1, 2 et 4 par `lock_for_update_in_tx` (sentinelle **d'abord**, C-0-8) : sérialisés avec le dépôt, sans cycle ; la création lit le grand livre sans verrou ; pièces enveloppées par 84-6a (C-6a-16) — **à lire au code fusionné, ligne citée** |
+| `SansEcritureAuJournal` non rejouées | *(liste exacte : les entrées du registre dont le handler n'appelle aucune enveloppe — à extraire par T1 depuis le registre et les handlers)*, en particulier : `bank_imports::create`, `bank_statements_manual::create`, `paypal_imports::create`, `wise_imports::create`, `stripe_imports::create`, `*_downloads::create`, `reconciliation::post_reject`, `post_unreject_transaction`, `payment_batches::cancel_payment_batch`, `imported_supplier_invoices::post_inbox_import`, `discard_import`, `invoice_pdf::refreeze_invoice_pdf`, `dunning_reminders::*`, `vat::*`, `vat_settings::*`, `vat_codes::*` (sauf `delete`), `projects::*`, `contacts::*` | attendu : aucune ne tient une ressource des rangs 2 à 5 avant son verrou sur `companies` ; `vat::*` et `vat_settings::*` prennent la sentinelle **en premier** (`routes/vat.rs:329`, `vat_settings.rs:662`), même ordre que le dépôt, sans cycle |
+| Routes de l'Epic 84, non `Rejouee` au registre (`SansEcritureAuJournal`) | `vat_returns::create_vat_return` (brouillon initial, rectificatif de période, brouillon de concordance), `delete_vat_return`, les pièces de 84-6a (`POST /{id}/documents`) ; **enveloppées quand même** : `file_vat_return` (`routes/vat_returns.rs:703`), `reopen_vat_return` (`:889`), `create_vat_return_correction` (`:981`) | sentinelle **d'abord** (C-0-8) partout : suppression, réouverture, rectificatif par `lock_for_update_in_tx` (rangs 1, 2 et 4 ; `delete_draft_in_tx`, `kesh-db vat_returns.rs:393`) ; création d'un brouillon par `acquire_company_sentinel_lock` en tête de `creer_brouillon_in_tx` (`services/depots_tva.rs:1220`) puis `create_draft_in_tx` (`kesh-db vat_returns.rs:290-291`) ; création d'une concordance par `acquire_company_sentinel_lock` (`services/concordance_annuelle.rs:535`) ; dépôt par `lock_for_filing_in_tx` (rangs 1 à 5) — sérialisés avec le dépôt, sans cycle ; la création lit le grand livre sans verrou ; pièces enveloppées par 84-6a (C-6a-16) — **à lire au code fusionné, ligne citée** |
 | Écrivains hors route | `kesh-seed` (`onboarding::seed_demo`, `reset`) ; tâches de fond (`auto_backup.rs`, `exchange_rates/recuperation.rs`) ; serveur MCP | `kesh-seed` rejoué (`is_seed_retryable`) ; les tâches de fond n'écrivent pas au journal ; MCP sans écriture dans les livres |
 
 Tout site trouvé non résolu est soit enveloppé (AC-2), soit écrit ici comme angle mort avec sa raison et
@@ -483,3 +493,23 @@ dernier commit de code, comme pour toute story).
   contradictoire), tests existants sur `NOTICE_CODES` (T5), réouverture sans suppression du brouillon (AC-11),
   périmètre de la relecture du manuel (D-8), perte du croisement forcé par le test probabiliste (AC-6), sites des
   `notices_de_la_concordance` (T5). Statut laissé à `drafted` (MEDIUM trouvés).
+- 2026-12-09 — **Validation P2 (ciblée sur la P1)** (passe ciblée, modèle C) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW**,
+  tous des résidus ou des imprécisions de la remédiation P1. Remédiations P1 vérifiées justes au code : AC-6 (paires
+  `(201, 409 VAT_RETURN_STALE)` et `(409 VAT_PERIOD_FILED, 200)` : l'exercice `FOR UPDATE` des deux côtés sérialise,
+  la vue du recalcul s'ouvre après les verrous, `routes/vat_returns.rs:524`) ; AC-10 (détection après
+  `lock_for_filing_in_tx` `:524`, avant `controler_periode_libre_in_tx` qui exclut déjà `supersedes_id`,
+  `services/depots_tva.rs:1313-1315` ; brouillon et versions de la période verrouillés au rang 4, concordance
+  sérialisée par le verrou du brouillon qu'elle prend aussi (A-1) ; deux sites de construction du variant, `:579` et
+  `:917`, seuls ; `t_args` présent, `errors.rs:94`) ; D-1 (`kesh-db vat_returns.rs:433-438`). (M1) Inventaire :
+  la définition de « résolu » (« il ne tient aucun exercice ni aucune écriture ») et le relevé attendu des routes non
+  rejouées (« aucune ne verrouille un exercice ni une écriture ») étaient restés à la classe étroite que la P1 venait
+  d'élargir — critère de résolution contradictoire avec la classe ; réécrits sur les rangs 2 à 5. LOW remédiés : la
+  classe (AC-1, AC-3, Inventaire) ne nommait comme second verrou que la clé étrangère d'un `INSERT`/`UPDATE` — ajout
+  du verrou direct sur `companies` et précision « `UPDATE` qui change `company_id` » (aucun site actuel ne le prend
+  après un rang 2 à 5 : `fiscal_years.rs:367`, `opening_complement.rs:580`, `companies.rs:1223`,
+  `journal_entries.rs:1372` le prennent en tête) ; ligne d'inventaire des routes de l'Epic 84 (les créations ne
+  passent pas par `lock_for_update_in_tx` mais par `acquire_company_sentinel_lock`, `depots_tva.rs:1220`,
+  `concordance_annuelle.rs:535`) ; second volet de l'AC-10 (l'écriture qui rend le brouillon périmé se saisit
+  période rouverte, avant la concordance, sinon le gel la refuse) ; test de l'AC-11 nommé (réouverture sans
+  suppression) ; AC-14 (parenthèse tautologique, `setup_a(pool, None)` hors `HorlogeFixe`) et lignes du test de
+  `NOTICE_CODES` (T5, `vat_annual_tests.rs:1301-1336`). Statut laissé à `drafted` (MEDIUM trouvé).
