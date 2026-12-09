@@ -1346,8 +1346,9 @@ async fn l_instant_du_depot_est_lu_apres_les_verrous(pool: MySqlPool) {
     );
 }
 
-/// AC-16 (2), le dépôt d'abord : la période rouverte est regelée ; la création
-/// du brouillon rectificatif rend `409 VAT_RETURN_NOT_CORRECTABLE`
+/// Le dépôt, puis le brouillon rectificatif, **en séquence** (complète les cas
+/// concurrents de l'AC-16 (2) ci-dessous) : la période rouverte est regelée ; la
+/// création du brouillon rectificatif rend `409 VAT_RETURN_NOT_CORRECTABLE`
 /// (`not_reopened`), et une nouvelle réouverture passe avec la notice.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn apres_le_depot_le_rectificatif_d_une_periode_regelee_exige_une_reouverture(
@@ -1383,8 +1384,266 @@ async fn apres_le_depot_le_rectificatif_d_une_periode_regelee_exige_une_reouvert
     assert_eq!(codes_des_notices(&r), ["ANNUAL_RECONCILIATION_FILED"]);
 }
 
-/// AC-12 (M16) : un échec après `mark_filed_in_tx` (injecté par un déclencheur
-/// sur l'audit du dépôt) annule aussi la regel : même transaction.
+// ---------------------------------------------------------------------------
+// AC-16 (1) et (2) — deux gestes réellement simultanés, ordonnés par les verrous
+// ---------------------------------------------------------------------------
+
+/// Une requête préparée, envoyée dans une tâche ; rend `(statut, corps)`.
+fn lancer(r: reqwest::RequestBuilder) -> tokio::task::JoinHandle<(u16, Value)> {
+    tokio::spawn(async move {
+        let resp = r.send().await.unwrap();
+        let s = resp.status().as_u16();
+        let t = resp.text().await.unwrap();
+        (s, serde_json::from_str(&t).unwrap_or(Value::String(t)))
+    })
+}
+
+/// Deux gestes réellement simultanés, sur deux connexions : une transaction tient
+/// la sentinelle de la société (rang 1, pris en premier par tout geste de
+/// statut) ; le **premier** geste est lancé et attend la sentinelle, puis le
+/// **second**, qui attend derrière lui (deux requêtes en attente comptées) ; la
+/// sentinelle relâchée, les verrous les servent dans cet ordre (file d'attente
+/// de la ligne `companies`). Rend les deux réponses.
+async fn deux_gestes_dans_l_ordre(
+    pool: &MySqlPool,
+    company_id: i64,
+    premier: reqwest::RequestBuilder,
+    second: reqwest::RequestBuilder,
+) -> ((u16, Value), (u16, Value)) {
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::bank_accounts::acquire_company_sentinel_lock(&mut tx, company_id)
+        .await
+        .unwrap();
+    let a = lancer(premier);
+    assert!(
+        kesh_db::test_fixtures::attendre_des_requetes_en_cours(
+            pool,
+            &["companies", "FOR UPDATE"],
+            1,
+            || a.is_finished()
+        )
+        .await,
+        "le premier geste n'a pas attendu la sentinelle"
+    );
+    let b = lancer(second);
+    assert!(
+        kesh_db::test_fixtures::attendre_des_requetes_en_cours(
+            pool,
+            &["companies", "FOR UPDATE"],
+            2,
+            || b.is_finished()
+        )
+        .await,
+        "le second geste n'a pas attendu derrière le premier"
+    );
+    tx.commit().await.unwrap();
+    (a.await.unwrap(), b.await.unwrap())
+}
+
+fn requete(c: &Ctx, base: &str, chemin: &str, corps: Value) -> reqwest::RequestBuilder {
+    reqwest::Client::new()
+        .post(format!("{base}{chemin}"))
+        .bearer_auth(&c.admin)
+        .json(&corps)
+}
+
+/// La réouverture du T1 et le dépôt de la concordance, chacun à son horloge.
+fn reouverture_t1(c: &Ctx, base: &str, t1: (i64, i64)) -> reqwest::RequestBuilder {
+    requete(
+        c,
+        base,
+        &format!("/api/v1/vat-returns/{}/reopen", t1.0),
+        json!({ "version": t1.1, "motif": "Erreur trouvée en concurrence" }),
+    )
+}
+
+fn depot_concordance(c: &Ctx, base: &str, a: &Value) -> reqwest::RequestBuilder {
+    requete(
+        c,
+        base,
+        &format!("/api/v1/vat-returns/{}/file", a["id"]),
+        json!({ "version": a["version"], "acknowledgeIrreversible": true }),
+    )
+}
+
+async fn instants(pool: &MySqlPool, periode: i64, annuel: i64) -> (String, String, String) {
+    sqlx::query_as(
+        "SELECT p.status, CAST(p.reopened_at AS CHAR), CAST(a.filed_at AS CHAR) \
+         FROM vat_returns p, vat_returns a WHERE p.id = ? AND a.id = ?",
+    )
+    .bind(periode)
+    .bind(annuel)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// AC-16 (1), réouverture gagnante : la réouverture du T1 (horloge du premier
+/// geste) prend les verrous avant le dépôt (horloge postérieure). Le dépôt passe
+/// sans périmé (la base rouverte garde son instantané), **regèle** le T1
+/// (listé à `refiled_return_ids` et à `PERIOD_REOPENED`), `reopened_at <
+/// filed_at` : le T1 est gelé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn concurrence_reouverture_gagnante_puis_depot(pool: MySqlPool) {
+    let (c, k) = monter(&pool).await;
+    let v = annee_avec_t2_corrige(&c, &k).await;
+    let (_, a) = creer_concordance(&c).await;
+    let plus_tard = servir(etat(&pool, Some(instant(PLUS_TARD)))).await;
+    let ((s1, r1), (s2, r2)) = deux_gestes_dans_l_ordre(
+        &pool,
+        c.seeded.company_id,
+        reouverture_t1(&c, &c.base_url, v[0]),
+        depot_concordance(&c, &plus_tard, &a),
+    )
+    .await;
+    assert_eq!(s1, 200, "réouverture : {r1}");
+    assert!(
+        codes_des_notices(&r1).is_empty(),
+        "aucune concordance encore : {r1}"
+    );
+    assert_eq!(s2, 200, "dépôt : {r2}");
+    assert_eq!(r2["staleAcknowledged"], false);
+    let periodes: Vec<i64> = r2["notices"][0]["params"]["periods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["period"].as_i64().unwrap())
+        .collect();
+    assert_eq!(periodes, [1, 2], "T1 et T2 regelés : {r2}");
+    let id = a["id"].as_i64().unwrap();
+    let (st, reouvert, depose) = instants(&pool, v[0].0, id).await;
+    assert_eq!(st, "filed", "T1 regelé");
+    assert!(reouvert < depose, "{reouvert} < {depose}");
+    let t = traces(&pool, "vat_return.filed").await;
+    let regelees = t.last().unwrap().1["refiled_return_ids"].clone();
+    assert!(
+        regelees
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["return_id"] == json!(v[0].0)),
+        "{regelees}"
+    );
+    // Le T1 regelé est gelé.
+    let (s, e) = req(
+        &c,
+        &plus_tard,
+        &c.admin,
+        reqwest::Method::POST,
+        "/api/v1/journal-entries",
+        Some(vente(&c, "2025-02-10", k.normal, "10.00", "0.81")),
+    )
+    .await;
+    assert_eq!((s, code_erreur(&e)), (409, "VAT_PERIOD_FILED"), "{e}");
+}
+
+/// AC-16 (1), dépôt gagnant (scénario AC-17 (4) de 84-4a) : le dépôt prend les
+/// verrous avant la réouverture du T1 (horloge postérieure) ; la réouverture
+/// passe avec `ANNUAL_RECONCILIATION_FILED`, le T1 reste rouvert, `reopened_at >
+/// filed_at` : la concordance ne le gèle plus.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn concurrence_depot_gagnant_puis_reouverture(pool: MySqlPool) {
+    let (c, k) = monter(&pool).await;
+    let v = annee_avec_t2_corrige(&c, &k).await;
+    let (_, a) = creer_concordance(&c).await;
+    let plus_tard = servir(etat(&pool, Some(instant(PLUS_TARD)))).await;
+    let ((s1, r1), (s2, r2)) = deux_gestes_dans_l_ordre(
+        &pool,
+        c.seeded.company_id,
+        depot_concordance(&c, &c.base_url, &a),
+        reouverture_t1(&c, &plus_tard, v[0]),
+    )
+    .await;
+    assert_eq!(s1, 200, "dépôt : {r1}");
+    assert_eq!(s2, 200, "réouverture : {r2}");
+    assert_eq!(codes_des_notices(&r2), ["ANNUAL_RECONCILIATION_FILED"]);
+    let (st, reouvert, depose) = instants(&pool, v[0].0, a["id"].as_i64().unwrap()).await;
+    assert_eq!(st, "reopened");
+    assert!(reouvert > depose, "{reouvert} > {depose}");
+    // Le T1 rouvert après la concordance accepte une ligne codée.
+    let (s, e) = req(
+        &c,
+        &plus_tard,
+        &c.admin,
+        reqwest::Method::POST,
+        "/api/v1/journal-entries",
+        Some(vente(&c, "2025-02-10", k.normal, "10.00", "0.81")),
+    )
+    .await;
+    assert_eq!(s, 201, "{e}");
+}
+
+/// AC-16 (2), brouillon gagnant : la création du brouillon rectificatif du T2
+/// rouvert prend les verrous avant le dépôt ; le dépôt rend `409
+/// VAT_RETURN_STALE` (`blocking: period_draft_pending`, accusable), puis passe
+/// avec l'accusé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn concurrence_brouillon_gagnant_puis_depot(pool: MySqlPool) {
+    let (c, k) = monter(&pool).await;
+    let v = annee_avec_t2_corrige(&c, &k).await;
+    let (_, a) = creer_concordance(&c).await;
+    let ((s1, r1), (s2, e2)) = deux_gestes_dans_l_ordre(
+        &pool,
+        c.seeded.company_id,
+        requete(
+            &c,
+            &c.base_url,
+            &format!("/api/v1/vat-returns/{}/corrections", v[1].0),
+            json!({ "version": v[1].1 }),
+        ),
+        depot_concordance(&c, &c.base_url, &a),
+    )
+    .await;
+    assert_eq!(s1, 201, "brouillon : {r1}");
+    assert_eq!((s2, code_erreur(&e2)), (409, "VAT_RETURN_STALE"), "{e2}");
+    let d = &e2["error"]["details"];
+    assert_eq!(d["acknowledgeable"], true);
+    assert_eq!(d["blocking"][0]["code"], "period_draft_pending");
+    let (s, r) = deposer_concordance(
+        &c,
+        a["id"].as_i64().unwrap(),
+        a["version"].as_i64().unwrap(),
+        json!({ "acknowledgeIrreversible": true, "acknowledgeStale": true }),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+}
+
+/// AC-16 (2), dépôt gagnant : le dépôt prend les verrous avant la création du
+/// brouillon rectificatif du T2 ; la période est regelée, la création rend
+/// `409 VAT_RETURN_NOT_CORRECTABLE` (`not_reopened`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn concurrence_depot_gagnant_puis_brouillon(pool: MySqlPool) {
+    let (c, k) = monter(&pool).await;
+    let v = annee_avec_t2_corrige(&c, &k).await;
+    let (_, a) = creer_concordance(&c).await;
+    let ((s1, r1), (s2, e2)) = deux_gestes_dans_l_ordre(
+        &pool,
+        c.seeded.company_id,
+        depot_concordance(&c, &c.base_url, &a),
+        requete(
+            &c,
+            &c.base_url,
+            &format!("/api/v1/vat-returns/{}/corrections", v[1].0),
+            json!({ "version": v[1].1 }),
+        ),
+    )
+    .await;
+    assert_eq!(s1, 200, "dépôt : {r1}");
+    assert_eq!(
+        (s2, code_erreur(&e2)),
+        (409, "VAT_RETURN_NOT_CORRECTABLE"),
+        "{e2}"
+    );
+    assert_eq!(e2["error"]["details"]["reason"], "not_reopened");
+    assert_eq!(statut(&pool, v[1].0).await.0, "filed");
+}
+
+/// AC-12 (M16) : un échec après `mark_filed_in_tx` et la regel (injecté par un
+/// déclencheur sur l'audit du dépôt, **avant** le commit) annule aussi la regel.
+/// Le test discrimine une regel faite hors de la transaction du dépôt (sur le
+/// pool) ou un dépôt commité à part ; il ne discriminerait pas une regel
+/// déplacée **après** le commit, qui ne s'exécuterait jamais sur cet échec.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn un_echec_apres_le_depot_annule_la_regel(pool: MySqlPool) {
     let (c, k) = monter(&pool).await;
