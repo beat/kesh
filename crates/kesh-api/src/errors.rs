@@ -1142,6 +1142,44 @@ pub enum AppError {
     #[error("Décompte de TVA non modifiable ({status})")]
     VatReturnImmutable { status: &'static str },
 
+    /// Story 84-6a (AC-4, C-6a-3) — une pièce ne se joint pas à un brouillon :
+    /// `409 VAT_RETURN_NOT_FILED`, `details: { vatReturnId, status }`.
+    #[error("Décompte de TVA non déposé : {vat_return_id}")]
+    VatReturnNotFiled {
+        vat_return_id: i64,
+        status: &'static str,
+    },
+
+    /// Story 84-6a (AC-2) — pièce au-delà de `VAT_DOCUMENT_MAX_BYTES`, vue par
+    /// la couche `DefaultBodyLimit` ou par le handler : `413
+    /// VAT_DOCUMENT_TOO_LARGE`, `details: { maxBytes }`.
+    #[error("Pièce de décompte trop grande")]
+    VatDocumentTooLarge { max_bytes: usize },
+
+    /// Story 84-6a (AC-3) — le contenu de la pièce n'est pas celui que son
+    /// genre exige (contrôlé aux octets, jamais au nom ni au `Content-Type`) :
+    /// `400 VAT_DOCUMENT_INVALID_TYPE`, `details: { kind, detected }`.
+    #[error("Type de pièce refusé ({kind}, {detected})")]
+    VatDocumentInvalidType {
+        kind: &'static str,
+        detected: &'static str,
+    },
+
+    /// Story 84-6a (AC-10, AC-14) — pièce inconnue, d'un autre décompte ou
+    /// d'une autre société : `404 VAT_RETURN_DOCUMENT_NOT_FOUND`, `details: {
+    /// vatReturnId, documentId }`.
+    #[error("Pièce de décompte introuvable : {document_id}")]
+    VatReturnDocumentNotFound {
+        vat_return_id: i64,
+        document_id: i64,
+    },
+
+    /// Story 84-6a (AC-10, C-6a-13) — la ligne existe, mais le fichier est
+    /// absent du dossier des documents ou n'a plus l'empreinte conservée :
+    /// `410 VAT_RETURN_DOCUMENT_GONE`, `details: { documentId }`, jamais 500.
+    #[error("Pièce de décompte non disponible : {document_id}")]
+    VatReturnDocumentGone { document_id: i64 },
+
     /// Story 84-3a (AC-14, validation P4) — au dépôt d'un rectificatif, la
     /// version remplacée n'est plus rouverte : `409 VAT_RETURN_NOT_CORRECTABLE`,
     /// `details: { reason: "not_reopened", status, kind, revision }` (corps de
@@ -5323,6 +5361,58 @@ impl IntoResponse for AppError {
                     "Un décompte déposé ne se supprime pas ; pour le corriger, un administrateur le rouvre.",
                 ),
                 serde_json::json!({ "status": status }),
+            ),
+            // ----- Story 84-6a — les pièces du dépôt -----
+            AppError::VatReturnNotFiled {
+                vat_return_id,
+                status,
+            } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_RETURN_NOT_FILED",
+                t(
+                    "error-vat-return-not-filed",
+                    "Une pièce ne se joint qu’à un décompte déposé, jamais à un brouillon.",
+                ),
+                serde_json::json!({ "vatReturnId": vat_return_id, "status": status }),
+            ),
+            AppError::VatDocumentTooLarge { max_bytes } => coded_response(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "VAT_DOCUMENT_TOO_LARGE",
+                t(
+                    "error-vat-document-too-large",
+                    "La pièce dépasse la taille maximale de 10 Mio.",
+                ),
+                serde_json::json!({ "maxBytes": max_bytes }),
+            ),
+            AppError::VatDocumentInvalidType { kind, detected } => coded_response(
+                StatusCode::BAD_REQUEST,
+                "VAT_DOCUMENT_INVALID_TYPE",
+                t(
+                    "error-vat-document-invalid-type",
+                    "Le contenu de la pièce ne correspond pas à son genre : le XML envoyé doit être un XML bien formé, le PDF du portail un PDF, une autre pièce un PDF, une image PNG ou JPEG, ou un XML bien formé.",
+                ),
+                serde_json::json!({ "kind": kind, "detected": detected }),
+            ),
+            AppError::VatReturnDocumentNotFound {
+                vat_return_id,
+                document_id,
+            } => coded_response(
+                StatusCode::NOT_FOUND,
+                "VAT_RETURN_DOCUMENT_NOT_FOUND",
+                t(
+                    "error-vat-return-document-not-found",
+                    "Cette pièce n’existe pas pour ce décompte.",
+                ),
+                serde_json::json!({ "vatReturnId": vat_return_id, "documentId": document_id }),
+            ),
+            AppError::VatReturnDocumentGone { document_id } => coded_response(
+                StatusCode::GONE,
+                "VAT_RETURN_DOCUMENT_GONE",
+                t(
+                    "error-vat-return-document-gone",
+                    "Le fichier de cette pièce est absent ou altéré dans le dossier des documents : restaurez la sauvegarde complète.",
+                ),
+                serde_json::json!({ "documentId": document_id }),
             ),
             AppError::VatReturnNotCorrectable {
                 reason,

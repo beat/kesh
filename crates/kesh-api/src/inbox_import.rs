@@ -894,14 +894,14 @@ fn ext_of(name: &str) -> Option<String> {
         .map(|e| e.to_ascii_lowercase())
 }
 
-/// Magic bytes cohérents avec l'extension déclarée (AC3 step 4).
+/// Magic bytes cohérents avec l'extension déclarée (AC3 step 4) : la règle
+/// partagée `document_storage::detect_content_kind` (Story 84-6a, AC-12 a).
 fn magic_matches(ext: &str, bytes: &[u8]) -> bool {
-    match ext {
-        "pdf" => bytes.starts_with(b"%PDF"),
-        "png" => bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
-        "jpg" | "jpeg" => bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
-        _ => false,
-    }
+    use crate::document_storage::{ContentKind, detect_content_kind};
+    matches!(
+        (ext, detect_content_kind(bytes)),
+        ("pdf", ContentKind::Pdf) | ("png", ContentKind::Png) | ("jpg" | "jpeg", ContentKind::Jpeg)
+    )
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
