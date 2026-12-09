@@ -1287,8 +1287,9 @@ mod tests {
         // TVA déposé, aucun exercice, aucun ordre ; Story 84-3a : ses trois refus ;
         // Story 84-4a : les refus et le motif de cette réouverture, même objet ;
         // Story 84-3b : la phrase « comment corriger » du dialogue de dépôt ; Story 84-4b :
-        // l'écran de la réouverture d'un DÉCOMPTE DE TVA et son remède, même objet).
-        const EXEMPTEES: [&str; 38] = [
+        // l'écran de la réouverture d'un DÉCOMPTE DE TVA et son remède ; Story 84-5 :
+        // rouvrir une période après la concordance annuelle, même objet).
+        const EXEMPTEES: [&str; 39] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1321,6 +1322,9 @@ mod tests {
             // Story 84-3b : « un administrateur peut rouvrir le décompte » (dialogue
             // de dépôt) — un DÉCOMPTE DE TVA, aucun exercice, aucun ordre.
             "vat-returns-file-how-to-correct",
+            // Story 84-5 : rouvrir une PÉRIODE DE TVA après la concordance annuelle
+            // (dialogue de dépôt) — aucun exercice, aucun ordre.
+            "vat-returns-annual-file-irreversible",
             // Story 84-4b : l'écran de la réouverture d'un DÉCOMPTE DE TVA (bouton,
             // phrase du Comptable, dialogue, historique) et le remède du gel de TVA
             // (fiche d'écriture, recodage) — aucun exercice, aucun ordre.
@@ -1434,7 +1438,7 @@ mod tests {
             "fiscal-year-out-of-order-warning",
         ];
         // Même domaine et mêmes exemptions que G8 (`les_prescriptions_de_reouverture_disent_l_ordre`).
-        const EXEMPTEES: [&str; 38] = [
+        const EXEMPTEES: [&str; 39] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1466,6 +1470,8 @@ mod tests {
             "error-vat-return-reopen-motif-too-long",
             // Story 84-3b : la phrase « comment corriger » du dialogue de dépôt.
             "vat-returns-file-how-to-correct",
+            // Story 84-5 : rouvrir une période après la concordance annuelle.
+            "vat-returns-annual-file-irreversible",
             // Story 84-4b : l'écran de la réouverture d'un décompte et le remède du gel.
             "vat-returns-reopen",
             "vat-returns-reopen-ask-admin",

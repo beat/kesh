@@ -573,6 +573,12 @@ pub struct InstantaneDecompte {
     pub non_deductible: Vec<NonDeductibleInstantane>,
     /// L'en-tête figé du XML.
     pub header: EnteteFige,
+    /// Story 84-5 (AC-5.4) — ce que la concordance annuelle a compté (périodes,
+    /// versions de base, delta par période), figé à la création du brouillon ;
+    /// `None` pour un décompte `initial` ou `correction`. Additif : `format`
+    /// reste `1` (aucun décompte n'est encore publié).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annual: Option<crate::accounting::vat_annual::BaseDeLaConcordance>,
 }
 
 impl InstantaneDecompte {
@@ -1000,6 +1006,7 @@ pub fn instantane_du_formulaire(
             )
             .collect(),
         header,
+        annual: None,
     };
     let mut lignes = Vec::new();
     for l in lines {

@@ -3361,12 +3361,13 @@ fn ac10_vi_services_sans_axum_ni_app_state() {
         .collect();
     assert_eq!(
         services.len(),
-        22,
-        "services/ : vingt-deux fichiers attendus (cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
+        23,
+        "services/ : vingt-trois fichiers attendus (cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
          cles_mcp.rs de la 32-5b, serveur_mcp.rs de la 32-6a, envois_mcp.rs de la 32-8b, \
          exercices.rs de la 32-9a, pieces.rs de la 32-9b, prompts_mcp.rs de la 32-10a-ii, \
          formulaire_tva.rs de la 83-1b, concordance_tva.rs de la 83-3a, vat_xml.rs et \
-         vat_xml_tests.rs de la 83-5b, depots_tva.rs et depots_tva_tests.rs de la 84-3a), {:?}",
+         vat_xml_tests.rs de la 83-5b, depots_tva.rs et depots_tva_tests.rs de la 84-3a, \
+         concordance_annuelle.rs de la 84-5), {:?}",
         services.iter().map(|(f, _)| f).collect::<Vec<_>>()
     );
     assert_eq!(

@@ -1075,11 +1075,32 @@ pub enum AppError {
     },
 
     /// Story 83-5b (C-5b-4) — le type de dépôt 3 (concordance annuelle, un
-    /// delta contre les décomptes déposés) n'est pas servi avant l'Epic 84 :
-    /// `409 VAT_XML_SUBMISSION_TYPE_NOT_SERVED`, `details: { submissionType,
-    /// reason: "needs_filed_returns" }`.
+    /// delta contre les décomptes déposés) n'est pas servi par la route du
+    /// grand livre : `409 VAT_XML_SUBMISSION_TYPE_NOT_SERVED`, `details: {
+    /// submissionType, reason: "needs_filed_returns" }`. Story 84-5 (AC-14.2,
+    /// C-5-10) : le type 3 se produit depuis une concordance annuelle ;
+    /// `details.annualReconciliation` en donne la route quand l'année se lit.
     #[error("Type de dépôt {submission_type} non servi")]
-    VatXmlSubmissionTypeNotServed { submission_type: u8 },
+    VatXmlSubmissionTypeNotServed {
+        submission_type: u8,
+        year: Option<i32>,
+    },
+
+    /// Story 84-5 (AC-11, C-5-4) — la concordance annuelle ne peut pas encore se
+    /// préparer : `409 VAT_ANNUAL_RECONCILIATION_NOT_READY`, `details: { reason,
+    /// periods: [{ period, reason, returnId? }] }`, `reason` ∈
+    /// `period_not_filed`, `period_draft_pending`, `no_difference`.
+    #[error("Concordance annuelle non préparable ({reason})")]
+    VatAnnualReconciliationNotReady {
+        reason: &'static str,
+        periods: Vec<serde_json::Value>,
+    },
+
+    /// Story 84-5 (AC-12.2, C-5-7) — le dépôt d'une concordance annuelle exige
+    /// l'accusé d'irréversibilité : `409 VAT_ANNUAL_IRREVERSIBLE`, `details: {
+    /// year }`.
+    #[error("Concordance annuelle : accusé d'irréversibilité requis ({year})")]
+    VatAnnualIrreversible { year: i32 },
 
     /// Story 83-5b (AC-3) — le formulaire porte au moins un avertissement
     /// bloquant : `409 VAT_XML_FORM_NOT_FILEABLE`, `details: { warnings: [{
@@ -5209,18 +5230,67 @@ impl IntoResponse for AppError {
                 }),
             ),
             // ----- Story 83-5b — le fichier XML du décompte -----
-            AppError::VatXmlSubmissionTypeNotServed { submission_type } => coded_response(
-                StatusCode::CONFLICT,
-                "VAT_XML_SUBMISSION_TYPE_NOT_SERVED",
-                t(
-                    "error-vat-xml-submission-type-not-served",
-                    "Le décompte de concordance annuelle (type 3) n’est pas encore produit : il exige les décomptes déposés.",
-                ),
-                serde_json::json!({
+            AppError::VatXmlSubmissionTypeNotServed {
+                submission_type,
+                year,
+            } => {
+                let mut details = serde_json::json!({
                     "submissionType": submission_type,
                     "reason": "needs_filed_returns",
-                }),
-            ),
+                });
+                if let Some(y) = year {
+                    details["annualReconciliation"] = serde_json::json!(format!(
+                        "/api/v1/vat-returns/annual-reconciliation?year={y}"
+                    ));
+                }
+                coded_response(
+                    StatusCode::CONFLICT,
+                    "VAT_XML_SUBMISSION_TYPE_NOT_SERVED",
+                    t(
+                        "error-vat-xml-submission-type-not-served",
+                        "La concordance annuelle (type 3) ne se tire pas du grand livre d’une période : préparez-la depuis la concordance annuelle de l’année, qui compare les décomptes déposés.",
+                    ),
+                    details,
+                )
+            }
+            AppError::VatAnnualReconciliationNotReady { reason, periods } => {
+                let (cle, repli) = match reason {
+                    "period_not_filed" => (
+                        "error-vat-annual-reconciliation-not-ready-period-not-filed",
+                        "La concordance annuelle ne se prépare pas encore : une période de l’année n’a aucun décompte déposé. Déposez d’abord le décompte de chaque période.",
+                    ),
+                    "period_draft_pending" => (
+                        "error-vat-annual-reconciliation-not-ready-period-draft-pending",
+                        "La concordance annuelle ne se prépare pas encore : un brouillon de décompte attend dans une période de l’année. Déposez-le ou supprimez-le d’abord.",
+                    ),
+                    _ => (
+                        "error-vat-annual-reconciliation-not-ready-no-difference",
+                        "Aucune différence entre les décomptes déposés et le grand livre de l’année : il n’y a rien à déposer.",
+                    ),
+                };
+                coded_response(
+                    StatusCode::CONFLICT,
+                    "VAT_ANNUAL_RECONCILIATION_NOT_READY",
+                    t(cle, repli),
+                    serde_json::json!({ "reason": reason, "periods": periods }),
+                )
+            }
+            AppError::VatAnnualIrreversible { year } => {
+                let mut args = FluentArgs::new();
+                args.set("year", year);
+                coded_response(
+                    StatusCode::CONFLICT,
+                    "VAT_ANNUAL_IRREVERSIBLE",
+                    t_args(
+                        "error-vat-annual-irreversible",
+                        &format!(
+                            "Une concordance annuelle ne se corrige plus : confirmez que vous avez compris (acknowledgeIrreversible) avant d’enregistrer le dépôt de la concordance {year}."
+                        ),
+                        &args,
+                    ),
+                    serde_json::json!({ "year": year }),
+                )
+            }
             AppError::VatXmlFormNotFileable { warnings } => coded_response(
                 StatusCode::CONFLICT,
                 "VAT_XML_FORM_NOT_FILEABLE",

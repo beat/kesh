@@ -63,6 +63,8 @@ export const VAT_RETURN_NOTICE_CODES: readonly string[] = [
 	'ANNUAL_RECONCILIATION_FILED',
 	'PRESCRIPTION_LIKELY',
 	'PRESCRIPTION_ABSOLUTE',
+	// Story 84-5 (arbitrage A7) : la notice de la création et du dépôt d'une concordance annuelle.
+	'PERIOD_REOPENED',
 ];
 
 /** Une chaîne d'un paramètre de notice, sinon `''` (paramètre absent ou d'un autre type). */
@@ -77,15 +79,37 @@ function date(v: unknown): string {
 }
 
 /**
+ * Story 84-5 — les numéros de période d'un paramètre `periods` : nombres (`[2, 3]`) ou objets
+ * (`[{ period: 2, … }]`) ; toute autre valeur est ignorée.
+ */
+export function periodNumbersOf(value: unknown): number[] {
+	if (!Array.isArray(value)) return [];
+	const out: number[] = [];
+	for (const v of value) {
+		if (typeof v === 'number') out.push(v);
+		else if (v && typeof v === 'object' && typeof (v as { period?: unknown }).period === 'number')
+			out.push((v as { period: number }).period);
+	}
+	return out;
+}
+
+/**
  * La phrase d'une notice de la réponse d'un geste (`[{ code, params }]` : réouverture, création du
  * rectificatif, dépôt). Story 84-4b (AC-5, C-4b-8) : une phrase par code, qui dit **quoi faire**
- * (les liens viennent de `vatReturnNoticeAction`) ; les paramètres en plus sont ignorés. Un code
+ * (les liens viennent de `vatReturnNoticeAction`) ; les paramètres en plus sont ignorés. Story 84-5
+ * (arbitrage A7) : `PERIOD_REOPENED`, à la création et au dépôt d'une concordance annuelle. Un code
  * inconnu prend la phrase générique `vat-returns-notice-unknown` et un `console.warn` — jamais le
  * code brut.
  */
 export function vatReturnNoticeLabel(notice: VatReturnNotice): string {
 	const p = notice.params ?? {};
 	switch (notice.code) {
+		case 'PERIOD_REOPENED':
+			return i18nMsg(
+				'vat-returns-notice-period-reopened',
+				'Périodes rouvertes ({ $periods }) : elles sont regelées au dépôt de la concordance annuelle ; leurs corrections sont déclarées par elle.',
+				{ periods: periodNumbersOf(notice.params?.periods).join(', ') },
+			);
 		case 'BOOKS_LOCK_COVERS_PERIOD':
 			return i18nMsg(
 				'vat-returns-notice-books-lock-covers-period',

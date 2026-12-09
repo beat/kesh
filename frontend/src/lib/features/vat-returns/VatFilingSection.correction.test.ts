@@ -17,6 +17,9 @@ const m = vi.hoisted(() => ({
 	downloadVatReturnXml: vi.fn(),
 	reopenVatReturn: vi.fn(),
 	createVatReturnCorrection: vi.fn(),
+	// Intégration 84-5 : la section monte la concordance annuelle de l'année.
+	getAnnualReconciliation: vi.fn(),
+	createAnnualReconciliation: vi.fn(),
 }));
 
 vi.mock('./vat-returns.api', () => m);
@@ -29,7 +32,16 @@ vi.mock('$lib/shared/utils/i18n.svelte', async () => {
 
 import { authState } from '$lib/app/stores/auth.svelte';
 import VatFilingSection from './VatFilingSection.svelte';
-import { annee, decompte, deltaServi, depose, erreur, formServi, resume } from './vat-returns.test-helper';
+import {
+	annee,
+	concordanceAnnuelle,
+	decompte,
+	deltaServi,
+	depose,
+	erreur,
+	formServi,
+	resume,
+} from './vat-returns.test-helper';
 import type { VatReturnsOfYear } from './vat-returns.types';
 
 function connecter(role: 'Admin' | 'Comptable' | 'Consultation') {
@@ -67,6 +79,7 @@ beforeEach(() => {
 	m.listVatReturns.mockResolvedValue(anneeRectifiee());
 	m.listVatReturnsOfPeriod.mockResolvedValue(anneeRectifiee());
 	m.getVatReturn.mockImplementation(async (id: number) => (id === 8 ? V1 : V2));
+	m.getAnnualReconciliation.mockImplementation(async (year: number) => concordanceAnnuelle({ year, ready: false }));
 });
 
 function rendre(returnId: number | null, period: number | null = 2) {

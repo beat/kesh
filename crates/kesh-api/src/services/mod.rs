@@ -394,6 +394,7 @@
 pub mod acces;
 pub mod carnet;
 pub mod cles_mcp;
+pub mod concordance_annuelle;
 pub mod concordance_tva;
 pub mod depots_tva;
 pub mod ecritures;

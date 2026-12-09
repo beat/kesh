@@ -19,6 +19,7 @@
 	import { vatFormPeriodLabel } from '$lib/features/vat-form/vat-form-labels';
 	import VatFilingYearOverview from './VatFilingYearOverview.svelte';
 	import VatFilingPanel from './VatFilingPanel.svelte';
+	import VatAnnualReconciliation from './VatAnnualReconciliation.svelte';
 	import VatReturnFiledView from './VatReturnFiledView.svelte';
 	import VatReturnDelta from './VatReturnDelta.svelte';
 	import VatReturnHistory from './VatReturnHistory.svelte';
@@ -105,6 +106,13 @@
 
 	/** Relit la liste de l'année, puis le décompte de la période (et l'historique, 84-4b). */
 	async function reload(): Promise<void> {
+		// Story 84-5 : un geste sur une période relit aussi la concordance annuelle.
+		annualToken += 1;
+		await reloadList();
+	}
+
+	/** Relit la liste et le décompte de la période, sans relire la concordance annuelle. */
+	async function reloadList(): Promise<void> {
 		const y = year;
 		if (await loadList(y)) {
 			// Revue de code P1 de 84-4b (M2) : les décomptes lus restent affichés jusqu'à l'arrivée des
@@ -114,6 +122,9 @@
 			historyKey += 1;
 		}
 	}
+
+	/** Story 84-5 — le jeton de relecture de la concordance annuelle. */
+	let annualToken = $state(0);
 
 	// ------------------------------------------------------------------ Story 84-4b
 
@@ -329,6 +340,11 @@
 				onOpen={ouvrirVersion}
 				shownIds={showsVersion ? [] : [currentId, draftId]}
 			/>
+		{/if}
+		{#if shown.periodicity !== null}
+			<!-- Story 84-5 (AC-21) — la concordance annuelle de l'année réglée, après le panneau et
+			     l'historique de la période (84-4b). -->
+			<VatAnnualReconciliation {year} refreshToken={annualToken} onChanged={() => void reloadList()} />
 		{/if}
 	{:else}
 		<p class="text-sm" data-testid="vat-returns-loading">{i18nMsg('common-loading', 'Chargement…')}</p>

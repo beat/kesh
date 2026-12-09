@@ -46,6 +46,8 @@ describe('AC-2 — contenu', () => {
 		expect(effets).toContain('redeviennent modifiables');
 		expect(effets).toContain('Les autres périodes déposées restent gelées');
 		expect(effets).toContain('Une réouverture ne s’annule pas sans déposer.');
+		// Intégration 84-5 : la concordance annuelle regèle aussi la période (C-0-16).
+		expect(effets).toContain('ou de la concordance annuelle de l’année');
 		expect(screen.queryByTestId('vat-return-reopen-effect-annual')).toBeNull();
 	});
 

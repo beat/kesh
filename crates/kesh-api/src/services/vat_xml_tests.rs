@@ -611,7 +611,10 @@ fn les_parametres_de_la_demande() {
     );
     assert!(matches!(
         lire_type_de_depot(Some("3")),
-        Err(AppError::VatXmlSubmissionTypeNotServed { submission_type: 3 })
+        Err(AppError::VatXmlSubmissionTypeNotServed {
+            submission_type: 3,
+            year: None
+        })
     ));
     for brut in ["x", "", "01", "4", " 1"] {
         match lire_type_de_depot(Some(brut)) {

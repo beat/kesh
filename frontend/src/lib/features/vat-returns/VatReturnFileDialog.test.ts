@@ -153,6 +153,19 @@ describe('Story 84-4b, revue P1 (L5) — brouillon périmé d’un rectificatif'
 		expect(t).toContain('nouveau rectificatif');
 		expect(t).not.toContain('période suivante');
 	});
+
+	it('intégration 84-5 : une concordance annuelle périmée n’affiche aucune phrase « les écarts »', async () => {
+		m.fileVatReturn.mockRejectedValueOnce(erreur(409, 'VAT_RETURN_STALE', PERIME));
+		render(VatReturnFileDialog, {
+			vatReturn: decompte({ version: 4, kind: 'annual', period: 0 }),
+			onCancel,
+			onFiled,
+			onConflict,
+		});
+		await confirmer();
+		await screen.findByTestId('vat-returns-stale-rectificatif-probable');
+		expect(screen.queryByTestId('vat-returns-stale-later')).toBeNull();
+	});
 });
 
 describe('étape 2 — brouillon périmé', () => {
@@ -244,18 +257,35 @@ describe('étape 3 — après le dépôt', () => {
 
 	it('notices : chacune par la phrase générique, jamais le code ; un console.warn', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		m.fileVatReturn.mockResolvedValue(reponse({ notices: [{ code: 'PERIOD_REOPENED', params: {} }, { code: 'X_Y', params: {} }] }));
+		// Story 84-5 (arbitrage A7) : `PERIOD_REOPENED` a désormais son libellé ; la sonde prend un code sans cas.
+		m.fileVatReturn.mockResolvedValue(reponse({ notices: [{ code: 'W_Z', params: {} }, { code: 'X_Y', params: {} }] }));
 		rendre();
 		await confirmer();
 		const n = await screen.findAllByTestId('vat-returns-file-notice');
 		expect(n).toHaveLength(2);
 		for (const x of n) {
 			expect(x.textContent).toContain('point à vérifier');
-			expect(x.textContent).not.toContain('PERIOD_REOPENED');
+			expect(x.textContent).not.toContain('W_Z');
 			expect(x.getAttribute('role')).toBe('status');
 		}
 		expect(warn).toHaveBeenCalled();
 		warn.mockRestore();
+	});
+
+	it('`noticeLabel` (84-5, revue P1 M1) : les notices de la réponse prennent la phrase donnée', async () => {
+		m.fileVatReturn.mockResolvedValue(reponse({ notices: [{ code: 'PORTAL_IMPORT_UNCONFIRMED', params: {} }] }));
+		render(VatReturnFileDialog, {
+			vatReturn: decompte({ version: 4 }),
+			onCancel,
+			onFiled,
+			onConflict,
+			noticeLabel: (n: { code: string }) => `phrase propre ${n.code}`,
+		});
+		await confirmer();
+		const n = await screen.findAllByTestId('vat-returns-file-notice');
+		expect(n).toHaveLength(1);
+		expect(n[0].textContent).toContain('phrase propre PORTAL_IMPORT_UNCONFIRMED');
+		expect(n[0].textContent).not.toContain('point à vérifier');
 	});
 
 	it('`canAdvance` : étape du verrou ; Avancer → lockBooks(proposedThrough), succès', async () => {
