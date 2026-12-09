@@ -628,6 +628,8 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // motif), tous par `i18nMsg` ; 215 (`conforme` 191, `ecartee` 24) sur sa branche avant la reprise de
 // l'epic, 213 + 4 = **217** après (`conforme` **192**, `ecartee` **25**), relevés par la garde.
 // Côté `main` (v0.25.0), de la base commune (186, `conforme` 165, `ecartee` 21) :
+// **187** (Story 94-1, #1894, 2026-12-05) : 186 + 1 (`transactionStatusLabel` de `bank-import-display.ts`, deux
+// appels `i18nMsg` littéraux et un repli brut) ; `conforme` **166** (165 + 1), `ecartee` **21**, relevés par la garde.
 // **189** (Story 89-1, #1873) : + 3 — `declarationLabel` (fiche d'un lot), `settlementCancelBaseText`
 // et `settlementCancelBatchWarning` (fiche d'une facture fournisseur), chacune un appel `i18nMsg`
 // littéral ; `conforme` **168**, `ecartee` **21**, relevés par la garde (« expected 189 to be 186 »,
