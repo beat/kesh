@@ -218,16 +218,17 @@
 		)}
 	>
 		{#snippet actions()}
-			<div class="flex gap-2">
-				<Button variant="outline" onclick={() => (installOpen = true)} data-testid="vat-codes-install">
-					{i18nMsg('vat-codes-install', 'Installer le jeu suisse')}
-				</Button>
-				<Button onclick={openCreate} data-testid="vat-codes-new">
-					{i18nMsg('vat-codes-new', 'Nouveau code')}
-				</Button>
-			</div>
+			<Button onclick={openCreate} data-testid="vat-codes-new">
+				{i18nMsg('vat-codes-new', 'Nouveau code')}
+			</Button>
 		{/snippet}
 	</PageHeader>
+
+	<div>
+		<Button variant="outline" onclick={() => (installOpen = true)} data-testid="vat-codes-install">
+			{i18nMsg('vat-codes-install', 'Installer le jeu suisse')}
+		</Button>
+	</div>
 
 	<label class="flex items-center gap-2 text-sm">
 		<input type="checkbox" bind:checked={showInactive} data-testid="vat-codes-show-inactive" />

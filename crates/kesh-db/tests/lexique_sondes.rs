@@ -388,6 +388,88 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "mod essai_groupes",
             FormeItem::ModSansCorps,
         ),
+        // Release des Epics 81, 82, 83 et des gels de l'Epic 88, à la fusion de la v0.26.0 : les
+        // modules de test de la TVA et des gels, hors `mod tests { }` ou nommés autrement.
+        (
+            "kesh-api/src/routes/contrepartie_tva.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-api/src/routes/vat.rs",
+            "mod tests_message_requete",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/services/formulaire_tva.rs",
+            "mod tests_83_2a",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/services/vat_xml.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_assistant.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_concordance.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_form.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_lines.rs",
+            "mod controles_tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_lines.rs",
+            "mod plan_tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_recoding.rs",
+            "mod appariement_tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_recoding.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-core/src/accounting/vat_settings.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-db/src/repositories/journal_entries.rs",
+            "mod conversion_des_gels",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-report/src/csv.rs",
+            "mod tests_formulaire_tva",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-report/src/lib.rs",
+            "mod vat_form_fixture",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-report/src/pdf/vat_form.rs",
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
     ];
     // Les `mod tests { … }` ordinaires sont hors du tableau : ce test tient la forme des autres
     // items, non la présence de tests dans un fichier.

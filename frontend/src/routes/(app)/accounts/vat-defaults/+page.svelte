@@ -130,13 +130,12 @@
 	<title>{i18nMsg('accounts-vat-defaults-title', 'Codes TVA par défaut')} - Kesh</title>
 </svelte:head>
 
-<PageHeader title={i18nMsg('accounts-vat-defaults-title', 'Codes TVA par défaut')}>
-	{#snippet actions()}
-		<Button variant="outline" href="/accounts" data-testid="account-vat-defaults-back">
-			{i18nMsg('accounts-vat-defaults-back', 'Retour au plan comptable')}
-		</Button>
-	{/snippet}
-</PageHeader>
+<PageHeader title={i18nMsg('accounts-vat-defaults-title', 'Codes TVA par défaut')} />
+<div class="mb-4">
+	<Button variant="outline" href="/accounts" data-testid="account-vat-defaults-back">
+		{i18nMsg('accounts-vat-defaults-back', 'Retour au plan comptable')}
+	</Button>
+</div>
 
 <p class="mb-4 max-w-3xl text-sm text-text-muted">
 	{i18nMsg(

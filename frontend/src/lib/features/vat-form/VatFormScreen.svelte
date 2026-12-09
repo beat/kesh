@@ -651,7 +651,7 @@
 													type="button"
 													class="underline decoration-dotted tabular-nums"
 													data-testid="vat-form-box-button-{l.box}-{l.rate}"
-													aria-label="{l.box} {libelleDeTaux(groupe.kind, l)} {l.rate} % : {montant(l.tax)}"
+													aria-label="{l.box} {libelleDeTaux(groupe.kind, l)} {montant(l.rate)} %, {montant(l.tax)}"
 													aria-expanded={estOuvert(l.box, l.rate)}
 													onclick={() => openDetail(l.box, l.rate)}>{montant(l.tax)}</button
 												></td
