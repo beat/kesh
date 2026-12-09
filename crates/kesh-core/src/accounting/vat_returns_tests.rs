@@ -564,10 +564,19 @@ fn un_format_inconnu_ou_un_code_inconnu_est_une_erreur() {
     let mut v: serde_json::Value = serde_json::from_str(&i.vers_json()).unwrap();
     v.as_object_mut().unwrap().remove("header");
     assert!(InstantaneDecompte::depuis_json(&v.to_string()).is_err());
-    // Un champ inconnu (ajouté plus tard) n'empêche pas la relecture.
+    // Un champ inconnu (ajouté plus tard) n'empêche pas la relecture
+    // (Story 84-5 : `annual` est désormais un champ connu, d'où un autre nom).
     let mut v: serde_json::Value = serde_json::from_str(&i.vers_json()).unwrap();
-    v["annual"] = serde_json::json!({ "x": 1 });
+    v["champFutur"] = serde_json::json!({ "x": 1 });
     assert_eq!(InstantaneDecompte::depuis_json(&v.to_string()).unwrap(), i);
+    // `annual` absent se relit `None` ; présent, il fait l'aller-retour.
+    assert!(!i.vers_json().contains("\"annual\""));
+    let mut a = i.clone();
+    a.annual = Some(crate::accounting::vat_annual::BaseDeLaConcordance {
+        basis: Vec::new(),
+        reopened_periods: vec![2],
+    });
+    assert_eq!(InstantaneDecompte::depuis_json(&a.vers_json()).unwrap(), a);
 }
 
 #[test]

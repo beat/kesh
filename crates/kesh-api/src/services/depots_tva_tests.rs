@@ -65,6 +65,7 @@ fn instantane(impot: Decimal) -> InstantaneDecompte {
             product_version: "0.0.0".into(),
             text280: None,
         },
+        annual: None,
     }
 }
 
