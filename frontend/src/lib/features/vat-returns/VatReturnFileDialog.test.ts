@@ -243,6 +243,22 @@ describe('étape 3 — après le dépôt', () => {
 		warn.mockRestore();
 	});
 
+	it('`noticeLabel` (84-5, revue P1 M1) : les notices de la réponse prennent la phrase donnée', async () => {
+		m.fileVatReturn.mockResolvedValue(reponse({ notices: [{ code: 'PORTAL_IMPORT_UNCONFIRMED', params: {} }] }));
+		render(VatReturnFileDialog, {
+			vatReturn: decompte({ version: 4 }),
+			onCancel,
+			onFiled,
+			onConflict,
+			noticeLabel: (n: { code: string }) => `phrase propre ${n.code}`,
+		});
+		await confirmer();
+		const n = await screen.findAllByTestId('vat-returns-file-notice');
+		expect(n).toHaveLength(1);
+		expect(n[0].textContent).toContain('phrase propre PORTAL_IMPORT_UNCONFIRMED');
+		expect(n[0].textContent).not.toContain('point à vérifier');
+	});
+
 	it('`canAdvance` : étape du verrou ; Avancer → lockBooks(proposedThrough), succès', async () => {
 		m.fileVatReturn.mockResolvedValue(reponse({ booksLock: { current: '2024-12-31', proposedThrough: '2025-06-30', canAdvance: true } }));
 		m.lockBooks.mockResolvedValue({});

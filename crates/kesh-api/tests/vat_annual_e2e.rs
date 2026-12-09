@@ -162,6 +162,42 @@ async fn statut(pool: &MySqlPool, id: i64) -> (String, i32) {
         .unwrap()
 }
 
+/// La ligne `vat_returns` en texte, colonne par colonne, hors `status`,
+/// `version`, `updated_at`, et ses `vat_return_lines` (comparaison avant/après).
+async fn ligne_et_lignes(pool: &MySqlPool, id: i64) -> (Vec<(String, String)>, Vec<String>) {
+    let colonnes: Vec<(String,)> = sqlx::query_as(
+        "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() \
+         AND TABLE_NAME = 'vat_returns' ORDER BY ORDINAL_POSITION",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let mut ligne = Vec::new();
+    for (col,) in colonnes {
+        if ["status", "version", "updated_at"].contains(&col.as_str()) {
+            continue;
+        }
+        let val: Option<String> = sqlx::query_scalar(&format!(
+            "SELECT CAST(`{col}` AS CHAR) FROM vat_returns WHERE id = ?"
+        ))
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        ligne.push((col, val.unwrap_or_else(|| "NULL".into())));
+    }
+    let lignes: Vec<(String,)> = sqlx::query_as(
+        "SELECT CONCAT_WS('|', id, journal_entry_id, journal_entry_line_id, form_box, rate, \
+         amount, base_amount) FROM vat_return_lines WHERE vat_return_id = ? ORDER BY id",
+    )
+    .bind(id)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert!(!lignes.is_empty(), "montage : des lignes comptées");
+    (ligne, lignes.into_iter().map(|(l,)| l).collect())
+}
+
 async fn nombre_de_versions(pool: &MySqlPool) -> i64 {
     sqlx::query_scalar("SELECT COUNT(*) FROM vat_returns")
         .fetch_one(pool)
@@ -602,8 +638,11 @@ async fn le_depot_exige_l_accuse_puis_regele_le_t2(pool: MySqlPool) {
     let (c, k) = monter(&pool).await;
     let v = annee_avec_t2_corrige(&c, &k).await;
     let t2 = v[1].0;
-    let avant_t2: (Option<String>, Option<String>, String) = sqlx::query_as(
-        "SELECT CAST(reopened_at AS CHAR), reopen_reason, CAST(figures AS CHAR) FROM vat_returns WHERE id = ?",
+    // Revue de code P1 (L4) : la ligne entière, colonne par colonne, hors
+    // `status`, `version`, `updated_at`, et ses lignes comptées.
+    let avant_t2 = ligne_et_lignes(&pool, t2).await;
+    let (reopened_at_t2, reopen_reason_t2): (Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT CAST(reopened_at AS CHAR), reopen_reason FROM vat_returns WHERE id = ?",
     )
     .bind(t2)
     .fetch_one(&pool)
@@ -662,15 +701,9 @@ async fn le_depot_exige_l_accuse_puis_regele_le_t2(pool: MySqlPool) {
     let (st, ver) = statut(&pool, t2).await;
     assert_eq!(st, "filed");
     assert_eq!(i64::from(ver), v[1].1 + 1);
-    let apres_t2: (Option<String>, Option<String>, String) = sqlx::query_as(
-        "SELECT CAST(reopened_at AS CHAR), reopen_reason, CAST(figures AS CHAR) FROM vat_returns WHERE id = ?",
-    )
-    .bind(t2)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
     assert_eq!(
-        avant_t2, apres_t2,
+        avant_t2,
+        ligne_et_lignes(&pool, t2).await,
         "un décompte déposé ne se réécrit jamais"
     );
     // L'audit du dépôt liste la version regelée.
@@ -683,7 +716,13 @@ async fn le_depot_exige_l_accuse_puis_regele_le_t2(pool: MySqlPool) {
     assert_eq!(d["refiled_return_ids"][0]["period"], 2);
     assert_eq!(
         d["refiled_return_ids"][0]["reopen_reason"],
-        json!(avant_t2.1)
+        json!(reopen_reason_t2)
+    );
+    let audit_reopened_at = d["refiled_return_ids"][0]["reopened_at"].as_str().unwrap();
+    assert_eq!(
+        audit_reopened_at.replace('T', " ").get(..19),
+        reopened_at_t2.as_deref().and_then(|r| r.get(..19)),
+        "{audit_reopened_at}"
     );
     // Le XML déposé est celui de l'empreinte.
     let (_, corps2, _) = xml(&c, id).await;
@@ -1166,9 +1205,13 @@ async fn inscrire_annee_2026(pool: &MySqlPool, company_id: i64) {
 // AC-12 / AC-17 (c) — la vue de lecture tardive ; AC-16 — concurrence
 // ---------------------------------------------------------------------------
 
-/// Une seconde connexion crée une ligne codée dans le T2 rouvert et tient sa
-/// transaction (exercice verrouillé) ; le dépôt attend, puis rend `409
-/// VAT_RETURN_STALE` après le commit de l'autre (mutations 8 et 14).
+/// Une seconde connexion, écrivain du journal, tient l'exercice de l'année puis
+/// **modifie** une ligne existante d'une écriture du T2 rouvert (montant de la
+/// base et de la contrepartie) ; n'insérant rien, elle ne tient aucun verrou de
+/// clé étrangère sur la société : le dépôt passe sa sentinelle et attend au
+/// **rang 3** (exercices). Après le commit de l'autre, il rend `409
+/// VAT_RETURN_STALE` (revue de code P1, M4 : discrimine la mutation 14, rang 3
+/// retiré — le dépôt ne l'attendrait pas et recalculerait sans la modification).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_vue_de_lecture_tardive_rend_le_depot_perime(pool: MySqlPool) {
     let (c, k) = monter(&pool).await;
@@ -1176,7 +1219,13 @@ async fn la_vue_de_lecture_tardive_rend_le_depot_perime(pool: MySqlPool) {
     let (_, a) = creer_concordance(&c).await;
     let (id, version) = (a["id"].as_i64().unwrap(), a["version"].as_i64().unwrap());
     let cid = c.seeded.company_id;
-    // L'autre écrivain : l'exercice de la date tenu, une ligne codée insérée.
+    let ecriture: i64 =
+        sqlx::query_scalar("SELECT id FROM journal_entries WHERE entry_date = '2025-05-20'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    // L'autre écrivain : l'exercice tenu, puis la base et la contrepartie
+    // relevées de 100 (aucun `company_id` touché, aucune insertion).
     let mut tx = pool.begin().await.unwrap();
     let _: Vec<(i64,)> = sqlx::query_as(
         "SELECT id FROM fiscal_years WHERE company_id = ? ORDER BY start_date FOR UPDATE",
@@ -1185,37 +1234,21 @@ async fn la_vue_de_lecture_tardive_rend_le_depot_perime(pool: MySqlPool) {
     .fetch_all(&mut *tx)
     .await
     .unwrap();
-    let modele: i64 =
-        sqlx::query_scalar("SELECT id FROM journal_entries WHERE entry_date = '2025-05-20'")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    let numero: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(MAX(entry_number), 0) + 1 FROM journal_entries WHERE company_id = ?",
+    let modifiees = sqlx::query(
+        "UPDATE journal_entry_lines SET credit = credit + 100 \
+         WHERE entry_id = ? AND vat_role = 'base'",
     )
-    .bind(cid)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, journal, description, version) \
-         SELECT company_id, fiscal_year_id, ?, '2025-05-21', journal, 'vente tardive', 1 FROM journal_entries WHERE id = ?",
-    )
-    .bind(numero)
-    .bind(modele)
+    .bind(ecriture)
     .execute(&mut *tx)
     .await
-    .unwrap();
-    let neuve: u64 = sqlx::query_scalar("SELECT LAST_INSERT_ID()")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
+    .unwrap()
+    .rows_affected();
+    assert_eq!(modifiees, 1, "montage : la ligne de base");
     sqlx::query(
-        "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit, vat_code_id, vat_role, vat_group) \
-         SELECT ?, account_id, line_order, debit, credit, vat_code_id, vat_role, vat_group FROM journal_entry_lines WHERE entry_id = ?",
+        "UPDATE journal_entry_lines SET debit = debit + 100 \
+         WHERE entry_id = ? AND vat_role IS NULL AND debit > 0",
     )
-    .bind(neuve)
-    .bind(modele)
+    .bind(ecriture)
     .execute(&mut *tx)
     .await
     .unwrap();
@@ -1230,18 +1263,271 @@ async fn la_vue_de_lecture_tardive_rend_le_depot_perime(pool: MySqlPool) {
             .unwrap();
         (r.status().as_u16(), r.json::<Value>().await.unwrap())
     });
-    // L'insertion tient déjà le verrou partagé de la clé étrangère sur la
-    // société : le dépôt attend dès sa sentinelle (rang 1).
+    // Le dépôt attend au rang 3 : la requête en attente est celle des exercices.
+    let vu = kesh_db::test_fixtures::attendre_une_requete_en_cours(
+        &pool,
+        &["fiscal_years", "FOR UPDATE"],
+        || depot.is_finished(),
+    )
+    .await;
+    assert!(vu, "le dépôt n'a pas attendu l'exercice (rang 3)");
+    tx.commit().await.unwrap();
+    let (s, e) = depot.await.unwrap();
+    assert_eq!((s, code_erreur(&e)), (409, "VAT_RETURN_STALE"), "{e}");
+    assert!(
+        e["error"]["details"]["linesChanged"].as_u64().unwrap() > 0,
+        "{e}"
+    );
+}
+
+/// Une horloge que le test avance pendant qu'un geste attend ses verrous
+/// (revue de code P1, M4 : mutation 20).
+struct HorlogeAvancee(std::sync::Mutex<chrono::DateTime<chrono::Utc>>);
+
+impl kesh_core::horloge::Horloge for HorlogeAvancee {
+    fn maintenant(&self) -> chrono::DateTime<chrono::Utc> {
+        *self.0.lock().unwrap()
+    }
+}
+
+/// AC-12.5, C-0-18, AC-16 (1) : l'instant du dépôt est lu **après** ses verrous.
+/// Une transaction tient la sentinelle ; le dépôt l'attend ; l'horloge avance
+/// pendant l'attente ; `filed_at` porte l'instant d'après. Lu avant les verrous
+/// (mutation 20), il porterait l'instant d'avant — et une période rouverte
+/// pendant l'attente serait regelée sans être gelée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_instant_du_depot_est_lu_apres_les_verrous(pool: MySqlPool) {
+    let (c, k) = monter(&pool).await;
+    annee_avec_t2_corrige(&c, &k).await;
+    let (_, a) = creer_concordance(&c).await;
+    let (id, version) = (a["id"].as_i64().unwrap(), a["version"].as_i64().unwrap());
+    let horloge = std::sync::Arc::new(HorlogeAvancee(std::sync::Mutex::new(instant(INSTANT))));
+    let mut etat_avance = etat(&pool, None);
+    etat_avance.horloge = horloge.clone() as std::sync::Arc<dyn kesh_core::horloge::Horloge>;
+    let url = servir(etat_avance).await;
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::bank_accounts::acquire_company_sentinel_lock(
+        &mut tx,
+        c.seeded.company_id,
+    )
+    .await
+    .unwrap();
+    let jeton = c.admin.clone();
+    let depot = tokio::spawn(async move {
+        let r = reqwest::Client::new()
+            .post(format!("{url}/api/v1/vat-returns/{id}/file"))
+            .bearer_auth(jeton)
+            .json(&json!({ "version": version, "acknowledgeIrreversible": true }))
+            .send()
+            .await
+            .unwrap();
+        (r.status().as_u16(), r.json::<Value>().await.unwrap())
+    });
     let vu = kesh_db::test_fixtures::attendre_une_requete_en_cours(
         &pool,
         &["companies", "FOR UPDATE"],
         || depot.is_finished(),
     )
     .await;
-    assert!(vu, "le dépôt n'a pas attendu l'écrivain");
+    assert!(vu, "le dépôt n'a pas attendu la sentinelle");
+    *horloge.0.lock().unwrap() = instant("2026-03-15T10:00:30Z");
     tx.commit().await.unwrap();
-    let (s, e) = depot.await.unwrap();
-    assert_eq!((s, code_erreur(&e)), (409, "VAT_RETURN_STALE"), "{e}");
+    let (s, r) = depot.await.unwrap();
+    assert_eq!(s, 200, "{r}");
+    let (depose,): (String,) =
+        sqlx::query_as("SELECT CAST(filed_at AS CHAR) FROM vat_returns WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(
+        depose.starts_with("2026-03-15 10:00:30"),
+        "filed_at lu avant les verrous : {depose}"
+    );
+}
+
+/// AC-16 (2), le dépôt d'abord : la période rouverte est regelée ; la création
+/// du brouillon rectificatif rend `409 VAT_RETURN_NOT_CORRECTABLE`
+/// (`not_reopened`), et une nouvelle réouverture passe avec la notice.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn apres_le_depot_le_rectificatif_d_une_periode_regelee_exige_une_reouverture(
+    pool: MySqlPool,
+) {
+    let (c, k) = monter(&pool).await;
+    let v = annee_avec_t2_corrige(&c, &k).await;
+    let (_, a) = creer_concordance(&c).await;
+    let (s, _) = deposer_concordance(
+        &c,
+        a["id"].as_i64().unwrap(),
+        a["version"].as_i64().unwrap(),
+        json!({ "acknowledgeIrreversible": true }),
+    )
+    .await;
+    assert_eq!(s, 200);
+    let (_, ver) = statut(&pool, v[1].0).await;
+    let (s, e) = post(
+        &c,
+        &format!("/api/v1/vat-returns/{}/corrections", v[1].0),
+        json!({ "version": ver }),
+    )
+    .await;
+    assert_eq!(
+        (s, code_erreur(&e)),
+        (409, "VAT_RETURN_NOT_CORRECTABLE"),
+        "{e}"
+    );
+    assert_eq!(e["error"]["details"]["reason"], "not_reopened");
+    let plus_tard = servir(etat(&pool, Some(instant(PLUS_TARD)))).await;
+    let (s, r) = rouvrir_a(&c, &plus_tard, v[1].0, i64::from(ver)).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(codes_des_notices(&r), ["ANNUAL_RECONCILIATION_FILED"]);
+}
+
+/// AC-12 (M16) : un échec après `mark_filed_in_tx` (injecté par un déclencheur
+/// sur l'audit du dépôt) annule aussi la regel : même transaction.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_echec_apres_le_depot_annule_la_regel(pool: MySqlPool) {
+    let (c, k) = monter(&pool).await;
+    let v = annee_avec_t2_corrige(&c, &k).await;
+    let (_, a) = creer_concordance(&c).await;
+    let id = a["id"].as_i64().unwrap();
+    sqlx::raw_sql(
+        "CREATE TRIGGER echec_injecte BEFORE INSERT ON audit_log FOR EACH ROW \
+         BEGIN IF NEW.action = 'vat_return.filed' THEN \
+         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'échec injecté'; END IF; END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (s, _) = deposer_concordance(
+        &c,
+        id,
+        a["version"].as_i64().unwrap(),
+        json!({ "acknowledgeIrreversible": true }),
+    )
+    .await;
+    assert_eq!(s, 500);
+    assert_eq!(statut(&pool, id).await.0, "draft", "dépôt annulé");
+    assert_eq!(statut(&pool, v[1].0).await.0, "reopened", "regel annulée");
+}
+
+/// AC-12 (M18) : une période rouverte **après** la création du brouillon, puis
+/// corrigée ; dépôt périmé accusé : `PERIOD_REOPENED` la liste avec le
+/// `declaredDelta` de l'instantané déposé (vide), non le delta recalculé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_delta_declare_du_depot_vient_de_l_instantane(pool: MySqlPool) {
+    let (c, k) = monter(&pool).await;
+    let v = annee_avec_t2_corrige(&c, &k).await;
+    let (_, a) = creer_concordance(&c).await;
+    let (s, r) = rouvrir_a(&c, &c.base_url, v[2].0, v[2].1).await;
+    assert_eq!(s, 200, "{r}");
+    saisir(&c, vente(&c, "2025-08-20", k.normal, "200.00", "16.20")).await;
+    let (s, r) = deposer_concordance(
+        &c,
+        a["id"].as_i64().unwrap(),
+        a["version"].as_i64().unwrap(),
+        json!({ "acknowledgeIrreversible": true, "acknowledgeStale": true }),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["staleAcknowledged"], true);
+    let periodes = r["notices"][0]["params"]["periods"].as_array().unwrap();
+    let t2 = periodes.iter().find(|p| p["period"] == 2).unwrap();
+    let t3 = periodes.iter().find(|p| p["period"] == 3).unwrap();
+    assert!(!t2["declaredDelta"].as_array().unwrap().is_empty());
+    assert_eq!(t3["declaredDelta"], json!([]), "le recalcul compterait 200");
+}
+
+/// AC-14.1 (revue de code P1, M5) : une concordance à delta mixte — une vente
+/// ajoutée au taux normal dans le T2, un avoir au taux réduit dans le T3 — se
+/// prépare (XML d'essai passé), son XML porte le type 3 et un montant négatif.
+async fn concordance_a_delta_mixte(pool: &MySqlPool) -> (Ctx, i64) {
+    let (c, k) = monter(pool).await;
+    let reduit = code(
+        pool,
+        c.seeded.company_id,
+        ("R", "CH"),
+        "sale",
+        None,
+        Some("reduced"),
+    )
+    .await;
+    let v = annee_avec_t2_corrige(&c, &k).await;
+    let (s, r) = rouvrir_a(&c, &c.base_url, v[2].0, v[2].1).await;
+    assert_eq!(s, 200, "{r}");
+    let a = &c.seeded.accounts;
+    saisir(
+        &c,
+        json!({
+            "entryDate": "2025-08-25",
+            "journal": "OD",
+            "description": "avoir au taux réduit",
+            "lines": [
+                { "accountId": a["3000"], "debit": "300.00", "credit": "0", "vat": vat(reduit, "base", 1) },
+                { "accountId": c.tva_due, "debit": "7.80", "credit": "0", "vat": vat(reduit, "tax", 1) },
+                { "accountId": a["1100"], "debit": "0", "credit": "307.80" },
+            ],
+        }),
+    )
+    .await;
+    let (s, b) = creer_concordance(&c).await;
+    assert_eq!(s, 201, "{b}");
+    (c, b["id"].as_i64().unwrap())
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_xml_d_une_concordance_a_delta_mixte(pool: MySqlPool) {
+    let (c, id) = concordance_a_delta_mixte(&pool).await;
+    let (s, corps, _) = xml(&c, id).await;
+    assert_eq!(s, 200, "{corps}");
+    assert_eq!(valeur(&corps, "typeOfSubmission").as_deref(), Some("3"));
+    assert!(corps.contains(">-"), "un montant négatif attendu : {corps}");
+    let (_, det) = get(&c, &format!("/api/v1/vat-returns/{id}")).await;
+    assert!(
+        det["suppliesPerRate"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| dec_de(&p["base"]) < rust_decimal::Decimal::ZERO),
+        "{det}"
+    );
+}
+
+/// AC-14.1 : la validation XSD 2.0.0 du XML de type 3 à montants négatifs, au
+/// gate local (patron de `vat_xml_xsd.rs` ; XSD hors dépôt).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+#[ignore = "XSD eCH-0217 hors dépôt : KESH_ECH0217_DIR=<répertoire> --run-ignored only"]
+async fn le_xml_d_une_concordance_est_valide_contre_le_xsd(pool: MySqlPool) {
+    let dir = std::env::var("KESH_ECH0217_DIR").expect("KESH_ECH0217_DIR absent");
+    let (c, id) = concordance_a_delta_mixte(&pool).await;
+    let (_, corps, _) = xml(&c, id).await;
+    let fichier =
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("vat-xml-concordance-mixte.xml");
+    std::fs::write(&fichier, &corps).unwrap();
+    let script =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../kesh-vat/tests/xsd/validate.py");
+    let out = std::process::Command::new("python3")
+        .arg("-I")
+        .arg(script)
+        .arg(&dir)
+        .arg(&fichier)
+        .output()
+        .unwrap();
+    let sortie = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    println!("{sortie}");
+    assert!(out.status.success(), "validation XSD en échec :\n{sortie}");
+    assert_eq!(
+        sortie
+            .lines()
+            .filter(|l| l.starts_with("valide : "))
+            .count(),
+        1,
+        "{sortie}"
+    );
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

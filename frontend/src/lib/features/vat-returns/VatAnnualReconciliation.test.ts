@@ -299,7 +299,7 @@ describe('déposée', () => {
 		expect(screen.queryByTestId('vat-returns-annual-period-1-changed')).toBeNull();
 		expect(screen.getByTestId('vat-returns-annual-period-2-declared').textContent).toContain('200 200.00');
 		expect(screen.getByTestId('vat-returns-annual-filed-banner').textContent).toContain(
-			'Concordance déposée le 02.03.2026 : l’année 2025 ne se corrige plus dans Kesh',
+			'Concordance annuelle déposée le 02.03.2026 : elle ne se corrige plus ; une période de 2025 peut encore être rouverte, avec un avertissement.',
 		);
 		expect(screen.getByTestId('vat-returns-download-xml')).toBeTruthy();
 		for (const t of ['vat-returns-annual-prepare', 'vat-returns-annual-file', 'vat-returns-annual-delete']) {

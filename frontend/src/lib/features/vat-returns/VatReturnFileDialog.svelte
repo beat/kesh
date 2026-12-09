@@ -39,7 +39,7 @@
 	import VatBooksLockProposal from './VatBooksLockProposal.svelte';
 	import { fileVatReturn } from './vat-returns.api';
 	import { vatReturnNoticeLabel } from './vat-returns-labels';
-	import type { VatReturnDetail, VatReturnFiled, VatReturnStaleDetails } from './vat-returns.types';
+	import type { VatReturnDetail, VatReturnFiled, VatReturnNotice, VatReturnStaleDetails } from './vat-returns.types';
 
 	interface Props {
 		/** Le brouillon à déposer. */
@@ -70,6 +70,12 @@
 		staleBasisChangedLabel?: string;
 		/** Phrases du `blocking` rendu par `VAT_RETURN_STALE`, à l'étape périmé. */
 		staleBlockingLabels?: (blocking: NonNullable<VatReturnStaleDetails['blocking']>) => string[];
+		/**
+		 * Story 84-5 (revue de code P1, M1) : la phrase d'une notice de la réponse du dépôt ; absente,
+		 * `vatReturnNoticeLabel`. La concordance annuelle y passe `vatAnnualNoticeLabel` (ses notices
+		 * ne sont pas celles d'une période).
+		 */
+		noticeLabel?: (notice: VatReturnNotice) => string;
 	}
 
 	let {
@@ -86,6 +92,7 @@
 		staleWarning,
 		staleBasisChangedLabel,
 		staleBlockingLabels,
+		noticeLabel = vatReturnNoticeLabel,
 	}: Props = $props();
 
 	/** L'accusé de l'étape 1 (seulement si `confirmAckLabel` est posé). */
@@ -383,7 +390,7 @@
 				{/if}
 				{#each result.notices as n, i (`${n.code}-${i}`)}
 					<p class="rounded border p-3" role="status" data-code={n.code} data-testid="vat-returns-file-notice">
-						{vatReturnNoticeLabel(n)}
+						{noticeLabel(n)}
 					</p>
 				{/each}
 				{#if result.booksLock.canAdvance}

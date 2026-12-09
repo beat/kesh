@@ -383,10 +383,19 @@ fn notice_traduite(n: &kesh_core::accounting::vat_annual::NoticeConcordance) -> 
             Vec::new(),
             "L'import de la concordance annuelle (type 3) au portail de l'AFC n'est confirmé par aucune page de l'AFC : si le portail le refuse, saisissez la colonne « Différence » du tableau imprimé.".to_string(),
         ),
-        _ => (
+        a::NOTICE_NO_DIFFERENCE => (
             Vec::new(),
             "Aucune différence avec les décomptes déposés : il n'y a rien à déposer.".to_string(),
         ),
+        // Revue de code P1 (L7) : un code hors de la liste fermée (`vat_annual::NOTICE_CODES`)
+        // est un invariant rompu ; jamais la phrase d'une autre notice.
+        autre => {
+            tracing::error!(code = autre, "notice de concordance annuelle sans phrase");
+            (
+                Vec::new(),
+                "Kesh signale un point à vérifier sur la concordance annuelle ; le journal d'audit en garde le détail.".to_string(),
+            )
+        }
     };
     notice(n.code, n.params.clone(), &args, &defaut)
 }
@@ -916,4 +925,29 @@ fn corps_de_la_lecture(
         "periods": periods,
         "lines": c.lignes,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kesh_core::accounting::vat_annual::{NOTICE_CODES, NoticeConcordance};
+
+    /// Revue de code P1 (L7) : chaque code de la liste fermée a sa phrase propre,
+    /// distincte des autres ; un code hors liste prend la phrase neutre, jamais
+    /// celle de `NO_DIFFERENCE`.
+    #[test]
+    fn chaque_notice_a_sa_phrase_et_l_inconnue_une_phrase_neutre() {
+        let phrase = |code: &'static str| {
+            notice_traduite(&NoticeConcordance {
+                code,
+                params: serde_json::json!({}),
+            })
+            .message
+        };
+        let phrases: BTreeSet<String> = NOTICE_CODES.iter().map(|c| phrase(c)).collect();
+        assert_eq!(phrases.len(), NOTICE_CODES.len(), "{phrases:?}");
+        let inconnue = phrase("CODE_INCONNU");
+        assert!(!phrases.contains(&inconnue), "{inconnue}");
+        assert!(inconnue.contains("point à vérifier"), "{inconnue}");
+    }
 }

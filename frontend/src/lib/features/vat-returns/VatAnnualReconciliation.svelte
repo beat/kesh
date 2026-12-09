@@ -593,7 +593,7 @@
 		{#if isFiled && filedId !== null}
 			<div class="space-y-2" data-testid="vat-returns-annual-filed">
 				<p class="rounded border border-green-700 bg-green-50 p-3 text-sm font-medium" role="status" data-testid="vat-returns-annual-filed-banner">
-					{i18nMsg('vat-returns-annual-filed-banner', 'Concordance déposée le { $filedAt } : l’année { $year } ne se corrige plus dans Kesh', {
+					{i18nMsg('vat-returns-annual-filed-banner', 'Concordance annuelle déposée le { $filedAt } : elle ne se corrige plus ; une période de { $year } peut encore être rouverte, avec un avertissement.', {
 						filedAt: formatSwissDate(shown.annual?.filedAt ?? ''),
 						year: shown.year,
 					})}
@@ -682,6 +682,7 @@
 		)}
 		staleBasisChangedLabel={vatAnnualStaleBasisChangedLabel()}
 		staleBlockingLabels={staleLabels}
+		noticeLabel={vatAnnualNoticeLabel}
 	/>
 {/if}
 {#if deleteOpen && draft}

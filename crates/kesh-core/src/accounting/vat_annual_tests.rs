@@ -1350,3 +1350,36 @@ fn sans_difference_lit_chiffres_taux_et_totaux() {
     x.totals.acquisition_base = Decimal::ONE;
     assert!(!est_sans_difference(&x));
 }
+
+// ---------------------------------------------------------------------------
+// Revue de code P1 — L3, L6
+// ---------------------------------------------------------------------------
+
+/// L3 : un brouillon d'une période non requise n'est pas « déposé hors de
+/// l'inscription » ; une version déposée l'est.
+#[test]
+fn hors_inscription_ne_compte_que_les_versions_deposees() {
+    use VatReturnKind::*;
+    use VatReturnStatus::*;
+    let requises: Vec<_> = periodes_de_l_annee(ANNEE, VatPeriodicity::Quarterly)[1..].to_vec();
+    let p = preparation(&requises, &[v(1, 1, Initial, 1, Draft)], None);
+    assert!(
+        p.hors_inscription.is_empty(),
+        "un brouillon n'est pas déposé"
+    );
+    let p = preparation(&requises, &[v(1, 1, Initial, 1, Reopened)], None);
+    assert_eq!(p.hors_inscription, [1]);
+}
+
+/// L6 : un solde hors de portée de l'arrondi garde le solde exact et pose un
+/// avertissement bloquant, comme le formulaire — jamais avalé en silence.
+#[test]
+fn un_solde_hors_de_portee_de_l_arrondi_est_averti() {
+    let e = entree_annee(Vec::new());
+    let (mut f, _) = instantane(&e);
+    f.totals.tax_due = Decimal::new(1, 13);
+    let d_ = instantane_de_la_concordance(&f, &[], &[], false);
+    assert_eq!(d_.totals.payable_rounded, d_.totals.payable);
+    assert!(d_.warnings.iter().any(|w| w.blocking
+        && w.code == crate::accounting::vat_form::CodeAvertissementFormulaire::BoxUnresolved));
+}

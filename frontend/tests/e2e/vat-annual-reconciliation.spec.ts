@@ -233,12 +233,17 @@ test('concordance annuelle : non prête, prête, brouillon, XML type 3, périmé
 	expect(depot.status()).toBe(200);
 	expect(depot.request().postDataJSON()).toMatchObject({ acknowledgeStale: true, acknowledgeIrreversible: true });
 	await expect(page.getByTestId('vat-returns-file-after')).toBeVisible();
+	// Revue de code P1 (M1) : les notices de la concordance lues par leur phrase propre, jamais la
+	// phrase générique d'une notice inconnue.
+	const noticePortail = page.locator('[data-testid="vat-returns-file-notice"][data-code="PORTAL_IMPORT_UNCONFIRMED"]');
+	await expect(noticePortail).toContainText('n’est confirmé par aucune page de l’AFC');
+	await expect(page.getByTestId('vat-returns-file-after')).not.toContainText('point à vérifier');
 	if (await page.getByTestId('vat-returns-lock-skip').isVisible()) await page.getByTestId('vat-returns-lock-skip').click();
 	else await page.getByTestId('vat-returns-file-close').click();
 	await expect(dialogue).toBeHidden();
 
 	// (7) Déposée : le bandeau, la colonne Déclaré, aucun geste d'écriture ; T2 regelé.
-	await expect(section.getByTestId('vat-returns-annual-filed-banner')).toContainText(`l’année ${prec} ne se corrige plus dans Kesh`);
+	await expect(section.getByTestId('vat-returns-annual-filed-banner')).toContainText(`une période de ${prec} peut encore être rouverte`);
 	await expect(section.getByTestId('vat-returns-annual-col-declared').first()).toBeVisible();
 	for (const t of ['vat-returns-annual-prepare', 'vat-returns-annual-file', 'vat-returns-annual-delete']) {
 		await expect(section.getByTestId(t)).toHaveCount(0);

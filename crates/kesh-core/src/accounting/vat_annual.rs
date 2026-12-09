@@ -29,12 +29,14 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::accounting::vat_form::{
-    CHIFFRE_AVOIR, CHIFFRE_IMPOT_DU, CHIFFRES_DU_FORMULAIRE, EntreeFormulaire, PeriodeCalendaire,
-    arrondir_solde, bornes_assujetties, periode, periodes_de_l_annee,
+    CHIFFRE_AVOIR, CHIFFRE_IMPOT_DU, CHIFFRES_DU_FORMULAIRE, CodeAvertissementFormulaire,
+    EntreeFormulaire, PeriodeCalendaire, arrondir_solde, bornes_assujetties, periode,
+    periodes_de_l_annee,
 };
 use crate::accounting::vat_returns::{
-    ChiffreInstantane, DeltaDecompte, InstantaneDecompte, LigneInstantanee, ParTauxInstantane,
-    PeriodeInstantanee, TotauxInstantanes, VatReturnKind, VatReturnStatus, delta_entre_instantanes,
+    AvertissementInstantane, ChiffreInstantane, DeltaDecompte, InstantaneDecompte,
+    LigneInstantanee, ParTauxInstantane, PeriodeInstantanee, TotauxInstantanes, VatReturnKind,
+    VatReturnStatus, delta_entre_instantanes,
 };
 use crate::accounting::vat_settings::{Inscription, ReglageAnnee, VatPeriodicity};
 
@@ -283,7 +285,12 @@ pub fn preparation(
     let requis: BTreeSet<u32> = requises.iter().map(|p| p.numero).collect();
     let hors_inscription: Vec<u32> = periodiques
         .iter()
-        .filter(|v| v.status != VatReturnStatus::Superseded && !requis.contains(&v.period))
+        // Revue de code P1 (L3) : seules les versions DÉPOSÉES (la notice dit « périodes
+        // déposées hors de l'inscription »), jamais un brouillon.
+        .filter(|v| {
+            matches!(v.status, VatReturnStatus::Filed | VatReturnStatus::Reopened)
+                && !requis.contains(&v.period)
+        })
         .map(|v| v.period)
         .collect::<BTreeSet<u32>>()
         .into_iter()
@@ -619,6 +626,26 @@ pub fn instantane_de_la_concordance(
     let codes: BTreeSet<i64> = lignes.iter().map(|l| l.vat_code_id).collect();
     let year = f_annee.period.year;
     let annee = periode_de_l_annee(year);
+    // Revue de code P1 (L6) : un solde hors de portée de l'arrondi n'est pas avalé en
+    // silence — comme le formulaire (C-1a-7), le solde exact et un avertissement bloquant
+    // (le XML d'essai de la création refuse alors).
+    let mut warnings = f_annee.warnings.clone();
+    let payable_rounded = match arrondir_solde(payable, round_5ct) {
+        Ok(r) => r,
+        Err(_) => {
+            warnings.push(AvertissementInstantane {
+                code: CodeAvertissementFormulaire::BoxUnresolved,
+                line_id: None,
+                category: None,
+                date: None,
+                chiffre: None,
+                expected: None,
+                found: None,
+                blocking: true,
+            });
+            payable
+        }
+    };
     InstantaneDecompte {
         period: PeriodeInstantanee {
             year,
@@ -638,11 +665,11 @@ pub fn instantane_de_la_concordance(
             tax_due,
             input_tax,
             payable,
-            payable_rounded: arrondir_solde(payable, round_5ct).unwrap_or(payable),
+            payable_rounded,
             acquisition_base: d.totals.acquisition_base.delta,
             acquisition_tax: d.totals.acquisition_tax.delta,
         },
-        warnings: f_annee.warnings.clone(),
+        warnings,
         corrections: f_annee
             .corrections
             .iter()
