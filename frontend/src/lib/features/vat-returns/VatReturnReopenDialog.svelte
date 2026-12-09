@@ -125,7 +125,7 @@
 				<li>
 					{i18nMsg(
 						'vat-returns-reopen-effect-refile',
-						'La période reste rouverte jusqu’au dépôt d’un décompte rectificatif ; la version déposée reste lisible dans l’historique. Une réouverture ne s’annule pas sans déposer.',
+						'La période reste rouverte jusqu’au dépôt d’un décompte rectificatif, ou de la concordance annuelle de l’année ; la version déposée reste lisible dans l’historique. Une réouverture ne s’annule pas sans déposer.',
 					)}
 				</li>
 				{#if annualFiled}

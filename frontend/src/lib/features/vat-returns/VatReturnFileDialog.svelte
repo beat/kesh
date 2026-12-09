@@ -355,20 +355,24 @@
 							</p>
 						{/if}
 					{/if}
-					<p data-testid="vat-returns-stale-later">
-						{#if vatReturn.kind === 'correction'}
-							<!-- Story 84-4b, revue de code P1 (L5) : un rectificatif se corrige par un autre. -->
-							{i18nMsg(
-								'vat-returns-stale-later-correction',
-								'Les écarts se corrigeront par un nouveau rectificatif de la période, après ce dépôt.',
-							)}
-						{:else}
-							{i18nMsg(
-								'vat-returns-stale-later',
-								'Les écarts entreront dans le décompte d’une période suivante, ou se corrigeront par un rectificatif.',
-							)}
-						{/if}
-					</p>
+					<!-- Intégration 84-5 / 84-4b : une concordance annuelle ne se corrige ni par une période
+					     suivante ni par un rectificatif ; son propre avertissement (`staleWarning`) le dit. -->
+					{#if vatReturn.kind !== 'annual'}
+						<p data-testid="vat-returns-stale-later">
+							{#if vatReturn.kind === 'correction'}
+								<!-- Story 84-4b, revue de code P1 (L5) : un rectificatif se corrige par un autre. -->
+								{i18nMsg(
+									'vat-returns-stale-later-correction',
+									'Les écarts se corrigeront par un nouveau rectificatif de la période, après ce dépôt.',
+								)}
+							{:else}
+								{i18nMsg(
+									'vat-returns-stale-later',
+									'Les écarts entreront dans le décompte d’une période suivante, ou se corrigeront par un rectificatif.',
+								)}
+							{/if}
+						</p>
+					{/if}
 					{@render avertissementRectificatif()}
 					<label class="flex items-start gap-2">
 						<input type="checkbox" class="mt-1" data-testid="vat-returns-stale-ack" bind:checked={ack} />
