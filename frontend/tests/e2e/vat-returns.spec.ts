@@ -42,7 +42,12 @@ function capturePath(testInfo: TestInfo, name: string): string {
 
 async function capturer(page: Page, testInfo: TestInfo, name: string): Promise<void> {
 	await page.evaluate(() => window.scrollTo(0, 0));
-	await page.screenshot({ path: capturePath(testInfo, name), fullPage: true });
+	try {
+		await page.screenshot({ path: capturePath(testInfo, name), fullPage: true });
+	} catch {
+		// Page trop haute pour une capture entière (formulaire et chiffres déposés) : la fenêtre seule.
+		await page.screenshot({ path: capturePath(testInfo, name) });
+	}
 }
 
 async function login(page: Page, username = 'admin', password = 'admin123') {
@@ -287,8 +292,8 @@ test('dépôt d’un décompte TVA : statuts, brouillon, XML, périmé, verrou, 
 	const ctx5 = await authedApiContext(page);
 	let detail: { figures: { box: number; amount: string }[]; xmlSha256: string };
 	try {
-		const societe = (await (await ctx5.get('/api/v1/companies/current')).json()) as { booksLockedThrough: string | null };
-		expect(societe.booksLockedThrough).toBeNull();
+		const societe = (await (await ctx5.get('/api/v1/companies/current')).json()) as { company: { booksLockedThrough: string | null } };
+		expect(societe.company.booksLockedThrough).toBeNull();
 		detail = (await (await ctx5.get(`/api/v1/vat-returns/${brouillonId}`)).json()) as typeof detail;
 	} finally {
 		await disposeContextSafe(ctx5);
@@ -347,8 +352,8 @@ test('dépôt d’un décompte TVA : statuts, brouillon, XML, périmé, verrou, 
 	await expect(statut(3)).toContainText('Déposée');
 	const ctx8 = await authedApiContext(page);
 	try {
-		const societe = (await (await ctx8.get('/api/v1/companies/current')).json()) as { booksLockedThrough: string | null };
-		expect(societe.booksLockedThrough).toBe(`${prec}-09-30`);
+		const societe = (await (await ctx8.get('/api/v1/companies/current')).json()) as { company: { booksLockedThrough: string | null } };
+		expect(societe.company.booksLockedThrough).toBe(`${prec}-09-30`);
 	} finally {
 		await disposeContextSafe(ctx8);
 	}
