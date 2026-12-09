@@ -444,8 +444,10 @@ rouvert corrigé) : `kind = annual`, `period = 0`, bornes 1.1–31.12, `figures`
    recalculé ; sans recalcul, `header.uid` n'est pas comparé, 84-3a C-3a-22) —, `lignes_recalculees` = les lignes du delta recalculées, `lignes_figees` = les lignes du
    brouillon ; **et** `settingsChanged` ci-dessus ; **et** l'ensemble `(period, returnId, revision)` des bases ; **et** un recalcul qui rend désormais
    `period_draft_pending` ou `period_not_filed` ; **et** un recalcul qui refuse, `409 VAT_FORM_UNAVAILABLE`) → `409
-   VAT_RETURN_STALE`, **`acknowledgeable: true`** (l'accusé est **toujours** possible, comme 84-3a après C-0-15 : le
-   fichier est déjà parti au portail), `details` = les écarts de 84-3a plus `basisChanged` (booléen), `blocking` (liste
+   VAT_RETURN_STALE`, **`acknowledgeable: true`** (l'accusé est possible, comme 84-3a après C-0-15 : le
+   fichier est déjà parti au portail ; **amendé par C-0-20** : sauf `settingsChanged`, qui refuse sans accusé
+   possible, `acknowledgeable: false`, `reason: { code: "settings_changed" }`, comme 84-3a ; `acknowledgeStale`
+   n'y change rien), `details` = les écarts de 84-3a plus `basisChanged` (booléen), `blocking` (liste
    `[{ code, params }]` de l'état recalculé, vide hors `period_draft_pending`/`period_not_filed`) et, si le recalcul a
    refusé, `reason`. Avec `acknowledgeStale: true` (et `acknowledgeIrreversible: true`, étape 2), le dépôt se fait **sur
    l'instantané**, `staleAcknowledged: true`, `xml_sha256` = celui de l'instantané ; sans écart, `acknowledgeStale`
@@ -483,7 +485,7 @@ rouvert corrigé) : `kind = annual`, `period = 0`, bornes 1.1–31.12, `figures`
 Réponse de 84-3a (`booksLock` : `proposedThrough` = 31.12.Y si les conditions de 84-3a AC-11 tiennent ; aucune
 période de l'année ne reste `reopened` après le dépôt (C-0-16), si bien qu'une période rouverte ne rend plus
 `canAdvance: false` — aucun paramètre propre à la concordance dans la fonction de 84-3a). Tests e2e :
-dépôt nominal ; brouillon préparé avec `roundPayableTo5ct: false` sur une année réglée aux 5 ct, grand livre inchangé → dépôt `200` sans périmé (recalcul à l'arrondi de l'instantané) ; réglage de l'année changé depuis le brouillon → `409 VAT_RETURN_STALE`, `settingsChanged: true`, accusable ; sans accusé (`409 VAT_ANNUAL_IRREVERSIBLE`, rien d'écrit) ; un rectificatif de T1 déposé entre le
+dépôt nominal ; brouillon préparé avec `roundPayableTo5ct: false` sur une année réglée aux 5 ct, grand livre inchangé → dépôt `200` sans périmé (recalcul à l'arrondi de l'instantané) ; réglage de l'année changé depuis le brouillon → `409 VAT_RETURN_STALE`, `settingsChanged: true`, **non accusable** (C-0-20 : `acknowledgeable: false`, refusé même avec `acknowledgeStale: true` et `acknowledgeIrreversible: true`, rien d'écrit ; réglage rétabli → `200`) ; sans accusé (`409 VAT_ANNUAL_IRREVERSIBLE`, rien d'écrit) ; un rectificatif de T1 déposé entre le
 brouillon et le dépôt (`409 VAT_RETURN_STALE`, `basisChanged: true`, `acknowledgeable: true` ; **avec**
 `acknowledgeStale: true` et `acknowledgeIrreversible: true` → `200`, `staleAcknowledged: true`, `xmlSha256` = celui de
 l'instantané, audit `stale_acknowledged: true`) ; une ligne codée ajoutée dans un T2 rouvert après le brouillon (`409
@@ -661,7 +663,7 @@ périodes encore rouvertes sont regelées, leurs corrections étant déclarées 
 période de {year} reste permis, mais son rectificatif pourrait redéclarer ce que cette concordance déclare. Le paiement
 d'une différence porte le motif « J{year} ». », la remarque sur l'import non confirmé
 (`PORTAL_IMPORT_UNCONFIRMED`), une case *J'ai compris* qui seule active *Confirmer* ; *Confirmer* envoie
-`acknowledgeIrreversible: true`. Sur `409 VAT_RETURN_STALE` (**toujours accusable**, C-0-15) : l'étape *brouillon
+`acknowledgeIrreversible: true`. Sur `409 VAT_RETURN_STALE` accusable (C-0-15 ; `acknowledgeable: false` → phrase du réglage changé, ni case ni bouton, comme 84-3b amendée par C-0-20) : l'étape *brouillon
 périmé* de 84-3b (écarts listés, `basisChanged` dit « une période déposée ou rectifiée a changé », `blocking`
 `period_draft_pending` dit « un brouillon de rectificatif attend dans la période {period} »), la case « J'ai déposé les
 chiffres du brouillon ; je les enregistre tels quels. » qui seule active *Enregistrer le dépôt*, et l'avertissement
@@ -822,8 +824,8 @@ La vue de lecture de la transaction s'ouvre à sa première lecture non verrouil
   500 et 510** des formulaires (`payable.max(0)` : non additifs, AC-5.5) — le delta d'un chiffre se calcule partout
   ailleurs par `delta_entre_instantanes`, mais pas ces deux-là.
 - **Périmé, accusé, irréversible** : deux accusés distincts (`acknowledgeStale`, `acknowledgeIrreversible`), contrôlés
-  dans cet ordre (irréversible avant le recalcul, périmé après) ; le périmé ne se refuse jamais sans accusé possible
-  (C-0-15) ; le dépôt se fait sur l'instantané, jamais sur le recalcul.
+  dans cet ordre (irréversible avant le recalcul, périmé après) ; le périmé ne se refuse sans accusé possible
+  que si le réglage de l'année a changé (C-0-15, amendée par C-0-20) ; le dépôt se fait sur l'instantané, jamais sur le recalcul.
 - **Les deux « concordances »** : la `…/concordance` de 83-3 (formulaire contre comptes de TVA) n'a rien à voir ;
   noms de fichiers, de fonctions et de clés : `annual` / `concordance_annuelle`, jamais `concordance` seul.
 - **Années partielles** : `from/till` du XML = bornes assujetties ; TVA-0003 en avertissement ; une période non
@@ -963,7 +965,7 @@ côté serveur, AC-26) / 84-5b (AC-21 à AC-24, AC-25 côté écran, AC-27) est 
 - **C-5-7 — Accusé `acknowledgeIrreversible: true` exigé au dépôt** d'une concordance (`409 VAT_ANNUAL_IRREVERSIBLE`
   sinon, code neuf) : l'avertissement « ne se corrige plus » atteint aussi les clients de l'API. Alternative :
   avertissement à l'écran seul. Réversible.
-- **C-5-8 — Concordance périmée : accusé toujours possible** *(réécrit à la validation P2, C-0-15 de l'orchestrateur ;
+- **C-5-8 — Concordance périmée : accusé possible, sauf réglage changé (amendé par C-0-20)** *(réécrit à la validation P2, C-0-15 de l'orchestrateur ;
   la première rédaction refusait sans accusé possible, `acknowledgeable: false`)*. « J'ai déposé cette concordance »
   enregistre un fait, comme le dépôt d'une période : le fichier du delta est déjà parti au portail ; le refuser forcerait
   à supprimer le brouillon et à en préparer un autre qui ne dirait plus ce qui a été envoyé. Le dépôt se fait donc
@@ -971,6 +973,9 @@ côté serveur, AC-26) / 84-5b (AC-21 à AC-24, AC-25 côté écran, AC-27) est 
   l'accusé d'irréversibilité en plus (C-5-7). Ce qui reste refusé (certitude) : version optimiste périmée, décompte qui
   n'est plus un brouillon. L'irréversibilité est déjà portée par l'accusé de C-5-7 et par la voie de repli que C-0-12
   laisse ouverte (le rectificatif de la période) ; elle ne justifie pas de refuser d'enregistrer un fait.
+  *Amendé par C-0-20 (revue de code P1 de 84-3a)* : le réglage de l'année changé ou supprimé depuis le brouillon
+  (`settingsChanged`) refuse aussi, sans accusé possible (`acknowledgeable: false`, `reason: { code:
+  "settings_changed" }`) : déposer rendrait l'année « déposée » sur un réglage qu'on ne pourrait plus rétablir.
 - **C-5-16 — Gel d'une période rouverte : la règle symétrique** *(validation P2)*. Une période dont la version courante
   est `reopened` n'est gelée par la concordance **ni** pour les lignes codées ni pour les écritures comptées, qu'elle
   ait été rouverte avant ou après le dépôt de la concordance. Motif : une période rouverte avant le dépôt qui resterait

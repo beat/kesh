@@ -147,6 +147,12 @@ d'epic (noms partagés, principes 1, 2, 4, 5, 7) ; fiche 84-3a (routes, réponse
   au corps de `VAT_RETURN_STALE`, toujours `true` (C-0-15, arbitrage A5 de l'harmonisation) ; l'écran **ne le lit
   pas**, et un refus qui suit l'accusé s'affiche comme toute autre erreur, sans boucle. Aucune comparaison recalculée côté client. Réversible (une route de
   contrôle préalable pourrait s'ajouter).
+  **Amendé par C-0-20** (registre de l'epic, revue de code P1 de 84-3a ; prime sur ce qui précède) : quand le corps
+  porte `acknowledgeable: false` (seul cas livré : `reason: { code: "settings_changed" }`, réglage de l'année changé
+  ou supprimé depuis le brouillon), l'écran **lit** `acknowledgeable` : il n'offre **ni case ni bouton** *Enregistrer
+  le dépôt*, affiche la phrase du réglage changé (« Le réglage TVA de l'année a changé depuis la préparation du
+  brouillon : rétablissez-le, ou supprimez ce brouillon et préparez-en un nouveau. », clé de 84-3a reprise si elle
+  convient) et ne renvoie rien. `acknowledgeable: true` (grand livre, en-tête) garde la case et le bouton ci-dessus.
 - **C-3b-7 — Le verrou proposé une fois, juste après le dépôt.** Si la réponse porte `booksLock.canAdvance`, le
   dialogue passe à l'étape « Avancer le verrou de période jusqu'au … ? » : *Avancer le verrou* appelle `lockBooks`
   (route existante, auditée `books.locked`), *Pas maintenant* ferme. La proposition n'est pas reproposée plus tard
@@ -338,7 +344,7 @@ dialogue sur le message du serveur et relit la liste (AC-2) ; toute autre erreur
 *Annuler*) n'envoie rien. Tests Vitest : textes de l'étape 1 (les trois gels et le « reste permis ») ; envoi sans
 accusé ; 409 périmé → écarts listés, bouton désactivé puis actif après la case, renvoi avec
 `acknowledgeStale: true` ; 409 périmé `settingsChanged: true` (listes vides ou absentes) et 409 avec `reason` →
-phrase du réglage ou motif, **même case, même bouton** ; `acknowledgeable` (toujours `true`) n'est pas lu ; refus
+phrase du réglage ou motif ; **(amendé par C-0-20)** 409 périmé `acknowledgeable: false`, `reason.code` `settings_changed` → phrase du réglage, aucune case, aucun bouton, aucun renvoi ; `acknowledgeable: true` → case et bouton ; refus
 après l'accusé → message dans le dialogue, pas de nouvel envoi ; 200 avec `staleAcknowledged: true`
 → avertissement visible (avec et sans `canAdvance`) ; 200 avec des `notices` → chacune affichée avant la fermeture
 (toute notice, aucun code de 84-4b encore livré, C-3b-13 → phrase générique `vat-returns-notice-unknown`, `console.warn`, sans clé brute), `notices` vide → rien ; 200 avec `canAdvance` → étape 3,
@@ -346,7 +352,7 @@ après l'accusé → message dans le dialogue, pas de nouvel envoi ; 200 avec `s
 fermeture ; refus de `lockBooks` affiché ; `404` → dialogue fermé, liste relue. **Mutations prescrites** : (a) envoyer `acknowledgeStale: true` dès la
 première demande → le test « envoi sans accusé » rougit ; (b) activer *Enregistrer le dépôt* sans la case → le test
 du bouton désactivé rougit ; (c) appeler `lockBooks` à la réussite du dépôt sans passer par l'étape 3 → le test
-« *Pas maintenant* n'appelle rien » rougit.
+« *Pas maintenant* n'appelle rien » rougit ; (d) (C-0-20) ignorer `acknowledgeable` → le test « `settings_changed` : aucune case » rougit.
 
 **AC-8 — Le décompte déposé, en lecture seule.** Statut `filed` (et `reopened`, AC-10) : `VatFilingPanel` rend
 `VatReturnFiledView.svelte` (prop `vatReturn` : le détail de `GET /vat-returns/{id}` ; arbitrage A4), vue en lecture
@@ -433,7 +439,7 @@ avec l'écran, sous ce seul titre et ce seul label — vérifié à l'étape 0, 
 avertissements à corriger d'abord) ; le brouillon fige les chiffres ; télécharger le XML **du brouillon** et le
 déposer sur le portail (le bouton *XML* du formulaire n'est qu'un aperçu des livres actuels, Q-3b-1) ; « J'ai déposé
 ce décompte » et **ce que le dépôt gèle** (écritures comptées quelle que soit leur date, période pour les lignes
-codées, taux) et ce qui reste permis ; le brouillon devenu différent des livres et l'accusé (l'accusé est toujours possible, l'avertissement « rectificatif probable », C-0-15) ; le verrou de période
+codées, taux) et ce qui reste permis ; le brouillon devenu différent des livres et l'accusé (l'accusé est possible quand le grand livre a changé, l'avertissement « rectificatif probable », C-0-15 ; refusé sans accusé quand le réglage de l'année a changé, C-0-20) ; le verrou de période
 proposé (accepter ou ignorer, le gel tient sans lui, renvoi à `sec:verrou-periode` s'il existe, sinon au chapitre des
 paramètres — relevé à l'étape 0) ; le décompte déposé en lecture seule ; la suppression d'un brouillon, jamais d'un
 dépôt ; le Lecteur voit sans déposer ; l'empreinte qui peut différer après une mise à jour. Figures par

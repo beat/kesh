@@ -528,7 +528,7 @@ le dépôt, lancé alors, attend (`attendre_une_requete_en_cours`) ; la seconde 
 VAT_RETURN_STALE` (`linesAdded: 1`, `acknowledgeable: true`), non `200`. **Mutation prescrite** : placer une lecture
 ordinaire du décompte avant `lock_for_filing_in_tx` (donc avant le verrou des exercices, rang 3) → ce test rougit.
 
-**AC-10 — Brouillon périmé (C-3a-6).** La comparaison est une **fonction pure**
+**AC-10 — Brouillon périmé (C-3a-6).** *(⚠️ Amendé par C-0-20 : sur `acknowledgeable` et le réglage changé — test (iii) et mutation prescrite compris —, la règle vivante est le bloc « Amendé par C-0-20 » en fin d'AC, qui remplace le texte ci-dessous.)* La comparaison est une **fonction pure**
 `ecarts(&instantane, &lignes_figees, &recalcule, &lignes_recalculees, &EnteteActuel) -> Ecarts`
 (`services/depots_tva.rs`), où `recalcule` et `lignes_recalculees` sont le formulaire recalculé **converti par
 `instantane_du_formulaire` de 84-1** (jamais une seconde conversion ; en-tête passé : celui de l'instantané, l'en-tête
