@@ -1,6 +1,6 @@
 # Story 84-3a — Le dépôt, côté serveur : `…/vat-returns`
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-07, en autonomie, sur `epic/tva-4-depots` (tête 3d8c680f0 : Epics
 81, 82, 88-gels et 83-1a, 83-1b, 83-2a, 83-4a, 83-5a fusionnés ; 83-5b en fiche `ready-for-dev`, non développée).
@@ -149,8 +149,7 @@ Conception finale de la TVA opposable (hors dépôt) : § 0 (principes 5 et 6), 
   `409 VAT_RETURN_ALREADY_FILED`, `details: { existingId, status, revision }` (la correction passe par la réouverture,
   84-4a).
 - **C-3a-6 — Brouillon périmé : accusé explicite, refus seulement sur certitude** *(rédaction d'origine ci-dessous :
-  la règle vivante est celle de l'encadré « Remplacé par C-0-15 » qui la suit ; le refus « sans accusé possible » et
-  `acknowledgeable: false` n'existent plus)*. Au dépôt, Kesh recalcule le
+  la règle vivante est celle de l'encadré « Remplacé par C-0-15 » qui la suit ; le refus « sans accusé possible » n'existe plus, sauf pour le réglage de l'année changé ou disparu, `acknowledgeable: false` — *amendé par C-0-20*)*. Au dépôt, Kesh recalcule le
   formulaire de la période **sur la connexion de la transaction**, après **tous** les verrous de C-3a-11 (la vue de
   lecture de la transaction ne doit s'ouvrir qu'après eux, AC-9), et le compare à
   l'instantané (chiffres, lignes par taux, ensemble des lignes comptées et de leurs valeurs) et à l'en-tête figé (UID,
@@ -163,10 +162,12 @@ Conception finale de la TVA opposable (hors dépôt) : § 0 (principes 5 et 6), 
   (§ 0.4). Alternative : refus systématique ; écartée par la consigne « signaler, jamais bloquer, sauf certitude ».
   *(Remplacé par C-0-15 / harmonisation de l'epic, arbitrage A5 : le brouillon périmé se dépose **toujours** avec
   accusé. Règle vivante : tout écart — chiffres, lignes, en-tête, réglage changé ou disparu, recalcul qui refuse — rend
-  `409 VAT_RETURN_STALE` avec `acknowledgeable: true` (le champ reste au contrat, toujours vrai) ; `settingsChanged`
-  et `reason` restent informatifs ; avec `acknowledgeStale: true`, le dépôt se fait sur l'instantané,
+  `409 VAT_RETURN_STALE` avec `acknowledgeable: true` (le champ reste au contrat, toujours vrai — *amendé par C-0-20 : faux pour `settings_changed`*) ; `settingsChanged`
+  et `reason` restent informatifs (*amendé par C-0-20 : plus pour `settings_changed`*) ; avec `acknowledgeStale: true`, le dépôt se fait sur l'instantané,
   `staleAcknowledged: true`, audit `stale_acknowledged`/`stale`. Seuls refus de certitude au dépôt : version optimiste
-  périmée, décompte qui n'est plus un brouillon, période déjà déposée.)*
+  périmée, décompte qui n'est plus un brouillon, période déjà déposée — *amendé par C-0-20 : plus le réglage de l'année changé ou disparu, quatrième refus de certitude*.)* *(**Amendé par C-0-20**, revue de code P1 : le
+  réglage de l'année changé ou disparu redevient un refus de certitude, `acknowledgeable: false`, `reason: { code:
+  "settings_changed" }` ; règle vivante à l'AC-10.)*
 - **C-3a-7 — `filed_at` est l'instant du geste** (horloge de l'application, `maintenant()`), non une date saisie : le
   geste dit « j'ai déposé », la quittance du portail (pièce de 84-6a) dit quand. Alternative : date saisie ; écartée
   (aucune source, et rien ne la contrôle). Réversible (champ facultatif ajoutable).
@@ -526,7 +527,7 @@ le dépôt, lancé alors, attend (`attendre_une_requete_en_cours`) ; la seconde 
 VAT_RETURN_STALE` (`linesAdded: 1`, `acknowledgeable: true`), non `200`. **Mutation prescrite** : placer une lecture
 ordinaire du décompte avant `lock_for_filing_in_tx` (donc avant le verrou des exercices, rang 3) → ce test rougit.
 
-**AC-10 — Brouillon périmé (C-3a-6).** La comparaison est une **fonction pure**
+**AC-10 — Brouillon périmé (C-3a-6).** *(⚠️ Amendé par C-0-20 : sur `acknowledgeable` et le réglage changé — test (iii) et mutation prescrite compris —, la règle vivante est le bloc « Amendé par C-0-20 » en fin d'AC, qui remplace le texte ci-dessous.)* La comparaison est une **fonction pure**
 `ecarts(&instantane, &lignes_figees, &recalcule, &lignes_recalculees, &EnteteActuel) -> Ecarts`
 (`services/depots_tva.rs`), où `recalcule` et `lignes_recalculees` sont le formulaire recalculé **converti par
 `instantane_du_formulaire` de 84-1** (jamais une seconde conversion ; en-tête passé : celui de l'instantané, l'en-tête
@@ -544,12 +545,12 @@ acknowledgeable }`. **Ordre** *(validation P1)* : le réglage de l'année est lu
 aucun recalcul (une périodicité changée peut ne plus connaître le numéro de la période). Sinon le recalcul, appliqué à l'arrondi de l'instantané
 (`avec_arrondi`, C-3a-9). Si le recalcul refuse (`409 VAT_FORM_UNAVAILABLE` ou `404 VAT_PERIOD_NOT_FOUND`),
 `details.reason` reprend son code et son motif, `figures` vide ; ces refus ne remontent **jamais** tels quels du
-dépôt. *(Harmonisation de l'epic, C-0-15, arbitrage A5 :)* **`acknowledgeable` est toujours `true`** — le champ reste
-au contrat ; `settingsChanged` et `reason` sont **informatifs** et ne rendent jamais le décompte inaccusable. Avec
-`acknowledgeStale: true`, tout écart — réglage changé ou disparu et recalcul qui refuse compris — se dépose sur
+dépôt. *(Harmonisation de l'epic, C-0-15, arbitrage A5 :)* **`acknowledgeable` est toujours `true`** *(amendé par C-0-20 : faux pour `settings_changed`, voir plus bas)* — le champ reste
+au contrat ; `settingsChanged` et `reason` sont **informatifs** et ne rendent jamais le décompte inaccusable *(amendé par C-0-20 : sauf `settings_changed`, voir l'encadré « Amendé par C-0-20 » plus bas)*. Avec
+`acknowledgeStale: true`, tout écart — recalcul qui refuse compris *(amendé par C-0-20 : mais non le réglage changé ou disparu)* — se dépose sur
 l'instantané, `staleAcknowledged: true`, et l'audit porte `stale_acknowledged: true` et les écarts (`stale`). Les
 seuls refus de certitude du dépôt restent la version optimiste périmée, le décompte qui n'est plus un brouillon et la
-période déjà déposée (AC-9). Aucun écart : `acknowledgeStale` est sans effet (`staleAcknowledged: false`). *(Validation P2 : l'`ecart_des_chiffres` publique de la rédaction d'origine est retirée au profit de
+période déjà déposée (AC-9) *(amendé par C-0-20 : et le réglage de l'année changé ou disparu)*. Aucun écart : `acknowledgeStale` est sans effet (`staleAcknowledged: false`). *(Validation P2 : l'`ecart_des_chiffres` publique de la rédaction d'origine est retirée au profit de
 `delta_entre_instantanes` de 84-4a ; 84-4a et 84-5 n'ont rien à reprendre d'ici.)*
 Tests unitaires (sans base) : chaque nature d'écart seule ; une ligne au même montant mais au code changé
 (`linesChanged`) ; une ligne au montant changé de 0,0001 ; aucun écart ; plus de vingt lignes (troncature, comptes
@@ -557,16 +558,33 @@ exacts). Tests e2e : (i) écriture comptée modifiée après la création → `4
 (`acknowledgeable: true`, `linesChanged: 1`, chiffre 200 listé) ; avec accusé → `200`, `xmlSha256` = celui de
 l'instantané (non du grand livre), audit à `stale_acknowledged: true` ; (ii) écriture codée neuve datée de la période
 → `linesAdded: 1` ; (iii) réglage de l'année passé en TDFN (périodicité semestrielle, la période 3 n'existant plus)
-après la création → `409 VAT_RETURN_STALE` `acknowledgeable: true`, `settingsChanged: true` — jamais
+après la création → `409 VAT_RETURN_STALE` `acknowledgeable: true` (*amendé par C-0-20 : `acknowledgeable: false`, voir le bloc ci-dessous*), `settingsChanged: true` — jamais
 `404 VAT_PERIOD_NOT_FOUND` —, puis, avec accusé, `200`, `staleAcknowledged: true`, `xmlSha256` = celui de
-l'instantané, audit à `stale_acknowledged: true` et `stale.settings_changed: true` ; de même l'année de réglage
-supprimée après la création (aucune période déposée) → `409` accusable, `settingsChanged: true`, jamais `409
-VAT_FORM_UNAVAILABLE` `year_not_set` tel quel, puis `200` avec accusé ; (iv) nom de la société changé seul →
+l'instantané, audit à `stale_acknowledged: true` et `stale.settings_changed: true` *(amendé par C-0-20 : ce « avec accusé, `200` » est remplacé par le test (iii) amendé plus bas — `409` non accusable, rien d'écrit)* ; de même l'année de réglage
+supprimée après la création (aucune période déposée) → `409` *(amendé par C-0-20 : non accusable, `acknowledgeable: false`)*, `settingsChanged: true`, jamais `409
+VAT_FORM_UNAVAILABLE` `year_not_set` tel quel, *(amendé par C-0-20 : `200` seulement après rétablissement du réglage, non « avec accusé »)* ; (iv) nom de la société changé seul →
 `header.organisationName: true`, accusé requis (et, au test unitaire d'`ecarts`, un `EnteteActuel` à l'UID `None` donne `header.uid: true`, un UID identique à l'instantané `false`) ; (v) inscription retirée après la création (réglage inchangé) →
 `409 VAT_RETURN_STALE` `acknowledgeable: true`, `reason` = `VAT_FORM_UNAVAILABLE`, puis `200` avec accusé ; (vi) brouillon créé avec `roundPayableTo5ct` contraire au réglage, rien changé au grand livre
 → dépôt `200` sans accusé, `staleAcknowledged: false`. **Mutation prescrite** : faire rendre `Ecarts` vide par la comparaison → (i) rougit ; ignorer
 `settingsChanged` (le réglage changé n'est plus un écart) → (iii) rougit ; rendre `acknowledgeable: false` quand
 `settingsChanged` ou `reason` → (iii) et (v) rougissent.
+**Amendé par C-0-20** *(revue de code P1, décision de l'orchestrateur ; amende C-0-15 et l'arbitrage A5 pour le seul
+réglage)* — la règle vivante est celle-ci, et elle remplace, dans ce qui précède, « `acknowledgeable` est toujours
+`true` », « `settingsChanged` et `reason` sont informatifs » et « tout écart — réglage changé ou disparu … compris — se
+dépose » : un réglage de l'année **changé ou disparu** depuis le brouillon (méthode, périodicité, mode, année supprimée)
+est un **refus de certitude** : `409 VAT_RETURN_STALE`, `settingsChanged: true`, `reason: { code: "settings_changed" }`
+(C-3a-27), **`acknowledgeable: false`**, message `error-vat-return-stale-settings-changed` ; l'accusé ne le lève pas
+(rien n'est écrit). Tous les autres écarts — grand livre, en-tête, recalcul qui refuse (`reason` =
+`VAT_FORM_UNAVAILABLE`, `VAT_PERIOD_NOT_FOUND`) — restent accusables (`acknowledgeable: true`). Les refus de certitude
+du dépôt sont donc : version optimiste périmée, décompte qui n'est plus un brouillon, période déjà déposée, réglage
+changé ou disparu. **Test (iii) amendé** : réglage changé (TDFN, semestriel) ou année supprimée → `409` non accusable,
+avec et sans accusé, aucune trace ni dépôt ; le réglage rétabli, `200` sans accusé ; de même un **mode** changé seul et
+un réglage changé **avec** un grand livre changé (revue P2, L-3). **Test (v) inchangé** (accusable). **Mutation
+prescrite amendée** : rendre `acknowledgeable: true` quand `settingsChanged` (ou ignorer `settingsChanged`) → (iii)
+rougit. **Appariement des lignes** (C-3a-24, C-3a-28) : d'abord par identifiant de ligne resté le même, puis, dans
+chaque écriture, par rang parmi les lignes restantes ; il est **approximatif** quand un `PUT` réécrit une écriture en
+retirant une de ses lignes (identifiants neufs) : la ligne retirée n'est pas identifiable, et l'écart se lit
+« modifiée » et « retirée » sur les identifiants de rang (revue P2, L-4). Les comptes signalent toujours l'écart.
 
 **AC-11 — Le verrou de période proposé, jamais posé.** `booksLock.current` = `books_locked_through` (lu dans la
 transaction) ; `proposedThrough` = `period_end` du décompte si `current` est nul ou antérieur, **et** si
@@ -633,7 +651,7 @@ construction directe) → corps `VAT_RETURN_NOT_CORRECTABLE` avec `reason: "not_
   consideration, rounding_5ct, computed_amount_due, lines }` (nombre de lignes de l'instantané) ;
 - `vat_return.filed` : `{ year, period, kind, revision, period_start, period_end, xml_sha256, computed_amount_due,
   xml_payable_tax, stale_acknowledged, stale }` (`stale` : les écarts de l'AC-10, **en snake_case comme tout `details` d'audit** — `figures`, `rates`, `lines_added`,
-  `lines_removed`, `lines_changed`, `header`, `settings_changed`, `reason` — ou `null`) ;
+  `lines_removed`, `lines_changed`, `header`, `settings_changed`, `reason` — ou `null` ; *amendé par C-0-20 : un dépôt n'aboutit jamais avec `settings_changed` vrai, la clé est toujours `false` dans `vat_return.filed`*) ;
 - `vat_return.draft_deleted` : `{ year, period, kind, revision, computed_amount_due }`.
 (`computed_amount_due` : C-3a-18 ; aucune clé `amount_due`, colonne `NULL` dans tout l'epic, que seule la story
 « Comptabiliser et payer », hors epic, écrira, C-0-9, C-0-11.)
@@ -656,7 +674,7 @@ trace d'un geste refusé après le verrou (stale, already filed) absente (rollba
 **AC-16 — i18n, quatre locales** (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, bloc `# Story 84-3a`) :
 `error-vat-return-not-found`, `error-vat-return-already-filed`, `error-vat-return-draft-exists`, `error-vat-return-period-not-ended` (variables
 `$year`, `$period`, `$till` en date suisse), `error-vat-return-stale`, `error-vat-return-immutable` (aucune clé
-« non accusable » : le brouillon périmé est toujours accusable, C-0-15, arbitrage A5), et les quatre clés d'audit de l'AC-15. Textes FR : phrases pour l'utilisateur, qui disent
+« non accusable » que `error-vat-return-stale-settings-changed` (réglage changé, C-0-20, C-3a-27) ; le brouillon périmé reste accusable pour les autres écarts, C-0-15, arbitrage A5), et les quatre clés d'audit de l'AC-15. Textes FR : phrases pour l'utilisateur, qui disent
 quoi faire (« Supprimez le brouillon et recréez-le pour reprendre les chiffres du grand livre » ; « Un décompte déposé
 ne se supprime pas ; pour le corriger, rouvrez-le »). Aucun nom de code du jeu suisse dans les textes. Garde des clés :
 chaque clé neuve dans les quatre catalogues (garde existante de `textes_coherents.rs` ou celle des erreurs). Le
@@ -836,7 +854,9 @@ Choix : C-3a-1 à C-3a-22 ci-dessus (à reporter au registre ; C-3a-8 remplacé 
 - **Q-3a-4** — Un brouillon périmé se dépose sur l'instantané avec accusé (C-3a-6) ; un changement de réglage de
   l'année le refuse sans accusé. Convient-il ? Suivi : oui (conception § 0.4 et « signaler, jamais bloquer, sauf
   certitude »). *(Remplacé par C-0-15 / harmonisation de l'epic, arbitrage A5 : le changement de réglage ne refuse
-  plus ; le brouillon périmé se dépose toujours avec accusé, `acknowledgeable` toujours `true`.)*
+  plus ; le brouillon périmé se dépose toujours avec accusé, `acknowledgeable` toujours `true`.)* *(**Amendée par
+  C-0-20**, revue de code P1 : le réglage de l'année changé ou disparu refuse de nouveau le dépôt sans accusé possible
+  (`acknowledgeable: false`) ; un grand livre changé reste accusable. Suivi : C-0-20.)*
 
 ## Dev Agent Record
 
@@ -904,8 +924,23 @@ périmé (dont la vue tardive) ; (3) lecture ordinaire avant `lock_for_filing_in
 `la_vue_du_recalcul_s_ouvre_apres_les_verrous` seul (1/27). Mutation de l'AC-3 non jouée telle quelle : un recalcul
 sur une autre connexion **après** les verrous voit les mêmes lignes ; la vue tardive est tenue par la mutation (3).
 
-**Gates** (au dernier commit de code, chiffres tels qu'ils ont tourné) : voir le rapport `done/dev-3a.md` (reportés
-ci-dessous à la fin).
+**Gates** (chiffres tels qu'ils ont tourné) :
+- `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert, 0 avertissement
+  (`clippy-final2.log`, au commit `9c65bc664`, dernier commit de code Rust).
+- **nextest complète** (place 1, profil ci, base remise à zéro) au commit `9c65bc664` : **8640/8640**, 27 ignorés,
+  aucun rejeu (`final2.log`). Le passage précédent (`final.log`, au commit `308823cd2`) rendait 8631/8640 : les
+  gardes `date_du_jour_garde` (littéral d'heure système dans la garde de source) et les deux gardes de réouverture de
+  `kesh-i18n`, corrigées au commit `9c65bc664`.
+- Gate frontend (`front.sh 3a final`, sur `9c65bc664`) : `check` vert (0 erreur), `lint-i18n-ownership` vert,
+  `build` vert ; `test:unit` rouge (2/8179) sur la garde du § 10 de `api-external.md` (`vat-refusals.test.ts` : les
+  sept codes `VAT_RETURN_*` neufs absents de `AUTRES_CODES_VAT`), corrigé au commit `9866067c6` ; **Vitest complet
+  rejoué** sur `9866067c6` (`vitest-final.log`) : **8179/8179**, 456 fichiers. `sitesTotal` inchangé par cette story
+  (4938, relevé par la garde à la fusion de 84-2).
+- Gates ciblés pendant le développement : `cible3.log` (84/84, `vat_returns_e2e` et `textes_coherents`), `cible1.log`
+  (`services_motif`, `audit_route_registry`, `audit_label_registry`, `vat_xml_e2e`, `vat_return_freezes`, lib
+  `kesh-api` verts).
+- Aucun E2E Playwright : aucune spec touchée ni neuve (l'écran est 84-3b). Aucune capture d'écran : aucun contrôle
+  visible.
 
 ### File List
 
@@ -917,6 +952,7 @@ ci-dessous à la fin).
   services_motif.rs}`, `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, `crates/kesh-i18n/src/loader.rs`,
   `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`,
   `docs/manual/fr/chapitres/administration/securite.tex`, `frontend/src/lib/shared/i18n-keys.test.ts` (fusion de 84-2),
+  `frontend/src/lib/features/journal-entries/vat-refusals.test.ts` (garde du § 10),
   `_bmad-output/implementation-artifacts/epic-84-choix-autonomes.md`.
 
 ## Change Log
@@ -1054,3 +1090,47 @@ ci-dessous à la fin).
   Grep des valeurs : `entete_fige_de_la_societe` (douze occurrences, alignées), `EnteteActuel`, `header.uid`. Hors de cette
   fiche, à reprendre : 84-5 (forme à trois arguments) et la table des interfaces partagées. Statut `ready-for-dev`. Rapport :
   hors dépôt.
+- **2026-12-08 — Développement** (bmad-dev-story, en autonomie) : fusion de 84-2 (deux fois), service `depots_tva`,
+  routes `vat_returns`, delta entre instantanés (kesh-core, C-3a-23), production pure du XML extraite de 83-5b
+  (C-3a-25), lectures `*_on` de `kesh-db` (handlers `Send`), erreurs et i18n quatre locales, audit et registres,
+  ligne 25 de la table des traces, manuel FR et `api-external.md` ; tests e2e (27), unitaires, garde de source ;
+  mutations AC-8, AC-9, AC-10, AC-11, AC-13 jouées. Gates : Dev Agent Record. Statut `review`.
+- **2026-12-09 — Revue de code P1** (passe complète, modèle A) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 10 LOW**. Prémisses
+  vérifiées au code, toutes justes. Corrigés (commit `ee9bbff7d`) :
+  M1 (décision **C-0-20** de l'orchestrateur, amende C-0-15) : un réglage de l'année changé ou disparu depuis le
+  brouillon refuse le dépôt, même accusé — `409 VAT_RETURN_STALE`, `acknowledgeable: false`, `reason: { code:
+  "settings_changed" }`, message `error-vat-return-stale-settings-changed` (quatre locales) ; `Ecarts::acknowledgeable()`
+  seule règle (C-3a-27) ; tests (iii) récrits (refus avec et sans accusé, rien d'écrit, puis réglage rétabli → `200`
+  sans accusé) et unitaire ; manuel (« Le réglage TVA de l'année a changé ») et `api-external.md` (§ des dépôts et
+  tableau des codes) alignés. Cette décision remplace, pour le réglage, la règle de l'harmonisation (AC-10 (iii),
+  mutation « `acknowledgeable: false` quand `settingsChanged` » désormais attendue).
+  M2 : tests par la route de `409 VAT_XML_FORM_NOT_FILEABLE` et `422 VAT_XML_REJECTED` à la création, corps égaux à
+  ceux de `GET …/xml`, aucune ligne ni trace.
+  LOW : L1 appariement des lignes par identifiant resté le même puis par rang (C-3a-28, test unitaire) ; L2
+  commentaires du rejeu (moyen, non défense : cycle réel) dans la route et au point (vi) du registre ; L3 oracles des
+  deux tests de concurrence précisés dans leurs doc-comments ; L4 aucun identifiant `0` (Internal journalisé, ou
+  l'identifiant remplacé) ; L5 année du corps bornée par `annee_du_chemin` (cas ajouté) ; L6 `delete_draft_in_tx` rend
+  le brouillon supprimé (kesh-db), la route ne verrouille plus deux fois ; L7 une version d'une autre périodicité ne se
+  range sous aucune période de `GET /?year=` (assertion ajoutée) ; L8 détail rendu depuis l'enregistrement lu dans la
+  transaction (`detail_de_l_enregistrement`) ; L9 sans changement (écart déjà écrit au Dev Agent Record) ; L10 test
+  unitaire de `demeler_refus` sur un refus non démêlé. Rejeté : aucun. Renvoyé en issue : aucun (la remarque hors
+  périmètre de L2, les autres écrivains en concurrence d'un dépôt, est proposée en texte d'issue au rapport).
+  Gates (au commit `ee9bbff7d`) : fmt vert ; clippy workspace `-D warnings` vert, 0 avertissement ; **nextest
+  complète 8645/8645**, 27 ignorés (`kesh-db` touché) ; `front.sh 3a review-p1` : check (0 erreur), lint-i18n-ownership,
+  test:unit **8179/8179** (456 fichiers), build — tous verts.
+- **2026-12-09 — Revue de code P2** (passe ciblée sur la remédiation P1, modèle A) : **0 CRITICAL, 0 HIGH, 2 MEDIUM,
+  5 LOW** ; aucun défaut dans le code de production remédié. Corrigés (commit `28a72b874`, aucun changement de
+  comportement) : M1 — la fiche amendée pour C-0-20 (AC-10 : règle vivante, tests (iii) et mutation prescrite amendés,
+  (v) inchangé ; C-3a-6 et Q-3a-4 annotés « amendé par C-0-20 ») ; forme objet `reason: { code }` acceptée par
+  l'orchestrateur. L-1 doc-comment d'`Ecarts.reason` ; L-3 test e2e d'un mode changé seul puis d'un réglage changé avec
+  un grand livre changé (refus non accusables) ; L-4 l'appariement par rang dit approximatif après un `PUT` qui retire
+  une ligne (AC-10 et doc-comment d'`apparier`) ; L-5 nouvelle signature de `delete_draft_in_tx` annotée à la fiche
+  84-1 (table des fonctions). L-2 : sans correctif (journal de fmt désormais écrit, `fmt-p2.log` ; clippy rejoué après
+  le commit). M2 (fiches 84-3b et 84-5) : à l'orchestrateur. Gates (au commit `28a72b874`) : `cargo fmt --check` vert
+  (`fmt-p2.log`) ; clippy workspace `-D warnings` vert, 0 avertissement (`clippy-p2.log`, après le commit) ; nextest
+  ciblée (`binary(vat_returns_e2e)` et tests `depots_tva` de la lib) **48/48** (`review-p2.log`) ; aucun fichier
+  `kesh-db` ni `.ftl` touché.
+- 2026-12-09 — **Validation ciblée C-0-20** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `84f267a90` (propagation de C-0-20 aux fiches 84-3b, 84-5 et à la marque en tête d'AC-10). **Décompte : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW.** MEDIUM remédié : la section « Textes FR » disait qu'aucune clé « non accusable » n'existait ; elle nomme désormais `error-vat-return-stale-settings-changed` (C-0-20, C-3a-27). Vérifié sans écart : l'amendement de C-3a-6 et le bloc « Amendé par C-0-20 » d'AC-10 contre `depots_tva.rs` (`settings_changed`, `Ecarts::acknowledgeable`, `vat_returns.rs`) et `errors.rs` (clé livrée) ; C-3a-27 contre le code livré. Axes non exercés : pas de compilation, pas de test, pas de grep des `.ftl`. Statut inchangé.
+- 2026-12-09 — **Validation ciblée C-0-20 (2)** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `c4e384c35`. **Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW.** LOW remédié : deux formules vivantes de C-3a-6 (« toujours vrai », « informatifs ») sans marque d'amendement, et la clé d'audit `stale.settings_changed` de l'AC-15 devenue inatteignable à vrai, annotées « amendé par C-0-20 ». Vérifié sans écart : la section « Textes FR » amendée, le bloc d'AC-10, C-3a-27 contre `depots_tva.rs` (`reglage_change`, `Ecarts::acknowledgeable`) et `errors.rs`. Axes non exercés : pas de compilation, pas de test. Statut inchangé.
+- 2026-12-09 — **Validation ciblée C-0-20 (3)** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `22f64e48b`. **Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW.** LOW remédiés : la formule d'en-tête de C-3a-6 (« le refus sans accusé possible et `acknowledgeable: false` n'existent plus »), redevenue fausse depuis C-0-20, corrigée et marquée ; deux formules de la règle d'AC-10 (« `acknowledgeable` est toujours `true` », test (iii) « `acknowledgeable: true` »), non marquées, annotées « amendé par C-0-20 » (la règle vivante restait écrite plus bas, sans renvoi). Vérifié sans écart : la clé `error-vat-return-stale-settings-changed` (fr-CH, de, it, en) et le cas `settings_changed` contre `depots_tva.rs` et `errors.rs` ; grep des formules périmées (`toujours accusable`, `toujours possible`, `toujours \`true\``, `même case, même bouton`, `acknowledgeable: true`, `n'est pas lu`, `accusable`) dans les cinq fiches : les copies restantes sont des historiques datés ou portent la marque. Axes non exercés : pas de compilation, pas de test. Statut inchangé.
+- 2026-12-09 — **Validation ciblée C-0-20 (4)** (passe ciblée, modèle C) : contexte frais, une lentille, braquée sur la remédiation de l'orchestrateur `40fd02d43`. **Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW.** LOW remédié : le test (iii) de l'AC-10 (« avec accusé, `200` », année supprimée « accusable ») et trois formules de la règle (« ne rendent jamais le décompte inaccusable », « tout écart — réglage changé ou disparu compris — se dépose », « seuls refus de certitude ») restaient non marquées à côté de l'encadré « Amendé par C-0-20 » ; marquées « amendé par C-0-20 » sans réécriture. Vérifié sans écart : la locale du `message` (instance, `init_error_i18n`, `main.rs:360`, `errors.rs:28` et `:81`), `settings_changed` et `acknowledgeable()` contre `depots_tva.rs`, la clé `error-vat-return-stale-settings-changed` des quatre locales, le grep des formules périmées dans les cinq fiches. Axes non exercés : aucune compilation ni test (consigne).

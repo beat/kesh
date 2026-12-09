@@ -1127,10 +1127,12 @@ pub enum AppError {
         till: chrono::NaiveDate,
     },
 
-    /// Story 84-3a (AC-10, C-0-15) — le brouillon diffère du grand livre (ou du
-    /// réglage de l'année) : `409 VAT_RETURN_STALE`, `details` = les écarts et
-    /// `acknowledgeable: true` (toujours). Le dépôt se fait avec
-    /// `acknowledgeStale: true`.
+    /// Story 84-3a (AC-10, C-0-15 amendé par C-0-20) — le brouillon diffère du
+    /// grand livre ou du réglage de l'année : `409 VAT_RETURN_STALE`, `details` =
+    /// les écarts et `acknowledgeable` — vrai si seul le grand livre a changé (le
+    /// dépôt se fait alors avec `acknowledgeStale: true`), faux si le réglage de
+    /// l'année a changé ou disparu (`reason.code` `settings_changed`, refus de
+    /// certitude).
     #[error("Brouillon de décompte périmé")]
     VatReturnStale(Box<crate::services::depots_tva::Ecarts>),
 
@@ -5296,16 +5298,19 @@ impl IntoResponse for AppError {
             AppError::VatReturnStale(ecarts) => {
                 let mut details =
                     serde_json::to_value(&*ecarts).unwrap_or_else(|_| serde_json::json!({}));
-                details["acknowledgeable"] = serde_json::json!(true);
-                coded_response(
-                    StatusCode::CONFLICT,
-                    "VAT_RETURN_STALE",
+                details["acknowledgeable"] = serde_json::json!(ecarts.acknowledgeable());
+                let message = if ecarts.acknowledgeable() {
                     t(
                         "error-vat-return-stale",
                         "Vos livres ont changé depuis le brouillon : vérifiez les écarts, puis enregistrez le dépôt avec l’accusé, ou supprimez le brouillon et recréez-le pour reprendre les chiffres du grand livre.",
-                    ),
-                    details,
-                )
+                    )
+                } else {
+                    t(
+                        "error-vat-return-stale-settings-changed",
+                        "Le réglage TVA de l’année a changé depuis le brouillon : rétablissez-le avant de déposer, ou supprimez le brouillon et recréez-le selon le réglage actuel.",
+                    )
+                };
+                coded_response(StatusCode::CONFLICT, "VAT_RETURN_STALE", message, details)
             }
             AppError::VatReturnImmutable { status } => coded_response(
                 StatusCode::CONFLICT,

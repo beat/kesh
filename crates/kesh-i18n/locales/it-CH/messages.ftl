@@ -5895,3 +5895,5 @@ vat-return-notice-annual-reconciliation-filed = La concordanza annuale { $year }
 vat-return-notice-prescription-likely = Il periodo fiscale { $year } è terminato da più di cinque anni: il credito è probabilmente prescritto dal { $date } (art. 42 cpv. 1 LIVA), salvo interruzione.
 vat-return-notice-prescription-absolute = Il periodo fiscale { $year } è terminato da più di dieci anni: prescrizione assoluta dal { $date } (art. 42 cpv. 6 LIVA).
 audit-log-action-vat-return-reopened = Rendiconto IVA riaperto
+# Story 84-3a — revisione del codice P1 (C-0-20)
+error-vat-return-stale-settings-changed = L'impostazione IVA dell'anno è cambiata dopo la bozza: ripristinatela prima del deposito, oppure eliminate la bozza e ricreatela secondo l'impostazione attuale.

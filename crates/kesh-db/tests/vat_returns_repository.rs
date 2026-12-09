@@ -836,7 +836,8 @@ async fn une_autre_societe_ne_voit_ni_ne_change_rien(pool: MySqlPool) {
         brouillon_a.id,
         brouillon_a.version
     )
-    .await));
+    .await
+    .map(|_| ())));
     assert!(nf(vr::mark_filed_in_tx(
         &mut tx,
         b,

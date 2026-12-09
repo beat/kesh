@@ -442,3 +442,62 @@ fn les_cles_des_notices_et_le_delta_pour_l_audit() {
     }
     assert!(v.get("taxDue").is_none(), "snake_case seulement");
 }
+
+// --- Revue de code P1 ---------------------------------------------------------
+
+/// L1 : de deux lignes codées d'une écriture, la première est retirée (la seconde
+/// garde son identifiant) : « retirée » une fois, avec l'identifiant de la ligne
+/// retirée, et rien de modifié.
+#[test]
+fn la_premiere_de_deux_lignes_retiree_s_apparie_par_identifiant() {
+    let i = instantane(dec!(81));
+    let premiere = ligne(1, 10, Some(CHIFFRE_CONTRE_PRESTATIONS), dec!(1000));
+    let seconde = ligne(1, 11, Some(CHIFFRE_IMPOT_DU), dec!(81));
+    let e = ecarts(
+        &i,
+        &[premiere, seconde.clone()],
+        &i,
+        &[seconde],
+        &actuel_identique(&i),
+    );
+    assert_eq!(
+        (e.lines_added, e.lines_removed, e.lines_changed),
+        (0, 1, 0),
+        "{e:?}"
+    );
+    assert_eq!(e.line_ids.removed, vec![10]);
+}
+
+/// C-0-20 : un réglage changé rend le brouillon périmé non accusable ; un grand
+/// livre changé reste accusable.
+#[test]
+fn seul_le_grand_livre_change_est_accusable() {
+    let i = instantane(dec!(81));
+    let raison = serde_json::json!({ "code": "settings_changed" });
+    assert!(
+        !Ecarts::sans_recalcul(&i, &i.header.organisation_name, true, Some(raison))
+            .acknowledgeable()
+    );
+    let r = instantane(dec!(82));
+    assert!(ecarts(&i, &[], &r, &[], &actuel_identique(&i)).acknowledgeable());
+    let raison = serde_json::json!({ "code": "VAT_FORM_UNAVAILABLE" });
+    assert!(Ecarts::sans_recalcul(&i, "Autre", false, Some(raison)).acknowledgeable());
+}
+
+/// L10 : un refus de 84-1 que cette story ne démêle pas garde le bras générique.
+#[test]
+fn un_refus_non_demele_garde_le_bras_generique() {
+    use kesh_core::accounting::vat_returns::RefusDecompte;
+    assert!(matches!(
+        demeler_refus(RefusDecompte::GenreIncompatible),
+        AppError::Database(DbError::VatReturnRefused(RefusDecompte::GenreIncompatible))
+    ));
+    assert!(matches!(
+        demeler_refus(RefusDecompte::PeriodeDifferente),
+        AppError::Database(DbError::VatReturnRefused(RefusDecompte::PeriodeDifferente))
+    ));
+    assert!(matches!(
+        demeler_refus(RefusDecompte::BrouillonExistant { existing_id: 7 }),
+        AppError::VatReturnDraftExists { existing_id: 7 }
+    ));
+}

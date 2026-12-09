@@ -5894,3 +5894,5 @@ vat-return-notice-annual-reconciliation-filed = Die Jahresabstimmung { $year } i
 vat-return-notice-prescription-likely = Die Steuerperiode { $year } ist seit mehr als fünf Jahren abgelaufen: Die Forderung ist wahrscheinlich seit dem { $date } verjährt (Art. 42 Abs. 1 MWSTG), ausser bei Unterbrechung.
 vat-return-notice-prescription-absolute = Die Steuerperiode { $year } ist seit mehr als zehn Jahren abgelaufen: absolute Verjährung seit dem { $date } (Art. 42 Abs. 6 MWSTG).
 audit-log-action-vat-return-reopened = MWST-Abrechnung wieder geöffnet
+# Story 84-3a — Code-Review P1 (C-0-20)
+error-vat-return-stale-settings-changed = Die MWST-Einstellung des Jahres hat sich seit dem Entwurf geändert: Stellen Sie sie vor der Einreichung wieder her, oder löschen Sie den Entwurf und erstellen Sie ihn nach der aktuellen Einstellung neu.

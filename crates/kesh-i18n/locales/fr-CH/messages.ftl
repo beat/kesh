@@ -5992,3 +5992,5 @@ vat-return-notice-annual-reconciliation-filed = La concordance annuelle { $year 
 vat-return-notice-prescription-likely = La période fiscale { $year } est finie depuis plus de cinq ans : la créance est probablement prescrite depuis le { $date } (art. 42 al. 1 LTVA), sauf interruption.
 vat-return-notice-prescription-absolute = La période fiscale { $year } est finie depuis plus de dix ans : prescription absolue depuis le { $date } (art. 42 al. 6 LTVA).
 audit-log-action-vat-return-reopened = Décompte TVA rouvert
+# Story 84-3a — revue de code P1 (C-0-20)
+error-vat-return-stale-settings-changed = Le réglage TVA de l’année a changé depuis le brouillon : rétablissez-le avant de déposer, ou supprimez le brouillon et recréez-le selon le réglage actuel.

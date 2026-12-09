@@ -5900,3 +5900,5 @@ vat-return-notice-annual-reconciliation-filed = The { $year } annual reconciliat
 vat-return-notice-prescription-likely = The { $year } tax period ended more than five years ago: the claim is probably time-barred since { $date } (art. 42 para. 1 VAT Act), unless interrupted.
 vat-return-notice-prescription-absolute = The { $year } tax period ended more than ten years ago: absolutely time-barred since { $date } (art. 42 para. 6 VAT Act).
 audit-log-action-vat-return-reopened = VAT return reopened
+# Story 84-3a — code review P1 (C-0-20)
+error-vat-return-stale-settings-changed = The VAT setting of the year has changed since the draft: restore it before filing, or delete the draft and create it again under the current setting.

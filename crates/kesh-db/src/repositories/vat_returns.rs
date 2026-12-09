@@ -382,13 +382,14 @@ pub async fn create_draft_in_tx(
 /// non-brouillon rend [`RefusDecompte::Immuable`] ; une version périmée,
 /// `OptimisticLockConflict`. Les lignes sont supprimées **avant** la ligne (FK
 /// `RESTRICT`, C-1-9) ; un brouillon qui porte une pièce est refusé par la FK
-/// (`ForeignKeyViolation`).
+/// (`ForeignKeyViolation`). Rend le brouillon supprimé, tel que lu sous verrou
+/// (l'audit de l'appelant le lit sans second verrou, Story 84-3a, revue P1 L6).
 pub async fn delete_draft_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     id: i64,
     expected_version: i32,
-) -> Result<(), DbError> {
+) -> Result<VatReturnRecord, DbError> {
     let v = lock_for_update_in_tx(tx, company_id, id).await?;
     let status = v.status()?;
     if !status.est_supprimable() {
@@ -415,7 +416,7 @@ pub async fn delete_draft_in_tx(
             "vat_returns {id} : brouillon verrouillé non supprimé"
         )));
     }
-    Ok(())
+    Ok(v)
 }
 
 /// Verrouille un brouillon pour son dépôt : rangs 1 à 5 (sentinelle,

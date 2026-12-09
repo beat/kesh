@@ -177,9 +177,11 @@
 //!   `vat_returns::create_correction` — mêmes verrous que le dépôt, rangs 1, 2
 //!   et 4 de C-0-13 ;
 //!   Story 84-3a : + 1, `vat_returns::file_vat_return`, enveloppe
-//!   `AppError` `retry_app_on_deadlock`, opération `vat_returns::file` — une
-//!   défense : le dépôt prend ses verrous dans l'ordre unique de C-0-13, un ordre
-//!   rompu par une story voisine formerait un cycle avec le `PUT` d'une écriture ;
+//!   `AppError` `retry_app_on_deadlock`, opération `vat_returns::file` — un moyen,
+//!   non une défense : un écrivain du journal tient l'exercice puis prend le verrou
+//!   partagé de la clé étrangère sur `companies`, le dépôt tient la sentinelle de
+//!   société puis attend l'exercice, cycle réel tenu par
+//!   `depot_et_creation_concurrents_aboutissent_tous_deux` (`vat_returns_e2e.rs`) ;
 //!   Story 89-1, unie par la fusion de la v0.25.0 : + 2,`payment_batches::release_payment_batch_item` et
 //!   `payment_batches::cancel_payment_batch_declared`, enveloppe `DbError`,
 //!   opérations `payment_batches::release` et `payment_batches::cancel_declared`,

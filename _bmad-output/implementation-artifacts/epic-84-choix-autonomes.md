@@ -284,6 +284,14 @@ produit sont écrites à part, et le développement suit la proposition de la co
 - **C-3a-26** (84-3a, développement) — `VAT_RETURN_NOT_CORRECTABLE` est déclaré ici (`AppError::VatReturnNotCorrectable`,
   clé `error-vat-return-not-correctable`, quatre locales) pour le démêlage du dépôt (AC-14) ; 84-4a le réemploie à la
   création d'un rectificatif.
+- **C-3a-27** (84-3a, revue de code P1, application de C-0-20) — Le refus de certitude d'un réglage changé ou disparu
+  garde le code `VAT_RETURN_STALE` et la forme des écarts ; `reason` y vaut l'objet `{ "code": "settings_changed" }`
+  (même forme que les autres raisons, `{ code, reason? }`), `acknowledgeable: false`, message propre
+  (`error-vat-return-stale-settings-changed`, quatre locales). `Ecarts::acknowledgeable()` en est la seule règle.
+  Alternative écartée : `reason` en chaîne nue (deux formes pour un même champ). Réversible.
+- **C-3a-28** (84-3a, revue de code P1, L1) — L'appariement des lignes du brouillon périmé (C-3a-24) passe d'abord par
+  l'identifiant de ligne resté le même, puis, pour les lignes restantes de chaque écriture, par leur rang : une ligne
+  retirée d'une écriture qui en garde d'autres est « retirée » sous son propre identifiant.
 
 **84-3b — dépôt, écran** (`84-3b-depot-ecran.md`)
 
@@ -529,6 +537,15 @@ Fixés à l'harmonisation des neuf fiches (table des interfaces partagées du 20
   83-5b** (`c66827d75`, fusion `17277f491`), avant la fin de l'Epic 83 : 84-3a réemploie la production du XML de
   83-5b, et toutes les stories suivantes dépendent de 84-3a. La reprise de fin d'Epic 83 (83-6) se fera comme prévu,
   avant les gates de fin d'epic. Gates de la fusion : nextest 8561/8561, frontend vert (Vitest 8166).
+
+- **C-0-20** (orchestrateur, revue de code P1 de 84-3a, M1 ; amende C-0-15) — Le dépôt accusé d'un brouillon périmé
+  reste possible quand **le grand livre** a changé ; il est **refusé** (refus de certitude, non accusable) quand **le
+  réglage de l'année** a changé depuis le brouillon (méthode, périodicité, mode, ou année supprimée) : la période de
+  l'instantané n'existe plus dans le réglage courant, et le dépôt rendrait l'année « déposée » (`VAT_YEAR_FILED`) sur
+  un réglage qu'on ne pourrait plus rétablir. L'utilisateur rétablit le réglage (permis tant que rien n'est déposé),
+  puis dépose ; s'il a déjà envoyé le fichier au portail avec l'ancien réglage, c'est ce réglage qui est le bon.
+  Refus `409 VAT_RETURN_STALE` avec `reason: settings_changed` et `acknowledgeable: false`. 84-3b, 84-4a, 84-5
+  s'alignent.
 
 ## Questions produit
 
