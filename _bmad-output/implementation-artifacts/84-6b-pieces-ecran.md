@@ -739,3 +739,28 @@ Modifiés :
     les autres modifications sont faites à l'outil d'édition.
   - Gates : voir le Dev Agent Record (Vitest ciblé, `npm run check`, lint i18n, mutations ; front.sh,
     E2E et captures en attente de `cible-libre-6b` et de la fusion de 84-6a).
+- 2026-12-09 — **Revue de code P1** (passe complète, modèle A, lecture seule ; rapport `84-6b-review-p1.md`) :
+  0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW. Corrigés en un lot (commit `3b8c0987f`), sans compiler :
+  - **L1** — message de taille contradictoire entre 10,00 et 10,49 Mo décimaux : la borne se dit en Mio
+    et en octets exacts (`vat-returns-documents-too-large` : « dépasse la taille maximale de { $mib } Mio
+    ({ $max } octets) », mêmes variables dans les quatre locales). Test : fichier de 10 486 000 octets,
+    le message ne contient plus « 10,5 Mo ».
+  - **L2** — commentaire de `VatFilingSection.svelte` (version passée « sans geste d'écriture ») amendé :
+    seules ses pièces s'y joignent (D-6b-1).
+  - **L3** — le nom accessible de la zone de dépôt dit le fichier choisi
+    (`vat-returns-documents-file-chosen`). Test : `aria-label` avant et après le choix.
+  - **L4** — bouton *Réessayer* (`vat-returns-documents-retry`) sur l'erreur de lecture ; le formulaire
+    d'ajout ne paraît qu'une fois la liste lue. Test : erreur → pas de formulaire → *Réessayer* → liste
+    et formulaire ; le test du `returnId` changé en vol attend le formulaire du nouveau décompte.
+  - **L5** — `VAT_DOCUMENT_ALREADY_ATTACHED` sans `details.existingKind` textuel : repli sur le message du
+    serveur. Test dans `vat-return-documents.test.ts`.
+  - **L6** — garde de la borne rouge jusqu'à la fusion de 84-6a : laissée (échec voulu, C-6b-11), à
+    rejouer à l'intégration avec les gardes i18n.
+  - i18n : `sitesTotal` 5201 → **5203**, relevé par la garde (« expected 5203 to be 5201 ») ; 31 clés
+    `vat-returns-documents-*` par locale.
+  - Gates du lot (sans cargo) : Vitest vat-returns + shared + vat-form (`vitest-p1.log`) : 1049 passés,
+    2 rouges sur 1051 avant le recompte de `sitesTotal` ; après (`vitest-p1b.log` : gardes i18n, règles,
+    panneau) : 132 passés, 1 rouge sur 133, la garde L6 seule ; `npm run check` : 0 erreur. Les tests de
+    L1, L3, L4, L5 assertent la forme neuve et rougiraient sans leur correctif. Grep de « 10,5 Mo » dans
+    l'écran : seule la colonne de taille d'une pièce de 10 500 000 octets (test AC-3), juste.
+  - Une passe ciblée sur ce lot reste à faire (le correctif touche la production).
