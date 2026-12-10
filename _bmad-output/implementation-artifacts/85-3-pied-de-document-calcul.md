@@ -139,7 +139,7 @@ centime des pièces émises**.
    appelants calculent la part exacte autrement (ici `net_code × taux / 100` ; 88-3a `brut_code × tva_gross ÷ B` ;
    86-4a un prorata de HT par (compte, code) ; multiplier avant de diviser, en `Decimal`) ; chaque part est **tronquée
    au centime** (vers zéro) ; **contrat sur `total`** : `|total − Σ parts exactes| < 0,01` (ici `total` est la TVA du
-   taux arrondie, à au plus un demi-centime de `net × taux / 100` ; pour 88-3a et 86-4a il lui est égal), sinon
+   taux arrondie, à au plus un demi-centime de `net × taux / 100` ; pour 88-3a et 86-4a il lui est égal, à la précision de `Decimal` près), sinon
    `Err(RepartitionIncoherente)` ; l'écart `total − Σ parts tronquées` s'exprime en centimes entiers ; son signe *s* (celui de l'écart, non
    celui de `total` : des parts de signes mêlés peuvent donner un écart de signe contraire à `total`, ou un `total` nul
    et un écart non nul — ex. 1,010 ; −0,009 ; −0,009 ; 0,008 pour un `total` de 1,00 : tronquées, 1,01 ; 0 ; 0 ; 0, écart
@@ -152,7 +152,7 @@ centime des pièces émises**.
    (`K: Ord`) ; une part exacte nulle ne reçoit rien ; le résultat garde l'ordre d'entrée. La clé d'un code est un
    type `CleCode(Option<i64>)` dont l'ordre place `None` en dernier (l'ordre de `Option` met `None` en premier : un
    `K = Option<i64>` brut renverserait le départage décidé ici) ; la clé d'un compte est `i64` ; une clé (compte,
-   code) est le couple. Tests : Σ exacte = `total` (propriété, générateur d'AC-2), chaque part dans [tronquée,
+   code) est le couple. Tests : Σ des parts rendues = `total` et |`total` − Σ parts exactes| < 0,01 (propriété, générateur d'AC-2 ; en `per_rate` la TVA du taux est arrondie, Σ exacte ≠ `total` en général), chaque part dans [tronquée,
    tronquée + 0,01] si *s* est positif, dans [tronquée − 0,01, tronquée] s'il est négatif, départage par clé et `None` en dernier, les quatre codes de 0,05 à 10 %, une clé composée,
    l'exemple à signes mêlés ci-dessus (écart de signe contraire à `total`), un `total` nul à écart non nul, un code seul dont la TVA du taux est arrondie vers le haut (net 0,20 à 8,1 % :
    écart d'un centime pour *p* = 1, rendu `Ok` à 0,02), `Err` si l'écart dépasse *p* centimes, et `Err` si
@@ -312,7 +312,7 @@ centime des pièces émises**.
   de l'écart donné à un seul code), taux 0, arrondi à 5 centimes positif et négatif, au moins une ligne à
   demi-centime (`line_total` à quatre décimales, M7)).
 - Propriété `per_line_identique_a_l_ancien_calcul` (AC-2, oracle figé), cas `per_rate` chiffrés (AC-3), répartition par code
-  (AC-4 : somme exacte, départage), branche `gross` refusée (AC-5).
+  (AC-4 : somme des parts rendues = TVA du taux, départage), branche `gross` refusée (AC-5).
 - Fonction de répartition générique (AC-4) : propriétés, départage par clé et `None` en dernier, clé composée,
   refus `RepartitionIncoherente`, écart du code à l'attendu en `per_rate`.
 - Parité SQL deux règles, factures **et avoirs** (AC-6) ; écriture de vente et de contre-passation équilibrées et
@@ -442,8 +442,8 @@ Avant toute ligne de code, relire et citer au Change Log :
 - **AC-4, contrat de `repartir_au_plus_fort_reste`** : `|total − Σ parts exactes| < 0,01`, borne |écart| ≤ *p* (et non
   « strictement inférieure »), refus au-delà. Recompter sur trois cas à la main avant d'écrire la fonction : un code
   seul arrondi vers le haut (net 0,20 à 8,1 % → 0,02, `Ok`), l'exemple à signes mêlés de l'AC-4 (écart −0,01, `Ok`),
-  un `total` à 0,01 ou plus de la somme exacte (`Err`). La propriété « Σ exacte = `total` » sur le générateur d'AC-2
-  doit passer en `per_rate` sans aucun `Err`.
+  un `total` à 0,01 ou plus de la somme exacte (`Err`). La propriété « Σ des parts rendues = `total` » (et non « Σ exacte = `total` », fausse en `per_rate` : 0,0162 contre 0,02)
+  sur le générateur d'AC-2 doit passer en `per_rate` sans aucun `Err`.
 - **AC-4, premier paragraphe** : « de 0 à n centimes pour n codes » (la TVA du taux est arrondie).
 - **Fiches 88-3a et 86-4a** (hors de cette fiche) : si elles recopient la borne « strictement inférieure » ou la règle
   « de même signe que `total` », les aligner sur l'AC-4 ; elles réemploient la fonction, non sa rédaction.
@@ -536,3 +536,4 @@ Avant toute ligne de code, relire et citer au Change Log :
   « atteint ou dépasse » : Change Log seul. LOW — les mentions datées « à la passe P6 » restent (relevé P7), versées au
   recontrôle. Section « Recontrôle à l'étape 0 du développement » ajoutée. Statut `drafted` : la clôture au plafond
   sur findings corrigés (CLAUDE.md) ne vise que des MEDIUM ; un HIGH corrigé sans relecture se décide au-dessus de la passe.
+- 2026-12-10 — Validation P9 (ciblée sur la P8) — dérogation au plafond de huit, décidée par l'orchestrateur : un HIGH corrigé à la P8 ne part pas au développement sans relecture : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW avant remédiation ; passe ciblée, modèle B. Correction du HIGH de la P8 recoupée : contrat `|total − Σ exactes| < 0,01`, borne |écart| ≤ *p* (preuve refaite : écart = δ + Σ restes, les restes de signe *s* sont < 0,01 chacun, les autres de signe contraire ou nuls, δ < 0,01 en valeur absolue, d'où |écart| < (*p*+1) centimes et |écart| ≤ *p* ; vraie aussi pour *s* négatif), « de 0 à n » (écart ≥ 0 en `per_rate` à nets positifs, Σ tronquées ≤ Σ exactes), `RefusPied`, code seul net 0,20 à 8,1 % (0,0162 ; 0,01 ; 0,02 ; une candidate, `Ok`), quatre codes de 0,05 à 10 % et exemple à signes mêlés encore justes ; aucune recopie de la borne dans les autres fiches présentes. MEDIUM — la propriété prescrite « Σ exacte = `total` » (Tests de l'AC-4) et le recontrôle de la P8 qui la répétait contredisaient le contrat corrigé : en `per_rate`, Σ exacte (0,0162) ≠ `total` (0,02), la propriété échouerait sur le générateur d'AC-2 ; remédié (« Σ des parts rendues = `total` » et `|total − Σ exactes| < 0,01`, ligne de test de l'AC-4, recontrôle, Tests prescrits). LOW — « il lui est égal » pour 88-3a et 86-4a : égal à la précision de `Decimal` près (divisions), précisé. Grep des valeurs « Σ exacte », « somme exacte », « n−1 », « strictement inf », « même signe que » : seuls restent des Change Log. Section « Recontrôle à l'étape 0 » complétée. Statut `drafted` (un MEDIUM : la règle exige une passe de plus ; la dérogation de la P9 ne la porte pas au-delà, le recontrôle à l'étape 0 la relaie).
