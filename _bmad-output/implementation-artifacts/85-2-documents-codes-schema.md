@@ -39,41 +39,59 @@ la story 8.3 de l'Epic 88)**.
 
    | Table | Colonne | Type et contrainte |
    |---|---|---|
-   | `products` | `vat_code_id` | `BIGINT NULL`, FK `fk_products_vat_code` → `vat_codes(id)` `ON DELETE RESTRICT` |
-   | `products` | `price_type` | `VARCHAR(8) NOT NULL DEFAULT 'net'`, `CHECK (BINARY price_type IN (BINARY 'net', BINARY 'gross'))` |
-   | `invoice_lines` | `vat_code_id`, `price_type` | idem (FK `fk_invoice_lines_vat_code`) ; ligne non chiffrée : `vat_code_id` NULL exigé (étendre `chk_invoice_lines_unpriced_neutral` par une **nouvelle** contrainte `chk_invoice_lines_unpriced_no_vat_code`, sans modifier l'ancienne) |
-   | `credit_note_lines` | `vat_code_id`, `price_type` | idem, contrainte `chk_credit_note_lines_unpriced_no_vat_code` |
-   | `invoices` | `vat_rounding` | `VARCHAR(10) NOT NULL DEFAULT 'per_line'`, `CHECK (BINARY vat_rounding IN (BINARY 'per_line', BINARY 'per_rate'))` |
-   | `invoices` | `supply_country` | `CHAR(2) NULL`, `CHECK (supply_country IS NULL OR supply_country REGEXP '^[A-Z]{2}$')` (patron `companies.country`) |
+   | `products` | `vat_code_id` | `BIGINT NULL`, FK `fk_products_vat_code` → `vat_codes(id)` `ON DELETE RESTRICT` (le patron de `journal_entry_lines`, `20261204000001`) |
+   | `products` | `price_type` | `VARCHAR(8) NOT NULL DEFAULT 'net'`, `CONSTRAINT chk_products_price_type CHECK (BINARY price_type IN (BINARY 'net', BINARY 'gross'))` |
+   | `invoice_lines` | `vat_code_id`, `price_type` | idem (FK `fk_invoice_lines_vat_code` `ON DELETE RESTRICT`, `CHECK` `chk_invoice_lines_price_type`) ; ligne non chiffrée : `vat_code_id` NULL exigé par une **nouvelle** contrainte `chk_invoice_lines_unpriced_no_vat_code CHECK (line_type = 'priced' OR vat_code_id IS NULL)`, à côté de `chk_invoice_lines_unpriced_neutral` qui ne se modifie pas (P8) |
+   | `credit_note_lines` | `vat_code_id`, `price_type` | idem (`fk_credit_note_lines_vat_code`, `chk_credit_note_lines_price_type`, `chk_credit_note_lines_unpriced_no_vat_code`, même forme) |
+   | `invoices` | `vat_rounding` | `VARCHAR(10) NOT NULL DEFAULT 'per_line'`, `chk_invoices_vat_rounding CHECK (BINARY vat_rounding IN (BINARY 'per_line', BINARY 'per_rate'))` |
+   | `invoices` | `supply_country` | `CHAR(2) NULL`, `chk_invoices_supply_country CHECK (supply_country IS NULL OR BINARY supply_country REGEXP '^[A-Z]{2}$')` — **`BINARY` obligatoire** : sous `utf8mb4_unicode_ci`, la forme sans `BINARY` de `companies.country` (`20260418000001`) laisse passer `ch` (`20261205000002`, en-tête § 1) |
    | `invoices` | `customer_vat_number` | `VARCHAR(32) NULL` |
-   | `credit_notes` | `vat_rounding` | comme `invoices` |
-   | `supplier_invoices` | `prices_include_vat` | `TINYINT(1) NOT NULL DEFAULT 0` |
-   | `supplier_invoice_lines` | `vat_code_id` | `BIGINT NULL`, FK `fk_supplier_invoice_lines_vat_code` |
-   | `supplier_invoice_lines` | `vat_amount` | `DECIMAL(19,4) NULL`, `CHECK (vat_amount IS NULL OR vat_amount >= 0)` |
-   | `supplier_invoice_lines` | `declared_base_amount` | `DECIMAL(19,4) NULL`, `CHECK (declared_base_amount IS NULL OR declared_base_amount > 0)` |
+   | `credit_notes` | `vat_rounding` | comme `invoices` (`chk_credit_notes_vat_rounding`) |
+   | `supplier_invoices` | `prices_include_vat` | `TINYINT(1) NOT NULL DEFAULT 0` (sans `CHECK`, comme les autres booléens de la table) |
+   | `supplier_invoice_lines` | `vat_code_id` | `BIGINT NULL`, FK `fk_supplier_invoice_lines_vat_code` → `vat_codes(id)` `ON DELETE RESTRICT` |
+   | `supplier_invoice_lines` | `vat_amount` | `DECIMAL(19,4) NULL`, `chk_supplier_invoice_lines_vat_amount CHECK (vat_amount IS NULL OR vat_amount >= 0)` |
+   | `supplier_invoice_lines` | `declared_base_amount` | `DECIMAL(19,4) NULL`, `chk_supplier_invoice_lines_declared_base CHECK (declared_base_amount IS NULL OR declared_base_amount > 0)` ; aucun `CHECK` croisé avec `vat_amount` (le Rust contrôle, C-2-4) |
    | `contacts` | `vat_number` | `VARCHAR(32) NULL` |
-   | `company_invoice_settings` | `default_product_price_type` | `VARCHAR(8) NOT NULL DEFAULT 'net'`, même `CHECK` que `price_type` |
+   | `company_invoice_settings` | `default_product_price_type` | `VARCHAR(8) NOT NULL DEFAULT 'net'`, `chk_cis_default_product_price_type`, même forme que `price_type` |
 
    Index : `(vat_code_id)` est créé par chaque FK (InnoDB) ; aucun autre index n'est requis par l'epic (les lectures
    se font par document). Aucune donnée écrite (aucun `UPDATE`/`INSERT`).
-   ⚠️ `supplier_invoice_lines.line_total` et `unit_price` gardent leurs contraintes `> 0` : une ligne de **TVA seule**
-   (TVA d'importation, 85-7a) porte son montant de TVA en `line_total` avec `declared_base_amount` ; la fiche 85-7a le
-   confirme au code (si la contrainte s'y oppose, 85-7a le dit **avant** la fusion de 85-2, P8).
+   **Forme du fichier** : un seul `ALTER TABLE` par table, colonnes en `ADD COLUMN <nom> …` (mot-clé `ADD COLUMN`
+   suivi d'un espace, pour la garde des absences admises, AC-7), contraintes et FK dans le même `ALTER` ; le SQL qui
+   défait la migration en tête du fichier, en commentaire (patron de `20261204000001` et `20261211000001`). Le DDL
+   n'étant pas transactionnel, un échec au milieu laisse les premières tables posées (re-exécution : 1060) : la
+   ligne d'audit le dit (AC-3). Pas de `IF NOT EXISTS` (patron des migrations récentes, `tracked-by-sqlx`).
+   Aucun dépôt ne contrôle que le code TVA appartient à la société de la pièce (la FK ne peut pas l'exprimer) :
+   aucune route n'expose `vat_code_id` avant 85-4a et 85-7a, qui portent `VAT_CODE_NOT_FOUND` (multi-société).
+   ⚠️ **Ligne de TVA seule** (TVA d'importation, 85-7a) — **confirmé au code, rien à attendre de 85-7a** :
+   `supplier_invoice_lines` impose `quantity > 0`, `unit_price > 0`, `line_total > 0` et `vat_rate` entre 0 et 100
+   (`20260628000001_supplier_invoices.sql:96-99`), et `purchase_line_total` (`purchase.rs:60`) est la seule
+   définition de `line_total = quantity × unit_price`. Une ligne de TVA seule est donc : `quantity = 1`,
+   `unit_price = line_total = montant de la TVA` (strictement positif : une TVA nulle ne s'écrit pas),
+   `vat_rate = 0` (la ligne n'a pas de TVA propre), `declared_base_amount` = la base déclarée. Aucune contrainte
+   existante ne s'y oppose et aucune n'est modifiée (C-2-4).
 2. **AC-2** — **P1–P4** : aucune opération de la liste P3 (`DROP`, `RENAME`, `MODIFY`, `CHANGE`) ; colonnes nullables
    ou à défaut, contraintes neuves sur colonnes neuves : **non breaking**, `kesh_version_min_required` inchangé (aucun
    `UPDATE _kesh_version`). Une contrainte `CHECK` neuve sur une table existante ne rejette aucune ligne existante
    (valeurs par défaut conformes) : à prouver par un test sur une base peuplée (AC-8).
 3. **AC-3** — **P5** : ligne de la migration dans `docs/migrations-idempotence-audit.md`, verdict `tracked-by-sqlx`
-   avec justification ; en-tête `(108 migrations)` et ligne `Total` portées à 108 et la ventilation complétée
-   (`+ 1 Story 85-2`) ; compteurs de partition **recomptés depuis le tableau** (`grep -c '^| \`20'`, `ls … | wc -l`).
+   avec justification (1060 pour une colonne déjà présente, DDL non transactionnel, SQL de retour en tête du
+   fichier, *DDL seul ⇒ ni registre ni exemption*, absences admises, non breaking) ; en-tête `(108 migrations)`
+   (`:17`) et ligne `Total` (`:133`) portés à 108 et la ventilation complétée (`+ 1 Story 85-2`) ; compteurs de
+   partition **recomptés depuis le tableau** (`grep -c '^| \`20'`, `ls … | wc -l`) : `tracked-by-sqlx` 93 → 94,
+   `yes` 14, `no` 0 (somme = 108).
 4. **AC-4** — **P6** : `grep -rn "migrations.len()\|apply_migrations_up_to" crates/` ; chaque site inspecté
-   (`migrations_upgrade_path.rs` : compte asserté 107 → 108, fenêtre positionnelle et sa frontière). Liste au Dev
-   Agent Record.
+   (`migrations_upgrade_path.rs` : compte asserté `107` → `108` (`:157`, message `:158`, commentaires `:51`, `:171`,
+   `:181`) ; fenêtre positionnelle `total - 73` → `total - 74` (`:49`, `:68`, `:274`, message `:277`), la frontière
+   restant à 34 (`108 - 74`), avec sa ligne de commentaire datée « Story 85-2 : 73 → 74 »). Liste au Dev Agent
+   Record. Si l'Epic 70 ou un autre epic à migration entre dans la branche avant, ces deux nombres se recomptent à
+   l'intégration.
 5. **AC-5** — **P7** : migration DDL seul, donc non détectée par `every_data_backfill_migration_is_triaged` ; le
    vérifier (le test passe sans entrée). Aucune entrée au registre de rejeu.
 6. **AC-6** — **P8** : le fichier ne se modifie plus après sa fusion dans la branche d'epic ; `migrations.sha384`
-   reçoit sa ligne (`version empreinte`) ; le squash `crates/kesh-db/test-schema/0001_schema_squash.sql` reçoit les
-   colonnes et contraintes, et `test_schema_guard.rs` reste vert (le squash égale le schéma réel).
+   reçoit sa ligne (`version empreinte`) ; le squash `crates/kesh-db/test-schema/0001_schema_squash.sql` **se régénère**
+   (`scripts/regen-test-schema.sh`, il ne s'édite jamais : `test-schema/README.md`) et `test_schema_guard.rs` reste
+   vert (le squash égale le schéma réel).
 
 ### Sauvegarde et import
 
@@ -81,9 +99,18 @@ la story 8.3 de l'Epic 88)**.
    `20261214000001`) : la garde existante vérifie qu'elles existent, ne sont pas obligatoires et sont créées par la
    migration. Une sauvegarde de la version précédente (sans ces colonnes) s'importe ; les colonnes y prennent leur
    défaut (`net`, `per_line`, `0`, NULL) — c'est exactement le comportement des pièces existantes (C-0-6). Test
-   d'import d'une sauvegarde sans les colonnes. L'export d'installation emporte les colonnes (export générique par
-   table : à vérifier, et `admin_full_export_e2e.rs` si une liste de colonnes y est figée). L'export de souveraineté
-   (`export` des tables) : colonnes emportées si sa liste est générique ; sinon les ajouter.
+   d'import d'une sauvegarde sans les colonnes. **Export d'installation** (`.keshbackup`, `backup::export_table`) : générique, colonnes lues à
+   `information_schema` — rien à écrire ; une ligne de test d'aller-retour des colonnes neuves suffit. **Export de
+   souveraineté** (CSV global, `kesh-api/src/exports/`) : **il n'est PAS générique** — chacune des neuf tables est
+   dans `TABLES_EXPORTEES` (`global.rs:126-170`) avec un sérialiseur à en-tête explicite (`serialize_products_csv`,
+   `serialize_invoices_csv`, …, `csv_tables.rs`) et la garde de colonnes de `csv_tables.rs` (`:3469`) **rougit tant
+   qu'un en-tête ne porte pas une colonne neuve de la base**. Donc, dans cette story : chaque sérialiseur des neuf
+   tables ajoute ses colonnes neuves **en fin de ligne** (les colonnes d'avant ne bougent pas, patron de 81-1c
+   AC-15), `fmt_opt_i64`/`fmt_opt_str`/`fmt_bool`/`fmt_opt_decimal_scale` selon le type ; les tests d'en-tête
+   exhaustifs (`serialize_invoices_csv_header_exhaustif` et ses sœurs) et `exports_global_e2e.rs` /
+   `admin_full_export_e2e.rs` suivent ; `docs/api-external.md` décrit l'ordre des colonnes du CSV (une phrase par
+   table). Les CSV sont des données de l'utilisateur (conservation) : un code TVA de ligne absent de l'export serait
+   une pièce incomplète.
 
 ### Entités et dépôts (persistance seule)
 
@@ -91,41 +118,76 @@ la story 8.3 de l'Epic 88)**.
    `Net`/`Gross`, `as_str`/`FromStr`, toutes les valeurs), `vat_rounding: VatRounding` (`PerLine`/`PerRate`),
    `vat_code_id: Option<i64>`, `vat_amount`/`declared_base_amount: Option<Decimal>`, `supply_country:
    Option<String>`, `customer_vat_number`/`vat_number: Option<String>`, `prices_include_vat: bool`,
-   `default_product_price_type: PriceType`. Les enums vivent dans `kesh-core` (types purs, sans I/O), à côté des types
-   TVA existants, et sont réutilisés par 85-3 (pied) et 85-4a.
+   `default_product_price_type: PriceType`. Les enums vivent dans `kesh-core` (types purs, sans I/O, donc sans
+   `sqlx`), à côté des types TVA existants (`accounting/vat_codes.rs`), et sont réutilisés par 85-3 (pied) et 85-4a.
+   Lecture en base : `#[sqlx(try_from = "String")]` sur le champ de l'entité (`TryFrom<String>` = `FromStr`, refus
+   d'une valeur inconnue en `DbError`), écriture par `.bind(x.as_str())`. Test unitaire par enum : toutes les
+   valeurs, aller-retour `as_str`/`FromStr`, valeur inconnue refusée.
 9. **AC-9** — Dépôts : les listes de colonnes partagées (`invoices::LINE_COLUMNS`, colonnes des articles, des
    avoirs, des factures fournisseur et de leurs lignes, des contacts, des réglages) lisent les colonnes neuves ; les
-   `INSERT`/`UPDATE` existants les écrivent avec la valeur portée par les structures `New…`/`Update…` (défauts : NULL,
-   `net`, `per_line`, `false`). **Aucune règle** : pas de proposition de code, pas de contrôle, pas de recopie (85-4a,
-   85-5, 85-7a). Les sites qui construisent ces structures (routes, tests, seed `kesh-seed`) passent les défauts.
+   `INSERT` écrivent les colonnes neuves avec la valeur portée par les structures `New…` (défauts : NULL, `net`,
+   `per_line`, `false`). **Aucune règle** : pas de proposition de code, pas de contrôle (85-4a, 85-5, 85-7a). Les sites
+   qui construisent ces structures (routes, tests, seed `kesh-seed`) passent les défauts.
+   **Qui écrit quoi** (C-2-6 — sans cette règle, un `PUT` de brouillon remettrait à leur défaut des valeurs posées
+   ailleurs) :
+   - `invoices.vat_rounding`, `credit_notes.vat_rounding`, `supplier_invoices.prices_include_vat` : écrits par
+     l'`INSERT` seulement, **jamais** par l'`UPDATE` générique d'un brouillon (`InvoiceUpdate` n'a pas ces champs) ;
+   - `invoices.supply_country` et `customer_vat_number` : posés par la validation, effacés par la dévalidation
+     (85-4a) ; **ni `InvoiceUpdate` ni l'`INSERT` des brouillons ne les portent** (colonnes lues, `NULL` à la création) ;
+   - lignes (`invoice_lines`, `credit_note_lines`, `supplier_invoice_lines`) : réécrites en entier avec leur
+     `vat_code_id`, `price_type` (et `vat_amount`, `declared_base_amount`) à chaque enregistrement ;
+   - `products`, `contacts`, `company_invoice_settings` : `ProductUpdate`, `ContactUpdate`,
+     `CompanyInvoiceSettingsUpdate` portent les champs neufs (remplacement complet, lecture-puis-écriture par la route,
+     version optimiste inchangée) ; les `UPDATE` partiels des réglages (comptes désignés, numérotation) ne les touchent pas.
+   **Instantanés d'audit** (écrits à la main, `json!`, pas par sérialisation de l'entité) : `product_snapshot_json`
+   (`products.rs:38`), `contact_snapshot_json` (`contacts.rs:48`), `invoice_snapshot_json` (`invoices.rs:107`),
+   `credit_note_snapshot_json` (`credit_notes.rs:56`), `snapshot_json` (`supplier_invoices.rs:98`),
+   `settings_snapshot_json` (`company_invoice_settings.rs:188`) portent les colonnes neuves (clés camelCase, lignes
+   comprises) : la piste de contrôle suit la persistance ; 85-4a et 85-7a s'y appuient et ne les réécrivent pas.
+   Un test par instantané. **Copies d'identité** (aucune règle, mêmes valeurs) : `create_credit_note`
+   (`credit_notes.rs:860`) recopie `vat_code_id` et `price_type` de la ligne de facture et `vat_rounding` de la facture
+   (une contre-passation annule exactement, C-0-6 ; 85-5 y bâtit la règle et ses tests) ; la duplication d'une
+   facture recopie `vat_code_id` et `price_type` de la ligne source et laisse `vat_rounding` à son défaut (85-3 AC-9
+   choisit la règle des pièces neuves).
 10. **AC-10** — Inventaire clos des chemins d'écriture de ces tables (`grep -rn "INSERT INTO \(products\|invoice_lines\|credit_note_lines\|invoices\|credit_notes\|supplier_invoices\|supplier_invoice_lines\|contacts\|company_invoice_settings\)"`
     et `UPDATE …`) : chaque site écrit les colonnes neuves ou est justifié (un `UPDATE` partiel qui ne les touche pas
-    n'a pas à les écrire) ; liste au Dev Agent Record. Duplication d'une facture, conversion, import de pièces,
-    seed de démonstration compris.
+    n'a pas à les écrire, AC-9) ; liste au Dev Agent Record. Duplication d'une facture, conversion, import de pièces,
+    seed de démonstration (`kesh-seed/src/pieges.rs`, `insert_with_defaults_in_tx`) compris. **Inventaire clos des
+    lectures** : toute liste de colonnes qui alimente un `FromRow` des neuf entités (`LINE_COLUMNS`, `INVOICE_COLUMNS`,
+    `FIND_INVOICE_SCOPED_SQL`, `FIND_SCOPED_SQL` et `SUPPLIER_INVOICE_COLUMNS_SI` des factures fournisseur, `COLUMNS`
+    des articles, contacts, réglages, avoirs et leurs lignes, jointures à alias `cnl.`/`si.`/`i.`) est relevée par
+    `grep -rn "FROM \(products\|invoice_lines\|credit_note_lines\|invoices\|credit_notes\|supplier_invoices\|supplier_invoice_lines\|contacts\|company_invoice_settings\)"`
+    et chaque site lit les colonnes neuves ou est justifié : une liste oubliée ne rougit qu'à l'exécution (« no column
+    found »). **Volume** : environ 340 littéraux `New…` dans une centaine de fichiers (dont ~90 fichiers de tests de
+    `kesh-api`) construisent ces structures ; la mise à jour est mécanique et se mesure par la compilation, sans
+    changement de comportement (C-2-7).
 
 ### Tests (AC-11)
 
-- `migration_vat_documents_colonnes_et_contraintes` — `information_schema` : colonnes, types, défauts, FK,
+- `migration_vat_documents_colonnes_et_contraintes` — (squash, patron de `vat_returns_schema.rs`) `information_schema` : colonnes, types, défauts, FK,
   `CHECK` (valeur hors liste refusée : `price_type = 'brut'`, `vat_rounding = 'x'`, `supply_country = 'ch'`,
   `vat_amount = -1`).
-- `migration_vat_documents_base_peuplee` — base peuplée par les migrations précédentes (articles, factures validées,
+- `migration_vat_documents_base_peuplee` — (vrai `MIGRATOR` : dans `migrations_upgrade_path.rs`, déjà inscrit à
+  `ALLOWED_REAL_MIGRATOR_FILES`, sinon le fichier s'y inscrit) base peuplée par les migrations précédentes (articles, factures validées,
   avoirs, factures fournisseur, contacts) : la migration passe, chaque ligne prend son défaut, aucun total ne change
   (`INVOICE_TTC_DERIVED_SQL` identique avant et après).
 - `ligne_non_chiffree_sans_code` — ligne de commentaire avec `vat_code_id` : refusée par la contrainte neuve.
 - Aller-retour de chaque dépôt (créer, lire, mettre à jour) avec les colonnes neuves.
-- `import_sauvegarde_sans_colonnes_tva_documents` (AC-7).
+- `import_sauvegarde_sans_colonnes_tva_documents` (AC-7) ; en-têtes du CSV global et garde de colonnes (AC-7) ;
+  un test par instantané d'audit et par règle « qui écrit quoi » (un `PUT` de brouillon `per_rate` garde `per_rate`).
 - `migrations_upgrade_path` (108), `test_schema_guard`, `every_data_backfill_migration_is_triaged`,
   la garde de `ABSENCES_ADMISES_EPIC_37`.
 
 **Mutations** : (M1) retirer une valeur d'un `CHECK` → le test de contraintes rougit ; (M2) omettre une colonne d'une
-liste partagée → l'aller-retour rougit.
+liste partagée → l'aller-retour rougit ; (M3) laisser `InvoiceUpdate` écrire `vat_rounding` → le test « qui écrit quoi »
+rougit ; (M4) retirer `BINARY` de `supply_country` → `'ch'` est accepté et le test de contraintes rougit.
 
 ## Tâches
 
 - [ ] T1 — Tests (AC-11) d'abord.
 - [ ] T2 — Migration, squash, `migrations.sha384`, audit (compteurs recomptés).
 - [ ] T3 — Enums `kesh-core`, entités, dépôts, sites de construction, seed.
-- [ ] T4 — Sauvegarde (absences admises, exports), inventaire clos.
+- [ ] T4 — Sauvegarde (absences admises), export de souveraineté (neuf sérialiseurs, en-têtes, garde, `docs/api-external.md`), instantanés d'audit, inventaires clos (écritures et lectures).
 
 ## Dépendances
 
@@ -137,8 +199,22 @@ liste partagée → l'aller-retour rougit.
 ## Dev Notes
 
 - Modules : `kesh-db` (migration, squash, entités, dépôts, `backup.rs`, tests), `kesh-core` (deux enums), `kesh-seed`
-  (défauts), `docs/migrations-idempotence-audit.md`. Les routes de `kesh-api` ne changent que là où elles construisent
-  les structures (défauts) ; aucune forme d'API ne change.
+  (défauts), `kesh-api` (export CSV de souveraineté, sites de construction des structures, tests),
+  `docs/migrations-idempotence-audit.md`, `docs/api-external.md` (ordre des colonnes du CSV). Les routes de `kesh-api`
+  ne changent que là où elles construisent les structures (défauts) ; **aucune forme de réponse JSON d'une route ne
+  change** (les réponses sont des DTO propres, `ProductResponse`, `InvoiceResponse`…, non les entités).
+- Un contrôle visible ? Aucun : ni captures, ni i18n, ni manuel (le manuel d'administration n'est touché que par les
+  notes de version, à la release).
+
+### Dérogation à la règle de splitting (C-2-7)
+
+Cinq modules sont touchés (`kesh-db`, `kesh-core`, `kesh-seed`, `kesh-api`, documentation) et ~120 fichiers, mais **un
+seul changement** : poser des colonnes et les faire lire et écrire partout, sans règle. La scinder (migration d'un
+côté, dépôts de l'autre) laisserait la branche d'epic sans base verte entre les deux (un squash régénéré sans entités
+rougit `test_schema_guard`, des entités sans migration rougissent toute la suite), et l'epic est déjà à dix stories
+(borne). Risque accepté : la story est **mécanique** (aucune règle à juger), son effort est l'inventaire des sites ;
+la revue relit les inventaires (AC-10), non une logique. Si la fiche se découpait malgré tout, la coupe est : 85-2a
+migration + squash + audit + sauvegarde + export CSV ; 85-2b enums, entités, dépôts, instantanés, sites.
 - Patron des `CHECK` : `BINARY … IN` (`vat_settings.sql`, `20261211000001_vat_returns.sql`) ; `REGEXP '^[A-Z]{2}$'`
   (`companies.country`, `20261205000002_vat_jurisdiction.sql`).
 - Interdit (P8) : ne jamais retoucher une migration appliquée ; ne pas modifier `chk_*_unpriced_neutral` (nouvelle
@@ -154,8 +230,32 @@ liste partagée → l'aller-retour rougit.
 - **C-2-3** — `contacts.vat_number` et `invoices.customer_vat_number` en `VARCHAR(32)` sans `CHECK` de forme : la
   forme dépend du pays (contrôle en Rust, 85-4a, seulement pour un numéro suisse ; C-0-11).
 - **C-2-4** — `supplier_invoice_lines.declared_base_amount` pour la ligne de TVA seule (TVA d'importation, plan
-  point 9), au lieu d'une ligne de base fictive : même sens que `journal_entry_lines.vat_base_amount`.
+  point 9), au lieu d'une ligne de base fictive : même sens que `journal_entry_lines.vat_base_amount`. **Forme de la
+  ligne de TVA seule fixée ici** (une migration appliquée ne se modifie plus, P8 : on ne laisse pas à 85-7a une
+  condition que seul le code tranche) : `quantity = 1`, `unit_price = line_total = TVA` (> 0), `vat_rate = 0`,
+  `declared_base_amount` = base ; les contraintes `> 0` existantes la tiennent, rien n'est assoupli. Alternatives
+  écartées : assouplir `chk_supplier_invoice_lines_line_total_positive` (un `MODIFY` du patron P3, et une ligne à
+  zéro sans sens) ; `CHECK` croisé `declared_base_amount ⇒ vat_amount` (figerait un choix d'écran de 85-7b).
+  Réversibilité : une colonne de plus par migration, jamais un retrait.
 - **C-2-5** — `invoices.prices_include_vat` non créée (registre C-0-5).
+- **C-2-6** — **Qui écrit quoi** (AC-9) : les colonnes « figées sur la pièce » (`vat_rounding`, `supply_country`,
+  `customer_vat_number`, `prices_include_vat`) ne sont écrites que par l'`INSERT` ou par la transition qui les pose,
+  jamais par l'`UPDATE` générique d'un brouillon. Motif : `InvoiceUpdate` (`entities/invoice.rs:152`) alimente
+  l'`UPDATE` de `invoices.rs:1419` ; s'il portait `vat_rounding`, chaque `PUT` d'un brouillon `per_rate` le
+  remettrait à `per_line`, en silence. Alternative écartée : champ `Option` « inchangé » dans `InvoiceUpdate`
+  (deux sémantiques par champ). Réversible tant que 85-3 n'est pas développée.
+- **C-2-7** — Dérogation à la règle de splitting (Dev Notes) et volume mécanique des sites de construction.
+- **C-2-8** — Export de souveraineté et instantanés d'audit **dans 85-2**, non dans 85-4a/85-7a : la garde de
+  colonnes du CSV et `backup_inventory_matches_schema` rougissent dès la migration, et la piste de contrôle doit
+  suivre la persistance (même transaction, mêmes dépôts). 85-4a (AC-2 : « l'entrée d'audit porte les champs neufs »)
+  et 85-7a s'y appuient.
+- **Q-2-1** — **`vatCodeSource` n'est pas persisté** (85-4a AC-4 : `entered`, `article`, `account`, `equivalence`).
+  Décision : aucune colonne ; la provenance se rend dans la réponse de l'enregistrement et de la proposition, non à la
+  relecture d'un brouillon (une provenance relue serait fausse dès que l'article ou le compte change, principe 1).
+  Si 85-4b veut la montrer à la réouverture, elle doit le dire **avant** la fusion de 85-2 (P8) : ce serait une
+  colonne `vat_code_source VARCHAR(16) NULL` sur `invoice_lines`, à ajouter à la migration tant qu'elle n'est pas
+  fusionnée. Tranché sans attendre, comme le dirait la conception (le code est copié, sa provenance est de la
+  présentation).
 
 ## Notes de version
 
@@ -165,3 +265,13 @@ liste partagée → l'aller-retour rougit.
 ## Change Log
 
 - 2026-12-10 — Fiche créée (orchestrateur de l'epic, au kickoff). Statut `drafted`.
+- 2026-12-10 — Validation P1 : 0 CRITICAL, 0 HIGH, 6 MEDIUM, 9 LOW avant remédiation ; passe complète, modèle A.
+  Remédié dans la fiche : export CSV de souveraineté non générique (neuf sérialiseurs, garde de colonnes, AC-7, C-2-8) ;
+  `supply_country` sans `BINARY` laissait passer `ch` contre son propre test (AC-1) ; l'`UPDATE` générique d'un
+  brouillon aurait remis `vat_rounding` à son défaut (AC-9, C-2-6) ; condition de 85-7a sur la ligne de TVA seule
+  tranchée au code, forme fixée (AC-1, C-2-4, P8) ; instantanés d'audit et inventaire des lectures `FromRow` absents
+  (AC-9, AC-10) ; volume (~340 littéraux, ~120 fichiers) sans dérogation de splitting (Dev Notes, C-2-7). LOW :
+  noms des contraintes et FK, SQL de retour, forme `ADD COLUMN` de la garde des absences, squash régénéré et non
+  édité, nombres de P6 (`107`→`108`, `total - 73`→`74`), test sur base peuplée au vrai `MIGRATOR`, copies d'identité
+  (avoir, duplication), décodage des enums, provenance du code non persistée (Q-2-1). Statut laissé `drafted`
+  (passe suivante requise : MEDIUM remédiés).
