@@ -72,7 +72,7 @@ rejeu, P7 : exemption justifiée « DDL seul »).
 | `credit_note_lines` | `vat_code_id BIGINT NULL`, `price_type VARCHAR(8) NOT NULL DEFAULT 'net'` | hérités de la ligne de facture diminuée |
 | `invoices` | `vat_rounding VARCHAR(10) NOT NULL DEFAULT 'per_line'` (`per_line`, `per_rate`) ; `supply_country CHAR(2) NULL` ; `customer_vat_number VARCHAR(32) NULL` | règle d'arrondi de la TVA **figée sur la pièce** (les pièces existantes gardent `per_line`, C-0-6) ; pays du client ou de consommation et numéro TVA du client figés à la validation, comme preuve (plan, points 1 et 2) |
 | `credit_notes` | `vat_rounding VARCHAR(10) NOT NULL DEFAULT 'per_line'` | reprise de la facture |
-| `supplier_invoices` | `prices_include_vat TINYINT(1) NOT NULL DEFAULT 0` | convention de saisie de la pièce, recopiée de l'année (`vat_years.prices_include_vat`) à la création |
+| `supplier_invoices` | `prices_include_vat TINYINT(1) NOT NULL DEFAULT 0` | convention de saisie de la pièce, recopiée de l’année (`vat_years.prices_include_vat`) à la création, modifiable sur le brouillon |
 | `supplier_invoice_lines` | `vat_code_id BIGINT NULL`, `vat_amount DECIMAL(19,4) NULL`, `declared_base_amount DECIMAL(19,4) NULL` | code, TVA facturée saisie, base déclarée d'une ligne de TVA seule (TVA d'importation, plan point 9) |
 | `contacts` | `vat_number VARCHAR(32) NULL` | numéro TVA d'un client ou d'un fournisseur (UE ou autre ; le numéro IDE suisse reste `ide_number`) |
 | `company_invoice_settings` | `default_product_price_type VARCHAR(8) NOT NULL DEFAULT 'net'` | type par défaut des articles neufs (plan, point 13) |
