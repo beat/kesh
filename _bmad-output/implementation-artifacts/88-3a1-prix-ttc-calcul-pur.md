@@ -1,6 +1,6 @@
 # Story 88-3a1 : Prix TVA comprise — le calcul pur
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 88 (reste) « Prix saisis TVA comprise, manuel et guide de l'API de la TVA, solde » (TVA-8.3, calcul pur ;
 plan des factures, points 12 à 14). **Issue du découpage de 88-3a** (C-0-15 du registre), avec 88-3a2 (validation, API,
@@ -140,10 +140,11 @@ lecteurs du pied suivent dans 88-3a2).
    naître `VAT_AMOUNT_DEVIATION` sur un pied juste) : en `per_rate`, `|tva_gross(code) − line_vat_amount(brut_gross(code)
    − tva_gross(code), taux)|` est **au plus la borne `0,015 × (1 + taux ÷ 100) + 0,005`**, prouvée pour tout taux `≥ 0` : soit `X = brut_gross(code) × taux ÷ (100 + taux)` ;
    la part tronquée ou relevée d'un centime est à moins de 0,01 de la part exacte, celle-ci à au plus 0,005 de `X` (la
-   TVA du sous-groupe est arrondie), donc `|tva_gross(code) − X| < 0,015` ; l'attendu vaut `round(X + (X − tva_gross(code))
+   TVA du sous-groupe est arrondie, et `brut_gross(code) ≤ B` : montants de lignes `≥ 0`, hypothèse déjà celle de « aucune part < 0 »), donc `|tva_gross(code) − X| < 0,015` ; l'attendu vaut `round(X + (X − tva_gross(code))
    × taux ÷ 100)` (la base est `brut_gross − tva_gross`), d'où un écart `< 0,015 × (1 + taux ÷ 100) + 0,005` : soit `0,0215` à 10 %, `0,0245` à 30 %, et, sur la grille du
-   centime, **0,02 au plus pour un taux d'au plus 30 %** ; au-delà de 33,3 % la formule dépasse 0,025, et c'est elle, non
-   0,02, que la fiche donne pour borne. La borne de 0,01 de 85-3 AC-4 pour la part `net`, qui n'a pas le facteur
+   centime, **0,02 au plus pour un taux d'au plus 30 %** (l'inégalité est stricte et les deux montants sont sur la grille du
+   centime : 0,02 tient en fait tant que la formule reste sous 0,03, soit un taux sous 66,7 % ; la fiche s'en tient à 30 %,
+   qui couvre tout taux du jeu suisse) ; au-delà, c'est la formule, non 0,02, que la fiche donne pour borne. La borne de 0,01 de 85-3 AC-4 pour la part `net`, qui n'a pas le facteur
    `1 + taux ÷ 100`, ne se transpose pas. **La propriété testée est « écart ≤ la formule » sur le générateur de 85-3**
    (la formule, non un chiffre arrondi). Le relevé hors dépôt de la validation P1 de 88-3a1 (300 000 tirages de deux à
    douze codes, montants au centime et à quatre décimales, taux 2,6 %, 3,8 %, 8,1 % et 10 % : écart maximal 0,01) est une
@@ -365,3 +366,16 @@ Aucune note propre : le calcul n'est pas atteignable avant 88-3a2, dont les note
   ailleurs : la tolérance de 88-3a2 doit être la formule, non `0,02` (P2, reconduit) ; AC-5 renvoie désormais cette
   tolérance à C-3a2-5 de 88-3a2 (note de l'orchestrateur, LOW remédié). Statut `drafted` (MEDIUM rendus :
   passe suivante requise).
+- 2026-12-10 — Validation P4 : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW avant remédiation ; passe ciblée (P4), modèle B, sur la
+  remédiation de la P3 (commit `4b6858bcc` : AC-5, AC-6). Dérivation de la borne refaite : avec `X = brut_gross(code) ×
+  taux ÷ (100 + taux)`, `|tva_gross(code) − X| < 0,015`, base `= brut_gross − tva_gross`, attendu `= round(X + d × taux ÷ 100)`
+  avec `d = X − tva_gross(code)`, d'où `|tva_gross(code) − attendu| < 0,015 × (1 + taux ÷ 100) + 0,005` : juste, et
+  conforme au calcul de `vat.rs:56-68` (`−e × (1 + t ÷ 100)`) ; assertion « écart ≤ formule » à AC-5 et AC-6 cohérente,
+  0,01 donné comme observation, renvoi à C-3a2-5 de 88-3a2 (ligne 480) juste ; aucune copie restante de « ≤ 0,01, rouge au
+  delà de 0,02 » hors historique (grep des valeurs `0,02`, `0,01`, `0,025`, `33,3`, `0,015` dans la fiche, l'epic et le
+  registre). Reprises de `reprises-croisees.md` qui concernent cette fiche : appliquées. Aucune interface d'écran. Remédié
+  (LOW) : AC-5 — la borne de 0,02 tient sur la grille du centime tant que la formule reste sous 0,03 (inégalité stricte), non
+  seulement jusqu'à 33,3 % ; la fiche s'en tient à 30 % et le dit ; hypothèse `brut_gross(code) ≤ B` (montants `≥ 0`)
+  écrite dans la preuve. Reste à reprendre ailleurs : 88-3a2 (AC-1, C-3a2-5) écrit « au plus 0,02 » sans condition de taux,
+  à aligner sur « 0,02 pour un taux d'au plus 30 %, sinon la formule ». Validation terminée : aucun finding au-dessus de
+  LOW ; statut `ready-for-dev`.
