@@ -1652,6 +1652,20 @@ development_status:
   84-6b-pieces-ecran: ready-for-dev  # 2026-12-07 validations P1 (0/1/4/5), P2 (0/0/2/9), P3 harmonisation (0/0/1/1), P4 (0/0/1/0), P5 (0/0/0/1)
   84-7-solde: ready-for-dev  # 2026-12-10 fiche créée (Opus) ; validations P1 Sonnet (0/0/3/7), P2 ciblée Opus (0/0/1/5), P3 ciblée Haiku (0/0/1/0), P4 ciblée Sonnet (0/0/1/0), P5 ciblée Opus (0/0/0/1) ; dépend de 84-6a et 84-6b fusionnées
   epic-84-retrospective: optional
+  # Epic 85 — Les documents codés (TVA-5 de la conception) ; kickoff 2026-12-10 ; une migration DDL non breaking (85-2) ;
+  # release b ; fichier epic-85-documents-codes.md ; branche epic/tva-5-documents ; fiches seulement, développement après l'Epic 84.
+  epic-85: backlog  # 2026-12-10 kickoff (partie de epic/tva-4-depots 75f6a73c5) ; dix stories ; plafond du solde : 3 issues ; closes #525, #1198, #396
+  85-1-avoir-solde-compte-de-la-vente: backlog  # #525, #1198
+  85-2-documents-codes-schema: backlog  # migration 20261214000001_vat_documents
+  85-3-pied-de-document-calcul: backlog
+  85-4a-articles-factures-codes-serveur: backlog  # refs #396
+  85-4b-articles-factures-codes-ecran: backlog
+  85-5-diminutions-codees: backlog  # refs #391
+  85-6-factures-avoirs-imprimes: backlog
+  85-7a-factures-fournisseur-codees-serveur: backlog  # #396
+  85-7b-factures-fournisseur-codees-ecran: backlog
+  85-8-solde: backlog
+  epic-85-retrospective: optional
 
   # 2026-12-04 — Epic 89 « Corrections : le double virement (P1) et quatre P2 » ; branche epic/89-corrections-p1-p2 partie de
   # origin/main à 895fa7357 ; release visée v0.25.0 (provisoire) ; UNE MIGRATION additive à la 89-1 (variante (b), décision du Project Lead du 2026-12-04) ;

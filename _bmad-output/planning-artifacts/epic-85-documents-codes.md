@@ -1,0 +1,236 @@
+# Epic 85 — Les documents codés
+
+*Kickoff du 2026-12-10.* Ex-TVA-5 de la conception de la TVA opposable. Branche `epic/tva-5-documents`, partie de la
+tête de `epic/tva-4-depots` (`75f6a73c5` : Epics 81 à 83, partie « gels » de l'Epic 88, v0.26.0, Epic 84 en cours —
+84-1 à 84-5 fusionnées, 84-6a, 84-6b et 84-7 restantes). **Fiches seulement à ce stade** : le développement commence
+une fois l'Epic 84 terminé (une seule charge lourde sur la station). La branche reprend la tête de `epic/tva-4-depots`
+avant le premier développement. L'epic n'entre dans `main` que terminé.
+
+**Source** : la conception finale de la TVA opposable (document hors dépôt) — § 0 (principes), § 1.3 (ligne codée,
+ordre de proposition, contrôles), **§ 1.6** (documents), § 3.1 (chiffres, diminutions au 235), § 4 (ajustements de
+contre-prestation), § 9.1 et § 9.2 (migrations, contrat de l'API ligne TVA-5), § 12 section *TVA-5*, l'addendum du
+2026-12-05 (codes lisibles, juridiction) ; ses annexes : la liste arrêtée des codes suisses, les notes de droit
+(art. 26, 28, 41, 45 LTVA), la note sur la TVA internationale (§ 5.2 : `products.vat_code_id` reste le défaut
+suisse ; § 7 : le code de la ligne est la classification suisse, les composantes étrangères iront dans une table
+séparée), et le **plan « Factures clients et fournisseurs : ce que la TVA exige »** (points 1 à 15, dont le type de
+prix HT ou TTC par article décidé le 2026-12-06). Les fiches recopient ce qu'elles en retiennent : elles font foi pour
+le développement.
+
+**Type de release** : `b` — **une migration** (DDL seul, non breaking, `kesh_version_min_required` inchangé, 0.17.6)
+et ⚠️ **des changements de contrat de l'API** (§ *Contrat de l'API* ci-dessous). L'epic sort après l'Epic 84, ou avec
+lui.
+
+## Principes retenus de la conception et des décisions
+
+1. **Le code TVA est copié sur la ligne du document**, comme sur la ligne d'écriture : il se propose dans l'ordre
+   code saisi → code de l'article → code par défaut du compte de produit (ou de charge), avec l'équivalent pour la
+   méthode en vigueur à la date du document (conception § 1.3). Changer le code d'un article ou d'un compte ne touche
+   aucun document existant.
+2. **La validation écrit des lignes codées** : une base par (compte, code), une ligne de TVA par code, liée à sa base
+   par `vat_group`, sur le compte de TVA de la juridiction du code. Le taux est celui de la catégorie du code **à la
+   date du document** ; la colonne `vat_rate` des lignes reste un instantané lisible, recalculé depuis le code.
+3. **Une diminution hérite du code de la ligne diminuée** (avoir, escompte, perte, rabais) : une remise sur une
+   exportation est une exportation négative (200 et 220), jamais 235 ; le code de diminution est réservé aux ventes
+   imposables. **Une contre-passation reprend le taux et le code de l'écriture qu'elle annule.** Le formulaire de
+   l'Epic 83 tient déjà ces règles (C-1-4, C-1a-15 de l'Epic 83).
+4. **La TVA d'un avoir ou d'un solde revient sur le compte de la vente** (#525, #1198) : elle se relit sur l'écriture
+   de la facture, comme la créance et l'arrondi (#473, #523), jamais dans les réglages du moment.
+5. **Type de prix HT ou TTC par article** (décision du 2026-12-06) : la ligne de facture garde le type saisi ; au
+   pied, la TVA est ajoutée (ligne HT) ou extraite (ligne TTC) ; le pied montre le net, la TVA par taux et le brut ;
+   arrondi au centime **par taux**, puis aux 5 centimes sur le total à payer ; le type de l'article décide seul qui
+   supporte un changement de taux ; les listes de prix (plusieurs types par article) sont reportées. **L'arrondi des
+   prix TTC est porté par la story 8.3 de l'Epic 88** : l'Epic 85 n'en duplique rien et déclare l'interface
+   (§ *Interface avec l'Epic 88, story 8.3*).
+6. **La facture fournisseur porte la TVA facturée** (`vat_amount`, saisie : art. 28 al. 1 LTVA, #396 c) ; Kesh ne la
+   recalcule pas, il **avertit** au-delà d'un centime d'écart par ligne. Le taux est contrôlé à la date de la pièce
+   (#396 a), aussi pour les pièces importées.
+7. **Générique** : toutes les méthodes, périodicités et modes. L'epic code les documents des années en méthode
+   effective et en contre-prestations convenues ; une année en TDFN ou en taux forfaitaire (Epic 86, story 6.2) et une
+   année en contre-prestations reçues (Epic 87, story 7.1) gardent l'écriture actuelle des documents, sans code, avec
+   un avertissement (C-0-4) : aucune régression, et le formulaire montre ce qui reste à coder (concordance). Aucun nom
+   de code du jeu suisse en dur dans le code de production : on passe par le genre, le chiffre, la catégorie et la
+   juridiction.
+8. **Signaler, jamais bloquer, sauf certitude** : refus là où la ligne ne pourrait pas être comptée juste (ligne
+   sans code à une date assujettie, taux hors de la liste datée, code invalide pour la méthode) ; avertissements
+   ailleurs (code d'exportation pour un client suisse, TVA facturée qui s'écarte, client étranger assujetti avec TVA
+   suisse).
+9. **Le gel tient** : la validation d'un document, d'un avoir ou d'un solde passe par `journal_entries::create_in_tx`,
+   donc par les gels de l'Epic 88 et de l'Epic 84 (`409 VAT_PERIOD_FILED` sur une ligne codée datée d'une période
+   déposée). Aucune story n'ajoute de chemin d'écriture qui les contourne.
+
+## Noms partagés (contrat de l'epic — une fiche qui s'en écarte le dit et le motive)
+
+**Migration** (85-2, une seule) : `crates/kesh-db/migrations/20261214000001_vat_documents.sql`. DDL seul, toutes les
+valeurs d'énumération déclarées dès elle (principe 7 de la conception), aucune donnée écrite (rien au registre de
+rejeu, P7 : exemption justifiée « DDL seul »).
+
+| Table | Colonnes ajoutées | Usage |
+|---|---|---|
+| `products` | `vat_code_id BIGINT NULL` (FK `vat_codes`), `price_type VARCHAR(8) NOT NULL DEFAULT 'net'` (`net`, `gross`) | code proposé (défaut suisse, note internationale § 5.2) ; type de prix de l'article |
+| `invoice_lines` | `vat_code_id BIGINT NULL`, `price_type VARCHAR(8) NOT NULL DEFAULT 'net'` | code et type copiés sur la ligne |
+| `credit_note_lines` | `vat_code_id BIGINT NULL`, `price_type VARCHAR(8) NOT NULL DEFAULT 'net'` | hérités de la ligne de facture diminuée |
+| `invoices` | `vat_rounding VARCHAR(10) NOT NULL DEFAULT 'per_line'` (`per_line`, `per_rate`) ; `supply_country CHAR(2) NULL` ; `customer_vat_number VARCHAR(32) NULL` | règle d'arrondi de la TVA **figée sur la pièce** (les pièces existantes gardent `per_line`, C-0-6) ; pays du client ou de consommation et numéro TVA du client figés à la validation, comme preuve (plan, points 1 et 2) |
+| `credit_notes` | `vat_rounding VARCHAR(10) NOT NULL DEFAULT 'per_line'` | reprise de la facture |
+| `supplier_invoices` | `prices_include_vat TINYINT(1) NOT NULL DEFAULT 0` | convention de saisie de la pièce, recopiée de l'année (`vat_years.prices_include_vat`) à la création |
+| `supplier_invoice_lines` | `vat_code_id BIGINT NULL`, `vat_amount DECIMAL(19,4) NULL`, `declared_base_amount DECIMAL(19,4) NULL` | code, TVA facturée saisie, base déclarée d'une ligne de TVA seule (TVA d'importation, plan point 9) |
+| `contacts` | `vat_number VARCHAR(32) NULL` | numéro TVA d'un client ou d'un fournisseur (UE ou autre ; le numéro IDE suisse reste `ide_number`) |
+| `company_invoice_settings` | `default_product_price_type VARCHAR(8) NOT NULL DEFAULT 'net'` | type par défaut des articles neufs (plan, point 13) |
+
+`invoice_settlements.write_off_vat` (JSON) passe d'une ventilation par taux à une ventilation **par code** (85-5) sans
+DDL : les lignes existantes, par taux, restent lisibles.
+
+`invoices.prices_include_vat` de la conception (§ 1.6, § 9.1) **n'est pas créée** : la décision du 2026-12-06 porte le
+type sur chaque ligne (C-0-5).
+
+**Refus neufs** (codes stables) : `400 VAT_CODE_REQUIRED` (ligne chiffrée sans code à une date où la société est
+assujettie en méthode effective), `400 PRICE_TYPE_NOT_SERVED` (type `gross` refusé jusqu'à la story 8.3 de l'Epic 88,
+C-0-7), `409 CREDIT_NOTE_SALE_VAT_ACCOUNT_NOT_FOUND` (la TVA de la vente ne se retrouve pas sur l'écriture de la
+facture, 85-1 ; nom définitif à la fiche). Réemployés : `VAT_RATE_NOT_VALID_AT_DATE` (désormais aussi pour les
+factures fournisseur, #396 a), `VAT_CODE_INACTIVE`, `VAT_CODE_NOT_VALID_FOR_METHOD`, `VAT_CODE_NOT_REGISTERED`,
+`VAT_SALE_CODE_ON_EXPENSE_DEBIT`. **Avertissements** neufs : `VAT_AMOUNT_DEVIATION` (réemployé, TVA facturée),
+`VAT_CODE_COUNTRY_MISMATCH` (plan, point 4), `VAT_DOCUMENT_NOT_CODED` (année non servie, C-0-4).
+
+**Champs d'API** (camelCase) : `vatCodeId`, `priceType` sur les lignes de facture, d'avoir, de facture fournisseur
+(sans `priceType`) et sur l'article ; `vatAmount`, `declaredBaseAmount` sur la ligne de facture fournisseur ;
+`pricesIncludeVat` sur la facture fournisseur ; `vatRounding`, `supplyCountry`, `customerVatNumber` sur la facture
+(lecture) ; `vatNumber` sur le contact ; `defaultProductPriceType` aux réglages de facturation ; `footer` (pied de
+document : `net`, `vatByRate[]`, `gross`, `rounding`, `total`) sur la facture et l'avoir.
+
+**Audit** : les entrées existantes des documents portent les champs neufs (`vatCodeId`, `priceType`…) ; aucune action
+d'audit neuve n'est attendue, sauf si une fiche en motive une.
+
+## Stories
+
+| Story | Contenu | Issues | Migration | Dépend de |
+|---|---|---|---|---|
+| 85-1 — Avoir et solde : la TVA revient sur le compte de la vente | l'avoir relit le compte de TVA due (et, quand l'écriture en porte, le code) sur l'écriture de vente, comme la créance et l'arrondi ; même règle pour la correction de TVA d'un escompte ou d'une perte ; refus si la TVA de la vente est introuvable ; tests sur un compte de TVA changé entre la facture et l'avoir | closes #525, closes #1198 | non | — (peut partir la première) |
+| 85-2 — Documents codés : schéma et persistance | la migration (toutes les colonnes ci-dessus, toutes les valeurs) ; entités et dépôts (lecture et écriture des colonnes, aucun comportement neuf) ; squash, `migrations.sha384`, audit des migrations (107 → 108), triage P7, inventaire du `.keshbackup` (colonnes) ; aucune route | — | **oui** | Epic 84 terminé |
+| 85-3 — Le pied de document : calcul | fonction pure unique (`kesh-core`) du pied : net, TVA par taux, brut, arrondi aux 5 centimes ; règle `per_rate` pour les pièces neuves, `per_line` gardée pour les pièces existantes (montants inchangés) ; expression SQL miroir des totaux branchée sur la règle, parité testée ; branche `gross` déclarée, servie par la story 8.3 de l'Epic 88 | — | non | 85-2 |
+| 85-4a — Articles et factures client codés : serveur | `vatCodeId` et `priceType` sur l'article et la ligne ; ordre de proposition ; taux recalculé depuis le code à la date ; contrôles (code, méthode, assujettissement, `VAT_CODE_REQUIRED`) ; la validation écrit des lignes codées (base par compte et code, TVA par code, `vat_group`) ; pays et numéro TVA du client figés ; avertissement pays et code (plan point 4) ; `vatNumber` du contact ; réglage du type par défaut ; années non servies (C-0-4) ; `docs/api-external.md` | refs #396 | non | 85-2, 85-3 |
+| 85-4b — Articles, factures client et contacts : l'écran | sélecteur de code (composant unique de l'Epic 81) sur l'article et la ligne de facture, proposition visible, type de prix de l'article ; pied net, TVA par taux, brut ; avertissements ; champ `vatNumber` du contact ; réglage du type par défaut ; manuel ; captures ; E2E | — | non | 85-4a |
+| 85-5 — Diminutions codées : avoirs et soldes | lignes d'avoir héritant du code, du taux, du type et de la règle d'arrondi de la ligne de facture ; contre-passation codée datée de l'avoir (235 ou chiffre de la ligne) ; ventilation des soldes (`write_off_vat`) par code au lieu du taux, anciennes lignes lisibles ; code montré dans le dialogue de l'avoir et du solde | refs #391 | non | 85-1, 85-4a |
+| 85-6 — Factures et avoirs imprimés : pied et mentions | PDF : pied net, TVA par taux, brut (art. 26 LTVA) ; mentions légales générées par le genre et le chiffre du code (exportation, prestation à l'étranger, exclue, exonérée ; autoliquidation pour un client assujetti de l'UE, mention marquée « à confirmer ») ; numéro TVA du client et pays ; langue du document (C-0-9) ; capacité du PDF | — | non | 85-3, 85-4a |
+| 85-7a — Factures fournisseur codées : serveur | code par ligne, TVA facturée saisie (`vatAmount`, écart averti), convention de prix de la pièce (`pricesIncludeVat`, recopiée de l'année), taux contrôlé à la date (aussi pour la complétion d'une pièce importée), part non déductible (scission de l'Epic 81), impôt sur les acquisitions (codes `acquisition` : dette et impôt préalable, art. 45 LTVA), ligne de TVA seule à base déclarée (TVA d'importation) ; `docs/api-external.md` | closes #396 | non | 85-2 |
+| 85-7b — Factures fournisseur codées : l'écran | formulaire de la facture fournisseur et complétion d'une pièce importée : code par ligne, convention HT ou TTC, TVA facturée, écart averti, part non déductible montrée, ligne de TVA d'importation ; manuel ; captures ; E2E | — | non | 85-7a |
+| 85-8 — Solde | dette des stories de l'epic (plafond ci-dessous) ; manuel et `docs/api-external.md` relus d'un tenant ; notes de version assemblées | — | non | toutes |
+
+**Dix stories**, solde compris (borne du `CLAUDE.md` : huit à dix). Le découpage préventif est fait au kickoff
+(serveur puis écran pour les articles et factures, pour les factures fournisseur ; calcul du pied à part ; impression
+à part). Aucune fiche ne se découpe davantage sans accord de l'orchestrateur ; une fiche qui dépasse cinq modules
+écrit sa dérogation motivée.
+
+**Ordre de développement** (après l'Epic 84) : 85-1, 85-2, 85-3, 85-4a, 85-7a, 85-4b, 85-5, 85-7b, 85-6, 85-8. Les
+fiches se valident en parallèle.
+
+**Hors de l'epic** :
+
+- les documents en **TDFN** et en **taux forfaitaire** (Epic 86, story 6.2) et en **contre-prestations reçues**
+  (Epic 87, stories 7.1 et 7.2) : l'epic leur laisse l'écriture actuelle (C-0-4) ;
+- l'**arrondi des prix TTC** et l'affichage HT ou TTC à l'écran et sur les factures (Epic 88, story 8.3, préparée à
+  part) ;
+- les **factures importées par l'API de ventes externes** (plan, points 6 et 7 : epic à venir) — l'interface est
+  posée : le code par ligne, le pays et le numéro TVA du client ;
+- les **listes de prix** et plusieurs types de prix par article (plan, point 15 : reportés) ;
+- la vérification **VIES** du numéro TVA (plan, point 2 : plus tard), les codes et taux étrangers, la classe fiscale
+  des articles (plan, point 11).
+
+## Interface avec l'Epic 88, story 8.3 (prix saisis TTC)
+
+La story 8.3 est préparée à part ; ni l'une ni l'autre ne duplique ce que porte l'autre.
+
+| L'Epic 85 livre | La story 8.3 livre |
+|---|---|
+| les colonnes `price_type` (article, ligne de facture, ligne d'avoir), `vat_rounding` (facture, avoir) et `default_product_price_type`, avec toutes leurs valeurs (aucune migration en 8.3) | le **calcul de la base depuis le TTC** : TVA extraite par taux (brut × taux ÷ (100 + taux)) et sa répartition sur les bases par (compte, code), avec son arrondi |
+| le type copié de l'article sur la ligne, et gardé par la ligne | l'acceptation de `gross` : levée du refus `PRICE_TYPE_NOT_SERVED`, sélecteur du type montré |
+| la fonction pure du pied (`kesh-core`), sa signature, ses types et la branche `net` ; la branche `gross` est une fonction déclarée, appelée par le pied, que 8.3 implémente | l'affichage HT ou TTC à l'écran et sur les factures (réglage de la société, plan point 13, seconde moitié) |
+| la règle d'arrondi `per_rate` des pièces neuves (centime par taux, puis 5 centimes), la règle `per_line` des pièces existantes, et le miroir SQL des totaux | les avoirs d'une ligne TTC (reprise du type par la diminution, déjà portée par 85-5) |
+| le refus `400 PRICE_TYPE_NOT_SERVED` tant que 8.3 n'est pas livrée | — |
+
+La fiche 85-3 écrit la signature exacte ; la fiche 8.3 la reprend telle quelle. Si la story 8.3 se développe avant
+l'Epic 85, l'interface vaut dans l'autre sens : la première arrivée pose la signature, la seconde la reprend.
+
+## Contrat de l'API
+
+- ⚠️ lignes de facture, d'article, d'avoir et de facture fournisseur : champ `vatCodeId` ; une ligne chiffrée sans
+  code est refusée à la **validation** d'un document daté d'une année assujettie en méthode effective
+  (`400 VAT_CODE_REQUIRED`) — un taux à 0 % sans code est ambigu (#394), et une ligne sans code ne compterait pas au
+  décompte ; le brouillon reste libre et reçoit le code proposé ;
+- ⚠️ facture fournisseur : taux contrôlé contre la liste datée (`400 VAT_RATE_NOT_VALID_AT_DATE`, neuf sur cette
+  route et sur la complétion d'une pièce importée, #396 a) ; `vatAmount` facultatif ;
+- ⚠️ l'avoir et le solde d'une facture contre-passent la TVA sur le compte de la vente : un refus neuf si elle est
+  introuvable (85-1) ;
+- ⚠️ les écritures des documents validés portent des lignes codées (attributs `vat` des lignes, une ligne de TVA par
+  code au lieu d'une par taux) ;
+- ⚠️ les totaux des pièces **neuves** arrondissent la TVA au centime par taux (`vatRounding = per_rate`) : un total
+  peut différer d'un centime de l'ancienne règle ; les pièces existantes ne changent pas ;
+- ⚠️ `writeOffVat` d'un solde : ventilation par code (les soldes existants restent par taux) ;
+- `priceType` (valeur `gross` refusée, `400 PRICE_TYPE_NOT_SERVED`, jusqu'à la story 8.3), `vatNumber`,
+  `supplyCountry`, `customerVatNumber`, `vatRounding`, `footer`, `defaultProductPriceType`, `pricesIncludeVat`,
+  `declaredBaseAmount` : ajouts.
+
+`docs/api-external.md` suit chaque story qui change le contrat.
+
+## Story de solde — plafond
+
+**Plafond : 3 issues** de dette des stories de l'epic (LOW de revue hors périmètre, constats tracés pendant l'epic).
+Le reste s'ouvre en issue (« on trace toujours »).
+
+## Issues peu coûteuses des modules touchés
+
+Aucune liste relue au kickoff : pas d'accès à GitHub pour ce travail. Demandée au mainteneur dans le message de
+début ; si elle arrive, 85-8 en prend une ou deux parmi les P3 et P4 des factures, des avoirs, des articles et des
+factures fournisseur.
+
+## Fichiers communs (déclarés au kickoff)
+
+| Fichier ou module | Stories | Autres epics connus |
+|---|---|---|
+| `crates/kesh-db/migrations/`, `test-schema/`, `migrations.sha384`, `docs/migrations-idempotence-audit.md` | 85-2 | tout epic à migration (84 ; 86, 87, 88 à venir ; Epic 70 du mainteneur : `20261202000001_product_prices`) ; compteurs recomptés après fusion |
+| `crates/kesh-db/src/repositories/{invoices,credit_notes,invoice_settlements_write}.rs` | 85-1, 85-2, 85-3, 85-4a, 85-5 | 87 (reçu) ; Epic 101 du mainteneur (101-6, #431 : acteur des clés d'API dans ces dépôts) ; epic des ventes externes par API |
+| `crates/kesh-db/src/repositories/{products,contacts,company_invoice_settings}.rs`, `routes/products.rs`, `routes/contacts.rs` | 85-2, 85-4a | **Epic 70 du mainteneur** (prix datés, `product_type`, `product_prices`) ; 89-7 (#1854, taux d'un article inactif) ; Epic 99 (listes et contacts) ; 101-6 |
+| `crates/kesh-db/src/repositories/{supplier_invoices,imported_supplier_invoices}.rs`, `routes/supplier_invoices.rs`, `routes/imported_supplier_invoices.rs`, `kesh-core/src/accounting/purchase.rs` | 85-2, 85-7a | 87 ; 101-6 |
+| `crates/kesh-core/src/accounting/vat.rs` (pied, ventilation des soldes), `vat_lines.rs` | 85-3, 85-4a, 85-5 | 88 (8.3) |
+| `crates/kesh-qrbill/src/pdf.rs`, `routes/invoice_pdf*.rs`, `issued_invoice_pdf.rs` | 85-6 | 49 (types de lignes) ; #957 |
+| `crates/kesh-api/src/errors.rs`, `audit_labels.rs`, `docs/api-external.md` | toutes | 84, 86, 101 |
+| `crates/kesh-db/src/backup.rs` (colonnes, aucune table neuve) | 85-2 | 84 ; 101-5 (#1964) |
+| `frontend/…/features/{products,invoices,credit-notes,contacts,supplier-invoices,imported-supplier-invoices,invoicing}/`, `components/invoices/InvoiceForm.svelte`, `routes/(app)/products/+page.svelte`, `routes/(app)/invoices/[id]/+page.svelte` | 85-4b, 85-5, 85-7b | **Epic 70** (`products/+page.svelte`, `InvoiceForm.svelte`) ; **Epic 101** (101-4, #1990 : dialogues de `invoices/[id]/+page.svelte` ; 101-2, 101-3 : liste) ; 88 (8.3) ; 99 |
+| catalogues i18n (quatre locales), `sitesTotal` de `i18n-keys.test.ts` | toutes | tous : un bloc par story, compteur recompté |
+| `docs/manual/fr/…` (facturation, factures fournisseur, TVA), `docs/api-external.md` | toutes | 84, 86, 101 ; PDF régénérés à la release seulement |
+| `sprint-status.yaml`, registre des choix | toutes | un bloc par epic |
+
+## Recoupements avec les epics du mainteneur (à tenir compte)
+
+- **Epic 70 (prix datés et types de produit, `epic/70-factures-recurrentes`, release visée le 18 décembre)** : sa
+  migration ajoute `products.product_type` et la table `product_prices` ; son type propose une TVA « exclu » pour un
+  loyer (D6) ; ses stories réécrivent `products/+page.svelte` et `InvoiceForm.svelte`. L'Epic 85 ajoute
+  `products.vat_code_id` et `price_type` : le type de prix vaut pour **tous les prix datés** de l'article ; la
+  proposition « exclu » du type de produit deviendra la proposition d'un **code** (genre et chiffre de l'exclusion,
+  jamais un nom de code en dur) ; le prix retenu à la date de la facture (70-1b) se copie avec le type de l'article.
+  Si l'Epic 70 entre dans `main` avant l'Epic 85, 85-2 et 85-4a/b reprennent `main` et s'y appuient ; sinon le second
+  arrivé résout.
+- **Epic 101 (corrections, release du 18 décembre)** : 101-4 (#1990) efface les messages des dialogues de la fiche
+  d'une facture, que 85-4b et 85-5 touchent aussi (pied, code des lignes, dialogue de l'avoir) ; 101-6 (#431) convertit
+  l'acteur d'audit des dépôts des factures, articles et factures fournisseur, où l'Epic 85 écrit aussi ; 101-5 touche
+  `backup.rs`. Pas de conflit de logique attendu ; le second arrivé résout et garde les deux intentions.
+- **#1854 (89-7, taux d'un article inactif)** : le code de l'article remplace à terme son taux comme source ; la
+  fiche 85-4a lit l'état de la 89-7 au code avant de prescrire.
+
+## Notes de version
+
+*À assembler à la release depuis les « Notes de version » des fiches.* En tête : ⚠️ sauvegarde complète avant la mise à
+jour (migration) ; ⚠️ changements de contrat de l'API (ci-dessus) ; les documents des années en TDFN, en taux
+forfaitaire ou en contre-prestations reçues ne sont pas encore codés (Epics 86 et 87).
+
+## Décisions du décideur TVA et du mainteneur (rappel, à ne pas reposer)
+
+- Le code TVA est copié sur la ligne ; une diminution hérite du code de la ligne diminuée ; l'ancien chiffre du
+  formulaire reste en usage tant qu'il existe ; une contre-passation reprend le taux et le code de l'écriture qu'elle
+  annule ; le PDF est dans la langue de la comptabilité (portée : C-0-9).
+- Type de prix HT ou TTC par article (2026-12-06), tel que résumé au principe 5 ; l'arrondi des prix TTC est porté
+  par la story 8.3 de l'Epic 88.
+- Conception générique ; signaler, jamais bloquer, sauf certitude.
+- #391 est fermée par l'Epic 83 (décision du mainteneur du 2026-12-06) : l'Epic 85 la cite (`refs`) sans la fermer.
+
+## Choix du kickoff (orchestrateur)
+
+Reportés au registre `_bmad-output/implementation-artifacts/epic-85-choix-autonomes.md` : C-0-1 à C-0-12.
