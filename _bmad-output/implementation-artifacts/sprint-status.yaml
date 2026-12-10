@@ -1656,23 +1656,23 @@ development_status:
   # 2026-12-10 — Epic 86 (ex-TVA-6) « TDFN et taux forfaitaires » ; une migration DDL non breaking (86-1) ; release b ;
   # fichier epic-86-tdfn-taux-forfaitaires.md ; branche epic/tva-6-tdfn, partie de epic/tva-4-depots (75f6a73c5) ;
   # préparation seule (fiches et validations), développement après les Epics 84 et 85 ; solde plafonné à 3 issues.
-  epic-86: backlog  # 2026-12-10 kickoff ; dix stories, solde compris
+  epic-86: backlog  # 2026-12-10 kickoff ; préparation terminée : dix fiches ready-for-dev (86-1a, 86-1b, 86-2, 86-3, 86-4a, 86-4b, 86-5a1, 86-5a2, 86-5b, 86-9) ; 86-6, 86-7, 86-8 sorties (moved) ; développement après les Epics 84 et 85
   86-1-activites-taux-nets-serveur: split  # C-0-16 : en 86-1a et 86-1b
-  86-1a-activites-taux-nets-domaine: backlog
-  86-1b-activites-taux-nets-routes: backlog
-  86-2-activites-taux-nets-ecran: backlog
-  86-3-saisie-tdfn-parts-activites: backlog
+  86-1a-activites-taux-nets-domaine: ready-for-dev  # 2026-12-10 validations : (86-1 P1 0/0/6/9, P2 0/0/3/8) ; P1 0/0/3/9, P2 0/0/1/5, P3 0/0/1/3, P4 0/0/1/1, P5 0/0/0/4 ; migration 20261218000001
+  86-1b-activites-taux-nets-routes: ready-for-dev  # 2026-12-10 P1 0/0/5/15, P2 0/0/1/4, P3 0/0/0/4
+  86-2-activites-taux-nets-ecran: ready-for-dev  # 2026-12-10 P1 0/2/5/5, P2 0/0/7/5, P3 0/0/3/7, P4 0/0/3/2, P5 0/0/2/3, P6 0/0/0/4
+  86-3-saisie-tdfn-parts-activites: ready-for-dev  # 2026-12-10 P1 0/1/6/7 … P8 0/0/2/3 : clôture au plafond, recontrôle à l étape 0 (et C-0-24/C-0-27)
   86-4-documents-tdfn: split  # C-0-17 : en 86-4a et 86-4b
-  86-4a-documents-tdfn-serveur: backlog  # dépend de l Epic 85
-  86-4b-documents-tdfn-ecran: backlog
+  86-4a-documents-tdfn-serveur: ready-for-dev  # 2026-12-10 (86-4 P1 0/2/5/6, P2 0/1/3/5) ; P1 0/1/6/8, P2 0/0/2/6, P3 0/0/1/2, P4 0/0/1/2, P5 0/0/0/1 ; dépend de l Epic 85
+  86-4b-documents-tdfn-ecran: ready-for-dev  # 2026-12-10 P1 0/1/6/6, P2 0/0/3/5, P3 0/0/3/4, P4 0/0/2/1, P5 0/0/0/2
   86-5a-formulaire-tdfn-serveur: split  # C-0-18 : en 86-5a1 et 86-5a2
-  86-5a1-formulaire-xml-tdfn-serveur: backlog
-  86-5a2-depot-tdfn-serveur: backlog
-  86-5b-formulaire-tdfn-ecran: backlog
+  86-5a1-formulaire-xml-tdfn-serveur: ready-for-dev  # 2026-12-10 (86-5a P1 0/0/9/11, P2 0/0/2/5) ; P1 0/0/4/12, P2 0/0/2/3, P3 0/0/1/5, P4 0/0/0/4
+  86-5a2-depot-tdfn-serveur: ready-for-dev  # 2026-12-10 P1 0/0/5/8, P2 0/0/3/9, P3 0/0/0/3
+  86-5b-formulaire-tdfn-ecran: ready-for-dev  # 2026-12-10 P1 0/1/9/8 … P8 0/0/2/5 : clôture au plafond, recontrôle à l étape 0
   86-6-taux-forfaitaires: moved  # C-0-18 : vers un epic de suite (taux forfaitaires)
   86-7-ecriture-decompte-tdfn: moved  # C-0-16 : vers l epic « Comptabiliser et payer » (epic/tva-4b-comptabiliser)
   86-8-transitions-methode: moved  # C-0-17 : proposée à l Epic 87 (transitions)
-  86-9-solde: backlog
+  86-9-solde: ready-for-dev  # 2026-12-10 P1 0/0/10/15, P2 0/0/3/8, P3 0/0/0/4 ; plafond 3 issues
   epic-86-retrospective: optional
 
   # 2026-12-04 — Epic 89 « Corrections : le double virement (P1) et quatre P2 » ; branche epic/89-corrections-p1-p2 partie de
