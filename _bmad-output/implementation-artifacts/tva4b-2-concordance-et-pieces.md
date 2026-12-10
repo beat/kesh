@@ -157,8 +157,9 @@ l'ancien rapport `GET /reports/vat`
 (`kesh-report/src/vat_report.rs:12-21` : l'impôt préalable y est le **solde du compte désigné**
 `default_vat_recoverable_account_id` sur la période — l'écriture de décompte le fausserait ; retiré par 83-6). Le
 premier relevé **ne le trouve pas** : ce rapport lit le réglage, non le rôle. (3) `grep -rn "is_vat_account()"
-crates/*/src` (hors tests) : le recodage (traité plus haut), le contrôle des lignes (`vat_lines.rs:466`), le plan livré
-(`chart_of_accounts/mod.rs:553`), la désignation d'un défaut de code (`accounts.rs:967`, `routes/accounts.rs:1177`) :
+crates/*/src | grep -v test` (quinze lignes, sept fichiers, tous nommés à la table ci-dessous) : le recodage (traité
+plus haut), le contrôle des lignes (`vat_lines.rs:466`), le plan livré (`chart_of_accounts/mod.rs:553`), la désignation
+d'un défaut de code (`accounts.rs:967`, `routes/accounts.rs:1177`), l'entité `account.rs` (lignes de tests seulement) :
 sans effet sur le mouvement.
 
 ## Le modèle (décisions structurantes)
@@ -227,7 +228,7 @@ Concordance de la période P, ligne l du grand livre :
    fois** — à la fois vivante et annulée, ou à la fois annulée et inverse (le schéma ne l'interdit pas : deux
    `UNIQUE` distincts, aucune contrainte entre les colonnes), ou désignée par deux décomptes (défense en profondeur
    seulement : `uq_vat_returns_settlement_entry` de tva4b-1 l'interdit) — est un `DbError::Invariant` nommant l'écriture et les décomptes, jamais un choix silencieux
-   (la collision se détecte à l'insertion dans la `HashMap`). Elle se lit sur la connexion du `ReadSnapshot` du
+   (la collision se détecte à l'insertion dans la `HashMap`, par la fonction pure `inserer_sans_collision`, C-2-14). Elle se lit sur la connexion du `ReadSnapshot` du
    service (`concordance_tva.rs:44`, `ReadSnapshot::begin`), après `lignes_de_concordance` et **avant**
    `instantane.finish()` : un seul instantané. La fonction `list_settlement_cancellations` de tva4b-1 (AC-15) n'est pas
    employée : sa forme (liste de la société) ne porte ni la borne de dates ni la référence du décompte ; une seule
@@ -275,7 +276,7 @@ Concordance de la période P, ligne l du grand livre :
    les **quatre** catalogues (§ i18n). G33 (g) verte ; la cardinalité de la famille est **lue** de la table
    (`Object.keys(CONCORDANCE_KIND_LABELS).length`, `:1992`) et `sitesTotal` compte un site par famille : il ne doit pas
    bouger, **relu** à la garde et dit au Change Log avec la valeur lue. Le champ `settledVatReturn` de l'écart et le
-   type de `vat-concordance.types.ts` sont de tva4b-6 (AC-13) ; le bloc `settlementEntries` aussi, s'il y en a un.
+   type de `vat-concordance.types.ts` sont de tva4b-6 (AC-13) ; le bloc `settlementEntries` aussi (tva4b-6, AC-20).
 
 ### Justificatifs — `GET /api/v1/journal-entries/{id}/documents` et `hasDocuments`
 
@@ -333,7 +334,9 @@ Concordance de la période P, ligne l du grand livre :
     leur place, annulées et leurs inverses ; l'invariant inchangé) ; (b) §
     « Les justificatifs d'une écriture » (`:1676-1690`) — le genre `vatReturnDocument`, ses champs (`vatReturnId`,
     `documentKind`), sa lecture, la règle de version ; (c) le paragraphe `hasDocuments` des rapports (`:330`) — l'écriture de décompte. Tous les ajouts sont
-    marqués *depuis la release de l'epic TVA-4b*. Aucun changement de comportement existant : les ajouts sont des
+    marqués *depuis la release de l'epic TVA-4b*. **Table des codes (§ 10, « Gestion des erreurs »)** : aucune ligne à
+    ajouter par cette story — elle ne crée aucun code d'erreur, le genre d'écart est une valeur de liste, non un refus ;
+    tva4b-7 (C-7-10) le nomme à son relevé de contrat. Aucun changement de comportement existant : les ajouts sont des
     valeurs de listes fermées et des champs neufs (à dire dans les notes de version : un client qui traite une liste
     fermée strictement rencontre une valeur nouvelle).
 11. **AC-11 — Manuel FR** (`.tex`, sans PDF). `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` :
@@ -371,7 +374,7 @@ Concordance de la période P, ligne l du grand livre :
   doc-comments du module (en-tête `:1-31` : la lecture et l'exclusion) ; générateur de la propriété étendu pour
   atteindre le genre neuf (`vat_concordance_tests.rs:1046`).
 - [ ] **T3 — `kesh-db`** (AC-1) : `ecritures_de_decompte` dans `repositories/vat_concordance.rs`, doc-comment (ensemble
-  D, trois branches, toutes versions, invariant « une écriture rendue une fois », filtres) ; les rôles et la juridiction ne s'y écrivent
+  D, trois branches, toutes versions, invariant « une écriture rendue une fois » par `inserer_sans_collision`, filtres) ; les rôles et la juridiction ne s'y écrivent
   pas ; aucune écriture de `vat_return_settlement_cancellations` (insertion seule, à tva4b-1).
 - [ ] **T4 — `kesh-api` service** (AC-1, AC-2) : `concordance_tva.rs` lit l'ensemble sur l'instantané (avant
   `instantane.finish()`) et pose `decompte` ligne par ligne (fonction de `kesh-core`
@@ -422,7 +425,12 @@ Concordance de la période P, ligne l du grand livre :
     d'une autre société → absente.
 11. `ecriture_rendue_deux_fois_est_un_invariant` : vivante et annulée, ou annulée et inverse (lignes d'historique
     posées en SQL direct) → `DbError::Invariant` nommant l'écriture. Le cas « désignée par deux décomptes » ne se
-    construit pas (`uq_vat_returns_settlement_entry`, tva4b-1) : la branche reste, sans test qui la monte.
+    construit pas en base (`uq_vat_returns_settlement_entry`, tva4b-1) : il se teste par la fonction pure de collision
+    (11 bis, C-2-14).
+11 bis. `collision_dans_l_ensemble_est_un_invariant` (`kesh-db`, sans base) : `inserer_sans_collision(&mut
+    HashMap<i64, EcritureDeDecompte>, i64, EcritureDeDecompte) -> Result<(), DbError>` rend `Ok` à la première
+    insertion d'une écriture et `DbError::Invariant` (nommant l'écriture et les deux décomptes) à la seconde, pour les
+    trois formes : vivante et annulée, annulée et inverse, deux décomptes vivants ; la carte garde la première entrée.
 12. `ecriture_annulee_et_son_inverse` : une ligne de `vat_return_settlement_cancellations` → deux entrées, `Cancelled`
     (l'écriture annulée) puis `Reversal` (la contre-passation), la même `ReferenceDeDecompte` ; `settlement_entry_id`
     à `NULL` ; une comptabilisation refaite → la troisième, `Live`.
@@ -475,6 +483,7 @@ Gardes de construction de `documents.rs` : `BRANCHES * 3`, `* 2`, `UNION ALL`, f
 | M8 | sixième branche ajoutée à `documents_of_entry` seul, non à l'union (deux chemins) | 19 (`hasDocuments`) |
 | M9 | rendre les pièces de toutes les versions de la période | 17 |
 | M10 | omettre les branches de l'historique `vat_return_settlement_cancellations` dans `ecritures_de_decompte` | 12 (`kesh-db`), 20 (`annulation_puis_nouvelle_comptabilisation`, `annulation_d_une_ecriture_hors_place_sans_ecart`), 22 — non 6, qui pose les marques à la main |
+| M11 | remplacer `inserer_sans_collision` par `HashMap::insert` (la seconde entrée écrase la première en silence) | 11 bis (les trois formes) |
 
 ## Dev Notes
 
@@ -588,8 +597,8 @@ coupe à faire.
     version }`) pour les tests de bout en bout ; date libre (C-0-8).
 - **tva4b-6** (écran ; fiche lue à la validation P1) : **D-6.1** le libellé du genre neuf à l'écran de concordance (le
   texte vient de l'AC-6), le lien vers le décompte lu de `settledVatReturn` (tva4b-6, AC-13) ; le bloc
-  `settlementEntries` : tva4b-6 n'en prévoit **aucun** (son AC-13 n'ajoute que le libellé et le lien) — l'exclusion
-  n'est donc visible qu'à l'API tant qu'elle ne le fait pas (reporté au rapport de validation) ; **D-6.2** le genre
+  `settlementEntries` : tva4b-6 le montre (AC-20 : un bloc sous la liste des écarts, présent seulement si la liste est
+  non vide, trois états, hors pied et hors statut) — l'exclusion est donc visible à l'écran, non à l'API seule ; **D-6.2** le genre
   `vatReturnDocument` dans `reports.types.ts` et `entry-documents.ts` (lecteur : `GET
   /vat-returns/{vatReturnId}/documents/{id}`, nom : `fileName`, libellé de genre par `documentKind`) — **avant la
   release** : entre tva4b-2 et tva4b-6, un clic sur ce justificatif dans la visionneuse échoue (`readerOf` sans
@@ -709,13 +718,18 @@ Aucun contrôle visible ajouté par cette story (la touche d'écran est un libel
   s'annule sur chaque compte ; lui appliquer l'épreuve de place ferait paraître deux écarts qui se détruisent, pour une
   comptabilisation datée hors période puis annulée (C-0-11 : « la concordance exclut la paire »). Alternative :
   l'épreuve de place pour la paire (deux écarts de somme nulle). Réversible : une fonction pure.
+- **C-2-14** — *(Validation P4, LOW 2 de la P3.)* La détection de collision de l'AC-1 est une **fonction pure**,
+  `inserer_sans_collision` (`kesh-db`, module de la lecture), testée sans base (test 11 bis, mutation M11), au lieu d'une
+  branche que nulle base ne peut monter. Motif : le cas « deux décomptes sur une écriture » est interdit par l'unicité
+  de tva4b-1 ; seul un test de la fonction l'atteint, pour peu de code. Alternative : branche de défense sans test.
+  Réversible : une fonction privée.
 - **C-2-13** — **Noms alignés sur ce que tva4b-6 attend** (fiche lue à la validation P1) : genre d'écart
   `SETTLEMENT_ENTRY_OF_OTHER_PERIOD` (et non `VAT_SETTLEMENT_ENTRY_OTHER_PERIOD`), champ d'écart `settledVatReturn`
   (forme de la référence de décompte : `vatReturnId`, `year`, `period`, `periodicity`, `kind`, `revision`,
   `periodStart`, `periodEnd`), champ de pièce `documentKind` (et non `vatDocumentKind`). Motif : un seul jeu de noms
   pour le serveur et l'écran ; le numéro de version du décompte s'appelle `revision` (`version` est le verrou
-  optimiste), ce qui demande **une** reprise de la fiche d'écran (tva4b-6, AC-14 : `VatReturnRef.version` →
-  `revision`), signalée au rapport de validation P1. Alternative : garder les noms d'origine et faire reprendre tva4b-6.
+  optimiste) ; la fiche d'écran l'a repris (tva4b-6, AC-14 : `VatReturnRef.revision`, relu à la validation P4).
+  Alternative : garder les noms d'origine et faire reprendre tva4b-6.
 
 ### Questions produit (tranchées comme le dirait la conception ; le développement suit la proposition)
 
@@ -798,3 +812,18 @@ Aucun contrôle visible ajouté par cette story (la touche d'écran est un libel
   ici. Choix nouveaux : aucun. Signal de splitting : aucun. Reprises hors fiche, au rapport de validation (section « À
   reprendre ailleurs ») : tva4b-1 AC-15 prévoit `list_settlement_cancellations` pour tva4b-2, que tva4b-2 n'emploie pas
   (C-2-8) ; le « C-1-15 » de tva4b-1 n'est pas au registre de l'epic.
+- 2026-12-10 — **Validation P4** — passe ciblée (P4), modèle B, sur la remédiation de la P3 (`04f2fd90e`). Décompte
+  **avant remédiation** : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW. Statut `ready-for-dev` conservé (aucun finding au-dessus
+  de LOW). Remédiation de la P3 vérifiée au code : le relevé (3) rend quinze lignes dans sept fichiers
+  (`grep -rn "is_vat_account()" crates/*/src | grep -v test`), les lignes de `entities/account.rs:760-769` sont dans
+  `mod tests` (`:746`) et celles de `chart_of_accounts/mod.rs:1643`, `:1660` dans `mod tests` (`:700`) ; les relevés (1)
+  et (2) rendent 22 et 12 ; sans défaut. Remédié : **(L1)** reprise croisée : D-6.1 et l'AC-6 disaient que tva4b-6 ne
+  prévoit aucun bloc `settlementEntries` — il le prévoit (tva4b-6, AC-20) ; **(L2)** C-2-13 demandait encore la reprise
+  de `VatReturnRef.version` : tva4b-6, AC-14, porte `revision` ; **(L3)** reprise croisée : l'AC-10 dit désormais qu'aucune
+  ligne n'est à ajouter à la table des codes du § 10 de `docs/api-external.md` (aucun code d'erreur neuf, tva4b-7 C-7-10
+  tient le filet) ; **(L4, LOW 2 de la P3)** la branche « deux décomptes sur une écriture » est testée par une fonction
+  pure `inserer_sans_collision` (test 11 bis, mutation M11, C-2-14, AC-1, T3) ; **(L5)** le relevé (3) du Contexte
+  reprend la commande exacte, le décompte et l'entité `account.rs`. Règle d'interface et taux : sans objet (fiche
+  serveur, aucun formulaire, aucun taux). Propagation : `grep -n "n'en prévoit\|s'il y en a un\|devra reprendre\|sans test
+  qui la monte"` : seules restent les entrées des passes passées (non réécrites). Choix nouveau : C-2-14. Signal de
+  splitting : aucun.
