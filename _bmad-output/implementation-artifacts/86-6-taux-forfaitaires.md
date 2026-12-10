@@ -12,7 +12,7 @@ l'étape 0 (T0). Lignes citées : ce commit. -->
 ## Story
 
 En tant qu'**association assujettie à la TVA qui décompte selon la méthode des taux forfaitaires**,
-je veux régler une année en taux forfaitaire avec les seules périodicités que Kesh sait défendre, saisir mes ventes
+je veux régler une année en taux forfaitaire (Kesh avertit des périodicités que le droit n'a pas confirmées, sans les refuser), saisir mes ventes
 TVA comprise sous le code de chaque activité, puis obtenir le formulaire, le XML `simpleTaxRateMethod` et le dépôt de
 chaque période exactement comme en TDFN,
 afin de remettre mon décompte à l'AFC depuis Kesh, en sachant ce que Kesh ne couvre pas (collectivités publiques et
@@ -22,9 +22,10 @@ fondations, acomptes du décompte annuel).
   Fichier d'epic : `_bmad-output/planning-artifacts/epic-86-tdfn-taux-forfaitaires.md`, ligne 86-6.
 - **Serveur et écran** dans la même story (petite story, découpage du kickoff : **ne se découpe pas davantage**).
 - **Aucune migration** (celle de l'epic est 86-1 ; `vat_net_rates.method` y déclare déjà `flat_rate`, C-0-2).
-- **Contrat de l'API** : ⚠️ deux changements de comportement (formulaire, concordance, XML, concordance annuelle et
-  dépôts servis pour une année en taux forfaitaire ; périodicités mensuelle et semestrielle **refusées** pour le taux
-  forfaitaire, `rules.periodicitiesByMethod.flat_rate` passe de quatre valeurs à deux) — § « Notes de version ».
+- **Contrat de l'API** : ⚠️ un changement de comportement (formulaire, concordance, XML, concordance annuelle et
+  dépôts servis pour une année en taux forfaitaire : `200` au lieu de `409 VAT_FORM_UNAVAILABLE`). **Aucune
+  périodicité n'est refusée** au taux forfaitaire (Q-6-5) : `rules.periodicitiesByMethod.flat_rate` garde ses quatre
+  valeurs — § « Notes de version ».
 - **Issue** : la story **ouvre** au développement l'issue de la limite des collectivités publiques et des fondations
   (C-6-7) et ne la ferme pas ; commits en `refs #N` seulement. Aucune autre issue rattachée.
 
@@ -101,19 +102,25 @@ fondations, acomptes du décompte annuel).
   forfaitaire »), `:509`, `:529`, `:561`, `:641` (« ne se dépose pas encore »). **API** : `docs/api-external.md:2330`
   (`rules`), `:2457-2465` (motifs du formulaire), `:2692-2693` (dépôt), `:3108` (`VAT_PERIODICITY_INCOMPATIBLE` ne
   nomme pas le taux forfaitaire), `:3109`.
-- **Branche** : les TVA ne sont pas encore publiées (le code de `vat_settings.rs` n'est pas dans `main`) ; si les
-  Epics 81 à 85 sortent avant l'Epic 86, une année en taux forfaitaire mensuelle ou semestrielle a pu être enregistrée
-  — d'où AC-4.
+- **Refus de périodicité, tel que le code le pose** : `controler_annee` (`vat_settings.rs:1219-1227`) refuse
+  `VAT_PERIODICITY_INCOMPATIBLE` à **toute** création et **toute** modification dont la paire (méthode, périodicité)
+  n'est pas admise — sans exception pour une paire inchangée. Refuser le mensuel et le semestriel au taux forfaitaire
+  aurait donc piégé toute année déjà enregistrée ainsi (plus aucune modification, même sans rapport) et exigé une
+  règle neuve, générique à toutes les méthodes (validation P1, finding H2). Rien de tel n'est posé : Q-6-5.
 
 ## Le modèle (décisions structurantes)
 
-1. **Une seule source de la périodicité** (C-6-1) : `kesh_vat::droit::PERIODICITES_TAUX_FORFAITAIRE` = `[3, 12]`
-   (trimestre et année, en mois), au registre `CONSTANTES_A_CONFIRMER` de `kesh_vat::droit` ; et
-   `kesh_vat::droit::PERIODICITES_TAUX_FORFAITAIRE_CONFIRMEES` = `[12]` (l'annuel, art. 35a LTVA), sous-ensemble testé
-   de la première. `kesh-core` les **convertit** (aucun second littéral) ; le contrôle TVA-0003 de `kesh-vat` les lit ;
-   l'avertissement `FLAT_RATE_PERIODICITY_UNCONFIRMED` se déclenche pour une périodicité admise **non confirmée**
-   (aujourd'hui : le trimestre).
-2. **Mensuel et semestriel refusés au taux forfaitaire** (Q-6-1) : `400 VAT_PERIODICITY_INCOMPATIBLE`, refus existant.
+1. **Une seule source des durées du taux forfaitaire** (C-6-1) : `kesh_vat::droit::PERIODICITES_TAUX_FORFAITAIRE` =
+   `[3, 12]` (les durées, en mois, que le contrôle TVA-0003 de la crate tient pour régulières : trimestre et année),
+   au registre `CONSTANTES_A_CONFIRMER` de `kesh_vat::droit` ; et `kesh_vat::droit::PERIODICITES_TAUX_FORFAITAIRE_CONFIRMEES`
+   = `[12]` (l'annuel, art. 35a LTVA), sous-ensemble testé de la première. `kesh-core` ne déclare **aucune liste** : il
+   convertit (`VatPeriodicity::mois`) et lit ; le contrôle TVA-0003 de `kesh-vat` lit la première ; l'avertissement
+   `FLAT_RATE_PERIODICITY_UNCONFIRMED` se déclenche pour toute périodicité hors de la seconde.
+2. **Aucune périodicité n'est refusée au taux forfaitaire** (Q-6-5, qui remplace Q-6-1) : `periodicites_admises(FlatRate)`
+   reste les quatre ; le mensuel, le trimestriel et le semestriel **avertissent** (`to_verify`), l'annuel non. Ni le droit
+   lu (`droit-tva.md` § 3.2, § 9.3 : TVA-0003 ne nomme que l'effective et la TDFN, § 11 : non couvert) ni la conception
+   (§ 2.2 : « périodicité du taux forfaitaire à confirmer ») n'établissent un refus : « signaler, jamais bloquer, sauf
+   certitude ».
 3. **Le taux forfaitaire suit le chemin de la TDFN** posé par 86-5a, paramétré par la méthode de l'année : taux lus
    dans `vat_net_rates` pour `method = flat_rate` ; variante `SimpleVariant::FlatTaxRate` ; un seul site de
    correspondance méthode → variante (C-6-4).
@@ -126,15 +133,19 @@ fondations, acomptes du décompte annuel).
 ### A. La constante de droit (kesh-vat)
 
 **AC-1** — `crates/kesh-vat/src/droit.rs` (module de 86-1) déclare :
-- `pub const PERIODICITES_TAUX_FORFAITAIRE: [i32; 2] = [3, 12];` — documentée : source (art. 35 al. 1 let. a LTVA,
-  règle générale trimestrielle ; art. 35 al. 1 let. b, le semestre réservé à la TDFN ; art. 35 al. 1bis et 35a,
-  l'annuel admis dans les trois méthodes ; le mensuel suppose un excédent d'impôt préalable, que le taux forfaitaire
-  ne connaît pas — `droit-tva.md` § 1 et § 3.2), état lu (« déduit, non lu pour le taux forfaitaire : `droit-tva.md`
-  § 11, conception § 2.2 et § 11 risque 3 »), **à confirmer** ;
-- `pub const PERIODICITES_TAUX_FORFAITAIRE_CONFIRMEES: [i32; 1] = [12];` — documentée (art. 35a LTVA), confirmée ;
-- `"PERIODICITES_TAUX_FORFAITAIRE"` entre au registre `CONSTANTES_A_CONFIRMER` de `kesh_vat::droit`, avec le format
-  d'entrée que 86-1 a fixé (nom, valeur, source, état lu).
-- Test (kesh-vat, `droit.rs` ou son module de test) : valeurs exactes ; chaque valeur de `…_CONFIRMEES` appartient à
+- `pub const PERIODICITES_TAUX_FORFAITAIRE: [i32; 2] = [3, 12];` — documentée : ce sont les durées que le contrôle
+  TVA-0003 attend pour le taux forfaitaire (art. 35 al. 1 let. a LTVA, règle générale trimestrielle ; art. 35a, l'annuel
+  admis dans les trois méthodes ; `droit-tva.md` § 3.2), état lu (« déduit, non lu pour le taux forfaitaire :
+  `droit-tva.md` § 9.3 ne nomme que l'effective et la TDFN, § 11 ; conception § 2.2 et § 11 risque 3 »), **à confirmer**.
+  Elle ne refuse rien : elle règle un avertissement ;
+- `pub const PERIODICITES_TAUX_FORFAITAIRE_CONFIRMEES: [i32; 1] = [12];` — documentée (art. 35a LTVA), « Confirmée » ;
+  ⚠️ sa doc **ne contient pas** la chaîne « à confirmer » (le balayage du source de 86-1, AC-6, exige que toute constante
+  ainsi documentée soit au registre, et celle-ci n'y est pas) ;
+- `PERIODICITES_TAUX_FORFAITAIRE` entre au registre `CONSTANTES_A_CONFIRMER` de `kesh_vat::droit`, au format que 86-1 a
+  fixé (`ConstanteAConfirmer { nom, valeur, source, etat }`, `valeur: &'static str`) ; sa `valeur` s'écrit `"3, 12"`,
+  et la table de correspondance du test de 86-1 (une ligne par entrée : un nom sans ligne fait rougir) reçoit la ligne
+  `PERIODICITES_TAUX_FORFAITAIRE` → `[3, 12]` rendu en `"3, 12"` (un tableau n'a pas de `to_string()`).
+- Test (kesh-vat, `droit.rs`, `mod tests`) : valeurs exactes ; chaque valeur de `…_CONFIRMEES` appartient à
   `PERIODICITES_TAUX_FORFAITAIRE` ; valeurs dans `{1, 3, 6, 12}`, triées, sans doublon ; le nom figure au registre.
 
 **AC-2** — `crates/kesh-vat/src/checks.rs` : `PERIOD_MONTHS_FLAT_TAX_RATE` (`:65`) est **retirée** ; le bras
@@ -144,37 +155,37 @@ occurrence de `PERIOD_MONTHS_FLAT_TAX_RATE` ne reste : `grep -rn PERIOD_MONTHS_F
 
 ### B. Les réglages (kesh-core, kesh-api)
 
-**AC-3** — `kesh-core` ne déclare plus de littéral de la périodicité du taux forfaitaire :
+**AC-3** — `kesh-core` ne déclare plus de liste de périodicités du taux forfaitaire :
 - `fn mois_par_periode` (`vat_form.rs:269`) devient la méthode publique `VatPeriodicity::mois(&self) -> u32` dans
   `vat_settings.rs` (où vit l'énumération) ; `vat_form.rs` l'appelle (DRY, aucune seconde table) ;
-- la constante `PERIODICITES_TAUX_FORFAITAIRE` de `kesh-core` est **retirée** ; `periodicites_admises(FlatRate)` rend
-  `&'static [VatPeriodicity]` lu d'un `static` privé (`std::sync::LazyLock<Vec<VatPeriodicity>>`) qui filtre
-  `VatPeriodicity::ALL` par `droit::PERIODICITES_TAUX_FORFAITAIRE.contains(&(p.mois() as i32))` — signature de
-  `periodicites_admises` inchangée (ses appelants ne bougent pas) ;
-- le registre `CONSTANTES_A_CONFIRMER` de `kesh-core` ne nomme plus `PERIODICITES_TAUX_FORFAITAIRE` et renvoie à
-  `kesh_vat::droit` (forme fixée par 86-1, C-0-6) ; le test `les_constantes_a_confirmer_sont_listees_par_leur_nom`
-  (`vat_settings_tests.rs:156`) suit ;
-- **test de concordance des trois méthodes** (`vat_settings_tests.rs`) : pour chaque `VatMethod`, les mois de
-  `periodicites_admises(m)` égalent la liste de durées que TVA-0003 de `kesh-vat` emploie pour cette méthode
-  (`PERIOD_MONTHS_EFFECTIVE`, `PERIOD_MONTHS_NET_TAX_RATE`, `droit::PERIODICITES_TAUX_FORFAITAIRE`) — l'écran des
-  réglages et le contrôle du XML ne peuvent plus diverger, pour aucune méthode.
+- la constante `PERIODICITES_TAUX_FORFAITAIRE` de `kesh-core` (`:224`) est **retirée** ; `periodicites_admises(FlatRate)`
+  rend `&VatPeriodicity::ALL` — comme avant, signature inchangée, aucun appelant ne bouge, aucun `LazyLock` ; la doc de
+  la fonction dit pourquoi aucune périodicité n'est refusée (Q-6-5) ;
+- le registre `CONSTANTES_A_CONFIRMER` de `kesh-core` (`:289-296`) ne nomme plus `PERIODICITES_TAUX_FORFAITAIRE` et
+  renvoie à `kesh_vat::droit` (forme fixée par 86-1, C-0-6) ; le test `les_constantes_a_confirmer_sont_listees_par_leur_nom`
+  (`vat_settings_tests.rs:156`) suit ; le test `constante_periodicites_taux_forfaitaire` (`:96-99`) devient
+  `periodicites_admises(FlatRate) == [M, Q, S, Y]` (même valeur, plus de constante) ;
+- **test de concordance** (`vat_settings_tests.rs`) : pour l'effective et la TDFN, les mois de `periodicites_admises(m)`
+  égalent la liste de TVA-0003 (`PERIOD_MONTHS_EFFECTIVE`, `PERIOD_MONTHS_NET_TAX_RATE`) — le refus des réglages et le
+  contrôle du XML ne peuvent plus diverger, car ils sont **certains** ; pour le taux forfaitaire : toute périodicité dont
+  les mois sont hors de `droit::PERIODICITES_TAUX_FORFAITAIRE` (celle que TVA-0003 avertirait) déclenche
+  `FLAT_RATE_PERIODICITY_UNCONFIRMED` aux réglages — **un avertissement du XML est toujours annoncé d'avance** — et
+  `…_CONFIRMEES ⊆ PERIODICITES_TAUX_FORFAITAIRE`.
 
-**AC-4** — Refus des périodicités, sans piéger une année existante :
-- création d'une année `flat_rate` en `monthly` ou `half_yearly` (association) → `400 VAT_PERIODICITY_INCOMPATIBLE`,
-  `details: { method: "flat_rate", periodicity }`, message qui liste « quarterly, yearly » (le `Display` de
-  `Refus::PeriodiciteIncompatible`, `vat_settings.rs:795`, lit déjà `periodicites_admises`) ;
-- passage d'une année existante à `flat_rate` + `monthly` (ou à `monthly` en restant `flat_rate`) → même refus ;
-- **une modification qui garde la même méthode et la même périodicité** que l'année en base n'est **pas** refusée pour
-  la périodicité (règle générique, toutes méthodes : `controler_annee`, `:1219`, ne contrôle la périodicité que pour
-  une création, ou si `(method, periodicity)` change) ; une telle année reste lisible, son formulaire est servi
-  (périodes de `periodes_de_l_annee`, toutes périodicités) et son XML porte l'avertissement TVA-0003 ;
-- `rules.periodicitiesByMethod.flat_rate` vaut `["quarterly", "yearly"]` (sans changement de code de la route : elle
-  lit `periodicites_admises`).
+**AC-4** — **Aucun refus de périodicité au taux forfaitaire, aucune année piégée** (Q-6-5) :
+- création d'une année `flat_rate` en `monthly` ou `half_yearly` (association) → admise (`201`), avec
+  `FLAT_RATE_PERIODICITY_UNCONFIRMED` (`to_verify`) ; passage d'une année existante à ces périodicités de même ;
+- `VAT_PERIODICITY_INCOMPATIBLE` reste rendu pour l'effective et la TDFN, inchangé (`controler_annee`, `:1219-1227`) ;
+  son message et `docs/api-external.md:3108` ne nomment toujours pas le taux forfaitaire (rien à refuser) ;
+- `rules.periodicitiesByMethod.flat_rate` vaut `["monthly", "quarterly", "half_yearly", "yearly"]` (`vat_settings_e2e.rs:855-870`,
+  inchangé) ;
+- une année `flat_rate` mensuelle ou semestrielle est servie : formulaire (périodes de `periodes_de_l_annee`), XML qui
+  porte l'avertissement TVA-0003 non bloquant, dépôt possible. Test e2e : `PUT` `monthly` → `201` averti.
 
 **AC-5** — `FLAT_RATE_PERIODICITY_UNCONFIRMED` (`vat_settings.rs:1063`) se déclenche pour `r.method == FlatRate` et
 `!PERIODICITES_TAUX_FORFAITAIRE_CONFIRMEES.contains(r.periodicity.mois())` — plus de « hors annuel » en dur. Code,
-nature (`to_verify`) et liste close (`CodeAvertissement::ALL`, dix-neuf) inchangés. Tests : trimestriel → averti ;
-annuel → non ; année existante mensuelle (AC-4) modifiée sans changer de périodicité → averti.
+nature (`to_verify`) et liste close (`CodeAvertissement::ALL`, dix-neuf) inchangés ; le texte i18n (« autre
+qu'annuelle ») reste vrai. Tests : annuel → non ; trimestriel, mensuel, semestriel → averti.
 
 ### C. Le formulaire, la concordance, le XML et les dépôts (kesh-core, kesh-api)
 
@@ -185,10 +196,10 @@ pour ce qui demeure (mode, puis inscription). `MotifFormulaireIndisponible::Meth
 unitaire : pour toute méthode et tout mode, `motif_d_indisponibilite` ne rend jamais `MethodNotServed` ; une année
 `flat_rate` en contre-prestations reçues rend `ConsiderationNotServed` (C-0-11).
 
-**AC-7** — Correspondance méthode → variante en **un seul site** : `pub fn variante_simple(m: VatMethod) ->
-Option<SimpleVariant>` (`None` pour `Effective`, `NetTaxRate` → `NetTaxRate`, `FlatRate` → `FlatTaxRate`), dans le module
-où 86-5a construit la méthode simple (attendu : `kesh-core`, `vat_form.rs` ; si 86-5a l'a déjà écrite sous un autre
-nom, on la réemploie et on y ajoute le bras). Test : la table complète ; `match` exhaustif sans `_`.
+**AC-7** — Correspondance méthode → variante : **aucune fonction neuve**. `variante_simple` est écrite complète par 86-5a
+(AC-B3, C-5a-20 : `FlatRate` → `Some(FlatTaxRate)`, `match` exhaustif sans `_`, test de la table) ; cette story la
+réemploie et le **vérifie à T0** (ligne lue citée). Un second site de correspondance (`if method == FlatRate`) est un
+finding. La preuve que la bonne variante est choisie au XML est AC-11 (b).
 
 **AC-8** — Calcul du formulaire en taux forfaitaire (chemin de 86-5a, sans second calcul) : 200 TVA comprise ; une
 ligne par activité (`activity_number`, taux de `vat_net_rates` de l'année **pour `method = flat_rate`**, chiffre
@@ -200,7 +211,9 @@ acquisition, une correction 415, une diminution ; chiffres attendus écrits en c
 
 **AC-9** — `GET /api/v1/vat-periods/{year}/{period}/form` d'une année `flat_rate` (association, convenu, inscrite) →
 `200`, `method: "flat_rate"` et les chiffres par activité dans la forme que 86-5a a fixée ; `GET /vat-periods/{year}`
-→ périodes `available: true`. Audit `report.generated` inchangé. Les tests e2e qui attendaient `method_not_served` pour
+→ périodes `available: true` ; l'export `…/form/export` (PDF et CSV) est servi de même — à T0, relire la garde
+provisoire de 86-5a (AC-G4, `export_vat_period_form`) : si 86-5b ne l'a pas levée pour `flat_rate`, cette story la lève,
+et un test e2e le garde. Audit `report.generated` inchangé. Les tests e2e qui attendaient `method_not_served` pour
 2027 `flat_rate` (`vat_form_e2e.rs:386-391`, `:420-427`, `vat_concordance_e2e.rs:772`, `vat_returns_e2e.rs:552`,
 `:1724`, `vat_annual_e2e.rs:437` si son année est `flat_rate`) sont convertis : ils attendent le service, et la
 vérification « sens route → variante » (`vat_form_e2e.rs`, `vus`) exclut `MethodNotServed` avec un commentaire qui
@@ -244,59 +257,68 @@ vrai, l'équivalence du code de vente suisse de même catégorie vers le code d'
 réduit à ses tests.
 
 **AC-17** — Parts des activités (`GET /api/v1/vat-activities/shares?year=`, 86-3) d'une année `flat_rate` : les parts
-sont rendues, **sans** `VAT_ACTIVITY_SHARE_ABOVE_THRESHOLD` ni `VAT_NET_RATE_LAPSED` (Q-6-2) ; `VAT_NET_RATE_MISSING`
-et `VAT_NET_RATE_METHOD_MISMATCH` restent. Test e2e : une activité à 30 % sans taux propre en `flat_rate` → aucun
-avertissement des 10 % ; la même en `net_tax_rate` → averti (sonde positive).
+sont rendues, **sans** `VAT_ACTIVITY_SHARE_ABOVE_THRESHOLD` ni `VAT_NET_RATE_LAPSED` (Q-6-2, tranchée par C-0-13 du
+registre) ; `VAT_NET_RATE_MISSING` et `VAT_NET_RATE_METHOD_MISMATCH` restent. **Le filtre et son test e2e sont de 86-3**
+(C-0-13 ; son test « année `FlatRate`, activité à 30 % sans taux propre → parts, aucun avertissement » avec la sonde
+positive en `NetTaxRate`) : cette story ne les écrit pas une seconde fois ; elle les **vérifie à T0** (ligne lue citée)
+et n'ajoute un test que s'il manque.
 
 ### E. L'écran (frontend)
 
-**AC-18** — *Paramètres → TVA* : pour une association, la méthode « Taux forfaitaire » n'offre que **Trimestriel** et
-**Annuel** (lu de `rules`, `periodicitiesFor`, sans liste recopiée) ; passer d'une méthode à l'autre garde la
-périodicité si elle reste admise (`keepPeriodicity`, existant). Une année existante en taux forfaitaire mensuelle (AC-4)
-s'affiche avec sa périodicité, et sa ligne d'édition garde cette valeur sélectionnable tant qu'on ne change pas de
-méthode (même règle que `methodsOffered` pour une méthode retirée, `vat-settings.validate.ts:28`). Vitest :
-`vat-settings.validate.test.ts`, `VatSettingsScreen.test.ts`.
+**AC-18** — *Paramètres → TVA* : **aucun changement de code** (rien n'est refusé, Q-6-5). Pour une association, la méthode
+« Taux forfaitaire » offre les périodicités que `rules.periodicitiesByMethod.flat_rate` rend (les quatre), lues par
+`periodicitiesFor`, sans liste recopiée ; l'avertissement du serveur s'affiche comme les autres. Vitest : un test de
+non-régression dans `vat-settings.validate.test.ts` (la liste offerte égale celle de `rules`, quelle qu'elle soit :
+fixture à deux valeurs et fixture à quatre).
 
 **AC-19** — *Écran des activités* (86-2), taux par année : la méthode d'un taux neuf vaut par défaut la méthode de
-l'année si elle est réglée en TDFN ou en taux forfaitaire ; « Taux forfaitaire » n'est offert que si
-`flatRateAllowed` ou si l'année est déjà en taux forfaitaire (même règle que les réglages). Le serveur ne refuse pas
-(Q-6-3). Vitest.
+l'année si elle est réglée en TDFN ou en taux forfaitaire (déjà posé par 86-2, C-2-9) ; « Taux forfaitaire » n'est offert
+que si `rules.flatRateAllowed` ou si l'année (ou le taux édité) est déjà en taux forfaitaire (même règle que les
+réglages, `methodsOffered`). **La section des activités ne reçoit aujourd'hui que `years`** (reprise croisée de 86-2) :
+cette story lui ajoute `flatRateAllowed`, passé par `VatSettingsScreen` depuis `rules` (une seule lecture de `rules`,
+aucun second appel). Le serveur ne refuse pas (Q-6-3). Vitest : composant avec `flatRateAllowed` faux et vrai ; taux
+déjà en `flat_rate` d'une société qui n'est plus association → option conservée.
 
 **AC-20** — *Formulaire de décompte* (86-5b) d'une période en taux forfaitaire : l'écran par activité de 86-5b, avec
-l'en-tête de méthode « Taux forfaitaire » et la colonne du taux intitulée **« Taux forfaitaire »** (au lieu de « Taux
-net ») ; PDF et CSV de même ; détail des lignes comptées, avertissements, dépôt depuis l'écran sans changement. Le
+l'en-tête de méthode « Taux forfaitaire » (le `vatMethodLabel` existant, `VatFormScreen.svelte:556-557`) et la colonne
+du taux intitulée **« Taux forfaitaire »** (au lieu de « Taux net », `vat-form-column-net-rate` de 86-5b), choisie au
+**même site** que celle de 86-5b par un `match` exhaustif sur la méthode simple ; PDF et CSV de même (le titre
+`vat-form-pdf-title-flat-rate` existe déjà, C-5b-8) ; détail des lignes comptées, avertissements, dépôt depuis l'écran sans changement. Le
 motif `method_not_served` garde sa traduction (contrat) mais n'est plus montré. Vitest (`VatFormScreen.test.ts` : les
 cas `method_not_served` avec `flat_rate` deviennent un formulaire servi ; un test garde le libellé du motif).
 
-**AC-21** — E2E : `vat-settings.spec.ts` (association : année en taux forfaitaire trimestrielle enregistrée, mensuel non
-offert ; refus API `VAT_PERIODICITY_INCOMPATIBLE` pour `monthly`) ; `vat-form.spec.ts` (période en taux forfaitaire
+**AC-21** — E2E : `vat-settings.spec.ts` (association : année en taux forfaitaire trimestrielle enregistrée avec
+l'avertissement « à confirmer » ; année mensuelle admise par l'API, averte) ; `vat-form.spec.ts` (période en taux forfaitaire
 servie, une ligne d'activité, XML téléchargé qui contient `simpleTaxRateMethod`) ; `vat-returns.spec.ts` (dépôt d'une
 période en taux forfaitaire). Données par l'API (aides de 86-5b, `vat-form-fixtures.ts`), société de type
 `Association` créée par l'aide existante.
 
 ### F. Textes, documentation, limite
 
-**AC-22** — i18n, quatre locales (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`), bloc de la story : clés
-neuves `vat-form-simple-rate-header-flat-rate` (« Taux forfaitaire »), `vat-form-simple-method-flat-rate` (en-tête de
-méthode du formulaire, « Méthode des taux forfaitaires »), `vat-activities-rate-flat-rate-not-offered` (aide de AC-19 :
-« Le taux forfaitaire est réservé aux associations dans Kesh »), avec leurs replis dans les `*-labels.ts` ; la clé
-`vat-settings-warning-flat-rate-periodicity-unconfirmed` reste, texte relu (« périodicité trimestrielle … » si la
-validation le préfère ; sinon inchangé — elle reste vraie). `sitesTotal` de `i18n-keys.test.ts` **recompté** depuis la
-source. Les noms définitifs des clés de 86-5b sont repris s'ils existent déjà (une clé, pas deux).
+**AC-22** — i18n, quatre locales (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`), bloc de la story : **deux**
+clés neuves — `vat-form-column-flat-rate` (« Taux forfaitaire », nom aligné sur `vat-form-column-net-rate` de 86-5b) et
+`vat-activities-rate-flat-rate-not-offered` (aide de AC-19 : « Le taux forfaitaire est réservé aux associations dans
+Kesh ») — avec leurs replis dans les `*-labels.ts`. **Pas** de clé d'en-tête de méthode : `vatMethodLabel` (clé
+existante `vat-method-flat-rate`) la rend déjà. La clé `vat-settings-warning-flat-rate-periodicity-unconfirmed` reste
+inchangée (« autre qu'annuelle » est exact). `sitesTotal` de `i18n-keys.test.ts` **recompté** depuis la source. Les noms
+définitifs des clés de 86-5b sont repris s'ils existent déjà (une clé, pas deux).
 
-**AC-23** — Manuel FR (`.tex` seulement, sans PDF) : `rapports-comptables.tex` — `:503` « les quatre pour le taux
-forfaitaire » devient « trimestriel ou annuel (seul l'annuel est confirmé ; le trimestriel est un point **à
-confirmer**, le mensuel et le semestriel ne sont pas admis) » ; `:509` complété ; `:529`, `:561`, `:641` : le taux
-forfaitaire est servi (formulaire, concordance, dépôt) ; un paragraphe « Le taux forfaitaire » : même saisie et même
-formulaire qu'en TDFN, taux saisis par activité et par année avec la méthode « taux forfaitaire », **limites** :
-(1) les collectivités publiques et les fondations, que la loi admet, ne sont pas modélisées (Kesh ne l'offre qu'au type
-*Association*) — issue citée par son numéro ; (2) les acomptes du décompte annuel ne sont pas tenus (Epic 87) ; (3) le
-trimestriel est à confirmer. Le manuel est vérifié contre le code par la revue (PDF régénéré à la release seulement).
+**AC-23** — Manuel FR (`.tex` seulement, sans PDF) : `rapports-comptables.tex` — `:503` (« les quatre pour le taux
+forfaitaire (seul l'annuel y est confirmé…) ») reste exact et se **vérifie** ; `:509` (« Ce que Kesh refuse : une
+périodicité que la méthode n'admet pas ») précise que cela vise l'effective et la TDFN, et que le taux forfaitaire
+**avertit** ; `:529`, `:561`, `:641` : le taux forfaitaire est servi (formulaire, concordance, dépôt) ; un paragraphe
+« Le taux forfaitaire » : même saisie et même formulaire qu'en TDFN, taux saisis par activité et par année avec la
+méthode « taux forfaitaire », **limites** : (1) les collectivités publiques et les fondations, que la loi admet, ne sont
+pas modélisées (Kesh ne l'offre qu'au type *Association*) — issue citée par son numéro ; (2) les acomptes du décompte
+annuel ne sont pas tenus (Epic 87) ; (3) les périodicités du taux forfaitaire autres qu'annuelle sont un point de droit à
+confirmer (Kesh avertit, ne refuse pas). Le manuel est vérifié contre le code par la revue (PDF régénéré à la release
+seulement).
 
-**AC-24** — `docs/api-external.md` : `:2330` (`periodicitiesByMethod.flat_rate` = `quarterly`, `yearly`) ; `:2457-2465`
-et `:2692-2693` (le taux forfaitaire est servi ; `method_not_served` n'est plus rendu, gardé au contrat) ; `:3108`
-(`VAT_PERIODICITY_INCOMPATIBLE` : « taux forfaitaire : trimestriel, annuel ») ; la réponse du formulaire en
-`flat_rate` documentée par renvoi à la section TDFN de 86-5a ; mention « *(depuis la release de l'Epic 86)* ».
+**AC-24** — `docs/api-external.md` : `:2330` (`periodicitiesByMethod.flat_rate`) **inchangé** (les quatre), vérifié ;
+`:2457-2465` et `:2692-2693` (le taux forfaitaire est servi ; `method_not_served` n'est plus rendu, gardé au contrat) ;
+`:3108` (`VAT_PERIODICITY_INCOMPATIBLE` : « effective, TDFN » — ajouter « le taux forfaitaire n'en refuse aucune, il
+avertit par `FLAT_RATE_PERIODICITY_UNCONFIRMED` ») ; la réponse du formulaire en `flat_rate` documentée par renvoi à la
+section TDFN de 86-5a ; mention « *(depuis la release de l'Epic 86)* ».
 
 **AC-25** — Issue de la limite (C-6-7), ouverte au développement par le gabarit `feature_request.yml` (labels
 `enhancement`, `triage`, priorité P3), titre « Taux forfaitaires : collectivités publiques et fondations non
@@ -308,15 +330,15 @@ modélisées par le type de société » ; son numéro est écrit au manuel (AC-
 - [ ] **T0 — Étape 0** : relire au code les lignes citées ici (elles ont pu bouger avec les Epics 84, 85 et les
   stories 86-1 à 86-5b) et chaque ligne du tableau « Dépendances » ; écrire au Change Log les écarts et les lignes
   lues. Arrêt si D-1 (`kesh_vat::droit`) ou D-5 (chemin TDFN de 86-5a) manque.
-- [ ] **T1 — Tests d'abord** (AC-1 à AC-5, AC-6, AC-7, AC-17) : écrire les tests rouges.
+- [ ] **T1 — Tests d'abord** (AC-1 à AC-6, AC-8) : écrire les tests rouges (AC-7 et AC-17 : vérifications à T0).
 - [ ] **T2 — `kesh-vat`** (AC-1, AC-2) : constantes, registre, retrait de `PERIOD_MONTHS_FLAT_TAX_RATE`.
-- [ ] **T3 — `kesh-core` réglages** (AC-3, AC-4, AC-5) : `VatPeriodicity::mois`, `LazyLock`, registre, exception de la
-  paire inchangée, avertissement.
-- [ ] **T4 — `kesh-core` formulaire** (AC-6, AC-7, AC-8) : motif, `variante_simple`, filtre de méthode des taux.
-- [ ] **T5 — `kesh-api`** (AC-9 à AC-13, AC-16, AC-17) : services du formulaire, du XML, des dépôts ; conversion
+- [ ] **T3 — `kesh-core` réglages** (AC-3, AC-4, AC-5) : `VatPeriodicity::mois`, retrait de la constante, registre,
+  avertissement lu de `droit`.
+- [ ] **T4 — `kesh-core` formulaire** (AC-6, AC-8) : motif ; vérification de `variante_simple` et du filtre de méthode des taux (86-5a).
+- [ ] **T5 — `kesh-api`** (AC-9 à AC-13, AC-16) : services du formulaire, du XML, des dépôts ; conversion
   des tests e2e existants ; tests neufs.
 - [ ] **T6 — Codes et saisie** (AC-14, AC-15) : tests e2e ; correctifs seulement si l'inventaire trouve un site.
-- [ ] **T7 — Écran** (AC-18 à AC-20) et Vitest ; **E2E** (AC-21) ; **captures** (§ Captures).
+- [ ] **T7 — Écran** (AC-18 à AC-20, AC-18 sans code) et Vitest ; **E2E** (AC-21) ; **captures** (§ Captures).
 - [ ] **T8 — Textes** (AC-22 à AC-24) ; **issue** (AC-25) ; inventaire des sites non résolus au Dev Agent Record.
 - [ ] **T9 — Gates** (§ Gates) au dernier commit de code ; Dev Agent Record (décomptes recomptés, périmètre déclaré).
 
@@ -334,51 +356,49 @@ modélisées par le type de société » ; son numéro est écrit au manuel (AC-
 ### Pièges
 
 - **Ne pas recopier la liste** des périodicités dans l'écran : `rules.periodicitiesByMethod` fait foi (C-3-15 de 81-3).
+- **Ne pas refuser ce que le droit lu n'interdit pas** : un refus de périodicité au taux forfaitaire est un finding
+  (Q-6-5) ; la constante `droit` règle un **avertissement**.
 - **Ne pas dupliquer le calcul TDFN** : AC-8 passe par la fonction de 86-5a, paramétrée par la méthode ; un `if
   method == FlatRate` qui recopie un calcul est un finding.
-- `LazyLock` : `std::sync::LazyLock` (Rust ≥ 1.80, la station est en 1.97) — pas de dépendance `once_cell`.
-- Conversion de types : `droit` est en `i32` (comme `checks.rs`), `mois()` en `u32` ; une seule conversion, dans le
-  `static` et dans AC-5.
-- L'avertissement TVA-0003 de la crate est **non bloquant** : une année existante mensuelle (AC-4) dépose avec
-  l'avertissement ; ne pas en faire un refus.
-- Les tests e2e qui créent une année `flat_rate` mensuelle ou semestrielle par la route (s'il y en a,
-  `grep -rn '"flat_rate"' crates/kesh-api/tests`) rougiront à juste titre : les passer en `quarterly`/`yearly`, ou
-  insérer la ligne par SQL quand le test vise justement une année existante (AC-4). `vat_settings_schema.rs:87`
-  (insertion SQL `flat_rate`, `monthly`) teste le schéma : il reste.
+- Conversion de types : `droit` est en `i32` (comme `checks.rs`), `mois()` en `u32` ; une seule conversion, dans AC-5.
+- L'avertissement TVA-0003 de la crate est **non bloquant** : une année mensuelle (AC-4) dépose avec l'avertissement ;
+  ne pas en faire un refus.
+- Aucun test existant ne rougit pour la périodicité : `vat_settings_e2e.rs:855-870` et `vat_settings_schema.rs:87`
+  restent tels quels.
 
 ### Tests prescrits (tests d'abord ; chacun rougit sans le code)
 
 | Test | Fichier | Rougit sans |
 |---|---|---|
 | valeurs et sous-ensemble des deux constantes, registre | `kesh-vat` `droit.rs` | AC-1 |
-| `periodicites_admises(FlatRate) == [Quarterly, Yearly]` | `vat_settings_tests.rs` (remplace `:96-99`) | AC-3 |
-| concordance des trois méthodes avec TVA-0003 | `vat_settings_tests.rs` | AC-3 |
-| création `flat_rate` `monthly` / `half_yearly` refusée ; paire inchangée admise | `vat_settings_tests.rs` | AC-4 |
-| avertissement trimestriel / annuel / existant mensuel | `vat_settings_tests.rs` (`:607`) | AC-5 |
-| `periodicitiesByMethod.flat_rate` = deux valeurs ; `PUT` `monthly` → 400 | `vat_settings_e2e.rs` (`:855`) | AC-4 |
+| `periodicites_admises(FlatRate) == [M, Q, S, Y]` (remplace `:96-99`) | `vat_settings_tests.rs` | AC-3 |
+| concordance : effective et TDFN = TVA-0003 ; taux forfaitaire = tout avertissement du XML annoncé d'avance | `vat_settings_tests.rs` | AC-3 |
+| avertissement : annuel non ; trimestriel, mensuel, semestriel oui | `vat_settings_tests.rs` (`:607`) | AC-5 |
+| `PUT` `monthly` / `half_yearly` → `201` averti ; `periodicitiesByMethod.flat_rate` = quatre valeurs | `vat_settings_e2e.rs` (`:855`) | AC-4 |
 | motif jamais `MethodNotServed` | `vat_form_tests.rs` (`:286`) | AC-6 |
-| `variante_simple` | module de 86-5a | AC-7 |
+| `variante_simple` (vérifiée, test de 86-5a) | module de 86-5a | AC-7 |
 | calcul en taux forfaitaire, taux d'une autre méthode non lu | `vat_form_tests.rs` | AC-8 |
-| formulaire, concordance, XML (XSD, sans TVA-0003 en trimestre), dépôt, gel du taux | `vat_form_e2e.rs`, `vat_concordance_e2e.rs`, `vat_returns_e2e.rs`, `vat_annual_e2e.rs`, `vat_xml` | AC-9 à AC-13 |
+| formulaire, export PDF/CSV, concordance, XML (XSD, sans TVA-0003 en trimestre), dépôt, gel du taux | `vat_form_e2e.rs`, `vat_concordance_e2e.rs`, `vat_returns_e2e.rs`, `vat_annual_e2e.rs`, `vat_xml` | AC-9 à AC-13 |
 | codes valides, proposition, recodage en taux forfaitaire | e2e de 86-3 | AC-14, AC-15 |
 | équivalence `flat_rate` proposée à une association seulement | e2e de 86-1 | AC-16 |
-| parts sans avertissement des 10 % en taux forfaitaire, avec en TDFN | e2e de 86-3 | AC-17 |
+| parts sans avertissement des 10 % en taux forfaitaire, avec en TDFN (test de 86-3, vérifié) | e2e de 86-3 | AC-17 |
 | **multi-société** : la société A (association, `flat_rate`) ne lit pas les taux de B | `vat_form_e2e.rs` | AC-8, AC-9 |
-| Vitest réglages, activités, formulaire | `vat-settings.*.test.ts`, écran de 86-2, `VatFormScreen.test.ts` | AC-18 à AC-20 |
+| Vitest réglages (non-régression), activités (`flatRateAllowed`), formulaire | `vat-settings.validate.test.ts`, écran de 86-2, `VatFormScreen.test.ts` | AC-18 à AC-20 |
 
 ### Mutations prescrites (chacune rougit au moins un test nommé au Change Log)
 
-- **M1** — `PERIODICITES_TAUX_FORFAITAIRE = [1, 3, 12]` → le refus `monthly` (AC-4) et la constante (AC-1) rougissent.
-- **M2** — `periodicites_admises(FlatRate)` rend `&VatPeriodicity::ALL` (un littéral à côté de la constante) → AC-3
-  (concordance des trois méthodes) rougit.
+- **M1** — `PERIODICITES_TAUX_FORFAITAIRE = [1, 3, 12]` → la constante (AC-1) rougit, et la concordance (AC-3) avec elle si le XML cesse d'être annoncé d'avance.
+- **M2** — `periodicites_admises(FlatRate)` restreint à `[Quarterly, Yearly]` (un refus rétabli) → AC-3 et AC-4 rougissent.
 - **M3** — `variante_simple(FlatRate) = Some(NetTaxRate)` → AC-11 (b) rougit (TVA-0003 en trimestre).
 - **M4** — rétablir `FlatRate` comme motif dans `motif_d_indisponibilite` → AC-6 et AC-9 rougissent.
 - **M5** — lire le taux de l'activité sans filtre de méthode → AC-8 (taux `net_tax_rate` dans une année `flat_rate`)
   rougit.
-- **M6** — retirer l'exception de la paire inchangée (AC-4) → le test de l'année existante mensuelle rougit.
-- **M7** — l'avertissement redevient `periodicity != Yearly` en dur, et `…_CONFIRMEES = [3, 12]` → AC-5 rougit (le
-  trimestriel ne doit plus avertir après M7 seule sur la constante : le test qui lit la constante le voit).
-- **M8** — avertissement des 10 % levé en taux forfaitaire → AC-17 rougit.
+- **M6** — l'avertissement ne se déclenche plus pour le mensuel (ex. : `!= Quarterly`) → AC-5 rougit.
+- **M7** — `…_CONFIRMEES = [3, 12]` (sans toucher au reste) → AC-5 (le trimestriel ne doit plus avertir) et le
+  sous-ensemble de AC-1 rougissent ; et l'avertissement redevient `periodicity != Yearly` en dur → le test qui lit la
+  constante rougit.
+- **M8** — avertissement des 10 % levé en taux forfaitaire → le test de 86-3 rougit (la vérification de T0 nomme ce
+  test) ; M8 se joue dans la story 86-3.
 
 ### Inventaire des sites non résolus
 
@@ -406,17 +426,15 @@ Un site non classé est un finding de revue.
 
 La story touche **cinq modules** : `kesh-vat` (constantes, TVA-0003), `kesh-core` (réglages, formulaire),
 `kesh-api` (services, tests e2e), `kesh-i18n` (quatre catalogues), `frontend` (réglages, activités, formulaire, E2E) ;
-`docs/` n'est pas un module. C'est la borne (« plus de cinq » déclenche) : **pas de dérogation**. ⚠️ Si T0 montre que
-la lecture des taux de 86-5a (`kesh-db`) ne filtre pas par méthode, l'ajout d'un paramètre `method` à cette lecture
-ferait **six modules** : dans ce cas, **Dérogation à la règle de splitting** — un paramètre d'une fonction de lecture,
-sans migration ni règle neuve ; le scinder créerait une story d'une ligne qui ne se teste pas seule (M5 exige le calcul
-et la lecture ensemble) ; risque accepté, déclaré à l'orchestrateur. Le gate passe alors à la nextest complète sans
-ciblage (exception `kesh-db`), ce qu'il est de toute façon.
+`docs/` n'est pas un module. C'est la borne (« plus de cinq » déclenche) : **pas de dérogation**. La lecture des taux
+par méthode est déjà de 86-5a (« lecture paramétrée par `reglage.method` », D-5) : cette story n'ajoute rien à
+`kesh-db` (si T0 montre le contraire, **signal de splitting à déclarer** à l'orchestrateur avant d'écrire une ligne ;
+la nextest complète s'applique de toute façon).
 
 ### Captures d'écran (recette visuelle, thème clair, hors dépôt : `kesh-gate-logs/epic-tva/epic-86/captures/86-6/`)
 
-1. *Paramètres → TVA*, association, édition d'une année en taux forfaitaire : liste des périodicités (Trimestriel,
-   Annuel) et l'avertissement « à confirmer » du trimestriel.
+1. *Paramètres → TVA*, association, édition d'une année en taux forfaitaire : liste des quatre périodicités et
+   l'avertissement « à confirmer » d'une périodicité autre qu'annuelle (trimestriel choisi).
 2. *Paramètres → TVA*, société non association : méthode non offerte et son explication (existant, pour contrôle).
 3. Écran des activités : taux d'une année en taux forfaitaire (méthode par défaut).
 4. Formulaire d'une période en taux forfaitaire (en-tête de méthode, colonne « Taux forfaitaire »).
@@ -455,11 +473,11 @@ Le Dev Agent Record n'affirme que ce qui a tourné.
 
 | Réf. | De | Ce que cette story attend exactement |
 |---|---|---|
-| **D-1** | 86-1 | Module `crates/kesh-vat/src/droit.rs` (`kesh_vat::droit`, public depuis `lib.rs`) avec le registre `CONSTANTES_A_CONFIRMER` (nom, valeur, source, état lu) et son test ; les constantes TDFN de `kesh-core` (`SEUIL_TDFN_*`, `PERIODES_MIN_*`, dont `PERIODES_MIN_TAUX_FORFAITAIRE`) passées dans `droit` et lues par `kesh-core` ; le registre de `kesh-core` réduit à un renvoi. **`PERIODICITES_TAUX_FORFAITAIRE` laissée à 86-6** (noms partagés). Si 86-1 l'a déjà déplacée, AC-1 se réduit à fixer la valeur. |
+| **D-1** | 86-1 | Module `crates/kesh-vat/src/droit.rs` (`kesh_vat::droit`, public depuis `lib.rs`) avec le registre `CONSTANTES_A_CONFIRMER` (`ConstanteAConfirmer { nom, valeur: &str, source, etat }`) et son test (table de correspondance nom → valeur rendue, balayage du source des docs « à confirmer ») ; les constantes TDFN de `kesh-core` (`SEUIL_TDFN_*`, `PERIODES_MIN_*`, dont `PERIODES_MIN_TAUX_FORFAITAIRE`) passées dans `droit` et lues par `kesh-core` ; le registre de `kesh-core` réduit à un renvoi. **`PERIODICITES_TAUX_FORFAITAIRE` laissée à 86-6** (noms partagés). Si 86-1 l'a déjà déplacée, AC-1 se réduit à fixer la valeur. |
 | **D-2** | 86-1 | `vat_net_rates.method` ∈ {`net_tax_rate`, `flat_rate`}, unique `(activity_id, year)` ; codes d'activité aux méthodes de validité ⊆ {`net_tax_rate`, `flat_rate`} ; codes proposés `ACT<numéro>` valides pour les deux méthodes ; équivalences proposées par méthode (AC-16 : la méthode `flat_rate` pour une association) ; `409 VAT_NET_RATE_FROZEN` générique en méthode. |
-| **D-3** | 86-2 | Écran des activités avec la saisie d'un taux par année et son sélecteur de méthode ; `rules.flatRateAllowed` lisible depuis cet écran (ou relu de `GET /vat-settings`). |
-| **D-4** | 86-3 | Proposition du code et recodage par l'équivalence de **la méthode de l'année** (pas `net_tax_rate` en dur) ; route `…/shares` qui rend les avertissements **par méthode de l'année** ; `VAT_NET_RATE_MISSING` et `VAT_NET_RATE_METHOD_MISMATCH` jugés contre la méthode de l'année. Si les avertissements des 10 % et de la caducité sont levés sans regarder la méthode, AC-17 ajoute le filtre. |
-| **D-5** | 86-5a | Le calcul par activité **paramétré par la méthode de l'année** (taux lus pour `method = reglage.method`) ; la levée de `method_not_served` en **un seul site** (`motif_d_indisponibilite`) ; la construction de `simpleTaxRateMethod` dans `vat_xml.rs` par une fonction qui reçoit la variante (ou `variante_simple`, AC-7) ; formulaire, concordance, concordance annuelle, dépôt et rectificatif servis en TDFN ; forme de la réponse du formulaire (`method`, chiffres par activité) ; comportement avant 2025 (AC-13) ; constantes des chiffres TDFN (Q-0-2). |
+| **D-3** | 86-2 | Écran des activités avec la saisie d'un taux par année et son sélecteur de méthode (C-2-9) ; la section ne reçoit que `years` : AC-19 lui ajoute `flatRateAllowed` (D-3 de 86-2 le prévoit). |
+| **D-4** | 86-3 | Proposition du code et recodage par l'équivalence de **la méthode de l'année** (pas `net_tax_rate` en dur) ; route `…/shares` qui rend les avertissements **par méthode de l'année** (C-0-13 : ni 10 % ni caducité au taux forfaitaire, avec son test) ; `VAT_NET_RATE_MISSING` et `VAT_NET_RATE_METHOD_MISMATCH` jugés contre la méthode de l'année. Si 86-3 ne filtre pas ainsi à T0, l'écart se signale à l'orchestrateur (finding de 86-3), il ne se corrige pas ici en double. |
+| **D-5** | 86-5a | Le calcul par activité **paramétré par la méthode de l'année** (taux lus pour `method = reglage.method`) ; la levée de `method_not_served` en **un seul site** (`motif_d_indisponibilite`, dont 86-5a laisse `FlatRate` au refus) ; la garde provisoire de l'export (AC-G4) ; la construction de `simpleTaxRateMethod` dans `vat_xml.rs` par une fonction qui reçoit la variante (ou `variante_simple`, AC-7) ; formulaire, concordance, concordance annuelle, dépôt et rectificatif servis en TDFN ; forme de la réponse du formulaire (`method`, chiffres par activité) ; comportement avant 2025 (AC-13) ; constantes des chiffres TDFN (Q-0-2). |
 | **D-6** | 86-5b | Écran du formulaire par activité, PDF et CSV ; clés i18n de la colonne du taux et de l'en-tête de méthode (AC-22 en ajoute la variante forfaitaire) ; aides E2E de création d'activité, de taux et de période TDFN (`vat-form-fixtures.ts`), réemployables avec `method: 'flat_rate'`. |
 | **D-7** | 86-7, 86-8 | Rien n'est attendu par cette story ; 86-7 couvre le taux forfaitaire (C-0-4) ; 86-8 traite les passages vers et depuis le taux forfaitaire s'il y a lieu. |
 | **D-8** | Epic 85 | Rien (documents en taux forfaitaire : 86-4, comme en TDFN). |
@@ -468,42 +486,49 @@ Le Dev Agent Record n'affirme que ce qui a tourné.
 
 ## Choix autonomes et questions produit
 
-- **C-6-1** — **Source unique et valeur de la périodicité du taux forfaitaire** : `kesh_vat::droit::
-  PERIODICITES_TAUX_FORFAITAIRE = [3, 12]` (trimestre, année), à confirmer, et `…_CONFIRMEES = [12]`. *Motif* : la
-  conception (§ 2.2) range la périodicité parmi les contrôles « refusés, le XML le refuserait » et la dit à confirmer ;
-  `droit-tva.md` § 3.2 donne le trimestre comme règle générale (art. 35 al. 1 let. a), le semestre à la seule TDFN
-  (let. b), le mensuel à l'excédent d'impôt préalable (absent du taux forfaitaire, § 1) et l'annuel aux trois méthodes
-  (art. 35a) ; `kesh-vat` avait déjà retenu [3, 12]. Alternatives : les quatre avec avertissement (état de 81-3 :
-  contredit le XML pour deux valeurs) ; l'annuel seul (trop étroit : écarte la règle générale). Réversible : une
-  constante.
+- **C-6-1** — **Source unique des durées du taux forfaitaire** : `kesh_vat::droit::PERIODICITES_TAUX_FORFAITAIRE = [3, 12]`
+  (les durées que TVA-0003 attend, à confirmer ; elle règle un avertissement et ne refuse rien) et `…_CONFIRMEES = [12]`.
+  *Motif* : `kesh-vat` avait déjà retenu [3, 12] ; `droit-tva.md` § 3.2 donne le trimestre comme règle générale
+  (art. 35 al. 1 let. a) et l'annuel aux trois méthodes (art. 35a). Alternatives : une seule constante `[12]` (le XML
+  avertirait pour le trimestre avec « attend 12 mois », faux) ; les quatre sans constante (rien ne règle le XML). Réversible :
+  une constante.
 - **C-6-2** — **`VatPeriodicity::mois()`** public, remplaçant `mois_par_periode` privée de `vat_form.rs` (DRY) ;
-  conversion par `LazyLock` pour garder `periodicites_admises` en `&'static`. Alternative : changer la signature en
-  `Vec` (touche tous les appelants). Réversible.
-- **C-6-3** — **Test de concordance des trois méthodes** entre `periodicites_admises` et TVA-0003, au lieu de
-  déplacer aussi les périodicités confirmées de l'effective et de la TDFN dans `droit` (C-0-6 les laisse où elles
-  sont) : la divergence se voit, sans élargir le périmètre.
+  `periodicites_admises` garde sa signature `&'static` (aucune liste filtrée à construire depuis que rien n'est refusé,
+  Q-6-5). Réversible.
+- **C-6-3** — **Test de concordance** entre `periodicites_admises` et TVA-0003 : égalité pour l'effective et la TDFN
+  (refus certains), « un avertissement du XML est annoncé d'avance » pour le taux forfaitaire ; sans déplacer dans
+  `droit` les périodicités confirmées de l'effective et de la TDFN (C-0-6 les laisse où elles sont).
 - **C-6-4** — **`variante_simple`** dans `kesh-core` (qui dépend déjà de `kesh-vat`), seul site de correspondance
   méthode → variante. Réversible.
-- **C-6-5** — **Exception de la paire inchangée** (AC-4), générique pour toutes les méthodes : une année enregistrée
-  avant cette story ne bloque pas une modification sans rapport (convention, mode d'autorisation). Alternative : refus
-  dès qu'on touche l'année (piège l'utilisateur sans lui laisser corriger autre chose).
+- **C-6-5** — **Retiré** (validation P1) : l'exception de la paire inchangée supposait un refus de périodicité au taux
+  forfaitaire (Q-6-1, remplacée par Q-6-5) et reposait sur une lecture fausse de `controler_annee` (le refus vaut à toute
+  modification, sans exception pour une paire inchangée). Sans refus, il n'y a rien à excepter.
 - **C-6-6** — **`method_not_served` gardé** dans la liste close et au contrat, documenté « n'est plus rendu ».
   Alternative : le retirer (changement de contrat sans gain).
 - **C-6-7** — **Issue de la limite** (collectivités publiques, fondations) ouverte au développement, P3, `enhancement`,
   hors plafond du solde (fichier d'epic). Titre fixé en AC-25.
-- **C-6-8** — Clés i18n neuves limitées à trois (AC-22) ; libellés de méthode existants (`vat-method-flat-rate`)
-  réemployés.
-- **Q-6-1** — **Mensuel et semestriel refusés au taux forfaitaire** (`VAT_PERIODICITY_INCOMPATIBLE`), alors que 81-3
-  les acceptait avec un avertissement. *Réponse retenue en attendant* : refus — la conception range la périodicité
-  parmi les refus et le droit lu les exclut par le texte (let. b) et par la nature de la méthode (pas d'impôt
-  préalable) ; seul le trimestre reste un point à confirmer, averti. Une année déjà enregistrée ne se bloque pas
-  (C-6-5).
-- **Q-6-2** — **Avertissements des 10 % et de la caducité en taux forfaitaire** : *réponse retenue* — non levés ; la
+- **C-6-8** — Clés i18n neuves limitées à deux (AC-22) ; libellés de méthode existants (`vat-method-flat-rate`,
+  `vatMethodLabel`) réemployés.
+- **Q-6-1** — **Remplacée par Q-6-5** (validation P1). Elle refusait le mensuel et le semestriel au taux forfaitaire
+  (`VAT_PERIODICITY_INCOMPATIBLE`) sur une déduction que le droit lu ne confirme pas.
+- **Q-6-2** — **Avertissements des 10 % et de la caducité en taux forfaitaire** : *réponse retenue* — non levés (arbitrage
+  confirmé par C-0-13 du registre, appliqué par 86-3) ; la
   règle lue (art. 86 al. 1 et 4 OTVA, `droit-tva.md` § 1.1) est celle de la TDFN, et les art. 97-100 OTVA ne sont pas
   relus sur ce point. Les parts restent affichées. Réversible par un filtre.
 - **Q-6-3** — **Taux de méthode `flat_rate` saisi pour une société qui n'est pas une association** : *réponse
   retenue* — l'écran ne l'offre pas, le serveur ne refuse pas (rien de certain : la société peut changer de type) ;
   `VAT_NET_RATE_METHOD_MISMATCH` avertit dès qu'il ne correspond pas à l'année.
+- **Q-6-5** — **Périodicités du taux forfaitaire : avertir, jamais refuser** (remplace Q-6-1). *Réponse retenue* : les
+  quatre périodicités restent admises ; toute autre qu'annuelle avertit aux réglages (`FLAT_RATE_PERIODICITY_UNCONFIRMED`)
+  et, hors [3, 12], au XML (TVA-0003). *Motif* : « signaler, jamais bloquer, sauf certitude » ; la conception § 2.2 range
+  « périodicité compatible avec la méthode » parmi les refus parce que le XML la refuse, mais dit la périodicité du taux
+  forfaitaire « à confirmer (non couverte par `droit-tva.md`) », et `droit-tva.md` § 9.3 ne nomme que l'effective et la
+  TDFN ; refuser sur une déduction pourrait interdire une périodicité légale à une association, sans recours, et piégerait
+  toute année déjà enregistrée (81-3 les acceptait avec avertissement). Quand le point sera confirmé, la confirmation
+  fait passer la valeur concernée de l'avertissement au refus **en un seul endroit** (`droit` + `periodicites_admises`).
+  Réversible.
+- **C-6-9** — **`variante_simple` réemployée** de 86-5a (C-5a-20) : AC-7 ne crée rien (DRY).
+- **C-6-10** — **AC-17 sans test neuf** : le filtre et son test appartiennent à 86-3 (C-0-13) ; vérifiés à T0.
 - **Q-6-4** — **Équivalences `flat_rate` proposées** à la création d'une activité : *réponse retenue* — seulement pour
   une société à qui la méthode est offerte (`flatRateAllowed`) ; toujours proposées, jamais créées d'office.
 
@@ -511,14 +536,13 @@ Le Dev Agent Record n'affirme que ce qui a tourné.
 
 - **Taux forfaitaires** : une association qui décompte selon la méthode des taux forfaitaires obtient le formulaire par
   activité, la concordance, le XML eCH-0217 (`simpleTaxRateMethod`) et le dépôt de ses périodes, comme en TDFN.
-- ⚠️ **Changements de contrat de l'API** : (1) le formulaire, la concordance, le XML, la concordance annuelle et les
-  dépôts d'une année en taux forfaitaire répondent `200` au lieu de `409 VAT_FORM_UNAVAILABLE` (`method_not_served`,
-  qui n'est plus rendu) ; (2) `PUT /vat-settings/years/{year}` refuse `monthly` et `half_yearly` pour le taux
-  forfaitaire (`400 VAT_PERIODICITY_INCOMPATIBLE`), et `rules.periodicitiesByMethod.flat_rate` vaut `quarterly`,
-  `yearly` ; une année déjà enregistrée ainsi reste modifiable tant que sa méthode et sa périodicité ne changent pas.
+- ⚠️ **Changement de contrat de l'API** : le formulaire, son export PDF et CSV, la concordance, le XML, la concordance
+  annuelle et les dépôts d'une année en taux forfaitaire répondent `200` au lieu de `409 VAT_FORM_UNAVAILABLE`
+  (`method_not_served`, qui n'est plus rendu). Les périodicités du taux forfaitaire ne changent pas : aucune n'est
+  refusée, les autres que l'annuelle avertissent comme avant.
 - **Limites** : les collectivités publiques et les fondations ne sont pas modélisées (issue #N) ; les acomptes du
-  décompte annuel arriveront avec l'Epic 87 ; le décompte trimestriel au taux forfaitaire reste un point de droit à
-  confirmer.
+  décompte annuel arriveront avec l'Epic 87 ; les périodicités du taux forfaitaire autres qu'annuelle restent un point
+  de droit à confirmer (Kesh avertit, ne refuse pas).
 
 ## Dev Agent Record
 
@@ -534,3 +558,17 @@ Le Dev Agent Record n'affirme que ce qui a tourné.
 
 - 2026-12-10 — Fiche créée (bmad-create-story, mode non interactif), statut `drafted`. Aucune fiche sœur n'existait :
   dépendances écrites d'après les noms partagés du fichier d'epic.
+- 2026-12-10 — **Validation P1** — passe complète. Décompte avant remédiation : 0 CRITICAL, 2 HIGH, 5 MEDIUM, 3 LOW.
+  Origine : la fiche d'origine (aucun recyclage). HIGH : (H1) le refus du mensuel et du semestriel au taux forfaitaire
+  contredisait « signaler, jamais bloquer, sauf certitude » (conception § 2.2 : périodicité à confirmer ; `droit-tva.md`
+  § 9.3 : TVA-0003 ne nomme que l'effective et la TDFN) — retiré, Q-6-5 remplace Q-6-1 ; (H2) la prémisse de AC-4
+  (« `controler_annee` ne contrôle la périodicité que si la paire change ») était fausse, `vat_settings.rs:1219-1227`
+  refuse à toute modification — l'exception C-6-5 est retirée avec le refus. MEDIUM : AC-7 refaisait `variante_simple`
+  de 86-5a (C-5a-20) ; AC-17 et D-4 refaisaient le filtre et le test de 86-3 (C-0-13) ; clé `vat-form-simple-method-flat-rate`
+  redondante avec `vatMethodLabel` et nom de la clé de colonne non aligné sur 86-5b ; AC-19 sans la reprise croisée
+  (`flatRateAllowed` à la section des activités) ; AC-1 sans la forme de la valeur au registre de 86-1 ni la garde du
+  balayage « à confirmer ». LOW : export PDF/CSV non nommé à AC-9 ; paragraphe de dérogation caduc (la lecture par
+  méthode est de 86-5a) ; mutations et tableau de tests à rejouer. Remédié : AC-1, AC-3 à AC-5, AC-7, AC-9, AC-17 à
+  AC-19, AC-20 à AC-24, tâches, tests prescrits, mutations, splitting, notes de version, C-6-1, C-6-3, C-6-5, Q-6-1,
+  C-6-8, nouveaux C-6-9, C-6-10, Q-6-5. Valeurs greppées après patch : « refus », « quatre », « deux valeurs »,
+  `LazyLock`, `PERIODICITES_TAUX_FORFAITAIRE`. Statut : reste `drafted` (la passe a rendu deux HIGH ; une passe ciblée sur la remédiation — AC-1, AC-3 à AC-5, Q-6-5 — suit).
