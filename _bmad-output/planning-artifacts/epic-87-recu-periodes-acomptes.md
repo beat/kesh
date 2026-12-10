@@ -150,7 +150,7 @@ TVA.
 | `crates/kesh-db/src/repositories/vat_form.rs` (lecture des lignes codées), `crates/kesh-api/tests/services_motif.rs` | 87-4 | 83, 84 |
 | `crates/kesh-api/tests/{vat_form_e2e,vat_concordance_e2e}.rs`, `crates/kesh-api/src/services/{vat_xml_tests,concordance_tva}.rs`, `crates/kesh-core/src/accounting/{vat_form,vat_settings}.rs` | 87-3a | 83, 84, 81 |
 | `crates/kesh-db/src/repositories/invoice_settlements.rs`, `crates/kesh-api/src/errors.rs`, `frontend/…/invoice-cancel.ts` | 87-2a, 87-2b | 85, 54, 67 |
-| `frontend/…/failed-proposal-label.ts`, `VatConcordanceSection.svelte`, `vat-concordance.types.ts` | 87-2a, 87-2b, 87-3b | TVA-4b (tva4b-4, tva4b-6) |
+| `frontend/…/failed-proposal-label.ts`, `VatConcordanceSection.svelte`, `vat-concordance.types.ts`, `vat-settings/vat-settings-labels.ts` | 87-2a, 87-2b, 87-3b (et 86-8) | TVA-4b (tva4b-4, tva4b-6) |
 | `crates/kesh-api/src/lib.rs` (registres), `audit_route_registry.rs`, `audit_labels.rs`, `admin_pat_denied_e2e.rs`, `dates_recues_garde.rs` | 87-3a, 87-4, 87-5a | 84, TVA-4b |
 | `frontend/src/routes/(app)/settings/` (TVA), écrans de facture, d'avoir et de facture fournisseur, écran du décompte, concordance | 87-1b, 87-3b, 87-4, 87-5b | 85, TVA-4b, 84, 88 (8.3) |
 | catalogues i18n (quatre locales), `sitesTotal` de `i18n-keys.test.ts` | toutes | tous : un bloc par story, compteur recompté |
