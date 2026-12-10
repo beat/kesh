@@ -23,8 +23,10 @@ ne change plus en silence.
 - **Serveur seul** ; l'écran, le PDF et le CSV du formulaire TDFN sont la 86-5b.
 - **Aucune migration** (celle de l'epic est 86-1 ; `vat_returns.method` admet déjà `net_tax_rate`, Epic 84).
 - **Contrat de l'API** : ⚠️ trois changements (`b`) — formulaire, concordance, XML, concordance annuelle et dépôts
-  servis pour une année en TDFN (`200` au lieu de `409 VAT_FORM_UNAVAILABLE` / `method_not_served`) ; réponse du
-  formulaire augmentée (méthode, chiffres par activité) ; `409 VAT_NET_RATE_FROZEN` sur les écritures des taux nets.
+  servis pour une année en TDFN (`200` au lieu de `409 VAT_FORM_UNAVAILABLE` / `method_not_served`), export PDF/CSV
+  compris (mise en page effective jusqu'à 86-5b, C-5a-11) ; réponse du formulaire augmentée (chiffres par activité,
+  champs des contributions et des avertissements ; `method` y est déjà, `vat_form.rs:812-813`) ; `409
+  VAT_NET_RATE_FROZEN` sur les écritures des taux nets.
 - **Aucune issue rattachée** ; commits en `refs` seulement s'il y a lieu.
 
 ## Ce que la conception et le droit demandent (recopié, fait foi pour le développement)
@@ -75,7 +77,9 @@ ne change plus en silence.
 | Chiffres du formulaire | `vat_form.rs:109` `CHIFFRES_DU_FORMULAIRE` (19) ; chiffres datés 3xx/38x : `vat_chiffres.rs:29-46` | `chiffres_de_la_methode` (AC-B2) ; liste TDFN lue de `kesh_vat::droit` |
 | Ligne de TVA refusée en TDFN | `vat_lines.rs:551-558`, rang 5 (`TaxLineNotAllowed`) ; rang 4 `:548` (code non valide pour la méthode) | **rien** ; le formulaire ne suppose pas ces refus (une année peut changer de méthode : AC-B3) |
 | Avertissement base × taux hors effective | `vat_lines.rs:608` `avertissements_du_groupe`, rien hors effective (`:630-636`) | **rien** : la concordance TDFN n'a donc aucun écart base × taux (AC-C3) |
-| Lecture des lignes et des codes | `crates/kesh-db/src/repositories/vat_form.rs:59` `lignes_codees_suisses`, `:171` `codes_des_lignes` | `codes_des_lignes` lit `activity_id` ; lecture neuve des activités et taux nets (AC-G2) |
+| Lecture des lignes et des codes | `crates/kesh-db/src/repositories/vat_form.rs:59` `lignes_codees_suisses`, `:171` `codes_des_lignes` (qui construit chaque code par `vat_lines::code_du_formulaire`, `crates/kesh-db/src/repositories/vat_lines.rs:87`, seule construction de `CodeDuFormulaire` hors des tests) | `code_du_formulaire` recopie `VatCode::activity_id` (86-1) ; lecture neuve des activités et taux nets (AC-G2) |
+| Boucle du calcul | `vat_form.rs:1022-1043` : toute contribution portant un taux va à `acquisitions` ou à `ventes` (d'où `supplies_per_rate`) ; `tax_due`/`input_tax` s'y cumulent par `effet_sur_les_totaux` | en TDFN, une contribution d'activité va aux activités, jamais à `ventes` ; les totaux viennent de `totaux_simples`, non du cumul (AC-B5, AC-B6) |
+| Brouillon périmé | `services/depots_tva.rs:452` `ecarts` (`:471-488`, `EcartParTaux` `:211-222`, `category: String`), `pour_audit_commun` `:331` | écarts par activité (AC-D7) |
 | Service du formulaire | `crates/kesh-api/src/services/formulaire_tva.rs:113` `formulaire_tva_et_entree_sur`, `:146` `entree_de_la_periode_sur`, `:75` `refus_du_motif` | `entree_de_la_periode_sur` lit activités et taux nets ; rien d'autre |
 | Concordance | `crates/kesh-core/src/accounting/vat_concordance.rs:607` `concorder` ; `VueFormulaire::effet` `:394-401` ; `mouvement` `:414` ; `classer` `:461` ; `ecarts_base_fois_taux` `:514` ; service `services/concordance_tva.rs:33` | l'effet lu devient `effet_sur_les_comptes` ; réponse augmentée (AC-C1 à AC-C4) |
 | Crate XML | `crates/kesh-vat/src/model.rs:218` `SimpleTaxRateMethod` (`variant`, `supplies_per_activity`, `acquisition_tax`, `input_tax_corrections`), `:240` `ActivityTurnover`, `:256` `ActivityId::parse` ; `tax.rs:210` `exact_tax` (simple : `+ 3xx + 38x + 415`) ; `checks.rs:55` `SIMPLE_METHOD_FIRST_DAY`, `:62` `PERIOD_MONTHS_NET_TAX_RATE`, TVA-0005 `:372-405`, codes techniques `:461-499` | **rien dans la crate** (prête) ; un module `droit.rs` neuf (86-1) reçoit les constantes de cette story |
@@ -84,7 +88,7 @@ ne change plus en silence.
 | Concordance annuelle | `crates/kesh-core/src/accounting/vat_annual.rs:412` `somme_des_instantanes` (itère `CHIFFRES_DU_FORMULAIRE` `:422`), `:346` `sommer_par_taux`, `:519` `chiffres_compares`, `:604` `instantane_de_la_concordance`, `:574` `par_taux_du_delta`, `:1077` `est_sans_difference` ; service `services/concordance_annuelle.rs:153` (motif), `:917` (JSON) | activités sommées et comparées ; chiffres par méthode (AC-D5) |
 | Dépôts, réouverture, rectificatif | `services/depots_tva.rs` (création par `formulaire_tva_et_entree_sur` puis `instantane_du_formulaire` ; XML par `produire_xml` ; réglage changé → `settings_changed` `:1369-1382`) ; détail `:742`, `:868` | aucune règle neuve ; le détail rend les activités (AC-D6) |
 | Gel des taux légaux | `crates/kesh-db/src/repositories/vat_rates.rs:654` `refuser_si_ligne_comptee` ; `repositories/vat_returns.rs:1103` `counted_line_in_rate_range_in_tx` (statut `filed` seul, `LOCK IN SHARE MODE`, sentinelle de société) ; `DbError::VatRateFrozen` `kesh-db/src/errors.rs:2899`, code `:3534` ; `kesh-api/src/errors.rs:2865` `vat_freeze_details`, `:2958` message, `:8455` mappage `409` | symétrique `VAT_NET_RATE_FROZEN` (AC-F1 à AC-F4) |
-| Export PDF/CSV du formulaire | `crates/kesh-api/src/routes/vat_periods.rs:130` `export_vat_period_form` (mise en page effective, `kesh-report`) | garde provisoire : `409 method_not_served` en TDFN jusqu'à 86-5b (AC-G4) |
+| Export PDF/CSV du formulaire | `crates/kesh-api/src/routes/vat_periods.rs:130` `export_vat_period_form` (mise en page effective, `kesh-report` ; le PDF filtre `figures` par section, `pdf/vat_form.rs:451`, `:483`) | **aucune garde** : servi en TDFN par le même service, mise en page effective jusqu'à 86-5b, état intermédiaire jamais publié (C-5a-11, AC-G4) |
 | Générateur des propriétés | `vat_form_generateur.rs` (déterministe, briques publiques, feature `test-support`) ; `reglage_effectif` `:259` | **étendu** (activités, taux nets, réglage TDFN), non réécrit (AC-B12) |
 | Titres des avertissements | `services/formulaire_tva.rs` `cle_du_titre_d_avertissement` ; catalogue `crates/kesh-i18n/locales/fr-CH/messages.ftl:5594-5606` ; garde G33 (c), (f) `crates/kesh-api/tests/textes_coherents.rs:38`, `:5316` ; écran `frontend/src/lib/features/vat-form/vat-form-labels.ts:57` `VAT_FORM_WARNING_LABELS` | trois titres ×4 locales ; trois entrées de données dans `VAT_FORM_WARNING_LABELS` (G33 (f)) |
 
@@ -115,7 +119,7 @@ ne change plus en silence.
    | Rôle | Genre et code | Contribution | Avertissement |
    |---|---|---|---|
    | `tax` | tout code `CH` | aucune | `VAT_FORM_LINE_NOT_SERVED_BY_METHOD`, bloquant |
-   | `base` | vente **d'activité** (`activity_id` posé, valide pour la méthode) | `s = crédit − débit` : `s > 0` → 200 ; `s < 0` → 235 (`−s`) si `DIMINUTIONS_SIMPLE_AU_235`, sinon 200 (`s`) ; et l'activité : base `s` au chiffre `CHIFFRE_PAR_ACTIVITE`, taux net de l'année, `activityId` | `VAT_NET_RATE_MISSING` (bloquant) si aucun taux de l'année pour la méthode ; `VAT_NET_RATE_METHOD_MISMATCH` (non bloquant) en plus si le taux de l'année est d'une autre méthode |
+   | `base` | vente **d'activité** (`activity_id` posé, valide pour la méthode) | `s = crédit − débit` : `s > 0` → 200 ; `s < 0` → 235 (`−s`) si `DIMINUTIONS_SIMPLE_AU_235`, sinon 200 (`s`) ; et l'activité : base `s` au chiffre `CHIFFRE_PAR_ACTIVITE`, taux net de l'année, `activityId`. **Taux absent ou d'une autre méthode** : les mêmes contributions, la contribution d'activité **sans taux** (`rate = None`) ; l'activité figure dans `suppliesPerActivity` avec `rate` et `tax` nuls (AC-B5) | `VAT_NET_RATE_MISSING` (bloquant) si aucun taux de l'année pour la méthode ; `VAT_NET_RATE_METHOD_MISMATCH` (non bloquant) en plus si le taux de l'année est d'une autre méthode |
    | `base` | vente d'activité dont le code n'est pas valide pour la méthode de l'année | aucune | `VAT_FORM_LINE_NOT_SERVED_BY_METHOD`, bloquant |
    | `base` | vente non imposable (chiffre 220, 221, 225, 230, 280, sans activité) | 200 et son chiffre, signés `s` (comme en effective) | — |
    | `base` | vente imposable **sans activité** (chiffre `None`, 205, 235) | aucune | `VAT_FORM_LINE_NOT_SERVED_BY_METHOD`, bloquant |
@@ -123,18 +127,29 @@ ne change plus en silence.
    | `base` | hors champ 900, 910 | son chiffre, `s` (comme en effective) ; autre chiffre → `BOX_UNRESOLVED` | — |
    | `base` | acquisition (catégorie posée) | base `débit − crédit` au 38x de la date, taux **légal** à la date | `VAT_RATE_MISSING_AT_DATE` / `BOX_UNRESOLVED` (comme en effective) |
    | `base` | correction de chiffre 415 | **le montant de la ligne**, `débit − crédit`, au 415 (aucun taux, Q-5a-1), contribution d'impôt **hors comptes de TVA** | — |
-   | `base` | correction d'un autre chiffre (410, 420) | aucune | `VAT_FORM_LINE_NOT_SERVED_BY_METHOD`, bloquant |
+   | `base` | correction d'un autre chiffre (410, 420) ou sans chiffre | aucune | `VAT_FORM_LINE_NOT_SERVED_BY_METHOD`, bloquant |
    | `base` | achat | aucune — sans contribution admise (liste de la TDFN : `SANS_CONTRIBUTION_ADMISE_SIMPLE`) | — |
 
    Et, **en méthode effective**, une ligne dont le code porte une activité ne compte pas et porte
    `VAT_FORM_LINE_NOT_SERVED_BY_METHOD`, bloquant (aujourd'hui elle compterait comme une vente au taux légal sans
    impôt — une ligne fausse en silence, possible après un changement de méthode). Rien d'autre ne change en effective.
+
+   **Une contribution d'activité (celle qui porte `activity_id`) ne va jamais à `ventes` ni à `fixes`**
+   (`vat_form.rs:1022-1043`), qu'elle ait un taux ou non : elle va aux activités, si bien que `supplies_per_rate` est
+   vide en TDFN et que le chiffre interne `CHIFFRE_PAR_ACTIVITE` n'entre dans aucun chiffre fixe. Ses contributions de vente se construisent par `contributions_de_vente`
+   (`vat_form.rs:1453`), réemployée avec `chiffre_par_taux = CHIFFRE_PAR_ACTIVITE` et le taux net (DRY), le drapeau
+   `DIMINUTIONS_SIMPLE_AU_235` décidant seulement du chiffre d'une base négative, puis `activity_id` posé (et, taux
+   absent, `rate` remis à `None` sur la contribution d'activité ; la signature exacte se choisit au développement, sans
+   copie du corps).
 4. **L'impôt se calcule par activité, jamais par ligne** : `tax = base × taux / 100`, exact (`Decimal`), sur la base
    cumulée de l'activité ; de même pour chaque ligne d'acquisition `(38x, catégorie, taux)`. Motifs : un impôt par ligne
    aurait jusqu'à huit décimales et ne tiendrait pas dans `vat_return_lines.amount DECIMAL(19,4)` ; et la crate calcule
    l'impôt sur les chiffres d'affaires cumulés par taux (`tax.rs:210`) — Kesh rend le même montant exact. Les totaux
-   TDFN : `taxDue = Σ impôt des activités + Σ impôt des acquisitions + 415`, `inputTax = 0`, `payable = taxDue`.
-   **Seule écriture** de cette somme : `totaux_simples` (AC-B6).
+   TDFN : `taxDue = Σ impôt des activités + Σ impôt des acquisitions + 415`, `inputTax = 0`, `payable = taxDue`
+   (une activité sans taux n'y apporte rien ; le formulaire est alors bloqué par `VAT_NET_RATE_MISSING`).
+   **Seule écriture** de cette somme : `totaux_simples` (AC-B6). Le cumul de la boucle par `effet_sur_les_totaux`
+   (`vat_form.rs:1041-1043`) n'est pas lu en TDFN : il rendrait `inputTax = −415` (`prealable(415)` est réducteur,
+   `:194-197`).
 5. **Contribution hors comptes de TVA.** Une contribution porte `hors_comptes_de_tva: bool` (JSON
    `outsideVatAccounts`, omis quand faux) : vrai pour le 415 de la TDFN, la seule contribution d'impôt de la TDFN posée
    sur une ligne. `effet_sur_les_comptes(c)` = `(0, 0)` si vrai, sinon `effet_sur_les_totaux(c)` — seule écriture de
@@ -167,7 +182,9 @@ ne change plus en silence.
 inscrites au registre `CONSTANTES_A_CONFIRMER` :
 - `pub const CHIFFRES_FORMULAIRE_SIMPLE: [u16; 14] = [200, 220, 221, 225, 230, 235, 280, 289, 299, 415, 500, 510,
   900, 910];` — chiffres du formulaire de la méthode simple depuis 2025, d'après les éléments de `simpleTaxRateMethod`
-  (eCH-0217 2.0.0) ; **à confirmer** sur le formulaire de l'AFC (`droit-tva.md` § 11.5) ;
+  (eCH-0217 2.0.0) ; **à confirmer** sur le formulaire de l'AFC (`droit-tva.md` § 11.5) ; un tableau n'a pas de
+  `to_string()` : sa `valeur` au registre est `format!("{:?}", CHIFFRES_FORMULAIRE_SIMPLE)`, et le test d'égalité du
+  patron de 86-1 la compare ainsi (C-5a-25) ;
 - `pub const CHIFFRE_PAR_ACTIVITE: u16 = 322;` — numéro **interne** des contributions par activité (contributions,
   `vat_return_lines.form_box`), jamais écrit dans le XML (qui porte `activityID`) ; **à confirmer** (numéro imprimé au
   formulaire 2025, § 11.5) ; ne collide avec aucun chiffre daté (`vat_chiffres.rs:29-46`) ni avec la liste ci-dessus ;
@@ -203,15 +220,21 @@ La précondition documentée de `calculer_formulaire` (`:938-948`) est réécrit
 Purchase)]`, liste close), ou porte un avertissement **bloquant** qui la nomme. Propriété sur le générateur (AC-B12),
 1 000 tirages, et un test par case de la table.
 
-**AC-B5** — Les chiffres par activité : `pub struct LigneParActivite { activity_id: i64, activity_number: String,
-label: String, rate: Decimal, own_rate: bool, base: Decimal, tax: Decimal }` (JSON camelCase), une par activité qui a
-au moins une ligne comptée dans la période (base nulle comprise), triées par `activity_number` à l'octet ;
-`base` = Σ des contributions de l'activité ; `tax = base × rate / 100`, exact. `FormulaireTva` gagne `pub
+**AC-B5** — Les chiffres par activité : `pub struct LigneParActivite { chiffre: u16 (JSON "box"), activity_id: i64,
+activity_number: String, label: String, rate: Option<Decimal>, own_rate: Option<bool>, base: Decimal, tax:
+Option<Decimal> }` (JSON camelCase, `rate`, `ownRate` et `tax` à `null` quand aucun taux de l'année n'est de la
+méthode — jamais omis), `chiffre = CHIFFRE_PAR_ACTIVITE`, une par activité qui a au moins une contribution dans la
+période (base nulle comprise, taux absent compris), triées par `activity_number` à l'octet ; `base` = Σ des
+contributions de l'activité ; `tax = base × rate / 100`, exact, `None` si `rate` l'est. `FormulaireTva` gagne `pub
 supplies_per_activity: Option<Vec<LigneParActivite>>` (`None` en effective, omis du JSON ; `Some` en TDFN, liste
-éventuellement vide). Les acquisitions TDFN gardent `LigneParTaux` (`acquisitions`), `tax = base × rate / 100` exact.
+éventuellement vide). **En TDFN, `supplies_per_rate` est vide** (test : aucun élément, quelle que soit l'entrée tirée
+par le générateur ; mutation M14). Les acquisitions TDFN gardent `LigneParTaux` (`acquisitions`), `tax = base × rate /
+100` exact (calculé sur la base cumulée de `(38x, catégorie, taux)` : `lignes_par_taux` sommerait des impôts de ligne
+qui n'existent pas en TDFN).
 
-**AC-B6** — `fn totaux_simples(...) -> TotauxDuFormulaire` : `tax_due = Σ tax des activités + Σ tax des acquisitions
-+ chiffre 415` ; `input_tax = 0` ; `payable = tax_due` ; `payable_rounded = arrondir_solde(payable, …)` (`Overflow` →
+**AC-B6** — `fn totaux_simples(...) -> TotauxDuFormulaire` (seule source des totaux en TDFN ; le cumul de la boucle
+par `effet_sur_les_totaux` n'y est pas lu) : `tax_due = Σ tax des activités (celles qui ont un taux) + Σ tax des
+acquisitions + chiffre 415` ; `input_tax = 0` ; `payable = tax_due` ; `payable_rounded = arrondir_solde(payable, …)` (`Overflow` →
 `BOX_UNRESOLVED`, comme `:1050-1057`) ; `acquisition_base`, `acquisition_tax` comme en effective. 500/510 par le
 même calcul que l'effective (`max(payable, 0)`, `max(−payable, 0)`). 289 = 220 + 221 + 225 + 230 + 235 + 280 ; 299 =
 200 − 289. **Invariant TVA-0005** (propriété, 1 000 tirages, et pour les deux valeurs de `DIMINUTIONS_SIMPLE_AU_235`
@@ -222,13 +245,18 @@ activités`.
 taux_nets: HashMap<(i64, i32), TauxNetLu>` (`(activity_id, année)` → `method: VatMethod`, `rate`, `own_rate`) ;
 `CodeDuFormulaire` gagne `pub activity_id: Option<i64>` (C-3-1 : `CodeLu` inchangé). Le taux d'une ligne se lit pour
 `(activity_id, entry_date.year())`. Une activité absente de `activites` → `BOX_UNRESOLVED` bloquant (invariant de
-lecture). Toutes les constructions d'`EntreeFormulaire` (23, dont 21 en tests) et de `CodeDuFormulaire` (7) reçoivent
-les champs (inventaire recompté à T0 par `grep -rn 'EntreeFormulaire {\|CodeDuFormulaire {' crates`).
+lecture). Toutes les constructions littérales d'`EntreeFormulaire` reçoivent les champs — à e839c4990, 20 (trois hors
+des fichiers de test : `services/formulaire_tva.rs:159`, `vat_form_generateur.rs:487`, `vat_annual.rs:129`, ce dernier
+par `..e.clone()` qui les recopie sans geste ; 17 en tests) — et `CodeDuFormulaire` les reçoit à sa seule construction
+de production, `vat_lines::code_du_formulaire` (`kesh-db/src/repositories/vat_lines.rs:87`), au générateur et dans les
+tests ; inventaire recompté à T0 par `grep -rn 'EntreeFormulaire {\|CodeDuFormulaire {' crates`, signatures `-> … {`
+écartées.
 
 **AC-B8** — `Contribution` gagne `pub activity_id: Option<i64>` (JSON `activityId`, omis si `None`) et `pub
 hors_comptes_de_tva: bool` (JSON `outsideVatAccounts`, omis si faux) ; `pub fn effet_sur_les_comptes(c:
-&Contribution) -> (Decimal, Decimal)` (§ « Le modèle », point 5). Les 20 constructions de `Contribution` reçoivent les
-champs. Le JSON d'un formulaire effectif est **identique à l'octet** à celui d'avant (test sur une fixture de 83-1a
+&Contribution) -> (Decimal, Decimal)` (§ « Le modèle », point 5). Toutes les constructions littérales de
+`Contribution` reçoivent les champs (inventaire recompté à T0, `grep -rn 'Contribution {' crates`, signatures et
+`PartContribution` écartés). Le JSON d'un formulaire effectif est **identique à l'octet** à celui d'avant (test sur une fixture de 83-1a
 sérialisée avant et après).
 
 **AC-B9** — `CodeAvertissementFormulaire` gagne `LineNotServedByMethod` (`"VAT_FORM_LINE_NOT_SERVED_BY_METHOD"`,
@@ -237,7 +265,10 @@ bloquant), `NetRateMissing` (bloquant) et `NetRateMethodMismatch` (non bloquant)
 `ALL` passe à douze ; `est_bloquant` les range. `AvertissementFormulaire` gagne `pub activity_id: Option<i64>` (JSON
 `activityId`, omis si `None`), posé par les deux avertissements de taux net, avec `date` = date de la ligne et
 `expected` = la méthode de l'année (`as_str`), `found` = la méthode du taux lu (mismatch seulement).
-`LineNotServedByMethod` pose `expected` = la méthode de l'année.
+`LineNotServedByMethod` pose `expected` = la méthode de l'année. Le numéro et le libellé de l'activité ne sont pas
+recopiés sur l'avertissement : l'activité nommée par `activityId` figure toujours dans `suppliesPerActivity` (AC-B5,
+taux absent compris), où l'écran les lit (C-5a-26). Les avertissements des parts et de la caducité (86-3) ne sont
+**pas** des avertissements du formulaire (Q-5a-7).
 
 **AC-B10** — Avant 2025 : une période TDFN qui commence avant `kesh_vat::checks::SIMPLE_METHOD_FIRST_DAY` se calcule
 comme les autres (aucun motif, aucun avertissement neuf) ; son XML est refusé par la crate
@@ -280,15 +311,20 @@ période TDFN est servie (`200`) ; en reçu, `409 consideration_not_served`.
 `chiffres_de_la_methode(modele.method)` (non plus `CHIFFRES_DU_FORMULAIRE`) et somme `supplies_per_activity` par
 `(activity_id, rate)` (fonction `sommer_par_activite`, patron de `sommer_par_taux` `:346`), les totaux par
 `totaux_simples`-compatibles (somme des totaux) ; `chiffres_compares` et la réponse (`concordance_annuelle.rs:917`)
-portent `suppliesPerActivity` ; `instantane_de_la_concordance` (`:604`) pose les activités du delta ;
+portent `suppliesPerActivity` (une fonction `par_activite` sur le patron de `par_taux`, `:720-735` : `box`,
+`activityId`, `activityNumber`, `label`, `rate`, `filedBase`, `ledgerBase`, `deltaBase`, `filedTax`, `ledgerTax`,
+`deltaTax`, omis en effective) ; `instantane_de_la_concordance` (`:604`) pose les activités du delta ;
 `est_sans_difference` (`:1077`) les lit. Le XML type 3 d'une année TDFN est `simpleTaxRateMethod` (AC-E1). Test e2e :
 une année TDFN semestrielle, deux périodes déposées, une correction datée dans la première, delta d'une activité.
 
 ### D. L'instantané, le dépôt, le rectificatif
 
 **AC-D1** — `InstantaneDecompte` gagne `#[serde(default, skip_serializing_if = "Vec::is_empty")] pub
-supplies_per_activity: Vec<ParActiviteInstantane>` (`activityId`, `activityNumber`, `label`, `rate`, `ownRate`,
-`base`, `tax` ; montants en chaînes comme les autres) ; `AvertissementInstantane` gagne `#[serde(default)] pub
+supplies_per_activity: Vec<ParActiviteInstantane>` (`box`, `activityId`, `activityNumber`, `label`, `rate`,
+`ownRate`, `base`, `tax` ; montants en chaînes comme les autres ; `rate`, `ownRate` et `tax` **obligatoires** : un
+formulaire dont une activité n'a pas de taux est bloqué, et un brouillon ne se crée qu'après son XML d'essai,
+`depots_tva.rs:1094-1100` — une ligne sans taux reçue par `instantane_du_formulaire` est un invariant rompu,
+`ErreurInstantane`, jamais un défaut muet) ; `AvertissementInstantane` gagne `#[serde(default)] pub
 activity_id: Option<i64>`. `FORMAT_INSTANTANE` reste `1`. Test : un instantané effectif écrit avant la story se relit
 à l'identique et se réécrit à l'octet ; un instantané TDFN fait l'aller-retour formulaire → instantané → formulaire
 sans perte (`instantane_du_formulaire` `:840`, `formulaire_de_l_instantane` `:1023`).
@@ -301,8 +337,8 @@ quatre décimales). Test : une ligne de vente d'activité de 1 234,55 à 6,2 % �
 `base_amount = 1234.55`, `rate_category = None`.
 
 **AC-D3** — `DeltaDecompte` gagne `supplies_per_activity: Vec<DeltaParActivite>` (clé `(activity_id, rate)`, champs
-`activityId`, `activityNumber`, `rate`, `previousBase`, `currentBase`, `deltaBase`, `previousTax`, `currentTax`,
-`deltaTax`) ; `delta_entre_instantanes` (`:1262`) le remplit ; `est_nul` (`:1192`) le lit. Les chiffres du delta
+`box`, `activityId`, `activityNumber`, `label`, `rate`, `previousBase`, `currentBase`, `deltaBase`, `previousTax`,
+`currentTax`, `deltaTax` ; numéro et libellé de l'instantané courant, à défaut du précédent) ; `delta_entre_instantanes` (`:1262`) le remplit ; `est_nul` (`:1192`) le lit. Les chiffres du delta
 suivent l'ordre de `chiffres_de_la_methode` (`:1274-1279`). Test : rectificatif TDFN dont une vente d'activité est
 corrigée → delta de l'activité et du 200.
 
@@ -320,12 +356,23 @@ n'est **plus** refusé (`rate_category = NULL`) ; il l'est toujours pour une acq
 **AC-D6** — Détail d'un dépôt (`depots_tva.rs:742`, `:868`) et lignes de l'instantané : `suppliesPerActivity` rendu
 depuis `figures` ; aucun autre changement de forme.
 
+**AC-D7** — **Brouillon périmé** (`409 VAT_RETURN_STALE`, `ecarts`, `depots_tva.rs:452`) : la boucle des listes
+(`:471-488`) parcourt aussi `delta.supplies_per_activity`, sous `list: "suppliesPerActivity"` ; `EcartParTaux`
+(`:211-222`) gagne `activity_id`, `activity_number`, `label` (`Option`, omis quand `None`) et `category` devient
+`Option<String>` (omis quand `None`, toujours `Some` pour les deux listes existantes : JSON effectif inchangé à
+l'octet, test) ; `pour_audit_commun` (`:331`) écrit les mêmes champs en snake_case. `est_vide` lit `rates` comme
+avant. Test e2e : brouillon TDFN, vente d'activité ajoutée dans la période → `409 VAT_RETURN_STALE`, un élément
+`rates[]` de `list: "suppliesPerActivity"` portant l'activité ; un taux net changé avant dépôt → un élément par taux.
+
 ### E. Le XML
 
 **AC-E1** — `vers_vat_return` (`vat_xml.rs:594`) : pour `variante_simple(f.method) = Some(v)`, il écrit
 `ReportingMethod::SimpleTaxRate(SimpleTaxRateMethod { variant: v, supplies_per_activity, acquisition_tax,
 input_tax_corrections: lu(415) })` : une `ActivityTurnover` par ligne de `supplies_per_activity` (`ActivityId::parse`
-du numéro — une erreur est un invariant rompu, `AppError::Internal`, le numéro étant contrôlé à l'écriture par 86-1 ;
+du numéro — une erreur est un invariant rompu, le numéro étant contrôlé à l'écriture par 86-1 : `tracing::error!` puis
+`AppError::Internal` ; comme `vers_vat_return` rend `Result<VatReturn, Vec<ConstatKesh>>` (`:594`), le développement
+choisit entre un contrôle préalable dans `produire_xml` (`:1012`, qui rend `AppError`) et un type d'erreur élargi, et
+l'écrit au Change Log ; jamais d'`unwrap` ni d'`expect`, jamais un `422` pour un invariant ;
 `tax_rate` par `en_centiemes` ; `turnover` par `en_centimes`, refus `montant_hors_centimes` réunis comme pour les
 lignes par taux) ; les acquisitions comme en effective ; `turnover` (200 à 280) comme en effective ; aucun `opted`.
 `TABLE_DES_CHIFFRES` (`:148`) n'est pas dupliquée : la conversion simple lit les chiffres de la table qui sont dans
@@ -339,8 +386,9 @@ nets, une acquisition, un 415, arrondi au centime et aux 5 centimes).
 
 **AC-E3** — Tests XML : (a) XSD 2.0.0 valide d'un fichier TDFN (`crates/kesh-api/tests/vat_xml_xsd.rs`, même régime
 que 83-5a : en CI si le XSD est versionné, sinon au gate local), avec sonde négative ; (b) une période TDFN
-semestrielle sans avertissement TVA-0003, une période trimestrielle en TDFN avec l'avertissement (la variante est
-bien `NetTaxRate`) ; (c) un code technique `T0005` au taux de la norme passe ; (d) une période 2024 TDFN → `422
+semestrielle sans avertissement TVA-0003 (e2e) ; une période trimestrielle en TDFN avec l'avertissement (la variante est
+bien `NetTaxRate`) — **en test unitaire** (`vat_xml_tests.rs`, formulaire construit) : une année TDFN trimestrielle ne
+se règle pas par l'API (`PERIODICITES_TDFN`, `crates/kesh-core/src/accounting/vat_settings.rs:217-218`) ; (c) un code technique `T0005` au taux de la norme passe ; (d) une période 2024 TDFN → `422
 VAT_XML_REJECTED` portant `SIMPLE_METHOD_BEFORE_2025` ; (e) TVA-0005 vérifiée par la crate sans refus.
 
 **AC-E4** — La route `…/xml` d'une période TDFN : `200` (type 1 ou 2), refus inchangés (`409
@@ -379,43 +427,61 @@ quand un décompte déposé de l'année compte l'activité ; admis quand il est 
 `activityId` / `outsideVatAccounts`), `warnings`. `GET /vat-periods/{year}` : périodes `available: true`. Audit
 `report.generated` inchangé.
 
-**AC-G2** — `kesh-db` `repositories/vat_form.rs` : `codes_des_lignes` (`:171`) lit `activity_id` ; fonction neuve
+**AC-G2** — `kesh-db` : `vat_lines::code_du_formulaire` (`repositories/vat_lines.rs:87`, appelée par
+`codes_des_lignes`, `repositories/vat_form.rs:171`) recopie `activity_id` du `VatCode` ; dans `repositories/vat_form.rs`, fonction neuve
 `activites_et_taux_nets(conn, company_id, year)` (activités de la société, actives ou non ; taux de
 `vat_net_rates::list_for_company_year`), appelée par `entree_de_la_periode_sur` (`formulaire_tva.rs:146`) pour l'année
 du réglage. Multi-société : filtre `company_id` ; test — les activités et taux d'une autre société ne sont jamais lus.
 
 **AC-G3** — Tests existants qui attendaient `method_not_served` **pour une année TDFN** — `vat_form_e2e.rs:~384`
-(cas `2026/1`) et la liste `:426`, `vat_concordance_e2e.rs:771`, `vat_returns_e2e.rs:552`, `:1724`,
-`vat_annual_e2e.rs:437`, `vat_form_tests.rs:268` — sont convertis : ils attendent le service. Les cas `flat_rate`
-restent (86-6 les convertit). Liste recomptée à T0 par `grep -rn 'method_not_served' crates frontend`.
+(cas `2026/1`) et la liste `:426`, `vat_concordance_e2e.rs:771`, `vat_returns_e2e.rs:552` (son année TDFN, posée en
+SQL, garde la périodicité trimestrielle : la conversion la passe en semestrielle), `:1724`, `vat_annual_e2e.rs:437` —
+sont convertis : ils attendent le service. Restent : les cas `flat_rate` (`vat_concordance_e2e.rs:772`, 86-6 les
+convertit) et `vat_form_tests.rs:268` (liste des chaînes des motifs, inchangée : le motif reste dans la liste close).
+Liste recomptée à T0 par `grep -rn 'method_not_served' crates frontend`.
 
-**AC-G4** — **Garde provisoire de l'export** : `export_vat_period_form` (`routes/vat_periods.rs:130`) rend `409
-VAT_FORM_UNAVAILABLE` (`method_not_served`, `details.method`) pour un formulaire dont `method != effective`, avant
-tout rendu et sans trace, commentaire « levé par 86-5b » ; un test e2e le garde. (Le PDF et le CSV du formulaire TDFN
-sont la 86-5b.)
+**AC-G4** — **L'export d'une période TDFN, sans garde** : `export_vat_period_form` (`routes/vat_periods.rs:130`) sert
+une année TDFN par le même service que `…/form` (86-5b, D-1 (a), l'attend « sans geste ») ; le rendu est celui de la
+méthode effective jusqu'à 86-5b — état intermédiaire de la branche, jamais publié (C-0-1), comme l'écran (§ Pièges) ;
+aucune capture. Test e2e de robustesse : PDF et CSV d'une période TDFN → `200`, aucun `panic`, une trace
+`report.exported` ; il n'affirme rien de la mise en page (86-5b le remplace). (Le PDF et le CSV du formulaire TDFN sont
+la 86-5b.)
 
 **AC-G5** — `docs/api-external.md` : le formulaire (§ vers la ligne 2397 : `method`, `suppliesPerActivity`,
 contributions `activityId` et `outsideVatAccounts`, `warnings[].activityId`, figures par méthode, liste des chiffres
-TDFN « à confirmer »), la concordance (ligne 2577 : `method`, `computedTotals`, ce qu'elle compare en TDFN), le XML
-(ligne 2511 : `simpleTaxRateMethod`, avant 2025 refusé), les dépôts et la concordance annuelle (lignes 2663-2700 :
-TDFN servie, `suppliesPerActivity`), le tableau des erreurs (ligne 3072 : `method_not_served` ne vaut plus que pour le
-taux forfaitaire et pour l'export PDF/CSV d'une année TDFN, jusqu'à 86-5b ; ligne neuve `409 VAT_NET_RATE_FROZEN` à
-côté de `VAT_RATE_FROZEN`, ligne 3161), les trois codes d'avertissement neufs ; chaque changement marqué ⚠️ et « *depuis
+TDFN « à confirmer », sens du 415 en TDFN (montant de la ligne de correction, Q-5a-1) ; la phrase des lignes 2458-2466, « servi seulement en méthode effective »), la concordance
+(ligne 2577 : `method`, `computedTotals`, ce qu'elle compare en TDFN), le XML (ligne 2511 : `simpleTaxRateMethod`,
+avant 2025 refusé), les dépôts et la concordance annuelle (lignes 2663-2700 et la liste des motifs de la ligne 2877 :
+TDFN servie, `suppliesPerActivity` ; brouillon périmé : `rates[]` de `list: "suppliesPerActivity"`), le tableau des
+erreurs (ligne 3072 : `method_not_served` ne vaut plus que pour le taux forfaitaire ; ligne neuve `409
+VAT_NET_RATE_FROZEN` à côté de `VAT_RATE_FROZEN`, ligne 3161), les trois codes d'avertissement neufs ; l'export PDF/CSV
+d'une année TDFN, servi dans la mise en page effective, n'est pas décrit (86-5b le décrit) ; chaque changement marqué ⚠️ et « *depuis
 la release de l'Epic 86* ».
 
 **AC-G6** — Titres i18n (quatre locales, `crates/kesh-i18n/locales/*/messages.ftl`, bloc de la story) :
 `vat-form-warning-line-not-served-by-method`, `vat-form-warning-net-rate-missing`,
 `vat-form-warning-net-rate-method-mismatch` (sans variable, G33 (c)), `vat-net-rate-frozen` (variables
 `periodStart`, `periodEnd`, `year`). `frontend/src/lib/features/vat-form/vat-form-labels.ts:57` : trois entrées de
-données dans `VAT_FORM_WARNING_LABELS` (ordre de `ALL`, G33 (f)) ; `sitesTotal` de `i18n-keys.test.ts` recompté.
-Aucun changement d'affichage (86-5b).
+données dans `VAT_FORM_WARNING_LABELS` (ordre de `ALL`, G33 (f)) ; `sitesTotal` de
+`frontend/src/lib/shared/i18n-keys.test.ts` recompté. Aucun changement d'affichage du formulaire (86-5b).
+
+**AC-G7** — **Le refus du taux net figé à l'écran des activités** (attente D-3 de 86-2) : entrée `VAT_NET_RATE_FROZEN`
+dans `VAT_ACTIVITIES_REFUSAL_LABELS` (`frontend/src/lib/features/vat-activities/`, table de 86-2, forme `code →
+[suffixe, repli]`, clé recontrôlée à T0) et sa clé dans les quatre catalogues (un texte sans chiffre : « un décompte
+déposé compte une ligne de cette activité pour cette année ; rouvrez-le pour modifier le taux ») ; le test des tables
+`vat-activities-labels.test.ts` fige le code et sa clé, et l'exemple de repli d'un code inconnu, qui citait
+`VAT_NET_RATE_FROZEN`, passe à un autre code inconnu. Contrôle visible modifié (un avis du dialogue d'un taux) : **une
+capture** du dialogue montrant le refus, sur une base de démonstration (décompte TDFN déposé par l'API), au Dev Agent
+Record et au prompt de revue.
 
 ### H. Le manuel (FR, `.tex` seulement)
 
 **AC-H1** — `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` : `:529` (motifs d'indisponibilité : la TDFN
 n'en est plus un ; le taux forfaitaire et le reçu le restent), `:561` (la concordance existe en TDFN ; ce qu'elle y
 compare, § « Le modèle », point 6), `:641` (une année TDFN se dépose ; le taux net d'une année déposée est figé,
-`VAT_NET_RATE_FROZEN` ; avant 2025, le fichier n'est pas produit). `docs/manual/fr/chapitres/administration/
+`VAT_NET_RATE_FROZEN` ; avant 2025, le fichier n'est pas produit ; en TDFN, la ligne de base d'une correction porte
+le **montant** de la correction, compté au 415, à confirmer — Q-5a-1 — et ne se compte plus si l'année repasse en
+méthode effective, Q-5a-8). `docs/manual/fr/chapitres/administration/
 conformite-legale-suisse.tex:57` (« la méthode effective est seule supportée » → TDFN servie depuis l'Epic 86, taux
 forfaitaire à venir). La description de l'écran du formulaire TDFN est la 86-5b. PDF non régénéré.
 
@@ -431,15 +497,16 @@ forfaitaire à venir). La description de l'écran du formulaire TDFN est la 86-5
 - [ ] **T4 — générateur** : AC-B12 et propriétés AC-B4, AC-B6.
 - [ ] **T5 — concordance** : AC-C1 à AC-C3 (`vat_concordance.rs`).
 - [ ] **T6 — instantané, delta, annuelle** : AC-D1 à AC-D3, AC-C5, AC-F1 (`vat_returns.rs`, `vat_annual.rs`).
-- [ ] **T7 — `kesh-db`** : AC-G2, AC-F2 (`repositories/vat_form.rs`, `vat_returns.rs`, `vat_net_rates.rs`,
-  `vat_activities.rs`, `errors.rs`) ; **gate complet** (règle `kesh-db`).
-- [ ] **T8 — `kesh-api`** : AC-E1, AC-E2, AC-F3, AC-G1, AC-G4, AC-C4, AC-D4, AC-D6 (`vat_xml.rs`,
+- [ ] **T7 — `kesh-db`** : AC-G2, AC-F2 (`repositories/vat_form.rs`, `vat_lines.rs`, `vat_returns.rs`,
+  `vat_net_rates.rs`, `vat_activities.rs`, `errors.rs`) ; **gate complet** (règle `kesh-db`).
+- [ ] **T8 — `kesh-api`** : AC-E1, AC-E2, AC-F3, AC-G1, AC-G4, AC-C4, AC-D4, AC-D6, AC-D7 (`vat_xml.rs`,
   `formulaire_tva.rs`, `concordance_tva.rs`, `concordance_annuelle.rs`, `depots_tva.rs`, `routes/vat_periods.rs`,
   `errors.rs`) ; `kesh-report` : champs neufs des constructions de `FormulaireTva` (`vat_form_fixture.rs`, `csv.rs`,
   `pdf/vat_form/tests.rs`), mécanique.
 - [ ] **T9 — tests e2e et conversions** : AC-G3 ; montages TDFN réutilisables (C-5a-24) ; e2e AC-C2, AC-C5, AC-D4,
-  AC-D5, AC-E3, AC-E4, AC-F4, AC-G1, AC-G4 ; E2E Playwright `vat-form.spec.ts` étape (7) convertie (C-5a-18).
-- [ ] **T10 — textes** : AC-G5, AC-G6, AC-H1 ; garde G33 verte.
+  AC-D5, AC-D7, AC-E3, AC-E4, AC-F4, AC-G1, AC-G4 ; E2E Playwright `vat-form.spec.ts` étape (7) convertie (C-5a-18).
+- [ ] **T10 — textes et écran des activités** : AC-G5, AC-G6, AC-G7 (libellé, test des tables, capture), AC-H1 ;
+  garde G33 verte.
 - [ ] **T11 — mutations** (§ Dev Notes), chacune nommée au Change Log avec le test qui rougit.
 - [ ] **T12 — gates** (§ Dev Notes) ; Change Log, File List, notes de version.
 
@@ -469,7 +536,8 @@ forfaitaire à venir). La description de l'écran du formulaire TDFN est la 86-5
   routes de 86-1 et le dépôt (C-0-8 de l'Epic 84 : société → … → `vat_returns`) ; aucun verrou neuf.
 - **Écran intermédiaire** : entre 86-5a et 86-5b, l'écran du formulaire (83-2b) recevrait un formulaire TDFN qu'il
   afficherait selon la mise en page effective. L'epic n'entre dans `main` que terminé (C-0-1) ; aucune capture de cet
-  état n'est prise ; l'E2E converti ne visite pas d'année TDFN.
+  état n'est prise ; l'E2E converti ne visite pas d'année TDFN. **Même règle pour l'export PDF/CSV** (AC-G4,
+  C-5a-11) : servi dans la mise en page effective jusqu'à 86-5b, sans garde ni capture.
 
 ### Tests prescrits
 
@@ -488,7 +556,9 @@ forfaitaire à venir). La description de l'écran du formulaire TDFN est la 86-5
 - **`kesh-api`** : `vat_xml_tests.rs` (AC-E1, AC-E2, inventaire de la table) ; `vat_xml_xsd.rs` (AC-E3 a) ; e2e
   `vat_form_e2e.rs` (AC-G1, AC-B10), `vat_concordance_e2e.rs` (AC-C2, AC-C3), `vat_xml_e2e.rs` (AC-E3 b-e, AC-E4),
   `vat_returns_e2e.rs` et `vat_returns_corrections_e2e.rs` (AC-D4, AC-D6), `vat_annual_e2e.rs` (AC-C5),
-  `vat_return_freezes_e2e.rs` (AC-D5, AC-F4), `vat_form_export_e2e.rs` (AC-G4) ; garde G33.
+  `vat_return_freezes_e2e.rs` (AC-D5, AC-F4), `vat_form_export_e2e.rs` (AC-G4, robustesse), brouillon périmé
+  (AC-D7, fichier des écarts de 84-3a recontrôlé à T0) ; `vat_xml_tests.rs` (AC-E3 b, période trimestrielle) ; garde G33.
+- **Frontend** (AC-G7) : `vat-activities-labels.test.ts`.
 - **Frontend** : Vitest des libellés (`vat-form-labels.test.ts`, `i18n-keys.test.ts`) ; E2E `vat-form.spec.ts`.
 
 ### Mutations prescrites (chacune rougit au moins un test nommé au Change Log)
@@ -508,6 +578,9 @@ forfaitaire à venir). La description de l'écran du formulaire TDFN est la 86-5
 | M11 | signe du 415 TDFN inversé | exemple chiffré, AC-E2 |
 | M12 | `rate_category` gardé sur les lignes d'activité de l'instantané | AC-D2, AC-D5 |
 | M13 | `effet_sur_les_comptes` = `effet_sur_les_totaux` pour toute contribution | AC-C1 (invariant), AC-C3 |
+| M14 | une contribution d'activité routée vers `ventes` (`supplies_per_rate`) | AC-B5 (`supplies_per_rate` vide en TDFN), exemple chiffré |
+| M15 | `ecarts` ignore `delta.supplies_per_activity` | AC-D7 |
+| M16 | totaux TDFN lus du cumul de la boucle (`effet_sur_les_totaux`) | exemple chiffré (500), AC-E2 |
 
 ### Inventaire des sites non résolus
 
@@ -521,11 +594,13 @@ forfaitaire à venir). La description de l'écran du formulaire TDFN est la 86-5
 | `vat_returns.rs:1185, :1196, :1257, :1304` (delta) | AC-D3 |
 | `vat_annual.rs:352, :443, :662, :1080` | AC-C5 |
 | `vat_xml.rs:629` | AC-E1 |
-| `depots_tva.rs:472, :742, :868` | AC-D6 |
+| `depots_tva.rs:472` (brouillon périmé, `ecarts`) | AC-D7 |
+| `depots_tva.rs:742, :868` (détail) | AC-D6 |
 | `concordance_annuelle.rs:917` | AC-C5 |
-| `routes/vat_periods.rs:466` (libellés du PDF) | **angle mort assumé** : export refusé en TDFN (AC-G4), 86-5b |
+| `routes/vat_periods.rs:466` (libellés du PDF) | **angle mort assumé** : rendu effectif provisoire en TDFN (AC-G4), 86-5b |
 | `routes/vat_periods.rs:565` | test (`#[cfg(test)]` dès `:494`) : champ ajouté |
-| `kesh-report/src/pdf/vat_form.rs:470`, `csv.rs:3493` | **angle mort assumé** : 86-5b (export refusé) |
+| `kesh-report/src/pdf/vat_form.rs:470`, `csv.rs:3493` | **angle mort assumé** : 86-5b (rendu effectif provisoire, `supplies_per_rate` vide en TDFN) |
+| `kesh-report/src/pdf/vat_form/tests.rs:49` (sous `src/`, test) | champ ajouté si la fixture le demande |
 | `kesh-report/src/vat_form_fixture.rs:165, :198` | champ ajouté (fixture) |
 
 **Classe 2 — un site qui itère `CHIFFRES_DU_FORMULAIRE` pour un formulaire de méthode quelconque** (`grep -rn
@@ -535,24 +610,35 @@ angle mort 86-5b ; `routes/vat_periods.rs:505-558`, `:691` (tests), `vat_form_fi
 `vat-form-labels.test.ts:40` → inchangés (effectifs par nature).
 
 **Classe 3 — un site qui rend `method_not_served`** : `motif_d_indisponibilite` (seul calcul du motif ; ses appelants
-`formulaire_tva.rs:125`, `:255`, `concordance_annuelle.rs:153` ; les dépôts le reçoivent par `formulaire_tva_et_entree_sur`) ; garde
-provisoire de l'export (AC-G4). Aucun autre site n'écrit la chaîne (`vat_form.rs:356`).
+`formulaire_tva.rs:125`, `:255`, `concordance_annuelle.rs:153` ; les dépôts et l'export le reçoivent par
+`formulaire_tva_et_entree_sur`). Aucun autre site n'écrit la chaîne (`vat_form.rs:356`).
 
 **Classe 4 — une ligne `CH` perdue en silence en TDFN** : la table du point 3 est close sur (rôle ∈ {base, tax}) ×
 (genre ∈ {sale, purchase, acquisition, correction, outside}) ; les rôles différés ne sont jamais comptés (filtre
 commun, `consideration_not_served` en reçu). Propriété AC-B4.
 
-### Modules et taille — Dérogation à la règle de splitting
+### Modules et taille — signal de splitting (validation P1)
 
-La story touche `kesh-vat` (trois constantes), `kesh-core` (cinq modules de la TVA), `kesh-db` (trois dépôts, une
+La story touche `kesh-vat` (trois constantes), `kesh-core` (cinq modules de la TVA), `kesh-db` (quatre dépôts, une
 erreur), `kesh-api` (cinq services, une route, les erreurs), `kesh-report` (constructions de structures, mécanique),
-`kesh-i18n` et le frontend (données de libellés) — plus de cinq modules. **Dérogation** : le découpage est celui du
-kickoff (C-0-5 : « aucune fiche ne se découpe davantage sans accord de l'orchestrateur ») ; le cœur est une seule
-règle (le calcul TDFN) que tous les autres sites **transportent** (instantané, delta, XML) ; `kesh-report`,
-`kesh-i18n` et le frontend ne reçoivent que des champs ou des entrées de données, sans logique. *Accepted risk* : la
-revue de code relit le transport fichier par fichier (classe 1 de l'inventaire). **Découpage possible, proposé, non
-appliqué** : 86-5a-i (calcul, formulaire, concordance de période, XML) et 86-5a-ii (instantané, dépôts, concordance
-annuelle, gel du taux net).
+`kesh-i18n` et le frontend (données de libellés, table des refus de l'écran des activités) — **plus de cinq modules**.
+
+**La dérogation écrite à la création n'est pas tenable au sens du `CLAUDE.md`** (§ *Règle de splitting préventif*) :
+l'exception n'y vaut que si le découpage crée un cycle de dépendance Cargo ou des fusions intermédiaires impossibles à
+tester seules — ce n'est pas le cas ici ; C-0-5 (« aucune fiche ne se découpe davantage sans accord de
+l'orchestrateur ») règle **qui** décide, non **si** la règle s'applique. **Signal de splitting déclaré à
+l'orchestrateur**, découpage proposé, testable par moitié :
+
+- **86-5a-i — le formulaire et son fichier** : AC-A1, AC-B1 à AC-B12, AC-C1 à AC-C4, AC-E1 à AC-E4, AC-G1 à AC-G6
+  (hors ce qui touche les dépôts), AC-H1 pour `:529` et `:561` ; aucun dépôt `kesh-db` hors `vat_form.rs`/`vat_lines.rs`.
+- **86-5a-ii — le décompte déposé** : AC-C5, AC-D1 à AC-D7, AC-F1 à AC-F4, AC-G7, AC-H1 pour `:641` et la conformité ;
+  dépend de 86-5a-i. Entre les deux, un dépôt TDFN se créerait sans `suppliesPerActivity` dans l'instantané : état
+  de la branche, jamais publié (C-0-1), que 86-5a-ii ferme avant tout dépôt réel ; 86-5a-i peut aussi refuser le dépôt
+  d'une année TDFN jusqu'à 86-5a-ii (choix de l'orchestrateur).
+
+Tant que l'orchestrateur n'a pas tranché, la fiche reste unique ; *risque accepté si elle le reste* : la revue de code
+relit le transport fichier par fichier (classe 1 de l'inventaire) et les passes de validation surveillent le
+recyclage de sévérité.
 
 ### Audit, RBAC, multi-société, captures
 
@@ -561,7 +647,8 @@ annuelle, gel du taux net).
 - **RBAC** : aucune route neuve ; exigences existantes (`EXIGENCES_FORMULAIRE_TVA`, `EXIGENCE_DEPOSER`,
   `EXIGENCE_LIRE_DEPOT`) ; écritures des taux nets : Administrateur (86-1).
 - **Multi-société** : activités, taux nets et instantanés lus pour `acces.company_id()` ; tests AC-G2, AC-F4.
-- **Captures** : aucun contrôle visible ajouté ni modifié ; aucune capture (celles du formulaire TDFN sont à 86-5b).
+- **Captures** : une seule, le refus `VAT_NET_RATE_FROZEN` au dialogue d'un taux net (AC-G7) ; aucune du formulaire
+  TDFN (86-5b).
 
 ### Gates prescrits (au développement, non lancés à la préparation)
 
@@ -569,7 +656,8 @@ annuelle, gel du taux net).
   pendant la boucle dès qu'un patch touche un dépôt) ; base de gate remise à zéro avant.
 - `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`.
 - Gate frontend (`npm run check`, `lint-i18n-ownership`, `test:unit`, `build`).
-- **E2E partiel** : `vat-form.spec.ts` (converti) ; validation XSD consignée au journal si elle ne tourne pas en CI.
+- **E2E partiel** : `vat-form.spec.ts` (converti) et la spec de l'écran des activités de 86-2 si AC-G7 la touche ;
+  validation XSD consignée au journal si elle ne tourne pas en CI.
 - `scripts/gate-ci.sh` et E2E complet : fin d'epic.
 
 ### Références
@@ -585,15 +673,16 @@ annuelle, gel du taux net).
 | Réf. | De | Ce que cette story attend exactement |
 |---|---|---|
 | D-1 | **86-1** | Tables et colonne de la migration ; `VatCode::activity_id` ; `VatActivity` (`id`, `activity_number`, `label`, `active`) ; `VatNetRate` (`activity_id`, `year`, `method()`, `rate`, `own_rate`) ; `vat_net_rates::list_for_company_year` ; écritures `vat_net_rates::upsert_in_tx`, `delete_in_tx`, `vat_activities::delete_in_tx` sous la sentinelle de société, où la garde AC-F2 s'insère ; module `kesh_vat::droit` et `CONSTANTES_A_CONFIRMER: &[ConstanteAConfirmer]` (patron de tests) ; `activity_number` contrôlé à l'octet par `ActivityId::parse` à l'écriture ; un code employé ne change pas d'activité (`409 VAT_CODE_IN_USE`) ; règle du code d'activité (genre `sale`, chiffre `NULL`, catégorie posée, méthodes ⊆ {`net_tax_rate`, `flat_rate`}, juridiction `CH`). |
-| D-2 | **86-3** | `CodeAvertissementTva::NetRateMissing` et `NetRateMethodMismatch` et leurs chaînes (réemployées, AC-B9) ; aucune activité dans `CodeLu` (C-3-1) ; lignes de vente d'activité en rôle `base` au montant TVA comprise, diminutions au débit (Q-0-2) ; acquisitions et corrections 415 en rôle `base` seul (Q-3-2) — **la ligne de 415 porte le montant de la correction** (Q-5a-1) : si 86-3 ou son manuel disent « base × taux », l'un des deux se corrige à la validation. |
+| D-2 | **86-3** | `CodeAvertissementTva::NetRateMissing` et `NetRateMethodMismatch` et leurs chaînes (réemployées, AC-B9) ; aucune activité dans `CodeLu` (C-3-1) ; lignes de vente d'activité en rôle `base` au montant TVA comprise, diminutions au débit (Q-0-2) ; acquisitions et corrections 415 en rôle `base` seul (Q-3-2) — **la ligne de 415 porte le montant de la correction** (Q-5a-1) : si 86-3 ou son manuel disent « base × taux », l'un des deux se corrige à la validation. Recontrôlé à la validation P1 : 86-3 ne dit ni l'un ni l'autre (son AC-3, cas 5, admet la ligne ; son AC-16 dit « saisies en ligne de base ») ; son manuel gagnerait à dire « le montant de la correction » (signalé). |
 | D-3 | **86-4** | Documents d'une année TDFN : lignes de vente d'activité en rôle `base`, TVA comprise, sans ligne de TVA ; avoirs au débit du même code ; rien d'autre. |
-| D-4 | **86-5b** | Affichage du formulaire TDFN (`suppliesPerActivity`, avertissements neufs et leurs titres, `computedTotals` de la concordance) ; **levée de la garde AC-G4** et PDF/CSV TDFN ; description de l'écran au manuel. |
+| D-4 | **86-5b** | Affichage du formulaire TDFN (`suppliesPerActivity`, avertissements neufs et leurs titres, `computedTotals` de la concordance) ; PDF/CSV TDFN (l'export est déjà servi, sans garde : AC-G4, conforme à sa D-1 (a)) ; description de l'écran au manuel. Écarts de forme avec sa D-1 signalés à l'orchestrateur (validation P1) : `suppliesPerActivity` omis en effective (sa lecture « absent ou vide » l'admet), `activityId` omis hors activité, champs d'avertissement (C-5a-26), avertissements des parts hors formulaire (Q-5a-7). |
 | D-5 | **86-6** | Réemploie `variante_simple`, `chiffres_de_la_methode`, `contributions_de_ligne_simple`, `totaux_simples`, la lecture des taux nets **paramétrée par `reglage.method`** (déjà ici), la garde du taux net (taux `flat_rate` compris) ; retire `FlatRate` de `motif_d_indisponibilite` ; convertit les cas `flat_rate` des tests. Le comportement avant 2025 (AC-B10, AC-E3 d) est celui que 86-6 AC-13 attend. Les deux avertissements de taux sur une ligne dont le taux est d'une autre méthode (mismatch non bloquant + missing bloquant) répondent à 86-6 AC-8. |
-| D-6 | **86-7** | Sa D-6 attend « impôt calculé dans `amount` » des lignes d'activité de `vat_return_lines` : **écart** — ici `amount = 0` (C-5a-3) ; 86-7 ne lit que `totals.payable` / `payable_rounded` (son AC-3) : à recontrôler à la validation. Montages TDFN réutilisables (C-5a-24). |
+| D-6 | **86-7** | Sa D-6 et son piège 1 attendent « impôt calculé dans `amount` » des lignes d'activité de `vat_return_lines` : **écart** — ici `amount = 0` (C-5a-3). Recontrôlé à la validation P1 : sans effet fonctionnel — 86-7 tire le montant de `totals.payable_rounded` (son AC-3) et ne forme sa partie (a) que des lignes `vat_role = tax` (son piège 1) ; le 415 TDFN est en rôle `base`, son `amount` non nul n'y entre pas. Les textes de 86-7 sont à corriger (signalé). Montages TDFN réutilisables (C-5a-24). |
 | D-7 | **86-8** | Sa D-2 (sens du 410 et du 415 en effective inchangé) tient : `prealable` n'est pas modifié ; le 415 de la TDFN est un chemin propre. |
 | D-8 | **Epic 84** | 84-6a, 84-6b, 84-7 terminées quand la branche reprend la tête de l'Epic 84 : lignes citées recontrôlées (instantané, dépôts, pièces) ; aucune attente neuve. |
 | D-9 | **Epic 85** | Aucune attente directe (documents codés : 86-4). |
 | D-10 | **Epic 87** | TDFN + reçu reste `consideration_not_served` (C-0-11). |
+| D-11 | **86-2** | Table `VAT_ACTIVITIES_REFUSAL_LABELS` et son test `vat-activities-labels.test.ts` (sa D-3 attend de 86-5a le libellé de `VAT_NET_RATE_FROZEN`, AC-G7) ; dialogue d'un taux net qui affiche le refus. |
 
 ## Choix autonomes et questions produit
 
@@ -621,8 +710,12 @@ annuelle, gel du taux net).
 - **C-5a-9** — `activityId` sur l'avertissement du formulaire et sur l'avertissement d'instantané (additif).
 - **C-5a-10** — Avant 2025 : formulaire servi, XML refusé par la crate (`SIMPLE_METHOD_BEFORE_2025`), donc aucun
   dépôt ; aucun motif neuf (Q-5a-6).
-- **C-5a-11** — Export PDF/CSV d'une année TDFN : `409 method_not_served` provisoire jusqu'à 86-5b (le rendu effectif
-  serait faux). Alternative : servir le CSV dès ici (scinderait l'export entre deux stories).
+- **C-5a-11** — Export PDF/CSV d'une année TDFN : **servi sans garde** par le même service que le formulaire, dans la
+  mise en page effective jusqu'à 86-5b ; état intermédiaire de la branche, jamais publié (C-0-1), traité comme l'écran.
+  *(Amendé à la validation P1 : la fiche posait un `409 method_not_served` provisoire, que 86-5b ne prévoyait pas de
+  lever — sa D-1 (a) attend l'export « servi du même coup, sans geste » — et que la conception ne pose pas.)*
+  Alternatives : la garde provisoire (refus hors conception, à lever par une autre story) ; servir le CSV dès ici
+  (scinderait l'export entre deux stories). Réversible.
 - **C-5a-12** — Instantané : champs additifs à `#[serde(default)]`, format `1` gardé (patron 84-5).
 - **C-5a-13** — `rate_category = NULL` sur les lignes d'instantané d'un code d'activité : `VAT_RATE_FROZEN` ne gèle
   pas un taux légal qui ne fait aucun chiffre TDFN (acquisitions TDFN gelées comme avant). Alternative : sur-gel
@@ -631,7 +724,8 @@ annuelle, gel du taux net).
   relecture de `vat_codes`, C-1-1 de l'Epic 84) ; gèlent `rate` et `method`, et la suppression ; `own_rate`,
   `granted_on`, `afc_reference` restent libres.
 - **C-5a-15** — Aucun champ `edit_permission` ni « figé » sur les taux nets : non pertinent (ce ne sont pas des
-  écritures ; le `409` suffit, 86-2 l'affiche par son traitement d'erreur générique).
+  écritures ; le `409` suffit). Son libellé à l'écran des activités est ajouté ici (AC-G7), comme 86-2 l'attend (D-3
+  de 86-2). *(Amendé à la validation P1 : la fiche renvoyait au traitement générique de 86-2.)*
 - **C-5a-16** — `suppliesPerActivity` du formulaire est `Option` (absent en effective : JSON effectif inchangé).
 - **C-5a-17** — `chiffres_de_la_methode` est la seule correspondance « méthode → chiffres » ; ordre TDFN = ordre
   relatif de `CHIFFRES_DU_FORMULAIRE`.
@@ -651,6 +745,17 @@ annuelle, gel du taux net).
   JSON à l'octet.
 - **C-5a-24** — Montages TDFN réutilisables par 86-6 et 86-7 : `crates/kesh-api/tests/common/tdfn.rs` (année TDFN,
   activités, taux nets, ventes d'activité, décompte déposé), déclaré dans `tests/common/mod.rs`.
+- **C-5a-25** (validation P1) — La `valeur` au registre `CONSTANTES_A_CONFIRMER` d'une constante tableau est son
+  `format!("{:?}")` (un tableau n'a pas de `to_string()`, que le patron de 86-1 compare). Alternative : ne pas
+  inscrire la liste au registre (contraire à C-0-6). Réversible.
+- **C-5a-26** (validation P1) — Formes alignées sur ce que 86-5b attend quand c'est sans coût : `box` sur les lignes
+  par activité du formulaire, de l'instantané, du delta et de la concordance annuelle ; `label` sur le delta ; `rate`,
+  `ownRate`, `tax` à `null` quand le taux manque (AC-B5) ; écarts du brouillon périmé sous `list:
+  "suppliesPerActivity"` (AC-D7). Non repris : le numéro et le libellé de l'activité recopiés sur chaque
+  avertissement (l'écran les lit par `activityId` dans `suppliesPerActivity`, où l'activité figure toujours), les noms
+  `year`/`rateMethod` (le formulaire garde `date`, `expected`, `found` de 83-1a) ; `suppliesPerActivity` et
+  `activityId` omis plutôt que `null`/vides en effective (JSON effectif identique à l'octet, AC-B8). Réversible avant
+  développement.
 
 - **Q-5a-1** — **Le 415 en TDFN** : la ligne de correction (rôle `base`, seul possible) porte-t-elle le montant de la
   correction ou une base à multiplier par le taux légal ? *Réponse retenue en attendant* : le montant de la correction
@@ -668,6 +773,23 @@ annuelle, gel du taux net).
   bloquant — une vente imposable en TDFN porte un code d'activité (cohérent avec Q-3-1).
 - **Q-5a-6** — **Une année TDFN avant 2025** : *réponse retenue* : formulaire calculé, fichier refusé (la norme ne sert
   `simpleTaxRateMethod` qu'à partir de 2025 ; `netTaxRateMethod` hors conception) ; dit au manuel.
+- **Q-5a-7** (validation P1) — **Les avertissements des parts et de la caducité** (`VAT_ACTIVITY_SHARE_ABOVE_THRESHOLD`,
+  `VAT_NET_RATE_LAPSED`, 86-3) **au formulaire** ? 86-5b (D-1 (d)) les attend dans `CodeAvertissementFormulaire::ALL`.
+  *Réponse retenue* : non — ils portent sur l'**année** (part du chiffre d'affaires annuel, trois années de suite),
+  le formulaire sur une **période** ; ils ne bloquent rien ; la route `GET /vat-activities/shares?year=` (86-3) les
+  sert déjà, et l'écran du formulaire peut l'appeler (le tableau de l'epic place leur **affichage** à 86-5b, non leur
+  calcul au formulaire). Les ajouter recalculerait les parts annuelles à chaque formulaire. Signalé à l'orchestrateur.
+- **Q-5a-8** (validation P1) — **Une correction TDFN quand l'année change de méthode.** En TDFN, la ligne de base d'une
+  correction porte le montant compté au 415 (Q-5a-1) ; en méthode effective, la même ligne est « sans contribution
+  admise » (`SANS_CONTRIBUTION_ADMISE`, `vat_form.rs:726`), le 415 venant de la ligne de TVA. Le réglage d'une année
+  sans décompte déposé peut changer de méthode (seul `VAT_YEAR_FILED` l'interdit, `vat_settings.rs:344`) : une
+  correction saisie en TDFN ne se compte alors plus, **sans avertissement**, dans l'année repassée en effective ; à
+  l'inverse, une correction saisie en effective porte une ligne de TVA, bloquante en TDFN (point 3), qui la signale.
+  *Réponse retenue* : limite écrite (manuel, AC-H1 ; notes de version) ; aucun avertissement neuf en effective
+  (C-5a-23) ; 86-8, qui traite le changement de méthode, est invitée à lister ces lignes au dialogue des transitions
+  (signalé à l'orchestrateur). Le sens du 415 en TDFN lui-même reste à confirmer avec le décideur TVA (Q-5a-1) : les
+  codes de correction du jeu suisse visent la double affectation et la part privée (art. 30, 31 LTVA,
+  `codes-tva-final.md`), corrections de l'impôt préalable que la TDFN, sans impôt préalable, n'a peut-être pas.
 
 ## Notes de version (à assembler à la release)
 
@@ -679,14 +801,18 @@ annuelle, gel du taux net).
   annuelle et `vat-returns` servent une année en TDFN (`200` au lieu de `409 VAT_FORM_UNAVAILABLE`,
   `method_not_served`) ; la réponse du formulaire porte `suppliesPerActivity`, des contributions `activityId` et
   `outsideVatAccounts` ; la concordance porte `method` et `computedTotals` ; trois avertissements neufs
-  (`VAT_FORM_LINE_NOT_SERVED_BY_METHOD`, `VAT_NET_RATE_MISSING`, `VAT_NET_RATE_METHOD_MISMATCH`). Le PDF et le CSV du
-  formulaire TDFN suivent (86-5b).
+  (`VAT_FORM_LINE_NOT_SERVED_BY_METHOD`, `VAT_NET_RATE_MISSING`, `VAT_NET_RATE_METHOD_MISMATCH`) ; les `details` de
+  `409 VAT_RETURN_STALE` portent des écarts `rates[]` de `list: "suppliesPerActivity"`. L'export `…/form/export` sert
+  aussi une année TDFN ; sa mise en page TDFN suit (86-5b).
 - ⚠️ **Changé (contrat de l'API)** — `409 VAT_NET_RATE_FROZEN` : le taux net d'une année dont un décompte déposé compte
   une ligne de l'activité ne se modifie plus et ne se supprime plus.
 - **Changé** — En méthode effective, une ligne d'un code d'activité n'est plus comptée comme une vente au taux légal :
   elle porte un avertissement bloquant. Un taux légal n'est plus figé par une ligne de vente d'activité comptée en TDFN.
+  Le brouillon périmé d'un décompte TDFN liste ses écarts par activité.
 - **Limites** — Les chiffres du formulaire TDFN de 2025 et le sens du 415 en TDFN sont à confirmer ; une année TDFN
-  antérieure à 2025 n'a pas de fichier XML.
+  antérieure à 2025 n'a pas de fichier XML ; une correction saisie en TDFN ne se compte plus si l'année repasse en
+  méthode effective (Q-5a-8). Le PDF et le CSV d'une période TDFN gardent la mise en page effective jusqu'à 86-5b,
+  publiée dans la même release.
 
 ## Dev Agent Record
 
@@ -703,3 +829,25 @@ annuelle, gel du taux net).
 ## Change Log
 
 - 2026-12-10 — Fiche créée (`bmad-create-story`, mode non interactif), statut `drafted`.
+- 2026-12-10 — **Validation P1** (passe complète, contexte frais). Décompte avant remédiation : **0 CRITICAL, 0 HIGH,
+  9 MEDIUM, 11 LOW**, tous de la fiche d'origine (aucune passe antérieure, donc aucun recyclage). MEDIUM : (M1)
+  dérogation à la règle de splitting non tenable au sens du `CLAUDE.md` → section réécrite, **signal de splitting**
+  déclaré, découpage 86-5a-i / 86-5a-ii proposé ; (M2) garde `409` de l'export (C-5a-11, AC-G4) contraire à la D-1 (a)
+  de 86-5b et à la conception → garde retirée, export servi dans la mise en page effective jusqu'à 86-5b, test de
+  robustesse ; (M3) taux net absent : `LigneParActivite.rate` non facultatif, comptage ambigu → `rate`, `ownRate`,
+  `tax` facultatifs, ligne comptée au 200 et à l'activité, instantané à taux obligatoire (AC-B5, AC-D1, point 3) ; (M4)
+  boucle du calcul (`vat_form.rs:1022-1043`) absente de l'inventaire : une contribution d'activité serait allée à
+  `supplies_per_rate`, et le cumul `effet_sur_les_totaux` rendrait `inputTax = −415` → routage écrit, `supplies_per_rate`
+  vide en TDFN, M14, M16 ; (M5) brouillon périmé (`depots_tva.rs:452`, `EcartParTaux.category: String`) non traité, la
+  ligne `:472` étant rangée sous AC-D6 → AC-D7, M15 ; (M6) libellé `VAT_NET_RATE_FROZEN` à l'écran des activités attendu
+  par la D-3 de 86-2 → AC-G7, D-11, une capture ; (M7) AC-E3 (b) : période TDFN trimestrielle non constructible par
+  l'API (`vat_settings.rs:217-218`) → test unitaire ; (M8) 415 TDFN porté par la ligne de base, perdu en silence si
+  l'année repasse en effective → Q-5a-8, limite au manuel et aux notes, signalé à 86-8 ; (M9) formes attendues par 86-5b
+  (D-1 b, d, e) → `box`, `label`, champs de la concordance annuelle, C-5a-26, Q-5a-7 (avertissements des parts hors
+  formulaire). LOW remédiés : `valeur` d'une constante tableau au registre (C-5a-25) ; signature de `vers_vat_return`
+  et `AppError::Internal` (AC-E1) ; construction de `CodeDuFormulaire` par `vat_lines::code_du_formulaire` (AC-G2, T7) ;
+  décomptes d'AC-B7 et AC-B8 recomptés ; AC-G3 (`vat_form_tests.rs:268` inchangé, `:772` en taux forfaitaire) ;
+  `method` déjà dans la réponse ; lignes 2458-2466 et 2877 de `docs/api-external.md` ; correction sans chiffre ;
+  réemploi de `contributions_de_vente` (DRY) ; chemin de `i18n-keys.test.ts` ; écart avec 86-7 D-6 recontrôlé (sans
+  effet fonctionnel, signalé). Symptômes grepés par la valeur dans la fiche (`409`, `garde`, `rate: Decimal`, `23`,
+  `20`, `angle mort`, `Dérogation`). Statut laissé `drafted` (des MEDIUM ont été rendus).
