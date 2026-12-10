@@ -15,7 +15,7 @@ l'orchestrateur. Développement **après** la fusion de tva4b-1 et de tva4b-3 da
 
 En tant que **comptable ou administrateur d'une société assujettie qui a déposé son décompte de TVA**,
 je veux que **le rapprochement bancaire me propose, pour le débit qui paie l'AFC ou le crédit qui rembourse un
-décompte, le décompte visé — reconnu par sa référence RF et son montant confirmés —, et qu'en l'acceptant Kesh passe
+décompte, le décompte visé — reconnu par son montant confirmé et sa référence RF quand il en porte une —, et qu'en l'acceptant Kesh passe
 l'écriture banque ↔ compte de décompte et marque le décompte payé, ce que l'annulation du rapprochement défait**,
 afin que **le paiement de la TVA suive le chemin ordinaire du rapprochement, sans route propre ni saisie à part, que
 le décompte sache s'il est payé sans le déduire du solde du compte de décompte, et que rien ne soit jamais rapproché
@@ -26,8 +26,8 @@ d'office**.
 - **Ligne du fichier d'epic** : « proposition `vat_liability` (référence RF dans la référence structurée ou le texte
   de la transaction, montant, sens : paiement ou remboursement) ; acceptation : écriture banque ↔ compte de décompte,
   `payment_entry_id` posé ; annulation du rapprochement qui le retire ; lots en `failed[]` ; audit ; cible générique
-  pour les acomptes (Epic 87) ». Dépend de tva4b-1 (colonne, compte de décompte) et de tva4b-3 (référence RF et
-  montant confirmés).
+  pour les acomptes (Epic 87) ». Dépend de tva4b-1 (colonne, compte de décompte) et de tva4b-3 (montant confirmé ;
+  référence RF, facultative).
 - **Conception** (§ 6.3) : « Le paiement passe par le rapprochement bancaire ordinaire, qui **propose** l'appariement
   par la référence RF et le montant. » Principe 6 (§ 0) : un appariement propose, il ne crée jamais. `CLAUDE.md`,
   § « Un appariement automatique propose, il ne crée jamais » : le faux rattachement est muet ; Kesh propose, jamais
@@ -44,8 +44,9 @@ d'office**.
   `dcdc94494`) :
   - la note pure des propositions, `kesh_reconciliation::matching::propose_matches`
     (`crates/kesh-reconciliation/src/matching.rs:166`), le trait `MatchableDocument`, `MatchScore` (sous-scores
-    `amountScore`, `referenceScore`, `contactScore`), la normalisation fournisseur `supplier_normalize` (ligne 115,
-    blancs retirés, majuscules) et le seuil de désignation entière `SUPPLIER_DESIGNATION_MIN_ALNUM` (ligne 110) ;
+    `amountScore`, `referenceScore`, `contactScore`) — la normalisation fournisseur `supplier_normalize` (ligne 115) et
+    le seuil `SUPPLIER_DESIGNATION_MIN_ALNUM` (ligne 110) restent **privés** à `matching.rs` : la référence RF se cherche
+    par `CreditorReference::trouver_dans` (tva4b-3), non par une seconde règle de texte (C-4-3) ;
   - la proposition `GET /api/v1/reconciliation/proposals` (`crates/kesh-api/src/routes/reconciliation.rs:1216`), qui
     charge par sens les documents candidats (`TxDocuments`, ligne 363 : un débit reçoit les factures fournisseur, un
     crédit les factures client) et ordonne les candidates par `order_candidates` (ligne 353 ; rang écrit
@@ -94,18 +95,25 @@ pub enum VatLiabilityTarget {
 }
 ```
 
-et cinq fonctions, chacune un `match` **exhaustif, sans bras `_`**, sur la cible (une variante ajoutée ne compile pas
-sans être traitée à chaque site) :
+et cinq fonctions. **Les trois qui reçoivent une cible** (`lock_payable_in_tx`, `mark_paid_in_tx`,
+`clear_payment_in_tx`) font un `match` **exhaustif, sans bras `_`**, sur elle. **Les deux qui n'en reçoivent pas**
+(`find_payable`, `find_by_payment_entry`) parcourent `VatLiabilityKind::ALL` — l'énumération des **sortes** de cible
+(`Return` ; l'Epic 87 ajoute `Instalment`), `pub const ALL: [VatLiabilityKind; 1]` sur le patron d'`AccountRole::ALL`
+(`entities/account.rs:126`) — et y font, **par sorte**, un `match` exhaustif sans bras `_` : une variante ajoutée à la
+sorte ne compile pas sans bras, et un test (T-33) épuise `ALL` (une sorte absente de `ALL` rougit). Sans cela,
+l'Epic 87 pourrait ajouter sa cible sans que `find_payable` ne la propose ni que `find_by_payment_entry` ne la reconnaisse :
+un paiement d'acompte accepté dont l'annulation du rapprochement ne retirerait pas `payment_entry_id` — **le paiement
+orphelin** que l'AC-16 ferme :
 
 | Fonction | Rôle |
 |---|---|
 | `find_payable(conn, company_id) -> Vec<PayableVatLiability>` | lecture ordinaire des cibles payables de la société (AC-3), bornée (C-4-9) |
 | `lock_payable_in_tx(tx, company_id, target, payment_date) -> Result<Result<PayableVatLiability, VatLiabilityRefusal>, DbError>` | verrous dans l'ordre du dépôt des décomptes (AC-8), puis éligibilité |
-| `mark_paid_in_tx(tx, company_id, target, payment_entry_id) -> Result<(), DbError>` | pose `payment_entry_id`, `version + 1` ; `UPDATE … WHERE payment_entry_id IS NULL` vérifié |
+| `mark_paid_in_tx(tx, company_id, target, payment_entry_id) -> Result<(), DbError>` | pose `payment_entry_id`, `version + 1` ; `UPDATE … WHERE id = ? AND company_id = ? AND payment_entry_id IS NULL AND status <> 'draft'` (statut lié par `VatReturnStatus::Draft.as_str()`, patron de tva4b-3 AC-8), une ligne attendue, sinon `DbError::Invariant` |
 | `find_by_payment_entry(conn, company_id, entry_id, lecture: Lecture) -> Option<VatLiabilityTarget>` | la cible que paie une écriture (lecture ordinaire ou verrouillante, `Lecture` de `journal_entries.rs:2047`) |
 | `clear_payment_in_tx(tx, company_id, target, payment_entry_id) -> Result<(), DbError>` | retire `payment_entry_id`, `version + 1` ; `UPDATE … WHERE payment_entry_id = ?` vérifié (sinon `DbError::Invariant`) |
 
-`PayableVatLiability` porte la cible, `rf_reference: String` (normalisée, telle que tva4b-3 la stocke),
+`PayableVatLiability` porte la cible, `rf_reference: Option<String>` (normalisée, telle que tva4b-3 la stocke ; **facultative** : un remboursement n'en porte pas, tva4b-3 Q-3-3),
 `amount_due: Decimal` (signé : dû positif, remboursement négatif), et les faits d'affichage d'un décompte (`year`,
 `period`, `kind`, `revision`, `period_start`, `period_end`, `status`) sous une variante d'affichage propre à la cible
 (`PayableFacts::Return { … }` ; l'Epic 87 ajoute la sienne). La cible porte aussi ses noms d'audit
@@ -120,9 +128,10 @@ l'extracteur `AcceptBodyExtractor`, comme un `type` inconnu).
 ### La proposition — `GET /api/v1/reconciliation/proposals`
 
 **AC-3 — Les cibles payables.** Est payable un décompte de la société dont `status` ∈ {`filed`, `reopened`,
-`superseded`} (un décompte **déposé**, quelle qu'en soit la suite ; C-4-1), `rf_reference` et `amount_due` non NULL,
-`amount_due ≠ 0` et `payment_entry_id` NULL. Un brouillon, un décompte sans référence ou sans montant confirmé, un
-décompte payé, un décompte d'une autre société ne sont **jamais** proposés. `find_payable` les lit **une fois par
+`superseded`} (un décompte **déposé**, quelle qu'en soit la suite ; C-4-1), `amount_due` non NULL (le montant est
+**confirmé** ; la référence RF, elle, est **facultative** — un remboursement n'en porte pas, tva4b-3 Q-3-3 ; C-4-14),
+`amount_due ≠ 0` et `payment_entry_id` NULL. Un brouillon, un décompte sans montant confirmé, un décompte payé, un
+décompte d'une autre société ne sont **jamais** proposés. `find_payable` les lit **une fois par
 requête** (une seule lecture, non une par transaction), au plus `VAT_PAYABLE_LIMIT` = 200 lignes par `period_end`
 décroissant puis `id` décroissant (C-4-9).
 
@@ -134,11 +143,13 @@ reference_matched: bool }` :
 1. **Sens** (certitude) : une cible de `amount_due > 0` (paiement à l'AFC) n'est notée que contre un **débit**
    (`tx.amount < 0`) ; une cible de `amount_due < 0` (remboursement) que contre un **crédit** (`tx.amount > 0`) ; un
    montant nul ne reçoit rien. Comparaison **au zéro** (jamais `is_sign_negative`, C-28-6-12).
-2. **Référence** (`referenceScore` ∈ {0, 1}, binaire, jamais de demi-score ni de préfixe) : chaque champ de la
-   transaction — `reference`, `end_to_end_id`, `transaction_id`, `details` — est normalisé par **la** normalisation
-   fournisseur (`supplier_normalize`, rendue `pub(crate)` et réemployée, non recopiée) ; la note vaut 1 si l'un des
-   trois premiers **égale** la référence RF normalisée, ou si l'un des quatre la **contient** et que la référence
-   compte au moins `VAT_RF_CONTAINMENT_MIN_LEN` = 9 caractères (C-4-3) ; 0 sinon.
+2. **Référence** (`referenceScore` ∈ {0, 1}, binaire, jamais de demi-score ni de préfixe) : sans référence RF
+   stockée, 0 (C-4-14). Sinon, pour chaque champ de la transaction — `reference`, `end_to_end_id`, `transaction_id`,
+   `details` —, `kesh_core::types::CreditorReference::trouver_dans(champ)` (tva4b-3, AC-3 : **la** règle de recherche
+   d'une référence RF dans un texte, réemployée, non recopiée) ; la note vaut 1 si l'une des références trouvées, sous
+   sa forme normalisée (`as_str()`), **égale** la référence stockée ; 0 sinon (C-4-3). Les bornes de mot, les groupes
+   de quatre séparés d'un seul blanc et le contrôle ISO 11649 sont ceux de `trouver_dans` : une référence qui n'est
+   qu'un fragment d'une suite alphanumérique plus longue n'est pas trouvée.
 3. **Montant** (`amountScore` ∈ {0, 1}) : 1 si `|tx.amount|` égale `|amount_due|` (`Decimal::normalize`, comme
    `amount_score`, `matching.rs:219`) ; sinon 0 et `amount_gap = Some(|tx.amount| − |amount_due|)` (signé : positif
    si la transaction dépasse le montant confirmé).
@@ -155,7 +166,8 @@ pour les autres types, `skip_serializing_if`) :
 
 ```json
 { "target": { "kind": "vat_return", "id": 12 },
-  "rfReference": "RF18539007547034",
+  "direction": "payment",        // "payment" (dû) ou "refund" (remboursement), lu au signe de amountDue
+  "rfReference": "RF18539007547034",   // null si le décompte n'en porte pas
   "amountDue": "1234.55",
   "amountGap": "-0.55",          // null si le montant égale
   "referenceMatched": true,
@@ -206,7 +218,8 @@ point de sauvegarde de la proposition, sous le verrou nommé du compte (`with_ac
    `vat_returns` y lirait un état périmé). Puis l'éligibilité, sur la ligne verrouillée, dans cet ordre :
    - introuvable ou d'une autre société (indiscernables) → `VAT_RETURN_NOT_FOUND` (`details: null`) ;
    - `draft` → `VAT_RETURN_NOT_FILED` ;
-   - `rf_reference` ou `amount_due` NULL → **`VAT_PAYMENT_NOT_CONFIRMED`** (code neuf, C-4-10) ;
+   - `amount_due` NULL → **`VAT_PAYMENT_NOT_CONFIRMED`** (code neuf, C-4-10 ; la référence RF absente n'est **pas**
+     un refus, C-4-14) ;
    - `amount_due = 0` → **`VAT_RETURN_NOTHING_DUE`** (code neuf, C-4-10) ;
    - `payment_entry_id` posé → `VAT_RETURN_PAID` (`details: { vatReturnId, paymentEntryId }`) ;
 4. le sens, par `refuse_wrong_direction` (`Debit` si `amount_due > 0`, `Credit` sinon) :
@@ -215,8 +228,10 @@ point de sauvegarde de la proposition, sous le verrou nommé du compte (`with_ac
    changer depuis la proposition, tva4b-3) ; total nul → **`VAT_LIABILITY_NO_LONGER_MATCHES`** (code neuf,
    `details: { target, rfReference, amountDue }` ; patron de `RECONCILIATION_RULE_NO_LONGER_MATCHES`) — Kesh
    n'accepte que ce qu'il aurait proposé ;
-6. le compte de rôle `VatSettlement`, par l'aide de tva4b-1 (Dépendances, D-1.3) : absent ou inutilisable →
-   `VAT_SETTLEMENT_ACCOUNT_MISSING` ; égal au compte de banque → `counterparty_is_bank_ledger_failed_proposal` ;
+6. le compte de rôle `VatSettlement`, par l'aide de tva4b-1 (Dépendances, D-1.3), lu **après** les verrous de
+   l'étape 3, en `LOCK IN SHARE MODE` (jamais `FOR UPDATE` : l'ordre des verrous des décomptes ne range pas les comptes
+   en exclusif, tva4b-1 C-1-6) : absent ou inutilisable → `VAT_SETTLEMENT_ACCOUNT_MISSING` ; égal au compte de banque →
+   `counterparty_is_bank_ledger_failed_proposal` ;
 7. l'exercice ouvert couvrant la date (`find_open_covering_date`, déjà tenu au rang 3) → sinon
    `RECONCILIATION_FISCAL_YEAR_CLOSED` (forme de la règle) ;
 8. l'écriture : `build_journal_entry_for_counterparty(&tx, bank_ledger, settlement_account, description,
@@ -238,8 +253,8 @@ Une erreur de base (`DbError::Sqlx`) reste rendue de façon que le rejeu de `pos
 
 **AC-9 — Montant différent : accepté, signalé.** Une transaction dont le montant diffère du montant confirmé mais dont
 la référence correspond est acceptée (Q-0-3) : l'écriture porte le montant **de la transaction** ; l'élément
-d'`accepted[]` porte un champ additif `vatLiability: { target, amountGap, referenceMatched }` (`amountGap` `null` si
-égal) ; l'audit porte l'écart. De même, une acceptation au montant seul porte `referenceMatched: false`. Aucun champ
+d'`accepted[]` porte un champ additif `vatLiability: { target, direction, amountGap, referenceMatched }` (`amountGap`
+`null` si égal) ; l'audit porte l'écart. De même, une acceptation au montant seul porte `referenceMatched: false`. Aucun champ
 existant d'`AcceptedProposal` ne change (`invoiceId` vaut la sentinelle `0`, `supplierInvoiceId` `null`, `warnings`
 omis — il reste réservé aux avertissements de TVA des lignes codées).
 
@@ -276,6 +291,13 @@ rend `Entry` pour l'écriture d'un paiement. La précision se fait par une aide 
   genre précisé ;
 - dans `entry_cancel_outlook` et `get_view` — lecture **ordinaire** (instantané de la vue).
 
+Le SQL de `find_by_payment_entry` est une constante publique (`VAT_RETURN_BY_PAYMENT_ENTRY_SQL`, patron de
+`SUPPLIER_SETTLEMENT_CLASSIFY_SQL`, `reconciliation_cancel.rs:125`) lue par une seule fonction, sans ni avec
+` FOR UPDATE`, et **son plan est asserté** (`EXPLAIN`, T-32) : en forme verrouillante, un parcours par
+`idx_vat_returns_company_status_period` verrouillerait tous les décomptes déposés de la société à **chaque**
+annulation d'une écriture propre — pas seulement d'un paiement de TVA (angle d'attaque du doc-comment de
+`classify`).
+
 **AC-14 — L'annulation défait le paiement.** Pour `VatLiability`, hors retrait seul (`unlink_only`, inatteignable
 pour une écriture banque ↔ compte de décompte, mais gardé) : étape (5) inchangée (le lien défait d'abord), étape (6)
 la contre-passation par `journal_entries::reverse_in_tx(…, acteur, CancellationDating::OriginDate)` — **la même** que
@@ -286,12 +308,26 @@ dernière acquisition de verrou ; aucun verrou neuf : la ligne est déjà tenue)
 - `reconciliation.cancelled` : `kind: "vat_liability"` et une clé additive `vatLiabilityTarget: { kind, id }`
   (`null` pour les autres genres) — les autres clés inchangées.
 
+**Inventaire de la fenêtre du compte clos.** `cancel_in_tx` reste régi par la règle « en dernière acquisition de
+verrou » de `crates/kesh-api/tests/bank_account_closed_inventory.rs` (`Position::EnDernier`). Les deux appels neufs qui
+prennent des verrous dans son corps — `refine_vat_liability(` et `vat_liabilities::clear_payment_in_tx(` — sont **ajoutés
+à `GESTES_VERROUILLANTS_CODE`** (le tableau passe de 7 à 9 entrées, sa longueur déclarée aussi) : sans cela, la règle ne
+verrait pas ces gestes et une réécriture qui les placerait après la revérification (6 bis) ne ferait rougir rien
+(« angle mort : un geste verrouillant appelé sous un nom absent de cette liste n'est pas suivi », doc de la constante).
+Le test `the_last_acquisition_rule_sees_each_locking_token` (sa liste locale `appels`, 7 entrées, doublon de la constante)
+reçoit un cas par appel : sans cas, son contrôle de couverture rougit.
+
+L'annulation d'un paiement n'écrit **jamais** `vat_return_settlement_cancellations` (C-0-11 : cette table ne trace que
+l'annulation d'une écriture de **décompte**, tva4b-1 AC-13) ; la contre-passation d'une écriture de paiement n'est
+l'objet d'aucune clause de la concordance (tva4b-2, AC-5 : l'écriture de paiement n'est lue par aucune clause) — T-22
+l'asserte (aucune ligne ajoutée à la table d'historique).
+
 Tout refus existant (exercice clos, verrou de période, compte gelé, décompte déposé, compte bancaire clos,
 `RECONCILIATION_CANCEL_CHANGED`) rend l'erreur actuelle **sans rien écrire** : `payment_entry_id` reste posé (le
 rollback de l'appelant le garantit ; test T-27).
 
 **AC-15 — Les réponses.** `GET /api/v1/reconciliation/transactions/{id}` et la réponse de `POST …/cancel` portent
-`kind: "vat_liability"` et un champ additif `vatLiability: { target: { kind, id }, vatReturn: { year, period, kind,
+`kind: "vat_liability"` et un champ additif `vatLiability: { target: { kind, id }, direction, vatReturn: { year, period, kind,
 revision } }` (`null` hors de ce genre). Le décompte relu après acceptation ou annulation (`GET
 /api/v1/vat-returns/{id}`) expose `paymentEntryId` (Dépendances, D-1.4 : ajouté ici si tva4b-1 ou tva4b-3 ne l'a pas
 fait — un seul site).
@@ -366,17 +402,18 @@ aux notes de version.
   normalisée, `VAT_RETURN_PAID`) ; recompter l'inventaire de l'AC-16 (`grep -rn "matched_entry_id = NULL"
   crates/kesh-db/src crates/kesh-api/src`, `grep -rn "payment_entry_id" crates/*/src`) ; relever les lignes citées ici
   si elles ont bougé. (AC-1, AC-16)
-- [ ] **T1 — Tests d'abord** (section « Tests prescrits ») : écrire T-1 à T-30 ; constater qu'ils rougissent (ou ne
+- [ ] **T1 — Tests d'abord** (section « Tests prescrits ») : écrire T-1 à T-33 ; constater qu'ils rougissent (ou ne
   compilent pas) sans le code. (tous)
 - [ ] **T2 — kesh-db, la cible** (AC-1, AC-3, AC-8 rang 3-4, AC-13) :
   - [ ] `vat_returns::lock_for_payment_in_tx` (réemploi des deux aides privées ; doc de l'ordre des verrous) ;
     inscrire `vat_liabilities::mark_paid_in_tx` et `clear_payment_in_tx` à l'inventaire clos C-1-18 du doc-comment
     de `vat_returns.rs` ;
-  - [ ] module `vat_liabilities.rs` (enum, `PayableVatLiability`, `PayableFacts`, `VatLiabilityRefusal`, cinq
-    fonctions, noms d'audit), déclaré dans `repositories/mod.rs`.
-- [ ] **T3 — kesh-reconciliation, la note** (AC-4) : module `vat_liability.rs`, `supplier_normalize` en `pub(crate)`
-  réemployée, constantes nommées (`VAT_RF_CONTAINMENT_MIN_LEN`, poids), tests unitaires ; export dans `lib.rs` et
-  doc de module.
+  - [ ] module `vat_liabilities.rs` (`VatLiabilityTarget`, `VatLiabilityKind` et sa constante `ALL`,
+    `PayableVatLiability`, `PayableFacts`, `VatLiabilityRefusal`, cinq fonctions, noms d'audit), déclaré dans
+    `repositories/mod.rs` ; `VAT_RETURN_BY_PAYMENT_ENTRY_SQL` publique (AC-13).
+- [ ] **T3 — kesh-reconciliation, la note** (AC-4) : module `vat_liability.rs`, référence cherchée par
+  `CreditorReference::trouver_dans` (tva4b-3, déjà fusionnée à l'étape 0 ; `matching.rs` n'est pas touché),
+  constantes nommées des poids, tests unitaires ; export dans `lib.rs` et doc de module.
 - [ ] **T4 — kesh-api, la proposition** (AC-5, AC-6) : `CandidateType::VatLiability`, champ `vat_liability` de
   `ReconciliationCandidate`, lecture `find_payable` une fois avant la boucle, ajout des candidates dans les deux
   branches de sens, `candidate_rank` et `order_candidates` (rang, score).
@@ -384,9 +421,13 @@ aux notes de version.
   (`accept_one_vat_liability`), aides extraites et partagées avec `accept_one_rule` (compte de banque ; mappage des
   refus de `create_in_tx`) sans changer un seul code ni `details` de la règle, libellé dans la langue comptable,
   `vatLiability` d'`AcceptedProposal`, audit ; raison du registre `mark_reconciled_in_tx` de
-  `bank_account_closed_inventory.rs` complétée (nouvel appelant).
+  `bank_account_closed_inventory.rs` complétée (nouvel appelant) ; le commentaire de `accept_batch` (« pour les six
+  genres », avant l'aiguillage) et la doc d'`AcceptedProposal` (« `invoice_id` : `0` pour `split`, `rule` et
+  `supplier_invoice` ») suivent (sept genres ; `0` aussi pour `vat_liability`).
 - [ ] **T6 — kesh-db, l'annulation** (AC-12 à AC-14) : variante `VatLiability`, `refine_vat_liability`, place après
-  l'étape (3), étape 6 ter, audit, `ReconciliationCancellation` et `ReconciliationView` portent la cible.
+  l'étape (3), étape 6 ter, audit, `ReconciliationCancellation` et `ReconciliationView` portent la cible ; la doc de
+  tête du module (genres) suit ; `GESTES_VERROUILLANTS_CODE` et la liste locale du test de
+  `bank_account_closed_inventory.rs` reçoivent les deux appels neufs (AC-14).
 - [ ] **T7 — kesh-api, les réponses** (AC-15) : `vatLiability` des deux réponses ; `paymentEntryId` du décompte si
   absent.
 - [ ] **T8 — Inventaires** (AC-16) : test de lecture des sources.
@@ -410,24 +451,41 @@ aux notes de version.
 - **T-4** **sens** : cible de remboursement (−300.00) contre un débit de 300.00 → aucune proposition ; contre un
   crédit de 300.00 → 1,00 avec la référence. Cible due contre un crédit → aucune. Montant nul → aucune ; `-0.00` →
   aucune.
-- **T-5** référence trouvée dans `details` (texte libre « Paiement TVA RF18539007547034 T3 ») → 1 ; même texte avec
-  une référence de 5 caractères (`RF181`, valide au contrôle `chk_vat_returns_rf_reference`) **contenue** → 0 ;
-  égalité de `reference` avec `RF181` → 1 (C-4-3).
-- **T-6** préfixe commun seulement (`RF185390075470` contre `RF18539007547034`) → référence 0 (jamais de demi-score).
+- **T-5** référence trouvée dans `details` (texte libre « Paiement TVA RF18539007547034 T3 », et « RF18 5390 0754 7034
+  T3 » en groupes de quatre) → 1 ; la même référence collée à un mot (« XRF18539007547034 », « RF185390075470345 » :
+  une suite alphanumérique plus longue) → 0 ; une référence de 5 caractères valide (`RF181`) présente à l'égalité dans
+  `reference` → 1, noyée dans un mot de `details` → 0 (C-4-3 : les bornes sont celles de `trouver_dans`, qui doit
+  rendre exactement ces résultats — le test appelle le vrai `trouver_dans`, non un double).
+- **T-6** préfixe commun seulement (`RF185390075470` contre `RF18539007547034`) → référence 0 (jamais de demi-score) ;
+  référence stockée **absente** (remboursement sans RF) → référence 0 quel que soit le texte, total au plus 0,40
+  (C-4-14).
 - **T-7** tri : deux cibles au seul montant → `period_end` croissant, puis `revision`, puis `id` ; une cible à 0,60 et
   une à 0,40 → celle à 0,60 d'abord.
 - **T-8** `contactScore` toujours 0 ; total jamais > 1.
 
 **Dépôt, `crates/kesh-db/tests/vat_liabilities_repository.rs` (`#[sqlx::test]` sur le squash)**
 
-- **T-9** `find_payable` : rend un `filed`, un `reopened`, un `superseded` confirmés et non payés ; n'inclut pas un
-  brouillon, un décompte sans `rf_reference`, sans `amount_due`, à `amount_due = 0`, payé, ni ceux d'une autre
-  société ; borne de 200 et ordre.
+- **T-9** `find_payable` : rend un `filed`, un `reopened`, un `superseded` au montant confirmé et non payés — **dont
+  un sans `rf_reference`** (remboursement, `amount_due < 0`) ; n'inclut pas un brouillon, un décompte sans
+  `amount_due`, à `amount_due = 0`, payé, ni ceux d'une autre société ; borne de 200 et ordre.
 - **T-10** `mark_paid_in_tx` pose la colonne et incrémente `version` ; un second appel rend une erreur sans écrire ;
   `clear_payment_in_tx` la retire, `version + 1` ; avec un autre `payment_entry_id` → `DbError::Invariant`, rien
-  d'écrit ; `find_by_payment_entry` (deux lectures) ; tout scopé par société.
+  d'écrit ; `mark_paid_in_tx` sur un brouillon forgé en SQL → `DbError::Invariant`, rien d'écrit ;
+  `find_by_payment_entry` (deux lectures) ; tout scopé par société.
 - **T-12** `lock_for_payment_in_tx` : prend l'exercice de la date (une transaction concurrente qui tient cet exercice
   `FOR UPDATE` fait attendre le geste — patron `attendre_une_requete_en_cours`) ; `NotFound` pour une autre société.
+- **T-31** ordre des verrous de l'**annulation** (mutation M7) : une transaction qui tient l'exercice de l'écriture de
+  paiement puis demande la ligne `vat_returns` (un geste de décompte, dans l'ordre du dépôt) et l'annulation du
+  rapprochement du même paiement s'entrelacent (`attendre_une_requete_en_cours`) : l'une attend l'autre, **aucun
+  interblocage** (1213) ; avec la précision faite **avant** le verrou de l'exercice (M7), le cycle se produit et le test
+  rougit.
+- **T-32** plan de `find_by_payment_entry` en forme **verrouillante** (`EXPLAIN` de `VAT_RETURN_BY_PAYMENT_ENTRY_SQL`
+  avec ` FOR UPDATE`) : passe par l'index de `payment_entry_id` (`idx_vat_returns_payment_entry`), non par un
+  parcours de la société (patron du test de plan T-a12 de la 30-1a) ; le test échoue si l'index est retiré.
+- **T-33** `VatLiabilityKind::ALL` épuisée : un test de `kesh-db` énumère les sortes par un `match` sans bras `_`
+  (index de chaque variante) et constate que `ALL` les porte toutes, une fois chacune ; `find_payable` et
+  `find_by_payment_entry` passent par `ALL` (lecture des sources, patron des inventaires clos : un appel qui ne le
+  fait pas rougit en se nommant).
 
 **Route, `crates/kesh-api/src/routes/reconciliation.rs` (`candidate_order_tests`)**
 
@@ -440,13 +498,15 @@ aux notes de version.
 par `PUT …/payment` de tva4b-3 — ou, à défaut au moment du développement, par un appui de test documenté)
 
 - **T-13** proposition : un débit au montant et à la référence d'un décompte payable reçoit `candidates[0]` de type
-  `vat_liability` avec l'objet de l'AC-5 ; un crédit de remboursement aussi ; un brouillon et un décompte payé ne
-  sont jamais proposés.
+  `vat_liability` avec l'objet de l'AC-5 (`direction: "payment"`) ; un crédit de remboursement aussi
+  (`direction: "refund"`), **y compris un décompte sans référence RF** (`rfReference: null`, `referenceMatched:
+  false`, score 0,40) ; un brouillon et un décompte payé ne sont jamais proposés.
 - **T-14** acceptation d'un paiement : `accepted[0].journalEntryId`, l'écriture (date de valeur, deux lignes : banque
   au crédit, compte `VatSettlement` au débit, montant de la transaction, libellé dans la langue comptable, journal
   Banque), transaction `reconciled`, `vat_returns.payment_entry_id` = l'écriture, `version + 1`, trois traces
   (AC-11) sous le même acteur.
-- **T-15** acceptation d'un remboursement (crédit) : sens des lignes inversé ; `direction: "refund"`.
+- **T-15** acceptation d'un remboursement (crédit), **sans référence RF** : accepté, sens des lignes inversé (banque au
+  débit, compte de décompte au crédit) ; `direction: "refund"` ; `payment_entry_id` posé.
 - **T-16** montant différent avec référence : accepté, `vatLiability.amountGap`, écriture au montant de la
   transaction, écart à l'audit.
 - **T-17** refus, chacun dans `failed[]` en `200` avec son code exact, **rien d'écrit** (ni écriture, ni lien, ni
@@ -465,7 +525,9 @@ par `PUT …/payment` de tva4b-3 — ou, à défaut au moment du développement,
   ni refusée `VAT_PERIOD_FILED`, ni comptée.
 - **T-22** annulation : `POST …/cancel` → `kind: "vat_liability"`, `reversalJournalEntryId`, `payment_entry_id` NULL,
   `version + 1`, traces `vat_return.payment_cancelled` et `reconciliation.cancelled` (`vatLiabilityTarget`) ; la vue
-  `GET …/transactions/{id}` avant annulation porte `vatLiability`.
+  `GET …/transactions/{id}` avant annulation porte `vatLiability` ; `GET /api/v1/vat-returns/{id}` porte
+  `paymentEntryId` avant l'annulation, `null` après (D-1.4) ; aucune ligne ajoutée à
+  `vat_return_settlement_cancellations` (C-0-11).
 - **T-23** après annulation, la transaction revient en proposition avec le décompte ; nouvelle acceptation possible.
 - **T-24** deux sociétés : la proposition de B ne voit jamais le décompte de A ; l'acceptation par B d'une cible de A
   rend `VAT_RETURN_NOT_FOUND`.
@@ -492,15 +554,19 @@ par `PUT …/payment` de tva4b-3 — ou, à défaut au moment du développement,
 |---|---|---|
 | M1 | retirer la garde de sens de `propose_vat_liabilities` | T-4 |
 | M2 | retirer `refuse_wrong_direction` de l'acceptation | T-17 (`…_NOT_DEBIT`) |
-| M3 | abaisser `VAT_RF_CONTAINMENT_MIN_LEN` à 0 | T-5 |
+| M3 | remplacer `trouver_dans` par une recherche de la référence **comme sous-chaîne** du champ (sans borne de mot) | T-5 |
 | M4 | retirer le contrôle `payment_entry_id` posé (`VAT_RETURN_PAID`) **et** le `WHERE payment_entry_id IS NULL` | T-19, T-20 |
 | M5 | lire la cible par une lecture ordinaire au lieu de `lock_for_payment_in_tx` | T-20 (ou T-17 `NO_LONGER_MATCHES` sous course) |
 | M6 | traiter `VatLiability` comme `Entry` dans `cancel_in_tx` (pas de `clear_payment_in_tx`) | T-22, T-23 |
-| M7 | faire la précision `refine_vat_liability` **avant** l'étape (3) | T-12 / un test d'ordre des verrous écrit pour elle (entrelacement avec un dépôt) |
+| M7 | faire la précision `refine_vat_liability` **avant** l'étape (3) | T-31 |
 | M8 | `order_candidates` par rang seul | T-11 |
 | M9 | `find_payable` sans filtre `company_id` | T-24 |
 | M10 | ne pas recalculer la note sous verrou (étape 5) | T-17 (`VAT_LIABILITY_NO_LONGER_MATCHES`) |
 | M11 | supprimer `grouped_settlements::unlink_group_transaction_in_tx` du registre de l'inventaire | T-29 |
+| M12 | retirer `VatLiabilityKind::Return` de `ALL` (ou faire passer `find_payable` hors de `ALL`) | T-33 |
+| M13 | ôter le ` FOR UPDATE` ou l'index de `VAT_RETURN_BY_PAYMENT_ENTRY_SQL` | T-32 (plan), T-31 (verrou) |
+| M14 | retirer `clear_payment_in_tx(` de `GESTES_VERROUILLANTS_CODE` et le placer après la revérification (6 bis) | `the_last_acquisition_rule_sees_each_locking_token` |
+| M15 | exiger `rf_reference` non NULL dans `find_payable` ou à l'étape 3 de l'AC-8 | T-9, T-13, T-15 |
 
 ## Dev Notes
 
@@ -531,7 +597,9 @@ par `PUT …/payment` de tva4b-3 — ou, à défaut au moment du développement,
   proposition `vat_liability` suivante) : détectés par InnoDB (1213) et **rejoués** par `post_accept` — même
   traitement que le cycle déjà documenté de `validate_taggable_in_tx` (« Global Lock Order », Pattern 5).
 - **Compte de décompte** : `company_invoice_settings::lock_usable_role_account` (`company_invoice_settings.rs:2098`,
-  privée) sait lire un rôle imputable du bon type ; tva4b-1 en tire l'aide publique dont dépend l'étape 6 (D-1.3).
+  privée, `FOR UPDATE`) sait lire un rôle imputable du bon type ; tva4b-1 en factorise la requête et le contrôle dans
+  une fonction paramétrée par le verrou (sa fiche, § « Le compte de décompte et l'arrondi »). **Elle la déclare
+  `pub(crate)`, c'est-à-dire invisible de `kesh-api`**, où vit l'étape 6 : voir D-1.3 pour ce que cette story exige.
   Ne pas en écrire une seconde.
 
 ### Ce qui doit être préservé
@@ -542,6 +610,13 @@ par `PUT …/payment` de tva4b-3 — ou, à défaut au moment du développement,
   `grouped_settlement`, `entry`) et leurs refus ; l'exemption étroite du rang 3 ; le retrait seul d'un virement.
 - L'inventaire C-1-18 : aucune autre colonne d'un décompte non brouillon n'est écrite ; aucune ligne de
   `vat_return_lines`.
+- La table `vat_return_settlement_cancellations` (C-0-11) : jamais écrite ni lue par cette story ; l'écriture de
+  décompte, sa comptabilisation et son annulation (tva4b-1) ne changent pas.
+- **Entre la fusion de cette story et celle de tva4b-6**, l'écran de rapprochement existant n'a pas de branche
+  `vat_liability` (`ReconciliationProposals.svelte` : le bras par défaut afficherait la candidate comme une facture aux
+  champs `null`, et l'acceptation ne la prendrait pas). Sans effet hors epic — il sort entier, une seule release —,
+  mais **aucune fixture d'E2E de cette story ne dépose un décompte confirmé sur la base du rapprochement existant** :
+  l'E2E partiel de T11 ne le rencontre pas, ceux de tva4b-6 le couvrent.
 - `journal_frozen_inventory.rs` : aucun littéral SQL neuf n'écrit `journal_entries` / `journal_entry_lines` (le geste
   passe par `create_in_tx` et `reverse_in_tx`) — le registre ne change pas ; s'il rougit, c'est un écart de la
   story.
@@ -574,20 +649,39 @@ dépôts ; atténuation : modules neufs pour l'essentiel, gestes existants appel
 proposé à l'orchestrateur, non appliqué** : tva4b-4a (cible, note et proposition, AC-1 à AC-6) et tva4b-4b
 (acceptation, annulation, inventaires, AC-7 à AC-16).
 
+**Jugement de la validation P1 (le signal est levé, la dérogation tient sous condition).** Au sens de la règle, cette
+story satisfait le premier critère : par modules de premier niveau elle en touche **plus de cinq**
+(`kesh-db/repositories/{vat_liabilities, vat_returns, reconciliation_cancel}`, `kesh-reconciliation/vat_liability`,
+`kesh-api/routes/{reconciliation, reconciliation_vat}`, `audit_labels`, `kesh-i18n`, deux registres de tests d'inventaire) ;
+« un seul domaine métier » ne l'en dispense pas. Le second critère (non-convergence) ne se mesure pas à la première
+passe. Décision : **garder une seule story à P1**, et **appliquer le découpage 4a/4b si P2 rend un MEDIUM ou plus qui
+ne vient pas d'une remédiation de P1 (défaut d'origine neuf), ou si une passe ultérieure rend un finding qui naît d'un
+correctif** — la couture est propre (4a : lecture seule, aucune écriture, aucun verrou de décompte ; 4b : tout ce qui
+écrit, prend des verrous ou défait), 4b dépendant de 4a par `VatLiabilityTarget`, `PayableVatLiability` et
+`propose_vat_liabilities`. Les ACs se répartissent sans reprise : 4a AC-1 (types, `find_payable`) à AC-6 et AC-17
+(lecture), T-1 à T-11, T-13, T-33 ; 4b le reste.
+
 ### Dépendances (à recontrôler à la validation et à l'étape 0)
 
 **tva4b-1 — L'écriture de décompte, côté serveur**
 - D-1.1 La migration `20261215000001_vat_return_payment.sql` déclare `vat_returns.payment_entry_id BIGINT NULL`,
   clé étrangère vers `journal_entries(id)` `ON DELETE RESTRICT`, **avec un index** utilisable par
   `WHERE company_id = ? AND payment_entry_id = ?` (la clé crée un index sur la colonne ; un index composé
-  `(company_id, payment_entry_id)` est préférable — à vérifier au plan, `EXPLAIN`, T-12).
+  `(company_id, payment_entry_id)` est préférable — le plan se vérifie par `EXPLAIN`, T-32). *(tva4b-1 AC-1 écrit
+  l'index à une colonne `idx_vat_returns_payment_entry (payment_entry_id)` : suffisant, la colonne désigne une écriture,
+  unique par société ; T-32 asserte qu'il est utilisé.)*
 - D-1.2 La migration trie la colonne au garde `journal_entries_modification.rs` (`REFERENCES_TRIEES`) comme possédée
   par la transaction bancaire (« `MatchedBankTransaction` — l'écriture de paiement appartient à sa transaction ;
   `payment_entry_id` la désigne ») et l'ajoute à l'inventaire C-1-18 du doc-comment de `vat_returns.rs` comme colonne
   réservée à tva4b-4 ; l'entité `VatReturnRecord` et `COLONNES` la lisent.
-- D-1.3 Une aide **publique** unique qui rend le compte de rôle `VatSettlement` utilisable (actif, imputable, type
-  attendu par `VAT_SETTING_ACCOUNT_TYPES`) ou le refus `VAT_SETTLEMENT_ACCOUNT_MISSING` ; tva4b-4 l'appelle, n'en
-  écrit pas une seconde. Si son nom diffère, la fiche suit le nom de tva4b-1.
+- D-1.3 Une aide **publique** (`pub`, non `pub(crate)` : l'étape 6 vit dans `kesh-api`) unique qui rend le compte de
+  rôle `VatSettlement` utilisable (actif, imputable, type attendu par `VAT_SETTING_ACCOUNT_TYPES`) en
+  `LOCK IN SHARE MODE` sous la transaction de l'appelant, ou `None` ; tva4b-4 en tire `VAT_SETTLEMENT_ACCOUNT_MISSING`
+  et n'en écrit pas une seconde. **À la validation P1, la fiche de tva4b-1 ne la nomme ni ne la déclare publique** (elle
+  écrit `pub(crate)`, § « Le compte de décompte et l'arrondi », et ne rend un refus que par sa route) : à l'étape 0,
+  si l'aide factorisée de tva4b-1 est restée `pub(crate)` ou si son nom diffère, cette story **rend publique la
+  fonction déjà factorisée** (`pub`, un mot, une ligne de `company_invoice_settings.rs` ajoutée aux fichiers modifiés) et
+  suit le nom de tva4b-1 ; elle n'écrit pas une troisième requête.
 - D-1.4 `DELETE …/settlement` refuse un décompte dont `payment_entry_id` est posé (`409 VAT_SETTLEMENT_PAID`) ; la
   réponse de `GET /vat-returns/{id}` expose `paymentEntryId` (sinon tva4b-4 l'ajoute, AC-15).
 - D-1.5 Le `.keshbackup` et l'import emportent la colonne (tables entières) ; une sauvegarde antérieure la laisse NULL.
@@ -599,6 +693,12 @@ proposé à l'orchestrateur, non appliqué** : tva4b-4a (cible, note et proposit
   sa fiche — la proposition ne voit que ce qui a été confirmé) et prend la ligne `vat_returns` `FOR UPDATE` dans
   l'ordre du dépôt (sentinelle, `vat_years`, versions) : l'acceptation et la confirmation se sérialisent sur elle.
 - D-3.3 `PUT …/payment` refuse un décompte payé (`409 VAT_RETURN_PAID`, Q-0-2) et incrémente `version`.
+- D-3.4 `kesh_core::types::CreditorReference::trouver_dans` (tva4b-3, AC-3) est publique et rend les références valides
+  trouvées dans un texte, sous forme normalisée (`as_str()`) ; la note de cette story (AC-4.2) l'appelle sur quatre
+  champs de la transaction et ne recopie aucune règle de recherche. **tva4b-3 écrit que sa règle est « seule » et que
+  tva4b-4 ne l'emploie pas** (AC-3 et sa liste de dépendances) : écart signalé à la validation P1, à reprendre là-bas.
+- D-3.5 `rf_reference` est **facultative** (tva4b-3, Q-3-3 et C-3-11 : un remboursement n'en a pas) ; `amount_due` est
+  la seule donnée dont la confirmation fait un décompte payable (C-4-14).
 
 **tva4b-6 — Le rapprochement et l'écriture de décompte à l'écran**
 - D-6.1 Affiche la candidate `vat_liability` (libellé du décompte visé, référence, montant, écart, `referenceMatched`),
@@ -638,9 +738,10 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
   `crates/kesh-db/tests/vat_liabilities_repository.rs`, `crates/kesh-api/tests/reconciliation_vat_liability_e2e.rs`,
   `crates/kesh-api/tests/vat_payment_inventory.rs`.
 - Fichiers modifiés : `crates/kesh-db/src/repositories/{mod.rs, vat_returns.rs, reconciliation_cancel.rs}`,
-  `crates/kesh-reconciliation/src/{lib.rs, matching.rs}` (visibilité de `supplier_normalize`),
+  `crates/kesh-reconciliation/src/lib.rs`,
   `crates/kesh-api/src/routes/{mod.rs, reconciliation.rs}`, `crates/kesh-api/src/audit_labels.rs`,
-  `crates/kesh-api/tests/bank_account_closed_inventory.rs` (raison d'une entrée),
+  `crates/kesh-api/tests/bank_account_closed_inventory.rs` (raison d'une entrée ; `GESTES_VERROUILLANTS_CODE`, 7 → 9 ;
+  liste locale `appels` du test `the_last_acquisition_rule_sees_each_locking_token`),
   `crates/kesh-i18n/locales/*/messages.ftl`, `frontend/src/lib/shared/i18n-keys.test.ts` (compteur, si concerné),
   `docs/api-external.md`.
 - Aucun fichier de migration, aucun PDF, pas de `CHANGELOG.md` (notes ci-dessous).
@@ -650,7 +751,7 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
 - Conception : `conception-finale.md` § 0 (principes 5, 6), § 6.1, § 6.2, **§ 6.3**, § 7.2 ; `droit-tva.md` § 6.
 - Fichier d'epic : noms partagés (routes, refus, audit, propriété), ligne tva4b-4, interfaces Epic 87.
 - Registre : C-0-2, C-0-9, Q-0-2, Q-0-3, Q-0-4 ; registre de l'Epic 84 : C-0-3, C-0-9, C-0-10, C-0-11, C-1-18.
-- Code : `crates/kesh-reconciliation/src/{matching.rs, manual.rs}` ; `crates/kesh-api/src/routes/reconciliation.rs`
+- Code : `crates/kesh-reconciliation/src/{matching.rs, manual.rs}` ; `crates/kesh-core/src/types/creditor_reference.rs` (tva4b-3) ; `crates/kesh-api/src/routes/reconciliation.rs`
   (lignes citées) ; `crates/kesh-db/src/repositories/{reconciliation.rs, reconciliation_cancel.rs, vat_returns.rs,
   company_invoice_settings.rs, grouped_settlements.rs, bank_imports.rs}` ; `crates/kesh-api/tests/
   {bank_account_closed_inventory.rs, journal_frozen_inventory.rs}` ; `crates/kesh-db/tests/
@@ -662,10 +763,12 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
 ## Notes de version
 
 - **Payer le décompte de TVA par le rapprochement bancaire.** Le débit qui paie l'AFC — ou le crédit qui rembourse un
-  décompte — est désormais **proposé** au rapprochement avec le décompte déposé qu'il vise, reconnu par la référence
-  RF et le montant confirmés. L'accepter passe l'écriture banque ↔ compte de décompte TVA et marque le décompte payé ;
+  décompte — est désormais **proposé** au rapprochement avec le décompte déposé qu'il vise, reconnu par le montant
+  confirmé et la référence RF quand le décompte en porte une. L'accepter passe l'écriture banque ↔ compte de décompte TVA et marque le décompte payé ;
   annuler le rapprochement défait les deux. Un montant différent est proposé avec un score plus bas et l'écart est
   signalé ; rien n'est jamais rapproché d'office.
+- La référence RF d'un décompte est **facultative** pour être proposé : un remboursement, qui n'en porte pas, se
+  propose par son montant.
 - **API** : candidate `candidateType: "vat_liability"` (objet `vatLiability`), proposition d'acceptation `type:
   "vat_liability"` avec `target: { kind: "vat_return", id }`, genre d'annulation `kind: "vat_liability"`, refus neufs
   dans `failed[]` (`VAT_PAYMENT_NOT_CONFIRMED`, `VAT_RETURN_NOTHING_DUE`, `VAT_LIABILITY_NO_LONGER_MATCHES`, et ceux de
@@ -676,8 +779,8 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
 
 ### Choix
 
-- **C-4-1** — **Statuts payables** : `filed`, `reopened` et `superseded` (tout décompte déposé), pourvu que la
-  référence et le montant soient confirmés et le décompte non payé. Motif : le paiement d'une version peut arriver
+- **C-4-1** — **Statuts payables** : `filed`, `reopened` et `superseded` (tout décompte déposé), pourvu que le
+  montant soit confirmé (la référence est facultative, C-4-14) et le décompte non payé. Motif : le paiement d'une version peut arriver
   après sa réouverture ou après le dépôt de son rectificatif ; sa référence reste celle de l'AFC. Alternative :
   `filed` seul (un paiement tardif d'une version remplacée ne serait plus proposé). Réversible (un filtre). Voir Q-4-1.
 - **C-4-2** — **Pondérations propres** : référence 0,60, montant 0,40, contact 0 (au lieu de 0,40 / 0,50 / 0,10 des
@@ -685,11 +788,16 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
   différent garde un score plus bas que la paire complète ; un montant seul doit peser moins qu'une référence seule.
   `MatchScore` réemployé tel quel (mêmes champs). Alternative : poids des factures (le montant seul 0,50 passerait
   devant la référence seule 0,40). Réversible (constantes nommées).
-- **C-4-3** — **Référence binaire, contenance à partir de 9 caractères** : égalité normalisée sur les champs
-  structurés ; contenance (dans ceux-ci et dans le texte) seulement pour une référence d'au moins 9 caractères. Motif :
-  le texte libre peut contenir par hasard une référence très courte ; celles de l'AFC sont longues. Jamais de
-  préfixe (comme C-30-1-12). Alternative : contenance sans seuil (faux rattachement possible), égalité seule (manque
-  la référence écrite dans le texte). Réversible.
+- **C-4-3** — **Référence binaire, cherchée par `CreditorReference::trouver_dans`** sur les quatre champs de la
+  transaction : 1 si l'une des références valides trouvées égale la référence stockée, 0 sinon. Motif : **une seule
+  règle** de recherche d'une référence RF dans un texte (tva4b-3 AC-3 : bornes de mot, groupes de quatre, ISO 11649) ;
+  la contenance brute de la rédaction d'origine (sous-chaîne après retrait des blancs, seuil de 9 caractères) était une
+  seconde règle, sans borne de mot — une référence collée au début ou à la fin d'une suite plus longue y comptait, et
+  l'écart avec la règle du PDF aurait fait diverger deux lectures de la même référence. Jamais de préfixe (comme
+  C-30-1-12). Alternatives : contenance avec seuil (écartée, faux rattachement muet possible : « propose », jamais
+  « tranche ») ; égalité seule (manque la référence écrite dans le texte). Réversible. *(Remplace, à la validation P1,
+  « contenance à partir de `VAT_RF_CONTAINMENT_MIN_LEN` = 9 » ; la constante et `supplier_normalize` rendue `pub(crate)`
+  disparaissent.)*
 - **C-4-4** — **Montant seul proposé** (score 0,40, `referenceMatched: false`). Motif : un paiement saisi sans
   référence reste le plus souvent le paiement de la TVA ; l'utilisateur confirme. Alternative : exiger la référence
   (le paiement sans référence ne serait proposé nulle part). Réversible. Voir Q-4-2.
@@ -709,7 +817,7 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
   ancienne au-delà de la borne n'est pas proposée (acceptation directe possible par l'API ; complément par écriture
   ordinaire). Réversible.
 - **C-4-10** — **Trois codes neufs**, non prévus par le fichier d'epic, qui le permet en le disant :
-  `VAT_PAYMENT_NOT_CONFIRMED` (référence ou montant non confirmés), `VAT_RETURN_NOTHING_DUE` (montant confirmé nul),
+  `VAT_PAYMENT_NOT_CONFIRMED` (montant à payer non confirmé), `VAT_RETURN_NOTHING_DUE` (montant confirmé nul),
   `VAT_LIABILITY_NO_LONGER_MATCHES` (la note recalculée sous verrou est nulle). Codes de `failed[]` seulement (aucun
   refus HTTP neuf).
 - **C-4-11** — **La méthode n'entre pas en jeu** : un décompte TDFN ou forfaitaire déposé et confirmé se paie comme un
@@ -720,12 +828,28 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
 - **C-4-13** — **Précision du genre après le verrou de l'exercice** (AC-13), non dans `classify` : tient l'ordre des
   verrous des décomptes (exercice avant `vat_returns`). Coût : un verrou d'intervalle sur l'index de
   `payment_entry_id` lors de l'annulation d'une écriture propre récente.
+- **C-4-14** — **Référence RF facultative, montant confirmé obligatoire** : un décompte est payable dès que
+  `amount_due` est confirmé ; sans référence, la note de référence vaut 0 et le total plafonne à 0,40 (montant seul,
+  `referenceMatched: false`). Motif : tva4b-3 (Q-3-3, C-3-11) laisse la référence vide pour un remboursement, et le
+  remboursement est précisément un cas d'usage de cette story (sens, T-15) ; exiger la référence rendrait un
+  remboursement impossible à proposer. Alternative : exiger la référence (le remboursement ne se rapprocherait que par
+  une écriture ordinaire). Réversible (un filtre).
+- **C-4-15** — **`VatLiabilityKind::ALL`** (sortes de cible) en plus de l'énumération des cibles : seule façon de rendre
+  l'exhaustivité vérifiable par le compilateur pour les deux fonctions sans paramètre de cible (`find_payable`,
+  `find_by_payment_entry`), que l'Epic 87 doit étendre. Alternative : un `match` sur la cible pour trois fonctions
+  seulement (les deux autres s'écriraient en dur par table, et l'oubli d'un site serait muet). Réversible.
 
 ### Questions produit
 
 - **Q-4-1** — Un décompte **remplacé** (`superseded`) reste-t-il proposable au paiement ? Tranché **oui** (C-4-1) :
   Kesh propose, l'utilisateur confirme ; la suite (complément, remboursement) passe par les écritures ordinaires. À
-  confirmer par le décideur TVA.
+  confirmer par le décideur TVA. **Cohérence avec tva4b-3** (Q-3-1, Q-3-2) : chaque version porte **sa** part — une
+  correction, le montant que le portail demande pour **ce** dépôt, attendu égal au delta — et la référence comme le
+  montant d'une version rouverte ou remplacée se saisissent (Q-3-2) ; la version remplacée reste donc à payer tant que
+  son propre paiement n'est pas rapproché, et la correction se paie pour son delta, sans double compte. Si
+  l'utilisateur a confirmé sur la correction le **total** de la période (écart signalé `VAT_AMOUNT_DUE_EQUALS_PERIOD_TOTAL`,
+  jamais refusé), les deux versions sont proposables : l'écran dit lequel (`vatReturn.kind`, `revision`, `status`) et le
+  départage de C-4-6 propose la plus ancienne d'abord ; l'utilisateur choisit — aucun rapprochement d'office.
 - **Q-4-2** — Le **montant seul**, sans référence, suffit-il à proposer ? Tranché **oui**, au score le plus bas et
   signalé `referenceMatched: false` (C-4-4).
 - **Q-4-3** — **Paiement groupé** de plusieurs décomptes (ou d'un décompte et d'un acompte) par un seul débit : non
@@ -745,3 +869,34 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
 ## Change Log
 
 - 2026-12-10 — Fiche créée (`drafted`), mode non interactif.
+- 2026-12-10 — **Validation P1** — passe complète (P1), modèle B. Résultat avant remédiation : **0 CRITICAL, 1 HIGH,
+  6 MEDIUM, 7 LOW** — tous de la fiche d'origine (aucune passe précédente : pas de recyclage). Statut : `drafted`
+  (un HIGH et six MEDIUM ; nouvelle passe requise). Remédié :
+  - **H1** — la référence RF était exigée (`rf_reference` non NULL) à l'éligibilité, alors que tva4b-3 la laisse vide
+    pour un remboursement (Q-3-3, C-3-11) : le remboursement, cas d'usage de la story (T-15), ne pouvait jamais être
+    proposé. `rf_reference` devient facultative (AC-1, AC-3, AC-4.2, AC-5, AC-8.3), C-4-14, T-6, T-9, T-13, T-15, M15.
+  - **M1** — « chaque fonction un `match` exhaustif sur la cible » ne valait que pour trois des cinq fonctions de
+    l'AC-1 (`find_payable` et `find_by_payment_entry` ne reçoivent pas de cible) : l'Epic 87 pouvait ajouter sa cible
+    sans que rien ne rougisse, jusqu'au paiement d'acompte orphelin. `VatLiabilityKind::ALL`, T-33, C-4-15, M12.
+  - **M2** — la note cherchait la référence par contenance brute (seuil de 9 caractères, sans borne de mot), seconde
+    règle de recherche d'une RF dans un texte, contre `CreditorReference::trouver_dans` de tva4b-3 (« seule règle »).
+    Remplacée par cette règle (AC-4.2, C-4-3, T-5, M3, D-3.4) ; `supplier_normalize` reste privée, `matching.rs` n'est
+    plus touché.
+  - **M3** — D-1.3 attendait de tva4b-1 une aide « publique » que sa fiche déclare `pub(crate)` (invisible de
+    `kesh-api`) et ne nomme pas ; AC-8.6 ne disait pas le mode de verrou de la lecture du compte. `LOCK IN SHARE MODE`
+    après les verrous, repli à l'étape 0 (rendre publique l'aide déjà factorisée), D-1.3.
+  - **M4** — la lecture verrouillante de `payment_entry_id` à chaque annulation d'une écriture propre n'avait aucun
+    test de plan (D-1.1 renvoyait à un T-12 qui ne le porte pas) : SQL en constante publique, T-32, M13.
+  - **M5** — `bank_account_closed_inventory.rs` (`GESTES_VERROUILLANTS_CODE`, règle « en dernière acquisition ») ne
+    connaissait pas les deux appels verrouillants neufs de `cancel_in_tx` : AC-14, T6, structure, M14.
+  - **M6** — la mutation M7 renvoyait à « un test d'ordre des verrous écrit pour elle » qui n'existait pas : T-31.
+  - **LOW** — `direction` ajoutée à la candidate, à `accepted[]` et à la vue (attendue par tva4b-6, AC-5, AC-9, AC-15) ;
+    `mark_paid_in_tx` gardé contre le brouillon (AC-1, T-10) ; état intermédiaire de l'écran avant tva4b-6 et fixtures
+    d'E2E (Dev Notes) ; absence d'écriture dans `vat_return_settlement_cancellations` (C-0-11 : « préservé », T-22) ;
+    commentaires périmés (« six genres », `invoice_id` sentinelle : T5) et doc de tête de `reconciliation_cancel.rs`
+    (T6) ; dérogation de splitting jugée (signal levé, couture 4a/4b écrite, condition d'application) ; C-4-10
+    (« référence ou montant »). Symptômes grepés sur toute la fiche : `rf_reference`/« confirmés »/« non NULL »,
+    `supplier_normalize`, `VAT_RF_CONTAINMENT_MIN_LEN`, `pub(crate)`, `T-12`, `T-30`/`T-1 à T-`, « sept ».
+  - **Signalé hors fiche** (rapport) : tva4b-3 (sa règle « seule » et « tva4b-4 ne l'emploie pas »), tva4b-1 (aide de
+    compte `pub(crate)` sans nom ni refus), tva4b-6 (`vatReturnId` plat, `gap`, annulation par `vatReturnId` : la
+    forme de cette fiche est `target { kind, id }`, `amountGap`, `vatLiability.target`).
