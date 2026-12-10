@@ -53,6 +53,14 @@ tranchées comme le dirait la conception, et le développement suit la propositi
 - **C-0-11** (orchestrateur) — Numéros de l'Epic 85 réalignés au fichier d'epic (85-1, 85-2, 85-3, 85-4a, 85-5, 85-7a ;
   commit `8cf008c06`) ; les fiches les suivent.
 
+- **C-0-12** (orchestrateur, fiches 87-4 et tva4b-3) — **Un seul calcul de l'échéance et du statut de paiement d'un
+  décompte** : celui de l'Epic TVA-4b (tva4b-3, C-0-13 de son registre : `echeance_du_paiement`,
+  `statut_du_paiement`, `kesh-core/src/accounting/vat_payment.rs`). 87-4 le réemploie dans l'échéancier et n'en écrit
+  pas de second ; si 87-4 se développe avant tva4b-3, il pose la fonction à cet endroit et sous ce nom, et tva4b-3 la
+  reprend.
+- **C-0-13** (orchestrateur) — Dérogations à la règle de splitting de 87-4 (six modules, échéancier en lecture seule) et
+  de 87-5a (à la limite) acceptées : découpages proposés par les fiches non retenus (l'epic est à la borne de dix).
+
 ## Questions produit (tranchées en attendant la réponse du mainteneur)
 
 - **Q-0-1** — Reclassement de la base pour un code sans impôt en reçu (C-0-4) : la conception ne le dit pas ; nous
