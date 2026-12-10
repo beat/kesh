@@ -21,11 +21,25 @@ centime des pièces émises**.
   5 centimes, figé sur la pièce dans `rounding_amount`), `invoice_total_ttc_rounded` (l. 136),
   `vat_breakdown_by_rate` (l. 166, récapitulatif par taux, #151). Miroir SQL : `line_ttc_sql!`,
   `INVOICE_TTC_SUBQUERY_SQL`, `INVOICE_TTC_DERIVED_JOIN_SQL`, `INVOICE_TTC_DERIVED_SQL` (`invoices.rs:240-281`),
-  tenu égal au helper par le test de parité `invoice_ttc_parity.rs`. Consommateurs (hors tests) : `kesh-api` routes
-  `credit_notes`, `invoices`, `invoice_email`, `invoice_pdf_service`, `reconciliation`, `email_test/specimen` ;
-  `kesh-db` `invoices`, `credit_notes`, `invoice_settlements_write`, `reconciliation`,
-  `reconciliation_group_candidates` ; `kesh-qrbill/src/types.rs` ; `kesh-report/src/aged_receivables.rs` ;
-  `kesh-core/src/accounting/purchase.rs` (factures fournisseur : hors périmètre, voir C-3-5).
+  tenu égal au helper par le test de parité `invoice_ttc_parity.rs` (quatre voies : helper Rust, deux formes SQL et
+  **le débit créance de `generate_invoice_journal_lines`**). Inventaire des consommateurs, relevé au `grep` (hors tests) :
+  - *Rust, calcul du total ou du récapitulatif* : `kesh-api` `routes/invoices.rs` (l. 392 total, l. 397 récapitulatif
+    `vatBreakdown`, l. 329-334 aperçu de l'arrondi d'un brouillon), `routes/credit_notes.rs` (`credit_note_total_ttc`,
+    l. 109 ; PDF, l. 355-359), `routes/invoice_pdf_service.rs` (`vat_lines_pdf` l. 69 ; `controler_la_capacite_du_pdf`
+    l. 143-144 ; QR du PDF et des rappels l. 470), `routes/invoice_email.rs` (l. 173), `routes/email_test/specimen.rs`
+    (l. 107) ; `kesh-db` `repositories/invoices.rs` (validation, l. 2323-2327 ; **écriture de vente**
+    `generate_invoice_journal_lines`, l. 1912-2000), `repositories/credit_notes.rs` (**contre-passation**
+    `credit_note_vat_by_rate`, `generate_credit_note_journal_lines`, l. 201-205), `repositories/invoice_settlements_write.rs`
+    (solde du reste, l. 732-736) ; `kesh-report/src/vat_report.rs` (TVA due par taux, l. 152 et 408, recoupée au grand
+    livre : *réconciliation TVA due*, l. 203-215) ;
+  - *SQL, via les constantes* : `line_ttc_sql!`, `INVOICE_TTC_SUBQUERY_SQL`, `INVOICE_TTC_DERIVED_JOIN_SQL`,
+    `INVOICE_TTC_DERIVED_SQL`, et, pour les avoirs, `INVOICE_CREDITED_SUBQUERY_SQL`, `credit_note_ttc_derived_sql!`,
+    `credit_note_ttc_sql!`, `INVOICE_CREDITED_DERIVED_JOIN_SQL`, `LIST_CREDIT_NOTES_SQL` (`invoice_settlements.rs`,
+    `credit_notes.rs`) ; leurs lecteurs (`amount_due*`, reconciliation, `reconciliation_group_candidates`,
+    `letterings/open_items`, `kesh-report/src/aged_receivables.rs`, listes de `invoices.rs` l. 999 et 3150) n'ont rien à
+    changer s'ils passent par elles ;
+  - *sans calcul* : `kesh-qrbill/src/types.rs` (un **commentaire**, l. 149 : à mettre à jour, aucun code) ;
+  - *hors périmètre* : `kesh-core/src/accounting/purchase.rs` (factures fournisseur, voir C-3-5 et C-3-7).
 - Décision du 2026-12-06 : le pied montre le net, la TVA par taux et le brut ; TVA **ajoutée** au net pour une ligne
   HT, **extraite** du brut pour une ligne TTC ; arrondi au centime **par taux**, puis aux 5 centimes sur le total à
   payer. L'extraction et l'arrondi des prix TTC sont à la **story 8.3 de l'Epic 88** (interface au fichier d'epic).
@@ -58,74 +72,147 @@ centime des pièces émises**.
    d'epic**, que la story 8.3 reprend telle quelle.
 2. **AC-2** — Règle `PerLine` (pièces existantes) : résultat **identique au centime** à
    `invoice_total_ttc`/`vat_breakdown_by_rate` actuels (TVA arrondie par ligne puis sommée par taux) — prouvé par un
-   test de propriété sur des lignes aléatoires (même total, même ventilation). Taux 0 : compte au net et au brut,
-   pas de ligne de TVA au récapitulatif (comportement actuel de `vat_breakdown_by_rate`).
+   test de propriété sur des lignes pseudo-aléatoires (même total, même ventilation). ⛔ **L'oracle du test n'est pas
+   le code qu'on garde** : ces fonctions sont retirées ou changées par T4, et un test qui comparerait `pied` à
+   `pied` serait vert par construction. L'oracle est une **copie figée de l'ancien calcul** (les formules de
+   `invoice_total_ttc`, `invoice_rounding` et `vat_breakdown_by_rate` telles qu'à la livraison de 85-2, recopiées dans
+   le fichier de test avec leur origine), complétée de **totaux d'or** relevés avant la livraison (AC-14). Générateur :
+   **déterministe, sans dépendance neuve** (le dépôt n'a ni `proptest` ni `rand` dans `kesh-core` ni `kesh-db` ;
+   congruentiel linéaire à graine fixe, au moins 2 000 pièces de 1 à 12 lignes, montants au centime de 0,00 à
+   100 000,00, taux de la liste suisse et 0, graine écrite au test pour rejouer un échec — C-3-6).
 3. **AC-3** — Règle `PerRate` (pièces neuves) : par taux, `net = Σ montants`, `tva = arrondi_centime(net × taux / 100)`
    (demi vers le haut, comme `line_vat_amount`), `brut = net + tva` ; `Pied.brut = Σ brut` ; `arrondi` aux 5 centimes
-   sur `Pied.brut` ; `total = brut + arrondi`. Taux triés par valeur décroissante (convention actuelle). Exemples
-   chiffrés au test (au moins un cas où `PerLine` et `PerRate` diffèrent d'un centime).
+   sur `Pied.brut` ; `total = brut + arrondi`. Exemples chiffrés au test (au moins un cas où `PerLine` et `PerRate`
+   diffèrent d'un centime).
+   **Forme de `par_taux` (les deux règles)** : une entrée **par taux distinct, taux 0 compris** (le taux est la clé,
+   `8.1` et `8.10` ne font qu'un, normalisé à deux décimales), triée par taux **décroissant** (convention actuelle) ;
+   pour le taux 0, `tva = 0` et `brut = net`. Ainsi `Pied.net = Σ par_taux.net`, `Pied.brut = Σ par_taux.brut` et chaque
+   code de ligne, même à 0 %, figure dans un `par_code`. **Le récapitulatif imprimé et `footer.vatByRate` n'affichent que
+   les taux strictement positifs** (comportement actuel de `vat_breakdown_by_rate`) : le filtre est celui du
+   consommateur, `par_taux` reste complet (C-3-8). Une ligne non chiffrée (montant 0) ne crée pas d'entrée.
 4. **AC-4** — Répartition par code (`par_code`) : deux codes au même taux (vente et option, par exemple) partagent la
-   TVA du taux. `net` par code = Σ montants du code ; `tva` par code = arrondi de `net_code × taux / 100`, puis
-   l'écart (`tva_du_taux − Σ tva_code`, au plus quelques centimes) va au code de plus grand `net` (départage par
-   `code_id` croissant, `None` en dernier) : la somme des TVA par code **égale exactement** la TVA du taux. En règle
-   `PerLine`, `tva` par code = Σ des TVA de ligne du code (aucun écart). C'est ce que 85-4a écrit au journal (une ligne
-   de TVA par code).
+   TVA du taux. `net` par code = Σ montants du code. **`PerLine`** : `tva` par code = Σ des TVA de ligne du code (aucun
+   écart). **`PerRate`** : méthode du **plus fort reste** sur les centimes — la part exacte du code est
+   `net_code × taux / 100` ; chaque code reçoit d'abord cette part **tronquée au centime**, puis les centimes qui
+   manquent pour atteindre la TVA du taux (`tva_du_taux − Σ parts tronquées`, de 0 à n−1 centimes pour n codes) vont un
+   à un aux codes de plus grand reste, départage par `code_id` croissant, `None` en dernier. La somme des TVA par code
+   **égale exactement** la TVA du taux, et **aucune part n'est négative** (garantie que « tout l'écart au code de plus
+   grand net » n'a pas : quatre codes de 0,05 à 10 % arrondis chacun à 0,01 donnent 0,04 contre 0,02 pour le taux, d'où
+   −0,01 sur le premier, que `chk_jel_*_nonneg` refuserait en 500). Un code à `net` nul ne reçoit rien. C'est ce que
+   85-4a écrit au journal (une ligne de TVA par code).
 5. **AC-5** — Une ligne `gross` : `pied` appelle `pied_des_lignes_ttc` ; jusqu'à la story 8.3, celle-ci rend
    `Err(RefusPied::TypeNonServi)`. Un pied sans ligne `gross` n'appelle pas la branche. Test qui fixe ce contrat (et
    que 8.3 réécrira).
 
 ### Le miroir SQL (kesh-db)
 
-6. **AC-6** — Les expressions SQL du TTC (`INVOICE_TTC_SUBQUERY_SQL`, `INVOICE_TTC_DERIVED_JOIN_SQL`,
-   `INVOICE_TTC_DERIVED_SQL` et leurs sœurs des avoirs si elles existent) se branchent sur `i.vat_rounding` :
-   `per_line` → forme actuelle inchangée ; `per_rate` → somme par (pièce, taux) des montants, TVA arrondie au taux,
-   puis somme, plus `rounding_amount`. Le test de parité `invoice_ttc_parity.rs` est étendu aux deux règles (cas
-   aléatoires, Rust contre SQL). Aucune projection de total ne contourne ces expressions (`grep` des `SUM(` sur
-   `invoice_lines` hors de ces constantes : inventaire clos au Dev Agent Record).
+6. **AC-6** — Les expressions SQL du TTC des **factures** (`INVOICE_TTC_SUBQUERY_SQL`, `INVOICE_TTC_DERIVED_JOIN_SQL`,
+   `INVOICE_TTC_DERIVED_SQL`) **et des avoirs** (`INVOICE_CREDITED_SUBQUERY_SQL`, `credit_note_ttc_derived_sql!`,
+   `credit_note_ttc_sql!`, donc `INVOICE_CREDITED_DERIVED_JOIN_SQL` et `LIST_CREDIT_NOTES_SQL`) se branchent sur la règle
+   de la pièce (`i.vat_rounding`, `cn.vat_rounding`) : `per_line` → forme actuelle, même résultat ; `per_rate` → somme
+   par (pièce, taux) des montants, TVA arrondie **au taux**, puis somme, plus `rounding_amount`.
+   ⚠️ **Forme** : les tables dérivées (`lt`, `cl_ttc`) agrègent `invoice_lines` / `credit_note_lines` **sans voir l'alias
+   `i` ou `cn`** ; elles joignent donc l'en-tête pour lire la règle (ou portent les deux sommes — par ligne et par taux
+   — et laissent l'expression extérieure choisir). La forme retenue s'écrit au Dev Agent Record, avec l'`EXPLAIN` d'une
+   liste de factures et de la balance âgée avant/après (aucune lecture entière neuve de `invoice_lines`). Une macro
+   commune (comme `line_ttc_sql!`) évite d'écrire le calcul par taux à six endroits (DRY). Le test de parité
+   `invoice_ttc_parity.rs` (et `invoice_amount_due_parity.rs`) est étendu aux deux règles (cas pseudo-aléatoires du
+   même générateur qu'AC-2, Rust contre SQL), **avoirs compris**. Aucune projection de total ne contourne ces
+   expressions (`grep` des `SUM(` sur `invoice_lines` et `credit_note_lines` hors de ces constantes : inventaire clos
+   au Dev Agent Record).
 7. **AC-7** — Lignes `gross` en SQL : aucune n'existe tant que 8.3 n'est pas livrée (refus en amont) ; l'expression
-   les traite comme `net` et un `debug_assert`/test documente que 8.3 doit étendre le miroir. Écrit à l'interface.
+   les traite comme `net`. Un `debug_assert` n'a pas de sens dans du SQL : le contrat se tient par (a) le commentaire
+   des constantes, qui nomme la story 8.3 comme celle qui étend le miroir, (b) le test de `pied` qui fixe le refus
+   (AC-5) et (c) l'interface au fichier d'epic. Écrit à l'interface.
 
 ### Les consommateurs
 
-8. **AC-8** — Tous les consommateurs listés au Contexte (hors `purchase.rs`) passent par `pied` (ou par le miroir SQL)
-   avec la règle de la pièce : PDF et QR (`kesh-qrbill/src/types.rs`, `invoice_pdf_service.rs` : le montant de la QR
-   est `Pied.total`), e-mail (`{amount}`), reste dû, balance âgée, rapprochement, solde du reste
-   (`write_off_vat_shares` : prorata calculé sur le pied), validation (`validate_invoice` : `rounding_amount` calculé
-   depuis `Pied.brut` en `ArrondiPied::Calcule`). Les anciens helpers sont retirés ou deviennent des appels de `pied`
-   (DRY : une seule définition). **Aucun montant d'une pièce `per_line` ne change** : la suite existante reste verte
-   sans modification de ses attentes (sauf les tests qui fixent les helpers retirés, réécrits sur `pied`).
-9. **AC-9** — **Choix de la règle à la création** : toute facture créée après la livraison (brouillon `POST`,
-   duplication, conversion, création par l'API) reçoit `vat_rounding = 'per_rate'` ; un brouillon existant (créé
-   avant, `per_line`) le garde jusqu'à sa validation (C-3-2) ; un avoir prend la règle de sa facture (85-5 l'écrit,
-   cette story fournit la règle). Site unique de choix (constante `VatRounding::POUR_UNE_PIECE_NEUVE`), inventaire
-   des sites de création au Dev Agent Record.
+8. **AC-8** — Tous les consommateurs *Rust* du Contexte (hors `purchase.rs`) passent par `pied` avec la règle de la
+   pièce, les consommateurs SQL par le miroir d'AC-6 : PDF et QR (`invoice_pdf_service.rs` : le montant de la QR est
+   `Pied.total` ; le récapitulatif du PDF vient de `par_taux` filtré aux taux > 0 ; `controler_la_capacite_du_pdf`
+   calcule le pied tel que la validation le figera ; `kesh-qrbill/src/types.rs` : commentaire mis à jour), e-mail
+   (`{amount}`), détail et aperçu d'un brouillon (`with_rounding_preview`), avoir (`credit_note_total_ttc`, PDF), solde
+   du reste (`write_off_vat_shares` : prorata calculé sur le pied, par taux ; la ventilation par code est 85-5),
+   validation (`validate_invoice` : `rounding_amount` calculé depuis `Pied.brut` en `ArrondiPied::Calcule`, montant
+   minimum comparé à `Pied.total`). **Anciens helpers** : `invoice_total_ttc_rounded` et `vat_breakdown_by_rate` sont
+   retirés ; `invoice_rounding` devient privé à `pied` ; `invoice_total_ttc` reste, **réservé au calcul par ligne des
+   factures fournisseur** (`purchase.rs`, C-3-7) et renommé en conséquence (une seule définition du total des
+   *documents clients*). **Aucun montant d'une pièce `per_line` ne change** : la suite existante reste verte sans
+   modification de ses attentes (sauf les tests qui fixent les helpers retirés, réécrits sur `pied`).
+9. **AC-9** — **Choix de la règle à la création** : toute facture créée après la livraison reçoit
+   `vat_rounding = 'per_rate'` ; un brouillon existant (créé avant, `per_line`) le garde jusqu'à sa validation et
+   au-delà, y compris après un retour en brouillon (C-3-2) ; un avoir prend la règle de sa facture (la **copie** est
+   posée par 85-2 dans `create_credit_note`, les lectures par cette story ; 85-5 en bâtit les tests de diminution).
+   **Site unique de choix** : la constante `VatRounding::POUR_UNE_PIECE_NEUVE` (kesh-core), lue **dans
+   `invoices::create`** (`invoices.rs:777`, `INSERT` l. 843), qui reste l'**unique** chemin d'`INSERT INTO invoices` de
+   production — relevé au `grep` : aucune duplication ni conversion de facture n'existe dans le code (une création
+   future — factures récurrentes, import de ventes par l'API — appelle `invoices::create` et reçoit la règle sans rien
+   écrire). Appelants à inventorier au Dev Agent Record : la route `POST /api/v1/invoices` (`routes/invoices.rs:898`),
+   `kesh-seed` (`pieges.rs:571`), les tests de `backup.rs` (l. 2626) ; les fixtures qui attendent un total existant se
+   figent en `per_line` **explicitement** (champ de `NewInvoice`), non par le défaut. Aucune route ne modifie
+   `vat_rounding` d'une pièce existante (`PUT` d'un brouillon compris) : test. L'audit de la création et de la
+   validation porte `vatRounding` (instantané des champs, 85-2).
 10. **AC-10** — Exposition en lecture : `footer` sur `GET /api/v1/invoices/{id}` et `GET /api/v1/credit-notes/{id}`
     (`net`, `vatByRate: [{rate, net, vat, gross}]`, `gross`, `rounding`, `total`, `vatRounding`) ; brouillon :
     arrondi calculé, pièce émise : arrondi figé. `docs/api-external.md` mis à jour (champ neuf, règle par pièce).
-    Les totaux existants des réponses (`totalTtc`…) restent, égaux à `footer.total`.
+    Les totaux existants des réponses (`totalTtc`…) restent, égaux à `footer.total` ; le champ `vatBreakdown` (#151) reste
+    aussi, **calculé depuis la même source** (`par_taux` filtré aux taux > 0), jamais par un second calcul. Aucune
+    route neuve : RBAC et société inchangés (test : `footer` d'une pièce d'une autre société, 404 comme aujourd'hui).
 
-### Tests prescrits (AC-11)
+### Les écritures et les rapports
 
+11. **AC-11** — **Écriture de vente et contre-passation.** `generate_invoice_journal_lines` et le générateur de
+    l'avoir (`credit_note_vat_by_rate`, `credit_note_emits_vat`, `generate_credit_note_journal_lines`) prennent la TVA
+    **par taux du pied** (`par_taux`, règle de la pièce), non plus `Σ line_vat_amount` : le débit créance vaut
+    `Pied.brut` et chaque ligne de TVA la TVA du taux, de sorte que l'écriture **s'équilibre et reste égale au pied**
+    pour les deux règles. La forme de l'écriture (une ligne de TVA par taux, ordre des taux, produits par compte, ligne
+    d'arrondi en dernier) **ne change pas** : c'est l'écriture des années non servies (C-0-4) et des pièces non codées,
+    que 85-4a laisse telle quelle, et celle de **tous** les documents entre 85-3 et 85-4a. Pour une pièce `per_line`,
+    l'écriture est identique (test sur les totaux d'or). Le test de parité d'`invoice_ttc_parity.rs` garde sa quatrième
+    voie (débit créance) sur les deux règles. 85-4a remplace la forme pour les années servies et lit `par_code` ; 85-3
+    n'écrit aucune ligne codée.
+12. **AC-12** — **Rapport de TVA existant** (`kesh-report/src/vat_report.rs`, route `/api/v1/reports/vat` toujours
+    servie) : la TVA due dérivée des lignes de facture se calcule **par pièce, avec sa règle**, puis s'agrège par taux ;
+    sans cela, la *réconciliation TVA due* (l. 203-215, « delta == 0 par construction ») annoncerait un faux écart de
+    quelques centimes sur toute pièce `per_rate`. Test : une pièce `per_rate` et une `per_line` dans la période,
+    `reconciliation_delta == 0`.
+13. **AC-13** — **Avoir** : `credit_notes.vat_rounding` (copié de la facture par 85-2) est lu par le total de l'avoir
+    (Rust et SQL) ; un avoir total d'une facture `per_rate` éteint exactement son total (reste dû nul), test E2E et de
+    parité.
+
+### Tests prescrits (AC-14)
+
+- **Totaux d'or** : une fixture peuplée **avant** la livraison (factures `per_line` validées, payées, avec avoir,
+  arrondi à 5 centimes, deux taux, ligne à 0 %) dont les totaux, restes dus, QR et écritures sont relevés puis
+  rejoués après : aucun écart (AC-2, AC-8, AC-11).
 - **Table de vecteurs commune** : `crates/kesh-core/tests/fixtures/pied-vecteurs.json` (lignes, règle, arrondi →
   pied attendu), lue par un test Rust de `pied` et, dans 85-4b, par le test Vitest du miroir frontal ; au moins
-  vingt cas (deux règles, plusieurs taux, deux codes au même taux, taux 0, arrondi à 5 centimes positif et négatif).
-- Propriété `per_line_identique_a_l_ancien_calcul` (AC-2), cas `per_rate` chiffrés (AC-3), répartition par code
+  vingt cas (deux règles, plusieurs taux, deux codes au même taux, quatre codes au même taux (le cas du reste négatif
+  de l'écart donné à un seul code), taux 0, arrondi à 5 centimes positif et négatif).
+- Propriété `per_line_identique_a_l_ancien_calcul` (AC-2, oracle figé), cas `per_rate` chiffrés (AC-3), répartition par code
   (AC-4 : somme exacte, départage), branche `gross` refusée (AC-5).
-- Parité SQL deux règles (AC-6) ; total d'une facture `per_line` existante inchangé après livraison (fixture
-  peuplée avant).
+- Parité SQL deux règles, factures **et avoirs** (AC-6) ; écriture de vente et de contre-passation équilibrées et
+  égales au pied (AC-11) ; réconciliation TVA due à zéro (AC-12) ; total d'une facture `per_line` existante inchangé
+  après livraison (totaux d'or).
 - E2E : une facture neuve à deux lignes au même taux dont l'arrondi par taux diffère de l'arrondi par ligne —
   `footer`, QR, reste dû et balance âgée égaux.
 - **Mutations** : (M1) arrondir par ligne en `per_rate` → les cas chiffrés rougissent ; (M2) arrondir par taux en
   `per_line` → la propriété AC-2 rougit ; (M3) oublier la règle dans le miroir SQL → la parité rougit ; (M4) donner
-  l'écart de répartition au plus petit code → test de départage rouge.
+  l'écart de répartition à un seul code → tests de départage et de non-négativité rouges ; (M5) laisser
+  `generate_invoice_journal_lines` sur `Σ line_vat_amount` → parité à quatre voies et équilibre rouges.
 
 ## Tâches
 
-- [ ] T1 — Tests d'abord (AC-11).
+- [ ] T0 — Relever les totaux d'or (AC-14) **avant** tout changement de code.
+- [ ] T1 — Tests d'abord (AC-14).
 - [ ] T2 — `pied.rs`, types, branche `gross` déclarée.
-- [ ] T3 — Miroir SQL et parité.
-- [ ] T4 — Consommateurs, retrait des anciens helpers, choix de la règle à la création.
-- [ ] T5 — `footer` en lecture, `docs/api-external.md`.
+- [ ] T3 — Miroir SQL (factures et avoirs) et parité.
+- [ ] T4 — Consommateurs Rust, générateurs d'écritures (AC-11), rapport de TVA (AC-12), retrait des anciens helpers,
+  choix de la règle à la création.
+- [ ] T5 — `footer` en lecture, `docs/api-external.md`, manuel FR (`.tex`, jamais le PDF : une phrase au chapitre de
+  la facturation — la TVA d'une pièce neuve s'arrondit par taux, celle d'une pièce existante ne change pas).
+- [ ] T6 — Dev Agent Record : signature retenue (reportée à l'interface du fichier d'epic), inventaires clos
+  (consommateurs, `SUM(`, sites de création), forme SQL retenue, `EXPLAIN`.
 
 ## Dépendances
 
@@ -138,9 +225,14 @@ centime des pièces émises**.
 
 ## Dev Notes
 
-- Modules : `kesh-core` (pied), `kesh-db` (miroir SQL, validation, avoir, solde, rapprochement), `kesh-api` (routes
-  consommatrices, `footer`), `kesh-qrbill` (types), `kesh-report` (balance âgée). **Cinq modules** : la dérogation
-  ci-dessous s'applique.
+- Modules : `kesh-core` (pied), `kesh-db` (miroir SQL, validation, générateurs d'écritures, avoir, solde,
+  rapprochement), `kesh-api` (routes consommatrices, `footer`), `kesh-qrbill` (un commentaire), `kesh-report`
+  (balance âgée par les constantes, rapport de TVA). **Cinq modules** : la dérogation ci-dessous s'applique.
+- Aucun contrôle visible neuf : pas de capture d'écran (le pied à l'écran est 85-4b, le PDF 85-6). Pas de migration.
+  Le calcul du total n'ajoute aucune route : RBAC et société inchangés.
+- L'arrondi aux 5 centimes est un arrondi **commercial** du total à payer (écart porté au compte d'arrondi, existant) :
+  il n'entre pas dans la TVA, qui reste celle des taux (art. 26 LTVA : taux et montant de l'impôt par taux, montrés
+  au pied). L'arrondi de la TVA au centime par taux est celui de la décision du 2026-12-06.
 - Le module `vat.rs` porte l'interdit DC7 : le doc-comment est réécrit (« par ligne pour `per_line` ; par taux pour
   `per_rate`, décision du 2026-12-06 ») ; ne jamais laisser une affirmation contraire au code.
 
@@ -152,15 +244,26 @@ QR divergeraient. Risque accepté ; la revue de code relit chaque consommateur c
 
 ## Choix autonomes et questions produit
 
-- **C-3-1** — Écart de répartition par code au code de plus grand net (AC-4) : déterministe, minimal, et la TVA du
-  taux (celle du pied, légale) reste exacte. Alternative : la plus grande partie fractionnaire (même effet, plus
-  complexe).
-- **C-3-2** — Un brouillon existant (`per_line`) garde sa règle à la validation : la changer à la validation ferait
-  bouger le total que l'utilisateur a vu ; une duplication crée une pièce neuve (`per_rate`).
+- **C-3-1** — Répartition par code au **plus fort reste** (AC-4) : déterministe, la TVA du taux (celle du pied,
+  légale) reste exacte, aucune part n'est négative. *Révisé à la validation P1* : le premier choix — tout l'écart au
+  code de plus grand net — pouvait rendre une part négative (quatre petits codes au même taux), donc une ligne de TVA
+  refusée par la base. Réversible tant qu'aucune écriture codée (85-4a) n'est livrée.
+- **C-3-2** — Un brouillon existant (`per_line`) garde sa règle à la validation, et après un retour en brouillon d'une
+  pièce validée : la changer ferait bouger le total que l'utilisateur a vu ou celui d'une pièce émise ; toute création
+  neuve (`invoices::create`) est `per_rate`. Aucune duplication de facture n'existe aujourd'hui.
 - **C-3-3** — La règle s'expose (`vatRounding`) pour que les intégrations sachent recalculer.
 - **C-3-4** — Arrondi « demi vers le haut » (`MidpointAwayFromZero`), comme `line_vat_amount` et `ROUND` de MariaDB.
 - **C-3-5** — Les factures fournisseur ne passent pas par ce pied : leur TVA est **facturée** et saisie (85-7a), pas
   calculée par Kesh ; `purchase_invoice_totals` reste leur définition.
+- **C-3-6** — Générateur pseudo-aléatoire déterministe écrit dans les tests (congruentiel linéaire, graine fixe
+  affichée à l'échec), plutôt qu'une dépendance de test (`proptest`) : aucune n'existe dans les crates concernés, et une
+  dépendance neuve se discute à part. Réversible (le test change de source de cas, pas d'assertion).
+- **C-3-7** — `invoice_total_ttc` n'est pas retiré : `purchase.rs` s'en sert et sa règle (par ligne) est celle des
+  factures fournisseur (C-3-5). Il est renommé pour dire ce qu'il est et son doc-comment cesse de se dire « LA
+  définition du montant dû ». Alternative écartée : recopier trois lignes dans `purchase.rs` (deux définitions du même
+  calcul).
+- **C-3-8** — Les consommateurs qui n'affichent que les taux positifs (`footer.vatByRate`, PDF) filtrent eux-mêmes ;
+  `par_taux` reste complet, taux 0 compris (AC-3), pour que 85-4a et 85-5 trouvent chaque code.
 
 ## Notes de version
 
@@ -171,3 +274,12 @@ QR divergeraient. Risque accepté ; la revue de code relit chaque consommateur c
 ## Change Log
 
 - 2026-12-10 — Fiche créée (orchestrateur de l'epic, au kickoff). Statut `drafted`.
+- 2026-12-10 — Validation P1 : 0 CRITICAL, 1 HIGH, 6 MEDIUM, 6 LOW avant remédiation ; passe complète, modèle A.
+  Remédié dans la fiche : écriture de vente et contre-passation portées au pied (AC-11, neuf) ; rapport de TVA
+  existant (AC-12) ; avoir (AC-13) ; inventaire des consommateurs relevé au `grep` (Contexte, AC-8) et des sites de
+  création (AC-9 : `invoices::create` seul) ; anciens helpers (`invoice_total_ttc` gardé pour les fournisseurs, C-3-7) ;
+  forme du miroir SQL des factures et des avoirs (AC-6) ; forme de `par_taux` (taux 0, AC-3, C-3-8) ; répartition par
+  code au plus fort reste (AC-4, C-3-1 révisé) ; oracle figé et générateur sans dépendance (AC-2, C-3-6) ; totaux d'or
+  (AC-14) ; LOW : AC-7, `vatBreakdown` conservé, immutabilité de `vat_rounding`, commentaire de `kesh-qrbill`, audit,
+  droit et manuel (Dev Notes, T5). Les AC-1 à AC-10 gardent leur numéro (85-2 cite l'AC-9) ; l'ex-AC-11 devient
+  l'AC-14. Statut `drafted` (un HIGH et des MEDIUM : une passe de plus est requise).
