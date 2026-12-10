@@ -145,7 +145,7 @@ La story 8.3 est préparée à part ; ni l'une ni l'autre ne duplique ce que por
 |---|---|
 | les colonnes `price_type` (article, ligne de facture, ligne d'avoir), `vat_rounding` (facture, avoir) et `default_product_price_type`, avec toutes leurs valeurs (aucune migration en 8.3) | le **calcul de la base depuis le TTC** : TVA extraite par taux (brut × taux ÷ (100 + taux)) et sa répartition sur les bases par (compte, code), avec son arrondi |
 | le type copié de l'article sur la ligne, et gardé par la ligne | l'acceptation de `gross` : levée du refus `PRICE_TYPE_NOT_SERVED`, sélecteur du type montré |
-| la fonction pure du pied (`kesh-core`), sa signature, ses types et la branche `net` ; la branche `gross` est une fonction déclarée, appelée par le pied, que 8.3 implémente ; chaque ligne porte son compte (`compte_id`) et les résultats des deux branches se fusionnent par taux | l'affichage HT ou TTC à l'écran et sur les factures (réglage de la société, plan point 13, seconde moitié ; colonne `price_display` posée par 85-2) |
+| la fonction pure du pied (`kesh-core`), sa signature, ses types et la branche `net` ; la branche `gross` est une fonction déclarée, appelée par le pied, que 8.3 implémente ; chaque ligne porte son compte (`compte_id`) ; la branche TTC reçoit la règle d'arrondi (`pied_des_lignes_ttc(lignes, regle)`) ; dans un même taux, les sous-groupes HT et TTC sont arrondis chacun au centime puis additionnés ; répartition au plus fort reste générique `repartir_au_plus_fort_reste` (85-3 AC-4), réemployée par 8.3 et 86-4a | l'affichage HT ou TTC à l'écran et sur les factures (réglage de la société, plan point 13, seconde moitié ; colonne `price_display` posée par 85-2) |
 | la règle d'arrondi `per_rate` des pièces neuves (centime par taux, puis 5 centimes), la règle `per_line` des pièces existantes, le miroir SQL des totaux, et les écritures — codées ou non — dont la créance égale le brut du pied | les avoirs d'une ligne TTC (reprise du type par la diminution, déjà portée par 85-5) |
 | le refus `400 PRICE_TYPE_NOT_SERVED` tant que 8.3 n'est pas livrée | — |
 
@@ -215,7 +215,7 @@ factures fournisseur.
 | `crates/kesh-db/src/repositories/{products,contacts,company_invoice_settings}.rs`, `routes/products.rs`, `routes/contacts.rs` | 85-2, 85-4a | **Epic 70 du mainteneur** (prix datés, `product_type`, `product_prices`) ; 89-7 (#1854, taux d'un article inactif) ; Epic 99 (listes et contacts) ; 101-6 |
 | `crates/kesh-db/src/repositories/{supplier_invoices,imported_supplier_invoices}.rs`, `routes/supplier_invoices.rs`, `routes/imported_supplier_invoices.rs`, `kesh-core/src/accounting/purchase.rs` | 85-2, 85-7a | 87 ; 101-6 |
 | `crates/kesh-core/src/accounting/vat.rs` (pied, ventilation des soldes), `vat_lines.rs` | 85-3, 85-4a, 85-5 | 88 (8.3) |
-| `crates/kesh-report/src/vat_report.rs` (réconciliation de la TVA due), `aged_receivables.rs` ; générateurs d'écriture de `invoices.rs` et `credit_notes.rs` | 85-3 | 83 |
+| `crates/kesh-report/src/aged_receivables.rs` (`vat_report.rs` retiré par la story 83-6) ; générateurs d'écriture de `invoices.rs` et `credit_notes.rs` | 85-3 | 83 |
 | `crates/kesh-qrbill/src/pdf.rs`, `routes/invoice_pdf*.rs`, `issued_invoice_pdf.rs` | 85-6 | 49 (types de lignes) ; #957 |
 | `crates/kesh-api/src/errors.rs`, `audit_labels.rs`, `docs/api-external.md` | toutes | 84, 86, 101 |
 | `crates/kesh-db/src/backup.rs` (colonnes, aucune table neuve) | 85-2 | 84 ; 101-5 (#1964) |
