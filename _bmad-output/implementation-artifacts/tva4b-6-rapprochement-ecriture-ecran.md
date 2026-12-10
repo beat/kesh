@@ -1,6 +1,6 @@
 # Story tva4b-6 : Le rapprochement et l'écriture de décompte à l'écran
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic TVA-4b « Comptabiliser et payer le décompte de TVA » (numéro d'epic à attribuer, clés provisoires `tva4b-…`),
 story « Comptabiliser et payer » (TVA-4.3) de la conception, refs #397. Fiche écrite le 2026-12-10 en mode non
@@ -78,8 +78,8 @@ avec, pour une valeur inconnue, des phrases **neutres** qui ne nomment jamais un
 1. **AC-1 — La ligne proposée.** Une proposition dont `candidates[0].candidateType === 'vat_liability'` s'affiche dans
    la colonne *Proposition* avec : un badge « TVA » (couleur propre, **violette** — les badges existants sont la règle,
    bleu, et la facture fournisseur, ambre ; la facture client n'en porte pas —, contraste AA contrôlé par axe dans
-   l'E2E) ; le libellé **« Paiement du décompte TVA {cible} »** pour `direction = payment`, **« Remboursement du décompte
-   TVA {cible} »** pour `refund`, où `{cible}` vient de **`vatLiabilityTargetLabel(vatLiability)`**, **posée par cette
+   l'E2E) ; le libellé **« Paiement du décompte TVA { $cible } »** pour `direction = payment`, **« Remboursement du décompte
+   TVA { $cible } »** pour `refund`, où `{ $cible }` vient de **`vatLiabilityTargetLabel(vatLiability)`**, **posée par cette
    story** (C-0-16 du registre) dans le module neuf **`reconciliation/vat-liability-label.ts`** (le nom et le fichier que
    l'Epic 87, 87-5b AC-6, attend ; 87 y **ajoute** le cas `vat_instalment`, sans la recréer). Elle reçoit le type
    structurel minimal `{ target: { kind, id }, vatReturn?: VatReturnRef | null }`, que portent la candidate, la vue
@@ -117,7 +117,7 @@ avec, pour une valeur inconnue, des phrases **neutres** qui ne nomment jamais un
    Les gardes existantes s'appliquent telles quelles : la garde « déjà comptabilisée » (`AlreadyBookedConfirmDialog`),
    le refus d'un versement de prestataire, la case grisée d'une ligne sans candidate.
 4. **AC-4 — Le bilan de l'acceptation.** Un élément de `accepted[]` qui porte `vatLiability` ajoute au bilan, sous le
-   compteur, une ligne par paiement accepté : « Décompte TVA {cible} : paiement rapproché. » (ou « remboursement
+   compteur, une ligne par paiement accepté : « Décompte TVA { $cible } : paiement rapproché. » (ou « remboursement
    rapproché »), avec, si `amountGap` est non nul, « — écart de { $gap } laissé au compte de décompte ». **La période
    n'est pas dans `accepted[]`** : la ligne la lit de la candidate qui a servi au corps (`proposals`, retrouvée par
    `bankTransactionId`, **relevée avant** la relecture `load()` du lot, comme `failedTx` relève les transactions) ; à
@@ -141,7 +141,9 @@ avec, pour une valeur inconnue, des phrases **neutres** qui ne nomment jamais un
    fichier) — `error-vat-return-not-filed` (84-6a, relevé par tva4b-1) et `error-vat-settlement-account-missing`
    (tva4b-1), relues à T0. Les deux codes **communs à toute cible** (`VAT_LIABILITY_NO_LONGER_MATCHES`,
    `VAT_SETTLEMENT_ACCOUNT_MISSING`) ne nomment pas « décompte » : la cible de `details.target` est dite par
-   `vatLiabilityTargetLabel` quand `details` la porte (sans `vatReturn` : « n° { $id } »), sinon « la dette de TVA » ;
+   `vatLiabilityTargetLabel` quand `details` la porte, sinon « la dette de TVA » ; leurs phrases sont choisies par le même `switch`
+   que les autres (C-6-14) : pour `vat_return`, la variante « du décompte TVA { $cible } » (`details` ne porte pas `vatReturn` :
+   la cible vaut alors « n° { $id } », soit « du décompte TVA n° 12 »), pour toute autre valeur de `kind` la variante neutre « la dette de TVA », sans « décompte » ;
    les cinq autres (`VAT_RETURN_*`, `VAT_PAYMENT_NOT_CONFIRMED`) sont propres au décompte et le nomment. Les refus de `reconciliation.rs` que la proposition partage
    (`RECONCILIATION_TRANSACTION_NOT_DEBIT`, `…_NOT_CREDIT`, `PERIOD_LOCKED`…) ont déjà leurs libellés. Un code inconnu
    garde le repli actuel (code brut).
@@ -271,7 +273,7 @@ avec, pour une valeur inconnue, des phrases **neutres** qui ne nomment jamais un
 16. **AC-16 — Manuel FR.** `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex` : un paragraphe
     « Le paiement d'un décompte de TVA » (`\label{sec:matching-tva}`) dans *Algorithme de matching* — ce qui est
     proposé (référence RF confirmée, montant, sens), la proposition au montant seul, l'écart signalé, l'acceptation, ce que
-    fait l'annulation ; renvois vers `\ref{sec:depot-tva}` et `\ref{sec:decompte-tva-payer}` (tva4b-5). Une phrase dans
+    fait l'annulation ; renvois vers `\ref{sec:depot-tva}` et `\ref{sec:decompte-tva-payer}` (tva4b-5). Un taux cité en exemple s'écrit « 8,1 % » (décision du mainteneur du 2026-12-10) ; aucun formulaire n'est décrit (C-0-18). Une phrase dans
     *Annuler un rapprochement* (`\label{sec:annuler-rapprochement}`). `rapports-comptables.tex`, *Concordance*
     (`sec:decompte-tva-concordance`) : l'écart « écriture de décompte d'une autre période », sa cause (date choisie hors de
     la période, C-0-8) et son remède, et le bloc des écritures de décompte écartées. `ecritures-comptables.tex` :
@@ -387,7 +389,7 @@ avec, pour une valeur inconnue, des phrases **neutres** qui ne nomment jamais un
   *Accepter* grisé (aucun `throw` de lot) ; (i) `target.kind` inconnu (avec `vatReturn: null`) → ligne, écart et bilan
   aux phrases neutres : **aucune** ne contient « décompte ».
 - `failed-proposal-label.test.ts` : chacun des sept codes, avec et sans `details` ; les deux codes communs avec un
-  `details.target` de `kind` inconnu → aucun « décompte » ; décompte des codes recompté.
+  `details.target` de `kind` `vat_return` → « du décompte TVA n° { $id } », de `kind` inconnu → aucun « décompte » ; décompte des codes recompté.
 - `vat-liability-label.test.ts` : `vatLiabilityTargetLabel` (décompte = `vatReturnRefLabel` exactement ; `vatReturn`
   nul → « n° id » ; `kind` inconnu → « la dette de TVA ») ; la fonction de phrases rend la variante décompte et la variante neutre.
 - `CancelReconciliationDialog.test.ts` : `kind = 'vat_liability'` → phrase paiement / remboursement, sans `vatText` ;
@@ -798,3 +800,21 @@ Fichiers neufs : `frontend/tests/e2e/reconciliation-vat-liability.spec.ts`,
   - **Grep des valeurs** : `\$period`, `neufs`, `périodicité absente`, `année / n`, `à faire reprendre`, `kind` inconnu
     « brut », `periodicity?`, `vatReturn: { year, period` (tous les sites) ; restes légitimes : « année / n » dans
     Change Log des passes passées (inchangé), `vatAnnualPeriodLabel` (repli du helper, `vat-annual.ts:59`).
+- 2026-12-10 — **Validation P4** (passe ciblée (P4), modèle B), braquée sur la remédiation de la P3 (`fb93d5cc8`) :
+  `periodicity` (tva4b-4 C-4-18, AC-5 et AC-15 de sa fiche, valeurs `monthly`/`quarterly`/`half_yearly`/`yearly` égales
+  aux clés de `VAT_FORM_PERIOD_LABELS`, `vat-form-labels.ts:78-82`, et signature de `vatAnnualPeriodLabel`,
+  `vat-annual.ts:59`), les sept codes (absents de `failed-proposal-label.ts` : neufs pour la table), le libellé d'un
+  `kind` inconnu (AC-1, test), `{ $cible }` (AC-6, toast), `{:else}` `ReconciliationProposals.svelte:938` ; reprises
+  croisées de la fiche relues une à une. Les remédiations de la P3 sont justes au code et cohérentes avec tva4b-4 ;
+  **aucune n'a introduit de MEDIUM**. **Décompte avant remédiation : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW**, tous
+  remédiés dans cette entrée (LOW de rédaction, hors recyclage grave : L1 prolonge la remédiation L3 de la P3).
+  - **LOW** — (L1) `{cible}` (AC-1, AC-4) et `{ $cible }` (AC-6) : deux graphies de la même variable, la P3 n'ayant
+    unifié qu'AC-6 → `{ $cible }` partout. (L2) refus communs (AC-5) : pour `details.target.kind = vat_return` la
+    phrase n'était pas écrite (la cible seule rendait « n° { $id } », sans nom) → variante « du décompte TVA
+    { $cible } » choisie par le même `switch` (C-6-14), neutre sinon ; test ajouté. (L3) reprise croisée « 8,1 % et
+    règle d'interface dans les textes de manuel » non appliquée à AC-16 → phrase ajoutée.
+  - **Reprises croisées** : toutes vérifiées appliquées ou appliquées ici (voir L3) ; restent hors de la fiche celles du
+    rapport (§ *À reprendre ailleurs*).
+  - **Splitting** : pas de signal (0 MEDIUM) ; la recommandation 6a/6b reste écrite.
+  - **Grep des valeurs** : `{cible}`, `\$period`, `periodicity`, `n° { $id }`, `8,1`, `la dette de TVA` ; restes
+    légitimes : « année / n » aux Change Log des passes passées.
