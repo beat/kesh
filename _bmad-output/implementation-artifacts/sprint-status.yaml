@@ -1657,14 +1657,16 @@ development_status:
   # fichier epic-86-tdfn-taux-forfaitaires.md ; branche epic/tva-6-tdfn, partie de epic/tva-4-depots (75f6a73c5) ;
   # préparation seule (fiches et validations), développement après les Epics 84 et 85 ; solde plafonné à 3 issues.
   epic-86: backlog  # 2026-12-10 kickoff ; dix stories, solde compris
-  86-1-activites-taux-nets-serveur: backlog
+  86-1-activites-taux-nets-serveur: split  # C-0-16 : en 86-1a et 86-1b
+  86-1a-activites-taux-nets-domaine: backlog
+  86-1b-activites-taux-nets-routes: backlog
   86-2-activites-taux-nets-ecran: backlog
   86-3-saisie-tdfn-parts-activites: backlog
   86-4-documents-tdfn: backlog  # dépend de l Epic 85
   86-5a-formulaire-tdfn-serveur: backlog
   86-5b-formulaire-tdfn-ecran: backlog
   86-6-taux-forfaitaires: backlog
-  86-7-ecriture-decompte-tdfn: backlog  # dépend de l epic « Comptabiliser et payer » (C-0-4)
+  86-7-ecriture-decompte-tdfn: moved  # C-0-16 : vers l epic « Comptabiliser et payer » (epic/tva-4b-comptabiliser)
   86-8-transitions-methode: backlog
   86-9-solde: backlog
   epic-86-retrospective: optional

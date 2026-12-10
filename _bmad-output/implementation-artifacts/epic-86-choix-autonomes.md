@@ -91,6 +91,13 @@ en attendant celle du mainteneur.
   l'epic (86-7, qui peut passer à l'epic « Comptabiliser et payer », C-0-4) pour rester dans la borne. Le motif de la
   dérogation, dans chaque fiche, est ce choix et non un argument sur les modules.
 
+- **C-0-16** (orchestrateur, application de C-0-15 après la validation P2 ciblée de 86-1, deux défauts recyclés) —
+  **86-1 se découpe** en 86-1a (droit, règles, migration, dépôts, sauvegarde) et 86-1b (routes, proposition et
+  confirmation des codes, audit, `docs/api-external.md`), sur la coupe que la fiche écrivait. Pour tenir la borne de
+  dix stories, **86-7 sort de l'epic** vers l'epic « Comptabiliser et payer » (`epic/tva-4b-comptabiliser`, C-0-4,
+  C-0-12) : sa fiche reste sur la branche au statut `moved`, à reprendre par cet epic, qui couvre alors toutes les
+  méthodes. Stories de l'epic : 86-1a, 86-1b, 86-2, 86-3, 86-4, 86-5a, 86-5b, 86-6, 86-8, 86-9 (dix).
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Les **codes d'activité** au formulaire et sur la facture : le taux légal affiché vient de la
