@@ -248,9 +248,12 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
    **Écriture des taux** (décision du mainteneur du 2026-12-10, C-4a-23) : les `details` des avertissements portent
    les taux **en nombres décimaux** (`sent`, `applied`, `codeRate`), jamais en texte ; tout **message** de cette story
    qui cite un taux (refus, libellé d'audit) le passe par **une seule fonction côté serveur**, posée ici :
-   `kesh_i18n::formatting::format_vat_rate(rate: &Decimal, locale: Locale) -> String` (à côté de `format_money`,
-   réexportée par `lib.rs` ; `Locale` de `kesh-i18n`). Elle rend en français `8,1 %` (virgule, U+00A0 avant `%`,
-   zéros de fin retirés : `8 %`, `0 %`, `2,6 %`), dans les trois autres locales la forme d'avant la v0.26.0 — **la même
+   `kesh_core::accounting::vat_lines::format_vat_rate(rate: &Decimal, langue: LangueTaux) -> String` (fonction pure de
+   `kesh-core`, non `kesh-i18n` : `kesh-qrbill`, qui rend le PDF, ne dépend que de `kesh-core` et n'a aucune dépendance
+   directe sur `kesh-i18n` — `crates/kesh-qrbill/src/types.rs:231` ; l'enum `LangueTaux { Fr, De, It, En }` est dans le
+   même module, l'appelant serveur le remplit depuis son `Locale`, Q-4a-p7-1). Elle rend en français `8,1 %` (virgule,
+   U+00A0 avant `%`, zéros de fin retirés : `8 %`, `0 %`, `2,6 %`), dans les trois autres langues `8.1%` (sans espace,
+   zéros de fin retirés : `8%`, `0%`, `2.6%`, Q-4b-2 de 85-4b) — **la même
    table de cas que le formateur d'écran `formatVatRate(d, locale)` de 85-4b (AC-18)**, relue au code à l'étape 0
    (`git show v0.25.0:` des gabarits de taux) et corrigée aux deux endroits ensemble si elle diffère. Les gabarits
    Fluent reçoivent `{ $rate }` **déjà formaté, `%` compris** (jamais `{ $rate } %`), comme à 85-4b. **Cette fiche en
@@ -636,8 +639,8 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
   (`details { line, productId }`), à la place du `400` sans code de la P3. Contexte : 85-4b ne pouvait que montrer
   le message ; un code lui permet de placer le focus sur la ligne. Réversible avant la fusion (nom d'API).
 - **C-4a-23** — **Écriture des taux** : nombres dans les `details`, une fonction de formatage par locale pour les
-  messages (français `8,1 %`, autres langues forme d'avant la v0.26.0) — décision du mainteneur du 2026-12-10. La
-  fonction serveur, `kesh_i18n::formatting::format_vat_rate`, est **posée et possédée ici** (85-4a précède 85-5, 85-6
+  messages (français `8,1 %`, autres langues `8.1%`, Q-4b-2 de 85-4b) — décision du mainteneur du 2026-12-10. La
+  fonction serveur, `kesh_core::accounting::vat_lines::format_vat_rate`, est **posée et possédée ici** (85-4a précède 85-5, 85-6
   et 85-7a, qui l'appellent) ; le formateur d'écran est celui de 85-4b (`formatVatRate(d, locale)`), tenu à la même
   table de cas. Alternative écartée : laisser 85-7a la poser (C-7a-18) — deux stories antérieures en auraient besoin.
   Réversible : une fonction.
@@ -651,6 +654,13 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
   Option retenue : un accesseur du verdict, seul endroit où la clause s'écrit. Alternatives écartées : un accesseur sur
   `StatutTva` (il relirait méthode et mode à côté du prédicat : deux écritures de la condition) ; laisser 85-5 lire
   `Servi | NonServi(Received)` (faux dès 86-4a). Réversible : une méthode.
+- **Q-4a-p7-1** — **Emplacement de `format_vat_rate`** (AC-6, C-4a-23 ; passe P7 ciblée sur la P6). Contexte : la fonction
+  était posée dans `kesh-i18n`, que `kesh-qrbill` (PDF, 85-6) ne peut pas appeler : il ne dépend que de `kesh-core` et
+  déclare n'avoir aucune dépendance directe sur `kesh-i18n` (`crates/kesh-qrbill/src/types.rs:231`) ; `kesh-core` ne peut
+  pas non plus prendre `Locale`. Option retenue : la fonction dans `kesh-core`, la langue en enum `LangueTaux` que
+  l'appelant serveur remplit depuis `Locale`. Alternatives écartées : ajouter `kesh-i18n` aux dépendances de `kesh-qrbill`
+  (contredit son choix B-3) ; faire recevoir au PDF le taux déjà formaté (la table vivrait alors hors du crate qui
+  l'imprime). Réversible : un déplacement de module.
 - **C-4a-25** — **Pièce `per_line` : une base par ligne chiffrée** (AC-8). Contexte : relevé de 85-3 (AC-4) et de sa
   passe P5 — la tolérance des avertissements de l'Epic 81 est d'un centime par ligne de base de l'écriture, et
   l'agrégation par (compte, code) la réduirait à un centime pour un écart qui croît avec le nombre de lignes.
@@ -762,3 +772,18 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
   méthode effective » (clause lue par 85-5, AC-1 étape 1, qui l'a renvoyée ici) alors que `Servi` n'est plus cette
   clause dès que 86-4a y range le taux net → `ServiceDocumentsCodes::est_assujetti_en_methode_effective()` (AC-8,
   C-4a-26, test). LOW : `est_servi()` sans type porteur → écrit sur `ServiceDocumentsCodes`. Statut `drafted` (un MEDIUM remédié : une passe ciblée suivra).
+- 2026-12-10 — Validation P7 (ciblée sur la P6 ; passe ciblée, modèle C) : 0 critique, 0 HIGH, 1 MEDIUM, 0 LOW avant
+  remédiation (décompte recompté sur cette entrée, périmètre : cette passe seule). Remédiations de la P6 relues : le
+  prédicat `ServiceDocumentsCodes::est_assujetti_en_methode_effective()` (AC-8, l. 305-308) est juste et tient C-4a-26 et
+  l'AC-1 de 85-5 ; test par (statut, méthode, mode) l. 319 ; la clause n'est écrite qu'à un endroit. MEDIUM : la fonction
+  `format_vat_rate` était posée dans `kesh-i18n` (AC-6, C-4a-23), alors que `kesh-qrbill`, qui rend le PDF (85-6, P2),
+  n'en dépend pas et n'y a pas accès (`crates/kesh-qrbill/src/types.rs:231`) → déplacée dans `kesh-core` avec
+  l'enum `LangueTaux` (Q-4a-p7-1), noms corrigés l. 251 et C-4a-23. Table de cas : les langues hors français passent à
+  `8.1%` (Q-4b-2 de 85-4b, tranchée à la fiche de 85-4b l. 331 et 374 ; signalée par un message d'un autre agent, vérifiée
+  au texte). Historique P5 et P6 non réécrit. Résidus hors de cette fiche, à reprendre : 85-5 AC-1 étape 1 (verdict
+  « Servi ou NonServi(Received) » à remplacer par `est_assujetti_en_methode_effective()`) ; 85-7a l. 103 et 428
+  (`document_d_achat: bool` / `document_de_vente`, à passer à `GenreDeDocument::Achat` / `purchase_document`) ; 85-6
+  P2 (nom et emplacement de `format_vat_rate` à reprendre). Statut `drafted` (un MEDIUM remédié : une passe ciblée
+  suivra). Axes exercés : diff P6 entier, `grep -nF` des symboles et de la valeur `format_vat_rate`/`formatting::`,
+  `Cargo.toml` de kesh-qrbill, kesh-i18n et kesh-core, `types.rs:231`, 85-4b l. 331 et 374. Non exercés : compilation
+  et tests (consignes communes) ; 85-5, 85-6, 85-7a au-delà des renvois.
