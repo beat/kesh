@@ -26,11 +26,13 @@ de parcours.
 - Epic **86** (« TDFN et taux forfaitaires », TVA-6 de la conception), story **86-5b** du découpage du kickoff (C-0-5) :
   l'écran ; le serveur est 86-5a. Fichier d'epic : `_bmad-output/planning-artifacts/epic-86-tdfn-taux-forfaitaires.md`.
 - **Modules touchés** (règle de splitting préventif) : `frontend` (paquet npm : `lib/features/vat-form/`,
-  `lib/features/vat-returns/`, `lib/shared/utils/vat-method-label.ts`, specs E2E), `kesh-i18n` (quatre catalogues),
-  `kesh-report` (PDF et CSV du formulaire : c'est là que l'Epic 83 les produit), `kesh-api` (libellés du PDF,
-  `routes/vat_periods.rs` ; garde G33 de `tests/textes_coherents.rs`). **Quatre modules**, sous le seuil de cinq :
-  sans dérogation. `docs/` n'est pas un module (manuel FR, `docs/api-external.md`). Aucune ligne de `kesh-core`, de
-  `kesh-db` ni de `kesh-vat`.
+  `lib/features/vat-returns/`, `lib/shared/utils/vat-method-label.ts`, specs E2E ; il **lit** `lib/features/vat-activities/`
+  de 86-2 et 86-3 sans l'écrire), `kesh-i18n` (quatre catalogues), `kesh-report` (PDF et CSV du formulaire : c'est là que
+  l'Epic 83 les produit), `kesh-api` (libellés du PDF, `routes/vat_periods.rs` ; garde G33 de
+  `tests/textes_coherents.rs`). **Quatre crates et paquets, mais plus de cinq modules métier** (`vat-form`, `vat-returns`
+  et `shared` du frontend, `kesh-report`, `kesh-api`, `kesh-i18n`) : la dérogation C-0-15 s'applique (section
+  « Dérogation à la règle de splitting »). `docs/` n'est pas un module (manuel FR, `docs/api-external.md`). Aucune
+  ligne de `kesh-core`, de `kesh-db` ni de `kesh-vat`.
 - **Aucune migration.** **Aucun changement de contrat de l'API JSON** (l'écran consomme ce que 86-5a sert) ;
   ⚠️ **changement du fichier CSV exporté** : une colonne `Activité` ajoutée **en dernière position** (C-5b-7) ;
   le PDF d'une année en TDFN change de forme (sections par activité).
@@ -116,6 +118,21 @@ Conception finale de la TVA opposable (hors dépôt), § 1.4, § 3.1, § 5, § 6
   aucun chiffre : indépendantes de la méthode.
 - **Libellé de méthode** `frontend/src/lib/shared/utils/vat-method-label.ts:31` (`vatMethodLabel`) : déjà les trois
   méthodes. Aucun prédicat « méthode simple ».
+- **Répartition des chiffres en sections** `vat-form-labels.ts:144-154` (`splitFigures`) : la section II commence au
+  premier chiffre égal à `VAT_FORM_TAX_SECTION_FIRST_BOX` (**400**, `:36`) ; **sans 400, `findIndex` rend `-1`** et
+  tout `figures` (hors autres flux) tombe en section I, 415, 500 et 510 compris. La liste TDFN de 86-5a
+  (`CHIFFRES_FORMULAIRE_SIMPLE`, 200 à 299, 415, 500, 510, 900, 910 : ni 400, ni 405, 410, 420) la met en défaut.
+  Totaux : `VatFormFigures.svelte:164-168` (399, **toujours rendu**), `:176-180` (479, toujours rendu).
+- **Concordance** `VatConcordanceSection.svelte` et `vat-concordance.types.ts:87-95` (`VatConcordance` : `period`,
+  `status`, `form`, `ledger`, `difference`, `discrepancies`, `designatedAccountMismatches`) : ni `method` ni
+  `computedTotals`, que 86-5a ajoute à la réponse (AC-C2).
+- **Tri du CSV** `crates/kesh-report/src/csv.rs:1388-1395` (`rang_du_chiffre`) : lit `CHIFFRES_DU_FORMULAIRE` (liste
+  de la méthode effective) ; 86-5a le laisse à cette story (inventaire de 86-5a, classe 2).
+- **Colonnes du PDF** `crates/kesh-report/src/pdf/vat_form.rs:424-436` (`en_tete_de_colonnes`) : lit déjà
+  `labels.column_rate` et `labels.column_base` ; `libelles_du_pdf` (`vat_periods.rs:424-490`) les résout aux clés
+  `vat-form-column-rate` et `vat-form-column-base` (catalogue fr-CH `:5571-5572`, « Prestations »).
+- **Aides E2E** `frontend/tests/e2e/helpers/vat-form-fixtures.ts` (`creerCompte`, `compteDeRole`, `saisir`,
+  `codesDeRecette`, `fileVatReturnViaApi`) : aucune aide d'activité, de taux net ni de période TDFN.
 
 ### Les exports (Epic 83, 83-2a, 83-3b) — produits par `kesh-report`, branchés par `kesh-api`
 
@@ -139,41 +156,60 @@ Conception finale de la TVA opposable (hors dépôt), § 1.4, § 3.1, § 5, § 6
 
 Rien, à la tête lue, ne porte les **chiffres par activité** : ni `kesh-core` (`FormulaireTva`,
 `crates/kesh-core/src/accounting/vat_form.rs:810-833`, sans `supplies_per_activity`), ni les instantanés, ni les codes
-d'avertissement TDFN. La forme attendue est fixée à la section **Dépendances** (D-1), en miroir exact des lignes par
-taux (C-5b-1).
+d'avertissement TDFN. La forme attendue est celle que la fiche 86-5a fixe après sa validation P2 (section
+**Dépendances**, D-1 ; AC-B5, AC-B8, AC-B9, AC-C2, AC-C5, AC-D1, AC-D3, AC-D7 de 86-5a ; C-5a-26, C-5a-27 ; Q-5a-7),
+en miroir des lignes par taux (C-5b-1) : `suppliesPerActivity` **omis en effective**, `rate`, `ownRate` et `tax`
+**`null`** quand aucun taux net de l'année n'est de la méthode, avertissements qui ne portent que `activityId`,
+`date`, `expected`, `found`, parts et caducité **hors du formulaire** (route des parts de 86-3).
 
 ## Critères d'acceptation
 
 ### Le formulaire d'une année en méthode simple
 
-**AC-1 — Les types reflètent les chiffres par activité.** `vat-form.types.ts` gagne `VatFormActivityLine` — `box`,
-`activityId`, `activityNumber`, `label`, `rate: string | null` (taux net ; `null` s'il manque), `base` (chiffre
-d'affaires **TVA comprise**), `tax: string | null` (`null` si le taux manque) — et `VatForm.suppliesPerActivity?:
-VatFormActivityLine[]` (absent ou vide en méthode effective, lu comme `[]`) ; `VatFormContribution.activityId?:
-number | null` ; `VatFormWarning` gagne les champs facultatifs de D-1 (`activityId`, `activityNumber`,
-`activityLabel`, `year`, `share`, `threshold`, `periods`, `rateMethod`). Aucun montant converti en `number`.
+**AC-1 — Les types reflètent la réponse de 86-5a.** `vat-form.types.ts` gagne `VatFormActivityLine` — `box` (numéro
+**interne** des contributions par activité, C-5b-14), `activityId`, `activityNumber`, `label`, `rate: string | null`
+(taux net de l'année ; `null` s'il manque), `ownRate: boolean | null`, `base` (chiffre d'affaires **TVA comprise**),
+`tax: string | null` (`null` si le taux manque) — et `VatForm.suppliesPerActivity?: VatFormActivityLine[]` (**omis en
+méthode effective**, lu comme `[]`) ; `VatFormContribution.activityId?: number` et `outsideVatAccounts?: boolean`
+(omis quand absents ou faux) ; `VatFormWarning.activityId?: number` (les autres champs de l'avertissement, `date`,
+`expected`, `found`, existent déjà : C-5a-26 n'en ajoute pas). Aucun montant converti en `number`. `rate` et `tax` à
+`null` se rendent avant tout appel au formateur (Pièges).
 
 **AC-2 — Les lignes par activité, à la section II.** `VatFormFigures.svelte` reçoit `suppliesPerActivity` (défaut
 `[]`) et `method` ; il rend, **après** les lignes par taux des ventes et **avant** les acquisitions, une ligne par
-élément de `suppliesPerActivity`, dans l'ordre de la réponse : chiffre (`box` de la réponse), libellé
-`vatFormActivityLineLabel(l)` (« Activité 12345 — Conseil »), taux net (« 6,20 % », ou « taux net manquant » si `rate`
-est `null`), chiffre d'affaires TVA comprise, impôt (« — » si `tax` est `null`). En mode `interactive`, l'impôt est un
-bouton de détail (`data-testid="{prefix}-box-button-{box}-activity-{activityId}"`, `aria-label` qui nomme le chiffre,
-l'activité et le montant, `aria-expanded`) ; un impôt `null` reste un bouton (le détail montre les lignes de
-l'activité). `data-testid` de la ligne : `{prefix}-row-{box}-activity-{activityId}`. **Les deux listes se rendent
-sans condition de méthode** (en effective, `suppliesPerActivity` est vide ; en TDFN, `suppliesPerRate` l'est) —
-C-5b-2.
+élément de `suppliesPerActivity`, dans l'ordre de la réponse (par numéro d'activité, à l'octet) : **cellule du
+chiffre vide** (C-5b-14 : le numéro interne n'est pas un chiffre du formulaire), libellé `vatFormActivityLineLabel(l)`
+(« Activité 12345 — Conseil »), taux net (« 6,20 % », ou « taux net manquant » si `rate` est `null`), chiffre
+d'affaires TVA comprise, impôt (« — » si `tax` est `null`). En mode `interactive`, l'impôt est un bouton de détail
+(`data-testid="{prefix}-box-button-activity-{activityId}"`, `aria-label` qui nomme l'activité et le montant,
+`aria-expanded`) ; un impôt `null` reste un bouton (le détail montre les lignes de l'activité). `data-testid` de la
+ligne : `{prefix}-row-activity-{activityId}`. **Les deux listes se rendent sans condition de méthode** (en effective,
+`suppliesPerActivity` est vide ; en TDFN, `suppliesPerRate` l'est) — C-5b-2.
 
-**AC-3 — Les en-têtes et le total de l'impôt préalable suivent la méthode.** Pour une méthode simple
-(`isSimpleVatMethod(method)`, AC-4) : l'en-tête de la colonne des bases de la section II est « Chiffre d'affaires TVA
-comprise » (`vat-form-column-turnover-gross`) au lieu de « Prestations », celui du taux « Taux net »
-(`vat-form-column-net-rate`) ; la ligne du **total 479 n'est pas rendue** (aucun impôt préalable, `droit-tva.md` § 1 ;
-C-5b-3). En effective, rien ne change (test de non-régression sur le rendu actuel : mêmes lignes, mêmes `data-testid`,
-mêmes en-têtes).
+**AC-3 — Sections, en-têtes et totaux suivent la méthode.**
+- **(a) Les sections de `figures`.** `splitFigures` (`vat-form-labels.ts:144-154`) ne suppose plus le chiffre 400 :
+  la section II commence au **premier chiffre de `figures` au moins égal à `VAT_FORM_TAX_SECTION_FIRST_BOX`, hors
+  autres flux et hors solde** (400 en effective, 415 en méthode simple), la section I est ce qui précède, et 500 et 510
+  n'entrent **jamais** en section I (`payableFigure` les rend). Fonction pure, sans paramètre de méthode. Tests : la
+  liste TDFN de 86-5a (200, 220, 221, 225, 230, 235, 280, 289, 299, 415, 500, 510, 900, 910) → section I = 200 à 299,
+  section II = 415, autres flux = 900 et 910 ; la liste effective → répartition **inchangée** (rendu de référence).
+- **(b) Les en-têtes.** Une fonction `vatFormRateColumnLabels(method)` de `vat-form-labels.ts` rend les deux en-têtes
+  de la section II par **un seul `switch` exhaustif sur la méthode** (valeur inconnue : les en-têtes de la méthode
+  effective) : `effective` → `vat-form-column-rate` et `vat-form-column-base` ; `net_tax_rate` → `vat-form-column-net-rate`
+  (« Taux net ») et `vat-form-column-turnover-gross` (« Chiffre d'affaires TVA comprise ») ; `flat_rate` →
+  `vat-form-column-flat-rate` (« Taux forfaitaire », posée ici, reprise de 86-6) et la même colonne TVA comprise.
+  C'est le **seul** site de la correspondance méthode → en-têtes (C-5b-15) ; test : pour chaque méthode, les en-têtes
+  diffèrent de ceux de la méthode effective si et seulement si `isSimpleVatMethod` est vrai.
+- **(c) Les totaux.** Pour une méthode simple, la ligne du **total 479 n'est pas rendue** (aucun impôt préalable,
+  `droit-tva.md` § 1 ; C-5b-3) ; la ligne du total 399 reste (l'impôt dû sert au solde ; Q-5b-5). 415 reste rendu
+  comme chiffre de `figures`.
+- En effective, rien ne change (test de non-régression sur le rendu actuel : mêmes lignes, mêmes `data-testid`, mêmes
+  en-têtes).
 
 **AC-4 — Un seul prédicat de méthode simple.** `frontend/src/lib/shared/utils/vat-method-label.ts` exporte
 `isSimpleVatMethod(method: string): boolean` — vrai pour `net_tax_rate` et `flat_rate`, faux pour `effective` et pour
-toute valeur inconnue. C'est le **seul** site de l'écran qui énumère les méthodes simples (inventaire, Dev Notes) ;
+toute valeur inconnue. C'est le **seul prédicat** de l'écran sur les méthodes simples (inventaire, Dev Notes) ; le
+`switch` des en-têtes de l'AC-3 (b) est l'unique autre site qui énumère les méthodes, et un test les tient d'accord.
 86-6 n'en ajoute pas d'autre.
 
 **AC-5 — Le libellé d'une activité, en un seul endroit.** `vat-form-labels.ts` exporte
@@ -185,7 +221,8 @@ concordance annuelle (AC-15), aux écarts d'un brouillon périmé (AC-16) ; le P
 **AC-6 — Le formulaire TDFN servi s'affiche ; le taux forfaitaire garde son motif.** Une période d'une année
 `net_tax_rate` servie par 86-5a (`200`) affiche le formulaire (en-tête « Méthode : Taux de la dette fiscale nette »,
 trois sections, avertissements, détail, lignes non comptées, concordance, dépôt) **sans branche propre** dans
-`VatFormScreen.svelte` hormis le passage de `suppliesPerActivity` et `method` à `VatFormFigures`. Une année `flat_rate`
+`VatFormScreen.svelte` hormis le passage de `suppliesPerActivity` et `method` à `VatFormFigures` et à
+`VatFormBoxDetail`, et le montage du bloc des parts (AC-9 (b)) et de la concordance (AC-25) pour une méthode simple. Une année `flat_rate`
 non encore servie (avant 86-6) garde le rendu `method_not_served` actuel (`:595-605`) ; une année en TDFN **et** en
 contre-prestations reçues garde `consideration_not_served` (C-0-11) — les deux par un test Vitest.
 
@@ -201,31 +238,55 @@ sans `activity` (C-5b-4).
 **AC-8 — Le détail d'une activité.** `detailTarget(form, box, rate, activity)` gagne le genre `{ kind: 'activity';
 box; line: VatFormActivityLine }` (ligne trouvée par `box` **et** `activityId`) ; `contributionsTo` retient, pour ce
 genre, les contributions de **même chiffre et de même `activityId`** (jamais par le taux : deux activités au même taux
-net ne se mêlent pas). `VatFormBoxDetail` rend : titre `vat-form-detail-title` avec le libellé de l'activité ; une
-phrase de résumé `vat-form-detail-activity-summary` (« Taux net { $rate } % — chiffre d'affaires TVA comprise
-{ $base } — impôt { $tax } », variante `vat-form-detail-activity-summary-no-rate` quand le taux manque) ; la table des
-lignes en mode `single` (une colonne : la contribution de base, TVA comprise) et son total de contrôle (`sumAmounts`).
+net ne se mêlent pas). `VatFormBoxDetail` rend : un titre `vat-form-detail-activity-title` (« Détail de l'activité
+{ $activity } », **sans numéro de chiffre**, C-5b-14) à la place de `vat-form-detail-title` ; une phrase de résumé
+`vat-form-detail-activity-summary` (« Taux net { $rate } % — chiffre d'affaires TVA comprise { $base } — impôt
+{ $tax } », variante `vat-form-detail-activity-summary-no-rate` quand le taux manque) ; la table des lignes en mode
+`single` (une colonne : la contribution de base, TVA comprise) et son total de contrôle (`sumAmounts`).
+**Une acquisition d'une méthode simple** (`isSimpleVatMethod(form.method)`) se détaille aussi en mode `single` (base
+seule) : 86-5a ne pose aucune contribution d'impôt par ligne (AC-B5, point 4), et une colonne d'impôt à zéro sous un
+impôt non nul tromperait ; la mise en page à deux colonnes reste celle de l'effective (test des deux).
 Un `box`/`activity` d'adresse qui ne désigne aucune ligne se retire (`retirerUnDetailInvalide`, comme aujourd'hui).
 `openDetail` et `estOuvert` de `VatFormScreen` portent l'activité ; *Fermer le détail* et le Retour du navigateur
 fonctionnent comme pour un taux.
 
 ### Les avertissements
 
-**AC-9 — Les avertissements propres à la TDFN, à l'entrée.** `VatFormWarningDetail.svelte` gagne quatre cas (textes
-au catalogue, hors du préfixe `vat-form-warning-`, réservé aux titres — G33 (d)) :
+**AC-9 — Les avertissements propres à la TDFN.**
+
+**(a) Ceux du formulaire, à l'entrée.** 86-5a ne pose au formulaire que trois codes neufs (`VAT_FORM_LINE_NOT_SERVED_BY_METHOD`,
+`VAT_NET_RATE_MISSING`, `VAT_NET_RATE_METHOD_MISMATCH` : AC-B9 de 86-5a), et les fait porter `activityId`, `date`,
+`expected`, `found` seulement (C-5a-26). `VatFormWarningDetail.svelte` gagne trois cas (textes au catalogue, hors du
+préfixe `vat-form-warning-`, réservé aux titres — G33 (d)) ; l'activité se lit **par `activityId` dans
+`suppliesPerActivity`** (nouvelle prop `activities`, passée par `VatFormWarnings` depuis le formulaire), jamais sur
+l'avertissement :
 - `VAT_NET_RATE_MISSING` → `vat-form-net-rate-missing-detail` : « Aucun taux net pour { $activity } en { $year } :
-  les lignes de cette activité ne peuvent pas être calculées. » ;
-- `VAT_ACTIVITY_SHARE_ABOVE_THRESHOLD` → `vat-form-activity-share-above-threshold-detail` : « { $activity } fait
-  { $share } % du chiffre d'affaires de { $year }, au-delà de { $threshold } % : un taux propre est exigé
-  (art. 86 al. 1 OTVA). » ;
-- `VAT_NET_RATE_LAPSED` → `vat-form-net-rate-lapsed-detail` : « Le taux propre de { $activity } est resté sous
-  { $threshold } % pendant { $periods } périodes fiscales : il devient caduc au début de la suivante (art. 86 al. 4
-  OTVA). » ;
+  les lignes de cette activité ne peuvent pas être calculées. » (`{ $year }` = année de `date`) ; variante
+  `vat-form-net-rate-missing-detail-no-activity` si l'activité n'est pas à `activities` ;
 - `VAT_NET_RATE_METHOD_MISMATCH` → `vat-form-net-rate-method-mismatch-detail` : « Le taux de { $activity } est un taux
-  « { $found } », l'année est en « { $method } ». » (méthodes par `vatMethodLabel`).
-`{ $activity }` vaut `vatFormActivityLineLabel` (AC-5) ; un champ absent rend la variante sans lui (pas de
-« undefined ») — une variante par cas, ou un repli « — » documenté. Dans `VatFormWarnings`, une entrée sans `lineId`
-mais avec `activityNumber` ne dit plus « ne vise aucune ligne du formulaire » (`:93`) : elle nomme l'activité.
+  « { $found } », l'année est en « { $expected } ». » (méthodes par `vatMethodLabel` ; `found` et `expected` sont des
+  noms de méthode) ; variante `…-no-activity` ;
+- `VAT_FORM_LINE_NOT_SERVED_BY_METHOD` → `vat-form-line-not-served-detail` : « Cette ligne ne se compte pas en méthode
+  « { $expected } » : changez son code, ou la méthode de l'année. » (la ligne est bloquante et nommée par l'entrée).
+Un champ absent rend la variante sans lui (pas de « undefined »). Dans `VatFormWarnings`, une entrée sans `lineId`
+mais dont l'`activityId` figure à `activities` ne dit plus « ne vise aucune ligne du formulaire » (`:93`) : le détail
+nomme l'activité.
+
+**(b) Ceux des parts, lus de la route des parts (86-3), hors du formulaire** (Q-5a-7 ; C-5b-9). La part d'une
+activité au-delà de 10 % sans taux propre et la caducité d'un taux (art. 86 al. 1 et 4 OTVA) portent sur l'**année** :
+pour une période d'une année en méthode simple, `VatFormScreen` appelle une fois par année `getVatActivityShares(year)`
+(client de 86-3, `vat-activities.api.ts` ; `GET /api/v1/vat-activities/shares?year=`, lecture, tout rôle, sans audit)
+et un composant `VatFormActivityShares.svelte` (`data-testid="vat-form-activity-shares"`, sous les avertissements) rend,
+**un par ligne**, les avertissements de la réponse (`warnings[]`), nommant l'activité par `activityId` dans
+`activities[]` de la réponse (numéro et libellé, par `vatFormActivityLineLabel`), avec **le texte et les valeurs de
+86-3** (`VAT_ACTIVITIES_WARNING_LABELS` de `vat-activities-labels.ts`, seuil et nombre de périodes lus de la réponse :
+aucune clé neuve, aucune table neuve, aucun `10` ni `3` écrit) ; un titre `vat-form-activity-shares-title` (« Parts des
+activités en { $year } »). Ils **n'inhibent rien** : ni bloquants, ni causes au sens de l'AC-10, aucun effet sur les
+boutons. Aucun bloc pour une année effective ou lorsque la réponse ne porte aucun avertissement ; **échec de la lecture** :
+le formulaire reste affiché et le bloc dit `vat-form-activity-shares-unavailable` (« Les parts des activités n'ont pas pu
+être lues. ») avec *Réessayer* — jamais un échec du formulaire. Le bloc ne figure pas sur le brouillon ni sur la
+version déposée (surfaces figées). Tests : Vitest du composant (deux avertissements ; aucun ; échec ; année effective :
+aucun appel) ; M16.
 
 **AC-10 — Le taux net manquant : bloquant, sans « lignes non comptées ».** `vat-form-labels.ts` exporte
 `vatFormBlockingCauses(warnings): { uncounted: boolean; netRateMissing: boolean }` — `netRateMissing` vrai s'il existe
@@ -236,9 +297,13 @@ bloquant ; c'est le **seul** site de l'écran qui nomme ce code hors des tables 
   `vat-form-not-fileable-net-rate-missing` (« Le taux net d'une activité manque pour l'année : le décompte ne peut être
   ni calculé ni déposé. ») si `netRateMissing`, les deux si les deux ;
 - le **lien** d'un groupe bloquant (`:65-73`) : « voir les lignes non comptées » pour un groupe autre que
-  `VAT_NET_RATE_MISSING` ; pour ce groupe, un lien **« Saisir le taux net »** vers l'écran des activités de 86-2
-  (D-2) pour l'Administrateur (`isAdmin`, passé par `VatFormScreen`), la phrase « Demandez à l'administrateur de
-  saisir le taux net dans Paramètres → TVA → Activités. » pour les autres rôles ;
+  `VAT_NET_RATE_MISSING` ; pour ce groupe, un lien **« Saisir le taux net »** (`vat-form-warnings-set-net-rate`) vers
+  l'écran des activités de 86-2 pour l'Administrateur (`isAdmin`, passé par `VatFormScreen`), par
+  `vatActivitiesHref(activityId, year)` (C-2-14 de 86-2 : l'écran ouvre le dialogue du taux de cette activité et de cette
+  année ; `activityId` de l'avertissement, `year` de l'année de la période), **porté par chaque entrée du groupe** (l'entrée nomme son activité ; le groupe ne
+  porte que son titre), la phrase « Demandez à l'administrateur de
+  saisir le taux net dans Paramètres → TVA → Activités. » (`vat-form-warnings-ask-admin-net-rate`) pour les autres
+  rôles ;
 - la **raison du bouton XML** (`VatFormXmlExport.svelte:45-46`) : `vat-form-xml-not-fileable-net-rate-missing` si
   `netRateMissing` seul, la raison actuelle sinon ; le lien « voir les lignes non comptées » du bouton (`:121-124`)
   seulement si `uncounted` ;
@@ -253,7 +318,8 @@ texte et le lien changent. Le PDF et le CSV restent actifs (C-2-6 de l'Epic 83).
 ### Le dépôt, le rectificatif, la concordance annuelle, les pièces
 
 **AC-11 — Le brouillon et la version déposée, par activité.** `VatReturnDetail` gagne `suppliesPerActivity?:
-VatFormActivityLine[]` (D-1). `VatFilingPanel` (brouillon figé, `:493-496`) et `VatReturnFiledView` (`:66-69`)
+VatFormActivityLine[]` (D-1 ; omis en effective ; `rate`, `ownRate` et `tax` peuvent être `null` dans un état lu du
+grand livre, C-5a-27, jamais dans un brouillon ni une version déposée). `VatFilingPanel` (brouillon figé, `:493-496`) et `VatReturnFiledView` (`:66-69`)
 passent `suppliesPerActivity` et `method` (de l'instantané, jamais de l'année courante) à `VatFormFigures`
 (`interactive` faux) : un décompte TDFN déposé montre ses lignes par activité **telles que figées** — numéro, libellé et
 taux net de l'instantané (C-5b-13), sans relire les activités.
@@ -268,56 +334,69 @@ lecture d'une version passée fonctionnent pour une période TDFN par les mêmes
 noté au Change Log.
 
 **AC-14 — Le delta d'un rectificatif, par activité.** `VatReturnDelta` gagne `suppliesPerActivity?:
-VatReturnDeltaActivity[]` (D-1 : `box`, `activityId`, `activityNumber`, `label`, `rate`, `previousBase`,
-`currentBase`, `deltaBase`, `previousTax`, `currentTax`, `deltaTax`). `VatReturnDelta.svelte` rend les lignes par
+VatReturnDeltaActivity[]` (D-1 : `box`, `activityId`, `activityNumber`, `label`, `rate: string | null`,
+`previousBase`, `currentBase`, `deltaBase`, `previousTax`, `currentTax`, `deltaTax` — les trois impôts `string | null`,
+« — » à l'écran, C-5a-27). `VatReturnDelta.svelte` rend les lignes par
 activité dont un écart n'est pas nul (même filtre que `tauxChanges`, généralisé : une fonction qui juge `deltaBase`
 et `deltaTax`, réemployée pour les deux listes), libellé `vatFormActivityLineLabel`, après les lignes par taux ; la
 phrase « Aucun écart » tient compte des activités.
 
 **AC-15 — La concordance annuelle, par activité.** `VatAnnualReconciliation` (type) gagne `suppliesPerActivity?:
-VatAnnualActivityLine[]` (D-1 : `box`, `activityId`, `activityNumber`, `label`, `rate`, `filedBase`, `ledgerBase`,
-`deltaBase`, `filedTax`, `ledgerTax`, `deltaTax`). `VatAnnualReconciliation.svelte` rend ses lignes non nulles
+VatAnnualActivityLine[]` (D-1 : `box`, `activityId`, `activityNumber`, `label`, `rate: string | null`, `filedBase`,
+`ledgerBase`, `deltaBase`, `filedTax`, `ledgerTax`, `deltaTax` — les trois impôts `string | null`, « — » à l'écran :
+l'état du grand livre d'une activité sans taux net est lu, non refusé, C-5a-27). `VatAnnualReconciliation.svelte` rend ses lignes non nulles
 (`nonZeroRateLines` généralisée à toute ligne qui porte `deltaBase`/`deltaTax`, `vat-annual.ts:49`) dans le tableau des
 lignes par taux (`:467-488`), après les ventes par taux, avec le libellé de l'activité ; le snippet `lignesParTaux`
 reçoit un libellé déjà calculé plutôt qu'une catégorie (une seule forme de ligne rendue). Les lignes du delta
 (`VatReturnLine`) ne changent pas (D-1).
 
 **AC-16 — Le brouillon périmé, par activité.** Un écart `rates[]` de `list === 'suppliesPerActivity'` (D-1 : avec
-`activityNumber` et `label`, sans `category`) s'affiche dans `VatReturnFileDialog` (`:320-337`) par
-`vat-returns-stale-activity` (« { $box } { $label } { $rate } % : chiffre d'affaires brouillon { $snapshotBase },
-grand livre { $ledgerBase } ; impôt brouillon { $snapshotTax }, grand livre { $ledgerTax } ») ; `libelleDuTaux`
-(`:179-181`) ne reçoit plus d'écart d'activité. Les en-têtes « base » des tableaux du delta et de la concordance
+`activityId`, `activityNumber` et `label`, sans `category` — qui devient facultative dans `VatReturnStaleDetails`,
+AC-D7 de 86-5a) s'affiche dans `VatReturnFileDialog` (`:320-337`) par `vat-returns-stale-activity` (« { $activity }
+{ $rate } % : chiffre d'affaires brouillon { $snapshotBase }, grand livre { $ledgerBase } ; impôt brouillon
+{ $snapshotTax }, grand livre { $ledgerTax } », `{ $activity }` par `vatFormActivityLineLabel`, sans chiffre) ;
+`libelleDuTaux` (`:179-181`) ne reçoit plus d'écart d'activité. Les en-têtes « base » des tableaux du delta et de la concordance
 annuelle disent « chiffre d'affaires TVA comprise » quand la méthode de l'instantané est simple (`isSimpleVatMethod`).
 
 ### Le PDF et le CSV (`kesh-report`, `kesh-api`)
 
 **AC-17 — Le PDF d'une période en méthode simple.** Dans `crates/kesh-report/src/pdf/vat_form.rs` :
-`VatFormPdfLabels` gagne `activities: Vec<String>` (un libellé par élément de `supplies_per_activity`, même rang),
-`column_turnover_gross` et `column_net_rate` ; `dessiner_section_impot` imprime, après les lignes par taux des ventes,
-une ligne par activité (chiffre, libellé, taux net, chiffre d'affaires TVA comprise, impôt ; « — » pour un taux ou un
-impôt absent), par une fonction `dessiner_activites` (patron « chaque section est une fonction », en-tête du module) ;
-l'en-tête de colonnes (`en_tete_de_colonnes`, `:422`) prend `column_net_rate` et `column_turnover_gross` pour une
-méthode simple ; **le total 479 n'est pas imprimé** pour une méthode simple (C-5b-3). La règle « méthode simple »
-côté Rust se lit sur `FormulaireTva.method` par une **seule** fonction du module (`methode_simple(form)`), qui
-s'appuie sur la méthode de `kesh-core` (`VatMethod`), sans liste de chaînes. En effective, le PDF est **identique à
-l'octet près** à celui d'avant la story pour la fixture existante (test de non-régression : même texte extrait).
+`VatFormPdfLabels` gagne **un seul champ**, `activities: Vec<String>` (un libellé par élément de
+`supplies_per_activity`, même rang) ; les en-têtes de la section II restent `column_rate` et `column_base`
+(`en_tete_de_colonnes`, `:424-436`, inchangée), que `libelles_du_pdf` résout selon la méthode (AC-18) — aucun champ de
+colonne neuf. `dessiner_section_impot` imprime, après les lignes par taux des ventes, une ligne par activité (**sans
+numéro de chiffre**, C-5b-14 ; libellé, taux net, chiffre d'affaires TVA comprise, impôt ; « — » pour un taux ou un
+impôt absent), par une fonction `dessiner_activites` (patron « chaque section est une fonction », en-tête du module,
+ligne écrite par `ligne(b, None, …)` comme le solde arrondi) ; **le total 479 n'est pas imprimé** pour une méthode
+simple (C-5b-3 ; le 399 l'est, Q-5b-5). La règle « méthode simple » côté Rust est **`variante_simple(form.method)`
+de 86-5a** (`kesh-core`, AC-B3 de 86-5a : « `Some` » pour une méthode simple) — une seule fonction du module la
+réemploie (`methode_simple(form)`), **aucune seconde correspondance** ni liste de chaînes. Le PDF ne lit pas
+`supplies_per_rate` en TDFN (vide). Les titres des trois codes d'avertissement neufs s'impriment par le chemin
+existant (`dessiner_avertissements`, un titre par code présent). En effective, le PDF est **identique à l'octet près**
+à celui d'avant la story pour la fixture existante (test de non-régression : même texte extrait).
 
-**AC-18 — Les libellés du PDF.** `libelles_du_pdf` (`crates/kesh-api/src/routes/vat_periods.rs:424`) : le titre
-suit la méthode — `vat-form-pdf-title` (effective, inchangé), `vat-form-pdf-title-net-tax-rate` (« Décompte TVA —
-méthode des taux de la dette fiscale nette »), `vat-form-pdf-title-flat-rate` (« Décompte TVA — méthode des taux
-forfaitaires ») par un `match` **exhaustif** sur `VatMethod` (C-5b-8) ; `activities` par la clé
-`vat-form-activity-line` (variables `number`, `label`), la même que l'écran (AC-5) ; `column_turnover_gross`,
-`column_net_rate` par les clés de l'écran (C-2-13 de l'Epic 83 : mêmes clés). Les titres des quatre codes
-d'avertissement TDFN viennent de `cle_du_titre_d_avertissement` (posés par 86-5a, D-1).
+**AC-18 — Les libellés du PDF.** `libelles_du_pdf` (`crates/kesh-api/src/routes/vat_periods.rs:424`) : **un seul
+`match` exhaustif sur `form.method` (`VatMethod`, sans bras par défaut, C-5b-8)** rend le titre et les deux en-têtes :
+effective → `vat-form-pdf-title`, `vat-form-column-rate`, `vat-form-column-base` (inchangés) ; `net_tax_rate` →
+`vat-form-pdf-title-net-tax-rate` (« Décompte TVA — méthode des taux de la dette fiscale nette »),
+`vat-form-column-net-rate`, `vat-form-column-turnover-gross` ; `flat_rate` → `vat-form-pdf-title-flat-rate`
+(« Décompte TVA — méthode des taux forfaitaires »), `vat-form-column-flat-rate`, `vat-form-column-turnover-gross`.
+Ces clés sont **celles de l'écran** (AC-3 (b), C-5b-15 : le PDF et l'écran ne se contredisent pas). `activities` par
+la clé `vat-form-activity-line` (variables `number`, `label`), la même que l'écran (AC-5). Les titres des trois codes
+d'avertissement neufs viennent de `cle_du_titre_d_avertissement` (posés par 86-5a, AC-G6).
 
 **AC-19 — Le CSV des lignes comptées.** `EN_TETE_FORMULAIRE_TVA` passe à **20 colonnes** : `Activité` ajoutée **en
 dernière position** (après `ID écriture`, C-5b-7) ; elle porte le numéro de l'activité de la contribution
-(`activity_number` de la ligne par activité désignée par `activity_id`), vide pour une contribution sans activité et
-pour un enregistrement sans contribution. Le tri devient `(rang_du_chiffre, rang de l'activité dans
-supplies_per_activity, taux décroissant, ligne, contribution)` — une contribution sans activité au rang 0 : l'ordre
-des enregistrements d'un formulaire effectif est inchangé (test). La somme des `Montant` par chiffre, activité et
-partie redonne la base de chaque ligne par activité (test). `docs/api-external.md` (`:2496-2508`) dit la colonne et ce
-qu'elle porte.
+(`activity_number` de la ligne par activité désignée par `activity_id` ; vide si l'activité ne figure pas à
+`supplies_per_activity`), vide pour une contribution sans activité et pour un enregistrement sans contribution. Le tri
+devient `(rang_du_chiffre, rang de l'activité dans supplies_per_activity, taux décroissant, ligne, contribution)` —
+une contribution sans activité au rang 0 : l'ordre des enregistrements d'un formulaire effectif est inchangé (test).
+**`rang_du_chiffre` (`csv.rs:1388-1395`) lit la liste de la méthode du formulaire**, `chiffres_de_la_methode(form.method)`
+de 86-5a (AC-B2), et non plus `CHIFFRES_DU_FORMULAIRE` : le numéro interne des contributions par activité et les
+38x se rangent avant 415 en TDFN (test : ordre TDFN ; ordre effectif inchangé). La somme des `Montant` par chiffre,
+activité et partie redonne la base de chaque ligne par activité (test). `docs/api-external.md` (`:2496-2508`) dit la
+colonne, ce qu'elle porte, et que le `Chiffre` d'un enregistrement d'activité est un **numéro interne**, à confirmer
+(C-5b-14).
 
 ### Manuel, captures, E2E, textes
 
@@ -325,53 +404,63 @@ qu'elle porte.
 (patron `vat-form.spec.ts`). **Mise en place par l'API** : `seedTestState('with-company')`, jeu suisse, comptes de
 rôle, exercice et inscription de l'année **précédente** (`todayInZurich`, aucune date en dur), année précédente en
 `net_tax_rate`, `half_yearly`, `agreed` (un contrôle de réglage qui avertit ou demande un motif se satisfait par la voie
-que l'API offre, recontrôlée à T0) ; trois activités par les routes de 86-1 (D-3) — A et B à **taux propre**, C sans
-taux propre (`ownRate` faux) — avec leurs taux nets de l'année et leurs codes d'activité **acceptés** (codes retrouvés
-par `activityId`, jamais par nom) ; écritures de vente codées en rôle `base`, TVA comprise, sans ligne de TVA (D-4) :
-au semestre 1, A et B, et C pour une part au-delà du seuil ; au semestre 2, une vente d'une activité D **sans taux net**
-pour l'année. Parcours :
-1. *(Administrateur)* `/vat?year=…&period=1` → en-tête TDFN ; section II : une ligne par activité, taux nets, chiffres
-   d'affaires TVA comprise et impôts **égaux** à `GET …/form` lu par l'API ; pas de ligne 479 ; 200 et 500 égaux à la
-   réponse (capture 01) ;
-2. clic sur l'impôt de A → détail : résumé, lignes de A seules, total égal à la base de A ; l'adresse porte `box` et
-   `activity` ; Retour → détail fermé (capture 02) ;
-3. avertissement de la part de C au-delà du seuil, avec son message (capture 03) ;
+que l'API offre, recontrôlée à T0) ; trois activités par les **aides neuves** de `helpers/vat-form-fixtures.ts`
+(T14 : `creerActiviteAvecTaux`, `reglerAnneeSimple`, prenant la méthode en paramètre, réemployées par 86-6) sur les
+routes de 86-1 (D-3) — A et B à **taux propre**, C sans taux propre (`ownRate` faux) — avec leurs taux nets de l'année
+(`rate` en chaîne décimale, `"7.80"`) et leurs codes d'activité **acceptés** (codes retrouvés par `activityId`, jamais
+par nom) ; écritures de vente codées en rôle `base`, TVA comprise, sans ligne de TVA (D-4) : au semestre 1, A et B, et C
+pour une part au-delà du seuil ; au semestre 2, une vente d'une activité D **sans taux net** pour l'année. Parcours :
+1. *(Administrateur)* `/vat?year=…&period=1` → en-tête TDFN ; section II : une ligne par activité (cellule du chiffre
+   vide), taux nets, chiffres d'affaires TVA comprise et impôts **égaux** à `GET …/form` lu par l'API ; en-têtes
+   « Taux net » et « Chiffre d'affaires TVA comprise » ; 415, 500 et 510 hors de la section I ; pas de ligne 479 ; 200
+   et 500 égaux à la réponse (capture 01) ;
+2. clic sur l'impôt de A → détail : titre de l'activité, résumé, lignes de A seules, total égal à la base de A ;
+   l'adresse porte `box` et `activity` ; Retour → détail fermé (capture 02) ;
+3. le bloc des parts (`vat-form-activity-shares`) : la part de C au-delà du seuil, avec son message de 86-3 (capture
+   03) ; une période d'une année effective n'en montre aucun et n'appelle pas la route (capture 10) ;
 4. PDF téléchargé : le texte (`helpers/pdf.ts`) porte le titre TDFN, les numéros d'activité, « TVA comprise » et ne
    porte pas le libellé du 479 ; CSV : 20 colonnes, dernière `Activité`, numéro de A sur les enregistrements de A ;
-5. `period=2` → bandeau du taux net manquant, lien « Saisir le taux net », bouton XML inactif avec sa raison,
-   *Préparer le dépôt* inactif avec sa raison, aucun lien « lignes non comptées » (capture 04) ; taux net de D posé par
-   l'API, relecture de la période → bloquant disparu ;
+5. `period=2` → bandeau du taux net manquant, lien « Saisir le taux net » (adresse `vatActivitiesHref` de l'activité D
+   et de l'année), bouton XML inactif avec sa raison, *Préparer le dépôt* inactif avec sa raison, aucun lien « lignes
+   non comptées » (capture 04) ; taux net de D posé par l'API, relecture de la période → bloquant disparu ;
 6. période 1 : *Préparer le dépôt* → brouillon, chiffres figés par activité (capture 05) ; *J'ai déposé ce décompte* →
    version déposée par activité (capture 06) ; pièce jointe si 84-6b est sur la branche (AC-13) ;
 7. réouverture par l'API (84-4a), vente de A modifiée par l'API à sa date, *Préparer le rectificatif* à l'écran →
    delta, ligne de A seule changée, égal à `GET /vat-returns/{id}.delta` (capture 07) ;
 8. période 2 déposée par l'API (`fileVatReturnViaApi`), concordance annuelle de l'année affichée sans erreur, ses
-   lignes par activité s'il y en a (capture 08) ;
+   lignes par activité s'il y en a (capture 08) ; la concordance de la période 1 (AC-25) montre l'impôt calculé,
+   égal à `computedTotals.taxDue` de l'API (capture 11) ;
 9. *(Comptable, `createUser`)* : `period=2` d'une seconde activité sans taux (posée par l'API) → phrase « Demandez à
    l'administrateur… », pas de lien (capture 09) ; *(Consultation)* : formulaire et détail, aucun geste ;
 10. axe à zéro violation sur l'état peuplé (patron des specs existantes).
 Spec ajoutée à la liste de l'E2E partiel. **`vat-form.spec.ts` étape (7)** (`:356-365`, « l'année TDFN : option
-désactivée, motif `method_not_served` ») : si 86-5a ne l'a pas déjà reprise (D-1), cette story la remplace par une
-année en TDFN **et** en contre-prestations reçues (`consideration_not_served`, C-0-11), capture `06-periode-indisponible`
-reprise. `docs/testing.md` § des échecs attendus inchangé.
+désactivée, motif `method_not_served` ») : **reprise par 86-5a** (T9, C-5a-18 : année TDFN servie ; cette story ne la
+touche pas) ; à T0, relire l'étape telle que 86-5a l'a laissée et, si elle ne couvre plus le cas **TDFN et
+contre-prestations reçues** (`consideration_not_served`, C-0-11) ni le cas `flat_rate` (`method_not_served`, jusqu'à
+86-6), le rétablir ici avec la capture `06-periode-indisponible`. `docs/testing.md` § des échecs attendus inchangé.
 
 **AC-21 — Captures (thème clair).** Prises par la spec (`capturePath`, `KESH_E2E_CAPTURES_DIR`), rangées dans
 `kesh-gate-logs/epic-tva/epic-86/e865b/captures/` (hors dépôt), jointes au Dev Agent Record et au prompt de revue :
 `01-tdfn-formulaire-par-activite`, `02-tdfn-detail-activite`, `03-tdfn-part-au-dela-du-seuil`,
 `04-tdfn-taux-net-manquant-admin`, `05-tdfn-brouillon-par-activite`, `06-tdfn-depose-par-activite`,
-`07-tdfn-rectificatif-delta`, `08-tdfn-concordance-annuelle`, `09-tdfn-taux-net-manquant-comptable`, et
-`10-effectif-inchange` (une période effective, pour la non-régression visible de la section II).
+`07-tdfn-rectificatif-delta`, `08-tdfn-concordance-annuelle`, `09-tdfn-taux-net-manquant-comptable`,
+`10-effectif-inchange` (une période effective, pour la non-régression visible de la section II) et
+`11-tdfn-concordance-calculee` (la concordance d'une période TDFN, AC-25).
 
 **AC-22 — Manuel utilisateur FR (`.tex` seul, aucun PDF).** `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`,
 dans `\subsection{Décompte TVA}` (`sec:decompte-tva`, `:521`) : une sous-sous-section **« Le décompte en méthode des
-taux de la dette fiscale nette »** (`\label{sec:decompte-tva-tdfn}`) — **si 86-5a l'a créée avec les règles, cette
-story la complète par l'écran** sans la renommer (D-1). Ce qu'elle y dit, dans cet ordre : (1) ce que montre l'écran
-— une ligne par activité (chiffre, activité, taux net de l'année, chiffre d'affaires TVA comprise, impôt), 200 TVA
-comprise, pas d'impôt préalable, puis 415 et le montant à payer ; (2) le détail d'une activité ; (3) les
-avertissements — taux net manquant (bloquant : ni XML ni dépôt, où saisir le taux, qui peut le faire), part au-delà de
-10 % sans taux propre, caducité, taux d'une autre méthode — et ce qu'ils demandent ; (4) PDF (titre de la méthode,
-lignes par activité, sans 479) et CSV (colonne `Activité`) ; (5) dépôt, rectificatif, concordance annuelle et pièces :
-mêmes gestes que la méthode effective (renvois aux sous-sections existantes) ; (6) limites — les numéros des chiffres
+taux de la dette fiscale nette »** (`\subsubsection`, `\label{sec:decompte-tva-tdfn}`, placée avant la concordance,
+`:559`) — **créée par cette story** : l'AC-H1 de 86-5a ne touche que des phrases existantes (`:529`, `:561`, `:641`)
+et lui laisse la description de l'écran ; à T0, si 86-5a ou une autre story l'a créée, celle-ci la complète sans la
+renommer. Ce qu'elle y dit, dans cet ordre : (1) ce que montre l'écran — une ligne par activité (activité, taux net de
+l'année, chiffre d'affaires TVA comprise, impôt), 200 TVA comprise, pas d'impôt préalable, puis 415 et le montant à
+payer ; (2) le détail d'une activité ; (3) les avertissements — taux net manquant (bloquant : ni XML ni dépôt, où
+saisir le taux, qui peut le faire), taux d'une autre méthode, ligne non servie par la méthode ; et, dans un bloc à
+part, **lus des parts de l'année** (hors du formulaire), la part au-delà de 10 % sans taux propre et la caducité —
+et ce qu'ils demandent ; (4) PDF (titre de la méthode, lignes par activité, sans 479) et CSV (colonne `Activité`) ;
+(5) dépôt, rectificatif, concordance annuelle et pièces : mêmes gestes que la méthode effective (renvois aux
+sous-sections existantes) ; la concordance d'une période montre l'impôt calculé, qui ne passe aux comptes qu'à
+l'écriture du décompte ; (6) limites — les numéros des chiffres
 TDFN depuis 2025 sont à confirmer sur le formulaire de l'AFC (le XML, lui, ne porte que l'activité et son taux) ; le
 reçu en TDFN reste non servi (Epic 87) ; la concordance des comptes de TVA en TDFN avant la comptabilisation du décompte
 (86-7). Les phrases périmées se corrigent : « (méthode effective) » de l'introduction (`:523`) et la limite « Une année
@@ -385,44 +474,68 @@ quatre catalogues `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.f
 valeur fr-CH. La garde G33 de `crates/kesh-api/tests/textes_coherents.rs` gagne un point **(h)** : chaque
 `VatMethod::ALL` a sa clé de titre du PDF (`vat-form-pdf-title` pour `effective`,
 `vat-form-pdf-title-<méthode en kebab>` sinon) dans les quatre catalogues, et aucune clé `vat-form-pdf-title-*`
-orpheline ; la ligne de G33 du tableau d'en-tête le dit. `sitesTotal` de `frontend/src/lib/shared/i18n-keys.test.ts`
+orpheline ; et les trois clés d'en-tête de la section II d'une méthode simple (`vat-form-column-net-rate`,
+`vat-form-column-flat-rate`, `vat-form-column-turnover-gross`) y figurent aussi ; la ligne de G33 du tableau d'en-tête
+le dit. `sitesTotal` de `frontend/src/lib/shared/i18n-keys.test.ts`
 (`:1666`) se **recompte** depuis la source après la story (jamais incrémenté de confiance), avec son commentaire de
 justification ; le Change Log déclare le périmètre du compte.
 
 **AC-24 — RBAC, société, audit.** Aucune route neuve : l'écran lit les routes existantes (tous rôles, société de
-`current_user`). Le lien « Saisir le taux net » n'est rendu qu'à l'Administrateur (`isAdmin`) ; les gestes du dépôt
+`current_user`), dont `GET /api/v1/vat-activities/shares?year=` de 86-3 (lecture, tout rôle, sans audit, société de
+l'appelant). Le lien « Saisir le taux net » n'est rendu qu'à l'Administrateur (`isAdmin`) ; les gestes du dépôt
 gardent leurs règles (`vat-returns-access.ts`). Aucun geste qui écrit n'est ajouté : aucune entrée d'audit neuve ;
 l'export garde sa trace `report.exported` (test existant de la route, rejoué sur une année TDFN : une entrée, format
 `pdf` puis `csv`).
 
+### La concordance d'une période
+
+**AC-25 — L'impôt calculé, à la concordance d'une période en méthode simple.** 86-5a ajoute à la réponse de la
+concordance `method` et, en méthode simple, `computedTotals` (`{ taxDue, inputTax }`, AC-C2 de 86-5a : le membre
+« formulaire » et le grand livre y sont nuls, aucun compte de TVA ne bouge pendant la période). `vat-concordance.types.ts`
+gagne `method?: string` et `computedTotals?: { taxDue: string; inputTax: string }` ; `VatConcordanceSection.svelte`,
+quand `computedTotals` est présent, ajoute sous le tableau une ligne `vat-form-concordance-computed-tax`
+(`data-testid="vat-form-concordance-computed-tax"` ; « Impôt calculé par le formulaire : { $taxDue } — il ne passe
+aux comptes qu'à l'écriture du décompte. ») : sans elle, un tableau à zéro à côté d'un impôt non nul se lirait comme
+une anomalie. Le tableau, les écarts et les statuts restent ceux que 86-5a sert (aucun calcul à l'écran). Champ absent
+(effective) : rien ne change. Test Vitest du composant (réponse effective : aucune ligne ; réponse TDFN : la ligne et le
+montant formaté, sans conversion en `number`).
+
 ## Tâches
 
-- [ ] **T0 — Recontrôle (étape 0)** : relire au code les noms de D-1 à D-6 (fiches 86-1, 86-2, 86-3, 86-5a, 86-6
-  telles que développées), la tête de la branche après reprise des Epics 84 et 85 (C-0-1) et chaque ligne citée ici ;
-  écarts au Change Log, ligne lue citée ; écart de contrat signalé à l'orchestrateur avant tout code.
-- [ ] **T1 — Tests d'abord** (AC-1 à AC-19) : écrire les tests Vitest et Rust ci-dessous, les voir rougir.
-- [ ] **T2 — Types et libellés** (AC-1, AC-4, AC-5, AC-10) : `vat-form.types.ts`, `vat-returns.types.ts`,
-  `vat-method-label.ts` (`isSimpleVatMethod`), `vat-form-labels.ts` (`vatFormActivityLineLabel`,
-  `vatFormBlockingCauses`, `VAT_FORM_NET_RATE_MISSING_CODE`) ; fixtures de test (`vat-form.test-helper.ts`,
-  `vat-returns.test-helper.ts`) étendues d'un formulaire et d'un instantané TDFN.
+Développement en **deux temps ordonnés** (dérogation C-0-15) : **temps 1 — le PDF et le CSV** (T8 à T10, T13 pour le
+CSV et le PDF, clés du PDF de T11, G33 (h)) ; **temps 2 — l'écran** (T2 à T7, le reste de T11, T12, T14, T15). Chaque
+temps a son commit, sa revue et ses gates.
+
+- [ ] **T0 — Recontrôle (étape 0)** : relire au code les noms de D-1 à D-9 (fiches 86-1a, 86-1b, 86-2, 86-3, 86-5a,
+  86-6 telles que développées), la tête de la branche après reprise des Epics 84 et 85 (C-0-1) et chaque ligne citée
+  ici ; écarts au Change Log, ligne lue citée ; écart de contrat signalé à l'orchestrateur avant tout code.
+- [ ] **T1 — Tests d'abord** (AC-1 à AC-19, AC-25) : écrire les tests Vitest et Rust ci-dessous, les voir rougir.
+- [ ] **T2 — Types et libellés** (AC-1, AC-3 (a) (b), AC-4, AC-5, AC-10) : `vat-form.types.ts`, `vat-returns.types.ts`,
+  `vat-concordance.types.ts`, `vat-method-label.ts` (`isSimpleVatMethod`), `vat-form-labels.ts` (`splitFigures`,
+  `vatFormRateColumnLabels`, `vatFormActivityLineLabel`, `vatFormBlockingCauses`, `VAT_FORM_NET_RATE_MISSING_CODE`) ;
+  fixtures de test (`vat-form.test-helper.ts`, `vat-returns.test-helper.ts`, `vat-concordance.test-helper.ts`)
+  étendues d'un formulaire, d'un instantané et d'une concordance TDFN.
 - [ ] **T3 — Adresse** (AC-7) : `vat-form-url.ts` et ses tests.
 - [ ] **T4 — Section II** (AC-2, AC-3) : `VatFormFigures.svelte` ; `VatFormScreen.svelte` passe `suppliesPerActivity`
   et `method`.
-- [ ] **T5 — Détail** (AC-8) : `VatFormBoxDetail.svelte` (`detailTarget`, `contributionsTo`, résumé), `VatFormScreen`
-  (`openDetail`, `estOuvert`, `retirerUnDetailInvalide`, état `activity`).
-- [ ] **T6 — Avertissements et causes bloquantes** (AC-9, AC-10) : `VatFormWarningDetail.svelte`,
-  `VatFormWarnings.svelte` (prop `isAdmin`, lien vers les activités), `VatFormXmlExport.svelte`, `VatFilingPanel.svelte`,
-  `VatFormScreen.svelte` (`filingFormState.blockingCauses`).
-- [ ] **T7 — Dépôt** (AC-11 à AC-16) : `VatFilingPanel.svelte`, `VatReturnFiledView.svelte`, `VatReturnDelta.svelte`,
-  `VatAnnualReconciliation.svelte`, `vat-annual.ts`, `VatReturnFileDialog.svelte`.
+- [ ] **T5 — Détail** (AC-8) : `VatFormBoxDetail.svelte` (`detailTarget`, `contributionsTo`, résumé, acquisition en
+  mode `single`), `VatFormScreen` (`openDetail`, `estOuvert`, `retirerUnDetailInvalide`, état `activity`).
+- [ ] **T6 — Avertissements et causes bloquantes** (AC-9, AC-10) : `VatFormWarningDetail.svelte` (prop `activities`),
+  `VatFormWarnings.svelte` (props `isAdmin`, `activities`, lien vers les activités), `VatFormActivityShares.svelte`
+  (neuf), `VatFormXmlExport.svelte`, `VatFilingPanel.svelte`, `VatFormScreen.svelte`
+  (`filingFormState.blockingCauses`, lecture des parts).
+- [ ] **T7 — Dépôt et concordance** (AC-11 à AC-16, AC-25) : `VatFilingPanel.svelte`, `VatReturnFiledView.svelte`,
+  `VatReturnDelta.svelte`, `VatAnnualReconciliation.svelte`, `vat-annual.ts`, `VatReturnFileDialog.svelte`,
+  `VatConcordanceSection.svelte`.
 - [ ] **T8 — PDF** (AC-17) : `crates/kesh-report/src/pdf/vat_form.rs`, tests `pdf/vat_form/tests.rs`, fixture
   `vat_form_fixture.rs` (formulaire TDFN synthétique).
-- [ ] **T9 — CSV** (AC-19) : `crates/kesh-report/src/csv.rs` et ses tests.
-- [ ] **T10 — Libellés du PDF** (AC-18) : `crates/kesh-api/src/routes/vat_periods.rs` et ses tests.
+- [ ] **T9 — CSV** (AC-19) : `crates/kesh-report/src/csv.rs` (`rang_du_chiffre` par méthode comprise) et ses tests.
+- [ ] **T10 — Libellés du PDF** (AC-18) : `crates/kesh-api/src/routes/vat_periods.rs` (le `match` unique) et ses tests.
 - [ ] **T11 — Textes** (AC-23) : quatre catalogues, G33 (h), `sitesTotal` recompté.
 - [ ] **T12 — Manuel FR** (AC-22) et figures.
-- [ ] **T13 — `docs/api-external.md`** (AC-19) : colonne `Activité` du CSV, PDF d'une méthode simple.
-- [ ] **T14 — E2E et captures** (AC-20, AC-21) ; `vat-form.spec.ts` étape (7) si D-1 ne l'a pas faite.
+- [ ] **T13 — `docs/api-external.md`** (AC-19) : colonne `Activité` du CSV, `Chiffre` interne, PDF d'une méthode simple.
+- [ ] **T14 — E2E et captures** (AC-20, AC-21) : aides neuves de `helpers/vat-form-fixtures.ts` (`creerActiviteAvecTaux`,
+  `reglerAnneeSimple`, `method` en paramètre) ; `vat-form.spec.ts` étape (7) relue (AC-20).
 - [ ] **T15 — Gates** (section « Gates prescrits ») ; Change Log (trend des passes, décomptes recomptés).
 
 ## Dev Notes
@@ -434,8 +547,11 @@ l'export garde sa trace `report.exported` (test existant de la route, rejoué su
 - Ni le XML (86-5a : `simpleTaxRateMethod`, variante `NetTaxRate` ; le bouton reste celui de 83-5b), ni l'écriture
   de décompte en TDFN (86-7), ni le taux forfaitaire (86-6 : il active `flat_rate` sur la même mécanique), ni l'écran
   des activités et de leurs taux (86-2), ni les parts des activités hors du formulaire (86-3, route `…/shares`).
-- Aucun numéro de chiffre TDFN, aucun nom de code, aucune chaîne de méthode ailleurs que dans `isSimpleVatMethod` et
-  le `match` de `libelles_du_pdf` / `methode_simple`.
+- Aucun numéro de chiffre TDFN **écrit** (celui des lignes d'activité vient de la réponse et ne s'affiche pas,
+  C-5b-14), aucun nom de code, aucune chaîne de méthode ailleurs que dans `isSimpleVatMethod`, le `switch` de
+  `vatFormRateColumnLabels` et le `match` de `libelles_du_pdf` (côté Rust, `methode_simple` lit `variante_simple` de
+  86-5a).
+- Aucun calcul des parts : le bloc des parts (AC-9 (b)) affiche ce que la route de 86-3 rend.
 
 ### Ce qui change, et ce qui se préserve
 
@@ -461,8 +577,37 @@ l'export garde sa trace `report.exported` (test existant de la route, rejoué su
 - **`VatFormFigures` sert trois surfaces** (formulaire, brouillon, version déposée) : chaque surface passe sa
   `method` (formulaire : `form.method` ; instantané : `vatReturn.method` / `draft.method`), jamais celle de l'année.
 - **Instantané d'avant la story** (brouillon TDFN figé par 86-5a sans `suppliesPerActivity`, si 86-5a l'avait omis) :
-  lu comme `[]`, aucune erreur ; écart signalé à T0.
+  lu comme `[]`, aucune erreur ; écart signalé à T0. En **effective**, 86-5a **omet** `suppliesPerActivity` (et
+  `activityId`, `outsideVatAccounts`) : le lire comme `[]` partout (`?? []`), jamais `.length` sur `undefined`.
+- **`splitFigures` sans 400** : la liste TDFN n'a ni 400, ni 405, ni 410, ni 420 ; chercher la section II par le
+  chiffre 400 rend `-1` et jette 415, 500 et 510 en section I (AC-3 (a)). Mutation M14.
+- **Une seule correspondance méthode → en-têtes**, à l'écran (`vatFormRateColumnLabels`) et au PDF (`match` de
+  `libelles_du_pdf`) : le taux forfaitaire ne doit jamais se lire « Taux net » (86-6, AC-20). Mutation M15.
+- **Le 399 reste, le 479 s'en va** (Q-5b-5) : ne pas retirer le 399 par symétrie ; il porte l'impôt dû qui fait le
+  solde.
+- **Le bloc des parts ne bloque rien** : un échec de `…/shares` ne fait ni échouer ni masquer le formulaire
+  (AC-9 (b)) ; il ne passe jamais par `vatFormBlockingCauses`.
 - **Captures** : prises en haut de page (`capturer` de `vat-form.spec.ts`, en-tête collant).
+
+### Dérogation à la règle de splitting (C-0-15)
+
+La story touche, **par module métier** (§ *Règle de splitting préventif* du `CLAUDE.md`), `frontend/src/lib/features/vat-form/`,
+`frontend/src/lib/features/vat-returns/`, `frontend/src/lib/shared/`, `kesh-report`, `kesh-api` et `kesh-i18n` — **six
+modules, plus de cinq** (la fiche d'origine en comptait quatre, au niveau des seuls crates et paquets) : la règle
+demanderait de la découper, et l'exception « cycle de dépendance ou fusions intermédiaires intestables » ne s'applique
+pas ici.
+
+**Motif de la dérogation : C-0-15 du registre** (aucune fiche ne se découpe ; la borne de dix stories fixée au kickoff
+l'interdit). Ce n'est pas un argument sur les modules. Deux contreparties :
+
+1. **Développement en deux temps ordonnés**, chacun avec son commit et sa revue : **temps 1, les exports** — AC-17 à
+   AC-19 et leurs tâches (T8, T9, T10, T13 pour le CSV et le PDF), les clés du PDF et G33 (h) de T11 ; Rust seul,
+   testable sans l'écran (un PDF et un CSV se lisent par leurs tests) ; **temps 2, l'écran** — AC-1 à AC-16, AC-20 à
+   AC-25 (T2 à T7, le reste de T11, T12, T14), qui dépend du temps 1 pour le titre et les en-têtes communs. Entre les
+   deux commits, l'écran d'une période TDFN n'existe pas encore (état de la branche, jamais publié, C-0-1).
+2. **Si une passe de validation ou de revue voit un défaut recyclé** (né d'une remédiation, ou revenu sous une autre
+   forme), le découpage redevient la règle — 86-5b-i (les exports) et 86-5b-ii (l'écran) — et l'orchestrateur retire
+   alors une autre story de l'epic pour rester dans la borne de dix.
 
 ### Mutations prescrites (chacune doit faire rougir au moins un test nommé au Change Log)
 
@@ -481,6 +626,12 @@ l'export garde sa trace `report.exported` (test existant de la route, rejoué su
 | M11 | `parseVatFormUrl` garde `activity` avec `rate` | Vitest `vat-form-url` |
 | M12 | `VatReturnDelta` ignore `suppliesPerActivity` dans « Aucun écart » | Vitest `VatReturnDelta` |
 | M13 | instantané : `method` de l'année courante passée au lieu de celle de l'instantané | Vitest `VatReturnFiledView` (instantané TDFN, année réglée en effective depuis) |
+| M14 | `splitFigures` cherche la section II au chiffre 400 seul | Vitest `vat-form-labels` : liste TDFN (415 en section II, 500 et 510 hors section I) |
+| M15 | l'en-tête du taux d'un `flat_rate` rendu « Taux net » (écran), ou titre/en-têtes du PDF d'un `flat_rate` pris à `net_tax_rate` | Vitest `vat-form-labels` ; Rust `vat_periods.rs` (`libelles_du_pdf`, trois méthodes) |
+| M16 | le bloc des parts appelle la route pour une année effective, ou fait échouer le formulaire quand la lecture échoue | Vitest `VatFormActivityShares` et `VatFormScreen` |
+| M17 | `rang_du_chiffre` du CSV lit `CHIFFRES_DU_FORMULAIRE` pour un formulaire TDFN | Rust `csv.rs` : ordre TDFN (numéro interne d'activité avant 415) |
+| M18 | le détail d'une acquisition d'une méthode simple en mode `split` | Vitest `VatFormBoxDetail` |
+| M19 | `computedTotals` rendu pour une concordance effective, ou non rendu pour une TDFN | Vitest `VatConcordanceSection` |
 
 ### Inventaire des sites non résolus (classe : « une surface qui lit les lignes par taux sans lire les lignes par activité »)
 
@@ -504,27 +655,51 @@ grep -rn "suppliesPerRate\|supplies_per_rate" frontend/src crates/kesh-report/sr
 | `crates/kesh-report/src/pdf/vat_form.rs:63`, `:96`, `:470` | AC-17 |
 | `crates/kesh-api/src/routes/vat_periods.rs:466` | AC-18 |
 | `crates/kesh-report/src/csv.rs` (contributions, `:1446-1452`) | AC-19 |
+| `VatConcordanceSection.svelte`, `vat-concordance.types.ts:87` (ne lit aucune ligne par taux, mais la réponse de la concordance gagne `computedTotals`) | AC-25 |
 | `crates/kesh-api/src/services/vat_xml.rs:629`, `depots_tva.rs:209`, `:472`, `:742`, `:868`, `concordance_annuelle.rs:917` | **hors de cette story** : serveur, 86-5a (D-1) |
 
 Un site neuf rendu par la commande au dernier commit est soit résolu, soit ajouté à ce tableau comme angle mort
 assumé, avec sa raison.
 
+**Classe 2 — une surface qui suppose la liste des chiffres, ou le chiffre 400, de la méthode effective** (classe 2 de
+l'inventaire de 86-5a, laissée à cette story pour `kesh-report` et l'écran) :
+
+```sh
+grep -rn "CHIFFRES_DU_FORMULAIRE\|VAT_FORM_TAX_SECTION_FIRST_BOX\|VAT_FORM_BOX_INPUT_TAX\|CHIFFRE_TOTAL_IMPOT_PREALABLE" \
+  frontend/src crates/kesh-report/src crates/kesh-api/src --include=*.ts --include=*.svelte --include=*.rs | grep -v "test\|fixture"
+```
+
+| Site | Résolu par |
+|---|---|
+| `vat-form-labels.ts:36`, `:146` (`splitFigures`) | AC-3 (a) |
+| `VatFormFigures.svelte:164-180` (399 et 479) | AC-3 (c) |
+| `crates/kesh-report/src/csv.rs:1389` (`rang_du_chiffre`) | AC-19 |
+| `crates/kesh-report/src/pdf/vat_form.rs:411` (`chiffres_de_la_section_i`), `:497-503` (479) | AC-17 : la section I se lit sur la liste effective, qui contient la liste simple dans le même ordre relatif (AC-B2 de 86-5a) — **inchangée** ; 479 non imprimé en méthode simple |
+| `crates/kesh-api/src/routes/vat_periods.rs:505-558` | inchangé : table des libellés de chiffres, par `figures` du formulaire |
+
 ### Clés i18n neuves (quatre locales)
 
-`vat-form-activity-line`, `vat-form-column-turnover-gross`, `vat-form-column-net-rate`, `vat-form-net-rate-missing`
-(« taux net manquant »), `vat-form-detail-activity-summary`, `vat-form-detail-activity-summary-no-rate`,
-`vat-form-not-fileable-net-rate-missing`, `vat-form-xml-not-fileable-net-rate-missing`,
-`vat-returns-prepare-blocking-net-rate-missing`, `vat-form-warnings-set-net-rate`,
-`vat-form-warnings-ask-admin-net-rate`, `vat-form-net-rate-missing-detail`,
-`vat-form-activity-share-above-threshold-detail`, `vat-form-net-rate-lapsed-detail`,
-`vat-form-net-rate-method-mismatch-detail` (et les variantes sans champ que l'AC-9 retient), `vat-returns-stale-activity`,
-`vat-form-pdf-title-net-tax-rate`, `vat-form-pdf-title-flat-rate`. Les titres des quatre codes d'avertissement
-(`vat-form-warning-<suffixe>`) sont à 86-5a (D-1). Le nombre exact se recompte au Change Log.
+**Vingt-quatre clés**, chacune dans les quatre catalogues (96 entrées de catalogue ; les « sites » de `sitesTotal` se
+recomptent par la garde) : `vat-form-activity-line`, `vat-form-column-turnover-gross`, `vat-form-column-net-rate`,
+`vat-form-column-flat-rate`, `vat-form-net-rate-missing` (« taux net manquant »), `vat-form-detail-activity-title`,
+`vat-form-detail-activity-summary`, `vat-form-detail-activity-summary-no-rate`, `vat-form-not-fileable-net-rate-missing`,
+`vat-form-xml-not-fileable-net-rate-missing`, `vat-returns-prepare-blocking-net-rate-missing`,
+`vat-form-warnings-set-net-rate`, `vat-form-warnings-ask-admin-net-rate`, `vat-form-net-rate-missing-detail`,
+`vat-form-net-rate-missing-detail-no-activity`, `vat-form-net-rate-method-mismatch-detail`,
+`vat-form-net-rate-method-mismatch-detail-no-activity`, `vat-form-line-not-served-detail`,
+`vat-form-activity-shares-title`, `vat-form-activity-shares-unavailable`, `vat-form-concordance-computed-tax`,
+`vat-returns-stale-activity`, `vat-form-pdf-title-net-tax-rate`, `vat-form-pdf-title-flat-rate`. **Aucune clé** pour
+les avertissements des parts et de la caducité (réemploi de 86-3, AC-9 (b)). Les titres des **trois** codes
+d'avertissement neufs (`vat-form-warning-<suffixe>`) sont à 86-5a (AC-G6). `vat-form-column-flat-rate` est posée ici
+(AC-3 (b)) : 86-6 ne l'ajoute pas. Recompté : 24 clés (24 occurrences distinctes de la liste, 24 × 4 = 96 entrées).
 
 ### Tests prescrits (tests d'abord : chacun rougit sans le code)
 
 - **Vitest** : `vat-method-label.test.ts` (`isSimpleVatMethod`, M7) ; `vat-form-labels.test.ts`
-  (`vatFormActivityLineLabel`, `vatFormBlockingCauses` : aucun bloquant, l'un, l'autre, les deux ; M4) ;
+  (`vatFormActivityLineLabel`, `vatFormBlockingCauses` : aucun bloquant, l'un, l'autre, les deux ; M4 ;
+  `splitFigures` : liste TDFN et liste effective, M14 ; `vatFormRateColumnLabels` : trois méthodes et valeur inconnue,
+  accord avec `isSimpleVatMethod`, M15) ; `VatFormActivityShares.test.ts` (AC-9 (b), M16) ;
+  `VatConcordanceSection.test.ts` (AC-25, M19) ;
   `vat-form-url.test.ts` (AC-7, M11, aller-retour) ; `VatFormFigures.test.ts` (AC-2, AC-3 : TDFN, effective inchangé,
   taux manquant, `interactive` faux ; M1, M3) ; `VatFormBoxDetail.test.ts` (AC-8 : deux activités au même taux, M2 ;
   résumé, variante sans taux) ; `VatFormWarnings.test.ts` et `VatFormWarningDetail.test.ts` (AC-9, AC-10 ; M5, M6) ;
@@ -536,9 +711,9 @@ assumé, avec sa raison.
 - **Rust** : `crates/kesh-report/src/pdf/vat_form/tests.rs` — non-régression effective (texte extrait identique avant
   et après), TDFN (titre par libellé de test, lignes par activité, en-tête « TVA comprise », pas de 479, « — » pour un
   taux absent ; M3) ; `crates/kesh-report/src/csv.rs` (tests) — 20 colonnes, `Activité` en dernier, valeur, ordre
-  effectif inchangé, groupement par activité, somme par activité égale à la base (M8, M9) ;
-  `crates/kesh-api/src/routes/vat_periods.rs` (tests) — titre par méthode dans les quatre locales, libellés
-  d'activité au même rang (M10) ; `textes_coherents.rs` G33 (h).
+  effectif inchangé, ordre TDFN par `rang_du_chiffre`, groupement par activité, somme par activité égale à la base
+  (M8, M9, M17) ; `crates/kesh-api/src/routes/vat_periods.rs` (tests) — titre et en-têtes par méthode (les trois) dans
+  les quatre locales, libellés d'activité au même rang (M10, M15) ; `textes_coherents.rs` G33 (h).
 - **E2E** : AC-20.
 
 ### Gates prescrits (au dernier commit de code de la story ; non lancés à la préparation)
@@ -548,23 +723,28 @@ assumé, avec sa raison.
   `kesh-api` (consignes de l'epic : nextest complète au dernier commit de code) ;
 - gate frontend : `npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit`, `npm run build` ;
 - **E2E partiel** des specs touchées ou neuves : `vat-form-net-tax-rate.spec.ts`, `vat-form.spec.ts`,
-  `vat-returns.spec.ts`, `vat-return-correction.spec.ts`, `vat-annual-reconciliation.spec.ts` ;
+  `vat-returns.spec.ts`, `vat-return-correction.spec.ts`, `vat-annual-reconciliation.spec.ts`, `vat-concordance.spec.ts` ;
+- au **temps 1** (PDF et CSV, sans le frontend) : fmt, clippy, nextest complète (`kesh-report`, `kesh-api`), et la spec
+  E2E ne se rejoue qu'au temps 2 ; au **temps 2** : tout ce qui précède ;
 - `scripts/gate-ci.sh` et E2E complet : fin d'epic. Tout sous `scripts/mem-guard.sh` et le verrou de gate.
 
 ### Fichiers
 
 - **Modifiés** : `frontend/src/lib/features/vat-form/{vat-form.types.ts, vat-form-labels.ts, vat-form-url.ts,
   VatFormFigures.svelte, VatFormBoxDetail.svelte, VatFormWarnings.svelte, VatFormWarningDetail.svelte,
-  VatFormXmlExport.svelte, VatFormScreen.svelte, vat-form.test-helper.ts}` et leurs tests ;
+  VatFormXmlExport.svelte, VatFormScreen.svelte, VatConcordanceSection.svelte, vat-concordance.types.ts,
+  vat-concordance.test-helper.ts, vat-form.test-helper.ts}` et leurs tests ;
   `frontend/src/lib/features/vat-returns/{vat-returns.types.ts, vat-annual.ts, VatFilingPanel.svelte,
   VatReturnFiledView.svelte, VatReturnDelta.svelte, VatAnnualReconciliation.svelte, VatReturnFileDialog.svelte,
   vat-returns.test-helper.ts}` et leurs tests ; `frontend/src/lib/shared/utils/vat-method-label.ts` (+ test) ;
-  `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal`) ; `frontend/tests/e2e/vat-form.spec.ts` (si D-1 ne l'a
-  pas fait) ; `crates/kesh-report/src/{pdf/vat_form.rs, pdf/vat_form/tests.rs, csv.rs, vat_form_fixture.rs}` ;
+  `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal`) ; `frontend/tests/e2e/helpers/vat-form-fixtures.ts`
+  (aides d'activité, de taux net et d'année simple) ; `frontend/tests/e2e/vat-form.spec.ts` (seulement si l'étape (7)
+  relue à T0 a perdu un cas, AC-20) ; `crates/kesh-report/src/{pdf/vat_form.rs, pdf/vat_form/tests.rs, csv.rs, vat_form_fixture.rs}` ;
   `crates/kesh-api/src/routes/vat_periods.rs` ; `crates/kesh-api/tests/textes_coherents.rs` ;
   `crates/kesh-i18n/locales/*/messages.ftl` ; `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` ;
   `docs/api-external.md`.
-- **Neufs** : `frontend/tests/e2e/vat-form-net-tax-rate.spec.ts` ; `docs/manual/fr/screenshots/tva-tdfn-*.png`.
+- **Neufs** : `frontend/src/lib/features/vat-form/VatFormActivityShares.svelte` (+ son test) ;
+  `frontend/tests/e2e/vat-form-net-tax-rate.spec.ts` ; `docs/manual/fr/screenshots/tva-tdfn-*.png`.
 - **Jamais** : PDF des manuels (régénérés à la release), `CHANGELOG.md` (assemblé à la release), migrations.
 
 ### Références
@@ -579,26 +759,27 @@ assumé, avec sa raison.
 
 | Réf. | De | Ce que cette story attend exactement |
 |---|---|---|
-| **D-1** | 86-5a | (a) `GET …/vat-periods/{year}/{period}/form` servi pour `net_tax_rate` (`200`), `flat_rate` encore `409 method_not_served`, TDFN + reçu `409 consideration_not_served` (C-0-11) ; l'export `…/form/export` servi du même coup (même service tracé). (b) `FormulaireTva.supplies_per_activity`, sérialisé **`suppliesPerActivity`**, toujours présent (vide en effective) : éléments `{ box, activityId, activityNumber, label, rate, base, tax }` — `base` = chiffre d'affaires TVA comprise, `rate` = taux net de l'année (`null` s'il manque), `tax` (`null` s'il manque) ; numéro et libellé de l'activité **à la date du calcul** (C-5b-1). (c) `Contribution.activity_id` sérialisé **`activityId`** (`null` hors activité) sur les contributions de base d'une ligne d'activité, au chiffre de l'activité ; aucune contribution d'impôt par ligne en TDFN (l'impôt est calculé sur la somme). (d) Les quatre codes `VAT_NET_RATE_MISSING` (bloquant au formulaire), `VAT_ACTIVITY_SHARE_ABOVE_THRESHOLD`, `VAT_NET_RATE_LAPSED`, `VAT_NET_RATE_METHOD_MISMATCH` dans `CodeAvertissementFormulaire::ALL`, **avec** leurs titres (`cle_du_titre_d_avertissement`, quatre catalogues) et leurs entrées dans `VAT_FORM_WARNING_LABELS` (G33 (c) et (f) verts à la fin de 86-5a) ; champs de l'avertissement : `activityId`, `activityNumber`, `activityLabel`, `year`, `share`, `threshold`, `periods`, `rateMethod` (ceux qui s'appliquent au code). (e) Instantanés : `VatReturnDetail.suppliesPerActivity` (même forme que (b), figée au brouillon) ; `delta.suppliesPerActivity` (`previousBase`, `currentBase`, `deltaBase`, `previousTax`, `currentTax`, `deltaTax` + champs d'identité) ; concordance annuelle `suppliesPerActivity` (`filedBase`, `ledgerBase`, `deltaBase`, `filedTax`, `ledgerTax`, `deltaTax` + identité) ; écarts d'un brouillon périmé `rates[]` avec `list: "suppliesPerActivity"`, `activityId`, `activityNumber`, `label`, sans `category`. Lignes d'instantané (`VatReturnLine`) inchangées. (f) Section du manuel `sec:decompte-tva-tdfn` créée avec les règles, ou non (AC-22 s'adapte). (g) `vat-form.spec.ts` étape (7) reprise, ou non (AC-20 s'adapte). **Tout écart de nom se recontrôle à T0 ; un champ manquant (b, c, e) est un écart de contrat signalé à l'orchestrateur, non comblé côté écran.** |
-| **D-2** | 86-2 | L'adresse de l'écran des activités (*Paramètres → TVA → Activités*), exportée comme constante (par exemple `VAT_ACTIVITIES_HREF` dans `lib/features/vat-activities/`) ; le lien « Saisir le taux net » la réemploie, jamais une chaîne recopiée. Si 86-2 ancre la saisie d'un taux par activité et année dans l'adresse, le lien la porte (`activityId`, `year` de l'avertissement). |
-| **D-3** | 86-1 | Routes pour l'E2E : `POST /api/v1/vat-activities` (numéro, libellé), `PUT /api/v1/vat-activities/{id}/net-rates/{year}` (`method`, `rate`, `ownRate`), acceptation des codes proposés et `vat-codes` rendant `activityId` (code retrouvé par activité) ; refus `VAT_NET_RATE_FROZEN` sur un taux couvert par un dépôt (l'E2E ne le provoque pas ; il est à 86-5a). |
+| **D-1** | 86-5a | (a) `GET …/vat-periods/{year}/{period}/form` servi pour `net_tax_rate` (`200`), `flat_rate` encore `409 method_not_served`, TDFN + reçu `409 consideration_not_served` (C-0-11) ; l'export `…/form/export` servi du même coup, **sans garde**, dans la mise en page effective (AC-G4 de 86-5a : cette story le remplace). (b) `FormulaireTva.supplies_per_activity`, sérialisé **`suppliesPerActivity`**, **omis en effective**, présent en méthode simple (éventuellement vide) : éléments `{ box, activityId, activityNumber, label, rate, ownRate, base, tax }` triés par `activityNumber` ; `base` = chiffre d'affaires TVA comprise ; `rate`, `ownRate` et `tax` **`null`** quand aucun taux net de l'année n'est de la méthode (AC-B5, C-5a-26) ; `box` = numéro **interne** (`CHIFFRE_PAR_ACTIVITE`, à confirmer) ; `supplies_per_rate` **vide** en méthode simple. (c) `Contribution.activity_id` sérialisé **`activityId`** (omis hors activité) et `outsideVatAccounts` (omis si faux, vrai pour le 415 TDFN) ; **aucune contribution d'impôt par ligne** en méthode simple (l'impôt se calcule sur la base cumulée de l'activité et des acquisitions) ; 415 porté par le montant de la ligne de correction. (d) **Trois** codes neufs dans `CodeAvertissementFormulaire::ALL` — `VAT_FORM_LINE_NOT_SERVED_BY_METHOD` (bloquant), `VAT_NET_RATE_MISSING` (bloquant), `VAT_NET_RATE_METHOD_MISMATCH` — avec leurs titres (`cle_du_titre_d_avertissement`, quatre catalogues) et leurs entrées dans `VAT_FORM_WARNING_LABELS` (G33 (c) et (f) verts à la fin de 86-5a) ; champs de l'avertissement : `activityId` (omis hors taux net), `date`, `expected` (méthode de l'année), `found` (méthode du taux lu, pour le mismatch) — **ni numéro, ni libellé d'activité, ni `year`, `share`, `threshold`, `periods`, `rateMethod`** (C-5a-26) ; **les avertissements des parts et de la caducité ne sont pas au formulaire** (Q-5a-7 : route des parts de 86-3, D-9). (e) Instantanés : `VatReturnDetail.suppliesPerActivity` (omis en effective, figée au brouillon ; `rate`, `ownRate`, `tax` facultatifs, C-5a-27) ; `delta.suppliesPerActivity` (`box`, `activityId`, `activityNumber`, `label`, `rate`, `previousBase`, `currentBase`, `deltaBase`, `previousTax`, `currentTax`, `deltaTax`) ; concordance annuelle `suppliesPerActivity` (`box`, identité, `rate`, `filedBase`, `ledgerBase`, `deltaBase`, `filedTax`, `ledgerTax`, `deltaTax`) ; écarts d'un brouillon périmé `rates[]` avec `list: "suppliesPerActivity"`, `activityId`, `activityNumber`, `label`, `category` omise. Lignes d'instantané (`VatReturnLine`) inchangées. (f) La concordance d'une période porte `method` et, en méthode simple, `computedTotals` `{ taxDue, inputTax }` (AC-C2 de 86-5a). (g) Manuel : 86-5a **ne crée pas** `sec:decompte-tva-tdfn` (AC-H1 : trois phrases) ; cette story la crée (AC-22). (h) `vat-form.spec.ts` étape (7) **convertie par 86-5a** (T9, C-5a-18). **Tout écart de nom se recontrôle à T0 ; un champ manquant (b, c, e, f) est un écart de contrat signalé à l'orchestrateur, non comblé côté écran.** |
+| **D-2** | 86-2 | `vat-activities/vat-activities.href.ts` exporte `VAT_ACTIVITIES_HREF` et `vatActivitiesHref(activityId?, year?)` (C-2-14, AC-18 de 86-2) ; la section porte `id="vat-activities"` et ouvre le dialogue du taux de l'activité et de l'année de l'adresse, sans rien écrire. Le lien « Saisir le taux net » les réemploie (AC-10), jamais une chaîne recopiée. |
+| **D-3** | 86-1b | Routes pour l'E2E : `POST /api/v1/vat-activities` (numéro, libellé ; la réponse porte la proposition de codes), `PUT /api/v1/vat-activities/{id}/net-rates/{year}` (corps `{ method, rate, ownRate?, grantedOn?, afcReference?, version? }`, **`rate` en chaîne décimale** `"7.80"`, `201` à la création, `200` au remplacement avec `version`), `POST /api/v1/vat-activities/{id}/codes` (confirmation des codes proposés, `201 { codes, updatedCodes }`) et `GET /api/v1/vat-codes` rendant `activityId` (code retrouvé par activité) ; refus `VAT_NET_RATE_FROZEN` sur un taux couvert par un dépôt (l'E2E ne le provoque pas ; il est à 86-5a). |
 | **D-4** | 86-3 | Une écriture de vente d'une année en TDFN, codée avec un code d'activité en rôle `base`, TVA comprise, sans ligne de TVA, acceptée par `POST /api/v1/journal-entries` ; `VAT_NET_RATE_MISSING` seulement averti à la saisie (l'E2E saisit une vente d'une activité sans taux). |
-| **D-5** | 86-6 | Réemploie `isSimpleVatMethod`, la clé `vat-form-pdf-title-flat-rate` et toute la mécanique de cette story ; ne crée pas de second prédicat ni de second libellé d'activité. Rien n'est attendu d'elle par cette story. |
+| **D-5** | 86-6 | Réemploie `isSimpleVatMethod`, `vatFormRateColumnLabels` (dont l'arme `flat_rate` et la clé `vat-form-column-flat-rate`, **posées ici**), la clé `vat-form-pdf-title-flat-rate`, le `match` de `libelles_du_pdf`, `vatFormActivityLineLabel`, le bloc des parts et les aides E2E de `helpers/vat-form-fixtures.ts` (`method` en paramètre) ; ne crée ni second prédicat, ni second libellé d'activité, ni seconde clé d'en-tête. Rien n'est attendu d'elle par cette story. |
 | **D-6** | Epic 84 | Composants de 84-3b, 84-4b, 84-5 tels que sur la branche (cités ci-dessus) ; 84-6b (`VatReturnDocumentsPanel`) indépendant de la méthode : rien n'est attendu de lui au-delà de sa présence éventuelle (AC-13). |
 | **D-7** | Epic 85 | Rien directement : le formulaire lit le grand livre ; les documents en TDFN (86-4) produisent des lignes que l'écran montre comme toute ligne codée. |
-| **D-8** | 86-7 et l'epic « Comptabiliser et payer » | Rien : la concordance des comptes de TVA en TDFN s'affiche telle que 86-5a la sert ; le manuel en dit la limite (AC-22). |
+| **D-8** | 86-7 et l'epic « Comptabiliser et payer » | Rien : la concordance des comptes de TVA en TDFN s'affiche telle que 86-5a la sert, avec l'impôt calculé (AC-25) ; le manuel en dit la limite (AC-22). |
+| **D-9** | 86-3 | `GET /api/v1/vat-activities/shares?year=` (réponse : `year`, `method`, `provisional`, `thresholdPct`, `periodsBeforeLapse`, `total`, `activities[]` avec `activityId`, `activityNumber`, `label`, `sharePct`, `netRate`, `warnings[]` `{ code, activityId, lapsedFrom? }`) ; client `getVatActivityShares(year)` dans `vat-activities.api.ts` (86-2, aucun second client) ; textes `VAT_ACTIVITIES_WARNING_LABELS` de `vat-activities-labels.ts` (AC-12 de 86-3). Le bloc des parts (AC-9 (b)) les lit ; la forme exacte de l'accesseur de texte se relit à T0. |
 
 ## Choix autonomes et questions produit
 
 - **C-5b-1 — Une ligne par activité en miroir d'une ligne par taux**, avec `base` pour le chiffre d'affaires TVA
   comprise (et `previousBase`, `filedBase`… dans le delta et la concordance) : les surfaces du dépôt se généralisent
   par une seule forme de ligne ; seul le libellé change. Alternative : `turnover` (nom de la norme) ; écartée (deux
-  familles de noms dans les instantanés). Proposé à 86-5a (D-1) ; réversible avant développement.
+  familles de noms dans les instantanés). Adopté par 86-5a (D-1, C-5a-26) ; réversible avant développement.
 - **C-5b-2 — Les deux listes se rendent sans condition de méthode** ; la méthode ne décide que des en-têtes et du
   total 479. Motif : un rendu de moins à brancher, et un instantané mixte impossible à afficher faux. Réversible.
 - **C-5b-3 — Pas de ligne 479 en méthode simple** (écran et PDF) : aucun impôt préalable en TDFN ni au taux
   forfaitaire (`droit-tva.md` § 1) ; un total à zéro ou négatif (415 seul) serait trompeur. 415 reste rendu comme
-  chiffre s'il est dans `figures`. Alternative : garder 479 ; écartée. Réversible.
+  chiffre s'il est dans `figures` ; **le 399 reste** (Q-5b-5). Alternative : garder 479 ; écartée. Réversible.
 - **C-5b-4 — Paramètre d'adresse `activity`** (identifiant), exclusif de `rate` : une ligne par activité se désigne
   par son activité, non par un taux que deux activités peuvent partager. Réversible avant la fusion.
 - **C-5b-5 — Détail d'une activité en mode `single`** (contribution de base TVA comprise) avec une phrase de résumé :
@@ -613,38 +794,67 @@ assumé, avec sa raison.
 - **C-5b-8 — Titres du PDF par méthode, `flat_rate` compris dès maintenant** : un `match` exhaustif sur `VatMethod`
   sans bras par défaut ; la clé du taux forfaitaire coûte une ligne par catalogue et évite un `_ =>`. G33 (h) garde
   la complétude. Réversible.
-- **C-5b-9 — Les avertissements de part et de caducité viennent de la réponse du formulaire** (et s'impriment au
-  PDF par le même chemin que les autres codes) ; l'écran n'appelle pas `…/vat-activities/shares`. Une seule source
-  par surface. Proposé à 86-5a (D-1 (d)) ; si 86-5a ne les met pas au formulaire, l'écart se signale (pas de second
-  appel improvisé).
+- **C-5b-9 — Les avertissements de part et de caducité se lisent de la route des parts de 86-3, hors du formulaire**
+  (Q-5a-7 : ils portent sur l'année, le formulaire sur une période ; le calcul n'est pas répété au formulaire). L'écran
+  appelle `getVatActivityShares(year)` une fois par année, en lecture, et réemploie les textes de 86-3 ; un échec de
+  lecture ne touche pas le formulaire (AC-9 (b)). *Amendé à la validation P1* : la fiche d'origine les attendait au
+  formulaire, avec `activityNumber`, `year`, `share`, `threshold`, `periods` sur chaque avertissement — ce que 86-5a ne
+  sert pas. Alternative écartée : les ajouter au formulaire (recalcul des parts annuelles à chaque lecture). Réversible.
 - **C-5b-10 — Le libellé « Activité <numéro> — <libellé> » en un seul endroit** par surface (écran :
   `vatFormActivityLineLabel` ; PDF : même clé, résolue par `kesh-api`).
 - **C-5b-11 — L'écran est écrit pour les deux méthodes simples** (`isSimpleVatMethod`) : 86-6 n'a qu'à voir le
   formulaire servi. Générique (principe 1).
 - **C-5b-12 — Une spec E2E neuve** plutôt qu'un allongement de `vat-form.spec.ts` (déjà un seul long test
-  séquentiel) ; l'étape (7) de celle-ci passe au cas TDFN + reçu si 86-5a ne l'a pas fait. Réversible.
+  séquentiel) ; l'étape (7) de celle-ci est reprise par 86-5a (C-5a-18) ; elle se relit à T0 (AC-20). Réversible.
 - **C-5b-13 — Un dépôt TDFN se lit tel que figé** : numéro, libellé et taux net de l'instantané, jamais relus de
-  `vat_activities` (une activité renommée ensuite ne change pas un décompte déposé). Proposé à 86-5a (D-1 (e)).
+  `vat_activities` (une activité renommée ensuite ne change pas un décompte déposé). Adopté par 86-5a (D-1 (e)).
+- **C-5b-14 — Le numéro interne des contributions par activité ne s'affiche pas comme un chiffre** (écran, PDF,
+  titre du détail) : 86-5a le pose (`CHIFFRE_PAR_ACTIVITE`) comme clé de contribution, « jamais écrit dans le XML » et
+  « à confirmer » (`droit-tva.md` § 11, point 5) ; l'imprimer comme chiffre du formulaire ferait lire un numéro non
+  confirmé comme un numéro de formulaire. Les lignes se reconnaissent à l'activité (numéro et libellé de l'activité,
+  `data-testid` par `activityId`) ; l'adresse du détail garde `box` (clé interne) et `activity`. Le CSV, instrument de
+  contrôle, garde la colonne `Chiffre` brute, dite « numéro interne » dans `docs/api-external.md`. Alternative :
+  afficher le numéro ; écartée tant que § 11.5 est ouvert. Réversible (une cellule).
+- **C-5b-15 — Une seule correspondance méthode → en-têtes de la section II**, à l'écran (`vatFormRateColumnLabels`,
+  un `switch` exhaustif) et au PDF (le `match` de `libelles_du_pdf`), sur les **mêmes clés** ; le taux forfaitaire a sa
+  clé (`vat-form-column-flat-rate`) posée ici, que 86-6 réemploie (reprise croisée de 86-6 P1). Alternative : une clé
+  de colonne unique « Taux » ; écartée (le formulaire de l'AFC nomme le taux). Réversible.
+- **C-5b-16 — Le détail d'une acquisition d'une méthode simple se lit en mode `single`** (base) : 86-5a ne pose aucune
+  contribution d'impôt par ligne ; la colonne d'impôt de la mise en page à deux colonnes y serait vide sous un impôt non
+  nul. Réversible.
+- **C-5b-17 — La concordance d'une période en méthode simple montre l'impôt calculé** (`computedTotals`, une ligne)
+  sans note de principe (Q-5b-1) : le tableau est à zéro par construction (86-5a, point 6 du modèle), et seul le
+  montant calculé évite de le lire comme une anomalie. Réversible.
 - **Q-5b-1 — Une note à l'écran sur la concordance des comptes de TVA en TDFN** (l'impôt n'est porté aux comptes qu'à
-  la comptabilisation du décompte, 86-7) ? **Réponse retenue en attendant** : non à l'écran ; la concordance s'affiche
-  telle que servie, et le manuel le dit (AC-22, (6)). Signaler sans ajouter un second canal.
+  la comptabilisation du décompte, 86-7) ? **Réponse retenue en attendant** : la ligne de l'impôt calculé (AC-25, C-5b-17)
+  et rien de plus à l'écran ; la concordance s'affiche telle que servie, et le manuel dit le reste (AC-22, (5) et (6)).
 - **Q-5b-2 — Afficher la part de chaque activité au formulaire** (colonne « part ») ? **Réponse retenue** : non ;
-  les parts se lisent à l'écran des activités (86-3), le formulaire montre les avertissements qui en découlent.
+  les parts se lisent à l'écran des activités (86-3), le formulaire n'en montre que les avertissements (bloc de l'AC-9 (b)).
 - **Q-5b-3 — Mentionner à l'écran que les numéros des chiffres TDFN sont à confirmer** (`droit-tva.md` § 11, point 5) ?
   **Réponse retenue** : non à l'écran ni au PDF ; le manuel l'écrit comme limite ; le XML, qui seul se dépose, ne porte
   que l'activité et son taux.
 - **Q-5b-4 — Distinguer à l'écran un taux propre d'un taux emprunté à une autre activité** (`ownRate`, C-0-8) ?
-  **Réponse retenue** : non dans cette story (le formulaire ne le rend pas, D-1 (b)) ; l'avertissement des 10 % le dit
+  **Réponse retenue** : non dans cette story (`ownRate` est servi, D-1 (b), mais l'écran ne le rend pas) ; l'avertissement des 10 % le dit
   quand il compte.
+- **Q-5b-5 — Le total « impôt dû » (399) en méthode simple** : la liste des chiffres TDFN de 86-5a n'en porte pas
+  (`CHIFFRES_FORMULAIRE_SIMPLE`), mais le total sert de base au solde (500/510 = `taxDue`). **Réponse retenue** : la
+  ligne reste, avec le libellé et le numéro de la méthode effective, jusqu'à la confirmation du formulaire 2025
+  (`droit-tva.md` § 11, point 5), dite au manuel (limites) ; la retirer ou la renuméroter est une cellule. À signaler à
+  l'orchestrateur.
+- **Q-5b-6 — Le bloc des parts signale-t-il qu'elles sont provisoires** (`provisional` de la réponse de 86-3, jusqu'à la
+  fin de l'année) ? **Réponse retenue** : non dans cette story ; l'écran des activités (86-3) porte le badge ; le bloc du
+  formulaire renvoie à l'année dans son titre. Réversible.
 
 ## Notes de version (à assembler à la release)
 
 - **Ajouté** — **Le décompte TVA en méthode des taux de la dette fiscale nette, à l'écran** : sur *Mensuel* →
   *Décompte TVA*, une période d'une année en TDFN montre une ligne par activité (taux net de l'année, chiffre
   d'affaires TVA comprise, impôt), le détail des lignes de chaque activité et les avertissements de la TDFN : taux net
-  manquant (le décompte ne se calcule ni ne se dépose tant qu'il manque, avec un lien vers sa saisie), part d'une
-  activité au-delà de 10 % sans taux propre, taux devenu caduc. Le PDF suit la méthode (titre, lignes par activité,
-  sans impôt préalable). Dépôt, rectificatif, concordance annuelle et pièces se font comme en méthode effective.
+  manquant (le décompte ne se calcule ni ne se dépose tant qu'il manque, avec un lien vers sa saisie), taux d'une autre
+  méthode, ligne que la méthode ne sert pas ; et, d'après les parts de l'année, part d'une activité au-delà de 10 %
+  sans taux propre et taux devenu caduc. La concordance d'une période montre l'impôt calculé. Le PDF suit la méthode
+  (titre, en-têtes, lignes par activité, sans impôt préalable). Dépôt, rectificatif, concordance annuelle et pièces se
+  font comme en méthode effective.
 - ⚠️ **Changé** — le **CSV** des lignes comptées du décompte gagne une colonne `Activité`, en dernière position.
 - ⚠️ **Limites** — les numéros des chiffres du formulaire TDFN depuis 2025 restent à confirmer sur le formulaire de
   l'AFC ; une année en TDFN et en contre-prestations reçues n'est pas encore servie (Epic 87).
@@ -663,3 +873,35 @@ assumé, avec sa raison.
 
 - 2026-12-10 — Fiche créée (`drafted`), en autonomie ; aucune fiche sœur de l'Epic 86 n'existait : attentes en
   D-1 à D-8, à recontrôler à la validation.
+- 2026-12-10 — **Validation P1** (passe complète, contexte frais). Décompte avant remédiation : **0 CRITICAL, 1 HIGH,
+  9 MEDIUM, 8 LOW**, tous de la fiche d'origine (aucune passe antérieure, donc aucun recyclage : la fiche a été écrite
+  avant ses sœurs, dont 86-5a a ensuite changé les formes à sa propre validation). HIGH : (H1) `splitFigures`
+  (`vat-form-labels.ts:144-154`) cherche la section II au chiffre 400 (`:36`), absent de la liste TDFN de 86-5a :
+  415, 500 et 510 tombaient en section I → AC-3 (a), M14. MEDIUM : (M1) AC-9 attendait au formulaire les avertissements
+  des parts et de la caducité et des champs (`activityNumber`, `year`, `share`, `threshold`, `periods`, `rateMethod`)
+  que 86-5a ne sert pas (C-5a-26, Q-5a-7), et ignorait `VAT_FORM_LINE_NOT_SERVED_BY_METHOD` → AC-9 (a) par `activityId`
+  dans `suppliesPerActivity`, AC-9 (b) bloc des parts lu de la route de 86-3 (D-9), C-5b-9 amendé, M16 ; (M2) le
+  numéro interne des contributions par activité (`CHIFFRE_PAR_ACTIVITE`, « à confirmer ») affiché comme chiffre du
+  formulaire (écran, PDF, titre du détail) → C-5b-14 ; (M3) détail d'une acquisition en mode `split` sans contribution
+  d'impôt par ligne → mode `single`, C-5b-16, M18 ; (M4) « quatre modules, sans dérogation » : six modules métier →
+  section « Dérogation » (C-0-15, deux temps ordonnés, exports puis écran) ; (M5) en-têtes de colonnes figés sur
+  « Taux net » et deux champs de colonne neufs au PDF, contre la reprise de 86-6 (une seule correspondance méthode →
+  clé) → `vatFormRateColumnLabels` et `match` de `libelles_du_pdf` sur les mêmes clés, `vat-form-column-flat-rate`
+  posée ici, PDF sans champ de colonne neuf, `methode_simple` lit `variante_simple` de 86-5a, C-5b-15, M15 ; (M6)
+  `rang_du_chiffre` du CSV (`csv.rs:1388-1395`) lit la liste effective, site laissé à 86-5b par 86-5a (classe 2) →
+  AC-19, inventaire classe 2, M17 ; (M7) types et attentes contraires à 86-5a : `suppliesPerActivity` omis en
+  effective, `ownRate`, `rate`/`tax` `null` jusque dans l'instantané, le delta et la concordance annuelle (C-5a-27) →
+  AC-1, AC-11, AC-14, AC-15, D-1 réécrite ; (M8) `computedTotals` de la concordance, attendu de 86-5b par 86-5a (D-4),
+  non affiché → AC-25, C-5b-17, M19, capture 11 ; (M9) aides E2E d'activité et de taux net que 86-6 attend de
+  86-5b (D-6, AC-21) absentes → `helpers/vat-form-fixtures.ts` (T14). LOW remédiés : D-3 (`rate` en chaîne, route de
+  confirmation des codes, 86-1b) ; lien « Saisir le taux net » par `vatActivitiesHref` et par entrée (C-2-14 de 86-2) ;
+  étape (7) de `vat-form.spec.ts` reprise par 86-5a (C-5a-18) ; section du manuel non créée par 86-5a (AC-H1) ; total 399
+  conservé, question Q-5b-5 ; trois codes neufs et non quatre ; gates par temps, `vat-concordance.spec.ts` à l'E2E
+  partiel ; clés recomptées (24, 96 entrées de catalogue). Symptômes grepés par la valeur dans la fiche : `quatre codes`,
+  `Quatre modules`, `toujours présent`, `l'a créée`, `column_net_rate`, `column_turnover_gross`, `activityLabel`,
+  `rateMethod`, `lapsed-detail`, `above-threshold`, `D-1 (d)`, `Proposé à 86-5a`. Vérifié sans rien à remédier : lignes
+  citées de `VatFormFigures.svelte`, `VatFormWarnings.svelte`, `VatFormXmlExport.svelte`, `VatFilingPanel.svelte`,
+  `VatFormScreen.svelte`, `vat-form-labels.ts`, `csv.rs`, `pdf/vat_form.rs`, `vat_periods.rs` relues au code ; `VatMethod::ALL`
+  (`vat_codes.rs:131`) ; clés `vat-form-column-rate`/`-base`, `vat-form-pdf-title` au catalogue fr-CH. **Signal de
+  splitting** : déclaré, non recyclé ; C-0-15 s'applique (dérogation tenue, découpage 86-5b-i / 86-5b-ii seulement sur
+  défaut recyclé). Statut laissé `drafted` (un HIGH et des MEDIUM ont été rendus).
