@@ -87,7 +87,7 @@ lecteurs du pied suivent dans 88-3a2).
    par les vecteurs `gross` ; 88-3a1 ne la récrit pas (C-3a1-3) — absente ou incomplète à l'étape 0, elle se complète
    **dans `pied`**, à ce seul endroit, et l'écart s'écrit au rapport. Après 88-3a1, `RefusPied::TypeNonServi` n'a plus de
    producteur : la variante est retirée, `RefusPied` gardant `RepartitionIncoherente` (85-3 AC-4 ; `pied` reste un
-   `Result`), et le test de 85-3 qui fixait le refus (son AC-5) est **réécrit** en test de la branche servie (sous
+   `Result`), et le test de 85-3 qui fixait le refus (son AC-5) est **réécrit** en test de la branche servie, qui garde la vérification que la règle de la pièce lui est transmise (sous
    réserve de C-3a1-1). **Inventaire clos des sites qui nomment la variante** : `grep -rnF TypeNonServi crates/` à
    l'étape 0, chaque site écrit au Change Log (ligne citée) ; un bras de `match` d'un consommateur de 85-4a, 85-5 ou 85-6
    (`kesh-db`, `kesh-api`) qui la nomme est retiré avec elle (retrait mécanique, sans autre changement de ces fichiers) ;
@@ -138,10 +138,17 @@ lecteurs du pied suivent dans 88-3a2).
    **total** du code, lignes des deux types) ; aucune part `gross` < 0 ni > `brut_gross(code)`. **Écart d'un code à son
    attendu base × taux** (le symétrique de 85-3 AC-4 pour la part `gross`, pour que la validation de 88-3a2 ne fasse pas
    naître `VAT_AMOUNT_DEVIATION` sur un pied juste) : en `per_rate`, `|tva_gross(code) − line_vat_amount(brut_gross(code)
-   − tva_gross(code), taux)| ≤ 0,01` — propriété testée sur le générateur de 85-3 (relevé hors dépôt de la validation
-   P1 de 88-3a1, 300 000 tirages de deux à douze codes, montants au centime et à quatre décimales, taux 2,6 %, 3,8 %,
-   8,1 % et 10 % : écart maximal 0,01 ; un relevé n'est pas une preuve : un contre-exemple trouvé au développement
-   s'écrit au Dev Agent Record et à 88-3a2, dont la validation lit cette tolérance) ; en
+   − tva_gross(code), taux)|` est **au plus 0,02**, borne prouvée : soit `X = brut_gross(code) × taux ÷ (100 + taux)` ;
+   la part tronquée ou relevée d'un centime est à moins de 0,01 de la part exacte, celle-ci à au plus 0,005 de `X` (la
+   TVA du sous-groupe est arrondie), donc `|tva_gross(code) − X| < 0,015` ; l'attendu vaut `round(X + (X − tva_gross(code))
+   × taux ÷ 100)` (la base est `brut_gross − tva_gross`), d'où un écart `< 0,015 × (1 + taux ÷ 100) + 0,005`, soit moins
+   de 0,025 pour un taux d'au plus 30 % (0,0215 à 10 %), et, sur la grille du centime, 0,02 au plus (la borne de 0,01 de 85-3 AC-4 pour
+   la part `net`, qui n'a pas le facteur `1 + taux ÷ 100`, ne se transpose pas). **La propriété testée est `≤ 0,01` sur le
+   générateur de 85-3** (relevé hors dépôt de la validation P1 de 88-3a1 : 300 000 tirages de deux à douze codes, montants
+   au centime et à quatre décimales, taux 2,6 %, 3,8 %, 8,1 % et 10 % : écart maximal 0,01), **et le test rend rouge au
+   delà de 0,02** ; un écart de 0,02 qui apparaîtrait au développement n'est pas un défaut de la branche : il s'écrit au
+   Dev Agent Record et à 88-3a2, dont la validation lit cette tolérance (`VAT_AMOUNT_DEVIATION` n'est qu'un avertissement,
+   et sa tolérance est celle de 88-3a2) ; en
    `per_line`, chaque ligne vérifie la borne de `vat.rs:56-68`, la somme d'un code peut s'en écarter davantage (motif des
    bases par ligne de 88-3a2 AC-1).
 
@@ -158,7 +165,7 @@ lecteurs du pied suivent dans 88-3a2).
   porte `type_prix` et `compte_id`, 85-3), sans clé neuve. ⚠️ **Le fichier est déjà lu par le test Vitest du miroir
   frontal de 85-4b** (son AC-7 : il compare les vecteurs `net`, et vérifie le refus de la branche `gross` « par les
   vecteurs `gross` de la table s'il y en a ») : l'étape 0 relit ce chargeur (ligne citée) ; ajouter des vecteurs `gross`
-  ne doit pas le faire rougir (il y attend un refus, que le miroir frontal rend jusqu'à 88-3b) ; s'il les comparait
+  ne doit pas le faire rougir (il y attend un refus, que le miroir frontal rend jusqu'à 88-3b) ; **un vecteur qui porte au moins une ligne `gross` — les vecteurs mixtes compris — est un vecteur `gross` pour ce chargeur** (85-3 AC-14 : « vecteurs `gross` et mixtes ») : l'étape 0 vérifie qu'il ne le compare pas comme un vecteur `net` ; s'il les comparait
   comme des vecteurs `net`, l'écart s'écrit au rapport et le filtre se pose dans ce chargeur, sans changer le format.
   88-3b réécrit ce cas de refus en comparaison (miroir frontal de la branche `gross`).
 - Exemples chiffrés (dans le test, non recalculés) : une ligne TTC 108.10 à 8,1 % → net 100.00, TVA 8.10, brut
@@ -167,7 +174,7 @@ lecteurs du pied suivent dans 88-3a2).
   de 0.05 TTC à 10 %** (la part négative d'AC-5) et un cas `per_line` à deux lignes d'un même code dont `vat_from_gross`
   de la somme diffère de la somme des `vat_from_gross`.
 - Propriétés : `net + tva = brut` par taux et au total ; Σ `par_code.tva` = `tva` du taux ; pièce sans `gross` = pied
-  de 85-3 (aucun appel de la branche) ; écart d'un code `gross` à son attendu base × taux en `per_rate` (AC-5) ; part
+  de 85-3 (aucun appel de la branche) ; écart d'un code `gross` à son attendu base × taux en `per_rate` (AC-5 : `≤ 0,01` sur le générateur, rouge au delà de 0,02) ; part
   `gross` d'un code lue par `pied_des_lignes_ttc` égale à celle que porte le pied fusionné, pour un code sans ligne
   `net` (C-3a1-2).
 - **Mutations** (chacune doit rougir un test nommé au Dev Agent Record) : (M1) ajouter la TVA à une ligne `gross` au
@@ -330,3 +337,14 @@ Aucune note propre : le calcul n'est pas atteignable avant 88-3a2, dont les note
   brut) ; propriété d'écart base × taux d'un code `gross` (symétrique de 85-3 AC-4) ; paragraphe « Découpage » adossé à
   C-3a2-1 (le `CHECK` admet `gross`) ; doc-comments de `pied.rs` ; vecteur de M11a aligné (deux codes, l'un mixte).
   Statut `drafted` (MEDIUM rendus : passe suivante requise).
+- 2026-12-10 — Validation P2 : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW avant remédiation ; passe ciblée (P2), modèle B, sur la
+  remédiation de la P1 (vérifiée contre `vat.rs:40`, `:83`, `:56-68`, `vat_lines.rs:1018`, `vat_assistant.rs:332-333` et
+  les fiches 85-3 AC-1, AC-4, AC-5, AC-14 et 85-4b AC-7, 85-4a de la branche de l'Epic 85 : inventaire de
+  `TypeNonServi`, fusion par taux, chargeur Vitest, C-3a1-2 et C-3a1-3 justes ; reprises croisées de `reprises-croisees.md`
+  qui concernent cette fiche appliquées : signature `pied_des_lignes_ttc(lignes, regle)`, sous-groupes arrondis chacun,
+  `repartir_au_plus_fort_reste`, aucune migration). Remédié : AC-5, AC-6 — la propriété d'écart d'un code `gross` à son
+  attendu base × taux, ajoutée en P1 à `≤ 0,01` sur un relevé, n'est pas un théorème : la base `brut_gross − tva_gross`
+  ajoute le facteur `1 + taux ÷ 100` que la part `net` de 85-3 n'a pas, la borne prouvée est 0,02 ; la propriété testée
+  reste `≤ 0,01` sur le générateur et rougit au delà de 0,02 (MEDIUM, né de la remédiation de P1) ; AC-6 — un vecteur
+  mixte est un vecteur `gross` pour le chargeur Vitest de 85-4b (LOW) ; AC-1 — le test réécrit de 85-3 AC-5 garde la
+  vérification de la transmission de la règle (LOW). Statut `drafted` (MEDIUM rendu : passe suivante requise).
