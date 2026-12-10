@@ -27,7 +27,7 @@ Mission :
    au-dessus de LOW, passe le statut de la fiche à `ready-for-dev` dans la même entrée ; sinon laisse `drafted`.
 6. N'écris pas au registre (l'orchestrateur reporte). Versionne ce prompt dans
    `_bmad-output/implementation-artifacts/87-1a-validation-prompt-p2.md` en remplaçant le préfixe de station des
-   chemins par `<station>` (aucun chemin `/home/...` dans un fichier versionné). Commit :
+   chemins par `<station>` (aucun chemin absolu de station dans un fichier versionné). Commit :
    `docs(87-1a) : validation P2 ciblée` (la fiche et le prompt seulement, chemins exacts ; si
    `index.lock`, attends 10 s et réessaie). Pas de Co-Authored-By. Aucun push.
 
