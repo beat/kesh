@@ -268,11 +268,13 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
     `origin_not_coded`, `code_unusable` (avec `details.refusal`) et `untaxed_part` (aucun numéro d'epic dans une
     phrase). **Règle d'interface du 2026-12-10** (fichier d'epic) : le dialogue de l'avoir (confirmation, aucun champ)
     et celui du solde (nature, date : moins de quatre champs) **restent des fenêtres** ; elles ne gagnent qu'une phrase,
-    jamais un champ de plus (C-5-11). **Écriture des taux** : le taux d'une part (`vatShares`, détail du solde) et celui
-    de la colonne de la fiche de l'avoir s'écrivent en français `8,1 %` (virgule, espace insécable avant `%`) et, en
-    allemand, italien et anglais, `8.1%` (zéros de fin retirés ; forme tranchée par 85-4b, Q-4b-2), par le **formateur
-    de taux unique de l'écran** (`formatVatRate`, `features/products/product-helpers.ts:43`, adapté par 85-4b, AC-18 ;
-    il rend `8.10%` avant 85-4b) : 85-5 l'emploie, n'en écrit pas un second (C-5-14). i18n quatre
+    jamais un champ de plus (C-5-11). **Écriture des taux** (décision du mainteneur du 2026-12-10, alignée sur la release des Epics 81 à 83) : le taux d'une
+    part (`vatShares`, détail du solde) et celui de la colonne de la fiche de l'avoir s'écrivent par
+    **`formatSwissRate(rate, locale)`** (`shared/utils/amount-format.ts`, virgule en français, point ailleurs, zéros de
+    fin retirés) et le « % » du gabarit de la locale, la clé `common-vat-rate` de 85-4b (AC-18) : français `8,1 %`,
+    allemand `8.1 %` (espace ordinaire), italien et anglais `8.1%`. Aucun formateur neuf (il n'y a plus de
+    `formatVatRate` frontend) : 85-5 réemploie, n'en écrit pas un second (C-5-14). Les messages du serveur
+    (`warnings`) citent le taux par `format_vat_rate` de 85-4a, mêmes chaînes. i18n quatre
     locales, `sitesTotal` recompté. Captures (thème clair) : avoir d'une facture à deux codes ; solde par escompte d'une
     facture codée (détail) ; avertissement de repli. Recouvre 101-4 (#1990, dialogues de la fiche d'une facture) :
     le second arrivé résout, les deux intentions gardées.
@@ -321,8 +323,8 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
   `appliquer_mode_recu_aux_lignes`, posé en 87-1a, qui change un compte de TVA) : le compte changé est jugé par les
   contrôles et le gel.
 - Écran : la fiche de l'avoir montre le bandeau retenu sous `credit-note:<id>` après la création, puis plus rien
-  après un rechargement ; taux de `vatShares` écrit `8,1 %` en français (espace insécable) et `8.1%` dans les trois
-  autres langues (Q-4b-2 de 85-4b) ; les dialogues de l'avoir et du solde ne gagnent aucun champ.
+  après un rechargement ; taux de `vatShares` écrit `8,1 %` en français, `8.1 %` en allemand (espace ordinaire) et `8.1%` en
+  italien et en anglais (`formatSwissRate` et `common-vat-rate`, 85-4b AC-18) ; les dialogues de l'avoir et du solde ne gagnent aucun champ.
 - Solde par frais bancaires et par reste d'arrondi d'une facture non codée, société assujettie en effective : écriture
   actuelle, **aucun** avertissement (portée d'AC-1).
 - Solde par escompte d'une facture d'avant 85-2 dont l'écriture a été recodée (Epic 82) : repli + `origin_not_coded`,
@@ -461,8 +463,8 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
   une fonction unique (AC-1) et miroir en une liste modifiable. Réversible.
 - **C-5-14** *(validation P4)* — Écran : l'avoir retient ses avertissements sous `credit-note:<id>` (clé nommée par
   85-4b, C-4b-5), le solde sous `invoice:<id>` (il laisse l'utilisateur sur la fiche de la facture, dont le bandeau est
-  celui de ses gestes d'écriture) ; taux affichés par le formateur unique de l'écran (écriture `8,1 %` en français,
-  décision du 2026-12-10). Alternative écartée : une clé `write-off:<id>` (un second bandeau sur la même page).
+  celui de ses gestes d'écriture) ; taux affichés par `formatSwissRate` et le gabarit `common-vat-rate` de 85-4b (écriture `8,1 %` en
+  français, `8.1 %` en allemand, `8.1%` en italien et en anglais, décision du 2026-12-10 alignée sur la release). Alternative écartée : une clé `write-off:<id>` (un second bandeau sur la même page).
   Réversible, sans effet sur le serveur.
 - **Q-5-1** — Un avoir **partiel** n'existe pas aujourd'hui (l'avoir est total) ; le rabais partiel passe par le solde.
   Tranché : hors périmètre ; le jour où un avoir partiel existera, ses lignes hériteront de la même façon.
@@ -492,11 +494,12 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
    `NonServi(Received)`, faux pour `NonAssujetti`, `NonServi(NetTaxRate)` et `NonServi(FlatRate)`, et qu'aucun
    `match` sur les variantes du verdict n'est écrit dans les dépôts de 85-5 pour cette clause.
 2. **AC-5** (écriture codée sur un document non codé) renvoie à la même clause : même appel, aucune copie.
-3. **AC-11** : la forme des taux en allemand, italien et anglais (`8.1%`) est celle que livre `formatVatRate` après
-   85-4b (AC-18, Q-4b-2) ; 85-5 n'en écrit aucune.
-4. *(Ajouté par l'orchestrateur après la clôture, sur les P5 et P6 de 85-4b, sans passe de plus.)* `formatVatRate`
-   n'est plus à `product-helpers.ts:43` : 85-4b le déplace dans `features/vat-codes/vat-code-select.ts` (AC-18) ;
-   corriger les renvois de l'AC-11 et des Dev Notes à la lecture. La page `credit-notes/[id]/+page.svelte` porte le même
+3. **AC-11** : la forme des taux (`8,1 %`, `8.1 %`, `8.1%`) est celle que livrent `formatSwissRate` (repris de la release,
+   C-0-1) et la clé `common-vat-rate` de 85-4b (AC-18) ; 85-5 n'en écrit aucune.
+4. *(Ajouté par l'orchestrateur après la clôture, sur les P5 et P6 de 85-4b, sans passe de plus ; remplacé le
+   2026-12-10 par l'alignement sur la release.)* Il n'y a **plus de `formatVatRate`** frontend : 85-4b supprime celui de
+   `product-helpers.ts:43` (AC-18) ; corriger à la lecture les renvois de l'AC-11 et des Dev Notes. La page
+   `credit-notes/[id]/+page.svelte` porte le même
    couple `COLONNES_LIGNES = 6` / `colspan="5"` (l. 28, 219, 226) que la fiche d'une facture : le dériver de la
    colonne *Code* comme 85-4b le fait (C-4b-14).
 
@@ -613,3 +616,4 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
   (4 : AC-5, deux tests, C-5-2, conformes à l'AC-1), `avant la v0.26.0` (0), `8.10` (1, AC-11, état du code avant
   85-4b). Plafond de huit passes atteint : statut `ready-for-dev` avec la réserve « Recontrôle à l'étape 0 du
   développement ». À reprendre ailleurs : rien (85-4a porte déjà l'accesseur).
+- 2026-12-10 — **Alignement de l'écriture des taux sur la release (décision du coordinateur)** : AC-11 (écriture des taux), test de l'écran, C-5-14, points 3 et 4 du recontrôle : `formatVatRate` et l'espace insécable remplacés par `formatSwissRate` et la clé `common-vat-rate` de 85-4b ; trois formes (`8,1 %`, `8.1 %`, `8.1%`). Décompte : 4 sites réécrits, 0 finding au-dessus de LOW après revue. Statut inchangé (une passe ciblée de contrôle suivra).
