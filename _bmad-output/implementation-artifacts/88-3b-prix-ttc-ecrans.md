@@ -1,6 +1,6 @@
 # Story 88-3b : Prix TVA comprise — les écrans
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 88 (reste) « Prix saisis TVA comprise, manuel et guide de l'API de la TVA, solde » (TVA-8.3, côté écran ; plan
 des factures, points 12 à 14). Serveur : 88-3a1 (calcul pur) et 88-3a2 (validation, API, réglage). Aucune migration (la colonne d'affichage `price_display` est posée par
@@ -66,7 +66,7 @@ mes clients particuliers lisent des prix TVA comprise**.
     formateur de taux. Elle **ouvre** le choix TTC partout où 85-4b l'a caché, ajoute le type par ligne, la branche
     `gross` au miroir, le réglage d'affichage et la présentation HT/TTC des lignes.
 - **Livré par 88-3a1 et 88-3a2** : `priceType = "gross"` accepté (article, ligne, réglage du type par défaut) et
-  `PRICE_TYPE_NOT_SERVED` retiré ; `footer` servi pour les lignes `gross` (factures et avoirs) ; `priceDisplay` aux
+  `PRICE_TYPE_NOT_SERVED` retiré (88-3a2 AC-9) ; `footer` servi pour les lignes `gross` (factures et avoirs) ; `priceDisplay` aux
   réglages de facturation (`GET` ouvert à tous les rôles, `PUT` Administrateur, **facultatif au `PUT`** : absent, la
   valeur est préservée ; hors liste : `400 VALIDATION_ERROR`, 88-3a2 AC-8) ; vecteurs `gross` dans
   `pied-vecteurs.json` ; la répartition au plus fort reste (88-3a1 AC-5), que l'écran ne calcule pas.
@@ -127,7 +127,7 @@ mes clients particuliers lisent des prix TVA comprise**.
    ses éléments** (une seule liste, un seul libellé par type), libellés « Prix HT » / « Prix TTC (TVA comprise) » (clés
    `products-price-type-net`, `products-price-type-gross`, la seconde ajoutée ici). Contrôle de retrait, à l'étape 0 **après
    avoir relevé le nom réel posé par 85-4b** (un grep d'un nom qui n'existe pas est vert à vide) :
-   `grep -rn "Prix saisis hors taxe" frontend/src crates/kesh-i18n/locales` à zéro (la ligne de texte de 85-4b ; si 85-4b la porte par une clé, son nom relevé à l'étape 0, sans quoi le grep est vert à vide) et `grep -rn "TYPES_DE_PRIX_SERVIS" frontend/src` rend la définition à deux valeurs et ses emplois (article, réglage, ligne), relus un à un ; le test Vitest de 85-4b qui fixait la constante à `['net']` est réécrit (le sélecteur offre les deux types),
+   `grep -rn "Prix saisis hors taxe" frontend/src frontend/tests crates/kesh-i18n/locales` à zéro **et** le même grep de **la clé** qui porte cette ligne de texte (nécessairement une clé de catalogue, présente dans les quatre `.ftl` et en repli Svelte ; 85-4b AC-12 ne la nomme pas : son nom est relevé à l'étape 0, ligne lue citée) à zéro — le texte français seul ne voit pas les trois autres traductions — et `grep -rn "TYPES_DE_PRIX_SERVIS" frontend/src` rend la définition à deux valeurs et ses emplois (article, réglage, ligne), relus un à un ; le test Vitest de 85-4b qui fixait la constante à `['net']` est réécrit (le sélecteur offre les deux types),
    jamais supprimé. Le libellé du champ *Prix unitaire* suit le type (« Prix unitaire HT » / « TTC »). Un article neuf reçoit
    le type par défaut des réglages (`defaultProductPriceType`, lu par `getInvoiceSettings` ; lecture en échec : HT).
    **Changer le type d'un article existant ne convertit pas son prix** : un avis sous le champ le dit dès que le type diffère
@@ -148,7 +148,7 @@ mes clients particuliers lisent des prix TVA comprise**.
 
 ### Formulaire de facture
 
-3. **AC-3 — Type par ligne.** Chaque ligne chiffrée porte un contrôle **HT / TTC** (colonne compacte à côté du prix,
+3. **AC-3 — Type par ligne.** Chaque ligne chiffrée porte un contrôle **HT / TTC** (un `<select>` de `TYPES_DE_PRIX_SERVIS`, AC-1 ; colonne compacte à côté du prix,
    accessible au clavier, `aria-label` « Type de prix de la ligne N » ; `LINE_TABLE_COLUMNS` (85-4b, dérivé de la visibilité des colonnes) compte la colonne
    de plus et chaque `colspan` le lit). Une ligne créée depuis un article reçoit le type de l'article
    (`onProductSelect`, l. 570-577 ; `productId` envoyé, 85-4b) ; une ligne libre (l. 534-541) reçoit **TTC si la
@@ -194,7 +194,7 @@ mes clients particuliers lisent des prix TVA comprise**.
 
 8. **AC-8 — Réglages de facturation.** La page des réglages de facturation (page entière, formulaire en sections :
    conforme à C-0-11) porte :
-   - *Type de prix des articles neufs* (85-4b AC-12) : **HT et TTC** offerts ; la page **envoie désormais**
+   - *Type de prix des articles neufs* (85-4b AC-12) : **HT et TTC** offerts (un `<select>` de `TYPES_DE_PRIX_SERVIS`, AC-1) ; la page **envoie désormais**
      `defaultProductPriceType` ;
    - **Affichage des prix** (neuf) : « HT » / « TTC », aide : « Choisit comment l'écran et le PDF montrent les prix des
      lignes. Ne change aucun montant : le pied montre toujours le net, la TVA par taux et le brut. Un PDF de facture
@@ -280,9 +280,11 @@ mes clients particuliers lisent des prix TVA comprise**.
 14. **AC-14 — Taux écrits « 8,1 % »** (C-0-10). Tout taux que cette story affiche ou imprime passe par **un seul
     formateur par couche** : à l'écran, le formateur unique adapté par 85-4b (`formatVatRate` ou son successeur :
     français « 8,1 % », virgule, espace insécable avant `%` ; autres langues : forme existante) — `ProductPicker:113`,
-    liste des articles, colonne et options de taux du formulaire, pied ; au PDF, **pour le français seul**, la fonction `kesh_core::accounting::vat_lines::format_vat_rate` de 85-6 (C-6-12 ; 85-4a C-4a-23), atteignable depuis `kesh-qrbill` (étape 0 : relever qu'elle existe ; absente, elle est posée ici, jamais en double) ; les autres langues gardent `format_ch` (la fonction unique écrirait `8%` et `0%`), employée par la colonne des lignes
-    (`pdf.rs:791`) et par le pied (`pdf.rs:2176-2181` ou son remplaçant de 85-6) ; espace insécable U+00A0 (présent dans
-    l'encodage de la police intégrée). Test : « 8,1 % » en français, forme existante dans les trois autres langues,
+    liste des articles, colonne et options de taux du formulaire, pied ; au PDF, **pour le français seul**, la fonction `kesh_core::accounting::vat_lines::format_vat_rate` de 85-6 (C-6-12 ; 85-4a C-4a-23), atteignable depuis `kesh-qrbill` (étape 0 : relever qu'elle existe ; absente, elle est posée ici, jamais en double),
+    employée par la colonne des lignes (`pdf.rs:791`) et par le pied (`pdf.rs:2176-2181` ou son remplaçant de 85-6) ; les
+    autres langues gardent `format_ch` à ces deux endroits (la fonction unique écrirait `8%` et `0%`) ; espace insécable
+    U+00A0 (présent dans l'encodage de la police intégrée). Test : « 8,1 % » en français ; dans les trois autres langues,
+    la forme d'aujourd'hui au PDF (« 8.1% » au pied, « 8.10% » en colonne) et celle de 85-4b AC-18 à l'écran (« 8.1% »),
     pour 8.10, 2.60, 3.80 et 0.
 15. **AC-15 — Tests.**
     - **Rust** : `ligne_affichee` sur les vecteurs d'affichage (AC-10) ; rendu du PDF de la facture, du rappel et de
@@ -374,7 +376,7 @@ par l'E2E (4). **Signal levé à la validation P1** (au Project Lead) : la story
 formulaire d'article ; un découpage naturel existe sans état intermédiaire faux — **88-3b1** (saisie : type de l'article dans le panneau de 85-4b,
 type par ligne, miroir `gross`, réglage du type par défaut, fiches, avoir, taux « 8,1 % » à l'écran) puis
 **88-3b2** (affichage : réglage `priceDisplay`, `ligne_affichee`, conversions écran et PDF, note, capacité, formateur du
-PDF) ; entre les deux, chaque ligne se montre dans son propre type, comme avant. Décision (registre C-0-14, validation P1) : la story reste unique ; la couture ci-dessus ne s'applique que si la sévérité stagne ou remonte à la passe suivante.
+PDF) ; entre les deux, chaque ligne se montre dans son propre type, comme avant. Décision (registre C-0-14, validation P1) : la story reste unique ; la couture ci-dessus ne s'applique que si la sévérité stagne ou remonte à la passe suivante. Suivi : P2 puis P3 ont rendu 3 MEDIUM chacune (signal levé à la P3, nés de remédiations) ; la P4 en rend 0 (6 LOW) : la sévérité retombe, la condition de C-0-14 n'est plus remplie et la story reste unique, sauf arbitrage contraire du Project Lead.
 
 ## Choix autonomes et questions produit
 
@@ -491,3 +493,20 @@ PDF) ; entre les deux, chaque ligne se montre dans son propre type, comme avant.
   `À décider avant la passe suivante`, `la colonne de la liste`, `88-3a` hors historique). Signal de découpage : **levé**
   (sévérité stagnante, 3 MEDIUM en P2 puis 3 en P3, défauts nés de remédiations) ; la couture 88-3b1 / 88-3b2 n'est pas
   appliquée, à arbitrer par le Project Lead (C-0-14). Statut laissé `drafted` (trois MEDIUM : une passe de plus requise).
+
+- 2026-12-10 — **Validation P4** (passe ciblée (P4), modèle B). Lentille : la remédiation de la P3, relue au code et
+  aux fiches 85-4a, 85-4b, 85-6, 88-3a1 et 88-3a2 (`format_vat_rate` de 85-4a C-4a-23 et sa signature, 85-6 C-6-12 et
+  son AC-2, 85-4b AC-9, AC-12, AC-18 et AC-19, 88-3a2 AC-8 et AC-9, 88-3a1 AC-5). Décompte avant remédiation :
+  **0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW** ; les remédiations de la P3 sont justes (formateur du PDF pour le français
+  seul, Dérogation alignée sur C-0-14, renvois 88-3a2 AC-8 et AC-9). Le grep de retrait d'AC-1, exécuté : zéro occurrence
+  sur la branche (85-4b non reprise), donc vert à vide jusqu'à l'étape 0. **L** — AC-1 : le grep du texte français ne
+  voit ni les trois autres traductions ni les tests E2E, et « si 85-4b la porte par une clé » était faux (toute ligne
+  de texte est une clé de catalogue) : grep du texte sur `frontend/tests` aussi, et grep de la clé relevée à l'étape 0
+  (recyclage de la P3) ; **L** — AC-14 : « employée par » se rattachait à `format_ch` au lieu de `format_vat_rate`
+  (phrase réécrite, recyclage de la P3) ; **L** — AC-14 : test « forme existante » ambigu entre écran (« 8.1% », 85-4b
+  AC-18) et PDF (« 8.1% » au pied, « 8.10% » en colonne) : écrit ; **L** — `TYPES_DE_PRIX_SERVIS` non nommée à AC-3 et
+  AC-8 (reprise croisée « AC-1 et AC-6 » : les trois `<select>` la lisent, C-3b-9) ; **L** — Contexte : levée de
+  `PRICE_TYPE_NOT_SERVED` sans renvoi (88-3a2 AC-9) ; **L** — Dérogation : issue du signal de découpage non écrite
+  après la P3. Valeurs recherchées après chaque patch (`forme existante`, `Prix saisis hors taxe`, `employée par`,
+  `TYPES_DE_PRIX_SERVIS`, `88-3a` hors historique). Signal de découpage : **non suivi** (P2 3 MEDIUM, P3 3 MEDIUM, P4
+  0 : la sévérité retombe). Aucun MEDIUM : statut `ready-for-dev`.
