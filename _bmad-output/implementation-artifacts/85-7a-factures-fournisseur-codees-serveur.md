@@ -1,6 +1,6 @@
 # Story 85-7a : Factures fournisseur codées — serveur
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5, story 5.5 de la conception, côté serveur). **closes #396** (a : taux contrôlé à
 la date ; b, c : TVA facturée saisie — l'assistant de l'Epic 82 les sert déjà pour l'écriture manuelle, cette story
@@ -227,7 +227,10 @@ rend pas).
    (`scinder_tva(TVA de la ligne, deductible_pct)`) est une **ligne ordinaire, sans attribut `vat`**, au débit du compte
    de charge de **sa** ligne (C-4-18 de 81-4b, comme l'assistant : écrire la part non déductible dans la base ferait
    attendre au contrôle base × taux une TVA que la ligne `tax` ne porte pas — avertissement de groupe parasite — et
-   fausserait la base) ; part déductible nulle : pas de ligne `tax`, ligne non déductible seule ; créanciers au crédit
+   fausserait la base) ; part déductible nulle : pas de ligne `tax`, ligne non déductible seule ; **une part nulle
+   n'est jamais écrite** (ni ligne `tax` ni ligne non déductible à 0 : `chk_jel_debit_credit_exclusive`,
+   `20260412000001_journal_entries.sql:46`, comme l'omission actuelle `supplier_invoices.rs:178`) — une ligne à TVA
+   nulle (code à 0 %, ou `vatAmount` 0 saisi, AC-5) n'écrit que sa base ; créanciers au crédit
    (brut), **première ligne au crédit de l'écriture** (AC-16). La ligne `tax` et les lignes de base d'un code partagent
    le groupe ; un code = un groupe. La TVA d'une ligne est celle de l'AC-2 (facturée si fournie). Arrondis : par
    ligne, jamais regroupés par taux.
@@ -369,18 +372,24 @@ rend pas).
     le compte de **TVA due** quand une acquisition l'écrit : un rôle `PURCHASE_ACQUISITION` (ou l'ajout conditionnel du
     rôle `VatPayable`) fait entrer son compte dans `lock_designated_accounts_in_tx` et dans `check_written` (type
     attendu : `VAT_SETTING_ACCOUNT_TYPES.payable`). Un compte de TVA **absent** → `400 CONFIGURATION_REQUIRED` existant
-    (`DbError::ConfigurationRequired`, comme aujourd'hui `supplier_invoices.rs:180`, champ nommé) ;
+    (`DbError::ConfigurationRequired`, comme aujourd'hui `supplier_invoices.rs:180` ; le champ manquant est nommé au
+    journal, `errors.rs:8821`, la réponse ne porte pas de `details`) ;
     **présent sans le rôle de compte attendu** (`VatRecoverable` à l'achat, `VatPayable` à l'acquisition : sans lui le
     rang 6 de `controler_lignes` refuserait `TaxLineNotOnVatAccount`) → **`400 SUPPLIER_VAT_ACCOUNT_INVALID`**,
-    `details { role: "vat_recoverable" | "vat_payable", reason: "wrong_role" }` (le motif `MauvaisRole` de
-    `MotifCompteTva` ; `NonDesigne` reste rendu par `CONFIGURATION_REQUIRED`, si bien que `not_configured` n'est jamais
-    rendu par ce refus), **avant** l'écriture.
+    `details { role: "VatRecoverable" | "VatPayable", setting: "vatRecoverable" | "vatPayable", reason: "wrong_role" }`
+    — `role` en valeur d'API d'`AccountRole` (`entities/account.rs:90`, la valeur que rend déjà
+    `ACCOUNT_ROLE_ALREADY_ASSIGNED`), `setting` en code stable de `DESIGNATED_ACCOUNT_COLUMNS`
+    (`company_invoice_settings.rs:88`, celui de `DESIGNATED_ACCOUNT_WRONG_TYPE`) : aucun troisième vocabulaire
+    (C-7a-20) ; le motif `MauvaisRole` de `MotifCompteTva` ; `NonConfigure` reste rendu par `CONFIGURATION_REQUIRED`,
+    si bien que `not_configured` n'est jamais rendu par ce refus —, **avant** l'écriture.
 
 ### Tests prescrits (AC-18)
 
 - Taux sans code hors liste à la date : brouillon, `PUT`, création validée, complétion, **validation d'un brouillon
   enregistré avant** → 400 (et le test `:661` réécrit) ; code sans taux à la date ; 0 %.
 - HT et TTC, avec et sans `vatAmount` : totaux, écriture, écart averti à 2 centimes, admis ; TTC avec TVA ≥ brut refusé.
+- `vatAmount` 0 saisi sur un code à 8,1 % (et à 50 %) : aucune ligne `tax` ni ligne non déductible à 0, base seule,
+  `VAT_AMOUNT_DEVIATION` de ligne ; absent : TVA attendue retenue ; 0 admis sur acquisition et TVA seule (C-7a-19).
 - Part non déductible (code à 50 %) : scission, ligne ordinaire sur le compte de charge de sa ligne, **base inchangée**,
   aucun `VAT_AMOUNT_DEVIATION` de groupe ; part déductible nulle.
 - Acquisition : trois lignes de groupe (base, `tax` crédit TVA due, `tax` débit préalable), créancier = montant
@@ -390,7 +399,8 @@ rend pas).
   refusé, `vatAmount` refusé, code d'acquisition refusé.
 - Genre et juridiction : code de vente, hors champ, correction, étranger refusés.
 - Années non servies (TDFN, forfait, reçu, non assujetti) : écriture actuelle inchangée (octet pour octet avec un
-  instantané de l'écriture d'avant), avertissement ; acquisition en TDFN écrite en ligne ordinaire.
+  instantané de l'écriture d'avant), avertissement ; acquisition en TDFN écrite en ligne ordinaire, nommée dans
+  `details.uncountedLines` (absent quand la pièce n'en a pas).
 - `VAT_CODE_REQUIRED` : année effective convenue ; non exigé en reçu, TDFN, non assujetti ;
   `details.lines[].proposedVatCodeId` et `proposedSource` (forme de 85-4a).
 - Code d'une autre société au brouillon (`POST`, `PUT`, complétion) → `VAT_CODE_NOT_FOUND`, rien d'écrit, aucun taux
@@ -413,7 +423,8 @@ rend pas).
 - Taux écrit en français `8,1 %` (espace insécable) dans les avertissements et refus neufs, quatre locales, par la
   fonction de 85-4a ; `details.sent`, `applied`, `codeRate` en nombres.
 - Gel : validation, dévalidation, annulation sur période déposée.
-- Compte de TVA absent / sans rôle ; verrou des comptes désignés (acquisition).
+- Compte de TVA absent (`CONFIGURATION_REQUIRED`) / sans rôle (`SUPPLIER_VAT_ACCOUNT_INVALID`, `details.role`,
+  `setting`, `reason`) ; verrou des comptes désignés (acquisition).
 - Multi-société : code d'une autre société refusé (`VAT_CODE_NOT_FOUND`, sans fuite).
 - Vecteurs communs lus par Rust (et par Vitest en 85-7b).
 - **Mutations** : (M1) recalculer la TVA au lieu de garder `vatAmount` ; (M2) refuser l'écart au lieu d'avertir ;
@@ -552,7 +563,9 @@ d'une passe à l'autre) sorte ce bloc sans refaire la fiche. Signal à l'orchest
   là-bas). Réversible : une condition.
 - **C-7a-20** *(validation P7)* — Avertissement des lignes d'acquisition et de TVA seule d'une année non servie :
   `VAT_DOCUMENT_NOT_CODED` avec la clé additive `details.uncountedLines` (AC-10) ; refus du compte de TVA de mauvais
-  rôle : `SUPPLIER_VAT_ACCOUNT_INVALID` (AC-17). `VAT_RATE_NOT_VALID_AT_DATE` ne reçoit **pas** de clé `details.lines`
+  rôle : `SUPPLIER_VAT_ACCOUNT_INVALID` (AC-17), `details.role` en valeur d'`AccountRole` (`VatRecoverable`,
+  `VatPayable`) et `details.setting` en code de réglage (`vatRecoverable`, `vatPayable`) — les vocabulaires existants de
+  l'API, non une graphie neuve (validation P8). `VAT_RATE_NOT_VALID_AT_DATE` ne reçoit **pas** de clé `details.lines`
   (proposition facultative de la P1 de 85-7b) : son contrat est partagé avec les factures client (`DbError::VatRatesNotValidAtDate`,
   `kesh-db errors.rs`), l'écran déduit les lignes de `details.rates`. Réversible : une clé additive.
 - **Q-7a-1** — Chiffre 38x des acquisitions « à confirmer » (`codes-tva-final.md`) : constante de l'Epic 83, sans
@@ -567,6 +580,20 @@ d'une passe à l'autre) sorte ce bloc sans refaire la fiche. Signal à l'orchest
   l'art. 29, qui exclut la déduction ; article cité par la conception § 1.5, non relu dans `droit-tva.md`), à la
   réception de la facture ; Kesh date l'écriture à la **date de la pièce** (inchangé, aussi pour le taux et les gels).
   Tranché : inchangé ; le manuel conseille de dater la pièce à sa réception si celle-ci tombe dans une autre période.
+
+## Recontrôle à l'étape 0 du développement
+
+La validation s'est close au plafond de huit passes sur un MEDIUM corrigé en P8 sans passe de plus (règle du
+CLAUDE.md, § *Review Iteration Rule*). À l'étape 0, le développement relit et déclare au Change Log, ligne lue citée :
+
+- **AC-17, `details` de `SUPPLIER_VAT_ACCOUNT_INVALID`** (M13 de la P8) : `role` dans la valeur d'API d'`AccountRole`
+  (`grep -n "pub enum AccountRole" crates/kesh-db/src/entities/account.rs`, sérialisation par défaut `VatRecoverable`,
+  `VatPayable`) et `setting` dans les codes de `DESIGNATED_ACCOUNT_COLUMNS` (`company_invoice_settings.rs:88`) ; que
+  `docs/api-external.md` les écrive ainsi ; qu'aucun `"vat_recoverable"` ni `"vat_payable"` ne soit rendu.
+- **AC-7, part nulle non écrite** (LOW de la P8) : aucune ligne d'écriture à 0 (`chk_jel_debit_credit_exclusive`) pour
+  une TVA nulle, saisie à 0 ou au code à 0 %.
+- **AC-17, `CONFIGURATION_REQUIRED`** : la réponse ne porte pas le champ (`errors.rs`, branche
+  `DbError::ConfigurationRequired`) ; l'écran 85-7b ne peut pas le lire.
 
 ## Notes de version
 
@@ -678,3 +705,18 @@ d'une passe à l'autre) sorte ce bloc sans refaire la fiche. Signal à l'orchest
   `details.lines` de `VAT_RATE_NOT_VALID_AT_DATE` déclinée (contrat partagé, C-7a-20). Valeurs grepées : « un clic »,
   « vaut absent », « 85-7b AC-5 », `not_configured`, `kesh_i18n::formatting::format_vat_rate` (restes : relevés datés
   des passes antérieures et motif écrit). Statut `drafted` (des MEDIUM rendus : une passe de plus, la dernière permise).
+- 2026-12-10 — **Validation P8 (ciblée sur la P7)** (passe ciblée, modèle C) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW
+  avant remédiation. Remédiation de la P7 relue : M8 (AC-3, renvoi à la modification de la facture) conforme à 85-7b
+  C-7b-9 et 85-4b C-4b-8 ; M9 (schéma des vecteurs) cohérent avec les noms de l'AC-16 ; M10 (`vatAmount` 0 saisi)
+  cohérent avec l'AC-1 (≥ 0), l'AC-2 et l'AC-10 ; M11 : `supplier_invoices.rs:180` (`DbError::ConfigurationRequired`)
+  et `MotifCompteTva` (`vat_assistant.rs:188`) lus ; M12 : `format_vat_rate`, `LangueTaux` conformes à 85-4a l. 251
+  et Q-4a-p7-1. Findings remédiés : (M13) AC-17 et C-7a-20 : `details.role` de `SUPPLIER_VAT_ACCOUNT_INVALID` en
+  graphie neuve (`vat_recoverable`, `vat_payable`) là où l'API rend déjà `VatRecoverable`/`VatPayable` (`AccountRole`)
+  et `vatRecoverable`/`vatPayable` (réglages, `DESIGNATED_ACCOUNT_COLUMNS`) : `role` en valeur d'`AccountRole`,
+  `setting` ajouté. LOW : (L5) variante citée `NonDesigne` inexistante → `NonConfigure` ; (L6) « champ nommé » de
+  `CONFIGURATION_REQUIRED` : nommé au journal seulement, la réponse ne porte pas de `details` ; (L7) AC-7 : une part
+  nulle n'est jamais écrite (`chk_jel_debit_credit_exclusive`), le 0 saisi de la P7 n'écrivant que sa base ; (L8)
+  tests de l'AC-18 : 0 saisi, `uncountedLines`, `SUPPLIER_VAT_ACCOUNT_INVALID` nommés. Valeurs grepées :
+  `vat_recoverable` (reste : le nom de colonne `default_vat_recoverable_account_id`, légitime), `vat_payable`,
+  `NonDesigne`, « champ nommé » (restes : la section de recontrôle et ce relevé). Plafond de huit passes atteint : statut `ready-for-dev` avec la réserve
+  « Recontrôle à l'étape 0 du développement ».
