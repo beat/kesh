@@ -1,6 +1,6 @@
 # Story 85-4a : Articles et factures client codés — serveur
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5, story 5.2 de la conception, côté serveur). **refs #396.** Aucune migration
 (colonnes de 85-2). L'écran est 85-4b, l'impression 85-6.
@@ -540,7 +540,7 @@ proposition et la même validation, ou s'écrit comme angle mort.
 ## Dev Notes
 
 - Modules : `kesh-core` (règle pure de proposition, fonction du numéro TVA, constante du territoire ; un assembleur pur
-  des lignes codées de vente, à côté de `planifier_codage`), `kesh-db` (`products.rs`, `invoices.rs`, `contacts.rs`,
+  des lignes codées de vente, à côté de `planifier_codage` ; `format_vat_rate` et `LangueTaux`, AC-6), `kesh-db` (`products.rs`, `invoices.rs`, `contacts.rs`,
   `company_invoice_settings.rs`, `vat_lines.rs`), `kesh-api` (routes `products`, `invoices`, `contacts`,
   `company_invoice_settings`, `vat_codes`, `errors.rs`), `kesh-i18n`, `docs/`. **Cinq modules** ; dérogation
   ci-dessous.
@@ -656,10 +656,11 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
   `Servi | NonServi(Received)` (faux dès 86-4a). Réversible : une méthode.
 - **Q-4a-p7-1** — **Emplacement de `format_vat_rate`** (AC-6, C-4a-23 ; passe P7 ciblée sur la P6). Contexte : la fonction
   était posée dans `kesh-i18n`, que `kesh-qrbill` (PDF, 85-6) ne peut pas appeler : il ne dépend que de `kesh-core` et
-  déclare n'avoir aucune dépendance directe sur `kesh-i18n` (`crates/kesh-qrbill/src/types.rs:231`) ; `kesh-core` ne peut
-  pas non plus prendre `Locale`. Option retenue : la fonction dans `kesh-core`, la langue en enum `LangueTaux` que
+  déclare n'avoir aucune dépendance directe sur `kesh-i18n` (`crates/kesh-qrbill/src/types.rs:231`) ; `kesh-core` ne dépend
+  pas de `kesh-i18n` et n'a pas à en dépendre (crate pure, sans I/O, quand `kesh-i18n` lit ses catalogues sur disque,
+  `crates/kesh-i18n/src/loader.rs:49`) : il ne prend donc pas `Locale`. Option retenue : la fonction dans `kesh-core`, la langue en enum `LangueTaux` que
   l'appelant serveur remplit depuis `Locale`. Alternatives écartées : ajouter `kesh-i18n` aux dépendances de `kesh-qrbill`
-  (contredit son choix B-3) ; faire recevoir au PDF le taux déjà formaté (la table vivrait alors hors du crate qui
+  (contredit `types.rs:231`) ; faire recevoir au PDF le taux déjà formaté (la table vivrait alors hors du crate qui
   l'imprime). Réversible : un déplacement de module.
 - **C-4a-25** — **Pièce `per_line` : une base par ligne chiffrée** (AC-8). Contexte : relevé de 85-3 (AC-4) et de sa
   passe P5 — la tolérance des avertissements de l'Epic 81 est d'un centime par ligne de base de l'écriture, et
@@ -787,3 +788,24 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
   suivra). Axes exercés : diff P6 entier, `grep -nF` des symboles et de la valeur `format_vat_rate`/`formatting::`,
   `Cargo.toml` de kesh-qrbill, kesh-i18n et kesh-core, `types.rs:231`, 85-4b l. 331 et 374. Non exercés : compilation
   et tests (consignes communes) ; 85-5, 85-6, 85-7a au-delà des renvois.
+- 2026-12-10 — Validation P8 (ciblée sur la P7 ; passe ciblée, modèle B) : 0 critique, 0 HIGH, 0 MEDIUM, 3 LOW avant
+  remédiation (décompte recompté sur cette entrée, périmètre : cette passe seule). Remédiation de la P7 relue et juste
+  au code : `kesh-qrbill` ne dépend que de `kesh-core` (`crates/kesh-qrbill/Cargo.toml`, `kesh-core = { path =
+  "../kesh-core" }`) et déclare n'avoir aucune dépendance directe sur `kesh-i18n` (`types.rs:231`) ; `kesh-core` porte
+  déjà `rust_decimal` ; `Locale { FrCh, DeCh, ItCh, EnCh }` (`kesh-i18n/src/lib.rs:21`) se convertit en `LangueTaux`
+  sans perte ; aucun énum de langue préexistant dans `kesh-core`, `kesh-qrbill` ni `kesh-i18n` (pas de doublon) ;
+  table hors français `8.1%` conforme à Q-4b-2 (85-4b l. 331 et 543-545) ; fichier d'epic (l. 163) et 85-7a (AC-14,
+  C-7a-18) déjà au nouveau nom. Valeur `kesh_i18n::formatting::format_vat_rate` grepée : restes dans les seules entrées
+  datées P5 et P7 (non réécrites). LOW : (1) Q-4a-p7-1 citait « son choix B-3 » de `kesh-qrbill`, alors que B-3
+  (`types.rs:249`) ne vise que le chargeur de test `depuis_ftl` → renvoi à `types.rs:231` ; (2) « `kesh-core` ne peut pas
+  prendre `Locale` » donné sans motif (aucun cycle : `kesh-i18n` ne dépend pas de `kesh-core`) → motif écrit (crate pure,
+  `kesh-i18n` lit ses catalogues sur disque, `loader.rs:49`) ; (3) Dev Notes : `format_vat_rate` et `LangueTaux`
+  absents de la liste du module `kesh-core` → ajoutés. Relevé hors de cette fiche, à reprendre : 85-6 (AC, l. 84,
+  C-6-12) garde au PDF hors français l'écriture d'aujourd'hui (`8.0%`, `0.00%`) et n'appelle `format_vat_rate` que pour
+  le français, ce qui contredit « une seule fonction par côté … aucune autre » du fichier d'epic (l. 163) et « que 85-5
+  et 85-6 reprennent » de Q-4b-2 (85-4b l. 545) — à arbitrer par l'orchestrateur ; la phrase d'AC-6 « 85-6 l'appelle »
+  reste vraie pour le français. Statut `ready-for-dev` (aucun finding au-dessus de LOW ; remédiations de rédaction,
+  hors code de production). Axes exercés : diff P7 entier, `grep -nF` des noms, `Cargo.toml` de kesh-qrbill, kesh-core,
+  kesh-i18n, `types.rs:231` et 249, `lib.rs:21`, `loader.rs:49`, 85-4b, 85-6, 85-7a, fichier d'epic. Non exercés :
+  compilation et tests (consignes communes) ; registre `epic-85-choix-autonomes.md` (Q-4a-p7-1 à y reporter par
+  l'orchestrateur).
