@@ -1,6 +1,6 @@
 # Story 85-1 : Avoir et solde — la TVA revient sur le compte de la vente
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5, story 5.1 de la conception). Issues : **closes #525**, **closes #1198** (P2,
 conformité légale ; sorties de la story 53-2 vers les epics TVA, décision du mainteneur du 2026-12-04). Aucune
@@ -304,7 +304,8 @@ parts du solde aux lignes par position → `solde_deux_taux_chaque_part_sur_le_c
   "INSERT INTO journal_entry_lines|UPDATE journal_entry_lines"` — `migrations_upgrade_path.rs` (F6, `:3668-3866` :
   écriture brute de la forme positionnelle, TVA sur le compte qu'elle porte, l'attente reste juste),
   `admin_full_import_e2e.rs`, `grouped_settlements.rs` (`:2362`, compte d'une ligne repointé), `invoice_settlement.rs`,
-  `project_reassignment_e2e.rs`, `homepage_summary_e2e.rs`, `letterings_lexical.rs`, `support/lettering_documents.rs`.
+  `project_reassignment_e2e.rs`, `homepage_summary_e2e.rs`, `letterings_lexical.rs`, `support/lettering_documents.rs` ; `kesh-db/tests/invoice_write_off.rs` y apparaît aussi (déjà aux
+  tests qui changent d'attente ci-dessus).
 
 ## Dépendances
 
@@ -434,3 +435,16 @@ parts du solde aux lignes par position → `solde_deux_taux_chaque_part_sur_le_c
   `write_off_journal_lines`, lignes chiffrées seules pour l'attendu de l'avoir, `:1117` → `:1120`, C-1-8 bâti sur
   `vat_breakdown_by_rate`, clé FTL et sa variante retirée, limite `tax_deferred`, captures du refus. Statut `drafted`
   (au-dessus de LOW : passe suivante).
+- 2026-12-10 — Validation P3 (ciblée sur la P2) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW avant remédiation (passe ciblée,
+  modèle C). Axes exercés : chaque remédiation de la P2 relue au code et à la doc — M1 (`api-external.md` :999, :1000,
+  :1001, :1033, :1038, :1040), M2 (`plan-comptable.tex` :288, :390 ; `conformite-legale-suisse.tex` :67, :75 ; paragraphe
+  « Pour les intégrations » de `mise-a-jour-de-kesh.tex`), M3 (`invoice-write-off.spec.ts` :119), M4 (grep en `-E` : neuf
+  lignes, six pour l'accesseur, trois pour #525, conforme au décompte d'AC-5), M5 (`invoice_settlements_write.rs` :780),
+  L2 (sept appels), L3 (`credit_notes.rs` :582-586 ; `facturation.tex` :1120), L4 (`vat.rs` :166), L7 (quatre locales,
+  `kesh-api/src/errors.rs` :9331) : justes, sans défaut introduit par la P2. LOW remédiés : l'inventaire des tests
+  (T5) omettait `kesh-db/tests/invoice_write_off.rs`, que le grep relève ; la variante `GapAccountRole::VatPayable`
+  est encore construite en production (`invoice_settlements_write.rs` :794, appel de `refuse_if_claim_account` par le
+  solde) : son retrait reste conditionnel (AC-7), non acquis comme le laisse entendre le Change Log P2. Non exercés :
+  fiches 85-3 et 85-5 non relues (hors périmètre de la P2) ; captures et tests listés « à vérifier » non ouverts un à
+  un ; `api-external.md` :1001, `details.role` non vérifié à la ligne. Statut `ready-for-dev` (aucun finding au-dessus
+  de LOW).
