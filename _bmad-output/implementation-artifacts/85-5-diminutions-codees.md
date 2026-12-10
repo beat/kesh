@@ -83,8 +83,9 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
    bancaires, reste d'arrondi et escompte dont la base de **chaque** part s'arrondit à zéro ne passent pas par la décision :
    aucune lecture, aucun avertissement, écriture actuelle (même condition que la lecture de la vente de 85-1, C-1-9).
    0. **Réservée à 86-4a** (point d'accroche, C-5-15 ; 85-5 ne l'écrit pas) : avant l'étape 1, 86-4a lit la forme de la
-      vente et traite le cas (c) (vente au taux net contre-passée à une date hors du taux net), que les étapes 1 à 4
-      ne peuvent pas atteindre. Pour que l'insertion ne change aucune autre ligne de cette fiche, la fonction
+      vente et traite les cas de son AC-13 : (a) et (b) (date au taux net, `ServiAuTauxNet`) et (c) (vente au taux
+      net contre-passée à une date hors du taux net, que les étapes 1 à 4 ne peuvent pas atteindre) ; tout le reste
+      continue aux étapes 1 à 4. Pour que l'insertion ne change aucune autre ligne de cette fiche, la fonction
       de décision est écrite ainsi : (i) elle reçoit **les lignes de l'écriture de vente déjà lues** par
       `invoice_settlements::sale_entry_lines` (AC-3), **lues une seule fois** par l'appelant (l'avoir ou le solde)
       et passées à la suite sans relecture, et le statut de la date ; l'étape 1 et le prédicat
@@ -92,9 +93,12 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
       variantes nommées** (écrire la liste au développement : coder, replier avec ou sans avertissement, au minimum), que les
       appelants (`create_credit_note`, `write_off_invoice`) lisent par un `match` **exhaustif sans bras par défaut**, si bien que
       la variante de 86-4a fait rougir la compilation de ces deux sites ; (iii) les étapes 1 à 4 s'enchaînent dans une
-      suite d'étapes ordonnée où l'étape 0 s'insère **en tête** sans toucher aux suivantes ; la sortie anticipée
-      de l'étape 0 ne passe ni par la lecture du statut des étapes 2 et 3 ni par le jugement de l'étape 4 : le gel
-      de l'écriture qu'elle produit est jugé par `create_in_tx` comme celui de toute écriture (86-4a, AC-20).
+      suite d'étapes ordonnée où l'étape 0 s'insère **en tête** sans toucher aux suivantes ; une issue de l'étape 0
+      n'évalue aucune des étapes 1 à 3 (elle lit le **même** statut, reçu en paramètre, sans le relire) ; le
+      **jugement de l'étape 4** (contrôles et gel de la version codée avant repli) est une fonction **séparée**,
+      appelable par l'étape 0 sans passer par les étapes 1 à 3 : 86-4a l'appelle au cas (b) (« jugement de la version
+      codée avant repli, celui de 85-5 AC-1, inchangé ») et s'en passe au cas (c), dont l'écriture sans code est jugée
+      par `create_in_tx` comme toute écriture (86-4a, AC-20).
    1. écriture de vente non codée (pour le solde : ou document non codé, AC-5) → repli ; **avertissement**
       `VAT_DOCUMENT_NOT_CODED`, `details.reason = "origin_not_coded"`, **si et seulement si** le verdict du prédicat lu
       pour les étapes 2 et 3 (même statut, même lecture) rend vrai
@@ -112,7 +116,11 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
    3. `ServiceDocumentsCodes::NonServi(raison)` (année non servie en documents codés) → repli +
       `VAT_DOCUMENT_NOT_CODED`, `details.reason = raison.code()` (`net_tax_rate` \| `flat_rate` \| `received`, mêmes
       valeurs que 85-4a AC-9 ; la priorité de la méthode sur le mode est écrite **dans le prédicat**, non ici) ;
-      `Servi` → étape 4. **Interfaces** (C-5-12, C-5-13) : 87-1a étend le prédicat au mode
+      `Servi` → étape 4. Le verdict se lit par un **`match` exhaustif sans bras `_`** sur `ServiceDocumentsCodes`
+      (et `raison` par `raison.code()` seul, jamais par ses variantes) : la variante `ServiAuTauxNet` et la forme
+      `Received { au_taux_net }` que 86-4a ajoute (86-4a AC-2, C-4a-7) font rougir la compilation de ce site, au lieu
+      d'être prises en silence pour `Servi` ou pour le repli (la clause de l'étape 1, elle, passe par l'accesseur).
+      **Interfaces** (C-5-12, C-5-13) : 87-1a étend le prédicat au mode
       reçu en méthode effective et retire la raison `received` d'ici sans autre changement de cette fiche ; 86-4a
       enveloppe cette décision pour les années au taux net ou forfaitaire ;
    4. sinon, les lignes codées sont construites et **jugées par les contrôles de l'Epic 81** (`controler_tva_in_tx`,
@@ -276,7 +284,9 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
     sans code ; le dialogue de création de l'avoir (confirmation sans lignes) ajoute une phrase, sous le `data-testid`
     **`invoice-credit-note-vat-note`**, **vraie dans tous les cas** puisque le dialogue ne connaît ni la forme de la vente ni
     le repli : « L'avoir reprend la vente à l'identique, codes et taux compris, quand la facture est codée et que la
-    date le permet ; sinon il s'écrit sans code et Kesh le signale après l'émission. » (une clé par locale ; ce n'est **pas**
+    date le permet ; sinon il s'écrit sans code, et Kesh le signale après l'émission quand c'est à vérifier. » (la
+    condition finale est nécessaire : un repli à une date non assujettie, ou d'une vente non codée hors de la méthode
+    effective, ne rend aucun avertissement, AC-1 étapes 1 et 2 ; une clé par locale ; ce n'est **pas**
     « l'avoir reprend les codes et les taux de la facture », faux au cas (c) de 86-4a, où l'écriture est écrite sans
     code, et à tout repli d'AC-4). Cas (c) : la colonne *Code TVA* de la fiche montre les codes **recopiés des lignes de
     la facture** (AC-2), l'écriture n'en porte aucun ; l'avertissement `sale_method_differs` de 86-4a, en bandeau, dit
@@ -340,7 +350,8 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
   ligne de TVA, **aucun** `untaxed_part` (la part est taxée, AC-7) ; même escompte sur une exportation : `untaxed_part`.
 - Décision d'AC-1 (point d'accroche de 86-4a, C-5-15) : les lignes de la vente sont lues **une seule fois** par appel
   (sonde de comptage sur le lecteur) ; un substitut d'étape 0 qui rend une issue anticipée court-circuite les étapes 1 à
-  4 (aucune lecture du statut, aucun jugement) et le `match` des appelants est exhaustif sans bras par défaut (test de
+  4 (aucune des étapes 1 à 3 n'est évaluée, le statut n'est pas relu ; le jugement de l'étape 4 n'est fait que si
+  l'issue l'appelle, fonction séparée) et le `match` des appelants est exhaustif sans bras par défaut (test de
   compilation : une variante de plus fait échouer l'appelant) ; **M10** : relire la vente dans l'étape 1 → la sonde
   de comptage rougit.
 - Prédicat unique : le test d'année non servie de l'avoir et du solde passe par la fonction de 85-4a (une sonde qui
@@ -355,7 +366,7 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
   contrôles et le gel.
 - Écran : la fiche de l'avoir montre le bandeau retenu sous `credit-note:<id>` après la création, puis plus rien
   après un rechargement ; taux de `vatShares` écrit `8,1 %` en français, `8.1 %` en allemand (espace ordinaire) et `8.1%` en
-  italien et en anglais (`formatSwissRate` et `common-vat-rate`, 85-4b AC-18) ; les dialogues de l'avoir et du solde ne gagnent aucun champ ; la phrase de l'avoir (`invoice-credit-note-vat-note`) ne contient aucune affirmation « reprend les codes » sans condition (clé lue dans les quatre locales) ; la phrase du solde (`write-off-vat-note`) est présente pour un escompte et une perte, absente pour des frais bancaires et un reste d'arrondi.
+  italien et en anglais (`formatSwissRate` et `common-vat-rate`, 85-4b AC-18) ; les dialogues de l'avoir et du solde ne gagnent aucun champ ; la phrase de l'avoir (`invoice-credit-note-vat-note`) est, en français, celle de l'AC-11 (a) mot pour mot, et sa clé existe dans les quatre locales ; la phrase du solde (`write-off-vat-note`) est présente pour un escompte et une perte, absente pour des frais bancaires et un reste d'arrondi.
 - Solde par frais bancaires et par reste d'arrondi d'une facture non codée, société assujettie en effective : écriture
   actuelle, **aucun** avertissement (portée d'AC-1).
 - Solde par escompte d'une facture d'avant 85-2 dont l'écriture a été recodée (Epic 82) : repli + `origin_not_coded`,
@@ -499,10 +510,11 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
   Réversible, sans effet sur le serveur.
 - **C-5-15** *(validation P9, demandes E86-22, E86-23 et E86-18 de l'Epic 86)* — Trois points d'interface avec 86-4a et
   86-4b. (1) La décision d'AC-1 reçoit les lignes de la vente lues **une fois** et rend un type somme lu sans bras par
-  défaut : l'étape 0 de 86-4a (cas (c)) s'y insère en tête sans réécrire les étapes 1 à 4, et le compilateur
+  défaut : l'étape 0 de 86-4a (cas (a), (b), (c) de son AC-13) s'y insère en tête, avec le jugement de l'étape 4
+  appelable seul (cas (b)), sans réécrire les étapes 1 à 4, et le compilateur
   désigne les deux appelants si une variante s'ajoute. Alternative écartée : laisser 86-4a envelopper la décision par
   un second appel avant elle (une seconde lecture de la vente, deux endroits qui décident du codage). (2) La phrase
-  du dialogue de l'avoir est conditionnelle (vraie au repli et au cas (c)) et nommée `invoice-credit-note-vat-note` ;
+  du dialogue de l'avoir est conditionnelle (vraie au repli, signalé ou non, et au cas (c)) et nommée `invoice-credit-note-vat-note` ;
   la phrase du dialogue du solde est nommée `write-off-vat-note` et limitée aux natures qui corrigent la TVA, que
   86-4b remplace à l'identique (son nom de repli `invoices-write-off-vat-note` n'a plus d'objet). Alternative écartée :
   une phrase inconditionnelle « reprend les codes » corrigée par l'avis de 86-4b (fausse seule, aux cas hors TDFN). (3)
@@ -547,7 +559,8 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
    le même couple `COLONNES_LIGNES = 6` / `colspan="5"` (l. 28, 219, 226) que la fiche d'une facture : le dériver
    de la colonne *Code* comme 85-4b le fait (C-4b-14).
 5. **C-5-15** : relire la fiche 86-4a (AC-13, C-4a-6) et le code livré de la décision d'AC-1 : les lignes de la vente
-   sont lues une fois et passées, le résultat est un type somme sans bras par défaut, les noms de `data-testid` de
+   sont lues une fois et passées, le résultat est un type somme sans bras par défaut, le jugement de l'étape 4 est une
+   fonction appelable seule (cas (b) de 86-4a), les noms de `data-testid` de
    l'AC-11 existent (86-4b les relit à son étape 0).
 
 ## Change Log
@@ -680,3 +693,20 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
   `invoices-write-off-vat-note` (1, C-5-15), `formatVatRate` (2, AC-11 et recontrôle 4, pour dire qu'il n'existe plus).
   Statut laissé `drafted` (une passe ciblée suivra). À reprendre ailleurs : 86-4b (son nom de repli
   `invoices-write-off-vat-note` n'a plus d'objet : le nom est `write-off-vat-note`).
+- 2026-12-10 — **Validation P10 (ciblée sur la P9)** : passe ciblée, modèle B, une lentille sur `c10c83150`. 0 CRITICAL,
+  0 HIGH, 2 MEDIUM, 1 LOW, tous remédiés. MEDIUM : (1) AC-11 (a), la phrase de l'avoir déclarée « vraie dans tous les
+  cas » finissait par « Kesh le signale après l'émission », faux au repli sans avertissement (date non assujettie,
+  AC-1 étape 2 ; vente non codée hors de la méthode effective, étape 1) → « quand c'est à vérifier », motif écrit ;
+  (2) AC-1 étape 0, réduite au cas (c) et interdisant à sa sortie le jugement de l'étape 4, contredisait 86-4a AC-13
+  (étape 0 qui traite aussi (a) et (b), et pour (b) « le jugement de la version codée avant repli est celui de 85-5
+  AC-1, inchangé ») → étape 0 aux trois cas, jugement de l'étape 4 en fonction séparée appelable par l'étape 0, statut
+  reçu en paramètre et non relu (AC-1, test, C-5-15, recontrôle 5). Point de plus, venu de la P9 de 85-4a (non
+  compté au décompte de cette passe, remédié) : AC-1 étapes 2 et 3, verdict lu par un `match` exhaustif sans bras `_`
+  (86-4a ajoute `ServiAuTauxNet` et `Received { au_taux_net }`), raison par `raison.code()` seul. LOW : test de la phrase de l'avoir non décidable
+  (« aucune affirmation sans condition ») → texte français exact et clé dans les quatre locales. Lignes lues : 86-4a
+  (e86) l. 269-305 (AC-13, cas (a) (b) (c), étape 0), l. 100-105 (`Received { au_taux_net }`, accesseur), 86-4b l. 110-119 ;
+  `invoices/[id]/+page.svelte:2295-2318` (testids `invoice-credit-note-*`), `:336` (`corrects_vat` à l'écran) ;
+  `WriteOffDialog.svelte:145-237` ; `invoice_settlement.rs:162` (`corrects_vat`). Valeurs grepées dans la fiche, hors
+  Change Log : `le signale après` (1, AC-11 a), `aucune lecture du statut` (0), `cas (c)` (étape 0 et C-5-15
+  réécrits). Statut `drafted` (une passe ciblée suivra). À reprendre ailleurs : 86-4b l. 119, nom de repli
+  `invoices-write-off-vat-note` (déjà signalé en P9).
