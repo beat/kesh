@@ -194,7 +194,7 @@ le statut du paiement, sans pouvoir rien changer.
   `vatReturnServedNoticeLabel(n)` de `vat-returns-labels.ts` : `n.message` s'il est non vide (texte traduit par le
   serveur, `VatReturnNotice.message`, `vat-returns.types.ts:183`), sinon `vatReturnNoticeLabel(n)` (la phrase
   générique, avec son `console.warn`). Écart motivé à C-4b-8 (« l'écran garde ses phrases ») : les listes de codes de
-  tva4b-1 et tva4b-3 sont closes et servies traduites ; dix-sept phrases recopiées côté client doubleraient la règle
+  tva4b-1 et tva4b-3 sont closes et servies traduites ; recopier côté client la phrase de chaque code de leurs `warnings`, `blockers` et `notices` doublerait la règle
   de leurs paramètres. Les **blocages** exigent `role="alert"`, que le composant n'offre pas (bloc en `role="status"`
   ou rôle par élément, `statusPerItem`) : une prop facultative `alert?: boolean` (défaut `false`, appels existants
   inchangés) lui est ajoutée, qui pose `role="alert"` sur le bloc. Les `data-testid` se passent par `testId` et
@@ -283,7 +283,7 @@ le statut du paiement, sans pouvoir rien changer.
    aucune relecture séparée du détail) ; `roundingAccountId` seulement si `proposal.rounding` est non nul ;
    `{ retry: false }`, bouton inactif pendant l'envoi et tant qu'un aperçu est en vol ou qu'un blocage existe.
    Succès (`200 { vatReturn, entry, warnings }`) : dialogue fermé, toast « Écriture de décompte passée. » (les
-   `warnings` de la réponse affichés par `VatReturnNotices`), relecture du panneau, `onStale()`. Vitest : chaque cas ;
+   `warnings` de la réponse affichés par `VatReturnNotices`, phrase `vatReturnServedNoticeLabel` de C-5-14), relecture du panneau, `onStale()`. Vitest : chaque cas ;
    corps exact envoyé (date modifiée, compte d'arrondi changé, sans compte d'arrondi quand il n'y a pas d'écart,
    `fingerprint` de la dernière réponse et non de la première).
 5. **AC-5 — Comptabilisé : lien et *Annuler la comptabilisation…*.** Si `state = "settled"`, le panneau dit
@@ -346,7 +346,7 @@ le statut du paiement, sans pouvoir rien changer.
    remboursement n'en a pas besoin) ; *Annuler* referme sans rien écrire. *Enregistrer* envoie `PUT …/payment`
    `{ version, rfReference, amountDue }` (`amountDue` en chaîne décimale signée, `rfReference` `null` si vide),
    `{ retry: false }`. Succès (`200`, le détail et `notices`) : formulaire fermé, toast « Référence et montant
-   enregistrés. », `notices` affichées (`VatReturnNotices`, C-5-7), le détail rendu remplace l'état du panneau (la
+   enregistrés. », `notices` affichées (`VatReturnNotices`, phrase de C-5-14, C-5-7), le détail rendu remplace l'état du panneau (la
    `version` rendue est celle à renvoyer ensuite ; des valeurs identiques ne l'incrémentent pas, tva4b-3 AC-8),
    `onStale()`. Vitest : corps exact pour un paiement et pour un remboursement (« 1'250.50 » à recevoir →
    `"-1250.50"`), référence vide → `null`, garde-fous du bouton, `notices` affichées.
@@ -367,9 +367,10 @@ le statut du paiement, sans pouvoir rien changer.
     positifs) et le sens tiré de `amountDue.direction` (`refund` → *À recevoir de l'AFC*), jamais du signe —, marqué
     « proposé depuis le PDF du portail : vérifiez avant d'enregistrer » (`data-testid="vat-return-payment-proposed"`) ; `ambiguous` : les
     `candidates` sont listés en lecture, **rien n'est rempli**, la phrase dit de choisir à la main ; `not_found` pour
-    les deux champs, ou `VAT_PAYMENT_NO_PORTAL_PDF` dans `notices` : « Kesh n'a trouvé ni référence ni montant dans le
-    PDF du portail : saisissez-les depuis sa partie paiement. » et les champs restent tels quels. Les `notices` de la
-    proposition (pièce illisible comprise) s'affichent. La `version` rendue n'est pas reprise (le `PUT` envoie celle du
+    les deux champs, ou `VAT_PAYMENT_NO_PORTAL_PDF` dans `notices` : la notice s'affiche par son message servi (phrase de C-5-14 ;
+    le texte « Kesh n'a trouvé ni référence ni montant… » est celui de tva4b-3, à qui il revient de le rédiger, non
+    d'un libellé de l'écran) et les champs restent tels quels. Les `notices` de la proposition (pièce illisible
+    comprise) s'affichent de même. La `version` rendue n'est pas reprise (le `PUT` envoie celle du
     panneau, relue : une version plus récente que celle affichée signifie un changement que l'utilisateur n'a pas
     vu, et le `409 OPTIMISTIC_LOCK_CONFLICT` qui suit le fait relire — écart voulu à « la `version` à renvoyer au
     `PUT` » de tva4b-3 AC-17). Rien n'est enregistré. Vitest : trouvé (deux champs, un seul), remboursement proposé
@@ -396,7 +397,7 @@ le statut du paiement, sans pouvoir rien changer.
     confiance) ; aucune clé composée (C-5-11) ; `npm run lint-i18n-ownership` vert. Terminologie : « écriture de
     décompte », « compte de décompte », « référence RF », « intérêt moratoire » (fr) — reprendre, en allemand et en
     italien, les termes déjà employés par les catalogues pour le décompte de TVA (grep avant d'écrire).
-16. **AC-16 — Manuel utilisateur FR (`.tex` seul, aucun PDF).** Dans `rapports-comptables.tex`, on **complète** la sous-section
+16. **AC-16 — Manuel utilisateur FR (`.tex` seul, aucun PDF).** Dans `rapports-comptables.tex`, on **complète** la sous-section (`\subsubsection`, comme celle de tva4b-1 AC-23)
     « Comptabiliser le décompte » de tva4b-1 (`\label{sec:decompte-tva-comptabiliser}`, après `sec:concordance-tva`,
     dont elle retire la mention « par l'API ») de ce que l'écran offre, et l'on ajoute une sous-section sœur
     **« Payer le décompte »** (`\label{sec:decompte-tva-payer}`) ; aucune seconde section « Comptabiliser ». Contenu : l'écriture proposée (lignes, compte de décompte, date de
@@ -514,7 +515,9 @@ le statut du paiement, sans pouvoir rien changer.
 
 - **Vitest — api** : URL, méthode, corps et `{ retry: false }` de chaque fonction ; `DELETE` avec corps.
 - **Vitest — libellés** : `formatRfReference("RF18539007547034")` → `"RF18 5390 0754 7034"`, longueur impaire, vide ;
-  `vatReturnPaymentStatusLabel` : trois statuts, deux sens, inconnu brut + `console.warn`.
+  `vatReturnPaymentStatusLabel` : trois statuts, deux sens, inconnu brut + `console.warn` ;
+  `vatReturnServedNoticeLabel` : `message` non vide rendu tel quel, vide ou absent → `vatReturnNoticeLabel` (phrase
+  générique + `console.warn`).
 - **Vitest — panneaux** : un test par AC (1 à 14), `fetch` simulé, horloge non requise (aucun calcul ni aucune
   comparaison de date côté client : C-5-4, C-5-9).
 
@@ -535,9 +538,11 @@ le statut du paiement, sans pouvoir rien changer.
 11. Traiter `409 VAT_RETURN_NOT_FILED` à la lecture comme une erreur → AC-1 rouge.
 12. Recopier le `value` signé d'un remboursement proposé dans le champ montant (ou en déduire le sens par le signe
     plutôt que par `direction`) → AC-11 rouge (le corps envoyé deviendrait `"1250.00"`).
-13. Rendre un avertissement ou un blocage neuf par `vatReturnNoticeLabel` sans la phrase de C-5-14 → AC-3 rouge.
+13. Rendre un avertissement, un blocage ou une notice neuve par `vatReturnNoticeLabel` sans la phrase de C-5-14 → AC-3,
+    AC-4, AC-9 et AC-11 rouges.
 14. Afficher la phrase de la concordance (Q-5-1) pour un `paymentDueDate` nul hors concordance, ou la phrase de
     l'intérêt moratoire pour un rectificatif sans montant confirmé → AC-8/AC-10 rouges.
+15. Poser les blocages sans la prop `alert` (`role="status"` au lieu de `role="alert"`) → AC-3 rouge.
 
 ### Inventaire des sites non résolus
 
@@ -666,3 +671,14 @@ les E2E — quatre, sous la borne de cinq ; aucune règle métier neuve côté c
   comptabilisée rendue en avis (AC-1), gels et valeur inconnue de `cancelBlockedBy` (AC-5), lien *Plan comptable*
   sous le blocage `VAT_SETTLEMENT_ACCOUNT_MISSING` (AC-3), aperçu avec les deux choix (C-5-9), `version` de la
   proposition non reprise motivée (AC-11). Statut laissé à `drafted` (MEDIUM remédiés : une passe de plus requise).
+- 2026-12-10 — Validation P3 (passe ciblée (P3), modèle C, lentille : la remédiation de la P2) : 0 CRITICAL,
+  0 HIGH, 2 MEDIUM, 4 LOW. Deux MEDIUM, tous deux de la remédiation ou de la fiche P1 rendus contradictoires par
+  C-5-14 : (1) la propagation de C-5-14 était incomplète — les `warnings` du succès de l'AC-4 (d), les `notices` du
+  succès de l'AC-9 et celles de la proposition de l'AC-11 ne nommaient pas la phrase `vatReturnServedNoticeLabel`,
+  donc rendues par défaut en phrase générique (recyclage de la P2) : nommée aux trois endroits, mutation 13 étendue
+  aux AC-4, AC-9, AC-11 ; (2) l'AC-11 écrivait en français, à l'écran, la phrase de `VAT_PAYMENT_NO_PORTAL_PDF`, ce que
+  C-5-14 interdit (fiche P1) : la notice s'affiche par son message servi, le texte étant à rédiger par tva4b-3. LOW
+  remédiés : « sous-section » précisée (`\subsubsection`, comme tva4b-1 AC-23) ; test de `vatReturnServedNoticeLabel`
+  ajouté à « Vitest — libellés » ; le compte « dix-sept phrases » (non recompté, périmètre absent) remplacé par la
+  liste des codes ; mutation 15 (blocage sans `alert`). Statut laissé à `drafted` (MEDIUM remédiés : une passe de plus
+  requise). Reprise ailleurs : tva4b-3 doit rédiger le message de `VAT_PAYMENT_NO_PORTAL_PDF` (voir rapport P3).
