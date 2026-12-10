@@ -1,6 +1,6 @@
 # Story 85-2 : Documents codés — schéma et persistance
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5). **La migration unique de l'epic** (registre C-0-2). Aucune route, aucun
 écran, **aucun comportement neuf** : les valeurs par défaut gardent le comportement actuel ; les règles viennent avec
@@ -169,13 +169,15 @@ la story 8.3 de l'Epic 88)**.
     found »). **Volume** : environ 440 littéraux `New… {` et 490 avec les `…Update {`, dans une centaine de fichiers
     (dont ~50 de `crates/kesh-api/tests/`), relevés par `grep -rnoE "\b(NewProduct|NewInvoice|…) \{" crates`, construisent ces structures. **Les littéraux d'entité** (`kesh_db::entities::Invoice {`, `Contact {`, `CreditNote {`,
     `InvoiceLine {`…) ne sont pas dans ce décompte : la forme `New…` ne les couvre pas, et un champ ajouté à l'entité
-    casse leur compilation. Ils s'inventorient à part, au même titre que les autres sites (AC-10) : au moins quinze
+    casse leur compilation. Ils s'inventorient à part, au même titre que les autres sites (AC-10) : au moins dix-huit
     relevés, `kesh-api` (`exports/csv_tables.rs:2444`, `routes/invoice_pdf_service.rs:1352, 1383, 1450, 1603`,
     `routes/invoice_email.rs:1659, 1688, 1753`, `routes/credit_notes.rs:444, 475, 509`) et `kesh-db`
     (`repositories/invoices.rs:3304`, `repositories/credit_notes.rs:1194`), **plus deux déstructurations exhaustives
     sans `..`** (`let Invoice { … } = fiche.facture;`, `services/factures.rs:402`, et `let Contact { … } = c;`,
-    `mcp/outils/contacts.rs:144`) : un champ ajouté à l'entité les casse aussi, et la compilation oblige à décider si
-    la nouvelle colonne est exposée (sortie de l'agent, fiche sans fichier) ou écartée par `_` ; liste à reprendre par la commande de
+    `mcp/outils/contacts.rs:144`), **plus trois littéraux des tests des crates `kesh-reconciliation`
+    (`matching.rs:333, 362`) et `kesh-db` (`repositories/reconciliation.rs:1610`)** : un champ ajouté à l'entité les
+    casse aussi, et la compilation oblige à décider si la nouvelle colonne est exposée (type de sortie de l'agent,
+    `ContactSortie` et `FicheFactureSansFichier`) ou écartée par `_` ; liste à reprendre par la commande de
     relevé des entités (`grep -rnE "(entities::)?(Invoice|InvoiceLine|CreditNote|Contact|Product|CompanyInvoiceSettings) \{"`,
     hors `struct`, `enum` et variantes, y compris les formes `let Entité { … } =`). La mise à jour est mécanique et se mesure par la compilation, sans
     changement de comportement (C-2-7).
@@ -235,7 +237,7 @@ rougissent toute la suite à l'exécution (`test_schema_guard` ne dépend pas de
 schéma réel). L'epic est déjà à dix stories (borne). Risque accepté : la story est **mécanique** (aucune règle à
 juger), son effort est l'inventaire des sites ; la revue relit les inventaires (AC-10), non une logique. Si la fiche
 se découpait malgré tout, la seule coupe verte est : 85-2a migration + squash + audit + absences admises + enums +
-champs des entités, leurs littéraux de construction (les quinze relevés à l'AC-10, déstructurations comprises) et lectures (`FromRow`, listes de colonnes) + export CSV ; 85-2b écritures (`New…`/`…Update`,
+champs des entités, leurs littéraux de construction (les dix-huit relevés à l'AC-10, déstructurations et tests comprises) et lectures (`FromRow`, listes de colonnes) + export CSV ; 85-2b écritures (`New…`/`…Update`,
 `INSERT`/`UPDATE`, ~440 sites de construction), instantanés d'audit, copie de l'avoir.
 - Patron des `CHECK` : `BINARY … IN` (`vat_settings.sql`, `20261211000001_vat_returns.sql`) ; `BINARY … REGEXP
   '^[A-Z]{2}$'` (`20261205000002_vat_jurisdiction.sql`, `jurisdiction`) — **pas** `companies.country`, sans `BINARY`
@@ -332,3 +334,10 @@ champs des entités, leurs littéraux de construction (les quinze relevés à l'
   `mcp/outils/contacts.rs:144`, `let Contact { … } = c`) que l'ajout d'un champ d'entité casse à la compilation ;
   ajoutées à AC-10 (quinze relevés) et à la coupe de repli (valeur « treize » grepée : deux sites, tous traités).
   Statut laissé `drafted` (passe suivante requise : MEDIUM remédié).
+- 2026-12-10 — Validation P5 (ciblée sur la P4, passe ciblée, modèle C) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, tous
+  remédiés dans la fiche. Vérifiés justes : les deux déstructurations exhaustives (aucun `..` avant `} =`, types
+  `kesh_db` importés), les dix-huit lignes citées par grep. LOW : l'AC-10 omettait trois littéraux d'entité des tests
+  de `kesh-reconciliation` (`matching.rs:333, 362`) et de `kesh-db` (`repositories/reconciliation.rs:1610`), que la
+  commande de relevé prescrite trouve — ajoutés, décompte passé à dix-huit (AC-10, coupe de repli) ; la parenthèse
+  « sortie de l'agent, fiche sans fichier » nommait mal les types, désignés maintenant (`ContactSortie`,
+  `FicheFactureSansFichier`). Statut passé à `ready-for-dev`.
