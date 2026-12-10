@@ -1,6 +1,6 @@
 # Story tva4b-4 : Le paiement du décompte de TVA proposé au rapprochement bancaire, côté serveur
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic TVA-4b (clés provisoires `tva4b-…`, numéro d'epic à attribuer ; issue #397). Fiche écrite le 2026-12-10 en mode
 non interactif, en même temps que les fiches tva4b-1, tva4b-3 et tva4b-6, qui peuvent encore bouger : elle s'appuie
@@ -295,7 +295,7 @@ rend `Entry` pour l'écriture d'un paiement. La précision se fait par une aide 
 - dans `entry_cancel_outlook` et `get_view` — lecture **ordinaire** (instantané de la vue).
 
 Le SQL de `find_by_payment_entry` est une constante publique (`VAT_RETURN_BY_PAYMENT_ENTRY_SQL`, patron de
-`SUPPLIER_SETTLEMENT_CLASSIFY_SQL`, `reconciliation_cancel.rs:125`) lue par une seule fonction, sans ni avec
+`SUPPLIER_SETTLEMENT_CLASSIFY_SQL`, `reconciliation_cancel.rs:125`) lue par une seule fonction, avec ou sans
 ` FOR UPDATE`, et **son plan est asserté** (`EXPLAIN`, T-32) : en forme verrouillante, un parcours par
 `idx_vat_returns_company_status_period` verrouillerait tous les décomptes déposés de la société à **chaque**
 annulation d'une écriture propre — pas seulement d'un paiement de TVA (angle d'attaque du doc-comment de
@@ -683,8 +683,8 @@ correctif** — la couture est propre (4a : lecture seule, aucune écriture, auc
 **tva4b-1 — L'écriture de décompte, côté serveur**
 - D-1.1 La migration `20261215000001_vat_return_payment.sql` déclare `vat_returns.payment_entry_id BIGINT NULL`,
   clé étrangère vers `journal_entries(id)` `ON DELETE RESTRICT`, **avec un index** utilisable par
-  `WHERE company_id = ? AND payment_entry_id = ?` (la clé crée un index sur la colonne ; un index composé
-  `(company_id, payment_entry_id)` est préférable — le plan se vérifie par `EXPLAIN`, T-32). *(tva4b-1 AC-1 et C-1-16,
+  `WHERE company_id = ? AND payment_entry_id = ?` (la clé crée un index sur la colonne ; l'index retenu est composé
+  `(payment_entry_id, company_id)`, voir l'annotation ci-dessous — le plan se vérifie par `EXPLAIN`, T-32). *(tva4b-1 AC-1 et C-1-16,
   depuis sa validation P2, écrivent l'index composé `idx_vat_returns_payment_entry (payment_entry_id, company_id)` :
   `payment_entry_id` en tête sert la clé étrangère, `company_id` ensuite couvre les deux égalités de la lecture ; T-32
   asserte que c'est lui que le plan emploie. Annoté à la validation P2 : cette parenthèse disait « à une colonne ».)*
@@ -947,3 +947,34 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
     des entrées de passes passées, laissées telles quelles).
   - **Signalé hors fiche** (rapport) : le fichier d'epic range `matching.rs` parmi les fichiers de tva4b-4 (plus touché
     depuis la P1) et ne nomme pas `bank_account_closed_inventory.rs`.
+- 2026-12-10 — **Validation P3** — passe ciblée (P3), modèle C, sur la seule remédiation de la P2 (`dabbc9053`). Lentille
+  unique, en contexte frais. Résultat avant remédiation : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW**. Aucun finding ne
+  naît d'une remédiation de la P2 : les trois corrections (T-33 en lecture des sources, `usable_settlement_account`
+  avec `AccountLock::Share` et l'index `(payment_entry_id, company_id)`, T-32 (b) sur la lecture verrouillante de la
+  précision) ont été lues contre le code du dépôt (`reconciliation_cancel.rs:739`, `bank_account_closed_inventory.rs:1180`
+  — `GESTES_VERROUILLANTS_CODE` à sept entrées, `test_fixtures.rs:663`) et contre `tva4b-1` (`usable_settlement_account`
+  et `usable_role_account` déclarés `pub`, `AccountLock::{None, Share, Update}`, index composé, C-1-16 ; commits
+  `51d9e3a99`, `9f3c2524e`). Le RF `RF741` (ISO 11649 : reste 1 au calcul) et le rejet de `RF181` (reste 42) sont
+  recalculés ; `trouver_dans` accepte de cinq caractères (tva4b-3, longueur minimale). Le décompte anti-muet et le
+  nombre d'entrées sont cohérents avec le code (sept entrées nues à `GESTES_VERROUILLANTS_CODE`, plus deux, soit
+  neuf ; douze cas joués devenant quatorze, cinq SQL et neuf appels).
+  - **LOW 1** — AC-13, ligne « lue par une seule fonction, sans ni avec ` FOR UPDATE` » : formulation inintelligible
+    (fiche d'origine). Remédiée en « avec ou sans ` FOR UPDATE` ».
+  - **LOW 2** — D-1.1 disait encore préférable l'index `(company_id, payment_entry_id)`, alors que l'annotation
+    de la même entrée et tva4b-1 retiennent `(payment_entry_id, company_id)` : deux consignes contradictoires dans une
+    section normative (reste de la P1, non grepé par la P2). Remédiée : l'index retenu est nommé, renvoi à l'annotation.
+  - Symptômes grepés sur toute la fiche : `préférable`, `sans ni avec`, `company_id, payment_entry_id`, `index composé`,
+    `pub(crate)`, `usable_`, `RF181`, `joues`, `douze`. Les occurrences restantes sont des annotations datées ou des
+    entrées de passes passées, laissées telles quelles, ou des textes de tva4b-1 / tva4b-3 citées en contexte.
+  - **Axes exercés** : les trois points de la P2 (M1, M2, M3) et les trois LOW de la P2 (RF741, place de l'audit en
+    étape (7), jetons nus et décompte anti-muet) contre le code et les fiches citées ; propagation par grep des valeurs
+    corrigées ; la règle `EnDernier` (étapes du corps de `cancel_in_tx`) ; l'ordre des verrous de la précision (rang 4
+    après le rang 3) et la lecture verrouillante de T-32 (b) ; le recalcul ISO 11649 à la main.
+  - **Axes non exercés** : tout le reste de la fiche (AC-2 à AC-12 hors points touchés, AC-15 à AC-20, pattern batch,
+    i18n, tests T-1 à T-30 hors T-5, T-31, T-32, T-33) ; aucune exécution (consignes : pas de test, pas d'EXPLAIN, pas de
+    mutation) ; les fiches tva4b-5 et tva4b-6 non relues.
+  - **Signal de découpage** : aucun finding au-dessus de LOW, la condition 4a/4b de la P2 n'est pas réactivée ; le
+    découpage reste à la décision de l'orchestrateur, comme signalé à la P2.
+  - **À reprendre ailleurs** (non édité, non rechecké à cette passe) : tva4b-3 (AC-3, dépendances, « tva4b-4 n'emploie
+    pas `trouver_dans` ») ; fichier d'epic (tableau des fichiers communs : `matching.rs`, `bank_account_closed_inventory.rs`).
+  - Statut : **`ready-for-dev`** (aucun finding au-dessus de LOW ; corrections LOW appliquées dans la même entrée).
