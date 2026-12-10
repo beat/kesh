@@ -199,7 +199,7 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
    (`lineVatAmount(montant, taux du code)`) et sa part déductible (`scinderTva` ; dans l'élément
    `supplier-line-deductible` de l'AC-7, et la part portée à la charge d'un code partiellement déductible dans
    `supplier-line-non-deductible` : aucun élément de plus, validation P11), avec la phrase de l'AC-2 sur les
-   années non comptées. **Ces deux montants et la phrase « dû et déduit » ne valent que pour l'année effective**
+   années non comptées (dans le même élément `supplier-line-acquisition-note` que la phrase « dû et déduit », validation P12). **Ces deux montants et la phrase « dû et déduit » ne valent que pour l'année effective**
    (E86-19, C-7b-13) : 86-4b les remplace en année au taux net par « acquisition à l'étranger : aucune écriture de
    TVA dans cette méthode » ; la phrase porte `data-testid="supplier-line-acquisition-note"`, que 86-4b réécrit, et le montant de TVA due son `data-testid="supplier-line-acquisition-tax"` (validation P10 : sans lui, le masque de C-7b-13 ne visait pas ce montant au formulaire, alors que la fiche l'a depuis la P9).
 9. **AC-9** — **Ligne de TVA d'importation** : une action *Ajouter une ligne de TVA d'importation* ajoute **dans la
@@ -207,8 +207,10 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
    *Description* (aide : « référence de la décision de taxation »), *Montant de la TVA*, **Valeur déclarée**, *Code*
    (`codesDAchat` genre `purchase`, aucune proposition), *Compte de charge* (obligatoire ; aide : « compte de frais de
    douane ou de transport : il ne reçoit que la part non déductible », 85-7a AC-9 ; cette aide, vraie en année
-   effective seulement, porte `data-testid="supplier-line-vat-only-note"`, que 86-4b réécrit en « La TVA d'importation
-   payée entre dans la charge » : inventaire de C-7b-13, validation P11). Envoi : `quantity: '1'`,
+   effective seulement, et la phrase de l'AC-2 sur les années non comptées, que la ligne de TVA seule porte comme
+   l'acquisition, sont **dans un seul élément** `data-testid="supplier-line-vat-only-note"`, placé sous le champ du
+   compte de charge, que 86-4b réécrit en entier en « La TVA d'importation payée entre dans la charge » : inventaire de
+   C-7b-13, validations P11 et P12). Envoi : `quantity: '1'`,
    `unitPrice` = montant de la TVA, `vatRate: '0'`, `declaredBaseAmount` = valeur déclarée, sans `vatAmount`. **Garde
    de l'écran** (le serveur n'en a pas, Contexte) : une ligne de TVA seule sans valeur déclarée lisible et > 0 **bloque
    l'envoi**, message sous le champ (`aria-describedby`), focus sur le champ ; sans ce garde, la ligne partirait comme
@@ -384,9 +386,9 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
 - [ ] T2 — `VatEntry` dans le formulaire, bascule HT/TTC, `codesDAchat`, proposition `purchase_document` par `_uid`
       (AC-1 à AC-4).
 - [ ] T3 — `SupplierInvoiceLine.svelte` : taux par forme, TVA facturée, part non déductible, acquisition, TVA seule,
-      conversions (AC-5 à AC-9, AC-15).
-- [ ] T4 — Miroir des totaux, `vatFromGross`, total vivant et QR (AC-10).
-- [ ] T5 — Fiche, avertissements retenus, refus (AC-11 à AC-14).
+      conversions (AC-5 à AC-9, AC-15), avec les `data-testid` de l'inventaire de C-7b-13.
+- [ ] T4 — Miroir des totaux, `vatFromGross`, total vivant et QR (AC-10), avec les trois `supplier-total-*`.
+- [ ] T5 — Fiche, avertissements retenus, refus (AC-11 à AC-14), avec les `data-testid` de la fiche (inventaire de C-7b-13).
 - [ ] T6 — i18n, manuel, captures (AC-16 à AC-18).
 
 ## Dépendances
@@ -481,7 +483,7 @@ Lead.
   | formulaire | ligne d'acquisition | phrase « dû et déduit », avec celle de l'AC-2 (AC-8) | `supplier-line-acquisition-note` |
   | formulaire | ligne d'acquisition | TVA due (AC-8) | `supplier-line-acquisition-tax` |
   | formulaire | ligne d'acquisition | taux de l'impôt sur les acquisitions et signal « sans taux » (AC-5) | `supplier-line-acquisition-rate` |
-  | formulaire | ligne de TVA seule | aide « il ne reçoit que la part non déductible » (AC-9) | `supplier-line-vat-only-note` |
+  | formulaire | ligne de TVA seule | aide « il ne reçoit que la part non déductible » et phrase de l'AC-2, en un seul élément (AC-9, AC-2) | `supplier-line-vat-only-note` |
   | formulaire | totaux | déductible, non déductible, impôt sur les acquisitions (AC-10) | `supplier-total-deductible`, `supplier-total-non-deductible`, `supplier-total-acquisition-tax` |
   | fiche | ligne | part non déductible (AC-11) | `supplier-line-non-deductible` |
   | fiche | ligne d'acquisition | impôt sur les acquisitions (AC-11) | `supplier-line-acquisition-tax` |
@@ -636,3 +638,13 @@ Lead.
   `supplier-line-acquisition-rate`. AC-19 étendue. Valeurs grepées : `supplier-line-`, `supplier-total-`,
   `acquisition-rate`, `vat-only-note`, `C-7b-13`. Passe ciblée, modèle B. Statut `drafted` (des MEDIUM remédiés : une
   passe de plus).
+- 2026-12-10 — **Validation P12 (ciblée sur la P11)** : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW avant remédiation ; tous
+  remédiés dans la fiche. Lentille unique : la remédiation de la P11 (`git show 1934ee8d3`), juste pour les trois éléments
+  posés (`supplier-line-acquisition-rate`, `supplier-line-vat-only-note`, rattachement de la part déductible d'une
+  acquisition), AC-19 cohérente avec le tableau de C-7b-13. MEDIUM : l'inventaire se disait clos, mais la phrase de
+  l'AC-2 (« année non comptée ») que AC-2 promet aux explications de l'acquisition et de la TVA seule n'avait d'élément
+  que pour l'acquisition ; l'AC-9 n'en disait rien pour la TVA seule, et l'aide du compte de charge, seul élément
+  désigné, ne porte pas ce que 86-4b réécrit (« la ligne de TVA d'importation dit ») — un seul élément
+  `supplier-line-vat-only-note` pour l'aide et la phrase (AC-9, AC-8, tableau). LOW : T3 à T5 sans renvoi aux
+  `data-testid` — repris. Valeurs grepées : `supplier-line-`, `supplier-total-`, `vat-only-note`, `acquisition-note`,
+  `C-7b-13`. Passe ciblée, modèle C. Statut `drafted` (un MEDIUM remédié : une passe de plus).
