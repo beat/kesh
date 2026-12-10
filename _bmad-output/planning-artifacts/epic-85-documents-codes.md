@@ -157,11 +157,16 @@ l'Epic 85, l'interface vaut dans l'autre sens : la première arrivée pose la si
 - **Prédicat unique « année servie en documents codés »** (demande de l'Epic 87) : une seule fonction, définie par
   85-4a, que 85-5 et 85-7a appellent ; l'Epic 87 (87-1a) en retire le mode reçu en un seul endroit. Aucune copie de la
   condition dans une autre story.
-- **Écriture des taux** (décision du mainteneur, 2026-12-10) : en français, `8,1 %` (virgule, espace insécable avant
-  `%`) ; dans les autres langues, la forme qui précédait la reprise de la v0.26.0, soit `8.1%` (tranché
-  par 85-4b, Q-4b-2 : forme de la fiche d'une facture de la v0.25.0, sans zéro final). Vaut pour les écrans (85-4b, 85-5,
-  85-7b) et le PDF (85-6). Une seule fonction par côté : `formatVatRate(d, locale)` au frontend (85-4b AC-18), `kesh_core::accounting::vat_lines::format_vat_rate`, posée par 85-4a (C-4a-23), au serveur et au PDF (messages, PDF) ; aucune autre. Exception (85-6, C-6-12) : sur le PDF, hors français, la forme actuelle reste celle de `format_ch` (« 8.1% »)
-  pour ne changer aucune pièce existante.
+- **Écriture des taux** (décision du mainteneur du 2026-12-10, alignée sur la release des Epics 81 à 83, commit
+  `a7f177a2f` de `release/tva-81-83`) : le **nombre** s'écrit par la fonction suisse commune du frontend
+  `formatSwissRate(rate, locale)` (`frontend/src/lib/shared/utils/amount-format.ts`) — sans zéro final, virgule en
+  fr-CH, point en de-CH, it-CH et en-CH ; le **« % » est posé par le gabarit** de chaque locale, tel que la release
+  l'écrit (`vat-codes-select-option*`) : `8,1 %` en français et `8.1 %` en allemand (espace ordinaire), `8.1%` en
+  italien et en anglais. **Aucun `formatVatRate` frontend** : les fiches réemploient `formatSwissRate` (DRY). Au
+  serveur et au PDF, `kesh_core::accounting::vat_lines::format_vat_rate` (85-4a) rend **les mêmes chaînes** que le
+  frontend pour une même locale (nombre et gabarit), table de cas commune. Ce qui précède remplace la forme
+  « espace insécable, 8.1% partout hors français » écrite pendant la préparation (Q-4b-2), non alignée sur la release.
+  Exception (85-6, C-6-12) : le PDF d'une pièce existante garde sa forme.
 - **Règle d'interface du 2026-12-10** (mainteneur) : un formulaire de quatre champs ou plus s'ouvre dans un **panneau
   de la page**, non dans une fenêtre ; une fiche à historique a sa **page entière** ; une fenêtre de création rapide
   reste permise, réduite aux champs indispensables. S'applique à 85-4b, 85-5 (dialogues de l'avoir et du solde) et
