@@ -189,7 +189,7 @@ se **rattache** au paiement déjà passé (`reconciliation_link::link_in_tx`, `r
    `company_invoice_settings.rs:1030`, `VAT_SETTING_ACCOUNT_TYPES.recoverable = Asset`) ; un compte créanciers de
    type passif, désigné comme impôt préalable, sort donc `DESIGNATED_ACCOUNT_WRONG_TYPE`. La garde n'est atteinte
    que si le compte créanciers de l'écriture d'achat a été **retypé en actif** après la validation (patron du côté
-   client : « compte débiteurs changé de type depuis, puis désigné », `docs/api-external.md:1001`). Tests :
+   client : « compte débiteurs changé de type depuis, puis désigné », `docs/api-external.md:1001`). Pour `AcquisitionVatPayable`, aucun retypage n'est requis : le compte de TVA due est un passif (`VAT_SETTING_ACCOUNT_TYPES.payable`, `company_invoice_settings.rs:2000`) comme le compte créanciers ; le contrôle de type passe, et la garde refuse seule la désignation du compte créanciers comme compte de TVA due d'une acquisition (test de l'acquisition, § Tests). Tests :
    (a) compte créanciers passif désigné comme impôt préalable → `DESIGNATED_ACCOUNT_WRONG_TYPE` ; (b) compte
    créanciers retypé en actif après la validation, puis désigné → `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`
    (`claim: payable`, `role: vat_recoverable`) sur la fiche, `failed[]` au rapprochement, lot refusé. Le compte
@@ -265,7 +265,7 @@ se **rattache** au paiement déjà passé (`reconciliation_link::link_in_tx`, `r
     |---|---|
     | fiche (`POST …/pay`) et `confirm_batch` (`routes/supplier_invoices.rs`, `routes/payment_batches.rs`) | erreur HTTP du refus (`409 VAT_DEFERRED_BALANCE_INCONSISTENT`, `409 VAT_PERIOD_FILED`, `400 CONFIGURATION_REQUIRED`, `400 DESIGNATED_ACCOUNT_WRONG_TYPE`, `409 ACCOUNT_FROZEN`) ; le lot entier est refusé |
     | rapprochement P1 : `supplier_payment_error_to_failed_proposal` (`routes/reconciliation.rs:3800`) | ⚠️ `DbError::ConfigurationRequired(_)` y est traduit **sans distinction** en `BANK_ACCOUNT_NOT_CONFIGURED` (`:3892`) : un compte d'impôt préalable non désigné sortirait « compte bancaire non configuré ». Le bras distingue le champ : `default_vat_recoverable_account_id` et `default_vat_payable_account_id` (acquisition) → `CONFIGURATION_REQUIRED` par la **fonction partagée de 87-2a** `vat_transfer_account_failed_proposal` (`details { role: "VatRecoverable" | "VatPayable", context: "vat_transfer" }`, sans seconde fonction) ; les autres champs gardent leur code. `VatDeferredBalanceInconsistent` → `VAT_DEFERRED_BALANCE_INCONSISTENT` (`details` de l'AC-12 de 87-2a, `supplierInvoiceId`), `DesignatedAccountsWrongType` → `DESIGNATED_ACCOUNT_WRONG_TYPE` par la même fonction partagée (`details { rejected: [{ accountId, accountNumber, setting, expectedType, actualType }] }`, AC-12 de 87-2a) : sans bras, ils tombent dans `DATABASE_ERROR` (`:3915`) |
-    | paiement groupé P2 (`GroupRefusal`, `routes/reconciliation_group.rs`) | `GroupRefusal::VatDeferredBalanceInconsistent` (87-2a), et les deux variantes **créées par 87-2a et partagées** : `GroupRefusal::VatAccountNotConfigured { role }` (compte de TVA désigné absent, archivé ou non imputable) et `GroupRefusal::VatAccountWrongType { … }` (retypé), pour les deux rôles ; le motif `wrong_side` de 87-2a (C-2a-12) est réservé aux factures client, jamais levé ici (un reste `Vente` d'une acquisition est légitime) ; un refus de l'accesseur n'est jamais une `DbError` qui annule la requête (§ Pattern batch) |
+    | paiement groupé P2 (`GroupRefusal`, `routes/reconciliation_group.rs`) | `GroupRefusal::VatDeferredBalanceInconsistent` (87-2a), et les deux variantes **créées par 87-2a et partagées** : `GroupRefusal::VatAccountNotConfigured { role }` (compte de TVA désigné absent, archivé ou non imputable) et `GroupRefusal::VatAccountWrongType { … }` (retypé), pour les deux rôles ; le motif `wrong_side` de 87-2a (C-2a-12) est réservé aux factures client, jamais levé ici (un reste `Vente` d'une acquisition est légitime) ; un refus de l'accesseur n'est jamais une `DbError` qui annule la requête (§ Pattern batch). Le refus de la garde du compte soldé (AC-7 : compte d'impôt préalable ou compte de TVA due égal au compte créanciers) est `GroupRefusal::ClaimAccount { claim: payable, role: vat_recoverable | vat_payable, … }`, construit par la fonction existante `claim_refusal_on` (`grouped_settlements.rs:1117`), non `DbError::SettlementCounterpartyIsClaimAccount` ; le lot entier est refusé (C-2b-11) |
 
     Le message de la fiche fournisseur et du lot reprend celui du serveur (`err.message`), qui vient d'une clé de
     `messages.ftl` : AC-15.
@@ -356,14 +356,14 @@ Intégration (`crates/kesh-db/tests/vat_transfert_fournisseur.rs`, pièces mont�
 - accesseur : compte d'impôt préalable absent / archivé → `CONFIGURATION_REQUIRED` (fiche), **`CONFIGURATION_REQUIRED`
   et non `BANK_ACCOUNT_NOT_CONFIGURED`** (rapprochement), `GroupRefusal` (groupe), lot refusé ; retypé →
   `DESIGNATED_ACCOUNT_WRONG_TYPE` ; égal au compte créanciers : passif → `DESIGNATED_ACCOUNT_WRONG_TYPE`, retypé en
-  actif après la validation → refus `claim: payable, role: vat_recoverable` (AC-7) ;
+  actif après la validation → refus `claim: payable, role: vat_recoverable` (AC-7), `failed[]` au rapprochement, `GroupRefusal::ClaimAccount` au groupe, lot refusé ;
 - acquisition différée (si 87-1a les diffère ; sinon test marqué « sans objet » au Change Log) : deux transferts
   (un par côté, C-2b-7), **même base `B` sur chacun**, jamais `negative_remaining` ni `several_deferred_accounts` ;
   compte de TVA due non désigné → `CONFIGURATION_REQUIRED` (fiche), `failed[]` (rapprochement), `GroupRefusal`
   (groupe), lot refusé ; ordre de lecture (C-2b-10) observé : les deux comptes non désignés → le refus nomme le compte
   d'impôt préalable (`default_vat_recoverable_account_id`, `details.role: "VatRecoverable"`) ; compte de TVA due égal
   au compte créanciers → `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` (`claim: payable`, `role: vat_payable`, texte
-  `error-settlement-vat-payable-account-is-payable`) sur la fiche, `failed[]` au rapprochement, lot refusé (C-2b-11) ;
+  `error-settlement-vat-payable-account-is-payable`) sur la fiche, `failed[]` au rapprochement, `GroupRefusal::ClaimAccount` au groupe, lot refusé (C-2b-11) ;
   38x et 400 dans la période du paiement (formulaire par la fonction pure) ;
 - C1 et C2 : différé de la pièce rétabli (AC-8) ; C3 payée → `409 SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER`, rien d'écrit ; C1 puis C3 →
   admis, compte différé et impôt préalable à zéro ; C3 ouverte → contre-passation de l'achat seule ;
@@ -438,7 +438,7 @@ Frontend (Vitest) : `supplierInvoiceCancelMessage('SUPPLIER_INVOICE_PAID_WITH_VA
 
 ## Dépendances (recontrôlées à l'étape 0)
 
-- **87-2a** : `calculer_transfert`, `Cote`, `Issue`, `lignes_de_transfert`, `restes_de_la_piece_in_tx(PieceRef)`,
+- **87-2a** : `calculer_transfert`, `Cote`, `Issue`, `lignes_de_transfert`, `restes_de_la_piece_in_tx(PieceRef) -> RestesDifferes` (AC-6 de 87-2a : vide ≠ reste nul, lu ici par l'AC-9),
   `sources_de_transition`, `DbError::VatDeferredBalanceInconsistent` et sa forme, `GroupRefusal` neuf, traitement
   « groupe de transfert » des avertissements de taux (valable pour les achats).
 - **87-1a** : la validation d'une facture fournisseur d'une année en reçu écrit, par code, la charge en
@@ -605,3 +605,23 @@ Frontend (Vitest) : `supplierInvoiceCancelMessage('SUPPLIER_INVOICE_PAID_WITH_VA
   croisées visant 87-2b : toutes appliquées (vérifiées). Taux « 8,1 % » conformes ; aucun formulaire ni dialogue
   neuf. Statut laissé à `drafted` (MEDIUM présent avant remédiation). Prompt versionné :
   `87-2b-validation-prompt-p5.md`.
+- 2026-12-10 — **Validation P6** (passe ciblée (P6), modèle C), lentille unique : la remédiation de la P5 (`5cfb77681`).
+  **0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW** avant remédiation (rapport `87-2b-validate-p6`, hors dépôt). Vérifiés justes
+  au code (`grep -nF`, lignes lues) : `GapAccountRole::AcquisitionVatPayable` → `claim()` `Payable` et `role()`
+  `VatPayable` (`invoice_settlements.rs:859`, `:851`) ; `errors.rs:9330` `(SettlementAccountRole::VatPayable, _)` scindé
+  en `(VatPayable, Receivable)` et `(VatPayable, Payable)` ; `invoice_settlements.rs:879` (« `D X / C X` s'équilibre :
+  rien, au grand livre, ne la refuse ») ; `VAT_SETTING_ACCOUNT_TYPES.payable = Liability` (`company_invoice_settings.rs:2000`),
+  donc un compte créanciers égal au compte de TVA due passe le contrôle de type, comme le dit M-1 ; clé
+  `error-settlement-vat-payable-account-is-payable` absente des quatre locales (à créer, AC-15) ; reprises 87-2a
+  (`ComptesTva`, AC-8, AC-11, AC-12, AC-18) présentes au fichier de 87-2a. **MEDIUM** (M-1, en partie recyclage de la P5) :
+  la garde du compte soldé du compte de TVA due d'une acquisition, comme celle du compte d'impôt préalable (fiche
+  d'origine), n'avait aucun refus **de groupe** spécifié ; une `DbError` annulerait la requête, contre le § Pattern batch.
+  La variante existe (`GroupRefusal::ClaimAccount`, `grouped_settlements.rs:207`, construite par `claim_refusal_on`,
+  `:1117`) ; remédié : AC-10 (ligne du groupe), test de l'accesseur (les deux rôles), test de l'acquisition.
+  **LOW** : (L-1, fiche d'origine, reprise de 87-2a P3 non appliquée — la validation P5 l'avait dite appliquée) :
+  `restes_de_la_piece_in_tx` nommé sans son type `RestesDifferes` (vide ≠ reste nul) dans Dépendances ; remédié. (L-2,
+  recyclage de la P5) : le paragraphe « Atteignabilité » ne traite que `VatRecoverable` ; la garde de l'acquisition n'exige
+  aucun retypage (passif contre passif) : ajouté, remédié. (L-3, recyclage de la P5) : `87-6-solde.md` (l. 172, 216)
+  liste les valeurs neuves de `details.role` sans la combinaison `vat_payable` / `payable` ; **à reprendre ailleurs**,
+  non édité. Signal de splitting : aucun (M-1 est un oubli de spécification, non une dispersion). Statut laissé à `drafted`
+  (MEDIUM présent avant remédiation). Prompt versionné : `87-2b-validation-prompt-p6.md`.
