@@ -43,6 +43,9 @@ jour **par union** (une entrée par choix, `C-<story>-<k>` ; un numéro en doubl
   est un oubli de propagation du même symptôme (comparateurs `is_no_op_change`), non une dispersion. Couture 88-3a1
   (kesh-core) / 88-3a2 (db, api, MCP, réglage) écrite à la fiche ; elle s'applique si la P3 rend encore un MEDIUM ou plus
   né d'une remédiation.
+- **C-0-14** (orchestrateur, validation P1 de 88-3b) — 88-3b reste une seule story (quinze AC, quatre zones, règle de
+  découpage non déclenchée) ; couture 88-3b1 (saisie) / 88-3b2 (affichage) écrite à la fiche, appliquée seulement si la
+  sévérité stagne ou remonte.
 - **C-0-10** (mainteneur, 2026-12-10) — Taux affichés en « 8,1 % » en français (virgule décimale), dans tout texte,
   écran, PDF, manuel et exemple (88-3b : pied de facture et PDF ; 88-4 : manuel).
 - **C-0-11** (mainteneur, règle d'interface du 2026-12-10) — Un formulaire de quatre champs ou plus s'ouvre dans un
