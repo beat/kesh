@@ -171,6 +171,12 @@ en attendant celle du mainteneur.
   C-5b-21 (amendé), C-5b-22 (retiré), C-5b-23 (récrit), C-5b-24 (neuf : un gabarit dont le taux peut manquer reçoit le taux déjà composé), Q-5b-7 (amendé) — tous à la règle C-0-27 ; C-9-9 à C-9-12 (C-9-12 : le manuel garde `8,1~\%` en LaTeX, C-0-27 vise
   la chaîne rendue par le formateur), Q-9-4 (« oui » : les limites sans epic receveur s'ouvrent en issue).
 
+- **C-0-29** (coordination, 2026-12-10, point E86-24) — **Renommage seul, sans passe de plus** : le formateur frontend des
+  taux est `formatSwissRate(rate, locale)` de la release (`a7f177a2f`, `frontend/src/lib/shared/utils/amount-format.ts`),
+  non `formatVatRate`. Les mentions normatives de 86-2, 86-3 et 86-4b sont renommées (hors Change Log, qui garde
+  l'historique, et hors des renvois à l'actuel `formatVatRate` de `products/product-helpers.ts:43`, fonction réelle que
+  85-4b retire).
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Les **codes d'activité** au formulaire et sur la facture : le taux légal affiché vient de la

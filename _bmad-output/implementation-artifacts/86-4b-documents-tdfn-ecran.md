@@ -318,7 +318,7 @@ migration) : risque borné. Choix C-4-10 (mis à jour).
 86-4b **ne crée aucun formulaire ni dialogue** : aucun passage en panneau n'est à faire ici ; si 85-5 ou 85-7b en
 ajoutent un de quatre champs ou plus, la règle les concerne, non cette fiche. **Taux (C-0-21)** : l'avis ne porte aucun
 taux, et **86-4b n'écrit aucun taux elle-même** ; ceux qu'elle montre (libellé du sélecteur, taux d'une ligne)
-passent par ce que l'Epic 85 et 86-2 posent — le **seul formateur de taux de l'écran**, `formatVatRate(d, locale)` de 85-4b
+passent par ce que l'Epic 85 et 86-2 posent — le **seul formateur de taux de l'écran**, `formatSwissRate(rate, locale)` (`amount-format.ts`, release)
 (C-4b-12 **de 85-4b**, qui réemploie `tauxCourt` ; arbitrage C-0-24 du registre) : « % » et espace insécable sont dans la
 fonction, les gabarits de catalogue reçoivent `{ $rate }` déjà formaté. Aucune clé de catalogue ne porte le « % », aucun
 `tauxCourt` + « % » écrit ici, aucun formateur neuf. `formatVatRate` dans sa forme d'aujourd'hui (`product-helpers.ts:43`,
