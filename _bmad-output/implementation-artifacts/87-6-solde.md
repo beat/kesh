@@ -109,9 +109,8 @@ que les deux epics voisins ont fusionné**.
    pas toutes les trois premières chaînes : `rapports-comptables.tex:529` « période indisponible » et `:561` concordance
    n'en contiennent aucune) — chaque occurrence restante attribuée (vraie, ou corrigée) ; au 2026-12-10, celles
    qui touchent l'epic sont `plan-comptable.tex:374` (87-1a), `ecritures-comptables.tex:556`, `:639`, `:644` (87-1b, qui les
-   réécrit : AC-11 de 87-1b), `rapports-comptables.tex:529`, `:561`, `:579` (87-3a, 87-3b) et `docs/api-external.md:3087`, `import-bancaire.tex:665` (87-2a et 87-2b : l'écriture du paiement en reçu porte le transfert
-   à la date du paiement) et `ecritures-comptables.tex:71` (87-1b, D-2)
-   (87-1a) ; le grep de `contre-prestations reçues` rend en outre, au 2026-12-10, `ecritures-comptables.tex:555` et `:643` (même
+   réécrit : AC-11 de 87-1b), `rapports-comptables.tex:529`, `:561`, `:579` (87-3a, 87-3b), `docs/api-external.md:3087` (87-1a, AC-15 : texte de `VAT_ROLE_DEFERRED_NOT_SUPPORTED`), `import-bancaire.tex:665` (87-2a et 87-2b : l'écriture du paiement en reçu porte le transfert
+   à la date du paiement) et `ecritures-comptables.tex:71` (87-1b, D-2) ; le grep de `contre-prestations reçues` rend en outre, au 2026-12-10, `ecritures-comptables.tex:555` et `:643` (même
    bloc que `:556` et `:644`, 87-1b), `plan-comptable.tex:72`, `:371`, `:373` (même paragraphe que `:374`, 87-1a),
    `docs/api-external.md:518` et `:648` (réécrits par 87-1a et 87-3a, plus bas) et `:1812`, `:1936`, `:2464`, `:3115`
    (Epics 81 et 82, à attribuer à T4 : vrais, ou à corriger) — **la relecture contrôle que chaque réécriture a eu lieu** (reprise 88-4 P1 : `ecritures-comptables.tex:639`
@@ -167,12 +166,14 @@ que les deux epics voisins ont fusionné**.
      87-2a, chemins S1 à S4 ; 87-2b) : `409 VAT_PERIOD_FILED`, `ACCOUNT_FROZEN` (compte différé ou de TVA),
      `400 VAT_CODE_NOT_REGISTERED` et `400 VAT_TAX_LINE_NOT_ALLOWED` (angles morts A-1 et A-2 de 87-2a, repris par 87-2b),
      `400 CONFIGURATION_REQUIRED` et `DESIGNATED_ACCOUNT_WRONG_TYPE` (compte de TVA due ou d'impôt préalable absent, archivé
-     ou retypé ; `failed[]` au rapprochement, `GroupRefusal` au règlement groupé) ; `409 SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`
-     (compte de TVA due égal au compte débiteurs, côté client, 87-2a ; compte créanciers retypé après la validation, puis désigné
-     comme compte de TVA, côté fournisseur, 87-2b ; `details.role` prend ses valeurs en snake_case, dont la valeur neuve
-     `vat_recoverable` au refus `claim: payable`) ; `INACTIVE_OR_INVALID_ACCOUNTS` (compte différé archivé à la
-     création de l'écriture, 87-2a AC-10) ; et, à la validation, **hors règlement**, `ACCOUNT_ARCHIVED` (compte de TVA due des réglages archivé,
-     refus de l'**avoir** d'une vente en reçu, lecture que 87-1a rétablit pour ce seul cas) et **sens nouveau** de
+     ou retypé ; `failed[]` au rapprochement, `GroupRefusal` au règlement groupé) ; `400 SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`
+     (compte de TVA due égal au compte débiteurs, côté client, 87-2a ; côté fournisseur, 87-2b : compte créanciers retypé après la
+     validation, puis désigné comme compte d'impôt préalable, et compte de TVA due d'une acquisition égal au compte créanciers,
+     sans retypage, C-2b-11 ; `details.role` prend ses valeurs en snake_case, dont la valeur neuve `vat_recoverable` au refus
+     `claim: payable` et la combinaison neuve `role: vat_payable`, `claim: payable`, de message propre, clé
+     `error-settlement-vat-payable-account-is-payable` créée par 87-2b) ; `INACTIVE_OR_INVALID_ACCOUNTS` (compte différé archivé à la
+     création de l'écriture, 87-2a AC-10) ; et, **hors règlement**, à l'émission de l'avoir, `ACCOUNT_ARCHIVED` (compte de TVA due des réglages archivé,
+     refus de l'**avoir** d'une vente en reçu, lecture que 87-1a rétablit pour ce seul cas) ; à la validation, **sens nouveau** de
      `400 VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT` et `VAT_TAX_LINE_JURISDICTION_MISMATCH` pour une ligne `tax_deferred` (87-1a
      AC-2) ;
    - **avertissements** (jamais des refus) : `VAT_CALENDAR_YEAR_NOT_SET`, `VAT_CALENDAR_PERIODICITY_ASSUMED`,
@@ -213,9 +214,10 @@ que les deux epics voisins ont fusionné**.
     refus `VAT_DEFERRED_ACCOUNT_*`, `VAT_DEFERRED_BALANCE_INCONSISTENT`, `SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER` ; refus
     déjà connus qu'un règlement, un paiement ou leur annulation peut désormais rendre — `VAT_PERIOD_FILED`,
     `ACCOUNT_FROZEN`, `VAT_CODE_NOT_REGISTERED`, `VAT_TAX_LINE_NOT_ALLOWED`, `CONFIGURATION_REQUIRED`,
-    `DESIGNATED_ACCOUNT_WRONG_TYPE`, `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` (valeur neuve `vat_recoverable` de `details.role`),
+    `DESIGNATED_ACCOUNT_WRONG_TYPE`, `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` (valeur neuve `vat_recoverable` de `details.role`, et combinaison neuve
+    `role: vat_payable`, `claim: payable` pour le compte de TVA due d'une acquisition),
     `INACTIVE_OR_INVALID_ACCOUNTS` (compte différé archivé) — liste complète à l'AC-9 ; et, pour l'avoir d'une vente en reçu,
-    `ACCOUNT_ARCHIVED`) ; le
+    `ACCOUNT_ARCHIVED` ; le
     formulaire, le XML et le dépôt servent désormais une année en reçu, `VAT_FORM_UNAVAILABLE` avec
     `reason = consideration_not_served` n'étant plus rendu) — **aucune écriture ne change en convenu** (le cas de toutes les
     sociétés à la mise à jour) ; ⚠️ **les changements de contrat qui ne dépendent pas du mode**, nommés tels quels et non
@@ -518,3 +520,26 @@ retenues (aucune à la rédaction).*
   `api-external.md`, taux, conteneurs d'écran. Reprises croisées : aucune entrée de `reprises-croisees.md` à appliquer ici qui
   ne le soit déjà. Aucun signal de découpage. Statut laissé `drafted` (MEDIUM rendus : une passe de plus). Prompt versionné :
   `87-6-validation-prompt-p4.md`.
+- 2026-12-10 — **Validation P5** (passe ciblée (P5), modèle A). Lentille : la remédiation de la P4 (`ebc2c8042`). Décompte
+  avant remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW**. (M1, recyclage de la P3, ligne retouchée par la P4 sans être
+  relevée) l'AC-9 écrivait `409 SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` ; le code rend **400** (`crates/kesh-api/src/errors.rs`,
+  `settlement_counterparty_response` : « Réponse **400** », `StatusCode::BAD_REQUEST` ; `docs/api-external.md:984`, `:1001`,
+  `:1087` : `400`) : corrigé ; le « 409 » de l'entrée de la P3, plus haut, était faux à sa date et reste tel quel (relevé daté).
+  LOW remédiés : (L1) AC-11, parenthèse fermée en trop après `ACCOUNT_ARCHIVED` (ajoutée par la P4), qui sortait la phrase du
+  formulaire de la parenthèse du changement de contrat : retirée ; (L2) AC-9, `ACCOUNT_ARCHIVED` rangé « à la validation »
+  alors qu'il refuse l'émission de l'avoir (87-1a l. 194) : « à l'émission de l'avoir », le sens nouveau des refus de ligne
+  restant « à la validation » ; (L3) AC-7, `docs/api-external.md:3087` attribué à 87-2a et 87-2b par l'insertion de la P3,
+  son « (87-1a) » resté orphelin une ligne plus bas : rattaché à 87-1a (AC-15 de 87-1a, texte de
+  `VAT_ROLE_DEFERRED_NOT_SUPPORTED`) ; (L4, note de l'orchestrateur) AC-9 et AC-11 : la combinaison neuve `role: vat_payable`,
+  `claim: payable` (compte de TVA due d'une acquisition égal au compte créanciers, sans retypage, `GapAccountRole::
+  AcquisitionVatPayable`, C-2b-11, 87-2b l. 157-174) et sa clé `error-settlement-vat-payable-account-is-payable` (créée par
+  87-2b) ajoutées ; la description du cas fournisseur dit « compte d'impôt préalable » (87-2b l. 194, `vat_recoverable`).
+  Relu juste (grep -nF, lignes lues) : `ACCOUNT_ARCHIVED` = `CreditNoteAccountsArchived` (87-1a l. 193-194, `errors.rs`
+  `archived_accounts_response`, 400) ; `VAT_AMOUNT_DUE_DIFFERS` (87-5a l. 346, tva4b-3 l. 184 de sa branche) ; codes communs
+  de TVA-4b (87-5b l. 91-92 ; `VAT_SETTLEMENT_ACCOUNT_MISSING` tva4b-1 l. 274, `RECONCILIATION_TRANSACTION_NOT_DEBIT`
+  existant) ; `details.role` en snake_case (`crates/kesh-db/src/errors.rs:3337`, `vat_recoverable` absent : neuf) ; relevé de
+  `vat_payable_account_for_write` (AC-12) ; occurrences de « contre-prestations reçues » de l'AC-7 (grep -rnF, toutes
+  attribuées). Valeurs grepées après patch : `409 SETTLEMENT` (seule l'entrée P3 du Change Log), `(87-1a) ; le grep` (0),
+  `à la validation, **hors` (0). Reprises croisées concernant 87-6 (D-3 `vat_transfert` ; 88-4 P1 `:639`, `:3087` ; sites
+  `:555-556`, `:639`, `:643-644` pris par 87-1b) : toutes appliquées. Aucun signal de découpage. Statut laissé `drafted`
+  (un MEDIUM rendu : une passe de plus). Prompt versionné : `87-6-validation-prompt-p5.md`.
