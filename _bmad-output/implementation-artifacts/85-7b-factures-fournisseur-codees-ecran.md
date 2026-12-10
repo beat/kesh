@@ -14,9 +14,10 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
 
 ## Contexte
 
-- **Serveur (85-7a, relu à la validation P1 de cette fiche, état après sa P4)** :
-  - requête (lignes) : `vatCodeId`, `vatAmount` (≥ 0, au centime ; **0 vaut absent**, 85-7a AC-5),
-    `declaredBaseAmount` (> 0) ; `vatRate` reste **requis** ; pièce : `pricesIncludeVat` (absent à la création :
+- **Serveur (85-7a, relu à la validation P2 de cette fiche, état après sa P7 : `de6d3afbb`)** :
+  - requête (lignes) : `vatCodeId`, `vatAmount` (≥ 0, au centime),
+    `declaredBaseAmount` (> 0) ; **absent, la TVA retenue est l'attendue ; 0 saisi, c'est une TVA facturée nulle**
+    (85-7a AC-5, C-7a-19) ; `vatRate` reste **requis** ; pièce : `pricesIncludeVat` (absent à la création :
     convention de l'année de la date ; absent au `PUT` : valeur du brouillon gardée, jamais recopiée de l'année — 85-7a
     AC-1) ;
   - réponse : par ligne `vatCodeId`, `vatAmount`, `declaredBaseAmount`, `lineTotal` (montant saisi, net ou brut),
@@ -45,12 +46,14 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     proposedSource }`, forme de 85-4a), `SUPPLIER_LINE_VAT_CODE_KIND` (`details { line, kind, jurisdiction }`),
     `VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE`, `VAT_CODE_NOT_VALID_FOR_METHOD`, `VAT_CODE_NOT_REGISTERED`
     (`details.line` = position de la ligne de la pièce, 85-7a AC-6), `VAT_RATE_NOT_VALID_AT_DATE` (brouillon antérieur),
-    `VAT_ACQUISITION_RATE_MISSING` (`details { line, vatCodeId, date }`, 85-7a AC-8), refus du compte de TVA
-    (`reason: not_configured | wrong_role`, 85-7a AC-17), `409 VAT_PERIOD_FILED` ; dévalidation : `409
+    `VAT_ACQUISITION_RATE_MISSING` (`details { line, vatCodeId, date }`, 85-7a AC-8), refus du compte de TVA de mauvais
+    rôle (`400 SUPPLIER_VAT_ACCOUNT_INVALID`, `details { role, reason: "wrong_role" }`) ou absent (`400
+    CONFIGURATION_REQUIRED`, existant) (85-7a AC-17, C-7a-20), `409 VAT_PERIOD_FILED` ; dévalidation : `409
     VAT_RETURN_FROZEN` ;
   - avertissements : `VAT_AMOUNT_DEVIATION` (de ligne, et de groupe à la validation), `VAT_RATE_FROM_CODE`,
     `VAT_RATE_MISSING_AT_DATE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, `VAT_DOCUMENT_NOT_CODED` (`reason`, rendue par le
-    prédicat unique de 85-4a) ;
+    prédicat unique de 85-4a ; **avec `details.uncountedLines: [ { position, form: "acquisition" | "vat_only" } ]`**
+    quand la pièce porte une telle ligne en année non servie : 85-7a AC-10, C-7a-20) ;
   - **le serveur n'a pas de refus « ligne de TVA seule sans valeur déclarée »** : le refus
     `SUPPLIER_LINE_DECLARED_BASE_REQUIRED` a été retiré de 85-7a (C-7a-3) — sans `declaredBaseAmount`, la ligne est
     une ligne ordinaire. **Le garde est de cet écran** (AC-9).
@@ -113,7 +116,7 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
    serveur ; règle transversale du fichier d'epic) : une année non servie se dit par `VAT_DOCUMENT_NOT_CODED`, rendu par
    la réponse et montré par l'AC-12 (C-7b-8) ; les explications de l'acquisition et de la TVA seule (AC-8, AC-9) le
    rappellent en une phrase (« si l'année n'est pas comptée par ce décompte, la ligne s'écrit comme une charge
-   ordinaire : l'avertissement le dira »).
+   ordinaire : l'avertissement le dira, en nommant la ligne » : `details.uncountedLines`, AC-12).
 
 ### Les lignes
 
@@ -121,7 +124,9 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
    **à côté de `codesDeVente`** (85-4b AC-1), testée : genre `purchase` ou `acquisition`, juridiction suisse par **la
    même constante** que `codesDeVente` (aucun littéral `'CH'` de plus), **sans filtre d'activité ni de méthode** (le
    sélecteur le fait ; une valeur portée inactive doit rester dans la liste reçue, comme 85-4b AC-1). Seule liste passée
-   à `VatCodeSelect` par les lignes ; une ligne de **TVA seule** reçoit `codesDAchat` restreint au genre `purchase`.
+   à `VatCodeSelect` par les lignes ; une ligne de **TVA seule** reçoit la même fonction avec son paramètre de forme
+   (`codesDAchat(codes, { tvaSeule: true })` : genre `purchase` seul, comme la forme `Ordinaire` du serveur) — pas une
+   seconde fonction de filtre.
    Raison : `GENRES_PAR_TYPE_DE_COMPTE.Expense` met `correction` en tête, et le serveur refuse tout autre genre ou
    juridiction (`SUPPLIER_LINE_VAT_CODE_KIND`, 85-7a AC-6, C-7a-10). Aucun nom de code du jeu suisse : genre et
    juridiction seulement.
@@ -130,8 +135,11 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
    rang (une ligne supprimée décale les rangs). À l'ajout d'une ligne ordinaire, au choix ou au changement de son
    compte de charge, au changement de date de la pièce, et à l'ouverture d'un brouillon pour ses lignes ordinaires
    **sans code**, l'écran appelle `VatEntry.propose` avec la requête **`context=purchase_document`** (une extension
-   rétrocompatible de `proposeVatCode` et de `VatEntry.propose`, à côté de celle de 85-4b AC-2 (c) : `accountId` requis,
-   jamais `productId` ; sans contexte, la requête actuelle inchangée) — pour que la proposition montrée soit celle de
+   rétrocompatible de `proposeVatCode` et de `VatEntry.propose`, **dans le même troisième paramètre que celui de 85-4b
+   AC-2 (c)** — que 85-4b nomme `venteDe` et ne sert qu'à la vente : à l'étape 0, relire son état ; s'il ne dit que la
+   vente, il devient un contexte discriminé `{ context: 'sale_document', productId? } | { context: 'purchase_document' }`
+   (les tests de 85-4b, adaptés à la forme, restent verts), sans second paramètre ; `purchase_document` : `accountId`
+   requis, jamais `productId` ; sans contexte, la requête actuelle inchangée) — pour que la proposition montrée soit celle de
    l'enregistrement (85-7a AC-3) ; sans compte ou sans date, rien ; **jamais pour une ligne de TVA seule** (85-7a
    C-7a-15). Le code rendu se place avec sa **provenance** (`account`, `equivalence`) **à la condition du serveur**
    (C-7a-15, C-4b-11) : le taux du code à la date (`atDate.rate`, 0 sans catégorie) égale le taux de la ligne, ou la
@@ -158,14 +166,16 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
 6. **AC-6** — **TVA facturée** (ligne ordinaire seulement ; C-7b-1). Champ facultatif : **vide**, il montre la TVA
    attendue en indication (« attendue : … », par le miroir : `lineVatAmount(net, taux)` en HT, `vatFromGross(brut,
    taux)` en TTC) et **n'envoie rien** (`vatAmount` absent : le serveur retient l'attendue, 85-7a C-7a-2) ; **saisi**,
-   il part en `vatAmount` (lu et refusé comme le prix : `amountEntryProblem`, au centime). Un écart de plus d'un
-   centime avec l'attendue (`|saisie − attendue| > 0,01`, miroir de `tolerance_tva(1)`) est **signalé sous la ligne**,
-   jamais bloquant. **0 saisi** : le serveur le lit comme absent (85-7a AC-5) — la ligne le dit (« 0 vaut sans saisie :
-   la TVA attendue sera retenue ; si la pièce n'a pas de TVA, choisissez un code sans TVA ») et le miroir retient
-   l'attendue, comme le serveur (Q-7b-2). En TTC, une TVA saisie ≥ brut est signalée sous la ligne et bloque l'envoi
+   il part en `vatAmount` (lu et refusé comme le prix : `amountEntryProblem`, au centime). **Vide et 0 sont deux
+   choses** (85-7a AC-5, C-7a-19) : un champ vide ne part pas (la TVA attendue est retenue) ; un **0 saisi part en
+   `vatAmount: "0"`** — une TVA facturée nulle : la pièce ne porte pas de TVA, aucune déduction, net = brut en TTC —
+   et le miroir retient 0 comme le serveur (Q-7b-2) ; aucun test de vérité sur la chaîne (« 0 » n'est pas « absent »).
+   Un écart de plus d'un centime avec l'attendue (`|saisie − attendue| > 0,01`, miroir de `tolerance_tva(1)`), le 0
+   saisi sur une ligne à taux non nul compris, est **signalé sous la ligne**, jamais bloquant (« TVA saisie 0,00 pour
+   8,1 % attendue : juste si la pièce n'a pas de TVA, sinon corrigez »). En TTC, une TVA saisie ≥ brut est signalée sous la ligne et bloque l'envoi
    (le serveur refuserait `SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`). Ligne d'acquisition ou de TVA seule : **aucun champ**,
    et une valeur saisie avant le changement de code est retirée de l'envoi (le serveur refuserait
-   `SUPPLIER_LINE_VAT_NOT_ALLOWED`).
+   `SUPPLIER_LINE_VAT_NOT_ALLOWED` pour un montant > 0 ; un 0 y est admis et sans effet).
 7. **AC-7** — **Part non déductible** : pour un code à `deductiblePct` < 100 (`isPartlyDeductible`), la ligne montre la
    part **déductible** et la part **portée à la charge** (`scinderTva(TVA de la ligne, deductiblePct)`, réemployé), sur
    la TVA retenue (saisie, sinon attendue).
@@ -181,22 +191,28 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
    `unitPrice` = montant de la TVA, `vatRate: '0'`, `declaredBaseAmount` = valeur déclarée, sans `vatAmount`. **Garde
    de l'écran** (le serveur n'en a pas, Contexte) : une ligne de TVA seule sans valeur déclarée lisible et > 0 **bloque
    l'envoi**, message sous le champ (`aria-describedby`), focus sur le champ ; sans ce garde, la ligne partirait comme
-   une ligne ordinaire (la TVA passée en charge, rien de déduit). Une ligne relue d'un brouillon est de TVA seule **si et
-   seulement si** `declaredBaseAmount` est posé (85-7a C-7a-3).
+   une ligne ordinaire (la TVA passée en charge, rien de déduit). **La forme est un état d'écran**
+   (`_kind: 'ordinary' | 'vat_only'`, jamais envoyé) : la ligne ajoutée par l'action est de TVA seule dès sa création,
+   valeur déclarée encore vide — c'est ce qui permet au garde de la refuser ; l'acquisition se lit au genre du code.
+   Une ligne relue d'un brouillon est de TVA seule **si et seulement si** `declaredBaseAmount` est posé (85-7a C-7a-3).
 
 ### Totaux
 
 10. **AC-10** — **Total vivant du formulaire, par le miroir** de `purchase_invoice_totals(prices_include_vat, lignes)`
     (85-7a AC-2) : `features/supplier-invoices/purchase-totals.ts`, pur, en `big.js`, qui **remplace** le calcul de
-    `sumTtc` (et donc `amountMismatch`, comparaison au QR) : trois formes de ligne, `vatAmount` 0 = absent, net / TVA /
+    `sumTtc` (et donc `amountMismatch`, comparaison au QR) : trois formes de ligne, `vatAmount` absent = attendue, **0 = TVA nulle** (C-7a-19), net / TVA /
     brut par ligne et Σ ; la TVA se somme par ligne (jamais regroupée par taux). Il réemploie `lineVatAmount`,
     `scinderTva` et un **`vatFromGross`** neuf placé à côté de `lineVatAmount` (`journal-entries/vat-amount.ts`, miroir
-    de `vat_from_gross`), sans recopie. Le formulaire montre : *Net*, *TVA* (dont déductible, non déductible), *Impôt
+    de `vat_from_gross`), sans recopie ; le montant de ligne (quantité × prix lus) reste celui de `quantityOf` et `unitPriceOf`
+    (exportés de `supplier-invoice-form.ts`, aucune seconde lecture ; `sumTtc` et ses tests sont réécrits sur le miroir,
+    `formatLiveTotal` garde son rôle). Le formulaire montre : *Net*, *TVA* (dont déductible, non déductible), *Impôt
     sur les acquisitions* (s'il y en a), *Brut* — et compare le brut au montant du QR. **Table de vecteurs commune** :
     `crates/kesh-core/tests/fixtures/achat-vecteurs.json` (écrite par 85-7a AC-15 : cette story **ne la crée pas** ;
     absente à l'ouverture du développement, elle s'arrête et le dit), lue par un test Vitest (chemin résolu depuis
-    `import.meta.url`) qui compare, par vecteur, le net, la TVA, le brut par ligne et leurs Σ, et les parts déductible,
-    non déductible et d'acquisition si la table les porte (« à reprendre ailleurs » : 85-7a) ; **garde anti-silence** :
+    `import.meta.url`) qui compare, par vecteur, le net, la TVA, le brut, **`deductibleVat`, `nonDeductibleVat` et `acquisitionTax`** par ligne (le schéma
+    fixé par 85-7a AC-15 : `pricesIncludeVat`, `lines[]` en entrée — `form` `ordinary | acquisition | vat_only`,
+    `lineTotal`, `vatRate`, `vatAmount` facultatif, `codeRate`, `deductiblePct` — et attendus par ligne) et les Σ `net`,
+    `vat`, `gross` ; le test traduit une ligne d'écran vers ce schéma, sans table propre ; **garde anti-silence** :
     au moins dix vecteurs lus, chaque forme de ligne et les deux conventions présentes, un fichier vide ou absent rougit.
 11. **AC-11** — **Fiche** (`[id]/+page.svelte`) : par ligne, *Code* (`VatCodeLabel`, « — » sans code ; colonne affichée
     si une ligne porte un code ou par `showVatCodeField`), *Net*, *TVA* (et, si non nulle, la part non déductible),
@@ -204,8 +220,10 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     seule sa valeur déclarée. **Montants lus au serveur** (`lineNet`, `lineVat`, `lineGross`, `deductibleVat`,
     `nonDeductibleVat`, `acquisitionTax`, 85-7a AC-16), jamais par le miroir (aucun troisième calcul) ; totaux de la
     fiche = Σ de ces champs, le brut restant `totalAmount` (`SupplierInvoiceTotal.svelte`, inchangé). Les en-têtes
-    « HT » et « Total HT » (`lineTotal`), faux pour une pièce en TTC, sont remplacés (clés retirées sans orpheline,
-    tests de la page réécrits). La convention de la pièce s'affiche (« Prix saisis HT » / « TTC »). **Numéro TVA du
+    « HT » et « Total HT » (`lineTotal`), faux pour une pièce en TTC, sont remplacés (clés retirées sans orpheline : `supplier-invoices-line-total` ; `supplier-invoices-line-ht` aussi, son autre site
+    étant le placeholder du formulaire que l'AC-1 renomme ; tests de la page réécrits, **et la garde « les deux
+    totaux restent DEUX clés » de `i18n-un-repli-par-cle.test.ts:373-375`**, qui attend le repli « Total HT » : réécrite
+    sur les clés neuves, sans fusion de `-col-total` et de la colonne de brut). La convention de la pièce s'affiche (« Prix saisis HT » / « TTC »). **Numéro TVA du
     fournisseur** : `supplierVatNumber` de la réponse, par `formatVatNumber` (85-4b AC-11), absent s'il n'existe pas.
 
 ### Avertissements, refus
@@ -214,7 +232,8 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     **la table de 85-4b** (`features/invoices/invoice-warnings.ts`), que cette story complète des cas de la facture
     fournisseur s'il en manque (`VAT_AMOUNT_DEVIATION` de ligne et de groupe, `VAT_RATE_FROM_CODE`,
     `VAT_RATE_MISSING_AT_DATE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, `VAT_DOCUMENT_NOT_CODED` et ses raisons, le cas
-    acquisition ou TVA seule en année non servie) — aucune seconde table ; la ligne nommée est la **position de la
+    acquisition ou TVA seule en année non servie : une phrase par `details.uncountedLines[]`, qui nomme la position, la
+    forme et dit « écrite comme une charge ordinaire, sans impôt sur les acquisitions ni déduction ») — aucune seconde table ; la ligne nommée est la **position de la
     ligne de la pièce**. Le formulaire **retient** les `warnings` de sa réponse par le mécanisme de 85-4b sous la clé
     **`supplier-invoice:<id>`** **avant** le `goto` vers la fiche (création, complétion : `new/+page.svelte:179` ;
     édition : `[id]/edit/+page.svelte:168`) ; la fiche les **prend** et les montre en bandeau (`InvoiceWarnings.svelte`) ;
@@ -224,20 +243,25 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     français `8,1 %`, virgule, espace insécable avant `%` ; dans les autres langues, la forme d'avant la reprise de la
     v0.26.0) — aucun second formateur ; absent à l'ouverture du développement, la story s'arrête et le dit. Les sites
     relevés `0%` et `{r.rate}%` (`SupplierInvoiceForm.svelte:1225`, `:1233`) et `{line.vatRate}%`
-    (`[id]/+page.svelte:1182`) disparaissent. Test : « 8,1 % » en `fr-CH` (espace insécable) sur le formulaire et la
+    (`[id]/+page.svelte:1182`) disparaissent, ainsi que les deux appels de `libelleTauxHorsDate(readableAmount(…, 2), …)`
+    du formulaire (option hors date et phrase sous le champ), qui passent le taux déjà formaté par `formatVatRate`
+    (gabarit `common-vat-rate-option-not-valid-at-date` converti par 85-4b AC-18 : `{ $rate }` seul). Test : « 8,1 % » en `fr-CH` (espace insécable) sur le formulaire et la
     fiche.
 14. **AC-14** — **Refus.** *Dans le formulaire* (enregistrement) : un refus portant `details.line`
     (`VAT_CODE_NOT_FOUND`, `SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`, `SUPPLIER_LINE_VAT_NOT_ALLOWED`, `VALIDATION_ERROR` d'une
     TVA seule) s'affiche sous la ligne (`lineServerError`, `index = line − 1`) et place le focus sur le champ en cause
     (code, TVA facturée, montant) ; `VAT_RATE_NOT_VALID_AT_DATE` n'a pas de numéro de ligne : l'écran **marque les lignes
     sans code dont le taux figure dans `details.rates`** et place le focus sur la première ; message du serveur en tête.
-    *Sur la fiche* (validation : la fiche est en lecture seule, aucun focus de champ) : `VAT_CODE_REQUIRED` → le dialogue
+    *Sur la fiche* (validation : la fiche est en lecture seule, aucun focus de champ ; **le dialogue de validation ne se
+    ferme plus sur ce refus** — `confirmValidate` le ferme aujourd'hui avant de lire l'erreur, `+page.svelte:551` — il
+    montre le refus, le message seul restant pour les refus sans détail lu) : `VAT_CODE_REQUIRED` → le dialogue
     de validation liste les lignes de `details.lines[].position` (numéro, description, libellé du code proposé quand
     `proposedVatCodeId` est posé) et offre **Modifier la facture** (aucun « appliquer en un clic », comme 85-4b C-4b-8 ;
     écart avec 85-7a signalé, C-7b-9) ; `SUPPLIER_LINE_VAT_CODE_KIND`, `VAT_CODE_INACTIVE`,
     `VAT_CODE_NOT_VALID_FOR_METHOD`, `VAT_CODE_NOT_REGISTERED`, `VAT_CODE_NOT_FOUND`, `VAT_ACQUISITION_RATE_MISSING` →
     message du serveur et ligne nommée (position, description) ; `VAT_RATE_NOT_VALID_AT_DATE` → message du serveur et
-    lignes marquées comme ci-dessus ; refus du compte de TVA, `VAT_PERIOD_FILED`, `VAT_RETURN_FROZEN` → message du
+    lignes marquées comme ci-dessus (dans le dialogue) ; refus du compte de TVA (`SUPPLIER_VAT_ACCOUNT_INVALID`,
+    `CONFIGURATION_REQUIRED`), `VAT_PERIOD_FILED`, `VAT_RETURN_FROZEN` → message du
     serveur (comportement actuel). Les dialogues restent des fenêtres sans champ (règle d'interface du 2026-12-10 : aucun
     champ n'y est ajouté).
 
@@ -249,7 +273,11 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     conversions (pas de copie) ; `CreateSupplierInvoiceLineRequest` gagne `vatCodeId: number | null`, `vatAmount?`,
     `declaredBaseAmount?` ; `CreateSupplierInvoiceRequest` gagne `pricesIncludeVat: boolean` (toujours présent) ;
     `SupplierInvoiceLineResponse` et `SupplierInvoiceResponse` gagnent les champs de 85-7a ; `_uid` et la provenance
-    ne partent jamais.
+    ne partent jamais. **Type d'écran distinct de la requête** : la saisie d'une ligne (`SupplierFormLine`) porte `_uid`,
+    `_kind` (AC-9), la provenance et les champs en chaîne tels que saisis (`vatAmountInput`, `declaredBaseInput`) ;
+    `linesForServer` en est le seul pont vers `CreateSupplierInvoiceLineRequest` (un 0 saisi part, un champ vide non).
+    La liste des lignes se clé par `_uid` (`{#each fLines as line (line._uid)}`, aujourd'hui par rang,
+    `SupplierInvoiceForm.svelte:1186`) : sans cela une ligne supprimée décalerait l'état du composant de ligne.
 16. **AC-16** — i18n quatre locales (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`), préfixes de
     `lint-i18n-ownership` : `supplier-invoices-…` dans `features/supplier-invoices`, `vat-codes-…` dans
     `features/vat-codes`, `invoices-…` pour les entrées ajoutées à la table de 85-4b ; `sitesTotal` de
@@ -257,7 +285,7 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     première fusion) ; aucune clé orpheline après le retrait des en-têtes de la fiche.
 17. **AC-17** — **Manuel FR** (`.tex`, aucun PDF commité) :
     `docs/manual/fr/chapitres/utilisateur/factures-fournisseurs-et-paiements.tex` — **l'usage de l'écran** : bascule
-    HT/TTC et sa valeur par défaut, code proposé et sa provenance, *TVA facturée* (vide = attendue, 0 = attendue, écart
+    HT/TTC et sa valeur par défaut, code proposé et sa provenance, *TVA facturée* (vide = attendue, 0 = TVA nulle, écart
     signalé), part non déductible, ligne d'acquisition, ligne de TVA d'importation (valeur déclarée, compte de charge,
     référence de la décision de taxation), refus de validation et *Modifier la facture* ; le droit (impôt préalable,
     acquisitions, décision de taxation) est au chapitre TVA de 85-7a (AC-14 de 85-7a : pas de double rédaction).
@@ -270,17 +298,17 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
 19. **AC-19** — **Tests.** *Vitest* : miroir sur la table commune et sa garde (AC-10) ; `vatFromGross` ; `codesDAchat`
     (un code de vente, de correction, hors champ ou d'une autre juridiction exclu ; un code d'achat inactif gardé ;
     mutation : ne pas filtrer le genre → rouge) ; requête de proposition `context=purchase_document` (URL construite ;
-    sans contexte, inchangée) ; `linesForServer` envoie `vatCodeId`, `vatAmount` (seulement saisi, jamais pour une
-    acquisition ou une TVA seule), `declaredBaseAmount`, `vatRate` par forme (AC-5), et la requête `pricesIncludeVat`
+    sans contexte, inchangée) ; `linesForServer` envoie `vatCodeId`, `vatAmount` (seulement saisi — **« 0 » part en `"0"`, un champ vide ne part pas** —,
+    jamais pour une acquisition ou une TVA seule), `declaredBaseAmount`, `vatRate` par forme (AC-5), et la requête `pricesIncludeVat`
     toujours ; jamais `_uid` ; bascule suivant la date tant que non touchée, figée à l'édition ; proposition périmée
     ignorée par `_uid` (ligne supprimée), non placée si le taux diffère, `acquisitionCodeId` jamais posé, aucune pour
-    une TVA seule ; écart > 1 centime signalé, 0 = attendue ; garde de la valeur déclarée ; lignes marquées par
+    une TVA seule ; écart > 1 centime signalé, **0 saisi = TVA nulle et signalé si l'attendue diffère, vide = attendue** ; garde de la valeur déclarée ; lignes marquées par
     `details.rates` ; « 8,1 % ». *E2E Playwright* `supplier-invoice-vat-codes.spec.ts`, sur le **montage de
     `journal-entry-vat-codes.spec.ts`** (préréglage `with-company`, jeu suisse `POST /vat-codes/swiss-set`, comptes de
     rôle et inscription par l'API, helpers `tests/e2e/helpers/vat-form-fixtures.ts` et `vat-settings.ts`), **codes
     trouvés par genre, chiffre et catégorie, jamais par leur nom** ; un code d'achat à 50 % créé par l'API si le jeu
     n'en porte pas : (1) année en TTC → pièce à deux codes dont un choisi différent de la proposition, TVA facturée sur
-    l'une → enregistrement → fiche → validation → écriture codée au journal (deux groupes) ; (2) ligne d'acquisition →
+    l'une, un 0 saisi sur l'autre (aucune déduction pour elle) → enregistrement → fiche → validation → écriture codée au journal (deux groupes) ; (2) ligne d'acquisition →
     validation → trois lignes de groupe, créancier = montant facturé ; (3) ligne de TVA d'importation sans valeur
     déclarée → envoi bloqué, message ; avec → ligne `tax` à base déclarée au journal ; (4) taux sans code hors liste →
     refus, ligne marquée ; (5) ligne sans code ni proposition en année effective → validation refusée, dialogue,
@@ -288,7 +316,8 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     **Mutations** : ne pas envoyer `vatCodeId` → E2E (1) rouge (le code choisi est perdu) ; ne pas envoyer
     `pricesIncludeVat` ou l'envoyer à `false` → E2E (1) rouge (net et TVA de l'écriture) ; ne pas envoyer
     `declaredBaseAmount` → E2E (3) rouge (aucune ligne `tax`) ; envoyer `vatAmount` sur une acquisition → E2E (2)
-    rouge ; calcul hors miroir → vecteurs rouges.
+    rouge ; envoyer le 0 saisi comme absent (ou un vide comme 0) → E2E (1) rouge et test de `linesForServer` ; ne pas
+    nommer les lignes de `uncountedLines` → test de la table des avertissements ; calcul hors miroir → vecteurs rouges.
 
 ## Tâches
 
@@ -362,9 +391,17 @@ Lead.
   de sa phrase ; le contrat (`details.lines[].proposedVatCodeId`) est lu tel quel.
 - **Q-7b-1** *(validation P1)* — Une société non assujettie voit-elle la bascule HT/TTC ? Tranché : **oui** — la
   convention sert aux totaux en toute année (85-7a AC-2, AC-10) ; sans réglage d'année, elle vaut HT par défaut.
-- **Q-7b-2** *(validation P1)* — Un 0 saisi en *TVA facturée* signifie souvent « pièce sans TVA » ; le serveur le lit
-  comme absent (85-7a AC-5). Tranché : l'écran le dit et renvoie au choix d'un code sans TVA ; à reprendre par 85-7a si
-  le mainteneur veut qu'un 0 soit une TVA facturée nulle.
+- **Q-7b-2** *(validation P1, revue à la P2)* — Un 0 saisi en *TVA facturée* : la P1 le lisait comme absent (85-7a AC-5
+  d'alors) ; 85-7a (P7, C-7a-19) en fait **une TVA facturée nulle**, l'absence valant l'attendue. Tranché : l'écran
+  suit — vide ne part pas, « 0 » part en `"0"`, le miroir retient 0, et l'écart avec l'attendue est signalé (AC-6) ;
+  l'avis « choisissez un code sans TVA » de la P1 disparaît, un 0 étant désormais juste pour une pièce sans TVA.
+- **C-7b-10** *(validation P2)* — La forme d'une ligne de TVA seule est un **état d'écran** (`_kind`), non déduite de la
+  valeur déclarée : sans lui, la ligne neuve (valeur vide) serait indiscernable d'une ligne ordinaire et le garde de
+  l'AC-9 ne pourrait pas la refuser. Alternative écartée : la reconnaître à la présence de la valeur (c'est la règle du
+  serveur, qui relit un brouillon, non celle d'une saisie en cours). Réversible.
+- **C-7b-11** *(validation P2)* — Le contexte de proposition d'achat s'ajoute au **même paramètre** que celui de la vente
+  de 85-4b (contexte discriminé), non à un paramètre voisin : deux paramètres facultatifs permettraient « vente et
+  achat » à la fois (même motif que le champ unique `genre_de_document` de 85-4a). Réversible.
 
 ## Notes de version
 
@@ -394,3 +431,12 @@ Lead.
   partage avec 85-7a, dépendances, RBAC. Les AC passent de 12 à 19 (seule 85-7a cite un AC de cette fiche, « 85-7b
   AC-5 » pour le garde de la TVA seule, devenu AC-9 : signalé). Statut laissé `drafted` (HIGH et MEDIUM remédiés : une
   passe de plus).
+- 2026-12-10 — **Validation P2** (passe complète, modèle A) : 0 CRITICAL, 1 HIGH, 7 MEDIUM, 3 LOW avant remédiation.
+  Remédié dans la fiche : reprise de 85-7a après sa P7 — un 0 saisi est une TVA facturée nulle, vide vaut l'attendue
+  (H1, AC-6, AC-10, Q-7b-2, AC-19), refus de compte de TVA `SUPPLIER_VAT_ACCOUNT_INVALID` / `CONFIGURATION_REQUIRED`
+  (M1, Contexte, AC-14), `details.uncountedLines` (M2, Contexte, AC-2, AC-12), schéma des vecteurs et parts par ligne
+  (M3, AC-10) ; forme de la ligne de TVA seule comme état d'écran, sans quoi le garde ne peut pas la refuser (M4, AC-9,
+  C-7b-10) ; contexte de proposition d'achat dans le paramètre de 85-4b (M5, AC-4, C-7b-11) ; dialogue de validation
+  fermé avant la lecture du refus (M6, AC-14) ; garde i18n « deux totaux » et clés `-line-ht` (M7, AC-11) ; LOW : type
+  d'écran et clé par `_uid` (AC-15), `codesDAchat` à paramètre de forme (AC-3), appels de `libelleTauxHorsDate` (AC-13),
+  lecture de la quantité et du prix réemployée (AC-10). Statut `drafted` (HIGH et MEDIUM remédiés : une passe de plus).
