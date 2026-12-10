@@ -1662,8 +1662,13 @@ const ATTENDU = {
 	// `vat-returns-delta-sign-change`, `vat-returns-stale-later-correction`), relevé par la garde
 	// (« expected 5090 to be 5087 »).
 	// Fusion de epic/tva-4-depots (84-4b) dans story/84-5 (2026-12-09) : relevé par la garde après
-	// la fusion.
-	sitesTotal: 5173,
+	// la fusion (5173).
+	// Côté release des Epics 81 à 83 : Story 83-6 (AC-2) −14 (la vue de l'onglet TVA des Rapports,
+	// l'ancien rapport par taux, supprimée) ; fusion de l'Epic 82 dans l'Epic 83, puis le lien
+	// `vat-form-concordance-uncoded-link` (83-3b L7) : 4918 ; fusion de la v0.26.0 : 4953.
+	// Fusion de release/tva-81-83 (v0.26.0) dans epic/tva-4-depots (2026-12-10) : les deux côtés
+	// gardés, **5195**, relevé par la garde (« expected 5195 to be 5173 »), non additionné.
+	sitesTotal: 5195,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
