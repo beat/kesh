@@ -1,6 +1,6 @@
 # Story 85-7b : Factures fournisseur codées — l'écran
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5, story 5.5 de la conception, côté écran). Aucune migration, aucune règle
 serveur neuve : l'écran montre et envoie ce que 85-7a sert.
@@ -318,7 +318,7 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     toujours ; jamais `_uid` ; bascule suivant la date tant que non touchée, figée à l'édition ; proposition périmée
     ignorée par `_uid` (ligne supprimée), non placée si le taux diffère, `acquisitionCodeId` jamais posé, aucune pour
     une TVA seule ; écart > 1 centime signalé, **0 saisi = TVA nulle et signalé si l'attendue diffère, vide = attendue** ; garde de la valeur déclarée ; lignes marquées par
-    `details.rates` ; dialogue de validation de la fiche resté ouvert sur `VAT_CODE_REQUIRED` (lignes listées) et
+    `details.rates` (ligne sans code à `8.1`, `details.rates` `["8.10"]` : marquée ; mutation — comparer les chaînes → rouge) ; dialogue de validation de la fiche resté ouvert sur `VAT_CODE_REQUIRED` (lignes listées) et
     fermé sur `VAT_PERIOD_FILED` (message au bandeau) ; sur la fiche, `VAT_RATE_NOT_VALID_AT_DATE` liste les lignes dont
     `vatRate` figure dans `details.rates` (ligne à `8.1`, détails `["8.10"]` : marquée ; mutation — comparer les chaînes → rouge) ; « 8,1 % », aussi pour l'option hors date (`libelleTauxHorsDate`
     reçoit le taux brut : mutation — lui passer le taux formaté → rouge). *E2E Playwright* `supplier-invoice-vat-codes.spec.ts`, sur le **montage de
@@ -505,3 +505,11 @@ Lead.
   P8 de 85-4b (`aefc19dfb`, C-4b-15 : contexte de document discriminé, variante de vente seule) — elle renvoie à C-4b-15 ;
   le grep de la valeur `venteDe` ne laisse que la mention de l'ancienne forme à convertir. Lignes lues citées dans le
   rapport de passe. Statut `drafted` (un MEDIUM remédié : une passe de plus).
+- 2026-12-10 — **Validation P6 (ciblée sur la P5)** (passe ciblée, modèle C) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW avant
+  remédiation. Remédiation de la P5 relue : AC-14 (comparaison par valeur décimale aux deux sites) et `taux_affiche`
+  (`kesh-db errors.rs:35` : `normalize` puis deux décimales au moins, `8.1` → `8.10`) ; `details.rates` construit au
+  serveur par `taux_affiche` (`kesh-api errors.rs:3619` et `:3657`) ; AC-4 renvoyant à C-4b-15 (85-4b, `aefc19dfb`,
+  contexte de document discriminé à `ligne 569-574` de sa fiche, relu). Finding remédié : (LOW) AC-19, la marque par
+  `details.rates` du formulaire n'avait ni le cas `8.1` / `["8.10"]` ni sa mutation, seulement la fiche ; cas et mutation
+  ajoutés au formulaire. Valeurs grepées : `details.rates`, `venteDe` (reste : la seule mention de conversion, AC-4),
+  `8.10`, `purchase_document`, `taux_affiche`. Statut `ready-for-dev` (0 finding au-dessus de LOW).
