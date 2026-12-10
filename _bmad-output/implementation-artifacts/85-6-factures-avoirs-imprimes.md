@@ -1,6 +1,6 @@
 # Story 85-6 : Factures et avoirs imprimés — pied et mentions
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5). Aucune migration. Le PDF de la facture et de l'avoir montre le pied décidé et
 les mentions de TVA que le code de chaque ligne appelle.
@@ -75,13 +75,13 @@ prestation, sans que je l'écrive à la main**.
    *Net* ni *Brut* qui le répéteraient). **Place** (C-6-9) : la colonne des libellés d'aujourd'hui (`col_unit` à
    `col_tot`, 50 mm, 23 caractères au calibrage de `REMINDER_LABEL_MAX_CHARS`, `pdf.rs:2132`) ne loge pas *TVA 8,1 % sur
    CHF 1'234'567.89* (30 caractères, davantage en allemand) : les libellés du pied partent de `col_qty` (70 mm jusqu'à
-   `col_tot`), **et seulement quand le pied s'imprime** : le filet au-dessus, les lignes *Net*, *TVA …*, *Brut*, *Arrondi* et le *Total* partent alors de `col_qty` (alignement) ; sans pied (le seul *Total*), filet et *Total* restent à `col_unit` comme aujourd'hui, l'empreinte d'une pièce sans TVA ni arrondi ne bouge pas (AC-16) ; le bloc du rappel garde `col_unit` borne `PIED_LIBELLE_MAX_CHARS` calibrée comme `IDENTITY_MAX_CHARS` (46
+   `col_tot`), **et seulement quand le pied s'imprime** : le filet au-dessus, les lignes *Net*, *TVA …*, *Brut*, *Arrondi* et le *Total* partent alors de `col_qty` (alignement) ; sans pied (le seul *Total*), filet et *Total* restent à `col_unit` comme aujourd'hui, l'empreinte d'une pièce sans TVA ni arrondi ne bouge pas hors français (AC-16 ; en français, seule l'écriture des taux de la colonne *TVA* change) ; le bloc du rappel garde `col_unit`. La borne `PIED_LIBELLE_MAX_CHARS` calibrée comme `IDENTITY_MAX_CHARS` (46
    caractères pour 100 mm, soit 32), et **une base n'est jamais tronquée** : test sur le libellé le plus long (base
    `9'999'999.99`, taux 8,1, quatre locales) qui exige l'égalité avec le libellé non borné. **Écriture des taux**
    (décision du mainteneur du 2026-12-10, C-6-12) : en français `8,1 %` (virgule, U+00A0 avant `%`, zéros de fin retirés,
    taux entier `8 %`), dans les autres langues la forme d'aujourd'hui, inchangée (`MWST 8.1%` au pied, une décimale,
    `pdf.rs:2181`) ; la même règle vaut pour la colonne *TVA* du tableau des lignes (aujourd'hui `8.10%`, deux décimales,
-   `pdf.rs:791` : inchangée hors du français, `8,1 %` en français) et pour le format compact d'AC-5. **Le français seul passe par la fonction unique** `kesh_core::accounting::vat_lines::format_vat_rate` (85-4a, C-4a-23) ; les trois autres langues gardent le code d'aujourd'hui (`format_ch(taux, 1)` au pied, `format_ch(taux, 2)` en colonne : `8.0%`, `0.00%` restent tels), car la fonction unique écrirait `8%` et `0%` et changerait leurs empreintes (C-6-12) Les **montants**
+   `pdf.rs:791` : inchangée hors du français, `8,1 %` en français) et pour le format compact d'AC-5. **Le français seul passe par la fonction unique** `kesh_core::accounting::vat_lines::format_vat_rate` (85-4a, C-4a-23) ; les trois autres langues gardent le code d'aujourd'hui (`format_ch(taux, 1)` au pied, `format_ch(taux, 2)` en colonne : `8.0%`, `0.00%` restent tels), car la fonction unique écrirait `8%` et `0%` et changerait leurs empreintes (C-6-12). Les **montants**
    gardent l'écriture suisse de `format_ch` (point décimal, apostrophe des milliers) dans toutes les langues.
 3. **AC-3** — **Aucun montant d'une pièce existante ne change** : sur une pièce `per_line` (toute pièce d'avant
    l'epic), les montants imprimés — total, TVA par taux, arrondi, QR — sont **égaux au centime** à ceux du rendu d'avant
@@ -105,7 +105,7 @@ prestation, sans que je l'écrive à la main**.
    (AC-5) : elle deviendrait inimprimable. Le contrat de 49-4a devient « contrôle accepté ⇒ rendu accepté » (la
    réciproque ne vaut plus à une date non assujettie, écrit au doc-comment de `controler_les_lignes`).
    **Dessin des mentions** : sous le *Total*, **sur toute la largeur** (`col_desc`, comme la note des frais du rappel),
-   **coupées** en lignes de texte sans rien tronquer par `couper_ligne_a(texte, COMMENTAIRE_LARGEUR, COMMENTAIRE_TAILLE)`, la coupe de `lignes_de_commentaire`, sans passer par `texte_de_commentaire` (une mention
+   **coupées** en lignes de texte sans rien tronquer par `couper_ligne_a(texte, COMMENTAIRE_LARGEUR, COMMENTAIRE_TAILLE)`, la coupe de `lignes_de_commentaire`, sans passer par `texte_de_commentaire` (les textes des mentions sont des clés i18n fixes : un test exige qu'ils ne portent que des caractères WinAnsi, faute de quoi la mesure ne serait pas celle de la chaîne dessinée ; une mention
    légale ne se tronque pas) ; `lignes_de_mentions` rend le nombre de lignes **coupées**, que la réserve compte. Ordre
    sous le total : mentions, puis bloc du rappel (réservé), puis conditions de paiement (`payment_terms`, aujourd'hui
    seulement bornées au plancher, `pdf.rs:862-870`) : test à la place exacte, avec mentions et conditions, qu'aucun
@@ -179,7 +179,7 @@ prestation, sans que je l'écrive à la main**.
     chiffres). Le numéro n'est **jamais tronqué** par la borne `META_MAX_CHARS` (32, `pdf.rs:361`) : si *libellé :
     numéro* la dépasse (libellé de 15 caractères et numéro de 20, par exemple), le numéro passe seul à la ligne
     suivante du bloc (un `META_LINE_STEP` de plus ; la colonne de droite a ~90 mm de marge, aucune garde ne la
-    surveille) ; test sur un numéro de 20 caractères dans les quatre locales. Le cas **courant** passe déjà la borne : *N° TVA client : CHE-123.456.789 TVA* fait 34 caractères en français, le numéro suisse mis en forme va donc d'ordinaire seul sur la ligne suivante (le test du cas courant le couvre). **Pays** (plan, point 1 ; ligne 85-6 du fichier d'epic) : l'adresse imprimée
+    surveille) ; test sur un numéro de 20 caractères dans les quatre locales. Le cas **courant** passe déjà la borne : *N° TVA client : CHE-123.456.789 TVA* fait 35 caractères en français, le numéro suisse mis en forme va donc d'ordinaire seul sur la ligne suivante (le test du cas courant le couvre). **Pays** (plan, point 1 ; ligne 85-6 du fichier d'epic) : l'adresse imprimée
     est le texte libre `contacts.address` (`debtor_address_lines`, `invoice_pdf_service.rs`), qui ne porte pas
     forcément le pays ; le pays figé (`supply_country`, sinon celui de la facture d'origine pour un avoir) s'imprime
     donc dans le même bloc (*Pays : DE*, code ISO) **s'il est connu et hors de `TERRITOIRE_SUISSE`** (85-4a) — un
@@ -395,3 +395,4 @@ prestation, sans que je l'écrive à la main**.
   recherchées dans toute la fiche (`sans ligne de plus`, `x,x`, `invoice_date`, `CHE-…-TVA`, `déjà dans l'adresse`,
   `date de la facture`, `50`). Des findings au-dessus de LOW : statut laissé `drafted`, passe P3 à suivre.
 - 2026-12-10 — **Validation P3 (ciblée sur la P2)** : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 5 LOW avant remédiation. Passe ciblée, modèle C. MEDIUM : (1) « une seule fonction de formatage des taux » contredisait « autres langues inchangées » : la fonction de 85-4a écrit `8%` et `0%`, le PDF d'aujourd'hui `8.0%` et `0.00%` — le français seul passe par `format_vat_rate`, les autres gardent `format_ch` (AC-2, AC-13, C-6-12) ; (2) le filet et les libellés depuis `col_qty` valaient pour toute pièce et changeaient l'empreinte d'une pièce sans TVA, contre AC-16 — `col_qty` seulement quand le pied s'imprime, *Total* aligné (AC-2, C-6-9). LOW : clé de suffixe neuve doublon de `invoice-pdf-vat` (AC-10, AC-11, AC-13) ; décompte des sites de construction (AC-1) ; coupe des mentions nommée `couper_ligne_a` (AC-4) ; `format_du_pied` ne connaît pas la date de validation (AC-5) ; cas courant du numéro TVA client qui passe la borne de 32, et base au-delà de dix millions (AC-10, C-6-9). Remédié en totalité ; valeurs regrepées (`invoice-pdf-vat-number-suffix`, `une seule fonction`, `col_qty`, `inchangée`). Des findings MEDIUM : statut laissé `drafted`, passe P4 à suivre.
+- 2026-12-10 — **Validation P4 (ciblée sur la P3)** : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW avant remédiation. Passe ciblée, modèle B. Remédiations de la P3 vérifiées au code (`pdf.rs:2181`, `:791`, `:809`, `:817`, `:850`, `couper_ligne_a`, `invoice-pdf-vat` des quatre `messages.ftl`, 49 occurrences dont la définition `types.rs:120`, `format_vat_rate` de 85-4a, fichier d'epic l. 163) : justes. LOW : phrase d'AC-2 amputée de ses séparateurs et « empreinte inchangée » sans réserve du français (AC-2) ; point manquant après C-6-12 (AC-2) ; le numéro TVA client du cas courant fait 35 caractères, non 34 (AC-10) ; mentions hors `texte_de_commentaire` : test WinAnsi des textes (AC-4). Remédié en totalité ; valeurs regrepées (`34 caractères`, `ne bouge pas`, `texte_de_commentaire`). Aucun finding au-dessus de LOW : statut `ready-for-dev`.
