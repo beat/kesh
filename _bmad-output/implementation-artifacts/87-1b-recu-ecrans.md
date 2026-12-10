@@ -1,6 +1,6 @@
 # Story 87-1b : Reçu, les écrans
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 87 « Contre-prestations reçues, périodes et acomptes » (TVA-7 de la conception de la TVA opposable). Fiche écrite le
 2026-12-10 en mode non interactif, à partir de `epic/tva-7-recu` (tête `061a2389e`). Les attentes envers les fiches sœurs
@@ -174,8 +174,8 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
    une promesse sur ce que le décompte compte (voir D-6) :
    - `sale` (facture) : « Contre-prestations reçues : TVA due au paiement » ; aide « La TVA de cette facture, s'il y en a,
      est due quand elle est encaissée, non à sa date (art. 39 al. 2 LTVA). » ;
-   - `credit_note` (avoir) : même titre ; aide « En contre-prestations reçues, la TVA se compte quand elle est
-     encaissée ou remboursée, non à la date de cet avoir (art. 39 al. 2 LTVA). » ;
+   - `credit_note` (avoir) : même titre ; aide « En contre-prestations reçues, la TVA de cet avoir, s'il y en a, se compte
+     quand elle est encaissée ou remboursée, non à la date de cet avoir (art. 39 al. 2 LTVA). » ;
    - `purchase` (facture fournisseur) : « Contre-prestations reçues : impôt préalable déduit au paiement » ; aide
      « L'impôt préalable de cette facture, s'il y en a, se déduit quand elle est payée, non à sa date (art. 40 LTVA). »
    **Le texte affiché ne cite aucun document interne** (ni « conception », ni numéro de paragraphe, ni d'epic : même
@@ -229,7 +229,7 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
     |---|---|---|---|
     | V1 | validation d'une facture (`confirmValidate`, `invoices/[id]/+page.svelte:600-716`) | dans le dialogue de validation (`validateError`) | monté dans le dialogue |
     | V2 | **création d'un avoir** (`POST /api/v1/credit-notes`, un avoir naît validé ; `confirmCreateCreditNote`, `:145-176`) | dans le dialogue de création de l'avoir (`creditNoteError`, `:169`) | monté dans le dialogue |
-    | V3 | validation d'une facture fournisseur (`confirmValidate`, `supplier-invoices/[id]/+page.svelte:536-558`) | **sous le bouton**, sur la page (`validateError` posé à `:554`, rendu à `:1022-1024` ; le dialogue est fermé, `validateOpen = false`, `:547`) | monté sous le message |
+    | V3 | validation d'une facture fournisseur (`confirmValidate`, `supplier-invoices/[id]/+page.svelte:536-558`) | **sous le bouton**, sur la page (`validateError` posé à `:554`, rendu à `:1022-1024` ; le dialogue est fermé, `validateOpen = false`, `:543` et `:551`) | monté sous le message |
     | V4 | fiche d'un avoir (`credit-notes/[id]/+page.svelte`) | — | sans objet : aucune validation (l'avoir naît validé, V2) |
     | V5 | routes de l'API externe et ventes externes qui valident par les mêmes dépôts | — | hors écran : `docs/api-external.md` (87-1a AC-15) |
     T0 refait ce relevé après la reprise des Epics 85 et TVA-4b ; un site neuf est monté ou écrit en angle mort. Les
@@ -357,7 +357,7 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
 5. Un état d'un rôle éteint l'avertissement de l'autre → test (b) rouge.
 6. `VatDeferredRefusalLinks` s'affiche pour tout refus → test « autre code » rouge.
 7. Nom de compte rendu en HTML → test (f) rouge.
-8. `VatReceivedNotice` lance sa lecture alors que `status` est fourni → test (g) rouge.
+8. `VatReceivedNotice` lance sa lecture alors que `status` est fourni → test (g) de `VatReceivedNotice.test.ts` rouge.
 9. Le formulaire d'année revient dans le `Dialog` → test « panneau » de `VatSettingsScreen.test.ts` rouge, **et** la
    sonde positive du panneau dans `vat-settings.spec.ts` rouge (le `toHaveCount(0)` seul ne le verrait pas).
 10. L'avertissement `RECEIVED_NOT_AUTHORIZED` n'est plus rendu par l'écran → test neuf de l'AC-4 rouge.
@@ -421,9 +421,9 @@ balise.
 - **D-2 — 87-3b (sœur)** : même fichier `VatSettingsScreen.svelte` (87-3b y monte le panneau de transition au changement
   de mode) : deux balises distinctes, sous le tableau des années ; l'ordre de fusion décide qui rebase ; compteurs i18n
   recomptés. 87-1b ne touche pas la zone « transition ». **87-1b passe le formulaire d'année du dialogue à un panneau
-  de la page (AC-3 bis)** : le site 2 de l'AC-4 de 87-3b (« le dialogue se ferme avant ») se lit alors « le panneau
-  d'année se ferme avant » — à reprendre par 87-3b (rapport de validation P1 de 87-1b). Dans l'ordre de développement
-  (87-1b avant 87-3b), 87-3b part du panneau.
+  de la page (AC-3 bis)** : le site 2 de l'AC-5 de 87-3b (fermeture du panneau d'année avant l'ouverture de sa transition)
+  est repris dans 87-3b, qui parle déjà du panneau (rapport de validation P1 de 87-1b, réconcilié à la passe P3 : la
+  référence « AC-4 » était fausse). Dans l'ordre de développement (87-1b avant 87-3b), 87-3b part du panneau.
 - **D-3 — Epic 85** (fiches lues sur `epic/tva-5-documents`, worktree de l'Epic 85, le 2026-12-10 ; 85-4b et 85-7b
   `drafted`) : (a) 85-4b AC-3 : le formulaire et la fiche de facture lisent le statut à la date de la facture par
   `VatEntry` (instancié ou extrait) — la mention le réemploie (AC-5, prop `status`) ; si 85-4b ne l'expose pas sous une
@@ -494,7 +494,8 @@ balise.
   retiré) ; l'art. 40 LTVA y reste, à relire à l'étape 0 (absent de `droit-tva.md`). Les liens de la variante
   compacte du panneau d'année s'ouvrent en nouvel onglet (`newTab` d'`AccountLink`, 74-4a) pour ne pas perdre le
   formulaire. L'aide de l'avoir est ramenée à la règle générale (TVA comptée quand elle est encaissée ou remboursée) ;
-  « s'il y en a » ajouté aux aides de la facture et de la facture fournisseur (une pièce sans TVA porte la mention).
+  « s'il y en a » ajouté aux aides de la facture, de l'avoir et de la facture fournisseur (une pièce sans TVA porte la
+  mention).
 
 ### Questions produit
 
@@ -545,3 +546,16 @@ balise.
   relues au code (V1 à V5, AC-2 contre 87-1a AC-3/5/6, critère CHF, test `RECEIVED_NOT_AUTHORIZED`, prop `status`,
   mention de droit, trois textes, limite de l'avoir) : justes, hormis les deux points ci-dessus ; reprises croisées
   visant 87-1b : toutes déjà appliquées. Statut : `drafted` (3 MEDIUM : une passe de plus est due).
+- 2026-12-10 — **Validation P3** (passe ciblée (P3), modèle C ; prompt `87-1b-validation-prompt-p3.md`) : lentille unique,
+  la remédiation de la P2. **0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW** avant remédiation. Relu au code (`grep -nF`) : les deux
+  MEDIUM de la P2 sont justes — `vat-settings-dialog` n'est lu que par `VatSettingsScreen.svelte:507` (le composant) et
+  `tests/e2e/vat-settings.spec.ts:112` et `:130`, tous deux après l'enregistrement d'une année, donc la réécriture sur
+  `vat-settings-year-panel` avec sonde positive vaut ; `AccountLink` porte `newTab` (`AccountLink.svelte:69`, `:115-116`) et
+  `{ today: true }` existe (`link-period.ts:23`) ; le texte affiché de la facture fournisseur ne cite plus « conception ».
+  LOW, tous recyclés de la P2 (ou de D-2 antérieur à elle) : (1) V3 — `validateOpen = false` est aux lignes `:543` et
+  `:551`, non `:547` : corrigé dans le tableau de l'AC-8 (l'entrée P2 n'est pas réécrite, elle garde `:547`) ; (2) l'aide de
+  l'avoir n'avait pas « s'il y en a » alors que la P2 l'ajoutait aux deux autres aides : ajouté, et C-1b-12 le dit ;
+  (3) la mutation 8 renvoyait à « test (g) », label qui vit désormais dans trois fichiers de test : précisé en
+  `VatReceivedNotice.test.ts` ; (4) D-2 citait « l'AC-4 de 87-3b » pour la fermeture du panneau avant sa transition : c'est
+  l'AC-5 de 87-3b, qui parle déjà du panneau — réconcilié, rien à reprendre dans 87-3b. Aucune remédiation ne touche la
+  prémisse d'une règle. Statut : `ready-for-dev` (0 finding au-dessus de LOW).
