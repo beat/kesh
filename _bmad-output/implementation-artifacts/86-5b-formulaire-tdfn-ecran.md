@@ -519,7 +519,8 @@ montant formaté, sans conversion en `number`).
 
 ### Les taux et la forme des écrans (décisions du mainteneur C-0-21 et C-0-22)
 
-**AC-26 — Les taux, à la française** (C-0-21, **C-0-24**, C-5b-18, C-5b-21, C-5b-22, Q-5b-7). Tout taux que cette story rend ou
+**AC-26 — Les taux, à la française** (C-0-21, **C-0-24**, C-5b-18, C-5b-21, C-5b-22, **C-5b-23**, Q-5b-7). **Les formes citées ci-dessous
+(« 8,1 % » à insécable, « 8.1% », `formatVatRate`) sont celles de C-0-24 ; la planification de l'Epic 85 du 2026-12-10 les a modifiées sans que ses fiches l'aient reprise : la forme livrée se lit à T0 et la fiche tient pour les deux (C-5b-23).** Tout taux que cette story rend ou
 dont elle touche la cellule s'écrit par **le formateur unique de l'Epic 85**, jamais par un formateur de cette story :
 « 8,1 % », « 6,2 % » en `fr-CH` (virgule, zéros de fin retirés, espace **insécable** U+00A0 avant « % »), « 8.1% » dans
 les trois autres locales (Q-4b-2 de 85-4b), jamais « 8.1 % » ni « 8.10 % » ; l'API garde ses chaînes décimales à point
@@ -579,7 +580,7 @@ recopiée ici ; Rust `vat_form/tests.rs` (une cellule de taux en `fr-CH` et en `
 non déductible en `fr-CH` s'imprime « 8,1 % » (espace **ordinaire** au texte extrait, jamais « 8,1% ») d'un seul tenant
 dans une colonne assez étroite pour couper la ligne, jamais « % » seul en tête de ligne ; une cellule de taux alignée à
 droite en `fr-CH` s'imprime de même « 8,1 % » ; `couper_en_lignes("a 8,1\u{a0}%", …)` (le test peut écrire l'échappement :
-la garde ne lit que le code de production) garde « 8,1 % » d'un seul tenant ; les assertions existantes
+la garde ne lit que le code de production) rend « 8,1\u{a0}% » **tel quel, d'un seul tenant dans une même ligne** (la fonction ne substitue rien : l'espace ordinaire n'apparaît qu'à `ligne`, C-5b-22) ; `couper_en_lignes("a 8,1 %", …)` en rend autant (forme à espace ordinaire, C-5b-23) ; les assertions existantes
 `CODEND — 8.10% — PARTCODE: 50.00%` (`:536`) et `CODEINC — TAUXINCONNU — PARTCODE: 50.00%` (`:547`, part déductible par le
 même formateur) passent à la forme imprimée du formateur, texte attendu écrit en clair) ; M20, M21, M22.
 
@@ -624,7 +625,7 @@ temps a son commit, sa revue et ses gates.
 - [ ] **T7 — Dépôt et concordance** (AC-11 à AC-16, AC-25, AC-26) : `VatFilingPanel.svelte`, `VatReturnFiledView.svelte`,
   `VatReturnDelta.svelte`, `VatAnnualReconciliation.svelte`, `vat-annual.ts`, `VatReturnFileDialog.svelte`,
   `VatConcordanceSection.svelte`, `VatFormNonDeductible.svelte` et `VatFormBoxDetail.svelte:75` (taux par `formatVatRate`, AC-26).
-- [ ] **T8 — PDF** (AC-17, AC-26) : `crates/kesh-report/src/pdf/vat_form.rs` (cellules de taux par `format_vat_rate` de 85-4a, champ `rate_language` ; `taux_colle` retirée, `couper_en_lignes` sans coupe à l'insécable, C-5b-21 ; `imprimable` dans `ligne`, C-5b-22), tests `pdf/vat_form/tests.rs`, fixture
+- [ ] **T8 — PDF** (AC-17, AC-26) : `crates/kesh-report/src/pdf/vat_form.rs` (cellules de taux par `format_vat_rate` de 85-4a, champ `rate_language` ; `taux_colle` retirée, `couper_en_lignes` sans coupe à l'insécable ni avant un « % » seul, C-5b-21, C-5b-23 ; `imprimable` dans `ligne`, C-5b-22), tests `pdf/vat_form/tests.rs`, fixture
   `vat_form_fixture.rs` (formulaire TDFN synthétique).
 - [ ] **T9 — CSV** (AC-19) : `crates/kesh-report/src/csv.rs` (`rang_du_chiffre` par méthode comprise) et ses tests.
 - [ ] **T10 — Libellés du PDF** (AC-18, AC-26) : `crates/kesh-api/src/routes/vat_periods.rs` (le `match` unique,
@@ -746,7 +747,7 @@ l'interdit). Ce n'est pas un argument sur les modules. Deux contreparties :
 | M18 | le détail d'une acquisition d'une méthode simple en mode `split` | Vitest `VatFormBoxDetail` |
 | M19 | `computedTotals` rendu pour une concordance effective, ou non rendu pour une TDFN | Vitest `VatConcordanceSection` |
 | M20 | un taux rendu à point en `fr-CH` (« 6.20 % » par `formatReportAmount`, ou « 8.13 % » par `format_rate` au PDF), `format_rate` gardé à une cellule du PDF du formulaire, ou un « % » écrit dans le code ou dans un catalogue de cette story (espace non insécable en `fr-CH`) | Vitest `VatFormFigures`, `VatReturnDelta`, `VatReturnFileDialog` ; Rust `pdf/vat_form/tests.rs` |
-| M21 | `couper_en_lignes` qui coupe à l'espace insécable (le « % » d'un taux de `fr-CH` isolé en tête de ligne) | Rust `pdf/vat_form/tests.rs` (en-tête de la part non déductible, test de `couper_en_lignes`) |
+| M21 | `couper_en_lignes` qui coupe à l'espace insécable, ou avant un « % » seul (le « % » d'un taux isolé en tête de ligne, quelle que soit la forme du formateur, C-5b-23) | Rust `pdf/vat_form/tests.rs` (en-tête de la part non déductible, test de `couper_en_lignes`) |
 | M22 | `imprimable` retirée de `ligne` (de la ligne coupée ou du montant à droite) : U+00A0 écrit tel quel, retiré à l'impression (« 8,1% ») | Rust `pdf/vat_form/tests.rs` (en-tête de la part non déductible et cellule de taux à droite en `fr-CH`, « 8,1 % ») |
 
 ### Inventaire des sites non résolus (classe : « une surface qui lit les lignes par taux sans lire les lignes par activité »)
@@ -907,7 +908,7 @@ d'avertissement neufs (`vat-form-warning-<suffixe>`) sont à 86-5a1 (AC-29, ex-A
 | **D-4** | 86-3 | Une écriture de vente d'une année en TDFN, codée avec un code d'activité en rôle `base`, TVA comprise, sans ligne de TVA, acceptée par `POST /api/v1/journal-entries` ; `VAT_NET_RATE_MISSING` seulement averti à la saisie (l'E2E saisit une vente d'une activité sans taux). |
 | **D-5** | ex-86-6 (epic de suite des taux forfaitaires, fiche `moved`) | Réemploiera `isSimpleVatMethod`, `vatFormRateColumnLabels` (dont l'arme `flat_rate` et la clé `vat-form-column-flat-rate`, **posées ici**), la clé `vat-form-pdf-title-flat-rate`, le `match` de `libelles_du_pdf`, `vatFormActivityLineLabel`, le bloc des parts et les aides E2E de `helpers/vat-form-fixtures.ts` (`method` en paramètre) ; ne crée ni second prédicat, ni second libellé d'activité, ni seconde clé d'en-tête. Rien n'est attendu d'elle par cette story. |
 | **D-6** | Epic 84 | Composants de 84-3b, 84-4b, 84-5 tels que sur la branche (cités ci-dessus) ; 84-6b (`VatReturnDocumentsPanel`) indépendant de la méthode : rien n'est attendu de lui au-delà de sa présence éventuelle (AC-13). |
-| **D-7** | Epic 85 (85-4a, 85-4b) | Le formulaire lit le grand livre ; les documents en TDFN (86-4a) produisent des lignes que l'écran montre comme toute ligne codée. **Le formateur de taux unique** (C-0-24, AC-26) : à l'écran `formatVatRate(d, locale)` adapté et déplacé dans `features/vat-codes/vat-code-select.ts` par 85-4b (AC-18, C-4b-12, Q-4b-2 : « 8,1 % » à espace insécable en `fr-CH`, « 8.1% » ailleurs, `null` ou vide → `""`) ; au serveur `kesh_core::accounting::vat_lines::format_vat_rate(&Decimal, LangueTaux)` et l'enum `LangueTaux` posés par 85-4a (AC-6, C-4a-23, Q-4a-p7-1), avec la conversion `Locale` → `LangueTaux` qu'emploient ses appelants. Absents de la branche au développement : signalé à l'orchestrateur à T0, aucun formateur de remplacement. |
+| **D-7** | Epic 85 (85-4a, 85-4b) | Le formulaire lit le grand livre ; les documents en TDFN (86-4a) produisent des lignes que l'écran montre comme toute ligne codée. **Le formateur de taux unique** (C-0-24, AC-26) : à l'écran `formatVatRate(d, locale)` adapté et déplacé dans `features/vat-codes/vat-code-select.ts` par 85-4b (AC-18, C-4b-12, Q-4b-2 : « 8,1 % » à espace insécable en `fr-CH`, « 8.1% » ailleurs, `null` ou vide → `""`) ; au serveur `kesh_core::accounting::vat_lines::format_vat_rate(&Decimal, LangueTaux)` et l'enum `LangueTaux` posés par 85-4a (AC-6, C-4a-23, Q-4a-p7-1), avec la conversion `Locale` → `LangueTaux` qu'emploient ses appelants. Absents de la branche au développement : signalé à l'orchestrateur à T0, aucun formateur de remplacement. **Nom et forme de sortie à relire à T0** : la planification de l'Epic 85 du 2026-12-10 les change (`formatSwissRate` et gabarit de locale, espace ordinaire), la fiche tient pour les deux (C-5b-23). |
 | **D-8** | Epic « Comptabiliser et payer » (ex-86-7) | Rien : la concordance des comptes de TVA en TDFN s'affiche telle que 86-5a1 la sert, avec l'impôt calculé (AC-25) ; le manuel en dit la limite (AC-22). |
 | **D-9** | 86-3 | `GET /api/v1/vat-activities/shares?year=` (réponse : `year`, `method`, `provisional`, `thresholdPct`, `periodsBeforeLapse`, `total`, `activities[]` avec `activityId`, `activityNumber`, `label`, `active`, `turnover`, `sharePct`, `netRate` (objet `{ rate, method, ownRate }` ou `null`), et, **à la racine**, `warnings[]` `{ code, activityId, lapsedFrom? }`) ; client `getVatActivityShares(year)` exporté de `vat-activities.api.ts` (fichier de 86-2, aucun second client) ; texte d'un avertissement annuel par la fonction pure exportée **`vatActivityWarningText(w, activite, reponse, locale)`** de `vat-activities-labels.ts` (AC-12 de 86-3, reprise de 86-5b P1 : table `VAT_ACTIVITIES_WARNING_LABELS`, seuil et périodes lus de la réponse, taux par `formatVatRate`, C-0-24). Le bloc des parts (AC-9 (b)) l'appelle, sans second libellé ; sa signature se relit à T0. |
 
@@ -1032,6 +1033,26 @@ d'avertissement neufs (`vat-form-warning-<suffixe>`) sont à 86-5a1 (AC-29, ex-A
   85-4a pour le PDF (contre C-0-24) ; incorporer une police qui porte U+00A0 (tous les PDF, hors du périmètre) ; écartées. Le
   texte extrait porte une espace ordinaire, visuellement identique ; la non-coupure est tenue par la mise en page, non par
   le caractère. Réversible (une aide et ses deux appels).
+- **C-5b-23 — La forme du formateur unique se lit à T0 ; la fiche tient pour les deux formes connues** (validation P7 ;
+  AC-26, D-7, C-5b-21, C-5b-22). Contexte : la planification de l'Epic 85 (`epic-85-documents-codes.md`, règle transversale
+  « Écriture des taux », décision du mainteneur du 2026-12-10, alignée sur la release des Epics 81 à 83, commit
+  `a7f177a2f`) remplace la forme C-0-24 (insécable, « 8.1% » hors français, `formatVatRate`) par : nombre par
+  `formatSwissRate(rate, locale)` (`frontend/src/lib/shared/utils/amount-format.ts`, absente de cette branche), « % » posé
+  par le gabarit de la locale, « 8,1 % » en `fr-CH` et « 8.1 % » en `de-CH` à **espace ordinaire**, « 8.1% » en `it-CH` et
+  `en-CH`, « aucun `formatVatRate` frontend » ; le serveur (`format_vat_rate`, 85-4a) rend les mêmes chaînes. Les fiches 85-4a
+  et 85-4b ne l'ont pas encore reprise à la date de cette passe, et ni les consignes ni le registre de l'Epic 86 n'en disent
+  rien : c'est à l'orchestrateur d'arbitrer (signalé au rapport). Option retenue : **ce que prescrit la fiche ne dépend pas
+  de la forme** — l'écran appelle le formateur unique de l'Epic 85 **sous le nom et avec la sortie que la branche porte à
+  T0**, les tests écrivent le texte attendu de la table de cas livrée par 85-4a et 85-4b ; les chaînes de la fiche
+  (« 8,1 % » à U+00A0, « 8.1% », « jamais 8.1 % », assertion « avec U+00A0 » de l'E2E) valent sous la forme C-0-24 et se
+  relisent à T0 sous la nouvelle (espace ordinaire en `fr-CH` et `de-CH`, aucun U+00A0 à attendre). Côté PDF, une aide
+  unique rend la mise en page **indifférente à la forme** : `couper_en_lignes` coupe aux blancs **sauf** U+00A0 (filtre des
+  mots vides, `split` sur `char::is_whitespace` et non sur `split_whitespace`) puis **lie** un mot réduit à « % » à son
+  prédécesseur (même unité, joint par U+00A0, constante nommée `0xA0_u8 as char`) ; `ligne` substitue ensuite l'espace
+  ordinaire (C-5b-22). Résultat : « 8,1 % » ne se coupe jamais avant « % », qu'il sorte du formateur avec U+00A0 ou avec
+  une espace ordinaire, et `taux_colle` reste retirée sans que « 8,1% » apparaisse. Alternatives : attendre la reprise des
+  fiches de l'Epic 85 (une passe de plus sans fait nouveau) ; réécrire la fiche à la seule forme nouvelle (la forme C-0-24
+  est encore celle des fiches 85-4a, 85-4b et du manuel de 85-6) ; écartées. Réversible (une aide et ses tests).
 
 ## Notes de version (à assembler à la release)
 
@@ -1218,3 +1239,19 @@ d'avertissement neufs (`vat-form-warning-<suffixe>`) sont à 86-5a1 (AC-29, ex-A
   `insécable au`, `police du PDF`, `8,1%`, `50.00%`, `tauxCourt`, `C-5b-22`, `M22`. **Signal de splitting** : défaut
   recyclé (M1 naît de la remédiation de la P5) — déclaré ; C-0-18 : aucune story ne sort, deux temps stricts, chacun avec
   sa revue de code complète. Statut laissé `drafted` (un MEDIUM a été rendu, une passe de plus s'impose).
+- 2026-12-10 — **Validation P7 (ciblée sur la P6)** — passe ciblée, contexte frais, une lentille : la remédiation de la
+  P6 (`6132690c0`) et les reprises croisées jusqu'à « Depuis 86-5b P6 ». Décompte avant remédiation : **0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 2 LOW**. La remédiation de la P6 est juste au code (`vat_form.rs:155`, `:159`, `:200`-`:221`, `:433`-`:435`,
+  `:662`-`:700` ; `pdf.rs:54-56`, `:5711-5724` pour la garde cp1252 ; `vat_periods.rs:712` ; `tests.rs:536`, `:547` ;
+  `kesh-qrbill/src/texte.rs:184`) et sans copie restante (grep de `insécable`, `U+00A0`, `u{a0}`, `8,1%` dans la fiche).
+  MEDIUM : (M1, **fait nouveau, pas un recyclage** : la planification de l'Epic 85 a changé à 15:04, après la P6) la
+  forme du formateur unique (`formatSwissRate` et gabarit de locale, « 8,1 % » et « 8.1 % » à espace ordinaire, « aucun
+  `formatVatRate` frontend ») contredit AC-26, D-7, C-5b-21 et C-5b-22, écrits pour la forme C-0-24 à U+00A0 ; avec une
+  espace ordinaire, `couper_en_lignes` couperait avant « % » → C-5b-23 neuf (la fiche tient pour les deux formes : nom et
+  sortie lus à T0 ; `couper_en_lignes` lie un « % » seul à son prédécesseur), AC-26, D-7, T8, mutation M21. LOW remédiés :
+  (L1) le filtre « `char::is_whitespace` sauf U+00A0 » rend des mots vides s'il est écrit en `split` → filtre prescrit
+  (C-5b-23) ; (L2) le test de `couper_en_lignes` ne disait pas si U+00A0 est rendu tel quel ou substitué → rendu tel quel,
+  la substitution est de `ligne` (AC-26). Reprises croisées vérifiées appliquées (renvois 86-5a1/86-5a2, 86-4b, 86-3,
+  panneau du taux, `"7.80"`). Symptômes grepés par la valeur : `insécable`, `U+00A0`, `u{a0}`, `formatVatRate`,
+  `formatSwissRate`, `8,1 %`, `C-5b-23`, `M21`. **Signal de splitting** : aucun (le MEDIUM ne vient d'aucune remédiation).
+  Statut laissé `drafted` (un MEDIUM a été rendu, une passe de plus s'impose).
