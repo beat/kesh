@@ -133,14 +133,18 @@ décompte TDFN**.
    l'écriture (86-4a AC-11), dont le `line` est le rang d'une ligne **d'écriture** (créance et arrondi compris) et qui est
    **un par groupe** (86-3 C-3-3) ; or une ligne de base d'écriture réunit **toutes** les lignes du document de même
    (compte, code) (86-4a AC-4) : le rang d'écriture ne désigne aucune ligne du document, et « la ligne du document » n'est
-   pas définie quand plusieurs lignes partagent le code. L'adaptateur passe donc à `vatWarningText` le champ
-   `documentLine` que 86-4a rend : **la position (1-based) de la première ligne du document source dont le code est celui
-   du groupe** (comme 86-3 C-3-3 prend la première ligne `base` du groupe) — document source : la facture, l'avoir, et pour
-   un **solde** (qui n'a pas de lignes) la facture soldée, sur la fiche de laquelle le geste se fait. L'appel est
-   `vatWarningText({ ...w, line: w.documentLine }, [])` : `sentIndexes` vide, donc la branche `index === null` de
-   `vat-entry-warnings.ts:40-46` affiche la position telle quelle ; jamais le rang d'écriture, et l'écran ne reconstruit
-   aucune correspondance. Si 86-4a ne rend pas `documentLine` à l'étape 0 : AC-4 (i) attend (dépendance bloquante,
-   § Dépendances), à dire au Change Log. L'activité est
+   pas définie quand plusieurs lignes partagent le code. **C'est 86-4a qui convertit** (86-4a AC-11, C-4a-8) : le `line`
+   qu'elle rend n'est plus le rang d'écriture mais la **position de document** — facture : règle de 85-4a AC-6 (la plus
+   petite position des lignes chiffrées de la facture dont le code est celui du groupe, donc la première) ; avoir : la
+   même règle sur les lignes de l'avoir. L'adaptateur de la table recopie ce `line` **tel quel** dans le
+   `VatEntryWarning` qu'il passe à `vatWarningText(w, [], parId)` (`parId` : le résolveur de 86-3 AC-13 quand le magasin
+   des activités est chargé, omis sinon) : `sentIndexes` vide, donc la branche `index === null` de
+   `vat-entry-warnings.ts:40-46` affiche la position telle quelle ; l'écran ne décale, ne retraduit ni ne recalcule aucun
+   rang, et ne reconstruit aucune correspondance. **Solde** (aucune ligne propre) : la ligne nommée est la position de la
+   **facture soldée** (même règle de 85-4a AC-6, sur les lignes de la facture), sur la fiche de laquelle le geste se fait ;
+   86-4a C-4a-8 retire aujourd'hui `line` du solde — reprise demandée à 86-4a (C-4b-7). Si, à l'étape 0, l'avertissement
+   de taux net d'un solde arrive sans `line` : son entrée attend (dépendance bloquante pour le solde seul, § Dépendances),
+   à dire au Change Log ; aucun texte sans ligne n'est inventé (un second libellé est exclu). L'activité est
    nommée par le résolveur de 86-3 AC-13 quand le magasin des activités est chargé ; sur la fiche de la facture, où
    aucun sélecteur ne l'a chargé, le repli « l'activité de ce code » vaut, sans chargement neuf ; (ii) les **deux raisons neuves** de `VAT_DOCUMENT_NOT_CODED`
    rendues **par l'écran** à partir de `details.reason`, une phrase chacune, comme 85-4b AC-8 le fait pour ses
@@ -219,8 +223,9 @@ vente `separate_vat` ou `saleForm` absent → aucun avis) ; `WriteOffDialog.test
 natures ; le texte ne contient pas « aucune correction » ;
 `separate_vat`, ou `net_rate` sans code d'activité, ou props absentes → phrase de 85-5 ; la date du solde ne change
 jamais le texte) ; table des avertissements (`VAT_NET_RATE_MISSING`, `VAT_NET_RATE_METHOD_MISMATCH` par `vatWarningText`, la ligne
-nommée par `documentLine` — un avertissement dont le rang d'écriture diffère de `documentLine` ne nomme
-jamais le rang d'écriture ; deux lignes du document de même code → la première —, deux raisons neuves, raisons de l'Epic 85 inchangées, code inconnu par son code) ; proposition (AC-2) ; facture
+nommée par le `line` reçu, tel quel — avertissement de facture de trois lignes rendu avec `line = 1` → « Ligne 1 »,
+avec et sans résolveur ; avertissement de solde sans `line` → entrée en attente, aucun « Ligne » vide (la conversion
+elle-même est testée par 86-4a, test 14) —, deux raisons neuves, raisons de l'Epic 85 inchangées, code inconnu par son code) ; proposition (AC-2) ; facture
 fournisseur (AC-7 : lignes déductible / non déductible présentes en effective, absentes au taux net, brut identique) ;
 refus `VAT_CODE_REQUIRED` d'une vente sans code : dialogue de 85-4b, ligne nommée.
 
@@ -250,7 +255,7 @@ Une mutation par règle d'écran (chacune doit faire rougir le test nommé) :
 | M4 | `VatMethodNotice` appelle `getVatStatus` quand `status` est fourni | `VatMethodNotice.test.ts` (aucune requête propre) |
 | M5 | la table des avertissements oublie une raison neuve | test de la table (la raison s'affiche par son code) |
 | M6 | `SupplierInvoiceTotal` garde la part déductible au taux net | test AC-7 |
-| M7 | l'adaptateur passe le `line` d'écriture au lieu de `documentLine` | test de la table (ligne nommée : rang d'écriture ≠ `documentLine`) |
+| M7 | l'adaptateur décale ou retraduit le `line` reçu (`line + 1`, rangs du formulaire) au lieu de le recopier | test de la table (« Ligne 1 » pour `line = 1`) |
 
 ## Dev Notes
 
@@ -327,7 +332,7 @@ par la société (86-4a AC-25).
 
 | Story | Ce que 86-4b attend | Si absent à l'étape 0 |
 |---|---|---|
-| **86-4a** | écritures, refus et avertissements rendus (enveloppe de l'Epic 85) ; champs `saleForm` et `saleHasActivityCode` de la fiche d'une facture validée (86-4a AC-22) ; proposition du code d'activité (86-4a AC-9) ; `documentLine` (première ligne du document source du groupe) dans les avertissements de taux net, avoir et solde compris (C-4b-7) | bloquant (AC-4 (i) sans `documentLine`) |
+| **86-4a** | écritures, refus et avertissements rendus (enveloppe de l'Epic 85) ; champs `saleForm` et `saleHasActivityCode` de la fiche d'une facture validée (86-4a AC-22) ; proposition du code d'activité (86-4a AC-9) ; `line` converti en position de document dans les avertissements de taux net (86-4a AC-11, C-4a-8 : facture et avoir) et, pour le solde, position de la facture soldée (reprise demandée, C-4b-7) | bloquant (AC-4 (i) ; pour le solde seul tant que `line` y manque) |
 | 85-2 | colonnes de code des lignes (lues par les formulaires) | bloquant |
 | 85-4b | sélecteur de code sur la ligne de facture et d'article, filtré par la méthode de la date du document ; statut TVA à la date tenu par `VatEntry` (AC-3) ; table, retenue et bandeau des avertissements (AC-8), dialogue `VAT_CODE_REQUIRED` (AC-9) | AC-2 emploie le filtre sans l'étendre ; AC-1 et AC-4 réemploient le statut et le mécanisme |
 | 85-5 | dialogues d'avoir (confirmation) et de solde (`WriteOffDialog`, phrase unique sans prévisualisation, C-5-5), mécanisme de retenue `credit-note:<id>` | AC-1 (avoir) et AC-3 s'y posent ; composants extraits ou non : étape 0 |
@@ -431,13 +436,16 @@ autres choix et les questions Q-4-1 à Q-4-5 sont à 86-4a ; Q-4-2 est citée pa
   vecteurs nouvelle. Alternative : un second miroir au taux net (écarté : deuxième calcul). Réversible : oui.
 - **C-4b-6** — **Aucun formulaire ni dialogue neuf, classement C-0-22** (Dev Notes) : le dialogue de solde (deux champs)
   reste une fenêtre de création rapide, le dialogue d'avoir une confirmation. Réversible : oui.
-- **C-4b-7** — **Rang de ligne d'un avertissement de document** (AC-4 (i), validation P2, **précisé à la P3**) : la
-  ligne nommée est `documentLine`, position de la **première** ligne du document source dont le code est celui du groupe,
-  rendue par 86-4a ; l'écran ne traduit pas un rang d'écriture (il n'a pas la correspondance, et un rang faux nommerait la
+- **C-4b-7** — **Rang de ligne d'un avertissement de document** (AC-4 (i), validation P2, **précisé à la P3, aligné à
+  la P4**) : la ligne nommée est la position de la **première** ligne du document source dont le code est celui du
+  groupe, rendue par 86-4a ; *annoté à la P4* : 86-4a (P2, C-4a-8) la rend dans `line` même, converti par la règle de
+  85-4a AC-6, et non dans un champ `documentLine` (nom de la P3, retiré) ; l'écran la recopie ; l'écran ne traduit pas un rang d'écriture (il n'a pas la correspondance, et un rang faux nommerait la
   mauvaise ligne sans rien signaler). *Pourquoi « première ligne du groupe »* : l'avertissement est par groupe et une ligne
   d'écriture réunit plusieurs lignes du document (86-4a AC-4), si bien que « la position de la ligne » (formulation de la
   P2) n'était pas définie. *Solde* : sans lignes propres, il nomme la ligne de la facture soldée (page où se fait le
-  geste). Alternatives : texte sans rang de ligne (écartée : `vatWarningText` nomme toujours la ligne, et un second
+  geste) ; 86-4a C-4a-8 retire `line` du solde : divergence signalée (reprise demandée à 86-4a, la même règle de 85-4a
+  AC-6 appliquée aux lignes de la facture soldée, que le serveur a et que l'écran n'a pas sous la forme du groupe) ; en
+  attendant, l'entrée du solde attend (AC-4 (i)). Alternatives : texte sans rang de ligne (écartée : `vatWarningText` nomme toujours la ligne, et un second
   libellé est exclu) ; toutes les positions du groupe (écartée : un second format de texte). Réversible : oui.
 - **C-4b-8** — **Phrase du solde au taux net** (AC-3, validation P2) : « Aucune ligne de TVA : la vente a été
   comptabilisée TVA comprise, le solde l'est de même. » au lieu de « Aucune correction de TVA » — un escompte ou une
@@ -528,3 +536,20 @@ Aucune propre à l'écran (Q-4-1 à Q-4-5 : 86-4a).
   document », `tauxCourt`, « catalogue dont », « neuf, testé », `net-rate-method` — restes voulus (historique, texte écarté
   cité). **Signal de splitting** : deux MEDIUM recyclés ; C-0-18, aucune sortie, dérogation en deux temps maintenue.
   Statut laissé `drafted` (MEDIUM trouvés : une passe de plus).
+- 2026-12-10 — **Validation P4 (ciblée sur la P3)** (passe ciblée : la remédiation du commit `f119fb46b`) : 0 CRITICAL,
+  0 HIGH, 2 MEDIUM, 1 LOW (décompte avant remédiation), **tous remédiés**. MEDIUM : (1) **recyclé (remédiation M1 de la
+  P3)** : AC-4 (i), Dépendances, test et M7 attendaient de 86-4a un champ `documentLine`, et rendaient AC-4 (i)
+  bloquante sans lui ; or 86-4a (validation P2, `cc6eede52`, AC-11 l. 233-238, C-4a-8) convertit `line` lui-même en
+  position de document par la règle de 85-4a AC-6 (`85-4a-articles-factures-codes-serveur.md:242`) et ne rend aucun
+  `documentLine` → l'écran recopie `line` tel quel, `vatWarningText(w, [], parId)` ; test et M7 réécrits (« Ligne 1 » pour
+  `line = 1`, la conversion testée par 86-4a test 14) ; C-4b-7 annoté (nom `documentLine` retiré). (2) **recyclé
+  (remédiation M1 de la P3)** : pour le solde, 86-4b nomme la ligne de la facture soldée, 86-4a C-4a-8 retire `line` →
+  divergence déclarée, reprise demandée à 86-4a ; l'entrée du solde attend tant que `line` manque (aucun texte sans ligne,
+  pas de second libellé) ; Dépendances et C-4b-7. LOW : l'appel prescrit omettait le résolveur `parId` de 86-3 AC-13
+  (signature `vatWarningText(w, rangs, parId?)`, 86-3 l. 454) que la phrase suivante exige → ajouté. Vérifiés justes :
+  `vat-entry-warnings.ts:40-46` et `fx-lines.ts:506-509` (`[]` → `null` → `w.line`), 86-3 AC-14b (l. 478-487,
+  `methodeAuTauxNet(method: VatMethod | null | undefined)`), C-0-24 (registre l. 142-146), `product-helpers.ts:43`,
+  `JournalEntryForm.svelte:1856` et `:553-557`, 85-5 AC-1 (l. 80, `corrects_vat`) et AC-11. Valeur grepée dans la fiche :
+  `documentLine` — restes voulus (C-4b-7 annoté, historique du Change Log P3). **Signal de splitting** : deux MEDIUM
+  recyclés (croisement avec la P2 de 86-4a) ; C-0-18, aucune sortie, dérogation en deux temps maintenue. Statut laissé
+  `drafted` (MEDIUM trouvés : une passe de plus).
