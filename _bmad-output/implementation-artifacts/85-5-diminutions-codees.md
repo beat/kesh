@@ -82,7 +82,7 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
    ou sans TVA : ces dernières ne sont pas dans la **sortie**, AC-7). Frais
    bancaires, reste d'arrondi et escompte dont la base de **chaque** part s'arrondit à zéro ne passent pas par la décision :
    aucune lecture, aucun avertissement, écriture actuelle (même condition que la lecture de la vente de 85-1, C-1-9).
-   1. écriture de vente non codée (pour le solde : ou document non codé, AC-5) → repli ; si la société est assujettie en méthode effective à la date : avertissement
+   1. écriture de vente non codée (pour le solde : ou document non codé, AC-5) → repli ; si le statut lu à la date (le même que celui des étapes 2 et 3) est assujetti en méthode effective — clause sans nom dans 85-4a AC-8 : l'accesseur qui la porterait y est à ajouter, non écrit ici — : avertissement
       `VAT_DOCUMENT_NOT_CODED`, `details.reason = "origin_not_coded"` (la diminution d'une vente non codée ne se compte
       pas au 235 : le recodage de l'Epic 82 traite l'origine et la diminution ensemble — C-5-2) ; sinon aucun
       avertissement ;
@@ -142,7 +142,7 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
    lecteur unique des lignes de l'écriture de vente (`invoice_settlements::sale_entry_lines`, nom au développement, à
    côté de `sale_vat_lines` et mêmes conventions : portée par `je.company_id`, aucun verrou, ordre de `jel.id`), qui
    rend pour chaque ligne le compte, le débit, le crédit et ses attributs `vat` (code, rôle, groupe, base déclarée) —
-   `SaleVatLine` de 85-1 ne porte ni le rôle, ni la base déclarée, ni les lignes de base, et n'est pas étendue.
+   `SaleVatLine` de 85-1 porte le rôle (`vat_role`, C-1-10 de 85-1) mais ni la base déclarée, ni les lignes de base ; 85-5 ne l'étend pas au-delà de ce rôle.
    Le miroir inverse débit et crédit de chaque ligne et garde son compte et ses attributs : chaque ligne de base au
    débit avec son compte, son code, son rôle et son groupe ; chaque ligne de TVA au débit sur son compte, son code, son
    groupe et sa base déclarée éventuelle ; créance au crédit ; arrondi inversé (une écriture qui ne garde le signe
@@ -157,7 +157,7 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
    écrit. Une vente recodée par l'Epic 82 (définitions) passe ce recoupement comme une autre : ses comptes et montants
    n'ont pas changé ; les lignes de l'avoir (document) gardent alors les codes recopiés de la facture (nuls), l'écriture
    porte ceux de la vente (c'est elle qui compte au formulaire). L'ensemble des comptes verrouillés
-   en (3 ter) est celui des lignes lues (comptes de produit, de TVA, créance, arrondi) : `credit_note_emits_vat` ne sert
+   en (3 ter) est celui des lignes lues (comptes de produit, de TVA, créance, arrondi), hors changement de mode (AC-3 (b), C-5-12) : `credit_note_emits_vat` ne sert
    plus à le décider pour une écriture codée.
    Le formulaire compte l'avoir dans la période de l'avoir : 235 et 3xx réduit pour une vente imposable, 200 et 220
    réduits pour une exportation (test d'intégration avec `calculer_formulaire`, deux cas). Test « s'annulent compte par
@@ -549,3 +549,18 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
   la vente rapprochée, recopié. LOW : AC-4 muet sur C-5-13 (point 14 de la reprise) → renvoi ajouté. Valeurs grepées
   dans la fiche, hors ce Change Log : `'tax'` (0), `avant (3 ter)` (0), `une seule table` (0), `service_documents_codes` (2 sites).
   Statut laissé `drafted` (des MEDIUM remédiés : passe suivante requise).
+- 2026-12-10 — **Validation P6 (ciblée sur la P5)** : passe ciblée, modèle C, une lentille sur le commit `0f3cf391f`.
+  0 CRITICAL, 0 HIGH, 2 MEDIUM, 1 LOW avant remédiation. Remédiations de la P5 relues au code et aux fiches : le
+  prédicat `service_documents_codes` et ses raisons (`ServiceDocumentsCodes`, `RaisonNonServi::code()`, 85-4a AC-8 et
+  C-4a-20) : juste ; le point d'appel de `appliquer_mode_recu_aux_lignes` renvoyé à 87-1a AC-7 (candidats différés lus
+  juste après (3 ter), avant (4)) : juste ; le rôle lu sur la ligne de TVA et `SALE_VAT_LINE_ROLES` (85-1, C-1-10) : juste,
+  `VatLineRole` existe à `kesh-core/src/accounting/vat_lines.rs:46`. MEDIUM : (1) AC-1 étape 1 recopiait la condition
+  « assujettie en méthode effective » que la fiche interdit de recopier (« aucune copie ») ; 85-4a AC-8 ne la nomme pas
+  (aucun accesseur) → la clause est attribuée au statut lu à la date, et l'accesseur qui la porterait est renvoyé à
+  85-4a (à reprendre là-bas, signalé au rapport) ; (2) AC-3 disait que `SaleVatLine` de 85-1 ne porte pas le rôle, alors
+  que 85-1 (AC-1, C-1-10) le porte et que l'AC-6 de cette fiche le lit → AC-3 corrigé. LOW : AC-3 affirmait que les
+  verrous de (3 ter) sont « ceux des lignes lues », sans exception au changement de mode (87-1a AC-7 y ajoute le compte
+  de TVA due des réglages) → exception renvoyée à AC-3 (b) et C-5-12. Valeurs grepées dans la fiche, hors ce Change Log :
+  `'tax'` (0), `avant (3 ter)` (0), `une seule table` (0), `assujettie en méthode effective` (0 hors ce Change Log : AC-1 étape 1 ne recopie
+  plus la condition, clause attribuée au statut), `SaleVatLine` (AC-3 et AC-6, cohérents avec 85-1), `est celui des
+  lignes lues` (AC-3, avec exception). Statut laissé `drafted` (des MEDIUM remédiés : passe suivante requise).
