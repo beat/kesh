@@ -279,10 +279,12 @@ comprises, comme `GET /vat-returns` ; exigences `EXIGENCES_FORMULAIRE_TVA.affich
 (celles des deux lectures réemployées). **Lecture sans trace** (comme `GET /vat-periods/{year}` et
 `GET /vat-returns?year=`) : aucune entrée d'audit, aucune inscription à `audit_route_registry.rs` (qui ne liste que
 les écritures). Aucun outil MCP (C-4-10). **Contrat des services (R1 à R8)** : le service
-`echeancier_tva::echeancier(acces, lecture, year)` n'a ni `AppState` ni type d'Axum, **commence par**
+`echeancier_tva::echeancier(acces, lecture, paires: &[(String, String)])` (les paramètres de requête bruts, passés tels
+quels par le handler) n'a ni `AppState` ni type d'Axum, **commence par**
 `acces.exiger(EXIGENCE_LIRE_ECHEANCIER)` (constante nommée à côté du service : `role_api: Role::Consultation`, `portee_mcp:
-None`, patron `EXIGENCE_LIRE_DEPOT`) — avant toute lecture (l'année arrive analysée par le handler, `annee_unique`,
-comme `list_vat_returns` aujourd'hui : R6, « dans l'ordre d'aujourd'hui ») ; le handler
+None`, patron `EXIGENCE_LIRE_DEPOT`) — avant la validation de l'année (`annee_unique(paires)` puis `annee_du_chemin`, **dans
+le service** : R6, « la validation de la demande vit dans le service ») et avant toute lecture (R7 : refus avant la
+validation et avant la lecture) ; le handler
 `get_vat_calendar` est inscrit à `HANDLERS_MIGRES` de `crates/kesh-api/tests/services_motif.rs` ; le test de refus (canal
 MCP, quelles que soient les portées, `Forbidden` avant toute lecture, société inexistante comprise) et le contrôle positif
 (API, sur une `Lecture` en lecture seule) sont écrits (T-26).
@@ -361,7 +363,7 @@ connexion de `lecture.pool().acquire()`) : première instruction `acces.exiger(E
 5. les faits de paiement d'une période, de la **version courante** (`currentReturnId`, retrouvée dans `returns`) :
    `kind`, `amount_due`, `computed_amount_due`, `filed_at` de `ResumeDuDepot`, et, de l'enregistrement `VatReturnRecord` de
    la même version (`vat_returns::list_by_year_on(conn, company_id, year)`, `vat_returns.rs:726`, une lecture pour
-   l'année, retrouvé par `id`), `period_start`, `period_end`, `periodicity` (AC-2) et `rapproche =
+   l'année, retrouvé par `id`), `period_start`, `period_end`, `periodicity` (`String` dans l'entité, lu comme `VatPeriodicity` ; AC-2) et `rapproche =
    payment_entry_id.is_some()` — `ResumeDuDepot` ne porte ni la périodicité ni `payment_entry_id`, et **n'est pas
    modifié** (la réponse de `GET /vat-returns` reste la même, AC-21) — **si** la colonne `vat_returns.payment_entry_id` (Epic TVA-4b, tva4b-1) existe au code au moment du développement ;
    sinon `payment: null` partout (D-4b) ;
@@ -507,7 +509,7 @@ tests restent verts sans modification).
 - **T-2** statut d'échéance (AC-3), table : chacune des sept valeurs, et les bornes — le jour de l'échéance (pas en
   retard), le lendemain (en retard) ; un brouillon après l'échéance → `overdue` avec `draftId` servi ; une période
   rouverte après l'échéance → `reopened` (le rectificatif n'a pas d'échéance propre, Q-4-3) ; la fin de période
-  égale au jour → `upcoming` ; `not_registered` pour le seul motif `not_registered` — une période `consideration_not_served`
+  égale au jour → `upcoming` ; `not_registered` pour `from = null` quel que soit le motif (AC-3) — une période `consideration_not_served`
   et une période `method_not_served` **inscrites** gardent `upcoming`, `to_file` ou `overdue` selon leurs dates ; une
   période **sans inscription** d'une année `net_tax_rate` (motif servi `method_not_served`, `from = null`) →
   `not_registered` (mutation M-12).
@@ -565,8 +567,8 @@ de l'Epic 35)
 - **T-25** paramètres (AC-9) : sans `year`, `year` répété, `year=abc`, `year=99999` → `400` et leurs messages
   (identiques à `GET /vat-returns`, assertion sur le même texte).
 - **T-26** RBAC (AC-16) : Lecteur `200`, sans session `401`, clé `read` `200` ; **R7** (AC-8) : canal MCP, aucune portée
-  puis toutes les portées, `Forbidden` **avant** toute lecture (société inexistante : sans l'exigence, `409` ou `200` le
-  trahirait) ; contrôle positif sur une `Lecture` en lecture seule (patron `formulaire_tva_services_publics_motif`,
+  puis toutes les portées, `Forbidden` **avant** la validation de `year` (absent ou non numérique : sans l'exigence, `400`
+  le trahirait) et **avant** toute lecture (société inexistante : sans l'exigence, `409` ou `200` le trahirait) ; contrôle positif sur une `Lecture` en lecture seule (patron `formulaire_tva_services_publics_motif`,
   `services_motif.rs`).
 - **T-27** non-régression des extractions (AC-21) : `GET /vat-returns` et `GET /vat-returns/annual-reconciliation`
   rendent les mêmes refus de `year` qu'avant (tests existants verts, cités au Change Log) et la concordance les mêmes
@@ -575,7 +577,8 @@ de l'Epic 35)
   `payment.status = "overdue"`, `interestFrom` = échéance + 1 ; payé → `paid` ; un remboursement déposé → `paymentDue` =
   jour de dépôt + 60 ; montant non confirmé → `amountDue: null`, statut sur le montant calculé.
 - **T-29** notices traduites : le `message` de chaque notice est la phrase de la locale **de l'installation** (une
-  installation montée en `de-CH`, patron des tests des notices de 84-4a et 84-5) ; garde Rust : chaque code a sa clé `vat-return-notice-vat-calendar-*` dans les quatre catalogues.
+  installation montée en `de-CH` ; patron de `crates/kesh-api/tests/i18n_e2e.rs` (32-1d) : le message égale le rendu
+  `de-CH` de la clé et diffère du `fr-CH`) ; garde Rust : chaque code a sa clé `vat-return-notice-vat-calendar-*` dans les quatre catalogues.
 
 **Vitest, `frontend/src/lib/features/vat-calendar/`**
 
@@ -670,7 +673,7 @@ route, API externe) puis 87-4b (écran, manuel, captures, E2E). Risque accepté 
 - **D-83 — Epic 83** : `lignes_codees_suisses`, `codes_des_lignes`, `periodes_de_l_annee`, `est_provisoire`,
   `vat-form-url.ts` (83-1a, 83-1b, 83-2b) — sur la branche.
 - **D-4b — Epic TVA-4b** (préparé sur `epic/tva-4b-comptabiliser`, lu en lecture seule ; C-0-12) :
-  (a) `vat_returns.payment_entry_id` (tva4b-1, migration `20261214000001_vat_return_payment.sql`) et son champ dans
+  (a) `vat_returns.payment_entry_id` (tva4b-1, migration `20261215000001_vat_return_payment.sql`) et son champ dans
   `VatReturnRecord` — l'échéancier en tire `rapproche` ; (b) `amount_due` confirmé par `PUT …/payment` (tva4b-3) ;
   (c) **une seule règle de l'échéance et du statut du paiement** : `vat_payment::echeance_du_paiement` et
   `vat_payment::statut_du_paiement` de tva4b-3 (AC-21, AC-22), dont les valeurs `open`, `paid`, `overdue`,
@@ -759,7 +762,8 @@ route, API externe) puis 87-4b (écran, manuel, captures, E2E). Risque accepté 
   bornes et `payment_entry_id` de la version courante, sans ajouter de champ à `ResumeDuDepot` (contrat de
   `GET /vat-returns` inchangé). Alternative : ajouter `paymentEntryId` à la liste (changement de contrat hors périmètre).
 - **C-4-16** — **Contrat des services** : exigence nommée `EXIGENCE_LIRE_ECHEANCIER` (`Consultation`, `portee_mcp: None`),
-  handler au registre `HANDLERS_MIGRES`, tests de refus et de contrôle positif (R1 à R8).
+  handler au registre `HANDLERS_MIGRES`, tests de refus et de contrôle positif (R1 à R8). La validation de `year` vit dans
+  le service, après l'exigence (R6, R7) : le service reçoit les paramètres bruts (*revue P3 : la P2 l'avait laissée au handler*).
 - **C-4-17** — **Date de départ de l'intérêt d'une remise manquée** servie par le serveur (`filingInterestFrom`) : l'écran
   ne calcule aucune date.
 - **C-4-18** — **Seuil réemployé** : `SEUIL_LIBERATION` de 81-3, aucun second seuil ; les seuils des organisations sans but
@@ -828,3 +832,19 @@ route, API externe) puis 87-4b (écran, manuel, captures, E2E). Risque accepté 
   pour un montant nul et `Paiement.due` servi une seule fois (AC-2). Propagation : valeurs `unavailableReason =
   "not_registered"`, `langue de l'utilisateur`, `locale de l'utilisateur`, `tous les délais`, `2840`, `avant la validation`
   regrepées sur la fiche entière (restes légitimes : M-12, motifs de C-4-15 et de l'étape 3).
+- 2026-12-10 — **Validation P3** (passe ciblée (P3), modèle C, lentille : la remédiation de la P2) : 0 CRITICAL, 0 HIGH,
+  2 MEDIUM, 3 LOW avant remédiation. Les deux MEDIUM sont des recyclages de la P2 ou un résidu de la P1 qu'elle n'a pas relevé.
+  Statut laissé `drafted` (MEDIUM remédiés, passe suivante requise). Remédié : **M1** (résidu de M3 P1, non relevé par la P2)
+  T-2 disait encore « `not_registered` pour le seul motif `not_registered` », contraire à AC-3 et à M-12 : réécrit sur
+  `from = null` quel que soit le motif ; **M2** (recyclage de L2 P2) la P2 avait laissé la validation de `year` au handler,
+  contraire à R6 (« la validation de la demande vit dans le service ») et à R7 (refus de l'exigence avant la validation et
+  avant la lecture) : AC-8 (service `echeancier(acces, lecture, paires)`, `exiger` puis `annee_unique`), T-26, C-4-16 ;
+  **L1** `migration 20261214000001` de D-4b remplacée par `20261215000001_vat_return_payment.sql` (`tva4b-1`, ligne 46 et
+  AC-4 ; la branche `epic/tva-4b-comptabiliser` la cite sous ce nom) ; **L2** `periodicity` de `VatReturnRecord` est un
+  `String` de l'entité (AC-11 étape 5) ; **L3** T-29 pointait un « patron des tests des notices de 84-4a et 84-5 » non localisé :
+  remplacé par `crates/kesh-api/tests/i18n_e2e.rs` (32-1d), vérifié. Vérifié sans finding : M2 (`delai_de`,
+  `vat_annual.rs:927-945`, la condition « année de dépôt = année » équivaut à `jour.year() == year`) ; M3 (`list_by_year_on`,
+  `vat_returns.rs:726`, champs `period_start`, `period_end`, `periodicity`, `payment_entry_id` d'après tva4b-1 AC-4 ; `ResumeDuDepot`
+  sans `periodicity` ni `payment_entry_id`) ; M4 (`errors.rs` `I18N` initialisée à `config.locale`, `main.rs:360`) ; M1 (`motif_d_indisponibilite`,
+  `vat_form.rs:398-412`, ordre méthode → mode → inscription) ; `HANDLERS_MIGRES` à `services_motif.rs:2843` ; propagation des
+  valeurs P2 regrepée sur la fiche (restes légitimes : M-12, C-4-12, C-4-15, étape 3).
