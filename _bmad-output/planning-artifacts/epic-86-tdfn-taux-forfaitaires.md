@@ -155,7 +155,7 @@ valident en parallèle ; le développement va l'un après l'autre (un seul trava
 
 | Changement | Nature |
 |---|---|
-| Routes neuves `/api/v1/vat-activities…` (activités, taux nets, parts) ; `activityId` facultatif sur `vat-codes` ; route `…/vat-settings/years/{year}/transitions` | ajouts |
+| Routes neuves `/api/v1/vat-activities…` (activités, taux nets, parts) ; `activityId` facultatif sur `vat-codes`  | ajouts |
 | ⚠️ `GET …/vat-periods/:year/:period/form`, `…/concordance`, `…/xml`, la concordance annuelle et `vat-returns` servent une année en TDFN (86-5a) puis en taux forfaitaire (86-6) : `200` au lieu de `409 VAT_FORM_UNAVAILABLE` (`method_not_served`) ; la réponse du formulaire porte la méthode et les chiffres par activité. Le motif `method_not_served` reste dans la liste close, sans plus être rendu pour ces méthodes | `b` |
 | ⚠️ Une facture, un avoir, un solde ou une facture fournisseur daté d'une année en TDFN ou en taux forfaitaire s'écrit TVA comprise, sans ligne de TVA (86-4a) | `b` |
 | ⚠️ `409 VAT_NET_RATE_FROZEN` : un taux net qui couvre une ligne comptée par un décompte déposé ne se modifie plus | `b` |
