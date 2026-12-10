@@ -63,7 +63,9 @@ différé vers le compte de TVA (conception § 1.5) ; pour un code **sans impôt
 reclassement de la base réglée sur le compte de la base (`base_deferred` vers `base`, deux lignes de même montant et de
 sens contraire, C-0-4). Le calcul pur vit dans `kesh-core` : **`vat_received`** (choix des rôles et du compte à la validation, 87-1a) et
 **`vat_transfert`** (prorata, dernier règlement, reclassement, réemployé par tous les chemins de règlement, 87-2a ;
-C-2a-10).
+C-2a-10). Types partagés : `RestesDifferes` (vide = aucune ligne différée, distinct d'un reste nul), `ComptesTva` (un compte
+par rôle), `TransfertEcrit` ; `vat_transfert` existe à la fois en `kesh-core` (calcul pur) et en `kesh-db` (lecture et
+écriture) — homonymie voulue.
 
 **Routes** : `GET /api/v1/vat-calendar?year=` (échéancier, 87-4) ; `GET /api/v1/vat-transitions/{year}` (corrections
 proposées au changement de mode, 87-3a) et `POST /api/v1/vat-transitions/{year}` (confirmation) ;
