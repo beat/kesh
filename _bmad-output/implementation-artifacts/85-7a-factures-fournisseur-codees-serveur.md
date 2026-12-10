@@ -100,14 +100,22 @@ non déductible, acquisitions), et que le décompte le reprenne sans recodage**.
    encore sans code, en année servie, est refusée (AC-6), avec le code que la proposition donnerait dans `details`,
    pour qu'un brouillon antérieur à cette version s'ouvre, se corrige et se valide.
    **Filtre de genre d'un document d'achat** (`document_d_achat`, le symétrique de C-4a-19 de 85-4a, que 85-4a
-   renvoie ici) : la règle pure de la proposition reçoit le pendant du paramètre `document_de_vente` de 85-4a —
-   un booléen de plus, ou la variante `Achat` si 85-4a a posé un enum, jamais les deux vrais ensemble — et saute, aux
-   rangs « compte » et « équivalence » (la facture fournisseur n'a pas de rang « article »), un code que le contrôle
-   de genre de l'AC-6 refuserait (genre autre que `purchase`, juridiction autre que `CH` : vente, hors champ,
-   correction, acquisition, diminution, étranger), comme un code inactif (rang suivant, sinon aucune proposition).
-   Motif : le défaut d'un compte de charge peut être un code que l'enregistrement poserait et que la validation
-   refuserait (`SUPPLIER_LINE_VAT_CODE_KIND`) ; même motif que C-4a-9. **Une seule définition du genre admis**, dans
-   `kesh-core`, appelée par la règle de proposition **et** par le contrôle de l'AC-6. `GET /vat-codes/proposal`
+   renvoie ici) : `EntreeProposition` gagne `document_d_achat: bool`, le pendant du booléen `document_de_vente` que
+   85-4a pose (jamais les deux vrais ensemble ; une assertion de la règle pure le refuse) ; **tous les sites qui
+   construisent la structure** — ceux que 85-4a relève (`kesh-db vat_lines.rs:287`, `vat_recoding.rs:894`, les
+   littéraux de `vat_lines_tests.rs` et `vat_recoding_tests.rs`) et l'appel de vente que 85-4a ajoute — reçoivent
+   `document_d_achat: false`, relus au `grep -rn EntreeProposition` à l'étape 0. La règle saute, aux rangs « compte »
+   et « équivalence » (la facture fournisseur n'a pas de rang « article »), tout code qui n'est pas **une ligne
+   ordinaire admise** : genre `purchase` et juridiction `CH` seulement — un code de vente, hors champ, de correction,
+   **d'acquisition** ou étranger est sauté comme un code inactif (rang suivant, sinon aucune proposition). Le code
+   d'acquisition, que l'AC-6 **admet** quand l'utilisateur l'a choisi, n'est jamais posé par une proposition : seule
+   `acquisitionCodeId` le rend (ci-dessus). Motif : le défaut d'un compte de charge peut être un code que
+   l'enregistrement poserait et que la validation refuserait (`SUPPLIER_LINE_VAT_CODE_KIND`), ou un code
+   d'acquisition qui changerait l'écriture sans décision de l'utilisateur ; même motif que C-4a-9. **Une seule
+   définition du genre admis**, dans `kesh-core` : une fonction qui rend la **forme admise** d'un code sur une pièce
+   fournisseur (`Ordinaire` pour `purchase`, `Acquisition` pour `acquisition`, juridiction `CH` ; refus sinon),
+   appelée par le contrôle de l'AC-6 (les deux formes admises) **et** par la règle de proposition (`Ordinaire`
+   seulement). `GET /vat-codes/proposal`
    reçoit la valeur **`context=purchase_document`** (filtre de genre ; `accountId` reste requis, la ligne ayant
    toujours un compte de charge ; `productId` refusé, `400 VALIDATION_ERROR`, comme hors `sale_document`) : l'écran
    85-7b l'appelle, pour que sa proposition soit celle de l'enregistrement.
@@ -187,9 +195,11 @@ rend pas).
    `purchase` ou `acquisition` et de juridiction `CH` seulement ; un code de genre `sale`, `outside` ou `correction`,
    ou d'une autre juridiction, est refusé (`400 SUPPLIER_LINE_VAT_CODE_KIND`, `details { line, kind, jurisdiction }`) —
    une correction ou un code hors champ n'a pas de sens sur une pièce fournisseur (les corrections 410, 415, 420 se
-   passent par écriture manuelle). `400 VAT_CODE_REQUIRED` en **année servie en documents codés** — le **prédicat unique** défini par
-   85-4a (AC-8, « une seule fonction » : date assujettie, méthode effective, contre-prestations convenues), appelé
-   ici et non recopié (C-7a-16) — pour une ligne chiffrée sans code (registre C-0-8 ; `details.lines: [ { position,
+   passent par écriture manuelle). `400 VAT_CODE_REQUIRED` en **année servie en documents codés** — le prédicat partagé
+   **`kesh_core::accounting::vat_lines::service_documents_codes`** défini par 85-4a (AC-8, C-4a-20 ; rend
+   `ServiceDocumentsCodes::{ NonAssujetti, Servi, NonServi(RaisonNonServi) }`), appelé ici sur le statut lu par
+   `vat_settings::status_at_on` à la date de la pièce, et non recopié (C-7a-16) : `VAT_CODE_REQUIRED` si et seulement
+   s'il rend `Servi` — pour une ligne chiffrée sans code (registre C-0-8 ; `details.lines: [ { position,
    proposedVatCodeId, proposedSource } ]`, **la forme de 85-4a** — même code, même forme —, la proposition du moment,
    `null` s'il n'y en a pas, jamais appliquée par le serveur) ; un `vatRate` à 0 sans code est le cas ambigu (#394),
    traité de même. En **année non servie ou date non assujettie** (le même prédicat, AC-10) : **aucune exigence de code**
@@ -201,7 +211,7 @@ rend pas).
    `controler_lignes`, ligne par ligne puis groupe par groupe) → `VAT_CODE_REQUIRED` → refus de comptes de TVA
    (AC-17) et de taux d'acquisition (AC-8) à l'assemblage → exercice, numéro, écriture (`create_in_tx` : gels,
    `PERIOD_LOCKED`). Un refus annule la transaction : rien n'est persisté, aucun numéro n'est consommé.
-7. **AC-7** — **Écriture codée** (année servie en documents codés : le prédicat unique de 85-4a, C-7a-16), par `create_in_tx` (gels et contrôles). Par
+7. **AC-7** — **Écriture codée** (`service_documents_codes` rend `Servi` : le prédicat de 85-4a, C-7a-16), par `create_in_tx` (gels et contrôles). Par
    ligne ordinaire : la charge au débit sur le compte de la ligne, **base nette** (`vat_role = 'base'`, code, groupe)
    — **jamais augmentée de la part non déductible** — ; par code, **un seul groupe** (`vat_group`, numéro du groupe
    du code dans l'écriture) et **une ligne `tax` au débit** du compte d'impôt préalable (`default_vat_recoverable_account_id`,
@@ -242,17 +252,18 @@ rend pas).
    imputable) alors qu'il ne reçoit que la part non déductible : le manuel le dit (compte de frais de douane ou de
    transport). La déduction repose sur la **décision de taxation** au nom de la société (art. 28 al. 1 let. c LTVA) :
    Kesh ne la porte pas ; le manuel le dit, et la référence se saisit dans la description de la ligne (Q-7a-2).
-10. **AC-10** — **Années non servies** (C-0-4) : toute date que le **prédicat unique de 85-4a** (AC-8, C-7a-16) ne
-    déclare pas servie — aujourd'hui TDFN, taux forfaitaire, contre-prestations reçues ; **aucune comparaison de
-    méthode n'est écrite dans cette story** (ni `matches!` sur `NetTaxRate | FlatRate`, ni `est_recu`) : le prédicat
-    rend la raison, et c'est lui que l'Epic 86 branche sur `VatMethod::impot_au_decompte` et l'Epic 87 (87-1a) étend au
+10. **AC-10** — **Années non servies** (C-0-4) : `service_documents_codes` (85-4a AC-8, C-7a-16) rend
+    `NonServi(raison)` — aujourd'hui TDFN, taux forfaitaire, contre-prestations reçues ; **aucune comparaison de
+    méthode ni de mode n'est écrite dans cette story** (ni `VatMethod::NetTaxRate`, `VatMethod::FlatRate`, ni
+    `VatConsideration::Agreed` ou `VatConsideration::Received`) : le prédicat rend la raison (`raison.code()` donne
+    `details.reason`), et c'est lui que l'Epic 86 branche sur `VatMethod::impot_au_decompte` et l'Epic 87 (87-1a) étend au
     reçu, en un seul endroit → **l'écriture actuelle, inchangée** (lue au Contexte : impôt préalable agrégé sans code pour toute TVA > 0, créanciers au brut ;
     un `vatAmount` saisi y est la TVA de la ligne, les totaux de l'AC-2 valent) et l'avertissement
     `VAT_DOCUMENT_NOT_CODED` (`details: { reason: "net_tax_rate" | "flat_rate" | "received" }`, comme 85-4a **AC-9** ;
     la raison est celle du prédicat, et la **méthode prime** sur le reçu quand les deux se cumulent, priorité écrite
     par 85-4a AC-9 ; la raison `received` est retirée par 87-1a, qui range alors l'année en reçu en méthode effective
     parmi les années servies, `VAT_CODE_REQUIRED` compris) ; date non assujettie → écriture actuelle sans
-    avertissement. Les codes saisis restent sur les lignes (Epics 86 et
+    avertissement (`NonAssujetti`). Les codes saisis restent sur les lignes (Epics 86 et
     87). **Une ligne d'acquisition ou de TVA seule dans ces années** est écrite comme une ligne ordinaire (charge au
     montant facturé, rien d'autre : pas de TVA due ni de déduction) et l'avertissement le dit — l'impôt sur les
     acquisitions dû en TDFN reste à servir par l'Epic 86. ⚠️ **Ce qui change sous l'Epic 86** (86-4a AC-16 à AC-18,
@@ -287,10 +298,13 @@ rend pas).
     et avertissements neufs ; `sitesTotal` non touché (aucun écran). **Écriture des taux** (règle du fichier d'epic,
     2026-12-10) : tout message de cette fiche qui nomme un taux (`VAT_RATE_FROM_CODE`, `VAT_RATE_MISSING_AT_DATE`,
     `VAT_AMOUNT_DEVIATION`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, les refus de taux) l'écrit **`8,1 %`** en français
-    (virgule, espace insécable avant `%`), la forme d'avant dans les autres langues, par **une seule fonction
-    d'écriture d'un taux** commune à l'epic (si elle n'existe pas encore à l'étape 0 du développement, cette story la
-    pose dans `kesh-i18n` et les autres la réemploient : C-7a-18) ; les `details` de l'API gardent les valeurs
-    normalisées (`taux_affiche`, non localisées). Test par locale.
+    (virgule, espace insécable avant `%`), en allemand, italien et anglais la forme d'avant la v0.26.0, par **la
+    fonction de formatage d'un taux par locale que pose 85-4a** (AC-6, C-4a-23), réemployée ici sous le nom que 85-4a
+    lui donne (relu à l'étape 0) — cette story n'en définit aucune autre (C-7a-18). Les `details` de la forme de 85-4a
+    (`VAT_RATE_FROM_CODE` : `sent`, `applied` ; `VAT_CODE_PROPOSAL_NOT_APPLIED` : `sent`, `codeRate`) portent les taux
+    **en nombres décimaux, jamais en texte**, comme 85-4a (même code, même forme) ; seul le contrat existant de
+    `VAT_RATE_NOT_VALID_AT_DATE` (`details.rates`, chaînes de `taux_affiche`, `kesh-db errors.rs:35`) reste tel quel.
+    Test par locale, et test de forme des `details` (nombres).
 15. **AC-15** — **Assembleur pur et vecteurs.** `kesh-core` (`purchase.rs`) porte : `purchase_invoice_totals` (AC-2) et
     `assembler_ecriture_achat(entree) -> Result<Assemblage, RefusAchat>` — lignes d'écriture codées (AC-7 à AC-9)
     **et** l'écriture actuelle des années non servies (AC-10, prise sur le net et la TVA de l'AC-2 : en TTC, le débit de
@@ -298,8 +312,8 @@ rend pas).
     un seul écrivain de l'écriture d'achat, qui rend aussi les comptes de réglage écrits (pour `check_written`) ; à
     partir des lignes (forme, net, TVA, code lu, taux du code), du statut TVA et des comptes (`CompteTva`,
     `MotifCompteTva` : compte de TVA absent ou sans le rôle → refus nommé AC-17). La forme de l'écriture est une
-    **entrée de l'assembleur** (`Codee`, ou `Actuelle(raison)` pour une année non servie), déduite du prédicat unique
-    de 85-4a : une troisième forme (taux net, 86-4a ; différée, 87-1a) s'y ajoute sans cinquième générateur.
+    **entrée de l'assembleur** (`Codee` pour `Servi`, `Actuelle(raison)` pour `NonServi(raison)`, `Actuelle` sans
+    avertissement pour `NonAssujetti`), déduite de `service_documents_codes` (85-4a AC-8) : une troisième forme (taux net, 86-4a ; différée, 87-1a) s'y ajoute sans cinquième générateur.
     **Aucune lecture, aucune I/O.**
     `kesh-db` n'a que les lectures et l'appel (DRY : la seule définition du partage déductible / non déductible, de
     la dette et de la déduction d'une acquisition). **Table de vecteurs** `crates/kesh-core/tests/fixtures/achat-vecteurs.json`
@@ -365,12 +379,16 @@ rend pas).
 - Proposition (C-4a-17, C-4a-19) : code proposé incompatible avec le `vatRate` envoyé non posé, ligne sans code,
   `VAT_CODE_PROPOSAL_NOT_APPLIED`, total inchangé ; proposition compatible (ou `SansTaux`) posée ; code **saisi**
   contraire : taux remplacé (`VAT_RATE_FROM_CODE`) ; défaut d'un compte de charge de genre `acquisition`, `sale`,
-  `correction` ou étranger sauté (équivalence ensuite, sinon rien) ; route `context=purchase_document` égale à
+  `correction` ou étranger sauté (équivalence ensuite, sinon rien), le même code d'acquisition **saisi** admis par
+  l'AC-6 (une seule fonction de forme admise, deux usages) ; route `context=purchase_document` égale à
   l'enregistrement ; ligne de TVA seule jamais proposée ; `taux_du_code` : trois résultats.
-- Prédicat : garde de source — aucune comparaison de méthode (`NetTaxRate`, `FlatRate`, `Received`, `est_recu`)
-  dans `supplier_invoices.rs`, `imported_supplier_invoices.rs` ni `purchase.rs` hors appel du prédicat ; raison
+- Prédicat : garde de source — aucune comparaison de méthode ou de mode (`VatMethod::NetTaxRate`,
+  `VatMethod::FlatRate`, `VatConsideration::Agreed`, `VatConsideration::Received` ; les variantes de
+  `RaisonNonServi` ne sont pas visées) dans `supplier_invoices.rs`, `imported_supplier_invoices.rs` ni `purchase.rs`
+  — aucun site n'en porte aujourd'hui (grep du 2026-12-10) — ; `service_documents_codes` appelé ; raison
   `VAT_DOCUMENT_NOT_CODED` rendue par lui, méthode avant reçu ; acquisition sans taux : `VAT_ACQUISITION_RATE_MISSING`.
-- Taux écrit en français `8,1 %` (espace insécable) dans les avertissements et refus neufs, quatre locales.
+- Taux écrit en français `8,1 %` (espace insécable) dans les avertissements et refus neufs, quatre locales, par la
+  fonction de 85-4a ; `details.sent`, `applied`, `codeRate` en nombres.
 - Gel : validation, dévalidation, annulation sur période déposée.
 - Compte de TVA absent / sans rôle ; verrou des comptes désignés (acquisition).
 - Multi-société : code d'une autre société refusé (`VAT_CODE_NOT_FOUND`, sans fuite).
@@ -391,7 +409,7 @@ rend pas).
       requête et de réponse.
 - [ ] T3 — Proposition (à l'enregistrement, compatible avec le taux envoyé, filtre de genre d'achat, route
       `purchase_document`), taux (AC-4, `taux_du_code`, trois sites), genre et juridiction, `VAT_CODE_REQUIRED` par le
-      prédicat unique de 85-4a.
+      prédicat `service_documents_codes` de 85-4a.
 - [ ] T4 — Assembleur pur (AC-15), écriture codée (AC-7), années non servies (AC-10), gel (AC-11), comptes désignés
       (AC-17).
 - [ ] T4b — **Couture de découpage** : acquisitions (AC-8) et ligne de TVA seule (AC-9), avec leurs tests, `purchase_payable_line`
@@ -402,8 +420,9 @@ rend pas).
 
 - **85-2** (colonnes, `prices_include_vat`, forme de la ligne de TVA seule), **85-4a** (`vatNumber` du contact ;
   avertissements `VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, refus `VAT_CODE_REQUIRED`, avertissement
-  `VAT_DOCUMENT_NOT_CODED` : mêmes codes ; `taux_du_code` ; **prédicat unique « année servie »** ; paramètre de
-  genre de la règle de proposition et valeur de `context` de la route : cette story y ajoute l'achat),
+  `VAT_DOCUMENT_NOT_CODED` : mêmes codes ; `taux_du_code` ; **prédicat `service_documents_codes`** (AC-8, C-4a-20) ;
+  **fonction de formatage d'un taux par locale** (AC-6, C-4a-23) ; booléen `document_de_vente` de la règle de
+  proposition et valeur de `context` de la route : cette story y ajoute l'achat),
   **85-3** (ordre : `invoice_total_ttc`, retiré de `purchase.rs` ici). Epic 81 (contrôles, scission), Epic 82
   (règles de l'assistant), Epic 83 (chiffres 38x, 400, 405), Epic 84 (gel).
 - Attendu par **85-7b** (champs, refus, avertissements, vecteurs `achat-vecteurs.json`, réponse par ligne de l'AC-16).
@@ -493,15 +512,16 @@ d'une passe à l'autre) sorte ce bloc sans refaire la fiche. Signal à l'orchest
   la pièce, qu'une proposition ne remplace pas ; un défaut de compte de charge ne doit pas poser un code que la
   validation refuserait. Alternative écartée : poser la proposition et remplacer le taux (le total d'une pièce
   changerait en silence). Réversible : une condition.
-- **C-7a-16** — La condition « année servie en documents codés » est **le prédicat unique de 85-4a**, appelé aux trois
+- **C-7a-16** — La condition « année servie en documents codés » est **le prédicat `service_documents_codes` de 85-4a**
+  (AC-8, C-4a-20), appelé aux trois
   sites de cette story (`VAT_CODE_REQUIRED`, écriture codée, branche non servie) ; une garde de source en interdit la
   copie. Motif : l'Epic 86 y branche `VatMethod::impot_au_decompte`, l'Epic 87 y retire la raison `received`
   (87-1a, C-1a-16), chacun en un seul endroit. Réversible.
 - **C-7a-17** — Une acquisition dont le code n'a pas de taux à la date est refusée par `400
   VAT_ACQUISITION_RATE_MISSING`, et non par `VAT_RATE_NOT_VALID_AT_DATE` (il n'y a aucun taux saisi à nommer ni liste à
   citer). Réversible : un code d'erreur.
-- **C-7a-18** — Écriture des taux `8,1 %` : une seule fonction, réemployée ; les `details` de l'API restent
-  machine-lisibles. Décision du mainteneur du 2026-12-10, appliquée ici aux seuls messages de la fiche.
+- **C-7a-18** — Écriture des taux `8,1 %` : la fonction de formatage par locale de 85-4a (C-4a-23), réemployée, aucune
+  autre ; les `details` de l'API portent les taux en nombres, comme 85-4a. Décision du mainteneur du 2026-12-10, appliquée ici aux seuls messages de la fiche.
 - **Q-7a-1** — Chiffre 38x des acquisitions « à confirmer » (`codes-tva-final.md`) : constante de l'Epic 83, sans
   changement ici.
 - **Q-7a-2** — La TVA d'importation se déduit sur la **décision de taxation** (art. 28 al. 1 let. c LTVA), non sur la
@@ -567,3 +587,17 @@ d'une passe à l'autre) sorte ce bloc sans refaire la fiche. Signal à l'orchest
   prédicat commun (AC-6, AC-7, AC-10, C-7a-16) ; (L1) ligne citée ; (L2) refus d'une acquisition sans taux au motif
   d'une liste vide (AC-8, C-7a-17) ; (L3) ordre des refus de la validation non écrit (AC-6) ; (L4) la TDFN et le taux
   forfaitaire de 86-4a (AC-10). Statut `drafted` (MEDIUM remédiés : une passe ciblée suivra).
+- 2026-12-10 — **Validation P4 (ciblée sur la P3)** (passe ciblée, modèle B) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 2 LOW
+  avant remédiation. Remédiation de la P3 relue au code : `invoices.rs:2380` juste, `taux_du_code`, C-4a-17 et
+  C-4a-19 conformes à 85-4a, `VAT_ACQUISITION_RATE_MISSING` et ordre des refus cohérents. Findings remédiés : (M1) le
+  filtre de genre de la proposition disait sauter « ce que l'AC-6 refuserait » en y rangeant l'acquisition, que l'AC-6
+  admet, avec « une seule définition » pour les deux — lu à la lettre, un défaut de compte d'acquisition aurait été
+  posé d'office : une fonction de forme admise (`Ordinaire`, `Acquisition`), la proposition ne garde que `Ordinaire`
+  (AC-3, Tests) ; (M2) le prédicat de 85-4a n'était pas nommé et la fonction d'écriture d'un taux pouvait être posée
+  par cette story : `service_documents_codes` (AC-6, AC-7, AC-10, AC-15, C-7a-16, Dépendances) et la fonction de
+  C-4a-23 réemployée, aucune autre (AC-14, C-7a-18) ; (M3) `details` des avertissements partagés annoncés en
+  `taux_affiche` (texte) contre les nombres de 85-4a (AC-14, C-7a-18) ; (L1) garde de source sur des jetons
+  (`NetTaxRate`, `Received`) homonymes des variantes de `RaisonNonServi`, et `est_recu` absent du code : visée
+  `VatMethod::`, `VatConsideration::` (AC-10, Tests) ; (L2) `document_d_achat` « booléen ou enum » : booléen, sites
+  de construction de `EntreeProposition` nommés (AC-3). Statut `drafted` (des MEDIUM rendus : une passe ciblée de
+  plus, même si la remédiation ne touche que la fiche).
