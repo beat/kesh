@@ -1,6 +1,6 @@
 # Story 85-5 : Diminutions codées — avoirs et soldes
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5, stories 5.3 et 5.4 de la conception, réunies : registre C-0-3). **refs #391**
 (fermée par l'Epic 83, registre C-0-10). Aucune migration (colonnes de 85-2).
@@ -82,7 +82,7 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
    ou sans TVA : ces dernières ne sont pas dans la **sortie**, AC-7). Frais
    bancaires, reste d'arrondi et escompte dont la base de **chaque** part s'arrondit à zéro ne passent pas par la décision :
    aucune lecture, aucun avertissement, écriture actuelle (même condition que la lecture de la vente de 85-1, C-1-9).
-   1. écriture de vente non codée (pour le solde : ou document non codé, AC-5) → repli ; si le **verdict du prédicat** lu pour les étapes 2 et 3 (même statut, même lecture) est `Servi` ou `NonServi(Received)` — c'est-à-dire assujetti en méthode effective, sans que cette fiche écrive la condition ni exige un accesseur de plus à 85-4a ; 86-4a et 87-1a font évoluer ces variantes dans le prédicat seul (C-4a-20), et 86-4a enveloppe la décision pour le taux net et le taux forfaitaire (C-5-13) — : avertissement
+   1. écriture de vente non codée (pour le solde : ou document non codé, AC-5) → repli ; si l'accesseur du **verdict du prédicat** lu pour les étapes 2 et 3 (même statut, même lecture), `ServiceDocumentsCodes::est_assujetti_en_methode_effective()` (85-4a AC-8, C-4a-26), rend vrai — aucune variante du verdict n'est énumérée ici (lire `Servi` ou `NonServi(Received)` deviendrait faux dès que 86-4a range le taux net dans `Servi` : alternative écartée par C-4a-26) ; 86-4a et 87-1a font évoluer le verdict et l'accesseur dans le prédicat seul (C-4a-20), et 86-4a enveloppe la décision pour le taux net et le taux forfaitaire (C-5-13) — : avertissement
       `VAT_DOCUMENT_NOT_CODED`, `details.reason = "origin_not_coded"` (la diminution d'une vente non codée ne se compte
       pas au 235 : le recodage de l'Epic 82 traite l'origine et la diminution ensemble — C-5-2) ; sinon aucun
       avertissement ;
@@ -269,10 +269,10 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
     phrase). **Règle d'interface du 2026-12-10** (fichier d'epic) : le dialogue de l'avoir (confirmation, aucun champ)
     et celui du solde (nature, date : moins de quatre champs) **restent des fenêtres** ; elles ne gagnent qu'une phrase,
     jamais un champ de plus (C-5-11). **Écriture des taux** : le taux d'une part (`vatShares`, détail du solde) et celui
-    de la colonne de la fiche de l'avoir s'écrivent en français `8,1 %` (virgule, espace insécable avant `%`) et, dans
-    les autres langues, la forme d'avant la v0.26.0, par le **formateur de taux unique de l'écran** (aujourd'hui
-    `formatVatRate`, `features/products/product-helpers.ts:43`, qui rend `8.10%`) que 85-4b adapte : 85-5 l'emploie, n'en
-    écrit pas un second (C-5-14). i18n quatre
+    de la colonne de la fiche de l'avoir s'écrivent en français `8,1 %` (virgule, espace insécable avant `%`) et, en
+    allemand, italien et anglais, `8.1%` (zéros de fin retirés ; forme tranchée par 85-4b, Q-4b-2), par le **formateur
+    de taux unique de l'écran** (`formatVatRate`, `features/products/product-helpers.ts:43`, adapté par 85-4b, AC-18 ;
+    il rend `8.10%` avant 85-4b) : 85-5 l'emploie, n'en écrit pas un second (C-5-14). i18n quatre
     locales, `sitesTotal` recompté. Captures (thème clair) : avoir d'une facture à deux codes ; solde par escompte d'une
     facture codée (détail) ; avertissement de repli. Recouvre 101-4 (#1990, dialogues de la fiche d'une facture) :
     le second arrivé résout, les deux intentions gardées.
@@ -312,15 +312,17 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
   ligne de TVA, **aucun** `untaxed_part` (la part est taxée, AC-7) ; même escompte sur une exportation : `untaxed_part`.
 - Prédicat unique : le test d'année non servie de l'avoir et du solde passe par la fonction de 85-4a (une sonde qui
   remplace le prédicat par une année servie fait changer les deux sites ; aucune copie de la condition dans les dépôts
-  de 85-5).
+  de 85-5) ; l'avertissement `origin_not_coded` d'AC-1 étape 1 suit `est_assujetti_en_methode_effective()` (une sonde
+  qui le rend faux sur un verdict `Servi` supprime l'avertissement ; aucun `match` sur les variantes du verdict dans
+  les dépôts de 85-5).
 - Interface 87-1a : le miroir copie le rôle lu sur la vente sous un type extensible ; un test avec un lecteur factice
   qui rend un rôle inconnu de 85-5 le retrouve au miroir (aucun nom de rôle en dur) ; le jugement d'AC-1
   étape 4 porte sur la liste du miroir **après** une modification factice (substitut de
   `appliquer_mode_recu_aux_lignes`, posé en 87-1a, qui change un compte de TVA) : le compte changé est jugé par les
   contrôles et le gel.
 - Écran : la fiche de l'avoir montre le bandeau retenu sous `credit-note:<id>` après la création, puis plus rien
-  après un rechargement ; taux de `vatShares` écrit `8,1 %` en français (espace insécable) et sans la forme française
-  dans les trois autres langues ; les dialogues de l'avoir et du solde ne gagnent aucun champ.
+  après un rechargement ; taux de `vatShares` écrit `8,1 %` en français (espace insécable) et `8.1%` dans les trois
+  autres langues (Q-4b-2 de 85-4b) ; les dialogues de l'avoir et du solde ne gagnent aucun champ.
 - Solde par frais bancaires et par reste d'arrondi d'une facture non codée, société assujettie en effective : écriture
   actuelle, **aucun** avertissement (portée d'AC-1).
 - Solde par escompte d'une facture d'avant 85-2 dont l'écriture a été recodée (Epic 82) : repli + `origin_not_coded`,
@@ -479,6 +481,20 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
   l'export CSV des règlements.
 - Limite : le solde d'une exportation ou d'une vente sans TVA ne réduit pas encore 200 et 220 (avertissement).
 
+## Recontrôle à l'étape 0 du développement
+
+Validation close au plafond de huit passes sur un MEDIUM corrigé sans passe de plus (règle du CLAUDE.md, § Review
+Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et citer au Change Log la ligne lue :
+
+1. **AC-1 étape 1** : l'avertissement `origin_not_coded` se décide par
+   `ServiceDocumentsCodes::est_assujetti_en_methode_effective()` (85-4a AC-8, C-4a-26) — vérifier que l'accesseur
+   existe tel que nommé (ou son nom final, livré par 85-4a), qu'il rend vrai pour `Servi` (sans forme au taux net) et
+   `NonServi(Received)`, faux pour `NonAssujetti`, `NonServi(NetTaxRate)` et `NonServi(FlatRate)`, et qu'aucun
+   `match` sur les variantes du verdict n'est écrit dans les dépôts de 85-5 pour cette clause.
+2. **AC-5** (écriture codée sur un document non codé) renvoie à la même clause : même appel, aucune copie.
+3. **AC-11** : la forme des taux en allemand, italien et anglais (`8.1%`) est celle que livre `formatVatRate` après
+   85-4b (AC-18, Q-4b-2) ; 85-5 n'en écrit aucune.
+
 ## Change Log
 
 - 2026-12-10 — Fiche créée (orchestrateur de l'epic, au kickoff ; l'agent de fiche n'a pas pu être lancé faute de
@@ -578,3 +594,17 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
   fiche, hors ce Change Log : `assujettie en effective` (4 sites : AC-4, deux lignes de tests, un choix, tous conformes à l'AC-1 étape 1), `accesseur` (1, AC-1 étape 1, pour dire qu'il n'est pas exigé),
   `assujetti en méthode effective` (1, AC-1 étape 1). À reprendre ailleurs : rien (l'ajout d'accesseur à 85-4a n'est
   plus demandé ; le rapport P6 le demandait). Statut laissé `drafted` (un MEDIUM remédié : passe suivante requise).
+- 2026-12-10 — **Validation P8 (ciblée sur la P7)** : passe ciblée, modèle B, une lentille sur le commit `86fd334eb`.
+  0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW avant remédiation (décompte de cette passe seule). MEDIUM : la remédiation de la
+  P7 lisait la clause « assujetti en méthode effective » sur `Servi` ou `NonServi(Received)` — l'alternative que 85-4a
+  écarte (C-4a-26, ligne 648 de sa fiche : « faux dès 86-4a ») depuis qu'elle a ajouté
+  `ServiceDocumentsCodes::est_assujetti_en_methode_effective()` (85-4a AC-8, ligne 305, commit `266ecfc52`) → AC-1
+  étape 1 appelle l'accesseur, aucune variante énumérée ; test du prédicat unique complété (sonde sur l'accesseur).
+  LOW : l'entrée P7 attribue à l'« AC-4 » le renvoi qui se trouve à l'AC-5 (écriture codée sur document non codé) ;
+  relevé daté laissé tel quel, annoté ici. LOW : l'AC-11 et son test décrivaient les autres langues comme « la forme
+  d'avant la v0.26.0 » (`8.10%` aujourd'hui) alors que 85-4b a tranché `8.1%` (Q-4b-2, fiche 85-4b ligne 331) →
+  aligné. Valeurs grepées dans la fiche, hors Change Log : `NonServi(Received)` (2 : AC-1 étape 1, citée comme
+  alternative écartée ; recontrôle), `est_assujetti_en_methode_effective` (3 : AC-1, test, recontrôle), `assujettie en effective`
+  (4 : AC-5, deux tests, C-5-2, conformes à l'AC-1), `avant la v0.26.0` (0), `8.10` (1, AC-11, état du code avant
+  85-4b). Plafond de huit passes atteint : statut `ready-for-dev` avec la réserve « Recontrôle à l'étape 0 du
+  développement ». À reprendre ailleurs : rien (85-4a porte déjà l'accesseur).
