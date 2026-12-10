@@ -1,6 +1,6 @@
 # Story 88-4 : Manuel et guide de l'API de la TVA
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 88 (reste) « Prix saisis TVA comprise, manuel et guide de l'API de la TVA, solde » (TVA-8.4 ; registre C-0-6).
 **Documentation seule** : aucune migration, aucun code de production. Une **liste de contrôle par epic** (81, 82, 83,
@@ -241,7 +241,7 @@ gels de l'Epic 88, 83-6 comprise) et **cette branche** (`epic/tva-8-reste` = `ep
      puis les codes de la ligne), **émis par le code** (littéral de `crates/*/src` hors tests, même commande sans les filtres
      (a) et (b)), **et absents de C** : chaque élément est classé *hors TVA* (code générique : `NOT_FOUND`,
      `OPTIMISTIC_LOCK_CONFLICT`…) ou *de la TVA* — il entre alors dans C, et son marqueur s'ajoute à la règle (b) ;
-     |D| = 31 au 2026-12-10, dont les trois `LINE_ATTRIBUTES_*` de la TVA ;
+     |D| = 31 au 2026-12-10, dont les trois `LINE_ATTRIBUTES_*` de la TVA (marqueur `LINE_ATTRIBUTES` ; les 28 autres relus à la validation P5 : *hors TVA* — comptes, écritures, PDF, prestataires de paiement, change, arrondi). **Angle mort assumé** *(validation P5)* : D ne clôt C que pour les codes cités sur une ligne qui nomme `TVA` ou `VAT` ; un code de la TVA cité ailleurs, sans marqueur, échappe à C et à D. Il se relève par **une seule commande** (codes de G émis par le code, hors de C et de D : 210 au 2026-12-10, relus, aucun de la TVA), rejouée à l'étape 0 ; un code de la TVA qu'elle montrerait entre dans C comme ceux de D, au Dev Agent Record ;
    - **côté guide**, l'ensemble **G** : tout code entre accents graves de `docs/api-external.md` **entier**
      (`` grep -oE '`[A-Z][A-Z0-9]*(_[A-Z0-9]+)+`' ``), non le seul § 10 : avertissements et notices vivent aussi dans
      des tableaux du § 7 (au 2026-12-10 : `:654-662`, `:925-929`, `:1234-1240`, `:1336-1338`, `:1639-1654`,
@@ -260,7 +260,7 @@ gels de l'Epic 88, 83-6 comprise) et **cette branche** (`epic/tva-8-reste` = `ep
      `:174`, `:182`), les codes des contrôles de réglages (`EXEMPTION_THRESHOLD`, `MID_YEAR_CHANGE`,
      `NET_TAX_RATE_TOO_EARLY`…, `vat_settings.rs`) et des constantes internes (`SEUIL_TDFN_IMPOT`,
      `CARGO_PKG_VERSION`) ; |G \ C| restreint = 0. Les trois codes `VAT_RETURN_*` sont des constantes de
-     `crates/kesh-core/src/accounting/vat_returns.rs` (lignes citées) ; leur conversion en erreur est à `crates/kesh-api/src/errors.rs:9545`, `:9577`, `:9602`.
+     `crates/kesh-core/src/accounting/vat_returns.rs` (lignes citées) ; leur code vient de `RefusDecompte::as_str` (`vat_returns.rs:235-244`) et leur conversion en `409` est `vat_return_db_refusal` (`crates/kesh-api/src/errors.rs:2347`, `details` vides `:2355`) ; `errors.rs:9545`, `:9577`, `:9602` sont le test de ce bras (module de test ouvert à `:9510`), non la conversion *(corrigé à la validation P5)*.
 7. **AC-7 — Chaque phrase vérifiée.** Toute phrase ajoutée ou corrigée cite au Change Log la ligne de code qui la
    fonde ; une phrase qu'aucune ligne ne fonde n'entre pas. Aucun nom de code du jeu suisse présenté comme une règle
    du code quand le code passe par le genre et le chiffre ; les exemples peuvent nommer des codes. Aucun nom de
@@ -354,7 +354,7 @@ compte des non résolus s'écrit au Dev Agent Record ; il doit être nul ou enti
   relectures, elle relit l'ensemble ; que chaque changement de contrat soit écrit dans `docs/api-external.md` par la
   story qui le fait (85-4a AC-13, 88-3a2 AC-12, etc.) ; que les écrans neufs aient leurs captures (référencées par le
   manuel).
-- **88-3a** (découpée en 88-3a1, calcul pur, et 88-3a2, validation, API, MCP et réglage : fiche 88-3a1, C-0-15 ; la section `docs/api-external.md` d'AC-17 est celle de **88-3a2**) : section `docs/api-external.md` des prix TTC (AC-17) et `priceDisplay`. **88-3b** : section
+- **88-3a** (découpée en 88-3a1, calcul pur, et 88-3a2, validation, API, MCP et réglage : fiche 88-3a1, C-0-15 ; la section `docs/api-external.md` d'AC-17 est celle de **88-3a2**) : section `docs/api-external.md` des prix TTC (AC-12 de 88-3a2, l'AC-17 de l'ancienne fiche) et `priceDisplay`. **88-3b** : section
   « Prix HT ou TTC d'une ligne » de `facturation.tex`, catalogue, réglages, PDF.
 - **88-5** : reçoit les écarts qui exigent du code (AC-11) dans son plafond, sinon ils vont en issue.
 
@@ -395,12 +395,12 @@ compte des non résolus s'écrit au Dev Agent Record ; il doit être nul ou enti
   corrige que le reste (écarts 1 à 3, 6).
 - **C-4-9** *(validation P2)* — Les codes d'erreur se comparent par **commande** (ensembles C et G d'AC-6), non par une
   liste de fichiers : une liste de fichiers se périme à chaque route ajoutée, la commande non ; le prix est un tri à la
-  main des constantes internes (*non émis*), une trentaine au 2026-12-10 ; le contrôle de clôture de C (l'ensemble D, AC-6) en ajoute 31 à classer, pour la plupart *hors TVA*.
+  main des constantes internes (*non émis*), une trentaine au 2026-12-10 ; le contrôle de clôture de C (l'ensemble D, AC-6) en ajoute 31 à classer, pour la plupart *hors TVA*, et son angle mort une commande de relevé (AC-6, validation P5).
 - **C-4-10** *(validation P2)* — Un changement de contrat porte ⚠️ s'il est marqué ⚠️ à la conception § 9.2 ; un ajout
   (dont les trois de 88-3a2) porte sa seule mention de release, comme le décide la fiche 88-3a2 (AC-12).
 - **C-4-11** *(validation P4)* — 88-3a est découpée (88-3a1 : calcul pur ; 88-3a2 : validation, API, MCP, réglage ; fiche
   88-3a1, C-0-15) : partout où cette fiche écrit « 88-3a » pour `docs/api-external.md` (AC-6, AC-17 de 88-3a, Dépendances),
-  lire **88-3a2**, qui porte les AC-6 à AC-17 de l'ancienne fiche ; 88-4 relit la section du guide telle que la livre
+  lire **88-3a2**, qui porte les AC-6 à AC-17, AC-19 et AC-20 de l'ancienne fiche, renumérotés AC-1 à AC-14 (la section du guide y est l'AC-12) ; 88-4 relit la section du guide telle que la livre
   88-3a2.
 - **C-4-8** *(validation P1)* — Brochure, site et README (promesse « TVA complète ») : listés au Dev Agent Record pour la
   release, non réécrits par 88-4 (écart 7) ; la décision d'annoncer la TVA complète est celle du mainteneur.
@@ -496,3 +496,18 @@ compte des non résolus s'écrit au Dev Agent Record ; il doit être nul ou enti
   `facturation.tex:727`, `annexes.tex:71`, règle d'interface (AC-12). Valeurs grepées dans la fiche (`146`, `473`, `158`,
   `88-3a`, `sec:prix-ht-ttc-ligne`, `vat_returns.rs`, `ou qui sont dans C`) : aucun résidu. Statut : `drafted` (un MEDIUM
   remédié : passe suivante requise).
+- 2026-12-10 — **Validation P5** (passe ciblée (P5), modèle A), lentille : la remédiation de la P4 (`56a77b4d1`) et la
+  propagation de C-4-11 posée depuis dans la fiche (renvois « 88-3a » → « 88-3a2 » d'AC-3, AC-6, Dépendances, C-4-10 :
+  relus justes, AC-12 de 88-3a2 = ancien AC-17, « Aucun ⚠️ de rupture », `88-3a2:211-217`). Décompte avant remédiation :
+  **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW**, tous trois recyclés de la P4. Rejoué : |C| = 146, |G| = 372, |C \ G| = 36,
+  |D| = 31, les trois `LINE_ATTRIBUTES_*` dans D (`errors.rs:3009`, `:3028` ; guide `:604`, `:3048-3049`). LOW : (1) AC-6,
+  `errors.rs:9545`, `:9577`, `:9602` donnés pour la conversion des `VAT_RETURN_*` sont dans le module de test
+  (`#[cfg(test)]` à `errors.rs:9510`) : la conversion est `vat_return_db_refusal` (`errors.rs:2347`, `:2355`), le code
+  `RefusDecompte::as_str` (`vat_returns.rs:235-244`) — corrigé ; (2) AC-6, D ne clôt C que pour les lignes du guide qui
+  nomment `TVA` ou `VAT` : résidu relevé par une commande (codes de G émis hors de C et de D : 210, relus, aucun de la
+  TVA ; les 28 de D hors `LINE_ATTRIBUTES_*` relus *hors TVA*), écrit en angle mort assumé, rejoué à l'étape 0 ; C-4-9
+  complété ; (3) Dépendances « (AC-17) » et C-4-11 « AC-6 à AC-17 » : AC-12 de 88-3a2 et AC-19, AC-20 ajoutés
+  (`88-3a2:28`, `:436`). Vérifié juste : `sec:prix-ht-ttc-ligne` (88-3b AC-12, `88-3b:259-260`, après
+  `sec:prix-taux-ligne`, `facturation.tex:154`) ; reprises croisées de 88-4 appliquées ; taux « 8,1 % » et règle
+  d'interface (AC-12) inchangés. Valeurs grepées dans la fiche (`9545`, `(AC-17)`, `AC-6 à AC-17`, `210`, `clôture de C`) :
+  aucun résidu hors historique. Statut : `ready-for-dev` (aucun finding au-dessus de LOW).
