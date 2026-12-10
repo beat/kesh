@@ -83,7 +83,17 @@ se **rattache** au paiement déjà passé (`reconciliation_link::link_in_tx`, `r
 2. **AC-2 — Le reste d'une facture fournisseur** (sources, AC-6 de 87-2a appliqué) : l'écriture d'achat
    (`purchase_journal_entry_id`) ; les écritures de transition de la pièce et leurs contre-passations
    (`sources_de_transition`, 87-3a) ; **aucun paiement** (une facture `open` n'en porte pas ; un paiement annulé a
-   vidé `settlement_journal_entry_id`, lui et sa contre-passation sortent ensemble des sources). Côté de chaque reste
+   vidé `settlement_journal_entry_id`, lui et sa contre-passation sortent ensemble des sources). ⚠️ **Écart assumé à
+   la règle de 87-2a**, qui compte les règlements en cours de la facture client : pour `PieceRef::SupplierInvoice`,
+   le paiement n'est **jamais** une source, même la facture `paid` — l'écriture d'un paiement groupé est partagée
+   entre ses membres, et ses lignes de transfert ne portent pas la facture : les sommer par code mêlerait les
+   transferts des autres membres (C-2b-9). Pour une facture payée, la fonction rend donc le différé **d'avant le
+   paiement**, c'est-à-dire ce que le paiement a transféré (AC-3) — ce que lit l'AC-9. Le « différé de la pièce »
+   **après** paiement que les tests constatent n'est pas cette fonction : c'est le solde, par code et compte
+   différé, des lignes différées de l'achat, des transitions **et** de l'écriture de paiement en cours et de sa
+   contre-passation (paiement seul : celles de la facture ; groupe : le total du groupe, comparé à la somme des
+   restes de ses membres). La fonction prend une `&mut MySqlConnection` (lecture seule, sans verrou propre) : la
+   vue des motifs de l'AC-9 l'appelle hors transaction. Côté de chaque reste
    **lu au rôle de son compte différé** : `VatRecoverableDeferred` → `Cote::Achat` (débit positif, cible : compte
    d'impôt préalable) ; `VatPayableDeferred` (acquisition différée) → `Cote::Vente` (crédit positif, cible : compte de
    TVA due) ; un appel de `calculer_transfert` par côté. Base déclarée d'une ligne `tax_deferred` (TVA d'importation,
@@ -138,13 +148,26 @@ se **rattache** au paiement déjà passé (`reconciliation_link::link_in_tx`, `r
    `refuse_if_claim_account` avec `ClaimSubject::Designated(GapAccountRole::VatRecoverable)` ; ⚠️ le code d'aujourd'hui
    ne sait pas l'exprimer : `ClaimSubject::claim()` rend **toujours** `ClaimSide::Receivable` pour un compte désigné
    (`invoice_settlements.rs:~850`, et sa doc : « dette fournisseur + compte désigné est irreprésentable », 15-6b F5).
-   La story **lève cette limite** : `claim()` rend le côté **par rôle** (`VatRecoverable` → `ClaimSide::Payable`, les
-   autres rôles → `Receivable`), `SettlementAccountRole::VatRecoverable` (son `as_str`, `details.role`), `role()` et
-   les textes des refus par rôle (`errors.rs`, `claim_account_failed_proposal`, `payment_batches::
-   validate_invoice_for_batch`, quatre locales) en reçoivent une branche ; test : compte d'impôt préalable désigné =
-   compte créanciers → `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` (`claim: payable`, `role: vatRecoverable`) sur la
-   fiche, `failed[]` au rapprochement, lot refusé. Le compte **différé**, lui, n'est jamais choisi : il est celui de
-   l'écriture d'achat (AC-2).
+   La story **lève cette limite** : `GapAccountRole::VatRecoverable` (neuf), `claim()` rend le côté **par rôle**
+   (`VatRecoverable` → `ClaimSide::Payable`, les autres rôles → `Receivable`), `SettlementAccountRole::VatRecoverable`
+   (neuf, `as_str` = **`vat_recoverable`**, en snake_case comme `vat_payable` et la convention documentée de
+   `details.role`, `docs/api-external.md:1001`). **Sites qui branchent sur le rôle** (liste close, `grep -rn
+   "SettlementAccountRole::VatPayable\|GapAccountRole::VatPayable"`, relue à l'étape 0) : `ClaimSubject::role()`
+   (`invoice_settlements.rs:859`) et son test (`:1408`), `SettlementAccountRole::as_str` (`kesh-db/src/errors.rs:3310`)
+   et ses tests (`:3700`, `:3743`), le `match (role, claim)` des textes (`kesh-api/src/errors.rs:~9290`, arm neuf
+   `(VatRecoverable, _)` : « désigné comme compte d'impôt préalable, est le compte créanciers de cette facture ») et
+   sa liste de test (`:~10875`), quatre locales ; les docs de `GapAccountRole` et `ClaimSubject` (« toujours comparé
+   à une créance client », « irreprésentable ») sont réécrites. `claim_account_failed_proposal` et l'interception de
+   `confirm_batch` transmettent le rôle sans le lire : rien à y ajouter. **Atteignabilité** : l'accesseur juge le
+   **type** avant la garde (AC-10 de 87-2a) et attend un **actif** pour `VatRecoverable` (`expected_type`,
+   `company_invoice_settings.rs:1030`, `VAT_SETTING_ACCOUNT_TYPES.recoverable = Asset`) ; un compte créanciers de
+   type passif, désigné comme impôt préalable, sort donc `DESIGNATED_ACCOUNT_WRONG_TYPE`. La garde n'est atteinte
+   que si le compte créanciers de l'écriture d'achat a été **retypé en actif** après la validation (patron du côté
+   client : « compte débiteurs changé de type depuis, puis désigné », `docs/api-external.md:1001`). Tests :
+   (a) compte créanciers passif désigné comme impôt préalable → `DESIGNATED_ACCOUNT_WRONG_TYPE` ; (b) compte
+   créanciers retypé en actif après la validation, puis désigné → `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`
+   (`claim: payable`, `role: vat_recoverable`) sur la fiche, `failed[]` au rapprochement, lot refusé. Le compte
+   **différé**, lui, n'est jamais choisi : il est celui de l'écriture d'achat (AC-2).
 8. **AC-8 — Chemins** (calcul dans la transaction, sous le verrou de la facture déjà pris, après les refus existants,
    avant `journal_entries::create_in_tx`) :
    - **P1 `pay_in_tx_as`** : un seul branchement sert la fiche, le lot pain.001 et le rapprochement. Dans
@@ -160,7 +183,8 @@ se **rattache** au paiement déjà passé (`reconciliation_link::link_in_tx`, `r
      requête (§ Pattern batch).
    - **C1, C2** : aucun code neuf — la contre-passation recopie les lignes de transfert (codes, groupes, bases
      déclarées ; `journal_entries.rs:4637`), datée `OriginDate` (date du paiement) ; `VAT_PERIOD_FILED` si la période
-     est déposée. Tests : le reste de la facture revient à sa valeur d'avant le paiement.
+     est déposée. Tests : le différé de la pièce (solde des lignes différées, AC-2, paiement et contre-passation
+     compris) revient à sa valeur d'avant le paiement.
    - **C3 `cancel_in_tx` d'une facture payée écrite en rôles différés** : **refusé** (AC-9).
    - **C3 d'une facture ouverte** : la contre-passation de l'achat, datée de l'achat, défait ses lignes différées ;
      aucun transfert n'existe ; rien de neuf.
@@ -175,9 +199,13 @@ se **rattache** au paiement déjà passé (`reconciliation_link::link_in_tx`, `r
    motifs de ce refus), rendu par `supplier_invoice_cancel_blocker` (`supplier_invoices.rs:3028`, une seule fonction
    pour lire et pour refuser : la fiche masque le bouton). **Le critère se lit par facture, sur le reste différé de
    la pièce, non sur l'écriture de paiement** : la facture est `paid` **et** `restes_de_la_piece_in_tx(
-   SupplierInvoice(id))` n'est pas vide (les sources excluent le paiement, AC-2 : ce reste est exactement ce que le
-   paiement a transféré, AC-3) ; une incohérence du différé (AC-4 de 87-2a) compte comme « non vide » — la lecture
-   du motif ne refuse jamais pour une autre raison, elle annonce le blocage (C-2b-6). Motif : « une ligne
+   SupplierInvoice(id))` porte **au moins un reste non nul** (impôt ou base d'un code ; les sources excluent le
+   paiement, AC-2 : ce reste est exactement ce que le paiement a transféré, AC-3). « Non nul », et non « non vide » :
+   une facture transitionnée reçu → convenu (87-3a) porte des lignes différées de somme nulle — son paiement n'a rien
+   transféré, ce n'est pas ce refus qui la garde mais celui de 87-3a (`VAT_TRANSITION_POSTED_FOR_PIECE`, AC-11 et
+   AC-12 de 87-3a). Le refus `several_deferred_accounts` de la lecture (AC-6 de 87-2a, seule incohérence que la
+   lecture elle-même rend ; les motifs du calcul pur, AC-4 de 87-2a, ne sont pas évalués ici) compte comme « non
+   nul » — la lecture du motif ne refuse jamais pour une autre raison, elle annonce le blocage (C-2b-6). Motif : « une ligne
    `tax_deferred` dans l'écriture de paiement » (critère de la première rédaction) manquait la facture dont tous les
    codes sont sans impôt (le transfert n'est alors que le reclassement `base_deferred` → `base`, sans `tax_deferred`)
    et refusait **à tort** le membre en convenu d'un groupe mixte, dont l'écriture de paiement partagée porte les
@@ -250,7 +278,8 @@ se **rattache** au paiement déjà passé (`reconciliation_link::link_in_tx`, `r
     porte des lignes de transfert codées ; refus neuf `409 SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER` à l'annulation
     d'une facture payée (`POST /supplier-invoices/{id}/cancel`) et dans la vue de ses motifs ; refus possibles sur le
     paiement et son annulation (`VAT_PERIOD_FILED`, compte d'impôt préalable non configuré,
-    `VAT_DEFERRED_BALANCE_INCONSISTENT`) ; confirmation d'un lot refusée en entier si une facture l'est ; audit
+    `VAT_DEFERRED_BALANCE_INCONSISTENT`) ; confirmation d'un lot refusée en entier si une facture l'est ; valeur neuve
+    `vat_recoverable` de `details.role` du refus `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` (`claim: payable`) ; audit
     `vatTransfer`. Rien ne change en convenu.
 15. **AC-15 — i18n, quatre locales** (`messages.ftl`, le repli de `errors.rs` **mot pour mot** le FTL fr-CH, et le
     message de la fiche fournisseur, `frontend/src/lib/features/supplier-invoices/invoice-cancel.ts`, type des codes
@@ -278,7 +307,8 @@ se **rattache** au paiement déjà passé (`reconciliation_link::link_in_tx`, `r
 
 Intégration (`crates/kesh-db/tests/vat_transfert_fournisseur.rs`, pièces montées par la validation de 87-1a) :
 - P1 par la fiche : facture à deux codes (8,1 % et 2,6 %), dont un à `deductible_pct` 50 % : lignes exactes ; seul le
-  déductible transféré ; différé de la pièce nul ;
+  déductible transféré ; différé de la pièce (solde des lignes différées, paiement compris, AC-2) nul ;
+  `restes_de_la_piece_in_tx` de la facture payée inchangé (il exclut le paiement, C-2b-9) ;
 - P1 par `confirm_batch` : lot de deux factures (une en reçu, une en convenu) ; une incohérence sur la seconde
   facture différée → lot entier refusé, rien d'écrit ;
 - P1 par le rapprochement ; P2 groupe de trois (dont une en convenu), arrondi et écart ; AC-6 ;
@@ -289,13 +319,16 @@ Intégration (`crates/kesh-db/tests/vat_transfert_fournisseur.rs`, pièces mont�
   détaché, comme avant), celle du membre en reçu refusée ; le dé-rapprochement du groupe rétablit les deux ;
 - accesseur : compte d'impôt préalable absent / archivé → `CONFIGURATION_REQUIRED` (fiche), **`CONFIGURATION_REQUIRED`
   et non `BANK_ACCOUNT_NOT_CONFIGURED`** (rapprochement), `GroupRefusal` (groupe), lot refusé ; retypé →
-  `DESIGNATED_ACCOUNT_WRONG_TYPE` ; égal au compte créanciers → refus `claim: payable, role: vatRecoverable` ;
+  `DESIGNATED_ACCOUNT_WRONG_TYPE` ; égal au compte créanciers : passif → `DESIGNATED_ACCOUNT_WRONG_TYPE`, retypé en
+  actif après la validation → refus `claim: payable, role: vat_recoverable` (AC-7) ;
 - acquisition différée (si 87-1a les diffère ; sinon test marqué « sans objet » au Change Log) : deux transferts
   (un par côté, C-2b-7), **même base `B` sur chacun**, jamais `negative_remaining` ni `several_deferred_accounts` ;
   38x et 400 dans la période du paiement (formulaire par la fonction pure) ;
-- C1 et C2 : reste rétabli ; C3 payée → `409 SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER`, rien d'écrit ; C1 puis C3 →
+- C1 et C2 : différé de la pièce rétabli (AC-8) ; C3 payée → `409 SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER`, rien d'écrit ; C1 puis C3 →
   admis, compte différé et impôt préalable à zéro ; C3 ouverte → contre-passation de l'achat seule ;
 - pièce en convenu : P1, P2, C3 payée identiques à avant (non-régression, détachement compris) ;
+- facture transitionnée reçu → convenu puis payée (restes de somme nulle) : le motif AC-9 n'est **pas** rendu
+  (c'est celui de 87-3a qui garde l'annulation) — mutation M9 ;
 - formulaire de la période du paiement, **par la fonction pure `calculer_formulaire`** alimentée des lignes lues au
   grand livre (la route refuse encore une année en reçu, `ConsiderationNotServed`, jusqu'à 87-3a, C-0-10) : 400/405
   = impôt transféré ; rien dans la période de l'achat ;
@@ -321,7 +354,9 @@ Frontend (Vitest) : `supplierInvoiceCancelMessage('SUPPLIER_INVOICE_PAID_WITH_VA
 - M7 : motif absent de la liste fermée de `cancel_in_tx` → test « `POST …/cancel` refusé » rouge (la lecture seule
   restant verte) ;
 - M8 : bras `ConfigurationRequired(_)` du rapprochement laissé tel quel → test du compte non désigné rouge
-  (`BANK_ACCOUNT_NOT_CONFIGURED` rendu).
+  (`BANK_ACCOUNT_NOT_CONFIGURED` rendu) ;
+- M9 : critère AC-9 lu « restes non vides » au lieu de « au moins un reste non nul » → test de la facture
+  transitionnée reçu → convenu rouge (motif AC-9 rendu à tort).
 
 ## Tâches
 
@@ -331,8 +366,9 @@ Frontend (Vitest) : `supplierInvoiceCancelMessage('SUPPLIER_INVOICE_PAID_WITH_VA
 - [ ] T1 — Tests d'abord.
 - [ ] T2 — `PieceRef::SupplierInvoice` dans `restes_de_la_piece_in_tx`, côté par rôle du compte différé.
 - [ ] T3 — Accesseur de 87-2a (`vat_account_for_transfer`, rôle `VatRecoverable`) ; garde du compte soldé par rôle
-  (`claim()`, `SettlementAccountRole`) ; branchement P1, P2 ; filtre AC-6 ; traducteurs de l'AC-10.
-- [ ] T4 — Refus AC-9 (motif, code, critère par facture, liste fermée de `cancel_in_tx`, trois `match` de `errors.rs`,
+  (`GapAccountRole::VatRecoverable`, `claim()`, `SettlementAccountRole::VatRecoverable` = `vat_recoverable`, sites
+  de l'AC-7) ; branchement P1, P2 ; filtre AC-6 ; traducteurs de l'AC-10.
+- [ ] T4 — Refus AC-9 (motif, code, critère par facture — au moins un reste non nul —, liste fermée de `cancel_in_tx`, trois `match` de `errors.rs`,
   vue des motifs).
 - [ ] T5 — Garde lexicale (AC-13).
 - [ ] T6 — i18n, frontend (message), manuel FR, `docs/api-external.md`, captures.
@@ -394,6 +430,10 @@ Frontend (Vitest) : `supplierInvoiceCancelMessage('SUPPLIER_INVOICE_PAID_WITH_VA
   deux côtés déclarent la même base `B`, celle de l'unique ligne `base_deferred` de la charge.
 - **C-2b-8** — La garde du compte soldé gagne un côté par rôle (`ClaimSubject::claim()`), pour qu'un compte d'impôt
   préalable égal aux créanciers soit refusé comme une créance égale au compte de TVA due l'est côté client.
+- **C-2b-9** — `restes_de_la_piece_in_tx(SupplierInvoice)` ne compte **jamais** le paiement, à l'inverse de la
+  facture client (87-2a, règlements en cours) : l'écriture d'un paiement groupé fournisseur est partagée et ses
+  lignes de transfert ne portent pas la facture ; une facture payée rend donc le différé d'avant le paiement (ce
+  qu'il a transféré), ce que lit l'AC-9. Le différé après paiement se constate au solde des lignes (AC-2).
 - **Q-2b-1** — **Annuler une facture fournisseur déjà payée, en reçu** : tranché par le refus AC-9 (annuler d'abord
   le paiement). Si le mainteneur préfère que Kesh propose la correction de l'impôt préalable (art. 41 LTVA — *article non relu
   dans `droit-tva.md`, à confirmer* —, datée de l'annulation), elle viendra dans une story suivante.
@@ -438,3 +478,21 @@ Frontend (Vitest) : `supplierInvoiceCancelMessage('SUPPLIER_INVOICE_PAID_WITH_VA
   `reconciliation.accepted`, `vatTransfer` par membre dans `supplier_invoice.paid`) ; formulaire testé par la
   fonction pure (C-0-10) et réserve au manuel ; Q-2b-2 (date fournie à la confirmation du lot) ; citations de
   `grouped_settlements.rs` ; art. 41 LTVA marqué à confirmer. Statut laissé à `drafted` (MEDIUM présents).
+- 2026-12-10 — **Validation P2** (passe ciblée (P2), modèle A), lentille unique : la remédiation de la P1
+  (`c76e0d434`). **0 CRITICAL, 0 HIGH, 4 MEDIUM, 4 LOW** avant remédiation (rapport `87-2b-validate-p2`, hors dépôt) ;
+  trois MEDIUM viennent de la remédiation de la P1 (recyclage : 1, 3, 4), un de la fiche d'origine rendu porteur par
+  C-2b-6 (2). Code relu (`grep -nF`, lignes citées au rapport). Reprises croisées : l'entrée « 87-2b AC-7 »
+  (`vat_account_for_transfer`, verrou partagé) vérifiée appliquée ; décisions du 2026-12-10 : taux déjà en « 8,1 % »,
+  aucun formulaire ni dialogue neuf (règle d'interface sans objet). MEDIUM remédiés : (1) **AC-9** — « restes non
+  vides » refusait à tort la facture transitionnée reçu → convenu (lignes différées de somme nulle, 87-3a AC-12) :
+  critère « au moins un reste non nul », test et mutation M9 ; (2) **AC-2, AC-8, tests** — la fonction exclut le
+  paiement (écart à la règle client de 87-2a, non écrit) : les tests « différé de la pièce nul » et « reste rétabli »
+  étaient vides par construction ; écart écrit et motivé (C-2b-9), mesure des tests définie (solde des lignes
+  différées, paiement compris) ; (3) **AC-7, AC-14, tests** — `role: vatRecoverable` contredisait la convention
+  snake_case de `details.role` (`vat_payable`) : `vat_recoverable`, ajouté au contrat ; (4) **AC-7, tests** — la
+  garde « impôt préalable = créanciers » était inatteignable telle que testée : l'accesseur juge le type d'abord et
+  attend un actif ; deux tests (passif → type, retypé en actif → garde). LOW remédiés : liste des sites qui branchent
+  sur le rôle corrigée (`claim_account_failed_proposal` et `validate_invoice_for_batch` n'en sont pas ;
+  `GapAccountRole::VatRecoverable` nommé, docs réécrites) ; renvoi « AC-4 de 87-2a » corrigé (AC-6, seule
+  incohérence de la lecture) ; signature de la lecture (`&mut MySqlConnection`, vue des motifs hors transaction) ;
+  T3, T4 alignés. Statut laissé à `drafted` (MEDIUM présents). Prompt versionné : `87-2b-validation-prompt-p2.md`.
