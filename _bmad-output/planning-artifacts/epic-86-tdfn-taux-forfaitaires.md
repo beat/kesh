@@ -215,6 +215,7 @@ formulaire d'écriture et de la crate `kesh-vat`.
 | `frontend/src/routes/(app)/settings/vat/`, `vat-codes/`, `frontend/src/lib/features/vat-settings/`, `vat-codes/`, sélecteur de code (82) | 86-2 | 81, 82 |
 | `frontend/src/lib/features/vat-form/`, `vat-returns/` | 86-5b | 83, 84 |
 | formulaire d'écriture (`frontend/…/journal-entries/`), formulaires de facture, d'avoir, de facture fournisseur, articles | 86-3, 86-4a, 86-4b | 82, **85**, 88 ; 70, 72 |
+| `crates/kesh-i18n/src/formatting.rs` (séparateur décimal du PDF, C-0-21) | 86-5b | tous les écrans à taux |
 | catalogues i18n (quatre locales), `sitesTotal` de `i18n-keys.test.ts` | toutes | 81 à 88 : un bloc par story, compteur recompté |
 | `docs/manual/fr/user-manual.tex` (chapitre TVA), `admin-manual.tex`, `docs/api-external.md` | toutes | 81 à 88 ; PDF régénérés à la release seulement |
 | `sprint-status.yaml`, registre des choix | toutes | un bloc par epic |
