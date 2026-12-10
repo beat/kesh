@@ -374,7 +374,7 @@ tire aussi du grand livre par la concordance annuelle (`concordance_annuelle.rs:
 pour l'année et dans la boucle des périodes), qui ne filtre aucun avertissement bloquant — une activité sans taux net
 y est un état de lecture, non un invariant rompu (un taux obligatoire y rendrait `AppError::Internal`, un `500` sur une
 lecture). Ce qui ne passe jamais l'instantané sans taux : un **brouillon** (il se crée après son XML d'essai, refusé
-`409 VAT_XML_FORM_NOT_FILEABLE` par `VAT_NET_RATE_MISSING`, `depots_tva.rs:1094-1100`) ; l'instantané d'un décompte
+`409 VAT_XML_FORM_NOT_FILEABLE` par `VAT_NET_RATE_MISSING`, `xml_de_l_instantane(None, …)` à `depots_tva.rs:1111`) ; l'instantané d'un décompte
 déposé porte donc toujours ses taux, et le gel (86-5a2 AC-8) les suppose sans les lire) ; `AvertissementInstantane`
 gagne `#[serde(default)] pub activity_id: Option<i64>`. `FORMAT_INSTANTANE` reste `1`. Tests : un instantané effectif
 écrit avant la story se relit à l'identique et se réécrit à l'octet ; un instantané TDFN fait l'aller-retour
@@ -450,12 +450,24 @@ d'une autre société ne sont jamais lus.
 **AC-26** (ex-AC-G3) — Tests existants qui attendaient `method_not_served` **pour une année TDFN** —
 `vat_form_e2e.rs:~384` (cas `2026/1`) et la liste `:426`, `vat_concordance_e2e.rs:771`, `vat_returns_e2e.rs:552` (son
 année TDFN, posée en SQL, garde la périodicité trimestrielle : la conversion la passe en semestrielle), `:1724`,
-`vat_annual_e2e.rs:437` — sont convertis : ils attendent le service. Ils sont convertis **ici**, parce que le motif se
-lève ici et qu'ils rougiraient sinon ; les conversions des dépôts et de la concordance annuelle (`vat_returns_e2e.rs`,
-`vat_annual_e2e.rs`) n'affirment que le service (`200`), le contenu par activité étant à 86-5a2. Restent : les cas
-`flat_rate` (`vat_concordance_e2e.rs:772` : le taux forfaitaire reste non servi à la sortie de l'Epic 86, ex-86-6,
-epic de suite) et `vat_form_tests.rs:268` (liste des chaînes des motifs, inchangée : le motif reste dans la liste
-close). Liste recomptée à T0 par `grep -rn 'method_not_served' crates frontend`.
+`vat_annual_e2e.rs:437` — sont convertis : ils attendent **ce que le service rend désormais**. Ils sont convertis
+**ici**, parce que le motif se lève ici et qu'ils rougiraient sinon. Ce que chacun attend (aucune année de ces tests ne
+porte de code d'activité ni de taux net ; le service seul est exercé, le contenu par activité étant à 86-5a2) :
+- `vat_form_e2e.rs` : le formulaire `2026/1` est servi (`200`, `method: "net_tax_rate"`), et la liste de l'année
+  (`GET /vat-periods/2026`) porte `available: true` pour chaque période ; le cas sort de la table des refus (`:426`) ;
+- `vat_concordance_e2e.rs:771` : la concordance de `2026/1` est servie (`200`) ; le cas `2027/2` (`flat_rate`) reste ;
+- `vat_returns_e2e.rs:1724` : la liste des dépôts de l'année ne porte plus de `unavailableReason` ;
+- `vat_annual_e2e.rs:437` : la concordance annuelle est servie (`200`) ;
+- `vat_returns_e2e.rs:552` : **ce n'est pas un `200` partout** — l'année y porte `ecritures_t1` (ventes et achats codés
+  au jeu effectif, lignes de TVA comprises), que la TDFN ne sait pas compter : le formulaire est servi (`200`) avec
+  `VAT_FORM_LINE_NOT_SERVED_BY_METHOD` bloquant, et la création d'un brouillon (`POST /vat-returns`) est refusée **`409
+  VAT_XML_FORM_NOT_FILEABLE`** (`produire_xml` refuse d'abord un formulaire bloqué, `vat_xml.rs:1019-1023`, comme le test
+  voisin `:529` l'attend de `…/xml`), sans décompte ni trace ; le test garde sa forme — « le même refus que le
+  formulaire » — et compare les avertissements bloquants de la réponse du `POST` à ceux de `GET …/form`.
+
+Restent : les cas `flat_rate` (`vat_concordance_e2e.rs:772` : le taux forfaitaire reste non servi à la sortie de
+l'Epic 86, ex-86-6, epic de suite) et `vat_form_tests.rs:268` (liste des chaînes des motifs, inchangée : le motif reste
+dans la liste close). Liste recomptée à T0 par `grep -rn 'method_not_served' crates frontend`.
 
 **AC-27** (ex-AC-G4) — **L'export d'une période TDFN, sans garde** : `export_vat_period_form`
 (`routes/vat_periods.rs:130`) sert une année TDFN par le même service que `…/form` (86-5b, D-1 (a), l'attend « sans
@@ -510,7 +522,8 @@ régénéré.
 - [ ] **T7 — `kesh-db`** : AC-25 (`repositories/vat_form.rs`, `vat_lines.rs`) ; **gate complet** (règle `kesh-db`).
 - [ ] **T8 — `kesh-api`** : AC-20, AC-21, AC-24, AC-27, AC-17 (`vat_xml.rs`, `formulaire_tva.rs`,
   `concordance_tva.rs`, `routes/vat_periods.rs`) ; `kesh-report` : champs neufs des constructions de `FormulaireTva`
-  (`vat_form_fixture.rs`, `csv.rs`, `pdf/vat_form/tests.rs`), mécanique.
+  (`vat_form_fixture.rs`, `csv.rs`, `pdf/vat_form/tests.rs`), mécanique — **posés au temps 1**, avec les autres
+  constructions hors de `kesh-core` (§ « Dérogation », temps 1), pour que le workspace compile ; rien à refaire ici.
 - [ ] **T9 — tests e2e et conversions** : AC-26 et l'étape (7) de `vat-form.spec.ts` **au temps 1** (avec l'AC-2,
   § « Dérogation ») ; montages TDFN réutilisables (C-5a-24 : année TDFN, activités, taux
   nets, ventes d'activité ; le montage du décompte déposé est à 86-5a2) ; e2e AC-15, AC-22, AC-23, AC-24, AC-27 ; E2E
@@ -550,11 +563,16 @@ régénéré.
   qu'il afficherait selon la mise en page effective. L'epic n'entre dans `main` que terminé (C-0-1) ; aucune capture
   de cet état n'est prise ; l'E2E converti ne visite pas d'année TDFN. **Même règle pour l'export PDF/CSV** (AC-27,
   C-5a-11) : servi dans la mise en page effective jusqu'à 86-5b, sans garde ni capture.
+- **XML entre les deux temps** : tant que le temps 2 n'a pas posé l'AC-20, `vers_vat_return` écrit encore
+  `ReportingMethod::Effective` pour une année TDFN ; un fichier tiré d'une période TDFN sans avertissement bloquant
+  (exportations seules, par exemple) serait donc faux. État de la branche entre les deux commits, jamais publié
+  (C-0-1) ; aucun test du temps 1 ne le tire (les conversions de l'AC-26 n'exercent que des périodes bloquées ou sans
+  ligne).
 - **État intermédiaire des dépôts** : le motif levé ici (AC-2) ouvre aussi, par `formulaire_tva_et_entree_sur` et
   `concordance_annuelle.rs:153`, les dépôts et la concordance annuelle d'une année TDFN. Entre cette story et 86-5a2,
   le recalcul d'un dépôt TDFN (`delta_entre_instantanes`), le brouillon périmé et la somme annuelle ignorent encore les
   activités : état de la branche, jamais publié (C-0-1) ; aucun e2e de cette story n'exerce leur contenu (les
-  conversions d'AC-26 n'affirment que le service).
+  conversions d'AC-26 n'exercent que le service, sans contenu par activité).
 
 ### Tests prescrits
 
@@ -654,11 +672,15 @@ pas un argument sur les modules. Contreparties, écrites ici :
    - **Temps 1 — le calcul pur** (`kesh-vat`, `kesh-core`) : AC-1 à AC-16, AC-18, AC-19 ; tâches T0 à T6. Les champs
      neufs d'`EntreeFormulaire`, `CodeDuFormulaire`, `Contribution` et `FormulaireTva` sont posés dès ce temps dans
      toutes leurs constructions hors de `kesh-core` (mécanique : la recopie réelle d'`activity_id` à
-     `code_du_formulaire` — une ligne —, vides ailleurs hors tests), pour que le workspace compile ; aucune lecture
-     neuve hors de `kesh-core`. **Et, parce que l'AC-2 lève le motif dès ce temps**, les conversions de l'AC-26 et
+     `code_du_formulaire` — une ligne —, vides ailleurs), pour que le workspace compile ; cela comprend les
+     constructions hors de `kesh-core` qui se lisent à `grep -rnE '(FormulaireTva|Contribution|AvertissementFormulaire|InstantaneDecompte|AvertissementInstantane) *\{' crates`, signatures et `kesh-core/src` écartés (à e839c4990 :
+     `kesh-report/src/vat_form_fixture.rs:39, :159`, `kesh-report/src/csv.rs:3314`, `kesh-report/src/pdf/vat_form/tests.rs`,
+     `kesh-api/src/services/vat_xml_tests.rs:52, :431`, `kesh-api/src/services/depots_tva_tests.rs:23`,
+     `kesh-api/src/routes/vat_periods.rs:553`) ; aucune lecture neuve hors de `kesh-core`. **Et, parce que l'AC-2 lève le motif dès ce temps**, les conversions de l'AC-26 et
      l'étape (7) de `vat-form.spec.ts` (C-5a-18) : sans elles, les tests qui attendent `method_not_served` pour une
-     année TDFN rougiraient au commit du temps 1 (une conversion n'affirme que le service, que le temps 1 rend déjà :
-     les années de ces tests ne portent aucun code d'activité).
+     année TDFN rougiraient au commit du temps 1 (une conversion n'exerce que le service, que le temps 1 rend déjà :
+     les années de ces tests ne portent aucun code d'activité ; ce que chacune attend est à l'AC-26 — le dépôt de
+     `vat_returns_e2e.rs:552` y est refusé, non servi).
      Gates du temps 1 : la recopie touche un dépôt (`kesh-db/src/repositories/vat_lines.rs`) — **nextest complète,
      sans ciblage** (règle `kesh-db` du `CLAUDE.md`), `fmt`, `clippy`, et l'E2E partiel `vat-form.spec.ts`.
    - **Temps 2 — le service et le contrat** (`kesh-db`, `kesh-api`, `kesh-report`, `kesh-i18n`, frontend, documents) :
@@ -907,3 +929,27 @@ C-5a-27 sont **communs** aux deux fiches (recopiés dans chacune, dit ici et là
   `2376`). Axes, lignes lues et reprises pour d'autres fiches : rapport de la passe (hors dépôt). Statut `drafted`
   (des MEDIUM ont été rendus) ; prochaine étape : une passe de plus (ciblée possible sur cette remédiation, qui ne
   touche que la fiche).
+- 2026-12-10 — **Validation P2 (ciblée sur la P1)** : passe ciblée, une lentille (la remédiation de la P1) ; **0 CRITICAL,
+  0 HIGH, 2 MEDIUM, 3 LOW**, tous remédiés. Les quatre remédiations de la P1 sont justes au code (AC-1 forme du registre
+  et patron de 86-1a AC-6 ; AC-8 : 23 lignes, dix signatures et la définition, douze constructions relues une à une ;
+  AC-10 : `avertissements_taux_net(method, Option<VatMethod>)` de 86-1a AC-10 ; AC-20 : `vers_vat_return` publique,
+  appelée par `produire_xml` après le refus des formulaires bloqués, `vat_xml.rs:594`, `:1019-1025`) ; les lignes de
+  `docs/api-external.md` (2376, 2397, 2458-2466, 2511, 2577, 3072) et du manuel (`:529`, `:561`, `:641`) sont celles
+  que la fiche cite. MEDIUM : (1) AC-26 faisait de la conversion de `vat_returns_e2e.rs:552` un « service `200` » : le
+  test pose `ecritures_t1` (ventes et achats codés au jeu effectif, lignes de TVA comprises) dans une année TDFN, que la
+  TDFN ne compte pas ; le formulaire est servi avec `VAT_FORM_LINE_NOT_SERVED_BY_METHOD` bloquant et la création d'un
+  brouillon est refusée `409 VAT_XML_FORM_NOT_FILEABLE` (`vat_xml.rs:1019-1023`) → attentes de chaque conversion écrites
+  à l'AC-26 ; **recyclé** (la remédiation du MEDIUM 3 de la P1 posait « n'affirment que le service (`200`) ») ; (2) le
+  temps 1 ne compilait pas : les constructions de `FormulaireTva`, `Contribution`, `InstantaneDecompte` hors de
+  `kesh-core` (`kesh-report` : `vat_form_fixture.rs:39, :159`, `csv.rs:3314`, `pdf/vat_form/tests.rs` ; `kesh-api` :
+  `vat_xml_tests.rs:52, :431`, `depots_tva_tests.rs:23`, `routes/vat_periods.rs:553`) étaient au T8 (temps 2) alors que
+  la dérogation les veut au temps 1 → inventaire écrit à la dérogation, T8 renvoyé au temps 1 ; **né du découpage**, que
+  la remédiation du MEDIUM 3 de la P1 n'avait traité qu'en partie (**recyclé** en ce sens). LOW : (1) AC-18 citait le
+  refus du XML d'essai à `depots_tva.rs:1094-1100` → `xml_de_l_instantane(None, …)` à `:1111` (reprise croisée de
+  86-5a2 P1) ; (2) Pièges : `vers_vat_return` écrit encore la méthode effective entre les deux temps (état
+  intermédiaire, jamais publié) ; (3) formules « n'affirment que le service » (Pièges, dérogation) → « n'exercent ».
+  Signal de découpage : les deux MEDIUM sont recyclés (même famille : la coupe en deux temps) ; C-0-18 : aucune sortie,
+  deux temps stricts, déjà dits à la fiche. Valeurs grepées dans la fiche après chaque patch (`1094`, `vides ailleurs
+  hors tests`, `n'affirm`, `affirment`, `method_not_served`, `T8`). Statut `drafted` (des MEDIUM ont été rendus) ;
+  prochaine étape : une passe de plus (le patch ne touche que la fiche, mais une passe qui rend un MEDIUM appelle une
+  passe de plus).
