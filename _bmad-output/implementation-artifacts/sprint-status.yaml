@@ -1655,16 +1655,16 @@ development_status:
   # Epic 85 — Les documents codés (TVA-5 de la conception) ; kickoff 2026-12-10 ; une migration DDL non breaking (85-2) ;
   # release b ; fichier epic-85-documents-codes.md ; branche epic/tva-5-documents ; fiches seulement, développement après l'Epic 84.
   epic-85: backlog  # 2026-12-10 kickoff (partie de epic/tva-4-depots 75f6a73c5) ; dix stories ; plafond du solde : 3 issues ; closes #525, #1198, #396
-  85-1-avoir-solde-compte-de-la-vente: backlog  # #525, #1198
-  85-2-documents-codes-schema: backlog  # migration 20261214000001_vat_documents
-  85-3-pied-de-document-calcul: backlog
-  85-4a-articles-factures-codes-serveur: backlog  # refs #396
-  85-4b-articles-factures-codes-ecran: backlog
-  85-5-diminutions-codees: backlog  # refs #391
-  85-6-factures-avoirs-imprimes: backlog
-  85-7a-factures-fournisseur-codees-serveur: backlog  # #396
-  85-7b-factures-fournisseur-codees-ecran: backlog
-  85-8-solde: backlog
+  85-1-avoir-solde-compte-de-la-vente: ready-for-dev  # #525, #1198
+  85-2-documents-codes-schema: ready-for-dev  # migration 20261214000001_vat_documents
+  85-3-pied-de-document-calcul: drafted  # validation au plafond de huit passes, HIGH de la P8 corrigé sans relecture : décision attendue
+  85-4a-articles-factures-codes-serveur: ready-for-dev  # refs #396
+  85-4b-articles-factures-codes-ecran: ready-for-dev
+  85-5-diminutions-codees: ready-for-dev  # refs #391
+  85-6-factures-avoirs-imprimes: ready-for-dev
+  85-7a-factures-fournisseur-codees-serveur: ready-for-dev  # #396
+  85-7b-factures-fournisseur-codees-ecran: ready-for-dev
+  85-8-solde: ready-for-dev
   epic-85-retrospective: optional
 
   # 2026-12-04 — Epic 89 « Corrections : le double virement (P1) et quatre P2 » ; branche epic/89-corrections-p1-p2 partie de
