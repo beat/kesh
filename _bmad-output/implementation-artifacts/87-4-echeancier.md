@@ -152,7 +152,7 @@ les constantes de `vat_form`, les genres par `VatCodeKind`). Constantes **propre
 | `ACOMPTES_TDFN` | `[(1, 8, 30)]` | idem |
 | `PART_D_ACOMPTE_EFFECTIVE`, `PART_D_ACOMPTE_TDFN` | 1/4, 1/2 | idem |
 | `MINIMUM_D_ACOMPTE_EFFECTIVE`, `MINIMUM_D_ACOMPTE_TDFN` | 500, 1 000 | idem (réemployés par 87-5a) |
-| `MONTANT_SUPPOSE_DU` | 1 | montant **positif de convention** passé à `statut_du_paiement` quand le montant n'est pas connu ou n'a pas de sens (une remise non faite, un acompte légal ou saisi) : seul son signe y compte (C-4-20) |
+| `MONTANT_SUPPOSE_DU` | 1 | montant **positif de convention** passé à `statut_du_paiement` pour la seule remise non faite (`filingInterestFrom`, AC-10), dont Kesh ne connaît pas le montant : seul son signe y compte (C-4-20) ; un acompte saisi passe son propre montant (AC-5), un acompte légal n'appelle pas `statut_du_paiement` |
 
 **Ne sont pas définis ici** (un seul site chacun) : le seuil de libération (`SEUIL_LIBERATION`, existant) et le délai
 avant l'intérêt (« dès le lendemain de l'échéance » est dans `statut_du_paiement`, que `statut_d_acompte` appelle).
@@ -171,8 +171,8 @@ tests (table du T19 de tva4b-3) ; tva4b-3 le reprend. Le calcul de la remise et 
   montant, depose_le)` appelée avec la **version courante** de la période (`currentReturnId`) : `kind` celui de la version
   (`ResumeDuDepot.kind`), `periode` et `periodicite` ceux de l'enregistrement de la version (`VatReturnRecord`, `period`,
   `period_start`, `period_end`, `periodicity`, comme tva4b-3 AC-21 ; non le réglage du jour), `montant` = `amount_due` confirmé s'il est posé, sinon `computed_amount_due` (C-3-16 de tva4b-3) — **tel que `ResumeDuDepot` le sert** : une fois 87-5a livrée, c'est, pour la version
-initiale d'une année `yearly`, le **reste à payer** (l'impôt calculé moins les acomptes payés, 87-5a AC-10 ; négatif : l'AFC
-rembourse le trop-versé), et l'échéance et le statut se jugent sur ce reste ; 87-4 ne le recalcule jamais (C-4-21),
+  initiale d'une année `yearly`, le **reste à payer** (l'impôt calculé moins les acomptes payés, 87-5a AC-10 ; négatif :
+  l'AFC rembourse le trop-versé), et l'échéance et le statut se jugent sur ce reste ; 87-4 ne le recalcule jamais (C-4-21),
   `depose_le` = jour de Zurich de `filed_at` (`kesh_core::horloge::jour_suisse`). Résultat : montant positif → l'échéance de
   remise ; **remboursement → `depose_le` + 60 jours** (l'intérêt rémunératoire court dès le 61e jour suivant la réception
   du décompte, art. 88 al. 4, et non dès celui qui suit la fin de la période) ; montant nul → `None` (rien à payer :
@@ -224,10 +224,11 @@ de `vat_payment::echeance_du_paiement` (AC-2) et `vat_payment::statut_du_paiemen
 **AC-5 — Les acomptes attendus.** `acomptes_attendus(reglage: &ReglageAnnee) -> Vec<AcompteAttendu { sequence,
 due_date, share }>` : vide si la périodicité n'est pas `yearly` (art. 86a ne vise que le décompte annuel) ; trois
 (30 mai, 30 août, 30 novembre de l'année, part 1/4) en `effective` et en `flat_rate` ; un (30 août, part 1/2) en
-`net_tax_rate`. `statut_d_acompte(due_date, paid: Option<bool>, aujourd_hui) -> StatutDAcompte { status, interest_from }` :
-`paid = None` → `expected` (acompte légal, non saisi, jamais « en retard » : Kesh ne sait pas si l'AFC l'a facturé) ;
-`paid = Some(rapproche)` → `vat_payment::statut_du_paiement(rapproche, MONTANT_SUPPOSE_DU, Some(due_date), aujourd_hui)`
-(un acompte est toujours positif, 87-5a AC-1 : jamais `nothing_due`) : `open`, `paid`
+`net_tax_rate`. `statut_d_acompte(due_date, saisi: Option<(bool, Decimal)>, aujourd_hui) -> StatutDAcompte { status,
+interest_from }` : `saisi = None` → `expected` (acompte légal, non saisi, jamais « en retard » : Kesh ne sait pas si l'AFC
+l'a facturé) ; `saisi = Some((rapproche, montant))` (acompte saisi par 87-5a : `rapproche` = `payment_entry_id` posé,
+`montant` = son `amount`) → `vat_payment::statut_du_paiement(rapproche, montant, Some(due_date), aujourd_hui)` (un acompte
+saisi est toujours positif, `chk_vat_instalments_amount` de 87-5a AC-1 : jamais `nothing_due`) : `open`, `paid`
 ou `overdue` avec `interest_from` (art. 87 al. 1bis) — **aucune seconde règle du retard**. 87-5a y branche les acomptes
 saisis (Dépendances, D-5a).
 
@@ -320,9 +321,7 @@ paramètre inconnu est ignoré, comme sur `GET /vat-returns`).
                    "computedAmountDue": "1234.55", "interestFrom": null } }
   ],
   "correctionDeadlines": [ /* DelaiDeCorrection de 84-5, tel quel */ ],
-  "instalments": { "source": "legal",
-                   "items": [ { "sequence": 1, "dueDate": "2027-05-30", "share": "0.25", "amount": null,
-                                "instalmentId": null, "status": "expected", "interestFrom": null } ] },
+  "instalments": null,  /* année trimestrielle sans acompte saisi (règle ci-dessous) */
   "turnover": { "amount": "84500.00", "basis": "vat_codes", "threshold": "100000.00" },
   "notices": [ { "code": "VAT_CALENDAR_DUE_DATE_UNCONFIRMED", "params": {}, "message": "…" } ]
 }
@@ -342,7 +341,9 @@ paramètre inconnu est ignoré, comme sur `GET /vat-returns`).
 - le **décompte annuel** est la période unique d'une année `yearly` (échéance fin février, AC-2) ; la concordance
   annuelle (`kind = annual`) n'est pas une échéance de remise : ses délais sont `correctionDeadlines` ;
 - `instalments` : `null` si la périodicité n'est pas `yearly` **et** qu'aucun acompte n'est saisi pour l'année ; sinon, pour une
-  année `yearly`, `source: "legal"` et les acomptes de l'AC-5 (`amount`, `instalmentId` à `null`). **87-5a** passe `source` à
+  année `yearly`, `source: "legal"` et les acomptes de l'AC-5 (`amount`, `instalmentId` à `null`), par exemple, en `effective` :
+  `{ "source": "legal", "items": [ { "sequence": 1, "dueDate": "2027-05-30", "share": "0.25", "amount": null,
+  "instalmentId": null, "status": "expected", "interestFrom": null }, … ] }`. **87-5a** passe `source` à
   `"recorded"` dès qu'un acompte est saisi pour l'année — **même hors `yearly`**, ou sans réglage (87-5a AC-15, Q-5a-4 : un
   acompte admis ne disparaît pas de l'échéancier ; alors les seuls acomptes saisis, aucun légal) (Dépendances, D-5a) ; le champ `source` et les champs `amount`, `instalmentId` existent dès 87-4 pour que le contrat
   ne change pas ;
@@ -534,7 +535,8 @@ tests restent verts sans modification).
   `open` ; le même remboursement n'est **pas** jugé sur la fin de période.
 - **T-4** acomptes (AC-5) : `effective` et `flat_rate` → trois dates et part 1/4 ; `net_tax_rate` → 30 août et 1/2 ;
   `quarterly`, `monthly`, `half_yearly` → vide ; `statut_d_acompte` : `expected` jamais en retard, même le 1er décembre ;
-  `Some(false)` après l'échéance → `overdue` et `interest_from` = échéance + 1 ; `Some(true)` → `paid`.
+  `Some((false, 1500))` après l'échéance → `overdue` et `interest_from` = échéance + 1 ; le jour de l'échéance → `open` ;
+  `Some((true, 1500))` → `paid`.
 - **T-5** notices (AC-7) : ordre de `NOTICE_CODES` ; non inscrit à exactement 100 000.00 → atteint ; 99 999.99 → aucune ;
   inscrit, année terminée, chiffre par les codes 99 999.99 **et** produits 99 999.99 → `BELOW_THRESHOLD` ; inscrit, année
   terminée, chiffre par les codes 0 sur des ventes non codées et produits 250 000 → **aucune** (la garde des produits) ;
@@ -591,8 +593,9 @@ de l'Epic 35)
   `payment.status = "overdue"`, `interestFrom` = échéance + 1 ; payé → `paid` ; un remboursement déposé → `paymentDue` =
   jour de dépôt + 60 ; montant non confirmé → `amountDue: null`, statut sur le montant calculé ; **montant utilisé nul** (confirmé à
   zéro, ou calculé nul sans confirmation) → `paymentDue: null`, `payment.status = "nothing_due"`, `interestFrom: null`, même
-  échéance de remise passée (mutation M-14) ; après 87-5a (D-5a bis), une initiale `yearly` dont les acomptes payés couvrent
-  l'impôt → reste nul → `nothing_due`, et dont ils excèdent l'impôt → reste négatif → `direction: refund`.
+  échéance de remise passée (mutation M-14). Ajouté à T-28 **par 87-5a** quand elle le met à jour (87-5a AC-15 ; D-5a bis),
+  non joué par 87-4 seule : une initiale `yearly` dont les acomptes payés couvrent l'impôt → reste nul → `nothing_due`, et dont
+  ils excèdent l'impôt → reste négatif → `direction: refund`.
 - **T-29** notices traduites : le `message` de chaque notice est la phrase de la locale **de l'installation** (une
   installation montée en `de-CH` ; patron de `crates/kesh-api/tests/i18n_e2e.rs` (32-1d) : le message égale le rendu
   `de-CH` de la clé et diffère du `fr-CH`) ; garde Rust : chaque code a sa clé `vat-return-notice-vat-calendar-*` dans les quatre catalogues.
@@ -602,8 +605,12 @@ de l'Epic 35)
 - **T-30** `VatCalendarScreen.test.ts` : rendu des sept statuts d'échéance (texte et `data-deadline-status`), de
   `payment: null` (« — »), des quatre statuts de paiement, de la phrase d'intérêt avec la date **servie** (fixtures dont
   `interestFrom` et `filingInterestFrom` ne sont pas `paymentDue + 1` → l'écran affiche la valeur servie : mutation M-7 ;
-  remboursement : phrase de l'intérêt rémunératoire), des acomptes légaux et de leur phrase, des
-  notices ; liens de période et de version ; état sans réglage avec et sans le lien Administrateur.
+  remboursement : phrase de l'intérêt rémunératoire), des acomptes légaux et de leur phrase, des acomptes saisis (fixture
+  `source: "recorded"` d'une année `quarterly` : la section s'affiche, montants, aucune phrase des échéances légales ;
+  AC-14 (5)), des notices ; liens de période et de version ; état sans réglage avec et sans le lien Administrateur ;
+  **année par défaut** (AC-14 (1), C-4-6) : page sans `?year=`, horloge du test fixée au 2027-12-31 23:30 UTC (déjà le
+  1er janvier 2028 à Zurich) → l'appel porte `year=2028` ; la réponse servie porte `today: "2028-03-02"` → l'écran affiche
+  « au 02.03.2028 », non la date du poste (mutation M-16).
 - **T-31** `vat-calendar.api.test.ts` : URL `/api/v1/vat-calendar?year=2027`, réponse typée.
 - **T-32** `vat-calendar-labels.test.ts` : chaque valeur des énumérations a un libellé ; une valeur inconnue est rendue
   brute (patron `vatReturnStatusLabel`).
@@ -632,6 +639,10 @@ de l'Epic 35)
 - **M-14** le montant utilisé n'est pas passé à `statut_du_paiement` (ou `nothing_due` retiré) : un décompte à payer nul reste
   `open` puis `overdue` → T-28, T-3.
 - **M-13** le service force `periodicity_assumed` sur **tous** les délais d'une année sans réglage → T-23b.
+- **M-15** `MONTANT_SUPPOSE_DU` mis à 0 : `statut_du_paiement` rend `nothing_due` et `filingInterestFrom` tombe à `null` → T-21.
+- **M-16** l'écran tire l'année par défaut de `new Date().getFullYear()` (horloge du poste, non Zurich) ou affiche sa propre
+  date du jour au lieu de `today` servi → T-30 (la moitié « année » de la mutation se joue sous `TZ=UTC`, fuseau des runners
+  de CI : sous un poste à l'heure de Zurich, l'année locale coïncide ; le fuseau de l'exécution s'écrit au Change Log).
 
 ### Inventaire
 
@@ -703,8 +714,9 @@ route, API externe) puis 87-4b (écran, manuel, captures, E2E). Risque accepté 
   d'intégration contrôle qu'il n'en existe qu'une ; (d) si TVA-4b n'est pas repris au développement de 87-4, `payment: null`
   partout, et **87-5a** branche les faits de paiement (D-5a (c)).
 - **D-5a — 87-5a (fiche sœur)** : (a) la table `vat_instalments` ; (b) l'échéancier passe `instalments.source` à
-  `"recorded"` quand l'année porte au moins un acompte saisi, et rend alors les acomptes saisis (`instalmentId`,
-  `amount`, `dueDate`, `status` par `statut_d_acompte` avec `paid` = `payment_entry_id` posé) **à la place** des
+  `"recorded"` quand l'année porte au moins un acompte saisi — **même hors `yearly`** ou sans réglage (87-5a AC-15) —, et
+  rend alors les acomptes saisis (`instalmentId`, `amount`, `dueDate`, `status` par `statut_d_acompte` avec `saisi =
+  Some((payment_entry_id posé, amount))`, AC-5) **à la place** des
   acomptes légaux, par une fonction pure de `vat_calendar` ou de son module, sans route neuve ; (c) si D-4b (d),
   les faits de paiement des périodes ; (d) réemploie `ACOMPTES_*`, `PART_D_ACOMPTE_*`, `MINIMUM_D_ACOMPTE_*`
   (aucune seconde définition des dates ni des minimums).
@@ -790,9 +802,12 @@ route, API externe) puis 87-4b (écran, manuel, captures, E2E). Risque accepté 
   handler au registre `HANDLERS_MIGRES`, tests de refus et de contrôle positif (R1 à R8). La validation de `year` vit dans
   le service, après l'exigence (R6, R7) : le service reçoit les paramètres bruts (*revue P3 : la P2 l'avait laissée au handler*).
 - **C-4-20** — **`MONTANT_SUPPOSE_DU`** (1, constante nommée de `vat_calendar`) : `statut_du_paiement` prend un montant
-  (tva4b-3 AC-22) ; pour une remise manquée et pour un acompte, Kesh n'a pas de montant à lui donner, et seul le signe y
-  compte. Une constante nommée plutôt qu'un `1` dans trois appels ; aucune seconde règle du retard. Alternative : calculer
-  le lendemain de l'échéance dans l'échéancier (second site de la règle). *(Revue P4 : la signature de la P1 omettait le montant.)*
+  (tva4b-3 AC-22) ; pour une remise manquée, Kesh n'a pas de montant à lui donner, et seul le signe y compte. Une constante
+  nommée plutôt qu'un `1` à l'appel de `filingInterestFrom` ; aucune seconde règle du retard. Alternative : calculer le
+  lendemain de l'échéance dans l'échéancier (second site de la règle). *(Revue P4 : la signature de la P1 omettait le montant.)*
+  Un **acompte saisi**, lui, passe son propre montant (`statut_d_acompte(due_date, saisi: Option<(bool, Decimal)>, …)`, AC-5),
+  comme l'attend 87-5a (AC-7, AC-15, D-4 (a) : « le montant de l'acompte ») ; un acompte légal n'appelle pas
+  `statut_du_paiement` (`expected`). *(Revue P5 : la P4 passait la constante pour l'acompte aussi, contre 87-5a.)*
 - **C-4-21** — **`computedAmountDue` servi tel quel** : après 87-5a, `ResumeDuDepot.computed_amount_due` est le reste à payer de
   l'initiale `yearly` ; l'échéancier y juge l'échéance et le statut sans recalcul (un seul site du reste, 87-5a AC-10).
   *(Reprise croisée de 87-5a P1.)*
@@ -896,3 +911,19 @@ route, API externe) puis 87-4b (écran, manuel, captures, E2E). Risque accepté 
   `nothing_due` et le reste à payer (reprise) ; règle d'interface écrite (AC-14 (7) : écran en lecture seule, aucun formulaire ni
   dialogue). Propagation : valeurs `statut_du_paiement(`, `nothing_due`, `todayInZurich`, `(acces, lecture, year`, `instalments`
   regrepées sur la fiche entière (restes légitimes : historique des Change Log P1 à P3).
+- 2026-12-10 — **Validation P5** (passe ciblée (P5), modèle A, lentille : la remédiation de la P4) : 0 CRITICAL, 0 HIGH,
+  3 MEDIUM, 4 LOW avant remédiation. Statut laissé `drafted` (MEDIUM remédiés, passe suivante requise). Remédiations de la P4
+  justes au code et aux fiches : `statut_du_paiement` à quatre arguments et `nothing_due` rendu par tva4b-3 (tva4b-3 AC-22,
+  `tva4b-3-reference-rf-montant-serveur.md:345`), AC-11 sur `paires`, `todayInZurich` (`local-date.ts:37`), `instalments` hors
+  `yearly` (87-5a AC-15), `computed_amount_due` reste à payer (87-5a AC-10, tableau des sites). Remédié : **M1** (recyclage de
+  M1 P4) `statut_d_acompte` passait `MONTANT_SUPPOSE_DU` pour un acompte saisi, alors que 87-5a (AC-7, AC-15, D-4 (a)) lui
+  fournit le montant de l'acompte ; la table des constantes et C-4-20 disaient aussi « acompte légal » (qui n'appelle pas
+  `statut_du_paiement`) et « trois appels » (un seul) : signature `statut_d_acompte(due_date, saisi: Option<(bool, Decimal)>,
+  aujourd_hui)` (AC-5, T-4, D-5a (b)), constante réservée à `filingInterestFrom` (table, C-4-20) ; **M2** (origine, survivant
+  des P1 à P4) l'exemple JSON de l'AC-10 servait des acomptes légaux pour une année `quarterly`, contre la règle de la même
+  AC : `instalments: null` dans l'exemple, la forme `legal` donnée sous la règle ; **M3** (recyclage de M3 P4) l'année par
+  défaut tirée de `todayInZurich()` n'avait aucun test : T-30 (passage d'année à Zurich, `today` servi affiché), M-16. LOW :
+  D-5a (b) gagne « même hors `yearly` » ; la clause « après 87-5a » de T-28 dite jouée par 87-5a ; T-30 gagne les acomptes
+  saisis d'une année `quarterly` ; M-15 (`MONTANT_SUPPOSE_DU` à 0 → T-21) ; indentation de l'AC-2. Propagation : valeurs
+  `MONTANT_SUPPOSE_DU`, `paid: Option<bool>`, `Some(rapproche)`, `trois appels`, `acompte légal ou saisi`, `"instalments": {`
+  regrepées sur la fiche entière (aucun reste hors Change Log).
