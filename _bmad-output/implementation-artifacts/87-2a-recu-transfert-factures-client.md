@@ -112,8 +112,8 @@ vat_base_amount` ~l. 4752, recopie ~l. 4814-4834) et n'est pas contrôlée (C-4-
    code imposé, base d'un code sans impôt) : si `dernier`, la part vaut **`R` exactement** ; sinon `part =
    arrondi_centime(R × regle / du_avant)`, **bornée à `R − 0.01`** (et à zéro si `R ≤ 0.01`) — un règlement qui n'est
    pas le dernier laisse toujours au moins un centime sur chaque grandeur non nulle, pour que le dernier ait de quoi
-   écrire une ligne de TVA et sa base (C-2a-2). Pour un code imposé, si la part d'impôt **ou** la part de base arrondit
-   à zéro avant le dernier règlement, les deux valent zéro (aucune ligne ; la part reste dans le différé). Une part
+   écrire une ligne de TVA et sa base (C-2a-2). Pour un code imposé, si la part d'impôt **ou** la part de base vaut
+   zéro avant le dernier règlement — par l'arrondi **ou par la borne** (`R ≤ 0.01`) —, les deux valent zéro (aucune ligne ; la part reste dans le différé). Une part
    nulle n'est pas rendue. Préconditions (sinon `IncoherenceDiffere::Entree`, que l'appelant traduit en
    `DbError::Invariant`) : `0 < regle ≤ du_avant`.
    *Motif* : le prorata « du montant réglé sur le montant de la pièce » de la conception est appliqué au **reste** —
@@ -142,7 +142,10 @@ vat_base_amount` ~l. 4752, recopie ~l. 4814-4834) et n'est pas contrôlée (C-4-
 6. **AC-6 — Le reste différé d'une facture**, fonction `vat_transfert::restes_de_la_piece_in_tx(tx, company_id,
    PieceRef) -> RestesDifferes` (module neuf `crates/kesh-db/src/repositories/vat_transfert.rs` ; `PieceRef {
    Invoice(id), SupplierInvoice(id) }`, le second servi par 87-2b ; cette story n'en sert que le premier) : somme, **par
-   code**, des lignes de rôle **différé** des seules écritures **que la facture possède** :
+   (code, côté)**, des lignes de rôle **différé** des seules écritures **que la facture possède** — le **côté** d'un
+   code imposé est celui du **rôle du compte différé** de ses lignes `tax_deferred` (`VatPayableDeferred` → `Vente`,
+   `VatRecoverableDeferred` → `Achat`) ; un code sans impôt est du côté de la pièce (`Vente` pour une facture client ;
+   règles du côté fournisseur et de l'acquisition, un code sur deux côtés : 87-2b, AC-2, C-2b-7) :
    - son écriture de vente (`invoices.journal_entry_id`) ;
    - l'écriture de son avoir émis (`credit_notes.journal_entry_id`, `status = 'issued'`) ;
    - les écritures de ses règlements **en cours** (`invoice_settlements.journal_entry_id` de la facture) — un
@@ -155,15 +158,23 @@ vat_base_amount` ~l. 4752, recopie ~l. 4814-4834) et n'est pas contrôlée (C-4-
    `tax_deferred` ; base restante d'un code imposé = `Σ (crédit − débit)` de ses lignes `base_deferred` `−` `Σ` des
    bases déclarées de ses lignes `tax_deferred` signées par leur côté (débit `+b`, crédit `−b`) ; un code **sans**
    aucune ligne `tax_deferred` dans ces écritures est « sans impôt » : base restante par compte `= Σ (crédit − débit)`
-   de ses lignes `base_deferred`. Le compte différé d'un code imposé est celui de ses lignes `tax_deferred` ; **deux
-   comptes différés pour un même code** → `VAT_DEFERRED_BALANCE_INCONSISTENT` (motif `several_deferred_accounts`).
+   de ses lignes `base_deferred`. Le compte différé d'un (code, côté) imposé est celui de ses lignes `tax_deferred` ;
+   **deux comptes différés d'un même côté pour un même code** → `VAT_DEFERRED_BALANCE_INCONSISTENT` (motif
+   `several_deferred_accounts`) ; deux comptes de côtés différents pour un même code ne sont **pas** cette incohérence
+   (l'acquisition de 87-2b). Pour une **facture client** (`PieceRef::Invoice`), un reste du côté `Achat` (ligne
+   `tax_deferred` sur un compte `VatRecoverableDeferred`, née d'un recodage manuel) est refusé :
+   `VAT_DEFERRED_BALANCE_INCONSISTENT`, motif `wrong_side` (C-2a-12). Le code lisible (`vat_codes.code`) est lu avec
+   les lignes, pour le `details.vatCode` de l'AC-12.
    Toutes les lectures bornées par `je.company_id` (multi-société).
    ⛔ **Garde d'invariant** : une écriture de règlement de la facture qui porte **plusieurs** lignes
    `invoice_settlements` (règlement groupé) → `DbError::Invariant`. Elle est inatteignable : un groupe solde chacune
    de ses factures (`grouped_settlements.rs:925-933`), le reste d'une facture n'est donc jamais calculé après un
    groupe, et un groupe ne se défait qu'en entier (C-43-6), lignes retirées.
 7. **AC-7 — Pièce en convenu (C-0-6).** Une facture dont ces écritures ne portent **aucune** ligne différée a des
-   restes vides : aucun transfert, aucune lecture de plus (en particulier, ni compte de TVA due ni réglage TVA lus), et
+   restes vides : aucun transfert, aucune lecture **au-delà de celle du reste** (en particulier, ni compte de TVA due
+   ni réglage TVA lus) — la lecture du reste elle-même comprend, depuis 87-3a, celle des sources de transition, qui
+   lit l'audit (`audit_log`, entrées `vat_transition.posted`, `sources_de_transition`, 87-3a AC-5) pour toute pièce,
+   en convenu comprise ; elle n'écrit rien et ne change ni les lignes ni l'audit du règlement —, et
    l'écriture du règlement est **identique** à celle d'avant la story (test de non-régression sur S1-S4 : mêmes lignes,
    même audit). Le mode de l'année du règlement n'est **pas** lu : c'est le grand livre de la pièce qui décide.
 
@@ -196,17 +207,35 @@ vat_base_amount` ~l. 4752, recopie ~l. 4814-4834) et n'est pas contrôlée (C-4-
     (sa tâche T4 : le solde n'en a plus d'appelant) : l'étape 0 constate s'il existe encore ; s'il a disparu, la
     fonction se **réécrit** sur son modèle (mêmes refus, dans l'ordre : réglage vide, compte absent ou archivé →
     `ConfigurationRequired` ; type contraire à celui du réglage → `DesignatedAccountsWrongType` ; non imputable →
-    `ConfigurationRequired`), sinon elle le **généralise**. **Verrou partagé** (`LOCK IN SHARE MODE`, comme la
+    `ConfigurationRequired`) ; s'il existe encore (85-1 non intégré), la fonction neuve s'écrit **à côté**, sans le
+    toucher — son verrou `FOR UPDATE` et son seul appelant (le solde) restent l'affaire de 85-1. **Visibilité** :
+    `DesignatedRole` est `pub(in crate::repositories)` (`company_invoice_settings.rs`, `enum DesignatedRole`) ;
+    l'accesseur garde cette visibilité, et **S3, qui vit dans `kesh-api`, ne l'appelle pas directement** : il passe
+    par la fonction publique d'orchestration de l'AC-11 (`vat_transfert::transfert_du_reglement_in_tx`), comme S1, S2
+    et S4 (C-2a-13). **Verrou partagé** (`LOCK IN SHARE MODE`, comme la
     validation, 15-5d) et non `FOR UPDATE` : le règlement est un geste fréquent (S1, S3, S4), et `FOR UPDATE` sur le
     compte de TVA due sérialiserait tous les règlements de la société sur une même ligne. Lu **une fois** par écriture
     (pour S4, une fois pour tout le groupe), et seulement si une part `Encaissee` imposée existe ; égal à la créance →
-    `refuse_if_claim_account`, rôle `VatPayable` (patron du solde, `invoice_settlements_write.rs:789-803` ; la variante
-    `GapAccountRole::VatPayable` est à vérifier à l'étape 0, 85-1 pouvant en retirer l'appel). Le compte **différé**,
+    `refuse_if_claim_account` avec `ClaimSubject::Designated(GapAccountRole::VatPayable)` (patron du solde,
+    `invoice_settlements_write.rs:784-795`) ; côté soldé `Receivable` — inchangé quand 87-2b rend `claim()` par rôle
+    (C-2b-8 : `VatRecoverable` → `Payable`, les autres rôles → `Receivable`). ⚠️ **85-1 retire** la variante
+    `GapAccountRole::VatPayable` si plus aucun site de production ne la construit (85-1, AC-7 : avec
+    `SettlementAccountRole::VatPayable`, ses bras de mappeur et la clé serveur
+    `error-settlement-vat-payable-account-is-receivable` des quatre locales) : l'étape 0 le constate ; si elle a été
+    retirée, **cette story la rétablit** (variante, bras de mappeur de `kesh-db` et de `kesh-api`, clé serveur des
+    quatre locales, test du refus `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` `claim: receivable`, `role: vatPayable`),
+    le transfert en redevenant le constructeur de production. Le compte **différé**,
     lui, n'est jamais choisi : il est celui des lignes différées de la pièce (AC-6), comme la créance se lit sur
     l'écriture de vente (Story 15-6a) ; s'il a été archivé depuis, la création de l'écriture le refuse
     (`INACTIVE_OR_INVALID_ACCOUNTS`) — refus existant, écrit au manuel.
 11. **AC-11 — Chemin par chemin** (le calcul est fait **dans la transaction**, sous le verrou de la facture que chaque
-    chemin prend déjà, **avant** `journal_entries::create_in_tx`, sur `du_avant` lu sous ce verrou) :
+    chemin prend déjà, **avant** `journal_entries::create_in_tx`, sur `du_avant` lu sous ce verrou) par **une seule
+    fonction publique** de `kesh-db`, `vat_transfert::transfert_du_reglement_in_tx(tx, company_id, piece: PieceRef,
+    regle, du_avant, issue, compte_soldé_id, premier_groupe, compte_tva: &mut Option<i64>) -> Result<TransfertEcrit,
+    DbError>` (C-2a-13) : elle lit les restes (AC-6), appelle `calculer_transfert`, lit au besoin le compte de TVA due
+    (AC-10 ; mémorisé dans `compte_tva` pour qu'un groupe ne le lise qu'une fois) avec sa garde du compte soldé, et
+    rend les lignes (AC-8), le groupe suivant et l'entrée d'audit (AC-13) ; une pièce sans reste rend un
+    `TransfertEcrit` vide sans rien lire de plus (AC-7). Les quatre chemins l'appellent :
     - **S1 `settle_invoice`** : `regle = settled_amount` (le montant porté au crédit de la créance — le reste brut
       quand le paiement solde avec un écart d'arrondi), `du_avant` = le reste dû lu à l'étape de contrôle du
       trop-perçu, `Issue::Encaissee` ; lignes ajoutées à `settlement_journal_lines` (paramètre neuf, ou concaténation
@@ -239,22 +268,43 @@ vat_base_amount` ~l. 4752, recopie ~l. 4814-4834) et n'est pas contrôlée (C-4-
       `VAT_PERIOD_FILED` comme toute contre-passation codée. Tests prescrits (AC-15) : chaque chemin d'annulation
       ramène le reste différé de la facture à sa valeur d'avant le règlement.
 12. **AC-12 — Refus et leur forme.**
-    - `409 VAT_DEFERRED_BALANCE_INCONSISTENT`, `details { invoiceId, vatCodeId, vatCode, taxRemaining, baseRemaining, reason }`
-      (`vatCode` : le code lisible, lu par le dépôt avec les lignes — le mappage de `errors.rs` n'a pas accès à la base,
-      et le message de l'AC-18 le nomme)
-      (`reason` ∈ `negative_remaining`, `tax_without_base`, `base_without_tax`, `several_deferred_accounts`) —
-      variante `DbError::VatDeferredBalanceInconsistent` (`crates/kesh-db/src/errors.rs`), code stable dans le
-      mappage de `kesh-api/src/errors.rs` ; aux routes S1 et S2 en erreur HTTP ; en S3, `FailedProposal` du lot
-      (`error_code` constant, `details` ci-dessus, `200`), jamais une erreur de la requête (§ Pattern batch) ; en S4,
-      variante `GroupRefusal::VatDeferredBalanceInconsistent { piece, … }` traduite comme les autres refus du groupe
-      (`routes/reconciliation_group.rs`, table des rangs `:1136-1139` complétée).
+    - `409 VAT_DEFERRED_BALANCE_INCONSISTENT`, `details { invoiceId | supplierInvoiceId, vatCodeId, vatCode,
+      taxRemaining, baseRemaining, reason }` (`vatCode` : le code lisible, lu par le dépôt avec les lignes — le
+      mappage de `errors.rs` n'a pas accès à la base, et le message de l'AC-18 le nomme ; `invoiceId` pour une facture
+      client, `supplierInvoiceId` pour une facture fournisseur, 87-2b)
+      (`reason` ∈ `negative_remaining`, `tax_without_base`, `base_without_tax`, `several_deferred_accounts`,
+      `wrong_side`) — variante `DbError::VatDeferredBalanceInconsistent { piece: PieceRef, vat_code_id, vat_code,
+      tax_remaining, base_remaining, reason }` (`crates/kesh-db/src/errors.rs`), qui **porte la pièce** ; code stable
+      dans le mappage de `kesh-api/src/errors.rs` ; aux routes S1 et S2 en erreur HTTP ; en S3, `FailedProposal` du
+      lot (`error_code` constant, `details` ci-dessus, `200`), jamais une erreur de la requête (§ Pattern batch) ; en
+      S4, variante `GroupRefusal::VatDeferredBalanceInconsistent { piece, … }` traduite comme les autres refus du groupe
+      (`routes/reconciliation_group.rs`, fonction `rang`, `RANGS` relevé, table du test `every_refusal_has_its_code_and_details`).
+    - **Refus du compte de TVA du transfert** (accesseur de l'AC-10 : `ConfigurationRequired`,
+      `DesignatedAccountsWrongType`), forme **partagée avec 87-2b** (créée ici, réemployée là-bas pour
+      `VatRecoverable`) : aux routes S1 et S2, le mappage HTTP existant (`400 CONFIGURATION_REQUIRED`, `errors.rs:~8820` ;
+      `DESIGNATED_ACCOUNT_WRONG_TYPE`, `:~8641`), sans code neuf ; en **S3**, ⚠️ `accept_one_invoice` n'a aujourd'hui
+      aucun bras pour ces erreurs — elles tomberaient en `DATABASE_ERROR` (repli `Err(e) => DATABASE_ERROR` du chemin,
+      `reconciliation.rs:~3371-3377`, et `claim_account_failed_proposal`, `:~2690`), un refus métier rapporté comme une
+      panne qui invite au rejeu ; (elles ne sont pas traduites en `BANK_ACCOUNT_NOT_CONFIGURED`, ce défaut est propre au
+      rapprochement fournisseur, `:~3892`, 87-2b) : une fonction unique `vat_transfer_account_failed_proposal(
+      bank_transaction_id, err)` rend `CONFIGURATION_REQUIRED`, `details { role: "VatPayable" | "VatRecoverable",
+      context: "vat_transfer" }` (forme des refus de 82-5a, `role`, sans `reason` : l'accesseur ne distingue pas un
+      réglage vide d'un compte archivé ou non imputable — un seul `ConfigurationRequired(setting)` —, plus `context`) et `DESIGNATED_ACCOUNT_WRONG_TYPE`, `details { accounts: [...] }` (forme de la réponse
+      HTTP) ; en **S4**, ⚠️ une `DbError` levée dans `settle_client_inner` (`Result<Result<_, GroupRefusal>, DbError>`)
+      annulerait la requête entière : deux variantes neuves, **partagées avec le paiement groupé fournisseur** (87-2b,
+      AC-10), `GroupRefusal::VatAccountNotConfigured { role }` et `GroupRefusal::VatAccountWrongType {
+      account_id, account_number, setting, expected_type, actual_type }`, traduites par la route dans les mêmes codes et
+      `details` que S3 (rangs à la suite de `VatDeferredBalanceInconsistent`). `ACCOUNT_FROZEN`, `VAT_PERIOD_FILED`
+      ont déjà leurs variantes de groupe.
     - **Refus existants désormais atteignables** pour une pièce différée, sans code neuf : `409 VAT_PERIOD_FILED`
       (règlement ou annulation datés d'une période déposée — ⚠️ en convenu, un règlement n'a pas de ligne codée et
-      passe) ; `ConfigurationRequired` du compte de TVA due ; `400 VAT_CODE_NOT_REGISTERED` et `400
-      VAT_TAX_LINE_NOT_ALLOWED` (angles morts A-1, A-2) ; `ACCOUNT_FROZEN` sur le compte différé ou de TVA.
-    - Ordre : le calcul du transfert vient **après** tous les refus existants du chemin (statut, version, date,
-      créance, contrepartie, trop-perçu, arrondi) et **avant** la création de l'écriture ; ses propres refus dans
-      l'ordre : incohérence du différé, puis compte de TVA due (lecture), puis ceux de la création.
+      passe) ; `400 VAT_CODE_NOT_REGISTERED` et `400 VAT_TAX_LINE_NOT_ALLOWED` (angles morts A-1, A-2) ;
+      `ACCOUNT_FROZEN` sur le compte différé ou de TVA.
+    - Ordre : le calcul du transfert vient **après** tous les refus existants du chemin qui précèdent aujourd'hui la
+      lecture de l'exercice (statut, version, date, créance, contrepartie, trop-perçu, arrondi) ; ses propres refus
+      dans l'ordre : incohérence du différé, puis compte de TVA due (lecture) ; viennent ensuite, à leur place
+      d'aujourd'hui, l'exercice (`FISCAL_YEAR_INVALID`) puis les refus de la création de l'écriture (ordre « arrondi,
+      TVA due, exercice » de `write_off_invoice`, `invoice_settlements_write.rs:~780-800`).
 13. **AC-13 — Audit.** Les entrées existantes portent, **seulement quand un transfert est écrit**, une clé
     `vat_transfer` (snake_case, comme leurs autres clés) : tableau `[{ "vat_code_id", "kind": "transfer" |
     "reclass" | "extinguished", "deferred_account_id"?, "vat_account_id"?, "account_id"?, "tax"?, "base" }]` —
@@ -334,18 +384,32 @@ vat_base_amount` ~l. 4752, recopie ~l. 4814-4834) et n'est pas contrôlée (C-4-
     l'écriture d'un règlement, d'un solde ou d'un rapprochement porte des lignes de transfert codées (forme AC-8) ;
     escompte et perte éteignent le différé sans TVA ; refus neuf `409 VAT_DEFERRED_BALANCE_INCONSISTENT` ; refus
     existants désormais possibles sur un règlement ou son annulation (`VAT_PERIOD_FILED`, compte de TVA due non
-    configuré) ; `writeOffVat` d'un solde en reçu ; clé d'audit `vat_transfer`. Rien ne change pour une facture en
+    configuré ou retypé : `CONFIGURATION_REQUIRED` à `details { role, context: "vat_transfer" }` et
+    `DESIGNATED_ACCOUNT_WRONG_TYPE` dans le `failed[]` d'un rapprochement, refus du groupe de même forme) ; `writeOffVat` d'un solde en reçu ; clé d'audit `vat_transfer`. Rien ne change pour une facture en
     convenu. Le paragraphe de `VAT_PERIOD_FILED` (`api-external.md:507`) nomme les règlements et leurs annulations.
 18. **AC-18 — i18n, quatre locales** (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`) :
     `invoices-settlement-vat-deferred-inconsistent` (dialogue de règlement, de solde : « Le différé de TVA de cette
     facture ne se solde pas (code { $code }) : … corrigez les lignes différées … ») et
-    `reconciliation-failed-vat-deferred-inconsistent` (rapprochement et groupe) ; le premier est le message de la
-    réponse HTTP `409` (S1, S2), le second celui du `failed[]` et du refus du groupe ; `{ $code }` reçoit
-    `details.vatCode` (AC-12). Les dialogues de règlement, de solde et d'annulation de la fiche de facture affichent
-    le message du serveur tel quel (`err.message`, patron de `confirmUnvalidate`, `invoices/[id]/+page.svelte`) :
-    **aucun site frontend neuf**, donc `sitesTotal` de `i18n-keys.test.ts` **inchangé** — vérifié par le test, non
-    supposé ; `VAT_PERIOD_FILED` y a déjà son message serveur (`journal-entries-vat-period-filed`,
-    `reconciliation-failed-vat-period-filed`), relu à l'étape 0.
+    `reconciliation-failed-vat-deferred-inconsistent` (rapprochement et groupe) ; le premier est une clé **serveur**,
+    message de la réponse HTTP `409` (S1, S2) ; `{ $code }` reçoit `details.vatCode` (AC-12). Les dialogues de
+    règlement, de solde et d'annulation de la fiche de facture affichent le message du serveur tel quel
+    (`err.message`, patron de `confirmUnvalidate`, `invoices/[id]/+page.svelte`) : pour S1 et S2, aucun site frontend
+    neuf. ⚠️ **Le `failed[]` et les refus du groupe, eux, ne portent pas de message** (`FailedProposal { error_code,
+    details }`) : ils sont libellés **par le frontend**, `frontend/src/lib/features/reconciliation/
+    failed-proposal-label.ts` (patron `case 'VAT_PERIOD_FILED'`, `:~439-450`, qui lit
+    `reconciliation-failed-vat-period-filed`). Sites frontend neufs dans ce fichier : `case
+    'VAT_DEFERRED_BALANCE_INCONSISTENT'` (clé `reconciliation-failed-vat-deferred-inconsistent`, `{ $code }` lu dans
+    `details.vatCode`) ; pour `CONFIGURATION_REQUIRED` à `details.context === 'vat_transfer'`, une branche avant
+    `vatAccountLabel` — dont les textes disent « ou choisissez « Aucune » comme code TVA », faux pour un transfert où
+    l'utilisateur ne choisit aucun code — avec `reconciliation-failed-vat-transfer-account-payable` (« Le compte de TVA
+    due désigné est absent, archivé ou n'accepte pas d'écriture : un administrateur doit en désigner un dans
+    Administration → Facturation. ») et `reconciliation-failed-vat-transfer-account-recoverable` (son pendant pour
+    l'impôt préalable, servi à 87-2b) ; enfin `case 'DESIGNATED_ACCOUNT_WRONG_TYPE'` (clé
+    `reconciliation-failed-designated-account-wrong-type`, numéro du compte lu dans `details.accounts[0]`), qui n'a
+    aucun libellé de `failed[]` aujourd'hui (repli « Refus non reconnu »). Toutes dans les quatre locales ;
+    `sitesTotal` de `i18n-keys.test.ts` **relevé du nombre de sites ajoutés**, recompté par le test et non supposé.
+    `VAT_PERIOD_FILED` y a déjà ses messages (`journal-entries-vat-period-filed`,
+    `reconciliation-failed-vat-period-filed`), relus à l'étape 0.
 19. **AC-19 — Manuel FR** (`.tex`, sans PDF) : `docs/manual/fr/chapitres/utilisateur/facturation.tex` (règlement, solde,
     annulation d'une facture en contre-prestations reçues : le transfert, son prorata, le dernier règlement, escompte
     et perte, les refus, A-1 à A-3) et `rapports-comptables.tex` (décompte : la TVA d'une année en reçu naît des
@@ -376,8 +440,8 @@ Unitaires (`vat_transfert_tests.rs`) :
 - très petit règlement (impôt arrondi à 0) : aucune part, reste intact ;
 - code sans impôt : part de base au prorata, reste exact au dernier ; `Eteinte` → aucune part sans impôt ;
 - `Eteinte` sans être le dernier → `Entree` ; `regle > du_avant`, `regle ≤ 0` → `Entree` ;
-- incohérences du calcul pur : reste négatif, impôt sans base et base sans impôt au dernier (trois motifs ; le
-  quatrième, `several_deferred_accounts`, est jugé par le dépôt, AC-6, et se teste à l'intégration) ;
+- incohérences du calcul pur : reste négatif, impôt sans base et base sans impôt au dernier (trois motifs ; les deux
+  autres, `several_deferred_accounts` et `wrong_side`, sont jugés par le dépôt, AC-6, et se testent à l'intégration) ;
 - côté `Achat` : même calcul, montants positifs dans le sens du côté (les tests de 87-2b l'étendent) ;
 - `prorata_au_centime` : parité avec la formule d'origine de `write_off_vat_shares`.
 
@@ -403,13 +467,29 @@ montent par la validation de 87-1a) :
   règlement d'une période déposée → refusée ; même règlement en convenu → admis (non-régression) ;
 - incohérence : lignes différées recodées à la main (geste « attributs de ligne ») → `409
   VAT_DEFERRED_BALANCE_INCONSISTENT` en S1, `failed[]` en S3, refus du groupe en S4 ;
-- multi-société (AC-21) ; garde d'invariant (AC-6) par un montage direct.
+- multi-société (AC-21) ; garde d'invariant (AC-6) par un montage direct ;
+- côté : une ligne `tax_deferred` de la facture recodée sur un compte `VatRecoverableDeferred` → `409
+  VAT_DEFERRED_BALANCE_INCONSISTENT`, `reason: wrong_side` ; deux comptes `VatPayableDeferred` pour un code →
+  `several_deferred_accounts` ;
+- compte de TVA due non désigné, archivé, ou retypé, sur une facture en reçu : S1 → `400 CONFIGURATION_REQUIRED` /
+  `DESIGNATED_ACCOUNT_WRONG_TYPE`, rien d'écrit ; S3 → `failed[]` en `200`, `CONFIGURATION_REQUIRED` `details { role:
+  "VatPayable", context: "vat_transfer" }` ou `DESIGNATED_ACCOUNT_WRONG_TYPE` (jamais `DATABASE_ERROR`) ; S4 → refus
+  du groupe `VatAccountNotConfigured` / `VatAccountWrongType`, la requête ne tombe pas ; la même facture en convenu
+  passe sans lire le compte (AC-7) ;
+- compte de TVA due égal à la créance → `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` (`claim: receivable`, `role:
+  vatPayable`) en S1, S3, S4.
 
-API (`crates/kesh-api/tests/…`, patron des tests de règlement existants) : forme du refus neuf (`details`), `failed[]`
-en `200`, audit `vat_transfer` présent en reçu et absent en convenu.
+API (`crates/kesh-api/tests/…`, patron des tests de règlement existants) : forme du refus neuf (`details`, dont
+`invoiceId` et `vatCode`), `failed[]` en `200`, audit `vat_transfer` présent en reçu et absent en convenu ; ligne de
+chaque `GroupRefusal` neuf dans `every_refusal_has_its_code_and_details`.
+
+Frontend (Vitest, test de `failed-proposal-label.ts`) : `VAT_DEFERRED_BALANCE_INCONSISTENT` nomme le code ;
+`CONFIGURATION_REQUIRED` à `context: vat_transfer` rend le texte sans « choisissez « Aucune » » (et, sans `context`,
+le texte de 82-5a inchangé) ; `DESIGNATED_ACCOUNT_WRONG_TYPE` nomme le compte (plus de repli « Refus non reconnu »).
 
 **Mutations prescrites** (chacune doit faire rougir au moins un test, constat au Change Log) :
-- M1 : retirer la borne `R − 0.01` → le test des trois quarts rougit (dernier sans ligne d'impôt) ;
+- M1 : retirer la borne `R − 0.01` → le test des trois quarts rougit (le premier règlement prend tout l'impôt
+  restant, `0.02` ; le dernier trouve un impôt nul et une base non nulle et est refusé, `base_without_tax`) ;
 - M2 : calculer la part sur le **différé initial** et le TTC au lieu du reste → le test chiffré du prorata du reste
   rougit (`0.25` au lieu de `0.24` au second règlement) ;
 - M3 : écrire `tax` au lieu de `tax_deferred` sur la ligne du compte différé → le formulaire double l'impôt (test
@@ -431,10 +511,16 @@ en `200`, audit `vat_transfer` présent en reçu et absent en convenu.
 - [ ] T2 — `kesh-core` : `vat_transfert.rs`, `vat::prorata_au_centime`, traitement « groupe de transfert » dans
   `vat_lines.rs` et `vat_form.rs` (AC-14).
 - [ ] T3 — `kesh-db` : `repositories/vat_transfert.rs` (restes, lignes, point d'entrée `sources_de_transition`),
-  erreur `VatDeferredBalanceInconsistent`, branchement S1, S2, S4 ; `GroupRefusal` neuf.
-- [ ] T4 — `kesh-api` : branchement S3, mappage des erreurs, `FailedProposal`, refus du groupe.
+  orchestration publique `transfert_du_reglement_in_tx` (C-2a-13), accesseur `vat_account_for_transfer` (AC-10, et
+  rétablissement de `GapAccountRole::VatPayable` si 85-1 l'a retiré), erreur `VatDeferredBalanceInconsistent`
+  portant la pièce, branchement S1, S2, S4 ; trois `GroupRefusal` neufs (incohérence, compte de TVA absent, compte
+  de TVA retypé ; les deux derniers partagés avec 87-2b).
+- [ ] T4 — `kesh-api` : branchement S3 (par l'orchestration de `kesh-db`), mappage des erreurs,
+  `vat_transfer_account_failed_proposal` (partagée avec 87-2b), `FailedProposal`, refus du groupe (rangs, `RANGS`,
+  table du test).
 - [ ] T5 — Garde lexicale (AC-16).
-- [ ] T6 — i18n (quatre locales, `sitesTotal`), manuel FR, `docs/api-external.md`, captures.
+- [ ] T6 — i18n (quatre locales ; sites neufs de `failed-proposal-label.ts`, AC-18 ; `sitesTotal` recompté), manuel
+  FR, `docs/api-external.md`, captures.
 - [ ] T7 — Mutations M1-M7 ; gate (backend complet : la story touche des dépôts `kesh-db`, exception du ciblage).
 
 ## Dev Notes
@@ -443,7 +529,7 @@ en `200`, audit `vat_transfer` présent en reçu et absent en convenu.
   `accounting/mod.rs`) ; `kesh-db` (`repositories/vat_transfert.rs` neuf, `invoice_settlements.rs`,
   `invoice_settlements_write.rs`, `grouped_settlements.rs`, `errors.rs`, `repositories/mod.rs`, tests) ; `kesh-api`
   (`routes/reconciliation.rs`, `routes/reconciliation_group.rs`, `errors.rs`) ; `kesh-i18n` (quatre catalogues) ;
-  frontend (message des dialogues, le cas échéant) ; `docs/`. **Plus de cinq modules** : dérogation ci-dessous.
+  frontend (`features/reconciliation/failed-proposal-label.ts` et son test, AC-18) ; `docs/`. **Plus de cinq modules** : dérogation ci-dessous.
 - **Verrous** : le calcul lit les écritures de la facture déjà verrouillée (`invoices … FOR UPDATE` en tête de chaque
   chemin) ; lecture non verrouillante des lignes (une écriture possédée ne change pas de lignes ; seul un recodage
   d'attributs le pourrait, qui verrouille l'écriture — l'instantané de la transaction suffit, comme
@@ -460,8 +546,8 @@ en `200`, audit `vat_transfer` présent en reçu et absent en convenu.
   lignes de transfert sont les seules lignes codées d'une écriture de règlement).
 - **Côté et rôle du compte différé** : en client, les lignes différées sont sur un compte `VatPayableDeferred`
   (côté `Vente`) ; une ligne `tax_deferred` d'une facture client sur un compte `VatRecoverableDeferred` →
-  `VAT_DEFERRED_BALANCE_INCONSISTENT` (`several_deferred_accounts`). 87-2b généralise : le côté de chaque reste se lit
-  au rôle de son compte différé (`VatPayableDeferred` → `Vente`, cible TVA due ; `VatRecoverableDeferred` → `Achat`,
+  `VAT_DEFERRED_BALANCE_INCONSISTENT` (`wrong_side`, C-2a-12). La lecture par (code, côté) est posée ici (AC-6) ;
+  87-2b l'emploie : le côté de chaque reste se lit au rôle de son compte différé (`VatPayableDeferred` → `Vente`, cible TVA due ; `VatRecoverableDeferred` → `Achat`,
   cible impôt préalable), un appel de `calculer_transfert` par côté.
 - **Ce qui ne change pas** : le reste dû (`amount_due`, sur `invoice_settlements`), `paid_at`, `version`, le lettrage
   `document` (lignes de créance seulement — les lignes de transfert sont sur des comptes de TVA), les frais de rappel.
@@ -474,7 +560,7 @@ en `200`, audit `vat_transfer` présent en reçu et absent en convenu.
 ### Dérogation à la règle de splitting
 
 La story touche `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n` et la documentation. Elle est déjà le découpage du
-kickoff (client ici, fournisseur en 87-2b ; serveur seulement, l'écran n'ajoute qu'un message). Le cœur est un module
+kickoff (client ici, fournisseur en 87-2b ; serveur seulement, l'écran n'ajoute que des libellés de refus, AC-18). Le cœur est un module
 pur et un module de dépôt ; les quatre branchements sont mécaniques (même appel, même place). Les découper
 séparerait le calcul de son seul usage de référence. Risque accepté ; si la revue P1 voit la règle se recycler,
 l'orchestrateur sépare « S2 solde » en story propre (proposition, non appliquée).
@@ -489,9 +575,13 @@ l'orchestrateur sépare « S2 solde » en story propre (proposition, non appliqu
   contre-passe ses lignes différées (pas de lignes `tax` sur le compte différé) ; (d) seuls les codes de juridiction
   `CH` sont différés. Si 87-1a pose une base déclarée sur la ligne `tax_deferred` de la vente, la règle de somme de
   l'AC-6 se corrige (la base déclarée d'une ligne qui a sa base dans le groupe ne se retranche pas).
-- **87-2b** : réemploie `vat_transfert::calculer_transfert` (`Cote::Achat`), `lignes_de_transfert`, l'erreur
-  `VatDeferredBalanceInconsistent` et le point d'entrée `sources_de_transition` ; aucun type propre au client dans le
-  module pur.
+- **87-2b** : réemploie `vat_transfert::calculer_transfert` (`Cote::Achat`), `lignes_de_transfert`, la lecture par
+  (code, côté) de `restes_de_la_piece_in_tx`, l'orchestration `transfert_du_reglement_in_tx` (C-2a-13), l'accesseur
+  `vat_account_for_transfer` (`DesignatedRole::VatRecoverable`), l'erreur `VatDeferredBalanceInconsistent` portant
+  la pièce (`supplierInvoiceId`), `vat_transfer_account_failed_proposal`, les `GroupRefusal` `VatAccountNotConfigured`
+  et `VatAccountWrongType`, la clé `reconciliation-failed-vat-transfer-account-recoverable` et le point d'entrée
+  `sources_de_transition` ; aucun type propre au client dans le module pur. 87-2b rend `ClaimSubject::claim()`
+  par rôle (C-2b-8) : sans effet sur le côté client (`VatPayable` → `Receivable`).
 - **87-3a** : remplit `sources_de_transition` (écritures de transition de la pièce et leurs contre-passations) ;
   réemploie `restes_de_la_piece_in_tx` pour proposer la transition reçu → convenu et pour la concordance des comptes
   différés ; une pièce transitionnée convenu → reçu a des restes non vides et se règle donc avec transfert par cette
@@ -537,15 +627,30 @@ l'orchestrateur sépare « S2 solde » en story propre (proposition, non appliqu
 - **C-2a-9** — Le refus `409 VAT_DEFERRED_BALANCE_INCONSISTENT` : refus de certitude (Kesh ne peut pas écrire un
   transfert juste), non un avertissement.
 - **C-2a-10** — Deux modules purs de `kesh-core`, au lieu d'un : `vat_received` (87-1a : mode de l'année, rôles
-  différés, choix du compte différé, validation) et `vat_transfert` (cette fiche : calcul du transfert, restes,
-  incohérences), que 87-2b et 87-3a réemploient sous ce nom. Motif : la fiche 87-1a place le calcul du transfert dans
+  différés, choix du compte différé, validation) et `vat_transfert` (cette fiche : calcul du transfert et ses
+  incohérences), que 87-2b et 87-3a réemploient sous ce nom. Motif : la fiche 87-1a plaçait le calcul du transfert dans
   `vat_received` (AC-1, C-1a-1, Dépendances), les fiches 87-2b et 87-3a nomment `vat_transfert` ; deux fichiers aux
   responsabilités distinctes valent mieux qu'un module de deux objets, et le second peut appeler le premier
-  (`role_differe`, `role_ordinaire`). 87-1a est à réaligner (« À reprendre ailleurs » du rapport de validation).
+  (`role_differe`, `role_ordinaire`). Le module pur `vat_transfert` porte le calcul et ses incohérences ; la lecture
+  des restes au grand livre vit dans le module de dépôt homonyme (`repositories/vat_transfert.rs`, AC-6). 87-1a s'est réalignée depuis (son AC-1 renvoie à `vat_transfert` et à ce
+  choix) ; C-0-5 tient : le calcul du transfert vit dans un seul module pur.
 - **C-2a-11** — Accesseur unique du compte de TVA due ou d'impôt préalable d'un transfert, paramétré par
-  `DesignatedRole` et lu **en verrou partagé** (AC-10), fourni par 87-2a et réemployé par 87-2b et 87-3a ; l'accesseur
+  `DesignatedRole` et lu **en verrou partagé** (AC-10), fourni par 87-2a et réemployé par 87-2b et 87-3a — dans
+  `kesh-db` seulement, à travers l'orchestration de C-2a-13 pour les chemins de `kesh-api` ; l'accesseur
   `vat_payable_account_for_write` que 85-1 supprime n'est pas la source. Alternative écartée : `FOR UPDATE` comme le
   solde (sérialise tous les règlements sur le compte de TVA).
+- **C-2a-12** — Un reste du côté `Achat` sur une **facture client** (recodage manuel d'une ligne différée vers un
+  compte `VatRecoverableDeferred`) est un refus de certitude, motif `wrong_side`, plutôt qu'un transfert vers l'impôt
+  préalable : une vente ne fait pas naître d'impôt préalable. La lecture par (code, côté), posée pour 87-2b
+  (acquisition, C-2b-7), ne fait donc pas de `several_deferred_accounts` un refus entre côtés.
+- **C-2a-13** — **Une fonction publique d'orchestration** (`vat_transfert::transfert_du_reglement_in_tx`) appelée par
+  les quatre chemins : restes, calcul, compte de TVA (mémorisé pour un groupe), garde du compte soldé, lignes, audit.
+  Motifs : `DesignatedRole`, et donc l'accesseur de l'AC-10, sont `pub(in crate::repositories)`, alors que S3 vit dans
+  `kesh-api` ; et quatre copies du même enchaînement seraient la duplication que la règle DRY interdit. Alternative
+  écartée : rendre `DesignatedRole` public (il désigne un champ des réglages, son `match` est interne aux dépôts).
+  Les refus du compte de TVA prennent une forme partagée avec 87-2b (AC-12 : `vat_transfer_account_failed_proposal`,
+  `GroupRefusal::VatAccountNotConfigured`, `GroupRefusal::VatAccountWrongType`, `details.context = "vat_transfer"`),
+  libellée par le frontend sans le remède « choisissez « Aucune » » de 82-5a (AC-18).
 - **Q-2a-1** — **Escompte et perte en reçu** : la conception dit « la même règle vaut pour les soldes ». Tranché : la
   part escomptée ou perdue n'est jamais reçue, sa TVA ne naît pas — le différé s'éteint sans rien déclarer (pas de 235
   en reçu) ; frais bancaires et reste d'arrondi sont réputés reçus (transfert). Le développement suit cette lecture en
@@ -571,3 +676,4 @@ l'orchestrateur sépare « S2 solde » en story propre (proposition, non appliqu
 - 2026-12-10 — Cohérence avec 87-2b (même agent) : `restes_de_la_piece_in_tx(PieceRef)` au lieu d'une fonction propre aux factures client ; lecteurs des lignes de règlement et côté du compte différé aux Dev Notes.
 - 2026-12-10 — Cohérence avec 87-3a (même agent) : solde d'une pièce transitionnée reçu → convenu renvoyé à l'AC-10 de 87-3a.
 - 2026-12-10 — **Validation P1** (passe complète (P1), modèle B). **0 CRITICAL, 0 HIGH, 6 MEDIUM, 9 LOW** avant remédiation ; aucun ne vient d'une remédiation (première passe : tous viennent de la fiche d'origine). MEDIUM remédiés : (1) **AC-10** — l'accesseur `vat_payable_account_for_write`, sur lequel la fiche et 87-2b, 87-3a s'appuyaient, est **supprimé par 85-1** (T4) ; la fonction paramétrée par rôle `vat_account_for_transfer` est fournie ici (C-2a-11), en **verrou partagé** et non `FOR UPDATE` (sérialisation de tous les règlements sur le compte de TVA) ; (2) **C-2a-1 et AC-2** — le motif « faux après annulation » était inexact (le prorata du reste et celui du différé initial sont égaux en arithmétique exacte, ils ne diffèrent qu'à l'arrondi) et la mutation M2 prescrite ne pouvait pas rougir : exemple chiffré `10.00 / 0.74 / 3.33 + 3.33 + 3.34` (`0.25 / 0.24 / 0.25` contre `0.25 / 0.25 / 0.24`), M2 et le test « annulé au milieu » réécrits ; (3) **M1** — le test des « trois tiers » n'exerce pas la borne `R − 0.01` (0,01 chaque fois, sans borne) : remplacé par le cas des trois quarts (`R = 0.02`, part brute `0.02` ramenée à `0.01`) ; (4) **forme « v2 » de `write_off_vat`** : 85-5 a retenu une forme **additive** (C-5-3), non un objet versionné ; T0, AC-11, tests, Dépendances alignés ; (5) **nom du module** : 87-1a loge le calcul du transfert dans `vat_received`, 87-2b et 87-3a nomment `vat_transfert` — C-2a-10 tranche (deux modules), 87-1a à réaligner ; (6) **AC-12 et AC-18** — le message `{ $code }` ne pouvait pas être construit (le mappage de `errors.rs` n'a pas accès à la base) : `details.vatCode` ajouté. LOW remédiés : citations périmées (`vat_lines.rs:299 → :438`, `:469 → :608`, création du groupe `:868 → :869`) ; test du formulaire par la fonction pure tant que `ConsiderationNotServed` n'est pas levé (C-0-10) ; définition du « groupe de transfert » étendue au groupe d'extinction (ligne `tax_deferred` à base déclarée) ; angle mort **A-5** (cumul d'arrondis au dernier règlement, fenêtre du formulaire pour l'ancien taux) ; actions d'audit de S3 nommées (`reconciliation.accepted`, `invoice.paid` / `invoice.partially_settled`) ; « quatre motifs » du calcul pur ramenés à trois (le quatrième est jugé par le dépôt) ; AC-18 (aucun site frontend neuf, `sitesTotal` inchangé, vérifié) ; AC-21 (test `NotFound` sur facture d'une autre société) ; rejeu sur interblocage de S4 vérifié (par `accept_batch`). Statut laissé `drafted` (MEDIUM rendus : une seconde passe, autre modèle, est requise). Le prompt de la passe est versionné : `87-2a-validation-prompt-p1.md`.
+- 2026-12-10 — **Validation P2** (passe ciblée (P2), modèle A, lentille : la remédiation de la P1, `516d645de`, et les reprises croisées). **0 CRITICAL, 0 HIGH, 5 MEDIUM, 7 LOW** avant remédiation ; **trois MEDIUM viennent de la remédiation de la P1** (recyclage : M-1, M-3, M-4), deux de la fiche d'origine, révélés par les reprises de 87-2b P1 (M-2, M-5). MEDIUM remédiés : (M-1) **visibilité** — `DesignatedRole` est `pub(in crate::repositories)` ; S3 vit dans `kesh-api` et ne pouvait pas appeler `vat_account_for_transfer(…, DesignatedRole)` : orchestration publique unique `vat_transfert::transfert_du_reglement_in_tx` appelée par les quatre chemins (AC-10, AC-11, C-2a-13, T3, T4) ; (M-2) **refus du compte de TVA en S3 et S4** — `accept_one_invoice` n'a aucun bras pour `ConfigurationRequired` ni `DesignatedAccountsWrongType` (repli `DATABASE_ERROR`, `reconciliation.rs:~3371-3377`, `:~2690` ; vérifié : pas de traduction en `BANK_ACCOUNT_NOT_CONFIGURED` côté client, ce défaut est fournisseur, `:~3892`), et une `DbError` dans `settle_client_inner` annulerait toute la requête : `vat_transfer_account_failed_proposal` et deux `GroupRefusal` partagés avec 87-2b (`VatAccountNotConfigured`, `VatAccountWrongType`), `details.context = "vat_transfer"` (AC-12, tests) ; (M-3) **AC-18** — la P1 affirmait « aucun site frontend neuf, `sitesTotal` inchangé, vérifié » : faux, le `failed[]` et les refus du groupe sont libellés par `failed-proposal-label.ts` (`reconciliation-failed-vat-period-filed`, `:~444`) ; les libellés existants de `CONFIGURATION_REQUIRED` (82-5a) proposent « choisissez « Aucune » comme code TVA », faux ici ; sites neufs prescrits, `sitesTotal` relevé et recompté, tests Vitest ; (M-4) **`GapAccountRole::VatPayable`** — 85-1 (AC-7) retire la variante, ses bras et sa clé serveur s'il n'en reste aucun constructeur ; l'AC-10 ne disait que « à vérifier » : la story la rétablit si elle a disparu (variante, mappeurs, quatre locales, test) ; (M-5) **reprises de 87-2b P1** — restes lus par **(code, côté)** (côté au rôle du compte différé), `several_deferred_accounts` limité à un même côté, motif neuf `wrong_side` pour un reste `Achat` sur une facture client (C-2a-12), `DbError::VatDeferredBalanceInconsistent` portant la pièce (`invoiceId` ou `supplierInvoiceId`) ; Dev Notes alignées. LOW remédiés : M1 décrit par son vrai symptôme (refus `base_without_tax` au dernier règlement) ; « arrondit à zéro » étendu à la borne (AC-2) ; ordre des refus avec l'exercice (AC-12) ; branche « généralise » remplacée par « fonction neuve à côté » si l'ancien accesseur existe encore (AC-10) ; AC-7 nuancé par la lecture d'audit de `sources_de_transition` (reprise 87-3a) ; C-2a-10 (restes au dépôt, 87-1a déjà réalignée, C-0-5 tenu) ; `ClaimSubject` par rôle (C-2b-8) sans effet côté client, écrit à l'AC-10 et aux Dépendances. Vérifiés justes : exemple chiffré du prorata du reste (`0.25 / 0.24 / 0.25` contre `0.25 / 0.25 / 0.24`, arrondi demi loin de zéro, `money.rs:66`), cas des trois quarts (`0.015` → `0.02`, ramené à `0.01`), verrou partagé de la validation (`company_invoice_settings.rs`, `LOCK IN SHARE MODE`), forme additive de `write_off_vat` (85-5, C-5-3), `details.vatCode`, citations `vat_lines.rs:438`, `:608`, `grouped_settlements.rs:869`, `reconciliation.rs:3654`, `:3674`. Taux en « 8,1 % » et règle d'interface : conformes (aucun formulaire ni dialogue neuf). Signal de splitting déclaré : recyclage sur l'AC-10 (accesseur) et l'AC-18, sévérité en baisse (6 → 5 MEDIUM) ; aucun découpage appliqué. Statut laissé `drafted` (MEDIUM rendus : une passe de plus est requise). Prompt versionné : `87-2a-validation-prompt-p2.md`.
