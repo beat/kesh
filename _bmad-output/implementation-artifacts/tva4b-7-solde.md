@@ -82,7 +82,7 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
    avant dette de test, (3) coût estimé le plus bas, (4) numéro d'issue le plus ancien. Retenir **les deux premiers**
    (au plus). Les autres restent tracés. Si une liste d'« issues peu coûteuses » a été transmise, **elle ne se mêle
    pas à ce classement** (C-7-2) : son premier éligible, classé par les mêmes quatre critères parmi les seules issues de
-   la liste, prend l'une des deux places ; l'autre va au premier du classement ci-dessus, hors liste.
+   la liste, prend l'une des deux places ; l'autre va au premier du classement ci-dessus, hors liste. Si la liste est absente ou si aucune de ses issues n'est éligible, les deux places vont au classement ci-dessus (C-7-2).
 4. **Contrôle du plafond** : le Change Log écrit, pour chaque entrée retenue, (a) sa ligne du relevé, (b) le critère
    d'éligibilité qu'elle satisfait (i à v), (c) son rang dans le classement, (d) le test qui rougit sans le correctif
    (« un patch vient avec son test »), (e) la mutation qui le prouve ; et la ligne **« retenues : N ≤ 2 »**. Un
@@ -136,11 +136,11 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
    **Décisions du mainteneur du 2026-12-10** (registre C-0-17, C-0-18), appliquées à la relecture : (1) **les taux
    s'écrivent « 8,1 % » en français** (virgule décimale) dans les chapitres relus ; relevé à T4 par
    `grep -nE "[0-9]\.[0-9]+~?\\?%" docs/manual/fr/chapitres/utilisateur/{rapports-comptables,reconciliation-bancaire,ecritures-comptables,plan-comptable}.tex`
-   — au 2026-12-10 : `ecritures-comptables.tex:101` (« 8.1\% »), `rapports-comptables.tex:847` (« 7.7\%, 3.7\% et
-   2.5\% ») — et corrigé aux sites relus ; ce qui reste hors de ces chapitres se trace au Change Log ; (2) **le manuel
+   — au 2026-12-10 : `ecritures-comptables.tex:101` (« 8.1\% »), `rapports-comptables.tex:535` (« 8.1\%, 3.8\%, 2.6\% »), `rapports-comptables.tex:847` (« 7.7\%, 3.7\% et
+   2.5\% ») — et corrigé aux sites relus ; ce qui reste hors de ces chapitres se trace au Change Log (au 2026-12-10 : `carnet-d-adresses.tex:94`, « 8.1\% », non relu ici) ; (2) **le manuel
    décrit chaque écran de l'epic dans son conteneur réel** : panneau de la page (formulaire de quatre champs ou plus),
    dialogue (simple confirmation, création rapide réduite aux champs indispensables), page entière (fiche à historique),
-   tel que tva4b-5 et tva4b-6 l'ont livré — jamais une « fenêtre » là où l'écran a un panneau.
+   tel que les fiches tva4b-5 et tva4b-6 le prévoient (C-0-18) — jamais une « fenêtre » là où l'écran a un panneau.
 
    **Une seule voix** : mêmes noms d'écrans et de boutons que l'interface (lus dans les catalogues fr-CH, jamais
    retapés de mémoire), mêmes codes de refus que `errors.rs`, mêmes montants et mêmes délais que le **code de
@@ -212,8 +212,8 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
    **Phrases rendues fausses par l'epic** (C-7-11), relevées au 2026-12-10 : `:2678` (« `amountDue` (toujours `null`
    dans cette release) », récrite par tva4b-3 AC-20 : contrôle seulement), `:2861` (« le delta n'est pas
    comptabilisé ») et `:2972-2973` (« la comptabilisation et le paiement de la différence … ne sont pas faits par
-   Kesh »), ces deux dernières ont tva4b-1 pour propriétaire désigné (reprise croisée) : cette story les récrit si elles
-   subsistent après la fusion, sans doubler un texte déjà écrit. Les trois termes qui doivent s'accorder dans les deux documents : *proposition*, *comptabiliser*, *payé*.
+   Kesh »), `:2861` a tva4b-1 pour propriétaire désigné, `:2972-2973` a tva4b-1 pour sa partie comptabilisation et tva4b-4 pour sa partie paiement (reprises croisées) : cette story les récrit si elles
+   subsistent après la fusion, sans doubler un texte déjà écrit ; le `:2678` est celui dont tva4b-3 est propriétaire (sa l. 313) : si la phrase subsiste après la fusion, cette story la récrit aussi. Les trois termes qui doivent s'accorder dans les deux documents : *proposition*, *comptabiliser*, *payé*.
    Écarts listés au Change Log.
 10. **Garde de cohérence manuel ↔ catalogue** : si la garde `crates/kesh-api/tests/textes_coherents.rs` (G19 : URL au
     tag de la release) ou une autre garde de textes couvre les chapitres touchés, elle reste verte ; toute phrase du
@@ -438,7 +438,7 @@ dans `docs/` ; aucun découpage ne s'impose. Une entrée qui porterait la story 
   un intégrateur). Réversible.
 - **C-7-11** — *(Validation P1.)* **Phrases que l'epic rend fausses** : `rapports-comptables.tex:677` et `:697`,
   `docs/api-external.md:2861` et `:2972-2973` disent que Kesh ne comptabilise pas le delta ni la différence de la
-  concordance ; tva4b-1 en est le propriétaire désigné (reprise croisée), cette story le filet : elle les corrige si
+  concordance ; tva4b-1 en est le propriétaire désigné (reprise croisée ; pour `:2972-2973`, sa partie comptabilisation, tva4b-4 sa partie paiement), cette story le filet : elle les corrige si
   elles subsistent, après un relevé refait au code (AC-7, AC-9) ; inventaire des non-résolus, non énumération de ce qui marche. Réversible.
 - **C-7-12** — *(Validation P1.)* **`securite.tex:113`** (rôles et audit des décomptes déposés) : tva4b-1 et tva4b-3 en sont
   les propriétaires désignés (reprise croisée) ; cette story, filet, y écrit les cinq routes et les cinq actions d'audit
@@ -516,3 +516,18 @@ dans `docs/` ; aucun découpage ne s'impose. Une entrée qui porterait la story 
   filet du § 10, tête des notes) vérifiées appliquées ou appliquées ici. Splitting : aucun signal (recyclage de
   rédaction, sévérité 8 MEDIUM puis 4 MEDIUM). Statut laissé à `drafted` (MEDIUM remédiés : une passe de plus requise).
   Rapport : `kesh-gate-logs/epic-tva/epic-84b/tva4b-7-validate-p2.md`.
+- 2026-12-10 — **Validation P3** (passe ciblée (P3), modèle C, lentille : la remédiation de la P2) : 0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 3 LOW avant remédiation. MEDIUM : (M1) le relevé des taux de l'AC-7 omettait `rapports-comptables.tex:535`
+  (« 8.1\%, 3.8\%, 2.6\% », relevé par la grep que la fiche prescrit) — **recyclé de la remédiation P2 (M3)** : site
+  ajouté au relevé ; `carnet-d-adresses.tex:94` (« 8.1\% », hors des quatre chapitres) tracé à l'AC-7. LOW : (L1) le
+  `:2678` récrit par tva4b-3 (sa l. 313) n'était couvert par aucun filet — ajouté à l'AC-9 ; (L2) l'AC-3 ne reprenait pas
+  le repli de C-7-2 (liste absente ou sans éligible : les deux places au classement) — ajouté ; (L3) l'AC-7 disait
+  « tel que tva4b-5 et tva4b-6 l'ont livré » pour des fiches non développées — « le prévoient (C-0-18) ». Reprise croisée
+  nouvelle appliquée (`api-external.md:2972-2973` : partie paiement à tva4b-4, partie comptabilisation à tva4b-1) à
+  l'AC-9 et à C-7-11. Contrôles : compteur `C-7-<k> — Entrée retenue` = 0 ; `:677`, `:697`, `:2678`, `:2861`, `:2972-2973`,
+  `securite.tex:113`, `ecritures-comptables.tex:101`, `rapports-comptables.tex:535`/`:847` relus par `sed` ; ancres
+  `C-0-11`, `C-0-13`, `C-0-17`, `C-0-18`, `C-1-13`, `C-3-13`, `C-4-10`, `C-4-11` et codes de l'AC-9 retrouvés dans les
+  fiches sœurs. Axes non exercés : compilation et tests (interdits) ; gardes `textes_coherents.rs` et catalogues
+  (non relus ici) ; § 10 de `docs/api-external.md` (table non relue) ; étiquettes `sec:` des chapitres (non relues).
+  Splitting : aucun signal (un MEDIUM recyclé, sur un relevé). Statut laissé à `drafted` (MEDIUM remédié : une passe de
+  plus requise). Rapport : `kesh-gate-logs/epic-tva/epic-84b/tva4b-7-validate-p3.md`.
