@@ -138,17 +138,19 @@ lecteurs du pied suivent dans 88-3a2).
    **total** du code, lignes des deux types) ; aucune part `gross` < 0 ni > `brut_gross(code)`. **Écart d'un code à son
    attendu base × taux** (le symétrique de 85-3 AC-4 pour la part `gross`, pour que la validation de 88-3a2 ne fasse pas
    naître `VAT_AMOUNT_DEVIATION` sur un pied juste) : en `per_rate`, `|tva_gross(code) − line_vat_amount(brut_gross(code)
-   − tva_gross(code), taux)|` est **au plus 0,02**, borne prouvée : soit `X = brut_gross(code) × taux ÷ (100 + taux)` ;
+   − tva_gross(code), taux)|` est **au plus la borne `0,015 × (1 + taux ÷ 100) + 0,005`**, prouvée pour tout taux `≥ 0` : soit `X = brut_gross(code) × taux ÷ (100 + taux)` ;
    la part tronquée ou relevée d'un centime est à moins de 0,01 de la part exacte, celle-ci à au plus 0,005 de `X` (la
    TVA du sous-groupe est arrondie), donc `|tva_gross(code) − X| < 0,015` ; l'attendu vaut `round(X + (X − tva_gross(code))
-   × taux ÷ 100)` (la base est `brut_gross − tva_gross`), d'où un écart `< 0,015 × (1 + taux ÷ 100) + 0,005`, soit moins
-   de 0,025 pour un taux d'au plus 30 % (0,0215 à 10 %), et, sur la grille du centime, 0,02 au plus (la borne de 0,01 de 85-3 AC-4 pour
-   la part `net`, qui n'a pas le facteur `1 + taux ÷ 100`, ne se transpose pas). **La propriété testée est `≤ 0,01` sur le
-   générateur de 85-3** (relevé hors dépôt de la validation P1 de 88-3a1 : 300 000 tirages de deux à douze codes, montants
-   au centime et à quatre décimales, taux 2,6 %, 3,8 %, 8,1 % et 10 % : écart maximal 0,01), **et le test rend rouge au
-   delà de 0,02** ; un écart de 0,02 qui apparaîtrait au développement n'est pas un défaut de la branche : il s'écrit au
-   Dev Agent Record et à 88-3a2, dont la validation lit cette tolérance (`VAT_AMOUNT_DEVIATION` n'est qu'un avertissement,
-   et sa tolérance est celle de 88-3a2) ; en
+   × taux ÷ 100)` (la base est `brut_gross − tva_gross`), d'où un écart `< 0,015 × (1 + taux ÷ 100) + 0,005` : soit `0,0215` à 10 %, `0,0245` à 30 %, et, sur la grille du
+   centime, **0,02 au plus pour un taux d'au plus 30 %** ; au-delà de 33,3 % la formule dépasse 0,025, et c'est elle, non
+   0,02, que la fiche donne pour borne. La borne de 0,01 de 85-3 AC-4 pour la part `net`, qui n'a pas le facteur
+   `1 + taux ÷ 100`, ne se transpose pas. **La propriété testée est « écart ≤ la formule » sur le générateur de 85-3**
+   (la formule, non un chiffre arrondi). Le relevé hors dépôt de la validation P1 de 88-3a1 (300 000 tirages de deux à
+   douze codes, montants au centime et à quatre décimales, taux 2,6 %, 3,8 %, 8,1 % et 10 % : écart maximal 0,01) est une
+   **observation** : il s'écrit au Dev Agent Record, il n'est pas l'assertion, et un relevé n'est pas une preuve. Un écart
+   de 0,02 apparu au développement, pour un taux d'au plus 30 %, est dans la borne : il ne fait pas rougir le test, il
+   s'écrit au Dev Agent Record et à 88-3a2, dont la tolérance est celle de son C-3a2-5 (`VAT_AMOUNT_DEVIATION` n'est qu'un
+   avertissement) ; un écart au-delà de la formule fait rougir le test. En
    `per_line`, chaque ligne vérifie la borne de `vat.rs:56-68`, la somme d'un code peut s'en écarter davantage (motif des
    bases par ligne de 88-3a2 AC-1).
 
@@ -174,7 +176,7 @@ lecteurs du pied suivent dans 88-3a2).
   de 0.05 TTC à 10 %** (la part négative d'AC-5) et un cas `per_line` à deux lignes d'un même code dont `vat_from_gross`
   de la somme diffère de la somme des `vat_from_gross`.
 - Propriétés : `net + tva = brut` par taux et au total ; Σ `par_code.tva` = `tva` du taux ; pièce sans `gross` = pied
-  de 85-3 (aucun appel de la branche) ; écart d'un code `gross` à son attendu base × taux en `per_rate` (AC-5 : `≤ 0,01` sur le générateur, rouge au delà de 0,02) ; part
+  de 85-3 (aucun appel de la branche) ; écart d'un code `gross` à son attendu base × taux en `per_rate` (AC-5 : écart ≤ la formule de AC-5 sur le générateur, rouge au-delà ; le 0,01 relevé n'est qu'une observation) ; part
   `gross` d'un code lue par `pied_des_lignes_ttc` égale à celle que porte le pied fusionné, pour un code sans ligne
   `net` (C-3a1-2).
 - **Mutations** (chacune doit rougir un test nommé au Dev Agent Record) : (M1) ajouter la TVA à une ligne `gross` au
@@ -348,3 +350,18 @@ Aucune note propre : le calcul n'est pas atteignable avant 88-3a2, dont les note
   reste `≤ 0,01` sur le générateur et rougit au delà de 0,02 (MEDIUM, né de la remédiation de P1) ; AC-6 — un vecteur
   mixte est un vecteur `gross` pour le chargeur Vitest de 85-4b (LOW) ; AC-1 — le test réécrit de 85-3 AC-5 garde la
   vérification de la transmission de la règle (LOW). Statut `drafted` (MEDIUM rendu : passe suivante requise).
+- 2026-12-10 — Validation P3 : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 1 LOW avant remédiation ; passe ciblée (P3), modèle C, sur la
+  remédiation de la P2 (commit `967b6d43d` : AC-5, AC-6). Vérifié contre `vat.rs:40`, `:56-68`, `:60` (borne du centime
+  « pour tout taux `≤ 100` »), `:65` (avertissement `VAT_AMOUNT_DEVIATION`), `:83-84`, `vat_lines.rs:412`, et la fiche 85-3
+  de la branche de l'Epic 85 (AC-4 : `per_rate`, net, `≤ 0,01` ; AC-5 : refus `gross` fixé, transmission de la règle
+  testée ; AC-14 : vecteurs `gross` et mixtes) ; `grep -rnF TypeNonServi crates/` vide sur la branche. Reprises de
+  `reprises-croisees.md` qui concernent cette fiche : appliquées (signature `pied_des_lignes_ttc(lignes, regle)`,
+  sous-groupes arrondis chacun, `repartir_au_plus_fort_reste`, aucune migration). Remédié : AC-5 — la borne `0,02` que la P2
+  donnait pour tout taux est fausse au-delà de 33,3 % (la formule `0,015 × (1 + taux ÷ 100) + 0,005` atteint 0,025) ; la
+  fiche prouve la formule, et 0,02 pour un taux d'au plus 30 % (MEDIUM, né de la remédiation de P2) ; AC-5 et AC-6 — la
+  propriété « ≤ 0,01, rouge au-delà de 0,02 » se contredisait : l'assertion est « écart ≤ la formule », le 0,01 du relevé
+  n'est qu'une observation (MEDIUM, né de la remédiation de P2). LOW non remédié : notation décimale mêlée (`0.05`,
+  `108.10` dans les exemples, `0,015` en prose) — convention de la fiche, sans effet sur le calcul. Reste à reprendre
+  ailleurs : la tolérance de 88-3a2 doit être la formule, non `0,02` (P2, reconduit) ; AC-5 renvoie désormais cette
+  tolérance à C-3a2-5 de 88-3a2 (note de l'orchestrateur, LOW remédié). Statut `drafted` (MEDIUM rendus :
+  passe suivante requise).
