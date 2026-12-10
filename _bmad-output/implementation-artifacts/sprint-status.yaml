@@ -1665,9 +1665,11 @@ development_status:
   86-4-documents-tdfn: split  # C-0-17 : en 86-4a et 86-4b
   86-4a-documents-tdfn-serveur: backlog  # dépend de l Epic 85
   86-4b-documents-tdfn-ecran: backlog
-  86-5a-formulaire-tdfn-serveur: backlog
+  86-5a-formulaire-tdfn-serveur: split  # C-0-18 : en 86-5a1 et 86-5a2
+  86-5a1-formulaire-xml-tdfn-serveur: backlog
+  86-5a2-depot-tdfn-serveur: backlog
   86-5b-formulaire-tdfn-ecran: backlog
-  86-6-taux-forfaitaires: backlog
+  86-6-taux-forfaitaires: moved  # C-0-18 : vers un epic de suite (taux forfaitaires)
   86-7-ecriture-decompte-tdfn: moved  # C-0-16 : vers l epic « Comptabiliser et payer » (epic/tva-4b-comptabiliser)
   86-8-transitions-methode: moved  # C-0-17 : proposée à l Epic 87 (transitions)
   86-9-solde: backlog

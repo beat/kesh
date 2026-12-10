@@ -107,6 +107,25 @@ en attendant celle du mainteneur.
   86-2, 86-3, 86-4a, 86-4b, 86-5a, 86-5b, 86-6, 86-9 (dix). Alternative écartée : dépasser dix stories (borne du
   kickoff).
 
+- **C-0-18** (orchestrateur, application de C-0-15 après la validation P2 ciblée de 86-5a, un défaut recyclé) —
+  **86-5a se découpe** en 86-5a1 (calcul du formulaire TDFN, concordance de période, XML, instantané et sa conversion :
+  le XML d'un brouillon se tire de l'instantané) et 86-5a2 (dépôts, brouillon périmé, rectificatif, concordance
+  annuelle, gel du taux net `VAT_NET_RATE_FROZEN`). Pour tenir la borne, **86-6 (taux forfaitaires) sort de l'epic**
+  vers un epic de suite (« Taux forfaitaires », proposé au mainteneur ; il peut recevoir aussi ex-86-8 si l'Epic 87 ne
+  la prend pas) : sa fiche reste sur la branche au statut `moved`. Le taux forfaitaire reste donc non servi au
+  formulaire (`method_not_served`) à la sortie de l'Epic 86 ; tout le reste de l'epic l'écrit générique (méthode lue
+  du réglage, variante passée en paramètre) pour qu'il s'y branche sans reprise. Motif du choix de 86-6 plutôt qu'une
+  autre : elle ne sert que les associations (`org_type`), et elle est la seule story sans laquelle la TDFN reste
+  entière. **Fin de la cascade** : la borne est atteinte ; un signal de découpage ultérieur se déclare au Project Lead
+  et ne fait plus sortir de story — la fiche concernée sépare alors strictement ses deux temps, chacun avec sa revue
+  de code complète.
+- **C-0-19** (orchestrateur, écart entre 86-5a Q-5a-7 et 86-5b C-5b-9) — Les avertissements des **parts** (10 %,
+  caducité) ont une seule source : la route `GET /api/v1/vat-activities/shares` (86-3). Le formulaire ne les recopie
+  pas ; l'écran du formulaire (86-5b) les lit par cette route. `VAT_NET_RATE_MISSING` reste au formulaire (bloquant).
+- **C-0-20** (orchestrateur) — Les fiches de 86-1a, 86-1b, 86-4a, 86-4b, nées d'un découpage, reprennent une passe
+  **complète** (P1) : ce sont des fiches neuves au sens de la boucle ; leur historique avant découpage reste à leur
+  Change Log.
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Les **codes d'activité** au formulaire et sur la facture : le taux légal affiché vient de la

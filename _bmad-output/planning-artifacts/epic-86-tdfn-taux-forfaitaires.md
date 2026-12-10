@@ -17,7 +17,7 @@ foi pour le développement.
 ⚠️ **des changements de contrat de l'API** (§ *Contrat de l'API* ci-dessous). L'epic sort après les Epics 81 à 85, ou
 avec eux.
 
-**Taille** : epic de **fonctionnalité nouvelle** (deux méthodes de décompte), **dix stories, solde compris** (après C-0-16 et C-0-17 : 86-1 et 86-4 découpées, 86-7 et 86-8 sorties) — au-delà
+**Taille** : epic de **fonctionnalité nouvelle** (deux méthodes de décompte), **dix stories, solde compris** (après C-0-16 à C-0-18 : 86-1, 86-4 et 86-5a découpées, 86-6, 86-7 et 86-8 sorties) — au-delà
 des six de la règle des epics de correction, comme le permet le § *Travailler à plusieurs développeurs* à condition de
 le dire au kickoff ; dans la borne de dix fixée pour la TVA. Le découpage serveur, puis écran, est fait au kickoff.
 
@@ -114,7 +114,7 @@ la saisie), `VAT_NET_RATE_METHOD_MISMATCH` (taux net d'une autre méthode que ce
 
 **Constantes de droit** (`kesh_vat::droit`, 86-1a ; registre `CONSTANTES_A_CONFIRMER`) : `SEUIL_PART_ACTIVITE_PCT`
 (10, art. 86 al. 1 OTVA, état 2025), `PERIODES_AVANT_CADUCITE` (3, art. 86 al. 4 OTVA), et les constantes de chaque
-story qui en ajoute (chiffres TDFN depuis 2025 — 86-5a ; périodicités du taux forfaitaire — 86-6 ; période et chiffre
+story qui en ajoute (chiffres TDFN depuis 2025 — 86-5a1 ; périodicités du taux forfaitaire — ex-86-6 ; période et chiffre
 des corrections de transition — ex-86-8, Epic 87).
 
 ## Stories
@@ -127,12 +127,15 @@ des corrections de transition — ex-86-8, Epic 87).
 | 86-3 — Saisie en TDFN et parts des activités | proposition d'un code d'activité à la saisie (code du compte, équivalence de méthode) ; contrôles de la ligne d'activité (TVA comprise, sans ligne de TVA ; acquisitions et corrections en rôle `base`) ; `VAT_NET_RATE_MISSING` averti ; parts des activités et avertissements des 10 % et de la caducité (route `…/shares`, affichage à l'écran des activités et au formulaire d'écriture) ; recodage (82-3) en TDFN par l'équivalence | — | non | 86-1a, 86-1b, 86-2 |
 | 86-4a — Documents en TDFN, côté serveur | facture client comptabilisée TVA comprise contre le code d'activité, sans ligne de TVA ; avoirs et soldes de même (forme de la vente) ; facture fournisseur sans impôt préalable ; articles proposant le code d'activité ; inventaire clos des chemins qui écrivent un document | — | non | 86-1a, **Epic 85** (5.2 à 5.5) |
 | 86-4b — Documents en TDFN, l'écran | taux légal affiché, avis de la méthode aux formulaires de facture, d'avoir, de solde et de facture fournisseur ; i18n ; manuel ; captures ; E2E | — | non | 86-4a, 86-2 |
-| 86-5a — Formulaire, XML et dépôt TDFN, côté serveur | calcul `kesh-core` par activité (chiffre 200 TVA comprise, chiffres par activité × taux net, acquisitions, 415, 500/510) ; formulaire servi en TDFN (refus `method_not_served` levé pour `net_tax_rate`) ; concordance et concordance annuelle en TDFN ; `simpleTaxRateMethod` (variante `NetTaxRate`) à la route `…/xml` ; dépôt et rectificatif en TDFN (instantané) ; `409 VAT_NET_RATE_FROZEN` | — | non | 86-1a, 86-3, Epic 83, Epic 84 |
-| 86-5b — Formulaire TDFN, l'écran | écran du formulaire par activité, détail des lignes comptées, PDF et CSV, avertissements (taux manquant, parts) ; dépôt depuis l'écran (Epic 84) sans changement ; manuel ; captures ; E2E | — | non | 86-5a |
-| 86-6 — Taux forfaitaires | variante `FlatTaxRate` au formulaire et au XML ; codes valides en taux forfaitaire ; **une seule source** des périodicités du taux forfaitaire (aujourd'hui trois énoncés divergents) dans `kesh_vat::droit` ; limite écrite des collectivités publiques et fondations (`org_type`), issue ouverte ; écran et manuel | refs (issue de la limite, ouverte par la story) | non | 86-5a, 86-5b |
+| 86-5a1 — Formulaire et XML TDFN, côté serveur | calcul `kesh-core` par activité (chiffre 200 TVA comprise, chiffres par activité × taux net, acquisitions, 415, 500/510) ; formulaire servi en TDFN (refus `method_not_served` levé pour `net_tax_rate`) ; concordance de période ; `simpleTaxRateMethod` (variante `NetTaxRate`) à la route `…/xml` ; instantané TDFN et sa conversion | — | non | 86-1a, 86-3, Epic 83, Epic 84 |
+| 86-5a2 — Dépôt TDFN, côté serveur | dépôt, brouillon périmé, rectificatif et concordance annuelle de l'Epic 84 en TDFN ; `409 VAT_NET_RATE_FROZEN` | — | non | 86-5a1, Epic 84 |
+| 86-5b — Formulaire TDFN, l'écran | écran du formulaire par activité, détail des lignes comptées, PDF et CSV, avertissements (taux manquant, parts) ; dépôt depuis l'écran (Epic 84) sans changement ; manuel ; captures ; E2E | — | non | 86-5a1, 86-5a2, 86-3 |
 | 86-9 — Solde | dette des stories de l'epic (plafond ci-dessous) ; manuel et `docs/api-external.md` relus d'un tenant ; notes de version assemblées | — | non | toutes |
 
 **Hors de l'epic** :
+- **Les taux forfaitaires** (ex-86-6, associations) : sortis vers un epic de suite par C-0-18 ; le formulaire d'une
+  année au taux forfaitaire reste non servi (`method_not_served`) à la sortie de l'Epic 86, et le reste de l'epic
+  est écrit pour que la méthode s'y branche sans reprise. Sa fiche reste sur la branche, statut `moved`.
 - **Les transitions de méthode** (ex-86-8, conception § 2.3, art. 79 et 81 OTVA) : sorties vers l'Epic 87, qui porte
   la transition convenu ↔ reçu (C-0-17) ; sa fiche reste sur la branche, statut `moved`.
 - **L'écriture de décompte en TDFN et en taux forfaitaire** (ex-86-7, conception 6.3) : sortie vers l'epic
@@ -144,11 +147,11 @@ des corrections de transition — ex-86-8, Epic 87).
 - **Le changement de taux net en cours d'année** (art. 81 al. 2 OTVA) : le taux est annuel (`vat_net_rates.year`,
   conception § 1.4). Limite écrite au manuel ; issue ouverte par 86-1a (« on trace toujours »).
 - **Les collectivités publiques et les fondations** au taux forfaitaire (non modélisées par `org_type`) : limite
-  écrite, issue ouverte par 86-6.
+  écrite, issue ouverte par la fiche ex-86-6 (epic de suite).
 - **Les stocks au changement de méthode** (`droit-tva.md` § 11.7) : à confirmer ; la fiche ex-86-8 l'écrit comme limite.
 
-**Ordre de développement** : 86-1a, 86-1b, 86-2, 86-3, puis 86-5a et 86-4a (86-4a et 86-4b après la fin de l'Epic 85), 86-5b,
-86-6, 86-9. Les fiches se
+**Ordre de développement** : 86-1a, 86-1b, 86-2, 86-3, puis 86-5a1, 86-5a2, 86-4a et 86-4b (après la fin de
+l'Epic 85), 86-5b, 86-9. Les fiches se
 valident en parallèle ; le développement va l'un après l'autre (un seul travail lourd sur la station).
 
 ## Contrat de l'API
@@ -156,9 +159,9 @@ valident en parallèle ; le développement va l'un après l'autre (un seul trava
 | Changement | Nature |
 |---|---|
 | Routes neuves `/api/v1/vat-activities…` (activités, taux nets, parts) ; `activityId` facultatif sur `vat-codes`  | ajouts |
-| ⚠️ `GET …/vat-periods/:year/:period/form`, `…/concordance`, `…/xml`, la concordance annuelle et `vat-returns` servent une année en TDFN (86-5a) puis en taux forfaitaire (86-6) : `200` au lieu de `409 VAT_FORM_UNAVAILABLE` (`method_not_served`) ; la réponse du formulaire porte la méthode et les chiffres par activité. Le motif `method_not_served` reste dans la liste close, sans plus être rendu pour ces méthodes | `b` |
+| ⚠️ `GET …/vat-periods/:year/:period/form`, `…/concordance`, `…/xml`, la concordance annuelle et `vat-returns` servent une année en TDFN (86-5a1, 86-5a2) : `200` au lieu de `409 VAT_FORM_UNAVAILABLE` (`method_not_served`) ; la réponse du formulaire porte la méthode et les chiffres par activité. Le motif `method_not_served` reste rendu pour le taux forfaitaire (ex-86-6, epic de suite) | `b` |
 | ⚠️ Une facture, un avoir, un solde ou une facture fournisseur daté d'une année en TDFN ou en taux forfaitaire s'écrit TVA comprise, sans ligne de TVA (86-4a) | `b` |
-| ⚠️ `409 VAT_NET_RATE_FROZEN` : un taux net qui couvre une ligne comptée par un décompte déposé ne se modifie plus | `b` |
+| ⚠️ `409 VAT_NET_RATE_FROZEN` (86-5a2) : un taux net qui couvre une ligne comptée par un décompte déposé ne se modifie plus | `b` |
 | Refus neufs limités aux routes et champs neufs (`VAT_ACTIVITY_*`, `VAT_NET_RATE_*`) | ajouts |
 
 `docs/api-external.md` et la description OpenAPI suivent chaque story serveur. Le serveur MCP n'expose pas ces
@@ -174,10 +177,10 @@ routes (rien à vérifier au-delà de la liste des routes exposées, que 86-1b r
   comportement que sa fiche fixe) sans écrire de ligne de TVA codée ; 86-4a lève ce cas. Si l'Epic 85 traite déjà la
   TDFN (conception, 5.2 : « TDFN et reçu respectés à la date »), 86-4a se réduit à ce qu'il laisse, et sa fiche le
   recontrôle à l'étape 0 (C-0-3).
-- **Epic 84** : dépôt, gel, rectificatif, concordance annuelle — 86-5a y branche la TDFN sans migration (valeurs
+- **Epic 84** : dépôt, gel, rectificatif, concordance annuelle — 86-5a1 et 86-5a2 y branchent la TDFN sans migration (valeurs
   déclarées par 84-1).
 - **Epic « Comptabiliser et payer »** (TVA-4.3, #397, branche `epic/tva-4b-comptabiliser`) : il reçoit l'écriture de
-  décompte en TDFN et en taux forfaitaire (ex-86-7, C-0-16), sur l'instantané TDFN de 86-5a.
+  décompte en TDFN et en taux forfaitaire (ex-86-7, C-0-16), sur l'instantané TDFN de 86-5a1.
 - **Epic 87 — Contre-prestations reçues** : TDFN et reçu combinés (art. 82 OTVA) restent non servis jusqu'à lui
   (`consideration_not_served`) ; corrections des débiteurs et créanciers au changement de méthode en reçu.
 - **Epic 88 (partie « prix TTC », 8.3)** : sans effet sur la TDFN, qui comptabilise toujours TVA comprise ; une
@@ -186,7 +189,7 @@ routes (rien à vérifier au-delà de la liste des routes exposées, que 86-1b r
 ## Story de solde — plafond
 
 **Plafond : 3 issues** de dette des stories de l'epic (LOW de revue hors périmètre, constats tracés pendant l'epic).
-Le reste s'ouvre en issue (« on trace toujours »). Les issues de limite ouvertes par 86-1a et 86-6 n'entrent pas dans
+Le reste s'ouvre en issue (« on trace toujours »). Les issues de limite ouvertes par 86-1a n'entrent pas dans
 ce plafond : ce sont des limites de la conception, non des dettes.
 
 ## Issues peu coûteuses des modules touchés
@@ -200,17 +203,17 @@ formulaire d'écriture et de la crate `kesh-vat`.
 | Fichier ou module | Stories | Autres epics connus |
 |---|---|---|
 | `crates/kesh-db/migrations/`, `test-schema/`, `migrations.sha384`, `docs/migrations-idempotence-audit.md` | 86-1a | tout epic à migration (84, 85, 87, 88) ; compteurs recomptés après fusion ; ordre des horodatages contrôlé à l'intégration |
-| `crates/kesh-vat/src/` (module neuf `droit.rs`, `checks.rs`) | 86-1a, 86-5a, 86-6 | 83 |
-| `crates/kesh-core/src/accounting/vat_codes.rs` (`valider_code`), `vat_settings.rs` (constantes lues de `kesh-vat`) | 86-1a, 86-6 | 81 |
+| `crates/kesh-vat/src/` (module neuf `droit.rs`, `checks.rs`) | 86-1a, 86-5a1 | 83 |
+| `crates/kesh-core/src/accounting/vat_codes.rs` (`valider_code`), `vat_settings.rs` (constantes lues de `kesh-vat`) | 86-1a | 81 |
 | `crates/kesh-core/src/accounting/vat_lines.rs`, `vat_assistant.rs`, `vat_recoding.rs` | 86-3 | 81, 82, 85 |
-| `crates/kesh-core/src/accounting/vat_form.rs`, `vat_concordance.rs`, `vat_annual.rs`, `vat_returns.rs` | 86-5a, 86-6 | 83, 84 |
-| `crates/kesh-api/src/services/formulaire_tva.rs`, `vat_xml.rs`, `concordance_tva.rs`, `concordance_annuelle.rs`, `depots_tva.rs` | 86-5a, 86-6 | 83, 84, « Comptabiliser et payer » |
+| `crates/kesh-core/src/accounting/vat_form.rs`, `vat_concordance.rs`, `vat_annual.rs`, `vat_returns.rs` | 86-5a1, 86-5a2 | 83, 84 |
+| `crates/kesh-api/src/services/formulaire_tva.rs`, `vat_xml.rs`, `concordance_tva.rs`, `concordance_annuelle.rs`, `depots_tva.rs` | 86-5a1, 86-5a2 | 83, 84, « Comptabiliser et payer » |
 | `crates/kesh-api/src/routes/vat_codes.rs`, `vat_settings.rs`, routes neuves `vat_activities.rs` | 86-1b | 81 |
 | `crates/kesh-db/src/repositories/{invoices,credit_notes,invoice_settlements_write,supplier_invoices}.rs` | 86-4a | **85**, 87 ; 54, 67, 70, 72 |
 | `crates/kesh-api/src/routes/admin_backup*`, `crates/kesh-db/src/backup.rs`, `post_restore.rs` | 86-1a | 84, 85, 87, 88 ; 41, #1609 |
 | `crates/kesh-api/src/lib.rs` (registres de routes), `audit_route_registry.rs`, `audit_labels.rs` | 86-1b | 82, 83, 84, 85 |
-| `frontend/src/routes/(app)/settings/vat/`, `vat-codes/`, `frontend/src/lib/features/vat-settings/`, `vat-codes/`, sélecteur de code (82) | 86-2, 86-6 | 81, 82 |
-| `frontend/src/lib/features/vat-form/`, `vat-returns/` | 86-5b, 86-6 | 83, 84 |
+| `frontend/src/routes/(app)/settings/vat/`, `vat-codes/`, `frontend/src/lib/features/vat-settings/`, `vat-codes/`, sélecteur de code (82) | 86-2 | 81, 82 |
+| `frontend/src/lib/features/vat-form/`, `vat-returns/` | 86-5b | 83, 84 |
 | formulaire d'écriture (`frontend/…/journal-entries/`), formulaires de facture, d'avoir, de facture fournisseur, articles | 86-3, 86-4a, 86-4b | 82, **85**, 88 ; 70, 72 |
 | catalogues i18n (quatre locales), `sitesTotal` de `i18n-keys.test.ts` | toutes | 81 à 88 : un bloc par story, compteur recompté |
 | `docs/manual/fr/user-manual.tex` (chapitre TVA), `admin-manual.tex`, `docs/api-external.md` | toutes | 81 à 88 ; PDF régénérés à la release seulement |
