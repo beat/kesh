@@ -1,6 +1,11 @@
 # Story 86-6 — Taux forfaitaires
 
-Status: drafted
+Status: moved
+
+> **Sortie de l'Epic 86** (registre, C-0-18) : cette story passe à un epic de suite (« Taux forfaitaires »,
+> proposé au mainteneur), qui reprend la fiche, la renumérote et termine sa validation (P1 faite dans l'Epic 86 :
+> 0/2/5/3, remédiée ; P2 non faite). Les renvois « 86-x » sont ceux de l'Epic 86 au départ (86-1 → 86-1a et 86-1b,
+> 86-4 → 86-4a et 86-4b, 86-5a → 86-5a1 et 86-5a2).
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-10, en autonomie (mode non interactif), sur `epic/tva-6-tdfn`
 (tête 403b05fe3 ; le code de `crates/`, `frontend/` et `docs/` y est identique à 75f6a73c5 : Epics 81, 82, la partie
