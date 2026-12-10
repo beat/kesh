@@ -164,7 +164,7 @@ l'Epic 85, l'interface vaut dans l'autre sens : la première arrivée pose la si
   code au lieu d'une par taux) ;
 - ⚠️ les totaux des pièces **neuves** arrondissent la TVA au centime par taux (`vatRounding = per_rate`) : un total
   peut différer d'un centime de l'ancienne règle ; les pièces existantes ne changent pas ;
-- ⚠️ `writeOffVat` d'un solde : ventilation par code (les soldes existants restent par taux) ;
+- ⚠️ la ventilation figée d'un solde (colonne `write_off_vat`, export CSV) reçoit une clé additive `vatCodeId` par part ; champs neufs `vatShares` et `vatWarnings` sur le règlement (85-5) ; les soldes existants restent par taux ;
 - `priceType` (valeur `gross` refusée, `400 PRICE_TYPE_NOT_SERVED`, jusqu'à la story 8.3), `vatNumber`,
   `supplyCountry`, `customerVatNumber`, `vatRounding`, `footer`, `defaultProductPriceType`, `pricesIncludeVat`,
   `declaredBaseAmount` : ajouts.
