@@ -27,10 +27,12 @@ passe `ready-for-release`**.
   est arrivée avant le développement de cette story** (C-8-7), la story en prend une ou deux (P3, P4) parmi les
   factures, avoirs, articles et factures fournisseur, déclarées ici avant le développement ; sinon aucune.
 - `CLAUDE.md` : § *Priorités des défauts* (tarir la source, puis solder ; l'étiquette `bug` décrit un comportement faux
-  visible ; **un LOW qui reste dans le périmètre de sa story se corrige dans la story, non en issue** : seule la dette
-  hors périmètre arrive ici) ; § *Clôture d'epic* (huit à dix stories, solde comprise ; **un epic est terminé** quand
-  toutes ses stories sont closes et que le gate complet et l'E2E complet sont verts sur la tête de sa branche,
-  poussée) ; § *Versions de l'API* (ajout ou rupture, ⚠️ en tête des notes) ; § *Travailler à plusieurs
+  visible ; **un LOW de revue dans le périmètre de sa story se corrige dans la story** (décision de Guy du 2026-11-27 ;
+  `CLAUDE.md` dit « peut » pour un LOW qui touche la production) : seule la dette hors périmètre arrive ici) ; § *Travailler à
+  plusieurs développeurs*, « Numérotation des versions » (huit à dix stories, solde comprise ; un P1 n'attend jamais la
+  fin d'un epic) et « Ordre des releases » (**un epic est terminé** quand toutes ses stories sont closes et que le gate
+  complet et l'E2E complet sont verts sur la tête de sa branche, poussée ; exception des stories closes dans les 48 h
+  qui précèdent la coupure) ; § *Versions de l'API* (ajout ou rupture, ⚠️ en tête des notes) ; § *Travailler à plusieurs
   développeurs* (CHANGELOG assemblé à la release depuis les notes des fiches ; PDF des manuels non commités ; la
   revue du code d'intégration est celle de la PR de release, non de cette story).
 - **Modèle** : la 84-7 (`84-7-solde.md`) : contenu retenu en tête, tests d'abord, mutations relevées, relecture du
@@ -47,8 +49,8 @@ passe `ready-for-release`**.
    revue, finding), son critère de fin testable et ses tests.
    a. **Sources de la relève** (T0) : les rapports de passe de l'epic et les sections « à reprendre ailleurs » (sous
       `kesh-gate-logs/epic-tva/epic-85/`), les Dev Agent Records des stories 85-1 à 85-7b, les Change Logs des fiches,
-      et le fichier d'issues à ouvrir de l'epic (même dossier, hors dépôt), qui est aussi la « liste des issues
-      proposées » de l'epic : chaque entrée y porte son origine, sa priorité et son étiquette.
+      et le fichier d'issues à ouvrir de l'epic (`issues-a-ouvrir.md`, même dossier, hors dépôt) : chaque entrée y
+      porte son origine, sa priorité et son étiquette.
    b. **Ce qui compte** (C-8-3) : la dette des **stories de l'epic** laissée **hors de leur périmètre** (LOW qui sortent
       du périmètre de la story, constats tracés pendant l'epic). Un constat sur le code d'un **autre** epic (Epics 83,
       86, 87, 88…) s'ouvre en issue et n'entre pas au plafond. Un LOW resté dans le périmètre de sa story a dû être
@@ -73,9 +75,12 @@ passe `ready-for-release`**.
      l'ouverture avec les champs de code ; (d) l'acteur des clés d'API (101-6, #431) sur les sites d'écriture neufs de
      l'epic (`crates/kesh-api/tests/audit_acteur_garde.rs`, `audit_label_registry.rs`) ; (e) **101-5** (#1964,
      `backup.rs`) : l'inventaire des colonnes du `.keshbackup` de 85-2 et la réinsertion de `audit_log` ne se
-     contredisent pas ; (f) **#1854 (89-7)** : le code de l'article comme source du taux, tel que 85-4a l'a lu.
+     contredisent pas ; (f) **#1854 (89-7)** : le code de l'article comme source du taux, tel que 85-4a l'a lu ; (g)
+     **Epic 70** (`backup.rs` : `product_prices` ajoutée à la liste des tables, fichier d'epic 101 de la branche
+     distante, l.79) : la liste des tables et des colonnes du `.keshbackup` de 85-2 (`products.vat_code_id`,
+     `products.price_type`) et celle de l'Epic 70 ne se contredisent pas.
    - **S'ils ne sont pas entrés**, la story n'en vérifie rien et **écrit au fichier d'epic** (§ Recoupements) la liste
-     de ce que le second arrivé doit contrôler (les points (a) à (f) qui restent), avec les fichiers et les lignes
+     de ce que le second arrivé doit contrôler (les points (a) à (g) qui restent), avec les fichiers et les lignes
      lus : le recoupement n'est ni oublié ni présumé résolu.
    - Chaque écart est une entrée de dette (AC-1) ou une issue. La revue du code d'intégration de la PR de release
      reste celle qui cherche les interactions sans conflit de texte (hors de cette story).
@@ -202,7 +207,8 @@ d'issues vivent hors du dépôt (`kesh-gate-logs/`).
 
 - Fichier d'epic `epic-85-documents-codes.md` (§ Story de solde, § Interface avec l'Epic 88, § Règles transversales,
   § Contrat de l'API, § Recoupements) ; registre `epic-85-choix-autonomes.md` ; modèle `84-7-solde.md`.
-- `CLAUDE.md` § Priorités des défauts, § Clôture d'epic, § Versions de l'API, § Review Iteration Rule.
+- `CLAUDE.md` § Priorités des défauts, § Travailler à plusieurs développeurs (Numérotation des versions, Ordre des
+  releases), § Versions de l'API, § Review Iteration Rule.
 
 ## Notes de version
 
@@ -222,7 +228,8 @@ l'epic est l'AC-6.*
   plafond ; la langue de l'avoir imprimé (85-6, déclarée hors périmètre par C-6-7) en est un candidat. Motif : le
   plafond solde ce que l'epic a laissé, non les défauts qu'il a croisés. Réversible (mise au plafond par le
   mainteneur).
-- **C-8-4** — Ordre de choix : jamais un P1 ici (release dédiée, `CLAUDE.md` § Clôture d'epic), puis P2, P3, P4 et
+- **C-8-4** — Ordre de choix : jamais un P1 ici (release dédiée, `CLAUDE.md` § Travailler à plusieurs développeurs,
+  « Numérotation des versions »), puis P2, P3, P4 et
   dette de test ; une entrée par défaut de comportement.
 - **C-8-5** — Manuel : la story relit les sections de l'Epic 85 ; le chapitre TVA entier et le guide de l'API relèvent
   de la story 8.4 de l'Epic 88 (#1692), qui dépend de toutes les stories de TVA. Alternative écartée : tout relire ici
@@ -266,3 +273,24 @@ l'epic est l'AC-6.*
   classement ajout ou rupture → AC-9, AC-6. LOW remédiés : table des dépendances (D-1 à D-6), liste et recompte de
   l'AC-5, notes de version propres, issues peu coûteuses (C-8-7), mutations, « ce que la story ne fait pas » (C-8-8),
   commandes de recompte de l'AC-7. Statut laissé à `drafted` (MEDIUM trouvés, contenu retenu à venir).
+- 2026-12-10 — **Validation P2 ciblée sur la P1** (passe ciblée, modèle C ; une lentille, la remédiation de la P1,
+  commit `21137e19b`) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 2 LOW** avant remédiation. Vérifié au code et aux fichiers
+  (`grep -nF`, `ls`, `git show`) : les sept remédiations de la P1 tiennent sur le fond (fichiers de l'AC-4 présents,
+  `crates/kesh-api/tests/audit_acteur_garde.rs` et `audit_label_registry.rs` présents, `crates/kesh-db/src/backup.rs`
+  présent, `docs/api-external.md` présent, `crates/kesh-db/migrations.sha384` présent, `journal_entries::create_in_tx`
+  présent, `VAT_PERIOD_FILED` au gel de 84-2, fiche 8.3 absente de `epic-88-gels.md` l.43, `#1692` sur la 8.4,
+  C-0-4, C-0-8, C-0-9, C-0-12, C-6-7, C-7-9 (84-7), Q-4a-1, Q-4a-2, Q-6-1, Q-6-2, Q-7a-1 au registre ou aux fiches,
+  entrée 24 de la 84-7 ; `réinsertion de audit_log` attestée par le fichier d'epic 101 de la branche distante, l.19).
+  MEDIUM : (M-P2-1) les renvois « CLAUDE.md § Clôture d'epic » (Contexte, C-8-4, Références) ne mènent pas à la règle :
+  « Clôture d'epic » (l.290 de `CLAUDE.md`) porte la revue de projet ; « un epic est terminé », l'exception des 48 h
+  sont sous « Ordre des releases », « huit à dix stories » et « un P1 n'attend jamais la fin d'un epic » sous
+  « Numérotation des versions » → renvois corrigés (Contexte, Références, C-8-4) ; (M-P2-2) AC-2 omet la modification
+  de `backup.rs` de l'Epic 70 (`product_prices` ajoutée à la liste des tables, fichier d'epic 101 de la branche
+  distante, l.79), que le recoupement (e) de 101-5 ne couvre pas → point (g) ajouté, « (a) à (f) » devient « (a) à
+  (g) ». LOW : (L-P2-1) « liste des issues proposées » n'existe dans aucun document → AC-1 a nomme le fichier
+  `issues-a-ouvrir.md` ; (L-P2-2) le Contexte affirmait « se corrige dans la story » comme règle de `CLAUDE.md`, qui
+  dit « peut » pour un LOW qui touche la production → la règle est attribuée à la décision de Guy du 2026-11-27.
+  Remédiés, aucun finding au-dessus de LOW restant à remédier. Statut laissé à `drafted` (MEDIUM trouvés avant
+  remédiation ; une passe de plus, sur la seule remédiation, reste à faire). Axes non exercés : la conception finale
+  et ses annexes ; le contenu des fiches 101-4 à 101-6 et 70-* (seul le fichier d'epic 101 est lu sur la branche
+  distante) ; `VAT_RATE_FROM_CODE` (cité par cinq fiches, absent du fichier d'epic : le recompte de l'AC-5 le tranche).
