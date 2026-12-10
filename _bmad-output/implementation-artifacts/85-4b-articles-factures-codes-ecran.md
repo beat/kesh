@@ -329,7 +329,7 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
     envoyé (AC-4) ; **pied sans taux positif ni arrondi → « Total » seul**, avec un taux positif → Net, TVA par taux, Brut
     (AC-6) ; `colspan` du pied et des lignes *Réglé* / *Reste dû* = `COLONNES_LIGNES - 1` ; **formateur de taux** (AC-18) :
     `fr-CH` « 8,1 % » (espace insécable), `de-CH`, `it-CH` et `en-CH` « 8.1% » (Q-4b-2 ; « 8.10 » en entrée), taux entier
-    (« 8 % », « 8% » ; pas de « 8,0 % »), zéro ; **aucun gabarit des quatre catalogues ne porte `%` après `{ $rate }`** pour les
+    (« 8 % », « 8% » ; pas de « 8,0 % »), zéro, vide, `null`, entrée illisible (chaîne telle quelle) ; **aucun gabarit des quatre catalogues ne porte `%` après `{ $rate }`** pour les
     clés de l'inventaire d'AC-18 (contrôle sur les `.ftl`) ; `libelleOption` passe par `formatVatRate` ; `colspan` avec et
     sans colonne *Code* (6 et 7 à la fiche, 7 et 8 au formulaire) ; **panneaux** (AC-19) : le
     formulaire de l'article et celui du contact ne montent plus de `Dialog.Content`, s'ouvrent au clic *Nouveau* ou
@@ -365,8 +365,14 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
 
 18. **AC-18** — **Écriture des taux** (décision du mainteneur : en français « 8,1 % », virgule, espace insécable avant
     `%` ; dans les autres langues, la forme d'avant la reprise de la v0.26.0). **Un seul formateur** : `formatVatRate`
-    (`features/products/product-helpers.ts:43`, déjà cité par 85-5 AC-11 comme « le formateur de taux unique de l'écran
-    que 85-4b adapte ») prend la **locale** (`formatVatRate(d, locale)`), rend en `fr-CH` `${tauxCourt(d, locale)}` +
+    (aujourd'hui `features/products/product-helpers.ts:43`, déjà cité par 85-5 AC-11 comme « le formateur de taux unique
+    de l'écran que 85-4b adapte ») prend la **locale** (`formatVatRate(d, locale)`) et **se déplace dans
+    `features/vat-codes/vat-code-select.ts`, à côté de `tauxCourt`** (C-4b-12) : `libelleOption` l'appelle et `tauxCourt`
+    y vit, si bien que le laisser dans `features/products/` ferait importer `products` par `vat-codes` et `vat-codes` par
+    `products` (cycle entre deux fonctionnalités) ; la page des articles, `InvoiceForm`, `vat-rates-at-date` et 85-5
+    l'importent de là, et son test passe de `product-helpers.test.ts` à `vat-code-select.test.ts`. **Contrat conservé** :
+    vide ou `null` → `""`, entrée illisible → la chaîne telle quelle (jamais « NaN % » : `Intl` rendrait « NaN »), zéro →
+    « 0 % » / « 0% ». Il rend en `fr-CH` `${tauxCourt(d, locale)}` +
     U+00A0 + `%` (« 8,1 % » ; `tauxCourt` est réemployé, aucune seconde écriture du séparateur) et, dans les trois autres
     locales, la forme d'avant la v0.26.0. ⚠️ **Deux formes y coexistaient** (relevé par `git show v0.25.0:`) : la liste
     des articles rendait « 8.10% » (`formatVatRate`, `toFixed(2)`), la fiche d'une facture « VAT 8.1% »
@@ -390,7 +396,7 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
     liste des articles (`products/+page.svelte:700`, déjà `formatVatRate`). Le sélecteur de code et le chargeur des taux
     étant partagés, l'écran d'écriture (Epic 81) et le recodage (Epic 82) en suivent la forme, et leurs tests aussi :
     **fichiers à réécrire relevés par `grep -rn "8,1 %" frontend/src frontend/tests/e2e`** (aujourd'hui
-    `vat-code-select.test.ts`, `VatCodeSelect.test.ts`, `vat-codes-labels.test.ts`, `JournalEntryForm.vat.test.ts`,
+    `vat-code-select.test.ts`, `VatCodeSelect.test.ts`, `JournalEntryForm.vat.test.ts`,
     `jeu-suisse.test-helper.ts`, `journal-entry-vat-codes.spec.ts`, `fx-entries.spec.ts`), relevé refait au
     développement. Restent hors de cette story, au formateur serveur de 85-4a : les messages rendus par le serveur
     (`error-vat-rate-not-valid-*`, `{ $rates } %`). La clé retirée `invoice-detail-vat-rate` (« TVA { $rate }% »)
@@ -520,7 +526,7 @@ l'orchestrateur, comme celle de 85-4a.
   proposition s'y place dans le cas courant. Alternative écartée : placer la proposition et remplacer le taux (le montant
   bougerait sans geste de l'utilisateur). Réversible.
 - **C-4b-12** — **Un formateur de taux unique**, `formatVatRate(d, locale)` : adapté, non doublé (85-5 AC-11 l'attend sous
-  ce nom). Alternative écartée : deux fonctions (`tauxCourt` pour les gabarits à `%`, `formatVatRate` pour le reste), qui
+  ce nom), **déplacé dans `features/vat-codes/vat-code-select.ts`** près de `tauxCourt` (pas de cycle entre `products` et `vat-codes`). Alternative écartée : deux fonctions (`tauxCourt` pour les gabarits à `%`, `formatVatRate` pour le reste), qui
   décideraient chacune de l'espace avant `%`. Le `%` et l'espace insécable vivent dans la fonction ; les clés neuves **et les gabarits existants
   de l'inventaire d'AC-18** (dont `vat-codes-select-option*`, que `libelleOption` alimente aujourd'hui par `tauxCourt`)
   reçoivent la chaîne complète : garder ces gabarits avec leur `%` serait précisément l'alternative écartée. Réversible.
@@ -620,3 +626,17 @@ l'orchestrateur, comme celle de 85-4a.
   fichiers de tests touchés par l'espace insécable relevés par `grep "8,1 %"` (AC-18) ; motif de la liste E2E précisé
   (AC-17). Valeurs grepées dans la fiche : `8.10`, `inchang`, `type="button"`, `colspan="5"`, `fenêtres)`. Statut laissé
   `drafted` (quatre MEDIUM : une passe de plus est requise).
+- 2026-12-10 — Validation P5 (ciblée sur la P4), passe ciblée, modèle C : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW avant
+  remédiation, tous venus de la remédiation de la P4. MEDIUM remédié : `libelleOption` (`vat-codes/vat-code-select.ts`)
+  devait appeler `formatVatRate`, laissé dans `products/product-helpers.ts`, qui réemploie `tauxCourt`
+  (`vat-code-select.ts`) : cycle d'import entre `products` et `vat-codes` → `formatVatRate` déplacé près de `tauxCourt`,
+  importeurs et test déplacés (AC-18, C-4b-12). LOW remédiés : contrat de `formatVatRate` (vide, `null`, illisible)
+  perdu par la réécriture, `Intl` rendant « NaN » (AC-18, AC-17) ; `vat-codes-labels.test.ts` donné pour trouvé par
+  `grep "8,1 %"` alors qu'il ne porte aucun taux (AC-18). Relu et juste au code : gabarits `.ftl` des quatre locales,
+  `libelleOption`, `SupplierCreatePanel.svelte:12`, `products-page.test.ts:134`, `account-field-load-failure.spec.ts:140-150`,
+  `montants-ambigus.spec.ts:483`, `session-idle-warning.spec.ts:102-120`, placeholders du manuel
+  (`carnet-d-adresses.tex:10`, `:86`), `LINE_TABLE_COLUMNS = 7` (l. 662), `COLONNES_LIGNES = 6` (l. 177), dix `colspan="5"`.
+  Valeurs grepées : `product-helpers`, `8.10`, `8,1 %`, `tauxCourt`. À reprendre ailleurs : 85-5 (l. 274, 542-543 :
+  `formatVatRate` n'est plus dans `product-helpers.ts`) ; la page `credit-notes/[id]` porte le même couple
+  `COLONNES_LIGNES = 6` / `colspan="5"` (85-5 : dérivation à reprendre). Statut laissé `drafted` (un MEDIUM : une passe de plus
+  est requise).
