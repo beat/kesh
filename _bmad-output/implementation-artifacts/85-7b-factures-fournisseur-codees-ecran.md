@@ -1,6 +1,6 @@
 # Story 85-7b : Factures fournisseur codées — l'écran
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5, story 5.5 de la conception, côté écran). Aucune migration, aucune règle
 serveur neuve : l'écran montre et envoie ce que 85-7a sert.
@@ -474,7 +474,9 @@ Lead.
   `data-testid`. Coût : sans 86-4b, une année au taux net montrerait ces parts. Alternative écartée : masquer ici sur
   `VAT_DOCUMENT_NOT_CODED` (le serveur ne le rend pas pour le taux net). Réversible.
   **Inventaire clos** *(validation P11)* — tout montant ou mention de cette story qui n'a de sens qu'en année effective,
-  et l'élément qui le porte (chacun listé à l'AC-19) :
+  et l'élément qui le porte (chacun listé à l'AC-19) ; la phrase de l'AC-2 sur les années non comptées n'y entre pas
+  pour elle-même : elle suit l'élément qui la porte (`supplier-line-acquisition-note`, `supplier-line-vat-only-note`),
+  qu'86-4b réécrit en entier, sans perte (au taux net, la ligne entre de toute façon en charge ; validation P13) :
 
   | Écran | Portée | Montant ou mention | `data-testid` |
   |---|---|---|---|
@@ -648,3 +650,13 @@ Lead.
   `supplier-line-vat-only-note` pour l'aide et la phrase (AC-9, AC-8, tableau). LOW : T3 à T5 sans renvoi aux
   `data-testid` — repris. Valeurs grepées : `supplier-line-`, `supplier-total-`, `vat-only-note`, `acquisition-note`,
   `C-7b-13`. Passe ciblée, modèle C. Statut `drafted` (un MEDIUM remédié : une passe de plus).
+- 2026-12-10 — **Validation P13 (ciblée sur la P12)** : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW avant remédiation ;
+  remédié dans la fiche. Lentille unique : la remédiation de la P12 (`git show 09d2a81e5`), juste — AC-8 place la phrase
+  de l'AC-2 dans `supplier-line-acquisition-note` (déjà ainsi au tableau depuis la P11), AC-9 réunit l'aide du compte de
+  charge et cette phrase dans `supplier-line-vat-only-note`, tableau de C-7b-13, AC-19 et T3 à T5 concordants ; le
+  réécrit d'86-4b ne perd rien (au taux net, la ligne entre en charge, ce que la phrase de l'AC-2 dit d'une année non
+  comptée). LOW : l'en-tête de l'inventaire de C-7b-13 ne nommait que des mentions « d'année effective », alors que la
+  phrase de l'AC-2 y entre par l'élément qui la porte — précisé. Valeurs grepées : `vat-only-note`, `acquisition-note`,
+  `non comptée`, `uncountedLines`, `C-7b-13`. À reprendre ailleurs (déjà signalé en P12) : la fiche 86-4b ne nomme aucun
+  de ces `data-testid` et cite encore « 85-7b AC-3, AC-4 » et « AC-5 ». Passe ciblée, modèle B. Statut `ready-for-dev`
+  (0 finding au-dessus de LOW).
