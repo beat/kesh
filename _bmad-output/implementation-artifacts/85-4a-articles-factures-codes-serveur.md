@@ -245,21 +245,30 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
    `VAT_DOCUMENT_NOT_CODED` (AC-9), plus ceux de l'écriture. **Audit** : l'entrée d'audit de la validation (et de
    l'enregistrement d'un brouillon) porte les avertissements en `vatWarnings`, comme l'écriture comptable
    (conception § 0, principe 5). Test : le tableau des réponses, l'audit, l'absence au `GET`.
-   **Écriture des taux** (décision du mainteneur du 2026-12-10, C-4a-23) : les `details` des avertissements portent
-   les taux **en nombres décimaux** (`sent`, `applied`, `codeRate`), jamais en texte ; tout **message** de cette story
-   qui cite un taux (refus, libellé d'audit) le passe par **une seule fonction côté serveur**, posée ici :
+   **Écriture des taux** (décision du mainteneur du 2026-12-10, C-4a-23, alignée sur la release des Epics 81 à 83 :
+   `formatSwissRate` du commit `a7f177a2f` de `release/tva-81-83`, fichier d'epic § « Écriture des taux ») : les `details`
+   des avertissements portent les taux **en nombres décimaux** (`sent`, `applied`, `codeRate`), jamais en texte ; tout
+   **message** de cette story qui cite un taux (refus, libellé d'audit) le passe par **une seule fonction côté serveur**,
+   posée ici :
    `kesh_core::accounting::vat_lines::format_vat_rate(rate: &Decimal, langue: LangueTaux) -> String` (fonction pure de
    `kesh-core`, non `kesh-i18n` : `kesh-qrbill`, qui rend le PDF, ne dépend que de `kesh-core` et n'a aucune dépendance
    directe sur `kesh-i18n` — `crates/kesh-qrbill/src/types.rs:231` ; l'enum `LangueTaux { Fr, De, It, En }` est dans le
-   même module, l'appelant serveur le remplit depuis son `Locale`, Q-4a-p7-1). Elle rend en français `8,1 %` (virgule,
-   U+00A0 avant `%`, zéros de fin retirés : `8 %`, `0 %`, `2,6 %`), dans les trois autres langues `8.1%` (sans espace,
-   zéros de fin retirés : `8%`, `0%`, `2.6%`, Q-4b-2 de 85-4b) — **la même
-   table de cas que le formateur d'écran `formatVatRate(d, locale)` de 85-4b (AC-18)**, relue au code à l'étape 0
-   (`git show v0.25.0:` des gabarits de taux) et corrigée aux deux endroits ensemble si elle diffère. Les gabarits
-   Fluent reçoivent `{ $rate }` **déjà formaté, `%` compris** (jamais `{ $rate } %`), comme à 85-4b. **Cette fiche en
-   est propriétaire** (C-4a-23) : 85-5, 85-6 et 85-7a l'appellent (aucune seconde écriture ; la clause « si elle
-   n'existe pas encore, cette story la pose » de C-7a-18 de 85-7a ne joue donc pas) ; 85-4b et 85-7b emploient le
-   formateur d'écran, tenu à la même table. Test par locale (table des cas).
+   même module, l'appelant serveur le remplit depuis son `Locale`, Q-4a-p7-1). Elle rend **exactement les chaînes que
+   l'écran rend pour la même locale** : le **nombre** comme `formatSwissRate(rate, locale)`
+   (`frontend/src/lib/shared/utils/amount-format.ts`, que la branche reprendra de la release avant le développement,
+   C-0-1 ; zéros de fin retirés, **virgule en français, point en allemand, italien et anglais**), suivi du « % » tel que
+   les gabarits de la release l'écrivent (`vat-codes-select-option*`) : français `8,1 %` et allemand `8.1 %` (**espace
+   ordinaire** U+0020, non insécable), italien et anglais `8.1%` (collé) ; taux entier ou nul : `8 %`, `0 %` (fr, de),
+   `8%`, `0%` (it, en). **Table de cas commune** — mêmes vecteurs que les tests de `formatSwissRate` (`8.10`, `2.60`,
+   `3.75`, `0.00`, `100.00`) : `("8.10", Fr)` → `8,1 %`, `("8.10", De)` → `8.1 %`, `("2.60", It)` → `2.6%`,
+   `("8.10", En)` → `8.1%`, `("3.75", Fr)` → `3,75 %`, `("0.00", Fr)` → `0 %`, `("100.00", De)` → `100 %` ; le test
+   Vitest de 85-4b (AC-18) rend les mêmes vecteurs par le nombre de `formatSwissRate` et le gabarit de chaque locale. Les
+   gabarits Fluent **du serveur** reçoivent `{ $rate }` **déjà formaté, `%` compris** (jamais `{ $rate } %`) : le serveur
+   n'a pas le gabarit de l'écran, c'est la fonction qui porte le « % » de la locale. **Cette fiche en est propriétaire**
+   (C-4a-23) : 85-5, 85-6 et 85-7a l'appellent (aucune seconde écriture ; la clause « si elle n'existe pas encore,
+   cette story la pose » de C-7a-18 de 85-7a ne joue donc pas) ; 85-4b et 85-7b emploient `formatSwissRate`, aucun
+   formateur d'écran de plus. Test par locale (table des cas) ; mutation — espace insécable, ou virgule hors français →
+   test rouge.
 7. **AC-7** — **Contrôles à la validation**, à la date de la facture, **sur les lignes de la facture** (et non sur les
    lignes d'écriture, que seul le dépôt voit) : le dépôt construit, pour chaque ligne chiffrée **codée**, une
    `LigneACoder` « base » (rang = **position** de la ligne de facture, crédit = `line_total`, rôle et type du compte
@@ -639,11 +648,14 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
   (`details { line, productId }`), à la place du `400` sans code de la P3. Contexte : 85-4b ne pouvait que montrer
   le message ; un code lui permet de placer le focus sur la ligne. Réversible avant la fusion (nom d'API).
 - **C-4a-23** — **Écriture des taux** : nombres dans les `details`, une fonction de formatage par locale pour les
-  messages (français `8,1 %`, autres langues `8.1%`, Q-4b-2 de 85-4b) — décision du mainteneur du 2026-12-10. La
-  fonction serveur, `kesh_core::accounting::vat_lines::format_vat_rate`, est **posée et possédée ici** (85-4a précède 85-5, 85-6
-  et 85-7a, qui l'appellent) ; le formateur d'écran est celui de 85-4b (`formatVatRate(d, locale)`), tenu à la même
-  table de cas. Alternative écartée : laisser 85-7a la poser (C-7a-18) — deux stories antérieures en auraient besoin.
-  Réversible : une fonction.
+  messages — décision du mainteneur du 2026-12-10, **alignée sur la release des Epics 81 à 83** (commit `a7f177a2f`,
+  `formatSwissRate`) : nombre à la virgule en français et au point ailleurs, zéros de fin retirés ; « % » du gabarit de
+  chaque locale (fr `8,1 %`, de `8.1 %` avec espace ordinaire, it et en `8.1%`). La fonction serveur,
+  `kesh_core::accounting::vat_lines::format_vat_rate`, est **posée et possédée ici** (85-4a précède 85-5, 85-6
+  et 85-7a, qui l'appellent) et rend les mêmes chaînes que l'écran, par une table de cas commune ; l'écran n'a **aucun**
+  formateur propre : il réemploie `formatSwissRate` (85-4b, AC-18). Alternatives écartées : l'espace insécable et le
+  « 8.1% » hors français de la préparation (non alignés sur la release) ; laisser 85-7a la poser (C-7a-18) — deux
+  stories antérieures en auraient besoin. Réversible : une fonction.
 - **C-4a-24** — **Le rang « article » reste sauté, sans équivalence** (C-4a-9) ; **c'est 86-4a** qui l'étend à
   l'équivalence de méthode (C-4-12 de 86-4a), parce que seule une année en TDFN ou en taux forfaitaire en a besoin et que
   cette story ne la sert pas. Ni cette fiche ni 86-3 ne le fait ; 86-4a adapte alors le test « article non valide pour
@@ -809,3 +821,4 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
   kesh-i18n, `types.rs:231` et 249, `lib.rs:21`, `loader.rs:49`, 85-4b, 85-6, 85-7a, fichier d'epic. Non exercés :
   compilation et tests (consignes communes) ; registre `epic-85-choix-autonomes.md` (Q-4a-p7-1 à y reporter par
   l'orchestrateur).
+- 2026-12-10 — **Alignement de l'écriture des taux sur la release (décision du coordinateur)** : AC-6 et C-4a-23 : `format_vat_rate` rend les chaînes de l'écran pour la même locale — nombre de `formatSwissRate` (virgule en français, point ailleurs, zéros de fin retirés), « % » du gabarit de la locale (fr `8,1 %`, de `8.1 %` à espace ordinaire, it et en `8.1%`) ; espace insécable et `8.1%` hors français retirés ; table de cas commune de sept vecteurs écrite ; 85-4b n'a plus de formateur d'écran propre. Décompte : 2 sites réécrits (AC-6, C-4a-23), 0 finding au-dessus de LOW après revue. Statut inchangé (une passe ciblée de contrôle suivra).
