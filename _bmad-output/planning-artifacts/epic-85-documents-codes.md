@@ -159,7 +159,8 @@ l'Epic 85, l'interface vaut dans l'autre sens : la première arrivée pose la si
   condition dans une autre story.
 - **Écriture des taux** (décision du mainteneur, 2026-12-10) : en français, `8,1 %` (virgule, espace insécable avant
   `%`) ; dans les autres langues, la forme qui précédait la reprise de la v0.26.0. Vaut pour les écrans (85-4b, 85-5,
-  85-7b) et le PDF (85-6).
+  85-7b) et le PDF (85-6). Une seule fonction par côté : `formatVatRate(d, locale)` au frontend (85-4b AC-18), la fonction de
+  formatage par locale de 85-4a (C-4a-23) au serveur (messages, PDF) ; aucune autre.
 - **Règle d'interface du 2026-12-10** (mainteneur) : un formulaire de quatre champs ou plus s'ouvre dans un **panneau
   de la page**, non dans une fenêtre ; une fiche à historique a sa **page entière** ; une fenêtre de création rapide
   reste permise, réduite aux champs indispensables. S'applique à 85-4b, 85-5 (dialogues de l'avoir et du solde) et
