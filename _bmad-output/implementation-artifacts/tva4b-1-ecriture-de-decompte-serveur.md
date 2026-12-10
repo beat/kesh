@@ -65,8 +65,8 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
    toute valeur, `CREATE TABLE` neuve : aucune opération de la liste P3), `kesh_version_min_required` inchangé, aucun bump Cargo ; (b) P7 : DDL seul, rien à
    trier ; (c) le SQL qui la défait (`ALTER TABLE vat_returns DROP FOREIGN KEY fk_vat_returns_payment_entry, DROP
    INDEX idx_vat_returns_payment_entry, DROP COLUMN payment_entry_id, DROP INDEX uq_vat_returns_settlement_entry;` —
-   forme à confirmer par le jeu T0 ci-dessous : si MariaDB a retiré l'index implicite de `fk_vat_returns_settlement_entry`
-   en créant l'`UNIQUE` qui le rend inutile, le `DROP INDEX uq_…` seul échoue (1553, index requis par une clé
+   forme à confirmer par le jeu T0 ci-dessous (hypothèse non vérifiée à la rédaction) : si l'index implicite de
+   `fk_vat_returns_settlement_entry` a disparu à la création de l'`UNIQUE`, le `DROP INDEX uq_…` seul échoue (1553, index requis par une clé
    étrangère), et le même `ALTER` recrée d'abord `ADD INDEX fk_vat_returns_settlement_entry (settlement_entry_id)` ;
    l'en-tête écrit la forme qui a passé, car il est figé dès la première application (P8) —, `DROP TABLE
    vat_return_settlement_cancellations;` (perd l'historique des annulations), puis `DELETE FROM _sqlx_migrations WHERE
@@ -221,7 +221,7 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
     `depots_tva.rs:70-74` ; jamais au MCP ; paramètres facultatifs `?date=YYYY-MM-DD&roundingAccountId=` pour
     prévisualiser un choix ; la structure de requête porte `date` avec `#[serde(default, deserialize_with =
     "crate::dates_recues::date_opt")]`, comme le corps du `POST` — la garde `dates_recues_garde.rs` couvre les items
-    `Deserialize` de `src/routes`, requêtes comprises, et aucune exception ne s'écrit). Ordre : `404 VAT_RETURN_NOT_FOUND` (autre
+    `Deserialize` de `src/routes`, requêtes comprises, et aucune exception ne s'écrit). Une `date` mal formée ou hors de la plage de la base est refusée à la désérialisation, en `400` texte (`Query`, classe C de `dates_recues.rs:7-9`), avant le `404`. Ordre : `404 VAT_RETURN_NOT_FOUND` (autre
     société comprise) ; décompte **comptabilisé** (`settlement_entry_id` non nul) → `200 { state: "settled", … }`
     (quel que soit son statut) ; sinon statut autre que `filed` → `409 VAT_RETURN_NOT_FILED { status }` ; méthode
     TDFN ou taux forfaitaire → `409 VAT_SETTLEMENT_METHOD_NOT_SERVED { method }` (C-0-6) ; sinon `200 { state:
@@ -257,9 +257,9 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
 12. **AC-12 — `POST /api/v1/vat-returns/{id}/settlement`** (Comptable, Administrateur, clés `read-write` du même rang,
     `EXIGENCE_DEPOSER`, `depots_tva.rs:76-81`), corps `{ version, date?, roundingAccountId?, fingerprint? }`
     (`date` : `#[serde(default, deserialize_with = "crate::dates_recues::date_opt")]`, garde
-    `tests/dates_recues_garde.rs`). Refus, **dans cet ordre** : `403` (rôle) ; `400 VALIDATION_ERROR` (forme) — une `date` mal formée ou hors de la
-    plage de la base est refusée par `date_opt` (classe C de `dates_recues.rs:7-9`) en `422` texte au corps, en `400`
-    texte au `?date=` du `GET` : route neuve, aucun refus JSON antérieur à préserver ;
+    `tests/dates_recues_garde.rs`). Refus, **dans cet ordre** : `403` (rôle) ; `400 VALIDATION_ERROR` (forme, vérifiée par le handler) ; une `date` mal formée ou hors de la plage de la base
+    est refusée à la désérialisation du corps par `date_opt` (classe C de `dates_recues.rs:7-9`), en `422` texte, sans
+    code `VALIDATION_ERROR` (le `?date=` du `GET` : `400` texte, AC-11) ; route neuve, aucun refus JSON antérieur à préserver ;
     `404 VAT_RETURN_NOT_FOUND` (jugé sur le pool, avant la transaction, comme `file_vat_return`,
     `routes/vat_returns.rs:696-702`) ; **dans la transaction, après les verrous (AC-14)** :
     `409 OPTIMISTIC_LOCK_CONFLICT` (`version` du décompte) ; `409 VAT_RETURN_ALREADY_SETTLED { entryId }` (avant
@@ -553,7 +553,7 @@ réglage de l'année, écritures codées, dépôt par `POST /vat-returns` puis `
     remplacé : `POST` → `ALREADY_SETTLED` (non `NOT_FILED`) ; aucune date proposable avant les verrous (rang 3 sauté)
     → `DATE_UNAVAILABLE`, et la même avec un exercice ouvert entre le calcul et les verrous → `PROPOSAL_CHANGED` ;
     `DELETE` d'un décompte non comptabilisé → `NOT_SETTLED` sans verrou d'exercice ; arrondi non nul sans compte → `ROUNDING_ACCOUNT_MISSING`
-    (avant `NOTHING_TO_POST`) ; chaque `reason` de `ROUNDING_ACCOUNT_INVALID`.
+    (avant `NOTHING_TO_POST`) ; chaque `reason` de `ROUNDING_ACCOUNT_INVALID` ; une `date` mal formée ou hors plage, au corps (`422` texte) et au `?date=` du `GET` (`400` texte).
 19. `rectificatif_delta` : r1 déposée et comptabilisée, réouverture, correction datée dans la période, r2 déposée →
     `GET` rend `basis: "correction"`, le delta seul, `previousEntries = [r1]` ; après `POST`, Σ des deux écritures sur
     le compte de décompte = montant de r2.
@@ -738,7 +738,7 @@ terminé.
   `409 VAT_RETURN_NOT_FILED` ; incrémente `version` comme ici.
 - **tva4b-4** : écrit `payment_entry_id` (posé à l'acceptation, retiré à l'annulation du rapprochement) — le refus
   `VAT_SETTLEMENT_PAID` d'AC-13 et `clear_settlement_in_tx` le lisent ; l'écriture de paiement reste possédée par sa
-  transaction bancaire (motif existant) ; elle passe en débit ou crédit du compte de décompte, lu par le même rôle.
+  transaction bancaire (motif existant) ; elle passe en débit ou crédit du compte de décompte, lu par le même rôle. **À reprendre dans cette fiche** (validation P3) : son D-1.1 et son T-32 décrivent l'index de `payment_entry_id` comme « à une colonne » et préfèrent `(company_id, payment_entry_id)` ; la story écrit `idx_vat_returns_payment_entry (payment_entry_id, company_id)` (C-1-16).
 - **tva4b-5** : consomme `GET`/`POST`/`DELETE …/settlement` à la forme d'AC-11 à AC-13 : `state` `proposed` |
   `settled`, refus `409` pour la méthode non servie et le brouillon ; `version` incrémentée aux deux gestes ;
   `fingerprint` renvoyé au `POST` ; annulation **sans motif** (sa C-5-10 : choix par défaut) ; complète la
@@ -796,14 +796,14 @@ terminé.
   que rien, sinon, ne garantit en base ; l'export suit la conservation (art. 70 LTVA) des tables de 84-1. Alternative :
   invariant applicatif seul (`mark_settled_in_tx`) ; table hors export (`TABLES_HORS_EXPORT`, motif écrit). Réversible
   avant la fusion (P8).
+- **C-1-14** — Réponses `200` (non `201`/`204`) au `POST` et au `DELETE`, avec le détail du décompte : l'écran lit la
+  `version` nouvelle sans relecture (patron de `POST /vat-returns/{id}/file`).
 - **C-1-16** — L'index de `payment_entry_id` est composé `(payment_entry_id, company_id)`, sous son nom
   `idx_vat_returns_payment_entry` (validation P2). Motif : `payment_entry_id` en tête sert la clé étrangère (un index
   `(company_id, payment_entry_id)`, souhaité par tva4b-4 D-1.1, ne la servirait pas et ferait créer un second index
   implicite) ; `company_id` ensuite couvre les deux égalités de la lecture verrouillante de tva4b-4 (T-32), si bien que
   l'optimiseur ne lui préfère pas un index de société, même sur une petite table. Alternative : index simple
   `(payment_entry_id)`, suffisant en sélectivité mais laissant le plan à l'estimation. Réversible avant la fusion (P8).
-- **C-1-14** — Réponses `200` (non `201`/`204`) au `POST` et au `DELETE`, avec le détail du décompte : l'écran lit la
-  `version` nouvelle sans relecture (patron de `POST /vat-returns/{id}/file`).
 
 ### Questions produit (tranchées comme le dirait la conception ; le développement suit la proposition)
 
@@ -888,3 +888,18 @@ terminé.
   (`singleton_role` n'existe que pour un compte actif, `account.rs:183`). Signal de découpage (registre C-0-14) :
   sévérité MEDIUM → MEDIUM (9 → 2), dont un recyclage — signalé à l'orchestrateur, découpage non appliqué. Statut
   laissé `drafted`.
+- 2026-12-10 — **Validation P3** — passe ciblée (P3), modèle C, sur la remédiation de la P2 (`9f3c2524e`) : 0 CRITICAL,
+  0 HIGH, 2 MEDIUM, 4 LOW avant remédiation, tous remédiés. MEDIUM, tous deux recyclés de la P2 : (1) C-1-16 changeait
+  l'index de `payment_entry_id` sans propager la description de tva4b-4 (D-1.1 et T-32 : index « à une colonne »,
+  composé `(company_id, payment_entry_id)` jugé préférable) — la dépendance tva4b-4 le signale ici (Dépendances), la
+  fiche tva4b-4 reste à reprendre par son propriétaire, non éditée par cette passe ; (2) AC-12 rangeait une date mal
+  formée sous « `400 VALIDATION_ERROR` » tout en la disant en `422` texte — phrase refondue (désérialisation du corps,
+  `422` texte ; `?date=` du `GET`, `400` texte), test 18 complété. LOW : refus du `?date=` absent d'AC-11 (ajouté) ;
+  repli du SQL de retour (AC-1 c) présenté comme acquis alors que son mécanisme n'est pas vérifié (marqué hypothèse à
+  confirmer au T0) ; C-1-16 remis dans l'ordre des choix (après C-1-14). Remédiations P2 relues justes au code :
+  `verrouiller_rangs_2_a_4` accepte déjà `exercices: Option` (`repositories/vat_returns.rs:159-165`) ; `T[s] +=` solde
+  `payable_rounded` avec ou sans `s` dans le mouvement ; `date_opt` (`dates_recues.rs:48`) exige `default`, présent en
+  AC-11 et AC-12 ; ancres d'AC-3 et d'AC-16 (`exports/global.rs:126`, `csv_tables.rs:1179`, `audit_route_registry.rs:1405,
+  1472, 1954`) ; `selectionner` (`vat_recoding.rs:395`) et `lire_page_appariement` (`:1060`). Signal de découpage (C-0-14) :
+  sévérité MEDIUM → MEDIUM (2 → 2), les deux recyclés de la P2 — signalé à l'orchestrateur, découpage non appliqué.
+  Statut laissé `drafted` : la passe rend des MEDIUM, remédiés, à relire en P4.
