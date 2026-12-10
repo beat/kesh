@@ -1,6 +1,6 @@
 # Story 86-5a1 — Formulaire, concordance de période et XML TDFN, côté serveur
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche née le 2026-12-10 du découpage de la fiche 86-5a (`86-5a-formulaire-tdfn-serveur.md`, statut `split`),
 sur l'arbitrage C-0-18 du registre : 86-5a1 (calcul du formulaire TDFN, concordance de période, XML, instantané et sa
@@ -448,7 +448,7 @@ silence), appelée par `entree_de_la_periode_sur`
 d'une autre société ne sont jamais lus.
 
 **AC-26** (ex-AC-G3) — Tests existants qui attendaient `method_not_served` **pour une année TDFN** —
-`vat_form_e2e.rs:~384` (cas `2026/1`) et la liste `:426`, `vat_concordance_e2e.rs:771`, `vat_returns_e2e.rs:552` (son
+`vat_form_e2e.rs:381` (cas `2026/1`) et la liste `:422-426`, `vat_concordance_e2e.rs:771`, `vat_returns_e2e.rs:552` (son
 année TDFN, posée en SQL, garde la périodicité trimestrielle : la conversion la passe en semestrielle), `:1724`,
 `vat_annual_e2e.rs:437` — sont convertis : ils attendent **ce que le service rend désormais**. Ils sont convertis
 **ici**, parce que le motif se lève ici et qu'ils rougiraient sinon. Ce que chacun attend (aucune année de ces tests ne
@@ -457,8 +457,12 @@ porte de code d'activité ni de taux net ; le service seul est exercé, le conte
   (`GET /vat-periods/2026`) porte `available: true` pour chaque période (`:422-426`) ; le cas sort de la table des refus (`:381`) ;
 - `vat_concordance_e2e.rs:771` : la concordance de `2026/1` est servie (`200`) — le cas sort de la boucle des refus,
   dont l'assertion « même refus » compare le corps à celui du formulaire (`:778`), et s'affirme à part (formulaire et
-  concordance `200`) ; le cas `2027/2` (`flat_rate`) reste dans la boucle ;
-- `vat_returns_e2e.rs:1724` : la liste des dépôts de l'année ne porte plus de `unavailableReason` ;
+  concordance `200`) ; **ce cas se place après** l'assertion finale « aucune trace attendue » de la boucle
+  (`:784-788`) ou dans un test à part : servis, le formulaire et la concordance écrivent chacun une trace
+  `report.generated` (`vat-form`, `vat-concordance`), que le décompte `avant` de la boucle n'admet pas ; le cas
+  `2027/2` (`flat_rate`) reste dans la boucle ;
+- `vat_returns_e2e.rs:1724` : la liste des dépôts de l'année porte `unavailableReason: null` pour chaque période (le champ est un
+  `Option` sérialisé sans omission, `formulaire_tva.rs:220` : il est `null`, non absent) ;
 - `vat_annual_e2e.rs:437` : la concordance annuelle est servie (`200`) ;
 - `vat_returns_e2e.rs:552` : **ce n'est pas un `200` partout** — l'année y porte `ecritures_t1` (ventes et achats codés
   au jeu effectif, lignes de TVA comprises), que la TDFN ne sait pas compter. **Le test se monte après la fin du
@@ -468,8 +472,11 @@ porte de code d'activité ni de taux net ; le service seul est exercé, le conte
   avec `VAT_FORM_LINE_NOT_SERVED_BY_METHOD` bloquant, et la création d'un brouillon (`POST /vat-returns`) est refusée
   **`409 VAT_XML_FORM_NOT_FILEABLE`** (`produire_xml` refuse d'abord un formulaire bloqué, `vat_xml.rs:1019-1023`,
   comme `un_formulaire_non_deposable_refuse_la_creation`, `vat_returns_e2e.rs:454`, l'attend en effective), sans
-  décompte ni trace ; le test garde sa forme — « le même refus que le
-  formulaire » — et compare les avertissements bloquants de la réponse du `POST` à ceux de `GET …/form`.
+  décompte ni trace (le décompte des traces se relève après la lecture de `GET …/form`, qui en écrit une) ; le test
+  garde sa forme — « le même refus » —, mais la référence devient `GET …/xml` de la période (`409
+  VAT_XML_FORM_NOT_FILEABLE`, corps identique à celui du `POST`, comme `:454`) : `details.warnings` du refus est
+  agrégé par code (`code`, `title`, `lineId`, `count`, `vat_xml.rs:1096`), alors que `warnings[]` de `GET …/form` est
+  par ligne ; une comparaison directe des deux échouerait, et le test n'en fait pas.
 
 Restent : les cas `flat_rate` (`vat_concordance_e2e.rs:772` : le taux forfaitaire reste non servi à la sortie de
 l'Epic 86, ex-86-6, epic de suite) et `vat_form_tests.rs:268` (liste des chaînes des motifs, inchangée : le motif reste
@@ -985,3 +992,19 @@ C-5a-27 sont **communs** aux deux fiches (recopiés dans chacune, dit ici et là
   découpage : un MEDIUM recyclé de plus (famille : conversions du temps 1) ; C-0-18 : déclaré, aucune sortie. Statut
   `drafted` (un MEDIUM a été rendu) ; prochaine étape : une passe de plus (ciblée possible, le patch ne touche que la
   fiche).
+- 2026-12-10 — **Validation P4 (ciblée sur la P3)** : passe ciblée, une lentille (la remédiation de la P3) ; **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 4 LOW**, tous remédiés. Justes au code : `monter_a` et `INSTANT` (`vat_returns_e2e.rs:40, :54-58`),
+  le refus `409 VAT_RETURN_PERIOD_NOT_ENDED` avant le XML d'essai (`depots_tva.rs:1227-1232`, `:1111`), le refus d'un
+  formulaire bloqué (`vat_xml.rs:1019-1023`), `un_formulaire_non_deposable_refuse_la_creation` à `:454`, la table des
+  refus `vat_form_e2e.rs:381` et la liste `:422-426`, la boucle `vat_concordance_e2e.rs:766-783` (`:771`, `:778`),
+  `csv.rs:3314` et `pdf/vat_form/tests.rs:467` (signatures), les reprises croisées visant 86-5a1 (toutes appliquées).
+  LOW : (1) AC-26, `vat_concordance_e2e.rs:771` — le cas servi « s'affirme à part » sans dire où : la boucle se clôt sur
+  « aucune trace attendue » (`:784-788`) et le formulaire comme la concordance servis écrivent une trace
+  `report.generated` → placé après cette assertion ou en test à part ; (2) AC-26 citait encore `vat_form_e2e.rs:~384`
+  (la table est `:381`) ; (3) `vat_returns_e2e.rs:1724` : `unavailableReason` est `null` (`Option` sans omission,
+  `formulaire_tva.rs:220`), non absent ; (4) `vat_returns_e2e.rs:552` : « compare les avertissements bloquants du `POST`
+  à ceux de `GET …/form` » — `details.warnings` du refus est agrégé par code (`vat_xml.rs:1096`), `warnings[]` du
+  formulaire est par ligne : la référence devient `GET …/xml` (corps identique, comme `:454`) ; le décompte des traces se
+  relève après la lecture du formulaire. Aucun MEDIUM : recyclage nul au-dessus de LOW. Valeurs grepées dans la fiche
+  après chaque patch (`~384`, `ne porte plus de`, `:784`, `unavailableReason`, `avertissements bloquants`). Statut
+  `ready-for-dev` (aucun finding au-dessus de LOW).
