@@ -78,18 +78,22 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
 1. **AC-1** — Fonction unique (nom au développement ; `kesh-db`, à côté de `vat_lines::controler_tva_in_tx`) qui décide
    du codage d'une diminution, **dans l'ordre**, à la **date de la diminution** (celle de l'avoir ou du solde).
    **Portée** : l'avoir, toujours ; le solde, **seulement** si sa nature corrige la TVA (`nature.corrects_vat()` :
-   escompte, perte) **et** si **l'entrée** de la ventilation d'AC-5 compte au moins une part de base non nulle (taxée, ou
-   sans TVA : ces dernières ne sont pas dans la **sortie**, AC-7). Frais
-   bancaires, reste d'arrondi et escompte dont toutes les parts s'arrondissent à zéro ne passent pas par la décision :
+   escompte, perte) **et** si **l'entrée** de la ventilation d'AC-5 compte au moins une part dont la **base arrondie au centime est non nulle** (taxée,
+   ou sans TVA : ces dernières ne sont pas dans la **sortie**, AC-7). Frais
+   bancaires, reste d'arrondi et escompte dont la base de **chaque** part s'arrondit à zéro ne passent pas par la décision :
    aucune lecture, aucun avertissement, écriture actuelle (même condition que la lecture de la vente de 85-1, C-1-9).
    1. écriture de vente non codée (pour le solde : ou document non codé, AC-5) → repli ; si la société est assujettie en méthode effective à la date : avertissement
       `VAT_DOCUMENT_NOT_CODED`, `details.reason = "origin_not_coded"` (la diminution d'une vente non codée ne se compte
       pas au 235 : le recodage de l'Epic 82 traite l'origine et la diminution ensemble — C-5-2) ; sinon aucun
       avertissement ;
    2. date non assujettie → repli, **sans** avertissement (C-0-4) ;
-   3. année en TDFN, taux forfaitaire ou contre-prestations reçues → repli + `VAT_DOCUMENT_NOT_CODED`, `reason`
-      `net_tax_rate` \| `flat_rate` \| `received` (mêmes valeurs que 85-4a AC-9, et même priorité : méthode TDFN ou
-      forfaitaire **et** mode reçu → la raison de la **méthode**) ;
+   3. année **non servie en documents codés** — jugée par **le prédicat unique** que définit 85-4a (AC-7 et AC-8 : « année
+      effective, convenue, assujettie », une seule fonction, **aucune copie** de la condition ici) — → repli +
+      `VAT_DOCUMENT_NOT_CODED`, `reason` `net_tax_rate` \| `flat_rate` \| `received` (mêmes valeurs que 85-4a AC-9, et même
+      priorité : méthode TDFN ou forfaitaire **et** mode reçu → la raison de la **méthode**). Les raisons se tirent du
+      même point que 85-4a AC-9 (une seule table). **Interfaces** (C-5-12, C-5-13) : 87-1a étend le prédicat au mode
+      reçu en méthode effective et retire la raison `received` d'ici sans autre changement de cette fiche ; 86-4a
+      enveloppe cette décision pour les années au taux net ou forfaitaire ;
    4. sinon, les lignes codées sont construites et **jugées par les contrôles de l'Epic 81** (`controler_tva_in_tx`,
       sans écrire) : un refus de rang 2 à 8, rang 6 bis compris (code désactivé depuis la vente, code non valide pour
       la méthode, compte de produit retypé en charge depuis…) → repli + `VAT_DOCUMENT_NOT_CODED`,
@@ -157,6 +161,16 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
    compte **et code par code** » (étend le test existant de la Story 16-1a, D5). L'écriture n'est **pas** liée à
    l'écriture de vente par `reverses_entry_id` (comportement actuel, C-5-6) : le formulaire la lit comme une
    diminution ordinaire, ce que `ventes_anciennes_des_groupes` sait faire sans le drapeau.
+   **Interface avec le mode reçu (87-1a, AC-7 ; C-5-12)** : quand le mode change entre la vente et l'avoir
+   (convenu ↔ reçu), la règle est **écrite par 87-1a**, par la fonction unique `appliquer_mode_recu_aux_lignes` ; 85-5
+   n'en duplique rien et lui ménage trois choses : (a) le lecteur `sale_entry_lines` rend le **rôle** de chaque ligne
+   sous un type **extensible** (87-1a y ajoute `tax_deferred` et `base_deferred`) et le miroir **recopie** le rôle lu
+   (inversé de côté seulement), sans le nommer en dur ; (b) le miroir se construit en une liste de lignes **modifiable
+   avant** les contrôles, le jugement du gel et les verrous : le point d'appel de la fonction de 87-1a est entre la
+   construction du miroir et l'ensemble des comptes verrouillés en (3 ter), si bien que le compte de TVA changé par
+   87-1a est verrouillé et jugé (AC-1 étape 4) comme les autres ; (c) le recoupement ci-dessus se fait **sur le miroir
+   avant ce point d'appel**, contre la vente (rôles et comptes de la vente) : il ne juge jamais la version du mode de
+   l'avoir.
 4. **AC-4** — **Repli de l'avoir** (AC-1 : écriture de vente non codée — toutes les factures d'avant l'epic et celles
    des années non servies —, date non assujettie, année non servie à la date de l'avoir, code inutilisable) : l'avoir
    garde l'écriture actuelle (lignes sans code ; TVA sur le compte de la vente, 85-1 ; TVA recalculée par la règle
@@ -198,7 +212,10 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
    taux 0) : elles n'écrivent **aucune** ligne de TVA, donc rien ne porte leur base déclarée — la diminution de leur
    part n'atteint pas le formulaire (200, 220…). **Limite assumée** (C-5-4, Q-5-2), non silencieuse : le solde porte
    l'avertissement `VAT_DOCUMENT_NOT_CODED`, `reason = "untaxed_part"`, `details.codeIds` (les codes des entrées
-   d'AC-5 à base non nulle et TVA nulle — elles ne sont pas dans la sortie de la ventilation), et le manuel l'écrit ;
+   d'AC-5 à base non nulle **dont le code n'a pas de taux** (catégorie de taux absente, ou taux nul à la date de la
+   vente : jugé sur le code, non sur le montant) — elles ne sont pas dans la sortie de la ventilation). Une part
+   **taxée** dont la TVA s'arrondit à zéro (petit escompte) n'est **pas** une part sans TVA : aucune ligne de TVA, aucun
+   avertissement, son montant reste au compte de la nature ; le manuel l'écrit ;
    un solde dont **toutes** les parts sont sans TVA passe par la décision d'AC-1 (il lit seulement la présence des
    attributs de l'écriture de vente, étape 1), n'écrit aucune ligne de TVA, ne lit **pas les lignes de TVA** de la
    vente (C-1-9 de 85-1) et, si la décision ne le replie pas, porte ce seul avertissement ; **`untaxed_part` ne
@@ -235,7 +252,20 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
     codes et les taux de la facture. (b) Détail d'un solde (`InvoiceSettlements.svelte`) : les parts de `vatShares`
     (libellé du code, taux, TVA corrigée) ; le dialogue de solde (`WriteOffDialog.svelte`) ne calcule **pas** de
     prévisualisation (elle dupliquerait le calcul de 85-3 : C-5-5) et dit en une phrase que la TVA est corrigée par
-    code. (c) Les avertissements d'AC-1 et d'AC-7 s'affichent après l'émission (même mécanisme que 85-4b). i18n quatre
+    code. (c) Les avertissements d'AC-1 et d'AC-7 s'affichent après l'émission par le mécanisme de 85-4b
+    (`invoice-warnings.svelte.ts`, composant `InvoiceWarnings.svelte`) : la création de l'avoir retient les `warnings` de
+    sa réponse sous la clé **`credit-note:<id>`** (`retenir`) **avant** `goto('/credit-notes/{id}')`, et la fiche de
+    l'avoir les prend (`prendre`) et les montre en bandeau ; le solde, qui laisse l'utilisateur sur la fiche de la
+    facture, retient les siens sous `invoice:<id>` à la réponse du geste (C-5-14) ; un rechargement les efface (limite
+    de 85-4b, C-4b-5). Le texte vient de la table `code → clé i18n` de 85-4b : 85-5 y ajoute les raisons
+    `origin_not_coded`, `code_unusable` (avec `details.refusal`) et `untaxed_part` (aucun numéro d'epic dans une
+    phrase). **Règle d'interface du 2026-12-10** (fichier d'epic) : le dialogue de l'avoir (confirmation, aucun champ)
+    et celui du solde (nature, date : moins de quatre champs) **restent des fenêtres** ; elles ne gagnent qu'une phrase,
+    jamais un champ de plus (C-5-11). **Écriture des taux** : le taux d'une part (`vatShares`, détail du solde) et celui
+    de la colonne de la fiche de l'avoir s'écrivent en français `8,1 %` (virgule, espace insécable avant `%`) et, dans
+    les autres langues, la forme d'avant la v0.26.0, par le **formateur de taux unique de l'écran** (aujourd'hui
+    `formatVatRate`, `features/products/product-helpers.ts:43`, qui rend `8.10%`) que 85-4b adapte : 85-5 l'emploie, n'en
+    écrit pas un second (C-5-14). i18n quatre
     locales, `sitesTotal` recompté. Captures (thème clair) : avoir d'une facture à deux codes ; solde par escompte d'une
     facture codée (détail) ; avertissement de repli. Recouvre 101-4 (#1990, dialogues de la fiche d'une facture) :
     le second arrivé résout, les deux intentions gardées.
@@ -271,6 +301,18 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
 - Solde par escompte d'une facture d'exportation seule (codée) : aucune ligne de TVA, les lignes de TVA de la vente ne
   sont pas lues, avertissement `untaxed_part` seul ; même solde sur une écriture de vente non codée : repli,
   `origin_not_coded` seul, **sans** `untaxed_part` ; société non assujettie à la date : aucun avertissement.
+- Solde par escompte minuscule d'une facture à un code taxé (TVA de la part arrondie à zéro, base non nulle) : aucune
+  ligne de TVA, **aucun** `untaxed_part` (la part est taxée, AC-7) ; même escompte sur une exportation : `untaxed_part`.
+- Prédicat unique : le test d'année non servie de l'avoir et du solde passe par la fonction de 85-4a (une sonde qui
+  remplace le prédicat par une année servie fait changer les deux sites ; aucune copie de la condition dans les dépôts
+  de 85-5).
+- Interface 87-1a : le miroir copie le rôle lu sur la vente sous un type extensible ; un test avec un lecteur factice
+  qui rend un rôle inconnu de 85-5 le retrouve au miroir (aucun nom de rôle en dur) ; le point d'appel de
+  `appliquer_mode_recu_aux_lignes` (posé en 87-1a) se trouve avant (3 ter) : un compte de TVA changé par le mode est
+  verrouillé et jugé.
+- Écran : la fiche de l'avoir montre le bandeau retenu sous `credit-note:<id>` après la création, puis plus rien
+  après un rechargement ; taux de `vatShares` écrit `8,1 %` en français (espace insécable) et sans la forme française
+  dans les trois autres langues ; les dialogues de l'avoir et du solde ne gagnent aucun champ.
 - Solde par frais bancaires et par reste d'arrondi d'une facture non codée, société assujettie en effective : écriture
   actuelle, **aucun** avertissement (portée d'AC-1).
 - Solde par escompte d'une facture d'avant 85-2 dont l'écriture a été recodée (Epic 82) : repli + `origin_not_coded`,
@@ -312,7 +354,9 @@ revue, son prompt versionné et son gate ; l'écran et le manuel d'un lot se fon
   y a une part » (C-1-9 de 85-1) est gardée (AC-1, portée ; AC-7).
   **85-2** : colonnes et copies d'identité. **85-3** : `pied` (`par_code`, règle de la facture). **85-4a** : écriture de
   vente codée (forme dont l'avoir est le miroir). **85-4b** : composant d'affichage du libellé d'un code et mécanisme
-  d'avertissements de l'écran.
+  d'avertissements de l'écran (clés de pièce `invoice:<id>`, `credit-note:<id>`).
+  **Interfaces vers l'aval** (sans dépendance) : 87-1a (prédicat unique, avoir à mode changé, C-5-12) ; 86-4a (décision
+  et miroir enveloppés pour le taux net, C-5-13).
 - Epic 81 : contrôles (`controler_tva_in_tx`) et sélecteur ; Epic 83 : règles du formulaire (235, ventes anciennes,
   base déclarée) ; Epic 84 : gel ; story 8.3 de l'Epic 88 : aucune dépendance (AC-2).
 
@@ -385,6 +429,30 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
   donc avec `origin_not_coded` ; l'avoir, miroir de l'écriture, la code. Alternative écartée : ventiler le solde depuis
   les groupes de l'écriture (le taux devrait se relire depuis la catégorie du code à la date de la vente : une seconde
   source du taux).
+- **C-5-11** *(validation P4)* — Règle d'interface du 2026-12-10 (fichier d'epic) : le dialogue de l'avoir est une
+  confirmation sans champ et celui du solde porte deux champs (nature, date ; le montant n'est qu'affiché,
+  `WriteOffDialog.svelte`) : **moins de quatre champs, ils restent des fenêtres** et ne gagnent qu'une phrase
+  (AC-11). Alternative écartée : un panneau de page pour le solde (aucun champ de plus à y mettre : C-5-5 refuse la
+  prévisualisation). Réversible : si un champ s'ajoute un jour, la règle s'applique alors.
+- **C-5-12** *(validation P4, demande de 87-1a)* — Prédicat « année servie » et mode reçu : 85-5 n'écrit aucune
+  condition propre, il appelle le prédicat unique de 85-4a (AC-1, étape 3) ; 87-1a l'étend au reçu en méthode effective
+  et retire la raison `received`. L'avoir à **mode changé** (convenu ↔ reçu) relève de `appliquer_mode_recu_aux_lignes`
+  (87-1a, AC-7) : 85-5 écrit seulement l'interface (AC-3 : rôle recopié sous un type extensible, point d'appel avant les
+  verrous, recoupement avant ce point). Alternative écartée : coder le mode dans le miroir (une seconde règle, et un
+  nom de rôle différé en dur). Réversible (aucun effet avant 87-1a).
+- **C-5-13** *(validation P4, demande de l'Epic 86)* — 86-4a (AC-12, AC-13) enveloppe la décision d'AC-1 pour les
+  années au taux net ou forfaitaire (prédicat de méthode `VatMethod::impot_au_decompte`, posé par 86-3, rejoint le
+  prédicat unique) : les raisons `net_tax_rate` et `flat_rate` d'ici sont alors remplacées pour l'avoir et le solde
+  par la branche TDFN ou par `sale_method_differs` (`expense_nature_account` pour la nature) ; le cas d'une vente au
+  taux net contre-passée hors du taux net est pris par 86-4a (miroir des bases sans code, aucune TVA, `write_off_vat`
+  vide) et **le repli d'AC-4 ne l'attrape pas** ; le recoupement d'AC-3 (iii)(iv) devient, pour une vente au taux net,
+  Σ des bases = créance − arrondi (écrit par 86-4a, non dupliqué ici). 85-5 livre le point d'entrée : décision en
+  une fonction unique (AC-1) et miroir en une liste modifiable. Réversible.
+- **C-5-14** *(validation P4)* — Écran : l'avoir retient ses avertissements sous `credit-note:<id>` (clé nommée par
+  85-4b, C-4b-5), le solde sous `invoice:<id>` (il laisse l'utilisateur sur la fiche de la facture, dont le bandeau est
+  celui de ses gestes d'écriture) ; taux affichés par le formateur unique de l'écran (écriture `8,1 %` en français,
+  décision du 2026-12-10). Alternative écartée : une clé `write-off:<id>` (un second bandeau sur la même page).
+  Réversible, sans effet sur le serveur.
 - **Q-5-1** — Un avoir **partiel** n'existe pas aujourd'hui (l'avoir est total) ; le rabais partiel passe par le solde.
   Tranché : hors périmètre ; le jour où un avoir partiel existera, ses lignes hériteront de la même façon.
 - **Q-5-2** — Faut-il que la diminution d'une part sans TVA (exportation soldée par escompte) atteigne 200 et 220 ?
@@ -444,3 +512,16 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
   (`invoice_settlements_write.rs:720`), numéros d'étapes `(3 ter)`/`(4)`/`(5)` de l'avoir et `(5)`/`(6)` du solde, rang
   6 bis, priorité 85-4a AC-9, C-1-6/C-1-7/C-1-9 de 85-1, C-0-13 de l'Epic 84. Statut laissé `drafted` (un MEDIUM remédié :
   passe suivante requise, § Review Iteration Rule).
+- 2026-12-10 — **Validation P4 (intégration de la reprise)** : passe d'intégration, modèle A. 0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 2 LOW avant remédiation. Remédiation de la P3 relue : juste sur le fond (portée sur l'entrée de la
+  ventilation, `untaxed_part` jamais ajouté à un repli) ; elle laissait deux défauts. MEDIUM : `untaxed_part` détecté
+  sur « base non nulle et TVA nulle » signalait aussi une part **taxée** dont la TVA s'arrondit à zéro (petit
+  escompte) → détection par le code (sans taux), test (AC-7). LOW : « parts qui s'arrondissent à zéro » ambigu
+  (base ou TVA) → base arrondie (AC-1) ; fiche muette sur la clé de pièce de l'avoir (`credit-note:<id>`, reprise de
+  85-4b P2) → AC-11 (c), C-5-14. Points intégrés : prédicat unique de 85-4a et raison `received` retirée par 87-1a
+  (AC-1 étape 3, C-5-12) ; avoir à mode changé, interface vers `appliquer_mode_recu_aux_lignes` (AC-3, C-5-12, tests) ;
+  règle d'interface du 2026-12-10 (AC-11, C-5-11) ; écriture des taux `8,1 %` (AC-11, C-5-14, test) ; point 14 de la
+  reprise (Epic 86 : `sale_method_differs`, cas (c), recoupement au taux net, C-5-13). Lignes lues au code :
+  `credit_notes.rs:396`, `routes/credit_notes.rs:224`, `vat.rs:227`, `WriteOffDialog.svelte` (nature, date),
+  `invoices/[id]/+page.svelte:2281-2310`, `product-helpers.ts:43`. Statut laissé `drafted` (un MEDIUM remédié : passe
+  ciblée suivante).
