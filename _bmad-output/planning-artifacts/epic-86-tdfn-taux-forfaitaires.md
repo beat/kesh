@@ -121,8 +121,8 @@ des corrections de transition — ex-86-8, Epic 87).
 
 | Story | Contenu | Issues | Migration | Dépend de |
 |---|---|---|---|---|
-| 86-1a — Activités et taux nets, le domaine | migration (deux tables, `vat_codes.activity_id`) ; entités et dépôts `kesh-db` ; règles `kesh-core` (activité, taux net, code d'activité) ; module `kesh_vat::droit` et ses constantes ; `.keshbackup` (inventaire, absences admises), P5-P7, squash, `sha384` | — | **oui** | Epic 81 |
-| 86-1b — Activités et taux nets, les routes | routes `vat-activities` et taux nets ; `activityId` sur `vat-codes` ; codes et équivalences proposés puis confirmés ; audit, RBAC ; `docs/api-external.md` | — | non | 86-1a |
+| 86-1a — Activités et taux nets, le domaine | migration (deux tables, `vat_codes.activity_id`) ; entités et dépôts `kesh-db` ; règles `kesh-core` (activité, taux net) ; module `kesh_vat::droit` et ses constantes ; `.keshbackup` (inventaire, absences admises), P5-P7, squash, `sha384` | — | **oui** | Epic 81 |
+| 86-1b — Activités et taux nets, les routes | routes `vat-activities` et taux nets ; `activityId` sur `vat-codes` et règle du code d'activité (`valider_code`, C-1-17) ; codes et équivalences proposés puis confirmés ; audit, RBAC ; `docs/api-external.md` | — | non | 86-1a |
 | 86-2 — Activités et taux nets, l'écran | *Paramètres → TVA → Activités* (liste, création, taux par année, désactivation) ; code d'activité au sélecteur de code (Epic 82) et à l'écran des codes ; acceptation des codes proposés ; manuel ; captures ; E2E | — | non | 86-1b |
 | 86-3 — Saisie en TDFN et parts des activités | proposition d'un code d'activité à la saisie (code du compte, équivalence de méthode) ; contrôles de la ligne d'activité (TVA comprise, sans ligne de TVA ; acquisitions et corrections en rôle `base`) ; `VAT_NET_RATE_MISSING` averti ; parts des activités et avertissements des 10 % et de la caducité (route `…/shares`, affichage à l'écran des activités et au formulaire d'écriture) ; recodage (82-3) en TDFN par l'équivalence | — | non | 86-1a, 86-1b, 86-2 |
 | 86-4a — Documents en TDFN, côté serveur | facture client comptabilisée TVA comprise contre le code d'activité, sans ligne de TVA ; avoirs et soldes de même (forme de la vente) ; facture fournisseur sans impôt préalable ; articles proposant le code d'activité ; inventaire clos des chemins qui écrivent un document | — | non | 86-1a, **Epic 85** (5.2 à 5.5) |
@@ -145,7 +145,7 @@ des corrections de transition — ex-86-8, Epic 87).
   (*déduit*) ; en contre-prestations reçues, la correction suit l'Epic 87, qui sert le reçu (transition convenu ↔ reçu,
   art. 106-107 OTVA) — C-0-10.
 - **Le changement de taux net en cours d'année** (art. 81 al. 2 OTVA) : le taux est annuel (`vat_net_rates.year`,
-  conception § 1.4). Limite écrite au manuel ; issue ouverte par 86-1a (« on trace toujours »).
+  conception § 1.4). Limite écrite au manuel ; issue ouverte par 86-1b (« on trace toujours »).
 - **Les collectivités publiques et les fondations** au taux forfaitaire (non modélisées par `org_type`) : limite
   écrite, issue ouverte par la fiche ex-86-6 (epic de suite).
 - **Les stocks au changement de méthode** (`droit-tva.md` § 11.7) : à confirmer ; la fiche ex-86-8 l'écrit comme limite.
@@ -189,7 +189,7 @@ routes (rien à vérifier au-delà de la liste des routes exposées, que 86-1b r
 ## Story de solde — plafond
 
 **Plafond : 3 issues** de dette des stories de l'epic (LOW de revue hors périmètre, constats tracés pendant l'epic).
-Le reste s'ouvre en issue (« on trace toujours »). Les issues de limite ouvertes par 86-1a n'entrent pas dans
+Le reste s'ouvre en issue (« on trace toujours »). Les issues de limite ouvertes par 86-1b n'entrent pas dans
 ce plafond : ce sont des limites de la conception, non des dettes.
 
 ## Issues peu coûteuses des modules touchés
@@ -204,7 +204,7 @@ formulaire d'écriture et de la crate `kesh-vat`.
 |---|---|---|
 | `crates/kesh-db/migrations/`, `test-schema/`, `migrations.sha384`, `docs/migrations-idempotence-audit.md` | 86-1a | tout epic à migration (84, 85, 87, 88) ; compteurs recomptés après fusion ; ordre des horodatages contrôlé à l'intégration |
 | `crates/kesh-vat/src/` (module neuf `droit.rs`, `checks.rs`) | 86-1a, 86-5a1 | 83 |
-| `crates/kesh-core/src/accounting/vat_codes.rs` (`valider_code`), `vat_settings.rs` (constantes lues de `kesh-vat`) | 86-1a | 81 |
+| `crates/kesh-core/src/accounting/vat_codes.rs` (`valider_code`), `vat_settings.rs` (constantes lues de `kesh-vat`) | 86-1a (constantes), 86-1b (`valider_code`) | 81 |
 | `crates/kesh-core/src/accounting/vat_lines.rs`, `vat_assistant.rs`, `vat_recoding.rs` | 86-3 | 81, 82, 85 |
 | `crates/kesh-core/src/accounting/vat_form.rs`, `vat_concordance.rs`, `vat_annual.rs`, `vat_returns.rs` | 86-5a1, 86-5a2 | 83, 84 |
 | `crates/kesh-api/src/services/formulaire_tva.rs`, `vat_xml.rs`, `concordance_tva.rs`, `concordance_annuelle.rs`, `depots_tva.rs` | 86-5a1, 86-5a2 | 83, 84, « Comptabiliser et payer » |

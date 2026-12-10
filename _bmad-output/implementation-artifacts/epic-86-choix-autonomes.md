@@ -134,7 +134,8 @@ en attendant celle du mainteneur.
   86-3, 86-4b, 86-5b) par leur prochaine passe.
 - **C-0-23** (orchestrateur, reprise) — Choix des fiches reportés ici : **C-1-17** (proposition des codes et règle du
   code d'activité en 86-1b), **C-1-18** (aucune activité effacée entre 86-1a et 86-1b), **C-1-19** (dérogation de
-  86-1a au décompte par module métier, deux temps) ; **C-5b-14 à C-5b-17** et **Q-5b-5** (le 399 reste en méthode
+  86-1a au décompte par module métier : deux temps strictement séparés, revue de code complète par temps ; signal
+  de découpage déclaré en P2 de 86-1a, sans sortie de story, C-0-18) ; **C-5b-14 à C-5b-17** et **Q-5b-5** (le 399 reste en méthode
   simple, à confirmer § 11.5), **Q-5b-6** ; le **signal de découpage de 86-3** (P2, P3) est tranché par C-0-18 sans
   découpage, et déclaré au Project Lead. Les autres choix restent dans leurs fiches (section « Choix autonomes »).
 
