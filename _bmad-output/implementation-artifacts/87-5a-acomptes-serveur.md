@@ -229,7 +229,9 @@ autres n'ont pas de référence légale à comparer) :
   Option<NoticeAcompte>` : `VAT_INSTALMENTS_TOO_LOW`, `params { invoicedTotal, annualTax, ratio, thresholdPercent }`,
   quand `impot_annuel > 0` et `acomptes_factures < impot_annuel × seuil`, seuil `SEUIL_DE_REVOCATION_EFFECTIVE =
   50 %` (effective et taux forfaitaire), `SEUIL_DE_REVOCATION_TDFN = 35 %` (constantes nommées, Info TVA 15
-  ch. 2.1.5) ; égalité : pas d'avertissement (« moins de ») ; `impot_annuel <= 0` : jamais. `acomptes_factures` =
+  ch. 2.1.5) ; égalité : pas d'avertissement (« moins de ») ; `impot_annuel <= 0` : jamais ; **aucun acompte saisi**
+pour l'année (`acomptes_factures = 0`, chaque montant étant positif) : jamais (Q-5a-6 — Kesh ne sait pas alors si l'AFC
+n'a rien facturé ou si les acomptes n'ont pas été saisis ; l'échéancier montre déjà les acomptes légaux attendus). `acomptes_factures` =
   somme des montants **saisis** de l'année, payés ou non (c'est le montant fixé par l'AFC qui est jugé, Q-5a-2).
   `ratio` en chaîne à deux décimales, **arrondi vers le bas** (pourcent : 4 999.99 sur 10 000 s'écrit `49.99`, jamais
   `50.00` à côté d'un avertissement « moins de 50 % »). `impot_annuel` et `methode` viennent de la **version initiale
@@ -249,7 +251,8 @@ autres n'ont pas de référence légale à comparer) :
 - `update_in_tx(tx, company_id, id, version, VatInstalmentChanges)` — `UPDATE … WHERE id = ? AND company_id = ? AND
   version = ?`, `version + 1` ; aucune ligne → relecture : absente → `NotFound`, sinon `OptimisticLockConflict` ;
   **ne nomme jamais `payment_entry_id`** ;
-- `delete_in_tx(tx, company_id, id, version)` — mêmes règles ;
+- `delete_in_tx(tx, company_id, id, version)` — mêmes règles, et `AND payment_entry_id IS NULL` dans le `WHERE`
+  (seconde garde de l'AC-14 ; la route a déjà refusé un acompte payé sous le verrou, AC-9) ;
 - `paid_total_by_year(conn, company_id, year) -> Decimal` et `invoiced_total_by_year(…)` (une requête : `SUM(amount)`
   et `SUM(CASE WHEN payment_entry_id IS NOT NULL THEN amount END)`, `0` si vide). **Lecture ordinaire, jamais
   verrouillante** (règle des verrous, AC-12 : un geste qui tient des versions `vat_returns` — `PUT …/payment`,
@@ -262,13 +265,17 @@ verrous.
 ### D. Les routes — `crates/kesh-api/src/routes/vat_instalments.rs` (neuf)
 
 **AC-7 — `GET /api/v1/vat-instalments?year=`.** Tous rôles, clés `read` (routes authentifiées de lecture, à côté de
-`vat-returns`) ; `year` requis et unique par l'aide `annee_unique` de 87-4 (D-4 (c)) ; lecture sans trace. Service de lecture `acomptes_tva::acomptes_de_l_annee(acces, lecture, year)` (règles R1 à R8 de
-`services/mod.rs` : `acces.exiger(EXIGENCE_LIRE_ACOMPTES)` en première instruction — `Role::Consultation`, `portee_mcp:
-None` —, test de refus et contrôle positif sur une `Lecture` en lecture seule, handler inscrit à `HANDLERS_MIGRES` de
-`crates/kesh-api/tests/services_motif.rs`). Réponse :
+`vat-returns`) ; lecture sans trace. Service de lecture `acomptes_tva::acomptes_de_l_annee(acces, lecture, paires:
+&[(String, String)])` — les paramètres de requête bruts, passés tels quels par le handler, **patron du service de
+l'échéancier** `echeancier_tva::echeancier(acces, lecture, paires)` de 87-4 (C-4-16) — (règles R1 à R8 de
+`services/mod.rs` : `acces.exiger(EXIGENCE_LIRE_ACOMPTES)` en **première instruction** — `Role::Consultation`,
+`portee_mcp: None` —, **puis** la validation de l'année **dans le service** (R6) : `year` requis et unique par l'aide
+`annee_unique(paires)` de 87-4 (D-4 (c)), puis `annee_du_chemin` ; test de refus — refus avant la validation **et**
+avant la lecture, R7, année absente ou invalide comprise — et contrôle positif sur une `Lecture` en lecture seule,
+handler inscrit à `HANDLERS_MIGRES` de `crates/kesh-api/tests/services_motif.rs`). Réponse :
 
 ```json
-{ "year": 2027,
+{ "year": 2027, "today": "2027-06-02",
   "setting": { "method": "effective", "periodicity": "yearly" },
   "expected": [ { "sequence": 1, "dueDate": "2027-05-30", "share": "0.25" } ],
   "instalments": [ { "id": 7, "year": 2027, "sequence": 1, "dueDate": "2027-05-30", "amount": "1500.00",
@@ -280,7 +287,13 @@ None` —, test de refus et contrôle positif sur une `Lecture` en lecture seule
   "notices": [ { "code": "VAT_INSTALMENTS_TOO_LOW", "params": { … }, "message": "…" } ] }
 ```
 
-`status` et `interestFrom` par `statut_d_acompte` de 87-4 (date du jour : `Lecture::aujourd_hui`) ; `expected` par
+`today` = `Lecture::aujourd_hui`, la date qui juge les statuts (servie pour que l'écran n'en calcule aucune, patron
+`today` de 87-4, C-4-6 ; C-5a-15) ; `status` et `interestFrom` = `StatutDAcompte { status, interest_from }` rendu par
+`statut_d_acompte` de 87-4 (D-4 (a)), qui **délègue** à `vat_payment::statut_du_paiement(rapproche, montant, echeance,
+aujourd_hui)` de tva4b-3 (aucune seconde règle du retard ; aucun `JOURS_AVANT_L_INTERET`), avec `rapproche` =
+`payment_entry_id` posé et `montant` = `amount` de l'acompte : `status` ∈ `open`, `paid`, `overdue` ; `nothing_due`
+(montant nul, tva4b-3 C-3-19) appartient à la liste close mais n'est **jamais** servi pour un acompte saisi
+(`chk_vat_instalments_amount` : `amount > 0`), et `expected` ne vaut que pour un acompte légal non saisi ; `expected` par
 `acomptes_attendus` (vide hors `yearly`) ; chaque acompte porte ses notices de l'AC-4 ; `summary.annualReturnId`,
 `annualTax`, `remainingToPay` : `null` tant que l'année n'a pas de **version initiale retenue** (AC-10 : la version
 `initial`, révision 1, de la période 1 d'une année `yearly`, hors brouillon, quel que soit son statut — une initiale
@@ -328,7 +341,9 @@ dont une version porte `periodicity = yearly` : la ligne `vat_returns` `kind = i
   `VAT_AMOUNT_DUE_DIFFERS` compare alors le montant confirmé au reste à payer (le portail de l'AFC demande le reste ;
   Q-5a-1) ; le `basis` reste `"return"` ; le `payable_rounded` de l'instantané, lui, ne change jamais ;
 - **inventaire clos des sites du montant calculé d'un décompte** (relevé au code : `grep -n "montant_calcule("
-  crates/kesh-api/src`, six sites au 2026-12-10 ; recompté à l'étape 0 après la reprise de TVA-4b, qui les fait passer
+  crates/kesh-api/src`, cinq sites d'appel au 2026-12-10 —
+  `depots_tva.rs:634`, `:871`, `routes/vat_returns.rs:340`, `:597`, `:745` —, hors la définition `:104` et le test
+  `depots_tva_tests.rs:331` ; recompté à l'étape 0 après la reprise de TVA-4b, qui les fait passer
   par `montant_de_comparaison`) — chacun résolu **ou** écrit comme laissé à l'impôt entier :
 
   | Site | `computed_amount_due` | Statut |
@@ -341,8 +356,10 @@ dont une version porte `periodicity = yearly` : la ligne `vat_returns` `kind = i
   Un site neuf qui rendrait `computed_amount_due` sans passer par `montant_de_comparaison` rougit au test de lecture
   des sources T-8b (diff dans les deux sens, patron de l'AC-14) ;
 - `GET /api/v1/vat-returns/{id}` (détail, `depots_tva::detail_de_l_enregistrement`) gagne un champ **additif**
-  `instalments` : `{ invoicedTotal, paidTotal, remainingToPay, count, notices }` (notice de révocation comprise),
-  `null` pour toute autre version, brouillon compris ; `PUT …/payment` (tva4b-3) rend la même forme dans sa réponse ;
+  `instalments` : `{ invoicedTotal, paidTotal, annualTax, remainingToPay, count, notices }` (`annualTax` =
+  `montant_calcule` de l'instantané de la version retenue, comme `summary.annualTax` de l'AC-7 ; notice de
+  révocation comprise), `null` pour toute autre version, brouillon compris ; le `computedAmountDue` du même détail
+  devient le reste à payer (ci-dessus), et l'impôt entier se lit à `instalments.annualTax` ; `PUT …/payment` (tva4b-3) rend la même forme dans sa réponse ;
 - un rectificatif (`basis = delta`) et une concordance (`annual`) : inchangés (les acomptes sont imputés sur
   l'initial ; C-5a-3) ; l'initiale `superseded` garde son reste à payer **tel qu'il se calcule** (les acomptes payés
   restent imputés sur elle) ;
@@ -371,8 +388,10 @@ Les cinq actions ajoutées à `ACTIONS` d'`audit_labels.rs` (triées) avec leur 
 locales, **et** `"vat_instalment"` ajouté à `ENTITY_TYPES` (`audit_labels.rs`, à côté de `"vat_return"`, `:64`) avec
 sa clé `audit-log-entity-vat-instalment` dans les quatre locales (sans elle, la garde `audit_label_registry.rs`
 rougit : son diff est bilatéral) ; les actions `vat_instalment.paid` et `vat_instalment.payment_cancelled` sont écrites
-par le **site indirect** de tva4b-4 (`for_actor(…, cible.paid_action(), …)`) : elles s'ajoutent à la ligne de ce site
-dans `SITES_INDIRECTS` de `audit_label_registry.rs`, avec les codes qu'il produit, écrits à la main ; les trois routes inscrites à `audit_route_registry.rs` (`("post", "vat_instalments::create_vat_instalment",
+par les **sites indirects** de tva4b-4 — l'acceptation (`for_actor(…, cible.paid_action(), …)`) et l'annulation du
+rapprochement (`cible.payment_cancelled_action()`), chacun dans son fichier : chacune s'ajoute à la ligne **de son
+site** dans `SITES_INDIRECTS` de `audit_label_registry.rs` (une ligne par fichier), avec les codes qu'il produit,
+écrits à la main ; les trois routes inscrites à `audit_route_registry.rs` (`("post", "vat_instalments::create_vat_instalment",
 Traced, SansEcritureAuJournal)`, `put`, `delete`), le décompte des routes rejouées **recompté** depuis le registre si
 les routes passent par `retry_app_on_deadlock` (elles prennent la sentinelle : oui, opérations
 `vat_instalments::create|update|delete`).
@@ -404,9 +423,12 @@ les routes passent par `retry_app_on_deadlock` (elles prennent la sentinelle : o
   **Règle du rang 4 bis, écrite à ce doc-comment** : (i) un geste qui tient des versions `vat_returns` (rang 4) ne
   prend **jamais** de verrou sur `vat_instalments` : il lit les acomptes sans verrou (AC-6) ; (ii) les gestes qui
   verrouillent un acompte (`POST`, `PUT`, `DELETE` : sentinelle puis ligne ; acceptation : sentinelle, exercice, ligne ;
-  annulation : exercice puis ligne) ne verrouillent aucune version `vat_returns` — hors la lecture partagée que
-  `create_in_tx` / `reverse_in_tx` font eux-mêmes du gel (rang 4, partagée, ligne d'une **autre** nature que celles que
-  (i) interdit) ; aucun cycle ne s'écrit donc, et T-12 le rejoue (acceptation d'acompte ∥ `PUT …/payment` d'un décompte
+  annulation : exercice puis ligne) ne prennent aucun verrou exclusif sur une version `vat_returns` **après** la ligne
+  d'acompte — deux lectures de `vat_returns` restent, toutes deux écrites : la lecture partagée que `create_in_tx` /
+  `reverse_in_tx` font eux-mêmes du gel (rang 4, partagée, ligne d'une **autre** nature que celles que (i) interdit),
+  et, à l'annulation, la recherche verrouillante de `find_by_payment_entry`, qui parcourt `VatLiabilityKind::ALL` dans
+  l'ordre (`vat_returns` par l'index de `payment_entry_id`, rang 4, **puis** `vat_instalments`, rang 4 bis) — ordre
+  3 → 4 → 4 bis, jamais l'inverse ; aucun cycle ne s'écrit donc, et T-12 le rejoue (acceptation d'acompte ∥ `PUT …/payment` d'un décompte
   de la même année, 1213 interdit). Éligibilité :
   absent ou autre société → `VAT_INSTALMENT_NOT_FOUND` (`details: null`) ; payé → `VAT_INSTALMENT_PAID`
   (`details { vatInstalmentId, paymentEntryId }`) ; codes dans `failed[]` seulement (§ *Pattern batch*) ;
@@ -459,11 +481,13 @@ une transaction rapprochée.
 **AC-15 — L'échéancier lit les acomptes saisis** (87-4, D-4 (b)) : `GET /api/v1/vat-calendar?year=` rend
 `instalments.source = "recorded"` dès qu'un acompte est saisi pour l'année, et la liste des acomptes **saisis**
 (`instalmentId`, `sequence`, `dueDate`, `amount`, `status` et `interestFrom` par `statut_d_acompte` avec `paid` =
-`payment_entry_id` posé, `share: null`) à la place des acomptes légaux ; aucun acompte saisi → `source: "legal"`
+`payment_entry_id` posé et le montant de l'acompte — mêmes règles que l'AC-7, `nothing_due` jamais servi —,
+`share: null`) à la place des acomptes légaux ; aucun acompte saisi → `source: "legal"`
 inchangé. **Année sans réglage `yearly`** (Q-5a-4) : 87-4 rend `instalments: null` ; dès qu'un acompte est saisi pour
 l'année, **`instalments` est servi quand même** (`source: "recorded"`, les acomptes saisis, aucun légal), pour qu'un
 acompte admis ne disparaisse pas de l'échéancier — contrat de 87-4 amendé par cette story (à reprendre à sa fiche). Une fonction pure de `vat_calendar` (`acomptes_de_l_echeancier(attendus, saisis, aujourd_hui)`), appelée
-par le service de 87-4 ; aucune route neuve. **Si** 87-4 a été développée sans l'Epic TVA-4b (son AC-11 étape 5 :
+par le service de 87-4 (`echeancier_tva::echeancier(acces, lecture, paires)`, C-4-16 : l'année y est déjà validée,
+la lecture des acomptes saisis s'ajoute à ses lectures) ; aucune route neuve. **Si** 87-4 a été développée sans l'Epic TVA-4b (son AC-11 étape 5 :
 `payment: null`), cette story branche les faits de paiement des périodes (`paid` = `vat_returns.payment_entry_id`
 posé, `amount_due` confirmé) et met à jour le test T-28 de 87-4.
 
@@ -485,7 +509,8 @@ des codes de `failed[]` (`failed-proposal-label.ts`) sont de 87-5b (D-5b).
 **AC-19 — `docs/api-external.md`.** Ligne « Acomptes de TVA » au tableau des droits (lecture et écriture, rôles) ;
 section « Les acomptes du décompte annuel — `/api/v1/vat-instalments` » : corps, réponses, notices, refus et leur
 ordre, verrou optimiste, acompte payé (note seule modifiable), reste à payer et champ `instalments` du détail d'un
-décompte, avertissement de révocation ; § « Payer un décompte de TVA par le rapprochement » (tva4b-4) complété :
+décompte (`annualTax` compris), **`computedAmountDue` du détail et de la liste devenu le reste à payer pour la version
+initiale retenue** (AC-10, AC-21), `today` de la liste, avertissement de révocation (aucun sans acompte saisi) ; § « Payer un décompte de TVA par le rapprochement » (tva4b-4) complété :
 `kind: "vat_instalment"`, `vatInstalment`, codes `VAT_INSTALMENT_NOT_FOUND` et `VAT_INSTALMENT_PAID` dans `failed[]` ;
 mention « *depuis la release de l'Epic 87* ».
 
@@ -495,7 +520,8 @@ phrase — la release ajoute la table des acomptes, une sauvegarde antérieure s
 seulement.
 
 **AC-21 — Migration et contrat.** Une migration non breaking ; routes et champs **ajoutés** seulement (`kind`
-`vat_instalment`, champ `instalments` du détail d'un décompte, `instalmentsPaid` de la comparaison). ⚠️ Un client qui
+`vat_instalment`, champ `instalments` du détail d'un décompte — `annualTax` compris —, `instalmentsPaid` de la
+comparaison, `today` de la liste des acomptes). ⚠️ Un client qui
 énumérait `vatLiability.target.kind` rencontrera une valeur neuve. ⚠️ Pour un décompte initial d'une année annuelle
 avec acomptes payés, `computedAmountDue` devient le reste à payer (il valait l'impôt entier depuis tva4b-3) :
 changement de valeur d'un champ existant, à écrire aux notes de version (si TVA-4b et l'Epic 87 sortent dans la même
@@ -543,7 +569,8 @@ release, ce n'est pas un changement pour les clients ; la release le tranche).
   TDFN séquence 2 (`SEQUENCE_UNEXPECTED`) ; date au 31.05 (`DUE_DATE_UNEXPECTED`, attendue 30.05) ; 499.99 en
   effective, 999.99 en TDFN (`BELOW_MINIMUM`) ; 500.00 (aucune) ; ordre de `NOTICE_CODES`.
 - **T-5** révocation : impôt 10 000, acomptes 4 999.99 → notice, ratio `49.99` (arrondi vers le bas, jamais `50.00` à côté de la notice) ; 5 000.00 → aucune ;
-  TDFN 3 499.99 → notice, 3 500.00 → aucune ; impôt 0 ou négatif → aucune.
+  TDFN 3 499.99 → notice, 3 500.00 → aucune ; impôt 0 ou négatif → aucune ; aucun acompte saisi (0) pour un impôt de
+  10 000 → aucune (Q-5a-6).
 - **T-6** `reste_a_payer` : 12 000 − 4 500 = 7 500 ; trop-versé (4 000 − 4 500 = −500).
 - **T-7** `acomptes_de_l_echeancier` : aucun saisi → légaux ; un saisi → `recorded` et le seul saisi ; payé, ouvert,
   en retard (`interestFrom`).
@@ -589,7 +616,7 @@ release, ce n'est pas un changement pour les clients ; la release le tranche).
   `200`.
 - **T-26** reste à payer : année `yearly` effective, initial déposé (impôt 12 000), deux acomptes payés (3 000 chacun),
   un ouvert → `GET /vat-instalments` `summary.remainingToPay = "6000.00"` ; `GET /vat-returns/{id}` `instalments`
-  idem et `computedAmountDue = "6000.00"` ; `PUT …/payment` avec 6 000 → aucune `VAT_AMOUNT_DUE_DIFFERS` ; avec
+  idem (`annualTax = "12000.00"`) et `computedAmountDue = "6000.00"` ; `PUT …/payment` avec 6 000 → aucune `VAT_AMOUNT_DUE_DIFFERS` ; avec
   12 000 → la notice.
 - **T-27** révocation : acomptes saisis 4 000 pour un impôt de 10 000 → `VAT_INSTALMENTS_TOO_LOW` dans `notices` et
   dans `instalments.notices` du détail ; **avec un rectificatif déposé** (l'initiale `superseded`) : `annualReturnId`
@@ -600,7 +627,8 @@ release, ce n'est pas un changement pour les clients ; la release le tranche).
 - **T-28b** année `quarterly` avec un acompte saisi : `GET /vat-calendar` rend `instalments.source = "recorded"`.
 - **T-28** échéancier : un acompte saisi → `GET /vat-calendar` `instalments.source = "recorded"`.
 - **T-29** multi-société (AC-16) et RBAC (AC-17) : Lecteur lit et reçoit `403` en écriture ; clé `read` idem ; clé
-  `read-write` crée.
+  `read-write` crée ; service `acomptes_de_l_annee` (R7) : canal refusé → `Forbidden` avant la validation (année absente
+  ou doublée comprise) et avant toute lecture ; contrôle positif sur une `Lecture` en lecture seule ; `today` servi.
 - **T-30** sauvegarde (AC-3) : aller-retour et sauvegarde antérieure (tests nommés à l'AC-3), export CSV.
 
 **Inventaire, `crates/kesh-api/tests/vat_instalments_inventory.rs`** (ou extension de `vat_payment_inventory.rs` de
@@ -613,7 +641,7 @@ tva4b-4)
 - **M-1** retirer le refus « payé » du `DELETE` (et le `WHERE payment_entry_id IS NULL`) → T-22.
 - **M-2** autoriser le changement de montant d'un acompte payé → T-22.
 - **M-3** `<` → `<=` dans `notice_de_revocation` → T-5.
-- **M-4** seuil TDFN pris à 50 % → T-5.
+- **M-4** seuil TDFN pris à 50 % → T-5. **M-4b** garde « aucun acompte saisi » retirée → T-5.
 - **M-5** `reste_a_payer` appliqué aussi au rectificatif → T-8.
 - **M-6** `company_id` retiré de `find_by_id` → T-9, T-21.
 - **M-7** `update_in_tx` qui écrit aussi `payment_entry_id` → T-31 (inventaire) et T-10.
@@ -630,7 +658,7 @@ tva4b-4)
   `crates/kesh-api/tests/{vat_instalments_e2e.rs, vat_instalments_inventory.rs}`.
 - Modifiés : `test-schema/0001_schema_squash.sql`, `migrations.sha384`, `docs/migrations-idempotence-audit.md`,
   `crates/kesh-db/src/{backup.rs, entities/mod.rs, repositories/mod.rs, repositories/vat_returns.rs (doc de l'ordre
-  des verrous), repositories/vat_liabilities.rs}`, `crates/kesh-core/src/accounting/{mod.rs, vat_calendar.rs,
+  des verrous, extraction de `verrouiller_exercices_du_paiement`), repositories/vat_liabilities.rs}`, `crates/kesh-core/src/accounting/{mod.rs, vat_calendar.rs,
   vat_payment.rs}`, `crates/kesh-api/src/{lib.rs, routes/mod.rs, services/mod.rs, errors.rs, audit_labels.rs,
   services/depots_tva.rs, services/echeancier_tva.rs, routes/reconciliation_vat.rs, exports/global.rs,
   exports/csv_tables.rs, pre_upgrade_backup/tests.rs}`, tests listés à l'AC-3, `audit_route_registry.rs`,
@@ -662,7 +690,12 @@ chaque passe.
 
 - **D-4 — 87-4 (fiche sœur)** : (a) `kesh-core/src/accounting/vat_calendar.rs` avec `ACOMPTES_EFFECTIVE`,
   `ACOMPTES_TDFN`, `PART_D_ACOMPTE_*`, `MINIMUM_D_ACOMPTE_*`, `acomptes_attendus(reglage)`, `statut_d_acompte(due_date,
-  paid, aujourd_hui)` et `StatutDAcompte` (`expected`, `open`, `overdue`, `paid`) ; (b) la réponse de
+  paid: Option<bool>, aujourd_hui)` rendant `StatutDAcompte { status, interest_from }` (`status` ∈ `expected` — `paid =
+  None`, acompte légal —, sinon celui de `vat_payment::statut_du_paiement` de tva4b-3 : `open`, `paid`, `overdue`,
+  `nothing_due`), qui délègue à `statut_du_paiement(rapproche, montant, echeance, aujourd_hui)` (signature de tva4b-3
+  AC-22, C-3-19) ; 87-5a lui fournit le montant de l'acompte, toujours positif (`nothing_due` n'est donc jamais servi
+  pour un acompte saisi) — si 87-4 garde une signature sans montant, la fiche se réaligne à l'étape 0 et l'écrit au
+  Change Log ; (b) la réponse de
   `GET /vat-calendar` porte déjà `instalments.source`, `items[].amount`, `items[].instalmentId` (contrat inchangé ici) ;
   (c) l'aide `annee_unique` ; (d) si 87-4 a rendu `payment: null` faute de TVA-4b, cette story branche le paiement
   des périodes (AC-15).
@@ -730,7 +763,7 @@ chaque passe.
 - **C-5a-10** — **Rang 4 bis** de l'ordre des verrous pour `vat_instalments` (après les versions `vat_returns`, avec la règle de l'AC-12 : aucun geste qui tient des versions ne verrouille un acompte ; le rang 2 est sauté), inscrit
   au doc-comment de l'ordre unique.
 - **C-5a-11** — **Révocation jugée sur les acomptes saisis** (montants fixés par l'AFC), payés ou non, contre l'impôt de
-  l'initial déposé ; avant le dépôt, aucune notice.
+  l'initial déposé ; avant le dépôt, aucune notice ; sans acompte saisi, aucune non plus (Q-5a-6).
 - **C-5a-12** — **Service `acomptes_tva.rs`** (nom français des services), **deux `Exigence` nommées** (R3 : une par
   opération, à côté du service) : `EXIGENCE_LIRE_ACOMPTES` (`Role::Consultation`) pour la lecture, `EXIGENCE_SAISIR_ACOMPTES`
   (`Role::Comptable`) pour les trois écritures ; `portee_mcp: None`. (La première rédaction réemployait celle du dépôt
@@ -745,6 +778,13 @@ chaque passe.
   instantané (`method`, montant calculé) : les acomptes s'imputent sur l'initial même quand un rectificatif l'a
   remplacé (C-5a-3).
 
+- **C-5a-15** — **`today` servi par `GET /vat-instalments`** : la date qui juge `status` et `interestFrom`, comme
+  `today` de l'échéancier (87-4, C-4-6), pour que l'écran n'en calcule aucune ; champ additif, sans effet sur les
+  statuts (reprise demandée par la validation P1 de 87-5b, retenue en P2).
+- **C-5a-16** — **Service de lecture sur les paramètres bruts** (`paires`), patron du service de l'échéancier (87-4
+  C-4-16) : `exiger` d'abord, la validation de l'année ensuite, dans le service (R2, R6, R7). Le patron plus ancien de
+  `depots_de_l_annee` (année validée au handler) n'est pas suivi : il ferait valider avant le refus.
+
 ### Questions produit
 
 - **Q-5a-1** — Le **montant confirmé** du décompte annuel (référence RF du portail) est-il le reste après acomptes ?
@@ -756,6 +796,10 @@ chaque passe.
 - **Q-5a-3** — **Remboursement d'un trop-versé** d'acomptes (reste à payer négatif) : le remboursement de l'AFC se
   rapproche par la proposition du décompte (montant confirmé négatif) ; aucune cible propre à l'acompte.
 - **Q-5a-4** — **Un acompte en dehors d'une année annuelle** (l'AFC peut facturer ce que Kesh ne prévoit pas, principe 5) : admis, signalé (`VAT_INSTALMENT_YEAR_NOT_YEARLY`) ; il se lit au `GET /vat-instalments` et à l'échéancier (AC-15), et se paie par le rapprochement comme les autres (aucun rang `vat_years` à tenir, AC-12).
+- **Q-5a-6** — **Avertissement de révocation sans aucun acompte saisi** : tranché **non** — une somme nulle ne dit
+  pas si l'AFC n'a rien facturé ou si l'utilisateur n'a rien saisi ; avertir chaque assujetti au décompte annuel qui ne
+  saisit pas ses acomptes serait un faux signal permanent (principe 5 : avertir sur le discutable, non sur l'inconnu).
+  Dès le premier acompte saisi, le seuil s'applique.
 - **Q-5a-5** — **Plus de trois acomptes ou une séquence 4** : refusé (`400`, limite du schéma et de l'art. 86a : trois au plus) ; c'est le seul refus de forme que l'AFC ne peut pas contredire. Un acompte supplémentaire d'une année exceptionnelle se saisit en note ou en écriture ordinaire.
 
 ## Dev Agent Record
@@ -791,3 +835,23 @@ chaque passe.
   `vat-instalment-notice`, `EXIGENCE_ACOMPTES`, `20261214000001_vat_return`, `50.00`, `initiale courante`, `rang 2`,
   `inchangée`, `cinq fonctions`. Non exercé : aucun test, aucun code (phase de fiche) ; le comportement de `sqlx`
   pour une migration plus ancienne que la dernière appliquée est renvoyé à l'étape 0 (AC-2 (5)).
+- 2026-12-10 — **Validation P2** (passe ciblée (P2), modèle A, lentille : la remédiation de la P1 et les reprises
+  croisées) : **0 CRITICAL, 0 HIGH, 4 MEDIUM, 4 LOW** avant remédiation. Statut laissé à `drafted` (MEDIUM rendus ;
+  P3 requise). Remédiations de la P1 relues au code : M1 (`cle_de_la_notice`, `depots_tva.rs:1465`), M2
+  (`"vat_return"` d'`ENTITY_TYPES`, `audit_labels.rs:64`), M3 (sites de `montant_calcule`), M4
+  (`verrouiller_rangs_2_a_4`, `vat_returns.rs:159-189`), M5 (`ALL` de tva4b-4), M7 (`revision = 1` de l'initiale,
+  `chk` de la migration `:124`), M8, M9, M10 justes ; défauts trouvés et remédiés : (M1) `StatutDAcompte { status,
+  interest_from }` délégué à `vat_payment::statut_du_paiement(rapproche, montant, echeance, aujourd_hui)`, `nothing_due`
+  jamais servi pour un acompte saisi — AC-7, AC-15, D-4 (a) (reprise croisée ; fiche d'origine) ; (M2) service de
+  lecture sur les paramètres bruts, `exiger` puis validation de l'année dans le service (R2, R6, R7), patron
+  `echeancier(acces, lecture, paires)` de 87-4 — AC-7, AC-15, T-29, C-5a-16 (recyclage : né de la remédiation M10 de
+  la P1) ; (M3) `annualTax` ajouté au champ `instalments` du détail, `computedAmountDue` devenu reste à payer écrit au
+  contrat, `today` servi par la liste — AC-7, AC-10, AC-19, AC-21, T-26, C-5a-15 (reprise croisée de 87-5b) ; (M4)
+  aucun avertissement de révocation sans acompte saisi — AC-5, T-5, M-4b, C-5a-11, Q-5a-6 (fiche d'origine) ; (L1) cinq
+  sites d'appel de `montant_calcule`, non six — AC-10 ; (L2) deux sites indirects (acceptation, annulation), une ligne
+  chacun dans `SITES_INDIRECTS` — AC-11 ; (L3) règle (ii) du rang 4 bis : la recherche verrouillante de
+  `find_by_payment_entry` à l'annulation (rang 4 puis 4 bis) écrite — AC-12 ; (L4) `delete_in_tx` gardé par
+  `payment_entry_id IS NULL`, extraction de `verrouiller_exercices_du_paiement` aux Fichiers — AC-6, Fichiers. Valeurs
+  regrepées sur la fiche : `lecture, year`, `StatutDAcompte`, `count, notices`, `six sites`, `à la ligne de ce site`,
+  `computedAmountDue`. Choix neufs : C-5a-15, C-5a-16, Q-5a-6 (à reporter au registre). Décisions du 2026-12-10 : aucun
+  taux écrit dans la fiche ; aucun écran (règle d'interface sans objet).
