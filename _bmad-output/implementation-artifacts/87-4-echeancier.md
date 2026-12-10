@@ -115,7 +115,7 @@ ni l'intérêt ni l'assujettissement à ma place**.
 - **Le contrat des services de lecture** (`crates/kesh-api/src/services/mod.rs`, règles R1 à R8) : `(&ContexteAcces,
   &Lecture, demande)`, `acces.exiger(EXIGENCE)` en première instruction, une `Exigence` nommée par opération (patron
   `EXIGENCE_LIRE_DEPOT`, `depots_tva.rs:71`, `portee_mcp: None`), refus et contrôle positif sur une `Lecture` en lecture
-  seule (R7), handler inscrit à `HANDLERS_MIGRES` de `crates/kesh-api/tests/services_motif.rs` (R8, `:2840`).
+  seule (R7), handler inscrit à `HANDLERS_MIGRES` de `crates/kesh-api/tests/services_motif.rs` (R8, `:2843`).
 - **L'écran voisin** : *Mensuel → Décompte TVA* (`frontend/src/routes/(app)/vat/+page.svelte`, entrée de menu
   `routes/(app)/+layout.svelte:151`, `nav-vat-form`), `VatFormScreen.svelte` (état dans l'adresse, `vat-form-url.ts`,
   `buildVatFormSearch`), la vue d'ensemble des dépôts `lib/features/vat-returns/VatFilingYearOverview.svelte`
@@ -167,22 +167,25 @@ tests (table du T19 de tva4b-3) ; tva4b-3 le reprend. Le calcul de la remise et 
   29.02.2028 (dernier jour de février, non fin + 60) ; année 2026 en annuel → 28.02.2027.
 - **Paiement d'un décompte déposé** : `paymentDue` = `vat_payment::echeance_du_paiement(kind, &periode, periodicite,
   montant, depose_le)` appelée avec la **version courante** de la période (`currentReturnId`) : `kind` celui de la version
-  (`ResumeDuDepot.kind`), `montant` = `amount_due` confirmé s'il est posé, sinon `computed_amount_due` (C-3-16 de tva4b-3),
+  (`ResumeDuDepot.kind`), `periode` et `periodicite` ceux de l'enregistrement de la version (`VatReturnRecord`, `period`,
+  `period_start`, `period_end`, `periodicity`, comme tva4b-3 AC-21 ; non le réglage du jour), `montant` = `amount_due` confirmé s'il est posé, sinon `computed_amount_due` (C-3-16 de tva4b-3),
   `depose_le` = jour de Zurich de `filed_at` (`kesh_core::horloge::jour_suisse`). Résultat : montant positif → l'échéance de
   remise ; **remboursement → `depose_le` + 60 jours** (l'intérêt rémunératoire court dès le 61e jour suivant la réception
-  du décompte, art. 88 al. 4, et non dès celui qui suit la fin de la période) ; montant nul → `None` (rien à payer).
+  du décompte, art. 88 al. 4, et non dès celui qui suit la fin de la période) ; montant nul → `None` (rien à payer :
+  `paymentDue: null`, `payment.status = "nothing_due"`). Le champ `due` de `Paiement` (AC-4) **est** `paymentDue` : il est
+  servi une fois, au niveau de la période, et non répété dans `payment`.
   87-4 n'écrit **aucune** fonction `echeance_de_paiement` (C-0-12).
 - **Période sans version déposée** (rien à payer encore, signe inconnu) : `paymentDue` = `filingDue` (l'échéance légale
   d'un impôt dû, art. 86 al. 1) ; `payment` est `null`.
 - Le décompte annuel de la concordance (`kind = annual`) n'est pas une période de la liste : ses délais sont
   `correctionDeadlines`, son échéance de paiement est fixée par l'AFC (Q-5-1 de tva4b-5, `None`).
 
-**AC-3 — Le statut d'échéance d'une période.** `statut_d_echeance(depot: &StatutDeDepot, fin_de_periode, echeance,
-aujourd_hui) -> StatutDEcheance`, énumération fermée de **sept** valeurs sérialisée en `snake_case` :
+**AC-3 — Le statut d'échéance d'une période.** `statut_d_echeance(depot: &StatutDeDepot, inscrite: bool, fin_de_periode,
+echeance, aujourd_hui) -> StatutDEcheance`, énumération fermée de **sept** valeurs sérialisée en `snake_case` :
 
 | Statut | Condition (dans cet ordre) |
 |---|---|
-| `not_registered` | `available = false` **et** `unavailableReason = "not_registered"` (aucun jour de la période n'est couvert par une inscription) : aucune échéance n'y court. **Seul ce motif** : `method_not_served` et `consideration_not_served` (TDFN, reçu, tant que 87-3a et l'Epic 86 ne servent pas leur formulaire) laissent la période se lire normalement, car leurs échéances courent (C-4-12) |
+| `not_registered` | `inscrite = false` : aucun jour de la période n'est couvert par une inscription, soit les bornes assujetties **absentes** (`from = null`, `PeriodeDeLaListe.from`, `services/formulaire_tva.rs:217`, `bornes_assujetties` à `None`) **quel que soit `unavailableReason`** : aucune échéance n'y court. ⚠️ Le motif ne suffit pas : `motif_d_indisponibilite` (`vat_form.rs:398-412`) juge la méthode, puis le mode, **avant** l'inscription, si bien qu'une période sans inscription d'une année TDFN ou en reçu porte `method_not_served` ou `consideration_not_served`, jamais `not_registered`. Une période **inscrite** indisponible pour la méthode ou le mode (TDFN, reçu, tant que 87-3a et l'Epic 86 ne servent pas leur formulaire) se lit normalement, car ses échéances courent (C-4-12) |
 | `filed` | une version courante déposée (`filing.status = "filed"`) |
 | `reopened` | la version courante est rouverte (un rectificatif est à déposer ; `draftId` dit s'il est commencé) |
 | `overdue` | aucune version courante déposée et `aujourd_hui > echeance` (un brouillon n'y change rien : `draftId` reste servi) |
@@ -191,7 +194,7 @@ aujourd_hui) -> StatutDEcheance`, énumération fermée de **sept** valeurs sér
 | `upcoming` | période en cours ou à venir (`fin_de_periode >= aujourd_hui`, règle de `est_provisoire`, `vat_form.rs:319` : le champ servi `provisional` de la période, calculé sur sa fin assujettie) |
 
 `StatutDeDepot` est l'entrée minimale de la fonction (`status`, `draft_id` ; le service la remplit depuis
-`StatutDepot`, `depots_tva.rs:147`) : `kesh-core` ne dépend pas de `kesh-api`. Le jour de l'échéance lui-même n'est
+`StatutDepot`, `depots_tva.rs:147`), et `inscrite` = `from.is_some()` de la période servie : `kesh-core` ne dépend pas de `kesh-api`. Le jour de l'échéance lui-même n'est
 pas en retard (`>` strict ; mutation M-1).
 
 **AC-4 — Le statut de paiement, quand Kesh le sait (C-0-12).** `paiement_de_la_periode(faits: FaitsDePaiement { kind,
@@ -257,7 +260,7 @@ periodes_infra_annuelles: bool }`, où `inscrit` = au moins un jour de l'année 
 | `VAT_CALENDAR_THRESHOLD_REACHED` | `inscrit = false` et `chiffre.amount >= SEUIL_LIBERATION` (Q-0-3 (i) ; art. 14 al. 3 : la libération prend fin, l'inscription s'annonce dans les 30 jours, art. 66) | `{ year, turnover, threshold, basis }` |
 | `VAT_CALENDAR_BELOW_THRESHOLD` | `inscrit = true`, l'année est **terminée** (`31.12 < aujourd_hui`), `chiffre.amount < SEUIL_LIBERATION` **et** `mouvement_des_produits < SEUIL_LIBERATION` (Q-0-3 (ii) ; art. 14 al. 5 : une baisse s'annonce, faute de quoi la libération est réputée renoncée ; la seconde condition évite d'annoncer une baisse sur des ventes non codées, que le chiffre par les codes ne voit pas) | `{ year, turnover, threshold, basis }` |
 | `VAT_CALENDAR_YEAR_NOT_SET` | `inscrit = true` et `reglage_present = false` (périodes inconnues) | `{ year }` |
-| `VAT_CALENDAR_PERIODICITY_ASSUMED` | un délai de correction porte `periodicity_assumed` (84-5 ; **forcé** pour une année sans réglage, AC-11 étape 3) | `{ year, fiscalYearName }` |
+| `VAT_CALENDAR_PERIODICITY_ASSUMED` | un délai de correction porte `periodicity_assumed` (84-5 ; **forcé** pour une année sans réglage quand la période de dépôt tombe dans cette année, AC-11 étape 3) | `{ year, fiscalYearName }` |
 | `VAT_CALENDAR_DUE_DATE_UNCONFIRMED` | `periodes_infra_annuelles` (au moins une période infra-annuelle listée ; C-0-8 : « 60 jours » calculé, l'usage d'une date arrondie restant à confirmer) | `{}` |
 
 `basis` ∈ `vat_codes`, `revenue_accounts`. Le seuil se compare à `>=` (« atteint », art. 14 al. 3 ; mutation M-4). Jamais de
@@ -278,7 +281,8 @@ comprises, comme `GET /vat-returns` ; exigences `EXIGENCES_FORMULAIRE_TVA.affich
 les écritures). Aucun outil MCP (C-4-10). **Contrat des services (R1 à R8)** : le service
 `echeancier_tva::echeancier(acces, lecture, year)` n'a ni `AppState` ni type d'Axum, **commence par**
 `acces.exiger(EXIGENCE_LIRE_ECHEANCIER)` (constante nommée à côté du service : `role_api: Role::Consultation`, `portee_mcp:
-None`, patron `EXIGENCE_LIRE_DEPOT`) — avant la validation de l'année et avant toute lecture ; le handler
+None`, patron `EXIGENCE_LIRE_DEPOT`) — avant toute lecture (l'année arrive analysée par le handler, `annee_unique`,
+comme `list_vat_returns` aujourd'hui : R6, « dans l'ordre d'aujourd'hui ») ; le handler
 `get_vat_calendar` est inscrit à `HANDLERS_MIGRES` de `crates/kesh-api/tests/services_motif.rs` ; le test de refus (canal
 MCP, quelles que soient les portées, `Forbidden` avant toute lecture, société inexistante comprise) et le contrôle positif
 (API, sur une `Lecture` en lecture seule) sont écrits (T-26).
@@ -322,9 +326,9 @@ paramètre inconnu est ignoré, comme sur `GET /vat-returns`).
   sans version courante ou tant que Kesh ne le sait pas, Dépendances D-4b) ; `filingInterestFrom` : pour
   `deadlineStatus = overdue` (rien de déposé), `vat_payment::statut_du_paiement(false, Some(filingDue), today)
   .interest_from` (le lendemain de l'échéance, **servi** pour que l'écran ne calcule aucune date), sinon `null` ; une
-  période **sans inscription** (`unavailableReason = "not_registered"`) garde ses dates mais `deadlineStatus:
-  "not_registered"` ; une période indisponible pour un autre motif (`method_not_served`, `consideration_not_served`) garde
-  son statut d'échéance ordinaire (AC-3, C-4-12) ;
+  période **sans inscription** (`from: null`, quel que soit `unavailableReason`) garde ses dates mais `deadlineStatus:
+  "not_registered"` ; une période **inscrite** indisponible pour un autre motif (`method_not_served`,
+  `consideration_not_served`) garde son statut d'échéance ordinaire (AC-3, C-4-12) ;
 - le **décompte annuel** est la période unique d'une année `yearly` (échéance fin février, AC-2) ; la concordance
   annuelle (`kind = annual`) n'est pas une échéance de remise : ses délais sont `correctionDeadlines` ;
 - `instalments` : `null` si la périodicité n'est pas `yearly` ; sinon `source: "legal"` et les acomptes de l'AC-5
@@ -333,7 +337,8 @@ paramètre inconnu est ignoré, comme sur `GET /vat-returns`).
   ne change pas ;
 - `turnover` : le chiffre d'affaires approché de l'AC-6 (`choisir_le_chiffre`) et sa base ; `null` si l'année n'a ni vente
   codée ni mouvement des produits ;
-- `notices` : AC-7, message traduit dans la langue de l'utilisateur par `depots_tva::notice()` (patron 84-4a, **réemployée telle
+- `notices` : AC-7, message traduit dans la **langue de l'installation** (la locale globale d'`errors::t_args`,
+  `errors.rs:94` ; C-4a-17 de 84-4a : il n'y a pas de langue par utilisateur côté serveur) par `depots_tva::notice()` (patron 84-4a, **réemployée telle
   quelle**) : sa clé est `cle_de_la_notice(code)`, soit `vat-return-notice-<code en minuscules à tirets>` (ici
   `vat-return-notice-vat-calendar-threshold-reached`, etc.) ; aucune seconde fabrique de clés.
 
@@ -344,15 +349,21 @@ connexion de `lecture.pool().acquire()`) : première instruction `acces.exiger(E
 2. le réglage et les inscriptions par `vat_settings::load_for_company_on` (le réglage est `None` sans ligne
    `vat_years` ; **pas** de `409 year_not_set` : l'échéancier d'une année non réglée se lit) ;
 3. `delais_de_l_annee_sur` (extraite de la concordance, Contexte) avec la périodicité de l'année, ou, sans réglage,
-   `VatPeriodicity::Quarterly` supposée : **le service force `deadline_period.periodicity_assumed = true` sur tous les
-   délais d'une année sans réglage** (`delais_de_correction` ne le marque que pour un jour de correction qui tombe
-   l'année suivante, `vat_annual.rs` `delai_de` ; le défaut doit se dire au code, C-4-4, C-4-15) ;
+   `VatPeriodicity::Quarterly` supposée : **le service force `deadline_period.periodicity_assumed = true` sur les délais
+   d'une année sans réglage dont la période de dépôt tombe dans cette année** (`deadline_period.year == year`). Motif, lu
+   à `delai_de` (`vat_annual.rs:927-945`) : un jour de correction de l'année même prend la périodicité de l'année
+   (`false`, alors qu'elle est ici supposée) ; un jour de l'année suivante prend la périodicité **réglée** de l'année
+   suivante (`false`, à juste titre : elle n'est pas supposée) ou, sans réglage, la marque déjà (`true`) ; au-delà, déjà
+   `true`. Forcer tous les délais signalerait comme supposée une périodicité réglée (C-4-4, C-4-15) ;
 4. le chiffre d'affaires, **toujours les deux lectures** : `lignes_codees_des_roles(…, [Base, BaseDeferred])` sur 1.1–31.12
    + `codes_des_lignes` + `chiffre_d_affaires_par_codes` + `a_des_ventes_codees`, et `account_balances::revenue_movement(
    conn, company_id, du, au)` (AC-12) ; puis `choisir_le_chiffre` (AC-6) ;
 5. les faits de paiement d'une période, de la **version courante** (`currentReturnId`, retrouvée dans `returns`) :
-   `kind`, `amount_due`, `computed_amount_due`, `filed_at` de `ResumeDuDepot`, et `rapproche = payment_entry_id.is_some()`
-   **si** la colonne `vat_returns.payment_entry_id` (Epic TVA-4b, tva4b-1) existe au code au moment du développement ;
+   `kind`, `amount_due`, `computed_amount_due`, `filed_at` de `ResumeDuDepot`, et, de l'enregistrement `VatReturnRecord` de
+   la même version (`vat_returns::list_by_year_on(conn, company_id, year)`, `vat_returns.rs:726`, une lecture pour
+   l'année, retrouvé par `id`), `period_start`, `period_end`, `periodicity` (AC-2) et `rapproche =
+   payment_entry_id.is_some()` — `ResumeDuDepot` ne porte ni la périodicité ni `payment_entry_id`, et **n'est pas
+   modifié** (la réponse de `GET /vat-returns` reste la même, AC-21) — **si** la colonne `vat_returns.payment_entry_id` (Epic TVA-4b, tva4b-1) existe au code au moment du développement ;
    sinon `payment: null` partout (D-4b) ;
 6. assemblage par les fonctions pures des AC-2 à AC-7.
 `company_id` vient de `acces` à chaque lecture (multi-société, AC-15).
@@ -497,7 +508,9 @@ tests restent verts sans modification).
   retard), le lendemain (en retard) ; un brouillon après l'échéance → `overdue` avec `draftId` servi ; une période
   rouverte après l'échéance → `reopened` (le rectificatif n'a pas d'échéance propre, Q-4-3) ; la fin de période
   égale au jour → `upcoming` ; `not_registered` pour le seul motif `not_registered` — une période `consideration_not_served`
-  et une période `method_not_served` gardent `upcoming`, `to_file` ou `overdue` selon leurs dates.
+  et une période `method_not_served` **inscrites** gardent `upcoming`, `to_file` ou `overdue` selon leurs dates ; une
+  période **sans inscription** d'une année `net_tax_rate` (motif servi `method_not_served`, `from = null`) →
+  `not_registered` (mutation M-12).
 - **T-3** paiement de la période (AC-4), table : `payment = null` sans version courante ; montant confirmé et montant
   calculé seul (`amountDue: null`, statut sur le calculé) ; nul → `nothing_due` ; payé avant et après l'échéance (`paid`,
   `interestFrom` nul) ; ouvert ; en retard (`interest_from = échéance + 1`) ; **remboursement déposé le 15.10.2026, au
@@ -542,7 +555,11 @@ de l'Epic 35)
   les siens, et le `turnover` de chacune ne compte que ses lignes.
 - **T-23** année non réglée : `setting: null`, `periods: []`, `correctionDeadlines` servis (fin supposée au 31.12),
   société non inscrite au chiffre de produits ≥ 100 000 → `VAT_CALENDAR_THRESHOLD_REACHED`, `basis:
-  "revenue_accounts"` ; chaque délai porte `periodicity_assumed: true` (et la notice `VAT_CALENDAR_PERIODICITY_ASSUMED`).
+  "revenue_accounts"` ; l'année suivante non réglée non plus : chaque délai porte `periodicity_assumed: true` (et la notice
+  `VAT_CALENDAR_PERIODICITY_ASSUMED`). **T-23b** : année non réglée, exercice clos au 30.06 (jour de correction le 27.12 de
+  la même année) → `periodicity_assumed: true` (forcé) ; exercice au 31.12 et année suivante réglée en mensuel → le délai
+  garde `periodicity_assumed: false` et la période de dépôt mensuelle de l'année suivante (rien n'est forcé ; mutation
+  M-13).
 - **T-24** année annuelle `net_tax_rate` → une période, échéance le dernier jour de février suivant, un acompte légal
   au 30 août, `source: "legal"`.
 - **T-25** paramètres (AC-9) : sans `year`, `year` répété, `year=abc`, `year=99999` → `400` et leurs messages
@@ -557,8 +574,8 @@ de l'Epic 35)
 - **T-28** (si D-4b branché à l'étape 0) : un décompte déposé, montant confirmé, non payé, échéance passée →
   `payment.status = "overdue"`, `interestFrom` = échéance + 1 ; payé → `paid` ; un remboursement déposé → `paymentDue` =
   jour de dépôt + 60 ; montant non confirmé → `amountDue: null`, statut sur le montant calculé.
-- **T-29** notices traduites : le `message` de chaque notice est la phrase de la locale de l'utilisateur (`de-CH`
-  testée) ; garde Rust : chaque code a sa clé `vat-return-notice-vat-calendar-*` dans les quatre catalogues.
+- **T-29** notices traduites : le `message` de chaque notice est la phrase de la locale **de l'installation** (une
+  installation montée en `de-CH`, patron des tests des notices de 84-4a et 84-5) ; garde Rust : chaque code a sa clé `vat-return-notice-vat-calendar-*` dans les quatre catalogues.
 
 **Vitest, `frontend/src/lib/features/vat-calendar/`**
 
@@ -591,6 +608,8 @@ de l'Epic 35)
 - **M-6** rôle `BaseDeferred` retiré de la somme → T-14.
 - **M-7** l'écran calcule `interestFrom` ou `filingInterestFrom` (date d'échéance + 1) au lieu de lire la valeur servie → T-30.
 - **M-8** `company_id` retiré de la requête de `revenue_movement` → T-20, T-22.
+- **M-12** `not_registered` jugé sur `unavailableReason = "not_registered"` au lieu de `from = null` → T-2.
+- **M-13** le service force `periodicity_assumed` sur **tous** les délais d'une année sans réglage → T-23b.
 
 ### Inventaire
 
@@ -703,7 +722,8 @@ route, API externe) puis 87-4b (écran, manuel, captures, E2E). Risque accepté 
 - **C-4-3** — **Statut `overdue` avant `draft`** : un brouillon commencé ne rend pas un délai passé moins passé ;
   `draftId` reste servi pour le lien. Alternative : `draft` prioritaire (masquerait le retard).
 - **C-4-4** — **Année sans réglage** : `200` et non `409` (comme `GET /vat-returns`) ; délais de correction calculés en
-  périodicité trimestrielle supposée et marqués `periodicity_assumed`. Motif : l'échéancier sert aussi à voir qu'une
+  périodicité trimestrielle supposée et marqués `periodicity_assumed` quand la périodicité de leur période de dépôt est
+  supposée (C-4-15). Motif : l'échéancier sert aussi à voir qu'une
   année n'est pas réglée, et à l'avertissement du seuil d'une société non inscrite.
 - **C-4-5** — **Chiffre d'affaires du seuil** : par les codes de vente (rôles `Base` et `BaseDeferred`, hors chiffre
   230) **dès qu'une vente codée existe dans l'année** ; par le mouvement des comptes de produits sinon (AC-6, C-4-13). Approximation
@@ -722,8 +742,9 @@ route, API externe) puis 87-4b (écran, manuel, captures, E2E). Risque accepté 
   question 11 de la conception.
 - **C-4-11** — **Notice `VAT_CALENDAR_DUE_DATE_UNCONFIRMED`** servie tant que l'usage d'une date arrondie n'est pas
   confirmé (C-0-8) ; elle disparaît en retirant une ligne de `notices`.
-- **C-4-12** — **Statut `not_registered`** pour une période sans aucun jour inscrit (`unavailableReason =
-  "not_registered"`, aucune échéance n'y court), plutôt que de l'omettre : la liste des périodes reste celle de
+- **C-4-12** — **Statut `not_registered`** pour une période sans aucun jour inscrit (bornes assujetties absentes,
+  `from = null`, quel que soit le motif servi — le motif `not_registered` ne paraît qu'en méthode effective et convenu ;
+  aucune échéance n'y court), plutôt que de l'omettre : la liste des périodes reste celle de
   `GET /vat-returns`. Les périodes indisponibles pour un autre motif (méthode ou mode non encore servis) gardent leurs
   échéances.
 - **C-4-13** — **Base du chiffre d'affaires** : `vat_codes` dès qu'une vente codée existe dans l'année, `revenue_accounts`
@@ -731,8 +752,12 @@ route, API externe) puis 87-4b (écran, manuel, captures, E2E). Risque accepté 
   aussi sous le seuil. Motif : des livres d'avant le codage ne doivent pas annoncer une baisse sur un chiffre nul.
 - **C-4-14** — **Lecture des bases différées** : `lignes_codees_suisses` reste ce qu'elle est (le formulaire ne lit aucun
   rôle différé) ; la requête s'extrait dans `lignes_codees_des_roles`, que l'échéancier appelle avec `[Base, BaseDeferred]`.
-- **C-4-15** — **Périodicité supposée** : le service marque `periodicity_assumed` sur les délais d'une année sans réglage,
-  que le calcul de 84-5 ne marque pas pour un jour de correction de la même année.
+- **C-4-15** — **Périodicité supposée** : le service marque `periodicity_assumed` sur les délais d'une année sans réglage
+  dont la période de dépôt tombe dans cette année, que le calcul de 84-5 ne marque pas ; un délai dont la période de dépôt
+  est dans une année suivante réglée garde `false` (sa périodicité est connue). *(Revue P2 : la P1 forçait tous les délais.)*
+- **C-4-19** — **Faits de paiement lus sur l'enregistrement** (`VatReturnRecord` par `list_by_year_on`) : périodicité,
+  bornes et `payment_entry_id` de la version courante, sans ajouter de champ à `ResumeDuDepot` (contrat de
+  `GET /vat-returns` inchangé). Alternative : ajouter `paymentEntryId` à la liste (changement de contrat hors périmètre).
 - **C-4-16** — **Contrat des services** : exigence nommée `EXIGENCE_LIRE_ECHEANCIER` (`Consultation`, `portee_mcp: None`),
   handler au registre `HANDLERS_MIGRES`, tests de refus et de contrôle positif (R1 à R8).
 - **C-4-17** — **Date de départ de l'intérêt d'une remise manquée** servie par le serveur (`filingInterestFrom`) : l'écran
@@ -787,3 +812,19 @@ route, API externe) puis 87-4b (écran, manuel, captures, E2E). Risque accepté 
   angles morts du seuil écrits (organisations sans but lucratif, chiffre 280). Propagation : valeurs `echeance_de_paiement`,
   `not_set`, `SEUIL_DE_LIBERATION`, `JOURS_AVANT`, `30.08`, `vat-calendar-notice`, `cinq statuts` regrepées sur la fiche
   entière.
+- 2026-12-10 — **Validation P2** (passe ciblée (P2), modèle A, lentille : la remédiation de la P1) : 0 CRITICAL, 0 HIGH,
+  4 MEDIUM, 3 LOW avant remédiation. Deux MEDIUM viennent de la remédiation P1 (recyclage), deux de la fiche d'origine.
+  Statut laissé `drafted`. Remédié : **M1** (recyclage de M3 P1) `not_registered` jugé sur le motif servi, alors que
+  `motif_d_indisponibilite` (`vat_form.rs:398-412`) juge méthode et mode avant l'inscription : une période sans inscription
+  d'une année TDFN ou en reçu serait sortie `overdue` ; jugé désormais sur `from = null` (bornes assujetties absentes),
+  paramètre `inscrite` de `statut_d_echeance` (AC-3, AC-10, T-2, M-12, C-4-12) ; **M2** (recyclage de M4 P1) `periodicity_assumed`
+  forcé sur tous les délais d'une année sans réglage signalait comme supposée la périodicité réglée de l'année suivante
+  (`delai_de`, `vat_annual.rs:927-945`) ; forcé seulement quand la période de dépôt tombe dans l'année (AC-7, AC-11 étape 3,
+  T-23, T-23b, M-13, C-4-4, C-4-15) ; **M3** (origine) `rapproche` et la périodicité tirés de `ResumeDuDepot`, qui ne porte ni
+  `payment_entry_id` ni `periodicity` : lus sur `VatReturnRecord` par `vat_returns::list_by_year_on` (`vat_returns.rs:726`),
+  liste inchangée (AC-2, AC-11 étape 5, C-4-19) ; **M4** (origine) notices « dans la langue de l'utilisateur » : la traduction
+  est celle de l'installation (`errors.rs:94`, C-4a-17) ; AC-10 et T-29 corrigés. LOW : `HANDLERS_MIGRES` à `:2843` ; R6
+  (l'année analysée par le handler, comme `list_vat_returns`) au lieu de « avant la validation de l'année » ; `paymentDue: null`
+  pour un montant nul et `Paiement.due` servi une seule fois (AC-2). Propagation : valeurs `unavailableReason =
+  "not_registered"`, `langue de l'utilisateur`, `locale de l'utilisateur`, `tous les délais`, `2840`, `avant la validation`
+  regrepées sur la fiche entière (restes légitimes : M-12, motifs de C-4-15 et de l'étape 3).
