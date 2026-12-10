@@ -690,10 +690,6 @@ fn dessiner_corrections(b: &mut PdfBuilder, form: &FormulaireTva, labels: &VatFo
     }
 }
 
-/// Revue de code P1 de 83-3b (L4) — un taux sans espace avant le signe
-/// (« 8,1% ») : la coupe des lignes se fait aux espaces
-/// (`split_whitespace`, qui compte aussi l'espace insécable), et « % » ne
-/// doit jamais commencer une ligne.
 /// Un taux imprimé (« 8,1 % » en français, « 8.1 % » ailleurs), dans la langue de la
 /// comptabilité (`PdfContext::locale`), par la fonction commune `taux_court` (décision du
 /// mainteneur, release des Epics 81 à 83 ; la colonne et la part déductible écrivaient
@@ -702,6 +698,10 @@ fn taux_du_pdf(taux: Decimal, locale: &str) -> String {
     format!("{} %", kesh_core::accounting::vat::taux_court(taux, locale))
 }
 
+/// Revue de code P1 de 83-3b (L4) — un taux sans espace avant le signe
+/// (« 8,1% ») : la coupe des lignes se fait aux espaces
+/// (`split_whitespace`, qui compte aussi l'espace insécable), et « % » ne
+/// doit jamais commencer une ligne.
 fn taux_colle(taux: &str) -> String {
     taux.replace(' ', "")
 }

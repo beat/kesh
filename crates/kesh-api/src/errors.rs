@@ -91,6 +91,17 @@ pub(crate) fn t(key: &str, default: &str) -> String {
 /// (Story 25-6-b) nomme le fichier `{empreinte}.pdf` à chercher dans une
 /// sauvegarde — copié avec ses marques, il ne trouverait rien. Elles sont donc
 /// retirées (précédent : `routes/contacts.rs`, libellé des conditions).
+/// La locale des messages de l'installation (celle de [`t_args`]), `fr-CH` sans
+/// catalogue chargé : elle choisit aussi le séparateur décimal d'un taux écrit dans
+/// un message (`kesh_core::accounting::vat::taux_court`).
+pub(crate) fn locale_de_l_installation() -> &'static str {
+    I18N.read()
+        .expect("I18N read lock")
+        .as_ref()
+        .map(|(_, l)| l.dir_name())
+        .unwrap_or("fr-CH")
+}
+
 pub(crate) fn t_args(key: &str, default: &str, args: &FluentArgs<'_>) -> String {
     let guard = I18N.read().expect("I18N read lock");
     match guard.as_ref() {
@@ -3357,12 +3368,7 @@ fn vat_rate_not_valid_at_date_response(
     // en français, « 8.1 » ailleurs, sans zéro final : `taux_court`) ; `details.rates`
     // garde la forme normalisée de l'API (`taux_affiche`, « 8.10 »). Sans catalogue
     // chargé, le repli est français.
-    let locale = I18N
-        .read()
-        .expect("I18N read lock")
-        .as_ref()
-        .map(|(_, l)| l.dir_name())
-        .unwrap_or("fr-CH");
+    let locale = locale_de_l_installation();
     let rates = rates
         .iter()
         .map(|r| kesh_core::accounting::vat::taux_court(*r, locale))
