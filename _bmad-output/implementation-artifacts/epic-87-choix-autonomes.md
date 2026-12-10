@@ -45,6 +45,14 @@ tranchées comme le dirait la conception, et le développement suit la propositi
 - **C-0-9** (kickoff) — **Dix stories**, solde compris : borne du lot de travail ; epic de fonctionnalité nouvelle,
   au-delà de la borne de six, déclaré au kickoff.
 
+- **C-0-10** (orchestrateur, fiches 87-1a, 87-1b, 87-3b) — **Le formulaire, la concordance et le XML servent le reçu**
+  dans **87-3a** : levée du refus `ConsiderationNotServed` (`vat_form.rs`, formulaire, XML `formOfReporting = 2`,
+  dépôt), une fois la validation différée (87-1a) et les transferts (87-2a, 87-2b) en place ; 87-3a restreint aussi
+  l'émission de l'avertissement `TRANSITION_ENTRIES_NOT_PROPOSED` (Epic 81) au cas qui reste sans transition
+  proposée (changement de méthode, Epic 86). Q-1a-1 de 87-1a tranchée ainsi.
+- **C-0-11** (orchestrateur) — Numéros de l'Epic 85 réalignés au fichier d'epic (85-1, 85-2, 85-3, 85-4a, 85-5, 85-7a ;
+  commit `8cf008c06`) ; les fiches les suivent.
+
 ## Questions produit (tranchées en attendant la réponse du mainteneur)
 
 - **Q-0-1** — Reclassement de la base pour un code sans impôt en reçu (C-0-4) : la conception ne le dit pas ; nous
