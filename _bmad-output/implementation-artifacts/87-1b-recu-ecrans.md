@@ -5,8 +5,7 @@ Status: drafted
 *Epic 87 « Contre-prestations reçues, périodes et acomptes » (TVA-7 de la conception de la TVA opposable). Fiche écrite le
 2026-12-10 en mode non interactif, à partir de `epic/tva-7-recu` (tête `061a2389e`). Les attentes envers les fiches sœurs
 (87-1a, 87-3b) et envers les Epics 83, 84, 85, 86 et TVA-4b sont à la section « Dépendances » et se recontrôlent à
-l'étape 0 (T0). Story déjà découpée au kickoff : elle ne se découpe pas davantage (frontend seul, un petit ajout serveur
-conditionnel, C-1b-1). Les choix sont sous « Choix autonomes et questions produit » (C-1b-k, Q-1b-k), à reporter au registre
+l'étape 0 (T0). Story déjà découpée au kickoff : elle ne se découpe pas davantage (frontend seul). Les choix sont sous « Choix autonomes et questions produit » (C-1b-k, Q-1b-k), à reporter au registre
 par l'orchestrateur.*
 
 ## Story
@@ -21,8 +20,8 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
 - Epic **87**, partie écran de la story **7.1** de la conception (§ 1.5, § 12 TVA-7). Serveur : fiche sœur
   `87-1a-recu-validation-differee-serveur.md` (nom attendu ; à relire à l'étape 0).
 - **Issues** : commits `refs` seulement ; aucune issue fermée par cette story.
-- **Aucune migration, aucune route neuve, aucune action d'audit** (lecture seule). Un seul ajout serveur possible, une
-  fois, si 87-1a n'expose pas la lecture des comptes différés (C-1b-1, AC-1 bis) : quelques lignes de lecture.
+- **Aucune migration, aucune route neuve, aucune action d'audit, aucun Rust** (lecture seule) : 87-1a expose déjà
+  `deferredAccounts` sur `GET /api/v1/vat-settings` (87-1a, AC-11) ; cette story le lit.
 - Modules touchés : `frontend/src/lib/features/vat-settings/` (écran des réglages, composants neufs), les pages de facture,
   d'avoir et de facture fournisseur et leurs formulaires (un import et une balise chacun), catalogues i18n, manuel FR,
   E2E. **Quatre zones** (réglages, factures client et avoirs, factures fournisseur, manuel) : sous la borne de cinq
@@ -74,24 +73,26 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
    (`years.some(y => y.consideration === 'received')`). Il montre, pour chacun des deux rôles, le libellé du rôle (clés
    `account-role-vat-payable-deferred` et `account-role-vat-recoverable-deferred` s'ils existent au catalogue des comptes —
    `accountRoleKey`, `accounts.types.ts:55` ; sinon clés `vat-settings-deferred-role-*`, T0 tranche) et l'état du compte
-   retenu (AC-2). Il lit `deferredAccounts` de la réponse de `GET /api/v1/vat-settings` (interface de 87-1a, AC-1 bis) ;
-   **aucune règle de choix n'est recopiée à l'écran** (ni filtre sur `role`, `active`, `postable`).
-2. **AC-1 bis — La lecture attendue de 87-1a.** Forme attendue, `camelCase`, tous rôles, scopée à la société de
-   l'utilisateur : `deferredAccounts: { payable: DeferredAccountRef[], recoverable: DeferredAccountRef[] }` avec
-   `DeferredAccountRef = { id, number, name }`, où chaque liste contient **les comptes qui satisfont la règle C-0-3**
-   (actif, imputable, rôle) — la **même fonction** que la validation. T0 relit la fiche 87-1a et le code : si le champ
-   existe sous un autre nom, la fiche s'y aligne et l'écrit au Change Log ; **s'il n'existe pas**, cette story l'ajoute en
-   appelant la fonction de 87-1a (une lecture, aucune règle neuve, test Rust de la réponse : zéro, un, plusieurs ; autre
-   société : liste vide) et le dit aux notes de version (champ ajouté, sans effet de contrat).
+   retenu (AC-2). Il lit `deferredAccounts` de la réponse de `GET /api/v1/vat-settings` ; **aucune règle de choix n'est
+   recopiée à l'écran** (ni filtre sur `role`, `active`, `postable`) : l'état (`ok`, `missing`, `ambiguous`) est celui du
+   serveur.
+2. **AC-1 bis — La lecture de 87-1a (AC-11 de 87-1a) et la résolution des numéros.** Forme de 87-1a :
+   `deferredAccounts: { payable: { status: 'ok'|'missing'|'ambiguous', accountIds: number[] }, recoverable: { … } }`,
+   pour la société de l'utilisateur, **quel que soit le réglage des années** (c'est à cet écran de décider quand
+   l'afficher). La réponse ne porte que des **identifiants** : les numéros et noms se résolvent par la liste des comptes
+   existante (`fetchAccounts(true)`, `lib/features/accounts/accounts.api.ts:11`, archivés compris), lue **seulement** si
+   un état est `ok` ou `ambiguous` ; un identifiant introuvable ou une lecture en échec → la ligne s'affiche sans numéro
+   (« compte n° ? ») sans planter (même parti que 83-3b, AC-5). Le type `DeferredAccountsState` s'ajoute à
+   `vat-settings.types.ts`. T0 relit le champ au code de 87-1a ; tout écart de nom ou de forme se dit au Change Log.
 3. **AC-2 — Trois états par rôle, dits en texte (jamais par la couleur seule).**
-   - **un seul compte** (`list.length === 1`) : « TVA due sur créances ouvertes : *n° nom* » avec un lien vers le compte
+   - **un seul compte** (`status === 'ok'`) : « TVA due sur créances ouvertes : *n° nom* » avec un lien vers le compte
      (`AccountLink`, `lib/features/reports/`, même patron que les liens de compte de 83-3b) ;
-   - **aucun** (`length === 0`) : avertissement (`role="status"`, pas `alert` : rien ne bloque) « Aucun compte actif
+   - **aucun** (`status === 'missing'`) : avertissement (`role="status"`, pas `alert` : rien ne bloque) « Aucun compte actif
      imputable ne porte le rôle … : la validation d'une pièce de l'année sera refusée (`VAT_DEFERRED_ACCOUNT_MISSING`).
      Posez ce rôle sur un compte du plan comptable. » avec le lien vers le plan comptable (`/accounts`) ;
-   - **plusieurs** (`length > 1`) : avertissement « Plusieurs comptes portent le rôle … (liste : *n° nom*, …) : Kesh ne
+   - **plusieurs** (`status === 'ambiguous'`) : avertissement « Plusieurs comptes portent le rôle … (liste : *n° nom*, …) : Kesh ne
      sait pas lequel utiliser, la validation sera refusée (`VAT_DEFERRED_ACCOUNT_AMBIGUOUS`). Gardez un seul compte actif
-     imputable avec ce rôle. » avec la liste (liens) et le lien vers le plan comptable.
+     imputable avec ce rôle. » avec la liste (`accountIds` résolus, liens) et le lien vers le plan comptable.
    Les deux rôles se jugent **indépendamment** (une facture client n'exige que le rôle de TVA due, une facture
    fournisseur que celui de l'impôt préalable) : un seul état d'avertissement n'éteint pas l'autre. Aucun refus
    d'enregistrer le réglage d'année : **signaler, jamais bloquer** (le refus vient de la validation, certitude).
@@ -146,8 +147,8 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
    d'avertissement de l'Epic 85.
 10. **AC-8 — Les refus de validation.** `400 VAT_DEFERRED_ACCOUNT_MISSING` et `400 VAT_DEFERRED_ACCOUNT_AMBIGUOUS`
     (87-1a, C-0-3), rendus à la **validation** d'une facture, d'un avoir ou d'une facture fournisseur, s'affichent par le
-    message d'erreur commun (le serveur le localise : `error-vat-deferred-account-missing` / `-ambiguous`, clés de
-    87-1a ; `lib/shared/utils/error-message.ts`) **suivi de deux liens** : le plan comptable (`/accounts`) et, pour
+    message d'erreur commun (le serveur le localise et nomme le rôle : `error-vat-deferred-account-missing` /
+    `-ambiguous`, clés de 87-1a, AC-12 ; `details.accountRole`, `details.accountIds` ; `lib/shared/utils/error-message.ts`) **suivi de deux liens** : le plan comptable (`/accounts`) et, pour
     l'Administrateur seul, *Paramètres → TVA* (`/settings/vat`, où l'AC-1 montre la liste). Composant neuf
     `VatDeferredRefusalLinks.svelte`, monté **par une balise** dans les sites de validation : fiche de facture
     (`invoices/[id]/+page.svelte`, dialogue de validation), fiche d'avoir (validation éventuelle), fiche de facture
@@ -174,7 +175,11 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
     ce que Kesh dit s'il en manque ou s'il y en a plusieurs, la **mention** sur les pièces, le refus de validation et son
     remède, l'autorisation de l'AFC (à demander ; Kesh avertit sans la date, ne bloque pas). Les autres stories de l'epic
     ajoutent leurs paragraphes sous le même sous-chapitre (étiquettes `sec:recu-*`). Une phrase de renvoi dans
-    `facturation.tex` et `factures-fournisseurs-et-paiements.tex`. **Seul le `.tex` change** : aucun PDF commité (règle des
+    `facturation.tex` et `factures-fournisseurs-et-paiements.tex`. **Reprise de 87-1a (AC-16 de 87-1a)** : le chapitre
+    TVA, les écrans, la mention sur les pièces et la phrase de `ecritures-comptables.tex:71-73` (« une écriture saisie à la
+    main … porte des lignes ordinaires ») sont à cette story ; le chapitre `plan-comptable.tex:371-376` est à 87-1a. Au
+    Dev Agent Record : `grep -n "version ultérieure\|pas encore pris en charge" docs/manual/fr/` relevé, chaque site
+    attribué. **Seul le `.tex` change** : aucun PDF commité (règle des
     branches d'epic). Le prompt de revue nomme le manuel et exige le contrôle du PDF régénéré à la release.
 14. **AC-12 — Captures d'écran** (thème clair seulement, base de démonstration, hors du dépôt, `kesh-gate-logs/`) de chaque
     état touché : bloc au vert (un compte par rôle) ; avertissement « aucun » ; avertissement « plusieurs » ; dialogue
@@ -182,14 +187,12 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
     année en reçu ; absence de mention en convenu ; refus de validation avec ses deux liens.
 15. **AC-13 — Tests.** Voir « Tests prescrits » : Vitest pour chaque composant (états, séquences, erreurs de lecture,
     texte non HTML), Vitest des pages montées, E2E Playwright d'un parcours réel.
-16. **AC-14 — `docs/api-external.md`.** Aucun changement de contrat de cette story (écran seul). **Sauf** si AC-1 bis est
-    posé ici (C-1b-1) : une ligne « `deferredAccounts` ajouté à `GET /vat-settings` » à la section des réglages de TVA, à
-    côté de la description de 87-1a. T0 contrôle que 87-1a n'a pas déjà documenté le même champ.
+16. **AC-14 — `docs/api-external.md`.** Aucun changement de contrat de cette story (écran seul) : `deferredAccounts` et
+    les deux refus sont documentés par 87-1a (AC-15 de 87-1a). T0 le contrôle et n'écrit rien en double.
 17. **AC-15 — Multi-société, RBAC, audit.** Toute lecture est scopée à la société de l'utilisateur par les routes
     existantes ; la mention est visible à tout rôle qui voit la pièce ; l'écran des réglages reste réservé à
     l'Administrateur ; **aucun geste d'écriture, donc aucune action d'audit neuve**. Test E2E d'isolation : une société B
-    avec un compte différé n'apparaît pas dans le bloc de la société A (si l'ajout serveur est fait ici, son test Rust le
-    couvre aussi).
+    avec un compte différé n'apparaît pas dans le bloc de la société A (le test Rust de 87-1a couvre la route).
 
 ## Tâches
 
@@ -208,8 +211,8 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
 - **T5 — Texte de `VAT_DOCUMENT_NOT_CODED` pour `received`** (AC-7).
 - **T6 — i18n quatre locales**, `sitesTotal` recompté, lint de propriété.
 - **T7 — Manuel FR** (`.tex`), **captures**, `docs/api-external.md` si l'AC-1 bis est posé ici.
-- **T8 — Gates** : `npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit`, `npm run build` ; si un ajout
-  serveur a été fait : gate Rust complet (`kesh-api`), fmt, clippy ; **E2E complet au dernier commit de code** (jamais
+- **T8 — Gates** : `npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit`, `npm run build` ; aucun Rust
+  touché (fmt et clippy du workspace en pré-vol quand même) ; **E2E complet au dernier commit de code** (jamais
   « rejoué au push »).
 
 ## Tests prescrits (écrits avant le code ; chacun rougit sans lui)
@@ -232,9 +235,6 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
 - E2E `frontend/tests/e2e/vat-received-screens.spec.ts` (neuf) : sur une société de test, régler l'année en reçu →
   bloc avec avertissement « aucun » ; poser le rôle sur un compte → l'avertissement disparaît ; ouvrir une facture
   brouillon datée de l'année → mention ; valider sans compte différé (si le rôle est retiré) → refus avec liens.
-- Test Rust (si ajout serveur) : `GET /vat-settings` rend `deferredAccounts` à zéro, un, plusieurs comptes ; un compte
-  inactif ou non imputable n'y figure pas ; autre société : isolé.
-
 ## Mutations prescrites (chacune rougit au moins un test nommé, relevée au Change Log)
 
 1. `VatReceivedNotice` affiche aussi en convenu → test (b) rouge.
@@ -281,11 +281,15 @@ montés par une balise.
 
 ## Dépendances (à recontrôler à la validation et à l'étape 0)
 
-- **D-1 — 87-1a** : (a) `deferredAccounts` (ou équivalent) sur `GET /api/v1/vat-settings`, forme de l'AC-1 bis, calculée
-  par la **fonction même** de la validation ; (b) codes `400 VAT_DEFERRED_ACCOUNT_MISSING` et `…_AMBIGUOUS` à la
-  validation d'une facture, d'un avoir et d'une facture fournisseur d'une année en reçu, **messages localisés par le
-  serveur** et clés d'erreur nommées ; (c) fin de l'émission de `VAT_DOCUMENT_NOT_CODED` avec `reason: "received"`. Si (a)
-  manque : cette story l'ajoute (C-1b-1). Si (b) manque, la story est bloquée.
+- **D-1 — 87-1a** (fiche lue au 2026-12-10) : (a) **AC-11** `deferredAccounts` sur `GET /api/v1/vat-settings`, forme de
+  l'AC-1 bis, résultat de `choisir_compte_differe` (la **fonction même** de la validation) ; (b) **AC-12** `400
+  VAT_DEFERRED_ACCOUNT_MISSING` et `…_AMBIGUOUS` (`details.accountRole`, `details.accountIds`) sur `POST
+  /invoices/{id}/validate`, `POST /credit-notes`, `POST /supplier-invoices/{id}/validate`, **messages localisés par le
+  serveur** (clés `error-vat-deferred-account-missing`/`-ambiguous`) ; (c) une pièce d'une année en reçu n'émet plus
+  `VAT_DOCUMENT_NOT_CODED` (`reason: "received"`) ; (d) **AC-16** : 87-1a réécrit seulement le paragraphe de
+  `plan-comptable.tex`, le reste du manuel est à cette story ; (e) **mode de l'avoir lu à la date de l'avoir** (AC-7 de
+  87-1a) : la mention du site 3 (fiche d'avoir) lit donc la date de l'avoir, comme le serveur. Si (a) ou (b) manque au
+  code à l'étape 0, la story est bloquée.
 - **D-2 — 87-3b (sœur)** : même fichier `VatSettingsScreen.svelte` (87-3b y monte le panneau de transition au changement
   de mode) : deux balises distinctes, sous le tableau des années ; l'ordre de fusion décide qui rebase ; compteurs i18n
   recomptés. 87-1b ne touche pas la zone « transition ».
@@ -297,11 +301,11 @@ montés par une balise.
 - **D-4 — Epic 83 / 84** : aucun fichier commun ; la mention annonce un décompte qui compte la TVA au règlement — vrai
   quand D-6 est levée.
 - **D-5 — Epic TVA-4b** : aucun.
-- **D-6 — Levée de `ConsiderationNotServed`** (`vat_form.rs:337`, `:407`) : **aucune story de l'epic ne la porte
-  explicitement** (le fichier d'epic écrit que « le formulaire ne compte pas les rôles différés (vérifié) » dans 87-1a, sans
-  parler du refus). Tant qu'elle n'est pas levée, un décompte d'une année en reçu s'affiche « pas encore pris en charge ».
-  Proposée à l'orchestrateur : 87-1a ou 87-2a. Cette story **n'en dépend pas pour son code**, mais le texte d'aide de la
-  mention reste vrai seulement une fois la levée faite ; le manuel (AC-11) ne la promet qu'à cette condition (T0).
+- **D-6 — Levée de `ConsiderationNotServed`** (`vat_form.rs:337`, `:407`) : 87-1a ne la lève pas et propose qu'elle aille
+  à **87-3a** (Q-1a-1, avec la concordance des comptes différés) ; le fichier d'epic ne la nomme dans aucune ligne.
+  Tant qu'elle n'est pas levée, un décompte d'une année en reçu s'affiche « pas encore pris en charge ». Cette story
+  **n'en dépend pas pour son code**, mais le texte d'aide de la mention n'est vrai qu'une fois la levée faite ; le manuel
+  (AC-11) ne promet le décompte en reçu qu'à cette condition (T0 relit 87-3a). À confirmer par l'orchestrateur.
 - **D-7 — Epic 86 (TDFN combinée au reçu)** : la mention vaut pour le mode (`consideration`), indépendamment de la méthode ;
   aucun changement attendu.
 
@@ -311,16 +315,15 @@ montés par une balise.
   manque ou s'il y en a plusieurs (sans rien bloquer).
 - **Sur les factures, avoirs et factures fournisseur** d'une année en reçu, une mention « TVA due au paiement
   (contre-prestations reçues) » s'affiche à l'écran ; les PDF émis ne la portent pas.
-- Si le champ `deferredAccounts` est ajouté ici : « ajout à `GET /vat-settings`, sans effet sur les clients existants ».
 - (⚠️ le changement de contrat de l'epic en reçu — écritures de validation et de règlement — est porté par 87-1a et 87-2.)
 
 ## Choix autonomes et questions produit
 
 ### Choix
 
-- **C-1b-1** — Les comptes différés se lisent par un champ **de la réponse des réglages** (`deferredAccounts`), calculé
-  par la fonction de 87-1a ; si 87-1a ne l'expose pas, 87-1b l'ajoute (une lecture, aucune règle). Alternative écartée :
-  filtrer la liste des comptes à l'écran (recopie de la règle C-0-3).
+- **C-1b-1** — Les comptes différés se lisent par le champ **`deferredAccounts` de la réponse des réglages** (87-1a,
+  AC-11), calculé par la fonction de la validation ; les numéros se résolvent par la liste des comptes (la réponse ne
+  porte que des identifiants). Alternative écartée : filtrer la liste des comptes à l'écran (recopie de la règle C-0-3).
 - **C-1b-2** — La mention d'une pièce lit `getVatStatus(date)` (route existante, tous rôles) plutôt qu'un champ de plus sur
   chaque document : une seule lecture à la date réellement saisie, sans changer le contrat des factures.
 - **C-1b-3** — La mention n'est **pas** sur le PDF émis (mode de décompte interne ; art. 26 LTVA ; PDF figé) — voir Contexte.
