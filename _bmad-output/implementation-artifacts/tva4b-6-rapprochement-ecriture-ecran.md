@@ -63,14 +63,13 @@ aucun geste d'écriture (la page de réconciliation lui reste fermée comme aujo
 *Forme du serveur, relue à la validation P1 dans la fiche **tva4b-4** (AC-2, AC-5, AC-9, AC-15), qui fait foi ; T0 la
 recontrôle au code livré.* La candidate porte `candidateType: "vat_liability"` et un objet **`vatLiability`** :
 `{ target: { kind, id }, direction: "payment" | "refund", rfReference | null, amountDue (signé, chaîne),
-amountGap | null (signé, chaîne), referenceMatched, vatReturn: { year, period, kind, revision, status, periodStart,
+amountGap | null (signé, chaîne), referenceMatched, vatReturn: { year, period, periodicity, kind, revision, status, periodStart,
 periodEnd } | null }` (`vatReturn` vaut `null` pour une cible qui n'est pas un décompte — l'Epic 87 y met
 `vatInstalment`, frère de `vatReturn` — : le type front le déclare nullable et rien ne le lit hors du cas `vat_return` ;
-`periodicity` y est demandée à tva4b-4, voir Dépendances D-4 : tant qu'elle manque, le libellé de période
-se replie, AC-14). Le corps d'acceptation est `{ type: "vat_liability", bankTransactionId, target: { kind, id } }`
+`periodicity` est fournie par tva4b-4 aux trois objets (C-4-18 de sa fiche ; voir Dépendances D-4 et AC-14). Le corps d'acceptation est `{ type: "vat_liability", bankTransactionId, target: { kind, id } }`
 (aucune `version`, aucun `vatReturnId` à plat) ; `accepted[]` porte `vatLiability: { target, direction, amountGap,
 referenceMatched }` ; `GET /reconciliation/transactions/{id}` et la réponse d'annulation portent `kind:
-"vat_liability"` et `vatLiability: { target, direction, vatReturn: { year, period, kind, revision } }`. La cible est
+"vat_liability"` et `vatLiability: { target, direction, vatReturn: { year, period, periodicity, kind, revision } }`. La cible est
 **générique** (`target.kind`, `vat_return` aujourd'hui ; l'Epic 87 y ajoute `vat_instalment`) : l'écran ne code aucune
 valeur de `kind` en dehors d'un seul `switch` (AC-1), qui choisit **la référence et les phrases** de la cible — libellé
 de la ligne (AC-1), écart (AC-2), bilan (AC-4), refus communs (AC-5), confirmation et toast d'annulation (AC-6) —,
@@ -85,7 +84,7 @@ avec, pour une valeur inconnue, des phrases **neutres** qui ne nomment jamais un
    l'Epic 87, 87-5b AC-6, attend ; 87 y **ajoute** le cas `vat_instalment`, sans la recréer). Elle reçoit le type
    structurel minimal `{ target: { kind, id }, vatReturn?: VatReturnRef | null }`, que portent la candidate, la vue
    d'annulation et la réponse d'annulation : un `switch` sur `target.kind` dont le seul cas connu est `vat_return`, qui
-   rend `vatReturnRefLabel(vatReturn)` (AC-14 ; `vatReturn` absent ou `null` : « n° { $id } » par `target.id`). Le
+   rend `vatReturnRefLabel(vatReturn)` (AC-14 ; `vatReturn` absent ou `null` : « n° { $id } » par `target.id` ; pour un `kind` inconnu, le libellé de cible rendu est « la dette de TVA », jamais le `kind` brut). Le
    **même** `switch` (une fonction de phrases par cible, même module) choisit les phrases de l'AC-2, de l'AC-4, de
    l'AC-5 (codes communs) et de l'AC-6 : variante « décompte » pour `vat_return`, variante **neutre** sinon — **une
    valeur de `kind` inconnue ne se libelle jamais comme un décompte** : la ligne dit alors « Paiement de TVA proposé
@@ -136,7 +135,7 @@ avec, pour une valeur inconnue, des phrases **neutres** qui ne nomment jamais un
    `VAT_LIABILITY_NO_LONGER_MATCHES` (`details: { target, rfReference, amountDue }`), `VAT_SETTLEMENT_ACCOUNT_MISSING` —
    **sept codes neufs** au relevé du 2026-12-10 ; **l'inventaire se refait à T0** par la commande de l'en-tête du
    fichier appliquée aux fichiers de tva4b-4 (`reconciliation_vat.rs` et les aides partagées), non de mémoire, et
-   l'en-tête est **recompté** (« **N codes** », ventilé : 69 à 84-2, + les neufs de cette story, + ceux que d'autres
+   l'en-tête est **recompté** (« **N codes** », ventilé : 69 à 84-2, + les sept de cette story, + ceux que d'autres
    epics auront ajoutés avant), jamais incrémenté. Clés : `reconciliation-failed-vat-*` ; un code dont une sœur pose
    déjà le texte serveur le réemploie au lieu d'un second texte (patron `error-account-in-foreign-currency` du même
    fichier) — `error-vat-return-not-filed` (84-6a, relevé par tva4b-1) et `error-vat-settlement-account-missing`
@@ -149,9 +148,9 @@ avec, pour une valeur inconnue, des phrases **neutres** qui ne nomment jamais un
 6. **AC-6 — Annuler le rapprochement.** Quand `GET /reconciliation/transactions/{id}` rend `kind: 'vat_liability'` avec
    `vatLiability` (`target.kind = vat_return`), le dialogue `CancelReconciliationDialog.svelte` dit : « Une écriture
    inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », le
-   paiement du décompte TVA { $period } sera retiré et le décompte redeviendra à payer ; la transaction redeviendra à
-   rapprocher. » (`direction = refund` : « … le remboursement du décompte TVA { $period } sera retiré et le décompte
-   redeviendra en attente de remboursement ; … »), `{ $period }` venant de `vatLiabilityTargetLabel` — variante
+   paiement du décompte TVA { $cible } sera retiré et le décompte redeviendra à payer ; la transaction redeviendra à
+   rapprocher. » (`direction = refund` : « … le remboursement du décompte TVA { $cible } sera retiré et le décompte
+   redeviendra en attente de remboursement ; … »), `{ $cible }` venant de `vatLiabilityTargetLabel` — variante
    `vat_return` du `switch` de l'AC-1, qui choisit la phrase selon `target.kind` et `direction`. Pour une valeur de
    `target.kind` inconnue, la phrase générique de l'écriture propre (`reconciliation-cancel-confirm-entry`). La phrase de
    TVA de l'écriture propre (`vatText`, `:261`) n'est **pas** montrée (`kind !== 'entry'`, déjà le cas : l'écriture de
@@ -159,8 +158,8 @@ avec, pour une valeur inconnue, des phrases **neutres** qui ne nomment jamais un
    restent ceux du serveur (`reconciliationCancelErrorMessage`), sans code neuf attendu ; si tva4b-4 en ajoute un, il
    reçoit son libellé ici. Le toast de succès (`reconciliationCancelDoneMessage`, `reconciliation-cancel.ts`) nomme le
    décompte quand la réponse porte `vatLiability` de cible `vat_return`, **selon `direction`** (comme la confirmation) :
-   « Rapprochement annulé : le décompte TVA { $period } est de nouveau à payer. » (`payment`) / « Rapprochement annulé :
-   le décompte TVA { $period } est de nouveau en attente de remboursement. » (`refund`) ; pour une cible inconnue, le
+   « Rapprochement annulé : le décompte TVA { $cible } est de nouveau à payer. » (`payment`) / « Rapprochement annulé :
+   le décompte TVA { $cible } est de nouveau en attente de remboursement. » (`refund`) ; pour une cible inconnue, le
    toast générique existant (`reconciliation-cancel-done`). Clés `reconciliation-cancel-done-vat-liability-*`.
 7. **AC-7 — Sans fuite d'un genre à l'autre.** Les trois rendus existants (règle, facture, facture fournisseur), le
    corps de leurs acceptations et les phrases d'annulation des autres genres sont **inchangés** (tests existants
@@ -245,15 +244,13 @@ avec, pour une valeur inconnue, des phrases **neutres** qui ne nomment jamais un
     est ajoutée (C-6-7).
 ### D. Commun
 
-14. **AC-14 — Une seule référence de décompte.** Le type `VatReturnRef` (`{ year, period, periodicity?: string | null,
+14. **AC-14 — Une seule référence de décompte.** Le type `VatReturnRef` (`{ year, period, periodicity: string,
     kind, revision?: number, periodStart?, periodEnd?, vatReturnId? }` : les champs des formes du serveur —
-    `settledVatReturn` et `vatSettlement` complets ; `vatLiability.vatReturn` sans `periodicity` ni `vatReturnId`, l'id
+    `settledVatReturn` et `vatSettlement` complets ; `vatLiability.vatReturn` sans `vatReturnId`, l'id
     étant `target.id`) et le helper **`vatReturnRefLabel(ref)`** vivent dans `vat-returns/vat-returns-labels.ts` :
     période par `vatAnnualPeriodLabel` (existant, `vat-returns/vat-annual.ts:59`) pour `initial` et `correction`,
     suivie du genre pour `correction` (« Trimestre 2 de 2026 — Décompte rectificatif, version 2 », `version` étant ici la
-    `revision` du serveur, jamais le verrou optimiste) ; pour `annual`, « Concordance annuelle {year} ». **Sans
-    `periodicity`** (forme de tva4b-4 tant qu'elle ne la porte pas), le repli existant de `vatAnnualPeriodLabel` « {année}
-    / {période} » s'applique : lisible, jamais faux. S'y ajoute **`vatReturnHref(id)`** (`/vat?returnId={id}`), écrite par
+    `revision` du serveur, jamais le verrou optimiste) ; pour `annual`, « Concordance annuelle {year} ». `periodicity` est fournie aux trois objets par tva4b-4 (C-4-18) : `vatAnnualPeriodLabel` la lit telle quelle, sans repli pour son absence ; son repli pour une valeur inconnue reste celui du helper (`vat-annual.ts:59`). S'y ajoute **`vatReturnHref(id)`** (`/vat?returnId={id}`), écrite par
     l'écrivain canonique de l'adresse de l'écran, `buildVatFormSearch({ year: null, period: null, box: null, rate:
     null, returnId: id })` (`vat-form/vat-form-url.ts`), comme le fait déjà `vat-returns-labels.ts:176` — aucun gabarit
     littéral de plus ; le lien du gel de TVA de la fiche (`journal-entries/[id]/+page.svelte:767`, 84-4b, littéral) passe
@@ -392,7 +389,7 @@ avec, pour une valeur inconnue, des phrases **neutres** qui ne nomment jamais un
 - `failed-proposal-label.test.ts` : chacun des sept codes, avec et sans `details` ; les deux codes communs avec un
   `details.target` de `kind` inconnu → aucun « décompte » ; décompte des codes recompté.
 - `vat-liability-label.test.ts` : `vatLiabilityTargetLabel` (décompte = `vatReturnRefLabel` exactement ; `vatReturn`
-  nul → « n° id » ; `kind` inconnu → brut) ; la fonction de phrases rend la variante décompte et la variante neutre.
+  nul → « n° id » ; `kind` inconnu → « la dette de TVA ») ; la fonction de phrases rend la variante décompte et la variante neutre.
 - `CancelReconciliationDialog.test.ts` : `kind = 'vat_liability'` → phrase paiement / remboursement, sans `vatText` ;
   `target.kind` inconnu → phrase de l'écriture propre ; les phrases des autres genres inchangées.
 - `reconciliation-cancel.test.ts` : toast nommant le décompte, `payment` (« à payer ») et `refund` (« en attente de
@@ -409,7 +406,7 @@ avec, pour une valeur inconnue, des phrases **neutres** qui ne nomment jamais un
   libellé seul ; pied inchangé ; `settlementEntries` non vide → bloc (trois états, valeur inconnue brute, liens),
   vide ou absent → aucun bloc, statut et « N écarts » inchangés.
 - `vat-returns-labels.test.ts` : `vatReturnRefLabel` pour `initial`, `correction` (révision), `annual`, périodicité
-  absente et inconnue (repli) ; `vatReturnHref` (égale à l'adresse de `buildVatFormSearch`) ; `unsignedAmountString`
+  inconnue (repli du helper) ; `vatReturnHref` (égale à l'adresse de `buildVatFormSearch`) ; `unsignedAmountString`
   (`"-12.50"` → `"12.50"`, `"12.50"` inchangé, chaîne vide).
 - `open-items.test.ts`, `open-items-labels.test.ts`, `OpenItemsTable.test.ts` : un poste de type `vatReturn` (lien
   `/vat?returnId=`, libellé « décompte TVA », sans la phrase « son lettrage suit sa pièce »).
@@ -587,9 +584,8 @@ Fichiers neufs : `frontend/tests/e2e/reconciliation-vat-liability.spec.ts`,
 - **D-4 — tva4b-4** (AC-2, AC-5, AC-9, AC-12, AC-15, D-6.1) : forme exacte reprise en tête des critères (candidate
   `vatLiability.{target, direction, rfReference, amountDue, amountGap, referenceMatched, vatReturn}`, corps `{ type,
   bankTransactionId, target }`, `accepted[].vatLiability`, `kind` et `vatLiability` d'annulation, sept codes de
-  `failed[]`, audit `vat_return.paid` et `vat_return.payment_cancelled`). **À faire reprendre par tva4b-4** (rapport de la
-  validation) : `vatReturn` des trois objets (`candidate`, vue, réponse d'annulation) porte `periodicity` (sans elle,
-  le libellé de période se replie sur « année / n »).
+  `failed[]`, audit `vat_return.paid` et `vat_return.payment_cancelled`). **Reprise faite par tva4b-4** (C-4-18 de sa fiche) : `vatReturn` des trois
+  objets (`candidate`, vue, réponse d'annulation) porte `periodicity`, que l'écran lit sans repli.
 - **D-5 — tva4b-5** : l'écran du décompte (lien d'arrivée `/vat?returnId=`, statut payé ou ouvert visible) ;
   `formatRfReference` (T3 de tva4b-5, `vat-returns-labels.ts`), réemployée ; l'aide E2E `settleVatReturnViaApi(ctx, id,
   version)` (`vat-form-fixtures.ts`, tva4b-5 T9), réemployée ; le retrait du `-` de tête du montant (tva4b-5 AC-11) par
@@ -769,3 +765,36 @@ Fichiers neufs : `frontend/tests/e2e/reconciliation-vat-liability.spec.ts`,
     `de nouveau à payer`, `fonction unique de`, `module de formatage`, `/journal-entries/{entryId}`,
     `reconciliation-cancel-done-vat-liability`, `/vat?returnId=`, `vatReturn:` (nullabilité) ; restes légitimes : les
     variantes « décompte » du cas `vat_return`, l'adresse citée comme valeur de `vatReturnHref`.
+- 2026-12-10 — **Validation P3** (passe ciblée (P3), modèle C), braquée sur la remédiation de la P2 (`8f6059841`) :
+  rendus de `ReconciliationProposals.svelte` relus (badges `:879` bleu, `:921` ambre ; `selectionHasUnmatched`
+  `:617-619` ; chaîne d'`onAccept` `:628-672` ; `{:else}` `:938`), `CancelReconciliationDialog.svelte:261` (`vatText`),
+  `reconciliation-cancel.ts:124` et `:148`, `journal-entries/[id]/+page.svelte:767`, `vat-form/vat-form-url.ts:62`
+  (`buildVatFormSearch`), `vat-returns-labels.ts:176`, `vat-annual.ts:59`, `open-items-labels.ts:96`,
+  `VatConcordanceSection.svelte:20` et `:219` (`EntryLink`) ; tva4b-4 (C-4-18, codes et `details` lignes 238-248,
+  `amount_gap` ligne 165) ; tva4b-2 (`settledVatReturn`) ; tva4b-5 (`formatRfReference`, `settleVatReturnViaApi`) ;
+  ligne tva4b-6 du fichier d'epic ; registre C-0-16 à C-0-18 ; reprises croisées. Les remédiations de la P2 sont
+  justes au code (sites et lignes cités vérifiés) ; **aucune n'a introduit de défaut**.
+  **Décompte avant remédiation : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW**, tous remédiés dans cette entrée. Le MEDIUM
+  vient de la remédiation de la P1 (repli « année / n » né de M1 de la P1), non de la P2 ; le LOW L2 vient de la P2 (recyclage mineur). Statut **laissé à `drafted`** (un MEDIUM : une passe P4 est due).
+  - **MEDIUM** — (M1) la `periodicity` de `vatLiability.vatReturn` était traitée comme absente : intro de la section A
+    (« tant qu'elle manque, le libellé de période se replie »), AC-14 (repli « année / n » et type `periodicity?`),
+    D-4 (« à faire reprendre par tva4b-4 »), test `vat-returns-labels.test.ts` (« périodicité absente »). tva4b-4 l'a
+    livrée (C-4-18, « reprise de tva4b-6 », aux trois objets) : la reprise était acquise, la fiche ne le disait pas.
+    → intro, candidate et réponse d'annulation (`periodicity` ajoutée), AC-14 (`periodicity: string`, repli retiré
+    pour l'absence ; le repli du helper pour une valeur inconnue reste le sien), D-4 (reprise faite), tests.
+  - **LOW** — (L1) AC-5 : « + les neufs de cette story » contredisait « sept codes neufs » (AC-5, D-4, tests) → « les
+    sept ». (L2) `vatLiabilityTargetLabel` d'un `kind` inconnu : le test (`vat-liability-label.test.ts`) disait « brut »,
+    C-6-14 et AC-5 disent « la dette de TVA » ; c'était le `switch` de la P2 (M1) sans son `else` — recyclage mineur →
+    AC-1 (libellé neutre écrit) et test corrigé ; la ligne d'un `kind` inconnu (AC-1) ne l'appelle pas et reste à
+    « cible « { $kind } » n° { $id } ». (L3) reprise de 87-5b P3 (AC-6 : unifier la variable en `{ $cible }`) non
+    appliquée : cinq sites `{ $period }` (AC-6, toast d'annulation, C-6-14 déjà neutre) → `{ $cible }`.
+  - **Reprises croisées** : vérifiées appliquées — forme de tva4b-4, noms de tva4b-2, `settlementEntries`, `revision`,
+    gabarit par cible (C-6-14), toast selon `direction`, `vatReturn` nullable, ligne tva4b-6 du fichier d'epic
+    (postes ouverts et `settlementEntries`), `sec:decompte-tva-concordance`, `EntryLink`. Appliquées par cette
+    passe : `periodicity` (tva4b-4 C-4-18), `{ $cible }` (87-5b P3). Restent hors de cette fiche (§ *À reprendre
+    ailleurs* du rapport).
+  - **Splitting** : pas de signal (sévérité 2 MEDIUM → 1 MEDIUM, aucun MEDIUM ne naît de la P2 ; la recommandation
+    6a/6b reste écrite).
+  - **Grep des valeurs** : `\$period`, `neufs`, `périodicité absente`, `année / n`, `à faire reprendre`, `kind` inconnu
+    « brut », `periodicity?`, `vatReturn: { year, period` (tous les sites) ; restes légitimes : « année / n » dans
+    Change Log des passes passées (inchangé), `vatAnnualPeriodLabel` (repli du helper, `vat-annual.ts:59`).
