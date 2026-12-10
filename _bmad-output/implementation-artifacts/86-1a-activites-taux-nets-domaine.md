@@ -1,6 +1,6 @@
 # Story 86-1a : Activités et taux nets — droit, règles, migration, dépôts, sauvegarde
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche née le 2026-12-10 du découpage de la fiche 86-1 (arbitrage C-0-16 du registre). Le texte des critères est
      celui de la fiche 86-1 après sa validation P2, renuméroté ; ce qui passe à 86-1b y renvoie.
@@ -224,7 +224,8 @@ deux-points** : le patron de `kesh-core` cherche `pub const {nom}` et trouverait
 préfixe de `SEUIL_TDFN_CHIFFRE_AFFAIRES_CENTIMES`, si bien qu'un nom faux passerait) ; chaque `valeur` du registre égale `to_string()` de la
 constante nommée (table de correspondance écrite dans le test, une ligne par entrée — un nom sans ligne fait rougir ;
 une constante tableau se rend par ses éléments joints par `", "`, `[3, 12]` → `"3, 12"`, forme qu'ex-86-6 (epic de suite) emploiera pour
-`PERIODICITES_TAUX_FORFAITAIRE`, un tableau n'ayant pas de `to_string()`) ;
+`PERIODICITES_TAUX_FORFAITAIRE` et 86-5a1 pour `CHIFFRES_FORMULAIRE_SIMPLE` (`"200, 220, …"`, la ligne étant ajoutée par
+86-5a1), un tableau n'ayant pas de `to_string()`) ;
 aucune constante documentée « à confirmer » n'est absente du registre (balayage du source : seules comptent les
 `pub const` dont le **bloc de doc contigu** contient « à confirmer » — la doc du module et celle du registre le disent
 aussi, sans désigner une constante).
@@ -324,7 +325,8 @@ taux nets. Garde neuve
 **AC-13 — Dépôt des taux nets** (`crates/kesh-db/src/repositories/vat_net_rates.rs`) :
 `list_for_activity(executor, company_id, activity_id)` (année décroissante), `find_for_activity_year(executor,
 company_id, activity_id, year)` (« le taux net d'une activité pour une année » : **86-1b la lit, sous le verrou de
-société, pour la valeur « avant » de `vat_net_rate.set` et de `vat_net_rate.deleted`** ; ni 86-3 ni 86-5a1 ne l'appellent,
+société, pour la valeur « avant » de `vat_net_rate.set`** (celle de `vat_net_rate.deleted` est le taux que rend
+`delete_in_tx`) ; ni 86-3 ni 86-5a1 ne l'appellent,
 C-1-20) et `list_for_company_year(executor, company_id, year)` — **tous les taux d'une année, une requête, dont 86-3 et
 86-5a1 ont besoin** (86-3 ne lit que celle-ci) —, génériques
 en `Executor` comme `find_by_ids_for_company` (`vat_codes.rs:203`) ; `upsert_in_tx(tx, company_id, activity_id, year,
@@ -358,7 +360,8 @@ l'activité lue sous verrou (test : une écriture avec une activité d'une autre
    `admin_backup/import.rs`, `tests/admin_full_export_e2e.rs`, `tests/admin_full_import_e2e.rs`,
    `tests/vat_returns_corrections_e2e.rs` (`kesh-db/tests/common/mod.rs:229` porte `vat_returns` et `vat_return_lines`,
    non `vat_return_documents` : hors de cette liste ; les autres sites du grep sont déjà traités ailleurs ou sans objet :
-   `backup.rs` et le squash, AC-14.1 et AC-5.5 ; `exports/global.rs` et `csv_tables.rs`, AC-14.4 ; `vat_returns.rs`,
+   `backup.rs` et le squash, AC-14.1 et AC-5.5 ; `exports/global.rs`, `csv_tables.rs` et `tests/exports_global_e2e.rs`,
+   AC-14.4 ; `vat_returns.rs`,
    `vat_returns_schema.rs` et la migration d'origine, sans objet ; `admin_backup/import.rs:121` ne liste que les tables à
    pièces sur disque, ce que nos deux tables ne sont pas). Chaque site écrit au Dev Agent Record, avec « complété » ou « sans
    objet » et sa raison.
@@ -444,7 +447,8 @@ constantes (AC-6, AC-7).
 **Dépôt** (`kesh-db/tests/vat_activities_repository.rs`, `vat_activities_schema.rs`) : chaque `CHECK` et clé de
 l'AC-2 à l'AC-4 refuse ce qu'il doit (dont `t0001`, taux 0, méthode `effective`, doublon `(activity_id, year)`) ;
 verrou optimiste ; société étrangère ; garde des clés ; `list_for_company_year` ; `find_for_activity_year` (taux de
-l'année, `None` sans taux) ; `upsert_in_tx` et `delete_in_tx` qui rendent le taux écrit ou supprimé ; `vat_activities::delete_in_tx`
+l'année, `None` sans taux) ; `upsert_in_tx` et `delete_in_tx` qui rendent le taux écrit ou supprimé ; `delete_in_tx` d'une année sans taux rend
+`NotFound` (le `404` de 86-1b) ; `vat_activities::delete_in_tx`
 qui supprime les taux.
 
 **Sauvegarde** (`kesh-api/tests/admin_full_export_e2e.rs`, `admin_full_import_e2e.rs`, `exports_global_e2e.rs`) :
@@ -498,7 +502,7 @@ non un argument sur les modules.) Deux contreparties, qui font partie de la stor
 | Epic 83-5a (sur la branche) | `ActivityId`, `TaxRate`, `TECHNICAL_ACTIVITY_IDS` aux lignes citées ; 86-1a ajoute `technical_rate` et `droit` sans changer l'API publique existante de la crate. |
 | Epic 84 (reprise, C-0-1) | Aucune dépendance fonctionnelle ; compteurs de migrations recomptés. |
 | Epic 85 (reprise, C-0-1) | Migration `20261214000001` (antérieure) ; ses emplois neufs de `vat_codes` n'interfèrent pas avec `activity_id`. |
-| 86-1b | Reçoit tout ce qui précède : `vat_activities.rs` (y ajoute `proposer_codes`), `valider_activite`, `valider_taux_net` et leurs `champ()`/`raison()`, `avertissements_taux_net`, les dépôts (y ajoute une fonction d'ajout d'équivalence), `VatCode.activity_id` ; lit `vat_net_rates::find_for_activity_year` pour le « avant » de l'audit des taux (AC-13, C-1-20) ; `upsert_in_tx` et `delete_in_tx` rendent le taux écrit ou supprimé. |
+| 86-1b | Reçoit tout ce qui précède : `vat_activities.rs` (y ajoute `proposer_codes`), `valider_activite`, `valider_taux_net` et leurs `champ()`/`raison()`, `avertissements_taux_net`, les dépôts (y ajoute une fonction d'ajout d'équivalence), `VatCode.activity_id` ; lit `vat_net_rates::find_for_activity_year` pour le « avant » de `vat_net_rate.set` (AC-13, C-1-20) ; `upsert_in_tx` et `delete_in_tx` rendent le taux écrit ou supprimé (ce dernier, « avant » de `vat_net_rate.deleted`). |
 | 86-3 | Appelle `vat_activities::avertissements_taux_net` (AC-10, C-1-15) et `vat_activities::list_by_company` dans sa transaction (AC-12, `Executor`) ; lit `vat_net_rates::list_for_company_year` (AC-13, seule lecture des taux de la saisie) ; `SEUIL_PART_ACTIVITE_PCT`, `PERIODES_AVANT_CADUCITE` (AC-6), `own_rate` ; pose `VAT_NET_RATE_MISSING`, `…SHARE_ABOVE_THRESHOLD`, `…LAPSED` et la route `…/shares` (absents ici). |
 | 86-5a1, 86-5a2 | 86-5a1 lit `list_for_company_year` ; ses constantes vont dans `kesh_vat::droit` et son registre. 86-5a2 ajoute `409 VAT_NET_RATE_FROZEN` aux trois chemins d'écriture des taux (inventaire ci-dessus). |
 | ex-86-6 (epic de suite) | Ramènera `PERIODICITES_TAUX_FORFAITAIRE` (kesh-core) et `PERIOD_MONTHS_FLAT_TAX_RATE` (kesh-vat) à une seule constante de `kesh_vat::droit` (C-1-1) ; emploiera les taux `flat_rate` de cette story. |
@@ -551,11 +555,12 @@ Numéros d'origine conservés (fiche 86-1) ; les choix et questions propres à 8
   *Dérogation à la règle de splitting*. Alternative : un second découpage (temps 1 / temps 2 en deux stories), écarté
   par la borne de dix stories (C-0-15) et par la fin de la cascade (C-0-18 : un signal de découpage se déclare,
   aucune story ne sort plus). Réversible : par décision du Project Lead seulement (validation P2).
-- **C-1-20** (validation P3, reprise en P4) — **Qui lit `find_for_activity_year`** : ni 86-3 (qui ne lit que
+- **C-1-20** (validation P3, reprise en P4 et en P5) — **Qui lit `find_for_activity_year`** : ni 86-3 (qui ne lit que
   `list_for_company_year`, saisie : « seule lecture des taux nets ») ni 86-5a1 ; **86-1b**, pour la valeur « avant »
-  qu'exigent `vat_net_rate.set` (« avant ou `null` ») et `vat_net_rate.deleted` (« avant ») de son AC-8 : le `PUT` lit le
+  qu'exige `vat_net_rate.set` (« avant ou `null` ») de son AC-8 : le `PUT` lit le
   taux de l'année avant `upsert_in_tx`, sous le verrou de société, dans la même transaction (86-1b n'a pas de lecture d'un
-  seul taux par route). La P3 l'avait écrite « sans appelant », ce qui aurait laissé 86-1b sans lecture nommée de l'état
+  seul taux par route) ; le « avant » de `vat_net_rate.deleted` est le taux que rend `delete_in_tx` (validation P5 : une
+  seule source par entrée d'audit). La P3 l'avait écrite « sans appelant », ce qui aurait laissé 86-1b sans lecture nommée de l'état
   avant. AC-13 et ses mutations la tiennent (filtre `company_id`). Alternative : `upsert_in_tx` rend aussi l'ancien
   taux (aucune seconde requête). Réversible : oui, sans effet sur le comportement.
 - **Q-1-1** — Un **taux net d'une année antérieure à 2025** (TDFN à deux taux au plus, XML `netTaxRateMethod` non
@@ -664,3 +669,18 @@ Numéros d'origine conservés (fiche 86-1) ; les choix et questions propres à 8
   visant 86-1a (P3 : appliquée ; 86-5a2 P1 « 86-5a » → « 86-5a2 » : plus de « 86-5a » nu hors Change Log). Signal de
   découpage : **déclaré** (un défaut recyclé, né de la remédiation P3), sans sortie de story (C-0-18) ; la séparation
   stricte des deux temps est confirmée. Statut `drafted` (1 MEDIUM, remédié en documentation : une passe suit).
+- 2026-12-10 — **Validation P5 (ciblée sur la P4)** (passe ciblée, une lentille : la remédiation de la validation P4,
+  commit `d897cb79b`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW** avant remédiation. **Remédiations P4 vérifiées** : le patron
+  de `put_year` (`routes/vat_settings.rs:857-861`, `(Some(b), Some(v)) if b.version == v`, `(None, None)`, sinon
+  `OptimisticLockConflict`) ; `vat_codes.rs:203` (`find_by_ids_for_company`, générique) ; `pre_upgrade_backup/tests.rs:65`
+  (entrée, `:56` commentaire) ; `admin_backup/import.rs:121` (tables à pièces sur disque) ; 86-1b : routes (l.199-201),
+  `404 NOT_FOUND` d'un `DELETE …/net-rates/{year}` sans taux (l.255), AC-8 (l.318-319) — cohérents avec `NotFound` et le
+  retour des deux fonctions. **LOW remédiés** (4) : (1) AC-13 et C-1-20 donnaient deux sources au « avant » de
+  `vat_net_rate.deleted` (`find_for_activity_year` et le retour de `delete_in_tx`) : une seule, le retour de
+  `delete_in_tx` ; `find_for_activity_year` sert `vat_net_rate.set` (AC-13, C-1-20, ligne 86-1b des Dépendances) ;
+  (2) AC-14.5 omettait `tests/exports_global_e2e.rs` du destin des sites du grep (traité par AC-14.4) : ajouté ;
+  (3) tests du dépôt : `delete_in_tx` d'une année sans taux → `NotFound` ajouté ; (4) reprise croisée « Depuis 86-5a1 P1 »
+  non appliquée : la forme `"200, 220, …"` de `CHIFFRES_FORMULAIRE_SIMPLE` (ligne ajoutée par 86-5a1) écrite à la règle
+  des constantes tableau (AC-6). Valeurs grepées dans la fiche : `vat_net_rate.deleted`, `exports_global_e2e`,
+  `NotFound`, `CHIFFRES_FORMULAIRE_SIMPLE`. Aucun défaut recyclé au-dessus de LOW ; aucun signal de découpage neuf.
+  Remédiations en documentation seule. **Statut `ready-for-dev`** (0 finding au-dessus de LOW).
