@@ -227,7 +227,7 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     acquisitions, valables en année effective seulement, sont masqués par 86-4b en année au taux net ; Net, TVA
     facturée et Brut restent : C-7b-13). **Chacune de ces trois parts** porte son `data-testid` de total :
     `supplier-total-deductible`, `supplier-total-non-deductible`, `supplier-total-acquisition-tax` (relevé de P8 :
-    sans eux, le masque de 86-4b AC-7 ne pourrait viser que les lignes, non le total) — et compare le brut au montant du QR. **Table de vecteurs commune** :
+    sans eux, le masque de 86-4b AC-7 ne pourrait viser que les lignes, non le total). Le formulaire compare aussi le brut au montant du QR. **Table de vecteurs commune** :
     `crates/kesh-core/tests/fixtures/achat-vecteurs.json` (écrite par 85-7a AC-15 : cette story **ne la crée pas** ;
     absente à l'ouverture du développement, elle s'arrête et le dit), lue par un test Vitest (chemin résolu depuis
     `import.meta.url`) qui compare, par vecteur, le net, la TVA, le brut, **`deductibleVat`, `nonDeductibleVat` et `acquisitionTax`** par ligne (le schéma
@@ -242,8 +242,9 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     `nonDeductibleVat`, `acquisitionTax`, 85-7a AC-16), jamais par le miroir (aucun troisième calcul) ; **la part non déductible et l'impôt sur les acquisitions ne sont
     montrés qu'en année effective** (86-4b AC-7 masque les éléments en année au taux net, C-7b-13) ; totaux de la
     fiche = Σ de ces champs, le brut restant `totalAmount` (`SupplierInvoiceTotal.svelte`, inchangé) ; la fiche porte les
-    mêmes trois `data-testid` de total que le formulaire (AC-10), et la part non déductible d'une ligne son
-    `supplier-line-non-deductible`. Les en-têtes
+    mêmes trois `data-testid` de total que le formulaire (AC-10), la part non déductible d'une ligne son
+    `supplier-line-non-deductible`, et l'impôt sur les acquisitions d'une ligne son `supplier-line-acquisition-tax`
+    (relevé de P9 : sans identifiant, le masque de 86-4b AC-7 ne pouvait pas viser cet élément de la fiche). Les en-têtes
     « HT » et « Total HT » (`lineTotal`), faux pour une pièce en TTC, sont remplacés (clés retirées sans orpheline : `supplier-invoices-line-total` ; `supplier-invoices-line-ht` aussi, son autre site
     étant le placeholder du formulaire que l'AC-1 renomme ; tests de la page réécrits, **et la garde « les deux
     totaux restent DEUX clés » de `i18n-un-repli-par-cle.test.ts:372-375`**, qui attend le repli « Total HT » : réécrite
@@ -354,8 +355,8 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     `vatRate` figure dans `details.rates` (ligne à `8.1`, détails `["8.10"]` : marquée ; mutation — comparer les chaînes → rouge) ; la forme de la locale (« 8,1 % » en français), aussi pour l'option hors date (`libelleTauxHorsDate`
     reçoit le taux brut : mutation — lui passer le taux formaté → rouge). **Complétion** : `completeImport` reçoit la même requête que `createSupplierInvoice` pour une saisie donnée
     (mutation — omettre `vatCodeId` ou `pricesIncludeVat` dans la branche `document` → rouge) ; **année au taux net** :
-    `supplier-line-deductible`, `supplier-line-non-deductible` et `supplier-line-acquisition-note`, et les trois
-    `supplier-total-*` du formulaire comme de la fiche, portent leur `data-testid` (le masque est testé par 86-4b) ; **inventaire** : aucune occurrence de `formatVatRate` sous
+    `supplier-line-deductible`, `supplier-line-non-deductible` et `supplier-line-acquisition-note` (formulaire), `supplier-line-non-deductible` et
+    `supplier-line-acquisition-tax` (fiche), et les trois `supplier-total-*` du formulaire comme de la fiche, portent leur `data-testid` (le masque est testé par 86-4b) ; **inventaire** : aucune occurrence de `formatVatRate` sous
     `features/supplier-invoices` ni `routes/(app)/supplier-invoices`. *E2E Playwright* `supplier-invoice-vat-codes.spec.ts`, sur le **montage de
     `journal-entry-vat-codes.spec.ts`** (préréglage `with-company`, jeu suisse `POST /vat-codes/swiss-set`, comptes de
     rôle et inscription par l'API, helpers `tests/e2e/helpers/vat-form-fixtures.ts` et `vat-settings.ts`), **codes
@@ -462,7 +463,7 @@ Lead.
   (deux définitions, comme avant 30-2b). Réversible.
 - **C-7b-13** *(validation P7, E86-19)* — Les parts déductible et non déductible, l'impôt « dû et déduit » d'une
   acquisition et sa phrase ne valent que pour l'année effective ; l'écran n'écrit pas le masque de l'année au taux net
-  (86-4b AC-7, prédicat `auTauxNet`) : il ne copie pas le prédicat (C-7b-8) et nomme les éléments à masquer par un
+  (86-4b AC-7, prédicat `auTauxNet`) : il ne copie pas le prédicat (C-7b-8) et nomme les éléments à masquer (lignes et totaux, formulaire et fiche) par un
   `data-testid`. Coût : sans 86-4b, une année au taux net montrerait ces parts. Alternative écartée : masquer ici sur
   `VAT_DOCUMENT_NOT_CODED` (le serveur ne le rend pas pour le taux net). Réversible.
 
@@ -585,3 +586,11 @@ Lead.
   « les éléments » sans identifiant) ; 86-4b et `a-reprendre-epic-85.md` (E86-19) citent « 85-7b AC-3 à AC-6 » / « AC-3,
   AC-4 » pour ce qui est AC-7 et AC-8 de cette fiche.
   Statut `drafted` (des MEDIUM remédiés : une passe de plus).
+- 2026-12-10 — **Validation P9 (ciblée sur la P8)** : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW avant remédiation ; tous remédiés
+  dans la fiche. Lentille unique : les remédiations de la P8 (`git show 55fd8fb8d`). Contexte et C-7b-12 désormais
+  concordants (85-4b expose le statut en prop, `85-4b` Contexte l. 119-122 relu). MEDIUM : l'impôt sur les acquisitions d'une
+  ligne de la fiche (AC-11) n'avait aucun `data-testid`, alors que 86-4b AC-7 le masque — même défaut que celui remédié en
+  P8 pour les totaux ; `supplier-line-acquisition-tax` posé (AC-11, AC-19). LOW : AC-10, la phrase « et compare le brut au
+  montant du QR » se rattachait par erreur aux `data-testid` (reformulée) ; C-7b-13 ne nommait que des lignes (lignes et
+  totaux, formulaire et fiche). Valeurs grepées : `supplier-line-`, `supplier-total-`, `acquisition-note`, `C-7b-12`.
+  Passe ciblée, modèle B. Statut `drafted` (un MEDIUM remédié : une passe de plus).
