@@ -194,7 +194,7 @@ gels de l'Epic 88, 83-6 comprise) et **cette branche** (`epic/tva-8-reste` = `ep
    **À poser par d'autres stories, à relever à la reprise** : l'échéancier de la TVA (`sec:echeancier-tva`, fiche 87-4
    AC-19 ; **à ne pas confondre** avec `sec:echeancier`, l'échéancier des paiements d'une facture,
    `facturation.tex:727`), les acomptes, le reçu, la TDFN et les taux forfaitaires, le chapitre des prix HT ou TTC
-   (88-3b, dont l'étiquette de sa sous-section « Prix HT ou TTC d'une ligne » est nommée par 88-3b, reprise croisée), la comptabilisation du décompte et son paiement (TVA-4b), les documents codés (Epic 85) ; une étiquette qui
+   (88-3b : sa sous-section « Prix HT ou TTC d'une ligne », après `sec:prix-taux-ligne` dans `facturation.tex`, porte l'étiquette **`sec:prix-ht-ttc-ligne`**, nommée par la fiche 88-3b, AC-12 ; le plan la cite sous ce nom), la comptabilisation du décompte et son paiement (TVA-4b), les documents codés (Epic 85) ; une étiquette qui
    n'existe pas à la reprise est écrite au Dev Agent Record et la ligne du plan reste ouverte. **Contrôle sans
    compilation** : `\ref`/`\S\ref` de chaque fichier touché ⊆ `\label` de `docs/manual/fr/` (deux `grep -oE` triés, `comm
    -23` vide) ; le PDF se contrôle à la release (AC-8).
@@ -234,7 +234,14 @@ gels de l'Epic 88, 83-6 comprise) et **cette branche** (`epic/tva-8-reste` = `ep
      jusqu'à son premier `#[cfg(test)]`), **pris (a)** dans tout fichier dont le chemin répond à
      `-iE 'vat|tva|freez|contrepartie'`, **et (b)** ailleurs, les seuls littéraux des **lignes** qui contiennent `VAT`,
      `ACCOUNT_FROZEN` ou `PRICE_TYPE` (une règle par fichier prend les deux `errors.rs` en entier : 473 littéraux et
-     158 écarts, au lieu de 146 et 36 — mesuré à la validation P3) ;
+     158 écarts, au lieu de 146 et 36 — mesuré à la validation P3). **Contrôle de clôture de C** *(ajouté à la validation
+     P4 : la règle par ligne laisse hors de C tout code de la TVA dont la ligne ne nomme aucun des trois marqueurs, par
+     exemple `LINE_ATTRIBUTES_CLOSED_PERIOD`, `errors.rs:3028`, que la règle par fichier de la P2 prenait)* : l'ensemble
+     **D** = les codes du guide cités sur une ligne qui nomme `TVA` ou `VAT` (`grep -E 'TVA|VAT' docs/api-external.md`,
+     puis les codes de la ligne), **émis par le code** (littéral de `crates/*/src` hors tests, même commande sans les filtres
+     (a) et (b)), **et absents de C** : chaque élément est classé *hors TVA* (code générique : `NOT_FOUND`,
+     `OPTIMISTIC_LOCK_CONFLICT`…) ou *de la TVA* — il entre alors dans C, et son marqueur s'ajoute à la règle (b) ;
+     |D| = 31 au 2026-12-10, dont les trois `LINE_ATTRIBUTES_*` de la TVA ;
    - **côté guide**, l'ensemble **G** : tout code entre accents graves de `docs/api-external.md` **entier**
      (`` grep -oE '`[A-Z][A-Z0-9]*(_[A-Z0-9]+)+`' ``), non le seul § 10 : avertissements et notices vivent aussi dans
      des tableaux du § 7 (au 2026-12-10 : `:654-662`, `:925-929`, `:1234-1240`, `:1336-1338`, `:1639-1654`,
@@ -242,17 +249,18 @@ gels de l'Epic 88, 83-6 comprise) et **cette branche** (`epic/tva-8-reste` = `ep
    - la comparaison se fait **dans les deux sens** (`LC_ALL=C sort -u`, puis `comm`) : **C \ G**, chaque élément classé
      au Dev Agent Record *documenté* (ajouté au guide, ligne) ou *non émis* (constante interne, nom de case, clé, action
      d'audit, variable d'environnement : motif et ligne lue) ; **G \ C**, restreint aux codes de G qui contiennent
-     `VAT`, `ACCOUNT_FROZEN` ou `PRICE_TYPE` ou qui sont dans C, comparé à **tous** les littéraux du code hors tests
+     `VAT`, `ACCOUNT_FROZEN` ou `PRICE_TYPE` (les codes de D, une fois classés *de la TVA*, y entrent), comparé à **tous** les littéraux du code hors tests
      (même commande sans les filtres (a) et (b)), chaque élément classé *code retiré* (la ligne du guide s'efface) ou
      *faute de frappe* (corrigée). Le total des écarts non classés est nul. Ce classement est le « compte des non
      résolus » de l'inventaire ci-dessous. Les commandes exactes et leurs sorties vont au Change Log. Constat de départ
      au 2026-12-10, à refaire sur la base reprise : |C| = 146, |G| = 372, |C \ G| = **36** — dont
      `VAT_TAX_ON_UNTAXED_CODE`, `VAT_FORM_DECLARED_BASE_IGNORED`, `VAT_FORM_BOX_UNRESOLVED`,
      `VAT_FORM_FOREIGN_LINE_IGNORED`, `VAT_FORM_LINE_OUTSIDE_REGISTRATION` (`kesh-core/src/accounting/vat_form.rs:588-598`),
-     `VAT_RETURN_KIND_MISMATCH`, `VAT_RETURN_PERIOD_MISMATCH`, `VAT_RETURN_REOPEN_REASON_REQUIRED` (`vat_returns.rs:168`,
+     `VAT_RETURN_KIND_MISMATCH`, `VAT_RETURN_PERIOD_MISMATCH`, `VAT_RETURN_REOPEN_REASON_REQUIRED` (`kesh-core/src/accounting/vat_returns.rs:168`,
      `:174`, `:182`), les codes des contrôles de réglages (`EXEMPTION_THRESHOLD`, `MID_YEAR_CHANGE`,
      `NET_TAX_RATE_TOO_EARLY`…, `vat_settings.rs`) et des constantes internes (`SEUIL_TDFN_IMPOT`,
-     `CARGO_PKG_VERSION`) ; |G \ C| restreint = 0.
+     `CARGO_PKG_VERSION`) ; |G \ C| restreint = 0. Les trois codes `VAT_RETURN_*` sont des constantes de
+     `crates/kesh-core/src/accounting/vat_returns.rs` (lignes citées) ; leur conversion en erreur est à `crates/kesh-api/src/errors.rs:9545`, `:9577`, `:9602`.
 7. **AC-7 — Chaque phrase vérifiée.** Toute phrase ajoutée ou corrigée cite au Change Log la ligne de code qui la
    fonde ; une phrase qu'aucune ligne ne fonde n'entre pas. Aucun nom de code du jeu suisse présenté comme une règle
    du code quand le code passe par le genre et le chiffre ; les exemples peuvent nommer des codes. Aucun nom de
@@ -346,7 +354,7 @@ compte des non résolus s'écrit au Dev Agent Record ; il doit être nul ou enti
   relectures, elle relit l'ensemble ; que chaque changement de contrat soit écrit dans `docs/api-external.md` par la
   story qui le fait (85-4a AC-13, 88-3a AC-17, etc.) ; que les écrans neufs aient leurs captures (référencées par le
   manuel).
-- **88-3a** : section `docs/api-external.md` des prix TTC (AC-17) et `priceDisplay`. **88-3b** : section
+- **88-3a** (découpée en 88-3a1, calcul pur, et 88-3a2, validation, API, MCP et réglage : fiche 88-3a1, C-0-15 ; la section `docs/api-external.md` d'AC-17 est celle de **88-3a2**) : section `docs/api-external.md` des prix TTC (AC-17) et `priceDisplay`. **88-3b** : section
   « Prix HT ou TTC d'une ligne » de `facturation.tex`, catalogue, réglages, PDF.
 - **88-5** : reçoit les écarts qui exigent du code (AC-11) dans son plafond, sinon ils vont en issue.
 
@@ -387,9 +395,13 @@ compte des non résolus s'écrit au Dev Agent Record ; il doit être nul ou enti
   corrige que le reste (écarts 1 à 3, 6).
 - **C-4-9** *(validation P2)* — Les codes d'erreur se comparent par **commande** (ensembles C et G d'AC-6), non par une
   liste de fichiers : une liste de fichiers se périme à chaque route ajoutée, la commande non ; le prix est un tri à la
-  main des constantes internes (*non émis*), une trentaine au 2026-12-10.
+  main des constantes internes (*non émis*), une trentaine au 2026-12-10 ; le contrôle de clôture de C (l'ensemble D, AC-6) en ajoute 31 à classer, pour la plupart *hors TVA*.
 - **C-4-10** *(validation P2)* — Un changement de contrat porte ⚠️ s'il est marqué ⚠️ à la conception § 9.2 ; un ajout
   (dont les trois de 88-3a) porte sa seule mention de release, comme le décide la fiche 88-3a (AC-17).
+- **C-4-11** *(validation P4)* — 88-3a est découpée (88-3a1 : calcul pur ; 88-3a2 : validation, API, MCP, réglage ; fiche
+  88-3a1, C-0-15) : partout où cette fiche écrit « 88-3a » pour `docs/api-external.md` (AC-6, AC-17 de 88-3a, Dépendances),
+  lire **88-3a2**, qui porte les AC-6 à AC-17 de l'ancienne fiche ; 88-4 relit la section du guide telle que la livre
+  88-3a2.
 - **C-4-8** *(validation P1)* — Brochure, site et README (promesse « TVA complète ») : listés au Dev Agent Record pour la
   release, non réécrits par 88-4 (écart 7) ; la décision d'annoncer la TVA complète est celle du mainteneur.
 
@@ -468,3 +480,19 @@ compte des non résolus s'écrit au Dev Agent Record ; il doit être nul ou enti
   « 8,1 % » (dix sites relus, `grep` rejoué), étiquettes d'AC-4 (quinze, relues au `\label`), `sec:echeancier` à
   `facturation.tex:727`, `annexes.tex:71`. Les lignes `lib.rs:378-391` et `api-external.md:2158-2160` ne sont pas relues
   dans cette passe (reportées à la passe suivante, lentille sur les écarts 1 à 7). Statut : `drafted` (un MEDIUM remédié : passe suivante requise).
+- 2026-12-10 — **Validation P4** (passe ciblée (P4), modèle B), lentille : la remédiation de la P3 (`a72ea2a19`).
+  Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW**. MEDIUM (recyclé de la remédiation de la P3) :
+  (1) AC-6, la règle (b) par ligne, juste pour les chiffres (rejouée : |C| = 146, |G| = 372, |C \ G| = 36,
+  |G \ C| restreint = 0 ; par fichier : 473 et 158, confirmés), laisse hors de C les codes de la TVA dont la ligne ne nomme
+  aucun marqueur — `LINE_ATTRIBUTES_CLOSED_PERIOD`, `_ADMIN_ONLY`, `LINE_ATTRIBUTES_UNKNOWN_LINE` (`errors.rs:3009, 3028`),
+  que le guide documente (`api-external.md:604, 1934, 3048`) — sans qu'aucune comparaison les voie (le G \ C restreint les
+  exclut aussi) : ajout du contrôle de clôture de C, l'ensemble D (31 codes du guide cités sur une ligne TVA, émis hors de C,
+  à classer). LOW : (2) AC-4, reprise croisée « citer `sec:prix-ht-ttc-ligne` » non appliquée (la fiche 88-3b la pose à son
+  AC-12) : étiquette écrite ; (3) AC-6, « ou qui sont dans C » vide pour G \ C, et `vat_returns.rs:168, 174, 182` sans
+  chemin (c'est `kesh-core/src/accounting/vat_returns.rs`) : corrigés ; (4) 88-3a découpée en 88-3a1 et 88-3a2 (fiche
+  88-3a1, C-0-15) : les renvois d'AC-17 deviennent ceux de 88-3a2, C-4-11. Vérifié juste, sans finding : AC-2 (86 + 39 + 46 =
+  171, recompté), taux (dix sites, `grep` rejoué ; `api-external.md:888` dit « 8,1 % »), `lib.rs:378-391` et
+  `api-external.md:2158-2160` (écart 6, relus : cinq mutations, groupe Administrateur), `securite.tex:70`, `sec:echeancier`
+  `facturation.tex:727`, `annexes.tex:71`, règle d'interface (AC-12). Valeurs grepées dans la fiche (`146`, `473`, `158`,
+  `88-3a`, `sec:prix-ht-ttc-ligne`, `vat_returns.rs`, `ou qui sont dans C`) : aucun résidu. Statut : `drafted` (un MEDIUM
+  remédié : passe suivante requise).
