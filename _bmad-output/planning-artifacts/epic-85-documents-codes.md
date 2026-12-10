@@ -219,7 +219,7 @@ factures fournisseur.
 | `crates/kesh-report/src/aged_receivables.rs` (`vat_report.rs` retiré par la story 83-6) ; générateurs d'écriture de `invoices.rs` et `credit_notes.rs` | 85-3 | 83 |
 | `crates/kesh-qrbill/src/pdf.rs`, `routes/invoice_pdf*.rs`, `issued_invoice_pdf.rs` | 85-6 | 49 (types de lignes) ; #957 |
 | `crates/kesh-api/src/errors.rs`, `audit_labels.rs`, `docs/api-external.md` | toutes | 84, 86, 101 |
-| `crates/kesh-db/src/backup.rs` (colonnes, aucune table neuve) | 85-2 | 84 ; 101-5 (#1964) |
+| `crates/kesh-db/src/backup.rs` (colonnes, aucune table neuve) | 85-2 | 84 ; 101-5 (#1964) ; Epic 70 (`product_prices`) |
 | `frontend/…/features/{products,invoices,credit-notes,contacts,supplier-invoices,imported-supplier-invoices,invoicing}/`, `components/invoices/InvoiceForm.svelte`, `routes/(app)/products/+page.svelte`, `routes/(app)/invoices/[id]/+page.svelte` | 85-4b, 85-5, 85-7b | **Epic 70** (`products/+page.svelte`, `InvoiceForm.svelte`) ; **Epic 101** (101-4, #1990 : dialogues de `invoices/[id]/+page.svelte` ; 101-2, 101-3 : liste) ; 88 (8.3) ; 99 |
 | catalogues i18n (quatre locales), `sitesTotal` de `i18n-keys.test.ts` | toutes | tous : un bloc par story, compteur recompté |
 | `docs/manual/fr/…` (facturation, factures fournisseur, TVA), `docs/api-external.md` | toutes | 84, 86, 101 ; PDF régénérés à la release seulement |
