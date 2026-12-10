@@ -1,0 +1,586 @@
+# Story tva4b-3 : Référence RF et montant à payer, côté serveur
+
+Status: drafted
+
+*Epic TVA-4b « Comptabiliser et payer le décompte de TVA » (clés provisoires `tva4b-…`, numéro d'epic à attribuer ;
+issue #397, `refs` seulement). Fiche écrite le 2026-12-10 en mode non interactif, en même temps que les fiches
+tva4b-1, tva4b-4 et tva4b-5, qui peuvent encore bouger : elle s'appuie sur les **noms partagés** du fichier d'epic
+(`_bmad-output/planning-artifacts/epic-tva4b-comptabiliser-payer.md`) et écrit à la section « Dépendances » ce qu'elle
+attend de chacune, pour que la validation le recontrôle. Story déjà découpée au kickoff (C-0-10) : elle ne se découpe
+pas davantage (voir « Dérogation à la règle de splitting »). Elle se développe **après la fusion de 84-6a** dans
+`epic/tva-4-depots`, reprise dans `epic/tva-4b-comptabiliser` (C-0-1) : elle lit les pièces `portal_pdf`. Les choix
+sont sous « Choix autonomes et questions produit » (`C-3-k`, `Q-3-k`), à reporter au registre par l'orchestrateur.*
+
+## Story
+
+En tant que **Comptable ou Administrateur** d'une société assujettie,
+je veux **enregistrer, pour chaque décompte TVA déposé, la référence de paiement RF et le montant que le portail de
+l'AFC m'a donnés — Kesh me les proposant d'après le PDF du portail joint au dépôt, et me signalant tout écart avec le
+montant qu'il a calculé**,
+afin que **le paiement (ou le remboursement) de chaque décompte soit connu de Kesh, contrôlé contre le décompte
+déposé, et puisse ensuite être proposé au rapprochement bancaire par sa référence et son montant (tva4b-4)**.
+
+## Contexte
+
+- **Conception § 6.2** : le PDF rendu par le portail est un seul PDF de trois pages — les données, une **partie
+  paiement** avec l'IBAN de l'AFC et la référence SCOR « RF… », puis le formulaire. « Kesh demande à l'utilisateur la
+  référence RF et le montant, qu'il confirme. Il peut les préremplir si la lecture du texte du PDF les trouve : c'est
+  une proposition. » **§ 6.3** : le paiement passe par le rapprochement ordinaire, qui **propose** l'appariement par
+  la référence RF et le montant (tva4b-4). **§ 0, principes 5 et 6** : refuser l'impossible, avertir sur le
+  discutable ; un appariement propose, il ne crée jamais. `droit-tva.md` § 6 et § 8 : paiement dans les 60 jours
+  (art. 86 al. 1 LTVA), à l'AFC « avec une référence SCOR (RF…) et non une QR-référence » ; la QR-facture est
+  recommandée par l'Info TVA 15 (le PDF peut donc porter une QR-facture à référence SCOR).
+- **Registre de l'Epic 84** : C-0-9 (`amount_due` reste NULL au dépôt, ne s'écrit qu'à la confirmation de
+  l'utilisateur ; le montant calculé vit dans l'instantané, chiffres 500/510), **C-0-11** (référence RF, montant
+  confirmé, `PUT …/payment`, contrôle ISO 11649 et proposition par la lecture du PDF sortis de 84-6a vers cet epic),
+  C-3a-18 (montant calculé rendu à part : `computedAmountDue` = `totals.payableRounded` de l'instantané), C-0-8 et
+  C-0-13 (ordre unique des verrous), C-0-10 (`404 VAT_RETURN_NOT_FOUND`), C-6a-3 (`409 VAT_RETURN_NOT_FILED` sur un
+  brouillon ; pièces admises sur `filed`, `reopened`, `superseded`), C-5-2 (l'instantané d'une concordance porte le
+  delta).
+- **Registre de l'epic** : C-0-1 (développement après 84-6a), C-0-2 (`payment_entry_id`, migration de tva4b-1),
+  **Q-0-2** (la référence et le montant d'un décompte **payé** ne se changent plus : `409 VAT_RETURN_PAID`), Q-0-3
+  (paiement partiel ou groupé : le montant confirmé sert la proposition de tva4b-4).
+- **Noms partagés** (fichier d'epic) : `PUT /api/v1/vat-returns/{id}/payment` (`{ version, rfReference, amountDue }`,
+  nom réservé par l'Epic 84), `GET /api/v1/vat-returns/{id}/payment/proposal` ; refus `400 VAT_RF_REFERENCE_INVALID`,
+  `409 VAT_RETURN_NOT_FILED`, `409 VAT_RETURN_PAID`, `404 VAT_RETURN_NOT_FOUND` ; audit `vat_return.payment_set`. Les
+  colonnes `vat_returns.rf_reference VARCHAR(25)` (contrainte `chk_vat_returns_rf_reference`, **forme seule** :
+  `^RF[0-9]{2}[0-9A-Z]{1,21}$`) et `amount_due DECIMAL(19,4)` (« dû positif, remboursement négatif ») existent depuis
+  la migration de l'Epic 84 (`crates/kesh-db/migrations/20261211000001_vat_returns.sql:67-70`, `:113-114`) ;
+  `payment_entry_id` naît dans la migration de tva4b-1. **Aucune migration ici.**
+- **Écarts aux noms partagés, motivés** : (a) `rfReference` est **facultative** (`null` admis) — un remboursement
+  n'a pas de référence de paiement (C-3-11, Q-3-3) ; (b) les avertissements de la réponse s'appellent `notices`,
+  comme ceux de 84-4a (`avec_notices`, `routes/vat_returns.rs:346`), et non `warnings` ; (c) aucun code de refus
+  neuf hors des noms partagés ; les montants mal formés sont des `400 VALIDATION_ERROR` qui nomment le champ.
+- **Ce qui existe déjà, vérifié au code** (rien n'est à réinventer) :
+  - **Aucun contrôle ISO 11649** dans le dépôt : `kesh-qrbill` tolère une référence `SCOR` sans la contrôler
+    (`crates/kesh-qrbill/src/parser.rs:159`, `ScannedReference::Scor(ref_value.to_string())`) ; la réconciliation ne
+    fait que normaliser (`crates/kesh-reconciliation/src/matching.rs:276`, `trim().to_lowercase()`). Le **calcul
+    MOD-97** (ISO 7064, le même que celui d'ISO 11649) existe **deux fois**, privé : `Iban::validate_mod97`
+    (`crates/kesh-core/src/types/iban.rs:238`) et `mod97_valid` (`crates/kesh-qrbill/src/validation.rs:100`).
+  - **Aucune lecture de texte de PDF** : la seule lecture de PDF est le **décodage de la QR-facture** par rendu des
+    pages (`crates/kesh-api/src/qr_decode.rs:328`, `decode_spc_from_pdf_bytes`, sous le verrou de processus
+    `PDFIUM_LOCK`, `:29` ; pdfium n'est pas sûr entre threads). La bibliothèque liée, `pdfium-render 0.8.37`
+    (`Cargo.lock`), offre la lecture du texte d'une page : `PdfPage::text()` (`src/pdf/document/page.rs:384` de la
+    crate) puis `PdfPageText::all()` (`src/pdf/document/page/text.rs:251`).
+
+## Acceptance Criteria
+
+### La référence RF — ISO 11649, une seule règle (kesh-core)
+
+1. **AC-1 — Le type `CreditorReference`.** `crates/kesh-core/src/types/creditor_reference.rs` (neuf, réexporté par
+   `types/mod.rs` comme `Iban`) : `CreditorReference::parse(&str) -> Result<CreditorReference,
+   RefusReferenceRf>`. Normalisation : tout blanc Unicode retiré (`char::is_whitespace` : espace, espace insécable
+   U+00A0, U+202F, tabulation), puis majuscules ASCII. Contrôles, **dans cet ordre**, chacun avec sa raison stable
+   (`RefusReferenceRf::as_str()`) :
+   - `format` — ne commence pas par `RF`, caractère autre qu'ASCII alphanumérique, ou positions 3-4 non numériques ;
+   - `length` — moins de 5 ou plus de 25 caractères normalisés (`RF` + 2 chiffres de contrôle + 1 à 21) ;
+   - `check_digits` — chiffres de contrôle `00`, `01` ou `99` (ISO 11649 les calcule `98 − reste` : ils valent
+     toujours 02 à 98 ; `00` et `01` passeraient le MOD-97 comme alias de 97 et 98) ;
+   - `checksum` — les quatre premiers caractères déplacés à la fin, lettres converties (A = 10 … Z = 35), le reste
+     modulo 97 ne vaut pas 1.
+   `as_str()` rend la forme normalisée (celle que la contrainte de la base admet), `formatted()` la forme imprimée
+   par groupes de quatre (`RF18 5390 0754 7034`), `Display` = `as_str()`. Un `FromStr` délègue à `parse`.
+2. **AC-2 — Un seul MOD-97 (DRY).** Le calcul du reste ISO 7064 MOD 97-10 sur une chaîne réarrangée est extrait en
+   **une** fonction de `kesh-core` (`types/mod97.rs`, `pub(crate) fn reste_mod97(&str) -> Option<u32>`, `None` sur un
+   caractère non alphanumérique ASCII), appelée par `Iban::validate_mod97` (dont les tests restent verts, sans
+   changement de comportement) et par `CreditorReference::parse`. La copie privée de `kesh-qrbill`
+   (`validation.rs:100`) **reste** : la remplacer toucherait un sixième module (C-3-1) ; issue à ouvrir par
+   l'orchestrateur (« on trace toujours »).
+3. **AC-3 — Trouver des références RF dans un texte.** `CreditorReference::trouver_dans(texte: &str) ->
+   Vec<CreditorReference>` (même module), **seule** règle de recherche, que réemploiera tva4b-4 pour le texte d'une
+   transaction bancaire : à chaque `RF` (casse ASCII indifférente) précédé du début du texte ou d'un caractère non
+   alphanumérique, lire les **groupes** alphanumériques ASCII qui suivent, séparés par **un seul** blanc autre qu'un
+   saut de ligne, jusqu'au premier autre caractère, deux blancs, un saut de ligne ou 25 caractères alphanumériques
+   lus ; essayer les concaténations des groupes 1..k **de la plus longue à la plus courte** et retenir la première
+   que `parse` accepte ; reprendre la recherche après elle. Résultat dédoublonné (forme normalisée), dans l'ordre
+   d'apparition. Une référence invalide n'est jamais rendue.
+
+### `PUT /api/v1/vat-returns/{id}/payment`
+
+4. **AC-4 — Forme et rôle.** Corps `{ version: i32, rfReference?: string | null, amountDue: string }`
+   (`impl_validation_extractor!`, comme `ReopenVatReturnBody`, `routes/vat_returns.rs:126`) ; JSON mal formé ou
+   champ obligatoire absent → `400 VALIDATION_ERROR` de l'extracteur. Route dans `comptable_routes`
+   (`crates/kesh-api/src/lib.rs:678`, à côté de `POST /vat-returns/{id}/file`, `:774`) : Comptable et
+   Administrateur, clé d'API `read-write` du même rang admise, clé `read` → `403 API_KEY_READ_ONLY` (middleware),
+   Consultation → `403`. Première instruction du handler : `acces.exiger(EXIGENCE_DEPOSER)?`
+   (`services/depots_tva.rs:78`). Aucun outil MCP.
+5. **AC-5 — Ordre des refus.** (1) rôle (`403`) ; (2) décompte inconnu ou d'une autre société → `404
+   VAT_RETURN_NOT_FOUND`, `details { vatReturnId }`, par une lecture préalable sans verrou (`vat_returns::find_by_id`,
+   patron de `reopen_vat_return`, `routes/vat_returns.rs:874-886`) — **avant** tout contrôle du corps ; (3) corps :
+   `amountDue` qui n'est pas un décimal, de plus de **deux décimales** après normalisation, ou de valeur absolue
+   ≥ 10¹⁵ → `400 VALIDATION_ERROR` dont le message nomme `amountDue` ; `rfReference` vide ou blanche = `null` (C-3-11) ;
+   `rfReference` non vide refusée par `CreditorReference::parse` → `400 VAT_RF_REFERENCE_INVALID`, `details { reason }`
+   (`format`, `length`, `check_digits`, `checksum`) ; (4) dans la transaction, **sous verrou** : brouillon → `409
+   VAT_RETURN_NOT_FILED`, `details { status: "draft" }` ; paiement rapproché (`payment_entry_id` non NULL) → `409
+   VAT_RETURN_PAID`, `details { paymentEntryId }` ; `version` périmée → `409 OPTIMISTIC_LOCK_CONFLICT`.
+6. **AC-6 — Statuts admis.** `filed`, `reopened` et `superseded` (C-3-2, Q-3-2) : la référence et le montant sont un
+   fait du dépôt envoyé à l'AFC, non un chiffre de l'instantané ; un dépôt rouvert ou remplacé a été envoyé et peut
+   rester à payer. Les trois genres (`initial`, `correction`, `annual`) et toutes les périodicités, méthodes et modes,
+   sans branche (aucun nom de code du jeu suisse).
+7. **AC-7 — Verrous et rejeu.** Transaction unique, enveloppée de `retry_app_on_deadlock` (`crates/kesh-api/src/retry.rs:40`)
+   sous l'opération nommée **`vat_returns::set_payment`** : `vat_returns::lock_for_update_in_tx(tx, company_id, id)`
+   (84-1, `crates/kesh-db/src/repositories/vat_returns.rs:220` : rangs 1, 2 et 4 de C-0-13, sentinelle comprise) —
+   **aucun** appel séparé à la sentinelle ni lecture sans verrou avant lui —, contrôles de l'AC-5 (4) sur la ligne
+   verrouillée, lecture de la version remplacée (déjà verrouillée par le rang 4) pour la comparaison (AC-9), écriture
+   (AC-8), audit (AC-10), commit. Motif du rejeu : un écrivain du journal lit les lignes `vat_returns` en partagé puis
+   prend le verrou partagé de clé étrangère sur `companies`, que la sentinelle tient — cycle réel (C-0-8, annotation
+   de 84-2).
+8. **AC-8 — L'écriture, un seul site.** `vat_returns::set_payment_in_tx(tx, company_id, id, expected_version,
+   rf_reference: Option<&str>, amount_due: Decimal) -> Result<VatReturnRecord, DbError>` (neuf, `kesh-db`), appelé
+   **après** `lock_for_update_in_tx` : `UPDATE vat_returns SET rf_reference = ?, amount_due = ?, version = version + 1
+   WHERE id = ? AND company_id = ? AND version = ? AND status <> ? AND payment_entry_id IS NULL` (statut lié par
+   `VatReturnStatus::Draft.as_str()`, jamais par un littéral) ; `rows_affected() != 1` →
+   `DbError::OptimisticLockConflict` (défense : la route a jugé sous les mêmes verrous) ; rend la ligne relue
+   (`relire_pour_maj`, `:235`). Il s'inscrit à l'**inventaire clos** du doc-comment du module (`:46-71`) : la
+   puce « les colonnes `rf_reference`, `amount_due` et `settlement_entry_id`, écrites par la story « Comptabiliser et
+   payer » » devient deux puces, dont « `rf_reference` et `amount_due` : [`set_payment_in_tx`] seule (tva4b-3) ». Le
+   doc-comment de `VatReturnRecord` (`crates/kesh-db/src/entities/vat_return.rs:59-63` : « `None` dans tout l'epic »)
+   est récrit. **Valeurs identiques** à celles de la ligne (référence normalisée et montant égaux) : aucune écriture,
+   aucune trace, réponse `200` du décompte inchangé, `version` comprise (C-3-5) — le contrôle de version de l'AC-5
+   s'applique quand même.
+9. **AC-9 — Le montant de comparaison, signalé jamais refusé.** Une fonction pure `montant_de_comparaison(kind,
+   instantané, instantané de la version remplacée) -> Comparaison { basis, computed_amount_due, period_total }`
+   (`kesh-core/src/accounting/vat_payment.rs`, neuf), **seule** définition :
+   - `initial` et `annual` : `basis = "return"`, `computed_amount_due = totals.payable_rounded` de l'instantané (le
+     montant de `montant_calcule`, `services/depots_tva.rs:104` : 500 positif, 510 négatif, **arrondi aux 5 centimes
+     de l'instantané compris** ; pour une concordance, l'instantané porte déjà le delta, C-5-2), `period_total = None` ;
+   - `correction` : `basis = "delta"`, `computed_amount_due` = `payable_rounded` de la version **moins** celui de la
+     version qu'elle remplace (`supersedes_id` ; même valeur que `totals.payableRounded.delta` de
+     `delta_entre_instantanes`, 84-4a, que la fonction réemploie), `period_total = Some(payable_rounded de la
+     version)` (Q-3-1) ; une correction sans version remplacée est un `DbError::Invariant` (le schéma et 84-4a la
+     posent toujours).
+   Les avertissements (`notices`, liste close `NOTICES_DU_PAIEMENT`, forme `Notice { code, params, message }` de 84-4a,
+   `services/depots_tva.rs:1458`, message par `notice()`, `:1474`), une seule fonction pure `notices_du_montant(montant,
+   rf, comparaison)` pour le `PUT` et la proposition :
+   - `VAT_AMOUNT_DUE_DIFFERS`, `params { amountDue, computedAmountDue, difference, basis }` — montant ≠
+     `computed_amount_due` (égalité décimale, l'échelle ignorée ; un signe contraire est un écart) ;
+   - `VAT_AMOUNT_DUE_EQUALS_PERIOD_TOTAL`, `params { amountDue, periodTotal, computedAmountDue }` — correction
+     seulement, montant = `period_total` ≠ `computed_amount_due` (« le montant saisi est le total de la période ; si la
+     version précédente est payée, seule la différence reste due ») ;
+   - `VAT_RF_REFERENCE_MISSING`, `params { amountDue }` — montant > 0 sans référence (le rapprochement ne pourra le
+     proposer que par le montant).
+   Aucun de ces avertissements ne refuse : l'AFC peut accorder ce que Kesh ne connaît pas (principe 5).
+10. **AC-10 — Audit.** `vat_return.payment_set` (entité `vat_return`, identifiant du décompte), dans la transaction,
+    acteur par `NewAuditLogEntry::for_actor(user_id, api_key_id, …)` (clé d'API nommée), `details` =
+    `details_communs` (`routes/vat_returns.rs:315`) plus `{ previous: { rf_reference, amount_due }, new: {
+    rf_reference, amount_due }, computed_amount_due, comparison_basis, period_total, notices }` (montants en chaînes,
+    `null` pour une absence ; `notices` par `codes_des_notices`, `:1492`). Action ajoutée à `ACTIONS` de
+    `crates/kesh-api/src/audit_labels.rs` (triée, après `vat_return.filed`, `:266`) avec son libellé (clé de
+    `message_key`, `:289`) dans les quatre locales ; route inscrite à `tests/audit_route_registry.rs` :
+    `("put", "vat_returns::set_vat_return_payment", Traced, SansEcritureAuJournal)` après les lignes de 84-4a
+    (`:571-572`), et le décompte des routes rejouées du point (vi) (`:174`, « quarante-cinq » aujourd'hui) **recompté**
+    depuis le registre à l'étape 0 puis augmenté de un, avec la phrase « Story tva4b-3 : + 1,
+    `vat_returns::set_vat_return_payment`, enveloppe `AppError`, opération `vat_returns::set_payment` ».
+11. **AC-11 — Réponse.** `200`, le **détail du décompte** (`depots_tva::detail_de_l_enregistrement` sur la ligne
+    relue, forme de `GET /vat-returns/{id}`) augmenté de `notices` par `avec_notices` (`routes/vat_returns.rs:346`) —
+    `amountDue` et `rfReference` (normalisée) portent les valeurs écrites. Les avertissements sont calculés **après**
+    l'écriture, sur les valeurs écrites.
+12. **AC-12 — Aucun gel neuf, aucun gel contourné.** Le geste n'écrit aucune écriture ni ligne d'écriture : ni
+    `edit_permission` (Epic 88, `crates/kesh-core/src/accounting/freezes.rs:441`, qui juge les gestes sur une
+    écriture) ni le verrou de période ni l'exercice clos ne s'y appliquent (C-3-9) ; il ne touche aucune colonne de
+    l'inventaire « jamais réécrite » d'un dépôt (instantané, période, dépôt, réouverture) : test de l'AC-18.
+
+### `GET /api/v1/vat-returns/{id}/payment/proposal`
+
+13. **AC-13 — Rôle, refus, lecture sans trace.** Route `GET` dans `comptable_routes` (précédent : `GET
+    /accounts/vat-defaults/proposals`, `lib.rs:688-691`) ; première instruction du service
+    `acces.exiger(EXIGENCE_DEPOSER)?` : Comptable et Administrateur, clés d'API `read` et `read-write` admises (lecture),
+    Consultation → `403` (C-3-13) ; `404 VAT_RETURN_NOT_FOUND` ; brouillon → `409 VAT_RETURN_NOT_FILED`. Aucune
+    écriture, aucune trace d'audit. Jamais `500` pour une pièce illisible (AC-15).
+14. **AC-14 — Lecture des pièces.** Les pièces `portal_pdf` du décompte (lecture de 84-6a, filtrée `company_id` et
+    `vat_return_id`), les **cinq** plus récentes au plus (`PROPOSITION_PIECES_MAX`, par `uploaded_at` puis `id`
+    décroissants, C-3-7). Pour chacune : octets lus par `document_storage::read_document`
+    (`crates/kesh-api/src/document_storage.rs:142`) et empreinte vérifiée contre `sha256` (fichier absent →
+    `reason: "gone"`, empreinte différente → `reason: "altered"`) ; puis, **dans `tokio::task::spawn_blocking`** (pdfium
+    est synchrone et bloquant), (a) le texte de chaque page, au plus **cinq** pages
+    (`PROPOSITION_PAGES_MAX`), par une fonction neuve `qr_decode::extract_text_from_pdf_bytes(bytes, max_pages) ->
+    Result<Vec<String>, DecodeError>` écrite **dans `qr_decode.rs`**, sous le **même** `PDFIUM_LOCK` (`:29`) et le même
+    binding (`Pdfium::bind_to_system_library`), texte de chaque page borné à 64 Kio ; (b) la QR-facture par
+    `decode_spc_from_pdf_bytes` (`:328`, `DecodeConfig { max_pages: PROPOSITION_PAGES_MAX, ..Default }`). Les deux
+    lectures prennent le verrou **l'une après l'autre**, jamais l'une dans l'autre. Une erreur de (a) (`PdfRender`,
+    binding absent compris) → `reason: "pdf_unreadable"` ; une erreur de (b) (aucune QR-facture, SPC invalide) n'est
+    pas une erreur de la pièce : seule la lecture du texte compte alors.
+15. **AC-15 — La proposition, pure et déterministe.** Une fonction pure de `kesh-core` (`vat_payment::proposer(lectures,
+    comparaison) -> PropositionPaiement`) reçoit, par pièce, `{ document_id, qr: Option<{ reference_scor:
+    Option<String>, amount: Option<Decimal> }>, pages: Vec<String> }`. Règles, dans cet ordre :
+    1. **Références** : SCOR de chaque QR-facture passée par `CreditorReference::parse` (une SCOR invalide est
+       écartée), plus `CreditorReference::trouver_dans` de chaque page ; ensemble dédoublonné : **un** élément →
+       `status: "proposed"` (`source: "qr_bill"` s'il vient d'une QR-facture, sinon `"text"`, et `documentId`) ;
+       plusieurs → `"ambiguous"`, aucune valeur proposée, tous listés en `candidates` ; aucun → `"not_found"`.
+    2. **Montants** : le montant d'une QR-facture (s'il y en a un) **prime** — proposé, `source: "qr_bill"` ; sinon, les
+       montants du texte des seules **pages qui portent une référence RF trouvée** (la partie paiement ; les pages des
+       chiffres en sont exclues), sur les lignes qui portent un des mots de `MOTS_DU_MONTANT` (constante nommée :
+       `montant`, `betrag`, `importo`, `amount`, `total`, `chf`, comparés sans casse) ou la référence elle-même ;
+       montants lus par `montants_du_texte` (AC-16) ; ensemble dédoublonné : un → proposé ; plusieurs → si
+       **exactement un** égale la valeur absolue de `computed_amount_due`, il est proposé (`matchesComputed: true`),
+       sinon `"ambiguous"` ; aucun → `"not_found"`.
+    3. **Signe** (le PDF n'en porte pas) : une référence proposée → paiement (positif) ; sinon `computed_amount_due` < 0
+       → remboursement (négatif) ; sinon positif. `direction: "payment" | "refund"` le dit.
+    4. Les avertissements du montant proposé par `notices_du_montant` (AC-9), plus `VAT_PAYMENT_NO_PORTAL_PDF` (aucune
+       pièce `portal_pdf`) et `VAT_PAYMENT_DOCUMENT_UNREADABLE` (`params { documentId, reason }`, par pièce illisible).
+    La proposition **n'écrit rien** : la confirmer est un `PUT …/payment` (principe 6).
+16. **AC-16 — Les montants d'un texte, forme fermée.** `montants_du_texte(ligne) -> Vec<Decimal>` (kesh-core, sans
+    expression régulière ni dépendance neuve) : un nombre à **deux décimales exactement**, séparateur décimal `.` ou
+    `,`, partie entière de 1 à 15 chiffres nus, ou groupée par milliers (`1` à `3` chiffres puis groupes de **trois**)
+    au séparateur `'`, `’`, U+00A0, U+202F ou espace ; non précédé d'un chiffre, d'un `.`, d'une `,` ou d'une
+    apostrophe collés à un chiffre, et non suivi d'un chiffre ni d'un `.`/`,` suivi d'un chiffre (une date
+    `31.12.2026` n'est pas un montant) ; signe ignoré (valeur absolue). Le point des milliers (`1.234,55`) n'est **pas**
+    lu (ambigu) : la proposition rend alors « aucun », jamais un montant faux.
+17. **AC-17 — Réponse de la proposition.** `200 { vatReturnId, version, current: { rfReference, amountDue },
+    comparison: { basis, computedAmountDue, periodTotal }, rfReference: { status, value, formatted, source, documentId,
+    candidates: [{ value, source, documentId }] }, amountDue: { status, value, direction, source, documentId,
+    matchesComputed, candidates: [{ value, source, documentId }] }, documents: [{ documentId, originalFilename, read,
+    reason }], notices }` ; montants en chaînes ; `value` et `source` `null` hors de `"proposed"`. `version` est celle
+    à renvoyer au `PUT`.
+
+### Transverses
+
+18. **AC-18 — Inventaire clos des écrivains du paiement.** Un test de `kesh-db` (`vat_returns_payment.rs`) parcourt
+    les sources de production (`crates/*/src/**/*.rs`, hors `#[cfg(test)]` et `test_fixtures`) et relève toute chaîne
+    SQL qui **affecte** `rf_reference` ou `amount_due` (`SET … rf_reference` / `amount_due =`, `INSERT … (… rf_reference`)
+    : l'ensemble attendu est **exactement** `set_payment_in_tx` et l'`INSERT` du brouillon de 84-1 (qui les pose NULL,
+    s'il les nomme) — tout autre site rougit en se nommant. La restauration (`TABLES_TO_TRUNCATE`, import d'installation)
+    reste l'angle mort assumé de la conception (§ 11, risque 5), écrit dans le test. Le test vérifie aussi que
+    `set_payment_in_tx` ne nomme aucune colonne de l'inventaire « jamais réécrite » (`figures`, `status`, `kind`,
+    `revision`, `filed_*`, `xml_sha256`, `supersedes_id`, `reopen*`).
+19. **AC-19 — Erreurs et i18n.** `AppError::VatRfReferenceInvalid { reason: &'static str }` → `400
+    VAT_RF_REFERENCE_INVALID`, message par raison (`error-vat-rf-reference-invalid-format`, `-length`,
+    `-check-digits`, `-checksum`) ; `AppError::VatReturnPaid { payment_entry_id: i64 }` → `409 VAT_RETURN_PAID`
+    (`error-vat-return-paid`) ; `409 VAT_RETURN_NOT_FILED` : la **définition de 84-6a**, réemployée, jamais doublée
+    (C-6a-3 ; si tva4b-1 l'a déjà réemployée, idem) ; messages de validation `error-vat-amount-due-invalid`,
+    `-scale`, `-too-large` ; les cinq notices `vat-return-notice-<code en kebab>` (`cle_de_la_notice`,
+    `services/depots_tva.rs:1465`) ; libellé d'audit. **Quatre locales** (`crates/kesh-i18n/locales/{fr,de,it,en}-CH`).
+    `sitesTotal` de `frontend/src/lib/i18n-keys.test.ts` : inchangé (aucun site frontend) — recompté par la garde, non
+    estimé.
+20. **AC-20 — `docs/api-external.md`.** Section « Les décomptes déposés » (`:2639`) : deux lignes au tableau des
+    routes (`PUT /vat-returns/{id}/payment` — Comptable, Administrateur ; `GET /vat-returns/{id}/payment/proposal` —
+    Comptable, Administrateur, clés `read` admises) ; un paragraphe « **Référence de paiement et montant** » (corps,
+    normalisation, ISO 11649 et ses quatre raisons, convention de signe, statuts admis, refus dans l'ordre de l'AC-5,
+    `notices`, valeurs identiques sans écriture, trace `vat_return.payment_set`) ; un paragraphe « **La proposition** »
+    (lecture du PDF du portail, priorité de la QR-facture, page de la partie paiement, statuts `proposed` /
+    `ambiguous` / `not_found`, signe, jamais d'écriture) ; la phrase « `amountDue` (toujours `null` dans cette
+    release) » récrite (« le montant confirmé par `PUT …/payment`, `null` avant ») ; ligne du tableau d'ensemble
+    (`:247`) complétée.
+
+## Tasks / Subtasks
+
+- [ ] **T0 — Étape 0 (recontrôle, lignes lues citées au Change Log)** : 84-6a fusionnée et reprise (pièces, lecture
+  des pièces d'un décompte, définition de `VAT_RETURN_NOT_FILED`) ; tva4b-1 fusionnée ou non (colonne et champ
+  `payment_entry_id` : sinon, attendre — AC-5 (4) en dépend) ; recompter le point (vi) du registre d'audit ; relire
+  les lignes citées ici (elles bougent).
+- [ ] **T1 — kesh-core, tests d'abord** (AC-1 à AC-3, AC-9, AC-15, AC-16) : `types/mod97.rs`, `types/creditor_reference.rs`
+  (+ tests), `Iban::validate_mod97` branché sur `reste_mod97` ; `accounting/vat_payment.rs` + `vat_payment_tests.rs`
+  (`Comparaison`, `montant_de_comparaison`, `NOTICES_DU_PAIEMENT` en **codes** seulement — les messages restent à
+  l'API —, `notices_du_montant` rendant `(code, params)`, `montants_du_texte`, `MOTS_DU_MONTANT`, `proposer`).
+- [ ] **T2 — kesh-db** (AC-8, AC-18) : `set_payment_in_tx`, inventaire du doc-comment, doc de `VatReturnRecord` ;
+  tests `crates/kesh-db/tests/vat_returns_payment.rs`.
+- [ ] **T3 — kesh-api : lecture du PDF** (AC-14) : `extract_text_from_pdf_bytes` dans `qr_decode.rs` ; test
+  `#[ignore]` pdfium (T17).
+- [ ] **T4 — kesh-api : service** `services/paiement_tva.rs` (neuf, `pub mod` dans `services/mod.rs`) :
+  `comparaison_in_tx`, `notices` (messages par `depots_tva::notice`), `proposition_du_paiement(acces, lecture, id,
+  documents_dir, lire)` où `lire: impl Fn(&[u8]) -> LecturePiece + Send + 'static` (production : pdfium ; tests :
+  lecteur injecté) ; règles R1 à R3 de `services/mod.rs`.
+- [ ] **T5 — kesh-api : routes et erreurs** (AC-4 à AC-8, AC-10, AC-11, AC-13, AC-19) : `SetPaymentBody`,
+  `set_vat_return_payment`, `get_vat_return_payment_proposal` dans `routes/vat_returns.rs` ; `lib.rs` ;
+  `errors.rs` ; `audit_labels.rs` ; `tests/audit_route_registry.rs`.
+- [ ] **T6 — i18n** (quatre locales) et **`docs/api-external.md`** (AC-19, AC-20).
+- [ ] **T7 — Tests HTTP** `crates/kesh-api/tests/vat_return_payment_e2e.rs` (T11 à T16).
+- [ ] **T8 — Gates** : gate ciblé entre les passes ; gate complet (kesh-db est touché : gate complet même en cours de
+  boucle, `CLAUDE.md` § exception `kesh-db`) ; le test pdfium `#[ignore]` joué en local, consigné au journal.
+
+## Tests prescrits (écrits avant le code ; chacun rougit sans lui)
+
+kesh-core (sans I/O) :
+
+1. **T1** `parse` accepte `RF18539007547034`, `rf18 5390 0754 7034`, `RF18 5390\u{00A0}0754 7034` → `as_str()`
+   `RF18539007547034`, `formatted()` `RF18 5390 0754 7034` ; une référence de longueur minimale et une de 25
+   caractères, valides (calculées dans le test par `98 − reste`, jamais recopiées d'un document réel).
+2. **T2** refus et raison : `RF19539007547034` → `checksum` ; `RF18` → `length` ; 26 caractères → `length` ;
+   `RX18539007547034`, `RF1A539007547034`, `RF18É39007547034`, `RF18-5390` → `format` ; une référence de chiffres de
+   contrôle `00`, `01`, `99` construite pour passer le MOD-97 quand c'est possible → `check_digits`.
+3. **T3** les tests d'`Iban` existants restent verts (régression du MOD-97 partagé) ; un test de `reste_mod97` sur un
+   IBAN et une référence RF connus, et `None` sur un caractère non ASCII.
+4. **T4** `trouver_dans` : « Référence RF18 5390 0754 7034 Montant » → une ; deux références distinctes → deux, dans
+   l'ordre ; la même deux fois → une ; « PERFRF18539007547034 » → aucune (pas de limite de mot) ; une référence coupée
+   par un saut de ligne → aucune ; « rf18 5390… » → trouvée ; « RFC 1234 » → aucune ; une référence invalide → aucune ;
+   référence collée à un mot qui la suit (« RF18539007547034CHF ») → la plus longue concaténation valide.
+5. **T5** `montants_du_texte` : `CHF 1'234.55`, `1’234.55`, `1 234,55`, `1\u{202F}234.55`, `1234.55`, `-80.00` →
+   lus (valeur absolue) ; `12.5`, `1.234,55`, `31.12.2026`, `2026`, `1'23.45` → non lus.
+6. **T6** `montant_de_comparaison` : initial (500 positif), initial à 510 (négatif), initial à l'arrondi de 5
+   centimes (`payable` ≠ `payable_rounded` : c'est `payable_rounded` qui est rendu), annual (delta de l'instantané),
+   correction (delta et `period_total`), correction sans version remplacée → invariant.
+7. **T7** `notices_du_montant` : égalité → aucune ; écart → `VAT_AMOUNT_DUE_DIFFERS` avec `difference` signée ; signe
+   contraire → écart ; correction au total de la période → `EQUALS_PERIOD_TOTAL` **et** `DIFFERS` ; montant > 0 sans
+   référence → `VAT_RF_REFERENCE_MISSING` ; montant ≤ 0 sans référence → rien.
+8. **T8** `proposer` : QR-facture SCOR + montant → les deux proposés `qr_bill` ; texte seul (référence et montant sur
+   la page 2, chiffres sur les pages 1 et 3) → proposés `text`, les montants des pages 1 et 3 ignorés ; deux
+   références distinctes → référence `ambiguous` (les deux en `candidates`), le montant restant jugé sur les pages qui
+   portent l'une ou l'autre ; deux montants dont un égal à `|computed|` → celui-là, `matchesComputed` ; deux
+   montants sans égalité → `ambiguous` ; aucune pièce → `not_found` + `VAT_PAYMENT_NO_PORTAL_PDF` ; signe : référence
+   proposée → positif même si `computed` < 0 (avec `DIFFERS`), sans référence et `computed` < 0 → négatif ; QR à SCOR
+   invalide → écartée, le texte décide.
+
+kesh-db (`crates/kesh-db/tests/vat_returns_payment.rs`, `#[sqlx::test]` sur le squash) :
+
+9. **T9** `set_payment_in_tx` : écrit, `version + 1`, relit ; défense : brouillon, `payment_entry_id` posé (SQL direct
+   sur une écriture de fixture), version périmée → `OptimisticLockConflict` ; autre société → `NotFound` (par
+   `lock_for_update_in_tx`) ; `NULL` de la référence écrit `NULL`.
+10. **T10** l'inventaire clos de l'AC-18 (rougit si un second site écrit l'une des deux colonnes ; sonde négative :
+    une chaîne SQL fictive injectée dans le test est bien relevée).
+
+kesh-api (`crates/kesh-api/tests/vat_return_payment_e2e.rs`, par HTTP) :
+
+11. **T11** décompte `filed` initial → `PUT` `200` : `amountDue`, `rfReference` normalisée, `version + 1` ; trace
+    `vat_return.payment_set` avec `previous` (nuls), `new`, `computed_amount_due`, `comparison_basis: "return"` ; un
+    second `PUT` aux autres valeurs → `previous` = les premières.
+12. **T12** refus dans l'ordre de l'AC-5 : autre société et identifiant inconnu → `404` **avec un corps invalide**
+    (404 avant le corps) ; `amountDue` à trois décimales, absent, `1e15` → `400 VALIDATION_ERROR` nommant
+    `amountDue` ; référence fausse → `400 VAT_RF_REFERENCE_INVALID` `{ reason: "checksum" }` ; brouillon → `409
+    VAT_RETURN_NOT_FILED` ; `payment_entry_id` posé en SQL → `409 VAT_RETURN_PAID` `{ paymentEntryId }` ; version
+    périmée → `409 OPTIMISTIC_LOCK_CONFLICT` ; aucun refus n'écrit ni ne trace.
+13. **T13** `reopened` et `superseded` → `200` ; correction : montant égal au total de la période → `notices`
+    `VAT_AMOUNT_DUE_EQUALS_PERIOD_TOTAL` et `VAT_AMOUNT_DUE_DIFFERS`, montant égal au delta → aucune ; concordance
+    annuelle comparée à son delta ; montant > 0 sans référence → `VAT_RF_REFERENCE_MISSING`.
+14. **T14** RBAC : Consultation → `403` ; clé `read` → `403 API_KEY_READ_ONLY` ; clé `read-write` → `200`, la trace
+    nomme la clé (`actor_type = 'api_key'`).
+15. **T15** mêmes valeurs renvoyées (référence écrite autrement : minuscules, blancs) → `200`, aucune trace neuve,
+    `version` inchangée.
+16. **T16** proposition : brouillon → `409` ; `404` ; Consultation → `403` ; clé `read` → `200` ; aucune pièce →
+    `not_found` deux fois + `VAT_PAYMENT_NO_PORTAL_PDF` ; pièce aux octets `%PDF-` illisibles (ou pdfium absent) →
+    `200`, `documents[0].read: false`, `reason: "pdf_unreadable"` ; fichier retiré du dossier → `reason: "gone"` ;
+    service appelé avec un **lecteur injecté** (texte synthétique) → référence et montant proposés, `version` rendue ;
+    aucune trace d'audit écrite par la route.
+17. **T17** `#[ignore]` (libpdfium requise, joué en local et consigné) : un PDF synthétique de trois pages produit
+    par `printpdf` (dev-dépendance existante, `crates/kesh-api/Cargo.toml:156`) — page 1 et 3 : des chiffres
+    fictifs, page 2 : « Référence RF… » et « Montant CHF 1'234.55 » — lu par `extract_text_from_pdf_bytes` puis
+    proposé de bout en bout. Aucune donnée réelle dans le dépôt.
+18. **T18** `errors.rs` : les deux variantes neuves rendent leur statut, leur code et leurs `details` (patron du test
+    `vat_return_refused_rend_409_le_code_et_les_details`, `errors.rs:9536`) ; les clés i18n existent dans les quatre
+    locales (garde existante des clés).
+
+## Mutations prescrites (chacune doit faire rougir au moins un test, relevé au Change Log)
+
+1. `reste == 1` remplacé par `reste != 0` dans `CreditorReference::parse` → T2.
+2. Chiffres de contrôle `00`/`01`/`99` admis → T2.
+3. Garde `payment_entry_id` retirée de la route **et** de l'`UPDATE` → T12 (`VAT_RETURN_PAID`) ; retirée de la route
+   seule → T12 aussi (la défense rend `OPTIMISTIC_LOCK_CONFLICT`, le test attend `VAT_RETURN_PAID`).
+4. Brouillon admis → T12.
+5. Comparaison d'une correction au total de la période au lieu du delta → T6, T13.
+6. `totals.payable` au lieu de `payable_rounded` → T6 (cas de l'arrondi).
+7. Règle de signe inversée → T8.
+8. Restriction aux pages de la référence retirée → T8.
+9. Priorité de la QR-facture retirée → T8.
+10. `previous` omis de l'audit → T11.
+11. Écriture faite même aux valeurs identiques → T15.
+12. Normalisation des blancs retirée → T1, T15.
+
+## Dev Notes
+
+### État du code lu (worktree, branche `epic/tva-4b-comptabiliser`, tête `61cf2ecb7`)
+
+- **Schéma** : `crates/kesh-db/migrations/20261211000001_vat_returns.sql:67-70` (`rf_reference VARCHAR(25) NULL`,
+  `amount_due DECIMAL(19,4) NULL`, « dû positif, remboursement négatif »), `:113-114` (contrainte de forme). La forme
+  normalisée de l'AC-1 est exactement celle que la contrainte admet.
+- **Entité** : `crates/kesh-db/src/entities/vat_return.rs:40-77` (`VatReturnRecord`, `rf_reference`, `amount_due`
+  lus ; doc « `None` dans tout l'epic », `:61-64`, à récrire).
+- **Dépôt** : `crates/kesh-db/src/repositories/vat_returns.rs` — ordre des verrous `:17-44`, inventaire clos `:46-71`,
+  `COLONNES` `:97` (lit déjà `rf_reference`, `amount_due`), `lock_for_update_in_tx` `:220`, `relire_pour_maj` `:235`
+  (privée : `set_payment_in_tx` vit donc dans ce module), patron d'`UPDATE` gardé `mark_reopened_in_tx` `:583-625`,
+  `find_by_id` `:690`.
+- **Service des décomptes** : `crates/kesh-api/src/services/depots_tva.rs` — `EXIGENCE_LIRE_DEPOT` `:71`,
+  `EXIGENCE_DEPOSER` `:78`, `montant_calcule` `:104`, `DetailDuDepot` `:727` (`computed_amount_due`, `amount_due`,
+  `rf_reference` déjà rendus, `:745-748`), `detail_de_l_enregistrement` `:829`, `erreur_du_depot` `:1041`, `Notice`
+  `:1458`, `cle_de_la_notice` `:1465`, `notice()` `:1474` (`pub(crate)`), `codes_des_notices` `:1492`,
+  `delta_du_depot` `:1760`. `NOTICE_CODES` (`:1445`) est la liste close **de 84-4a** (un test en fixe la longueur,
+  `depots_tva_tests.rs:427`) : ne pas l'étendre, poser `NOTICES_DU_PAIEMENT` à part.
+- **Routes** : `crates/kesh-api/src/routes/vat_returns.rs` — corps et extracteurs `:82-150`, `auditer` `:306`,
+  `details_communs` `:315`, `avec_notices` `:346`, patron complet d'un geste verrouillé et rejoué `rouvrir` `:780-870`
+  et `reopen_vat_return` `:874-898`.
+- **Enregistrement** : `crates/kesh-api/src/lib.rs` — `comptable_routes` `:678`, routes des décomptes `:770-785`,
+  lectures `:1506-1526`. Les mêmes chemins en `GET` (lectures) et `PUT` se fusionnent sans conflit (méthodes
+  disjointes, commentaire `:765-768`).
+- **Erreurs** : `crates/kesh-api/src/errors.rs` — variantes de 84-3a `:1120-1192`, rendu `:5313-5465`,
+  `OPTIMISTIC_LOCK_CONFLICT` `:6851`.
+- **Delta** : `crates/kesh-core/src/accounting/vat_returns.rs:1150-1188` (`DeltaDuTotal`, `DeltaDesTotaux`,
+  `payable_rounded`), `delta_entre_instantanes`.
+- **PDF** : `crates/kesh-api/src/qr_decode.rs` — `PDFIUM_LOCK` `:29`, `DecodeConfig` `:55`, `DecodeError` `:73`,
+  `decode_spc_from_pdf_bytes` `:328`, corps à suivre pour le binding et le chargement `:338-391`. Les tests pdfium
+  existants sont `#[ignore]` (`:933`) : la CI n'a pas libpdfium (seule l'image Docker l'embarque, `Dockerfile:30-40`).
+- **Stockage** : `document_storage::read_document` `:142`, `document_is_intact` `:233` (ou `sha256_of` `:215`).
+- **Audit** : `crates/kesh-api/src/audit_labels.rs` — entité `vat_return` `:64`, actions `:264-268`, `message_key`
+  `:289` ; `crates/kesh-api/tests/audit_route_registry.rs` point (vi) `:174`, lignes `:563-572`.
+- **Sauvegarde et exports** : `vat_returns` est sauvegardée par table (`crates/kesh-db/src/backup.rs:69`) et
+  l'export CSV porte déjà `rf_reference` et `amount_due` (`crates/kesh-api/src/exports/csv_tables.rs:1202-1235`) :
+  rien de neuf à emporter ; à relire à l'étape 0.
+
+### Ce qui doit être préservé
+
+- Le comportement d'`Iban` (tous ses tests) après l'extraction du MOD-97.
+- Le décodage QR de l'import (`inbox_import.rs:931`) : `extract_text_from_pdf_bytes` ne change ni `decode_spc_*` ni
+  `DecodeConfig::default()`.
+- L'inventaire « jamais réécrite » d'un dépôt et toutes les routes de 84-3a, 84-4a, 84-5 : le geste n'écrit que
+  `rf_reference`, `amount_due`, `version` (et `updated_at`, technique).
+- Le contrat des routes existantes : seuls changent le texte de `amountDue` dans la documentation et la valeur des
+  colonnes après un `PUT`.
+
+### Sécurité
+
+- La proposition lit des fichiers que l'utilisateur a joints : chemin jamais construit depuis un nom d'origine
+  (`storage_path` contrôlé par `read_document`), empreinte vérifiée, taille déjà bornée à 10 Mio par 84-6a ; pdfium
+  sérialisé par `PDFIUM_LOCK`, pages et pièces bornées (cinq et cinq), texte borné ; en `spawn_blocking`, hors du
+  fil d'Axum. Aucun texte du PDF n'est renvoyé, seulement les candidats.
+- Rien n'est écrit par la proposition ; la confirmation reste un geste de Comptable ou d'Administrateur, tracé.
+
+### Inventaire des sites qui écrivent `rf_reference` et `amount_due` (AC-18, à recompter à l'étape 0)
+
+| Site | Écrit | Garde |
+|---|---|---|
+| `set_payment_in_tx` (tva4b-3) | `rf_reference`, `amount_due`, `version` | statut ≠ `draft`, `payment_entry_id IS NULL`, version (route et `UPDATE`) |
+| `create_draft_in_tx` (84-1) | rien (colonnes laissées NULL ou posées NULL) | inventaire du test |
+| restauration (`TABLES_TO_TRUNCATE`, import d'installation) | tout | geste d'installation, angle mort assumé (conception § 11, risque 5) |
+
+Aucun autre site : `settlement_entry_id` (tva4b-1) et `payment_entry_id` (tva4b-4) sont d'autres colonnes, hors de
+cet inventaire.
+
+### Dérogation à la règle de splitting
+
+La story touche **cinq** crates ou dossiers (`kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`, `docs/`) ; à
+l'intérieur de `kesh-api`, trois modules (`routes/vat_returns.rs`, `services/paiement_tva.rs` neuf, `qr_decode.rs`).
+Compté finement, le seuil de cinq est franchi. Elle reste unique : elle est **déjà découpée au kickoff** (C-0-10 ;
+consigne de l'orchestrateur : ne pas la découper davantage), la confirmation (`PUT`) et la proposition (`GET`)
+partagent la même règle de comparaison et d'avertissement (`notices_du_montant`) et la même règle RF, et la
+proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possible si la validation le demande,
+**non appliqué** : tva4b-3a (`CreditorReference`, `PUT`, comparaison, audit) puis tva4b-3b (lecture du texte du PDF,
+`GET …/proposal`). Risque accepté : une revue plus large ; mitigé par les tests purs de `kesh-core` (T1 à T8).
+
+### Dépendances (à recontrôler à la validation et à l'étape 0)
+
+- **84-1** (livrée) : colonnes `rf_reference`, `amount_due`, contrainte de forme ; `VatReturnRecord` ;
+  `lock_for_update_in_tx` (rangs 1, 2 et 4) ; `relire_pour_maj` ; `find_by_id` ; inventaire clos du module.
+- **84-3a** (livrée) : `services/depots_tva.rs` (`EXIGENCE_DEPOSER`, `montant_calcule`, `detail_de_l_enregistrement`,
+  `Notice`, `notice()`, `codes_des_notices`, `erreur_du_depot`) ; `avec_notices`, `details_communs`, `auditer` de la
+  route ; `404 VAT_RETURN_NOT_FOUND` ; section « Les décomptes déposés » de `docs/api-external.md`.
+- **84-4a** (livrée) : `supersedes_id` toujours posé sur une `correction` ; `delta_entre_instantanes` et
+  `DeltaDesTotaux.payable_rounded` ; statuts `reopened` et `superseded`.
+- **84-5** (livrée) : l'instantané d'une concordance porte le delta (C-5-2) : son `payable_rounded` est le montant
+  de comparaison.
+- **84-6a** (à développer, **avant** cette story) : la lecture des pièces d'un décompte filtrée par `company_id` et
+  `vat_return_id`, rendant `VatReturnDocumentRecord` (`kind`, `storage_path`, `sha256`, `original_filename`,
+  `uploaded_at`) ; les pièces `portal_pdf` contrôlées `%PDF-` et bornées à 10 Mio ; refus d'une pièce sur un
+  brouillon ; **la définition unique** de `409 VAT_RETURN_NOT_FILED` (variante d'`AppError` et clé i18n), que cette
+  story réemploie. Si 84-6a n'est pas fusionnée à l'étape 0 : la story attend (C-0-1).
+- **tva4b-1** : la migration `20261214000001_vat_return_payment.sql` (`payment_entry_id BIGINT NULL`, FK, index),
+  **et** le champ `payment_entry_id: Option<i64>` ajouté à `VatReturnRecord` et à `COLONNES` (sinon cette story
+  l'ajoute, en le disant au Change Log) ; la même définition de `VAT_RETURN_NOT_FILED` pour ses refus. Les deux
+  stories écrivent l'inventaire clos du module `vat_returns.rs` (puces distinctes : à la fusion, garder les deux).
+- **tva4b-4** : lit `rf_reference` (forme normalisée de l'AC-1) et `amount_due` (signé) pour proposer le paiement ;
+  **réemploie `CreditorReference::trouver_dans`** pour le texte d'une transaction (référence structurée ou texte
+  libre), sans seconde règle ; écrit `payment_entry_id`, ce qui ferme le `PUT` (`409 VAT_RETURN_PAID`) ; l'annulation
+  du rapprochement le remet à NULL et rouvre le `PUT`. tva4b-4 peut réemployer `montant_de_comparaison` s'il a besoin
+  du montant calculé.
+- **tva4b-5** : l'écran consomme la réponse du `PUT` (le détail plus `notices`), la forme de la proposition (AC-17)
+  et `version` ; il traduit les notices par `code` et `params` ; il écrit au manuel FR (`rapports-comptables.tex`,
+  sous « Le décompte déposé », `:629`) un paragraphe « Référence de paiement et montant » qui dit : la proposition lue
+  du PDF du portail et qu'elle n'est jamais enregistrée d'office ; la référence RF contrôlée (ISO 11649) ; la
+  convention de signe ; l'écart signalé, jamais refusé ; pour un rectificatif, la différence avec la version
+  précédente et l'avertissement « total de la période » ; plus de changement une fois le paiement rapproché ; il
+  fournit les captures (cette story n'a aucun contrôle visible).
+- **Epic 83** : rien au-delà de ce que 84-3a réemploie.
+- **Epic 86** (TDFN, taux forfaitaire) : aucune branche de méthode ici ; un décompte TDFN déposé (après l'Epic 86)
+  passe par les mêmes routes, son montant de comparaison étant le `payable_rounded` de son instantané.
+- **Epic 87** (acomptes) : `vat_instalments.rf_reference` réemploiera `CreditorReference` ; le « reste à payer »
+  d'un décompte annuel avec acomptes (87-5b) prolongera `montant_de_comparaison`, seule définition.
+- **Epic 88** : `edit_permission` non consulté (AC-12) — aucun geste sur une écriture.
+
+### Project Structure Notes
+
+- Neufs : `crates/kesh-core/src/types/{mod97.rs, creditor_reference.rs}`,
+  `crates/kesh-core/src/accounting/{vat_payment.rs, vat_payment_tests.rs}`,
+  `crates/kesh-api/src/services/paiement_tva.rs`, `crates/kesh-db/tests/vat_returns_payment.rs`,
+  `crates/kesh-api/tests/vat_return_payment_e2e.rs`.
+- Modifiés : `kesh-core/src/types/{mod.rs, iban.rs}`, `kesh-core/src/accounting/mod.rs`,
+  `kesh-db/src/repositories/vat_returns.rs`, `kesh-db/src/entities/vat_return.rs`,
+  `kesh-api/src/{qr_decode.rs, errors.rs, lib.rs, audit_labels.rs}`, `kesh-api/src/routes/vat_returns.rs`,
+  `kesh-api/src/services/mod.rs`, `kesh-api/tests/audit_route_registry.rs`, locales `kesh-i18n` (quatre),
+  `docs/api-external.md`.
+- Aucune migration ; aucun fichier frontend ; aucun `.tex` (C-3-12) ; aucun PDF de manuel ; aucun `CHANGELOG.md`.
+
+### References
+
+- Conception finale § 0 (principes 5, 6), § 6.2, § 6.3, § 11 (risque 5) ; `droit-tva.md` § 6, § 8, § 9.3 (arrondi
+  aux 5 centimes de 500/510).
+- Fichier d'epic (noms partagés, ligne tva4b-3) ; registre de l'epic (C-0-1, C-0-2, Q-0-2, Q-0-3) ; registre de
+  l'Epic 84 (C-0-8, C-0-9, C-0-10, C-0-11, C-0-13, C-3a-18, C-5-2, C-6a-3).
+- `CLAUDE.md` § Review Iteration Rule (inventaire des sites non résolus), § Migration breaking policy (aucune
+  migration), § Règle de splitting préventif, § « Un appariement automatique propose, il ne crée jamais ».
+
+## Notes de version
+
+- **Ajouté** — La référence de paiement RF et le montant d'un décompte de TVA déposé : `PUT
+  /api/v1/vat-returns/{id}/payment` les enregistre (référence contrôlée selon ISO 11649, montant positif à payer ou
+  négatif à rembourser) et signale, sans refuser, un écart avec le montant calculé par Kesh — pour un rectificatif,
+  la différence avec la version précédente ; `GET /api/v1/vat-returns/{id}/payment/proposal` les propose d'après le
+  PDF du portail joint au dépôt, sans rien enregistrer. Une fois le paiement rapproché, ils ne se changent plus.
+- **Changé** — `amountDue` et `rfReference` du décompte portent désormais les valeurs confirmées (`null` avant).
+  Aucun autre changement de contrat d'une route existante.
+
+## Choix autonomes et questions produit
+
+### Choix
+
+- **C-3-1** — `CreditorReference` dans `kesh-core/src/types` (à côté d'`Iban`), MOD-97 extrait en une fonction
+  partagée avec `Iban` ; la copie de `kesh-qrbill` reste (sixième module), issue à ouvrir. Alternatives : type dans
+  `kesh-qrbill` (que `kesh-db` et la réconciliation n'ont pas à importer) ; troisième copie (DRY). Réversible.
+- **C-3-2** — `PUT` admis sur `filed`, `reopened`, `superseded` (même liste que les pièces, C-6a-3). Alternative :
+  `filed` seul (un dépôt rouvert reste pourtant à payer).
+- **C-3-3** — Refus jugés dans la route sur la ligne verrouillée, `UPDATE` gardé en défense, sans variante neuve de
+  `RefusDecompte`. Alternative : deux variantes de `RefusDecompte` (exhaustivité de `errors.rs` à étendre).
+- **C-3-4** — Avertissements par la forme `Notice` de 84-4a, liste close propre `NOTICES_DU_PAIEMENT` ; réponse =
+  détail + `notices` (`avec_notices`). Alternative : `warnings` neuf (deux formes pour la même chose).
+- **C-3-5** — Valeurs identiques : aucune écriture, aucune trace, `version` inchangée. Alternative : écrire quand
+  même (trace sans changement).
+- **C-3-6** — Rejeu `retry_app_on_deadlock`, opération `vat_returns::set_payment` (cycle réel sentinelle / écrivain
+  du journal).
+- **C-3-7** — Lecture du texte dans `qr_decode.rs` sous le même `PDFIUM_LOCK` (deux verrous permettraient deux appels
+  pdfium simultanés), en `spawn_blocking`, cinq pages et cinq pièces au plus, texte borné à 64 Kio par page.
+- **C-3-8** — Une pièce illisible, absente ou altérée ne fait jamais échouer la proposition (`200`, `documents[].read:
+  false` et une notice).
+- **C-3-9** — Aucun gel : le geste n'écrit aucune écriture ; `edit_permission`, verrou de période et exercice clos ne
+  s'y appliquent pas.
+- **C-3-10** — `amountDue` à deux décimales au plus, valeur absolue < 10¹⁵ (colonne `DECIMAL(19,4)`), zéro admis.
+- **C-3-11** — `rfReference` vide ou blanche = `null`.
+- **C-3-12** — Aucun `.tex` dans cette story (aucun contrôle visible) ; le paragraphe du manuel et ses faits sont
+  remis à tva4b-5 (Dépendances).
+- **C-3-13** — Proposition réservée à Comptable et Administrateur (ceux qui confirment ; lecture pdfium coûteuse) ;
+  clés `read` admises.
+- **C-3-14** — `404` avant le contrôle du corps (patron de la réouverture).
+- **C-3-15** — Heuristique de lecture : QR-facture prioritaire ; montants du texte cherchés sur la seule page de la
+  référence, lignes aux mots de `MOTS_DU_MONTANT` ; égalité au montant calculé pour départager ; point des milliers
+  non lu. Aucune mise en page du portail n'est connue du dépôt : la proposition rend « aucun » plutôt qu'un faux.
+
+### Questions produit
+
+- **Q-3-1** — **Quel montant porte une version `correction`** : le total de la période selon le portail, ou le
+  delta ? Tranché comme la conception (§ 4 et § 6.3 : « seul le delta se comptabilise » ; § 6.2 : le PDF de **ce**
+  dépôt porte la partie paiement de **ce** dépôt) : **le montant que le portail demande pour ce dépôt, attendu égal à
+  la différence avec la version remplacée** ; la comparaison se fait au delta, et un montant égal au total de la
+  période est signalé (`VAT_AMOUNT_DUE_EQUALS_PERIOD_TOTAL`), jamais refusé. Suivi : delta, signalé.
+- **Q-3-2** — La référence et le montant d'une version **rouverte ou remplacée** se saisissent-ils ? Suivi : oui
+  (C-3-2) — le dépôt a été envoyé et peut rester à payer.
+- **Q-3-3** — La référence RF est-elle **obligatoire** ? Suivi : non — un remboursement n'en a pas ; un montant à
+  payer sans référence est signalé (`VAT_RF_REFERENCE_MISSING`).
+- **Q-3-4** — La proposition est-elle ouverte au rôle **Consultation** ? Suivi : non (C-3-13).
+
+## Dev Agent Record
+
+### Agent Model Used
+
+### Debug Log References
+
+### Completion Notes List
+
+### File List
+
+## Change Log
+
+- 2026-12-10 — Fiche créée (mode non interactif), statut `drafted`.
