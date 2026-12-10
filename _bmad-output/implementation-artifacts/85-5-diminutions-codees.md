@@ -95,10 +95,13 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
       la variante de 86-4a fait rougir la compilation de ces deux sites ; (iii) les étapes 1 à 4 s'enchaînent dans une
       suite d'étapes ordonnée où l'étape 0 s'insère **en tête** sans toucher aux suivantes ; une issue de l'étape 0
       n'évalue aucune des étapes 1 à 3 (elle lit le **même** statut, reçu en paramètre, sans le relire) ; le
-      **jugement de l'étape 4** (contrôles et gel de la version codée avant repli) est une fonction **séparée**,
-      appelable par l'étape 0 sans passer par les étapes 1 à 3 : 86-4a l'appelle au cas (b) (« jugement de la version
-      codée avant repli, celui de 85-5 AC-1, inchangé ») et s'en passe au cas (c), dont l'écriture sans code est jugée
-      par `create_in_tx` comme toute écriture (86-4a, AC-20).
+      **jugement du gel** de la version codée (celui du paragraphe « Le gel n'est jamais contourné par le repli »
+      ci-dessous) est une fonction **séparée des contrôles de l'étape 4**, appelable par l'étape 0 sans passer par les
+      étapes 1 à 3 : l'étape 4 appelle les contrôles puis cette fonction ; 86-4a n'appelle **que** cette fonction au
+      cas (b) (« jugement de la version codée avant repli, celui de 85-5 AC-1, inchangé ») : appeler aussi les
+      contrôles y rendrait un refus de rang 4 (codes de la vente non valides pour la méthode de la date) donc un
+      avertissement `code_unusable` au lieu de `sale_method_differs`. Elle s'en passe au cas (c), dont l'écriture sans
+      code est jugée par `create_in_tx` comme toute écriture (86-4a, AC-20).
    1. écriture de vente non codée (pour le solde : ou document non codé, AC-5) → repli ; **avertissement**
       `VAT_DOCUMENT_NOT_CODED`, `details.reason = "origin_not_coded"`, **si et seulement si** le verdict du prédicat lu
       pour les étapes 2 et 3 (même statut, même lecture) rend vrai
@@ -350,8 +353,8 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
   ligne de TVA, **aucun** `untaxed_part` (la part est taxée, AC-7) ; même escompte sur une exportation : `untaxed_part`.
 - Décision d'AC-1 (point d'accroche de 86-4a, C-5-15) : les lignes de la vente sont lues **une seule fois** par appel
   (sonde de comptage sur le lecteur) ; un substitut d'étape 0 qui rend une issue anticipée court-circuite les étapes 1 à
-  4 (aucune des étapes 1 à 3 n'est évaluée, le statut n'est pas relu ; le jugement de l'étape 4 n'est fait que si
-  l'issue l'appelle, fonction séparée) et le `match` des appelants est exhaustif sans bras par défaut (test de
+  4 (aucune des étapes 1 à 3 n'est évaluée, le statut n'est pas relu ; seul le jugement du gel, fonction séparée des
+  contrôles de l'étape 4, n'est fait, et seulement si l'issue l'appelle ; l'étape 0 n'appelle jamais les contrôles) et le `match` des appelants est exhaustif sans bras par défaut (test de
   compilation : une variante de plus fait échouer l'appelant) ; **M10** : relire la vente dans l'étape 1 → la sonde
   de comptage rougit.
 - Prédicat unique : le test d'année non servie de l'avoir et du solde passe par la fonction de 85-4a (une sonde qui
@@ -510,8 +513,8 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
   Réversible, sans effet sur le serveur.
 - **C-5-15** *(validation P9, demandes E86-22, E86-23 et E86-18 de l'Epic 86)* — Trois points d'interface avec 86-4a et
   86-4b. (1) La décision d'AC-1 reçoit les lignes de la vente lues **une fois** et rend un type somme lu sans bras par
-  défaut : l'étape 0 de 86-4a (cas (a), (b), (c) de son AC-13) s'y insère en tête, avec le jugement de l'étape 4
-  appelable seul (cas (b)), sans réécrire les étapes 1 à 4, et le compilateur
+  défaut : l'étape 0 de 86-4a (cas (a), (b), (c) de son AC-13) s'y insère en tête, avec le jugement du gel de l'étape 4
+  appelable seul, sans les contrôles (cas (b)), sans réécrire les étapes 1 à 4, et le compilateur
   désigne les deux appelants si une variante s'ajoute. Alternative écartée : laisser 86-4a envelopper la décision par
   un second appel avant elle (une seconde lecture de la vente, deux endroits qui décident du codage). (2) La phrase
   du dialogue de l'avoir est conditionnelle (vraie au repli, signalé ou non, et au cas (c)) et nommée `invoice-credit-note-vat-note` ;
@@ -559,8 +562,8 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
    le même couple `COLONNES_LIGNES = 6` / `colspan="5"` (l. 28, 219, 226) que la fiche d'une facture : le dériver
    de la colonne *Code* comme 85-4b le fait (C-4b-14).
 5. **C-5-15** : relire la fiche 86-4a (AC-13, C-4a-6) et le code livré de la décision d'AC-1 : les lignes de la vente
-   sont lues une fois et passées, le résultat est un type somme sans bras par défaut, le jugement de l'étape 4 est une
-   fonction appelable seule (cas (b) de 86-4a), les noms de `data-testid` de
+   sont lues une fois et passées, le résultat est un type somme sans bras par défaut, le jugement du gel de l'étape 4 est une
+   fonction appelable seule, sans les contrôles (cas (b) de 86-4a), les noms de `data-testid` de
    l'AC-11 existent (86-4b les relit à son étape 0).
 
 ## Change Log
@@ -710,3 +713,15 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
   Change Log : `le signale après` (1, AC-11 a), `aucune lecture du statut` (0), `cas (c)` (étape 0 et C-5-15
   réécrits). Statut `drafted` (une passe ciblée suivra). À reprendre ailleurs : 86-4b l. 119, nom de repli
   `invoices-write-off-vat-note` (déjà signalé en P9).
+- 2026-12-10 — **Validation P11 (ciblée sur la P10)** : passe ciblée, modèle C, une lentille sur `d2e23a09a`. 0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 0 LOW, remédié. MEDIUM : AC-1 (iii), la fonction « séparée » que 86-4a appelle au cas (b) était le
+  jugement de l'étape 4 **contrôles compris** ; or au cas (b) les codes de la vente ne sont pas valides pour la méthode
+  de la date (rang 4) : les contrôles auraient rendu `code_unusable` au lieu de `sale_method_differs` (86-4a AC-13) →
+  la fonction séparée est le seul **jugement du gel** (« jugement de la version codée avant repli », mot de 86-4a),
+  l'étape 4 appelle les contrôles puis elle, l'étape 0 n'appelle jamais les contrôles (AC-1, test, C-5-15, recontrôle
+  5). Remédiations de la P10 relues et justes : phrase de l'avoir (AC-11 a, repli sans avertissement aux étapes 1 et 2),
+  `match` exhaustif des étapes 2 et 3, test de la phrase (texte exact). Lignes lues : 86-4a (e86) AC-13 (cas (a) (b)
+  (c), « Où 86-4a s'insère », gel), 86-4b AC-3 ; fiche l. 83-140, 248-262, 283-292, 350-354, 510-518, 560-565. Valeurs
+  grepées dans la fiche, hors Change Log : `jugement de l'étape 4` (4 sites, tous réécrits), `le signale après` (1, juste),
+  `étape 0` (sites cohérents). Statut `drafted` (une passe ciblée suivra, la correction touchant la définition d'une
+  fonction). À reprendre ailleurs : 86-4b AC-3 l. 119, nom de repli `invoices-write-off-vat-note` (déjà signalé P9, P10).
