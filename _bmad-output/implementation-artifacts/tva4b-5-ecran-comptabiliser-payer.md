@@ -1,6 +1,6 @@
 # Story tva4b-5 — L'écran du décompte : comptabiliser et payer
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-10, en mode non interactif, sur `epic/tva-4b-comptabiliser`
 (tête `61cf2ecb7`, kickoff de l'epic, partie de `75f6a73c5` de `epic/tva-4-depots` : 84-1 à 84-5 développées,
@@ -290,7 +290,7 @@ le statut du paiement, sans pouvoir rien changer.
    (d) **Confirmer** (`data-testid="vat-return-settle-confirm"`) envoie `POST …/settlement`
    `{ version, date, roundingAccountId?, fingerprint }` — `version`, `date`, `roundingAccountId` et `fingerprint`
    **de la dernière proposition lue et affichée** (la `version` est celle de cette même réponse : une seule lecture,
-   aucune relecture séparée du détail) ; `roundingAccountId` seulement si `proposal.rounding` est non nul ;
+   aucune relecture séparée du détail ; **seule exception**, un aperçu remplacé par `409 VAT_SETTLEMENT_PROPOSAL_CHANGED`, qui ne porte aucune `version` : elle reste celle de la lecture précédente, AC-7) ; `roundingAccountId` seulement si `proposal.rounding` est non nul ;
    `{ retry: false }`, bouton inactif pendant l'envoi et tant qu'un aperçu est en vol ou qu'un blocage existe.
    Succès (`200 { vatReturn, entry, warnings }`) : dialogue fermé, toast « Écriture de décompte passée. » (les
    `warnings` de la réponse affichés par `VatReturnNotices`, phrase `vatReturnServedNoticeLabel` de C-5-14), relecture du panneau, `onStale()`. Vitest : chaque cas ;
@@ -328,7 +328,7 @@ le statut du paiement, sans pouvoir rien changer.
    dialogue, qui reste ouvert (la date peut changer) ; conflit de version (`409 OPTIMISTIC_LOCK_CONFLICT`) : phrase
    `vat-returns-conflict-reloaded` existante, relecture, dialogue fermé ; issue inconnue (`isUnknownOutcome`) : phrase
    `vat-returns-unknown-outcome` existante et relecture, **aucun rejeu** ; `404 VAT_RETURN_NOT_FOUND` : `onStale()`.
-   Vitest : un test par famille, dont `VALIDATION_ERROR` à la relecture d'un aperçu (message sous la date, *Confirmer* inactif) et `PROPOSAL_CHANGED` (aperçu remplacé, date reprise).
+   Vitest : un test par famille, dont `VALIDATION_ERROR` à la relecture d'un aperçu (message sous la date, lu par `vat-return-settle-date-error`, `aria-invalid` posé, *Confirmer* inactif) et `PROPOSAL_CHANGED` (aperçu remplacé, date reprise, puis *Confirmer* : corps envoyé portant le `fingerprint` de la proposition rendue et la `version` de la lecture précédente).
 
 ### Le panneau de paiement
 
@@ -346,7 +346,7 @@ le statut du paiement, sans pouvoir rien changer.
    l'AFC fixera une échéance qui n'existe pas) ; si payé, le lien *Voir l'écriture de paiement* (`href="/journal-entries/{paymentEntryId}"`,
    `data-testid="vat-return-payment-entry"`). Vitest : chaque champ, rempli et vide ; `paymentDueDate` nul sur une
    concordance et sur un décompte `initial` (deux phrases distinctes), et sur une concordance `nothing_due` (phrase du
-   montant nul, non celle de Q-5-1).
+   montant nul, non celle de Q-5-1), et sur un rectificatif `nothing_due` dont `computedAmountDue` (total de la période) n'est pas nul (écart nul : la phrase du montant nul s'affiche sans contredire l'étiquette « total de la période »).
 9. **AC-9 — Saisir la référence et le montant (Comptable, Administrateur).** Pour `canWrite`, sans `readOnly`, tant
    que le décompte n'est pas payé : *Saisir la référence et le montant* (ou *Modifier…* s'ils existent) ouvre un
    formulaire en place : champ **Référence RF** (`data-testid="vat-return-payment-rf"`, facultatif : rogné à l'envoi,
@@ -416,9 +416,9 @@ le statut du paiement, sans pouvoir rien changer.
     **« Payer le décompte »** (`\label{sec:decompte-tva-payer}`) ; aucune seconde section « Comptabiliser ». Contenu : l'écriture proposée (lignes, compte de décompte, date de
     fin de période modifiable et son avertissement, compte d'arrondi), le cas du rectificatif et de la concordance (seul
     l'écart), annuler la comptabilisation (contre-passation ; refus si le paiement est rapproché), la référence RF et le
-    montant (sens, proposition depuis le PDF, avertissements du serveur), le statut, l'échéance (60 jours, art. 86 al. 1 LTVA ; fin
+    montant (sens, proposition depuis le PDF, avertissements du serveur), le statut (ouvert, payé, en retard, rien à payer), l'échéance (60 jours, art. 86 al. 1 LTVA ; fin
     février en périodicité annuelle ; aucune pour la concordance) et l'intérêt moratoire signalé non calculé
-    (art. 87), TDFN et taux forfaitaire (pas encore), le rôle Lecteur. Le paiement **proposé au rapprochement** n'est
+    (art. 87), TDFN et taux forfaitaire (pas encore), le rôle Lecteur ; les formulaires y sont décrits tels que C-5-15 les place (dialogue de comptabilisation à deux champs, confirmation d'annulation sans champ, formulaire de paiement en place dans le panneau) et tout taux d'exemple s'écrit « 8,1 % » (décision du mainteneur du 2026-12-10). Le paiement **proposé au rapprochement** n'est
     qu'annoncé, en une phrase et un renvoi (`\ref{sec:matching-tva}`, posé par tva4b-6 ; s'il n'est pas encore
     fusionné, le renvoi s'écrit à son intégration) : tva4b-6 l'écrit. Renvois depuis `sec:depot-tva`, `sec:decompte-tva-corriger`
     et `sec:concordance-tva`. Figures : les captures de l'AC-18 retenues (deux au plus), au dossier des figures du
@@ -430,7 +430,7 @@ le statut du paiement, sans pouvoir rien changer.
     d'aperçu ; (3) date hors période ; (4) compte d'arrondi manquant (Vitest + capture d'un rendu de composant si la
     E2E ne s'y prête pas) ; (5) delta d'un rectificatif ; (6) comptabilisé, avec lien ; (7) confirmation
     d'annulation ; (8) refus `VAT_SETTLEMENT_PAID` ; (9) TDFN : non servi ; (10) paiement vide ; (11) formulaire
-    avec proposition du PDF ; (12) écart signalé ; (13) RF refusée ; (14) ouvert, en retard, payé ; (15) vue du Lecteur ;
+    avec proposition du PDF ; (12) écart signalé ; (13) RF refusée ; (14) ouvert, en retard, payé, rien à payer ; (15) vue du Lecteur ;
     (16) concordance déposée avec ses deux panneaux.
 19. **AC-19 — E2E** (`vat-return-settlement.spec.ts`, C-5-12). Mise en place par l'API : société, réglage TVA de
     l'année, comptes de rôle (`compteDeRole` : TVA due, impôt préalable, `VatSettlement`), écritures codées d'une
@@ -491,7 +491,7 @@ le statut du paiement, sans pouvoir rien changer.
 1. Montage : panneau de comptabilisation → `GET …/settlement` ; panneau de paiement → `GET /vat-returns/{id}`.
 2. *Comptabiliser…* : relire la proposition à l'ouverture du dialogue (elle porte la `version`, un seul appel : la
    proposition peut avoir changé, rectificatif déposé, écriture annulée ailleurs) ; chaque changement de date ou de
-   compte d'arrondi la relit (aperçu) ; puis `POST` avec la `version` et le `fingerprint` de la dernière réponse.
+   compte d'arrondi la relit (aperçu) ; puis `POST` avec la `version` et le `fingerprint` de la dernière réponse (après `PROPOSAL_CHANGED`, le `fingerprint` de la proposition rendue et la `version` de la lecture précédente, AC-7).
 3. Après tout geste réussi : relire le panneau qui l'a fait, appeler `onStale()` (l'hôte relit la liste et le détail ;
    l'autre panneau se relit par son `returnId`, re-rendu par le `{#key}` de l'hôte ou par un jeton `refreshKey` passé
    par l'hôte — choisir le second si le `{#key}` ne couvre pas la concordance, et le dire au Change Log).
@@ -546,7 +546,7 @@ le statut du paiement, sans pouvoir rien changer.
 7. Offrir *Modifier…* sur un décompte payé → AC-13 rouge.
 8. Envoyer une `version` relue avant le geste précédent → AC-4/AC-7 rouges.
 9. Envoyer le `fingerprint` de la première proposition après un changement de date ou de compte d'arrondi, ou l'omettre
-   → AC-4 rouge.
+   → AC-4 rouge ; renvoyer celui de l'aperçu remplacé après `PROPOSAL_CHANGED` → AC-7 rouge.
 10. Bloquer *Enregistrer* sur une référence vide, ou afficher un écart calculé à la frappe → AC-9 rouge.
 11. Traiter `409 VAT_RETURN_NOT_FILED` à la lecture comme une erreur → AC-1 rouge.
 12. Recopier le `value` signé d'un remboursement proposé dans le champ montant (ou en déduire le sens par le signe
@@ -720,3 +720,13 @@ les E2E — quatre, sous la borne de cinq ; aucune règle métier neuve côté c
   non AC-9) ; `DATE_UNAVAILABLE` dit défensif (la date est toujours envoyée) ; `data-testid` et `aria-invalid` du
   message sous la date ; notes de version : « rien à payer ». Taux : aucune occurrence. Statut laissé à `drafted`
   (MEDIUM remédié : une passe de plus requise).
+- 2026-12-10 — Validation P6 (passe ciblée (P6), modèle B, lentille : la remédiation de la P5) : 0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 6 LOW, tous remédiés. La remédiation de la P5 est juste au code des fiches sœurs
+  (`nothing_due` : tva4b-3 AC-21, AC-22, C-3-19 ; `OPTIMISTIC_LOCK_CONFLICT` jugé avant `PROPOSAL_CHANGED` : tva4b-1
+  AC-12 ; date non reçue devenue proposable : tva4b-1 AC-14 ; blocage `VAT_SETTLEMENT_DATE_UNAVAILABLE` : tva4b-1
+  AC-11) ; aucun recyclage au-dessus de LOW. LOW remédiés : propagation du « `version` reste celle de la lecture
+  précédente » de l'AC-7 à l'AC-4 (d) et à la Séquence (contradiction apparente) ; test et mutation 9 de l'AC-7 pour
+  le corps envoyé après `PROPOSAL_CHANGED` ; `data-testid` et `aria-invalid` du message sous la date ajoutés au test ;
+  rectificatif `nothing_due` à total de période non nul (écart nul) ajouté au test de l'AC-8 ; capture (14) avec
+  « rien à payer » ; AC-16 : statuts énumérés, règle d'interface (C-5-15) et « 8,1 % » (reprises croisées). Taux :
+  aucune occurrence dans les textes à l'écran. Statut passé à `ready-for-dev` (aucun finding au-dessus de LOW).
