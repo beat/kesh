@@ -1,6 +1,6 @@
 # Story 85-6 : Factures et avoirs imprimés — pied et mentions
 
-Status: ready-for-dev
+Status: drafted
 
 Epic 85 « Les documents codés » (TVA-5). Aucune migration. Le PDF de la facture et de l'avoir montre le pied décidé et
 les mentions de TVA que le code de chaque ligne appelle.
@@ -66,7 +66,7 @@ prestation, sans que je l'écrive à la main**.
    Vec<MentionTva>` (déjà filtrées par AC-8, ordonnées, autoliquidation comprise), `creditor_vat_number:
    Option<String>` et `debtor_vat_number: Option<String>` (déjà mis en forme, AC-10, AC-11), `supply_country:
    Option<String>` (AC-10). Les 48 sites de construction (`grep -rn "InvoicePdfData {"` rend 49 occurrences, la définition de `types.rs:120` comprise ; relevé de la passe P3) se mettent
-   à jour par **un constructeur de test unique** par crate (pas de copie de la structure dans chaque test : DRY).
+   à jour par **un constructeur de test unique** par crate (pas de copie de la structure dans chaque test : DRY) ; il est écrit pour qu'un champ neuf d'une story voisine (88-3b : `affichage_des_prix`, `net` par défaut) s'y ajoute **en un seul endroit**, sans que 85-6 le pose.
 2. **AC-2** — Le **pied imprimé**, dans cet ordre : *Net*, une ligne par taux strictement positif — libellé *TVA
    ‹taux› sur CHF ‹base›* (`TauxPied.taux`, `TauxPied.net`), montant `TauxPied.tva` dans la colonne des montants
    (`col_tot`) —, *Brut*, *Arrondi* (si non nul **au centime**, règle actuelle de `recap_lines`), puis le *Total* gras
@@ -82,7 +82,13 @@ prestation, sans que je l'écrive à la main**.
    par la fonction unique** `kesh_core::accounting::vat_lines::format_vat_rate` (85-4a, C-4a-23), qui rend **les mêmes
    chaînes que l'écran** : nombre sans zéro final, virgule en français et point ailleurs, « % » de la locale — français
    `8,1 %`, allemand `8.1 %` (**espace ordinaire**), italien et anglais `8.1%` ; taux entier `8 %` ou `8%`, nul `0 %`
-   ou `0%`. Elle sert le pied (`MWST 8.1 %`, aujourd'hui `8.1%` à une décimale, `pdf.rs:2181`), la colonne *TVA* du
+   ou `0%`. **Le « % » fait partie de la chaîne rendue** : aucun appelant n'en ajoute un (ni `format!("{}%", …)`, ni
+   gabarit `{ $rate } %`), et c'est **cette chaîne, et aucune autre**, que les tests des Epics voisins (86-4a, 88-3b) citent
+   comme « la forme fixée par 85-6 ». Libellés complets du pied, par locale, pour le taux 8,1 et la base `1'234.00` :
+   français `TVA 8,1 % sur CHF 1'234.00`, allemand `MWST 8.1 % auf CHF 1'234.00`, italien `IVA 8.1% su CHF 1'234.00`,
+   anglais `VAT 8.1% on CHF 1'234.00` (mots *sur/auf/su/on* : clés positionnelles, AC-13) ; colonne *TVA* du tableau : la
+   seule chaîne `8,1 %`, `8.1 %`, `8.1%`, `8.1%` (largeur de la colonne mesurée au rendu, le « % » plus l'espace tenant
+   dans `col_vat`). Elle sert le pied (`MWST 8.1 %`, aujourd'hui `8.1%` à une décimale, `pdf.rs:2181`), la colonne *TVA* du
    tableau des lignes (aujourd'hui `8.10%`, deux décimales, `pdf.rs:791`) et le format compact d'AC-5 : le
    `format_ch(taux, 1)` et le `format_ch(taux, 2)` d'aujourd'hui n'écrivent plus de taux (`8.0%` devient `8 %` ou `8%`,
    `0.00%` devient `0 %` ou `0%`). **Seule exception : un PDF figé** (`get_or_freeze`) **garde sa forme**, jamais
@@ -100,7 +106,14 @@ prestation, sans que je l'écrive à la main**.
 
 4. **AC-4** — La réserve de hauteur compte **le pied (n lignes) et les lignes de mentions** : `plancher_des_lignes` reçoit
    `lignes_du_pied` et `lignes_de_mentions` ; le dessin et la réserve lisent **les mêmes deux listes** (fonctions pures
-   `lignes_du_pied` et `lignes_de_mentions`, motif de `recap_lines`). `controler_les_lignes` change de signature
+   `lignes_du_pied` et `lignes_de_mentions`, motif de `recap_lines`) ; **la même liste commune accueille la ligne de
+   note du PDF** (C-6-14) : une troisième fonction pure `lignes_de_note(pièce, i18n)`, que lisent aussi la réserve et le
+   dessin, **vide** tant qu'aucune story n'y écrit (la note de conversion d'affichage de 88-3b, « Montants des lignes
+   convertis pour l'affichage ; le total fait foi », y entre sans second compte ni seconde réserve) ; le contrôle de la
+   validation la calcule **comme si elle s'imprimait** (88-3b la réserve toujours : le réglage d'affichage peut changer
+   entre la validation et le premier rendu), et `format_du_pied` (AC-5) décide **sans elle** : une note qui ne tient pas
+   sur une pièce ancienne pleine est **omise au rendu, jamais le rendu refusé** (la décision d'omettre est celle de la
+   story qui pose la note). `controler_les_lignes` change de signature
    (`pied` et mentions, au lieu de `vat_lines`) et `controler_la_capacite_du_pdf` calcule les mentions **de la même
    fonction** que le rendu, depuis les codes des lignes et le client **tel que la validation le figera** (85-4a AC-12 :
    `address_country` et `vat_number` du contact) ; la validation refuse comme aujourd'hui (`InvoiceLinesDoNotFitPdf`).
@@ -117,14 +130,16 @@ prestation, sans que je l'écrive à la main**.
    texte ne se superpose (ordonnées relevées par `texte_pdf`).
    Test aux limites : une ligne de plus que la place = refus, à la place exacte = accepté, **avec** et **sans**
    mention, avec un et deux taux, une mention coupée sur deux lignes ; oracle : le rendu lui-même (`TooManyLines`),
-   comme `49-4a`.
+   comme `49-4a` ; **avec une ligne de note** (liste de `lignes_de_note` non vide, injectée au test : la liste est
+   commune, 85-6 n'en produit aucune) : place exacte = acceptée, une ligne de plus = refusée, et la réserve du contrôle
+   égale celle du dessin.
 5. **AC-5** — **Aucune facture déjà validée ne devient inimprimable** (C-6-4). Le format du pied est choisi par **une
    fonction pure unique** (`format_du_pied`) : *complet* (AC-2) ; *compact* — le récapitulatif d'avant (*Sous-total*,
    *TVA x %*, *Arrondi*, mêmes montants) — **seulement** pour une pièce dont aucune ligne ne porte de code **et** dont
    le format complet ne tiendrait pas sur la page alors que l'ancien tenait (typiquement une pièce d'avant l'epic, validée sous l'ancien
    contrôle ; la fonction ne connaît pas la date de validation : une pièce neuve non codée à la même limite est aussi rendue en compact, et acceptée à la validation par la même fonction). Une pièce codée est contrôlée à la validation en format complet : elle ne tombe jamais en compact.
    `format_du_pied` reçoit le plancher du document (séparateur QR d'une facture, `CONTENT_FLOOR_NO_QR` d'un avoir) et
-   décide sur la mise en page **sans bloc de rappel** ; le rappel prend le format de sa facture (une facture et son
+   décide sur la mise en page **sans bloc de rappel et sans ligne de note** (AC-4, C-6-14) ; le rappel prend le format de sa facture (une facture et son
    rappel ne montrent pas deux pieds différents). Tests : pièce non codée à la limite de l'ancienne capacité → rendue en
    compact, mêmes montants ; avoir ancien de même ; pièce codée à la limite → refusée à la validation.
 6. **AC-6** — Le **rappel** (`PdfDocument::Reminder`) reprend le pied et les mentions de sa facture (même construction) ;
@@ -225,8 +240,11 @@ prestation, sans que je l'écrive à la main**.
     `build_i18n` la langue des taux (`LangueTaux`, 85-4a), et **les quatre langues** passent par **la seule fonction de
     formatage des taux** posée par 85-4a (C-4a-23), `kesh_core::accounting::vat_lines::format_vat_rate`, que
     `kesh-qrbill` appelle (`kesh-core` est sa dépendance) — aucune seconde écriture du séparateur ni de l'espace ; le
-    `format_ch` d'aujourd'hui ne sert plus aux taux. L'espace est ordinaire (U+0020) : aucune particularité d'encodage ;
-    libellé ne passe pas par `texte_imprime`.
+    `format_ch` d'aujourd'hui ne sert plus aux taux. L'espace est ordinaire (U+0020) : le pied et la colonne ne portent **ni U+00A0 ni aucun caractère hors
+    WinAnsi** — la police intégrée (`printpdf` 0.7, `lopdf` 0.31) retire ce qu'elle n'encode pas, dont U+00A0
+    (`pdf.rs:54-56` ; `kesh-qrbill/src/largeurs.rs:505`), si bien que la largeur mesurée et le texte imprimé divergeraient
+    (C-6-15). Le libellé du pied ne passe donc pas par `texte_imprime` (`texte.rs:47`, repli des champs d'adresse) : ses
+    caractères sont déjà ceux de WinAnsi. Aucune substitution n'est codée à l'impression ; une **garde** la remplace (AC-16).
 14. **AC-14** — Manuel FR (`.tex`, jamais le PDF), chapitre de la facturation (« Le PDF et sa QR-facture » et PDF figé) :
     le pied et sa lecture, chaque mention et sa condition (chiffre du code, assujettissement à la date),
     autoliquidation « à confirmer », numéro TVA du client et de la société (et sa place sans IDE), pays d'un client
@@ -243,7 +261,10 @@ prestation, sans que je l'écrive à la main**.
     numéro de la facture d'origine ; mêmes mentions) ; rappel ; aucune mention sans code ; langue (quatre locales sur
     une mention) ; écriture des taux par locale, au pied, dans la colonne et au format compact, sur la table de cas
     commune d'85-4a (AC-6) — français `8,1 %` et `8 %`, allemand `8.1 %` et `8 %` (espace ordinaire), italien et anglais
-    `8.1%` et `8%` ; le texte extrait est comparé aplati (espaces ramenés à une) ; numéro TVA de la société mis en forme, en place de l'*IDE*
+    `8.1%` et `8%` ; le texte extrait est comparé aplati (espaces ramenés à une) ; **garde** : la chaîne de `format_vat_rate` pour chaque
+    cas de la table commune et chaque locale, le libellé complet du pied et la colonne *TVA* **ne contiennent ni U+00A0
+    ni caractère hors WinAnsi** (rouge le jour où l'écriture des taux réintroduit une espace insécable), et ne portent
+    qu'**un** « % » ; numéro TVA de la société mis en forme, en place de l'*IDE*
     et, sans *IDE*, dans le bloc de droite ; numéros de 20 caractères non tronqués ; pays imprimé hors territoire suisse
     seulement ; date de l'avoir (assujetti à la facture, non à l'avoir : ni mention ni *N° TVA* de la société) ;
     capacité aux limites (AC-4, AC-5), dont une pièce codée validée à une date non assujettie puis couverte par une
@@ -258,7 +279,7 @@ prestation, sans que je l'écrive à la main**.
     (M2) TVA recalculée dans `kesh-qrbill` → test de parité avec `pied` rouge ; (M3) mention imprimée à une date non
     assujettie → rouge ; (M4) pied compact retiré → test de la pièce ancienne à la limite rouge ; (M5) autoliquidation
     sans le pays → rouge ; (M6) réserve des mentions conditionnée au statut du moment → test de l'inscription
-    rétroactive rouge ; (M7) libellé du pied borné à 23 caractères → test de la base non tronquée rouge.
+    rétroactive rouge ; (M7) libellé du pied borné à 23 caractères → test de la base non tronquée rouge ; (M8) « % » ajouté à la main après `format_vat_rate`, ou U+00A0 dans l'écriture d'un taux → garde de l'écriture des taux rouge ; (M9) ligne de note non comptée par la réserve du contrôle → test de la note rouge.
 
 ## Tâches
 
@@ -354,6 +375,18 @@ prestation, sans que je l'écrive à la main**.
   contre-passation est datée de lui, et 85-5 décide de la coder à cette date ; un avoir codé porte donc des mentions
   cohérentes avec son écriture. Alternative écartée : la date de la facture (un avoir émis après une radiation citerait
   un numéro TVA qui ne couvre plus le jour). Réversible.
+- **C-6-14** — *Une liste commune pour la réserve, avec sa ligne de note* (AC-4 ; point 15 de l'Epic 88). Contexte : la
+  story 88-3b imprime une ligne de note sous le tableau quand une ligne est convertie à l'affichage, et exige qu'elle soit
+  comptée par la réserve du contrôle de la validation (une facture validée à la place exacte ne doit pas devenir
+  inimprimable, C-6-4). Retenu : 85-6, qui pose les listes pures de la réserve, en tient une troisième, `lignes_de_note`,
+  vide jusqu'à 88-3b ; réserve et dessin la lisent, aucun second compte. Alternative écartée : laisser 88-3b ajouter sa
+  propre réserve (deux sommes de hauteur à tenir égales). Réversible (rendu seul).
+- **C-6-15** — *Aucun U+00A0 sur le PDF, une garde et non une substitution* (AC-13, AC-16 ; points E86-27 et E86-28). Contexte :
+  l'affirmation « U+00A0 est dans WinAnsi : il s'encode tel quel » est fausse avec la police intégrée (`lopdf` le retire,
+  `largeurs.rs:505`) ; depuis l'alignement sur la release (C-6-12) l'écriture des taux n'en porte plus. Retenu : retirer
+  l'affirmation et en garder une **garde de test** (aucun U+00A0 ni hors-WinAnsi dans les chaînes de taux, le pied et la
+  colonne). Alternative écartée : substituer U+0020 à U+00A0 à l'impression (code mort tant que rien n'en produit, et il
+  masquerait une écriture qui diverge de l'écran). Réversible.
 - **C-6-7** — *L'avoir garde sa langue de rendu actuelle* (la langue de l'installation) : la cohérence avec la langue du
   client est un défaut existant, plus large que les mentions ; **issue à ouvrir** (« on trace toujours »), non traité ici.
 - **Q-6-1** — Texte exact de la mention d'autoliquidation (directive, art. 226, point 11a : non relu à la source, cité de
@@ -411,3 +444,4 @@ prestation, sans que je l'écrive à la main**.
 - 2026-12-10 — **Validation P3 (ciblée sur la P2)** : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 5 LOW avant remédiation. Passe ciblée, modèle C. MEDIUM : (1) « une seule fonction de formatage des taux » contredisait « autres langues inchangées » : la fonction de 85-4a écrit `8%` et `0%`, le PDF d'aujourd'hui `8.0%` et `0.00%` — le français seul passe par `format_vat_rate`, les autres gardent `format_ch` (AC-2, AC-13, C-6-12) ; (2) le filet et les libellés depuis `col_qty` valaient pour toute pièce et changeaient l'empreinte d'une pièce sans TVA, contre AC-16 — `col_qty` seulement quand le pied s'imprime, *Total* aligné (AC-2, C-6-9). LOW : clé de suffixe neuve doublon de `invoice-pdf-vat` (AC-10, AC-11, AC-13) ; décompte des sites de construction (AC-1) ; coupe des mentions nommée `couper_ligne_a` (AC-4) ; `format_du_pied` ne connaît pas la date de validation (AC-5) ; cas courant du numéro TVA client qui passe la borne de 32, et base au-delà de dix millions (AC-10, C-6-9). Remédié en totalité ; valeurs regrepées (`invoice-pdf-vat-number-suffix`, `une seule fonction`, `col_qty`, `inchangée`). Des findings MEDIUM : statut laissé `drafted`, passe P4 à suivre.
 - 2026-12-10 — **Validation P4 (ciblée sur la P3)** : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW avant remédiation. Passe ciblée, modèle B. Remédiations de la P3 vérifiées au code (`pdf.rs:2181`, `:791`, `:809`, `:817`, `:850`, `couper_ligne_a`, `invoice-pdf-vat` des quatre `messages.ftl`, 49 occurrences dont la définition `types.rs:120`, `format_vat_rate` de 85-4a, fichier d'epic l. 163) : justes. LOW : phrase d'AC-2 amputée de ses séparateurs et « empreinte inchangée » sans réserve du français (AC-2) ; point manquant après C-6-12 (AC-2) ; le numéro TVA client du cas courant fait 35 caractères, non 34 (AC-10) ; mentions hors `texte_de_commentaire` : test WinAnsi des textes (AC-4). Remédié en totalité ; valeurs regrepées (`34 caractères`, `ne bouge pas`, `texte_de_commentaire`). Aucun finding au-dessus de LOW : statut `ready-for-dev`.
 - 2026-12-10 — **Alignement de l'écriture des taux sur la release (décision du coordinateur)** : AC-2, AC-13, AC-14, AC-15, AC-16, C-6-12, Notes de version : les quatre langues passent par `format_vat_rate` (mêmes chaînes que l'écran) ; l'exception « autres langues inchangées » (`format_ch`, `8.0%`, `0.00%`) et l'espace insécable U+00A0 retirés ; seul un PDF figé garde sa forme ; références `rendu_avant_apres` et `golden_test` recapturées pour toute pièce qui imprime un taux, preuve par taux normalisés ; les taux sortent de l'oracle d'AC-3. Décompte : 9 sites réécrits, 1 MEDIUM (oracle d'AC-3 sur les taux) remédié, 0 finding au-dessus de LOW après remédiation. Statut inchangé (une passe ciblée de contrôle suivra).
+- 2026-12-10 — **Validation P5 (intégration de la reprise)** : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW avant remédiation. Passe d'intégration, modèle A ; hors plafond si la fiche a déjà eu huit passes (décision du coordinateur). Points intégrés : (Epic 88, n° 15) la ligne de note du PDF de 88-3b entre dans la liste commune de la réserve et du dessin (`lignes_de_note`, AC-4, AC-5, C-6-14, M9), le formateur de taux du PDF est `format_vat_rate` (déjà en place, AC-2, AC-13, C-6-12, vérifié contre 85-4a AC-6 et C-4a-23) ; (E86-27, E86-28) l'affirmation « U+00A0 est dans WinAnsi » n'est plus écrite (retirée par l'alignement sur la release, motif relu au code : `pdf.rs:54-56`, `largeurs.rs:505`), la fiche porte une garde de test sans U+00A0 ni hors-WinAnsi (AC-13, AC-16, C-6-15, M8) ; (E86-22) forme du taux écrite sans ambiguïté par locale, « % » compris dans la chaîne, libellés complets du pied par locale (AC-2). MEDIUM : réserve sans emplacement pour la note de conversion de 88-3b (une facture validée à la place exacte devenait inimprimable) — AC-4, C-6-14. LOW : phrase d'AC-13 tronquée (« libellé ne passe pas par `texte_imprime` ») ; « % » pouvant être ajouté deux fois par un appelant ; constructeur de test unique à rendre extensible (`affichage_des_prix`, AC-1). Valeurs regrepées dans toute la fiche (`U+00A0`, `insécable`, `WinAnsi`, `texte_imprime`, `lignes_du_pied`, `sans bloc de rappel`). Statut `drafted` (une passe ciblée suivra).
