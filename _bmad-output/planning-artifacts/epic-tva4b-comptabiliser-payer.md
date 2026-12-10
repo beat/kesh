@@ -143,9 +143,9 @@ début. Si elle arrive, tva4b-7 en prend une parmi les P3 et P4 du rapprochement
 | `crates/kesh-db/src/repositories/journal_entries.rs` (`DocumentKind`, `document_owners`, `reversal_blockers`), `crates/kesh-db/tests/journal_entries_modification.rs` | tva4b-1 | 81, 82, 84, 88 ; 51 |
 | `crates/kesh-db/src/repositories/vat_returns.rs`, `crates/kesh-db/src/entities/vat_return.rs`, `crates/kesh-api/src/services/depots_tva.rs`, routes `vat_returns` | tva4b-1, tva4b-3, tva4b-4 | 84 |
 | `crates/kesh-core/src/accounting/` (calcul de l'écriture, concordance) | tva4b-1, tva4b-2 | 83, 84, 86 |
-| `crates/kesh-reconciliation/` (module neuf `vat_liability.rs`), `crates/kesh-db/src/repositories/{reconciliation,reconciliation_cancel,vat_liabilities}.rs`, `crates/kesh-api/src/routes/reconciliation*.rs`, `crates/kesh-db/tests/bank_account_closed_inventory.rs` | tva4b-4 | 74, 87 |
+| `crates/kesh-reconciliation/` (module neuf `vat_liability.rs`), `crates/kesh-db/src/repositories/{reconciliation,reconciliation_cancel,vat_liabilities}.rs`, `crates/kesh-api/src/routes/reconciliation*.rs`, `crates/kesh-api/tests/{bank_account_closed_inventory,audit_label_registry}.rs` | tva4b-4 | 74, 87 |
 | `GET /journal-entries/:id/documents` (`kesh-report/src/documents.rs` et sa route) | tva4b-2 | 41, #1609 |
-| `crates/kesh-api/src/lib.rs` (registres de routes), `audit_route_registry.rs`, `audit_labels.rs`, `admin_pat_denied_e2e.rs`, `dates_recues_garde.rs` | tva4b-1, tva4b-3, tva4b-4 | 84, 87 |
+| `crates/kesh-api/src/lib.rs` (registres de routes), `audit_route_registry.rs`, `audit_labels.rs`, `admin_pat_denied_e2e.rs`, `dates_recues_garde.rs` | tva4b-1, tva4b-3 (tva4b-4 : `audit_labels.rs` seulement, sans route ni date reçue) | 84, 87 |
 | `frontend/src/lib/features/vat…/` (écran du décompte), écran de rapprochement, fiche d'écriture | tva4b-5, tva4b-6 | 83, 84, 87 |
 | catalogues i18n (quatre locales), `sitesTotal` de `i18n-keys.test.ts` | toutes | tous : un bloc par story, compteur recompté |
 | `docs/manual/fr/…` (chapitre TVA), `docs/api-external.md` | toutes | tous ; PDF régénérés à la release seulement |
