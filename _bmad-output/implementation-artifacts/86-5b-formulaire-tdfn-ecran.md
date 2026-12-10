@@ -387,7 +387,8 @@ réemploie (`methode_simple(form)`), **aucune seconde correspondance** ni liste 
 existant (`dessiner_avertissements`, un titre par code présent). En effective, le PDF est **identique** à celui d'avant la story pour la
 fixture existante **hors des cellules de taux**, qui suivent la règle des taux (AC-26, décision du mainteneur C-0-21) :
 test de non-régression sur le texte extrait, le texte attendu des cellules de taux étant écrit en clair, selon la table
-de cas de `format_vat_rate` de 85-4a (« 8,1 % » avec espace insécable en `fr-CH`, « 8.1% » en `en-CH`).
+de cas de `format_vat_rate` de 85-4a (« 8,1 % » en `fr-CH`, **imprimé « 8,1 % » à espace ordinaire**, d'un seul tenant
+à la coupe des lignes, C-5b-22 ; « 8.1% » en `en-CH`).
 
 **AC-18 — Les libellés du PDF.** `libelles_du_pdf` (`crates/kesh-api/src/routes/vat_periods.rs:424`) : **un seul
 `match` exhaustif sur `form.method` (`VatMethod`, sans bras par défaut, C-5b-8)** rend le titre et les deux en-têtes :
@@ -518,7 +519,7 @@ montant formaté, sans conversion en `number`).
 
 ### Les taux et la forme des écrans (décisions du mainteneur C-0-21 et C-0-22)
 
-**AC-26 — Les taux, à la française** (C-0-21, **C-0-24**, C-5b-18, C-5b-21, Q-5b-7). Tout taux que cette story rend ou
+**AC-26 — Les taux, à la française** (C-0-21, **C-0-24**, C-5b-18, C-5b-21, C-5b-22, Q-5b-7). Tout taux que cette story rend ou
 dont elle touche la cellule s'écrit par **le formateur unique de l'Epic 85**, jamais par un formateur de cette story :
 « 8,1 % », « 6,2 % » en `fr-CH` (virgule, zéros de fin retirés, espace **insécable** U+00A0 avant « % »), « 8.1% » dans
 les trois autres locales (Q-4b-2 de 85-4b), jamais « 8.1 % » ni « 8.10 % » ; l'API garde ses chaînes décimales à point
@@ -546,16 +547,26 @@ les trois autres locales (Q-4b-2 de 85-4b), jamais « 8.1 % » ni « 8.10 % » ;
   Q-4a-p7-1 de 85-4a ; `kesh-report` dépend déjà de `kesh-core`, `crates/kesh-report/Cargo.toml:8`) ; l'import de `format_rate` dans
   `vat_form.rs` disparaît. **`taux_colle` (`:662`) disparaît aussi, mais son rôle est repris** (C-5b-21) : elle ne servait qu'à
   coller le « % » à son taux dans l'en-tête de la part non déductible (`:693`, `:700`), ligne que `couper_en_lignes` (`:155`)
-  coupe par `split_whitespace`, qui **compte l'espace insécable** (U+00A0) comme un blanc et recolle les mots par une espace
-  ordinaire : sans reprise, le « 8,1 % » du formateur de 85-4a se couperait avant « % » et perdrait son espace insécable au
-  texte imprimé. `couper_en_lignes` ne coupe donc plus aux U+00A0 (un mot qui en contient un reste d'un seul tenant, sa
-  largeur mesurée par `largeur_mm` comme tout mot), documenté à son doc-comment et testé. `libelles_du_pdf` remplit
+  coupe par `split_whitespace`, qui **compte l'espace insécable** (U+00A0) comme un blanc : sans reprise, le « 8,1 % » du
+  formateur de 85-4a se couperait avant « % ». `couper_en_lignes` ne coupe donc plus aux U+00A0 (un mot qui en contient un
+  reste d'un seul tenant), documenté à son doc-comment et testé. **Mais U+00A0 ne s'imprime pas** (C-5b-22) : la police
+  intégrée (Helvetica, WinAnsi) n'a pas d'octet pour lui — la table WinAnsi de `lopdf` 0.31 place 0xA0 sous le nom
+  `space`, déjà pris par 0x20, et `string_to_bytes` retire tout caractère sans octet (`pdf.rs:54-56`, `est_cp1252` ;
+  `kesh-qrbill/src/largeurs.rs:505`) —, si bien que « 8,1 % » s'imprimerait « 8,1% », et que `largeur_mm` le compte
+  zéro. Le rendu du formulaire passe donc par **un seul point d'impression** : `ligne` (`vat_form.rs:200`), par une aide
+  `imprimable(&str) -> String` qui remplace U+00A0 par une espace ordinaire, appliquée à chaque ligne rendue par
+  `couper_en_lignes` (qui mesure elle-même la forme imprimée dans `tient`) et à chaque montant passé à `write_right`
+  (`:221`) ; aucune cellule de taux n'est écrite hors de `ligne` (`write_inline` et `write_right` relus : `:212`, `:215`,
+  `:221`, et l'en-tête de colonnes `:433`, `:435`, qui ne porte que des libellés). Le caractère s'écrit `0xA0_u8 as char`
+  (constante nommée), **jamais** son échappement Unicode ni le caractère lui-même : la garde
+  `le_code_de_production_de_pdf_ne_contient_que_du_cp1252` (`pdf.rs`) lit `pdf/vat_form.rs` et refuse tout échappement
+  `\u{…}` et tout caractère hors cp1252 dans le code de production. `libelles_du_pdf` remplit
   `rate_language` depuis la `Locale` de la requête par la conversion `Locale` → `LangueTaux` que l'Epic 85 emploie pour
   ses propres appels (recontrôlée à T0 ; si l'Epic 85 n'en nomme aucune, un `match` exhaustif sur les quatre locales,
   sans bras par défaut, dans `libelles_du_pdf`, signalé comme écart à l'orchestrateur) — aucune fonction de format
   neuve, aucun séparateur ni « % » écrit en Rust. `format_rate` de `crates/kesh-report/src/pdf.rs:2031` (PDF du rapport TVA) n'est
-  pas touché ici (inventaire « classe 3 »). À T0 : la police du PDF porte l'espace insécable (sinon, écart signalé à
-  l'orchestrateur et noté au Change Log : le formateur est celui de 85-4a, cette story ne le contourne pas).
+  pas touché ici (inventaire « classe 3 »). La sortie du formateur de 85-4a n'est pas modifiée : seule l'impression
+  substitue l'espace (C-5b-22), comme le fait déjà `texte_imprime` de `kesh-qrbill` pour ses champs.
 - **Au manuel** (AC-22) : `8,1~\%`, `10~\%` au `.tex`.
 - **Si l'Epic 85 n'est pas dans la branche au développement** (C-0-24) : l'étape 0 le recontrôle et le signale à
   l'orchestrateur ; la story n'écrit pas de formateur de remplacement.
@@ -565,9 +576,12 @@ et `VatAnnualReconciliation` (taux d'une ligne par taux et d'une activité) **co
 assertion sur la chaîne exacte avec U+00A0 avant « % »** (`toHaveText` et `toContainText` peuvent normaliser les
 espaces ; patron de 86-3, AC-17) ; la table de cas du formateur lui-même est aux tests de 85-4b et de 85-4a, non
 recopiée ici ; Rust `vat_form/tests.rs` (une cellule de taux en `fr-CH` et en `en-CH` par `rate_language` ; l'en-tête de la part
-non déductible en `fr-CH` garde « 8,1\u{a0}% » d'un seul tenant dans une colonne assez étroite pour couper la ligne, jamais
-« % » seul en tête de ligne ; `couper_en_lignes("a 8,1\u{a0}%", …)` ne coupe pas à l'insécable ; l'assertion existante
-`CODEND — 8.10% — PARTCODE: 50.00%` de `:536` passe à la forme du formateur, texte attendu écrit en clair) ; M20, M21.
+non déductible en `fr-CH` s'imprime « 8,1 % » (espace **ordinaire** au texte extrait, jamais « 8,1% ») d'un seul tenant
+dans une colonne assez étroite pour couper la ligne, jamais « % » seul en tête de ligne ; une cellule de taux alignée à
+droite en `fr-CH` s'imprime de même « 8,1 % » ; `couper_en_lignes("a 8,1\u{a0}%", …)` (le test peut écrire l'échappement :
+la garde ne lit que le code de production) garde « 8,1 % » d'un seul tenant ; les assertions existantes
+`CODEND — 8.10% — PARTCODE: 50.00%` (`:536`) et `CODEINC — TAUXINCONNU — PARTCODE: 50.00%` (`:547`, part déductible par le
+même formateur) passent à la forme imprimée du formateur, texte attendu écrit en clair) ; M20, M21, M22.
 
 **AC-27 — La forme des écrans** (règle d'interface du 10.12, C-0-22, C-5b-19). Classement de chaque formulaire et
 dialogue que la story prescrit ou touche, avec son nombre de champs :
@@ -610,7 +624,7 @@ temps a son commit, sa revue et ses gates.
 - [ ] **T7 — Dépôt et concordance** (AC-11 à AC-16, AC-25, AC-26) : `VatFilingPanel.svelte`, `VatReturnFiledView.svelte`,
   `VatReturnDelta.svelte`, `VatAnnualReconciliation.svelte`, `vat-annual.ts`, `VatReturnFileDialog.svelte`,
   `VatConcordanceSection.svelte`, `VatFormNonDeductible.svelte` et `VatFormBoxDetail.svelte:75` (taux par `formatVatRate`, AC-26).
-- [ ] **T8 — PDF** (AC-17, AC-26) : `crates/kesh-report/src/pdf/vat_form.rs` (cellules de taux par `format_vat_rate` de 85-4a, champ `rate_language` ; `taux_colle` retirée, `couper_en_lignes` sans coupe à l'insécable, C-5b-21), tests `pdf/vat_form/tests.rs`, fixture
+- [ ] **T8 — PDF** (AC-17, AC-26) : `crates/kesh-report/src/pdf/vat_form.rs` (cellules de taux par `format_vat_rate` de 85-4a, champ `rate_language` ; `taux_colle` retirée, `couper_en_lignes` sans coupe à l'insécable, C-5b-21 ; `imprimable` dans `ligne`, C-5b-22), tests `pdf/vat_form/tests.rs`, fixture
   `vat_form_fixture.rs` (formulaire TDFN synthétique).
 - [ ] **T9 — CSV** (AC-19) : `crates/kesh-report/src/csv.rs` (`rang_du_chiffre` par méthode comprise) et ses tests.
 - [ ] **T10 — Libellés du PDF** (AC-18, AC-26) : `crates/kesh-api/src/routes/vat_periods.rs` (le `match` unique,
@@ -663,6 +677,9 @@ temps a son commit, sa revue et ses gates.
   le code ou dans une chaîne de gabarit TypeScript ; au PDF `format_vat_rate` de 85-4a, jamais `format_rate` de `pdf.rs` (« 8.13 % »,
   gardée pour le PDF du rapport TVA). L'API garde ses chaînes à point (`"7.80"`) ; l'E2E compare les taux rendus par la même
   règle. Mutation M20.
+- **U+00A0 ne s'imprime pas au PDF** (C-5b-22) : il tient le taux d'un seul tenant à la coupe des lignes, puis devient une
+  espace ordinaire à l'impression, dans `ligne` seulement ; ne jamais l'écrire par son échappement Unicode dans
+  `vat_form.rs` (garde cp1252 du code de production). Mutations M21, M22.
 - **G33 (f)** : `VAT_FORM_WARNING_LABELS` doit égaler `CodeAvertissementFormulaire::ALL` dans l'ordre ; si 86-5a1 a
   ajouté les codes et leurs entrées (D-1), ne pas les dupliquer ; sinon, les ajouter ici dans l'ordre exact de `ALL`.
   Une entrée par ligne, sans commentaire dans le bloc.
@@ -729,7 +746,8 @@ l'interdit). Ce n'est pas un argument sur les modules. Deux contreparties :
 | M18 | le détail d'une acquisition d'une méthode simple en mode `split` | Vitest `VatFormBoxDetail` |
 | M19 | `computedTotals` rendu pour une concordance effective, ou non rendu pour une TDFN | Vitest `VatConcordanceSection` |
 | M20 | un taux rendu à point en `fr-CH` (« 6.20 % » par `formatReportAmount`, ou « 8.13 % » par `format_rate` au PDF), `format_rate` gardé à une cellule du PDF du formulaire, ou un « % » écrit dans le code ou dans un catalogue de cette story (espace non insécable en `fr-CH`) | Vitest `VatFormFigures`, `VatReturnDelta`, `VatReturnFileDialog` ; Rust `pdf/vat_form/tests.rs` |
-| M21 | `couper_en_lignes` qui coupe à l'espace insécable (le « % » d'un taux de `fr-CH` isolé en tête de ligne, ou son insécable devenu espace ordinaire au texte imprimé) | Rust `pdf/vat_form/tests.rs` (en-tête de la part non déductible, test de `couper_en_lignes`) |
+| M21 | `couper_en_lignes` qui coupe à l'espace insécable (le « % » d'un taux de `fr-CH` isolé en tête de ligne) | Rust `pdf/vat_form/tests.rs` (en-tête de la part non déductible, test de `couper_en_lignes`) |
+| M22 | `imprimable` retirée de `ligne` (de la ligne coupée ou du montant à droite) : U+00A0 écrit tel quel, retiré à l'impression (« 8,1% ») | Rust `pdf/vat_form/tests.rs` (en-tête de la part non déductible et cellule de taux à droite en `fr-CH`, « 8,1 % ») |
 
 ### Inventaire des sites non résolus (classe : « une surface qui lit les lignes par taux sans lire les lignes par activité »)
 
@@ -891,7 +909,7 @@ d'avertissement neufs (`vat-form-warning-<suffixe>`) sont à 86-5a1 (AC-29, ex-A
 | **D-6** | Epic 84 | Composants de 84-3b, 84-4b, 84-5 tels que sur la branche (cités ci-dessus) ; 84-6b (`VatReturnDocumentsPanel`) indépendant de la méthode : rien n'est attendu de lui au-delà de sa présence éventuelle (AC-13). |
 | **D-7** | Epic 85 (85-4a, 85-4b) | Le formulaire lit le grand livre ; les documents en TDFN (86-4a) produisent des lignes que l'écran montre comme toute ligne codée. **Le formateur de taux unique** (C-0-24, AC-26) : à l'écran `formatVatRate(d, locale)` adapté et déplacé dans `features/vat-codes/vat-code-select.ts` par 85-4b (AC-18, C-4b-12, Q-4b-2 : « 8,1 % » à espace insécable en `fr-CH`, « 8.1% » ailleurs, `null` ou vide → `""`) ; au serveur `kesh_core::accounting::vat_lines::format_vat_rate(&Decimal, LangueTaux)` et l'enum `LangueTaux` posés par 85-4a (AC-6, C-4a-23, Q-4a-p7-1), avec la conversion `Locale` → `LangueTaux` qu'emploient ses appelants. Absents de la branche au développement : signalé à l'orchestrateur à T0, aucun formateur de remplacement. |
 | **D-8** | Epic « Comptabiliser et payer » (ex-86-7) | Rien : la concordance des comptes de TVA en TDFN s'affiche telle que 86-5a1 la sert, avec l'impôt calculé (AC-25) ; le manuel en dit la limite (AC-22). |
-| **D-9** | 86-3 | `GET /api/v1/vat-activities/shares?year=` (réponse : `year`, `method`, `provisional`, `thresholdPct`, `periodsBeforeLapse`, `total`, `activities[]` avec `activityId`, `activityNumber`, `label`, `active`, `turnover`, `sharePct`, `netRate` (objet `{ rate, method, ownRate }` ou `null`), et, **à la racine**, `warnings[]` `{ code, activityId, lapsedFrom? }`) ; client `getVatActivityShares(year)` exporté de `vat-activities.api.ts` (fichier de 86-2, aucun second client) ; texte d'un avertissement annuel par la fonction pure exportée **`vatActivityWarningText(w, activite, reponse, locale)`** de `vat-activities-labels.ts` (AC-12 de 86-3, reprise de 86-5b P1 : table `VAT_ACTIVITIES_WARNING_LABELS`, seuil et périodes lus de la réponse, taux par `tauxCourt`). Le bloc des parts (AC-9 (b)) l'appelle, sans second libellé ; sa signature se relit à T0. |
+| **D-9** | 86-3 | `GET /api/v1/vat-activities/shares?year=` (réponse : `year`, `method`, `provisional`, `thresholdPct`, `periodsBeforeLapse`, `total`, `activities[]` avec `activityId`, `activityNumber`, `label`, `active`, `turnover`, `sharePct`, `netRate` (objet `{ rate, method, ownRate }` ou `null`), et, **à la racine**, `warnings[]` `{ code, activityId, lapsedFrom? }`) ; client `getVatActivityShares(year)` exporté de `vat-activities.api.ts` (fichier de 86-2, aucun second client) ; texte d'un avertissement annuel par la fonction pure exportée **`vatActivityWarningText(w, activite, reponse, locale)`** de `vat-activities-labels.ts` (AC-12 de 86-3, reprise de 86-5b P1 : table `VAT_ACTIVITIES_WARNING_LABELS`, seuil et périodes lus de la réponse, taux par `formatVatRate`, C-0-24). Le bloc des parts (AC-9 (b)) l'appelle, sans second libellé ; sa signature se relit à T0. |
 
 ## Choix autonomes et questions produit
 
@@ -1000,7 +1018,20 @@ d'avertissement neufs (`vat-form-warning-<suffixe>`) sont à 86-5a1 (AC-29, ex-A
   `char::is_whitespace` sauf U+00A0), `taux_colle` est retirée. Alternatives : garder `taux_colle` en retirant aussi l'insécable
   (le taux imprimé perd son espace en `fr-CH`, contre la décision du mainteneur) ; écartée. Effet de bord : un libellé de
   catalogue qui contient un U+00A0 ne se coupe plus à cet endroit (largeur mesurée comme tout mot, coupe dans le mot en dernier
-  recours). Réversible (une ligne et son test).
+  recours). Réversible (une ligne et son test). *Amendé à la validation P6* : l'insécable ne survit pas à l'impression
+  (C-5b-22) ; ce choix ne règle que la coupe. Aucun libellé de catalogue du formulaire ne porte U+00A0 (le test de
+  `vat_periods.rs:712` refuse tout caractère hors cp1252) : l'effet de bord ne touche que le texte libre (motif d'une
+  correction).
+- **C-5b-22 — L'espace insécable s'imprime comme une espace ordinaire, au seul point d'impression** (validation P6 ; AC-26,
+  AC-17) : la police intégrée du PDF (Helvetica, WinAnsi, par `printpdf` 0.7 et `lopdf` 0.31) ne peut pas écrire U+00A0 —
+  `string_to_bytes` le retire, `largeur_mm` le compte zéro —, si bien que le « 8,1 % » du formateur de 85-4a s'imprimerait
+  « 8,1% ». Option retenue : `couper_en_lignes` garde U+00A0 comme lien (C-5b-21) et mesure la forme imprimée ; `ligne`
+  (seul point d'impression des cellules de taux du formulaire) remplace U+00A0 par une espace ordinaire dans chaque ligne
+  coupée et chaque montant à droite, par une aide `imprimable` ; caractère écrit `0xA0_u8 as char` (garde cp1252 du code de
+  production). Alternatives : laisser U+00A0 (taux imprimé sans espace, contre C-0-21) ; une seconde forme du formateur de
+  85-4a pour le PDF (contre C-0-24) ; incorporer une police qui porte U+00A0 (tous les PDF, hors du périmètre) ; écartées. Le
+  texte extrait porte une espace ordinaire, visuellement identique ; la non-coupure est tenue par la mise en page, non par
+  le caractère. Réversible (une aide et ses deux appels).
 
 ## Notes de version (à assembler à la release)
 
@@ -1168,3 +1199,22 @@ d'avertissement neufs (`vat-form-warning-<suffixe>`) sont à 86-5a1 (AC-29, ex-A
   `decimal_separator`, `tauxCourt`, `25 clés`, `100 entrées`, `C-5b-20`. **Signal de splitting** : défaut recyclé (M1 naît de
   la remédiation de la P4) — déclaré ; C-0-18 : aucune story ne sort, deux temps stricts, chacun avec sa revue de code
   complète. Statut laissé `drafted` (un MEDIUM a été rendu, une passe de plus s'impose).
+- 2026-12-10 — **Validation P6 (ciblée sur la P5)** — passe ciblée, contexte frais, une lentille : la remédiation de la
+  P5 (`9bd25c43c`) et les reprises croisées jusqu'à « Depuis 86-5b P5 ». Décompte avant remédiation : **0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 4 LOW**. MEDIUM : (M1, **recyclage** : vient de la remédiation M1 de la P5, C-5b-21, sur la prescription
+  PDF de la P4) C-5b-21, AC-26 et M21 promettaient que « 8,1 % » garde son espace insécable au texte imprimé ; or la police
+  intégrée du PDF ne peut pas écrire U+00A0 (`pdf.rs:54-56`, `est_cp1252` ; table WinAnsi de `lopdf` 0.31 : 0xA0 nommé
+  `space`, `string_to_bytes` retire le caractère ; `kesh-qrbill/src/largeurs.rs:505`) : le taux se serait imprimé « 8,1% »
+  et le test prescrit n'aurait pas pu passer → C-5b-22 neuf (`imprimable` dans `ligne`, seul point d'impression,
+  U+00A0 → espace ordinaire après la coupe ; `couper_en_lignes` mesure la forme imprimée), AC-17, AC-26 (texte, tests),
+  T8, Pièges, mutation M22, C-5b-21 amendé. LOW remédiés : (L1) le filtre « sauf U+00A0 » écrit `'\u{a0}'` aurait fait
+  rougir la garde `le_code_de_production_de_pdf_ne_contient_que_du_cp1252`, qui lit `pdf/vat_form.rs` et refuse tout
+  échappement `\u{…}` → `0xA0_u8 as char` prescrit ; (L2) l'assertion `CODEINC — TAUXINCONNU — PARTCODE: 50.00%`
+  (`tests.rs:547`) change aussi et n'était pas nommée ; (L3) D-9 disait encore « taux par `tauxCourt` » (C-0-24) ;
+  (L4) l'effet de bord de C-5b-21 sur les libellés de catalogue est sans objet (`vat_periods.rs:712` refuse U+00A0). Relu
+  et juste au code : `vat_form.rs:155` (`couper_en_lignes`), `:159` (`split_whitespace`), `:200`-`:221` (`ligne`,
+  `write_inline`, `write_right`), `:252`, `:433`, `:435`, `:662` (`taux_colle`), `:693`, `:700` ; `tests.rs:536`, `:547` ;
+  `kesh-qrbill/src/texte.rs:184` (`texte_imprime` rend U+00A0 en espace). Symptômes grepés par la valeur : `u{a0}`,
+  `insécable au`, `police du PDF`, `8,1%`, `50.00%`, `tauxCourt`, `C-5b-22`, `M22`. **Signal de splitting** : défaut
+  recyclé (M1 naît de la remédiation de la P5) — déclaré ; C-0-18 : aucune story ne sort, deux temps stricts, chacun avec
+  sa revue de code complète. Statut laissé `drafted` (un MEDIUM a été rendu, une passe de plus s'impose).
