@@ -1,6 +1,6 @@
 # Story 85-1 : Avoir et solde — la TVA revient sur le compte de la vente
 
-Status: ready-for-dev
+Status: drafted
 
 Epic 85 « Les documents codés » (TVA-5, story 5.1 de la conception). Issues : **closes #525**, **closes #1198** (P2,
 conformité légale ; sorties de la story 53-2 vers les epics TVA, décision du mainteneur du 2026-12-04). Aucune
@@ -63,23 +63,30 @@ le réglage *TVA due* a changé entre la facture et la correction**.
    rounding_amount)` (nom définitif au développement, à côté de `sale_receivable_account` et `sale_rounding_account`,
    mêmes conventions : portée par `je.company_id`, aucun verrou, lecture dans l'ordre de `jel.id`) rend les lignes de
    TVA de l'écriture de vente, chacune `SaleVatLine { account_id, amount, rate_percent: Option<Decimal>,
-   vat_code_id: Option<i64>, vat_group: Option<i16> }` (`amount` = le crédit de la ligne).
+   vat_code_id: Option<i64>, vat_group: Option<i16>, vat_role: Option<VatLineRole> }` (`amount` = le crédit de la
+   ligne ; `vat_role` = le rôle porté par la ligne en forme codée, `None` en forme positionnelle — C-1-10).
    - `expected` : la TVA attendue **par taux, montants strictement positifs seulement**, par la fonction partagée du
      C-1-8 (`BTreeMap<Decimal, Decimal>` : taux → TVA, itération croissante) ; **`rounding_amount`** : l'arrondi figé
      de la facture (`invoices.rounding_amount`). Sans lui, le lecteur ne saurait pas si la dernière ligne est
      l'arrondi — et lirait l'arrondi comme une ligne de TVA sur toute facture arrondie, c'est-à-dire presque toutes
      (arrondi à 5 centimes actif par défaut).
    - Facture sans TVA (`expected` vide) : liste vide, **aucune lecture**.
-   - **Forme codée** : si l'écriture porte des lignes `vat_role = 'tax'` **dont la somme au crédit égale la somme de
-     `expected`** (aucune au débit), ce sont ces lignes, telles quelles, avec `vat_code_id` et `vat_group`, et
-     `rate_percent = None` (une ligne par code : pas de taux à lire). La comparaison est une **somme**, non un taux par
+   - **Rôles lus : une liste, non un littéral** (C-1-10) : la forme codée se reconnaît aux lignes dont le rôle
+     appartient à **une seule constante** du module (`SALE_VAT_LINE_ROLES: [VatLineRole; 1] = [VatLineRole::Tax]`,
+     `VatLineRole` de `kesh-core/src/accounting/vat_lines.rs:46`), passée à la requête comme liste de valeurs
+     (`as_str()`), jamais écrite `'tax'` dans la requête ni dans un `if`. L'Epic 87 (87-1a) y ajoute `TaxDeferred` en
+     une ligne ; le lecteur rend alors le rôle de chaque ligne (`vat_role`), sans autre changement ici.
+   - **Forme codée** : si l'écriture porte des lignes dont le rôle est l'un des **rôles lus** (aujourd'hui `tax`)
+     **dont la somme au crédit égale la somme de
+     `expected`** (aucune au débit), ce sont ces lignes, telles quelles, avec `vat_code_id`, `vat_group` et
+     `vat_role`, et `rate_percent = None` (une ligne par code : pas de taux à lire). La comparaison est une **somme**, non un taux par
      ligne : tant que 85-5 n'a pas ventilé par code, ce que la forme codée peut garantir, c'est le total.
-   - **Forme positionnelle** (toute écriture non codée, et toute écriture dont les lignes `tax` ne passent pas le test
+   - **Forme positionnelle** (toute écriture non codée, et toute écriture dont les lignes de rôle lu ne passent pas le test
      précédent — recodage partiel) : soit `n` le nombre de lignes, `r = 1` si `rounding_amount ≠ 0` sinon `0`, `K` le
      nombre d'entrées de `expected` ; il faut `n ≥ 2 + K + r` (créance, au moins une ligne de produit, la TVA, l'arrondi
      éventuel) ; les `K` lignes qui précèdent l'arrondi éventuel (indices `n−r−K` à `n−r−1`) doivent avoir chacune
      `debit = 0` et `credit` égal au montant de l'entrée correspondante de `expected`, dans l'ordre des taux
-     croissants ; elles reçoivent `rate_percent = Some(taux)`. Même doctrine que `sale_rounding_account` : un lecteur
+     croissants ; elles reçoivent `rate_percent = Some(taux)` et `vat_role = None`. Même doctrine que `sale_rounding_account` : un lecteur
      positionnel **recoupe** ce qu'il lit.
 2. **AC-2** — Refus : si ni la forme codée ni la forme positionnelle ne se retrouvent (nombre de lignes, montants,
    sens), l'appelant rend **`409 SALE_VAT_NOT_FOUND`** (`DbError::SaleVatNotFound`, `details: { saleEntryId,
@@ -110,6 +117,17 @@ le réglage *TVA due* a changé entre la facture et la correction**.
    `expected` est établi dès (3 bis). Aucun verrou neuf, aucun rang changé : l'ordre des locks du doc-comment
    (`:366-379`) ne bouge que par la ligne « comptes de TVA lus sur la vente ». Un compte lu absent du résultat du verrou
    reste `DbError::Invariant` (`:610-616`, comme aujourd'hui).
+   - **Point d'accroche de 87-1a (C-1-11, interface seulement)** : l'avoir dont le mode (convenu ou reçu) change entre
+     la vente et l'avoir écrit la TVA sur un compte que 87-1a choisit (compte des réglages, compte différé) et appelle
+     `DesignatedAccountsSnapshot::check_written` (`company_invoice_settings.rs:1314`) **sur le seul rôle `VatPayable`**
+     (C-1a-15 de 87-1a). 85-1 **n'écrit pas** cette règle (ni lecture du réglage *TVA due*, ni `check_written`, ni
+     bras de refus neuf) ; elle écrit la **jointure** pour que 87-1a n'ait ni signature ni ordre à changer :
+     (i) `create_credit_note` tient, après (3 bis), **une seule liste** `Vec<SaleVatLine>` d'où se tirent à la fois les
+     comptes du verrou de (3 ter) et les lignes que reçoit le générateur ; (ii) entre (3 bis) et (3 ter) rien ne
+     verrouille ni n'écrit (le refus de configuration de 87-1a s'y rend « avant le verrou partagé ») ; (iii) le
+     générateur écrit **le compte que porte chaque ligne reçue**, sans le relire ni le comparer à la vente ;
+     (iv) la liste des comptes archivés nommés (`CreditNoteAccountsArchived`, `:619-633`) se bâtit sur l'ensemble des
+     comptes du verrou issus de cette liste, non sur un identifiant de réglage.
 5. **AC-5** — Doc-comments mis à jour, **tous** : `credit_notes.rs` en-tête de module (`:14`, « TVA due » parmi les
    comptes archivés), `:350-362` et `:510-517` (plus aucun « angle mort tracé » ; la liste des comptes relus sur la
    vente comprend la TVA) ; `company_invoice_settings.rs:1194-1204` (l'avoir « relit la TVA due dans les réglages
@@ -228,7 +246,8 @@ le réglage *TVA due* a changé entre la facture et la correction**.
 - [ ] T2 — Fonction partagée de la TVA attendue (C-1-8), `sale_vat_lines` et `SaleVatLine`, refus typé
       (`DbError::SaleVatNotFound`, `error_code()` exhaustif, bras du mappeur `kesh-api/src/errors.rs`, clés des
       quatre locales).
-- [ ] T3 — Avoir : lecture en (3 bis), verrou partagé, générateur, doc-comments (AC-5).
+- [ ] T3 — Avoir : lecture en (3 bis), verrou partagé, générateur, doc-comments (AC-5) ; la jointure de l'AC-4
+      (liste unique `Vec<SaleVatLine>`, comptes du verrou et des archivés tirés d'elle).
 - [ ] T4 — Solde : lecture, comptes par part, verrou, gardes ; suppression de `vat_payable_account_for_write` et de
       ses tests ; réécriture des tests qui changent d'attente (§ *Tests qui changent d'attente*).
 - [ ] T5 — `docs/api-external.md`, manuels FR (utilisateur et administration, AC-10), inventaire des règles du
@@ -258,6 +277,16 @@ Dans `crates/kesh-db` (`#[sqlx::test]`, squash) et `crates/kesh-api/tests/` (E2E
 - `avoir_vente_codee_sans_attribut` — fixture : écriture de vente avec lignes `tax` codées, **construite à la main**
   jusqu'à 85-4a : l'avoir s'émet, contre-passe chaque ligne `tax` sur son compte, **sans attribut `vat`** (aucun
   `TAX_LINE_WITHOUT_BASE`) ; `rate_percent = None`.
+- `lecteur_rend_le_role_de_chaque_ligne` — forme codée : `vat_role = Some(Tax)` sur chaque ligne ; forme positionnelle :
+  `None` (garde de C-1-10 : le rôle est rendu, pas supposé).
+- `lecteur_roles_lus_par_une_seule_constante` — test de source : `invoice_settlements.rs` ne contient le littéral
+  `'tax'` ni dans la requête de `sale_vat_lines` ni dans une comparaison (la requête reçoit `SALE_VAT_LINE_ROLES`) ;
+  pendant : `sale_vat_lines` appelle une fonction interne qui prend les rôles en paramètre (la constante en est l'unique source) ; appelée avec `[Tax, TaxDeferred]` par le test, une vente à ligne `tax_deferred`
+  construite à la main se lit en forme codée, `vat_role = Some(TaxDeferred)`.
+- `generateur_avoir_ecrit_le_compte_de_chaque_ligne_recue` (unitaire, `credit_notes.rs`) — des `SaleVatLine` à comptes
+  quelconques : l'écriture porte exactement ces comptes, dans l'ordre reçu (jointure de l'AC-4, iii).
+- `avoir_verrou_et_archives_tires_des_lignes_lues` — le réglage *TVA due* pointe un compte B archivé, la vente est sur
+  A actif : l'avoir passe ; A archivé et B actif : `ACCOUNT_ARCHIVED` nomme A (jointure de l'AC-4, i et iv).
 - `solde_escompte_tva_sur_le_compte_de_la_vente` et `solde_perte_…` — même scénario de changement de réglage.
 - `solde_deux_taux_chaque_part_sur_le_compte_de_son_taux` — deux taux dont les lignes de TVA de la vente sont, par
   retouche SQL du montage, sur deux comptes différents : chaque part va au compte de **son** taux (garde de l'ordre
@@ -271,7 +300,10 @@ Dans `crates/kesh-db` (`#[sqlx::test]`, squash) et `crates/kesh-api/tests/` (E2E
 **Mutations prescrites** : (M1) remettre la lecture du réglage pour l'avoir → le premier test rougit ; (M2) retirer
 le recoupement des montants du lecteur → `avoir_ecriture_de_vente_retouchee_refuse` rougit ; (M3) idem pour le solde ;
 (M4) retirer `rounding_amount` du lecteur → `avoir_facture_arrondie_positive_et_negative` rougit ; (M5) apparier les
-parts du solde aux lignes par position → `solde_deux_taux_chaque_part_sur_le_compte_de_son_taux` rougit.
+parts du solde aux lignes par position → `solde_deux_taux_chaque_part_sur_le_compte_de_son_taux` rougit ; (M6) écrire
+`'tax'` en dur dans la requête du lecteur → `lecteur_roles_lus_par_une_seule_constante` rougit ; (M7) bâtir la liste
+des comptes archivés de l'avoir sur `settings.default_vat_payable_account_id` → `avoir_verrou_et_archives_tires_des_lignes_lues`
+rougit.
 
 ### Tests qui changent d'attente (à réécrire, non à supprimer en silence)
 
@@ -315,9 +347,11 @@ parts du solde aux lignes par position → `solde_deux_taux_chaque_part_sur_le_c
   (`line_vat_amount` par ligne, sommée par taux, C-1-8) ; après 85-3, par le pied (`per_line` ou `per_rate` selon la
   facture) — la fonction partagée du C-1-8 est alors le seul site à changer. Le lecteur prend `expected` en
   paramètre pour ne pas dépendre de l'ordre de développement.
-- La forme codée ne reconnaît que `vat_role = 'tax'` : les ventes des années en contre-prestations reçues
-  (`tax_deferred`, Epic 87) et en TDFN (Epic 86) gardent l'écriture actuelle à cette release (fichier d'epic, l. 128) ;
-  l'epic qui les code étend le lecteur.
+- La forme codée ne reconnaît que les rôles de `SALE_VAT_LINE_ROLES` (aujourd'hui `tax`, AC-1, C-1-10) : les ventes
+  des années en contre-prestations reçues (`tax_deferred`, Epic 87) et en TDFN (Epic 86) gardent l'écriture actuelle
+  tant que leurs epics ne les codent pas (fichier d'epic, § « Hors de l'epic » et C-0-4) ; 87-1a étend la constante
+  au rôle `tax_deferred` (une ligne) et lit sur la vente le rôle de chaque ligne ; l'avoir à mode changé s'accroche
+  au point décrit à l'AC-4 (C-1-11).
 - Gels (Epics 88, 84) : l'avoir et le solde écrivent par `journal_entries::create_in_tx` ; inchangé. Leurs lignes de
   TVA, sans attribut `vat` (C-1-7), ne sont pas des lignes codées pour le gel `VAT_PERIOD_FILED` (qui ne vise que
   des lignes codées) : ce que ces écritures doivent aux décomptes déposés est le sujet de 85-5.
@@ -400,6 +434,16 @@ parts du solde aux lignes par position → `solde_deux_taux_chaque_part_sur_le_c
   escompte à part de TVA nulle, sur une écriture de vente retouchée — un refus neuf là où aucune TVA ne s'écrit.
   Même condition que la lecture de l'accesseur aujourd'hui. Alternative : lire dès que la nature corrige la TVA.
   Réversible.
+- **C-1-10** — (point 2 de 87-1a, intégré à la validation P4) **Les rôles que le lecteur reconnaît sont une liste**
+  (`SALE_VAT_LINE_ROLES`), et la ligne rendue porte son `vat_role`. Motif : 87-1a étend le lecteur au rôle
+  `tax_deferred` ; avec un littéral `'tax'` répété, un site oublié lirait une vente reçue comme positionnelle et
+  refuserait à tort `SALE_VAT_NOT_FOUND`. Aucun effet à cette release (la liste n'a qu'un rôle). Alternative écartée :
+  laisser 87-1a réécrire la requête — le coût d'oubli tombe sur un refus muet. Réversible.
+- **C-1-11** — (point 8 de 87-1a, intégré à la validation P4) **Interface sans règle** : 85-1 pose la jointure de
+  l'AC-4 (liste unique de lignes, verrou et archivés tirés d'elle, générateur qui écrit le compte reçu) et **laisse à
+  87-1a** l'avoir à mode changé, son `check_written` sur le seul rôle `VatPayable` et son refus de configuration
+  (C-1a-15). Motif : une vente en rôles différés n'existe qu'à partir de 87-1a ; écrire la règle ici serait écrire du
+  code que nul test de 85-1 n'atteint. Alternative écartée : lire le réglage dès 85-1 « au cas où » (contredit AC-4).
 - **Q-1-1** — Faut-il proposer une écriture corrective quand la TVA de la vente est introuvable ? Tranché : non,
   le refus le dit et renvoie à l'écriture manuelle (aucun appariement automatique qui crée).
 
@@ -448,3 +492,9 @@ parts du solde aux lignes par position → `solde_deux_taux_chaque_part_sur_le_c
   fiches 85-3 et 85-5 non relues (hors périmètre de la P2) ; captures et tests listés « à vérifier » non ouverts un à
   un ; `api-external.md` :1001, `details.role` non vérifié à la ligne. Statut `ready-for-dev` (aucun finding au-dessus
   de LOW).
+- 2026-12-10 — Validation P4 (intégration de la reprise) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW avant remédiation
+  (passe d'intégration, modèle B). Points intégrés : lecteur extensible au rôle `tax_deferred` (AC-1, Dépendances,
+  C-1-10, `SaleVatLine.vat_role`, tests, M6) ; interface de l'avoir à mode changé sans la règle (AC-4, T3, C-1-11,
+  tests, M7). LOW remédiés : la référence « fichier d'epic, l. 128 » ne désignait plus la phrase visée (le fichier
+  a bougé) — citée par son intitulé ; la jointure de l'avoir (liste unique pour verrou, archivés et générateur) n'était
+  qu'implicite, donc non testable — écrite et testée. Rapport hors dépôt. Statut `drafted` (une passe ciblée suivra).
