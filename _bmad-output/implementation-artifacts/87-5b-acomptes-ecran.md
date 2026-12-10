@@ -69,12 +69,29 @@ Sur la branche `epic/tva-4b-comptabiliser` (fiches, lecture seule ; code à reco
   contrôle ISO 11649 côté client ; C-5-6 : montant positif et sens) ; ligne 387 : « Les acomptes (`vat_instalments`)
   et le « reste à payer » du décompte annuel : Epic 87 (87-5b) » ; ligne 511 : l'Epic 87 « branche les acomptes et le
   « reste à payer » (87-5b) **ailleurs que dans ces panneaux** » ; aide E2E `settleVatReturnViaApi` (D-4 de tva4b-6).
+- **tva4b-5**, suite : `formatRfReference(rf)` (groupes de quatre, pure) et `vatReturnPaymentStatusLabel` dans
+  `vat-returns-labels.ts` (sa T3) ; aucun repère HTML propre : ses panneaux se montent après `<!-- 84-6b : pièces -->`
+  de `VatFilingPanel.svelte`, dans `VatAnnualReconciliation.svelte` et dans la vue d'une version passée de
+  `VatFilingSection.svelte` (`:309`, `VatReturnFiledView vatReturn={version}`, `version: VatReturnDetail`) (C-5-2) ;
+  manuel : « Payer le décompte » (`sec:decompte-tva-payer`), la comptabilisation étant `sec:decompte-tva-comptabiliser`
+  (tva4b-1).
 - **tva4b-6** (`tva4b-6-rapprochement-ecriture-ecran.md`) : la candidate `vat_liability` affichée dans
-  `ReconciliationProposals.svelte` (libellé du décompte visé, référence, montant, écart, `referenceMatched`), son
-  corps d'acceptation, les codes neufs de `failed[]` libellés, la confirmation d'annulation du genre `vat_liability`,
-  un libellé de décompte `vatReturnRefLabel` ; limite écrite : « la cible « acompte » de `vat_liability` s'affichera
-  par une branche de plus dans `ReconciliationProposals.svelte` et `vatReturnRefLabel` ne la couvre pas — à faire par
-  l'Epic 87 (87-5b) ».
+  `ReconciliationProposals.svelte` (AC-1 : « Paiement du décompte TVA {période} », lien `/vat?returnId=`,
+  `data-vat-return-id` ; AC-2 : écart ; AC-3 : corps d'acceptation ; AC-4 : bilan d'`accepted[]` ; AC-5 : codes de
+  `failed[]` libellés ; AC-6 : phrase d'annulation et toast) ; **`VatReturnRef` et `vatReturnRefLabel(ref)`**
+  (`vat-returns-labels.ts`, AC-14, C-6-2), employés par la candidate, le bilan, l'annulation **et** par deux sites qui
+  ne visent jamais qu'un décompte (bandeau de la fiche d'écriture `vatSettlement`, AC-9 ; écart de concordance
+  `settledVatReturn`, AC-13) ; limite écrite : « la cible « acompte » de `vat_liability` s'affichera par une branche de
+  plus dans `ReconciliationProposals.svelte` et `vatReturnRefLabel` ne la couvre pas — à faire par l'Epic 87
+  (87-5b) ».
+- **tva4b-4** (forme du serveur, que tva4b-6 suit — reprise croisée de TVA-4b) : candidate `vatLiability: { target:
+  { kind, id }, direction, rfReference, amountDue, amountGap, referenceMatched, vatReturn }` (AC-5), corps
+  `{ type: "vat_liability", bankTransactionId, target: { kind, id } }` (AC-7), `accepted[].vatLiability: { target,
+  direction, amountGap, referenceMatched }` (AC-9), vue et réponse d'annulation `vatLiability: { target, direction,
+  vatReturn }` (AC-15), codes communs à toute cible : `VAT_LIABILITY_NO_LONGER_MATCHES` (`details: { target,
+  rfReference, amountDue }`), `VAT_SETTLEMENT_ACCOUNT_MISSING`, `RECONCILIATION_TRANSACTION_NOT_DEBIT`, refus de
+  l'exercice et du mappage partagé (AC-8). 87-5a ajoute, **frère** de `vatReturn` dans `vatLiability`,
+  `vatInstalment: { year, sequence, dueDate }` (`vatReturn: null` pour un acompte).
 
 ### Ce qui manque
 
@@ -95,22 +112,27 @@ l'échéancier (AC-10), depuis le panneau du reste à payer (AC-8) et par l'adre
 et leurs tests.
 
 **AC-2 — L'année et son contexte.** L'année dans l'adresse (`?year=`, entrée d'historique poussée au choix ; sans
-`year`, l'année courante servie par la réponse de `GET /vat-calendar` ou, à défaut, `today` de la liste) ; sélecteur
-des années réglées (`getVatSettings`) et de l'année courante. Sous le titre : le réglage (méthode, périodicité) et,
-pour une année non annuelle, l'avis d'information « Les acomptes ne concernent que le décompte annuel (art. 86a LTVA) ;
+`year`, l'année de `todayInZurich()` (`lib/shared/utils/local-date.ts:37`), qui ne sert qu'à choisir l'année à lire —
+aucun statut ni aucune date n'en dérive, C-5b-8 : `GET /vat-instalments` et `GET /vat-calendar` exigent tous deux
+`year`, et la liste ne sert pas `today`) ; sélecteur des années réglées (`getVatSettings`) et de l'année courante.
+Sous le titre : le réglage servi (`setting` : méthode, périodicité ; `null` → « Année sans réglage TVA ») et,
+pour une année non annuelle ou sans réglage, l'avis d'information « Les acomptes ne concernent que le décompte annuel (art. 86a LTVA) ;
 vous pouvez tout de même saisir un acompte facturé par l'AFC. » (la saisie reste offerte, C-5a-1). `?highlight=<id>`
 met en évidence une ligne (lien de l'échéancier).
 
 **AC-3 — La liste.** Tableau `data-testid="vat-instalments-table"`, une ligne par acompte
 (`data-testid="vat-instalment-row"`, `data-sequence`, `data-status`) : n°, échéance (`formatSwissDate`), montant
-(`formatReportAmount`, « 1'500.00 »), référence RF (groupée par quatre pour la lecture, valeur servie inchangée en
-dessous), note, **statut** (badge à repère visuel **et** texte : « Attendu », « Ouvert », « En retard », « Payé ») ;
+(`formatReportAmount`, « 1'500.00 »), référence RF (`formatRfReference` de tva4b-5, réemployée, valeur servie
+entière en `data-value`), note, **statut** servi (badge à repère visuel **et** texte, libellés de 87-4 réemployés,
+C-5b-5 : « Ouvert », « En retard », « Payé » ; toute autre valeur rendue brute) ;
 pour « En retard », la phrase « Un intérêt moratoire court depuis le JJ.MM.AAAA (art. 87 LTVA) ; Kesh ne le calcule
-pas, l'AFC le facture. » avec `interestFrom` **servi** (jamais recalculé) ; pour « Payé », le lien « Voir l'écriture de
+pas, l'AFC le facture. » — **la clé de 87-4** (phrase d'intérêt de l'échéancier), réemployée, aucune troisième copie —
+avec `interestFrom` **servi** (jamais recalculé) ; pour « Payé », le lien « Voir l'écriture de
 paiement » (`/journal-entries/{paymentEntryId}`, `data-testid="vat-instalment-payment-entry"`). Les notices d'un
 acompte (`notices[].message`, servies) sous sa ligne, avis d'avertissement. Sous le tableau, les acomptes **attendus**
-non saisis (`expected` dont la séquence n'est pas saisie) en lignes grisées « Échéance légale — non saisi » (aucun
-geste sur elles sauf *Saisir*, qui pré-remplit séquence et échéance, C-5b-3).
+non saisis (`expected` dont la séquence n'est pas saisie) en lignes grisées « Échéance légale — non saisi »
+(`data-status="expected"`, libellé « Attendu » de 87-4 : c'est la catégorie de la ligne, non un statut calculé ;
+aucun geste sur elles sauf *Saisir*, qui pré-remplit séquence et échéance, C-5b-3).
 
 **AC-4 — Le résumé et la révocation.** Encadré `data-testid="vat-instalments-summary"` : total facturé, total payé,
 et, si `summary.annualReturnId` n'est pas `null`, l'impôt du décompte annuel et le **reste à payer** (« 7'500.00 à payer
@@ -120,16 +142,23 @@ de la liste (`notices`, dont `VAT_INSTALMENTS_TOO_LOW`) en avis d'avertissement 
 
 **AC-5 — Saisir, modifier, supprimer** (rôle `canWriteVatReturns`, C-5b-2 ; boutons absents pour un Lecteur).
 - *Saisir un acompte* ouvre `VatInstalmentDialog` : séquence (1 à 3, la première libre proposée), échéance (proposée :
-  la date légale de la séquence pour la méthode, lue dans `expected`), montant (`amountEntryPayload`,
+  la date légale de la séquence pour la méthode, lue dans `expected` ; vide si `expected` ne porte pas la séquence),
+  montant (`amountEntryPayload`,
   `amountEntryProblem` sous le champ ; positif seulement, aucun sens à choisir), référence RF (rognée, envoyée telle
   quelle : aucun contrôle ISO 11649 côté client, le serveur juge et le message `VAT_RF_REFERENCE_INVALID` s'affiche
-  **sous le champ** — patron tva4b-5 C-5-5), note. Envoi `POST`, bouton désactivé pendant l'envoi ; succès : dialogue
-  fermé, toast « Acompte enregistré. », notices de la réponse affichées, relecture ; `409
+  **sous le champ** — patron tva4b-5 C-5-5), note (rognée ; vide → `null` envoyé explicitement). Envoi `POST`, bouton
+  désactivé pendant l'envoi ; succès : dialogue fermé, toast « Acompte enregistré. », relecture — les notices de
+  l'acompte (`notices`, celles de la réponse, resservies par la liste) paraissent **sous sa ligne** (AC-3), une seule
+  source ; `409
   VAT_INSTALMENT_SEQUENCE_TAKEN` : message sous la séquence ; autre erreur : message servi ; issue inconnue
   (`isUnknownOutcome`) : relecture puis phrase « Vérifiez la liste : l'acompte a peut-être été enregistré. ».
 - *Modifier* (ligne non payée) : même dialogue, séquence affichée non modifiable (C-5a-4), corps `{ version, dueDate,
-  amount, rfReference, note }` ; ligne **payée** : seul le champ note est modifiable, les autres en lecture avec la
-  phrase « Acompte payé : montant, échéance et référence ne se modifient plus. » ; `409 OPTIMISTIC_LOCK_CONFLICT` :
+  amount, rfReference, note }` (forme de 87-5a AC-9 : `dueDate` et `amount` requis, `deny_unknown_fields`) ; ligne
+  **payée** : seul le champ note est modifiable, les autres en lecture avec la phrase « Acompte payé : montant,
+  échéance et référence ne se modifient plus. » ; le corps reste **complet** — `dueDate`, `amount` et `rfReference`
+  recopiés **tels que servis** par la liste (chaînes inchangées, jamais relues d'un champ), `note` nouvelle,
+  `version` — car 87-5a refuse en `400` un corps sans `dueDate` ni `amount` et en `409 VAT_INSTALMENT_PAID` un corps
+  qui les change (C-5b-9) ; `409 OPTIMISTIC_LOCK_CONFLICT` :
   relecture et phrase de conflit (patron `PHRASE_CONFLIT` de `VatFilingPanel`) ; `409 VAT_INSTALMENT_PAID` : relecture
   et message servi.
 - *Supprimer* (ligne non payée seulement ; absent sur une ligne payée) : confirmation, `DELETE` avec `{ version }`,
@@ -139,38 +168,61 @@ de la liste (`notices`, dont `VAT_INSTALMENTS_TOO_LOW`) en avis d'avertissement 
 ### B. Le rapprochement — la candidate « acompte »
 
 **AC-6 — La proposition.** Dans `ReconciliationProposals.svelte`, la branche `vat_liability` de tva4b-6 gagne le cas
-`target.kind = "vat_instalment"` : libellé « Acompte TVA 2027 n° 2 — échéance 30.08.2027 » (fonction
-`vatLiabilityTargetLabel(candidate)` qui **généralise** `vatReturnRefLabel` de tva4b-6 aux deux genres de cible par un
-`switch` exhaustif sur `kind`, valeur inconnue rendue brute — un seul lieu, C-5b-4), référence RF (si présente),
-montant, écart (`amountGap`) et `referenceMatched` affichés comme pour un décompte (même composant, aucune copie) ;
-`data-candidate-type="vat_liability"` et `data-target-kind="vat_instalment"`. *Accepter* envoie `{ type:
-"vat_liability", bankTransactionId, target: { kind: "vat_instalment", id } }` (corps de tva4b-6, cible généralisée).
+`vatLiability.target.kind = "vat_instalment"` (référence lue dans `vatLiability.vatInstalment`, frère de
+`vatReturn`) : libellé « Paiement de l'acompte TVA 2027 n° 2 — échéance 30.08.2027 », dont la référence vient de
+**`vatLiabilityTargetLabel(vatLiability)`** (C-5b-4 : `switch` exhaustif sur `target.kind` — `vat_return` →
+`vatReturnRefLabel` de tva4b-6, inchangé ; `vat_instalment` → `vatInstalmentRefLabel` de cette story ; valeur inconnue
+→ `kind` brut et `id`) ; le libellé de la référence est un **lien** vers `/vat/instalments?year=2027&highlight=<id>`
+(au lieu de `/vat?returnId=`) ; référence RF (si présente, `formatRfReference`), montant, écart (`amountGap` ; la
+phrase de tva4b-6 AC-2 dit « du montant confirmé du décompte » : pour un acompte, une variante « … diffère de { $gap }
+du montant de l'acompte ({ $amountDue }) : si vous acceptez, l'écart reste au compte de décompte de la TVA. », choisie
+par le même `switch`) et `referenceMatched` rendus par le **même** code que pour un décompte (aucune copie) ; `data-candidate-type="vat_liability"`,
+`data-target-kind="vat_instalment"`, `data-vat-instalment-id` (et **pas** de `data-vat-return-id`). *Accepter*
+envoie `{ type: "vat_liability", bankTransactionId, target: { kind: "vat_instalment", id } }` (corps de tva4b-4 AC-7,
+que tva4b-6 envoie déjà pour un décompte). Le **bilan** de l'acceptation (tva4b-6 AC-4) dit, pour un élément
+d'`accepted[]` dont `vatLiability.target.kind = "vat_instalment"`, « Acompte TVA 2027 n° 2 : paiement rapproché. »
+(référence relue de la candidate affichée, `accepted[]` ne portant que `target`), avec l'écart s'il y en a un.
 
 **AC-7 — Refus et annulation.** `failed-proposal-label.ts` : libellés de `VAT_INSTALMENT_NOT_FOUND` (« L'acompte de
-TVA n'existe plus. ») et `VAT_INSTALMENT_PAID` (« Cet acompte de TVA est déjà payé. ») ; l'inventaire en tête du fichier
-et le compte des codes du test **recomptés**. `CancelReconciliationDialog.svelte`, genre `vat_liability` : la phrase
-de tva4b-6 dit, pour une cible acompte, « L'annulation contre-passe l'écriture de paiement et remet l'acompte de TVA
-2027 n° 2 à payer. » (libellé par `vatLiabilityTargetLabel`).
+TVA n'existe plus. ») et `VAT_INSTALMENT_PAID` (« Cet acompte de TVA est déjà payé. ») ; les libellés des codes
+**communs** aux deux cibles posés par tva4b-6 (`VAT_LIABILITY_NO_LONGER_MATCHES`, dont `details.target` peut être un
+acompte ; `VAT_SETTLEMENT_ACCOUNT_MISSING` ; refus de sens et d'exercice) relus : aucun ne nomme « décompte » quand
+`details.target.kind = "vat_instalment"` (formulation neutre « la dette de TVA », ou référence par
+`vatLiabilityTargetLabel` quand `details` la porte) ; l'inventaire en tête du fichier — relevé par sa commande,
+`reconciliation_vat.rs` compris — et le compte des codes du test **recomptés**. `CancelReconciliationDialog.svelte`,
+genre `vat_liability` : la phrase de tva4b-6 AC-6, gabarit commun, nomme pour une cible acompte « … le paiement de
+l'acompte TVA 2027 n° 2 sera retiré et l'acompte redeviendra à payer ; la transaction redeviendra à rapprocher. »
+(date et exercice comme pour un décompte ; référence par `vatLiabilityTargetLabel` sur `vatLiability` de la vue) ; le
+toast de succès (`reconciliationCancelDoneMessage`) nomme l'acompte de même.
 
 ### C. Le décompte annuel — le reste à payer
 
 **AC-8 — Le panneau des acomptes.** Un composant `VatInstalmentsSummary.svelte` (dossier `vat-instalments`), monté
-dans `VatFilingPanel.svelte` **après** les panneaux de tva4b-5 (repère `<!-- 87-5b : acomptes -->` posé à côté de celui
-de tva4b-5, sans modifier ces panneaux, conforme à tva4b-5 l. 511 « ailleurs que dans ces panneaux ») et dans la vue
-d'une version passée en lecture seule, **seulement** quand le détail du décompte porte `instalments` non `null`
-(version initiale de la période unique d'une année annuelle, 87-5a AC-10) : nombre d'acomptes, total facturé, total
-payé, **reste à payer** (phrase de `vatReturnPayablePhrase`), notice de révocation servie, lien « Gérer les acomptes »
-vers `/vat/instalments?year=…`. Le panneau *Paiement* de tva4b-5 garde son montant confirmé et son écart : le serveur
-compare désormais au reste à payer (87-5a AC-10), l'écran n'ajoute rien à la comparaison. Aucune donnée ne vient
-d'une seconde lecture : tout est dans le détail du décompte.
+dans `VatFilingPanel.svelte` (branche de la version courante) **après** les panneaux de tva4b-5 — eux-mêmes montés après
+`<!-- 84-6b : pièces -->` ; repère `<!-- 87-5b : acomptes -->` posé juste après eux, sans modifier ces panneaux,
+conforme à tva4b-5 l. 511 « ailleurs que dans ces panneaux » — et dans la vue d'une version passée de
+`VatFilingSection.svelte` (`:309`, après les panneaux que tva4b-5 y monte), en lecture seule, **seulement** quand le
+détail du décompte porte `instalments` non `null` (version initiale de la période unique d'une année annuelle, y
+compris l'initiale remplacée — `superseded` —, 87-5a AC-10) : nombre d'acomptes, **impôt du décompte**
+(`instalments.annualTax`, servi — attendu de 87-5a, D-5a (c)), total facturé, total payé, **reste à payer** (phrase de
+`vatReturnPayablePhrase`), notice de révocation servie, lien « Gérer les acomptes » vers `/vat/instalments?year=…`
+(`year` du détail), et la phrase « Le montant calculé du panneau *Paiement* est ce reste à payer : les acomptes payés
+en sont déduits. » — car 87-5a fait de `computedAmountDue` le reste à payer pour ce décompte (87-5a AC-10, T-26), que
+le panneau de tva4b-5 affiche comme « montant calculé par Kesh ». Le panneau *Paiement* garde son montant confirmé et
+son écart : le serveur compare au reste à payer, l'écran n'ajoute rien à la comparaison. Aucune donnée ne vient d'une
+seconde lecture : tout est dans le détail du décompte.
 
-**AC-9 — Les types.** `VatReturnDetail` (`vat-returns.types.ts`) gagne `instalments: VatReturnInstalments | null`
-(`invoicedTotal`, `paidTotal`, `remainingToPay`, `count`, `notices`) ; fixtures de `vat-returns.test-helper.ts`
+**AC-9 — Les types.** `VatReturnDetail` (`vat-returns.types.ts`) gagne `instalments?: VatReturnInstalments | null`
+(`invoicedTotal`, `paidTotal`, `remainingToPay`, `count`, `notices`, et `annualTax` attendu de 87-5a — tant qu'il
+n'est pas servi, la ligne « impôt du décompte » est omise, jamais recalculée) ; les candidates et vues du
+rapprochement (`reconciliation.types.ts`) gagnent `vatLiability.vatInstalment: { year, sequence, dueDate } | null` ; fixtures de `vat-returns.test-helper.ts`
 complétées (`instalments: null` par défaut).
 
 ### D. L'échéancier — le lien
 
-**AC-10 — Depuis l'échéancier (87-4).** Dans `VatCalendarScreen.svelte`, section des acomptes : avec `source =
+**AC-10 — Depuis l'échéancier (87-4).** Dans `VatCalendarScreen.svelte`, section des acomptes (affichée dès que
+`instalments` est servi non `null` — y compris hors année annuelle quand un acompte y est saisi, reprise de 87-4 ;
+aucun test de périodicité côté client) : avec `source =
 "legal"`, la phrase des échéances légales gagne le lien « Saisir les acomptes » (`/vat/instalments?year=…`, rôle
 d'écriture ; pour un Lecteur, « Voir les acomptes ») ; avec `source = "recorded"`, chaque ligne mène à
 `/vat/instalments?year=…&highlight=<instalmentId>`. Le test Vitest de 87-4 (T-30) est complété, non réécrit.
@@ -178,23 +230,28 @@ d'écriture ; pour un Lecteur, « Voir les acomptes ») ; avec `source = "record
 ### E. Transverses
 
 **AC-11 — i18n, quatre locales**, bloc `# Story 87-5b` (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`) :
-titre, colonnes, statuts, phrases (intérêt, payé, reste, échéance légale, année non annuelle, issue inconnue,
-conflit), boutons, champs et erreurs du dialogue, libellés de cible au rapprochement, les deux libellés de
-`failed[]`, la phrase d'annulation. Traductions réelles. `sitesTotal` de `frontend/src/lib/shared/i18n-keys.test.ts`
+titre, colonnes, phrases (payé, reste, échéance légale, année non annuelle ou sans réglage, issue inconnue,
+conflit, montant calculé du panneau *Paiement*), boutons, champs et erreurs du dialogue, référence d'acompte
+(`vatInstalmentRefLabel`), libellés de la candidate « acompte » (ligne, écart, bilan), les deux libellés de
+`failed[]`, la phrase d'annulation et le toast. **Aucune** clé de statut d'acompte, de phrase d'intérêt ni de
+groupement RF : celles de 87-4 et de tva4b-5 sont réemployées (C-5b-5, C-5b-7). Traductions réelles. `sitesTotal` de `frontend/src/lib/shared/i18n-keys.test.ts`
 **recompté** ; `npm run lint-i18n-ownership` vert.
 
 **AC-12 — Manuel FR** (`.tex` seulement) : `rapports-comptables.tex`, après `sec:echeancier-tva` (87-4) :
 `\subsubsection{Les acomptes du décompte annuel}` (`\label{sec:acomptes-tva}`) — quand l'AFC facture des acomptes
-(art. 86a : un quart aux 30 mai, 30 août, 30 novembre ; une moitié au 30 août en TDFN), les saisir, les payer par le
-rapprochement (renvoi à `sec:matching-tva` de tva4b-6), le statut et l'intérêt signalé, le reste à payer au décompte
-annuel (renvoi à `sec:comptabiliser-tva` de tva4b-5), l'avertissement de révocation (moins de 50 % de l'impôt, 35 % en
+(art. 86a : un quart aux 30 mai, 30 août, 30 novembre en méthode effective et au taux forfaitaire ; une moitié au
+30 août en TDFN), les saisir, les payer par le rapprochement (renvoi à `sec:matching-tva` de tva4b-6), le statut et
+l'intérêt signalé, le reste à payer au décompte annuel et le montant calculé du panneau *Paiement* qui en tient compte
+(renvoi à `sec:decompte-tva-payer` de tva4b-5 ; la comptabilisation, `sec:decompte-tva-comptabiliser` de tva4b-1,
+impute les acomptes par le solde du compte de décompte), l'avertissement de révocation (moins de 50 % de l'impôt, 35 % en
 TDFN ; Info TVA 15) et ce qu'on ne peut plus modifier d'un acompte payé. `reconciliation-bancaire.tex`,
 `sec:matching-tva` : une phrase sur la cible acompte ; `sec:annuler-rapprochement` : une phrase. Renvoi depuis
 `sec:echeancier-tva`. Une ou deux figures (captures de l'AC-13 retenues) dans `docs/manual/fr/screenshots/`. Aucun PDF.
 
 **AC-13 — Captures** (thème clair, base de démonstration, hors dépôt sous `kesh-gate-logs/`, jointes au Dev Agent
 Record et au prompt de revue) : (a) liste avec un acompte payé, un ouvert, un en retard, un attendu non saisi ;
-(b) dialogue de saisie avec une notice (date inattendue) et avec le refus RF sous le champ ; (c) acompte payé en
+(b) dialogue de saisie avec le refus RF sous le champ, puis la ligne enregistrée avec sa notice (date inattendue)
+sous elle ; (c) acompte payé en
 modification (note seule) ; (d) avertissement de révocation dans le résumé ; (e) la candidate « acompte » au
 rapprochement ; (f) la confirmation d'annulation ; (g) le panneau du reste à payer sur le décompte annuel ; (h) l'écran
 d'un Lecteur (aucun geste).
@@ -208,8 +265,10 @@ d'une autre société n'est construit côté client.
 ## Tasks / Subtasks
 
 - [ ] **T0 — Étape 0 (recontrôle, cité au Change Log)** : (a) formes servies par 87-5a (AC-7 à AC-10, AC-12 de sa
-  fiche) relues au code ; (b) tva4b-5 et tva4b-6 développées : noms réels des composants, du repère de
-  `VatFilingPanel`, de `vatReturnRefLabel`, de la branche `vat_liability`, de l'aide E2E `settleVatReturnViaApi` ;
+  fiche) relues au code, dont `vatLiability.vatInstalment` et `instalments.annualTax` ; (b) tva4b-5 et tva4b-6
+  développées : noms réels des composants, de l'emplacement des panneaux dans `VatFilingPanel` et `VatFilingSection`,
+  de `formatRfReference`, de `VatReturnRef` et `vatReturnRefLabel`, de la branche `vat_liability`, du bilan, du toast
+  d'annulation, de l'aide E2E `settleVatReturnViaApi` ; libellés de statut et phrase d'intérêt de 87-4 ;
   (c) 87-4 développée : `VatCalendarScreen.svelte` et son test ; (d) lignes citées au Contexte. (tous)
 - [ ] **T1 — Tests d'abord** (section « Tests prescrits »), constatés rouges.
 - [ ] **T2 — Écran des acomptes** (AC-1 à AC-5).
@@ -229,38 +288,48 @@ d'une autre société n'est construit côté client.
 
 **Vitest, `frontend/src/lib/features/vat-instalments/`**
 
-- **T-1** `VatInstalmentsScreen.test.ts` : rendu des quatre statuts (texte et `data-status`) ; phrase d'intérêt avec
+- **T-1** `VatInstalmentsScreen.test.ts` : rendu des trois statuts servis d'un acompte saisi et d'une valeur inconnue
+  (texte et `data-status`) et de la ligne attendue (`data-status="expected"`) ; phrase d'intérêt avec
   la date **servie** (fixture dont `interestFrom` n'est pas `dueDate + 1`) ; lien d'écriture d'un acompte payé ;
   notices servies sous la ligne ; attendus non saisis grisés ; résumé avec et sans décompte déposé ; révocation ;
   année non annuelle (avis, saisie offerte) ; Lecteur sans aucun bouton ; `highlight`.
 - **T-2** `VatInstalmentDialog.test.ts` : corps exact du `POST` (« 1'500.50 » → `"1500.50"`, RF rognée telle quelle,
   note vide → absente ou `null`) ; date proposée = `expected` de la séquence ; « 1.234 » → problème sous le champ,
   bouton désactivé ; `VAT_RF_REFERENCE_INVALID` sous le champ RF ; `VAT_INSTALMENT_SEQUENCE_TAKEN` sous la séquence ;
-  modification d'un acompte payé : seuls la note et `version` partent ; conflit de version → relecture ; issue
-  inconnue → relecture et phrase.
+  modification d'un acompte payé : le corps porte `dueDate`, `amount` et `rfReference` **égaux aux chaînes servies**
+  (fixture dont les champs du formulaire, s'ils étaient relus, différeraient), la note nouvelle et `version` ; conflit
+  de version → relecture ; issue inconnue → relecture et phrase.
 - **T-3** `VatInstalmentDeleteDialog.test.ts` : corps `{ version }`, `204` → relecture ; absent sur une ligne payée.
 - **T-4** `vat-instalments.api.test.ts` : URL et méthodes, `{ retry: false }` sur les gestes.
-- **T-5** `vat-instalments-labels.test.ts` : chaque statut a son libellé ; valeur inconnue rendue brute.
+- **T-5** `vat-instalments-labels.test.ts` : `vatInstalmentRefLabel` (année, séquence, échéance suisse) ; aucun
+  libellé de statut défini dans le dossier (les statuts passent par les libellés de 87-4).
 - **T-6** `VatInstalmentsSummary.test.ts` : rendu avec `instalments` et masqué sans ; reste négatif → « à recevoir » ;
-  notice de révocation ; lien vers `/vat/instalments?year=`.
+  notice de révocation ; lien vers `/vat/instalments?year=` ; phrase du montant calculé du panneau *Paiement* ;
+  `annualTax` absent → ligne omise.
 
 **Vitest, rapprochement** (`lib/features/reconciliation/`)
 
-- **T-7** `ReconciliationProposals` : candidate `vat_liability` cible `vat_instalment` → libellé, montant, écart,
-  `data-target-kind` ; corps d'*Accepter* exact ; cible décompte inchangée (test de tva4b-6 vert sans modification).
-- **T-8** `vatLiabilityTargetLabel` : les deux genres et un genre inconnu (rendu brut).
-- **T-9** `failed-proposal-label.test.ts` : les deux codes neufs libellés ; compte des codes recompté.
-- **T-10** `CancelReconciliationDialog` : phrase de la cible acompte.
+- **T-7** `ReconciliationProposals` : candidate `vat_liability` cible `vat_instalment` → libellé « Paiement de
+  l'acompte… », lien `/vat/instalments?year=…&highlight=…`, montant, variante de la phrase d'écart,
+  `data-target-kind`, `data-vat-instalment-id`, aucun `data-vat-return-id` ; corps d'*Accepter* exact ; bilan
+  « Acompte TVA … : paiement rapproché. » ; cible décompte inchangée (tests de tva4b-6 verts sans modification).
+- **T-8** `vatLiabilityTargetLabel` : les deux genres (le décompte rendu exactement comme par `vatReturnRefLabel`) et
+  un genre inconnu (rendu brut).
+- **T-9** `failed-proposal-label.test.ts` : les deux codes neufs libellés ; `VAT_LIABILITY_NO_LONGER_MATCHES` avec
+  `details.target.kind = "vat_instalment"` ne dit pas « décompte » ; compte des codes recompté.
+- **T-10** `CancelReconciliationDialog` : phrase de la cible acompte (gabarit de tva4b-6, date et exercice) ; toast.
 
 **Vitest, décompte et échéancier**
 
-- **T-11** `VatFilingPanel` : le panneau des acomptes monté pour un détail portant `instalments`, absent sinon ; les
-  panneaux de tva4b-5 inchangés (leurs tests verts).
+- **T-11** `VatFilingPanel` et `VatFilingSection` (vue d'une version passée) : le panneau des acomptes monté pour un
+  détail portant `instalments`, absent sinon ; les panneaux de tva4b-5 inchangés (leurs tests verts).
 - **T-12** `VatCalendarScreen` (87-4, T-30 complété) : lien « Saisir les acomptes » (`legal`) et lien par ligne
   (`recorded`, `highlight`).
 
 **E2E, `frontend/tests/e2e/vat-instalments.spec.ts`** (neuf ; montage par l'API : année annuelle effective réglée,
-inscription, compte de décompte, compte bancaire lié au grand livre)
+inscription, compte de décompte, compte bancaire lié au grand livre ; échéances choisies **après** la date du jour
+du serveur pour les statuts « Ouvert » attendus, et une échéance passée pour « En retard » — le statut se lit,
+l'E2E ne dépend pas de la date du run)
 
 - **T-20** saisir trois acomptes par l'écran (le troisième avec une RF invalide d'abord : message sous le champ, puis
   corrigée) ; la liste les montre « Ouvert » ; modifier le montant du deuxième ; supprimer le troisième.
@@ -277,11 +346,13 @@ Captures de l'AC-13 prises au passage.
 
 - **M-1** l'écran calcule le statut « En retard » ou `interestFrom` depuis `dueDate` au lieu de lire la valeur servie
   → T-1.
-- **M-2** le dialogue envoie `amount`, `dueDate` ou `rfReference` pour un acompte payé → T-2.
+- **M-2** le dialogue relit `amount`, `dueDate` ou `rfReference` d'un champ du formulaire (au lieu des chaînes
+  servies) pour un acompte payé → T-2 ; le dialogue omet `dueDate`/`amount` du corps d'un acompte payé → T-2.
 - **M-3** *Supprimer* offert sur une ligne payée → T-3, T-21.
 - **M-4** `canWriteVatReturns` remplacé par un test de rôle recopié qui oublie le Comptable → T-1 (Comptable voit les
   gestes).
-- **M-5** `vatLiabilityTargetLabel` avec un bras par défaut qui libelle tout comme un décompte → T-8.
+- **M-5** `vatLiabilityTargetLabel` avec un bras par défaut qui libelle tout comme un décompte → T-8, T-7.
+- **M-7** le lien de la candidate « acompte » pointe vers `/vat?returnId=<id>` → T-7.
 - **M-6** le panneau des acomptes monté sans condition → T-11.
 
 ### Inventaire
@@ -290,7 +361,11 @@ La story n'écrit aucune donnée par un chemin neuf : tous ses gestes passent pa
 rapprochement (tva4b-4). L'inventaire utile est celui des **branches par genre de cible** à l'écran : après la story,
 `grep -rn "vat_return'\|\"vat_return\"\|kind === 'vat_return'" frontend/src` ne doit rendre que des sites qui traitent
 aussi `vat_instalment` par un `switch` exhaustif (ou le libellé unique `vatLiabilityTargetLabel`) ; chaque site restant
-est nommé au Change Log avec sa raison (relevé à l'étape 0, recompté à la fin).
+est nommé au Change Log avec sa raison (relevé à l'étape 0, recompté à la fin). Second relevé, clos de même :
+`grep -rn "vatReturnRefLabel(" frontend/src` — chaque appel reçoit soit un `vatLiability` (candidate, bilan,
+annulation, toast : remplacé par `vatLiabilityTargetLabel`), soit une référence qui ne peut être qu'un décompte
+(bandeau `vatSettlement` de la fiche d'écriture, écart `settledVatReturn` de la concordance : gardé, raison écrite) ;
+`vatLiabilityTargetLabel` est **défini une fois**, dans `reconciliation/vat-liability-label.ts`.
 
 ### Fichiers
 
@@ -298,8 +373,13 @@ est nommé au Change Log avec sa raison (relevé à l'étape 0, recompté à la 
   `frontend/src/lib/features/vat-instalments/*` (types, API, libellés, écran, dialogues, résumé, tests),
   `frontend/tests/e2e/vat-instalments.spec.ts`, une ou deux figures sous `docs/manual/fr/screenshots/`.
 - Modifiés : `frontend/src/lib/features/reconciliation/{ReconciliationProposals.svelte, CancelReconciliationDialog.svelte,
-  failed-proposal-label.ts}` et leurs tests, le libellé de cible de tva4b-6 (généralisé),
-  `frontend/src/lib/features/vat-returns/{VatFilingPanel.svelte, vat-returns.types.ts, vat-returns.test-helper.ts}`,
+  failed-proposal-label.ts}` et leurs tests, les sites de tva4b-6 qui libellent une cible (`vatReturnRefLabel` →
+  `vatLiabilityTargetLabel` à la candidate, au bilan, à l'annulation et au toast ; `vatReturnRefLabel` lui-même
+  **inchangé**), `frontend/src/lib/features/reconciliation/vat-liability-label.ts` (neuf, `vatLiabilityTargetLabel`,
+  + test),
+  `frontend/src/lib/features/reconciliation/{reconciliation.types.ts, reconciliation-cancel.ts}`,
+  `frontend/src/lib/features/vat-returns/{VatFilingPanel.svelte, VatFilingSection.svelte, vat-returns.types.ts,
+  vat-returns.test-helper.ts}` (et leurs tests),
   `frontend/src/lib/features/vat-calendar/VatCalendarScreen.svelte` (+ test), `crates/kesh-i18n/locales/*/messages.ftl`,
   `frontend/src/lib/shared/i18n-keys.test.ts`, `docs/manual/fr/chapitres/utilisateur/{rapports-comptables.tex,
   reconciliation-bancaire.tex}`.
@@ -326,19 +406,26 @@ rapprochement, décompte, échéancier), mais chacun par une branche ou un compo
   `notices`) ; (b) `POST`, `PUT` (`{ version, dueDate, amount, rfReference?, note? }`), `DELETE` (`{ version }`) et
   leurs refus (`400 VALIDATION_ERROR`, `400 VAT_RF_REFERENCE_INVALID`, `404 VAT_INSTALMENT_NOT_FOUND`, `409
   VAT_INSTALMENT_PAID`, `409 VAT_INSTALMENT_SEQUENCE_TAKEN`, `409 OPTIMISTIC_LOCK_CONFLICT`) ; note seule modifiable
-  sur un acompte payé ; (c) champ `instalments` du détail `GET /vat-returns/{id}` (AC-10) ; (d) candidate
-  `vatLiability` cible `{ kind: "vat_instalment", id }` et `vatInstalment: { year, sequence, dueDate }`, `vatReturn:
-  null` ; vue d'annulation de même ; (e) `GET /vat-calendar` en `source: "recorded"` avec `instalmentId`.
+  sur un acompte payé — le `PUT` d'un acompte payé porte toujours `dueDate` et `amount` (inchangés) ; (c) champ
+  `instalments` du détail `GET /vat-returns/{id}` (AC-10), non `null` aussi pour l'initiale remplacée, **avec
+  `annualTax`** (l'impôt de l'initiale, comme `summary.annualTax` de la liste — à ajouter par 87-5a, « À reprendre
+  ») ; (d) candidate `vatLiability.target = { kind: "vat_instalment", id }` et `vatLiability.vatInstalment: { year,
+  sequence, dueDate }` (frère de `vatLiability.vatReturn`, `null`) ; vue et réponse d'annulation de même ; codes
+  `VAT_INSTALMENT_NOT_FOUND` (`details: null`) et `VAT_INSTALMENT_PAID` (`details { vatInstalmentId, paymentEntryId
+  }`) dans `failed[]` ; (e) `GET /vat-calendar` en `source: "recorded"` avec `instalmentId`.
 - **D-4 — 87-4 (fiche sœur)** : `VatCalendarScreen.svelte` et la section des acomptes (phrase des échéances légales
-  sans lien, prête à recevoir le lien) ; libellés des statuts d'acompte (`vat-calendar-labels.ts`) — l'écran des
-  acomptes **réemploie** ces libellés de statut (`expected`, `open`, `overdue`, `paid`) au lieu d'en définir d'autres
-  (C-5b-5).
-- **D-4b — Epic TVA-4b** : (a) tva4b-5 : `VatFilingPanel.svelte` et ses panneaux, un repère où monter le panneau des
-  acomptes **hors** de ses panneaux, `vatReturnPayablePhrase`, les champs de paiement du détail ; (b) tva4b-6 : la
-  branche `vat_liability` de `ReconciliationProposals.svelte` et son corps d'acceptation, `vatReturnRefLabel` (que
-  cette story généralise), la confirmation d'annulation du genre `vat_liability`, `failed-proposal-label.ts` et son
-  compte ; `sec:matching-tva` du manuel ; (c) tva4b-5 : `sec:comptabiliser-tva` ; aide E2E de dépôt et de
-  comptabilisation. Si un nom diffère à la reprise, la fiche se réaligne à l'étape 0 et l'écrit au Change Log.
+  sans lien, prête à recevoir le lien) ; libellés des statuts d'acompte (`vat-calendar-labels.ts`) et la phrase de
+  l'intérêt moratoire — l'écran des acomptes **réemploie** ces libellés (`expected`, `open`, `overdue`, `paid`, et
+  toute valeur que 87-4 ajoute) et cette phrase au lieu d'en définir d'autres (C-5b-5).
+- **D-4b — Epic TVA-4b** : (a) tva4b-5 : `VatFilingPanel.svelte`, `VatFilingSection.svelte` (vue d'une version
+  passée) et l'emplacement de ses panneaux (après `<!-- 84-6b : pièces -->`), où monter le panneau des acomptes
+  **hors** de ses panneaux ; `vatReturnPayablePhrase`, `formatRfReference`, les champs de paiement du détail ; (b)
+  tva4b-6 : la branche `vat_liability` de `ReconciliationProposals.svelte`, son corps d'acceptation (forme de tva4b-4
+  AC-7, `target`), le bilan d'`accepted[]`, `VatReturnRef` et `vatReturnRefLabel` (**inchangés** : cette story les
+  appelle depuis `vatLiabilityTargetLabel`, qu'elle définit), la confirmation d'annulation du genre `vat_liability` et
+  son toast, `failed-proposal-label.ts` et son compte ; `sec:matching-tva` et `sec:annuler-rapprochement` du manuel ;
+  (c) tva4b-5 : `sec:decompte-tva-payer` (tva4b-1 : `sec:decompte-tva-comptabiliser`) ; aide E2E de dépôt et
+  `settleVatReturnViaApi`. Si un nom diffère à la reprise, la fiche se réaligne à l'étape 0 et l'écrit au Change Log.
 - **D-84 — Epic 84** : lien `/vat?returnId=` (84-4b), `VatFilingSection`, aides E2E de dépôt (`vat-returns.spec.ts`).
 - **D-83, D-85, D-86, D-88** : aucune attente propre à l'écran (la méthode TDFN n'agit que par `expected` et les
   notices servies).
@@ -361,13 +448,28 @@ rapprochement, décompte, échéancier), mais chacun par une branche ou un compo
   seconde règle de rôle.
 - **C-5b-3** — **Attendus non saisis affichés** avec *Saisir* pré-rempli (séquence et date légale) : la saisie suit le
   calendrier légal, l'utilisateur confirme le montant facturé.
-- **C-5b-4** — **Un seul libellé de cible** (`vatLiabilityTargetLabel`, `switch` exhaustif) qui généralise celui de
-  tva4b-6, réemployé au rapprochement et à l'annulation.
-- **C-5b-5** — **Libellés de statut d'acompte communs** avec l'échéancier (87-4), un seul jeu de clés.
+- **C-5b-4** — **Un seul libellé de cible**, `vatLiabilityTargetLabel(vatLiability)`, défini par cette story dans
+  `reconciliation/vat-liability-label.ts` (`switch` exhaustif sur `target.kind`) : il **appelle** `vatReturnRefLabel`
+  de tva4b-6 pour un décompte — qui reste la seule définition du libellé d'un décompte, propriété de tva4b-6, inchangée
+  — et `vatInstalmentRefLabel` (`vat-instalments-labels.ts`, cette story) pour un acompte. Il remplace
+  `vatReturnRefLabel` aux seuls sites qui libellent une cible de `vat_liability` (candidate, bilan, annulation,
+  toast) ; le bandeau de la fiche d'écriture et la concordance, qui ne visent qu'un décompte, gardent
+  `vatReturnRefLabel`. Alternative écartée : élargir `vatReturnRefLabel` aux acomptes (il recevrait des références
+  qui ne sont pas des décomptes, et quatre sites le liraient pour deux qui en ont besoin).
+- **C-5b-5** — **Libellés de statut d'acompte et phrase d'intérêt communs** avec l'échéancier (87-4), un seul jeu de
+  clés ; les lignes attendues non saisies portent la catégorie `expected` et son libellé.
 - **C-5b-6** — **Panneau des acomptes hors des panneaux de tva4b-5**, monté seulement si le serveur sert
   `instalments` ; aucun test de périodicité côté client.
-- **C-5b-7** — **Référence RF** affichée groupée par quatre caractères, valeur envoyée et stockée inchangée ; aucun
-  contrôle côté client (patron tva4b-5 C-5-5).
+- **C-5b-7** — **Référence RF** affichée par `formatRfReference` de tva4b-5 (groupes de quatre, réemployée, aucune
+  seconde définition), valeur entière en `data-value`, envoyée inchangée ; aucun contrôle côté client (patron
+  tva4b-5 C-5-5).
+- **C-5b-8** — **Année par défaut de l'écran** : celle de `todayInZurich()`, pour choisir l'année à lire seulement ;
+  les statuts et dates restent servis. Motif : `GET /vat-instalments` et `GET /vat-calendar` exigent `year`, et la
+  liste ne sert pas `today` ; une lecture de plus pour connaître l'année n'apporterait rien. Le jour exact de
+  Zurich ne change que l'année proposée le 31 décembre ou le 1er janvier, que le sélecteur corrige.
+- **C-5b-9** — **Modifier la note d'un acompte payé** : le corps du `PUT` reste complet, `dueDate`, `amount` et
+  `rfReference` recopiés des chaînes servies (87-5a AC-9 : corps requis, valeurs identiques admises, changement refusé
+  en `409 VAT_INSTALMENT_PAID`) ; aucune route ni forme neuve demandée à 87-5a.
 
 ### Questions produit
 
@@ -390,3 +492,23 @@ rapprochement, décompte, échéancier), mais chacun par une branche ou un compo
 ## Change Log
 
 - 2026-12-10 — Fiche créée (`drafted`), mode non interactif.
+- 2026-12-10 — **Validation P1** (passe complète (P1), modèle A) : **0 CRITICAL, 1 HIGH, 6 MEDIUM, 9 LOW** avant
+  remédiation, tous de la fiche d'origine (aucun recyclage). HIGH : la modification d'un acompte payé envoyait la note
+  et `version` seules, corps que 87-5a AC-9 refuse (`dueDate`, `amount` requis) — corps complet aux chaînes servies
+  (AC-5, T-2, M-2, C-5b-9). MEDIUM : (1) libellé de cible — `vatLiabilityTargetLabel` défini une fois par cette story
+  (`reconciliation/vat-liability-label.ts`), qui appelle `vatReturnRefLabel` de tva4b-6, inchangé et toujours sien,
+  et ne le remplace qu'aux sites d'une cible (C-5b-4, inventaire, Fichiers) ; (2) candidate « acompte » incomplète
+  face à tva4b-6 — lien vers l'écran des acomptes, `data-vat-instalment-id`, phrase d'écart, bilan, toast, codes
+  communs sans « décompte », `vatLiability.vatInstalment` frère de `vatReturn` (AC-6, AC-7, AC-9, T-7 à T-10, M-7) ;
+  (3) renvoi du manuel `sec:comptabiliser-tva` inexistant → `sec:decompte-tva-payer` (tva4b-5) et
+  `sec:decompte-tva-comptabiliser` (tva4b-1) (AC-12, D-4b) ; (4) DRY — libellés de statut, phrase d'intérêt (87-4) et
+  `formatRfReference` (tva4b-5) réemployés, aucune clé de statut neuve (AC-3, AC-11, T-5, C-5b-5, C-5b-7) ; (5) année
+  par défaut irréalisable (`today` absent de la liste, routes à `year` requis) → `todayInZurich()` pour l'année seule
+  (AC-2, C-5b-8) ; (6) panneau du décompte — `computedAmountDue` devenu le reste à payer, dit par une phrase, impôt
+  `instalments.annualTax` attendu de 87-5a, montage dans la vue passée de `VatFilingSection.svelte`, initiale
+  `superseded` (AC-8, AC-9, T-6, T-11, D-5a, Fichiers). LOW remédiés : ligne attendue `data-status="expected"`,
+  emplacement réel des panneaux de tva4b-5, taux forfaitaire au manuel, notices sous la ligne (capture (b)), dates de
+  l'E2E indépendantes du jour du run, note vide → `null`, échéance proposée vide hors `expected`, section des acomptes
+  de l'échéancier sur `instalments` servi (reprise de 87-4), corps d'acceptation cité de tva4b-4 AC-7, année sans
+  réglage. Reprise croisée appliquée (`vatInstalment` frère de `vatReturn`, initiale `superseded`). Statut laissé
+  `drafted`.
