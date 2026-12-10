@@ -75,18 +75,23 @@ prestation, sans que je l'écrive à la main**.
    *Net* ni *Brut* qui le répéteraient). **Place** (C-6-9) : la colonne des libellés d'aujourd'hui (`col_unit` à
    `col_tot`, 50 mm, 23 caractères au calibrage de `REMINDER_LABEL_MAX_CHARS`, `pdf.rs:2132`) ne loge pas *TVA 8,1 % sur
    CHF 1'234'567.89* (30 caractères, davantage en allemand) : les libellés du pied partent de `col_qty` (70 mm jusqu'à
-   `col_tot`), **et seulement quand le pied s'imprime** : le filet au-dessus, les lignes *Net*, *TVA …*, *Brut*, *Arrondi* et le *Total* partent alors de `col_qty` (alignement) ; sans pied (le seul *Total*), filet et *Total* restent à `col_unit` comme aujourd'hui, l'empreinte d'une pièce sans TVA ni arrondi ne bouge pas hors français (AC-16 ; en français, seule l'écriture des taux de la colonne *TVA* change) ; le bloc du rappel garde `col_unit`. La borne `PIED_LIBELLE_MAX_CHARS` calibrée comme `IDENTITY_MAX_CHARS` (46
+   `col_tot`), **et seulement quand le pied s'imprime** : le filet au-dessus, les lignes *Net*, *TVA …*, *Brut*, *Arrondi* et le *Total* partent alors de `col_qty` (alignement) ; sans pied (le seul *Total*), filet et *Total* restent à `col_unit` comme aujourd'hui, l'empreinte d'une pièce sans TVA ni arrondi ne bouge pas, à l'écriture des taux de la colonne *TVA* près (AC-16 ; elle change dans les quatre langues, C-6-12) ; le bloc du rappel garde `col_unit`. La borne `PIED_LIBELLE_MAX_CHARS` calibrée comme `IDENTITY_MAX_CHARS` (46
    caractères pour 100 mm, soit 32), et **une base n'est jamais tronquée** : test sur le libellé le plus long (base
    `9'999'999.99`, taux 8,1, quatre locales) qui exige l'égalité avec le libellé non borné. **Écriture des taux**
-   (décision du mainteneur du 2026-12-10, C-6-12) : en français `8,1 %` (virgule, U+00A0 avant `%`, zéros de fin retirés,
-   taux entier `8 %`), dans les autres langues la forme d'aujourd'hui, inchangée (`MWST 8.1%` au pied, une décimale,
-   `pdf.rs:2181`) ; la même règle vaut pour la colonne *TVA* du tableau des lignes (aujourd'hui `8.10%`, deux décimales,
-   `pdf.rs:791` : inchangée hors du français, `8,1 %` en français) et pour le format compact d'AC-5. **Le français seul passe par la fonction unique** `kesh_core::accounting::vat_lines::format_vat_rate` (85-4a, C-4a-23) ; les trois autres langues gardent le code d'aujourd'hui (`format_ch(taux, 1)` au pied, `format_ch(taux, 2)` en colonne : `8.0%`, `0.00%` restent tels), car la fonction unique écrirait `8%` et `0%` et changerait leurs empreintes (C-6-12). Les **montants**
+   (décision du mainteneur du 2026-12-10, alignée sur la release des Epics 81 à 83, C-6-12) : **les quatre langues passent
+   par la fonction unique** `kesh_core::accounting::vat_lines::format_vat_rate` (85-4a, C-4a-23), qui rend **les mêmes
+   chaînes que l'écran** : nombre sans zéro final, virgule en français et point ailleurs, « % » de la locale — français
+   `8,1 %`, allemand `8.1 %` (**espace ordinaire**), italien et anglais `8.1%` ; taux entier `8 %` ou `8%`, nul `0 %`
+   ou `0%`. Elle sert le pied (`MWST 8.1 %`, aujourd'hui `8.1%` à une décimale, `pdf.rs:2181`), la colonne *TVA* du
+   tableau des lignes (aujourd'hui `8.10%`, deux décimales, `pdf.rs:791`) et le format compact d'AC-5 : le
+   `format_ch(taux, 1)` et le `format_ch(taux, 2)` d'aujourd'hui n'écrivent plus de taux (`8.0%` devient `8 %` ou `8%`,
+   `0.00%` devient `0 %` ou `0%`). **Seule exception : un PDF figé** (`get_or_freeze`) **garde sa forme**, jamais
+   réécrit ; une pièce non encore figée, un rappel et un avoir prennent la nouvelle. Les **montants**
    gardent l'écriture suisse de `format_ch` (point décimal, apostrophe des milliers) dans toutes les langues.
 3. **AC-3** — **Aucun montant d'une pièce existante ne change** : sur une pièce `per_line` (toute pièce d'avant
    l'epic), les montants imprimés — total, TVA par taux, arrondi, QR — sont **égaux au centime** à ceux du rendu d'avant
    (la base par taux et le brut sont des lignes ajoutées) ; test avec **pour oracle les nombres extraits du texte du
-   rendu d'avant** (références figées de `tests/fixtures/avant-0.20.0/` et totaux d'or), non un recalcul par `pied`.
+   rendu d'avant** (références figées de `tests/fixtures/avant-0.20.0/` et totaux d'or), non un recalcul par `pied`. Les **taux**, dont l'écriture change (AC-2, C-6-12), sont **exclus** de l'oracle : seuls les montants s'y comparent.
    Un **PDF figé** n'est jamais réécrit (`get_or_freeze` le sert tel quel) : seuls suivent le format neuf une première
    génération, une régénération `refreeze`, un **rappel** (toujours régénéré) et un **avoir** (jamais figé). Une facture
    validée avant l'epic et jamais téléchargée prend donc le format neuf à son premier téléchargement (manuel, AC-14).
@@ -217,37 +222,39 @@ prestation, sans que je l'écrive à la main**.
     ensemble, ce que la fiche choisit : avant) ; garde de couverture des clés et test d'appariement positionnel
     (`pdf.rs`, AC8) verts ; `sitesTotal` recompté (inchangé attendu : ces clés n'ont aucun site dans le frontend).
     **Écriture des taux** : `QrBillI18n` ne porte que des chaînes, sans locale (`types.rs:237`) ; il reçoit de
-    `build_i18n` l'écriture des taux de la locale (champ ou clé, au développement), et le **français** passe par **la seule
-    fonction de formatage des taux** posée par 85-4a (C-4a-23), `kesh_core::accounting::vat_lines::format_vat_rate`, que `kesh-qrbill` appelle (`kesh-core` est sa dépendance) —
-    aucune seconde écriture du séparateur ni de l'espace insécable ; les autres langues gardent le `format_ch` d'aujourd'hui, sans zéro supprimé. U+00A0 est dans WinAnsi : il s'encode tel quel ; le
+    `build_i18n` la langue des taux (`LangueTaux`, 85-4a), et **les quatre langues** passent par **la seule fonction de
+    formatage des taux** posée par 85-4a (C-4a-23), `kesh_core::accounting::vat_lines::format_vat_rate`, que
+    `kesh-qrbill` appelle (`kesh-core` est sa dépendance) — aucune seconde écriture du séparateur ni de l'espace ; le
+    `format_ch` d'aujourd'hui ne sert plus aux taux. L'espace est ordinaire (U+0020) : aucune particularité d'encodage ;
     libellé ne passe pas par `texte_imprime`.
 14. **AC-14** — Manuel FR (`.tex`, jamais le PDF), chapitre de la facturation (« Le PDF et sa QR-facture » et PDF figé) :
     le pied et sa lecture, chaque mention et sa condition (chiffre du code, assujettissement à la date),
     autoliquidation « à confirmer », numéro TVA du client et de la société (et sa place sans IDE), pays d'un client
-    étranger, écriture des taux en français, date lue pour l'avoir, ce qu'un PDF figé garde et ce que prend le
+    étranger, écriture des taux de chaque langue (`8,1 %`, `8.1 %`, `8.1%`), date lue pour l'avoir, ce qu'un PDF figé garde et ce que prend le
     format neuf (rappel, avoir, facture non encore téléchargée, régénération), limite de capacité à jour.
 15. **AC-15** — Captures (pages rendues en PNG, hors dépôt, `kesh-gate-logs/epic-tva/epic-85/e856/`) : facture à deux
     taux avec pied ; exportation (mention, sans pied) ; prestation à l'étranger à un client UE avec numéro TVA
     (autoliquidation, *N° TVA client*, *Pays*) ; avoir ; pièce ancienne en format compact ; la même facture à deux taux
-    en allemand (écriture des taux d'avant) ; émetteur assujetti sans *IDE* (*N° TVA* dans le bloc de droite).
+    en allemand (écriture des taux de la locale, `8.1 %`) ; émetteur assujetti sans *IDE* (*N° TVA* dans le bloc de droite).
 16. **AC-16** — Tests (le texte extrait du PDF par la voie des tests existants — `texte_pdf` / `pdftotext` aplati —,
     non une comparaison d'octets) : pied (net, base par taux, brut, total) ; chaque mention selon le chiffre ; mention
     **absente** pour 205, 235, 280, 900, 910 et pour un code imposable ; mention **absente** à une date non assujettie ;
     autoliquidation seulement avec numéro **et** pays UE (pays inconnu, pays hors UE, numéro absent : non) ; avoir (pays et
     numéro de la facture d'origine ; mêmes mentions) ; rappel ; aucune mention sans code ; langue (quatre locales sur
-    une mention) ; écriture des taux par locale, au pied et dans la colonne (français `8,1 %` et `8 %` avec U+00A0 ; les
-    trois autres inchangées, `8.1%` et `8.10%`) — le texte extrait garde U+00A0 : l'aplatissement des tests ne le
-    remplace pas par une espace ordinaire avant de comparer ; numéro TVA de la société mis en forme, en place de l'*IDE*
+    une mention) ; écriture des taux par locale, au pied, dans la colonne et au format compact, sur la table de cas
+    commune d'85-4a (AC-6) — français `8,1 %` et `8 %`, allemand `8.1 %` et `8 %` (espace ordinaire), italien et anglais
+    `8.1%` et `8%` ; le texte extrait est comparé aplati (espaces ramenés à une) ; numéro TVA de la société mis en forme, en place de l'*IDE*
     et, sans *IDE*, dans le bloc de droite ; numéros de 20 caractères non tronqués ; pays imprimé hors territoire suisse
     seulement ; date de l'avoir (assujetti à la facture, non à l'avoir : ni mention ni *N° TVA* de la société) ;
     capacité aux limites (AC-4, AC-5), dont une pièce codée validée à une date non assujettie puis couverte par une
     inscription rétroactive, rendue sans refus ; PDF figé servi tel quel (empreinte inchangée après le
     changement de format). **Tests existants** : `tests/rendu_avant_apres.rs` (empreintes figées) et
-    `tests/golden_test.rs` **rougissent** sur le pied d'une pièce à TVA — les références se **recapturent** pour les seules
-    pièces dont le rendu change, **les pièces hors français sans TVA et sans arrondi restant à l'empreinte d'avant**
-    (preuve que le format n'a pas bougé là où il ne doit pas ; en français, la colonne *TVA* des lignes change
-    d'écriture même sans TVA, `0.00%` devenant `0 %` : ces références se recapturent aussi, motif écrit), la décision
-    écrite au Dev Agent Record. **Mutations** : (M1) mention choisie par nom de code → test d'un code renommé rouge ;
+    `tests/golden_test.rs` **rougissent** sur le pied d'une pièce à TVA **et sur la colonne *TVA* de toute pièce dont les
+    lignes en portent une**, dans les quatre langues (`0.00%` devenant `0 %` ou `0%`, `8.10%` devenant `8,1 %`, `8.1 %` ou
+    `8.1%`) : les références se **recapturent** pour ces pièces, motif écrit. **La preuve que le format n'a pas bougé
+    ailleurs** : pour une pièce sans TVA ni arrondi, le texte extrait d'avant et de maintenant sont **égaux une fois
+    chaque taux remplacé par un même jeton des deux côtés** (écriture ancienne et nouvelle), la comparaison étant
+    ajoutée au test ; la décision écrite au Dev Agent Record. **Mutations** : (M1) mention choisie par nom de code → test d'un code renommé rouge ;
     (M2) TVA recalculée dans `kesh-qrbill` → test de parité avec `pied` rouge ; (M3) mention imprimée à une date non
     assujettie → rouge ; (M4) pied compact retiré → test de la pièce ancienne à la limite rouge ; (M5) autoliquidation
     sans le pays → rouge ; (M6) réserve des mentions conditionnée au statut du moment → test de l'inscription
@@ -332,10 +339,17 @@ prestation, sans que je l'écrive à la main**.
   autant de lignes). Coût : une pièce à la limite exacte, à une date non assujettie avec un code d'exportation, est
   refusée alors qu'elle tiendrait. Alternative écartée : refaire le contrôle à chaque modification d'inscription
   (pièces déjà validées, aucun brouillon à corriger). Réversible.
-- **C-6-12** — *Écriture des taux sur le PDF* (AC-2, AC-13 ; décision du mainteneur du 2026-12-10, fichier d'epic) :
-  français `8,1 %` (virgule, U+00A0, zéros de fin retirés, comme le formateur de l'écran de 85-4b, AC-18) au pied, dans
-  la colonne des lignes et au format compact ; autres langues : la forme d'aujourd'hui, inchangée (pied `8.1%`, colonne
-  `8.10%`). Le français passe par la fonction unique `kesh_core::accounting::vat_lines::format_vat_rate` (85-4a C-4a-23), atteignable depuis `kesh-qrbill` ; les autres langues gardent `format_ch` (la fonction unique écrirait `8%` et `0%` là où le PDF d'aujourd'hui écrit `8.0%` et `0.00%` : l'employer partout changerait les empreintes que l'epic s'est engagé à garder). Contexte : validation P3, contradiction entre « une seule fonction » et « autres langues inchangées ». Alternative écartée : la fonction unique pour toutes les langues (recapture de toutes les références, `0.00%` devenu `0%`). Réversible (rendu seul).
+- **C-6-12** — *Écriture des taux sur le PDF* (AC-2, AC-13 ; décision du mainteneur du 2026-12-10, alignée sur la
+  release des Epics 81 à 83, fichier d'epic § « Écriture des taux ») : **les quatre langues** par la fonction unique
+  `kesh_core::accounting::vat_lines::format_vat_rate` (85-4a C-4a-23), atteignable depuis `kesh-qrbill`, qui rend les
+  mêmes chaînes que l'écran — français `8,1 %`, allemand `8.1 %` (espace ordinaire), italien et anglais `8.1%`, zéros de
+  fin retirés — au pied, dans la colonne des lignes et au format compact. Contexte : une version d'avant l'alignement
+  gardait hors français l'écriture d'aujourd'hui (`8.1%` au pied, `8.10%` en colonne, via `format_ch`), pour ne pas
+  changer leurs empreintes ; l'alignement fait primer l'identité des chaînes entre l'écran, le serveur et le PDF.
+  Conséquence : les références de `rendu_avant_apres` et `golden_test` se recapturent pour toute pièce qui imprime un
+  taux, dans les quatre langues (AC-16, preuve par taux normalisés). Exception : un PDF figé garde sa forme.
+  Alternatives écartées : garder `format_ch` hors français (deux écritures du taux pour une même locale, entre l'écran
+  et le PDF) ; l'espace insécable en français (non alignée sur la release). Réversible (rendu seul).
 - **C-6-13** — *L'avoir lit l'assujettissement à sa propre date* (AC-8). Contexte : l'avoir est un document daté, sa
   contre-passation est datée de lui, et 85-5 décide de la coder à cette date ; un avoir codé porte donc des mentions
   cohérentes avec son écriture. Alternative écartée : la date de la facture (un avoir émis après une radiation citerait
@@ -354,7 +368,7 @@ prestation, sans que je l'écrive à la main**.
 - La facture et l'avoir imprimés montrent le net, la TVA par taux avec sa base et le brut, la mention d'exonération,
   de prestation à l'étranger, d'exclusion ou de procédure de déclaration qu'appelle le code d'une ligne (pour une société
   assujettie à la date), l'autoliquidation d'un client de l'UE qui a un numéro TVA (texte à confirmer), le numéro TVA du
-  client (et son pays s'il est étranger) et celui de la société ; en français, les taux s'écrivent `8,1 %`. Les PDF
+  client (et son pays s'il est étranger) et celui de la société ; les taux s'écrivent comme à l'écran (`8,1 %` en français, `8.1 %` en allemand, `8.1%` en italien et en anglais). Les PDF
   figés ne changent pas ; une facture validée mais jamais téléchargée, un rappel et
   un avoir prennent le format neuf ; ⚠️ une pièce ancienne qui ne tiendrait pas se rend avec l'ancien récapitulatif.
 
@@ -396,3 +410,4 @@ prestation, sans que je l'écrive à la main**.
   `date de la facture`, `50`). Des findings au-dessus de LOW : statut laissé `drafted`, passe P3 à suivre.
 - 2026-12-10 — **Validation P3 (ciblée sur la P2)** : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 5 LOW avant remédiation. Passe ciblée, modèle C. MEDIUM : (1) « une seule fonction de formatage des taux » contredisait « autres langues inchangées » : la fonction de 85-4a écrit `8%` et `0%`, le PDF d'aujourd'hui `8.0%` et `0.00%` — le français seul passe par `format_vat_rate`, les autres gardent `format_ch` (AC-2, AC-13, C-6-12) ; (2) le filet et les libellés depuis `col_qty` valaient pour toute pièce et changeaient l'empreinte d'une pièce sans TVA, contre AC-16 — `col_qty` seulement quand le pied s'imprime, *Total* aligné (AC-2, C-6-9). LOW : clé de suffixe neuve doublon de `invoice-pdf-vat` (AC-10, AC-11, AC-13) ; décompte des sites de construction (AC-1) ; coupe des mentions nommée `couper_ligne_a` (AC-4) ; `format_du_pied` ne connaît pas la date de validation (AC-5) ; cas courant du numéro TVA client qui passe la borne de 32, et base au-delà de dix millions (AC-10, C-6-9). Remédié en totalité ; valeurs regrepées (`invoice-pdf-vat-number-suffix`, `une seule fonction`, `col_qty`, `inchangée`). Des findings MEDIUM : statut laissé `drafted`, passe P4 à suivre.
 - 2026-12-10 — **Validation P4 (ciblée sur la P3)** : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW avant remédiation. Passe ciblée, modèle B. Remédiations de la P3 vérifiées au code (`pdf.rs:2181`, `:791`, `:809`, `:817`, `:850`, `couper_ligne_a`, `invoice-pdf-vat` des quatre `messages.ftl`, 49 occurrences dont la définition `types.rs:120`, `format_vat_rate` de 85-4a, fichier d'epic l. 163) : justes. LOW : phrase d'AC-2 amputée de ses séparateurs et « empreinte inchangée » sans réserve du français (AC-2) ; point manquant après C-6-12 (AC-2) ; le numéro TVA client du cas courant fait 35 caractères, non 34 (AC-10) ; mentions hors `texte_de_commentaire` : test WinAnsi des textes (AC-4). Remédié en totalité ; valeurs regrepées (`34 caractères`, `ne bouge pas`, `texte_de_commentaire`). Aucun finding au-dessus de LOW : statut `ready-for-dev`.
+- 2026-12-10 — **Alignement de l'écriture des taux sur la release (décision du coordinateur)** : AC-2, AC-13, AC-14, AC-15, AC-16, C-6-12, Notes de version : les quatre langues passent par `format_vat_rate` (mêmes chaînes que l'écran) ; l'exception « autres langues inchangées » (`format_ch`, `8.0%`, `0.00%`) et l'espace insécable U+00A0 retirés ; seul un PDF figé garde sa forme ; références `rendu_avant_apres` et `golden_test` recapturées pour toute pièce qui imprime un taux, preuve par taux normalisés ; les taux sortent de l'oracle d'AC-3. Décompte : 9 sites réécrits, 1 MEDIUM (oracle d'AC-3 sur les taux) remédié, 0 finding au-dessus de LOW après remédiation. Statut inchangé (une passe ciblée de contrôle suivra).
