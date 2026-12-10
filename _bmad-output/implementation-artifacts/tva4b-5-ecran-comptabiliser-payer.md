@@ -215,7 +215,8 @@ le statut du paiement, sans pouvoir rien changer.
 - **Q-5-1 — Échéance d'une concordance annuelle.** La loi ne donne pas, dans nos notes, l'échéance du solde d'une
   concordance (art. 72 LTVA ; finalisation au 240e jour). Proposition : pour `kind = annual`, aucune échéance ni
   statut « en retard » ; l'écran dit « L'AFC fixe l'échéance du solde de la concordance dans sa facture. » (le serveur
-  rend `paymentDueDate: null`, D-2 (c)). Signaler, jamais bloquer : un « en retard » faux à chaque concordance serait
+  rend `paymentDueDate: null`, D-2 (c)) ; une concordance au solde nul (statut servi `nothing_due`) dit la phrase du
+  montant nul de l'AC-8, non celle-ci. Signaler, jamais bloquer : un « en retard » faux à chaque concordance serait
   du bruit.
 - **Q-5-2 — Échéance d'un rectificatif.** Proposition : pour un supplément, celle de la période (fin + 60 jours, ou
   fin février en périodicité annuelle) ; pour un remboursement, le dépôt + 60 jours (tva4b-3 AC-21, art. 88 al. 4) ;
@@ -320,8 +321,8 @@ le statut du paiement, sans pouvoir rien changer.
    `409 VAT_SETTLEMENT_LATER_VERSION_SETTLED` (dialogue fermé, message suivi de la phrase de l'AC-5) ;
    `409 VAT_SETTLEMENT_PROPOSAL_CHANGED { proposal }` (la proposition a changé depuis l'aperçu : l'écran **remplace**
    l'aperçu par la proposition rendue, dialogue ouvert, message dit « La proposition a changé : vérifiez-la avant de
-   confirmer. », rien n'est rejoué ; le champ date reprend la `date` de la proposition rendue, qui est la date envoyée, le serveur recalculant avec elle ; l'autre cause de ce code — une date non reçue devenue proposable après la lecture, tva4b-1 AC-9 — ne se produit pas depuis l'écran, qui envoie toujours la date, et n'a pas de cas de test ici) ; `409 VAT_SETTLEMENT_NOTHING_TO_POST` (dialogue fermé, relecture) ;
-   `400 VALIDATION_ERROR` (refus de forme des routes `…/settlement`, JSON, tva4b-1 C-1-17 : corps mal formé, `date` mal formée ou hors de la plage de la base, `roundingAccountId` illisible ; message du serveur dans le dialogue, qui reste ouvert, jamais l'état d'erreur du panneau ; sur la **relecture d'un aperçu** (`?date=`), le message se lit sous le champ date, la dernière proposition valide reste affichée et *Confirmer* est inactif tant que la date n'a pas été relue sans refus ; le même refus à la **première lecture** de l'AC-1 est l'état d'erreur avec *Relire*) ; `409 VAT_SETTLEMENT_DATE_UNAVAILABLE` et `400 VAT_SETTLEMENT_ROUNDING_ACCOUNT_MISSING` / `…_INVALID` (message dans
+   confirmer. », rien n'est rejoué ; le champ date reprend la `date` de la proposition rendue, qui est la date envoyée, le serveur recalculant avec elle, et le `fingerprint` envoyé ensuite est le sien ; la `version` reste celle de la dernière lecture, le refus n'en portant aucune (le serveur l'a jugée avant, `OPTIMISTIC_LOCK_CONFLICT` précédant ce code, tva4b-1 AC-12) ; l'autre cause de ce code — une date non reçue devenue proposable après la lecture, tva4b-1 AC-14 — ne se produit pas depuis l'écran, qui envoie toujours la date, et n'a pas de cas de test ici) ; `409 VAT_SETTLEMENT_NOTHING_TO_POST` (dialogue fermé, relecture) ;
+   `400 VALIDATION_ERROR` (refus de forme des routes `…/settlement`, JSON, tva4b-1 C-1-17 : corps mal formé, `date` mal formée ou hors de la plage de la base, `roundingAccountId` illisible ; message du serveur dans le dialogue, qui reste ouvert, jamais l'état d'erreur du panneau ; sur la **relecture d'un aperçu** (`?date=`), le message se lit sous le champ date (`data-testid="vat-return-settle-date-error"`, `aria-invalid` sur le champ), la dernière proposition valide reste affichée et *Confirmer* est inactif tant que la date n'a pas été relue sans refus ; le même refus à la **première lecture** de l'AC-1 est l'état d'erreur avec *Relire*) ; `409 VAT_SETTLEMENT_DATE_UNAVAILABLE` (défensif : la date étant toujours envoyée, ce refus ne vient pas de l'écran ; la proposition sans date le dit par son blocage, AC-3 (d), et *Confirmer* reste inactif sur une date vide, AC-4 (a)) et `400 VAT_SETTLEMENT_ROUNDING_ACCOUNT_MISSING` / `…_INVALID` (message dans
    le dialogue, qui reste ouvert) ; `400 VAT_SETTLEMENT_ACCOUNT_MISSING` (message, suivi du lien *Plan comptable*
    `href="/accounts"`) ; refus des gels (`PERIOD_LOCKED`, exercice clos, `ACCOUNT_FROZEN`…) : message dans le
    dialogue, qui reste ouvert (la date peut changer) ; conflit de version (`409 OPTIMISTIC_LOCK_CONFLICT`) : phrase
@@ -337,12 +338,15 @@ le statut du paiement, sans pouvoir rien changer.
    étiqueté « total de la période : le montant du rectificatif est l'écart avec la version remplacée »), la
    **référence RF** confirmée (groupée par quatre caractères à l'affichage, valeur entière en `data-value`) ou « non
    saisie » ; le **montant confirmé** (`amountDue`, même phrase) ou « non saisi » ; le **statut** (AC-10) ;
-   l'**échéance** (`paymentDueDate`, `formatSwissDate`) ; `paymentDueDate` nul (D-2 (c)) : pour une concordance
-   (`kind = annual`), la phrase de Q-5-1 ; sinon (montant nul pour le serveur), « Aucune échéance : le montant à payer
-   ou à recevoir est nul. » — le choix entre les deux phrases se fait sur `kind` seul, jamais sur un montant lu à
-   l'écran ; si payé, le lien *Voir l'écriture de paiement* (`href="/journal-entries/{paymentEntryId}"`,
+   l'**échéance** (`paymentDueDate`, `formatSwissDate`) ; `paymentDueDate` nul (D-2 (c)) : statut servi
+   `nothing_due` (montant nul pour le serveur, **quel que soit le `kind`**, concordance comprise : tva4b-3 AC-22), ou
+   décompte autre qu'une concordance, « Aucune échéance : le montant à payer ou à recevoir est nul. » ; concordance
+   (`kind = annual`) d'un autre statut, la phrase de Q-5-1 — le choix entre les deux phrases se fait sur
+   `paymentStatus` et `kind` servis, jamais sur un montant lu à l'écran (une concordance au solde nul ne dit pas que
+   l'AFC fixera une échéance qui n'existe pas) ; si payé, le lien *Voir l'écriture de paiement* (`href="/journal-entries/{paymentEntryId}"`,
    `data-testid="vat-return-payment-entry"`). Vitest : chaque champ, rempli et vide ; `paymentDueDate` nul sur une
-   concordance et sur un décompte `initial` (deux phrases distinctes).
+   concordance et sur un décompte `initial` (deux phrases distinctes), et sur une concordance `nothing_due` (phrase du
+   montant nul, non celle de Q-5-1).
 9. **AC-9 — Saisir la référence et le montant (Comptable, Administrateur).** Pour `canWrite`, sans `readOnly`, tant
    que le décompte n'est pas payé : *Saisir la référence et le montant* (ou *Modifier…* s'ils existent) ouvre un
    formulaire en place : champ **Référence RF** (`data-testid="vat-return-payment-rf"`, facultatif : rogné à l'envoi,
@@ -549,7 +553,8 @@ le statut du paiement, sans pouvoir rien changer.
     plutôt que par `direction`) → AC-11 rouge (le corps envoyé deviendrait `"1250.00"`).
 13. Rendre un avertissement, un blocage ou une notice neuve par `vatReturnNoticeLabel` sans la phrase de C-5-14 → AC-3,
     AC-4, AC-9 et AC-11 rouges.
-14. Afficher la phrase de la concordance (Q-5-1) pour un `paymentDueDate` nul hors concordance, ou la phrase de
+14. Afficher la phrase de la concordance (Q-5-1) pour un `paymentDueDate` nul hors concordance ou pour une concordance
+    `nothing_due`, ou la phrase de
     l'intérêt moratoire pour un rectificatif sans montant confirmé → AC-8/AC-10 rouges.
 15. Poser les blocages sans la prop `alert` (`role="status"` au lieu de `role="alert"`) → AC-3 rouge.
 
@@ -641,7 +646,7 @@ les E2E — quatre, sous la borne de cinq ; aucune règle métier neuve côté c
   lignes, date de fin de période modifiable, compte d'arrondi), seul l'écart pour un rectificatif ou une concordance ;
   lien vers l'écriture passée ; *Annuler la comptabilisation* (contre-passation).
 - **Ajouté** — Panneau *Paiement* : référence RF et montant à payer (ou à recevoir) depuis la partie paiement du PDF
-  du portail, proposés par la lecture du PDF, écart au montant calculé signalé ; statut ouvert, payé ou en retard ;
+  du portail, proposés par la lecture du PDF, écart au montant calculé signalé ; statut ouvert, payé, en retard ou rien à payer ;
   échéance à 60 jours (art. 86 al. 1 LTVA) ; intérêt moratoire signalé, jamais calculé.
 - TDFN et taux forfaitaire : l'écriture de décompte n'est pas encore proposée (message à l'écran).
 
@@ -703,3 +708,15 @@ les E2E — quatre, sous la borne de cinq ; aucune règle métier neuve côté c
   proposable » ne vient pas de l'écran, qui envoie toujours la date) ; règle d'interface du 2026-12-10 écrite (C-5-15 :
   dialogue à deux champs et formulaire de paiement à trois champs en place, sous la borne de quatre). Taux : aucune
   occurrence dans la fiche. Statut laissé à `drafted` (MEDIUM remédiés : une passe de plus requise).
+- 2026-12-10 — Validation P5 (passe ciblée (P5), modèle A, lentille : la remédiation de la P4) : 0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 4 LOW. La remédiation de la P4 est juste au code des fiches sœurs (`nothing_due` : tva4b-3 AC-22,
+  C-3-19 ; `400 VALIDATION_ERROR` : tva4b-1 AC-11, AC-12, C-1-17 ; C-5-15 : deux champs au dialogue de
+  comptabilisation, aucun à la confirmation d'annulation, trois au formulaire de paiement en place). MEDIUM, né de la
+  remédiation de la P4 (propagation incomplète de `nothing_due`) : une concordance au solde nul est servie
+  `nothing_due` (tva4b-3 AC-22, quel que soit le `kind`) mais l'AC-8 lui faisait dire la phrase de Q-5-1 (« L'AFC fixe
+  l'échéance… dans sa facture »), le choix se faisant sur `kind` seul : choix fait désormais sur `paymentStatus` et
+  `kind` servis (AC-8, Q-5-1, test de l'AC-8, mutation 14). LOW remédiés : `PROPOSAL_CHANGED` — la `version` reste
+  celle de la dernière lecture et le `fingerprint` est celui de la proposition rendue, renvoi corrigé (tva4b-1 AC-14,
+  non AC-9) ; `DATE_UNAVAILABLE` dit défensif (la date est toujours envoyée) ; `data-testid` et `aria-invalid` du
+  message sous la date ; notes de version : « rien à payer ». Taux : aucune occurrence. Statut laissé à `drafted`
+  (MEDIUM remédié : une passe de plus requise).
