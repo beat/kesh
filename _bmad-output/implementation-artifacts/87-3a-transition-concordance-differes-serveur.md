@@ -1,6 +1,6 @@
 # Story 87-3a : Transition convenu ↔ reçu et concordance des comptes différés — côté serveur
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 87 « Contre-prestations reçues, périodes et acomptes » (TVA-7, story 7.3 de la conception ; l'écran est 87-3b).
 Aucune issue. **Aucune migration.** Dépend de 87-2a et 87-2b (module du transfert, reste différé d'une pièce lu au
@@ -155,8 +155,8 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
    triées (genre, id), parts triées (code, compte), montants à quatre décimales, sens et date ; parmi les `comptes`, ceux
    que `comptes_requis(sens, proposition)` exige seulement, un compte exigé non résolu écrit `-`) ; **l'empreinte est le
    SHA-256 hexadécimal de cette chaîne**, calculé dans `kesh-api` (service de la route, un seul site pour la `GET` et la
-   `POST`). Une proposition identique rend la même empreinte ; tout montant, pièce, compte, sens ou date changé la
-   change (tests).
+   `POST`). Une proposition identique rend la même empreinte ; tout montant, pièce, compte de part, compte exigé, sens ou
+   date changé la change ; un compte non exigé changé ne la change pas (tests unitaires).
 
 ### B. La lecture et l'écriture (`kesh-db`)
 
@@ -256,7 +256,8 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
       `{ year, direction, fingerprint, entries: [{ journalEntryId, pieceKind, pieceId }], totals, ignored }` ;
    7. réponse `201` : la vue de l'AC-6 relue dans la transaction (`posted` rempli).
    Rejouée sur interblocage (`retry_app_on_deadlock`, patron des routes de décompte ; l'ordre des verrous est celui de
-   l'étape 3) ; ajoutée au registre des routes
+   l'étape 3, suivi de l'exercice du 1.1.N, lu `FOR UPDATE` par `find_open_covering_date` à l'étape 5
+   (`fiscal_years.rs:1021`) : un chemin qui prend l'exercice avant la facture peut s'interbloquer avec la `POST`, d'où le rejeu) ; ajoutée au registre des routes
    mutantes (`audit_route_registry.rs`, statut « tracée », rejeu déclaré), au bloc de `admin_pat_denied_e2e.rs` si la
    route y relève, et à `dates_recues_garde.rs` si elle reçoit une date (elle n'en reçoit pas : l'année est dans le
    chemin ; le dire au test si la garde l'exige).
@@ -448,7 +449,9 @@ TDFN) ; `ConvenuVersRecu` : facture à deux codes réglée à 40 % en `N − 1` 
 fournisseur ouverte → parts entières ; pièce non codée et pièce déjà différée ignorées ; pièce dont les lignes `tax`
 d'origine sont sur deux comptes de TVA → deux appels de `lignes_de_transfert`, chaque retrait sur son compte, groupes
 continus et uniques (C-3a-15) ; pièce aux seuls codes sans impôt → un appel sans compte de TVA, ses lignes `base`/`base_deferred` seules ; `RecuVersConvenu` : reste
-entier par `calculer_transfert` (une seule formule) ; empreinte stable et sensible.
+entier par `calculer_transfert` (une seule formule) ; empreinte stable et sensible (`forme_canonique` : même chaîne pour
+deux appels identiques ; chaîne changée par un montant, une pièce, un compte exigé, le sens ou la date ; **même chaîne**
+quand seul un compte non exigé par `comptes_requis` diffère ; `-` pour un compte exigé non résolu).
 
 Intégration (`kesh-api/tests/vat_transitions_e2e.rs`, `#[sqlx::test]` sur le squash) :
 - **sans double imposition ni perte** — convenu (2026) → reçu (2027) : facture 1 081 (base 1 000, TVA 81 à 8,1 %), 400
@@ -465,7 +468,7 @@ Intégration (`kesh-api/tests/vat_transitions_e2e.rs`, `#[sqlx::test]` sur le sq
 - AC-11 : avoir, dévalidation, annulation et repassage en brouillon d'une pièce transitionnée → `409
   VAT_TRANSITION_POSTED_FOR_PIECE` ; après contre-passation de sa transition → admis ; motifs rendus aussi par les
   vues de lecture ;
-- TDFN en `N` → `reason = net_tax_rate_epic_86`, `POST` → `400` ; **société non inscrite au 1.1.N** : `GET` rend le blocker `not_registered_at_date`, `POST` → `400 VAT_TRANSITION_NOT_APPLICABLE`, `details.reason = not_registered_at_date`, rien d'écrit ; **aucun exercice ouvert au 1.1.N** (pièce ouverte proposée) : blocker `fiscal_year_unavailable`, `POST` → `400 FISCAL_YEAR_INVALID`, rien d'écrit ; même cas à proposition vide : `POST` → `200` ; empreinte : deux appels de `forme_canonique` qui ne diffèrent que par un compte non exigé rendent la même chaîne ;
+- TDFN en `N` → `reason = net_tax_rate_epic_86`, `POST` → `400` ; **société non inscrite au 1.1.N** : `GET` rend le blocker `not_registered_at_date`, `POST` → `400 VAT_TRANSITION_NOT_APPLICABLE`, `details.reason = not_registered_at_date`, rien d'écrit ; **aucun exercice ouvert au 1.1.N** (pièce ouverte proposée) : blocker `fiscal_year_unavailable`, `POST` → `400 FISCAL_YEAR_INVALID`, rien d'écrit ; même cas à proposition vide : la `GET` ne rend pas le blocker `fiscal_year_unavailable`, `POST` → `200`, rien d'écrit ;
 - **avant le 1.1.N** (horloge injectée au 15.12.N−1) : `GET` rend la proposition et `year_not_started`, `POST` → `409
   VAT_TRANSITION_NOT_YET_DUE`, rien d'écrit ; après le 1.1.N (horloge au 2.1.N) : admis ;
 - **concurrence** : deux connexions, un règlement partiel d'une pièce proposée tenu ouvert pendant que la `POST` démarre :
@@ -794,3 +797,21 @@ une au moins par volet.
   `:3560`) ; `sec:recu-tva` sous `\subsection{Paramètres TVA}` (87-1b AC-11, `rapports-comptables.tex:494`) : niveau
   `\subsubsection` juste. Reprises croisées de 87-3a : toutes déjà appliquées. Statut laissé `drafted` (MEDIUM rendu).
 
+- 2026-12-10 — **Validation P8** (passe ciblée (P8), modèle A), sur la remédiation de la P7 (`021757350`) et les reprises
+  croisées. Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW**. Remédiations de la P7 vérifiées justes
+  au code (`grep -nF`) : `fiscal_years::find_open_covering_date(tx, company_id, date)` (`fiscal_years.rs:1016`, lecture
+  `FOR UPDATE` l. 1021) suivi de `.ok_or(DbError::FiscalYearInvalid)` (`credit_notes.rs:641-643`) ; `create_in_tx(tx,
+  fiscal_year_id, …)` (`journal_entries.rs:535-541`) ; `VatPeriodFiled` rendu par `create_in_tx` pour une écriture à
+  ligne codée (`journal_entries.rs:3139-3142`), ce que sont toutes les lignes d'une transition ;
+  `find_current_for_period` (`vat_returns.rs:744`) ; signature de `forme_canonique` cohérente avec `ComptesCibles` et
+  `comptes_requis(sens, &Proposition)` (AC-1) ; blockers `fiscal_year_unavailable`/`period_filed` à pièce seulement, en
+  accord avec l'étape 4 (proposition vide → `200` avant l'étape 5) et C-3a-17 ; ordre de l'étape 2. LOW remédiés : (1)
+  AC-4 disait encore « tout … compte … changé la change », contraire au compte non exigé sans effet — écrit « compte de
+  part, compte exigé », et un compte non exigé ne la change pas ; (2) l'ordre des verrous (rejeu, AC-7) omettait
+  l'exercice du 1.1.N, désormais lu `FOR UPDATE` à l'étape 5 — ajouté, avec le risque d'interblocage couvert par le
+  rejeu ; (3) le test de `forme_canonique` (fonction pure de `kesh-core`) était rangé dans les tests d'intégration de
+  `kesh-api` — déplacé aux tests unitaires et précisé ; le cas « aucun exercice, proposition vide » vérifie aussi que la
+  `GET` ne rend pas `fiscal_year_unavailable`. Valeurs grepées dans la fiche (`compte non exigé`, `fiscal_year_unavailable`,
+  `forme_canonique`, `find_open_covering_date`) : aucune copie contraire. Reprises croisées de 87-3a : toutes appliquées ;
+  « 8,1 % » conforme ; fiche serveur, sans formulaire ni dialogue. **Aucun finding au-dessus de LOW : statut passé à
+  `ready-for-dev`.**
