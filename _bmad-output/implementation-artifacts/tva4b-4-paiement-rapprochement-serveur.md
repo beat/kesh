@@ -188,8 +188,8 @@ pour les autres types, `skip_serializing_if`) :
 ```
 
 Montants en chaînes au centime, `normalize`, comme `invoiceAmount`. `periodicity` est `VatPeriodicity::as_str()`
-(`monthly`, `quarterly`, `half_yearly`, `yearly` — la forme de `settledVatReturn` de tva4b-2) : sans elle, l'écran
-(tva4b-6 AC-14) ne libelle la période que par le repli « année / n » ; elle figure aussi dans les deux autres objets
+(`monthly`, `quarterly`, `half_yearly`, `yearly` — la forme de `settledVatReturn` de tva4b-2) : l'écran (tva4b-6
+AC-14) la lit pour libeller la période, sans repli « année / n » ; elle figure aussi dans les deux autres objets
 `vatReturn` de la story (vue et réponse d'annulation, AC-15). Les candidates `vat_liability` s'ajoutent à
 celles du sens de la transaction (factures fournisseur pour un débit, factures client pour un crédit) ; une
 transaction non CHF, de montant nul, ou d'un compte de prestataire n'en reçoit aucune (gardes existantes de
@@ -578,7 +578,9 @@ par `PUT …/payment` de tva4b-3 — ou, à défaut au moment du développement,
 - **T-14** acceptation d'un paiement : `accepted[0].journalEntryId`, l'écriture (date de valeur, deux lignes : banque
   au crédit, compte `VatSettlement` au débit, montant de la transaction, libellé dans la langue comptable, journal
   Banque), transaction `reconciled`, `vat_returns.payment_entry_id` = l'écriture, `version + 1`, trois traces
-  (AC-11) sous le même acteur.
+  (AC-11) sous le même acteur, dont les clés de `details` de `vat_return.paid` (`bank_transaction_id`, `bank_account_id`,
+  `payment_entry_id`, `direction`, `transaction_amount`, `amount_due`, `amount_gap`, `rf_reference`, `reference_matched`,
+  `score`) et de `reconciliation.accepted` sont lues une à une, en `snake_case` (AC-11 ; C-4-19).
 - **T-15** acceptation d'un remboursement (crédit), **sans référence RF** : accepté, sens des lignes inversé (banque au
   débit, compte de décompte au crédit) ; `direction: "refund"` ; `payment_entry_id` posé.
 - **T-16** montant différent avec référence : accepté, `vatLiability.amountGap`, écriture au montant de la
@@ -598,7 +600,9 @@ par `PUT …/payment` de tva4b-3 — ou, à défaut au moment du développement,
 - **T-21** une date de valeur dans une période de TVA **déposée** : acceptée (aucune ligne codée) — l'écriture n'est
   ni refusée `VAT_PERIOD_FILED`, ni comptée.
 - **T-22** annulation : `POST …/cancel` → `kind: "vat_liability"`, `reversalJournalEntryId`, `payment_entry_id` NULL,
-  `version + 1`, traces `vat_return.payment_cancelled` et `reconciliation.cancelled` (`vatLiabilityTarget`) ; la vue
+  `version + 1`, traces `vat_return.payment_cancelled` et `reconciliation.cancelled` (`vatLiabilityTarget`), dont les clés
+  de `details` sont lues une à une : `bank_transaction_id`, `payment_entry_id`, `reversal_journal_entry_id` (AC-14, en
+  `snake_case`) ; `matchedEntryId`, `reversalJournalEntryId`, `vatLiabilityTarget` (en `camelCase`, C-4-19) ; la vue
   `GET …/transactions/{id}` avant annulation et la réponse d'annulation portent `vatLiability` (avec
   `vatReturn.periodicity`) ; `GET /api/v1/vat-returns/{id}` porte
   `paymentEntryId` avant l'annulation, `null` après (D-1.4) ; aucune ligne ajoutée à
@@ -1206,3 +1210,23 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
   - **Axes non exercés** : le reste de la fiche (AC-2 à AC-7, AC-9, AC-10, AC-12, AC-13, AC-15 à AC-18, T-1 à T-11, T-13
     à T-29 hors points touchés) ; `REFERENCES` d'`audit_acteur_garde.rs` ; aucune exécution (consignes).
   - **Signal de découpage** : aucun (LOW seulement).
+- 2026-12-10 — **Validation P7** — passe ciblée (P7), modèle C, sur la remédiation de la P6 (`4d936eca6`). Résultat avant
+  remédiation : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW**, aucun né d'une reprise de P6 au-dessus de LOW. Statut maintenu à
+  **`ready-for-dev`** (aucun finding au-dessus de LOW). Remédié :
+  - **LOW 1** (né de la P6, C-4-19) — les clés `snake_case` de `vat_return.paid` et `vat_return.payment_cancelled`, et les
+    clés `camelCase` de `reconciliation.cancelled`, n'étaient épinglées par aucun test ; T-14 et T-22 les lisent une à une.
+  - **LOW 2** (reprise croisée de tva4b-6, non appliquée en P6) — la phrase « sans elle, l'écran ne libelle … » (l. 190)
+    est mise au présent : l'écran lit `periodicity`, sans repli « année / n ».
+  - **Vérifié juste (P6)** : M16 contre `audit_label_registry.rs:272-301` (les deux tests nommés) ; précondition de
+    `verrouiller_exercices_du_paiement` contre `vat_returns.rs:159-192` (rangs 2, 3, 4) ; C-4-19 contre `routes/vat_returns.rs:334-341`,
+    `:651-665`, `:850-866` (snake pour tout `vat_return.*`), `reconciliation_cancel.rs:1041-1050` (camel), `grouped_settlements.rs`
+    (`reconciliation.accepted` snake) ; ordre d'`ACTIONS` (`audit_labels.rs:264-268`).
+  - **Symptômes grepés sur toute la fiche** : clés camelCase restantes (`bankTransactionId`, `paymentEntryId`, `amountDue`,
+    `rfReference`, `transactionAmount`, `reversalJournalEntryId`) — toutes des formes JSON de l'API ; `periodicity`,
+    `vatLiabilityTarget`, `repli`. Reprises croisées de tva4b-4 relues (`reprises-croisees.md`) : toutes appliquées.
+    Décisions du mainteneur du 2026-12-10 : sans objet (la fiche ne porte ni taux ni écran).
+  - **Axes exercés** : chaque remédiation de la P6 contre le code ; casse des clés des traces ; rangs de verrou ; ordre
+    d'`ACTIONS` ; tests nommés de `audit_label_registry.rs` ; reprises croisées ; décisions du 2026-12-10 ; grep des valeurs.
+  - **Axes non exercés** : le reste de la fiche (AC-1 à AC-7, AC-9, AC-10, AC-12, AC-13, AC-15 à AC-18 ; T-1 à T-13,
+    T-15 à T-21, T-23 à T-29 hors points touchés) ; `REFERENCES` d'`audit_acteur_garde.rs` ; aucune exécution (consignes).
+  - **Signal de découpage** : aucun.
