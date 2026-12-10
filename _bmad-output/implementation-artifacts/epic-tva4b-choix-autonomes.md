@@ -68,6 +68,11 @@ la proposition en attendant la réponse du mainteneur.
   fiche est à cinq modules de code avec sa dérogation écrite, et la P1 n'a trouvé que des défauts d'origine distincts.
   Le découpage 1a (calcul, propriété, migration) / 1b (routes, AC-21, AC-22) écrit dans la fiche s'applique si la
   sévérité stagne ou remonte à une passe suivante.
+- **C-0-15** (orchestrateur, validation P2 de tva4b-4) — Les signaux de découpage levés par les passes de tva4b-1 (P2,
+  P3) et de tva4b-4 (P2) ne sont pas suivis : la sévérité baisse à chaque passe (tva4b-1 : 9, 2, 2 MEDIUM ; tva4b-4 :
+  1 HIGH et 6 MEDIUM, puis 3 MEDIUM), et le recyclage observé est celui que la passe ciblée sert à attraper
+  (`CLAUDE.md`, § La passe ciblée). Découper porterait l'epic à neuf stories en pleine boucle. Les signaux sont
+  déclarés au mainteneur ; les coutures 1a/1b et 4a/4b restent écrites dans les fiches.
 - **C-0-10** (kickoff) — **Sept stories**, solde compris ; epic de fonctionnalité nouvelle, au-delà de la borne de six,
   déclaré au kickoff.
 
