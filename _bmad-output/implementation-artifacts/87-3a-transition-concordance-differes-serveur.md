@@ -114,7 +114,12 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
      compte ; `restes` : le reste différé lu par 87-2a ;
    - `fn proposer(sens, pieces: &[PieceOuverte], comptes: ComptesCibles) -> Proposition`, `Proposition { pieces:
      Vec<CorrectionDePiece>, ignorees: Vec<PieceIgnoree> }`, `CorrectionDePiece { piece, parts_imposees, parts_sans_impot
-     }` (types de 87-2a), `PieceIgnoree { piece, motif: MotifIgnore }`.
+     }` (types de 87-2a), `PieceIgnoree { piece, motif: MotifIgnore }` ;
+   - `ComptesCibles { tva_due, impot_prealable, differe_vente, differe_achat: Option<i64> }` — les comptes **résolus**
+     par `kesh-db` (AC-6), `None` quand la résolution refuse ; `fn comptes_requis(sens, &Proposition) -> ComptesRequis {
+     tva_due, impot_prealable, differe_vente, differe_achat: bool }` dit lesquels la proposition exige (par côté et par
+     part imposée, AC-6). Les **montants** des parts ne dépendent d'aucun compte cible : `proposer` les calcule toujours ;
+     un compte cible non résolu laisse seulement sans compte les lignes qui l'emploient (C-3a-16).
 2. **AC-2 — Les parts, par sens** :
    - `RecuVersConvenu` : pour chaque pièce dont le reste est non nul, `vat_transfert::calculer_transfert` avec
      `regle = du_avant = du`, `Issue::Encaissee` — le reste **entier** (réemploi, aucune formule neuve) ; le compte de
@@ -146,7 +151,8 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
    en méthode effective : aucune proposition, la route le dit (AC-6). L'Epic 86 branche son calcul derrière ce nom.
 4. **AC-4 — Empreinte de la proposition.** `kesh-core` n'a pas `sha2` (vérifié : `sha2` figure aux `Cargo.toml` de
    `kesh-db`, `kesh-api`, `kesh-qrbill`) : le module pur rend `fn forme_canonique(&Proposition) -> String` (pièces
-   triées (genre, id), parts triées (code, compte), montants à quatre décimales, sens et date) ; **l'empreinte est le
+   triées (genre, id), parts triées (code, compte), montants à quatre décimales, sens et date ; comptes cibles de
+   `ComptesCibles`, un compte non résolu écrit `-`) ; **l'empreinte est le
    SHA-256 hexadécimal de cette chaîne**, calculé dans `kesh-api` (service de la route, un seul site pour la `GET` et la
    `POST`). Une proposition identique rend la même empreinte ; tout montant, pièce, compte, sens ou date changé la
    change (tests).
@@ -186,14 +192,23 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
                     "lines": [{ "accountId", "accountNumber", "debit", "credit",
                                 "vat": { "codeId", "role", "group", "baseAmount" } }] }],
        "ignored": [{ "kind", "id", "label", "reason": "not_coded" | "already_deferred" | "inconsistent_remaining" }],
-       "totals": { "taxDue": "…", "inputTax": "…" }
+       "totals": { "taxDue": "…", "inputTax": "…" }   // signés, voir ci-dessous
      },
      "blockers": [ … ]
    }
    ```
-   `proposal` est `null` quand `reason` ou `posted` n'est pas `null`. `blockers` (liste close, ordre fixe, calculés à
+   `proposal` est `null` quand `reason` ou `posted` n'est pas `null`. **`posted` est servi dès qu'une transition est
+   active pour l'année (AC-5), quel que soit `reason`** : une transition passée reste visible quand le mode a changé de
+   nouveau depuis (`direction` est alors `null`, `reason` dit pourquoi aucune proposition n'est faite). **Signe des
+   `totals`** (chaînes à deux décimales) : `taxDue` = Σ (crédit − débit) des lignes `tax` des factures client de la
+   proposition, `inputTax` = Σ (débit − crédit) des lignes `tax` des factures fournisseur — **positifs** pour
+   `received_to_agreed` (TVA imposée, impôt préalable déduit), **négatifs** pour `agreed_to_received` (TVA retirée,
+   impôt préalable repris) ; `"0.00"` pour un côté sans pièce. Une ligne dont le compte cible n'est pas résolu (blocker
+   de compte ci-dessous) est servie avec `accountId` et `accountNumber` à `null` : l'aperçu reste lisible (C-3a-16).
+   `blockers` (liste close, ordre fixe, calculés à
    la lecture, chacun = un refus que le `POST` rendrait ; d'autres refus de la création d'écriture — compte d'une pièce
-   gelé ou archivé depuis, `VAT_DEFERRED_BALANCE_INCONSISTENT` — ne se voient qu'au `POST`) :
+   gelé ou archivé depuis, compte de TVA désigné d'un type contraire (`400 DESIGNATED_ACCOUNT_WRONG_TYPE`),
+   `VAT_DEFERRED_BALANCE_INCONSISTENT` — ne se voient qu'au `POST`) :
    `year_not_started` (la date du jour, de Zurich, précède le 1.1.N : voir C-3a-12 ; lue sur l'horloge de l'état,
    trait `Horloge` de `kesh-core/src/horloge.rs`, par `aujourd_hui()` de la poignée, `services/poignees.rs:62` ; le test
    monte une `HorlogeFixe`), `vat_payable_account_missing` et
@@ -223,6 +238,11 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
    4. proposition recalculée sous les verrous ; empreinte différente → `409 VAT_TRANSITION_PROPOSAL_CHANGED`, `details {
       year }` (l'écran relit, C-3a-7) ; proposition vide → `409 VAT_TRANSITION_PROPOSAL_CHANGED` aussi si l'empreinte
       reçue n'est pas celle du vide, sinon `200` sans écriture ni trace ;
+   4-bis. **comptes cibles** : un compte que `comptes_requis` exige et qui n'est pas résolu rend le refus de sa
+      résolution, rien d'écrit — compte différé : `400 VAT_DEFERRED_ACCOUNT_MISSING` / `400
+      VAT_DEFERRED_ACCOUNT_AMBIGUOUS` (87-1a, AC-12, `details.accountRole`) ; compte de TVA due ou d'impôt préalable
+      (accesseur `vat_account_for_transfer` de 87-2a) : `400 CONFIGURATION_REQUIRED` ou `400
+      DESIGNATED_ACCOUNT_WRONG_TYPE` ; un compte non exigé n'est pas lu (C-3a-15, C-3a-16) ;
    5. **une écriture par pièce** (C-3a-4), datée du 1.1.N, journal OD, exercice du 1.1.N, acteur de la requête (clé
       d'API comprise : la trace `journal_entry.created` de chacune la nomme), libellé normalisé « Transition TVA {N}
       (art. 106 OTVA) — {pièce} », lignes de la proposition (forme de 87-2a, `lignes_de_transfert`, inversées pour
@@ -299,8 +319,9 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
     qu'un compte de rôle `VatPayableDeferred`/`VatRecoverableDeferred` a un solde non nul à la fin de la période.
     Calcul pur `vat_concordance::concorder_les_differes(e: &EntreeDifferes) -> Result<ConcordanceDifferes,
     InvariantConcordance>` (même module que 83-3a, la même liste fermée d'invariants élargie d'une variante si besoin) :
-    - `asOf` = fin de la période ; `accounts[]` : par compte différé, `{ accountId, number, name, balance }` (solde des
-      lignes datées au plus `asOf`, sens du côté) ;
+    - `asOf` = fin de la période ; `accounts[]` : par compte différé, `{ accountId, number, name, balance, openPieces,
+      difference }` (`balance` : solde des lignes datées au plus `asOf`, sens du côté ; `openPieces` et `difference`
+      définis ci-dessous, **par compte**, dans cet objet) ;
     - `openPieces` : `Σ` des restes **positifs**, par compte différé, des **unités** ouvertes — une unité est une
       pièce, ou plusieurs pièces qui partagent une écriture de règlement (groupe) ; ouverte = reste dû à `asOf` positif
       (règlements datés au plus `asOf`) ; restes calculés par la règle de 87-2a sur les seules lignes datées au plus
@@ -346,7 +367,7 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
     de méthode, jamais après l'Epic 86 », pour ne pas changer le contrat ; les tests `transition_entries_not_proposed`
     et voisins (`vat_settings_tests.rs:~558`, `:~896-912`) sont réécrits en conséquence (cas mode → absent ; cas méthode →
     présent en (a), absent en (b)). **À l'intégration des Epics 86 et 87, la condition est la conjonction : jamais
-    émis.** Le texte du libellé suit à 87-3b (AC-7 de 87-3b) ; l'écran ne dépend pas de l'état (a) ou (b).
+    émis.** Le texte du libellé suit à 87-3b (AC-8 de 87-3b) ; l'écran ne dépend pas de l'état (a) ou (b).
 
 ### E. Contrat, documentation, droits
 
@@ -366,8 +387,13 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
     (« Transition TVA { $year } (art. 106 OTVA) — { $piece } », dans la langue de la société) ; libellés des genres
     d'écart du bloc différé (servis à 87-3b, déclarés ici si le serveur les rend traduits, sinon par 87-3b) ;
     `sitesTotal` recompté ; texte de l'avertissement de l'AC-14 relu.
-17. **AC-17 — Manuel FR** (`.tex`) : `rapports-comptables.tex` (TVA : changement de mode, la table des corrections,
-    confirmation, annulation, pièces non codées, concordance des comptes différés) ; `facturation.tex` et
+17. **AC-17 — Manuel FR** (`.tex`) : `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` (TVA : changement
+    de mode, la table des corrections, confirmation, annulation, pièces non codées, concordance des comptes différés),
+    sous un `\subsubsection{Changer de mode de décompte}\label{sec:recu-transition}` que **cette story pose** dans le
+    sous-chapitre des contre-prestations reçues de 87-1b (`sec:recu-tva`) — 87-3b y ajoute l'écran (son AC-13) ; la
+    concordance des différés étant de cette story, elle réécrit aussi `:561` (« ni contre-prestations reçues » : la
+    concordance est servie en reçu, avec le bloc des comptes différés) et `:579` (« Ce que la concordance ne lit pas » :
+    les comptes de TVA différée sont désormais lus, par leur bloc) ; `facturation.tex` et
     `factures-fournisseurs-et-paiements.tex` (refus AC-11 et le chemin) ; le paragraphe « le décompte d'une année en reçu
     n'est pas encore produit » (s'il existe, lu à l'étape 0 : `grep -n 'contre-prestations reçues'` dans le chapitre
     TVA) est réécrit — le formulaire, le XML et le dépôt servent le reçu ; angle mort A-7 (annuler une transition après
@@ -448,6 +474,12 @@ Intégration (`kesh-api/tests/vat_transitions_e2e.rs`, `#[sqlx::test]` sur le sq
 - **pièces aux seuls codes sans impôt** (aucune part imposée), dans les deux sens, **société sans compte de TVA
   désigné de leur côté ni compte différé** : la `GET` ne rend aucun blocker de compte, la `POST` écrit les lignes
   `base`/`base_deferred` seules (M12) ;
+- **compte cible manquant** (compte différé de vente non désigné, convenu → reçu, une facture client imposée) : la `GET`
+  rend `deferred_account_missing` et la proposition, ses lignes `tax_deferred` à `accountId`/`accountNumber` `null` ;
+  la `POST` → `400 VAT_DEFERRED_ACCOUNT_MISSING`, rien d'écrit ; compte désigné → l'empreinte change (C-3a-16) ;
+- **vue** : `totals` négatifs en convenu → reçu, positifs en reçu → convenu (exemples chiffrés ci-dessus : `taxDue`
+  `-51.03`, puis `40.50`) ; transition passée puis mode de `N` changé de nouveau : `reason = same_consideration` (ou
+  autre) **et** `posted` servi, `proposal` `null` ;
 - concordance : quatre genres d'écart, chacun seul ; `negative_remaining` : l'invariant tient (partie négative exclue
   d'`openPieces`, comptée aux écarts) ; invariant ; facture fournisseur payée en reçu, seule puis dans un paiement
   groupé : équilibrée, et `reversed_after_date` si le paiement est annulé après `asOf` ; bloc absent pour une société
@@ -591,6 +623,11 @@ une au moins par volet.
   sans cet appel, ses parts sans impôt ne seraient écrites nulle part. Le compte de TVA y est facultatif, exigence
   faite à 87-2a (Dépendances). Un tel appel ne lit ni compte de TVA ni compte différé : les blockers de comptes (AC-6)
   ne visent que les pièces à part imposée.
+- **C-3a-16** — **Proposition servie malgré un compte cible manquant** : les montants des parts ne dépendent d'aucun
+  compte cible ; un compte exigé (`comptes_requis`) et non résolu devient un blocker de la `GET` (l'aperçu reste lisible,
+  ses lignes sans compte à `accountId`/`accountNumber` `null`, l'empreinte écrit `-`) et, à la `POST`, le refus de sa
+  résolution (AC-7, étape 4-bis), par les codes existants de 87-1a et de 87-2a — aucun code neuf. Désigner le compte
+  change l'empreinte : l'écran relit avant de confirmer.
 - **Q-3a-1** — **Chiffre de la correction convenu → reçu** : au formulaire, la TVA retirée sur les créances ouvertes
   tombe au 235 (diminution) par la règle existante d'une base au débit (`vat_form.rs:1453-1471`, `:1701-1735`) ; pour
   un code sans impôt, la base retirée diminue le 200 et la case du code (`vat_form.rs:1691-1700`). Tranché ainsi : c'est
@@ -695,3 +732,22 @@ une au moins par volet.
   `grep` de `ConsiderationNotServed` : aucun site de test Rust hors ceux de l'AC-19 ; chiffres des deux exemples
   (51,03 ; 629,97 ; 40,50 ; total 81) recalculés, justes ; « 8,1 % » partout, aucun formulaire ni dialogue (fiche
   serveur). Reprises croisées de 87-3a : toutes appliquées. Statut laissé `drafted` (MEDIUM rendu : une passe de plus).
+- 2026-12-10 — **Validation P5** (passe ciblée (P5), modèle A), sur la remédiation de la P4 (`6c6b3c3bb`) et les reprises
+  croisées. Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 2 LOW**. MEDIUM (1) — fiche d'origine, rendu
+  visible par la remédiation de la P4 (qui conditionne les blockers de comptes au **contenu** de la proposition) :
+  `ComptesCibles` n'était défini nulle part, et rien ne disait ce que la `GET` sert quand un compte exigé manque (les
+  lignes en ont besoin) ni quel refus rend la `POST` (l'AC-7 n'en citait aucun pour les blockers de comptes). Remédié :
+  `ComptesCibles` à comptes résolus facultatifs et `comptes_requis` (AC-1), empreinte à compte absent `-` (AC-4), lignes
+  sans compte à `null` (AC-6), étape 4-bis de la `POST` par les codes existants de 87-1a et 87-2a (aucun code neuf),
+  C-3a-16, test. MEDIUM (2) — fiche d'origine (reprises de 87-3b P1 et arbitrage de l'orchestrateur, déclarées
+  « toutes appliquées » par la P4 sans l'être) : `posted` servi quel que soit `reason`, signe des `totals` écrit,
+  `openPieces` et `difference` placés dans `accounts[]`, renvoi « AC-7 de 87-3b » devenu « AC-8 » (AC-14), sous-section
+  `\label{sec:recu-transition}` posée et lignes `:561` et `:579` du chapitre revendiquées, chemin complet du chapitre
+  (AC-17) ; tests de la vue. LOW remédiés : `DESIGNATED_ACCOUNT_WRONG_TYPE` ajouté aux refus vus seulement au `POST`
+  (AC-6). LOW non remédié (hors fiche) : 87-3b doit afficher une ligne à compte `null` (À reprendre ailleurs). Vérifiés
+  justes : remédiation de la P4 (blockers conditionnés à la part imposée et au côté, bras `RecuVersConvenu`, C-3a-15,
+  test « seuls codes sans impôt », M12) contre 87-2a AC-8 (`compte_tva_id: Option<i64>`, l. 186-199) et 87-1a AC-4
+  (choix du compte différé « pour chaque rôle demandé », l. 144) ; rattachement fournisseur de l'AC-13
+  (`supplier_invoices.settlement_journal_entry_id`, migration `20260628000001`, l. 47) ; codes
+  `CONFIGURATION_REQUIRED` (`errors.rs:8820-8829`) et `DesignatedAccountsWrongType` (`:8641`) ; « 8,1 % » partout,
+  aucun formulaire ni dialogue (fiche serveur). Statut laissé `drafted` (MEDIUM rendus : une passe de plus).
