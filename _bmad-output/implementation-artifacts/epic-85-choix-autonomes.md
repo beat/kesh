@@ -79,6 +79,14 @@ réponse éventuelle.
   issue à ouvrir). 85-3 : P9 accordée par dérogation au plafond de huit (HIGH de la P8) ; MEDIUM corrigé, recontrôle à
   l'étape 0.
 
+- **C-0-15** (orchestrateur, sur instruction du coordinateur, 2026-12-10 ; E86-21) — **L'équivalence de méthode
+  s'applique aussi au rang « article »** de `proposer_code` (85-4a C-4a-9 révisé) : un article au code réduit ne doit
+  pas tomber, en TDFN ou en taux forfaitaire, sur le défaut du compte au taux normal (taux légal faux sur la facture,
+  sans signe). Les entrées E86-12 à E86-28 et 87/88 n° 12 à 18 de `a-reprendre-epic-85.md` sont intégrées par une passe
+  par fiche, hors plafond (décision du coordinateur). E86-17 est sans objet (alignement des taux, C-0-14) ; E86-24 se
+  lit « `formatSwissRate` à l'écran, `format_vat_rate` au serveur » ; E86-16 est sans effet ici (l'Epic 85 ne crée pas
+  de code de vente).
+
 ## Questions produit
 
 *(Aucune au kickoff : les points ouverts sont tranchés ci-dessus ou par les décisions rappelées au fichier d'epic. Les
