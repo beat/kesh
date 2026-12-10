@@ -227,6 +227,14 @@
 			initialEntry?.editPermission !== undefined &&
 			initialEntry.editPermission.vatAttributes.verdict !== 'allowed'
 	);
+	/**
+	 * Fusion de la v0.26.0 dans l'Epic 84 — le geste « autres attributs » (journal, libellé,
+	 * comptes analytiques) refusé : gel complet d'un compte. La phrase des montants gelés dit
+	 * alors l'écriture en lecture seule, sans rien annoncer de modifiable.
+	 */
+	const otherAttributesRefused = $derived(
+		isEdit && initialEntry?.editPermission?.otherAttributes.verdict === 'refused'
+	);
 	/** La phrase de la cause du gel de TVA (`freezeCauseLabel`), ou `''` sans cause. */
 	const vatFrozenCause = $derived(
 		vatFrozen && initialEntry?.editPermission?.vatAttributes.cause
@@ -1355,10 +1363,15 @@
 	>
 	{#if amountsFrozen}
 		<!-- Story 88-2 (AC-8) — sous gel des montants, ce qui est figé et pourquoi. -->
-		<!-- Fusion de la v0.26.0 dans l'Epic 84 : sous un gel de TVA aussi (décompte déposé),
-		     le code TVA n'est plus modifiable — la phrase de ce qui reste ne le cite pas. -->
+		<!-- Fusion de la v0.26.0 dans l'Epic 84 : la phrase ne dit modifiable que ce que la table
+		     des gels permet (`verdict_of`, freezes.rs) — rien sous un gel qui refuse aussi les
+		     autres attributs (gel complet d'un compte) ; ni le code TVA sous un gel de TVA. Même
+		     choix de phrase que `editPermissionMessages` (edit-permission-messages.ts), qui juge
+		     la fiche sur la cause, ce formulaire sur les verdicts. -->
 		<p class="text-sm text-text-muted" data-testid="journal-entry-amounts-frozen">
-			{#if vatFrozen}
+			{#if otherAttributesRefused}
+				{i18nMsg('journal-entries-freeze-remaining-read-only', 'L’écriture est en lecture seule.')}
+			{:else if vatFrozen}
 				{i18nMsg(
 					'journal-entries-freeze-remaining-other-attributes',
 					'Seuls le journal, le libellé et les comptes analytiques restent modifiables : ni les montants ni les codes TVA.'

@@ -1670,7 +1670,9 @@ const ATTENDU = {
 	// gardés, **5195**, relevé par la garde (« expected 5195 to be 5173 »), non additionné.
 	// Revue du code d'intégration (M1) : **5196** (+1 : `journal-entries-freeze-remaining-other-attributes`
 	// dans `JournalEntryForm.svelte`, sous gel des montants et de TVA), relevé par la garde.
-	sitesTotal: 5196,
+	// Passe ciblée PI2 (MEDIUM-1) : **5197** (+1 : `journal-entries-freeze-remaining-read-only`
+	// dans `JournalEntryForm.svelte`, sous gel complet d'un compte), relevé par la garde.
+	sitesTotal: 5197,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

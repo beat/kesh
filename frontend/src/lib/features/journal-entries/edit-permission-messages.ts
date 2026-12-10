@@ -169,6 +169,10 @@ export function editPermissionNotice(
 	// sur le geste « attributs de TVA » (refusé par un gel de TVA), non sur la
 	// seule cause des montants — une écriture sans code d'une période déposée,
 	// sous gel des montants d'un compte, a pour cause des montants le compte.
+	// ⚠️ Deux lectures du « gel de TVA », voulues : la fiche (ici) juge sur la CAUSE (un
+	// décompte déposé) pour choisir sa phrase ; le formulaire (`JournalEntryForm.svelte`,
+	// `vatFrozen`) juge sur le VERDICT du geste, qui fige aussi les codes sous verrou de
+	// période. Les phrases « restantes » sont les mêmes clés des deux côtés.
 	const deTva = (code: string | undefined) =>
 		code === 'VAT_RETURN_FROZEN' || code === 'VAT_PERIOD_FILED';
 	const vatFrozen =
