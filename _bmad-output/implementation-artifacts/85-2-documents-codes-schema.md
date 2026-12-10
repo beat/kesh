@@ -167,7 +167,14 @@ la story 8.3 de l'Epic 88)**.
     `grep -rn "FROM \(products\|invoice_lines\|credit_note_lines\|invoices\|credit_notes\|supplier_invoices\|supplier_invoice_lines\|contacts\|company_invoice_settings\)"`
     et chaque site lit les colonnes neuves ou est justifié : une liste oubliée ne rougit qu'à l'exécution (« no column
     found »). **Volume** : environ 440 littéraux `New… {` et 490 avec les `…Update {`, dans une centaine de fichiers
-    (dont ~50 de `crates/kesh-api/tests/`), relevés par `grep -rnoE "\b(NewProduct|NewInvoice|…) \{" crates`, construisent ces structures ; la mise à jour est mécanique et se mesure par la compilation, sans
+    (dont ~50 de `crates/kesh-api/tests/`), relevés par `grep -rnoE "\b(NewProduct|NewInvoice|…) \{" crates`, construisent ces structures. **Les littéraux d'entité** (`kesh_db::entities::Invoice {`, `Contact {`, `CreditNote {`,
+    `InvoiceLine {`…) ne sont pas dans ce décompte : la forme `New…` ne les couvre pas, et un champ ajouté à l'entité
+    casse leur compilation. Ils s'inventorient à part, au même titre que les autres sites (AC-10) : au moins treize
+    relevés, `kesh-api` (`exports/csv_tables.rs:2444`, `routes/invoice_pdf_service.rs:1352, 1383, 1450, 1603`,
+    `routes/invoice_email.rs:1659, 1688, 1753`, `routes/credit_notes.rs:444, 475, 509`) et `kesh-db`
+    (`repositories/invoices.rs:3304`, `repositories/credit_notes.rs:1194`), liste à reprendre par la commande de
+    relevé des entités (`grep -rnE "(entities::)?(Invoice|InvoiceLine|CreditNote|Contact|Product|CompanyInvoiceSettings) \{"`,
+    hors `struct`, `enum` et variantes). La mise à jour est mécanique et se mesure par la compilation, sans
     changement de comportement (C-2-7).
 
 ### Tests (AC-11)
@@ -225,7 +232,7 @@ rougissent toute la suite à l'exécution (`test_schema_guard` ne dépend pas de
 schéma réel). L'epic est déjà à dix stories (borne). Risque accepté : la story est **mécanique** (aucune règle à
 juger), son effort est l'inventaire des sites ; la revue relit les inventaires (AC-10), non une logique. Si la fiche
 se découpait malgré tout, la seule coupe verte est : 85-2a migration + squash + audit + absences admises + enums +
-champs des entités et lectures (`FromRow`, listes de colonnes) + export CSV ; 85-2b écritures (`New…`/`…Update`,
+champs des entités, leurs littéraux de construction (les treize relevés à l'AC-10) et lectures (`FromRow`, listes de colonnes) + export CSV ; 85-2b écritures (`New…`/`…Update`,
 `INSERT`/`UPDATE`, ~440 sites de construction), instantanés d'audit, copie de l'avoir.
 - Patron des `CHECK` : `BINARY … IN` (`vat_settings.sql`, `20261211000001_vat_returns.sql`) ; `BINARY … REGEXP
   '^[A-Z]{2}$'` (`20261205000002_vat_jurisdiction.sql`, `jurisdiction`) — **pas** `companies.country`, sans `BINARY`
@@ -302,3 +309,17 @@ champs des entités et lectures (`FromRow`, listes de colonnes) + export CSV ; 8
   `create_credit_note` (`:396`), patron `companies.country` resté aux Dev Notes, volume recompté (~440/~490, une
   centaine de fichiers), exception `supply_country` à la phrase générale des `INSERT`. Tous remédiés dans la fiche.
   Statut laissé `drafted` (passe suivante requise : MEDIUM remédiés).
+- 2026-12-10 — Validation P3 (ciblée sur la P2, passe ciblée, modèle C) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW ; le
+  MEDIUM, remédié : la coupe de repli de la dérogation (« seule coupe verte », Dev Notes) comptait les « champs des
+  entités » en 85-2a sans leurs littéraux de construction, qui ne figuraient à aucun inventaire (AC-10 ne comptait que
+  `New…`/`…Update`) ; un champ ajouté à l'entité casse leur compilation (`kesh-api` : `exports/csv_tables.rs:2444`,
+  `routes/invoice_pdf_service.rs:1352, 1383, 1450, 1603`, `routes/invoice_email.rs:1659, 1688, 1753`,
+  `routes/credit_notes.rs:444, 475, 509` ; `kesh-db` : `repositories/invoices.rs:3304`,
+  `repositories/credit_notes.rs:1194`). Ajoutés à AC-10 (volume) et à la coupe. Vérifié juste, aucun finding : les
+  huit remédiations de la P2 (`supplier_invoices.rs:1159`, `update_draft_in_tx` prend `NewSupplierInvoice` ; avoir
+  `credit_notes.rs:396/828/860` ; `csv_tables.rs:3309` et `:3471-3487` ; `serialize_invoices_csv_header_exhaustif`
+  unique à `:2614` ; `exports_global_e2e.rs:680-689` ; `backup.rs:1322` ne compare que les tables ;
+  `test_schema_guard` ne lit pas les entités ; `companies.country` sans `BINARY` ; `jurisdiction` avec `BINARY` ;
+  aucune duplication de facture ; 85-7a AC-1 « modifiable sur le brouillon » ; 443 `New… {` dans 100 fichiers). Hors
+  fiche, à reprendre ailleurs : `85-4a` cite encore « duplication » (l. 358 ; P2 l. 163) ; `epic-85` l. 75 ne dit pas
+  que `prices_include_vat` est modifiable sur le brouillon. Statut laissé `drafted` (passe suivante requise : MEDIUM remédié).
