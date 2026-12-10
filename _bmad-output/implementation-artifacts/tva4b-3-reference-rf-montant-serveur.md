@@ -89,9 +89,9 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
    (`validation.rs:100`) **reste** : la remplacer toucherait un sixième module (C-3-1) ; issue à ouvrir par
    l'orchestrateur (« on trace toujours »).
 3. **AC-3 — Trouver des références RF dans un texte.** `CreditorReference::trouver_dans(texte: &str) ->
-   Vec<CreditorReference>` (même module), **seule** règle de recherche d'une référence RF dans un texte (la lecture du PDF l'emploie ;
-   tva4b-4, dont la fiche apparie par comparaison de textes normalisés et ne lit que la référence **stockée**, ne
-   l'emploie pas) : à chaque `RF` (casse ASCII indifférente) précédé du début du texte ou d'un caractère non
+   Vec<CreditorReference>` (même module), **seule** règle de recherche d'une référence RF dans un texte, **publique** (la lecture du PDF
+   l'emploie, et tva4b-4 aussi, pour lire la référence des champs d'une transaction : D-3.4 de sa fiche) ; elle rend des
+   références **normalisées** (AC-1) : à chaque `RF` (casse ASCII indifférente) précédé du début du texte ou d'un caractère non
    alphanumérique, lire les **groupes** alphanumériques ASCII qui suivent (le premier commence par `RF`), séparés par
    **un seul** blanc autre qu'un saut de ligne, jusqu'au premier autre caractère, deux blancs, un saut de ligne ou
    le groupe qui porterait le total au-delà de 25 caractères alphanumériques (ce groupe-là n'est **pas** lu, ni
@@ -302,7 +302,7 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
     des acomptes (Epic 87) la réemploiera ; `montant` est le montant confirmé (`amount_due`) s'il est posé, sinon le
     montant calculé de l'AC-9 (`computed_amount_due`) (C-3-16) :
     - `annual` (concordance) → `None` (Q-5-1 de tva4b-5 : l'AFC fixe l'échéance du solde dans sa facture) ;
-    - montant **nul** → `None` (rien à payer ni à recevoir) ;
+    - montant **nul** → `None` (rien à payer ni à recevoir : le statut est alors `nothing_due`, AC-22) ;
     - montant **positif** (dû à l'AFC), `initial` ou `correction` → `echeance_de_remise(periode, periodicite)`
       (`crates/kesh-core/src/accounting/vat_annual.rs:865`, réemployée, jamais recopiée : 60 jours après la fin de la
       période, `JOURS_DE_REMISE`, `:55` ; le **dernier jour de février** de l'année suivante en périodicité annuelle) —
@@ -315,10 +315,12 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
     un repli silencieux) ; `depose_le` = `kesh_core::horloge::jour_suisse(filed_at.and_utc())` (`filed_at` est un instant UTC
     naïf ; le jour de Zurich du dépôt, `horloge.rs:65` ; un non-brouillon sans `filed_at` est un `DbError::Invariant`).
 22. **AC-22 — Le statut et la date de départ de l'intérêt (kesh-core).** Fonction pure
-    `vat_payment::statut_du_paiement(rapproche: bool, echeance: Option<NaiveDate>, aujourd_hui: NaiveDate) ->
-    StatutDuPaiement { status, interest_from }`, `status` parmi la liste close `open`, `paid`, `overdue`
-    (`as_str()`, valeurs attendues par tva4b-5) : `rapproche` (`payment_entry_id` posé par tva4b-4) → `paid`,
-    `interest_from = None` (C-3-17 : Kesh ne sait pas si le paiement est venu tard ; l'AFC facture) ; sinon, échéance
+    `vat_payment::statut_du_paiement(rapproche: bool, montant: Decimal, echeance: Option<NaiveDate>, aujourd_hui:
+    NaiveDate) -> StatutDuPaiement { status, interest_from }` (`montant` : le même que celui de l'AC-21), `status`
+    parmi la liste close `open`, `paid`, `overdue`, `nothing_due` (`as_str()`, valeurs attendues par tva4b-5) :
+    `rapproche` (`payment_entry_id` posé par tva4b-4) → `paid`, `interest_from = None` (C-3-17 : Kesh ne sait pas si
+    le paiement est venu tard ; l'AFC facture) ; sinon `montant` **nul** → `nothing_due`, `interest_from = None` (rien
+    n'est à payer ni à recevoir : pas d'échéance, et le décompte ne reste pas `open` à perpétuité, C-3-19) ; sinon, échéance
     posée et `aujourd_hui` **strictement après** elle → `overdue`, `interest_from = Some(échéance + 1 jour)` (premier
     jour de retard : intérêt moratoire, art. 87 al. 1 LTVA, ou rémunératoire pour un remboursement) ; sinon → `open`,
     `interest_from = None` (le jour de l'échéance est encore « ouvert »). **Aucun montant d'intérêt n'est calculé**
@@ -404,10 +406,10 @@ kesh-core (sans I/O) :
 8bis. **T19** `echeance_du_paiement` et `statut_du_paiement` (dates fictives) : trimestriel, T3 2026 dû →
    29.11.2026 (60 jours après le 30.9) ; mensuel et semestriel → fin + 60 jours ; annuel (période 1 d'une périodicité
    `Yearly`, exercice 2026) → 28.02.2027, exercice 2027 → 29.02.2028 (bissextile) ; `annual` → `None` (montant dû ou
-   remboursement) ; montant nul → `None` ; remboursement déposé le 15.10.2026 → 14.12.2026 ; rectificatif dû déposé
+   remboursement) ; montant nul → `None` ; remboursement déposé le 15.10.2026 → 14.12.2026 ; statut d'un montant nul → `nothing_due`, `interest_from` `None`, à toute date et quelle que soit l'échéance passée (`Some` ou `None`) ; `paid` prime sur `nothing_due` ; rectificatif dû déposé
    après l'échéance de sa période → l'échéance de la période ; statut : `aujourd_hui` = échéance → `open`, sans
    `interest_from` ; échéance + 1 → `overdue`, `interest_from` = échéance + 1 ; rapproché après l'échéance → `paid`,
-   `interest_from` `None` ; échéance `None` → `open` à toute date.
+   `interest_from` `None` ; échéance `None` pour un montant non nul (concordance `annual`) → `open` à toute date.
 
 kesh-db (`crates/kesh-db/tests/vat_returns_payment.rs`, `#[sqlx::test]` sur le squash) :
 
@@ -451,7 +453,7 @@ kesh-api (`crates/kesh-api/tests/vat_return_payment_e2e.rs`, par HTTP) :
     trimestriel dû → `GET /vat-returns/{id}` rend `paymentDueDate` = fin + 60, `paymentStatus: "open"`,
     `interestFrom: null` la veille de l'échéance, puis, l'horloge passée au lendemain, `"overdue"` et `interestFrom` =
     échéance + 1 ; `payment_entry_id` posé en SQL → `"paid"` ; brouillon → les trois `null` ; concordance `annual` →
-    `paymentDueDate: null`, `"open"` ; la réponse du `PUT …/payment` porte les mêmes trois champs ; un montant
+    `paymentDueDate: null`, `"open"` ; décompte `filed` de montant calculé nul, sans montant confirmé → `paymentDueDate: null`, `paymentStatus: "nothing_due"`, `interestFrom: null`, et de même après confirmation d'un montant nul par le `PUT` (le montant confirmé fixe le statut, C-3-16) ; la réponse du `PUT …/payment` porte les mêmes trois champs ; un montant
     confirmé négatif fait passer l'échéance à `dépôt + 60`.
 18. **T18** `errors.rs` : les deux variantes neuves rendent leur statut, leur code et leurs `details` (patron du test
     `vat_return_refused_rend_409_le_code_et_les_details`, `errors.rs:9536`) ; les clés i18n existent dans les quatre
@@ -480,6 +482,7 @@ kesh-api (`crates/kesh-api/tests/vat_return_payment_e2e.rs`, par HTTP) :
 18. Date du jour lue de l'horloge système au lieu de `state.horloge` → T20 (horloge arrêtée) et garde
     `date_du_jour_garde.rs`.
 19. Remboursement daté par l'échéance de la période au lieu du dépôt → T19, T20.
+20. Montant nul laissé à `open` (le statut `nothing_due` retiré, ou le montant ignoré par `statut_du_paiement`) → T19, T20.
 
 ## Dev Notes
 
@@ -592,14 +595,14 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   toutes deux ajoutent des champs à `DetailDuDepot` (tva4b-1 `paymentEntryId`, celle-ci les trois de l'AC-23, qui
   lisent `payment_entry_id`) : à la fusion, garder les deux.
 - **tva4b-4** : lit `rf_reference` (forme normalisée de l'AC-1) et `amount_due` (signé) pour proposer le paiement
-  (sa fiche apparie par égalité ou inclusion de textes normalisés, sans `CreditorReference` ; si le développement
-  voulait trouver une RF dans le texte d'une transaction, il réemploierait `trouver_dans`, sans seconde règle) ; écrit `payment_entry_id`, ce qui ferme le `PUT` (`409 VAT_RETURN_PAID`) ; l'annulation
+  (il emploie `CreditorReference::trouver_dans` de l'AC-3, règle unique et publique, pour lire les références
+  normalisées des champs d'une transaction : D-3.4 de sa fiche, sans seconde règle de texte) ; écrit `payment_entry_id`, ce qui ferme le `PUT` (`409 VAT_RETURN_PAID`) ; l'annulation
   du rapprochement le remet à NULL et rouvre le `PUT`. tva4b-4 peut réemployer `montant_de_comparaison` s'il a besoin
   du montant calculé.
 - **Écarts que tva4b-5 doit reprendre (validation P1)** : sa fiche attend (D-2) `warnings[]` — cette story rend
   `notices` (`{ code, params, message }`, forme de 84-4a) — et une proposition plate `{ rfReference, amountDue,
   documentId, warnings[] }` — celle de l'AC-17 est structurée par statut ; tva4b-5 s'aligne sur la forme d'ici
-  (C-0-13 du registre de l'epic). `paymentDueDate`, `paymentStatus` (`open` | `paid` | `overdue`) et `interestFrom`
+  (C-0-13 du registre de l'epic). `paymentDueDate`, `paymentStatus` (`open` | `paid` | `overdue` | `nothing_due`) et `interestFrom`
   sur `GET /vat-returns/{id}` : **servis par cette story** (AC-21 à AC-23, C-0-13 du registre de l'epic, décision
   postérieure à la validation P1), `null` sur un brouillon ; l'échéance d'un remboursement est `dépôt + 60 jours`
   (Q-3-5), ce que les phrases de tva4b-5 (Q-5-3) doivent dire.
@@ -650,7 +653,7 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
 - **Ajouté** — Le détail d'un décompte (`GET /api/v1/vat-returns/{id}`) rend l'échéance du paiement
   (`paymentDueDate` : 60 jours après la fin de la période, fin février en périodicité annuelle, aucune pour une
   concordance annuelle ; 60 jours après le dépôt pour un remboursement), son statut (`paymentStatus` : ouvert, payé,
-  en retard) et le premier jour de retard (`interestFrom`) ; Kesh ne calcule aucun intérêt.
+  en retard, rien à payer) et le premier jour de retard (`interestFrom`) ; Kesh ne calcule aucun intérêt.
 - **Changé** — `amountDue` et `rfReference` du décompte portent désormais les valeurs confirmées (`null` avant).
   Aucun autre changement de contrat d'une route existante (trois champs ajoutés au détail, aucun retiré).
 
@@ -690,12 +693,18 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   La QR-facture prime pour le **montant** seulement : une SCOR valide et une référence du texte qui l'allonge par
   hasard (AC-3, une fois sur 97) rendent une référence `ambiguous`, sûre (jamais un faux) ; l'utilisateur tranche.
 - **C-3-16** — Le sens qui fixe l'échéance (AC-21) : le montant confirmé s'il est posé, sinon le montant calculé ;
-  montant nul → aucune échéance (statut `open`, jamais `overdue`). Alternative : le seul montant calculé (un
+  montant nul → aucune échéance et statut `nothing_due` (jamais `open` à perpétuité, ni `overdue` : C-3-19). Alternative : le seul montant calculé (un
   remboursement confirmé contre un calcul dû serait daté faux). Réversible.
 - **C-3-17** — `paid` prime toujours et ne porte aucune date d'intérêt (Kesh ignore la date de valeur du paiement
   face à l'échéance ; l'AFC facture l'intérêt) ; l'échéance et le statut sont calculés à la lecture, jamais
   stockés, sur toute réponse de détail (AC-23). Alternatives : colonne d'échéance (migration, valeur figée) ;
   champs sur la seule route `GET` (deux formes du même détail). Réversible.
+
+- **C-3-19** — Un décompte dont le montant à payer est nul (confirmé s'il est posé, sinon calculé : C-3-16) n'a pas
+  d'échéance (AC-21) et son statut est `nothing_due`, valeur de la liste close de l'AC-22 (alignée sur le refus
+  `nothing_due` du règlement groupé, 43-2, et sur l'Epic 87-4) ; `paid` prime encore, et `interestFrom` reste `null`.
+  Alternative : le laisser `open` sans échéance (jamais clos, bruit à l'écran). Décision de l'orchestrateur, relevée
+  par la validation P2 de tva4b-5. Réversible (valeur calculée à la lecture, rien de stocké).
 
 - **C-3-18** — Grammaire de `amountDue` (AC-5 (3)), jugée sur le texte avant toute conversion : un décimal avec `.`
   seul séparateur (chiffres de part et d'autre s'il y a un `.`), signe `-` facultatif, blancs de bord retirés
@@ -705,7 +714,8 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   (`parse_decimal`, `kesh-core/src/bank_imports/manual.rs:756` : `+5`, `5.`, `.5`, `1e3` refusés, bornes jugées sur
   le texte, lecture par `Decimal::from_str_exact`), reprise plutôt qu'une neuve ; seules les bornes diffèrent (quinze
   chiffres entiers au lieu de treize) et le retrait des blancs de bord. Le développement factorise la fonction ou
-  l'imite, au choix de l'étape 0 (sans effet sur le comportement).
+  l'imite, au choix de l'étape 0 (sans effet sur le comportement) ; la lecture de `-0` par `parse_decimal` rend un zéro
+  signé (`-value`) : la fiche exige le zéro sans signe, la normalisation (`Decimal::ZERO`) reste à faire après la lecture.
   Le `,`, le `+` et les séparateurs de milliers sont refusés (`400 VALIDATION_ERROR`, nomme `amountDue`) : l'API est
   appelée par l'écran, qui envoie la forme normalisée, et la lecture du texte (AC-16) est seule à accepter le `,` et
   le groupement. Alternative : accepter le `,` décimal dans le corps (deux grammaires pour un même champ, la lecture
@@ -817,3 +827,15 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   le retrait des blancs (`str::trim`) diffèrent. Valeurs grepées dans la fiche (`-0`, `blancs de bord`, `manual.rs`) :
   aucune copie restante hors les entrées passées du Change Log. Aucun signal de splitting. Statut passé à
   `ready-for-dev` (0 finding au-dessus de LOW).
+- 2026-12-10 — **Validation P6** (passe ciblée (P6), modèle B), lentille : la remédiation de la P5 (commit `86698166c`) et
+  la décision de l'orchestrateur sur le montant nul. Avant remédiation : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW**. Vérifié
+  juste : renvois de l'AC-5 (3) et de C-3-18 à `parse_decimal` (`kesh-core/src/bank_imports/manual.rs:756`, mêmes refus,
+  bornes jugées sur le texte, `from_str_exact`) ; `-0` : aucune copie restante du symptôme. Remédié : (L1) décision de
+  l'orchestrateur — un décompte au montant à payer nul n'a pas d'échéance (AC-21) et son statut est `nothing_due`, jamais
+  `open` à perpétuité : AC-21, AC-22 (signature `statut_du_paiement(rapproche, montant, echeance, aujourd_hui)`, liste
+  close à quatre valeurs, `paid` prime), T19, T20, mutation 20, Dépendances, notes de version, C-3-16, choix C-3-19 ; la
+  valeur `open` regrepée : seul reste `open` pour la concordance `annual` non nulle, voulu ; (L2) `parse_decimal` rend un
+  zéro signé pour `-0` (`-value`) : C-3-18 dit de normaliser après la lecture ; (L3) reprise croisée demandée par
+  l'orchestrateur : AC-3 et Dépendances disaient `trouver_dans` non employée par tva4b-4, qui l'emploie (D-3.4 de sa
+  fiche) — règle unique, publique, références normalisées. Aucun MEDIUM+ ; aucun signal de splitting. Statut passé à
+  `ready-for-dev`.
