@@ -90,7 +90,7 @@ proposedSource }`), `400 PRICE_TYPE_NOT_SERVED` (type `gross` refusé jusqu'à l
 C-0-7), `409 SALE_VAT_NOT_FOUND` (la TVA de la vente ne se retrouve pas sur l'écriture de la
 facture, avoir ou solde, 85-1). Réemployés : `VAT_RATE_NOT_VALID_AT_DATE` (désormais aussi pour les
 factures fournisseur, #396 a), `VAT_CODE_INACTIVE`, `VAT_CODE_NOT_VALID_FOR_METHOD`, `VAT_CODE_NOT_REGISTERED`,
-`VAT_SALE_CODE_ON_EXPENSE_DEBIT`. Également neufs (85-4a) : `400 VAT_SALE_CODE_EXPECTED` (code d'achat ou de diminution sur un article ou une ligne de vente), `400 CONTACT_VAT_NUMBER_INVALID` (numéro TVA suisse mal formé), `400 INVOICE_LINE_PRODUCT_NOT_FOUND` (`productId` inconnu, `details.line`). **Avertissements** neufs : `VAT_AMOUNT_DEVIATION` (réemployé, TVA facturée),
+`VAT_SALE_CODE_ON_EXPENSE_DEBIT`. Également neufs (85-4a) : `400 VAT_SALE_CODE_EXPECTED` (code d'achat ou de diminution sur un article ou une ligne de vente), `400 CONTACT_VAT_NUMBER_INVALID` (numéro TVA suisse mal formé), `400 INVOICE_LINE_PRODUCT_NOT_FOUND` (`productId` inconnu, `details.line`). Facture fournisseur (85-7a) : `SUPPLIER_VAT_ACCOUNT_INVALID` (compte d'impôt préalable de mauvais rôle ; absent : `CONFIGURATION_REQUIRED`), `details.uncountedLines` de l'avertissement d'une acquisition ou d'une TVA seule en année non servie ; `vatAmount` saisi à 0 vaut une TVA facturée nulle, absent vaut l'attendue. **Avertissements** neufs : `VAT_AMOUNT_DEVIATION` (réemployé, TVA facturée),
 `VAT_CODE_COUNTRY_MISMATCH` (plan, point 4), `VAT_DOCUMENT_NOT_CODED` (raisons : année non servie, C-0-4 ; et, pour l'avoir et le solde, `origin_not_coded`, `code_unusable`, `untaxed_part`, 85-5).
 
 **Champs d'API** (camelCase) : `vatCodeId`, `priceType` sur les lignes de facture, d'avoir, de facture fournisseur
@@ -160,7 +160,8 @@ l'Epic 85, l'interface vaut dans l'autre sens : la première arrivée pose la si
 - **Écriture des taux** (décision du mainteneur, 2026-12-10) : en français, `8,1 %` (virgule, espace insécable avant
   `%`) ; dans les autres langues, la forme qui précédait la reprise de la v0.26.0, soit `8.1%` (tranché
   par 85-4b, Q-4b-2 : forme de la fiche d'une facture de la v0.25.0, sans zéro final). Vaut pour les écrans (85-4b, 85-5,
-  85-7b) et le PDF (85-6). Une seule fonction par côté : `formatVatRate(d, locale)` au frontend (85-4b AC-18), `kesh_core::accounting::vat_lines::format_vat_rate`, posée par 85-4a (C-4a-23), au serveur et au PDF (messages, PDF) ; aucune autre.
+  85-7b) et le PDF (85-6). Une seule fonction par côté : `formatVatRate(d, locale)` au frontend (85-4b AC-18), `kesh_core::accounting::vat_lines::format_vat_rate`, posée par 85-4a (C-4a-23), au serveur et au PDF (messages, PDF) ; aucune autre. Exception (85-6, C-6-12) : sur le PDF, hors français, la forme actuelle reste celle de `format_ch` (« 8.1% »)
+  pour ne changer aucune pièce existante.
 - **Règle d'interface du 2026-12-10** (mainteneur) : un formulaire de quatre champs ou plus s'ouvre dans un **panneau
   de la page**, non dans une fenêtre ; une fiche à historique a sa **page entière** ; une fenêtre de création rapide
   reste permise, réduite aux champs indispensables. S'applique à 85-4b, 85-5 (dialogues de l'avoir et du solde) et
