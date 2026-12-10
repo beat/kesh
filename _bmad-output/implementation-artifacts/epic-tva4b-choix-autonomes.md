@@ -57,7 +57,7 @@ la proposition en attendant la réponse du mainteneur.
   `20261214000001_vat_documents.sql`, et deux migrations ne peuvent porter la même version. Fiches, fichier d'epic et
   consignes alignés.
 - **C-0-13** (orchestrateur, validation P1 de tva4b-3) — **Échéance et statut du paiement** (`paymentDueDate`,
-  `paymentStatus` : ouvert, payé, en retard ; `interestFrom`) : calculés au serveur (échéance de remise de kesh-core,
+  `paymentStatus` : ouvert, payé, en retard, rien à payer — `nothing_due`, ajouté à la validation P6 de tva4b-3 ; `interestFrom`) : calculés au serveur (échéance de remise de kesh-core,
   fin février en périodicité annuelle) et rendus par `GET /api/v1/vat-returns/{id}` ; propriétaire : **tva4b-3** (le
   domaine du paiement). tva4b-5 les lit et ne recalcule rien ; il s'aligne sur la forme de tva4b-3 (`notices`,
   proposition structurée). tva4b-3 reste une seule story, avec sa dérogation écrite (découpage 3a/3b proposé par la
