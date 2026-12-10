@@ -1205,12 +1205,16 @@ pub enum AppError {
     /// version remplacée n'est plus rouverte : `409 VAT_RETURN_NOT_CORRECTABLE`,
     /// `details: { reason: "not_reopened", status, kind, revision }` (corps de
     /// 84-4a AC-8 (3), qui la réemploie à la création d'un rectificatif).
+    /// Story 84-7 (AC-10) : `annual` — identifiant et année de la concordance
+    /// qui a regelé la version remplacée (brouillon devenu orphelin) ; ajoute
+    /// `details.annualReturnId` et le message qui nomme la concordance.
     #[error("Version de décompte non corrigeable")]
     VatReturnNotCorrectable {
         reason: &'static str,
         status: Option<&'static str>,
         kind: Option<&'static str>,
         revision: Option<i32>,
+        annual: Option<(i64, i16)>,
     },
 
     /// Story 84-4a (AC-3) — la version visée ne se rouvre pas : `409
@@ -5494,20 +5498,44 @@ impl IntoResponse for AppError {
                 status,
                 kind,
                 revision,
-            } => coded_response(
-                StatusCode::CONFLICT,
-                "VAT_RETURN_NOT_CORRECTABLE",
-                t(
-                    "error-vat-return-not-correctable",
-                    "La version que ce décompte rectificatif remplace n’est plus rouverte : rouvrez-la de nouveau avant de déposer une correction.",
-                ),
-                serde_json::json!({
+                annual,
+            } => {
+                let mut details = serde_json::json!({
                     "reason": reason,
                     "status": status,
                     "kind": kind,
                     "revision": revision,
-                }),
-            ),
+                });
+                // Story 84-7 (AC-10) : la version remplacée a été regelée par la
+                // concordance de l'année — le message la nomme, `details` porte
+                // son identifiant ; ailleurs, message et `details` inchangés.
+                let message = match annual {
+                    Some((annual_id, year)) => {
+                        details["annualReturnId"] = serde_json::json!(annual_id);
+                        let mut args = FluentArgs::new();
+                        // En texte : un nombre Fluent porterait le séparateur
+                        // des milliers (« 2’025 »).
+                        args.set("year", year.to_string());
+                        t_args(
+                            "error-vat-return-not-correctable-annual",
+                            &format!(
+                                "La concordance annuelle {year} a déclaré les corrections de cette période et l’a regelée : ce brouillon rectificatif ne se dépose plus. Supprimez-le ; si une correction reste à faire, rouvrez la période."
+                            ),
+                            &args,
+                        )
+                    }
+                    None => t(
+                        "error-vat-return-not-correctable",
+                        "La version que ce décompte rectificatif remplace n’est plus rouverte : rouvrez-la de nouveau avant de déposer une correction.",
+                    ),
+                };
+                coded_response(
+                    StatusCode::CONFLICT,
+                    "VAT_RETURN_NOT_CORRECTABLE",
+                    message,
+                    details,
+                )
+            }
             // ----- Story 84-4a — la réouverture -----
             AppError::VatReturnNotReopenable {
                 reason,
@@ -9704,6 +9732,41 @@ mod tests {
             assert_eq!(json["error"]["details"], details, "{code}");
             assert!(json["error"]["message"].is_string());
         }
+    }
+
+    /// Story 84-7 (AC-10) — `VAT_RETURN_NOT_CORRECTABLE` : `annualReturnId` et le
+    /// message qui nomme la concordance quand elle a regelé la version remplacée ;
+    /// sinon, `details` et message inchangés.
+    #[tokio::test]
+    async fn not_correctable_nomme_la_concordance_qui_a_regele() {
+        let refus = |annual| AppError::VatReturnNotCorrectable {
+            reason: "not_reopened",
+            status: Some("filed"),
+            kind: Some("initial"),
+            revision: Some(1),
+            annual,
+        };
+        let (status, json) = response_body(refus(Some((41, 2025))).into_response()).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(json["error"]["code"], "VAT_RETURN_NOT_CORRECTABLE");
+        assert_eq!(
+            json["error"]["details"],
+            serde_json::json!({
+                "reason": "not_reopened", "status": "filed", "kind": "initial",
+                "revision": 1, "annualReturnId": 41,
+            })
+        );
+        let message = json["error"]["message"].as_str().unwrap();
+        assert!(message.contains("concordance annuelle 2025"), "{message}");
+        let (_, json) = response_body(refus(None).into_response()).await;
+        assert_eq!(
+            json["error"]["details"],
+            serde_json::json!({
+                "reason": "not_reopened", "status": "filed", "kind": "initial", "revision": 1,
+            })
+        );
+        let message = json["error"]["message"].as_str().unwrap();
+        assert!(!message.contains("concordance"), "{message}");
     }
 
     /// Story 50-solde (#1492, AC-2) — le refus de doublon que la couche base

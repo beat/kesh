@@ -237,6 +237,8 @@ export function vatAnnualNoticeLabel(notice: VatAnnualNotice): string {
 	const p = notice.params ?? {};
 	switch (notice.code) {
 		case 'PERIOD_REOPENED':
+		// Story 84-7 (AC-12) : au dépôt de la concordance, la phrase commune des notices de dépôt.
+		case 'CORRECTION_DRAFT_ORPHANED':
 			return vatReturnNoticeLabel(notice);
 		case 'FISCAL_YEAR_OPEN':
 			return i18nMsg(

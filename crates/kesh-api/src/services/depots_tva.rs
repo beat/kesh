@@ -1610,6 +1610,48 @@ pub async fn concordance_deposee_in_tx(
     Ok(None)
 }
 
+/// Story 84-7 (AC-10) : le refus d'un brouillon rectificatif **rendu orphelin**
+/// par la concordance — sa version remplacée a été regelée par elle (statut
+/// `filed`, `reopened_at` renseigné : seule la concordance fait passer
+/// `reopened → filed`, A-1) et la concordance de l'année est déposée. `None`
+/// pour tout autre décompte, et le dépôt suit son cours.
+///
+/// À appeler dans le dépôt juste **après** `lock_for_filing_in_tx` (les
+/// versions de la période sont verrouillées au rang 4) et **avant** le
+/// recalcul : un brouillon orphelin dont le grand livre a bougé rendrait sinon
+/// `VAT_RETURN_STALE`, accusable pour rien (C-7-3). Aucun verrou neuf.
+pub async fn refus_du_brouillon_orphelin_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    v: &VatReturnRecord,
+) -> Result<Option<AppError>, AppError> {
+    let Some(sid) = v.supersedes_id else {
+        return Ok(None);
+    };
+    if v.kind()? != VatReturnKind::Correction || v.status()? != VatReturnStatus::Draft {
+        return Ok(None);
+    }
+    let versions = vat_returns::list_by_year_on(tx, company_id, i32::from(v.year)).await?;
+    let Some(remplacee) = versions.iter().find(|r| r.id == sid) else {
+        return Ok(None);
+    };
+    if remplacee.status()? != VatReturnStatus::Filed || remplacee.reopened_at.is_none() {
+        return Ok(None);
+    }
+    for a in &versions {
+        if a.kind()? == VatReturnKind::Annual && a.status()? == VatReturnStatus::Filed {
+            return Ok(Some(AppError::VatReturnNotCorrectable {
+                reason: "not_reopened",
+                status: Some(VatReturnStatus::Filed.as_str()),
+                kind: Some(remplacee.kind()?.as_str()),
+                revision: Some(remplacee.revision),
+                annual: Some((a.id, a.year)),
+            }));
+        }
+    }
+    Ok(None)
+}
+
 /// Les notices **d'état** d'une version (AC-6) : `ANNUAL_RECONCILIATION_FILED`
 /// et `PRESCRIPTION_*`. Une seule fonction pour la réouverture, la création
 /// d'un rectificatif et son dépôt (DRY) ; à appeler dans la transaction, après

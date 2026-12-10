@@ -93,8 +93,13 @@
 //!   `bank_account_update_is_replayed_when_it_is_the_deadlock_victim`,
 //!   `bank_account_archive_is_replayed_when_it_is_the_deadlock_victim` et
 //!   `bank_account_creation_is_replayed_when_it_is_the_deadlock_victim`
-//!   (T29a-4, T29a-9, T29a-10, T29a-13, T29a-14, T29a-15) ; pour les autres
-//!   routes, c'est la revue fichier par fichier.
+//!   (T29a-4, T29a-9, T29a-10, T29a-13, T29a-14, T29a-15) ; et — Story 84-7 —
+//!   `journal_entries::create_journal_entry` (famille `DbError`) et
+//!   `vat_returns::file_vat_return` (famille `AppError`), dans le cycle dépôt ↔
+//!   écrivain du journal, par `ecriture_rejouee_quand_elle_perd_le_cycle_du_depot`
+//!   et `depot_rejoue_quand_il_perd_le_cycle_d_un_ecrivain`
+//!   (`vat_returns_e2e.rs`) ; pour les autres routes, c'est la revue fichier par
+//!   fichier.
 //! - **(iii)** une enveloppe appelée par une fonction auxiliaire du handler : le
 //!   nom doit figurer dans le corps du handler lui-même — c'est la forme exigée.
 //! - **(iii bis)** — **angle mort assumé** (revue P1, B-4 = E-2) — que
@@ -111,7 +116,11 @@
 //!   `accept_replays_the_batch_when_it_is_the_deadlock_victim`
 //!   (`reconciliation_e2e.rs`) pour `reconciliation::accept` ;
 //!   `the_put_replays_a_deadlock_it_lost` (`journal_entry_reversal_e2e.rs`,
-//!   15-8a) pour `journal_entries::update` ; et, pour la famille `AppError`
+//!   15-8a) pour `journal_entries::update` ;
+//!   `ecriture_rejouee_quand_elle_perd_le_cycle_du_depot` (`vat_returns_e2e.rs`,
+//!   Story 84-7) pour `journal_entries::create_journal_entry` et
+//!   `depot_rejoue_quand_il_perd_le_cycle_d_un_ecrivain` (même fichier) pour
+//!   `vat_returns::file_vat_return` ; et, pour la famille `AppError`
 //!   des routes `SansEcritureAuJournal` rejouées, la clôture, la réouverture, le
 //!   `PATCH`, le `PUT`, l'archivage et la création d'un compte bancaire (Story
 //!   29-4a, T29a-4, T29a-9, T29a-10, T29a-13, T29a-14, T29a-15 du même
@@ -183,8 +192,11 @@
 //!   `AppError` `retry_app_on_deadlock`, opération `vat_returns::file` — un moyen,
 //!   non une défense : un écrivain du journal tient l'exercice puis prend le verrou
 //!   partagé de la clé étrangère sur `companies`, le dépôt tient la sentinelle de
-//!   société puis attend l'exercice, cycle réel tenu par
-//!   `depot_et_creation_concurrents_aboutissent_tous_deux` (`vat_returns_e2e.rs`) ;
+//!   société puis attend l'exercice, cycle réel prouvé des deux côtés par
+//!   `ecriture_rejouee_quand_elle_perd_le_cycle_du_depot` et
+//!   `depot_rejoue_quand_il_perd_le_cycle_d_un_ecrivain` (`vat_returns_e2e.rs`,
+//!   Story 84-7 ; `depot_et_creation_concurrents_aboutissent_tous_deux` garde,
+//!   par la route réelle, l'absence de 500) ;
 //!   Story 89-1, unie par la fusion de la v0.25.0 : + 2,`payment_batches::release_payment_batch_item` et
 //!   `payment_batches::cancel_payment_batch_declared`, enveloppe `DbError`,
 //!   opérations `payment_batches::release` et `payment_batches::cancel_declared`,
