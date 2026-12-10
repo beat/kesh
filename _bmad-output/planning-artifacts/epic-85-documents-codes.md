@@ -88,14 +88,14 @@ assujettie en méthode effective), `400 PRICE_TYPE_NOT_SERVED` (type `gross` ref
 C-0-7), `409 SALE_VAT_NOT_FOUND` (la TVA de la vente ne se retrouve pas sur l'écriture de la
 facture, avoir ou solde, 85-1). Réemployés : `VAT_RATE_NOT_VALID_AT_DATE` (désormais aussi pour les
 factures fournisseur, #396 a), `VAT_CODE_INACTIVE`, `VAT_CODE_NOT_VALID_FOR_METHOD`, `VAT_CODE_NOT_REGISTERED`,
-`VAT_SALE_CODE_ON_EXPENSE_DEBIT`. **Avertissements** neufs : `VAT_AMOUNT_DEVIATION` (réemployé, TVA facturée),
+`VAT_SALE_CODE_ON_EXPENSE_DEBIT`. Également neufs (85-4a) : `400 VAT_SALE_CODE_EXPECTED` (code d'achat ou de diminution sur un article ou une ligne de vente), `400 CONTACT_VAT_NUMBER_INVALID` (numéro TVA suisse mal formé). **Avertissements** neufs : `VAT_AMOUNT_DEVIATION` (réemployé, TVA facturée),
 `VAT_CODE_COUNTRY_MISMATCH` (plan, point 4), `VAT_DOCUMENT_NOT_CODED` (année non servie, C-0-4).
 
 **Champs d'API** (camelCase) : `vatCodeId`, `priceType` sur les lignes de facture, d'avoir, de facture fournisseur
 (sans `priceType`) et sur l'article ; `vatAmount`, `declaredBaseAmount` sur la ligne de facture fournisseur ;
 `pricesIncludeVat` sur la facture fournisseur ; `vatRounding`, `supplyCountry`, `customerVatNumber` sur la facture
 (lecture) ; `vatNumber` sur le contact ; `defaultProductPriceType` aux réglages de facturation ; `footer` (pied de
-document : `net`, `vatByRate[]`, `gross`, `rounding`, `total`) sur la facture et l'avoir.
+document : `net`, `vatByRate[]`, `gross`, `rounding`, `total`) sur la facture et l'avoir. Également : `warnings` (avertissements non bloquants des réponses de facture), `productId` **transitoire** sur la ligne envoyée (jamais persisté : la ligne ne garde pas son article) et sur `GET /vat-codes/proposal`. Constante `TERRITOIRE_SUISSE` (Suisse et Liechtenstein) pour les avertissements de pays.
 
 **Audit** : les entrées existantes des documents portent les champs neufs (`vatCodeId`, `priceType`…) ; aucune action
 d'audit neuve n'est attendue, sauf si une fiche en motive une.
