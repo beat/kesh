@@ -1,6 +1,6 @@
 # Story 85-8 : Solde de l'Epic 85
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 85 « Les documents codés » (TVA-5). Fiche **cadre**, écrite au kickoff : la dette réelle n'existe pas encore
 (aucun code de l'epic n'est développé). Elle fixe **dès maintenant** ce qui ne dépend pas du contenu : le plafond, les
@@ -28,7 +28,7 @@ passe `ready-for-release`**.
   factures, avoirs, articles et factures fournisseur, déclarées ici avant le développement ; sinon aucune.
 - `CLAUDE.md` : § *Priorités des défauts* (tarir la source, puis solder ; l'étiquette `bug` décrit un comportement faux
   visible ; **un LOW de revue dans le périmètre de sa story se corrige dans la story, en un lot suivi d'une passe ciblée**
-  (décision du mainteneur du 2026-11-27, que `CLAUDE.md` énonce sans réserve) : seule la dette hors périmètre arrive ici) ; § *Travailler à
+  (décision du mainteneur du 2026-11-27, énoncée à `CLAUDE.md` l.284) : seule la dette hors périmètre arrive ici) ; § *Travailler à
   plusieurs développeurs*, « Numérotation des versions » (huit à dix stories, solde comprise ; un P1 n'attend jamais la
   fin d'un epic) et « Ordre des releases » (**un epic est terminé** quand toutes ses stories sont closes et que le gate
   complet et l'E2E complet sont verts sur la tête de sa branche, poussée ; exception des stories closes dans les 48 h
@@ -307,3 +307,18 @@ l'epic est l'AC-6.*
   versionnés) apparu au Contexte et au Change Log de la P2 → « le mainteneur ». Remédiés. Statut laissé à `drafted`
   (MEDIUM trouvé avant remédiation, introduit par la remédiation P2 ; une passe de plus, sur ce seul correctif, reste à
   faire). Axes non exercés : conception finale et annexes ; fiches 101-4 à 101-6 et 70-* ; `VAT_RATE_FROM_CODE`.
+- 2026-12-10 — **Validation P4 (ciblée sur la P3)** (passe ciblée, modèle C ; une lentille, la remédiation de la P3,
+  commit `95324eea6`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW** avant remédiation. Relus au code et aux fichiers
+  (`grep -nF`, `grep -nE`, `sed -n`, `git show`, `ls`) : (1) les renvois à `CLAUDE.md` tiennent : « Numérotation des
+  versions » (l.378), « huit à dix stories, solde comprise » et « un P1 n'attend jamais la fin d'un epic » (l.388),
+  « Ordre des releases » (l.402), « un epic est terminé » et la sortie des 48 h (l.405), « Versions de l'API » (l.392) ;
+  « Clôture d'epic » (l.290) n'est plus cité que dans l'entrée historique de la P2 ; (2) M-P3-1 : la phrase de
+  `CLAUDE.md` (l.284, « Un LOW se corrige dans la story, non en issue ») est désormais citée sans « peut », la
+  condition de périmètre étant énoncée au Contexte ; (3) L-P3-1 : aucun nom propre dans la fiche, le registre ni le
+  fichier d'epic (`grep -nE "Guy|Beat|gcorbaz|/home/"`) ; `issues-a-ouvrir.md` présent ; point (g) conforme à la
+  ligne 222 du fichier d'epic 85 et au fichier d'epic 101 de la branche distante (l.79). LOW : (L-P4-1) la remédiation
+  M-P3-1 faisait dire à `CLAUDE.md` que la règle vaut « sans réserve », alors que sa l.284 la conditionne au périmètre
+  de la story et renvoie le reste en issue → formule remplacée par le renvoi exact à la l.284. Remédié par texte,
+  vérifié par `grep -nF`, sans passe de plus. Décompte : 0 finding au-dessus de LOW ; statut passé à `ready-for-dev`.
+  Axes non exercés : conception finale et annexes ; fiches 101-4 à 101-6 et 70-* (seul le fichier d'epic 101 est lu
+  sur la branche distante) ; `VAT_RATE_FROM_CODE`.
