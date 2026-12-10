@@ -2840,7 +2840,7 @@ liste close :
 |---|---|---|
 | `BOOKS_LOCK_COVERS_PERIOD` | `{ booksLockedThrough, periodEnd }` | le verrou de période couvre encore une date de la période ; pour y écrire la correction, un administrateur le lève (`POST /companies/current/books-lock/release`) — Kesh ne le lève pas |
 | `FISCAL_YEAR_CLOSED_IN_PERIOD` | `{ fiscalYearNames }` | un exercice qui chevauche la période est clos ; la correction exige sa réouverture |
-| `ANNUAL_RECONCILIATION_FILED` | `{ year, annualReturnId, filedAt, declaredDelta }` | une concordance annuelle est déposée pour l'année ; `declaredDelta` = `[{ box, amount }]`, les chiffres qu'elle a déclarés pour la période — tableau vide tant que Kesh ne sert pas encore le dépôt de la concordance annuelle |
+| `ANNUAL_RECONCILIATION_FILED` | `{ year, annualReturnId, filedAt, declaredDelta }` | une concordance annuelle est déposée pour l'année ; `declaredDelta` = `[{ box, amount }]`, les chiffres qu'elle a déclarés pour la période, lus dans son instantané déposé (§ « La concordance annuelle ») |
 | `PRESCRIPTION_LIKELY` | `{ year, prescribedFrom }` | la période fiscale est finie depuis plus de 5 ans : la créance est probablement prescrite (art. 42 al. 1 LTVA), sauf interruption |
 | `PRESCRIPTION_ABSOLUTE` | `{ year, absolutelyPrescribedFrom }` | plus de 10 ans : prescription absolue (art. 42 al. 6 LTVA) ; remplace la précédente |
 
@@ -2872,8 +2872,14 @@ montants qui ont changé.
 transaction, la version remplacée `reopened → superseded`, puis le rectificatif `filed` :
 la période est de nouveau gelée, et ce que la version remplacée comptait seule (une
 écriture dédatée pendant la réouverture, par exemple) n'est plus gelé par elle. Si la
-version remplacée n'est plus rouverte → `409 VAT_RETURN_NOT_CORRECTABLE`. La réponse
-porte les `notices` d'état ; la trace `vat_return.filed` ajoute `supersedes_id`,
+version remplacée n'est plus rouverte → `409 VAT_RETURN_NOT_CORRECTABLE`. Si c'est la
+concordance annuelle déposée qui l'a regelée (brouillon rectificatif devenu sans objet, §
+« La concordance annuelle »), le refus vient avant le recalcul — jamais `VAT_RETURN_STALE`
+pour ce brouillon —, garde `reason: "not_reopened"` et porte en plus
+`details.annualReturnId` (l'identifiant de la concordance) et un message qui la nomme
+*(depuis la release de l'Epic 84)* : supprimez le brouillon ; rouvrir la période le rend de
+nouveau déposable, mais il reprend la période entière, ce que la concordance a déjà déclaré
+compris (notice `ANNUAL_RECONCILIATION_FILED`) — un rectificatif neuf est préférable. La réponse porte les `notices` d'état ; la trace `vat_return.filed` ajoute `supersedes_id`,
 `notices` et `delta_totals` (`tax_due, input_tax, payable, payable_rounded,
 acquisition_base, acquisition_tax`, chacun `{ previous, current, delta }`).
 
@@ -2944,7 +2950,8 @@ acquisitions, totals, periods, lines }` :
   annuelle), `finalizedOn` = fin + 240 jours ; `status` : `open`, `finalized`,
   `deadline_passed`. **Signalés, jamais bloquants** ;
 - `notices` `[{ code, params, message }]`, dans cet ordre : `PERIOD_REOPENED` (`periods:
-  [{ period, declaredDelta }]`), `FISCAL_YEAR_OPEN` (`fiscalYearName`),
+  [{ period, declaredDelta }]`), `CORRECTION_DRAFT_ORPHANED` (`periods: [{ period,
+  returnId }]` ; au seul dépôt, ci-dessous), `FISCAL_YEAR_OPEN` (`fiscalYearName`),
   `CORRECTION_DEADLINE_PASSED` (`filingDue`), `PERIOD_FINALIZED` (`finalizedOn`),
   `PERIOD_SPLIT_MISMATCH` (`boxes` : la somme des deltas par période ne donne pas celui
   de l'année — celui de l'année fait foi), `PERIOD_OUTSIDE_REGISTRATION` (`periods`),
@@ -2992,7 +2999,14 @@ déclarées par la concordance, elles sont gelées comme après un rectificatif 
 `PERIOD_REOPENED` les liste avec le `declaredDelta` de l'instantané déposé, et l'audit
 `vat_return.filed` porte `irreversible_acknowledged`, `basis`, `notices`,
 `basis_changed`, `refiled_return_ids: [{ return_id, period, revision, reopened_at,
-reopen_reason }]`. Le XML (`GET /{id}/xml`) est en `typeOfSubmission = 3`, bornes
+reopen_reason }]`, `orphaned_correction_drafts: [{ return_id, period, supersedes_id }]`.
+Un **brouillon rectificatif** d'une période ainsi regelée devient sans objet : la
+concordance a déclaré ses corrections. Kesh ne le supprime pas ; la réponse porte la
+notice `CORRECTION_DRAFT_ORPHANED` (`periods: [{ period, returnId }]`, `returnId` = le
+brouillon), rangée après `PERIOD_REOPENED`, et l'audit le liste dans
+`orphaned_correction_drafts` (tableau vide sinon). Son dépôt est refusé (`409
+VAT_RETURN_NOT_CORRECTABLE` avec `details.annualReturnId`, § « Corriger un décompte
+déposé ») ; supprimez-le, ou rouvrez la période si une correction reste à faire. Le XML (`GET /{id}/xml`) est en `typeOfSubmission = 3`, bornes
 assujetties de l'année, nom de fichier au suffixe `-concordance` ; les montants négatifs
 s'y écrivent.
 
@@ -3209,7 +3223,7 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `400` | `VAT_DOCUMENT_INVALID_TYPE` | `POST /vat-returns/{id}/documents` : le contenu ne correspond pas au genre (jugé aux octets). `details { kind, detected }`. *(depuis la release de l'Epic 84.)* |
 | `404` | `VAT_RETURN_DOCUMENT_NOT_FOUND` | `GET /vat-returns/{id}/documents/{docId}` : pièce inconnue, d'un autre décompte ou d'une autre société. `details { vatReturnId, documentId }`. *(depuis la release de l'Epic 84.)* |
 | `410` | `VAT_RETURN_DOCUMENT_GONE` | `GET /vat-returns/{id}/documents/{docId}` : le fichier de la pièce est absent du dossier des documents ou n'a plus l'empreinte conservée. `details { documentId }`. *(depuis la release de l'Epic 84.)* |
-| `409` | `VAT_RETURN_NOT_CORRECTABLE` | `POST /vat-returns/{id}/file` d'un rectificatif dont la version remplacée n'est plus rouverte ; `POST /vat-returns/{id}/corrections` sur une version qui n'est pas rouverte. `details { reason: "not_reopened", status, kind, revision }`. *(depuis la release de l'Epic 84.)* |
+| `409` | `VAT_RETURN_NOT_CORRECTABLE` | `POST /vat-returns/{id}/file` d'un rectificatif dont la version remplacée n'est plus rouverte ; `POST /vat-returns/{id}/corrections` sur une version qui n'est pas rouverte. `details { reason: "not_reopened", status, kind, revision }`, plus `annualReturnId` au dépôt d'un rectificatif dont la version remplacée a été regelée par la concordance annuelle déposée (message qui la nomme). *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_RETURN_NOT_REOPENABLE` | `POST /vat-returns/{id}/reopen` d'une version qui ne se rouvre pas. `details { reason, year, period, revision }`, `reason` : `not_filed`, `already_reopened`, `superseded`, `annual_not_correctable`. *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_ANNUAL_RECONCILIATION_NOT_READY` | `POST /vat-returns` avec `kind: "annual"` : la concordance annuelle ne se prépare pas encore. `details { reason, periods: [{ period, reason, returnId? }] }`, `reason` : `period_not_filed`, `period_draft_pending`, `no_difference`. *(depuis la release de l'Epic 84.)* |
 | `409` | `VAT_ANNUAL_IRREVERSIBLE` | `POST /vat-returns/{id}/file` d'une concordance annuelle sans `acknowledgeIrreversible: true` : une concordance ne se corrige plus. `details { year }`. *(depuis la release de l'Epic 84.)* |

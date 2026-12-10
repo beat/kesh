@@ -229,14 +229,16 @@ function liste(value: unknown): string {
 }
 
 /**
- * La phrase d'une notice de la concordance annuelle (AC-8, AC-21 (3)). `PERIOD_REOPENED` passe par
- * `vatReturnNoticeLabel` (arbitrage A7) ; un code inconnu prend la phrase du serveur, sinon la
+ * La phrase d'une notice de la concordance annuelle (AC-8, AC-21 (3)). `PERIOD_REOPENED` (arbitrage A7)
+ * et `CORRECTION_DRAFT_ORPHANED` (Story 84-7) passent par `vatReturnNoticeLabel` ; un code inconnu prend la phrase du serveur, sinon la
  * phrase générique — jamais le code brut.
  */
 export function vatAnnualNoticeLabel(notice: VatAnnualNotice): string {
 	const p = notice.params ?? {};
 	switch (notice.code) {
 		case 'PERIOD_REOPENED':
+		// Story 84-7 (AC-12) : au dépôt de la concordance, la phrase commune des notices de dépôt.
+		case 'CORRECTION_DRAFT_ORPHANED':
 			return vatReturnNoticeLabel(notice);
 		case 'FISCAL_YEAR_OPEN':
 			return i18nMsg(

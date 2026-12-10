@@ -1685,7 +1685,9 @@ const ATTENDU = {
 	// côtés gardés, **5226** (5196 + les 30 sites de 84-6b), relevé par la garde (« expected 5226 to
 	// be 5196 »), non additionné.
 	// Fusion de 84-6b dans l'epic (après la PI2) : 5197 + 30 = **5227**, à relever par la garde.
-	sitesTotal: 5227,
+	// Story 84-7 : **5229** (`vat-returns-notice-correction-draft-orphaned`,
+	// `vat-returns-notice-draft-link`), relevé par la garde (« expected 5229 to be 5227 »).
+	sitesTotal: 5229,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
