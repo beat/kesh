@@ -253,7 +253,7 @@ elles par la sauvegarde complète**.
 - [x] **T6 — Garde de l'AC-16** : `tests/vat_returns_ecritures_closes.rs`.
 - [x] **T7 — Documentation** (AC-15, AC-17) : `docs/api-external.md`, manuel administration
   (`sauvegarde-et-restauration.tex`, `securite.tex`) et utilisateur (sous-section `sec:pieces-depot-tva`) (`.tex`).
-- [ ] **T8 — Gates** au dernier commit de code : `cargo fmt`, clippy workspace, **nextest complète** (place 2),
+- [x] **T8 — Gates** au dernier commit de code : `cargo fmt`, clippy workspace, **nextest complète** (place 2),
   `front.sh` (aucun fichier frontend attendu, mais `lint-i18n-ownership` lit les catalogues), aucun E2E Playwright
   (aucun écran) ; ne déclarer que ce qui a tourné, avec ses chiffres.
 
@@ -821,3 +821,6 @@ Journaux des gates sous `kesh-gate-logs/epic-tva/epic-84/e846a/` (hors dépôt).
   de `api-external.md` ne connaissait pas les cinq refus neufs) ; corrigé (codes ajoutés à `AUTRES_CODES_VAT`,
   commit suivant) **sans relance** (pause demandée par l'orchestrateur) : le gate frontend reste à rejouer. Aucun E2E :
   aucune spec ni aucun écran touchés. T8 non cochée tant que le gate frontend n'a pas été rejoué.
+- **2026-12-10 — Gate frontend rejoué** (`front.sh 6a final2`, à `5b75b5278`, npm seul) : check, lint-i18n-ownership,
+  build verts ; **test:unit 8417/8417** (473 fichiers). T8 cochée : tous les gates du dernier commit de code sont verts
+  (nextest complète 8757/8757 à `07ae0bf6a`, code Rust inchangé depuis ; aucun E2E, aucune spec ni écran touchés).
