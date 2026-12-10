@@ -3353,7 +3353,26 @@ fn vat_rate_not_valid_at_date_response(
 ) -> Response {
     use kesh_db::errors::VatRateBasis as B;
     let ecrits: Vec<String> = rates.iter().map(kesh_db::errors::taux_affiche).collect();
-    let rates = ecrits.join(", ");
+    // Le message écrit chaque taux au séparateur de la langue de l'instance (« 8,1 »
+    // en français, « 8.1 » ailleurs, sans zéro final : `taux_court`) ; `details.rates`
+    // garde la forme normalisée de l'API (`taux_affiche`, « 8.10 »). Sans catalogue
+    // chargé, le repli est français.
+    let locale = I18N
+        .read()
+        .expect("I18N read lock")
+        .as_ref()
+        .map(|(_, l)| l.dir_name())
+        .unwrap_or("fr-CH");
+    let rates = rates
+        .iter()
+        .map(|r| kesh_core::accounting::vat::taux_court(*r, locale))
+        .collect::<Vec<_>>()
+        // En français, la virgule décimale demande un autre séparateur de liste.
+        .join(if locale.starts_with("fr") {
+            " ; "
+        } else {
+            ", "
+        });
     let date_suisse = kesh_i18n::format_date(&date);
     let mut args = FluentArgs::new();
     args.set("rates", rates.clone());
