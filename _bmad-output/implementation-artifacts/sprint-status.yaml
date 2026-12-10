@@ -1653,6 +1653,19 @@ development_status:
   84-7-solde: ready-for-dev  # 2026-12-10 fiche créée (Opus) ; validations P1 Sonnet (0/0/3/7), P2 ciblée Opus (0/0/1/5), P3 ciblée Haiku (0/0/1/0), P4 ciblée Sonnet (0/0/1/0), P5 ciblée Opus (0/0/0/1) ; dépend de 84-6a et 84-6b fusionnées
   epic-84-retrospective: optional
 
+  # 2026-12-10 — Epic TVA-4b « Comptabiliser et payer le décompte de TVA » (#397), numéro à attribuer (clés provisoires
+  # tva4b-…) ; branche epic/tva-4b-comptabiliser partie de epic/tva-4-depots (75f6a73c5) ; une migration (tva4b-1) ;
+  # fichier planning-artifacts/epic-tva4b-comptabiliser-payer.md ; registre epic-tva4b-choix-autonomes.md.
+  epic-tva4b: in-progress  # 2026-12-10 kickoff ; sept stories, solde compris ; plafond du solde : 2 issues
+  tva4b-1-ecriture-de-decompte-serveur: backlog
+  tva4b-2-concordance-et-pieces: backlog
+  tva4b-3-reference-rf-montant-serveur: backlog
+  tva4b-4-paiement-rapprochement-serveur: backlog
+  tva4b-5-ecran-comptabiliser-payer: backlog
+  tva4b-6-rapprochement-ecriture-ecran: backlog
+  tva4b-7-solde: backlog
+  epic-tva4b-retrospective: optional
+
   # 2026-12-04 — Epic 89 « Corrections : le double virement (P1) et quatre P2 » ; branche epic/89-corrections-p1-p2 partie de
   # origin/main à 895fa7357 ; release visée v0.25.0 (provisoire) ; UNE MIGRATION additive à la 89-1 (variante (b), décision du Project Lead du 2026-12-04) ;
   # fichier planning-artifacts/epic-89-corrections-p1-p2.md.

@@ -1,0 +1,68 @@
+# Epic TVA-4b — registre des choix autonomes et des questions produit
+
+Numéro d'epic à attribuer (clés provisoires `tva4b-…`). Mis à jour **par union** (une entrée par choix, numérotée
+`C-<story>-<k>` ; un numéro en double se renumérote). Les choix ne changent pas le comportement du produit tel que la
+conception le décrit ; les questions produit sont tranchées comme le dirait la conception, et le développement suit
+la proposition en attendant la réponse du mainteneur.
+
+## Choix
+
+- **C-0-1** (kickoff, 2026-12-10) — Branche `epic/tva-4b-comptabiliser` partie de la tête de `epic/tva-4-depots`
+  (`75f6a73c5`). 84-6a (pièces), 84-6b et 84-7 n'y sont pas encore développées : tva4b-2 et tva4b-3, qui lisent les
+  pièces, se développent après la fusion de 84-6a dans `epic/tva-4-depots`, reprise alors dans cette branche.
+  Alternative : attendre la fin de l'Epic 84 pour commencer (les fiches peuvent se valider dès maintenant).
+- **C-0-2** (kickoff) — **Une seule migration**, dans tva4b-1 : `vat_returns.payment_entry_id` (écriture de paiement
+  rapprochée), symétrique de `vat_instalments.payment_entry_id` (conception § 6.3, Epic 87). Motif : savoir qu'un
+  décompte est payé sans le déduire du solde du compte de décompte, qui mêle les périodes et les acomptes. Posée dans
+  la première story (principe 7 de la conception : tout déclarer d'emblée), bien que tva4b-4 l'écrive.
+  Alternatives écartées : lettrage de la ligne du compte de décompte (impossible si le paiement précède la
+  comptabilisation) ; recherche du paiement par la transaction bancaire (aucun lien stable). Réversible avant la
+  fusion de tva4b-1 (P8).
+- **C-0-3** (kickoff) — Les lignes de l'écriture de décompte se tirent de **l'instantané déposé**
+  (`vat_return_lines`, montants d'impôt groupés par compte de TVA), non du mouvement du grand livre : l'écriture porte
+  ce qui a été déclaré ; un écart entre le grand livre et le déclaré reste sur le compte de TVA, où la concordance le
+  montre (conception § 3.2). Alternative : mouvement du grand livre de la période (il comptabiliserait des lignes non
+  déclarées).
+- **C-0-4** (kickoff) — **Delta** d'un rectificatif ou d'une concordance : ce que porte l'instantané de la version
+  (par compte), moins ce que portent les écritures de décompte encore passées (non annulées) des versions antérieures
+  de la même période ; pour la concordance annuelle, son delta déclaré (84-5), réparti par compte comme ses lignes
+  comptées. Une version antérieure jamais comptabilisée n'est pas déduite : la version courante porte alors tout. La
+  fiche tva4b-1 écrit la règle exacte et ses cas (version `superseded` comptabilisée, puis rectificatif).
+- **C-0-5** (kickoff) — **Annuler la comptabilisation** se fait par **contre-passation** (geste existant), jamais par
+  suppression : la piste d'audit garde l'écriture et son inverse ; `settlement_entry_id` redevient NULL ; refusée si le
+  paiement est rapproché (`409 VAT_SETTLEMENT_PAID`) ; soumise aux gels existants. Alternative : suppression d'une
+  écriture non lettrée (perte de trace).
+- **C-0-6** (kickoff) — **TDFN et taux forfaitaire** : `409 VAT_SETTLEMENT_METHOD_NOT_SERVED` à la proposition et à
+  la confirmation, jusqu'à l'Epic 86, qui le lève. Refus de certitude : Kesh ne sait pas encore calculer l'impôt de ces
+  méthodes (conception § 6.3, TVA-6.3).
+- **C-0-7** (kickoff) — L'écart d'arrondi aux 5 centimes (chiffres 500/510 arrondis, `rounding_5ct` de l'instantané)
+  va sur un compte choisi ; Kesh propose le compte des différences d'arrondi existant
+  (`company_invoice_settings.default_rounding_account_id`, Story 25-4-c3-a1). Le solde du compte de décompte égale
+  alors exactement le montant à payer. Sans compte proposé ni choisi, la confirmation est refusée si un écart existe.
+- **C-0-8** (kickoff) — **Date** : la fin de la période (de l'année pour une concordance) est proposée ; l'utilisateur
+  peut en choisir une autre (exercice clos, par exemple), avec un avertissement si elle sort de la période ; les
+  verrous existants refusent comme pour toute écriture.
+- **C-0-9** (kickoff) — Le paiement se propose par une sorte de proposition **générique** `vat_liability` du
+  rapprochement (cible : un décompte déposé ; l'Epic 87 y ajoute la cible « acompte »), et non par une route propre :
+  le rapprochement ordinaire reste le seul chemin du paiement (conception § 6.3).
+- **C-0-10** (kickoff) — **Sept stories**, solde compris ; epic de fonctionnalité nouvelle, au-delà de la borne de six,
+  déclaré au kickoff.
+
+## Questions produit (tranchées en attendant la réponse du mainteneur)
+
+- **Q-0-1** — **Numéro d'epic** : demandé au mainteneur dans le message de début. Clés provisoires `tva4b-…`.
+- **Q-0-2** — La référence RF et le montant d'un décompte **payé** (paiement rapproché) ne se changent plus : `409
+  VAT_RETURN_PAID` (certitude : le rapprochement accepté se désaccorderait). Pour les changer : annuler le
+  rapprochement d'abord.
+- **Q-0-3** — **Paiement partiel ou groupé** : la proposition vise un seul décompte et le montant confirmé ; un
+  montant différent est proposé avec un score plus bas et l'écart signalé à l'acceptation ; `payment_entry_id` désigne
+  le paiement accepté. Un second paiement (complément) passe par une écriture du rapprochement ordinaire contre le
+  compte de décompte, sans proposition. Un paiement de plusieurs décomptes à la fois n'est pas proposé (issue à
+  ouvrir si le besoin se présente).
+- **Q-0-4** — **Intérêt moratoire** (art. 87 LTVA) : l'écran du décompte signale le paiement en retard (après le
+  60e jour, art. 86 al. 1) avec la date de départ de l'intérêt, sans le calculer : l'AFC le facture (conception § 3.3).
+  L'échéancier complet est l'Epic 87 (87-4).
+
+### Choix des fiches (reportés par union)
+
+*(à reporter par l'orchestrateur après chaque fiche et chaque passe)*
