@@ -1,6 +1,6 @@
 # Story 88-5 : Solde du reste de l'Epic 88
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 88 (reste) « Prix saisis TVA comprise, manuel et guide de l'API de la TVA, solde » (TVA-8.5). Fiche **cadre**,
 écrite au kickoff du reste : la dette réelle n'existe pas encore (aucun code de 88-3a à 88-4 n'est développé). Elle fixe
@@ -68,7 +68,7 @@ notes de version prêtes pour la release**.
       *reprise par <fiche>*), est écrite dans la fiche avant la validation de contenu ; une entrée écartée l'est par
       un critère d'éligibilité ou d'ordre cité.
 3. **AC-3 — Les entrées non retenues s'ouvrent en issues** (verdict *issue* seulement ; une entrée *issue existante
-   #N* n'ouvre rien, son numéro est cité à la table : pas de second suivi, C-5-6) : un fichier hors dépôt
+   #N* n'ouvre rien, son numéro est cité à la table : pas de second suivi, C-5-9 ; la reprise par une autre fiche, C-5-6) : un fichier hors dépôt
    (`kesh-gate-logs/epic-tva/epic-88-reste/issues-a-ouvrir.md`), une issue par problème, avec titre, corps, template
    (`bug_report.yml`, `known_failure.yml` ou `feature_request.yml`), priorité P1 à P4 (une issue de défaut la reçoit à la
    création), étiquettes : `bug` seulement pour un comportement faux visible, sinon `technical-debt` ou `documentation`
@@ -90,8 +90,8 @@ notes de version prêtes pour la release**.
    additionnés, répartition par `repartir_au_plus_fort_reste` (85-3 AC-4) ; retrait de `PRICE_TYPE_NOT_SERVED` :
    `grep -rnF PRICE_TYPE_NOT_SERVED crates frontend/src frontend/tests docs/manual` à zéro (variante, mappage, manuels
    `.tex`, catalogues, tests qui affirmaient le refus), et `grep -nF PRICE_TYPE_NOT_SERVED docs/api-external.md` ne
-   rend que la mention historique du retrait (88-3a AC-14 « hors historique du guide » et AC-17 ; 88-4 AC-6, changement
-   de contrat), chaque ligne lue et citée ; constante frontale `TYPES_DE_PRIX_SERVIS` (85-4b AC-12, dite *TTC non
+   rend que les mentions historiques du retrait que demandent au guide 88-3a AC-14 (« hors historique du guide »), 88-3a AC-17 (§ 10) et 88-4 AC-6 (changement
+   de contrat) ; chaque ligne rendue est lue et citée, et leur nombre s'écrit au Change Log ; constante frontale `TYPES_DE_PRIX_SERVIS` (85-4b AC-12, dite *TTC non
    servi* dans 88-3b) retirée (88-3b AC-1) : `grep -rnF TYPES_DE_PRIX_SERVIS frontend/src frontend/tests` à zéro, hors
    le seul test d'absence de 88-3b AC-13 s'il nomme la constante (ligne citée) ; colonne `price_display` (posée par
    85-2, C-0-12) : `grep -rlF price_display crates/kesh-db/migrations` ne rend **qu'un** fichier,
@@ -260,3 +260,12 @@ retenue change un comportement visible.*
   appliquée : signature `pied_des_lignes_ttc(lignes, regle)`, sous-groupes, `repartir_au_plus_fort_reste` (AC-6).
   Remédié : tout ; choix C-5-9, C-5-10. Statut remis à `drafted` (la P1 l'avait passé à `ready-for-dev` en rendant des
   MEDIUM) ; une passe de plus est due.
+- 2026-12-10 — **Validation P3** (passe ciblée (P3), modèle C, sur la remédiation de la P2, `58a9f1317`) : **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 2 LOW** avant remédiation. Remédiation de la P2 relue ligne à ligne et juste : `PRICE_TYPE_NOT_SERVED`
+  (88-3a AC-14, AC-17 ; 88-4 AC-6), `price_display` (85-2 AC-1, ligne 62, sur `epic/tva-5-documents`), signature
+  `pied_des_lignes_ttc` (88-3a AC-1), `repartir_au_plus_fort_reste` (85-3 AC-4), `TYPES_DE_PRIX_SERVIS` (85-4b AC-12, ligne 258),
+  puce *Branche `gross`* de 86-4a AC-5 (ligne 145), issue existante (88-4 AC-11), gabarit `feature_request.yml` (case
+  obligatoire). LOW remédiés (précision, non sévérité ; recyclage de la P2) : AC-3 renvoyait à C-5-6 pour le verdict
+  *issue existante #N*, qui relève de C-5-9 (C-5-6 reste pour la reprise) ; AC-6 (a) parlait de « la mention historique » au
+  singulier alors que 88-3a AC-14, 88-3a AC-17 et 88-4 AC-6 en demandent au guide, le nombre de lignes rendues s'écrit au
+  Change Log. Choix : aucun. Statut `ready-for-dev` (aucun finding au-dessus de LOW).
