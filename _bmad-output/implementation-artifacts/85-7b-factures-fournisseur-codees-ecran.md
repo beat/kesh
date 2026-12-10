@@ -69,8 +69,8 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     `href=/supplier-invoices/new?document=<id>`) ; `new/+page.svelte` monte `SupplierInvoiceForm` deux fois, avec
     `document={doc}` (l. 278-283) ou `document={null}` (l. 292-297) ; `SupplierInvoiceForm` n'est importé que par
     `new` et `[id]/edit` : **tout ce que cette story ajoute au formulaire vaut donc, sans second site, pour la
-    complétion** (AC-15) ; 87-1b y monte son avis (« reçu », au niveau du champ de date) et lit le statut à la date
-    que cette story expose (C-7b-12) ;
+    complétion** (AC-15) ; 87-1b y monte son avis (« reçu », au niveau du champ de date) et reçoit le statut à la date
+    que 85-4b expose en prop, sans que cette story l'expose elle-même (C-7b-12) ;
   - lignes : grille de douze colonnes par ligne (`SupplierInvoiceForm.svelte:1186-1297`), indexées **par rang**
     (`{#each fLines as line, idx (idx)}`) ; taux par un `<select>` (options `0%`, taux hors date marqués, `{r.rate}%`,
     l. 1219-1235) ; `emptyLine()` pose `vatRate: '0'` (`supplier-invoice-form.ts:38`) ; erreur serveur d'une ligne par
@@ -225,7 +225,9 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     `formatLiveTotal` garde son rôle). Le formulaire montre : *Net*, *TVA* (dont déductible, non déductible), *Impôt
     sur les acquisitions* (s'il y en a), *Brut* (le détail déductible / non déductible et l'impôt sur les
     acquisitions, valables en année effective seulement, sont masqués par 86-4b en année au taux net ; Net, TVA
-    facturée et Brut restent : C-7b-13) — et compare le brut au montant du QR. **Table de vecteurs commune** :
+    facturée et Brut restent : C-7b-13). **Chacune de ces trois parts** porte son `data-testid` de total :
+    `supplier-total-deductible`, `supplier-total-non-deductible`, `supplier-total-acquisition-tax` (relevé de P8 :
+    sans eux, le masque de 86-4b AC-7 ne pourrait viser que les lignes, non le total) — et compare le brut au montant du QR. **Table de vecteurs commune** :
     `crates/kesh-core/tests/fixtures/achat-vecteurs.json` (écrite par 85-7a AC-15 : cette story **ne la crée pas** ;
     absente à l'ouverture du développement, elle s'arrête et le dit), lue par un test Vitest (chemin résolu depuis
     `import.meta.url`) qui compare, par vecteur, le net, la TVA, le brut, **`deductibleVat`, `nonDeductibleVat` et `acquisitionTax`** par ligne (le schéma
@@ -239,7 +241,9 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     seule sa valeur déclarée. **Montants lus au serveur** (`lineNet`, `lineVat`, `lineGross`, `deductibleVat`,
     `nonDeductibleVat`, `acquisitionTax`, 85-7a AC-16), jamais par le miroir (aucun troisième calcul) ; **la part non déductible et l'impôt sur les acquisitions ne sont
     montrés qu'en année effective** (86-4b AC-7 masque les éléments en année au taux net, C-7b-13) ; totaux de la
-    fiche = Σ de ces champs, le brut restant `totalAmount` (`SupplierInvoiceTotal.svelte`, inchangé). Les en-têtes
+    fiche = Σ de ces champs, le brut restant `totalAmount` (`SupplierInvoiceTotal.svelte`, inchangé) ; la fiche porte les
+    mêmes trois `data-testid` de total que le formulaire (AC-10), et la part non déductible d'une ligne son
+    `supplier-line-non-deductible`. Les en-têtes
     « HT » et « Total HT » (`lineTotal`), faux pour une pièce en TTC, sont remplacés (clés retirées sans orpheline : `supplier-invoices-line-total` ; `supplier-invoices-line-ht` aussi, son autre site
     étant le placeholder du formulaire que l'AC-1 renomme ; tests de la page réécrits, **et la garde « les deux
     totaux restent DEUX clés » de `i18n-un-repli-par-cle.test.ts:372-375`**, qui attend le repli « Total HT » : réécrite
@@ -350,8 +354,8 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     `vatRate` figure dans `details.rates` (ligne à `8.1`, détails `["8.10"]` : marquée ; mutation — comparer les chaînes → rouge) ; la forme de la locale (« 8,1 % » en français), aussi pour l'option hors date (`libelleTauxHorsDate`
     reçoit le taux brut : mutation — lui passer le taux formaté → rouge). **Complétion** : `completeImport` reçoit la même requête que `createSupplierInvoice` pour une saisie donnée
     (mutation — omettre `vatCodeId` ou `pricesIncludeVat` dans la branche `document` → rouge) ; **année au taux net** :
-    `supplier-line-deductible`, `supplier-line-non-deductible` et `supplier-line-acquisition-note` portent leur
-    `data-testid` (le masque est testé par 86-4b) ; **inventaire** : aucune occurrence de `formatVatRate` sous
+    `supplier-line-deductible`, `supplier-line-non-deductible` et `supplier-line-acquisition-note`, et les trois
+    `supplier-total-*` du formulaire comme de la fiche, portent leur `data-testid` (le masque est testé par 86-4b) ; **inventaire** : aucune occurrence de `formatVatRate` sous
     `features/supplier-invoices` ni `routes/(app)/supplier-invoices`. *E2E Playwright* `supplier-invoice-vat-codes.spec.ts`, sur le **montage de
     `journal-entry-vat-codes.spec.ts`** (préréglage `with-company`, jeu suisse `POST /vat-codes/swiss-set`, comptes de
     rôle et inscription par l'API, helpers `tests/e2e/helpers/vat-form-fixtures.ts` et `vat-settings.ts`), **codes
@@ -564,3 +568,20 @@ Lead.
   AC-19). LOW remédiés : formateur unique sans garde mécanique (inventaire ajouté) ; AC-10 ne disait pas ce que le
   masque laisse (Net, TVA facturée, Brut). Valeurs grepées : `formatVatRate`, `supplier-line-`, `completeImport`.
   Statut `drafted` (une passe ciblée suivra).
+- 2026-12-10 — **Validation P8 (ciblée sur la P7, passe ciblée, modèle C)** : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 0 LOW dans la
+  fiche ; MEDIUM remédiés. Lentille unique : les remédiations de la P7, relues au code et aux fiches sœurs. Vérifié
+  juste au code : `import/+page.svelte:585` (lien `new?document=`), `new/+page.svelte:177` (`completeImport(doc.id, req)`
+  avec la même `req` que `createSupplierInvoice`), `new/+page.svelte:278-297` (deux montages de `SupplierInvoiceForm`),
+  `SupplierInvoiceForm` importé seulement par `new` et `[id]/edit`, `formatVatRate` défini à `products/product-helpers.ts:43`.
+  MEDIUM 1 (introduit par la P7) : le Contexte disait que 87-1b lit « le statut à la date que cette story expose
+  (C-7b-12) », contradictoire avec C-7b-12 (c'est 85-4b qui l'expose en prop) — remédié au Contexte. MEDIUM 2 (lacune
+  de la P7) : les `data-testid` ne couvraient que les lignes ; le masque de 86-4b AC-7 vise aussi les totaux (form
+  AC-10, fiche AC-11), qui n'en avaient pas — remédié : `supplier-total-deductible`, `supplier-total-non-deductible`,
+  `supplier-total-acquisition-tax` (AC-10, AC-11, AC-19). Valeurs grepées : `supplier-line-`, `supplier-total-`,
+  `completeImport`, `formatVatRate`, `auTauxNet`. Axes exercés : code des montages et de la complétion, fiches 86-4b,
+  87-1b, 85-4b, 86-4a (`VAT_DOCUMENT_NOT_CODED`), reprise `a-reprendre-epic-85.md` (E86-19, E86-24, E86-28, point 14).
+  Axes non exercés : les AC non touchés par la P7 (relecture complète), 85-7a, le test d'inventaire (non écrit).
+  Incohérences d'autres fiches, signalées et non remédiées ici : 86-4b AC-7 ne nomme aucun `data-testid` (il masque
+  « les éléments » sans identifiant) ; 86-4b et `a-reprendre-epic-85.md` (E86-19) citent « 85-7b AC-3 à AC-6 » / « AC-3,
+  AC-4 » pour ce qui est AC-7 et AC-8 de cette fiche.
+  Statut `drafted` (des MEDIUM remédiés : une passe de plus).
