@@ -81,6 +81,16 @@ en attendant celle du mainteneur.
   migration `20261214000001`, antérieure à `20261218000001` : l'ordre de C-0-2 tient). 86-4 se recontrôle contre ses
   fiches (validation P1).
 
+- **C-0-15** (orchestrateur, signal de splitting de 86-1 P1, et dérogations de 86-3, 86-4, 86-5a, 86-7, 86-8) —
+  **Aucune fiche ne se découpe** : la borne de dix stories, solde compris, fixée au kickoff, l'interdit (un découpage
+  porterait l'epic à onze stories ou plus). La dérogation à la règle de splitting est **acceptée** pour ces fiches,
+  avec deux contreparties écrites dans chacune : (1) le développement se fait en **deux temps ordonnés**, chacun avec
+  son commit et sa revue (la coupe proposée par la fiche : d'abord le domaine, la migration et les dépôts, puis les
+  routes et l'écran) ; (2) si une passe de validation ou de revue voit un défaut **recyclé** (né d'une remédiation, ou
+  revenu sous une autre forme), le découpage redevient la règle, et l'orchestrateur retire alors une autre story de
+  l'epic (86-7, qui peut passer à l'epic « Comptabiliser et payer », C-0-4) pour rester dans la borne. Le motif de la
+  dérogation, dans chaque fiche, est ce choix et non un argument sur les modules.
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Les **codes d'activité** au formulaire et sur la facture : le taux légal affiché vient de la
