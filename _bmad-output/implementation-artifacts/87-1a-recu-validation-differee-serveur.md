@@ -167,7 +167,9 @@ et ce sont les règlements (87-2a, 87-2b) qui la feront naître, au prorata, dan
    rôle de sa ligne (`base` → `base_deferred`), sans compte différé ; la ligne de TVA seule à base déclarée (TVA
    d'importation, 85-7a) devient `tax_deferred` avec sa base déclarée. `create_validated_in_tx` est couvert par
    construction (il appelle `validate_in_tx`).
-7. **AC-7 — Avoir** (`credit_notes::create_credit_note`) — le mode se lit **à la date de l'avoir** (C-0-6, C-1a-7) :
+7. **AC-7 — Avoir** (`credit_notes::create_credit_note`) — le mode se lit **à la date de l'avoir** (C-0-6, C-1a-7),
+   sans verrou en (2 bis), avec les taux (C-1a-14), dans tous les cas ci-dessous ; le doc-comment de l'ordre des
+   verrous (`credit_notes.rs:366-379`) gagne la ligne `(2 bis) vat_years lu SANS verrou` :
    - **même mode que la vente** (écriture de vente en rôles différés et avoir en reçu, ou les deux ordinaires) : la
      TVA est contre-passée **sur le compte et avec le rôle de chaque ligne de TVA de la vente**, relus sur son
      écriture par le lecteur de 85-1 (`sale_vat_lines`, § Dépendances) **étendu au rôle `tax_deferred`** ; les lignes
@@ -182,8 +184,8 @@ et ce sont les règlements (87-2a, 87-2b) qui la feront naître, au prorata, dan
        (`role_de_compte_ordinaire` ; `default_vat_payable_account_id`), comme le ferait la validation d'une facture
        datée de l'avoir. ⚠️ **C'est la seule lecture de ce réglage que l'avoir garde** après 85-1 (AC-4 de 85-1 : « n'exige
        plus de réglage », sans restriction au mode ; 85-1 vaut tel quel à sa livraison, et **87-1a rétablit cette lecture
-       pour ce seul cas**, sans rien demander à 85-1 : une vente en rôles différés n'existe qu'à partir de 87-1a). Ordre, dans les étapes de 85-1 (C-1a-15) : le mode de l'avoir se lit
-       sans verrou en (2 bis), avec les taux (C-1a-14) ; le mode de la vente est connu en (3 bis) (lecture de son écriture) ; **réglage absent et TVA non nulle → `ConfigurationRequired
+       pour ce seul cas**, sans rien demander à 85-1 : une vente en rôles différés n'existe qu'à partir de 87-1a). Ordre, dans les étapes de 85-1 (C-1a-15) : le mode de l'avoir est
+       lu en (2 bis) ; le mode de la vente est connu en (3 bis) (lecture de son écriture) ; **réglage absent et TVA non nulle → `ConfigurationRequired
        ("default_vat_payable_account_id")` rendu en (3 bis), avant le verrou partagé de (3 ter)** (le générateur de l'avoir ne porte
        plus ce refus après 85-1, AC-3 de 85-1) ; le compte des réglages remplace, dans le verrou partagé de (3 ter)
        (un seul appel, identifiants croissants), les comptes différés de la vente, qui ne sont plus écrits ; **archivé
@@ -192,9 +194,13 @@ et ce sont les règlements (87-2a, 87-2b) qui la feront naître, au prorata, dan
        l'exercice) ; **type et imputabilité** jugés ensuite par `DesignatedAccountsSnapshot::check_written`
        (`company_invoice_settings.rs:1314`) appelé sur le seul rôle `VatPayable` — l'avoir n'a pas de
        `GeneratedLines` et `credit_notes.rs` n'appelle pas `check_written` aujourd'hui : cet appel est neuf, limité à
-       ce cas (`DesignatedAccountsWrongType`, `DesignatedAccountsNotPostable`) ; les doc-comments que 85-1
-       (AC-5) a réécrits (« plus aucun angle mort tracé », en-tête de `credit_notes.rs`, `company_invoice_settings.rs:1194-1204`)
-       disent « sauf à mode changé » ; aucune occurrence neuve de `#525` ni d'« angle mort tracé » (sonde de 85-1 AC-5) ;
+       ce cas (`DesignatedAccountsWrongType`, `DesignatedAccountsNotPostable`) ; parmi les doc-comments que 85-1
+       (AC-5) réécrit, **ceux de l'avoir seuls** ajoutent l'exception « sauf à mode changé » (la TVA due vient alors des
+       réglages, type et imputabilité contrôlés) : `credit_notes.rs` en-tête de module (`:14`), `:350-362` et
+       `:510-517`, et la puce de l'avoir de `company_invoice_settings.rs:1194-1199` (dont « jamais `postable` », faux
+       dans ce cas) ; ceux du solde du reste (`invoice_settlements_write.rs`, `invoice_settlements.rs:380-381` et `:830`,
+       `errors.rs:2062`, puce `company_invoice_settings.rs:1200-1204`) ne changent pas ; aucune occurrence neuve de `#525`
+       ni d'« angle mort tracé » (sonde de 85-1 AC-5 : l'exception s'écrit sans ces mots) ;
      - **vente en convenu, avoir en reçu** : rôles et compte différés par `appliquer_mode_recu_aux_lignes` (AC-4, refus
        compris), candidats différés lus en partagé juste après (3 ter) et avant l'exercice (4), seulement dans ce cas ;
        le compte de TVA due de la vente n'est plus écrit ;
@@ -734,3 +740,13 @@ entre-temps sur une pièce en reçu est un état de développement, sans valeur 
   écrit alors que le refus de (3 bis) en dépend — sans verrou en (2 bis), avec les taux (AC-7, C-1a-14) ; T-d8 « aucun compte
   verrouillé en (3 ter) » n'était pas observable — « refus rendu avant (3 ter) : rien écrit, aucun numéro d'avoir consommé ».
   Statut laissé à `drafted` (MEDIUM présent).
+- 2026-12-10 — **Validation P5** (passe ciblée (P5), modèle A, sur la remédiation de la P4, `7075ddbd4`) : 0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 1 LOW avant remédiation (rapport `87-1a-validate-p5`, hors dépôt). Le MEDIUM vient de la remédiation de
+  la P4 (recyclage). MEDIUM remédié : la clause des doc-comments de 85-1 AC-5 visait « les doc-comments que 85-1 a
+  réécrits », ce qui embrassait ceux du solde du reste (où « sauf à mode changé » serait faux) et la plage
+  `company_invoice_settings.rs:1194-1204`, qui comprend la puce du solde ; elle omettait `credit_notes.rs:350-362` et
+  `:510-517`, et « jamais `postable` » (`company_invoice_settings.rs:1198`), que le nouvel appel à `check_written` rend faux ;
+  la citation « plus aucun angle mort tracé », lue comme texte de doc-comment, invitait à réintroduire les mots que la sonde
+  de 85-1 AC-5 interdit. Liste fermée des sites de l'avoir écrite, ceux du solde déclarés inchangés. LOW remédié : la lecture
+  du mode de l'avoir en (2 bis) n'était écrite que dans la branche « vente en reçu, avoir en convenu » ; elle passe en tête
+  d'AC-7 (tous les cas) avec la ligne neuve du doc-comment de l'ordre des verrous. Statut laissé à `drafted` (MEDIUM présent).
