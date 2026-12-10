@@ -1,6 +1,6 @@
 # Story tva4b-3 : Référence RF et montant à payer, côté serveur
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic TVA-4b « Comptabiliser et payer le décompte de TVA » (clés provisoires `tva4b-…`, numéro d'epic à attribuer ;
 issue #397, `refs` seulement). Fiche écrite le 2026-12-10 en mode non interactif, en même temps que les fiches
@@ -939,3 +939,10 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   restante hors les entrées passées du Change Log. Aucun signal de splitting. Dernière passe permise : le MEDIUM remédié au plus
   juste, sans réécriture large ; **recontrôle à l'étape 0 du développement** (recompter chaque compteur à la source, ligne lue
   citée au Change Log). Statut laissé à `drafted` (MEDIUM > LOW).
+
+- **Clôture au plafond (orchestrateur, 2026-12-10)** — Validation terminée au plafond de huit passes : la P8 a rendu
+  un MEDIUM (compteurs du registre d'audit), remédié par la passe elle-même ; aucune remédiation de l'orchestrateur
+  depuis la P6. Condition écrite (`CLAUDE.md`, § Review Iteration Rule) : **à l'étape 0 du développement, recompter les
+  cinq compteurs de `crates/kesh-api/tests/audit_route_registry.rs` (`traced`, total, `LIB_ROUTES.len()`,
+  `sans_ecriture`, `tout.len()`) et les deux phrases de `securite.tex:107`, ligne lue citée au Change Log.** Statut
+  `ready-for-dev`.
