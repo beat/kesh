@@ -1,6 +1,6 @@
 # Story 85-2 : Documents codés — schéma et persistance
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5). **La migration unique de l'epic** (registre C-0-2). Aucune route, aucun
 écran, **aucun comportement neuf** : les valeurs par défaut gardent le comportement actuel ; les règles viennent avec
@@ -59,7 +59,7 @@ la story 8.3 de l'Epic 88)**.
    | `supplier_invoice_lines` | `declared_base_amount` | `DECIMAL(19,4) NULL`, `chk_supplier_invoice_lines_declared_base CHECK (declared_base_amount IS NULL OR declared_base_amount > 0)` ; aucun `CHECK` croisé avec `vat_amount` (le Rust contrôle, C-2-4) |
    | `contacts` | `vat_number` | `VARCHAR(32) NULL` |
    | `company_invoice_settings` | `default_product_price_type` | `VARCHAR(8) NOT NULL DEFAULT 'net'`, `chk_cis_default_product_price_type`, même forme que `price_type` |
-| `company_invoice_settings` | `price_display` | `VARCHAR(8) NOT NULL DEFAULT 'net'`, `CONSTRAINT chk_cis_price_display CHECK (BINARY price_display IN (BINARY 'net', BINARY 'gross'))` — affichage HT ou TTC à l'écran et sur les factures (plan, point 13, seconde moitié). **Colonne de la story 8.3 de l'Epic 88, posée ici** (C-0-8 de l'Epic 88 ; nom et contrainte repris de sa fiche 88-3a AC-13, qui ne pose pas de migration si elle la trouve) : **aucun comportement en 85** (ni route, ni écran, ni lecture par une règle), la valeur `gross` est admise par le `CHECK` dès maintenant (principe 7) |
+   | `company_invoice_settings` | `price_display` | `VARCHAR(8) NOT NULL DEFAULT 'net'`, `CONSTRAINT chk_cis_price_display CHECK (BINARY price_display IN (BINARY 'net', BINARY 'gross'))` — affichage HT ou TTC à l'écran et sur les factures (plan, point 13, seconde moitié). **Colonne de la story 8.3 de l'Epic 88, posée ici** (C-0-8 du registre du reste de l'Epic 88, cité par sa fiche 88-3a ; nom et contrainte repris de son AC-13, qui ne pose pas de migration si elle la trouve) : **aucun comportement en 85** (ni route, ni écran, ni lecture par une règle), la valeur `gross` est admise par le `CHECK` dès maintenant (principe 7) |
 
    Index : `(vat_code_id)` est créé par chaque FK (InnoDB) ; aucun autre index n'est requis par l'epic (les lectures
    se font par document). Aucune donnée écrite (aucun `UPDATE`/`INSERT`).
@@ -89,7 +89,7 @@ la story 8.3 de l'Epic 88)**.
    `yes` 14, `no` 0 (somme = 108).
 4. **AC-4** — **P6** : `grep -rn "migrations.len()\|apply_migrations_up_to" crates/` ; chaque site inspecté
    (`migrations_upgrade_path.rs` : compte asserté `107` → `108` (`:157`, message `:158`, commentaires `:51`, `:171`,
-   `:181`) ; fenêtre positionnelle `total - 73` → `total - 74` (`:49`, `:68`, `:274`, message `:277`), la frontière
+   `:181`) ; fenêtre positionnelle `total - 73` → `total - 74` (`:49`, `:68`, `:274`, message `:277`) et ses mots « 73 » des commentaires (`:69` « les **73** », `:163` « les 73 dernières », `:178` « les 73 restantes ») → 74, la frontière
    restant à 34 (`108 - 74`), avec sa ligne de commentaire datée « Story 85-2 : 73 → 74 »). Liste au Dev Agent
    Record. Si l'Epic 70 ou un autre epic à migration entre dans la branche avant, ces deux nombres se recomptent à
    l'intégration.
@@ -102,7 +102,7 @@ la story 8.3 de l'Epic 88)**.
 
 ### Sauvegarde et import
 
-7. **AC-7** — Les **dix-sept** colonnes (les seize du tableau de l'AC-1 plus `price_display`) s’inscrivent à `ABSENCES_ADMISES_EPIC_37` (`Absence::Colonne`, migration
+7. **AC-7** — Les **dix-sept** colonnes du tableau de l'AC-1 (`price_display` comprise) s’inscrivent à `ABSENCES_ADMISES_EPIC_37` (`Absence::Colonne`, migration
    `20261214000001`) : la garde existante vérifie qu'elles existent, ne sont pas obligatoires et sont créées par la
    migration. Une sauvegarde de la version précédente (sans ces colonnes) s'importe ; les colonnes y prennent leur
    défaut (`net`, `per_line`, `0`, NULL ; `price_display` : `net`) — c'est exactement le comportement des pièces existantes (C-0-6). Test
@@ -166,7 +166,7 @@ la story 8.3 de l'Epic 88)**.
    (`company_invoice_settings.rs:406`) compare chaque champ de l'`Update` à l'état avant** : sans les deux champs neufs,
    un `PUT` qui ne change que le type de prix par défaut ou l'affichage serait jugé « sans changement » (rien d'écrit,
    version non incrémentée, aucune entrée d'audit) — comme le plafond du règlement groupé avant sa ligne
-   (`:428-430`). Les deux champs s'y ajoutent, avec un test par champ. `is_blank` (`:1535`) ne change pas (il ne
+   (`:427-429`). Les deux champs s'y ajoutent, avec un test par champ. `is_blank` (`:1537`) ne change pas (il ne
    regarde que les comptes). **Copies d'identité** (aucune règle, mêmes valeurs) : `create_credit_note`
    (`credit_notes.rs:396`, `INSERT` de l'avoir `:828`, des lignes `:860`) recopie `vat_code_id` et `price_type` de la ligne de facture et `vat_rounding` de la facture
    (une contre-passation annule exactement, C-0-6 ; 85-5 y bâtit la règle et ses tests). **Aucune duplication ni
@@ -374,3 +374,17 @@ champs des entités, leurs littéraux de construction (les dix-huit relevés à 
   les champs neufs un `PUT` qui ne change que `default_product_price_type` ou `price_display` n'écrirait rien (AC-9,
   test, M5). LOW : instantané d'audit des réglages sans les deux clés neuves (AC-9) ; type Rust de `price_display`
   non dit (enum distinct `PriceDisplay`, C-2-9). Statut `drafted` (une passe ciblée suivra).
+- 2026-12-10 — Validation P7 (ciblée sur la P6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW, tous remédiés dans la fiche ;
+  passe ciblée, modèle C. Vérifiés justes au code et aux branches : `is_no_op_change` (`company_invoice_settings.rs:406`,
+  comparaison champ à champ), `settings_snapshot_json` (`:188`), `CompanyInvoiceSettingsUpdate` (entité `:85`), `UPDATE`
+  complet (`:615`, colonnes jusqu'à `:625`), les deux `UPDATE` partiels (`:1926`, `:2136`) ; `ABSENCES_ADMISES_EPIC_37`
+  (`backup.rs:179`), `is_required` (`:865`) ; `migrations_upgrade_path.rs` (`:51`, `:157`, `:158`, `:171`, `:181`,
+  `total - 73` à `:274`) ; neuves `20261215000001` (TVA-4b, branche `epic/tva-4b-comptabiliser`) et `20261218000001`
+  (Epic 86, branche `epic/tva-6-tdfn`) ; `chk_cis_price_display` et la colonne reprises de l'AC-13 de la fiche 88-3a
+  (branche `epic/tva-8-reste`) ; export de souveraineté (`serialize_company_invoice_settings_csv`, `global.rs:146`,
+  TABLES_EXPORTEES) ; point 13 du plan (affichage HT ou TTC). LOW, remédiés : AC-7 disait « les seize du tableau plus
+  `price_display` » alors que le tableau porte dix-sept lignes, `price_display` comprise ; la ligne `price_display` du
+  tableau de l'AC-1 n'était pas indentée et sortait de la liste ; « C-0-8 de l'Epic 88 » nommait un registre qui ne le
+  porte pas (la référence est au registre du reste, fiche 88-3a) ; `is_blank` à `:1537` (non `:1535`, ligne de doc),
+  plafond de `is_no_op_change` à `:427-429` (non `:428-430`) ; AC-4 omettait les trois mots « 73 » des commentaires
+  (`:69`, `:163`, `:178`) que le passage à 74 rendrait faux. Statut passé à `ready-for-dev`.
