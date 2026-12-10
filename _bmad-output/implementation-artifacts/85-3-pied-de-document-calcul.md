@@ -106,6 +106,9 @@ centime des pièces émises**.
 
 ### Tests prescrits (AC-11)
 
+- **Table de vecteurs commune** : `crates/kesh-core/tests/fixtures/pied-vecteurs.json` (lignes, règle, arrondi →
+  pied attendu), lue par un test Rust de `pied` et, dans 85-4b, par le test Vitest du miroir frontal ; au moins
+  vingt cas (deux règles, plusieurs taux, deux codes au même taux, taux 0, arrondi à 5 centimes positif et négatif).
 - Propriété `per_line_identique_a_l_ancien_calcul` (AC-2), cas `per_rate` chiffrés (AC-3), répartition par code
   (AC-4 : somme exacte, départage), branche `gross` refusée (AC-5).
 - Parité SQL deux règles (AC-6) ; total d'une facture `per_line` existante inchangé après livraison (fixture
