@@ -128,7 +128,7 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
     § « Notes de version » depuis les sections « Notes de version » des fiches tva4b-1 à tva4b-6 (et la section de
     celle-ci, s'il y a des entrées corrigées), **dédoublonnées**, en une seule voix, rangées *Ajouté / Modifié /
     Corrigé / Sécurité* ; **en tête** : ⚠️ sauvegarde complète avant la mise à jour (la migration
-    `20261214000001_vat_return_payment`, DDL seul, non breaking : `kesh_version_min_required` inchangé ; le retour à
+    `20261215000001_vat_return_payment`, DDL seul, non breaking : `kesh_version_min_required` inchangé ; le retour à
     la version précédente passe par la sauvegarde, CLAUDE.md § *Migration breaking policy* P1) ; « routes neuves,
     aucun changement d'un comportement existant de l'API » ; la limite assumée (TDFN et taux forfaitaire jusqu'à
     l'Epic 86 ; paiement groupé non proposé, Q-0-3). Le `CHANGELOG.md` n'est **pas** écrit (assemblé à la release).
@@ -138,7 +138,7 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
 13. **Clés provisoires** : si le numéro d'epic `N` est attribué entre-temps (message du mainteneur), renommer
     `tva4b-…` en `N-…` dans les noms de fiches, les clés de `_bmad-output/implementation-artifacts/sprint-status.yaml`
     (bloc `epic-tva4b` : un seul bloc touché), le registre (`epic-tva4b-choix-autonomes.md`) et le fichier d'epic ;
-    **le nom de la migration `20261214000001_vat_return_payment.sql` ne change pas** (P8). Contrôle : `grep -rnF
+    **le nom de la migration `20261215000001_vat_return_payment.sql` ne change pas** (P8). Contrôle : `grep -rnF
     'tva4b' _bmad-output docs crates frontend` ne rend plus que des occurrences historiques annotées. Sans numéro
     attribué : rien à renommer, une ligne au Change Log.
 14. **i18n, quatre locales** : cette story n'ajoute de clé que si un correctif retenu (AC-5) en exige ; si oui, les
@@ -258,7 +258,7 @@ entrée retenue** (deux au maximum). Moins de cinq modules ; aucune règle méti
 
 | Réf. | De | Ce que cette story attend exactement |
 |---|---|---|
-| **D-1** | tva4b-1 | Routes `GET`/`POST`/`DELETE /api/v1/vat-returns/{id}/settlement` montées dans `lib.rs` avec leurs rôles (lecture : tous ; écriture : Comptable et Administrateur) ; codes `VAT_RETURN_NOT_FILED`, `VAT_RETURN_ALREADY_SETTLED`, `VAT_RETURN_NOT_SETTLED`, `VAT_SETTLEMENT_PAID`, `VAT_SETTLEMENT_METHOD_NOT_SERVED`, `VAT_SETTLEMENT_ACCOUNT_MISSING` dans `errors.rs` avec leurs gabarits de message ; `DocumentKind::VatReturn` ; audit `vat_return.settled` et `…settlement_cancelled` ; migration `20261214000001_vat_return_payment.sql` et sa ligne d'audit d'idempotence ; dans la fiche, la **règle exacte du delta** et ses cas, que le manuel reprend sans la contredire. |
+| **D-1** | tva4b-1 | Routes `GET`/`POST`/`DELETE /api/v1/vat-returns/{id}/settlement` montées dans `lib.rs` avec leurs rôles (lecture : tous ; écriture : Comptable et Administrateur) ; codes `VAT_RETURN_NOT_FILED`, `VAT_RETURN_ALREADY_SETTLED`, `VAT_RETURN_NOT_SETTLED`, `VAT_SETTLEMENT_PAID`, `VAT_SETTLEMENT_METHOD_NOT_SERVED`, `VAT_SETTLEMENT_ACCOUNT_MISSING` dans `errors.rs` avec leurs gabarits de message ; `DocumentKind::VatReturn` ; audit `vat_return.settled` et `…settlement_cancelled` ; migration `20261215000001_vat_return_payment.sql` et sa ligne d'audit d'idempotence ; dans la fiche, la **règle exacte du delta** et ses cas, que le manuel reprend sans la contredire. |
 | **D-2** | tva4b-2 | La concordance (83-3a) exclut l'écriture de décompte de la période du mouvement comparé et liste celle d'une autre période comme écart ; `GET /journal-entries/:id/documents` rend les pièces du dépôt pour l'écriture de décompte ; constat écrit : le `.keshbackup` n'emporte rien de neuf (la phrase du manuel d'administration en dépend). |
 | **D-3** | tva4b-3 | `PUT …/payment` et `GET …/payment/proposal` montés (rôles, `{ version, rfReference, amountDue }`), codes `VAT_RF_REFERENCE_INVALID`, `VAT_RETURN_PAID`, signalement de l'écart au montant calculé (chiffres 500/510), audit `vat_return.payment_set` ; texte de la proposition lu du PDF du portail : **proposition, jamais écriture**. |
 | **D-4** | tva4b-4 | Sorte de proposition `vat_liability` dans les routes de réconciliation existantes (forme JSON, sens, score), acceptation écrivant banque ↔ compte de décompte et posant `payment_entry_id`, annulation qui le retire, refus per-proposal en `failed[]` ; audit `vat_return.paid` et `vat_return.payment_cancelled` ; cible générique pour les acomptes (Epic 87). |

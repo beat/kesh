@@ -52,6 +52,10 @@ la proposition en attendant la réponse du mainteneur.
   suppression. Alternatives écartées : garder `settlement_entry_id` sur l'écriture annulée (une nouvelle
   comptabilisation n'aurait plus de place) ; reconnaître l'écriture par son libellé (fragile). Réversible avant la
   fusion de tva4b-1 (P8).
+- **C-0-12** (orchestrateur, 2026-12-10) — La migration de l'epic s'appelle
+  **`20261215000001_vat_return_payment.sql`** (et non `20261214000001_…`) : l'Epic 85 a pris `20261214000001` pour
+  `20261214000001_vat_documents.sql`, et deux migrations ne peuvent porter la même version. Fiches, fichier d'epic et
+  consignes alignés.
 - **C-0-10** (kickoff) — **Sept stories**, solde compris ; epic de fonctionnalité nouvelle, au-delà de la borne de six,
   déclaré au kickoff.
 

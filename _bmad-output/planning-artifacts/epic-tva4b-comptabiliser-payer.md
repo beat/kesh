@@ -43,7 +43,7 @@ L'epic sort avec l'Epic 84 ou après lui.
 
 ## Noms partagés (contrat de l'epic — une fiche qui s'en écarte le dit et le motive)
 
-**Migration** (tva4b-1, une seule) : `crates/kesh-db/migrations/20261214000001_vat_return_payment.sql` —
+**Migration** (tva4b-1, une seule) : `crates/kesh-db/migrations/20261215000001_vat_return_payment.sql` —
 `vat_returns.payment_entry_id BIGINT NULL`, clé étrangère vers `journal_entries(id)` `ON DELETE RESTRICT`, index ;
 et **`vat_return_settlement_cancellations`** (historique des comptabilisations annulées : `id`, `company_id`,
 `vat_return_id`, `journal_entry_id` — l'écriture de décompte annulée —, `reversal_entry_id` — sa contre-passation —,

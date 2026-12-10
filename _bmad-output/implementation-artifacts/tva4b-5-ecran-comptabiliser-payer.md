@@ -484,7 +484,7 @@ les E2E — quatre, sous la borne de cinq ; aucune règle métier neuve côté c
   `VAT_SETTLEMENT_METHOD_NOT_SERVED`, `VAT_SETTLEMENT_ACCOUNT_MISSING`, `OPTIMISTIC_LOCK_CONFLICT`, refus des gels,
   tous traduits côté serveur (le `message` du corps).
   (e) `GET /vat-returns/{id}` continue de sérialiser `settlementEntryId` (`depots_tva.rs:753`) et y ajoute
-  `paymentEntryId` (colonne de la migration `20261214000001`).
+  `paymentEntryId` (colonne de la migration `20261215000001`).
   (f) La `version` du décompte s'incrémente à la comptabilisation et à l'annulation (sinon le dire : l'écran n'enverra
   alors que la version lue au geste).
 - **D-2 — tva4b-3 (référence RF et montant, serveur)** :

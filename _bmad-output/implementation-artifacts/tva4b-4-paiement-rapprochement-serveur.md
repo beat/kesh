@@ -577,7 +577,7 @@ proposé à l'orchestrateur, non appliqué** : tva4b-4a (cible, note et proposit
 ### Dépendances (à recontrôler à la validation et à l'étape 0)
 
 **tva4b-1 — L'écriture de décompte, côté serveur**
-- D-1.1 La migration `20261214000001_vat_return_payment.sql` déclare `vat_returns.payment_entry_id BIGINT NULL`,
+- D-1.1 La migration `20261215000001_vat_return_payment.sql` déclare `vat_returns.payment_entry_id BIGINT NULL`,
   clé étrangère vers `journal_entries(id)` `ON DELETE RESTRICT`, **avec un index** utilisable par
   `WHERE company_id = ? AND payment_entry_id = ?` (la clé crée un index sur la colonne ; un index composé
   `(company_id, payment_entry_id)` est préférable — à vérifier au plan, `EXPLAIN`, T-12).
