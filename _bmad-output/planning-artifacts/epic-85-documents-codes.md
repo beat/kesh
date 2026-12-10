@@ -159,7 +159,8 @@ l'Epic 85, l'interface vaut dans l'autre sens : la première arrivée pose la si
 - ⚠️ facture fournisseur : taux contrôlé contre la liste datée (`400 VAT_RATE_NOT_VALID_AT_DATE`, neuf sur cette
   route et sur la complétion d'une pièce importée, #396 a) ; `vatAmount` facultatif ;
 - ⚠️ l'avoir et le solde d'une facture contre-passent la TVA sur le compte de la vente : un refus neuf si elle est
-  introuvable (85-1) ;
+  introuvable (85-1) ; le solde ne rend plus `DESIGNATED_ACCOUNT_WRONG_TYPE` ni `CONFIGURATION_REQUIRED` pour la TVA
+  due, et l'avoir n'exige plus de réglage de TVA due ;
 - ⚠️ les écritures des documents validés portent des lignes codées (attributs `vat` des lignes, une ligne de TVA par
   code au lieu d'une par taux) ;
 - ⚠️ les totaux des pièces **neuves** arrondissent la TVA au centime par taux (`vatRounding = per_rate`) : un total
