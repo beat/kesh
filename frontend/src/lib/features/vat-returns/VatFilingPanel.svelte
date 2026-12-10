@@ -384,7 +384,7 @@
 {/snippet}
 
 {#snippet avertissementDuRectificatif()}
-	<p class="rounded border border-amber-500 bg-amber-50 p-3" data-testid="vat-returns-file-correction-warning">
+	<p class="rounded border border-warning bg-warning-soft p-3" data-testid="vat-returns-file-correction-warning">
 		{i18nMsg(
 			'vat-returns-file-correction-warning',
 			'La version { $previous } sera remplacée : elle restera lisible dans l’historique, mais ne fera plus foi. Le fichier à envoyer est un décompte rectificatif (type « rectificatif » du portail).',
@@ -400,10 +400,10 @@
 	<!-- Story 84-4b (AC-10, AC-11) : action d'un refus, conflit relu, issue inconnue. -->
 	{#if !reopenOpen}{@render actionDuRefus()}{/if}
 	{#if conflict}
-		<p class="rounded border border-amber-500 bg-amber-50 p-2 text-sm" role="status" data-testid="vat-returns-conflict">{conflict}</p>
+		<p class="rounded border border-warning bg-warning-soft p-2 text-sm" role="status" data-testid="vat-returns-conflict">{conflict}</p>
 	{/if}
 	{#if unknownOutcome}
-		<p class="rounded border border-amber-500 bg-amber-50 p-2 text-sm" role="status" data-testid="vat-returns-unknown-outcome">
+		<p class="rounded border border-warning bg-warning-soft p-2 text-sm" role="status" data-testid="vat-returns-unknown-outcome">
 			{i18nMsg(
 				'vat-returns-unknown-outcome',
 				'La réponse n’est pas parvenue ; Kesh relit le décompte pour savoir si le geste a été fait.',
@@ -553,7 +553,7 @@
 	{#if showsFiled}
 		{#if current}
 			{#if status === 'reopened'}
-				<div class="space-y-1 rounded border border-amber-500 bg-amber-50 p-3 text-sm" data-testid="vat-returns-reopened">
+				<div class="space-y-1 rounded border border-warning bg-warning-soft p-3 text-sm" data-testid="vat-returns-reopened">
 					<p data-testid="vat-returns-reopened-by">
 						{#if current.reopenedByLabel}
 							{i18nMsg('vat-returns-reopened-on-by', 'Rouverte le { $date } par { $author } : { $reason }', {
@@ -586,7 +586,7 @@
 				</p>
 			{/if}
 			<p class="text-sm" data-testid="vat-returns-books-lock-link">
-				{i18nMsg('vat-returns-books-lock-link-label', 'Verrou de période :')}
+				{i18nMsg('vat-returns-books-lock-link-label', 'Verrou de période :')}
 				<a class="text-primary underline" href="/settings"
 					>{i18nMsg('vat-returns-books-lock-link', 'Paramètres → Verrou de période')}</a
 				>
@@ -613,7 +613,7 @@
 						)}
 					</p>
 					{#if annualFiled}
-						<p class="rounded border border-amber-500 bg-amber-50 p-2 text-sm" data-testid="vat-returns-prepare-correction-annual">
+						<p class="rounded border border-warning bg-warning-soft p-2 text-sm" data-testid="vat-returns-prepare-correction-annual">
 							{i18nMsg(
 								'vat-returns-prepare-correction-annual',
 								'Une concordance annuelle est déposée pour cette année ; elle a pu déclarer déjà une part de cette correction. Le rectificatif déclarera l’écart entier avec la version remplacée.',

@@ -90,8 +90,11 @@ async function choisirGenre(kind: string) {
 	await fireEvent.click(screen.getByTestId(`vat-return-documents-kind-${kind}`));
 }
 
-/** Les espaces insécables (`Intl.NumberFormat`) ramenés à l'espace simple. */
-const espaces = (t: string | null | undefined) => (t ?? '').replace(/[  ]/g, ' ');
+/**
+ * Tout blanc (espaces insécables d'`Intl.NumberFormat` compris, classe `\s`) ramené à une espace
+ * simple — aucun espace fin écrit dans le test (garde G1 de `gardes-assertions.test.ts`).
+ */
+const espaces = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ');
 
 const joindre = () => screen.getByTestId('vat-return-documents-submit') as HTMLButtonElement;
 const erreurDuFormulaire = () => screen.queryByTestId('vat-return-documents-form-error');

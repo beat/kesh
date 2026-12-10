@@ -90,7 +90,7 @@
 			type="button"
 			class="underline decoration-dotted tabular-nums"
 			data-testid="{testIdPrefix}-box-button-{b}"
-			aria-label="{b} {vatFormBoxLabel(b)} : {montant(amount)}"
+			aria-label="{b} {vatFormBoxLabel(b)}, {montant(amount)}"
 			aria-expanded={isOpen(b, null)}
 			onclick={() => onOpenDetail(b, null)}>{montant(amount)}</button
 		>
@@ -144,7 +144,7 @@
 									type="button"
 									class="underline decoration-dotted tabular-nums"
 									data-testid="{testIdPrefix}-box-button-{l.box}-{l.rate}"
-									aria-label="{l.box} {libelleDeTaux(groupe.kind, l)} {l.rate} % : {montant(l.tax)}"
+									aria-label="{l.box} {libelleDeTaux(groupe.kind, l)} {montant(l.rate)} %, {montant(l.tax)}"
 									aria-expanded={isOpen(l.box, l.rate)}
 									onclick={() => onOpenDetail(l.box, l.rate)}>{montant(l.tax)}</button
 								>{:else}{montant(l.tax)}{/if}</td

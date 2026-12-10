@@ -1163,6 +1163,44 @@ pub enum AppError {
     #[error("Décompte de TVA non modifiable ({status})")]
     VatReturnImmutable { status: &'static str },
 
+    /// Story 84-6a (AC-4, C-6a-3) — une pièce ne se joint pas à un brouillon :
+    /// `409 VAT_RETURN_NOT_FILED`, `details: { vatReturnId, status }`.
+    #[error("Décompte de TVA non déposé : {vat_return_id}")]
+    VatReturnNotFiled {
+        vat_return_id: i64,
+        status: &'static str,
+    },
+
+    /// Story 84-6a (AC-2) — pièce au-delà de `VAT_DOCUMENT_MAX_BYTES`, vue par
+    /// la couche `DefaultBodyLimit` ou par le handler : `413
+    /// VAT_DOCUMENT_TOO_LARGE`, `details: { maxBytes }`.
+    #[error("Pièce de décompte trop grande")]
+    VatDocumentTooLarge { max_bytes: usize },
+
+    /// Story 84-6a (AC-3) — le contenu de la pièce n'est pas celui que son
+    /// genre exige (contrôlé aux octets, jamais au nom ni au `Content-Type`) :
+    /// `400 VAT_DOCUMENT_INVALID_TYPE`, `details: { kind, detected }`.
+    #[error("Type de pièce refusé ({kind}, {detected})")]
+    VatDocumentInvalidType {
+        kind: &'static str,
+        detected: &'static str,
+    },
+
+    /// Story 84-6a (AC-10, AC-14) — pièce inconnue, d'un autre décompte ou
+    /// d'une autre société : `404 VAT_RETURN_DOCUMENT_NOT_FOUND`, `details: {
+    /// vatReturnId, documentId }`.
+    #[error("Pièce de décompte introuvable : {document_id}")]
+    VatReturnDocumentNotFound {
+        vat_return_id: i64,
+        document_id: i64,
+    },
+
+    /// Story 84-6a (AC-10, C-6a-13) — la ligne existe, mais le fichier est
+    /// absent du dossier des documents ou n'a plus l'empreinte conservée :
+    /// `410 VAT_RETURN_DOCUMENT_GONE`, `details: { documentId }`, jamais 500.
+    #[error("Pièce de décompte non disponible : {document_id}")]
+    VatReturnDocumentGone { document_id: i64 },
+
     /// Story 84-3a (AC-14, validation P4) — au dépôt d'un rectificatif, la
     /// version remplacée n'est plus rouverte : `409 VAT_RETURN_NOT_CORRECTABLE`,
     /// `details: { reason: "not_reopened", status, kind, revision }` (corps de
@@ -2854,7 +2892,7 @@ fn account_frozen_message(
         FreezeLevel::Amounts => t_args(
             "journal-entries-account-frozen-amounts",
             &format!(
-                "Les montants du compte {numero} sont gelés jusqu'au {borne} : une écriture datée du {tentee} ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé et ses comptes analytiques restent modifiables."
+                "Les montants du compte {numero} sont gelés jusqu'au {borne} : une écriture datée du {tentee} ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé, ses codes TVA et ses comptes analytiques restent modifiables."
             ),
             &args,
         ),
@@ -3125,7 +3163,7 @@ fn later_fiscal_year_mono_currency_response(
     fiscal_year_name: &str,
 ) -> Response {
     let fallback = format!(
-        "L’exercice « {fiscal_year_name} », postérieur, est mono-devise (clos avant l’activation du multi-devises) : aucun exercice ne peut être créé avant lui."
+        "« {fiscal_year_name} », postérieur, est mono-devise (clos avant l’activation du multi-devises) : aucun exercice ne peut être créé avant lui."
     );
     later_fiscal_year_closed_response(
         "LATER_FISCAL_YEAR_MONO_CURRENCY",
@@ -3692,21 +3730,21 @@ fn number_format_unrenderable_response(
         C::TooLong => t_args(
             "error-number-format-unrenderable-too-long",
             &format!(
-                "Le format « {format} » donne, dans l’exercice « {fiscal_year_name} », un numéro trop long (plus de 64 octets ; une lettre accentuée en compte deux, « – » ou « € » trois, un emoji quatre) : un administrateur doit raccourcir le format dans Administration → Facturation, et le nom de l’exercice s’il reprend {{FY}}."
+                "Le format « {format} » donne, dans « {fiscal_year_name} », un numéro trop long (plus de 64 octets ; une lettre accentuée en compte deux, « – » ou « € » trois, un emoji quatre) : un administrateur doit raccourcir le format dans Administration → Facturation, et le nom de l’exercice s’il reprend {{FY}}."
             ),
             &args,
         ),
         C::BraceInFiscalYearName => t_args(
             "error-number-format-unrenderable-brace",
             &format!(
-                "Le nom de l’exercice « {fiscal_year_name} » contient une accolade, que le format « {format} » reprendrait dans le numéro : un administrateur doit renommer l’exercice, ou retirer {{FY}} du format dans Administration → Facturation."
+                "Le nom « {fiscal_year_name} » de l’exercice contient une accolade, que le format « {format} » reprendrait dans le numéro : un administrateur doit renommer l’exercice, ou retirer {{FY}} du format dans Administration → Facturation."
             ),
             &args,
         ),
         C::Duplicate => t_args(
             "error-number-format-unrenderable-duplicate",
             &format!(
-                "Le format « {format} » produit, dans l’exercice « {fiscal_year_name} », un numéro déjà attribué dans la société — dans cet exercice, dans un autre, ou sous un format précédent : chaque pièce doit avoir un numéro distinct. Un compteur ({{SEQ}}) repart à chaque exercice ; pour distinguer les exercices il faut {{FY}}, ou {{YEAR}} si deux exercices ne commencent jamais la même année. Un administrateur doit le corriger dans Administration → Facturation."
+                "Le format « {format} » produit, dans « {fiscal_year_name} », un numéro déjà attribué dans la société — dans cet exercice, dans un autre, ou sous un format précédent : chaque pièce doit avoir un numéro distinct. Un compteur ({{SEQ}}) repart à chaque exercice ; pour distinguer les exercices il faut {{FY}}, ou {{YEAR}} si deux exercices ne commencent jamais la même année. Un administrateur doit le corriger dans Administration → Facturation."
             ),
             &args,
         ),
@@ -4116,7 +4154,7 @@ impl IntoResponse for AppError {
                 fiscal_year_name,
             } => {
                 let fallback = format!(
-                    "L’exercice « {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
+                    "« {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
                 );
                 later_fiscal_year_closed_response(
                     "LATER_FISCAL_YEAR_CLOSED",
@@ -5393,6 +5431,63 @@ impl IntoResponse for AppError {
                     "Un décompte déposé ne se supprime pas ; pour le corriger, un administrateur le rouvre.",
                 ),
                 serde_json::json!({ "status": status }),
+            ),
+            // ----- Story 84-6a — les pièces du dépôt -----
+            AppError::VatReturnNotFiled {
+                vat_return_id,
+                status,
+            } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_RETURN_NOT_FILED",
+                t(
+                    "error-vat-return-not-filed",
+                    "Une pièce ne se joint qu’à un décompte déposé, jamais à un brouillon.",
+                ),
+                serde_json::json!({ "vatReturnId": vat_return_id, "status": status }),
+            ),
+            AppError::VatDocumentTooLarge { max_bytes } => {
+                // La borne vient de la constante, jamais écrite dans le texte
+                // (revue P1, L3) : `{ $maxMib }`.
+                let mib = max_bytes / (1024 * 1024);
+                let fallback = format!("La pièce dépasse la taille maximale de {mib} Mio.");
+                let mut args = FluentArgs::new();
+                args.set("maxMib", mib);
+                coded_response(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "VAT_DOCUMENT_TOO_LARGE",
+                    t_args("error-vat-document-too-large", &fallback, &args),
+                    serde_json::json!({ "maxBytes": max_bytes }),
+                )
+            }
+            AppError::VatDocumentInvalidType { kind, detected } => coded_response(
+                StatusCode::BAD_REQUEST,
+                "VAT_DOCUMENT_INVALID_TYPE",
+                t(
+                    "error-vat-document-invalid-type",
+                    "Le contenu de la pièce ne correspond pas à son genre : le XML envoyé doit être un XML bien formé, le PDF du portail un PDF, une autre pièce un PDF, une image PNG ou JPEG, ou un XML bien formé.",
+                ),
+                serde_json::json!({ "kind": kind, "detected": detected }),
+            ),
+            AppError::VatReturnDocumentNotFound {
+                vat_return_id,
+                document_id,
+            } => coded_response(
+                StatusCode::NOT_FOUND,
+                "VAT_RETURN_DOCUMENT_NOT_FOUND",
+                t(
+                    "error-vat-return-document-not-found",
+                    "Cette pièce n’existe pas pour ce décompte.",
+                ),
+                serde_json::json!({ "vatReturnId": vat_return_id, "documentId": document_id }),
+            ),
+            AppError::VatReturnDocumentGone { document_id } => coded_response(
+                StatusCode::GONE,
+                "VAT_RETURN_DOCUMENT_GONE",
+                t(
+                    "error-vat-return-document-gone",
+                    "Le fichier de cette pièce est absent ou altéré dans le dossier des documents : restaurez la sauvegarde complète.",
+                ),
+                serde_json::json!({ "documentId": document_id }),
             ),
             AppError::VatReturnNotCorrectable {
                 reason,
@@ -7539,7 +7634,7 @@ impl IntoResponse for AppError {
                     fiscal_year_name,
                 } => {
                     let fallback = format!(
-                        "L’exercice « {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
+                        "« {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
                     );
                     later_fiscal_year_closed_response(
                         "LATER_FISCAL_YEAR_CLOSED",
@@ -7824,7 +7919,7 @@ impl IntoResponse for AppError {
                     fiscal_year_name,
                 } => {
                     let fallback = format!(
-                        "Clôturez d'abord l'exercice « {fiscal_year_name} », plus ancien et encore ouvert : le bilan est cumulatif, et un exercice ne se clôt qu'après tous ceux qui le précèdent."
+                        "Clôturez d’abord « {fiscal_year_name} », plus ancien et encore ouvert : le bilan est cumulatif, et un exercice ne se clôt qu’après tous ceux qui le précèdent."
                     );
                     let mut args = FluentArgs::new();
                     args.set("name", fiscal_year_name.clone());
@@ -7916,7 +8011,7 @@ impl IntoResponse for AppError {
                 // l'exercice DE L'ÉCRITURE, celui que le message cite.
                 DbError::NextFiscalYearMissing { fiscal_year_name } => {
                     let fallback = format!(
-                        "Aucun exercice ne suit l’exercice « {fiscal_year_name} » : créez l’exercice suivant, puis recommencez."
+                        "Aucun exercice ne suit « {fiscal_year_name} » : créez l’exercice suivant, puis recommencez."
                     );
                     let mut args = FluentArgs::new();
                     args.set("name", fiscal_year_name.clone());
@@ -9137,10 +9232,7 @@ fn supplier_invoice_duplicate_response(
 ) -> Response {
     use kesh_db::errors::DuplicateGesture;
     use kesh_db::repositories::supplier_invoices::DuplicateRule;
-    let code = match rule {
-        DuplicateRule::SameNumberSameYear => "SUPPLIER_INVOICE_DUPLICATE",
-        DuplicateRule::SameDateSameTotal => "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
-    };
+    let code = rule.error_code();
     let confirmable = rule.lifted_by_confirmation(gesture);
     let message = match (gesture, rule) {
         (DuplicateGesture::Unvalidation, _) => t(
@@ -9635,6 +9727,35 @@ mod tests {
                 DbError::SupplierInvoiceProbableDuplicate { existing, gesture }
             }
         })
+    }
+
+    /// #1533 — pour chaque règle et chaque geste, le code de `DbError` (couche base) égale
+    /// celui de la réponse HTTP : les deux lisent `DuplicateRule::error_code`.
+    #[tokio::test]
+    async fn duplicate_code_de_la_base_egale_celui_de_la_reponse() {
+        use kesh_db::errors::DuplicateGesture;
+        use kesh_db::repositories::supplier_invoices::DuplicateRule;
+        for (rule, attendu) in [
+            (
+                DuplicateRule::SameNumberSameYear,
+                "SUPPLIER_INVOICE_DUPLICATE",
+            ),
+            (
+                DuplicateRule::SameDateSameTotal,
+                "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
+            ),
+        ] {
+            assert_eq!(rule.error_code(), attendu);
+            for gesture in [DuplicateGesture::Entry, DuplicateGesture::Unvalidation] {
+                let AppError::Database(db) = duplicate_refusal(rule, gesture) else {
+                    panic!("AppError::Database attendue");
+                };
+                assert_eq!(db.error_code(), attendu, "code de la base ({rule:?})");
+                let (_, body) =
+                    response_body(duplicate_refusal(rule, gesture).into_response()).await;
+                assert_eq!(body["error"]["code"], attendu, "code HTTP ({rule:?})");
+            }
+        }
     }
 
     /// Story 50-solde (#1492, AC-2) — (règle 1, saisie) : code, `confirmable`
@@ -10350,7 +10471,7 @@ mod tests {
             ),
             (
                 FreezeLevel::Amounts,
-                "Les montants du compte 1020 sont gelés jusqu'au 31.03.2026 : une écriture datée du 15.01.2026 ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé et ses comptes analytiques restent modifiables.",
+                "Les montants du compte 1020 sont gelés jusqu'au 31.03.2026 : une écriture datée du 15.01.2026 ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé, ses codes TVA et ses comptes analytiques restent modifiables.",
                 "amounts",
             ),
         ] {

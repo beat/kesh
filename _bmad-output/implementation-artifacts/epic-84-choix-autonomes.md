@@ -646,3 +646,18 @@ Fixés à l'harmonisation des neuf fiches (table des interfaces partagées du 20
 - **Q-6b-2** (84-6b) — Aperçu du PDF du portail dans Kesh ? Suivi : non pour cet epic (C-6b-4).
 - **Q-6b-3** (84-6b) — Référence RF et montant du paiement : à reprendre à « Comptabiliser et payer » (Q-0-3). Suivi : oui,
   hors de cette story.
+
+### Fiche 84-7 (solde, 2026-12-10)
+
+- **C-7-1** — `transaction_lourde` extraite dans `tests/common/interblocage.rs` (DRY), non recopiée.
+- **C-7-2** — Le test probabiliste dépôt ↔ écriture ne garde que l'absence de 500 ; la preuve du rejeu vient des deux tests déterministes.
+- **C-7-3** — Au dépôt d'un brouillon rectificatif orphelin, la raison reste `not_reopened` ; ajout de `annualReturnId` et d'un message propre, sans nouvelle raison dans la liste close.
+- **C-7-4** — Kesh ne supprime pas le brouillon orphelin d'office : notice `CORRECTION_DRAFT_ORPHANED` au dépôt de la concordance, l'utilisateur supprime (proposer sans créer ni détruire).
+- **C-7-5** — La notice porte un lien seulement s'il n'y a qu'un brouillon.
+- **C-7-6** — `HorlogeReglable` réservée aux tests ; `common::tva::etat` reçoit une `Arc<dyn Horloge>`.
+- **C-7-7** — Le même test pour l'instant du dépôt est recommandé, non exigé.
+- **C-7-8** — Volet multi-société ajouté aux tests de l'entrée 22.
+- **C-7-9** — Aucune issue « peu coûteuse » prise : le plafond de trois est atteint, et la liste n'a pas été fournie.
+- **C-7-10** — Test Playwright de la notice seulement si son coût est faible ; sinon Vitest et le test Rust.
+- **Q-7-1** — Marquer à l'écran un brouillon devenu sans objet ? Non dans cette story ; issue P4.
+- **Q-7-2** — Refuser la concordance quand un brouillon est en attente ? Non (C-0-15, C-5-8) ; la notice suffit.

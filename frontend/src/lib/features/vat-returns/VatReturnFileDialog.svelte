@@ -195,7 +195,7 @@
 </script>
 
 {#snippet avertissementRectificatif()}
-	<p class="rounded border border-amber-500 bg-amber-50 p-3" role="status" data-testid="vat-returns-stale-rectificatif-probable">
+	<p class="rounded border border-warning bg-warning-soft p-3" role="status" data-testid="vat-returns-stale-rectificatif-probable">
 		{staleWarning ??
 			i18nMsg(
 				'vat-returns-stale-rectificatif-probable',
@@ -228,7 +228,7 @@
 				<p class="font-medium">
 					{i18nMsg('vat-returns-file-only-after', 'Confirmez seulement après avoir déposé le fichier XML sur le portail de l’AFC.')}
 				</p>
-				<p>{i18nMsg('vat-returns-file-freezes', 'Le dépôt gèle :')}</p>
+				<p>{i18nMsg('vat-returns-file-freezes', 'Le dépôt gèle :')}</p>
 				<ul class="list-disc pl-5" data-testid="vat-returns-file-freezes">
 					<li>
 						{i18nMsg(

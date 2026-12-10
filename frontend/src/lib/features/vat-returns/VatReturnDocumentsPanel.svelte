@@ -279,7 +279,10 @@
 								<Table.Cell class="wrap-anywhere">
 									<span data-testid="vat-return-documents-name">{doc.originalFilename}</span>
 									{#if doc.kind === 'xml_sent' && doc.xmlMatchesSnapshot === false}
-										<span class="mt-1 block text-xs font-medium text-warning" data-testid="vat-return-documents-xml-differs">
+										<span
+											class="mt-1 block rounded border border-warning bg-warning-soft px-2 py-1 text-xs font-medium text-warning"
+											data-testid="vat-return-documents-xml-differs"
+										>
 											<span aria-hidden="true">⚠</span>
 											{vatDocumentWarningLabel({ code: XML_DIFFERS, message: '' })}
 										</span>
