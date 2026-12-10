@@ -21,6 +21,8 @@
 	import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
 	import { notifyError, notifyInfo, notifySuccess, notifyWarning } from '$lib/shared/utils/notify';
 	import { formatSwissDateTime } from '$lib/shared/utils/swiss-date';
+	import { formatSwissAmount } from '$lib/shared/utils/amount-format';
+	import Big from 'big.js';
 	import { formatBackupSize } from '$lib/features/admin-backup/backup-format';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import * as Table from '$lib/components/ui/table';
@@ -93,7 +95,8 @@
 				'Ce fichier dépasse la taille maximale de { $mib } Mio ({ $max } octets) : Kesh n’accepte pas de pièce plus grande.',
 				{
 					mib: VAT_DOCUMENT_MAX_BYTES / 1_048_576,
-					max: new Intl.NumberFormat(locale).format(VAT_DOCUMENT_MAX_BYTES),
+					// Le formateur suisse de Kesh, jamais `Intl` pour un nombre (garde #1953).
+					max: formatSwissAmount(new Big(VAT_DOCUMENT_MAX_BYTES), 0),
 				},
 			);
 		return null;
