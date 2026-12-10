@@ -25,7 +25,8 @@
 	import { tick, type Snippet } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { formatSwissRate } from '$lib/shared/utils/amount-format';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
@@ -326,7 +327,7 @@
 											{
 												box: r.box,
 												label: libelleDuTaux(r.list, r.category),
-												rate: montant(r.rate),
+												rate: formatSwissRate(r.rate, i18nLocale()),
 												snapshotBase: montant(r.snapshotBase),
 												ledgerBase: montant(r.ledgerBase),
 												snapshotTax: montant(r.snapshotTax),

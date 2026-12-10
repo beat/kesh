@@ -6,8 +6,9 @@
   83-2b). Aucun écart → la phrase « Aucun écart » et le tableau replié. Aucun montant confirmé.
 -->
 <script lang="ts">
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatReportAmount } from '$lib/features/reports/reports.api';
+	import { formatSwissRate } from '$lib/shared/utils/amount-format';
 	import {
 		VAT_FORM_BOX_CREDIT,
 		VAT_FORM_BOX_INPUT_TAX,
@@ -112,7 +113,7 @@
 							{i18nMsg('vat-returns-delta-rate', '{ $box } { $label } { $rate } % : base { $base }, impôt', {
 								box: r.box,
 								label: vatFormRateLineLabel(kind, r.category),
-								rate: formatReportAmount(r.rate),
+								rate: formatSwissRate(r.rate, i18nLocale()),
 								base: formatSignedAmount(r.deltaBase),
 							})}
 						</td>

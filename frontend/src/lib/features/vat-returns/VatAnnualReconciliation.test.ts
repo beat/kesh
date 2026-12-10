@@ -92,7 +92,7 @@ describe('prête', () => {
 		const repli = screen.getByTestId('vat-returns-annual-figures-same');
 		expect(repli.tagName).toBe('DETAILS');
 		expect(within(repli).getByTestId('vat-returns-annual-figure-400')).toBeTruthy();
-		expect(screen.getByTestId('vat-returns-annual-rate-supply-303').textContent).toContain('8.10 %');
+		expect(screen.getByTestId('vat-returns-annual-rate-supply-303').textContent).toContain('8,1 %');
 		expect(screen.getByTestId('vat-returns-annual-total-payable').textContent).toContain('16.20');
 		expect(screen.queryByTestId('vat-returns-annual-col-declared')).toBeNull();
 		expect(screen.queryByTestId('vat-returns-annual-provisional')).toBeNull();

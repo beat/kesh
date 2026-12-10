@@ -16,7 +16,8 @@
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { authState } from '$lib/app/stores/auth.svelte';
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { formatSwissRate } from '$lib/shared/utils/amount-format';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
@@ -219,7 +220,7 @@
 	}
 
 	function libelleDuTaux(kind: 'supply' | 'acquisition', l: VatAnnualRateLine): string {
-		return `${vatFormRateLineLabel(kind, l.category)} ${formatReportAmount(l.rate)} %`;
+		return `${vatFormRateLineLabel(kind, l.category)} ${formatSwissRate(l.rate, i18nLocale())} %`;
 	}
 
 	function staleLabels(blocking: NonNullable<VatReturnStaleDetails['blocking']>): string[] {
@@ -579,7 +580,7 @@
 									<td class="px-2 py-1">{l.accountNumber}</td>
 									<td class="px-2 py-1">{l.vatCode || '—'}</td>
 									<td class="px-2 py-1">{l.formBox ?? '—'}</td>
-									<td class="px-2 py-1 text-right tabular-nums">{l.rate === null ? '—' : `${formatReportAmount(String(l.rate))} %`}</td>
+									<td class="px-2 py-1 text-right tabular-nums">{l.rate === null ? '—' : `${formatSwissRate(String(l.rate), i18nLocale())} %`}</td>
 									<td class="px-2 py-1 text-right tabular-nums">{montant(l.baseAmount)}</td>
 									<td class="px-2 py-1 text-right tabular-nums">{montant(l.amount)}</td>
 								</tr>
