@@ -136,18 +136,20 @@ centime des pièces émises**.
    Contrat : l'appelant fournit les **parts exactes** (non arrondies) — la fonction ne divise pas, car les trois
    appelants calculent la part exacte autrement (ici `net_code × taux / 100` ; 88-3a `brut_code × tva_gross ÷ B` ;
    86-4a un prorata de HT par (compte, code) ; multiplier avant de diviser, en `Decimal`) ; chaque part est **tronquée
-   au centime** (vers zéro) ; l'écart `total − Σ parts tronquées` s'exprime en centimes entiers, de même signe que
-   `total` et de valeur absolue au plus *p* (le nombre de parts de même signe que `total` : chacune perd moins d'un
-   centime à la troncature, si bien que l'écart est strictement inférieur à *p*), faute de quoi
-   `Err(RepartitionIncoherente)` (jamais un `unwrap` ni un `unreachable!`, § *Pattern batch*) ; ces centimes vont un à
-   un aux **parts de même signe que `total`** de plus grand reste (valeur absolue de la part exacte moins celle de la
-   part tronquée ; une part de signe contraire ou nulle n'en reçoit aucun), **égalité départagée par la clé croissante**
+   au centime** (vers zéro) ; l'écart `total − Σ parts tronquées` s'exprime en centimes entiers ; son signe *s* (celui de l'écart, non
+   celui de `total` : des parts de signes mêlés peuvent donner un écart de signe contraire à `total`, ou un `total` nul
+   et un écart non nul — ex. 1,010 ; −0,009 ; −0,009 ; 0,008 pour un `total` de 1,00 : tronquées, 1,01 ; 0 ; 0 ; 0, écart
+   −0,01) ; une part est *candidate* quand sa part exacte moins sa part tronquée est de signe *s* (reste non nul) ; la
+   valeur absolue de l'écart est **strictement inférieure** au nombre *p* de candidates (chaque reste est de valeur absolue
+   inférieure à un centime), faute de quoi `Err(RepartitionIncoherente)` (jamais un `unwrap` ni un `unreachable!`,
+   § *Pattern batch*) ; ces centimes, de signe *s*, vont un à un aux candidates de plus grand reste (valeur absolue de la
+   part exacte moins celle de la part tronquée, soit |reste|), **égalité départagée par la clé croissante**
    (`K: Ord`) ; une part exacte nulle ne reçoit rien ; le résultat garde l'ordre d'entrée. La clé d'un code est un
    type `CleCode(Option<i64>)` dont l'ordre place `None` en dernier (l'ordre de `Option` met `None` en premier : un
    `K = Option<i64>` brut renverserait le départage décidé ici) ; la clé d'un compte est `i64` ; une clé (compte,
    code) est le couple. Tests : Σ exacte = `total` (propriété, générateur d'AC-2), chaque part dans [tronquée,
-   tronquée + 0,01], départage par clé et `None` en dernier, les quatre codes de 0,05 à 10 %, une clé composée,
-   `Err` si les parts tronquées dépassent le total ou si l'écart dépasse *n* centimes.
+   tronquée + 0,01] si *s* est positif, dans [tronquée − 0,01, tronquée] s'il est négatif, départage par clé et `None` en dernier, les quatre codes de 0,05 à 10 %, une clé composée,
+   l'exemple à signes mêlés ci-dessus (écart de signe contraire à `total`), un `total` nul à écart non nul, et `Err` si l'écart atteint ou dépasse *p* centimes.
    **Écart d'un code à son attendu base × taux** (pour que 85-4a ne fasse pas naître `VAT_AMOUNT_DEVIATION` sur un
    pied juste) : en `per_rate`, `|tva_code − line_vat_amount(net_code, taux)| ≤ 0,01` (propriété) ; en `per_line`, la
    somme des TVA de ligne peut s'écarter de `line_vat_amount(net_code, taux)` de plus d'un centime pour un code à
@@ -488,3 +490,13 @@ QR divergeraient. Risque accepté ; la revue de code relit chaque consommateur c
   centime d'écart allait au plus fort reste sans règle de signe, et une part de signe contraire pouvait le recevoir ;
   il ne va désormais qu'aux parts de même signe que `total`, et la borne devient *p*, le nombre de ces parts (écart
   strictement inférieur à *p*, donc toujours distribuable). Statut `drafted` (un MEDIUM : une passe de plus est requise).
+- 2026-12-10 — Validation P7 (ciblée sur la P6) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 1 LOW avant remédiation ; passe
+  ciblée, modèle B. Remédiations de la P6 recoupées : « à livrer avant 85-3 » juste (83-6 `ready-for-dev`, 85-1
+  `backlog`, `vat_report.rs` encore présent ; grep de « développée avant » vide). MEDIUM — AC-4, la ligne des tests
+  gardait « l'écart dépasse *n* centimes » alors que la borne est devenue *p* (résidu du patch P6) ; MEDIUM — la règle
+  de signe de la P6 (« de même signe que `total` ») refusait à tort une entrée cohérente : des parts de signes mêlés
+  (1,010 ; −0,009 ; −0,009 ; 0,008, `total` 1,00) donnent un écart de −0,01, de signe contraire à `total`, et un `total`
+  nul peut avoir un écart non nul ; le signe est désormais celui de l'écart, les centimes vont aux parts « candidates »
+  dont le reste est de ce signe, la borne est le nombre de candidates, et la plage testée suit le signe. LOW — « à la
+  passe P6 » écrit en dur dans trois mentions de statut (Contexte, AC-12, Dépendances) : datées, à relire à l'étape 0.
+  Statut `drafted` (deux MEDIUM : une passe de plus est requise).
