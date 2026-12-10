@@ -1,6 +1,6 @@
 # Story 85-1 : Avoir et solde — la TVA revient sur le compte de la vente
 
-Status: ready-for-dev
+Status: drafted
 
 Epic 85 « Les documents codés » (TVA-5, story 5.1 de la conception). Issues : **closes #525**, **closes #1198** (P2,
 conformité légale ; sorties de la story 53-2 vers les epics TVA, décision du mainteneur du 2026-12-04). Aucune
@@ -130,8 +130,10 @@ le réglage *TVA due* a changé entre la facture et la correction**.
      générateur écrit **le compte que porte chaque ligne reçue**, sans le relire ni le comparer à la vente ;
      (iv) la liste des comptes archivés nommés (`CreditNoteAccountsArchived`, `:619-633`) se bâtit sur l'ensemble des
      comptes du verrou issus de cette liste, non sur un identifiant de réglage.
-5. **AC-5** — Doc-comments mis à jour, **tous** : `credit_notes.rs` en-tête de module (`:14`, « TVA due » parmi les
-   comptes archivés), `:350-362` et `:510-517` (plus aucun « angle mort tracé » ; la liste des comptes relus sur la
+5. **AC-5** — Doc-comments mis à jour, **tous** : `credit_notes.rs` en-tête de module (`:12-14`, **deux clauses** :
+   `:12-13`, « produit de repli ou TVA due non configurés dans les réglages », où la TVA due sort des refus de
+   configuration — il ne reste que le produit de repli, C-1-12 — ; et `:14`, « TVA due » parmi les comptes archivés,
+   qui devient « TVA de la vente »), `:350-362` et `:510-517` (plus aucun « angle mort tracé » ; la liste des comptes relus sur la
    vente comprend la TVA) ; `company_invoice_settings.rs:1194-1204` (l'avoir « relit la TVA due dans les réglages
    (#525) », le solde « garde son refus `ConfigurationRequired` … son type est contrôlé comme ici (#1044) ») ;
    `invoice_settlements_write.rs:591-610` et le commentaire d'ordre `:736-749` ; `invoice_settlements.rs:830`
@@ -139,8 +141,17 @@ le réglage *TVA due* a changé entre la facture et la correction**.
    la variante `DesignatedAccountsWrongType` cite `vat_payable_account_for_write`) ; le doc-comment de
    `write_off_journal_lines` (`invoice_settlements.rs:380-381`, « toutes sur `vat_account_id` »). Contrôle, **en
    `-E`** (un `-F` prendrait `\|` à la lettre et ne rendrait jamais rien) :
-   `grep -rnE "vat_payable_account_for_write|#525|angle mort tracé" crates/` ne rend plus que des occurrences datées
-   d'historique (au kickoff de la validation P2 : six sites pour l'accesseur, trois pour `#525`, tous à traiter).
+   `grep -rnE "vat_payable_account_for_write|#525|angle mort tracé" crates/` ne rend plus, pour `#525` et « angle mort tracé », que des occurrences datées
+   d'historique, et plus rien pour l'accesseur (ci-dessous) (au kickoff de la validation P2 : six sites pour l'accesseur, trois pour `#525`, tous à traiter).
+   **Pour l'accesseur, aucune occurrence ne reste, même datée** : `grep -rnF "vat_payable_account_for_write" crates/`
+   ne rend rien (les six sites, relevés au 2026-12-10, sont au § *Inventaire* : l'appel de production
+   `invoice_settlements_write.rs:784` et la définition `company_invoice_settings.rs:899` se suppriment, les trois
+   doc-comments `invoice_settlements_write.rs:609`, `company_invoice_settings.rs:1201`, `errors.rs:2062` se
+   réécrivent, le doc-comment du test `invoice_write_off.rs:1498` meurt avec le module `tva_due_type`) ;
+   l'Epic 87 (87-2a, 87-6) emploie `vat_account_for_transfer` à la place et attend ce zéro. **L'exception « sauf à mode
+   changé »** que 87-1a (AC-7) ajoute après coup aux doc-comments de l'avoir s'écrit sans les mots `#525` ni « angle
+   mort tracé » : la clause de `:12-13` que 85-1 vient de réécrire ne redevient vraie qu'à ce mode (la TVA due des
+   réglages y est lue, type et imputabilité contrôlés), et 87-1a la complète, sans que 85-1 la prévoie.
 
 ### Le solde du reste
 
@@ -163,8 +174,11 @@ le réglage *TVA due* a changé entre la facture et la correction**.
      `account_id` de chaque ligne de TVA change. `write_off_journal_lines` (`invoice_settlements.rs:396`) prend le
      compte **par part** (`&[(VatRateShare, i64)]` ou équivalent) à la place du `vat_account_id: Option<i64>` unique ;
      ses sept appels de test (`invoice_write_off.rs:858`, `:869`, `:884`, `:896`, `:912`, `:916`, `:1217`)
-     suivent. **Aucun attribut `vat`** sur ces lignes (C-1-7). Le réglage *TVA due* n'est plus lu par ce flux ; l'accesseur `vat_payable_account_for_write` n'a plus
-     d'appelant et **se supprime** avec ses tests (T4).
+     suivent. **Aucun attribut `vat`** sur ces lignes (C-1-7). Le réglage *TVA due* n'est plus lu par ce flux : **l'appel
+     de production** `company_invoice_settings::vat_payable_account_for_write(&mut tx, company_id)` d'`invoice_settlements_write.rs:784`
+     (dans le bloc `if shares.is_empty() { None } else { … }`, `:780`) est retiré avec la comparaison à la créance qui le
+     suit ; l'accesseur n'a plus aucun appelant et **se supprime** (définition `company_invoice_settings.rs:899`) avec ses
+     tests (T4, C-1-13).
 7. **AC-7** — Gardes du flux, adaptées à la source :
    - **verrou et compte archivé** : les comptes de TVA de la vente se verrouillent **à la place** de l'ancien
      accesseur — après le compte d'arrondi (5 bis), avant l'exercice (6), même rang qu'aujourd'hui —, en partagé,
@@ -366,7 +380,11 @@ rougit.
 - (a) **écritures d'origine**, restent sur les réglages : `invoices.rs:2038` (générateur), `:2584` (appel de
   `validate_invoice`) ; garde à l'usage `company_invoice_settings.rs:1015` (`DesignatedRole::VatPayable`).
 - (b) **corrections d'une vente**, corrigées ici : `credit_notes.rs:331`, `:590`, `:766` ; `invoice_settlements_write.rs:784`
-  → `company_invoice_settings.rs:899-940` (supprimé).
+  → `company_invoice_settings.rs:899-940` (supprimé). **`grep -rnF "vat_payable_account_for_write" crates/` rend six
+  sites** (relevé au code le 2026-12-10, validation P6) : `invoice_settlements_write.rs:784` (**appel de production**,
+  retiré) et `:609` (doc-comment) ; `company_invoice_settings.rs:899` (définition, supprimée) et `:1201` (doc-comment) ;
+  `errors.rs:2062` (doc-comment de `DesignatedAccountsWrongType`) ; `tests/invoice_write_off.rs:1498` (doc-comment d'une
+  sonde du module `tva_due_type`, qui meurt). Zéro occurrence après la story (AC-5).
 - (c) **autres, non touchés** : réglages et leur route (`company_invoice_settings.rs` :43, :91, :194, :413, :452, :617,
   :632, :1541, :1973, :2137 ; `routes/company_invoice_settings.rs`), export CSV (`exports/csv_tables.rs:1486`),
   proposition du compte de TVA par rôle (`kesh-api/src/vat_tax_account.rs:42`), concordance
@@ -447,6 +465,17 @@ rougit.
   87-1a** l'avoir à mode changé, son `check_written` sur le seul rôle `VatPayable` et son refus de configuration
   (C-1a-15). Motif : une vente en rôles différés n'existe qu'à partir de 87-1a ; écrire la règle ici serait écrire du
   code que nul test de 85-1 n'atteint. Alternative écartée : lire le réglage dès 85-1 « au cas où » (contredit AC-4).
+- **C-1-12** — (point 12 de la reprise, validation P6) **La clause « TVA due non configurés dans les réglages » de
+  `credit_notes.rs:12-13` est fausse dès cette story** (l'avoir ne lit plus le réglage, AC-4) : AC-5 la réécrit ; elle ne
+  redevient vraie qu'au mode changé, que 87-1a (AC-7) écrit, sans `#525` ni « angle mort tracé ». Motif : 87-1a constate
+  que 85-1 ne visait que `:14` ; une clause laissée fausse entre les deux releases de l'epic trompe le lecteur du module.
+  Alternative écartée : laisser 87-1a réécrire `:12-13` seule (elle le ferait, mais après une période de doc fausse).
+  Réversible.
+- **C-1-13** — (point 16 de la reprise, validation P6) **L'inventaire de l'accesseur est de six sites, dont un appel de
+  production** (`invoice_settlements_write.rs:784`), non seulement des doc-comments : le retirer fait de 85-1 la story
+  qui libère le nom pour `vat_account_for_transfer` (87-2a, C-2a-11) ; un site oublié rend un chemin de règlement
+  compilable sur l'ancien nom ou un grep de 87-6 rouge. Alternative : garder l'accesseur pour 87-2a — écartée,
+  il lit le réglage du moment, que cette story retire du flux.
 - **Q-1-1** — Faut-il proposer une écriture corrective quand la TVA de la vente est introuvable ? Tranché : non,
   le refus le dit et renvoie à l'écriture manuelle (aucun appariement automatique qui crée).
 
@@ -516,3 +545,13 @@ rougit.
   liaison par valeur). Non exercés : fiches 85-3, 85-5 (une incohérence relevée au rapport, hors de cette fiche :
   `vat_role = 'tax'` littéral en 85-5 l. 199), captures et tests « à vérifier » non rouverts. Statut `ready-for-dev`
   (aucun finding au-dessus de LOW).
+- 2026-12-10 — Validation P6 (intégration de la reprise) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW avant remédiation
+  (passe d'intégration, modèle A ; hors plafond si la fiche a déjà eu huit passes (décision du coordinateur)). Points
+  intégrés : (87, n° 12) la clause `credit_notes.rs:12-13` réécrite à l'AC-5, avec l'exception du mode changé laissée à
+  87-1a (C-1-12) ; (87, n° 16) l'appel de production `invoice_settlements_write.rs:784` retiré, six sites de l'accesseur
+  inventoriés, zéro occurrence exigée (AC-5, AC-6, inventaire, C-1-13). Les deux points vérifiés au code
+  (`grep -rnF`, lignes lues) et contre la fiche 87-1a (AC-7, l. 196-205) et la fiche 87-6 (relevé, six occurrences). LOW remédiés :
+  (1) AC-5 ne visait que `credit_notes.rs:14` : `:12-13` ajouté ; (2) AC-5 admettait des occurrences « d'historique »
+  de l'accesseur, contredit par 87-6 qui attend zéro : le zéro est écrit pour l'accesseur seul ; (3) l'inventaire (b)
+  citait `:784` sans dire que les six sites comprennent un doc-comment de test. Statut `drafted` (une passe ciblée
+  suivra).
