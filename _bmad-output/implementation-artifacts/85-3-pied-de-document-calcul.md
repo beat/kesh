@@ -1,6 +1,6 @@
 # Story 85-3 : Le pied de document — calcul
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5). Aucune migration (colonnes posées par 85-2). Story de **calcul** : une
 fonction pure, son miroir SQL, ses consommateurs. L'impression est 85-6, l'écran 85-4b.
@@ -132,7 +132,8 @@ centime des pièces émises**.
    ⚠️ **Forme** : les tables dérivées (`lt`, `cl_ttc`) agrègent `invoice_lines` / `credit_note_lines` **sans voir l'alias
    `i` ou `cn`** ; elles joignent donc l'en-tête pour lire la règle (ou portent les deux sommes — par ligne et par taux
    — et laissent l'expression extérieure choisir). Le calcul par taux exige **deux niveaux d'agrégation** (somme par
-   (pièce, taux), puis par pièce), donc une table dérivée imbriquée.
+   (pièce, taux), puis par pièce), donc, pour les formes **jointes**, une table dérivée imbriquée (les formes
+   scalaires ont aussi la forme (c) ci-dessous, sans dérivée).
    ⛔ **MariaDB (10.11, la version de `docker-compose.yml` et de la CI) n'accepte pas de référence à la requête
    extérieure dans une table dérivée** (pas de `LATERAL`) : les deux **formes scalaires corrélées**
    (`INVOICE_TTC_SUBQUERY_SQL`, `INVOICE_CREDITED_SUBQUERY_SQL`, corrélées à `i.id`) ne peuvent pas recevoir une table
@@ -153,7 +154,9 @@ centime des pièces émises**.
    ROUND((SELECT SUM(n.line_total) FROM invoice_lines n WHERE n.invoice_id = l.invoice_id AND n.vat_rate = l.vat_rate)
    * l.vat_rate / 100, 2) ELSE 0 END) FROM invoice_lines l WHERE l.invoice_id = i.id` (la TVA du taux comptée sur la
    première ligne de chaque taux ; chaque sous-requête est une recherche d'index sur `invoice_id`, la seule référence
-   extérieure est le `WHERE`). Si aucune des formes ne tient (lecture entière), le développement s'arrête et
+   extérieure est le `WHERE`). Ce n'est que le **terme de TVA** : l'expression `per_rate` complète est
+   `COALESCE(SUM(l.line_total + CASE … END), 0) + i.rounding_amount`, sous le `CASE` sur `i.vat_rounding` (le
+   `COALESCE` de la forme actuelle tient la pièce sans ligne, que `SUM` rendrait `NULL`). Si aucune des formes ne tient (lecture entière), le développement s'arrête et
    le dit au Dev Agent Record : il n'accepte pas la lecture entière. Une macro
    commune (comme `line_ttc_sql!`) évite d'écrire le calcul par taux à six endroits (DRY). Le test de parité
    `invoice_ttc_parity.rs` (et `invoice_amount_due_parity.rs`) est étendu aux deux règles (cas pseudo-aléatoires du
@@ -197,7 +200,11 @@ centime des pièces émises**.
    passent `VatRounding::PerLine` **explicitement**, les tests de `backup.rs` (l. 2626) gardent la valeur qu'ils
    relisent. Test : la route crée une facture `per_rate` ; un test de garde (lecture du source, comme les gardes de
    textes du dépôt) rougit si un fichier de production hors des deux appelants nommés construit `NewInvoice` avec
-   `VatRounding::PerLine` ; il lit chaque fichier **jusqu'à `#[cfg(test)]`** (précédent : `backup.rs:2456-2461`) et
+   `VatRounding::PerLine` ; il lit chaque fichier **jusqu'au premier `#[cfg(test)]` en colonne 0** (précédent :
+   `backup.rs:2456-2461`, mais sans son `trim()` : un `#[cfg(test)]` indenté, méthode d'aide d'un `impl` comme
+   `invoice_email.rs:1074`, couperait la lecture avant des centaines de lignes de production), porte une **sonde
+   positive** (il retrouve `VatRounding::POUR_UNE_PIECE_NEUVE` chez les deux appelants nommés, sans quoi il échoue :
+   un garde qui ne lit rien ne rougit jamais) et
    ignore `tests/` : les `mod tests` de `invoices.rs` et de `backup.rs` construisent `NewInvoice` en `PerLine`
    explicite, ce qui n'est pas du code de production. Aucune route ne modifie
    `vat_rounding` d'une pièce existante (`PUT` d'un brouillon compris) : test. L'audit de la création et de la
@@ -251,7 +258,8 @@ centime des pièces émises**.
 - **Table de vecteurs commune** : `crates/kesh-core/tests/fixtures/pied-vecteurs.json` (lignes, règle, arrondi →
   pied attendu), lue par un test Rust de `pied` et, dans 85-4b, par le test Vitest du miroir frontal ; au moins
   vingt cas (deux règles, plusieurs taux, deux codes au même taux, quatre codes au même taux (le cas du reste négatif
-  de l'écart donné à un seul code), taux 0, arrondi à 5 centimes positif et négatif).
+  de l'écart donné à un seul code), taux 0, arrondi à 5 centimes positif et négatif, au moins une ligne à
+  demi-centime (`line_total` à quatre décimales, M7)).
 - Propriété `per_line_identique_a_l_ancien_calcul` (AC-2, oracle figé), cas `per_rate` chiffrés (AC-3), répartition par code
   (AC-4 : somme exacte, départage), branche `gross` refusée (AC-5).
 - Parité SQL deux règles, factures **et avoirs** (AC-6) ; écriture de vente et de contre-passation équilibrées et
@@ -385,3 +393,10 @@ QR divergeraient. Risque accepté ; la revue de code relit chaque consommateur c
   aucune ne tient ; M7 réécrite en vraie mutation de production ; LOW : réexports de `mod.rs` inexistants (AC-8),
   citation `amount_due_scalar_sql` l. 620, garde d'AC-9 limitée au code hors `#[cfg(test)]`. Statut `drafted`
   (trois MEDIUM : une passe de plus est requise).
+- 2026-12-10 — Validation P4 (ciblée sur la P3) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW avant remédiation ; passe
+  ciblée, modèle B. Remédiations de la P3 recoupées au code et justes (AC-11 / 85-1 AC-3 et C-1-8 ; `amount_due_scalar_sql`
+  l. 612-620 ; `accounting/mod.rs:48` ; `backup.rs:2456-2461` ; M7 rougit par la propriété, `invoice_total_ttc` gardant
+  quatre décimales). Remédié dans la fiche (LOW) : AC-6, « une table dérivée imbriquée » restreinte aux formes jointes ;
+  forme (c) complétée (terme de TVA seul, `COALESCE`, `rounding_amount`, `CASE` sur la règle) ; garde d'AC-9 lue
+  jusqu'au premier `#[cfg(test)]` en colonne 0 (`invoice_email.rs:1074`) avec sonde positive ; AC-14, vecteur à
+  demi-centime nommé (M7). Statut `ready-for-dev` (aucun finding au-dessus de LOW).
