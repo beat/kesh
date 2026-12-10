@@ -15,9 +15,16 @@ de l'Epic 83, et les stories 84-1 à 84-5 de l'Epic 84 ; 84-6a, 84-6b et 84-7 en
 intérêt moratoire ; art. 88 al. 4 : intérêt rémunératoire d'un remboursement). Les fiches recopient ce qu'elles en
 retiennent : elles font foi pour le développement.
 
-**Type de release** : `b` — **une migration** (DDL seul, non breaking, `kesh_version_min_required` inchangé) ; aucun
-changement d'un comportement existant de l'API : routes neuves, refus neufs limités aux objets neufs (l'écriture de
-décompte appartient au décompte, son `PUT` et son `DELETE` directs sont refusés comme ceux d'une écriture de facture).
+**Type de release** : `b` — **une migration** (DDL seul, non breaking, `kesh_version_min_required` inchangé) et des
+**changements de contrat limités, additifs** (nuancé le 2026-12-10 après les validations) : routes neuves ; refus neufs
+limités aux objets neufs (l'écriture de décompte appartient au décompte, son `PUT` et son `DELETE` directs sont refusés
+— motif `OWNED_BY_VAT_RETURN` — comme ceux d'une écriture de facture) ; ⚠️ mais aussi des **valeurs neuves dans des
+listes fermées existantes** (motif de blocage `OWNED_BY_VAT_RETURN`, genre d'écart de concordance
+`SETTLEMENT_ENTRY_OF_OTHER_PERIOD`, genre de justificatif d'écriture, sorte de proposition `vat_liability`, valeur
+`nature` de l'outil MCP des postes ouverts, type de document `vatReturn`) et des **champs jusqu'ici toujours nuls qui se
+remplissent** (`rfReference`, `amountDue`, `settlementEntryId` d'un décompte ; champs `paymentEntryId`,
+`paymentDueDate`, `paymentStatus`, `interestFrom` ajoutés au détail). Un client qui traite ces listes comme fermées
+doit prévoir la valeur inconnue : à écrire en tête des notes de version.
 L'epic sort avec l'Epic 84 ou après lui.
 
 ## Principes retenus de la conception
@@ -93,7 +100,7 @@ ajouter un code, en le disant.
 | tva4b-3 — Référence RF et montant à payer, côté serveur | `PUT …/payment` (contrôle ISO 11649, montant signé, verrou optimiste, audit) ; `GET …/payment/proposal` (lecture du texte du PDF du portail : proposition) ; écart au montant calculé (chiffres 500/510) signalé | refs #397 | non | 84-1, 84-3a, 84-6a |
 | tva4b-4 — Le paiement proposé au rapprochement, côté serveur | proposition `vat_liability` (référence RF dans la référence structurée ou le texte de la transaction, montant, sens : paiement ou remboursement) ; acceptation : écriture banque ↔ compte de décompte, `payment_entry_id` posé ; annulation du rapprochement qui le retire ; lots en `failed[]` ; audit ; cible générique pour les acomptes (Epic 87) | refs #397 | non | tva4b-1, tva4b-3 |
 | tva4b-5 — L'écran du décompte : comptabiliser et payer | sur le décompte déposé (84-3b) : *Comptabiliser* (aperçu de l'écriture, date, compte d'arrondi, confirmation), lien vers l'écriture, annulation ; panneau *Paiement* (référence RF et montant, proposition du PDF, écart signalé, statut payé ou ouvert, échéance du paiement à 60 jours) ; manuel ; captures ; E2E | refs #397 | non | tva4b-1, tva4b-3, 84-3b, 84-6b |
-| tva4b-6 — Le rapprochement et l'écriture de décompte à l'écran | proposition `vat_liability` à l'écran de rapprochement (libellé, décompte visé, acceptation) ; fiche d'écriture : « écriture de décompte de la période … », pièces du dépôt comme justificatifs ; écart « écriture de décompte d'une autre période » à l'écran de concordance ; manuel ; captures ; E2E | refs #397 | non | tva4b-2, tva4b-4, tva4b-5 |
+| tva4b-6 — Le rapprochement et l'écriture de décompte à l'écran | proposition `vat_liability` à l'écran de rapprochement (libellé, décompte visé, acceptation ; libellé unique `vatLiabilityTargetLabel`, C-0-16) ; postes ouverts (type `vatReturn`) ; bloc des écritures de décompte exclues à la concordance ; fiche d'écriture : « écriture de décompte de la période … », pièces du dépôt comme justificatifs ; écart « écriture de décompte d'une autre période » à l'écran de concordance ; manuel ; captures ; E2E | refs #397 | non | tva4b-2, tva4b-4, tva4b-5 |
 | tva4b-7 — Solde | dette des stories (plafond ci-dessous) ; manuel et `docs/api-external.md` relus d'un tenant ; notes de version assemblées | closes #397 (porté par la PR) | non | toutes |
 
 **Sept stories**, solde compris : epic de fonctionnalité nouvelle, au-delà de la borne de six des epics de correction,
@@ -147,7 +154,8 @@ début. Si elle arrive, tva4b-7 en prend une parmi les P3 et P4 du rapprochement
 ## Notes de version
 
 *À assembler à la release depuis les « Notes de version » des fiches.* En tête : ⚠️ sauvegarde complète avant la
-mise à jour (migration). Routes neuves ; aucun changement d'un comportement existant de l'API.
+mise à jour (migration) ; ⚠️ valeurs neuves dans des listes fermées existantes et champs du décompte qui se remplissent
+(voir *Type de release*) ; routes neuves.
 
 ## Décisions du mainteneur
 

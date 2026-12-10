@@ -73,6 +73,14 @@ la proposition en attendant la réponse du mainteneur.
   1 HIGH et 6 MEDIUM, puis 3 MEDIUM), et le recyclage observé est celui que la passe ciblée sert à attraper
   (`CLAUDE.md`, § La passe ciblée). Découper porterait l'epic à neuf stories en pleine boucle. Les signaux sont
   déclarés au mainteneur ; les coutures 1a/1b et 4a/4b restent écrites dans les fiches.
+- **C-0-16** (mainteneur via l'orchestrateur, 2026-12-10) — `vatLiabilityTargetLabel` (libellé d'une cible de
+  `vat_liability`) est **posé par tva4b-6** ; l'Epic 87 (87-5b) y ajoute le cas de l'acompte sans le recréer.
+- **C-0-17** (mainteneur, 2026-12-10) — **Taux affichés en « 8,1 % » en français** (virgule décimale) ; les autres
+  locales suivent leur usage ; à appliquer dans tout texte, écran, manuel et exemple des fiches.
+- **C-0-18** (mainteneur, règle d'interface du 2026-12-10) — Un **formulaire de quatre champs ou plus s'ouvre dans un
+  panneau de la page**, plus dans une fenêtre ; une **fiche à historique a sa page entière** ; une fenêtre de création
+  rapide reste permise, réduite aux champs indispensables. S'applique aux fiches d'écran (tva4b-5, tva4b-6) ; une
+  simple confirmation reste un dialogue.
 - **C-0-10** (kickoff) — **Sept stories**, solde compris ; epic de fonctionnalité nouvelle, au-delà de la borne de six,
   déclaré au kickoff.
 
