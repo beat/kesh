@@ -99,12 +99,14 @@ non déductible, acquisitions), et que le décompte le reprenne sans recodage**.
    acquisition (« un appariement propose, il ne crée jamais »). La **validation ne propose rien** : une ligne chiffrée
    encore sans code, en année servie, est refusée (AC-6), avec le code que la proposition donnerait dans `details`,
    pour qu'un brouillon antérieur à cette version s'ouvre, se corrige et se valide.
-   **Filtre de genre d'un document d'achat** (`document_d_achat`, le symétrique de C-4a-19 de 85-4a, que 85-4a
-   renvoie ici) : `EntreeProposition` gagne `document_d_achat: bool`, le pendant du booléen `document_de_vente` que
-   85-4a pose (jamais les deux vrais ensemble ; une assertion de la règle pure le refuse) ; **tous les sites qui
-   construisent la structure** — ceux que 85-4a relève (`kesh-db vat_lines.rs:287`, `vat_recoding.rs:894`, les
-   littéraux de `vat_lines_tests.rs` et `vat_recoding_tests.rs`) et l'appel de vente que 85-4a ajoute — reçoivent
-   `document_d_achat: false`, relus au `grep -rn EntreeProposition` à l'étape 0. La règle saute, aux rangs « compte »
+   **Filtre de genre d'un document d'achat** (le symétrique de C-4a-19 de 85-4a, que 85-4a
+   renvoie ici) : le champ `genre_de_document: Option<GenreDeDocument>` que 85-4a pose sur `EntreeProposition`
+   (`GenreDeDocument::Vente` chez elle) reçoit ici **la variante `Achat`** — **un seul champ, aucun second booléen**,
+   si bien qu'aucun état « vente et achat » n'est représentable (aucune assertion à écrire) ; **les sites qui construisent
+   la structure** — ceux que 85-4a relève (`kesh-db vat_lines.rs:287`, `vat_recoding.rs:894`, les littéraux de
+   `vat_lines_tests.rs` et `vat_recoding_tests.rs`) et l'appel de vente que 85-4a ajoute — gardent la valeur que
+   85-4a leur donne (`None`, ou `Some(Vente)`) ; seuls la route de proposition et l'enregistrement d'une facture
+   fournisseur passent `Some(Achat)`. Relu au `grep -rn EntreeProposition` à l'étape 0. La règle saute, aux rangs « compte »
    et « équivalence » (la facture fournisseur n'a pas de rang « article »), tout code qui n'est pas **une ligne
    ordinaire admise** : genre `purchase` et juridiction `CH` seulement — un code de vente, hors champ, de correction,
    **d'acquisition** ou étranger est sauté comme un code inactif (rang suivant, sinon aucune proposition). Le code
@@ -116,7 +118,9 @@ non déductible, acquisitions), et que le décompte le reprenne sans recodage**.
    fournisseur (`Ordinaire` pour `purchase`, `Acquisition` pour `acquisition`, juridiction `CH` ; refus sinon),
    appelée par le contrôle de l'AC-6 (les deux formes admises) **et** par la règle de proposition (`Ordinaire`
    seulement). `GET /vat-codes/proposal`
-   reçoit la valeur **`context=purchase_document`** (filtre de genre ; `accountId` reste requis, la ligne ayant
+   reçoit la valeur **`context=purchase_document`** (variante `Achat` de `GenreDeDocument` ; `context` est
+   l'énumération fermée `ContexteDeProposition` de 85-4a, à laquelle cette story ajoute cette valeur, sans second
+   paramètre de genre ; une valeur inconnue reste `400 VALIDATION_ERROR` ; filtre de genre ; `accountId` reste requis, la ligne ayant
    toujours un compte de charge ; `productId` refusé, `400 VALIDATION_ERROR`, comme hors `sale_document`) : l'écran
    85-7b l'appelle, pour que sa proposition soit celle de l'enregistrement.
    **Proposition compatible avec le taux envoyé** (C-4a-17 de 85-4a) : un code **proposé** (non saisi) n'est posé sur
@@ -301,10 +305,9 @@ rend pas).
     2026-12-10) : tout message de cette fiche qui nomme un taux (`VAT_RATE_FROM_CODE`, `VAT_RATE_MISSING_AT_DATE`,
     `VAT_AMOUNT_DEVIATION`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, les refus de taux) l'écrit **`8,1 %`** en français
     (virgule, espace insécable avant `%`), en allemand, italien et anglais la forme d'avant la v0.26.0, par **la
-    fonction de formatage d'un taux par locale que pose 85-4a** (AC-6, C-4a-23), réemployée ici. **La fiche de 85-4a ne la
-    nomme pas** (son AC-6 et C-4a-23 disent « une seule fonction », sans nom) : le nom est à poser dans 85-4a avant le
-    développement (reporté à 85-4a par la validation P5) ; si elle n'existe pas encore à l'étape 0, c'est 85-4a qui la
-    pose, et cette story n'en définit aucune autre (C-7a-18). Les `details` de la forme de 85-4a
+    fonction de formatage d'un taux par locale que pose 85-4a** (AC-6, C-4a-23) :
+    `kesh_i18n::formatting::format_vat_rate(rate: &Decimal, locale: Locale) -> String`, réemployée ici (relue à
+    l'étape 0) ; cette story n'en définit aucune autre (C-7a-18). Les `details` de la forme de 85-4a
     (`VAT_RATE_FROM_CODE` : `sent`, `applied` ; `VAT_CODE_PROPOSAL_NOT_APPLIED` : `sent`, `codeRate`) portent les taux
     **en nombres décimaux, jamais en texte**, comme 85-4a (même code, même forme) ; seul le contrat existant de
     `VAT_RATE_NOT_VALID_AT_DATE` (`details.rates`, chaînes de `taux_affiche`, `kesh-db errors.rs:35`) reste tel quel.
@@ -425,7 +428,7 @@ rend pas).
 - **85-2** (colonnes, `prices_include_vat`, forme de la ligne de TVA seule), **85-4a** (`vatNumber` du contact ;
   avertissements `VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, refus `VAT_CODE_REQUIRED`, avertissement
   `VAT_DOCUMENT_NOT_CODED` : mêmes codes ; `taux_du_code` ; **prédicat `service_documents_codes`** (AC-8, C-4a-20) ;
-  **fonction de formatage d'un taux par locale** (AC-6, C-4a-23) ; booléen `document_de_vente` de la règle de
+  **fonction `kesh_i18n::formatting::format_vat_rate`** (AC-6, C-4a-23) ; énumération `GenreDeDocument` (champ `genre_de_document`) de la règle de
   proposition et valeur de `context` de la route : cette story y ajoute l'achat),
   **85-3** (ordre : `invoice_total_ttc`, retiré de `purchase.rs` ici). Epic 81 (contrôles, scission), Epic 82
   (règles de l'assistant), Epic 83 (chiffres 38x, 400, 405), Epic 84 (gel).
@@ -511,7 +514,7 @@ d'une passe à l'autre) sorte ce bloc sans refaire la fiche. Signal à l'orchest
   85-4a, avertissements dans `warnings` et `vatWarnings` : alignement sur 85-4a (C-4a-11, C-4a-12) — une facture
   client et une facture fournisseur parlent le même contrat.
 - **C-7a-15** — Une proposition de code n'est posée sur une ligne fournisseur que si elle est compatible avec le taux
-  envoyé (C-4a-17), le filtre de genre de la proposition s'étend à l'achat (C-4a-19, `document_d_achat`,
+  envoyé (C-4a-17), le filtre de genre de la proposition s'étend à l'achat (C-4a-19, `GenreDeDocument::Achat`,
   `context=purchase_document`), et une ligne de TVA seule n'est jamais proposée. Motif : la TVA facturée est un fait de
   la pièce, qu'une proposition ne remplace pas ; un défaut de compte de charge ne doit pas poser un code que la
   validation refuserait. Alternative écartée : poser la proposition et remplacer le taux (le total d'une pièce
@@ -524,7 +527,7 @@ d'une passe à l'autre) sorte ce bloc sans refaire la fiche. Signal à l'orchest
 - **C-7a-17** — Une acquisition dont le code n'a pas de taux à la date est refusée par `400
   VAT_ACQUISITION_RATE_MISSING`, et non par `VAT_RATE_NOT_VALID_AT_DATE` (il n'y a aucun taux saisi à nommer ni liste à
   citer). Réversible : un code d'erreur.
-- **C-7a-18** — Écriture des taux `8,1 %` : la fonction de formatage par locale de 85-4a (C-4a-23), réemployée, aucune
+- **C-7a-18** — Écriture des taux `8,1 %` : la fonction `kesh_i18n::formatting::format_vat_rate` de 85-4a (C-4a-23), réemployée, aucune
   autre ; les `details` de l'API portent les taux en nombres, comme 85-4a. Décision du mainteneur du 2026-12-10, appliquée ici aux seuls messages de la fiche.
 - **Q-7a-1** — Chiffre 38x des acquisitions « à confirmer » (`codes-tva-final.md`) : constante de l'Epic 83, sans
   changement ici.
@@ -621,3 +624,15 @@ d'une passe à l'autre) sorte ce bloc sans refaire la fiche. Signal à l'orchest
   l'appel à `ensure_rates_valid` est à `kesh-db/src/repositories/invoices.rs:2380` (AC-4). Statut `drafted` (des MEDIUM
   rendus : une passe ciblée de plus). Hors fiche, à reporter à la fiche 85-4a : nommer la fonction de formatage des taux
   (AC-6, C-4a-23) ; son registre ne porte pas C-4a-20 à C-4a-24.
+- 2026-12-10 — **Validation P6 (ciblée sur la P5)** (passe ciblée, modèle B) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 0 LOW
+  avant remédiation. Remédiation de la P5 relue au code : `ensure_rates_valid` à `kesh-db/src/repositories/invoices.rs:2380`
+  (L3 juste), `taux_affiche` à `kesh-db/src/errors.rs:35` ; la forme `Ordinaire` seule pour la TVA seule (M4) est
+  cohérente avec l'AC-6 et l'ordre des refus. Findings remédiés : (M6) la P4 (L2) avait fixé `document_d_achat: bool`,
+  et l'AC-3, les dépendances et C-7a-15 le répétaient, alors que 85-4a (P5, `f782efbb4`, AC-4, C-4a-19) a fait du genre
+  une énumération `GenreDeDocument` (champ `genre_de_document: Option<GenreDeDocument>`, `context` fermé
+  `ContexteDeProposition`) et attend de cette story la variante `Achat` et la valeur `purchase_document`, sans second
+  booléen : l'AC-3 ajoute `Achat`, les sites existants gardent la valeur de 85-4a ; (M7) la remédiation M5 de la P5 écrivait
+  que 85-4a ne nomme pas la fonction de formatage des taux : elle la nomme désormais,
+  `kesh_i18n::formatting::format_vat_rate(rate: &Decimal, locale: Locale) -> String` (C-4a-23) : AC-14, dépendances et
+  C-7a-18 emploient ce nom. Valeurs grepées : `document_d_achat`, `document_de_vente`, « second booléen » (plus aucune
+  occurrence hors des relevés datés des passes P4 et P5). Statut `drafted` (des MEDIUM rendus : une passe ciblée de plus).
