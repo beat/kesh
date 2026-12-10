@@ -1,6 +1,6 @@
 # Story tva4b-2 — L'écriture de décompte dans la concordance et comme pièce
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-10, en mode non interactif, sur `epic/tva-4b-comptabiliser`
 (tête 61cf2ecb7, kickoff ; le code de `crates/`, `frontend/` et `docs/` y est celui de 75f6a73c5 : Epics 81, 82,
@@ -515,8 +515,9 @@ Relevés (relevés à 61cf2ecb7, chacun **une commande** dont la sortie se recom
 "VatPayable\|VatRecoverable" crates/*/src | grep -v test` : **22 fichiers** (21 `.rs` et un extrait SQL de rejeu),
 tous nommés ci-dessous ; (2) `grep -rln "default_vat_recoverable_account_id\|default_vat_payable_account_id"
 crates/*/src | grep -v test` : **12 fichiers**, tous nommés ci-dessous (sept y sont déjà par le relevé (1) ; cinq lui sont propres) ;
-(3) `grep -rn "is_vat_account()" crates/*/src | grep -v test` : sites nommés ci-dessous (les gardes internes de
-`entities/account.rs:760-769` et `chart_of_accounts/mod.rs:1643-1660` comprises).
+(3) `grep -rn "is_vat_account()" crates/*/src | grep -v test` : quinze lignes dans sept fichiers, tous nommés ci-dessous ;
+le filtre opère par ligne, non par module : les lignes des tests internes de `entities/account.rs:760-769` (dans
+`mod tests`) et `chart_of_accounts/mod.rs:1643-1660` (dans des `#[test]`) y restent, et sont nommées comme telles.
 
 | Site | Lit | Sort |
 |---|---|---|
@@ -780,3 +781,20 @@ Aucun contrôle visible ajouté par cette story (la touche d'écran est un libel
   AC-14). Propagation : `grep -n "unicité\|ne l'interdit pas\|deux décomptes\|doublon de ligne\|vingt et un\|21 fichiers\|
   huit y sont"` sur la fiche : seules restent les mentions voulues et l'entrée de la P1 (non réécrite). Choix nouveaux :
   aucun. Signal de splitting : aucun (défauts de contrat et d'inventaire, sans passage d'un volet à l'autre).
+- 2026-12-10 — **Validation P3** — passe ciblée (P3), modèle C, sur la remédiation de la P2 (`20fe6a821`). Décompte
+  **avant remédiation** : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW. Statut passé à `ready-for-dev` (aucun finding au-dessus
+  de LOW). Vérifié sans défaut : **M1** (`uq_vat_returns_settlement_entry UNIQUE (settlement_entry_id)` lu dans la fiche
+  de tva4b-1, AC-1 (i) ; AC-1, test 11, C-2-8, Contexte et D-1.1 alignés) ; **M2** (les trois relevés recomptés par
+  leurs commandes : `grep -rln "VatPayable\|VatRecoverable" crates/*/src | grep -v test` 22 fichiers, sans filtre 28 ;
+  `grep -rln "default_vat_recoverable_account_id\|default_vat_payable_account_id" crates/*/src | grep -v test` 12 fichiers,
+  les sept et les cinq propres nommés ; `grep -rn "is_vat_account()" … | grep -v test` 15 lignes dans sept fichiers,
+  tous nommés) ; **L1** (colonnes de M2 bis et M10 conformes aux tests 6, 12, 20, 22) ; **L2** (C-2-13 et tva4b-6 AC-14 :
+  `VatReturnRef` porte `version`, la fiche d'écran devra reprendre `revision`). Propagation : `grep -n "unicité\|ne
+  l'interdit pas\|deux décomptes\|doublon de ligne\|vingt et un\|21 fichiers\|huit y sont"` : seules restent les mentions
+  voulues et l'entrée de la P1. Remédié : **(LOW 1)** le relevé (3) disait « gardes internes » pour des lignes de tests
+  (`mod tests`, `#[test]`) et ne donnait pas son décompte : relevé à quinze lignes, filtre par ligne signalé. **Signalé,
+  non remédié (LOW 2)** : la branche d'invariant « désignée par deux décomptes » n'a pas de test (AC-1, test 11) ; une
+  fonction pure de collision dans `kesh-core` la testerait sans base — choix à trancher par le mainteneur, non tranché
+  ici. Choix nouveaux : aucun. Signal de splitting : aucun. Reprises hors fiche, au rapport de validation (section « À
+  reprendre ailleurs ») : tva4b-1 AC-15 prévoit `list_settlement_cancellations` pour tva4b-2, que tva4b-2 n'emploie pas
+  (C-2-8) ; le « C-1-15 » de tva4b-1 n'est pas au registre de l'epic.
