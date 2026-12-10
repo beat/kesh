@@ -235,7 +235,7 @@ aussi, sans désigner une constante).
 - `SEUIL_TDFN_CHIFFRE_AFFAIRES` et `SEUIL_TDFN_IMPOT` restent des `pub const …: Decimal` de même nom, **dérivés** par
   une `const fn centimes_en_francs(c: u64) -> Decimal` (fondée sur `Decimal::from_parts(lo, mid, 0, false, 2)` ;
   dépassement de 64 bits impossible par le type) ; leur doc renvoie à la constante source de `kesh_vat::droit` et **ne dit
-  plus « à confirmer »** (une seule liste vivante, C-0-6 : l'état se lit à la source ; validation P2) ; aucun `5_024_000`
+  plus « à confirmer »** (une seule liste vivante, C-0-6 : l'état se lit à la source) ; aucun `5_024_000`
   ni `108_000` ne reste en code de production
   (`grep -rnE '\b(5_?024_?000|108_?000|502_?400_?000|10_?800_?000)\b' crates/ --include=*.rs` : seuls `droit.rs` et
   les tests) ;
@@ -323,8 +323,9 @@ taux nets. Garde neuve
 
 **AC-13 — Dépôt des taux nets** (`crates/kesh-db/src/repositories/vat_net_rates.rs`) :
 `list_for_activity(executor, company_id, activity_id)` (année décroissante), `find_for_activity_year(executor,
-company_id, activity_id, year)` et `list_for_company_year(executor, company_id, year)` — **les deux lectures dont 86-3 et
-86-5a1 ont besoin** (« le taux net d'une activité pour une année » ; tous les taux d'une année, une requête) —, génériques
+company_id, activity_id, year)` (« le taux net d'une activité pour une année » ; aucun appelant de 86-3 ni de 86-5a1,
+C-1-20) et `list_for_company_year(executor, company_id, year)` — **tous les taux d'une année, une requête, dont 86-3 et
+86-5a1 ont besoin** (86-3 ne lit que celle-ci) —, génériques
 en `Executor` comme `find_by_ids_for_company` (`vat_codes.rs:203`) ; `upsert_in_tx(tx, company_id, activity_id, year,
 &VatNetRateFields, expected_version: Option<i32>)` (création sans version, remplacement avec version égale ; sinon
 `OptimisticLockConflict` — patron de `put_year`, `routes/vat_settings.rs:857-861`) ; `delete_in_tx(tx, company_id,
@@ -351,8 +352,11 @@ l'activité lue sous verrou (test : une écriture avec une activité d'une autre
    **dernière colonne** de `vat_codes.csv` (après `jurisdiction`, aucune colonne existante décalée).
 5. Autres listes de tables relues et complétées par le même grep que pour `vat_return_documents`
    (`grep -rln 'vat_return_documents' crates`) : `pre_upgrade_backup/tests.rs:56`, `tests/onboarding_audit_e2e.rs:2136`,
-   `kesh-db/tests/common/mod.rs:229` (bases partielles), `migrations_fresh_install.rs` ; chaque site écrit au Dev Agent
-   Record, avec « complété » ou « sans objet » et sa raison.
+   `migrations_fresh_install.rs:63` (ces trois sites portent `vat_return_documents`) ; le grep en relève en outre
+   `admin_backup/import.rs`, `tests/admin_full_export_e2e.rs`, `tests/admin_full_import_e2e.rs`,
+   `tests/vat_returns_corrections_e2e.rs` (`kesh-db/tests/common/mod.rs:229` porte `vat_returns` et `vat_return_lines`,
+   non `vat_return_documents` : hors de cette liste). Chaque site écrit au Dev Agent Record, avec « complété » ou « sans
+   objet » et sa raison.
 
 ### D. Documentation
 
@@ -488,8 +492,8 @@ non un argument sur les modules.) Deux contreparties, qui font partie de la stor
 | Epic 84 (reprise, C-0-1) | Aucune dépendance fonctionnelle ; compteurs de migrations recomptés. |
 | Epic 85 (reprise, C-0-1) | Migration `20261214000001` (antérieure) ; ses emplois neufs de `vat_codes` n'interfèrent pas avec `activity_id`. |
 | 86-1b | Reçoit tout ce qui précède : `vat_activities.rs` (y ajoute `proposer_codes`), `valider_activite`, `valider_taux_net` et leurs `champ()`/`raison()`, `avertissements_taux_net`, les dépôts (y ajoute une fonction d'ajout d'équivalence), `VatCode.activity_id`. |
-| 86-3 | Appelle `vat_activities::avertissements_taux_net` (AC-10, C-1-15) et `vat_activities::list_by_company` dans sa transaction (AC-12, `Executor`) ; lit `vat_net_rates::find_for_activity_year` et `list_for_company_year` (AC-13), `SEUIL_PART_ACTIVITE_PCT`, `PERIODES_AVANT_CADUCITE` (AC-6), `own_rate` ; pose `VAT_NET_RATE_MISSING`, `…SHARE_ABOVE_THRESHOLD`, `…LAPSED` et la route `…/shares` (absents ici). |
-| 86-5a1, 86-5a2 | 86-5a1 lit `list_for_company_year` et `find_for_activity_year` ; ses constantes vont dans `kesh_vat::droit` et son registre. 86-5a2 ajoute `409 VAT_NET_RATE_FROZEN` aux trois chemins d'écriture des taux (inventaire ci-dessus). |
+| 86-3 | Appelle `vat_activities::avertissements_taux_net` (AC-10, C-1-15) et `vat_activities::list_by_company` dans sa transaction (AC-12, `Executor`) ; lit `vat_net_rates::list_for_company_year` (AC-13, seule lecture des taux de la saisie) ; `SEUIL_PART_ACTIVITE_PCT`, `PERIODES_AVANT_CADUCITE` (AC-6), `own_rate` ; pose `VAT_NET_RATE_MISSING`, `…SHARE_ABOVE_THRESHOLD`, `…LAPSED` et la route `…/shares` (absents ici). |
+| 86-5a1, 86-5a2 | 86-5a1 lit `list_for_company_year` ; ses constantes vont dans `kesh_vat::droit` et son registre. 86-5a2 ajoute `409 VAT_NET_RATE_FROZEN` aux trois chemins d'écriture des taux (inventaire ci-dessus). |
 | ex-86-6 (epic de suite) | Ramènera `PERIODICITES_TAUX_FORFAITAIRE` (kesh-core) et `PERIOD_MONTHS_FLAT_TAX_RATE` (kesh-vat) à une seule constante de `kesh_vat::droit` (C-1-1) ; emploiera les taux `flat_rate` de cette story. |
 | ex-86-8 (transitions, Epic 87) | Ses constantes dans `kesh_vat::droit` ; aucun appel aux routes attendu. |
 | 86-2, 86-4a, 86-4b, 86-5b, epic « Comptabiliser et payer » (ex-86-7) | Aucune attente directe ; via 86-1b, 86-3, 86-5a1 et 86-5a2. |
@@ -501,7 +505,7 @@ Numéros d'origine conservés (fiche 86-1) ; les choix et questions propres à 8
 - **C-1-1** — **Périmètre du passage des constantes (C-0-6)** : 86-1a passe dans `kesh_vat::droit` les cinq constantes
   scalaires (deux seuils TDFN en centimes, trois durées) ; `PERIODICITES_TAUX_FORFAITAIRE`, liste de `VatPeriodicity`
   (type de `kesh-core`, que la crate sans dépendance ne peut nommer), reste dans `kesh-core` jusqu'à ex-86-6 (epic de suite), qui la
-  ramènera avec `PERIOD_MONTHS_FLAT_TAX_RATE` à une seule constante (ligne 86-6 du fichier d'epic, story sortie par C-0-18). `SEUIL_DECOMPTE_ANNUEL`
+  ramènera avec `PERIOD_MONTHS_FLAT_TAX_RATE` à une seule constante (ligne « Les taux forfaitaires (ex-86-6, associations) » du fichier d'epic, sortie par C-0-18). `SEUIL_DECOMPTE_ANNUEL`
   et `SEUIL_LIBERATION` (décompte annuel, libération de l'assujettissement : hors TDFN et taux forfaitaire, donc hors
   C-0-6) et les constantes de la méthode effective **restent** dans `kesh-core` avec leur registre. Alternative : la
   passer ici en mois `[1, 3, 6, 12]`, ce qui laisserait deux constantes divergentes dans la même crate jusqu'à ex-86-6.
@@ -540,6 +544,10 @@ Numéros d'origine conservés (fiche 86-1) ; les choix et questions propres à 8
   *Dérogation à la règle de splitting*. Alternative : un second découpage (temps 1 / temps 2 en deux stories), écarté
   par la borne de dix stories (C-0-15) et par la fin de la cascade (C-0-18 : un signal de découpage se déclare,
   aucune story ne sort plus). Réversible : par décision du Project Lead seulement (validation P2).
+- **C-1-20** (validation P3) — **`find_for_activity_year` sans appelant connu** : 86-3 ne lit que `list_for_company_year`
+  (86-3, saisie : « seule lecture des taux nets ») et 86-5a1 de même ; la fonction est gardée parce que AC-13 et ses
+  mutations la tiennent (filtre `company_id`) et qu'une lecture unitaire d'un taux est le besoin naturel d'une route
+  `…/net-rates/{year}` (86-1b). Alternative : la retirer. Réversible : oui, sans effet sur le comportement.
 - **Q-1-1** — Un **taux net d'une année antérieure à 2025** (TDFN à deux taux au plus, XML `netTaxRateMethod` non
   servi) : *réponse retenue en attendant* — admis sans avertissement (pas de certitude ; le XML de ces années n'est pas
   servi par Kesh).
@@ -597,3 +605,35 @@ Numéros d'origine conservés (fiche 86-1) ; les choix et questions propres à 8
   / `VatCode {`, `backup.rs:132-133`, `:179-303`, compteurs d'audit (107, 93, 14, 0), `exports_global_e2e.rs:1093-1124`,
   `DEC_5_2`, `jurisdiction` en dernière colonne, `VatMethod::from_str` (`vat_codes.rs:149`). Statut `drafted`
   (1 MEDIUM : une passe suit).
+- 2026-12-10 — **Validation P3 (ciblée sur la P2)** (passe ciblée, une lentille : la remédiation de la validation P2,
+  commit `fa74dfcd0`) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW** avant remédiation. **MEDIUM** (fiche d'origine : reprise
+  de 86-3 P4 restée non appliquée, `reprises-croisees.md`, « 86-1a (l. 440/485) : 86-3 ne lit pas
+  `find_for_activity_year` ») : les Dépendances et AC-13 faisaient lire `find_for_activity_year` par 86-3 et 86-5a1 ;
+  86-3 ne lit que `list_for_company_year` (86-3, saisie : « seule lecture des taux nets »), 86-5a1 non plus (grep
+  `find_for_activity_year` sans résultat dans sa fiche) → lignes 86-3 et 86-5a1 corrigées, AC-13 reformulé
+  (`find_for_activity_year` gardée, sans appelant connu, C-1-20). Pas de défaut recyclé. **LOW remédiés** (3) : « validation
+  P2 » retiré du texte normatif d'AC-7 ; AC-14.5 : `kesh-db/tests/common/mod.rs:229` ne porte pas `vat_return_documents`
+  (retiré de la liste, sites du grep relevés) ; C-1-1 : « ligne 86-6 » → « ligne ex-86-6 » du fichier d'epic (libellé
+  réel : « Les taux forfaitaires (ex-86-6, associations) »). **Remédiations P2 vérifiées au code** : `update_vat_code`
+  (`routes/vat_codes.rs:722` lecture de `before`, `:725-727` contrôle de version, `:758` `update_in_tx`) ; `analyser`
+  (`:268`, appelée `:668` et `:717`) ; construction de `VatCodeFields {` (`:377`, `repositories/vat_codes.rs:578`,
+  `tests/vat_codes_repository.rs:36`) et de `VatCode {` (`routes/vat_codes.rs:1045`, `routes/contrepartie_tva_tests.rs:45`,
+  `tests/vat_form_repository.rs:814`) : six sites, comme AC-11 ; inventaire `deductible_pct` (routes, dépôt, CSV) : aucun
+  site oublié par « Résolus ici / par 86-1b / angles morts » ; `ActivityId::parse` (`kesh-vat/src/model.rs:256`),
+  `TECHNICAL_ACTIVITY_IDS` (`checks.rs:30`), `PERIOD_MONTHS_FLAT_TAX_RATE` (`checks.rs:65`), `CONSTANTES_A_CONFIRMER`
+  (`kesh-core/.../vat_settings.rs:289`), `SEUIL_TDFN_*` (`:258`, `:262`), `PERIODES_MIN_EFFECTIVE_AVANT_TDFN` (`:229`) ;
+  `impl FromStr for VatMethod` (`kesh-core/.../vat_codes.rs:149`) ; `vat_settings_tests.rs:174` (`pub const {nom}`, sans
+  deux-points, comme cité) ; `backup.rs:132-133` (`vat_codes`, `vat_years`) ; `migrations_upgrade_path.rs:49, 68, 274`
+  (`total - 73`) ; `exports_global_e2e.rs:1120` (`vat_years.csv`, dans la plage citée) ; `csv_tables.rs:118` (`DEC_5_2`).
+  Registre : C-0-15 (`epic-86-choix-autonomes.md:84`), C-0-18 (`:110`, fin de la cascade), C-0-23 (`:135`, C-1-19 et
+  le signal déclaré en P2) : cohérents avec la section *Dérogation* et C-1-19. Renvois « 86-5a » de `done/86-5a-split.md`
+  appliqués (86-5a1 et 86-5a2 aux lignes Bloque, Dépendances, Sites non résolus). Recompte, sources lues : `ls
+  crates/kesh-db/migrations/*.sql` = 107 = `grep -c '^| \`20'` = la somme `tracked-by-sqlx` 93 + `yes` 14 + `no` 0 ; le
+  total « 107 » du titre de la table d'audit est juste ; après la migration, 108 et 94 (AC-5). Signal de découpage :
+  aucun (le MEDIUM n'est pas recyclé). **Axes exercés** : chaque remédiation P2 relue au code (lignes citées) ; propagation
+  par la valeur (`86-5a`, `86-6`, `find_for_activity_year`, `ex-86-6`, `validation P2`) ; reprises croisées visant 86-1a
+  (`reprises-croisees.md`, toutes les sections « 86-1 » et « 86-1a », une seule non appliquée, ci-dessus) ; cohérence
+  avec le registre, `done/86-5a-split.md`, les fiches 86-1b, 86-3, 86-5a1, 86-5a2, le fichier d'epic ; recompte des
+  migrations et des statuts d'audit. **Axes non exercés** : aucune compilation ni test (lentille de validation) ;
+  T0 ; droit (OTVA 2026) ; AC-1 à AC-5 hors compteurs ; AC-8 à AC-10 et leurs tests au-delà des renvois. Statut `drafted`
+  (1 MEDIUM remédié : une passe suit).
