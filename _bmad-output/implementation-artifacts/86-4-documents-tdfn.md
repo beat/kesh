@@ -5,7 +5,7 @@ Status: drafted
 *Epic 86 « TDFN et taux forfaitaires » (TVA-6 de la conception, story 6.2). Fiche écrite le 2026-12-10 en mode non
 interactif, en même temps que ses sœurs (aucune n'existait à la rédaction) ; les choix sont écrits sous « Choix
 autonomes et questions produit » (C-4-k, Q-4-k), à reporter au registre par l'orchestrateur. Story déjà découpée au
-kickoff (C-0-5) : elle ne se découpe pas davantage (dérogation motivée plus bas). **Elle se développe après la fin de
+kickoff (C-0-5) : elle ne se découpe pas davantage (dérogation motivée plus bas, C-0-15). **Elle se développe après la fin de
 l'Epic 85** (ordre de développement du fichier d'epic) : ses lignes « au code » décrivent la branche d'aujourd'hui,
 où les documents ne sont **pas encore codés** ; l'étape 0 les recontrôle sur la branche qui aura repris l'Epic 85.*
 
@@ -138,8 +138,10 @@ ch. 1.2)**.
     d'écriture elle-même** (`journal_entries::create_in_tx`, `JournalEntryWithLines.vat_warnings`, déjà portés par
     l'audit `journal_entry.created`, `journal_entries.rs:1093`, 86-3 § Contexte) : 86-4 **les relit** de l'écriture
     qu'elle vient d'écrire, les rend dans la réponse de la validation et les ajoute aux détails de l'entrée d'audit du
-    document (`invoice.validated`) ; elle n'appelle **aucune seconde fois** la fonction de 86-3 et ne relit aucun taux
-    net. Aucune action d'audit neuve.
+    document (`invoice.validated`) ; elle n'appelle **aucune seconde fois** les deux fonctions de 86-3 que
+    `controler_tva_in_tx` appelle déjà (86-3 AC-5 : `vat_lines::lire_taux_nets_in_tx`, puis
+    `avertissements_taux_net_des_lignes`, noms recontrôlés à l'étape 0) et ne relit aucun taux net. Aucune action
+    d'audit neuve.
 
 ### Avoir
 
@@ -151,25 +153,44 @@ ch. 1.2)**.
     due** ; les lignes d'avoir héritent du code, du taux, du type et de la règle d'arrondi de la ligne de facture
     (85-5 AC-1). Pour une facture et son avoir tous deux au taux net, les deux écritures s'annulent **compte par compte
     et code par code** (patron du test `contre_passation_cancels_invoice_entry_account_by_account`,
-    `credit_notes.rs:1190`). **Le refus de 85-1 ne se lève pas** : 85-1 relit la TVA de la vente avec un `attendu`
-    calculé depuis les lignes de la facture à leur taux légal (85-1 AC-1), non vide pour une vente au taux net qui n'a
-    **aucune** ligne de TVA, ce qui rendrait `409 SALE_VAT_NOT_FOUND` à tout avoir et tout solde ; l'appelant passe donc
-    à `sale_vat_lines` un `attendu` **vide** quand la vente est au taux net (AC-13), et la lecture ne rend alors
-    aucune ligne et n'exige rien.
-13. **AC-13 — La forme de la vente décide, pas seulement la date.** Une écriture de vente est **« au taux net »** si la
-    facture porte au moins une ligne chiffrée dont le code est un code d'activité (`vat_codes.activity_id` non NULL,
-    86-1 ; lecture de `invoice_lines.vat_code_id`, 85-2) ; sinon elle est **à TVA séparée** (méthode effective codée
-    par l'Epic 85, écriture d'avant, et **toute facture validée dans une année au taux net avant le déploiement de
-    86-4**, par la branche `VAT_DOCUMENT_NOT_CODED` de l'Epic 85). Un avoir (AC-12) ou un solde (AC-14) prend la
-    branche au taux net **si et seulement si sa date et la forme de sa vente sont toutes deux au taux net**. Dans tous
-    les autres cas, il s'écrit **comme l'Epic 85 l'écrit** (85-5 AC-3 et AC-4 : contre-passation ligne par ligne **sans
-    code**, la TVA de la vente relue par 85-1 s'il y en a une) et rend l'avertissement `VAT_DOCUMENT_NOT_CODED` avec
-    `details.reason = "sale_method_differs"` (`documentMethod`, `saleMethod`, `invoiceId`), écrit dans les détails de
-    l'audit de l'avoir ou du solde. **Aucune traduction par l'équivalence, aucun refus** : une écriture qui ne
-    contre-passerait pas la TVA de la vente (une vente à TVA séparée contre-passée sans ligne de TVA laisserait le
-    compte de TVA due crédité ; une vente au taux net contre-passée avec une ligne de TVA débiterait un compte jamais
-    crédité) est la seule erreur que ce choix évite. La diminution n'est alors pas comptée au décompte de sa date : le
-    recodage (Epic 82, 86-8) la reprend. Q-4-2 (règle à confirmer).
+    `credit_notes.rs:1190`). **Les deux refus de l'Epic 85 ne se lèvent pas** : (i) 85-1 relit la TVA de la vente avec
+    un `expected` que l'appelant calcule depuis les lignes de la facture à leur taux légal (85-1 AC-1 et AC-4), non vide
+    pour une vente au taux net qui n'a **aucune** ligne de TVA, ce qui rendrait `409 SALE_VAT_NOT_FOUND` à tout avoir
+    et tout solde ; l'appelant passe donc à `sale_vat_lines` un `expected` **vide** quand la vente est au taux net
+    (AC-13), et la lecture ne rend alors aucune ligne et n'exige rien ; (ii) le **recoupement** du miroir de 85-5
+    (AC-3 : « le total des bases au débit par compte égale le total des lignes de la facture par compte », sinon `409
+    SALE_VAT_NOT_FOUND`) compare des bases HT : une base au taux net est TVA comprise et ne l'égale jamais dès que la
+    TVA légale n'est pas nulle. Dans la branche au taux net, le recoupement devient : **Σ des bases lues = débit de
+    créance de la vente − son arrondi** (`Pied.brut` figé dans l'écriture) **et** total au débit = total au crédit ;
+    sinon le même `409 SALE_VAT_NOT_FOUND`, rien d'écrit. Aucun recalcul du pied ni de `ventiler_tva_comprise` pour
+    ce contrôle.
+13. **AC-13 — La forme de la vente décide, pas seulement la date.** La forme se lit **sur l'écriture de la vente**
+    (gelée, comme la créance et l'arrondi ; jamais sur les lignes de la facture) : elle est **« au taux net »** si
+    l'écriture porte au moins une ligne de base codée (`journal_entry_lines.vat_code_id` non NULL) et **aucune** ligne
+    en rôle `tax` ; sinon elle est **à TVA séparée** (écriture codée avec TVA de l'Epic 85, écriture non codée d'avant,
+    et **toute facture validée dans une année au taux net avant le déploiement de 86-4**, par la branche
+    `VAT_DOCUMENT_NOT_CODED` de l'Epic 85). Une vente codée **sans aucune TVA** (exportation, exonérée : codes valides
+    pour les trois méthodes) a la forme au taux net quelle que soit la méthode de sa date : ses deux formes coïncident,
+    son miroir codé contre-passe tout. Trois cas, et trois seulement :
+    - **(a) date au taux net, vente au taux net** : branche au taux net (AC-12, AC-14), codes recopiés, contrôlés par
+      `create_in_tx` ;
+    - **(b) date au taux net, vente à TVA séparée** : écriture de repli de l'Epic 85 (85-5 AC-4 : contre-passation
+      **sans code**, la TVA de la vente relue par 85-1 et débitée) ;
+    - **(c) date hors du taux net (effective, non assujettie, reçu), vente au taux net portant au moins un code
+      d'activité** (`vat_codes.activity_id` non NULL, 86-1) : l'Epic 85 ne sait pas l'écrire — son miroir recopierait
+      des codes d'activité refusés hors TDFN (rang 4), et son repli recalculerait une TVA que la vente n'a jamais
+      créditée (débit sans origine, ou `409 SALE_VAT_NOT_FOUND`). 86-4 l'écrit : **miroir des lignes de base de la
+      vente, codes retirés** (montants TVA comprise relus), aucune ligne de TVA, `expected` vide pour 85-1, recoupement
+      de l'AC-12 (ii) ; pour un solde, AC-15. Une vente au taux net **sans** code d'activité (sans TVA) suit, hors du
+      taux net, l'écriture ordinaire de l'Epic 85 (miroir codé), sans avertissement.
+    En (b) et (c), l'avoir ou le solde rend l'avertissement `VAT_DOCUMENT_NOT_CODED` avec `details.reason =
+    "sale_method_differs"` (`documentMethod` : méthode à la date du document, `saleForm` : `"net_rate"` ou
+    `"separate_vat"`, `invoiceId`), écrit dans les détails de l'audit de l'avoir ou du solde ; en reçu, la raison de
+    l'Epic 85 pour le reçu prime (AC-2) et le cas (c) garde l'écriture de 86-4. **Aucune traduction par l'équivalence,
+    aucun refus** : une écriture qui ne contre-passerait pas la TVA de la vente (une vente à TVA séparée contre-passée
+    sans ligne de TVA laisserait le compte de TVA due crédité ; une vente au taux net contre-passée avec une ligne de
+    TVA débiterait un compte jamais crédité) est la seule erreur que ce choix évite. La diminution n'est alors pas
+    comptée au décompte de sa date : le recodage (Epic 82, 86-8) la reprend. Q-4-2 (règle à confirmer).
 
 ### Soldes (escompte, perte)
 
@@ -183,13 +204,16 @@ ch. 1.2)**.
     due** ; `write_off_vat` (C-4-7) reste le tableau vide `[]` de la forme v1 (celui d'un solde sans correction de TVA
     aujourd'hui, `invoice_settlements.rs:489`), lisible par `parse_write_off_vat` ; la forme v2 de 85-5 n'est **pas**
     écrite. Frais bancaires et reste d'arrondi : inchangés (non codés). Σ des lignes de nature = montant soldé.
-    **Compte de nature de type charge** (le rang 8 de `vat_lines.rs:598` refuse un code de vente au débit d'une
+    **Compte de nature de type charge** (le rang 8 de `vat_lines.rs:595` refuse un code de vente au débit d'une
     charge ; 85-5 C-5-1 ne code pas la ligne de nature pour cette raison) : la ligne de nature s'écrit **sans code**, le
     solde **n'est pas refusé**, et l'avertissement `VAT_DOCUMENT_NOT_CODED` rend `details.reason =
     "expense_nature_account"` (C-4-11) ; la diminution n'est alors pas comptée au décompte (recodage).
-15. **AC-15 — Forme de la vente et date du solde** : même règle que l'AC-13 sur la date du solde (`settled_on`) : branche
-    au taux net seulement si la date et la vente sont au taux net, sinon l'écriture de 85-5 et `VAT_DOCUMENT_NOT_CODED`
-    `sale_method_differs`.
+15. **AC-15 — Forme de la vente et date du solde** : même règle que l'AC-13 sur la date du solde (`settled_on`) :
+    cas (a), branche au taux net (AC-14) ; cas (b), l'écriture de repli de 85-5 et `VAT_DOCUMENT_NOT_CODED`
+    `sale_method_differs` ; cas (c) (vente au taux net à code d'activité, date hors du taux net) : **aucune correction
+    de TVA** — la ligne de nature porte le montant soldé entier, sans code, `write_off_vat` = `[]` (forme v1, C-4-7),
+    aucune lecture de `sale_vat_lines` exigée (`expected` vide), avec `VAT_DOCUMENT_NOT_CODED` `sale_method_differs` ;
+    jamais la ventilation par taux de 85-5, qui débiterait une TVA que la vente n'a pas créditée.
 
 ### Facture fournisseur
 
@@ -222,13 +246,19 @@ ch. 1.2)**.
 
 19. **AC-19 — Inventaire clos des écritures de document** (Dev Notes, « Inventaire de l'AC-19 ») : un test de garde
     (`crates/kesh-db/tests/ecritures_de_documents_closes.rs`, lecture des sources) parcourt **tous** les fichiers de
-    `crates/*/src/` (tests unitaires exclus) et relève tout appel de `journal_entries::create_in_tx`, `create_in_tx_with_policy`,
-    `create`, `create_copying_projects_in_tx` et leurs alias ; chaque fichier et son **nombre** d'appels figurent
+    `crates/*/src/` (modules `#[cfg(test)]` exclus ; `journal_entries.rs`, qui les définit, exclu nommément) et relève
+    tout appel des fonctions publiques ou de crate qui **écrivent** une écriture — liste close, relue au code de
+    `journal_entries.rs` à l'étape 0 : `create`, `create_with_policy`, `create_in_tx`, `create_in_tx_with_policy`,
+    `create_opening_in_tx`, `create_opening_entry`, `create_copying_projects_in_tx`, `reverse`,
+    `reverse_at_next_fiscal_year_start`, `reverse_in_tx`, `reverse_owned_in_tx`, `reverse_at_next_fiscal_year_start_in_tx`
+    —, qu'il soit préfixé (`journal_entries::`, `super::journal_entries::`) ou importé ; une fonction d'écriture neuve
+    de `journal_entries.rs` hors de la liste fait elle aussi rougir le test ; chaque fichier et son **nombre** d'appels figurent
     dans une liste **close** en dur, avec sa classe : **« branché »** (respecte la méthode à la date : validation de
     facture, avoir, solde, validation de facture fournisseur), **« sans TVA »** (règlement, paiement : ni code ni ligne
     de TVA, la méthode est sans effet), **« copie »** (contre-passation ou annulation qui recopie les attributs de
     l'écriture annulée, C-4-10 de l'Epic 81) ou **« écriture hors document »** (saisie, assistant, rapprochement,
-    imports de prestataires, réévaluation, recodage : portées par les Epics 81 à 83 et 86-3, non par 86-4). Le test
+    imports de prestataires, réévaluation, recodage, ouverture, données de démonstration : portées par les Epics 81 à
+    83 et 86-3, non par 86-4). Le test
     rougit sur un appel neuf ou un fichier neuf non classé, et sur un nombre d'appels qui change.
 20. **AC-20 — Le gel tient.** Toutes les écritures passent par `create_in_tx` (gels des Epics 84 et 88 :
     `409 VAT_PERIOD_FILED` sur une ligne codée datée d'une période déposée) ; aucun chemin neuf ne les contourne.
@@ -244,15 +274,17 @@ ch. 1.2)**.
     impôt préalable ; la TVA facturée entre dans la charge » (facture fournisseur) ; aucun avis en effective, hors
     assujettissement ou en reçu (l'avertissement `VAT_DOCUMENT_NOT_CODED` de l'Epic 85 y reste). (b) Le sélecteur de code de la ligne (composant unique
     de l'Epic 81/82, ligne de facture et d'article de 85-4b) **propose et montre** le code d'activité (AC-9). (c) Le
-    dialogue du solde dit « sans correction de TVA » au lieu de la ventilation de TVA en TDFN **quand la vente est au
-    taux net** (la réponse de la fiche de la facture rend la forme de sa vente, lue sur ses lignes, AC-13 ; sinon la
-    ventilation de 85-5). (d) Les avertissements de taux net de 86-3 (`VAT_NET_RATE_MISSING`,
+    dialogue du solde dit « sans correction de TVA » au lieu de la ventilation de TVA **quand la vente est au taux net
+    et porte un code d'activité** (cas (a) et (c) de l'AC-13 ; la réponse de la fiche de la facture validée gagne le
+    champ `saleForm` — `"net_rate"` ou `"separate_vat"`, lu sur l'écriture de la vente, C-4-13 — et le drapeau
+    `saleHasActivityCode` ; sinon la ventilation de 85-5). (d) Les avertissements de taux net de 86-3 (`VAT_NET_RATE_MISSING`,
     `VAT_NET_RATE_METHOD_MISMATCH`) et `VAT_DOCUMENT_NOT_CODED` (raisons `sale_method_differs`,
     `expense_nature_account`) s'affichent comme les autres avertissements de document (Epic 85). Aucun écran neuf.
 23. **AC-23 — Contrat et documentation.** `docs/api-external.md` : dans les sections des factures (validation), des
     avoirs, du solde du reste et du cycle d'une facture fournisseur, un paragraphe « TDFN et taux forfaitaire »
     (écriture, refus et avertissements, parité des totaux), marqué ⚠️ changement de contrat ; la liste des refus et
-    avertissements gagne l'extension de `VAT_CODE_REQUIRED` et les deux raisons neuves de `VAT_DOCUMENT_NOT_CODED`. Gardes de
+    avertissements gagne l'extension de `VAT_CODE_REQUIRED` et les deux raisons neuves de `VAT_DOCUMENT_NOT_CODED`
+    (avec leurs `details`) ; la réponse de la fiche d'une facture, les champs `saleForm` et `saleHasActivityCode`. Gardes de
     `crates/kesh-api/tests/textes_coherents.rs` vertes.
 24. **AC-24 — i18n.** Messages serveur des deux raisons neuves de `VAT_DOCUMENT_NOT_CODED` (au bloc de l'Epic 85, une clé par raison) et clés de l'avis et du dialogue de solde,
     quatre locales (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`), bloc propre à la story ; `sitesTotal`
@@ -261,7 +293,7 @@ ch. 1.2)**.
     `\subsection{Facturer en TDFN ou au taux forfaitaire}\label{sec:facturer-tdfn}` après « Valider une facture »
     (`:230`) : taux légal affiché, écriture TVA comprise sans ligne de TVA, code d'activité proposé, ligne sans code
     refusée, avoir et solde (diminutions au débit, code de la vente), avoir ou solde dont la vente est d'une autre forme
-    (écriture de l'Epic 85, avertissement, règle à confirmer), documents déjà validés inchangés ; `factures-fournisseurs-et-paiements.tex`,
+    (contre-passation sans code, avertissement, règle à confirmer), documents déjà validés inchangés ; `factures-fournisseurs-et-paiements.tex`,
     « Saisir une facture fournisseur » (`:10`) : aucun impôt préalable, TVA facturée dans la charge, TVA d'importation
     en charge ; renvoi au chapitre TVA (`rapports-comptables.tex`, section des activités écrite par 86-2). Tout
     compteur de ces fichiers recompté.
@@ -277,7 +309,8 @@ ch. 1.2)**.
   citer au Change Log les lignes lues : générateurs codés de l'Epic 85 (noms, signatures), `pied`, `Pied`, `par_code`
   et la règle de la pièce, branche `VAT_DOCUMENT_NOT_CODED` (ses `details.reason`), `sale_vat_lines` et son refus
   `SALE_VAT_NOT_FOUND` (85-1), forme v1 et v2 de `write_off_vat`, fonction des totaux d'une ligne fournisseur (85-7a),
-  prédicat de 86-1/86-3, avertissements de taux net rendus par `create_in_tx` (86-3), extension de `proposer_code` au
+  prédicat de 86-1/86-3, avertissements de taux net rendus par `create_in_tx` (86-3 : `lire_taux_nets_in_tx`,
+  `avertissements_taux_net_des_lignes`, appelées par `controler_tva_in_tx`), extension de `proposer_code` au
   rang article. **Si l'Epic 85 traite déjà la TDFN** (C-0-3), réduire la story à ce qu'il laisse et
   l'écrire au Change Log, AC par AC. Aucune migration : `grep -rn "migrations.len()\|apply_migrations_up_to" crates/`
   sans objet.
@@ -297,8 +330,8 @@ ch. 1.2)**.
     retire les lignes `tax`, ajoute la TVA légale aux bases (AC-5) et retire les rôles désignés de TVA.
   - [ ] La décision de branche (AC-2) lue **une fois** par écriture, dans la transaction, par `status_at_on`, là où
     l'Epic 85 lit déjà le statut pour sa branche `VAT_DOCUMENT_NOT_CODED` (aucune lecture ni verrou neuf).
-  - [ ] `VAT_CODE_REQUIRED` étendu aux ventes au taux net (AC-8) ; avoir et solde : forme de la vente lue une fois, `attendu`
-    vide pour 85-1, branche de l'Epic 85 et `VAT_DOCUMENT_NOT_CODED` `sale_method_differs` (AC-12, AC-13, AC-15), nature
+  - [ ] `VAT_CODE_REQUIRED` étendu aux ventes au taux net (AC-8) ; avoir et solde : forme de la vente lue une fois sur
+    son écriture (AC-13, cas (a) à (c)), `expected` vide pour 85-1, recoupement au taux net (AC-12 (ii)), branche de l'Epic 85 et `VAT_DOCUMENT_NOT_CODED` `sale_method_differs` (AC-12, AC-13, AC-15), nature
     de charge (AC-14) ; avertissements de taux net relus de l'écriture (AC-11).
   - [ ] Test de garde `tests/ecritures_de_documents_closes.rs` (AC-19).
 - [ ] **T3 — kesh-api** (AC-11, AC-13 à AC-15, AC-23, AC-24) : avertissements dans les réponses de validation,
@@ -346,17 +379,24 @@ ch. 1.2)**.
     aucune ligne de TVA ; arrondi recopié ; montants **relus** de l'écriture de la vente (une vente dont les montants
     ont été retouchés après coup est contre-passée telle qu'écrite).
 16. `avoir_et_solde_tdfn_ne_refusent_pas_sale_vat_not_found` (85-1) : facture TDFN à taux légal non nul, aucune
-    ligne de TVA dans l'écriture : l'avoir et le solde ne rendent pas `409 SALE_VAT_NOT_FOUND` ; contre-épreuve : la
-    même écriture retouchée d'une ligne de TVA absente d'une vente à TVA séparée le rend toujours.
-17. `avoir_vente_de_forme_differente` : (a) vente effective codée, avoir daté d'une année au taux net → écriture de
-    l'Epic 85 (sans code, TVA de la vente contre-passée : le compte de TVA due revient à zéro) et `VAT_DOCUMENT_NOT_CODED`
-    `sale_method_differs`, audit ; (b) vente au taux net, avoir daté d'une année effective → bases TVA comprise au
-    débit sans code, aucune ligne de TVA ; (c) vente validée par la branche de l'Epic 85 dans une année au taux net,
-    avoir daté de la même année → comme (a), compte de TVA soldé ; aucun cas ne rend `VAT_CODE_NOT_VALID_FOR_METHOD`.
+    ligne de TVA dans l'écriture : l'avoir et le solde ne rendent pas `409 SALE_VAT_NOT_FOUND`, ni par la lecture de
+    85-1 (`expected` vide), ni par le recoupement du miroir (AC-12 (ii) : Σ des bases TVA comprise = créance − arrondi) ;
+    contre-épreuves : une vente à TVA séparée dont la ligne de TVA a été retirée après coup le rend toujours, et une
+    vente au taux net dont une base a été retouchée (Σ des bases ≠ créance − arrondi) aussi, rien d'écrit.
+17. `avoir_vente_de_forme_differente` (cas de l'AC-13) : (b1) vente effective codée avec TVA, avoir daté d'une année
+    au taux net → repli de l'Epic 85 (sans code, TVA de la vente contre-passée : le compte de TVA due revient à zéro),
+    `VAT_DOCUMENT_NOT_CODED` `sale_method_differs` (`saleForm = "separate_vat"`), audit ; (b2) vente validée par la
+    branche de l'Epic 85 dans une année au taux net, avoir daté de la même année → comme (b1), compte de TVA soldé ;
+    (c) vente au taux net à code d'activité, avoir daté d'une année effective → bases TVA comprise au débit **sans
+    code**, aucune ligne de TVA, aucun `409`, avertissement (`saleForm = "net_rate"`) ; (a') facture TDFN d'**exportations
+    seules** (code `sale` sans catégorie, valide pour les trois méthodes, aucun code d'activité), avoir daté de la même
+    année → branche au taux net, code recopié, **aucun** avertissement ; la même vente, avoir daté d'une année
+    effective → miroir codé de l'Epic 85, aucun avertissement ; aucun cas ne rend `VAT_CODE_NOT_VALID_FOR_METHOD`.
 18. `solde_tdfn_escompte_par_code_sans_tva` : deux codes, montant réparti au prorata TVA comprise relu de la vente,
     débit de la nature par code, aucune ligne de TVA, `write_off_vat` = `[]` (forme v1) ; frais bancaires : inchangé ;
     `solde_tdfn_nature_de_charge_sans_code` : compte de nature de type charge → solde écrit, ligne de nature sans code,
-    `VAT_DOCUMENT_NOT_CODED` `expense_nature_account` ; `solde_vente_de_forme_differente` (comme le test 17).
+    `VAT_DOCUMENT_NOT_CODED` `expense_nature_account` ; `solde_vente_de_forme_differente` (cas du test 17 ; en (c) :
+    ligne de nature au montant entier, sans code, `write_off_vat` = `[]`, aucune ligne au compte de TVA due).
 19. `achat_tdfn_sans_impot_prealable` : charge = brut de la ligne (85-7a) — base + TVA facturée saisie ; sans
     `vat_amount` : TVA attendue ; **pièce TTC (`pricesIncludeVat`)** : charge = `line_total`, non augmentée ; aucune ligne
     `VatRecoverable` ; créancier égal à la même pièce en effective (parité, HT et TTC).
@@ -397,7 +437,10 @@ aucun avis), textes du dialogue de solde, avertissements affichés.
 9. Achat : exiger le compte d'impôt préalable désigné → test 19 (sans compte désigné, validation réussie).
 10. Décider la branche de l'avoir sur sa seule date, sans lire la forme de la vente → test 17 (compte de TVA non soldé).
 11. Ajouter un `create_in_tx` dans n'importe quel fichier de `crates/*/src/` sans le classer → garde de l'AC-19.
-12. Passer à 85-1 l'`attendu` calculé au taux légal pour une vente au taux net → test 16.
+12. Passer à 85-1 l'`expected` calculé au taux légal pour une vente au taux net → test 16.
+16. Garder le recoupement HT par compte de 85-5 dans la branche au taux net → tests 15, 16.
+17. Lire la forme de la vente au seul code d'activité (et non « codée sans ligne `tax` ») → test 17 (a').
+18. Cas (c) d'un solde écrit par la ventilation par taux de 85-5 → test 18 (`solde_vente_de_forme_differente`).
 13. Charge fournisseur = brut + TVA d'une pièce TTC (double compte) → test 19.
 14. Répartir la TVA d'un taux entre les clés sans passer par `CodePied.tva` → test 3.
 15. Refuser un solde dont la nature est un compte de charge → test 18.
@@ -426,7 +469,7 @@ l'Epic 85 le réécrit, et l'étape 0 relit ses générateurs.
   (`vat_payable_account_for_write`) ; lignes par `invoice_settlements::write_off_journal_lines` (`:396`) ;
   `create_in_tx` (`:805`). Les natures par défaut des plans livrés : escompte `3800`, perte `3805` — comptes de type
   **produit** (`chart_of_accounts/mod.rs:1403-1450`) : le rang 8 (« code de vente au débit d'une charge »,
-  `vat_lines.rs:598`) ne refuse donc pas le code d'activité sur ces comptes ; un compte de nature de type charge le
+  `vat_lines.rs:595`) ne refuse donc pas le code d'activité sur ces comptes ; un compte de nature de type charge le
   refuserait, comme pour l'Epic 85 (Dépendances, 85-5).
 - **Facture fournisseur** : `validate_in_tx` (`supplier_invoices.rs:2075`) → `generate_purchase_journal_lines`
   (`:147`) : débit charge HT par ligne, **une ligne d'impôt préalable agrégée** (`default_vat_recoverable_account_id`),
@@ -434,7 +477,7 @@ l'Epic 85 le réécrit, et l'étape 0 relit ses générateurs.
   (`:2306`). Pièce importée : `create_draft_in_tx_with_policy` (`routes/imported_supplier_invoices.rs:221`) puis la
   même validation. `create_validated_in_tx` (`:716`) appelle `validate_in_tx` (`:723`).
 - **Contrôles des lignes codées** : `vat_lines.rs` — rang 4 `NotValidForMethod`, rang 5 `TaxLineNotAllowed` (ligne
-  `tax` d'un code `CH` en TDFN ou taux forfaitaire, `:551-559`), rang 8 (`:598`), rangs 9-10 (groupes). La porte
+  `tax` d'un code `CH` en TDFN ou taux forfaitaire, `:551-559`), rang 8 (`:595`), rangs 9-10 (groupes). La porte
   `controle_tva_requis` (`:438`). La proposition `proposer_code` (`:247`) : saisi et article rendus tels quels,
   équivalence au seul rang « compte » (`:279-289`).
 - **Statut TVA à la date** : `vat_settings::status_at_on` (`repositories/vat_settings.rs:107`) → `StatutTva`
@@ -451,7 +494,8 @@ l'Epic 85 le réécrit, et l'étape 0 relit ses générateurs.
 
 ### Ce qui doit être préservé
 
-- Effective, non assujetti, reçu : écriture de l'Epic 85 inchangée, octet pour octet (tests existants de l'Epic 85
+- Effective, non assujetti, reçu : écriture de l'Epic 85 inchangée, octet pour octet — **sauf** l'avoir et le solde
+  d'une vente au taux net à code d'activité (AC-13 (c), AC-15), que l'Epic 85 ne sait pas écrire (tests existants de l'Epic 85
   verts sans modification).
 - Totaux, reste dû, QR, PDF figé, échéancier, rappels, lettrage, règlements : rien ne lit la ligne de TVA due de la
   facture, sauf l'avoir et le solde (85-1) — c'est pourquoi l'AC-12 et l'AC-14 l'écrivent.
@@ -460,46 +504,58 @@ l'Epic 85 le réécrit, et l'étape 0 relit ses générateurs.
 
 ### Inventaire de l'AC-19 (ensemble clos, à recompter au code de la branche à l'étape 0)
 
-Relevé du `grep -rn "journal_entries::create" crates/*/src` sur la branche d'aujourd'hui (hors commentaires). Le
-test de garde (AC-19) fige **fichier et nombre d'appels** ; les sites ci-dessous sont ceux de la branche, l'Epic 85 en
-ajoute ou en déplace (étape 0).
+Relevé des appels des fonctions d'écriture de l'AC-19 (`grep -rnE "journal_entries::(create|reverse)\w*\(" crates/*/src`)
+sur la branche d'aujourd'hui (tête `e3ee34795`), hors commentaires et hors modules `#[cfg(test)]` (validation P2 : le
+relevé de la P1 ne cherchait que `journal_entries::create`, omettait quatre sites et deux fonctions, et classait deux
+fichiers sans appel). Le test de garde (AC-19) fige **fichier et nombre d'appels** ; l'Epic 85 en ajoute ou en déplace
+(étape 0, recompte).
 
-| Site (branche d'aujourd'hui) | Écriture | Classe |
-|---|---|---|
-| `invoices.rs:2596` (`validate_invoice`) | vente | **branché** |
-| `credit_notes.rs:799` (`create_credit_note`) | avoir | **branché** |
-| `invoice_settlements_write.rs:805` (`write_off_invoice`) | solde | **branché** (escompte, perte) ; frais, reste d'arrondi : sans TVA |
-| `supplier_invoices.rs:2306` (`validate_in_tx`) | achat | **branché** (route, `create_validated_in_tx`, pièce importée) |
-| `invoice_settlements_write.rs:421` (`settle_invoice`) | règlement | sans TVA |
-| `supplier_invoices.rs:2719` (`pay_in_tx_as`) | paiement (aussi par le lot, `payment_batches.rs:799` → `pay_in_tx`) | sans TVA |
-| `grouped_settlements.rs:1307` (`create_copying_projects_in_tx`) et `settlement_cancellation.rs` | annulation de règlement | **copie** (C-4-10 de l'Epic 81) |
-| `invoices.rs:1647` (`unvalidate`, `delete_in_tx`), annulation de facture fournisseur | suppression ou contre-passation | **copie** |
-| `routes/reconciliation.rs:3447`, `:4500`, `:5025`, `:5972`, `:6471` (`accept_one_invoice` `:2926`, `accept_one_split` `:4206`, acceptations manuelles) | règlements, écritures de rapprochement | sans TVA (règlements) ou **hors document** (écritures saisies) |
-| `routes/provider_accept.rs:1892`, `routes/wise.rs:1202` | écritures de prestataires (Epic 82, `rule`/`fee`) | **hors document** (déjà en TDFN : codées, sans ligne de TVA) |
-| `fx_revaluation.rs:943` | réévaluation de fin d'exercice (Epic 37) | **hors document** |
-| `journal_entry_conversions.rs:628`, `:751` | conversions d'écritures | **hors document** |
-| `vat_recoding.rs:1998`, `:2257`, `:2408`, `:2500` | recodage (Epic 82) | **hors document** |
-| `journal_entries.rs` (saisie) | saisie manuelle | **hors document** |
+| Site (branche d'aujourd'hui) | Fonction | Écriture | Classe |
+|---|---|---|---|
+| `kesh-db/…/invoices.rs:2596` (`validate_invoice`) | `create_in_tx` | vente | **branché** |
+| `kesh-db/…/credit_notes.rs:799` (`create_credit_note`) | `create_in_tx` | avoir | **branché** |
+| `kesh-db/…/invoice_settlements_write.rs:805` (`write_off_invoice`) | `create_in_tx` | solde | **branché** (escompte, perte) ; frais, reste d'arrondi : sans TVA |
+| `kesh-db/…/supplier_invoices.rs:2306` (`validate_in_tx`) | `create_in_tx` | achat | **branché** (route, `create_validated_in_tx`, pièce importée) |
+| `kesh-db/…/invoice_settlements_write.rs:421` (`settle_invoice`) | `create_in_tx` | règlement | sans TVA |
+| `kesh-db/…/supplier_invoices.rs:2719` (`pay_in_tx_as`) | `create_in_tx` | paiement (aussi par le lot, `payment_batches.rs:799` → `pay_in_tx`) | sans TVA |
+| `kesh-db/…/grouped_settlements.rs:1307` | `create_copying_projects_in_tx` | règlement groupé (recopie des projets) | sans TVA |
+| `kesh-db/…/grouped_settlements.rs:2024`, `:2217` ; `kesh-db/…/reconciliation_cancel.rs:973` | `reverse_in_tx` | annulation de règlement, de rapprochement | **copie** (C-4-10 de l'Epic 81) |
+| `kesh-db/…/supplier_invoices.rs:3226`, `:3550` ; `kesh-db/…/invoice_settlements_write.rs:1202` | `reverse_owned_in_tx` | annulation de facture fournisseur, de paiement, de règlement | **copie** |
+| `kesh-api/…/routes/journal_entries.rs:780`, `:819` | `reverse`, `reverse_at_next_fiscal_year_start` | contre-passation d'une écriture | **copie** |
+| `kesh-api/…/routes/journal_entries.rs:1268` | `create_with_policy` | saisie manuelle | **hors document** |
+| `kesh-api/…/routes/reconciliation.rs:3447`, `:4500`, `:5025`, `:5972`, `:6471` (`accept_one_invoice` `:2926`, `accept_one_split` `:4206`, acceptations manuelles) | `create_in_tx` | règlements, écritures de rapprochement | sans TVA (règlements) ou **hors document** (écritures saisies) |
+| `kesh-api/…/routes/provider_accept.rs:1892`, `kesh-api/…/routes/wise.rs:1202` | `create_in_tx` | écritures de prestataires (Epic 82, `rule`/`fee`) | **hors document** (déjà en TDFN : codées, sans ligne de TVA) |
+| `kesh-api/…/routes/opening_balances.rs:506` ; `kesh-db/…/opening_complement.rs:744` | `create_opening_entry`, `create_opening_in_tx` | soldes d'ouverture | **hors document** |
+| `kesh-db/…/fx_revaluation.rs:943` | `create_in_tx` | réévaluation de fin d'exercice (Epic 37) | **hors document** |
+| `kesh-db/…/journal_entry_conversions.rs:618`, `:628`, `:751` | `create_in_tx_with_policy`, `create_in_tx` | conversions d'écritures | **hors document** |
+| `kesh-db/…/vat_recoding.rs:1998`, `:2257`, `:2408`, `:2500` | `create` | recodage (Epic 82) | **hors document** |
+| `kesh-seed/src/pieges.rs:527` | `create` | données de démonstration (en effective) | **hors document** |
 
-Hors inventaire, assumés : les factures de l'API de ventes externes (epic à venir), qui passeront par la même
-validation ; `kesh-seed` (données de démonstration, en effective).
+La dévalidation d'une facture (`invoices.rs:1647`, `unvalidate`) supprime l'écriture et n'en crée aucune : hors du
+relevé (elle figurait à tort dans celui de la P1, comme `settlement_cancellation.rs`, qui n'appelle que
+`reversal_blockers` et `cancellation_date_verdict`). Hors inventaire, assumés : les factures de l'API de ventes
+externes (epic à venir), qui passeront par la même validation.
 
 ### Dérogation à la règle de splitting
 
 La story touche **plus de cinq modules** : `kesh-core` (`vat_codes.rs`, `vat.rs`, `vat_lines.rs`), `kesh-db`
 (factures, avoirs, soldes, factures fournisseur), `kesh-api` (réponses, erreurs, documentation), `kesh-i18n`,
-`frontend` (formulaires de facture et de facture fournisseur, dialogues). Elle n'est pas découpée davantage
-(consigne du kickoff, C-0-5) : (1) **une seule règle** (AC-3 : retirer les lignes `tax`, ajouter la TVA légale aux
-bases) appliquée par **un seul paramètre** aux quatre générateurs de l'Epic 85 — la découper par document écrirait le
-même prédicat et la même fonction de ventilation dans deux ou trois stories, et le défaut redouté (un document resté
-dans l'ancienne branche) se verrait moins ; (2) la parité des totaux et l'annulation facture/avoir se testent
-ensemble ; (3) la partie écran est petite (un composant d'avis, deux textes). *Découpage possible si la validation
-le juge nécessaire, proposé sans l'appliquer* : 86-4a « serveur » (AC-1 à AC-21, AC-23, AC-26) et 86-4b « écran »
-(AC-22, AC-24 pour le frontend, AC-25, E2E). Risque accepté : une revue plus longue ; mitigation : l'inventaire clos
-de l'AC-19 et les tests de parité. *(Validation P1 : la dérogation tient pour le serveur — une règle, un paramètre,
-quatre écritures — ; le signal de splitting (plus de cinq modules, 26 AC) est **déclaré au Project Lead** avec cette
-recommandation : si une passe suivante voit un défaut recyclé, découper en 86-4a (serveur) et 86-4b (écran, E2E, manuel),
-sans changer le plafond de dix stories de C-0-5 sans l'orchestrateur.)*
+`frontend` (formulaires de facture et de facture fournisseur, dialogues). **Motif de la dérogation : C-0-15 du
+registre** — aucune fiche de l'epic ne se découpe, la borne de dix stories, solde compris, fixée au kickoff (C-0-5),
+l'interdisant. Deux contreparties, tenues par cette fiche :
+
+1. **Développement en deux temps ordonnés**, chacun avec son commit et sa revue de code : **(i) serveur** — AC-1 à
+   AC-21, AC-23, AC-26, la part serveur de l'AC-24 (messages des raisons neuves) ; T0 à T3, tests kesh-core, kesh-db,
+   kesh-api et garde de l'AC-19 ; **(ii) écran, E2E et manuel** — AC-22, la part frontend de l'AC-24, AC-25 ; T4 à T6
+   et les captures. Les gates du dernier commit de code (T7) valent pour chaque temps.
+2. **Si une passe de validation ou de revue voit un défaut recyclé** (né d'une remédiation, ou revenu sous une autre
+   forme), le découpage redevient la règle — 86-4a (serveur) et 86-4b (écran, E2E, manuel), selon la coupe
+   ci-dessus — et l'orchestrateur retire une autre story de l'epic (86-7, C-0-15) pour rester dans la borne.
+
+*(Validation P1 : signal de splitting déclaré au Project Lead. **Validation P2 : un défaut recyclé est relevé** — la
+lecture de la forme de la vente et le cas (c) de l'AC-13, nés de la remédiation H1 de la P1 —, si bien que la
+contrepartie (2) s'applique : la décision du découpage revient à l'orchestrateur, la fiche reste une, la coupe est
+prête.)*
 
 ### Sécurité
 
@@ -512,7 +568,7 @@ filtrées par la société du document, dans la transaction.
 
 | Story | Ce que 86-4 attend exactement | Si absent à l'étape 0 |
 |---|---|---|
-| 85-1 | `invoice_settlements::sale_vat_lines(conn, company_id, sale_entry_id, attendu)` et son refus `409 SALE_VAT_NOT_FOUND` (`DbError::SaleVatNotFound`) ; « `attendu` vide ou tout à zéro : liste vide, aucune lecture exigée » (85-1 AC-1) — **86-4 passe un `attendu` vide pour une vente au taux net** (AC-12) | bloquant si `attendu` n'est pas un paramètre de l'appelant : 86-4 l'y met (test 16) |
+| 85-1 | `invoice_settlements::sale_vat_lines(conn, company_id, sale_entry_id, expected, rounding_amount)` et son refus `409 SALE_VAT_NOT_FOUND` (`DbError::SaleVatNotFound`) ; « Facture sans TVA (`expected` vide) : liste vide, aucune lecture » (85-1 AC-1) ; `expected` calculé par l'appelant (85-1 AC-4) — **86-4 passe un `expected` vide pour une vente au taux net** (AC-12 (i)) ; recoupement du miroir de 85-5 AC-3 remplacé au taux net (AC-12 (ii)) | `expected` est déjà un paramètre de l'appelant (fiche 85-1) : rien à demander à 85-1 ; si le développement l'a déplacé dans la fonction, 86-4 le remet à l'appelant (test 16) |
 | 85-2 | colonnes `invoice_lines.vat_code_id`, `price_type`, `credit_note_lines.vat_code_id`, `invoices.vat_rounding`, `credit_notes.vat_rounding`, `supplier_invoice_lines.vat_code_id`, `vat_amount`, `declared_base_amount`, `supplier_invoices.prices_include_vat`, `products.vat_code_id` | bloquant : 86-4 ne se développe pas |
 | 85-3 | `pied(lignes, regle, arrondi) -> Pied` (`pied.rs`, nom définitif à sa fiche) : `Pied.brut`, `par_taux[].par_code[]` (`CodePied.tva`, répartition entre codes d'un taux au plus grand net), règles `per_line` / `per_rate` ; `footer` n'est que la forme de lecture de l'API | bloquant (AC-5 lit le pied) |
 | 85-4a | générateur codé de la facture (une base par (compte, code), une TVA par code, `vat_group`), ordre de proposition, refus `VAT_CODE_REQUIRED` (année effective), branche `VAT_DOCUMENT_NOT_CODED` (`details.reason` : `net_tax_rate`, `flat_rate`, `received`) lisant le statut à la date dans la transaction, `vat_rate` recalculé depuis le code ; l'ancien générateur est **gardé** pour les années non servies | 86-4 branche TDFN et taux forfaitaire sur le générateur codé (paramètre) ; l'ancien reste pour le reçu ; 85-4a ne dit rien de l'équivalence au rang article : AC-9 l'ajoute (C-4-12) |
@@ -529,8 +585,9 @@ filtrées par la société du document, dans la transaction.
   `vat_net_rates` et leur lecture par (activité, année). Bloquant.
 - **86-2** : le sélecteur de code montre les codes d'activité ; section du manuel où renvoyer (activités).
 - **86-3** : les avertissements `VAT_NET_RATE_MISSING` et `VAT_NET_RATE_METHOD_MISMATCH`, calculés **dans**
-  `create_in_tx` (86-3 AC-4, AC-5) et rendus par `JournalEntryWithLines.vat_warnings` — 86-4 les relit (AC-11), sans
-  appel de la fonction ; 86-3 n'étend **pas** `proposer_code` (zone de l'Epic 85) : l'extension est à 86-4 (AC-9) ; la
+  `create_in_tx` (86-3 AC-4, AC-5 : `controler_tva_in_tx` appelle `vat_lines::lire_taux_nets_in_tx` puis
+  `avertissements_taux_net_des_lignes`) et rendus par `JournalEntryWithLines.vat_warnings` — 86-4 les relit (AC-11),
+  sans appel de ces fonctions ; 86-3 n'étend **pas** `proposer_code` (zone de l'Epic 85) : l'extension est à 86-4 (AC-9) ; la
   règle « acquisitions en rôle `base` » (AC-17, 86-3 AC-3.4).
 - **86-5a** : compte les bases TVA comprise des codes d'activité au chiffre 200 et par activité — l'écriture de 86-4 est
   ce qu'il lit ; diminutions au débit (Q-0-2).
@@ -587,9 +644,12 @@ fournisseur de l'Epic 85). `scripts/gate-ci.sh` et l'E2E complet : fin d'epic. N
   préalable. Les montants à payer ne changent pas.
 - ⚠️ La validation d'une facture de ces années refuse une ligne chiffrée sans code (`400 VAT_CODE_REQUIRED`).
 - Un avoir ou un solde dont la facture n'est pas de la même forme que sa date (changement de méthode entre les deux,
-  facture validée avant cette version) s'écrit comme avant, sans code, avec l'avertissement `VAT_DOCUMENT_NOT_CODED`
-  (raisons neuves `sale_method_differs`, `expense_nature_account`) ; les avertissements de taux net
-  (`VAT_NET_RATE_MISSING`, `VAT_NET_RATE_METHOD_MISMATCH`) sont rendus aussi à la validation des documents.
+  facture validée avant cette version) s'écrit sans code, en contre-passant la facture telle qu'elle a été écrite
+  (avec sa TVA si elle en a une, TVA comprise et sans correction de TVA sinon), avec l'avertissement
+  `VAT_DOCUMENT_NOT_CODED` (raison neuve `sale_method_differs` ; un solde sur un compte de nature de charge :
+  `expense_nature_account`) ; les avertissements de taux net (`VAT_NET_RATE_MISSING`, `VAT_NET_RATE_METHOD_MISMATCH`)
+  sont rendus aussi à la validation des documents ; la fiche d'une facture validée rend `saleForm` et
+  `saleHasActivityCode`.
 - La facture remise au client affiche le taux légal ; les documents déjà validés ne sont pas modifiés.
 
 ## Choix autonomes et questions produit
@@ -611,13 +671,16 @@ fournisseur de l'Epic 85). `scripts/gate-ci.sh` et l'E2E complet : fin d'epic. N
   neuf.
 - **C-4-5** — **Branche décidée par la méthode et le mode à la date du document** (AC-2), reçu exclu jusqu'à
   l'Epic 87 (C-0-11).
-- **C-4-6** — **Avoir ou solde dont la vente n'est pas de la même forme que sa date : l'écriture de l'Epic 85 et un
-  avertissement, pas de traduction** (AC-13, AC-15). La forme de la vente (au taux net ou à TVA séparée) se lit sur
-  ses lignes ; la branche au taux net exige que la date **et** la vente le soient. Motif : une traduction par
+- **C-4-6** — **Avoir ou solde dont la vente n'est pas de la même forme que sa date : une contre-passation sans code
+  qui suit la forme de la vente, et un avertissement, pas de traduction** (AC-13, AC-15). La forme de la vente (au taux net ou à TVA séparée) se lit sur
+  son écriture (codée sans ligne `tax`, validation P2 : une lecture au seul code d'activité classait à tort une
+  facture TDFN d'exportations seules) ; la branche au taux net exige que la date **et** la vente le soient ; le cas
+  d'une vente au taux net à code d'activité contre-passée hors du taux net, que l'Epic 85 ne sait pas écrire, est
+  écrit par 86-4 (AC-13 (c), AC-15). Motif : une traduction par
   l'équivalence (première rédaction) écrit une diminution qui ne contre-passe pas la TVA de la vente (compte de TVA
   due non soldé, ou débité sans origine) et contredit « une contre-passation reprend le code et le taux de l'écriture
   qu'elle annule » (85-5, AC-2 à AC-4). Pas de code d'avertissement neuf : **raison neuve `sale_method_differs`** de
-  `VAT_DOCUMENT_NOT_CODED` (Epic 85), `details` : `documentMethod`, `saleMethod`, `invoiceId`. Alternatives : un
+  `VAT_DOCUMENT_NOT_CODED` (Epic 85), `details` : `documentMethod`, `saleForm`, `invoiceId`. Alternatives : un
   avertissement `VAT_DOCUMENT_METHOD_DIFFERS` (écarté : un code neuf pour le même fait « diminution non codée ») ;
   refuser (écarté : un avoir de janvier sur une facture de décembre après un changement de méthode est le cas
   courant, non une certitude d'erreur). Réversible : oui.
@@ -631,16 +694,27 @@ fournisseur de l'Epic 85). `scripts/gate-ci.sh` et l'E2E complet : fin d'epic. N
   charge non codée.
 - **C-4-9** — **Avis informatif unique** `VatMethodNotice.svelte` sur les formulaires (AC-22) : sans lui, l'absence de
   ligne de TVA paraît une erreur. Aucun mot TDFN sur le document remis au client.
-- **C-4-10** — **Dérogation à la règle de splitting** écrite (une règle, un paramètre, quatre écritures) ; découpage
-  86-4a/86-4b proposé sans être appliqué (signal déclaré à la validation P1).
+- **C-4-10** — **Dérogation à la règle de splitting**, motif **C-0-15** du registre (borne de dix stories) ; deux
+  contreparties : développement en deux temps ordonnés (serveur, puis écran, E2E et manuel), chacun avec son commit
+  et sa revue ; découpage rétabli si un défaut recyclé apparaît (section « Dérogation »).
 - **C-4-11** — **Solde dont la nature est un compte de charge, en TDFN** : la ligne de nature s'écrit sans code, le solde
-  n'est pas refusé, `VAT_DOCUMENT_NOT_CODED` raison `expense_nature_account`. Motif : le rang 8 (`vat_lines.rs:598`)
-  refuse un code de vente au débit d'une charge, et 85-5 C-5-1 ne code pas cette ligne pour la même raison ; refuser
+  n'est pas refusé, `VAT_DOCUMENT_NOT_CODED` raison `expense_nature_account`. Motif : le rang 8 (`vat_lines.rs:595`)
+  refuse un code de vente au débit d'une charge, et 85-5 C-5-1 ne code pas cette ligne pour la même raison (85-5 porte
+  la diminution par une ligne de TVA à base déclarée et écarte « coder la ligne de nature seulement quand c'est un
+  compte de produit » ; en TDFN il n'y a aucune ligne de TVA qui puisse porter une base déclarée, si bien que coder la
+  ligne de nature sur un compte de produit est la seule forme qui compte la diminution — les deux formes, selon le
+  plan comptable, sont ici un choix forcé, écrit) ; refuser
   le solde bloquerait un geste courant pour un choix de plan comptable (signaler, jamais bloquer). Coût : la diminution
   n'est pas comptée au décompte (recodage). Réversible : oui.
 - **C-4-12** — **Rang « article » de la proposition traduit par l'équivalence** : écrit par 86-4 (AC-9) puisque ni 85-4a ni
   86-3 ne le fait ; zone partagée avec l'Epic 85 (à signaler à son fichier d'epic : même règle pour toutes les
   méthodes, conception § 1.3).
+- **C-4-13** — **Forme de la vente exposée à l'écran** : la réponse de la fiche d'une facture validée gagne
+  `saleForm` (`"net_rate"` | `"separate_vat"`, lu sur l'écriture de la vente, AC-13) et `saleHasActivityCode`
+  (booléen), pour que le dialogue de solde dise « sans correction de TVA » sans relire l'écriture côté écran (AC-22
+  (c)) ; mêmes valeurs que `details.saleForm` de `sale_method_differs`. Alternative : déduire la forme de l'écran
+  depuis la méthode de la date de la facture (fausse pour une facture validée avant 86-4). Réversible : oui (champs de
+  sortie, absents d'un brouillon).
 
 ### Questions produit
 
@@ -700,3 +774,34 @@ fournisseur de l'Epic 85). `scripts/gate-ci.sh` et l'E2E complet : fin d'epic. N
     l'avertissement pour TDFN et reçu. Signal de splitting déclaré (Dérogation). Propagation : grep des valeurs
     `VAT_DOCUMENT_METHOD_DIFFERS`, `CREDIT_NOTE_SALE_VAT_ACCOUNT_NOT_FOUND`, `footer`, « traduit », « équivalence » dans la
     fiche, résidus traités.
+- 2026-12-10 — **Validation P2 (ciblée sur la P1)** — passe ciblée (remédiation de la P1) : 0 CRITICAL, 1 HIGH,
+  3 MEDIUM, 5 LOW (avant remédiation). Statut laissé `drafted` (findings au-dessus de LOW). **Trois MEDIUM recyclés**
+  (nés des remédiations H1 et M4 de la P1) : contrepartie (2) de C-0-15 déclarée — le découpage 86-4a/86-4b redevient
+  la règle, décision à l'orchestrateur (section « Dérogation », coupe prête). Remédié :
+  - **H1** (AC-12, tests 15-16, mutation 16 ; fiche d'origine, remédiation H2 de la P1 incomplète) : le recoupement du
+    miroir de 85-5 AC-3 (bases au débit par compte = lignes HT de la facture, sinon `409 SALE_VAT_NOT_FOUND`) refusait
+    tout avoir d'une vente au taux net, dont les bases sont TVA comprise ; recoupement au taux net : Σ des bases =
+    créance − arrondi, débit = crédit.
+  - **M1** (AC-13, C-4-6, test 17 (a'), mutation 17 ; recyclé de H1) : la forme lue au seul code d'activité classait
+    « à TVA séparée » une facture TDFN d'exportations seules (`EXPORT`, `TOUTES` les méthodes, `vat_codes.rs:497-504`),
+    d'où un avertissement et une diminution 220 non comptée ; forme lue sur l'écriture (codée, sans ligne `tax`).
+  - **M2** (AC-13 (c), AC-15, AC-22 (c), Préservé, test 17 (c), test 18, mutation 18 ; recyclé de H1) : « s'écrit comme
+    l'Epic 85 » était inécrivable pour une vente au taux net contre-passée hors du taux net (codes d'activité refusés
+    au rang 4, repli de 85-5 AC-4 qui recalcule une TVA jamais créditée) et contredisait le test 17 (b) ; 86-4 écrit ce
+    cas : miroir des bases sans code, aucune TVA ; solde sans correction de TVA, `write_off_vat` = `[]`.
+  - **M3** (AC-19, inventaire ; recyclé de M4) : liste des fonctions sans `create_with_policy`,
+    `create_opening_in_tx`, `create_opening_entry`, ni les `reverse*` (contre-passations, classe « copie ») ; sites
+    omis (`routes/journal_entries.rs:1268`, `opening_balances.rs:506`, `opening_complement.rs:744`,
+    `journal_entry_conversions.rs:618`) ; `kesh-seed` déclaré hors inventaire alors que la garde parcourt
+    `crates/*/src` ; `invoices.rs:1647` et `settlement_cancellation.rs` classés sans aucun appel. Relevé refait à la tête
+    `e3ee34795` (`grep -rnE "journal_entries::(create|reverse)\w*\("`), tableau avec la fonction de chaque site.
+  - LOW : signature de 85-1 (`expected`, `rounding_amount` ; `expected` déjà calculé par l'appelant, 85-1 AC-4 — la
+    reprise demandée à 85-1 par la P1 est sans objet) ; rang 8 à `vat_lines.rs:595` (et non `:598`) ; C-4-11 répond à
+    l'alternative que 85-5 C-5-1 écarte (choix forcé en TDFN, sans ligne de TVA porteuse d'une base déclarée) ;
+    champ `saleForm`/`saleHasActivityCode` de la fiche de facture nommé (C-4-13, AC-22, AC-23, notes de version) ;
+    `details.saleMethod` (indéfini pour une vente d'avant 86-4) remplacé par `saleForm`.
+  - Reprises croisées appliquées : C-0-15 (motif et deux contreparties de la dérogation, C-4-10) ; 86-3 P1 (AC-11,
+    T0, Dépendances : `lire_taux_nets_in_tx` puis `avertissements_taux_net_des_lignes`, appelées par
+    `controler_tva_in_tx`, non rappelées par 86-4). Propagation : grep des valeurs `attendu`, `saleMethod`, `:598`,
+    « comme l'Epic 85 l'écrit », « lue sur ses lignes », `journal_entries::create" crates` dans la fiche ; seules
+    restent les occurrences de l'entrée P1 du Change Log (relevé daté, non réécrit).
