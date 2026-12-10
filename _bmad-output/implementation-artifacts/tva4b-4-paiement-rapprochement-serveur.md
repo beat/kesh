@@ -1,6 +1,6 @@
 # Story tva4b-4 : Le paiement du décompte de TVA proposé au rapprochement bancaire, côté serveur
 
-Status: ready-for-dev
+Status: drafted
 
 *Epic TVA-4b (clés provisoires `tva4b-…`, numéro d'epic à attribuer ; issue #397). Fiche écrite le 2026-12-10 en mode
 non interactif, en même temps que les fiches tva4b-1, tva4b-3 et tva4b-6, qui peuvent encore bouger : elle s'appuie
@@ -117,10 +117,19 @@ orphelin** que l'AC-16 ferme :
 
 `PayableVatLiability` porte la cible, `rf_reference: Option<String>` (normalisée, telle que tva4b-3 la stocke ; **facultative** : un remboursement n'en porte pas, tva4b-3 Q-3-3),
 `amount_due: Decimal` (signé : dû positif, remboursement négatif), et les faits d'affichage d'un décompte (`year`,
-`period`, `kind`, `revision`, `period_start`, `period_end`, `status`) sous une variante d'affichage propre à la cible
-(`PayableFacts::Return { … }` ; l'Epic 87 ajoute la sienne). La cible porte aussi ses noms d'audit
+`period`, `periodicity` — `VatPeriodicity`, lue par `VatReturnRecord::periodicity()`, une valeur inconnue étant un
+`DbError::Invariant` —, `kind`, `revision`, `period_start`, `period_end`, `status`) sous une variante d'affichage propre
+à la cible (`PayableFacts::Return { … }` ; l'Epic 87 ajoute la sienne). `PayableVatLiability::cle_de_tri(&self) ->
+(NaiveDate, i32, i64)` rend la **clé de départage** de la note (AC-4 (5)), par `match` exhaustif sur `PayableFacts` :
+pour un décompte `(period_end, revision, vat_return_id)` ; l'Epic 87 y ajoute le bras de l'acompte (`due_date`, `0`,
+son identifiant ; 87-5a AC-12) sans toucher la note. La cible porte aussi ses noms d'audit
 (`entity_type()` → `"vat_return"`, `paid_action()` → `"vat_return.paid"`, `payment_cancelled_action()` →
-`"vat_return.payment_cancelled"`), par `match` exhaustif.
+`"vat_return.payment_cancelled"`), par `match` exhaustif, et les **deux constructeurs de ses traces**,
+`paid_audit_entry(self, user_id, api_key_id, details) -> NewAuditLogEntry` et `payment_cancelled_audit_entry(…)`, qui
+appellent `NewAuditLogEntry::for_actor(user_id, api_key_id, self.paid_action() | self.payment_cancelled_action(),
+self.entity_type(), <id de la cible>, Some(details))` : **seul** site de construction de ces traces (l'acceptation,
+AC-11, et l'annulation, AC-14, les appellent et n'appellent pas `for_actor` elles-mêmes), placé dans le fichier même où
+les codes sont écrits en littéraux — condition de la garde des libellés (AC-19, C-4-16).
 
 **AC-2 — Le contrat JSON générique.** Côté API, la cible s'écrit `{ "kind": "vat_return", "id": <i64> }` — en entrée
 (acceptation) comme en sortie (proposition, acceptation, vue d'annulation). L'Epic 87 n'ajoute qu'une valeur de
@@ -158,8 +167,9 @@ reference_matched: bool }` :
 4. **Total** = `0.60 × referenceScore + 0.40 × amountScore` ; `contactScore` vaut toujours 0 (l'AFC n'est pas un
    contact ; C-4-2). Une cible de total nul n'est pas proposée. Résultat : référence et montant 1,00 ; référence
    seule (montant différent, Q-0-3) 0,60 ; montant seul 0,40.
-5. **Tri** : total décroissant, puis `period_end` croissant, `revision` croissante, identifiant croissant (ordre
-   total, déterministe ; C-4-6).
+5. **Tri** : total décroissant, puis `PayableVatLiability::cle_de_tri()` croissante (AC-1) — pour un décompte
+   `period_end` croissant, `revision` croissante, identifiant croissant (ordre total, déterministe ; C-4-6). La note ne
+   lit aucun champ de `PayableFacts` pour trier : seulement la clé.
 
 **AC-5 — La candidate `vat_liability`.** `CandidateType` (`routes/reconciliation.rs:211`) gagne `VatLiability`,
 sérialisé `"vat_liability"`. Chaque proposition de l'AC-4 devient une `ReconciliationCandidate` de ce type, dont les
@@ -173,11 +183,14 @@ pour les autres types, `skip_serializing_if`) :
   "amountDue": "1234.55",
   "amountGap": "-0.55",          // null si le montant égale
   "referenceMatched": true,
-  "vatReturn": { "year": 2026, "period": 3, "kind": "initial", "revision": 1,
+  "vatReturn": { "year": 2026, "period": 3, "periodicity": "quarterly", "kind": "initial", "revision": 1,
                  "status": "filed", "periodStart": "2026-07-01", "periodEnd": "2026-09-30" } }
 ```
 
-Montants en chaînes au centime, `normalize`, comme `invoiceAmount`. Les candidates `vat_liability` s'ajoutent à
+Montants en chaînes au centime, `normalize`, comme `invoiceAmount`. `periodicity` est `VatPeriodicity::as_str()`
+(`monthly`, `quarterly`, `half_yearly`, `yearly` — la forme de `settledVatReturn` de tva4b-2) : sans elle, l'écran
+(tva4b-6 AC-14) ne libelle la période que par le repli « année / n » ; elle figure aussi dans les deux autres objets
+`vatReturn` de la story (vue et réponse d'annulation, AC-15). Les candidates `vat_liability` s'ajoutent à
 celles du sens de la transaction (factures fournisseur pour un débit, factures client pour un crédit) ; une
 transaction non CHF, de montant nul, ou d'un compte de prestataire n'en reçoit aucune (gardes existantes de
 `get_proposals`, inchangées).
@@ -215,8 +228,12 @@ point de sauvegarde de la proposition, sous le verrou nommé du compte (`with_ac
    défaut de comptabilisation, `reconciliation.rs:303`) — pour un décompte : sentinelle `companies`, `vat_years` de
    l'année, **exercice couvrant la date du paiement** (rang 3), puis versions de la période (rang 4), par une
    fonction neuve de `vat_returns.rs`, `lock_for_payment_in_tx(tx, company_id, id, payment_date)`, qui réemploie
-   `sentinelle_et_localisation` et `verrouiller_rangs_2_a_4(…, exercices: Some((payment_date, payment_date)))` ;
-   **toutes ses lectures sont verrouillantes** (le lot a déjà ouvert sa vue : une lecture ordinaire de
+   `sentinelle_et_localisation` et `verrouiller_rangs_2_a_4(…, exercices: Some((payment_date, payment_date)))` ; le
+   rang 3 de `verrouiller_rangs_2_a_4` est **extrait** dans une fonction `pub(crate) async fn
+   verrouiller_exercices_du_paiement(tx, company_id, du: NaiveDate, au: NaiveDate) -> Result<(), DbError>` (la requête
+   `fiscal_years … FOR UPDATE` actuelle, déplacée sans changement ; `verrouiller_rangs_2_a_4` l'appelle quand
+   `exercices` est posé, comportement du dépôt inchangé) — interface de l'Epic 87, qui la réemploie pour l'acompte sans
+   le rang 4 de l'année (87-5a AC-12, C-4-17) ; **toutes ses lectures sont verrouillantes** (le lot a déjà ouvert sa vue : une lecture ordinaire de
    `vat_returns` y lirait un état périmé). Puis l'éligibilité, sur la ligne verrouillée, dans cet ordre :
    - introuvable ou d'une autre société (indiscernables) → `VAT_RETURN_NOT_FOUND` (`details: null`) ;
    - `draft` → `VAT_RETURN_NOT_FILED` ;
@@ -268,7 +285,7 @@ Un second paiement (complément) passe par le rapprochement ordinaire — manuel
 décompte, sans proposition ni `payment_entry_id` (Q-0-3).
 
 **AC-11 — Audit de l'acceptation.** Dans la transaction, sous l'acteur de la requête (clé d'API comprise) :
-- `vat_return.paid`, `entity_type = "vat_return"`, `entity_id` = le décompte, `details` : `{ bankTransactionId,
+- `vat_return.paid` (construite par `target.paid_audit_entry(…)`, AC-1), `entity_type = "vat_return"`, `entity_id` = le décompte, `details` : `{ bankTransactionId,
   bankAccountId, paymentEntryId, direction: "payment" | "refund", transactionAmount, amountDue, amountGap,
   rfReference, referenceMatched, score }` ;
 - `reconciliation.accepted`, `entity_type = "bank_transaction"`, `details` : `{ type: "vat_liability",
@@ -307,7 +324,8 @@ la contre-passation par `journal_entries::reverse_in_tx(…, acteur, Cancellatio
 pour `Entry` —, puis `clear_payment_in_tx` (6 ter, avant la revérification du compte clos 6 bis, qui reste la
 dernière acquisition de verrou ; aucun verrou neuf : la ligne est déjà tenue), puis l'audit, à l'étape (7), **après**
 la revérification (6 bis) — la règle `EnDernier` exige aussi que le premier appel d'audit du corps la suive :
-- `vat_return.payment_cancelled` (`entity_type = "vat_return"`) : `{ bankTransactionId, paymentEntryId,
+- `vat_return.payment_cancelled` (`entity_type = "vat_return"`, construite par `target.payment_cancelled_audit_entry(…)`,
+  AC-1) : `{ bankTransactionId, paymentEntryId,
   reversalJournalEntryId }` ;
 - `reconciliation.cancelled` : `kind: "vat_liability"` et une clé additive `vatLiabilityTarget: { kind, id }`
   (`null` pour les autres genres) — les autres clés inchangées.
@@ -333,8 +351,8 @@ Tout refus existant (exercice clos, verrou de période, compte gelé, décompte 
 rollback de l'appelant le garantit ; test T-27).
 
 **AC-15 — Les réponses.** `GET /api/v1/reconciliation/transactions/{id}` et la réponse de `POST …/cancel` portent
-`kind: "vat_liability"` et un champ additif `vatLiability: { target: { kind, id }, direction, vatReturn: { year, period, kind,
-revision } }` (`null` hors de ce genre). Le décompte relu après acceptation ou annulation (`GET
+`kind: "vat_liability"` et un champ additif `vatLiability: { target: { kind, id }, direction, vatReturn: { year, period,
+periodicity, kind, revision } }` (`null` hors de ce genre ; `periodicity` comme à l'AC-5). Le décompte relu après acceptation ou annulation (`GET
 /api/v1/vat-returns/{id}`) expose `paymentEntryId` (Dépendances, D-1.4 : ajouté ici si tva4b-1 ou tva4b-3 ne l'a pas
 fait — un seul site).
 
@@ -374,6 +392,19 @@ refusé en `403` sur l'acceptation (test de non-régression, une ligne). L'audit
 - `audit-log-action-vat-return-paid`, `audit-log-action-vat-return-payment-cancelled` (dérivées par
   `audit_labels::message_key`), et les deux codes ajoutés à `ACTIONS` de `crates/kesh-api/src/audit_labels.rs`
   (après `vat_return.filed` / `vat_return.reopened`, liste triée) ;
+- **la ligne de `SITES_INDIRECTS`** (`crates/kesh-api/tests/audit_label_registry.rs:97`) : l'appel
+  `NewAuditLogEntry::for_actor(…, self.paid_action() | self.payment_cancelled_action(), self.entity_type(), …)` des deux
+  constructeurs de l'AC-1 n'a ni action ni type d'entité littéraux, donc `vat_liabilities.rs` devient un site non
+  résolu : sans ligne, `tout_site_dont_l_action_n_est_pas_litterale_est_inventorie` rougit. Ligne ajoutée :
+  fichier `crates/kesh-db/src/repositories/vat_liabilities.rs`, motif « les constructeurs de trace de la cible relaient
+  paid_action() / payment_cancelled_action(), match exhaustif sur VatLiabilityTarget (tva4b-4) ; l'Epic 87 y ajoute
+  ses deux codes », codes `&["vat_return.paid", "vat_return.payment_cancelled"]`. Le contrôle
+  `les_codes_de_l_inventaire_sont_verifies_dans_le_fichier_de_leur_site` exige que ces deux littéraux figurent **dans
+  ce fichier** (sens 1) — d'où les constructeurs placés dans `vat_liabilities.rs`, à côté des `match` qui écrivent les
+  codes, et non dans `reconciliation_vat.rs` ou `reconciliation_cancel.rs` (C-4-16) — et qu'aucun autre littéral de
+  forme `entité.acte` ne s'y trouve sans être déclaré ou dans `ACTIONS` (sens 2 : les SQL, à espaces, n'en sont pas ;
+  un message d'invariant de forme `table.colonne` sans espace s'écrirait autrement, jamais par une entrée de
+  `PAS_DES_CODES`). L'Epic 87 complète cette ligne (87-5a AC-11) sans en créer une autre ;
 - le libellé de l'écriture, dans la **langue comptable** de la société (patron `opening_entry_description`,
   `routes/bank_accounts.rs:1194`, marques BiDi retirées) : `reconciliation-vat-payment-entry-description = Paiement
   TVA { $start } – { $end }` et `reconciliation-vat-refund-entry-description = Remboursement TVA { $start } –
@@ -390,10 +421,19 @@ l'entrée `{ type: "vat_liability", bankTransactionId, target: { kind, id } }`, 
 l'écart signalé (AC-9), `vatLiability` d'`accepted[]`, l'annulation (`kind: "vat_liability"`, `vatLiability` des
 réponses, `vatLiabilityTarget` de la trace), la mention « *depuis la release de l'Epic TVA-4b* », et une phrase de
 générique : la cible porte un `kind` qui s'étendra (acomptes). Le tableau des droits (ligne 247) n'a pas de route
-neuve à ajouter. Le § « Annuler un rapprochement bancaire » cite le genre neuf.
+neuve à ajouter. Le § « Annuler un rapprochement bancaire » cite le genre neuf. **Table du § 10 « Gestion des
+erreurs »** : les trois codes neufs y sont inscrits en `200` (`failed[]`) — `VAT_PAYMENT_NOT_CONFIRMED`,
+`VAT_RETURN_NOTHING_DUE`, `VAT_LIABILITY_NO_LONGER_MATCHES` (route `POST /reconciliation/accept`, proposition
+`vat_liability`, `details`, « *depuis la release de l'Epic TVA-4b* ») ; les lignes des codes de l'epic que
+l'acceptation réemploie dans `failed[]` (`VAT_RETURN_NOT_FOUND`, `VAT_RETURN_NOT_FILED`, `VAT_RETURN_PAID`,
+`VAT_SETTLEMENT_ACCOUNT_MISSING`) nomment aussi `POST /reconciliation/accept`, élément de `failed[]` — ligne complétée
+si son propriétaire (Epic 84, tva4b-1, tva4b-3) l'a écrite, créée sinon (un seul site par code) ; tva4b-7 reste le
+filet (C-7-10).
 
 **AC-21 — Manuel et captures.** Aucun contrôle visible : **ni capture, ni manuel utilisateur** dans cette story ;
-le chapitre du manuel FR (« Payer le décompte ») et les captures sont de tva4b-6 (D-6.2). Le manuel d'administration
+la sous-section du manuel FR « Payer le décompte » (`sec:decompte-tva-payer`) est de **tva4b-5** (D-5.1) ; le
+paragraphe du rapprochement « Le paiement d'un décompte de TVA » (`sec:matching-tva`, qui y renvoie) et les captures du
+rapprochement sont de tva4b-6 (AC-16, D-6.2). Le manuel d'administration
 n'est pas touché (aucun réglage, aucune variable).
 
 **AC-22 — Aucune migration, aucun changement de contrat existant.** Champs et valeurs **ajoutés** seulement
@@ -413,9 +453,11 @@ aux notes de version.
 - [ ] **T2 — kesh-db, la cible** (AC-1, AC-3, AC-8 rang 3-4, AC-13) :
   - [ ] `vat_returns::lock_for_payment_in_tx` (réemploi des deux aides privées ; doc de l'ordre des verrous) ;
     inscrire `vat_liabilities::mark_paid_in_tx` et `clear_payment_in_tx` à l'inventaire clos C-1-18 du doc-comment
-    de `vat_returns.rs` ;
+    de `vat_returns.rs` ; extraire le rang 3 de `verrouiller_rangs_2_a_4` en `verrouiller_exercices_du_paiement`
+    (AC-8.3 ; dépôt inchangé, ses tests en sont la preuve) ;
   - [ ] module `vat_liabilities.rs` (`VatLiabilityTarget`, `VatLiabilityKind` et sa constante `ALL`,
-    `PayableVatLiability`, `PayableFacts`, `VatLiabilityRefusal`, cinq fonctions, noms d'audit), déclaré dans
+    `PayableVatLiability` et sa `cle_de_tri()`, `PayableFacts` (avec `periodicity`), `VatLiabilityRefusal`, cinq
+    fonctions, noms d'audit et les deux constructeurs de trace), déclaré dans
     `repositories/mod.rs` ; `VAT_RETURN_BY_PAYMENT_ENTRY_SQL` publique (AC-13).
 - [ ] **T3 — kesh-reconciliation, la note** (AC-4) : module `vat_liability.rs`, référence cherchée par
   `CreditorReference::trouver_dans` (tva4b-3, déjà fusionnée à l'étape 0 ; `matching.rs` n'est pas touché),
@@ -437,8 +479,8 @@ aux notes de version.
 - [ ] **T7 — kesh-api, les réponses** (AC-15) : `vatLiability` des deux réponses ; `paymentEntryId` du décompte si
   absent.
 - [ ] **T8 — Inventaires** (AC-16) : test de lecture des sources.
-- [ ] **T9 — i18n, audit, docs** (AC-19, AC-20) : quatre locales, `ACTIONS`, `sitesTotal` recompté,
-  `docs/api-external.md`.
+- [ ] **T9 — i18n, audit, docs** (AC-19, AC-20) : quatre locales, `ACTIONS`, ligne `vat_liabilities.rs` de
+  `SITES_INDIRECTS`, `sitesTotal` recompté, `docs/api-external.md` (section et table du § 10).
 - [ ] **T10 — Mutations** (section « Mutations prescrites ») : chacune jouée, rougeur relevée au Change Log, code
   rétabli.
 - [ ] **T11 — Gates** (au dernier commit de code, `CLAUDE.md` § *Test Locally First*) : `cargo fmt`, `clippy -D
@@ -466,8 +508,8 @@ aux notes de version.
 - **T-6** préfixe commun seulement (`RF185390075470` contre `RF18539007547034`) → référence 0 (jamais de demi-score) ;
   référence stockée **absente** (remboursement sans RF) → référence 0 quel que soit le texte, total au plus 0,40
   (C-4-14).
-- **T-7** tri : deux cibles au seul montant → `period_end` croissant, puis `revision`, puis `id` ; une cible à 0,60 et
-  une à 0,40 → celle à 0,60 d'abord.
+- **T-7** tri : deux cibles au seul montant → `period_end` croissant, puis `revision`, puis `id` (par `cle_de_tri()`,
+  dont un test unitaire asserte la valeur pour un décompte) ; une cible à 0,60 et une à 0,40 → celle à 0,60 d'abord.
 - **T-8** `contactScore` toujours 0 ; total jamais > 1.
 
 **Dépôt, `crates/kesh-db/tests/vat_liabilities_repository.rs` (`#[sqlx::test]` sur le squash)**
@@ -481,6 +523,8 @@ aux notes de version.
   `find_by_payment_entry` (deux lectures) ; tout scopé par société.
 - **T-12** `lock_for_payment_in_tx` : prend l'exercice de la date (une transaction concurrente qui tient cet exercice
   `FOR UPDATE` fait attendre le geste — patron `attendre_une_requete_en_cours`) ; `NotFound` pour une autre société.
+  `verrouiller_exercices_du_paiement` appelée seule (sans rang 4) prend le même exercice : même entrelacement ;
+  les tests du dépôt existants (`vat_returns`) restent verts sans retouche.
 - **T-31** ordre des verrous de l'**annulation** (mutation M7) : une transaction qui tient l'exercice de l'écriture de
   paiement puis demande la ligne `vat_returns` (un geste de décompte, dans l'ordre du dépôt) et l'annulation du
   rapprochement du même paiement s'entrelacent (`attendre_une_requete_en_cours`) : l'une attend l'autre, **aucun
@@ -514,7 +558,8 @@ aux notes de version.
 par `PUT …/payment` de tva4b-3 — ou, à défaut au moment du développement, par un appui de test documenté)
 
 - **T-13** proposition : un débit au montant et à la référence d'un décompte payable reçoit `candidates[0]` de type
-  `vat_liability` avec l'objet de l'AC-5 (`direction: "payment"`) ; un crédit de remboursement aussi
+  `vat_liability` avec l'objet de l'AC-5 (`direction: "payment"`, `vatReturn.periodicity: "quarterly"` pour un
+  décompte trimestriel) ; un crédit de remboursement aussi
   (`direction: "refund"`), **y compris un décompte sans référence RF** (`rfReference: null`, `referenceMatched:
   false`, score 0,40) ; un brouillon et un décompte payé ne sont jamais proposés.
 - **T-14** acceptation d'un paiement : `accepted[0].journalEntryId`, l'écriture (date de valeur, deux lignes : banque
@@ -541,7 +586,8 @@ par `PUT …/payment` de tva4b-3 — ou, à défaut au moment du développement,
   ni refusée `VAT_PERIOD_FILED`, ni comptée.
 - **T-22** annulation : `POST …/cancel` → `kind: "vat_liability"`, `reversalJournalEntryId`, `payment_entry_id` NULL,
   `version + 1`, traces `vat_return.payment_cancelled` et `reconciliation.cancelled` (`vatLiabilityTarget`) ; la vue
-  `GET …/transactions/{id}` avant annulation porte `vatLiability` ; `GET /api/v1/vat-returns/{id}` porte
+  `GET …/transactions/{id}` avant annulation et la réponse d'annulation portent `vatLiability` (avec
+  `vatReturn.periodicity`) ; `GET /api/v1/vat-returns/{id}` porte
   `paymentEntryId` avant l'annulation, `null` après (D-1.4) ; aucune ligne ajoutée à
   `vat_return_settlement_cancellations` (C-0-11).
 - **T-23** après annulation, la transaction revient en proposition avec le décompte ; nouvelle acceptation possible.
@@ -562,7 +608,9 @@ par `PUT …/payment` de tva4b-3 — ou, à défaut au moment du développement,
 
 **i18n**
 
-- **T-30** `audit_label_registry` (existant) vert avec les deux actions neuves ; `i18n-keys.test.ts` recompté.
+- **T-30** `audit_label_registry` (existant) vert avec les deux actions neuves et la ligne `vat_liabilities.rs` de
+  `SITES_INDIRECTS` (ses deux tests d'inventaire : site déclaré, codes lus dans le fichier) ; `i18n-keys.test.ts`
+  recompté.
 
 ## Mutations prescrites (règles critiques ; chacune doit faire rougir au moins un test, relevé au Change Log)
 
@@ -583,6 +631,7 @@ par `PUT …/payment` de tva4b-3 — ou, à défaut au moment du développement,
 | M13 | ôter l'index `idx_vat_returns_payment_entry` du schéma de test ; **ou** faire lire la précision de `cancel_in_tx` sans ` FOR UPDATE` | T-32 (a) pour l'index, T-32 (b) pour le verrou |
 | M14 | retirer `clear_payment_in_tx(` de `GESTES_VERROUILLANTS_CODE` et le placer après la revérification (6 bis) | `the_last_acquisition_rule_sees_each_locking_token` |
 | M15 | exiger `rf_reference` non NULL dans `find_payable` ou à l'étape 3 de l'AC-8 | T-9, T-13, T-15 |
+| M16 | retirer la ligne `vat_liabilities.rs` de `SITES_INDIRECTS` ; **ou** construire la trace `vat_return.paid` par `for_actor` dans `reconciliation_vat.rs` | `tout_site_dont_l_action_n_est_pas_litterale_est_inventorie` (T-30) ; pour la seconde forme, `les_codes_de_l_inventaire_sont_verifies_dans_le_fichier_de_leur_site` si la ligne nomme ce fichier |
 
 ## Dev Notes
 
@@ -715,8 +764,9 @@ correctif** — la couture est propre (4a : lecture seule, aucune écriture, auc
 - D-3.3 `PUT …/payment` refuse un décompte payé (`409 VAT_RETURN_PAID`, Q-0-2) et incrémente `version`.
 - D-3.4 `kesh_core::types::CreditorReference::trouver_dans` (tva4b-3, AC-3) est publique et rend les références valides
   trouvées dans un texte, sous forme normalisée (`as_str()`) ; la note de cette story (AC-4.2) l'appelle sur quatre
-  champs de la transaction et ne recopie aucune règle de recherche. **tva4b-3 écrit que sa règle est « seule » et que
-  tva4b-4 ne l'emploie pas** (AC-3 et sa liste de dépendances) : écart signalé à la validation P1, à reprendre là-bas.
+  champs de la transaction et ne recopie aucune règle de recherche. *(Annoté à la validation P4 : l'écart signalé à la
+  P1 — tva4b-3 disait sa règle « seule » et non employée par tva4b-4 — est repris là-bas : son AC-3 et sa liste de
+  dépendances nomment désormais l'emploi par tva4b-4.)*
 - D-3.5 `rf_reference` est **facultative** (tva4b-3, Q-3-3 et C-3-11 : un remboursement n'en a pas) ; `amount_due` est
   la seule donnée dont la confirmation fait un décompte payable (C-4-14).
 
@@ -727,9 +777,15 @@ correctif** — la couture est propre (4a : lecture seule, aucune écriture, auc
   `VAT_RETURN_NOT_FOUND`, `VAT_RETURN_NOT_FILED`, `VAT_RETURN_PAID`, `VAT_SETTLEMENT_ACCOUNT_MISSING`) dans
   `failed-proposal-label.ts` et son test (décompte des codes recompté), et la confirmation d'annulation du genre
   `vat_liability`.
-- D-6.2 Écrit le chapitre du manuel FR et prend les captures.
+- D-6.2 Écrit le paragraphe du rapprochement du manuel FR (`sec:matching-tva`, tva4b-6 AC-16, qui renvoie à
+  `sec:decompte-tva-payer` de tva4b-5) et prend les captures du rapprochement. Lit `vatLiability.vatReturn.periodicity`
+  (AC-5, AC-15) pour le libellé de période (tva4b-6 AC-14). *(Annoté à la validation P4 : ce point disait « le
+  chapitre du manuel FR ».)*
 
-**tva4b-5** (écran du décompte) : lit `paymentEntryId` pour l'état « payé » ; aucune attente de tva4b-4 au-delà.
+**tva4b-5 — L'écran du décompte**
+- D-5.1 Lit `paymentEntryId` pour l'état « payé » ; écrit la sous-section du manuel FR « Payer le décompte »
+  (`sec:decompte-tva-payer`, tva4b-5 AC « manuel ») — aucune attente de tva4b-4 au-delà. *(Annoté à la validation
+  P4 : AC-21 et D-6.2 attribuaient ce chapitre à tva4b-6.)*
 
 **Epic 84** (fait foi) : tables et statuts (84-1), ordre des verrous et inventaire C-1-18 (`vat_returns.rs`), gel
 (84-2 : `VAT_PERIOD_FILED` ne vise que les lignes codées — à recontrôler au code, T-21), `404 VAT_RETURN_NOT_FOUND`
@@ -746,7 +802,10 @@ paie de même ; C-4-11).
 cinq fonctions de l'AC-1 (table `vat_instalments`, colonnes `rf_reference`, `amount`, `payment_entry_id`) ; son
 inventaire d'écrivains s'ajoute à l'AC-16 (a). Aucune route, aucun type d'acceptation, aucun genre d'annulation neuf :
 `VatLiability { target }` couvre l'acompte. Son verrou suit l'ordre que l'Epic 87 fixera pour `vat_instalments`
-(`lock_payable_in_tx` le porte).
+(`lock_payable_in_tx` le porte). **Interfaces posées ici pour 87-5a** (AC-11, AC-12 de sa fiche) : le bras de
+l'acompte de `PayableVatLiability::cle_de_tri()` (AC-1, AC-4 (5)) ; `vat_returns::verrouiller_exercices_du_paiement`,
+extraite de `verrouiller_rangs_2_a_4` (AC-8.3), pour le rang 3 sans le rang 4 de l'année ; ses deux codes d'audit
+ajoutés à la ligne `vat_liabilities.rs` de `SITES_INDIRECTS` (AC-19) et aux deux constructeurs de trace (AC-1).
 
 **Epic 88** (gels) : l'écriture passe par `create_in_tx`, sa contre-passation par `reverse_in_tx` — les deux
 appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne les contourne.
@@ -762,6 +821,7 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
   `crates/kesh-api/src/routes/{mod.rs, reconciliation.rs}`, `crates/kesh-api/src/audit_labels.rs`,
   `crates/kesh-api/tests/bank_account_closed_inventory.rs` (raison d'une entrée ; `GESTES_VERROUILLANTS_CODE`, 7 → 9 ;
   liste locale `appels` du test `the_last_acquisition_rule_sees_each_locking_token`),
+  `crates/kesh-api/tests/audit_label_registry.rs` (une ligne de `SITES_INDIRECTS`, AC-19),
   `crates/kesh-i18n/locales/*/messages.ftl`, `frontend/src/lib/shared/i18n-keys.test.ts` (compteur, si concerné),
   `docs/api-external.md`.
 - Aucun fichier de migration, aucun PDF, pas de `CHANGELOG.md` (notes ci-dessous).
@@ -827,6 +887,7 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
   facture candidate (changement de contrat). Réversible.
 - **C-4-6** — **Départage** : à score égal, `period_end` croissant, `revision`, identifiant — le décompte le plus
   ancien d'abord (patron de l'ordre d'imputation, art. 87 CO, sans en reprendre le fondement). Sans effet légal.
+  Porté par `PayableVatLiability::cle_de_tri()` depuis la validation P4 (C-4-17).
 - **C-4-7** — **Libellé dans la langue comptable**, lue une fois par requête et seulement si le lot contient une
   proposition `vat_liability` (patron C-e341-11). Alternative : libellé français en dur comme celui de la règle.
 - **C-4-8** — **Aides extraites de `accept_one_rule`** (compte de banque actif ; mappage des refus de
@@ -858,6 +919,22 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
   l'exhaustivité vérifiable par le compilateur pour les deux fonctions sans paramètre de cible (`find_payable`,
   `find_by_payment_entry`), que l'Epic 87 doit étendre. Alternative : un `match` sur la cible pour trois fonctions
   seulement (les deux autres s'écriraient en dur par table, et l'oubli d'un site serait muet). Réversible.
+- **C-4-16** — *(Validation P4.)* **Constructeurs de trace dans `vat_liabilities.rs`** (`paid_audit_entry`,
+  `payment_cancelled_audit_entry`), seul site d'audit indirect de la cible, inscrit à `SITES_INDIRECTS`. Contexte : la
+  garde `audit_label_registry.rs` exige qu'un site dont l'action n'est pas littérale soit inventorié **et** que les codes
+  déclarés figurent en littéraux dans le fichier du site (sens 1) ; un `for_actor(…, cible.paid_action(), …)` écrit dans
+  `reconciliation_vat.rs` et `reconciliation_cancel.rs` ne pourrait satisfaire ce contrôle (les littéraux vivent dans
+  `vat_liabilities.rs`). Alternatives : écrire les codes en littéraux aux deux sites d'appel (un `match` par site,
+  recopié, que l'Epic 87 devrait étendre deux fois) ; une ligne par site d'appel (sens 1 rouge). Sans effet sur le
+  comportement (mêmes traces) ; réversible.
+- **C-4-17** — *(Validation P4, reprise de 87-5a.)* **`verrouiller_exercices_du_paiement`** extraite de
+  `verrouiller_rangs_2_a_4` (rang 3 seul, `pub(crate)`) et **`PayableVatLiability::cle_de_tri()`** : interfaces dont
+  l'Epic 87 a besoin pour l'acompte (rang 3 sans le rang 4 de l'année ; départage par `due_date`), posées ici pour qu'il
+  n'ait qu'un bras à ajouter. Nom de la fonction repris de la fiche 87-5a (bien qu'elle serve aussi au dépôt, par
+  `verrouiller_rangs_2_a_4`). Sans effet sur le comportement ; réversible.
+- **C-4-18** — *(Validation P4, reprise de tva4b-6.)* **`periodicity` dans les trois objets `vatReturn`** (candidate,
+  vue, réponse d'annulation), valeur `VatPeriodicity::as_str()`, forme de `settledVatReturn` (tva4b-2) : le libellé de
+  période de l'écran ne se replie plus sur « année / n ». Champ additif ; réversible.
 
 ### Questions produit
 
@@ -978,3 +1055,46 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
   - **À reprendre ailleurs** (non édité, non rechecké à cette passe) : tva4b-3 (AC-3, dépendances, « tva4b-4 n'emploie
     pas `trouver_dans` ») ; fichier d'epic (tableau des fichiers communs : `matching.rs`, `bank_account_closed_inventory.rs`).
   - Statut : **`ready-for-dev`** (aucun finding au-dessus de LOW ; corrections LOW appliquées dans la même entrée).
+- 2026-12-10 — **Validation P4** — passe ciblée (P4), modèle A, sur la remédiation de la P3 (`9ff609152`) et les
+  reprises croisées qui visent cette fiche. Résultat avant remédiation : **0 CRITICAL, 0 HIGH, 3 MEDIUM, 3 LOW**. La
+  remédiation de la P3 est juste (AC-13 « avec ou sans ` FOR UPDATE` », D-1.1 index `(payment_entry_id, company_id)`
+  conforme à tva4b-1 C-1-16 ; `préférable` et `sans ni avec` ne subsistent qu'au Change Log) : **aucun finding ne naît
+  d'une remédiation** (pas de recyclage) ; les trois MEDIUM viennent de la fiche d'origine, révélés par les fiches
+  sœurs. Statut : **`drafted`** (repassé depuis `ready-for-dev` : trois MEDIUM, nouvelle passe requise). Remédié :
+  - **M1** — `vatReturn` des trois objets (candidate AC-5, vue et réponse d'annulation AC-15) sans `periodicity` :
+    l'écran de tva4b-6 (AC-14) se replie sur « année / n ». Ajoutée (`VatPeriodicity::as_str()`, forme de
+    `settledVatReturn` de tva4b-2), portée par `PayableFacts::Return` ; T-13, T-22 ; C-4-18.
+  - **M2** — l'audit `vat_return.paid` / `vat_return.payment_cancelled` passe par `cible.paid_action()` (AC-1) : site
+    d'action non littérale, absent de `SITES_INDIRECTS` (`audit_label_registry.rs:97`) — le test
+    `tout_site_dont_l_action_n_est_pas_litterale_est_inventorie` rougissait au développement ; et, appelé depuis
+    `reconciliation_vat.rs` et `reconciliation_cancel.rs`, aucune ligne n'aurait passé le sens 1 de
+    `les_codes_de_l_inventaire_sont_verifies_dans_le_fichier_de_leur_site` (les littéraux vivent dans
+    `vat_liabilities.rs`). Deux constructeurs de trace dans `vat_liabilities.rs` (AC-1), une ligne de `SITES_INDIRECTS`
+    (AC-19) que l'Epic 87 complète ; AC-11, AC-14, T9, T-30, M16, structure ; C-4-16.
+  - **M3** — interfaces attendues par 87-5a (AC-11, AC-12 de sa fiche) absentes : `PayableVatLiability::cle_de_tri()`
+    (le départage de la note lisait `period_end` et `revision` en dur) et `verrouiller_exercices_du_paiement`, extraite
+    de `verrouiller_rangs_2_a_4` (`vat_returns.rs:159`, rang 3 lu au code). AC-1, AC-4 (5), AC-8.3, T2, T-7, T-12,
+    dépendance « Epic 87 » ; C-4-6 annoté, C-4-17.
+  - **LOW** — AC-21 et D-6.2 attribuaient « Payer le décompte » à tva4b-6 : c'est `sec:decompte-tva-payer` de tva4b-5
+    (D-5.1 neuf ; tva4b-6 AC-16 écrit `sec:matching-tva`) ; AC-20 n'inscrivait pas ses codes à la table du § 10 de
+    `docs/api-external.md` (tva4b-7 C-7-10 en filet) : trois codes neufs en `200` (`failed[]`), lignes réemployées
+    complétées ; D-3.4 disait périmé l'emploi de `trouver_dans` par tva4b-4 côté tva4b-3, repris là-bas depuis
+    (tva4b-3 l. 93, 598) : annoté.
+  - Reprises croisées vérifiées : index `(payment_entry_id, company_id)` (déjà appliqué, D-1.1) ; `periodicity`,
+    `cle_de_tri()`, `SITES_INDIRECTS`, `verrouiller_exercices_du_paiement`, AC-21, § 10 appliqués ici. Décisions du
+    mainteneur du 2026-12-10 : aucun taux écrit dans la fiche, aucun écran (règle d'interface sans objet).
+  - Symptômes grepés sur toute la fiche : `periodicity`, `year, period, kind`, `period_end` croissant, `cle_de_tri`,
+    `verrouiller_`, `for_actor`, `SITES_INDIRECTS`, `D-6.2`, « chapitre du manuel », `§ 10`, « ne l'emploie pas ». Restent
+    des annotations datées, des entrées de passes passées et le jugement de splitting de la P1 (« deux registres de tests
+    d'inventaire » : relevé daté, laissé tel quel).
+  - **Axes exercés** : la remédiation de la P3 (les deux LOW) contre tva4b-1 et le code ; les sept reprises croisées
+    contre `audit_label_registry.rs` (structure de `SITES_INDIRECTS`, sens 1 et 2), `vat_returns.rs` (rangs 2 à 4),
+    `entities/vat_return.rs` (`periodicity`, `revision: i32`), `vat_settings.rs` (`VatPeriodicity::as_str`),
+    `docs/api-external.md` § 10 (codes `200 (failed[])`), fiches 87-5a (AC-11, AC-12), tva4b-6 (§ A, AC-14, AC-16,
+    D-4), tva4b-5 (`sec:decompte-tva-payer`), tva4b-3 (AC-3, dépendances), tva4b-7 (C-7-10), registre (C-0-15 à C-0-18).
+  - **Axes non exercés** : le reste de la fiche hors points touchés (AC-2, AC-6 à AC-10 hors AC-8.3, AC-12, AC-16 à
+    AC-18, pattern batch au-delà de sa citation, i18n hors AC-19) ; `audit_acteur_garde.rs` (garde des acteurs, non
+    relue pour les constructeurs déplacés) ; aucune exécution (consignes) ; registre de l'Epic 87 non relu.
+  - **Signal de découpage** : trois MEDIUM d'origine neufs, distincts de ceux des passes précédentes et sans recyclage
+    (`CLAUDE.md`, amendement D5 : ne découpe pas) ; la condition 4a/4b écrite à la P1 visait un MEDIUM d'origine neuf à la
+    P2 ; un tel MEDIUM paraît ici à la P4 — déclaré à l'orchestrateur (C-0-15 a écarté le découpage).
