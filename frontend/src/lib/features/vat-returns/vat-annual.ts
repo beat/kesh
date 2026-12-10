@@ -79,7 +79,7 @@ export function vatAnnualDeadlineStatusLabel(status: string): string {
 /** L'exercice d'un délai : son nom, ou sa fin supposée s'il n'existe pas dans Kesh. */
 export function vatAnnualDeadlineFiscalYear(d: VatAnnualDeadline): string {
 	if (d.fiscalYearName && !d.assumedFiscalYearEnd)
-		return i18nMsg('vat-returns-annual-deadline-fiscal-year', 'Exercice { $name }', { name: d.fiscalYearName });
+		return i18nMsg('vat-returns-annual-deadline-fiscal-year', '« { $name } »', { name: d.fiscalYearName });
 	return i18nMsg('vat-returns-annual-deadline-fiscal-year-assumed', 'Exercice supposé clos le { $end }', {
 		end: formatSwissDate(d.fiscalYearEnd),
 	});
@@ -241,7 +241,7 @@ export function vatAnnualNoticeLabel(notice: VatAnnualNotice): string {
 		case 'FISCAL_YEAR_OPEN':
 			return i18nMsg(
 				'vat-returns-annual-notice-fiscal-year-open',
-				'L’exercice { $name } n’est pas clos : la concordance annuelle s’établit après la clôture des comptes.',
+				'« { $name } » n’est pas clos : la concordance annuelle s’établit après la clôture des comptes.',
 				{ name: String(p.fiscalYearName ?? '') },
 			);
 		case 'CORRECTION_DEADLINE_PASSED':
