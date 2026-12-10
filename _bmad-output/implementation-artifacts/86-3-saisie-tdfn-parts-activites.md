@@ -446,7 +446,7 @@ Client `getVatActivityShares(year)` dans `vat-activities.api.ts` et types dans `
 **pas une seconde table** ; `VAT_NET_RATE_MISSING` et `VAT_NET_RATE_METHOD_MISMATCH`, avertissements de **saisie**,
 vont à `VAT_ENTRY_WARNING_LABELS` (AC-13).
 
-**AC-13 — Avertissements de saisie à l'écran.** `VAT_ENTRY_WARNING_LABELS` (`vat-entry-warnings.ts:20`) reçoit deux
+**AC-13 — Avertissements de saisie à l'écran.** `VAT_ENTRY_WARNING_LABELS` (`vat-entry-warnings.ts:21`) reçoit deux
 entrées (`net-rate-missing`, `net-rate-method-mismatch`) ; le texte nomme la ligne du formulaire, l'année et
 l'activité **quand elle est connue** (C-3-16). `vatWarningText(w, rangs, parId?)` reçoit, en troisième paramètre
 facultatif, la résolution d'un `activityId` par le **magasin des activités de 86-2** (`ActivitesDeLaSociete.parId(id)`, rendant `{ activityNumber, label }` ou `undefined`,
@@ -471,6 +471,18 @@ C-3-16) : seul l'avertissement de ligne de l'AC-13 y paraît, comme les deux exi
 (`toast.warning(texte)`) ou une ligne de texte, qui ne portent pas de lien — ; l'écran des activités est réservé à
 l'Administrateur, un lien serait mort pour tout autre rôle. C'est le **texte** qui dit où saisir le taux. Test Vitest :
 le texte de `net-rate-missing` nomme « Paramètres → TVA → Activités ».
+
+**AC-14b — Un prédicat de méthode commun à l'écran d'écriture** (reprise 86-4b P1 ; C-3-26, Q-3-6). L'écran écrit deux fois
+« TDFN ou taux forfaitaire » : `JournalEntryForm.svelte:553-557` (`flatMethod`, qui commande l'avis
+`journal-entries-vat-notice-net-tax-rate`, l. 1855) et `LineAttributesDialog.svelte:178`
+(`vatMethod === 'net_tax_rate' || vatMethod === 'flat_rate'`, l. 504). La story pose **une** fonction pure
+`methodeAuTauxNet(method: VatMethod | null): boolean` dans `frontend/src/lib/features/vat-settings/net-rate-method.ts` (fichier
+**neuf** à cet instant : 86-4b y ajoute `auTauxNet`, qui l'appelle et y joint assujettissement, année réglée et contre-prestation
+`agreed`), miroir de `VatMethod::impot_au_decompte` (C-3-23), et les deux sites l'appellent : **aucun comportement ne
+change** (ni l'avis ni la condition des cellules ; la condition de contre-prestation de 86-4b n'est **pas** ajoutée à l'écran
+d'écriture, Q-3-6). Test Vitest (`net-rate-method.test.ts`, neuf) : les trois méthodes et `null` ; les tests existants des deux
+composants passent inchangés (`grep -rn "net_tax_rate\|flat_rate" frontend/src/lib/features/journal-entries` : plus de
+comparaison littérale de ces deux méthodes dans `JournalEntryForm.svelte` ni `LineAttributesDialog.svelte`, hors `vat-method-label`).
 
 ### D. Textes, documentation, captures
 
@@ -537,7 +549,7 @@ proposé. Mention « *depuis la release de l'Epic 86* ». Les chaînes décimale
 - [ ] **T4 — Calcul des parts** (AC-9) : tests d'abord, module `vat_activity_shares.rs`.
 - [ ] **T5 — Lecture des parts, service et route** (AC-10, AC-11) : `lire_parts`, `services/parts_activites.rs` (motif des
   services, R1 à R8), handler ; tests d'intégration, de service (refus MCP, `Lecture`) et e2e.
-- [ ] **T6 — Écran** (AC-2, AC-12, AC-13, AC-14) ; Vitest.
+- [ ] **T6 — Écran** (AC-2, AC-12, AC-13, AC-14, AC-14b) ; Vitest.
 - [ ] **T7 — Textes et documentation** (AC-15, AC-16, AC-19) ; `sitesTotal` recompté.
 - [ ] **T8 — E2E et captures** (AC-17, AC-18).
 - [ ] **T9 — Gates** (§ Gates) et Dev Agent Record (décomptes recomptés, périmètre déclaré).
@@ -598,7 +610,7 @@ date)` et ajouter `avertissements_taux_net_des_lignes`. Un refus au point 4 ne l
 | intégration `kesh-db` | `crates/kesh-db/tests/vat_activity_shares_repository.rs` (neuf) | 10 |
 | e2e `kesh-api` | `journal_entries_vat_e2e.rs`, `journal_entries_vat_assistant_e2e.rs`, `vat_recoding_e2e.rs`, `vat_activity_shares_e2e.rs` (neuf) | 1, 3, 5, 6, 8, 11 |
 | service `kesh-api` | refus du canal MCP avant toute lecture, contrôle positif sur une `Lecture` (R7 ; fichier de tests du service, ou `services_motif.rs` si la garde l'impose, T0) | 11 |
-| Vitest | `vat-code-select.test.ts`, `vat-entry-warnings.test.ts`, `VatActivitySharesPanel.test.ts` (neuf), `vat-activities.api.test.ts`, `vat-activities-labels.test.ts` (table de 86-2 complétée, `vatActivityWarningText`) | 2, 12, 13, 14 |
+| Vitest | `vat-code-select.test.ts`, `net-rate-method.test.ts` (neuf), `vat-entry-warnings.test.ts`, `VatActivitySharesPanel.test.ts` (neuf), `vat-activities.api.test.ts`, `vat-activities-labels.test.ts` (table de 86-2 complétée, `vatActivityWarningText`) | 2, 12, 13, 14, 14b |
 | Playwright | `frontend/tests/e2e/vat-tdfn-saisie.spec.ts` (neuf) | 17 |
 
 Chaque test neuf de règle **rougit sans le code** (écrit avant ; le Change Log nomme le rouge constaté).
@@ -725,7 +737,7 @@ appeler ces fonctions ni relire un taux net. Ce sont des avertissements, aucun r
 `VatMethod::impot_au_decompte` (AC-1) et le réemploie s'il existe : c'est cette story qui le pose la première (C-3-23).
 **86-4b** (écran des documents) affiche ces deux codes comme les avertissements de document de l'Epic 85 (86-4b,
 AC-4) ; leurs textes sont ceux de l'AC-13 (`VAT_ENTRY_WARNING_LABELS`, `vatWarningText`), à réemployer sans second
-libellé (signalé à 86-4b).
+libellé (signalé à 86-4b). 86-3 pose aussi `methodeAuTauxNet` (`vat-settings/net-rate-method.ts`, AC-14b, C-3-26) : 86-4b l'appelle dans `auTauxNet` au lieu de créer le fichier.
 
 **86-5a1 (et 86-5a2) — Formulaire TDFN, calcul** — peut réemployer `avertissements_taux_net_des_lignes` / la lecture des taux nets de l'AC-5
 et `calculer_parts` pour les avertissements de sa réponse, sans recopier les parts à l'écran (C-0-19) ; 86-3 n'attend rien de 86-5a1 ni de 86-5a2.
@@ -801,6 +813,10 @@ ajouts (fonction neuve, variantes) se placent après `controler_lignes` pour lim
   ex-86-6 Q-6-2)* : **non** — la règle lue est celle de la TDFN ; les parts restent calculées et affichées au taux
   forfaitaire, sans avertissement des 10 % ni de caducité. Réversible par le filtre de méthode de `calculer_parts`
   (règles 3 et 4 de l'AC-9). *(Réponse d'origine de la fiche : « oui, même mécanique », remplacée à la validation P1.)*
+- **Q-3-6** — La **condition de contre-prestation** (`agreed`) de 86-4b s'applique-t-elle aussi à l'avis de méthode de
+  l'écran d'écriture ? *Réponse retenue* : **non** — l'écriture se date et se saisit de la même façon que la
+  contre-prestation soit convenue ou reçue (C-3-18), l'avis n'est pas celui des documents ; seul le prédicat de méthode est
+  commun (AC-14b, C-3-26). À confirmer avec le décideur ; réversible.
 
 - **C-3-16** — **Aucun lien dans l'avertissement de saisie ; l'activité nommée par le magasin de 86-2 quand il est
   chargé.** Les avertissements d'une écriture s'affichent en notifications (`toast.warning(texte)`,
@@ -849,6 +865,11 @@ ajouts (fonction neuve, variantes) se placent après `controler_lignes` pour lim
 - **C-3-25** — **Classement de l'écran selon la règle d'interface du 10.12** (C-0-22) : le panneau des parts est une section
   de page à un champ (sélecteur d'année) ; la story ne prescrit ni formulaire de quatre champs ou plus, ni dialogue, ni fiche
   à historique ; aucun changement de forme. Réversible : oui.
+- **C-3-26** — **Un prédicat de méthode côté écran, posé par 86-3** (reprise 86-4b P1) : `methodeAuTauxNet`
+  (`vat-settings/net-rate-method.ts`, AC-14b), appelée par `JournalEntryForm.svelte` et `LineAttributesDialog.svelte`.
+  Motif : 86-3 précède 86-4b (ordre de l'epic) et la reprise attribue à 86-3 les fichiers de l'écran d'écriture ; 86-4b
+  réemploie la fonction dans `auTauxNet`. Alternative : laisser les deux comparaisons littérales et en faire un troisième à
+  86-4b (écartée par la reprise). Réversible : oui.
 
 ## Notes de version (à assembler à la release)
 
@@ -975,3 +996,15 @@ ajouts (fonction neuve, variantes) se placent après `controler_lignes` pour lim
   hors M1. Grep de la valeur après patch (`espace insécable`, `comme les catalogues`, `U+00A0`, `toHaveText`,
   `vat-activities-shares-percent`, `puis « % »`) : aucune copie restante. Statut : `drafted` (un MEDIUM remédié, non
   recontrôlé par une passe suivante). Signal de découpage : aucun nouveau (C-0-18).
+- 2026-12-10 — **Validation P7 (ciblée sur la P6)** (passe ciblée ; 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW avant
+  remédiation). Remédiations de la P6 relues au code, justes : `fr-CH/messages.ftl:5246` et `de-CH/messages.ftl:5158`
+  portent une espace ordinaire (`od -c`), `it-CH:5159` et `en-CH:5164` `{ $rate }%` ; aucune clé de `fr-CH` n'a « U+00A0 % »
+  pour une clé de taux ; `tauxCourt` (`vat-code-select.ts:168`) ne rend pas de « % » ; la phrase d'AC-12 ne cite plus les
+  catalogues comme modèle ; l'E2E par `textContent()` est juste (`toHaveText` normalise les blancs). MEDIUM : (M1, **fiche
+  d'origine**, non recyclé ; la P6 l'avait déclarée « tenue » à tort) la reprise « Depuis 86-4b P1 » (86-3) n'était pas
+  appliquée : le prédicat « TDFN ou taux forfaitaire » écrit deux fois à l'écran d'écriture (`JournalEntryForm.svelte:553`,
+  `LineAttributesDialog.svelte:178`), que 86-4b (AC-1, Contexte) attribue à 86-3 → AC-14b, C-3-26, Q-3-6, T6, tableau des tests
+  (fonction `methodeAuTauxNet`, aucun changement de comportement ; 86-4b réemploie). LOW remédié : (L1) `vat-entry-warnings.ts:20`
+  est le commentaire, la table est à la l. 21 (AC-13). Grep de la valeur après patch (`vat-entry-warnings.ts:`, `flatMethod`,
+  `net-rate-method`, `553`) : aucune copie restante. Reprises croisées visant 86-3 relues : toutes appliquées désormais.
+  Statut : `drafted` (un MEDIUM remédié, non recontrôlé par une passe suivante).
