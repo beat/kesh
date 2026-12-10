@@ -46,8 +46,9 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
    `20261214000001`). Fichier `crates/kesh-db/migrations/20261215000001_vat_return_payment.sql`, deux instructions.
    **(i)** Un `ALTER TABLE vat_returns` qui ajoute `payment_entry_id BIGINT NULL COMMENT 'Écriture de paiement rapprochée
    (tva4b-4)'`, la clé étrangère `fk_vat_returns_payment_entry` vers `journal_entries(id)` `ON DELETE RESTRICT` et
-   l'index `idx_vat_returns_payment_entry (payment_entry_id)` (une clé étrangère crée déjà un index sous InnoDB :
-   le nommer explicitement pour qu'il soit stable au squash) ; **et** `ADD CONSTRAINT
+   l'index `idx_vat_returns_payment_entry (payment_entry_id, company_id)` (une clé étrangère crée déjà un index sous
+   InnoDB : le nommer explicitement pour qu'il soit stable au squash ; `payment_entry_id` en tête pour servir la clé
+   étrangère, `company_id` ensuite pour la lecture `WHERE company_id = ? AND payment_entry_id = ?` de tva4b-4, C-1-16) ; **et** `ADD CONSTRAINT
    uq_vat_returns_settlement_entry UNIQUE (settlement_entry_id)` sur la colonne déclarée par 84-1 (C-1-15 : une
    écriture de décompte appartient à un seul décompte, invariant dont tva4b-2, D-1.1, dépend ; MariaDB admet
    plusieurs `NULL` sous `UNIQUE` ; aucune ligne ne porte la colonne avant cette story, la contrainte ne peut pas
@@ -63,11 +64,17 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
    le modèle de `20261211000001_vat_returns.sql:1-36` : (a) non breaking au sens de P1 (`ADD COLUMN` nullable, `ADD CONSTRAINT UNIQUE` sur une colonne vide de
    toute valeur, `CREATE TABLE` neuve : aucune opération de la liste P3), `kesh_version_min_required` inchangé, aucun bump Cargo ; (b) P7 : DDL seul, rien à
    trier ; (c) le SQL qui la défait (`ALTER TABLE vat_returns DROP FOREIGN KEY fk_vat_returns_payment_entry, DROP
-   INDEX idx_vat_returns_payment_entry, DROP COLUMN payment_entry_id, DROP INDEX uq_vat_returns_settlement_entry;`, `DROP TABLE
+   INDEX idx_vat_returns_payment_entry, DROP COLUMN payment_entry_id, DROP INDEX uq_vat_returns_settlement_entry;` —
+   forme à confirmer par le jeu T0 ci-dessous : si MariaDB a retiré l'index implicite de `fk_vat_returns_settlement_entry`
+   en créant l'`UNIQUE` qui le rend inutile, le `DROP INDEX uq_…` seul échoue (1553, index requis par une clé
+   étrangère), et le même `ALTER` recrée d'abord `ADD INDEX fk_vat_returns_settlement_entry (settlement_entry_id)` ;
+   l'en-tête écrit la forme qui a passé, car il est figé dès la première application (P8) —, `DROP TABLE
    vat_return_settlement_cancellations;` (perd l'historique des annulations), puis `DELETE FROM _sqlx_migrations WHERE
    version = 20261215000001;`) ; (d) fenêtre d'import : la colonne et la table sont des absences admises (AC-3) ;
-   (e) DDL non transactionnel : un échec de la seconde instruction laisse la colonne posée. Joué sur une base
-   jetable MariaDB 10.11 **avant tout code** (T0, comme 84-1 AC-1 bis), relevé au Change Log.
+   (e) DDL non transactionnel : un échec de la seconde instruction laisse posés la colonne, sa clé, son index et la
+   contrainte unique. Joué sur une base jetable MariaDB 10.11 **avant tout code** (T0, comme 84-1 AC-1 bis) **dans
+   les deux sens** : la migration, puis le SQL de (c), après quoi `SHOW CREATE TABLE vat_returns` égale celui de la
+   base 84-1 d'avant (index compris) ; relevé au Change Log, avant l'écriture de l'en-tête.
 2. **AC-2 — Les registres de la migration, recomptés.** (a) ligne ajoutée **dans** le tableau de
    `docs/migrations-idempotence-audit.md` (après la ligne `20261211000001`, `:129`), verdict `tracked-by-sqlx` ; les
    **deux** sites du total (`## Table d'audit (107 migrations)` `:17` et la ligne `Total` `:133`, qui reçoit « + 1 Story
@@ -90,13 +97,16 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
    (`:46`, avant `vat_returns`, `:69` : enfant de `vat_returns`, `journal_entries`, `companies`, `users`) et à
    **tous les sites que 84-1 a touchés pour une table neuve** (inventaire clos, recontrôlé à T0 par
    `grep -rln "vat_return_documents" crates`, tout site trouvé en plus s'ajoutant au Change Log) : `kesh-api/src/exports/global.rs`
-   (`TABLES_EXPORTEES` `:126` — la table y entre, comme celles de 84-1 : C-1-15 —, le compte « 52 tables » du
-   doc-comment `:194`, la lecture des lignes `:466`, l'entrée du fichier `:640`) ; `kesh-api/src/exports/csv_tables.rs`
+   (`TABLES_EXPORTEES` `:126-181` — la table y entre, comme celles de 84-1 : C-1-15 —, le compte « 52 tables » du
+   doc-comment `:194-199`, la lecture des lignes `:470`, l'entrée du fichier `:645`) ; `kesh-api/src/exports/csv_tables.rs`
    (serializer neuf `serialize_vat_return_settlement_cancellations_csv`, colonne `payment_entry_id` de
-   `serialize_vat_returns_csv` `:1195-1250`, table des en-têtes `:3449`) ; `kesh-api/src/pre_upgrade_backup/tests.rs:56-66`
+   `serialize_vat_returns_csv` `:1179-1255`, table des en-têtes `:3455`) ; `kesh-api/src/pre_upgrade_backup/tests.rs:56-66`
    (`TABLES_EN_ATTENTE` : table absente de la base de départ) ; `kesh-db/tests/migrations_fresh_install.rs:63`,
-   `kesh-api/tests/onboarding_audit_e2e.rs:2136`, `admin_full_export_e2e.rs:287` et `admin_full_import_e2e.rs:6657-6830`
-   (aller-retour et sauvegarde antérieure) ; la garde
+   `kesh-api/tests/onboarding_audit_e2e.rs:2136`, `admin_full_export_e2e.rs:281-288` (52 → 53 fichiers `data/`),
+   `exports_global_e2e.rs:1110-1125` (nombre de lignes attendu par fichier : `vat_return_settlement_cancellations.csv`,
+   0) et `admin_full_import_e2e.rs:6657-6830` (aller-retour et sauvegarde antérieure) ; relevés au `grep` mais **sans
+   site** pour une table sans fichier ni ligne d'onboarding : `admin_backup/import.rs:115-121` (colonnes de fichiers
+   des pièces), `vat_returns_schema.rs`, `vat_returns_corrections_e2e.rs` ; la garde
    `absences_admises_epic_37_sont_gardees` (`:1247`) la contrôle. Test : un `.keshbackup` écrit **avant** la migration
    (table `vat_returns` sans la colonne, sans la table d'historique) se réimporte, `payment_entry_id` à `NULL`, historique
    vide ; un aller-retour après une annulation garde ses lignes (test 26). Si la garde de partition de la remise à zéro
@@ -247,7 +257,9 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
 12. **AC-12 — `POST /api/v1/vat-returns/{id}/settlement`** (Comptable, Administrateur, clés `read-write` du même rang,
     `EXIGENCE_DEPOSER`, `depots_tva.rs:76-81`), corps `{ version, date?, roundingAccountId?, fingerprint? }`
     (`date` : `#[serde(default, deserialize_with = "crate::dates_recues::date_opt")]`, garde
-    `tests/dates_recues_garde.rs`). Refus, **dans cet ordre** : `403` (rôle) ; `400 VALIDATION_ERROR` (forme) ;
+    `tests/dates_recues_garde.rs`). Refus, **dans cet ordre** : `403` (rôle) ; `400 VALIDATION_ERROR` (forme) — une `date` mal formée ou hors de la
+    plage de la base est refusée par `date_opt` (classe C de `dates_recues.rs:7-9`) en `422` texte au corps, en `400`
+    texte au `?date=` du `GET` : route neuve, aucun refus JSON antérieur à préserver ;
     `404 VAT_RETURN_NOT_FOUND` (jugé sur le pool, avant la transaction, comme `file_vat_return`,
     `routes/vat_returns.rs:696-702`) ; **dans la transaction, après les verrous (AC-14)** :
     `409 OPTIMISTIC_LOCK_CONFLICT` (`version` du décompte) ; `409 VAT_RETURN_ALREADY_SETTLED { entryId }` (avant
@@ -290,11 +302,11 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
     `vat_return.settlement_cancelled`. Succès `200 { vatReturn: <détail>, reversalEntry: { id,
     number, date } }`. Le décompte redevient comptabilisable (le `GET` repropose).
 14. **AC-14 — L'ordre des verrous** (C-0-8, C-0-13 de l'Epic 84 ; `repositories/vat_returns.rs:17-43`). Fonction
-    neuve `vat_returns::lock_for_settlement_in_tx(tx, company_id, id, date) -> (VatReturnRecord,
+    neuve `vat_returns::lock_for_settlement_in_tx(tx, company_id, id, date: Option<NaiveDate>) -> (VatReturnRecord,
     Vec<VatReturnRecord>)` : rang 1 sentinelle `companies` (par `sentinelle_et_localisation`, `:130`) ; rang 2
     `vat_years` ; rang 3 **l'exercice qui couvre la date de l'écriture** (`FOR UPDATE`) ; rang 4 toutes les versions de
     la période (`verrouiller_rangs_2_a_4`, `:159-218`, **seul** endroit où ces rangs se posent, réemployé avec
-    `exercices = Some((date, date))`) ; rang 5 les écritures (création ou contre-passation, qui reprennent
+    `exercices = date.map(|d| (d, d))` : sans date, le rang 3 est sauté, voir ci-dessous) ; rang 5 les écritures (création ou contre-passation, qui reprennent
     l'exercice déjà tenu). Les lectures des comptes (compte de décompte, compte d'arrondi, rôles des comptes du
     mouvement) se font **après** les verrous, en `LOCK IN SHARE MODE` (comme `create_in_tx` lit les comptes,
     `journal_entries.rs:705-715`), jamais `FOR UPDATE` (C-1-6). La date de l'écriture, quand elle n'est pas reçue, se
@@ -308,7 +320,14 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
     VAT_SETTLEMENT_PROPOSAL_CHANGED` : l'exercice verrouillé n'est jamais celui d'une autre date. *`DELETE`* — le
     `settlement_entry_id` du décompte et la date de son écriture se lisent sur le pool avant la transaction ; sous
     verrou, `version` égale à celle reçue **et** `settlement_entry_id` égal à celui lu (toute écriture de la colonne
-    incrémente `version`, AC-15) prouvent que la date lue vaut encore, sinon `409 OPTIMISTIC_LOCK_CONFLICT`. Les deux
+    incrémente `version`, AC-15) prouvent que la date lue vaut encore, sinon `409 OPTIMISTIC_LOCK_CONFLICT`.
+    **Sans date avant les verrous** (rang 3 sauté, `date = None` ; aucune écriture ne peut alors s'écrire, le refus
+    est certain) : *`POST`* — date non reçue et aucune date proposable sur le pool : sous verrou, la proposition se
+    recalcule sans date imposée ; toujours aucune date → `409 VAT_SETTLEMENT_DATE_UNAVAILABLE` à son rang ; une date
+    devenue proposable entre-temps → `409 VAT_SETTLEMENT_PROPOSAL_CHANGED` à son rang (l'exercice de cette date n'a
+    pas été verrouillé ; le client recommence). *`DELETE`* — `settlement_entry_id` lu `NULL` sur le pool : sous
+    verrou, `version` différente → `409 OPTIMISTIC_LOCK_CONFLICT` (une comptabilisation entre-temps l'a incrémentée),
+    sinon `409 VAT_RETURN_NOT_SETTLED`. Les deux
     routes s'enveloppent dans `retry_app_on_deadlock` (`kesh-api/src/retry.rs:40`), opérations
     `vat_returns::settle` et `vat_returns::cancel_settlement`.
 15. **AC-15 — Les écritures de `vat_returns`, inventoriées.** Trois fonctions neuves, seules à écrire les colonnes
@@ -338,7 +357,8 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
     `tests/audit_route_registry.rs` (`("post", "vat_returns::settle_vat_return", Traced, Rejouee)`,
     `("delete", "vat_returns::cancel_vat_return_settlement", Traced, Rejouee)` ; compteur `traced` 181 → 183,
     `:1399-1406`, recompté à la source par la garde ; **et** les deux compteurs qu'elle tient avec lui : le total
-    `LIB_ROUTES.len() + TEST_ENDPOINT_ROUTES.len()` 195 → 197 (`:1459-1462`) et le manuel d'administration, que la
+    `LIB_ROUTES.len() + TEST_ENDPOINT_ROUTES.len()` 195 → 197 (`:1472-1474`), l'inventaire des routes relevées
+    `assert_eq!(tout.len(), 195)` → 197 (`:1954`, avec sa ligne d'historique) et le manuel d'administration, que la
     garde `le_manuel_dit_le_compte_du_registre` lit — `docs/manual/fr/chapitres/administration/securite.tex:107`,
     « 181 des 190 routes à verbe mutant » → « 183 des 192 » et « 181 + 4 + 5 = 190 » → « 183 + 4 + 5 = 192 » ; tous
     recomptés par la garde après la fusion de tva4b-3 et tva4b-4, qui y ajoutent aussi). `journal_entry.created` et `journal_entry.reversed` restent
@@ -446,7 +466,8 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
   `SUM(debit − credit)` par compte, plus la liste des écritures pour `previousEntries`), lecture du compte de rôle
   `VatSettlement` utilisable et du compte d'arrondi (`Lecture::Conseil` pour le `GET`, `LOCK IN SHARE MODE` sous le
   `POST`), faits de date (`ContraintesDeDate` : verrou, exercices, bornes de gel des comptes de l'écriture par
-  `accounts::freeze_bounds_in_tx`) ; règle d'AC-20 dans `line_attributes.rs` et filtre de `lire_page`.
+  `accounts::freeze_bounds_in_tx`) ; règle d'AC-20 dans `line_attributes.rs` et filtre de `selectionner` (partagé par `lire_page` et
+  `lire_page_appariement`).
 - [ ] **T5 — kesh-api** (AC-11 à AC-13, AC-16 à AC-18) : service `services/decompte_ecriture.rs` (proposition partagée
   par le `GET` et le `POST`, une seule fonction `proposition_in(conn, …)` — DRY : le `POST` recalcule sous verrou par
   la même fonction), handlers dans `routes/vat_returns.rs` (`get_vat_return_settlement`, `settle_vat_return`,
@@ -529,7 +550,9 @@ réglage de l'année, écritures codées, dépôt par `POST /vat-returns` puis `
 18. `refus_dans_l_ordre` : un test par refus d'AC-12 et d'AC-13, dont `fingerprint` périmé (une version antérieure
     annulée entre `GET` et `POST`) → `409 VAT_SETTLEMENT_PROPOSAL_CHANGED` ; date non reçue et verrou de période posé
     entre le calcul et les verrous → `409 VAT_SETTLEMENT_PROPOSAL_CHANGED` (AC-14) ; décompte déposé, comptabilisé puis
-    remplacé : `POST` → `ALREADY_SETTLED` (non `NOT_FILED`) ; arrondi non nul sans compte → `ROUNDING_ACCOUNT_MISSING`
+    remplacé : `POST` → `ALREADY_SETTLED` (non `NOT_FILED`) ; aucune date proposable avant les verrous (rang 3 sauté)
+    → `DATE_UNAVAILABLE`, et la même avec un exercice ouvert entre le calcul et les verrous → `PROPOSAL_CHANGED` ;
+    `DELETE` d'un décompte non comptabilisé → `NOT_SETTLED` sans verrou d'exercice ; arrondi non nul sans compte → `ROUNDING_ACCOUNT_MISSING`
     (avant `NOTHING_TO_POST`) ; chaque `reason` de `ROUNDING_ACCOUNT_INVALID`.
 19. `rectificatif_delta` : r1 déposée et comptabilisée, réouverture, correction datée dans la période, r2 déposée →
     `GET` rend `basis: "correction"`, le delta seul, `previousEntries = [r1]` ; après `POST`, Σ des deux écritures sur
@@ -746,7 +769,7 @@ terminé.
   confondus (arrondi et décompte compris), non sur leurs instantanés. Motif : l'écriture est la vérité du grand livre
   ; un compte d'arrondi ou de décompte changé se corrige de lui-même. Alternative : recalcul depuis les instantanés
   (faux si un compte a changé).
-- **C-1-4** — Cible = `T[s] = −(Σ m + arrondi)` (la contrepartie suit les lignes) plutôt que `−payable_rounded`.
+- **C-1-4** — Cible = `T[s] += −(Σ m + arrondi)` (la contrepartie suit les lignes, additionnée à `m[s]`, AC-6) plutôt que `−payable_rounded`.
   Motif : l'écriture reste équilibrée même si une concordance diverge ; l'écart est averti.
 - **C-1-5** — Date proposée calculée en kesh-core depuis des contraintes lues (verrou, exercices, bornes de gel des
   comptes de l'écriture) et contrôlée par un test qui passe par le moteur réel. Motif : prédire sans réécrire les gels.
@@ -773,6 +796,12 @@ terminé.
   que rien, sinon, ne garantit en base ; l'export suit la conservation (art. 70 LTVA) des tables de 84-1. Alternative :
   invariant applicatif seul (`mark_settled_in_tx`) ; table hors export (`TABLES_HORS_EXPORT`, motif écrit). Réversible
   avant la fusion (P8).
+- **C-1-16** — L'index de `payment_entry_id` est composé `(payment_entry_id, company_id)`, sous son nom
+  `idx_vat_returns_payment_entry` (validation P2). Motif : `payment_entry_id` en tête sert la clé étrangère (un index
+  `(company_id, payment_entry_id)`, souhaité par tva4b-4 D-1.1, ne la servirait pas et ferait créer un second index
+  implicite) ; `company_id` ensuite couvre les deux égalités de la lecture verrouillante de tva4b-4 (T-32), si bien que
+  l'optimiseur ne lui préfère pas un index de société, même sur une petite table. Alternative : index simple
+  `(payment_entry_id)`, suffisant en sélectivité mais laissant le plan à l'estimation. Réversible avant la fusion (P8).
 - **C-1-14** — Réponses `200` (non `201`/`204`) au `POST` et au `DELETE`, avec le détail du décompte : l'écran lit la
   `version` nouvelle sans relecture (patron de `POST /vat-returns/{id}/file`).
 
@@ -839,3 +868,23 @@ terminé.
   l'intégration de C-0-11 (table d'historique) a ajouté ses propres sites à (1), non un recyclage. Tests 5 bis, 27, 28 et
   mutations M13, M14 ajoutés ; signal de splitting jugé levé, découpage 1a/1b précisé, non appliqué. Statut laissé
   `drafted` (MEDIUM restants à relire en P2).
+- 2026-12-10 — **Validation P2** — passe ciblée (P2), modèle A, sur la remédiation de la P1 (`51d9e3a99`) : 0 CRITICAL,
+  0 HIGH, 2 MEDIUM, 5 LOW avant remédiation, tous remédiés. MEDIUM : (1) date inconnue avant les verrous — date
+  proposée introuvable sur le pool au `POST`, décompte non comptabilisé au `DELETE` : `lock_for_settlement_in_tx`
+  exigeait une date pour le rang 3 ; désormais `date: Option<NaiveDate>`, rang 3 sauté sans date (refus certain :
+  `DATE_UNAVAILABLE` ou `PROPOSAL_CHANGED` au `POST`, `NOT_SETTLED` ou `OPTIMISTIC_LOCK_CONFLICT` au `DELETE`), test 18
+  complété — AC-14 (fiche d'origine, rendue visible par la règle de la P1) ; (2) SQL de retour de l'en-tête :
+  `DROP INDEX uq_vat_returns_settlement_entry` peut échouer (1553) si l'index implicite de
+  `fk_vat_returns_settlement_entry` a été retiré à la création de l'`UNIQUE`, et l'en-tête est figé dès la première
+  application (P8) ; jeu T0 dans les deux sens, `SHOW CREATE TABLE` comparé, forme de repli écrite — AC-1 (né de la
+  remédiation P1 M6 : recyclage). LOW : inventaire d'AC-3 (lignes décalées de `global.rs` et `csv_tables.rs`,
+  `exports_global_e2e.rs:1110-1125` et le 52 → 53 d'`admin_full_export_e2e.rs` ajoutés, sites relevés sans objet
+  nommés) ; troisième compteur du registre d'audit `tout.len()` `:1954` omis et total à `:1472-1474` (AC-16) ; copies
+  restantes `lire_page` (T4) et `T[s] =` (C-1-4) ; refus d'une date hors plage par `date_opt` en `422`/`400` texte
+  (AC-12) ; index de `payment_entry_id` tranché composé `(payment_entry_id, company_id)` (C-1-16). Remédiations P1
+  relues justes au code : inventaire `DocumentKind` (seul `postes_ouverts.rs:78-86` hors `kesh-db`), ordre des refus,
+  `VAT_RETURN_NOT_FILED` (84-6a, AC-4 et C-6a-3), `UNIQUE` sur une colonne qu'aucun code n'écrit, `declaredDelta`
+  (`vat_return_lines.entry_date` existe), listes fermées (six avertissements = six clés de T6), `usable_role_account`
+  (`singleton_role` n'existe que pour un compte actif, `account.rs:183`). Signal de découpage (registre C-0-14) :
+  sévérité MEDIUM → MEDIUM (9 → 2), dont un recyclage — signalé à l'orchestrateur, découpage non appliqué. Statut
+  laissé `drafted`.
