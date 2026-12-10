@@ -127,7 +127,8 @@ légale de chaque écriture de décompte depuis le journal et le grand livre.
 - Table `vat_return_documents` (migration `20261211000001_vat_returns.sql:173-200`) : `vat_return_id`, `company_id`,
   `kind` (`xml_sent`, `portal_pdf`, `other`), `storage_path`, `original_filename`, `mime_type`, `size_bytes`, `sha256`,
   `uploaded_at`, `uploaded_by` ; FK `vat_return_id` (index de la FK). `vat_returns.settlement_entry_id` (`:75`, FK
-  `fk_vat_returns_settlement_entry`, `:94-95`, index de même nom au squash) ; **pas d'unicité** sur cette colonne.
+  `fk_vat_returns_settlement_entry`, `:94-95`, index de même nom au squash) ; **pas d'unicité** sur cette colonne à ce commit — tva4b-1 l'ajoute
+  (`uq_vat_returns_settlement_entry`, sa migration, AC-1 (i), C-1-15).
 - 84-6a (fiche `ready-for-dev`) sert `GET /api/v1/vat-returns/{id}/documents` et `GET …/documents/{docId}` (tout rôle
   authentifié, toute clé ; `404 VAT_RETURN_DOCUMENT_NOT_FOUND`, `410 VAT_RETURN_DOCUMENT_GONE`).
 - **`.keshbackup`** (`crates/kesh-db/src/backup.rs`) : les trois tables de l'Epic 84 sont à `TABLES_TO_TRUNCATE`
@@ -141,14 +142,18 @@ légale de chaque écriture de décompte depuis le journal et le grand livre.
 
 ### Les autres lecteurs du mouvement des comptes de TVA (inventaire, AC-9)
 
-trois relevés, car un compte de TVA se lit de trois façons. (1) `grep -rln "VatPayable\|VatRecoverable" crates/*/src`
-(hors fichiers de tests) rend vingt et un fichiers, tous triés à la table des Dev Notes : la concordance (traitée ici), le recodage
+trois relevés, car un compte de TVA se lit de trois façons. (1) `grep -rln "VatPayable\|VatRecoverable" crates/*/src
+| grep -v test` rend **vingt-deux** fichiers (vingt et un `.rs` et l'extrait de rejeu
+`kesh-db/src/post_restore/20260722000001_accounts_role_postable.sql` ; sans le filtre, vingt-huit : les six fichiers
+de tests en plus), tous triés à la table des Dev Notes : la concordance (traitée ici), le recodage
 (`kesh-db/src/repositories/vat_recoding.rs`, Story 82-3b : liste les écritures qui ont une ligne **sans code** sur les
 comptes de TVA — l'écriture de décompte y paraîtrait), le bilan (`balance_sheet.rs:505-513`, classement des rôles,
 sans effet), le formulaire, le contrôle des lignes et leur générateur de tests (`vat_form*.rs`, `vat_lines*.rs`,
 sans effet), l'écriture des factures, avoirs, règlements et leurs désignations (sans effet), l'assistant et la
 contrepartie de TVA (`routes/journal_entries.rs:1513`, `routes/contrepartie_tva.rs`, `vat_tax_account.rs`, saisie,
-sans effet). (2) Le **compte désigné**, lu sans passer par le rôle : l'ancien rapport `GET /reports/vat`
+sans effet). (2) Le **compte désigné**, lu sans passer par le rôle (`grep -rln
+"default_vat_recoverable_account_id\|default_vat_payable_account_id" crates/*/src | grep -v test`, douze fichiers) :
+l'ancien rapport `GET /reports/vat`
 (`kesh-report/src/vat_report.rs:12-21` : l'impôt préalable y est le **solde du compte désigné**
 `default_vat_recoverable_account_id` sur la période — l'écriture de décompte le fausserait ; retiré par 83-6). Le
 premier relevé **ne le trouve pas** : ce rapport lit le réglage, non le rôle. (3) `grep -rn "is_vat_account()"
@@ -219,8 +224,9 @@ Concordance de la période P, ligne l du grand livre :
    je.id`, puis `vr.id = c.vat_return_id`, `Cancelled` ; (3) la même table par `c.reversal_entry_id = je.id`,
    `Reversal`. Filtre de société sur **chaque** table jointe (`je`, `vr`, `c` : `vr.company_id = je.company_id`,
    `c.company_id = je.company_id`). Toutes les versions et tous les statuts comptent. Une écriture rendue **deux
-   fois** — désignée par deux décomptes (le schéma ne l'interdit pas), à la fois vivante et annulée, ou à la fois
-   annulée et inverse — est un `DbError::Invariant` nommant l'écriture et les décomptes, jamais un choix silencieux
+   fois** — à la fois vivante et annulée, ou à la fois annulée et inverse (le schéma ne l'interdit pas : deux
+   `UNIQUE` distincts, aucune contrainte entre les colonnes), ou désignée par deux décomptes (défense en profondeur
+   seulement : `uq_vat_returns_settlement_entry` de tva4b-1 l'interdit) — est un `DbError::Invariant` nommant l'écriture et les décomptes, jamais un choix silencieux
    (la collision se détecte à l'insertion dans la `HashMap`). Elle se lit sur la connexion du `ReadSnapshot` du
    service (`concordance_tva.rs:44`, `ReadSnapshot::begin`), après `lignes_de_concordance` et **avant**
    `instantane.finish()` : un seul instantané. La fonction `list_settlement_cancellations` de tva4b-1 (AC-15) n'est pas
@@ -365,7 +371,7 @@ Concordance de la période P, ligne l du grand livre :
   doc-comments du module (en-tête `:1-31` : la lecture et l'exclusion) ; générateur de la propriété étendu pour
   atteindre le genre neuf (`vat_concordance_tests.rs:1046`).
 - [ ] **T3 — `kesh-db`** (AC-1) : `ecritures_de_decompte` dans `repositories/vat_concordance.rs`, doc-comment (ensemble
-  D, trois branches, toutes versions, invariant de l'unicité, filtres) ; les rôles et la juridiction ne s'y écrivent
+  D, trois branches, toutes versions, invariant « une écriture rendue une fois », filtres) ; les rôles et la juridiction ne s'y écrivent
   pas ; aucune écriture de `vat_return_settlement_cancellations` (insertion seule, à tva4b-1).
 - [ ] **T4 — `kesh-api` service** (AC-1, AC-2) : `concordance_tva.rs` lit l'ensemble sur l'instantané (avant
   `instantane.finish()`) et pose `decompte` ligne par ligne (fonction de `kesh-core`
@@ -414,8 +420,9 @@ Concordance de la période P, ligne l du grand livre :
 10. `ecritures_de_decompte_filtre_de_societe` : décompte d'une autre société désignant une écriture de la société (SQL
     direct) → absente ; ligne d'historique d'une autre société nommant une écriture de la société → absente ; écriture
     d'une autre société → absente.
-11. `ecriture_rendue_deux_fois_est_un_invariant` : désignée par deux décomptes, ou vivante et annulée, ou annulée et
-    inverse → `DbError::Invariant` nommant l'écriture.
+11. `ecriture_rendue_deux_fois_est_un_invariant` : vivante et annulée, ou annulée et inverse (lignes d'historique
+    posées en SQL direct) → `DbError::Invariant` nommant l'écriture. Le cas « désignée par deux décomptes » ne se
+    construit pas (`uq_vat_returns_settlement_entry`, tva4b-1) : la branche reste, sans test qui la monte.
 12. `ecriture_annulee_et_son_inverse` : une ligne de `vat_return_settlement_cancellations` → deux entrées, `Cancelled`
     (l'écriture annulée) puis `Reversal` (la contre-passation), la même `ReferenceDeDecompte` ; `settlement_entry_id`
     à `NULL` ; une comptabilisation refaite → la troisième, `Live`.
@@ -459,15 +466,15 @@ Gardes de construction de `documents.rs` : `BRANCHES * 3`, `* 2`, `UNION ALL`, f
 |---|---|---|
 | M1 | retirer l'exclusion (ligne à sa place comptée comme une autre) | 1, 2, 20 |
 | M2 | ranger la ligne hors place en `UNCODED_LINE_ON_VAT_ACCOUNT` | 3, 20 |
-| M2 bis | appliquer l'épreuve de place à l'annulée et à son inverse (elles paraissent en écart) | 6, 12, 20 |
+| M2 bis | appliquer l'épreuve de place à l'annulée et à son inverse (elles paraissent en écart) | 6 (`kesh-core`), 20 (`annulation_d_une_ecriture_hors_place_sans_ecart`) |
 | M3 | bornes exclusives dans `est_exclue` (`<` au lieu de `<=`) | 4, 5 |
 | M4 | exclure de `ledger.tax_due` mais pas de `ledger.accounts` | 1 |
 | M5 | marque honorée sur une ligne codée | 7 (invariant rompu) |
 | M6 | retirer `vr.company_id = je.company_id` ou `vrd.company_id = je.company_id` (documents), ou `c.company_id = je.company_id` (historique) | 10, 15, 16, gardes de construction |
 | M7 | ne lire que les versions `filed` (oublier `superseded`) | 9, 17 |
-| M10 | omettre la branche de l'historique `vat_return_settlement_cancellations` dans `ecritures_de_decompte` | 6, 12, 20 |
 | M8 | sixième branche ajoutée à `documents_of_entry` seul, non à l'union (deux chemins) | 19 (`hasDocuments`) |
 | M9 | rendre les pièces de toutes les versions de la période | 17 |
+| M10 | omettre les branches de l'historique `vat_return_settlement_cancellations` dans `ecritures_de_decompte` | 12 (`kesh-db`), 20 (`annulation_puis_nouvelle_comptabilisation`, `annulation_d_une_ecriture_hors_place_sans_ecart`), 22 — non 6, qui pose les marques à la main |
 
 ## Dev Notes
 
@@ -504,8 +511,12 @@ et `reversal_entry_id` (tva4b-1, AC-1), `idx_journal_entries_company_date`. Aucu
 
 ### Inventaire de l'AC-9 (à recompter à l'étape 0)
 
-Relevés : (1) `grep -rln "VatPayable\|VatRecoverable" crates/*/src` hors fichiers de tests : **21 fichiers**, tous
-nommés ci-dessous ; (2) les lecteurs du compte **désigné** ; (3) `grep -rn "is_vat_account()" crates/*/src`.
+Relevés (relevés à 61cf2ecb7, chacun **une commande** dont la sortie se recompte) : (1) `grep -rln
+"VatPayable\|VatRecoverable" crates/*/src | grep -v test` : **22 fichiers** (21 `.rs` et un extrait SQL de rejeu),
+tous nommés ci-dessous ; (2) `grep -rln "default_vat_recoverable_account_id\|default_vat_payable_account_id"
+crates/*/src | grep -v test` : **12 fichiers**, tous nommés ci-dessous (sept y sont déjà par le relevé (1) ; cinq lui sont propres) ;
+(3) `grep -rn "is_vat_account()" crates/*/src | grep -v test` : sites nommés ci-dessous (les gardes internes de
+`entities/account.rs:760-769` et `chart_of_accounts/mod.rs:1643-1660` comprises).
 
 | Site | Lit | Sort |
 |---|---|---|
@@ -515,10 +526,12 @@ nommés ci-dessous ; (2) les lecteurs du compte **désigné** ; (3) `grep -rn "i
 | recodage (82-3b) et appariement (82-4) : `kesh-core/src/accounting/vat_recoding.rs`, `kesh-db/src/repositories/vat_recoding.rs` | écritures à ligne sans code sur les comptes de TVA | l'écriture de décompte y paraît ; la recoder la ferait entrer au formulaire. **Attendu de tva4b-1** : le geste « attributs de TVA » refusé sur une écriture possédée par un décompte (D-1.6). Sinon : issue à ouvrir, P2 |
 | bilan : `kesh-report/src/balance_sheet.rs:505-513` | classement des rôles | sans effet |
 | formulaire de décompte et contrôle des lignes : `kesh-core/src/accounting/vat_form.rs`, `vat_lines.rs` (`:466`, `:592`), générateur de tests `vat_form_generateur.rs` | lignes **codées** (le formulaire), ou rôle d'un compte à la saisie d'une ligne codée | sans effet : les lignes de l'écriture de décompte sont sans code (D-1.2) |
-| saisie des factures, avoirs, règlements, désignations : `kesh-db/src/repositories/invoices.rs`, `supplier_invoices.rs`, `invoice_settlements.rs`, `invoice_settlements_write.rs`, `company_invoice_settings.rs`, `credit_notes.rs` (réglage `default_vat_payable_account_id`) | rôle ou réglage du compte à l'écriture | sans effet |
+| saisie des factures, avoirs, règlements, désignations : `kesh-db/src/repositories/invoices.rs`, `supplier_invoices.rs`, `invoice_settlements.rs`, `invoice_settlements_write.rs`, `company_invoice_settings.rs` (relevés (1) et (2)) ; `credit_notes.rs` (relevé (2) seul : réglage `default_vat_payable_account_id`) | rôle ou réglage du compte à l'écriture | sans effet |
+| réglages des comptes désignés : `kesh-db/src/entities/company_invoice_settings.rs`, `kesh-api/src/routes/company_invoice_settings.rs`, export `kesh-api/src/exports/csv_tables.rs` (relevé (2) seul) | lecture et écriture du réglage, export de la table | sans effet (aucun mouvement lu) |
+| rejeu après restauration : `kesh-db/src/post_restore/20260722000001_accounts_role_postable.sql` (relevé (1) seul, extrait SQL) | rôles posés par `UPDATE` (backfill de 14-3a) | sans effet (ne lit aucun mouvement) |
 | plan comptable et comptes : `kesh-core/src/chart_of_accounts/mod.rs`, `kesh-db/src/entities/account.rs`, `kesh-db/src/repositories/accounts.rs`, `kesh-api/src/routes/accounts.rs:1177` (relevé (3)) | rôles, singletons, valeurs par défaut de code | sans effet |
-| erreurs : `kesh-api/src/errors.rs`, `kesh-db/src/errors.rs` | messages par rôle | sans effet |
-| assistant et contrepartie de TVA : `kesh-api/src/routes/journal_entries.rs:1513`, `routes/contrepartie_tva.rs`, `vat_tax_account.rs` | rôle d'un compte à la saisie | sans effet |
+| erreurs : `kesh-api/src/errors.rs`, `kesh-db/src/errors.rs` (le second aussi au relevé (2)) | messages par rôle ou par réglage | sans effet |
+| assistant et contrepartie de TVA : `kesh-api/src/routes/journal_entries.rs:1513`, `routes/contrepartie_tva.rs`, `vat_tax_account.rs` (aussi au relevé (2)) | rôle ou réglage d'un compte à la saisie | sans effet |
 
 ### Sécurité
 
@@ -554,7 +567,8 @@ coupe à faire.
 
 - **tva4b-1** (écriture de décompte, serveur ; fiche lue à la validation P1) :
   - **D-1.1** `vat_returns.settlement_entry_id` posé à la comptabilisation (une écriture par décompte et par version ;
-    jamais deux décomptes sur la même écriture — l'AC-1 en fait un invariant), remis à `NULL` à l'annulation (C-0-5).
+    jamais deux décomptes sur la même écriture — `uq_vat_returns_settlement_entry`, tva4b-1 AC-1 (i), C-1-15 ;
+    l'AC-1 le redit en invariant), remis à `NULL` à l'annulation (C-0-5).
   - **D-1.2** les lignes de l'écriture de décompte sont **sans code TVA** (`vat_code_id IS NULL`) sur les comptes de
     TVA (et sur le compte de décompte et d'arrondi). Une ligne codée entrerait au formulaire.
   - **D-1.3** *(attendu levé)* l'annulation contre-passe (`journal_entries.reverses_entry_id`) **à la date de
@@ -677,7 +691,7 @@ Aucun contrôle visible ajouté par cette story (la touche d'écran est un libel
   (l'écriture annulée garderait ses pièces, utile à qui relit la piste d'audit).
 - **C-2-8** — L'ensemble D se lit par **une requête séparée** de `lignes_de_concordance`, sur le même instantané, et la
   marque se pose par une fonction de `kesh-core`. Motif : la requête de 83-3a reste « propre » (C-3-2 de 83-3a) et sans
-  doublon de ligne (aucune unicité sur `settlement_entry_id`) ; la règle de jointure s'écrit une fois. Alternative : une
+  jointure aux décomptes ni à l'historique (une ligne de grand livre n'a pas à connaître deux tables de plus) ; la règle de jointure s'écrit une fois. Alternative : une
   jointure dans la requête des lignes. La lecture `list_settlement_cancellations` de tva4b-1 n'est pas employée (elle ne
   porte ni la borne de dates ni la référence du décompte) : signalé au rapport de validation, tva4b-1 peut ne pas
   l'écrire.
@@ -698,8 +712,9 @@ Aucun contrôle visible ajouté par cette story (la touche d'écran est un libel
   `SETTLEMENT_ENTRY_OF_OTHER_PERIOD` (et non `VAT_SETTLEMENT_ENTRY_OTHER_PERIOD`), champ d'écart `settledVatReturn`
   (forme de la référence de décompte : `vatReturnId`, `year`, `period`, `periodicity`, `kind`, `revision`,
   `periodStart`, `periodEnd`), champ de pièce `documentKind` (et non `vatDocumentKind`). Motif : un seul jeu de noms
-  pour le serveur et l'écran, sans reprise de la fiche d'écran ; le numéro de version du décompte s'appelle `revision`
-  (`version` est le verrou optimiste). Alternative : garder les noms d'origine et faire reprendre tva4b-6.
+  pour le serveur et l'écran ; le numéro de version du décompte s'appelle `revision` (`version` est le verrou
+  optimiste), ce qui demande **une** reprise de la fiche d'écran (tva4b-6, AC-14 : `VatReturnRef.version` →
+  `revision`), signalée au rapport de validation P1. Alternative : garder les noms d'origine et faire reprendre tva4b-6.
 
 ### Questions produit (tranchées comme le dirait la conception ; le développement suit la proposition)
 
@@ -749,3 +764,19 @@ Aucun contrôle visible ajouté par cette story (la touche d'écran est un libel
   est_a_sa_place\|reversal: true\|settlement:"` sur la fiche : seules restent les mentions voulues (C-2-13, § Propagation).
   Signal de splitting jugé : aucun découpage ne s'impose (voir « Dérogation »). `sitesTotal` : non relu (aucun code
   touché), relevé attendu inchangé à l'étape 0. Choix nouveaux : C-2-12, C-2-13 ; Q-2-1 tranchée par C-0-11.
+- 2026-12-10 — **Validation P2** — passe ciblée (P2), modèle A, sur la remédiation de la P1 (`faef979b2`). Décompte
+  **avant remédiation** : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 2 LOW. Statut laissé à `drafted` (MEDIUM remédiés, une passe
+  de plus pour les contrôler). Remédié : **(M1, fiche d'origine, reconduit par la remédiation H1 de la P1)** la fiche
+  ignorait `uq_vat_returns_settlement_entry` que tva4b-1 ajoute (AC-1 (i), C-1-15 : « invariant dont tva4b-2, D-1.1,
+  dépend ») : « le schéma ne l'interdit pas » (AC-1), cas « désignée par deux décomptes » du test 11 (impossible à
+  construire), motif « aucune unicité » de C-2-8, Contexte et D-1.1 corrigés ; la branche d'invariant reste, en défense
+  en profondeur, sans test qui la monte ; **(M2, recyclage de la remédiation M3 de la P1)** l'inventaire de l'AC-9 ne
+  se recomptait pas : le relevé (1) sans filtre écrit rend 28 fichiers, avec `grep -v test` 22 (et non 21 : l'extrait
+  `post_restore/20260722000001_accounts_role_postable.sql` manquait), `credit_notes.rs` était rangé au relevé (1) sans y
+  être, le relevé (2) n'était pas une commande — trois commandes écrites, 22 et 12 fichiers tous triés (lignes neuves :
+  réglages des comptes désignés, rejeu après restauration) ; **(L1, recyclage H1)** colonnes « test qui rougit » de M2 bis
+  (12 retiré : test de lecture) et de M10 (6 retiré : marques posées à la main ; 22 ajouté), M10 replacée en fin de
+  table ; **(L2)** C-2-13 disait « sans reprise de la fiche d'écran » alors que `revision` en demande une (tva4b-6
+  AC-14). Propagation : `grep -n "unicité\|ne l'interdit pas\|deux décomptes\|doublon de ligne\|vingt et un\|21 fichiers\|
+  huit y sont"` sur la fiche : seules restent les mentions voulues et l'entrée de la P1 (non réécrite). Choix nouveaux :
+  aucun. Signal de splitting : aucun (défauts de contrat et d'inventaire, sans passage d'un volet à l'autre).
