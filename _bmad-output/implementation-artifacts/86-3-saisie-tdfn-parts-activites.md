@@ -1043,3 +1043,12 @@ ajouts (fonction neuve, variantes) se placent après `controler_lignes` pour lim
   `vat-activities-shares-slot` dans `VatActivitiesSection.svelte` (livrée par 86-2) et les trois gabarits `fr-CH`
   `vat-codes-select-option`, `…-no-box`, `…-foreign` de `crates/kesh-i18n/locales/fr-CH/messages.ftl` (U+00A0 avant « % »,
   `od -c`). Statut : `ready-for-dev` (clôture au plafond, recontrôle à T0). Signal de découpage : aucun nouveau (C-0-18).
+
+### Renvoi au développement (orchestrateur, après la P8) — C-0-24
+
+Arbitrage postérieur à la clôture au plafond : **un seul formateur de taux**, `formatVatRate(d, locale)` de 85-4b à
+l'écran (le « % » et l'espace insécable vivent dans la fonction), le formateur de 85-4a au serveur (registre C-0-24).
+Il prime sur ce que cette fiche écrit du format : la clé `vat-activities-shares-percent`, `tauxCourt` suivi d'un « % »,
+et l'alignement des gabarits du sélecteur attribué à 86-2 C-2-19 (retiré, fait par 85-4b). Aucune remédiation de
+l'orchestrateur après la sixième passe (CLAUDE.md) : **l'étape 0 du développement** applique C-0-24 à l'AC-12, l'AC-15,
+l'AC-17, l'AC-2 et à C-3-24, ligne lue citée au Change Log, et ses tests figent la chaîne que rend `formatVatRate`.
