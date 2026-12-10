@@ -6,7 +6,9 @@ Epic 88 (reste) « Prix saisis TVA comprise, manuel et guide de l'API de la TVA,
 **Documentation seule** : aucune migration, aucun code de production. Une **liste de contrôle par epic** (81, 82, 83,
 84, TVA-4b, 85, 86, 87, 88) : pour chaque fonction visible, la section du manuel qui la décrit et la section de
 `docs/api-external.md` qui en donne le contrat — vérifiée contre le code, ligne citée. **refs #1692** (déjà soldée par
-l'Epic 83, story 83-6 : relue, non refaite). PDF contrôlés à la release seulement ; aucun PDF commité.
+l'Epic 83, story 83-6 : relue, non refaite). **PDF contrôlés à la release seulement** (AC-8) ; aucun PDF commité, aucune
+compilation de LaTeX par la story. Texte neuf selon `docs/manual/guide-de-redaction.md` (AC-13) ; taux en « 8,1 % » et
+vocabulaire d'interface de la règle du 2026-12-10 (AC-12).
 
 ## Story
 
@@ -25,6 +27,9 @@ un écart entre le produit et sa documentation**.
   décrirait du code absent) ; **C-0-6** (liste de contrôle par epic, chaque point vérifié au code).
 - Conception § 12, ligne 8.4 : « chapitre complet du manuel utilisateur et du manuel d'administration ;
   `docs/api-external.md` » ; § 9.2 (contrats changés par epic).
+- **`docs/manual/guide-de-redaction.md`** (ISO 24495-1 : seuils de 25 mots, trois parties par section, un terme par
+  notion, aucune version ni numéro d'issue dans le corps d'un chapitre) : le prompt de développement et celui de chaque
+  revue de cette story le citent (guide, point 11).
 - `CLAUDE.md` : § *Le prompt d'une passe doit NOMMER le manuel* (PDF aplati avant de greper :
   `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) ; § *Inventorier les sites NON RÉSOLUS* ; § *Synchroniser TOUTES les
   docs avant tout push* (4-bis : macro de version et PDF à la release).
@@ -37,9 +42,13 @@ un écart entre le produit et sa documentation**.
   `\paragraph{Ce que le décompte ne lit pas.}` (lignes sans code TVA, autre juridiction, rôles différés, jour non
   couvert par une inscription, base d'un achat ou d'une correction, aucun document, « seulement de leurs écritures,
   et une fois codées ») ; et `:582`, `\paragraph{Ce que la concordance ne lit pas.}`.
-- ⚠️ **Ce commit n'est pas sur cette branche** : `epic/tva-8-reste` part de `epic/tva-4-depots`, qui a repris
-  `epic/tva-3-xml` jusqu'à la fusion de 83-5b (`c66827d75`), **avant** 83-6. `grep -rn 'Ce que le décompte ne lit
-  pas' docs/manual/fr/` y rend zéro au 2026-12-10. 88-4 le trouve à la reprise de la branche de release (C-0-1).
+- ⚠️ **Ce commit n'est pas sur cette branche** : `epic/tva-8-reste` part de `75f6a73c5` (`epic/tva-4-depots` d'alors),
+  qui avait repris `epic/tva-3-xml` jusqu'à la fusion de 83-5b (`c66827d75`), **avant** 83-6. `grep -rn 'Ce que le
+  décompte ne lit pas' docs/manual/fr/` y rend zéro au 2026-12-10. *(Relevé de la validation P1, même jour :
+  `epic/tva-4-depots`, depuis, a fusionné `release/tva-81-83` (`3e90e2b42`, Epics 81 à 83 publiés) : `ed41aa3a5` y est,
+  48 commits d'avance sur cette branche ; le manuel y porte les paragraphes `rapports-comptables.tex:528`, `:532`,
+  `:582`.)* 88-4 les trouve à la reprise de la branche de release (C-0-1) ; **tout numéro de ligne du recensement ci-après
+  se relit à cette reprise**, il ne vaut que pour l'état lu.
 - Ce que 88-4 en fait : **relire** le paragraphe contre le code des Epics 84 à 88 et le compléter s'il est devenu
   faux, sans rouvrir l'issue. Cas certains : il dit que le décompte ne lit « aucun document » (vrai après l'Epic 85 :
   le décompte lit les écritures codées que les documents écrivent ; à dire) ; il exclut les rôles différés (vrai ;
@@ -60,7 +69,7 @@ gels de l'Epic 88, 83-6 comprise) et **cette branche** (`epic/tva-8-reste` = `ep
 | 81 | taux à la date du document | `facturation.tex:153` `sec:prix-taux-ligne` ; `carnet-d-adresses.tex:80` (article) | `:886` « Le taux de TVA à la date du document » |
 | 81 | réglages par année (assujettissement, méthode, périodicité, mode, convention de prix) | `rapports-comptables.tex:494` `sec:parametres-tva` | `/vat-settings` (17 mentions) |
 | 81 | ligne codée (`vat`), code par défaut d'un compte | `ecritures-comptables.tex:111` `sec:code-tva-lignes` ; `plan-comptable.tex:50` `sec:code-tva-defaut` | `:513` ; `:1802` |
-| 82 | assistant de TVA de la saisie | `ecritures-comptables.tex:111` (à vérifier : section de l'assistant) | `:608` |
+| 82 | assistant de TVA de la saisie | `ecritures-comptables.tex:27` (paragraphe « L'Assistant TVA », sans étiquette : `sec:assistant-tva` à poser, AC-4) | `:608` |
 | 82 | attributs de ligne | `ecritures-comptables.tex:437` `sec:modifier-attributs` | `:561` |
 | 82 | codes par défaut proposés | `plan-comptable.tex:397` | `:1815` |
 | 82 | recodage, appariement | `ecritures-comptables.tex:494` `sec:recodage-tva` | `:1859`, `:1939` |
@@ -75,35 +84,62 @@ gels de l'Epic 88, 83-6 comprise) et **cette branche** (`epic/tva-8-reste` = `ep
 | 84 | pièces du dépôt (84-6a/b, non fusionnées) | — | — |
 | 88 (gels) | gel de compte, le plus strict l'emporte | `plan-comptable.tex:295` `sec:gel-compte` ; `ecritures-comptables.tex:402` | `:2018` ; `ACCOUNT_FROZEN` (36) |
 
-**Écarts déjà relevés** (à corriger par 88-4, chacun avec sa ligne lue) :
+**Écarts déjà relevés** (chacun avec sa ligne lue ; **propriétaire** = la story qui doit l'avoir corrigé avant 88-4 :
+88-4 les **relit à la reprise** et ne corrige que ce qui reste, sans refaire le travail d'une story de solde) :
 
 1. `administration/conformite-legale-suisse.tex:57` (cette branche) : « La méthode effective (taux réels) est seule
-   supportée ; le taux de la dette fiscale nette (TDFN) ne l'est pas » — faux après l'Epic 86 ;
-   `:85` : « Le format de décompte officiel AFC (e-décompte ESTV) … restent hors périmètre à ce stade » — faux depuis
-   83-5b (XML eCH-0217). Sur `release/tva-81-83`, le fichier est restructuré ; sa ligne `:131` dit « Kesh ne garde pas
-   les décomptes déposés » — faux depuis l'Epic 84.
-2. `administration/securite.tex:113`, `:125` : « depuis la version qui introduit leur dépôt » — à remplacer par la
-   version publiée (release).
-3. `administration/le-serveur-mcp.tex:182` : « Les rapports de TVA … ne sont pas servis à l'agent » — à vérifier
-   contre les outils MCP au moment de 88-4 (conception, question 11 : non tranchée).
-4. `docs/api-external.md` : mentions de `reports/vat` sur cette branche (retirées par 83-6 sur release) ; à relire après
-   la reprise.
-5. `#1692` : paragraphes de `release/tva-81-83:…/rapports-comptables.tex:528, 582` à compléter (ci-dessus).
+   supportée ; le taux de la dette fiscale nette (TDFN) ne l'est pas » ; `:85` : « Le format de décompte officiel AFC
+   (e-décompte ESTV) … restent hors périmètre à ce stade ». Propriétaire : **83-6** (fiche 83-6, lignes `:57`, `:85`,
+   `:67`) pour le XML ; **86-9** pour la TDFN. Sur `epic/tva-4-depots`, `:131` dit « Kesh ne garde pas les décomptes
+   déposés » et `:132` « Il ne gère ni le taux de la dette fiscale nette, ni les taux forfaitaires, ni les
+   contre-prestations reçues » : propriétaires **84-7** (conservation, fiche 84-7 `:202`), **86-9**, **87-6**.
+2. `administration/securite.tex:113`, `:125` (et `:70`, `:77`) : « depuis la version qui introduit leur dépôt » — à
+   remplacer par la version publiée **au moment de la release** (le numéro n'est connu qu'au tag) : 88-4 laisse une
+   marque cherchable (`% VERSION-A-POSER`) et la liste des sites au Dev Agent Record ; la reprise du numéro se fait à la
+   préparation de la release (CLAUDE.md, 4-bis).
+3. `administration/le-serveur-mcp.tex:182` : « Les rapports de TVA … ne sont pas servis à l'agent ». Au 2026-12-10,
+   `grep -rniE 'tva|vat' crates/kesh-api/src/mcp/outils/mod.rs crates/kesh-api/src/mcp/outils/rapports.rs` rend zéro :
+   la phrase est vraie sur cette branche. Propriétaire : **83-6** (sa fiche, `:345`, la réécrit). 88-4 la relit contre
+   les outils MCP au développement (Q-4-1).
+4. `docs/api-external.md:2636-2637` (cette branche) : commentaire HTML « 83-2 : retirer la phrase suivante avec l'ancien
+   rapport » et phrase « L'ancien rapport `GET /reports/vat` reste servi jusqu'à la story qui le remplace » ; la route est
+   encore montée (`crates/kesh-api/src/lib.rs:1780-1783`). Propriétaire : **83-6**. 88-4 vérifie à la reprise que la
+   route, le commentaire et la phrase ont disparu et que la rupture n'est écrite **qu'une fois** (AC-6).
+5. `#1692` : paragraphes de `rapports-comptables.tex:528, 532, 582` (sur `epic/tva-4-depots`) à compléter si un epic
+   ultérieur les rend faux (ci-dessus).
+6. `administration/securite.tex:70` : l'énumération des routes réservées à l'Administrateur, qu'une clé d'API ne peut pas
+   atteindre, nomme « taux de TVA, … codes TVA et installation du jeu suisse » mais **pas** les mutations des réglages de
+   TVA par année (`POST` et `PUT`/`DELETE …/vat-settings/registrations`, `PUT`/`DELETE …/vat-settings/years/{year}`,
+   groupe Administrateur : `crates/kesh-api/src/lib.rs:378-391`) ; `docs/api-external.md:2158-2160` les nomme. À ajouter
+   (88-4 relève ainsi, route par route, le rôle de chaque route de la TVA au groupe de `lib.rs` qui la monte).
+7. Phrases de **limite** que des epics rendent fausses (classe à clore, AC-2) : `ecritures-comptables.tex:639`
+   (« compte de TVA différée : pas encore pris en charge par Kesh », Epic 87) ; `docs/api-external.md:3087`
+   (`VAT_ROLE_DEFERRED_NOT_SUPPORTED`, Epic 87) ; `conformite-legale-suisse.tex:132` ; `ecritures-comptables.tex:71-73` ;
+   et, **hors du périmètre des deux manuels mais à lister pour la préparation de la release** (CLAUDE.md, liste de
+   contrôle 2, 3 et 4) : `marketing-brochure.tex:70-71` et `:244-245` (« une entreprise assujettie à la TVA ne peut pas
+   encore y tenir ses livres »), `website/index.html:111` et `:184`, `README.md:59`, `website/roadmap.html:54`. 88-4 ne
+   les réécrit pas (promesse du produit : décision du mainteneur à la release) ; elle les liste au Dev Agent Record.
 
 ## Acceptance Criteria
 
 1. **AC-1 — Étape 0 : la base.** 88-4 se développe sur la branche qui porte les Epics 81 à 88 et TVA-4b (C-0-1) ; le
    Change Log cite le SHA et, pour chaque epic, le commit de fusion qui le prouve (`git log --merges --oneline`). Un epic
    absent de la branche n'est pas documenté par 88-4 (sa liste reste ouverte, écrite comme telle) ; le manuel ne décrit
-   jamais du code absent.
+   jamais du code absent. À l'étape 0, le Change Log dit aussi, pour chaque ligne du recensement et chaque écart (1 à 7),
+   si le numéro de ligne cité tient encore sur la base reprise.
 2. **AC-2 — Une table de contrôle par epic** au Dev Agent Record : une ligne par fonction visible (route, écran, refus,
    avertissement, réglage, changement de contrat) avec (a) le site du code qui la réalise (fichier:ligne lue), (b) la
    section du manuel (utilisateur ou administration, fichier:ligne), (c) la section de `docs/api-external.md`
    (ligne), (d) le verdict : **dit vrai**, **corrigé**, **ajouté**, ou **angle mort assumé** (motivé). La table part
    du recensement ci-dessus et des listes « ce que chaque epic doit avoir écrit » (AC-3) ; elle est **close** : toute
-   fonction trouvée au code sans ligne (routes de `crates/kesh-api/src/lib.rs` sous `/api/v1/vat-*`, `…/vat-*`, codes
-   d'erreur `VAT_*`, `ACCOUNT_FROZEN`, `PRICE_TYPE_*` de `crates/kesh-api/src/errors.rs`, écrans de
-   `frontend/src/routes/(app)/vat/` et `settings/{vat,vat-codes,vat-rates}/`) y entre.
+   fonction trouvée au code sans ligne (routes de `crates/kesh-api/src/lib.rs` sous `/api/v1/vat-*` et les routes de TVA des autres ressources, codes
+   d'erreur et d'avertissement de la TVA (sources closes : AC-6), écrans de
+   `frontend/src/routes/(app)/vat/` et `settings/{vat,vat-codes,vat-rates}/`) y entre. **Une colonne (e) donne le rôle**
+   de chaque route (groupe de `lib.rs` qui la monte : tous rôles, Comptable, Administrateur ; clé d'API `read`,
+   `read-write`, `403 API_KEY_ADMIN_FORBIDDEN`), recopié au manuel d'administration (AC-5) et à
+   `docs/api-external.md`. La classe des **phrases de limite** (« pas encore pris en charge », « hors périmètre », « ne
+   gère pas », « seule supportée ») est inventoriée par `grep -rniE` sur les deux manuels, `docs/api-external.md` et les
+   catalogues des messages affichés pour les codes de la TVA : chacune est **vraie au code** ou corrigée (écart 7).
 3. **AC-3 — Ce que chaque epic doit avoir écrit** (88-4 relit, ne réécrit que l'écart) :
    - **81** : codes et jeu suisse (installation, chiffres datés, juridiction, sélecteur unique) ; taux à la date
      (factures, articles, avoirs) ; réglages par année et contrôles ; ligne codée ; défaut des comptes ; refus et
@@ -130,30 +166,78 @@ gels de l'Epic 88, 83-6 comprise) et **cette branche** (`epic/tva-8-reste` = `ep
      88-3b : chapitre du manuel).
 4. **AC-4 — Le chapitre de la TVA, lisible d'un tenant.** Le manuel utilisateur garde ses sections là où elles sont
    (aucun déplacement de chapitre : les renvois `\ref` et les gardes de textes en dépendent), mais la section
-   `sec:parametres-tva` reçoit un **plan de lecture** (paragraphe « La TVA dans Kesh, dans l'ordre ») qui renvoie, par
+   `sec:parametres-tva` est précédée d'un **plan de lecture** (sous-section « La TVA dans Kesh, dans l'ordre », ci-dessous) qui renvoie, par
    `\S\ref{…}`, à chaque section du parcours : réglages et codes → saisie codée → documents → décompte et XML → dépôt,
    corrections, concordance annuelle → comptabiliser et payer → échéancier et acomptes → gels → TDFN et taux
-   forfaitaires → reçu → prix TTC. Chaque renvoi pointe vers une étiquette existante (compilation sans
-   `undefined reference` : au contrôle du PDF, AC-8).
+   forfaitaires → reçu → prix TTC. Le plan de lecture est une **sous-section neuve** (`\subsection{La TVA dans Kesh, dans l'ordre}`, étiquette
+   `sec:tva-dans-l-ordre`, placée juste avant `sec:parametres-tva`), non un `\paragraph` : le guide de rédaction veut un
+   concept par section, en trois parties (concept, mise en œuvre — une phrase —, règles et limites). Il porte **un
+   tableau étape → étiquette** au Dev Agent Record, chaque étiquette écrite en toutes lettres : le plan ne dit « le
+   décompte » ou « l'échéancier » que par l'étiquette qui le désigne. Étiquettes **connues au 2026-12-10** :
+   `sec:parametres-tva` (`rapports-comptables.tex:494`), `sec:codes-tva` (`:701`), `sec:code-tva-lignes`
+   (`ecritures-comptables.tex:111`), `sec:code-tva-defaut` (`plan-comptable.tex:50`), `sec:modifier-attributs`,
+   `sec:recodage-tva`, `sec:tva-acceptation` (`import-bancaire.tex:653`), `sec:decompte-tva` (`:521`),
+   `sec:decompte-tva-concordance` (`:559`), `sec:decompte-tva-xml` (`:583`), `sec:depot-tva` (`:597`),
+   `sec:decompte-tva-corriger` (`:643`), `sec:concordance-tva` (`:679`), `sec:gel-compte`
+   (`plan-comptable.tex:295`), `sec:prix-taux-ligne` (`facturation.tex:154`). **Sans étiquette** : l'assistant de la
+   saisie (paragraphe « L'Assistant TVA », `ecritures-comptables.tex:27`) — 88-4 y pose `\label{sec:assistant-tva}`.
+   **À poser par d'autres stories, à relever à la reprise** : l'échéancier de la TVA (`sec:echeancier-tva`, fiche 87-4
+   AC-19 ; **à ne pas confondre** avec `sec:echeancier`, l'échéancier des paiements d'une facture,
+   `facturation.tex:727`), les acomptes, le reçu, la TDFN et les taux forfaitaires, le chapitre des prix HT ou TTC
+   (88-3b), la comptabilisation du décompte et son paiement (TVA-4b), les documents codés (Epic 85) ; une étiquette qui
+   n'existe pas à la reprise est écrite au Dev Agent Record et la ligne du plan reste ouverte. **Contrôle sans
+   compilation** : `\ref`/`\S\ref` de chaque fichier touché ⊆ `\label` de `docs/manual/fr/` (deux `grep -oE` triés, `comm
+   -23` vide) ; le PDF se contrôle à la release (AC-8).
 5. **AC-5 — Le manuel d'administration.** `conformite-legale-suisse.tex` (sous-section LTVA) dit ce que Kesh couvre et
-   ne couvre pas au jour de la release : méthodes servies, XML eCH-0217, décomptes déposés gardés et figés, conservation
-   (XML, PDF du portail, pièces, art. 70 LTVA, 10 ans, `droit-tva.md` § 8) ; les écarts 1 et 2 du recensement corrigés ;
-   `securite.tex` (rôles des routes de la TVA, gels) relu ; `le-serveur-mcp.tex:182` relu contre les outils MCP (écart
-   3) ; `sauvegarde-et-restauration.tex` : tables de la TVA dans le `.keshbackup` relues contre l'inventaire de
-   `crates/kesh-db/src/backup.rs`.
+   ne couvre pas **au jour de la release** : méthodes servies, XML eCH-0217, décomptes déposés gardés et figés,
+   conservation (XML, PDF du portail, pièces, art. 70 LTVA, 10 ans, `droit-tva.md` § 8), **chaque phrase sous la forme de
+   ce que le code fait** (« Kesh garde… », « Kesh refuse… », « Kesh ne dépose rien lui-même ») et jamais d'un jugement de
+   conformité (« conforme », « opposable », « garanti ») ; la partie « ce que Kesh ne fait pas » est écrite (dépôt au
+   portail, signature, conservation légale hors de Kesh). Les écarts 1 à 3 et 6 du recensement sont **relus à la
+   reprise** : corrigés là où leur propriétaire ne l'a pas fait (le Change Log dit lequel). L'écart 2 (version) se pose
+   à la préparation de la release (marque `% VERSION-A-POSER`, AC-13). `securite.tex` : rôle de chaque route de la TVA,
+   tiré de la colonne (e) d'AC-2, et gels, relus. `le-serveur-mcp.tex:182` relu contre les outils MCP (écart 3).
+   `sauvegarde-et-restauration.tex` : tables de la TVA du `.keshbackup` relues contre l'inventaire de
+   `crates/kesh-db/src/backup.rs` (au 2026-12-10 : `vat_return_documents`, `vat_return_lines`, `vat_returns`,
+   `vat_code_equivalences`, `vat_codes`, `vat_years`, `vat_registrations`, `vat_rates` ; les tables des Epics 85 à 87
+   à relever à la reprise).
 6. **AC-6 — `docs/api-external.md`.** Une section « TVA » (ou l'ensemble des sections existantes, reliées par un index
-   en tête de la première) couvre : routes par epic, champs neufs, **tous** les codes d'erreur et avertissements de la
-   TVA au § 10 (un par ligne, sans doublon ni manque contre `errors.rs` : `grep -oE '"(VAT|ACCOUNT_FROZEN|PRICE_TYPE|SALE_VAT)[A-Z_]*"'`
-   des deux côtés, listes égales), et **chaque changement de contrat** de la conception § 9.2 avec sa release (⚠️ en
-   tête). La rupture de l'Epic 83 (route retirée) y est une seule fois, au bon endroit.
+   en tête de la première) couvre : routes par epic, champs neufs, **tous** les codes d'erreur et d'avertissement de la
+   TVA, et **chaque changement de contrat** de la conception § 9.2 (huit lignes, TVA-1 à TVA-8, plus ceux de 88-3a :
+   `priceType` `gross` accepté, `PRICE_TYPE_NOT_SERVED` retiré, `priceDisplay`) avec sa release (⚠️ en tête). La rupture
+   de l'Epic 83 (route retirée) y est **une seule fois**, au bon endroit (`grep -c 'reports/vat'` : une section, aucun
+   commentaire HTML de retrait).
+   **Le contrôle d'égalité des codes, décidable** (le motif `"(VAT|ACCOUNT_FROZEN|PRICE_TYPE|SALE_VAT)[A-Z_]*"` appliqué
+   tel quel à `errors.rs` et à `docs/api-external.md` ne fait pas égaler deux listes : au 2026-12-10 il rend 33 littéraux
+   d'un côté et 4 de l'autre ; sur `crates/*/src` 78 contre 64, dont des préfixes — `VAT_`, `VAT_FORM_` —, des chaînes de
+   test, et il manque tout code sans préfixe `VAT` : `UNCODED_LINE_ON_VAT_ACCOUNT`) :
+   - **côté code**, les sources closes d'un code envoyé : les constantes `pub const …: &str = "<CODE>"` de
+     `crates/kesh-core/src/accounting/{vat_*.rs,freezes.rs}`, les `code()` de `crates/kesh-core/src/accounting/freezes.rs`
+     (`:250-251`) et de `crates/kesh-db/src/errors.rs` (`:1540`), les littéraux de réponse de
+     `crates/kesh-api/src/errors.rs` et des services de la TVA, **hors** `*_tests.rs` et `mod tests` ;
+   - **côté guide**, la première cellule en code de chaque ligne du tableau du § 10
+     (`awk '/^## 10\./{f=1}/^## Voir aussi/{f=0}f'` puis `^\| \`[0-9]{3}\` \| \`[A-Z_]+\``) et, pour les avertissements d'une
+     réponse `200`, la table des avertissements du formulaire (§ 7, note ¹ᵉ) ;
+   - la comparaison se fait **dans les deux sens**, et **chaque écart est classé** au Dev Agent Record : *documenté*
+     (ligne), *code retiré* (la ligne du guide s'efface), ou *non émis* (préfixe, test, nom d'action d'audit) avec le
+     motif. Le total des écarts non classés est nul. Ce classement est le « compte des non résolus » de l'inventaire
+     ci-dessous. Constat de départ (à refaire) : `VAT_TAX_ON_UNTAXED_CODE`, `VAT_FORM_DECLARED_BASE_IGNORED` et
+     `VAT_FORM_BOX_UNRESOLVED` (`kesh-core/src/accounting/vat_form.rs:590-596`) n'ont aucune mention au guide ;
+     `VAT_RETURN_KIND_MISMATCH` et `VAT_RETURN_REOPEN_REASON_REQUIRED` (`vat_returns.rs:168`, `:182`) non plus.
 7. **AC-7 — Chaque phrase vérifiée.** Toute phrase ajoutée ou corrigée cite au Change Log la ligne de code qui la
    fonde ; une phrase qu'aucune ligne ne fonde n'entre pas. Aucun nom de code du jeu suisse présenté comme une règle
    du code quand le code passe par le genre et le chiffre ; les exemples peuvent nommer des codes. Aucun nom de
-   logiciel tiers.
-8. **AC-8 — PDF à la release seulement.** Aucun PDF commité dans la branche ; le **contrôle du PDF** (compilation
-   `latexmk -xelatex` dans un répertoire temporaire hors du dépôt, sans erreur ni renvoi indéfini ; `pdftotext` aplati
-   et grep des phrases clés de chaque epic) est fait par 88-4 et **refait à la release**, où les PDF se régénèrent
-   (CLAUDE.md 4-bis). Liste des phrases clés au Dev Agent Record.
+   logiciel, de banque ni d'entreprise tiers (guide de rédaction, point 14). **Aucune promesse au-delà du code** : une
+   phrase qui dit ce que Kesh fait cite la ligne qui le fait ; une phrase qui dit ce que Kesh ne fait pas cite la
+   ligne qui montre l'absence (route absente de `lib.rs`, refus, outil MCP absent) ; aucune phrase de conformité ou
+   d'opposabilité (« conforme », « opposable », « garanti », « valable devant l'AFC »). Aucun chemin de station, aucun nom
+   de personne.
+8. **AC-8 — PDF à la release seulement.** Aucun PDF commité dans la branche, aucune compilation de LaTeX par la story :
+   le **contrôle du PDF** (compilation `latexmk -xelatex` dans un répertoire temporaire hors du dépôt, sans erreur ni
+   renvoi indéfini ; `pdftotext` aplati, `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`, et `grep -F` des phrases clés de
+   chaque epic) se fait **à la préparation de la release**, où les PDF se régénèrent (CLAUDE.md, 4-bis). 88-4 y prépare :
+   la **liste des phrases clés** (au Dev Agent Record, une par epic, relevée au `.tex`), la liste des renvois
+   (AC-4, contrôle sans compilation) et la marque `% VERSION-A-POSER`.
 9. **AC-9 — Gardes de textes.** Les gardes de `crates/kesh-api/tests/textes_coherents.rs` (G28, G31, G32, G33 et toute
    garde du manuel ou des catalogues touchés) et `crates/kesh-api/tests/mcp_matrice_manuel.rs` restent vertes ; une
    règle numérotée du manuel (`% R…`) modifiée garde son numéro et sa garde.
@@ -163,34 +247,60 @@ gels de l'Epic 88, 83-6 comprise) et **cette branche** (`epic/tva-8-reste` = `ep
     n'est pas corrigé ici : il s'ouvre en issue (texte prêt au Dev Agent Record, ouverture par l'orchestrateur) ou va à
     88-5 si l'on est dans le plafond.
 
-### Tests prescrits (AC-12)
+12. **AC-12 — Décisions du mainteneur du 2026-12-10 (registre C-0-10, C-0-11).**
+    - **Taux en « 8,1 % » en français** (virgule décimale, espace insécable avant `\%` : `8,1~\%`) dans tout texte
+      ajouté **et** dans les phrases relues : au 2026-12-10, dix sites écrivent « 8.1\% », « 3.8\% », « 2.6\% »
+      (`grep -rnoE '[0-9]+\.[0-9]+ ?(\\,|~)?\\?%' docs/manual/fr/chapitres` : `carnet-d-adresses.tex:94` ×3,
+      `ecritures-comptables.tex:101`, `rapports-comptables.tex:535` ×3 et trois autres lignes de ce fichier) ; ils se
+      réécrivent et le même `grep` rend zéro à la fin. Les exemples **de code et de JSON** du guide de l'API gardent le
+      point (`"8.1"`) ; le texte courant du guide dit « 8,1 % » (`docs/api-external.md:888` le fait déjà).
+    - **Règle d'interface** décrite telle que le code la fait, **écran par écran**, sans chapitre à part : pour chaque
+      formulaire ou fiche de la TVA qu'elle décrit (codes, réglages, taux, dépôt, rectificatif, comptabiliser et payer,
+      échéancier, acomptes, prix HT ou TTC, article, facture), la phrase dit *panneau de la page*, *page entière* ou
+      *fenêtre* selon ce que le frontal fait — vérifié à la route et au composant, ligne citée —, et le mot ne passe pas
+      d'un écran à l'autre. Un écran qui contredit la règle (formulaire de quatre champs ou plus resté dans une fenêtre)
+      se décrit tel qu'il est et s'ouvre en issue (AC-11), il ne s'écrit pas comme conforme.
+13. **AC-13 — Guide de rédaction** (`docs/manual/guide-de-redaction.md`). Tout texte neuf : phrases de 25 mots au plus,
+    trois parties par section neuve (`\keshconcept`, `\keshmiseenoeuvre`, `\keshregles`), un terme du glossaire par
+    notion, libellés d'écran exacts du catalogue fr-CH en `\emph{…}`, **aucun numéro d'issue ni version dans le corps** :
+    une version va à l'annexe `sec:evolutions-par-version` (`annexes.tex:71`) — l'entrée de chaque epic de la TVA y est
+    ajoutée à la préparation de la release — ; le manuel d'administration garde sa forme actuelle « depuis la
+    version X » dans `securite.tex` et `conformite-legale-suisse.tex` (chapitres non réécrits). Mesure :
+    `python3 -I scripts/langage-clair.py mesure|glossaire <chapitre> --lignes A-B` sur les lignes ajoutées, relevé au Dev
+    Agent Record. Aucun nouveau chapitre : `docs/manual/chapitres.txt` ne change pas (garde G29).
+
+### Tests prescrits (AC-14)
 
 - Documentation seule, **aucun test neuf de comportement**. Les « tests » sont :
   - la table d'AC-2 (close, chaque ligne vérifiée) ;
-  - l'égalité des codes d'erreur entre `errors.rs` et `docs/api-external.md` § 10 (AC-6 : commande et résultat au
-    Change Log) ;
-  - la compilation du manuel hors du dépôt et le grep du PDF aplati (AC-8) ;
+  - l'égalité des codes, **dans les deux sens et classée** (AC-6 : commandes, résultat et classement au Change Log) ;
+  - le contrôle des renvois sans compilation (AC-4) ; le `grep` des taux (AC-12) ; l'inventaire des phrases de limite
+    (AC-2) ; la compilation et le PDF aplati sont **à la release** (AC-8) ;
   - les gardes existantes (AC-9) au gate de la story (`cargo nextest run -E 'binary(textes_coherents) | binary(mcp_matrice_manuel)'`,
     plus le gate complet de fin d'epic).
 - **Mutation de contrôle** (une, pour prouver que le contrôle d'AC-6 mord) : retirer une ligne de code d'erreur du § 10
-  dans un brouillon local → la comparaison des deux listes rend la différence ; brouillon jeté.
+  dans un brouillon local → la comparaison des deux listes rend la différence ; brouillon jeté. Une seconde pour AC-4 :
+  un `\ref` vers une étiquette inexistante dans un brouillon → le contrôle des renvois le nomme.
 
 ## Tâches
 
 - [ ] T0 — Base et fusions (AC-1) ; relecture de 83-6 et de #1692 (paragraphes `:528`, `:582` sur la base).
 - [ ] T1 — Table de contrôle, epic par epic, dans l'ordre 81, 82, 83, 84, TVA-4b, 85, 86, 87, 88 (AC-2, AC-3).
-- [ ] T2 — Manuel utilisateur : écarts, plan de lecture (AC-4, AC-7).
+- [ ] T2 — Manuel utilisateur : écarts, plan de lecture, taux et vocabulaire d'interface (AC-4, AC-7, AC-12, AC-13).
 - [ ] T3 — Manuel d'administration (AC-5).
 - [ ] T4 — `docs/api-external.md` (AC-6).
-- [ ] T5 — Contrôle du PDF hors dépôt, gardes, liste des traductions (AC-8 à AC-10).
+- [ ] T5 — Gardes, liste des traductions, phrases clés et marques pour la release (AC-8 à AC-10, AC-12, AC-13) ; le
+  PDF lui-même se contrôle à la release.
 
 ## Inventaire des sites non résolus (à clore au développement)
+
+*(Sources ajoutées à la validation P1 : les constantes de code de `kesh-core` et les `code()` de `kesh-db`, AC-6 ; les
+phrases de limite, AC-2 ; les taux écrits « 8.1\% », AC-12.)*
 
 La classe à fermer : **une fonction de TVA visible sans documentation juste**. L'ensemble clos des sources de
 fonctions visibles : routes `/api/v1/vat-*` et routes de TVA sous `/api/v1/journal-entries`, `/api/v1/accounts`,
 `/api/v1/invoices`, `/api/v1/credit-notes`, `/api/v1/products`, `/api/v1/supplier-invoices`, `/api/v1/reconciliation`
-(`crates/kesh-api/src/lib.rs`) ; codes d'erreur et d'avertissement de la TVA (`errors.rs` et constantes
-d'avertissement) ; écrans sous `frontend/src/routes/(app)/vat/`, `settings/vat*`, et les écrans de documents
+(`crates/kesh-api/src/lib.rs`) ; codes d'erreur et d'avertissement de la TVA (sources closes d'AC-6) ; écrans sous `frontend/src/routes/(app)/vat/`, `settings/vat*`, et les écrans de documents
 touchés par les Epics 85, 87, 88. Chaque élément : **documenté** (ligne), ou **angle mort assumé** (motif écrit). Le
 compte des non résolus s'écrit au Dev Agent Record ; il doit être nul ou entièrement motivé.
 
@@ -226,7 +336,9 @@ compte des non résolus s'écrit au Dev Agent Record ; il doit être nul ou enti
 
 - **C-4-1** — Base de lecture : la branche qui porte tous les epics (C-0-1) ; le recensement de cette fiche, fait sur
   deux branches partielles, n'est qu'un point de départ.
-- **C-4-2** — Aucun déplacement de section : un plan de lecture par renvois au lieu d'un chapitre réécrit (les renvois
+- **C-4-2** *(précisé à la validation P1)* — Aucun déplacement de section : un plan de lecture par renvois, **sous-section
+  neuve** `sec:tva-dans-l-ordre` juste avant `sec:parametres-tva` (un concept par section, guide de rédaction), au lieu
+  d'un chapitre réécrit (les renvois
   et les gardes de textes tiennent aux étiquettes).
 - **C-4-3** — #1692 relue et complétée si un epic ultérieur rend ses phrases fausses, sans être rouverte ni refaite.
 - **C-4-4** — Un écart qui exige du code ne se corrige pas dans 88-4 (story de documentation) : issue ou 88-5.
@@ -234,7 +346,14 @@ compte des non résolus s'écrit au Dev Agent Record ; il doit être nul ou enti
 - **Q-4-1** — Le serveur MCP doit-il exposer le formulaire et les décomptes déposés (conception, question 11) ?
   Tranché pour 88-4 : la documentation dit ce que le code fait au jour de la story ; la question reste au mainteneur.
 - **Q-4-2** — Faut-il un chapitre « TVA » à part dans le manuel utilisateur ? Tranché : **non** (C-4-2) ; un plan de
-  lecture dans `sec:parametres-tva`.
+  lecture en sous-section, avant `sec:parametres-tva` (un `\paragraph` ne porte pas trois parties).
+- **C-4-6** *(validation P1)* — Le **PDF** ne se compile pas dans la story : contrôle des renvois au `grep` (AC-4), PDF
+  à la release (AC-8) ; le numéro de version des phrases « depuis la version qui introduit… » se pose à la préparation
+  de la release (écart 2).
+- **C-4-7** *(validation P1)* — Les écarts du recensement relèvent de la story de solde qui les possède ; 88-4 relit et ne
+  corrige que le reste (écarts 1 à 3, 6).
+- **C-4-8** *(validation P1)* — Brochure, site et README (promesse « TVA complète ») : listés au Dev Agent Record pour la
+  release, non réécrits par 88-4 (écart 7) ; la décision d'annoncer la TVA complète est celle du mainteneur.
 
 ## Notes de version
 
@@ -256,3 +375,19 @@ compte des non résolus s'écrit au Dev Agent Record ; il doit être nul ou enti
 
 - 2026-12-10 — Fiche créée (agent de fiche, mode non interactif). Recensement fait sur `release/tva-81-83` et sur
   `epic/tva-8-reste` (tête `5a341ac41`). Statut `drafted`.
+- 2026-12-10 — **Validation P1** (passe complète (P1), modèle B). Décompte avant remédiation : **0 CRITICAL, 1 HIGH, 7 MEDIUM,
+  3 LOW**, tous de la fiche d'origine (aucune passe précédente : pas de recyclage). HIGH : le contrôle d'égalité des codes
+  d'AC-6 ne pouvait pas égaler deux listes (33 littéraux contre 4 sur `errors.rs` et le guide ; codes définis hors de
+  `errors.rs` — `freezes.rs:250-251`, `kesh-db/src/errors.rs:1540`, `vat_form.rs:590-596` — ; codes sans préfixe
+  `VAT`) : récrit en deux sens, sources closes, écarts classés. MEDIUM : décisions du mainteneur du 2026-12-10 absentes
+  (dix sites « 8.1\% » ; vocabulaire d'interface) → AC-12 ; base de lecture périmée et écarts 1 à 3 déjà confiés à 83-6,
+  84-7, 86-9, 87-6 → propriétaires nommés, relecture seule ; AC-8 contredisait « PDF à la release seulement » → récrit,
+  contrôle des renvois au `grep` ; guide de rédaction non cité (trois parties, 25 mots, versions hors du corps) et plan
+  de lecture en `\paragraph` → AC-13, sous-section ; classe des phrases de limite et RBAC non inventoriées
+  (`ecritures-comptables.tex:639`, `api-external.md:3087`, brochure, site) → AC-2, écart 7 ; AC-4 sans étiquettes
+  (assistant sans `\label`, `sec:echeancier` ≠ `sec:echeancier-tva`) → liste d'étiquettes ; promesse au-delà du code
+  (conformité) → AC-5, AC-7. LOW : `securite.tex:70` omet les mutations de `vat-settings` (écart 6) ; ligne de
+  l'assistant fausse au recensement ; coquille d'AC-2. Remédié ; sources lues : `lib.rs:378-391`, `:1780-1783`,
+  `securite.tex:70, :113, :125`, `conformite-legale-suisse.tex:57, :85, :131`, `ecritures-comptables.tex:27, :639`,
+  `le-serveur-mcp.tex:182`, `annexes.tex:71`, `facturation.tex:727`. Statut : `drafted` (un HIGH et sept MEDIUM
+  remédiés : passe suivante requise).
