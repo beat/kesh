@@ -313,7 +313,7 @@ rend pas).
     seule** ; l'usage de l'écran et ses captures sont à 85-7b (pas de double rédaction). i18n quatre locales des refus
     et avertissements neufs ; `sitesTotal` non touché (aucun écran). **Écriture des taux** (règle du fichier d'epic,
     2026-12-10) : tout message de cette fiche qui nomme un taux (`VAT_RATE_FROM_CODE`, `VAT_RATE_MISSING_AT_DATE`,
-    `VAT_AMOUNT_DEVIATION`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, les refus de taux) l'écrit comme l'écran
+    `VAT_AMOUNT_DEVIATION`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, les refus de taux neufs de cette fiche) l'écrit comme l'écran
     (alignement sur la release des Epics 81 à 83) : **`8,1 %`** en français, **`8.1 %`** en allemand (espace ordinaire),
     **`8.1%`** en italien et en anglais, par **la
     fonction de formatage d'un taux par locale que pose 85-4a** (AC-6, C-4a-23) :
@@ -322,7 +322,9 @@ rend pas).
     l'étape 0) ; cette story n'en définit aucune autre (C-7a-18). Les `details` de la forme de 85-4a
     (`VAT_RATE_FROM_CODE` : `sent`, `applied` ; `VAT_CODE_PROPOSAL_NOT_APPLIED` : `sent`, `codeRate`) portent les taux
     **en nombres décimaux, jamais en texte**, comme 85-4a (même code, même forme) ; seul le contrat existant de
-    `VAT_RATE_NOT_VALID_AT_DATE` (`details.rates`, chaînes de `taux_affiche`, `kesh-db errors.rs:35`) reste tel quel.
+    `VAT_RATE_NOT_VALID_AT_DATE` (`details.rates`, chaînes de `taux_affiche`, `kesh-db errors.rs:35`) reste tel quel,
+    **message compris** (taux écrits par `taux_affiche`, `{ $rates } %`, réponse partagée avec la facture client,
+    `kesh-api errors.rs:3355` de la release) : cette fiche ne le réécrit pas (85-4b AC-18).
     Test par locale, et test de forme des `details` (nombres).
 15. **AC-15** — **Assembleur pur et vecteurs.** `kesh-core` (`purchase.rs`) porte : `purchase_invoice_totals` (AC-2) et
     `assembler_ecriture_achat(entree) -> Result<Assemblage, RefusAchat>` — lignes d'écriture codées (AC-7 à AC-9)
@@ -595,6 +597,9 @@ CLAUDE.md, § *Review Iteration Rule*). À l'étape 0, le développement relit e
   une TVA nulle, saisie à 0 ou au code à 0 %.
 - **AC-17, `CONFIGURATION_REQUIRED`** : la réponse ne porte pas le champ (`errors.rs`, branche
   `DbError::ConfigurationRequired`) ; l'écran 85-7b ne peut pas le lire.
+- **AC-14, message de `VAT_RATE_NOT_VALID_AT_DATE`** (contrôle ciblé de l'alignement des taux) : le message garde
+  les taux de `taux_affiche` (`grep -n "taux_affiche" crates/kesh-api/src/errors.rs`) ; aucun appel de
+  `format_vat_rate` n'y est ajouté par cette story.
 
 ## Notes de version
 
@@ -722,3 +727,4 @@ CLAUDE.md, § *Review Iteration Rule*). À l'étape 0, le développement relit e
   `NonDesigne`, « champ nommé » (restes : la section de recontrôle et ce relevé). Plafond de huit passes atteint : statut `ready-for-dev` avec la réserve
   « Recontrôle à l'étape 0 du développement ».
 - 2026-12-10 — **Alignement de l'écriture des taux sur la release (décision du coordinateur)** : AC-14, tests, C-7a-18 : écriture des taux alignée (fr `8,1 %`, de `8.1 %`, it et en `8.1%`), espace insécable et « forme d'avant la v0.26.0 » retirés. Décompte : 3 sites réécrits, 0 finding au-dessus de LOW après revue. Statut inchangé (une passe ciblée de contrôle suivra).
+- 2026-12-10 — **Contrôle ciblé de l'alignement des taux** (passe ciblée, une lentille, sur les commits « écriture des taux alignée sur la release ») : AC-14 précisé — « les refus de taux » sont les refus neufs de la fiche ; le message de `VAT_RATE_NOT_VALID_AT_DATE` (release, `taux_affiche`, réponse partagée avec la facture client) reste tel quel, message compris, ce que 85-4b AC-18 attribuait à tort au formateur de 85-4a ; point ajouté au recontrôle de l'étape 0. Décompte de la passe : 0 CRITICAL, 0 HIGH, 2 MEDIUM (dont un qui touche cette fiche : propriétaire du message de `VAT_RATE_NOT_VALID_AT_DATE`), 2 LOW, sur les sept fiches ; MEDIUM remédiés dans les fiches, LOW consignés au rapport de la passe. Statut inchangé (MEDIUM remédié sans passe de plus : recontrôle à l'étape 0).
