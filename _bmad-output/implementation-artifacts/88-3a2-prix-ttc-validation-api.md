@@ -34,7 +34,7 @@ Chaque AC, test et mutation de 88-3a est dans exactement une des deux fiches (88
 | AC-1 à AC-5, reste d'AC-18, M1, M2, M5, M7, M11 (première moitié) | — | **88-3a1** |
 
 Choix portés ici : **C-3a-3, C-3a-5, C-3a-6, C-3a-7, C-3a-8, C-3a-9** (identifiants gardés, cités ailleurs), et
-**C-3a2-1** (neuf, découpage), **C-3a2-2 à C-3a2-4** (neufs, validation P1). Questions : **Q-3a-1, Q-3a-3**. Sections reprises entières de 88-3a : inventaire des
+**C-3a2-1** (neuf, découpage), **C-3a2-2 à C-3a2-4** (neufs, validation P1), **C-3a2-5** (neuf, validation P2). Questions : **Q-3a-1, Q-3a-3**. Sections reprises entières de 88-3a : inventaire des
 sites, notes de version.
 
 ## Story
@@ -135,19 +135,32 @@ n'a donc pas d'arrondi neuf à reproduire, et le risque de parité d'une divisio
    (`VAT_AMOUNT_DEVIATION` sur une pièce juste, motif de C-4a-25). Test : brouillon `per_line` à vingt lignes `gross`
    d'un même code, aucun avertissement. Invariants testés : Σ bases + Σ TVA = `Pied.brut` ; Σ TVA du journal = Σ
    `TauxPied.tva` ; débit de créance = `Pied.total` ; écriture équilibrée et acceptée par `controler_tva_in_tx`.
-   **Propriété base × taux par (compte, code)** : pour chaque (compte, code) de l'écriture, la TVA du code comparée à
-   `line_vat_amount(Σ bases, taux)` s'écarte d'au plus la tolérance des avertissements (`tolerance_base_par_taux`,
-   0,01 par ligne de base), sur le générateur pseudo-aléatoire d'AC-3, codes **mixtes** `net` et `gross` dans un même
-   compte compris (deux arrondis au lieu d'un : écart réel au plus `0,005 + 0,005 × (1 + taux/100)`, documenté par
-   `vat.rs:56-68` pour le seul cas `gross` — à vérifier par le test, non à croire). **Tout ce que 85-4a ne code
+   **Propriété base × taux par groupe de code** (C-3a2-5) : l'unité comparée par l'avertissement est le **groupe d'un
+   code** (`vat_group`, un par code, 85-4a AC-8), non un (compte, code) : `unites_de_comparaison`
+   (`vat_lines.rs:751-785`) compare la TVA du groupe à `line_vat_amount(Σ bases du groupe, taux)`, avec la tolérance
+   `tolerance_base_par_taux(n)` (`vat_lines.rs:872`, 0,01 par ligne de base du groupe ; `n` = nombre de comptes du code
+   en `per_rate`, de lignes chiffrées en `per_line`) ; la répartition entre comptes ne change donc pas l'écart, seule
+   la TVA du code compte. **Bornes** : une ligne `gross` seule, au plus 0,01 (`vat.rs:56-68`) ; la part `gross` d'un
+   code en `per_rate`, **au plus 0,02**, borne prouvée par 88-3a1 (AC-5 ; 0,01 seulement observé sur 300 000 tirages) ;
+   un code **mixte** (`net` et `gross`, deux sous-groupes arrondis chacun, 88-3a1 AC-4) cumule l'écart de sa part `net`
+   (85-3 AC-4) et celui de sa part `gross` : **au plus 0,03** en théorie, borne à démontrer au Dev Agent Record par le
+   même raisonnement que 88-3a1 AC-5. Ces bornes dépassent la tolérance d'un groupe à une seule ligne de base (0,01) :
+   un `VAT_AMOUNT_DEVIATION` d'un ou deux centimes est **admis** sur une pièce juste (avertissement non bloquant,
+   comme C-82-5-28 ; aucune tolérance de l'Epic 81 n'est changée, C-3a2-5). Test, sur le générateur pseudo-aléatoire
+   d'AC-3, codes mixtes dans un même compte et plusieurs codes au même taux compris : l'écart de chaque groupe est
+   **au plus sa borne** (rouge au-delà de 0,02 pour un code `gross` seul, de 0,03 pour un code mixte) ; l'écart
+   maximal observé et la part des groupes qui avertissent s'écrivent au Dev Agent Record. **Tout ce que 85-4a ne code
    pas** — les verdicts de `service_documents_codes` (85-4a AC-8) qui ne sont pas « servi » à la date du
    développement, **lus au prédicat à l'étape 0, non recopiés ici** : aujourd'hui `NonServi(NetTaxRate)`,
-   `NonServi(FlatRate)` et `NonServi(Received)` (registre 85 C-0-4), que 86-4a (TDFN, taux forfaitaire) et 87-1a
-   (reçu) font passer à « servi » **dans cette seule fonction** à leur livraison — **et les dates non assujetties**
+   `NonServi(FlatRate)` et `NonServi(Received)` (registre 85 C-0-4), que 86-4a et 87-1a changent **dans cette seule
+   fonction** à leur livraison (86-4a : TDFN et forfait convenus → variante `ServiAuTauxNet`, écrite par son générateur
+   au taux net et sa branche `gross` ; TDFN et forfait en reçu → `NonServi(Received { au_taux_net: true })`, noms à
+   l'étape 0 ; 87-1a : reçu en méthode effective → servi) — **et les dates non assujetties**
    (85-4a AC-9, `NonAssujetti`) : l'ancien générateur écrit le produit au **net** du pied, par compte, avec les bases
    de la fonction ci-dessus sommées sur les codes (donc la même répartition que l'écriture codée), et la TVA du pied ;
    jamais le brut au compte de produit, quelle que soit la raison pour laquelle la pièce n'est pas codée. Test sur
    **chaque raison encore non servie** à l'étape 0 (une par variante de `RaisonNonServi` que le prédicat rend alors,
+   et par forme d'une variante qui en porte, p. ex. `Received { au_taux_net }`,
    `VAT_DOCUMENT_NOT_CODED`) et sur une date non assujettie : si 86-4a ou 87-1a est déjà dans la branche, le test
    énumère les variantes restantes sans réécrire la condition (mutation M11 de 85-4a) ; « trois raisons » n'est pas
    un contrat de cette fiche.
@@ -240,7 +253,9 @@ n'a donc pas d'arrondi neuf à reproduire, et le risque de parité d'une divisio
     `routes/limits.rs`, et `MAX_LINE_TOTAL` exigé par `vat_from_gross`, `vat.rs:70-72`) : aucune panique de `Decimal`
     possible depuis l'API (test au plafond).
 11. **AC-11 — Non-régression des pièces HT.** Un jeu de factures et d'avoirs `per_line` et `per_rate`, tout `net`,
-    créés **avant** le code de 88-3a1 et 88-3a2 (fixture versionnée : montants figés — `totalAmount`, `totalTtc`,
+    créés **avant** le code de 88-3a1 et 88-3a2 (fixture versionnée en lignes SQL telles que les écrivait le code
+    d'avant 88-3a1 — pièces, lignes, écriture —, insérées telles quelles puis relues par le code neuf ; les mêmes pièces
+    recréées par l'API du code neuf comparées aux mêmes littéraux ; montants figés — `totalAmount`, `totalTtc`,
     `footer`, lignes de l'écriture, montant de la QR, reste dû, échéancier `GET /invoices/due-dates`), relu après :
     **identique au centime**. Test `prix_ht_inchanges_apres_prix_ttc`. **La fixture réemploie les « totaux d'or » de
     85-3** (son AC-14, `per_line`) et y ajoute les cas `per_rate` (deux taux, arrondi à 5 centimes, ligne à 0 %, avoir
@@ -296,8 +311,8 @@ n'a donc pas d'arrondi neuf à reproduire, et le risque de parité d'une divisio
 
 15. **AC-15 — Tests côté serveur.** (Vecteurs, exemples chiffrés et propriétés du pied : 88-3a1 AC-6.)
 
-- Propriété de l'écriture : Σ bases + Σ TVA de l'écriture = `Pied.brut`, et base × taux par (compte, code) (AC-1), sur
-  le générateur pseudo-aléatoire d'AC-3, codes mixtes compris ; la fonction des bases (C-3a2-2) a ses vecteurs
+- Propriété de l'écriture : Σ bases + Σ TVA de l'écriture = `Pied.brut`, et écart base × taux de chaque groupe de code
+  au plus sa borne (AC-1, C-3a2-5), sur le générateur pseudo-aléatoire d'AC-3, codes mixtes compris ; la fonction des bases (C-3a2-2) a ses vecteurs
   propres (plus fort reste entre comptes, part nulle, `per_line` une base par ligne, deux taux sous un code).
 - Parité SQL (AC-3), validation (AC-6 : arrondi, écriture codée équilibrée, contrôlée), avoir total d'une facture
   mixte (AC-7), `total_amount` (AC-4), non-régression (AC-11), bornes (AC-10), changement du seul type d'une ligne, d'un
@@ -427,7 +442,10 @@ totaux, validation, avoirs, PDF, e-mail, MCP) : aucun montant faux entre 88-3a1 
 quatre à cinq modules ; la revue relit chaque site de l'inventaire contre la parité. **Couture écrite si une passe de
 validation rend encore un MEDIUM né d'une remédiation** : 88-3a2a (fonction des bases, miroir SQL, `total_amount`,
 validation, avoirs : AC-1 à AC-7, AC-11) puis 88-3a2b (API, MCP, réglage, no-op, guide : AC-8 à AC-10, AC-12 à AC-14),
-la levée du refus (AC-9) restant dans la seconde.
+la levée du refus (AC-9) restant dans la seconde. Les tests d'AC-15 et les mutations suivent leur AC : M3, M4, M6,
+M11b, M12, M13, M14 et la propriété de l'écriture dans 88-3a2a ; M8, M9, M10, M15, réglage d'affichage, `productId`,
+multi-société et rendu MCP dans 88-3a2b ; l'intégration au formulaire de l'Epic 83 dans 88-3a2a (lignes `gross`
+posées par le dépôt, la route les refusant encore).
 
 ## Choix autonomes et questions produit
 
@@ -459,6 +477,14 @@ la levée du refus (AC-9) restant dans la seconde.
   valeurs littérales relevées avant 88-3a1 (AC-11), non une seconde fixture.
 - **C-3a2-4** (neuf, validation P1) — **Raisons « non servi » lues au prédicat** à l'étape 0, non figées à trois
   (AC-1) : 86-4a et 87-1a les retirent sans toucher cette fiche.
+- **C-3a2-5** (neuf, validation P2 ; reprise de la validation P2 de 88-3a1) — **Écart base × taux d'une pièce TTC
+  admis en avertissement** (AC-1) : l'unité est le groupe d'un code (`unites_de_comparaison`), bornes 0,02 (part
+  `gross` d'un code en `per_rate`, 88-3a1 AC-5) et 0,03 (code mixte, à démontrer), au-delà de la tolérance d'un centime
+  par ligne de base ; `VAT_AMOUNT_DEVIATION` n'étant qu'un avertissement, une pièce juste peut en porter un d'un ou
+  deux centimes. Alternatives écartées : élargir `tolerance_base_par_taux` (change les contrôles de l'Epic 81 pour
+  toutes les écritures) ; écrire une base par ligne `gross` en `per_rate` (écritures plus longues, et l'écart du code,
+  seul comparé, ne change pas) ; filtrer l'avertissement des seules pièces TTC (l'audit de l'écriture le garderait,
+  motif de C-4a-25). Réversible : une tolérance dédiée pourrait venir plus tard, sur constat.
 - **Q-3a-1** (portée par 88-3a2) — Faut-il que l'API applique, à une ligne libre sans `priceType`, la convention de
   l'année (`vat_years.prices_include_vat`) ? Tranché : **non** (C-3a-3) ; l'écran le fait. Changer ce défaut serait un
   changement de contrat, à traiter à part.
@@ -481,6 +507,8 @@ la levée du refus (AC-9) restant dans la seconde.
   était admis, le défaut n'était pas atteignable.)
 - Un `PUT` de brouillon **remplace les lignes** : une ligne renvoyée sans `priceType` ni `productId` redevient `net`
   (son montant dû change) ; un client renvoie le `priceType` lu au `GET` (`docs/api-external.md`).
+- À la validation d'une facture à prix TTC, l'avertissement base × taux (`VAT_AMOUNT_DEVIATION`) peut signaler un écart
+  d'un ou deux centimes sur une pièce juste (TVA extraite puis répartie entre codes) ; il ne bloque rien (C-3a2-5).
 - Aucune migration dans cette story (colonne d'affichage posée par l'Epic 85).
 
 ## Dev Agent Record
@@ -522,3 +550,14 @@ la levée du refus (AC-9) restant dans la seconde.
   réemployant les totaux d'or de 85-3 (C-3a2-3) ; mutations M14, M15 ; `PriceType` sérialisable, tests MCP existants
   recalés ; renvois 85-4a (AC-8), 85-2 (AC-8), numéros de lignes du frontend ; note de version sur le `PUT`
   remplaçant les lignes ; couture de découpage écrite. Statut `drafted` (MEDIUM > LOW).
+- 2026-12-10 — **Validation P2** (passe ciblée (P2), modèle A, sur la remédiation de la P1) : 0 CRITICAL / 0 HIGH /
+  1 MEDIUM / 3 LOW avant remédiation. MEDIUM, **recyclé** (né de la remédiation M7 de la P1) : la propriété base × taux
+  comparait par (compte, code) avec la borne d'une ligne seule (`vat.rs:56-68`), alors que l'avertissement compare le
+  groupe d'un code (`unites_de_comparaison`, `vat_lines.rs:751-785`, tolérance `vat_lines.rs:872`) et que la part
+  `gross` d'un code en `per_rate` a une borne prouvée de 0,02 (88-3a1 AC-5, reprise de sa validation P2) ; remédié :
+  unité par groupe, bornes 0,02 et 0,03 (code mixte), avertissement admis (C-3a2-5), test et note de version. LOW :
+  variantes de 86-4a (`ServiAuTauxNet`, `Received { au_taux_net }`) nommées à AC-1 ; fixture d'AC-11 précisée (lignes
+  SQL du code d'avant 88-3a1, relues, et pièces recréées) ; couture 88-3a2a/88-3a2b complétée des tests d'AC-15 et des
+  mutations. Remédiations M1 à M6 de la P1 justes au code et aux fiches relues (85-1 C-1-8, 85-3 AC-6, AC-7 et tests
+  d'AC-14, 85-4a AC-8, AC-9, AC-16, 85-5 AC-4, Q-5-1, 86-4a AC-2). Un seul MEDIUM recyclé : signal de découpage non
+  déclenché. Statut `drafted` (MEDIUM > LOW : une passe de plus).
