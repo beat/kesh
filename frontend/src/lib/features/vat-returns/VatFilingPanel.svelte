@@ -30,6 +30,7 @@
 	import VatReturnReopenDialog from './VatReturnReopenDialog.svelte';
 	import VatReturnDelta from './VatReturnDelta.svelte';
 	import VatReturnNotices from './VatReturnNotices.svelte';
+	import VatReturnDocumentsPanel from './VatReturnDocumentsPanel.svelte';
 	import { createVatReturn, createVatReturnCorrection, getVatReturn, reopenVatReturn } from './vat-returns.api';
 	import { vatReturnPayablePhrase } from './vat-returns-labels';
 	import { correctionRefusalAction, periodCorrectionActions, type CorrectionRefusalAction } from './vat-returns-correction';
@@ -525,6 +526,7 @@
 					{/if}
 				</div>
 				<!-- 84-6b : pièces (brouillon) -->
+				<VatReturnDocumentsPanel returnId={draft.id} status={draft.status} {onStale} />
 			</div>
 			{#if fileOpen}
 				<VatReturnFileDialog
@@ -644,6 +646,7 @@
 				/>
 			{/if}
 			<!-- 84-6b : pièces -->
+			<VatReturnDocumentsPanel returnId={current.id} status={current.status} {onStale} />
 			<p class="text-sm text-muted-foreground" data-testid="vat-returns-filed-ledger-note">
 				{i18nMsg(
 					'vat-returns-filed-ledger-note',

@@ -20,8 +20,8 @@ import { codesDeRecette, compteDeRole, creerCompte, fileVatReturnViaApi, saisir 
  * réouvertures et rectificatif par l'API (`…/reopen`, `…/corrections`).
  *
  * ⚠️ Aucun nettoyage des réglages TVA en fin de spec : un décompte déposé les fige ; la spec suivante
- * repart de `seedTestState`. Le panneau des pièces (84-6b) n'est pas encore fusionné : l'endroit est
- * marqué dans la section, rien ne s'y vérifie ici.
+ * repart de `seedTestState`. Le panneau des pièces de la concordance déposée (84-6b) se vérifie dans
+ * `vat-return-documents.spec.ts` (test 6), non ici.
  *
  * Un seul test séquentiel, état partagé. Captures (thème clair) dans `KESH_E2E_CAPTURES_DIR` s'il
  * est posé, sinon dans le dossier de sortie du test.
