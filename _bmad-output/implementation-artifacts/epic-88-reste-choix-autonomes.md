@@ -30,6 +30,10 @@ jour **par union** (une entrée par choix, `C-<story>-<k>` ; un numéro en doubl
   à sa migration (`company_invoice_settings.price_display VARCHAR(8) NOT NULL DEFAULT 'net'`, `net` ou `gross`), qui
   n'est pas encore développée ; à défaut, 88-3a pose une migration DDL non breaking pour elle seule (P1–P8) et la
   release du reste devient `b`.
+- **C-0-9** (orchestrateur, validation P1 de 88-3a, C-3a-3) — **C-0-4 précisé** : la convention de l'année ne
+  s'applique qu'**à l'écran** (préremplissage d'une ligne libre) ; à l'API, une ligne sans `priceType` reste `net`, et
+  une ligne créée par `productId` reprend le type de l'article (85-4a). Motif : ne pas changer le sens d'un appel
+  existant de l'API selon un réglage de l'année.
 - **C-0-7** (kickoff) — Quatre stories, solde compris ; plafond du solde : 3 issues (fixé au kickoff de la partie
   « gels »).
 

@@ -31,7 +31,7 @@ la pièce, livre la fonction pure du pied (branche `net`) et déclare la branche
    réglage « qui supporte ».
 2. **La ligne garde le prix tel qu'il est saisi** (`price_type` de la ligne, `net` ou `gross`, Epic 85). Le type
    d'une ligne vient de l'article ; une ligne libre prend `gross` si la convention de l'année est « prix TVA comprise »
-   (`vat_years.prices_include_vat`), sinon `net` ; la ligne reste modifiable tant que la pièce est en brouillon
+   (`vat_years.prices_include_vat`), sinon `net` — à l'écran ; l'API garde `net` quand `priceType` est absent (C-0-9) ; la ligne reste modifiable tant que la pièce est en brouillon
    (C-0-4).
 3. **Le pied de facture** (fonction pure de l'Epic 85, 85-3) : TVA **ajoutée** au net pour les lignes HT, **extraite**
    du brut (brut × taux ÷ (100 + taux)) pour les lignes TTC ; il montre toujours le net, la TVA par taux et le brut ;
@@ -130,5 +130,5 @@ aucune facture HT existante ne change de montant.
 
 ## Choix du kickoff (orchestrateur)
 
-Au registre `_bmad-output/implementation-artifacts/epic-88-reste-choix-autonomes.md` : C-0-1 à C-0-8, questions Q-0-1
+Au registre `_bmad-output/implementation-artifacts/epic-88-reste-choix-autonomes.md` : C-0-1 à C-0-9, questions Q-0-1
 à Q-0-3.
