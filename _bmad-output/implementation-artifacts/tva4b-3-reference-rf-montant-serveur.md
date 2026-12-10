@@ -1,6 +1,6 @@
 # Story tva4b-3 : Référence RF et montant à payer, côté serveur
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic TVA-4b « Comptabiliser et payer le décompte de TVA » (clés provisoires `tva4b-…`, numéro d'epic à attribuer ;
 issue #397, `refs` seulement). Fiche écrite le 2026-12-10 en mode non interactif, en même temps que les fiches
@@ -119,8 +119,10 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
    (montant, référence). L'extracteur (`impl_validation_extractor!`) juge la **forme** du JSON (champ obligatoire
    absent, type faux : `400 VALIDATION_ERROR`) **avant** le handler, donc avant le `404` : c'est le comportement de la
    réouverture, et un corps de forme valide est la condition du test du `404` (T12) ; (3) corps :
-   `amountDue` est un **décimal** au sens suivant, jugé **sur le texte**, avant toute conversion en `Decimal` : blancs
-   de bord retirés, puis signe `-` facultatif, **un ou plusieurs chiffres** (zéros de tête admis ; `-0` vaut zéro), puis
+   `amountDue` est un **décimal** au sens suivant, jugé **sur le texte**, avant toute conversion en `Decimal` (même
+   grammaire stricte que `parse_decimal` du relevé saisi à la main, `crates/kesh-core/src/bank_imports/manual.rs:756`,
+   bornes propres à ce champ) : blancs de bord retirés (`str::trim`), puis signe `-` facultatif, **un ou plusieurs
+   chiffres** (zéros de tête admis ; `-0` vaut zéro et s'écrit, se trace et se compare **sans signe**), puis
    facultativement un `.` **suivi d'un ou plusieurs chiffres** (`1.`, `.5`, `-` seul et le texte vide ne sont pas des
    décimaux ; ni le `,`, le `+`, les séparateurs de milliers, les blancs intérieurs). Les zéros de fin de la partie
    décimale sont ignorés pour compter les décimales (`1.2300` compte deux décimales) ; la colonne stocke quatre
@@ -426,7 +428,7 @@ kesh-api (`crates/kesh-api/tests/vat_return_payment_e2e.rs`, par HTTP) :
     (l'extracteur précède) ; sur un décompte existant, `amountDue` à trois décimales (`"1.234"`), non décimal
     (`"1e15"`, `"abc"`) et à la borne, positive et négative (`"1000000000000000"`, `"-1000000000000000"`, soit ±10¹⁵ : seuls cas qui exercent la borne de l'AC-5 (3),
     sans quoi la colonne `DECIMAL(19,4)` déborderait en `500`) → `400 VALIDATION_ERROR` nommant `amountDue`, et
-    `"999999999999999.99"` → `200`, et `"1.2300"` → `200` avec `amountDue` égal à 1.23 **en décimal** (le détail rend la colonne, `"1.2300"` : AC-5 (3)) ; `"1."`, `".5"`, `"-"`, `""`, `"1,5"`, `"+5"`, `"1 5"` → `400 VALIDATION_ERROR` nommant `amountDue` ; `"007.5"` et `"-0"` → `200` ; référence fausse → `400 VAT_RF_REFERENCE_INVALID` `{ reason: "checksum" }` ; brouillon → `409
+    `"999999999999999.99"` → `200`, et `"1.2300"` → `200` avec `amountDue` égal à 1.23 **en décimal** (le détail rend la colonne, `"1.2300"` : AC-5 (3)) ; `"1."`, `".5"`, `"-"`, `""`, `"1,5"`, `"+5"`, `"1 5"` → `400 VALIDATION_ERROR` nommant `amountDue` ; `"007.5"` et `"-0"` → `200` (`"-0"` : `amountDue` égal à zéro et `new.amount_due` de la trace égal à zéro en décimal, sans signe : jamais `"-0"`) ; référence fausse → `400 VAT_RF_REFERENCE_INVALID` `{ reason: "checksum" }` ; brouillon → `409
     VAT_RETURN_NOT_FILED` ; `payment_entry_id` posé en SQL → `409 VAT_RETURN_PAID` `{ paymentEntryId }` ; version
     périmée → `409 OPTIMISTIC_LOCK_CONFLICT` ; aucun refus n'écrit ni ne trace.
 13. **T13** `reopened` et `superseded` → `200` ; correction : montant égal au total de la période → `notices`
@@ -696,9 +698,14 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   champs sur la seule route `GET` (deux formes du même détail). Réversible.
 
 - **C-3-18** — Grammaire de `amountDue` (AC-5 (3)), jugée sur le texte avant toute conversion : un décimal avec `.`
-  seul séparateur (chiffres de part et d'autre s'il y a un `.`), signe `-` facultatif, blancs de bord retirés, zéros de
+  seul séparateur (chiffres de part et d'autre s'il y a un `.`), signe `-` facultatif, blancs de bord retirés
+  (`str::trim`), `-0` ramené à zéro sans signe, zéros de
   fin de la partie décimale ignorés, au plus deux décimales ensuite, valeur absolue < 10¹⁵ ; le détail rend la colonne à
-  quatre décimales, la « normalisation » ne change pas la forme rendue.
+  quatre décimales, la « normalisation » ne change pas la forme rendue. Grammaire du relevé saisi à la main
+  (`parse_decimal`, `kesh-core/src/bank_imports/manual.rs:756` : `+5`, `5.`, `.5`, `1e3` refusés, bornes jugées sur
+  le texte, lecture par `Decimal::from_str_exact`), reprise plutôt qu'une neuve ; seules les bornes diffèrent (quinze
+  chiffres entiers au lieu de treize) et le retrait des blancs de bord. Le développement factorise la fonction ou
+  l'imite, au choix de l'étape 0 (sans effet sur le comportement).
   Le `,`, le `+` et les séparateurs de milliers sont refusés (`400 VALIDATION_ERROR`, nomme `amountDue`) : l'API est
   appelée par l'écran, qui envoie la forme normalisée, et la lecture du texte (AC-16) est seule à accepter le `,` et
   le groupement. Alternative : accepter le `,` décimal dans le corps (deux grammaires pour un même champ, la lecture
@@ -796,3 +803,17 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   `1.23`, `1.2300`) : aucune copie restante hors les entrées passées du Change Log (non réécrites). Signal de splitting :
   deux MEDIUM après un MEDIUM, tous de la remédiation précédente et d'une même phrase (AC-5 (3)) : déclaré au rapport,
   non suivi (défauts d'une règle unique, dérogation écrite tenue). Statut laissé à `drafted` (MEDIUM > LOW).
+- 2026-12-10 — **Validation P5** (passe ciblée (P5), modèle A), lentille : la remédiation de la P4 (commit `26656a37e`),
+  relue au code. Avant remédiation : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW**. Vérifié juste : grammaire de l'AC-5 (3)
+  complète et cohérente avec T12 et C-3-18 (`1.`, `.5`, `-`, vide refusés ; zéros de tête et `-0` admis ; borne sur la
+  partie entière sans zéros de tête équivalente à < 10¹⁵ ; `"999999999999999.99"` admis) ; rendu à quatre décimales
+  (`DetailDuDepot.amount_due`, `services/depots_tva.rs:746`, `Option<Decimal>` relu de la colonne) ; doc d'`AppState.horloge`
+  à `lib.rs:122-129` et `echeance_de_remise` à `vat_annual.rs:865-872`, justes ; formes de `docs/api-external.md`
+  (chaînes décimales, bornes en chiffres entiers, l. 520, 622) compatibles. LOW remédiés : (L1) `-0` : `Decimal::from_str`
+  garde le signe d'un zéro et son affichage rend `"-0"` (`rust_decimal` 1.43, `str.rs:49`), si bien que la trace pouvait
+  porter `"-0"` face à une colonne nulle — AC-5 (3), T12 et C-3-18 disent zéro sans signe, écrit, tracé et comparé ;
+  (L2) la grammaire existe déjà dans le dépôt (`parse_decimal`, `kesh-core/src/bank_imports/manual.rs:756`, mêmes
+  refus, bornes jugées sur le texte, `from_str_exact`) : AC-5 (3) et C-3-18 y renvoient (règle DRY), seules les bornes et
+  le retrait des blancs (`str::trim`) diffèrent. Valeurs grepées dans la fiche (`-0`, `blancs de bord`, `manual.rs`) :
+  aucune copie restante hors les entrées passées du Change Log. Aucun signal de splitting. Statut passé à
+  `ready-for-dev` (0 finding au-dessus de LOW).
