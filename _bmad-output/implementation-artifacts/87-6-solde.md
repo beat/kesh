@@ -10,7 +10,8 @@ de chacune, pour que la validation le recontrôle. Plafond du solde : **3 issues
 d'epic, § « Story de solde — plafond »). Story déjà découpée au kickoff (C-0-9) : elle ne se découpe pas davantage. Elle part
 de `epic/tva-7-recu` **une fois les stories 87-1a à 87-5b fusionnées dans la branche**, et après la reprise des branches des
 Epics 85 et TVA-4b. Choix et questions sous « Choix autonomes et questions produit » (C-6-k, Q-6-k), à reporter au registre
-par l'orchestrateur.*
+par l'orchestrateur. (Annoté à la validation P1 : les fiches 87-1a à 87-5b existent toutes sur la branche ; la fiche
+est réalignée sur leur état du 2026-12-10 — noms, routes, codes, sections du manuel.)*
 
 ## Story
 
@@ -61,7 +62,9 @@ que les deux epics voisins ont fusionné**.
    de passes de revue de code des neuf stories (fichiers de passe de `kesh-gate-logs/epic-tva/epic-87/`) ; (c) le fichier
    `issues-a-ouvrir.md` du dossier de l'epic, tenu par l'orchestrateur ; (d) les `TODO`/`FIXME` neufs :
    `git diff 75f6a73c5..HEAD -- crates frontend | grep -nE '^\+.*(TODO|FIXME|XXX)'` (`75f6a73c5` = tête de `epic/tva-4-depots`
-   au kickoff, C-0-1). **Inventorier les non-résolus, ne pas énumérer ce qui marche** (`CLAUDE.md`, § *Inventorier les sites
+   au kickoff, C-0-1) ; après la reprise des Epics 85 et TVA-4b, ce diff porte aussi leurs lignes : chaque occurrence
+   est attribuée à son commit (`git log -S`), et seules celles d'un commit de l'Epic 87 entrent au relevé (critère (i)
+   de l'AC-2), les autres étant listées en une ligne « hors epic ». **Inventorier les non-résolus, ne pas énumérer ce qui marche** (`CLAUDE.md`, § *Inventorier les sites
    non résolus*) ; le relevé comprend aussi les constats déjà devenus issues, par leur numéro.
 2. **Critères d'éligibilité** (tous requis) : le constat (i) vient d'une story **de cet epic** (code, test, texte ou doc que
    l'epic a écrits ou modifiés) ; (ii) est **dans les modules de l'epic** (fichier d'epic, § « Fichiers communs ») ; (iii) se
@@ -92,7 +95,7 @@ que les deux epics voisins ont fusionné**.
 7. **Manuel FR relu** (`.tex` seulement, aucun PDF), contre le code et les catalogues fr-CH :
    `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` — `\subsection{Paramètres TVA}`, le sous-chapitre des
    contre-prestations reçues (87-1b, `sec:recu-tva`), la transition (87-3b, `sec:recu-transition`), la concordance (`:559`,
-   le paragraphe « Ce que la concordance ne lit pas » réécrit par 87-3b), l'échéancier (87-4), les acomptes (87-5b) ; 
+   le paragraphe « Ce que la concordance ne lit pas », `:579`, réécrit par 87-3b), l'échéancier (87-4, `sec:echeancier-tva`), les acomptes (87-5b, `sec:acomptes-tva`) ;
    `plan-comptable.tex` (rôles différés, 87-1a) ; `ecritures-comptables.tex` (phrase de `:71-73` sur la saisie manuelle en
    reçu, 87-1b) ; `facturation.tex`, `factures-fournisseurs-et-paiements.tex` (mention et règlements en reçu) ;
    `reconciliation-bancaire.tex` (transfert au rapprochement ; proposition d'acompte) ; `import-bancaire.tex` ;
@@ -102,8 +105,20 @@ que les deux epics voisins ont fusionné**.
    `errors.rs`, mêmes délais que le droit (60 jours, art. 71 et 86 LTVA ; acomptes art. 86a ; intérêt moratoire **non calculé**
    par Kesh, art. 87), aucune phrase d'une story contredite par une autre ; chaque énoncé du manuel se vérifie par un test ou
    une ligne de code citée au Change Log. `grep -nF` de contrôle : `version ultérieure`, `pas encore pris en charge`,
-   `Ni les comptes de TVA différée` — chaque occurrence restante attribuée (vraie, ou corrigée). Écarts listés au Change Log
+   `Ni les comptes de TVA différée` — chaque occurrence restante attribuée (vraie, ou corrigée) ; au 2026-12-10, celles
+   qui touchent l'epic sont `plan-comptable.tex:374`, `ecritures-comptables.tex:556`, `:639`, `:644`,
+   `rapports-comptables.tex:579` et `docs/api-external.md:3087` ; les autres (mot de passe, MCP, signature qualifiée,
+   tableau de bord, import bancaire, annexes…) sont hors epic et se listent en une ligne. Écarts listés au Change Log
    (fichier, phrase avant et après en une ligne).
+   **Décisions du mainteneur du 2026-12-10** (registre C-0-15, C-0-16), appliquées à la relecture : (1) **les taux
+   s'écrivent « 8,1 % »** (virgule décimale) dans les chapitres relus ; relevé par
+   `grep -nE "[0-9]\.[0-9]+~?\\?%" docs/manual/fr/chapitres/utilisateur/*.tex` — au 2026-12-10 :
+   `ecritures-comptables.tex:101` (« 8.1\% »), `rapports-comptables.tex:847` (« 7.7\%, 3.7\% et 2.5\% ») —, corrigé aux
+   sites des chapitres relus, le reste tracé au Change Log ; la même correction est due par le solde de l'Epic TVA-4b
+   (tva4b-7, son AC-7) : le second arrivé garde la correction déjà faite ; (2) **le manuel décrit chaque écran de l'epic
+   dans son conteneur réel** — panneau de la page pour un formulaire de quatre champs ou plus (saisie d'un acompte, 87-5b),
+   dialogue pour une simple confirmation (transition, suppression d'un acompte), page entière pour une fiche à historique —
+   tel que 87-1b, 87-3b, 87-4 et 87-5b l'ont livré ; jamais une « fenêtre » là où l'écran a un panneau.
 8. **Six pièges de cohérence à contrôler nommément**, une ligne du Change Log chacun : (a) **le mode se lit à la date de la
    pièce** (C-0-6) — une facture validée en convenu reste en convenu à son règlement en reçu (et l'inverse), la transition
    réglant les pièces ouvertes ; (b) **l'arrondi du prorata se règle au dernier règlement** (le solde différé revient à
@@ -112,17 +127,45 @@ que les deux epics voisins ont fusionné**.
    signale, ne calcule pas** l'intérêt moratoire, et le seuil de libération **avertit sans refuser** (Q-0-3) ; (f) **un
    acompte trop bas avertit sans bloquer** (Q-0-4 : 50 %, 35 % en TDFN).
 9. **`docs/api-external.md` relu d'un tenant** contre `crates/kesh-api/src/lib.rs` (routes et rôles), `errors.rs` (codes,
-   `details`, gabarits), `audit_labels.rs` et les sérialisations : chaque route de l'epic — `GET /api/v1/vat-calendar`,
-   `GET` et `POST /api/v1/vat-transitions/{year}`, `GET`/`POST /api/v1/vat-instalments`, `PUT`/`DELETE
-   /api/v1/vat-instalments/{id}`, et `deferredAccounts` sur `GET /api/v1/vat-settings` — y a son rôle (lecture : tous les
-   rôles et clés `read` ; écriture : Comptable et Administrateur, clés `read-write` du même rang sauf décision contraire d'une
-   fiche, `403 API_KEY_READ_ONLY` sinon), ses refus (`VAT_DEFERRED_ACCOUNT_MISSING`, `VAT_DEFERRED_ACCOUNT_AMBIGUOUS`,
-   `VAT_TRANSITION_ALREADY_POSTED`, `VAT_INSTALMENT_PAID`, `VAT_INSTALMENT_NOT_FOUND`, plus ceux des fiches, avec leur
-   `details`), ses entrées d'audit (`vat_transition.posted`, `vat_instalment.created|updated|deleted|paid|payment_cancelled`),
-   et la cible « acompte » de la proposition `vat_liability` du rapprochement (champs, refus per-proposal en `failed[]`,
-   pattern batch) ; **les passages que le reçu rend faux** : la phrase du mode reçu de l'assistant de TVA (`:648`, « saisissez
-   l'achat ou la vente à la date du paiement »), le texte de `VAT_ROLE_DEFERRED_NOT_SUPPORTED` (`:518`, `:3087`), la section
-   « Valider une facture », « Émettre un avoir », « Le cycle d'une facture fournisseur », « Régler une facture » ; mention
+   `details`, gabarits), `audit_labels.rs` et les sérialisations. **Ensemble clos des sites de contrat de l'epic** (relevé
+   dans les fiches au 2026-12-10, recontrôlé au code à T5 ; un site trouvé au code et absent de cette liste s'y ajoute au
+   Change Log) :
+   - **routes neuves** : `GET /api/v1/vat-calendar?year=` (87-4) ; `GET` et `POST /api/v1/vat-transitions/{year}`
+     (87-3a) ; `GET /api/v1/vat-instalments?year=`, `POST /api/v1/vat-instalments`, `PUT`/`DELETE
+     /api/v1/vat-instalments/{id}` (87-5a) ;
+   - **routes existantes modifiées** : `GET /api/v1/vat-settings` (`deferredAccounts`, 87-1a AC-11) ; validation d'une
+     facture client, d'un avoir et d'une facture fournisseur (rôles différés, 87-1a) ; écritures de règlement et de
+     paiement de tous les chemins (lignes de transfert, 87-2a, 87-2b) ; `POST /api/v1/supplier-invoices/{id}/cancel`
+     (87-2b AC-9) ; dévalidation, avoir et annulation d'une pièce transitionnée (87-3a AC-11) ;
+     `GET /api/v1/vat-periods/{year}/{period}/concordance` (bloc `deferredAccounts`, 87-3a AC-13) ; formulaire, liste des
+     périodes, XML et dépôt d'une année en reçu (levée de `ConsiderationNotServed`, 87-3a AC-19, C-0-10) ;
+     `GET /api/v1/vat-returns/{id}` (champ `instalments`, `computedAmountDue` devenu le reste à payer de l'initiale
+     `yearly`, 87-5a) ; proposition et acceptation `vat_liability` du rapprochement, cible `kind: "vat_instalment"`
+     (tva4b-4, 87-5a ; champs, refus per-proposal en `failed[]`, pattern batch) ;
+   - **refus** (avec `details`) : `400 VAT_DEFERRED_ACCOUNT_MISSING`, `400 VAT_DEFERRED_ACCOUNT_AMBIGUOUS` (87-1a) ;
+     `409 VAT_DEFERRED_BALANCE_INCONSISTENT` (87-2a, `details.vatCode` et la pièce) ;
+     `409 SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER` (87-2b) ; `400 VAT_TRANSITION_NOT_APPLICABLE`,
+     `409 VAT_TRANSITION_NOT_YET_DUE`, `409 VAT_TRANSITION_PROPOSAL_CHANGED`, `409 VAT_TRANSITION_ALREADY_POSTED`,
+     `409 VAT_TRANSITION_POSTED_FOR_PIECE` (87-3a) ; `404 VAT_INSTALMENT_NOT_FOUND`, `409 VAT_INSTALMENT_PAID`,
+     `409 VAT_INSTALMENT_SEQUENCE_TAKEN`, et `400 VAT_RF_REFERENCE_INVALID`, `409 OPTIMISTIC_LOCK_CONFLICT` réemployés
+     (87-5a) ; `409 VAT_FORM_UNAVAILABLE` avec `reason = consideration_not_served` **n'est plus rendu** (87-3a) ;
+   - **avertissements** (jamais des refus) : `VAT_CALENDAR_YEAR_NOT_SET`, `VAT_CALENDAR_PERIODICITY_ASSUMED`,
+     `VAT_CALENDAR_DUE_DATE_UNCONFIRMED`, `VAT_CALENDAR_THRESHOLD_REACHED`, `VAT_CALENDAR_BELOW_THRESHOLD` (87-4) ;
+     `VAT_INSTALMENT_BELOW_MINIMUM`, `VAT_INSTALMENT_SEQUENCE_UNEXPECTED`, `VAT_INSTALMENT_DUE_DATE_UNEXPECTED`,
+     `VAT_INSTALMENT_YEAR_NOT_YEARLY`, `VAT_INSTALMENTS_TOO_LOW` (87-5a) ; `TRANSITION_ENTRIES_NOT_PROPOSED` restreint au
+     changement de méthode (87-3a AC-14) ;
+   - **audit** : `vat_transition.posted` (87-3a) ; `vat_instalment.created|updated|deleted|paid|payment_cancelled`
+     (87-5a) ; détail du transfert dans les actions existantes (`invoice.paid`, `invoice.partially_settled`,
+     `supplier_invoice.paid` avec `vatTransfer`, `reconciliation.accepted` avec `vat_transfer`, 87-2a, 87-2b).
+   Chaque route y a son rôle (lecture : tous les rôles et clés `read` ; écriture : Comptable et Administrateur, clés
+   `read-write`, `403 API_KEY_READ_ONLY` sinon ; table de l'AC-14). **Les passages que le reçu rend faux** : la phrase du
+   mode reçu de l'assistant de TVA (`:648`, « saisissez l'achat ou la vente à la date du paiement »), le texte de
+   `VAT_ROLE_DEFERRED_NOT_SUPPORTED` (`:518`, `:3087`), et les sections (titres lus au 2026-12-10) « Valider une
+   facture » (`:878`, `:882`), « Émettre un avoir — refus de compte » (`:1031`), « Le cycle d'une facture fournisseur »
+   (`:1045`), « Annuler une facture fournisseur » (`:1111`), « Enregistrer un règlement » (`:941`), « Lister et annuler les
+   règlements d'une facture » (`:962`), « Annuler le règlement d'une facture fournisseur » (`:1081`), « Lots de paiement »
+   (`:1093`), « Régler plusieurs factures par une transaction » (`:1265`), « Rattacher une transaction à un règlement déjà
+   enregistré » (`:1389`), « Les décomptes déposés » (`:2639`) et « La concordance annuelle » (`:2863`) ; mention
    « *(depuis la release de l'Epic 87.)* » sur chaque ajout. Les termes qui doivent s'accorder dans les deux documents :
    *différé*, *transfert*, *transition*, *acompte*. Écarts listés au Change Log.
 10. **Gardes de cohérence** : `crates/kesh-api/tests/textes_coherents.rs` (G19 : URL de dépôt au tag de la release, G28 : tables
@@ -138,22 +181,39 @@ que les deux epics voisins ont fusionné**.
     DDL seul, non breaking : `kesh_version_min_required` inchangé ; le retour passe par la sauvegarde, `CLAUDE.md` § *Migration
     breaking policy* P1) ; ⚠️ **changement de contrat de l'API pour les années réglées en contre-prestations reçues**
     (l'écriture d'une facture client, d'un avoir et d'une facture fournisseur validés, et celle d'un règlement ou d'un paiement ;
-    refus `VAT_DEFERRED_ACCOUNT_*`) — **rien ne change en convenu** (le cas de toutes les sociétés à la mise à jour) ; routes
-    neuves ; limites assumées (TDFN combinée au reçu : Epic 86 ; art. 107 OTVA : Epic 86 ; intérêt moratoire non calculé). Le
-    `CHANGELOG.md` n'est **pas** écrit (assemblé à la release).
+    refus `VAT_DEFERRED_ACCOUNT_*`, `VAT_DEFERRED_BALANCE_INCONSISTENT`, `SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER` ; le
+    formulaire, le XML et le dépôt servent désormais une année en reçu, `VAT_FORM_UNAVAILABLE` avec
+    `reason = consideration_not_served` n'étant plus rendu) — **aucune écriture ne change en convenu** (le cas de toutes les
+    sociétés à la mise à jour) ; ⚠️ **les changements de contrat qui ne dépendent pas du mode**, nommés tels quels et non
+    couverts par la phrase précédente : `computedAmountDue` du décompte initial d'une année annuelle dont des acomptes sont
+    payés devient le reste à payer (87-5a, en convenu comme en reçu) ; `409 VAT_TRANSITION_POSTED_FOR_PIECE` sur l'avoir, la
+    dévalidation et l'annulation d'une pièce transitionnée ; `TRANSITION_ENTRIES_NOT_PROPOSED` plus émis pour un changement
+    de mode (87-3a) ; routes neuves ; limites assumées (TDFN combinée au reçu : Epic 86 ; art. 107 OTVA : Epic 86 ; intérêt
+    moratoire non calculé). Les notes s'adressent à l'utilisateur : les renvois internes des fiches (« porté par 87-1a et
+    87-2 », numéros de story) en sont retirés, et un même fait dit deux fois de deux façons ne garde qu'une voix — le compte
+    différé est « le compte actif, imputable, de juridiction suisse qui porte le rôle » (C-0-3), que la note de 87-1a dit
+    « en CHF ». Le `CHANGELOG.md` n'est **pas** écrit (assemblé à la release).
 12. **Réalignement final sur l'Epic 85** (relu au code de la branche après la reprise) : noms de la fonction de génération des
-    lignes codées où 87-1a branche `appliquer_mode_recu` ; ventilation des soldes par code (`write_off_vat`, 85-5) consommée
-    par 87-2a ; `vat_code_id`, `prices_include_vat` des documents ; compte de TVA relu par l'avoir sur l'écriture de vente
-    (85-1) — **en reçu, l'avoir d'une facture non réglée relit le compte différé** ; fin de l'émission de
-    `VAT_DOCUMENT_NOT_CODED` avec `reason: "received"` et texte d'écran retiré (87-1b, AC-7) ; numérotation des stories (le
-    fichier d'epic 87 et ses fiches citent « 85-4 » (ventilation par code), « 85-5 » (facture fournisseur), « 85-2, 85-3, 85-5 » ;
-    les fiches de l'Epic 85 sont 85-1, 85-2, 85-3, 85-4a, 85-4b, 85-5 (diminutions codées, `write_off_vat`), 85-6, 85-7a, 85-7b,
-    85-8 : **réaligner les renvois**). Un écart se corrige dans la fiche ou le code **de l'epic 87** ; un écart côté Epic 85 se
-    trace en issue proposée (on ne touche pas à leur branche).
+    lignes codées où 87-1a branche `appliquer_mode_recu_aux_lignes` (87-1a AC-4) ; ventilation des soldes par code
+    (`write_off_vat`, forme additive `write_off_vat_shares` de 85-5, C-5-3 de l'Epic 85) consommée par 87-2a ; accesseur
+    `vat_account_for_transfer(…, DesignatedRole)` posé par 87-2a (C-2a-11) à la place de `vat_payable_account_for_write`,
+    supprimé par 85-1 — aucune occurrence de l'ancien nom ne reste au code ; `vat_code_id`, `prices_include_vat` des
+    documents ; compte de TVA relu par l'avoir sur l'écriture de vente (85-1) — **en reçu, l'avoir d'une facture non réglée
+    relit le compte différé** ; fin de l'émission de `VAT_DOCUMENT_NOT_CODED` avec `reason: "received"` et texte d'écran
+    retiré (87-1b, AC-7) ; numérotation des stories : le fichier d'epic est déjà réaligné (C-0-11 : 85-1, 85-2, 85-3, 85-4a,
+    85-5, 85-7a) ; les fiches de l'Epic 85 sont 85-1, 85-2, 85-3, 85-4a, 85-4b, 85-5 (diminutions codées, `write_off_vat`),
+    85-6, 85-7a, 85-7b, 85-8 ; reste à recontrôler par `grep -rnE '85-4[^ab]' _bmad-output/implementation-artifacts/87-*.md`
+    (au 2026-12-10 : la mention « le fichier d'epic dit 85-4 », devenue périmée, de 87-2a `:8` et `:499`). Un écart se corrige
+    dans la fiche ou le code **de l'epic 87** ; un écart côté Epic 85 se trace en issue proposée (on ne touche pas à leur
+    branche).
 13. **Réalignement final sur l'Epic TVA-4b** : proposition `vat_liability` (cible « acompte », tva4b-4), compte de décompte
     (`VatSettlement`), écran du décompte et reste à payer (tva4b-5, 87-5b), `payment_entry_id` ; noms de routes et de refus ;
-    **ordre des migrations** par horodatage : `20261214000001` (Epic 85), `20261215000001` (TVA-4b), `20261216000001` (87-5a),
-    celle de l'Epic 86 si elle existe — l'ordre se contrôle par une montée sur une base peuplée par la dernière image publiée
+    **un seul calcul** de l'échéance et du statut de paiement (`vat_payment.rs` de tva4b-3, C-0-12 : aucune seconde fonction
+    dans `vat_calendar.rs` ni dans les acomptes) ; `vatLiabilityTargetLabel` posé par tva4b-6, 87-5b n'y ajoutant que le cas
+    `vat_instalment` (C-0-14 : une seule définition au code) ;
+    **ordre des migrations** par horodatage : `20261214000001_vat_documents` (Epic 85), `20261215000001_vat_return_payment`
+    (TVA-4b), `20261216000001_vat_instalments` (87-5a), `20261218000001_vat_activities` (Epic 86, nom relevé dans ses fiches
+    au 2026-12-10) — l'ordre se contrôle par une montée sur une base peuplée par la dernière image publiée
     (recette de montée) ; compteurs recomptés **depuis la source** : `ls crates/kesh-db/migrations/*.sql | wc -l`,
     `docs/migrations-idempotence-audit.md` (en-tête, ligne « Total », trois partitions), squash `test-schema/`,
     `migrations.sha384`, inventaire du `.keshbackup` ; un écart se corrige à la fusion, **jamais** en modifiant une migration
@@ -169,7 +229,8 @@ que les deux epics voisins ont fusionné**.
 15. **i18n et compteurs** : `sitesTotal` de `frontend/src/lib/shared/i18n-keys.test.ts` **recompté** par la garde, non additionné
     (valeur au kickoff : 5173 ; les neuf stories l'ont relevée) ; parité des quatre catalogues verte ; lint de propriété vert.
 16. **Gates** : cette story touche surtout de la documentation ; si une entrée retenue touche du code, elle suit le gate de
-    ce code ; **gate complet au dernier commit de code de l'epic** : `scripts/test-fast.sh --ci` ou `scripts/gate-ci.sh`
+    ce code ; **gate complet au dernier commit de code de l'epic** : `scripts/gate-ci.sh` (obligatoire à la fin de l'epic,
+    `scripts/test-fast.sh --ci` restant le gate d'itération)
     (la CI lance `cargo test`, non nextest), `npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit`,
     `npm run build`, **E2E complet** (7 échecs attendus de la KF-029, `docs/testing.md`) ; chiffres déclarés tels qu'ils ont
     tourné. Jamais « rejoué au push ».
@@ -218,14 +279,19 @@ Table « laissé ouvert » (AC-6) : même colonnes + raison + titre d'issue prop
 
 | Route | Lecture | Écriture | Scoping société | Test d'isolation | Audit | Clés d'API |
 |---|---|---|---|---|---|---|
-| `GET /vat-calendar?year=` (87-4) | tous | — | | | — | |
-| `GET /vat-transitions/{year}` (87-3a) | tous | — | | | — | |
-| `POST /vat-transitions/{year}` (87-3a) | — | Comptable, Administrateur (à confirmer) | | | `vat_transition.posted` | |
-| `GET /vat-instalments` (87-5a) | tous | — | | | — | |
-| `POST /vat-instalments` (87-5a) | — | à confirmer | | | `vat_instalment.created` | |
-| `PUT`, `DELETE /vat-instalments/{id}` (87-5a) | — | à confirmer | | | `.updated`, `.deleted` | |
-| cible « acompte » de `vat_liability` (TVA-4b, 87-5a) | rapprochement | rapprochement | | | `vat_instalment.paid`, `.payment_cancelled` | |
-| `GET /vat-settings` : `deferredAccounts` (87-1a) | tous | — | | | — | |
+| `GET /vat-calendar?year=` (87-4) | tous (`EXIGENCE_LIRE_ECHEANCIER`, `Consultation`, C-4-16) | — | | | — (lecture sans trace) | `read` ; aucun outil MCP |
+| `GET /vat-transitions/{year}` (87-3a AC-6) | tous | — | | | — | `read` |
+| `POST /vat-transitions/{year}` (87-3a AC-7, AC-18) | — | Comptable, Administrateur | | | `vat_transition.posted` (acteur clé compris) | `read-write` |
+| `GET /vat-instalments?year=` (87-5a AC-7) | tous (`EXIGENCE_LIRE_ACOMPTES`, `Consultation`) | — | | | — (lecture sans trace) | `read` ; aucun outil MCP |
+| `POST /vat-instalments` (87-5a AC-8) | — | Comptable, Administrateur (`EXIGENCE_SAISIR_ACOMPTES`, C-5a-12) | | | `vat_instalment.created` | `read-write` |
+| `PUT`, `DELETE /vat-instalments/{id}` (87-5a) | — | Comptable, Administrateur (`EXIGENCE_SAISIR_ACOMPTES`) | | | `.updated`, `.deleted` | `read-write` |
+| cible `vat_instalment` de `vat_liability` (tva4b-4, 87-5a) | rôles du rapprochement | rôles du rapprochement | | | `vat_instalment.paid`, `.payment_cancelled` ; `reconciliation.accepted`, `.cancelled` | celles du rapprochement |
+| `GET /vat-settings` : `deferredAccounts` (87-1a AC-11) | tous | — | | | — | `read` |
+| `GET /vat-periods/{year}/{period}/concordance` : `deferredAccounts` (87-3a AC-13) | inchangée | — | | | — | inchangée |
+| `GET /vat-returns/{id}` : `instalments` (87-5a) | inchangée | — | | | — | inchangée |
+
+*(Rôles relevés dans les fiches au 2026-12-10, validation P1 ; à confirmer au code à T1 — colonnes « Scoping » et « Test
+d'isolation » à remplir depuis le code et les tests.)*
 
 ### Ce qui est déjà acquis (ne pas refaire)
 
@@ -248,23 +314,36 @@ version, réalignement : aucune ne dépasse cinq modules ; la dette retenue suit
 
 - **D-1 — 87-1a** (lue) : `deferredAccounts` sur `GET /vat-settings` (AC-11), refus `VAT_DEFERRED_ACCOUNT_*` (AC-12), texte de
   `VAT_ROLE_DEFERRED_NOT_SUPPORTED` (AC-13), `docs/api-external.md` (AC-15), manuel `plan-comptable.tex` (AC-16), mode de
-  l'avoir à la date de l'avoir (AC-7) ; Q-1a-1 (levée de `ConsiderationNotServed` proposée à 87-3a), Q-1a-3 (code d'une ligne
-  différée non modifiable par le geste « attributs de ligne » : issue à ouvrir au développement).
+  l'avoir à la date de l'avoir (AC-7) ; Q-1a-1 **tranchée** (C-0-10 : levée de `ConsiderationNotServed` par 87-3a, AC-19),
+  Q-1a-3 (code d'une ligne différée non modifiable par le geste « attributs de ligne » : issue à ouvrir au développement) ;
+  module pur `kesh_core::accounting::vat_received` pour la **validation** seulement (C-2a-10).
 - **D-2 — 87-1b** (lue) : sous-chapitre `sec:recu-tva`, mention sur les pièces, phrase `ecritures-comptables.tex:71-73`,
   retrait du texte `received` de `VAT_DOCUMENT_NOT_CODED`.
-- **D-3 — 87-2a, 87-2b** (pas encore écrites) : module `kesh_core::accounting::vat_received` (calcul du transfert), inventaire
-  fermé des sites de règlement et de paiement, annulation avec transfert inversé, arrondi au dernier règlement, ventilation par
-  code (Epic 85, 85-5 ; le fichier d'epic 87 cite « 85-4 » : voir AC-12), documentation de l'API et du manuel (règlements en reçu).
-- **D-4 — 87-3a, 87-3b** : `GET`/`POST /vat-transitions/{year}`, bloc `deferred` de la concordance, levée de
-  `ConsiderationNotServed`, restriction de `TRANSITION_ENTRIES_NOT_PROPOSED` ; 87-3b : panneau, bloc de concordance,
-  `sec:recu-transition` (lue).
-- **D-5 — 87-4** : `GET /vat-calendar?year=`, constantes nommées (60 jours, 180e et 240e jours, art. 71, 72, 86, 87), seuil de
-  libération (Q-0-3), manuel (échéancier).
-- **D-6 — 87-5a, 87-5b** : migration `vat_instalments` (P5 à P7, compteurs), routes des acomptes, cible « acompte »,
-  avertissement de révocation (Q-0-4), reste à payer ; manuel (acomptes) ; `sauvegarde-et-restauration.tex`.
+- **D-3 — 87-2a, 87-2b** (lues au 2026-12-10) : module pur `kesh_core::accounting::vat_transfert` (calcul du transfert,
+  C-2a-10 : distinct de `vat_received`, qui sert la validation), lecteurs `vat_transfert_client.rs` et
+  `vat_transfert_fournisseur.rs` ; `restes_de_la_piece_in_tx(PieceRef)` ; accesseur `vat_account_for_transfer(…,
+  DesignatedRole)` en verrou partagé (C-2a-11) ; inventaire fermé des sites de règlement et de paiement, annulation avec
+  transfert inversé, arrondi au dernier règlement, ventilation par code (`write_off_vat_shares`, 85-5) ; refus
+  `409 VAT_DEFERRED_BALANCE_INCONSISTENT` (87-2a) et `409 SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER` (87-2b) ; manuel
+  `facturation.tex` (87-2a AC-19) et `factures-fournisseurs-et-paiements.tex` (87-2b AC-16), `rapports-comptables.tex`.
+- **D-4 — 87-3a, 87-3b** (lues) : `GET`/`POST /vat-transitions/{year}` (87-3a AC-6, AC-7 ; module
+  `vat_mode_transition.rs`, C-3a-6, distinct de `vat_transitions.rs` et de `GET /vat-settings/years/{year}/transitions`,
+  transitions de méthode de l'Epic 86, 86-8), bloc `deferredAccounts` de la concordance d'une période (87-3a AC-13,
+  C-3a-9), refus `VAT_TRANSITION_*` (AC-7, AC-11, listés à l'AC-15 de 87-3a), levée de `ConsiderationNotServed`
+  (AC-19), restriction de `TRANSITION_ENTRIES_NOT_PROPOSED` (AC-14) ; manuel `rapports-comptables.tex`, `facturation.tex`,
+  `factures-fournisseurs-et-paiements.tex` (87-3a AC-17) ; 87-3b : panneau, bloc de concordance, `sec:recu-transition`, le
+  paragraphe « Ce que la concordance ne lit pas » (`rapports-comptables.tex:579`) réécrit.
+- **D-5 — 87-4** (lue) : `GET /vat-calendar?year=`, constantes nommées (60 jours, 180e et 240e jours, art. 71, 72, 86, 87),
+  seuil de libération (Q-0-3), avertissements `VAT_CALENDAR_*`, statut de paiement par `vat_payment` (C-0-12) ; manuel
+  `\subsubsection{L'échéancier}` (`sec:echeancier-tva`, après `sec:concordance-tva`, 87-4 AC-19).
+- **D-6 — 87-5a, 87-5b** (lues) : migration `20261216000001_vat_instalments` (P5 à P7, compteurs), routes des acomptes, cible
+  `kind: "vat_instalment"`, avertissements `VAT_INSTALMENT*` dont la révocation (Q-0-4), `computedAmountDue` devenu le reste à
+  payer et champ `instalments` du détail d'un décompte ; manuel `sec:acomptes-tva` (après `sec:echeancier-tva`, 87-5b
+  AC-12), `reconciliation-bancaire.tex` ; une phrase au manuel d'administration (87-5a, sauvegardes et mises à jour).
 - **D-7 — Epic 85** (`epic/tva-5-documents`, fichier `epic-85-documents-codes.md`, fiches `85-*.md`) : noms et signatures
   (AC-12) ; migration `20261214000001_vat_documents.sql` ; fiches 85-4a, 85-4b, 85-5, 85-7a, 85-7b (texte de
-  `VAT_DOCUMENT_NOT_CODED`).
+  `VAT_DOCUMENT_NOT_CODED`) ; **son solde 85-8 relit aussi le manuel et `docs/api-external.md`** (85-8 AC-4, AC-5) : trois
+  relectures (85-8, tva4b-7, 87-6) touchent les mêmes fichiers, le second arrivé garde les intentions de l'autre.
 - **D-8 — Epic TVA-4b** (`epic/tva-4b-comptabiliser`, fichier `epic-tva4b-comptabiliser-payer.md`, fiches `tva4b-*.md`) :
   proposition `vat_liability`, compte `VatSettlement`, écran du décompte (tva4b-5, `VatFilingPanel`,
   `VatAnnualReconciliation`), migration `20261215000001_vat_return_payment` ; **son solde (tva4b-7) relit aussi
@@ -293,6 +372,13 @@ retenues (aucune à la rédaction).*
 - **C-6-5** — Un écart côté Epic 85 ou TVA-4b se trace en issue proposée (on ne touche pas à leurs branches) ; un écart côté
   Epic 87 se corrige dans cet epic.
 - **C-6-6** — Aucune clé i18n neuve ni route neuve par cette story, sauf celles qu'une entrée retenue imposerait.
+- **C-6-7** (validation P1, type « choix ») — Les changements de contrat de l'epic **qui ne dépendent pas du mode**
+  (`computedAmountDue` devenu le reste à payer, 87-5a ; `VAT_TRANSITION_POSTED_FOR_PIECE` et la fin de
+  `TRANSITION_ENTRIES_NOT_PROPOSED` pour un changement de mode, 87-3a) s'écrivent en tête des notes de version, à part de la
+  phrase « aucune écriture ne change en convenu », qui ne vaut que pour les écritures.
+- **C-6-8** (validation P1, type « choix ») — Les décisions du mainteneur du 2026-12-10 (taux « 8,1 % », conteneur réel de
+  chaque écran) s'appliquent à la relecture du manuel de cette story ; la même correction étant due par les soldes 85-8 et
+  tva4b-7 sur les mêmes fichiers, le second arrivé garde la correction déjà faite et ne la refait pas.
 
 ### Questions produit
 
@@ -316,3 +402,27 @@ retenues (aucune à la rédaction).*
 ## Change Log
 
 - 2026-12-10 — Fiche créée (`drafted`).
+- 2026-12-10 — **Validation P1** (passe complète (P1), modèle A). Décompte avant remédiation : **0 CRITICAL, 0 HIGH,
+  4 MEDIUM, 8 LOW** ; les quatre MEDIUM viennent de la **fiche d'origine** (première passe, écrite avant les fiches sœurs ;
+  aucun recyclage). Code relu au worktree (`c790048a4`, `grep -nF`, lignes citées au rapport de passe). MEDIUM remédiés :
+  (1) **AC-9, AC-14** — l'inventaire des sites de contrat n'était pas clos (« plus ceux des fiches ») : refus neufs de 87-2a,
+  87-2b, 87-3a et 87-5a, avertissements `VAT_CALENDAR_*` et `VAT_INSTALMENT*`, routes existantes modifiées (concordance,
+  détail d'un décompte, annulation d'une facture fournisseur, levée de `ConsiderationNotServed`) ajoutés en ensemble clos ;
+  la section « Régler une facture » n'existe pas dans `docs/api-external.md` — remplacée par les titres réels avec leurs
+  lignes (`:941`, `:962`, `:1081`, `:1093`, `:1111`, `:1265`, `:1389`, `:2863`) ; table de l'AC-14 remplie depuis 87-3a
+  (AC-7, AC-18), 87-4 (C-4-16) et 87-5a (AC-7, AC-8, C-5a-12) ; (2) **AC-11** — l'en-tête des notes disait « rien ne change
+  en convenu » alors que `computedAmountDue` change pour toute année annuelle avec acomptes payés (87-5a) et que 87-3a
+  ajoute `VAT_TRANSITION_POSTED_FOR_PIECE` et retire un avertissement : en-tête réécrit (C-6-7) ; (3) **D-1, D-3, D-4, AC-12** — réalignement sur les fiches sœurs et le registre : calcul
+  du transfert dans `vat_transfert` (C-2a-10, reprise croisée appliquée), fiches 87-2a/87-2b « pas encore écrites » devenues
+  lues, bloc `deferredAccounts` (non `deferred`) de la concordance, Q-1a-1 tranchée (C-0-10), accesseur
+  `vat_account_for_transfer` à la place de `vat_payable_account_for_write` supprimé par 85-1, renvois « 85-4 » déjà
+  réalignés au fichier d'epic (C-0-11) — il ne reste que 87-2a `:8`, `:499` ; (4) **AC-7, AC-13** — décisions du 10.12
+  absentes : taux « 8,1 % » (sites `ecritures-comptables.tex:101`, `rapports-comptables.tex:847`) et conteneur réel des
+  écrans à la relecture du manuel (C-6-8) ; C-0-12 (un seul calcul `vat_payment`) et C-0-14 (`vatLiabilityTargetLabel` de
+  tva4b-6) contrôlés à l'AC-13. LOW remédiés : notes de version sans renvois internes (« porté par 87-1a et 87-2 ») et voix unique du compte différé
+  (« juridiction suisse », C-0-3, contre « en CHF ») ; migration de l'Epic 86 nommée (`20261218000001_vat_activities`) ; solde 85-8
+  qui relit aussi le manuel et l'API (D-7) ; `scripts/gate-ci.sh` obligatoire à la fin de l'epic (AC-16) ; occurrences hors
+  epic de « version ultérieure » listées en une ligne (AC-7) ; `GET /vat-instalments?year=` ; diff des `TODO` filtré par
+  commit de l'epic (AC-1 d) ; labels du manuel `sec:echeancier-tva`, `sec:acomptes-tva` (AC-7). Reprises croisées : l'entrée
+  qui concerne 87-6 (D-3, `vat_transfert`) est appliquée. Aucun signal de découpage. Statut laissé `drafted` (MEDIUM
+  rendus : une passe de plus, autre modèle). Prompt versionné : `87-6-validation-prompt-p1.md`.
