@@ -154,7 +154,8 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
    vol) : le taux d'une ligne codée reste celui de la ligne, en lecture seule, et part tel quel (le serveur le
    recalcule). Une ligne **sans code** garde le champ de taux actuel. `validateClient` (`InvoiceForm.svelte:755`) ne juge plus le taux d'une ligne codée contre la liste des taux
    (le serveur le fait, 85-4a AC-5 et AC-7) mais continue de juger celui d'une ligne sans code ; `LINE_TABLE_COLUMNS`
-   passe de 7 à 8 et chaque `colspan` du tableau le lit (comme `tableColCount`, `JournalEntryForm.svelte:455` ; le
+   passe de 7 à 8 **quand la colonne *Code* est rendue** — il devient dérivé (`$derived`) de la visibilité d'AC-3, non une
+   constante — et chaque `colspan` du tableau le lit (comme `tableColCount`, `JournalEntryForm.svelte:455` ; le
    `colspan="5"` littéral de la ligne de pied, l. 1381, disparaît avec le pied actuel, AC-6) ; une
    ligne de commentaire ou de titre ne porte ni code ni type (`ligneAEnvoyer` n'en envoie aucun, 85-4a AC-3).
    **Un changement de date** de la facture qui change le taux du code d'une ligne **choisie** change son taux affiché et son
@@ -179,7 +180,8 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
    formulaire, `COLONNES_LIGNES - 1` à la fiche : les deux tableaux n'ont pas le même nombre de colonnes). **Les dix `colspan="5"` littéraux de la fiche**
    (`+page.svelte` l. 1675 à 1712, ceux du pied qui disparaît, **et** l. 1739 à 1807, ceux des lignes *Réglé*, *Reste dû*
    et suivantes, qui restent) **lisent tous `COLONNES_LIGNES - 1`** : avec la colonne *Code* (7 colonnes) un `5` laisserait
-   ces lignes décalées d'une colonne. Le taux de chaque ligne de TVA s'écrit par le formateur
+   ces lignes décalées d'une colonne ; `COLONNES_LIGNES`, comme `LINE_TABLE_COLUMNS`, est dérivé de la visibilité de
+   la colonne (6 ou 7, AC-10), jamais une constante relevée à 7. Le taux de chaque ligne de TVA s'écrit par le formateur
    unique d'AC-18. **Il remplace le pied de la fiche** (`+page.svelte:1673-1722` :
    « Sous-total HT », « TVA x% », « Arrondi », « Total TTC », sa branche « Total » sans taxe, `hasRounding`,
    `roundingPreview`) : les `data-testid` existants (`invoice-detail-rounding`) et les clés `invoice-detail-*` retirées
@@ -308,7 +310,8 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
     les réglages de facturation sont décrits dans `facturation.tex` (le type de prix des articles neufs s'y ajoute, près de
     *Le montant minimum d'une facture*) ; figures `docs/manual/fr/screenshots/` produites par les captures de l'E2E
     (variable `KESH_E2E_CAPTURES_DIR`, données synthétiques sans « E2E », comme `figure-tva-saisie-*`) et référencées ; **`contact-nouveau.png` et `produit-nouveau.png`**
-    (`docs/manual/fr/screenshots/`, aujourd'hui des fenêtres) sont refaites en panneau.
+    (référencées par `carnet-d-adresses.tex:10` et `:86`, mais **absentes** de `docs/manual/fr/screenshots/` : le manuel
+    montre aujourd'hui `_placeholder`, `% TODO capture`) sont **produites**, panneau ouvert, et leur `% TODO` retiré.
 16. **AC-16** — Captures (thème clair), hors dépôt sous `kesh-gate-logs/epic-tva/epic-85/e854b/` : article avec code (panneau ouvert, la liste visible) ;
     facture en saisie (proposition visible avec sa provenance, deux taux, pied) ; avertissement de pays ; refus
     `VAT_CODE_REQUIRED` (dialogue de la fiche) ; fiche d'une facture validée (pays, numéro TVA) ; contact avec numéro TVA
@@ -325,8 +328,10 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
     rendu → `vatCodeId` envoyé = valeur enregistrée ; **colonne non rendue → aucun appel de proposition** et aucun code
     envoyé (AC-4) ; **pied sans taux positif ni arrondi → « Total » seul**, avec un taux positif → Net, TVA par taux, Brut
     (AC-6) ; `colspan` du pied et des lignes *Réglé* / *Reste dû* = `COLONNES_LIGNES - 1` ; **formateur de taux** (AC-18) :
-    `fr-CH` « 8,1 % » (espace insécable), `de-CH`, `it-CH` et `en-CH` inchangés (« 8.10% »), taux entier (« 8 % » ; pas
-    de « 8,0 % »), zéro ; les gabarits des quatre catalogues contrôlés pour la fin de chaîne ; **panneaux** (AC-19) : le
+    `fr-CH` « 8,1 % » (espace insécable), `de-CH`, `it-CH` et `en-CH` « 8.1% » (Q-4b-2 ; « 8.10 » en entrée), taux entier
+    (« 8 % », « 8% » ; pas de « 8,0 % »), zéro ; **aucun gabarit des quatre catalogues ne porte `%` après `{ $rate }`** pour les
+    clés de l'inventaire d'AC-18 (contrôle sur les `.ftl`) ; `libelleOption` passe par `formatVatRate` ; `colspan` avec et
+    sans colonne *Code* (6 et 7 à la fiche, 7 et 8 au formulaire) ; **panneaux** (AC-19) : le
     formulaire de l'article et celui du contact ne montent plus de `Dialog.Content`, s'ouvrent au clic *Nouveau* ou
     *Modifier*, se ferment par *Annuler* et par Échap, la liste reste montée, le focus va au premier champ.
     **E2E Playwright** `invoice-vat-codes.spec.ts`, sur le **montage de `journal-entry-vat-codes.spec.ts`** (préréglage
@@ -347,7 +352,13 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
     panneau rouge ; écrire « 8,1 % » avec une espace ordinaire → test du formateur rouge ; garder un `colspan="5"` → test de la
     fiche rouge. **E2E existants à réécrire** (ils ouvrent le formulaire par `getByRole('dialog')`) : `products.spec.ts`,
     `contacts.spec.ts`, `products-vat-disabled.spec.ts`, `product-revenue-account.spec.ts`, `contact-client-number.spec.ts`,
-    `montants-ambigus.spec.ts`, `account-field-load-failure.spec.ts` (liste relevée au `grep`, à refaire au développement) ;
+    `montants-ambigus.spec.ts`, `account-field-load-failure.spec.ts` (liste relevée au `grep`, à refaire au développement ; `montants-ambigus.spec.ts` et `account-field-load-failure.spec.ts`
+    n'ouvrent pas par `getByRole('dialog')` mais passent par le formulaire et sont à rejouer) ; **et
+    `session-idle-warning.spec.ts` (c)** « au-dessus d'un dialogue ouvert » (`:102-120`), qui ouvre le formulaire du contact
+    pour avoir une fenêtre modale à saisie : avec le panneau, il resterait vert **sans plus rien tester de ce qu'il dit**
+    (test muet). Il se déplace sur une fenêtre qui reste modale et porte un champ (choisie au relevé de l'étape 0) ; à
+    défaut, il garde le panneau pour la saisie **et** ajoute le cas d'une fenêtre modale sans champ (confirmation
+    d'archivage) pour l'avertissement cliquable au-dessus d'elle ; mutation : avertissement rendu sous la fenêtre → rouge ;
     tests de page `products-page.test.ts` et `contacts-page.test.ts` (« dialogue non monté », « fermer le dialogue »).
 
 ### Règles transversales du 2026-12-10 (fichier d'epic, « Règles transversales »)
@@ -357,14 +368,32 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
     (`features/products/product-helpers.ts:43`, déjà cité par 85-5 AC-11 comme « le formateur de taux unique de l'écran
     que 85-4b adapte ») prend la **locale** (`formatVatRate(d, locale)`), rend en `fr-CH` `${tauxCourt(d, locale)}` +
     U+00A0 + `%` (« 8,1 % » ; `tauxCourt` est réemployé, aucune seconde écriture du séparateur) et, dans les trois autres
-    locales, **ce qu'il rend aujourd'hui** (« 8.10% », forme d'avant la v0.26.0 : le relevé de l'étape 0 du développement
-    le confirme par `git show v0.25.0:` sur les gabarits de taux, et corrige ici si elle diffère). Les écrans de cette
+    locales, la forme d'avant la v0.26.0. ⚠️ **Deux formes y coexistaient** (relevé par `git show v0.25.0:`) : la liste
+    des articles rendait « 8.10% » (`formatVatRate`, `toFixed(2)`), la fiche d'une facture « VAT 8.1% »
+    (`invoice-detail-vat-rate = VAT { $rate }%`, `rate: Number(vb.ratePercent)`, `invoices/[id]/+page.svelte:1683`), de
+    même `product-form-vat-disabled-help` (« ({ $rate }%) »). **Tranché (Q-4b-2)** : « 8.1% » — zéros de fin retirés,
+    point décimal, `%` collé —, la forme du document et de la majorité des gabarits, et la seule des deux qui suive la
+    règle française (zéros de fin retirés, « 8 % ») ; la liste des articles passe de « 8.10% » à « 8.1% » (test
+    `product-helpers.test.ts` réécrit). Le formateur serveur de 85-4a (C-4a-23) tient la même table de cas : l'étape 0
+    confirme les deux ensemble et corrige aux deux endroits si le relevé diffère. Les écrans de cette
     story l'emploient tous : pied (une ligne par taux), ligne « Proposé : … — non appliqué », colonne du taux de l'article
-    et de la fiche, avertissements (`VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`), liste des articles. Les clés
-    neuves reçoivent `{ $rate }` **déjà formaté, `%` compris** (jamais « { $rate } % » dans un gabarit : la fin de chaîne
-    ne se décide qu'à un endroit). Les gabarits `fr-CH` existants de `vat-codes-select-option*` (Epic 81 : `{ $rate } %`
-    avec espace ordinaire, `messages.ftl:5242-5247`) reçoivent l'espace insécable, et leurs tests (`vat-code-select.test.ts`
-    : « 8,1 % (TVA · 303) », `vat-codes-labels.test.ts`) suivent. La clé retirée `invoice-detail-vat-rate` (« TVA { $rate }% »)
+    et de la fiche, avertissements (`VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`), liste des articles, **libellé
+    des options du sélecteur de code** (`libelleOption`, `vat-code-select.ts:180-183`, qui passe aujourd'hui
+    `tauxCourt(rate, locale)` à un gabarit portant lui-même le `%`). Les clés neuves **et existantes** reçoivent
+    `{ $rate }` **déjà formaté, `%` compris** (jamais « { $rate } % » ni « { $rate }% » dans un gabarit : la fin de chaîne
+    ne se décide qu'à un endroit, C-4b-12). **Inventaire des sites existants des écrans de cette story**, chacun
+    converti (gabarit réduit à `{ $rate }` dans les quatre catalogues, appelant passé par `formatVatRate`) :
+    `vat-codes-select-option`, `-no-box`, `-foreign` (fr et de : `{ $rate } %` ; it et en : `{ $rate }%` ; en fr
+    `messages.ftl:5242-5247`) ; `product-form-vat-disabled-help` (`products/+page.svelte:846`) ;
+    `invoice-line-vat-rate-not-valid-at-date-error` (`InvoiceForm.svelte:762`) et `common-vat-rate-option-not-valid-at-date`
+    (`vat-rates/vat-rates-at-date.svelte.ts:118`) ; l'option `{v}%` du taux de ligne (`InvoiceForm.svelte:1270`) ; la
+    liste des articles (`products/+page.svelte:700`, déjà `formatVatRate`). Le sélecteur de code et le chargeur des taux
+    étant partagés, l'écran d'écriture (Epic 81) et le recodage (Epic 82) en suivent la forme, et leurs tests aussi :
+    **fichiers à réécrire relevés par `grep -rn "8,1 %" frontend/src frontend/tests/e2e`** (aujourd'hui
+    `vat-code-select.test.ts`, `VatCodeSelect.test.ts`, `vat-codes-labels.test.ts`, `JournalEntryForm.vat.test.ts`,
+    `jeu-suisse.test-helper.ts`, `journal-entry-vat-codes.spec.ts`, `fx-entries.spec.ts`), relevé refait au
+    développement. Restent hors de cette story, au formateur serveur de 85-4a : les messages rendus par le serveur
+    (`error-vat-rate-not-valid-*`, `{ $rates } %`). La clé retirée `invoice-detail-vat-rate` (« TVA { $rate }% »)
     disparaît avec le pied (AC-6). 85-5 et 85-7b emploient ce formateur, n'en écrivent pas un second (C-4b-12).
 19. **AC-19** — **Règle d'interface** (mainteneur : un formulaire de quatre champs ou plus s'ouvre dans un **panneau de la
     page**, non dans une fenêtre ; une fiche à historique a sa **page entière** ; une fenêtre de création rapide reste
@@ -375,8 +404,14 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
     focus va au premier champ à l'ouverture, Échap et *Annuler* ferment, la page défile jusqu'au panneau ; l'archivage et le
     conflit de version restent des **fenêtres** (confirmations de moins de quatre champs). Le contenu du formulaire
     (`Dialog.Header`, `Dialog.Footer`) est repris tel quel, sans copie : si deux écrans partagent une structure, elle
-    s'extrait (DRY). Patron : `features/supplier-invoices/SupplierCreatePanel.svelte` (panneau de la page, boutons
-    `type="button"`, Entrée traitée par le panneau). (b) **Le formulaire de facture** est déjà une page ; sa **fiche** a
+    s'extrait (DRY). Patron de **placement** seulement : `features/supplier-invoices/SupplierCreatePanel.svelte` (panneau rendu dans la page).
+    ⚠️ **Ne pas en reprendre les boutons `type="button"` ni le traitement d'Entrée** : ce panneau-là vit dans un autre
+    formulaire, d'où son absence de `<form>` (`SupplierCreatePanel.svelte:12`) ; les formulaires de l'article et du contact
+    ne sont imbriqués dans aucun autre, ils **gardent leur `<form>`, leur bouton `type="submit"` et leurs gardes d'Entrée**
+    telles quelles — Entrée dans le compte de produit (36-1, `products-page.test.ts:134-193`), refus d'enregistrer quand la
+    liste des comptes manque (`account-field-load-failure.spec.ts:140-150`), sélecteur structurel
+    `form:has(#form-price) button[type="submit"]` de `montants-ambigus.spec.ts:483`, qui doivent rester verts sans réécriture
+    de leur assertion. (b) **Le formulaire de facture** est déjà une page ; sa **fiche** a
     sa page entière ; **aucune fenêtre de création rapide** n'est ajoutée (créer un article ou un contact depuis la
     facture n'existe pas aujourd'hui, `InvoiceForm.svelte`). (c) Le dialogue de validation de la fiche (liste des lignes
     de `VAT_CODE_REQUIRED`, AC-9) est une **confirmation sans champ** : il reste une fenêtre. (d) Tests et manuel :
@@ -419,7 +454,8 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
   Comptable, Administrateur ; lecture seule pour les autres) ; le réglage reste à l'Administrateur ; toute requête neuve
   est scopée par la société par le serveur (`GET /vat-codes`, `/proposal`).
 - Après chaque patch d'une revue : greper la **valeur** (`5173`, `235`, `LINE_TABLE_COLUMNS`, `colspan="5"`, `invoice-detail-`,
-  `formatVatRate`, `getByRole('dialog')` sur les écrans d'article et de contact).
+  `formatVatRate`, `getByRole('dialog')` sur les écrans d'article et de contact, `8.10%`, `{ $rate } %` et `{ $rate }%`
+  dans les quatre `.ftl`, `8,1 %` sur `src` et `tests/e2e`).
 - **Prédicat « année servie »** (85-4a, appelé par 85-5 et 85-7a) : l'écran **n'en recopie pas la condition** ; il montre
   `VAT_DOCUMENT_NOT_CODED` quand le serveur le rend, et ne décide jamais lui-même qu'une année n'est pas servie.
 
@@ -485,8 +521,9 @@ l'orchestrateur, comme celle de 85-4a.
   bougerait sans geste de l'utilisateur). Réversible.
 - **C-4b-12** — **Un formateur de taux unique**, `formatVatRate(d, locale)` : adapté, non doublé (85-5 AC-11 l'attend sous
   ce nom). Alternative écartée : deux fonctions (`tauxCourt` pour les gabarits à `%`, `formatVatRate` pour le reste), qui
-  décideraient chacune de l'espace avant `%`. Le `%` et l'espace insécable vivent dans la fonction ; les clés neuves
-  reçoivent la chaîne complète. Réversible.
+  décideraient chacune de l'espace avant `%`. Le `%` et l'espace insécable vivent dans la fonction ; les clés neuves **et les gabarits existants
+  de l'inventaire d'AC-18** (dont `vat-codes-select-option*`, que `libelleOption` alimente aujourd'hui par `tauxCourt`)
+  reçoivent la chaîne complète : garder ces gabarits avec leur `%` serait précisément l'alternative écartée. Réversible.
 - **C-4b-13** — **Panneau, non fenêtre**, pour l'article et le contact (règle du mainteneur, AC-19) : le contenu et l'état
   du formulaire ne changent pas, seul le conteneur. Alternative écartée : une page entière par article ou contact (la
   règle la réserve à une fiche à historique ; un article n'en a pas, un contact seulement ses personnes de contact,
@@ -497,6 +534,13 @@ l'orchestrateur, comme celle de 85-4a.
 - **Q-4b-1** — Le **pied d'une société non assujettie** montre-t-il une ligne de TVA ? Tranché : **oui, comme la fiche
   d'aujourd'hui** (une facture d'un taux non nul affiche sa TVA, le prédicat du code n'y touche pas) ; seul le champ de
   code disparaît. Sans taux positif, ni TVA ni Net/Brut : « Total » seul (C-4b-14).
+- **Q-4b-2** — **Quelle est « la forme d'avant la v0.26.0 »** en allemand, italien et anglais, quand la v0.25.0 en
+  portait deux (« 8.10% » à la liste des articles, « 8.1% » à la fiche d'une facture et dans les gabarits à `{ $rate }%`) ?
+  Tranché : **« 8.1% »** (zéros de fin retirés, point décimal, `%` collé) — celle du document, que 85-5 et 85-6 reprennent,
+  et la seule qui traite les zéros de fin comme la règle française. Conséquence : la liste des articles et le libellé du
+  sélecteur de code en allemand (« 8.1 % » aujourd'hui) changent d'écriture. À confirmer à l'étape 0 avec le formateur
+  serveur de 85-4a (C-4a-23), qui tient la même table ; signalé à l'orchestrateur pour le fichier d'epic. Réversible : une
+  table de cas.
 
 ## Notes de version
 
@@ -560,3 +604,19 @@ l'orchestrateur, comme celle de 85-4a.
   attentes des fiches sœurs rassemblées (Dépendances). Cohérence avec 85-4a revérifiée (route de proposition en
   `context=sale_document`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, `warnings`, `VAT_CODE_REQUIRED`) : aucun écart nouveau. Statut
   laissé `drafted` (cinq MEDIUM : une passe de plus est requise).
+- 2026-12-10 — Validation P4 (ciblée sur la P3), passe ciblée, modèle B : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 4 LOW avant
+  remédiation, tous venus de la remédiation de la P3 (AC-18, AC-19). MEDIUM remédiés : (1) les gabarits du sélecteur de
+  code (`vat-codes-select-option*`, `{ $rate } %` / `{ $rate }%`) gardaient leur `%`, alimentés par `tauxCourt` —
+  exactement les deux fonctions que C-4b-12 écarte, et deux écritures sur le même formulaire → gabarits réduits à
+  `{ $rate }`, `libelleOption` par `formatVatRate`, inventaire des sites existants des écrans de la story (AC-18,
+  C-4b-12) ; (2) « la forme d'avant la v0.26.0 » donnée pour « 8.10% » alors que la v0.25.0 en portait deux (« 8.1% » à
+  la fiche d'une facture, `Number(vb.ratePercent)`) → Q-4b-2 tranchée « 8.1% », tests d'AC-17 ; (3) patron
+  `SupplierCreatePanel` prescrivant boutons `type="button"` et Entrée traitée par le panneau, contraire aux gardes
+  d'Entrée de 36-1 et au sélecteur `button[type="submit"]` de `montants-ambigus.spec.ts:483` → patron de placement
+  seulement, `<form>` et gardes gardés (AC-19) ; (4) `session-idle-warning.spec.ts` (c) ouvre le formulaire du contact
+  pour avoir une fenêtre modale : resté vert, il ne testerait plus rien (test muet) → déplacé sur une fenêtre modale,
+  mutation (AC-17). LOW remédiés : `LINE_TABLE_COLUMNS` et `COLONNES_LIGNES` dérivés de la visibilité de la colonne
+  (AC-5, AC-6) ; `contact-nouveau.png` et `produit-nouveau.png` absentes du dépôt (placeholder), à produire (AC-15) ;
+  fichiers de tests touchés par l'espace insécable relevés par `grep "8,1 %"` (AC-18) ; motif de la liste E2E précisé
+  (AC-17). Valeurs grepées dans la fiche : `8.10`, `inchang`, `type="button"`, `colspan="5"`, `fenêtres)`. Statut laissé
+  `drafted` (quatre MEDIUM : une passe de plus est requise).
