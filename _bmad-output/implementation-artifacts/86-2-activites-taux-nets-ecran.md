@@ -112,7 +112,7 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
   chacun) ; `frontend/scripts/lint-i18n-ownership.js` : une clé de feature ne s'emploie que dans le dossier qui porte
   son préfixe — d'où le dossier neuf `features/vat-activities/` et ses clés `vat-activities-*`, et des clés
   `vat-codes-*` pour ce qui vit dans `vat-codes/` ; `frontend/src/lib/shared/i18n-keys.test.ts:1666`
-  (`sitesTotal: 5173`) se **recompte** à la fin.
+  (`sitesTotal: 5173` à `75f6a73c5` ; l'Epic 85 le change avant cette story) se **recompte** à la fin, depuis la valeur lue à T0.
 - **E2E** : `frontend/tests/e2e/vat-settings.spec.ts` (inscription et année sur l'année de Zurich, nettoyage en tête
   et en fin, captures dans `KESH_E2E_CAPTURES_DIR`) — patron de la spec neuve.
 - **Manuel** : `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` — `\subsection{Paramètres TVA}`
@@ -171,8 +171,9 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
 - **C-2-5** — **Libellé d'un code d'activité au sélecteur** : « <nom>, <taux> % (<CODE> · act. <numéro> <libellé de
   l'activité>) » — l'activité prend la place du chiffre, comme la juridiction d'un code étranger (C-1d-2) ; le taux
   affiché reste le **taux légal** de la catégorie à la date (`atDate.rate`), jamais le taux net (principe 3), formaté
-  par `tauxCourt` (`vat-code-select.ts:168`, « 8,1 » en `fr-CH`, C-0-21) et suivi de « % » précédé d'une espace
-  insécable (U+00A0) dans le gabarit `fr-CH`. Une
+  par **`formatVatRate(rate, locale)`** de 85-4b (C-0-24 : « 8,1 % » en `fr-CH`, « % » et espace insécable rendus par
+  la fonction) ; les gabarits neufs reçoivent `{ $rate }` **déjà formaté, « % » compris** (aucun « % » dans un
+  gabarit). Une
   activité désactivée ajoute la marque « (activité inactive) ». La recherche trouve aussi le numéro et le libellé de
   l'activité. Alternative : afficher le taux net de l'année (écarté : « un code n'est pas un taux » ; le sélecteur n'a
   pas l'année fiscale, seulement la date ; Q-2-1). Réversible : oui.
@@ -280,16 +281,16 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
   (« écran des codes TVA : formulaire en panneau, règle du 10.12 »), « À reprendre ailleurs » du rapport de validation
   P2 ; Q-2-6 le pose au mainteneur. Alternative : la conversion dans cette story (troisième dossier lourd touché).
   Réversible : oui.
-- **C-2-19** — **Taux affichés (C-0-21)** : tout taux montré par cette story (taux net de la liste et du panneau,
-  taux légal du sélecteur, taux attendu d'un refus `VAT_NET_RATE_TECHNICAL_MISMATCH`) passe par **`tauxCourt`**
-  (`vat-code-select.ts:168`, `Intl.NumberFormat` de la locale : « 8,1 » en `fr-CH` ; locale lue par `i18nLocale()`
-  comme `VatCodeSelect.svelte:94`) — **aucune seconde fonction de formatage** ; le « % » est dans le gabarit Fluent, précédé en `fr-CH` d'une espace insécable (U+00A0) ; les trois
-  autres locales suivent la forme de leurs gabarits existants (`vat-codes-select-option` : « { $rate } % » en `de-CH`,
-  « { $rate }% » en `it-CH` et `en-CH`). Pour que le sélecteur reste uniforme, les gabarits `fr-CH` **existants** du
-  sélecteur qui portent un taux (`vat-codes-select-option`, `…-no-box`, `…-foreign`) passent eux aussi à l'espace
-  insécable, avec leur repli dans `vat-code-select.ts` (correction de quelques caractères dans un fichier que la story
-  touche déjà). L'API reste au point
-  (`"7.80"`) : la valeur envoyée vient de `decimalOf`, jamais de la chaîne affichée. Réversible : oui.
+- **C-2-19** — **Retiré à la validation P4, remplacé par C-0-24** (registre). Il prescrivait `tauxCourt` + un « % »
+  porté par le gabarit, et l'alignement par 86-2 des trois gabarits existants du sélecteur : les deux sont contraires
+  à C-0-24, et l'alignement est fait par 85-4b (AC-18 et C-4b-12 de 85-4b). Ce qui vaut désormais : **tout taux montré
+  par cette story** (taux net de la liste et du panneau, taux légal du sélecteur, taux attendu d'un refus
+  `VAT_NET_RATE_TECHNICAL_MISMATCH`) passe par **`formatVatRate(d, locale)`** de 85-4b (aujourd'hui
+  `features/products/product-helpers.ts:43`, sans locale, « 8.10% » : 85-4b l'adapte), locale lue par `i18nLocale()`
+  comme `VatCodeSelect.svelte:94` ; les gabarits neufs reçoivent `{ $rate }` / `{ $expectedRate }` **déjà formatés,
+  « % » compris** ; ni `tauxCourt` appelé par cette story, ni « % » dans une clé de catalogue, ni nouvelle fonction de
+  format. L'API reste au point (`"7.80"`) : la valeur envoyée vient de `decimalOf`, jamais de la chaîne affichée. Le
+  numéro n'est pas réattribué.
 
 ## Critères d'acceptation
 
@@ -339,7 +340,7 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
 ### Les taux nets par année
 
 5. **AC-5 — Lire, saisir, modifier, supprimer un taux.** Sous-tableau par activité (`vat-activities-rates-<id>`) :
-   année, méthode (`vatMethodLabel`), taux (`tauxCourt` puis « % » du gabarit : « 7,8 % » en `fr-CH`, C-2-19),
+   année, méthode (`vatMethodLabel`), taux (`formatVatRate(rate, locale)` : « 7,8 % » en `fr-CH`, C-0-24),
    *taux propre* (Oui/Non), date de la décision (`formatSwissDate`), référence, avertissements (AC-7), actions
    *Modifier*, *Supprimer*. **Panneau** du taux (`vat-activities-rate-panel`, sous la ligne de l'activité ; six
    champs : C-2-17) : année (entier, figée en modification), méthode (C-2-9), taux, case *Taux propre de
@@ -350,8 +351,8 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
    afcReference, version? }`, `version` en modification seulement, date et référence vides envoyées `null` ; réponse
    `201` à la création, `200` au remplacement, `{ netRate, warnings }`).
    Suppression : `DELETE …/net-rates/{year}` avec `{ version }`. Refus : `VAT_NET_RATE_INVALID` (message du serveur, C-2-15), `VAT_NET_RATE_TECHNICAL_MISMATCH` (« le code technique de
-   cette activité impose le taux de la norme, { $expectedRate } % » — `details.expectedRate` est une chaîne décimale en
-   pour-cent, `"3.00"`, 86-1b AC-4 ; affichée par `tauxCourt`, « 3 % » en `fr-CH`, C-2-19). **`409
+   cette activité impose le taux de la norme, { $expectedRate } » — `details.expectedRate` est une chaîne décimale en
+   pour-cent, `"3.00"`, 86-1b AC-4 ; passée à la clé déjà formatée par `formatVatRate`, « 3 % » en `fr-CH`, C-0-24). **`409
    VAT_NET_RATE_FROZEN` n'existe pas à cette story** (86-5a2 l'ajoute aux trois chemins d'écriture des taux de 86-1b,
    avec son libellé à la table et son test, AC-14 de 86-5a2) : jusque-là, un code de refus inconnu de la table montre
    le message du serveur.
@@ -432,16 +433,15 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
     d'activité **renommé** (code court quelconque) l'est aussi — **la reconnaissance passe par `activityId`, jamais par
     le nom** (*Mutation M4*). `libelleMarque` ajoute « (activité inactive) » (`vat-codes-select-activity-inactive-mark`)
     si `activity.active === false`. `correspond` (l. 243) trouve un code par le numéro (début) et le libellé
-    (sous-chaîne) de son activité. Taux formaté par `tauxCourt` ; en `fr-CH`, le « % » des gabarits neufs **et** des
-    trois gabarits existants qui portent un taux est précédé d'une espace insécable (C-2-19). Aucun autre comportement
+    (sous-chaîne) de son activité. Taux formaté par `formatVatRate(rate, locale)` de 85-4b, comme les autres options du
+    sélecteur après 85-4b (C-0-24) ; les gabarits neufs `vat-codes-select-option-activity` reçoivent `{ $rate }` déjà
+    formaté, sans « % » ; **les gabarits existants du sélecteur et les tests qui figent leur libellé ne sont pas
+    touchés par cette story** (convertis par 85-4b, AC-18 de 85-4b, qui en tient l'inventaire). Aucun autre comportement
     du sélecteur ne change. *Tests* : `vat-code-select.test.ts`
-    — libellé avec et sans taux (« 8,1\u00a0% » en `fr-CH`), code renommé `XYZ` d'activité, marque inactive, recherche
-    « 123 » et « conseil » ; tests existants verts. **Ensemble clos des sites qui figent un libellé `fr-CH` avec taux**
-    (`grep -rlE "[0-9],[0-9]+ % \(" frontend/src frontend/tests`, relevé à la tête, à refaire à T0) : `vat-code-select.test.ts`
-    (7 occurrences), `VatCodeSelect.test.ts` (4), `JournalEntryForm.vat.test.ts` (4), plus les commentaires de
-    `VatRecodingEntry.svelte:274` et `tests/e2e/journal-entry-vat-codes.spec.ts:17` ; chacun suit l'espace insécable
-    (U+00A0) ; un E2E qui compare ce texte par motif se relit à T0 ; les fiches de l'Epic 85 qui figent un tel libellé
-    suivent à la fusion (D-4).
+    — libellé avec et sans taux (« 8,1 % » en `fr-CH`, la sortie de `formatVatRate`), code renommé `XYZ` d'activité,
+    marque inactive, recherche « 123 » et « conseil » ; tests existants verts dans la forme posée par 85-4b. À T0, si
+    85-4b n'est pas dans la branche, la story s'arrête sur ce point et le signale (C-0-24 : « la fiche concernée le
+    recontrôle à son étape 0 ») — elle ne réécrit ni `formatVatRate` ni les gabarits existants.
 
 ### Libellés, documentation, preuves
 
@@ -527,7 +527,7 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
 - [ ] **T4 — Section** (AC-1 à 9, 13 côté écran, 18) : `VatActivitiesSection.svelte` (liste, fenêtre d'activité, panneaux de taux
   et de proposition, compte rendu, confirmations ; C-2-17), montage dans `VatSettingsScreen.svelte` ; emplacement des parts (C-2-13).
 - [ ] **T5 — Écran des codes et sélecteur** (AC-10, 11) : colonne, champ *Activité*, `validateVatCodeForm` étendu,
-  `libelleOption`, `libelleMarque`, `correspond`.
+  `libelleOption`, `libelleMarque`, `correspond` ; tout taux par `formatVatRate(d, locale)` de 85-4b (C-0-24).
 - [ ] **T6 — i18n** (AC-12) : quatre catalogues, `lint-i18n-ownership`, `sitesTotal` recompté ; test Vitest des tables
   (pas de garde Rust, C-2-16).
 - [ ] **T7 — E2E et captures** (AC-14, 15, 16).
@@ -563,7 +563,8 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
   Vérification : `grep -rnE "'ACT|\"ACT|'TVA(RED|HEB)?'" frontend/src/lib/features/vat-activities frontend/src/lib/features/vat-codes`
   attendu vide hors tests, au Dev Agent Record.
 - **Taux décimal** : le taux part en **chaîne** (`decimalOf`, point décimal), jamais `parseFloat` ; affiché par
-  `tauxCourt` (`vat-code-select.ts:168`) **seulement** — aucun second `Intl.NumberFormat` (C-2-19, C-0-21).
+  `formatVatRate(d, locale)` de 85-4b **seulement** — ni `tauxCourt` appelé directement, ni « % » dans un gabarit, ni
+  second `Intl.NumberFormat` (C-0-24, C-0-21).
 - **Svelte 5** : `<input type="number">` lié par `bind:value` donne un nombre ou `null` (`number-input.ts`) : passer par
   `decimalOf`/`integerOf`.
 - **`lint-i18n-ownership`** : une clé `vat-activities-*` ne s'emploie que sous `features/vat-activities/` ; le montage
@@ -581,7 +582,6 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
 | `frontend/src/routes/(app)/settings/vat-codes/+page.svelte` (+ `vat-codes-page.test.ts`) | colonne, chargement des activités |
 | `frontend/src/lib/shared/i18n-keys.test.ts` | `sitesTotal` recompté |
 | `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` | clés neuves |
-| `frontend/src/lib/features/journal-entries/JournalEntryForm.vat.test.ts` | libellés `fr-CH` à l'espace insécable (AC-11) |
 | `frontend/tests/e2e/vat-activities.spec.ts` | neuf |
 | `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` | `.tex` seulement |
 
@@ -633,7 +633,7 @@ Fiches 86-1a (`86-1a-activites-taux-nets-domaine.md` : tables, règles pures, av
 | **D-1** | 86-1b (formes, routes), 86-1a (bornes, règles) | (a) **Routes** (86-1b AC-4) : `GET /api/v1/vat-activities?includeInactive=true` (tout rôle, clés comprises ; **sans le paramètre : les actives seulement**, d'où `includeInactive=true` partout dans cette story) → activités triées par numéro (octet), chacune avec `inUse` ; `GET /{id}` ; `POST` corps `{ activityNumber, label, active? }` → `201 { activity, codeProposal }` ; `PUT /{id}` corps `{ activityNumber, label, active, version }` → `200`, `activity` ; `DELETE /{id}` corps `{ version }` → `204` ou `409 VAT_ACTIVITY_IN_USE` ; `GET /{id}/net-rates` → taux par année décroissante, chacun avec `warnings` ; `PUT /{id}/net-rates/{year}` corps `{ method, rate, ownRate?, grantedOn?, afcReference?, version? }` → `201` (création, `version` omise) / `200` (remplacement, `version` exigée), `{ netRate, warnings }` ; `DELETE /{id}/net-rates/{year}` corps `{ version }` → `204` ; `GET /{id}/code-proposal` (tout rôle) ; `POST /{id}/codes`. Mutations : Administrateur seul, fermées aux clés ; lectures : tout rôle. **Noms JSON** (86-1b AC-4, « Formes JSON ») : `activity` = `{ id, activityNumber, label, active, inUse, version, createdAt, updatedAt }` ; `netRate` = `{ id, activityId, year, method, rate, ownRate, grantedOn, afcReference, version, createdAt, updatedAt }`, `rate` en **chaîne décimale à point** (`"7.80"`), `grantedOn` `AAAA-MM-JJ` ou `null`, `afcReference` `null` (le vide est refusé) ; `warnings` = `[{ code, params }]`. Longueurs : numéro 5, libellé **128** (86-1a AC-2, 86-1b AC-4), référence **64** (86-1a AC-3). (b) **Proposition** (86-1b AC-6) : `codeProposal.codes[]` : `{ code, label, kind, rateCategory, methods, activityId, selected, codeTaken, equivalences: [{ method, equivalentCodeId }], reverseEquivalences: [{ codeId, method }], equivalenceCandidates: [id], existingEquivalences: [{ codeId, method }] }` ; **confirmation** (86-1b AC-7) : `POST /{id}/codes` corps `{ codes: [{ code, label, rateCategory, equivalences, reverseEquivalences }] }` (1 à 3 entrées), tout ou rien, `409 VAT_CODE_DUPLICATE`, `400 VALIDATION_ERROR` nommant `codes[i].reverseEquivalences[j]` si l'équivalence existe déjà ; réponse **`201 { codes, updatedCodes }`** (86-1b C-1-14) — codes créés et codes de vente qui ont reçu une équivalence, à leur **nouvelle `version`**, chacun dans la forme de `GET /vat-codes`. (c) **`vat-codes`** (86-1b AC-3) : chaque code rend **`activityId`** (nombre ou `null`, toujours présent) ; **aucun résumé `activity`** (d'où C-2-4) ; `POST`/`PUT` acceptent `activityId` ; un `PUT` sans `activityId` l'efface (remplacement complet : M1 le protège) ; un code employé ne change pas d'activité (`409 VAT_CODE_IN_USE`). (d) **Refus** (86-1b AC-4) : `400 VAT_ACTIVITY_INVALID` (`details.field`, `details.reason` : `invalid_format`, `unknown_technical_id`, `label_required`, `label_too_long`, 86-1a AC-8), `409 VAT_ACTIVITY_DUPLICATE`, `404 VAT_ACTIVITY_NOT_FOUND`, `409 VAT_ACTIVITY_IN_USE` (suppression, et changement du numéro d'une activité employée), `400 VAT_NET_RATE_INVALID`, `400 VAT_NET_RATE_TECHNICAL_MISMATCH` (aussi au `PUT` d'activité ; `details: { activityNumber, expectedRate, rate }`, **chaînes décimales en pour-cent**, `"3.00"`) ; messages traduits côté serveur en quatre locales ; **`VAT_NET_RATE_FROZEN` : non** (86-5a2). Règles d'un code d'activité (86-1b AC-2) : refus existant `400 VALIDATION_ERROR` nommant le champ (`activityId`, `methods`) ; `VAT_CODE_ACTIVITY_RULES` n'existe pas (C-1-2) ; `ActivityRequired` ne vaut que pour un code `CH` (C-1-16) et tolère au `PUT` un code déjà dans ce cas qui n'élargit pas ses méthodes (C-1-11). Avertissement : `VAT_NET_RATE_METHOD_MISMATCH` (86-1a AC-10), `params` **`{ year, method, yearMethod }`** (86-1b AC-4). (e) Audit des cinq actions (86-1b AC-8) et des codes (AC-7). (f) L'issue de la limite du taux annuel, ouverte par 86-1b : son numéro, cité au manuel (T0). |
 | **D-2** | 86-3 | **Ce que 86-2 laisse** : la zone vide `vat-activities-shares-slot` de `VatActivitiesSection`, **sans prop ni snippet** — 86-3 y monte lui-même `VatActivitySharesPanel` avec `years`, prop déjà reçue par la section (C-2-13) ; le magasin des activités (`vat-activities-store.svelte.ts`, `ActivitesDeLaSociete.parId(id)`, C-2-4), que 86-3 réemploie pour nommer l'activité d'un avertissement de saisie (AC-13 de 86-3) ; la table `VAT_ACTIVITIES_WARNING_LABELS` à compléter des deux avertissements **annuels** `VAT_ACTIVITY_SHARE_ABOVE_THRESHOLD` et `VAT_NET_RATE_LAPSED` (et le test des tables à suivre) — **`VAT_NET_RATE_MISSING` n'y entre pas** : avertissement de saisie, il va à `VAT_ENTRY_WARNING_LABELS` de 86-3 (AC-13), comme le `VAT_NET_RATE_METHOD_MISMATCH` d'une écriture ; le `VAT_NET_RATE_METHOD_MISMATCH` de la route des taux nets reste à la table de 86-2 (AC-12) ; le client `vat-activities.api.ts` et ses types, où 86-3 ajoute `getVatActivityShares` ; le libellé d'un code d'activité au sélecteur (AC-11). 86-3 ne recrée ni client ni types des activités. |
 | **D-3** | 86-5a2, 86-5b ; ex-86-6 (epic de suite), ex-86-8 (transitions, Epic 87) | 86-5b réemploie `VAT_ACTIVITIES_HREF` / `vatActivitiesHref` (C-2-14, AC-18) — l'adresse ouvre le **panneau** du taux (C-2-17), non une fenêtre ; 86-5a2 ajoute `409 VAT_NET_RATE_FROZEN` aux trois chemins d'écriture des taux de 86-1b **et** son libellé à `VAT_ACTIVITIES_REFUSAL_LABELS` (avec le test des tables ; AC-14 de 86-5a2) ; ex-86-6 (epic de suite) réemploiera `vat-activities.api.ts`, `.types.ts` et `-labels.ts` (aucun second client) et pourra compléter la méthode offerte au panneau d'un taux (la section ne reçoit que `years`) — aucune promesse de cette story ; ex-86-8 met son dialogue de transitions sur l'écran des réglages, hors de cette section. |
-| **D-4** | Epics 81, 82, 85 | Inchangés depuis `75f6a73c5` sur les fichiers cités (`VatSettingsScreen.svelte`, `vat-codes/*`, `vat-code-select.ts`) ; à la reprise des têtes des Epics 84 et 85 (C-0-1), recontrôle des lignes citées. **Epic 85** : ses fiches 85-4b et 85-7b emploient `VatCodeSelect` sans le modifier (lues à la validation P1) ; si l'Epic 85 modifie `VatCodeSelect` ou `payloadOf`, la fusion garde les deux intentions. |
+| **D-4** | Epics 81, 82, 85 | Inchangés depuis `75f6a73c5` sur les fichiers cités (`VatSettingsScreen.svelte`, `vat-codes/*`, `vat-code-select.ts`) ; à la reprise des têtes des Epics 84 et 85 (C-0-1), recontrôle des lignes citées. **Epic 85** : 85-7b emploie `VatCodeSelect` sans le modifier ; **85-4b le modifie** — `libelleOption` passe par `formatVatRate(d, locale)` et les gabarits `vat-codes-select-option`, `…-no-box`, `…-foreign` sont réduits à `{ $rate }` déjà formaté (AC-18 et C-4b-12 de 85-4b, relus à la validation P4, fiche `drafted` à cette date). **Cette story en dépend** (C-0-24) : elle appelle `formatVatRate(d, locale)` pour tout taux affiché et pose ses gabarits neufs dans la même forme ; elle ne convertit ni les gabarits existants ni les tests qui figent leur libellé. Le développement de l'Epic 86 vient après l'Epic 85 (consignes de l'epic) ; si 85-4b n'est pas dans la branche à T0, la story le signale et s'arrête sur ce point. Si l'Epic 85 modifie encore `VatCodeSelect` ou `payloadOf`, la fusion garde les deux intentions (l'activité de 86-2 et le formateur de 85-4b dans `libelleOption`). |
 
 ## Inventaire des sites non résolus (AC qui ferment une classe)
 
@@ -678,7 +678,7 @@ déjà découpée au kickoff (serveur 86-1, elle-même découpée en 86-1a et 86
 
 ## Choix autonomes et questions produit
 
-Choix : **C-2-1 à C-2-19** ci-dessus (à reporter au registre par l'orchestrateur).
+Choix : **C-2-1 à C-2-19** ci-dessus (à reporter au registre par l'orchestrateur ; **C-2-19 retiré** à la validation P4 au profit de C-0-24).
 
 - **Q-2-1** — Le sélecteur doit-il montrer le **taux net** de l'année à côté d'un code d'activité ? *Réponse retenue
   en attendant* : non — un code n'est pas un taux (principe 3) ; le sélecteur montre le taux légal affiché et
@@ -775,3 +775,24 @@ Choix : **C-2-1 à C-2-19** ci-dessus (à reporter au registre par l'orchestrate
   figent un libellé `fr-CH` à taux (AC-11, Fichiers), tableau des fichiers rompu. Aucun choix ni question neufs. Signal
   de découpage : aucun (MEDIUM 7 → 3, un seul recyclé), la story est à cinq modules. Statut : `drafted` (des MEDIUM ont
   été remédiés : une passe de plus est requise).
+- 2026-12-10 — **Validation P4 (ciblée sur la P3)** — passe ciblée (remédiation de la P3 ; axe imposé C-0-24 : un
+  seul formateur de taux, celui de 85-4b ; reprises croisées visant 86-2). Décompte avant remédiation : **0 CRITICAL,
+  0 HIGH, 3 MEDIUM, 2 LOW**. MEDIUM : (1) `tauxCourt` + « % » du gabarit prescrits à C-2-5, C-2-19, AC-5 (deux sites,
+  dont le gabarit `{ $expectedRate } %`), AC-11 et Dev Notes, contraires à C-0-24 — **recyclé** (C-2-19 né de la
+  remédiation P2, précisé en P3, rendu caduc par l'arbitrage C-0-24) ; (2) D-4 disait que 85-4b emploie `VatCodeSelect`
+  sans le modifier, alors que 85-4b (AC-18, C-4b-12) change `libelleOption` et les trois gabarits du sélecteur :
+  dépendance non déclarée — fiche d'origine (lecture P1) ; (3) l'ensemble clos d'AC-11 et la ligne
+  `JournalEntryForm.vat.test.ts` des Fichiers, ajoutés en P3, faisaient réécrire par 86-2 des tests que 85-4b convertit
+  et touchaient un sixième module (`journal-entries`) contre le décompte de cinq — **recyclé** (remédiation P3). LOW :
+  base de `sitesTotal` (5173) changée par l'Epic 85 ; T5 ne nommait pas le formateur. Lignes recontrôlées :
+  `product-helpers.ts:43` (`formatVatRate` sans locale, « 8.10% » aujourd'hui), `vat-code-select.ts:168` et `:179`,
+  `messages.ftl:5242-5247` (fr-CH), 85-4b AC-18 et C-4b-12, registre C-0-24 ; remédiations P3 confirmées au code
+  (`PERIODICITES_TDFN` = S, Y et `PERIODICITES_EFFECTIVE` = M, Q, Y, `vat_settings_tests.rs:88-93` ;
+  `LetteringGroupPanel.svelte` sans Échap ni focus). Remédié : **C-2-19 retiré** au profit de C-0-24 (numéro non
+  réattribué) ; C-2-5, AC-5, AC-11, Dev Notes « Taux décimal », T5 sur `formatVatRate(d, locale)`, gabarits neufs à
+  `{ $rate }` / `{ $expectedRate }` déjà formatés ; ensemble clos d'AC-11 et ligne `JournalEntryForm.vat.test.ts`
+  retirés (conversion des gabarits et tests existants : 85-4b) ; D-4 réécrit (dépendance à 85-4b, arrêt signalé à T0
+  si absente) ; base de `sitesTotal` lue à T0. Valeurs grepées après patch : `tauxCourt`, `C-2-19`, `} %`,
+  `insécable`, `JournalEntryForm.vat` — restent les entrées passées du Change Log (non réécrites) et le manuel
+  « 8,1~\% » (LaTeX, C-0-21). Aucun choix ni question neufs. Signal de découpage : aucun (la story revient à cinq
+  modules). Statut : `drafted` (des MEDIUM ont été remédiés : une passe de plus est requise).
