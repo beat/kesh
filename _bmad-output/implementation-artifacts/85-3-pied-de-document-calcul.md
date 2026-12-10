@@ -32,11 +32,11 @@ centime des pièces émises**.
     `generate_invoice_journal_lines_rounded`, l. 2077), `repositories/credit_notes.rs` (**contre-passation**
     `credit_note_vat_by_rate`, `generate_credit_note_journal_lines`, l. 198-205 et 274), `repositories/invoice_settlements_write.rs`
     (solde du reste, l. 732-736 : `invoice_total_ttc_rounded` puis `write_off_vat_shares`, qui s'appuie sur
-    `vat_breakdown_by_rate`, `vat.rs:234`) ; ⚠️ **état après 85-1** (développée avant cette story) : sa fonction
+    `vat_breakdown_by_rate`, `vat.rs:234`) ; ⚠️ **état après 85-1** (à livrer avant cette story) : sa fonction
     partagée C-1-8 (« la TVA attendue par taux », `kesh-core/src/accounting/vat.rs`) remplace
     `credit_note_vat_by_rate` et la boucle de `generate_invoice_journal_lines`, et alimente le paramètre `expected` du
     lecteur `invoice_settlements::sale_vat_lines` (avoir et solde) ; c'est **ce site** que 85-3 porte au pied (AC-11) ; `kesh-report/src/vat_report.rs` (TVA due par taux, l. 152 et 408, recoupée au grand
-    livre : *réconciliation TVA due*, l. 203-215) — ⚠️ **retiré par la story 83-6** (Epic 83, développée avant l'Epic 85) :
+    livre : *réconciliation TVA due*, l. 203-215) — ⚠️ **retiré par la story 83-6** (Epic 83, à livrer avant 85-3 : `ready-for-dev` à la passe P6, dépendance vérifiée à l'étape 0) :
     plus un consommateur, AC-12 sans objet (C-3-14) ;
   - *SQL, via les constantes* : `line_ttc_sql!`, `INVOICE_TTC_SUBQUERY_SQL`, `INVOICE_TTC_DERIVED_JOIN_SQL`,
     `INVOICE_TTC_DERIVED_SQL`, et, pour les avoirs, `INVOICE_CREDITED_SUBQUERY_SQL`, `credit_note_ttc_derived_sql!`,
@@ -137,9 +137,11 @@ centime des pièces émises**.
    appelants calculent la part exacte autrement (ici `net_code × taux / 100` ; 88-3a `brut_code × tva_gross ÷ B` ;
    86-4a un prorata de HT par (compte, code) ; multiplier avant de diviser, en `Decimal`) ; chaque part est **tronquée
    au centime** (vers zéro) ; l'écart `total − Σ parts tronquées` s'exprime en centimes entiers, de même signe que
-   `total` et de valeur absolue au plus *n* (le nombre de parts), faute de quoi `Err(RepartitionIncoherente)` (jamais
-   un `unwrap` ni un `unreachable!`, § *Pattern batch*) ; ces centimes vont un à un aux parts de plus grand reste
-   (valeur absolue de la part exacte moins celle de la part tronquée), **égalité départagée par la clé croissante**
+   `total` et de valeur absolue au plus *p* (le nombre de parts de même signe que `total` : chacune perd moins d'un
+   centime à la troncature, si bien que l'écart est strictement inférieur à *p*), faute de quoi
+   `Err(RepartitionIncoherente)` (jamais un `unwrap` ni un `unreachable!`, § *Pattern batch*) ; ces centimes vont un à
+   un aux **parts de même signe que `total`** de plus grand reste (valeur absolue de la part exacte moins celle de la
+   part tronquée ; une part de signe contraire ou nulle n'en reçoit aucun), **égalité départagée par la clé croissante**
    (`K: Ord`) ; une part exacte nulle ne reçoit rien ; le résultat garde l'ordre d'entrée. La clé d'un code est un
    type `CleCode(Option<i64>)` dont l'ordre place `None` en dernier (l'ordre de `Option` met `None` en premier : un
    `K = Option<i64>` brut renverserait le départage décidé ici) ; la clé d'un compte est `i64` ; une clé (compte,
@@ -280,7 +282,7 @@ centime des pièces émises**.
     n'écrit aucune ligne codée.
 12. **AC-12** — **Sans objet** (C-3-14 ; numéro gardé, d'autres fiches citent les AC suivants). Le rapport de TVA
     dérivé des factures (`kesh-report/src/vat_report.rs`, route `/api/v1/reports/vat`, sa *réconciliation TVA due*) est
-    **retiré par la story 83-6** (Epic 83, développée avant l'Epic 85) ; le décompte lit le grand livre codé et ne
+    **retiré par la story 83-6** (Epic 83, à livrer avant 85-3 ; `ready-for-dev` à la passe P6) ; le décompte lit le grand livre codé et ne
     calcule rien depuis `invoice_lines`. Étape 0 du développement : `ls crates/kesh-report/src/vat_report.rs` ne
     trouve rien et `grep -rn "vat_report" crates/ --include=*.rs` ne rend que des commentaires historiques ; si le
     fichier existe encore, **la dépendance (83-6) n'est pas tenue : le développement s'arrête et le dit**, il ne
@@ -335,9 +337,9 @@ centime des pièces émises**.
 
 - **85-2** : enums `PriceType`, `VatRounding` ; colonnes `invoices.vat_rounding`, `credit_notes.vat_rounding`,
   `price_type` des lignes.
-- **85-1** (développée avant) : fonction partagée C-1-8 et lecteur `sale_vat_lines(expected)`, que l'AC-11 porte
+- **85-1** (à livrer avant 85-3, `backlog` à la passe P6) : fonction partagée C-1-8 et lecteur `sale_vat_lines(expected)`, que l'AC-11 porte
   au pied.
-- **83-6** (Epic 83, développée avant) : retire `vat_report.rs` et ses routes (AC-12 sans objet, C-3-14).
+- **83-6** (Epic 83, à livrer avant 85-3 ; `ready-for-dev` à la passe P6) : retire `vat_report.rs` et ses routes (AC-12 sans objet, C-3-14).
 - Attendu par **85-4a** (montants des lignes codées : `par_code`), **88-3a** (réemploie `repartir_au_plus_fort_reste`,
   ajoute le paramètre `regle` déjà posé ici à `pied_des_lignes_ttc`), **86-4a** (`ventiler_tva_comprise` réemploie la
   même fonction), **85-4b** (le pied à l'écran, non recalculé à
@@ -474,3 +476,15 @@ QR divergeraient. Risque accepté ; la revue de code relit chaque consommateur c
   format de `pied-vecteurs.json` (`type_prix` et `compte_id` par ligne), écart du code à l'attendu base × taux
   (propriété en `per_rate`, relevé pour 85-4a en `per_line`), Dépendances et Dev Notes (83-6, 88-3a, 86-4a). Statut
   `drafted` (un MEDIUM : une passe ciblée suivra).
+- 2026-12-10 — Validation P6 (ciblée sur la P5) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW avant remédiation ; passe
+  ciblée, modèle C. Remédiations de la P5 recoupées : `repartir_au_plus_fort_reste` (parts exactes, `CleCode` avec
+  `None` en dernier, `RepartitionIncoherente`), `pied_des_lignes_ttc(lignes, regle)` et la fusion par taux (AC-1,
+  AC-3, AC-5), le point 15 de `a-reprendre-epic-85.md` (86-4a réemploie la même fonction) et l'interface du fichier
+  d'epic (ligne « fonction pure du pied », sous-groupes et répartition) : justes au code (`vat_lines.rs`,
+  `tolerance_base_par_taux`) et cohérents avec la fiche. MEDIUM — 83-6 et 85-1 étaient dites « développées avant
+  l'Epic 85 » (Contexte, AC-12, Dépendances) alors que leurs statuts sont `ready-for-dev` et `backlog` ; AC-12
+  « sans objet » repose sur le retrait de `vat_report.rs` par 83-6 : les trois mentions sont reformulées en « à livrer
+  avant 85-3 », l'étape 0 restant le contrôle (grep de la valeur « développée avant » rendu vide). LOW — AC-4 : le
+  centime d'écart allait au plus fort reste sans règle de signe, et une part de signe contraire pouvait le recevoir ;
+  il ne va désormais qu'aux parts de même signe que `total`, et la borne devient *p*, le nombre de ces parts (écart
+  strictement inférieur à *p*, donc toujours distribuable). Statut `drafted` (un MEDIUM : une passe de plus est requise).
