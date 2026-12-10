@@ -1,6 +1,6 @@
 # Story 85-5 : Diminutions codées — avoirs et soldes
 
-Status: ready-for-dev
+Status: drafted
 
 Epic 85 « Les documents codés » (TVA-5, stories 5.3 et 5.4 de la conception, réunies : registre C-0-3). **refs #391**
 (fermée par l'Epic 83, registre C-0-10). Aucune migration (colonnes de 85-2).
@@ -82,10 +82,28 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
    ou sans TVA : ces dernières ne sont pas dans la **sortie**, AC-7). Frais
    bancaires, reste d'arrondi et escompte dont la base de **chaque** part s'arrondit à zéro ne passent pas par la décision :
    aucune lecture, aucun avertissement, écriture actuelle (même condition que la lecture de la vente de 85-1, C-1-9).
-   1. écriture de vente non codée (pour le solde : ou document non codé, AC-5) → repli ; si l'accesseur du **verdict du prédicat** lu pour les étapes 2 et 3 (même statut, même lecture), `ServiceDocumentsCodes::est_assujetti_en_methode_effective()` (85-4a AC-8, C-4a-26), rend vrai — aucune variante du verdict n'est énumérée ici (lire `Servi` ou `NonServi(Received)` deviendrait faux dès que 86-4a range le taux net dans `Servi` : alternative écartée par C-4a-26) ; 86-4a et 87-1a font évoluer le verdict et l'accesseur dans le prédicat seul (C-4a-20), et 86-4a enveloppe la décision pour le taux net et le taux forfaitaire (C-5-13) — : avertissement
-      `VAT_DOCUMENT_NOT_CODED`, `details.reason = "origin_not_coded"` (la diminution d'une vente non codée ne se compte
-      pas au 235 : le recodage de l'Epic 82 traite l'origine et la diminution ensemble — C-5-2) ; sinon aucun
-      avertissement ;
+   0. **Réservée à 86-4a** (point d'accroche, C-5-15 ; 85-5 ne l'écrit pas) : avant l'étape 1, 86-4a lit la forme de la
+      vente et traite le cas (c) (vente au taux net contre-passée à une date hors du taux net), que les étapes 1 à 4
+      ne peuvent pas atteindre. Pour que l'insertion ne change aucune autre ligne de cette fiche, la fonction
+      de décision est écrite ainsi : (i) elle reçoit **les lignes de l'écriture de vente déjà lues** par
+      `invoice_settlements::sale_entry_lines` (AC-3), **lues une seule fois** par l'appelant (l'avoir ou le solde)
+      et passées à la suite sans relecture, et le statut de la date ; l'étape 1 et le prédicat
+      `ecriture_de_vente_codee` sont des fonctions pures de ces lignes ; (ii) elle rend un **type somme à
+      variantes nommées** (écrire la liste au développement : coder, replier avec ou sans avertissement, au minimum), que les
+      appelants (`create_credit_note`, `write_off_invoice`) lisent par un `match` **exhaustif sans bras par défaut**, si bien que
+      la variante de 86-4a fait rougir la compilation de ces deux sites ; (iii) les étapes 1 à 4 s'enchaînent dans une
+      suite d'étapes ordonnée où l'étape 0 s'insère **en tête** sans toucher aux suivantes ; la sortie anticipée
+      de l'étape 0 ne passe ni par la lecture du statut des étapes 2 et 3 ni par le jugement de l'étape 4 : le gel
+      de l'écriture qu'elle produit est jugé par `create_in_tx` comme celui de toute écriture (86-4a, AC-20).
+   1. écriture de vente non codée (pour le solde : ou document non codé, AC-5) → repli ; **avertissement**
+      `VAT_DOCUMENT_NOT_CODED`, `details.reason = "origin_not_coded"`, **si et seulement si** le verdict du prédicat lu
+      pour les étapes 2 et 3 (même statut, même lecture) rend vrai
+      `ServiceDocumentsCodes::est_assujetti_en_methode_effective()` (85-4a AC-8, C-4a-26) ; sinon aucun avertissement
+      (la diminution d'une vente non codée ne se compte pas au 235 : le recodage de l'Epic 82 traite l'origine et la
+      diminution ensemble — C-5-2). **Aucune variante du verdict n'est énumérée ici** (lire `Servi` ou
+      `NonServi(Received)` deviendrait faux dès que 86-4a range le taux net dans `Servi` : alternative écartée par
+      C-4a-26) ; 86-4a et 87-1a font évoluer le verdict et l'accesseur dans le prédicat seul (C-4a-20), et 86-4a
+      enveloppe la décision pour le taux net et le taux forfaitaire (C-5-13) ;
    Les étapes 2 et 3 sont **une seule lecture** du prédicat partagé de 85-4a (AC-8, C-4a-20),
    `kesh_core::accounting::vat_lines::service_documents_codes(&statut)`, le statut lu par
    `vat_settings::status_at_on` à la date de la diminution, dans la transaction ; **aucune copie** de la condition ici
@@ -255,11 +273,19 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
     nouvelle est scopée par `company_id`.
 11. **AC-11** — Écran. (a) Fiche de l'avoir (`credit-notes/[id]/+page.svelte`) : une colonne **Code TVA** en lecture
     seule par ligne (libellé du code lu par le sélecteur unique de l'Epic 81, composant de 85-4b), `—` pour une ligne
-    sans code ; le dialogue de création de l'avoir (confirmation sans lignes) ajoute une phrase : l'avoir reprend les
-    codes et les taux de la facture. (b) Détail d'un solde (`InvoiceSettlements.svelte`) : les parts de `vatShares`
+    sans code ; le dialogue de création de l'avoir (confirmation sans lignes) ajoute une phrase, sous le `data-testid`
+    **`invoice-credit-note-vat-note`**, **vraie dans tous les cas** puisque le dialogue ne connaît ni la forme de la vente ni
+    le repli : « L'avoir reprend la vente à l'identique, codes et taux compris, quand la facture est codée et que la
+    date le permet ; sinon il s'écrit sans code et Kesh le signale après l'émission. » (une clé par locale ; ce n'est **pas**
+    « l'avoir reprend les codes et les taux de la facture », faux au cas (c) de 86-4a, où l'écriture est écrite sans
+    code, et à tout repli d'AC-4). Cas (c) : la colonne *Code TVA* de la fiche montre les codes **recopiés des lignes de
+    la facture** (AC-2), l'écriture n'en porte aucun ; l'avertissement `sale_method_differs` de 86-4a, en bandeau, dit
+    pourquoi (86-4b ajoute son avis au dialogue, sous `vat-method-notice-credit-note`, sans remplacer cette phrase). (b) Détail d'un solde (`InvoiceSettlements.svelte`) : les parts de `vatShares`
     (libellé du code, taux, TVA corrigée) ; le dialogue de solde (`WriteOffDialog.svelte`) ne calcule **pas** de
-    prévisualisation (elle dupliquerait le calcul de 85-3 : C-5-5) et dit en une phrase que la TVA est corrigée par
-    code. (c) Les avertissements d'AC-1 et d'AC-7 s'affichent après l'émission par le mécanisme de 85-4b
+    prévisualisation (elle dupliquerait le calcul de 85-3 : C-5-5) et dit en une phrase, sous le `data-testid` **`write-off-vat-note`** (convention `write-off-*` du composant), que la
+    TVA est corrigée par code ; **la phrase ne s'affiche que si la nature choisie corrige la TVA**
+    (`corrects_vat` : escompte, perte), jamais pour les frais bancaires ni le reste d'arrondi — 86-4b la remplace,
+    à la même place, sous ce `data-testid` et à ces conditions (E86-18). (c) Les avertissements d'AC-1 et d'AC-7 s'affichent après l'émission par le mécanisme de 85-4b
     (`invoice-warnings.svelte.ts`, composant `InvoiceWarnings.svelte`) : la création de l'avoir retient les `warnings` de
     sa réponse sous la clé **`credit-note:<id>`** (`retenir`) **avant** `goto('/credit-notes/{id}')`, et la fiche de
     l'avoir les prend (`prendre`) et les montre en bandeau ; le solde, qui laisse l'utilisateur sur la fiche de la
@@ -312,6 +338,11 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
   `origin_not_coded` seul, **sans** `untaxed_part` ; société non assujettie à la date : aucun avertissement.
 - Solde par escompte minuscule d'une facture à un code taxé (TVA de la part arrondie à zéro, base non nulle) : aucune
   ligne de TVA, **aucun** `untaxed_part` (la part est taxée, AC-7) ; même escompte sur une exportation : `untaxed_part`.
+- Décision d'AC-1 (point d'accroche de 86-4a, C-5-15) : les lignes de la vente sont lues **une seule fois** par appel
+  (sonde de comptage sur le lecteur) ; un substitut d'étape 0 qui rend une issue anticipée court-circuite les étapes 1 à
+  4 (aucune lecture du statut, aucun jugement) et le `match` des appelants est exhaustif sans bras par défaut (test de
+  compilation : une variante de plus fait échouer l'appelant) ; **M10** : relire la vente dans l'étape 1 → la sonde
+  de comptage rougit.
 - Prédicat unique : le test d'année non servie de l'avoir et du solde passe par la fonction de 85-4a (une sonde qui
   remplace le prédicat par une année servie fait changer les deux sites ; aucune copie de la condition dans les dépôts
   de 85-5) ; l'avertissement `origin_not_coded` d'AC-1 étape 1 suit `est_assujetti_en_methode_effective()` (une sonde
@@ -324,7 +355,7 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
   contrôles et le gel.
 - Écran : la fiche de l'avoir montre le bandeau retenu sous `credit-note:<id>` après la création, puis plus rien
   après un rechargement ; taux de `vatShares` écrit `8,1 %` en français, `8.1 %` en allemand (espace ordinaire) et `8.1%` en
-  italien et en anglais (`formatSwissRate` et `common-vat-rate`, 85-4b AC-18) ; les dialogues de l'avoir et du solde ne gagnent aucun champ.
+  italien et en anglais (`formatSwissRate` et `common-vat-rate`, 85-4b AC-18) ; les dialogues de l'avoir et du solde ne gagnent aucun champ ; la phrase de l'avoir (`invoice-credit-note-vat-note`) ne contient aucune affirmation « reprend les codes » sans condition (clé lue dans les quatre locales) ; la phrase du solde (`write-off-vat-note`) est présente pour un escompte et une perte, absente pour des frais bancaires et un reste d'arrondi.
 - Solde par frais bancaires et par reste d'arrondi d'une facture non codée, société assujettie en effective : écriture
   actuelle, **aucun** avertissement (portée d'AC-1).
 - Solde par escompte d'une facture d'avant 85-2 dont l'écriture a été recodée (Epic 82) : repli + `origin_not_coded`,
@@ -466,6 +497,17 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
   celui de ses gestes d'écriture) ; taux affichés par `formatSwissRate` et le gabarit `common-vat-rate` de 85-4b (écriture `8,1 %` en
   français, `8.1 %` en allemand, `8.1%` en italien et en anglais, décision du 2026-12-10 alignée sur la release). Alternative écartée : une clé `write-off:<id>` (un second bandeau sur la même page).
   Réversible, sans effet sur le serveur.
+- **C-5-15** *(validation P9, demandes E86-22, E86-23 et E86-18 de l'Epic 86)* — Trois points d'interface avec 86-4a et
+  86-4b. (1) La décision d'AC-1 reçoit les lignes de la vente lues **une fois** et rend un type somme lu sans bras par
+  défaut : l'étape 0 de 86-4a (cas (c)) s'y insère en tête sans réécrire les étapes 1 à 4, et le compilateur
+  désigne les deux appelants si une variante s'ajoute. Alternative écartée : laisser 86-4a envelopper la décision par
+  un second appel avant elle (une seconde lecture de la vente, deux endroits qui décident du codage). (2) La phrase
+  du dialogue de l'avoir est conditionnelle (vraie au repli et au cas (c)) et nommée `invoice-credit-note-vat-note` ;
+  la phrase du dialogue du solde est nommée `write-off-vat-note` et limitée aux natures qui corrigent la TVA, que
+  86-4b remplace à l'identique (son nom de repli `invoices-write-off-vat-note` n'a plus d'objet). Alternative écartée :
+  une phrase inconditionnelle « reprend les codes » corrigée par l'avis de 86-4b (fausse seule, aux cas hors TDFN). (3)
+  L'accesseur `est_assujetti_en_methode_effective()` est appelé à l'AC-1 étape 1 (vérifié P9) : rien de plus à
+  écrire pour E86-25. Réversible (textes, noms, forme de la fonction ; aucun effet sur les écritures).
 - **Q-5-1** — Un avoir **partiel** n'existe pas aujourd'hui (l'avoir est total) ; le rabais partiel passe par le solde.
   Tranché : hors périmètre ; le jour où un avoir partiel existera, ses lignes hériteront de la même façon.
 - **Q-5-2** — Faut-il que la diminution d'une part sans TVA (exportation soldée par escompte) atteigne 200 et 220 ?
@@ -491,17 +533,22 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
 1. **AC-1 étape 1** : l'avertissement `origin_not_coded` se décide par
    `ServiceDocumentsCodes::est_assujetti_en_methode_effective()` (85-4a AC-8, C-4a-26) — vérifier que l'accesseur
    existe tel que nommé (ou son nom final, livré par 85-4a), qu'il rend vrai pour `Servi` (sans forme au taux net) et
-   `NonServi(Received)`, faux pour `NonAssujetti`, `NonServi(NetTaxRate)` et `NonServi(FlatRate)`, et qu'aucun
-   `match` sur les variantes du verdict n'est écrit dans les dépôts de 85-5 pour cette clause.
+   pour `NonServi(Received)` sans forme au taux net (une fois 86-4a livrée : `Received { au_taux_net }`), faux pour
+   `NonAssujetti`, `NonServi(NetTaxRate)` et `NonServi(FlatRate)` (ou, après 86-4a, pour `ServiAuTauxNet` et un reçu au
+   taux net), et qu'aucun `match` sur les variantes du verdict n'est écrit dans les dépôts de 85-5 pour cette clause.
+   Vérifié à la validation P9 : l'AC-1 étape 1 appelle l'accesseur (E86-25).
 2. **AC-5** (écriture codée sur un document non codé) renvoie à la même clause : même appel, aucune copie.
 3. **AC-11** : la forme des taux (`8,1 %`, `8.1 %`, `8.1%`) est celle que livrent `formatSwissRate` (repris de la release,
    C-0-1) et la clé `common-vat-rate` de 85-4b (AC-18) ; 85-5 n'en écrit aucune.
-4. *(Ajouté par l'orchestrateur après la clôture, sur les P5 et P6 de 85-4b, sans passe de plus ; remplacé le
-   2026-12-10 par l'alignement sur la release.)* Il n'y a **plus de `formatVatRate`** frontend : 85-4b supprime celui de
-   `product-helpers.ts:43` (AC-18) ; corriger à la lecture les renvois de l'AC-11 et des Dev Notes. La page
-   `credit-notes/[id]/+page.svelte` porte le même
-   couple `COLONNES_LIGNES = 6` / `colspan="5"` (l. 28, 219, 226) que la fiche d'une facture : le dériver de la
-   colonne *Code* comme 85-4b le fait (C-4b-14).
+4. **AC-11, forme des taux** : il n'y a plus de `formatVatRate` frontend (85-4b AC-18 retire celui de
+   `product-helpers.ts:43`) ; vérifier que `formatSwissRate` (`shared/utils/amount-format.ts`) existe tel que nommé et
+   que les renvois de l'AC-11 et de C-5-14 vont à lui et à `common-vat-rate`. Le point d'alignement des taux de la
+   clôture est rempli par l'AC-11 et C-5-14 : rien d'autre à corriger. La page `credit-notes/[id]/+page.svelte` porte
+   le même couple `COLONNES_LIGNES = 6` / `colspan="5"` (l. 28, 219, 226) que la fiche d'une facture : le dériver
+   de la colonne *Code* comme 85-4b le fait (C-4b-14).
+5. **C-5-15** : relire la fiche 86-4a (AC-13, C-4a-6) et le code livré de la décision d'AC-1 : les lignes de la vente
+   sont lues une fois et passées, le résultat est un type somme sans bras par défaut, les noms de `data-testid` de
+   l'AC-11 existent (86-4b les relit à son étape 0).
 
 ## Change Log
 
@@ -617,3 +664,19 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
   85-4b). Plafond de huit passes atteint : statut `ready-for-dev` avec la réserve « Recontrôle à l'étape 0 du
   développement ». À reprendre ailleurs : rien (85-4a porte déjà l'accesseur).
 - 2026-12-10 — **Alignement de l'écriture des taux sur la release (décision du coordinateur)** : AC-11 (écriture des taux), test de l'écran, C-5-14, points 3 et 4 du recontrôle : `formatVatRate` et l'espace insécable remplacés par `formatSwissRate` et la clé `common-vat-rate` de 85-4b ; trois formes (`8,1 %`, `8.1 %`, `8.1%`). Décompte : 4 sites réécrits, 0 finding au-dessus de LOW après revue. Statut inchangé (une passe ciblée de contrôle suivra).
+- 2026-12-10 — **Validation P9 (intégration de la reprise)** : passe d'intégration, modèle A ; hors plafond, la fiche
+  ayant déjà eu huit passes (décision du coordinateur). 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW avant remédiation. Points
+  intégrés : (E86-22) AC-1, étape 0 réservée à 86-4a, fonction de décision à lignes lues une fois et type somme lu
+  sans bras par défaut (C-5-15, test, M10) ; (E86-23, E86-18) AC-11 (a) et (b), phrase de l'avoir rendue vraie au cas (c)
+  et au repli, `data-testid` `invoice-credit-note-vat-note` et `write-off-vat-note`, condition `corrects_vat` de la phrase
+  du solde (tests) ; (E86-25) vérifié : l'AC-1 étape 1 appelle `est_assujetti_en_methode_effective()` (85-4a AC-8,
+  ligne 317 ; C-4a-26) ; point 4 du recontrôle réécrit, point 5 ajouté. MEDIUM : la phrase du dialogue de l'avoir
+  (« reprend les codes et les taux ») était fausse au repli comme au cas (c) (AC-11 a). LOW : AC-1 étape 1 en une seule
+  phrase illisible (réécrite, sens inchangé) ; recontrôle point 1 muet sur `Received { au_taux_net }` ; colonne
+  *Code TVA* du cas (c) montrant des codes que l'écriture n'a pas (dit à l'AC-11 a). Lignes lues :
+  `WriteOffDialog.svelte:145-237` (testid `write-off-*`), `invoices/[id]/+page.svelte:2301-2313` (`invoice-credit-note-*`),
+  85-4a ligne 317, 86-4a (AC-13, C-4a-6, `sale_entry_lines`), 86-4b (AC-1, AC-3, `vat-method-notice-credit-note`).
+  Valeurs grepées dans la fiche, hors Change Log : `reprend les codes` (2 : AC-11 a, dans la négation, et C-5-15),
+  `invoices-write-off-vat-note` (1, C-5-15), `formatVatRate` (2, AC-11 et recontrôle 4, pour dire qu'il n'existe plus).
+  Statut laissé `drafted` (une passe ciblée suivra). À reprendre ailleurs : 86-4b (son nom de repli
+  `invoices-write-off-vat-note` n'a plus d'objet : le nom est `write-off-vat-note`).
