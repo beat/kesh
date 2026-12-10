@@ -1,6 +1,6 @@
 # Story tva4b-4 : Le paiement du décompte de TVA proposé au rapprochement bancaire, côté serveur
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic TVA-4b (clés provisoires `tva4b-…`, numéro d'epic à attribuer ; issue #397). Fiche écrite le 2026-12-10 en mode
 non interactif, en même temps que les fiches tva4b-1, tva4b-3 et tva4b-6, qui peuvent encore bouger : elle s'appuie
@@ -233,7 +233,9 @@ point de sauvegarde de la proposition, sous le verrou nommé du compte (`with_ac
    rang 3 de `verrouiller_rangs_2_a_4` est **extrait** dans une fonction `pub async fn
    verrouiller_exercices_du_paiement(tx, company_id, du: NaiveDate, au: NaiveDate) -> Result<(), DbError>` (**`pub`**, non
    `pub(crate)` : T-12, un test d'intégration de `crates/kesh-db/tests/`, l'appelle seule, et un item `pub(crate)` lui est
-   invisible ; la requête
+   invisible ; son doc-comment pose la **précondition** que la visibilité publique n'impose plus : l'appelant a pris
+   les rangs 1 et 2 (ou les saute) et n'a pris aucun rang 4 — l'appeler après une ligne `vat_returns` inverserait
+   l'ordre ; la requête
    `fiscal_years … FOR UPDATE` actuelle, déplacée sans changement ; `verrouiller_rangs_2_a_4` l'appelle quand
    `exercices` est posé, comportement du dépôt inchangé) — interface de l'Epic 87, qui la réemploie pour l'acompte sans
    le rang 4 de l'année (87-5a AC-12, C-4-17) ; **toutes ses lectures sont verrouillantes** (le lot a déjà ouvert sa vue : une lecture ordinaire de
@@ -288,9 +290,10 @@ Un second paiement (complément) passe par le rapprochement ordinaire — manuel
 décompte, sans proposition ni `payment_entry_id` (Q-0-3).
 
 **AC-11 — Audit de l'acceptation.** Dans la transaction, sous l'acteur de la requête (clé d'API comprise) :
-- `vat_return.paid` (construite par `target.paid_audit_entry(…)`, AC-1), `entity_type = "vat_return"`, `entity_id` = le décompte, `details` : `{ bankTransactionId,
-  bankAccountId, paymentEntryId, direction: "payment" | "refund", transactionAmount, amountDue, amountGap,
-  rfReference, referenceMatched, score }` ;
+- `vat_return.paid` (construite par `target.paid_audit_entry(…)`, AC-1), `entity_type = "vat_return"`, `entity_id` = le décompte, `details` : `{ bank_transaction_id,
+  bank_account_id, payment_entry_id, direction: "payment" | "refund", transaction_amount, amount_due, amount_gap,
+  rf_reference, reference_matched, score }` (clés en `snake_case`, comme les traces `vat_return.*` existantes,
+  `routes/vat_returns.rs:334-341`, et celles de l'acompte, 87-5a C-5a-17 ; C-4-19) ;
 - `reconciliation.accepted`, `entity_type = "bank_transaction"`, `details` : `{ type: "vat_liability",
   bank_transaction_id, target: { kind, id }, journal_entry_id, score, batch_size, transaction_amount }` (clés en
   `snake_case` comme les autres types de cette trace) ;
@@ -328,10 +331,11 @@ pour `Entry` —, puis `clear_payment_in_tx` (6 ter, avant la revérification du
 dernière acquisition de verrou ; aucun verrou neuf : la ligne est déjà tenue), puis l'audit, à l'étape (7), **après**
 la revérification (6 bis) — la règle `EnDernier` exige aussi que le premier appel d'audit du corps la suive :
 - `vat_return.payment_cancelled` (`entity_type = "vat_return"`, construite par `target.payment_cancelled_audit_entry(…)`,
-  AC-1) : `{ bankTransactionId, paymentEntryId,
-  reversalJournalEntryId }` ;
+  AC-1) : `{ bank_transaction_id, payment_entry_id,
+  reversal_journal_entry_id }` (`snake_case`, comme à l'AC-11 ; C-4-19) ;
 - `reconciliation.cancelled` : `kind: "vat_liability"` et une clé additive `vatLiabilityTarget: { kind, id }`
-  (`null` pour les autres genres) — les autres clés inchangées.
+  (`null` pour les autres genres ; en `camelCase`, comme les clés existantes de cette trace, `matchedEntryId`,
+  `reversalJournalEntryId`, `reconciliation_cancel.rs:1041-1050`) — les autres clés inchangées.
 
 **Inventaire de la fenêtre du compte clos.** `cancel_in_tx` reste régi par la règle « en dernière acquisition de
 verrou » de `crates/kesh-api/tests/bank_account_closed_inventory.rs` (`Position::EnDernier`). Les deux appels neufs qui
@@ -621,10 +625,11 @@ par `PUT …/payment` de tva4b-3 — ou, à défaut au moment du développement,
   `SITES_INDIRECTS` (ses deux tests d'inventaire : site déclaré, codes lus dans le fichier) ; `i18n-keys.test.ts`
   recompté. **Et « seul site »** (AC-1), que les tests existants ne gardent pas — un littéral `"vat_return.paid"` écrit
   dans un `for_actor` de `reconciliation_vat.rs` serait résolu par l'extracteur, déjà dans `ACTIONS`, et ne ferait rien
-  rougir —, par un test de lecture des sources (patron `bank_account_closed_inventory.rs`, source assainie, `mod tests`
-  masqués) ajouté à `vat_payment_inventory.rs` : les littéraux `"vat_return.paid"` et `"vat_return.payment_cancelled"`
-  n'apparaissent, en production, que dans `vat_liabilities.rs` (et dans le tableau `ACTIONS` d'`audit_labels.rs`) ; un
-  cas construit (littéral posé dans `reconciliation_vat.rs`) rougit en nommant le fichier (mutation M16, seconde forme).
+  rougir —, par un test de lecture des sources (patron `bank_account_closed_inventory.rs`, source assainie — commentaires et
+  `mod tests` masqués) ajouté à `vat_payment_inventory.rs` : parmi les sources Rust de production (`crates/*/src/**/*.rs`),
+  les littéraux `"vat_return.paid"` et `"vat_return.payment_cancelled"` n'apparaissent que dans `vat_liabilities.rs` (et
+  dans le tableau `ACTIONS` d'`audit_labels.rs`) — catalogues `.ftl`, frontend et documentation hors périmètre ; un cas
+  construit (littéral posé dans `reconciliation_vat.rs`) rougit en nommant le fichier (mutation M16, forme littérale).
 
 ## Mutations prescrites (règles critiques ; chacune doit faire rougir au moins un test, relevé au Change Log)
 
@@ -645,7 +650,7 @@ par `PUT …/payment` de tva4b-3 — ou, à défaut au moment du développement,
 | M13 | ôter l'index `idx_vat_returns_payment_entry` du schéma de test ; **ou** faire lire la précision de `cancel_in_tx` sans ` FOR UPDATE` | T-32 (a) pour l'index, T-32 (b) pour le verrou |
 | M14 | retirer `clear_payment_in_tx(` de `GESTES_VERROUILLANTS_CODE` et le placer après la revérification (6 bis) | `the_last_acquisition_rule_sees_each_locking_token` |
 | M15 | exiger `rf_reference` non NULL dans `find_payable` ou à l'étape 3 de l'AC-8 | T-9, T-13, T-15 |
-| M16 | retirer la ligne `vat_liabilities.rs` de `SITES_INDIRECTS` ; **ou** construire la trace `vat_return.paid` par `for_actor` dans `reconciliation_vat.rs` — avec `cible.paid_action()` (non littéral) ou avec le littéral `"vat_return.paid"` | `tout_site_dont_l_action_n_est_pas_litterale_est_inventorie` (T-30) pour la première forme et la ligne retirée ; pour la forme non littérale, `les_codes_de_l_inventaire_sont_verifies_dans_le_fichier_de_leur_site` si la ligne nomme ce fichier ; pour la forme littérale, que rien d'existant ne voit, le test « seul site » de T-30 |
+| M16 | retirer la ligne `vat_liabilities.rs` de `SITES_INDIRECTS` ; **ou** construire la trace `vat_return.paid` par `for_actor` dans `reconciliation_vat.rs` — avec `cible.paid_action()` (non littéral) ou avec le littéral `"vat_return.paid"` | ligne retirée, ou forme non littérale sans ligne pour `reconciliation_vat.rs` : `tout_site_dont_l_action_n_est_pas_litterale_est_inventorie` (T-30) ; forme non littérale accompagnée d'une ligne nommant `reconciliation_vat.rs` : `les_codes_de_l_inventaire_sont_verifies_dans_le_fichier_de_leur_site` (les littéraux n'y sont pas) ; forme littérale, que rien d'existant ne voit : le test « seul site » de T-30 |
 
 ## Dev Notes
 
@@ -949,6 +954,12 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
 - **C-4-18** — *(Validation P4, reprise de tva4b-6.)* **`periodicity` dans les trois objets `vatReturn`** (candidate,
   vue, réponse d'annulation), valeur `VatPeriodicity::as_str()`, forme de `settledVatReturn` (tva4b-2) : le libellé de
   période de l'écran ne se replie plus sur « année / n ». Champ additif ; réversible.
+- **C-4-19** — *(Validation P6, arbitrage de l'orchestrateur.)* **Clés des traces `vat_return.paid` et
+  `vat_return.payment_cancelled` en `snake_case`** (AC-11, AC-14), comme toutes les traces `vat_return.*` existantes
+  (`routes/vat_returns.rs:334-341`) et celles de l'acompte (87-5a C-5a-17) ; `reconciliation.accepted` reste en
+  `snake_case` et `reconciliation.cancelled` en `camelCase`, chacune selon sa forme existante. Alternative écartée :
+  `camelCase` partout (deux formes dans la même famille de traces). Sans effet sur l'API ; réversible tant que rien
+  n'est écrit en base.
 
 ### Questions produit
 
@@ -1156,3 +1167,42 @@ appliquent les gels (`edit_permission` et gardes du dépôt) ; aucun geste ne le
     est sous `crates/kesh-api/tests/` (le tableau des fichiers communs dit `crates/kesh-db/tests/`), et `audit_label_registry.rs`
     n'y figure pas ; `audit_route_registry.rs` et `dates_recues_garde.rs` y sont rangés pour tva4b-4, qui n'ajoute aucune
     route ni date reçue.
+- 2026-12-10 — **Validation P6** — passe ciblée (P6), modèle A, sur la remédiation de la P5 (`f6501bbde`) et les reprises
+  croisées qui visent cette fiche. Résultat avant remédiation : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW**. Statut passé à
+  **`ready-for-dev`** (aucun finding au-dessus de LOW). Remédié :
+  - **LOW 1** (né de la P5) — la cellule de M16 attribuait la forme non littérale à
+    `les_codes_de_l_inventaire_sont_verifies_dans_le_fichier_de_leur_site` seule, alors que, sans ligne pour
+    `reconciliation_vat.rs`, c'est `tout_site_dont_l_action_n_est_pas_litterale_est_inventorie` qui rougit ; et T-30 nommait
+    « seconde forme » ce que M16 range en troisième. Cellule récrite cas par cas ; T-30 dit « forme littérale ».
+  - **LOW 2** (né de la P5) — `verrouiller_exercices_du_paiement`, devenue `pub`, peut être appelée hors de l'ordre des
+    verrous : AC-8.3 exige un doc-comment de précondition (rangs 1 et 2 pris ou sautés, aucun rang 4 pris). Lu :
+    `vat_returns.rs:159-192` (rang 3 entre l'année et les versions).
+  - **LOW 3** (né de la P5) — le test « seul site » de T-30 disait « en production » sans périmètre : précisé (sources Rust
+    `crates/*/src/**/*.rs`, commentaires et `mod tests` masqués ; `.ftl`, frontend et documentation hors périmètre). Lu :
+    `grep -rln '"vat_return.filed"' crates/*/src` → `audit_labels.rs`, `repositories/vat_returns.rs`, `routes/vat_returns.rs`.
+  - **Reprise croisée appliquée** (arbitrage de l'orchestrateur, non comptée comme finding de la passe) : clés des traces
+    `vat_return.paid` (AC-11) et `vat_return.payment_cancelled` (AC-14) en `snake_case`, comme `routes/vat_returns.rs:334-341`
+    et 87-5a C-5a-17 ; `reconciliation.cancelled` reste en `camelCase` (`reconciliation_cancel.rs:1041-1050`), précisé ;
+    C-4-19 ajouté.
+  - **Vérifié juste (P5)** : `pub` de `lock_for_payment_in_tx` et `verrouiller_exercices_du_paiement` (T-12,
+    `crates/kesh-db/tests/`) ; chaque fonction appelée par un test de `crates/kesh-db/tests/` est publique — les cinq de
+    l'AC-1 (appelées aussi de `kesh-api`), `VAT_RETURN_BY_PAYMENT_ENTRY_SQL` (« constante publique », AC-13), `Lecture`
+    (`journal_entries.rs:2047`, `pub enum`), `attendre_une_requete_en_cours` (`test_fixtures.rs`), modules de
+    `repositories/mod.rs` tous `pub mod` ; AC-20, partie paiement de `api-external.md:2972-2973` (lue), cohérente avec
+    tva4b-1 l. 396-398 et tva4b-7 l. 221-222 ; ordre d'`ACTIONS` (`audit_labels.rs:264-268`, test
+    `les_trois_listes_sont_triees_et_sans_doublon` ; `paid` < `payment_cancelled` en octets) ; T-30 placé dans
+    `crates/kesh-api/tests/vat_payment_inventory.rs` (T-29, T8, l. 832), lexique accessible par `#[path]` comme
+    `bank_account_closed_inventory.rs:64`.
+  - Symptômes grepés sur toute la fiche : `bankTransactionId`, `bankAccountId`, `transactionAmount`,
+    `reversalJournalEntryId` (restent les formes JSON de l'API, justes en `camelCase`), `seconde forme`, `en production`,
+    `M16`, `pub(crate)`.
+  - Reprises croisées vérifiées : index `(payment_entry_id, company_id)`, `cle_de_tri`, `SITES_INDIRECTS`,
+    `verrouiller_exercices_du_paiement`, `periodicity` (trois objets), AC-21, partie paiement de `:2972-2973`, snake_case
+    (appliquée). Les compteurs d'`audit_route_registry.rs` (reprise de tva4b-3 P8) sont sans objet : aucune route neuve.
+    Décisions du mainteneur du 2026-12-10 : aucun taux, aucun écran.
+  - **Axes exercés** : chaque remédiation de la P5 contre le code ; visibilité de tout item appelé depuis
+    `crates/kesh-db/tests/` ; ordre d'`ACTIONS` ; AC-20 contre `api-external.md` et tva4b-1, tva4b-7 ; M16 contre les deux
+    tests d'`audit_label_registry.rs` ; reprises croisées ; propagation par grep.
+  - **Axes non exercés** : le reste de la fiche (AC-2 à AC-7, AC-9, AC-10, AC-12, AC-13, AC-15 à AC-18, T-1 à T-11, T-13
+    à T-29 hors points touchés) ; `REFERENCES` d'`audit_acteur_garde.rs` ; aucune exécution (consignes).
+  - **Signal de découpage** : aucun (LOW seulement).
