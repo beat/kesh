@@ -400,26 +400,31 @@ exacte de la prop se relit à T0 :
   `data-testid="vat-activity-shares-row-<activityId>"` : numéro et libellé (`activityNumber`, `label`, **lus de la
   réponse**, aucune seconde lecture des activités), marque « inactive » si `active: false`, chiffre d'affaires TVA
   comprise (`formatSwissAmount(new Big(v))`, `journal-entries/balance.ts:244`, comme `vat-recoding.ts:540`), part
-  (`—` si `null`) et taux net de l'année **en forme française à virgule** (C-3-24 : « 8,1 % », espace insécable avant
-  « % » ; `tauxCourt(valeur, locale)`, `vat-codes/vat-code-select.ts:168`, réemployée, puis « % » : jamais
-  `formatVatRate`, qui rend « 8.10% », ni une seconde mise en forme), et « propre » / « autre activité » / « aucun
-  taux » ;
+  (`—` si `null`) et taux net de l'année, l'une et l'autre **en forme française à virgule** (C-3-24 : « 8,1 % », espace
+  insécable avant « % » ; le nombre par `tauxCourt(valeur, locale)`, `vat-codes/vat-code-select.ts:168`, réemployée,
+  puis le « % » **par la clé de catalogue `vat-activities-shares-percent = { $value } %`**, écrite selon l'usage de
+  chaque locale — espace insécable en `fr-CH`, comme les catalogues existants ailleurs (`vat-codes-select-option-foreign`
+  : `{ $rate } %` en `de-CH`, `{ $rate }%` en `it-CH` et `en-CH`) —, **jamais un « % » ni une espace écrits dans le
+  code** ; jamais `formatVatRate`, qui rend « 8.10% », ni une seconde mise en forme), et « propre » / « autre activité »
+  / « aucun taux » ;
 - sous le tableau, les avertissements, **un par ligne**, texte qui nomme l'activité (numéro et libellé lus de la
   réponse par `activityId` : toute activité d'un avertissement y figure — au-delà du seuil elle a un chiffre, caduque
   elle a un taux de l'année, AC-9) et la règle (« dépasse 10 % sans taux propre : un taux propre est exigé (art. 86
   al. 1 OTVA) » ; « sous le seuil trois périodes de suite : taux propre caduc au début de 2027 (art. 86 al. 4
   OTVA) » ; « … caduc depuis le début de 2026 »), le seuil et le nombre de périodes **lus de la réponse**
   (`thresholdPct`, `periodsBeforeLapse`, `lapsedFrom`), jamais écrits en dur — ni dans le code, ni dans les catalogues :
-  les textes portent les variables `{ $threshold }` (rendue par `tauxCourt`, « 10 » puis « % » : « 10 % »),
+  les textes portent les variables `{ $threshold }` (rendue par `tauxCourt`, « 10 », le « % » étant écrit dans le texte du catalogue selon la locale : « 10 % »),
   `{ $periods }` et `{ $year }` (année passée **en chaîne**, jamais groupée : « 2027 », non « 2 027 »), les exemples
   ci-dessus n'étant que le rendu ;
 - **le texte d'un avertissement annuel se construit hors du composant** (reprise 86-5b P1) : une fonction pure
   exportée `vatActivityWarningText(w, activite, reponse, locale)` de `vat-activities-labels.ts` (à côté de la table et
-  de `warningText` de 86-2), qui prend l'avertissement, l'activité de la réponse (`activityNumber`, `label`),
-  `thresholdPct` et `periodsBeforeLapse` de la réponse, et rend la phrase ; le panneau l'appelle sans rien écrire de
+  de `warningText` de 86-2), qui prend l'avertissement (`lapsedFrom` compris), l'activité de la réponse
+  (`activityNumber`, `label`), `year`, `thresholdPct` et `periodsBeforeLapse` de la réponse (`year` comparé à
+  `lapsedFrom` choisit « caduc au début de » ou « caduc depuis le début de »), et rend la phrase ; le panneau l'appelle sans rien écrire de
   plus, et le formulaire de la période (86-5b, AC-9 (b)) l'appelle avec la même réponse, sans second libellé. Test
   Vitest dans `vat-activities-labels.test.ts` (les deux codes, avec activité résolue, seuil « 10 » et « 10,5 » rendus
-  « 10 % » et « 10,5 % » en `fr-CH`) ; `getVatActivityShares` est exporté de `vat-activities.api.ts` pour le même
+  « 10 % » et « 10,5 % » en `fr-CH`, l'espace attendue étant l'insécable U+00A0, non une espace ordinaire ; les deux
+  variantes de la caducité) ; `getVatActivityShares` est exporté de `vat-activities.api.ts` pour le même
   réemploi ;
 - année en effective ou non réglée : une phrase « Les parts ne se calculent qu'en TDFN ou au taux forfaitaire. »,
   aucun tableau ; année **au taux forfaitaire** : le tableau des parts, avec la phrase « Les avertissements des 10 % et
@@ -470,7 +475,7 @@ le texte de `net-rate-missing` nomme « Paramètres → TVA → Activités ».
 
 **AC-15 — i18n, quatre locales** (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`), **un bloc
 « Story 86-3 »** dans chaque catalogue : deux clés `journal-entries-vat-warning-…`, les clés du panneau (titre,
-colonnes du tableau, états, avertissements annuels, phrases hors TDFN et taux forfaitaire), sans clé de lien (AC-14) ; les textes des avertissements annuels portent `{ $threshold }`, `{ $periods }` et `{ $year }` (AC-12), **aucun `10` ni `3` littéral** de ces sens ; le « % » suit l'usage de chaque locale, en français avec une espace insécable avant lui (C-3-24). `sitesTotal` de
+colonnes du tableau, états, avertissements annuels, phrases hors TDFN et taux forfaitaire), sans clé de lien (AC-14) ; les textes des avertissements annuels portent `{ $threshold }`, `{ $periods }` et `{ $year }` (AC-12), **aucun `10` ni `3` littéral** de ces sens ; le « % » suit l'usage de chaque locale, en français avec une espace insécable avant lui (C-3-24), dans ces textes comme dans la clé `vat-activities-shares-percent` des cellules du tableau (AC-12). `sitesTotal` de
 `frontend/src/lib/shared/i18n-keys.test.ts` **recompté** depuis la source après l'ajout, jamais
 incrémenté de confiance. Aucun nom de personne, d'entreprise ni de logiciel tiers dans les textes.
 
@@ -504,7 +509,7 @@ TDFN comme `journal-entry-vat-codes.spec.ts:389`, activité, code d'activité et
    l'écriture est enregistrée ;
 2. taux net posé (non propre), deux activités 89/11 posées par l'API → le panneau affiche les parts et
    l'avertissement des 10 % ; le texte de l'avertissement et la colonne du taux portent le **séparateur français** (« 6,2 % »,
-   « 10 % », non « 6.20 », « 10.00 »), contrôlé au texte de la page ;
+   « 10 % », non « 6.20 », « 10.00 »), contrôlé au texte de la page (espace insécable U+00A0 attendue avant « % ») ;
 3. année en effective sélectionnée → la phrase « ne se calculent qu'en TDFN… ».
 
 **AC-18 — Captures** (thème clair, base de démonstration, sous `kesh-gate-logs/`, jointes au Dev Agent Record et au
@@ -590,7 +595,7 @@ date)` et ajouter `avertissements_taux_net_des_lignes`. Un refus au point 4 ne l
 | intégration `kesh-db` | `crates/kesh-db/tests/vat_activity_shares_repository.rs` (neuf) | 10 |
 | e2e `kesh-api` | `journal_entries_vat_e2e.rs`, `journal_entries_vat_assistant_e2e.rs`, `vat_recoding_e2e.rs`, `vat_activity_shares_e2e.rs` (neuf) | 1, 3, 5, 6, 8, 11 |
 | service `kesh-api` | refus du canal MCP avant toute lecture, contrôle positif sur une `Lecture` (R7 ; fichier de tests du service, ou `services_motif.rs` si la garde l'impose, T0) | 11 |
-| Vitest | `vat-code-select.test.ts`, `vat-entry-warnings.test.ts`, `VatActivitySharesPanel.test.ts` (neuf), `vat-activities.api.test.ts`, `vat-activities-labels` (table de 86-2 complétée) | 2, 12, 13, 14 |
+| Vitest | `vat-code-select.test.ts`, `vat-entry-warnings.test.ts`, `VatActivitySharesPanel.test.ts` (neuf), `vat-activities.api.test.ts`, `vat-activities-labels.test.ts` (table de 86-2 complétée, `vatActivityWarningText`) | 2, 12, 13, 14 |
 | Playwright | `frontend/tests/e2e/vat-tdfn-saisie.spec.ts` (neuf) | 17 |
 
 Chaque test neuf de règle **rougit sans le code** (écrit avant ; le Change Log nomme le rouge constaté).
@@ -794,15 +799,6 @@ ajouts (fonction neuve, variantes) se placent après `controler_lignes` pour lim
   forfaitaire, sans avertissement des 10 % ni de caducité. Réversible par le filtre de méthode de `calculer_parts`
   (règles 3 et 4 de l'AC-9). *(Réponse d'origine de la fiche : « oui, même mécanique », remplacée à la validation P1.)*
 
-- **C-3-24** — **Taux et parts à l'écran à la française** (décision du mainteneur C-0-21) : « 8,1 % » en `fr-CH`, espace
-  insécable avant « % », jamais « 8.1 % » ; les autres locales suivent leur usage, par le formatage existant
-  (`tauxCourt(valeur, locale)` pour les taux et les parts, `formatSwissAmount` pour les montants), sans second
-  formateur ; l'API garde ses chaînes à point (`"6.20"`). Le seuil et le nombre de périodes des textes viennent de la réponse
-  (variables des catalogues, aucun littéral). Motif : décision du mainteneur ; alternative : `formatVatRate` (« 8.10% »,
-  point, écarté par la décision). Réversible : oui.
-- **C-3-25** — **Classement de l'écran selon la règle d'interface du 10.12** (C-0-22) : le panneau des parts est une section
-  de page à un champ (sélecteur d'année) ; la story ne prescrit ni formulaire de quatre champs ou plus, ni dialogue, ni fiche
-  à historique ; aucun changement de forme. Réversible : oui.
 - **C-3-16** — **Aucun lien dans l'avertissement de saisie ; l'activité nommée par le magasin de 86-2 quand il est
   chargé.** Les avertissements d'une écriture s'affichent en notifications (`toast.warning(texte)`,
   `JournalEntryForm.svelte:1175`, `[id]/+page.svelte:508`) et en lignes de texte (assistant, compte rendu
@@ -841,6 +837,15 @@ ajouts (fonction neuve, variantes) se placent après `controler_lignes` pour lim
   (`crates/kesh-core/src/accounting/vat_lines.rs:556`, `crates/kesh-core/src/accounting/vat_recoding.rs:186`) restent à 86-4a, qui les convertit et réemploie le prédicat (86-4a AC-1 :
   « si 86-3 a déjà posé un prédicat équivalent, 86-4a le réemploie »). Alternative : trois `matches!` de plus, que
   86-4a ne connaîtrait pas. Réversible : oui.
+- **C-3-24** — **Taux et parts à l'écran à la française** (décision du mainteneur C-0-21) : « 8,1 % » en `fr-CH`, espace
+  insécable avant « % », jamais « 8.1 % » ; les autres locales suivent leur usage, par le formatage existant
+  (`tauxCourt(valeur, locale)` pour le nombre des taux et des parts, la clé `vat-activities-shares-percent` pour le
+  « % » selon la locale — aucun « % » dans le code —, `formatSwissAmount` pour les montants), sans second formateur ; l'API garde ses chaînes à point (`"6.20"`). Le seuil et le nombre de périodes des textes viennent de la réponse
+  (variables des catalogues, aucun littéral). Motif : décision du mainteneur ; alternative : `formatVatRate` (« 8.10% »,
+  point, écarté par la décision). Réversible : oui.
+- **C-3-25** — **Classement de l'écran selon la règle d'interface du 10.12** (C-0-22) : le panneau des parts est une section
+  de page à un champ (sélecteur d'année) ; la story ne prescrit ni formulaire de quatre champs ou plus, ni dialogue, ni fiche
+  à historique ; aucun changement de forme. Réversible : oui.
 
 ## Notes de version (à assembler à la release)
 
@@ -937,3 +942,18 @@ ajouts (fonction neuve, variantes) se placent après `controler_lignes` pour lim
   dites au `docs/api-external.md`. Les remédiations de la P3 (M1 à M5 et LOW) relues au code : aucune ne porte de défaut,
   aucun recyclage. Grep de la valeur après patch (`10 %`, `8.1`, `formatVatRate`, `thresholdPct`, `texte`). Statut : `drafted`
   (trois MEDIUM remédiés, non recontrôlés par une passe suivante).
+- 2026-12-10 — **Validation P5 (ciblée sur la P4)** (passe ciblée ; 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW avant
+  remédiation). MEDIUM : (M1, **recyclage** : vient de la remédiation M1 de la P4) l'AC-12 prescrivait pour les cellules
+  du tableau « `tauxCourt` puis « % » » avec espace insécable, sans dire d'où vient le « % » : écrit dans le code, il
+  imposait l'usage français aux quatre locales, contre l'AC-15 (« le « % » suit l'usage de chaque locale ») et contre les
+  catalogues existants (`vat-codes-select-option-foreign` : `{ $rate } %` en `fr-CH`/`de-CH`, `{ $rate }%` en
+  `it-CH`/`en-CH`) → clé `vat-activities-shares-percent = { $value } %` par locale, aucun « % » ni espace dans le code
+  (AC-12, AC-15, C-3-24) ; la part et le taux portent tous deux la forme. LOW remédiés : signature de
+  `vatActivityWarningText` (elle lit aussi `year` et `lapsedFrom`, qui choisissent la variante de la caducité ; test des
+  deux variantes) ; espace insécable U+00A0 attendue par le Vitest et l'E2E (AC-12, AC-17) ; nom du fichier de test
+  `vat-activities-labels.test.ts` au tableau des tests ; C-3-24 et C-3-25 replacées après C-3-23. Remédiations de la P4
+  relues au code : `tauxCourt` (`vat-code-select.ts:168`, `maximumFractionDigits: 4`, `useGrouping: false` : « 10.00 » →
+  « 10 »), `formatSwissAmount` (`balance.ts:244`), `formatVatRate` (`products/product-helpers.ts:43`), réponse de l'AC-11
+  (`thresholdPct`, `periodsBeforeLapse`, `lapsedFrom`), manuel (`8,1~\%` déjà employé au manuel FR), classement C-3-25
+  juste. Grep de la valeur après patch (`puis « % »`, `8.10%`, `vat-activities-shares-percent`, `U+00A0`, `C-3-24`).
+  Statut : `drafted` (un MEDIUM remédié, non recontrôlé par une passe suivante).
