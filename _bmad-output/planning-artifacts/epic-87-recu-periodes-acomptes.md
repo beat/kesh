@@ -146,6 +146,7 @@ TVA.
 | `crates/kesh-db/src/repositories/supplier_invoices.rs`, paiements et lots (`pain.001`) | 87-1a, 87-2b | 85 |
 | `crates/kesh-core/src/accounting/` (génération des lignes codées, transfert, transition, échéancier) | 87-1a, 87-2a, 87-3a, 87-4 | 85, 86, 83, 84 |
 | rapprochement (`kesh-reconciliation`, `repositories/reconciliation.rs`, annulation) | 87-2a, 87-2b, 87-5a | TVA-4b, 74 |
+| `crates/kesh-db/src/repositories/vat_form.rs` (lecture des lignes codées), `crates/kesh-api/tests/services_motif.rs` | 87-4 | 83, 84 |
 | `crates/kesh-api/src/lib.rs` (registres), `audit_route_registry.rs`, `audit_labels.rs`, `admin_pat_denied_e2e.rs`, `dates_recues_garde.rs` | 87-3a, 87-4, 87-5a | 84, TVA-4b |
 | `frontend/src/routes/(app)/settings/` (TVA), écrans de facture, d'avoir et de facture fournisseur, écran du décompte, concordance | 87-1b, 87-3b, 87-4, 87-5b | 85, TVA-4b, 84, 88 (8.3) |
 | catalogues i18n (quatre locales), `sitesTotal` de `i18n-keys.test.ts` | toutes | tous : un bloc par story, compteur recompté |
