@@ -1094,3 +1094,9 @@ l'écran et `kesh_core::accounting::vat_lines::format_vat_rate` (85-4a) au serve
 (de), espace **ordinaire**, « 8.1% » (it, en) ; aucune espace insécable. Partout où cette fiche écrit `formatVatRate`,
 `tauxCourt`, U+00A0 ou une substitution de l'insécable, l'étape 0 du développement lit la règle C-0-27 (registre) et
 corrige, ligne citée au Change Log ; le principe (un seul formateur, aucun « % » écrit ailleurs) ne change pas.
+
+### Note de l'orchestrateur — reprise de l'Epic 88 (88-3a1 P1), renvoyée à l'étape 0
+
+Point déposé par la préparation de l'Epic 88 (prix saisis TTC, 88-3a1) : à l'AC-5, en arrondi `per_line`, une ligne
+saisie TVA comprise (`gross`) prend sa TVA par `vat_from_gross` (fonction de 88-3a1). L'étape 0 relit 88-3a1 dans la
+branche, aligne l'AC-5 et cite la ligne lue au Change Log.

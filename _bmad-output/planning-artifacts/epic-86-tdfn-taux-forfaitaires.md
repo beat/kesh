@@ -162,12 +162,12 @@ valident en parallèle ; le développement va l'un après l'autre (un seul trava
 | ⚠️ `GET …/vat-periods/:year/:period/form`, `…/concordance`, `…/xml`, la concordance annuelle et `vat-returns` servent une année en TDFN (86-5a1, 86-5a2) : `200` au lieu de `409 VAT_FORM_UNAVAILABLE` (`method_not_served`) ; la réponse du formulaire porte la méthode et les chiffres par activité. Le motif `method_not_served` reste rendu pour le taux forfaitaire (ex-86-6, epic de suite) | `b` |
 | ⚠️ Une facture, un avoir, un solde ou une facture fournisseur daté d'une année en TDFN ou en taux forfaitaire s'écrit TVA comprise, sans ligne de TVA (86-4a) | `b` |
 | ⚠️ `409 VAT_NET_RATE_FROZEN` (86-5a2) : un taux net qui couvre une ligne comptée par un décompte déposé ne se modifie plus | `b` |
-| ⚠️ `vat-codes` : une vente imposable de code suisse valide en TDFN ou en taux forfaitaire sans activité est refusée à la création et à l'élargissement de ses méthodes (`400 VALIDATION_ERROR`, 86-1b, C-1-7, C-1-11) | `b` |
+| ⚠️ `vat-codes` : une vente imposable de code suisse valide en TDFN ou en taux forfaitaire sans activité est refusée à la création et à l'élargissement de ses méthodes (`400 VALIDATION_ERROR`, 86-1b, C-1-7, C-1-11) ; un code employé ne change plus d'activité (`409 VAT_CODE_IN_USE` étendu) | `b` |
 | ⚠️ Documents d'une année au taux net : une ligne de vente sans code est refusée (`VAT_CODE_REQUIRED`, 86-4a) ; raisons neuves de `VAT_DOCUMENT_NOT_CODED` | `b` |
 | ⚠️ Méthode effective : une ligne d'un code d'activité devient un avertissement bloquant du formulaire (`VAT_FORM_LINE_NOT_SERVED_BY_METHOD`, 86-5a1) ; l'affichage des taux suit la règle du mainteneur (« 8,1 % », C-0-27) ; l'export CSV du formulaire gagne une colonne `Activité` (86-5b) | `b` |
 | Refus neufs des routes neuves (`VAT_ACTIVITY_*`, `VAT_NET_RATE_*`) | ajouts |
 
-`docs/api-external.md` et la description OpenAPI suivent chaque story serveur. Le serveur MCP n'expose pas ces
+`docs/api-external.md` suit chaque story serveur (Kesh n'a pas de description OpenAPI). Le serveur MCP n'expose pas ces
 routes (rien à vérifier au-delà de la liste des routes exposées, que 86-1b relit).
 
 ## Dépendances envers d'autres epics

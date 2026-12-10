@@ -167,6 +167,10 @@ en attendant celle du mainteneur.
   insécable U+00A0, substitution à l'impression du PDF) se relisent à l'étape 0 du développement contre cette règle :
   seul le nom du formateur et l'espace changent, le principe (un seul formateur, aucun « % » écrit ailleurs) tient.
 
+- **C-0-28** (orchestrateur) — Choix des fiches reportés après la reprise : C-2-20 ; C-4a-9 (amendé par C-0-25) ;
+  C-5b-21 à C-5b-23 (relus contre C-0-27) ; C-9-9 à C-9-12 (C-9-12 : le manuel garde `8,1~\%` en LaTeX, C-0-27 vise
+  la chaîne rendue par le formateur), Q-9-4 (« oui » : les limites sans epic receveur s'ouvrent en issue).
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Les **codes d'activité** au formulaire et sur la facture : le taux légal affiché vient de la
