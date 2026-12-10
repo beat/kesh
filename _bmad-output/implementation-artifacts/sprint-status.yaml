@@ -1657,16 +1657,16 @@ development_status:
   # de epic/tva-4-depots (75f6a73c5) ; dépend des Epics 85 et TVA-4b ; une migration (87-5a, vat_instalments) ;
   # fichier planning-artifacts/epic-87-recu-periodes-acomptes.md ; registre epic-87-choix-autonomes.md.
   epic-87: in-progress  # 2026-12-10 kickoff ; dix stories, solde compris ; plafond du solde : 3 issues
-  87-1a-recu-validation-differee-serveur: backlog
-  87-1b-recu-ecrans: backlog
-  87-2a-recu-transfert-factures-client: backlog
-  87-2b-recu-transfert-factures-fournisseur: backlog
-  87-3a-transition-concordance-differes-serveur: backlog
-  87-3b-transition-concordance-differes-ecran: backlog
-  87-4-echeancier: backlog
-  87-5a-acomptes-serveur: backlog
-  87-5b-acomptes-ecran: backlog
-  87-6-solde: backlog
+  87-1a-recu-validation-differee-serveur: ready-for-dev  # 2026-12-10 fiche validée (voir Change Log de la fiche)
+  87-1b-recu-ecrans: ready-for-dev  # 2026-12-10 fiche validée (voir Change Log de la fiche)
+  87-2a-recu-transfert-factures-client: ready-for-dev  # 2026-12-10 fiche validée (voir Change Log de la fiche)
+  87-2b-recu-transfert-factures-fournisseur: ready-for-dev  # 2026-12-10 fiche validée (voir Change Log de la fiche)
+  87-3a-transition-concordance-differes-serveur: ready-for-dev  # 2026-12-10 fiche validée (voir Change Log de la fiche)
+  87-3b-transition-concordance-differes-ecran: ready-for-dev  # 2026-12-10 fiche validée (voir Change Log de la fiche)
+  87-4-echeancier: ready-for-dev  # 2026-12-10 fiche validée (voir Change Log de la fiche)
+  87-5a-acomptes-serveur: ready-for-dev  # 2026-12-10 fiche validée (voir Change Log de la fiche)
+  87-5b-acomptes-ecran: ready-for-dev  # 2026-12-10 fiche validée (voir Change Log de la fiche)
+  87-6-solde: ready-for-dev  # 2026-12-10 fiche validée (voir Change Log de la fiche)
   epic-87-retrospective: optional
 
   # 2026-12-04 — Epic 89 « Corrections : le double virement (P1) et quatre P2 » ; branche epic/89-corrections-p1-p2 partie de

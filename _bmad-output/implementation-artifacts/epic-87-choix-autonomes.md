@@ -91,4 +91,8 @@ tranchées comme le dirait la conception, et le développement suit la propositi
 
 ### Choix des fiches (reportés par union)
 
-*(à reporter par l'orchestrateur après chaque fiche et chaque passe)*
+Les choix et questions des fiches vivent dans leur section « Choix autonomes et questions produit » et ne sont pas
+recopiés ici (une seule source ; la fiche fait foi) : 87-1a (C-1a-*, Q-1a-*), 87-1b (C-1b-*, Q-1b-*), 87-2a (C-2a-*,
+Q-2a-*), 87-2b (C-2b-1 à C-2b-11, Q-2b-*), 87-3a (C-3a-1 à C-3a-17, Q-3a-*), 87-3b (C-3b-*, Q-3b-*), 87-4 (C-4-1 à
+C-4-21, Q-4-*), 87-5a (C-5a-1 à C-5a-19, Q-5a-*), 87-5b (C-5b-1 à C-5b-11, Q-5b-*), 87-6 (C-6-1 à C-6-9, Q-6-*). Les
+choix transverses de l'orchestrateur sont les C-0-* ci-dessus.
