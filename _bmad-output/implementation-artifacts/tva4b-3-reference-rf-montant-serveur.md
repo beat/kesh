@@ -1,6 +1,6 @@
 # Story tva4b-3 : Référence RF et montant à payer, côté serveur
 
-Status: ready-for-dev
+Status: drafted
 
 *Epic TVA-4b « Comptabiliser et payer le décompte de TVA » (clés provisoires `tva4b-…`, numéro d'epic à attribuer ;
 issue #397, `refs` seulement). Fiche écrite le 2026-12-10 en mode non interactif, en même temps que les fiches
@@ -162,8 +162,14 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
    (brouillon, payé, version) s'appliquent quand même, dans cet ordre : des valeurs identiques sur un décompte payé
    rendent `409 VAT_RETURN_PAID`.
 9. **AC-9 — Le montant de comparaison, signalé jamais refusé.** Une fonction pure `montant_de_comparaison(kind,
-   instantané, instantané de la version remplacée) -> Comparaison { basis, computed_amount_due, period_total }`
-   (`kesh-core/src/accounting/vat_payment.rs`, neuf), **seule** définition :
+   instantané, instantané de la version remplacée, acomptes_payes: Option<Decimal>) -> Comparaison { basis,
+   computed_amount_due, period_total, instalments_paid }` (`kesh-core/src/accounting/vat_payment.rs`, neuf),
+   **seule** définition. `acomptes_payes` est l'interface posée pour l'Epic 87 (87-5a AC-10, C-3-20) : **tous les
+   appelants de cette story passent `None`** ; avec `None`, `instalments_paid = None` et les règles ci-dessous
+   s'appliquent telles quelles ; avec `Some(total)` (genre `initial` seulement — `Some` sur `correction` ou `annual`
+   est le même invariant qu'une correction sans version remplacée), `computed_amount_due` = `payable_rounded` de
+   l'instantané **moins** `total` (signé : négatif, l'AFC rembourse le trop-versé), `instalments_paid = Some(total)`,
+   `basis` reste `"return"` et `period_total` `None` :
    - `initial` et `annual` : `basis = "return"`, `computed_amount_due = totals.payable_rounded` de l'instantané (le
      montant de `montant_calcule`, `services/depots_tva.rs:104` : 500 positif, 510 négatif, **arrondi aux 5 centimes
      de l'instantané compris** ; pour une concordance, l'instantané porte déjà le delta, C-5-2), `period_total = None` ;
@@ -193,7 +199,18 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
     `("put", "vat_returns::set_vat_return_payment", Traced, SansEcritureAuJournal)` après les lignes de 84-4a
     (`:571-572`), et le décompte des routes rejouées du point (vi) (`:173`, « quarante-cinq » aujourd'hui) **recompté**
     depuis le registre à l'étape 0 puis augmenté de un, avec la phrase « Story tva4b-3 : + 1,
-    `vat_returns::set_vat_return_payment`, enveloppe `AppError`, opération `vat_returns::set_payment` ».
+    `vat_returns::set_vat_return_payment`, enveloppe `AppError`, opération `vat_returns::set_payment` ». La route
+    neuve, tracée, augmente aussi de un les compteurs que la garde tient avec ce registre (relevés au 2026-12-10, avant
+    tva4b-1 et tva4b-4 qui y ajoutent aussi : **recomptés à la source** à l'étape 0, jamais incrémentés de confiance) :
+    `assert_eq!(traced, …)` (`audit_route_registry.rs:1404-1405`, 181 aujourd'hui, avec sa ligne d'historique), le
+    total `LIB_ROUTES.len() + TEST_ENDPOINT_ROUTES.len()` (`:1472-1474`, 195), l'inventaire `assert_eq!(tout.len(), …)`
+    (`:1954`, 195) et les deux phrases du manuel d'administration que lit la garde `le_manuel_dit_le_compte_du_registre`
+    (`:1484`) — `docs/manual/fr/chapitres/administration/securite.tex:107`, « N des M routes à verbe mutant » et
+    « N + 4 + 5 = M » (C-3-12). La route `GET …/payment/proposal` n'y entre pas (verbe de lecture, point (v)).
+    Le même chapitre, à l'item « Les décomptes de TVA déposés » (`securite.tex:113`), reçoit les deux routes et
+    l'action d'audit : `PUT …/payment` réservé aux rôles Comptable et Administrateur (clé `read-write` du même rang ;
+    clé `read` → `403 API_KEY_READ_ONLY`), `GET …/payment/proposal` réservé aux mêmes rôles, clés `read` admises,
+    Consultation refusée (C-3-13), action `vat_return.payment_set` dans la transaction ; `.tex` seul, aucun PDF.
 11. **AC-11 — Réponse.** `200`, le **détail du décompte** (`depots_tva::detail_de_l_enregistrement` sur la ligne
     relue, forme de `GET /vat-returns/{id}`) augmenté de `notices` par `avec_notices` (`routes/vat_returns.rs:346`) —
     `amountDue` et `rfReference` (normalisée) portent les valeurs écrites. Les avertissements sont calculés **après**
@@ -280,7 +297,11 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
     (`error-vat-return-paid`) ; `409 VAT_RETURN_NOT_FILED` : la **définition de 84-6a**, réemployée, jamais doublée
     (C-6a-3 ; si tva4b-1 l'a déjà réemployée, idem) ; messages de validation `error-vat-amount-due-invalid`,
     `-scale`, `-too-large` ; les cinq notices `vat-return-notice-<code en kebab>` (`cle_de_la_notice`,
-    `services/depots_tva.rs:1465`) ; libellé d'audit. **Quatre locales** (`crates/kesh-i18n/locales/{fr,de,it,en}-CH`).
+    `services/depots_tva.rs:1465`) — le message servi de `VAT_PAYMENT_NO_PORTAL_PDF` (clé
+    `vat-return-notice-vat-payment-no-portal-pdf`), que l'écran de tva4b-5 affiche tel quel (C-5-14), dit en `fr-CH` :
+    « Aucun PDF du portail n'est joint à ce décompte : Kesh ne peut rien proposer. Saisissez la référence RF et le
+    montant depuis la partie paiement du PDF du portail, ou joignez-le au dépôt. » (C-3-21 ; les trois autres
+    locales le traduisent) ; libellé d'audit. **Quatre locales** (`crates/kesh-i18n/locales/{fr,de,it,en}-CH`).
     `sitesTotal` de `frontend/src/lib/i18n-keys.test.ts` : inchangé (aucun site frontend) — recompté par la garde, non
     estimé.
 20. **AC-20 — `docs/api-external.md`.** Section « Les décomptes déposés » (`:2639`) : deux lignes au tableau des
@@ -292,7 +313,13 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
     `ambiguous` / `not_found`, signe, jamais d'écriture) ; la phrase « `amountDue` (toujours `null` dans cette
     release) » récrite (« le montant confirmé par `PUT …/payment`, `null` avant ») ; un paragraphe « **Échéance et
     statut du paiement** » (les trois champs de l'AC-23, leurs règles de l'AC-21 et de l'AC-22, la date du jour de
-    Zurich, Kesh ne calcule aucun intérêt) ; ligne du tableau d'ensemble (`:247`) complétée.
+    Zurich, Kesh ne calcule aucun intérêt) ; ligne du tableau d'ensemble (`:247`) complétée ; à la table des codes
+    du § 10 « Gestion des erreurs » (`:3030`, à côté des lignes `VAT_RETURN_*`, `:3077-3084`), deux lignes —
+    `400 VAT_RF_REFERENCE_INVALID` (`PUT …/payment`, `details { reason }` et ses quatre valeurs) et `409
+    VAT_RETURN_PAID` (`PUT …/payment`, `details { paymentEntryId }`), chacune « *(depuis la release de l'Epic
+    TVA-4b.)* » — et les deux routes ajoutées à la cause de la ligne `409 VAT_RETURN_NOT_FILED` posée par 84-6a
+    (si 84-6a ne l'a pas posée, la ligne est écrite ici, pour ses routes et celles-ci) ; tva4b-7 reste le filet
+    (C-7-10).
 
 ### Échéance et statut du paiement (C-0-13 du registre de l'epic)
 
@@ -361,7 +388,8 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
   lecteur injecté) ; règles R1 à R3 de `services/mod.rs`.
 - [ ] **T5 — kesh-api : routes et erreurs** (AC-4 à AC-8, AC-10, AC-11, AC-13, AC-19) : `SetPaymentBody`,
   `set_vat_return_payment`, `get_vat_return_payment_proposal` dans `routes/vat_returns.rs` ; `lib.rs` ;
-  `errors.rs` ; `audit_labels.rs` ; `tests/audit_route_registry.rs`.
+  `errors.rs` ; `audit_labels.rs` ; `tests/audit_route_registry.rs` (ligne, point (vi) et les trois compteurs de
+  l'AC-10, recomptés) ; `securite.tex:107` et `:113` (AC-10, C-3-12).
 - [ ] **T5b — kesh-api : échéance et statut au détail** (AC-23) : trois champs de `DetailDuDepot`, calcul dans
   `detail_de`, paramètre `aujourd_hui` de `detail_du_depot` et de `detail_de_l_enregistrement`, passé par chaque
   route depuis `state.horloge.aujourd_hui()`.
@@ -392,7 +420,10 @@ kesh-core (sans I/O) :
    lus (valeur absolue) ; `12.5`, `1.234,55`, `31.12.2026`, `2026`, `1'23.45` → non lus.
 6. **T6** `montant_de_comparaison` : initial (500 positif), initial à 510 (négatif), initial à l'arrondi de 5
    centimes (`payable` ≠ `payable_rounded` : c'est `payable_rounded` qui est rendu), annual (delta de l'instantané),
-   correction (delta et `period_total`), correction sans version remplacée → invariant.
+   correction (delta et `period_total`), correction sans version remplacée → invariant ; `acomptes_payes` : `None` →
+   les valeurs ci-dessus, `instalments_paid` `None` ; `Some(total)` sur un initial → `payable_rounded − total`
+   (`Some(0)` → l'impôt entier, un total supérieur → négatif), `instalments_paid = Some(total)`, `basis: "return"` ;
+   `Some` sur une correction ou une concordance → invariant.
 7. **T7** `notices_du_montant` : égalité → aucune ; écart → `VAT_AMOUNT_DUE_DIFFERS` avec `difference` signée ; signe
    contraire → écart ; correction au total de la période → `EQUALS_PERIOD_TOTAL` **et** `DIFFERS` ; montant > 0 sans
    référence → `VAT_RF_REFERENCE_MISSING` ; montant ≤ 0 sans référence → rien.
@@ -452,8 +483,8 @@ kesh-api (`crates/kesh-api/tests/vat_return_payment_e2e.rs`, par HTTP) :
 17bis. **T20** échéance et statut au détail (HTTP, `AppState` à horloge arrêtée `HorlogeFixe`) : décompte `filed`
     trimestriel dû → `GET /vat-returns/{id}` rend `paymentDueDate` = fin + 60, `paymentStatus: "open"`,
     `interestFrom: null` la veille de l'échéance, puis, l'horloge passée au lendemain, `"overdue"` et `interestFrom` =
-    échéance + 1 ; `payment_entry_id` posé en SQL → `"paid"` ; brouillon → les trois `null` ; concordance `annual` →
-    `paymentDueDate: null`, `"open"` ; décompte `filed` de montant calculé nul, sans montant confirmé → `paymentDueDate: null`, `paymentStatus: "nothing_due"`, `interestFrom: null`, et de même après confirmation d'un montant nul par le `PUT` (le montant confirmé fixe le statut, C-3-16) ; la réponse du `PUT …/payment` porte les mêmes trois champs ; un montant
+    échéance + 1 ; `payment_entry_id` posé en SQL → `"paid"` ; brouillon → les trois `null` ; concordance `annual` de
+    montant calculé non nul → `paymentDueDate: null`, `"open"` ; décompte `filed` de montant calculé nul, sans montant confirmé → `paymentDueDate: null`, `paymentStatus: "nothing_due"`, `interestFrom: null`, et de même après confirmation d'un montant nul par le `PUT` (le montant confirmé fixe le statut, C-3-16) ; la réponse du `PUT …/payment` porte les mêmes trois champs ; un montant
     confirmé négatif fait passer l'échéance à `dépôt + 60`.
 18. **T18** `errors.rs` : les deux variantes neuves rendent leur statut, leur code et leurs `details` (patron du test
     `vat_return_refused_rend_409_le_code_et_les_details`, `errors.rs:9536`) ; les clés i18n existent dans les quatre
@@ -608,7 +639,8 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   (Q-3-5), ce que les phrases de tva4b-5 (Q-5-3) doivent dire.
 - **tva4b-5** : l'écran consomme la réponse du `PUT` (le détail plus `notices`), la forme de la proposition (AC-17)
   et `version` ; il traduit les notices par `code` et `params` ; il écrit au manuel FR (`rapports-comptables.tex`,
-  sous « Le décompte déposé », `:629`) un paragraphe « Référence de paiement et montant » qui dit : la proposition lue
+  dans la sous-section « Payer le décompte », `\label{sec:decompte-tva-payer}`, tva4b-5 AC-16) un paragraphe
+  « Référence de paiement et montant » qui dit : la proposition lue
   du PDF du portail et qu'elle n'est jamais enregistrée d'office ; la référence RF contrôlée (ISO 11649) ; la
   convention de signe ; l'écart signalé, jamais refusé ; pour un rectificatif, la différence avec la version
   précédente et l'avertissement « total de la période » ; plus de changement une fois le paiement rapproché ; il
@@ -618,7 +650,10 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   passe par les mêmes routes, son montant de comparaison étant le `payable_rounded` de son instantané.
 - **Epic 87** (acomptes) : `vat_instalments.rf_reference` réemploiera `CreditorReference`, et l'échéancier (87-4)
   `echeance_du_paiement` (AC-21) ; le « reste à payer »
-  d'un décompte annuel avec acomptes (87-5b) prolongera `montant_de_comparaison`, seule définition.
+  d'un décompte annuel avec acomptes (87-5a AC-10) passe par `montant_de_comparaison`, seule définition, dont cette
+  story pose déjà l'argument `acomptes_payes: Option<Decimal>` et le champ `instalments_paid` (AC-9, C-3-20) : 87-5a
+  n'en change pas la signature, il passe `Some(total)` pour la version retenue et expose `instalments_paid` (réponse,
+  trace) ; cette story n'expose ce champ nulle part.
 - **Epic 88** : `edit_permission` non consulté (AC-12) — aucun geste sur une écriture.
 
 ### Project Structure Notes
@@ -631,8 +666,10 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   `kesh-db/src/repositories/vat_returns.rs`, `kesh-db/src/entities/vat_return.rs`,
   `kesh-api/src/{qr_decode.rs, errors.rs, lib.rs, audit_labels.rs}`, `kesh-api/src/routes/vat_returns.rs`,
   `kesh-api/src/services/{mod.rs, depots_tva.rs}` (AC-23), `kesh-api/tests/audit_route_registry.rs`, locales `kesh-i18n` (quatre),
-  `docs/api-external.md`.
-- Aucune migration ; aucun fichier frontend ; aucun `.tex` (C-3-12) ; aucun PDF de manuel ; aucun `CHANGELOG.md`.
+  `docs/api-external.md`, `docs/manual/fr/chapitres/administration/securite.tex` (AC-10).
+- Aucune migration ; aucun fichier frontend ; aucun `.tex` du manuel utilisateur, un seul `.tex` du manuel
+  d'administration (`docs/manual/fr/chapitres/administration/securite.tex`, `:107` et `:113`, C-3-12) ; aucun PDF de
+  manuel ; aucun `CHANGELOG.md`.
 
 ### References
 
@@ -682,8 +719,12 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   s'y appliquent pas.
 - **C-3-10** — `amountDue` à deux décimales au plus, valeur absolue < 10¹⁵ (colonne `DECIMAL(19,4)`), zéro admis.
 - **C-3-11** — `rfReference` vide ou blanche = `null`.
-- **C-3-12** — Aucun `.tex` dans cette story (aucun contrôle visible) ; le paragraphe du manuel et ses faits sont
-  remis à tva4b-5 (Dépendances).
+- **C-3-12** — Aucun `.tex` du **manuel utilisateur** dans cette story (aucun contrôle visible) ; le paragraphe du
+  manuel et ses faits sont remis à tva4b-5 (Dépendances). Le **manuel d'administration** est en revanche touché
+  (validation P7) : `securite.tex:107`, dont la garde `le_manuel_dit_le_compte_du_registre` exige le compte des
+  routes tracées (la route neuve le fait rougir sinon), et `securite.tex:113`, qui énumère les rangs et les actions
+  d'audit des décomptes (reprise croisée depuis tva4b-7 P1, dont C-7-12 reste le filet) ; `.tex` seul, aucun PDF.
+  Alternative : laisser `:113` à tva4b-7 (le gate de cette story rougirait quand même sur `:107`).
 - **C-3-13** — Proposition réservée à Comptable et Administrateur (ceux qui confirment ; lecture pdfium coûteuse) ;
   clés `read` admises.
 - **C-3-14** — `404` avant le contrôle du corps (patron de la réouverture).
@@ -721,6 +762,18 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   le groupement. Alternative : accepter le `,` décimal dans le corps (deux grammaires pour un même champ, la lecture
   du texte et le corps ne s'accorderaient plus). Réversible par élargissement, non par resserrement.
 
+- **C-3-20** — *(Validation P7, reprise croisée depuis 87-5a P1.)* `montant_de_comparaison` porte dès cette story
+  l'argument `acomptes_payes: Option<Decimal>` et `Comparaison` le champ `instalments_paid` (AC-9) ; chaque appelant
+  d'ici passe `None`, et la branche `Some` (initial seulement, `payable_rounded − total`) est éprouvée par T6. Ainsi
+  l'Epic 87 ne change pas la signature d'une fonction déjà appelée par le `PUT` et la proposition, il passe `Some` pour la version
+  retenue. Alternative : laisser 87-5a ajouter l'argument (une signature changée après coup, tous les appelants
+  repris). Sans effet sur le comportement de cette story (toujours `None`). Réversible.
+- **C-3-21** — *(Validation P7, reprise croisée depuis tva4b-5 P3.)* Message servi de `VAT_PAYMENT_NO_PORTAL_PDF`
+  (AC-19). La phrase proposée par tva4b-5 (« Kesh n'a trouvé ni référence ni montant dans le PDF du portail :
+  saisissez-les depuis sa partie paiement. ») suppose un PDF lu ; or cette notice dit l'**absence** de toute pièce
+  `portal_pdf` (AC-15 règle 4) : la phrase retenue dit l'absence et les deux remèdes (saisir, ou joindre le PDF).
+  Alternative : la phrase de tva4b-5 telle quelle (fausse pour ce cas). Réversible (texte du catalogue).
+
 ### Questions produit
 
 - **Q-3-1** — **Quel montant porte une version `correction`** : le total de la période selon le portail, ou le
@@ -738,6 +791,12 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   du décompte (art. 88 al. 4 LTVA ; `droit-tva.md` § 6 n'en garde que « dès le 61e jour » : texte à relire à
   l'étape 0). Suivi : échéance = jour du dépôt + 60 jours, premier jour de retard le 61e ; un remboursement déposé
   tôt n'est donc pas dit « en retard » à l'échéance de la période (un faux signal serait du bruit, principe 5).
+- **Q-3-6** — *(Validation P7.)* Une proposition dont les pièces ont été lues sans rien trouver (`not_found` pour la
+  référence et le montant, aucune pièce illisible) porte-t-elle une notice servie, comme l'absence de PDF ? Suivi :
+  **non** — le statut `not_found` de chaque champ est lui-même le signal, déjà fermé et stable ; l'écran le rend par
+  son propre libellé de statut. Ajouter une sixième notice changerait la liste close (`NOTICES_DU_PAIEMENT`) pour dire
+  ce que le statut dit déjà. La phrase « Kesh n'a trouvé ni référence ni montant dans le PDF du portail… » de
+  tva4b-5 convient à ce cas-là, comme libellé de l'écran (à reprendre par tva4b-5, C-5-14).
 
 ## Dev Agent Record
 
@@ -839,3 +898,26 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   l'orchestrateur : AC-3 et Dépendances disaient `trouver_dans` non employée par tva4b-4, qui l'emploie (D-3.4 de sa
   fiche) — règle unique, publique, références normalisées. Aucun MEDIUM+ ; aucun signal de splitting. Statut passé à
   `ready-for-dev`.
+- 2026-12-10 — **Validation P7** (passe ciblée (P7), modèle A), lentille : la remédiation de la P6 (commit `f4e6641e5`)
+  et les reprises croisées de cette fiche. Avant remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 7 LOW**. Vérifié juste :
+  `nothing_due` cohérent entre AC-21, AC-22, T19, T20, mutation 20, Dépendances, notes de version, C-3-16 et C-3-19
+  (valeur déjà au registre, C-0-13 l. 60 ; refus `nothing_due` du règlement groupé, `grouped_settlements.rs:141`) ;
+  `-0` : `parse_decimal` rend `-value` (`kesh-core/src/bank_imports/manual.rs:790`), la normalisation exigée par
+  C-3-18 est juste ; AC-3 et Dépendances, `trouver_dans` employée par tva4b-4 : appliqué. MEDIUM (fiche d'origine, non
+  recyclé) : (M1) la route tracée neuve augmente les compteurs que tient `audit_route_registry.rs` avec le point (vi)
+  — `traced` (`:1404-1405`), total (`:1472-1474`), `tout.len()` (`:1954`) — et les deux phrases de
+  `securite.tex:107` que lit la garde `le_manuel_dit_le_compte_du_registre` (`:1484`), alors que l'AC-10 ne nommait
+  que le point (vi) et que C-3-12 excluait tout `.tex` : le gate aurait rougi sur une story déclarée sans manuel —
+  AC-10, T5, C-3-12 et Project Structure Notes récrits (manuel d'administration, `.tex` seul), avec l'item `:113`
+  (routes, rangs, `vat_return.payment_set` : reprise croisée de tva4b-7, C-7-12 reste le filet). LOW remédiés : (L1)
+  `montant_de_comparaison` prend `acomptes_payes: Option<Decimal>` et `Comparaison` le champ `instalments_paid`
+  (interface pour 87-5a AC-10 ; `None` partout ici) — AC-9, T6, Dépendances, C-3-20 ; (L2) message servi de
+  `VAT_PAYMENT_NO_PORTAL_PDF` rédigé (AC-19, C-3-21 : la phrase de tva4b-5 supposait un PDF lu, adaptée à l'absence
+  de PDF) et Q-3-6 (aucune notice pour `not_found` avec PDF lu) ; (L3) table des codes du § 10 de
+  `docs/api-external.md` (AC-20) ; (L4) paragraphe du manuel de tva4b-5 dans `sec:decompte-tva-payer`, non sous « Le
+  décompte déposé » (Dépendances) ; (L5) le reste à payer avec acomptes est 87-5a AC-10, non 87-5b (Dépendances) ;
+  (L6) T20 : concordance `annual` de montant non nul (un montant nul rendrait `nothing_due` depuis la P6 : résidu de
+  la remédiation P6) ; (L7) item `securite.tex:113`, compris dans M1. Valeurs grepées dans la fiche (`87-5b`, `:629`,
+  `.tex`, `acomptes_payes`, `instalments_paid`, `NO_PORTAL_PDF`, `non nul`) : aucune copie restante hors les entrées
+  passées du Change Log. Taux en « 8,1 % » et règle d'interface : sans objet (aucun taux écrit, aucun écran). Aucun
+  signal de splitting. Statut repassé à `drafted` (MEDIUM > LOW).
