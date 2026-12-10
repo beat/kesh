@@ -14,7 +14,7 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
 
 ## Contexte
 
-- **Serveur (85-7a, relu à la validation P2 de cette fiche, état après sa P7 : `de6d3afbb`)** :
+- **Serveur (85-7a, relu aux validations P3 et P4 de cette fiche, état après sa P8 : `ebf3c803e`)** :
   - requête (lignes) : `vatCodeId`, `vatAmount` (≥ 0, au centime),
     `declaredBaseAmount` (> 0) ; **absent, la TVA retenue est l'attendue ; 0 saisi, c'est une TVA facturée nulle**
     (85-7a AC-5, C-7a-19) ; `vatRate` reste **requis** ; pièce : `pricesIncludeVat` (absent à la création :
@@ -224,7 +224,7 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     fiche = Σ de ces champs, le brut restant `totalAmount` (`SupplierInvoiceTotal.svelte`, inchangé). Les en-têtes
     « HT » et « Total HT » (`lineTotal`), faux pour une pièce en TTC, sont remplacés (clés retirées sans orpheline : `supplier-invoices-line-total` ; `supplier-invoices-line-ht` aussi, son autre site
     étant le placeholder du formulaire que l'AC-1 renomme ; tests de la page réécrits, **et la garde « les deux
-    totaux restent DEUX clés » de `i18n-un-repli-par-cle.test.ts:373-375`**, qui attend le repli « Total HT » : réécrite
+    totaux restent DEUX clés » de `i18n-un-repli-par-cle.test.ts:372-375`**, qui attend le repli « Total HT » : réécrite
     sur les clés neuves, sans fusion de `-col-total` et de la colonne de brut). La convention de la pièce s'affiche (« Prix saisis HT » / « TTC »). **Numéro TVA du
     fournisseur** : `supplierVatNumber` de la réponse, par `formatVatNumber` (85-4b AC-11), absent s'il n'existe pas.
 
@@ -245,9 +245,9 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     français `8,1 %`, virgule, espace insécable avant `%` ; dans les autres langues, la forme d'avant la reprise de la
     v0.26.0) — aucun second formateur ; absent à l'ouverture du développement, la story s'arrête et le dit. Les sites
     relevés `0%` et `{r.rate}%` (`SupplierInvoiceForm.svelte:1225`, `:1233`) et `{line.vatRate}%`
-    (`[id]/+page.svelte:1182`) disparaissent, ainsi que les deux appels de `libelleTauxHorsDate(readableAmount(…, 2), …)`
-    du formulaire (option hors date et phrase sous le champ) : **85-4b AC-18 les convertit déjà** — enveloppe
-    `readableAmount` retirée, le taux passe **brut**, `libelleTauxHorsDate` le formatant elle-même par `formatVatRate`
+    (`[id]/+page.svelte:1182`) disparaissent (remplacés par `formatVatRate`), ainsi que l'enveloppe `readableAmount` des
+    deux appels de `libelleTauxHorsDate(readableAmount(…, 2), …)` du formulaire (option hors date et phrase sous le
+    champ) : ces appels restent, et **85-4b AC-18 retire déjà l'enveloppe** — le taux passe **brut**, `libelleTauxHorsDate` le formatant elle-même par `formatVatRate`
     (gabarit `common-vat-rate-option-not-valid-at-date` réduit à `{ $rate }`) ; cette story ne les reconvertit pas et ne
     leur passe jamais un taux déjà formaté (« 8,1 % » repassé au formateur serait illisible ou doublerait le `%`) ; à
     l'étape 0, relire leur état et le dire. Test : « 8,1 % » en `fr-CH` (espace insécable) sur le formulaire et la
@@ -269,7 +269,9 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     écart avec 85-7a signalé, C-7b-9) ; `SUPPLIER_LINE_VAT_CODE_KIND`, `VAT_CODE_INACTIVE`,
     `VAT_CODE_NOT_VALID_FOR_METHOD`, `VAT_CODE_NOT_REGISTERED`, `VAT_CODE_NOT_FOUND`, `VAT_ACQUISITION_RATE_MISSING` →
     message du serveur et ligne nommée (position, description) ; `VAT_RATE_NOT_VALID_AT_DATE` → message du serveur et
-    lignes marquées comme ci-dessus ; refus du compte de TVA (`SUPPLIER_VAT_ACCOUNT_INVALID`,
+    liste des lignes dont `vatRate` figure dans `details.rates` (position, description, taux) : à la validation, la ligne
+    porte un code dont le taux n'est pas valable à la date, et la règle « sans code » du formulaire ne s'applique pas
+    (aucune marque sur la fiche sans cette liste) ; refus du compte de TVA (`SUPPLIER_VAT_ACCOUNT_INVALID`,
     `CONFIGURATION_REQUIRED`), `VAT_PERIOD_FILED`, `VAT_RETURN_FROZEN` → message du
     serveur (comportement actuel). Les dialogues restent des fenêtres sans champ (règle d'interface du 2026-12-10 : aucun
     champ n'y est ajouté).
@@ -313,7 +315,8 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     ignorée par `_uid` (ligne supprimée), non placée si le taux diffère, `acquisitionCodeId` jamais posé, aucune pour
     une TVA seule ; écart > 1 centime signalé, **0 saisi = TVA nulle et signalé si l'attendue diffère, vide = attendue** ; garde de la valeur déclarée ; lignes marquées par
     `details.rates` ; dialogue de validation de la fiche resté ouvert sur `VAT_CODE_REQUIRED` (lignes listées) et
-    fermé sur `VAT_PERIOD_FILED` (message au bandeau) ; « 8,1 % », aussi pour l'option hors date (`libelleTauxHorsDate`
+    fermé sur `VAT_PERIOD_FILED` (message au bandeau) ; sur la fiche, `VAT_RATE_NOT_VALID_AT_DATE` liste les lignes dont
+    `vatRate` figure dans `details.rates` ; « 8,1 % », aussi pour l'option hors date (`libelleTauxHorsDate`
     reçoit le taux brut : mutation — lui passer le taux formaté → rouge). *E2E Playwright* `supplier-invoice-vat-codes.spec.ts`, sur le **montage de
     `journal-entry-vat-codes.spec.ts`** (préréglage `with-company`, jeu suisse `POST /vat-codes/swiss-set`, comptes de
     rôle et inscription par l'API, helpers `tests/e2e/helpers/vat-form-fixtures.ts` et `vat-settings.ts`), **codes
@@ -469,3 +472,22 @@ Lead.
   attendue » (reste : relevé daté de la P1), `:1186` (reste : l'étendue `1186-1297` du Contexte, juste), « déjà
   formaté » (reste : l'interdit écrit à l'AC-13), « dans le dialogue ». Statut `drafted` (des MEDIUM remédiés : une passe
   de plus).
+- 2026-12-10 — **Validation P4 (ciblée sur la P3)** (passe ciblée, modèle C) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW
+  avant remédiation. Remédiation de la P3 relue au code : `[id]/+page.svelte:543` et `:551` (`validateOpen = false`
+  avant `rereadAfterUnknownOutcome` et `validateError`), `:1022`, `:1182`, `:1187`, `SupplierInvoiceForm.svelte:1210`,
+  `:1225`, `:1230`, `:1233`, `:1244`, `new/+page.svelte:179`, `[id]/edit/+page.svelte:168`, `supplier-invoice-form.ts:73`,
+  `:82` (privées), `i18n-un-repli-par-cle.test.ts:368-375` (assertions `:372-375`) ; 85-4b AC-18 (`HEAD`, l. 366-400)
+  et 85-7a AC-17 et C-7a-20 après P8 (`details.role`, `details.setting`, `CONFIGURATION_REQUIRED` sans `details`).
+  Sens de `details.rates` vérifié au code : les taux **hors vigueur** à la date (`errors.rs`, « Taux de TVA hors
+  vigueur »), donc la marque par `details.rates` est juste. Findings remédiés : (M1, introduit par la P3) AC-14 : la
+  remédiation de la P3 a retiré « (dans le dialogue) » sans dire où la fiche marque les lignes de
+  `VAT_RATE_NOT_VALID_AT_DATE` ; la règle « lignes sans code » du formulaire n'y marque aucune ligne (à la validation,
+  la ligne porte un code) — la fiche liste désormais les lignes dont `vatRate` figure dans `details.rates`, test à
+  l'AC-19 ; LOW : Contexte, 85-7a relu « aux validations P3 et P4, état après sa P8 (`ebf3c803e`) » (était P2, P7) ;
+  AC-13, « disparaissent » ne vaut que pour les sites `0%`, `{r.rate}%`, `{line.vatRate}%`, les deux appels de
+  `libelleTauxHorsDate` restent (seule l'enveloppe `readableAmount` part) ; AC-11, garde i18n `:372-375` (la ligne
+  `:372` porte `colTotal`). Valeurs grepées : `libelleTauxHorsDate`, `readableAmount`, `1186`, `1187`, `373-375`,
+  `formatVatRate`, `vaut absent`, `sumTtc`, `{r.rate}%`, « dans le dialogue » (restent : relevés datés et interdits
+  écrits). Hors fiche, signalé : `85-7a` C-7a-19 parle encore de « 85-7b AC-6, AC-10 et Q-7b-2 … à reprendre là-bas »,
+  repris ici ; registre `epic-85-choix-autonomes.md` ne porte que C-7b-1 à C-7b-3 (C-7b-4 à C-7b-11 à reporter par
+  l'orchestrateur). Statut `drafted` (un MEDIUM remédié : une passe de plus).
