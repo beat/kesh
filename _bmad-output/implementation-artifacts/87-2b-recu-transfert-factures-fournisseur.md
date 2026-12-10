@@ -1,6 +1,6 @@
 # Story 87-2b : Reçu — transfert au paiement des factures fournisseur
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 87 « Contre-prestations reçues, périodes et acomptes » (TVA-7, story 7.2 de la conception, côté fournisseur).
 Aucune issue. **Aucune migration.** Même mécanique que 87-2a, **même module de calcul** (C-0-5) : cette fiche
@@ -202,10 +202,12 @@ se **rattache** au paiement déjà passé (`reconciliation_link::link_in_tx`, `r
      chemins fournisseur vivent dans `kesh-db` : aucun appel direct de `kesh-api`, et `DesignatedRole`
      (`pub(in crate::repositories)`) reste invisible de la route. **Les bras « fournisseur » que 87-2a laisse en
      `DbError::Invariant` sont remplacés ici** (reprise de 87-2a P5) : le `match (pièce, côté)` de la garde du compte soldé
-     de l'orchestration (AC-11 de 87-2a) reçoit ses deux sujets `VatRecoverable` et `AcquisitionVatPayable` (AC-7), et
+     de l'orchestration (AC-11 de 87-2a) reçoit ses deux sujets — `(SupplierInvoice, Achat)` →
+     `GapAccountRole::VatRecoverable`, `(SupplierInvoice, Vente)` → `GapAccountRole::AcquisitionVatPayable` (AC-7) —, et
      `restes_de_la_piece_in_tx(PieceRef::SupplierInvoice)` (AC-6 de 87-2a) lit les restes par (code, côté) ; aucun
-     chemin fournisseur ne rend plus `Invariant` (test d'intégration : facture fournisseur en reçu payée par les cinq
-     chemins sans `Invariant`).
+     appel fournisseur ne rend plus `Invariant` : ni les quatre voies de paiement (fiche, lot, rapprochement, groupe —
+     P1 et P2), ni la lecture du motif AC-9 (`supplier_invoice_cancel_blocker`) ; C1 et C2 n'appellent pas 87-2a (tests
+     d'intégration de ces voies, § Tests : aucun `Invariant`).
    - **P1 `pay_in_tx_as`** : un seul branchement sert la fiche, le lot pain.001 et le rapprochement. Dans
      `confirm_batch`, un refus du transfert d'une facture annule le lot entier, comme tout refus de `pay_in_tx`
      aujourd'hui (le lot est atomique, `payment_batches.rs:~790-830`) ; la facture est **nommée par les `details`
@@ -361,14 +363,14 @@ Intégration (`crates/kesh-db/tests/vat_transfert_fournisseur.rs`, pièces mont�
 - accesseur : compte d'impôt préalable absent / archivé → `CONFIGURATION_REQUIRED` (fiche), **`CONFIGURATION_REQUIRED`
   et non `BANK_ACCOUNT_NOT_CONFIGURED`** (rapprochement), `GroupRefusal` (groupe), lot refusé ; retypé →
   `DESIGNATED_ACCOUNT_WRONG_TYPE` ; égal au compte créanciers : passif → `DESIGNATED_ACCOUNT_WRONG_TYPE`, retypé en
-  actif après la validation → refus `claim: payable, role: vat_recoverable` (AC-7), `failed[]` au rapprochement, `GroupRefusal::ClaimAccount` au groupe, lot refusé ;
+  actif après la validation → refus `claim: payable, role: vat_recoverable` (AC-7), `failed[]` au rapprochement, `GroupRefusal::ClaimAccount` au groupe (`piece` = la facture du membre, groupe entier refusé, rien d'écrit), lot refusé ;
 - acquisition différée (si 87-1a les diffère ; sinon test marqué « sans objet » au Change Log) : deux transferts
   (un par côté, C-2b-7), **même base `B` sur chacun**, jamais `negative_remaining` ni `several_deferred_accounts` ;
   compte de TVA due non désigné → `CONFIGURATION_REQUIRED` (fiche), `failed[]` (rapprochement), `GroupRefusal`
   (groupe), lot refusé ; ordre de lecture (C-2b-10) observé : les deux comptes non désignés → le refus nomme le compte
   d'impôt préalable (`default_vat_recoverable_account_id`, `details.role: "VatRecoverable"`) ; compte de TVA due égal
   au compte créanciers → `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` (`claim: payable`, `role: vat_payable`, texte
-  `error-settlement-vat-payable-account-is-payable`) sur la fiche, `failed[]` au rapprochement, `GroupRefusal::ClaimAccount` au groupe, lot refusé (C-2b-11) ;
+  `error-settlement-vat-payable-account-is-payable`) sur la fiche, `failed[]` au rapprochement, `GroupRefusal::ClaimAccount` au groupe (`piece` = la facture du membre), lot refusé (C-2b-11) ;
   38x et 400 dans la période du paiement (formulaire par la fonction pure) ;
 - C1 et C2 : différé de la pièce rétabli (AC-8) ; C3 payée → `409 SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER`, rien d'écrit ; C1 puis C3 →
   admis, compte différé et impôt préalable à zéro ; C3 ouverte → contre-passation de l'achat seule ;
@@ -644,3 +646,20 @@ Frontend (Vitest) : `supplierInvoiceCancelMessage('SUPPLIER_INVOICE_PAID_WITH_VA
   ni la `piece` ; « le lot entier » y devenait « le groupe entier » ; remédié. (L-2, autre fiche) 87-2a ne nomme pas
   `GroupRefusal::ClaimAccount` pour la garde de la TVA due côté client (S4) : à reprendre ailleurs. Signal de splitting :
   aucun. Statut laissé à `drafted` (MEDIUM présent avant remédiation). Prompt versionné : `87-2b-validation-prompt-p7.md`.
+- 2026-12-10 — **Validation P8** (passe ciblée (P8), modèle A), lentille unique : la remédiation de la P7 (`0746ec342`).
+  **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW** avant remédiation (rapport `87-2b-validate-p8`, hors dépôt), tous trois nés de la
+  remédiation de la P7 (recyclage, sévérité basse). Remédiation de la P7 vérifiée juste au code (`grep -nF`, lignes lues) :
+  `pay_supplier_inner` rend `Result<Result<GroupedSettlement, GroupRefusal>, DbError>` (`grouped_settlements.rs:2518-2527`)
+  et l'enveloppe revient au point de sauvegarde sur un refus (`:2492-2511`, « le groupe entier est refusé » juste) ;
+  `DbError::SettlementCounterpartyIsClaimAccount { account_id, account_number, claim, role, batch }` (`errors.rs:2732`) ;
+  `claim_refusal_on(tx, company_id, claim, role, account_id, bank_account_id, piece)` (`grouped_settlements.rs:1117`) relit
+  le numéro ; `GroupedDocument::SupplierInvoice` (`:77`) ; patron d'interception « la transaction reste utilisable »
+  (`payment_batches.rs:812-821`) ; bras `(SupplierInvoice, _)` et `restes_de_la_piece_in_tx(SupplierInvoice)` en
+  `Invariant` dans 87-2a (AC-6, AC-11, l. 144 et 242). **LOW** remédiés : (L-1) « payée par les cinq chemins » : C1, C2,
+  C3 ne paient pas (les cinq sont les écrivains du test lexical) ; remplacé par les quatre voies de paiement et la
+  lecture du motif AC-9, seuls appelants de 87-2a ; (L-2) correspondance `(pièce, côté)` → sujet écrite :
+  `(SupplierInvoice, Achat)` → `VatRecoverable`, `(SupplierInvoice, Vente)` → `AcquisitionVatPayable` ; (L-3) tests du
+  groupe : `piece` = la facture du membre, groupe entier refusé. Grep des valeurs (`cinq chemins`, `ClaimAccount`,
+  `Invariant`, `(SupplierInvoice`) : aucun résidu. Reprises croisées visant 87-2b : toutes appliquées (vérifiées). Taux
+  « 8,1 % » conformes ; aucun formulaire ni dialogue neuf. Signal de splitting : aucun. **Aucun finding au-dessus de LOW :
+  statut passé à `ready-for-dev`.** Prompt versionné : `87-2b-validation-prompt-p8.md`.
