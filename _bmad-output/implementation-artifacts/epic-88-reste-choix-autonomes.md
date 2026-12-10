@@ -10,30 +10,34 @@ jour **par union** (une entrée par choix, `C-<story>-<k>` ; un numéro en doubl
   TVA (sinon le manuel décrirait du code absent).
 - **C-0-2** (kickoff) — Registre propre au reste (ce fichier), pour que la branche de release des Epics 81 à 83, qui
   porte la partie « gels », ne se fusionne pas en conflit avec lui.
-- **C-0-3** (kickoff) — Les colonnes de type de prix sont **posées par l'Epic 85** (conception : « colonnes posées en
-  5.2 ») ; le fichier d'epic déclare les noms attendus. Si, à l'étape 0 de 88-3a, une colonne manque (par exemple le
-  type par ligne, que la décision du 2026-12-06 exige : « la ligne garde le prix tel qu'il est saisi »), 88-3a porte
-  une migration DDL non breaking pour la seule colonne manquante, et l'écrit (P1–P8).
-- **C-0-4** (kickoff) — **Type d'une ligne** : celui de l'article ; une ligne libre prend le défaut du document,
-  recopié de la convention de l'année à la création de la pièce ; modifiable en brouillon ; figé à la validation.
-- **C-0-5** (kickoff) — **Arrondi** : la TVA se calcule **par ligne**, arrondie au centime (`line_vat_amount` pour une
-  ligne HT, `vat_from_gross` pour une ligne TTC), et le pied somme les lignes par taux : le montant par taux est ainsi
-  au centime ; puis le total à payer s'arrondit aux 5 centimes par le réglage existant. Motif : la conception (8.3 :
-  « arrondi par ligne »), l'exigence FR55 du PRD et le code actuel (`line_vat_amount`, « arrondi par ligne (FR55) ») ;
-  aucune facture HT existante ne change de montant. Alternative écartée : TVA calculée sur la base agrégée de chaque
-  taux, qui changerait les totaux de factures existantes (changement de contrat). Question Q-0-1.
+- **C-0-3** (kickoff, récrit le 2026-12-10 après lecture du fichier de l'Epic 85) — Les colonnes de type de prix et de
+  règle d'arrondi sont **posées par l'Epic 85** (`price_type` des articles et des lignes, `vat_rounding` des factures
+  et avoirs, `default_product_price_type`) ; ce reste suit ses noms. *Première rédaction : noms supposés
+  `prices_include_vat` par article et par ligne ; remplacés.*
+- **C-0-4** (kickoff, récrit) — **Type d'une ligne** : celui de l'article ; une ligne libre prend `gross` si la
+  convention de l'année est TVA comprise (`vat_years.prices_include_vat`), sinon `net` ; modifiable en brouillon ; figé
+  à la validation.
+- **C-0-5** (kickoff, récrit) — **Arrondi** : celui de l'Epic 85 — au centime **par taux** pour une pièce neuve
+  (`vat_rounding = per_rate`), par ligne pour une pièce existante (`per_line`, montants inchangés) — puis le total aux
+  5 centimes ; 8.3 implémente la branche `gross` déclarée par 85-3, sa signature telle quelle. *Première rédaction :
+  arrondi par ligne pour tout, motivé par FR55 ; remplacée, l'Epic 85 ayant figé la règle sur la pièce, ce qui laisse
+  les pièces existantes inchangées.*
 - **C-0-6** (kickoff) — 88-4 est une **liste de contrôle par epic** (81, 82, 83, 84, TVA-4b, 85, 86, 87, 88), chaque
   point vérifié contre le code (ligne lue) ; #1692 n'est pas refaite (soldée par l'Epic 83, story 83-6), seulement
   relue.
+- **C-0-8** (orchestrateur, 2026-12-10) — **Affichage HT ou TTC de la société** (plan, point 13, seconde moitié ;
+  porté par 8.3 selon l'interface de l'Epic 85) : l'Epic 85 ne pose pas sa colonne. Demande faite pour qu'il l'ajoute
+  à sa migration (`company_invoice_settings.price_display VARCHAR(8) NOT NULL DEFAULT 'net'`, `net` ou `gross`), qui
+  n'est pas encore développée ; à défaut, 88-3a pose une migration DDL non breaking pour elle seule (P1–P8) et la
+  release du reste devient `b`.
 - **C-0-7** (kickoff) — Quatre stories, solde compris ; plafond du solde : 3 issues (fixé au kickoff de la partie
   « gels »).
 
 ## Questions produit (tranchées en attendant la réponse du mainteneur)
 
-- **Q-0-1** — **Arrondi par ligne ou par taux** : la décision du 2026-12-06 dit « arrondi au centime par taux » ; la
-  conception (8.3) dit « arrondi par ligne » et le code suit FR55. Nous lisons « par taux » comme « le montant de TVA de
-  chaque taux, au centime » — ce que donne la somme des lignes arrondies (C-0-5). Si le mainteneur veut le calcul sur la
-  base agrégée, ce serait un changement de contrat (totaux des factures existantes), à traiter dans une story à part.
+- **Q-0-1** — *Sans objet depuis le réalignement sur l'Epic 85 (C-0-5) : la règle `per_rate` figée sur la pièce répond
+  à la décision du 2026-12-06 sans changer les pièces existantes.* Reste : la répartition de la TVA extraite d'un taux
+  sur plusieurs bases (compte, code) — tranchée à la fiche 88-3a.
 - **Q-0-2** — **Ligne TTC d'un code sans taux** (exonéré, exclu, hors champ) : brut = net, aucune TVA extraite ; la
   ligne s'affiche sans TVA.
 - **Q-0-3** — **Listes de prix** et plusieurs types par article : reportées (décision du 2026-12-06) ; 88-5 ouvre
