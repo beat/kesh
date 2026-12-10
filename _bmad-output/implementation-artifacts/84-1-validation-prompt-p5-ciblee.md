@@ -16,7 +16,7 @@ Mission :
    « Validation P5 (ciblée sur la P4) », décompte, modèle (« passe ciblée, modèle C »). Si 0 finding au-dessus de
    LOW : statut `ready-for-dev` ; sinon `drafted`.
 4. Versionne ce prompt dans `_bmad-output/implementation-artifacts/84-1-validation-prompt-p5-ciblee.md` en
-   retirant le préfixe de station des chemins (aucun absolu de station). Commit : `docs(84-1) : validation P5 ciblée`
+   retirant le préfixe de station des chemins (aucun `/home/...`). Commit : `docs(84-1) : validation P5 ciblée`
    (fiche et prompt, chemins exacts ; si `index.lock`, attends 10 s). Pas de Co-Authored-By, aucun push. Aucune
    compilation, aucun test, aucun script du dépôt.
 
