@@ -97,8 +97,8 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
    `vat-settings.types.ts`. T0 relit le champ au code de 87-1a ; tout écart de nom ou de forme se dit au Change Log.
 3. **AC-2 — Trois états par rôle, dits en texte (jamais par la couleur seule).**
    - **un seul compte** (`status === 'ok'`) : « TVA due sur créances ouvertes : *n° nom* » ; le numéro est un lien
-     `AccountLink` (`lib/features/reports/AccountLink.svelte` : grand livre du compte, période résolue par `at` = jour
-     de Zurich, même patron que les liens de compte de 83-3b) ;
+     `AccountLink` (`lib/features/reports/AccountLink.svelte` : grand livre du compte, période résolue par
+     `at={{ today: true }}` (`link-period.ts:23`, jour de Zurich), même patron que les liens de compte de 83-3b) ;
    - **aucun** (`status === 'missing'`) : avertissement (`role="status"`, pas `alert` : rien ne bloque) « Aucun compte
      actif, imputable et en CHF ne porte le rôle … : la validation d'une pièce de l'année qui porte de la TVA sera refusée
      (`VAT_DEFERRED_ACCOUNT_MISSING`). Posez ce rôle sur un compte actif, imputable et tenu en CHF du plan comptable. »
@@ -119,7 +119,11 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
    sélecteur de mode** en variante compacte (`compact`), pour que l'Administrateur voie l'état **avant** d'enregistrer la
    première année en reçu (où le bloc de l'AC-1 n'existe pas encore). Un seul composant, deux emplacements (DRY). La
    variante compacte n'affiche que les états avertissants (un compte retenu sans histoire n'ajoute pas de bruit au
-   formulaire) et la ligne « un compte par rôle suffit ».
+   formulaire) et la ligne « un compte par rôle suffit ». **Dans le panneau, aucun lien ne fait perdre la saisie** :
+   les liens de la variante compacte (`/accounts` et `AccountLink`) s'ouvrent dans un **nouvel onglet** (`target="_blank"
+   rel="noopener"` ; `AccountLink` porte déjà la propriété `newTab`, Story 74-4a, motif « ne jamais faire perdre ce qui
+   est tapé »), sans quoi un clic effacerait les huit champs du formulaire d'année ; dans le bloc de l'AC-1 (hors
+   formulaire), les liens restent ordinaires (test des deux variantes).
 5. **AC-3 bis — Le formulaire d'année passe dans un panneau de la page** (règle d'interface du mainteneur du
    2026-12-10, registre C-0-16). Il compte huit champs (année, méthode, périodicité, mode, date d'autorisation,
    référence, deux cases : `VatSettingsScreen.svelte:536-608`) et s'ouvre aujourd'hui dans le `Dialog` commun de l'écran
@@ -129,9 +133,15 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
    même `enregistrer`). **Restent des dialogues** : l'inscription (trois champs, `:513-529`) et les deux confirmations
    de suppression (simples confirmations). Aucun comportement ne change : mêmes `data-testid` des champs
    (`vat-settings-year-*`, `vat-settings-warnings`, `vat-settings-reason`, `vat-settings-submit`, `vat-settings-cancel`,
-   `vat-settings-error`), mêmes requêtes ; `VatSettingsScreen.test.ts` et `tests/e2e/vat-settings.spec.ts` (seuls
-   lecteurs de `vat-settings-dialog` pour l'année, relevé du 2026-12-10) suivent le changement de conteneur. Un seul
-   panneau ouvert à la fois ; *Annuler* le ferme sans écrire. 87-3b (D-2) monte sa transition par rapport à ce panneau,
+   `vat-settings-error`), mêmes requêtes. ⚠️ **Deux assertions deviendraient muettes** (relevé du 2026-12-10,
+   `grep -rn "vat-settings-dialog" frontend/src frontend/tests` : `VatSettingsScreen.svelte:507`, `tests/e2e/vat-settings.spec.ts:112`
+   et `:130` ; `VatSettingsScreen.test.ts` ne le lit pas, il passe par les `data-testid` des champs) : après
+   l'enregistrement d'une année, `expect(getByTestId('vat-settings-dialog')).toHaveCount(0)` resterait **vert par
+   construction** une fois le formulaire sorti du dialogue. Ces deux lignes de l'E2E sont **réécrites** sur
+   `vat-settings-year-panel` (`toHaveCount(0)`), et l'E2E ajoute, avant l'enregistrement, `toBeVisible()` du panneau
+   (sonde positive : sans elle le `toHaveCount(0)` ne prouve rien). Le reste de `VatSettingsScreen.test.ts` et de
+   l'E2E suit le changement de conteneur sans autre édition. Un seul panneau ouvert à la fois ; *Annuler* le ferme
+   sans écrire. 87-3b (D-2) monte sa transition par rapport à ce panneau,
    non plus au dialogue.
 5. **AC-4 — La date d'autorisation de l'AFC : rien de neuf.** L'avertissement `RECEIVED_NOT_AUTHORIZED` reste celui de la
    simulation (inchangé) ; cette story n'ajoute ni second avertissement ni badge au tableau. **Test de non-régression** :
@@ -162,13 +172,17 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
    Prédicat d'affichage, fonction pure exportée et testée (`afficheMentionRecu(status)`) : **seulement si**
    `status.subject === true` **et** `status.setting?.consideration === 'received'`. Texte — un **fait de droit**, jamais
    une promesse sur ce que le décompte compte (voir D-6) :
-   - `sale` (facture) : « Contre-prestations reçues : TVA due au paiement » ; aide « La TVA de cette facture est due
-     quand elle est encaissée, non à sa date (art. 39 al. 2 LTVA). » ;
-   - `credit_note` (avoir) : même titre ; aide « En contre-prestations reçues, la TVA suit ce qui est réellement
-     encaissé ou remboursé : cet avoir la corrige au fil des paiements de la facture, non à sa date. » ;
+   - `sale` (facture) : « Contre-prestations reçues : TVA due au paiement » ; aide « La TVA de cette facture, s'il y en a,
+     est due quand elle est encaissée, non à sa date (art. 39 al. 2 LTVA). » ;
+   - `credit_note` (avoir) : même titre ; aide « En contre-prestations reçues, la TVA se compte quand elle est
+     encaissée ou remboursée, non à la date de cet avoir (art. 39 al. 2 LTVA). » ;
    - `purchase` (facture fournisseur) : « Contre-prestations reçues : impôt préalable déduit au paiement » ; aide
-     « L'impôt préalable de cette facture se déduit quand elle est payée, non à sa date (conception § 1.5, art. 40
-     LTVA). »
+     « L'impôt préalable de cette facture, s'il y en a, se déduit quand elle est payée, non à sa date (art. 40 LTVA). »
+   **Le texte affiché ne cite aucun document interne** (ni « conception », ni numéro de paragraphe, ni d'epic : même
+   règle que 85-4b AC-8) ; l'art. 40 LTVA, absent de `droit-tva.md`, est cité d'après la conception (§ 1.5, qui le
+   marque « non relu ») : à relire à l'étape 0 (T0) avant de figer la clé (C-1b-12). La mention dit le droit de
+   **l'année telle qu'elle est réglée à la date de la pièce**, non la manière dont l'écriture d'une pièce déjà validée
+   a été écrite (voir Pièges).
    Aucun affichage (ni erreur ni vide) pour : date nulle ou invalide, société non assujettie à la date
    (`subject === false`), année en convenu, **échec de la lecture** (la mention est une aide : rien à signaler, rien qui
    bloque la pièce — test). Aucune couleur seule : texte et icône à `aria-hidden`. La mention vaut pour le mode, quelle
@@ -215,7 +229,7 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
     |---|---|---|---|
     | V1 | validation d'une facture (`confirmValidate`, `invoices/[id]/+page.svelte:600-716`) | dans le dialogue de validation (`validateError`) | monté dans le dialogue |
     | V2 | **création d'un avoir** (`POST /api/v1/credit-notes`, un avoir naît validé ; `confirmCreateCreditNote`, `:145-176`) | dans le dialogue de création de l'avoir (`creditNoteError`, `:169`) | monté dans le dialogue |
-    | V3 | validation d'une facture fournisseur (`confirmValidate`, `supplier-invoices/[id]/+page.svelte:536-558`) | **sous le bouton**, sur la page (`validateError`, le dialogue est fermé, `:550-553`) | monté sous le message |
+    | V3 | validation d'une facture fournisseur (`confirmValidate`, `supplier-invoices/[id]/+page.svelte:536-558`) | **sous le bouton**, sur la page (`validateError` posé à `:554`, rendu à `:1022-1024` ; le dialogue est fermé, `validateOpen = false`, `:547`) | monté sous le message |
     | V4 | fiche d'un avoir (`credit-notes/[id]/+page.svelte`) | — | sans objet : aucune validation (l'avoir naît validé, V2) |
     | V5 | routes de l'API externe et ventes externes qui valident par les mêmes dépôts | — | hors écran : `docs/api-external.md` (87-1a AC-15) |
     T0 refait ce relevé après la reprise des Epics 85 et TVA-4b ; un site neuf est monté ou écrit en angle mort. Les
@@ -244,7 +258,7 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
     facture fournisseur), l'autorisation de l'AFC (à demander ; Kesh avertit sans la date, ne bloque pas), et la
     **limite que 87-1a confie à cette story** (87-1a AC-7) : un avoir daté d'une année d'un autre mode que sa vente
     s'écrit dans son propre mode ; sans écriture de transition confirmée (87-3a), l'écart se voit à la concordance des
-    comptes différés. Le panneau d'année (AC-3 bis) remplace, dans le texte, le dialogue d'année. Les autres stories de l'epic
+    comptes différés. Le texte décrit le formulaire d'année comme un **panneau de la page** (le sous-chapitre actuel, `:494-522`, ne parle d'aucune fenêtre d'année : rien à remplacer, rien à dire de « fenêtre » pour l'année). Les autres stories de l'epic
     ajoutent leurs paragraphes sous le même sous-chapitre (étiquettes `sec:recu-*`). Une phrase de renvoi dans
     `facturation.tex` et `factures-fournisseurs-et-paiements.tex`. **Reprise de 87-1a (AC-16 de 87-1a)** : le chapitre
     TVA, les écrans, la mention sur les pièces et la phrase de `ecritures-comptables.tex:71-73` (« une écriture saisie à la
@@ -270,8 +284,10 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
     les deux refus sont documentés par 87-1a (AC-15 de 87-1a). T0 le contrôle et n'écrit rien en double.
 17. **AC-15 — Multi-société, RBAC, audit.** Toute lecture est scopée à la société de l'utilisateur par les routes
     existantes ; la mention est visible à tout rôle qui voit la pièce ; l'écran des réglages reste réservé à
-    l'Administrateur ; **aucun geste d'écriture, donc aucune action d'audit neuve**. Test E2E d'isolation : une société B
-    avec un compte différé n'apparaît pas dans le bloc de la société A (le test Rust de 87-1a couvre la route).
+    l'Administrateur ; **aucun geste d'écriture, donc aucune action d'audit neuve**. Isolation : la route est couverte par le
+    test Rust de 87-1a ; la part de l'écran est un test **Vitest** (un identifiant que la liste des comptes de la
+    société ne contient pas s'affiche « compte n° ? », jamais le nom d'un compte d'une autre société) — l'E2E ne
+    monte pas une seconde société pour cela.
 
 ## Tâches
 
@@ -303,13 +319,15 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
   « aucun » avec le code `VAT_DEFERRED_ACCOUNT_MISSING` nommé et lien `/accounts`, l'autre rôle intact ; (c) deux comptes →
   « plusieurs », liste des deux, code `AMBIGUOUS` nommé ; (d) bloc absent quand aucune année n'est en reçu ; (e)
   variante `compact` : états OK silencieux, avertissements affichés ; (f) nom de compte `<b>x</b>` rendu littéralement ;
-  (g) jamais d'attribut `disabled` posé sur le bouton d'enregistrement de l'année par cet état (rien ne bloque) ; (h)
+  (g) (déplacé à `VatSettingsScreen.test.ts` : le composant ne voit pas le bouton) ; (h)
   champ `deferredAccounts` absent → rien rendu, aucune erreur ; (i) les textes « aucun » et « plusieurs » nomment
-  « actif, imputable et en CHF ».
+  « actif, imputable et en CHF » ; (j) identifiant absent de la liste des comptes → « compte n° ? » (isolation, AC-15) ;
+  (k) variante `compact` : liens en nouvel onglet ; bloc de l'AC-1 : liens ordinaires.
 - `VatSettingsScreen.test.ts` (étendu) : le bloc paraît avec une année en reçu et pas sans ; **création et modification
   d'une année ouvrent le panneau de la page** (`vat-settings-year-panel`), aucun `vat-settings-dialog` ; l'inscription et
   les suppressions restent en dialogue ; le panneau en reçu montre la variante compacte ; deux étapes du panneau
-  (simulation puis confirmation) inchangées ; **test neuf** de `RECEIVED_NOT_AUTHORIZED` (AC-4 : simulation en reçu sans
+  (simulation puis confirmation) inchangées ; **(g, venu de `VatDeferredAccounts.test.ts`)** avec un état « aucun » ou
+  « plusieurs », le bouton `vat-settings-submit` du panneau n'est jamais `disabled` par cet état (rien ne bloque) ; **test neuf** de `RECEIVED_NOT_AUTHORIZED` (AC-4 : simulation en reçu sans
   date → ligne `data-code` ; avec date → aucune).
 - `VatReceivedNotice.test.ts` : (a) assujetti en reçu → mention ; (b) assujetti en convenu → rien ; (c) non assujetti
   → rien ; (d) lecture en échec → rien, **sans erreur remontée** ; (e) date changée : deux requêtes en vol, la première
@@ -326,7 +344,9 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
 - Texte `VAT_DOCUMENT_NOT_CODED` : raison `received` retirée, raison inconnue → code brut sans planter.
 - E2E `frontend/tests/e2e/vat-received-screens.spec.ts` (neuf) : sur une société de test, régler l'année en reçu →
   bloc avec avertissement « aucun » ; poser le rôle sur un compte → l'avertissement disparaît ; ouvrir une facture
-  brouillon datée de l'année → mention ; valider sans compte différé (si le rôle est retiré) → refus avec liens.
+  brouillon datée de l'année → mention ; valider sans compte différé (si le rôle est retiré) → refus avec liens ;
+  **et** `tests/e2e/vat-settings.spec.ts` `:112` et `:130` réécrits sur `vat-settings-year-panel` avec sonde positive
+  (AC-3 bis).
 
 ## Mutations prescrites (chacune rougit au moins un test nommé, relevée au Change Log)
 
@@ -338,7 +358,8 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
 6. `VatDeferredRefusalLinks` s'affiche pour tout refus → test « autre code » rouge.
 7. Nom de compte rendu en HTML → test (f) rouge.
 8. `VatReceivedNotice` lance sa lecture alors que `status` est fourni → test (g) rouge.
-9. Le formulaire d'année revient dans le `Dialog` → test « panneau » de `VatSettingsScreen.test.ts` rouge.
+9. Le formulaire d'année revient dans le `Dialog` → test « panneau » de `VatSettingsScreen.test.ts` rouge, **et** la
+   sonde positive du panneau dans `vat-settings.spec.ts` rouge (le `toHaveCount(0)` seul ne le verrait pas).
 10. L'avertissement `RECEIVED_NOT_AUTHORIZED` n'est plus rendu par l'écran → test neuf de l'AC-4 rouge.
 
 ## Dev Notes
@@ -363,6 +384,11 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
   migration, Q-0-2).
 - La mention lit le **réglage de l'année de la date de la pièce**, comme la validation (C-0-6 : mode lu à la date de la
   pièce). Une facture dont la date change d'année change de mention.
+- **La mention dit le droit de l'année, non l'écriture déjà passée.** Pour une pièce **validée** dont l'année a changé
+  de mode depuis (87-3a, transition), la mention suit le réglage d'aujourd'hui, alors que l'écriture a pu être écrite
+  dans l'autre mode (87-1a AC-7 lit le mode d'une vente sur son écriture, jamais sur le réglage). Écart assumé : le
+  texte reste un fait de droit vrai de l'année (la TVA d'une année en reçu se compte au paiement, transition faite)
+  et ne prétend rien sur les lignes de l'écriture ; l'écran d'écriture montre les rôles réellement écrits.
 - La complétion d'une pièce importée n'a pas toujours de date (champ vide : `date` nulle → aucune mention, aucune requête).
 - Ne pas confondre `subject === false` (non assujettie à cette date) avec `year_not_set` : seule `subject === true` avec
   un réglage en reçu affiche.
@@ -464,6 +490,11 @@ balise.
 - **C-1b-11** (validation P1) — Les textes d'avertissement nomment les quatre critères du serveur (actif, imputable, en
   CHF, un seul par rôle — 87-1a AC-3) sans en recopier la règle : le remède proposé doit être juste pour un compte du
   rôle tenu en devise.
+- **C-1b-12** (validation P2) — Le texte affiché d'une mention ne cite aucun document interne (« conception § 1.5 »
+  retiré) ; l'art. 40 LTVA y reste, à relire à l'étape 0 (absent de `droit-tva.md`). Les liens de la variante
+  compacte du panneau d'année s'ouvrent en nouvel onglet (`newTab` d'`AccountLink`, 74-4a) pour ne pas perdre le
+  formulaire. L'aide de l'avoir est ramenée à la règle générale (TVA comptée quand elle est encaissée ou remboursée) ;
+  « s'il y en a » ajouté aux aides de la facture et de la facture fournisseur (une pièce sans TVA porte la mention).
 
 ### Questions produit
 
@@ -498,3 +529,19 @@ balise.
   du manuel ; LOW : lignes citées (`accounts.api.ts:16`, `errors.rs:2774`, `:145-176`, 85-4a AC-9), clés de rôle
   existantes, table `invoice-warnings.ts`, complétion par `supplier-invoices/new?document=`, `AccountLink` (grand livre,
   `at`), champ absent, `isApiError`/`isAdmin`, notes de version. Choix C-1b-9 à C-1b-11 ajoutés. Statut : `drafted`.
+- 2026-12-10 — **Validation P2** (passe ciblée (P2), modèle B ; prompt `87-1b-validation-prompt-p2.md`) : lentille unique,
+  la remédiation de la P1. **0 CRITICAL, 0 HIGH, 3 MEDIUM, 6 LOW** avant remédiation. MEDIUM : (1) AC-3 bis — le
+  relevé disait `VatSettingsScreen.test.ts` lecteur de `vat-settings-dialog` (faux : `grep` ne rend que
+  `VatSettingsScreen.svelte:507` et `vat-settings.spec.ts:112`, `:130`), et ces deux `toHaveCount(0)` seraient
+  devenus **verts par construction** une fois l'année sortie du dialogue → réécrits sur `vat-settings-year-panel`
+  avec sonde positive, mutation 9 complétée (venu de la remédiation M6 de la P1) ; (2) AC-3 — les liens de la variante
+  compacte, dans le panneau, auraient effacé les huit champs saisis → nouvel onglet (`newTab`, 74-4a) (fiche
+  d'origine) ; (3) AC-5 — l'aide de la facture fournisseur citait « conception § 1.5 » dans le **texte affiché**
+  → retiré, art. 40 LTVA à relire à T0 (venu de la remédiation M8 de la P1). LOW remédiés : aide de l'avoir ramenée à
+  la règle générale et « s'il y en a » (pièce sans TVA) ; `at={{ today: true }}` ; lignes de V3 (`:554`,
+  `:1022-1024`, `:547`) ; test (g) déplacé du composant à l'écran (il ne voit pas le bouton) ; isolation AC-15 en
+  Vitest (pas d'E2E à deux sociétés) ; manuel : le sous-chapitre ne parle d'aucune fenêtre d'année ; piège « la
+  mention dit le droit de l'année, non l'écriture déjà passée ». Choix C-1b-12 ajouté. Les neuf remédiations de la P1
+  relues au code (V1 à V5, AC-2 contre 87-1a AC-3/5/6, critère CHF, test `RECEIVED_NOT_AUTHORIZED`, prop `status`,
+  mention de droit, trois textes, limite de l'avoir) : justes, hormis les deux points ci-dessus ; reprises croisées
+  visant 87-1b : toutes déjà appliquées. Statut : `drafted` (3 MEDIUM : une passe de plus est due).
