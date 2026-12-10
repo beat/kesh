@@ -1772,7 +1772,7 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	'journal-': ['achats', 'ventes', 'banque', 'caisse', 'od'],
 	'account-type-': ['asset', 'liability', 'revenue', 'expense'],
 	'due-dates-filter-': ['all', 'unpaid', 'overdue', 'paid'],
-	'reports-filename-': ['balance-sheet', 'income-statement', 'trial-balance', 'journals', 'vat'],
+	'reports-filename-': ['balance-sheet', 'income-statement', 'trial-balance', 'journals'],
 	// ⚠️ angle mort assumé — colonne libre, cf. le commentaire ci-dessus
 	'vat-category-': ['normal', 'reduced', 'special', 'exempt', 'custom'],
 	'reminders-error-': [
@@ -1806,7 +1806,8 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	'bank-import-manual-reason-': [
 		'required', 'invalid-date', 'invalid-number', 'period-inverted', 'too-many-lines',
 		'out-of-period', 'too-long', 'not-positive', 'too-many-decimals', 'too-many-digits',
-		'unknown-direction'
+		'unknown-direction',
+		'balances-incomplete'
 	],
 	// Story tva1-1b (#394, AC-2) — `lib/features/vat-codes/vat-codes-labels.ts`, trois tables
 	// gardées par G32 (`textes_coherents.rs`) ; suffixes à tirets pour les valeurs à trait bas.
@@ -1958,7 +1959,7 @@ const CARDINALITES: Record<string, number> = {
 	'journal-': 5,
 	'account-type-': 4,
 	'due-dates-filter-': 4,
-	'reports-filename-': 5,
+	'reports-filename-': 4,
 	'vat-category-': 5,
 	'reminders-error-': 15,
 	'imported-supplier-invoices-error-': Object.keys(IMPORT_ERROR_LABELS).length,
@@ -2032,12 +2033,13 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 		// Story 83-2b (AC-1) — l'écran Mensuel → Décompte TVA.
 		'vat-form'
 	],
-	// routes/(app)/reports/+page.svelte:628 — table `labelKey` des onglets
+	// routes/(app)/reports/+page.svelte:628 — table `labelKey` des onglets (Story 83-6 :
+	// l'onglet TVA retiré, sa clé de libellé avec lui)
 	'reports-': [
-		'balance-sheet', 'income-statement', 'trial-balance', 'journals', 'vat',
+		'balance-sheet', 'income-statement', 'trial-balance', 'journals',
 		'project-expenses', 'project-return', 'aged-balance'
 	],
-	// lib/features/invoices/PaymentStatusBadge.svelte:24 — index `LABEL_KEY[status]`
+	// lib/features/invoices/PaymentStatusBadge.svelte:33 — index `LABEL_KEY[status]`
 	'payment-status-': ['paid', 'unpaid', 'overdue'],
 	// accounts/+page.svelte:62, opening-balances:133, BalanceSheetView:205 —
 	// clé FABRIQUÉE par `accountRoleKey()` depuis `ACCOUNT_ROLES`
@@ -2132,7 +2134,7 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
  * ⚠️ **Ne se généralise PAS** : le catalogue sert aussi `kesh-qrbill` et `kesh-report`
  * pour les PDF, si bien qu'une clé sans demandeur côté frontend n'est pas orpheline pour
  * autant — `reports-filename-*` en donne le contre-exemple, avec 7 clés déclarées pour
- * 5 valeurs de `ReportType`. La liste s'étend story par story, jamais par défaut.
+ * 4 valeurs de `ReportType` (5 jusqu'à la Story 83-6, qui retire `vat`). La liste s'étend story par story, jamais par défaut.
  */
 const PREFIXES_A_COUVERTURE_CLOSE: readonly string[] = ['contact-duplicate-', 'settings-invoicing-'];
 

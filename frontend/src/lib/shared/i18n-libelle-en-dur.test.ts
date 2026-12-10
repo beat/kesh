@@ -621,6 +621,8 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // motif), tous par `i18nMsg` ; 215 (`conforme` 191, `ecartee` 24) sur sa branche avant la reprise de
 // l'epic, 213 + 4 = **217** après (`conforme` **192**, `ecartee` **25**), relevés par la garde.
 // Côté `main` (v0.25.0), de la base commune (186, `conforme` 165, `ecartee` 21) :
+// **187** (Story 94-1, #1894, 2026-12-05) : 186 + 1 (`transactionStatusLabel` de `bank-import-display.ts`, deux
+// appels `i18nMsg` littéraux et un repli brut) ; `conforme` **166** (165 + 1), `ecartee` **21**, relevés par la garde.
 // **189** (Story 89-1, #1873) : + 3 — `declarationLabel` (fiche d'un lot), `settlementCancelBaseText`
 // et `settlementCancelBatchWarning` (fiche d'une facture fournisseur), chacune un appel `i18nMsg`
 // littéral ; `conforme` **168**, `ecartee` **21**, relevés par la garde (« expected 189 to be 186 »,
@@ -653,7 +655,11 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // neutre) ; `conforme` **206**, `ecartee` **27**, relevés par la garde (« expected 233 to be 232 »).
 // Fusion de epic/tva-4-depots (84-4b) dans story/84-5 (2026-12-09) : relevé par la garde après la
 // fusion.
-const CANDIDATES_ATTENDUES = 238;
+// Côté release des Epics 81 à 83 : 229 à la fusion de epic/82-saisie-recodage dans epic/tva-3-xml,
+// puis 230 à la fusion de la v0.26.0 (229 + 1, conforme).
+// Fusion de release/tva-81-83 (v0.26.0) dans epic/tva-4-depots (2026-12-10) : les deux côtés gardés,
+// relevé par la garde après la fusion.
+const CANDIDATES_ATTENDUES = 239;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1170,7 +1176,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 211 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 212 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
