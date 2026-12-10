@@ -19,232 +19,387 @@ mes clients particuliers lisent des prix TVA comprise**.
 
 - Décision du 2026-12-06 (plan, points 12 à 14) : type HT ou TTC par article ; réglages de la société : **type par
   défaut des articles neufs** et **affichage (HT ou TTC) à l'écran et sur les factures**, indépendants du stockage ; la
-  ligne garde le prix saisi ; le pied montre toujours net, TVA par taux, brut (art. 26 LTVA, `droit-tva.md` § 1.2).
-- Registre du reste : C-0-4 (type d'une ligne libre selon la convention de l'année : **appliqué par l'écran**, 88-3a
-  C-3a-3), C-0-5 (arrondi de la pièce), C-0-8 (colonne d'affichage `price_display`).
+  ligne garde le prix saisi ; le pied montre toujours net, TVA par taux, brut (`droit-tva.md` § 1.2 : les mentions de
+  l'art. 26 LTVA, que le destinataire peut exiger).
+- Registre du reste : C-0-4 et **C-0-9** (type d'une ligne libre selon la convention de l'année : **appliqué par
+  l'écran seul** ; l'API garde `net` sans `priceType`, 88-3a C-3a-3), C-0-5 (arrondi de la pièce), C-0-8 (colonne
+  d'affichage `price_display`), **C-0-10** (taux écrits « 8,1 % » en français), **C-0-11** (règle d'interface du
+  2026-12-10 : formulaire de quatre champs ou plus dans un panneau de la page ; s'applique à la fiche d'article et aux
+  réglages).
 - **Livré par l'Epic 85** (fiches `drafted` de `epic/tva-5-documents`, à recontrôler à l'étape 0) :
-  - 85-4b AC-1 : champ *Type de prix* de l'article, **HT seul** offert tant que 8.3 n'est pas livrée — « une
-    constante unique du frontend le décide, que 8.3 retournera » ; C-4b-3 : le choix *TTC* est **caché** ; une phrase
-    du manuel dit que les prix TTC viendront.
-  - 85-4b AC-3 : pied *Net*, *TVA x,x %* par taux, *Brut*, *Arrondi*, *Total à payer* au formulaire de facture,
-    calculé pendant la saisie par un **miroir frontal** de `pied` tenu par la table de vecteurs commune
-    `crates/kesh-core/tests/fixtures/pied-vecteurs.json`, puis remplacé par le `footer` du serveur.
-  - 85-4b AC-7 : réglage *Type de prix des articles neufs* (*HT* seul) dans les réglages de facturation.
-  - 85-4b AC-5 : le pied sur la fiche d'une facture.
-  - 85-6 : le PDF de la facture et de l'avoir imprime le pied (net, TVA par taux, brut) et les mentions.
-  - **Donc, ce que 88-3b ne refait pas** : le pied, son miroir, le réglage du type par défaut, l'impression du pied.
-    Elle **ouvre** le choix TTC partout où 85-4b l'a caché, ajoute le type par ligne, la branche `gross` au miroir, le
-    réglage d'affichage et la présentation HT/TTC des lignes.
+  - 85-4b AC-12 : constante unique **`TYPES_DE_PRIX_SERVIS`** (`features/products/price-type.ts`), qui vaut `['net']`
+    — « celle que la story 8.3 retournera » ; tant qu'elle ne compte qu'un type, **aucun sélecteur** n'est rendu (ligne
+    de texte « Prix saisis hors taxe (HT) », `priceType: 'net'` envoyé) ; le jour où elle en compte deux, le sélecteur
+    est un `<select>` de ses éléments ; clés `products-price-type-net` et `products-price-type-gross` (« la seconde
+    s'ajoute avec 8.3, non avant ») ; C-4b-3 : le choix *TTC* n'est ni rendu ni grisé ; une phrase du manuel dit que
+    les prix TTC viendront. Le réglage *Type de prix des articles neufs* suit la même règle, et
+    `defaultProductPriceType`, absent du corps, est préservé (l'écran ne l'envoie pas tant que le sélecteur n'existe
+    pas).
+  - 85-4b AC-6 et AC-7 : pied *Net*, *TVA x,x %* par taux **strictement positif**, *Brut*, *Arrondi*, *Total à payer*,
+    composant unique `features/invoices/DocumentFooter.svelte`, au formulaire et à la fiche ; calculé pendant la saisie
+    par le **miroir frontal** `features/invoices/document-footer.ts` (pur, `big.js`), tenu par la table de vecteurs
+    commune `crates/kesh-core/tests/fixtures/pied-vecteurs.json` ; **branche `gross` non servie** (une ligne `gross`
+    rend le refus déclaré, vérifié par un cas Vitest propre) ; les répartitions `par_code` ne sont pas calculées à
+    l'écran ; à la relecture d'une facture enregistrée, le pied suit `footer` (`GET /invoices/{id}`), jamais le
+    miroir.
+  - 85-4b AC-5 et AC-17 : `ligneAEnvoyer` envoie `priceType` et `productId` (ligne ajoutée depuis un article),
+    `ligneDepuisReponse` relit `priceType` ; 85-4b AC-3 : le statut TVA à la date de la facture est lu par
+    `getVatStatus(date)` (`vat-settings.api.ts:34`), dont la réponse porte `setting.pricesIncludeVat`
+    (`vat-settings.types.ts:58-63`, `:35`).
+  - 85-5 AC-2 et AC-11 : les lignes d'avoir recopient `price_type` et l'API les rend (`priceType`, lecture seule) ; la
+    fiche de l'avoir reçoit une colonne *Code TVA* ; le dialogue de création de l'avoir reste une confirmation sans
+    champ (C-5-11) ; les taux de l'écran passent par **le formateur de taux unique de l'écran** (`formatVatRate`,
+    `features/products/product-helpers.ts:43`, qui rend aujourd'hui `8.10%`), que 85-4b adapte au « 8,1 % ».
+  - 85-3 AC-10 : `footer` sur `GET /invoices/{id}` **et** `GET /credit-notes/{id}`.
+  - 85-6 : le PDF de la facture, du rappel et de l'avoir imprime le pied (net, TVA x,x % par taux avec sa base, brut,
+    arrondi) et les mentions ; `InvoicePdfData` porte le `Pied`, construit par un constructeur unique ; la réserve de
+    hauteur (`plancher_des_lignes`) et le contrôle de capacité de la validation (`controler_la_capacite_du_pdf`, avant
+    l'attribution du numéro) lisent **les mêmes listes** que le dessin (`lignes_du_pied`, `lignes_de_mentions`, AC-4) ;
+    aucune facture validée ne devient inimprimable (AC-5, `format_du_pied`, C-6-4) ; la facture et le rappel se rendent
+    dans la langue du client, l'avoir dans celle de l'installation (C-6-7).
+  - **Donc, ce que 88-3b ne refait pas** : le pied, son miroir (sauf sa branche `gross`), l'impression du pied, le
+    formateur de taux. Elle **ouvre** le choix TTC partout où 85-4b l'a caché, ajoute le type par ligne, la branche
+    `gross` au miroir, le réglage d'affichage et la présentation HT/TTC des lignes.
 - **Livré par 88-3a** : `priceType = "gross"` accepté (article, ligne, réglage du type par défaut) et
-  `PRICE_TYPE_NOT_SERVED` retiré ; `footer` servi pour les lignes `gross` ; `priceDisplay` aux réglages de facturation
-  (Administrateur) ; vecteurs `gross` dans `pied-vecteurs.json`.
+  `PRICE_TYPE_NOT_SERVED` retiré ; `footer` servi pour les lignes `gross` (factures et avoirs) ; `priceDisplay` aux
+  réglages de facturation (`GET` ouvert à tous les rôles, `PUT` Administrateur, **facultatif au `PUT`** : absent, la
+  valeur est préservée ; hors liste : `400 VALIDATION_ERROR`, 88-3a AC-13) ; vecteurs `gross` dans
+  `pied-vecteurs.json` ; la répartition au plus fort reste (88-3a AC-5), que l'écran ne calcule pas.
 - **Code de la branche aujourd'hui** (lignes lues, avant l'Epic 85) :
   - `frontend/src/lib/components/invoices/InvoiceForm.svelte` (1498 lignes) : ligne neuve l. 142-143 (`unitPrice:
-    '0.00'`, `vatRate: DEFAULT_VAT`) ; `addFreeLine` l. 534-541 ; ligne vide l. 563-564 ; ligne depuis l'article
-    l. 576-577 (`unitPricePayload`, `vatRate: p.vatRate`) ; envoi l. 652, 879 (`ligneAEnvoyer`) ; pied l. 1378-1388
-    (« Story 90-1 (#1874) : le pied montre le hors taxe ; il le dit », clé `invoice-form-total-ht`) ; boutons *Ligne
-    libre* et *Depuis catalogue* l. 1393-1400 ; `ProductPicker` l. 1460.
-  - `frontend/src/lib/components/invoices/ProductPicker.svelte:113` (prix et taux de l'article dans la liste).
-  - `frontend/src/routes/(app)/products/+page.svelte` (970 lignes) : prix l. 322-325, 492-501 ; taux l. 333-374 ;
-    liste l. 697-700.
-  - `frontend/src/routes/(app)/credit-notes/[id]/+page.svelte` : colonnes *Total HT* l. 179, totaux l. 219-226
-    (`credit-notes-col-total`, `credit-notes-col-total-ttc`). L'avoir se crée d'un bouton depuis la facture
-    (`invoices/[id]/+page.svelte:145-168`, `createCreditNote({ invoiceId, date })`) : **il n'a pas de formulaire de
-    lignes** — ses lignes et leur type viennent de la facture (85-5). « Formulaire d'avoir » se lit donc ici : la
-    fiche de l'avoir et le dialogue de création.
-  - `frontend/src/routes/(app)/settings/invoicing/+page.svelte` (réglages de facturation, `isAdmin` l. 249,
-    lecture seule hors Administrateur l. 454).
-  - Convention de l'année côté frontal : `frontend/src/lib/features/vat-settings/vat-settings.types.ts:35, 92`
-    (`pricesIncludeVat`), servie par `GET /api/v1/vat-settings` (`crates/kesh-api/src/lib.rs:1467`, tous rôles,
-    l. 378).
-  - PDF : `crates/kesh-qrbill/src/types.rs:208-218` (`InvoiceLinePdf { unit_price, vat_rate, line_total }`),
-    `crates/kesh-qrbill/src/pdf.rs:784-798` (colonnes prix, taux, total) ; `crates/kesh-api/src/routes/invoice_pdf_service.rs`
-    (PDF figé au premier envoi par `issued_invoice_pdf::get_or_freeze`, l. 283).
+    '0.00'`, `vatRate: DEFAULT_VAT`) ; `addFreeLine` l. 534-541 ; ligne de commentaire l. 560-564 ; ligne depuis
+    l'article `onProductSelect` l. 570-577 (`unitPriceFieldValue(p.unitPrice)`, `vatRate: p.vatRate`) ; total HT
+    calculé l. 648-655 (`computeInvoiceTotal`) ; envoi l. 870, 879 (`ligneAEnvoyer`) ; en-têtes des colonnes en dur
+    l. 1201-1204 (« Prix unitaire », « TVA % ») ; options de taux `{v}%` ; pied l. 1378-1388 (« Story 90-1 (#1874) : le
+    pied montre le hors taxe ; il le dit », clé `invoice-form-total-ht`) ; boutons *Ligne libre* et *Depuis catalogue*
+    l. 1393-1400 ; `ProductPicker` l. 1457-1460 ; `getInvoiceSettings` déjà lu (l. 496, 824).
+  - `frontend/src/lib/components/invoices/ProductPicker.svelte:113` (`{formatInvoiceTotal(p.unitPrice)} CHF · TVA
+    {p.vatRate}%` : taux écrit sans le formateur unique).
+  - `frontend/src/routes/(app)/products/+page.svelte` (970 lignes) : **formulaire de création et de modification dans
+    un dialogue** (`Dialog.Root bind:open={formOpen}`, l. 754-922 : nom, description, prix unitaire, taux, compte de
+    produit — et, après 85-4b, code TVA et type de prix) ; prix l. 322-325, 492-501 ; taux l. 333-374 ; liste
+    l. 697-700 (`formatVatRate`) ; E2E qui lisent ce dialogue par son rôle : `products-vat-disabled.spec.ts:79-104`,
+    `products.spec.ts`.
+  - Patron d'un panneau de la page : `frontend/src/lib/features/supplier-invoices/SupplierCreatePanel.svelte`
+    (C-30-2-8).
+  - `frontend/src/routes/(app)/invoices/[id]/+page.svelte` (2320 lignes) : `COLONNES_LIGNES = 6` (l. 177, 7 après
+    85-4b) ; en-tête « Prix unitaire » en dur l. 1616 ; `getInvoiceSettings` lu l. 470 ; dialogue de création d'un avoir
+    l. 2281-2310 (confirmation sans champ, « Un avoir total sera créé… »), geste `confirmCreateCreditNote` l. 145-172
+    (`createCreditNote({ invoiceId, date })`) : l'avoir **n'a pas de formulaire de lignes** — ses lignes et leur type
+    viennent de la facture (85-5).
+  - `frontend/src/routes/(app)/credit-notes/[id]/+page.svelte` (233 lignes) : colonne *Total HT* l. 179, totaux
+    l. 219-226 (`credit-notes-col-total`, `credit-notes-col-total-ttc`) ; **aucun** `getInvoiceSettings` (commentaire
+    l. 55).
+  - `frontend/src/routes/(app)/settings/invoicing/+page.svelte` (918 lignes) : page entière, formulaire en sections
+    (l. 463) ; `isAdmin` l. 249 ; **un rôle autre qu'Administrateur ne voit que l'avis « Accès réservé aux
+    administrateurs »** (l. 454-457), aucun champ en lecture.
+  - Convention de l'année côté frontal : `vat-settings.types.ts:35, 92` (`pricesIncludeVat`) ;
+    `GET /api/v1/vat-settings` et `/status` (`crates/kesh-api/src/lib.rs:1465-1469`, tous rôles, l. 375-378).
+  - PDF : `crates/kesh-qrbill/src/types.rs:208-218` (`InvoiceLinePdf { kind, description, quantity, unit_price,
+    vat_rate, line_total }`) ; `crates/kesh-qrbill/src/pdf.rs` : colonnes l. 684-688 (`col_unit = left + 110`,
+    `col_vat = left + 140`, `col_tot = left + 160` : **30 mm** pour l'en-tête du prix unitaire), en-têtes l. 691-719
+    (`invoice-pdf-unit-price`, `invoice-pdf-line-total`), lignes l. 784-798 (taux `format!("{}%", format_ch(rate, 2))`,
+    l. 791, soit « 8.10% »), récapitulatif l. 2176-2181 (« TVA 8.1% »), `largeur_valeur` l. 1366 (largeur d'un texte) ;
+    clés `crates/kesh-i18n/locales/fr-CH/messages.ftl:912-914` ; `QrBillI18n::get` refuse une clé inconnue en
+    `debug_assert` (`types.rs:237-274`). `crates/kesh-api/src/routes/invoice_pdf_service.rs` : `lignes_pdf` (l. 103,
+    une construction pour le rendu et pour la validation), `controler_la_capacite_du_pdf` (l. 138), `render_document`
+    (l. 288, facture et **rappel**) ; la facture passe par `issued_invoice_pdf::get_or_freeze`, qui la **fige au premier
+    rendu** (l. 281-285) ; le rappel et l'avoir se rendent à chaque demande (`credit_notes::get_credit_note_pdf`).
   - i18n : `frontend/src/lib/shared/i18n-keys.test.ts:1666` (`sitesTotal: 5173` au 2026-12-10 — se recompte après
     les Epics 85 et 88-3a, ne se fusionne pas).
   - Manuel : `docs/manual/fr/chapitres/utilisateur/facturation.tex` (§ *Le prix et le taux de TVA d'une ligne*,
     l. 153, `sec:prix-taux-ligne` ; § *Le total arrondi à 5 centimes*, l. 271 ; § *Ce que le PDF imprime*, l. 536 ;
     § *L'avoir*, l. 1057) ; `carnet-d-adresses.tex:80` (§ *Catalogue produits*).
   - E2E voisins : `frontend/tests/e2e/invoice-rounding-5-centimes.spec.ts`, `credit-notes.spec.ts`,
-    `invoice-validation-pdf.spec.ts`.
+    `invoice-validation-pdf.spec.ts`, `products.spec.ts`, `products-vat-disabled.spec.ts`.
 
 ## Acceptance Criteria
 
 ### Article
 
-1. **AC-1 — Type de prix servi.** La constante frontale de 85-4b (*TTC non servi*) est retournée : le champ *Type de
-   prix* de l'article offre **HT** et **TTC** (deux boutons radio ou un sélecteur à deux valeurs, libellés « Prix
-   HT » / « Prix TTC (TVA comprise) »). Le libellé du champ *Prix unitaire* suit le type (« Prix unitaire HT » /
-   « TTC »). Un article neuf reçoit le type par défaut des réglages (`defaultProductPriceType`). La liste des articles
-   montre le type à côté du prix (« 108.10 TTC »), et le `ProductPicker` aussi (l. 113). La constante est **retirée**
-   (plus aucun site ne la lit : grep à zéro), non laissée vraie.
+1. **AC-1 — Type de prix servi.** La constante `TYPES_DE_PRIX_SERVIS` de 85-4b (`features/products/price-type.ts`) est
+   **retirée avec sa branche « un seul type »** (la ligne de texte « Prix saisis hors taxe (HT) ») : le champ *Type de
+   prix* de l'article est toujours le `<select>` de 85-4b à deux valeurs, libellés « Prix HT » / « Prix TTC (TVA
+   comprise) » (clés `products-price-type-net`, `products-price-type-gross`, la seconde ajoutée ici). Contrôle de
+   retrait : `grep -rn "TYPES_DE_PRIX_SERVIS\|price-type.ts" frontend/src` à zéro **après avoir relevé à l'étape 0
+   le nom réel posé par 85-4b** (un grep d'un nom qui n'existe pas est vert à vide) ; le test Vitest de 85-4b qui fixait
+   la constante est réécrit (le sélecteur offre les deux types), jamais supprimé. Le libellé du champ *Prix unitaire*
+   suit le type (« Prix unitaire HT » / « TTC »). Un article neuf reçoit le type par défaut des réglages
+   (`defaultProductPriceType`, lu par `getInvoiceSettings` ; lecture en échec : HT). **Changer le type d'un article
+   existant ne convertit pas son prix** : un avis sous le champ le dit dès que le type diffère de celui enregistré
+   (« Le prix saisi sera lu TVA comprise : vérifiez-le » / « … hors taxe … »), sans bloquer (C-3b-8) ; les factures
+   existantes ne changent pas (la ligne garde son prix et son type). La liste des articles montre le type à côté du prix
+   (« 108.10 TTC »), et le `ProductPicker` aussi (l. 113), le taux y passant par le formateur unique (« TVA 8,1 % »,
+   AC-14).
+2. **AC-2 — Le formulaire de l'article dans un panneau de la page** (C-0-11). Le formulaire de création et de
+   modification (aujourd'hui `Dialog`, `products/+page.svelte:754-922`, cinq champs avant l'Epic 85, sept après)
+   s'ouvre dans un **panneau de la page** sur le patron de `SupplierCreatePanel.svelte`, plus dans une fenêtre ; les
+   confirmations (archivage l. 924-947, conflit de version l. 949-970) restent des dialogues. Si 85-4b a déjà fait ce
+   déplacement (à relever à l'étape 0), il est gardé tel quel. Les E2E qui lisent le formulaire par
+   `getByRole('dialog')` (`products-vat-disabled.spec.ts:79-104`, `products.spec.ts`) sont réécrits sur le panneau,
+   contrôle d'accessibilité compris ; aucun n'est supprimé. Focus : à l'ouverture, sur le premier champ ; à la
+   fermeture, rendu au bouton qui l'a ouvert ; `Échap` ferme sans enregistrer.
 
 ### Formulaire de facture
 
-2. **AC-2 — Type par ligne.** Chaque ligne chiffrée porte un contrôle **HT / TTC** (colonne compacte à côté du prix,
-   accessible au clavier, `aria-label` « Type de prix de la ligne N »). Une ligne créée depuis un article reçoit le
-   type de l'article (l. 576-577) ; une ligne libre (l. 534-541) reçoit **TTC si la convention de l'année de la date de
-   la facture est « prix TVA comprise »** (`pricesIncludeVat` de `GET /api/v1/vat-settings`), **HT sinon ou si la
-   convention ne se charge pas** (C-3b-2) ; la ligne reste modifiable tant que la pièce est en brouillon. Changer la
-   date de la facture ne change pas le type d'une ligne existante. Le type est envoyé (`priceType`, `ligneAEnvoyer`)
-   et relu (`ligneDepuisReponse`). Une ligne de commentaire ou de titre n'a pas de type.
-3. **AC-3 — Pied pendant la saisie.** Le miroir frontal du pied (85-4b) reçoit la **branche `gross`** de 88-3a
-   (mêmes sous-groupes par taux, même répartition, même arrondi), tenue égale au Rust par les **vecteurs `gross`** de
-   `pied-vecteurs.json` (lus par le test Vitest existant de 85-4b, aucun second fichier). Le pied affiche *Net*, *TVA
-   x,x %* (net du taux et TVA) par taux, *Brut*, *Arrondi* si non nul, *Total à payer* ; après enregistrement, les
-   montants sont ceux du `footer` du serveur. Jamais un troisième calcul indépendant.
-4. **AC-4 — Affichage HT ou TTC des lignes.** Selon `priceDisplay` (réglages de la société) : `net` → prix unitaire
-   et total de ligne montrés **HT** ; `gross` → montrés **TTC**. Une ligne dont le type diffère de l'affichage montre
-   la valeur convertie **en lecture**, la valeur saisie restant celle de son type (le champ de saisie garde le prix tel
-   qu'il est saisi ; la valeur convertie s'affiche sous le champ, en petit, avec son type : « soit 100.00 HT »). La
-   conversion d'une ligne est celle de la fonction pure d'AC-9, au centime. Le pied ne change pas avec l'affichage.
+3. **AC-3 — Type par ligne.** Chaque ligne chiffrée porte un contrôle **HT / TTC** (colonne compacte à côté du prix,
+   accessible au clavier, `aria-label` « Type de prix de la ligne N » ; `LINE_TABLE_COLUMNS` augmente d'un et chaque
+   `colspan` le lit, comme 85-4b l'impose). Une ligne créée depuis un article reçoit le type de l'article
+   (`onProductSelect`, l. 570-577 ; `productId` envoyé, 85-4b) ; une ligne libre (l. 534-541) reçoit **TTC si la
+   convention de l'année de la date de la facture est « prix TVA comprise »** (`setting.pricesIncludeVat` du statut à la
+   date déjà lu par `getVatStatus(date)`, 85-4b — aucune seconde requête), **HT sinon, si l'année n'a pas de réglage
+   (`reason: year_not_set`), si la société n'est pas inscrite, si le statut ne se charge pas ou n'est pas encore
+   chargé** (C-3b-2) ; la ligne reste modifiable tant que la pièce est en brouillon. Changer la date de la facture ne
+   change pas le type d'une ligne existante. Basculer le type d'une ligne ne convertit pas son prix (le pied change, la
+   conversion d'AC-5 se lit sous le champ). Le type est envoyé (`priceType`, `ligneAEnvoyer`) et relu
+   (`ligneDepuisReponse`). Une ligne de commentaire ou de titre n'a pas de type.
+4. **AC-4 — Pied pendant la saisie.** Le miroir frontal du pied (`document-footer.ts`, 85-4b) reçoit la **branche
+   `gross`** de 88-3a (mêmes sous-groupes par taux — `net` et `gross` arrondis chacun au centime, puis sommés —, même
+   règle de la pièce, même arrondi aux 5 centimes ; les répartitions `par_code` restent non calculées à l'écran), tenue
+   égale au Rust par les **vecteurs `gross`** de `pied-vecteurs.json` (lus par le test Vitest existant de 85-4b, aucun
+   second fichier) ; le cas Vitest de 85-4b qui fixait le refus d'une ligne `gross` est **réécrit** en cas de la branche
+   servie. `DocumentFooter.svelte` affiche *Net*, *TVA 8,1 %* (net du taux et TVA) par taux positif, *Brut*, *Arrondi*
+   si non nul, *Total à payer* ; à la relecture d'une facture enregistrée, les montants sont ceux du `footer` du
+   serveur. Jamais un troisième calcul indépendant.
+5. **AC-5 — Affichage HT ou TTC des lignes.** Selon `priceDisplay` (réglages de la société, lu par
+   `getInvoiceSettings` ; lecture en échec : `net`) : `net` → prix unitaire et total de ligne montrés **HT** ; `gross`
+   → montrés **TTC** ; les en-têtes des colonnes le disent (« Prix unitaire HT » / « TTC », « Total HT » / « TTC »). Une
+   ligne dont le type diffère de l'affichage garde, dans son champ de saisie, le prix tel qu'il est saisi ; la valeur
+   convertie s'affiche **sous le champ**, en petit, avec son type (« soit 100.00 HT »), et le total de la ligne est
+   montré converti. La conversion est celle de la fonction pure d'AC-10, au centime. Le pied ne change pas avec
+   l'affichage.
 
 ### Fiche de facture et avoir
 
-5. **AC-5 — Fiche de facture.** Les lignes montrent leur type (« HT » / « TTC ») et leurs montants selon l'affichage
-   (AC-4) ; le pied est celui de 85-4b (`footer`).
-6. **AC-6 — Avoir.** La fiche de l'avoir (`credit-notes/[id]/+page.svelte`) montre le type de chaque ligne (repris de
-   la facture, 85-5), ses montants selon l'affichage, et le pied (`footer` de l'avoir, 85-3) — en remplaçant les seuls
-   *Total HT* et *Total TTC* (l. 219-226) par *Net*, *TVA par taux*, *Brut*, *Arrondi*, *Total*. Le dialogue de
-   création d'un avoir (fiche de facture, l. 145-168) annonce le total TTC de l'avoir, qui est celui de la facture.
+6. **AC-6 — Fiche de facture.** Une colonne *Saisi* (« HT » / « TTC ») donne le type de chaque ligne
+   (`COLONNES_LIGNES` augmente d'un, le `colspan` des lignes de texte le lit déjà) ; prix et total sont montrés selon
+   l'affichage (AC-5), en-têtes compris ; la note d'AC-10 s'affiche sous le tableau quand une ligne est convertie ; le
+   pied est celui de 85-4b (`footer`).
+7. **AC-7 — Avoir.** La fiche de l'avoir (`credit-notes/[id]/+page.svelte`) lit désormais les réglages de facturation
+   (`getInvoiceSettings`, pour `priceDisplay` ; échec : `net`) et montre le type de chaque ligne (`priceType` rendu par
+   l'API, 85-5), ses montants selon l'affichage, et le pied (`DocumentFooter` sur le `footer` de l'avoir, 85-3) — en
+   remplaçant les seuls *Total HT* et *Total TTC* (l. 219-226) par *Net*, *TVA par taux*, *Brut*, *Arrondi*, *Total* ;
+   les clés retirées (`credit-notes-col-total`, `credit-notes-col-total-ttc`, et `credit-notes-col-line-total` si
+   l'en-tête change) se traitent ici, sans clé orpheline, tests Vitest et E2E qui les lisent réécrits. Le dialogue de
+   création d'un avoir (`invoices/[id]/+page.svelte:2281-2310`) reste une confirmation sans champ (85-5 C-5-11) ; il
+   gagne une phrase qui donne le total de l'avoir (`footer.total` de la facture : l'avoir est total).
 
 ### Réglages de la société
 
-7. **AC-7 — Réglages de facturation.** La page des réglages de facturation porte :
-   - *Type de prix des articles neufs* (85-4b AC-7) : **HT et TTC** offerts (constante retournée) ;
+8. **AC-8 — Réglages de facturation.** La page des réglages de facturation (page entière, formulaire en sections :
+   conforme à C-0-11) porte :
+   - *Type de prix des articles neufs* (85-4b AC-12) : **HT et TTC** offerts ; la page **envoie désormais**
+     `defaultProductPriceType` ;
    - **Affichage des prix** (neuf) : « HT » / « TTC », aide : « Choisit comment l'écran et le PDF montrent les prix des
-     lignes. Ne change aucun montant : le pied montre toujours le net, la TVA par taux et le brut. » ; écrit par
-     `priceDisplay` (88-3a AC-13) ; Administrateur seul, en lecture pour les autres rôles (patron de la page,
-     l. 249, 454). Un refus du serveur (`400`) s'affiche sous le champ, la saisie gardée.
+     lignes. Ne change aucun montant : le pied montre toujours le net, la TVA par taux et le brut. Un PDF de facture
+     déjà émis ne change pas. » ; écrit par `priceDisplay` (88-3a AC-13), toujours envoyé par cette page. Un refus du
+     serveur (`400`) s'affiche sous le champ, la saisie gardée ; le conflit de version suit le patron existant de la
+     page (relecture l. 425-426).
+   - Accès : **inchangé** — un rôle autre qu'Administrateur voit l'avis « Accès réservé aux administrateurs »
+     (l. 454-457), comme aujourd'hui ; il lit néanmoins l'effet du réglage partout où il saisit ou lit une facture
+     (AC-5 à AC-7 : `GET` ouvert à tous les rôles).
 
 ### PDF
 
-8. **AC-8 — PDF selon l'affichage.** Le PDF de la facture et de l'avoir (85-6) imprime les colonnes *Prix unitaire* et
-   *Total* **HT ou TTC selon `priceDisplay`**, avec l'en-tête qui le dit (« Prix unitaire TTC », « Total TTC ») ; le
-   pied (net, TVA par taux, brut, arrondi, total) est celui de 85-6, inchangé. `InvoiceLinePdf` reçoit les valeurs déjà
-   converties par le service (AC-9) et un indicateur d'affichage pour l'en-tête ; `kesh-qrbill` ne calcule rien. Le
-   montant de la QR est `footer.total` (inchangé). **Un PDF figé** (premier envoi, `get_or_freeze`) garde l'affichage
-   de son gel : changer le réglage ne réécrit aucun PDF figé (test). Capacité de la page : l'en-tête allongé ne réduit
-   pas le nombre de lignes admis par le refus existant « des lignes qui ne tiennent pas sur la page » (test sur la
-   facture la plus longue admise).
-9. **AC-9 — Une seule conversion d'affichage.** Fonction pure `kesh-core` (près du pied) :
-   `ligne_affichee(montant, prix_unitaire, quantite, taux, type, affichage) -> (prix_unitaire_affiche, total_affiche)` —
-   type = affichage : valeurs telles quelles ; `net` → TTC : `total + line_vat_amount(total, taux)`, prix unitaire
-   × (100 + taux) / 100 arrondi au centime ; `gross` → HT : `total − vat_from_gross(total, taux)`, prix unitaire × 100 /
-   (100 + taux) arrondi au centime. Miroir frontal tenu par une **section `affichage`** ajoutée à `pied-vecteurs.json`
-   (au moins dix cas). ⚠️ La somme des totaux affichés peut différer du pied d'un centime par taux (arrondi par ligne
-   contre arrondi par taux) : **le pied fait foi** ; une ligne de note sous le tableau le dit quand les lignes sont
-   converties (« Montants des lignes convertis pour l'affichage ; le total fait foi »), à l'écran et sur le PDF.
+9. **AC-9 — PDF selon l'affichage.** Le PDF de la facture, du **rappel** (`render_document`, même construction) et de
+   l'avoir (85-6) imprime les colonnes *Prix unitaire* et *Total* **HT ou TTC selon `priceDisplay`**, avec l'en-tête qui
+   le dit ; le pied (net, TVA par taux, brut, arrondi, total) est celui de 85-6, inchangé. L'affichage est un champ de
+   **`InvoicePdfData`** (un par document, non par ligne : `affichage_des_prix`), posé par le constructeur unique de
+   85-6 (`net` pour le spécimen d'e-mail, les exemples et les tests qui ne le donnent pas) ; les valeurs des lignes
+   arrivent **déjà converties** par le service (AC-10) ; `kesh-qrbill` ne calcule rien. Le montant de la QR est
+   `footer.total` (inchangé).
+   - **En-têtes** : clés neuves dans les quatre locales, déclarées à `QrBillI18n` (sans quoi `get` échoue en
+     `debug_assert`) ; chaque libellé tient dans sa colonne (30 mm pour le prix unitaire), mesuré par `largeur_valeur`
+     dans un test qui parcourt les quatre locales et les deux affichages ; un libellé trop long s'abrège dans le
+     catalogue (« Prix unit. TTC »), jamais il ne déborde sur la colonne voisine.
+   - **Moment du rendu** : la facture est figée au **premier rendu** (`get_or_freeze`) — changer le réglage ne
+     réécrit aucun PDF figé (test : empreinte inchangée après changement du réglage) ; le rappel et l'avoir, rendus à
+     chaque demande, suivent le réglage **du moment de leur rendu** (C-3b-6).
+   - **Capacité** : la note de conversion (AC-10) est une ligne imprimée. Le contrôle de la validation
+     (`controler_la_capacite_du_pdf`) la **réserve toujours**, quel que soit l'affichage du moment (le réglage peut
+     changer entre la validation et le premier rendu) : elle entre dans la liste que lisent la réserve et le dessin
+     (motif `lignes_du_pied` de 85-6). Au rendu, une fonction pure décide d'imprimer la note si elle tient ; pour une
+     pièce validée avant cette story qui n'a plus la place, la note est **omise**, jamais le rendu refusé (« aucune
+     facture validée ne devient inimprimable », 85-6 C-6-4). Tests aux limites : place exacte avec note réservée =
+     acceptée, une ligne de plus = refusée à la validation ; pièce ancienne pleine rendue en affichage converti sans
+     note ; l'en-tête allongé ne change pas l'ordonnée de la première ligne.
+10. **AC-10 — Une seule conversion d'affichage.** Fonction pure `kesh-core` (module du pied de 85-3) :
+    `ligne_affichee(prix_unitaire, quantite, montant, taux, type, affichage) -> (prix_unitaire_affiche, total_affiche)`
+    — type = affichage : valeurs telles quelles (montant arrondi au centime pour l'affichage) ; `net` → TTC :
+    `total = arrondi_centime(montant + line_vat_amount(montant, taux))`, prix unitaire × (100 + taux) / 100 arrondi au
+    centime ; `gross` → HT : `total = arrondi_centime(montant − vat_from_gross(montant, taux))`, prix unitaire × 100 /
+    (100 + taux) arrondi au centime ; taux nul (code sans taux, Q-0-2) : valeurs telles quelles. Arrondi
+    `MidpointAwayFromZero`, comme le pied. **Vecteurs** : au moins dix cas (deux sens, taux nul, quantité
+    fractionnaire, montant à quatre décimales, demi-centime), lus **par un test Rust de `ligne_affichee` et par le
+    test Vitest du miroir frontal** ; ils s'ajoutent à `pied-vecteurs.json` **sans changer le format que lisent les
+    tests de 85-3 et de 85-4b** (une clé neuve d'un objet racine, ou, si le fichier est un tableau de vecteurs du pied,
+    un fichier voisin `affichage-vecteurs.json` — à décider à l'étape 0 sur le format réel, écrit au Change Log). ⚠️ La
+    somme des totaux affichés peut différer du pied d'un centime par taux (arrondi par ligne contre arrondi par taux) :
+    **le pied fait foi** ; une note sous le tableau le dit quand au moins une ligne est convertie (« Montants des lignes
+    convertis pour l'affichage ; le total fait foi »), à l'écran et sur le PDF.
 
-### i18n, manuel, captures, E2E
+### i18n, taux, manuel, captures, E2E
 
-10. **AC-10 — i18n.** Clés neuves dans les quatre locales (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
-    et fallbacks Svelte) : libellés HT/TTC de l'article, de la ligne et des réglages, en-têtes du PDF, aide de
-    l'affichage, note de conversion ; **retrait** des messages de `PRICE_TYPE_NOT_SERVED` posés par 85-4b (code
-    retiré par 88-3a) ; `sitesTotal` de `i18n-keys.test.ts` **recompté depuis la source** après la fusion de
-    l'Epic 85 et de 88-3a (valeur et ventilation écrites au Change Log) ; `npm run lint-i18n-ownership` vert. Les
-    libellés du PDF suivent la langue du document (85-6, registre 85 C-0-9).
-11. **AC-11 — Manuel FR** (`.tex` seul, aucun PDF commité) :
+11. **AC-11 — i18n.** Clés neuves dans les quatre locales (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+    et fallbacks Svelte, préfixes de `lint-i18n-ownership`) : libellés HT/TTC de l'article (dont
+    `products-price-type-gross`), de la ligne, de la colonne *Saisi* et des réglages, avis du changement de type,
+    en-têtes de l'écran et du PDF, aide de l'affichage, note de conversion ; **retrait** de tout ce que 85-4b a posé pour
+    `PRICE_TYPE_NOT_SERVED` (85-4b AC-9 affiche le message du serveur : le contrôle est un grep à zéro du code dans
+    `frontend/src` et les quatre `.ftl`, hors historique) ; `sitesTotal` de `i18n-keys.test.ts` **recompté depuis la
+    source** après la fusion de l'Epic 85 et de 88-3a (valeur et ventilation écrites au Change Log) ; `npm run
+    lint-i18n-ownership` vert. Les libellés du PDF suivent la langue du document (85-6 : client pour la facture et le
+    rappel, installation pour l'avoir).
+12. **AC-12 — Manuel FR** (`.tex` seul, aucun PDF commité) :
     - `facturation.tex` : sous-section neuve « Prix HT ou TTC d'une ligne » après `sec:prix-taux-ligne`
       (`\keshconcept` : qui supporte un changement de taux selon le type ; `\keshmiseenoeuvre` ; `\keshregles` : type
-      repris de l'article, ligne libre selon la convention de l'année, TVA ajoutée ou extraite, arrondi de la pièce,
-      code sans taux, taux mixte ; `\keshrefus` s'il y en a) ; § *Ce que le PDF imprime* (l. 536) : l'affichage ;
-      § *Le total arrondi à 5 centimes* (l. 271) : le brut arrondi lignes TTC comprises ; § *L'avoir* (l. 1057) : le
-      type repris ;
-    - `carnet-d-adresses.tex` § *Catalogue produits* (l. 80) : le champ *Type de prix* ;
-    - la page des réglages de facturation (section à situer au code du manuel à l'étape 0) : les deux réglages ;
+      repris de l'article, ligne libre selon la convention de l'année (à l'écran seulement ; l'API garde HT sans type),
+      basculer le type ne convertit pas le prix, TVA ajoutée ou extraite, arrondi de la pièce, code sans taux, taux
+      mixte ; environnement `keshrefus` s'il y en a) ; § *Ce que le PDF imprime* (l. 536) : l'affichage, la note de
+      conversion et son omission sur une pièce ancienne pleine ; § *Le total arrondi à 5 centimes* (l. 271) : le brut
+      arrondi lignes TTC comprises ; § *L'avoir* (l. 1057) : le type repris ;
+    - `carnet-d-adresses.tex` § *Catalogue produits* (l. 80) : le champ *Type de prix*, l'avis au changement de type,
+      le panneau ;
+    - la page des réglages de facturation (section à situer au code du manuel à l'étape 0) : les deux réglages,
+      Administrateur seul ;
     - retrait de la phrase de 85-4b « les prix TTC viendront » (C-4b-3) ;
-    - chaque phrase vérifiée au code, ligne citée au Change Log ; captures référencées (`\keshscreenshot`).
-12. **AC-12 — Captures** (thème clair, base de démonstration jetable), hors dépôt sous
+    - taux écrits « 8,1 % » ; chaque phrase vérifiée au code, ligne citée au Change Log ; captures référencées
+      (`\keshscreenshot`).
+13. **AC-13 — Captures** (thème clair, base de démonstration jetable), hors dépôt sous
     `kesh-gate-logs/epic-tva/epic-88-reste/e883b/`, référencées dans le Dev Agent Record et le prompt de revue :
-    article TTC (formulaire et liste) ; facture en saisie à lignes mixtes, pied par taux ; même facture avec
-    l'affichage TTC (valeurs converties et note) ; fiche d'une facture validée ; fiche de l'avoir ; réglages de
-    facturation (Administrateur, puis Comptable en lecture) ; PDF en affichage HT et en affichage TTC. Les captures du
-    manuel (`docs/manual/fr/screenshots/`) en sont tirées.
-13. **AC-13 — Tests.**
-    - **Vitest** : miroir du pied sur les vecteurs `gross` ; conversion d'affichage sur la section `affichage` ;
-      `ligneAEnvoyer` envoie `priceType` ; ligne depuis l'article → type de l'article ; ligne libre → TTC si la
-      convention est TTC, HT si elle est HT **ou ne se charge pas** ; changer la date ne change pas le type ; constante
-      *TTC non servi* absente ; réglages : champ en lecture hors Administrateur.
+    article TTC (panneau et liste, avis de changement de type) ; facture en saisie à lignes mixtes, pied par taux ;
+    même facture avec l'affichage TTC (valeurs converties et note) ; fiche d'une facture validée ; fiche de l'avoir ;
+    réglages de facturation (Administrateur ; avis d'accès pour un Comptable) ; PDF en affichage HT et en affichage
+    TTC. Les captures du manuel (`docs/manual/fr/screenshots/`) en sont tirées.
+14. **AC-14 — Taux écrits « 8,1 % »** (C-0-10). Tout taux que cette story affiche ou imprime passe par **un seul
+    formateur par couche** : à l'écran, le formateur unique adapté par 85-4b (`formatVatRate` ou son successeur :
+    français « 8,1 % », virgule, espace insécable avant `%` ; autres langues : forme existante) — `ProductPicker:113`,
+    liste des articles, colonne et options de taux du formulaire, pied ; au PDF, une fonction unique de `kesh-qrbill`
+    qui prend la langue du document (posée par 85-6 si elle existe, sinon ici), employée par la colonne des lignes
+    (`pdf.rs:791`) et par le pied (`pdf.rs:2176-2181` ou son remplaçant de 85-6) ; espace insécable U+00A0 (présent dans
+    l'encodage de la police intégrée). Test : « 8,1 % » en français, forme existante dans les trois autres langues,
+    pour 8.10, 2.60, 3.80 et 0.
+15. **AC-15 — Tests.**
+    - **Rust** : `ligne_affichee` sur les vecteurs d'affichage (AC-10) ; rendu du PDF de la facture, du rappel et de
+      l'avoir en affichage `net` et `gross` (en-têtes, valeurs converties, note), par extraction du texte ; largeur
+      des en-têtes (AC-9) ; PDF figé inchangé après changement du réglage ; capacité aux limites avec la note (AC-9) ;
+      formateur de taux du PDF (AC-14).
+    - **Vitest** : miroir du pied sur les vecteurs `gross` (cas de refus réécrit) ; conversion d'affichage sur les
+      vecteurs d'affichage ; `ligneAEnvoyer` envoie `priceType` ; ligne depuis l'article → type de l'article ; ligne
+      libre → TTC si la convention est TTC, HT si elle est HT, si l'année n'a pas de réglage **ou si le statut ne se
+      charge pas** ; changer la date ne change pas le type ; sélecteur du type de l'article à deux valeurs (test de la
+      constante de 85-4b réécrit) ; avis au changement de type d'un article ; réglages : `priceDisplay` et
+      `defaultProductPriceType` envoyés ; formateur de taux de l'écran.
     - **E2E** Playwright `frontend/tests/e2e/invoice-prix-ttc.spec.ts` : (1) **une facture TTC** — article TTC 108.10
-      à 8.1 %, facture, pied net 100.00 / TVA 8.10 / brut 108.10, validation, montant de la QR et reste dû = total ;
-      (2) **une facture HT** — inchangée (net, TVA ajoutée), même parcours ; (3) **une facture mixte** — une ligne HT
-      et une TTC au même taux et une ligne à un autre taux, pied par taux, validation, avoir, fiche de l'avoir au même
-      total ; (4) l'affichage TTC : valeurs converties à l'écran, en-têtes TTC du PDF, total inchangé ; (5) Comptable :
-      réglages en lecture.
+      à 8,1 % créé dans le panneau, facture, pied net 100.00 / TVA 8,1 % 8.10 / brut 108.10, validation, montant de la
+      QR et reste dû = total ; (2) **une facture HT** — inchangée (net, TVA ajoutée), même parcours ; (3) **une facture
+      mixte** — une ligne HT et une TTC au même taux et une ligne à un autre taux, pied par taux, validation, avoir,
+      fiche de l'avoir au même total ; (4) l'affichage TTC : valeurs converties à l'écran et note, en-têtes TTC du PDF,
+      total inchangé ; (5) **Comptable** : page des réglages = avis d'accès, et la facture qu'il saisit montre les
+      lignes selon l'affichage réglé par l'Administrateur. E2E des articles réécrits sur le panneau (AC-2).
     - **Mutations** : (M1) envoyer la ligne sans `priceType` → E2E (1) rouge ; (M2) calculer le pied `gross` hors du
       miroir (ajouter la TVA) → vecteurs rouges ; (M3) convertir l'affichage en changeant la valeur stockée → E2E (4)
-      rouge (total changé) ; (M4) ligne libre toujours HT → test Vitest de la convention rouge.
+      rouge (total changé) ; (M4) ligne libre toujours HT → test Vitest de la convention rouge ; (M5) ne réserver la
+      note qu'en affichage converti → test de capacité rouge ; (M6) écrire le taux par `format!("{}%")` au PDF → test du
+      formateur rouge.
 
 ## Tâches
 
-- [ ] **T0 — Étape 0** (Change Log, lignes lues) : constante *TTC non servi* de 85-4b (nom, sites) ; miroir frontal du
-      pied et chargeur des vecteurs (85-4b) ; réglage `defaultProductPriceType` à l'écran ; impression du pied (85-6) ;
-      `priceType`/`priceDisplay`/`footer` servis par 88-3a ; section du manuel des réglages de facturation.
-- [ ] T1 — Tests d'abord : Vitest, vecteurs `affichage`, E2E (AC-13).
-- [ ] T2 — Article et réglages (AC-1, AC-7).
-- [ ] T3 — Formulaire de facture : type par ligne, convention de l'année, miroir `gross`, affichage (AC-2 à AC-4).
-- [ ] T4 — Fiche de facture et avoir (AC-5, AC-6).
-- [ ] T5 — Conversion `kesh-core`, PDF (AC-8, AC-9).
-- [ ] T6 — i18n et `sitesTotal`, manuel, captures (AC-10 à AC-12).
+- [ ] **T0 — Étape 0** (Change Log, lignes lues) : nom réel de la constante de 85-4b et de son test ; miroir frontal du
+      pied, son cas de refus `gross` et le chargeur des vecteurs (85-4b) ; format réel de `pied-vecteurs.json` (objet ou
+      tableau, AC-10) ; formateur de taux de l'écran adapté par 85-4b et celui du PDF (85-6) ; formulaire de l'article
+      déjà en panneau ou non (AC-2) ; `defaultProductPriceType` à l'écran ; impression du pied, constructeur
+      d'`InvoicePdfData` et listes de la réserve (85-6) ; `priceType`/`priceDisplay`/`footer` servis par 88-3a ;
+      `priceType` des lignes d'avoir (85-5) ; section du manuel des réglages de facturation.
+- [ ] T1 — Tests d'abord : Rust, Vitest, vecteurs d'affichage, E2E (AC-15).
+- [ ] T2 — Article (panneau, type, avis) et réglages (AC-1, AC-2, AC-8).
+- [ ] T3 — Formulaire de facture : type par ligne, convention de l'année, miroir `gross`, affichage (AC-3 à AC-5).
+- [ ] T4 — Fiche de facture et avoir (AC-6, AC-7).
+- [ ] T5 — Conversion `kesh-core`, PDF (en-têtes, capacité, rappel, avoir), formateurs de taux (AC-9, AC-10, AC-14).
+- [ ] T6 — i18n et `sitesTotal`, manuel, captures (AC-11 à AC-13).
 
 ## Dépendances
 
 - **88-3a** (bloquant) : `gross` accepté sur l'article, la ligne et le réglage du type par défaut ; `PRICE_TYPE_NOT_SERVED`
-  retiré ; `footer` servi pour les lignes `gross` (factures et avoirs) ; `priceDisplay` lu et écrit (Administrateur) ;
-  vecteurs `gross` dans `pied-vecteurs.json` ; choix C-3a-3 (l'API garde `net` pour une ligne libre sans type :
-  l'écran applique la convention).
-- **Epic 85** : **85-4b** (constante *TTC non servi*, champ et liste du type de l'article, pied et miroir frontal,
-  chargeur des vecteurs côté Vitest, réglage du type par défaut, fiche de facture) ; **85-5** (type repris par l'avoir) ;
-  **85-6** (pied imprimé, mentions, langue du document, capacité du PDF) ; **85-3** (`footer` de l'avoir, table de
-  vecteurs). Si 85-4b n'a pas posé le chargeur Vitest des vecteurs, 88-3b le crée (85-4b le prévoit dans l'autre
-  sens).
+  retiré ; `footer` servi pour les lignes `gross` (factures et avoirs) ; `priceDisplay` lu par tous les rôles et écrit
+  par l'Administrateur, préservé s'il est absent du `PUT` ; vecteurs `gross` dans `pied-vecteurs.json` ; choix C-3a-3
+  (l'API garde `net` pour une ligne libre sans type : l'écran applique la convention, C-0-9).
+- **Epic 85** : **85-4b** (constante `TYPES_DE_PRIX_SERVIS`, `<select>` du type, `DocumentFooter.svelte`, miroir
+  `document-footer.ts` et chargeur Vitest des vecteurs, `getVatStatus(date)` au formulaire, `productId` envoyé, réglage
+  du type par défaut, fiche de facture, formateur de taux de l'écran) ; **85-5** (type repris par l'avoir et rendu par
+  l'API) ; **85-6** (pied imprimé, constructeur d'`InvoicePdfData`, listes de la réserve, `format_du_pied`, langue du
+  document) ; **85-3** (`footer` de la facture et de l'avoir, table de vecteurs). Si 85-4b n'a pas posé le chargeur
+  Vitest des vecteurs, 88-3b le crée (85-4b le prévoit dans l'autre sens).
 - **Epic 81** : aucune attente nouvelle (le sélecteur de code est celui de 85-4b).
 - **Epics 83, 84, TVA-4b** : aucune attente.
 - **Epic 86** (TDFN, 86-4) : la facture d'une année en TDFN affiche le taux légal et le pied (net, TVA, brut) ;
   l'affichage HT/TTC s'y applique tel quel ; aucune attente.
 - **Epic 87** (reçu) : aucune attente.
-- **88-4** : relit le chapitre écrit ici (AC-11) contre le code.
+- **88-4** : relit le chapitre écrit ici (AC-12) contre le code.
 - **88-5** : les LOW hors périmètre de cette story, s'il y en a.
 
 ## Dev Notes
 
 - **Modules** : frontend (`components/invoices/InvoiceForm.svelte`, `ProductPicker.svelte`, `features/invoices`,
   `features/products` + page, `credit-notes/[id]`, `invoices/[id]`, `settings/invoicing`), `kesh-core` (une fonction
-  de conversion), `kesh-qrbill` (en-têtes et indicateur d'affichage), `kesh-api` (`invoice_pdf_service.rs`,
-  PDF de l'avoir dans `routes/credit_notes.rs`), `kesh-i18n` (catalogues), `docs/manual/fr`. Voir la dérogation.
-- **DRY** : un seul miroir du pied (celui de 85-4b, étendu), une seule conversion d'affichage (Rust, miroir tenu par les
-  vecteurs), un seul fichier de vecteurs.
+  de conversion), `kesh-qrbill` (en-têtes, champ d'affichage, note, formateur de taux), `kesh-api`
+  (`invoice_pdf_service.rs` — facture, rappel, capacité —, PDF de l'avoir dans `routes/credit_notes.rs`), `kesh-i18n`
+  (catalogues), `docs/manual/fr`. Voir la dérogation.
+- **DRY** : un seul miroir du pied (celui de 85-4b, étendu), une seule conversion d'affichage (Rust, miroir tenu par
+  les vecteurs), un seul fichier de vecteurs du pied, un seul formateur de taux par couche, une seule lecture du statut
+  TVA à la date (celle de 85-4b), le patron de panneau existant.
 - **Recoupements** (fichier de l'Epic 85) : Epic 70 réécrit `products/+page.svelte` et `InvoiceForm.svelte` (prix
-  datés : le type de l'article vaut pour tous ses prix datés) ; Epic 101 (101-4, #1990) touche les dialogues de
-  `invoices/[id]/+page.svelte`. Le second arrivé résout et garde les deux intentions.
+  datés : le type de l'article vaut pour tous ses prix datés ; le panneau d'AC-2 garde les champs de l'Epic 70) ;
+  Epic 101 (101-4, #1990) touche les dialogues de `invoices/[id]/+page.svelte`. Le second arrivé résout et garde les
+  deux intentions.
 - **Audit** : aucune action neuve (les entrées des articles, factures et réglages portent `priceType`/`priceDisplay`,
-  88-3a). **RBAC** : réglages Administrateur, le reste inchangé. **Multi-société** : le réglage et la convention sont
-  ceux de la société courante (aucune donnée d'une autre lue — le test multi-société est côté serveur, 88-3a).
-- Accessibilité : contrôle HT/TTC atteignable au clavier, état annoncé, contraste du jeton existant.
+  88-3a). **RBAC** : réglages Administrateur (page inchangée pour les autres rôles), le reste inchangé.
+  **Multi-société** : le réglage et la convention sont ceux de la société courante (aucune donnée d'une autre lue — le
+  test multi-société est côté serveur, 88-3a).
+- Accessibilité : contrôle HT/TTC atteignable au clavier, état annoncé, contraste du jeton existant ; panneau de
+  l'article (focus, `Échap`, AC-2).
 - Aucun nom de code du jeu suisse en dur.
 
 ### Dérogation à la règle de splitting
 
-Plus de cinq dossiers du frontend et trois crates (`kesh-core` une fonction, `kesh-qrbill` un en-tête, `kesh-api` le
-service du PDF). Un seul geste répété : montrer et envoyer le type d'un prix, et le présenter selon un réglage. Séparer
-le PDF de l'écran laisserait l'écran et le PDF montrer des prix différents pour la même facture ; la story est déjà
-découpée serveur / écran au kickoff. Risque accepté ; la revue relit l'égalité écran ↔ PDF par l'E2E (4).
+Plus de cinq dossiers du frontend et trois crates (`kesh-core` une fonction, `kesh-qrbill` l'en-tête, la note et le
+formateur, `kesh-api` le service du PDF). Un seul geste répété : montrer et envoyer le type d'un prix, et le présenter
+selon un réglage. Séparer le PDF de l'écran laisserait l'écran et le PDF montrer des prix différents pour la même
+facture ; la story est déjà découpée serveur / écran au kickoff. Risque accepté ; la revue relit l'égalité écran ↔ PDF
+par l'E2E (4). **Signal levé à la validation P1** (au Project Lead) : la story compte quinze AC et le déplacement du
+formulaire d'article ; un découpage naturel existe sans état intermédiaire faux — **88-3b1** (saisie : article et
+panneau, type par ligne, miroir `gross`, réglage du type par défaut, fiches, avoir, taux « 8,1 % » à l'écran) puis
+**88-3b2** (affichage : réglage `priceDisplay`, `ligne_affichee`, conversions écran et PDF, note, capacité, formateur du
+PDF) ; entre les deux, chaque ligne se montre dans son propre type, comme avant. À décider avant la passe suivante.
 
 ## Choix autonomes et questions produit
 
 - **C-3b-1** — Le contrôle HT/TTC de la ligne est visible pour toutes les sociétés (non caché quand la convention est
   HT) : un article TTC peut entrer dans n'importe quelle facture, la ligne doit le montrer.
-- **C-3b-2** — Ligne libre : convention de l'année à la date de la facture, **HT si la convention ne se charge pas** ou
-  si l'année n'a pas de réglage (non assujettie) — repli sûr : il reproduit le comportement d'avant.
+- **C-3b-2** — Ligne libre : convention de l'année à la date de la facture, lue au statut à la date de 85-4b ; **HT si le
+  statut ne se charge pas ou pas encore**, si l'année n'a pas de réglage ou si la société n'est pas inscrite — repli sûr :
+  il reproduit le comportement d'avant.
 - **C-3b-3** — L'affichage converti s'affiche **sous** le champ, la saisie restant dans le type de la ligne : convertir
   le champ de saisie lui-même changerait le prix stocké au premier aller-retour (arrondi au centime).
-- **C-3b-4** — Conversion d'affichage calculée en Rust et miroir frontal par vecteurs, comme le pied : l'écran et le
-  PDF ne peuvent pas diverger.
+- **C-3b-4** — Conversion d'affichage calculée en Rust et miroir frontal, tous deux tenus par les mêmes vecteurs : l'écran
+  et le PDF ne peuvent pas diverger.
 - **C-3b-5** — Note « le total fait foi » quand des lignes sont converties : l'écart d'un centime possible entre
   lignes converties et pied se signale au lieu de se cacher.
-- **C-3b-6** — Le PDF figé garde l'affichage de son gel (le PDF est une pièce émise).
-- **C-3b-7** — L'avoir n'a pas de formulaire de lignes : sa fiche et son dialogue suffisent (AC-6) ; aucun écran neuf.
+- **C-3b-6** — *Révisé à la validation P1.* Le PDF de la facture, figé au premier rendu, garde l'affichage de son gel (le
+  PDF est une pièce émise) ; le rappel et l'avoir, rendus à chaque demande, suivent le réglage du moment (un rappel est
+  un document neuf ; l'avoir n'est jamais figé, 85-6).
+- **C-3b-7** — L'avoir n'a pas de formulaire de lignes : sa fiche et son dialogue de confirmation suffisent (AC-7) ;
+  aucun écran neuf.
+- **C-3b-8** *(validation P1)* — Changer le type d'un article existant **ne convertit pas** son prix ; un avis le dit
+  (signaler, jamais bloquer) : convertir d'office cacherait un changement de prix, refuser interdirait de corriger un
+  type mal choisi.
+- **C-3b-9** *(validation P1)* — La constante `TYPES_DE_PRIX_SERVIS` est retirée avec sa branche « un seul type »
+  plutôt que mise à deux valeurs : la laisser créerait une branche morte. Écart à la lettre de 85-4b (« que 8.3
+  retournera »), sans effet sur son interface.
+- **C-3b-10** *(validation P1)* — La note de conversion est toujours réservée au contrôle de capacité de la validation,
+  et omise au rendu d'une pièce ancienne qui n'a plus la place : le réglage d'affichage peut changer après la
+  validation, et aucune facture validée ne doit devenir inimprimable (85-6 C-6-4).
+- **C-3b-11** *(validation P1)* — Le formulaire d'article passe dans un panneau de la page (C-0-11) ; la page des
+  réglages, déjà une page entière à sections, et le dialogue de l'avoir, une confirmation, restent tels.
 - **Q-3b-1** — L'affichage TTC doit-il aussi montrer, par ligne, la TVA contenue ? Tranché : **non** ; le pied par
   taux suffit (art. 26 LTVA) et la ligne garde une seule valeur lisible.
 - **Q-3b-2** — Faut-il un affichage par client (B2B HT, B2C TTC) ? Tranché : **non**, réglage de la société seulement
@@ -253,9 +408,11 @@ découpée serveur / écran au kickoff. Risque accepté ; la revue relit l'égal
 ## Notes de version
 
 - **Prix TTC à l'écran** : l'article et chaque ligne de facture se saisissent HT ou TTC ; une ligne libre suit la
-  convention de l'année ; le pied montre net, TVA par taux, brut et total arrondi pendant la saisie.
+  convention de l'année ; le pied montre net, TVA par taux, brut et total arrondi pendant la saisie ; la fiche d'un
+  article s'ouvre dans un panneau de la page.
 - **Affichage des prix** (réglages de facturation) : l'écran et le PDF montrent les prix des lignes HT ou TTC, sans
-  changer aucun montant ; un PDF déjà figé ne change pas.
+  changer aucun montant ; un PDF de facture déjà émis ne change pas.
+- Les taux s'écrivent « 8,1 % » en français.
 
 ## Dev Agent Record
 
@@ -271,3 +428,26 @@ découpée serveur / écran au kickoff. Risque accepté ; la revue relit l'égal
 
 - 2026-12-10 — Fiche créée (agent de fiche, mode non interactif), après le réalignement du reste sur l'Epic 85
   (`5a341ac41`) et la fiche 88-3a (`674a87f09`). Statut `drafted`.
+- 2026-12-10 — **Validation P1** (passe complète (P1), modèle A). Décompte avant remédiation : **0 CRITICAL, 1 HIGH,
+  7 MEDIUM, 8 LOW** ; tous viennent de la fiche d'origine (première passe, aucun recyclage). Remédié :
+  **H** — la note de conversion du PDF n'était pas comptée dans la capacité, alors que l'affichage peut changer après le
+  contrôle de la validation et que le rappel et l'avoir se rendent à chaque demande : une facture validée pouvait
+  devenir inimprimable (AC-9, C-3b-10) ; **M** — constante désignée « *TTC non servi* » alors que 85-4b la nomme
+  `TYPES_DE_PRIX_SERVIS` (liste), grep et test verts à vide, sélecteur `<select>` et cas de refus `gross` du miroir à
+  réécrire (AC-1, AC-4, C-3b-9) ; lecture seule des réglages hors Administrateur affirmée à tort (la page n'affiche que
+  l'avis d'accès, `settings/invoicing/+page.svelte:454-457`) : AC-8, captures, E2E (5) réécrits ; règle d'interface
+  C-0-11 non appliquée au formulaire d'article (`Dialog`, `products/+page.svelte:754-922`) : AC-2 neuf, E2E des
+  articles ; aucun test Rust prescrit (`ligne_affichee`, PDF, capacité, gel) et vecteurs d'affichage lus par le seul
+  Vitest, format du fichier commun non protégé : AC-10, AC-15 ; décision « 8,1 % » non appliquée (E2E en « 8.1 % »,
+  `pdf.rs:791` « 8.10% », `pdf.rs:2176-2181`, `ProductPicker.svelte:113`) : AC-14 neuf ; changement du type d'un
+  article existant sans avis (prix lu autrement en silence) : AC-1, C-3b-8 ; en-tête « Prix unitaire TTC » dans une
+  colonne de 30 mm (`pdf.rs:686-687`), clés à déclarer à `QrBillI18n`, indicateur placé sur la ligne au lieu du
+  document : AC-9. **L** — PDF figé au premier rendu et non au premier envoi (`invoice_pdf_service.rs:281-285`), rappel
+  absent de l'inventaire (C-3b-6) ; citations (dialogue de l'avoir l. 2281-2310, total l. 648-655, ligne de commentaire
+  l. 560-564) ; convention lue au statut à la date de 85-4b plutôt que par `GET /vat-settings` ; `productId` envoyé ;
+  arrondi des totaux convertis, taux nul, en-têtes de l'écran, colonne *Saisi* de la fiche ; repli de `priceDisplay` et
+  du type par défaut, lecture des réglages par la fiche de l'avoir ; messages de `PRICE_TYPE_NOT_SERVED` (message du
+  serveur chez 85-4b) et clé `products-price-type-gross` ; répartition `par_code` non calculée à l'écran.
+  Renumérotation des AC (1 à 15 ; l'ancien AC-13 « Tests » devient AC-15). Valeurs recherchées dans toute la fiche
+  après chaque patch (`TTC non servi`, `8.1 %`, `premier envoi`, `145-168`, `en lecture`). Signal de découpage levé
+  (88-3b1 / 88-3b2, § Dérogation), à décider. Statut laissé `drafted`.
