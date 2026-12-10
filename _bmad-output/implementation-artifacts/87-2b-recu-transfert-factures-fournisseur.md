@@ -91,8 +91,9 @@ se **rattache** au paiement déjà passé (`reconciliation_link::link_in_tx`, `r
    paiement**, c'est-à-dire ce que le paiement a transféré (AC-3) — ce que lit l'AC-9. Le « différé de la pièce »
    **après** paiement que les tests constatent n'est pas cette fonction : c'est le solde, par code et compte
    différé, des lignes différées de l'achat, des transitions **et** de l'écriture de paiement en cours et de sa
-   contre-passation (paiement seul : celles de la facture ; groupe : le total du groupe, comparé à la somme des
-   restes de ses membres). La fonction prend une `&mut MySqlConnection` (lecture seule, sans verrou propre) : la
+   contre-passation (paiement seul : celles de la facture, nul après paiement et égal à son reste d'avant
+   paiement après contre-passation ; groupe : le total des membres, nul après paiement, égal à la somme de leurs restes
+   après contre-passation C2). La fonction prend une `&mut MySqlConnection` (lecture seule, sans verrou propre) : la
    vue des motifs de l'AC-9 l'appelle hors transaction. Côté de chaque reste
    **lu au rôle de son compte différé** : `VatRecoverableDeferred` → `Cote::Achat` (débit positif, cible : compte
    d'impôt préalable) ; `VatPayableDeferred` (acquisition différée) → `Cote::Vente` (crédit positif, cible : compte de
@@ -115,8 +116,10 @@ se **rattache** au paiement déjà passé (`reconciliation_link::link_in_tx`, `r
    de la facture au groupe (P2) ; `Issue::Encaissee`. Le transfert est donc le reste exact de chaque code : le
    différé de la facture tombe à zéro au paiement. Aucun escompte ni perte n'existe côté fournisseur (pas de solde) :
    `Issue::Eteinte` n'est jamais employée ici.
-4. **AC-4 — Pièce en convenu (C-0-6).** Restes vides → aucune lecture de plus, écriture et audit **identiques** à
-   ceux d'avant la story (non-régression P1, P2).
+4. **AC-4 — Pièce en convenu (C-0-6).** Restes nuls (aucun reste non nul, y compris une pièce transitionnée reçu →
+   convenu dont les lignes différées se compensent) → aucun transfert écrit et aucune lecture du compte d'impôt
+   préalable (AC-7 ne lit ce compte que si une part `Achat` existe ; la lecture des restes, elle, a lieu pour tout
+   paiement, AC-8) ; écriture et audit **identiques** à ceux d'avant la story (non-régression P1, P2).
 
 ### B. Les lignes, chemin par chemin
 
@@ -153,12 +156,14 @@ se **rattache** au paiement déjà passé (`reconciliation_link::link_in_tx`, `r
    (neuf, `as_str` = **`vat_recoverable`**, en snake_case comme `vat_payable` et la convention documentée de
    `details.role`, `docs/api-external.md:1001`). **Sites qui branchent sur le rôle** (liste close, `grep -rn
    "SettlementAccountRole::VatPayable\|GapAccountRole::VatPayable"`, relue à l'étape 0) : `ClaimSubject::role()`
-   (`invoice_settlements.rs:859`) et son test (`:1408`), `SettlementAccountRole::as_str` (`kesh-db/src/errors.rs:3310`)
+   (`invoice_settlements.rs:859`) et son test (`:1408`), l'enum `SettlementAccountRole` (`kesh-db/src/errors.rs:3310`) et son `as_str` (`:3332`)
    et ses tests (`:3700`, `:3743`), le `match (role, claim)` des textes (`kesh-api/src/errors.rs:~9290`, arm neuf
    `(VatRecoverable, _)` : « désigné comme compte d'impôt préalable, est le compte créanciers de cette facture ») et
    sa liste de test (`:~10875`), quatre locales ; les docs de `GapAccountRole` et `ClaimSubject` (« toujours comparé
-   à une créance client », « irreprésentable ») sont réécrites. `claim_account_failed_proposal` et l'interception de
-   `confirm_batch` transmettent le rôle sans le lire : rien à y ajouter. **Atteignabilité** : l'accesseur juge le
+   à une créance client », « irreprésentable ») sont réécrites. Sites construits sans être lus, rien à y changer :
+   `invoice_settlements_write.rs:794` et le test `invoice_write_off.rs:1472`. `claim_account_failed_proposal` et
+   l'interception de `confirm_batch` transmettent le rôle à `claim_account_refusal_details` (`invoice_settlements.rs:956`),
+   qui écrit `role.as_str()` : le nouveau variant y entre sans code de plus. **Atteignabilité** : l'accesseur juge le
    **type** avant la garde (AC-10 de 87-2a) et attend un **actif** pour `VatRecoverable` (`expected_type`,
    `company_invoice_settings.rs:1030`, `VAT_SETTING_ACCOUNT_TYPES.recoverable = Asset`) ; un compte créanciers de
    type passif, désigné comme impôt préalable, sort donc `DESIGNATED_ACCOUNT_WRONG_TYPE`. La garde n'est atteinte
@@ -496,3 +501,17 @@ Frontend (Vitest) : `supplierInvoiceCancelMessage('SUPPLIER_INVOICE_PAID_WITH_VA
   `GapAccountRole::VatRecoverable` nommé, docs réécrites) ; renvoi « AC-4 de 87-2a » corrigé (AC-6, seule
   incohérence de la lecture) ; signature de la lecture (`&mut MySqlConnection`, vue des motifs hors transaction) ;
   T3, T4 alignés. Statut laissé à `drafted` (MEDIUM présents). Prompt versionné : `87-2b-validation-prompt-p2.md`.
+- 2026-12-10 — **Validation P3** (passe ciblée (P3), modèle C), lentille unique : la remédiation de la P2
+  (`b9e0a9b4c`). **0 CRITICAL, 0 HIGH, 2 MEDIUM, 1 LOW** avant remédiation (rapport `87-2b-validate-p3`, hors dépôt).
+  Les deux MEDIUM viennent de la remédiation de la P2 (recyclage) : (1) AC-4 gardait « restes vides », copie du
+  symptôme corrigé en AC-9 par M9, que la P2 n'a pas grepé ; (2) AC-2, mesure du groupe : « comparé à la somme des
+  restes de ses membres » n'est vrai qu'après contre-passation C2 — après paiement, le total des membres vaut zéro.
+  MEDIUM remédiés : AC-4 réécrite (restes nuls ; aucune lecture du compte d'impôt préalable, AC-7 ; lecture des restes
+  pour tout paiement, AC-8) ; AC-2, mesure fixée par instant, paiement seul et groupe. LOW remédié : liste des sites
+  de AC-7 complétée (enum et `as_str` à `:3332`, deux sites construits sans être lus, `claim_account_refusal_details`
+  qui écrit `role.as_str()`). Vérifié au code : la garde existante de la contrepartie (`pay_in_tx_as`, appel
+  `refuse_if_claim_account` avec `ClaimSide::Payable`) est atteignable au paiement, donc le test (b) de AC-7 l'est
+  aussi ; le paiement ne revalide pas le type du compte créanciers. Grep des valeurs (« vides », « non vide »,
+  « comparé à la somme ») : aucun résidu hors historique. Reprise croisée en attente, côté 87-2a : la signature
+  `restes_de_la_piece_in_tx` y reste `(tx, company_id, PieceRef)` dans sa version de travail. Statut laissé à
+  `drafted` (MEDIUM présents avant remédiation). Prompt versionné : `87-2b-validation-prompt-p3.md`.
