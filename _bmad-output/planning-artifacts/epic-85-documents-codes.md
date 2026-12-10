@@ -76,6 +76,7 @@ rejeu, P7 : exemption justifiée « DDL seul »).
 | `supplier_invoice_lines` | `vat_code_id BIGINT NULL`, `vat_amount DECIMAL(19,4) NULL`, `declared_base_amount DECIMAL(19,4) NULL` | code, TVA facturée saisie, base déclarée d'une ligne de TVA seule (TVA d'importation, plan point 9) |
 | `contacts` | `vat_number VARCHAR(32) NULL` | numéro TVA d'un client ou d'un fournisseur (UE ou autre ; le numéro IDE suisse reste `ide_number`) |
 | `company_invoice_settings` | `default_product_price_type VARCHAR(8) NOT NULL DEFAULT 'net'` | type par défaut des articles neufs (plan, point 13) |
+| `company_invoice_settings` | `price_display VARCHAR(8) NOT NULL DEFAULT 'net'` (`net`, `gross`) | affichage HT ou TTC à l'écran et sur les factures (plan, point 13, seconde moitié) : colonne posée ici, **comportement porté par la story 8.3 de l'Epic 88** (demande de l'Epic 88, C-0-8 de son reste) |
 
 `invoice_settlements.write_off_vat` (JSON) passe d'une ventilation par taux à une ventilation **par code** (85-5) sans
 DDL : les lignes existantes, par taux, restent lisibles.
@@ -144,12 +145,26 @@ La story 8.3 est préparée à part ; ni l'une ni l'autre ne duplique ce que por
 |---|---|
 | les colonnes `price_type` (article, ligne de facture, ligne d'avoir), `vat_rounding` (facture, avoir) et `default_product_price_type`, avec toutes leurs valeurs (aucune migration en 8.3) | le **calcul de la base depuis le TTC** : TVA extraite par taux (brut × taux ÷ (100 + taux)) et sa répartition sur les bases par (compte, code), avec son arrondi |
 | le type copié de l'article sur la ligne, et gardé par la ligne | l'acceptation de `gross` : levée du refus `PRICE_TYPE_NOT_SERVED`, sélecteur du type montré |
-| la fonction pure du pied (`kesh-core`), sa signature, ses types et la branche `net` ; la branche `gross` est une fonction déclarée, appelée par le pied, que 8.3 implémente ; chaque ligne porte son compte (`compte_id`) et les résultats des deux branches se fusionnent par taux | l'affichage HT ou TTC à l'écran et sur les factures (réglage de la société, plan point 13, seconde moitié) |
+| la fonction pure du pied (`kesh-core`), sa signature, ses types et la branche `net` ; la branche `gross` est une fonction déclarée, appelée par le pied, que 8.3 implémente ; chaque ligne porte son compte (`compte_id`) et les résultats des deux branches se fusionnent par taux | l'affichage HT ou TTC à l'écran et sur les factures (réglage de la société, plan point 13, seconde moitié ; colonne `price_display` posée par 85-2) |
 | la règle d'arrondi `per_rate` des pièces neuves (centime par taux, puis 5 centimes), la règle `per_line` des pièces existantes, le miroir SQL des totaux, et les écritures — codées ou non — dont la créance égale le brut du pied | les avoirs d'une ligne TTC (reprise du type par la diminution, déjà portée par 85-5) |
 | le refus `400 PRICE_TYPE_NOT_SERVED` tant que 8.3 n'est pas livrée | — |
 
 La fiche 85-3 écrit la signature exacte ; la fiche 8.3 la reprend telle quelle. Si la story 8.3 se développe avant
 l'Epic 85, l'interface vaut dans l'autre sens : la première arrivée pose la signature, la seconde la reprend.
+
+## Règles transversales reçues pendant la préparation
+
+- **Prédicat unique « année servie en documents codés »** (demande de l'Epic 87) : une seule fonction, définie par
+  85-4a, que 85-5 et 85-7a appellent ; l'Epic 87 (87-1a) en retire le mode reçu en un seul endroit. Aucune copie de la
+  condition dans une autre story.
+- **Écriture des taux** (décision du mainteneur, 2026-12-10) : en français, `8,1 %` (virgule, espace insécable avant
+  `%`) ; dans les autres langues, la forme qui précédait la reprise de la v0.26.0. Vaut pour les écrans (85-4b, 85-5,
+  85-7b) et le PDF (85-6).
+- **Règle d'interface du 2026-12-10** (mainteneur) : un formulaire de quatre champs ou plus s'ouvre dans un **panneau
+  de la page**, non dans une fenêtre ; une fiche à historique a sa **page entière** ; une fenêtre de création rapide
+  reste permise, réduite aux champs indispensables. S'applique à 85-4b, 85-5 (dialogues de l'avoir et du solde) et
+  85-7b.
+- **Migrations voisines** : TVA-4b a renuméroté la sienne en `20261215000001` ; l'Epic 85 garde `20261214000001`.
 
 ## Contrat de l'API
 
