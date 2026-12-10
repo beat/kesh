@@ -117,7 +117,9 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
      }` (types de 87-2a), `PieceIgnoree { piece, motif: MotifIgnore }`.
 2. **AC-2 — Les parts, par sens** :
    - `RecuVersConvenu` : pour chaque pièce dont le reste est non nul, `vat_transfert::calculer_transfert` avec
-     `regle = du_avant = du`, `Issue::Encaissee` — le reste **entier** (réemploi, aucune formule neuve) ; reste vide →
+     `regle = du_avant = du`, `Issue::Encaissee` — le reste **entier** (réemploi, aucune formule neuve) ; le compte de
+     TVA due ou d'impôt préalable désigné n'est lu que pour une pièce qui porte une **part imposée** (87-2a, AC-10) :
+     une pièce aux seuls codes sans impôt appelle `lignes_de_transfert` sans compte de TVA ; reste vide →
      pièce absente ; incohérence (AC-4 de 87-2a) → `PieceIgnoree { motif: ResteIncoherent }` (la proposition se fait
      quand même pour les autres pièces ; l'écart se voit à la concordance, AC-12).
    - `ConvenuVersRecu` : pour chaque pièce sans reste différé, à lignes codées : par code, impôt `=
@@ -131,8 +133,9 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
      `VatRecoverable` par le rang 6). `lignes_de_transfert(transfert, cote, compte_tva_id, premier_groupe)` ne prend
      qu'**un** compte de TVA : les parts imposées de la pièce sont regroupées par le compte de leur ligne `tax`
      d'origine et la fonction est appelée **une fois par compte** (le plus souvent un seul), le `premier_groupe` de
-     chaque appel étant le groupe suivant rendu par le précédent ; les parts sans impôt passent dans le premier appel ; une pièce **sans aucune part imposée** n'appelle la fonction qu'une fois, sans compte de TVA (`compte_tva_id` absent : ses parts sans impôt n'en lisent aucun)
-     (C-3a-15). Pièce sans ligne
+     chaque appel étant le groupe suivant rendu par le précédent ; les parts sans impôt passent dans le premier appel ;
+     une pièce **sans aucune part imposée** n'appelle la fonction qu'une fois, **sans compte de TVA** (`compte_tva_id`
+     absent : ses parts sans impôt n'en lisent aucun) (C-3a-15). Pièce sans ligne
      codée (antérieure à l'Epic 85, ou année non servie) → `PieceIgnoree { motif: NonCodee }` (à recoder d'abord,
      Epic 82) ; pièce qui a déjà un reste différé non nul (transition déjà passée, ou pièce écrite en différé) →
      `PieceIgnoree { motif: DejaDifferee }`.
@@ -196,9 +199,13 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
    monte une `HorlogeFixe`), `vat_payable_account_missing` et
    `vat_recoverable_account_missing` (les comptes de TVA due et d'impôt préalable désignés, relus par
    `vat_account_for_transfer` de 87-2a, **pour `RecuVersConvenu` seulement**, et chacun **seulement si la proposition
-   porte une pièce de son côté** — factures client pour le premier, fournisseur pour le second : `ConvenuVersRecu`
-   retire la TVA du compte de la ligne d'origine, AC-2), `deferred_account_missing`,
-   `deferred_account_ambiguous` (le choix de C-0-3, par `choisir_compte_differe` de 87-1a, pour `ConvenuVersRecu`),
+   porte une pièce de son côté qui a une part imposée** — factures client pour le premier, fournisseur pour le second :
+   `ConvenuVersRecu` retire la TVA du compte de la ligne d'origine, AC-2, et une pièce aux seuls codes sans impôt
+   n'en lit aucun, AC-2), `deferred_account_missing`,
+   `deferred_account_ambiguous` (le choix de C-0-3, par `choisir_compte_differe` de 87-1a, pour `ConvenuVersRecu`,
+   **par côté** — rôle `VatPayableDeferred` pour les factures client, `VatRecoverableDeferred` pour les factures
+   fournisseur — et **seulement si la proposition porte, de ce côté, une part imposée** : une part sans impôt reste sur
+   son compte de base, C-0-4, sans compte différé),
    `fiscal_year_unavailable` (aucun exercice ouvert au 1.1.N), `period_filed` (la période qui contient le 1.1.N est
    déposée et non rouverte, `vat_returns::find_current_for_period`), `not_registered_at_date`.
 7. **AC-7 — `POST /api/v1/vat-transitions/{year}`**, corps `{ "proposalFingerprint": "…" }`. Administrateur et
@@ -318,9 +325,17 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
     - `status` propre au bloc : `balanced` | `discrepancies` (le `status` de la concordance, liste fermée, ne change
       pas, C-3a-9).
     Lecture neuve dans `kesh-db/src/repositories/vat_concordance.rs` (lignes des comptes différés datées au plus
-    `asOf`, propriété de leurs écritures par `document_owners`, sources de transition), bornée par `company_id`. La concordance ajoute elle-même les écritures de paiement fournisseur (transfert au paiement, 87-2b) aux pièces qu'elle rattache : sans elles, chaque facture fournisseur payée en reçu sortirait en écart `closed_piece_remaining`,
-    dans le même instantané que la concordance (même transaction de lecture du service `concordance_tva`,
+    `asOf`, propriété de leurs écritures par `document_owners`, sources de transition), bornée par `company_id`, dans le
+    même instantané que la concordance (même transaction de lecture du service `concordance_tva`,
     `services/concordance_tva.rs:36`).
+    **Pièces fournisseur** : `restes_de_la_piece_in_tx` ne compte jamais le paiement d'une facture fournisseur (87-2b,
+    AC-2, C-2b-9) ; la concordance, elle, **rattache à chaque facture fournisseur son écriture de paiement**
+    (`settlement_journal_entry_id`, partagée entre les membres d'un paiement groupé, qui forment une unité) **et sa
+    contre-passation** lorsqu'elles sont datées au plus `asOf`, et calcule le reste de l'unité sur l'ensemble : une
+    facture payée à `asOf` a un reste nul et n'est pas un écart ; payée après `asOf` ou annulée après, son paiement
+    n'entre pas (ou sort, `reversed_after_date`) et l'unité est ouverte. Sans ce rattachement, chaque facture
+    fournisseur payée en reçu sortirait en écart `closed_piece_remaining`. Test : facture fournisseur payée en reçu,
+    seule puis dans un paiement groupé → concordance équilibrée.
 14. **AC-14 — Avertissement des réglages** (C-0-10) : `TRANSITION_ENTRIES_NOT_PROPOSED` (`vat_settings.rs:1010-1016` du
     cœur) n'est plus émis pour un changement de **mode** — Kesh propose ces écritures. Deux états possibles de la
     branche à l'étape 0 : (a) **86-8 absente** : la condition `r.method != p.method || r.consideration !=
@@ -430,9 +445,13 @@ Intégration (`kesh-api/tests/vat_transitions_e2e.rs`, `#[sqlx::test]` sur le sq
   sans lui (convenu → reçu : TVA retirée sur le TTC entier, déclarée une fois de trop ; M7) ; deux `POST` simultanées :
   une seule écrit, l'autre `409 …ALREADY_POSTED` ;
 - **formulaire, XML et dépôt d'une année en reçu** : AC-20 ;
+- **pièces aux seuls codes sans impôt** (aucune part imposée), dans les deux sens, **société sans compte de TVA
+  désigné de leur côté ni compte différé** : la `GET` ne rend aucun blocker de compte, la `POST` écrit les lignes
+  `base`/`base_deferred` seules (M12) ;
 - concordance : quatre genres d'écart, chacun seul ; `negative_remaining` : l'invariant tient (partie négative exclue
-  d'`openPieces`, comptée aux écarts) ; invariant ; bloc absent pour une société sans compte différé
-  (réponse identique à 83-3a, octet pour octet) ;
+  d'`openPieces`, comptée aux écarts) ; invariant ; facture fournisseur payée en reçu, seule puis dans un paiement
+  groupé : équilibrée, et `reversed_after_date` si le paiement est annulé après `asOf` ; bloc absent pour une société
+  sans compte différé (réponse identique à 83-3a, octet pour octet) ;
 - RBAC et multi-société (AC-18) ; audit (`vat_transition.posted`, acteur clé).
 
 **Mutations prescrites** : M1 calculer la part `ConvenuVersRecu` sur le TTC entier au lieu de la part due → test
@@ -444,7 +463,8 @@ documenté ; M5 retirer le refus AC-11 de l'avoir → test « sans double » de 
 test de concurrence rouge ; M8 retirer `year_not_started` → test « avant le 1.1.N » rouge ; M9 remettre la branche
 `ConsiderationNotServed` → les E2E de l'AC-20 rouges ; M10 compter la partie négative d'un reste dans `openPieces` →
 invariant rompu sur le cas `negative_remaining` ; M11 retirer la TVA du seul compte désigné (un appel unique) → test
-« deux comptes de TVA d'origine » rouge.
+« deux comptes de TVA d'origine » rouge ; M12 exiger un compte de TVA ou un compte différé pour une pièce sans part
+imposée (blocker ou erreur à l'écriture) → test « seuls codes sans impôt » rouge.
 
 ## Tâches
 
@@ -492,7 +512,7 @@ Le découpage proposé par la validation P1 — 87-3a-i transition et gestes (AC
 qui les concerne), 87-3a-ii concordance des comptes différés et reçu servi (AC-13, AC-19, AC-20) — porterait l'epic à
 onze stories, au-delà de la borne de dix (C-0-9). **Tranché par le mainteneur le 2026-12-10 (registre, C-0-13) :
 87-3a reste une seule story**, avec cette dérogation écrite. Risque accepté : plus de cinq modules, quatre volets ; il
-est tenu par l'ordre des tâches (T2 à T5b, le volet F en dernier, après la transition) et par les mutations M1 à M11,
+est tenu par l'ordre des tâches (T2 à T5b, le volet F en dernier, après la transition) et par les mutations M1 à M12,
 une au moins par volet.
 
 ## Dépendances (recontrôlées à l'étape 0)
@@ -569,7 +589,8 @@ une au moins par volet.
   regroupant les parts par ce compte ; les groupes se suivent par le `premier_groupe` rendu. Le cas usuel (un seul
   compte) fait un seul appel. Une pièce sans part imposée (codes sans impôt seuls) fait un appel **sans compte de TVA** :
   sans cet appel, ses parts sans impôt ne seraient écrites nulle part. Le compte de TVA y est facultatif, exigence
-  faite à 87-2a (Dépendances).
+  faite à 87-2a (Dépendances). Un tel appel ne lit ni compte de TVA ni compte différé : les blockers de comptes (AC-6)
+  ne visent que les pièces à part imposée.
 - **Q-3a-1** — **Chiffre de la correction convenu → reçu** : au formulaire, la TVA retirée sur les créances ouvertes
   tombe au 235 (diminution) par la règle existante d'une base au débit (`vat_form.rs:1453-1471`, `:1701-1735`) ; pour
   un code sans impôt, la base retirée diminue le 200 et la case du code (`vat_form.rs:1691-1700`). Tranché ainsi : c'est
@@ -588,9 +609,10 @@ une au moins par volet.
 - **Changement de mode convenu ↔ reçu** : Kesh propose, pour l'année du changement, les corrections de l'art. 106 OTVA
   sur les créances et dettes ouvertes (`GET /api/v1/vat-transitions/{year}`) et les écrit une fois confirmées (une
   écriture par pièce, datée du 1er janvier, `POST`) ; la concordance de la TVA rapproche le solde des comptes différés
-  des pièces ouvertes. ⚠️ Refus neuf `409 VAT_TRANSITION_POSTED_FOR_PIECE` sur l'avoir, la dévalidation et
-  l'annulation d'une pièce transitionnée (contre-passer d'abord sa transition) ; une pièce de l'ancienne année validée
-après la confirmation reste hors de la transition (valider les pièces de l'année avant de confirmer) ; l'avertissement
+  des pièces ouvertes. ⚠️ Refus neuf `409 VAT_TRANSITION_POSTED_FOR_PIECE` sur l'avoir, la dévalidation,
+  l'annulation et le repassage en brouillon d'une pièce transitionnée (contre-passer d'abord sa transition) ; une pièce
+  de l'ancienne année validée après la confirmation reste hors de la transition (valider les pièces de l'ancienne
+  année avant de confirmer) ; l'avertissement
   `TRANSITION_ENTRIES_NOT_PROPOSED` n'est plus émis pour un changement de mode. ⚠️ **Le formulaire, la liste des
   périodes, le XML (`formOfReporting = 2`) et le dépôt servent désormais une année en contre-prestations reçues** :
   `409 VAT_FORM_UNAVAILABLE` avec `reason = consideration_not_served` n'est plus rendu ; la confirmation d'une
@@ -654,3 +676,22 @@ après la confirmation reste hors de la transition (valider les pièces de l'ann
   `vat_form.rs:337,346,357,398-412` (branche `:406-408`), `services/vat_xml_tests.rs:238-244`, `errors.rs:2772`,
   `VatFormScreen.svelte:601`, `vat-form-labels.ts:74`, `textes_coherents.rs:5565` (G33), « 8,1 % » dans les deux
   exemples. Statut laissé `drafted` (MEDIUM rendus : une passe de plus).
+- 2026-12-10 — **Validation P4** (passe ciblée (P4), modèle B), sur la remédiation de la P3 (`aea2cdc53`). Décompte
+  avant remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW**. MEDIUM (recyclage : suite de la remédiation de la P3, qui
+  rend le compte de TVA facultatif pour une pièce sans part imposée sans en tirer les conséquences aux blockers) : les
+  blockers de comptes de l'AC-6 exigeaient un compte de TVA dès qu'une pièce « de son côté » était proposée, et les deux
+  blockers du compte différé n'avaient ni condition de côté ni condition de part imposée — une société dont les pièces
+  ouvertes n'ont que des codes sans impôt (ou n'ont qu'un côté) se voyait refuser la transition pour un compte que 87-2a
+  ne lit pas (AC-10 : « seulement si une part `Encaissee` imposée existe ») ni que `ConvenuVersRecu` n'écrit (la base
+  sans impôt reste sur son compte, C-0-4). Remédié : conditions « pièce à part imposée » et « par côté » à l'AC-6, au
+  bras `RecuVersConvenu` de l'AC-2 et à C-3a-15 ; test d'intégration « seuls codes sans impôt », mutation M12 (la
+  dérogation de splitting passe à M1 à M12). LOW remédiés : phrase de l'AC-13 coupée par l'insertion de la P3 (« bornée
+  par `company_id`. La concordance ajoute… dans le même instantané ») rétablie ; rattachement des paiements fournisseur
+  précisé (`settlement_journal_entry_id`, unité d'un paiement groupé, contre-passation, `reversed_after_date`) avec son
+  test ; ligne de l'AC-2 renvoyée à la ligne ; notes de version : retrait du « repassage en brouillon » omis (liste de
+  l'AC-15), indentation, « pièces de l'ancienne année ». Vérifiés au code et justes : `vat_form.rs:337,346,357,
+  398-412` (branche `:406-408`), `vat_form_tests.rs:262-272,300-320`, `vat_form_e2e.rs:428-436`,
+  `vat_concordance_e2e.rs:773`, `concordance_tva.rs:36,45`, `vat_xml_tests.rs:238-244`, `errors.rs:2772` ; inventaire
+  `grep` de `ConsiderationNotServed` : aucun site de test Rust hors ceux de l'AC-19 ; chiffres des deux exemples
+  (51,03 ; 629,97 ; 40,50 ; total 81) recalculés, justes ; « 8,1 % » partout, aucun formulaire ni dialogue (fiche
+  serveur). Reprises croisées de 87-3a : toutes appliquées. Statut laissé `drafted` (MEDIUM rendu : une passe de plus).
