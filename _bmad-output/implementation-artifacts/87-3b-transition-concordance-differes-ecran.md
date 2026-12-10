@@ -1,6 +1,6 @@
 # Story 87-3b : Transition et concordance des comptes différés, l'écran
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 87 « Contre-prestations reçues, périodes et acomptes » (TVA-7 de la conception de la TVA opposable). Fiche écrite le
 2026-12-10 en mode non interactif, à partir de `epic/tva-7-recu` (tête `061a2389e`), avant la fiche sœur 87-3a (serveur) ;
@@ -144,10 +144,11 @@ comptes différés avant de déposer le décompte**.
    écriture par pièce ; rien n'est passé sans votre confirmation. » Puis un **tableau** par pièce (`proposal.pieces[]`) :
    genre (facture client / facture fournisseur, libellé de `kind`), pièce (`label`, lien `/invoices/{id}` ou
    `/supplier-invoices/{id}` selon `kind`), reste dû (`due`), et sous chaque pièce ses **lignes** (compte
-   `accountNumber` par `AccountLink`, débit, crédit, rôle de ligne, base déclarée `vat.baseAmount`, code par `vat.codeId`
+   `accountNumber` par `AccountLink`, période du lien `at={{ date: entryDate }}`, débit, crédit, rôle de ligne, base déclarée `vat.baseAmount`, code par `vat.codeId`
    résolu par la liste des codes de la société lue une fois — `listVatCodes(entryDate)`, `vat-codes.api.ts:30` —,
    identifiant brut s'il ne se résout pas ; aucun code en dur) ; **une ligne dont le compte cible n'est pas résolu**
-   (blocage `deferred_account_missing`, 87-3a AC-6, C-3a-16) arrive avec `accountId` et `accountNumber` à `null` : elle
+   (l'un des blocages de compte de l'AC-4 — `vat_payable_account_missing`, `vat_recoverable_account_missing`,
+   `deferred_account_missing`, `deferred_account_ambiguous` —, 87-3a AC-6, C-3a-16) arrive avec `accountId` et `accountNumber` à `null` : elle
    s'affiche **sans lien** (`AccountLink` n'est pas monté), le numéro remplacé par « compte à désigner », jamais « null »
    ni un lien cassé ; **pied** : `totals.taxDue` et `totals.inputTax` **lus de la réponse, jamais recalculés** (C-3b-5 ;
    signe affiché tel que servi — **négatifs** du convenu au reçu, positifs du reçu au convenu, 87-3a AC-6 ; aucune
@@ -189,7 +190,7 @@ comptes différés avant de déposer le décompte**.
    voit « Seul un Comptable ou un Administrateur peut passer ces écritures. »), et seulement en `proposed` avec au moins
    une pièce et sans blocage. Il ouvre un **dialogue de confirmation** (composant `Dialog` du dépôt ; simple confirmation,
    conforme à C-0-16) qui rappelle le sens, la date, le nombre de pièces corrigées (pluriel i18n), le nombre de pièces non
-   corrigées s'il y en a, et les totaux, et dit qu'une transition ne se passe **qu'une fois pour l'année** (elle s'annule
+   corrigées s'il y en a, et les totaux (`totals`, signés tels que servis, comme au pied de l'AC-3), et dit qu'une transition ne se passe **qu'une fois pour l'année** (elle s'annule
    par contre-passation de ses écritures, avant tout règlement des pièces). Confirmé : `POST /vat-transitions/{year}` avec
    `{ proposalFingerprint: proposal.fingerprint }` **de l'aperçu affiché** ; pendant l'appel, le bouton est inactif (un
    seul envoi, test) ; succès (`201`) → la vue rendue remplace l'état (`posted`, liste des écritures), sans seconde
@@ -226,7 +227,8 @@ comptes différés avant de déposer le décompte**.
    `VatConcordanceSection.svelte` par **un import et une balise**, à la suite du résumé (`vat-concordance-summary`), et
    rendu **seulement si la réponse porte `deferredAccounts`** (type étendu dans `vat-concordance.types.ts` : champ
    facultatif). Il montre : la date `asOf` (format suisse) ; un tableau **par compte différé** — compte (`AccountLink`,
-   `number`, `name`), solde (`balance`), pièces ouvertes (`openPieces`), différence (`difference`, celle de la réponse,
+   `number`, `name` ; période du lien = celle de la concordance, `from`/`to` comme les comptes lus de la section,
+   `VatConcordanceSection.svelte:173-178`), solde (`balance`), pièces ouvertes (`openPieces`), différence (`difference`, celle de la réponse,
    jamais recalculée ; signe tel que servi) ; une phrase de statut selon `status` (`balanced` : « Le solde des comptes
    différés s'explique par les pièces ouvertes » ; `discrepancies` : « Écarts à examiner ») ; puis, si `discrepancies` est
    non vide, la **liste des écarts** : genre (libellés des quatre genres déclarés ici, `vat-form-concordance-deferred-kind-*`
@@ -335,7 +337,7 @@ comptes différés avant de déposer le décompte**.
   message, bouton *Réessayer* qui relit, reste de l'écran intact ; (n) blocage `year_not_started` → phrase, bouton désactivé ; chaque blocage connu →
   sa phrase, blocage inconnu → code brut et bouton désactivé ; (o) `ignored[]` → liste « Pièces non corrigées », motif
   `not_coded` avec le lien de recodage ; (p) code de ligne résolu par la liste des codes, code inconnu → identifiant brut ; (q) ligne à `accountId` et `accountNumber` nuls (blocage
-  `deferred_account_missing`) → aucun lien, texte « compte à désigner », pas de plantage ; totaux négatifs d'une réponse
+  `deferred_account_missing`, puis `vat_payable_account_missing`) → aucun lien, texte « compte à désigner », pas de plantage ; totaux négatifs d'une réponse
   convenu → reçu affichés négatifs, tels quels.
 - `VatSettingsScreen.test.ts` (étendu) : bouton *Transition* présent sur une ligne dont le mode diffère de *N − 1*,
   absent sinon et absent sans ligne *N − 1* ; ouverture du panneau de l'année dans la page ; après enregistrement réel
@@ -373,6 +375,8 @@ comptes différés avant de déposer le décompte**.
 10. Un blocage n'éteint pas le bouton → test (n) rouge.
 11. `reason` l'emporte sur `posted` dans `etatDeLaTransition` → test d'état et test (c2) rouges.
 12. Le signal de l'AC-10 n'est montré que sur un écart → test (d) du bloc (`balanced` + `proposed`) rouge.
+13. Une ligne à `accountId` nul monte `AccountLink` avec `accountNumber` nul, ou les totaux sont affichés en valeur
+    absolue → test (q) rouge.
 
 ## Dev Notes
 
@@ -595,3 +599,16 @@ Zones : réglages, décompte/concordance, dossier neuf, plus catalogues et manue
   `i18n-keys.test.ts:1666` (5173), `rapports-comptables.tex:494`, `:579` ; règle d'interface (aucun formulaire de quatre
   champs ou plus, seule confirmation en dialogue), taux (aucun affiché). Statut laissé `drafted` (un MEDIUM rendu : une
   passe de plus).
+- 2026-12-10 — **Validation P5** (passe ciblée (P5), modèle A), sur la remédiation de la P4 (`4fb5c660b`). Décompte avant
+  remédiation : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW**. Remédiation de la P4 relue au contrat de 87-3a et juste :
+  `accountId`/`accountNumber` nuls (87-3a l. 206-207, C-3a-16 l. 626-629), signe des `totals` (l. 202-206, exemples
+  l. 480-481), `posted` avec `reason` et `direction` nul (l. 200-202), `openPieces`/`difference` dans `accounts[]`
+  (l. 322-324) ; `AccountLink` accepte `accountId: number | null` (`AccountLink.svelte:23`), le choix de ne pas le monter
+  reste juste. LOW remédiés : (1) **recyclage de la P4** — la cause des comptes nuls était restreinte à
+  `deferred_account_missing`, alors que 87-3a (l. 207, « blocker de compte ») la donne pour les quatre blocages de compte :
+  AC-3 élargie, test (q) joue aussi `vat_payable_account_missing` ; (2) signe des totaux propagé au dialogue de
+  confirmation (AC-6) ; (3) période d'`AccountLink`, exigée par le composant (`from`/`to` ou `at`), non dite : `at={{ date:
+  entryDate }}` à l'aperçu (AC-3), période de la concordance au bloc (AC-9, patron `VatConcordanceSection.svelte:173-178`) ;
+  (4) mutation 13 (compte nul lié, totaux en valeur absolue → test (q)). Reprises croisées de la fiche toutes appliquées
+  (87-3a P1, P2, P4, P5 ; 87-1b P1) ; règle d'interface (seule la confirmation en dialogue) et taux (aucun affiché)
+  conformes. Aucun finding au-dessus de LOW : statut passé à **`ready-for-dev`**.
