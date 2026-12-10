@@ -69,3 +69,16 @@ réponse éventuelle.
 
 *(Aucune au kickoff : les points ouverts sont tranchés ci-dessus ou par les décisions rappelées au fichier d'epic. Les
 fiches ajoutent les leurs, numérotées `Q-<story>-<k>`.)*
+
+## Choix et questions des fiches (reportés le 2026-12-10, état des fiches à la pause ; la fiche fait foi)
+
+- `85-1-avoir-solde-compte-de-la-vente.md` : C-1-1, C-1-2, C-1-3, C-1-4, C-1-5, C-1-6, C-1-7, C-1-8, C-1-9, Q-1-1
+- `85-2-documents-codes-schema.md` : C-2-1, C-2-2, C-2-3, C-2-4, C-2-5, C-2-6, C-2-7, C-2-8, Q-2-1
+- `85-3-pied-de-document-calcul.md` : C-3-1, C-3-2, C-3-3, C-3-4, C-3-5, C-3-6, C-3-7, C-3-8, C-3-9, C-3-10, C-3-11, Q-3-1
+- `85-4a-articles-factures-codes-serveur.md` : C-4a-1, C-4a-2, C-4a-3, C-4a-4, C-4a-5, C-4a-6, C-4a-7, C-4a-8, C-4a-9, C-4a-10, C-4a-11, C-4a-12, C-4a-13, C-4a-14, C-4a-15, C-4a-16, C-4a-17, C-4a-18, C-4a-19, Q-4a-1, Q-4a-2
+- `85-4b-articles-factures-codes-ecran.md` : C-4b-1, C-4b-2, C-4b-3, C-4b-4, C-4b-5, C-4b-6, C-4b-7, C-4b-8, C-4b-9, C-4b-10, C-4b-11, Q-4b-1
+- `85-5-diminutions-codees.md` : C-5-1, C-5-2, C-5-3, C-5-4, C-5-5, C-5-6, C-5-7, C-5-8, C-5-9, C-5-10, Q-5-1, Q-5-2
+- `85-6-factures-avoirs-imprimes.md` : C-6-1, C-6-2, C-6-3, C-6-4, C-6-5, C-6-6, C-6-7, Q-6-1, Q-6-2
+- `85-7a-factures-fournisseur-codees-serveur.md` : C-7a-1, C-7a-2, C-7a-3, C-7a-4, C-7a-5, C-7a-6, C-7a-7, C-7a-8, C-7a-9, C-7a-10, C-7a-11, C-7a-12, C-7a-13, C-7a-14, Q-7a-1, Q-7a-2, Q-7a-3, Q-7a-4
+- `85-7b-factures-fournisseur-codees-ecran.md` : C-7b-1, C-7b-2, C-7b-3
+- `85-8-solde.md` : C-8-1, C-8-2
