@@ -1,6 +1,11 @@
 # Story 86-7 — L'écriture de décompte en TDFN et au taux forfaitaire
 
-Status: drafted
+Status: moved
+
+> **Sortie de l'Epic 86** (registre, C-0-16) : cette story passe à l'epic « Comptabiliser et payer »
+> (`epic/tva-4b-comptabiliser`), qui reprend la fiche, la renumérote et la valide (aucune passe de validation faite
+> dans l'Epic 86). Les renvois « 86-x » ci-dessous sont ceux de l'Epic 86 au moment du départ (86-1 est devenue
+> 86-1a et 86-1b, 86-4 est devenue 86-4a et 86-4b).
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-10, en autonomie, sur `epic/tva-6-tdfn` (tête 403b05fe3 : bloc de
 l'Epic 86 au registre ; partie de 75f6a73c5, Epics 81, 82, 88-gels, 83 jusqu'à 83-5b, 84-1 à 84-5). Aucune fiche sœur de

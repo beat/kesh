@@ -1,6 +1,11 @@
 # Story 86-8 — Transitions de méthode
 
-Status: drafted
+Status: moved
+
+> **Sortie de l'Epic 86** (registre, C-0-17) : cette story est proposée à l'Epic 87, qui porte la transition
+> convenu ↔ reçu ; il reprend la fiche, la renumérote et la valide (aucune passe de validation faite dans l'Epic 86).
+> S'il ne la prend pas, elle ouvre un epic de suite de la TDFN. Les renvois « 86-x » sont ceux de l'Epic 86 au moment
+> du départ (86-1 est devenue 86-1a et 86-1b, 86-4 est devenue 86-4a et 86-4b).
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-10, en autonomie (mode non interactif), sur `epic/tva-6-tdfn`
 (tête `403b05fe3` ; le code de `crates/`, `frontend/` et `docs/` y est celui de `75f6a73c5` : Epics 81, 82, la partie
