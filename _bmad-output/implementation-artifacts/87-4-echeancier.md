@@ -1,6 +1,6 @@
 # Story 87-4 : L'échéancier de la TVA
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 87 « Contre-prestations reçues, périodes et acomptes » (TVA-7 de la conception). Fiche écrite le 2026-12-10 en
 mode non interactif, en même temps que les fiches 87-5a et 87-5b, qui peuvent encore bouger : elle s'appuie sur les
@@ -613,8 +613,10 @@ de l'Epic 35)
   « au 02.03.2028 », non la date du poste (mutation M-16). Ce cas **impose `TZ=UTC`** (un fuseau où le 2027-12-31 à
   23:30 UTC est encore en 2027 : sous `Europe/Zurich`, l'année locale et celle de Zurich coïncident et la moitié « année » de M-16
   survit, quoi qu'on fasse) ; le moyen (fichier de test à part joué en processus séparés, ou affectation de `process.env.TZ` avant
-  tout usage de `Date` — un worker à fils ne la prend pas en compte) se choisit et s'écrit au Change Log à l'étape 0, et le test
-  vérifie son propre fuseau (`new Date(…).getTimezoneOffset() === 0`) pour ne pas passer à vide.
+  tout usage de `Date` — un worker à fils ne la prend pas en compte ; le pool par défaut de Vitest 4, `forks`, que
+  `frontend/vite.config.ts` ne change pas, la prend en compte) se choisit et s'écrit au Change Log à l'étape 0, et le test
+  vérifie sa propre condition pour ne pas passer à vide : sous l'horloge fixée, `new Date().getFullYear() === 2027` (condition
+  exacte pour que la moitié « année » rougisse ; `getTimezoneOffset() === 0` en est une forme suffisante).
 - **T-31** `vat-calendar.api.test.ts` : URL `/api/v1/vat-calendar?year=2027`, réponse typée.
 - **T-32** `vat-calendar-labels.test.ts` : chaque valeur des énumérations a un libellé ; une valeur inconnue est rendue
   brute (patron `vatReturnStatusLabel`).
@@ -955,3 +957,15 @@ route, API externe) puis 87-4b (écran, manuel, captures, E2E). Risque accepté 
   de `TZ` dans `frontend/vite.config.ts`, aucun `%` ni formulaire (décisions du 2026-12-10 sans objet), reprises croisées
   de 87-4 (signature `statut_d_acompte`, `nothing_due`, `instalments` hors `yearly`) déjà appliquées. Propagation : `TZ=`, `getFullYear`,
   `M-16`, `rouge sous` regrepés sur la fiche entière. Statut laissé `drafted` : la passe a rendu un MEDIUM.
+- 2026-12-10 — **Validation P8** (passe ciblée (P8), modèle A, lentille : la remédiation de la P7) : 0 CRITICAL, 0 HIGH, 0 MEDIUM,
+  2 LOW avant remédiation. Contrôlé sans finding : T-30 sous `TZ=UTC` (à 2027-12-31 23:30 UTC, `getFullYear()` rend 2027 sous UTC,
+  2028 à Zurich : la moitié « année » de M-16 rougit ; la moitié « date du jour » rougit sous tout fuseau, `today` servi
+  2028-03-02 différant de la date du poste) ; M-16 en deux moitiés, cohérente avec T-30, C-4-6 et AC-14 (1) ; `todayInZurich`
+  (`frontend/src/lib/shared/utils/local-date.ts`, fuseau `Europe/Zurich` explicite) ; reprises croisées de 87-4 déjà appliquées ;
+  aucun taux en `%`, écran sans formulaire (AC-14 (7)). **L1** : la parenthèse « un worker à fils ne la prend pas en compte »
+  pouvait se lire comme visant la configuration du dépôt ; or le pool par défaut de Vitest 4 est `forks` (« resolved.pool ??=
+  "forks" » dans la distribution 4.1.12) et `frontend/vite.config.ts` ne fixe pas `pool` : précisé dans T-30. **L2** : la
+  vérification `new Date(…).getTimezoneOffset() === 0` laissait l'instant en blanc ; la condition exacte est, sous l'horloge
+  fixée, `new Date().getFullYear() === 2027` (le décalage nul en reste une forme suffisante) : T-30 l'écrit. Propagation :
+  `getTimezoneOffset`, `worker à fils`, `forks` regrepés sur la fiche entière (l'entrée P7 du Change Log, relevé daté, laissée
+  telle quelle). Aucun MEDIUM : statut passé à `ready-for-dev`.
