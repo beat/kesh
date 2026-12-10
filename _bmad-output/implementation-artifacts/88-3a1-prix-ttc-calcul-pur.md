@@ -4,8 +4,11 @@ Status: drafted
 
 Epic 88 (reste) « Prix saisis TVA comprise, manuel et guide de l'API de la TVA, solde » (TVA-8.3, calcul pur ;
 plan des factures, points 12 à 14). **Issue du découpage de 88-3a** (C-0-15 du registre), avec 88-3a2 (validation, API,
-MCP et réglage), qui dépend de celle-ci ; écrans : 88-3b. **Aucune migration**. Story de **calcul** dans `kesh-core`
-seul : la branche `gross` du pied de l'Epic 85 (85-3), sa fusion par taux et la répartition de la TVA extraite par code.
+MCP et réglage), qui dépend de celle-ci ; écrans : 88-3b. **Aucune migration**. Story de **calcul** dans `kesh-core` :
+la branche `gross` du pied de l'Epic 85 (`pied_des_lignes_ttc`, 85-3) et la répartition de la TVA extraite par code ; la
+fusion par taux des sous-groupes `net` et `gross` est celle que 85-3 écrit dans `pied` (C-3-10, C-3-12), éprouvée ici sur
+des lignes `gross` (C-3a1-3). Hors de `kesh-core`, seuls les bras qui nomment `RefusPied::TypeNonServi`, s'il y en a
+(AC-1), et les vecteurs de `pied-vecteurs.json`, que lit aussi le test Vitest de 85-4b (AC-6).
 
 ## Correspondance avec la fiche 88-3a
 
@@ -23,8 +26,8 @@ Chaque AC, test et mutation de 88-3a est dans exactement une des deux fiches (88
 | M11 (première moitié : brut total du code pris pour part exacte) | M11a | mutation de la part exacte |
 | AC-6 à AC-17, AC-19, AC-20, reste d'AC-18, M3, M4, M6, M8, M9, M10, M11 (seconde moitié) | — | **88-3a2** |
 
-Choix portés ici : **C-3a-1, C-3a-2, C-3a-4, C-3a-10** (identifiants gardés, cités ailleurs), et **C-3a1-1** (neuf,
-découpage). Question : **Q-3a-2**.
+Choix portés ici : **C-3a-1, C-3a-2, C-3a-4, C-3a-10** (identifiants gardés, cités ailleurs), **C-3a1-1** (neuf,
+découpage), **C-3a1-2** et **C-3a1-3** (neufs, validation P1). Question : **Q-3a-2**.
 
 ## Story
 
@@ -79,10 +82,16 @@ lecteurs du pied suivent dans 88-3a2).
    &[LignePied], regle: VatRounding) -> Result<Vec<TauxPied>, RefusPied>` — **la règle est déjà dans la signature de 85-3**
    (AC-1, C-3-12 : l'extraction en dépend, AC-2, AC-3) ; `pied(lignes, regle, arrondi_5ct)` la lui transmet. Recontrôlé à
    l'étape 0 (T0), ligne lue citée ; absent, c'est un écart de dépendance au rapport. `pied` fusionne, **par taux**, le
-   `TauxPied` des lignes `net` et celui des lignes `gross` (AC-4). Après 88-3a1, `RefusPied::TypeNonServi` n'a plus de
+   `TauxPied` des lignes `net` et celui des lignes `gross` (AC-4) : cette fusion est **écrite par 85-3** (AC-1, C-3-10,
+   C-3-12 : somme de `net`, `tva`, `brut`, fusion des `par_code` par `code_id`), recontrôlée à l'étape 0 et éprouvée ici
+   par les vecteurs `gross` ; 88-3a1 ne la récrit pas (C-3a1-3) — absente ou incomplète à l'étape 0, elle se complète
+   **dans `pied`**, à ce seul endroit, et l'écart s'écrit au rapport. Après 88-3a1, `RefusPied::TypeNonServi` n'a plus de
    producteur : la variante est retirée, `RefusPied` gardant `RepartitionIncoherente` (85-3 AC-4 ; `pied` reste un
    `Result`), et le test de 85-3 qui fixait le refus (son AC-5) est **réécrit** en test de la branche servie (sous
-   réserve de C-3a1-1). Une `RepartitionIncoherente` est un défaut structurel (parts exactes incohérentes avec le total),
+   réserve de C-3a1-1). **Inventaire clos des sites qui nomment la variante** : `grep -rnF TypeNonServi crates/` à
+   l'étape 0, chaque site écrit au Change Log (ligne citée) ; un bras de `match` d'un consommateur de 85-4a, 85-5 ou 85-6
+   (`kesh-db`, `kesh-api`) qui la nomme est retiré avec elle (retrait mécanique, sans autre changement de ces fichiers) ;
+   après le retrait, le même grep ne rend plus rien, hors historique des fiches. Une `RepartitionIncoherente` est un défaut structurel (parts exactes incohérentes avec le total),
    jamais une erreur de donnée : elle remonte en `AppError::Internal` journalisée (§ *Pattern batch*), non en refus de
    l'utilisateur.
 2. **AC-2 — Règle `per_line`.** Pour chaque ligne `gross` : `tva = vat_from_gross(montant, taux)`,
@@ -116,33 +125,57 @@ lecteurs du pied suivent dans 88-3a2).
    part < 0. **B nul** (sous-groupe dont tous les montants sont nuls) : aucune part, aucune division. Les parts exactes
    des lignes `net` restent celles de 85-3 AC-4 (`net_code × taux ÷ 100`, fournies à la même fonction) ; aucune forme
    nouvelle n'est demandée à 85-3 (C-3a-10). Le `CodePied` d'un code qui a des lignes des deux types additionne ses deux
-   parts ; il expose aussi, pour 88-3a2 (AC-1, répartition entre comptes), la **part `gross` de la TVA du code**
-   (`tva_gross(code)`) et `brut_gross(code)`, ou les rend calculables par l'appelant sans seconde formule — la forme
-   (champ du `CodePied` ou fonction pure voisine) se choisit au développement et s'écrit au Dev Agent Record.
+   parts. La **part `gross` de la TVA du code** (`tva_gross(code)`) et `brut_gross(code)` sont rendues disponibles à
+   88-3a2 (son AC-1, répartition entre comptes), sans seconde formule — la forme se choisit au développement et s'écrit au Dev Agent Record ; **par défaut**, aucune structure neuve : la fonction
+   publique `pied_des_lignes_ttc(lignes_gross, regle)` rend déjà, dans le `par_code` de chaque `TauxPied`, la part
+   `gross` d'un code (`tva` = `tva_gross(code)`, `net + tva` = `brut_gross(code)`), si bien que 88-3a2 l'appelle sur les
+   mêmes lignes `gross` au lieu d'une seconde formule (C-3a1-2). Une forme qui ajouterait un champ à `CodePied` ou à
+   `TauxPied` ne doit changer ni le format de `pied-vecteurs.json` ni la forme de `footer` (85-3), lus par 85-4b.
+   **Le `net` d'un code** : pour sa part `gross`, `brut_gross(code) − tva_gross(code)` (la base absorbe l'arrondi, comme
+   `vat_from_gross`, `vat.rs:56-68`) ; pour un code qui a des lignes des deux types, la somme de ses deux parts `net`
+   (fusion de 85-3, C-3-10).
    Invariants : Σ `tva` par code = `tva` du taux ; `net_code + tva_code = brut_code` exactement (`brut_code` = brut
-   **total** du code, lignes des deux types) ; aucune part `gross` < 0 ni > `brut_gross(code)`.
+   **total** du code, lignes des deux types) ; aucune part `gross` < 0 ni > `brut_gross(code)`. **Écart d'un code à son
+   attendu base × taux** (le symétrique de 85-3 AC-4 pour la part `gross`, pour que la validation de 88-3a2 ne fasse pas
+   naître `VAT_AMOUNT_DEVIATION` sur un pied juste) : en `per_rate`, `|tva_gross(code) − line_vat_amount(brut_gross(code)
+   − tva_gross(code), taux)| ≤ 0,01` — propriété testée sur le générateur de 85-3 (relevé hors dépôt de la validation
+   P1 de 88-3a1, 300 000 tirages de deux à douze codes, montants au centime et à quatre décimales, taux 2,6 %, 3,8 %,
+   8,1 % et 10 % : écart maximal 0,01 ; un relevé n'est pas une preuve : un contre-exemple trouvé au développement
+   s'écrit au Dev Agent Record et à 88-3a2, dont la validation lit cette tolérance) ; en
+   `per_line`, chaque ligne vérifie la borne de `vat.rs:56-68`, la somme d'un code peut s'en écarter davantage (motif des
+   bases par ligne de 88-3a2 AC-1).
 
 ### Tests prescrits (AC-6) — tests d'abord, chacun rouge sans le code
 
 6. **AC-6 — Tests du calcul pur.**
 
 - **Vecteurs** : `pied-vecteurs.json` (85-3) reçoit au moins **quinze cas `gross`** : tout `gross` deux règles ; mixte
-  au même taux ; trois taux ; deux codes au même taux ; **un code qui porte des lignes `net` et `gross`** (part exacte
-  sur `brut_gross`) ; taux 0 ; arrondi aux 5 centimes positif et négatif ; une ligne de 0.01 ; quantité fractionnaire
-  (`line_total` à 4 décimales) ; cas où `per_line` et `per_rate` diffèrent d'un centime. Le même fichier est lu par
-  Vitest dans 88-3b (miroir frontal).
+  au même taux, dont **un cas où un seul arrondi du taux (`round(Σ net × t/100 + B × t/(100+t))`) diffère d'un centime
+  de la somme des deux sous-groupes arrondis** (cible de M7) ; trois taux ; deux codes au même taux ; **deux codes au
+  même taux dont l'un porte des lignes `net` et `gross`** (part exacte sur `brut_gross`, cible de M11a) ; taux 0 ;
+  arrondi aux 5 centimes positif et négatif ; une ligne de 0.01 ; quantité fractionnaire (`line_total` à 4 décimales) ;
+  cas où `per_line` et `per_rate` diffèrent d'un centime. Les vecteurs s'écrivent **au format existant** (chaque ligne
+  porte `type_prix` et `compte_id`, 85-3), sans clé neuve. ⚠️ **Le fichier est déjà lu par le test Vitest du miroir
+  frontal de 85-4b** (son AC-7 : il compare les vecteurs `net`, et vérifie le refus de la branche `gross` « par les
+  vecteurs `gross` de la table s'il y en a ») : l'étape 0 relit ce chargeur (ligne citée) ; ajouter des vecteurs `gross`
+  ne doit pas le faire rougir (il y attend un refus, que le miroir frontal rend jusqu'à 88-3b) ; s'il les comparait
+  comme des vecteurs `net`, l'écart s'écrit au rapport et le filtre se pose dans ce chargeur, sans changer le format.
+  88-3b réécrit ce cas de refus en comparaison (miroir frontal de la branche `gross`).
 - Exemples chiffrés (dans le test, non recalculés) : une ligne TTC 108.10 à 8,1 % → net 100.00, TVA 8.10, brut
   108.10 ; trois lignes TTC de 10.00 à 8,1 % → `per_line` TVA 3 × 0.75 = 2.25, `per_rate` `vat_from_gross(30.00)` =
   2.25 — et un cas choisi où les deux diffèrent (à construire au test et à écrire au Dev Agent Record) ; **quatre codes
   de 0.05 TTC à 10 %** (la part négative d'AC-5) et un cas `per_line` à deux lignes d'un même code dont `vat_from_gross`
   de la somme diffère de la somme des `vat_from_gross`.
 - Propriétés : `net + tva = brut` par taux et au total ; Σ `par_code.tva` = `tva` du taux ; pièce sans `gross` = pied
-  de 85-3 (aucun appel de la branche).
+  de 85-3 (aucun appel de la branche) ; écart d'un code `gross` à son attendu base × taux en `per_rate` (AC-5) ; part
+  `gross` d'un code lue par `pied_des_lignes_ttc` égale à celle que porte le pied fusionné, pour un code sans ligne
+  `net` (C-3a1-2).
 - **Mutations** (chacune doit rougir un test nommé au Dev Agent Record) : (M1) ajouter la TVA à une ligne `gross` au
   lieu de l'extraire → vecteurs ; (M2) extraire par ligne en `per_rate` → cas où les règles diffèrent ; (M5) donner
   l'écart de répartition au plus grand brut (au lieu du plus fort reste) → le vecteur des quatre petits codes, et la
   `per_line` répartie par `vat_from_gross` de la somme d'une clé (au lieu de la somme des TVA de ligne) → AC-5 ; (M7)
-  arrondir une seule fois le taux mixte → invariant `net + tva = brut` ; (M11a) prendre le brut **total** du code
+  arrondir une seule fois le taux mixte → le vecteur mixte où les deux arrondis diffèrent (l'invariant `net + tva =
+  brut` seul peut rester vert si le mutant dérive le brut de la TVA) ; (M11a) prendre le brut **total** du code
   (lignes `net` comprises) pour part exacte de la TVA `gross` → vecteur mixte à deux codes (`RepartitionIncoherente` ou
   TVA fausse).
 
@@ -150,10 +183,14 @@ lecteurs du pied suivent dans 88-3a2).
 
 - [ ] **T0 — Étape 0 : recontrôle des interfaces** (Change Log, ligne lue citée) : enums de 85-2 ; signature de `pied`,
       `pied_des_lignes_ttc`, `LignePied`, `TauxPied`, `CodePied` de 85-3 (paramètre `regle` présent ?) ;
-      `repartir_au_plus_fort_reste` ; producteur(s) de `RefusPied::TypeNonServi` et de `PRICE_TYPE_NOT_SERVED`
-      (C-3a1-1). Tout écart s'écrit ici et au fichier d'epic.
+      `repartir_au_plus_fort_reste` ; fusion par taux dans `pied` (C-3a1-3) ; producteur(s) de `RefusPied::TypeNonServi`
+      et de `PRICE_TYPE_NOT_SERVED` (C-3a1-1), et **tous** les sites qui nomment la variante (`grep -rnF TypeNonServi
+      crates/`, AC-1) ; format de `pied-vecteurs.json` et chargeur Vitest de 85-4b (AC-6). Tout écart s'écrit ici et au
+      fichier d'epic.
 - [ ] T1 — Tests d'abord (AC-6), vecteurs `gross` **avant** tout code.
-- [ ] T2 — Branche `gross`, fusion par taux, répartition au plus fort reste réemployée (AC-1 à AC-5).
+- [ ] T2 — Branche `gross` (`pied_des_lignes_ttc`), répartition au plus fort reste réemployée, fusion de 85-3 éprouvée
+      (complétée dans `pied` seulement si l'étape 0 la trouve absente), retrait de `TypeNonServi` et de ses bras
+      (AC-1 à AC-5).
 
 ## Dépendances
 
@@ -163,20 +200,28 @@ Ce que la fiche attend, à recontrôler par la validation et à l'étape 0 (T0) 
   - **85-2** : enums `PriceType`/`VatRounding` dans `kesh-core`.
   - **85-3** : `pied`, `LignePied`, `TauxPied`, `CodePied`, `Pied`, `ArrondiPied` ; `pied_des_lignes_ttc` déclarée
     — `regle: VatRounding` déjà au paramètre (AC-1, C-3-12, recontrôlé à l'étape 0), la fusion par taux dans `pied` des
-    sous-groupes `net` et `gross`, et `repartir_au_plus_fort_reste` (AC-4, C-3-13) ; `pied-vecteurs.json`.
-- **Epic 86** (86-4, `ventiler_tva_comprise`) : sa branche `gross` « reprend le brut que 8.3 calcule » ; 88-3a1 lui
-  fournit `TauxPied.brut` et `CodePied` des lignes `gross` (Σ = `footer.gross`) ; aucune attente inverse.
+    sous-groupes `net` et `gross` (C-3-10, C-3-12 ; C-3a1-3), et `repartir_au_plus_fort_reste` (AC-4, C-3-13) ;
+    `pied-vecteurs.json` (format : `type_prix` et `compte_id` par ligne, 85-3 § Tests).
+  - **85-4b** : le chargeur Vitest de `pied-vecteurs.json` (son AC-7), qui vérifie le refus `gross` du miroir frontal
+    sur les vecteurs `gross` de la table : il doit rester vert après l'ajout des vecteurs (AC-6).
+  - **85-4a, 85-5, 85-6** : consommateurs de `pied` ; un bras qui nomme `RefusPied::TypeNonServi` se retire avec la
+    variante (AC-1).
+- **Epic 86** (86-4a AC-5, `ventiler_tva_comprise`) : sa branche `gross` « reprend le brut que 8.3 calcule » ; 88-3a1
+  lui fournit `TauxPied.brut` et, par code, `CodePied.net` et `CodePied.tva` (AC-5 : `net + tva` = brut du code ; Σ des
+  `TauxPied.brut` = `Pied.brut`, servi en `footer.gross`) ; aucune attente inverse.
 - **Epic 87** (reçu, 87-1a) : le transfert au règlement se fait par code sur le pied ; 88-3a1 ne change que la
   composition du pied ; aucune attente.
 - **Epic TVA-4b** : aucune interaction.
-- **88-3a2** attend : la branche `gross` servie par `pied`, `CodePied` avec la part `gross` de la TVA d'un code
-  (AC-5), le retrait de `RefusPied::TypeNonServi` (ou son report, C-3a1-1).
+- **88-3a2** attend : la branche `gross` servie par `pied`, la part `gross` de la TVA d'un code et `brut_gross(code)`
+  (AC-5, C-3a1-2 : par `pied_des_lignes_ttc` sur les lignes `gross`), le retrait de `RefusPied::TypeNonServi` (ou son report, C-3a1-1).
 - **88-3b** attend : les vecteurs `gross` dans `pied-vecteurs.json` (miroir frontal).
 - **88-5** : les LOW hors périmètre de cette story, s'il y en a.
 
 ## Dev Notes
 
-- **Module** : `kesh-core` seul (branche du pied, répartition). Aucun accès à la base, aucune route.
+- **Module** : `kesh-core` (branche du pied, répartition, `pied-vecteurs.json`). Aucun accès à la base, aucune route.
+  Hors de `kesh-core`, seuls les bras de `match` qui nomment `RefusPied::TypeNonServi` (AC-1), retirés sans autre
+  changement, et, si l'étape 0 le demande, le filtre du chargeur Vitest de 85-4b (AC-6).
 - **DRY** : `vat_from_gross` est la seule extraction (déjà employée par l'assistant et le plan de codage) ; une seule
   répartition au plus fort reste (celle de 85-3, réemployée telle quelle, C-3-13 de 85-3) pour les codes, et pour les
   comptes dans 88-3a2.
@@ -185,17 +230,24 @@ Ce que la fiche attend, à recontrôler par la validation et à l'étape 0 (T0) 
 - **Aucun nom de code** du jeu suisse en dur ; un code sans taux se reconnaît à son taux nul (catégorie absente).
 - Le doc-comment du module `vat.rs` (l. 1, « Calcul de la TVA par ligne (FR55) ») et l'interdit DC7 (l. 102-105) sont
   réécrits par 85-3 ; 88-3a1 y ajoute la branche TTC (« TVA extraite par ligne en `per_line`, par taux en `per_rate` ;
-  la base absorbe l'arrondi »), sans laisser une phrase contraire au code.
+  la base absorbe l'arrondi »), sans laisser une phrase contraire au code. Le doc-comment de `pied_des_lignes_ttc`
+  (`pied.rs`, 85-3 AC-1 : « déclarée ici, implémentée par la story 8.3 ») est réécrit en celui de la branche servie, et
+  celui de `RefusPied` perd la variante retirée.
 - **Captures** : aucun contrôle visible.
-- **Gate** : `kesh-core` seul, sans `kesh-db` : gate ciblé entre les passes, gate complet au push et au dernier commit
-  de code (CLAUDE.md).
+- **Gate** : sans `kesh-db` (aucun dépôt, aucune migration) : gate ciblé entre les passes (`fmt` et `clippy` du
+  workspace — un bras retiré dans `kesh-db` ou `kesh-api` s'y voit —, binaires de test de `kesh-core` et de chaque
+  crate dont un bras est retiré) **et le test Vitest du miroir frontal de 85-4b** (il lit `pied-vecteurs.json`) ; gate
+  complet, front compris, au push et au dernier commit de code (CLAUDE.md).
 
 ### Découpage (C-0-15) — pourquoi la couture ne laisse pas de montant faux
 
 La fiche 88-3a portait une dérogation à la règle de splitting : scinder laisserait « un pied qui accepte `gross` et des
 lecteurs qui l'ignorent ». La couture retenue l'évite : après 88-3a1, **aucune ligne `gross` ne peut exister** — l'API la
 refuse toujours (`400 PRICE_TYPE_NOT_SERVED`, 85-4a, levé seulement par 88-3a2) et le miroir SQL de 85-3 n'a donc rien à
-lire de neuf. La branche est servie et testée par vecteurs, sans être atteignable depuis l'API (C-3a1-1).
+lire de neuf. La branche est servie et testée par vecteurs, sans être atteignable depuis l'API (C-3a1-1). Le
+`CHECK` de 85-2 admet `gross` en base : aucune version publiée ne l'écrit pour autant, parce que 88-3a1 et 88-3a2 ne se
+fusionnent vers `main` qu'ensemble (C-3a2-1) — une sauvegarde portant une ligne `gross` ne peut venir que d'une
+version qui sert déjà ses lecteurs.
 
 ## Choix autonomes et questions produit
 
@@ -222,6 +274,14 @@ lire de neuf. La branche est servie et testée par vecteurs, sans être atteigna
   **à partir de** cette variante (et non par le contrôle des routes de 85-4a), la variante est gardée et son retrait
   passe à 88-3a2 (AC-9), avec le retrait du refus : aucune ligne `gross` ne doit devenir acceptable avant que ses
   lecteurs (88-3a2) ne la servent. Écrit au Change Log de l'étape 0.
+- **C-3a1-2** (neuf, validation P1) — **La part `gross` d'un code s'obtient par la fonction publique
+  `pied_des_lignes_ttc`** appliquée aux seules lignes `gross` (son `par_code` porte `tva_gross(code)` et
+  `net + tva = brut_gross(code)`), plutôt que par un champ neuf de `CodePied` : aucune structure ni format de vecteurs
+  changés, aucune seconde formule pour 88-3a2 (AC-1 de 88-3a2). Une autre forme reste possible au développement, aux
+  conditions d'AC-5, écrite au Dev Agent Record.
+- **C-3a1-3** (neuf, validation P1) — **La fusion par taux reste celle de 85-3** (`pied`, C-3-10, C-3-12), non une
+  seconde écriture : 88-3a1 implémente la seule branche `gross` et éprouve la fusion par ses vecteurs ; si l'étape 0 la
+  trouve absente, elle se complète dans `pied`, à ce seul endroit, et l'écart s'écrit au rapport.
 - **Q-3a-2** (portée par 88-3a1) — Taux mixte : arrondi par sous-groupe (C-3a-2) plutôt qu'un seul arrondi du taux.
   Tranché ainsi ; la décision « au centime par taux » est tenue (le montant de chaque taux est au centime).
 
@@ -255,3 +315,18 @@ Aucune note propre : le calcul n'est pas atteignable avant 88-3a2, dont les note
   retirée (C-0-12), notes de version. P4 (ciblée) : 0/0/4/2 — `brut_gross` distingué de `brut_code` (M11), règle déjà au
   paramètre de 85-3 (AC-1, C-3a-1), base par ligne en `per_line` (AC-6 de 88-3a), test seul du comparateur des lignes
   (AC-19 de 88-3a). Pour 88-3a1, les passes ont porté sur AC-1, AC-5, C-3a-1, C-3a-4, C-3a-10 et M11.
+- 2026-12-10 — Validation P1 : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 6 LOW avant remédiation ; passe complète (P1), modèle A.
+  Correspondance avec 88-3a vérifiée contre la fiche d'avant le découpage (`51b960dea^`) : aucun AC, test ni mutation
+  perdu ni doublé (la phrase « Pour AC-6, l'appelant fournit… » de l'ancien AC-5 est à 88-3a2 AC-1, la propriété Σ bases
+  à 88-3a2 AC-15). Remédié : AC-1, T0, T2, Dev Notes — inventaire clos des sites qui nomment `RefusPied::TypeNonServi`
+  (bras des consommateurs de 85-4a, 85-5, 85-6 hors de `kesh-core`, que « `kesh-core` seul » ignorait) (MEDIUM, né du
+  découpage) ; AC-6, Dépendances, Dev Notes (gate) — `pied-vecteurs.json` est déjà lu par le test Vitest de 85-4b, qui
+  attend un refus sur les vecteurs `gross` : format inchangé, chargeur recontrôlé, Vitest au gate (MEDIUM, né du
+  découpage ; la fiche disait « lu par Vitest dans 88-3b ») ; intro, AC-1, T2, C-3a1-3 — la fusion par taux est écrite
+  par 85-3 (C-3-10, C-3-12), la fiche la faisait aussi écrire ici (MEDIUM, fiche d'origine) ; AC-6 — M7 visait le seul
+  invariant `net + tva = brut`, vert par construction pour un mutant qui dérive le brut : vecteur mixte où les deux
+  arrondis diffèrent (MEDIUM, fiche d'origine). LOW : forme par défaut de la part `gross` d'un code
+  (`pied_des_lignes_ttc` publique, C-3a1-2) ; `net` d'un code défini, ligne de l'Epic 86 précisée (`CodePied` n'a pas de
+  brut) ; propriété d'écart base × taux d'un code `gross` (symétrique de 85-3 AC-4) ; paragraphe « Découpage » adossé à
+  C-3a2-1 (le `CHECK` admet `gross`) ; doc-comments de `pied.rs` ; vecteur de M11a aligné (deux codes, l'un mixte).
+  Statut `drafted` (MEDIUM rendus : passe suivante requise).
