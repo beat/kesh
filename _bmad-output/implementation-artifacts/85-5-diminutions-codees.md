@@ -86,12 +86,15 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
       `VAT_DOCUMENT_NOT_CODED`, `details.reason = "origin_not_coded"` (la diminution d'une vente non codée ne se compte
       pas au 235 : le recodage de l'Epic 82 traite l'origine et la diminution ensemble — C-5-2) ; sinon aucun
       avertissement ;
-   2. date non assujettie → repli, **sans** avertissement (C-0-4) ;
-   3. année **non servie en documents codés** — jugée par **le prédicat unique** que définit 85-4a (AC-7 et AC-8 : « année
-      effective, convenue, assujettie », une seule fonction, **aucune copie** de la condition ici) — → repli +
-      `VAT_DOCUMENT_NOT_CODED`, `reason` `net_tax_rate` \| `flat_rate` \| `received` (mêmes valeurs que 85-4a AC-9, et même
-      priorité : méthode TDFN ou forfaitaire **et** mode reçu → la raison de la **méthode**). Les raisons se tirent du
-      même point que 85-4a AC-9 (une seule table). **Interfaces** (C-5-12, C-5-13) : 87-1a étend le prédicat au mode
+   Les étapes 2 et 3 sont **une seule lecture** du prédicat partagé de 85-4a (AC-8, C-4a-20),
+   `kesh_core::accounting::vat_lines::service_documents_codes(&statut)`, le statut lu par
+   `vat_settings::status_at_on` à la date de la diminution, dans la transaction ; **aucune copie** de la condition ici
+   (ni test de méthode ni de mode écrit dans les dépôts de 85-5) :
+   2. `ServiceDocumentsCodes::NonAssujetti` (date non assujettie) → repli, **sans** avertissement (C-0-4) ;
+   3. `ServiceDocumentsCodes::NonServi(raison)` (année non servie en documents codés) → repli +
+      `VAT_DOCUMENT_NOT_CODED`, `details.reason = raison.code()` (`net_tax_rate` \| `flat_rate` \| `received`, mêmes
+      valeurs que 85-4a AC-9 ; la priorité de la méthode sur le mode est écrite **dans le prédicat**, non ici) ;
+      `Servi` → étape 4. **Interfaces** (C-5-12, C-5-13) : 87-1a étend le prédicat au mode
       reçu en méthode effective et retire la raison `received` d'ici sans autre changement de cette fiche ; 86-4a
       enveloppe cette décision pour les années au taux net ou forfaitaire ;
    4. sinon, les lignes codées sont construites et **jugées par les contrôles de l'Epic 81** (`controler_tva_in_tx`,
@@ -165,17 +168,20 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
    (convenu ↔ reçu), la règle est **écrite par 87-1a**, par la fonction unique `appliquer_mode_recu_aux_lignes` ; 85-5
    n'en duplique rien et lui ménage trois choses : (a) le lecteur `sale_entry_lines` rend le **rôle** de chaque ligne
    sous un type **extensible** (87-1a y ajoute `tax_deferred` et `base_deferred`) et le miroir **recopie** le rôle lu
-   (inversé de côté seulement), sans le nommer en dur ; (b) le miroir se construit en une liste de lignes **modifiable
-   avant** les contrôles, le jugement du gel et les verrous : le point d'appel de la fonction de 87-1a est entre la
-   construction du miroir et l'ensemble des comptes verrouillés en (3 ter), si bien que le compte de TVA changé par
-   87-1a est verrouillé et jugé (AC-1 étape 4) comme les autres ; (c) le recoupement ci-dessus se fait **sur le miroir
+   (inversé de côté seulement), sans le nommer en dur ; (b) le miroir se construit en une liste de lignes (`Vec<NewJournalEntryLine>`)
+   **modifiable jusqu'au jugement** d'AC-1 étape 4 : le point d'appel de la fonction de 87-1a et le verrouillage des
+   comptes que le mode change sont **écrits par 87-1a** (AC-7 : en reçu → convenu, le compte de TVA due des réglages
+   entre dans le verrou de (3 ter) ; en convenu → reçu, les candidats différés se lisent en partagé juste après (3 ter),
+   avant l'exercice (4)) ; 85-5 garantit seulement que les contrôles et le gel de l'étape 4, faits après l'étape (5),
+   jugent la liste **finale** ; (c) le recoupement ci-dessus se fait **sur le miroir
    avant ce point d'appel**, contre la vente (rôles et comptes de la vente) : il ne juge jamais la version du mode de
    l'avoir.
 4. **AC-4** — **Repli de l'avoir** (AC-1 : écriture de vente non codée — toutes les factures d'avant l'epic et celles
    des années non servies —, date non assujettie, année non servie à la date de l'avoir, code inutilisable) : l'avoir
    garde l'écriture actuelle (lignes sans code ; TVA sur le compte de la vente, 85-1 ; TVA recalculée par la règle
    existante), et porte, selon le cas, l'avertissement d'AC-1. Coder l'avoir seul d'une origine non codée compterait une
-   diminution sans vente au décompte.
+   diminution sans vente au décompte. Une vente au taux net ou forfaitaire, et l'avoir daté d'une telle année, relèvent
+   de 86-4a (C-5-13) : ce repli ne les attrape pas une fois 86-4a livrée.
 
 ### Le solde
 
@@ -196,7 +202,8 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
    l'Epic 82 traite la diminution comme il a traité l'origine (C-5-2). `VatRateShare` reçoit
    `vat_code_id: Option<i64>`.
 6. **AC-6** — **Lignes du solde d'une facture codée** (repli non décidé) : par part, une ligne de **TVA** au débit sur le
-   compte de TVA de la vente (85-1), `vat_role = 'tax'`, code de la vente, `vat_group` = numéro du groupe de ce code
+   compte de TVA de la vente (85-1), **le rôle lu** sur cette ligne (`SaleVatLine.vat_role`, l'un des rôles de
+   `SALE_VAT_LINE_ROLES` de 85-1, C-1-10 ; aujourd'hui `VatLineRole::Tax`), recopié et jamais écrit en littéral, code de la vente, `vat_group` = numéro du groupe de ce code
    **dans l'écriture du solde** (1, 2… dans l'ordre des codes de la vente ; les groupes d'une écriture sont propres à
    l'écriture), `vat_base_amount` = la **base de la part** (strictement positive, arrondie au centime ; contrainte
    `chk_jel_vat_base_amount`), **sans ligne de base codée** ; le compte de la nature reste une ligne ordinaire sans code
@@ -307,9 +314,10 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
   remplace le prédicat par une année servie fait changer les deux sites ; aucune copie de la condition dans les dépôts
   de 85-5).
 - Interface 87-1a : le miroir copie le rôle lu sur la vente sous un type extensible ; un test avec un lecteur factice
-  qui rend un rôle inconnu de 85-5 le retrouve au miroir (aucun nom de rôle en dur) ; le point d'appel de
-  `appliquer_mode_recu_aux_lignes` (posé en 87-1a) se trouve avant (3 ter) : un compte de TVA changé par le mode est
-  verrouillé et jugé.
+  qui rend un rôle inconnu de 85-5 le retrouve au miroir (aucun nom de rôle en dur) ; le jugement d'AC-1
+  étape 4 porte sur la liste du miroir **après** une modification factice (substitut de
+  `appliquer_mode_recu_aux_lignes`, posé en 87-1a, qui change un compte de TVA) : le compte changé est jugé par les
+  contrôles et le gel.
 - Écran : la fiche de l'avoir montre le bandeau retenu sous `credit-note:<id>` après la création, puis plus rien
   après un rechargement ; taux de `vatShares` écrit `8,1 %` en français (espace insécable) et sans la forme française
   dans les trois autres langues ; les dialogues de l'avoir et du solde ne gagnent aucun champ.
@@ -435,10 +443,11 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
   (AC-11). Alternative écartée : un panneau de page pour le solde (aucun champ de plus à y mettre : C-5-5 refuse la
   prévisualisation). Réversible : si un champ s'ajoute un jour, la règle s'applique alors.
 - **C-5-12** *(validation P4, demande de 87-1a)* — Prédicat « année servie » et mode reçu : 85-5 n'écrit aucune
-  condition propre, il appelle le prédicat unique de 85-4a (AC-1, étape 3) ; 87-1a l'étend au reçu en méthode effective
+  condition propre, il appelle le prédicat unique de 85-4a,
+  `service_documents_codes` (AC-8 et C-4a-20 de 85-4a ; ici AC-1, étapes 2 et 3) ; 87-1a l'étend au reçu en méthode effective
   et retire la raison `received`. L'avoir à **mode changé** (convenu ↔ reçu) relève de `appliquer_mode_recu_aux_lignes`
-  (87-1a, AC-7) : 85-5 écrit seulement l'interface (AC-3 : rôle recopié sous un type extensible, point d'appel avant les
-  verrous, recoupement avant ce point). Alternative écartée : coder le mode dans le miroir (une seconde règle, et un
+  (87-1a, AC-7) : 85-5 écrit seulement l'interface (AC-3 : rôle recopié sous un type extensible, liste modifiable jusqu'au jugement, point d'appel et verrous écrits par 87-1a,
+  recoupement avant ce point). Alternative écartée : coder le mode dans le miroir (une seconde règle, et un
   nom de rôle différé en dur). Réversible (aucun effet avant 87-1a).
 - **C-5-13** *(validation P4, demande de l'Epic 86)* — 86-4a (AC-12, AC-13) enveloppe la décision d'AC-1 pour les
   années au taux net ou forfaitaire (prédicat de méthode `VatMethod::impot_au_decompte`, posé par 86-3, rejoint le
@@ -525,3 +534,18 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
   `credit_notes.rs:396`, `routes/credit_notes.rs:224`, `vat.rs:227`, `WriteOffDialog.svelte` (nature, date),
   `invoices/[id]/+page.svelte:2281-2310`, `product-helpers.ts:43`. Statut laissé `drafted` (un MEDIUM remédié : passe
   ciblée suivante).
+- 2026-12-10 — **Validation P5 (ciblée sur la P4)** : passe ciblée, modèle C, une lentille sur le commit `0c15de731`.
+  0 CRITICAL, 0 HIGH, 3 MEDIUM, 1 LOW avant remédiation. Remédiation de la P4 relue : `untaxed_part` jugé par le code,
+  clé `credit-note:<id>` et mécanisme (`invoice-warnings.svelte.ts`, `retenir`/`prendre`, `InvoiceWarnings.svelte` :
+  fiche 85-4b l. 198-201), règle d'interface et écriture des taux (fichier d'epic l. 160-166 ; `formatVatRate`,
+  `product-helpers.ts:43-46`, rend `8.10%`), C-5-13 contre le point 14 de la reprise et 86-4a (AC-12, AC-13) : justes.
+  MEDIUM : (1) le prédicat unique n'était pas nommé et sa source des raisons était décrite comme « une seule table » de
+  85-4a AC-9, alors que 85-4a (AC-8, C-4a-20) fixe `service_documents_codes` → `ServiceDocumentsCodes`,
+  `RaisonNonServi::code()`, priorité dans le prédicat → AC-1 étapes 2 et 3 réécrites en une lecture du prédicat,
+  C-5-12 le nomme ; (2) AC-3 (b) plaçait le point d'appel de `appliquer_mode_recu_aux_lignes` avant (3 ter), contraire à
+  87-1a AC-7 (candidats différés lus juste après (3 ter) en convenu → reçu) → la fiche ne fixe plus la position, renvoie
+  à 87-1a et garantit le jugement de l'étape 4 sur la liste finale (AC-3, test, C-5-12) ; (3) AC-6 écrivait
+  `vat_role = 'tax'` en littéral, contraire à C-1-10 de 85-1 (signalé par la P5 de 85-1) → rôle lu sur la ligne de TVA de
+  la vente rapprochée, recopié. LOW : AC-4 muet sur C-5-13 (point 14 de la reprise) → renvoi ajouté. Valeurs grepées
+  dans la fiche, hors ce Change Log : `'tax'` (0), `avant (3 ter)` (0), `une seule table` (0), `service_documents_codes` (2 sites).
+  Statut laissé `drafted` (des MEDIUM remédiés : passe suivante requise).
