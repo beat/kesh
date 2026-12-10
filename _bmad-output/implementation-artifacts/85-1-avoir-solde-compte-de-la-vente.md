@@ -104,25 +104,34 @@ le réglage *TVA due* a changé entre la facture et la correction**.
    (`lock_designated_accounts_in_tx`, par identifiant croissant, un seul appel) porte sur les comptes des lignes lues
    (remplace `vat_payable_to_lock`) ; un de ces comptes **archivé** refuse comme aujourd'hui
    (`CreditNoteAccountsArchived`, même liste nommée, même code `ACCOUNT_ARCHIVED`). **Ordre dans la fonction** : la
-   TVA attendue se calcule depuis `invoice_lines` (déjà lues en (2)) et la lecture de la vente se fait en (3 bis), à
-   côté de la créance et de l'arrondi ; `triplets` se construit donc **avant** (3 ter) comme aujourd'hui, mais
+   TVA attendue se calcule depuis les lignes **chiffrées** de `invoice_lines` (déjà lues en (2) ; même filtre
+   `is_priced()` que `triplets`, `credit_notes.rs:582-586`) et la lecture de la vente se fait en (3 bis), à côté de la
+   créance et de l'arrondi ; `triplets` se construit donc **avant** (3 ter) comme aujourd'hui, mais
    `expected` est établi dès (3 bis). Aucun verrou neuf, aucun rang changé : l'ordre des locks du doc-comment
-   (`:366-379`) ne bouge que par la ligne « comptes de TVA lus sur la vente ».
+   (`:366-379`) ne bouge que par la ligne « comptes de TVA lus sur la vente ». Un compte lu absent du résultat du verrou
+   reste `DbError::Invariant` (`:610-616`, comme aujourd'hui).
 5. **AC-5** — Doc-comments mis à jour, **tous** : `credit_notes.rs` en-tête de module (`:14`, « TVA due » parmi les
    comptes archivés), `:350-362` et `:510-517` (plus aucun « angle mort tracé » ; la liste des comptes relus sur la
    vente comprend la TVA) ; `company_invoice_settings.rs:1194-1204` (l'avoir « relit la TVA due dans les réglages
    (#525) », le solde « garde son refus `ConfigurationRequired` … son type est contrôlé comme ici (#1044) ») ;
    `invoice_settlements_write.rs:591-610` et le commentaire d'ordre `:736-749` ; `invoice_settlements.rs:830`
    (`GapAccountRole::VatPayable`, « `default_vat_payable_account_id` (solde du reste) ») ; `errors.rs:2062` (kesh-db :
-   la variante `DesignatedAccountsWrongType` cite `vat_payable_account_for_write`). Contrôle :
-   `grep -rnF "vat_payable_account_for_write\|#525\|angle mort" crates/` ne rend plus que des occurrences datées
-   d'historique.
+   la variante `DesignatedAccountsWrongType` cite `vat_payable_account_for_write`) ; le doc-comment de
+   `write_off_journal_lines` (`invoice_settlements.rs:380-381`, « toutes sur `vat_account_id` »). Contrôle, **en
+   `-E`** (un `-F` prendrait `\|` à la lettre et ne rendrait jamais rien) :
+   `grep -rnE "vat_payable_account_for_write|#525|angle mort tracé" crates/` ne rend plus que des occurrences datées
+   d'historique (au kickoff de la validation P2 : six sites pour l'accesseur, trois pour `#525`, tous à traiter).
 
 ### Le solde du reste
 
 6. **AC-6** — `write_off_invoice` corrige la TVA d'un escompte ou d'une perte **sur les comptes de TVA de la vente**.
    Source : `expected` calculé comme à AC-1 depuis les lignes **chiffrées** de la facture (la requête `line_total,
    vat_rate … line_type = 'priced'` de l'étape (5) sert aux deux) et `invoices.rounding_amount` (déjà lu, étape (1)).
+   - **Lecture seulement s'il y a une part** : la vente ne se lit (et ses comptes ne se verrouillent) **que si
+     `write_off_vat_shares` rend au moins une part** — la condition exacte sous laquelle l'accesseur est lu
+     aujourd'hui (`shares.is_empty()`, `invoice_settlements_write.rs:780`). Frais bancaires, reste d'arrondi, et
+     escompte ou perte dont la part de TVA s'arrondit à zéro ne lisent pas la vente : une écriture de vente retouchée
+     n'y fait pas refuser un solde qui ne corrige aucune TVA (C-1-9).
    - Chaque part de `write_off_vat_shares` va au compte de la ligne de TVA de la vente **de son taux**, retrouvée par
      **taux** (`rate_percent`), non par position : `write_off_vat_shares` rend ses parts par taux **décroissant**
      (`vat_breakdown_by_rate`, `.rev()`), la vente est écrite par taux **croissant**. Une part dont le taux n'a pas de
@@ -133,8 +142,8 @@ le réglage *TVA due* a changé entre la facture et la correction**.
    - L'écriture du solde est écrite **comme aujourd'hui** : mêmes lignes, même ordre, mêmes montants ; seul le
      `account_id` de chaque ligne de TVA change. `write_off_journal_lines` (`invoice_settlements.rs:396`) prend le
      compte **par part** (`&[(VatRateShare, i64)]` ou équivalent) à la place du `vat_account_id: Option<i64>` unique ;
-     ses quatre appels de test (`invoice_write_off.rs:858-896`) suivent. **Aucun attribut `vat`** sur ces lignes
-     (C-1-7). Le réglage *TVA due* n'est plus lu par ce flux ; l'accesseur `vat_payable_account_for_write` n'a plus
+     ses sept appels de test (`invoice_write_off.rs:858`, `:869`, `:884`, `:896`, `:912`, `:916`, `:1217`)
+     suivent. **Aucun attribut `vat`** sur ces lignes (C-1-7). Le réglage *TVA due* n'est plus lu par ce flux ; l'accesseur `vat_payable_account_for_write` n'a plus
      d'appelant et **se supprime** avec ses tests (T4).
 7. **AC-7** — Gardes du flux, adaptées à la source :
    - **verrou et compte archivé** : les comptes de TVA de la vente se verrouillent **à la place** de l'ancien
@@ -148,8 +157,11 @@ le réglage *TVA due* a changé entre la facture et la correction**.
    - **TVA due ≠ créance** : une ligne de TVA de la vente dont le compte est **la créance** n'est pas une ligne de
      TVA de la vente (écriture retouchée) : `SALE_VAT_NOT_FOUND` (C-1-4). `refuse_if_claim_account` avec
      `GapAccountRole::VatPayable` ne s'appelle plus dans ce flux (son remède dit « désignez un autre compte dans
-     Administration → Facturation », faux ici) ; la variante, si plus aucun site ne la construit (`grep`), se retire
-     avec ses bras de mappeur, sinon se laisse ;
+     Administration → Facturation », faux ici) ; la variante, si plus aucun site de production ne la construit
+     (`grep`), se retire avec ses bras de mappeur (`SettlementAccountRole::VatPayable`, `invoice_settlements.rs:866`,
+     `kesh-api/src/errors.rs:3532`), sa clé serveur `error-settlement-vat-payable-account-is-receivable` des quatre
+     locales (`messages.ftl:39` en fr-CH) et le test qui la construit (`invoice_settlements.rs:1408`), sinon se
+     laisse ;
    - **type du compte (#1044)** : le contrôle de type de la TVA due (`DesignatedAccountsWrongType`) **ne s'applique
      plus** au solde : la doctrine de la contre-passation est « mêmes comptes que l'origine, seule l'inactivité
      bloque » (15-6a, 6 ter ; `ac10_credit_note_stays_possible_on_a_retyped_receivable_and_vat_payable` en est le
@@ -164,25 +176,47 @@ le réglage *TVA due* a changé entre la facture et la correction**.
 
 ### Contrat, i18n, manuel
 
-9. **AC-9** — `docs/api-external.md` : ligne `POST /api/v1/invoices/{id}/write-off` (`:990`, « elle débite aussi la
-   **TVA due au prorata des taux** de la facture » → « sur le compte de TVA que la vente a crédité ») ; tableau des
-   codes d'erreur (`:3055`) : le passage sur `write-off` du refus `DESIGNATED_ACCOUNT_WRONG_TYPE` est levé (note
-   « depuis la release de l'Epic 85 », celle de la v0.18.0 conservée comme historique) ; nouveau refus
-   `409 SALE_VAT_NOT_FOUND` (avoir et solde, `details`) ; avoir : plus d'exigence de réglage *TVA due*.
+9. **AC-9** — `docs/api-external.md`, **tous** les sites (relevés au kickoff de la validation P2) :
+   - solde, `:990` (« elle débite aussi la **TVA due au prorata des taux** de la facture » → « sur le compte de TVA
+     que la vente a crédité ») ; tableau des refus du solde : `:999` (`CONFIGURATION_REQUIRED` pour une TVA due
+     absente, archivée ou non imputable : la ligne perd la TVA due — un compte de TVA de la vente archivé rend
+     `INACTIVE_OR_INVALID_ACCOUNTS`, un compte non imputable **passe**, aucun réglage n'est plus lu) ; `:1000` (refus
+     de type, `DESIGNATED_ACCOUNT_WRONG_TYPE` : la ligne est levée, « depuis la release de l'Epic 85 », celle de la
+     v0.18.0 restant comme historique) ; `:1001` (`SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` : `vat_payable` sort de
+     `details.role` ; la TVA de la vente sur la créance rend `SALE_VAT_NOT_FOUND`) ; une ligne neuve
+     `409 SALE_VAT_NOT_FOUND` (`details`) ;
+   - avoir, `:1033` (« Le compte de TVA due, lui, reste celui des réglages » → il est celui que la vente a crédité) ;
+     `:1038` (« compte de TVA due des réglages archivé » → « compte de TVA de la vente archivé ») ; `:1040` (la TVA due
+     non désignée n'est plus exigée ; seul le produit par défaut reste) ; une ligne neuve `409 SALE_VAT_NOT_FOUND` ;
+   - tableau des codes d'erreur : `:3055` (`write-off` sort du périmètre de `DESIGNATED_ACCOUNT_WRONG_TYPE`) et une
+     entrée `SALE_VAT_NOT_FOUND`.
+   Contrôle : `grep -nE "TVA due|vat_payable|vatPayable" docs/api-external.md` relu ligne à ligne autour de `:990-1045`.
 10. **AC-10** — Manuel FR, `docs/manual/fr/chapitres/utilisateur/facturation.tex` (`.tex` seul, jamais de PDF) :
     la règle R374 (`:1074`, « Limite connue : la TVA se contre-passe sur le compte de TVA due désigné aujourd'hui »)
     est retirée ou remplacée par « la TVA se contre-passe sur le compte que la facture a crédité » ; la
     sous-section « Un avoir refusé pour un compte archivé » (`:1105-1130`) : le concept (`:1109`, « Pour la TVA, il
-    prend le compte de TVA due désigné aujourd'hui »), la phrase du remède (`:1117`, « un administrateur peut plutôt
+    prend le compte de TVA due désigné aujourd'hui »), la phrase du remède (`:1120`, « un administrateur peut plutôt
     désigner un autre compte actif… » : changer le réglage n'aide plus) et R388 (`:1128`, « celui désigné au jour de
-    l'avoir ») ; la table des refus du solde (`:843-844`, R300 à R303 : la ligne du compte de TVA retypé disparaît,
-    celle de la TVA due qui est la créance devient « TVA de la vente introuvable ») ; un refus `SALE_VAT_NOT_FOUND` y
-    est ajouté. Les numéros R (`% R374`, `% R388`, `% R302 % R303`, `% R300 % R301`) sont ceux de l'inventaire
+    l'avoir ») ; la table des refus du solde (`:843-844`, R300 à R303 : la ligne du compte de TVA retypé disparaît ;
+    dans celle des comptes qui sont la créance, la TVA due sort — la nature et l'arrondi y restent) ; un refus
+    `SALE_VAT_NOT_FOUND` y est ajouté (« TVA de la vente introuvable »). **Hors de `facturation.tex`** (relevés à la
+    validation P2) : `chapitres/utilisateur/plan-comptable.tex:288` (« compte de TVA due désigné dans les réglages ---
+    celui du moment, non celui que la facture a crédité » → celui que la facture a crédité) et `:390` (« Deux
+    exceptions » : l'avoir « relit la TVA due dans les réglages au moment de l'avoir » ; le solde « corrige la TVA sur
+    le compte TVA due des réglages, en contrôle lui aussi le type (depuis la 0.18.0) ») ; manuel
+    d'administration, `chapitres/administration/conformite-legale-suisse.tex:67` (le refus du solde pour une TVA due
+    qui n'est plus un passif, « depuis la 0.18.0 ») et `:75` (TVA due égale à la créance ; refus de type du solde,
+    `DESIGNATED_ACCOUNT_WRONG_TYPE`) ; `chapitres/administration/mise-a-jour-de-kesh.tex` : un paragraphe « Pour les
+    intégrations » de la release de l'Epic 85 dit les changements de contrat (patron du paragraphe de la 0.18.0,
+    `:286`, qui n'est pas réécrit). Les numéros R (`% R374`, `% R388`, `% R302 % R303`, `% R300 % R301`) sont ceux de l'inventaire
     `77-1a-inventaire-regles.md` : une règle retirée ou réécrite s'y note. `grep -rnE "désigné aujourd'hui|désigné au
-    jour de l'avoir|TVA due.*a changé de type" docs/manual/fr/` ne rend plus rien ; `CHANGELOG.md` n'est pas réécrit
+    jour de l'avoir|TVA due.*a changé de type|celui du moment|n'est plus un passif fait refuser|TVA due dans les
+    réglages au moment|TVA due} des réglages" docs/manual/fr/` ne rend plus rien (au kickoff de la validation P2 : sept
+    lignes, `facturation.tex:844, 1074, 1109, 1128`, `plan-comptable.tex:288, 390`, `conformite-legale-suisse.tex:67`) ; `CHANGELOG.md` n'est pas réécrit
     (les entrées publiées gardent leur texte). *(Les chaînes « TVA due désigné au moment » et « #525 » que cherchait la
     première rédaction n'existent pas dans le manuel.)*
-11. **AC-11** — i18n : la clé du refus (`SALE_VAT_NOT_FOUND`) est une clé **du serveur** (`crates/kesh-i18n/locales/*/
+11. **AC-11** — i18n : la clé du refus (`SALE_VAT_NOT_FOUND`, clé FTL en kebab, par exemple
+    `error-sale-vat-not-found`) est une clé **du serveur** (`crates/kesh-i18n/locales/*/
     messages.ftl`, comme `credit-note-account-archived`), dans les **quatre** locales, avec son repli français au
     mappeur ; l'écran n'en consomme que le `message` du refus, déjà affiché par le dialogue de l'avoir et celui du
     solde (`err.message`) : **aucun site neuf côté frontend, `sitesTotal` de `i18n-keys.test.ts` ne change pas**
@@ -197,7 +231,10 @@ le réglage *TVA due* a changé entre la facture et la correction**.
 - [ ] T3 — Avoir : lecture en (3 bis), verrou partagé, générateur, doc-comments (AC-5).
 - [ ] T4 — Solde : lecture, comptes par part, verrou, gardes ; suppression de `vat_payable_account_for_write` et de
       ses tests ; réécriture des tests qui changent d'attente (§ *Tests qui changent d'attente*).
-- [ ] T5 — `docs/api-external.md`, manuel FR, inventaire des règles du manuel.
+- [ ] T5 — `docs/api-external.md`, manuels FR (utilisateur et administration, AC-10), inventaire des règles du
+      manuel ; E2E Playwright `invoice-write-off.spec.ts` réécrit (§ *Tests qui changent d'attente*) ; captures
+      d'écran (thème clair, base de démonstration) du refus `SALE_VAT_NOT_FOUND` dans le dialogue de l'avoir et dans
+      celui du solde, jointes au Dev Agent Record.
 
 ## Tests prescrits (AC-12)
 
@@ -250,6 +287,9 @@ parts du solde aux lignes par position → `solde_deux_taux_chaque_part_sur_le_c
   `write_off_journal_lines` (`:858-896`).
 - `kesh-api/tests/designated_account_type_e2e.rs` : `ac7_write_off_names_the_retyped_vat_payable` (`:527`) devient
   « le solde passe en 200 sur le compte retypé de la vente ».
+- **E2E Playwright** `frontend/tests/e2e/invoice-write-off.spec.ts` : le second scénario (`:111-` , test
+  « un compte de TVA due changé de type fait refuser le solde en escompte », `:119`) devient « le solde passe sur le
+  compte retypé de la vente » ; son en-tête (`:11`) suit.
 - `kesh-db/src/repositories/credit_notes.rs` (tests unitaires) : `contre_passation_requires_vat_account_when_vat_positive`
   (`:1081`) disparaît ; `contre_passation_cancels_invoice_entry_account_by_account` (`:1190`, appelle le générateur
   avec `Some(2200)`) suit la nouvelle signature ; les autres appels de `generate_credit_note_journal_lines` aussi.
@@ -257,7 +297,14 @@ parts du solde aux lignes par position → `solde_deux_taux_chaque_part_sur_le_c
   est maintenant celui de la **vente** (même résultat quand le réglage n'a pas changé ; ajouter la variante réglage
   changé).
 - À vérifier au développement (grep) : `rejeu_interblocage_e2e.rs:1268-1301` (rejeu du `POST /credit-notes`) et
-  `accounts_designated_archive_e2e.rs:423` (archivage de la TVA due désignée) ne dépendent pas du compte lu.
+  `accounts_designated_archive_e2e.rs:423` (archivage de la TVA due désignée) ne dépendent pas du compte lu ; et
+  chaque test qui émet un avoir ou un solde sur une **écriture de vente construite ou retouchée à la main** (le
+  lecteur la recoupe désormais) : relevé à la validation P2 par
+  `grep -rlE "create_credit_note|write_off_invoice|/credit-notes|write-off" crates/*/tests | xargs grep -lE
+  "INSERT INTO journal_entry_lines|UPDATE journal_entry_lines"` — `migrations_upgrade_path.rs` (F6, `:3668-3866` :
+  écriture brute de la forme positionnelle, TVA sur le compte qu'elle porte, l'attente reste juste),
+  `admin_full_import_e2e.rs`, `grouped_settlements.rs` (`:2362`, compte d'une ligne repointé), `invoice_settlement.rs`,
+  `project_reassignment_e2e.rs`, `homepage_summary_e2e.rs`, `letterings_lexical.rs`, `support/lettering_documents.rs`.
 
 ## Dépendances
 
@@ -267,6 +314,9 @@ parts du solde aux lignes par position → `solde_deux_taux_chaque_part_sur_le_c
   (`line_vat_amount` par ligne, sommée par taux, C-1-8) ; après 85-3, par le pied (`per_line` ou `per_rate` selon la
   facture) — la fonction partagée du C-1-8 est alors le seul site à changer. Le lecteur prend `expected` en
   paramètre pour ne pas dépendre de l'ordre de développement.
+- La forme codée ne reconnaît que `vat_role = 'tax'` : les ventes des années en contre-prestations reçues
+  (`tax_deferred`, Epic 87) et en TDFN (Epic 86) gardent l'écriture actuelle à cette release (fichier d'epic, l. 128) ;
+  l'epic qui les code étend le lecteur.
 - Gels (Epics 88, 84) : l'avoir et le solde écrivent par `journal_entries::create_in_tx` ; inchangé. Leurs lignes de
   TVA, sans attribut `vat` (C-1-7), ne sont pas des lignes codées pour le gel `VAT_PERIOD_FILED` (qui ne vise que
   des lignes codées) : ce que ces écritures doivent aux décomptes déposés est le sujet de 85-5.
@@ -294,8 +344,9 @@ parts du solde aux lignes par position → `solde_deux_taux_chaque_part_sur_le_c
   `kesh-api` (`errors.rs`, tests), `kesh-i18n`, `docs/` : cinq modules, sous le seuil de dérogation.
 - RBAC et multi-société : routes existantes (`POST /api/v1/credit-notes`, `POST /api/v1/invoices/{id}/write-off`),
   rôles inchangés ; le lecteur est porté par la société (`je.company_id`), le verrou ne prend que les comptes de la
-  société (`lock_designated_accounts_in_tx` ignore un identifiant étranger, l'écart se refuse `Invariant` comme à
-  l'avoir actuel).
+  société (`lock_designated_accounts_in_tx` ignore un identifiant étranger) ; l'écart se refuse `Invariant` à
+  l'avoir (comme aujourd'hui, AC-4) et `InactiveOrInvalidAccounts` au solde (AC-7, le refus que `create_in_tx` rend
+  pour un compte absent).
 - Audit : entrées existantes de l'avoir et du solde ; elles portent déjà l'écriture (`write_off_vat`, par taux,
   inchangé).
 - Concurrence : aucun verrou nouveau ni rang déplacé ; l'avoir garde (1) → (3) réglages → (3 ter) comptes en
@@ -340,7 +391,14 @@ parts du solde aux lignes par position → `solde_deux_taux_chaque_part_sur_le_c
   `BTreeMap<Decimal, Decimal>`, taux > 0 et montant > 0) : elle remplace `credit_note_vat_by_rate`
   (`credit_notes.rs:198`), la boucle inline de `generate_invoice_journal_lines` (`invoices.rs:1983-2008`) — le test
   d'annulation compte par compte (`credit_notes.rs:1190`) garde la parité — et sert au solde. Trois copies de la même
-  agrégation, dont dépend l'équilibre de l'écriture, étaient une dette (DRY) ; 85-3 la remplacera par le pied.
+  agrégation, dont dépend l'équilibre de l'écriture, étaient une dette (DRY) ; 85-3 la remplacera par le pied. Elle
+  se **construit sur** `vat_breakdown_by_rate` (`vat.rs:166`, même agrégation, taux > 0, ordre décroissant) en ne
+  gardant que les montants > 0 et en les rangeant par taux croissant, plutôt que d'en écrire une quatrième copie.
+- **C-1-9** — Au solde, la vente ne se lit **que s'il y a une part de TVA** (AC-6) : le seul cas qui écrit de la
+  TVA. Lire toujours aurait fait refuser `SALE_VAT_NOT_FOUND` un solde en frais bancaires, en reste d'arrondi, ou un
+  escompte à part de TVA nulle, sur une écriture de vente retouchée — un refus neuf là où aucune TVA ne s'écrit.
+  Même condition que la lecture de l'accesseur aujourd'hui. Alternative : lire dès que la nature corrige la TVA.
+  Réversible.
 - **Q-1-1** — Faut-il proposer une écriture corrective quand la TVA de la vente est introuvable ? Tranché : non,
   le refus le dit et renvoie à l'écriture manuelle (aucun appariement automatique qui crée).
 
@@ -350,8 +408,10 @@ parts du solde aux lignes par position → `solde_deux_taux_chaque_part_sur_le_c
   facture**, même si le réglage a changé depuis (#525, #1198).
 - ⚠️ Contrat : refus `409 SALE_VAT_NOT_FOUND` (avoir et solde) quand la TVA de la facture ne se retrouve pas sur son
   écriture ; le solde ne rend plus `DESIGNATED_ACCOUNT_WRONG_TYPE` ni `CONFIGURATION_REQUIRED` pour la TVA due (il
-  lève le refus ajouté pour #1044 : le compte n'est plus celui des réglages, c'est celui de la vente) et un compte
-  de TVA archivé y rend `INACTIVE_OR_INVALID_ACCOUNTS` ; l'avoir n'exige plus de réglage *TVA due*.
+  lève le refus ajouté pour #1044 : le compte n'est plus celui des réglages, c'est celui de la vente), ni
+  `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` avec `role: vat_payable` (la TVA de la vente sur la créance rend
+  `SALE_VAT_NOT_FOUND`) ; un compte de TVA de la vente archivé y rend `INACTIVE_OR_INVALID_ACCOUNTS`, un compte non
+  imputable n'y est plus refusé ; l'avoir n'exige plus de réglage *TVA due*.
 
 ## Change Log
 
@@ -363,3 +423,14 @@ parts du solde aux lignes par position → `solde_deux_taux_chaque_part_sur_le_c
   d'attente ; sites des doc-comments, du contrat et du manuel relevés au code ; clé i18n du serveur (AC-11) ;
   fonction partagée de la TVA attendue (C-1-8) ; inventaire des lecteurs du réglage rempli. Statut `drafted` (au-dessus
   de LOW : passe suivante).
+- 2026-12-10 — Validation P2 : 0 CRITICAL, 0 HIGH, 5 MEDIUM, 7 LOW avant remédiation (passe complète, modèle B).
+  Remédié : sites du contrat complétés (AC-9 : `api-external.md:999, 1000, 1001, 1033, 1038, 1040`, notes de version :
+  `role: vat_payable`, compte non imputable) ; sites des manuels complétés (AC-10 : `plan-comptable.tex:288, 390`,
+  manuel d'administration `conformite-legale-suisse.tex:67, 75`, paragraphe de mise à jour ; grep de contrôle
+  étendu) ; E2E Playwright `invoice-write-off.spec.ts:119` ajouté à l'inventaire, avec la liste des tests sur
+  écriture de vente construite à la main ; grep de contrôle d'AC-5 réécrit en `-E` (le `-F` avec `\|` ne rendait
+  jamais rien, « angle mort » seul rendait 86 lignes) ; lecture de la vente au solde seulement s'il y a une part
+  (AC-6, C-1-9) ; LOW : écart `Invariant`/`InactiveOrInvalidAccounts` des Dev Notes aligné, sept appels de
+  `write_off_journal_lines`, lignes chiffrées seules pour l'attendu de l'avoir, `:1117` → `:1120`, C-1-8 bâti sur
+  `vat_breakdown_by_rate`, clé FTL et sa variante retirée, limite `tax_deferred`, captures du refus. Statut `drafted`
+  (au-dessus de LOW : passe suivante).
