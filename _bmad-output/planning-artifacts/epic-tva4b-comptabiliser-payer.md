@@ -45,7 +45,10 @@ L'epic sort avec l'Epic 84 ou après lui.
 
 **Migration** (tva4b-1, une seule) : `crates/kesh-db/migrations/20261214000001_vat_return_payment.sql` —
 `vat_returns.payment_entry_id BIGINT NULL`, clé étrangère vers `journal_entries(id)` `ON DELETE RESTRICT`, index ;
-DDL seul. `settlement_entry_id`, `rf_reference` (contrainte `chk_vat_returns_rf_reference` déjà posée) et
+et **`vat_return_settlement_cancellations`** (historique des comptabilisations annulées : `id`, `company_id`,
+`vat_return_id`, `journal_entry_id` — l'écriture de décompte annulée —, `reversal_entry_id` — sa contre-passation —,
+`cancelled_at`, `cancelled_by` ; clés étrangères `ON DELETE RESTRICT` ; aucune suppression), pour que la concordance
+reconnaisse toujours une écriture de décompte annulée et son inverse (C-0-11) ; DDL seul. `settlement_entry_id`, `rf_reference` (contrainte `chk_vat_returns_rf_reference` déjà posée) et
 `amount_due` sont déclarées par la migration de l'Epic 84 (`20261211000001_vat_returns.sql`, lignes 67, 69, 75) et
 restent telles quelles (P8).
 

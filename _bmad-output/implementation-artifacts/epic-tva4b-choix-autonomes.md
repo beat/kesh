@@ -45,6 +45,13 @@ la proposition en attendant la réponse du mainteneur.
 - **C-0-9** (kickoff) — Le paiement se propose par une sorte de proposition **générique** `vat_liability` du
   rapprochement (cible : un décompte déposé ; l'Epic 87 y ajoute la cible « acompte »), et non par une route propre :
   le rapprochement ordinaire reste le seul chemin du paiement (conception § 6.3).
+- **C-0-11** (orchestrateur, question Q-2-1 de la fiche tva4b-2) — La migration de tva4b-1 crée aussi
+  **`vat_return_settlement_cancellations`** (écriture de décompte annulée, sa contre-passation, instant, auteur) :
+  C-0-5 remet `settlement_entry_id` à NULL, et sans trace la concordance prendrait l'écriture annulée et son inverse
+  pour des lignes non codées sur un compte de TVA. La concordance exclut la paire (elle s'annule) et la nomme. Aucune
+  suppression. Alternatives écartées : garder `settlement_entry_id` sur l'écriture annulée (une nouvelle
+  comptabilisation n'aurait plus de place) ; reconnaître l'écriture par son libellé (fragile). Réversible avant la
+  fusion de tva4b-1 (P8).
 - **C-0-10** (kickoff) — **Sept stories**, solde compris ; epic de fonctionnalité nouvelle, au-delà de la borne de six,
   déclaré au kickoff.
 
