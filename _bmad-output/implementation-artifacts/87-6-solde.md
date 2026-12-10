@@ -1,6 +1,6 @@
 # Story 87-6 : Solde de l'Epic 87
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 87 « Contre-prestations reçues, périodes et acomptes » (TVA-7 de la conception de la TVA opposable). Fiche écrite le
 2026-12-10 en mode non interactif, en même temps que les fiches 87-1a à 87-5b, qui peuvent encore bouger (à la rédaction, seules
@@ -217,8 +217,7 @@ que les deux epics voisins ont fusionné**.
     `DESIGNATED_ACCOUNT_WRONG_TYPE`, `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` (valeur neuve `vat_recoverable` de `details.role`, et combinaison neuve
     `role: vat_payable`, `claim: payable` pour le compte de TVA due d'une acquisition),
     `INACTIVE_OR_INVALID_ACCOUNTS` (compte différé archivé) — liste complète à l'AC-9 ; et, pour l'avoir d'une vente en reçu,
-    `ACCOUNT_ARCHIVED` ; le
-    formulaire, le XML et le dépôt servent désormais une année en reçu, `VAT_FORM_UNAVAILABLE` avec
+    `ACCOUNT_ARCHIVED` ; par ailleurs, le formulaire, le XML et le dépôt servent désormais une année en reçu, `VAT_FORM_UNAVAILABLE` avec
     `reason = consideration_not_served` n'étant plus rendu) — **aucune écriture ne change en convenu** (le cas de toutes les
     sociétés à la mise à jour) ; ⚠️ **les changements de contrat qui ne dépendent pas du mode**, nommés tels quels et non
     couverts par la phrase précédente : `computedAmountDue` du décompte initial d'une année annuelle dont des acomptes sont
@@ -543,3 +542,24 @@ retenues (aucune à la rédaction).*
   `à la validation, **hors` (0). Reprises croisées concernant 87-6 (D-3 `vat_transfert` ; 88-4 P1 `:639`, `:3087` ; sites
   `:555-556`, `:639`, `:643-644` pris par 87-1b) : toutes appliquées. Aucun signal de découpage. Statut laissé `drafted`
   (un MEDIUM rendu : une passe de plus). Prompt versionné : `87-6-validation-prompt-p5.md`.
+- 2026-12-10 — **Validation P6** (passe ciblée (P6), modèle C). Lentille : la remédiation de la P5 (`b5f360187`). Décompte
+  avant remédiation : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW** ; aucun finding au-dessus de LOW, donc aucun recyclage à
+  signaler. (L1) AC-11 : la phrase « le formulaire, le XML et le dépôt servent désormais une année en reçu » suivait
+  `ACCOUNT_ARCHIVED ;` dans l'énumération des refus, et se lisait comme un refus de plus : « par ailleurs » ajouté (la
+  parenthèse reste équilibrée, 13 ouvertes, 13 fermées). (L2, annotation datée, l'entrée P5 n'est pas réécrite) : son
+  « `409 SETTLEMENT` (seule l'entrée P3 du Change Log) » est faux — `grep -nF` en rend trois lignes, celles des entrées P3
+  et P5 comprises. Relu juste (`grep -nF`, lignes lues) : statut HTTP des refus de l'AC-9 contre `errors.rs:9427-9456`
+  (`Réponse 400`, `StatusCode::BAD_REQUEST`) et `docs/api-external.md:984, 1001, 1087` (`400`), et, pour les codes des
+  fiches, contre les tableaux de `docs/api-external.md` et les fiches 87-1a, 87-2a, 87-2b, 87-3a, 87-4, 87-5a, 87-5b (statuts
+  concordants : `409 VAT_PERIOD_FILED`, `400 VAT_CODE_NOT_REGISTERED`, `400 VAT_TAX_LINE_NOT_ALLOWED`, `400 CONFIGURATION_REQUIRED`,
+  `400 DESIGNATED_ACCOUNT_WRONG_TYPE`, `400 VAT_DEFERRED_ACCOUNT_*`, `409 VAT_DEFERRED_BALANCE_INCONSISTENT`,
+  `409 SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER`, `400`/`409 VAT_TRANSITION_*`, `404`/`409 VAT_INSTALMENT_*`,
+  `400 VAT_RF_REFERENCE_INVALID`) ; combinaison `(VatPayable, Payable)` et clé `error-settlement-vat-payable-account-is-payable`
+  (87-2b l. 165 et 366) ; `ACCOUNT_ARCHIVED` de l'avoir (87-1a l. 193-194) ; `details.role` en snake_case
+  (`crates/kesh-db/src/errors.rs:3337`, `vat_payable`) ; `api-external.md:3087` rattaché à 87-1a, AC-15 (87-1a l. 279-283) ;
+  parenthèses de l'AC-9 (59 ouvertes, 59 fermées). Reprises croisées concernant 87-6 (D-3 `vat_transfert` ; 88-4 P1 `:639`,
+  `:3087` ; filet 87-1b) : appliquées, relues. Décisions du 10.12 : « 8,1 % » et conteneurs d'écran sont prescrits à la
+  relecture du manuel (AC-7, C-6-8) : le `.tex` n'est pas encore corrigé (`ecritures-comptables.tex:101`,
+  `rapports-comptables.tex:535`, `:847`), ce qui est le travail de la story, non un défaut de la fiche. Aucun signal de
+  découpage. Statut passé à `ready-for-dev` dans cette entrée (aucun finding au-dessus de LOW). Prompt versionné :
+  `87-6-validation-prompt-p6.md`.
