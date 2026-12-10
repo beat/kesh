@@ -46,8 +46,8 @@ formulaire (86-5a), n'avertit ni des parts ni de la caducité (86-3, route `…/
   limite, issue ouverte par cette story.
 
 **Taille et splitting** (§ *Règle de splitting préventif*) : voir § *Dérogation à la règle de splitting* plus bas
-(six modules : `kesh-vat`, `kesh-core`, `kesh-db`, `kesh-api`, catalogues i18n, `docs/`). La story est découpée au
-kickoff (C-0-5) ; elle n'est pas redécoupée.
+(six modules : `kesh-vat`, `kesh-core`, `kesh-db`, `kesh-api`, catalogues i18n, `docs/`). Dérogation acceptée par
+l'orchestrateur (C-0-15), avec ses deux contreparties.
 
 ## Acceptance Criteria
 
@@ -132,7 +132,10 @@ idx_vat_codes_activity (activity_id)`. **Aucun `CHECK`** sur la règle du code d
    `total - 73` (`:49`, `:68`, `:274`, `:277`, message d'assertion et commentaires) monte du même pas** (74 pour 108),
    de sorte que la frontière `total - N` reste **34** ; ligne de généalogie « Story 86-1 : 73 → 74, frontière inchangée
    (108 − 74 = 34) ». Laisser `N` à 73 décale la fenêtre d'un cran et le test échoue ailleurs que sur son compteur
-   (`COUNT(accounts)`, mise en garde du fichier même, `:176-182`).
+   (règle du fichier même, `:166-182`, et précédent `COUNT(accounts)`, `:268-272`). Sites du nombre à relire :
+   `total == 107` (`:51`, `:157-161`, `:171`), `73` (`:49`, `:68-69`, `:163`, `:178`, `:274`, `:277`), « le laisser à 72 »
+   (`:180`, qui devient 73) — par `grep -nE '\b(72|73|107)\b'` sur le fichier, les généalogies historiques restant telles
+   quelles.
    Les tests positionnels de `kesh-api/src/pre_upgrade_backup/tests.rs:203-210` et
    `kesh-api/tests/sauvegarde_avant_migration.rs:28-43` sont relus (montage par version ou garde fail-loud).
 3. **P7** — aucune entrée au registre de rejeu ni à `EXEMPT_MIGRATIONS` : DDL seul, le détecteur de
@@ -179,7 +182,9 @@ mise à jour `lib.rs:1-30`). La crate reste **sans dépendance** (`Cargo.toml` i
 Tests (dans `droit.rs`, `mod tests`) : une valeur attendue par constante (assertion littérale, une par test) ; chaque
 `nom` du registre est une `pub const` de `droit.rs` dont la doc contient « à confirmer » (patron de
 `vat_settings_tests.rs:155-180`, `include_str!("droit.rs")`) ; chaque `valeur` du registre égale `to_string()` de la
-constante nommée (table de correspondance écrite dans le test, une ligne par entrée — un nom sans ligne fait rougir) ;
+constante nommée (table de correspondance écrite dans le test, une ligne par entrée — un nom sans ligne fait rougir ;
+une constante tableau se rend par ses éléments joints par `", "`, `[3, 12]` → `"3, 12"`, forme que 86-6 emploie pour
+`PERIODICITES_TAUX_FORFAITAIRE`, un tableau n'ayant pas de `to_string()`) ;
 aucune constante documentée « à confirmer » n'est absente du registre (balayage du source).
 
 **AC-7 — `kesh-core` lit, sans second littéral.** Dans `vat_settings.rs` :
@@ -226,10 +231,10 @@ aucune constante documentée « à confirmer » n'est absente du registre (balay
 - `TauxTechniqueDifferent` se traduit en `400 VAT_NET_RATE_TECHNICAL_MISMATCH`, les autres en `400 VAT_NET_RATE_INVALID`
   (`details.field`, `details.reason` : `method_invalid`, `rate_out_of_range`, `rate_too_precise`).
 
-**AC-10 — Avertissement de méthode** (même module, pur) : `pub fn avertissements_methode_du_taux(method: VatMethod,
-methode_de_l_annee: Option<VatMethod>) -> Vec<AvertissementTauxNet>` (nom **distinct** de `avertissements_taux_net` que
-86-3 pose dans `vat_lines.rs` pour la saisie, AC-4 de cette fiche : deux fonctions de sens différents ne portent pas le
-même nom dans le même module parent) : `VAT_NET_RATE_METHOD_MISMATCH` quand l'année porte
+**AC-10 — Avertissement de méthode** (même module, pur) : `pub fn avertissements_taux_net(method: VatMethod,
+methode_de_l_annee: Option<VatMethod>) -> Vec<AvertissementTauxNet>` — **publique** : 86-3 l'appelle sous ce nom
+(`vat_activities::avertissements_taux_net`, AC-4 de 86-3) depuis sa propre fonction de saisie,
+`avertissements_taux_net_des_lignes` (`vat_lines.rs`), qui porte un nom distinct (C-1-15) : `VAT_NET_RATE_METHOD_MISMATCH` quand l'année porte
 un réglage (`vat_years`) dont la méthode diffère de celle du taux (y compris une année `effective`) ; aucun
 avertissement sans réglage pour l'année. **Jamais bloquant.** (Les autres avertissements de l'epic sont de 86-3.)
 
@@ -240,7 +245,8 @@ société, `codes` les codes de la société — type **neuf `CodeExistant`** (`
 juridiction, `activity_id`, méthodes, actif, équivalences `(méthode, id)`), **distinct** de `CodeLu` de `vat_lines.rs`
 (sans identifiant ni nom, lu par la saisie ; 86-3 y ajoutera `activity_id` pour son propre besoin) — et `contexte` porte
 (a) `flat_rate_admis: bool` (la société est une association : `est_association`, le même contrôle que les réglages
-par année, `routes/vat_settings.rs:403-412`, conception § 1.4 : « le taux forfaitaire n'est proposé qu'aux sociétés de
+par année, `routes/vat_settings.rs:402-412`, fonction privée aujourd'hui, passée en `pub(crate)` pour être appelée sans
+seconde requête écrite (DRY), conception § 1.4 : « le taux forfaitaire n'est proposé qu'aux sociétés de
 type `Association` ») et (b) `libelle_du_code: &dyn Fn(&str) -> String` (le libellé proposé pour un libellé d'activité,
 fourni par la route depuis le catalogue i18n, ci-dessous). Elle rend, pour chaque catégorie parmi `normal`, `reduced`,
 `special` **présente** dans `categories` (C-1-4) :
@@ -266,10 +272,14 @@ juridiction et activité. Les trois noms de catégorie et les trois suffixes son
 `CATEGORIES_PROPOSEES: [(&str, &str); 3]` documentée (C-1-4).
 
 **Libellé localisé** (C-1-12) : le préfixe « Ventes — » n'est pas un littéral de la règle pure ; la route le lit au
-catalogue (`state.i18n.format(&locale, "vat-activity-proposed-code-label", { label })`, locale de la société, comme
-`routes/bank_accounts.rs:1201`), clé `vat-activity-proposed-code-label` aux **quatre** catalogues (`Ventes — { $label }`,
-`Verkäufe — …`, `Vendite — …`, `Sales — …`). Le libellé proposé est une donnée que l'utilisateur renomme ; le serveur
-n'y revient jamais.
+catalogue (`state.i18n.format(&locale, "vat-activity-proposed-code-label", Some(&args))`, `args` portant `label`) dans la
+**langue comptable** de la société (`Locale::from(company.accounting_language.as_str())`, comme
+`routes/bank_accounts.rs:1433`), et **retire les marques d'isolation** que Fluent pose autour d'une variable
+(`.replace(['\u{2068}', '\u{2069}'], "")`, comme `opening_entry_description`, `bank_accounts.rs:1194-1207`) : le
+libellé est stocké à la confirmation, et ces deux caractères invisibles compteraient dans les 128 et se recopieraient
+dans les exports. Clé `vat-activity-proposed-code-label` aux **quatre** catalogues (`Ventes — { $label }`,
+`Verkäufe — …`, `Vendite — …`, `Sales — …`). Une seule fonction de la route fabrique ce libellé (passée en
+`libelle_du_code`, DRY). Le libellé proposé est une donnée que l'utilisateur renomme ; le serveur n'y revient jamais.
 
 **AC-12 — Code d'activité dans `valider_code`** (`crates/kesh-core/src/accounting/vat_codes.rs:326-362`) :
 `VatCodeRules` reçoit `pub activity: bool` (le code porte une activité). Règles ajoutées, **dans cet ordre, après toutes**
@@ -281,7 +291,10 @@ ancien, comme avant) :
 3. **sans** activité, genre `sale`, chiffre `None` et `methods` contient `net_tax_rate` ou `flat_rate` →
    `ActivityRequired` (champ `activityId`) : une vente imposable valide en TDFN ou au taux forfaitaire ne se calcule
    que par son activité (certitude ; ⚠️ changement de contrat, C-1-7). Cette règle est **pure** : la **tolérance** d'un
-   code déjà dans ce cas (`PUT` qui ne l'élargit pas) est celle de la route, AC-17 et C-1-11 ;
+   code déjà dans ce cas (`PUT` qui ne l'élargit pas) est celle de la route, AC-17 et C-1-11 ; et la règle ne vaut que
+   pour un code de juridiction `CH` (la juridiction n'est pas dans `VatCodeRules` : c'est la route qui l'écarte pour un
+   autre code, AC-17 et C-1-16 — sinon un code étranger serait à la fois tenu de porter une activité et empêché d'en
+   porter une par `ActivityNotSwiss`) ;
 4. la catégorie obligatoire et la part déductible 100 sont **déjà** tenues par `categorie_exigee` (`(Sale, None)` →
    catégorie exigée, `:315`) et `DeductibleNotAllowed` (`:355`) : aucune règle neuve, un test chacune pour un code
    d'activité.
@@ -306,8 +319,8 @@ champ** (`champ(e.champ(), e)`, `routes/vat_codes.rs:340-347`) — le code `VAT_
 `install_swiss_set_in_tx` laisse `NULL`. Les constructions de `VatCodeFields` (`routes/vat_codes.rs`,
 `repositories/vat_codes.rs`, `tests/vat_codes_repository.rs` ×2) reçoivent le champ.
 
-**AC-14 — Dépôt des activités** (`crates/kesh-db/src/repositories/vat_activities.rs`) : `list_by_company(pool,
-company_id, include_inactive)`, `find_by_id_for_company(executor, company_id, id)`, `create_in_tx`, `update_in_tx`
+**AC-14 — Dépôt des activités** (`crates/kesh-db/src/repositories/vat_activities.rs`) : `list_by_company(executor,
+company_id, include_inactive)` — **générique en `Executor`** (86-3 la lit dans sa transaction), `find_by_id_for_company(executor, company_id, id)`, `create_in_tx`, `update_in_tx`
 (verrou optimiste, `NotFound`, `OptimisticLockConflict`, patron de `vat_codes::update_in_tx`), `delete_in_tx`
 (verrou optimiste ; supprime d'abord ses taux nets, rend l'activité et les taux supprimés pour l'audit),
 `number_exists_in_tx(tx, company_id, numero, except_id)`, et la **liste close des emplois** :
@@ -349,10 +362,16 @@ l'activité lue sous verrou (test : une écriture avec une activité d'une autre
 ### D. Routes (`kesh-api`)
 
 **AC-17 — `activityId` sur `vat-codes`** (`crates/kesh-api/src/routes/vat_codes.rs`) :
-- **Tolérance de l'existant (C-1-11)** : au `POST`, tout refus de règle est levé. Au `PUT`, un refus
-  **`ActivityRequired` seul** n'est pas levé quand le code lu **est déjà** une vente sans chiffre et sans activité valide
-  pour `net_tax_rate` ou `flat_rate`, et que les méthodes du corps parmi {`net_tax_rate`, `flat_rate`} sont **incluses**
-  dans celles du code lu (le `PUT` ne rend le code valide pour aucune méthode de plus) ; l'exception existante de
+- **Tolérance de l'existant (C-1-11)** : au `POST`, tout refus de règle est levé (l'API ne crée que des codes `CH`,
+  `create_vat_code`). Au `PUT`, un refus **`ActivityRequired` seul** n'est pas levé quand le code lu **est déjà** une
+  vente sans chiffre et sans activité valide pour `net_tax_rate` ou `flat_rate`, et que les méthodes du corps parmi
+  {`net_tax_rate`, `flat_rate`} sont **incluses** dans celles du code lu (le `PUT` ne rend le code valide pour aucune
+  méthode de plus) ; et il n'est **jamais** levé pour un code lu d'une autre juridiction que `CH` (C-1-16 : la règle
+  ne vaut que pour la classification suisse, `tva-internationale.md` § 7 ; un tel code ne peut porter d'activité,
+  `ActivityNotSwiss`). Pour décider, `analyser` (`:268-394`) rend la **variante** `VatCodeRuleError` du refus de règle
+  différé, non l'`AppError` déjà formée (aujourd'hui `.map_err(|e| champ(e.champ(), e))`, `:340-347`) :
+  `ActivityNotTaxableSale` et `ActivityNotSwiss` nomment aussi `activityId`, le champ ne suffit pas à reconnaître
+  `ActivityRequired` ; la conversion en `400 VALIDATION_ERROR` se fait au moment de lever. L'exception existante de
   désactivation seule (`ne_fait_que_desactiver`) reste la seule autre. Sans cette tolérance, un code que 81 a permis de
   valider en TDFN **employé par des lignes** deviendrait ni modifiable (libellé, équivalences) ni corrigeable (ses
   méthodes ne se changent plus : `409 VAT_CODE_IN_USE`) : seul le désactiver resterait. Le corps qui **ajoute** une de ces
@@ -387,7 +406,7 @@ verrou de société (`bank_accounts::acquire_company_sentinel_lock`) + audit dan
 | `PUT /api/v1/vat-activities/{id}/net-rates/{year}` | Administrateur | `201` (création, `version` omise) / `200` (remplacement, `version` exigée) ; `{ netRate, warnings }` |
 | `DELETE /api/v1/vat-activities/{id}/net-rates/{year}` | Administrateur | `204` ; corps `{ version }` |
 | `GET /api/v1/vat-activities/{id}/code-proposal` | tout rôle, clés comprises | `200`, la proposition (AC-20) |
-| `POST /api/v1/vat-activities/{id}/codes` | Administrateur | `201`, codes créés (AC-21) |
+| `POST /api/v1/vat-activities/{id}/codes` | Administrateur | `201`, `{ codes, updatedCodes }` (AC-21, C-1-14) |
 
 **Formes JSON** (camelCase ; `86-2` les consomme, D-1 de sa fiche) :
 - `POST /vat-activities` : corps `{ activityNumber, label, active? }` (`active` vrai par défaut) ; réponse `201`
@@ -402,7 +421,15 @@ verrou de société (`bank_accounts::acquire_company_sentinel_lock`) + audit dan
   `{ year, method, yearMethod }`). `GET …/net-rates` : `[netRate + { warnings }]`, année décroissante. `DELETE` :
   `{ version }` → `204`.
 - `GET /vat-activities?includeInactive=` : tableau d'`activity` triées par numéro à l'octet ; sans le paramètre, les
-  activités **actives** seulement (comme `GET /vat-codes`).
+  activités **actives** seulement ; `includeInactive` vaut `true` ou `false`, toute autre valeur →
+  `400 VALIDATION_ERROR` qui le nomme (même lecture que `GET /vat-codes`, `routes/vat_codes.rs:62-90`, réemployée).
+  `GET /vat-activities/{id}` : `activity`.
+- `GET …/code-proposal` : `codeProposal` = `{ codes: [...] }` (AC-20), la même forme qu'au `POST`.
+- `POST …/codes` : réponse `201` `{ codes, updatedCodes }` — `codes` les codes créés et `updatedCodes` les codes de
+  vente qui ont reçu une équivalence (leur nouvelle `version`, que l'écran doit reprendre avant un `PUT`), chacun dans la
+  forme de `GET /vat-codes` (`VatCodeResponse`, `activityId` compris) (C-1-14).
+- `details.expectedRate` et `details.rate` de `VAT_NET_RATE_TECHNICAL_MISMATCH` : **chaînes décimales en pour-cent** à
+  deux décimales (`"3.00"`), comme `rate` — la règle pure rend `attendu` en centièmes (`TaxRate`), la route le convertit.
 - Les refus portent le `error.code` et les `details` ci-dessous ; le message est traduit (quatre locales).
 
 **RBAC vérifié au code** (C-1-8) : les mutations des codes et des réglages TVA sont **Administrateur seul**, montées
@@ -423,7 +450,7 @@ couples du test les reçoit ; le commentaire de `lib.rs:329` est réécrit au ch
   codées) ; `details: { id }` ;
 - `400 VAT_NET_RATE_INVALID` — `details: { field, reason }` (AC-9) ; année du chemin hors de 1000–9999 ou non entière :
   `field: "year"`, `reason: "year_invalid"` ;
-- `400 VAT_NET_RATE_TECHNICAL_MISMATCH` — `details: { activityNumber, expectedRate, rate }` ; levé aussi par un `PUT`
+- `400 VAT_NET_RATE_TECHNICAL_MISMATCH` — `details: { activityNumber, expectedRate, rate }` (taux en chaînes décimales en pour-cent, `"3.00"`) ; levé aussi par un `PUT`
   d'activité qui passe le numéro à un code technique alors qu'un taux existant en diffère ;
 - `409 OPTIMISTIC_LOCK_CONFLICT` existant pour les versions ;
 - `409 VAT_NET_RATE_FROZEN` : **non** (86-5a).
@@ -456,7 +483,8 @@ l'utilisateur a confirmé, éventuellement renommé ou réduit. Dans **une** tra
   au lieu d'effacer en silence l'équivalence ajoutée) ; l'écriture passe par une fonction de dépôt neuve qui ajoute
   l'équivalence **sans** réécrire les autres champs du code ;
 - audit : `vat_code.created` par code (instantané avec `activity_id`), `vat_code.updated` par code de vente qui reçoit
-  une équivalence (avant/après) ; tout ou rien (un refus annule tout : test).
+  une équivalence (avant/après) ; tout ou rien (un refus annule tout : test) ;
+- réponse `201 { codes, updatedCodes }` (« Formes JSON », AC-18 ; C-1-14).
 Motif de cette forme : C-1-5.
 
 **AC-22 — Audit.** `vat_activity.created` (après), `vat_activity.updated` (avant/après), `vat_activity.deleted` (avant,
@@ -478,7 +506,7 @@ gardes `audit_label_registry.rs` et `audit_route_registry.rs` (`LIB_ROUTES`, `:5
 **AC-24 — `docs/api-external.md`.** Section neuve « Activités et taux nets — `/api/v1/vat-activities` » (près de
 `:2194-2300`, codes TVA) : routes, corps, réponses, ordre des contrôles, proposition et confirmation (« Kesh propose,
 vous confirmez »), limite du taux annuel (C-0-7, avec le numéro de l'issue ouverte) ; `activityId` dans la section des
-codes et la règle du code d'activité (dont ⚠️ `ActivityRequired`) ; table des ressources (`:229-249`) : ligne « Activités
+codes et la règle du code d'activité (dont ⚠️ `ActivityRequired`, codes suisses seulement, et la tolérance de l'existant, C-1-11, C-1-16) ; table des ressources (`:229-249`) : ligne « Activités
 TVA » (lecture ouverte aux clés `read`) ; note ¹ (`:2150-2160`) : mutations fermées aux clés ; table des codes d'erreur
 (`:3070-3071`) : les cinq codes neufs, `VAT_CODE_IN_USE` complété ; mention *depuis la release de l'Epic 86*. La liste
 des routes exposées par le serveur MCP (`crates/kesh-api/src/mcp/registre.rs`) est relue : aucune route neuve n'y entre
@@ -569,9 +597,15 @@ admis, à 3.01 refusé avec `attendu = 300` ; `T0021` refusé ; `t0001` et `1234
 admis, 129 refusé ; taux 0, 100.01, 2.555 refusés, 100 admis ; méthode `effective` refusée) ; `proposer_codes` : zéro,
 un, deux candidats ; candidat déjà équivalent pour `net_tax_rate` ; code court pris ; catégories absentes ; aucun nom de
 code lu (un jeu où le code de vente s'appelle `XYZ` donne la même proposition) ; libellé d'activité de 128 caractères →
-libellé proposé de 128 ; société non association → aucune équivalence `flat_rate` ; constantes (AC-6, AC-7) ; `PUT` d'un
-code existant `(sale, None)` valide en `net_tax_rate` sans activité : libellé modifié → admis, méthode `flat_rate` ajoutée
-→ refusé `activityId`, `activityId` posé → admis (e2e, AC-17).
+libellé proposé de 128 ; libellé proposé sans `U+2068` ni `U+2069` (e2e, quatre langues comptables) ; société non
+association → aucune équivalence `flat_rate` ; constantes (AC-6, AC-7). **Tolérance (e2e, AC-17)** — le code
+existant se pose par le dépôt ou en SQL (le `POST` le refuse désormais), patron de `vat_codes_e2e.rs:1051-1059` : code
+`CH` `(sale, None)` de méthodes {`net_tax_rate`} seulement, sans activité ni emploi : libellé modifié → `200` ; méthode
+`flat_rate` ajoutée → `400` `activityId` ; `activityId` posé (activité active de la société) → `200` ; le même code
+**employé** : libellé modifié → `200`, `activityId` posé → `409 VAT_CODE_IN_USE` (`change_le_sens`) ; un code de
+méthodes {`effective`, `net_tax_rate`} qui reçoit `activityId` → `400` `methods` (`ActivityMethods`) ; le code `DE` de
+`vat_codes_e2e.rs:1051-1080` (méthodes des trois) : son `PUT` de libellé reste `200` et un `PUT` qui lui ajoute une
+méthode n'est jamais refusé `activityId` (C-1-16).
 
 **Dépôt** (`kesh-db/tests/vat_activities_repository.rs`, `vat_activities_schema.rs`) : chaque `CHECK` et clé de
 l'AC-2 à l'AC-4 refuse ce qu'il doit (dont `t0001`, taux 0, méthode `effective`, doublon `(activity_id, year)`) ;
@@ -586,9 +620,11 @@ antérieur).
 **Mutations prescrites** (chacune tuée par un test nommé au Dev Agent Record) : retirer le contrôle du code technique
 inconnu ; inverser la comparaison du taux technique ; accepter `effective` comme méthode de taux net ; retirer
 `ActivityRequired` ; retirer la tolérance de l'existant (C-1-11) ou la rendre inconditionnelle (un `PUT` qui ajoute
-`net_tax_rate` doit être refusé) ; retirer `activity_id` de `change_le_sens` ; retirer `activity_id` de `ne_fait_que_desactiver` ;
+`net_tax_rate` doit être refusé) ; appliquer `ActivityRequired` à un code d'une autre juridiction que `CH` ; reconnaître
+`ActivityRequired` par son seul champ `activityId` (un `ActivityNotSwiss` serait alors toléré) ; retirer `activity_id` de `change_le_sens` ; retirer `activity_id` de `ne_fait_que_desactiver` ;
 proposer l'équivalence `flat_rate` à une société qui n'est pas une association ; ne pas tronquer le libellé proposé à 128
-caractères ; ne pas incrémenter la `version` du code de vente qui reçoit une équivalence ; proposer l'équivalence avec
+caractères ; ne pas incrémenter la `version` du code de vente qui reçoit une équivalence ; ne pas retirer les marques d'isolation
+du libellé proposé ; proposer l'équivalence avec
 deux candidats ; remplacer une équivalence inverse existante ; retirer le filtre
 `company_id` de `find_for_activity_year` ; retirer `vat_net_rates` de `TABLES_TO_TRUNCATE`.
 
@@ -605,25 +641,31 @@ au harnais). `gate-ci` et E2E complet : fin d'epic. Captures d'écran : **sans o
   à la création d'une activité, que l'Administrateur confirme.
 - ⚠️ **Changé (contrat de l'API)** : `POST`/`PUT /vat-codes` refusent une vente imposable (genre `sale`, sans chiffre)
   valide en TDFN ou au taux forfaitaire sans activité (`400 VALIDATION_ERROR`, champ `activityId`) — un code déjà dans ce
-  cas reste modifiable tant qu'on n'élargit pas ses méthodes ; `VAT_CODE_IN_USE` couvre aussi le changement d'activité
+  cas reste modifiable tant qu'on n'élargit pas ses méthodes (la règle ne vise que les codes suisses) ; `VAT_CODE_IN_USE` couvre aussi le changement d'activité
   d'un code employé.
 - **Limite** : le taux net est annuel (changement en cours de période non modélisé, issue #N).
 - ⚠️ Migration (sauvegarde complète avant la mise à jour) — en tête des notes de l'epic.
 
 ### Dérogation à la règle de splitting
 
-Six modules (`kesh-vat`, `kesh-core`, `kesh-db`, `kesh-api`, catalogues i18n, `docs/`) pour un seuil de cinq. Motif :
-le découpage serveur / écran est fait au kickoff (C-0-5) et la migration est unique (C-0-2). **Ce que le motif ne
-tient pas** (validation P1) : « des tables sans écrivain » est inexact — les dépôts de `kesh-db` écrivent et se testent
-seuls (tests de dépôt et de schéma), et `kesh_vat::droit` a ses lecteurs dans `kesh-core` dès cette étape ; la coupe
-proposée ci-dessous ne crée ni cycle ni montage intestable, ce qui est la condition d'exception de la règle. La story
-porte 25 critères, trois fichiers de routes, une migration, la sauvegarde et la proposition de codes : c'est sa **taille**
-qui fait craindre une boucle de revue longue, non le nombre de modules. **Signal de splitting levé** à l'orchestrateur
-(C-0-5 : aucune fiche ne se découpe sans son accord) ; découpage **proposé**, non appliqué : **86-1a** (AC-1 à AC-16 :
-migration, `kesh_vat::droit`, règles pures de l'activité et du taux net, entités, dépôts, sauvegarde et export, garde des
-clés ; ni route ni i18n) et **86-1b** (AC-17 à AC-24 : `activityId` sur `vat-codes`, routes, proposition et confirmation
-des codes — `proposer_codes` et `valider_code` y vont —, audit, i18n, documentation). Si l'orchestrateur garde la story
-unique, la dérogation vaut avec ce constat écrit. Risque accepté dans ce cas : une boucle de revue plus longue.
+Six modules (`kesh-vat`, `kesh-core`, `kesh-db`, `kesh-api`, catalogues i18n, `docs/`) pour un seuil de cinq, et 25
+critères. **Motif : l'arbitrage C-0-15 du registre** — aucune fiche de l'epic ne se découpe, la borne de dix stories
+fixée au kickoff l'interdisant (un découpage porterait l'epic à onze stories ou plus). (Le motif d'origine, « des tables
+sans écrivain », ne tenait pas : validation P1.) Deux contreparties, qui font partie de la story :
+
+1. **Développement en deux temps ordonnés**, chacun avec son commit et sa revue de code : **temps 1** (AC-1 à AC-16 :
+   migration, `kesh_vat::droit`, règles pures de l'activité et du taux net, entités, dépôts, sauvegarde et export, garde
+   des clés ; ni route ni i18n), puis **temps 2** (AC-17 à AC-24 : `activityId` sur `vat-codes`, routes, proposition et
+   confirmation des codes — `proposer_codes` et la règle de `valider_code` y vont —, audit, i18n, documentation). Le
+   temps 2 ne commence qu'après la clôture de la revue du temps 1 ; les gates de la fiche s'appliquent au dernier commit
+   de code de chaque temps (nextest complète dès le temps 1, qui touche `crates/kesh-db/`).
+2. **Découpage rétabli** si une passe de validation ou de revue voit un défaut **recyclé** (né d'une remédiation, ou
+   revenu sous une autre forme) : 86-1a et 86-1b selon la coupe ci-dessus, et l'orchestrateur retire une autre story
+   de l'epic pour rester dans la borne (C-0-15).
+
+⚠️ **Constat de la validation P2** : deux défauts nés de la remédiation P1 ont été vus (le nom de la fonction de
+l'AC-10, renommée à tort, et les marques d'isolation du libellé localisé, C-1-12). La condition (2) est donc remplie ;
+le découpage relève de l'orchestrateur, qui le décide (la fiche ne se découpe pas d'elle-même, C-0-5).
 
 ## Dépendances (ce que la fiche attend, à recontrôler à la validation)
 
@@ -634,7 +676,7 @@ unique, la dérogation vaut avec ce constat écrit. Risque accepté dans ce cas 
 | Epic 84 (reprise, C-0-1) | Aucune dépendance fonctionnelle ; compteurs de migrations, constructeurs admin, `LIB_ROUTES` recomptés. |
 | Epic 85 (reprise, C-0-1) | Migration `20261214000001` (antérieure) ; ses emplois neufs de `vat_codes` n'interfèrent pas avec `activity_id` ; si 85 crée des codes (articles, documents), ils passent par `valider_code` et respectent AC-12.3 (aucune vente `(sale, None)` valide en TDFN sans activité). |
 | 86-2 | Écran sur les routes de l'AC-18, **les formes JSON de l'AC-18** et les formes de l'AC-20/21 (proposition rendue au `POST`, confirmation par `POST …/codes`) ; `activityId` au sélecteur et à l'écran des codes ; **le manuel** (activités, taux, limite du taux annuel avec le numéro de l'issue, codes proposés) ; captures ; E2E. |
-| 86-3 | Lit `vat_net_rates::find_for_activity_year` et `list_for_company_year`, `SEUIL_PART_ACTIVITE_PCT`, `PERIODES_AVANT_CADUCITE`, `own_rate` ; pose `VAT_NET_RATE_MISSING`, `…SHARE_ABOVE_THRESHOLD`, `…LAPSED` et la route `…/shares` (absents ici). |
+| 86-3 | Appelle `vat_activities::avertissements_taux_net` (AC-10, C-1-15) et `vat_activities::list_by_company` dans sa transaction (AC-14, `Executor`) ; lit `vat_net_rates::find_for_activity_year` et `list_for_company_year`, `SEUIL_PART_ACTIVITE_PCT`, `PERIODES_AVANT_CADUCITE`, `own_rate` ; pose `VAT_NET_RATE_MISSING`, `…SHARE_ABOVE_THRESHOLD`, `…LAPSED` et la route `…/shares` (absents ici). |
 | 86-5a | Lit `list_for_company_year` ; ajoute `409 VAT_NET_RATE_FROZEN` aux trois chemins d'écriture des taux (inventaire ci-dessus) ; ses constantes vont dans `kesh_vat::droit` et son registre. |
 | 86-6 | Ramène `PERIODICITES_TAUX_FORFAITAIRE` (kesh-core) et `PERIOD_MONTHS_FLAT_TAX_RATE` (kesh-vat) à une seule constante de `kesh_vat::droit` (C-1-1) ; emploie les taux `flat_rate` de cette story. |
 | 86-8 | Ses constantes dans `kesh_vat::droit` ; aucun appel aux routes de 86-1 attendu. |
@@ -688,7 +730,8 @@ unique, la dérogation vaut avec ce constat écrit. Risque accepté dans ce cas 
   **élargit**, non sur l'état déjà posé. Motif : avant l'Epic 86, rendre un code de vente valide en TDFN était le seul moyen
   de servir une société en TDFN (81-1), et un tel code, une fois employé, ne change plus de méthodes (`VAT_CODE_IN_USE`) :
   refuser tout `PUT` le figerait, libellé compris. Alternative : refuser tout `PUT` d'un code non conforme (piège
-  décrit) ; ne rien refuser (C-1-7 abandonnée). Réversible : oui. Sans effet sur les données.
+  décrit) ; ne rien refuser (C-1-7 abandonnée). Réversible : oui. Sans effet sur les données. Pour un code d'une
+  autre juridiction, la règle ne s'applique pas du tout (C-1-16).
 - **C-1-12** — **Libellé proposé localisé et borné** : le préfixe vient du catalogue i18n de la société (quatre
   locales), le libellé est tronqué à 128 caractères (AC-11). Alternative : littéral français « Ventes — » dans la règle
   pure (écartée : textes visibles en une seule langue, et libellé pouvant dépasser la limite de `analyser`). Réversible :
@@ -697,6 +740,19 @@ unique, la dérogation vaut avec ce constat écrit. Risque accepté dans ce cas 
   proposé reste valide pour les deux méthodes (donnée modifiable), mais Kesh ne propose pas de rattacher à `flat_rate` le
   code de vente d'une société qui ne peut pas décompter à ce taux. Alternative : la proposer à toutes (écartée :
   proposition inutilisable). Réversible : oui.
+- **C-1-14** — **Réponse de la confirmation** `POST …/codes` : `201 { codes, updatedCodes }`, dans la forme de
+  `VatCodeResponse`. Motif : le code de vente qui reçoit une équivalence change de `version` (AC-21) ; le rendre évite
+  à l'écran un `409` au `PUT` suivant ou une relecture. Alternative : `201` sans corps (86-2 le tolère, mais doit relire
+  la liste). Réversible : oui, avant publication.
+- **C-1-15** — **Nom `avertissements_taux_net` gardé** pour la règle pure de l'AC-10 : la validation P1 l'avait renommé
+  `avertissements_methode_du_taux` en croyant que 86-3 posait le même nom ; 86-3 appelle cette fonction de 86-1 sous
+  son nom d'origine et nomme la sienne `avertissements_taux_net_des_lignes` (fiche 86-3, AC-4). Le renommage est
+  annulé. Réversible : oui.
+- **C-1-16** — **`ActivityRequired` limité aux codes `CH`** (AC-12.3, AC-17) : la TDFN et le taux forfaitaire se
+  décomptent au formulaire suisse, que filtre la juridiction `CH` (`tva-internationale.md` § 7) ; un code étranger
+  valide pour ces méthodes n'a pas d'activité à porter, et ne peut en porter (`ActivityNotSwiss`). Sans cette limite,
+  les deux règles se contrediraient pour lui. Aujourd'hui, seuls les `PUT` sont concernés (l'API ne crée que des codes
+  `CH`). Alternative : refuser aussi ces codes (contradiction décrite). Réversible : oui.
 - **Q-1-1** — Un **taux net d'une année antérieure à 2025** (TDFN à deux taux au plus, XML `netTaxRateMethod` non
   servi) : *réponse retenue en attendant* — admis sans avertissement (pas de certitude ; le XML de ces années n'est pas
   servi par Kesh).
@@ -729,3 +785,20 @@ unique, la dérogation vaut avec ce constat écrit. Risque accepté dans ce cas 
   type `CodeExistant` (AC-11), ordre des règles (AC-12), version du code de vente qui reçoit une équivalence (AC-21),
   squash par `scripts/regen-test-schema.sh` et `sha384sum` (AC-5.5, AC-5.6), migrations des Epics 84 bis et 87 (AC-5.1).
   Statut laissé à `drafted` : MEDIUM rendus, passe suivante requise.
+- 2026-12-10 — **Validation P2 (ciblée sur la P1)** (passe ciblée) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 8 LOW avant
+  remédiation. MEDIUM : (M1, **recyclé**, né du LOW L5 de la P1) l'AC-10 renommée `avertissements_methode_du_taux` sur
+  une prémisse fausse — 86-3 appelle `vat_activities::avertissements_taux_net` et nomme la sienne
+  `avertissements_taux_net_des_lignes` → nom d'origine rétabli, publique, C-1-15 ; (M2, **recyclé**, né du M3 de la P1)
+  libellé proposé localisé dans une « locale de la société » vague et sans retrait des marques d'isolation de Fluent
+  (`U+2068`, `U+2069`), qui seraient stockées → langue comptable et retrait, comme `bank_accounts.rs:1194-1207`, test et
+  mutation ; (M3, fiche d'origine, vu par l'axe C-1-11) `ActivityRequired` et `ActivityNotSwiss` contradictoires pour un
+  code d'une autre juridiction que `CH` → règle limitée aux codes suisses, C-1-16. LOW remédiés : `analyser` rend la
+  variante du refus différé (le champ `activityId` ne suffit pas à reconnaître `ActivityRequired`) ; tests e2e de la
+  tolérance précisés (montage en SQL, méthodes sans `effective`, code employé → `409`, code `DE`) ; `est_association`
+  passée en `pub(crate)` ; citations du test P6 (`:166-182`, `:268-272`, sites de 72/73/107) ; registre : valeur d'un
+  tableau rendue `"3, 12"` (reprise 86-6) ; `list_by_company` générique en `Executor` (reprise 86-3) ; formes JSON
+  complétées (réponse `201 { codes, updatedCodes }` de la confirmation, C-1-14 ; `expectedRate` en chaîne décimale en
+  pour-cent ; `GET /{id}` ; valeurs de `includeInactive`) (reprise 86-2) ; contexte « Taille et splitting ». Arbitrage
+  C-0-15 appliqué à la dérogation (motif et deux contreparties ; le MEDIUM M6 de la P1 est clos par lui) ; **constat
+  écrit** : deux défauts recyclés vus, la contrepartie (2) de C-0-15 est remplie — découpage à décider par
+  l'orchestrateur. Statut laissé à `drafted` : MEDIUM rendus, passe suivante requise.
