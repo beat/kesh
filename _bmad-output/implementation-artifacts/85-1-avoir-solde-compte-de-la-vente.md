@@ -1,6 +1,6 @@
 # Story 85-1 : Avoir et solde — la TVA revient sur le compte de la vente
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5, story 5.1 de la conception). Issues : **closes #525**, **closes #1198** (P2,
 conformité légale ; sorties de la story 53-2 vers les epics TVA, décision du mainteneur du 2026-12-04). Aucune
@@ -27,7 +27,7 @@ le réglage *TVA due* a changé entre la facture et la correction**.
   `:330-332`) appelé en `:763-767`.
 - Le solde du reste (`invoice_settlements_write::write_off_invoice`, `invoice_settlements_write.rs:618`) corrige la TVA
   d'un escompte ou d'une perte « sur le compte de TVA due **courant** » (doc-comment `:591`), lu par
-  `company_invoice_settings::vat_payable_account_for_write` (`:784`, seul appelant ; définition
+  `company_invoice_settings::vat_payable_account_for_write` (`invoice_settlements_write.rs:784`, seul appelant ; définition
   `company_invoice_settings.rs:899`) — c'est #1198.
 - Conséquence : si le réglage *TVA due* change entre la facture et la correction, l'ancien compte garde le crédit de
   la vente et le nouveau reçoit un débit sans vis-à-vis. Depuis l'Epic 83, le décompte se lit au grand livre par
@@ -555,3 +555,16 @@ rougit.
   de l'accesseur, contredit par 87-6 qui attend zéro : le zéro est écrit pour l'accesseur seul ; (3) l'inventaire (b)
   citait `:784` sans dire que les six sites comprennent un doc-comment de test. Statut `drafted` (une passe ciblée
   suivra).
+- 2026-12-10 — Validation P7 (ciblée sur la P6), passe ciblée, modèle C : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW dans la
+  fiche, remédié (le `:784` du contexte du solde (§ *Contexte*) nomme désormais son fichier, `invoice_settlements_write.rs:784`,
+  comme les autres sites). Les trois remédiations de la P6 vérifiées au code : `grep -rnF "vat_payable_account_for_write" crates/`
+  rend les six sites annoncés (`errors.rs:2062`, `invoice_settlements_write.rs:609` et `:784`, `company_invoice_settings.rs:899`
+  et `:1201`, `tests/invoice_write_off.rs:1498`) ; `credit_notes.rs:12-14` et `:350-362`, `:510-517` correspondent à la fiche ;
+  `invoice_settlements_write.rs:780` est bien l'ouverture du `if shares.is_empty()`. Symptômes grepés dans la fiche (valeur
+  `vat_payable_account_for_write`, `:12-13`, `:14`, `#525`) : cohérents. Hors fiche, à reprendre ailleurs (non modifiés
+  ici) : la fiche 87-2a cite « 85-1, AC-10 » pour la suppression de l'accesseur (c'est l'AC-6 et la tâche T4 de 85-1 ;
+  l'AC-10 de 85-1 est le manuel) ; la fiche 87-1a (branche `epic/tva-7-recu`) dit encore que 85-1 AC-5 ne vise que `:14`,
+  ce que la P6 corrige ; le registre `epic-85-choix-autonomes.md` (ligne 97) ne liste pas C-1-12 ni C-1-13. Axes exercés :
+  les remédiations P6 au code et contre 87-1a, 87-2a, 87-6 ; greps de valeur ; cohérence AC-4 / AC-5 / AC-6 / inventaire /
+  T4. Non exercés : fiches 85-3 à 85-8, E86-n, points 1 à 11 de la reprise (hors mission). Statut `ready-for-dev`
+  (aucun finding au-dessus de LOW).
