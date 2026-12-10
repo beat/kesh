@@ -1,6 +1,6 @@
 # Story 85-7a : Factures fournisseur codées — serveur
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5, story 5.5 de la conception, côté serveur). **closes #396** (a : taux contrôlé à
 la date ; b, c : TVA facturée saisie — l'assistant de l'Epic 82 les sert déjà pour l'écriture manuelle, cette story
@@ -39,7 +39,9 @@ non déductible, acquisitions), et que le décompte le reprenne sans recodage**.
   assujettissement comme en méthode effective. C'est le comportement des « années non servies » (AC-10) : il est
   **gardé tel quel**, sans régression ; il n'est pas juste en TDFN (aucun impôt préalable ne se déduit, art. 37
   LTVA, `droit-tva.md` § 1) — constat remis à l'Epic 86 (« à reprendre ailleurs »), non corrigé ici : 86-4a (AC-16 à AC-18) l'écrit au taux net, par
-  la variante `ServiAuTauxNet` du verdict de `service_documents_codes` (AC-10).
+  la variante `ServiAuTauxNet` du verdict de `service_documents_codes` (AC-10) — en mode convenu seulement : une année
+  TDFN ou au taux forfaitaire **en reçu** reste `NonServi(Received { au_taux_net: true })`, donc l'écriture actuelle,
+  jusqu'à l'Epic 87.
 - Symétriques à réutiliser (DRY) — **ce qui se réutilise, et ce qui ne se réutilise pas** :
   - se réutilisent : `ModeMontant`, `CompteTva`, `MotifCompteTva` (`vat_assistant.rs`), `vat::vat_from_gross` et
     `vat::line_vat_amount`, `vat_lines::scinder_tva` (`:863`), `tva_attendue` (`:879`), `tolerance_tva` (`:895`),
@@ -210,7 +212,8 @@ rend pas).
    `vat_settings::status_at_on` à la date de la pièce, et non recopié (C-7a-16) : `VAT_CODE_REQUIRED` si et seulement
    s'il rend `Servi` (le seul verdict qui l'exige : **un achat au taux net n'exige aucun code** — aucun impôt préalable
    à compter —, ce que 86-4a rend par sa variante `ServiAuTauxNet`, AC-17 de 86-4a ; **le site est un `match` exhaustif
-   sur le verdict, sans bras `_`**, pour que la variante neuve rougisse à la compilation et reçoive là son bras
+   sur le verdict, sans bras `_`** — et non `est_servi()`, qui reste vrai pour `ServiAuTauxNet` (86-4a AC-2) et
+   exigerait un code au taux net sans rougir —, pour que la variante neuve rougisse à la compilation et reçoive là son bras
    « aucune exigence », C-7a-21) — pour une ligne chiffrée sans code (registre C-0-8 ; `details.lines: [ { position,
    proposedVatCodeId, proposedSource } ]`, **la forme de 85-4a** — même code, même forme —, la proposition du moment,
    `null` s'il n'y en a pas, jamais appliquée par le serveur) ; un `vatRate` à 0 sans code est le cas ambigu (#394),
@@ -439,7 +442,8 @@ rend pas).
   `VatMethod::FlatRate`, `VatConsideration::Agreed`, `VatConsideration::Received` ; les variantes de
   `RaisonNonServi` ne sont pas visées) dans `supplier_invoices.rs`, `imported_supplier_invoices.rs` ni `purchase.rs`
   — aucun site n'en porte aujourd'hui (grep du 2026-12-10) — ; `service_documents_codes` appelé ; raison
-  `VAT_DOCUMENT_NOT_CODED` rendue par lui, méthode avant reçu ; acquisition sans taux : `VAT_ACQUISITION_RATE_MISSING`.
+  `VAT_DOCUMENT_NOT_CODED` rendue par lui, méthode avant reçu (cas réécrit par l'Epic 86 : après 86-4a, la raison
+  d'une année TDFN ou au taux forfaitaire en reçu est `received`, AC-10) ; acquisition sans taux : `VAT_ACQUISITION_RATE_MISSING`.
 - Taux écrit `8,1 %` (fr), `8.1 %` (de), `8.1%` (it, en) dans les avertissements et refus neufs, par la
   fonction de 85-4a (table de cas commune) ; `details.sent`, `applied`, `codeRate` en nombres.
 - Gel : validation, dévalidation, annulation sur période déposée.
@@ -752,3 +756,4 @@ CLAUDE.md, § *Review Iteration Rule*). À l'étape 0, le développement relit e
 - 2026-12-10 — **Alignement de l'écriture des taux sur la release (décision du coordinateur)** : AC-14, tests, C-7a-18 : écriture des taux alignée (fr `8,1 %`, de `8.1 %`, it et en `8.1%`), espace insécable et « forme d'avant la v0.26.0 » retirés. Décompte : 3 sites réécrits, 0 finding au-dessus de LOW après revue. Statut inchangé (une passe ciblée de contrôle suivra).
 - 2026-12-10 — **Contrôle ciblé de l'alignement des taux** (passe ciblée, une lentille, sur les commits « écriture des taux alignée sur la release ») : AC-14 précisé — « les refus de taux » sont les refus neufs de la fiche ; le message de `VAT_RATE_NOT_VALID_AT_DATE` (release, `taux_affiche`, réponse partagée avec la facture client) reste tel quel, message compris, ce que 85-4b AC-18 attribuait à tort au formateur de 85-4a ; point ajouté au recontrôle de l'étape 0. Décompte de la passe : 0 CRITICAL, 0 HIGH, 2 MEDIUM (dont un qui touche cette fiche : propriétaire du message de `VAT_RATE_NOT_VALID_AT_DATE`), 2 LOW, sur les sept fiches ; MEDIUM remédiés dans les fiches, LOW consignés au rapport de la passe. Statut inchangé (MEDIUM remédié sans passe de plus : recontrôle à l'étape 0).
 - 2026-12-10 — **Validation P9 (intégration de la reprise)** (passe d'intégration, modèle A ; hors plafond, la fiche ayant déjà eu huit passes, décision du coordinateur) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 2 LOW avant remédiation. Points intégrés, lus à la fiche 86-4a (branche `epic/tva-6-tdfn`, AC-2, AC-16 à AC-18, C-4a-1, C-4a-7) et à 85-4a (AC-8, C-4a-20, C-4a-26) : (E86-22, M1) interface de l'AC-10 avec 86-4a — variante `ServiAuTauxNet`, `Received { au_taux_net }`, `NetTaxRate` et `FlatRate` retirés de `RaisonNonServi` : `match` exhaustif sans bras `_`, raison jamais ouverte (lue par `code()`, transmise telle quelle), écriture actuelle tenue comme une forme parmi d'autres, `details.reason` réduit à `received` après 86-4a (AC-10, AC-15, C-7a-21) ; (E86-20, M2) `VAT_CODE_REQUIRED` n'est pas exigé pour un achat au taux net : dit à l'AC-6, avec le test renvoyé à 86-4a (variante inexistante avant elle), garde par `match` exhaustif (AC-6, Tests, C-7a-21) ; (L1) C-7a-19, « à reprendre là-bas » retiré (85-7b est alignée : AC-6, AC-10, Q-7b-2, lignes lues) ; (L2) Contexte : le constat TDFN nomme 86-4a AC-16 à AC-18. Relu au code (`grep -nF`) : `validate_in_tx` `:2075`, `generate_purchase_journal_lines` `:147`, `purchase_payable_line` `:2432`, `check_draft_input_in_tx` `:753` justes ; aucune occurrence de `VatMethod::NetTaxRate|FlatRate` ni `VatConsideration` dans `supplier_invoices.rs` (kesh-db, kesh-api), `imported_supplier_invoices.rs`, `purchase.rs` ; `impot_au_decompte` encore absent du code de la branche (posé par 86-3). Valeurs grepées : `ServiAuTauxNet`, bras `_`, « à reprendre là-bas » (plus aucune occurrence hors du présent relevé). Décompte : 4 findings, 6 sites réécrits et un choix neuf (C-7a-21). Statut `drafted` (des MEDIUM remédiés : une passe ciblée suivra).
+- 2026-12-10 — **Validation P10 (ciblée sur la P9)** (passe ciblée, modèle B ; une lentille, sur les commits « validation P9 ») : remédiations de la P9 relues à la fiche 86-4a (branche `epic/tva-6-tdfn`, AC-2, AC-16 à AC-18, tests 19 à 21) et à 85-4a (AC-8, C-4a-20, C-4a-26), au code (`grep -nF` : `validate_in_tx` `:2075`, `generate_purchase_journal_lines` `:147`, `purchase_payable_line` `:2432`, `check_draft_input_in_tx` `:753` justes ; aucune comparaison `VatMethod::NetTaxRate|FlatRate` ni `VatConsideration::` dans les fichiers de la garde de source ; `service_documents_codes`, `ServiAuTauxNet`, `impot_au_decompte` absents du code de la branche) : justes et cohérentes. Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW, remédiés dans la fiche : (L1) Contexte — 86-4a ne corrige la TDFN qu'en convenu, le reçu reste l'écriture actuelle jusqu'à l'Epic 87 ; (L2) AC-6 — le site de `VAT_CODE_REQUIRED` n'emploie pas `est_servi()`, vrai pour `ServiAuTauxNet` (86-4a AC-2 ; filet : test 20 de 86-4a, `achat_tdfn_sans_code_admis`) ; (L3) Tests — le cas « méthode avant reçu » est réécrit par l'Epic 86 (raison `received`). Valeurs grepées : `est_servi`, `méthode avant reçu`, `ServiAuTauxNet`. Statut `ready-for-dev` (aucun finding au-dessus de LOW).
