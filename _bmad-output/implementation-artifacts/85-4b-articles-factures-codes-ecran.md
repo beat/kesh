@@ -1,6 +1,6 @@
 # Story 85-4b : Articles, factures client et contacts — l'écran
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5, story 5.2 de la conception, côté écran). Aucune migration, aucune règle neuve
 côté serveur : l'écran montre et envoie ce que 85-4a et 85-3 servent.
@@ -93,14 +93,21 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
 2. **AC-2** — **Quatre extensions rétrocompatibles** (aucun appelant existant ne change, leurs tests restent verts) :
    (a) `ProvenanceDuCode` gagne `'article'` et `texteDeValeur` le texte « Selon l'article : { $label } »
    (`vat-codes-select-by-article`) à côté de « Selon compte : … » et « Selon compte, équivalent pour la méthode : … »
-   existants ; (b) `VatCodeProposal.source` gagne `'article'` ; (c) `proposeVatCode(accountId, date, venteDe?)` — `venteDe` absent :
-   requête actuelle inchangée (`accountId` requis) ; `venteDe = { productId?: number }` posé : la requête porte
-   `context=sale_document`, `accountId` **seulement s'il n'est pas `null`** (absent : le serveur prend le compte des
-   réglages, 85-4a AC-4) et `productId` seulement s'il est posé — jamais `productId` sans `context` (refusé en `400`) ;
-   (d) `VatEntry.propose` (`journal-entries/vat-entry.svelte.ts:86`) accepte la même requête et une clé de ligne
+   existants ; (b) `VatCodeProposal.source` gagne `'article'` ; (c) `proposeVatCode(accountId, date, contexte?)` — `contexte` absent :
+   requête actuelle inchangée (`accountId` requis, nombre) ; `contexte` est un **contexte de document discriminé**
+   par sa clé `context`, pendant écran de `GenreDeDocument` / `ContexteDeProposition` de 85-4a (C-4a-19) et de la valeur
+   de la route : `type ContexteDeDocument = { context: 'sale_document'; productId?: number }` — **cette story ne déclare
+   que la variante de vente**, comme 85-4a ne pose que `Vente` ; 85-7b y ajoute `| { context: 'purchase_document' }`
+   (85-7b AC-4, l. 137-141 de sa fiche : `accountId` requis, jamais `productId`), **dans le même paramètre**, sans second
+   paramètre ni changement de signature (C-4b-15). `context: 'sale_document'` : la requête porte `context=sale_document`,
+   `accountId` **seulement s'il n'est pas `null`** (`accountId: number | null`, `null` admis avec un contexte de vente
+   seulement ; absent : le serveur prend le compte des réglages, 85-4a AC-4) et `productId` seulement s'il est posé —
+   jamais `productId` sans `context` (refusé en `400`) ; la valeur de `context` envoyée est celle du contexte, jamais
+   une constante écrite à part (la variante d'achat la reprend sans toucher la construction de l'URL) ;
+   (d) `VatEntry.propose` (`journal-entries/vat-entry.svelte.ts:86`) accepte le même contexte et une clé de ligne
    `number | string` (le formulaire de facture identifie ses lignes par `_uiKey`, chaîne), séquence et péremption
    inchangées pour l'écran d'écriture. Tests : `VatCodeSelect.test.ts`, `vat-code-select.test.ts`,
-   `vat-codes.api.test.ts` (URL construite dans les trois cas) étendus, les cas existants intacts ; `VatEntry` n'a pas
+   `vat-codes.api.test.ts` (URL construite dans les trois cas : sans contexte, contexte de vente avec et sans `accountId` ou `productId` ; la valeur `context` lue du contexte) étendus, les cas existants intacts ; `VatEntry` n'a pas
    de test propre (`vat-entry.svelte.ts`, aucun `.test.ts` voisin) : sa séquence par clé chaîne se teste à son ajout.
 3. **AC-3** — **Champ visible** : la colonne *Code* du formulaire de facture, le champ *Code TVA* de l'article et la
    colonne *Code* de la fiche suivent `showVatCodeField` (jamais pour une société non inscrite à la date de la facture
@@ -329,7 +336,7 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
     envoyé (AC-4) ; **pied sans taux positif ni arrondi → « Total » seul**, avec un taux positif → Net, TVA par taux, Brut
     (AC-6) ; `colspan` du pied et des lignes *Réglé* / *Reste dû* = `COLONNES_LIGNES - 1` ; **formateur de taux** (AC-18) :
     `fr-CH` « 8,1 % » (espace insécable), `de-CH`, `it-CH` et `en-CH` « 8.1% » (Q-4b-2 ; « 8.10 » en entrée), taux entier
-    (« 8 % », « 8% » ; pas de « 8,0 % »), zéro, vide, `null`, entrée illisible (chaîne telle quelle) ; `libelleTauxHorsDate` avec et sans date, un seul `%` (AC-18) ; **aucun gabarit des quatre catalogues ne porte `%` après `{ $rate }`** pour les
+    (« 8 % », « 8% » ; pas de « 8,0 % »), zéro, vide, `null`, entrée illisible (chaîne telle quelle) ; `libelleTauxHorsDate` avec et sans date, un seul `%` (AC-18) ; une même liste de taux sans deux formes (option hors date et options de la date, `SupplierInvoiceForm` et `InvoiceForm`) et les options du taux de l'article, clé du catalogue et repli (AC-18) ; **aucun gabarit des quatre catalogues ne porte `%` après `{ $rate }`** pour les
     clés de l'inventaire d'AC-18 (contrôle sur les `.ftl`) ; `libelleOption` passe par `formatVatRate` ; `colspan` avec et
     sans colonne *Code* (6 et 7 à la fiche, 7 et 8 au formulaire) ; **panneaux** (AC-19) : le
     formulaire de l'article et celui du contact ne montent plus de `Dialog.Content`, s'ouvrent au clic *Nouveau* ou
@@ -398,15 +405,28 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
     collerait sinon un second `%`) ; ses appelants passent le taux brut : `InvoiceForm.svelte:1276`, `:1288`, et
     `SupplierInvoiceForm.svelte:1230`, `:1244` (aujourd'hui `libelleTauxHorsDate(readableAmount(r, 2), …)` : l'enveloppe
     `readableAmount` est retirée, le taux passe tel quel, le formateur le normalisant), si bien que la facture fournisseur,
-    écran hors de cette story, en suit la forme (« 8,1 % » en français), relevé et tests compris ; l'option `{v}%` du taux de ligne (`InvoiceForm.svelte:1270`) ; la
+    écran hors de cette story, en suit la forme (« 8,1 % » en français), relevé et tests compris — **avec l'option
+    voisine du même `<select>`**, `{r.rate}%` (`SupplierInvoiceForm.svelte:1233`, taux de la liste de la date), passée par
+    `formatVatRate` elle aussi : sans quoi une même liste montrerait « 8.10% » et « 8,1 % (non valide au …) » ;
+    les **options du taux de l'article** (`products/+page.svelte:64-68`, rendues l. 836 par
+    `i18nMsg(opt.labelKey, opt.fallback)`) : les clés `product-vat-*` (`exempt`, `reduced`, `special`, `normal` et leurs
+    `-2018`, quatre catalogues, en fr `messages.ftl:681-684`, `:5110-5112`) écrivent le taux en dur (« 8,10 % — Taux
+    normal ») et le repli l. 67 `${r.rate} % — …` : gabarits réduits à `{ $rate } — <nom>`, appelés avec
+    `rate: formatVatRate(r.rate, locale)`, repli de même (un taux créé par l'utilisateur, sans clé au catalogue, passe
+    par le repli) ; l'option `{v}%` du taux de ligne (`InvoiceForm.svelte:1270`) ; la
     liste des articles (`products/+page.svelte:700`, déjà `formatVatRate`). Le sélecteur de code et le chargeur des taux
     étant partagés, l'écran d'écriture (Epic 81) et le recodage (Epic 82) en suivent la forme, et leurs tests aussi :
-    **fichiers à réécrire relevés par `grep -rn -e "8\.10" -e "8\.1%" -e "8,1 %" frontend/src frontend/tests/e2e`**
-    (les deux formes, ancienne et nouvelle : un grep de la seule nouvelle forme ne trouve pas les tests à réécrire). Relevé
-    de la passe P7, à refaire au développement : ancienne forme `8.10%` dans `SupplierInvoiceForm.test.ts`,
-    `InvoiceForm.test.ts`, `vat-rates-at-date.test.ts` (l. 178), `product-helpers.test.ts` (déplacé) ; nouvelle forme
-    `8,1 %` dans `vat-code-select.test.ts`, `VatCodeSelect.test.ts`, `JournalEntryForm.vat.test.ts`,
-    `jeu-suisse.test-helper.ts`, `journal-entry-vat-codes.spec.ts`, `fx-entries.spec.ts` ; relevé refait au
+    **fichiers à réécrire relevés par `grep -rln -e "8\.10 \?%" -e "8\.1 \?%" -e "8,10\? %" frontend/src frontend/tests/e2e crates/kesh-i18n/locales`**
+    (les formes ancienne et nouvelle, le `%` compris : un grep de la seule nouvelle forme ne trouve pas les tests à
+    réécrire, et un grep de `8\.10` seul rend une centaine de fichiers, des montants comme `108.10` pour la plupart). Il
+    rend 34 fichiers au relevé de la passe P8, à trier : beaucoup sont des commentaires (« 4.5 × 200.00 à 8.1 % ») ou
+    des écrans hors de cette story qui ont leur propre écriture (`VatReportView`, `VatAnnualReconciliation`,
+    `VatReturnFileDialog`, `vat-rates-form.spec.ts` : le serveur y rend « 8.10 »), laissés tels quels. Relevé de la
+    passe P8, à refaire au développement : ancienne forme dans `SupplierInvoiceForm.test.ts`, `InvoiceForm.test.ts`,
+    `vat-rates-at-date.test.ts` (l. 178), `product-helpers.test.ts` (déplacé), `products-page.test.ts` (l. 516,
+    « 8.10 % — normal », repli des options du taux de l'article) ; nouvelle forme `8,1 %` dans `vat-code-select.test.ts`,
+    `VatCodeSelect.test.ts`, `JournalEntryForm.vat.test.ts`, `jeu-suisse.test-helper.ts`,
+    `journal-entry-vat-codes.spec.ts`, `fx-entries.spec.ts` ; catalogues : les clés `product-vat-*` ; relevé refait au
     développement. Restent hors de cette story, au formateur serveur de 85-4a : les messages rendus par le serveur
     (`error-vat-rate-not-valid-*`, `{ $rates } %`). La clé retirée `invoice-detail-vat-rate` (« TVA { $rate }% »)
     disparaît avec le pied (AC-6). 85-5 et 85-7b emploient ce formateur, n'en écrivent pas un second (C-4b-12).
@@ -546,6 +566,14 @@ l'orchestrateur, comme celle de 85-4a.
 - **C-4b-14** — **Le pied d'une facture sans taux positif ni arrondi se réduit à « Total »** (branche simple d'aujourd'hui) :
   trois lignes égales (Net, Brut, Total) n'apprennent rien. Alternative écartée : toujours Net, TVA, Brut, Total (une
   présentation unique, mais du bruit sur chaque facture d'une société non assujettie). Réversible, ne touche qu'une condition d'affichage.
+- **C-4b-15** *(validation P8, décision de l'orchestrateur)* — Le troisième paramètre de `proposeVatCode` et de
+  `VatEntry.propose` est un **contexte de document discriminé** (`{ context: 'sale_document'; productId? }`), et non
+  `venteDe = { productId? }` : 85-7b y ajoute la variante `purchase_document` dans le même paramètre, sans second
+  paramètre ni changement de signature (demande de la P2 de 85-7b, AC-4 de sa fiche), de même que 85-4a pose
+  `GenreDeDocument::Vente` et 85-7a ajoute `Achat` (C-4a-19). Cette story ne déclare que la variante de vente : une
+  variante d'achat posée ici précéderait la route qui l'admet (85-7a). Alternatives écartées : `venteDe` puis un second
+  paramètre `achatDe` (deux états contradictoires possibles) ; un booléen par genre. Réversible : forme d'un paramètre
+  frontal, aucun effet sur le serveur.
 - **Q-4b-1** — Le **pied d'une société non assujettie** montre-t-il une ligne de TVA ? Tranché : **oui, comme la fiche
   d'aujourd'hui** (une facture d'un taux non nul affiche sa TVA, le prédicat du code n'y touche pas) ; seul le champ de
   code disparaît. Sans taux positif, ni TVA ni Net/Brut : « Total » seul (C-4b-14).
@@ -556,6 +584,21 @@ l'orchestrateur, comme celle de 85-4a.
   sélecteur de code en allemand (« 8.1 % » aujourd'hui) changent d'écriture. À confirmer à l'étape 0 avec le formateur
   serveur de 85-4a (C-4a-23), qui tient la même table ; signalé à l'orchestrateur pour le fichier d'epic. Réversible : une
   table de cas.
+
+## Recontrôle à l'étape 0 du développement
+
+La validation s'est close au plafond de huit passes sur un MEDIUM corrigé sans passe de plus (règle du `CLAUDE.md`,
+§ *Review Iteration Rule*). À l'étape 0 du développement, avant la première ligne de code, relire au code et déclarer
+au Change Log, **ligne lue citée** :
+
+1. **Contexte de document** (AC-2 (c), (d), C-4b-15) : `proposeVatCode` (`vat-codes/vat-codes.api.ts:39`) et
+   `VatEntry.propose` (`journal-entries/vat-entry.svelte.ts:86`) dans leur état ; si 85-7b est déjà développée, la
+   variante `purchase_document` est la sienne, à ne pas redéclarer ; la valeur `context` de l'URL lue du contexte.
+2. **Inventaire des taux de l'AC-18**, remédié en P8 : l'option `{r.rate}%` de `SupplierInvoiceForm.svelte` (l. 1233
+   au relevé) passe par `formatVatRate`, de sorte qu'aucune liste ne montre deux formes ; les options du taux de
+   l'article (`products/+page.svelte:64-68`, rendu l. 836) et les clés `product-vat-*` des quatre catalogues réduites à
+   `{ $rate } — <nom>` ; repli l. 67 de même. Relancer le grep de l'AC-18, trier ses 34 fichiers (relevé P8), et
+   déclarer la liste retenue.
 
 ## Notes de version
 
@@ -684,3 +727,22 @@ l'orchestrateur, comme celle de 85-4a.
   `proposeVatCode` / `VatEntry.propose` en contexte de document (`sale_document` / `purchase_document`) n'est pas
   intégrée ici — une passe P7 lit la remédiation de la P6, non un nouveau périmètre ; à trancher par l'orchestrateur.
   Décompte : 1 MEDIUM remédié, 2 LOW remédiés. Statut `drafted` (un MEDIUM remédié : une passe de plus est requise).
+- 2026-12-10 — **Validation P8 (ciblée sur la P7)**, passe ciblée, modèle B, une lentille sur le commit `4f38606d0`,
+  plus la décision de l'orchestrateur sur le troisième paramètre de la proposition. Avant remédiation : 0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 2 LOW. **MEDIUM remédié** : la phrase reprise par la P7 (« la facture fournisseur en suit la
+  forme ») ne couvrait que l'option hors date (`SupplierInvoiceForm.svelte:1230`) ; l'option voisine du même `<select>`,
+  `{r.rate}%` (l. 1233), restait à « 8.10% » — une même liste à deux formes ; et les options du taux de l'article
+  (`product-vat-*`, « 8,10 % — Taux normal » en dur dans les quatre catalogues, repli `products/+page.svelte:67`,
+  assertion `products-page.test.ts:516`) manquaient à l'inventaire d'un écran de la story. Ajoutés à l'AC-18 et à
+  l'AC-17. **LOW remédiés** : (1) le grep de la P7 (`-e "8\.10"`) rend 107 fichiers, des montants (`108.10`) pour la
+  plupart, et ne trouve pas « 8.1 % » avec espace : remplacé par un grep des taux suivis de `%` (34 fichiers, catalogues
+  compris), relevé trié ; (2) tests de l'URL de proposition précisés (AC-2). **Décision de l'orchestrateur intégrée**
+  (AC-2 (c), (d), C-4b-15) : `venteDe` devient un contexte de document discriminé par `context`, variante
+  `sale_document` seule ici, `purchase_document` ajoutée par 85-7b dans le même paramètre — cohérent avec 85-4a
+  (C-4a-19, `GenreDeDocument`) et 85-7b (AC-4, l. 137-141, qui l'attend). **Relu et juste, sans écart** :
+  `libelleTauxHorsDate` (`vat-rates-at-date.svelte.ts:116-123`), appelants `SupplierInvoiceForm.svelte:1230, :1244`
+  (`readableAmount(r, 2)`), `InvoiceForm.svelte:1270, :1276, :1288`, `vat-rates-at-date.test.ts:178`, relevé des tests
+  de la P7 (présents au grep). Valeurs grepées : `8\.10 \?%`, `8\.1 \?%`, `8,10\? %`, `venteDe`, `purchase_document`,
+  `distinctVatRates`, `product-vat-`. **Axes non exercés** : sections non touchées par la P7 hors AC-2, conception et
+  annexes, 85-5, 85-6, 85-7a, 85-8, branches du mainteneur. Décompte : 1 MEDIUM, 2 LOW, tous remédiés. Dernière passe
+  permise : statut **`ready-for-dev` avec réserve** — recontrôle à l'étape 0 du développement (section ci-dessus).
