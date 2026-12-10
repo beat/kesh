@@ -34,7 +34,8 @@ lui.
    imposables. **Une contre-passation reprend le taux et le code de l'écriture qu'elle annule.** Le formulaire de
    l'Epic 83 tient déjà ces règles (C-1-4, C-1a-15 de l'Epic 83).
 4. **La TVA d'un avoir ou d'un solde revient sur le compte de la vente** (#525, #1198) : elle se relit sur l'écriture
-   de la facture, comme la créance et l'arrondi (#473, #523), jamais dans les réglages du moment.
+   de la facture, comme la créance et l'arrondi (#473, #523), jamais dans les réglages du moment. 85-1 corrige le
+   compte sans coder ; le codage de l'avoir et du solde est à 85-5.
 5. **Type de prix HT ou TTC par article** (décision du 2026-12-06) : la ligne de facture garde le type saisi ; au
    pied, la TVA est ajoutée (ligne HT) ou extraite (ligne TTC) ; le pied montre le net, la TVA par taux et le brut ;
    arrondi au centime **par taux**, puis aux 5 centimes sur le total à payer ; le type de l'article décide seul qui
@@ -103,7 +104,7 @@ d'audit neuve n'est attendue, sauf si une fiche en motive une.
 
 | Story | Contenu | Issues | Migration | Dépend de |
 |---|---|---|---|---|
-| 85-1 — Avoir et solde : la TVA revient sur le compte de la vente | l'avoir relit le compte de TVA due (et, quand l'écriture en porte, le code) sur l'écriture de vente, comme la créance et l'arrondi ; même règle pour la correction de TVA d'un escompte ou d'une perte ; refus si la TVA de la vente est introuvable ; tests sur un compte de TVA changé entre la facture et l'avoir | closes #525, closes #1198 | non | — (peut partir la première) |
+| 85-1 — Avoir et solde : la TVA revient sur le compte de la vente | l'avoir relit le compte de TVA due sur l'écriture de vente, comme la créance et l'arrondi, sans écrire d'attribut de TVA (codage à 85-5) ; même règle pour la correction de TVA d'un escompte ou d'une perte ; refus si la TVA de la vente est introuvable ; tests sur un compte de TVA changé entre la facture et l'avoir | closes #525, closes #1198 | non | — (peut partir la première) |
 | 85-2 — Documents codés : schéma et persistance | la migration (toutes les colonnes ci-dessus, toutes les valeurs) ; entités et dépôts (lecture et écriture des colonnes, aucun comportement neuf) ; squash, `migrations.sha384`, audit des migrations (107 → 108), triage P7, inventaire du `.keshbackup` (colonnes) ; aucune route | — | **oui** | Epic 84 terminé |
 | 85-3 — Le pied de document : calcul | fonction pure unique (`kesh-core`) du pied : net, TVA par taux, brut, arrondi aux 5 centimes ; règle `per_rate` pour les pièces neuves, `per_line` gardée pour les pièces existantes (montants inchangés) ; expression SQL miroir des totaux branchée sur la règle, parité testée ; branche `gross` déclarée, servie par la story 8.3 de l'Epic 88 | — | non | 85-2 |
 | 85-4a — Articles et factures client codés : serveur | `vatCodeId` et `priceType` sur l'article et la ligne ; ordre de proposition ; taux recalculé depuis le code à la date ; contrôles (code, méthode, assujettissement, `VAT_CODE_REQUIRED`) ; la validation écrit des lignes codées (base par compte et code, TVA par code, `vat_group`) ; pays et numéro TVA du client figés ; avertissement pays et code (plan point 4) ; `vatNumber` du contact ; réglage du type par défaut ; années non servies (C-0-4) ; `docs/api-external.md` | refs #396 | non | 85-2, 85-3 |
