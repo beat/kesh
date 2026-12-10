@@ -236,7 +236,7 @@ autres n'ont pas de référence légale à comparer) :
   l'AFC n'a rien facturé ou si les acomptes n'ont pas été saisis ; l'échéancier montre déjà les acomptes légaux
   attendus). `acomptes_factures` =
   somme des montants **saisis** de l'année, payés ou non (c'est le montant fixé par l'AFC qui est jugé, Q-5a-2).
-  `ratio` en chaîne à deux décimales, **arrondi vers le bas** (pourcent : 4 999.99 sur 10 000 s'écrit `49.99`, jamais
+  `ratio` en chaîne à deux décimales, **arrondi vers le bas** (pourcent : 4 999.99 sur 10 000 s'écrit `49.99` dans l'API, « 49,99 % » à l'écran en français, jamais
   `50.00` à côté d'un avertissement « moins de 50 % »). `impot_annuel` et `methode` viennent de la **version initiale
   retenue par l'AC-10** (son instantané : `method` et montant calculé), non du réglage courant de l'année.
 
@@ -516,7 +516,7 @@ Lecteur → `403` (test) ; clé `read` → `403`. Aucune route fermée aux clés
 saisir un acompte n'est pas plus sensible que déposer un décompte).
 
 **AC-18 — i18n, quatre locales**, bloc `# Story 87-5a` : libellés d'audit (cinq, plus le libellé du type d'entité `audit-log-entity-vat-instalment`), messages des notices, sous les clés de `cle_de_la_notice` (`vat-return-notice-…`, AC-7 ; quatre de l'AC-4, `VAT_INSTALMENTS_TOO_LOW`), messages des refus neufs (`VAT_INSTALMENT_NOT_FOUND`, `VAT_INSTALMENT_PAID`,
-`VAT_INSTALMENT_SEQUENCE_TAKEN`), libellé de l'écriture. Traductions réelles. **Pourcentages et montants des messages formatés par la locale** (décision du mainteneur du
+`VAT_INSTALMENT_SEQUENCE_TAKEN`), libellé de l'écriture. Traductions réelles. **Pourcentages des messages formatés par la locale** (décision du mainteneur du
 2026-12-10 : « 8,1 % » en français) : `params.ratio` et `params.thresholdPercent` restent des chaînes à point dans
 l'API (`"49.99"`, `"50"`), mais l'argument Fluent que `depots_tva::notice()` reçoit (`args`, déjà mis en forme par
 l'appelant : `notice()` ne formate rien) passe par une fonction **neuve**, `kesh_i18n::format_percent(valeur: Decimal,
@@ -526,7 +526,7 @@ pour le seuil), séparateur décimal virgule en `fr-CH` (« 49,99 % », « 50 % 
 (« 49.99 % », forme de `format_rate`), espace avant `%` (C-5a-19) ; la locale est celle des messages, lue comme
 `errors::t_args` la lit (le `I18N` global ; une aide `errors::locale_des_messages() -> Locale`, `fr-CH` faute de
 catalogue chargé, à côté de `t_args`). `amount` et `minimum` passent par `kesh_i18n::format_money` (apostrophe,
-point : « 1’500.00 »), seul formateur de montants existant. `sitesTotal` recompté si la garde
+point : « 1’500.00 »), seul formateur de montants existant, **sans locale** (sa signature `format_money(&Decimal)` ne prend pas de locale ; la décision du 2026-12-10 ne vise que les pourcentages, et les montants gardent la forme du reste de l'application). `sitesTotal` recompté si la garde
 compte ces clés. Garde Rust : chaque code de notice a sa clé dans les quatre catalogues. Les libellés **à l'écran**
 des codes de `failed[]` (`failed-proposal-label.ts`) sont de 87-5b (D-5b).
 
@@ -605,7 +605,7 @@ release, ce n'est pas un changement pour les clients ; la release le tranche).
   `computed_amount_due` réduit, `instalments_paid` posé ; initiale trimestrielle, rectificatif, concordance, brouillon
   → `None`, valeurs de tva4b-3 T6 rejouées ; `paid_total = 0` → `Some(0)`, reste = impôt.
 - **T-8b** inventaire des sites du montant calculé (AC-10), par lecture des sources, diff dans les deux sens : tout
-  `computed_amount_due:` rendu hors de `montant_de_comparaison` est dans le tableau.
+  tout site qui écrit `computed_amount_due` (champ de struct `computed_amount_due:`, ou clé `details["computed_amount_due"]`) ou appelle `montant_calcule(` hors de `montant_de_comparaison` est dans le tableau (le motif `computed_amount_due:` seul ne voit pas les traces d'audit, qui écrivent une clé de `details`).
 
 **Dépôt, `crates/kesh-db/tests/vat_instalments_repository.rs`**
 
@@ -687,8 +687,7 @@ tva4b-4)
   `crates/kesh-api/tests/{vat_instalments_e2e.rs, vat_instalments_inventory.rs}`.
 - Modifiés : `test-schema/0001_schema_squash.sql`, `migrations.sha384`, `docs/migrations-idempotence-audit.md`,
   `crates/kesh-db/src/{backup.rs, entities/mod.rs, repositories/mod.rs, repositories/vat_returns.rs (doc de l'ordre
-  des verrous, extraction de `verrouiller_exercices_du_paiement`), repositories/vat_liabilities.rs}`, `crates/kesh-core/src/accounting/{mod.rs, vat_calendar.rs,
-  vat_payment.rs}`, `crates/kesh-api/src/{lib.rs, routes/mod.rs, routes/vat_returns.rs (clé `instalments_paid` de `vat_return.payment_set`), services/mod.rs, errors.rs (`locale_des_messages`), audit_labels.rs,
+  des verrous, extraction de `verrouiller_exercices_du_paiement`), repositories/vat_liabilities.rs}`, `crates/kesh-core/src/accounting/{mod.rs, vat_calendar.rs}`, `crates/kesh-api/src/{lib.rs, routes/mod.rs, routes/vat_returns.rs (clé `instalments_paid` de `vat_return.payment_set`), services/mod.rs, errors.rs (`locale_des_messages`), audit_labels.rs,
   services/depots_tva.rs, services/echeancier_tva.rs, routes/reconciliation_vat.rs, exports/global.rs,
   exports/csv_tables.rs, pre_upgrade_backup/tests.rs}`, tests listés à l'AC-3, `audit_route_registry.rs`,
   `crates/kesh-api/tests/{audit_label_registry.rs (SITES_INDIRECTS), services_motif.rs (HANDLERS_MIGRES)}`,
@@ -975,3 +974,4 @@ chaque passe.
   reporter au registre. Décisions du 2026-12-10 : taux en virgule en français (C-5a-19) ; aucun écran (règle
   d'interface sans objet). Signal de splitting : sévérité en baisse (6 puis 3 MEDIUM), dont deux recyclages de la P4 :
   découpage non retenu.
+- 2026-12-10 — **Validation P6** (passe ciblée (P6), modèle C, lentille : la remédiation de la P5, et les reprises croisées) : **0 CRITICAL, 0 HIGH, 3 MEDIUM, 1 LOW** avant remédiation. Statut laissé à `drafted` (MEDIUM rendus ; P7 requise). Remédiations de la P5 relues au code et aux fiches : justes F1 (traces `vat_instalment.paid` et `.payment_cancelled` en `snake_case`, confirmé à tva4b-4 AC-11 et AC-14, C-4-19), F2 (`montant_de_comparaison` avec `acomptes_payes`, branche `Some` et `instalments_paid` posés par tva4b-3 AC-9 et C-3-20), F4 (`crate::helpers::double_option`, `helpers.rs:134`, patron de `reconciliation_rules.rs:162`), F5 à F7 ; F3 juste sur le fond (`kesh_i18n::format_percent`, `errors::locale_des_messages`, `format_money`), mais incomplète (M1). Défauts trouvés et remédiés : (M1, recyclage de la P5 F3) l'en-tête d'AC-18 disait « pourcentages et montants des messages formatés par la locale », alors que les montants passent par `format_money(&Decimal)`, qui ne prend pas de locale — AC-18 ; (M2, recyclage de la P5 F2) `vat_payment.rs` restait aux Fichiers modifiés, contre AC-10 et T3 (`montant_de_comparaison` ne change ni signature ni corps) — Fichiers ; (M3, fiche d'origine, P1 M3) T-8b ne cherchait que le motif `computed_amount_due:` (champ de struct) et ne voyait pas la clé `details["computed_amount_due"]` des traces `vat_return.created`, `.filed` et `.draft_deleted` : un site neuf de ce genre échappait au test, contrairement à ce qu'écrit AC-10 — AC-10, T-8b ; (L1) AC-5 : « 49.99 » est la chaîne de l'API, l'écran affiche « 49,99 % » en français (décision du 2026-12-10, exemples des fiches) — AC-5. Valeurs regrepées sur la fiche : `formatés par la locale`, `format_money`, `computed_amount_due:`, `details["computed_amount_due"]`, `vat_payment.rs`, `49.99`, `49,99 %` ; `reste_a_payer` ne subsiste que dans les entrées passées du Change Log. Non exercé : aucun test, aucun code (phase de fiche). Décision du 2026-12-10 : aucun écran dans la fiche (règle d'interface sans objet).
