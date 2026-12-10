@@ -39,8 +39,7 @@ la pièce, livre la fonction pure du pied (branche `net`) et déclare la branche
    (`round_to_5_centimes`, compte des différences d'arrondi). 8.3 implémente la **branche `gross`** déclarée par 85-3,
    avec sa signature telle quelle (C-0-5).
 4. **La base comptable** des lignes TTC d'un taux est le brut moins la TVA extraite de ce taux, répartie sur les bases
-   par (compte, code) avec une règle d'arrondi écrite (le reste au plus gros montant, ou à la dernière ligne : à
-   trancher à la fiche) ; base + TVA = brut exactement ; la validation écrit les lignes codées de l'Epic 85 avec ces
+   par (compte, code) au plus fort reste (`repartir_au_plus_fort_reste` de 85-3, C-3a-4) ; base + TVA = brut exactement ; la validation écrit les lignes codées de l'Epic 85 avec ces
    bases.
 5. **Affichage et stockage sont indépendants** : la société règle l'affichage (HT ou TTC) à l'écran et sur les
    factures (plan, point 13, seconde moitié — C-0-8) ; le type par défaut des articles neufs est posé par l'Epic 85
@@ -111,6 +110,7 @@ prend une parmi les P3 et P4 des factures, des articles ou du manuel de la TVA.
 
 | Fichier ou module | Stories | Autres epics connus |
 |---|---|---|
+| `crates/kesh-core/src/accounting/pied.rs`, `pied-vecteurs.json` (vecteurs partagés avec le Vitest de 85-4b) | 88-3a1 | 85 (85-3, 85-4b) |
 | `crates/kesh-core/src/accounting/vat.rs` (calcul du montant dû) et son miroir SQL dans `kesh-db` | 88-3a1 (calcul), 88-3a2 (miroir) | 85 ; 54 ; 70 (récurrentes) ; ventes externes par API |
 | `crates/kesh-db/src/repositories/{invoices,credit_notes,products}.rs`, routes des factures, avoirs, articles | 88-3a2 | 85, 87 ; 67, 70, 72 |
 | `crates/kesh-qrbill/` (PDF et QR-facture : montants), modèles d'e-mail (`{amount}`) | 88-3a2, 88-3b | 85 |
