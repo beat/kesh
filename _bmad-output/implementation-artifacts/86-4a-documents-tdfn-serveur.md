@@ -202,7 +202,9 @@ l'utilisateur dans les formulaires et les dialogues est à 86-4b.)*
    `document_de_vente` (85-4a C-4a-19) s'applique au code d'article **et** à son équivalent ; société non assujettie :
    rang « article » rendu comme l'Epic 85 le filtre (jamais d'équivalent, la méthode n'existe pas) ; le code **saisi**
    reste rendu tel quel. Provenance : un code d'article traduit garde **`source = "article"`** (le rang d'où il vient ;
-   86-4b AC-2 l'affiche « Selon l'article »). Si l'Epic 85 a déjà fait cette extension à l'étape 0, 86-4a la réemploie. *(L'affichage de la
+   86-4b AC-2 l'affiche « Selon l'article »), alors que le code du rang « compte » traduit rend `equivalence` (85-4a AC-4,
+   `vatCodeSource`) : **choix délibéré** (C-4a-9 de cette fiche, à ne pas confondre avec C-4a-9 de 85-4a) — l'utilisateur qui lit « Selon l'article » retrouve l'article qu'il a posé,
+   la traduction de méthode n'étant qu'un détail du code proposé. Si l'Epic 85 a déjà fait cette extension à l'étape 0, 86-4a la réemploie. *(L'affichage de la
    proposition dans le sélecteur est à 86-4b AC-2.)*
 10. **AC-10 — Le PDF et la QR-facture affichent le taux légal.** Le PDF d'une facture TDFN montre, par ligne et au
     pied (« TVA par taux », Epic 85-3 et 85-6), le **taux légal** de la catégorie du code et la TVA légale ; aucune
@@ -214,7 +216,8 @@ l'utilisateur dans les formulaires et les dialogues est à 86-4b.)*
     français « 8,1 % », virgule et espace insécable avant `%`, les autres langues selon l'Epic 85 ; aujourd'hui
     `kesh-qrbill/src/pdf.rs:791` écrit `format!("{}%", format_ch(taux, 2))`, soit « 8.10% ») — le test lit la forme que
     85-6 fixe, jamais un littéral de cette fiche. Un seul formateur (registre **C-0-24**) : au serveur, celui de 85-4a
-    (`kesh_i18n::formatting::format_vat_rate`, C-4a-23 de l'Epic 85) — 86-4a n'en écrit aucun, ni clé portant le « % ».
+    (`kesh_core::accounting::vat_lines::format_vat_rate`, C-4a-23 et Q-4a-p7-1 de l'Epic 85 : dans `kesh-core`, que le PDF de
+    `kesh-qrbill` peut appeler) — 86-4a n'en écrit aucun, ni clé portant le « % ».
 11. **AC-11 — Taux net manquant : averti.** Une ligne dont le code d'activité n'a pas de taux net pour l'année du
     document (`vat_net_rates`) n'est **pas** refusée. Les avertissements de taux net de 86-3 (`VAT_NET_RATE_MISSING`,
     `VAT_NET_RATE_METHOD_MISMATCH`, mêmes `details` : activité, année, groupe) sont calculés **par la création
@@ -229,13 +232,17 @@ l'utilisateur dans les formulaires et les dialogues est à 86-4b.)*
     avertissements de taux net sont donc rendus dans le champ `warnings` de leur réponse (champ additif de 85-5 AC-1) et
     dans le `vatWarnings` de leur audit. Les avertissements base × taux de l'Epic 81 (`VAT_AMOUNT_DEVIATION`,
     `VAT_RATE_MISSING_AT_DATE`) restent **non repris** pour l'avoir et le solde (85-5 C-5-8, inchangé) ; pour la
-    facture, ils suivent 85-4a AC-6 (C-4a-5). **Le rang de ligne** (C-4a-8) : relus de l'écriture, ces avertissements
-    portent `line` = rang d'une ligne **d'écriture** (créance et arrondi compris) et `group` ; 86-4a ne les rend jamais
-    tels quels : **facture** — `line` converti par la règle de 85-4a AC-6 (la plus petite position des lignes chiffrées
-    de la facture du code du groupe ; `group` gardé ; une seule règle, réemployée, jamais réécrite) ; **avoir** — même
-    règle sur les lignes de l'avoir (elles héritent du code de la ligne de facture, 85-5 AC-1 ; position de la ligne
-    d'avoir) ; **solde** — aucune ligne de document : `line` retiré, `group`, `activityId` et `year` gardés. C'est la
-    position que l'écran de 86-4b (AC-4, C-4b-7) passe à son texte, sans reconstruire de correspondance. Aucune action
+    facture, ils suivent 85-4a AC-6 (C-4a-5). **Le rang de ligne** (C-4a-8, C-4a-9) : relus de l'écriture, ces avertissements portent `line` = rang d'une ligne
+    **d'écriture** (créance et arrondi compris) et `group` ; 86-4a ne rend jamais ce rang tel quel. Elle rend **`documentLine`**,
+    position (1-based) de la **première ligne chiffrée du document source dont le code est celui du groupe** (la règle de
+    85-4a AC-6 : `group` → code → positions des lignes chiffrées, la plus petite ; une seule règle, réemployée, jamais
+    réécrite), dans le tableau `warnings` et dans le `vatWarnings` de l'audit : **facture** — ses lignes ; **avoir** — les
+    lignes de l'avoir (elles héritent du code de la ligne de facture, 85-5 AC-1) ; **solde** — qui n'a aucune ligne, la
+    **facture soldée** (ses lignes chiffrées de ce code, relues dans la transaction du solde, sous les verrous déjà posés :
+    aucune lecture verrouillante neuve). `line` (champ de l'enveloppe de 85-4a AC-6, position d'une ligne **du document**)
+    vaut `documentLine` pour la facture et l'avoir ; il est **absent** pour le solde. `group`, `activityId` et `year` sont
+    gardés. C'est `documentLine` que l'écran de 86-4b (AC-4 (i), C-4b-7) passe à son texte, sans reconstruire de
+    correspondance. Aucune action
     d'audit neuve.
 
 ### Avoir
@@ -459,7 +466,7 @@ l'utilisateur dans les formulaires et les dialogues est à 86-4b.)*
     son écriture (AC-13, cas (a) à (c)), `expected` vide pour 85-1, recoupement au taux net (AC-12 (ii)), branche de l'Epic 85 et `VAT_DOCUMENT_NOT_CODED` `sale_method_differs` (AC-12, AC-13, AC-15), nature
     de charge (AC-14) ; avertissements de taux net relus de l'écriture (AC-11, facture, avoir et solde).
   - [ ] Test de garde `tests/ecritures_de_documents_closes.rs` (AC-19).
-- [ ] **T3 — kesh-api** (AC-10, AC-11, AC-13 à AC-15, AC-22 à AC-25) : avertissements dans les réponses de validation,
+- [ ] **T3 — kesh-api** (AC-10, AC-11, AC-13 à AC-15, AC-22 à AC-25) : avertissements (avec `documentLine`, C-4a-9) dans les réponses de validation,
   d'avoir et de solde (enveloppe de l'Epic 85) ; détails d'audit ; champs `saleForm` et `saleHasActivityCode` de la
   fiche de facture (AC-22) ; `errors.rs` (message du refus étendu) ; messages serveur des raisons neuves (AC-24) ;
   `docs/api-external.md` ; tests d'intégration et PDF.
@@ -510,10 +517,13 @@ l'utilisateur dans les formulaires et les dialogues est à 86-4b.)*
 14. `facture_tdfn_taux_net_manquant_averti` : pas de `vat_net_rates` → validée, avertissement `VAT_NET_RATE_MISSING`,
     rendu dans la réponse et dans l'audit `invoice.validated` ; **avoir et solde de la branche au taux net** (cas (a)) :
     le même avertissement dans leur `warnings` et leur `vatWarnings` ; aucun `VAT_AMOUNT_DEVIATION` ni
-    `VAT_RATE_MISSING_AT_DATE` sur l'avoir et le solde (85-5 C-5-8) ; **rang de ligne** (AC-11, C-4a-8) : facture de
+    `VAT_RATE_MISSING_AT_DATE` sur l'avoir et le solde (85-5 C-5-8) ; **rang de ligne** (AC-11, C-4a-8, C-4a-9) : facture de
     trois lignes sur un même compte, la **première** au code B sans taux net, les deux autres au code A d'identifiant
-    inférieur → `line = 1` (position de facture ; le rang d'écriture de la base B est 3 : créance, base A, base B) ;
-    avoir : position de la ligne d'avoir ; solde : sans `line`, `group` présent.
+    inférieur → `documentLine = 1` et `line = 1` (position de facture ; le rang d'écriture de la base B est 3 : créance,
+    base A, base B) ; une ligne au code A (position 1) puis deux au code B sans taux net (positions 2 et 3) →
+    `documentLine = 2` (la première ligne **du code**, non la première du document) ; avoir : `documentLine` = position de
+    la ligne d'avoir ; solde : `documentLine` = position de la première ligne de la **facture soldée** portant le code du
+    groupe, sans `line`, `group` présent.
 15. `avoir_tdfn_annule_compte_par_compte_et_code_par_code` : somme des deux écritures nulle par (compte, code) ;
     aucune ligne de TVA ; arrondi recopié ; montants **relus** de l'écriture de la vente (une vente dont les montants
     ont été retouchés après coup est contre-passée telle qu'écrite).
@@ -594,7 +604,8 @@ mutations d'écran, M1 à M6, numérotées à part.)*
 22. Valider hors du gel (écriture d'avoir au taux net sans `create_in_tx`) → test 24.
 23. `est_assujetti_en_methode_effective()` vrai pour une date TDFN ou forfait en reçu (raison sans la forme de la
     méthode) → test 1.
-24. Rendre le `line` d'un avertissement de taux net au rang d'écriture (sans la conversion de 85-4a AC-6) → test 14.
+24. Rendre le `line` d'un avertissement de taux net au rang d'écriture (sans la conversion de 85-4a AC-6), ou ne pas rendre
+    `documentLine` (ou, pour le solde, le prendre sur autre chose que la facture soldée) → test 14.
 
 ## Dev Notes
 
@@ -754,7 +765,7 @@ la transaction.
 - **ex-86-6** (taux forfaitaires, sortie vers l'epic de suite, C-0-18 à C-0-20) : codes valides au taux forfaitaire ;
   aucune attente — l'écriture des documents reste générique (le taux forfaitaire suit la même branche, test 12,
   montage `flat_rate`), le formulaire garde `method_not_served`.
-- **86-4b** : dépend de 86-4a (champs `saleForm`/`saleHasActivityCode`, avertissements, proposition AC-9) ; 86-4a
+- **86-4b** : dépend de 86-4a (champs `saleForm`/`saleHasActivityCode`, avertissements avec `documentLine` — AC-11, C-4a-9 —, proposition AC-9) ; 86-4a
   n'attend rien d'elle.
 - **86-2, 86-5b, 86-9** : aucune attente. **Ex-86-7** (epic « Comptabiliser et payer », C-0-16) et **ex-86-8**
   (transitions de méthode, Epic 87, C-0-17) : aucune attente.
@@ -818,7 +829,7 @@ fournisseur de l'Epic 85. Les specs neuves (`invoice-tdfn.spec.ts`, `supplier-in
 
 ## Choix autonomes et questions produit
 
-*(Numéros d'origine de 86-4. Ici : C-4-1 à C-4-8, C-4-10 (mis à jour), C-4-11, C-4-12, C-4-13 (commun, part serveur) ; C-4a-1 à C-4a-6 (validation P1 de 86-4a), C-4a-7 et C-4a-8 (validation P2) ;
+*(Numéros d'origine de 86-4. Ici : C-4-1 à C-4-8, C-4-10 (mis à jour), C-4-11, C-4-12, C-4-13 (commun, part serveur) ; C-4a-1 à C-4a-6 (validation P1 de 86-4a), C-4a-7 et C-4a-8 (validation P2), C-4a-9 (validation P3) ;
 Q-4-1 à Q-4-5. C-4-9 est à 86-4b ; C-4-10 et C-4-13 figurent dans les deux fiches.)*
 
 ### Choix
@@ -932,7 +943,17 @@ Q-4-1 à Q-4-5. C-4-9 est à 86-4b ; C-4-10 et C-4-13 figurent dans les deux fic
   règle de 85-4a AC-6 pour la facture, la même sur les lignes de l'avoir, retiré pour le solde (aucune ligne de
   document). Contexte : relus de l'écriture, ils portent le rang d'écriture, que l'écran de 86-4b (C-4b-7) ne doit pas
   reconvertir. Alternative : rendre le rang d'écriture et laisser l'écran convertir (écartée : seconde règle côté
-  écran, sans les données). Réversible : oui (forme de sortie).
+  écran, sans les données). Réversible : oui (forme de sortie). *(Complété à la validation P3 : C-4a-9.)*
+- **C-4a-9** *(validation P3)* — **`documentLine` rendu par 86-4a, solde compris ; provenance `article` assumée** (AC-11, AC-9).
+  Contexte : 86-4b (AC-4 (i), C-4b-7) lit `documentLine` — première ligne du document source dont le code est celui du
+  groupe, la facture soldée pour un solde — et en fait une dépendance bloquante ; la remédiation P2 (C-4a-8) ne rendait que
+  `line` converti, et retirait toute position au solde. Option retenue : `documentLine` rendu pour les trois documents
+  (règle de 85-4a AC-6, la plus petite position des lignes chiffrées du code), `line` gardé à la même valeur pour la
+  facture et l'avoir (enveloppe de 85-4a) et absent pour le solde. Alternatives : rendre seulement `line` (écartée : le
+  solde n'aurait aucune ligne à nommer, et 86-4b reconstruirait une correspondance) ; ne rendre que `documentLine` (écartée :
+  l'enveloppe de 85-4a AC-6 porte `line`). Provenance : le code d'article traduit garde `article`, le code du compte traduit
+  rend `equivalence` (85-4a) — règle pour la lisibilité de l'écran, sans effet sur l'écriture. Réversible : oui (forme de
+  sortie).
 
 ### Questions produit
 
@@ -1022,3 +1043,19 @@ Q-4-1 à Q-4-5. C-4-9 est à 86-4b ; C-4-10 et C-4-13 figurent dans les deux fic
   (`86-5a`, `86-6`, `test M1`, `reçoit aucune`, `NonServi(Received)`, `est_assujetti`). AC-10 renvoie au formateur
   unique du registre (C-0-24 ; AC-24 le citait déjà). Statut : `drafted` (deux MEDIUM
   au-dessus de LOW ; une passe de plus est requise).
+- 2026-12-10 — **Validation P3 (ciblée sur la P2)** (passe ciblée, contexte frais ; une lentille : la remédiation du
+  commit `cc6eede52`) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW**, tous remédiés. Relu contre les fiches de l'Epic 85 à leur
+  dernier état (85-4a AC-6, AC-8, C-4a-26, Q-4a-p7-1 ; 85-5 AC-1 étapes 1 à 3, reprises déjà faites par 85-5 : l'accesseur
+  est lu, aucune variante énumérée), 86-3 (forme des avertissements), 86-4b (AC-4 (i), C-4b-7 : dépendance sur `documentLine`),
+  et les reprises croisées visant 86-4a (« Depuis 86-4b P2 » et « P3 »). Justes : M1 de la P2 (accesseur exact, variante
+  `ServiAuTauxNet` distincte, `Received { au_taux_net }` ; cohérent avec 85-5 AC-1 étape 3, `raison.code()` = `received`),
+  les renvois, le décompte des deux temps (24 mutations, tests 1 à 25 tous attribués), `Err` de la répartition →
+  `DbError::Invariant`. **Remédié** : (M1, **recyclé** de la remédiation M2 de la P2) la P2 rendait `line` converti et
+  retirait toute position au solde, en déclarant satisfaite la dépendance de 86-4b AC-4 ; or 86-4b (C-4b-7, P3) lit
+  `documentLine`, dont le solde nomme la facture soldée — AC-11 rend désormais `documentLine` pour la facture, l'avoir et le
+  solde, `line` égal pour facture et avoir, absent pour le solde (AC-11, test 14 — cas d'un code répété —, mutation 24, T3,
+  Dépendances, C-4a-9). LOW : AC-10 citait `kesh_i18n::formatting::format_vat_rate`, que 85-4a P7 a déplacé dans `kesh-core`
+  (`kesh_core::accounting::vat_lines::format_vat_rate`, Q-4a-p7-1) ; AC-9 : la provenance `article` d'un code traduit, contre
+  `equivalence` au rang « compte », est motivée (reprise 86-4b P2, C-4a-9). Valeurs grepées dans la fiche après chaque patch
+  (`kesh_i18n`, `formatting::`, `rang d'écriture`, `line`, `documentLine`, `C-4a-9`). Statut : `drafted` (un MEDIUM au-dessus
+  de LOW, recyclé : une passe de plus est requise).
