@@ -119,10 +119,14 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
    (montant, référence). L'extracteur (`impl_validation_extractor!`) juge la **forme** du JSON (champ obligatoire
    absent, type faux : `400 VALIDATION_ERROR`) **avant** le handler, donc avant le `404` : c'est le comportement de la
    réouverture, et un corps de forme valide est la condition du test du `404` (T12) ; (3) corps :
-   `amountDue` est un **décimal** au sens suivant : blancs de bord retirés, signe `-` facultatif, chiffres, au plus un
-   `.` (le `,`, le `+`, les séparateurs de milliers et les blancs intérieurs ne sont pas admis) ; normalisé, sans les
-   zéros de fin de la partie décimale (`1.2300` vaut `1.23`). Un texte qui n'est pas un décimal, plus de **deux
-   décimales** après cette normalisation, ou de valeur absolue ≥ 10¹⁵ → `400 VALIDATION_ERROR` dont le message nomme
+   `amountDue` est un **décimal** au sens suivant, jugé **sur le texte**, avant toute conversion en `Decimal` : blancs
+   de bord retirés, puis signe `-` facultatif, **un ou plusieurs chiffres** (zéros de tête admis ; `-0` vaut zéro), puis
+   facultativement un `.` **suivi d'un ou plusieurs chiffres** (`1.`, `.5`, `-` seul et le texte vide ne sont pas des
+   décimaux ; ni le `,`, le `+`, les séparateurs de milliers, les blancs intérieurs). Les zéros de fin de la partie
+   décimale sont ignorés pour compter les décimales (`1.2300` compte deux décimales) ; la colonne stocke quatre
+   décimales, le détail rend donc `"1.2300"` (valeur à comparer en décimal, non en chaîne). Un texte qui n'est pas un
+   décimal, plus de **deux décimales** après l'ignorance des zéros de fin, ou une valeur absolue ≥ 10¹⁵ (partie
+   entière, zéros de tête ôtés, de plus de quinze chiffres) → `400 VALIDATION_ERROR` dont le message nomme
    `amountDue` (`error-vat-amount-due-invalid`, `-scale`, `-too-large`, AC-19) ; `rfReference` vide ou blanche = `null` (C-3-11) ;
    `rfReference` non vide refusée par `CreditorReference::parse` → `400 VAT_RF_REFERENCE_INVALID`, `details { reason }`
    (`format`, `length`, `check_digits`, `checksum`) ; (4) dans la transaction, **sous verrou** : brouillon → `409
@@ -324,7 +328,7 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
     **toute** réponse de détail les porte — `GET /api/v1/vat-returns/{id}` (`get_vat_return`,
     `routes/vat_returns.rs:261-270`) et les réponses des gestes qui rendent le détail (`detail_de_l_enregistrement` :
     `:407`, `:464`, `:713`, `:894`, `:986`, et le `PUT …/payment` de l'AC-11). La date du jour vient de
-    **`state.horloge.aujourd_hui()`** (le jour de Zurich, `crates/kesh-api/src/lib.rs:123-129`), passée en paramètre
+    **`state.horloge.aujourd_hui()`** (le jour de Zurich, `crates/kesh-api/src/lib.rs:122-129`), passée en paramètre
     `aujourd_hui: NaiveDate` à `detail_du_depot` et à `detail_de_l_enregistrement` par chaque route — jamais d'horloge
     système (garde `crates/kesh-api/tests/date_du_jour_garde.rs`). Aucune écriture, aucune trace : ce sont des valeurs
     calculées à la lecture, jamais stockées (aucune colonne, aucune migration). La liste `GET /vat-returns` n'est pas
@@ -422,7 +426,7 @@ kesh-api (`crates/kesh-api/tests/vat_return_payment_e2e.rs`, par HTTP) :
     (l'extracteur précède) ; sur un décompte existant, `amountDue` à trois décimales (`"1.234"`), non décimal
     (`"1e15"`, `"abc"`) et à la borne, positive et négative (`"1000000000000000"`, `"-1000000000000000"`, soit ±10¹⁵ : seuls cas qui exercent la borne de l'AC-5 (3),
     sans quoi la colonne `DECIMAL(19,4)` déborderait en `500`) → `400 VALIDATION_ERROR` nommant `amountDue`, et
-    `"999999999999999.99"` → `200`, et `"1.2300"` → `200` avec `amountDue` rendu `1.23` (normalisation de l'AC-5 (3)) ; référence fausse → `400 VAT_RF_REFERENCE_INVALID` `{ reason: "checksum" }` ; brouillon → `409
+    `"999999999999999.99"` → `200`, et `"1.2300"` → `200` avec `amountDue` égal à 1.23 **en décimal** (le détail rend la colonne, `"1.2300"` : AC-5 (3)) ; `"1."`, `".5"`, `"-"`, `""`, `"1,5"`, `"+5"`, `"1 5"` → `400 VALIDATION_ERROR` nommant `amountDue` ; `"007.5"` et `"-0"` → `200` ; référence fausse → `400 VAT_RF_REFERENCE_INVALID` `{ reason: "checksum" }` ; brouillon → `409
     VAT_RETURN_NOT_FILED` ; `payment_entry_id` posé en SQL → `409 VAT_RETURN_PAID` `{ paymentEntryId }` ; version
     périmée → `409 OPTIMISTIC_LOCK_CONFLICT` ; aucun refus n'écrit ni ne trace.
 13. **T13** `reopened` et `superseded` → `200` ; correction : montant égal au total de la période → `notices`
@@ -507,10 +511,10 @@ kesh-api (`crates/kesh-api/tests/vat_return_payment_e2e.rs`, par HTTP) :
 - **PDF** : `crates/kesh-api/src/qr_decode.rs` — `PDFIUM_LOCK` `:29`, `DecodeConfig` `:55`, `DecodeError` `:73`,
   `decode_spc_from_pdf_bytes` `:328`, corps à suivre pour le binding et le chargement `:338-391`. Les tests pdfium
   existants sont `#[ignore]` (`:933`) : la CI n'a pas libpdfium (seule l'image Docker l'embarque, `Dockerfile:30-40`).
-- **Échéance et date du jour** : `echeance_de_remise` (`crates/kesh-core/src/accounting/vat_annual.rs:865-873`),
+- **Échéance et date du jour** : `echeance_de_remise` (`crates/kesh-core/src/accounting/vat_annual.rs:865-872`),
   `JOURS_DE_REMISE` (`:55`), `PeriodeCalendaire` (`vat_form.rs:259`), `VatPeriodicity: FromStr`
   (`vat_settings.rs:46`, `:86`) ; `jour_suisse` (`crates/kesh-core/src/horloge.rs:65`) ; `AppState.horloge`
-  (`crates/kesh-api/src/lib.rs:123-129`) ; `detail_du_depot` `:816`, `detail_de_l_enregistrement` `:829`,
+  (`crates/kesh-api/src/lib.rs:122-129`) ; `detail_du_depot` `:816`, `detail_de_l_enregistrement` `:829`,
   `detail_de` `:839` (`services/depots_tva.rs`) et leurs six appelants de `routes/vat_returns.rs` (`:269`, `:407`,
   `:464`, `:713`, `:894`, `:986`).
 - **Stockage** : `document_storage::read_document` `:142`, `document_is_intact` `:233` (ou `sha256_of` `:215`).
@@ -691,8 +695,10 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   stockés, sur toute réponse de détail (AC-23). Alternatives : colonne d'échéance (migration, valeur figée) ;
   champs sur la seule route `GET` (deux formes du même détail). Réversible.
 
-- **C-3-18** — Grammaire de `amountDue` (AC-5 (3)) : un décimal avec `.` seul séparateur, signe `-` facultatif, blancs
-  de bord retirés, zéros de fin de la partie décimale ignorés, au plus deux décimales ensuite, valeur absolue < 10¹⁵.
+- **C-3-18** — Grammaire de `amountDue` (AC-5 (3)), jugée sur le texte avant toute conversion : un décimal avec `.`
+  seul séparateur (chiffres de part et d'autre s'il y a un `.`), signe `-` facultatif, blancs de bord retirés, zéros de
+  fin de la partie décimale ignorés, au plus deux décimales ensuite, valeur absolue < 10¹⁵ ; le détail rend la colonne à
+  quatre décimales, la « normalisation » ne change pas la forme rendue.
   Le `,`, le `+` et les séparateurs de milliers sont refusés (`400 VALIDATION_ERROR`, nomme `amountDue`) : l'API est
   appelée par l'écran, qui envoie la forme normalisée, et la lecture du texte (AC-16) est seule à accepter le `,` et
   le groupement. Alternative : accepter le `,` décimal dans le corps (deux grammaires pour un même champ, la lecture
@@ -772,3 +778,21 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   `periodicity`, `filed_at`, `kind` de `VatReturnRecord` ; C-0-13 du registre de l'epic (l. 59). Dates de T19 et T20
   recalculées (29.11.2026, 28.02.2027, 29.02.2028, 14.12.2026) : justes. Valeurs grepées dans la fiche (`C-0-13`,
   `25`, `10¹⁵`, `1e15`, `:174`, `123-128`) : aucune copie restante. Statut laissé à `drafted` (MEDIUM > LOW).
+- 2026-12-10 — **Validation P4** (passe ciblée (P4), modèle B), lentille : la remédiation de la P3 (commit `9d6971fdb`) et
+  les lignes qu'elle cite, relues au code. Avant remédiation : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 2 LOW**, tous issus de la
+  remédiation P3 (recyclage). MEDIUM : (M1) T12 et AC-5 (3) annonçaient `"1.2300"` → `amountDue` « rendu `1.23` », alors
+  que `DetailDuDepot.amount_due` (`services/depots_tva.rs:746`) relit la colonne `DECIMAL(19,4)` et que `docs/api-external.md:1237`
+  établit qu'un montant stocké se rend à quatre décimales (`"10.0000"`) : le test attendait une forme que rien ne produit ;
+  AC-5 (3), T12 et C-3-18 disent que la normalisation ne sert qu'à compter les décimales, que le détail rend `"1.2300"`
+  et que la comparaison se fait en décimal ; (M2) la grammaire écrite à la P3 laissait `1.`, `.5`, `-`, le texte vide,
+  `-0`, les zéros de tête et la conversion en `Decimal` d'un texte très long sans réponse : AC-5 (3) exige un ou plusieurs
+  chiffres de chaque côté d'un `.`, juge sur le texte avant toute conversion (partie entière sans zéros de tête de plus
+  de quinze chiffres = trop grand), T12 éprouve ces formes (`"1."`, `".5"`, `"-"`, `""`, `"1,5"`, `"+5"`, `"1 5"` refusés ;
+  `"007.5"`, `"-0"` admis), C-3-18 complétée. LOW : (L1) la documentation de `AppState.horloge` commence à `lib.rs:122`,
+  non `:123` (`:122-129`, AC-23, Dev Notes) — la correction de la P3 était décalée d'une ligne ; (L2) `echeance_de_remise`
+  occupe `vat_annual.rs:865-872`, non `:865-873` (Dev Notes). Vérifié juste au code : point (vi) `audit_route_registry.rs:173`,
+  lignes `:564`, `:571-572`, `vat_annual.rs:865`, `horloge` `:129`, `HorlogeFixe` (`kesh-core/src/horloge.rs:45`) ; C-3-18 compatible
+  avec tva4b-5 (montant envoyé en chaîne décimale signée, l. 316). Valeurs grepées dans la fiche (`123-129`, `865-873`,
+  `1.23`, `1.2300`) : aucune copie restante hors les entrées passées du Change Log (non réécrites). Signal de splitting :
+  deux MEDIUM après un MEDIUM, tous de la remédiation précédente et d'une même phrase (AC-5 (3)) : déclaré au rapport,
+  non suivi (défauts d'une règle unique, dérogation écrite tenue). Statut laissé à `drafted` (MEDIUM > LOW).
