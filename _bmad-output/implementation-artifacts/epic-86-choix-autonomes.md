@@ -158,6 +158,15 @@ en attendant celle du mainteneur.
   contre C-0-24), Q-5a2-1. Les signaux de découpage déclarés pendant la reprise (86-1a P2, 86-1b P1, 86-3 P2-P3,
   86-4a P2, 86-4b P1-P4, 86-5a1 P1-P3, 86-5a2 P2, 86-5b P3) sont tranchés par C-0-18 : aucune sortie, deux temps stricts.
 
+- **C-0-27** (décision du mainteneur du 2026-12-10, reprise par l'Epic 85, `epic-85-documents-codes.md`, commit
+  `d496de432`) — **Amende C-0-21 et C-0-24.** Le formateur unique des taux à l'écran est `formatSwissRate(rate, locale)`
+  (`frontend/src/lib/shared/utils/amount-format.ts`, déjà dans la release des Epics 81 à 83), et non un `formatVatRate`
+  frontend ; au serveur et au PDF, `kesh_core::accounting::vat_lines::format_vat_rate` (85-4a) rend les mêmes chaînes.
+  Forme : sans zéro final, « 8,1 % » en français et « 8.1 % » en allemand (**espace ordinaire**), « 8.1% » en italien
+  et en anglais ; **pas d'espace insécable**. Les fiches de l'Epic 86 écrites sous C-0-24 (nom `formatVatRate`, espace
+  insécable U+00A0, substitution à l'impression du PDF) se relisent à l'étape 0 du développement contre cette règle :
+  seul le nom du formateur et l'espace changent, le principe (un seul formateur, aucun « % » écrit ailleurs) tient.
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Les **codes d'activité** au formulaire et sur la facture : le taux légal affiché vient de la

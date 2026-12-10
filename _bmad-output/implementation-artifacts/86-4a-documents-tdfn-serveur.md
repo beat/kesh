@@ -1086,3 +1086,11 @@ Q-4-1 à Q-4-5. C-4-9 est à 86-4b ; C-4-10 et C-4-13 figurent dans les deux fic
   grepées dans toute la fiche (`documentLine`, `retiré pour le solde`, `absent pour le solde`, `rang d'écriture`) : restes
   voulus seulement (AC-11, test 14 qui excluent `documentLine`, C-4a-9 révisé, Change Log P3 et P4). Reprises croisées
   visant 86-4a : toutes appliquées. Aucun MEDIUM : statut `ready-for-dev`.
+
+### Note de l'orchestrateur — C-0-27 (décision du mainteneur, après la clôture de la validation), renvoyée à l'étape 0
+
+Le formateur unique des taux est `formatSwissRate(rate, locale)` (`frontend/src/lib/shared/utils/amount-format.ts`) à
+l'écran et `kesh_core::accounting::vat_lines::format_vat_rate` (85-4a) au serveur ; forme « 8,1 % » (fr), « 8.1 % »
+(de), espace **ordinaire**, « 8.1% » (it, en) ; aucune espace insécable. Partout où cette fiche écrit `formatVatRate`,
+`tauxCourt`, U+00A0 ou une substitution de l'insécable, l'étape 0 du développement lit la règle C-0-27 (registre) et
+corrige, ligne citée au Change Log ; le principe (un seul formateur, aucun « % » écrit ailleurs) ne change pas.
