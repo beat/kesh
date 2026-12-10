@@ -1653,6 +1653,22 @@ development_status:
   84-7-solde: ready-for-dev  # 2026-12-10 fiche créée (Opus) ; validations P1 Sonnet (0/0/3/7), P2 ciblée Opus (0/0/1/5), P3 ciblée Haiku (0/0/1/0), P4 ciblée Sonnet (0/0/1/0), P5 ciblée Opus (0/0/0/1) ; dépend de 84-6a et 84-6b fusionnées
   epic-84-retrospective: optional
 
+  # 2026-12-10 — Epic 87 « Contre-prestations reçues, périodes et acomptes » (TVA-7) ; branche epic/tva-7-recu partie
+  # de epic/tva-4-depots (75f6a73c5) ; dépend des Epics 85 et TVA-4b ; une migration (87-5a, vat_instalments) ;
+  # fichier planning-artifacts/epic-87-recu-periodes-acomptes.md ; registre epic-87-choix-autonomes.md.
+  epic-87: in-progress  # 2026-12-10 kickoff ; dix stories, solde compris ; plafond du solde : 3 issues
+  87-1a-recu-validation-differee-serveur: backlog
+  87-1b-recu-ecrans: backlog
+  87-2a-recu-transfert-factures-client: backlog
+  87-2b-recu-transfert-factures-fournisseur: backlog
+  87-3a-transition-concordance-differes-serveur: backlog
+  87-3b-transition-concordance-differes-ecran: backlog
+  87-4-echeancier: backlog
+  87-5a-acomptes-serveur: backlog
+  87-5b-acomptes-ecran: backlog
+  87-6-solde: backlog
+  epic-87-retrospective: optional
+
   # 2026-12-04 — Epic 89 « Corrections : le double virement (P1) et quatre P2 » ; branche epic/89-corrections-p1-p2 partie de
   # origin/main à 895fa7357 ; release visée v0.25.0 (provisoire) ; UNE MIGRATION additive à la 89-1 (variante (b), décision du Project Lead du 2026-12-04) ;
   # fichier planning-artifacts/epic-89-corrections-p1-p2.md.

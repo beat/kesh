@@ -1,0 +1,66 @@
+# Epic 87 — registre des choix autonomes et des questions produit
+
+Mis à jour **par union** (une entrée par choix, numérotée `C-<story>-<k>` ; un numéro en double se renumérote). Les
+choix ne changent pas le comportement du produit tel que la conception le décrit ; les questions produit sont
+tranchées comme le dirait la conception, et le développement suit la proposition en attendant le mainteneur.
+
+## Choix
+
+- **C-0-1** (kickoff, 2026-12-10) — Branche `epic/tva-7-recu` partie de la tête de `epic/tva-4-depots` (`75f6a73c5`).
+  L'Epic 85 (documents codés) et l'Epic TVA-4b (comptabiliser et payer) n'y sont pas : leurs branches se reprennent
+  ici avant le développement des stories qui en dépendent (87-1a à 87-3b après l'Epic 85 ; 87-5a et 87-5b après
+  TVA-4b). 87-4 (échéancier) ne dépend que de l'Epic 84 et peut partir le premier. Les fiches déclarent ce qu'elles
+  attendent des Epics 85 et TVA-4b et se réalignent à l'étape 0 du développement.
+- **C-0-2** (kickoff) — **Une seule migration**, `vat_instalments`, dans 87-5a comme le place la conception (§ 9.1,
+  TVA-7.5). Les rôles différés et `vat_base_amount` sont déclarés par l'Epic 81 : le mode reçu n'a besoin d'aucune
+  colonne. Réversible avant la fusion de 87-5a (P8).
+- **C-0-3** (kickoff) — **Compte différé** : le compte actif, imputable, de juridiction suisse qui porte le rôle
+  (`VatPayableDeferred` pour les ventes, `VatRecoverableDeferred` pour les achats) ; aucun : `400
+  VAT_DEFERRED_ACCOUNT_MISSING` ; plusieurs : `400 VAT_DEFERRED_ACCOUNT_AMBIGUOUS` (refus de certitude à la
+  validation : Kesh ne sait pas sur quel compte écrire). Les rôles sont non singletons (Epic 81) ; aucune colonne de
+  désignation n'est ajoutée (elle demanderait une migration). L'écran des réglages avertit avant la validation
+  (87-1b). Alternative écartée : colonnes de désignation dans `company_invoice_settings`. Question Q-0-2.
+- **C-0-4** (kickoff) — **Transfert d'un code sans impôt** (exonéré, exclu, hors champ, taux nul) : la conception
+  porte la base réglée sur la ligne de transfert de TVA (`vat_base_amount`), qui n'existe pas quand l'impôt est nul.
+  Kesh reclasse alors la base réglée sur le compte de la base : une ligne au débit en `base_deferred`, une au crédit
+  en `base` (pour une vente ; l'inverse pour un achat), de même montant, même code. Le même reclassement servira la
+  TDFN combinée au reçu (aucune ligne de TVA, Epic 86). Pour un code imposable, la conception est suivie (ligne `tax`
+  avec `vat_base_amount`). Question Q-0-1.
+- **C-0-5** (kickoff) — **Le calcul du transfert** (prorata par code, arrondi au dernier règlement) vit dans un seul
+  module pur de `kesh-core`, appelé par tous les chemins de règlement et de paiement ; l'inventaire des chemins
+  (règlement, rapprochement, règlement groupé, solde, avoir imputé, lot de paiement, annulations) est fermé dans 87-2a
+  et 87-2b.
+- **C-0-6** (kickoff) — **Mode lu à la date de la pièce** pour la validation, et à la date de la pièce aussi pour le
+  transfert : une facture validée en convenu reste en convenu à son règlement en reçu (et l'inverse), la transition de
+  l'art. 106 OTVA (87-3a) réglant les pièces ouvertes au changement. Motif : le transfert n'a de sens que pour une
+  pièce écrite en rôles différés.
+- **C-0-7** (kickoff) — **Transition** : écriture datée du 1er janvier de la première année du nouveau mode, proposée
+  une fois par année et par sens ; confirmée, elle se rattache à l'année (`vat_transition.posted`) et ne se repropose
+  plus (`409 VAT_TRANSITION_ALREADY_POSTED`) ; son annulation suit la contre-passation ordinaire. La fiche 87-3a dit
+  comment l'écriture est retrouvée sans colonne neuve (pièce de l'audit, ou libellé normalisé : à trancher au code).
+- **C-0-8** (kickoff) — **Échéancier** : calculé à la lecture, sans table ; les dates des périodes déposées, des
+  concordances et des acomptes viennent des tables existantes ; « 60 jours après la fin de la période » est calculé
+  (art. 71 et 86 LTVA), l'usage d'une date d'échéance arrondie restant à confirmer (`droit-tva.md` § 6), constante
+  nommée.
+- **C-0-9** (kickoff) — **Dix stories**, solde compris : borne du lot de travail ; epic de fonctionnalité nouvelle,
+  au-delà de la borne de six, déclaré au kickoff.
+
+## Questions produit (tranchées en attendant la réponse du mainteneur)
+
+- **Q-0-1** — Reclassement de la base pour un code sans impôt en reçu (C-0-4) : la conception ne le dit pas ; nous
+  suivons C-0-4.
+- **Q-0-2** — Comptes différés sans colonne de désignation (C-0-3) : un seul compte par rôle ; si le mainteneur
+  préfère une désignation explicite, elle viendra par une migration d'un epic suivant.
+- **Q-0-3** — **Seuil de libération** (87-4) : Kesh avertit (i) une société non assujettie dont le chiffre d'affaires
+  de l'année, calculé sur le grand livre, atteint 100 000 CHF (art. 10 al. 2 let. a, art. 14 al. 3 LTVA) ; (ii) une
+  société assujettie dont le chiffre d'affaires passe sous le seuil (libération possible, art. 14 al. 5 : une baisse
+  s'annonce). Jamais de refus. Le chiffre d'affaires du seuil compte les prestations non exclues, hors TVA, sur les
+  contre-prestations convenues (al. 2bis) : calcul approché depuis les codes de vente ; l'approximation est écrite.
+- **Q-0-4** — **Acompte trop bas** (87-5a) : avertissement quand la somme des acomptes de l'année est inférieure à
+  50 % de l'impôt du décompte annuel (35 % en TDFN, Info TVA 15, ch. 2.1.5) ; signalé à l'écran, jamais bloquant.
+- **Q-0-5** — **Intérêt moratoire** (87-4) : signalé avec sa date de départ (le lendemain de l'échéance), sans calcul
+  ni taux (l'AFC le facture ; taux et seuil de 100 CHF à confirmer, `droit-tva.md` § 6 et § 11.6).
+
+### Choix des fiches (reportés par union)
+
+*(à reporter par l'orchestrateur après chaque fiche et chaque passe)*
