@@ -57,7 +57,7 @@
 	</p>
 	{#if vatReturn.xmlSha256}
 		<p class="text-sm" data-testid="vat-returns-filed-hash">
-			<span class="text-muted-foreground">{i18nMsg('vat-returns-filed-hash', 'Empreinte du fichier :')}</span>
+			<span class="text-muted-foreground">{i18nMsg('vat-returns-filed-hash', 'Empreinte du fichier :')}</span>
 			<span class="font-mono" title={vatReturn.xmlSha256} data-value={vatReturn.xmlSha256}
 				><span aria-hidden="true">{shortHash(vatReturn.xmlSha256)}</span><span class="sr-only">{vatReturn.xmlSha256}</span></span
 			>

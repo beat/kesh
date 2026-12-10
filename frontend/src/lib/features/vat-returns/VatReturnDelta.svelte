@@ -95,7 +95,7 @@
 				{#each delta.figures as f (f.box)}
 					{@const nonNul = isNonZeroDelta(f.delta)}
 					<tr
-						class={nonNul ? 'bg-amber-50 font-medium' : ''}
+						class={nonNul ? 'bg-warning-soft font-medium' : ''}
 						data-testid="vat-return-delta-row"
 						data-box={f.box}
 						data-delta={nonNul ? 'nonzero' : 'zero'}
@@ -107,7 +107,7 @@
 					</tr>
 				{/each}
 				{#each [...supplies.map((r) => ({ r, kind: 'supply' as const })), ...acquisitions.map((r) => ({ r, kind: 'acquisition' as const }))] as { r, kind }, i (`${kind}-${r.box}-${r.category}-${r.rate}-${i}`)}
-					<tr class="bg-amber-50" data-testid="vat-return-delta-rate" data-box={r.box}>
+					<tr class="bg-warning-soft" data-testid="vat-return-delta-rate" data-box={r.box}>
 						<td>
 							{i18nMsg('vat-returns-delta-rate', '{ $box } { $label } { $rate } % : base { $base }, impôt', {
 								box: r.box,
@@ -124,7 +124,7 @@
 				{#each totaux as t (t.key)}
 					{@const nonNul = isNonZeroDelta(t.total.delta)}
 					<tr
-						class="border-t {nonNul ? 'bg-amber-50 font-medium' : ''}"
+						class="border-t {nonNul ? 'bg-warning-soft font-medium' : ''}"
 						data-testid="vat-return-delta-total"
 						data-total={t.key}
 						data-delta={nonNul ? 'nonzero' : 'zero'}

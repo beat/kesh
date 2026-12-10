@@ -41,7 +41,13 @@ const AVEC_DEUX_POINTS = [
 	// Release des Epics 81 à 83 (fusion de la v0.26.0) : l'en-tête du décompte de TVA.
 	'vat-form-header-method',
 	'vat-form-header-registered-days',
-	'settings-invoicing-format-preview-label'
+	'settings-invoicing-format-preview-label',
+	// Fusion de la v0.26.0 dans l'Epic 84 : la concordance (83-3b) et les décomptes déposés
+	// (84-3b, 84-4b) portent leur deux-points dans la clé.
+	'vat-form-concordance-accounts',
+	'vat-returns-filed-hash',
+	'vat-returns-books-lock-link-label',
+	'vat-returns-file-freezes'
 ];
 
 describe('jointures libellé/valeur (Story 94-1, #1819)', () => {
@@ -56,9 +62,9 @@ describe('jointures libellé/valeur (Story 94-1, #1819)', () => {
 		expect(sites).toEqual([]);
 	});
 
-	it('sonde positive : le catalogue fr-CH contient les 23 clés', () => {
+	it('sonde positive : le catalogue fr-CH contient les 27 clés', () => {
 		const fr = catalogueDe(RACINE_FTL, 'fr-CH');
-		expect(AVEC_DEUX_POINTS.filter((k) => fr.has(k))).toHaveLength(23);
+		expect(AVEC_DEUX_POINTS.filter((k) => fr.has(k))).toHaveLength(27);
 	});
 
 	it.each([

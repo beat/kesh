@@ -1668,7 +1668,9 @@ const ATTENDU = {
 	// `vat-form-concordance-uncoded-link` (83-3b L7) : 4918 ; fusion de la v0.26.0 : 4953.
 	// Fusion de release/tva-81-83 (v0.26.0) dans epic/tva-4-depots (2026-12-10) : les deux côtés
 	// gardés, **5195**, relevé par la garde (« expected 5195 to be 5173 »), non additionné.
-	sitesTotal: 5195,
+	// Revue du code d'intégration (M1) : **5196** (+1 : `journal-entries-freeze-remaining-other-attributes`
+	// dans `JournalEntryForm.svelte`, sous gel des montants et de TVA), relevé par la garde.
+	sitesTotal: 5196,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

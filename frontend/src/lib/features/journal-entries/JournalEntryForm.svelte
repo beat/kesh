@@ -1355,11 +1355,20 @@
 	>
 	{#if amountsFrozen}
 		<!-- Story 88-2 (AC-8) — sous gel des montants, ce qui est figé et pourquoi. -->
+		<!-- Fusion de la v0.26.0 dans l'Epic 84 : sous un gel de TVA aussi (décompte déposé),
+		     le code TVA n'est plus modifiable — la phrase de ce qui reste ne le cite pas. -->
 		<p class="text-sm text-text-muted" data-testid="journal-entry-amounts-frozen">
-			{i18nMsg(
-				'journal-entries-form-amounts-frozen',
-				'Les montants de cette écriture sont gelés : la date, les comptes, les montants et les lignes ne se modifient pas ; le journal, le libellé, le code TVA et les comptes analytiques restent modifiables.'
-			)}
+			{#if vatFrozen}
+				{i18nMsg(
+					'journal-entries-freeze-remaining-other-attributes',
+					'Seuls le journal, le libellé et les comptes analytiques restent modifiables : ni les montants ni les codes TVA.'
+				)}
+			{:else}
+				{i18nMsg(
+					'journal-entries-form-amounts-frozen',
+					'Les montants de cette écriture sont gelés : la date, les comptes, les montants et les lignes ne se modifient pas ; le journal, le libellé, le code TVA et les comptes analytiques restent modifiables.'
+				)}
+			{/if}
 		</p>
 	{/if}
 	{#if vatFrozen}

@@ -395,7 +395,7 @@
 				>
 			</div>
 			{#if shown.provisional}
-				<p class="rounded border border-amber-500 bg-amber-50 p-3 text-sm" role="status" data-testid="vat-returns-annual-provisional">
+				<p class="rounded border border-warning bg-warning-soft p-3 text-sm" role="status" data-testid="vat-returns-annual-provisional">
 					{i18nMsg(
 						'vat-returns-annual-provisional',
 						'Chiffres provisoires : une période sans décompte déposé compte pour zéro, ou l’année n’est pas finie ; la différence changera.',
@@ -592,7 +592,7 @@
 		<!-- (7) Les gestes. -->
 		{#if isFiled && filedId !== null}
 			<div class="space-y-2" data-testid="vat-returns-annual-filed">
-				<p class="rounded border border-green-700 bg-green-50 p-3 text-sm font-medium" role="status" data-testid="vat-returns-annual-filed-banner">
+				<p class="rounded border border-success/40 bg-success/10 p-3 text-sm font-medium" role="status" data-testid="vat-returns-annual-filed-banner">
 					{i18nMsg('vat-returns-annual-filed-banner', 'Concordance annuelle déposée le { $filedAt } : elle ne se corrige plus ; une période de { $year } peut encore être rouverte, avec un avertissement.', {
 						filedAt: formatSwissDate(shown.annual?.filedAt ?? ''),
 						year: shown.year,

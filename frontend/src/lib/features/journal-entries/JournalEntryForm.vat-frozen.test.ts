@@ -201,6 +201,11 @@ describe('JournalEntryForm — gel des attributs de TVA (84-3b, AC-11)', () => {
 		expect(debit(2).disabled).toBe(true);
 		expect(credit(0).disabled).toBe(true);
 		expect(libelle().disabled).toBe(false);
+		// Fusion de la v0.26.0 : la phrase des montants gelés ne dit pas le code TVA modifiable
+		// quand un gel de TVA le fige (sinon l'écran se contredit).
+		const montants = screen.getByTestId('journal-entry-amounts-frozen').textContent ?? '';
+		expect(montants).toContain('ni les montants ni les codes TVA');
+		expect(montants).not.toContain('le code TVA et les comptes analytiques restent modifiables');
 	});
 
 	it('écriture comptée sans ligne de TVA : « Ajouter la ligne de TVA » non offert (offert sans gel)', async () => {
