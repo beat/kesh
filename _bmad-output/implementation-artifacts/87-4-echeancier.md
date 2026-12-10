@@ -610,9 +610,11 @@ de l'Epic 35)
   AC-14 (5)), des notices ; liens de période et de version ; état sans réglage avec et sans le lien Administrateur ;
   **année par défaut** (AC-14 (1), C-4-6) : page sans `?year=`, horloge du test fixée au 2027-12-31 23:30 UTC (déjà le
   1er janvier 2028 à Zurich) → l'appel porte `year=2028` ; la réponse servie porte `today: "2028-03-02"` → l'écran affiche
-  « au 02.03.2028 », non la date du poste (mutation M-16). Ce cas **impose son fuseau** (configuration de test ou
-  affectation dans le test, choix écrit au Change Log à l'étape 0) : sans cela, sous un poste à l'heure de Zurich,
-  l'année locale et celle de Zurich coïncident et la moitié « année » de M-16 survit.
+  « au 02.03.2028 », non la date du poste (mutation M-16). Ce cas **impose `TZ=UTC`** (un fuseau où le 2027-12-31 à
+  23:30 UTC est encore en 2027 : sous `Europe/Zurich`, l'année locale et celle de Zurich coïncident et la moitié « année » de M-16
+  survit, quoi qu'on fasse) ; le moyen (fichier de test à part joué en processus séparés, ou affectation de `process.env.TZ` avant
+  tout usage de `Date` — un worker à fils ne la prend pas en compte) se choisit et s'écrit au Change Log à l'étape 0, et le test
+  vérifie son propre fuseau (`new Date(…).getTimezoneOffset() === 0`) pour ne pas passer à vide.
 - **T-31** `vat-calendar.api.test.ts` : URL `/api/v1/vat-calendar?year=2027`, réponse typée.
 - **T-32** `vat-calendar-labels.test.ts` : chaque valeur des énumérations a un libellé ; une valeur inconnue est rendue
   brute (patron `vatReturnStatusLabel`).
@@ -643,8 +645,10 @@ de l'Epic 35)
 - **M-13** le service force `periodicity_assumed` sur **tous** les délais d'une année sans réglage → T-23b.
 - **M-15** `MONTANT_SUPPOSE_DU` mis à 0 : `statut_du_paiement` rend `nothing_due` et `filingInterestFrom` tombe à `null` → T-21.
 - **M-16** l'écran tire l'année par défaut de `new Date().getFullYear()` (horloge du poste, non Zurich) ou affiche sa propre
-  date du jour au lieu de `today` servi → T-30. La mutation se joue **sous `TZ=Europe/Zurich` et sous `TZ=UTC`** et doit
-  rougir sous les deux (T-30 impose son fuseau, voir ci-dessus) ; le fuseau retenu s'écrit au Change Log.
+  date du jour au lieu de `today` servi → T-30. Deux moitiés : la moitié « date du jour »
+  (`today` servi non affiché) rougit sous tout fuseau ; la moitié « année » (`getFullYear()`) ne rougit que sous `TZ=UTC`, que T-30
+  impose (sous `Europe/Zurich` elle survit par construction : l'exiger rouge serait inatteignable) ; le moyen retenu s'écrit au
+  Change Log.
 
 ### Inventaire
 
@@ -941,3 +945,13 @@ route, API externe) puis 87-4b (écran, manuel, captures, E2E). Risque accepté 
   (Zurich) n'est pas une mutation jouée. Remédié : T-30 impose son fuseau (choix écrit au Change Log à l'étape 0) et M-16 se joue
   sous `TZ=Europe/Zurich` et sous `TZ=UTC`, rouge sous les deux. Propagation : `TZ=UTC`, `getFullYear`, `M-16` regrepés sur la fiche
   entière (aucun autre reste). Statut laissé `drafted` : la passe a rendu un MEDIUM (remédié ; passe suivante requise).
+- 2026-12-10 — **Validation P7** (passe ciblée (P7), modèle B, lentille : la remédiation de la P6) : 0 CRITICAL, 0 HIGH, 1 MEDIUM,
+  0 LOW avant remédiation. Le MEDIUM est un recyclage de la P6 (M-16 et T-30). **M1** : la P6 exigeait M-16 « rouge sous
+  `TZ=Europe/Zurich` et sous `TZ=UTC` », or sous Zurich `new Date().getFullYear()` rend 2028 à 2027-12-31 23:30 UTC (00:30 le
+  2028-01-01 à Zurich), comme `todayInZurich` : la moitié « année » survit par construction, l'exigence était inatteignable.
+  Remédié : T-30 impose `TZ=UTC` et vérifie son propre fuseau (pas de passage à vide), M-16 sépare ses deux moitiés (date servie :
+  tout fuseau ; année : `TZ=UTC` seulement) ; le moyen d'imposer le fuseau (worker à fils ignorant `process.env.TZ`) est renvoyé à
+  l'étape 0 du développement. Contrôlé sans finding : la remédiation P6 pour le reste, `todayInZurich` (`local-date.ts:37`), l'absence
+  de `TZ` dans `frontend/vite.config.ts`, aucun `%` ni formulaire (décisions du 2026-12-10 sans objet), reprises croisées
+  de 87-4 (signature `statut_d_acompte`, `nothing_due`, `instalments` hors `yearly`) déjà appliquées. Propagation : `TZ=`, `getFullYear`,
+  `M-16`, `rouge sous` regrepés sur la fiche entière. Statut laissé `drafted` : la passe a rendu un MEDIUM.
