@@ -14,7 +14,7 @@ d'epic `epic-85-documents-codes.md` et fiches 85-1 à 85-4a. Lignes citées : ce
 En tant qu'**assujetti qui décompte au taux de la dette fiscale nette (TDFN) ou au taux forfaitaire**,
 je veux que Kesh me **propose le code d'activité** quand je saisis une vente d'une année réglée dans ces méthodes,
 m'**avertisse** quand l'activité de la ligne n'a pas de taux net pour l'année, et me montre la **part de chaque
-activité** dans mon chiffre d'affaires imposable de l'année avec les avertissements des **10 %** et de la
+activité** dans mon chiffre d'affaires imposable de l'année avec, en TDFN, les avertissements des **10 %** et de la
 **caducité** d'un taux propre,
 afin de saisir mes ventes TVA comprise sans ligne de TVA, sans oublier un taux, et de savoir à temps quand demander
 un taux propre à l'AFC ou quand le mien devient caduc (art. 86 al. 1 et 4 OTVA).
@@ -59,6 +59,10 @@ un taux propre à l'AFC ou quand le mien devient caduc (art. 86 al. 1 et 4 OTVA)
   avertissement à la saisie), `VAT_NET_RATE_METHOD_MISMATCH` (taux net d'une autre méthode que celle de l'année) ;
   route `GET /api/v1/vat-activities/shares?year=` ; constantes `SEUIL_PART_ACTIVITE_PCT` (10) et
   `PERIODES_AVANT_CADUCITE` (3). **C-0-8** : `own_rate` dit si le taux de l'année est le taux propre de l'activité.
+- **C-0-13** (arbitrage de l'orchestrateur, après les fiches ; 86-6 Q-6-2, AC-17, D-4) : les avertissements des 10 % et
+  de la caducité (art. 86 al. 1 et 4 OTVA) sont une règle de la **TDFN** ; ils **ne valent pas pour le taux forfaitaire**
+  (art. 97-100 OTVA, non relus sur ce point). Les **parts** se calculent et s'affichent dans les deux méthodes ;
+  `VAT_NET_RATE_MISSING` et `VAT_NET_RATE_METHOD_MISMATCH` valent pour les deux.
 - **Q-0-2** : une diminution de la contre-prestation en TDFN se code avec le code d'activité de la vente, au débit, et
   réduit le chiffre de l'activité.
 
@@ -77,7 +81,7 @@ un taux propre à l'AFC ou quand le mien devient caduc (art. 86 al. 1 et 4 OTVA)
 | (b) Acquisitions et corrections 415 en rôle `base` en TDFN | jeu suisse : `APSETRM*`, `APSETRI*`, `COR`, `CORRED` valides pour les trois méthodes (`crates/kesh-core/src/accounting/vat_codes.rs:556-590`, `662-679`) ; leur ligne `base` seule passe les rangs 1 à 10 (la ligne `tax` est refusée au rang 5) ; aucun avertissement base × taux hors effective sans ligne de TVA (`vat_lines.rs:629-636`) | **rien au contrôle** ; un test e2e garde l'admission (AC-3) ; le comptage est à 86-5a (Q-3-2) |
 | (b) Avertissements d'une écriture : forme JSON, audit | `vat_lines.rs:395-431` (`CodeAvertissementTva`, `AvertissementTva`) ; `kesh-db/src/repositories/vat_lines.rs:306-332` (`avertissement_json`) ; audit `vatWarnings` à la racine (`kesh-db/src/repositories/journal_entries.rs:1133-1149`, `with_vat_warnings`) ; écran `frontend/src/lib/features/journal-entries/vat-entry-warnings.ts:20-23` | **deux variantes neuves**, partout où les deux existantes passent (AC-4 à AC-7) |
 | (d) Recodage en TDFN par l'équivalence | `kesh-db/src/repositories/vat_recoding.rs:286-307` (équivalences lues), `:773`, `:1025` (`core_vat_lines::proposer_code`) ; e2e `crates/kesh-api/tests/vat_recoding_e2e.rs:841` `proposition_par_equivalence_en_tdfn` (code TDFN « ordinaire ») ; une écriture qui porte une ligne sur un compte de TVA en TDFN est retenue (`vat_recoding.rs:186`, `NetRateVatLine`) | **rien de neuf** ; un test e2e garde le cas d'un **code d'activité** (AC-8) |
-| (c) Lecture des lignes codées suisses d'un intervalle | `kesh-db/src/repositories/vat_form.rs:59` `lignes_codees_suisses` (rôles `base`, `tax`, filtre `CH`, codes inactifs compris) ; `:171` `codes_des_lignes` | **réemployées** par la lecture des parts (AC-10) |
+| (c) Lecture des lignes codées suisses d'un intervalle | `kesh-db/src/repositories/vat_form.rs:59` `lignes_codees_suisses` (rôles `base`, `tax`, filtre `CH`, codes inactifs compris) ; `:171` `codes_des_lignes` | `lignes_codees_suisses` **réemployée** par la lecture des parts (AC-10) ; `codes_des_lignes` **non** : elle rend des `CodeDuFormulaire`, qui n'ont pas d'`activity_id` (`crates/kesh-core/src/accounting/vat_form.rs:458-466`) — les codes se lisent par `vat_codes::find_by_ids_for_company` (`vat_codes.rs:203`) |
 | (c) Période « provisoire » | `crates/kesh-core/src/accounting/vat_form.rs:319` `est_provisoire(fin, aujourd_hui)` ; jour de Zurich par `lecture.aujourd_hui()` (`crates/kesh-api/src/services/formulaire_tva.rs:250`) | **réemployés** (AC-11) |
 | (c) Année d'un paramètre | `crates/kesh-api/src/routes/vat_settings.rs:321` `annee_du_chemin` (1000 à 9999, `400 VALIDATION_ERROR` nommant `year`) | **réemployée** pour `?year=` (AC-11) |
 | (c) Constantes de droit | module `kesh_vat::droit` : **posé par 86-1** (C-0-6) ; `kesh-core` dépend déjà de `kesh-vat` (`crates/kesh-core/Cargo.toml:16`) | lues, **sans second littéral** (AC-9) |
@@ -99,7 +103,7 @@ un taux propre à l'AFC ou quand le mien devient caduc (art. 86 al. 1 et 4 OTVA)
 | `kesh-db/src/repositories/journal_entries.rs:938` (création, via `vat_lines::controler_lignes`) | oui | **oui** (AC-5) |
 | `kesh-db/src/repositories/journal_entries.rs:2916` (modification) | oui | **oui** (AC-5) |
 | `kesh-db/src/repositories/line_attributes.rs:711` (geste « attributs de ligne ») | oui | **oui** (AC-5) |
-| `crates/kesh-api/src/routes/journal_entries.rs:1626` (assistant de TVA, cœur appelé directement) | non | **oui**, par un appel explicite (AC-6) |
+| `crates/kesh-api/src/routes/journal_entries.rs:1626` (assistant de TVA, cœur appelé directement ; sa transaction est **déjà annulée** à la ligne 1575) | non | **oui**, par la lecture des taux nets faite **avant** ce `rollback` et la fonction pure après les contrôles (AC-6) |
 | `kesh-db/src/repositories/vat_recoding.rs:811`, `:1134` (recodage, `check` et application, cœur appelé directement) | non | **non** (C-3-2 : angle mort assumé, écrit au manuel) |
 
 Les documents (factures, avoirs, soldes, factures fournisseur ; 86-4) écrivent leurs écritures par la création de
@@ -147,7 +151,7 @@ chacun avec un code d'activité créé par 86-1 :
 pub struct TauxNetLu { pub method: VatMethod, pub own_rate: bool }
 
 /// Story 86-3 (AC-4) — les avertissements de taux net d'une écriture codée.
-pub fn avertissements_taux_net(
+pub fn avertissements_taux_net_des_lignes(
     lignes: &[LigneACoder],
     statut: &StatutTva,
     activite_du_code: &HashMap<i64, i64>,           // code_id → activity_id (codes d'activité seulement)
@@ -168,6 +172,12 @@ pub fn avertissements_taux_net(
 - La fonction ne lit **aucun nom de code** : seulement `activite_du_code` et la méthode (règle « générique »).
 - Si 86-1 a ajouté `activity_id` à `CodeLu`, `activite_du_code` se construit depuis `CodeLu` et le paramètre reste
   (C-3-1).
+- **Le désaccord de méthode se juge par la fonction de 86-1** : `vat_activities::avertissements_taux_net(method,
+  Some(méthode de l'année))` (86-1, AC-10 : le taux est d'une autre méthode que l'année) est appelée telle quelle, et la
+  fonction de cette story pose `VAT_NET_RATE_METHOD_MISMATCH` quand elle rend un avertissement — aucune seconde
+  comparaison de méthodes (C-3-21). **Nom** : `avertissements_taux_net_des_lignes`, distinct de celui de 86-1 (même
+  crate, même répertoire `accounting/`, autre signature : un seul nom pour deux fonctions ferait confondre leurs
+  appelants).
 
 Tests unitaires (dans `vat_lines_tests.rs`, tests d'abord) : TDFN sans taux → un `MISSING` au rang de la première base ;
 taux `flat_rate` en année TDFN → `METHOD_MISMATCH` ; taux présent, bonne méthode → rien ; méthode effective → rien
@@ -178,8 +188,11 @@ seule ligne `tax` d'un code étranger (admise en TDFN, `vat_lines.rs:552-556`) �
 **AC-5 — Dans la transaction de l'écriture (`kesh-db`).** `controler_tva_in_tx`
 (`kesh-db/src/repositories/vat_lines.rs:176`) : après `core_vat_lines::controler_lignes` **réussi**, si le statut est
 assujetti en `net_tax_rate` ou `flat_rate`, lire l'activité des codes lus (`VatCode.activity_id`, 86-1) et, s'il y a
-au moins un code d'activité, les taux nets de ces activités pour **l'année civile de la date**, par la fonction de
-dépôt de 86-1 (lecture non verrouillante, dans la transaction) ; puis ajouter `avertissements_taux_net(…)` **après**
+au moins un code d'activité, les taux nets de ces activités pour **l'année civile de la date**, par la fonction de dépôt
+`vat_lines::lire_taux_nets_in_tx(conn, company_id, annee, &activites) -> Result<HashMap<i64, TauxNetLu>, DbError>`
+(**seule** lecture des taux nets de la saisie : un appel à `vat_net_rates::list_for_company_year`, 86-1 AC-15, une
+requête, non verrouillante, dans la transaction, filtrée sur ces activités ; la méthode se lit par `VatNetRate::method()`,
+une valeur illisible est un `DbError::Invariant`) ; puis ajouter `avertissements_taux_net_des_lignes(…)` **après**
 les avertissements base × taux. **Aucune lecture neuve** hors de ce cas (une écriture d'une année en effective ne lit
 rien de plus : test qui le garde par le compte des requêtes n'est pas exigé ; la condition est écrite et une mutation
 la vise, § Mutations). Effets, sans autre geste :
@@ -191,14 +204,23 @@ la vise, § Mutations). Effets, sans autre geste :
 Tests e2e (`journal_entries_vat_e2e.rs`) : écriture TDFN, code d'activité, aucun taux net → `201` avec
 `warnings: [{ code: "VAT_NET_RATE_MISSING", line: 1, group: 1, activityId, year }]` et l'entrée d'audit
 `journal_entry.created` porte la même clé `vatWarnings` ; après `PUT /vat-activities/{id}/net-rates/{year}` (86-1),
-la même écriture modifiée → aucun avertissement ; taux posé en `flat_rate` sur une année TDFN (si 86-1 l'admet ; sinon
-le test se fait au niveau `kesh-db` par insertion directe) → `VAT_NET_RATE_METHOD_MISMATCH` avec `rateMethod`.
+la même écriture modifiée → aucun avertissement ; taux posé en `flat_rate` sur une année TDFN (86-1 l'admet et l'avertit : C-1-10) → `VAT_NET_RATE_METHOD_MISMATCH` avec `rateMethod`.
 
 **AC-6 — À l'assistant de TVA.** `POST /api/v1/journal-entries/vat-assistant`
 (`crates/kesh-api/src/routes/journal_entries.rs:1626`) : en TDFN ou au taux forfaitaire, les lignes proposées par
-l'assistant reçoivent les mêmes avertissements (`warnings`), par une **seule** fonction de dépôt partagée avec l'AC-5
-(par exemple `vat_lines::avertissements_taux_net_in_tx(tx, company_id, date, &statut, &lignes, &codes_vat)`) — jamais
-une seconde lecture des taux nets écrite à côté. Test e2e dans `journal_entries_vat_assistant_e2e.rs`.
+l'assistant reçoivent les mêmes avertissements (`warnings`), par **les deux mêmes fonctions** que l'AC-5
+(`vat_lines::lire_taux_nets_in_tx`, puis `avertissements_taux_net_des_lignes`) — jamais une seconde lecture des taux
+nets écrite à côté.
+
+⚠️ **Le handler a déjà fermé sa transaction** : `tx.rollback()` (`journal_entries.rs:1575`) précède l'appel du cœur
+(`:1626`), et `code_lu(&c)` (`:1543`, `:1555`) jette l'`activity_id` du `VatCode`. Une fonction de dépôt prenant `tx`
+à ce point est donc inécrivable. Le geste : à l'étape 2 du handler (le code et le taux légal se lisent dans la
+transaction ouverte), garder `activity_id` du code retenu à côté de `(id, CodeLu)`, et — si le statut est assujetti en
+`NetTaxRate` ou `FlatRate` et que le code porte une activité — appeler `lire_taux_nets_in_tx(&mut *tx, company_id,
+année de la date, &[activité])` **avant** le `rollback` ; après `controler_lignes`, appeler la fonction pure avec ce
+résultat. Aucune lecture ne se fait hors de ce cas (méthode effective, société non assujettie, code sans activité).
+Tests e2e dans `journal_entries_vat_assistant_e2e.rs` : TDFN sans taux → `warnings` porte `VAT_NET_RATE_MISSING` ;
+avec taux → aucun ; année en effective → aucun.
 
 **AC-7 — Forme JSON.** `avertissement_json` (`kesh-db/src/repositories/vat_lines.rs:306`) :
 
@@ -255,24 +277,26 @@ Règles (chacune testée) :
    « au-delà du seuil » ⇔ `chiffre × 100 > seuil × total` (strict, « dépasse », art. 86 al. 1) ; « sous le seuil » ⇔
    la négation (`≤`) (C-3-5). Total ≤ 0 : `part_pct = None`, aucune activité n'est au-delà ni sous le seuil pour
    cette année.
-3. **`AuDelaDuSeuil`** : année demandée en `NetTaxRate` ou `FlatRate`, activité au-delà du seuil, et son taux de
-   l'année absent **ou** `own_rate = false` (C-0-8, Q-3-4).
-4. **`TauxCaduc`** (art. 86 al. 4 ; C-3-6), avec `N = PERIODES_AVANT_CADUCITE`, seulement si le taux de l'année
-   demandée `Y` existe avec `own_rate = true` :
+3. **`AuDelaDuSeuil`** : année demandée en `NetTaxRate` **seulement** (l'art. 86 al. 1 OTVA est une règle de la TDFN :
+   C-0-13, Q-3-5 ; en `FlatRate` et en `Effective`, jamais), activité au-delà du seuil, et son taux de l'année absent
+   **ou** `own_rate = false` (C-0-8, Q-3-4).
+4. **`TauxCaduc`** (art. 86 al. 4 ; C-3-6), avec `N = PERIODES_AVANT_CADUCITE`, seulement si l'année demandée `Y` est en
+   `NetTaxRate` **et** son taux existe avec `own_rate = true` (jamais en `FlatRate`, C-0-13) :
    - **caduc depuis `Y`** (`caduc_des = Y`) si les `N` années `Y−N … Y−1` sont **toutes** « sous le seuil » pour
      l'activité ;
    - sinon **caduc au début de `Y+1`** (`caduc_des = Y+1`) si les `N` années `Y−N+1 … Y` le sont toutes.
-   - Une année **compte** dans la chaîne seulement si sa méthode est `NetTaxRate` ou `FlatRate` et son total est
-     positif ; une année hors de ces méthodes, non réglée ou sans chiffre **rompt** la chaîne (aucun avertissement).
+   - Une année **compte** dans la chaîne seulement si sa méthode est `NetTaxRate` et son total est positif ; une
+     année en `FlatRate` ou en `Effective`, non réglée ou sans chiffre **rompt** la chaîne (aucun avertissement).
      Une activité sans ligne dans une année qui compte y est à 0 %, donc sous le seuil.
 5. **Seuil et `N` lus de `kesh_vat::droit`** (`SEUIL_PART_ACTIVITE_PCT`, `PERIODES_AVANT_CADUCITE`), par une
-   conversion unique dans le module (si 86-1 tient le seuil en centièmes de pour-cent, `Decimal::new(v, 2)`) ; **aucun
+   conversion unique dans le module (`Decimal::from(SEUIL_PART_ACTIVITE_PCT)` : 86-1, AC-6, les déclare en `u32` — `10`
+   pour-cent entiers et `3` années —, sans centièmes) ; **aucun
    littéral `10` ni `3`** de ces sens dans le module ni dans ses appelants. Un test vérifie l'égalité de la
    conversion avec la constante, non avec un littéral.
 6. **Ordre** : parts par numéro d'activité croissant (l'appelant passe l'ordre ; le calcul le conserve) ;
    avertissements par activité, puis `AuDelaDuSeuil` avant `TauxCaduc`.
-7. Règle **générique** : ni nom de code, ni numéro d'activité, ni méthode écrits en dur hors des deux variantes
-   `NetTaxRate` / `FlatRate`.
+7. Règle **générique** : ni nom de code, ni numéro d'activité, ni méthode écrits en dur hors des variantes
+   `NetTaxRate` (avertissements annuels) et `NetTaxRate` / `FlatRate` (calcul des parts).
 
 Tests (tests d'abord, fichier `vat_activity_shares_tests.rs` par `#[path]`, comme `vat_lines_tests.rs`) : deux
 activités 95/5 → parts, aucun avertissement si la seconde a un taux non propre ; 89/11 avec taux non propre → au-delà
@@ -280,17 +304,25 @@ du seuil ; **exactement 10,00 %** → pas au-delà (borne) ; 10,004 % (part arro
 exacte) ; taux absent au-delà du seuil → avertissement ; année en effective → aucun avertissement ; diminution qui
 fait passer sous le seuil ; total nul ou négatif → `None`, rien ; caducité : trois années précédentes sous le seuil →
 `caduc_des = Y` ; deux précédentes et l'année demandée → `Y+1` ; une année effective au milieu → rien ; une année
-au-dessus au milieu → rien ; taux non propre → jamais `TauxCaduc` ; activité inactive avec chiffre → listée.
+au-dessus au milieu → rien ; taux non propre → jamais `TauxCaduc` ; activité inactive avec chiffre → listée ;
+**année `FlatRate`** : une activité à 30 % sans taux propre → parts rendues, **aucun** avertissement, et la même en
+`NetTaxRate` → `AuDelaDuSeuil` (sonde positive) ; une année `FlatRate` au milieu de la chaîne de caducité → rien
+(rompt).
 
 **AC-10 — Lecture (`kesh-db`).** Une fonction de dépôt neuve, dans le dépôt des activités de 86-1 (ou, s'il n'y en a
-pas, `crates/kesh-db/src/repositories/vat_activity_shares.rs`) : `lire_parts(conn, company_id, annee, aujourd_hui)`
-qui lit **sur une seule connexion d'instantané** (comme `formulaire_tva`, `services/formulaire_tva.rs:15-23`) :
+pas, `crates/kesh-db/src/repositories/vat_activity_shares.rs`) : `lire_parts(conn, company_id, annee)` (le jour de
+Zurich n'y entre pas : `provisional` se pose au service, AC-11) qui lit **sur une seule connexion d'instantané**
+(`kesh_db::snapshot::ReadSnapshot`, comme `formulaire_tva`, `services/formulaire_tva.rs:15-23`) :
 
-- les réglages des années `Y−N … Y` (`vat_settings::load_for_company` ou l'accès par année existant) ;
-- les lignes par **`vat_form::lignes_codees_suisses`** du 1.1.`Y−N` au 31.12.`Y` (filtre `CH` déjà dans la requête)
-  et leurs codes par **`vat_form::codes_des_lignes`** ; ne retenir que les lignes de rôle `base` dont le code porte une
-  `activity_id` — **aucune requête neuve sur `journal_entry_lines`** ;
-- les taux nets de l'année `Y` de la société et les activités de la société (dépôt de 86-1) ;
+- les réglages des années `Y−N … Y` (`vat_settings::load_for_company_on`, `vat_settings.rs:67`) ;
+- les lignes par **`vat_form::lignes_codees_suisses`** du 1.1.`Y−N` au 31.12.`Y` (filtre `CH` déjà dans la requête),
+  puis leurs codes par **`vat_codes::find_by_ids_for_company`** (`vat_codes.rs:203` ; `VatCode.activity_id`, 86-1
+  AC-13) — **non** par `vat_form::codes_des_lignes`, qui rend des `CodeDuFormulaire` sans `activity_id` ; ne retenir
+  que les lignes de rôle `base` dont le code porte une `activity_id` — **aucune requête neuve sur
+  `journal_entry_lines`** ;
+- les taux nets de l'année `Y` (`vat_net_rates::list_for_company_year`, 86-1 AC-15) et les activités de la société
+  (`vat_activities::list_by_company`, que 86-1 AC-14 déclare `(pool, …)` : elle doit prendre un `Executor` pour lire
+  sur l'instantané ; à défaut elle est rendue générique ici, ses appelants inchangés — T0) ;
 
 puis appelle `calculer_parts`. Test d'intégration `kesh-db` (`crates/kesh-db/tests/vat_activity_shares_repository.rs`)
 sur une base éphémère : lignes de deux sociétés (l'autre société n'entre pas), une ligne d'un code non d'activité
@@ -302,6 +334,14 @@ sur une base éphémère : lignes de deux sociétés (l'autre société n'entre 
 - **Tout rôle authentifié, clés d'API comprises, lecture seule**, montée avec les lectures de TVA
   (`crates/kesh-api/src/lib.rs:1455-1500`) ; **aucun outil MCP** (la liste des routes exposées au serveur MCP ne
   change pas ; vérifié à l'étape 0) ; société de l'appelant seulement (`current_user.company_id`).
+- **Par le motif des services** (`crates/kesh-api/src/services/mod.rs`, R1 à R8 : la route lit les lignes des livres) :
+  service neuf `crates/kesh-api/src/services/parts_activites.rs` — `acces.exiger(EXIGENCE_PARTS_ACTIVITES)?` en
+  **première** instruction (constante nommée à côté du service, `Exigence { role_api: Role::Consultation, portee_mcp:
+  None }` : le rôle de la route, et « jamais servi au MCP », ce que dit « aucun outil MCP »), lecture par la `Lecture`
+  sur un `ReadSnapshot`, jour de Zurich par `lecture.aujourd_hui()`, aucune écriture (R4) ; le handler de `routes/`
+  ne garde que `annee_du_chemin` et la présentation. R7 : un test de refus (canal MCP, avant toute lecture) et un contrôle
+  positif exécuté sur une `Lecture` en lecture seule ; `tests/services_motif.rs` relu à T0 (la route ne trace pas :
+  hors table des traces) (C-3-17).
 - `year` **requis** : absent, vide ou hors 1000 à 9999 → `400 VALIDATION_ERROR` nommant `year`, par
   `annee_du_chemin` (`vat_settings.rs:321`) ; aucun autre paramètre lu.
 - **Coexistence avec `/api/v1/vat-activities/{id}`** (86-1) : le segment statique `shares` ne doit jamais être lu
@@ -329,51 +369,71 @@ sur une base éphémère : lignes de deux sociétés (l'autre société n'entre 
 ```
 
   Montants et parts en chaînes à deux décimales (`format_two_decimals`), `sharePct: null` quand le total n'est pas
-  positif, `netRate: null` sans taux de l'année. En effective, `activities` ne liste que les activités demandées par la
-  règle 9 de l'AC-9 (sans chiffre, un code d'activité y étant refusé) et `warnings` est vide.
+  positif, `netRate: null` sans taux de l'année. En effective, `activities` ne liste que les activités demandées par le
+  paramètre `activites` de l'AC-9 (sans chiffre, un code d'activité y étant refusé) et `warnings` est vide. **En
+  `flat_rate`**, `activities` porte les parts et les taux et `warnings` est vide (C-0-13 ; 86-6, AC-17).
 - **Aucune écriture, aucune entrée d'audit** (lecture ; C-3-12).
 - Tests e2e (`crates/kesh-api/tests/vat_activity_shares_e2e.rs`) : forme exacte ; `year` manquant, `abc`, `999`,
   `10000` → `400` nommant `year` ; société B ne voit rien de A ; rôle Consultation → `200` ; clé d'API → `200` ;
-  sans authentification → `401` ; année en effective → `200`, `warnings: []` ; parts 89/11 avec taux non propre →
+  sans authentification → `401` ; année en effective → `200`, `warnings: []` ; année en `flat_rate`, activité à 30 % sans taux propre → `200`, parts,
+  `warnings: []` (et la même en `net_tax_rate` → avertissement : sonde positive) ; parts 89/11 avec taux non propre →
   avertissement ; caducité depuis l'année demandée.
 
-**AC-12 — Panneau à l'écran des activités.** Sur l'écran *Paramètres → TVA → Activités* de 86-2, à l'emplacement que
-86-2 réserve (§ Dépendances), un panneau **« Parts du chiffre d'affaires »** :
+**AC-12 — Parts à l'écran des activités.** Sur l'écran *Paramètres → TVA → Activités* de 86-2 (page réservée à
+l'Administrateur, `frontend/src/routes/(app)/settings/vat/+page.ts`), **dans les emplacements que 86-2 a réservés**
+(86-2, C-2-13 et D-2 : prop ou `{#snippet}` facultatif `parts` de `VatActivitiesSection`, cellule
+`data-testid="vat-activities-share-<id>"` par ligne, zone `data-testid="vat-activities-shares-slot"` au-dessus du
+tableau) — **aucun second tableau, aucune mise en page déplacée** ; la forme exacte de la prop se relit à T0 :
 
-- sélecteur d'année (années réglées de la société, par défaut l'année du jour de Zurich si réglée, sinon la plus
-  récente) ; badge « provisoire » quand `provisional` ;
-- tableau : numéro, libellé (marque « (inactive) »), chiffre d'affaires TVA comprise (format suisse), part (`—` si
-  `null`), taux net de l'année et « propre » / « autre activité » / « aucun taux » ;
-- les avertissements au-dessus du tableau, **un par ligne**, texte qui nomme l'activité (numéro et libellé) et la règle
-  (« dépasse 10 % sans taux propre : un taux propre est exigé (art. 86 al. 1 OTVA) » ; « sous le seuil trois périodes
-  de suite : taux propre caduc au début de 2027 (art. 86 al. 4 OTVA) » ; « … caduc depuis le début de 2026 »), le seuil
-  et le nombre de périodes **lus de la réponse** (`thresholdPct`, `periodsBeforeLapse`), jamais écrits en dur ;
+- composant `frontend/src/lib/features/vat-activities/VatActivitySharesPanel.svelte` (répertoire de 86-2) : il porte
+  le **sélecteur d'année** (années réglées de la société, reçues de 86-2 par `years` ; par défaut l'année de
+  `todayLocal()` — `$lib/shared/utils/local-date`, comme `VatSettingsScreen.svelte:93` — si elle est réglée, sinon la
+  plus récente), le badge « provisoire » quand `provisional`, le chargement de `GET …/shares` et ses états, et remplit
+  la **zone** ;
+- **cellule de chaque ligne** de 86-2 : chiffre d'affaires TVA comprise (format suisse), part (`—` si `null`), taux net
+  de l'année et « propre » / « autre activité » / « aucun taux » ; une activité de la réponse que la liste n'affiche pas
+  (inactive, case « afficher les inactives » décochée) n'a pas de cellule — ses avertissements restent dans la zone ;
+- dans la zone, les avertissements, **un par ligne**, texte qui nomme l'activité (numéro et libellé, lus de la liste de
+  86-2 par `activityId`) et la règle (« dépasse 10 % sans taux propre : un taux propre est exigé (art. 86 al. 1
+  OTVA) » ; « sous le seuil trois périodes de suite : taux propre caduc au début de 2027 (art. 86 al. 4 OTVA) » ;
+  « … caduc depuis le début de 2026 »), le seuil et le nombre de périodes **lus de la réponse** (`thresholdPct`,
+  `periodsBeforeLapse`), jamais écrits en dur ;
 - année en effective ou non réglée : une phrase « Les parts ne se calculent qu'en TDFN ou au taux forfaitaire. »,
-  pas de tableau vide ;
+  aucune cellule remplie ; année **au taux forfaitaire** : les parts s'affichent, avec la phrase « Les avertissements
+  des 10 % et de la caducité (art. 86 OTVA) ne valent que pour la TDFN. » (C-0-13) ;
 - erreur de chargement : message et bouton *Réessayer* (patron des écrans de TVA).
 
-Composant neuf `frontend/src/lib/features/vat-activities/VatActivitySharesPanel.svelte` (répertoire de 86-2), client
-`getVatActivityShares(year)` dans `vat-activities.api.ts`, types dans `vat-activities.types.ts`, textes des
-avertissements par une **table littérale code → [suffixe, repli]** sur le patron de `vat-entry-warnings.ts:11-23`
-(garde de cardinalité de `i18n-keys.test.ts`).
+Client `getVatActivityShares(year)` dans `vat-activities.api.ts` et types dans `vat-activities.types.ts` (fichiers de
+86-2, aucun second client). Textes des avertissements annuels : **les deux entrées neuves**
+(`VAT_ACTIVITY_SHARE_ABOVE_THRESHOLD`, `VAT_NET_RATE_LAPSED`) s'ajoutent à la table `VAT_ACTIVITIES_WARNING_LABELS` de
+86-2 (`vat-activities-labels.ts`, forme G28 : une entrée par ligne, clé littérale, aucun commentaire dans le bloc) —
+**pas une seconde table** ; `VAT_NET_RATE_MISSING` et `VAT_NET_RATE_METHOD_MISMATCH`, avertissements de **saisie**,
+vont à `VAT_ENTRY_WARNING_LABELS` (AC-13).
 
 **AC-13 — Avertissements de saisie à l'écran.** `VAT_ENTRY_WARNING_LABELS` (`vat-entry-warnings.ts:20`) reçoit deux
-entrées (`net-rate-missing`, `net-rate-method-mismatch`) ; le texte nomme la ligne du formulaire et l'activité (par
-`activityId` résolu dans la liste des activités chargée par 86-2 ; à défaut « activité #<id> ») et l'année :
-« Ligne 1 : l'activité 12345 n'a pas de taux net pour 2026 » ; « Ligne 1 : le taux net de l'activité 12345 pour 2026
-est un taux forfaitaire, l'année est en TDFN ». Type `VatEntryWarning` (`journal-entries.types.ts`) élargi des champs
-facultatifs `activityId`, `year`, `rateMethod`. Tests Vitest dans `vat-entry-warnings.test.ts`.
+entrées (`net-rate-missing`, `net-rate-method-mismatch`) ; le texte nomme la ligne du formulaire et l'année, **non**
+l'activité (C-3-16 : ni le formulaire d'écriture ni l'assistant ne chargent la liste des activités, réservée à l'écran
+de l'Administrateur ; la ligne désigne son code, qui montre son activité au sélecteur, 86-2 AC-11) :
+« Ligne 1 : l'activité de ce code n'a pas de taux net pour 2026 (à saisir sous Paramètres → TVA → Activités) » ;
+« Ligne 1 : le taux net 2026 de l'activité de ce code est de la méthode Taux forfaitaire, qui n'est pas celle de
+l'année » (`rateMethod` par `vatMethodLabel`, `$lib/shared/utils/vat-method-label.ts:31`). Type `VatEntryWarning`
+(`journal-entries.types.ts:67`) élargi des champs facultatifs `activityId`, `year`, `rateMethod`. **Un seul site de
+texte** : `vatWarningText`, par lequel passent les trois affichages — les notifications de `JournalEntryForm.svelte:1175`
+et de `routes/(app)/journal-entries/[id]/+page.svelte:508`, la liste de l'assistant (`vat-assistant.ts:423`,
+`VatAssistant.svelte:708`). Tests Vitest dans `vat-entry-warnings.test.ts`.
 
-**AC-14 — Les parts ne s'affichent pas au formulaire d'écriture** (C-3-8) : seul l'avertissement de ligne de l'AC-13 y
-paraît. Un lien « Voir les parts des activités » sous l'avertissement `VAT_NET_RATE_MISSING` mène à l'écran des
-activités (navigation seulement).
+**AC-14 — Les parts ne s'affichent pas au formulaire d'écriture, et l'avertissement n'y porte pas de lien** (C-3-8,
+C-3-16) : seul l'avertissement de ligne de l'AC-13 y paraît, comme les deux existants — une notification
+(`toast.warning(texte)`) ou une ligne de texte, qui ne portent pas de lien — ; l'écran des activités est réservé à
+l'Administrateur, un lien serait mort pour tout autre rôle. C'est le **texte** qui dit où saisir le taux. Test Vitest :
+le texte de `net-rate-missing` nomme « Paramètres → TVA → Activités ».
 
 ### D. Textes, documentation, captures
 
 **AC-15 — i18n, quatre locales** (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`), **un bloc
 « Story 86-3 »** dans chaque catalogue : deux clés `journal-entries-vat-warning-…`, les clés du panneau (titre,
-colonnes, états, avertissements, phrase hors TDFN, lien), la clé du lien de l'AC-14. `sitesTotal` de
-`frontend/src/lib/i18n-keys.test.ts` (ou son emplacement actuel) **recompté** depuis la source après l'ajout, jamais
+cellules, états, avertissements annuels, phrases hors TDFN et taux forfaitaire), sans clé de lien (AC-14). `sitesTotal` de
+`frontend/src/lib/shared/i18n-keys.test.ts` **recompté** depuis la source après l'ajout, jamais
 incrémenté de confiance. Aucun nom de personne, d'entreprise ni de logiciel tiers dans les textes.
 
 **AC-16 — Manuel FR** (`.tex` seulement, **aucun PDF** — § *Travailler à plusieurs développeurs*) :
@@ -385,10 +445,13 @@ incrémenté de confiance. Aucun nom de personne, d'entreprise ni de logiciel ti
   base, sans ligne de TVA ;
 - § « Recoder la TVA » (`sec:recodage-tva`, l. 494) : en TDFN, le code proposé est l'équivalent ; le recodage
   n'avertit pas d'un taux net manquant (C-3-2) ;
-- la section des activités écrite par 86-2 : le panneau des parts, la règle des 10 % et de la caducité, le caractère
-  **à confirmer** des deux constantes (art. 86 OTVA, état 2025), « Kesh avertit, il ne bloque pas », la chaîne
-  rompue par une année en effective, la mention « provisoire » ;
-- deux captures (AC-18) par `\keshscreenshot`.
+- la section des activités écrite par 86-2 (`docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`,
+  § « Paramètres TVA ») : les parts affichées dans les deux méthodes, la règle des 10 % et de la caducité **pour la TDFN
+  seulement**, le caractère **à confirmer** des deux constantes (art. 86 OTVA, état 2025), « Kesh avertit, il ne bloque
+  pas », la chaîne rompue par une année en effective ou au taux forfaitaire, la mention « provisoire », les parts
+  calculées sur la date des écritures quelle que soit la façon de décompter (contre-prestations reçues : Epic 87,
+  C-3-18), l'écran réservé à l'Administrateur alors que la route se lit à tout rôle ;
+- **aucune figure neuve** (86-2, C-2-11 : les captures vont aux journaux de la story ; une figure peut s'ajouter à 86-9).
 
 Le prompt de chaque passe de revue de code nomme le manuel et exige la vérification contre le code (§ *Le prompt d'une
 passe doit NOMMER le manuel*).
@@ -398,8 +461,8 @@ TDFN comme `journal-entry-vat-codes.spec.ts:389`, activité, code d'activité et
 86-1, défaut du compte de produit) :
 
 1. formulaire d'écriture, date de l'année : le champ de code affiche l'équivalent (AC-2) ; enregistrement sans taux net
-   → l'avertissement `VAT_NET_RATE_MISSING` s'affiche, l'écriture est enregistrée ; le lien mène à l'écran des
-   activités ;
+   → l'avertissement `VAT_NET_RATE_MISSING` s'affiche (texte nommant *Paramètres → TVA → Activités*), l'écriture est
+   enregistrée ;
 2. taux net posé (non propre), deux activités 89/11 posées par l'API → le panneau affiche les parts et
    l'avertissement des 10 % ;
 3. année en effective sélectionnée → la phrase « ne se calculent qu'en TDFN… ».
@@ -407,11 +470,11 @@ TDFN comme `journal-entry-vat-codes.spec.ts:389`, activité, code d'activité et
 **AC-18 — Captures** (thème clair, base de démonstration, sous `kesh-gate-logs/`, jointes au Dev Agent Record et au
 prompt de revue) : le champ de code « équivalent pour la méthode » avec un code d'activité ; l'avertissement de taux
 manquant après enregistrement ; le panneau des parts avec un avertissement des 10 % ; le panneau avec un avertissement
-de caducité ; le panneau d'une année en effective ; le panneau « provisoire ».
+de caducité ; le panneau d'une année en effective ; le panneau « provisoire » ; le panneau d'une année au taux forfaitaire (parts, sans avertissement des 10 %).
 
 **AC-19 — `docs/api-external.md`** : la route neuve (section « Les activités et les taux nets » de 86-1, ou section
 neuve), forme, rôles, refus, « ajout » au contrat ; les deux avertissements de saisie au § « Lignes codées TVA »
-(l. 546-547) et au tableau des avertissements (l. 3227-3228) ; la phrase du § « Recoder » sur le code d'activité
+(l. 546-547 ; la phrase « Deux codes (tableau au § 10) » devient « Quatre codes ») et au tableau des avertissements (l. 3227-3228) ; la phrase du § « Recoder » sur le code d'activité
 proposé. Mention « *depuis la release de l'Epic 86* ».
 
 ## Tâches
@@ -421,11 +484,12 @@ proposé. Mention « *depuis la release de l'Epic 86* ».
   écarts au Change Log, ligne lue citée.
 - [ ] **T1 — Tests de garde de l'existant** (AC-1, AC-2, AC-3, AC-8) : écrire les tests ; ils passent sans code neuf
   (sinon : défaut à corriger, écrit au Change Log).
-- [ ] **T2 — Règle pure de saisie** (AC-4) : tests d'abord, puis `avertissements_taux_net`, variantes et champs.
-- [ ] **T3 — Dépôt** (AC-5, AC-6, AC-7) : lecture des taux nets dans `controler_tva_in_tx`, fonction partagée avec
-  l'assistant, forme JSON ; tests e2e.
+- [ ] **T2 — Règle pure de saisie** (AC-4) : tests d'abord, puis `avertissements_taux_net_des_lignes`, variantes et champs.
+- [ ] **T3 — Dépôt** (AC-5, AC-6, AC-7) : `lire_taux_nets_in_tx` appelée par `controler_tva_in_tx` **et** par l'assistant
+  (avant son `rollback`, AC-6), fonction pure après les contrôles, forme JSON ; tests e2e.
 - [ ] **T4 — Calcul des parts** (AC-9) : tests d'abord, module `vat_activity_shares.rs`.
-- [ ] **T5 — Lecture des parts et route** (AC-10, AC-11) ; tests d'intégration et e2e.
+- [ ] **T5 — Lecture des parts, service et route** (AC-10, AC-11) : `lire_parts`, `services/parts_activites.rs` (motif des
+  services, R1 à R8), handler ; tests d'intégration, de service (refus MCP, `Lecture`) et e2e.
 - [ ] **T6 — Écran** (AC-12, AC-13, AC-14) ; Vitest.
 - [ ] **T7 — Textes et documentation** (AC-15, AC-16, AC-19) ; `sitesTotal` recompté.
 - [ ] **T8 — E2E et captures** (AC-17, AC-18).
@@ -446,10 +510,18 @@ proposé. Mention « *depuis la release de l'Epic 86* ».
 1. statut de la date (inchangé) ; 2. codes lus (inchangé ; garder les `VatCode` pour leur `activity_id`) ; 3. taux
 légaux (inchangé) ; 4. `core::controler_lignes` → refus ou avertissements (inchangé) ; 5. **neuf** : si
 `Assujetti` en `NetTaxRate`/`FlatRate` et au moins un code d'activité, lire les taux nets `(activités, année de la
-date)` et ajouter `avertissements_taux_net`. Un refus au point 4 ne lit jamais les taux nets.
+date)` et ajouter `avertissements_taux_net_des_lignes`. Un refus au point 4 ne lit jamais les taux nets.
 
 ### Pièges
 
+- **L'assistant ferme sa transaction avant les contrôles** (`journal_entries.rs:1575`, avant `:1626`) : la lecture des
+  taux nets s'y fait avant le `rollback` (AC-6).
+- **`codes_des_lignes` n'a pas d'`activity_id`** (`CodeDuFormulaire`) : lire les codes par `find_by_ids_for_company`
+  (AC-10).
+- **Un seul nom par fonction** : `avertissements_taux_net` est déjà celui de 86-1 (AC-10) ; ici
+  `avertissements_taux_net_des_lignes`.
+- **Les avertissements de saisie sont des notifications** (`toast.warning(texte)`) : pas de lien, le texte dit l'écran
+  (AC-14).
 - **Ne pas ajouter de champ à `CodeLu`** sans nécessité : 32 constructions (`grep -rn "CodeLu {" crates` : dix
   fichiers, dont `vat_defaults.rs`, `vat_form_generateur.rs`, `contrepartie_tva_tests.rs`) changeraient (C-3-1).
 - `AvertissementTva` gagne trois champs : chaque construction existante (`vat_lines.rs`, `vat_concordance.rs`
@@ -473,7 +545,8 @@ date)` et ajouter `avertissements_taux_net`. Un refus au point 4 ne lit jamais l
 | unitaire `kesh-db` | `repositories/vat_lines.rs` (forme JSON) | 7 |
 | intégration `kesh-db` | `crates/kesh-db/tests/vat_activity_shares_repository.rs` (neuf) | 10 |
 | e2e `kesh-api` | `journal_entries_vat_e2e.rs`, `journal_entries_vat_assistant_e2e.rs`, `vat_recoding_e2e.rs`, `vat_activity_shares_e2e.rs` (neuf) | 1, 3, 5, 6, 8, 11 |
-| Vitest | `vat-code-select.test.ts`, `vat-entry-warnings.test.ts`, `VatActivitySharesPanel.test.ts` (neuf), `vat-activities.api.test.ts` | 2, 12, 13, 14 |
+| service `kesh-api` | refus du canal MCP avant toute lecture, contrôle positif sur une `Lecture` (R7 ; fichier de tests du service, ou `services_motif.rs` si la garde l'impose, T0) | 11 |
+| Vitest | `vat-code-select.test.ts`, `vat-entry-warnings.test.ts`, `VatActivitySharesPanel.test.ts` (neuf), `vat-activities.api.test.ts`, `vat-activities-labels` (table de 86-2 complétée) | 2, 12, 13, 14 |
 | Playwright | `frontend/tests/e2e/vat-tdfn-saisie.spec.ts` (neuf) | 17 |
 
 Chaque test neuf de règle **rougit sans le code** (écrit avant ; le Change Log nomme le rouge constaté).
@@ -485,12 +558,14 @@ Chaque test neuf de règle **rougit sans le code** (écrit avant ; le Change Log
 3. Retrait de la condition `own_rate = false` de `AuDelaDuSeuil` (taux propre au-delà du seuil → avertirait).
 4. Une année en effective **ne rompt plus** la chaîne de caducité.
 5. Le débit n'est plus soustrait (diminution, Q-0-2).
-6. `avertissements_taux_net` ne teste plus la méthode (avertirait en effective) — et, au dépôt, les taux nets lus
+6. `avertissements_taux_net_des_lignes` ne teste plus la méthode (avertirait en effective) — et, au dépôt, les taux nets lus
    hors TDFN (le test « effective → aucun avertissement » doit rougir au niveau e2e aussi).
 7. Rang de l'avertissement pris sur la première ligne du groupe au lieu de la première ligne `base`.
 8. Seuil écrit en littéral `10` dans `vat_activity_shares.rs` au lieu de la constante : la garde (test d'égalité avec
    `kesh_vat::droit`) ne rougit pas d'elle-même — d'où un `grep` de contrôle au Change Log
    (`grep -nE "\b(10|3)\b" crates/kesh-core/src/accounting/vat_activity_shares.rs`, occurrences triées à la main).
+9. Le filtre de méthode des avertissements annuels retiré (`FlatRate` avertit des 10 % comme `NetTaxRate`) : le test
+   « année `FlatRate`, 30 % sans taux propre » et l'e2e de l'AC-11 rougissent (C-0-13).
 
 ### Inventaire des sites non résolus (classe : « où une ligne d'activité est jugée sans lire son taux net »)
 
@@ -500,21 +575,22 @@ Chaque test neuf de règle **rougit sans le code** (écrit avant ; le Change Log
 | geste « attributs de ligne » (`line_attributes.rs:711`) | oui (AC-5) | résolu |
 | assistant de TVA (`routes/journal_entries.rs:1626`) | oui (AC-6) | résolu |
 | recodage, `check` et application (`vat_recoding.rs:811`, `:1134`) | non | **angle mort assumé** (C-3-2), écrit au manuel |
-| contrepartie de rapprochement (`routes/contrepartie_tva.rs`, Story 82-5a) | à vérifier à T0 : passe-t-elle par la création d'écriture ? | si oui résolu ; sinon angle mort écrit au Change Log |
+| contrepartie de rapprochement (`routes/contrepartie_tva.rs`, Story 82-5a) | n'écrit pas : proposition et plan seulement (`proposer_code_du_defaut`, `:281`, `:350`) ; l'écriture est créée par `routes/reconciliation.rs` via `journal_entries::create` | résolu (relu à T0) |
 | imports de prestataires (Epics 38 à 40, `provider-vat-review`) | à vérifier à T0 (même question) | idem |
 | documents (86-4) | par la création d'écriture | résolu sans geste |
 | contre-passation | non (C-4-10 : recopie sans contrôle) | voulu, inchangé |
 
 ### Modules et taille (règle de splitting)
 
-`kesh-core` (deux modules), `kesh-db` (deux dépôts), `kesh-api` (une route, un appel à l'assistant), `frontend`
-(un composant, deux fichiers de textes), `kesh-i18n` (catalogues), documentation.
+`kesh-core` (deux modules), `kesh-db` (deux dépôts), `kesh-api` (un service, une route, un appel à l'assistant),
+`frontend` (un composant, deux tables de textes), `kesh-i18n` (catalogues), documentation — six modules au sens de la
+règle.
 
 ### Dérogation à la règle de splitting
 
 La story touche plus de cinq modules au sens de la règle. Elle est **déjà découpée au kickoff** (C-0-5 : « 86-3,
 86-6 et 86-8, petites, portent serveur et écran ») et chaque couche est mince : une fonction pure et un module pur,
-deux lectures qui **réemploient** l'existant (`lignes_codees_suisses`, `codes_des_lignes`), une route de lecture, un
+deux lectures qui **réemploient** l'existant (`lignes_codees_suisses`, `find_by_ids_for_company`), une route de lecture, un
 panneau. Les tests de garde (AC-1, AC-2, AC-3, AC-8) n'écrivent pas de production. Découpage possible si la validation
 le juge nécessaire, **non appliqué** : 86-3a (AC-1 à AC-11, serveur) et 86-3b (AC-12 à AC-19, écran). Risque accepté :
 une passe de revue couvre serveur et écran ; la revue se mène par couche.
@@ -539,37 +615,48 @@ une passe de revue couvre serveur et écran ; la revue se mène par couche.
 
 ## Dépendances (à recontrôler à la validation et à l'étape 0)
 
-**86-1 — Activités et taux nets, côté serveur** (fiche non écrite à cette date) — cette story attend :
+**86-1 — Activités et taux nets, côté serveur** (fiche écrite ; recontrôlée à la validation P1 contre ses AC-6, AC-8 à AC-15 et C-1-10, et à recontrôler au code à l'étape 0) — cette story attend :
 
 1. `VatCode.activity_id: Option<i64>` lu par `vat_codes::find_by_id_for_company` et `find_by_ids_for_company`
    (sinon, la story l'ajoute à l'entité et aux deux `SELECT`, et le dit au Change Log).
-2. Une fonction de dépôt qui lit, **dans une transaction ou sur une connexion**, les taux nets d'une société pour une
-   année et un ensemble d'activités (`activity_id`, `method`, `rate`, `own_rate`), non verrouillante ; et la liste des
-   activités de la société (`id`, `activity_number`, `label`, `active`).
-3. `kesh_vat::droit::SEUIL_PART_ACTIVITE_PCT` et `PERIODES_AVANT_CADUCITE`, avec leur unité documentée.
+2. `vat_net_rates::list_for_company_year(executor, company_id, year)` et `find_for_activity_year` (86-1, AC-15,
+   génériques en `Executor`, non verrouillantes ; colonnes `activity_id`, `method`, `rate`, `own_rate`) ; et
+   `vat_activities::list_by_company` (`id`, `activity_number`, `label`, `active`) **rendue générique en `Executor`** :
+   86-1 AC-14 la déclare `(pool, …)`, ce qui ne se lit pas sur un instantané — écart à reprendre par 86-1, à défaut
+   changé par cette story (appels existants inchangés).
+3. `kesh_vat::droit::SEUIL_PART_ACTIVITE_PCT` (`u32`, `10`, pour-cent entiers) et `PERIODES_AVANT_CADUCITE` (`u32`,
+   `3`, années) — 86-1, AC-6 — et leur entrée au registre `CONSTANTES_A_CONFIRMER`.
 4. Les routes `POST /api/v1/vat-activities`, `PUT /api/v1/vat-activities/{id}/net-rates/{year}`, la création d'un code
    d'activité (`activityId` sur `vat-codes`) et de son équivalence (`equivalences` existant) — pour les tests et l'E2E.
 5. `GET /api/v1/vat-activities/{id}` monté de sorte que `/api/v1/vat-activities/shares` reste atteignable (même
    routeur de lecture, segment statique prioritaire).
 6. La règle `valider_code` : un code d'activité n'est valide que pour `net_tax_rate` / `flat_rate` (fondement de
-   l'AC-3.3) ; si 86-1 admet `VAT_NET_RATE_METHOD_MISMATCH` à l'enregistrement d'un taux (refus ou avertissement), le
-   test de l'AC-5 qui pose un taux d'une autre méthode s'adapte (insertion directe au niveau `kesh-db`).
+   l'AC-3.3) ; 86-1 admet un taux d'une autre méthode que l'année et l'**avertit** (C-1-10, AC-10), ce que l'AC-5
+   exerce.
+7. `vat_activities::avertissements_taux_net(method, methode_de_l_annee)` (86-1, AC-10), appelée par
+   `avertissements_taux_net_des_lignes` (AC-4) : le prédicat « le taux est d'une autre méthode que l'année » n'est écrit
+   qu'une fois.
 
 **86-2 — Activités et taux nets, l'écran** — cette story attend : l'écran *Paramètres → TVA → Activités*, son
-répertoire `frontend/src/lib/features/vat-activities/` (client, types), un **emplacement réservé** au panneau des parts
-(sous la liste, ou onglet « Parts »), la liste des activités chargée (pour nommer l'activité d'un avertissement de
-saisie, AC-13) et sa spec E2E. Si 86-2 n'a pas réservé d'emplacement, le panneau se place sous la liste des
-activités.
+répertoire `frontend/src/lib/features/vat-activities/` (client, types), les **emplacements réservés** aux parts
+(86-2, C-2-13 et D-2 : prop ou `{#snippet}` `parts`, cellule `vat-activities-share-<id>`, zone
+`vat-activities-shares-slot`), la table `VAT_ACTIVITIES_WARNING_LABELS` (forme G28) que cette story complète, son client
+et ses types, la liste des activités chargée (pour nommer l'activité d'un avertissement **annuel**, AC-12) et sa spec E2E.
+86-2 demande en D-2 d'y ajouter aussi `VAT_NET_RATE_MISSING` : ici cet avertissement, de saisie, va à
+`VAT_ENTRY_WARNING_LABELS` (AC-13) — écart à reprendre par 86-2.
 
-**86-4 — Documents en TDFN** — n'attend rien de 86-3 hors l'effet décrit (avertissements de saisie reçus par
-l'écriture d'un document) ; 86-4 dit si ses réponses de validation les exposent.
+**86-4 — Documents en TDFN** — attend de 86-3 (86-4, AC-11 et Dépendances) « la fonction qui rend `VAT_NET_RATE_MISSING`
+pour une ligne (activité, année) » : ce sont `vat_lines::lire_taux_nets_in_tx` puis `avertissements_taux_net_des_lignes`
+(publiques), et les `details` du refus sont ceux de l'AC-7 (`activityId`, `year`) ; l'écriture d'un document reçoit de
+plus les avertissements de saisie dans son audit sans geste de cette story. 86-4 nomme les deux fonctions à son étape 0.
 
-**86-5a — Formulaire TDFN, serveur** — peut réemployer `avertissements_taux_net` / la lecture des taux nets de l'AC-5
+**86-5a — Formulaire TDFN, serveur** — peut réemployer `avertissements_taux_net_des_lignes` / la lecture des taux nets de l'AC-5
 et le calcul des parts (pour ses avertissements au formulaire) ; 86-3 n'attend rien de 86-5a.
 
-**86-5b, 86-6, 86-7, 86-8** — aucune attente. 86-6 (taux forfaitaires) : la story traite déjà `FlatRate` comme
-`NetTaxRate` partout ; si 86-6 change la règle des parts au taux forfaitaire (le droit des 10 % vise la TDFN — Q-3-5),
-il modifie `calculer_parts`.
+**86-5b, 86-7, 86-8** — aucune attente. **86-6 (taux forfaitaires)** — la story traite `FlatRate` comme `NetTaxRate`
+pour la proposition du code (méthode de l'année, D-4 de 86-6), les avertissements de saisie et le calcul des parts, **mais
+non** pour les avertissements des 10 % et de la caducité (C-0-13, Q-6-2, AC-17 de 86-6) ; 86-6 n'a donc rien à
+modifier dans `calculer_parts`.
 
 **Epic 85** — touche `vat_lines.rs` (article dans `proposer_code`) : 86-3 n'y modifie pas `proposer_code` ; ses
 ajouts (fonction neuve, variantes) se placent après `controler_lignes` pour limiter les conflits. Rien d'autre attendu.
@@ -579,7 +666,7 @@ ajouts (fonction neuve, variantes) se placent après `controler_lignes` pour lim
 ## Choix autonomes et questions produit
 
 - **C-3-1** — Les avertissements de taux net se calculent par une **fonction pure séparée**
-  (`avertissements_taux_net`), qui reçoit `code → activité` et `activité → taux net`, plutôt que par un champ
+  (`avertissements_taux_net_des_lignes`), qui reçoit `code → activité` et `activité → taux net`, plutôt que par un champ
   `activity_id` ajouté à `CodeLu` et un passage dans `controler_lignes`. Motif : 32 constructions de `CodeLu` dans
   dix fichiers ; `controler_lignes` reste inchangé pour l'Epic 85. Alternative : champ sur `CodeLu`. Réversible.
 - **C-3-2** — Les avertissements de saisie passent par `controler_tva_in_tx` (création, modification, geste
@@ -594,14 +681,14 @@ ajouts (fonction neuve, variantes) se placent après `controler_lignes` pour lim
 - **C-3-5** — « Au-delà du seuil » est strict (`>`, « dépasse », art. 86 al. 1) ; « sous le seuil » en est la
   négation (`≤`). Comparaisons sur valeurs exactes.
 - **C-3-6** — Caducité en deux variantes (caduc depuis l'année demandée ; caduc au début de la suivante, l'année
-  demandée comprise, éventuellement provisoire) ; la chaîne se rompt sur une année hors TDFN / forfaitaire, non réglée
+  demandée comprise, éventuellement provisoire) ; la chaîne se rompt sur une année hors TDFN (effective, taux forfaitaire), non réglée
   ou sans chiffre. Alternative : une seule variante (on manquerait le taux déjà caduc quand l'année courante remonte
   au-dessus du seuil).
 - **C-3-7** — Module neuf `vat_activity_shares.rs` dans `kesh-core`, distinct du module des règles d'activité de 86-1,
   pour que les deux fiches ne se marchent pas dessus. Réversible.
 - **C-3-8** — Les parts ne s'affichent pas au formulaire d'écriture (le tableau des stories de l'epic dit « affichage
   à l'écran des activités et au formulaire d'écriture ») : elles sont annuelles, et une saisie ne les change qu'à la
-  marge ; le formulaire montre l'avertissement de ligne et un lien vers les parts. Alternative : un encadré des parts
+  marge ; le formulaire montre l'avertissement de ligne, dont le texte dit où saisir le taux (C-3-16). Alternative : un encadré des parts
   au formulaire (une lecture de plus à chaque date saisie).
 - **C-3-9** — `GET …/shares` rend `200` pour toute année, avec la méthode ; pas de `409` hors TDFN (rien n'y est
   impossible, il n'y a simplement rien à calculer).
@@ -626,24 +713,49 @@ ajouts (fonction neuve, variantes) se placent après `controler_lignes` pour lim
 - **Q-3-2** — **Acquisitions en TDFN** : saisies en ligne `base` d'un code `acquisition`, sans ligne de TVA (les
   contrôles l'admettent, la ligne `tax` est refusée au rang 5) ; l'impôt au taux légal est compté par 86-5a. *Réponse
   retenue* : oui ; 86-5a recontrôle ce comptage.
-- **Q-3-3** — **« Trois périodes »** de l'art. 86 al. 4 : trois **années civiles** consécutives en TDFN / forfaitaire
+- **Q-3-3** — **« Trois périodes »** de l'art. 86 al. 4 : trois **années civiles** consécutives en TDFN
   (la période fiscale est l'année civile, `droit-tva.md` § 3.1). *Réponse retenue* : oui, constante
   `PERIODES_AVANT_CADUCITE`, à confirmer.
 - **Q-3-4** — Une activité **sans aucun taux** pour l'année et au-delà du seuil : avertie des 10 % en plus du
   `VAT_NET_RATE_MISSING` de ses lignes. *Réponse retenue* : oui (un taux absent n'est pas un taux propre).
 - **Q-3-5** — Les 10 % et la caducité (art. 86 OTVA) visent les **taux de la dette fiscale nette** ; s'appliquent-ils
-  aux **taux forfaitaires** (art. 97-100 OTVA) ? *Réponse retenue en attendant* : la story les calcule aussi au taux
-  forfaitaire (même mécanique, conception § 1.4) ; 86-6 tranche et, au besoin, restreint `calculer_parts` à
-  `NetTaxRate`.
+  aux **taux forfaitaires** (art. 97-100 OTVA) ? *Réponse retenue (arbitrage de l'orchestrateur, C-0-13, dans le sens de
+  86-6 Q-6-2)* : **non** — la règle lue est celle de la TDFN ; les parts restent calculées et affichées au taux
+  forfaitaire, sans avertissement des 10 % ni de caducité. Réversible par le filtre de méthode de `calculer_parts`
+  (règles 3 et 4 de l'AC-9). *(Réponse d'origine de la fiche : « oui, même mécanique », remplacée à la validation P1.)*
+
+- **C-3-16** — **Aucun lien dans l'avertissement de saisie, et il ne nomme pas l'activité.** Les avertissements d'une
+  écriture s'affichent en notifications (`toast.warning(texte)`, `JournalEntryForm.svelte:1175`,
+  `[id]/+page.svelte:508`) et en lignes de texte (assistant) : aucun ne porte de lien ; l'écran des activités est
+  réservé à l'Administrateur ; le formulaire et l'assistant ne chargent pas la liste des activités. Le texte nomme la
+  ligne, l'année et l'écran où saisir le taux ; l'API rend `activityId`. Alternative : un bouton d'action de la
+  notification, ou la liste des activités chargée par le formulaire. Réversible : oui.
+- **C-3-17** — **La route des parts suit le motif des services** (`services/mod.rs`, R1 à R8) : elle lit les lignes des
+  livres ; `Exigence { Consultation, portee_mcp: None }`. Alternative : handler seul (écartée : le motif est la règle
+  des lectures des livres, gardée par `tests/services_motif.rs`). Réversible : oui.
+- **C-3-18** — **Contre-prestations reçues** : les parts se calculent sur la date des écritures (le convenu), quelle que
+  soit la façon de décompter de l'année ; en reçu, l'année n'est pas servie au formulaire jusqu'à l'Epic 87 (C-0-11) et
+  les parts de l'année le seront alors à ses règles. Limite écrite au manuel ; aucun refus. Réversible : oui.
+- **C-3-19** — **Aucune figure au manuel** (alignement sur 86-2, C-2-11) : les captures de l'AC-18 vont aux journaux de
+  la story ; une figure peut s'ajouter à 86-9. Réversible : oui.
+- **C-3-20** — **Coût de la lecture des parts** : la route lit toutes les lignes `base` et `tax` codées `CH` de `N+1`
+  années (le dépôt partagé, sans requête neuve) puis filtre en mémoire. Accepté (une société a quelques milliers de
+  lignes codées par an ; lecture à l'ouverture du panneau et au changement d'année) ; si elle pèse, une requête de somme
+  par code et par année se pose à son tour. Réversible : oui.
+- **C-3-21** — **Un seul prédicat de désaccord de méthode** : celui de 86-1 (AC-10) ; la saisie l'appelle et pose son
+  avertissement de ligne. La lecture des taux nets de la saisie est **une** fonction (`lire_taux_nets_in_tx`), appelée
+  par `controler_tva_in_tx` et par l'assistant. Réversible : oui.
 
 ## Notes de version (à assembler à la release)
 
 - **Saisie en TDFN et au taux forfaitaire** : le code d'activité est proposé par l'équivalent du code par défaut du
   compte ; une ligne d'activité sans taux net pour son année est **avertie** (`VAT_NET_RATE_MISSING`), ou dont le taux
   est d'une autre méthode (`VAT_NET_RATE_METHOD_MISMATCH`) — l'écriture est enregistrée, l'avertissement va à l'audit.
+  Le texte de l'avertissement dit où saisir le taux (*Paramètres → TVA → Activités*).
 - **Parts des activités** : *Paramètres → TVA → Activités* montre la part de chaque activité dans le chiffre
-  d'affaires TVA comprise de l'année, et avertit quand une activité dépasse 10 % sans taux propre ou quand un taux
-  propre devient caduc après trois années sous le seuil (art. 86 OTVA ; seuils à confirmer).
+  d'affaires TVA comprise de l'année (TDFN et taux forfaitaire), et, **en TDFN seulement**, avertit quand une activité
+  dépasse 10 % sans taux propre ou quand un taux propre devient caduc après trois années sous le seuil (art. 86 OTVA ;
+  seuils à confirmer).
 - **API** (ajouts) : `GET /api/v1/vat-activities/shares?year=` ; deux codes d'avertissement neufs dans `warnings` des
   écritures et de l'assistant.
 
@@ -660,3 +772,18 @@ ajouts (fonction neuve, variantes) se placent après `controler_lignes` pour lim
 ## Change Log
 
 - 2026-12-10 — Fiche créée (bmad-create-story, mode non interactif), statut `drafted`.
+- 2026-12-10 — **Validation P1** (passe complète ; 1 HIGH, 6 MEDIUM, 7 LOW avant remédiation ; tous les MEDIUM et plus
+  viennent de la fiche d'origine, aucun d'une remédiation). Remédié : (1) HIGH — les avertissements des 10 % et de la
+  caducité ne valent plus au taux forfaitaire (C-0-13 ; AC-9 règles 3, 4, 7 et tests, AC-11, AC-12, Q-3-5, mutation 9,
+  notes de version) ; (2) MEDIUM — l'assistant ferme sa transaction avant les contrôles : lecture des taux nets scindée
+  (`lire_taux_nets_in_tx`) et faite avant le `rollback` (AC-5, AC-6) ; (3) MEDIUM — le lien de l'AC-14 était
+  impossible (notifications, page réservée à l'Administrateur) : texte qui nomme l'écran, texte sans activité (AC-13,
+  AC-14, AC-17, C-3-16) ; (4) MEDIUM — le panneau remplit les emplacements de 86-2 (C-2-13) et complète sa table de
+  libellés au lieu d'un second tableau (AC-12) ; (5) MEDIUM — nom `avertissements_taux_net` déjà pris par 86-1 et
+  prédicat de méthode écrit deux fois : renommée `avertissements_taux_net_des_lignes`, prédicat de 86-1 appelé (AC-4,
+  C-3-21) ; (6) MEDIUM — `codes_des_lignes` ne porte pas l'`activity_id`, `list_by_company` prend un pool : lecture par
+  `find_by_ids_for_company`, `Executor` demandé (AC-10, Dépendances) ; (7) MEDIUM — la route lit les livres : motif des
+  services (AC-11, C-3-17, T5). LOW : constantes en `u32` (règle 5), `aujourd_hui` retiré de `lire_parts`, règle 9
+  inexistante, `list_for_company_year` nommée, reçu (C-3-18), figure du manuel (C-3-19, AC-16), coût (C-3-20),
+  chemin de `i18n-keys.test.ts`, contrepartie de rapprochement résolue, « Deux codes » → « Quatre codes » (AC-19).
+  Statut : `drafted` (findings au-dessus de LOW).
