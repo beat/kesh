@@ -6236,6 +6236,15 @@ vat-recoding-remedy-vat-period-filed = Pour recoder cette écriture, un administ
 vat-returns-reopen-description = Rouvrir ce décompte permet de corriger la période et de déposer un décompte rectificatif.
 vat-returns-delta-sign-change = { $previous } → { $current }
 vat-returns-stale-later-correction = Les écarts se corrigeront par un nouveau rectificatif de la période, après ce dépôt.
+# Story 84-6a — les pièces du dépôt (refus de l'API, avertissements, audit)
+error-vat-return-not-filed = Une pièce ne se joint qu’à un décompte déposé, jamais à un brouillon.
+error-vat-document-too-large = La pièce dépasse la taille maximale de { $maxMib } Mio.
+error-vat-document-invalid-type = Le contenu de la pièce ne correspond pas à son genre : le XML envoyé doit être un XML bien formé, le PDF du portail un PDF, une autre pièce un PDF, une image PNG ou JPEG, ou un XML bien formé.
+error-vat-return-document-not-found = Cette pièce n’existe pas pour ce décompte.
+error-vat-return-document-gone = Le fichier de cette pièce est absent ou altéré dans le dossier des documents : restaurez la sauvegarde complète.
+vat-return-document-warning-already-attached = Cette pièce est déjà jointe au décompte sous un autre genre : la pièce existante est conservée.
+vat-return-document-warning-xml-sent-differs = Le XML envoyé n’est pas celui du dépôt enregistré dans Kesh : vérifiez le fichier transmis au portail. La pièce est conservée.
+audit-log-action-vat-return-document-added = Pièce jointe à un décompte TVA
 
 # Story 94-1 (textes et présentation) — fermeture des dialogues, notifications, jointures libellé/valeur,
 # statuts des transactions d'un relevé, champ de fichier de la restauration.

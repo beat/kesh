@@ -70,6 +70,12 @@ const AUTRES_CODES_VAT = [
 	// attente, aucune différence) et dépôt sans l'accusé d'irréversibilité.
 	'VAT_ANNUAL_RECONCILIATION_NOT_READY',
 	'VAT_ANNUAL_IRREVERSIBLE',
+	// Story 84-6a — les refus des pièces d'un décompte déposé (`…/documents`).
+	'VAT_RETURN_NOT_FILED',
+	'VAT_DOCUMENT_TOO_LARGE',
+	'VAT_DOCUMENT_INVALID_TYPE',
+	'VAT_RETURN_DOCUMENT_NOT_FOUND',
+	'VAT_RETURN_DOCUMENT_GONE',
 ];
 
 /** Les codes `VAT_*` des lignes `| \`<statut>\` | \`VAT_…\` |` de la § 10, tous statuts. */

@@ -789,6 +789,20 @@ pub fn build_router_avec_registre(
             "/api/v1/vat-returns/{id}",
             delete(routes::vat_returns::delete_vat_return),
         )
+        // Story 84-6a : joindre une pièce à un décompte déposé (multipart ;
+        // Admin + Comptable, clé `read-write`). Limite propre : la pièce
+        // (`VAT_DOCUMENT_MAX_BYTES`) et son enveloppe multipart. Aucune route
+        // de suppression : une pièce se conserve (art. 70 LTVA), un `DELETE`
+        // rend 405. Les lectures sont aux `authenticated_routes`.
+        .route(
+            "/api/v1/vat-returns/{id}/documents",
+            post(routes::vat_return_documents::post_document).layer(
+                axum::extract::DefaultBodyLimit::max(
+                    routes::vat_return_documents::VAT_DOCUMENT_MAX_BYTES
+                        + routes::vat_return_documents::VAT_DOCUMENT_ENVELOPE_BYTES,
+                ),
+            ),
+        )
         // Story 24-4c (#380) : POSER ou AVANCER le verrou de période.
         // ⛔ Admin + Comptable : verrouiller doit pouvoir se faire souvent et
         // sans cérémonie. La levée est Admin-only (cf. `admin` ci-dessus).
@@ -1539,6 +1553,16 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/vat-returns/{id}/xml",
             get(routes::vat_returns::export_vat_return_xml),
+        )
+        // Story 84-6a : les pièces d'un décompte, en lecture (tout rôle, clés
+        // d'API comprises) ; l'ajout est aux `comptable_routes`.
+        .route(
+            "/api/v1/vat-returns/{id}/documents",
+            get(routes::vat_return_documents::list_documents),
+        )
+        .route(
+            "/api/v1/vat-returns/{id}/documents/{doc_id}",
+            get(routes::vat_return_documents::get_document),
         )
         // Story 21-3 : lecture des niveaux de rappel + réglages (tout rôle auth).
         // Le GET settings déclenche le seed lazy des défauts.
