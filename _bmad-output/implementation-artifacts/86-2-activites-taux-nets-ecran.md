@@ -29,7 +29,7 @@ devine rien à ma place**.
   story (relu seulement, AC-17).
 - **Aucune issue rattachée** ; commits en `refs` seulement s'il y a lieu.
 - **Contrôles visibles** : oui — captures d'écran de chaque état (AC-16).
-- Modules : voir « Règle de splitting » (trois modules au sens de la règle, aucune dérogation).
+- Modules : voir « Règle de splitting » (cinq modules métier au sens de la règle, à la limite sans la dépasser : aucune dérogation).
 
 ## Ce que la conception demande (recopié, fait foi pour le développement)
 
@@ -152,10 +152,18 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
   composant unique** `VatCodeSelect.svelte`, pas dans un chargeur. Fichier neuf `vat-activities/vat-activities-store.svelte.ts` :
   `ActivitesDeLaSociete` (module à instance partagée, un seul `GET /vat-activities?includeInactive=true` en vol ou en
   cache, `charger()`, `recharger()`, `parId(id)`), lisible par **tous les rôles** (lecture ouverte, 86-1b AC-4) ;
-  `VatCodeSelect` l'appelle seulement si la liste de ses options porte un `activityId` non nul. `libelleOption`,
-  `libelleMarque` et `correspond` reçoivent l'activité résolue en paramètre (fonctions restées pures). **Activité
+  `VatCodeSelect` l'appelle seulement si la liste de ses options porte un `activityId` non nul. Les fonctions du sélecteur restent pures
+  (paramètre résolveur, ci-dessous). **Activité
   introuvable** (chargement échoué ou en cours) : le libellé du code d'activité s'affiche sans la partie activité, sans
-  erreur, et le sélecteur se relibelle au chargement. Le même magasin sert la colonne de la page des codes et les
+  erreur, et le sélecteur se relibelle au chargement. **Invalidation** : `charger()` rend le résultat gardé (un seul `GET` partagé) ; `recharger()` force la relecture. **Tout
+  geste qui écrit une activité appelle `recharger()`** — création, modification, désactivation, réactivation, suppression
+  (AC-3, AC-4) et confirmation des codes (AC-9) —, et les deux écrans qui **montrent** les activités (la section et la
+  page des codes) appellent `recharger()` à leur montage, `VatCodeSelect` seulement `charger()` : sans cela un libellé
+  renommé ou une activité désactivée resterait périmé au sélecteur et à la colonne d'une visite à l'autre. `parId(id)` rend l'`activity` entière du serveur (`{ id, activityNumber,
+  label, active, inUse, version, … }`) ou `undefined` (86-3 en lit `activityNumber` et `label`) ; les fonctions pures
+  du sélecteur (`libelleOption`, `libelleMarque`, `texteDeValeur`, `correspond`) reçoivent **un seul paramètre
+  facultatif** `activite: (id: number) => Activity | undefined`, propagé tel quel, absent = libellé sans activité.
+  Le même magasin sert la colonne de la page des codes et les
   avertissements de saisie de 86-3 (AC-13 de 86-3 : `ActivitesDeLaSociete.parId(id)`). Alternatives : un résumé
   `activity` rendu par `vat-codes` (proposé à 86-1 au rapport de validation P1, non retenu : 86-1b AC-3 rend `activityId`
   seul) ; charger les activités dans chaque écran appelant (sept sites, états d'erreur multipliés). Réversible :
@@ -217,9 +225,9 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
   taux forfaitaire **exige une activité** — le dialogue le dit avant l'envoi (`activity-required`), **avec les deux
   bornes du serveur**, sans quoi l'écran bloquerait ce que le serveur admet : (a) la règle ne vaut que pour un code de
   juridiction `CH` (86-1b C-1-16 ; un code étranger ne reçoit ni l'erreur ni le champ *Activité*, `ActivityNotSwiss`) ;
-  (b) en **modification**, elle ne s'applique pas à un code lu **déjà** dans ce cas tant que les méthodes
-  `net_tax_rate`/`flat_rate` du formulaire sont incluses dans celles du code lu (tolérance de l'existant, 86-1b AC-3,
-  C-1-11) — elle ne juge que ce qui **ajoute** une de ces méthodes ou crée le code. Réversible : oui.
+  (b) en **modification**, elle ne s'applique pas à un code lu **déjà** dans ce cas (vente, sans chiffre, sans
+  activité, valide pour au moins une des deux méthodes) tant que les méthodes `net_tax_rate`/`flat_rate` du formulaire
+  sont incluses dans celles du code lu (tolérance de l'existant, 86-1b AC-3, C-1-11) — elle ne juge que ce qui **ajoute** une de ces méthodes ou crée le code. Réversible : oui.
 - **C-2-11** — **Aucune figure neuve au manuel** : les captures vont aux journaux de la story (`kesh-gate-logs/`) ; le
   manuel décrit la section en texte. Alternative : une figure PNG sous `docs/manual/fr/screenshots/` (possible à la
   86-9 si le mainteneur la veut). Réversible : oui.
@@ -259,8 +267,10 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
   | Code TVA (`VatCodeDialog`, Epic 81, existant) | 9 avec le champ *Activité* | quatre champs ou plus | **inchangé dans cette story** (C-2-18) |
 
   Patron du panneau : composant rendu dans le flux de la page, non dans un `Dialog` — comme
-  `LetteringGroupPanel` (`features/open-items/OpenItemsScreen.svelte:483`) : titre, bouton *Fermer*, touche Échap,
-  focus porté au premier champ à l'ouverture et rendu au bouton qui l'a ouvert à la fermeture ; un seul panneau ouvert
+  `LetteringGroupPanel` (`features/open-items/OpenItemsScreen.svelte:483`, `LetteringGroupPanel.svelte:55-65` : une
+  `<section>` bordée, un titre `h2`, un bouton *Fermer*). **Ce que le patron n'a pas et que cette story prescrit** (le
+  patron ne gère ni Échap ni focus : `grep -n "Escape\|focus" LetteringGroupPanel.svelte` vide) : touche Échap qui
+  ferme, focus porté au premier champ à l'ouverture et rendu au bouton qui l'a ouvert à la fermeture, chacun testé ; un seul panneau ouvert
   à la fois dans la section (en ouvrir un autre ferme le premier, sans rien écrire). L'activité n'est pas une « fiche à
   historique » au sens de la règle : ses taux par année se lisent déjà dans la page, sous sa ligne (C-2-3) — aucune page
   entière (Q-2-6). Réversible : oui.
@@ -272,8 +282,8 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
   Réversible : oui.
 - **C-2-19** — **Taux affichés (C-0-21)** : tout taux montré par cette story (taux net de la liste et du panneau,
   taux légal du sélecteur, taux attendu d'un refus `VAT_NET_RATE_TECHNICAL_MISMATCH`) passe par **`tauxCourt`**
-  (`vat-code-select.ts:168`, `Intl.NumberFormat` de la locale : « 8,1 » en `fr-CH`) — **aucune seconde fonction de
-  formatage** ; le « % » est dans le gabarit Fluent, précédé en `fr-CH` d'une espace insécable (U+00A0) ; les trois
+  (`vat-code-select.ts:168`, `Intl.NumberFormat` de la locale : « 8,1 » en `fr-CH` ; locale lue par `i18nLocale()`
+  comme `VatCodeSelect.svelte:94`) — **aucune seconde fonction de formatage** ; le « % » est dans le gabarit Fluent, précédé en `fr-CH` d'une espace insécable (U+00A0) ; les trois
   autres locales suivent la forme de leurs gabarits existants (`vat-codes-select-option` : « { $rate } % » en `de-CH`,
   « { $rate }% » en `it-CH` et `en-CH`). Pour que le sélecteur reste uniforme, les gabarits `fr-CH` **existants** du
   sélecteur qui portent un taux (`vat-codes-select-option`, `…-no-box`, `…-foreign`) passent eux aussi à l'espace
@@ -313,16 +323,18 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
    taux existant diffère ; `404 VAT_ACTIVITY_NOT_FOUND`) affichés par `refusalText` des activités (AC-12) ; conflit de version ou activité disparue → message, liste
    relue, dialogue repris sur la ligne à jour ou fermé (patron `rafraichirDialogue`). Après une création réussie (`201 { activity, codeProposal }`), la
    fenêtre se ferme et le panneau de proposition s'ouvre sous la ligne de l'activité (AC-8) si `codeProposal.codes`
-   n'est pas vide. *Tests* : Vitest de
+   n'est pas vide. **Chaque écriture réussie (création, modification) relit le magasin des activités** (`recharger()`,
+   C-2-4). *Tests* : Vitest de
    `validateActivityForm` (libellé de 128 caractères ✓, 129 ✗ ; table : `12345` ✓, `T0001` ✓, `1234` ✗, `123456` ✗, `t0001` ✗, `T12345` ✗, `ABCDE` ✗,
-   ` 12345 ` ✓ envoyé `12345`) ; Vitest de la fenêtre (corps envoyé, version au `PUT`).
+   ` 12345 ` ✓ envoyé `12345`) ; Vitest de la fenêtre (corps envoyé, version au `PUT`, relecture du magasin après succès).
 4. **AC-4 — Désactiver, réactiver, supprimer.** *Désactiver* / *Réactiver* : `PUT` plein des valeurs reçues avec
    `active` inversé et `version` ; la confirmation de désactivation dit que les codes restent actifs (C-2-12).
    *Supprimer* : confirmation, `DELETE /vat-activities/{id}` avec `{ version }` ; `409 VAT_ACTIVITY_IN_USE` → message
    traduit qui **propose la désactivation** (bouton *Désactiver plutôt* dans la même fenêtre de confirmation) ; le bouton
-   *Supprimer* reste offert même si `inUse` (le serveur décide ; l'infobulle dit « employée : se désactive »). *Tests* :
+   *Supprimer* reste offert même si `inUse` (le serveur décide ; l'infobulle dit « employée : se désactive »). Chaque écriture réussie (désactivation, réactivation,
+   suppression) relit le magasin des activités (`recharger()`, C-2-4). *Tests* :
    Vitest — désactivation envoie tous les champs reçus ; 409 `VAT_ACTIVITY_IN_USE` → texte et bouton de repli, qui
-   envoie le `PUT` de désactivation.
+   envoie le `PUT` de désactivation ; magasin relu après chaque écriture réussie (*Mutation M9*).
 
 ### Les taux nets par année
 
@@ -332,8 +344,7 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
    *Modifier*, *Supprimer*. **Panneau** du taux (`vat-activities-rate-panel`, sous la ligne de l'activité ; six
    champs : C-2-17) : année (entier, figée en modification), méthode (C-2-9), taux, case *Taux propre de
    l'activité* (cochée par défaut, C-0-8) avec une phrase d'aide (« décochez si l'AFC applique à cette activité le
-   taux d'une autre »), date de la décision (facultative), référence (facultative, **64 caractères** au plus, 86-1a AC-3, miroir `AFC_REFERENCE_MAX_LEN`). Année : entier de 1000 à
-9999 (`VAT_NET_RATE_INVALID`, `year_invalid`).
+   taux d'une autre »), date de la décision (facultative), référence (facultative, **64 caractères** au plus, 86-1a AC-3, miroir `AFC_REFERENCE_MAX_LEN`). Année : entier de 1000 à  9999 (`VAT_NET_RATE_INVALID`, `year_invalid`).
    Validation client `validateNetRateInput` = `validateRateInput` (réemployé, **sans copie**) + « strictement positif »
    (`0` refusé). Envoi `PUT /vat-activities/{id}/net-rates/{year}` (corps `{ method, rate, ownRate, grantedOn,
    afcReference, version? }`, `version` en modification seulement, date et référence vides envoyées `null` ; réponse
@@ -380,8 +391,8 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
    `corpsDeConfirmation(proposition, etat)` de `vat-activities-proposal.ts` : seulement les codes cochés, avec leurs
    noms éventuellement modifiés, et seulement les équivalences cochées dont le code l'est aussi ; aucune case cochée →
    bouton désactivé (le serveur exige 1 à 3 codes). Succès (`201 { codes, updatedCodes }`, 86-1b AC-4, C-1-14) →
-   compte rendu lu de la réponse (« N codes créés » = `codes.length` ; une ligne par code de `updatedCodes`,
-   « <code> rattaché à <code créé> »), la liste des codes du panneau jetée (les `version` de `updatedCodes` l'ont
+   compte rendu lu de la réponse (« N codes créés » = `codes.length` ; une ligne par équivalence de chaque code de `updatedCodes` dont `equivalentCodeId` est l'identifiant d'un code de
+   `codes`, « <code> rattaché à <code créé> » : aucune lecture supplémentaire), la liste des codes du panneau jetée (les `version` de `updatedCodes` l'ont
    périmée, C-2-7), puis relecture du magasin des activités (`recharger()`) et de la section. Refus (`409
    VAT_CODE_DUPLICATE`, `400 VALIDATION_ERROR`) : message du serveur dans le panneau, qui reste
    ouvert avec les cases telles quelles ; **rien n'est créé** (tout ou rien, 86-1b AC-7). *Tests* : Vitest du module pur
@@ -405,14 +416,15 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
     `flat_rate` → `activity-required`, règle de l'epic, 86-1b AC-2.3 — **seulement** pour un code de juridiction `CH`,
     et, en modification, seulement si le formulaire **ajoute** `net_tax_rate` ou `flat_rate` aux méthodes du code lu,
     C-2-10, 86-1b C-1-11 et C-1-16 : `validateVatCodeForm` reçoit aussi `jurisdiction` — `juridiction` du dialogue,
-    `VatCodeDialog.svelte:172` — et `originalMethods`, méthodes du code lu, `null` à la création) ; le refus serveur de
+    `VatCodeDialog.svelte:172` — et `original`, `{ kind, formBox, activityId, methods }` du code lu, `null` à la création :
+    la tolérance suppose un code lu **déjà** vente sans chiffre ni activité, ce que les seules méthodes ne disent pas) ; le refus serveur de
     ces règles est le refus
     existant **`400 VALIDATION_ERROR` nommant le champ** (86-1b, C-1-2 : `VAT_CODE_ACTIVITY_RULES` n'est pas créé) :
     le dialogue montre le message du serveur comme pour tout refus de règle, aucune table neuve. *Tests* : Vitest `payloadOf`
     (code d'activité → `activityId` recopié ; *Mutation M1*) ; Vitest du dialogue (activité choisie → genre `sale`,
     chiffre masqué, cases `effective` désactivées ; corps envoyé avec `activityId` ; vente sans activité cochée
     `net_tax_rate` → `activity-required` ; **code lu déjà vente sans activité valide en TDFN, libellé seul changé →
-    aucune erreur** ; ce même code auquel on ajoute `flat_rate` → `activity-required` ; code de juridiction `DE` sans
+    aucune erreur** ; ce même code auquel on ajoute `flat_rate` → `activity-required` ; **code lu achat (méthodes dont `net_tax_rate`) dont on change le genre en vente, méthodes inchangées → `activity-required`** (la tolérance ne vaut que pour un code lu déjà vente sans activité) ; code de juridiction `DE` sans
     activité valide en TDFN → aucune erreur ; code employé → champ en lecture seule) ; test de la page (colonne).
 11. **AC-11 — Sélecteur.** `libelleOption` (`vat-code-select.ts:179`, reçoit l'activité résolue par le magasin, C-2-4) : un code dont `activityId
     !== null` est libellé selon C-2-5 (clés littérales `vat-codes-select-option-activity` et `…-activity-no-rate` ; **activité
@@ -424,8 +436,12 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
     trois gabarits existants qui portent un taux est précédé d'une espace insécable (C-2-19). Aucun autre comportement
     du sélecteur ne change. *Tests* : `vat-code-select.test.ts`
     — libellé avec et sans taux (« 8,1\u00a0% » en `fr-CH`), code renommé `XYZ` d'activité, marque inactive, recherche
-    « 123 » et « conseil » ; tests existants verts (ceux qui figent un libellé `fr-CH` avec taux suivent l'espace
-    insécable).
+    « 123 » et « conseil » ; tests existants verts. **Ensemble clos des sites qui figent un libellé `fr-CH` avec taux**
+    (`grep -rlE "[0-9],[0-9]+ % \(" frontend/src frontend/tests`, relevé à la tête, à refaire à T0) : `vat-code-select.test.ts`
+    (7 occurrences), `VatCodeSelect.test.ts` (4), `JournalEntryForm.vat.test.ts` (4), plus les commentaires de
+    `VatRecodingEntry.svelte:274` et `tests/e2e/journal-entry-vat-codes.spec.ts:17` ; chacun suit l'espace insécable
+    (U+00A0) ; un E2E qui compare ce texte par motif se relit à T0 ; les fiches de l'Epic 85 qui figent un tel libellé
+    suivent à la fusion (D-4).
 
 ### Libellés, documentation, preuves
 
@@ -457,14 +473,14 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
     par `PUT` (code relu juste avant, pour partir de la `version` que la confirmation a incrémentée, 86-1b AC-7 ; sinon
     le code créé est « employé » et sa suppression refusée), puis codes créés supprimés, taux, activité,
     année et inscription supprimées ; la spec échoue si elle ne vide pas tout). Mise en place par
-    l'API : jeu suisse (idempotent), inscription couvrant l'année, année réglée en TDFN semestriel avec motif. Parcours
+    l'API : jeu suisse (idempotent), inscription couvrant l'année, année réglée en TDFN **annuel** (`yearly`, avec motif) : c'est la seule périodicité admise à la fois en TDFN et en effective (`PERIODICITES_TDFN` = semestrielle, annuelle ; `PERIODICITES_EFFECTIVE` = mensuelle, trimestrielle, annuelle, `vat_settings.rs:209-218`) — un TDFN semestriel ne pourrait pas passer en effective à l'étape (3), `400 VAT_PERIODICITY_INCOMPATIBLE`. Parcours
     à l'écran : (1) créer l'activité (fenêtre) → panneau de proposition sous sa ligne → garder l'état proposé (code `normal` coché, les deux autres
     non), *Créer les codes cochés* → compte rendu « 1 code créé » ; le même panneau rouvert par *Proposer les codes* dit
     `codeTaken` et « déjà rattaché » ; (2) *Paramètres → Codes TVA* : la ligne du code montre l'activité ; désactiver puis réactiver le code →
     l'activité reste (preuve bout à bout de M1) ; (3) saisir un taux TDFN de l'année (taux propre) dans le panneau du taux, `7.8` saisi, la ligne affiche
     « 7,8 % » (`fr-CH`) ; puis régler
-    l'année en méthode effective par l'API (motif fourni), relire l'écran : la ligne du taux porte l'avertissement de
-    méthode (AC-7), sans rien bloquer ; remettre l'année en TDFN (par l'API) ; (4) tenter de supprimer
+    l'année en méthode effective par l'API (motif fourni, **périodicité `yearly` conservée**), relire l'écran : la ligne du taux porte l'avertissement de
+    méthode (AC-7), sans rien bloquer ; remettre l'année en TDFN annuel (par l'API) ; (4) tenter de supprimer
     l'activité employée → message et *Désactiver plutôt* ; (5) le sélecteur de code d'une écriture datée de l'année
     montre « act. <numéro> » (Comptable) ; (6) audit (AC-13). Captures à chaque état (AC-16).
 16. **AC-16 — Captures** (thème clair, base de démonstration, `KESH_E2E_CAPTURES_DIR`, hors dépôt) : section vide ;
@@ -561,11 +577,11 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
 |---|---|
 | `frontend/src/lib/features/vat-activities/` : `VatActivitiesSection.svelte`, `vat-activities.types.ts`, `vat-activities.api.ts`, `vat-activities.validate.ts`, `vat-activities-proposal.ts`, `vat-activities-labels.ts`, `vat-activities-store.svelte.ts`, `vat-activities.href.ts`, et leurs `.test.ts` | neufs |
 | `frontend/src/lib/features/vat-settings/VatSettingsScreen.svelte` (+ test) | montage |
-| `frontend/src/lib/features/vat-codes/vat-codes.types.ts`, `vat-codes.api.ts`, `VatCodeDialog.svelte`, `vat-codes.validate.ts`, `vat-code-select.ts`, `VatCodeSelect.svelte` (magasin, C-2-4) (+ tests) | modifiés |
+| `frontend/src/lib/features/vat-codes/vat-codes.types.ts`, `vat-codes.api.ts`, `VatCodeDialog.svelte`, `vat-codes.validate.ts`, `vat-code-select.ts`, `VatCodeSelect.svelte` (magasin, C-2-4) (+ tests : `vat-code-select.test.ts`, `VatCodeSelect.test.ts`, `VatCodeDialog.test.ts`, `vat-codes.api.test.ts`, `vat-codes.validate.test.ts`) | modifiés |
 | `frontend/src/routes/(app)/settings/vat-codes/+page.svelte` (+ `vat-codes-page.test.ts`) | colonne, chargement des activités |
 | `frontend/src/lib/shared/i18n-keys.test.ts` | `sitesTotal` recompté |
 | `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` | clés neuves |
-
+| `frontend/src/lib/features/journal-entries/JournalEntryForm.vat.test.ts` | libellés `fr-CH` à l'espace insécable (AC-11) |
 | `frontend/tests/e2e/vat-activities.spec.ts` | neuf |
 | `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` | `.tex` seulement |
 
@@ -592,6 +608,7 @@ activité). E2E : `vat-activities.spec.ts`. Aucun test Rust (C-2-16).
 | M6 | `validateNetRateInput` admet `0` (ou recopie `validateRateInput` au lieu de l'appeler — vérifié par lecture) | `vat-activities.validate.test.ts` |
 | M7 | le corps du `VatCodeDialog` omet `activityId` | `VatCodeDialog.test.ts` |
 | M8 | `activity-required` ignore la juridiction ou la tolérance de l'existant (refuse un code lu déjà sans activité dont seul le libellé change) | `vat-codes.validate.test.ts` |
+| M9 | une écriture d'activité (création, modification, désactivation, suppression, confirmation des codes) ne relit pas le magasin | `VatActivitiesSection.test.ts` (le magasin espionné est relu), `vat-activities-store.test.ts` |
 
 ### Gates (au dernier commit de code de la story)
 
@@ -635,11 +652,17 @@ Fiches 86-1a (`86-1a-activites-taux-nets-domaine.md` : tables, règles pures, av
 
 ## Règle de splitting — aucune dérogation nécessaire
 
-Au sens de la règle (crates Rust, paquets npm), la story touche `frontend` (un paquet npm : dossiers neuf
-`vat-activities/`, `vat-settings/`, `vat-codes/`, la page des codes, une spec E2E) et `kesh-i18n` (catalogues) —
-**deux modules** ; `docs/` n'est pas un module et aucun test Rust n'est écrit (C-2-16). Sous le seuil de cinq : ni
-dérogation ni découpage. La dispersion dans le frontend (trois dossiers) reste un point d'attention de la revue de
-code. Story déjà découpée au kickoff (serveur 86-1, elle-même découpée en 86-1a et 86-1b ; écran 86-2) : non redécoupée.
+La règle (CLAUDE.md) compte les **modules distincts** : crates Rust, paquets npm **ou modules métier de premier
+niveau** (`frontend/src/features/invoices` en est l'exemple) ; le décompte se fait par module métier, comme 86-1a et
+86-4a l'ont repris. Cette story en touche **cinq** : (1) `frontend/src/lib/features/vat-activities/` (neuf),
+(2) `frontend/src/lib/features/vat-settings/` (montage), (3) `frontend/src/lib/features/vat-codes/` (sélecteur,
+dialogue, types, client), (4) la page `frontend/src/routes/(app)/settings/vat-codes/` (colonne), (5) `kesh-i18n`
+(catalogues). La spec E2E, `shared/i18n-keys.test.ts` (compteur) et `docs/` ne sont pas des modules métier ; aucun test
+Rust n'est écrit (C-2-16). **Cinq n'est pas plus de cinq** : ni dérogation ni découpage, mais la story est **à la
+limite** — si le développement touche un sixième module (un appelant de `VatCodeSelect`, un écran d'une autre feature),
+la section « Dérogation à la règle de splitting » s'écrit alors (motif C-0-15) et la story se développe en deux temps :
+(A) client, types, magasin, validation, section des activités ; (B) écran des codes, sélecteur, manuel, captures. Story
+déjà découpée au kickoff (serveur 86-1, elle-même découpée en 86-1a et 86-1b ; écran 86-2) : non redécoupée.
 
 ## Notes de version (à assembler à la release)
 
@@ -733,3 +756,22 @@ Choix : **C-2-1 à C-2-19** ci-dessus (à reporter au registre par l'orchestrate
   équivalences, notes de version (taux figé : 86-5a2), citation de 86-3 dans C-2-4. Choix ajoutés : C-2-17 à C-2-19 ;
   question Q-2-6. Signal de découpage : un défaut recyclé, sévérité en baisse (HIGH → MEDIUM), toujours deux modules —
   déclaré, aucun découpage. Statut : `drafted` (des MEDIUM ont été remédiés : une passe de plus est requise).
+- 2026-12-10 — **Validation P3 (ciblée sur la P2)** — passe ciblée (remédiation de la P2 ; axes : exactitude des lignes
+  citées au code, cohérence avec 86-1a, 86-1b, 86-3, 86-5a2, 86-5b, faisabilité de l'E2E, reprises croisées). Décompte
+  avant remédiation : **0 CRITICAL, 0 HIGH, 3 MEDIUM, 7 LOW**. Origine des MEDIUM : un **recyclé** (né de la remédiation
+  P1, C-2-4 : le magasin des activités n'était relu qu'après la confirmation des codes, donc périmé au sélecteur et à la
+  colonne après un renommage ou une désactivation) ; deux de la fiche d'origine (E2E : un TDFN semestriel ne passe pas en
+  effective, `VAT_PERIODICITY_INCOMPATIBLE`, `vat_settings.rs:209-218` ; décompte des modules contradictoire — « trois »
+  en tête, « deux » à la section — et fait hors des modules métier de CLAUDE.md). Lignes recontrôlées au code
+  (`grep -nF`) : `tauxCourt` `vat-code-select.ts:168`, `LetteringGroupPanel` `OpenItemsScreen.svelte:483` (le patron n'a
+  ni Échap ni focus), `VatCodeDialog.svelte:172, 248, 262-263`, `messages.ftl:5242-5247` (et ses équivalents des trois
+  autres locales), `i18n-keys.test.ts:1666`, formes de 86-1b AC-2 à AC-7 relues. Remédié : **C-2-4** (invalidation du
+  magasin : `recharger()` après toute écriture d'activité et au montage de la section et de la page des codes,
+  `parId` rend l'activité entière, paramètre résolveur unique des fonctions pures), AC-3, AC-4, mutation **M9** ;
+  AC-15 (TDFN annuel, périodicité conservée) ; section « Règle de splitting » et en-tête (cinq modules métier, à la
+  limite, dérogation prévue si un sixième apparaît) ; LOW : patron `LetteringGroupPanel` mal attribué (C-2-17), `original`
+  `{ kind, formBox, activityId, methods }` au lieu de `originalMethods` (AC-10, C-2-10, test du code lu achat), dérivation
+  du compte rendu d'acceptation (AC-9), locale de `tauxCourt` (C-2-19), ensemble clos des tests et commentaires qui
+  figent un libellé `fr-CH` à taux (AC-11, Fichiers), tableau des fichiers rompu. Aucun choix ni question neufs. Signal
+  de découpage : aucun (MEDIUM 7 → 3, un seul recyclé), la story est à cinq modules. Statut : `drafted` (des MEDIUM ont
+  été remédiés : une passe de plus est requise).
