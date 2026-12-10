@@ -689,3 +689,9 @@ Numéros d'origine conservés (fiche 86-1) ; les choix et questions propres à 8
   `APPELANTS_LIST_ALL` l. 62-73 ; assertion 4, `jurisdiction = ?` l. 557), `canonical_category_in_tx` (`vat_rates.rs:519-535`),
   marqueurs `KESH-ADMIN-ROUTES-BEGIN/END` (`lib.rs:326`, `:674`), reprise 86-1a P4/P5 conforme à 86-1a (AC-10, AC-13,
   C-1-20). Valeurs grepées dans toute la fiche après chaque patch. Aucun finding au-dessus de LOW : statut **`ready-for-dev`**.
+
+### Note de l'orchestrateur (après la P3) — LOW de 86-2 P6, renvoyé à l'étape 0
+
+L'AC-7 dit que l'écran affiche le refus de confirmation « dans un dialogue de trois lignes » : depuis C-0-22 et 86-2
+(C-2-17, AC-9), c'est **le panneau de proposition**. Texte d'écran seulement, sans effet sur le serveur ; l'étape 0 du
+développement corrige la phrase, ligne citée au Change Log.
