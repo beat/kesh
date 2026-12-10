@@ -804,3 +804,20 @@ Journaux des gates sous `kesh-gate-logs/epic-tva/epic-84/e846a/` (hors dépôt).
   même valeur reste invisible, accepté) ; L3 (test du champ sans nom par un corps multipart écrit à la main ; le nom
   `null` après une panne de base, non provocable, accepté sans test) ; L4 (commentaire du détecteur : « la lecture la
   plus riche », non une union). Renvoyé : L5 (`vat_return_lines` hors de la garde) en texte d'issue au rapport.
+- **2026-12-10 — Gates** (au commit `07ae0bf6a`, dernier commit de code Rust). `cargo fmt --check` vert ;
+  `clippy --workspace --all-targets -D warnings` vert (à `bf84e92ac`, code Rust de `07ae0bf6a` identique hors tests,
+  compilés par la nextest) ; **nextest complète** (profil ci, place 1, base remise à zéro) : **8757 passés, 0 échec**,
+  28 ignorés, 1529 s. nextest ciblée d'abord : deux attentes de test fausses corrigées (`07ae0bf6a` : repli ASCII de
+  « été » qui garde le « t » ; le doublon d'un `xml_sent` différent porte aussi `VAT_XML_SENT_DIFFERS`, AC-7 ; le refus
+  d'import d'une pièce altérée est le refus existant, au message générique, la pièce n'étant nommée qu'au journal du
+  serveur — écart au test 12 de la fiche, qui la voulait nommée dans la réponse). **Mutations** (relevées sur les
+  binaires ciblés, journaux `e846a/mut/`) : 1 (extension) → test 4 ; 2 (filtre `vat_return_id`) → test 9 et
+  `pieces_listees_par_societe_et_decompte` ; 3 (filtre `company_id` de la liste) → `pieces_listees_par_societe_et_decompte`
+  seul (le test 9 passe : le décompte est contrôlé par société avant la liste) ; 4 (toujours `true`) → tests 2 et 3 ;
+  5 (refus du XML différent) → tests 2 et 3 ; 7 (entité ignorée) → `xml_bien_forme_refuse` et test 4 ; 9 (heure système)
+  → test 1. Non rejouées : 6 (code de 84-1, tenu par `read_referenced_files_lit_les_pieces_tva`) et 8 (sonde verte
+  sans mutation, deux tests). **Gate frontend** (`front.sh 6a final`) : check vert, lint-i18n-ownership vert, build
+  vert, **test:unit rouge : 2 échecs / 8417** (`vat-refusals.test.ts` : la garde du tableau des codes `VAT_*` de la § 10
+  de `api-external.md` ne connaissait pas les cinq refus neufs) ; corrigé (codes ajoutés à `AUTRES_CODES_VAT`,
+  commit suivant) **sans relance** (pause demandée par l'orchestrateur) : le gate frontend reste à rejouer. Aucun E2E :
+  aucune spec ni aucun écran touchés. T8 non cochée tant que le gate frontend n'a pas été rejoué.
