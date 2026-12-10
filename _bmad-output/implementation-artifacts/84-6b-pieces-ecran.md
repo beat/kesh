@@ -757,10 +757,14 @@ Modifiés :
   - **L6** — garde de la borne rouge jusqu'à la fusion de 84-6a : laissée (échec voulu, C-6b-11), à
     rejouer à l'intégration avec les gardes i18n.
   - i18n : `sitesTotal` 5201 → **5203**, relevé par la garde (« expected 5203 to be 5201 ») ; 31 clés
-    `vat-returns-documents-*` par locale.
+    `vat-returns-documents-*` par locale. *(Annoté le 2026-12-10, revue P2 F1 : faux à sa date —
+    `grep -c '^vat-returns-documents-'` rend **32** dans chacune des quatre locales, 30 + 2 neuves.)*
   - Gates du lot (sans cargo) : Vitest vat-returns + shared + vat-form (`vitest-p1.log`) : 1049 passés,
     2 rouges sur 1051 avant le recompte de `sitesTotal` ; après (`vitest-p1b.log` : gardes i18n, règles,
-    panneau) : 132 passés, 1 rouge sur 133, la garde L6 seule ; `npm run check` : 0 erreur. Les tests de
+    panneau) : 132 passés, 1 rouge sur 133, la garde L6 seule *(annoté le 2026-12-10, revue P2 F3 : ce
+    journal ne nomme que le fichier rouge ; que `i18n-keys.test.ts` ait passé après le recompte n'y est
+    pas vérifiable — c'est le rejeu `vitest-fusion2.log`, au reporter `verbose`, qui l'établit après la
+    fusion de 84-6a, onze tests de `i18n-keys.test.ts` nommés verts)* ; `npm run check` : 0 erreur. Les tests de
     L1, L3, L4, L5 assertent la forme neuve et rougiraient sans leur correctif. Grep de « 10,5 Mo » dans
     l'écran : seule la colonne de taille d'une pièce de 10 500 000 octets (test AC-3), juste.
   - Une passe ciblée sur ce lot reste à faire (le correctif touche la production).
