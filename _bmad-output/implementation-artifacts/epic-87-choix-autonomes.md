@@ -59,7 +59,8 @@ tranchées comme le dirait la conception, et le développement suit la propositi
   pas de second ; si 87-4 se développe avant tva4b-3, il pose la fonction à cet endroit et sous ce nom, et tva4b-3 la
   reprend.
 - **C-0-13** (orchestrateur) — Dérogations à la règle de splitting de 87-4 (six modules, échéancier en lecture seule) et
-  de 87-5a (à la limite) acceptées : découpages proposés par les fiches non retenus (l'epic est à la borne de dix).
+  de 87-5a (à la limite) acceptées *(87-3a, signal levé par sa validation P1 — découpage i/ii qui porterait l'epic à
+  onze stories — : décision en attente, écrite au fichier de reprise)* : découpages proposés par les fiches non retenus (l'epic est à la borne de dix).
 
 ## Questions produit (tranchées en attendant la réponse du mainteneur)
 
