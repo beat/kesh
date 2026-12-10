@@ -148,7 +148,7 @@ TVA.
 | `crates/kesh-core/src/accounting/` (génération des lignes codées, transfert, transition, échéancier) | 87-1a, 87-2a, 87-3a, 87-4 | 85, 86, 83, 84 |
 | rapprochement (`kesh-reconciliation`, `repositories/reconciliation.rs`, annulation) | 87-2a, 87-2b, 87-5a | TVA-4b, 74 |
 | `crates/kesh-db/src/repositories/vat_form.rs` (lecture des lignes codées), `crates/kesh-api/tests/services_motif.rs` | 87-4 | 83, 84 |
-| `crates/kesh-api/tests/{vat_form_e2e,vat_concordance_e2e}.rs`, `crates/kesh-api/src/services/{vat_xml_tests,concordance_tva}.rs` | 87-3a | 83, 84 |
+| `crates/kesh-api/tests/{vat_form_e2e,vat_concordance_e2e}.rs`, `crates/kesh-api/src/services/{vat_xml_tests,concordance_tva}.rs`, `crates/kesh-core/src/accounting/{vat_form,vat_settings}.rs` | 87-3a | 83, 84, 81 |
 | `crates/kesh-db/src/repositories/invoice_settlements.rs`, `crates/kesh-api/src/errors.rs`, `frontend/…/invoice-cancel.ts` | 87-2a, 87-2b | 85, 54, 67 |
 | `frontend/…/failed-proposal-label.ts`, `VatConcordanceSection.svelte`, `vat-concordance.types.ts` | 87-2a, 87-2b, 87-3b | TVA-4b (tva4b-4, tva4b-6) |
 | `crates/kesh-api/src/lib.rs` (registres), `audit_route_registry.rs`, `audit_labels.rs`, `admin_pat_denied_e2e.rs`, `dates_recues_garde.rs` | 87-3a, 87-4, 87-5a | 84, TVA-4b |
