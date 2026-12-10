@@ -91,7 +91,7 @@ et ce sont les règlements (87-2a, 87-2b) qui la feront naître, au prorata, dan
      inchangé ;
    - `role_de_compte_differe(r: AccountRole) -> Option<AccountRole>` : `VatPayable → VatPayableDeferred`,
      `VatRecoverable → VatRecoverableDeferred`, tout autre rôle (étranger compris) → `None` ;
-      - `role_ordinaire(r: VatLineRole) -> VatLineRole` (`BaseDeferred → Base`, `TaxDeferred → Tax`, un rôle ordinaire
+   - `role_ordinaire(r: VatLineRole) -> VatLineRole` (`BaseDeferred → Base`, `TaxDeferred → Tax`, un rôle ordinaire
      inchangé) et `role_de_compte_ordinaire(r: AccountRole) -> Option<AccountRole>` (`VatPayableDeferred → VatPayable`,
      `VatRecoverableDeferred → VatRecoverable`, tout autre rôle → `None`) : les inverses, qu'emploie l'avoir de mode
      changé (AC-7, C-1a-13) ;
@@ -112,7 +112,7 @@ et ce sont les règlements (87-2a, 87-2b) qui la feront naître, au prorata, dan
    - toute autre combinaison rend `VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT` (rang 6) — `tax` sur un compte différé, et
      `tax_deferred` sur un compte de TVA ordinaire ou hors compte de TVA ; une ligne de TVA sur un compte de TVA
      étrangère garde le rang 6 bis ;
-      - pour un code **non suisse**, une ligne `TaxDeferred` est refusée (C-1a-4 : aucun compte différé étranger
+   - pour un code **non suisse**, une ligne `TaxDeferred` est refusée (C-1a-4 : aucun compte différé étranger
      n'existe ; le reçu est un réglage du décompte suisse) : **rang 6 bis** (`VAT_TAX_LINE_JURISDICTION_MISMATCH`) si
      elle est sur un compte de TVA suisse, différé compris ; **rang 6** (`VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT`) sur un
      compte de TVA étrangère ou hors compte de TVA ;
@@ -151,13 +151,16 @@ et ce sont les règlements (87-2a, 87-2b) qui la feront naître, au prorata, dan
    l'exercice (3) — étape nommée « (2 différé) » dans le doc-comment de l'ordre des verrous (`invoices.rs:2101-2150`),
    lue **seulement** si l'année de la date est en reçu ; `appliquer_mode_recu` s'applique aux lignes générées
    **avant** `designated.check_written` et `create_in_tx` ; le refus de compte différé vient **après** le
-`ConfigurationRequired` de la TVA due, que le générateur rend toujours quand le compte ordinaire manque et que la
-TVA est non nulle (C-1a-6 : le compte ordinaire reste exigé en reçu, le règlement y transférera la TVA) — doc-comment
-« Ordre des refus » mis à jour, ordre prouvé par T-d14. Les
-   invariants positionnels sont gardés : créance **première** ligne au débit, arrondi **dernière** ligne (aucune
+   `ConfigurationRequired` de la TVA due, que le générateur rend toujours quand le compte ordinaire manque et que la
+   TVA est non nulle (`invoices.rs:2038` ; C-1a-6 : le compte ordinaire reste exigé en reçu, le règlement y
+   transférera la TVA) — doc-comment « Ordre des refus » mis à jour, ordre prouvé par T-d14. Les invariants positionnels sont gardés : créance **première** ligne au débit, arrondi **dernière** ligne (aucune
    ligne ajoutée ni déplacée). Une facture d'une année en reçu **sans ligne de TVA** (tout exonéré, exclu, hors champ,
    exportation) ne demande aucun compte différé : ses bases passent en `base_deferred`, sans refus.
-6. **AC-6 — Facture fournisseur** (`supplier_invoices::validate_in_tx`) : même règle à `invoice_date` ; côté impôt
+6. **AC-6 — Facture fournisseur** (`supplier_invoices::validate_in_tx`) : même règle à `invoice_date` — candidats
+   différés (côté impôt préalable, et côté TVA due pour une acquisition) lus en partagé juste après le verrou des
+   comptes désignés de la validation, avant l'exercice, seulement si l'année est en reçu ; même ordre des refus,
+   `ConfigurationRequired("default_vat_recoverable_account_id")` du générateur (`supplier_invoices.rs:179-180`)
+   d'abord ; côté impôt
    préalable (`VatRecoverableDeferred`) pour les lignes de TVA sur `VatRecoverable` ; pour un code `acquisition`
    (art. 45 LTVA), la ligne de dette (sur `VatPayable`) va au `VatPayableDeferred` et la déduction au
    `VatRecoverableDeferred` (Q-1a-2) ; la part non déductible (scission de l'Epic 81, portée sur la charge) suit le
@@ -171,23 +174,32 @@ TVA est non nulle (C-1a-6 : le compte ordinaire reste exigé en reçu, le règle
      de base de l'avoir prennent `base_deferred` en reçu ; un compte différé changé ou multiplié depuis la vente ne
      change rien (la relecture prime, aucun `choisir_compte_differe`) ; le compte relu **archivé** depuis refuse comme
      les autres comptes relus (`CreditNoteAccountsArchived`, liste nommée de 85-1) ;
-      - **mode changé entre la vente et l'avoir** (année de la vente en reçu, de l'avoir en convenu, ou l'inverse) :
+   - **mode changé entre la vente et l'avoir** (année de la vente en reçu, de l'avoir en convenu, ou l'inverse) :
      l'avoir s'écrit dans **son** mode, à partir des lignes que le lecteur de 85-1 rend (comptes, codes, groupes, rôles
      de la vente) :
      - **vente en reçu, avoir en convenu** : les rôles repassent à l'ordinaire (`role_ordinaire`, base comprise) et
        **chaque ligne de TVA passe du compte différé de la vente au compte de TVA due désigné aux réglages**
        (`role_de_compte_ordinaire` ; `default_vat_payable_account_id`), comme le ferait la validation d'une facture
        datée de l'avoir. ⚠️ **C'est la seule lecture de ce réglage que l'avoir garde** après 85-1 (AC-4 de 85-1 : « n'exige
-       plus de réglage » vaut pour le même mode) : réglage absent et TVA non nulle → `ConfigurationRequired
-       ("default_vat_payable_account_id")`, compte verrouillé en partagé avec les comptes lus (étape (3 ter) de 85-1,
-       un seul appel, identifiants croissants) et jugé par `check_written` (archivé, type, imputable) — un rôle
-       désigné `VatPayable` rejoint alors les rôles écrits de l'avoir ;
+       plus de réglage » vaut pour le même mode). Ordre, dans les étapes de 85-1 (C-1a-15) : le mode de la vente est
+       connu en (3 bis) (lecture de son écriture) ; **réglage absent et TVA non nulle → `ConfigurationRequired
+       ("default_vat_payable_account_id")` rendu en (3 bis), avant tout verrou** (le générateur de l'avoir ne porte
+       plus ce refus après 85-1, AC-3 de 85-1) ; le compte des réglages remplace, dans le verrou partagé de (3 ter)
+       (un seul appel, identifiants croissants), les comptes différés de la vente, qui ne sont plus écrits ; **archivé
+       → `CreditNoteAccountsArchived`** (il rejoint la liste nommée des comptes de l'avoir, `credit_notes.rs:619-633`,
+       comme le compte de TVA due des réglages y figurait avant 85-1 : même code `ACCOUNT_ARCHIVED`, refus avant
+       l'exercice) ; **type et imputabilité** jugés ensuite par `DesignatedAccountsSnapshot::check_written`
+       (`company_invoice_settings.rs:1314`) appelé sur le seul rôle `VatPayable` — l'avoir n'a pas de
+       `GeneratedLines` et `credit_notes.rs` n'appelle pas `check_written` aujourd'hui : cet appel est neuf, limité à
+       ce cas (`DesignatedAccountsWrongType`, `DesignatedAccountsNotPostable`) ;
      - **vente en convenu, avoir en reçu** : rôles et compte différés par `appliquer_mode_recu_aux_lignes` (AC-4, refus
-       compris) ; le compte de TVA due de la vente n'est plus écrit ;
-     - une vente **sans ligne de TVA** (exonérée) ne demande aucun compte, dans les deux sens ; Motif : la transition de l'art. 106 OTVA (87-3a) a
-     transféré au 1er janvier la TVA des créances ouvertes ; contre-passer le rôle d'origine laisserait le compte
-     différé en négatif. Sans transition confirmée, l'écart se verra à la concordance des comptes différés (87-3a,
-     limite écrite au manuel par 87-1b) ;
+       compris), candidats différés lus en partagé juste après (3 ter) et avant l'exercice (4), seulement dans ce cas ;
+       le compte de TVA due de la vente n'est plus écrit ;
+     - une vente **sans ligne de TVA** (exonérée) ne demande aucun compte, dans les deux sens.
+
+     Motif : la transition de l'art. 106 OTVA (87-3a) a transféré au 1er janvier la TVA des créances ouvertes ;
+     contre-passer le rôle d'origine laisserait le compte différé en négatif. Sans transition confirmée, l'écart se
+     verra à la concordance des comptes différés (87-3a, limite écrite au manuel par 87-1b) ;
    - le mode de la vente se lit sur **son écriture** (au moins une ligne `tax_deferred` ou `base_deferred` →
      différée), jamais sur le réglage actuel de l'année de la facture.
 8. **AC-8 — Ce qui ne change pas** : une pièce datée d'une année en **convenu**, d'une date **non assujettie** ou
@@ -200,14 +212,22 @@ TVA est non nulle (C-1a-6 : le compte ordinaire reste exigé en reçu, le règle
    d'achat et, s'il y en a une, sa contre-passation) : inchangé, gels de 84-2 et de l'Epic 88 compris — une ligne
    différée est une ligne codée pour eux (AC-9). La branche « années non servies » de l'Epic 85 (C-0-4 de l'Epic 85 ;
    avertissement `VAT_DOCUMENT_NOT_CODED`, `details.reason`) **perd sa raison `received`** : une pièce d'une année en
-   reçu **en méthode effective** est codée par la génération ordinaire (85-4a, 85-5, 85-7a), puis différée ici ; 87-1a
-   retire la raison `received` en un seul endroit (le sélecteur d'année non servie de 85-4a, lu à l'étape 0) et son
-   texte à l'écran est retiré par 87-1b (AC-7 de 87-1b). **Précédence** : la méthode décide d'abord — une année en
+   reçu **en méthode effective** est codée par la génération ordinaire (85-4a, 85-5, 85-7a), puis différée ici. Les
+   fiches de l'Epic 85 écrivent la condition « année servie » à **plusieurs** sites, tous à changer ensemble
+   (C-1a-16) : 85-4a AC-7 (`VAT_CODE_REQUIRED` « en méthode effective, en contre-prestations convenues »), AC-8
+   (génération codée, « année effective, convenue, assujettie ») et AC-9 (années non servies, raison `received`) ;
+   85-7a AC-6, AC-7 et AC-10, mêmes trois rôles côté fournisseur ; 85-5 (raison `received` de l'avoir, mêmes valeurs
+   que 85-4a AC-9). 87-1a les ramène à **un seul prédicat** — « année servie en documents codés » = méthode
+   effective, convenu **ou reçu** — lu par ces sites (s'il existe déjà au code de l'Epic 85, il est réemployé ;
+   sinon 87-1a l'extrait, DRY) ; l'étape 0 recense les sites au code (`grep -rn "Received\|received"` sur les
+   trois dépôts et le module de la branche non servie), liste collée au Change Log, chacun résolu. Le texte de la
+   raison `received` à l'écran est retiré par 87-1b (AC-7 de 87-1b). **Précédence** : la méthode décide d'abord — une année en
    **TDFN ou en taux forfaitaire**, reçue ou non, garde la branche non servie (`net_tax_rate` ou `flat_rate`, lignes
    sans code, donc rien à différer) jusqu'à l'Epic 86 ; `est_recu` ne suffit pas à choisir la génération codée. Une
    année **en reçu et en TDFN** (art. 82 OTVA) une fois l'Epic 86 livré : les bases qu'il écrit (sans ligne de TVA)
-   passent en `base_deferred` par le même point d'application, sans compte différé. **`VAT_CODE_REQUIRED`** (85-4a,
-   AC-6) s'applique aux pièces d'une année en reçu en méthode effective, comme en convenu (elles sont codées).
+   passent en `base_deferred` par le même point d'application, sans compte différé. **`VAT_CODE_REQUIRED`** (85-4a
+   AC-7, 85-7a AC-6) s'applique aux pièces d'une année en reçu en méthode effective, comme en convenu (elles sont
+   codées) — T-d14.
 9. **AC-9 — Gel** (C-1a-8) : une écriture de validation, d'avoir ou de facture fournisseur en rôles différés datée
    d'une période de TVA **déposée** non rouverte est refusée `409 VAT_PERIOD_FILED` comme toute écriture codée
    (règle de 84-2 inchangée : `ligne_codee` compte les rôles différés). Les gels de l'Epic 88 (`ACCOUNT_FROZEN`, y
@@ -272,7 +292,8 @@ TVA est non nulle (C-1a-6 : le compte ordinaire reste exigé en reçu, le règle
 - [ ] T2 — `kesh-core` : `accounting/vat_received.rs` (AC-1) ; rang 6 et doc-comments (AC-2).
 - [ ] T3 — `kesh-db` : `repositories/vat_received.rs` (AC-3, AC-4), `DbError` neufs (`errors.rs`) ; branchement dans
   `validate_invoice` (AC-5), `validate_in_tx` (AC-6), `create_credit_note` (AC-7), extension du lecteur de 85-1 au
-  rôle différé ; retrait du reçu de la branche « non servie » de l'Epic 85 (AC-8) ; audit (AC-10).
+  rôle différé ; prédicat « année servie » (C-1a-16) aux sites de l'Epic 85, retrait du reçu de la branche « non
+  servie » (AC-8) ; avoir à mode changé (AC-7, C-1a-15) ; audit (AC-10).
 - [ ] T4 — `kesh-api` : mappage des refus (AC-12), texte d'AC-13, `deferredAccounts` (AC-11).
 - [ ] T5 — `kesh-i18n` : clés (AC-14).
 - [ ] T6 — `docs/api-external.md` (AC-15), manuel `.tex` (AC-16) ; grep du symptôme (« pas encore pris en charge »,
@@ -285,8 +306,9 @@ TVA est non nulle (C-1a-6 : le compte ordinaire reste exigé en reçu, le règle
 **kesh-core (unitaires, `vat_received.rs` et `vat_lines.rs`)**
 
 - T-c1 `est_recu` : `Assujetti` + `Received` → vrai ; `Agreed` → faux ; `NonAssujetti` (chaque motif) → faux.
-- T-c2 `role_differe` sur les quatre rôles ; `role_de_compte_differe` sur **tous** les `AccountRole::ALL` (seuls les
-  deux bras attendus rendent `Some`).
+- T-c2 `role_differe` et `role_ordinaire` sur les quatre rôles (aller-retour identité sur les rôles de leur
+  domaine) ; `role_de_compte_differe` et `role_de_compte_ordinaire` sur **tous** les `AccountRole::ALL` (seuls les
+  deux bras attendus de chacune rendent `Some`).
 - T-c3 `choisir_compte_differe` : `[]` → `Manquant` ; `[7]` → `7` ; `[9, 4, 9]` → `Ambigu { comptes: [4, 9] }`.
 - T-c4 `differer` : ligne sans TVA inchangée ; code étranger inchangé ; base `CH` → `base_deferred` sans compte ;
   `tax` `CH` sur `VatPayable` → `tax_deferred` + `VatPayableDeferred` ; sur `VatRecoverable` →
@@ -317,8 +339,9 @@ TVA est non nulle (C-1a-6 : le compte ordinaire reste exigé en reçu, le règle
   que le rôle a été déplacé sur un autre compte et qu'un second compte le porte (pas de refus d'ambiguïté) ; solde du
   compte différé de la pièce à zéro après l'avoir ; compte relu archivé → `CreditNoteAccountsArchived`.
 - T-d8 avoir, mode changé : vente 2026 en reçu, avoir 2027 en convenu → ligne de TVA `tax` sur **le compte de TVA due des
-  réglages** (non celui de la vente), bases `base`, réglage vidé → `ConfigurationRequired`, compte désigné archivé →
-  `InactiveOrInvalidAccounts` ;
+  réglages** (non celui de la vente), bases `base`, réglage vidé → `ConfigurationRequired` (aucun verrou pris),
+  compte désigné archivé → `CreditNoteAccountsArchived` (le compte nommé), compte désigné non imputable →
+  `DesignatedAccountsNotPostable`, retypé → `DesignatedAccountsWrongType` ;
   vente 2026 convenu, avoir 2027 reçu → `tax_deferred` sur le compte différé (et `Missing` sans compte différé).
 - T-d9 facture fournisseur, année en reçu : bases `base_deferred` au débit de la charge, `tax_deferred` au débit du
   `VatRecoverableDeferred` ; part non déductible sur la charge ; acquisition (dette et déduction différées, deux
@@ -338,6 +361,11 @@ TVA est non nulle (C-1a-6 : le compte ordinaire reste exigé en reçu, le règle
   réglage et sans compte différé → `VatDeferredAccountMissing` ; réglage renseigné mais compte archivé en reçu : validée
   (non jugé à la validation, C-1a-6). Aucune réponse d'une pièce en reçu ne porte `VAT_DOCUMENT_NOT_CODED` de raison
   `received` ; une année en TDFN **et** en reçu garde `net_tax_rate` et des lignes sans code (précédence de l'AC-8).
+  Une facture d'une année en reçu avec une ligne chiffrée **sans code** → `VAT_CODE_REQUIRED` (comme en convenu).
+  Côté fournisseur : facture d'une année en reçu avec TVA non nulle, sans compte d'impôt préalable aux réglages →
+  `ConfigurationRequired("default_vat_recoverable_account_id")` ; avec le réglage, sans `VatRecoverableDeferred` →
+  `VatDeferredAccountMissing` ; une ligne sans code → `VAT_CODE_REQUIRED`. Aucune réponse d'avoir ni de facture
+  fournisseur en reçu ne porte la raison `received`.
 - T-d13 audit : les détails de `invoice.validated` d'une facture reçue nomment `vatRole = "tax_deferred"` et le code.
 
 **kesh-api (e2e, binaire existant des factures, avoirs et factures fournisseur, ou `vat_received_e2e.rs`)**
@@ -349,8 +377,10 @@ TVA est non nulle (C-1a-6 : le compte ordinaire reste exigé en reçu, le règle
   par société (un compte d'une autre société n'apparaît pas).
 - T-a3 `VAT_ROLE_DEFERRED_NOT_SUPPORTED` toujours rendu par `POST /journal-entries` et par le geste « attributs de
   ligne », message neuf (FR).
-- T-a5 `GET /api/v1/vat-periods/{year}` (formulaire) d'une année en reçu rend encore `ConsiderationNotServed` après cette
-  story (la levée est à 87-3a, Q-1a-1 tranchée) : le test existant n'est pas touché.
+- T-a5 le formulaire d'une année en reçu reste indisponible après cette story (la levée est à 87-3a, C-0-10) :
+  `GET /api/v1/vat-periods/{year}/{period}/form` → `409 VAT_FORM_UNAVAILABLE`, `details.reason =
+  "consideration_not_served"`, et `GET /api/v1/vat-periods/{year}` → `unavailableReason` de même — le test existant
+  (`crates/kesh-api/tests/vat_form_e2e.rs`, cas `2028`) n'est pas touché.
 - T-a4 parité des clés i18n des quatre locales (test existant du crate, recompté).
 
 ## Mutations prescrites (règles critiques ; chacune doit faire rougir au moins un test, relevé au Change Log)
@@ -365,6 +395,8 @@ TVA est non nulle (C-1a-6 : le compte ordinaire reste exigé en reçu, le règle
 - M8 l'étape « (2 différé) » lue aussi en convenu (refus d'ambiguïté en convenu) → T-d6 rouge.
 - M10 l'avoir de mode changé recopie le compte de TVA de la vente au lieu de celui des réglages (ou l'inverse) → T-d8 rouge.
 - M11 `ConfigurationRequired` supprimé en reçu → T-d14 rouge.
+- M12 la condition de `VAT_CODE_REQUIRED` laissée à « convenu » (prédicat de C-1a-16 non employé par ce site) →
+  T-d14 rouge (ligne sans code d'une année en reçu).
 - M9 `appliquer_mode_recu` ne retire pas `VatPayable` de `generated.roles` → un test où le compte de TVA due est
   **non imputable** et la facture en reçu (validée) rougit (à ajouter à T-d1 comme cas).
 
@@ -393,14 +425,20 @@ avec son sort.
 
 ### Lecteurs des comptes de TVA — ce que le mode reçu change pour eux (ensemble clos, recompté à l'étape 0)
 
-Commande : `grep -rn "default_vat_payable_account_id\|VatPayable\b" crates/kesh-db/src crates/kesh-report/src crates/kesh-api/src --include=*.rs`
-(relevé à la fiche : kesh-db `credit_notes`, `invoice_settlements`, `invoice_settlements_write`, `company_invoice_settings`,
-`vat_concordance`, `vat_recoding`, `accounts` ; kesh-report `vat_report`, `balance_sheet` ; kesh-api `company_invoice_settings`,
-`contrepartie_tva`, `journal_entries`).
+Commande, **les deux côtés** (TVA due et impôt préalable) :
+`grep -rln "default_vat_payable_account_id\|default_vat_recoverable_account_id\|VatPayable\b\|VatRecoverable\b" crates/kesh-db/src crates/kesh-report/src crates/kesh-api/src --include=*.rs`
+(relevé à la validation P2, hors `test_fixtures.rs` et définitions — `entities/account.rs`,
+`entities/company_invoice_settings.rs`, `errors.rs` des deux crates — : kesh-db `invoices`, `credit_notes`,
+`supplier_invoices`, `invoice_settlements`, `invoice_settlements_write`, `company_invoice_settings`, `vat_concordance`,
+`vat_recoding`, `accounts` ; kesh-report `vat_report`, `balance_sheet` ; kesh-api `vat_tax_account`,
+`routes/company_invoice_settings`, `routes/contrepartie_tva`, `routes/journal_entries`, `exports/csv_tables`).
 
 | Lecteur | Ce que la validation en rôles différés lui fait | Sort |
 |---|---|---|
-| `kesh-report/src/vat_report.rs:186-` (`GET /api/v1/reports/vat`, rapport « par taux » de la 11-2) | la TVA due vient des **lignes de factures validées**, la réconciliation (`:262-`) la compare au solde du compte de TVA due des réglages **isolé aux écritures de ventes** : en reçu, ce solde reste vide jusqu'au règlement, le rapport annonce `reconciliation_status = "delta"` pour toute période d'une année en reçu ; le solde de l'impôt préalable lu au réglage est vide de même | **angle mort assumé** (Q-1a-5) : issue à ouvrir au développement, reprise proposée à 87-3a ; `kesh-report` n'est pas un module de 87-1a |
+| `kesh-report/src/vat_report.rs:186-` (`GET /api/v1/reports/vat`, rapport « par taux » de la 11-2) | la TVA due vient des **lignes de factures validées**, la réconciliation (`:211-226`, solde lu par `due_account_balance_sales_scope` `:266`) la compare au solde du compte de TVA due des réglages **isolé aux écritures de ventes** : en reçu, ce solde reste vide jusqu'au règlement, le rapport annoncerait `reconciliation_status = "delta"` pour toute période d'une année en reçu ; le solde de l'impôt préalable (`recoverable_balance` `:373`) est vide de même | **sans objet une fois 83-6 livrée** (Q-1a-5) : la story 83-6 (Epic 83, `ready-for-dev`, dernière de l'epic, avant l'Epic 85 donc avant le développement de 87-1a) supprime le rapport, ses routes et `vat_report.rs` ; l'étape 0 le vérifie (`test -e crates/kesh-report/src/vat_report.rs` faux) ; s'il existe encore, angle mort assumé et issue ouverte au développement |
+| `kesh-api/src/vat_tax_account.rs` (`compte_tva_designe`, assistant de TVA 82-1a, codage 82-5a) | choisit le compte **ordinaire** désigné d'un rôle ; écrit des rôles ordinaires (principe 4) | non concernés |
+| `kesh-api/src/exports/csv_tables.rs:1486-1514` | exporte les deux colonnes de réglage des comptes de TVA (copie brute) | non concerné |
+| validations (`invoices`, `supplier_invoices`) et `accounts` | sites 1 et 3 de l'inventaire ; `accounts` lit et écrit le rôle d'un compte | AC-5, AC-6 ; `accounts` non concerné |
 | formulaire (83-1) et concordance (83-3a), 84-5 | ignorent les rôles différés ; la concordance ne lit que les comptes `VatPayable`/`VatRecoverable` | **vérifié** (§ Contexte), T-d12 |
 | `balance_sheet.rs:512` | classe déjà les deux comptes différés au bilan | rien à faire |
 | avoir, solde, règlement (`credit_notes`, `invoice_settlements*`, `sale_vat_lines`) | lisent la TVA de la vente sur son écriture | avoir : AC-7 ; solde et règlement : 87-2a |
@@ -462,7 +500,9 @@ Story non redécoupée (consigne du kickoff).
     le compte de TVA due de la juridiction du code** (pour `CH`, rôle `VatPayable`) — par une génération qui rend des
     `NewJournalEntryLine` (ou `GeneratedLines`) **avant** `create_in_tx`, sans l'appeler elle-même, et qui garde les
     invariants positionnels (créance, arrondi) ; **et** la branche « années non servies » (C-0-4 de l'Epic 85) écrite
-    de façon à ce que 87-1a en retire le reçu en un seul endroit (le reçu y passe alors par la génération codée) ;
+    de façon à ce que 87-1a y fasse entrer le reçu par **un seul prédicat** partagé avec la condition de
+    `VAT_CODE_REQUIRED` (AC-7 de 85-4a) et celle de la génération codée (AC-8), C-1a-16 — le reçu passe alors par la
+    génération codée ; même attente envers 85-7a (AC-6, AC-7, AC-10) et 85-5 ;
   - **85-5** : l'avoir codé (lignes héritant du code et du groupe de la facture) et la ventilation des soldes par
     code ; le lecteur `invoice_settlements::sale_vat_lines` de **85-1**, que 87-1a étend au rôle `tax_deferred`
     (rendre le rôle de chaque ligne ; écriture « codée » si au moins une ligne `tax` **ou** `tax_deferred`) — si 85-1
@@ -478,7 +518,8 @@ Story non redécoupée (consigne du kickoff).
   que seul Kesh écrit ; l'API manuelle refuse toujours les rôles différés en forme).
 - **Epic 83** (sur la branche) : le formulaire et la concordance ignorent les rôles différés — vérifié au code
   (§ Contexte), rien à changer ; **le service du formulaire pour une année en reçu (`ConsiderationNotServed`) n'est
-  pas levé par 87-1a** (Q-1a-1).
+  pas levé par 87-1a** (Q-1a-1, C-0-10) ; **83-6** retire l'ancien rapport `GET /api/v1/reports/vat` avant 87-1a
+  (Q-1a-5 sans objet, vérifié à l'étape 0).
 - **Epic 84** (sur la branche) : gel `VAT_PERIOD_FILED` sur `ligne_codee` (différée comprise), inchangé (C-1a-8).
 - **Epic TVA-4b** : rien d'attendu par 87-1a.
 - **87-1b** : affiche `deferredAccounts` (AC-11) et les messages des deux refus (clés frontend) ; écrit le chapitre
@@ -506,7 +547,8 @@ Story non redécoupée (consigne du kickoff).
 - `droit-tva.md` § 2 (art. 39 LTVA ; art. 106-107 OTVA).
 - Fichier d'epic `_bmad-output/planning-artifacts/epic-87-recu-periodes-acomptes.md` (noms partagés, interfaces) ;
   registre `epic-87-choix-autonomes.md` (C-0-3, C-0-6) ; fichier d'epic 85 (branche `epic/tva-5-documents`, C-0-4) ;
-  fiche 85-1 (worktree de l'Epic 85, non commitée à la date de la fiche).
+  fiche 85-1 (commitée sur `epic/tva-5-documents`, relue à la tête `2db787e31`) ; fiche 83-6 (retrait de l'ancien
+  rapport de TVA).
 
 ## Notes de version
 
@@ -554,8 +596,10 @@ Story non redécoupée (consigne du kickoff).
   rôles différés ne sont écrits que par Kesh (validation, transfert, transition). Seul son texte change.
 - **C-1a-10** — Numéros de l'Epic 85 : 85-4a (factures client codées), 85-5 (avoirs et soldes codés, `write_off_vat` par
   code), 85-7a (factures fournisseur codées), 85-1 (lecteur de la TVA de la vente) ; le fichier d'epic 87 les porte
-  depuis son réalignement du 2026-12-10 (`8cf008c06`), rien à reporter. Dates des fiches de l'Epic 85 lues à la
-  validation P1 : `epic/tva-5-documents`, tête `fbd5167b1`.
+  depuis son réalignement du 2026-12-10 (`8cf008c06`), rien à reporter. Fiches de l'Epic 85 lues à la validation P1
+  à la tête `fbd5167b1` de `epic/tva-5-documents`, relues à la validation P2 à la tête `2db787e31` (85-1 validée P2 :
+  `sale_vat_lines`, AC-3 et AC-4 de 85-1 inchangés pour ce qu'en attend 87-1a ; forme codée limitée à `tax`, d'où
+  l'extension au rôle `tax_deferred` par 87-1a).
 - **C-1a-11** — `deferredAccounts` sur `GET /api/v1/vat-settings` (ajout), calculé par la même règle que la
   validation : l'écran (87-1b) n'a pas à reproduire la règle C-0-3 (DRY).
 - **C-1a-13** — **Une seule fonction sur des lignes** : `appliquer_mode_recu_aux_lignes(&mut [NewJournalEntryLine])`
@@ -566,18 +610,28 @@ Story non redécoupée (consigne du kickoff).
   (doc-comment de `validate_invoice`, « fenêtre de la milliseconde ») : un changement de mode commité entre cette
   lecture et le commit de la validation peut passer ; écrit comme angle mort assumé, la transition (87-3a) étant le
   seul geste qui change le mode d'une année en cours.
+- **C-1a-15** — **Avoir à mode changé, convenu à la date de l'avoir** : le refus `ConfigurationRequired` du réglage
+  de TVA due se rend en (3 bis), avant tout verrou, et le compte des réglages est jugé comme les autres comptes de
+  l'avoir — archivé → `CreditNoteAccountsArchived` (convention de l'avoir, `credit_notes.rs:619-633`), type et
+  imputabilité par `check_written` sur le seul rôle `VatPayable`. Motif : une seule table de refus par geste (l'avoir
+  nomme ses comptes archivés) ; `InactiveOrInvalidAccounts`, refus de la validation d'une facture, n'a pas cours ici.
+- **C-1a-16** — **Un seul prédicat « année servie en documents codés »** (méthode effective, convenu ou reçu,
+  assujettie) pour les sites de l'Epic 85 qui jugent aujourd'hui « convenu » (85-4a AC-7, AC-8, AC-9 ; 85-7a AC-6,
+  AC-7, AC-10 ; 85-5) : réemployé s'il existe, extrait sinon. Motif : la raison `received` et l'exigence du code se
+  retirent et s'étendent ensemble, sans qu'un site oublié laisse une pièce en reçu non codée.
 - **C-1a-12** — Aucune capture d'écran : la story n'ajoute aucun contrôle visible (87-1b les prend).
 
 ### Questions produit
 
-- **Q-1a-1** — **Tranchée (validation P1)** : le formulaire ne sert pas encore une année en reçu
+- **Q-1a-1** — **Tranchée (validation P1), reportée au registre en C-0-10** : le formulaire ne sert pas encore une année en reçu
   (`ConsiderationNotServed`, `vat_form.rs:407` dans `motif_d_indisponibilite`, `:398-412`). **87-1a ne la lève pas** : sans
   le transfert des deux côtés (87-2a, 87-2b) le formulaire d'une année en reçu compterait zéro. **La levée est à 87-3a**
   (dernière story serveur avant l'écran, avec la concordance des comptes différés) : elle retire la branche
   `ConsiderationNotServed` de `motif_d_indisponibilite`, adapte les tests qui l'attendent et ajoute le formulaire d'une
   année en reçu aux E2E ; 87-2a et 87-2b prouvent leurs chiffres par le calcul pur `calculer_formulaire`, sans passer par
-  la route. T-a5 garde la route inchangée ici. Le fichier d'epic ne la nomme encore dans aucune ligne : « À reprendre
-  ailleurs » du rapport P1.
+  la route. T-a5 garde la route inchangée ici. Le registre la porte (C-0-10 : formulaire, concordance, XML
+  `formOfReporting = 2` et dépôt servis au reçu par 87-3a) ; la ligne de 87-3a du fichier d'epic ne la nomme pas
+  encore (signalé au rapport de la validation P2).
 - **Q-1a-2** — Impôt sur les acquisitions en reçu : différé comme le reste (la créance naît au paiement, art. 48
   LTVA, **non relu dans `droit-tva.md`** ni, à la validation P1, sur le texte officiel — la page n'était pas lisible
   par l'outil —, à confirmer par le décideur TVA) ; tranché ainsi en attendant. **Portée de l'incertitude** : dette et
@@ -587,9 +641,10 @@ Story non redécoupée (consigne du kickoff).
   rôles ordinaires.
 - **Q-1a-5** — Le rapport « par taux » (`GET /api/v1/reports/vat`, `vat_report.rs`) lit les factures et non les rôles :
   pour une période d'une année en reçu, sa réconciliation annoncerait `delta` à tort (inventaire des lecteurs).
-  Proposé : à 87-3a, pour une période dont l'année est en reçu, la réconciliation rend `not_applicable` (delta 0) et
-  le rapport garde sa lecture des factures, qui n'est pas le décompte (le formulaire l'est) ; à confirmer. Hors
-  module de 87-1a.
+  **Sans objet** dès que la story **83-6** est livrée : elle retire ce rapport (routes, calcul, rendus, écran ; rupture
+  de contrat décidée par le mainteneur le 2026-12-06), et elle se développe avant l'Epic 85, donc avant 87-1a. L'étape
+  0 le vérifie ; si le rapport existait encore à la release de l'Epic 87, l'angle mort serait réel : une issue
+  s'ouvrirait (« on trace toujours »), sans correctif dans 87-1a (`kesh-report` hors de ses modules).
 - **Q-1a-6** — **TVA d'importation en reçu** : la ligne de TVA seule à base déclarée (85-7a) est différée comme tout
   impôt préalable de l'année en reçu (AC-6, T-d9) ; le texte de loi sur le moment de la déduction de l'impôt sur
   l'importation (payé à l'administration, non à un fournisseur) n'est pas relu : à confirmer. Si elle se déduit à la
@@ -636,3 +691,20 @@ entre-temps sur une pièce en reçu est un état de développement, sans valeur 
   numéros de l'Epic 85 périmés (C-1a-10, Dépendances), fonction d'audit des lignes nommée (AC-10), lecture du statut sans
   verrou (C-1a-14), portée de Q-1a-2 et Q-1a-6 (importation), garde de release, emplacement de `GeneratedLines`. Statut laissé
   à `drafted` (MEDIUM présents).
+- 2026-12-10 — **Validation P2** (passe ciblée (P2), modèle A, sur la remédiation de la P1, `c4ee1b8a6`) : 0 CRITICAL,
+  0 HIGH, 3 MEDIUM, 8 LOW avant remédiation (rapport `87-1a-validate-p2`, hors dépôt). Les trois MEDIUM viennent de la
+  remédiation de la P1 (recyclage). MEDIUM remédiés : (1) avoir à mode changé — le compte des réglages archivé rendait
+  `InactiveOrInvalidAccounts` par `check_written` « rejoignant les rôles écrits de l'avoir », alors que l'avoir n'a pas
+  de rôles écrits ni d'appel à `check_written` et nomme ses comptes archivés (`CreditNoteAccountsArchived`,
+  `credit_notes.rs:619-633`), et le `ConfigurationRequired` n'avait plus de site après 85-1 (AC-3 de 85-1) : refus en
+  (3 bis), archivé → `CreditNoteAccountsArchived`, type et imputabilité par `check_written` sur `VatPayable` seul
+  (C-1a-15), T-d8 corrigé ; (2) table des lecteurs : la commande ne cherchait que le côté TVA due et manquait
+  `vat_tax_account.rs`, `exports/csv_tables.rs`, `supplier_invoices` — commande des deux côtés, lignes ajoutées ;
+  (3) « retire la raison `received` en un seul endroit » : l'Epic 85 juge « convenu » à plusieurs sites (85-4a AC-7,
+  AC-8, AC-9 ; 85-7a AC-6, AC-7, AC-10 ; 85-5), `VAT_CODE_REQUIRED` cité à AC-6 au lieu d'AC-7 — prédicat unique
+  (C-1a-16), recensement à l'étape 0, T-d14 étendu, M12. LOW remédiés : Q-1a-1 renvoie au registre C-0-10 ; Q-1a-5 et
+  la ligne du rapport `/reports/vat` sans objet une fois 83-6 livrée (vérifié à l'étape 0) ; T-a5 nomme les vraies
+  routes et le test existant ; T-c2 couvre `role_ordinaire` et `role_de_compte_ordinaire` ; T-d14 couvre la facture
+  fournisseur ; étape de verrou des candidats différés nommée pour la facture fournisseur et l'avoir (AC-6, AC-7) ;
+  listes Markdown réindentées (AC-1, AC-2, AC-5, AC-7) ; tête de l'Epic 85 relue (`2db787e31`, C-1a-10, References).
+  Statut laissé à `drafted` (MEDIUM présents).
