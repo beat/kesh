@@ -197,7 +197,8 @@ et ce sont les règlements (87-2a, 87-2b) qui la feront naître, au prorata, dan
        `GeneratedLines` et `credit_notes.rs` n'appelle pas `check_written` aujourd'hui : cet appel est neuf, limité à
        ce cas (`DesignatedAccountsWrongType`, `DesignatedAccountsNotPostable`) ; parmi les doc-comments que 85-1
        (AC-5) réécrit, **ceux de l'avoir seuls** ajoutent l'exception « sauf à mode changé » (la TVA due vient alors des
-       réglages, type et imputabilité contrôlés) : `credit_notes.rs` en-tête de module (`:12-14`, pour la seule clause « TVA due »), `:350-362` et
+       réglages, type et imputabilité contrôlés) : `credit_notes.rs` en-tête de module (`:12-14`, pour la seule clause « TVA due » ; 85-1 AC-5 ne vise que `:14` et ne
+       réécrit pas `:12-13` : si ce n'est pas fait à la reprise, 87-1a le réécrit, T0 le constate), `:350-362` et
        `:510-517`, et la puce de l'avoir de `company_invoice_settings.rs:1194-1199` (dont « jamais `postable` », faux
        dans ce cas) ; ceux du solde du reste (`invoice_settlements_write.rs`, `invoice_settlements.rs:380-381` et `:830`,
        `errors.rs:2062`, puce `company_invoice_settings.rs:1200-1204`) ne changent pas ; aucune occurrence neuve de `#525`
