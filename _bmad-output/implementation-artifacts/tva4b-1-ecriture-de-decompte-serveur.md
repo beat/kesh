@@ -1,6 +1,6 @@
 # Story tva4b-1 : L'écriture de décompte, côté serveur
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Epic TVA-4b « Comptabiliser et payer le décompte de TVA » (numéro d'epic à attribuer, clés provisoires
 `tva4b-…`), refs #397. Fiche écrite le 2026-12-10 en mode non interactif, sur la tête de
@@ -221,7 +221,7 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
     `depots_tva.rs:70-74` ; jamais au MCP ; paramètres facultatifs `?date=YYYY-MM-DD&roundingAccountId=` pour
     prévisualiser un choix ; la structure de requête porte `date` avec `#[serde(default, deserialize_with =
     "crate::dates_recues::date_opt")]`, comme le corps du `POST` — la garde `dates_recues_garde.rs` couvre les items
-    `Deserialize` de `src/routes`, requêtes comprises, et aucune exception ne s'écrit). Les paramètres se reçoivent en `Result<Query<…>, QueryRejection>` et passent par `routes::vat::requete` (`routes/vat.rs:54`, `pub(crate)`) : une `date` mal formée ou hors de la plage de la base (`date_opt`), un `roundingAccountId` non numérique ou une clé répétée sont refusés en `400 VALIDATION_ERROR` (JSON, message qui nomme le paramètre, C-1-17), avant le `404`, par l'extracteur et non par le handler. Ordre : `404 VAT_RETURN_NOT_FOUND` (autre
+    `Deserialize` de `src/routes`, requêtes comprises, et aucune exception ne s'écrit). Les paramètres se reçoivent en `Result<Query<…>, QueryRejection>` et passent par `routes::vat::requete` (`routes/vat.rs:54`, `pub(crate)`) : une `date` mal formée ou hors de la plage de la base (`date_opt`), un `roundingAccountId` non numérique ou une clé répétée sont refusés en `400 VALIDATION_ERROR` (JSON, message qui nomme le paramètre, C-1-17), avant le `404` : Axum capte le rejet (`QueryRejection`), et le handler le convertit par `requete` en **première instruction**, avant toute lecture (patron de `list_vat_rates`, `routes/vat.rs:150-152`). Ordre : `404 VAT_RETURN_NOT_FOUND` (autre
     société comprise) ; décompte **comptabilisé** (`settlement_entry_id` non nul) → `200 { state: "settled", … }`
     (quel que soit son statut) ; sinon statut autre que `filed` → `409 VAT_RETURN_NOT_FILED { status }` ; méthode
     TDFN ou taux forfaitaire → `409 VAT_SETTLEMENT_METHOD_NOT_SERVED { method }` (C-0-6) ; sinon `200 { state:
@@ -261,7 +261,11 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
     — `SettleVatReturnExtractor`, patron de `FileVatReturnExtractor`, `routes/vat_returns.rs:114`, `extractors.rs:18` —
     qui convertit **tout** rejet du corps, JSON illisible, champ requis absent, et `date` mal formée ou hors de la plage
     de la base refusée par `date_opt`, en `400 VALIDATION_ERROR` et non en `422` natif ; il s'exécute avant le handler,
-    donc avant le `404` ; le `?date=` du `GET` : même code, AC-11, C-1-17) ;
+    donc avant le `404` ; le `?date=` du `GET` : même code, AC-11, C-1-17 ; le message du corps est celui de la macro,
+    « corps JSON malformé ou champ requis manquant (…) », sans le texte de plage de `date_opt` ; description des champs
+    `"version, date? (AAAA-MM-JJ), roundingAccountId?, fingerprint?"`, sans le marqueur « 1000 à 9999 » de
+    `dates_bornes_e2e.rs:47`, qui rendrait tout refus de ce corps semblable à un refus de plage ; le test 18 juge le code,
+    non ce texte) ;
     `404 VAT_RETURN_NOT_FOUND` (jugé sur le pool, avant la transaction, comme `file_vat_return`,
     `routes/vat_returns.rs:696-702`) ; **dans la transaction, après les verrous (AC-14)** :
     `409 OPTIMISTIC_LOCK_CONFLICT` (`version` du décompte) ; `409 VAT_RETURN_ALREADY_SETTLED { entryId }` (avant
@@ -339,7 +343,7 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
     refus typé) et `clear_settlement_in_tx(tx, company_id, id, entry_id)` (`… SET settlement_entry_id = NULL, version
     = version + 1 WHERE … AND settlement_entry_id = ? AND payment_entry_id IS NULL`) ; `insert_settlement_cancellation_in_tx`
     (seule écriture de `vat_return_settlement_cancellations` ; **aucune** fonction ne la met à jour ni ne la
-    supprime ; lecture `list_settlement_cancellations(conn, company_id, …)` pour tva4b-2). L'inventaire clos du
+    supprime ; aucune fonction de lecture : tva4b-2 lit la table par sa propre requête, C-2-8, C-1-18). L'inventaire clos du
     doc-comment (`repositories/vat_returns.rs:45-69`) remplace la puce « colonnes `rf_reference`, `amount_due` et
     `settlement_entry_id`, écrites hors de l'Epic 84 » par ces deux fonctions pour `settlement_entry_id` (et laisse
     `rf_reference`, `amount_due` à tva4b-3, `payment_entry_id` à tva4b-4) et y ajoute la table d'historique (insertion
@@ -363,7 +367,11 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
     `assert_eq!(tout.len(), 195)` → 197 (`:1954`, avec sa ligne d'historique) et le manuel d'administration, que la
     garde `le_manuel_dit_le_compte_du_registre` lit — `docs/manual/fr/chapitres/administration/securite.tex:107`,
     « 181 des 190 routes à verbe mutant » → « 183 des 192 » et « 181 + 4 + 5 = 190 » → « 183 + 4 + 5 = 192 » ; tous
-    recomptés par la garde après la fusion de tva4b-3 et tva4b-4, qui y ajoutent aussi). `journal_entry.created` et `journal_entry.reversed` restent
+    recomptés par la garde après la fusion de tva4b-3 et tva4b-4, qui y ajoutent aussi) ; **et** la puce « Les décomptes de TVA déposés »
+    du même chapitre (`securite.tex:113`) reçoit les trois routes et leurs rangs (`GET …/settlement` par tous les rôles,
+    clés d'API comprises ; `POST` et `DELETE` réservés aux rôles Comptable et Administrateur, clé `read-write` du même
+    rang, clé `read` → `403 API_KEY_READ_ONLY`) et les deux actions `vat_return.settled` et
+    `vat_return.settlement_cancelled` (C-1-18 ; tva4b-7 n'y est plus que le filet, sa C-7-12). `journal_entry.created` et `journal_entry.reversed` restent
     écrits par le socle.
 17. **AC-17 — RBAC et multi-société.** `GET` dans les routes de lecture (`lib.rs:1506-1526`), `POST` et `DELETE` dans
     `comptable_routes` (`lib.rs:770-784`) ; Consultation → `403` aux deux écritures ; une clé `read-only` → `403` ;
@@ -378,7 +386,16 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
     (`grep -nE "OWNED_BY_SETTLEMENT|bankTransaction" docs/api-external.md`, relevé à T0 : `:481`, `:693-694`, `:794`
     — `document.type` gagne `vatReturn`, et le journal d'audit du lettrage en reçoit la valeur —, `:909`, `:929`) ; la
     sortie de l'outil MCP `kesh_postes_ouverts` gagne la valeur `vatReturn` de `nature` (additif, AC-19). Phrase
-    « `amountDue` (toujours `null` dans cette release) » laissée à tva4b-3.
+    « `amountDue` (toujours `null` dans cette release) » laissée à tva4b-3. La table du § 10 « Gestion des erreurs »
+    (lignes `VAT_RETURN_*`, `:3077-3084` au relevé, T0 le refait) reçoit une ligne par code de cette story (code,
+    statut, route, `details`, mention de la release) : `VAT_RETURN_NOT_FILED` si 84-6a ne l'y a pas inscrite (sinon
+    sa ligne est élargie au `GET` et au `POST …/settlement`, `details { status }`), `VAT_RETURN_ALREADY_SETTLED`,
+    `VAT_RETURN_NOT_SETTLED`, `VAT_SETTLEMENT_PAID`, `VAT_SETTLEMENT_METHOD_NOT_SERVED`, `VAT_SETTLEMENT_ACCOUNT_MISSING`
+    et les six codes de C-1-13 ; `VAT_RETURN_NOT_FOUND` (`/vat-returns/{id}…`) couvre déjà les trois routes. Les
+    phrases que cette story rend fausses sont récrites (C-1-18) : `:2861` (« le delta n'est pas comptabilisé ») et
+    `:2972-2973` (« la comptabilisation et le paiement de la différence … ne sont pas faits par Kesh ») disent que la
+    comptabilisation passe par `…/settlement` (renvoi à la sous-section neuve) ; la moitié « paiement » reste vraie
+    jusqu'à tva4b-4, qui la récrit (sinon le filet de tva4b-7, sa C-7-11).
 
 ### E. La propriété de l'écriture et les gels
 
@@ -443,7 +460,11 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
     tableau d'AC-8 en prose), l'annulation (contre-passation datée de l'écriture, refusée si payé ou si une version
     plus récente est comptabilisée), l'écriture en lecture seule hors du décompte, TDFN et taux forfaitaire non servis.
     Mention d'en-tête comme `:681` (« les gestes passent par l'API `/api/v1/vat-returns/{id}/settlement` ; l'écran les
-    reprend ») — tva4b-5 la retire en ajoutant l'écran. **Pas de PDF** (régénéré à la release).
+    reprend ») — tva4b-5 la retire en ajoutant l'écran. Phrases que cette story rend fausses, récrites (C-1-18) :
+    `:677` (« L'écart n'est pas comptabilisé par Kesh : l'écriture de décompte viendra avec la comptabilisation du
+    décompte ») renvoie à `sec:decompte-tva-comptabiliser` (le delta du rectificatif se comptabilise) ; `:697` (« Kesh
+    ne la comptabilise pas », différence de la concordance) dit qu'elle se comptabilise comme un décompte (même
+    renvoi), le paiement restant décrit par tva4b-5 (`sec:decompte-tva-payer`). **Pas de PDF** (régénéré à la release).
 
 ## Tasks / Subtasks
 
@@ -463,7 +484,7 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
   `document_owners`, `ReversalBlocker::OwnedByVatReturn`, `ReversalAuthority::VatReturn`, `client_invoice_of`, et le `match` MCP
   de `postes_ouverts.rs` (AC-19) ; `uq_vat_returns_settlement_entry` et `usable_role_account` / `usable_settlement_account` ;
   `lock_for_settlement_in_tx`, `mark_settled_in_tx`, `clear_settlement_in_tx`, `insert_settlement_cancellation_in_tx`,
-  `list_settlement_cancellations`, lecture « déjà passé »
+  lecture « déjà passé »
   (`settled_postings_in_tx` : lignes des écritures `settlement_entry_id` des autres versions verrouillées,
   `SUM(debit − credit)` par compte, plus la liste des écritures pour `previousEntries`), lecture du compte de rôle
   `VatSettlement` utilisable et du compte d'arrondi (`Lecture::Conseil` pour le `GET`, `LOCK IN SHARE MODE` sous le
@@ -555,7 +576,7 @@ réglage de l'année, écritures codées, dépôt par `POST /vat-returns` puis `
     remplacé : `POST` → `ALREADY_SETTLED` (non `NOT_FILED`) ; aucune date proposable avant les verrous (rang 3 sauté)
     → `DATE_UNAVAILABLE`, et la même avec un exercice ouvert entre le calcul et les verrous → `PROPOSAL_CHANGED` ;
     `DELETE` d'un décompte non comptabilisé → `NOT_SETTLED` sans verrou d'exercice ; arrondi non nul sans compte → `ROUNDING_ACCOUNT_MISSING`
-    (avant `NOTHING_TO_POST`) ; chaque `reason` de `ROUNDING_ACCOUNT_INVALID` ; une `date` mal formée ou hors plage, au corps du `POST` et au `?date=` du `GET` : `400 VALIDATION_ERROR` aux deux (C-1-17), refusée avant le `404`.
+    (avant `NOTHING_TO_POST`) ; chaque `reason` de `ROUNDING_ACCOUNT_INVALID` ; une `date` mal formée ou hors plage, au corps du `POST` et au `?date=` du `GET` : `400 VALIDATION_ERROR` aux deux (C-1-17), refusée avant le `404` ; de même un `roundingAccountId` non numérique ou répété au `GET`, et un corps illisible ou sans `version` au `POST` et au `DELETE` (`400 VALIDATION_ERROR`, sur un décompte inexistant : jamais `404`).
 19. `rectificatif_delta` : r1 déposée et comptabilisée, réouverture, correction datée dans la période, r2 déposée →
     `GET` rend `basis: "correction"`, le delta seul, `previousEntries = [r1]` ; après `POST`, Σ des deux écritures sur
     le compte de décompte = montant de r2.
@@ -677,7 +698,7 @@ réglage de l'année, écritures codées, dépôt par `POST /vat-returns` puis `
 `crates/kesh-api` (`exports/global.rs`, `exports/csv_tables.rs`, `pre_upgrade_backup/tests.rs`,
 `mcp/outils/postes_ouverts.rs`, `routes/vat_returns.rs`, `services/decompte_ecriture.rs`, `services/depots_tva.rs`, `errors.rs`,
 `lib.rs`, `audit_labels.rs`, tests) ; `crates/kesh-i18n` (quatre catalogues) ; `docs/` (`migrations-idempotence-audit.md`,
-`api-external.md`, manuel FR). **Cinq modules de code** (`kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`, docs) : à la
+`api-external.md`, manuel FR : `rapports-comptables.tex`, `administration/securite.tex`). **Cinq modules de code** (`kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`, docs) : à la
 limite de la règle de splitting préventif (plus de cinq), non au-delà ; aucun frontend (tva4b-6). La story est
 découpée au kickoff ; elle ne se découpe pas davantage. **Si la validation la juge trop large**, découpage proposé
 (non appliqué) : tva4b-1a (migration, kesh-core, propriété et AC-19 à AC-22) / tva4b-1b (routes, audit, API,
@@ -710,8 +731,9 @@ terminé.
   `audit_labels.rs:255-270` ; `tests/audit_route_registry.rs:486-531, 559-571, 1390-1410` ;
   `tests/dates_recues_garde.rs` ; `dates_recues.rs:43-70`.
 - `crates/kesh-db/tests/journal_entries_modification.rs:40-155` ; `crates/kesh-api/tests/exports_global_e2e.rs:1230-1254`.
-- `docs/migrations-idempotence-audit.md:17, 125-150` ; `docs/api-external.md:247, 2639-2830` ;
-  `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex:521-700`.
+- `docs/migrations-idempotence-audit.md:17, 125-150` ; `docs/api-external.md:247, 2639-2830, 2861, 2972-2973, 3030-3084` ;
+  `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex:521-700` ; `docs/manual/fr/chapitres/administration/securite.tex:107, 113` ;
+  `crates/kesh-api/src/routes/vat.rs:54, 150-152` ; `extractors.rs:1-60`.
 
 ## Dépendances (à recontrôler à la validation et à T0)
 
@@ -725,8 +747,8 @@ terminé.
 - **Epic 83** : `effet_sur_les_totaux` reste la seule table chiffre → total ; si 83-6 la déplace, l'appel suit.
 - **tva4b-2** : (a) reconnaît l'écriture de décompte par `settlement_entry_id` (lien vivant), l'exclut du mouvement de
   sa période dans la concordance et liste celle d'une autre période ; (b) **sa Q-2-1 (trace des annulées), tranchée par
-  le registre C-0-11** : cette story crée et écrit `vat_return_settlement_cancellations` (AC-1, AC-13, AC-15) et la
-  lecture `list_settlement_cancellations` ; l'annulation est datée de l'écriture d'origine (`OriginDate`), si bien
+  le registre C-0-11** : cette story crée et écrit `vat_return_settlement_cancellations` (AC-1, AC-13, AC-15), sans
+  fonction de lecture (tva4b-2 la lit par sa propre requête, sa C-2-8 ; C-1-18) ; l'annulation est datée de l'écriture d'origine (`OriginDate`), si bien
   que l'écriture annulée et sa contre-passation tombent le même jour, dans la même période ; (c) la colonne
   `payment_entry_id` et la table d'historique sont aux absences admises et à la sauvegarde (AC-3).
 - **84-6a** (`ready-for-dev`, développée **avant** cette story) : **définit** `409 VAT_RETURN_NOT_FILED` (C-6a-3 :
@@ -815,6 +837,13 @@ terminé.
   `400 VALIDATION_ERROR`, et la fiche n'a aucun refus antérieur à préserver. Alternative : `Json<T>` et `Query<T>` natifs
   (classe C de `dates_recues.rs:7-9` : `422` texte au corps, `400` texte à la requête), refus en texte hors du contrat
   JSON des autres routes. Réversible avant la fusion.
+- **C-1-18** — *(Validation P5, reprises croisées.)* (a) Aucune fonction `list_settlement_cancellations` : son seul
+  consommateur prévu, tva4b-2, lit la table par sa propre requête bornée (sa C-2-8) ; une lecture sans appelant serait du
+  code mort. Alternative : la garder pour un usage futur (non retenue : rien ne l'exerce). (b) Cette story écrit au
+  manuel et à `docs/api-external.md` ce que ses routes rendent faux ou ajoutent : codes au § 10, phrases
+  `rapports-comptables.tex:677`, `:697` et `api-external.md:2861`, `:2972-2973`, puce `securite.tex:113` ; tva4b-7 n'en
+  est que le filet (ses C-7-10 à C-7-12). Alternative : tout laisser à tva4b-7 (documentation fausse entre deux
+  fusions). Réversible.
 
 ### Questions produit (tranchées comme le dirait la conception ; le développement suit la proposition)
 
@@ -840,7 +869,9 @@ terminé.
   forfaitaire : pas encore servis (refus nommé).
 - **Modifié** — L'écriture de décompte appartient à son décompte : sa modification, sa suppression, sa
   contre-passation directe et la pose d'un code TVA sont refusées (`409 OWNED_BY_VAT_RETURN`), comme pour une
-  écriture de facture. `GET /vat-returns/{id}` sert `paymentEntryId`.
+  écriture de facture. `GET /vat-returns/{id}` sert `paymentEntryId`. Valeurs neuves de listes fermées (additives) :
+  `OWNED_BY_VAT_RETURN` aux motifs de blocage, `vatReturn` au type de pièce des postes ouverts et à la `nature` de
+  l'outil MCP `kesh_postes_ouverts`.
 - ⚠️ **Migration** `20261215000001_vat_return_payment` (une colonne et une table d'historique, non breaking) : sauvegarde complète avant la mise
   à jour ; la version précédente ne démarre pas sur une base migrée.
 
@@ -927,3 +958,23 @@ terminé.
   du SQL de retour marqué hypothèse (le comportement de MariaDB sur l'index implicite est connu, T0 le tranche), C-1-16 (index
   conduit par `payment_entry_id`). Signal de découpage (C-0-14) : MEDIUM → MEDIUM → MEDIUM (2 → 1), recyclage — signalé à
   l'orchestrateur, découpage non appliqué. Statut laissé `drafted` : la passe rend un MEDIUM, remédié, à relire en P5.
+- 2026-12-10 — **Validation P5** — passe ciblée (P5), modèle A, sur la remédiation de la P4 (`2936dce00`) : 0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 4 LOW avant remédiation, tous remédiés. Remédiation P4 relue juste au code : C-1-17 tient — le corps
+  par `impl_validation_extractor!` (`extractors.rs:18` ; l'erreur de `date_opt` naît dans serde, `Json` la rend en
+  `JsonDataError`, converti en `AppError::Validation`, `:37-42` ; aucun champ de corps `date_opt` sous cette macro au
+  dépôt, la mécanique est lue, non constatée : T1 la rend rouge d'abord), la requête par `requete`
+  (`routes/vat.rs:54`, `pub(crate)`) ; AC-12, AC-13 et C-1-14 à C-1-17 cohérents ; l'index composé de tva4b-4 relu
+  (constat de la note des Dépendances juste). LOW : (1) AC-11 disait le refus des paramètres « par l'extracteur et non
+  par le handler », alors que `requete` s'appelle dans le handler (`routes/vat.rs:150-152`) — récrit : rejet capté par
+  Axum, converti en première instruction, avant toute lecture (issu de la P4) ; (2) test 18 ne couvrait que la date
+  parmi les refus de forme de C-1-17 — complété (`roundingAccountId` non numérique ou répété, corps illisible ou sans
+  `version`, jamais `404` ; issu de la P4) ; (3) le message du refus de corps ne porte pas le texte de plage de
+  `date_opt` (la macro le remplace, `extractors.rs:37-42`) : AC-12 le dit et fixe la description des champs ; (4) Notes de version muettes sur les valeurs neuves de listes fermées
+  (`OWNED_BY_VAT_RETURN`, `vatReturn`) — ajoutées. Reprises croisées appliquées : `list_settlement_cancellations`
+  retirée (AC-15, T4, Dépendances tva4b-2 ; C-1-18 a) ; codes au § 10 de `docs/api-external.md` et phrases périmées
+  `api-external.md:2861`, `:2972-2973` (AC-18), `rapports-comptables.tex:677`, `:697` (AC-23), puce `securite.tex:113`
+  (AC-16) prises par cette story, tva4b-7 restant le filet (C-1-18 b) ; aide `usable_settlement_account(conn, company_id,
+  lock)` `pub`, `Option`, déjà conforme. Décisions du 2026-12-10 : aucun taux écrit dans la fiche ; fiche serveur, sans
+  formulaire. Valeurs grepées après patch : `list_settlement_cancellations` (seule C-1-18 la nomme), `par l'extracteur`
+  (aucune), `2861`, `2972`, `:677`, `:697`, `securite.tex:113` (AC, C-1-18, sources). Statut passé à `ready-for-dev` : la
+  passe ne rend aucun finding au-dessus de LOW et ses remédiations ne touchent que la fiche.
