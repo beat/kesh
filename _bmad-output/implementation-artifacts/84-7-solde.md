@@ -1,6 +1,6 @@
 # Story 84-7 : Solde de l'Epic 84
 
-Status: review
+Status: done
 
 *Epic 84 « Les décomptes TVA déposés » (TVA-4 de la conception). Fiche écrite le 2026-12-09 en mode non
 interactif, sur le contenu retenu par l'orchestrateur (trois entrées de la liste des issues proposées de l'epic,
