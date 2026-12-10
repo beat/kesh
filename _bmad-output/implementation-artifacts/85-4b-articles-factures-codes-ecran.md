@@ -1,6 +1,6 @@
 # Story 85-4b : Articles, factures client et contacts — l'écran
 
-Status: ready-for-dev
+Status: drafted
 
 Epic 85 « Les documents codés » (TVA-5, story 5.2 de la conception, côté écran). Aucune migration, aucune règle neuve
 côté serveur : l'écran montre et envoie ce que 85-4a et 85-3 servent.
@@ -100,7 +100,7 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
    par sa clé `context`, pendant écran de `GenreDeDocument` / `ContexteDeProposition` de 85-4a (C-4a-19) et de la valeur
    de la route : `type ContexteDeDocument = { context: 'sale_document'; productId?: number }` — **cette story ne déclare
    que la variante de vente**, comme 85-4a ne pose que `Vente` ; 85-7b y ajoute `| { context: 'purchase_document' }`
-   (85-7b AC-4, l. 137-141 de sa fiche : `accountId` requis, jamais `productId`), **dans le même paramètre**, sans second
+   (85-7b AC-4 : `accountId` requis, jamais `productId` ; renvoi par l'AC et non par numéro de ligne, qui dérive), **dans le même paramètre**, sans second
    paramètre ni changement de signature (C-4b-15). `context: 'sale_document'` : la requête porte `context=sale_document`,
    `accountId` **seulement s'il n'est pas `null`** (`accountId: number | null`, `null` admis avec un contexte de vente
    seulement ; absent : le serveur prend le compte des réglages, 85-4a AC-4) et `productId` seulement s'il est posé —
@@ -116,7 +116,14 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
    sans code porté ; toujours si une ligne porte déjà un code). **Facture (formulaire et fiche)** : l'inscription se lit
    par `getVatStatus(date)` et `registrationOfStatus`, les codes par `CodesALaDate` à la date de la facture — **en
    instanciant ou en extrayant ce que `VatEntry` tient déjà, sans le recopier** (DRY ; l'extraction éventuelle ne change
-   aucun test de l'écran d'écriture). **Article** (aucune date) : le patron de l'écran des comptes (81-5b) —
+   aucun test de l'écran d'écriture). **Le statut est exposé, passable à un composant** (C-4b-16 ; demande de 87-1b et de
+   88-3b) : le formulaire de facture et la fiche tiennent chacun **une** instance de `VatEntry`, dont `status`
+   (`VatStatusResponse | null`) et `statusState` (`LoadState`, `vat-entry.svelte.ts:28`, `:30`) sont **publics** et se passent
+   tels quels en prop `status={vat.status}` — aucun composant n'appelle `getVatStatus` de son côté pour cette même date.
+   `status.date` est la date **lue** (`{ ...r, date }`, l. 63) : pendant la lecture d'une date nouvelle, `status` garde la
+   précédente, et un composant qui ne doit rien montrer d'une date périmée compare `status.date` à la date courante du champ.
+   Date vide ou illisible : aucune lecture (garde `lookupDateValid`, `JournalEntryForm.svelte:342`, appelée l. 660), `status`
+   inchangé. Sur la fiche, le statut est lu **à la date de la facture** (`loadStatus(invoice.invoiceDate)`), une fois. **Article** (aucune date) : le patron de l'écran des comptes (81-5b) —
    `vatDefaultShown` et `registrationOf` (`features/accounts/vat-default.ts:50`, `:66` : inscription de toute période
    par `getVatSettings`, codes par `CodesALaDate` au jour de Zurich), réemployé, non recopié. Le **pied** (AC-6) et le type de prix (AC-12) ne dépendent pas de ce prédicat. Une société non
    assujettie voit donc le formulaire d'avant, plus le pied.
@@ -226,9 +233,17 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
    la ligne, le libellé du code proposé, le taux envoyé et celui du code — `details.proposedVatCodeId`, `sent`,
    `codeRate` —, et dit que la ligne est restée sans code, à coder avant la validation), `VAT_DOCUMENT_NOT_CODED` (formulé pour l'utilisateur : « cette
    année n'est pas encore comptée par ce décompte — la facture s'écrit sans code », jamais un numéro d'epic ; raison
-   `net_tax_rate`, `flat_rate` ou `received` dans une phrase de chaque). Le texte vient d'**une** table
+   `net_tax_rate`, `flat_rate` ou `received` dans une phrase de chaque — **les raisons que le serveur pose à la date de
+   cette story** ; l'Epic 86 (86-4a) retire `net_tax_rate` et `flat_rate` de ce que la validation d'une facture écrit et
+   l'Epic 87 (87-1a) retire `received`, sans que cette story le prévoie : la table reste indexée par raison, C-4b-17).
+   **Les deux raisons que pose 86-4a**, `sale_method_differs` (avec `details.saleForm`, avoir ou solde d'une vente dont la
+   forme n'est pas celle de l'année du document) et `expense_nature_account` (solde sur un compte de nature de charge),
+   **ne sont pas écrites ici** : leurs phrases et leurs clés sont celles de 86-4b (AC-4 (ii), C-4b-4 de 86-4b), ajoutées à
+   **cette même table** sans mécanisme neuf ; la liste complète des valeurs de `details.reason` est celle d'85-4a AC-9.
+   Cette story garantit seulement que le **repli** vaut pour elles comme pour tout code inconnu (test, AC-17). Le texte vient d'**une** table
    `code → clé i18n + gabarit` (`features/invoices/invoice-warnings.ts`), un code inconnu s'affiche par son code et son
-   `details` (jamais perdu). **Mécanisme** (C-4b-5, le « mécanisme d'avertissements de l'écran » qu'attend 85-5) :
+   `details` (jamais perdu), **et une raison inconnue d'un code connu** (`VAT_DOCUMENT_NOT_CODED` avec une `details.reason`
+   absente de la table) **s'affiche par son jeton brut**, sans planter ni perdre `details`. **Mécanisme** (C-4b-5, le « mécanisme d'avertissements de l'écran » qu'attend 85-5) :
    `features/invoices/invoice-warnings.svelte.ts` retient les avertissements d'une écriture par **clé de pièce**
    (`retenir(cle, warnings)`, `prendre(cle)`, clé `invoice:<id>` ici ; 85-5 y retient l'avoir sous `credit-note:<id>`),
    le formulaire les retient avant `goto('/invoices/{id}')`, la fiche les
@@ -268,7 +283,14 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
     du contact s'ouvre dans un **panneau de la page** (AC-19), non plus dans une fenêtre.
 12. **AC-12** — **Type de prix** (C-4b-3, registre C-0-7). Une constante unique `TYPES_DE_PRIX_SERVIS`
     (`features/products/price-type.ts`) vaut `['net']` ; **celle que la story 8.3 de l'Epic 88 retournera**
-    (`['net', 'gross']`) ; `net` s'écrit *HT* et `gross` *TTC* (clés `products-price-type-net` et `products-price-type-gross` ; la seconde s'ajoute avec 8.3, non avant). **Tant que la constante
+    (`['net', 'gross']`) ; `net` s'écrit *HT* et `gross` *TTC* (clés `products-price-type-net` et `products-price-type-gross` ; la seconde s'ajoute avec 8.3, non avant).
+    **Interface avec 88-3b** (C-3b-9 de 88-3b : la constante est **retournée**, non retirée — une seule liste alimente les
+    trois `<select>` : article, réglage, ligne) : `export const TYPES_DE_PRIX_SERVIS: readonly TypeDePrix[]` avec
+    `type TypeDePrix = 'net' | 'gross'`, exportés de `features/products/price-type.ts` ; **la ligne de texte « Prix saisis hors
+    taxe (HT) » porte la clé `products-price-type-net-only`** (quatre catalogues, repli Svelte), seule à disparaître quand
+    88-3b ajoute `gross` ; ni ce texte ni `priceType: 'net'` n'est écrit en dur hors de la branche « un seul type »
+    (`TYPES_DE_PRIX_SERVIS.length === 1`), et le test de la constante est écrit pour être **réécrit**, jamais supprimé, par 88-3b.
+    **Tant que la constante
     ne compte qu'un type, aucun sélecteur n'est rendu** : la fiche et le formulaire de l'article montrent une ligne de
     texte « Prix saisis hors taxe (HT) » et envoient `priceType: 'net'` ; le sélecteur, le jour où la constante en compte
     deux, est un `<select>` de ses éléments. L'article porte aussi son **Code TVA** (`VatCodeSelect`, offre d'AC-1) :
@@ -330,7 +352,10 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
     de vecteurs commune et sa garde (AC-7) ; `ligneAEnvoyer` envoie `vatCodeId`, `priceType`, `productId`, jamais
     `_productId` ; `ligneDepuisReponse` relit `vatCodeId` et `priceType` ; ligne de texte sans code ; `UpdateProductRequest`
     et `UpdateContactRequest` portent toujours `vatCodeId` / `vatNumber` (test de type) ; constante `TYPES_DE_PRIX_SERVIS` ;
-    table des avertissements ; `formatVatNumber` ; `showVatCodeField` appliqué (société non inscrite : pas de colonne) ;
+    table des avertissements, dont une raison inconnue de `VAT_DOCUMENT_NOT_CODED` rendue par son jeton brut avec `details`
+    (AC-8) ; `VatEntry` : `status` et `statusState` lus par la page, `status.date` égal à la date lue et non à celle du champ
+    en cours de lecture, aucune lecture sur date vide (AC-3) ; `price-type.ts` : le type `TypeDePrix`, la clé du texte seul (AC-12) ;
+    `formatVatNumber` ; `showVatCodeField` appliqué (société non inscrite : pas de colonne) ;
     `_provenance` jamais envoyé ; proposition incompatible avec le taux de la ligne non placée, « Appliquer » la pose
     comme choisie (C-4b-11) ; réponse de proposition périmée ignorée (date changée, choix fait) ; requête de proposition
     avec `context=sale_document`, sans `accountId` quand le compte effectif est inconnu ; champ de code de l'article non
@@ -441,7 +466,9 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
     que les messages neufs de sa fiche) ni 85-7a (AC-14) ne les réécrivent ; l'écart avec l'écriture de l'écran est à
     tracer en issue. La clé
     retirée `invoice-detail-vat-rate` (« TVA { $rate }% ») disparaît avec le pied (AC-6). 85-5 et 85-7b emploient
-    `formatSwissRate` et ces gabarits, n'écrivent pas un second formateur (C-4b-12).
+    `formatSwissRate` et ces gabarits, n'écrivent pas un second formateur (C-4b-12) ; **les fiches de l'Epic 86 et de
+    l'Epic 88** qui écrivent `formatVatRate(d, locale)` se lisent « `formatSwissRate` à l'écran, `format_vat_rate` au serveur »
+    (C-0-27 du registre de l'Epic 86, C-0-24 : aucun second formateur).
 19. **AC-19** — **Règle d'interface** (mainteneur : un formulaire de quatre champs ou plus s'ouvre dans un **panneau de la
     page**, non dans une fenêtre ; une fiche à historique a sa **page entière** ; une fenêtre de création rapide reste
     permise, réduite aux champs indispensables). Application, relevée au code : (a) le **formulaire de l'article**
@@ -487,7 +514,10 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
 - **Ce que d'autres fiches attendent de celle-ci** (noms fixés ici) : 85-5 AC-11 — `VatCodeLabel` (AC-10), le mécanisme
   `invoice-warnings.svelte.ts` et `InvoiceWarnings.svelte` (AC-8, clés `invoice:<id>` et `credit-note:<id>`), la table des
   avertissements, **`formatSwissRate(rate, locale)`** (reprise de la release) et les gabarits de l'AC-18 ; 85-7b AC-6 — la table de vecteurs commune (AC-7) ; 85-8 AC-3 —
-  `TYPES_DE_PRIX_SERVIS` (AC-12).
+  `TYPES_DE_PRIX_SERVIS` (AC-12) ; **87-1b** AC-5 — `VatEntry.status` et `statusState` passables en prop (AC-3, C-4b-16) ;
+**88-3b** — la constante retournée et la clé du texte seul (AC-12), le panneau de l'article (AC-19), `status.setting.pricesIncludeVat`
+du statut exposé (AC-3), le chargeur Vitest des vecteurs (AC-7), `LINE_TABLE_COLUMNS` et `COLONNES_LIGNES` dérivés (AC-5, AC-6) ;
+**86-4b** AC-4 — la table des avertissements, indexée par raison (AC-8, C-4b-17).
 
 ## Dev Notes
 
@@ -529,7 +559,7 @@ l'orchestrateur, comme celle de 85-4a.
   modification). Réversible : le composant du pied ne lit qu'une structure `Pied`.
 - **C-4b-2** — Taux d'une ligne codée en lecture seule **quand le code le connaît** : le code décide (C-4a-1) ; changer
   de taux, c'est changer de code. Exception : catégorie sans taux à la date, le champ reste saisissable (85-4a C-4a-6).
-- **C-4b-3** — Le choix *TTC* n'est **ni rendu ni grisé** tant que `TYPES_DE_PRIX_SERVIS` n'a qu'un élément ; une ligne
+- **C-4b-3** — Le choix *TTC* n'est **ni rendu ni grisé** tant que `TYPES_DE_PRIX_SERVIS` n'a qu'un élément (88-3b la retourne à `['net', 'gross']`, C-3b-9 : AC-12) ; une ligne
   de texte dit le type en vigueur, un contrôle visible mais inutilisable inviterait à chercher pourquoi, et un
   sélecteur à une seule option n'est pas un choix. Une phrase du manuel dit que les prix TTC viendront.
 - **C-4b-4** — **La proposition se montre par la route de proposition, avant l'enregistrement**, et se place dans le champ
@@ -592,6 +622,17 @@ l'orchestrateur, comme celle de 85-4a.
   variante d'achat posée ici précéderait la route qui l'admet (85-7a). Alternatives écartées : `venteDe` puis un second
   paramètre `achatDe` (deux états contradictoires possibles) ; un booléen par genre. Réversible : forme d'un paramètre
   frontal, aucun effet sur le serveur.
+- **C-4b-16** *(validation P9, demande de 87-1b et de 88-3b)* — Le statut TVA à la date de la facture est **exposé par la
+  page sous la forme de `VatEntry.status` / `statusState`**, passés en prop, plutôt que relus par chaque composant (une
+  requête de plus par mention, et deux lectures d'une même date qui peuvent diverger) ou recopiés dans un état de page
+  (copie périmable). Motif : DRY, et 87-1b (mention du reçu) comme 88-3b (type de prix d'une ligne libre,
+  `pricesIncludeVat`) lisent la même valeur. Limite écrite : `status` est celui de la dernière date **reçue** ; le
+  consommateur compare `status.date`. Alternative écartée : un magasin global du statut (la fiche et le formulaire n'ont
+  pas la même date). Réversible : une propriété déjà publique.
+- **C-4b-17** *(validation P9, demande de 86-4b et de 87-1b)* — La table des avertissements est **indexée par code puis, pour
+  `VAT_DOCUMENT_NOT_CODED`, par `details.reason`**, et s'étend sans mécanisme neuf : 86-4b y ajoute ses deux raisons, 87-1b
+  en retire `received`. Alternative écartée : écrire ici les cinq raisons (deux phrases d'un epic non encore livré, à
+  contredire ensuite). Réversible : une table.
 - **Q-4b-1** — Le **pied d'une société non assujettie** montre-t-il une ligne de TVA ? Tranché : **oui, comme la fiche
   d'aujourd'hui** (une facture d'un taux non nul affiche sa TVA, le prédicat du code n'y touche pas) ; seul le champ de
   code disparaît. Sans taux positif, ni TVA ni Net/Brut : « Total » seul (C-4b-14).
@@ -771,3 +812,4 @@ au Change Log, **ligne lue citée** :
   permise : statut **`ready-for-dev` avec réserve** — recontrôle à l'étape 0 du développement (section ci-dessus).
 - 2026-12-10 — **Alignement de l'écriture des taux sur la release (décision du coordinateur)** : AC-18, AC-17, C-4b-12, Q-4b-2, étape 0, tâche T2, Dev Notes : `formatVatRate` (déplacé, espace insécable) remplacé par `formatSwissRate` de la release et le « % » du gabarit (fr et de avec espace, it et en collé) ; `formatVatRate` de `product-helpers.ts` supprimé ; clé neuve `common-vat-rate` pour le taux seul ; gabarits `vat-codes-select-option*` inchangés ; gabarits `{ $rate }%` des clés d'inventaire alignés par locale ; tests et mutations réécrits. Décompte : 9 sites réécrits, 0 finding au-dessus de LOW après revue. Statut inchangé (une passe ciblée de contrôle suivra).
 - 2026-12-10 — **Contrôle ciblé de l'alignement des taux** (passe ciblée, une lentille, sur les commits « écriture des taux alignée sur la release ») : AC-18 — la phrase « restent hors de cette story, au formateur serveur de 85-4a : `error-vat-rate-not-valid-*` » contredisait 85-4a (qui ne formate que les messages neufs de sa fiche) et 85-7a AC-14 (contrat de `VAT_RATE_NOT_VALID_AT_DATE` inchangé) : réécrite — ces messages restent ceux de la release (`taux_affiche`), hors de l'epic, écart à tracer en issue ; point 3 ajouté au recontrôle. Vérifié juste au reste : nombre par `formatSwissRate` (`Big.toFixed`, virgule en `fr` seulement), gabarits `vat-codes-select-option*` de la release (fr et de `{ $rate } %` à espace ordinaire, it et en collé), table de cas d'85-4a reprise. Décompte de la passe : 0 CRITICAL, 0 HIGH, 2 MEDIUM (dont un qui touche cette fiche), 2 LOW, sur les sept fiches ; MEDIUM remédiés dans les fiches, LOW consignés au rapport de la passe. Statut inchangé (MEDIUM remédié sans passe de plus : recontrôle à l'étape 0).
+- 2026-12-10 — **Validation P9 (intégration de la reprise)**, passe d'intégration, modèle A ; hors plafond, la fiche ayant déjà eu huit passes (décision du coordinateur). Points reçus vérifiés au code (`vat-entry.svelte.ts:28`, `:30`, `:63`, `JournalEntryForm.svelte:342`, `:660`, `product-helpers.ts`, `products/+page.svelte:31`, `:700`) et aux fiches 87-1b, 88-3b, 86-4b (branches `beat/epic/tva-7-recu`, `tva-8-reste`, `tva-6-tdfn`, lues en lecture seule) : (87, n° 14) statut TVA à la date exposé en prop (AC-3, C-4b-16) ; (88, n° 15) interface de `TYPES_DE_PRIX_SERVIS` écrite, le point annonçait « retirée par C-3b-9 » mais 88-3b P2 l'a **retournée** (`['net','gross']`), la fiche l'avait déjà bien (AC-12, C-4b-3) ; formulaire d'article en panneau déjà fait (AC-19, vérifié) ; (E86-22) raisons `sale_method_differs` et `expense_nature_account` : table indexée par raison, entrées posées par 86-4b, repli d'une raison inconnue (AC-8, C-4b-17) ; (E86-24) aucun `formatVatRate` prescriptif : les mentions restantes sont des suppressions ou de l'historique, renvoi des fiches des Epics 86 et 88 à `formatSwissRate` (AC-18) ; LOW « l. 137-141 » remplacé par un renvoi à l'AC (AC-2 (c)). Avant remédiation : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 3 LOW, tous remédiés. Valeurs grepées : `formatVatRate`, `TYPES_DE_PRIX_SERVIS`, `137`, `received`, `sale_method_differs`, `VatEntry`. Statut `drafted` (MEDIUM remédiés : une passe ciblée suivra).
