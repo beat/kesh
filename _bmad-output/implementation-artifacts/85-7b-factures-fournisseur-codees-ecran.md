@@ -137,9 +137,11 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
    compte de charge, au changement de date de la pièce, et à l'ouverture d'un brouillon pour ses lignes ordinaires
    **sans code**, l'écran appelle `VatEntry.propose` avec la requête **`context=purchase_document`** (une extension
    rétrocompatible de `proposeVatCode` et de `VatEntry.propose`, **dans le même troisième paramètre que celui de 85-4b
-   AC-2 (c)** — que 85-4b nomme `venteDe` et ne sert qu'à la vente : à l'étape 0, relire son état ; s'il ne dit que la
-   vente, il devient un contexte discriminé `{ context: 'sale_document', productId? } | { context: 'purchase_document' }`
-   (les tests de 85-4b, adaptés à la forme, restent verts), sans second paramètre ; `purchase_document` : `accountId`
+   AC-2 (c)** — depuis sa validation P8 (C-4b-15), un **contexte de document discriminé** par `context`, dont 85-4b ne déclare que la
+   variante de vente `{ context: 'sale_document', productId? }` : cette story y ajoute
+   `| { context: 'purchase_document' }`, sans second paramètre ni changement de signature ; à l'étape 0, relire son état
+   (si 85-4b est développée sous l'ancienne forme `venteDe`, la convertir comme le dit C-4b-15, tests de 85-4b adaptés
+   à la forme et verts) ; `purchase_document` : `accountId`
    requis, jamais `productId` ; sans contexte, la requête actuelle inchangée) — pour que la proposition montrée soit celle de
    l'enregistrement (85-7a AC-3) ; sans compte ou sans date, rien ; **jamais pour une ligne de TVA seule** (85-7a
    C-7a-15). Le code rendu se place avec sa **provenance** (`account`, `equivalence`) **à la condition du serveur**
@@ -256,7 +258,9 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     (`VAT_CODE_NOT_FOUND`, `SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`, `SUPPLIER_LINE_VAT_NOT_ALLOWED`, `VALIDATION_ERROR` d'une
     TVA seule) s'affiche sous la ligne (`lineServerError`, `index = line − 1`) et place le focus sur le champ en cause
     (code, TVA facturée, montant) ; `VAT_RATE_NOT_VALID_AT_DATE` n'a pas de numéro de ligne : l'écran **marque les lignes
-    sans code dont le taux figure dans `details.rates`** et place le focus sur la première ; message du serveur en tête.
+    sans code dont le taux figure dans `details.rates`** (comparaison **par valeur décimale** : le serveur écrit les taux
+    en chaînes normalisées à deux décimales au moins, `8.10`, `2.60`, `taux_affiche` de `kesh-db errors.rs:35`, alors que la ligne porte `8.1` : une
+    égalité de chaînes ne marquerait rien) et place le focus sur la première ; message du serveur en tête.
     *Sur la fiche* (validation : la fiche est en lecture seule, aucun focus de champ). **Le dialogue de validation reste
     ouvert et montre le refus** pour les refus dont l'écran lit les détails — `VAT_CODE_REQUIRED`, `VAT_RATE_NOT_VALID_AT_DATE`
     et les refus à ligne nommée ci-dessous (`SUPPLIER_LINE_VAT_CODE_KIND` à `VAT_ACQUISITION_RATE_MISSING`) ;
@@ -269,7 +273,7 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     écart avec 85-7a signalé, C-7b-9) ; `SUPPLIER_LINE_VAT_CODE_KIND`, `VAT_CODE_INACTIVE`,
     `VAT_CODE_NOT_VALID_FOR_METHOD`, `VAT_CODE_NOT_REGISTERED`, `VAT_CODE_NOT_FOUND`, `VAT_ACQUISITION_RATE_MISSING` →
     message du serveur et ligne nommée (position, description) ; `VAT_RATE_NOT_VALID_AT_DATE` → message du serveur et
-    liste des lignes dont `vatRate` figure dans `details.rates` (position, description, taux) : à la validation, la ligne
+    liste des lignes dont `vatRate` figure, par valeur décimale, dans `details.rates` (position, description, taux) : à la validation, la ligne
     porte un code dont le taux n'est pas valable à la date, et la règle « sans code » du formulaire ne s'applique pas
     (aucune marque sur la fiche sans cette liste) ; refus du compte de TVA (`SUPPLIER_VAT_ACCOUNT_INVALID`,
     `CONFIGURATION_REQUIRED`), `VAT_PERIOD_FILED`, `VAT_RETURN_FROZEN` → message du
@@ -316,7 +320,7 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     une TVA seule ; écart > 1 centime signalé, **0 saisi = TVA nulle et signalé si l'attendue diffère, vide = attendue** ; garde de la valeur déclarée ; lignes marquées par
     `details.rates` ; dialogue de validation de la fiche resté ouvert sur `VAT_CODE_REQUIRED` (lignes listées) et
     fermé sur `VAT_PERIOD_FILED` (message au bandeau) ; sur la fiche, `VAT_RATE_NOT_VALID_AT_DATE` liste les lignes dont
-    `vatRate` figure dans `details.rates` ; « 8,1 % », aussi pour l'option hors date (`libelleTauxHorsDate`
+    `vatRate` figure dans `details.rates` (ligne à `8.1`, détails `["8.10"]` : marquée ; mutation — comparer les chaînes → rouge) ; « 8,1 % », aussi pour l'option hors date (`libelleTauxHorsDate`
     reçoit le taux brut : mutation — lui passer le taux formaté → rouge). *E2E Playwright* `supplier-invoice-vat-codes.spec.ts`, sur le **montage de
     `journal-entry-vat-codes.spec.ts`** (préréglage `with-company`, jeu suisse `POST /vat-codes/swiss-set`, comptes de
     rôle et inscription par l'API, helpers `tests/e2e/helpers/vat-form-fixtures.ts` et `vat-settings.ts`), **codes
@@ -491,3 +495,13 @@ Lead.
   écrits). Hors fiche, signalé : `85-7a` C-7a-19 parle encore de « 85-7b AC-6, AC-10 et Q-7b-2 … à reprendre là-bas »,
   repris ici ; registre `epic-85-choix-autonomes.md` ne porte que C-7b-1 à C-7b-3 (C-7b-4 à C-7b-11 à reporter par
   l'orchestrateur). Statut `drafted` (un MEDIUM remédié : une passe de plus).
+- 2026-12-10 — **Validation P5 (ciblée sur la P4)** (passe ciblée, modèle B) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW avant
+  remédiation. Remédiation de la P4 relue (AC-14, AC-13, AC-11, Contexte, AC-19) ; sens de `details.rates` relu au code :
+  chaînes de `taux_affiche` (`kesh-db errors.rs:35`, `normalize` puis deux décimales au moins). Findings remédiés :
+  (M1, introduit par la P4) AC-14 : la liste des lignes « dont `vatRate` figure dans `details.rates` » ne disait pas la
+  comparaison, or `details.rates` porte des chaînes à deux décimales (`8.10`) et la ligne `8.1` — une égalité de chaînes
+  ne marque rien ; comparaison par valeur décimale écrite aux deux sites (AC-14, refus au formulaire et à la fiche), test
+  à l'AC-19 avec mutation ; (LOW) AC-4 : la phrase conditionnelle « que 85-4b nomme `venteDe` » était périmée depuis la
+  P8 de 85-4b (`aefc19dfb`, C-4b-15 : contexte de document discriminé, variante de vente seule) — elle renvoie à C-4b-15 ;
+  le grep de la valeur `venteDe` ne laisse que la mention de l'ancienne forme à convertir. Lignes lues citées dans le
+  rapport de passe. Statut `drafted` (un MEDIUM remédié : une passe de plus).
