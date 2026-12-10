@@ -1,0 +1,87 @@
+# Epic 86 — registre des choix autonomes et des questions produit
+
+Mis à jour **par union** (une entrée par choix, numérotée `C-<story>-<k>` ; questions `Q-<story>-<k>` ; un numéro
+en double se renumérote). Les choix ci-dessous ne changent pas le comportement du produit tel que la conception le
+décrit ; les questions produit sont tranchées comme le dirait la conception, et le développement suit cette réponse
+en attendant celle du mainteneur.
+
+## Choix
+
+- **C-0-1** (kickoff, 2026-12-10) — Branche `epic/tva-6-tdfn`, partie de la tête de `epic/tva-4-depots`
+  (`75f6a73c5`). Préparation seule (fiches et validations) ; au début du développement, la branche reprend la tête de
+  l'Epic 84 terminé et celle de l'Epic 85 (`epic/tva-5-documents`), puis chaque fiche recontrôle à son étape 0 les
+  lignes de code qu'elle cite. Alternative : partir de `epic/tva-5-documents` (identique à `75f6a73c5` au kickoff,
+  sans fiche d'epic). Réversible : oui (rien n'est développé).
+- **C-0-2** (kickoff) — **Une seule migration** (`20261218000001_vat_activities.sql` : `vat_activities`,
+  `vat_net_rates`, `vat_codes.activity_id`), dans 86-1, comme la conception (§ 9.1, TVA-6.1). Horodatage pris au-delà
+  des migrations attendues de l'Epic 85 ; à l'intégration, l'ordre se contrôle et la migration se renomme **avant**
+  toute application persistante si l'Epic 85 a pris une date postérieure (P8). Toutes les valeurs d'énumération
+  déclarées d'emblée (`method` : `net_tax_rate`, `flat_rate`).
+- **C-0-3** (kickoff) — **Partage avec l'Epic 85** : l'Epic 85 code les documents ; 86-4 traite la date en TDFN ou en
+  taux forfaitaire (facture comptabilisée TVA comprise contre le code d'activité, aucune ligne de TVA ; facture
+  fournisseur sans impôt préalable). La fiche d'epic de l'Epic 85 n'existait pas au kickoff : 86-4 écrit ce qu'elle
+  attend (section *Dépendances*) et se recontrôle à son étape 0 ; si l'Epic 85 couvre déjà la TDFN, 86-4 se réduit à
+  ce qu'il laisse. Alternative : laisser la TDFN des documents à l'Epic 85 (conception 5.2, « TDFN … respectés à la
+  date ») — écartée tant que sa fiche ne le dit pas, la conception plaçant aussi les documents en TDFN en 6.2.
+- **C-0-4** (kickoff) — **Écriture de décompte en TDFN** (conception 6.3, « contre un compte choisi ») : la
+  conception la branchait sur TVA-4.3, que l'Epic 84 a sorti dans un epic à part, accepté par le mainteneur
+  (« Comptabiliser et payer »). 86-7 y branche la TDFN et le taux forfaitaire. **Si cet epic n'est pas dans la branche
+  quand 86-7 se développe**, la story ne se développe pas seule (elle écrirait une seconde écriture de décompte) :
+  l'orchestrateur la déplace dans l'epic « Comptabiliser et payer », dont la fiche couvre alors toutes les méthodes,
+  et 86-9 le note. Alternative : écrire ici toute l'écriture de décompte (doublon de l'epic accepté).
+- **C-0-5** (kickoff) — **Dix stories**, solde compris : 86-1, 86-2, 86-3, 86-4, 86-5a, 86-5b, 86-6, 86-7, 86-8,
+  86-9. Epic de fonctionnalité nouvelle, dit au kickoff (§ *Travailler à plusieurs développeurs*) ; borne de dix de la
+  TVA. Découpage serveur puis écran pour les activités (86-1, 86-2) et le formulaire (86-5a, 86-5b) ; 86-3, 86-6 et
+  86-8, petites, portent serveur et écran. Aucune fiche ne se découpe davantage sans accord de l'orchestrateur.
+- **C-0-6** (kickoff) — **Constantes de droit non confirmées dans `kesh-vat`**, module neuf `kesh_vat::droit` avec
+  son registre `CONSTANTES_A_CONFIRMER` (nom, valeur, source, état lu), en centimes, centièmes de pour-cent ou
+  nombres de périodes (la crate n'a aucune dépendance). Les constantes de la TDFN et du taux forfaitaire déjà écrites
+  dans `kesh-core` (`SEUIL_TDFN_CHIFFRE_AFFAIRES`, `SEUIL_TDFN_IMPOT`, `PERIODES_MIN_EFFECTIVE_AVANT_TDFN`,
+  `PERIODES_MIN_TDFN_AVANT_EFFECTIVE`, `PERIODES_MIN_TAUX_FORFAITAIRE`, `PERIODICITES_TAUX_FORFAITAIRE`) passent dans
+  `kesh_vat::droit` : `kesh-core` les **lit** (conversion, jamais un second littéral), et un test garde l'égalité.
+  Les constantes de la méthode effective restent où elles sont (hors périmètre). Le registre `CONSTANTES_A_CONFIRMER`
+  de `kesh-core` renvoie aux noms passés dans `kesh-vat` (une seule liste vivante par constante). Motif : consigne
+  du kickoff « en un seul endroit » ; aujourd'hui, la périodicité du taux forfaitaire est écrite trois fois et
+  différemment (`PERIODICITES_TAUX_FORFAITAIRE` = toutes, `PERIOD_MONTHS_FLAT_TAX_RATE` = trimestre et année,
+  avertissement `FLAT_RATE_PERIODICITY_UNCONFIRMED` hors annuel) — 86-6 les ramène à une seule.
+- **C-0-7** (kickoff) — **Taux net annuel** (`vat_net_rates.year`, conception § 1.4). Le changement de taux décidé
+  par l'AFC en cours de période (art. 81 al. 2 OTVA) n'est pas modélisé : limite écrite au manuel, issue ouverte par
+  86-1. Alternative : `valid_from` dans l'année (écartée : hors conception, et le formulaire d'une période devrait
+  scinder une activité).
+- **C-0-8** (kickoff) — **`vat_net_rates.own_rate`** (booléen, vrai par défaut), colonne ajoutée au schéma de la
+  conception : chaque activité codée dans une année porte le taux que l'AFC lui applique pour l'année — son taux
+  propre, ou le taux d'une autre activité. Kesh ne déduit **aucun** taux d'une règle de droit qu'il ne connaît pas
+  (activité sans taux propre). L'avertissement des 10 % (art. 86 al. 1 OTVA) vise une activité dont le taux n'est
+  pas propre et dont la part de l'année passe le seuil ; celui de la caducité (art. 86 al. 4) vise un taux propre
+  sous le seuil trois périodes fiscales de suite. Alternative : déduire le taux d'une activité sans taux propre (règle
+  non lue dans `droit-tva.md`) ; ou ne pas pouvoir avertir des 10 % (conception § 1.4 l'exige).
+- **C-0-9** (kickoff) — **Codes d'activité proposés** à la création d'une activité : `ACT<numéro>` au taux légal
+  normal (suffixes `RED`, `HEB`), méthodes de validité {`net_tax_rate`, `flat_rate`}, et les équivalences avec le code
+  de vente suisse de même catégorie (vers la méthode de l'activité, et l'inverse vers `effective`), proposées et
+  confirmées. Le code court reste modifiable par l'utilisateur ; Kesh ne lit jamais le nom d'un code (genre,
+  activité, catégorie). Un code par activité et par catégorie légale affichée : « un par taux net accordé »
+  (`codes-tva-final.md`) dans le cas courant d'une seule catégorie. Alternative : codes `TDFN<rang>` (moins stables :
+  le rang change si une activité se désactive).
+- **C-0-10** (kickoff) — **Débiteurs et créanciers au changement de méthode** (art. 79 al. 4, art. 81 OTVA) : en
+  convenu, rien n'est proposé (la créance et la dette ont été déclarées dans leur période, *déduit*, écrit comme tel
+  au manuel) ; en reçu, l'Epic 87. 86-8 ne propose que la reprise de l'impôt préalable (effective → TDFN) et le
+  dégrèvement ultérieur (TDFN → effective).
+- **C-0-11** (kickoff) — Le formulaire d'une année en TDFN **et** en contre-prestations reçues reste non servi
+  (`consideration_not_served`) jusqu'à l'Epic 87 ; l'ordre des contrôles de service (méthode, puis mode, puis
+  inscription) reste celui de 83-1a, la méthode TDFN cessant seulement d'être un motif.
+
+## Questions produit
+
+- **Q-0-1** (kickoff) — Les **codes d'activité** au formulaire et sur la facture : le taux légal affiché vient de la
+  catégorie du code (conception § 1.1), non de l'article. Une même activité qui vend à deux taux légaux a deux codes
+  (même activité, deux catégories). *Réponse retenue en attendant* : oui, comme ci-dessus (C-0-9).
+- **Q-0-2** (kickoff) — Les **diminutions de la contre-prestation en TDFN** (avoir, escompte, perte) : codées avec le
+  code d'activité de la vente, au débit (règle du 2026-12-06 : une diminution hérite du code qu'elle diminue) ; elles
+  réduisent le chiffre de l'activité. Leur report au chiffre 235 en TDFN depuis 2025 est **à confirmer**
+  (`droit-tva.md` § 11.5) : constante nommée de 86-5a. *Réponse retenue en attendant* : comptées au 235 et déduites
+  du chiffre de l'activité, comme en méthode effective.
+- **Q-0-3** (kickoff) — La **période et le chiffre des corrections de transition** (effective → TDFN : reprise de
+  l'impôt préalable sur la valeur résiduelle, art. 79 al. 3 OTVA ; TDFN → effective : dégrèvement ultérieur, art. 81
+  al. 4-5) : *réponse retenue en attendant* — reprise datée du dernier jour de la dernière période en effective,
+  codée en correction (chiffre 415) ; dégrèvement daté de la première période en effective, codé `DEGR` (410) ;
+  constantes nommées de 86-8, à confirmer.
