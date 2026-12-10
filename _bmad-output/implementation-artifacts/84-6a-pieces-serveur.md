@@ -1,6 +1,6 @@
 # Story 84-6a : Les pièces du dépôt, côté serveur
 
-Status: review
+Status: done
 
 *Epic 84 « Les décomptes TVA déposés » (TVA-4 de la conception). Fiche écrite le 2026-12-07 en mode non
 interactif ; les choix sont écrits sous « Choix autonomes et questions produit » (C-6a-k, Q-6a-k), à reporter au
