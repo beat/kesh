@@ -95,7 +95,7 @@ factures fournisseur, #396 a), `VAT_CODE_INACTIVE`, `VAT_CODE_NOT_VALID_FOR_METH
 (sans `priceType`) et sur l'article ; `vatAmount`, `declaredBaseAmount` sur la ligne de facture fournisseur ;
 `pricesIncludeVat` sur la facture fournisseur ; `vatRounding`, `supplyCountry`, `customerVatNumber` sur la facture
 (lecture) ; `vatNumber` sur le contact ; `defaultProductPriceType` aux réglages de facturation ; `footer` (pied de
-document : `net`, `vatByRate[]`, `gross`, `rounding`, `total`) sur la facture et l'avoir. Également : `warnings` (avertissements non bloquants des réponses de facture), `productId` **transitoire** sur la ligne envoyée (jamais persisté : la ligne ne garde pas son article) et sur `GET /vat-codes/proposal`. Constante `TERRITOIRE_SUISSE` (Suisse et Liechtenstein) pour les avertissements de pays.
+document : `net`, `vatByRate[]`, `gross`, `rounding`, `total`) et `vatRounding` en lecture sur la facture et l'avoir. Également : `warnings` (avertissements non bloquants des réponses de facture), `productId` **transitoire** sur la ligne envoyée (jamais persisté : la ligne ne garde pas son article) et sur `GET /vat-codes/proposal`. Constante `TERRITOIRE_SUISSE` (Suisse et Liechtenstein) pour les avertissements de pays.
 
 **Audit** : les entrées existantes des documents portent les champs neufs (`vatCodeId`, `priceType`…) ; aucune action
 d'audit neuve n'est attendue, sauf si une fiche en motive une.
@@ -143,7 +143,7 @@ La story 8.3 est préparée à part ; ni l'une ni l'autre ne duplique ce que por
 |---|---|
 | les colonnes `price_type` (article, ligne de facture, ligne d'avoir), `vat_rounding` (facture, avoir) et `default_product_price_type`, avec toutes leurs valeurs (aucune migration en 8.3) | le **calcul de la base depuis le TTC** : TVA extraite par taux (brut × taux ÷ (100 + taux)) et sa répartition sur les bases par (compte, code), avec son arrondi |
 | le type copié de l'article sur la ligne, et gardé par la ligne | l'acceptation de `gross` : levée du refus `PRICE_TYPE_NOT_SERVED`, sélecteur du type montré |
-| la fonction pure du pied (`kesh-core`), sa signature, ses types et la branche `net` ; la branche `gross` est une fonction déclarée, appelée par le pied, que 8.3 implémente | l'affichage HT ou TTC à l'écran et sur les factures (réglage de la société, plan point 13, seconde moitié) |
+| la fonction pure du pied (`kesh-core`), sa signature, ses types et la branche `net` ; la branche `gross` est une fonction déclarée, appelée par le pied, que 8.3 implémente ; chaque ligne porte son compte (`compte_id`) et les résultats des deux branches se fusionnent par taux | l'affichage HT ou TTC à l'écran et sur les factures (réglage de la société, plan point 13, seconde moitié) |
 | la règle d'arrondi `per_rate` des pièces neuves (centime par taux, puis 5 centimes), la règle `per_line` des pièces existantes, le miroir SQL des totaux, et les écritures — codées ou non — dont la créance égale le brut du pied | les avoirs d'une ligne TTC (reprise du type par la diminution, déjà portée par 85-5) |
 | le refus `400 PRICE_TYPE_NOT_SERVED` tant que 8.3 n'est pas livrée | — |
 
