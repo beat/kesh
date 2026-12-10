@@ -19,7 +19,7 @@ retiennent : elles font foi pour le développement.
 d'une facture client, d'un avoir ou d'une facture fournisseur validés change (base et TVA en rôles différés, TVA sur
 le compte différé), et l'écriture d'un règlement ou d'un paiement porte des lignes de transfert vers le compte de TVA.
 Rien ne change pour une année en convenu (le cas de toutes les sociétés à la mise à jour : aucune année n'est en reçu
-sans réglage explicite) — *nuancé le 2026-12-10 après les validations : même en convenu, `computedAmountDue` d'un décompte annuel devient le reste à payer après acomptes payés (87-5a) ; 87-3a ajoute `409 VAT_TRANSITION_POSTED_FOR_PIECE` et n'émet plus `TRANSITION_ENTRIES_NOT_PROPOSED` pour un changement de mode ; les refus neufs de 87-2a, 87-2b, 87-3a et 87-5a et les avertissements `VAT_CALENDAR_*`, `VAT_INSTALMENT*` sont listés par 87-6 (AC-9, AC-14)*. Routes neuves : acomptes, échéancier, transitions.
+sans réglage explicite) — *nuancé le 2026-12-10 après les validations : même en convenu, `computedAmountDue` d'un décompte annuel devient le reste à payer après acomptes payés (87-5a) ; 87-3a ajoute `409 VAT_TRANSITION_POSTED_FOR_PIECE` et n'émet plus `TRANSITION_ENTRIES_NOT_PROPOSED` pour un changement de mode ; les refus neufs de 87-2a, 87-2b, 87-3a et 87-5a, les avertissements `VAT_CALENDAR_*`, `VAT_INSTALMENT*`, et les refus déjà connus qu'un règlement en reçu peut désormais rendre (`VAT_PERIOD_FILED`, `ACCOUNT_FROZEN`, `CONFIGURATION_REQUIRED`…) sont listés par 87-6 (AC-9, AC-11, AC-14, C-6-9)*. Routes neuves : acomptes, échéancier, transitions.
 
 ## Principes retenus de la conception
 
