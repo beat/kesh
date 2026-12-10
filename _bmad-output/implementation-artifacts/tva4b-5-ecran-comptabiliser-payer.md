@@ -173,7 +173,7 @@ le statut du paiement, sans pouvoir rien changer.
   serveur.
 - **C-5-10 — Annuler : confirmation, sans motif.** tva4b-1 retient une annulation **sans motif** (C-1-11, AC-13 :
   corps `{ version }`) : le dialogue se confirme sans champ de saisie ; `reason` n'est jamais envoyé.
-- **C-5-11 — Libellés de statut par `switch` littéral**, sans clé composée (patron C-3b-8) : aucun site de gabarit
+- **C-5-11 — Libellés de statut par `switch` littéral** (quatre valeurs servies : `open`, `paid`, `overdue`, `nothing_due`, tva4b-3 AC-22), sans clé composée (patron C-3b-8) : aucun site de gabarit
   neuf (`MOTIFS_DYNAMIQUES`, `CARDINALITES`, `SITES_GABARIT_ATTENDUS` inchangés) ; valeur inconnue affichée brute
   avec un `console.warn`.
 - **C-5-12 — Spec E2E neuve `vat-return-settlement.spec.ts`**, distincte de `vat-returns.spec.ts` : elle comptabilise
@@ -200,6 +200,15 @@ le statut du paiement, sans pouvoir rien changer.
   inchangés) lui est ajoutée, qui pose `role="alert"` sur le bloc. Les `data-testid` se passent par `testId` et
   `itemTestId` (le défaut `vat-return-reopen-notices` n'est jamais gardé). Alternative : un bloc propre aux panneaux
   (doublon du rendu et du lien d'action). Réversible.
+- **C-5-15 — Règle d'interface du mainteneur (2026-12-10), appliquée aux formulaires de l'écran.** Le dialogue de
+  comptabilisation ne porte que **deux champs** (date, compte d'arrondi : l'aperçu est une lecture, *Confirmer* un
+  bouton), sous la borne de quatre : il reste un dialogue, et la confirmation d'annulation (sans champ) aussi. Le
+  formulaire du paiement (référence RF, sens, montant : **trois champs**, plus *Proposer depuis le PDF du portail*) se
+  déploie **dans le panneau de la page** (« formulaire en place », AC-9), jamais en fenêtre. Un champ neuf qui porterait
+  l'un de ces formulaires à quatre champs ou plus le déplace dans un panneau de la page (le dialogue de comptabilisation
+  devient alors un panneau sous le bouton *Comptabiliser…*, sans changer ses `data-testid`). Aucun écran de cette
+  story n'a d'historique : pas de page entière. Motif : décision du mainteneur, comptage écrit pour que le
+  développement ne le refasse pas. Réversible.
 
 **Questions produit (tranchées comme le dirait la conception ; le développement suit la proposition) :**
 
@@ -311,14 +320,14 @@ le statut du paiement, sans pouvoir rien changer.
    `409 VAT_SETTLEMENT_LATER_VERSION_SETTLED` (dialogue fermé, message suivi de la phrase de l'AC-5) ;
    `409 VAT_SETTLEMENT_PROPOSAL_CHANGED { proposal }` (la proposition a changé depuis l'aperçu : l'écran **remplace**
    l'aperçu par la proposition rendue, dialogue ouvert, message dit « La proposition a changé : vérifiez-la avant de
-   confirmer. », rien n'est rejoué) ; `409 VAT_SETTLEMENT_NOTHING_TO_POST` (dialogue fermé, relecture) ;
-   `409 VAT_SETTLEMENT_DATE_UNAVAILABLE` et `400 VAT_SETTLEMENT_ROUNDING_ACCOUNT_MISSING` / `…_INVALID` (message dans
+   confirmer. », rien n'est rejoué ; le champ date reprend la `date` de la proposition rendue, qui est la date envoyée, le serveur recalculant avec elle ; l'autre cause de ce code — une date non reçue devenue proposable après la lecture, tva4b-1 AC-9 — ne se produit pas depuis l'écran, qui envoie toujours la date, et n'a pas de cas de test ici) ; `409 VAT_SETTLEMENT_NOTHING_TO_POST` (dialogue fermé, relecture) ;
+   `400 VALIDATION_ERROR` (refus de forme des routes `…/settlement`, JSON, tva4b-1 C-1-17 : corps mal formé, `date` mal formée ou hors de la plage de la base, `roundingAccountId` illisible ; message du serveur dans le dialogue, qui reste ouvert, jamais l'état d'erreur du panneau ; sur la **relecture d'un aperçu** (`?date=`), le message se lit sous le champ date, la dernière proposition valide reste affichée et *Confirmer* est inactif tant que la date n'a pas été relue sans refus ; le même refus à la **première lecture** de l'AC-1 est l'état d'erreur avec *Relire*) ; `409 VAT_SETTLEMENT_DATE_UNAVAILABLE` et `400 VAT_SETTLEMENT_ROUNDING_ACCOUNT_MISSING` / `…_INVALID` (message dans
    le dialogue, qui reste ouvert) ; `400 VAT_SETTLEMENT_ACCOUNT_MISSING` (message, suivi du lien *Plan comptable*
    `href="/accounts"`) ; refus des gels (`PERIOD_LOCKED`, exercice clos, `ACCOUNT_FROZEN`…) : message dans le
    dialogue, qui reste ouvert (la date peut changer) ; conflit de version (`409 OPTIMISTIC_LOCK_CONFLICT`) : phrase
    `vat-returns-conflict-reloaded` existante, relecture, dialogue fermé ; issue inconnue (`isUnknownOutcome`) : phrase
    `vat-returns-unknown-outcome` existante et relecture, **aucun rejeu** ; `404 VAT_RETURN_NOT_FOUND` : `onStale()`.
-   Vitest : un test par famille.
+   Vitest : un test par famille, dont `VALIDATION_ERROR` à la relecture d'un aperçu (message sous la date, *Confirmer* inactif) et `PROPOSAL_CHANGED` (aperçu remplacé, date reprise).
 
 ### Le panneau de paiement
 
@@ -352,13 +361,13 @@ le statut du paiement, sans pouvoir rien changer.
    `"-1250.50"`), référence vide → `null`, garde-fous du bouton, `notices` affichées.
 10. **AC-10 — Statut et échéance.** Le statut servi (`paymentStatus`, tva4b-3 AC-22) s'affiche par
     `vatReturnPaymentStatusLabel` (C-5-11) : `open` « Ouvert », `paid` « Payé » (« Reçu » pour un remboursement),
-    `overdue` « En retard » ; badge `data-testid="vat-return-payment-status"` portant `data-status`. Le sens (paiement
+    `overdue` « En retard », `nothing_due` « Rien à payer » (montant nul pour le serveur : ni échéance ni intérêt, tva4b-3 C-3-19 ; `paid` l'emporte) ; badge `data-testid="vat-return-payment-status"` portant `data-status`. Le sens (paiement
     ou remboursement) est celui du signe de `amountDue` s'il est posé, sinon de `computedAmountDue` pour un `initial`
     ou une concordance ; un rectificatif sans `amountDue` est **sans sens** (libellé « Payé », phrase de retard neutre
     de Q-5-2). Pour `overdue` : dû à l'AFC, « L'échéance du { $date } est passée : un intérêt moratoire
     court depuis le { $from } (art. 87 LTVA) ; Kesh ne le calcule pas, l'AFC le facture. » ; remboursement, la phrase
     de Q-5-3 ; rectificatif sans montant confirmé, la phrase neutre de Q-5-2. `paymentDueDate` et `interestFrom` servis par le serveur, jamais
-    calculés. Vitest : les trois statuts × les deux sens, rectificatif sans montant confirmé en retard (phrase neutre,
+    calculés. Vitest : les quatre statuts (`nothing_due` sans échéance ni phrase d'intérêt, sans sens) × les deux sens pour `paid`, rectificatif sans montant confirmé en retard (phrase neutre,
     aucune mention du seul intérêt moratoire), la concordance sans échéance, valeur inconnue rendue brute.
 11. **AC-11 — *Proposer depuis le PDF du portail*.** Le bouton appelle `GET …/payment/proposal` (forme de tva4b-3
     AC-17 : `rfReference` et `amountDue` portent chacun `status` ∈ `proposed`, `ambiguous`, `not_found`) ; pour un
@@ -515,7 +524,7 @@ le statut du paiement, sans pouvoir rien changer.
 
 - **Vitest — api** : URL, méthode, corps et `{ retry: false }` de chaque fonction ; `DELETE` avec corps.
 - **Vitest — libellés** : `formatRfReference("RF18539007547034")` → `"RF18 5390 0754 7034"`, longueur impaire, vide ;
-  `vatReturnPaymentStatusLabel` : trois statuts, deux sens, inconnu brut + `console.warn` ;
+  `vatReturnPaymentStatusLabel` : quatre statuts, deux sens (`paid`), inconnu brut + `console.warn` ;
   `vatReturnServedNoticeLabel` : `message` non vide rendu tel quel, vide ou absent → `vatReturnNoticeLabel` (phrase
   générique + `console.warn`).
 - **Vitest — panneaux** : un test par AC (1 à 14), `fetch` simulé, horloge non requise (aucun calcul ni aucune
@@ -606,7 +615,7 @@ les E2E — quatre, sous la borne de cinq ; aucune règle métier neuve côté c
   notice `VAT_PAYMENT_NO_PORTAL_PDF` (réponse `200`), non un refus ; `409 VAT_RETURN_NOT_FILED` sur un brouillon.
   (c) **Échéance et statut au serveur (C-5-4, C-0-13 du registre)** : `GET /vat-returns/{id}` et toute réponse de
   détail servent `paymentDueDate` (`null` pour `annual` et pour un montant nul, Q-5-1 ; remboursement : dépôt + 60
-  jours), `paymentStatus` (`open` | `paid` | `overdue`) et `interestFrom` (lendemain de l'échéance, `null` hors
+  jours), `paymentStatus` (`open` | `paid` | `overdue` | `nothing_due`) et `interestFrom` (lendemain de l'échéance, `null` hors
   `overdue`), `null` tous trois sur un brouillon, calculés en `kesh-core` depuis `echeance_de_remise` et l'horloge de
   Zurich (tva4b-3 AC-21 à AC-23). L'écran ne calcule aucune échéance (mutation 6).
   (d) Facultatif : un PDF de fixture lisible par `GET …/payment/proposal` pour l'E2E (AC-19).
@@ -682,3 +691,15 @@ les E2E — quatre, sous la borne de cinq ; aucune règle métier neuve côté c
   ajouté à « Vitest — libellés » ; le compte « dix-sept phrases » (non recompté, périmètre absent) remplacé par la
   liste des codes ; mutation 15 (blocage sans `alert`). Statut laissé à `drafted` (MEDIUM remédiés : une passe de plus
   requise). Reprise ailleurs : tva4b-3 doit rédiger le message de `VAT_PAYMENT_NO_PORTAL_PDF` (voir rapport P3).
+- 2026-12-10 — Validation P4 (passe ciblée (P4), modèle B, lentille : la remédiation de la P3) : 0 CRITICAL,
+  0 HIGH, 2 MEDIUM, 2 LOW. La remédiation de la P3 est juste (C-5-14 propagé aux AC-3, AC-4, AC-9, AC-11 et à la
+  mutation 13 ; `VatReturnNotices` offre `label`, `testId`, `itemTestId`, `statusPerItem`, `vatReturnNoticeAction`
+  rend `null` pour un code inconnu) ; aucun recyclage. Les deux MEDIUM viennent de la fiche d'origine, non d'une
+  remédiation : (1) `nothing_due`, quatrième statut servi (tva4b-3 AC-22, C-3-19, reprise croisée), absent de
+  l'AC-10, de C-5-11, de D-2 (c) et des tests (« trois statuts ») : ajouté, libellé « Rien à payer » ; (2) refus de
+  forme `400 VALIDATION_ERROR` des routes `…/settlement` (tva4b-1 C-1-17, reprise croisée) sans traitement à
+  l'écran, surtout à la relecture d'un aperçu : message sous la date, dernière proposition valide gardée, *Confirmer*
+  inactif (AC-7). LOW : `PROPOSAL_CHANGED` précisé (date reprise de la proposition rendue ; le cas « date devenue
+  proposable » ne vient pas de l'écran, qui envoie toujours la date) ; règle d'interface du 2026-12-10 écrite (C-5-15 :
+  dialogue à deux champs et formulaire de paiement à trois champs en place, sous la borne de quatre). Taux : aucune
+  occurrence dans la fiche. Statut laissé à `drafted` (MEDIUM remédiés : une passe de plus requise).
