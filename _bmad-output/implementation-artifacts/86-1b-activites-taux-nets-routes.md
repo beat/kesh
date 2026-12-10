@@ -1,6 +1,6 @@
 # Story 86-1b : Activités et taux nets — routes, codes d'activité, proposition, audit
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche née le 2026-12-10 du découpage de la fiche 86-1 (arbitrage C-0-16 du registre). Le texte des critères est
      celui de la fiche 86-1 après sa validation P2, renuméroté ; ce qui relève de 86-1a y renvoie.
@@ -230,7 +230,7 @@ dépôts de 86-1a (AC-12, AC-13) :
 - Les refus portent le `error.code` et les `details` ci-dessous ; le message est traduit (quatre locales).
 
 **RBAC vérifié au code** (C-1-8) : les mutations des codes et des réglages TVA sont **Administrateur seul**, montées
-dans `admin_routes` (`crates/kesh-api/src/lib.rs:326-674`, codes et réglages TVA aux `:364-389`), fermées aux clés d'API ; leurs lectures sont dans
+dans `admin_routes` (`crates/kesh-api/src/lib.rs:326-674`, codes et réglages TVA aux `:364-391`), fermées aux clés d'API ; leurs lectures sont dans
 `authenticated_routes` (`:1457-1473`). Les routes neuves suivent exactement ce partage. Le compteur de constructeurs du
 bloc `admin_routes` (`tests/admin_pat_denied_e2e.rs:46-50` — 70 dans le test, « 69 » dans le commentaire de
 `lib.rs:329`, à recompter) monte de **6** (POST, PUT, DELETE activité ; POST codes ; PUT, DELETE taux) et la liste de
@@ -271,8 +271,9 @@ ne bouge pas.
 l'année par `vat_net_rates::find_for_activity_year` **sous le verrou de société**, dans la transaction, avant
 `upsert_in_tx` (qui rend le taux écrit : l'« après ») ; le « avant » de `vat_net_rate.deleted` est le taux que rend
 `delete_in_tx` (aucune seconde lecture). L'avertissement de méthode (`avertissements_taux_net`) reçoit la méthode du réglage
-de l'année (`vat_settings::find_year_for_company`, `routes/vat_settings.rs`, lecture simple ; année sans réglage → aucun
-avertissement).
+de l'année (`vat_settings::find_year_for_company(&mut tx, company_id, year)`, `crates/kesh-db/src/repositories/vat_settings.rs:340-353`,
+lecture simple dans la transaction du `PUT` ; année sans réglage → aucun avertissement) ; le `GET …/net-rates` lit toutes
+les années en **une** requête (`vat_settings::load_for_company`, `:54-65`, le `Vec<VatYear>` de son retour), non une lecture par taux.
 
 **Ordre des contrôles** (précédence testée) : forme du corps (`400`) → onboarding → verrou → lecture de l'activité
 (`404`) → version (`409`) → règles (`400`) → doublon / emploi (`409`).
@@ -293,7 +294,7 @@ equivalences: [{ method, equivalentCodeId }], reverseEquivalences: [{ codeId, me
 l'utilisateur a confirmé, éventuellement renommé ou réduit ; zéro entrée ou plus de trois → `400 VALIDATION_ERROR` qui
 nomme `codes`. L'activité du chemin est lue sous le verrou (`404 VAT_ACTIVITY_NOT_FOUND`) ; **inactive**, la
 confirmation est refusée en `400 VALIDATION_ERROR` qui nomme `activityId` (« l'activité est inactive » : AC-5, une
-activité inactive ne se pose sur aucun code neuf), avant toute entrée — la proposition, elle, reste lisible. Chaque refus
+activité inactive ne se pose sur aucun code neuf), avant toute entrée — la proposition, elle, reste lisible et rend `codes: []` (C-1b-4). Chaque refus
 qui vient d'une entrée nomme son champ **préfixé de l'entrée** : `codes[i].code`, `codes[i].label`,
 `codes[i].rateCategory`, `codes[i].equivalences[k]`, `codes[i].reverseEquivalences[j]` (l'écran, 86-2, affiche le
 message du serveur dans un dialogue de trois lignes) ; `409 VAT_CODE_DUPLICATE` garde son `details.code`. Dans **une**
@@ -352,7 +353,8 @@ Record).
 **`docs/MULTI-TENANT-SCOPING-PATTERNS.md`** — table de l'ordre des verrous (`:345-346`, lignes `vat-codes` et
 `vat-settings`) : une ligne neuve pour les mutations `vat-activities` — **companies (sentinelle,
 `acquire_company_sentinel_lock`) → vat_activities (lecture de l'activité) → vat_net_rates → audit_log** (l'ordre de
-86-1a, AC-12 : sentinelle → activité → taux nets) ; pour `POST …/{id}/codes` : sentinelle → vat_activities → vat_rates
+86-1a, AC-12 : sentinelle → activité → taux nets ; le `PUT …/net-rates/{year}` y lit aussi `vat_years`, lecture simple, pour
+l'avertissement de méthode) ; pour `POST …/{id}/codes` : sentinelle → vat_activities → vat_rates
 (catégories, lecture simple) → vat_codes → vat_code_equivalences → audit_log ; et la ligne `vat-codes` reçoit la lecture
 simple de l'activité (`controler_en_base`). 86-5a2 y ajoutera la lecture des décomptes déposés de son gel.
 
@@ -450,6 +452,10 @@ déjà équivalent pour `net_tax_rate` ; code court pris ; catégories absentes 
 vente s'appelle `XYZ` donne la même proposition) ; libellé d'activité de 128 caractères → libellé proposé de 128 ;
 société non association → aucune équivalence `flat_rate`. Libellé proposé sans `U+2068` ni `U+2069` (e2e, quatre
 langues comptables).
+
+**Dépôt** (`kesh-db`, C-1b-2) : `vat_rates::categories_in_tx` rend les catégories distinctes des taux de la société pour la
+juridiction demandée, taux échus et inactifs compris ; une autre juridiction et une autre société sont exclues. Le
+`GET …/code-proposal` d'une activité inactive rend `200 { codes: [] }` (e2e, C-1b-4).
 
 **Tolérance (e2e, AC-3)** — le code existant se pose par le dépôt ou en SQL (le `POST` le refuse désormais), patron de
 `vat_codes_e2e.rs:1051-1059` : code `CH` `(sale, None)` de méthodes {`net_tax_rate`} seulement, sans activité ni
@@ -563,7 +569,7 @@ Numéros d'origine conservés (fiche 86-1) ; les choix et questions propres à 8
   motivé par l'impossibilité de placer au formulaire par activité (86-5a1) une vente sans activité ; si le mainteneur
   préfère un signalement, la règle devient un avertissement au `POST`/`PUT` (réversible : oui, avant publication).
 - **C-1-8** — **RBAC** : le prompt de la story supposait « Comptable ou Administrateur » ; le code dit
-  **Administrateur seul** pour les mutations des codes et des réglages (`lib.rs:364-389`). Les routes neuves suivent le
+  **Administrateur seul** pour les mutations des codes et des réglages (`lib.rs:364-391`). Les routes neuves suivent le
   code : mutations Administrateur, fermées aux clés ; lectures à tout rôle, clés `read` comprises.
 - **C-1-9** — **Deux codes de refus ajoutés aux noms partagés** : `409 VAT_ACTIVITY_DUPLICATE` (symétrique de
   `VAT_CODE_DUPLICATE`) et `404 VAT_ACTIVITY_NOT_FOUND` (symétrique de `VAT_RETURN_NOT_FOUND`) — limités aux routes
@@ -672,3 +678,14 @@ Numéros d'origine conservés (fiche 86-1) ; les choix et questions propres à 8
   reprise 86-1a P4/P5 appliquée (« avant » de `vat_net_rate.set` par `find_for_activity_year` sous le verrou, « avant » de
   `.deleted` = retour de `delete_in_tx`, Dépendances, AC-8) ; lecture du réglage de l'année pour l'avertissement nommée.
   Valeurs grepées dans toute la fiche après chaque patch. Statut `drafted` (un MEDIUM : une passe de plus).
+- 2026-12-10 — **Validation P3 (ciblée sur la P2)** — passe ciblée — **0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW**, tous nés de la
+  remédiation P2. Remédié : (L1) lecture du réglage de l'année pour l'avertissement : `find_year_for_company` est au dépôt
+  (`kesh-db/src/repositories/vat_settings.rs:340-353`, prend la transaction), non à `routes/vat_settings.rs` ; le `GET
+  …/net-rates` lit toutes les années par `load_for_company` (`:54-65`), une requête ; (L2) plage `lib.rs` des mutations codes
+  et réglages : `:364-391` (la route `years/{year}` finit à la l. 391), deux sites ; (L3) test du dépôt `categories_in_tx` et
+  e2e `code-proposal` d'une activité inactive inscrits aux tests prescrits ; lecture de `vat_years` ajoutée à la ligne de
+  l'ordre des verrous des mutations `vat-activities` ; (L4) AC-7 : la proposition d'une activité inactive « reste lisible et
+  rend `codes: []` » (C-1b-4). Remédiations P2 vérifiées justes au code : garde `vat_rates_acces_garde.rs` (assertion 3,
+  `APPELANTS_LIST_ALL` l. 62-73 ; assertion 4, `jurisdiction = ?` l. 557), `canonical_category_in_tx` (`vat_rates.rs:519-535`),
+  marqueurs `KESH-ADMIN-ROUTES-BEGIN/END` (`lib.rs:326`, `:674`), reprise 86-1a P4/P5 conforme à 86-1a (AC-10, AC-13,
+  C-1-20). Valeurs grepées dans toute la fiche après chaque patch. Aucun finding au-dessus de LOW : statut **`ready-for-dev`**.
