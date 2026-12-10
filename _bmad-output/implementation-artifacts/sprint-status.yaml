@@ -1653,6 +1653,22 @@ development_status:
   84-7-solde: ready-for-dev  # 2026-12-10 fiche créée (Opus) ; validations P1 Sonnet (0/0/3/7), P2 ciblée Opus (0/0/1/5), P3 ciblée Haiku (0/0/1/0), P4 ciblée Sonnet (0/0/1/0), P5 ciblée Opus (0/0/0/1) ; dépend de 84-6a et 84-6b fusionnées
   epic-84-retrospective: optional
 
+  # 2026-12-10 — Epic 86 (ex-TVA-6) « TDFN et taux forfaitaires » ; une migration DDL non breaking (86-1) ; release b ;
+  # fichier epic-86-tdfn-taux-forfaitaires.md ; branche epic/tva-6-tdfn, partie de epic/tva-4-depots (75f6a73c5) ;
+  # préparation seule (fiches et validations), développement après les Epics 84 et 85 ; solde plafonné à 3 issues.
+  epic-86: backlog  # 2026-12-10 kickoff ; dix stories, solde compris
+  86-1-activites-taux-nets-serveur: backlog
+  86-2-activites-taux-nets-ecran: backlog
+  86-3-saisie-tdfn-parts-activites: backlog
+  86-4-documents-tdfn: backlog  # dépend de l Epic 85
+  86-5a-formulaire-tdfn-serveur: backlog
+  86-5b-formulaire-tdfn-ecran: backlog
+  86-6-taux-forfaitaires: backlog
+  86-7-ecriture-decompte-tdfn: backlog  # dépend de l epic « Comptabiliser et payer » (C-0-4)
+  86-8-transitions-methode: backlog
+  86-9-solde: backlog
+  epic-86-retrospective: optional
+
   # 2026-12-04 — Epic 89 « Corrections : le double virement (P1) et quatre P2 » ; branche epic/89-corrections-p1-p2 partie de
   # origin/main à 895fa7357 ; release visée v0.25.0 (provisoire) ; UNE MIGRATION additive à la 89-1 (variante (b), décision du Project Lead du 2026-12-04) ;
   # fichier planning-artifacts/epic-89-corrections-p1-p2.md.
