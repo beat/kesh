@@ -1,6 +1,6 @@
 # Story 85-4a : Articles et factures client codés — serveur
 
-Status: ready-for-dev
+Status: drafted
 
 Epic 85 « Les documents codés » (TVA-5, story 5.2 de la conception, côté serveur). **refs #396.** Aucune migration
 (colonnes de 85-2). L'écran est 85-4b, l'impression 85-6.
@@ -106,6 +106,12 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
    — **la règle de la 89-7 n'est pas assouplie** : un taux désactivé renvoyé (cas `SansTaux` d'une catégorie dont le
    seul taux a été désactivé) reste refusé en `400 VAT_RATE_NOT_VALID_AT_DATE` (`basis = "today"`) ; test de la 89-7
    inchangé et vert. Sans code, comportement actuel inchangé. `GET` rend `vatCodeId`, `priceType`.
+   **Le comparateur du `PUT`** : `products::is_no_op_change` (`kesh-db products.rs:292-298`) compare nom, description,
+   prix, taux et compte — **ni `vat_code_id` ni `price_type`** (points 13 et 18 de la reprise) : un `PUT` d'article qui ne
+   change que le code serait rendu `200` sans rien écrire, sans audit. Cette story ajoute **`vat_code_id`** (son champ,
+   posé ici) à ce comparateur ; **`price_type` de l'article est gardé par 88-3a2** (AC-13 de 88-3a2, qui le teste dès que
+   `gross` est accepté — jusque-là l'article n'admet que `net`, le trou est muet), **non redoublé ici**. Les lignes de
+   facture, elles, sont traitées à l'AC-3 (C-4a-21).
 2. **AC-2** — Changer le code ou le type d'un article ne touche aucune facture existante (principe 1 : la ligne
    décide). Audit : l'entrée existante de modification d'un article porte les champs neufs (instantané posé par 85-2,
    C-2-8 : cette story ne le réécrit pas ; elle le teste de bout en bout).
@@ -138,8 +144,8 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
    taux, compte et type de ligne — **ni `price_type` ni `vat_code_id`** — et rendrait `200` **sans rien enregistrer** ;
    il compare désormais les deux, sur les lignes **telles qu'elles seraient écrites** (après proposition et
    remplacement du taux, AC-4, AC-5 : un `PUT` qui renvoie les mêmes lignes sans code, re-proposées au code déjà
-   enregistré, reste un no-op). `productId`, transitoire, n'y entre pas. L'AC-19 de 88-3a porte le même défaut pour le
-   seul `price_type` : une seule correction, ici ; 88-3a n'en garde que son test.
+   enregistré, reste un no-op). `productId`, transitoire, n'y entre pas. L'AC-13 de 88-3a2 (numérotée AC-19 dans la fiche 88-3a d'origine)
+   porte le même défaut pour le seul `price_type` des lignes : une seule correction, ici ; 88-3a2 n'en garde que son test.
    **Définition de « ligne chiffrée »** (valable pour tout l'énoncé) : `line_type = priced` **et** `line_total > 0`
    — c'est la seule ligne qui écrit une base (`generate_invoice_journal_lines` ne pose aucune ligne pour un montant nul,
    `invoices.rs:2017-2018`) ; une ligne `priced` à total nul n'est pas « chiffrée » : elle ne compte pas pour
@@ -147,17 +153,20 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
 4. **AC-4** — **Proposition** à l'enregistrement d'un brouillon (`POST`, `PUT`) : une ligne chiffrée **sans**
    `vatCodeId` reçoit le code proposé par `proposer_code`, dont **l'entrée `article` est branchée pour de bon** :
    - **Signature** : `EntreeProposition.article` devient `Option<(i64, &CodeLu)>` (l'identifiant **et** ce qu'on en lit,
-     comme `defaut`) ; `proposer_code_du_defaut` (kesh-db) devient une fonction qui reçoit `saisi: Option<i64>`,
+     comme `defaut`) et la structure gagne **`equivalences_article: &'a [(VatMethod, i64, CodeLu)]`** (les équivalences
+     du code de l'article, comme `equivalences` porte celles du défaut du compte : C-4a-9 révisé, C-0-15) ;
+     `proposer_code_du_defaut` (kesh-db) devient une fonction qui reçoit `saisi: Option<i64>`,
      `article: Option<i64>` (l'identifiant du **code** de l'article, `products.vat_code_id`, que l'appelant lit dans
-     la société) et le défaut du compte, lit ce code (même lecture non verrouillante) et remplit `saisi` et
-     `article` au lieu de les fixer à `None` ; ses trois appelants existants passent `None, None` (comportement
-     inchangé, tests de l'Epic 81 et 82 inchangés). `EntreeProposition` gagne aussi `genre_de_document: Option<GenreDeDocument>`
+     la société) et le défaut du compte, lit ce code (même lecture non verrouillante) **et, société assujettie, ses
+     équivalences** — par **le même helper de lecture des équivalences** que celui du défaut du compte, un seul pour
+     les deux rangs —, et remplit `saisi`, `article` et `equivalences_article` au lieu de les fixer à `None` / vide ; ses
+     trois appelants existants passent `None, None` (comportement inchangé, tests de l'Epic 81 et 82 inchangés). `EntreeProposition` gagne aussi `genre_de_document: Option<GenreDeDocument>`
      (C-4a-19 ; `GenreDeDocument::Vente` ici, la variante `Achat` ajoutée par 85-7a : **un seul champ**, jamais deux
      booléens vrais ensemble). **Les sites qui construisent la structure** (relevé au `grep -rn EntreeProposition`, 2026-12-10)
      sont plus nombreux que les trois appelants du wrapper : le wrapper (`kesh-db vat_lines.rs:287`),
      `entree_du_compte` de l'Epic 82 (`kesh-db vat_recoding.rs:894`, `article: None`) et les littéraux de tests
      (`kesh-core vat_lines_tests.rs:190`, `:365`, `vat_recoding_tests.rs:232`, `:248`) : tous reçoivent
-     `article: None` et `genre_de_document: None`, comportement inchangé.
+     `article: None`, `equivalences_article: &[]` et `genre_de_document: None`, comportement inchangé.
      `GET /vat-codes/proposal` reçoit deux paramètres facultatifs : `context=sale_document` (la proposition d'une ligne
      de facture client : filtre de genre ci-dessous, et **`accountId` devient facultatif** — absent, le compte de
      produit des réglages de facturation, `default_revenue_account_id`, le repli de la validation ; ni l'un ni l'autre
@@ -171,23 +180,32 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
      (`ContexteDeProposition`, une valeur ici : `sale_document` → `GenreDeDocument::Vente`) ; 85-7a y ajoute
      `purchase_document` → `Achat` (C-7a-15 de 85-7a), même route, même paramètre, sans second paramètre de genre ;
      une valeur inconnue → `400 VALIDATION_ERROR`.
-   - **Rang « article » filtré comme le défaut du compte** (C-4a-9) : le code de l'article n'est proposé que s'il est
-     actif et, **société assujettie à la date, valide pour la méthode** ; **non assujettie, admis hors assujettissement**
-     (`!exige_l_assujettissement()`) ; sinon le rang est sauté et la proposition passe au défaut du compte. Sans ce
-     filtre, un article codé à l'assujettissement proposerait un code que la validation refuserait (`NotRegistered` ou
-     `NotValidForMethod`) sur toute facture d'une période non assujettie ou d'une année en autre méthode. **L'équivalent
-     pour la méthode ne vaut que pour le défaut du compte** (conception § 1.3 : « si **ce défaut**… ») ; l'article, lui,
-     est sauté. Le code **saisi** reste rendu tel quel (la validation le juge). Test de la règle pure (kesh-core) pour
-     chaque cas, mutation M1 comprise.
-   - **Filtre de genre d'un document de vente** (`genre_de_document = Some(Vente)`, C-4a-19) : aux rangs « article », « compte » et
-     « équivalence », un code qui ne passerait pas le contrôle de genre d'AC-1 (genre `sale` ou `outside`, non
+   - **Rang « article » filtré comme le défaut du compte, équivalence de méthode comprise** (C-4a-9 révisé, C-0-15) :
+     le code de l'article n'est proposé que s'il est actif et, **société assujettie à la date, valide pour la
+     méthode** ; **non assujettie, admis hors assujettissement** (`!exige_l_assujettissement()`) ; sinon, **société
+     assujettie seulement**, il est **remplacé par son équivalent** pour la méthode de la date (`equivalences_article` :
+     le premier équivalent actif et valide pour cette méthode, **par la même fonction de recherche** que le rang
+     « équivalence » du compte, écrite une fois), avec la source **`article`** (le rang d'où il vient : l'écran dit
+     « Selon l'article », 85-4b ; le code du rang « compte » traduit garde `equivalence`) ; sans équivalent valide, ou
+     société non assujettie (jamais d'équivalent : la méthode n'existe pas), le rang est sauté et la proposition passe
+     au défaut du compte. Motif : sans l'équivalence, un article au code réduit, en année TDFN ou au taux forfaitaire,
+     tomberait sur le défaut du compte au **taux normal** — taux légal faux sur la facture remise au client, sans signe
+     visible (86-4a, C-4a-2) ; l'effective n'est pas touchée (un code valide reste tel quel). Sans le filtre, un
+     article codé à l'assujettissement proposerait un code que la validation refuserait (`NotRegistered` ou
+     `NotValidForMethod`) sur toute facture d'une période non assujettie ou d'une année en autre méthode. Un article
+     dont le code est **inactif** reçoit le même traitement que le défaut inactif du compte (équivalent s'il y en a un,
+     sinon rang sauté : une seule règle pour les deux rangs). Le code **saisi** reste rendu tel quel (la validation le
+     juge). Test de la règle pure (kesh-core) pour chaque cas, mutations M1, M15 et M16 comprises.
+   - **Filtre de genre d'un document de vente** (`genre_de_document = Some(Vente)`, C-4a-19) : aux rangs « article » (code de l'article **et** son
+     équivalent), « compte » et « équivalence », un code qui ne passerait pas le contrôle de genre d'AC-1 (genre `sale` ou `outside`, non
      diminution — `form_box` ≠ `CHIFFRE_DIMINUTIONS` —, juridiction suisse) est **sauté** comme un code inactif (rang
      suivant ; au rang « compte », l'équivalence ; sinon aucune proposition). Motif : le défaut d'un compte de produit
      peut être un code d'achat ou une diminution (un compte de déductions sur ventes porte naturellement le code de
      diminution) ; sans filtre, l'enregistrement poserait sur la ligne un code que le même enregistrement refuserait
      s'il était saisi (AC-3) et que la validation refuserait (`VAT_SALE_CODE_EXPECTED`) — contraire au principe de
      C-4a-9. La règle pure appelle **la même** fonction de genre que le helper d'AC-1 (une seule définition, en
-     `kesh-core`). La famille d'acquisition (83-4a) ne vaut que pour un code d'achat : jamais rendue en
+     `kesh-core`). Un code d'article qui échoue au contrôle de genre est **sauté sans chercher d'équivalent** (le genre
+     n'est pas une affaire de méthode). La famille d'acquisition (83-4a) ne vaut que pour un code d'achat : jamais rendue en
      `Vente`.
    - `defaut` = code par défaut du **compte de produit effectif** de la ligne : compte de la ligne, sinon compte des
      réglages — **exactement** le repli de la validation (`invoices.rs`, étapes 2 et 2 quater, `default_revenue_account_id`),
@@ -253,7 +271,11 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
    `kesh_core::accounting::vat_lines::format_vat_rate(rate: &Decimal, langue: LangueTaux) -> String` (fonction pure de
    `kesh-core`, non `kesh-i18n` : `kesh-qrbill`, qui rend le PDF, ne dépend que de `kesh-core` et n'a aucune dépendance
    directe sur `kesh-i18n` — `crates/kesh-qrbill/src/types.rs:231` ; l'enum `LangueTaux { Fr, De, It, En }` est dans le
-   même module, l'appelant serveur le remplit depuis son `Locale`, Q-4a-p7-1). Elle rend **exactement les chaînes que
+   même module, l'appelant serveur le remplit depuis son `Locale` par **la conversion nommée** `langue_taux(locale: Locale) -> LangueTaux`
+   (E86-26 ; `kesh-api`, qui connaît les deux crates : fonction libre, l'orphelin interdit un `From` hors de l'un d'eux ;
+   `match` exhaustif sur les quatre `Locale`, sans bras `_`), **la seule** : tout appel serveur de `format_vat_rate`
+   (messages, audit, 85-5, 85-7a) et le PDF de la facture (85-6) la réemploient, comme le PDF du formulaire TVA de
+   86-5b, aucun ne réécrit la correspondance ; Q-4a-p7-1). Elle rend **exactement les chaînes que
    l'écran rend pour la même locale** : le **nombre** comme `formatSwissRate(rate, locale)`
    (`frontend/src/lib/shared/utils/amount-format.ts`, que la branche reprendra de la release avant le développement,
    C-0-1 ; zéros de fin retirés, **virgule en français, point en allemand, italien et anglais**), suivi du « % » tel que
@@ -267,8 +289,12 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
    n'a pas le gabarit de l'écran, c'est la fonction qui porte le « % » de la locale. **Cette fiche en est propriétaire**
    (C-4a-23) : 85-5, 85-6 et 85-7a l'appellent (aucune seconde écriture ; la clause « si elle n'existe pas encore,
    cette story la pose » de C-7a-18 de 85-7a ne joue donc pas) ; 85-4b et 85-7b emploient `formatSwissRate`, aucun
-   formateur d'écran de plus. Test par locale (table des cas) ; mutation — espace insécable, ou virgule hors français →
-   test rouge.
+   formateur d'écran de plus : **un seul formateur de chaque côté** — `formatSwissRate` à l'écran, `format_vat_rate` au
+   serveur et au PDF — et aucune autre mention prescriptive d'un formateur de taux (E86-24 : les fiches de l'Epic 86
+   appellent ces deux-là). Test par locale (table des cas) et de `langue_taux` (quatre `Locale` → quatre `LangueTaux`) ; mutation — espace insécable,
+   ou virgule hors français → test rouge. **Aucune espace insécable n'est produite** (décision du mainteneur) : un appelant PDF
+   n'a donc aucune substitution à faire ; si une insécable devait réapparaître, il substituerait U+00A0 par une espace
+   ordinaire à l'impression (la police intégrée l'ôte : E86-27, E86-28), et mesurerait la forme imprimée.
 7. **AC-7** — **Contrôles à la validation**, à la date de la facture, **sur les lignes de la facture** (et non sur les
    lignes d'écriture, que seul le dépôt voit) : le dépôt construit, pour chaque ligne chiffrée **codée**, une
    `LigneACoder` « base » (rang = **position** de la ligne de facture, crédit = `line_total`, rôle et type du compte
@@ -288,7 +314,9 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
    les lignes d'écriture sont déduites de celles qu'on vient de passer.
    **Ces contrôles de code valent toujours** (année servie ou non, C-4a-11) : un code posé doit être sain pour les
    Epics 86 et 87. **`400 VAT_CODE_REQUIRED` seulement** si **le prédicat partagé `service_documents_codes`** (AC-8,
-   C-4a-20) rend « servi » — aujourd'hui : date assujettie, méthode effective, contre-prestations convenues — et
+   C-4a-20) rend « servi » — aujourd'hui : date assujettie, méthode effective, contre-prestations convenues ; **pour une vente,
+   `Servi` et, une fois 86-4a livrée, `ServiAuTauxNet`** (la vente au taux net porte un code d'activité, exigé comme tout
+   code de vente) ; **pour un achat, `Servi` seulement** (85-7a ; 86-4a AC-17) — et
    qu'une ligne chiffrée n'a pas de code (`details.lines: [ { position, proposedVatCodeId, proposedSource } ]`, la
    proposition du moment — `null` s'il n'y en a pas — que l'écran **montre** sans l'appliquer (85-4b, C-4b-8) ;
    jamais appliquée par le serveur, C-4a-7) ; brouillon libre (C-0-8). Pas d'exigence en année non servie (AC-9) ni à
@@ -309,15 +337,18 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
    `kesh_core::accounting::vat_lines::service_documents_codes(statut: &StatutTva) -> ServiceDocumentsCodes`, fonction
    **pure** (aucun accès à la base ; l'appelant lit le statut par `vat_settings::status_at_on`, dans sa transaction,
    à la date du document), qui rend `ServiceDocumentsCodes::{ NonAssujetti, Servi, NonServi(RaisonNonServi) }`
-   avec `RaisonNonServi::{ NetTaxRate, FlatRate, Received }` et `RaisonNonServi::code()` (`"net_tax_rate"`,
+   avec `RaisonNonServi::{ NetTaxRate, FlatRate, Received }` (**forme d'aujourd'hui** : 86-4a la remplace, voir
+   *Extension prévue* ci-dessous) et `RaisonNonServi::code()` (`"net_tax_rate"`,
    `"flat_rate"`, `"received"`, les valeurs de `details.reason`, AC-9). Règle : date non assujettie → `NonAssujetti` ;
    sinon **la méthode décide d'abord** (TDFN → `NonServi(NetTaxRate)`, taux forfaitaire → `NonServi(FlatRate)`,
-   par `VatMethod::impot_au_decompte` si l'Epic 86 l'a posé avant — 86-4a AC-1, le fichier d'epic dit 86-3 —, sinon
-   par un `match` **dans cette seule fonction**) ; puis le mode (convenu → `Servi`, reçu → `NonServi(Received)`). `ServiceDocumentsCodes::est_servi()` en dérive, **ainsi que
+   par `VatMethod::impot_au_decompte` — le prédicat de méthode « impôt au décompte » posé par 86-3 (C-3-23), réemployé
+   par 86-4a, jamais `matches!(…, NetTaxRate | FlatRate)` écrit à la main —, sinon par un `match` **dans cette seule
+   fonction** tant que 86-3 n'est pas développée) ; puis le mode (convenu → `Servi`, reçu → `NonServi(Received)`). `ServiceDocumentsCodes::est_servi()` en dérive, **ainsi que
    `ServiceDocumentsCodes::est_assujetti_en_methode_effective()`** (C-4a-26) : vrai pour `Servi` sans forme au taux net
    et pour `NonServi(Received)`, faux pour `NonAssujetti`, `NonServi(NetTaxRate)` et `NonServi(FlatRate)` — la clause
    « assujetti en méthode effective » que 85-5 (AC-1, étape 1, repli d'une vente non codée) lit **sans la réécrire** ;
-   86-4a la garde exacte en ajoutant la forme au taux net (faux pour `Servi { au_taux_net: true }`), 87-1a n'y change rien.
+   86-4a la garde exacte en ajoutant la forme au taux net (faux pour `ServiAuTauxNet` et pour `NonServi(Received { au_taux_net: true })`, voir
+   *Extension prévue*), 87-1a n'y change rien.
    **Tous** les
    sites qui jugent cette condition l'appellent et n'écrivent jamais le test à nouveau : `VAT_CODE_REQUIRED` (AC-7),
    le choix du générateur codé (le présent AC), l'avertissement d'AC-9, l'avoir et le solde (85-5), la facture
@@ -325,10 +356,21 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
    Epics 86 et 87 changent **le verdict dans cette fonction seule** : 87-1a fait passer `Received` (en méthode
    effective) à `Servi` (C-1a-16 de 87-1a) ; 86-4a fait passer TDFN et taux forfaitaire, **en convenu**, à « servi » —
    et, comme l'écriture n'y a pas la même forme (aucune ligne de TVA, base TVA comprise : fichier d'epic, *Partage avec
-   l'Epic 86* ; 86-4a AC-3), **le verdict servi porte alors la forme d'écriture** (variante ou champ que 86-4a ajoute,
-   p. ex. `Servi { au_taux_net: bool }`, lu par le générateur codé pour son paramètre) : le générateur ne relit pas la
-   méthode pour décider s'il code, il lit le verdict. Aucun site, dans l'Epic 85 ni ensuite, ne réécrit la condition
-   (86-4a AC-2 comprise, à signaler). Test pur : une ligne par (statut, méthode, mode), avec `est_servi()` et `est_assujetti_en_methode_effective()` pour chacune. Mutation (M11) : un site qui
+   l'Epic 86* ; 86-4a AC-3), **le verdict servi porte alors la forme d'écriture** : 86-4a ajoute **une variante distincte `ServiAuTauxNet`**
+   (et non un champ de `Servi`, que tout site filtrant `Servi { .. }` prendrait pour l'effective sans rougir), lue par le
+   générateur codé pour son paramètre : le générateur ne relit pas la méthode pour décider s'il code, il lit le verdict. Aucun site, dans l'Epic 85 ni ensuite, ne réécrit la condition
+   (86-4a AC-2 comprise, à signaler). **Extension prévue** (E86-20, E86-25 ; 86-4a AC-2, C-4a-7 — rien de ceci n'est écrit ici, tout est **prévu** pour qu'une
+   variante neuve rougisse à la compilation) : 86-4a (a) ajoute `ServiAuTauxNet` (date assujettie, `impot_au_decompte()`,
+   convenu) et en retire `NonServi(NetTaxRate)` et `NonServi(FlatRate)` ; (b) range TDFN et taux forfaitaire **en reçu** sous
+   `RaisonNonServi::Received { au_taux_net: bool }`, dont **`code()` reste `"received"`** (la valeur de `details.reason`
+   ne change pas : AC-9) ; (c) garde `est_servi()` vrai pour `Servi` et `ServiAuTauxNet`, et
+   `est_assujetti_en_methode_effective()` **faux** pour `ServiAuTauxNet`, pour `Received { au_taux_net: true }` et pour
+   `NonAssujetti`. D'où trois obligations **dès ce développement** : **chaque site juge le verdict par un `match`
+   exhaustif sans bras `_ =>`** (`VAT_CODE_REQUIRED`, générateur codé, avertissement d'AC-9 ; 85-5 et 85-7a de même),
+   et **aucun** n'est écrit `Servi | NonServi(..)` à la main ni ne lit les variantes de `RaisonNonServi` ailleurs que par
+   `code()` ; `ServiceDocumentsCodes` et `RaisonNonServi` ne portent **pas** `#[non_exhaustive]` (inutile dans le crate
+   et inverse du but entre crates : il imposerait un bras `_`).
+   Test pur : une ligne par (statut, méthode, mode), avec `est_servi()` et `est_assujetti_en_methode_effective()` pour chacune. Mutation (M11) : un site qui
    réécrit la condition ; contrôle au `grep -nE 'VatConsideration::(Agreed|Received)|VatMethod::(Effective|NetTaxRate|FlatRate)'`
    **sur les modules des documents** (`kesh-db` `repositories/invoices.rs`, `credit_notes.rs`, `supplier_invoices.rs`
    et le module de l'écriture codée ; `kesh-api` `routes/invoices.rs`, `credit_notes.rs`, `supplier_invoices.rs`) :
@@ -384,8 +426,9 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
    `received` (la validation d'une facture, ici) ; `sale_method_differs` (avec `details.saleForm`) et
    `expense_nature_account` (avoir et solde, **posées par 86-4a**, à lire à l'étape 0 de cette dernière : cette story
    ne les écrit pas, et aucun contrôle de cette story ne limite `details.reason` aux trois valeurs ci-dessus). 86-4a retire
-   `net_tax_rate` et `flat_rate` de ce qu'écrit la validation d'une facture ; 87-1a retire `received` (C-1a-16 de 87-1a) :
-   **un seul endroit**, le prédicat. Une facture d'une année non servie ne se distingue d'une facture codée, pour l'avoir de 85-5, **que par
+   `net_tax_rate` et `flat_rate` de ce qu'écrit la validation d'une facture et range TDFN et forfait en reçu sous
+   `Received { au_taux_net }` (le **code** `received` ne change pas, AC-8 *Extension prévue*) ; 87-1a retire `received`
+   (C-1a-16 de 87-1a) : **un seul endroit**, le prédicat. Une facture d'une année non servie ne se distingue d'une facture codée, pour l'avoir de 85-5, **que par
    l'écriture** (les lignes de la facture portent un code dans les deux cas) : 85-5 lit l'écriture, non les lignes.
 10. **AC-10** — Gel : la validation écrit par `journal_entries::create_in_tx` ; une ligne codée datée d'une période
     déposée est refusée par le gel de l'Epic 84 (`409 VAT_PERIOD_FILED`) — test E2E. **La dévalidation** : son
@@ -451,8 +494,13 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
 ### Tests prescrits (AC-17)
 
 - **Proposition** (règle pure puis dépôt) : article codé l'emporte sur le compte ; article **non valide pour la méthode
-  / non admis hors assujettissement / inactif** → sauté, le défaut du compte prend le relais ; compte seul ; équivalence
-  de méthode (défaut seulement) ; code saisi jamais remplacé ; `productId` d'une autre société refusé sans fuite, **même `400 INVOICE_LINE_PRODUCT_NOT_FOUND`** que l'inconnu, `details.line` juste ;
+  (société assujettie) → remplacé par son équivalent actif et valide, source `article`** (un article au code de vente
+  réduit, date TDFN ou au taux forfaitaire : l'équivalent réduit, **jamais** le défaut du compte au taux normal) ; sans
+  équivalent valide → sauté, le défaut du compte prend le relais ; **non admis hors assujettissement** (société non
+  assujettie) → sauté, **jamais d'équivalent** ; inactif → équivalent s'il y en a un, sinon sauté (comme le défaut) ;
+  article valide pour la méthode → rendu tel quel (l'effective n'est pas touchée) ; filtre de genre appliqué à
+  l'équivalent de l'article ; compte seul ; équivalence de méthode du défaut du compte (source `equivalence`) ;
+  **une seule fonction de recherche d'équivalence** pour les deux rangs (test : même résultat pour le même jeu) ; code saisi jamais remplacé ; `productId` d'une autre société refusé sans fuite, **même `400 INVOICE_LINE_PRODUCT_NOT_FOUND`** que l'inconnu, `details.line` juste ;
   **filtre de genre** : compte de produit dont le défaut est un code d'achat, puis un code de diminution → aucun code
   posé (ou l'équivalence), jamais le code refusé ; article idem ; **compte effectif** : ligne sans compte → défaut des
   réglages, à l'enregistrement **et** à la route (même code rendu) ; `productId` ne change pas le compte ;
@@ -475,6 +523,9 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
 - **Brouillon** : `PUT` qui ne change que `priceType` (puis que `vatCodeId`) d'une ligne → version incrémentée, valeur
   relue, **jamais** un `200` sans écriture (`is_no_op_change`, C-4a-21) ; `PUT` identique, lignes re-proposées au même
   code → no-op (version inchangée).
+- **Article, comparateur** : `PUT` d'article qui ne change que `vatCodeId` (puis qui l'efface) → version incrémentée,
+  audit écrit, valeur relue ; `PUT` identique → no-op (version inchangée). Le cas `priceType` seul est celui de 88-3a2
+  (AC-13), non répété.
 - **Lignes** : commentaire et titre avec `vatCodeId` refusés ; ligne chiffrée à zéro sans code non comptée dans
   `VAT_CODE_REQUIRED` ; code d'une autre société refusé au brouillon (`VAT_CODE_NOT_FOUND`) ; code d'achat et code de
   diminution refusés (`VAT_SALE_CODE_EXPECTED`) sur l'article **et** la ligne ; refus de code d'une validation :
@@ -504,22 +555,28 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
 - `gross` refusé sur l'article, la ligne, les réglages ; réglage absent du corps préservé.
 - **Multi-société** : code, article d'une autre société refusés (`VAT_CODE_NOT_FOUND` / `400` à l'enregistrement, `404` à la route de proposition), sans fuite ; RBAC des
   routes touchées inchangé (test existant par rôle).
-- **Mutations** : (M1) ignorer le code de l'article dans la proposition ; (M2) écrire la TVA par taux au lieu de par
+- **Mutations** : (M1) ignorer le code de l'article dans la proposition ; (M15) sauter l'article non valide pour la méthode
+sans chercher son équivalent (le défaut du compte au taux normal revient) ; (M16) chercher l'équivalent de l'article hors
+assujettissement, ou lui donner la source `equivalence` ; (M17) retirer `vat_code_id` de `products::is_no_op_change` →
+le `PUT` d'article qui ne change que le code est rendu sans écriture ; (M2) écrire la TVA par taux au lieu de par
   code ; (M3) ne pas refuser une ligne sans code en effective ; (M4) écrire des lignes codées en TDFN ; (M5) lire
   `contacts.country` au lieu de `address_country` ; (M6) numéroter les refus par rang d'écriture au lieu de position ;
   (M7) laisser passer un code de diminution sur une ligne ; (M8) proposer au rang « compte » sans filtre de genre ;
   (M9) garder les avertissements du pré-contrôle ; (M10) poser une proposition dont le taux diffère du taux envoyé ; (M11) réécrire dans un site la condition « année
-servie » au lieu d'appeler le prédicat ; (M12) retirer `price_type` ou `vat_code_id` de `is_no_op_change` ; (M13) écrire
+servie » au lieu d'appeler le prédicat, ou poser un bras `_ =>` sur son verdict ; (M12) retirer `price_type` ou `vat_code_id` de `is_no_op_change` ; (M13) écrire
 la créance à `Pied.brut` au lieu de `Pied.total` sur une facture arrondie (l'écriture ne s'équilibre plus) ; (M14)
 agréger les bases d'une pièce `per_line` par (compte, code) → le test « pièce `per_line` » rougit.
 
 ## Tâches
 
 - [ ] T1 — Tests d'abord (AC-17).
-- [ ] T2 — Règle pure de proposition (article filtré, filtre de genre d'un document de vente), wrapper, compte effectif
+- [ ] T2 — Règle pure de proposition (article filtré **et traduit par l'équivalence**, une seule recherche d'équivalence
+      pour les deux rangs, filtre de genre d'un document de vente), wrapper (équivalences de l'article), compte effectif
       partagé, route de proposition (`context`, `productId`, `accountId` facultatif), `taux_du_code`, **prédicat
-      `service_documents_codes`** (AC-8).
-- [ ] T3 — Articles (route, dépôt, contrôles, taux depuis le code), réglage du type par défaut.
+      `service_documents_codes`** (AC-8, `match` exhaustifs sans bras `_`, extension de 86-4a prévue), conversion
+      `langue_taux` et `format_vat_rate` (AC-6).
+- [ ] T3 — Articles (route, dépôt, contrôles, taux depuis le code, `is_no_op_change` d'article : `vat_code_id`), réglage du
+      type par défaut.
 - [ ] T4 — Lignes de facture : `productId` transitoire (refus nommé), proposition (compatible avec le taux envoyé),
       taux depuis le code, type copié, `warnings`, `is_no_op_change` étendu (C-4a-21).
 - [ ] T5 — Validation : contrôles sur les positions, `VAT_CODE_REQUIRED`, générateur codé à côté de l'ancien, années
@@ -593,8 +650,14 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
   proposition »). Réversible (une branche de la validation).
 - **C-4a-8** — La validation **ne recalcule pas** le taux d'une ligne : le total vu ne bouge pas ; la dérive éventuelle
   s'avertit. Conséquence : une ligne de TVA par (code, taux).
-- **C-4a-9** — **Rang « article » filtré** comme le défaut du compte, **sans équivalence** : la proposition ne propose
-  jamais un code que les rangs 1 à 4 refuseraient (principe C-4b-v1-3 de l'Epic 81, étendu à l'article).
+- **C-4a-9** *(révisé à la P9, C-0-15 ; E86-21, décision de l'orchestrateur)* — **Rang « article » filtré comme le défaut
+  du compte, équivalence de méthode comprise** : la proposition ne propose jamais un code que les rangs 1 à 4 refuseraient
+  (principe C-4b-v1-3 de l'Epic 81, étendu à l'article) ; un code d'article non valide pour la méthode est remplacé par
+  son équivalent actif et valide (source `article`), sinon sauté. Contexte : la version d'origine sautait l'article sans
+  équivalence (conception § 1.3 : « si **ce défaut** n'est pas valide… »), si bien qu'un article au code de vente
+  réduit, en TDFN ou au taux forfaitaire, tombait sur le défaut du compte au taux normal — taux légal faux sans signe
+  visible. Alternatives écartées : laisser 86-4a l'étendre (la règle est ici, une seule fonction de recherche, et 86-4a
+  la réemploie sans la redéfinir) ; sauter sans équivalent (le défaut). Réversible : une branche de la règle pure.
 - **C-4a-10** — `VAT_SALE_CODE_EXPECTED` : nom neuf, parce qu'aucun refus existant ne couvre un code d'achat, de
   correction ou d'acquisition sur un produit, ni une diminution sur une vente. Réversible avant la fusion (nom d'API).
 - **C-4a-11** — Les contrôles de code d'une ligne valent **en toute année** ; seul `VAT_CODE_REQUIRED` est borné aux
@@ -642,7 +705,7 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
 - **C-4a-21** — **`is_no_op_change` compare `price_type` et `vat_code_id`**, sur les lignes telles qu'elles seraient
   écrites. Contexte : sans cela, un `PUT` qui ne change que l'un des deux est rendu `200` sans rien enregistrer (même
   défaut que celui corrigé par 16-1a pour le compte et 49-1a pour le type de ligne). Une seule correction, ici ;
-  88-3a (AC-19) la teste pour le type. Alternative écartée : laisser 88-3a corriger le seul `price_type`, deux
+  88-3a2 (AC-13) la teste pour le type. Alternative écartée : laisser 88-3a corriger le seul `price_type`, deux
   correctifs sur la même fonction.
 - **C-4a-22** — **`INVOICE_LINE_PRODUCT_NOT_FOUND`** : code neuf pour un `productId` inconnu ou d'une autre société
   (`details { line, productId }`), à la place du `400` sans code de la P3. Contexte : 85-4b ne pouvait que montrer
@@ -656,10 +719,10 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
   formateur propre : il réemploie `formatSwissRate` (85-4b, AC-18). Alternatives écartées : l'espace insécable et le
   « 8.1% » hors français de la préparation (non alignés sur la release) ; laisser 85-7a la poser (C-7a-18) — deux
   stories antérieures en auraient besoin. Réversible : une fonction.
-- **C-4a-24** — **Le rang « article » reste sauté, sans équivalence** (C-4a-9) ; **c'est 86-4a** qui l'étend à
-  l'équivalence de méthode (C-4-12 de 86-4a), parce que seule une année en TDFN ou en taux forfaitaire en a besoin et que
-  cette story ne la sert pas. Ni cette fiche ni 86-3 ne le fait ; 86-4a adapte alors le test « article non valide pour
-  la méthode → sauté » d'AC-17.
+- **C-4a-24** *(réécrit à la P9, C-0-15)* — **Le rang « article » traduit l'équivalence de méthode ici** (C-4a-9) ;
+  86-4a (C-4-12, AC-9) **la réemploie** et n'a rien à ajouter à la règle pure : elle en adapte seulement l'affichage et
+  les tests des méthodes qu'elle sert. Le test « article non valide pour la méthode » d'AC-17 est écrit ici dans sa
+  forme finale (équivalent trouvé → code de l'équivalent, source `article` ; aucun équivalent → sauté).
 - **C-4a-26** — **Accesseur `est_assujetti_en_methode_effective()` sur le verdict** (AC-8). Contexte : 85-5 (étape 1 de
   l'AC-1) doit savoir, pour avertir d'une vente non codée, que la société est assujettie en méthode effective, et sa
   fiche interdit de recopier la condition ; le verdict `Servi` ne le dit plus seul dès que 86-4a y range le taux net.
@@ -702,6 +765,8 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
 - `400 INVOICE_LINE_PRODUCT_NOT_FOUND` pour un `productId` inconnu ; un `PUT` de brouillon qui ne change que le type de
   prix ou le code d'une ligne est désormais enregistré (il était rendu `200` sans rien écrire).
 - Le contact porte un numéro TVA ; la facture fige le pays et le numéro TVA du client à la validation.
+- Le code d'un article non valide pour la méthode de la date est remplacé, à la proposition, par son équivalent (comme
+  le défaut du compte) ; un `PUT` d'article qui ne change que le code est désormais enregistré.
 - Les factures des années en TDFN, en taux forfaitaire ou en contre-prestations reçues ne sont pas encore codées.
 
 ## Change Log
@@ -822,3 +887,4 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
   compilation et tests (consignes communes) ; registre `epic-85-choix-autonomes.md` (Q-4a-p7-1 à y reporter par
   l'orchestrateur).
 - 2026-12-10 — **Alignement de l'écriture des taux sur la release (décision du coordinateur)** : AC-6 et C-4a-23 : `format_vat_rate` rend les chaînes de l'écran pour la même locale — nombre de `formatSwissRate` (virgule en français, point ailleurs, zéros de fin retirés), « % » du gabarit de la locale (fr `8,1 %`, de `8.1 %` à espace ordinaire, it et en `8.1%`) ; espace insécable et `8.1%` hors français retirés ; table de cas commune de sept vecteurs écrite ; 85-4b n'a plus de formateur d'écran propre. Décompte : 2 sites réécrits (AC-6, C-4a-23), 0 finding au-dessus de LOW après revue. Statut inchangé (une passe ciblée de contrôle suivra).
+- 2026-12-10 — Validation P9 (intégration de la reprise ; passe d'intégration, modèle A ; hors plafond si la fiche a déjà eu huit passes (décision du coordinateur)) : 0 critique, 0 HIGH, 2 MEDIUM, 3 LOW avant remédiation, tous remédiés (décompte recompté sur cette entrée, périmètre : cette passe seule). Points intégrés, relus au code et aux fiches (`epic/tva-6-tdfn` : 86-4a ; `epic/tva-8-reste` : 88-3a2) : **E86-21** (C-0-15) : le rang « article » de `proposer_code` traduit l'équivalence de méthode (`vat_lines.rs:247` : rang article rendu tel quel, équivalences du seul défaut ; wrapper `vat_lines.rs:249`) → `EntreeProposition.equivalences_article`, une seule recherche d'équivalence pour les deux rangs, source `article`, jamais d'équivalent hors assujettissement, C-4a-9 révisé, C-4a-24 réécrit, AC-4, AC-17 (cas de l'article), mutations M15 et M16, T2 ; **E86-20, E86-25, E86-12** : AC-8 prévoit `ServiAuTauxNet` et `Received { au_taux_net }` (code `received` inchangé), `match` exhaustifs sans bras `_`, pas de `#[non_exhaustive]`, accesseur `est_assujetti_en_methode_effective()` faux pour le taux net, `VAT_CODE_REQUIRED` vente (`Servi` et `ServiAuTauxNet`) / achat (`Servi`) (AC-7), prédicat `VatMethod::impot_au_decompte` nommé, AC-9 (raisons), M11 étendue au bras `_` ; **E86-26** : conversion nommée `langue_taux(Locale) -> LangueTaux` (kesh-api, `match` exhaustif), seule et réemployée par 85-6 et 86-5b (AC-6, test) ; **E86-27, E86-28** : aucune insécable produite, substitution seulement si elle réapparaissait (AC-6) ; **E86-24** : un seul formateur de chaque côté (AC-6), aucune autre mention prescriptive (`formatVatRate` : restes dans les seules entrées datées P5 et P7) ; **87/88 n° 13 et 18** : `products::is_no_op_change` (`products.rs:292-298`) ne compare ni `vat_code_id` ni `price_type` — `price_type` gardé par 88-3a2 (AC-13), dit sans dupliquer (AC-1). MEDIUM : (1) le même comparateur d'article ignorait **`vat_code_id`, champ posé par cette story** : un `PUT` qui ne change que le code était rendu `200` sans écriture ni audit, et 88-3a2 AC-13 ne garde que `price_type` → `vat_code_id` ajouté au comparateur (AC-1, T3, test, M17) ; (2) AC-8 suggérait `Servi { au_taux_net: bool }` et son accesseur « faux pour `Servi { au_taux_net: true }` », alors que 86-4a retient une variante distincte (C-4a-7 de 86-4a) et que rien n'imposait le `match` exhaustif → réécrit (AC-8, *Extension prévue*). LOW : numérotation AC-19 de 88-3a devenue AC-13 de 88-3a2 (AC-3, C-4a-21) ; code d'article refusé au genre : sauté sans équivalent (AC-4) ; `code()` de la raison inchangé dit à l'AC-9. Statut `drafted` (des MEDIUM : une passe ciblée suivra). Axes exercés : `grep -nF` de `proposer_code`, `EntreeProposition`, `impot_au_decompte`, `LangueTaux`, `is_no_op_change`, `formatVatRate` ; `vat_lines.rs` du dépôt (l. 195-290, wrapper l. 215-300), `products.rs:285-298`, `kesh-api/Cargo.toml`, fiches 86-4a (AC-2, AC-9, C-4-12) et 88-3a2 (AC-13), fichier d'epic et registre (C-0-15), 85-4b, 85-5, 85-7a au-delà des renvois. Non exercés : compilation et tests (consignes communes) ; le fond des fiches 85-4b, 85-5, 85-6, 85-7a, 86-5b.
