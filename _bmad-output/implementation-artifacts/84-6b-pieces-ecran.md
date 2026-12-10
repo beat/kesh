@@ -1,6 +1,6 @@
 # Story 84-6b : Les pièces du dépôt, l'écran
 
-Status: in-progress
+Status: review
 
 *Epic 84 « Les décomptes TVA déposés » (TVA-4 de la conception). Fiche écrite le 2026-12-07 en mode non
 interactif ; les choix sont écrits sous « Choix autonomes et questions produit » (C-6b-k, Q-6b-k), à reporter au
@@ -246,11 +246,11 @@ ajouter.
   = le rappel `onStale()` de l'hôte) et dans `VatAnnualReconciliation.svelte` (repère
   `<!-- 84-6b : pièces (concordance) -->` : concordance déposée, brouillon de concordance) — une ligne chacun. (AC-1 à AC-12)
 - [x] **T5 — i18n** quatre locales, `MOTIFS_DYNAMIQUES`, `sitesTotal` recompté (AC-13).
-- [ ] **T6 — E2E** `frontend/tests/e2e/vat-return-documents.spec.ts` (ci-dessous).
+- [x] **T6 — E2E** `frontend/tests/e2e/vat-return-documents.spec.ts` (ci-dessous).
 - [x] **T7 — Manuel** (AC-14).
-- [ ] **T8 — Captures** (AC-15).
+- [x] **T8 — Captures** (AC-15).
 - [x] **T9 — Mutations** jouées et consignées (rouge constaté, code rétabli).
-- [ ] **T10 — Gates** au dernier commit de code : `front.sh 6b final` (check, lint-i18n-ownership, test:unit,
+- [x] **T10 — Gates** au dernier commit de code : `front.sh 6b final` (check, lint-i18n-ownership, test:unit,
   build) et `place.sh 2 e2e.sh 6b final <port> vat-return-documents.spec.ts` (`<port>` : un port libre, jamais 8888
   ni 8889 — `e2e.sh` refuse un port déjà servi ; + les specs de 84-3b et de 84-5 touchées par le montage, `vat-returns.spec.ts` et `vat-annual-reconciliation.spec.ts`). Aucun fichier Rust :
   la nextest n'est pas exigée par cette story ; la déclarer « non lancée ». Ne déclarer que ce qui a tourné, avec ses
@@ -541,9 +541,28 @@ constaté, trois fichiers de test sans leurs modules), `vitest-1.log` à `vitest
     10 * 1024 * 1024;`, une seule déclaration) et sur ses trois textes synthétiques.
   - `npm run check` : 0 erreur, 31 avertissements, aucun dans `vat-returns/` (`check.log`).
   - `npm run lint-i18n-ownership` : PASS (`lint.log`).
-  - **Non lancés** : nextest (aucun fichier Rust ; la fiche ne l'exige pas), `front.sh 6b final`,
-    E2E `vat-return-documents.spec.ts`, `vat-returns.spec.ts`, `vat-annual-reconciliation.spec.ts`,
-    captures — en attente de `cible-libre-6b` et de la fusion de 84-6a dans la branche.
+  - **Non lancés à cette date** : nextest, `front.sh 6b final`, E2E, captures — en attente de
+    `cible-libre-6b` et de la fusion de 84-6a dans la branche. *(Lancés le 2026-12-10, ci-dessous.)*
+- **Gates finals, 2026-12-10, après la fusion de `epic/tva-4-depots` (tête `9026c6ae5`, 84-6a et
+  release v0.26.0)**, au dernier commit de code `13815eb1e` :
+  - `cargo fmt --all -- --check` : vert ; `cargo clippy --workspace --all-targets -D warnings`
+    (`e846b/clippy.log`) : vert, 0 avertissement.
+  - nextest complète, profil ci, place 1 (dev2, base remise à zéro par `nextest.sh`), au commit de
+    fusion `fd775cc44` (`e846b/final.log`) : **8808 exécutés, 8808 passés**, 28 ignorés. Le commit
+    `13815eb1e` ne touche qu'un fichier Svelte (aucun Rust).
+  - `front.sh 6b final2` au commit `13815eb1e` : check 0 erreur (31 avertissements, aucun dans
+    `vat-returns/`), lint-i18n-ownership PASS, test:unit **8918/8918** (507 fichiers), build vert.
+    Le premier passage (`final`, au commit précédent) avait rendu 1 rouge sur 8918 : la garde #1953
+    (`montants-sans-intl.test.ts`) refusait l'`Intl.NumberFormat` du correctif L1, remplacé par
+    `formatSwissAmount` (le nombre d'octets s'écrit « 10’485’760 »).
+  - E2E partiel, place 1, port 3849 (`e846b/e2e-final/`) : `vat-return-documents.spec.ts` (6 tests),
+    `vat-returns.spec.ts`, `vat-annual-reconciliation.spec.ts` : **8 passés sur 8**.
+  - Captures (thème clair) a à j sous `kesh-gate-logs/epic-tva/epic-84/84-6b/captures/` (hors dépôt),
+    produites par l'E2E. Limite vue sur la capture (f) : à la largeur de la capture, le tableau des
+    pièces défile horizontalement (`overflow-x-auto`) ; les colonnes *Empreinte* et *Télécharger* sont
+    hors du cadre de l'image, non de l'écran.
+  - Volets E2E des mutations 2, 3 et 8 : couverts par les tests E2E 4, 3 et 1, verts sur le code
+    rétabli (mutations non rejouées en E2E).
 - **Mutations** (T9), chacune appliquée à l'outil d'édition, rouge constaté, code rétabli par
   `git checkout --` du fichier : (1) `>=` → « exactement la borne → ok » et « exactement la borne :
   envoyé » rouges ; (2) XML différent non signalé → AC-4 « false » rouge ; (3) formulaire pour
@@ -768,3 +787,31 @@ Modifiés :
     L1, L3, L4, L5 assertent la forme neuve et rougiraient sans leur correctif. Grep de « 10,5 Mo » dans
     l'écran : seule la colonne de taille d'une pièce de 10 500 000 octets (test AC-3), juste.
   - Une passe ciblée sur ce lot reste à faire (le correctif touche la production).
+- 2026-12-10 — **Revue de code P2** (ciblée sur le lot de la P1, modèle B ; rapport
+  `84-6b-review-p2.md`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW. Traités : **F1** (le Change Log de la P1
+  disait 31 clés par locale ; il y en a 32) et **F3** (le journal `vitest-p1b.log` ne nomme pas les
+  fichiers verts) par deux annotations datées dans l'entrée de la P1 (`3f52638a6`), F3 levé par le
+  rejeu `vitest-fusion2.log` au reporter `verbose`. Non traités : **F2** (la condition du repli de
+  L5 nomme le code `VAT_DOCUMENT_ALREADY_ATTACHED` en plus de la table ; facultatif, sans défaut
+  fonctionnel, laissé) ; **F4** (division entière de `maxMib` côté 84-6a, latente tant que la borne
+  est un multiple de 1 Mio ; hors de cette story).
+- 2026-12-10 — **Fusion de `epic/tva-4-depots`** (tête `9026c6ae5` : 84-6a, release v0.26.0 des
+  Epics 81-83, gels 88, jetons de 98-2) dans la branche (`fd775cc44`). Conflits : quatre catalogues
+  (les deux blocs gardés, 84-6a puis 84-6b) ; manuel `sec:pieces-depot-tva` (version de 84-6b, qui
+  contient le texte de 84-6a, D-6b-2) ; compteurs relevés par les gardes après la fusion, non
+  additionnés : `sitesTotal` **5226** (« expected 5226 to be 5196 »), candidates des libellés en dur
+  **242**, `conforme` **215** (« expected 242 to be 239 »). Après la fusion : la garde de la borne
+  (L6) est verte (elle lit la source de 84-6a) ; l'encart du XML différent prend les jetons de la
+  release (`border-warning`, `bg-warning-soft`, `text-warning`, comme `VatReturnXmlButton`) ;
+  l'assistant `espaces` du test du panneau n'écrit plus d'espace fin (garde G1 de
+  `gardes-assertions.test.ts`, classe `\s`) — ce changement de deux lignes a été appliqué par une
+  copie d'un fichier préparé (`awk`, diff relu), l'outil d'édition ne sachant pas viser les espaces
+  insécables littéraux : écart de méthode signalé.
+- 2026-12-10 — **Correctif de gate** (`13815eb1e`) : la garde #1953 (`montants-sans-intl.test.ts`)
+  interdit `Intl.NumberFormat` hors de deux exemptions ; le nombre d'octets du message de L1 passe par
+  `formatSwissAmount(new Big(…), 0)` (« 10’485’760 octets »), le formateur de Kesh.
+- 2026-12-10 — **Règle d'interface du 10.12** (formulaire de quatre champs ou plus dans un panneau de
+  la page) : vérifiée — le panneau des pièces est une section de la page (deux champs : genre et
+  fichier), jamais une fenêtre ; aucun dialogue.
+- 2026-12-10 — **Gates finals** au dernier commit de code `13815eb1e` : voir le Dev Agent Record
+  (fmt, clippy, nextest 8808/8808, front.sh 8918/8918, E2E 8/8, captures a à j). Statut **`review`**.
