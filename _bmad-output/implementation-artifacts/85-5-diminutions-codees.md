@@ -1,6 +1,6 @@
 # Story 85-5 : Diminutions codées — avoirs et soldes
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5, stories 5.3 et 5.4 de la conception, réunies : registre C-0-3). **refs #391**
 (fermée par l'Epic 83, registre C-0-10). Aucune migration (colonnes de 85-2).
@@ -97,7 +97,10 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
       n'évalue aucune des étapes 1 à 3 (elle lit le **même** statut, reçu en paramètre, sans le relire) ; le
       **jugement du gel** de la version codée (celui du paragraphe « Le gel n'est jamais contourné par le repli »
       ci-dessous) est une fonction **séparée des contrôles de l'étape 4**, appelable par l'étape 0 sans passer par les
-      étapes 1 à 3 : l'étape 4 appelle les contrôles puis cette fonction ; 86-4a n'appelle **que** cette fonction au
+      étapes 1 à 3 (elle reçoit les lignes de la vente déjà lues (i) et la date de la diminution, en dérive l'état de
+      la version codée — date, comptes, présence d'un code : `EtatEcriture`, `kesh-core freezes.rs:553` — sans passer
+      par les contrôles, et s'appelle à la même position que l'étape 4, paragraphe « Position » ci-dessous) : l'étape 4
+      appelle les contrôles puis cette fonction ; 86-4a n'appelle **que** cette fonction au
       cas (b) (« jugement de la version codée avant repli, celui de 85-5 AC-1, inchangé ») : appeler aussi les
       contrôles y rendrait un refus de rang 4 (codes de la vente non valides pour la méthode de la date) donc un
       avertissement `code_unusable` au lieu de `sale_method_differs`. Elle s'en passe au cas (c), dont l'écriture sans
@@ -725,3 +728,15 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
   grepées dans la fiche, hors Change Log : `jugement de l'étape 4` (4 sites, tous réécrits), `le signale après` (1, juste),
   `étape 0` (sites cohérents). Statut `drafted` (une passe ciblée suivra, la correction touchant la définition d'une
   fonction). À reprendre ailleurs : 86-4b AC-3 l. 119, nom de repli `invoices-write-off-vat-note` (déjà signalé P9, P10).
+- 2026-12-10 — **Validation P12 (ciblée sur la P11)** : passe ciblée, modèle B, une lentille sur `81edad327`. 0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 1 LOW, remédié. Remédiation de la P11 relue et juste : la fonction séparée est le seul jugement du
+  gel, l'étape 4 appelle les contrôles puis elle, l'étape 0 ne les appelle jamais ; le cas (b) de 86-4a (AC-13, branche
+  epic/tva-6-tdfn, l. 303 : « le jugement de la version codée avant repli est celui de 85-5 AC-1, inchangé ») rend donc
+  `sale_method_differs`, jamais `code_unusable`. Sites cohérents : AC-1 (iii), test de la décision d'AC-1, C-5-15,
+  recontrôle 5. LOW : les entrées et la position de la fonction du gel n'étaient pas écrites (la construction des
+  lignes codées était rangée dans l'étape 4) → elle reçoit les lignes déjà lues et la date, en dérive l'état codé
+  (`EtatEcriture`, `freezes.rs:553` : date, comptes, présence d'un code ; `vat_gel_facts`, `journal_entries.rs:1995`,
+  ne lit que les dates) sans les contrôles, et s'appelle à la position de l'étape 4. Valeurs grepées dans la fiche,
+  hors Change Log : `jugement de l'étape 4` (0 hors « Position », l. 140, juste : chemin de l'étape 4), `jugement du gel`
+  (4 sites cohérents), `code_unusable` (étape 4 et AC-11, justes). Statut `ready-for-dev`. À reprendre ailleurs :
+  86-4b AC-3 l. 119, nom de repli `invoices-write-off-vat-note` (déjà signalé P9 à P11).
