@@ -1,6 +1,6 @@
 # Story 86-3 — Saisie en TDFN et parts des activités
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-10, en autonomie (mode non interactif), sur `epic/tva-6-tdfn`
 (tête 403b05fe3 ; le code de `crates/`, `frontend/` et `docs/` y est celui de 75f6a73c5 : Epics 81, 82, la partie
@@ -128,7 +128,8 @@ null`. **Aucun changement de code de production** ; test e2e neuf dans `crates/k
 **AC-2 — La proposition se voit au formulaire d'écriture.** Le champ de code d'une ligne au compte ci-dessus, date
 en TDFN, affiche « Selon compte, équivalent pour la méthode : <libellé du code d'activité> » (`texteDeValeur`,
 `vat-code-select.ts:283`). Test Vitest neuf dans `vat-code-select.test.ts` (code d'activité, méthode `net_tax_rate`) ;
-l'E2E de l'AC-17 le constate à l'écran. Aucun changement de code de production attendu ; si le code d'activité est
+l'E2E de l'AC-17 le constate à l'écran. Un libellé `fr-CH` figé par ces tests et portant un taux suit l'espace insécable
+avant « % » des gabarits du sélecteur alignés par 86-2 (C-2-19) : assertion sur la chaîne exacte, U+00A0 compris. Aucun changement de code de production attendu ; si le code d'activité est
 marqué « (hors méthode) » à tort par `etatDuCode`, c'est un défaut à corriger ici.
 
 **AC-3 — Les contrôles existants tiennent avec un code d'activité.** Tests e2e neufs (`journal_entries_vat_e2e.rs`),
@@ -386,10 +387,11 @@ de 86-1b, où 86-1b attend cette route — 86-1b, Dépendances) :
 
 **AC-12 — Parts à l'écran des activités.** Sur l'écran *Paramètres → TVA → Activités* de 86-2 (page réservée à
 l'Administrateur, `frontend/src/routes/(app)/settings/vat/+page.ts`), **dans la zone que 86-2 a réservée** (86-2,
-C-2-13 et D-2 : prop ou `{#snippet}` facultatif `parts` de `VatActivitiesSection`, rendu sous la liste dans la zone
-`data-testid="vat-activities-shares-slot"`) — **aucune cellule ajoutée aux lignes de la liste de 86-2** (C-2-13 : le
-panneau est un tableau à lui ; une cellule par ligne serait du balisage mort), aucune mise en page déplacée ; la forme
-exacte de la prop se relit à T0 :
+C-2-13 et D-2 : la zone vide `<div data-testid="vat-activities-shares-slot">` de `VatActivitiesSection`, sous la liste,
+**sans prop ni `{#snippet}`** ; 86-3 y monte lui-même `<VatActivitySharesPanel {years} />`, `years` étant déjà une prop de
+la section) — **aucune cellule ajoutée aux lignes de la liste de 86-2** (C-2-13 : le
+panneau est un tableau à lui ; une cellule par ligne serait du balisage mort), aucune mise en page déplacée ; le montage
+dans la zone se relit au code à T0 :
 
 - composant `frontend/src/lib/features/vat-activities/VatActivitySharesPanel.svelte` (répertoire de 86-2), monté dans
   la zone : il porte le **sélecteur d'année** (années réglées de la société, reçues de 86-2 par `years` ; par défaut
@@ -404,9 +406,10 @@ exacte de la prop se relit à T0 :
   insécable avant « % » ; le nombre par `tauxCourt(valeur, locale)`, `vat-codes/vat-code-select.ts:168`, réemployée,
   puis le « % » **par la clé de catalogue `vat-activities-shares-percent = { $value } %`**, écrite selon l'usage de
   chaque locale — en `fr-CH`, espace insécable (U+00A0) **écrite dans le catalogue** ; les autres locales suivent leur
-  usage —, **jamais un « % » ni une espace écrits dans le code**. Les catalogues existants ne fixent pas l'espace
-  insécable et ne servent pas de modèle pour elle : `vat-codes-select-option-foreign` porte `{ $rate } %` en `fr-CH` et
-  en `de-CH` avec une espace ordinaire, `{ $rate }%` en `it-CH` et en `en-CH` ; jamais `formatVatRate`, qui rend « 8.10% », ni une seconde mise en forme), et « propre » / « autre activité »
+  usage —, **jamais un « % » ni une espace écrits dans le code**. Les catalogues de la branche ne servent pas de modèle
+  pour l'espace : au commit de cette fiche, `vat-codes-select-option`, `…-no-box` et `…-foreign` portent `{ $rate } %` avec
+  une espace ordinaire en `fr-CH` et en `de-CH` (`{ $rate }%` en `it-CH` et en `en-CH`) ; 86-2, qui précède, passe les trois
+  gabarits `fr-CH` à l'espace insécable (86-2 C-2-19), le `de-CH` gardant sa forme ; jamais `formatVatRate`, qui rend « 8.10% », ni une seconde mise en forme), et « propre » / « autre activité »
   / « aucun taux » ;
 - sous le tableau, les avertissements, **un par ligne**, texte qui nomme l'activité (numéro et libellé lus de la
   réponse par `activityId` : toute activité d'un avertissement y figure — au-delà du seuil elle a un chiffre, caduque
@@ -476,13 +479,15 @@ le texte de `net-rate-missing` nomme « Paramètres → TVA → Activités ».
 « TDFN ou taux forfaitaire » : `JournalEntryForm.svelte:553-557` (`flatMethod`, qui commande l'avis
 `journal-entries-vat-notice-net-tax-rate`, l. 1855) et `LineAttributesDialog.svelte:178`
 (`vatMethod === 'net_tax_rate' || vatMethod === 'flat_rate'`, l. 504). La story pose **une** fonction pure
-`methodeAuTauxNet(method: VatMethod | null): boolean` dans `frontend/src/lib/features/vat-settings/net-rate-method.ts` (fichier
+`methodeAuTauxNet(method: VatMethod | null | undefined): boolean` (`VatMethod` de `./vat-settings.types`, même
+répertoire ; `undefined` admis parce que `JournalEntryForm.svelte:556` lit `statusNow.setting?.method`) dans `frontend/src/lib/features/vat-settings/net-rate-method.ts` (fichier
 **neuf** à cet instant : 86-4b y ajoute `auTauxNet`, qui l'appelle et y joint assujettissement, année réglée et contre-prestation
 `agreed`), miroir de `VatMethod::impot_au_decompte` (C-3-23), et les deux sites l'appellent : **aucun comportement ne
 change** (ni l'avis ni la condition des cellules ; la condition de contre-prestation de 86-4b n'est **pas** ajoutée à l'écran
-d'écriture, Q-3-6). Test Vitest (`net-rate-method.test.ts`, neuf) : les trois méthodes et `null` ; les tests existants des deux
+d'écriture, Q-3-6). Test Vitest (`net-rate-method.test.ts`, neuf) : les trois méthodes, `null` et `undefined` ; les tests existants des deux
 composants passent inchangés (`grep -rn "net_tax_rate\|flat_rate" frontend/src/lib/features/journal-entries` : plus de
-comparaison littérale de ces deux méthodes dans `JournalEntryForm.svelte` ni `LineAttributesDialog.svelte`, hors `vat-method-label`).
+comparaison littérale de ces deux méthodes dans `JournalEntryForm.svelte` ni `LineAttributesDialog.svelte` ; le type de
+`journal-entries.types.ts:109` reste tel quel).
 
 ### D. Textes, documentation, captures
 
@@ -540,7 +545,9 @@ proposé. Mention « *depuis la release de l'Epic 86* ». Les chaînes décimale
 
 - [ ] **T0 — Étape 0** : relire chaque ligne citée à la tête de branche du développement (C-0-1 : branche reprise des
   Epics 84 et 85) ; vérifier ce que 86-1a, 86-1b et 86-2 ont réellement livré contre la section « Dépendances » ; écrire les
-  écarts au Change Log, ligne lue citée.
+  écarts au Change Log, ligne lue citée. **Recontrôle de la clôture au plafond** (validation P8) : le montage dans la zone
+  `vat-activities-shares-slot` de `VatActivitiesSection.svelte` (sans prop ni snippet, 86-2 C-2-13) et l'espace insécable
+  des trois gabarits `fr-CH` du sélecteur à taux (86-2 C-2-19), chacun cité au Change Log par la ligne lue.
 - [ ] **T1 — Tests de garde de l'existant** (AC-1, AC-3, AC-8) : écrire les tests ; ils passent sans code neuf
   (sinon : défaut à corriger, écrit au Change Log).
 - [ ] **T2 — Règle pure de saisie** (AC-4) : tests d'abord, puis `avertissements_taux_net_des_lignes`, variantes et champs.
@@ -693,8 +700,8 @@ recontrôler au code à l'étape 0) — cette story attend :
 1. `VatCode.activity_id: Option<i64>` lu par `vat_codes::find_by_id_for_company` et `find_by_ids_for_company`
    (86-1a, AC-11 ; sinon, la story l'ajoute à l'entité et aux deux `SELECT`, et le dit au Change Log) ; `VatNetRate`
    et `fn method() -> Option<VatMethod>` (AC-11). **Aucun `activity_id` dans `CodeLu`** (C-3-1).
-2. `vat_net_rates::list_for_company_year(executor, company_id, year)` et `find_for_activity_year` (86-1a, AC-13,
-   génériques en `Executor`, non verrouillantes ; colonnes `activity_id`, `method`, `rate`, `own_rate`) ; et
+2. `vat_net_rates::list_for_company_year(executor, company_id, year)` (86-1a, AC-13, **seule** lecture des taux nets
+   de cette story ; `find_for_activity_year` n'y est pas appelée, 86-1a C-1-20 ; générique en `Executor`, non verrouillante ; colonnes `activity_id`, `method`, `rate`, `own_rate`) ; et
    `vat_activities::list_by_company(executor, company_id, include_inactive)` (`id`, `activity_number`, `label`,
    `active`), **générique en `Executor`** (86-1a, AC-12), lisible sur l'instantané.
 3. `kesh_vat::droit::SEUIL_PART_ACTIVITE_PCT` (`u32`, `10`, pour-cent entiers) et `PERIODES_AVANT_CADUCITE` (`u32`,
@@ -720,13 +727,16 @@ C-0-16 ; dépend de 86-1a) — cette story attend :
 
 **86-2 — Activités et taux nets, l'écran** — cette story attend : l'écran *Paramètres → TVA → Activités*, son
 répertoire `frontend/src/lib/features/vat-activities/` (client, types), la **zone réservée** aux parts
-(86-2, C-2-13 et D-2 : prop ou `{#snippet}` `parts`, zone `vat-activities-shares-slot` ; aucune cellule par ligne), la
+(86-2, C-2-13 et D-2 : zone vide `vat-activities-shares-slot` de `VatActivitiesSection`, sans prop ni snippet, où 86-3
+monte `VatActivitySharesPanel` avec `years` ; aucune cellule par ligne), la
 table `VAT_ACTIVITIES_WARNING_LABELS` (forme G28) que cette story complète, son client et ses types, le **magasin des
 activités** (`vat-activities-store.svelte.ts`, C-2-4, chargé par `VatCodeSelect`), réemployé pour nommer l'activité
 d'un avertissement **de saisie** (AC-13), et sa spec E2E. Le panneau nomme l'activité d'un avertissement **annuel** par
 la réponse de la route (AC-12), sans le magasin.
-86-2 demande en D-2 d'y ajouter aussi `VAT_NET_RATE_MISSING` : ici cet avertissement, de saisie, va à
-`VAT_ENTRY_WARNING_LABELS` (AC-13) — écart à reprendre par 86-2.
+`VAT_NET_RATE_MISSING`, avertissement de saisie, va à `VAT_ENTRY_WARNING_LABELS` (AC-13), non à la table des
+activités : 86-2 (D-2) le dit désormais. 86-2 aligne aussi sur l'espace insécable les trois gabarits `fr-CH` existants du
+sélecteur qui portent un taux (C-2-19) : le libellé d'un code d'activité au sélecteur, que l'AC-2 et l'AC-17 constatent,
+porte donc U+00A0 avant « % » en `fr-CH`.
 
 **86-4a — Documents en TDFN, serveur** (fiche `86-4a-documents-tdfn-serveur.md`, née du découpage de 86-4, C-0-17) —
 attend de 86-3 (86-4a, AC-11 et Dépendances) que `VAT_NET_RATE_MISSING` et `VAT_NET_RATE_METHOD_MISMATCH` soient
@@ -1008,3 +1018,28 @@ ajouts (fonction neuve, variantes) se placent après `controler_lignes` pour lim
   est le commentaire, la table est à la l. 21 (AC-13). Grep de la valeur après patch (`vat-entry-warnings.ts:`, `flatMethod`,
   `net-rate-method`, `553`) : aucune copie restante. Reprises croisées visant 86-3 relues : toutes appliquées désormais.
   Statut : `drafted` (un MEDIUM remédié, non recontrôlé par une passe suivante).
+- 2026-12-10 — **Validation P8 (ciblée sur la P7)** (passe ciblée, dernière passe permise ; 0 CRITICAL, 0 HIGH, 2 MEDIUM,
+  3 LOW avant remédiation). Remédiations de la P7 relues au code, justes : `JournalEntryForm.svelte:553-557` (`flatMethod`,
+  méthode lue à la l. 556), avis `journal-entries-vat-notice-net-tax-rate` aux l. 1855-1856, `LineAttributesDialog.svelte:178`
+  (`vatMethod === 'net_tax_rate' || vatMethod === 'flat_rate'`), avis à la l. 504 ; `vat-settings/net-rate-method.ts`
+  n'existe pas (neuf) ; 86-4b nomme `auTauxNet(status)` dans ce fichier (86-4b AC-1, l. 65) ; `VAT_ENTRY_WARNING_LABELS` à
+  `vat-entry-warnings.ts:21`. Q-3-6 s'écarte de la reprise « Depuis 86-4b P1 » (qui joignait la contre-prestation convenue) :
+  écart motivé, gardé. MEDIUM, tous deux **de la fiche d'origine** (reprises « Depuis 86-2 P2 » non appliquées, que la P7
+  avait déclarées toutes appliquées ; non recyclés d'une remédiation de la P7) : (M1) l'AC-12 et les Dépendances 86-2
+  décrivaient encore une prop ou un `{#snippet}` `parts` que 86-2 C-2-13 et D-2 ont retirés → zone vide où 86-3 monte
+  `<VatActivitySharesPanel {years} />` ; (M2) l'AC-12 donnait les gabarits `fr-CH` du sélecteur comme à espace ordinaire,
+  alors que 86-2 (qui précède) les aligne sur l'espace insécable (C-2-19), et les tests de l'AC-2 et de l'AC-17 figent ce
+  libellé → constat daté au commit de la fiche, alignement de 86-2 nommé, assertion sur la chaîne exacte (U+00A0) à l'AC-2,
+  Dépendances 86-2 complétées. LOW remédiés : (L1) Dépendances 86-1a citaient `find_for_activity_year` comme attendue
+  (reprise « Depuis 86-1a P3 », 86-1a C-1-20) → retirée ; (L2) « écart à reprendre par 86-2 » (`VAT_NET_RATE_MISSING`)
+  périmé, 86-2 D-2 le porte → réécrit ; (L3) AC-14b : `VatMethod` existe deux fois (`vat-settings.types.ts:9`,
+  `vat-codes.types.ts:12`) et `JournalEntryForm.svelte:556` lit `setting?.method` (`undefined` possible) → import de
+  `./vat-settings.types`, paramètre `VatMethod | null | undefined`, test de `undefined` ; mention hors sujet de
+  `vat-method-label` retirée. Grep de la valeur après patch (`snippet`, `prop ou`, `espace ordinaire`, `ne fixent pas`,
+  `find_for_activity_year`, `écart à reprendre`, `vat-method-label`, `VatMethod | null`) : aucune copie restante hors
+  entrées passées du Change Log. Reprises croisées visant 86-3 relues une à une : appliquées. **Clôture au plafond de huit
+  passes** (CLAUDE.md, § Review Iteration Rule, décision du 2026-10-24) : les deux MEDIUM, remédiés sans passe de plus, se
+  **recontrôlent à l'étape 0 du développement (T0)**, ligne lue citée au Change Log : le montage de la zone
+  `vat-activities-shares-slot` dans `VatActivitiesSection.svelte` (livrée par 86-2) et les trois gabarits `fr-CH`
+  `vat-codes-select-option`, `…-no-box`, `…-foreign` de `crates/kesh-i18n/locales/fr-CH/messages.ftl` (U+00A0 avant « % »,
+  `od -c`). Statut : `ready-for-dev` (clôture au plafond, recontrôle à T0). Signal de découpage : aucun nouveau (C-0-18).
