@@ -60,7 +60,17 @@ tranchées comme le dirait la conception, et le développement suit la propositi
   reprend.
 - **C-0-13** (orchestrateur) — Dérogations à la règle de splitting de 87-4 (six modules, échéancier en lecture seule) et
   de 87-5a (à la limite) acceptées *(87-3a, signal levé par sa validation P1 — découpage i/ii qui porterait l'epic à
-  onze stories — : décision en attente, écrite au fichier de reprise)* : découpages proposés par les fiches non retenus (l'epic est à la borne de dix).
+  onze stories — : **tranché par le mainteneur le 2026-12-10, 87-3a reste une seule story**, avec sa dérogation
+  écrite)* : découpages proposés par les fiches non retenus (l'epic est à la borne de dix).
+
+- **C-0-14** (mainteneur via l'orchestrateur, 2026-12-10) — `vatLiabilityTargetLabel` est posé par tva4b-6 (Epic
+  TVA-4b, C-0-16 de son registre) ; 87-5b y ajoute seulement le cas de l'acompte, sans le recréer.
+- **C-0-15** (mainteneur, 2026-12-10) — Taux affichés en « 8,1 % » en français (virgule décimale), dans tout texte,
+  écran, manuel et exemple.
+- **C-0-16** (mainteneur, règle d'interface du 2026-12-10) — Un formulaire de quatre champs ou plus s'ouvre dans un
+  **panneau de la page**, plus dans une fenêtre ; une fiche à historique a sa **page entière** ; une fenêtre de création
+  rapide reste permise, réduite aux champs indispensables. S'applique aux fiches d'écran (87-1b, 87-3b, 87-4, 87-5b) ;
+  une simple confirmation reste un dialogue.
 
 ## Questions produit (tranchées en attendant la réponse du mainteneur)
 
