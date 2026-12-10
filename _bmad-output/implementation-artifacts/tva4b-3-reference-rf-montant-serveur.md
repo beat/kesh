@@ -200,12 +200,17 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
     (`:571-572`), et le décompte des routes rejouées du point (vi) (`:173`, « quarante-cinq » aujourd'hui) **recompté**
     depuis le registre à l'étape 0 puis augmenté de un, avec la phrase « Story tva4b-3 : + 1,
     `vat_returns::set_vat_return_payment`, enveloppe `AppError`, opération `vat_returns::set_payment` ». La route
-    neuve, tracée, augmente aussi de un les compteurs que la garde tient avec ce registre (relevés au 2026-12-10, avant
-    tva4b-1 et tva4b-4 qui y ajoutent aussi : **recomptés à la source** à l'étape 0, jamais incrémentés de confiance) :
-    `assert_eq!(traced, …)` (`audit_route_registry.rs:1404-1405`, 181 aujourd'hui, avec sa ligne d'historique), le
-    total `LIB_ROUTES.len() + TEST_ENDPOINT_ROUTES.len()` (`:1472-1474`, 195), l'inventaire `assert_eq!(tout.len(), …)`
-    (`:1954`, 195) et les deux phrases du manuel d'administration que lit la garde `le_manuel_dit_le_compte_du_registre`
-    (`:1484`) — `docs/manual/fr/chapitres/administration/securite.tex:107`, « N des M routes à verbe mutant » et
+    neuve, tracée et classée `SansEcritureAuJournal` (non `Rejouee` : `rejouees` reste à 36, `exempt` à 4 et
+    `no_matter` à 5), augmente aussi de un **chacun** des compteurs que la garde tient avec ce registre (relevés au
+    2026-12-10, avant tva4b-1 et tva4b-4 qui y ajoutent aussi : **recomptés à la source** à l'étape 0, jamais
+    incrémentés de confiance) : `assert_eq!(LIB_ROUTES.len(), …)` de `the_registry_partition_is_what_the_story_declares`
+    (`audit_route_registry.rs:1325-1326`, 190 aujourd'hui, avec son message énumérant les ajouts : c'est le « M » du
+    manuel d'administration) ; `assert_eq!(traced, …)` (`:1404-1405`, 181, avec sa ligne d'historique) ; le total
+    `LIB_ROUTES.len() + TEST_ENDPOINT_ROUTES.len()` (`:1472-1474`, 195) ; `assert_eq!(sans_ecriture, …)` de
+    `the_replay_partition_is_what_the_story_declares` (`:1888-1889`, 156, avec son message) ; l'inventaire
+    `assert_eq!(tout.len(), …)` (`:1954`, 195) ; et les deux phrases du manuel d'administration que lit la garde
+    `le_manuel_dit_le_compte_du_registre` (`:1484`) — `docs/manual/fr/chapitres/administration/securite.tex:107`,
+    « N des M routes à verbe mutant » (N = `traced`, M = `LIB_ROUTES.len()`, non le total de 195) et
     « N + 4 + 5 = M » (C-3-12). La route `GET …/payment/proposal` n'y entre pas (verbe de lecture, point (v)).
     Le même chapitre, à l'item « Les décomptes de TVA déposés » (`securite.tex:113`), reçoit les deux routes et
     l'action d'audit : `PUT …/payment` réservé aux rôles Comptable et Administrateur (clé `read-write` du même rang ;
@@ -388,8 +393,8 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
   lecteur injecté) ; règles R1 à R3 de `services/mod.rs`.
 - [ ] **T5 — kesh-api : routes et erreurs** (AC-4 à AC-8, AC-10, AC-11, AC-13, AC-19) : `SetPaymentBody`,
   `set_vat_return_payment`, `get_vat_return_payment_proposal` dans `routes/vat_returns.rs` ; `lib.rs` ;
-  `errors.rs` ; `audit_labels.rs` ; `tests/audit_route_registry.rs` (ligne, point (vi) et les trois compteurs de
-  l'AC-10, recomptés) ; `securite.tex:107` et `:113` (AC-10, C-3-12).
+  `errors.rs` ; `audit_labels.rs` ; `tests/audit_route_registry.rs` (ligne, point (vi) et les cinq compteurs de
+  l'AC-10, recomptés : `LIB_ROUTES.len()`, `traced`, le total avec les routes de test, `sans_ecriture`, `tout.len()`) ; `securite.tex:107` et `:113` (AC-10, C-3-12).
 - [ ] **T5b — kesh-api : échéance et statut au détail** (AC-23) : trois champs de `DetailDuDepot`, calcul dans
   `detail_de`, paramètre `aujourd_hui` de `detail_du_depot` et de `detail_de_l_enregistrement`, passé par chaque
   route depuis `state.horloge.aujourd_hui()`.
@@ -722,7 +727,7 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
 - **C-3-12** — Aucun `.tex` du **manuel utilisateur** dans cette story (aucun contrôle visible) ; le paragraphe du
   manuel et ses faits sont remis à tva4b-5 (Dépendances). Le **manuel d'administration** est en revanche touché
   (validation P7) : `securite.tex:107`, dont la garde `le_manuel_dit_le_compte_du_registre` exige le compte des
-  routes tracées (la route neuve le fait rougir sinon), et `securite.tex:113`, qui énumère les rangs et les actions
+  routes tracées et le total de `LIB_ROUTES` (la route neuve fait rougir les deux phrases sinon : 181 → 182, 190 → 191 aujourd'hui, à recompter), et `securite.tex:113`, qui énumère les rangs et les actions
   d'audit des décomptes (reprise croisée depuis tva4b-7 P1, dont C-7-12 reste le filet) ; `.tex` seul, aucun PDF.
   Alternative : laisser `:113` à tva4b-7 (le gate de cette story rougirait quand même sur `:107`).
 - **C-3-13** — Proposition réservée à Comptable et Administrateur (ceux qui confirment ; lecture pdfium coûteuse) ;
@@ -921,3 +926,16 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   `.tex`, `acomptes_payes`, `instalments_paid`, `NO_PORTAL_PDF`, `non nul`) : aucune copie restante hors les entrées
   passées du Change Log. Taux en « 8,1 % » et règle d'interface : sans objet (aucun taux écrit, aucun écran). Aucun
   signal de splitting. Statut repassé à `drafted` (MEDIUM > LOW).
+- 2026-12-10 — **Validation P8** (passe ciblée (P8), modèle B), lentille : la remédiation de la P7 (commit `215826ee5`), lignes
+  relues au code. Avant remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW**. Vérifié juste : `audit_route_registry.rs`
+  `:1404-1405` (181), `:1472-1474` (195), `:1954` (195), `:1484-1520` (regex de la garde du manuel), `securite.tex:107` et `:113` ;
+  `NOTICES_DU_PAIEMENT` (cinq notices) ; `acomptes_payes` / `instalments_paid` cohérents entre AC-9, T6, C-3-20 et Dépendances ;
+  message de `VAT_PAYMENT_NO_PORTAL_PDF` (AC-19, C-3-21), Q-3-6, § 10 de `docs/api-external.md` (`:3030`, `:3077-3084`), T20 ;
+  `admin_pat_denied_e2e.rs` non touché (routes de `comptable_routes`, absentes de `ADMIN_COUPLES`). MEDIUM (recyclé, remédiation
+  P7 incomplète) : (M1) AC-10 et T5 nommaient trois compteurs du registre d'audit, or la route neuve en fait bouger **cinq** :
+  manquaient `assert_eq!(LIB_ROUTES.len(), 190)` (`:1325-1326`, c'est le « M » de `securite.tex:107`, que l'AC-10 confondait avec
+  le total de 195) et `assert_eq!(sans_ecriture, 156)` (`:1888-1889`, la route étant `SansEcritureAuJournal`) — le gate de la story
+  aurait rougi ; AC-10, T5 et C-3-12 récrits (`rejouees` 36, `exempt` 4, `no_matter` 5 restent). Valeurs grepées (`trois compteurs`, `190`, `181`, `195`, `156`) : aucune copie
+  restante hors les entrées passées du Change Log. Aucun signal de splitting. Dernière passe permise : le MEDIUM remédié au plus
+  juste, sans réécriture large ; **recontrôle à l'étape 0 du développement** (recompter chaque compteur à la source, ligne lue
+  citée au Change Log). Statut laissé à `drafted` (MEDIUM > LOW).
