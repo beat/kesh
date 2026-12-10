@@ -27,7 +27,8 @@ brut (décision du 2026-12-06 ; les mentions de l'art. 26 LTVA, que le destinata
 - `droit-tva.md` § 1.2 : « prix TTC ou HT » n'est **pas un réglage légal**, c'est une convention de saisie ; la
   facture montre le taux légal, le net, la TVA par taux et le brut.
 - Registre du reste (réaligné sur l'Epic 85, commit `5a341ac41`) : **C-0-3** (noms de l'Epic 85), **C-0-4** (type
-  d'une ligne libre selon la convention de l'année — voir C-3a-3 pour l'API), **C-0-5** (arrondi de l'Epic 85 figé
+  d'une ligne libre selon la convention de l'année), précisé par **C-0-9** (cette convention ne vaut qu'à l'écran ; à
+  l'API, une ligne sans `priceType` reste `net`, ou prend le type de l'article de son `productId` : C-3a-3), **C-0-5** (arrondi de l'Epic 85 figé
   sur la pièce, branche `gross` de 85-3 implémentée ici), **C-0-8** (affichage HT ou TTC de la société), **Q-0-1**
   (répartition de la TVA extraite sur les bases : tranchée ici, C-3a-4), **Q-0-2** (code sans taux : brut = net).
 
@@ -40,11 +41,11 @@ Lu dans `epic-85-documents-codes.md` (§ *Noms partagés*, § *Interface avec l'
 |---|---|---|
 | `products.price_type`, `invoice_lines.price_type`, `credit_note_lines.price_type` (`net`, `gross`, `CHECK` à deux valeurs, défaut `net`) ; `invoices.vat_rounding`, `credit_notes.vat_rounding` (`per_line`, `per_rate`) ; `company_invoice_settings.default_product_price_type` ; enums `PriceType`, `VatRounding` dans `kesh-core` | 85-2 AC-1, AC-8 | les lit ; aucune colonne neuve pour eux |
 | fonction pure `pied(lignes, regle, arrondi_5ct) -> Result<Pied, RefusPied>` ; branche `pied_des_lignes_ttc(lignes)` **déclarée**, rend `Err(RefusPied::TypeNonServi)` ; `par_code` (TVA du taux répartie par code, écart au code de plus grand net) ; miroir SQL branché sur `vat_rounding`, `gross` traité comme `net` avec un test qui documente l'extension due par 8.3 ; table de vecteurs `crates/kesh-core/tests/fixtures/pied-vecteurs.json` ; `footer` en lecture | 85-3 AC-1 à AC-11 | implémente la branche, étend le miroir, ajoute les vecteurs `gross` |
-| refus `400 PRICE_TYPE_NOT_SERVED` sur l'article, la ligne de facture, les réglages | 85-4a AC-1, AC-3, AC-12 (registre 85 C-0-7) | le lève |
+| refus `400 PRICE_TYPE_NOT_SERVED` sur l'article, la ligne de facture, les réglages | 85-4a AC-1, AC-3, AC-13 (registre 85 C-0-7) | le lève |
 | type de l'article copié sur la ligne par le `productId` transitoire (la ligne n'a **pas** de lien persisté à l'article, voir plus bas), un `priceType` envoyé l'emportant ; ligne libre `net` ; écriture de vente codée : base par (compte, code), une TVA par code (`par_code`) | 85-4a AC-3, AC-7 | fournit les bases des lignes `gross` (AC-6) |
 | ligne d'avoir héritant du code, du taux, du type et de la règle d'arrondi | 85-5 | rend juste l'avoir d'une ligne `gross` (AC-8) |
 | PDF : pied net, TVA par taux, brut | 85-6 | le PDF lit le pied, rien à recalculer (88-3b montre l'affichage) |
-| colonne d'affichage HT ou TTC | **non posée** (C-0-8) | demandée à 85-2 ; à défaut, migration ici (AC-13) |
+| colonne d'affichage HT ou TTC `company_invoice_settings.price_display`, `PriceDisplay`, ajout à `is_no_op_change` et à l'instantané d'audit des réglages | 85-2 AC-1, AC-7, AC-9, C-2-9 (**posée** par la fiche depuis sa validation P6, à recontrôler à l'étape 0) | la lit et l'écrit par l'API ; migration ici seulement si elle manque à l'étape 0 (AC-13) |
 
 ### Le code de la branche aujourd'hui (`epic/tva-8-reste` = tête de `epic/tva-4-depots` + kickoff), lignes lues
 
@@ -116,20 +117,29 @@ n'a donc pas d'arrondi neuf à reproduire, et le risque de parité d'une divisio
 5. **AC-5 — Répartition par code** (`par_code`, Q-0-1, C-3a-4). Dans le sous-groupe `gross` d'un taux, la TVA se répartit
    entre codes **comme celle des lignes `net` de 85-3 (AC-4, C-3-1 révisé à sa validation)** : en `per_line`, la TVA d'un
    code est la **somme des TVA de ses lignes** (`vat_from_gross` ligne par ligne : aucun écart à répartir, comme 85-3 AC-4
-   et 86-4) ; en `per_rate`, par la méthode du **plus fort reste** : part exacte du code = `brut_code × tva_gross ÷ B`,
-   tronquée au centime, puis les centimes qui manquent (`tva_gross − Σ parts tronquées`) vont un à un aux codes de plus
+   et 86-4) ; en `per_rate`, par la méthode du **plus fort reste**, **au prorata d'un total donné** : part exacte du code
+   = `brut_code × tva_gross ÷ B` (poids = brut du code, total = la TVA déjà arrondie du sous-groupe), tronquée au centime, puis les centimes qui manquent (`tva_gross − Σ parts tronquées`) vont un à un aux codes de plus
    grand reste, départage par `code_id` croissant, `None` en dernier. **Pas l'écart donné au plus grand brut** : cette règle
    rend une part négative (quatre codes de 0.05 TTC à 10 % : TVA du taux 0.02, parts arrondies 0.01 × 4, écart −0.02 au
    premier → −0.01, refusé par `chk_jel_*_nonneg` en 500) ; elle a été écartée par 85-3 pour ce motif, et ce cas entre aux
-   vecteurs. **Une seule fonction de plus fort reste** pour toute la TVA des documents : celle de 85-3 (AC-4), que 86-4
-   réemploie aussi, généralisée au besoin à une clé quelconque (code, compte) et **réemployée ici, jamais réécrite** ; si
-   aucune des deux n'est encore développée, 88-3a pose la fonction unique, au nom indiqué à l'étape 0, et l'autre la
-   reprend (écart à l'interface : au rapport). Le `CodePied` d'un code qui a des lignes des deux types additionne ses
+   vecteurs. **Une seule fonction de plus fort reste** pour toute la TVA des documents, de forme **générique** :
+   `(parts: &[(Cle, poids)], total) -> Vec<(Cle, part)>`, part exacte = `poids × total ÷ Σ poids`, troncature au centime,
+   centimes manquants (de 0 à n−1) aux plus grands restes, départage par clé croissante, `None` en dernier ; Σ parts =
+   `total` exactement, aucune part < 0, une clé de poids nul ne reçoit rien. ⚠️ **85-3 AC-4 écrit aujourd'hui une autre
+   part exacte** (`net_code × taux ÷ 100`, tirée du taux et non du total arrondi) : elle ne peut servir ni la branche
+   `gross` (le total est `tva_gross`, non un produit du taux) ni la répartition entre comptes d'AC-6 (le total y est la
+   TVA déjà répartie du code ; des parts tirées du taux pourraient y dépasser ce total, et les « centimes manquants »
+   devenir négatifs) ; pour les lignes `net`, la forme générique s'applique avec poids = `net_code` et total = la TVA du
+   taux — même invariants, mêmes vecteurs à quelques restes départagés près (C-3a-10). Cette fonction est celle de
+   85-3, que 86-4a réemploie aussi (« au prorata du HT », 86-4a AC-5), **réemployée ici, jamais réécrite** ; si 85-3 a
+   été développée avec la part tirée du taux, 88-3a la généralise à la forme ci-dessus (un seul site, ses vecteurs
+   relus) ; si aucune n'est encore développée, 88-3a pose la fonction unique, au nom indiqué à l'étape 0, et les autres
+   la reprennent (écart à l'interface : au rapport). Le `CodePied` d'un code qui a des lignes des deux types additionne ses
    deux parts. Invariants : Σ `tva` par code = `tva` du taux ; `net_code + tva_code = brut_code` exactement ; aucune
    part < 0 ni > `brut_code`.
 6. **AC-6 — Bases des lignes codées.** L'assembleur pur de l'écriture de vente de 85-4a (base par (compte de produit,
-   code), une TVA par code) reçoit, pour les lignes `gross`, des **bases nettes** : dans chaque code, la TVA du code
-   (AC-5) se répartit entre comptes **par la même fonction de plus fort reste** (clé = compte, départage par `account_id`
+   code), une TVA par code) reçoit, pour les lignes `gross`, des **bases nettes** : dans chaque code, la **part `gross` de la
+   TVA du code** (AC-5 ; jamais la TVA des lignes `net` du même code) se répartit entre comptes **par la même fonction de plus fort reste** (clé = compte, départage par `account_id`
    croissant ; en `per_line`, la TVA d'un (compte, code) est la somme des TVA de ses lignes), et `base(compte, code) =
    brut(compte, code) − tva(compte, code)` ; la base d'un (compte, code) qui porte aussi des lignes `net` y ajoute leurs
    montants. Invariants testés : Σ bases + Σ TVA = `Pied.brut` ; Σ TVA du journal = Σ `TauxPied.tva` ; débit de créance
@@ -183,7 +193,7 @@ n'a donc pas d'arrondi neuf à reproduire, et le risque de parité d'une divisio
 13. **AC-13 — Réglage d'affichage (C-0-8).** `company_invoice_settings.price_display` (`net`, `gross`, défaut `net`) :
     `GET`/`PUT` des réglages de facturation (`priceDisplay` ; `PUT` Administrateur, route **fermée aux clés d'API**, `GET`
     ouvert à toute clé, audit de l'entrée existante des réglages avec le champ neuf). **Facultatif au `PUT`** : absent du
-    corps, la valeur existante est **préservée** (patron #216 de `credit_note_number_format`, et 85-4a AC-12 pour
+    corps, la valeur existante est **préservée** (patron #216 de `credit_note_number_format`, et 85-4a AC-13 pour
     `defaultProductPriceType`), sans quoi un onglet ouvert avant la mise à jour ou un client qui ne le connaît pas
     remettrait l'affichage à `net` en silence ; valeur hors liste : `400 VALIDATION_ERROR`. **Si l'Epic 85 pose la colonne** (à recontrôler à l'étape 0 :
     `grep -n price_display crates/kesh-db/migrations/20261214000001_vat_documents.sql`), aucune migration ici. **Sinon**,
@@ -195,7 +205,8 @@ n'a donc pas d'arrondi neuf à reproduire, et le risque de parité d'une divisio
     d'audit et compteurs recomptés depuis la source ; **P6** sites positionnels de `migrations_upgrade_path.rs`
     recomptés ; **P7** DDL seul, aucune entrée au registre ; **P8** ; squash régénéré, `migrations.sha384`,
     `ABSENCES_ADMISES_EPIC_37` (colonne non obligatoire) ; **et les sites de la colonne, que 85-2 (AC-7 à AC-9) énumère pour les
-    siennes** : entité `CompanyInvoiceSettings` et sa mise à jour, listes de colonnes et `INSERT`/`UPDATE` du dépôt
+    siennes** : entité `CompanyInvoiceSettings` et sa mise à jour, `is_no_op_change` des réglages
+    (`company_invoice_settings.rs:406`, AC-19) et l'instantané d'audit `settings_snapshot_json` (`:188`), listes de colonnes et `INSERT`/`UPDATE` du dépôt
     (`get_or_create_default_in_tx` compris), export CSV de souveraineté (`serialize_company_invoice_settings_csv`,
     `csv_tables.rs:1474` : la garde `chaque_colonne_du_schema_est_exportee_ou_ecartee` rougit tant qu'un en-tête ne la porte
     pas ; colonne neuve **en fin de ligne**, ordre décrit à `docs/api-external.md`, tests d'en-tête et E2E d'export), fixtures
@@ -214,22 +225,39 @@ n'a donc pas d'arrondi neuf à reproduire, et le risque de parité d'une divisio
     lignes de l'écriture, montant de la QR, reste dû, échéancier `GET /invoices/due-dates`), relu après : **identique
     au centime**. Test `prix_ht_inchanges_apres_prix_ttc`.
 17. **AC-17 — `docs/api-external.md`.** Section des factures : `priceType` `gross` accepté (ligne, article, réglage),
-    calcul du pied d'une ligne TTC (règle de la pièce, taux mixte, code sans taux), `lineTotal` d'une ligne `gross` = son montant TTC alors que `totalAmount` reste le HT (`Pied.net`), `priceDisplay` (`PUT` fermé aux clés) ; § 10 : retrait de
+    calcul du pied d'une ligne TTC (règle de la pièce, taux mixte, code sans taux), `lineTotal` d'une ligne `gross` = son montant TTC alors que `totalAmount` reste le HT (`Pied.net`), `priceDisplay` (`PUT` fermé aux clés) ; le `PUT` d'un brouillon **remplace les lignes** (comme pour `vatCodeId`, D5) : une ligne renvoyée sans `priceType` ni `productId` redevient `net`, et son montant dû change — un client renvoie le `priceType` lu au `GET` ; § 10 : retrait de
     `PRICE_TYPE_NOT_SERVED` ; mention en tête de section (« depuis la release de l'Epic 88 (reste) »). Aucun ⚠️ de
     rupture : une valeur jusque-là refusée devient acceptée (ajout).
 
-19. **AC-19 — Changer le seul type d'une ligne est une modification.** `is_no_op_change` (`invoices.rs:1164`) compare
+19. **AC-19 — Changer le seul type d'une ligne est une modification.** `is_no_op_change` (`invoices.rs:1167`) compare
     aujourd'hui description, quantité, prix, taux, compte et type de ligne, **pas le `price_type`** : un `PUT` de brouillon
     qui ne change que le type d'une ligne (même prix, même taux) serait pris pour un no-op, rendu `200` **sans rien
     enregistrer**, et la facture resterait au mauvais type. Le type de prix entre dans la comparaison (même défaut que celui
     corrigé par 16-1a pour le compte et par 49-1a pour le type de ligne). Test : `PUT` ne changeant que `priceType`
     (`net` → `gross`, puis retour) → version incrémentée, type relu, `total_amount` et pied changés. (Le même défaut pour
     `vat_code_id`, posé par 85-2 et écrit par 85-4a, est signalé à 85-4a — « À reprendre ailleurs ».)
+    **Même défaut, deux autres comparateurs** (validation P2) : `products::is_no_op_change` (`products.rs:292-298`) compare
+    nom, description, prix, taux et compte, **pas le `price_type`** ; jusqu'à 88-3a l'article n'admet que `net`, si bien
+    que le trou est muet ; dès que `gross` est accepté (AC-14), un `PUT /api/v1/products` qui ne change que `priceType`
+    serait rendu `200` sans rien écrire, sans audit, et l'article garderait l'ancien type — donc les lignes ajoutées
+    depuis lui aussi. 88-3a y ajoute `price_type` si 85-2 ou 85-4a ne l'ont pas fait (étape 0, ligne lue citée). De même,
+    `company_invoice_settings::is_no_op_change` (`company_invoice_settings.rs:406`) doit comparer
+    `default_product_price_type` et `price_display` : 85-2 (AC-9, son test M5) les y ajoute ; recontrôlé à l'étape 0, et
+    posé ici dans la branche migration d'AC-13. Tests : `PUT` d'article ne changeant que `priceType` (`net` → `gross`) →
+    version incrémentée, audit écrit, type relu ; `PUT` des réglages ne changeant que `priceDisplay`, puis que
+    `defaultProductPriceType` (`net` → `gross`) → de même.
 20. **AC-20 — Lecture par le serveur MCP et `lineTotal`.** Le `total` d'une ligne `gross` est son montant **TTC** : l'API (`lineTotal`
     à côté de `priceType`, `docs/api-external.md`, AC-17) et le serveur MCP (`kesh_facture`, `LigneFacture`, `mcp/outils/factures.rs:237`)
-    le disent. L'outil gagne la clé **`type_prix`** (`net` | `gross`) sur chaque ligne — un ajout de clé non cassant, comme le
-    `type_ligne` de la 49-1a (D14) —, sans quoi un lecteur qui rapproche `total` de `montant_ht` (le HT, `Pied.net`) lirait
-    un TTC pour un HT. Test du rendu de l'outil sur une facture mixte.
+    le disent. `LigneFacture` gagne le champ `type_prix`, **rendu `typePrix`** (`net` | `gross`) sur chaque ligne — la macro
+    `sortie!` sérialise en camelCase (`mcp/sortie.rs:97-104`), comme `type_ligne` rendu `typeLigne` par la 49-1a (D14) ;
+    le type du champ est l'enum `PriceType`, admise par `champ_enum!` comme `LineType` (sans quoi `exige::<T>()` ne compile
+    pas) —, sans quoi un lecteur qui rapproche `total` de `montant_ht` (le HT, `Pied.net`) lirait un TTC pour un HT. Un
+    ajout de clé, sans effet sur un consommateur qui ignore les clés inconnues, **avec la même exception que la 49-1a**
+    (`docs/api-external.md:869`) : la clé alourdit chaque ligne d'une vingtaine d'octets et la sortie reste plafonnée à
+    24 576 octets (`MCP_ENVOI_OCTETS_MAX`, `services/envois_mcp.rs:55`), si bien qu'une très longue facture qui passait de
+    justesse peut être refusée « trop volumineuse » ; écrit au guide avec la mesure (lignes minimales, avant et après) au
+    Dev Agent Record, renvoi à #1347. Test du rendu de l'outil sur une facture mixte (clé `typePrix` présente sur chaque
+    ligne, `total` d'une ligne `gross` = son montant TTC).
 
 ### Tests prescrits (AC-18) — tests d'abord, chacun rouge sans le code
 
@@ -237,13 +265,13 @@ n'a donc pas d'arrondi neuf à reproduire, et le risque de parité d'une divisio
   au même taux ; trois taux ; deux codes au même taux ; taux 0 ; arrondi aux 5 centimes positif et négatif ; une ligne
   de 0.01 ; quantité fractionnaire (`line_total` à 4 décimales) ; cas où `per_line` et `per_rate` diffèrent d'un
   centime. Le même fichier est lu par Vitest dans 88-3b (miroir frontal).
-- Exemples chiffrés (dans le test, non recalculés) : une ligne TTC 108.10 à 8.1 % → net 100.00, TVA 8.10, brut
-  108.10 ; trois lignes TTC de 10.00 à 8.1 % → `per_line` TVA 3 × 0.75 = 2.25, `per_rate` `vat_from_gross(30.00)` =
+- Exemples chiffrés (dans le test, non recalculés) : une ligne TTC 108.10 à 8,1 % → net 100.00, TVA 8.10, brut
+  108.10 ; trois lignes TTC de 10.00 à 8,1 % → `per_line` TVA 3 × 0.75 = 2.25, `per_rate` `vat_from_gross(30.00)` =
   2.25 — et un cas choisi où les deux diffèrent (à construire au test et à écrire au Dev Agent Record) ; **quatre codes de 0.05 TTC à 10 %** (la part négative d'AC-5) et un cas `per_line` à deux lignes d'un même code dont `vat_from_gross` de la somme diffère de la somme des `vat_from_gross`.
 - Propriétés : `net + tva = brut` par taux et au total ; Σ `par_code.tva` = `tva` du taux ; Σ bases + Σ TVA de
   l'écriture = `Pied.brut` ; pièce sans `gross` = pied de 85-3 (aucun appel de la branche).
 - Parité SQL (AC-8), validation (AC-11 : arrondi, écriture codée équilibrée, contrôlée), avoir total d'une facture
-  mixte (AC-12), `total_amount` (AC-9), non-régression (AC-16), bornes (AC-15), changement du seul type (AC-19), rendu MCP (AC-20),
+  mixte (AC-12), `total_amount` (AC-9), non-régression (AC-16), bornes (AC-15), changement du seul type d'une ligne, d'un article et des réglages (AC-19), rendu MCP (AC-20),
   ligne avec `productId` d'un article `gross` sans `priceType` (AC-14).
 - Intégration avec le formulaire de l'Epic 83 : une facture TTC à deux taux validée dans une période → chiffres 200,
   303 et 313 (ou ceux de la version du formulaire à la date) justes, par `calculer_formulaire`.
@@ -257,7 +285,8 @@ n'a donc pas d'arrondi neuf à reproduire, et le risque de parité d'une divisio
   la `per_line` répartie par `vat_from_gross` de la somme d'une clé (au lieu de la somme des TVA de ligne) → AC-5 ; (M6) écrire le brut d'une
   ligne `gross` au compte de produit d'une année non servie ou d'une date non assujettie → AC-6 ; (M7) arrondir une seule
   fois le taux mixte → invariant `net + tva = brut` ; (M8) retirer `price_type` de `is_no_op_change` → AC-19 ; (M9)
-  traiter l'absence de `priceDisplay` au `PUT` comme `net` → AC-13.
+  traiter l'absence de `priceDisplay` au `PUT` comme `net` → AC-13 ; (M10) retirer `price_type` de
+  `products::is_no_op_change` → AC-19 (`PUT` d'article à type seul).
 
 ## Tâches
 
@@ -305,9 +334,9 @@ après cette conversion, et l'écrit site par site (résolu, ou angle mort assum
 | 20 | `kesh-api/.../mcp/outils/factures.rs:287`, `exports/csv_tables.rs` | `montant_ht`, colonnes `total_amount` | rien à changer (AC-9) |
 | 21 | `kesh-core/.../purchase.rs:82-103` | factures fournisseur | hors périmètre (TVA facturée saisie, 85-7a ; 85-3 C-3-5) |
 | 22 | frontend `InvoiceForm.svelte:1382` (« Total HT »), `invoices/[id]/+page.svelte:1678` (« Sous-total HT », lit `totalAmount`), `credit-notes/[id]/+page.svelte:221` | affichage | 88-3b (miroir frontal de 85-4b + branche `gross`) ; `totalAmount` servi = `Pied.net` (AC-9) |
-| 23 | `kesh-db/.../invoices.rs:2313`, `credit_notes.rs:692` | `total_ht == 0` (« pièce à zéro »), Σ `line_total` lu comme un HT | **sans effet, vérifié** : `line_total ≥ 0` (CHECK), donc une somme nulle ⇔ toutes les lignes nulles, `gross` compris ; le refus du total nul suit `Pied.brut` (AC-11) |
+| 23 | `kesh-db/.../invoices.rs:2313`, `credit_notes.rs:692` | `total_ht == 0` (« pièce à zéro »), Σ `line_total` lu comme un HT | **sans effet, vérifié** : `line_total ≥ 0` (CHECK), donc une somme nulle ⇔ toutes les lignes nulles, `gross` compris ; le refus du total nul suit `Pied.brut` (AC-11). ⚠️ Côté avoir, la même somme (`total_ht`, l. 692) est **réemployée** comme `credit_notes.total_amount` à l'`INSERT` (l. 823-830, commentaire « Déjà calculé en (6 bis) ») : la garde reste sur Σ `line_total`, mais `total_amount` prend `Pied.net` (AC-9, site 6) |
 | 24 | `kesh-qrbill/examples/capture_qr_facture.rs:240-258` | `subtotal_ht`, TVA par ligne (formule recopiée) | **angle mort assumé** : exemple de capture, lignes `net` seules, hors production ; écrit au doc-comment |
-| 25 | `kesh-api/.../mcp/outils/factures.rs:237-249, 497` | `total` d'une ligne, lu à côté de `montant_ht` | clé `type_prix` ajoutée (AC-20) |
+| 25 | `kesh-api/.../mcp/outils/factures.rs:237-249, 497` | `total` d'une ligne, lu à côté de `montant_ht` | clé `typePrix` ajoutée (champ `type_prix`, AC-20) |
 
 Chemins de création d'une facture ou d'un avoir à relire avec le type (`grep -rn "INSERT INTO invoice_lines\|INSERT INTO credit_note_lines"`) : création et modification (l. 793, 1416), duplication, avoir (l. 860), seed `kesh-seed` (lignes `net`). Chacun copie `price_type` ou prend `net`, écrit au Dev Agent Record.
 
@@ -317,9 +346,9 @@ Ce que la fiche attend, à recontrôler par la validation et à l'étape 0 (T0) 
 
 - **Epic 85** — **bloquant** (88-3a se développe après la reprise de l'Epic 85 dans `epic/tva-8-reste`, C-0-1) :
   - **85-2** : colonnes `price_type` (articles, lignes de facture et d'avoir), `vat_rounding` (factures, avoirs),
-    `default_product_price_type`, enums `PriceType`/`VatRounding` dans `kesh-core`. **Demande (C-0-8)** : ajouter
-    `company_invoice_settings.price_display` à la migration `20261214000001` tant qu'elle n'est pas fusionnée ; sinon
-    AC-13 pose la migration.
+    `default_product_price_type`, enums `PriceType`/`VatRounding` dans `kesh-core`. **Demande (C-0-8) satisfaite par la
+    fiche** : 85-2 pose `company_invoice_settings.price_display` dans `20261214000001` (AC-1, C-2-9) et l'ajoute à
+    `is_no_op_change` des réglages (AC-9) ; si le code développé ne la porte pas, AC-13 pose la migration.
   - **85-3** : `pied`, `LignePied`, `TauxPied`, `CodePied`, `Pied`, `ArrondiPied` ; `pied_des_lignes_ttc` déclarée
     — **demande : le paramètre `regle: VatRounding`** (AC-1), et la fusion par taux dans `pied` des sous-groupes
     `net` et `gross` ; miroir SQL `per_rate` ; `pied-vecteurs.json` ; `footer` ; conversion des consommateurs
@@ -346,7 +375,7 @@ Ce que la fiche attend, à recontrôler par la validation et à l'étape 0 (T0) 
   soldes, migration conditionnelle), `kesh-api` (routes, refus retiré, réglage, PDF et e-mail via le pied, outil MCP `kesh_facture`),
   `kesh-report` (seulement si `vat_report.rs` n'est pas encore retiré par 83-6, site 19), `docs/`. `kesh-qrbill` ne change pas (il reçoit le pied).
 - **DRY** : `vat_from_gross` est la seule extraction (déjà employée par l'assistant et le plan de codage) ; une seule
-  répartition au plus fort reste (celle de 85-3, réemployée) pour les codes et les comptes ; une seule source SQL (`line_ttc_sql!`).
+  répartition au plus fort reste (celle de 85-3, réemployée, forme générique au prorata d'un total donné, C-3a-10) pour les codes et les comptes ; une seule source SQL (`line_ttc_sql!`).
 - **Arrondi** : `MidpointAwayFromZero` (`Money::round_to_centimes`), comme `line_vat_amount` et `ROUND` de MariaDB
   (85-3 C-3-4).
 - **Aucun nom de code** du jeu suisse en dur ; un code sans taux se reconnaît à son taux nul (catégorie absente).
@@ -383,9 +412,14 @@ de l'inventaire contre la parité.
   article (85-4a AC-3), un `priceType` envoyé l'emporte toujours. Motif : une
   intégration existante qui n'envoie pas le champ ne doit pas voir ses montants changer selon un réglage de l'année
   (« aucune facture HT ne change » ; aucun changement de contrat). Écart à la lettre de C-0-4, motivé : Q-3a-1.
-- **C-3a-4** — **Répartition de la TVA extraite** (Q-0-1) : la fonction **unique** de plus fort reste de 85-3 (AC-4, C-3-1 révisé), réemployée ; en `per_line`, somme des TVA de ligne ; **révisé à la validation P1** : le premier choix, écart à la clé de plus grand brut,
+- **C-3a-4** — **Répartition de la TVA extraite** (Q-0-1) : la fonction **unique** de plus fort reste de 85-3 (AC-4, C-3-1 révisé), réemployée sous sa forme générique (C-3a-10) ; en `per_line`, somme des TVA de ligne ; **révisé à la validation P1** : le premier choix, écart à la clé de plus grand brut,
   départage par clé croissante, donnait une part négative pour quatre petits codes (AC-5) et divergeait de 85-3, qui l'avait déjà
   écarté (C-3-1) ; une seule règle pour les codes et les comptes, `net` et `gross`, 85-3, 86-4 et 88-3a.
+- **C-3a-10** — **Forme générique de la répartition au plus fort reste** (validation P2) : part exacte = `poids × total ÷
+  Σ poids`, un total donné (déjà arrondi), pour les codes et les comptes, `net` et `gross` ; non la part tirée du taux
+  (`net_code × taux ÷ 100`) qu'écrit 85-3 AC-4, qui ne sert ni `gross` ni la répartition entre comptes. Pour les lignes
+  `net`, les deux formes donnent les mêmes invariants (Σ = TVA du taux, parts ≥ 0) et ne diffèrent qu'au départage de
+  restes très voisins ; une seule est gardée, demandée à 85-3 (« À reprendre ailleurs »).
 - **C-3a-5** — Le miroir SQL ne calcule que le TTC, où une ligne `gross` vaut son `line_total` : aucune division SQL,
   aucun risque de précision intermédiaire ; net et TVA restent en Rust.
 - **C-3a-6** — `total_amount` reste le HT comptable (`Pied.net`), pour tous ses lecteurs existants (MCP, exports, tri).
@@ -442,3 +476,18 @@ de l'inventaire contre la parité.
   stockée à la modification (AC-9), inventaire complété (sites 23 à 25, `pdf.rs:2174`, `credit_notes.rs:823`, pages de
   détail), art. 26 LTVA (« sur demande du destinataire », `droit-tva.md` § 1.2). Les AC-1 à AC-18 gardent leur numéro
   (88-3b, 88-4 et 88-5 citent AC-1, AC-13). Statut `drafted` (deux HIGH et des MEDIUM : une passe de plus est requise).
+- 2026-12-10 — Validation P2 : 0 CRITICAL, 1 HIGH, 2 MEDIUM, 7 LOW avant remédiation ; passe ciblée (P2), modèle A,
+  braquée sur la remédiation de la P1. Remédié dans la fiche : AC-19 étendu — `products::is_no_op_change`
+  (`products.rs:292-298`) ne compare pas `price_type`, muet tant que l'article n'admet que `net`, ouvert dès qu'AC-14
+  accepte `gross` ; les réglages (`default_product_price_type`, `price_display`) recontrôlés à l'étape 0 et posés dans
+  la branche migration d'AC-13 (HIGH, résidu de la remédiation P1 de HIGH-2 : le symptôme n'avait pas été grepé dans les
+  autres comparateurs ; M10) ; AC-5 et C-3a-10 (neuf) — la fonction unique de plus fort reste prend la forme générique
+  « au prorata d'un total donné », la part tirée du taux de 85-3 AC-4 ne servant ni `gross` ni la répartition entre
+  comptes (MEDIUM, issu de la remédiation P1 de HIGH-1) ; AC-20 — clé rendue `typePrix` (camelCase de `sortie!`),
+  `champ_enum!` pour `PriceType`, exception du plafond de 24 576 octets à écrire au guide comme pour la 49-1a (MEDIUM,
+  issu de la remédiation P1 de MEDIUM-7). LOW : taux en « 8,1 % » (C-0-10) ; renvois à 85-4a AC-13 (non AC-12) ;
+  `invoices.rs:1167` ; AC-6 — seule la part `gross` de la TVA d'un code se répartit entre comptes ; AC-17 — une ligne
+  renvoyée sans `priceType` au `PUT` redevient `net` ; site 23 — `total_ht` de l'avoir réemployé comme `total_amount` ;
+  Contexte et Dépendances — `price_display` désormais posé par 85-2 (C-2-9), C-0-9 cité. Signal de découpage levé
+  (HIGH → HIGH, dont un résidu de remédiation) : scinder en 88-3a1 (kesh-core) et 88-3a2 (db, api, MCP, réglage) est
+  proposé au Project Lead. Statut `drafted` (un HIGH et deux MEDIUM : une passe de plus est requise).
