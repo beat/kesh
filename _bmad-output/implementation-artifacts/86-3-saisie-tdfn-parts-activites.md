@@ -403,9 +403,10 @@ exacte de la prop se relit à T0 :
   (`—` si `null`) et taux net de l'année, l'une et l'autre **en forme française à virgule** (C-3-24 : « 8,1 % », espace
   insécable avant « % » ; le nombre par `tauxCourt(valeur, locale)`, `vat-codes/vat-code-select.ts:168`, réemployée,
   puis le « % » **par la clé de catalogue `vat-activities-shares-percent = { $value } %`**, écrite selon l'usage de
-  chaque locale — espace insécable en `fr-CH`, comme les catalogues existants ailleurs (`vat-codes-select-option-foreign`
-  : `{ $rate } %` en `de-CH`, `{ $rate }%` en `it-CH` et `en-CH`) —, **jamais un « % » ni une espace écrits dans le
-  code** ; jamais `formatVatRate`, qui rend « 8.10% », ni une seconde mise en forme), et « propre » / « autre activité »
+  chaque locale — en `fr-CH`, espace insécable (U+00A0) **écrite dans le catalogue** ; les autres locales suivent leur
+  usage —, **jamais un « % » ni une espace écrits dans le code**. Les catalogues existants ne fixent pas l'espace
+  insécable et ne servent pas de modèle pour elle : `vat-codes-select-option-foreign` porte `{ $rate } %` en `fr-CH` et
+  en `de-CH` avec une espace ordinaire, `{ $rate }%` en `it-CH` et en `en-CH` ; jamais `formatVatRate`, qui rend « 8.10% », ni une seconde mise en forme), et « propre » / « autre activité »
   / « aucun taux » ;
 - sous le tableau, les avertissements, **un par ligne**, texte qui nomme l'activité (numéro et libellé lus de la
   réponse par `activityId` : toute activité d'un avertissement y figure — au-delà du seuil elle a un chiffre, caduque
@@ -509,7 +510,9 @@ TDFN comme `journal-entry-vat-codes.spec.ts:389`, activité, code d'activité et
    l'écriture est enregistrée ;
 2. taux net posé (non propre), deux activités 89/11 posées par l'API → le panneau affiche les parts et
    l'avertissement des 10 % ; le texte de l'avertissement et la colonne du taux portent le **séparateur français** (« 6,2 % »,
-   « 10 % », non « 6.20 », « 10.00 »), contrôlé au texte de la page (espace insécable U+00A0 attendue avant « % ») ;
+   « 10 % », non « 6.20 », « 10.00 »), contrôlé par `textContent()` de l'élément et une assertion sur la chaîne exacte (`toContain` avec U+00A0 avant « % ») :
+   `toHaveText` et `toContainText` peuvent normaliser les espaces et ne pas distinguer U+00A0 d'une espace ordinaire
+   (à vérifier à l'écriture du test) ;
 3. année en effective sélectionnée → la phrase « ne se calculent qu'en TDFN… ».
 
 **AC-18 — Captures** (thème clair, base de démonstration, sous `kesh-gate-logs/`, jointes au Dev Agent Record et au
@@ -957,3 +960,18 @@ ajouts (fonction neuve, variantes) se placent après `controler_lignes` pour lim
   (`thresholdPct`, `periodsBeforeLapse`, `lapsedFrom`), manuel (`8,1~\%` déjà employé au manuel FR), classement C-3-25
   juste. Grep de la valeur après patch (`puis « % »`, `8.10%`, `vat-activities-shares-percent`, `U+00A0`, `C-3-24`).
   Statut : `drafted` (un MEDIUM remédié, non recontrôlé par une passe suivante).
+- 2026-12-10 — **Validation P6 (ciblée sur la P5)** (passe ciblée ; 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW avant
+  remédiation). MEDIUM : (M1, **recyclage** : vient de la remédiation M1 de la P5) l'AC-12 justifiait l'espace insécable
+  de `fr-CH` par « comme les catalogues existants ailleurs » : faux, `vat-codes-select-option-foreign` porte une espace
+  ordinaire en `fr-CH` (`fr-CH/messages.ftl` l. 5246) et en `de-CH` (l. 5158), `{ $rate }%` en `it-CH` et `en-CH`. Réécrit :
+  l'espace insécable (U+00A0) est écrite dans le catalogue de la clé neuve `vat-activities-shares-percent` en `fr-CH`, les
+  autres locales suivent leur usage, et les catalogues existants ne servent pas de modèle pour l'espace (AC-12 ; C-3-24
+  inchangé). LOW remédié : (L1) l'E2E d'AC-17 contrôle le U+00A0 par `textContent()` et une assertion sur la chaîne exacte,
+  non par `toHaveText` ni `toContainText`, qui peuvent normaliser les espaces (AC-17 ; à vérifier au test). Reprises
+  croisées visant 86-3 relues : toutes tenues par la fiche (magasin et zone de 86-2, panneau, test de la caducité FlatRate,
+  `vatActivityWarningText` lit `year` et `lapsedFrom`, `avertissements_taux_net` appelée sans renommage, `impot_au_decompte`
+  C-3-23, renvois « 86-4 » passés en 86-4a/86-4b). Remédiations de la P5 relues au code : `tauxCourt` (`vat-code-select.ts:168`),
+  `formatSwissAmount` (`balance.ts:244`), `formatVatRate` (`product-helpers.ts:43`), C-3-24 et C-3-25 après C-3-23 : justes
+  hors M1. Grep de la valeur après patch (`espace insécable`, `comme les catalogues`, `U+00A0`, `toHaveText`,
+  `vat-activities-shares-percent`, `puis « % »`) : aucune copie restante. Statut : `drafted` (un MEDIUM remédié, non
+  recontrôlé par une passe suivante). Signal de découpage : aucun nouveau (C-0-18).
