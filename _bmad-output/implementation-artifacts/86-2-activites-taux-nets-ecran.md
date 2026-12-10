@@ -1,6 +1,6 @@
 # Story 86-2 — Activités et taux nets, l'écran
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-10, en autonomie (mode non interactif), sur `epic/tva-6-tdfn`
 (tête `403b05fe3` : kickoff de l'Epic 86 sur `75f6a73c5` — Epics 81, 82, 88-gels, 83 jusqu'à 83-5b, 84-1 à 84-5).
@@ -191,7 +191,7 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
   Boutons *Créer les codes cochés* et *Plus tard*. **Rien n'est écrit avant le clic ; *Plus tard* n'écrit rien.** *Proposer
   les codes* rouvre la proposition d'une activité **active** par `GET /vat-activities/{id}/code-proposal` (le serveur dit
   `codeTaken` et ne propose rien de déjà fait ; une activité **inactive** n'a aucune proposition, `codes: []`, C-1b-4 de
-  86-1b : l'action ne lui est pas offerte, C-2-20). Les noms de code et de catégorie
+  86-1b : l'action est désactivée, C-2-20). Les noms de code et de catégorie
   viennent du serveur : l'écran n'écrit ni `ACT` ni catégorie. Réversible : oui.
 - **C-2-7** — **Acceptation : `POST /vat-activities/{id}/codes`, tout ou rien.** 86-1b livre la route atomique (AC-7) que
   la première rédaction de cette fiche ne connaissait pas : l'écran envoie `{ codes: [{ code, label, rateCategory,
@@ -285,9 +285,11 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
 - **C-2-20** — **Activité inactive : pas de proposition** (86-1b C-1b-4 et AC-7, reprise croisée). Le serveur rend
   `codes: []` pour une activité inactive (lecture de `…/code-proposal` et réponse du `POST /vat-activities`) et refuse sa
   confirmation (`400 VALIDATION_ERROR` nommant `activityId`). L'action *Proposer les codes* est donc **désactivée** sur
-  une activité inactive, avec l'infobulle « réactivez l'activité pour proposer ses codes » (`vat-activities-proposal-inactive-hint`) ;
-  une proposition reçue **vide** (activité devenue inactive entre deux lectures) montre la phrase « Aucun code à
-  proposer pour cette activité. » (`vat-activities-proposal-empty`), sans bouton de création ; un refus de confirmation
+  une activité inactive, avec l'infobulle « Réactivez l'activité pour proposer ses codes. » (`vat-activities-proposal-inactive-hint`),
+  portée par un `<span class="inline-flex" title=…>` qui enveloppe le bouton désactivé, et par le `title` du bouton (un
+  bouton désactivé ne reçoit pas le survol : patron de `settings/fiscal-years/+page.svelte:551-557`) ;
+  une proposition reçue **vide** (activité créée inactive par `POST` avec `active: false`, ou devenue inactive entre deux lectures) montre la phrase « Aucun code à
+  proposer pour cette activité. » (`vat-activities-proposal-empty`), sans bouton de création (*Plus tard* seul, qui ferme le panneau) ; un refus de confirmation
   d'une activité devenue inactive montre le message du serveur dans le panneau (AC-9), qui reste ouvert. Alternative
   écartée : offrir l'action et laisser le serveur refuser (un écran qui propose ce qui est voué au refus). Réversible : oui.
 - **C-2-19** — **Retiré à la validation P4, remplacé par C-0-24** (registre). Il prescrivait `tauxCourt` + un « % »
@@ -394,7 +396,7 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
    leur identifiant résolu dans la liste des codes que le panneau lit à son ouverture — `listVatCodes({ includeInactive:
    true })`, lecture seule ; non résolu → « code n° <id> », C-2-6) ; `equivalenceCandidates` plusieurs → phrase de rattachement
    manuel ; `existingEquivalences` → « déjà rattaché ; inchangé ». **Aucun appel d'écriture** à l'ouverture ni à *Plus
-   tard*. Proposition **vide** (`codes: []`, activité devenue inactive) → phrase « Aucun code à proposer pour cette activité. », aucun bouton de création (C-2-20). Une équivalence dépendant d'un code décoché se décoche et se grise. *Tests* : Vitest — ouverture puis *Plus
+   tard*. Proposition **vide** (`codes: []`, activité créée inactive ou devenue inactive) → phrase « Aucun code à proposer pour cette activité. », aucun bouton de création (C-2-20). Une équivalence dépendant d'un code décoché se décoche et se grise. *Tests* : Vitest — ouverture puis *Plus
    tard* : zéro appel d'écriture après la création de l'activité (espion du client ; *Mutation M3*) ; état initial lu
    de `selected` (normal cochée, les autres non) ; `codeTaken` décoché ; code décoché → ses équivalences grisées ; activité inactive → *Proposer les codes* désactivée avec son infobulle, proposition vide → phrase et aucun bouton de création.
 9. **AC-9 — Acceptation.** *Créer les codes cochés* envoie **un seul** `POST /vat-activities/{id}/codes` (C-2-7), corps
@@ -498,6 +500,7 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
     (cochée, une équivalence « déjà rattachée ») ; compte rendu d'acceptation (et refus d'une acceptation, tout ou rien) ; panneau de taux (création, refus
     `VAT_NET_RATE_TECHNICAL_MISMATCH` obtenu par l'API sur une activité `T…`) ; étape d'avertissement de méthode ; confirmation de
     désactivation ; refus de suppression avec *Désactiver plutôt* ; écran des codes avec la colonne *Activité* ;
+    *Proposer les codes* désactivée sur une activité inactive, avec son infobulle, et panneau d'une proposition vide (C-2-20) ;
     dialogue de code avec le champ *Activité* ; sélecteur ouvert sur un code d'activité. Jointes au Dev Agent Record
     et au prompt de la revue de code.
 17. **AC-17 — Manuel et documentation.** `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` (`.tex`
@@ -823,3 +826,18 @@ Choix : **C-2-1 à C-2-20** ci-dessus (à reporter au registre par l'orchestrate
   après patch : `year_invalid`, `5173`, `formatVatRate(rate`, `toute activité`. Un choix neuf (C-2-20), aucune
   question. Signal de découpage : aucun (cinq modules). Statut : `drafted` (des MEDIUM ont été remédiés : une passe de
   plus est requise).
+- 2026-12-10 — **Validation P6 (ciblée sur la P5)** — passe ciblée (remédiation de la P5 ; reprises croisées visant
+  86-2). Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW**, tous issus de la remédiation P5
+  (recyclés, LOW). Remédiations P5 relues et justes au code et aux fiches : AC-5 (`annee_du_chemin`,
+  `routes/vat_settings.rs:321-331`, 1000 à 9999, `400 VALIDATION_ERROR` nommant `year` ; 86-1b C-1b-3) ; C-2-20 et
+  AC-2, AC-8 (86-1b l. 90, AC-6, AC-7 et C-1b-4 : `codes: []`, confirmation refusée nommant `activityId`) ; AC-12
+  (base 5173 lue à T0) ; C-2-19 et `formatVatRate(d, locale)` (trois sites unifiés) ; AC-17 (phrase identique à 86-1b
+  AC-7, l. 319-322). LOW : (1) AC-16 sans capture des deux états visibles neufs de C-2-20 ; (2) proposition vide
+  attribuée à la seule activité « devenue inactive », alors que `POST` avec `active: false` rend aussi `codes: []`
+  (86-1b AC-6) ; (3) infobulle portée par un bouton désactivé, qui ne reçoit pas le survol, et texte sans majuscule ;
+  (4) C-2-6 disait l'action « pas offerte », C-2-20 « désactivée ». Remédié : AC-16 (capture de l'action désactivée et
+  de la proposition vide) ; C-2-20 et AC-8 (activité créée inactive ou devenue inactive ; *Plus tard* seul) ; C-2-20
+  (enveloppe `<span class="inline-flex" title=…>`, patron de `settings/fiscal-years/+page.svelte:551-557`, texte
+  « Réactivez l'activité pour proposer ses codes. ») ; C-2-6 (« désactivée »). Valeurs grepées après patch :
+  `pas offerte`, `réactivez`, `devenue inactive`. Aucun choix ni question neufs. Signal de découpage : aucun (cinq
+  modules). Statut : **`ready-for-dev`** (aucun finding au-dessus de LOW).
