@@ -4,7 +4,7 @@ Status: drafted
 
 Epic 88 (reste) « Prix saisis TVA comprise, manuel et guide de l'API de la TVA, solde » (TVA-8.3, côté écran ; plan
 des factures, points 12 à 14). Serveur : 88-3a1 (calcul pur) et 88-3a2 (validation, API, réglage). Aucune migration (la colonne d'affichage `price_display` est posée par
-l'Epic 85, 85-2 AC-1, registre C-0-12 ; 88-3a2 la lit et l'écrit, AC-13). Story d'**écran et de présentation** : le choix HT/TTC sur l'article, la ligne de facture et les
+l'Epic 85, 85-2 AC-1, registre C-0-12 ; 88-3a2 la lit et l'écrit, AC-8). Story d'**écran et de présentation** : le choix HT/TTC sur l'article, la ligne de facture et les
 réglages ; le pied de la facture et de l'avoir ; l'affichage HT ou TTC à l'écran et sur le PDF.
 
 ## Story
@@ -68,7 +68,7 @@ mes clients particuliers lisent des prix TVA comprise**.
 - **Livré par 88-3a1 et 88-3a2** : `priceType = "gross"` accepté (article, ligne, réglage du type par défaut) et
   `PRICE_TYPE_NOT_SERVED` retiré ; `footer` servi pour les lignes `gross` (factures et avoirs) ; `priceDisplay` aux
   réglages de facturation (`GET` ouvert à tous les rôles, `PUT` Administrateur, **facultatif au `PUT`** : absent, la
-  valeur est préservée ; hors liste : `400 VALIDATION_ERROR`, 88-3a2 AC-13) ; vecteurs `gross` dans
+  valeur est préservée ; hors liste : `400 VALIDATION_ERROR`, 88-3a2 AC-8) ; vecteurs `gross` dans
   `pied-vecteurs.json` ; la répartition au plus fort reste (88-3a1 AC-5), que l'écran ne calcule pas.
 - **Code de la branche aujourd'hui** (lignes lues, avant l'Epic 85) :
   - `frontend/src/lib/components/invoices/InvoiceForm.svelte` (1498 lignes) : ligne neuve l. 142-143 (`unitPrice:
@@ -198,7 +198,7 @@ mes clients particuliers lisent des prix TVA comprise**.
      `defaultProductPriceType` ;
    - **Affichage des prix** (neuf) : « HT » / « TTC », aide : « Choisit comment l'écran et le PDF montrent les prix des
      lignes. Ne change aucun montant : le pied montre toujours le net, la TVA par taux et le brut. Un PDF de facture
-     déjà émis ne change pas. » ; écrit par `priceDisplay` (88-3a2 AC-13), toujours envoyé par cette page. Un refus du
+     déjà émis ne change pas. » ; écrit par `priceDisplay` (88-3a2 AC-8), toujours envoyé par cette page. Un refus du
      serveur (`400`) s'affiche sous le champ, la saisie gardée ; le conflit de version suit le patron existant de la
      page (relecture l. 425-426).
    - Accès : **inchangé** — un rôle autre qu'Administrateur voit l'avis « Accès réservé aux administrateurs »
@@ -485,7 +485,7 @@ PDF) ; entre les deux, chaque ligne se montre dans son propre type, comme avant.
   relevée à l'étape 0 si 85-4b en pose une). **L** — AC-2 : la colonne de la liste était dite « dans le panneau »
   (remédié) ; Contexte, formateur de taux : son emplacement après 85-4b AC-18 (`features/vat-codes/vat-code-select.ts`)
   (remédié) ; renvois « 88-3a » : 88-3a1 (calcul pur, AC-1 à AC-5 de la table de correspondance de 88-3a1) et 88-3a2
-  (API, réglage, C-3a-3), la fiche 88-3a2 n'existant pas encore à cette passe (remédié, partout sauf l'historique) ;
+  (API, réglage, C-3a-3), la fiche 88-3a2 n'existait pas encore à l'ouverture de la passe ; à sa clôture elle existe (non versionnée dans le worktree) : renvois alignés sur sa numérotation, réglage `priceDisplay` = AC-8, levée de `PRICE_TYPE_NOT_SERVED` et `gross` accepté = AC-9 (remédié, partout sauf l'historique) ;
   espace final de l'étiquette `sec:prix-ht-ttc-ligne` (remédié). Valeurs recherchées après chaque patch
   (`une seule fonction de formatage`, `products-price-type-single`, `88-3b1** (saisie : article et`,
   `À décider avant la passe suivante`, `la colonne de la liste`, `88-3a` hors historique). Signal de découpage : **levé**
