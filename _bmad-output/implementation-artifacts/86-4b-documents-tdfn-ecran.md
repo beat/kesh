@@ -32,7 +32,7 @@ décompte TDFN**.
   l'Epic 87 : aucun avis en reçu), **C-0-15** et **C-0-17** (découpage de 86-4), **C-0-18** (fin de la cascade :
   signal de découpage déclaré, deux temps), **C-0-21** (taux « 8,1 % ») et **C-0-22** (règle d'interface du 10.12).
 - **Ce que l'écran a déjà** (lu au code) : un avis de méthode existe à l'écran d'écriture
-  (`journal-entries-vat-notice-net-tax-rate`, `JournalEntryForm.svelte:1855`, prédicat `JournalEntryForm.svelte:553`),
+  (`journal-entries-vat-notice-net-tax-rate`, `JournalEntryForm.svelte:1856`, prédicat `JournalEntryForm.svelte:553`),
   sans la condition « contre-prestation convenue » ; `VatMethodNotice` est un composant distinct, pour les documents, qui
   tient la condition de 86-4a AC-2 (la reprise de l'écran d'écriture sur le prédicat commun est signalée, § À reprendre
   ailleurs du rapport, non faite ici).
@@ -66,7 +66,7 @@ décompte TDFN**.
    seulement si la société est assujettie à la date (`status.subject`), que l'année est réglée
    (`status.setting` non nul), que sa méthode est `net_tax_rate` ou `flat_rate` **et** que sa contre-prestation est
    `agreed` — le miroir de 86-4a AC-2 (limite écrite : prédicat recopié du serveur, comme `registrationAt`,
-   `vat-code-visibility.ts:57` ; l'E2E (AC-1, test (e)) tient les deux d'accord). **Reçu** (`consideration =
+   `vat-code-visibility.ts:61` ; l'E2E (AC-1, test (e)) tient les deux d'accord). **Reçu** (`consideration =
    'received'`), effective, non assujetti, année non réglée, lecture du statut en vol ou en échec : `false`, donc
    aucun avis (l'avertissement `VAT_DOCUMENT_NOT_CODED` de l'Epic 85 y reste, AC-4). Le composant
    `VatMethodNotice.svelte` (`features/vat-settings/`) est **présentatif** : props `status` (`VatStatusResponse |
@@ -76,7 +76,7 @@ décompte TDFN**.
    second appel pour la même date. Les dialogues d'avoir et de solde (qui n'en tiennent pas) le lisent par un petit
    helper à séquence (`vat-status-at.svelte.ts`, une réponse périmée est ignorée) — un seul helper pour les deux
    dialogues et, si 85-7b n'en tient pas, pour le formulaire fournisseur. **Textes** (une clé par `kind`, la méthode
-   nommée par `vatMethodLabel`, `lib/shared/utils/vat-method-label.ts:34`, jamais recopiée ; **aucun taux chiffré dans
+   nommée par `vatMethodLabel`, `lib/shared/utils/vat-method-label.ts:31`, jamais recopiée ; **aucun taux chiffré dans
    l'avis**, C-0-21) : `sale` (formulaire de facture) « Année au { $method } : la facture affiche le taux légal ;
    elle se comptabilise TVA comprise, sans ligne de TVA dans l'écriture. » ; `purchase` (facture fournisseur)
    « Année au { $method } : aucun impôt préalable ; la TVA facturée entre dans la charge. » ; `credit-note` (dialogue
@@ -84,7 +84,9 @@ décompte TDFN**.
    si** `auTauxNet` est vrai à la date de l'avoir (celle qu'envoie le dialogue, `todayLocal()`) **et** que la fiche de la
    facture porte `saleForm === "net_rate"` (86-4a AC-22, cas (a) de AC-13) : pour un cas (b) ou (c) (vente d'une autre
    forme que la date), l'écriture n'est pas celle que dirait l'avis — aucun avis, et l'avertissement
-   `sale_method_differs` suit la création (AC-4). **Le dialogue de solde n'a pas d'avis** : son texte est celui de
+   `sale_method_differs` suit la création (AC-4). L'avis d'avoir **s'ajoute** à la phrase que 85-5 AC-11 (a) pose dans
+   ce dialogue (« l'avoir reprend les codes et les taux de la facture »), sans la remplacer : au cas (a) les deux sont
+   vraies (codes recopiés, TVA comprise). **Le dialogue de solde n'a pas d'avis** : son texte est celui de
    l'AC-3. Date lue : `invoices.date` du formulaire (réactive à son changement), `invoice_date` du formulaire
    fournisseur.
 2. **AC-2 — Sélecteur** (ancien AC-22 (b)). Le sélecteur de code de la ligne (composant unique de l'Epic 81/82, ligne
@@ -104,9 +106,12 @@ décompte TDFN**.
    `saleHasActivityCode` (`boolean | null`), que la fiche de la facture (`routes/(app)/invoices/[id]/+page.svelte`) lui
    passe depuis la réponse de la facture validée (86-4a AC-22). **La phrase unique que 85-5 AC-11 (b) pose dans le
    dialogue** (« la TVA est corrigée par code » — 85-5 ne calcule aucune ventilation à l'écran, C-5-5) est **remplacée**,
-   à la même place et sous le même `data-testid`, par « Aucune correction de TVA : l'année de la vente est comptabilisée
-   TVA comprise. » **quand `saleForm === "net_rate"` et `saleHasActivityCode === true`** (cas (a) et (c) de 86-4a AC-13 et
-   AC-15) ; sinon (vente à TVA séparée, vente au taux net sans code d'activité, champs absents — ancien serveur ou
+   à la même place, sous le même `data-testid` et aux **mêmes conditions d'affichage** (nature qui corrige la TVA), par
+   « Aucune ligne de TVA : la vente a été comptabilisée TVA comprise, le solde l'est de même. » **quand `saleForm ===
+   "net_rate"` et `saleHasActivityCode === true`** (cas (a) et (c) de 86-4a AC-13 et AC-15). La phrase ne dit **pas**
+   « aucune correction de TVA » : au cas (a), le solde est une diminution de la contre-prestation (art. 41 LTVA,
+   `droit-tva.md` § 7.2) que 86-4a AC-14 code à l'activité de la vente et que le décompte TDFN compte ; seul le cas (c)
+   ne l'y compte pas, et l'avertissement `sale_method_differs` le dit après le geste (C-4b-8) ; sinon (vente à TVA séparée, vente au taux net sans code d'activité, champs absents — ancien serveur ou
    brouillon) la phrase de 85-5, inchangée. **L'écran ne déduit jamais la forme de la date de la facture ni de celle du
    solde** et ne relit pas l'écriture. Le dialogue ne calcule aucune TVA.
 4. **AC-4 — Avertissements et refus** (ancien AC-22 (d)). Les avertissements rendus par 86-4a et 86-3
@@ -118,7 +123,13 @@ décompte TDFN**.
    `VAT_NET_RATE_METHOD_MISMATCH` : le texte vient de `vatWarningText` (`vat-entry-warnings.ts`, 86-3 AC-13 : un
    seul site de texte, **aucun second libellé**) ; si la forme de l'avertissement d'un document (`details`) ne
    convient pas à ses paramètres (rang de ligne, `activityId`), l'adaptateur de la table les traduit et c'est tout
-   (l'étape 0 lit la forme rendue par 86-4a AC-11) ; (ii) les **deux raisons neuves** de `VAT_DOCUMENT_NOT_CODED`
+   (l'étape 0 lit la forme rendue par 86-4a AC-11). **Rang de ligne** (C-4b-7) : 86-4a relit ces avertissements de
+   l'écriture (86-4a AC-11), dont le `line` est le rang d'une ligne **d'écriture** (créance et arrondi compris), non
+   celui d'une ligne du document ; l'adaptateur passe à `vatWarningText` la **position de la ligne du document** que
+   86-4a rend, jamais le rang d'écriture, et l'écran ne reconstruit aucune correspondance. Si 86-4a ne rend pas cette
+   position à l'étape 0 : AC-4 (i) attend (dépendance bloquante, § Dépendances), à dire au Change Log. L'activité est
+   nommée par le résolveur de 86-3 AC-13 quand le magasin des activités est chargé ; sur la fiche de la facture, où
+   aucun sélecteur ne l'a chargé, le repli « l'activité de ce code » vaut, sans chargement neuf ; (ii) les **deux raisons neuves** de `VAT_DOCUMENT_NOT_CODED`
    rendues **par l'écran** à partir de `details.reason`, une phrase chacune, comme 85-4b AC-8 le fait pour ses
    raisons : `sale_method_differs` (« La vente d'origine n'a pas la forme de l'année de ce document : l'écriture la
    contre-passe sans code, et cette diminution n'est pas comptée au décompte de sa date. », avec `details.saleForm`
@@ -145,7 +156,7 @@ décompte TDFN**.
    inchangés ; `factures-fournisseurs-et-paiements.tex`, « Saisir une facture fournisseur » (`:10`) : aucun impôt
    préalable, TVA facturée dans la charge, TVA d'importation en charge, acquisition sans écriture de TVA (Q-4-5) ;
    renvoi au chapitre TVA (`rapports-comptables.tex`, `\ref{sec:activites-tva}`, section des activités écrite par
-   86-2 AC-17). **Taux écrits « 8,1 % »** (virgule, espace insécable : `8{,}1~\%`), jamais « 8.1 % » (C-0-21). Tout
+   86-2 AC-17). **Taux écrits « 8,1 % »** (virgule, espace insécable : `8,1~\%`, la forme déjà employée au manuel FR et par 86-2, 86-3, 86-5b), jamais « 8.1 % » (C-0-21). Tout
    compteur de ces fichiers recompté. Le manuel décrit ce que 86-4a écrit (vérifié contre son code et ses tests, non
    contre cette fiche seule). Aucune figure commitée n'est exigée (captures hors dépôt) ; si l'étape 0 produit des
    figures de l'E2E comme 85-4b AC-15 (`KESH_E2E_CAPTURES_DIR`), elles sont référencées sans PDF.
@@ -191,10 +202,12 @@ non réglée, statut absent, statut en échec → faux : chaque faux sa ligne) ;
 méthode nommée par `vatMethodLabel`, aucun chiffre de taux dans le texte, aucun avis hors `auTauxNet`, aucune requête
 propre quand `status` est fourni) ; dialogue d'avoir (avis seulement si `auTauxNet` **et** `saleForm = "net_rate"` ;
 vente `separate_vat` ou `saleForm` absent → aucun avis) ; `WriteOffDialog.test.ts` étendu (`saleForm = "net_rate"` et
-`saleHasActivityCode = true` → « Aucune correction de TVA… » à la place de la phrase de 85-5, même `data-testid` ;
+`saleHasActivityCode = true` → « Aucune ligne de TVA… » à la place de la phrase de 85-5, même `data-testid`, mêmes
+natures ; le texte ne contient pas « aucune correction » ;
 `separate_vat`, ou `net_rate` sans code d'activité, ou props absentes → phrase de 85-5 ; la date du solde ne change
-jamais le texte) ; table des avertissements (`VAT_NET_RATE_MISSING`, `VAT_NET_RATE_METHOD_MISMATCH` par `vatWarningText`,
-deux raisons neuves, raisons de l'Epic 85 inchangées, code inconnu par son code) ; proposition (AC-2) ; facture
+jamais le texte) ; table des avertissements (`VAT_NET_RATE_MISSING`, `VAT_NET_RATE_METHOD_MISMATCH` par `vatWarningText`, la ligne
+nommée par sa position dans le document — un avertissement dont le rang d'écriture diffère de la position ne nomme
+jamais le rang d'écriture —, deux raisons neuves, raisons de l'Epic 85 inchangées, code inconnu par son code) ; proposition (AC-2) ; facture
 fournisseur (AC-7 : lignes déductible / non déductible présentes en effective, absentes au taux net, brut identique) ;
 refus `VAT_CODE_REQUIRED` d'une vente sans code : dialogue de 85-4b, ligne nommée.
 
@@ -204,7 +217,7 @@ refus `VAT_CODE_REQUIRED` d'une vente sans code : dialogue de 85-4b, ligne nomm�
   (b) **ligne sans code** (compte sans équivalent) → validation refusée, ligne nommée (`VAT_CODE_REQUIRED`) ; (c)
   activité sans taux net pour l'année → validation, bandeau `VAT_NET_RATE_MISSING` ; (d) validation → `GET` de
   l'écriture : aucune ligne de TVA, base TVA comprise → PDF téléchargé → avoir (avis `credit-note` visible) → solde
-  d'escompte d'une seconde facture (« Aucune correction de TVA ») ; (e) **sondes négatives** : même formulaire dans une
+  d'escompte d'une seconde facture (« Aucune ligne de TVA… ») ; (e) **sondes négatives** : même formulaire dans une
   année effective, puis dans une année TDFN en `received`, puis société non assujettie à la date → **aucun avis** ; chaque
   réglage posé par l'API, l'avis lu au DOM — c'est ce qui tient `auTauxNet` d'accord avec 86-4a AC-2 ;
 - `supplier-invoice-tdfn.spec.ts` : avis `purchase` visible, totaux sans part déductible (AC-7), validation, écriture
@@ -224,18 +237,21 @@ Une mutation par règle d'écran (chacune doit faire rougir le test nommé) :
 | M4 | `VatMethodNotice` appelle `getVatStatus` quand `status` est fourni | `VatMethodNotice.test.ts` (aucune requête propre) |
 | M5 | la table des avertissements oublie une raison neuve | test de la table (la raison s'affiche par son code) |
 | M6 | `SupplierInvoiceTotal` garde la part déductible au taux net | test AC-7 |
+| M7 | l'adaptateur passe le `line` d'écriture au lieu de la position de la ligne du document | test de la table (ligne nommée) |
 
 ## Dev Notes
 
-### État du code lu (worktree `e86-epic`, branche `epic/tva-6-tdfn`, relu à la validation P1, tête `8c7e02042`)
+### État du code lu (worktree `e86-epic`, branche `epic/tva-6-tdfn`, relu à la validation P1, tête `8c7e02042` ; lignes recontrôlées à la validation P2, tête `688ea255d`, aucun fichier
+de `frontend/` changé entre les deux)
 
 ⚠️ **Ni l'Epic 85 ni 86-4a ne sont dans la branche** : l'étape 0 relit leurs composants.
 
 - **Écran** : `GET /api/v1/vat-settings/status?date=` (`getVatStatus`, `frontend/src/lib/features/vat-settings/vat-settings.api.ts:34`,
   réponse `VatStatusResponse` : `subject`, `reason`, `setting` avec `method` et `consideration`,
-  `vat-settings.types.ts:58`) ; `vatMethodLabel` (`lib/shared/utils/vat-method-label.ts:34`) ; `vatWarningText`
-  (`features/journal-entries/vat-entry-warnings.ts`) ; `tauxCourt(rate, locale)` (`vat-codes/vat-code-select.ts:168`,
-  le formatage existant du taux dans le sélecteur) ; formulaires `frontend/src/lib/components/invoices/InvoiceForm.svelte`,
+  `vat-settings.types.ts:58`) ; `vatMethodLabel` (`lib/shared/utils/vat-method-label.ts:31`) ; `vatWarningText`
+  (`features/journal-entries/vat-entry-warnings.ts:40`, signature `vatWarningText(w, sentIndexes)` aujourd'hui, étendue par 86-3 AC-13) ; `tauxCourt(rate, locale)` (`vat-codes/vat-code-select.ts:168`,
+  le formatage existant du taux dans le sélecteur) ; `formatVatRate` (`features/products/product-helpers.ts:43`, « 8.10% »
+  aujourd'hui, que 85-4b adapte en formateur unique) ; formulaires `frontend/src/lib/components/invoices/InvoiceForm.svelte`,
   `frontend/src/lib/features/supplier-invoices/SupplierInvoiceForm.svelte`, `SupplierInvoiceTotal.svelte` ; dialogue de
   solde `frontend/src/lib/features/invoices/WriteOffDialog.svelte` (`Dialog.Root` l. 118 ; deux champs saisis, la nature
   et la date, plus le montant en lecture) ; dialogue d'avoir dans `routes/(app)/invoices/[id]/+page.svelte` (état
@@ -278,8 +294,12 @@ migration) : risque borné. Choix C-4-10 (mis à jour).
 
 86-4b **ne crée aucun formulaire ni dialogue** : aucun passage en panneau n'est à faire ici ; si 85-5 ou 85-7b en
 ajoutent un de quatre champs ou plus, la règle les concerne, non cette fiche. **Taux (C-0-21)** : l'avis ne porte aucun
-taux ; les taux de l'écran (libellé du sélecteur, colonne du taux) passent par `tauxCourt(rate, locale)`, le formatage
-existant ; le manuel, les captures et l'E2E lisent « 8,1 % ».
+taux, et **86-4b n'écrit aucun taux elle-même** ; ceux qu'elle montre (libellé du sélecteur, taux d'une ligne)
+passent par ce que l'Epic 85 et 86-2 posent — le **formateur unique** de 85-4b, `formatVatRate(d, locale)` (C-4b-12 **de
+85-4b**, qui réemploie `tauxCourt`), ou un gabarit de catalogue dont le « % » est écrit dans la clé de chaque locale
+(`{ $rate } %` en fr-CH et de-CH, espace insécable ; `{ $rate }%` en it-CH et en-CH), jamais dans le code ;
+`formatVatRate` dans sa forme d'aujourd'hui (« 8.10% ») ne convient pas et n'est employé qu'adapté. Aucun formateur
+neuf. Le manuel, les captures et l'E2E lisent « 8,1 % ».
 
 ### Sécurité
 
@@ -290,7 +310,7 @@ par la société (86-4a AC-25).
 
 | Story | Ce que 86-4b attend | Si absent à l'étape 0 |
 |---|---|---|
-| **86-4a** | écritures, refus et avertissements rendus (enveloppe de l'Epic 85) ; champs `saleForm` et `saleHasActivityCode` de la fiche d'une facture validée (86-4a AC-22) ; proposition du code d'activité (86-4a AC-9) | bloquant |
+| **86-4a** | écritures, refus et avertissements rendus (enveloppe de l'Epic 85) ; champs `saleForm` et `saleHasActivityCode` de la fiche d'une facture validée (86-4a AC-22) ; proposition du code d'activité (86-4a AC-9) ; position de la ligne du document dans les avertissements de taux net (C-4b-7) | bloquant (AC-4 (i) sans la position) |
 | 85-2 | colonnes de code des lignes (lues par les formulaires) | bloquant |
 | 85-4b | sélecteur de code sur la ligne de facture et d'article, filtré par la méthode de la date du document ; statut TVA à la date tenu par `VatEntry` (AC-3) ; table, retenue et bandeau des avertissements (AC-8), dialogue `VAT_CODE_REQUIRED` (AC-9) | AC-2 emploie le filtre sans l'étendre ; AC-1 et AC-4 réemploient le statut et le mécanisme |
 | 85-5 | dialogues d'avoir (confirmation) et de solde (`WriteOffDialog`, phrase unique sans prévisualisation, C-5-5), mécanisme de retenue `credit-note:<id>` | AC-1 (avoir) et AC-3 s'y posent ; composants extraits ou non : étape 0 |
@@ -314,7 +334,7 @@ par la société (86-4a AC-25).
 Formulaire de facture en TDFN (avis, code d'activité proposé sur la ligne) ; même formulaire en effective (aucun
 avis) ; fiche de la facture validée et son écriture (aucune ligne de TVA) ; PDF (taux légal) ; dialogue d'avoir en
 TDFN, et avec `VAT_DOCUMENT_NOT_CODED` (`sale_method_differs`) ; dialogue de solde sur un compte de nature de charge
-(`expense_nature_account`) ; dialogue de solde « sans correction de TVA » ; formulaire de facture fournisseur en TDFN
+(`expense_nature_account`) ; dialogue de solde « Aucune ligne de TVA » ; formulaire de facture fournisseur en TDFN
 (avis) ; avertissement `VAT_NET_RATE_MISSING` à la validation ; formulaire de facture fournisseur en année effective (part
 déductible) et en année au taux net (« Charge (brut) », sans part déductible) ; dialogue d'avoir avec son avis ; société
 en `received` (aucun avis). Taux lus « 8,1 % ». Jointes au Dev Agent Record et au prompt de la revue de
@@ -345,7 +365,8 @@ obligatoire. `scripts/gate-ci.sh` et l'E2E complet : fin d'epic. Ne déclarer qu
   autant quand la vente d'origine est de la même forme ; la ligne de facture propose le code d'activité.
 - Le formulaire de facture fournisseur d'une telle année ne montre plus de part déductible ni de part non déductible :
   la pièce entière est une charge, la TVA facturée est informative.
-- Le dialogue de solde d'une facture au taux net à code d'activité dit « Aucune correction de TVA ».
+- Le dialogue de solde d'une facture au taux net à code d'activité dit qu'aucune ligne de TVA n'est écrite, la vente
+  et le solde étant comptabilisés TVA comprise.
 - Les avertissements de taux net absent ou de méthode du taux différente, et les deux raisons neuves d'une diminution
   non codée (vente d'une autre forme, compte de charge), s'affichent comme les autres avertissements de document.
 - Le manuel utilisateur décrit la facturation en TDFN ou au taux forfaitaire.
@@ -354,7 +375,8 @@ obligatoire. `scripts/gate-ci.sh` et l'E2E complet : fin d'epic. Ne déclarer qu
 
 ## Choix autonomes et questions produit
 
-*(Numéros d'origine de 86-4. Ici : C-4-9 ; communs avec 86-4a : C-4-10 (mis à jour) et C-4-13 (part écran). Les
+*(Les choix `C-4b-k` de cette fiche sont ceux de l'Epic 86 ; les `C-4b-k` de la fiche 85-4b (Epic 85) sont d'autres
+choix et se citent « C-4b-k de 85-4b ». Numéros d'origine de 86-4. Ici : C-4-9 ; communs avec 86-4a : C-4-10 (mis à jour) et C-4-13 (part écran). Les
 autres choix et les questions Q-4-1 à Q-4-5 sont à 86-4a ; Q-4-2 est citée par le manuel, AC-6.)*
 
 ### Choix
@@ -391,6 +413,14 @@ autres choix et les questions Q-4-1 à Q-4-5 sont à 86-4a ; Q-4-2 est citée pa
   vecteurs nouvelle. Alternative : un second miroir au taux net (écarté : deuxième calcul). Réversible : oui.
 - **C-4b-6** — **Aucun formulaire ni dialogue neuf, classement C-0-22** (Dev Notes) : le dialogue de solde (deux champs)
   reste une fenêtre de création rapide, le dialogue d'avoir une confirmation. Réversible : oui.
+- **C-4b-7** — **Rang de ligne d'un avertissement de document** (AC-4 (i), validation P2) : la ligne nommée est la
+  position de la ligne du document, rendue par 86-4a ; l'écran ne traduit pas un rang d'écriture (il n'a pas la
+  correspondance, et un rang faux nommerait la mauvaise ligne sans rien signaler). Alternative : texte sans rang de
+  ligne (écartée : `vatWarningText` nomme toujours la ligne, et un second libellé est exclu). Réversible : oui.
+- **C-4b-8** — **Phrase du solde au taux net** (AC-3, validation P2) : « Aucune ligne de TVA : la vente a été
+  comptabilisée TVA comprise, le solde l'est de même. » au lieu de « Aucune correction de TVA » — un escompte ou une
+  perte au taux net diminue la contre-prestation, que le décompte TDFN compte à l'activité (cas (a)) ; la phrase vraie
+  aux cas (a) et (c), le cas (c) étant dit par l'avertissement qui suit. Réversible : oui (texte).
 
 ### Questions produit
 
@@ -434,3 +464,25 @@ Aucune propre à l'écran (Q-4-1 à Q-4-5 : 86-4a).
   grepés dans la fiche : « ventilation », `:35`, `403b05fe3`, « trois modules », « aucun avis » (les occurrences
   restantes sont l'historique du Change Log ou voulues). Mode : passe complète. Statut laissé `drafted` (MEDIUM+
   trouvés : une passe de plus).
+- 2026-12-10 — **Validation P2 (ciblée sur la P1)** (passe ciblée : la remédiation du commit `6a41db571`) : 0 CRITICAL,
+  0 HIGH, 3 MEDIUM, 5 LOW (décompte avant remédiation), **tous remédiés**. MEDIUM, **deux recyclés** (nés de la
+  remédiation P1) et un de la fiche d'origine reformulé par la P1 : (1) la phrase du solde « Aucune correction de TVA »
+  (origine « sans correction de TVA », précisée par la remédiation M1) est fausse au cas (a) — l'escompte ou la perte
+  diminue la contre-prestation (art. 41 LTVA), que 86-4a AC-14 code à l'activité et que le décompte compte → phrase
+  « Aucune ligne de TVA : la vente a été comptabilisée TVA comprise, le solde l'est de même. », mêmes conditions
+  d'affichage que la phrase de 85-5 (AC-3, tests, E2E, captures, notes de version, C-4b-8) ; (2) **recyclé (M6 de la
+  P1)** : « les taux de l'écran passent par `tauxCourt` » contredit le formateur unique `formatVatRate(d, locale)` de
+  85-4b (C-4b-12 de 85-4b) et la reprise croisée (« % » dans la clé de catalogue par locale) → Dev Notes réécrites,
+  86-4b n'écrit aucun taux ; (3) **recyclé (M4 de la P1)** : le réemploi de `vatWarningText` laissait le rang de ligne
+  à « l'adaptateur les traduit », alors que l'avertissement relu de l'écriture porte un rang **d'écriture** que
+  l'écran ne sait pas traduire (la mauvaise ligne aurait été nommée) → position de la ligne du document rendue par
+  86-4a, dépendance bloquante sinon (AC-4 (i), Dépendances, test, mutation M7, C-4b-7). LOW : lignes citées périmées
+  introduites par la P1 (`vat-method-label.ts:34` → `:31`, `vat-code-visibility.ts:57` → `:61`,
+  `JournalEntryForm.svelte:1855` → `:1856`) ; manuel `8{,}1~\%` → `8,1~\%` (forme du manuel et des fiches sœurs) ;
+  conditions d'affichage de la phrase du solde non dites ; coexistence de l'avis d'avoir avec la phrase de 85-5 AC-11
+  (a) non dite ; homonymie des `C-4b-k` avec ceux de 85-4b (note en tête des choix). Reprises croisées appliquées :
+  format des taux (C-0-21, « % » de catalogue). Lignes recontrôlées à la tête `688ea255d` (aucun fichier de
+  `frontend/` changé depuis `8c7e02042`). Valeurs grepées dans la fiche : « correction de TVA », `tauxCourt`, `:34`,
+  `:57`, `:1855`, `8{,}` — restes voulus (texte écarté cité dans AC-3 et C-4b-8, historique du Change Log).
+  **Signal de splitting** déclaré : deux MEDIUM recyclés ; C-0-18, aucune sortie, la dérogation en deux temps tient
+  (§ Règle de splitting). Statut laissé `drafted` (MEDIUM trouvés : une passe de plus).
