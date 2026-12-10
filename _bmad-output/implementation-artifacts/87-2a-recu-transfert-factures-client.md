@@ -214,6 +214,9 @@ vat_base_amount` ~l. 4752, recopie ~l. 4814-4834) et n'est pas contrôlée (C-4-
         code, l'impôt et la base éteints (`vatCodeId`, `ratePercent` = taux instantané de la ligne de facture du code,
         `baseHt`, `vatAmount`) ; ⛔ le chemin 85-5 (lignes `tax` sur le compte de TVA de la vente) n'est **pas** pris
         pour une pièce différée : son compte de TVA serait le compte différé, où une ligne `tax` est refusée (rang 6) ;
+      - pièce **transitionnée reçu → convenu** (écriture de vente à lignes différées, reste nul) : escompte et perte
+        corrigent la TVA sur le compte de TVA due des réglages — règle de choix écrite par 87-3a (AC-10), branchée dans
+        ce même chemin S2 ;
       - natures qui ne corrigent pas la TVA (frais bancaires, reste d'arrondi) : `Issue::Encaissee` — la créance est
         réputée reçue en entier, comme en convenu la TVA n'est pas corrigée ; `write_off_vat` reste vide ; lignes de
         transfert ajoutées.
@@ -502,3 +505,4 @@ l'orchestrateur sépare « S2 solde » en story propre (proposition, non appliqu
 
 - 2026-12-10 — Fiche créée (agent de fiche, mode non interactif). Statut `drafted`.
 - 2026-12-10 — Cohérence avec 87-2b (même agent) : `restes_de_la_piece_in_tx(PieceRef)` au lieu d'une fonction propre aux factures client ; lecteurs des lignes de règlement et côté du compte différé aux Dev Notes.
+- 2026-12-10 — Cohérence avec 87-3a (même agent) : solde d'une pièce transitionnée reçu → convenu renvoyé à l'AC-10 de 87-3a.

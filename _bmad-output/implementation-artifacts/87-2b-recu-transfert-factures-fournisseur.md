@@ -134,6 +134,8 @@ se **rattache** au paiement déjà passé (`reconciliation_link::link_in_tx`, `r
    - **C3 `cancel_in_tx` d'une facture payée écrite en rôles différés** : **refusé** (AC-9).
    - **C3 d'une facture ouverte** : la contre-passation de l'achat, datée de l'achat, défait ses lignes différées ;
      aucun transfert n'existe ; rien de neuf.
+     Facture ouverte **transitionnée** (87-3a) : refusée par 87-3a (`409 VAT_TRANSITION_POSTED_FOR_PIECE`, AC-11 de
+     87-3a), de même que son repassage en brouillon.
 9. **AC-9 — Refus neuf : annuler une facture payée dont le paiement porte un transfert.** Aujourd'hui l'annulation
    d'une facture payée contre-passe l'achat **à la date de l'achat** et laisse le paiement détaché à sa date. En reçu,
    le paiement porte le transfert (impôt préalable déduit à la date du paiement) : la contre-passation de l'achat
@@ -315,3 +317,4 @@ Frontend (Vitest) : `supplierInvoiceCancelMessage('SUPPLIER_INVOICE_PAID_WITH_VA
 
 - 2026-12-10 — Fiche créée (agent de fiche, mode non interactif ; même agent que 87-2a, fiches tenues cohérentes).
   Statut `drafted`.
+- 2026-12-10 — Cohérence avec 87-3a (même agent) : facture ouverte transitionnée, refus de 87-3a cité.
