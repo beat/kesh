@@ -301,7 +301,12 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
    `"flat_rate"`, `"received"`, les valeurs de `details.reason`, AC-9). Règle : date non assujettie → `NonAssujetti` ;
    sinon **la méthode décide d'abord** (TDFN → `NonServi(NetTaxRate)`, taux forfaitaire → `NonServi(FlatRate)`,
    par `VatMethod::impot_au_decompte` si l'Epic 86 l'a posé avant — 86-4a AC-1, le fichier d'epic dit 86-3 —, sinon
-   par un `match` **dans cette seule fonction**) ; puis le mode (convenu → `Servi`, reçu → `NonServi(Received)`). `est_servi()` en dérive. **Tous** les
+   par un `match` **dans cette seule fonction**) ; puis le mode (convenu → `Servi`, reçu → `NonServi(Received)`). `ServiceDocumentsCodes::est_servi()` en dérive, **ainsi que
+   `ServiceDocumentsCodes::est_assujetti_en_methode_effective()`** (C-4a-26) : vrai pour `Servi` sans forme au taux net
+   et pour `NonServi(Received)`, faux pour `NonAssujetti`, `NonServi(NetTaxRate)` et `NonServi(FlatRate)` — la clause
+   « assujetti en méthode effective » que 85-5 (AC-1, étape 1, repli d'une vente non codée) lit **sans la réécrire** ;
+   86-4a la garde exacte en ajoutant la forme au taux net (faux pour `Servi { au_taux_net: true }`), 87-1a n'y change rien.
+   **Tous** les
    sites qui jugent cette condition l'appellent et n'écrivent jamais le test à nouveau : `VAT_CODE_REQUIRED` (AC-7),
    le choix du générateur codé (le présent AC), l'avertissement d'AC-9, l'avoir et le solde (85-5), la facture
    fournisseur (85-7a). Aujourd'hui, **seul `Servi` est « méthode effective, convenu, assujetti »**. Les
@@ -311,7 +316,7 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
    l'Epic 86* ; 86-4a AC-3), **le verdict servi porte alors la forme d'écriture** (variante ou champ que 86-4a ajoute,
    p. ex. `Servi { au_taux_net: bool }`, lu par le générateur codé pour son paramètre) : le générateur ne relit pas la
    méthode pour décider s'il code, il lit le verdict. Aucun site, dans l'Epic 85 ni ensuite, ne réécrit la condition
-   (86-4a AC-2 comprise, à signaler). Test pur : une ligne par (statut, méthode, mode). Mutation (M11) : un site qui
+   (86-4a AC-2 comprise, à signaler). Test pur : une ligne par (statut, méthode, mode), avec `est_servi()` et `est_assujetti_en_methode_effective()` pour chacune. Mutation (M11) : un site qui
    réécrit la condition ; contrôle au `grep -nE 'VatConsideration::(Agreed|Received)|VatMethod::(Effective|NetTaxRate|FlatRate)'`
    **sur les modules des documents** (`kesh-db` `repositories/invoices.rs`, `credit_notes.rs`, `supplier_invoices.rs`
    et le module de l'écriture codée ; `kesh-api` `routes/invoices.rs`, `credit_notes.rs`, `supplier_invoices.rs`) :
@@ -640,6 +645,12 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
   l'équivalence de méthode (C-4-12 de 86-4a), parce que seule une année en TDFN ou en taux forfaitaire en a besoin et que
   cette story ne la sert pas. Ni cette fiche ni 86-3 ne le fait ; 86-4a adapte alors le test « article non valide pour
   la méthode → sauté » d'AC-17.
+- **C-4a-26** — **Accesseur `est_assujetti_en_methode_effective()` sur le verdict** (AC-8). Contexte : 85-5 (étape 1 de
+  l'AC-1) doit savoir, pour avertir d'une vente non codée, que la société est assujettie en méthode effective, et sa
+  fiche interdit de recopier la condition ; le verdict `Servi` ne le dit plus seul dès que 86-4a y range le taux net.
+  Option retenue : un accesseur du verdict, seul endroit où la clause s'écrit. Alternatives écartées : un accesseur sur
+  `StatutTva` (il relirait méthode et mode à côté du prédicat : deux écritures de la condition) ; laisser 85-5 lire
+  `Servi | NonServi(Received)` (faux dès 86-4a). Réversible : une méthode.
 - **C-4a-25** — **Pièce `per_line` : une base par ligne chiffrée** (AC-8). Contexte : relevé de 85-3 (AC-4) et de sa
   passe P5 — la tolérance des avertissements de l'Epic 81 est d'un centime par ligne de base de l'écriture, et
   l'agrégation par (compte, code) la réduirait à un centime pour un écart qui croît avec le nombre de lignes.
@@ -742,3 +753,12 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
   ligne refusée, `details.line`, non `rejected[]`) (AC-3) ; règle `ActivityRequired` de 86-1b sans effet ici (Dev
   Notes) ; propriétaire de `VatMethod::impot_au_decompte` (86-4a AC-1, le fichier d'epic dit 86-3) (AC-8). Statut
   `drafted` (des MEDIUM : une passe ciblée suivra).
+- 2026-12-10 — Validation P6 (ciblée sur la P5 ; passe ciblée, modèle B) : 0 critique, 0 HIGH, 1 MEDIUM, 1 LOW avant
+  remédiation, tous deux remédiés (décompte recompté sur cette entrée, périmètre : cette passe seule). Remédiations de la
+  P5 relues au code : `tolerance_base_par_taux` (`vat_lines.rs:872`, comparaison stricte `>` l. 661), tolérance posée à
+  `bases.len()` (l. 781), `format_money` et la liste de `lib.rs:14` (`format_vat_rate` à ajouter à côté), forme de
+  `INVOICE_LINE_REVENUE_ACCOUNT_INVALID` (`errors.rs:8756`) : justes ; calcul 0,01 × n ≥ 0,005 × (n + 1) juste pour
+  n ≥ 1 ; `document_de_vente` : 0 résidu dans la fiche. MEDIUM : AC-8 n'offrait aucun accesseur de « assujetti en
+  méthode effective » (clause lue par 85-5, AC-1 étape 1, qui l'a renvoyée ici) alors que `Servi` n'est plus cette
+  clause dès que 86-4a y range le taux net → `ServiceDocumentsCodes::est_assujetti_en_methode_effective()` (AC-8,
+  C-4a-26, test). LOW : `est_servi()` sans type porteur → écrit sur `ServiceDocumentsCodes`. Statut `drafted` (un MEDIUM remédié : une passe ciblée suivra).
