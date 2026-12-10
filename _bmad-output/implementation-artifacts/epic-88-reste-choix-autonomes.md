@@ -34,6 +34,12 @@ jour **par union** (une entrée par choix, `C-<story>-<k>` ; un numéro en doubl
   s'applique qu'**à l'écran** (préremplissage d'une ligne libre) ; à l'API, une ligne sans `priceType` reste `net`, et
   une ligne créée par `productId` reprend le type de l'article (85-4a). Motif : ne pas changer le sens d'un appel
   existant de l'API selon un réglage de l'année.
+- **C-0-10** (mainteneur, 2026-12-10) — Taux affichés en « 8,1 % » en français (virgule décimale), dans tout texte,
+  écran, PDF, manuel et exemple (88-3b : pied de facture et PDF ; 88-4 : manuel).
+- **C-0-11** (mainteneur, règle d'interface du 2026-12-10) — Un formulaire de quatre champs ou plus s'ouvre dans un
+  panneau de la page, plus dans une fenêtre ; une fiche à historique a sa page entière ; une fenêtre de création rapide
+  reste permise, réduite aux champs indispensables. S'applique à 88-3b (fiche d'article, réglages) ; 88-4 le décrit au
+  manuel là où il décrit les écrans de la TVA.
 - **C-0-7** (kickoff) — Quatre stories, solde compris ; plafond du solde : 3 issues (fixé au kickoff de la partie
   « gels »).
 
