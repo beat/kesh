@@ -1,6 +1,6 @@
 # Story 86-4b : Les documents en TDFN et au taux forfaitaire — écran
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 86 « TDFN et taux forfaitaires » (TVA-6 de la conception, story 6.2, partie écran). Fiche issue du **découpage de
 la story 86-4** (registre, **C-0-17**, 2026-12-10), après sa validation P2 ciblée qui a relevé trois défauts recyclés
@@ -103,7 +103,8 @@ décompte TDFN**.
    taux de la ligne) joue sans changement : le code d'activité porte la catégorie de taux — donc le taux légal — du code
    de vente dont il est l'équivalent (86-4a AC-6). Tests (Vitest, réponse de proposition simulée) : date au taux net,
    proposition `source = "article"` portant un code d'activité → placé, libellé de 86-2 visible ; date effective →
-   aucun code d'activité offert dans les groupes ni dans « Autres codes… ».
+   aucun code d'activité offert dans les groupes ni dans « Autres codes… ». Tout test qui fige un libellé fr-CH du
+   sélecteur portant un taux écrit l'espace insécable (reprise croisée, C-0-21 et C-0-24).
 3. **AC-3 — Dialogue du solde** (ancien AC-22 (c), part écran ; C-4-13). `WriteOffDialog.svelte`
    (`features/invoices/`) gagne deux props facultatives, `saleForm` (`"net_rate" | "separate_vat" | null`) et
    `saleHasActivityCode` (`boolean | null`), que la fiche de la facture (`routes/(app)/invoices/[id]/+page.svelte`) lui
@@ -142,9 +143,10 @@ décompte TDFN**.
    `vat-entry-warnings.ts:40-46` affiche la position telle quelle ; l'écran ne décale, ne retraduit ni ne recalcule aucun
    rang, et ne reconstruit aucune correspondance. **Solde** (aucune ligne propre) : la ligne nommée est la position de la
    **facture soldée** (même règle de 85-4a AC-6, sur les lignes de la facture), sur la fiche de laquelle le geste se fait ;
-   86-4a C-4a-8 retire aujourd'hui `line` du solde — reprise demandée à 86-4a (C-4b-7). Si, à l'étape 0, l'avertissement
-   de taux net d'un solde arrive sans `line` : son entrée attend (dépendance bloquante pour le solde seul, § Dépendances),
-   à dire au Change Log ; aucun texte sans ligne n'est inventé (un second libellé est exclu). L'activité est
+   le registre l'a arbitré (**C-0-25**) : 86-4a rend `line` pour le solde (AC-11, sa fiche suit l'arbitrage) et l'écran le
+   recopie comme pour la facture. Garde d'étape 0 : si l'avertissement de taux net d'un solde arrive pourtant sans `line`
+   (86-4a non alignée), son entrée attend (dépendance bloquante pour le solde seul, § Dépendances), à dire au Change Log ;
+   aucun texte sans ligne n'est inventé (un second libellé est exclu). L'activité est
    nommée par le résolveur de 86-3 AC-13 quand le magasin des activités est chargé ; sur la fiche de la facture, où
    aucun sélecteur ne l'a chargé, le repli « l'activité de ce code » vaut, sans chargement neuf ; (ii) les **deux raisons neuves** de `VAT_DOCUMENT_NOT_CODED`
    rendues **par l'écran** à partir de `details.reason`, une phrase chacune, comme 85-4b AC-8 le fait pour ses
@@ -332,7 +334,7 @@ par la société (86-4a AC-25).
 
 | Story | Ce que 86-4b attend | Si absent à l'étape 0 |
 |---|---|---|
-| **86-4a** | écritures, refus et avertissements rendus (enveloppe de l'Epic 85) ; champs `saleForm` et `saleHasActivityCode` de la fiche d'une facture validée (86-4a AC-22) ; proposition du code d'activité (86-4a AC-9) ; `line` converti en position de document dans les avertissements de taux net (86-4a AC-11, C-4a-8 : facture et avoir) et, pour le solde, position de la facture soldée (reprise demandée, C-4b-7) | bloquant (AC-4 (i) ; pour le solde seul tant que `line` y manque) |
+| **86-4a** | écritures, refus et avertissements rendus (enveloppe de l'Epic 85) ; champs `saleForm` et `saleHasActivityCode` de la fiche d'une facture validée (86-4a AC-22) ; proposition du code d'activité (86-4a AC-9) ; `line` converti en position de document dans les avertissements de taux net (86-4a AC-11, C-4a-8 : facture et avoir) et, pour le solde, position de la facture soldée (C-0-25 du registre ; à relire à l'étape 0) | bloquant (AC-4 (i) ; pour le solde seul si `line` y manque encore) |
 | 85-2 | colonnes de code des lignes (lues par les formulaires) | bloquant |
 | 85-4b | sélecteur de code sur la ligne de facture et d'article, filtré par la méthode de la date du document ; statut TVA à la date tenu par `VatEntry` (AC-3) ; table, retenue et bandeau des avertissements (AC-8), dialogue `VAT_CODE_REQUIRED` (AC-9) | AC-2 emploie le filtre sans l'étendre ; AC-1 et AC-4 réemploient le statut et le mécanisme |
 | 85-5 | dialogues d'avoir (confirmation) et de solde (`WriteOffDialog`, phrase unique sans prévisualisation, C-5-5), mécanisme de retenue `credit-note:<id>` | AC-1 (avoir) et AC-3 s'y posent ; composants extraits ou non : étape 0 |
@@ -443,9 +445,9 @@ autres choix et les questions Q-4-1 à Q-4-5 sont à 86-4a ; Q-4-2 est citée pa
   mauvaise ligne sans rien signaler). *Pourquoi « première ligne du groupe »* : l'avertissement est par groupe et une ligne
   d'écriture réunit plusieurs lignes du document (86-4a AC-4), si bien que « la position de la ligne » (formulation de la
   P2) n'était pas définie. *Solde* : sans lignes propres, il nomme la ligne de la facture soldée (page où se fait le
-  geste) ; 86-4a C-4a-8 retire `line` du solde : divergence signalée (reprise demandée à 86-4a, la même règle de 85-4a
-  AC-6 appliquée aux lignes de la facture soldée, que le serveur a et que l'écran n'a pas sous la forme du groupe) ; en
-  attendant, l'entrée du solde attend (AC-4 (i)). Alternatives : texte sans rang de ligne (écartée : `vatWarningText` nomme toujours la ligne, et un second
+  geste) ; 86-4a C-4a-8 retirait `line` du solde : divergence **arbitrée par C-0-25** (le serveur rend `line` du solde, la
+  même règle de 85-4a AC-6 appliquée aux lignes de la facture soldée, que le serveur a et que l'écran n'a pas sous la
+  forme du groupe) ; l'entrée du solde n'attend que si l'étape 0 trouve `line` encore absent (AC-4 (i)). Alternatives : texte sans rang de ligne (écartée : `vatWarningText` nomme toujours la ligne, et un second
   libellé est exclu) ; toutes les positions du groupe (écartée : un second format de texte). Réversible : oui.
 - **C-4b-8** — **Phrase du solde au taux net** (AC-3, validation P2) : « Aucune ligne de TVA : la vente a été
   comptabilisée TVA comprise, le solde l'est de même. » au lieu de « Aucune correction de TVA » — un escompte ou une
@@ -553,3 +555,18 @@ Aucune propre à l'écran (Q-4-1 à Q-4-5 : 86-4a).
   `documentLine` — restes voulus (C-4b-7 annoté, historique du Change Log P3). **Signal de splitting** : deux MEDIUM
   recyclés (croisement avec la P2 de 86-4a) ; C-0-18, aucune sortie, dérogation en deux temps maintenue. Statut laissé
   `drafted` (MEDIUM trouvés : une passe de plus).
+- 2026-12-10 — **Validation P5 (ciblée sur la P4)** (passe ciblée : la remédiation du commit `4f6b94a5d`) : 0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 2 LOW (décompte avant remédiation), **tous remédiés**. LOW : (1) l'arbitrage **C-0-25** du registre
+  (`10abb44ae`, écrit le même jour que la P4) tranche la divergence du solde que la P4 avait seulement « demandée » à
+  86-4a : 86-4a rend `line` pour le solde ; AC-4 (i), Dépendances et C-4b-7 disaient encore « reprise demandée » et
+  « l'entrée attend » → réécrits : l'écran recopie `line` aussi pour le solde, l'attente ne reste qu'une garde d'étape 0
+  si `line` est encore absent. (2) reprise croisée (« tests qui figent un libellé fr-CH du sélecteur avec taux suivent
+  l'espace insécable ») non encore appliquée à 86-4b → ajoutée aux tests de l'AC-2. Remédiation de la P4 vérifiée juste
+  au code : `vat-entry-warnings.ts:40-46` (`sentIndexes` vide → `formIndexOfServerLine` rend `null` → `w.line` tel quel),
+  `fx-lines.ts:506-509`, `JournalEntryForm.svelte:553` et `:1856`, `product-helpers.ts:43` (un paramètre, « 8.10% »), et aux
+  fiches : 86-3 AC-13 (l. 454, `vatWarningText(w, rangs, parId?)`) et AC-14b, 85-4a AC-6 (l. 240-242, plus petite position
+  des lignes chiffrées du code du groupe), 85-5 AC-1 (l. 80, `corrects_vat`), registre C-0-24 et C-0-25. Valeur grepée dans
+  la fiche : `documentLine` (restes voulus : C-4b-7 annoté, Change Log P3 et P4), « reprise demandée » (restes voulus :
+  historique P4). Aucun recyclage : les deux LOW viennent d'un arbitrage et d'une reprise postérieurs à la P4, non de sa
+  remédiation. **Signal de splitting** : aucun nouveau ; C-0-18, aucune sortie, dérogation en deux temps maintenue. Aucun
+  finding au-dessus de LOW : statut passé à `ready-for-dev`.
