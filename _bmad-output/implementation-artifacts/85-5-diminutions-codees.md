@@ -82,7 +82,7 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
    ou sans TVA : ces dernières ne sont pas dans la **sortie**, AC-7). Frais
    bancaires, reste d'arrondi et escompte dont la base de **chaque** part s'arrondit à zéro ne passent pas par la décision :
    aucune lecture, aucun avertissement, écriture actuelle (même condition que la lecture de la vente de 85-1, C-1-9).
-   1. écriture de vente non codée (pour le solde : ou document non codé, AC-5) → repli ; si le statut lu à la date (le même que celui des étapes 2 et 3) est assujetti en méthode effective — clause sans nom dans 85-4a AC-8 : l'accesseur qui la porterait y est à ajouter, non écrit ici — : avertissement
+   1. écriture de vente non codée (pour le solde : ou document non codé, AC-5) → repli ; si le **verdict du prédicat** lu pour les étapes 2 et 3 (même statut, même lecture) est `Servi` ou `NonServi(Received)` — c'est-à-dire assujetti en méthode effective, sans que cette fiche écrive la condition ni exige un accesseur de plus à 85-4a ; 86-4a et 87-1a font évoluer ces variantes dans le prédicat seul (C-4a-20), et 86-4a enveloppe la décision pour le taux net et le taux forfaitaire (C-5-13) — : avertissement
       `VAT_DOCUMENT_NOT_CODED`, `details.reason = "origin_not_coded"` (la diminution d'une vente non codée ne se compte
       pas au 235 : le recodage de l'Epic 82 traite l'origine et la diminution ensemble — C-5-2) ; sinon aucun
       avertissement ;
@@ -198,7 +198,7 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
    code sans ligne, ou une TVA du pied par code qui ne se retrouve pas au centime sur les lignes de TVA de ce code →
    `409 SALE_VAT_NOT_FOUND`, rien d'écrit. **Écriture codée sur un document non codé** (vente recodée par l'Epic 82,
    définitions) : la ventilation ne connaît pas les codes ; repli (lignes actuelles, 85-1) + `VAT_DOCUMENT_NOT_CODED`,
-   `reason = "origin_not_coded"` si la société est assujettie en effective à la date — jamais un 409 : le recodage de
+   `reason = "origin_not_coded"` dans les conditions de l'AC-1 étape 1 (société assujettie en effective à la date) — jamais un 409 : le recodage de
    l'Epic 82 traite la diminution comme il a traité l'origine (C-5-2). `VatRateShare` reçoit
    `vat_code_id: Option<i64>`.
 6. **AC-6** — **Lignes du solde d'une facture codée** (repli non décidé) : par part, une ligne de **TVA** au débit sur le
@@ -564,3 +564,17 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
   `'tax'` (0), `avant (3 ter)` (0), `une seule table` (0), `assujettie en méthode effective` (0 hors ce Change Log : AC-1 étape 1 ne recopie
   plus la condition, clause attribuée au statut), `SaleVatLine` (AC-3 et AC-6, cohérents avec 85-1), `est celui des
   lignes lues` (AC-3, avec exception). Statut laissé `drafted` (des MEDIUM remédiés : passe suivante requise).
+- 2026-12-10 — **Validation P7 (ciblée sur la P6)** : passe ciblée, modèle B, une lentille sur le commit `26b884cb4`.
+  0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW avant remédiation. Remédiations de la P6 relues au code et aux fiches : rôle porté
+  par `SaleVatLine` (85-1 AC-1, C-1-10 ; `VatLineRole` à `kesh-core/src/accounting/vat_lines.rs:46`) : juste ; exception
+  au changement de mode des verrous de (3 ter) (87-1a AC-7, lignes 171-208) : juste. MEDIUM : AC-1 étape 1 renvoyait à
+  « l'accesseur qui la porterait, à ajouter à 85-4a » — une clause normative sans nom ni test, dont la réalisation
+  dépendait d'une autre fiche non modifiée (85-4a AC-8 ne rend que `Servi`, `NonServi(raison)`, `NonAssujetti`) → la
+  clause se lit désormais sur le verdict du prédicat (`Servi` ou `NonServi(Received)`), sans copie de condition ni
+  accesseur de plus, et l'évolution par 86-4a et 87-1a est renvoyée au prédicat (C-4a-20, C-5-13). LOW : la même
+  condition restait écrite en prose à l'AC-4 (« assujettie en effective à la date ») ; la P6 n'avait grepé que
+  « assujettie en méthode effective » → AC-4 renvoyé à l'AC-1 étape 1 ; les trois sites restants
+  (« assujettie en effective », lignes de tests et C-5-2) décrivent le comportement et restent. Valeurs grepées dans la
+  fiche, hors ce Change Log : `assujettie en effective` (4 sites : AC-4, deux lignes de tests, un choix, tous conformes à l'AC-1 étape 1), `accesseur` (1, AC-1 étape 1, pour dire qu'il n'est pas exigé),
+  `assujetti en méthode effective` (1, AC-1 étape 1). À reprendre ailleurs : rien (l'ajout d'accesseur à 85-4a n'est
+  plus demandé ; le rapport P6 le demandait). Statut laissé `drafted` (un MEDIUM remédié : passe suivante requise).
