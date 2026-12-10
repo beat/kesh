@@ -1,6 +1,6 @@
 # Story 86-5a2 — Dépôts TDFN, brouillon périmé, rectificatif, concordance annuelle et gel du taux net, côté serveur
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche née le 2026-12-10 du découpage de la fiche 86-5a (`86-5a-formulaire-tdfn-serveur.md`, statut `split`),
 sur l'arbitrage C-0-18 du registre : 86-5a1 (calcul du formulaire TDFN, concordance de période, XML, instantané et sa
@@ -77,7 +77,7 @@ change plus en silence.
 | Besoin | Où c'est fait (lignes lues) | Ce que la story fait |
 |---|---|---|
 | Instantané d'un dépôt, delta | `crates/kesh-core/src/accounting/vat_returns.rs:555` `InstantaneDecompte` (champs d'activités posés par 86-5a1), `:1183` `DeltaDecompte`, `:1192` `est_nul`, `:1262` `delta_entre_instantanes` (ordre des chiffres `:1273-1284`) | delta par activité (AC-3) |
-| Brouillon périmé | `services/depots_tva.rs:452` `ecarts` (`:471-488`, `EcartParTaux` `:211-222`, `category: String`), `pour_audit_commun` `:331` | écarts par activité (AC-7) |
+| Brouillon périmé | `services/depots_tva.rs:452` `ecarts` (`:471-488`, `EcartParTaux` `:211-222`, `category: String`), `pour_audit_commun` `:332` | écarts par activité (AC-7) |
 | Concordance annuelle | `crates/kesh-core/src/accounting/vat_annual.rs:412` `somme_des_instantanes` (itère `CHIFFRES_DU_FORMULAIRE` `:422`), `:346` `sommer_par_taux`, `:519` `chiffres_compares`, `:604` `instantane_de_la_concordance`, `:574` `par_taux_du_delta`, `:1077` `est_sans_difference` ; service `services/concordance_annuelle.rs:111` `instantane_de` (appelée `:168`), `:153` (motif), `:917` (JSON), `par_taux` `:720-735` | activités sommées et comparées ; chiffres par méthode (AC-1) |
 | Dépôts, réouverture, rectificatif | `services/depots_tva.rs` (création par `formulaire_tva_et_entree_sur` puis `instantane_du_formulaire` ; XML par `produire_xml` ; XML d'essai refusé par `xml_de_l_instantane(None, …)?` de `enregistrer_brouillon_in_tx` `:1111` (doc `:1094-1102`) ; réglage changé → `settings_changed` `:1369-1382`) ; détail `:742`, `:868` | aucune règle neuve ; le détail rend les activités (AC-4, AC-6) |
 | Gel des écritures | 84-2 : par `journal_entry_id` des lignes d'instantané (`409 VAT_RETURN_FROZEN`, `409 VAT_PERIOD_FILED`) | inchangé (AC-5) |
@@ -145,8 +145,8 @@ d'activité n'a pas de taux net → `GET /vat-returns/annual-reconciliation?year
 avec la ligne sans taux de `suppliesPerActivity` (`rate`, `filedTax`, `ledgerTax`, `deltaTax` à `null` — les champs
 de AC-1 ; la réponse ne porte ni `ownRate` ni `tax`), jamais `500` ; `blocking` reste la liste close de l'Epic 84
 (`Blocage::CODES`, `vat_annual.rs:171-177` ; `concordance_annuelle.rs:767-776`) : aucun avertissement du formulaire n'y
-entre, et la période qui porte la vente sans taux, non déposable, y paraît en `period_not_filed` (`ready: false`,
-`provisional: true`) ; la création du brouillon de cette période (`POST /vat-returns { year, period }`) est refusée
+entre, et la période qui porte la vente sans taux, qui n'a donc aucun décompte déposé, y paraît en `period_not_filed`
+(`periods` la nomme, comme toute période sans décompte déposé ; `ready: false`, `provisional: true`) ; la création du brouillon de cette période (`POST /vat-returns { year, period }`) est refusée
 `409 VAT_XML_FORM_NOT_FILEABLE` (XML d'essai refusé par `VAT_NET_RATE_MISSING`, `depots_tva.rs:1111`). Aucun code de
 blocage neuf (Q-5a2-1).
 
@@ -164,7 +164,8 @@ l'octet, puis taux décroissant, sans taux en dernier, puis identifiant), réemp
 Les chiffres du delta suivent l'ordre de `chiffres_de_la_methode(courant.method)` (`:1273-1284` : la liste et le
 `rang` ne lisent plus `CHIFFRES_DU_FORMULAIRE` en dur ; les chiffres présents d'un côté seulement viennent ensuite,
 croissants, comme aujourd'hui ; le doc-comment de la fonction (`:1254`, « dans l'ordre de `CHIFFRES_DU_FORMULAIRE` »)
-est récrit de même ; `courant` et `precedent` ont la même méthode, le réglage changé étant refusé avant,
+est récrit de même, ainsi que sa ligne « `supplies_per_rate`, `acquisitions` : un élément par clé `(box, category,
+rate)` » (`:1257-1258`, les activités s'y ajoutent) et le doc-comment d'`est_nul` (`:1191`) ; `courant` et `precedent` ont la même méthode, le réglage changé étant refusé avant,
 `settings_changed`). Test : rectificatif TDFN dont une vente d'activité est corrigée → delta de l'activité et du 200 ;
 delta TDFN sans aucun des chiffres propres à la méthode effective (205, 400, 405, 410, 420) ; une activité dont le
 taux net change → deux lignes (l'ancien taux, le nouveau).
@@ -193,7 +194,7 @@ listes (`:471-488`) parcourt aussi `delta.supplies_per_activity`, sous `list: "s
 (`:213-222`) gagne `activity_id`, `activity_number`, `label` (`Option`, omis quand `None`), `category` devient
 `Option<String>` (omis quand `None`) et `rate`, `snapshot_tax`, `ledger_tax` deviennent `Option<Decimal>` (`null`
 quand le taux d'une activité manque, C-5a-26 ; toujours `Some` pour les deux listes existantes) : JSON effectif
-inchangé à l'octet, test ; `pour_audit_commun` (`:331`) écrit les mêmes champs en snake_case (`rate`, `snapshot_tax`,
+inchangé à l'octet, test ; `pour_audit_commun` (`:332`) écrit les mêmes champs en snake_case (`rate`, `snapshot_tax`,
 `ledger_tax` en chaîne ou `null` — l'appel `to_string()` de `:343-347` passe par l'`Option` —, les champs d'activité et
 `category` omis quand `None` : l'audit d'un écart effectif inchangé, test). `est_vide` lit `rates` comme
 avant. Test e2e : brouillon TDFN, vente d'activité ajoutée dans la période → `409 VAT_RETURN_STALE`, un élément
@@ -579,3 +580,11 @@ dans 86-5a1 ; cette story en écrit l'effet au manuel (Q-5a-1, Q-5a-6, Q-5a-8 : 
   pour chaque année de ses taux ; AC-7 : forme de l'audit (`:343-347`) ; AC-13 : `year` en chaîne ; AC-12 réparti entre
   les deux temps (T3, T8). Reprises croisées visant 86-5a2 : rien de neuf. Statut laissé `drafted` (MEDIUM rendus) ;
   prochaine étape : passe P3, ciblée sur cette remédiation.
+- 2026-12-10 — **Validation P3 (ciblée sur la P2)** (passe ciblée : la remédiation de la validation P2). **0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 3 LOW** avant remédiation, aucun recyclé au-dessus de LOW. Les remédiations P2 sont justes au code
+  (`Blocage::CODES` `vat_annual.rs:171-177`, `blocking` et `period_not_filed` `concordance_annuelle.rs:767-776`, `:903`,
+  `CreateVatReturnBody` `{ year, period }`, sites de `VatRateFrozen`, doc-comments `:516`, `:1254`, `:2865`, `:2909-2913`,
+  `:8449-8452`). LOW remédiés : `pour_audit_commun` est à `:332` et non `:331` (deux sites) ; AC-2 : `period_not_filed`
+  nomme toute période sans décompte déposé, dit comme tel ; AC-3 : doc-comment de `delta_entre_instantanes` (`:1257-1258`)
+  et d'`est_nul` (`:1191`) à compléter des activités. Reprises croisées visant 86-5a2 : rien de neuf. Statut passé à
+  `ready-for-dev` (rien au-dessus de LOW).
