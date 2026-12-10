@@ -26,7 +26,8 @@ tranchées comme le dirait la conception, et le développement suit la propositi
   en `base` (pour une vente ; l'inverse pour un achat), de même montant, même code. Le même reclassement servira la
   TDFN combinée au reçu (aucune ligne de TVA, Epic 86). Pour un code imposable, la conception est suivie (ligne `tax`
   avec `vat_base_amount`). Question Q-0-1.
-- **C-0-5** (kickoff) — **Le calcul du transfert** (prorata par code, arrondi au dernier règlement) vit dans un seul
+- **C-0-5** (kickoff ; *annoté : deux modules purs, `vat_received` pour la validation et `vat_transfert` pour le
+  transfert, C-2a-10 de la fiche 87-2a*) — **Le calcul du transfert** (prorata par code, arrondi au dernier règlement) vit dans un seul
   module pur de `kesh-core`, appelé par tous les chemins de règlement et de paiement ; l'inventaire des chemins
   (règlement, rapprochement, règlement groupé, solde, avoir imputé, lot de paiement, annulations) est fermé dans 87-2a
   et 87-2b.
