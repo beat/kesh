@@ -70,6 +70,17 @@ en attendant celle du mainteneur.
   (`consideration_not_served`) jusqu'à l'Epic 87 ; l'ordre des contrôles de service (méthode, puis mode, puis
   inscription) reste celui de 83-1a, la méthode TDFN cessant seulement d'être un motif.
 
+- **C-0-12** (orchestrateur, après les fiches) — **L'epic « Comptabiliser et payer » existe** : branche
+  `epic/tva-4b-comptabiliser`, fichier `epic-tva4b-comptabiliser-payer.md`, fiches tva4b-x en cours d'écriture.
+  86-7 s'aligne sur ses noms partagés ; la règle C-0-4 tient (si tva4b n'est pas dans la branche au développement de
+  86-7, la story s'y déplace). La garde « écriture de décompte non codable » revient d'abord à tva4b-1 (même risque en
+  méthode effective) ; 86-7 ne la pose que si tva4b-1 ne l'a pas fait.
+- **C-0-13** (orchestrateur, arbitrage Q-3-5 / Q-6-2) — Les avertissements des 10 % et de la caducité (art. 86 OTVA)
+  sont une règle de la **TDFN** : ils ne valent pas pour le taux forfaitaire. 86-3 s'aligne sur 86-6.
+- **C-0-14** (orchestrateur) — **L'Epic 85 a sa fiche d'epic** (`epic-85-documents-codes.md`, fiches 85-1 à 85-8,
+  migration `20261214000001`, antérieure à `20261218000001` : l'ordre de C-0-2 tient). 86-4 se recontrôle contre ses
+  fiches (validation P1).
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Les **codes d'activité** au formulaire et sur la facture : le taux légal affiché vient de la
