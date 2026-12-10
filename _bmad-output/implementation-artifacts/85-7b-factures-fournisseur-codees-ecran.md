@@ -198,7 +198,7 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
    (`lineVatAmount(montant, taux du code)`) et sa part déductible (`scinderTva`), avec la phrase de l'AC-2 sur les
    années non comptées. **Ces deux montants et la phrase « dû et déduit » ne valent que pour l'année effective**
    (E86-19, C-7b-13) : 86-4b les remplace en année au taux net par « acquisition à l'étranger : aucune écriture de
-   TVA dans cette méthode » ; l'élément porte `data-testid="supplier-line-acquisition-note"`, que 86-4b réécrit.
+   TVA dans cette méthode » ; la phrase porte `data-testid="supplier-line-acquisition-note"`, que 86-4b réécrit, et le montant de TVA due son `data-testid="supplier-line-acquisition-tax"` (validation P10 : sans lui, le masque de C-7b-13 ne visait pas ce montant au formulaire, alors que la fiche l'a depuis la P9).
 9. **AC-9** — **Ligne de TVA d'importation** : une action *Ajouter une ligne de TVA d'importation* ajoute **dans la
    page**, sous les lignes, une ligne de forme *TVA seule* (aucune fenêtre : règle d'interface du 2026-12-10, C-7b-7) :
    *Description* (aide : « référence de la décision de taxation »), *Montant de la TVA*, **Valeur déclarée**, *Code*
@@ -355,7 +355,7 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
     `vatRate` figure dans `details.rates` (ligne à `8.1`, détails `["8.10"]` : marquée ; mutation — comparer les chaînes → rouge) ; la forme de la locale (« 8,1 % » en français), aussi pour l'option hors date (`libelleTauxHorsDate`
     reçoit le taux brut : mutation — lui passer le taux formaté → rouge). **Complétion** : `completeImport` reçoit la même requête que `createSupplierInvoice` pour une saisie donnée
     (mutation — omettre `vatCodeId` ou `pricesIncludeVat` dans la branche `document` → rouge) ; **année au taux net** :
-    `supplier-line-deductible`, `supplier-line-non-deductible` et `supplier-line-acquisition-note` (formulaire), `supplier-line-non-deductible` et
+    `supplier-line-deductible`, `supplier-line-non-deductible`, `supplier-line-acquisition-note` et `supplier-line-acquisition-tax` (formulaire), `supplier-line-non-deductible` et
     `supplier-line-acquisition-tax` (fiche), et les trois `supplier-total-*` du formulaire comme de la fiche, portent leur `data-testid` (le masque est testé par 86-4b) ; **inventaire** : aucune occurrence de `formatVatRate` sous
     `features/supplier-invoices` ni `routes/(app)/supplier-invoices`. *E2E Playwright* `supplier-invoice-vat-codes.spec.ts`, sur le **montage de
     `journal-entry-vat-codes.spec.ts`** (préréglage `with-company`, jeu suisse `POST /vat-codes/swiss-set`, comptes de
@@ -594,3 +594,10 @@ Lead.
   montant du QR » se rattachait par erreur aux `data-testid` (reformulée) ; C-7b-13 ne nommait que des lignes (lignes et
   totaux, formulaire et fiche). Valeurs grepées : `supplier-line-`, `supplier-total-`, `acquisition-note`, `C-7b-12`.
   Passe ciblée, modèle B. Statut `drafted` (un MEDIUM remédié : une passe de plus).
+- 2026-12-10 — **Validation P10 (ciblée sur la P9)** : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW avant remédiation ; tous remédiés
+  dans la fiche. Lentille unique : les remédiations de la P9 (`git show 19152e374`), relues au code et aux fiches sœurs.
+  MEDIUM (même classe que la P9, côté formulaire) : AC-8 montre le montant de TVA due d'une acquisition sans `data-testid`,
+  alors que C-7b-13 et 86-4b AC-7 veulent masquer ce montant en année au taux net ; la fiche l'a depuis la P9, le formulaire
+  non — `supplier-line-acquisition-tax` posé au formulaire (AC-8, AC-19). LOW : AC-19, énumération des `data-testid` de
+  formulaire mal ponctuée (virgule et « et » mêlés) — reprise. Valeurs grepées : `acquisition-tax`, `acquisition-note`,
+  `supplier-line-`, `C-7b-13`. Passe ciblée, modèle C. Statut `drafted` (un MEDIUM remédié : une passe de plus).
