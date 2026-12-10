@@ -66,7 +66,7 @@ comptes différés avant de déposer le décompte**.
     lecture `const token = ++request` `:102`, `:119`) ; client `fiscal-years.api.ts:64-77` (`previewRevaluation`,
     `postRevaluation`) ;
   - l'**écran des réglages** `features/vat-settings/VatSettingsScreen.svelte` (tableau des années `:442-486`, bouton
-    *Modifier* `:470`, dialogue d'année `:501-664`, simulation puis enregistrement `:241-250`) — écran réservé à
+    *Modifier* `:474`, formulaire d'année `:501-664`, devenu panneau `vat-settings-year-panel` par 87-1b AC-3 bis ; simulation puis enregistrement `:241-250`) — écran réservé à
     l'Administrateur ;
   - l'**écran du décompte** `features/vat-form/VatFormScreen.svelte` : bloc d'une période `{:else if list && periodInfo &&
     year !== null && period !== null}` (`:547`), refus d'une période `{#if unavailable}` / `vat-form-unavailable`
@@ -81,7 +81,7 @@ comptes différés avant de déposer le décompte**.
   - le droit d'écrire un décompte : `canWriteVatReturns` (`features/vat-returns/vat-returns-access.ts:10`, Administrateur
     et Comptable) — les mêmes rôles que le `POST` de 87-3a (AC-18) ;
   - l'**issue inconnue** d'une écriture qu'un rejeu doublerait : `isSettlementOutcomeUnknown`
-    (`lib/shared/utils/unknown-outcome.ts:77` ; réseau, délai, 5xx, erreur qui n'est pas une `ApiError`) ;
+    (`lib/shared/utils/unknown-outcome.ts:75` ; réseau, délai, 5xx, erreur qui n'est pas une `ApiError`) ;
   - erreurs : `isApiError` (`api-error.ts:20`), `errorMessageOf` (`error-message.ts:59`).
 - **L'avertissement d'Epic 81 `TRANSITION_ENTRIES_NOT_PROPOSED`** (`vat_settings.rs:692`, libellé
   `vat-settings-warning-transition-entries-not-proposed`, `vat-settings-labels.ts:42` : « Année { $year } : Kesh ne
@@ -170,7 +170,7 @@ comptes différés avant de déposer le décompte**.
    | # | Site | Contexte | Résolution |
    |---|---|---|---|
    | 1 | `VatSettingsScreen.svelte`, tableau des années : un bouton *Transition* (`data-testid="vat-mode-transition-open-{year}"`) dans la cellule *Actions* de chaque ligne dont le mode **diffère** de celui de la ligne de l'année *N − 1* présente au tableau (indication d'affichage ; le serveur reste juge) ; le clic ouvre le panneau de **cette** année **dans la page**, sous le tableau, et le fait défiler dans la vue (patron de `showUncounted`, `VatFormScreen.svelte:424-430`) | `settings` | monté, une balise |
-   | 2 | `VatSettingsScreen.svelte`, **après l'enregistrement réel** (non la simulation) d'une année dont le mode diffère de celui de *N − 1* : le panneau s'ouvre de lui-même sur cette année, sous le tableau, avec un message « Le mode change : vérifiez la transition » ; le formulaire d'année se referme d'abord, quel que soit son conteneur (dialogue d'aujourd'hui, ou panneau si l'écran passe à la règle C-0-16) | `settings` | monté (même balise, `year` posé par l'enregistrement) ; **angle mort assumé** : modifier le mode de l'année *N − 1* peut changer la transition de *N* sans rouvrir son panneau — le bouton de ligne de *N* reste le chemin |
+   | 2 | `VatSettingsScreen.svelte`, **après l'enregistrement réel** (non la simulation) d'une année dont le mode diffère de celui de *N − 1* : le panneau s'ouvre de lui-même sur cette année, sous le tableau, avec un message « Le mode change : vérifiez la transition » ; le formulaire d'année (panneau `vat-settings-year-panel`, 87-1b AC-3 bis) se referme d'abord | `settings` | monté (même balise, `year` posé par l'enregistrement) ; **angle mort assumé** : modifier le mode de l'année *N − 1* peut changer la transition de *N* sans rouvrir son panneau — le bouton de ligne de *N* reste le chemin |
    | 3 | `VatFormScreen.svelte`, **première période de l'année** (`period === 1`, quelle que soit la périodicité) : panneau monté dans le bloc `{:else if list && periodInfo && year !== null && period !== null}` (`:547`), **avant** `{#if unavailable}` (`:595`), donc visible même quand la période est refusée ou que le formulaire est en erreur | `return` | monté, une balise |
    | 4 | concordance de **toute** période de l'année *N* | — | **signal**, non panneau : AC-10 (phrase et lien vers le site 3) |
    | 5 | autres écrans (rapports, journal, tableau de bord) | — | **angle mort assumé** : la transition est une opération du début d'année ; un rappel au tableau de bord est une question produit (Q-3b-2) |
@@ -375,7 +375,7 @@ comptes différés avant de déposer le décompte**.
 - Aperçu puis confirmation : `RevaluationPanel.svelte` (jeton de lecture, refus sous le tableau, bouton conditionné) ;
   `fiscal-years.api.ts:64-77`. Ne pas copier le composant : en tirer, à T0, ce qui se partage (jeton de lecture, rendu
   d'un refus) s'il s'extrait sans toucher à 37-5 ; sinon, le patron seul.
-- Issue inconnue : `isSettlementOutcomeUnknown` (`unknown-outcome.ts:77`), non une règle neuve.
+- Issue inconnue : `isSettlementOutcomeUnknown` (`unknown-outcome.ts:75`), non une règle neuve.
 - Somme décimale : `sumAmounts`. Montants : `formatReportAmount`. Date : `formatSwissDate`. Liens : `EntryLink`,
   `AccountLink`. Adresse du décompte : `buildVatFormSearch`.
 - Droit d'écrire : `canWriteVatReturns` (`vat-returns-access.ts:10`).
@@ -387,7 +387,10 @@ comptes différés avant de déposer le décompte**.
   méthode) ou le formulaire en erreur, et la transition doit rester visible. La branche `consideration_not_served` de
   `VatFormScreen.svelte:601`, son libellé (`vat-form-labels.ts:74`) et le test qui le rend (`VatFormScreen.test.ts:447-458`,
   un refus ancien relu) restent tels quels : le motif n'est plus rendu par 87-3a, mais il reste au contrat et dans `ALL`,
-  et la garde G33 de `textes_coherents.rs` exige `VAT_FORM_UNAVAILABLE_LABELS` = `ALL` (C-3b-2, C-3a-11).
+  et la garde G33 de `textes_coherents.rs` exige `VAT_FORM_UNAVAILABLE_LABELS` = `ALL` (C-3b-2, C-3a-11). Inventaire des sites du motif `consideration_not_served`
+  que cette story laisse en place (reprise de 87-3a P4), chacun à relire à T0 : `vat-form.types.ts:22` (union du
+  motif), `vat-form-labels.ts:74` (libellé), `vat-form-labels.test.ts:123` (liste des motifs), `VatFormScreen.svelte:601`
+  et `VatFormScreen.test.ts:447-458` (branche et test du refus ancien).
 - « Première période » = `period === 1`, **quelle que soit la périodicité** : ne jamais écrire 1 comme janvier.
 - Le bouton de ligne des réglages compare le mode de l'année à celui de la ligne *N − 1* : **indication d'affichage
   seulement** ; l'écran ne décide pas si une transition est due (le serveur répond `not_applicable`).
@@ -401,8 +404,11 @@ comptes différés avant de déposer le décompte**.
 Le panneau de transition n'est pas un formulaire : c'est un aperçu monté **dans la page** (réglages, sous le tableau ;
 décompte, dans le bloc de la période), jamais dans une fenêtre. Le seul dialogue est la **confirmation simple** du geste
 (AC-6), permise par C-0-16. Le formulaire d'année des réglages (Epic 81, aujourd'hui dans un dialogue de huit champs)
-n'est pas touché par cette story : sa mise en panneau relève de la fiche d'écran qui le reprend (signalé, § À reprendre
-ailleurs du rapport de validation) ; le site 2 ne dépend pas de son conteneur.
+est passé en panneau de la page (`vat-settings-year-panel`) par 87-1b AC-3 bis, règle C-0-16 : cette story ne le
+reconvertit pas et n'en touche que les points de contact (la fermeture du panneau avant l'ouverture du panneau de
+transition, site 2 de l'AC-5). Le site 2 ne dépend pas du conteneur du formulaire : il lit `year` posé par
+l'enregistrement, qu'il soit en panneau ou en dialogue (si 87-1b n'était pas fusionnée avant cette story, ce point
+se recontrôle à T0).
 
 ### Sécurité, RBAC, multi-société
 
@@ -555,3 +561,16 @@ Zones : réglages, décompte/concordance, dossier neuf, plus catalogues et manue
   `/settings/invoicing`, `/settings/fiscal-years`, `/accounts`, `/journal-entries/vat-recoding`, `/invoices/{id}`,
   `/supplier-invoices/{id}` ; texte neutre de l'AC-8 compatible avec G28 (variable `$year` conservée). Statut laissé
   `drafted` (MEDIUM rendus : une passe de plus).
+- 2026-12-10 — **Validation P3** (passe ciblée (P3), modèle C), sur la remédiation de la P2 (`ce15e9f4c`). Décompte avant
+  remédiation : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 2 LOW**. MEDIUM : (1) **fiche d'origine, reprise croisée non appliquée**
+  (87-3a P4) — les sites du motif `consideration_not_served` ne sont pas inventoriés : `vat-form.types.ts:22` et
+  `vat-form-labels.test.ts:123` manquaient (Pièges, inventaire ajouté) ; (2) **fiche d'origine, contradiction avec une
+  reprise** (87-1b P1, 87-3b depuis 87-1b P1) — la Règle d'interface disait le formulaire d'année non touché, alors que
+  87-1b AC-3 bis le passe en panneau `vat-settings-year-panel` (règle C-0-16) ; réécrit, et le site 2 de l'AC-5 nomme ce
+  panneau. LOW : `unknown-outcome.ts:77` → `:75` (Contexte, Dev Notes) ; bouton *Modifier* de l'année `:470` → `:474`.
+  Vérifiés au code, justes : `VatFormScreen.svelte:547, 595, 601, 646` et `:245-255` (écriture d'adresse par `goto`,
+  `replaceState`) ; `VatFormUrlState` (`returnId` facultatif, donc `buildVatFormSearch({ year, period: 1, box: null,
+  rate: null })` compile) ; `formatSwissDateTime` (`swiss-date.ts:79`) ; routes `(app)/vat`, `(app)/settings/vat`,
+  `(app)/settings/invoicing`, `(app)/settings/fiscal-years`, `(app)/accounts`, `(app)/journal-entries/vat-recoding`,
+  `(app)/invoices/[id]`, `(app)/supplier-invoices/[id]` ; `posted` servi avec `reason` non nul dans 87-3a (l. 200),
+  ce qui rend l'AC-2 juste. Statut laissé `drafted` (MEDIUM rendus : une passe de plus).
