@@ -51,9 +51,11 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
   `frontend/src/routes/(app)/settings/invoicing/+page.svelte`. **Formulaires d'article et de contact aujourd'hui en
   fenêtre** : `Dialog.Root bind:open={formOpen}` à `products/+page.svelte:755` (`max-w-lg`, nom, description, prix,
   taux, compte, …) et à `contacts/+page.svelte:904-908` (`max-h-[90vh]`, de nombreux champs) — la règle d'interface du
-  2026-12-10 les change (AC-19). Formateur de taux existant : `formatVatRate` (`features/products/product-helpers.ts:43`,
-  « 8.10% » dans toutes les langues, employé par la seule page des articles) et `tauxCourt`
-  (`vat-codes/vat-code-select.ts`, nombre seul au séparateur de la locale) — l'écriture des taux se fixe à AC-18. Helpers : `features/invoices/invoice-lines.ts`
+  2026-12-10 les change (AC-19). Formateurs de taux : `formatVatRate` (`features/products/product-helpers.ts:43`,
+  « 8.10% » dans toutes les langues, employé par la seule page des articles, **retiré par AC-18**) et `tauxCourt`
+  (`vat-codes/vat-code-select.ts`, nombre seul ; **dans la release des Epics 81 à 83 il passe par
+  `formatSwissRate(rate, locale)` de `shared/utils/amount-format.ts`**, que la branche reprend avant le développement,
+  C-0-1) — l'écriture des taux se fixe à AC-18. Helpers : `features/invoices/invoice-lines.ts`
   (`LigneFormulaire`, `ligneDepuisReponse`, `ligneAEnvoyer`), `invoice-helpers.ts` (`computeLineTotal`, `formatInvoiceTotal`),
   `features/products/`, `features/contacts/`. `big.js` est déjà une dépendance (`package.json`).
 - Recoupements, **lus aux branches du mainteneur** (`git show origin/epic/70-factures-recurrentes:…`) : l'Epic 70,
@@ -334,10 +336,16 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
     avec `context=sale_document`, sans `accountId` quand le compte effectif est inconnu ; champ de code de l'article non
     rendu → `vatCodeId` envoyé = valeur enregistrée ; **colonne non rendue → aucun appel de proposition** et aucun code
     envoyé (AC-4) ; **pied sans taux positif ni arrondi → « Total » seul**, avec un taux positif → Net, TVA par taux, Brut
-    (AC-6) ; `colspan` du pied et des lignes *Réglé* / *Reste dû* = `COLONNES_LIGNES - 1` ; **formateur de taux** (AC-18) :
-    `fr-CH` « 8,1 % » (espace insécable), `de-CH`, `it-CH` et `en-CH` « 8.1% » (Q-4b-2 ; « 8.10 » en entrée), taux entier
-    (« 8 % », « 8% » ; pas de « 8,0 % »), zéro, vide, `null`, entrée illisible (chaîne telle quelle) ; `libelleTauxHorsDate` avec et sans date, un seul `%` (AC-18) ; une même liste de taux sans deux formes (option hors date et options de la date, `SupplierInvoiceForm` et `InvoiceForm`) et les options du taux de l'article, clé du catalogue et repli (AC-18) ; **aucun gabarit des quatre catalogues ne porte `%` après `{ $rate }`** pour les
-    clés de l'inventaire d'AC-18 (contrôle sur les `.ftl`) ; `libelleOption` passe par `formatVatRate` ; `colspan` avec et
+    (AC-6) ; `colspan` du pied et des lignes *Réglé* / *Reste dû* = `COLONNES_LIGNES - 1` ; **écriture des taux** (AC-18 ; `formatSwissRate` a ses propres
+    tests dans la release, non refaits) : la **chaîne complète** rendue par chaque site de l'inventaire d'AC-18, par locale,
+    sur les vecteurs de la table commune d'85-4a (AC-6) — `fr-CH` « 8,1 % », `de-CH` « 8.1 % » (espace ordinaire),
+    `it-CH` et `en-CH` « 8.1% » (« 8.10 » en entrée), taux entier (« 8 % », « 8% » ; pas de « 8,0 % »), zéro ;
+    `libelleTauxHorsDate` avec et sans date, un seul `%` (AC-18) ; une même liste de taux sans deux formes (option hors
+    date et options de la date, `SupplierInvoiceForm` et `InvoiceForm`) et les options du taux de l'article, clé du
+    catalogue et repli (AC-18) ; **gabarits des quatre catalogues** (contrôle sur les `.ftl`) : pour les clés de
+    l'inventaire d'AC-18, `{ $rate } %` en fr et de, `{ $rate }%` en it et en, et **aucun taux écrit en dur** ;
+    **aucun `formatVatRate` frontend** (le symbole n'existe plus sous `frontend/src`) ; `libelleOption` inchangé
+    (il passe déjà par `tauxCourt`) ; `colspan` avec et
     sans colonne *Code* (6 et 7 à la fiche, 7 et 8 au formulaire) ; **panneaux** (AC-19) : le
     formulaire de l'article et celui du contact ne montent plus de `Dialog.Content`, s'ouvrent au clic *Nouveau* ou
     *Modifier*, se ferment par *Annuler* et par Échap, la liste reste montée, le focus va au premier champ.
@@ -356,7 +364,7 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
     requête → E2E (1) rouge (le code **choisi** de la ligne 2 est perdu : le serveur proposerait celui du compte) ; calculer le pied hors du miroir → test des vecteurs rouge ; copier
     le code de l'article sans passer par la proposition → test d'`onProductSelect` rouge ; ne pas filtrer `codesDeVente` →
     AC-1 rouge ; laisser l'ancien pied de la fiche → E2E (1) rouge ; garder `Dialog.Content` pour l'article ou le contact → test de
-    panneau rouge ; écrire « 8,1 % » avec une espace ordinaire → test du formateur rouge ; garder un `colspan="5"` → test de la
+    panneau rouge ; écrire la virgule hors français, ou rendre « 8.1% » en allemand (la release rend « 8.1 % »), → test de l'inventaire rouge ; restaurer `formatVatRate` ou un second formateur → test du symbole rouge ; garder un `colspan="5"` → test de la
     fiche rouge. **E2E existants à réécrire** (ils ouvrent le formulaire par `getByRole('dialog')`) : `products.spec.ts`,
     `contacts.spec.ts`, `products-vat-disabled.spec.ts`, `product-revenue-account.spec.ts`, `contact-client-number.spec.ts`,
     `montants-ambigus.spec.ts`, `account-field-load-failure.spec.ts` (liste relevée au `grep`, à refaire au développement ; `montants-ambigus.spec.ts` et `account-field-load-failure.spec.ts`
@@ -370,66 +378,67 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
 
 ### Règles transversales du 2026-12-10 (fichier d'epic, « Règles transversales »)
 
-18. **AC-18** — **Écriture des taux** (décision du mainteneur : en français « 8,1 % », virgule, espace insécable avant
-    `%` ; dans les autres langues, la forme d'avant la reprise de la v0.26.0). **Un seul formateur** : `formatVatRate`
-    (aujourd'hui `features/products/product-helpers.ts:43`, déjà cité par 85-5 AC-11 comme « le formateur de taux unique
-    de l'écran que 85-4b adapte ») prend la **locale** (`formatVatRate(d, locale)`) et **se déplace dans
-    `features/vat-codes/vat-code-select.ts`, à côté de `tauxCourt`** (C-4b-12) : `libelleOption` l'appelle et `tauxCourt`
-    y vit, si bien que le laisser dans `features/products/` ferait importer `products` par `vat-codes` et `vat-codes` par
-    `products` (cycle entre deux fonctionnalités) ; la page des articles, `InvoiceForm`, `vat-rates-at-date` et 85-5
-    l'importent de là, et son test passe de `product-helpers.test.ts` à `vat-code-select.test.ts`. **Contrat conservé** :
-    vide ou `null` → `""`, entrée illisible → la chaîne telle quelle (jamais « NaN % » : `Intl` rendrait « NaN »), zéro →
-    « 0 % » / « 0% ». Il rend en `fr-CH` `${tauxCourt(d, locale)}` +
-    U+00A0 + `%` (« 8,1 % » ; `tauxCourt` est réemployé, aucune seconde écriture du séparateur) et, dans les trois autres
-    locales, la forme d'avant la v0.26.0. ⚠️ **Deux formes y coexistaient** (relevé par `git show v0.25.0:`) : la liste
-    des articles rendait « 8.10% » (`formatVatRate`, `toFixed(2)`), la fiche d'une facture « VAT 8.1% »
-    (`invoice-detail-vat-rate = VAT { $rate }%`, `rate: Number(vb.ratePercent)`, `invoices/[id]/+page.svelte:1683`), de
-    même `product-form-vat-disabled-help` (« ({ $rate }%) »). **Tranché (Q-4b-2)** : « 8.1% » — zéros de fin retirés,
-    point décimal, `%` collé —, la forme du document et de la majorité des gabarits, et la seule des deux qui suive la
-    règle française (zéros de fin retirés, « 8 % ») ; la liste des articles passe de « 8.10% » à « 8.1% » (test
-    test déplacé de `product-helpers.test.ts` dans `vat-code-select.test.ts` et réécrit ; l'en-tête de
-    `product-helpers.ts`, l. 6, qui le liste, perd sa ligne). Le formateur serveur de 85-4a (C-4a-23) tient la même table de cas : l'étape 0
-    confirme les deux ensemble et corrige aux deux endroits si le relevé diffère. Les écrans de cette
-    story l'emploient tous : pied (une ligne par taux), ligne « Proposé : … — non appliqué », colonne du taux de l'article
-    et de la fiche, avertissements (`VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`), liste des articles, **libellé
-    des options du sélecteur de code** (`libelleOption`, `vat-code-select.ts:180-183`, qui passe aujourd'hui
-    `tauxCourt(rate, locale)` à un gabarit portant lui-même le `%`). Les clés neuves **et existantes** reçoivent
-    `{ $rate }` **déjà formaté, `%` compris** (jamais « { $rate } % » ni « { $rate }% » dans un gabarit : la fin de chaîne
-    ne se décide qu'à un endroit, C-4b-12). **Inventaire des sites existants des écrans de cette story**, chacun
-    converti (gabarit réduit à `{ $rate }` dans les quatre catalogues, appelant passé par `formatVatRate`) :
-    `vat-codes-select-option`, `-no-box`, `-foreign` (fr et de : `{ $rate } %` ; it et en : `{ $rate }%` ; en fr
-    `messages.ftl:5242-5247`) ; `product-form-vat-disabled-help` (`products/+page.svelte:846`) ;
-    `invoice-line-vat-rate-not-valid-at-date-error` (`InvoiceForm.svelte:762`) et `common-vat-rate-option-not-valid-at-date`
-    (`vat-rates/vat-rates-at-date.svelte.ts:118`) — `libelleTauxHorsDate` (l. 116-123) prend la locale, reçoit le
-    taux **brut** et le formate elle-même par `formatVatRate`, **branche sans date comprise** (`${taux}%`, l. 119, qui
-    collerait sinon un second `%`) ; ses appelants passent le taux brut : `InvoiceForm.svelte:1276`, `:1288`, et
+18. **AC-18** — **Écriture des taux** (décision du mainteneur du 2026-12-10, alignée sur la release des Epics 81 à 83,
+    commit `a7f177a2f` de `release/tva-81-83` ; fichier d'epic, § « Écriture des taux »). **Aucun formateur neuf** : le
+    **nombre** s'écrit par `formatSwissRate(rate, locale)` de `frontend/src/lib/shared/utils/amount-format.ts` (sans zéro
+    final, **virgule en `fr-CH`, point en `de-CH`, `it-CH` et `en-CH`** ; `Big`, sans `Intl`), que la branche de l'epic
+    reprend de la release avant le développement (C-0-1, étape 0) et que `tauxCourt` appelle déjà ; le « % » est **posé
+    par le gabarit de chaque locale**, comme la release l'écrit (`vat-codes-select-option*`) : français « 8,1 % » et
+    allemand « 8.1 % » (**espace ordinaire**, non insécable), italien et anglais « 8.1% » (collé) ; taux entier ou nul :
+    « 8 % », « 8% », « 0 % ». Le serveur et le PDF, `kesh_core::accounting::vat_lines::format_vat_rate` (85-4a, AC-6),
+    rendent les **mêmes chaînes** pour la même locale, par une table de cas commune. **Aucun `formatVatRate` frontend** et
+    aucun déplacement de fonction : le `formatVatRate` d'aujourd'hui (`features/products/product-helpers.ts:43`,
+    « 8.10% » dans toutes les langues, `toFixed(2)`) est **supprimé**, avec son test de `product-helpers.test.ts` et la
+    ligne de l'en-tête de `product-helpers.ts` (l. 6) ; son seul appelant, la page des articles (`products/+page.svelte:31`
+    import, `:700` colonne du taux), passe par `formatSwissRate` et la clé `common-vat-rate` (ci-dessous). ⚠️ **Deux
+    formes coexistaient** à la v0.25.0 (« 8.10% » à la liste des articles, « 8.1% » à la fiche d'une facture) : elles
+    deviennent une seule, celle de la locale. **Contrat** : `formatSwissRate` lit par `Big` et **lève** sur une chaîne
+    illisible, comme `new Big` ; les taux affichés viennent du serveur (décimaux), et un site qui peut n'avoir **aucun**
+    taux le teste avant l'appel, comme `libelleOption` (`rate === null`) — aucune enveloppe de plus, donc aucun second
+    formateur. Les écrans de cette story l'emploient tous : pied (une ligne par taux), ligne « Proposé : … — non
+    appliqué », colonne du taux de l'article et de la fiche, avertissements (`VAT_RATE_FROM_CODE`,
+    `VAT_CODE_PROPOSAL_NOT_APPLIED`), liste des articles, libellé des options du sélecteur de code (`libelleOption` :
+    **déjà conforme**, rien à changer). Les gabarits **neufs et existants** de l'inventaire reçoivent `{ $rate }` écrit
+    par `formatSwissRate` et **portent leur « % »** : `{ $rate } %` en français et en allemand, `{ $rate }%` en italien
+    et en anglais — aucun taux n'est plus écrit en dur dans un catalogue. Une clé neuve **`common-vat-rate`** (quatre
+    catalogues, ces deux formes) sert les sites qui montrent **le taux seul** (colonne de la liste des articles, branche
+    sans date de `libelleTauxHorsDate`, options de taux de ligne) : `i18nMsg('common-vat-rate', '{ $rate } %', { rate:
+    formatSwissRate(r.rate, locale) })`. **Inventaire des sites existants des écrans de cette story**, chacun converti :
+    `vat-codes-select-option*` : **aucune conversion** (gabarits déjà `{ $rate } %` en fr et de, `{ $rate }%` en it et
+    en, `tauxCourt` déjà `formatSwissRate` dans la release) ; `product-form-vat-disabled-help`
+    (`products/+page.svelte:846`) : `({ $rate }%)` des quatre catalogues → `({ $rate } %)` en fr et de, appelé avec
+    `formatSwissRate` ; `invoice-line-vat-rate-not-valid-at-date-error` (`InvoiceForm.svelte:762`) et
+    `common-vat-rate-option-not-valid-at-date` (`vat-rates/vat-rates-at-date.svelte.ts:118`) : `{ $rate }%` → `{ $rate } %`
+    en fr et de, `{ $rate }%` en it et en inchangé — `libelleTauxHorsDate` (l. 116-123) reçoit le taux **brut** et la
+    locale, l'écrit par `formatSwissRate`, **branche sans date comprise** (`${taux}%`, l. 119 : elle passe par
+    `common-vat-rate`) ; ses appelants passent le taux brut : `InvoiceForm.svelte:1276`, `:1288`, et
     `SupplierInvoiceForm.svelte:1230`, `:1244` (aujourd'hui `libelleTauxHorsDate(readableAmount(r, 2), …)` : l'enveloppe
-    `readableAmount` est retirée, le taux passe tel quel, le formateur le normalisant), si bien que la facture fournisseur,
-    écran hors de cette story, en suit la forme (« 8,1 % » en français), relevé et tests compris — **avec l'option
-    voisine du même `<select>`**, `{r.rate}%` (`SupplierInvoiceForm.svelte:1233`, taux de la liste de la date), passée par
-    `formatVatRate` elle aussi : sans quoi une même liste montrerait « 8.10% » et « 8,1 % (non valide au …) » ;
+    `readableAmount` est retirée), si bien que la facture fournisseur, écran hors de cette story, en suit la forme, relevé
+    et tests compris — **avec l'option voisine du même `<select>`**, `{r.rate}%` (`SupplierInvoiceForm.svelte:1233`, taux
+    de la liste de la date), passée par `common-vat-rate` elle aussi : sans quoi une même liste montrerait deux formes ;
     les **options du taux de l'article** (`products/+page.svelte:64-68`, rendues l. 836 par
     `i18nMsg(opt.labelKey, opt.fallback)`) : les clés `product-vat-*` (`exempt`, `reduced`, `special`, `normal` et leurs
     `-2018`, quatre catalogues, en fr `messages.ftl:681-684`, `:5110-5112`) écrivent le taux en dur (« 8,10 % — Taux
-    normal ») et le repli l. 67 `${r.rate} % — …` : gabarits réduits à `{ $rate } — <nom>`, appelés avec
-    `rate: formatVatRate(r.rate, locale)`, repli de même (un taux créé par l'utilisateur, sans clé au catalogue, passe
-    par le repli) ; l'option `{v}%` du taux de ligne (`InvoiceForm.svelte:1270`) ; la
-    liste des articles (`products/+page.svelte:700`, déjà `formatVatRate`). Le sélecteur de code et le chargeur des taux
-    étant partagés, l'écran d'écriture (Epic 81) et le recodage (Epic 82) en suivent la forme, et leurs tests aussi :
-    **fichiers à réécrire relevés par `grep -rln -e "8\.10 \?%" -e "8\.1 \?%" -e "8,10\? %" frontend/src frontend/tests/e2e crates/kesh-i18n/locales`**
+    normal ») et le repli l. 67 `${r.rate} % — …` : gabarits réduits à `{ $rate } % — <nom>` (fr, de) et
+    `{ $rate }% — <nom>` (it, en), appelés avec `rate: formatSwissRate(r.rate, locale)`, repli de même (un taux créé par
+    l'utilisateur, sans clé au catalogue, passe par le repli, au gabarit français) ; l'option `{v}%` du taux de ligne
+    (`InvoiceForm.svelte:1270`, `common-vat-rate`). Le sélecteur de code et le chargeur des taux étant partagés, l'écran
+    d'écriture (Epic 81) et le recodage (Epic 82) en suivent la forme, et leurs tests aussi : **fichiers à réécrire
+    relevés par `grep -rln -e "8\.10 \?%" -e "8\.1 \?%" -e "8,10\? %" frontend/src frontend/tests/e2e crates/kesh-i18n/locales`**
     (les formes ancienne et nouvelle, le `%` compris : un grep de la seule nouvelle forme ne trouve pas les tests à
     réécrire, et un grep de `8\.10` seul rend une centaine de fichiers, des montants comme `108.10` pour la plupart). Il
     rend 34 fichiers au relevé de la passe P8, à trier : beaucoup sont des commentaires (« 4.5 × 200.00 à 8.1 % ») ou
     des écrans hors de cette story qui ont leur propre écriture (`VatReportView`, `VatAnnualReconciliation`,
     `VatReturnFileDialog`, `vat-rates-form.spec.ts` : le serveur y rend « 8.10 »), laissés tels quels. Relevé de la
     passe P8, à refaire au développement : ancienne forme dans `SupplierInvoiceForm.test.ts`, `InvoiceForm.test.ts`,
-    `vat-rates-at-date.test.ts` (l. 178), `product-helpers.test.ts` (déplacé), `products-page.test.ts` (l. 516,
-    « 8.10 % — normal », repli des options du taux de l'article) ; nouvelle forme `8,1 %` dans `vat-code-select.test.ts`,
-    `VatCodeSelect.test.ts`, `JournalEntryForm.vat.test.ts`, `jeu-suisse.test-helper.ts`,
-    `journal-entry-vat-codes.spec.ts`, `fx-entries.spec.ts` ; catalogues : les clés `product-vat-*` ; relevé refait au
-    développement. Restent hors de cette story, au formateur serveur de 85-4a : les messages rendus par le serveur
-    (`error-vat-rate-not-valid-*`, `{ $rates } %`). La clé retirée `invoice-detail-vat-rate` (« TVA { $rate }% »)
-    disparaît avec le pied (AC-6). 85-5 et 85-7b emploient ce formateur, n'en écrivent pas un second (C-4b-12).
+    `vat-rates-at-date.test.ts` (l. 178), `product-helpers.test.ts` (test de `formatVatRate`, supprimé),
+    `products-page.test.ts` (l. 516, « 8.10 % — normal », repli des options du taux de l'article) ; formes « 8,1 % » de
+    la release déjà dans `vat-code-select.test.ts`, `VatCodeSelect.test.ts`, `JournalEntryForm.vat.test.ts`,
+    `jeu-suisse.test-helper.ts`, `journal-entry-vat-codes.spec.ts`, `fx-entries.spec.ts` (reprises avec la release, non
+    réécrites) ; catalogues : les clés `product-vat-*` ; relevé refait au développement. Restent hors de cette story, au
+    formateur serveur de 85-4a : les messages rendus par le serveur (`error-vat-rate-not-valid-*`, `{ $rates } %`). La clé
+    retirée `invoice-detail-vat-rate` (« TVA { $rate }% ») disparaît avec le pied (AC-6). 85-5 et 85-7b emploient
+    `formatSwissRate` et ces gabarits, n'écrivent pas un second formateur (C-4b-12).
 19. **AC-19** — **Règle d'interface** (mainteneur : un formulaire de quatre champs ou plus s'ouvre dans un **panneau de la
     page**, non dans une fenêtre ; une fiche à historique a sa **page entière** ; une fenêtre de création rapide reste
     permise, réduite aux champs indispensables). Application, relevée au code : (a) le **formulaire de l'article**
@@ -455,8 +464,8 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
 ## Tâches
 
 - [ ] T1 — Tests d'abord (Vitest ; table de vecteurs lue ; E2E, montage de `journal-entry-vat-codes.spec.ts`).
-- [ ] T2 — Sélecteur : `codesDeVente`, extensions, `VatCodeLabel`, **formateur de taux** (AC-1, AC-2, AC-10, AC-18) — posé
-      avant T3 et T5, qui l'emploient.
+- [ ] T2 — Sélecteur : `codesDeVente`, extensions, `VatCodeLabel`, **écriture des taux** (AC-1, AC-2, AC-10, AC-18 : clé `common-vat-rate`, suppression de
+      `formatVatRate`) — posée avant T3 et T5, qui l'emploient.
 - [ ] T3 — Articles, contacts, réglages, constante des types de prix, **panneaux** (AC-11, AC-12, AC-19). **Livrable
       seul** (coupure possible, voir la dérogation).
 - [ ] T4 — Formulaire de facture : colonne, proposition, taux, `productId`, miroir (AC-3 à AC-7).
@@ -474,7 +483,7 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
   et le miroir de ses vecteurs `gross` ; cette story reprend (AC-14).
 - **Ce que d'autres fiches attendent de celle-ci** (noms fixés ici) : 85-5 AC-11 — `VatCodeLabel` (AC-10), le mécanisme
   `invoice-warnings.svelte.ts` et `InvoiceWarnings.svelte` (AC-8, clés `invoice:<id>` et `credit-note:<id>`), la table des
-  avertissements, **`formatVatRate(d, locale)`** (AC-18) ; 85-7b AC-6 — la table de vecteurs commune (AC-7) ; 85-8 AC-3 —
+  avertissements, **`formatSwissRate(rate, locale)`** (reprise de la release) et les gabarits de l'AC-18 ; 85-7b AC-6 — la table de vecteurs commune (AC-7) ; 85-8 AC-3 —
   `TYPES_DE_PRIX_SERVIS` (AC-12).
 
 ## Dev Notes
@@ -489,8 +498,9 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
   Comptable, Administrateur ; lecture seule pour les autres) ; le réglage reste à l'Administrateur ; toute requête neuve
   est scopée par la société par le serveur (`GET /vat-codes`, `/proposal`).
 - Après chaque patch d'une revue : greper la **valeur** (`5173`, `235`, `LINE_TABLE_COLUMNS`, `colspan="5"`, `invoice-detail-`,
-  `formatVatRate`, `getByRole('dialog')` sur les écrans d'article et de contact, `8.10%`, `{ $rate } %` et `{ $rate }%`
-  dans les quatre `.ftl`, `8,1 %` sur `src` et `tests/e2e`).
+  `formatVatRate` (zéro occurrence attendue), `getByRole('dialog')` sur les écrans d'article et de contact, `8.10%`,
+  `{ $rate } %` et `{ $rate }%` dans les quatre `.ftl` (fr et de avec l'espace, it et en collé), `8,1 %` sur `src` et
+  `tests/e2e`).
 - **Prédicat « année servie »** (85-4a, appelé par 85-5 et 85-7a) : l'écran **n'en recopie pas la condition** ; il montre
   `VAT_DOCUMENT_NOT_CODED` quand le serveur le rend, et ne décide jamais lui-même qu'une année n'est pas servie.
 
@@ -554,11 +564,16 @@ l'orchestrateur, comme celle de 85-4a.
   par AC-5. Une ligne ajoutée depuis un article porte le taux de l'article, qui est celui de son code au jour : la
   proposition s'y place dans le cas courant. Alternative écartée : placer la proposition et remplacer le taux (le montant
   bougerait sans geste de l'utilisateur). Réversible.
-- **C-4b-12** — **Un formateur de taux unique**, `formatVatRate(d, locale)` : adapté, non doublé (85-5 AC-11 l'attend sous
-  ce nom), **déplacé dans `features/vat-codes/vat-code-select.ts`** près de `tauxCourt` (pas de cycle entre `products` et `vat-codes`). Alternative écartée : deux fonctions (`tauxCourt` pour les gabarits à `%`, `formatVatRate` pour le reste), qui
-  décideraient chacune de l'espace avant `%`. Le `%` et l'espace insécable vivent dans la fonction ; les clés neuves **et les gabarits existants
-  de l'inventaire d'AC-18** (dont `vat-codes-select-option*`, que `libelleOption` alimente aujourd'hui par `tauxCourt`)
-  reçoivent la chaîne complète : garder ces gabarits avec leur `%` serait précisément l'alternative écartée. Réversible.
+- **C-4b-12** — **Aucun formateur de taux neuf : `formatSwissRate`**, le « % » du gabarit. Contexte : décision du
+  mainteneur du 2026-12-10, alignée sur la release des Epics 81 à 83 (commit `a7f177a2f`, qui a ajouté
+  `formatSwissRate(rate, locale)` à `shared/utils/amount-format.ts` et fait passer `tauxCourt` par elle ; gabarits
+  `vat-codes-select-option*` : fr `8,1 %`, de `8.1 %`, it et en `8.1%`). Option retenue : réemployer cette fonction
+  pour le nombre, laisser le « % » au gabarit de chaque locale, supprimer le `formatVatRate` de `products/`, ajouter
+  la clé `common-vat-rate` pour le taux seul. Alternatives écartées : un `formatVatRate(d, locale)` déplacé dans
+  `vat-code-select.ts` portant le `%` et l'espace insécable (deuxième écriture du séparateur à côté de
+  `formatSwissRate`, et gabarits de la release à réécrire) ; garder `formatVatRate` pour la liste des articles
+  (« 8.10% », une seconde forme). Le serveur tient les mêmes chaînes (85-4a, AC-6). Réversible : un appel et quatre
+  gabarits.
 - **C-4b-13** — **Panneau, non fenêtre**, pour l'article et le contact (règle du mainteneur, AC-19) : le contenu et l'état
   du formulaire ne changent pas, seul le conteneur. Alternative écartée : une page entière par article ou contact (la
   règle la réserve à une fiche à historique ; un article n'en a pas, un contact seulement ses personnes de contact,
@@ -577,13 +592,13 @@ l'orchestrateur, comme celle de 85-4a.
 - **Q-4b-1** — Le **pied d'une société non assujettie** montre-t-il une ligne de TVA ? Tranché : **oui, comme la fiche
   d'aujourd'hui** (une facture d'un taux non nul affiche sa TVA, le prédicat du code n'y touche pas) ; seul le champ de
   code disparaît. Sans taux positif, ni TVA ni Net/Brut : « Total » seul (C-4b-14).
-- **Q-4b-2** — **Quelle est « la forme d'avant la v0.26.0 »** en allemand, italien et anglais, quand la v0.25.0 en
-  portait deux (« 8.10% » à la liste des articles, « 8.1% » à la fiche d'une facture et dans les gabarits à `{ $rate }%`) ?
-  Tranché : **« 8.1% »** (zéros de fin retirés, point décimal, `%` collé) — celle du document, que 85-5 et 85-6 reprennent,
-  et la seule qui traite les zéros de fin comme la règle française. Conséquence : la liste des articles et le libellé du
-  sélecteur de code en allemand (« 8.1 % » aujourd'hui) changent d'écriture. À confirmer à l'étape 0 avec le formateur
-  serveur de 85-4a (C-4a-23), qui tient la même table ; signalé à l'orchestrateur pour le fichier d'epic. Réversible : une
-  table de cas.
+- **Q-4b-2** — **Quelle est la forme du taux dans les quatre langues**, quand la v0.25.0 en portait deux en allemand,
+  italien et anglais (« 8.10% » à la liste des articles, « 8.1% » à la fiche d'une facture) ? Tranché (décision du
+  mainteneur du 2026-12-10, qui remplace la réponse « 8.1% partout hors français, espace insécable en français » de la
+  préparation) : **celle de la release des Epics 81 à 83** — nombre par `formatSwissRate` (virgule en français, point
+  ailleurs, zéros de fin retirés), « % » du gabarit de chaque locale : fr « 8,1 % », de « 8.1 % » (espace ordinaire),
+  it et en « 8.1% ». Aucune décision neuve sur l'espace. Conséquence : la liste des articles passe de « 8.10% » à la
+  forme de sa locale ; le libellé du sélecteur de code ne change pas. Réversible : quatre gabarits.
 
 ## Recontrôle à l'étape 0 du développement
 
@@ -594,10 +609,11 @@ au Change Log, **ligne lue citée** :
 1. **Contexte de document** (AC-2 (c), (d), C-4b-15) : `proposeVatCode` (`vat-codes/vat-codes.api.ts:39`) et
    `VatEntry.propose` (`journal-entries/vat-entry.svelte.ts:86`) dans leur état ; si 85-7b est déjà développée, la
    variante `purchase_document` est la sienne, à ne pas redéclarer ; la valeur `context` de l'URL lue du contexte.
-2. **Inventaire des taux de l'AC-18**, remédié en P8 : l'option `{r.rate}%` de `SupplierInvoiceForm.svelte` (l. 1233
-   au relevé) passe par `formatVatRate`, de sorte qu'aucune liste ne montre deux formes ; les options du taux de
-   l'article (`products/+page.svelte:64-68`, rendu l. 836) et les clés `product-vat-*` des quatre catalogues réduites à
-   `{ $rate } — <nom>` ; repli l. 67 de même. Relancer le grep de l'AC-18, trier ses 34 fichiers (relevé P8), et
+2. **Inventaire des taux de l'AC-18**, remédié en P8 : la branche contient `formatSwissRate` (reprise de `release/tva-81-83`, C-0-1) et `tauxCourt` qui l'appelle ;
+   l'option `{r.rate}%` de `SupplierInvoiceForm.svelte` (l. 1233 au relevé) passe par `common-vat-rate`, de sorte
+   qu'aucune liste ne montre deux formes ; les options du taux de l'article (`products/+page.svelte:64-68`, rendu l. 836)
+   et les clés `product-vat-*` des quatre catalogues réduites à `{ $rate } % — <nom>` (fr, de) ou `{ $rate }% — <nom>`
+   (it, en) ; repli l. 67 de même ; `grep -rn formatVatRate frontend/src` : zéro. Relancer le grep de l'AC-18, trier ses 34 fichiers (relevé P8), et
    déclarer la liste retenue.
 
 ## Notes de version
@@ -746,3 +762,4 @@ au Change Log, **ligne lue citée** :
   `distinctVatRates`, `product-vat-`. **Axes non exercés** : sections non touchées par la P7 hors AC-2, conception et
   annexes, 85-5, 85-6, 85-7a, 85-8, branches du mainteneur. Décompte : 1 MEDIUM, 2 LOW, tous remédiés. Dernière passe
   permise : statut **`ready-for-dev` avec réserve** — recontrôle à l'étape 0 du développement (section ci-dessus).
+- 2026-12-10 — **Alignement de l'écriture des taux sur la release (décision du coordinateur)** : AC-18, AC-17, C-4b-12, Q-4b-2, étape 0, tâche T2, Dev Notes : `formatVatRate` (déplacé, espace insécable) remplacé par `formatSwissRate` de la release et le « % » du gabarit (fr et de avec espace, it et en collé) ; `formatVatRate` de `product-helpers.ts` supprimé ; clé neuve `common-vat-rate` pour le taux seul ; gabarits `vat-codes-select-option*` inchangés ; gabarits `{ $rate }%` des clés d'inventaire alignés par locale ; tests et mutations réécrits. Décompte : 9 sites réécrits, 0 finding au-dessus de LOW après revue. Statut inchangé (une passe ciblée de contrôle suivra).
