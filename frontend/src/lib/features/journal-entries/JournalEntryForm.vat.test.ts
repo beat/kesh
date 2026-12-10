@@ -247,12 +247,12 @@ describe('colonne « Code TVA »', () => {
 // ---------------------------------------------------------------------------
 
 describe('proposition du code', () => {
-	it('compte de produit au défaut `TVA` : « Selon compte : Ventes au taux normal, 8,1 % (TVA · 303) »', async () => {
+	it('compte de produit au défaut `TVA` : « Selon compte : Ventes au taux normal, 8.1 % (TVA · 303) »', async () => {
 		mount();
 		await settle();
 		await pick(0, '3000');
 		expect(proposeMock).toHaveBeenCalledWith(VENTES, DATE);
-		expect(champCode(0).value).toBe('Selon compte : Ventes au taux normal, 8,1 % (TVA · 303)');
+		expect(champCode(0).value).toBe('Selon compte : Ventes au taux normal, 8.1 % (TVA · 303)');
 	});
 
 	it('code proposé retiré quand le compte passe à un compte sans défaut, ou à un compte de TVA (sans appel)', async () => {
@@ -898,7 +898,7 @@ describe('revue de code P1', () => {
 		await settle();
 		await pick(0, '3000');
 		expect(proposeMock).toHaveBeenCalledWith(VENTES, DATE);
-		expect(champCode(0).value).toBe('Selon compte : Ventes au taux normal, 8,1 % (TVA · 303)');
+		expect(champCode(0).value).toBe('Selon compte : Ventes au taux normal, 8.1 % (TVA · 303)');
 		await pick(0, '3200');
 		expect(champCode(0).value).toBe('Aucune');
 	});
@@ -942,7 +942,7 @@ describe('revue de code P1', () => {
 		await fireEvent.click(screen.getByTestId('journal-entries-vat-add-tax-line-0'));
 		await settle();
 		expect(credit(1).value).toBe('8.10');
-		// 2023 : taux normal de 7,7 % (liste datée de la nouvelle date).
+		// 2023 : taux normal de 7.7 % (liste datée de la nouvelle date).
 		await saisir(document.getElementById('entry-date') as HTMLInputElement, '2023-06-01');
 		await new Promise((r) => setTimeout(r, 350));
 		await settle();
@@ -962,6 +962,40 @@ describe('revue de code P1', () => {
 		expect(screen.getByTestId('journal-entries-vat-add-tax-line-3')).toBeTruthy();
 		expect(screen.queryByTestId('journal-entries-vat-add-tax-line-0')).toBeNull();
 		expect(screen.queryByText(/Une ligne de TVA est déjà saisie/)).toBeNull();
+	});
+
+	// Release des Epics 81 à 83, revue d'intégration P2 (F4) : sous gel des montants (Epic 88),
+	// aucune ligne ne s'ajoute ; le bouton de la ligne de TVA est grisé comme « Ajouter une
+	// ligne », le code TVA restant modifiable.
+	it('gel des montants : bouton de la ligne de TVA offert mais grisé', async () => {
+		const permis = { verdict: 'allowed', cause: null } as const;
+		const cause = {
+			code: 'ACCOUNT_FROZEN_AMOUNTS',
+			label: '3000',
+			details: { accountId: VENTES, accountNumber: '3000', through: '2026-12-31' },
+		};
+		const sansTva = (editPermission: unknown) =>
+			({
+				...RELUE,
+				lines: [RELUE.lines[0], { ...RELUE.lines[2], debit: '100.0000' }],
+				editPermission,
+			}) as unknown as JournalEntryResponse;
+		mount({
+			initialEntry: sansTva({
+				amounts: { verdict: 'refused', cause },
+				vatAttributes: permis,
+				otherAttributes: permis,
+				freezes: [cause],
+			}),
+		});
+		await settle();
+		expect((screen.getByTestId('journal-entries-vat-add-tax-line-0') as HTMLButtonElement).disabled).toBe(true);
+	});
+
+	it('sans gel : le même bouton de la ligne de TVA est actif', async () => {
+		mount({ initialEntry: { ...RELUE, lines: [RELUE.lines[0], { ...RELUE.lines[2], debit: '100.0000' }] } });
+		await settle();
+		expect((screen.getByTestId('journal-entries-vat-add-tax-line-0') as HTMLButtonElement).disabled).toBe(false);
 	});
 
 	it('AC-7 : proposition en vol pour une ligne devant laquelle s’insère une ligne de TVA : elle atteint la bonne ligne', async () => {

@@ -2892,7 +2892,7 @@ fn account_frozen_message(
         FreezeLevel::Amounts => t_args(
             "journal-entries-account-frozen-amounts",
             &format!(
-                "Les montants du compte {numero} sont gelés jusqu'au {borne} : une écriture datée du {tentee} ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé et ses comptes analytiques restent modifiables."
+                "Les montants du compte {numero} sont gelés jusqu'au {borne} : une écriture datée du {tentee} ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé, ses codes TVA et ses comptes analytiques restent modifiables."
             ),
             &args,
         ),
@@ -3163,7 +3163,7 @@ fn later_fiscal_year_mono_currency_response(
     fiscal_year_name: &str,
 ) -> Response {
     let fallback = format!(
-        "L’exercice « {fiscal_year_name} », postérieur, est mono-devise (clos avant l’activation du multi-devises) : aucun exercice ne peut être créé avant lui."
+        "« {fiscal_year_name} », postérieur, est mono-devise (clos avant l’activation du multi-devises) : aucun exercice ne peut être créé avant lui."
     );
     later_fiscal_year_closed_response(
         "LATER_FISCAL_YEAR_MONO_CURRENCY",
@@ -3730,21 +3730,21 @@ fn number_format_unrenderable_response(
         C::TooLong => t_args(
             "error-number-format-unrenderable-too-long",
             &format!(
-                "Le format « {format} » donne, dans l’exercice « {fiscal_year_name} », un numéro trop long (plus de 64 octets ; une lettre accentuée en compte deux, « – » ou « € » trois, un emoji quatre) : un administrateur doit raccourcir le format dans Administration → Facturation, et le nom de l’exercice s’il reprend {{FY}}."
+                "Le format « {format} » donne, dans « {fiscal_year_name} », un numéro trop long (plus de 64 octets ; une lettre accentuée en compte deux, « – » ou « € » trois, un emoji quatre) : un administrateur doit raccourcir le format dans Administration → Facturation, et le nom de l’exercice s’il reprend {{FY}}."
             ),
             &args,
         ),
         C::BraceInFiscalYearName => t_args(
             "error-number-format-unrenderable-brace",
             &format!(
-                "Le nom de l’exercice « {fiscal_year_name} » contient une accolade, que le format « {format} » reprendrait dans le numéro : un administrateur doit renommer l’exercice, ou retirer {{FY}} du format dans Administration → Facturation."
+                "Le nom « {fiscal_year_name} » de l’exercice contient une accolade, que le format « {format} » reprendrait dans le numéro : un administrateur doit renommer l’exercice, ou retirer {{FY}} du format dans Administration → Facturation."
             ),
             &args,
         ),
         C::Duplicate => t_args(
             "error-number-format-unrenderable-duplicate",
             &format!(
-                "Le format « {format} » produit, dans l’exercice « {fiscal_year_name} », un numéro déjà attribué dans la société — dans cet exercice, dans un autre, ou sous un format précédent : chaque pièce doit avoir un numéro distinct. Un compteur ({{SEQ}}) repart à chaque exercice ; pour distinguer les exercices il faut {{FY}}, ou {{YEAR}} si deux exercices ne commencent jamais la même année. Un administrateur doit le corriger dans Administration → Facturation."
+                "Le format « {format} » produit, dans « {fiscal_year_name} », un numéro déjà attribué dans la société — dans cet exercice, dans un autre, ou sous un format précédent : chaque pièce doit avoir un numéro distinct. Un compteur ({{SEQ}}) repart à chaque exercice ; pour distinguer les exercices il faut {{FY}}, ou {{YEAR}} si deux exercices ne commencent jamais la même année. Un administrateur doit le corriger dans Administration → Facturation."
             ),
             &args,
         ),
@@ -4154,7 +4154,7 @@ impl IntoResponse for AppError {
                 fiscal_year_name,
             } => {
                 let fallback = format!(
-                    "L’exercice « {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
+                    "« {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
                 );
                 later_fiscal_year_closed_response(
                     "LATER_FISCAL_YEAR_CLOSED",
@@ -7634,7 +7634,7 @@ impl IntoResponse for AppError {
                     fiscal_year_name,
                 } => {
                     let fallback = format!(
-                        "L’exercice « {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
+                        "« {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
                     );
                     later_fiscal_year_closed_response(
                         "LATER_FISCAL_YEAR_CLOSED",
@@ -7919,7 +7919,7 @@ impl IntoResponse for AppError {
                     fiscal_year_name,
                 } => {
                     let fallback = format!(
-                        "Clôturez d'abord l'exercice « {fiscal_year_name} », plus ancien et encore ouvert : le bilan est cumulatif, et un exercice ne se clôt qu'après tous ceux qui le précèdent."
+                        "Clôturez d’abord « {fiscal_year_name} », plus ancien et encore ouvert : le bilan est cumulatif, et un exercice ne se clôt qu’après tous ceux qui le précèdent."
                     );
                     let mut args = FluentArgs::new();
                     args.set("name", fiscal_year_name.clone());
@@ -8011,7 +8011,7 @@ impl IntoResponse for AppError {
                 // l'exercice DE L'ÉCRITURE, celui que le message cite.
                 DbError::NextFiscalYearMissing { fiscal_year_name } => {
                     let fallback = format!(
-                        "Aucun exercice ne suit l’exercice « {fiscal_year_name} » : créez l’exercice suivant, puis recommencez."
+                        "Aucun exercice ne suit « {fiscal_year_name} » : créez l’exercice suivant, puis recommencez."
                     );
                     let mut args = FluentArgs::new();
                     args.set("name", fiscal_year_name.clone());
@@ -9232,10 +9232,7 @@ fn supplier_invoice_duplicate_response(
 ) -> Response {
     use kesh_db::errors::DuplicateGesture;
     use kesh_db::repositories::supplier_invoices::DuplicateRule;
-    let code = match rule {
-        DuplicateRule::SameNumberSameYear => "SUPPLIER_INVOICE_DUPLICATE",
-        DuplicateRule::SameDateSameTotal => "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
-    };
+    let code = rule.error_code();
     let confirmable = rule.lifted_by_confirmation(gesture);
     let message = match (gesture, rule) {
         (DuplicateGesture::Unvalidation, _) => t(
@@ -9730,6 +9727,35 @@ mod tests {
                 DbError::SupplierInvoiceProbableDuplicate { existing, gesture }
             }
         })
+    }
+
+    /// #1533 — pour chaque règle et chaque geste, le code de `DbError` (couche base) égale
+    /// celui de la réponse HTTP : les deux lisent `DuplicateRule::error_code`.
+    #[tokio::test]
+    async fn duplicate_code_de_la_base_egale_celui_de_la_reponse() {
+        use kesh_db::errors::DuplicateGesture;
+        use kesh_db::repositories::supplier_invoices::DuplicateRule;
+        for (rule, attendu) in [
+            (
+                DuplicateRule::SameNumberSameYear,
+                "SUPPLIER_INVOICE_DUPLICATE",
+            ),
+            (
+                DuplicateRule::SameDateSameTotal,
+                "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
+            ),
+        ] {
+            assert_eq!(rule.error_code(), attendu);
+            for gesture in [DuplicateGesture::Entry, DuplicateGesture::Unvalidation] {
+                let AppError::Database(db) = duplicate_refusal(rule, gesture) else {
+                    panic!("AppError::Database attendue");
+                };
+                assert_eq!(db.error_code(), attendu, "code de la base ({rule:?})");
+                let (_, body) =
+                    response_body(duplicate_refusal(rule, gesture).into_response()).await;
+                assert_eq!(body["error"]["code"], attendu, "code HTTP ({rule:?})");
+            }
+        }
     }
 
     /// Story 50-solde (#1492, AC-2) — (règle 1, saisie) : code, `confirmable`
@@ -10445,7 +10471,7 @@ mod tests {
             ),
             (
                 FreezeLevel::Amounts,
-                "Les montants du compte 1020 sont gelés jusqu'au 31.03.2026 : une écriture datée du 15.01.2026 ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé et ses comptes analytiques restent modifiables.",
+                "Les montants du compte 1020 sont gelés jusqu'au 31.03.2026 : une écriture datée du 15.01.2026 ne s'y crée ni ne s'y supprime, et n'en change ni la date, ni le compte, ni les montants ; seuls son journal, son libellé, ses codes TVA et ses comptes analytiques restent modifiables.",
                 "amounts",
             ),
         ] {
