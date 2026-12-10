@@ -454,15 +454,21 @@ année TDFN, posée en SQL, garde la périodicité trimestrielle : la conversion
 **ici**, parce que le motif se lève ici et qu'ils rougiraient sinon. Ce que chacun attend (aucune année de ces tests ne
 porte de code d'activité ni de taux net ; le service seul est exercé, le contenu par activité étant à 86-5a2) :
 - `vat_form_e2e.rs` : le formulaire `2026/1` est servi (`200`, `method: "net_tax_rate"`), et la liste de l'année
-  (`GET /vat-periods/2026`) porte `available: true` pour chaque période ; le cas sort de la table des refus (`:426`) ;
-- `vat_concordance_e2e.rs:771` : la concordance de `2026/1` est servie (`200`) ; le cas `2027/2` (`flat_rate`) reste ;
+  (`GET /vat-periods/2026`) porte `available: true` pour chaque période (`:422-426`) ; le cas sort de la table des refus (`:381`) ;
+- `vat_concordance_e2e.rs:771` : la concordance de `2026/1` est servie (`200`) — le cas sort de la boucle des refus,
+  dont l'assertion « même refus » compare le corps à celui du formulaire (`:778`), et s'affirme à part (formulaire et
+  concordance `200`) ; le cas `2027/2` (`flat_rate`) reste dans la boucle ;
 - `vat_returns_e2e.rs:1724` : la liste des dépôts de l'année ne porte plus de `unavailableReason` ;
 - `vat_annual_e2e.rs:437` : la concordance annuelle est servie (`200`) ;
 - `vat_returns_e2e.rs:552` : **ce n'est pas un `200` partout** — l'année y porte `ecritures_t1` (ventes et achats codés
-  au jeu effectif, lignes de TVA comprises), que la TDFN ne sait pas compter : le formulaire est servi (`200`) avec
-  `VAT_FORM_LINE_NOT_SERVED_BY_METHOD` bloquant, et la création d'un brouillon (`POST /vat-returns`) est refusée **`409
-  VAT_XML_FORM_NOT_FILEABLE`** (`produire_xml` refuse d'abord un formulaire bloqué, `vat_xml.rs:1019-1023`, comme le test
-  voisin `:529` l'attend de `…/xml`), sans décompte ni trace ; le test garde sa forme — « le même refus que le
+  au jeu effectif, lignes de TVA comprises), que la TDFN ne sait pas compter. **Le test se monte après la fin du
+  semestre** (`monter_a(&pool, "2025-07-15T10:00:00Z")` au lieu de `monter`, dont l'instant `INSTANT` du
+  `2025-04-15` tombe dans le semestre 1 : la création y serait refusée `409 VAT_RETURN_PERIOD_NOT_ENDED`, contrôle
+  qui précède le XML d'essai, `depots_tva.rs:1227-1232` puis `:1111`). Ainsi monté, le formulaire est servi (`200`)
+  avec `VAT_FORM_LINE_NOT_SERVED_BY_METHOD` bloquant, et la création d'un brouillon (`POST /vat-returns`) est refusée
+  **`409 VAT_XML_FORM_NOT_FILEABLE`** (`produire_xml` refuse d'abord un formulaire bloqué, `vat_xml.rs:1019-1023`,
+  comme `un_formulaire_non_deposable_refuse_la_creation`, `vat_returns_e2e.rs:454`, l'attend en effective), sans
+  décompte ni trace ; le test garde sa forme — « le même refus que le
   formulaire » — et compare les avertissements bloquants de la réponse du `POST` à ceux de `GET …/form`.
 
 Restent : les cas `flat_rate` (`vat_concordance_e2e.rs:772` : le taux forfaitaire reste non servi à la sortie de
@@ -672,10 +678,12 @@ pas un argument sur les modules. Contreparties, écrites ici :
    - **Temps 1 — le calcul pur** (`kesh-vat`, `kesh-core`) : AC-1 à AC-16, AC-18, AC-19 ; tâches T0 à T6. Les champs
      neufs d'`EntreeFormulaire`, `CodeDuFormulaire`, `Contribution` et `FormulaireTva` sont posés dès ce temps dans
      toutes leurs constructions hors de `kesh-core` (mécanique : la recopie réelle d'`activity_id` à
-     `code_du_formulaire` — une ligne —, vides ailleurs), pour que le workspace compile ; cela comprend les
+     `code_du_formulaire` — une ligne —, vides ailleurs), pour que le workspace compile ; cela comprend celles
+     d'`EntreeFormulaire` et de `CodeDuFormulaire` inventoriées à l'AC-8, et les
      constructions hors de `kesh-core` qui se lisent à `grep -rnE '(FormulaireTva|Contribution|AvertissementFormulaire|InstantaneDecompte|AvertissementInstantane) *\{' crates`, signatures et `kesh-core/src` écartés (à e839c4990 :
-     `kesh-report/src/vat_form_fixture.rs:39, :159`, `kesh-report/src/csv.rs:3314`, `kesh-report/src/pdf/vat_form/tests.rs`,
-     `kesh-api/src/services/vat_xml_tests.rs:52, :431`, `kesh-api/src/services/depots_tva_tests.rs:23`,
+     `kesh-report/src/vat_form_fixture.rs:39, :159` — que `kesh-report/src/csv.rs` et
+     `kesh-report/src/pdf/vat_form/tests.rs` emploient sans construction littérale (`csv.rs:3314` et `tests.rs:467` sont des
+     signatures `-> FormulaireTva {`) —, `kesh-api/src/services/vat_xml_tests.rs:52, :431`, `kesh-api/src/services/depots_tva_tests.rs:23`,
      `kesh-api/src/routes/vat_periods.rs:553`) ; aucune lecture neuve hors de `kesh-core`. **Et, parce que l'AC-2 lève le motif dès ce temps**, les conversions de l'AC-26 et
      l'étape (7) de `vat-form.spec.ts` (C-5a-18) : sans elles, les tests qui attendent `method_not_served` pour une
      année TDFN rougiraient au commit du temps 1 (une conversion n'exerce que le service, que le temps 1 rend déjà :
@@ -819,7 +827,10 @@ C-5a-27 sont **communs** aux deux fiches (recopiés dans chacune, dit ici et là
   livre par la concordance annuelle, qui ne filtre aucun avertissement bloquant ; un taux obligatoire y aurait rendu
   un `500` sur une lecture. Le dépôt, lui, ne passe jamais l'instantané sans taux (XML d'essai refusé). Alternative :
   refuser la concordance annuelle d'une année dont une activité n'a pas de taux (refus que ni la conception ni
-  l'Epic 84 ne posent). Réversible avant développement.
+  l'Epic 84 ne posent). Réversible avant développement. *(Précisé à la validation P3 de 86-5a1, comme 86-5a2 l'a
+  fait à sa P2 : dans le delta et la réponse de la concordance annuelle (86-5a2 AC-1, AC-3), les champs facultatifs
+  sont `rate` et les trois impôts — `previousTax`, `currentTax`, `deltaTax` ; `filedTax`, `ledgerTax`, `deltaTax` —,
+  ni `ownRate` ni `tax` ; `rate`, `ownRate` et `tax` valent pour l'instantané, AC-18.)*
 
 - **Q-5a-1** — **Le 415 en TDFN** : la ligne de correction (rôle `base`, seul possible) porte-t-elle le montant de la
   correction ou une base à multiplier par le taux légal ? *Réponse retenue en attendant* : le montant de la correction
@@ -953,3 +964,24 @@ C-5a-27 sont **communs** aux deux fiches (recopiés dans chacune, dit ici et là
   hors tests`, `n'affirm`, `affirment`, `method_not_served`, `T8`). Statut `drafted` (des MEDIUM ont été rendus) ;
   prochaine étape : une passe de plus (le patch ne touche que la fiche, mais une passe qui rend un MEDIUM appelle une
   passe de plus).
+- 2026-12-10 — **Validation P3 (ciblée sur la P2)** : passe ciblée, une lentille (la remédiation de la P2) ; **0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 5 LOW**, tous remédiés. Justes au code : le refus du XML d'essai à `depots_tva.rs:1111`, le refus
+  d'un formulaire bloqué avant la conversion (`vat_xml.rs:1019-1023`), l'état intermédiaire du XML entre les deux temps,
+  les constructions de `kesh-report` et de `kesh-api` à poser au temps 1 (`vat_form_fixture.rs:39, :159`,
+  `vat_xml_tests.rs:52, :431`, `depots_tva_tests.rs:23`, `routes/vat_periods.rs:553`). MEDIUM : (1) AC-26 attendait de
+  `vat_returns_e2e.rs:552` un `409 VAT_XML_FORM_NOT_FILEABLE` à la création du brouillon ; le test se monte à
+  `INSTANT` (`2025-04-15`) et la conversion passe l'année en semestrielle : le semestre 1 n'est pas fini, et
+  `creer_brouillon_in_tx` refuse d'abord `409 VAT_RETURN_PERIOD_NOT_ENDED` (`depots_tva.rs:1227-1232`, avant le XML
+  d'essai de `:1111`) → le test converti se monte par `monter_a(&pool, "2025-07-15T10:00:00Z")` ; **recyclé** (né de la
+  remédiation du MEDIUM 1 de la P2). LOW : (1) AC-26 citait le « test voisin `:529` » (test du `422
+  VAT_XML_REJECTED`) → `un_formulaire_non_deposable_refuse_la_creation`, `:454` ; (2) `vat_concordance_e2e.rs:771` :
+  la boucle compare le corps de la concordance à celui du formulaire (`:778`) — le cas servi en sort et s'affirme à
+  part ; (3) `vat_form_e2e.rs` : la table des refus est `:381` (non `:426`, la liste) ; (4) dérogation : `csv.rs:3314`
+  et `pdf/vat_form/tests.rs` listés comme constructions alors que ce sont des signatures (`tests.rs:467`) sans
+  construction littérale de `FormulaireTva` ; renvoi ajouté à l'inventaire d'AC-8 pour `EntreeFormulaire` et
+  `CodeDuFormulaire` ; (5) reprise croisée (86-5a2 P2) : C-5a-27 précise que le delta et la concordance annuelle n'ont
+  ni `ownRate` ni `tax`. Valeurs grepées dans la fiche après chaque patch (`:529`, `3314`, `INSTANT`,
+  `VAT_RETURN_PERIOD_NOT_ENDED`, `:426`, `ownRate`) ; restent les entrées passées du Change Log et `:529` du manuel (autre fichier). Signal de
+  découpage : un MEDIUM recyclé de plus (famille : conversions du temps 1) ; C-0-18 : déclaré, aucune sortie. Statut
+  `drafted` (un MEDIUM a été rendu) ; prochaine étape : une passe de plus (ciblée possible, le patch ne touche que la
+  fiche).
