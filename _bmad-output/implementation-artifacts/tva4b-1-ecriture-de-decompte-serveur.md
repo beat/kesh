@@ -31,7 +31,7 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
   `ON DELETE RESTRICT` (`20261211000001_vat_returns.sql:75`, contrainte `:94-95`) ; dépôt, rectificatif et
   concordance annuelle (84-1, 84-3a, 84-4a, 84-5) ; gels du décompte déposé (84-2) dans le moteur unique
   `edit_permission` (Epic 88).
-- **Type de release** `b` : **une migration** (DDL seul, non breaking) ; routes neuves ; refus neufs limités aux objets
+- **Type de release** `b` : **une migration** (DDL seul, non breaking : une colonne et une table neuve) ; routes neuves ; refus neufs limités aux objets
   neufs (l'écriture de décompte appartient au décompte : `PUT`, `DELETE`, contre-passation directe et recodage de
   TVA refusés, comme pour une écriture de facture).
 - **Hors de cette story** : la concordance qui reconnaît l'écriture de décompte et les justificatifs (tva4b-2) ; la
@@ -42,16 +42,27 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
 
 ### A. La migration (une seule pour l'epic)
 
-1. **AC-1 — `20261214000001_vat_return_payment.sql`.** Fichier `crates/kesh-db/migrations/20261214000001_vat_return_payment.sql` :
-   un seul `ALTER TABLE vat_returns` qui ajoute `payment_entry_id BIGINT NULL COMMENT 'Écriture de paiement rapprochée
+1. **AC-1 — `20261215000001_vat_return_payment.sql`** (numéro du registre C-0-12 : l'Epic 85 a pris
+   `20261214000001`). Fichier `crates/kesh-db/migrations/20261215000001_vat_return_payment.sql`, deux instructions.
+   **(i)** Un `ALTER TABLE vat_returns` qui ajoute `payment_entry_id BIGINT NULL COMMENT 'Écriture de paiement rapprochée
    (tva4b-4)'`, la clé étrangère `fk_vat_returns_payment_entry` vers `journal_entries(id)` `ON DELETE RESTRICT` et
    l'index `idx_vat_returns_payment_entry (payment_entry_id)` (une clé étrangère crée déjà un index sous InnoDB :
-   le nommer explicitement pour qu'il soit stable au squash). **DDL seul**, aucune ligne écrite. En-tête du fichier sur
-   le modèle de `20261211000001_vat_returns.sql:1-36` : (a) non breaking au sens de P1 (`ADD COLUMN` nullable, aucune
-   opération de la liste P3), `kesh_version_min_required` inchangé, aucun bump Cargo ; (b) P7 : DDL seul, rien à
+   le nommer explicitement pour qu'il soit stable au squash). **(ii)** `CREATE TABLE vat_return_settlement_cancellations`
+   (registre C-0-11 ; historique des comptabilisations annulées, **jamais supprimé**) : `id BIGINT AUTO_INCREMENT`,
+   `company_id BIGINT NOT NULL`, `vat_return_id BIGINT NOT NULL`, `journal_entry_id BIGINT NOT NULL` (l'écriture de
+   décompte annulée), `reversal_entry_id BIGINT NOT NULL` (sa contre-passation), `cancelled_at DATETIME(3) NOT NULL`
+   (horloge de l'application, jamais celle du serveur SQL, C-0-18 de l'Epic 84), `cancelled_by BIGINT NOT NULL` ;
+   clés étrangères `ON DELETE RESTRICT` vers `companies`, `vat_returns`, `journal_entries` (deux) et `users` ;
+   `UNIQUE (journal_entry_id)` et `UNIQUE (reversal_entry_id)` (une écriture ne s'annule qu'une fois, sa
+   contre-passation est unique, `uq_journal_entries_reverses`) ; index `(company_id, vat_return_id)` ; utf8mb4.
+   **DDL seul**, aucune ligne écrite (une base antérieure n'a aucune comptabilisation, donc rien à reprendre). En-tête du fichier sur
+   le modèle de `20261211000001_vat_returns.sql:1-36` : (a) non breaking au sens de P1 (`ADD COLUMN` nullable et
+   `CREATE TABLE` neuve, aucune opération de la liste P3), `kesh_version_min_required` inchangé, aucun bump Cargo ; (b) P7 : DDL seul, rien à
    trier ; (c) le SQL qui la défait (`ALTER TABLE vat_returns DROP FOREIGN KEY fk_vat_returns_payment_entry, DROP
-   INDEX idx_vat_returns_payment_entry, DROP COLUMN payment_entry_id;` puis `DELETE FROM _sqlx_migrations WHERE
-   version = 20261214000001;`) ; (d) fenêtre d'import : la colonne est une absence admise (AC-3). Joué sur une base
+   INDEX idx_vat_returns_payment_entry, DROP COLUMN payment_entry_id;`, `DROP TABLE
+   vat_return_settlement_cancellations;` (perd l'historique des annulations), puis `DELETE FROM _sqlx_migrations WHERE
+   version = 20261215000001;`) ; (d) fenêtre d'import : la colonne et la table sont des absences admises (AC-3) ;
+   (e) DDL non transactionnel : un échec de la seconde instruction laisse la colonne posée. Joué sur une base
    jetable MariaDB 10.11 **avant tout code** (T0, comme 84-1 AC-1 bis), relevé au Change Log.
 2. **AC-2 — Les registres de la migration, recomptés.** (a) ligne ajoutée **dans** le tableau de
    `docs/migrations-idempotence-audit.md` (après la ligne `20261211000001`, `:129`), verdict `tracked-by-sqlx` ; les
@@ -59,16 +70,22 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
    tva4b-1 ») et la partition (`tracked-by-sqlx` 93 → 94 ; `yes` 14 ; `no` 0) **recomptés depuis le tableau**
    (`ls crates/kesh-db/migrations/*.sql | wc -l` et `grep -c '^| \`20' docs/migrations-idempotence-audit.md` doivent
    rendre 108) ; (b) squash `crates/kesh-db/test-schema/0001_schema_squash.sql` régénéré (table `vat_returns`, `:1642`
-   et suivantes) — `test_schema_guard.rs` le prouve égal au schéma réel ; (c) `crates/kesh-db/migrations.sha384` :
-   ligne `20261214000001 <sha384>` ajoutée (garde `test_schema_guard.rs:616`) ; (d) **P6** : `grep -rn
+   et suivantes, et la table neuve) — `test_schema_guard.rs` le prouve égal au schéma réel ; (c) `crates/kesh-db/migrations.sha384` :
+   ligne `20261215000001 <sha384>` ajoutée (garde `test_schema_guard.rs:616`) ; (d) **P6** : `grep -rn
    "migrations.len()\|apply_migrations_up_to" crates/` exécuté, chaque site inspecté et cité au Change Log (résolution
    par version, ou garde fail-loud) ; (e) **P7** : le détecteur de `post_restore.rs` ne la relève pas (DDL seul) —
    `every_data_backfill_migration_is_triaged` vert sans entrée.
 3. **AC-3 — La sauvegarde.** `kesh-db/src/backup.rs` : entrée `AbsenceAdmise { absence:
-   Absence::Colonne("vat_returns", "payment_entry_id"), migration: 20261214000001 }` ajoutée à la liste close
-   `ABSENCES_ADMISES_EPIC_37` (`:179`, après les entrées de 84-1, `:289-300`) ; la garde
+   Absence::Colonne("vat_returns", "payment_entry_id"), migration: 20261215000001 }` ajoutée à la liste close
+   `ABSENCES_ADMISES_EPIC_37` (`:179`, après les entrées de 84-1, `:289-300`), et
+   `Absence::Table("vat_return_settlement_cancellations")` (même migration) ; la table entre à `TABLES_TO_TRUNCATE`
+   (`:46`, avant `vat_returns`, `:69` : enfant de `vat_returns`, `journal_entries`, `companies`, `users`) et à l'export
+   du `.keshbackup` comme les tables de 84-1 ; la garde
    `absences_admises_epic_37_sont_gardees` (`:1247`) la contrôle. Test : un `.keshbackup` écrit **avant** la migration
-   (table `vat_returns` sans la colonne) se réimporte, `payment_entry_id` à `NULL`. Le test d'export
+   (table `vat_returns` sans la colonne, sans la table d'historique) se réimporte, `payment_entry_id` à `NULL`, historique
+   vide ; un aller-retour après une annulation garde ses lignes (test 26). Si la garde de partition de la remise à zéro
+   (`reset_partition_is_guarded_by_the_schema`, `:1426`) ou l'inventaire des tables de l'export (`exports_global_e2e.rs`)
+   exigent une ligne pour la table neuve, elle y est ajoutée. Le test d'export
    `crates/kesh-api/tests/exports_global_e2e.rs:1230-1254` (liste des colonnes de `vat_returns`) reçoit
    `payment_entry_id` à sa place (après `settlement_entry_id` si la migration la place là par `AFTER`, sinon en fin :
    le développement choisit et le dit ; la liste suit l'ordre réel du schéma).
@@ -78,7 +95,12 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
    `services/depots_tva.rs:727-770`) sert `paymentEntryId` à côté de `settlementEntryId` (`:753`), `null` jusqu'à
    tva4b-4. Garde d'inventaire `crates/kesh-db/tests/journal_entries_modification.rs` (`REFERENCES_TRIEES`, `:47-91`) :
    ligne `("vat_returns", "payment_entry_id", "MatchedBankTransaction — l'écriture de paiement reste possédée par sa
-   transaction bancaire ; la colonne la désigne (tva4b-4)")`.
+   transaction bancaire ; la colonne la désigne (tva4b-4)")`, et deux lignes pour l'historique :
+   `("vat_return_settlement_cancellations", "journal_entry_id", "AlreadyReversed — trace d'une écriture de décompte
+   annulée, non propriétaire (elle est contre-passée)")`, `("vat_return_settlement_cancellations", "reversal_entry_id",
+   "IsAReversal — trace de la contre-passation, non propriétaire")`. Aucune des deux n'entre à `document_owners` : la
+   propriété vivante reste `settlement_entry_id` ; les deux écritures sont déjà gelées par les motifs de
+   contre-passation existants.
 
 ### B. Le calcul pur (kesh-core)
 
@@ -224,8 +246,11 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
     compte archivé : `400` qui nomme). Effets, une transaction : `journal_entries::reverse_owned_in_tx`
     (`journal_entries.rs:4056`) avec l'autorité neuve `ReversalAuthority::VatReturn { vat_return_id }` et
     `CancellationDating::OriginDate` (la contre-passation datée de l'écriture, dans son exercice : une annulation ne
-    fausse jamais deux exercices, `journal_entries.rs:4085-4090`) ; `settlement_entry_id` remis à `NULL`,
-    `version` + 1 ; audit `vat_return.settlement_cancelled`. Succès `200 { vatReturn: <détail>, reversalEntry: { id,
+    fausse jamais deux exercices, `journal_entries.rs:4085-4090`) ; une ligne insérée dans
+    `vat_return_settlement_cancellations` (`company_id`, `vat_return_id`, `journal_entry_id` = l'écriture annulée,
+    `reversal_entry_id` = la contre-passation rendue par le socle, `cancelled_at` = instant de l'horloge lu après les
+    verrous, `cancelled_by` = l'utilisateur) ; `settlement_entry_id` remis à `NULL`, `version` + 1 ; audit
+    `vat_return.settlement_cancelled`. Succès `200 { vatReturn: <détail>, reversalEntry: { id,
     number, date } }`. Le décompte redevient comptabilisable (le `GET` repropose).
 14. **AC-14 — L'ordre des verrous** (C-0-8, C-0-13 de l'Epic 84 ; `repositories/vat_returns.rs:17-43`). Fonction
     neuve `vat_returns::lock_for_settlement_in_tx(tx, company_id, id, date) -> (VatReturnRecord,
@@ -241,14 +266,18 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
     `PERIOD_LOCKED`). Pour le `DELETE`, rang 3 = l'exercice de l'écriture de décompte (date d'origine). Les deux
     routes s'enveloppent dans `retry_app_on_deadlock` (`kesh-api/src/retry.rs:40`), opérations
     `vat_returns::settle` et `vat_returns::cancel_settlement`.
-15. **AC-15 — Les écritures de `vat_returns`, inventoriées.** Deux fonctions neuves, seules à écrire les colonnes :
+15. **AC-15 — Les écritures de `vat_returns`, inventoriées.** Trois fonctions neuves, seules à écrire les colonnes
+    et la table d'historique :
     `mark_settled_in_tx(tx, company_id, id, entry_id)` (`UPDATE … SET settlement_entry_id = ?, version = version + 1
     WHERE id = ? AND company_id = ? AND settlement_entry_id IS NULL AND status = 'filed'`, une ligne attendue, sinon
     refus typé) et `clear_settlement_in_tx(tx, company_id, id, entry_id)` (`… SET settlement_entry_id = NULL, version
-    = version + 1 WHERE … AND settlement_entry_id = ? AND payment_entry_id IS NULL`). L'inventaire clos du
+    = version + 1 WHERE … AND settlement_entry_id = ? AND payment_entry_id IS NULL`) ; `insert_settlement_cancellation_in_tx`
+    (seule écriture de `vat_return_settlement_cancellations` ; **aucune** fonction ne la met à jour ni ne la
+    supprime ; lecture `list_settlement_cancellations(conn, company_id, …)` pour tva4b-2). L'inventaire clos du
     doc-comment (`repositories/vat_returns.rs:45-69`) remplace la puce « colonnes `rf_reference`, `amount_due` et
     `settlement_entry_id`, écrites hors de l'Epic 84 » par ces deux fonctions pour `settlement_entry_id` (et laisse
-    `rf_reference`, `amount_due` à tva4b-3, `payment_entry_id` à tva4b-4). Le doc-comment de l'entité
+    `rf_reference`, `amount_due` à tva4b-3, `payment_entry_id` à tva4b-4) et y ajoute la table d'historique (insertion
+    seule). Le doc-comment de l'entité
     (`entities/vat_return.rs:36-40`, `:64-71`) suit.
 
 ### D. Audit, RBAC, multi-société, API
@@ -345,13 +374,15 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
   imports). Écrire au Change Log chaque écart trouvé et sa résolution.
 - [ ] **T1 — Tests d'abord (rouges sans le code)** : ceux de la section « Tests prescrits », dans l'ordre kesh-core,
   kesh-db, kesh-api ; constater leur rouge (compilation ou assertion) et le dire au Change Log.
-- [ ] **T2 — Migration et registres** (AC-1 à AC-4) : fichier, audit des migrations recompté, squash, `sha384`, P6, P7,
-  sauvegarde, entité, `COLONNES`, détail, garde d'inventaire, liste de l'export.
+- [ ] **T2 — Migration et registres** (AC-1 à AC-4) : fichier (colonne et table), audit des migrations recompté,
+  squash, `sha384`, P6, P7, sauvegarde (absences, `TABLES_TO_TRUNCATE`, export), entité `VatReturnSettlementCancellation`
+  (`entities/vat_return.rs`, sans `Serialize`), `COLONNES`, détail, garde d'inventaire (trois lignes), liste de l'export.
 - [ ] **T3 — kesh-core** (AC-5 à AC-10) : module `vat_settlement.rs`, refus typés `RefusEcritureDeDecompte`
   (`thiserror`, `as_str` = code stable), constantes de codes, fonctions pures.
 - [ ] **T4 — kesh-db** (AC-14, AC-15, AC-19, AC-20) : `DocumentKind::VatReturn` et ses quatre méthodes,
   `document_owners`, `ReversalBlocker::OwnedByVatReturn`, `ReversalAuthority::VatReturn`, `client_invoice_of` ;
-  `lock_for_settlement_in_tx`, `mark_settled_in_tx`, `clear_settlement_in_tx`, lecture « déjà passé »
+  `lock_for_settlement_in_tx`, `mark_settled_in_tx`, `clear_settlement_in_tx`, `insert_settlement_cancellation_in_tx`,
+  `list_settlement_cancellations`, lecture « déjà passé »
   (`settled_postings_in_tx` : lignes des écritures `settlement_entry_id` des autres versions verrouillées,
   `SUM(debit − credit)` par compte, plus la liste des écritures pour `previousEntries`), lecture du compte de rôle
   `VatSettlement` utilisable et du compte d'arrondi (`Lecture::Conseil` pour le `GET`, `LOCK IN SHARE MODE` sous le
@@ -417,7 +448,9 @@ période, sans écriture de clôture annuelle et sans qu'aucun autre chemin ne p
     `line_attributes_laisse_le_projet_refuse_comme_avant` (garde de propriété existante) ;
     `recodage_lot_refus_par_element` ; `lire_page_n_affiche_pas_l_ecriture_de_decompte`.
 14. `mark_settled_une_fois` (second appel → refus ; statut `superseded` → refus) ; `clear_settlement_refuse_si_paye`
-    (`payment_entry_id` forgé) ; `version_incrementee`.
+    (`payment_entry_id` forgé) ; `version_incrementee` ; `historique_des_annulations` (une ligne par annulation, deux
+    annulations successives du même décompte → deux lignes ; second insert de la même écriture → `UNIQUE` ; suppression
+    d'une écriture désignée → refusée par la clé étrangère ; autre société → invisible à la lecture).
 15. `settled_postings_somme_les_autres_versions` (exclut la version cible et les annulées) ;
     `lock_for_settlement_ordre_des_verrous` (empreinte des verrous par entrelacement, patron de
     `journal_entries_modification.rs` famille 2 : un dépôt concurrent de la même période attend).
@@ -436,7 +469,8 @@ réglage de l'année, écritures codées, dépôt par `POST /vat-returns` puis `
     `GET` rend `basis: "correction"`, le delta seul, `previousEntries = [r1]` ; après `POST`, Σ des deux écritures sur
     le compte de décompte = montant de r2.
 20. `concordance_annuelle` : périodes déposées, correction à sa date, concordance déposée → l'écriture porte son delta.
-21. `annulation` : `DELETE` → contre-passation datée de l'origine, `settlementEntryId` `null`, `GET` repropose ;
+21. `annulation` : `DELETE` → contre-passation datée de l'origine, `settlementEntryId` `null`, ligne d'historique
+    (écriture, contre-passation, instant de l'horloge de test, auteur), `GET` repropose ;
     `DELETE` de r1 quand r2 est comptabilisée → `409 VAT_SETTLEMENT_LATER_VERSION_SETTLED`.
 22. `gels` : les cinq cas d'AC-21.
 23. `rbac_et_societe` : Consultation `403` aux écritures, `200` au `GET` ; clé `read-only` `403` ; autre société
@@ -459,6 +493,7 @@ réglage de l'année, écritures codées, dépôt par `POST /vat-returns` puis `
 - M7 : retirer la règle d'AC-20 → 13.
 - M8 : `CancellationDating::Today` au lieu d'`OriginDate` → 21.
 - M9 : supprimer le contrôle `VAT_SETTLEMENT_LATER_VERSION_SETTLED` → 21.
+- M12 : omettre l'insertion de l'historique à l'annulation → 21, 26.
 - M10 : prendre le verrou des versions avant l'exercice → 15 (entrelacement).
 - M11 : bras `NetTaxRate` servi comme `Effective` → 7, 25.
 
@@ -516,6 +551,7 @@ réglage de l'année, écritures codées, dépôt par `POST /vat-returns` puis `
 | Import d'installation (`.keshbackup`) et remise à zéro de démonstration | remplacer la base | **angle mort assumé** (restauration complète, données et propriété restaurées ensemble) ; test 26 |
 | SQL direct, `reset_demo` (`FOREIGN_KEY_CHECKS=0`) | tout | hors de l'application, angle mort de tout le journal |
 | `vat_returns.settlement_entry_id` écrit ailleurs | lien vers une écriture étrangère | **résolu** : deux seules fonctions (AC-15), inventaire du doc-comment ; tva4b-4 écrit `payment_entry_id`, jamais `settlement_entry_id` |
+| `vat_return_settlement_cancellations` réécrite ou vidée | perdre la trace d'une annulation | **résolu** : insertion seule (AC-15), clés étrangères `RESTRICT` ; restauration : angle mort assumé ci-dessus |
 
 ### Garde-fous de conception
 
@@ -577,13 +613,11 @@ terminé.
   laisse les montants d'une écriture sans ligne codée.
 - **Epic 83** : `effet_sur_les_totaux` reste la seule table chiffre → total ; si 83-6 la déplace, l'appel suit.
 - **tva4b-2** : (a) reconnaît l'écriture de décompte par `settlement_entry_id` (lien vivant), l'exclut du mouvement de
-  sa période dans la concordance et liste celle d'une autre période ; (b) **réponse à sa Q-2-1 (trace des annulées)** :
-  cette fiche **ne crée pas** de trace durable (C-1-12) — l'annulation est toujours datée de l'écriture d'origine
-  (`OriginDate`, AC-13), si bien qu'une écriture annulée et sa contre-passation tombent **le même jour, dans la même
-  période**, et s'annulent ligne à ligne ; tva4b-2 peut les exclure par une règle **générique** (une écriture
-  contre-passée et sa contre-passation de même date, toutes deux sans code, s'annulent sur chaque compte) ; si
-  l'orchestrateur préfère une table d'historique, elle entre dans **cette** migration avant tout développement ;
-  (c) la colonne `payment_entry_id` est aux absences admises (AC-3) — rien d'autre à emporter.
+  sa période dans la concordance et liste celle d'une autre période ; (b) **sa Q-2-1 (trace des annulées), tranchée par
+  le registre C-0-11** : cette story crée et écrit `vat_return_settlement_cancellations` (AC-1, AC-13, AC-15) et la
+  lecture `list_settlement_cancellations` ; l'annulation est datée de l'écriture d'origine (`OriginDate`), si bien
+  que l'écriture annulée et sa contre-passation tombent le même jour, dans la même période ; (c) la colonne
+  `payment_entry_id` et la table d'historique sont aux absences admises et à la sauvegarde (AC-3).
 - **tva4b-3** : écrit `rf_reference` et `amount_due`, jamais `settlement_entry_id` ; définit avec cette fiche le code
   `409 VAT_RETURN_NOT_FILED` (une seule variante d'`AppError`, une seule clé i18n : la première story développée la
   pose, l'autre la réemploie) ; incrémente `version` comme ici.
@@ -636,9 +670,9 @@ terminé.
   la version précédente). L'écran l'envoie ; un client d'API qui l'omet accepte le recalcul sous verrou.
 - **C-1-10** — Réaffectation de projet permise sur l'écriture de décompte (comme sur toute écriture de pièce).
 - **C-1-11** — Annulation sans motif (C-0-5 : geste existant de contre-passation, qui n'en demande pas).
-- **C-1-12** — Aucune trace durable des écritures annulées (table d'historique) : l'annulation datée de l'origine
-  suffit à la concordance par une règle générique (tva4b-2). Alternative tenue prête : table
-  `vat_return_settlement_entries` dans cette même migration, sur décision de l'orchestrateur avant le développement.
+- **C-1-12** — *(Remplacé par C-0-11 du registre, 2026-12-10.)* La table `vat_return_settlement_cancellations` est
+  créée par cette migration ; détails retenus ici : `UNIQUE` sur les deux écritures, insertion seule, lecture pour
+  tva4b-2, instant lu sur l'horloge de l'application.
 - **C-1-13** — Codes neufs ajoutés aux noms partagés, chacun motivé : `VAT_SETTLEMENT_LATER_VERSION_SETTLED`
   (annulation hors de l'ordre), `VAT_SETTLEMENT_NOTHING_TO_POST`, `VAT_SETTLEMENT_PROPOSAL_CHANGED`,
   `VAT_SETTLEMENT_ROUNDING_ACCOUNT_MISSING`, `VAT_SETTLEMENT_ROUNDING_ACCOUNT_INVALID`, `VAT_SETTLEMENT_DATE_UNAVAILABLE`.
@@ -670,7 +704,7 @@ terminé.
 - **Modifié** — L'écriture de décompte appartient à son décompte : sa modification, sa suppression, sa
   contre-passation directe et la pose d'un code TVA sont refusées (`409 OWNED_BY_VAT_RETURN`), comme pour une
   écriture de facture. `GET /vat-returns/{id}` sert `paymentEntryId`.
-- ⚠️ **Migration** `20261214000001_vat_return_payment` (une colonne, non breaking) : sauvegarde complète avant la mise
+- ⚠️ **Migration** `20261215000001_vat_return_payment` (une colonne et une table d'historique, non breaking) : sauvegarde complète avant la mise
   à jour ; la version précédente ne démarre pas sur une base migrée.
 
 ## Dev Agent Record
@@ -686,3 +720,6 @@ terminé.
 ## Change Log
 
 - 2026-12-10 — Fiche créée (mode non interactif), statut `drafted`.
+- 2026-12-10 — Contrat de l'epic mis à jour (registre C-0-11, C-0-12 ; `16afff026`) : migration renommée
+  `20261215000001_vat_return_payment.sql` ; table `vat_return_settlement_cancellations` ajoutée (AC-1, AC-3, AC-4,
+  AC-13, AC-15, tests 14, 21, mutation M12, inventaire, dépendance tva4b-2, C-1-12).
