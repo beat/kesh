@@ -725,3 +725,36 @@ inventaire T1 : `kesh-gate-logs/epic-tva/epic-84/84-7/inventaire-t1.md` (et ses 
     des deux autres specs du même passage (même variable `KESH_E2E_CAPTURES_DIR`). Le prompt de développement fixe ce
     dossier ; la fiche disait `e847/`.
   Statut : `review`.
+- 2026-12-10 — **Revue de code P1** (passe complète, modèle A) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 8 LOW**, remédiés en
+  un lot (aucune ligne de code de production ne change ; seule la mutation M6 a touché temporairement
+  `routes/vat_returns.rs`, rétablie, `git diff` vide sur ce fichier) :
+  - **L1** — le volet « seconde société » de `concordance_signale_le_brouillon_rectificatif_orphelin` est vert par
+    construction (le brouillon de la seconde société remplace sa propre version, jamais dans les versions regelées) :
+    **seul le refus discrimine** un filtre `company_id` absent (`brouillon_orphelin_refuse` : la concordance de la
+    seconde société, posée d'abord, viendrait en premier dans `list_by_year_on`, `ORDER BY period, revision, id`). Écrit
+    au doc-comment du test ; la ligne « volet seconde société … rougit sans un filtre `company_id` absent » du tableau
+    des tests prescrits ne vaut que pour le refus.
+  - **L2** — `transaction_lourde` reste copiée hors de l'epic : cinq fonctions (`vat_recoding_e2e.rs:1690`,
+    `wise_reconciliation_e2e.rs:2410`, `paypal_reconciliation_e2e.rs:2118`, `stripe_reconciliation_e2e.rs:1907`,
+    `vat_pairing_e2e.rs:1633`) et trois lests en ligne (`wise_import_e2e.rs:1052`, `paypal_import_e2e.rs:1347`,
+    `session_settings_e2e.rs:309`). Hors du périmètre (fichiers d'autres epics) : issue proposée (dette, P4).
+  - **L3** — mutation **M6** jouée (`filed_at` lu avant `begin` dans `deposer`) : `le_depot_lit_l_instant_apres_ses_verrous`
+    **rouge** (`10:00:00.000` au lieu de `11:00:00.000`), `la_reouverture…` verte (`mutation-m6.log`) ; rétablie.
+  - **L4** — notes de version de l'epic : les deux « Corrigé » (défauts jamais publiés : le dépôt et la concordance
+    naissent dans cette release) fondus dans *Ajouté* ; rubrique **Sécurité** ajoutée (réouverture réservée à
+    l'Administrateur et fermée aux clés, rangs des écritures, conservation des dépôts et des pièces, type jugé aux
+    octets, audit). La section « Notes de version » de cette fiche garde sa rédaction d'origine (hors des zones que le
+    développement modifie) ; le fichier d'epic fait foi.
+  - **L5** — `securite.tex` : « Trois actions d'audit les inscrivent » → « Ces trois gestes s'inscrivent au journal
+    d'audit » ; « Le \textbf{rouvrir} est réservé » → « Sa \textbf{réouverture} est réservée ».
+  - **L6** — `rapports-comptables.tex`, *Supprimer un brouillon* : « (ou à *Rouverte*, pour le brouillon d'un
+    rectificatif) » → « (… dont la période est encore rouverte ; un brouillon rectificatif devenu sans objet laisse la
+    période *Déposée*) ».
+  - **L7** — `rapports-comptables.tex`, brouillon sans objet : « rouvrez la période : le brouillon redevient
+    déposable, ou préparez-en un nouveau » → « rouvrez la période et préparez de préférence un nouveau rectificatif ; le
+    brouillon gardé redevient déposable, mais reprend la période entière, ce que la concordance a déjà déclaré compris »
+    (renvoi à *Après la concordance annuelle*) ; propagé à `api-external.md` (même conseil).
+  - **L8** — doc-comment de `vatAnnualNoticeLabel` (nomme le second code routé) ; justification de l'exemption G8-bis
+    (« aucun exercice, aucune borne »).
+  Gates : voir le rapport `done/84-7-remed-p1.md` (fmt, clippy, nextest ciblée des binaires touchés, Vitest ciblé,
+  `front.sh 7 p1`).

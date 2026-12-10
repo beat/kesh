@@ -2066,6 +2066,10 @@ async fn deposer_la_concordance_accusee(c: &Ctx, a: (i64, i64)) -> Value {
 /// brouillon rectificatif devenu sans objet — notice `CORRECTION_DRAFT_ORPHANED`
 /// juste après `PERIOD_REOPENED`, et l'audit `orphaned_correction_drafts` ;
 /// rien de la seconde société. Sans le calcul (mutation M3), la notice manque.
+/// ⚠️ Le volet de la seconde société ne discrimine pas ici un filtre `company_id`
+/// absent : son brouillon remplace sa propre version, jamais regelée par cette
+/// concordance (revue P1 de 84-7, L1) ; c'est le refus
+/// (`brouillon_orphelin_refuse`, `annualReturnId`) qui le discrimine.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn concordance_signale_le_brouillon_rectificatif_orphelin(pool: MySqlPool) {
     let (c, k) = monter(&pool).await;

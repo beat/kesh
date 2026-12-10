@@ -192,16 +192,22 @@ le `CHANGELOG.md` s'écrit à la release, depuis ce texte.*
   `basisChanged` et `blocking` de `VAT_RETURN_STALE` ; `details.annualReturnId` de `VAT_RETURN_NOT_CORRECTABLE` quand la
   concordance a regelé la version remplacée.
 
+- Au dépôt de la concordance annuelle, Kesh signale les brouillons rectificatifs devenus sans objet (période regelée
+  par la concordance) et dit de les supprimer ; leur dépôt est refusé avec un message qui nomme la concordance.
+- Le dépôt d'un décompte et une écriture saisie au même instant aboutissent tous deux : celle des deux opérations qui
+  perd l'interblocage est rejouée, jamais une erreur serveur.
+
 ### Modifié
 
 - Le formulaire d'une écriture comptée dans un décompte déposé grise ses montants et ses codes TVA, et dit pourquoi.
 
-### Corrigé
+### Sécurité
 
-- Le dépôt d'un décompte TVA et une écriture saisie au même instant ne rendent plus d'erreur serveur : celle des deux
-  opérations qui perd l'interblocage est rejouée (preuve par test, des deux côtés).
-- Au dépôt de la concordance annuelle, Kesh signale les brouillons rectificatifs devenus sans objet (période regelée
-  par la concordance) et dit de les supprimer ; leur dépôt est refusé avec un message qui nomme la concordance.
+- Rouvrir un décompte déposé est réservé à l'Administrateur, avec un motif inscrit au journal d'audit, et fermé aux
+  clés d'API (`403 API_KEY_ADMIN_FORBIDDEN`) ; déposer, préparer un rectificatif ou une concordance et joindre une
+  pièce : Comptable et Administrateur, clés `read-write` du même rang ; lectures : tous les rôles.
+- Un décompte déposé et ses pièces ne se suppriment jamais (art. 70 LTVA) ; le type d'une pièce se juge à ses octets,
+  jamais à son nom ; chaque geste qui écrit s'inscrit au journal d'audit, au nom de la clé d'API le cas échéant.
 
 ### Limites
 

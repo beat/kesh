@@ -1468,7 +1468,8 @@ mod tests {
             "error-vat-return-immutable",
             "error-vat-return-not-correctable",
             // Story 84-7 : rouvrir la PÉRIODE DE TVA d'un brouillon rectificatif
-            // rendu sans objet par la concordance (refus et notices).
+            // rendu sans objet par la concordance (refus et notices) — aucun
+            // exercice, aucune borne.
             "error-vat-return-not-correctable-annual",
             "vat-return-notice-correction-draft-orphaned",
             "vat-returns-notice-correction-draft-orphaned",

@@ -2877,8 +2877,9 @@ concordance annuelle déposée qui l'a regelée (brouillon rectificatif devenu s
 « La concordance annuelle »), le refus vient avant le recalcul — jamais `VAT_RETURN_STALE`
 pour ce brouillon —, garde `reason: "not_reopened"` et porte en plus
 `details.annualReturnId` (l'identifiant de la concordance) et un message qui la nomme
-*(depuis la release de l'Epic 84)* : supprimez le brouillon, ou rouvrez la période, qui le
-rend de nouveau déposable. La réponse porte les `notices` d'état ; la trace `vat_return.filed` ajoute `supersedes_id`,
+*(depuis la release de l'Epic 84)* : supprimez le brouillon ; rouvrir la période le rend de
+nouveau déposable, mais il reprend la période entière, ce que la concordance a déjà déclaré
+compris (notice `ANNUAL_RECONCILIATION_FILED`) — un rectificatif neuf est préférable. La réponse porte les `notices` d'état ; la trace `vat_return.filed` ajoute `supersedes_id`,
 `notices` et `delta_totals` (`tax_due, input_tax, payable, payable_rounded,
 acquisition_base, acquisition_tax`, chacun `{ previous, current, delta }`).
 
