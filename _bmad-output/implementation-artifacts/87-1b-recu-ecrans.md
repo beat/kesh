@@ -13,19 +13,19 @@ par l'orchestrateur.*
 En tant qu'**assujetti qui règle sa TVA selon les contre-prestations reçues**,
 je veux **voir, aux réglages de TVA, sur quels comptes différés Kesh écrira (et être averti avant la première validation
 s'il en manque ou s'il y en a plusieurs), et lire sur chaque facture, avoir ou facture fournisseur d'une année en reçu que
-la TVA est due au paiement, avec le refus de validation qui dit quoi faire**,
+la TVA est due (ou l'impôt préalable déduit) au paiement, avec le refus de validation qui dit quoi faire**,
 afin de **ne découvrir ni un compte absent ni une écriture « différée » inattendue au moment de valider, et de comprendre
 d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
 
 - Epic **87**, partie écran de la story **7.1** de la conception (§ 1.5, § 12 TVA-7). Serveur : fiche sœur
   `87-1a-recu-validation-differee-serveur.md` (nom attendu ; à relire à l'étape 0).
 - **Issues** : commits `refs` seulement ; aucune issue fermée par cette story.
-- **Aucune migration, aucune route neuve, aucune action d'audit, aucun Rust** (lecture seule) : 87-1a expose déjà
-  `deferredAccounts` sur `GET /api/v1/vat-settings` (87-1a, AC-11) ; cette story le lit.
-- Modules touchés : `frontend/src/lib/features/vat-settings/` (écran des réglages, composants neufs), les pages de facture,
-  d'avoir et de facture fournisseur et leurs formulaires (un import et une balise chacun), catalogues i18n, manuel FR,
-  E2E. **Quatre zones** (réglages, factures client et avoirs, factures fournisseur, manuel) : sous la borne de cinq
-  modules ; aucune dérogation.
+- **Aucune migration, aucune route neuve, aucune action d'audit, aucun Rust** (lecture seule) : 87-1a exposera
+  `deferredAccounts` sur `GET /api/v1/vat-settings` (87-1a, AC-11, développée avant cette story) ; cette story le lit.
+- Modules touchés : `frontend/src/lib/features/vat-settings/` (écran des réglages : formulaire d'année passé en panneau
+  de la page, AC-3 bis ; composants neufs), les pages de facture, d'avoir et de facture fournisseur et leurs
+  formulaires (un import et une balise chacun), catalogues i18n, manuel FR, E2E. **Quatre zones** (réglages, factures
+  client et avoirs, factures fournisseur, manuel) : sous la borne de cinq modules ; aucune dérogation.
 
 ## Contexte
 
@@ -42,17 +42,25 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
   seulement). L'avertissement `TRANSITION_ENTRIES_NOT_PROPOSED` (`vat_settings.rs:692`) relève de 87-3a et 87-3b.
 - **Les rôles différés existent (Epic 81)** : `VatPayableDeferred`, `VatRecoverableDeferred`, non singletons
   (`crates/kesh-db/src/entities/account.rs:111-118`, `:137`, `:204-205`). Un compte ne porte pas de juridiction (seul le
-  code TVA en porte une, `vat_code.rs:47`) : « de juridiction suisse » de C-0-3 se lit donc comme « rôle sans variante
-  étrangère » (les rôles étrangers sont `ForeignVat*`, rôles distincts). Le choix du compte est **celui du serveur**
-  (87-1a, règle C-0-3) ; l'écran n'en recopie pas la règle (DRY).
+  code TVA en porte une, `vat_code.rs:47`) : « de juridiction suisse » de C-0-3 est traduit par 87-1a (AC-3) en
+  **compte de la société, du rôle, actif, imputable et en CHF** (`currency IS NULL`) ; les rôles étrangers sont
+  `ForeignVat*`, rôles distincts. Le choix du compte est **celui du serveur** (87-1a, règle C-0-3) ; l'écran n'en
+  recopie pas la règle (DRY), mais ses textes nomment les **quatre critères** pour que le remède soit juste (un compte du
+  rôle tenu en EUR n'est pas candidat).
 - **Le symétrique de la lecture d'un statut à la date d'une pièce existe** : `getVatStatus(date)` est employé par le
   formulaire d'écriture (`lib/features/journal-entries/vat-entry.svelte.ts:60`, séquence par date, réponse périmée
   ignorée) et par la fiche d'écriture (`routes/(app)/journal-entries/[id]/+page.svelte:454`). La mention des pièces le
   réemploie (une lecture par date, séquence de requête) au lieu d'ajouter une route.
 - **Ce que l'Epic 85 prévoit pour une année en reçu** : jusqu'à 87-1a, une pièce d'une année en reçu s'écrit sans code et
-  la réponse porte `VAT_DOCUMENT_NOT_CODED` avec `details.reason = "received"` (fiche 85-4a, AC-8 ; 85-7a, AC-10) ;
-  l'écran 85-4b / 85-7b le montre (« le décompte ne la comptera pas avant l'epic concerné »). 87-1a retire ce cas : cette
-  story retire aussi **le texte** de la variante `received` (AC-6).
+  la réponse porte `VAT_DOCUMENT_NOT_CODED` avec `details.reason = "received"` (fiche 85-4a, AC-9 ; 85-7a, AC-10) ;
+  l'écran 85-4b / 85-7b le montre par **une** table `code → clé + gabarit`, `features/invoices/invoice-warnings.ts`
+  (85-4b, AC-8 : « cette année n'est pas encore comptée par ce décompte — la facture s'écrit sans code », une phrase
+  par raison `net_tax_rate`, `flat_rate`, `received`). 87-1a retire ce cas (son AC-8 ; une année en TDFN **et** en reçu
+  garde la raison `net_tax_rate`, précédence de la méthode) : cette story retire aussi **le texte** de la variante
+  `received` (AC-7).
+- **L'Epic 85 lit déjà le statut à la date de la facture** : 85-4b (AC-3) fait lire au formulaire de facture et à la
+  fiche l'inscription par `getVatStatus(date)` « en instanciant ou en extrayant ce que `VatEntry` tient déjà ». La
+  mention de cette story **réemploie cette lecture** là où elle existe (AC-5), au lieu d'en lancer une seconde.
 - **Le PDF émis ne porte pas la mention** (AC-5) : le mode de décompte est un choix de comptabilité interne, que la
   facture n'a pas à dire — l'art. 26 LTVA fixe les mentions de la facture (`droit-tva.md` § 1.2 : seules ces mentions sont
   « dues », avec le taux légal) et l'art. 39 LTVA (`droit-tva.md` § 2) règle le décompte, pas la pièce ; la conception
@@ -60,8 +68,10 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
   un mode qui peut changer d'année en année l'ancrerait à tort. La mention vit donc à l'écran seulement.
 - **Le décompte en reçu est aujourd'hui refusé par le formulaire** : `MotifFormulaireIndisponible::ConsiderationNotServed`
   (`crates/kesh-core/src/accounting/vat_form.rs:337`, `:407`) ; le texte affiché dit « pas encore pris en charge »
-  (`errors.rs:2773`). Ce n'est pas l'affaire de cette story, mais la mention de ses pièces ne doit pas promettre un
-  décompte que l'écran refuse encore : voir D-6 (Dépendances).
+  (`errors.rs:2774`). Sa levée est à **87-3a** (registre C-0-10, même epic, même release). La mention de cette story
+  dit donc un **fait de droit** (quand la TVA naît, quand l'impôt préalable se déduit), jamais ce que le décompte compte
+  ou comptera : elle reste vraie pendant le développement de l'epic et pour une année en TDFN et en reçu, que le
+  décompte ne sert pas avant l'Epic 86 (voir D-6).
 
 ## Critères d'acceptation
 
@@ -70,43 +80,67 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
 1. **AC-1 — Le bloc « Comptes différés ».** Un composant neuf `VatDeferredAccounts.svelte`
    (`data-testid="vat-deferred-accounts"`), dans `lib/features/vat-settings/`, monté dans `VatSettingsScreen.svelte` **par
    un import et une balise**, sous le tableau des années, **seulement si au moins une année réglée est en reçu**
-   (`years.some(y => y.consideration === 'received')`). Il montre, pour chacun des deux rôles, le libellé du rôle (clés
-   `account-role-vat-payable-deferred` et `account-role-vat-recoverable-deferred` s'ils existent au catalogue des comptes —
-   `accountRoleKey`, `accounts.types.ts:55` ; sinon clés `vat-settings-deferred-role-*`, T0 tranche) et l'état du compte
-   retenu (AC-2). Il lit `deferredAccounts` de la réponse de `GET /api/v1/vat-settings` ; **aucune règle de choix n'est
-   recopiée à l'écran** (ni filtre sur `role`, `active`, `postable`) : l'état (`ok`, `missing`, `ambiguous`) est celui du
-   serveur.
+   (`years.some(y => y.consideration === 'received')`). Il montre, pour chacun des deux rôles, le libellé du rôle par
+   `accountRoleKey` (`accounts.types.ts:55` ; clés existantes `account-role-vat-payable-deferred` et
+   `account-role-vat-recoverable-deferred`, `crates/kesh-i18n/locales/fr-CH/messages.ftl:5484-5485` — réemployées, aucune
+   clé de libellé de rôle neuve) et l'état du compte retenu (AC-2). Il lit `deferredAccounts` de la réponse de
+   `GET /api/v1/vat-settings` ; **aucune règle de choix n'est recopiée à l'écran** (ni filtre sur `role`, `active`,
+   `postable`, `currency`) : l'état (`ok`, `missing`, `ambiguous`) est celui du serveur. Champ **absent** de la réponse
+   (serveur sans 87-1a, pendant le développement) → bloc non rendu, sans erreur (test).
 2. **AC-1 bis — La lecture de 87-1a (AC-11 de 87-1a) et la résolution des numéros.** Forme de 87-1a :
    `deferredAccounts: { payable: { status: 'ok'|'missing'|'ambiguous', accountIds: number[] }, recoverable: { … } }`,
    pour la société de l'utilisateur, **quel que soit le réglage des années** (c'est à cet écran de décider quand
    l'afficher). La réponse ne porte que des **identifiants** : les numéros et noms se résolvent par la liste des comptes
-   existante (`fetchAccounts(true)`, `lib/features/accounts/accounts.api.ts:11`, archivés compris), lue **seulement** si
+   existante (`fetchAccounts(true)`, `lib/features/accounts/accounts.api.ts:16`, archivés compris), lue **seulement** si
    un état est `ok` ou `ambiguous` ; un identifiant introuvable ou une lecture en échec → la ligne s'affiche sans numéro
    (« compte n° ? ») sans planter (même parti que 83-3b, AC-5). Le type `DeferredAccountsState` s'ajoute à
    `vat-settings.types.ts`. T0 relit le champ au code de 87-1a ; tout écart de nom ou de forme se dit au Change Log.
 3. **AC-2 — Trois états par rôle, dits en texte (jamais par la couleur seule).**
-   - **un seul compte** (`status === 'ok'`) : « TVA due sur créances ouvertes : *n° nom* » avec un lien vers le compte
-     (`AccountLink`, `lib/features/reports/`, même patron que les liens de compte de 83-3b) ;
-   - **aucun** (`status === 'missing'`) : avertissement (`role="status"`, pas `alert` : rien ne bloque) « Aucun compte actif
-     imputable ne porte le rôle … : la validation d'une pièce de l'année sera refusée (`VAT_DEFERRED_ACCOUNT_MISSING`).
-     Posez ce rôle sur un compte du plan comptable. » avec le lien vers le plan comptable (`/accounts`) ;
-   - **plusieurs** (`status === 'ambiguous'`) : avertissement « Plusieurs comptes portent le rôle … (liste : *n° nom*, …) : Kesh ne
-     sait pas lequel utiliser, la validation sera refusée (`VAT_DEFERRED_ACCOUNT_AMBIGUOUS`). Gardez un seul compte actif
-     imputable avec ce rôle. » avec la liste (`accountIds` résolus, liens) et le lien vers le plan comptable.
-   Les deux rôles se jugent **indépendamment** (une facture client n'exige que le rôle de TVA due, une facture
-   fournisseur que celui de l'impôt préalable) : un seul état d'avertissement n'éteint pas l'autre. Aucun refus
-   d'enregistrer le réglage d'année : **signaler, jamais bloquer** (le refus vient de la validation, certitude).
-4. **AC-3 — Avant l'enregistrement, dans le dialogue d'année.** Quand `yConsideration === 'received'` dans le dialogue
-   (`VatSettingsScreen.svelte:577-584`), le même composant s'affiche **sous le sélecteur de mode** en variante compacte
-   (`compact`), pour que l'Administrateur voie l'état **avant** d'enregistrer la première année en reçu (où le bloc de
-   l'AC-1 n'existe pas encore). Un seul composant, deux emplacements (DRY). La variante compacte n'affiche que les
-   états avertissants (un compte retenu sans histoire n'ajoute pas de bruit au dialogue) et la ligne « un compte par
-   rôle suffit ».
+   - **un seul compte** (`status === 'ok'`) : « TVA due sur créances ouvertes : *n° nom* » ; le numéro est un lien
+     `AccountLink` (`lib/features/reports/AccountLink.svelte` : grand livre du compte, période résolue par `at` = jour
+     de Zurich, même patron que les liens de compte de 83-3b) ;
+   - **aucun** (`status === 'missing'`) : avertissement (`role="status"`, pas `alert` : rien ne bloque) « Aucun compte
+     actif, imputable et en CHF ne porte le rôle … : la validation d'une pièce de l'année qui porte de la TVA sera refusée
+     (`VAT_DEFERRED_ACCOUNT_MISSING`). Posez ce rôle sur un compte actif, imputable et tenu en CHF du plan comptable. »
+     avec le lien vers le plan comptable (`/accounts`) ;
+   - **plusieurs** (`status === 'ambiguous'`) : avertissement « Plusieurs comptes actifs, imputables et en CHF portent le
+     rôle … (liste : *n° nom*, …) : Kesh ne sait pas lequel utiliser, la validation sera refusée
+     (`VAT_DEFERRED_ACCOUNT_AMBIGUOUS`). Gardez ce rôle sur un seul d'entre eux. » avec la liste (`accountIds` résolus,
+     liens) et le lien vers le plan comptable.
+   Les deux rôles se jugent **indépendamment** — une facture client et un avoir demandent le compte de TVA due ; une
+   facture fournisseur demande celui de l'impôt préalable, **et les deux** pour une ligne d'un code d'acquisition
+   (art. 45 LTVA : dette sur `VatPayableDeferred`, déduction sur `VatRecoverableDeferred`, 87-1a AC-6) ; une pièce
+   sans ligne de TVA (exonérée, exclue, hors champ, exportation) n'en demande aucun (87-1a AC-5) — : un état
+   d'avertissement n'éteint pas l'autre, et le texte ne dit pas quelles pièces exigent quel rôle au-delà de « une pièce
+   qui porte de la TVA » (le détail est au manuel, AC-11). Aucun refus d'enregistrer le réglage d'année : **signaler,
+   jamais bloquer** (le refus vient de la validation, certitude).
+4. **AC-3 — Avant l'enregistrement, dans le formulaire d'année.** Quand `yConsideration === 'received'` dans le
+   formulaire d'année (sélecteur de mode, `VatSettingsScreen.svelte:576-585`), le même composant s'affiche **sous le
+   sélecteur de mode** en variante compacte (`compact`), pour que l'Administrateur voie l'état **avant** d'enregistrer la
+   première année en reçu (où le bloc de l'AC-1 n'existe pas encore). Un seul composant, deux emplacements (DRY). La
+   variante compacte n'affiche que les états avertissants (un compte retenu sans histoire n'ajoute pas de bruit au
+   formulaire) et la ligne « un compte par rôle suffit ».
+5. **AC-3 bis — Le formulaire d'année passe dans un panneau de la page** (règle d'interface du mainteneur du
+   2026-12-10, registre C-0-16). Il compte huit champs (année, méthode, périodicité, mode, date d'autorisation,
+   référence, deux cases : `VatSettingsScreen.svelte:536-608`) et s'ouvre aujourd'hui dans le `Dialog` commun de l'écran
+   (`:501-664`) ; cette story le modifie (AC-3), elle le met donc en conformité : création et modification d'une année
+   s'ouvrent dans un **panneau de la page** (`data-testid="vat-settings-year-panel"`), sous le tableau des années, avec
+   ses deux étapes inchangées (saisie, puis avertissements de la simulation et motif — même `appel`, même `dryRun`,
+   même `enregistrer`). **Restent des dialogues** : l'inscription (trois champs, `:513-529`) et les deux confirmations
+   de suppression (simples confirmations). Aucun comportement ne change : mêmes `data-testid` des champs
+   (`vat-settings-year-*`, `vat-settings-warnings`, `vat-settings-reason`, `vat-settings-submit`, `vat-settings-cancel`,
+   `vat-settings-error`), mêmes requêtes ; `VatSettingsScreen.test.ts` et `tests/e2e/vat-settings.spec.ts` (seuls
+   lecteurs de `vat-settings-dialog` pour l'année, relevé du 2026-12-10) suivent le changement de conteneur. Un seul
+   panneau ouvert à la fois ; *Annuler* le ferme sans écrire. 87-3b (D-2) monte sa transition par rapport à ce panneau,
+   non plus au dialogue.
 5. **AC-4 — La date d'autorisation de l'AFC : rien de neuf.** L'avertissement `RECEIVED_NOT_AUTHORIZED` reste celui de la
    simulation (inchangé) ; cette story n'ajoute ni second avertissement ni badge au tableau. **Test de non-régression** :
-   une simulation en reçu sans date rend toujours la ligne `data-code="RECEIVED_NOT_AUTHORIZED"` ; avec une date, aucune
-   (cas déjà couvert à `VatSettingsScreen.test.ts`, T0 le localise et n'en recopie pas). Écrit au Change Log : « vérifié,
-   déjà fait par l'Epic 81 ».
+   une simulation en reçu sans date rend toujours la ligne `data-code="RECEIVED_NOT_AUTHORIZED"` ; avec une date, aucune.
+   ⚠️ **Ce cas n'est couvert par aucun test d'écran** (relevé du 2026-12-10 : `grep -rn "RECEIVED_NOT_AUTHORIZED"
+   frontend/src frontend/tests` ne rend que `vat-settings-labels.ts:40` et la liste de `i18n-keys.test.ts:1832` ; il est
+   couvert côté serveur, `vat_settings_tests.rs:840`, `vat_settings_e2e.rs:903`) : cette story **écrit** le test Vitest
+   dans `VatSettingsScreen.test.ts`, panneau d'année compris (AC-3 bis), simulation simulée rendant l'avertissement,
+   puis sans. Écrit au Change Log : « avertissement de l'Epic 81 inchangé ; test d'écran ajouté ».
 6. **AC-4 bis — Lecture seule et rôles.** Le bloc se montre à tout rôle qui voit l'écran (la page est réservée à
    l'Administrateur ; `GET /vat-settings` l'est à tous). Les liens vers le plan comptable pour un rôle sans droit de
    modification de compte restent des liens (la page des comptes s'ouvre en lecture) : aucun geste d'écriture dans
@@ -115,48 +149,79 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
 ### B. La mention sur les pièces
 
 7. **AC-5 — Le composant de mention.** `VatReceivedNotice.svelte` (`data-testid="vat-received-notice"`), dans
-   `lib/features/vat-settings/` (clés `vat-settings-received-notice-*`, règle de propriété de la lint i18n), props `date:
-   string | null` (date de la pièce, `AAAA-MM-JJ`). Il lit `getVatStatus(date)` **une fois par date** (séquence de
-   requête : une réponse tardive d'une date abandonnée est ignorée ; patron de `VatEntry.loadStatus`,
-   `vat-entry.svelte.ts:55-72`, **réemployé**, non recopié : si sa forme est trop liée au formulaire d'écriture, T0 en tire
-   une petite fonction commune et le dit). Il affiche **seulement si** `status.subject === true` **et**
-   `status.setting?.consideration === 'received'` : « TVA due au paiement (contre-prestations reçues) » et une ligne
-   d'aide « La TVA de cette pièce sera comptée au décompte quand elle sera payée, non à sa date. » Aucun affichage
-   (ni erreur ni vide) pour : date nulle ou invalide, société non assujettie à la date (`subject === false`), année en
-   convenu, **échec de la lecture** (la mention est une aide : rien à signaler, rien qui bloque la pièce — test). Aucune
-   couleur seule : texte et icône à `aria-hidden`.
-8. **AC-6 — Les sites de montage : inventaire fermé.** Chaque site monte `<VatReceivedNotice date={…} />` par **un import
-   et une balise**, près de la date de la pièce :
+   `lib/features/vat-settings/` (clés `vat-settings-received-notice-*`, règle de propriété de la lint i18n), props
+   `piece: 'sale' | 'credit_note' | 'purchase'`, et **soit** `status: VatStatusResponse | null` (statut déjà lu par la
+   page à la date de la pièce), **soit** `date: string | null` (date de la pièce, `AAAA-MM-JJ`).
+   - **Statut fourni** (sites où l'Epic 85 lit déjà `getVatStatus(date)` par `VatEntry`, 85-4b AC-3 : formulaire et
+     fiche de facture) : le composant **ne lance aucune requête** et lit ce statut (DRY ; une seule lecture par date
+     sur la page). T0 vérifie au code de 85-4b ce que la page expose (`VatEntry.status`, ou l'objet extrait) et le passe.
+   - **Date fournie** (autres sites) : il lit `getVatStatus(date)` **une fois par date** (séquence de requête : une
+     réponse tardive d'une date abandonnée est ignorée ; patron de `VatEntry.loadStatus`, `vat-entry.svelte.ts:55-72`,
+     **réemployé**, non recopié : si sa forme est trop liée au formulaire d'écriture, T0 en tire une petite fonction
+     commune et le dit).
+   Prédicat d'affichage, fonction pure exportée et testée (`afficheMentionRecu(status)`) : **seulement si**
+   `status.subject === true` **et** `status.setting?.consideration === 'received'`. Texte — un **fait de droit**, jamais
+   une promesse sur ce que le décompte compte (voir D-6) :
+   - `sale` (facture) : « Contre-prestations reçues : TVA due au paiement » ; aide « La TVA de cette facture est due
+     quand elle est encaissée, non à sa date (art. 39 al. 2 LTVA). » ;
+   - `credit_note` (avoir) : même titre ; aide « En contre-prestations reçues, la TVA suit ce qui est réellement
+     encaissé ou remboursé : cet avoir la corrige au fil des paiements de la facture, non à sa date. » ;
+   - `purchase` (facture fournisseur) : « Contre-prestations reçues : impôt préalable déduit au paiement » ; aide
+     « L'impôt préalable de cette facture se déduit quand elle est payée, non à sa date (conception § 1.5, art. 40
+     LTVA). »
+   Aucun affichage (ni erreur ni vide) pour : date nulle ou invalide, société non assujettie à la date
+   (`subject === false`), année en convenu, **échec de la lecture** (la mention est une aide : rien à signaler, rien qui
+   bloque la pièce — test). Aucune couleur seule : texte et icône à `aria-hidden`. La mention vaut pour le mode, quelle
+   que soit la méthode (D-7) : elle s'affiche aussi pour une année en TDFN et en reçu, où elle reste vraie.
+8. **AC-6 — Les sites de montage : inventaire fermé.** Chaque site monte `<VatReceivedNotice piece=… status={…} />` ou
+   `<VatReceivedNotice piece=… date={…} />` par **un import et une balise**, près de la date de la pièce :
    | # | Site | Date lue | Résolution |
    |---|---|---|---|
-   | 1 | `routes/(app)/invoices/[id]/+page.svelte` (fiche d'une facture, brouillon et validée) | date de la facture | monté |
-   | 2 | `lib/components/invoices/InvoiceForm.svelte` (création et modification, champ `invoice-date`, `:1048`) | valeur courante du champ | monté, relit à chaque changement de date |
-   | 3 | `routes/(app)/credit-notes/[id]/+page.svelte` (fiche d'un avoir, date `credit-note-date`, `:163`) | date de l'avoir | monté |
-   | 4 | dialogue de confirmation de création d'un avoir de `invoices/[id]/+page.svelte` (`confirmCreateCreditNote`, `:145-157`, avoir daté du jour) | `todayLocal()` | monté dans le dialogue |
-   | 5 | `routes/(app)/supplier-invoices/[id]/+page.svelte` (fiche) | date de la facture fournisseur | monté |
-   | 6 | `lib/features/supplier-invoices/SupplierInvoiceForm.svelte` (création, modification, **complétion d'une pièce importée** : même composant, T0 vérifie la page `supplier-invoices/import`) | valeur courante du champ de date | monté |
+   | 1 | `routes/(app)/invoices/[id]/+page.svelte` (fiche d'une facture, brouillon et validée), `piece="sale"` | statut de la page à la date de la facture (85-4b AC-3) | monté, `status` |
+   | 2 | `lib/components/invoices/InvoiceForm.svelte` (création `invoices/new` et modification `invoices/[id]/edit`, champ `invoice-date`, `:1048`), `piece="sale"` | statut du formulaire à la valeur courante du champ (85-4b AC-3) | monté, `status`, suit chaque changement de date |
+   | 3 | `routes/(app)/credit-notes/[id]/+page.svelte` (fiche d'un avoir, date `credit-note-date`, `:163`), `piece="credit_note"` | date de l'avoir (mode de l'avoir lu à sa date, 87-1a AC-7) | monté, `date` |
+   | 4 | dialogue de confirmation de création d'un avoir de `invoices/[id]/+page.svelte` (`confirmCreateCreditNote`, `:145-176`, avoir daté du jour), `piece="credit_note"` | `todayLocal()` | monté dans le dialogue, `date` |
+   | 5 | `routes/(app)/supplier-invoices/[id]/+page.svelte` (fiche), `piece="purchase"` | date de la facture fournisseur | monté, `date` |
+   | 6 | `lib/features/supplier-invoices/SupplierInvoiceForm.svelte` (création `supplier-invoices/new`, modification `supplier-invoices/[id]/edit`, **complétion d'une pièce importée** `supplier-invoices/new?document=<id>` — même composant, `supplier-invoices/import/+page.svelte:17-19`), `piece="purchase"` | valeur courante du champ de date (`supplier-invoice-date`, `:1007`) | monté, `date` (85-7b ne lit pas le statut à la date ; si son code le fait, `status`) |
    | 7 | liste des factures et des factures fournisseur | — | **angle mort assumé** : une mention par ligne alourdit la liste et coûterait une lecture par pièce ; la fiche de la pièce la porte |
    | 8 | rapports, grand livre, journal | — | angle mort assumé : l'écriture n'est pas une pièce ; l'écran d'écriture montre déjà ses rôles différés (Epic 81) |
    | 9 | PDF émis, QR-facture, relances | — | **hors périmètre, voulu** (voir Contexte) |
-   T0 relit le dépôt (`grep -rn "invoice-date\|credit-note-date"` sur les pages et composants) et ajoute au tableau tout
-   site de date de pièce oublié ; un site ajouté au code après cette fiche doit être résolu ou écrit en angle mort.
+   Relevé du 2026-12-10 : `InvoiceForm` n'est importé que par `invoices/new` et `invoices/[id]/edit`,
+   `SupplierInvoiceForm` que par `supplier-invoices/new` et `supplier-invoices/[id]/edit`. T0 relit le dépôt après la
+   reprise de l'Epic 85 (`grep -rn "invoice-date\|credit-note-date\|supplier-invoice-date\|import InvoiceForm\|import
+   SupplierInvoiceForm"` sur les pages et composants) et ajoute au tableau tout site de date de pièce oublié ; un site
+   ajouté au code après cette fiche doit être résolu ou écrit en angle mort.
 9. **AC-7 — Le texte de `VAT_DOCUMENT_NOT_CODED` pour `received`.** Une fois 87-1a livrée, la validation d'une pièce
-   en reçu n'émet plus `VAT_DOCUMENT_NOT_CODED` avec `reason: "received"`. L'écran retire de son libellé la variante
-   `received` (clé et repli de 85-4b / 85-7b : T0 donne le nom exact) et **garde un repli sûr** pour un serveur plus
-   ancien : une raison inconnue s'affiche par son code brut sans planter (test). Rien d'autre ne change au composant
-   d'avertissement de l'Epic 85.
+   en reçu n'émet plus `VAT_DOCUMENT_NOT_CODED` avec `reason: "received"` (une année en TDFN et en reçu garde
+   `net_tax_rate`). L'écran retire la variante `received` de la table `features/invoices/invoice-warnings.ts` (85-4b
+   AC-8 ; la même table sert 85-7b et l'avoir de 85-5 — T0 le vérifie au code et nomme la clé exacte) et la clé des
+   quatre catalogues. Le frontend est servi par le même binaire que l'API : il n'y a pas de « serveur plus ancien » ;
+   le repli exigé est celui de 85-4b — une raison inconnue d'un code connu s'affiche par son jeton brut, sans planter
+   (test, à écrire s'il n'existe pas au code de 85-4b). Rien d'autre ne change au composant d'avertissement de l'Epic 85.
 10. **AC-8 — Les refus de validation.** `400 VAT_DEFERRED_ACCOUNT_MISSING` et `400 VAT_DEFERRED_ACCOUNT_AMBIGUOUS`
     (87-1a, C-0-3), rendus à la **validation** d'une facture, d'un avoir ou d'une facture fournisseur, s'affichent par le
     message d'erreur commun (le serveur le localise et nomme le rôle : `error-vat-deferred-account-missing` /
-    `-ambiguous`, clés de 87-1a, AC-12 ; `details.accountRole`, `details.accountIds` ; `lib/shared/utils/error-message.ts`) **suivi de deux liens** : le plan comptable (`/accounts`) et, pour
-    l'Administrateur seul, *Paramètres → TVA* (`/settings/vat`, où l'AC-1 montre la liste). Composant neuf
-    `VatDeferredRefusalLinks.svelte`, monté **par une balise** dans les sites de validation : fiche de facture
-    (`invoices/[id]/+page.svelte`, dialogue de validation), fiche d'avoir (validation éventuelle), fiche de facture
-    fournisseur (`supplier-invoices/[id]/+page.svelte`, validation). Il ne s'affiche **que** pour ces deux codes
-    (`isApiError(err) && err.code ∈ {…}`), jamais pour un autre refus. **Inventaire des sites de validation** : T0
-    énumère par `grep -rn "validate\|valider" ` les chemins qui valident une pièce côté écran (facture, avoir, facture
-    fournisseur, lot s'il existe ; la validation depuis une pièce importée) et chacun est monté ou écrit en angle mort.
-    Test par site monté : un refus MISSING rend le message et les deux liens ; un autre refus, aucun lien.
+    `-ambiguous`, clés de 87-1a, AC-12 ; `details.accountRole`, `details.accountIds` ; `err.message` comme aujourd'hui,
+    `isApiError` de `lib/shared/utils/api-client.ts`) **suivi de deux liens** : le plan comptable (`/accounts`) et, pour
+    l'Administrateur seul (`authState.currentUser?.role === 'Admin'`, même test que le repli de `CONFIGURATION_REQUIRED`,
+    `invoices/[id]/+page.svelte:637` ; la page porte déjà `isAdmin`, `:119`), *Paramètres → TVA* (`/settings/vat`, où l'AC-1 montre la liste). Composant neuf
+    `VatDeferredRefusalLinks.svelte` (prop `error: unknown`), monté **par une balise** sous le message de refus de
+    chaque site. Il ne s'affiche **que** pour ces deux codes (`isApiError(err) && err.code ∈ {…}`), jamais pour un
+    autre refus. **Inventaire des sites de validation, fermé** (relevé du 2026-12-10 : `validateInvoice` n'est appelé
+    que par `invoices/[id]/+page.svelte:605`, `createCreditNote` que par `:154`, `validateSupplierInvoice` que par
+    `supplier-invoices/[id]/+page.svelte:542` ; aucune validation en lot, aucune création validée côté écran — la
+    complétion d'une pièce importée crée un brouillon, `supplier-invoices/new/+page.svelte:177`) :
+    | # | Site | Où s'affiche le refus | Résolution |
+    |---|---|---|---|
+    | V1 | validation d'une facture (`confirmValidate`, `invoices/[id]/+page.svelte:600-716`) | dans le dialogue de validation (`validateError`) | monté dans le dialogue |
+    | V2 | **création d'un avoir** (`POST /api/v1/credit-notes`, un avoir naît validé ; `confirmCreateCreditNote`, `:145-176`) | dans le dialogue de création de l'avoir (`creditNoteError`, `:169`) | monté dans le dialogue |
+    | V3 | validation d'une facture fournisseur (`confirmValidate`, `supplier-invoices/[id]/+page.svelte:536-558`) | **sous le bouton**, sur la page (`validateError`, le dialogue est fermé, `:550-553`) | monté sous le message |
+    | V4 | fiche d'un avoir (`credit-notes/[id]/+page.svelte`) | — | sans objet : aucune validation (l'avoir naît validé, V2) |
+    | V5 | routes de l'API externe et ventes externes qui valident par les mêmes dépôts | — | hors écran : `docs/api-external.md` (87-1a AC-15) |
+    T0 refait ce relevé après la reprise des Epics 85 et TVA-4b ; un site neuf est monté ou écrit en angle mort. Les
+    messages des dialogues de `invoices/[id]/+page.svelte` sont effacés à la fermeture par l'Epic 101 (101-4, cité par
+    85-4b) : le composant suit le message qu'il accompagne. Test par site monté : un refus MISSING rend le message et
+    les deux liens ; un autre refus, aucun lien.
 11. **AC-9 — Aucun calcul, aucun `@html`.** L'écran ne calcule aucun montant ni aucun compte ; tout texte de serveur
     (libellé de compte, message) est rendu comme **texte** (jamais en HTML) : test avec un nom de compte `<b>x</b>`.
 
@@ -170,21 +235,35 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
     quatre catalogues (`npm run test:unit`).
 13. **AC-11 — Manuel FR.** `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` : après
     `\subsection{Paramètres TVA}` (`:494`), un `\subsubsection{Les contre-prestations reçues}\label{sec:recu-tva}` qui
-    dit, en clair : ce que change le mode (la TVA naît au paiement, art. 39 al. 2 LTVA ; l'écriture de validation passe par
-    deux comptes « différés » ; le décompte compte la TVA au règlement), les **deux comptes** à désigner par leur rôle et
-    ce que Kesh dit s'il en manque ou s'il y en a plusieurs, la **mention** sur les pièces, le refus de validation et son
-    remède, l'autorisation de l'AFC (à demander ; Kesh avertit sans la date, ne bloque pas). Les autres stories de l'epic
+    dit, en clair : ce que change le mode (la TVA naît au paiement, art. 39 al. 2 LTVA, l'impôt préalable se déduit au
+    paiement ; l'écriture de validation passe par deux comptes « différés » ; le décompte compte la TVA au règlement —
+    vrai à la release, le formulaire servant le reçu depuis 87-3a, C-0-10), les **deux comptes** à désigner par leur rôle
+    (actif, imputable, en CHF, un seul par rôle ; la facture fournisseur d'un code d'acquisition demande les deux ; une
+    pièce sans TVA aucun) et ce que Kesh dit s'il en manque ou s'il y en a plusieurs, la **mention** sur les pièces (trois
+    variantes), le refus de validation et son remède (validation d'une facture, création d'un avoir, validation d'une
+    facture fournisseur), l'autorisation de l'AFC (à demander ; Kesh avertit sans la date, ne bloque pas), et la
+    **limite que 87-1a confie à cette story** (87-1a AC-7) : un avoir daté d'une année d'un autre mode que sa vente
+    s'écrit dans son propre mode ; sans écriture de transition confirmée (87-3a), l'écart se voit à la concordance des
+    comptes différés. Le panneau d'année (AC-3 bis) remplace, dans le texte, le dialogue d'année. Les autres stories de l'epic
     ajoutent leurs paragraphes sous le même sous-chapitre (étiquettes `sec:recu-*`). Une phrase de renvoi dans
     `facturation.tex` et `factures-fournisseurs-et-paiements.tex`. **Reprise de 87-1a (AC-16 de 87-1a)** : le chapitre
     TVA, les écrans, la mention sur les pièces et la phrase de `ecritures-comptables.tex:71-73` (« une écriture saisie à la
-    main … porte des lignes ordinaires ») sont à cette story ; le chapitre `plan-comptable.tex:371-376` est à 87-1a. Au
-    Dev Agent Record : `grep -n "version ultérieure\|pas encore pris en charge" docs/manual/fr/` relevé, chaque site
-    attribué. **Seul le `.tex` change** : aucun PDF commité (règle des
+    main … porte des lignes ordinaires ») sont à cette story ; le chapitre `plan-comptable.tex:371-376` est à 87-1a.
+    **Attribution des phrases « pas encore » relevées le 2026-12-10** : à cette story, `ecritures-comptables.tex:555-556`
+    (recodage), `:639` (appariement, compte de TVA différée) et `:643-644` (appariement en reçu) — « ce mode n'est pas
+    encore pris en charge par Kesh » devient faux : réécrire en « non offert ici : en contre-prestations reçues, les
+    rôles différés sont écrits par Kesh seul, à la validation et au règlement des pièces » (même règle que le message de
+    `VAT_ROLE_DEFERRED_NOT_SUPPORTED`, 87-1a AC-13) ; à 87-3a (AC-17) et 87-3b (AC-12), `rapports-comptables.tex:529`
+    (décompte en reçu non produit), `:561` (concordance « ni contre-prestations reçues ») et `:579` (comptes différés non
+    lus) — cette story ne les touche pas et ne les contredit pas (sa sous-section renvoie au décompte sans redire ce
+    qu'il refuse). Au Dev Agent Record : `grep -n "version ultérieure\|pas encore" docs/manual/fr/chapitres/` refait,
+    chaque site attribué. **Seul le `.tex` change** : aucun PDF commité (règle des
     branches d'epic). Le prompt de revue nomme le manuel et exige le contrôle du PDF régénéré à la release.
 14. **AC-12 — Captures d'écran** (thème clair seulement, base de démonstration, hors du dépôt, `kesh-gate-logs/`) de chaque
-    état touché : bloc au vert (un compte par rôle) ; avertissement « aucun » ; avertissement « plusieurs » ; dialogue
-    d'année en reçu avec la variante compacte ; mention sur une fiche de facture, d'avoir et de facture fournisseur d'une
-    année en reçu ; absence de mention en convenu ; refus de validation avec ses deux liens.
+    état touché : bloc au vert (un compte par rôle) ; avertissement « aucun » ; avertissement « plusieurs » ; **panneau**
+    d'année en reçu avec la variante compacte, et son étape d'avertissements ; mention sur une fiche de facture, d'avoir
+    et de facture fournisseur d'une année en reçu (trois textes) ; absence de mention en convenu ; refus de validation
+    avec ses deux liens dans les trois sites V1 à V3.
 15. **AC-13 — Tests.** Voir « Tests prescrits » : Vitest pour chaque composant (états, séquences, erreurs de lecture,
     texte non HTML), Vitest des pages montées, E2E Playwright d'un parcours réel.
 16. **AC-14 — `docs/api-external.md`.** Aucun changement de contrat de cette story (écran seul) : `deferredAccounts` et
@@ -199,14 +278,17 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
 - **T0 — Étape 0 (recontrôle des interfaces, avant toute ligne).** Lire sur la branche d'intégration : la fiche et le
   code de 87-1a (nom exact du champ ou de la route des comptes différés ; codes et messages de refus ; fonction de choix
   du compte ; retrait du cas `received` de `VAT_DOCUMENT_NOT_CODED`) ; les fiches et le code de l'Epic 85 (85-4b, 85-7b :
-  noms des composants d'avertissement, pages réellement modifiées, `VAT_DOCUMENT_NOT_CODED`) ; l'Epic TVA-4b (aucun
+  noms des composants d'avertissement, table `invoice-warnings.ts`, pages réellement modifiées, objet de statut à la
+  date exposé par le formulaire et la fiche de facture — 85-4b AC-3 —, `VAT_DOCUMENT_NOT_CODED`) ; l'Epic TVA-4b (aucun
   recouvrement attendu : `tva4b-5` touche l'écran du décompte, pas les pièces) ; l'état de `ConsiderationNotServed` (D-6).
   Écrire au Change Log chaque écart et sa conséquence. Relever les sites de l'AC-6 et de l'AC-8 par `grep -nF` (lignes
   citées).
 - **T1 — Tests d'abord** (tous rouges sans le code) : états du bloc, mention, refus, sites, E2E ébauché.
-- **T2 — `VatDeferredAccounts.svelte`** + types (`deferredAccounts` dans `vat-settings.types.ts`) + montage aux deux
-  emplacements (écran, dialogue).
-- **T3 — `VatReceivedNotice.svelte`** + lecture du statut par date + montage aux sites de l'AC-6.
+- **T2 — Panneau d'année** (AC-3 bis) : le formulaire d'année sort du `Dialog` commun vers un panneau de la page,
+  tests existants adaptés au conteneur, sans changement de comportement ; puis **`VatDeferredAccounts.svelte`** + types
+  (`deferredAccounts` dans `vat-settings.types.ts`) + montage aux deux emplacements (écran, panneau d'année).
+- **T3 — `VatReceivedNotice.svelte`** + prédicat pur + lecture du statut (fourni ou par date) + montage aux sites de
+  l'AC-6.
 - **T4 — `VatDeferredRefusalLinks.svelte`** + montage aux sites de validation de l'AC-8.
 - **T5 — Texte de `VAT_DOCUMENT_NOT_CODED` pour `received`** (AC-7).
 - **T6 — i18n quatre locales**, `sitesTotal` recompté, lint de propriété.
@@ -221,20 +303,31 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
   « aucun » avec le code `VAT_DEFERRED_ACCOUNT_MISSING` nommé et lien `/accounts`, l'autre rôle intact ; (c) deux comptes →
   « plusieurs », liste des deux, code `AMBIGUOUS` nommé ; (d) bloc absent quand aucune année n'est en reçu ; (e)
   variante `compact` : états OK silencieux, avertissements affichés ; (f) nom de compte `<b>x</b>` rendu littéralement ;
-  (g) jamais d'attribut `disabled` posé sur le bouton d'enregistrement de l'année par cet état (rien ne bloque).
-- `VatSettingsScreen.test.ts` (étendu) : le bloc paraît avec une année en reçu et pas sans ; le dialogue en reçu montre la
-  variante compacte ; non-régression de `RECEIVED_NOT_AUTHORIZED` (AC-4).
+  (g) jamais d'attribut `disabled` posé sur le bouton d'enregistrement de l'année par cet état (rien ne bloque) ; (h)
+  champ `deferredAccounts` absent → rien rendu, aucune erreur ; (i) les textes « aucun » et « plusieurs » nomment
+  « actif, imputable et en CHF ».
+- `VatSettingsScreen.test.ts` (étendu) : le bloc paraît avec une année en reçu et pas sans ; **création et modification
+  d'une année ouvrent le panneau de la page** (`vat-settings-year-panel`), aucun `vat-settings-dialog` ; l'inscription et
+  les suppressions restent en dialogue ; le panneau en reçu montre la variante compacte ; deux étapes du panneau
+  (simulation puis confirmation) inchangées ; **test neuf** de `RECEIVED_NOT_AUTHORIZED` (AC-4 : simulation en reçu sans
+  date → ligne `data-code` ; avec date → aucune).
 - `VatReceivedNotice.test.ts` : (a) assujetti en reçu → mention ; (b) assujetti en convenu → rien ; (c) non assujetti
   → rien ; (d) lecture en échec → rien, **sans erreur remontée** ; (e) date changée : deux requêtes en vol, la première
-  résolue **après** la seconde, l'état montre la seconde ; (f) date nulle → aucune requête.
-- Un test par page montée (sites 1 à 6 de l'AC-6) : la balise est rendue avec la date de la pièce ; le site 2 relit au
-  changement du champ de date.
-- `VatDeferredRefusalLinks.test.ts` et un test par site de validation : refus MISSING et AMBIGUOUS → message + liens ; un
-  autre code → pas de lien ; l'Administrateur voit le lien vers les réglages, un Comptable non.
+  résolue **après** la seconde, l'état montre la seconde ; (f) date nulle → aucune requête ; (g) `status` fourni →
+  **aucune** requête (`getVatStatus` espionné, zéro appel) et la mention suit le statut fourni ; (h) les trois textes
+  selon `piece` (`purchase` dit « impôt préalable », jamais « TVA due ») ; (i) prédicat `afficheMentionRecu` sur
+  `subject` faux, `setting` nul, convenu, reçu.
+- Un test par page montée (sites 1 à 6 de l'AC-6) : la balise est rendue avec le statut ou la date de la pièce et la
+  bonne `piece` ; le site 2 suit le changement du champ de date sans requête de plus que celle de 85-4b.
+- `VatDeferredRefusalLinks.test.ts` et un test par site de validation V1 à V3 (`invoice-validate-page.test.ts`,
+  `invoice-credit-note-unknown-outcome-page.test.ts` ou un fichier voisin pour V2, la page de facture fournisseur pour V3) :
+  refus MISSING et AMBIGUOUS → message + liens ; un autre code → pas de lien ; l'Administrateur voit le lien vers les
+  réglages, un Comptable non.
 - Texte `VAT_DOCUMENT_NOT_CODED` : raison `received` retirée, raison inconnue → code brut sans planter.
 - E2E `frontend/tests/e2e/vat-received-screens.spec.ts` (neuf) : sur une société de test, régler l'année en reçu →
   bloc avec avertissement « aucun » ; poser le rôle sur un compte → l'avertissement disparaît ; ouvrir une facture
   brouillon datée de l'année → mention ; valider sans compte différé (si le rôle est retiré) → refus avec liens.
+
 ## Mutations prescrites (chacune rougit au moins un test nommé, relevée au Change Log)
 
 1. `VatReceivedNotice` affiche aussi en convenu → test (b) rouge.
@@ -244,6 +337,9 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
 5. Un état d'un rôle éteint l'avertissement de l'autre → test (b) rouge.
 6. `VatDeferredRefusalLinks` s'affiche pour tout refus → test « autre code » rouge.
 7. Nom de compte rendu en HTML → test (f) rouge.
+8. `VatReceivedNotice` lance sa lecture alors que `status` est fourni → test (g) rouge.
+9. Le formulaire d'année revient dans le `Dialog` → test « panneau » de `VatSettingsScreen.test.ts` rouge.
+10. L'avertissement `RECEIVED_NOT_AUTHORIZED` n'est plus rendu par l'écran → test neuf de l'AC-4 rouge.
 
 ## Dev Notes
 
@@ -252,7 +348,9 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
 - Statut à une date : `getVatStatus` (`vat-settings.api.ts:34`), `VatStatusResponse` (`vat-settings.types.ts`,
   `setting.consideration`), séquence : `vat-entry.svelte.ts:55-72`.
 - Libellé de mode : `considerationLabel` (`vat-settings-labels.ts`). Lien de compte : `AccountLink`
-  (`lib/features/reports/`). Message d'erreur : `errorMessageOf`, `isApiError`.
+  (`lib/features/reports/AccountLink.svelte`). Libellé de rôle : `accountRoleKey` (`accounts.types.ts:55`). Message
+  d'erreur : `err.message`, `isApiError` (`lib/shared/utils/api-client.ts`), `errorMessageOf`
+  (`lib/shared/utils/error-message.ts:59`). Statut à la date d'une facture : l'objet de 85-4b (AC-3).
 - Avertissement de simulation : `RECEIVED_NOT_AUTHORIZED` (`vat-settings-labels.ts:40`) — non touché.
 - Refus des réglages : `VAT_SETTINGS_REFUSAL_LABELS` est couplé par le test G28 aux listes closes de `kesh-core`
   (`vat-settings-labels.ts:1-14`) : **les deux refus neufs n'y entrent pas** (ils ne sont pas des refus de réglage) ;
@@ -276,36 +374,51 @@ société dans la réponse (test).
 
 ### Pas de dérogation à la règle de splitting
 
-Zones touchées : réglages, pièces client, pièces fournisseur, manuel/catalogues : quatre, composants neufs petits et
-montés par une balise.
+Zones touchées : réglages (dont le passage du formulaire d'année en panneau, AC-3 bis, sans changement de
+comportement), pièces client, pièces fournisseur, manuel/catalogues : quatre, composants neufs petits et montés par une
+balise.
 
 ## Dépendances (à recontrôler à la validation et à l'étape 0)
 
-- **D-1 — 87-1a** (fiche lue au 2026-12-10) : (a) **AC-11** `deferredAccounts` sur `GET /api/v1/vat-settings`, forme de
-  l'AC-1 bis, résultat de `choisir_compte_differe` (la **fonction même** de la validation) ; (b) **AC-12** `400
+- **D-1 — 87-1a** (fiche `ready-for-dev`, relue au 2026-12-10 après sa validation P7) : (a) **AC-11** `deferredAccounts`
+  sur `GET /api/v1/vat-settings`, forme de l'AC-1 bis, résultat de `choisir_compte_differe` (la **fonction même** de la
+  validation) sur les candidats de son AC-3 (société, rôle, actif, imputable, `currency IS NULL`) ; (b) **AC-12** `400
   VAT_DEFERRED_ACCOUNT_MISSING` et `…_AMBIGUOUS` (`details.accountRole`, `details.accountIds`) sur `POST
   /invoices/{id}/validate`, `POST /credit-notes`, `POST /supplier-invoices/{id}/validate`, **messages localisés par le
   serveur** (clés `error-vat-deferred-account-missing`/`-ambiguous`) ; (c) une pièce d'une année en reçu n'émet plus
   `VAT_DOCUMENT_NOT_CODED` (`reason: "received"`) ; (d) **AC-16** : 87-1a réécrit seulement le paragraphe de
   `plan-comptable.tex`, le reste du manuel est à cette story ; (e) **mode de l'avoir lu à la date de l'avoir** (AC-7 de
-  87-1a) : la mention du site 3 (fiche d'avoir) lit donc la date de l'avoir, comme le serveur. Si (a) ou (b) manque au
-  code à l'étape 0, la story est bloquée.
+  87-1a) : la mention du site 3 (fiche d'avoir) lit donc la date de l'avoir, comme le serveur ; (f) **AC-5 et AC-6** :
+  une pièce sans ligne de TVA ne demande aucun compte différé, une facture fournisseur d'un code d'acquisition demande
+  les deux (textes de l'AC-2) ; (g) **AC-7** : la limite « avoir à mode changé sans transition confirmée » est écrite au
+  manuel par cette story (AC-11). Si (a) ou (b) manque au code à l'étape 0, la story est bloquée.
 - **D-2 — 87-3b (sœur)** : même fichier `VatSettingsScreen.svelte` (87-3b y monte le panneau de transition au changement
   de mode) : deux balises distinctes, sous le tableau des années ; l'ordre de fusion décide qui rebase ; compteurs i18n
-  recomptés. 87-1b ne touche pas la zone « transition ».
-- **D-3 — Epic 85** : composants d'avertissement et pages (85-4b : `InvoiceForm.svelte`, `invoices/[id]/+page.svelte`,
-  fiche d'avoir ; 85-7b : `SupplierInvoiceForm.svelte`, `supplier-invoices/[id]/+page.svelte`) ; le texte du
-  `VAT_DOCUMENT_NOT_CODED` (clé exacte) ; reprise de la branche avant le développement. **Conflit prévisible** : 85-4b et
-  85-7b réécrivent ces mêmes fichiers (balises du code, du pied, des avertissements) : le second arrivé garde les deux
-  intentions.
-- **D-4 — Epic 83 / 84** : aucun fichier commun ; la mention annonce un décompte qui compte la TVA au règlement — vrai
-  quand D-6 est levée.
+  recomptés. 87-1b ne touche pas la zone « transition ». **87-1b passe le formulaire d'année du dialogue à un panneau
+  de la page (AC-3 bis)** : le site 2 de l'AC-4 de 87-3b (« le dialogue se ferme avant ») se lit alors « le panneau
+  d'année se ferme avant » — à reprendre par 87-3b (rapport de validation P1 de 87-1b). Dans l'ordre de développement
+  (87-1b avant 87-3b), 87-3b part du panneau.
+- **D-3 — Epic 85** (fiches lues sur `epic/tva-5-documents`, worktree de l'Epic 85, le 2026-12-10 ; 85-4b et 85-7b
+  `drafted`) : (a) 85-4b AC-3 : le formulaire et la fiche de facture lisent le statut à la date de la facture par
+  `VatEntry` (instancié ou extrait) — la mention le réemploie (AC-5, prop `status`) ; si 85-4b ne l'expose pas sous une
+  forme passable, T0 l'extrait sans changer son comportement et l'écrit au Change Log ; (b) 85-4b AC-8 : la table
+  `features/invoices/invoice-warnings.ts`, `InvoiceWarnings.svelte` et `invoice-warnings.svelte.ts` (clé de pièce
+  `invoice:<id>`, `credit-note:<id>`) — la variante `received` de `VAT_DOCUMENT_NOT_CODED` s'y retire (AC-7) ;
+  (c) 85-7b AC-1 et AC-7 : en tête du formulaire fournisseur, *Prix de la pièce : HT / TTC* et l'avertissement
+  `VAT_DOCUMENT_NOT_CODED` — la mention se place près du champ de date, sous ces éléments, sans les déplacer ; 85-7b ne
+  lit pas le statut à la date (site 6 en `date`) ; (d) 85-4b AC-9 : le dialogue de validation de la fiche liste les
+  lignes de `VAT_CODE_REQUIRED` — les liens de l'AC-8 se montent sous le message, à côté de cette liste, pour leurs
+  seuls codes. **Conflit prévisible** : 85-4b et 85-7b réécrivent ces mêmes fichiers (balises du code, du pied, des
+  avertissements, dialogue de validation) : reprise de la branche avant le développement ; le second arrivé garde les
+  deux intentions.
+- **D-4 — Epic 83 / 84** : aucun fichier commun ; la mention dit un fait de droit et n'annonce rien du décompte (AC-5).
 - **D-5 — Epic TVA-4b** : aucun.
-- **D-6 — Levée de `ConsiderationNotServed`** (`vat_form.rs:337`, `:407`) : 87-1a ne la lève pas et propose qu'elle aille
-  à **87-3a** (Q-1a-1, avec la concordance des comptes différés) ; le fichier d'epic ne la nomme dans aucune ligne.
-  Tant qu'elle n'est pas levée, un décompte d'une année en reçu s'affiche « pas encore pris en charge ». Cette story
-  **n'en dépend pas pour son code**, mais le texte d'aide de la mention n'est vrai qu'une fois la levée faite ; le manuel
-  (AC-11) ne promet le décompte en reçu qu'à cette condition (T0 relit 87-3a). À confirmer par l'orchestrateur.
+- **D-6 — Levée de `ConsiderationNotServed`** (`vat_form.rs:337`, `:407`) : **tranchée** — elle est à **87-3a**
+  (registre C-0-10 ; fichier d'epic, ligne 87-3a), même epic, même release. Cette story **n'en dépend ni pour son
+  code ni pour ses textes** : la mention dit un fait de droit (AC-5), vrai avant comme après la levée, et pour une année
+  en TDFN et en reçu (non servie avant l'Epic 86, raison `net_tax_rate` de `VAT_DOCUMENT_NOT_CODED`) ; le manuel (AC-11)
+  décrit le décompte en reçu tel qu'il est à la release, les phrases « pas encore » du chapitre du décompte étant
+  réécrites par 87-3a et 87-3b.
 - **D-7 — Epic 86 (TDFN combinée au reçu)** : la mention vaut pour le mode (`consideration`), indépendamment de la méthode ;
   aucun changement attendu.
 
@@ -313,9 +426,13 @@ montés par une balise.
 
 - **Aux réglages de TVA**, une année en contre-prestations reçues montre les comptes différés retenus et avertit s'il en
   manque ou s'il y en a plusieurs (sans rien bloquer).
-- **Sur les factures, avoirs et factures fournisseur** d'une année en reçu, une mention « TVA due au paiement
-  (contre-prestations reçues) » s'affiche à l'écran ; les PDF émis ne la portent pas.
-- (⚠️ le changement de contrat de l'epic en reçu — écritures de validation et de règlement — est porté par 87-1a et 87-2.)
+- **Sur les factures, avoirs et factures fournisseur** d'une année en reçu, une mention dit que la TVA est due (ou
+  l'impôt préalable déduit) au paiement ; les PDF émis ne la portent pas. Un refus de validation faute de compte
+  différé, ou pour plusieurs, mène au plan comptable et aux réglages.
+- *Paramètres → TVA* : la création et la modification d'une année s'ouvrent dans un panneau de la page, non plus dans
+  une fenêtre.
+- (⚠️ le changement de contrat de l'epic en reçu — écritures de validation et de règlement — est porté par 87-1a, 87-2a
+  et 87-2b.)
 
 ## Choix autonomes et questions produit
 
@@ -324,8 +441,10 @@ montés par une balise.
 - **C-1b-1** — Les comptes différés se lisent par le champ **`deferredAccounts` de la réponse des réglages** (87-1a,
   AC-11), calculé par la fonction de la validation ; les numéros se résolvent par la liste des comptes (la réponse ne
   porte que des identifiants). Alternative écartée : filtrer la liste des comptes à l'écran (recopie de la règle C-0-3).
-- **C-1b-2** — La mention d'une pièce lit `getVatStatus(date)` (route existante, tous rôles) plutôt qu'un champ de plus sur
-  chaque document : une seule lecture à la date réellement saisie, sans changer le contrat des factures.
+- **C-1b-2** — La mention d'une pièce lit le statut à sa date (`getVatStatus(date)`, route existante, tous rôles) plutôt
+  qu'un champ de plus sur chaque document : une seule lecture à la date réellement saisie, sans changer le contrat des
+  factures ; **là où l'Epic 85 lit déjà ce statut** (formulaire et fiche de facture, 85-4b AC-3), elle reçoit l'objet
+  lu au lieu de relire (validation P1).
 - **C-1b-3** — La mention n'est **pas** sur le PDF émis (mode de décompte interne ; art. 26 LTVA ; PDF figé) — voir Contexte.
 - **C-1b-4** — L'état des comptes différés **n'empêche jamais** d'enregistrer le réglage d'une année ; il avertit (signaler,
   jamais bloquer) ; le seul refus est celui de la validation, qui est une certitude (C-0-3).
@@ -335,6 +454,16 @@ montés par une balise.
 - **C-1b-7** — Composants dans `features/vat-settings/`, clés `vat-settings-*` (règle de propriété de la lint), montés dans
   les pages par une balise.
 - **C-1b-8** — Nom de fichier E2E : `vat-received-screens.spec.ts` (un seul fichier pour la story).
+- **C-1b-9** (validation P1) — **Le formulaire d'année passe en panneau de la page** (AC-3 bis), par la règle
+  d'interface du mainteneur (C-0-16) : cette story est la première de l'epic à le modifier ; l'inscription (trois
+  champs) et les suppressions (confirmations) restent des dialogues. Alternative écartée : laisser le dialogue à
+  l'Epic 81 (la règle vaut pour tout formulaire que la fiche touche).
+- **C-1b-10** (validation P1) — **Trois textes de mention** selon la pièce (`sale`, `credit_note`, `purchase`) : pour une
+  facture fournisseur, c'est la déduction de l'impôt préalable qui attend le paiement (conception § 1.5, art. 40
+  LTVA), non une « TVA due ». Chaque texte dit un fait de droit, jamais ce que le décompte compte (D-6).
+- **C-1b-11** (validation P1) — Les textes d'avertissement nomment les quatre critères du serveur (actif, imputable, en
+  CHF, un seul par rôle — 87-1a AC-3) sans en recopier la règle : le remède proposé doit être juste pour un compte du
+  rôle tenu en devise.
 
 ### Questions produit
 
@@ -357,3 +486,15 @@ montés par une balise.
 ## Change Log
 
 - 2026-12-10 — Fiche créée (`drafted`).
+- 2026-12-10 — **Validation P1** (passe complète (P1), modèle A ; prompt `87-1b-validation-prompt-p1.md`) :
+  **0 CRITICAL, 0 HIGH, 9 MEDIUM, 12 LOW**, tous de la fiche d'origine. Remédiés : AC-8 — inventaire fermé des sites de
+  refus (V1 validation de facture, V2 **création d'avoir** dans le dialogue de la fiche de facture, V3 facture
+  fournisseur sous le bouton ; la fiche d'avoir ne valide rien) ; AC-2 — acquisition (deux rôles, 87-1a AC-6), pièce
+  sans TVA (aucun, AC-5), critère CHF des candidats (87-1a AC-3) dans les textes ; AC-4 — aucun test d'écran ne couvrait
+  `RECEIVED_NOT_AUTHORIZED` (grep), test neuf prescrit ; AC-5 — prop `status` pour réemployer la lecture de 85-4b
+  (AC-3) sans seconde requête, trois textes selon la pièce (impôt préalable pour un achat), texte = fait de droit et
+  non promesse sur le décompte ; AC-3 bis — formulaire d'année en panneau de la page (règle d'interface C-0-16) ; D-6
+  tranchée par C-0-10 ; AC-11 — limite de l'avoir à mode changé (87-1a AC-7) et attribution des phrases « pas encore »
+  du manuel ; LOW : lignes citées (`accounts.api.ts:16`, `errors.rs:2774`, `:145-176`, 85-4a AC-9), clés de rôle
+  existantes, table `invoice-warnings.ts`, complétion par `supplier-invoices/new?document=`, `AccountLink` (grand livre,
+  `at`), champ absent, `isApiError`/`isAdmin`, notes de version. Choix C-1b-9 à C-1b-11 ajoutés. Statut : `drafted`.
