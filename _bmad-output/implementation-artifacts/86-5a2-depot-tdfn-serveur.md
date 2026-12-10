@@ -121,13 +121,14 @@ de sa fiche). Cette story y ajoute :
 
 **AC-1** (ex-AC-C5) — Concordance annuelle (84-5) en TDFN : `somme_des_instantanes` (`vat_annual.rs:412`) itère
 `chiffres_de_la_methode(modele.method)` (non plus `CHIFFRES_DU_FORMULAIRE`) et **pose explicitement**
-`supplies_per_activity: sommer_par_activite(parties)` (le `..modele.clone()` de la fin de la fonction n'y laisse pas
-les activités de `modele`) : somme par `(activity_id, rate normalisé)`, `rate` étant un `Option` (fonction
+`supplies_per_activity: sommer_par_activite(parties)` (sans quoi le `..modele.clone()` de la fin de la fonction y
+laisserait les activités de `modele`, `vat_annual.rs:457`) : somme par `(activity_id, rate normalisé)`, `rate` étant un `Option` (fonction
 `sommer_par_activite`, patron de `sommer_par_taux` `:346` ; une activité sans taux se somme à part, `rate = None`,
 base seule, `tax = None` ; numéro et libellé de la **première** partie qui porte la clé, `own_rate` de même ; tri
 `ordonner_par_activite`, AC-3), les totaux par somme des totaux (en TDFN `input_tax = 0` : `payable = tax_due`, la
 formule de la fonction vaut telle quelle, et 500/510 viennent de `chiffres_de_solde`) ; `chiffres_compares` (`:519`)
-ne change que par l'ordre et la liste des chiffres, qu'il tient de `delta_entre_instantanes` (AC-3) ; la réponse
+ne change que par l'ordre et la liste des chiffres, qu'il tient de `delta_entre_instantanes` (AC-3), et son
+doc-comment (`:516`, « tous les chiffres du formulaire ») dit « les chiffres de la méthode » ; la réponse
 (`concordance_annuelle.rs:917`) porte `suppliesPerActivity` (une fonction `par_activite` sur le patron de `par_taux`,
 `:720-735` : `box`, `activityId`, `activityNumber`, `label`, `rate`, `filedBase`, `ledgerBase`, `deltaBase`,
 `filedTax`, `ledgerTax`, `deltaTax` — `rate` et les trois impôts `null` quand le taux manque —, la clé **omise en
@@ -141,8 +142,13 @@ correction datée dans la première, delta d'une activité.
 **AC-2** (ex-AC-D1, ses tests e2e ; la partie pure — champs facultatifs de l'instantané et aller-retour — est 86-5a1
 AC-18) — Une activité sans taux net à la concordance annuelle et au brouillon : e2e — une année TDFN dont une vente
 d'activité n'a pas de taux net → `GET /vat-returns/annual-reconciliation?year=` (concordance annuelle) répond `200`
-avec la ligne sans taux (`rate`, `ownRate`, `tax` à `null`), jamais `500`, avec `ready: false` et l'avertissement bloquant `VAT_NET_RATE_MISSING` parmi `blocking`, et la création d'un brouillon
-est refusée `409 VAT_XML_FORM_NOT_FILEABLE` (XML d'essai refusé par `VAT_NET_RATE_MISSING`, `depots_tva.rs:1111`).
+avec la ligne sans taux de `suppliesPerActivity` (`rate`, `filedTax`, `ledgerTax`, `deltaTax` à `null` — les champs
+de AC-1 ; la réponse ne porte ni `ownRate` ni `tax`), jamais `500` ; `blocking` reste la liste close de l'Epic 84
+(`Blocage::CODES`, `vat_annual.rs:171-177` ; `concordance_annuelle.rs:767-776`) : aucun avertissement du formulaire n'y
+entre, et la période qui porte la vente sans taux, non déposable, y paraît en `period_not_filed` (`ready: false`,
+`provisional: true`) ; la création du brouillon de cette période (`POST /vat-returns { year, period }`) est refusée
+`409 VAT_XML_FORM_NOT_FILEABLE` (XML d'essai refusé par `VAT_NET_RATE_MISSING`, `depots_tva.rs:1111`). Aucun code de
+blocage neuf (Q-5a2-1).
 
 ### B. Le delta, le dépôt, le rectificatif
 
@@ -157,7 +163,8 @@ l'octet, puis taux décroissant, sans taux en dernier, puis identifiant), réemp
 écriture de l'ordre. `delta_entre_instantanes` (`:1262`) le remplit ; `est_nul` (`:1192`) le lit (impôt `None` = 0).
 Les chiffres du delta suivent l'ordre de `chiffres_de_la_methode(courant.method)` (`:1273-1284` : la liste et le
 `rang` ne lisent plus `CHIFFRES_DU_FORMULAIRE` en dur ; les chiffres présents d'un côté seulement viennent ensuite,
-croissants, comme aujourd'hui ; `courant` et `precedent` ont la même méthode, le réglage changé étant refusé avant,
+croissants, comme aujourd'hui ; le doc-comment de la fonction (`:1254`, « dans l'ordre de `CHIFFRES_DU_FORMULAIRE` »)
+est récrit de même ; `courant` et `precedent` ont la même méthode, le réglage changé étant refusé avant,
 `settings_changed`). Test : rectificatif TDFN dont une vente d'activité est corrigée → delta de l'activité et du 200 ;
 delta TDFN sans aucun des chiffres propres à la méthode effective (205, 400, 405, 410, 420) ; une activité dont le
 taux net change → deux lignes (l'ancien taux, le nouveau).
@@ -186,10 +193,14 @@ listes (`:471-488`) parcourt aussi `delta.supplies_per_activity`, sous `list: "s
 (`:213-222`) gagne `activity_id`, `activity_number`, `label` (`Option`, omis quand `None`), `category` devient
 `Option<String>` (omis quand `None`) et `rate`, `snapshot_tax`, `ledger_tax` deviennent `Option<Decimal>` (`null`
 quand le taux d'une activité manque, C-5a-26 ; toujours `Some` pour les deux listes existantes) : JSON effectif
-inchangé à l'octet, test ; `pour_audit_commun` (`:331`) écrit les mêmes champs en snake_case. `est_vide` lit `rates` comme
+inchangé à l'octet, test ; `pour_audit_commun` (`:331`) écrit les mêmes champs en snake_case (`rate`, `snapshot_tax`,
+`ledger_tax` en chaîne ou `null` — l'appel `to_string()` de `:343-347` passe par l'`Option` —, les champs d'activité et
+`category` omis quand `None` : l'audit d'un écart effectif inchangé, test). `est_vide` lit `rates` comme
 avant. Test e2e : brouillon TDFN, vente d'activité ajoutée dans la période → `409 VAT_RETURN_STALE`, un élément
 `rates[]` de `list: "suppliesPerActivity"` portant l'activité ; un taux net changé avant dépôt → un élément par taux ;
-un taux net supprimé avant dépôt → un élément au taux `null`, impôts `null` du côté du grand livre.
+un taux net supprimé avant dépôt → **deux** éléments (clé `(activité, taux)`, AC-3) : l'ancien taux (`ledgerBase`
+à 0, impôts présents des deux côtés) et le taux `null` (`snapshotBase` à 0, `snapshotTax` et `ledgerTax` `null` tous
+deux).
 
 ### C. Le gel du taux net (`409 VAT_NET_RATE_FROZEN`)
 
@@ -209,14 +220,18 @@ activity_id, year)` → `DbError::VatNetRateFrozen { activity_id, year, vat_retu
 `upsert_in_tx` (quand le `rate` ou la `method` d'une ligne existante **diffèrent** de ceux qu'elle porte — comparés
 dans la transaction, sur la ligne déjà lue pour la version —, et à la création, par défense : un décompte déposé qui
 compte l'activité porte son taux, donc sa ligne existe ; ce cas ne se teste qu'en base, par un instantané posé à la
-main), `delete_in_tx` et `vat_activities::delete_in_tx` (avant la suppression des taux) — les trois chemins
+main), `delete_in_tx` et `vat_activities::delete_in_tx` (avant la suppression des taux, **pour chaque année** dont l'activité
+porte un taux, lue dans la même transaction ; défense, l'activité employée par un code étant déjà refusée
+`409 VAT_ACTIVITY_IN_USE` par 86-1b) — les trois chemins
 d'écriture de l'inventaire de 86-1a, et aucun autre (l'import d'installation de la sauvegarde remplace tout, hors
 garde, comme pour les taux légaux : C-5a2-3).
 
 **AC-10** (ex-AC-F3) — `kesh-api` : `409 VAT_NET_RATE_FROZEN`, rangé avec les trois refus de 84-2
 (`errors.rs:8455`), `details` par `vat_freeze_details` (`:2870` ; `{ activityId, year, vatReturnId, periodStart,
 periodEnd }`, ISO), message traduit (clé `vat-net-rate-frozen`, quatre locales, dates suisses, AC-13) par
-`vat_freeze_message` (`:2914`) ; le doc-comment de `vat_freeze_details` (`:2865`) en dit la quatrième variante.
+`vat_freeze_message` (`:2914`) ; les doc-comments de `vat_freeze_details` (`:2865`, trois codes nommés) et de
+`vat_freeze_message` (`:2909-2913`, « Trois clés ») en disent la quatrième variante ; le commentaire du mappage
+(`:8449-8452`) de même.
 
 **AC-11** (ex-AC-F4) — Tests `kesh-db` (`crates/kesh-db/tests/vat_return_freezes.rs`, fichier de 84-2 : un `mod`
 neuf, helpers `depose`, `rouvrir`, `societe_b` réemployés) : les trois chemins refusés quand un décompte déposé de l'année compte l'activité ; admis quand il est `reopened`, `superseded`
@@ -232,11 +247,14 @@ le brouillon périmé (`:2726-2728` : `rates[]` de `list: "suppliesPerActivity"`
 facultatifs), le delta d'un rectificatif (`:2843-2848` : `suppliesPerActivity`), la concordance annuelle (`:2874-2889` :
 liste des motifs `:2877`, TDFN servie, `suppliesPerActivity`), le tableau des erreurs (ligne neuve `409
 VAT_NET_RATE_FROZEN` à côté de `VAT_RATE_FROZEN`, ligne 3161) ; lignes recontrôlées à T0 par `grep -n
-'method_not_served\|suppliesPerRate' docs/api-external.md` ; chaque changement marqué ⚠️ et « *depuis la release de l'Epic 86* ». Le formulaire,
+'method_not_served\|suppliesPerRate' docs/api-external.md` ; chaque changement marqué ⚠️ et « *depuis la release de l'Epic 86* » ; la partie dépôts, delta, brouillon périmé et
+concordance annuelle s'écrit au temps 1 (T3, avec le code qu'elle décrit), la ligne de `VAT_NET_RATE_FROZEN` au temps 2
+(T8). Le formulaire,
 la concordance de période, le XML, `method_not_served` et les avertissements sont décrits par 86-5a1 AC-28.
 
 **AC-13** (ex-AC-G6, partie gel) — Clé i18n `vat-net-rate-frozen` (quatre locales,
-`crates/kesh-i18n/locales/*/messages.ftl`, bloc de la story ; variables `periodStart`, `periodEnd`, `year`, aucune
+`crates/kesh-i18n/locales/*/messages.ftl`, bloc de la story ; variables `periodStart`, `periodEnd` (dates suisses) et `year` (passée en
+chaîne, `year.to_string()`, sans séparateur de milliers), aucune
 variable de taux : le texte ne cite pas de chiffre, C-0-21) ; inscrite à la table des clés de message à un site de
 `crates/kesh-api/tests/textes_coherents.rs` (`:967-974`, à côté de `vat-rate-frozen` : clé, un site, variables Fluent
 ↔ variables Rust du repli de `vat_freeze_message`), que `les_replis_rust_suivent_le_catalogue` compare ;
@@ -280,7 +298,8 @@ second ne s'ouvre qu'une fois le premier relu.
 - **Temps 1 — Les dépôts en TDFN** (AC-1 à AC-7 ; `kesh-core/accounting`, `kesh-api/services`) :
   - [ ] **T1 — Tests d'abord** (rougissent sans le code) : AC-1 (somme, comparaison, delta, sans différence), AC-3.
   - [ ] **T2 — `kesh-core`** : AC-3, AC-1 (`vat_returns.rs`, `vat_annual.rs`).
-  - [ ] **T3 — `kesh-api`** : AC-1, AC-4, AC-6, AC-7 (`depots_tva.rs`, `concordance_annuelle.rs`).
+  - [ ] **T3 — `kesh-api`** : AC-1, AC-4, AC-6, AC-7 (`depots_tva.rs`, `concordance_annuelle.rs`) ; AC-12, partie
+    dépôts (`docs/api-external.md`).
   - [ ] **T4 — e2e** : montage du décompte TDFN déposé (C-5a-24, dans `tests/common/tdfn.rs` de 86-5a1) ; AC-1, AC-2,
     AC-4, AC-5, AC-7 ; mutations M8, M12, M15, M17 ; gate du temps 1 (nextest complète, E2E partiel sans objet : aucun
     écran) ; commit, revue.
@@ -289,7 +308,7 @@ second ne s'ouvre qu'une fois le premier relu.
   - [ ] **T6 — `kesh-core` et `kesh-db`** : AC-8, AC-9 (`vat_returns.rs`, `repositories/vat_returns.rs`,
     `vat_net_rates.rs`, `vat_activities.rs`, `errors.rs`, `vat_recoding.rs`) ; **gate complet** (règle `kesh-db`).
   - [ ] **T7 — `kesh-api`, e2e** : AC-10, AC-11 (`errors.rs`, `vat_return_freezes_e2e.rs`) ; mutation M7.
-  - [ ] **T8 — textes et écran des activités** : AC-12, AC-13 (dont `textes_coherents.rs`), AC-14 (libellé, test des
+  - [ ] **T8 — textes et écran des activités** : AC-12 (ligne `VAT_NET_RATE_FROZEN`), AC-13 (dont `textes_coherents.rs`), AC-14 (libellé, test des
     tables, capture), AC-15 ; garde G33 verte.
   - [ ] **T9 — gates** (§ Dev Notes) ; Change Log, File List, notes de version.
 
@@ -308,16 +327,19 @@ second ne s'ouvre qu'une fois le premier relu.
 - **`CHIFFRES_DU_FORMULAIRE` itéré en dur** : `somme_des_instantanes` (`vat_annual.rs:422`) rendrait dix-neuf chiffres
   pour une somme TDFN, et l'ordre du delta (`vat_returns.rs:1273-1284`) de même ; tous deux passent par
   `chiffres_de_la_methode` (86-5a1, inventaire classe 2).
-- **JSON effectif du brouillon périmé** : `category` devient `Option`, toujours `Some` pour les listes existantes ;
-  les champs neufs sont omis quand vides ; un test compare l'octet (AC-7).
+- **JSON effectif du brouillon périmé** : `category`, `rate`, `snapshot_tax` et `ledger_tax` deviennent `Option`,
+  toujours `Some` pour les listes existantes ; les champs neufs sont omis quand vides ; un test compare l'octet, de la
+  réponse et de l'audit (AC-7).
 - **Données jamais vues par l'Epic 84** (commun avec 86-5a1) : un instantané TDFN porte `rate_category = NULL` sur les
   lignes d'activité ; `counted_line_in_rate_range_in_tx` (`vat_returns.rs:1103`) filtre par égalité de catégorie et
   les ignore donc — voulu (AC-5).
 - **Ordre des verrous** : la garde du taux net lit `vat_returns` sous la sentinelle de société que prennent déjà les
   routes de 86-1b et le dépôt (C-0-8 de l'Epic 84 : société → … → `vat_returns`) ; aucun verrou neuf.
 - **Variante de `DbError` énumérée sans `_`** : `refus_d_element` (`vat_recoding.rs`) ne compile plus sans la
-  variante neuve (AC-9) ; chercher les autres sites par `grep -rn 'VatRateFrozen' crates` (relevé à la validation : les
-  quatre de `kesh-api/src/errors.rs`, un de `kesh-db/src/errors.rs`, un de `vat_recoding.rs`).
+  variante neuve (AC-9) ; chercher les autres sites par `grep -rn 'VatRateFrozen' crates` (relevé à la validation P2, hors
+  tests : trois dans `kesh-api/src/errors.rs` — `:2892` détails, `:2958` message, `:8455` mappage —, deux dans
+  `kesh-db/src/errors.rs` — `:2899` variante, `:3534` code —, un dans `vat_recoding.rs:1208`, et le site qui lève,
+  `vat_rates.rs:672`).
 - **Delta et somme : l'ordre et la clé** : un seul tri `ordonner_par_activite` et une clé au taux **normalisé**
   (AC-3) ; deux écritures de l'ordre ou un taux non normalisé font rougir l'octet du JSON.
 - **Instantané sans taux** : la concordance annuelle tire l'instantané du grand livre sans filtrer les avertissements
@@ -429,7 +451,7 @@ Lead). *Signal de la validation P1* : déclaré, non recyclé (défaut de la fic
 
 ## Choix autonomes et questions produit
 
-Numéros d'origine gardés (ex-86-5a). Propres à cette story : C-5a-14, C-5a-15, et C-5a2-1 à C-5a2-4 (validation P1, en fin de section). **Communs** avec 86-5a1 (recopiés,
+Numéros d'origine gardés (ex-86-5a). Propres à cette story : C-5a-14, C-5a-15, C-5a2-1 à C-5a2-4 (validation P1) et Q-5a2-1 (validation P2), en fin de section. **Communs** avec 86-5a1 (recopiés,
 dit ici et là) : C-5a-13, C-5a-24, C-5a-26, C-5a-27. Les autres choix et toutes les questions (Q-5a-1 à Q-5a-8) sont
 dans 86-5a1 ; cette story en écrit l'effet au manuel (Q-5a-1, Q-5a-6, Q-5a-8 : AC-15).
 
@@ -458,7 +480,9 @@ dans 86-5a1 ; cette story en écrit l'effet au manuel (Q-5a-1, Q-5a-6, Q-5a-8 : 
   concordance annuelle, qui ne filtre aucun avertissement bloquant ; un taux obligatoire y aurait rendu un `500` sur
   une lecture (test AC-2). Le dépôt, lui, ne passe jamais l'instantané sans taux (XML d'essai refusé). Alternative :
   refuser la concordance annuelle d'une année dont une activité n'a pas de taux (refus que ni la conception ni
-  l'Epic 84 ne posent). Réversible avant développement.
+  l'Epic 84 ne posent). Réversible avant développement. *(Précisé à la validation P2 de 86-5a2 : dans le delta et la
+  réponse de la concordance annuelle, les champs facultatifs sont `rate` et les trois impôts — `previousTax`,
+  `currentTax`, `deltaTax` ; `filedTax`, `ledgerTax`, `deltaTax` —, ni `ownRate` ni `tax`, AC-1, AC-3.)*
 
 - **C-5a2-1** (validation P1) — **Dérogation de splitting rétablie**, deux temps ordonnés (T1–T4 : AC-1 à AC-7 ; T5–T9 :
   AC-8 à AC-15), motif C-0-15 ; le décompte par crate (cinq) était faux au regard de la règle par module métier.
@@ -475,6 +499,12 @@ dans 86-5a1 ; cette story en écrit l'effet au manuel (Q-5a-1, Q-5a-6, Q-5a-8 : 
   (`None` si et seulement si le taux l'est) ; `own_rate` absent du delta (`None` à la conversion en instantané) ; tri
   unique `ordonner_par_activite`. Alternative : clé sans taux (perdrait « un élément par taux » d'un taux net changé,
   AC-7). Réversible avant développement.
+- **Q-5a2-1** (validation P2) — **La concordance annuelle ne bloque pas sur un avertissement du formulaire** : `blocking`
+  reste la liste close de l'Epic 84 ; une activité sans taux net ne se voit à la lecture que par ses champs `null`
+  (AC-2), et le refus vient à la création d'un brouillon (XML d'essai, `409 VAT_XML_FORM_NOT_FILEABLE`), comme un
+  `BOX_UNRESOLVED` en méthode effective. Tranché comme la conception (« signaler, jamais bloquer », aucune règle neuve
+  au dépôt) ; alternative : un code de blocage `net_rate_missing` (change le contrat de 84-5, écarté). Réversible avant
+  développement.
 
 ## Notes de version (à assembler à la release)
 
@@ -533,3 +563,19 @@ dans 86-5a1 ; cette story en écrit l'effet au manuel (Q-5a-1, Q-5a-6, Q-5a-8 : 
   classe 5 (C-5a2-3). Reprises croisées de `reprises-croisees.md` visant 86-5a2 : libellé de `VAT_NET_RATE_FROZEN`
   (AC-14, déjà là), exemple de repli de 86-2 (déjà là) ; rien d'autre. Statut laissé `drafted` (MEDIUM rendus) ;
   prochaine étape : passe P2, ciblée sur cette remédiation.
+- 2026-12-10 — **Validation P2 (ciblée sur la P1)** (passe ciblée : la remédiation de la validation P1). **0 CRITICAL,
+  0 HIGH, 3 MEDIUM, 9 LOW** avant remédiation ; deux MEDIUM **recyclés** de la P1, un de la fiche d'origine. Remédiés :
+  (M1, recyclé du LOW « AC-2 `ready`, `blocking` » de la P1) AC-2 mettait `VAT_NET_RATE_MISSING` parmi `blocking`, liste
+  close de l'Epic 84 (`vat_annual.rs:171-177`, `concordance_annuelle.rs:767-776`) où aucun avertissement du formulaire
+  n'entre : `ready: false` vient de `period_not_filed`, le brouillon refusé est celui de la période (Q-5a2-1) ; (M2,
+  origine, ligne pourtant reprise en P1) AC-2 attendait `ownRate` et `tax` dans la réponse de la concordance annuelle,
+  qui porte `filedTax`, `ledgerTax`, `deltaTax` (AC-1) ; annotation de C-5a-27 ; (M3, recyclé de M3 et M5 de la P1)
+  AC-7 : un taux net supprimé rend deux éléments, l'élément au taux `null` sans impôt des deux côtés (clé de AC-3).
+  LOW remédiés : décompte des sites `VatRateFrozen` des Pièges (trois dans `kesh-api/src/errors.rs`, deux dans
+  `kesh-db/src/errors.rs`, plus `vat_recoding.rs:1208` et `vat_rates.rs:672`) ; Pièges « JSON effectif » complétés
+  (`rate`, impôts, audit) ; AC-1 « `..modele.clone()` » reformulé (`vat_annual.rs:457`) ; doc-comments de
+  `chiffres_compares` (`:516`) et de `delta_entre_instantanes` (`:1254`) à récrire ; AC-10 : doc-comments de
+  `vat_freeze_message` (`:2909-2913`) et du mappage (`:8449-8452`) ; AC-9 : la garde de la suppression d'une activité
+  pour chaque année de ses taux ; AC-7 : forme de l'audit (`:343-347`) ; AC-13 : `year` en chaîne ; AC-12 réparti entre
+  les deux temps (T3, T8). Reprises croisées visant 86-5a2 : rien de neuf. Statut laissé `drafted` (MEDIUM rendus) ;
+  prochaine étape : passe P3, ciblée sur cette remédiation.
