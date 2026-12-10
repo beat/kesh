@@ -169,12 +169,15 @@ la story 8.3 de l'Epic 88)**.
     found »). **Volume** : environ 440 littéraux `New… {` et 490 avec les `…Update {`, dans une centaine de fichiers
     (dont ~50 de `crates/kesh-api/tests/`), relevés par `grep -rnoE "\b(NewProduct|NewInvoice|…) \{" crates`, construisent ces structures. **Les littéraux d'entité** (`kesh_db::entities::Invoice {`, `Contact {`, `CreditNote {`,
     `InvoiceLine {`…) ne sont pas dans ce décompte : la forme `New…` ne les couvre pas, et un champ ajouté à l'entité
-    casse leur compilation. Ils s'inventorient à part, au même titre que les autres sites (AC-10) : au moins treize
+    casse leur compilation. Ils s'inventorient à part, au même titre que les autres sites (AC-10) : au moins quinze
     relevés, `kesh-api` (`exports/csv_tables.rs:2444`, `routes/invoice_pdf_service.rs:1352, 1383, 1450, 1603`,
     `routes/invoice_email.rs:1659, 1688, 1753`, `routes/credit_notes.rs:444, 475, 509`) et `kesh-db`
-    (`repositories/invoices.rs:3304`, `repositories/credit_notes.rs:1194`), liste à reprendre par la commande de
+    (`repositories/invoices.rs:3304`, `repositories/credit_notes.rs:1194`), **plus deux déstructurations exhaustives
+    sans `..`** (`let Invoice { … } = fiche.facture;`, `services/factures.rs:402`, et `let Contact { … } = c;`,
+    `mcp/outils/contacts.rs:144`) : un champ ajouté à l'entité les casse aussi, et la compilation oblige à décider si
+    la nouvelle colonne est exposée (sortie de l'agent, fiche sans fichier) ou écartée par `_` ; liste à reprendre par la commande de
     relevé des entités (`grep -rnE "(entities::)?(Invoice|InvoiceLine|CreditNote|Contact|Product|CompanyInvoiceSettings) \{"`,
-    hors `struct`, `enum` et variantes). La mise à jour est mécanique et se mesure par la compilation, sans
+    hors `struct`, `enum` et variantes, y compris les formes `let Entité { … } =`). La mise à jour est mécanique et se mesure par la compilation, sans
     changement de comportement (C-2-7).
 
 ### Tests (AC-11)
@@ -232,7 +235,7 @@ rougissent toute la suite à l'exécution (`test_schema_guard` ne dépend pas de
 schéma réel). L'epic est déjà à dix stories (borne). Risque accepté : la story est **mécanique** (aucune règle à
 juger), son effort est l'inventaire des sites ; la revue relit les inventaires (AC-10), non une logique. Si la fiche
 se découpait malgré tout, la seule coupe verte est : 85-2a migration + squash + audit + absences admises + enums +
-champs des entités, leurs littéraux de construction (les treize relevés à l'AC-10) et lectures (`FromRow`, listes de colonnes) + export CSV ; 85-2b écritures (`New…`/`…Update`,
+champs des entités, leurs littéraux de construction (les quinze relevés à l'AC-10, déstructurations comprises) et lectures (`FromRow`, listes de colonnes) + export CSV ; 85-2b écritures (`New…`/`…Update`,
 `INSERT`/`UPDATE`, ~440 sites de construction), instantanés d'audit, copie de l'avoir.
 - Patron des `CHECK` : `BINARY … IN` (`vat_settings.sql`, `20261211000001_vat_returns.sql`) ; `BINARY … REGEXP
   '^[A-Z]{2}$'` (`20261205000002_vat_jurisdiction.sql`, `jurisdiction`) — **pas** `companies.country`, sans `BINARY`
@@ -323,3 +326,9 @@ champs des entités, leurs littéraux de construction (les treize relevés à l'
   aucune duplication de facture ; 85-7a AC-1 « modifiable sur le brouillon » ; 443 `New… {` dans 100 fichiers). Hors
   fiche, à reprendre ailleurs : `85-4a` cite encore « duplication » (l. 358 ; P2 l. 163) ; `epic-85` l. 75 ne dit pas
   que `prices_include_vat` est modifiable sur le brouillon. Statut laissé `drafted` (passe suivante requise : MEDIUM remédié).
+- 2026-12-10 — Validation P4 (ciblée sur la P3, passe ciblée, modèle B) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW ; le
+  MEDIUM, remédié : l'inventaire des littéraux d'entité de la P3 (treize sites, tous justes aux lignes citées) omettait
+  deux déstructurations exhaustives sans `..` (`services/factures.rs:402`, `let Invoice { … } = fiche.facture` ;
+  `mcp/outils/contacts.rs:144`, `let Contact { … } = c`) que l'ajout d'un champ d'entité casse à la compilation ;
+  ajoutées à AC-10 (quinze relevés) et à la coupe de repli (valeur « treize » grepée : deux sites, tous traités).
+  Statut laissé `drafted` (passe suivante requise : MEDIUM remédié).
