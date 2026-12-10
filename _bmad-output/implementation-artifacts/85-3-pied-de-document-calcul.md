@@ -1,6 +1,6 @@
 # Story 85-3 : Le pied de document — calcul
 
-Status: ready-for-dev
+Status: drafted
 
 Epic 85 « Les documents codés » (TVA-5). Aucune migration (colonnes posées par 85-2). Story de **calcul** : une
 fonction pure, son miroir SQL, ses consommateurs. L'impression est 85-6, l'écran 85-4b.
@@ -36,7 +36,8 @@ centime des pièces émises**.
     partagée C-1-8 (« la TVA attendue par taux », `kesh-core/src/accounting/vat.rs`) remplace
     `credit_note_vat_by_rate` et la boucle de `generate_invoice_journal_lines`, et alimente le paramètre `expected` du
     lecteur `invoice_settlements::sale_vat_lines` (avoir et solde) ; c'est **ce site** que 85-3 porte au pied (AC-11) ; `kesh-report/src/vat_report.rs` (TVA due par taux, l. 152 et 408, recoupée au grand
-    livre : *réconciliation TVA due*, l. 203-215) ;
+    livre : *réconciliation TVA due*, l. 203-215) — ⚠️ **retiré par la story 83-6** (Epic 83, développée avant l'Epic 85) :
+    plus un consommateur, AC-12 sans objet (C-3-14) ;
   - *SQL, via les constantes* : `line_ttc_sql!`, `INVOICE_TTC_SUBQUERY_SQL`, `INVOICE_TTC_DERIVED_JOIN_SQL`,
     `INVOICE_TTC_DERIVED_SQL`, et, pour les avoirs, `INVOICE_CREDITED_SUBQUERY_SQL`, `credit_note_ttc_derived_sql!`,
     `credit_note_ttc_sql!`, `INVOICE_CREDITED_DERIVED_JOIN_SQL`, `LIST_CREDIT_NOTES_SQL` (`invoice_settlements.rs`,
@@ -66,23 +67,32 @@ centime des pièces émises**.
    pub struct CodePied { pub code_id: Option<i64>, pub net: Decimal, pub tva: Decimal }
    pub struct Pied { pub net: Decimal, pub par_taux: Vec<TauxPied>, pub brut: Decimal,
                      pub arrondi: Decimal, pub total: Decimal }
-   pub enum RefusPied { TypeNonServi }                         // une ligne `gross` sans la branche de 8.3
+   pub enum RefusPied { TypeNonServi,                           // une ligne `gross` sans la branche de 8.3
+                        RepartitionIncoherente }                // AC-4 : les parts ne peuvent atteindre le total
    pub fn pied(lignes: &[LignePied], regle: VatRounding, arrondi_5ct: ArrondiPied) -> Result<Pied, RefusPied>;
-   /// Branche TTC : déclarée ici, implémentée par la story 8.3 de l'Epic 88.
-   pub fn pied_des_lignes_ttc(lignes: &[LignePied]) -> Result<Vec<TauxPied>, RefusPied>;
+   /// Branche TTC : déclarée ici, implémentée par la story 8.3 de l'Epic 88. Reçoit la règle de la pièce
+   /// (l'extraction en dépend : `per_line` ligne par ligne, `per_rate` une fois par taux — C-3-12).
+   pub fn pied_des_lignes_ttc(lignes: &[LignePied], regle: VatRounding) -> Result<Vec<TauxPied>, RefusPied>;
+   /// Répartition au plus fort reste, générique en la clé (AC-4, C-3-13).
+   pub fn repartir_au_plus_fort_reste<K: Ord + Clone>(total: Decimal, parts_exactes: &[(K, Decimal)])
+       -> Result<Vec<(K, Decimal)>, RefusPied>;
    ```
 
    `ArrondiPied` : soit `Calcule { actif: bool }` (pièce en cours : `invoice_rounding` sur le brut), soit
    `Fige(Decimal)` (pièce émise : `rounding_amount` stocké). `PriceType` et `VatRounding` sont les enums de 85-2.
-   **Contrat de la branche TTC, pour que 8.3 reprenne la signature telle quelle** (C-3-10) : `compte_id` (compte de
+   **Contrat de la branche TTC, pour que 8.3 reprenne la signature telle quelle** (C-3-10, C-3-12) : `compte_id` (compte de
    produit effectif de la ligne, repli sur le compte par défaut déjà résolu par l'appelant ; `None` hors écriture,
    PDF par exemple) est porté dès 85-3, bien que la branche `net` ne s'en serve pas, parce que l'interface du fichier
-   d'epic confie à 8.3 « la répartition sur les bases par (compte, code) » ; `pied` passe à `pied_des_lignes_ttc`
-   **les seules lignes `gross`**, calcule les lignes `net` par sa propre branche, puis **fusionne par taux** les deux
-   résultats (somme de `net`, `tva`, `brut` et fusion des `par_code` par `code_id`), chaque branche arrondissant sa
-   part ; l'arrondi aux 5 centimes s'applique ensuite au `brut` fusionné. Une pièce mêlant les deux types au même taux
-   est donc servie sans changer la signature ; si 8.3 décide d'arrondir la TVA du taux sur l'ensemble (une seule
-   TVA par taux, type mêlé), elle le fait **dans `pied`**, sans toucher aux types (Q-3-1).
+   d'epic confie à 8.3 « la répartition sur les bases par (compte, code) » ; `pied` partage les lignes selon
+   `type_prix`, passe à `pied_des_lignes_ttc(lignes_gross, regle)` **les seules lignes `gross`**, calcule les lignes
+   `net` par sa propre branche (règle de la pièce), puis **fusionne par taux** les deux résultats : somme de `net`,
+   `tva`, `brut`, et fusion des `par_code` par `code_id` (un code qui a des lignes des deux types additionne ses
+   parts). **Deux sous-groupes par taux, chacun arrondi au centime, puis sommés** (C-3-12, décision de 88-3a, C-3a-2) :
+   `tva(taux) = tva_net + tva_gross`, où `tva_net` est celle d'AC-2 ou d'AC-3 sur les seules lignes `net` ; `net +
+   tva = brut` reste exact par taux et au total, et une pièce sans ligne `gross` donne exactement le pied d'AC-2 et
+   d'AC-3 (aucun appel de la branche, AC-5). L'arrondi aux 5 centimes s'applique ensuite au `brut` fusionné. La
+   règle n'a plus d'autre arrondi à trancher dans `pied` : la décision est prise ici, 8.3 implémente la seule branche
+   `gross` (l'ex-Q-3-1 est tranchée par C-3-12).
    Les noms sont indicatifs ; **la signature retenue s'écrit au Dev Agent Record et à l'interface du fichier
    d'epic**, que la story 8.3 reprend telle quelle.
 2. **AC-2** — Règle `PerLine` (pièces existantes) : résultat **identique au centime** à
@@ -98,9 +108,11 @@ centime des pièces émises**.
    (`compute_line_total`, `invoices.rs:502`), si bien qu'une quantité fractionnaire donne des demi-centimes que
    l'arrondi par ligne et l'arrondi par taux ne traitent pas pareil ; au moins un tiers des montants tirés hors du
    centime —, taux de la liste suisse et 0, graine écrite au test pour rejouer un échec — C-3-6).
-3. **AC-3** — Règle `PerRate` (pièces neuves) : par taux, `net = Σ montants`, `tva = arrondi_centime(net × taux / 100)`
-   (demi vers le haut, comme `line_vat_amount`), `brut = net + tva` ; `Pied.brut = Σ brut` ; `arrondi` aux 5 centimes
-   sur `Pied.brut` ; `total = brut + arrondi`. Exemples chiffrés au test (au moins un cas où `PerLine` et `PerRate`
+3. **AC-3** — Règle `PerRate` (pièces neuves) : par taux, sur le sous-groupe des lignes `net` du taux (toutes les
+   lignes tant que 8.3 n'est pas livrée), `net = Σ montants`, `tva = arrondi_centime(net × taux / 100)`
+   (demi vers le haut, comme `line_vat_amount`), `brut = net + tva` ; le sous-groupe `gross` d'un taux, quand 8.3 le
+   sert, s'ajoute après (AC-1 : fusion par taux, chaque sous-groupe arrondi) ; `Pied.brut = Σ brut` ; `arrondi` aux
+   5 centimes sur `Pied.brut` ; `total = brut + arrondi`. Exemples chiffrés au test (au moins un cas où `PerLine` et `PerRate`
    diffèrent d'un centime).
    **Forme de `par_taux` (les deux règles)** : une entrée **par taux distinct, taux 0 compris** (le taux est la clé,
    `8.1` et `8.10` ne font qu'un, normalisé à deux décimales), triée par taux **décroissant** (convention actuelle) ;
@@ -118,8 +130,29 @@ centime des pièces émises**.
    grand net » n'a pas : quatre codes de 0,05 à 10 % arrondis chacun à 0,01 donnent 0,04 contre 0,02 pour le taux, d'où
    −0,01 sur le premier, que `chk_jel_*_nonneg` refuserait en 500). Un code à `net` nul ne reçoit rien. C'est ce que
    85-4a écrit au journal (une ligne de TVA par code).
-5. **AC-5** — Une ligne `gross` : `pied` appelle `pied_des_lignes_ttc` ; jusqu'à la story 8.3, celle-ci rend
-   `Err(RefusPied::TypeNonServi)`. Un pied sans ligne `gross` n'appelle pas la branche. Test qui fixe ce contrat (et
+   **La répartition est une fonction exposée, générique en sa clé** (C-3-13 ; demandes de 88-3a, C-3a-4, et de 86-4a,
+   AC-5, qui la réemploient — **une seule fonction pour toute la TVA des documents**, jamais réécrite) :
+   `repartir_au_plus_fort_reste(total, parts_exactes) -> Result<Vec<(K, Decimal)>, RefusPied>`, dans `pied.rs`.
+   Contrat : l'appelant fournit les **parts exactes** (non arrondies) — la fonction ne divise pas, car les trois
+   appelants calculent la part exacte autrement (ici `net_code × taux / 100` ; 88-3a `brut_code × tva_gross ÷ B` ;
+   86-4a un prorata de HT par (compte, code) ; multiplier avant de diviser, en `Decimal`) ; chaque part est **tronquée
+   au centime** (vers zéro) ; l'écart `total − Σ parts tronquées` s'exprime en centimes entiers, de même signe que
+   `total` et de valeur absolue au plus *n* (le nombre de parts), faute de quoi `Err(RepartitionIncoherente)` (jamais
+   un `unwrap` ni un `unreachable!`, § *Pattern batch*) ; ces centimes vont un à un aux parts de plus grand reste
+   (valeur absolue de la part exacte moins celle de la part tronquée), **égalité départagée par la clé croissante**
+   (`K: Ord`) ; une part exacte nulle ne reçoit rien ; le résultat garde l'ordre d'entrée. La clé d'un code est un
+   type `CleCode(Option<i64>)` dont l'ordre place `None` en dernier (l'ordre de `Option` met `None` en premier : un
+   `K = Option<i64>` brut renverserait le départage décidé ici) ; la clé d'un compte est `i64` ; une clé (compte,
+   code) est le couple. Tests : Σ exacte = `total` (propriété, générateur d'AC-2), chaque part dans [tronquée,
+   tronquée + 0,01], départage par clé et `None` en dernier, les quatre codes de 0,05 à 10 %, une clé composée,
+   `Err` si les parts tronquées dépassent le total ou si l'écart dépasse *n* centimes.
+   **Écart d'un code à son attendu base × taux** (pour que 85-4a ne fasse pas naître `VAT_AMOUNT_DEVIATION` sur un
+   pied juste) : en `per_rate`, `|tva_code − line_vat_amount(net_code, taux)| ≤ 0,01` (propriété) ; en `per_line`, la
+   somme des TVA de ligne peut s'écarter de `line_vat_amount(net_code, taux)` de plus d'un centime pour un code à
+   nombreuses lignes (jusqu'à 0,005 par ligne) — relevé pour 85-4a (tolérance `tolerance_base_par_taux`), non
+   corrigé ici : le pied ne change aucun montant d'une pièce `per_line`.
+5. **AC-5** — Une ligne `gross` : `pied` appelle `pied_des_lignes_ttc(lignes_gross, regle)` ; jusqu'à la story 8.3,
+   celle-ci rend `Err(RefusPied::TypeNonServi)` (le test fixe aussi que la règle lui est transmise, tel quel). Un pied sans ligne `gross` n'appelle pas la branche. Test qui fixe ce contrat (et
    que 8.3 réécrira).
 
 ### Le miroir SQL (kesh-db)
@@ -166,7 +199,11 @@ centime des pièces émises**.
 7. **AC-7** — Lignes `gross` en SQL : aucune n'existe tant que 8.3 n'est pas livrée (refus en amont) ; l'expression
    les traite comme `net`. Un `debug_assert` n'a pas de sens dans du SQL : le contrat se tient par (a) le commentaire
    des constantes, qui nomme la story 8.3 comme celle qui étend le miroir, (b) le test de `pied` qui fixe le refus
-   (AC-5) et (c) l'interface au fichier d'epic. Écrit à l'interface.
+   (AC-5) et (c) l'interface au fichier d'epic. Écrit à l'interface. **Forme à prévoir pour l'extension** : le terme de
+   TVA par taux (forme (c) ou dérivée) est écrit **à un seul endroit** de la macro commune, et ses sous-requêtes
+   portent le prédicat de type de ligne à un seul point d'insertion, parce que 88-3a le restreint aux lignes `net`
+   (sous-groupe arrondi, C-3-12) et fait valoir `line_total` pour une ligne `gross` : l'extension ne doit pas obliger
+   à réécrire le calcul par taux.
 
 ### Les consommateurs
 
@@ -241,11 +278,13 @@ centime des pièces émises**.
     l'écriture est identique (test sur les totaux d'or). Le test de parité d'`invoice_ttc_parity.rs` garde sa quatrième
     voie (débit créance) sur les deux règles. 85-4a remplace la forme pour les années servies et lit `par_code` ; 85-3
     n'écrit aucune ligne codée.
-12. **AC-12** — **Rapport de TVA existant** (`kesh-report/src/vat_report.rs`, route `/api/v1/reports/vat` toujours
-    servie) : la TVA due dérivée des lignes de facture se calcule **par pièce, avec sa règle**, puis s'agrège par taux ;
-    sans cela, la *réconciliation TVA due* (l. 203-215, « delta == 0 par construction ») annoncerait un faux écart de
-    quelques centimes sur toute pièce `per_rate`. Test : une pièce `per_rate` et une `per_line` dans la période,
-    `reconciliation_delta == 0`.
+12. **AC-12** — **Sans objet** (C-3-14 ; numéro gardé, d'autres fiches citent les AC suivants). Le rapport de TVA
+    dérivé des factures (`kesh-report/src/vat_report.rs`, route `/api/v1/reports/vat`, sa *réconciliation TVA due*) est
+    **retiré par la story 83-6** (Epic 83, développée avant l'Epic 85) ; le décompte lit le grand livre codé et ne
+    calcule rien depuis `invoice_lines`. Étape 0 du développement : `ls crates/kesh-report/src/vat_report.rs` ne
+    trouve rien et `grep -rn "vat_report" crates/ --include=*.rs` ne rend que des commentaires historiques ; si le
+    fichier existe encore, **la dépendance (83-6) n'est pas tenue : le développement s'arrête et le dit**, il ne
+    réécrit pas l'ancienne règle d'AC-12 (une pièce `per_rate` y annoncerait un faux écart de quelques centimes).
 13. **AC-13** — **Avoir** : `credit_notes.vat_rounding` (copié de la facture par 85-2) est lu par le total de l'avoir
     (Rust et SQL) ; un avoir total d'une facture `per_rate` éteint exactement son total (reste dû nul), test E2E et de
     parité.
@@ -256,15 +295,17 @@ centime des pièces émises**.
   arrondi à 5 centimes, deux taux, ligne à 0 %) dont les totaux, restes dus, QR et écritures sont relevés puis
   rejoués après : aucun écart (AC-2, AC-8, AC-11).
 - **Table de vecteurs commune** : `crates/kesh-core/tests/fixtures/pied-vecteurs.json` (lignes, règle, arrondi →
-  pied attendu), lue par un test Rust de `pied` et, dans 85-4b, par le test Vitest du miroir frontal ; au moins
+  pied attendu ; **chaque ligne porte `type_prix`** — `net` par défaut — **et `compte_id`**, pour que 88-3a y ajoute
+  ses vecteurs `gross` et mixtes sans changer le format que lit 85-4b), lue par un test Rust de `pied` et, dans 85-4b, par le test Vitest du miroir frontal ; au moins
   vingt cas (deux règles, plusieurs taux, deux codes au même taux, quatre codes au même taux (le cas du reste négatif
   de l'écart donné à un seul code), taux 0, arrondi à 5 centimes positif et négatif, au moins une ligne à
   demi-centime (`line_total` à quatre décimales, M7)).
 - Propriété `per_line_identique_a_l_ancien_calcul` (AC-2, oracle figé), cas `per_rate` chiffrés (AC-3), répartition par code
   (AC-4 : somme exacte, départage), branche `gross` refusée (AC-5).
+- Fonction de répartition générique (AC-4) : propriétés, départage par clé et `None` en dernier, clé composée,
+  refus `RepartitionIncoherente`, écart du code à l'attendu en `per_rate`.
 - Parité SQL deux règles, factures **et avoirs** (AC-6) ; écriture de vente et de contre-passation équilibrées et
-  égales au pied (AC-11) ; réconciliation TVA due à zéro (AC-12) ; total d'une facture `per_line` existante inchangé
-  après livraison (totaux d'or).
+  égales au pied (AC-11) ; total d'une facture `per_line` existante inchangé après livraison (totaux d'or).
 - E2E : une facture neuve à deux lignes au même taux dont l'arrondi par taux diffère de l'arrondi par ligne —
   `footer`, QR, reste dû et balance âgée égaux.
 - **Mutations** : (M1) arrondir par ligne en `per_rate` → les cas chiffrés rougissent ; (M2) arrondir par taux en
@@ -280,10 +321,11 @@ centime des pièces émises**.
 
 - [ ] T0 — Relever les totaux d'or (AC-14) **avant** tout changement de code.
 - [ ] T1 — Tests d'abord (AC-14).
-- [ ] T2 — `pied.rs`, types, branche `gross` déclarée.
+- [ ] T2 — `pied.rs`, types, branche `gross` déclarée (avec la règle), fusion par taux, fonction générique de
+  répartition au plus fort reste (AC-4).
 - [ ] T3 — Miroir SQL (factures et avoirs) et parité.
-- [ ] T4 — Consommateurs Rust, générateurs d'écritures (AC-11), rapport de TVA (AC-12), retrait des anciens helpers,
-  choix de la règle à la création.
+- [ ] T4 — Consommateurs Rust, générateurs d'écritures (AC-11), retrait des anciens helpers, choix de la règle à la
+  création. Étape 0 : vérifier que 83-6 a retiré `vat_report.rs` (AC-12).
 - [ ] T5 — `footer` en lecture, `docs/api-external.md`, manuel FR (`.tex`, jamais le PDF : une phrase au chapitre de
   la facturation — la TVA d'une pièce neuve s'arrondit par taux, celle d'une pièce existante ne change pas).
 - [ ] T6 — Dev Agent Record : signature retenue (reportée à l'interface du fichier d'epic), inventaires clos
@@ -295,7 +337,10 @@ centime des pièces émises**.
   `price_type` des lignes.
 - **85-1** (développée avant) : fonction partagée C-1-8 et lecteur `sale_vat_lines(expected)`, que l'AC-11 porte
   au pied.
-- Attendu par **85-4a** (montants des lignes codées : `par_code`), **85-4b** (le pied à l'écran, non recalculé à
+- **83-6** (Epic 83, développée avant) : retire `vat_report.rs` et ses routes (AC-12 sans objet, C-3-14).
+- Attendu par **85-4a** (montants des lignes codées : `par_code`), **88-3a** (réemploie `repartir_au_plus_fort_reste`,
+  ajoute le paramètre `regle` déjà posé ici à `pied_des_lignes_ttc`), **86-4a** (`ventiler_tva_comprise` réemploie la
+  même fonction), **85-4b** (le pied à l'écran, non recalculé à
   part — par une route de prévisualisation ou un miroir frontal tenu par des vecteurs de test communs, décision de
   85-4b), **85-5** (avoir : règle de la facture ; solde : prorata sur le pied), **85-6** (PDF), **8.3 de l'Epic 88**
   (implémente `pied_des_lignes_ttc` et étend le miroir SQL ; aucune migration).
@@ -304,7 +349,8 @@ centime des pièces émises**.
 
 - Modules : `kesh-core` (pied), `kesh-db` (miroir SQL, validation, générateurs d'écritures, avoir, solde,
   rapprochement), `kesh-api` (routes consommatrices, `footer`), `kesh-qrbill` (un commentaire), `kesh-report`
-  (balance âgée par les constantes, rapport de TVA). **Cinq modules** : la dérogation ci-dessous s'applique.
+  (balance âgée par les constantes ; l'ancien rapport de TVA est retiré par 83-6). **Cinq modules** (`kesh-report` ne
+  change que par ses tests de parité, via les constantes) : la dérogation ci-dessous s'applique.
 - Aucun contrôle visible neuf : pas de capture d'écran (le pied à l'écran est 85-4b, le PDF 85-6). Pas de migration.
   Le calcul du total n'ajoute aucune route : RBAC et société inchangés.
 - L'arrondi aux 5 centimes est un arrondi **commercial** du total à payer (écart porté au compte d'arrondi, existant) :
@@ -349,15 +395,33 @@ QR divergeraient. Risque accepté ; la revue de code relit chaque consommateur c
 - **C-3-10** — *Validation P2.* `LignePied` porte `compte_id` dès 85-3 et `pied` fusionne par taux les résultats des
   branches `net` et `gross` (AC-1) : sans cela, la story 8.3, qui répartit la TVA extraite « sur les bases par
   (compte, code) » (interface du fichier d'epic), devrait changer la signature qu'elle doit reprendre telle quelle.
-  Réversible tant que 8.3 n'est pas développée.
+  Réversible tant que 8.3 n'est pas développée. *Complété à la validation P5 (C-3-12)* : le résultat des deux branches
+  se fusionne en deux sous-groupes arrondis chacun, non en une TVA unique par taux.
 - **C-3-11** — *Validation P3.* L'avoir ne reçoit pas de paramètre `par_taux` (AC-11) : depuis 85-1 son générateur
   contre-passe les lignes lues sur la vente et ne calcule plus de TVA ; le seul site de calcul est `expected`.
   Alternative écartée : un second calcul par le pied dans le générateur de l'avoir (deux sources de la TVA de
   l'avoir). Réversible.
-- **Q-3-1** — Pièce mêlant des lignes HT et TTC au même taux : une TVA arrondie par branche, ou une seule par taux ?
-  Tranché pour 85-3 : rien à trancher, aucune ligne `gross` n'est servie (C-0-7) ; la fusion par taux fixe la forme du
-  résultat, et la story 8.3 décide de l'arrondi dans `pied` (la décision du 2026-12-06 dit « centime par taux », ce
-  qui plaide pour une seule TVA par taux), sans changer les types.
+- **C-3-12** — *Validation P5 (intégration de la reprise, point 6 : 88-3a C-3a-1, C-3a-2).* `pied_des_lignes_ttc` reçoit
+  la règle de la pièce (`regle: VatRounding`), parce que l'extraction du TTC en dépend (par ligne ou une fois par
+  taux) ; et la pièce mêlant des lignes HT et TTC au même taux se fusionne en **deux sous-groupes par taux, chacun
+  arrondi au centime, puis sommés**. Alternative écartée : une seule TVA par taux sur l'ensemble
+  (`round(Σ net × t/100 + Σ brut × t/(100+t))`), qui ne laisse pas écrire un brut au centime pour la part HT. Le motif
+  « centime par taux » de la décision du 2026-12-06 reste tenu : chaque sous-groupe d'un taux est arrondi une fois.
+  Tranche l'ex-Q-3-1 (la P2 la renvoyait à 8.3). Écart à l'interface du fichier d'epic (§ *Interface avec l'Epic 88*, ligne de la
+  fonction pure) : à compléter par la mention de la règle et des deux sous-groupes ; l'orchestrateur le porte.
+  Réversible tant que 8.3 n'est pas développée.
+- **C-3-13** — *Validation P5 (point 10 : 88-3a P1, 86-4 P1).* La répartition au plus fort reste est une fonction
+  exposée et générique (`repartir_au_plus_fort_reste`, AC-4), non un détail de `pied` : 88-3a (codes et comptes de la
+  TVA extraite) et 86-4a (`ventiler_tva_comprise`, clé (compte, code)) la réemploient. Elle reçoit des **parts
+  exactes** plutôt que des poids, parce que les trois appelants ne calculent pas la part exacte de la même façon ;
+  `None` en dernier par un type de clé dédié, parce que l'ordre de `Option` fait le contraire. Alternative écartée :
+  trois répartitions (une par appelant) — la divergence des départages ferait écrire des centimes différents pour la
+  même pièce. Réversible tant qu'aucun appelant n'est développé.
+- **C-3-14** — *Validation P5 (point 10, seconde moitié).* AC-12 (rapport de TVA dérivé des factures) est **sans
+  objet** : la story 83-6 retire `vat_report.rs`, ses routes et ses tests, et le décompte (83-1a/1b) lit le grand
+  livre. Le numéro est gardé, l'étape 0 vérifie le retrait ; si le fichier existe encore, le développement
+  s'arrête. Alternative écartée : garder l'AC conditionnel (« si le rapport existe encore, le recoller aux pièces
+  `per_rate` ») — du code écrit pour un rapport que la même release retire.
 
 ## Notes de version
 
@@ -400,3 +464,13 @@ QR divergeraient. Risque accepté ; la revue de code relit chaque consommateur c
   forme (c) complétée (terme de TVA seul, `COALESCE`, `rounding_amount`, `CASE` sur la règle) ; garde d'AC-9 lue
   jusqu'au premier `#[cfg(test)]` en colonne 0 (`invoice_email.rs:1074`) avec sonde positive ; AC-14, vecteur à
   demi-centime nommé (M7). Statut `ready-for-dev` (aucun finding au-dessus de LOW).
+- 2026-12-10 — Validation P5 (intégration de la reprise : points 6 et 10 reçus de 88-3a et 86-4) : 0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 4 LOW avant remédiation ; passe d'intégration, modèle B. Points intégrés : `pied_des_lignes_ttc` reçoit la
+  règle et `pied` fusionne par taux deux sous-groupes arrondis chacun (AC-1, AC-3, AC-5, C-3-12, ex-Q-3-1 tranchée) ;
+  répartition au plus fort reste exposée et générique (AC-4, C-3-13) ; AC-12 sans objet, 83-6 retirant `vat_report.rs`
+  (C-3-14, Contexte, Dépendances, T4). Remédié : MEDIUM — la fonction générique doit prendre des parts exactes (trois
+  appelants, trois formules) et ordonner `None` en dernier (l'ordre de `Option` fait le contraire), avec refus
+  `RepartitionIncoherente` ; LOW — AC-7 (point d'insertion du prédicat de type, terme de TVA à un seul endroit),
+  format de `pied-vecteurs.json` (`type_prix` et `compte_id` par ligne), écart du code à l'attendu base × taux
+  (propriété en `per_rate`, relevé pour 85-4a en `per_line`), Dépendances et Dev Notes (83-6, 88-3a, 86-4a). Statut
+  `drafted` (un MEDIUM : une passe ciblée suivra).
