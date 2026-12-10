@@ -399,18 +399,39 @@ exacte de la prop se relit à T0 :
 - **son propre tableau**, une ligne par activité de la réponse (`activities`, dans l'ordre de la réponse),
   `data-testid="vat-activity-shares-row-<activityId>"` : numéro et libellé (`activityNumber`, `label`, **lus de la
   réponse**, aucune seconde lecture des activités), marque « inactive » si `active: false`, chiffre d'affaires TVA
-  comprise (format suisse), part (`—` si `null`), taux net de l'année et « propre » / « autre activité » / « aucun
+  comprise (`formatSwissAmount(new Big(v))`, `journal-entries/balance.ts:244`, comme `vat-recoding.ts:540`), part
+  (`—` si `null`) et taux net de l'année **en forme française à virgule** (C-3-24 : « 8,1 % », espace insécable avant
+  « % » ; `tauxCourt(valeur, locale)`, `vat-codes/vat-code-select.ts:168`, réemployée, puis « % » : jamais
+  `formatVatRate`, qui rend « 8.10% », ni une seconde mise en forme), et « propre » / « autre activité » / « aucun
   taux » ;
 - sous le tableau, les avertissements, **un par ligne**, texte qui nomme l'activité (numéro et libellé lus de la
   réponse par `activityId` : toute activité d'un avertissement y figure — au-delà du seuil elle a un chiffre, caduque
   elle a un taux de l'année, AC-9) et la règle (« dépasse 10 % sans taux propre : un taux propre est exigé (art. 86
   al. 1 OTVA) » ; « sous le seuil trois périodes de suite : taux propre caduc au début de 2027 (art. 86 al. 4
   OTVA) » ; « … caduc depuis le début de 2026 »), le seuil et le nombre de périodes **lus de la réponse**
-  (`thresholdPct`, `periodsBeforeLapse`), jamais écrits en dur ;
+  (`thresholdPct`, `periodsBeforeLapse`, `lapsedFrom`), jamais écrits en dur — ni dans le code, ni dans les catalogues :
+  les textes portent les variables `{ $threshold }` (rendue par `tauxCourt`, « 10 » puis « % » : « 10 % »),
+  `{ $periods }` et `{ $year }` (année passée **en chaîne**, jamais groupée : « 2027 », non « 2 027 »), les exemples
+  ci-dessus n'étant que le rendu ;
+- **le texte d'un avertissement annuel se construit hors du composant** (reprise 86-5b P1) : une fonction pure
+  exportée `vatActivityWarningText(w, activite, reponse, locale)` de `vat-activities-labels.ts` (à côté de la table et
+  de `warningText` de 86-2), qui prend l'avertissement, l'activité de la réponse (`activityNumber`, `label`),
+  `thresholdPct` et `periodsBeforeLapse` de la réponse, et rend la phrase ; le panneau l'appelle sans rien écrire de
+  plus, et le formulaire de la période (86-5b, AC-9 (b)) l'appelle avec la même réponse, sans second libellé. Test
+  Vitest dans `vat-activities-labels.test.ts` (les deux codes, avec activité résolue, seuil « 10 » et « 10,5 » rendus
+  « 10 % » et « 10,5 % » en `fr-CH`) ; `getVatActivityShares` est exporté de `vat-activities.api.ts` pour le même
+  réemploi ;
 - année en effective ou non réglée : une phrase « Les parts ne se calculent qu'en TDFN ou au taux forfaitaire. »,
   aucun tableau ; année **au taux forfaitaire** : le tableau des parts, avec la phrase « Les avertissements des 10 % et
   de la caducité (art. 86 OTVA) ne valent que pour la TDFN. » (C-0-13) ;
 - erreur de chargement : message et bouton *Réessayer* (patron des écrans de TVA).
+
+**Règle d'interface du 10.12 (C-0-22), classement de ce que la story prescrit à l'écran** (C-3-25) : le panneau des
+parts est une **section de la page** *Paramètres → TVA → Activités*, non une fenêtre ; il porte **un seul champ**
+(le sélecteur d'année) et n'est pas un formulaire d'écriture ; **aucun dialogue, aucune fenêtre de création ni de
+confirmation** n'est prescrit par la story (les avertissements de saisie sont des notifications, AC-14 ; les avertissements
+annuels, des lignes de texte du panneau). Aucune fiche à historique : pas de page entière à prévoir. Rien à corriger,
+et un dialogue ajouté plus tard à la story se classerait avant d'être écrit.
 
 Client `getVatActivityShares(year)` dans `vat-activities.api.ts` et types dans `vat-activities.types.ts` (fichiers de
 86-2, aucun second client). Textes des avertissements annuels : **les deux entrées neuves**
@@ -449,7 +470,7 @@ le texte de `net-rate-missing` nomme « Paramètres → TVA → Activités ».
 
 **AC-15 — i18n, quatre locales** (`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`), **un bloc
 « Story 86-3 »** dans chaque catalogue : deux clés `journal-entries-vat-warning-…`, les clés du panneau (titre,
-colonnes du tableau, états, avertissements annuels, phrases hors TDFN et taux forfaitaire), sans clé de lien (AC-14). `sitesTotal` de
+colonnes du tableau, états, avertissements annuels, phrases hors TDFN et taux forfaitaire), sans clé de lien (AC-14) ; les textes des avertissements annuels portent `{ $threshold }`, `{ $periods }` et `{ $year }` (AC-12), **aucun `10` ni `3` littéral** de ces sens ; le « % » suit l'usage de chaque locale, en français avec une espace insécable avant lui (C-3-24). `sitesTotal` de
 `frontend/src/lib/shared/i18n-keys.test.ts` **recompté** depuis la source après l'ajout, jamais
 incrémenté de confiance. Aucun nom de personne, d'entreprise ni de logiciel tiers dans les textes.
 
@@ -465,7 +486,7 @@ incrémenté de confiance. Aucun nom de personne, d'entreprise ni de logiciel ti
   n'avertit pas d'un taux net manquant (C-3-2) ;
 - la section des activités écrite par 86-2 (`docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`,
   § « Paramètres TVA ») : les parts affichées dans les deux méthodes, la règle des 10 % et de la caducité **pour la TDFN
-  seulement**, le caractère **à confirmer** des deux constantes (art. 86 OTVA, état 2025), « Kesh avertit, il ne bloque
+  seulement**, les taux et les parts écrits à la française (« 8,1 % », espace insécable : `8,1~\%` au `.tex`), le caractère **à confirmer** des deux constantes (art. 86 OTVA, état 2025), « Kesh avertit, il ne bloque
   pas », la chaîne rompue par une année en effective ou au taux forfaitaire, la mention « provisoire », les parts
   calculées sur la date des écritures quelle que soit la façon de décompter (contre-prestations reçues : Epic 87,
   C-3-18), l'écran réservé à l'Administrateur alors que la route se lit à tout rôle ;
@@ -482,17 +503,18 @@ TDFN comme `journal-entry-vat-codes.spec.ts:389`, activité, code d'activité et
    → l'avertissement `VAT_NET_RATE_MISSING` s'affiche (texte nommant l'activité et *Paramètres → TVA → Activités*),
    l'écriture est enregistrée ;
 2. taux net posé (non propre), deux activités 89/11 posées par l'API → le panneau affiche les parts et
-   l'avertissement des 10 % ;
+   l'avertissement des 10 % ; le texte de l'avertissement et la colonne du taux portent le **séparateur français** (« 6,2 % »,
+   « 10 % », non « 6.20 », « 10.00 »), contrôlé au texte de la page ;
 3. année en effective sélectionnée → la phrase « ne se calculent qu'en TDFN… ».
 
 **AC-18 — Captures** (thème clair, base de démonstration, sous `kesh-gate-logs/`, jointes au Dev Agent Record et au
 prompt de revue) : le champ de code « équivalent pour la méthode » avec un code d'activité ; l'avertissement de taux
 manquant après enregistrement ; le panneau des parts avec un avertissement des 10 % ; le panneau avec un avertissement
-de caducité ; le panneau d'une année en effective ; le panneau « provisoire » ; le panneau d'une année au taux forfaitaire (parts, sans avertissement des 10 %).
+de caducité ; le panneau d'une année en effective ; le panneau « provisoire » ; le panneau d'une année au taux forfaitaire (parts, sans avertissement des 10 %) ; les captures montrent les taux et les parts en forme française à virgule (C-3-24).
 
 **AC-19 — `docs/api-external.md`** : la route neuve (section « Activités et taux nets » de 86-1b, AC-10), forme, rôles, refus, « ajout » au contrat ; les deux avertissements de saisie au § « Lignes codées TVA »
 (l. 546-547 ; la phrase « Deux codes (tableau au § 10) », l. 544, devient « Quatre codes ») et au tableau des avertissements (l. 3227-3228) ; la phrase du § « Recoder » sur le code d'activité
-proposé. Mention « *depuis la release de l'Epic 86* ».
+proposé. Mention « *depuis la release de l'Epic 86* ». Les chaînes décimales de la réponse (`"10.00"`, `"6.20"`) gardent le point : l'API ne formate pas (C-3-24).
 
 ## Tâches
 
@@ -772,6 +794,15 @@ ajouts (fonction neuve, variantes) se placent après `controler_lignes` pour lim
   forfaitaire, sans avertissement des 10 % ni de caducité. Réversible par le filtre de méthode de `calculer_parts`
   (règles 3 et 4 de l'AC-9). *(Réponse d'origine de la fiche : « oui, même mécanique », remplacée à la validation P1.)*
 
+- **C-3-24** — **Taux et parts à l'écran à la française** (décision du mainteneur C-0-21) : « 8,1 % » en `fr-CH`, espace
+  insécable avant « % », jamais « 8.1 % » ; les autres locales suivent leur usage, par le formatage existant
+  (`tauxCourt(valeur, locale)` pour les taux et les parts, `formatSwissAmount` pour les montants), sans second
+  formateur ; l'API garde ses chaînes à point (`"6.20"`). Le seuil et le nombre de périodes des textes viennent de la réponse
+  (variables des catalogues, aucun littéral). Motif : décision du mainteneur ; alternative : `formatVatRate` (« 8.10% »,
+  point, écarté par la décision). Réversible : oui.
+- **C-3-25** — **Classement de l'écran selon la règle d'interface du 10.12** (C-0-22) : le panneau des parts est une section
+  de page à un champ (sélecteur d'année) ; la story ne prescrit ni formulaire de quatre champs ou plus, ni dialogue, ni fiche
+  à historique ; aucun changement de forme. Réversible : oui.
 - **C-3-16** — **Aucun lien dans l'avertissement de saisie ; l'activité nommée par le magasin de 86-2 quand il est
   chargé.** Les avertissements d'une écriture s'affichent en notifications (`toast.warning(texte)`,
   `JournalEntryForm.svelte:1175`, `[id]/+page.svelte:508`) et en lignes de texte (assistant, compte rendu
@@ -894,3 +925,15 @@ ajouts (fonction neuve, variantes) se placent après `controler_lignes` pour lim
   l'historique (ligne 8, entrées des passes passées). Reprises croisées de 86-3 : toutes lues ; la reprise « AC-1 à 11,
   puis AC-12 à 19 » est tenue, à une précision près (AC-2 au temps (ii)). Statut : `drafted` (findings MEDIUM remédiés,
   non recontrôlés par une passe suivante).
+- 2026-12-10 — **Validation P4 (ciblée sur la P3)** (passe ciblée ; 0 CRITICAL, 0 HIGH, 3 MEDIUM, 2 LOW avant
+  remédiation). MEDIUM : (M1, fiche d'origine, décision C-0-21) l'affichage des taux, des parts et du seuil n'était pas
+  dit à la française (« 8,1 % ») ni rattaché au formatage existant (`formatVatRate` rend « 8.10% ») → AC-12 (`tauxCourt`,
+  `formatSwissAmount`, variables `$threshold`, `$periods`, `$year` sans littéral), AC-15, AC-16, AC-17, AC-18, AC-19, C-3-24 ;
+  (M2, fiche d'origine, décision C-0-22) aucun classement des formulaires et dialogues de l'écran → bloc « Règle d'interface
+  du 10.12 » de l'AC-12 et C-3-25 (panneau de page à un champ, aucun dialogue) ; (M3, fiche d'origine, reprise croisée
+  « Depuis 86-5b P1 » non appliquée) le texte d'un avertissement annuel n'était pas exporté hors du panneau alors que 86-5b
+  l'appelle → fonction pure `vatActivityWarningText` de `vat-activities-labels.ts` et `getVatActivityShares` exporté (AC-12,
+  test Vitest). LOW remédiés : année des textes passée en chaîne (jamais groupée) ; chaînes décimales de l'API à point
+  dites au `docs/api-external.md`. Les remédiations de la P3 (M1 à M5 et LOW) relues au code : aucune ne porte de défaut,
+  aucun recyclage. Grep de la valeur après patch (`10 %`, `8.1`, `formatVatRate`, `thresholdPct`, `texte`). Statut : `drafted`
+  (trois MEDIUM remédiés, non recontrôlés par une passe suivante).
