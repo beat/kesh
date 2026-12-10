@@ -51,7 +51,7 @@ réponse éventuelle.
   même. Motif : signaler au brouillon, ne refuser que ce qui fausserait le décompte.
 - **C-0-9** (kickoff) — **Langue des mentions** : la décision « le PDF est dans la langue de la comptabilité » vise les
   PDF que Kesh établit pour la TVA (décompte, Epic 83, Q-2-1). La facture et l'avoir gardent leur langue de document
-  (`pdf_language`, comportement existant) et leurs mentions de TVA s'écrivent dans cette langue : une facture mêlant deux
+  (comportement existant : la facture se rend dans la langue du client, `issued_invoice_pdf.rs:150`, figée dans `pdf_language` ; l'avoir dans la langue de l'installation, issue tracée) et leurs mentions de TVA s'écrivent dans cette langue : une facture mêlant deux
   langues serait illisible pour son destinataire, et la mention est un élément de la facture (art. 26 LTVA). À
   signaler au décideur dans le rapport de l'epic ; réversible par une fiche (85-6).
 - **C-0-10** (kickoff) — **#391 n'est pas fermée par l'epic** : le mainteneur l'a fermée par l'Epic 83 (2026-12-06) ;
