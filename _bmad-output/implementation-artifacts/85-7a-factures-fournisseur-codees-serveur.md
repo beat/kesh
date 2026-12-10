@@ -68,7 +68,14 @@ non déductible, acquisitions), et que le décompte le reprenne sans recodage**.
    recalculé** si la date change d'année). `vatRate` reste requis par la requête ; pour une ligne codée il est
    remplacé selon l'AC-4. Les champs entrent par la conversion commune `to_new_supplier_invoice`
    (`routes/supplier_invoices.rs:547`) : POST, PUT et complétion n'ont qu'un chemin. Le brouillon relu rend, par ligne,
-   `vatCodeId`, `vatAmount`, `declaredBaseAmount`, et, pour la pièce, `pricesIncludeVat`.
+   `vatCodeId`, `vatAmount`, `declaredBaseAmount`, et, pour la pièce, `pricesIncludeVat`. **Un `PUT` sans
+   `pricesIncludeVat` garde la valeur du brouillon** (jamais recopiée de nouveau de l'année).
+   **Le code se lit dans la société, dès l'enregistrement** (POST, `PUT`, complétion) : un `vatCodeId` inconnu ou d'une
+   autre société → `400 VAT_CODE_NOT_FOUND` (ligne nommée par sa position, sans fuite : les deux cas sont
+   indistinguables), **avant** toute lecture de sa catégorie ou de son taux — sans quoi le brouillon garderait une
+   référence d'une autre société (la FK vers `vat_codes` ne porte pas la société) et l'avertissement
+   `VAT_RATE_FROM_CODE` (`applied`) rendrait le taux de la catégorie d'une autre société. Même règle que 85-4a (« code
+   d'une autre société refusé au brouillon »). Le reste des contrôles de code est jugé à la validation (AC-6).
 2. **AC-2** — **Sens de la ligne** : `pricesIncludeVat = false` → `line_total` est le **net** (comportement actuel) ;
    `true` → `line_total` est le **brut**, et le net = brut − TVA de la ligne. La TVA de la ligne est `vatAmount` s'il
    est fourni, sinon la TVA attendue (net × taux en HT par `line_vat_amount`, `vat_from_gross` en TTC). **Trois
@@ -98,15 +105,25 @@ non déductible, acquisitions), et que le décompte le reprenne sans recodage**.
      `find_for_category_at_date`), qui **remplace** un `vatRate` contraire avec l'avertissement `VAT_RATE_FROM_CODE`
      (comme 85-4a AC-5) ; code d'achat **sans catégorie** : 0 ;
    - ligne d'**acquisition** et ligne de **TVA seule** : `vat_rate = 0` (aucune TVA facturée par le fournisseur ; le
-     taux de l'impôt sur les acquisitions se lit au code à l'écriture, AC-8) ;
-   - ligne **sans code**, ou code dont la catégorie n'a **aucun taux à la date** : le `vatRate` envoyé est conservé et
+     taux de l'impôt sur les acquisitions se lit au code à l'écriture, AC-8) ; un `vatRate` ≠ 0 envoyé sur une ligne
+     d'acquisition est remplacé par 0 avec `VAT_RATE_FROM_CODE` (`applied: 0`) ; sur une ligne de TVA seule il est
+     refusé (AC-5) ;
+   - ligne **sans code**, ou code dont la catégorie n'a **aucun taux à la date** (ce dernier cas avec l'avertissement
+     existant `VAT_RATE_MISSING_AT_DATE`, comme 85-4a AC-5, C-4a-6) : le `vatRate` envoyé est conservé et
      **contrôlé contre la liste datée** (`vat_rates::ensure_rates_valid`, `VatRateBasis::DocumentDate`) →
      `400 VAT_RATE_NOT_VALID_AT_DATE` (#396 a). Le 0 % est jugé comme tout taux (comportement des factures client,
      assumé : une société sans taux 0 à la date refuse un taux 0).
-   Le contrôle vit **dans `check_draft_input_in_tx`** (création, `PUT`, **et** complétion qui passe par
-   `create_draft_in_tx_with_policy`) **et est rejoué à la validation** (`validate_in_tx`, comme `validate_invoice`,
-   `invoices.rs:2380`) : un brouillon enregistré avant cette version, ou dont la liste des taux a changé depuis, est
-   refusé à sa validation (⚠️ à dire aux notes de version). Le test `vat_rate_at_date_e2e.rs:661` est réécrit pour
+   Le réglage du taux (remplacement compris) vit **dans `check_draft_input_in_tx`** (création, `PUT`, **et**
+   complétion qui passe par `create_draft_in_tx_with_policy`). **La validation ne remplace jamais un taux** (comme
+   C-4a-8 de 85-4a) : `validate_in_tx` récrit `total_amount` (`supplier_invoices.rs:2333`), et un remplacement à ce
+   moment changerait en silence le total que le brouillon affichait, et l'égalité au montant du QR d'une pièce
+   complétée. Seul le **contrôle contre la liste datée** est rejoué à la validation (`validate_in_tx`, comme
+   `validate_invoice`, `invoices.rs:2385`), sur les taux **enregistrés** des lignes que la troisième puce désigne (sans
+   code, ou code sans taux à la date) : un brouillon enregistré avant cette version, ou dont la liste des taux a changé
+   depuis, est refusé à sa validation (⚠️ à dire aux notes de version). Une ligne codée dont le taux enregistré
+   diffère désormais du taux du code à la date (liste changée entre le brouillon et la validation) n'est ni remplacée
+   ni refusée : l'écriture porte le taux enregistré et l'avertissement de groupe base × taux le signale ;
+   l'utilisateur ré-enregistre le brouillon pour reprendre le taux du code (C-7a-12). Le test `vat_rate_at_date_e2e.rs:661` est réécrit pour
    rougir sur l'ancien comportement ; l'en-tête `:7` suit.
 5. **AC-5** — **TVA facturée** : sur une ligne ordinaire, un écart `|vatAmount − tva_attendue| > tolerance_tva(1)` (un
    centime par ligne ; en TTC, l'attendue est `vat_from_gross(brut, taux)`) **avertit** (`VAT_AMOUNT_DEVIATION`, ligne
@@ -118,20 +135,38 @@ non déductible, acquisitions), et que le décompte le reprenne sans recodage**.
    ligne *est* la TVA) ; une `vatRate` ≠ 0 sur une ligne de TVA seule est refusée de même (`400 VALIDATION_ERROR`,
    ligne nommée). `vatAmount` = 0 vaut absent.
 
+**Canal des avertissements** (tous ceux de cette fiche : `VAT_RATE_FROM_CODE`, `VAT_RATE_MISSING_AT_DATE`,
+`VAT_AMOUNT_DEVIATION` de ligne et de groupe, `VAT_DOCUMENT_NOT_CODED`) : le champ additif **`warnings`** de la réponse
+de la facture fournisseur (nom partagé du fichier d'epic, forme `{ code, line?, details }` de 85-4a), sur `POST`,
+`PUT`, complétion et validation ; ceux de la **validation** sont aussi portés par l'entrée d'audit
+`supplier_invoice.validated` (`vatWarnings`, comme C-4a-12 de 85-4a ; `VAT_DOCUMENT_NOT_CODED` compris, comme
+85-4a AC-9). Aucune action d'audit neuve. Les avertissements ne sont pas persistés sur la pièce (un `GET` ne les
+rend pas).
+
 ### Validation
 
-6. **AC-6** — Contrôles à la date de la pièce, **jugés à la validation** (le brouillon reste libre), par les contrôles
-   de l'Epic 81 réutilisés (`controler_lignes`, appelé par `create_in_tx`) : code de la société (`VAT_CODE_NOT_FOUND`,
-   sans fuite), actif, valide pour la méthode, impôt préalable seulement sur une date assujettie, code de vente refusé
-   sur une ligne de charge. **S'y ajoute**, avant l'écriture, le **genre et la juridiction** : un code de genre
+6. **AC-6** — Contrôles à la date de la pièce, **jugés à la validation** (le brouillon reste libre, hors existence du
+   code dans la société, AC-1), par les contrôles de l'Epic 81 réutilisés, **comme 85-4a AC-7** : une **pré-passe**
+   `controler_tva_in_tx` (`repositories/vat_lines.rs:176`) sur une `LigneACoder` « base » par ligne de la pièce
+   (**rang = position** de la ligne de la pièce, débit, rôle et type du compte de charge), **avant** l'assembleur —
+   pour que `details.line` d'un refus soit la **position de la ligne de la pièce**, que l'écran 85-7b sait montrer, et
+   non l'indice d'une ligne d'écriture générée : code de la société (`VAT_CODE_NOT_FOUND`, sans fuite), actif, valide
+   pour la méthode, impôt préalable seulement sur une date assujettie (`VAT_CODE_NOT_REGISTERED`), code de vente
+   refusé sur une ligne de charge. L'écriture repasse ensuite par `create_in_tx` (mêmes contrôles, filet) ; un refus
+   de cette seconde passe est un défaut structurel (`500`, `tracing::error!`), comme en 85-4a. **Ces contrôles de code
+   valent en toute année** (C-4a-11 de 85-4a ; registre C-0-4 : « les codes imposables y sont refusés » à une date non
+   assujettie) : un code posé doit être sain pour les Epics 86 et 87. **S'y ajoute**, avant la pré-passe, le
+   **genre et la juridiction** : un code de genre
    `purchase` ou `acquisition` et de juridiction `CH` seulement ; un code de genre `sale`, `outside` ou `correction`,
    ou d'une autre juridiction, est refusé (`400 SUPPLIER_LINE_VAT_CODE_KIND`, `details { line, kind, jurisdiction }`) —
    une correction ou un code hors champ n'a pas de sens sur une pièce fournisseur (les corrections 410, 415, 420 se
    passent par écriture manuelle). `400 VAT_CODE_REQUIRED` en année assujettie, en méthode effective **et en
-   contre-prestations convenues** pour une ligne chiffrée sans code (registre C-0-8 ; `details.lines:
-   [{position, proposedCodeId?}]`) ; un `vatRate` à 0 sans code est le cas ambigu (#394), traité de même. En **année
-   non servie ou date non assujettie** (AC-10), seuls l'existence du code (société) et son genre sont jugés : aucune
-   exigence de code, aucun jugement de méthode ni d'assujettissement (l'écriture actuelle ne les porte pas).
+   contre-prestations convenues** pour une ligne chiffrée sans code (registre C-0-8 ; `details.lines: [ { position,
+   proposedVatCodeId, proposedSource } ]`, **la forme de 85-4a** — même code, même forme —, la proposition du moment,
+   `null` s'il n'y en a pas, jamais appliquée par le serveur) ; un `vatRate` à 0 sans code est le cas ambigu (#394),
+   traité de même. En **année non servie ou date non assujettie** (AC-10) : **aucune exigence de code**
+   (`VAT_CODE_REQUIRED` borné aux années servies), mais un code posé est jugé comme ci-dessus (genre, juridiction,
+   pré-passe) ; l'écriture, elle, reste l'écriture actuelle sans attribut `vat`.
 7. **AC-7** — **Écriture codée** (année effective, convenue, assujettie), par `create_in_tx` (gels et contrôles). Par
    ligne ordinaire : la charge au débit sur le compte de la ligne, **base nette** (`vat_role = 'base'`, code, groupe)
    — **jamais augmentée de la part non déductible** — ; par code, **un seul groupe** (`vat_group`, numéro du groupe
@@ -183,9 +218,10 @@ non déductible, acquisitions), et que le décompte le reprenne sans recodage**.
 11. **AC-11** — Gel, **sur chaque geste qui écrit ou supprime l'écriture d'achat** : la validation passe par
     `journal_entries::create_in_tx` → `409 VAT_PERIOD_FILED` pour une ligne codée d'une période déposée ; la
     **dévalidation** (`unvalidate_in_tx` → `delete_in_tx`, étape 3-ter-tva, `journal_entries.rs:3312` : jugée même
-    avec `enforce_ownership = false`) → `409 VAT_RETURN_FROZEN` ; l'**annulation** (contre-passation à la date de
-    l'origine, `reverse_in_tx`, qui recopie les attributs `vat` — `journal_entries.rs:4752` — sans contrôle de fond
-    mais sous le gel) → le refus du gel. Un test par geste ; aucun chemin d'écriture neuf n'est ajouté.
+    avec `enforce_ownership = false`) → `409 VAT_RETURN_FROZEN` ; l'**annulation** (`cancel_in_tx` → `reverse_owned_in_tx`,
+    `supplier_invoices.rs:3226`, contre-passation à la date de l'origine, qui recopie les attributs `vat` —
+    `reverse_in_tx_inner`, `journal_entries.rs:4752` — sans contrôle de fond mais sous le gel, par
+    `create_in_tx_inner`) → le refus du gel. Un test par geste ; aucun chemin d'écriture neuf n'est ajouté.
 12. **AC-12** — Règlement, lot de paiement, règlement groupé, lettrage : ils lisent **la valeur écrite**
     (`total_amount` à la validation ; ligne créancier de l'écriture d'achat par `purchase_payable_line`), non la
     fonction des totaux ; le total écrit est le **brut** de l'AC-2. Aucune régression (tests existants verts, attentes
@@ -194,7 +230,8 @@ non déductible, acquisitions), et que le décompte le reprenne sans recodage**.
 ### Fournisseur, contrat, manuel
 
 13. **AC-13** — Le numéro TVA du fournisseur est le `vatNumber` du contact (85-4a) ; `GET /supplier-invoices/{id}`
-    rend `supplierVatNumber` (lu au contact **à la lecture**, absent s'il n'en a pas — piste d'audit, plan point 10) ;
+    rend `supplierVatNumber` — et toute réponse mise en forme comme lui (`POST`, `PUT`, complétion, validation,
+    dévalidation) — (lu au contact **à la lecture**, absent s'il n'en a pas — piste d'audit, plan point 10) ;
     rien n'est figé sur la pièce. Aucun avertissement sur l'absence du numéro (Q-7a-3).
 14. **AC-14** — `docs/api-external.md` (factures fournisseur, complétion) : champs, refus, avertissements, ⚠️ taux
     contrôlé à la date (400 neuf, y compris à la validation d'un brouillon antérieur), `lineTotal` = montant saisi
@@ -203,7 +240,10 @@ non déductible, acquisitions), et que le décompte le reprenne sans recodage**.
     seule** ; l'usage de l'écran et ses captures sont à 85-7b (pas de double rédaction). i18n quatre locales des refus
     et avertissements neufs ; `sitesTotal` non touché (aucun écran).
 15. **AC-15** — **Assembleur pur et vecteurs.** `kesh-core` (`purchase.rs`) porte : `purchase_invoice_totals` (AC-2) et
-    `assembler_ecriture_achat(entree) -> Result<Assemblage, RefusAchat>` — lignes d'écriture codées (AC-7 à AC-10) à
+    `assembler_ecriture_achat(entree) -> Result<Assemblage, RefusAchat>` — lignes d'écriture codées (AC-7 à AC-9)
+    **et** l'écriture actuelle des années non servies (AC-10, prise sur le net et la TVA de l'AC-2 : en TTC, le débit de
+    charge est le net, non le brut) ; il **absorbe** `generate_purchase_journal_lines` (`supplier_invoices.rs:147`) :
+    un seul écrivain de l'écriture d'achat, qui rend aussi les comptes de réglage écrits (pour `check_written`) ; à
     partir des lignes (forme, net, TVA, code lu, taux du code), du statut TVA et des comptes (`CompteTva`,
     `MotifCompteTva` : compte de TVA absent ou sans le rôle → refus nommé AC-17). **Aucune lecture, aucune I/O.**
     `kesh-db` n'a que les lectures et l'appel (DRY : la seule définition du partage déductible / non déductible, de
@@ -216,12 +256,21 @@ non déductible, acquisitions), et que le décompte le reprenne sans recodage**.
     le **créancier en première ligne au crédit** ; (b) le lecteur est **durci** : `AND jel.vat_code_id IS NULL` (la
     ligne de dette n'a jamais d'attribut `vat`) — qui sert `pay_in_tx_as` (`:2549`), la création d'un lot
     (`payment_batches.rs:664`), le règlement groupé (`grouped_settlements.rs:2624`) et le lettrage (`letterings.rs:2092`,
-    dont l'ancre `:2110` se lit sur le compte de la dette). Test : règlement, lot, règlement groupé et lettrage d'une
+    dont l'ancre `:2111-2114` se lit sur le compte de la dette). Test : règlement, lot, règlement groupé et lettrage d'une
     pièce à acquisition (le compte et le montant réglés sont ceux du créancier).
     **Autres consommateurs de `line_total` et de la fonction des totaux** (inventaire clos à `grep -rn
     "purchase_invoice_totals\|line_total" crates/`) : `draft_total` (`:827`), `generate_purchase_journal_lines`
-    (`:161`), le contrôle `AMOUNT_MISMATCH` de la complétion (`imported_supplier_invoices.rs:374` : Σ **brut** de
-    l'AC-2 comparé au montant du QR), la réponse JSON de la facture (`SupplierInvoiceLineResponse`) qui rend, en plus
+    (`:161`), le contrôle `AMOUNT_MISMATCH` de la complétion **et du `PUT` d'un brouillon né de la complétion**
+    (`imported_supplier_invoices.rs:356-374`, dans `new_from_document`, fonction **pure** appelée avant toute lecture :
+    elle ne connaît ni le genre du code — une acquisition est à TVA 0 —, ni le taux du code qui remplace `vatRate`,
+    ni le défaut de `pricesIncludeVat` lu à l'année). Le contrôle **sort de `new_from_document`** et se fait **après**
+    la résolution des lignes (code lu, taux réglé, forme, convention) dans la transaction, **avant** l'`INSERT` ou
+    l'`UPDATE`, sur le Σ **brut** de l'AC-2 — la même valeur que `draft_total` écrit — comparé au montant du QR, à
+    l'égalité exacte (l'invariant actuel « `total_amount` = montant du QR = `expected_payment_amount` par
+    construction » tient) ; l'ordre des refus devise → IBAN → conversion → forme reste, `AMOUNT_MISMATCH` venant
+    après les refus de code de l'AC-1 et du taux de l'AC-4 (C-7a-13) ; test : complétion d'une pièce à QR dont une
+    ligne d'acquisition est envoyée avec `vatRate` 8,1 (total = montant facturé, admis), et d'une pièce en TTC sans
+    `pricesIncludeVat` dans le corps, année en TTC ; la réponse JSON de la facture (`SupplierInvoiceLineResponse`) qui rend, en plus
     de `lineTotal`, `lineNet`, `lineVat`, `lineGross`, `deductibleVat`, `nonDeductibleVat`, `acquisitionTax` par ligne
     (par l'assembleur), l'outil MCP des factures fournisseur (`mcp/outils/factures_fournisseur.rs:255`, total par
     ligne : il rend le **net**), l'export CSV `serialize_supplier_invoice_lines_csv` (`lineTotal` brut : colonnes de
@@ -250,13 +299,21 @@ non déductible, acquisitions), et que le décompte le reprenne sans recodage**.
 - Genre et juridiction : code de vente, hors champ, correction, étranger refusés.
 - Années non servies (TDFN, forfait, reçu, non assujetti) : écriture actuelle inchangée (octet pour octet avec un
   instantané de l'écriture d'avant), avertissement ; acquisition en TDFN écrite en ligne ordinaire.
-- `VAT_CODE_REQUIRED` : année effective convenue ; non exigé en reçu, TDFN, non assujetti ; `details.proposedCodeId`.
+- `VAT_CODE_REQUIRED` : année effective convenue ; non exigé en reçu, TDFN, non assujetti ;
+  `details.lines[].proposedVatCodeId` et `proposedSource` (forme de 85-4a).
+- Code d'une autre société au brouillon (`POST`, `PUT`, complétion) → `VAT_CODE_NOT_FOUND`, rien d'écrit, aucun taux
+  rendu ; refus de code d'une validation : `details.line` = position de la ligne de la pièce (pièce à trois lignes,
+  la deuxième fautive) ; code d'impôt préalable à une date non assujettie et code invalide pour la méthode en TDFN
+  refusés (pré-passe en toute année).
+- Validation après un changement de la liste des taux : aucun taux remplacé, `total_amount` égal au total du
+  brouillon ; avertissements dans `warnings` et dans `vatWarnings` de l'audit.
 - Gel : validation, dévalidation, annulation sur période déposée.
 - Compte de TVA absent / sans rôle ; verrou des comptes désignés (acquisition).
 - Multi-société : code d'une autre société refusé (`VAT_CODE_NOT_FOUND`, sans fuite).
 - Vecteurs communs lus par Rust (et par Vitest en 85-7b).
 - **Mutations** : (M1) recalculer la TVA au lieu de garder `vatAmount` ; (M2) refuser l'écart au lieu d'avertir ;
-  (M3) ne pas contrôler le taux à la complétion **ni à la validation** ; (M4) écrire l'acquisition en une seule ligne ;
+  (M3) ne pas contrôler le taux à la complétion **ni à la validation** ; (M3b) remplacer le taux à la validation (le
+  total change) ; (M3c) laisser `AMOUNT_MISMATCH` dans `new_from_document` (la complétion d'une acquisition rougit) ; (M4) écrire l'acquisition en une seule ligne ;
   (M5) retirer `vat_code_id IS NULL` de `purchase_payable_line` (le règlement d'une acquisition rougit) ; (M6) ajouter
   la part non déductible à la base (avertissement de groupe parasite) ; (M7) laisser le taux du code sur une ligne
   d'acquisition (le créancier gagne la TVA) ; (M8) proposer à la validation (une ligne sans code passe).
@@ -292,6 +349,15 @@ l'import de fichiers (`inbox_import.rs`) ne crée que la pièce à compléter. �
 neuf est apparu entre-temps, il passe par la même forme et la même écriture, ou s'écrit comme angle mort avec issue.
 Les seeds et fixtures qui créent des factures fournisseur datées d'une année assujettie en méthode effective sans code
 (`VAT_CODE_REQUIRED`) ou à un taux absent de la liste (`VAT_RATE_NOT_VALID_AT_DATE`) se corrigent au développement.
+**E2E existants qui créent et valident une facture fournisseur** (relevés à la validation P2, `grep -ln
+"supplier-invoices" frontend/tests/e2e/*.ts | xargs grep -ln validate`) : `annulations-datees-origine`,
+`supplier-invoice-draft-cycle`, `montants-ambigus`, `supplier-invoices`, `payment-batches`,
+`supplier-invoice-duplicate`, `supplier-internal-number`, `supplier-invoice-unknown-outcome`, `v0174-correctifs`,
+`supplier-documents` ; s'y ajoutent `inbox-import`, `supplier-invoice-scan` et `reconciliation-supplier` (complétion,
+règlement). Ils restent verts sans changement tant que la société de la base E2E n'est pas assujettie à leur date et
+que leurs taux sont dans la liste datée (le seed CI pose 8,1 % pour 2024 et après) ; un spec de TVA qui laisserait une
+inscription derrière lui les ferait rougir en `VAT_CODE_REQUIRED` — `vat-settings.spec.ts` nettoie la sienne. À
+rejouer au développement (E2E complet au dernier commit de code).
 
 ## Dev Notes
 
@@ -340,6 +406,17 @@ d'une passe à l'autre) sorte ce bloc sans refaire la fiche. Signal à l'orchest
   `400 SUPPLIER_LINE_VAT_CODE_KIND`. Un code `correction` ou `outside` n'a pas de sens sur une pièce fournisseur.
 - **C-7a-11** — Rôle de réglage de la TVA due pour les acquisitions : ajouté à la garde à l'usage (AC-17), non lu
   hors garde.
+- **C-7a-12** — La validation ne remplace jamais un taux (alignée sur C-4a-8 de 85-4a) ; elle rejoue seulement le
+  contrôle contre la liste datée des taux enregistrés. Motif : le total validé est celui du brouillon et du QR.
+  Alternative écartée : refuser une ligne codée dont le taux enregistré n'est plus celui du code (bloquerait une
+  pièce juste, la TVA étant facturée). Réversible.
+- **C-7a-13** — `AMOUNT_MISMATCH` se juge après la résolution des lignes (code, taux, forme, convention), dans la
+  transaction, et non plus dans `new_from_document`. Motif : le Σ brut de l'AC-2 dépend de lectures. Ordre : les
+  refus de code et de taux précèdent l'écart au QR (une ligne au code invalide se nomme, au lieu d'un écart qu'elle
+  rendrait inexplicable — même motif que la passe de forme avant l'écart, v017-3b). Réversible.
+- **C-7a-14** — Contrôles de code en pré-passe par position et en toute année, refus `VAT_CODE_REQUIRED` à la forme de
+  85-4a, avertissements dans `warnings` et `vatWarnings` : alignement sur 85-4a (C-4a-11, C-4a-12) — une facture
+  client et une facture fournisseur parlent le même contrat.
 - **Q-7a-1** — Chiffre 38x des acquisitions « à confirmer » (`codes-tva-final.md`) : constante de l'Epic 83, sans
   changement ici.
 - **Q-7a-2** — La TVA d'importation se déduit sur la **décision de taxation** (art. 28 al. 1 let. c LTVA), non sur la
@@ -348,7 +425,8 @@ d'une passe à l'autre) sorte ce bloc sans refaire la fiche. Signal à l'orchest
 - **Q-7a-3** — Un avertissement quand un code d'impôt préalable est posé sur la pièce d'un fournisseur sans numéro TVA
   (art. 26 al. 2 et 28 al. 1 let. a LTVA : la facture doit le porter) ? Tranché : **non pour l'instant** — aucun
   contact n'a de `vatNumber` au premier jour, chaque ligne avertirait ; à reprendre quand les contacts le portent.
-- **Q-7a-4** — La déduction naît, selon la loi (art. 29 LTVA, à confirmer : `droit-tva.md` n'en traite pas), à la
+- **Q-7a-4** — La déduction naît, selon la loi (art. 40 al. 1 let. a LTVA en contre-prestations convenues — et non
+  l'art. 29, qui exclut la déduction ; article cité par la conception § 1.5, non relu dans `droit-tva.md`), à la
   réception de la facture ; Kesh date l'écriture à la **date de la pièce** (inchangé, aussi pour le taux et les gels).
   Tranché : inchangé ; le manuel conseille de dater la pièce à sa réception si celle-ci tombe dans une autre période.
 
@@ -380,3 +458,13 @@ d'une passe à l'autre) sorte ce bloc sans refaire la fiche. Signal à l'orchest
   références de lignes, TDFN (Contexte), art. 29, numéro TVA et décision de taxation (Q-7a-2 à Q-7a-4), compte de
   charge d'une TVA seule (AC-9), source de la proposition non relue (AC-3), dépendances (Dépendances). Statut laissé à `drafted` (MEDIUM remédiés : une passe de
   plus, modèle B).
+- 2026-12-10 — **Validation P2** (passe complète, modèle B) : 0 CRITICAL, 2 HIGH, 4 MEDIUM, 8 LOW avant remédiation.
+  Remédié dans la fiche : code d'une autre société refusé dès le brouillon, avant toute lecture de son taux (H1,
+  AC-1) ; `AMOUNT_MISMATCH` sorti de `new_from_document` et jugé sur le brut résolu (H2, AC-16, C-7a-13) ; la
+  validation ne remplace plus de taux (M1, AC-4, C-7a-12) ; contrôles de code en pré-passe par position et en toute
+  année (M2, AC-6, C-7a-14) ; forme des `details` de `VAT_CODE_REQUIRED` alignée sur 85-4a (M3, AC-6, tests) ; canal
+  des avertissements (`warnings`, `vatWarnings` à l'audit) (M4) ; LOW : annulation par `reverse_owned_in_tx` (AC-11),
+  art. 40 et non 29 (Q-7a-4), `VAT_RATE_MISSING_AT_DATE` et `vatRate` d'une acquisition (AC-4), E2E existants
+  inventoriés (Inventaire), un seul écrivain de l'écriture d'achat (AC-15), `PUT` sans `pricesIncludeVat` (AC-1),
+  `supplierVatNumber` dans toutes les réponses (AC-13), ligne de l'ancre du lettrage (AC-16). Statut laissé à
+  `drafted` (HIGH et MEDIUM remédiés : une passe de plus).
