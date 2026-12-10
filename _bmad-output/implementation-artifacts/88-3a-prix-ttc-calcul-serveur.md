@@ -263,7 +263,7 @@ après cette conversion, et l'écrit site par site (résolu, ou angle mort assum
 | 16 | `kesh-api/.../services/factures.rs` (`echeances`, l. 534) | échéancier `GET /invoices/due-dates` | via le miroir SQL (site 2) |
 | 17 | `kesh-qrbill/src/types.rs:146-160` | `subtotal_ht`, `vat_lines`, `total` reçus du service | aucun calcul : reçoit le pied (site 11) |
 | 18 | `kesh-report/src/aged_receivables.rs` | balance âgée (SQL) | via `INVOICE_TTC_SUBQUERY_SQL` |
-| 19 | `kesh-report/src/vat_report.rs:131-152, 408` | ancien rapport TVA tiré de `invoice_lines` (`/api/v1/reports/vat`, `lib.rs:1780`) | lit `price_type` : base = `line_total − vat_from_gross` pour une ligne `gross` (par ligne ; un écart d'un centime avec une pièce `per_rate` est écrit au doc-comment, ce rapport n'étant plus le décompte) — **site absent de l'inventaire de 85-3**, signalé |
+| 19 | `kesh-report/src/vat_report.rs:131-152, 408` | ancien rapport TVA tiré de `invoice_lines` (`/api/v1/reports/vat`, `lib.rs:1780`) | **retiré par 83-6** (partie A), déjà fusionnée sur `release/tva-81-83` (`kesh-report/src/lib.rs` n'y a plus `vat_report`, `lib.rs` plus la route) ; cette branche le reçoit à la reprise de la branche de release (C-0-1). Étape 0 : `grep -n vat_report crates/kesh-report/src/lib.rs` à zéro ; s'il est encore là, il lit `price_type` (base = `line_total − vat_from_gross` pour une ligne `gross`) |
 | 20 | `kesh-api/.../mcp/outils/factures.rs:287`, `exports/csv_tables.rs` | `montant_ht`, colonnes `total_amount` | rien à changer (AC-9) |
 | 21 | `kesh-core/.../purchase.rs:82-103` | factures fournisseur | hors périmètre (TVA facturée saisie, 85-7a ; 85-3 C-3-5) |
 | 22 | frontend `InvoiceForm.svelte:1382` (« Total HT ») | affichage | 88-3b (miroir frontal de 85-4b + branche `gross`) |
@@ -282,8 +282,7 @@ Ce que la fiche attend, à recontrôler par la validation et à l'étape 0 (T0) 
   - **85-3** : `pied`, `LignePied`, `TauxPied`, `CodePied`, `Pied`, `ArrondiPied` ; `pied_des_lignes_ttc` déclarée
     — **demande : le paramètre `regle: VatRounding`** (AC-1), et la fusion par taux dans `pied` des sous-groupes
     `net` et `gross` ; miroir SQL `per_rate` ; `pied-vecteurs.json` ; `footer` ; conversion des consommateurs
-    (inventaire). **Signalé** : le site 19 (`vat_report.rs`) manque à l'inventaire de 85-3 (son AC-6 ne vise que les
-    `SUM(` sur `invoice_lines` du miroir).
+    (inventaire).
   - **85-4a** : `priceType` lu et écrit, ligne libre `net`, refus `PRICE_TYPE_NOT_SERVED` (levé ici), assembleur
     codé de l'écriture de vente, années non servies.
   - **85-5** : type et règle copiés sur l'avoir, contre-passation codée.
@@ -304,7 +303,7 @@ Ce que la fiche attend, à recontrôler par la validation et à l'étape 0 (T0) 
 
 - **Modules** : `kesh-core` (branche, répartition), `kesh-db` (miroir SQL, `total_amount`, validation, avoirs,
   soldes, migration conditionnelle), `kesh-api` (routes, refus retiré, réglage, PDF et e-mail via le pied),
-  `kesh-report` (`vat_report.rs`), `docs/`. `kesh-qrbill` ne change pas (il reçoit le pied).
+  `kesh-report` (seulement si `vat_report.rs` n'est pas encore retiré par 83-6, site 19), `docs/`. `kesh-qrbill` ne change pas (il reçoit le pied).
 - **DRY** : `vat_from_gross` est la seule extraction (déjà employée par l'assistant et le plan de codage) ; une seule
   répartition (`repartir_tva_extraite`) pour les codes et les comptes ; une seule source SQL (`line_ttc_sql!`).
 - **Arrondi** : `MidpointAwayFromZero` (`Money::round_to_centimes`), comme `line_vat_amount` et `ROUND` de MariaDB
@@ -325,10 +324,10 @@ Ce que la fiche attend, à recontrôler par la validation et à l'étape 0 (T0) 
 
 ### Dérogation à la règle de splitting
 
-Cinq modules (`kesh-core`, `kesh-db`, `kesh-api`, `kesh-report`, `docs`), mais un seul changement : le type d'une
+Quatre à cinq modules (`kesh-core`, `kesh-db`, `kesh-api`, `docs`, et `kesh-report` si 83-6 n'est pas encore reprise), mais un seul changement : le type d'une
 ligne entre dans la définition unique du montant dû. Scinder laisserait, entre deux stories, un pied qui accepte
 `gross` et des lecteurs (PDF, QR, reste dû, écriture) qui l'ignorent : des montants faux. La story est déjà découpée
-serveur / écran au kickoff ; le volume de `kesh-report` est d'une fonction. Risque accepté ; la revue relit chaque site
+serveur / écran au kickoff. Risque accepté ; la revue relit chaque site
 de l'inventaire contre la parité.
 
 ## Choix autonomes et questions produit
@@ -384,3 +383,5 @@ de l'inventaire contre la parité.
 
 - 2026-12-10 — Fiche créée (agent de fiche, mode non interactif), après le réalignement du reste sur l'Epic 85
   (`5a341ac41`). Statut `drafted`.
+- 2026-12-10 — Site 19 de l'inventaire : `vat_report.rs` est retiré par 83-6, présente sur `release/tva-81-83` mais pas
+  encore sur cette branche (constat fait en écrivant 88-4) ; la mention « absent de l'inventaire de 85-3 » est retirée.
