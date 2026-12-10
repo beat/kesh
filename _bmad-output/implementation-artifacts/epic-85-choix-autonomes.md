@@ -72,6 +72,13 @@ réponse éventuelle.
   87-1a pour le reçu, par ce seul prédicat. Décisions du mainteneur du 2026-12-10 : taux écrits « 8,1 % » en français ;
   règle d'interface (panneau de la page pour un formulaire de quatre champs ou plus).
 
+- **C-0-14** (fin de préparation) — Écriture des taux alignée sur la release des Epics 81 à 83 (décision du
+  coordinateur) : `formatSwissRate` au frontend, « % » par le gabarit de chaque locale, `format_vat_rate` au serveur et
+  au PDF rendant les mêmes chaînes ; un PDF figé n'est jamais réécrit. Remplace Q-4b-2, C-4b-12, C-4a-23, C-6-12 et
+  C-7a-18 dans leur forme antérieure. Le message de `VAT_RATE_NOT_VALID_AT_DATE` reste celui de la release (statu quo,
+  issue à ouvrir). 85-3 : P9 accordée par dérogation au plafond de huit (HIGH de la P8) ; MEDIUM corrigé, recontrôle à
+  l'étape 0.
+
 ## Questions produit
 
 *(Aucune au kickoff : les points ouverts sont tranchés ci-dessus ou par les décisions rappelées au fichier d'epic. Les
