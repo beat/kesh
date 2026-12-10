@@ -153,7 +153,7 @@ non déductible, acquisitions), et que le décompte le reprenne sans recodage**.
    C-4a-8 de 85-4a) : `validate_in_tx` récrit `total_amount` (`supplier_invoices.rs:2333`), et un remplacement à ce
    moment changerait en silence le total que le brouillon affichait, et l'égalité au montant du QR d'une pièce
    complétée. Seul le **contrôle contre la liste datée** est rejoué à la validation (`validate_in_tx`, comme
-   `validate_invoice`, `invoices.rs:2380`), sur les taux **enregistrés** des lignes que la troisième puce désigne (sans
+   `validate_invoice`, `kesh-db/src/repositories/invoices.rs:2380`), sur les taux **enregistrés** des lignes que la troisième puce désigne (sans
    code, ou code qui rend `SansTaux`, relu par `taux_du_code`) : un brouillon enregistré avant cette version, ou dont la liste des taux a changé
    depuis, est refusé à sa validation (⚠️ à dire aux notes de version). Une ligne codée dont le taux enregistré
    diffère désormais du taux du code à la date (liste changée entre le brouillon et la validation) n'est ni remplacée
@@ -207,7 +207,7 @@ rend pas).
    pré-passe) ; l'écriture, elle, reste l'écriture actuelle sans attribut `vat`.
    **Ordre des refus de la validation** (à copier au Dev Agent Record, relu au code) : refus existants de forme et de
    configuration (`supplier_invoices.rs`, brouillon, projet, comptes désignés) → taux contre la liste datée (AC-4) →
-   genre et juridiction de toutes les lignes codées, dans l'ordre des positions → pré-passe (rangs de
+   genre et juridiction de toutes les lignes codées (une ligne de TVA seule n'admet que la forme `Ordinaire`, AC-9), dans l'ordre des positions → pré-passe (rangs de
    `controler_lignes`, ligne par ligne puis groupe par groupe) → `VAT_CODE_REQUIRED` → refus de comptes de TVA
    (AC-17) et de taux d'acquisition (AC-8) à l'assemblage → exercice, numéro, écriture (`create_in_tx` : gels,
    `PERIOD_LOCKED`). Un refus annule la transaction : rien n'est persisté, aucun numéro n'est consommé.
@@ -243,7 +243,9 @@ rend pas).
    `declaredBaseAmount` = valeur déclarée. **La ligne est de TVA seule si et seulement si `declaredBaseAmount` est
    présent** — aucune autre colonne ne la marque (85-2) : le serveur n'a donc **pas** de refus « sans base déclarée »
    (une telle ligne est une ligne ordinaire) ; ce garde est de l'écran (85-7b AC-5). Contrôles de l'écriture : code
-   de genre `purchase` (un code d'acquisition ou autre → `SUPPLIER_LINE_VAT_CODE_KIND`), `quantity = 1` et
+   de **forme `Ordinaire`** (la fonction de forme admise de l'AC-3 et de l'AC-6 ; un code d'acquisition, ou un autre
+   genre, est refusé par `SUPPLIER_LINE_VAT_CODE_KIND` au rang des genres de l'AC-6, avant tout refus de l'AC-8),
+   `quantity = 1` et
    `unit_price = line_total` exigés (`400 VALIDATION_ERROR`, ligne nommée), pas de `vatAmount` (AC-5). Écriture : une
    ligne `tax` **au débit** de l'impôt préalable (part déductible), `vat_base_amount = declaredBaseAmount`, **sans
    ligne de base** (contrôle de l'Epic 81 « ligne `tax` sans base sauf `vat_base_amount` » respecté), dans le groupe
@@ -299,8 +301,10 @@ rend pas).
     2026-12-10) : tout message de cette fiche qui nomme un taux (`VAT_RATE_FROM_CODE`, `VAT_RATE_MISSING_AT_DATE`,
     `VAT_AMOUNT_DEVIATION`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, les refus de taux) l'écrit **`8,1 %`** en français
     (virgule, espace insécable avant `%`), en allemand, italien et anglais la forme d'avant la v0.26.0, par **la
-    fonction de formatage d'un taux par locale que pose 85-4a** (AC-6, C-4a-23), réemployée ici sous le nom que 85-4a
-    lui donne (relu à l'étape 0) — cette story n'en définit aucune autre (C-7a-18). Les `details` de la forme de 85-4a
+    fonction de formatage d'un taux par locale que pose 85-4a** (AC-6, C-4a-23), réemployée ici. **La fiche de 85-4a ne la
+    nomme pas** (son AC-6 et C-4a-23 disent « une seule fonction », sans nom) : le nom est à poser dans 85-4a avant le
+    développement (reporté à 85-4a par la validation P5) ; si elle n'existe pas encore à l'étape 0, c'est 85-4a qui la
+    pose, et cette story n'en définit aucune autre (C-7a-18). Les `details` de la forme de 85-4a
     (`VAT_RATE_FROM_CODE` : `sent`, `applied` ; `VAT_CODE_PROPOSAL_NOT_APPLIED` : `sent`, `codeRate`) portent les taux
     **en nombres décimaux, jamais en texte**, comme 85-4a (même code, même forme) ; seul le contrat existant de
     `VAT_RATE_NOT_VALID_AT_DATE` (`details.rates`, chaînes de `taux_affiche`, `kesh-db errors.rs:35`) reste tel quel.
@@ -601,3 +605,19 @@ d'une passe à l'autre) sorte ce bloc sans refaire la fiche. Signal à l'orchest
   `VatMethod::`, `VatConsideration::` (AC-10, Tests) ; (L2) `document_d_achat` « booléen ou enum » : booléen, sites
   de construction de `EntreeProposition` nommés (AC-3). Statut `drafted` (des MEDIUM rendus : une passe ciblée de
   plus, même si la remédiation ne touche que la fiche).
+- 2026-12-10 — **Validation P5 (ciblée sur la P4)** (passe ciblée, modèle C) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 1 LOW
+  avant remédiation. Remédiation de la P4 relue au code (`grep -nF`, `grep -rn`) : `taux_affiche` à `kesh-db/src/errors.rs:35`
+  (retourne une chaîne, M3 juste), `status_at_on` et `purchase_payable_line` (`:2432`), `controler_tva_in_tx` (`:176`),
+  `PURCHASE` (`company_invoice_settings.rs:1004`), `to_new_supplier_invoice` (`:547`), les sites d'`EntreeProposition`
+  (`vat_lines.rs:287`, `vat_recoding.rs:894`, tests `:190`, `:365`, `:232`, `:248`) : conformes. Garde de source (L1) :
+  aucun `VatMethod::NetTaxRate|FlatRate`, `VatConsideration::Agreed|Received` ni `est_recu` dans `supplier_invoices.rs`,
+  `imported_supplier_invoices.rs` (kesh-db et kesh-api) ni `purchase.rs`. Findings remédiés : (M4) la remédiation M1 a
+  créé une seconde définition du genre pour la TVA seule (AC-9, `purchase` seul), hors de la fonction de forme admise et
+  hors de l'ordre des refus de l'AC-6 — un code d'acquisition sur une ligne de TVA seule pouvait recevoir
+  `VAT_ACQUISITION_RATE_MISSING` avant `SUPPLIER_LINE_VAT_CODE_KIND` : la TVA seule n'admet que la forme `Ordinaire`
+  (AC-6, AC-9, ordre des refus) ; (M5) la remédiation M2 disait « sous le nom que 85-4a lui donne » : 85-4a (AC-6,
+  C-4a-23) ne nomme pas la fonction de formatage des taux — référence à un nom inexistant ; le nom est reporté à 85-4a,
+  et cette story n'en pose aucune (AC-14, C-7a-18) ; (L3) `invoices.rs:2380` désignait `routes/invoices.rs`, alors que
+  l'appel à `ensure_rates_valid` est à `kesh-db/src/repositories/invoices.rs:2380` (AC-4). Statut `drafted` (des MEDIUM
+  rendus : une passe ciblée de plus). Hors fiche, à reporter à la fiche 85-4a : nommer la fonction de formatage des taux
+  (AC-6, C-4a-23) ; son registre ne porte pas C-4a-20 à C-4a-24.
