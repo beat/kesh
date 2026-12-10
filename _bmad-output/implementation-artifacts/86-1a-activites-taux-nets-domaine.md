@@ -51,10 +51,14 @@ n'avertit ni des parts ni de la caducité (86-3), ne gèle aucun taux (`VAT_NET_
 - Le taux est **annuel** (C-0-7) : le changement de taux en cours de période (art. 81 al. 2 OTVA) n'est pas modélisé —
   limite, issue ouverte par 86-1b.
 
-**Taille** (§ *Règle de splitting préventif*) : **cinq modules** — `kesh-vat`, `kesh-core`, `kesh-db`, `kesh-api`
-(export CSV et constructions mécaniques de `VatCodeFields` seulement, aucune route), `docs/`
-(`migrations-idempotence-audit.md`). Aucun catalogue i18n, aucun fichier du frontend. Seuil tenu : aucune dérogation
-(C-0-16).
+**Taille** (§ *Règle de splitting préventif*) : **cinq crates ou dossiers de premier niveau** — `kesh-vat`,
+`kesh-core`, `kesh-db`, `kesh-api` (export CSV et constructions mécaniques de `VatCodeFields` seulement, aucune
+route), `docs/` (`migrations-idempotence-audit.md`) — mais **huit modules métier** (CLAUDE.md compte les « modules
+métier de premier niveau » comme les crates, et la décision prise pour 86-4a vaut ici) : `kesh-vat`,
+`kesh-core/accounting` (`vat_settings`, `vat_activities`), `kesh-db` : migration et squash, entités et dépôts,
+`backup` (trois modules), `kesh-api` : `exports`, `routes/vat_codes` (une ligne), `docs/`. Aucun catalogue i18n, aucun fichier du
+frontend. **Seuil dépassé au second décompte : dérogation écrite** (section *Dérogation à la règle de splitting*,
+C-1-19), la story ayant déjà été découpée une fois (C-0-16).
 
 ### Correspondance des critères (fiche 86-1 → 86-1a)
 
@@ -152,7 +156,8 @@ idx_vat_codes_activity (activity_id)`. **Aucun `CHECK`** sur la règle du code d
    `tracked-by-sqlx`, sur le modèle de la ligne `20261211000001` (`:129`). En-tête `## Table d'audit (N migrations)`, ligne
    `Total` (avec « + 1 Story 86-1a ») et compteur `tracked-by-sqlx` **recomptés depuis le tableau**
    (`ls crates/kesh-db/migrations/*.sql | wc -l` et `grep -c '^| \`20' docs/migrations-idempotence-audit.md` égaux ;
-   **107** fichiers et **107** lignes à la tête lue (`403b05fe3`), **108** avec la nôtre, plus les migrations des
+   **107** fichiers et **107** lignes à la tête lue (`403b05fe3`), **108** avec la nôtre (statistiques : `tracked-by-sqlx`
+   93 → **94**, `yes` 14 inchangé, `no` 0 ; la somme égale le total), plus les migrations des
    Epics 85 (`20261214000001_vat_documents`), 84 bis (`20261215000001_vat_return_payment`) et 87
    (`20261216000001_vat_instalments`) que la branche aura reprises à l'étape 0 : tous ces horodatages précèdent le nôtre,
    qui reste le dernier — l'ordre se contrôle quand même à l'intégration).
@@ -199,8 +204,11 @@ mise à jour `lib.rs:1-30`). La crate reste **sans dépendance** (`Cargo.toml` i
   `crates/kesh-core/src/accounting/vat_settings.rs:226-262` (source, état lu, unité) ;
 - `pub struct ConstanteAConfirmer { pub nom: &'static str, pub valeur: &'static str, pub source: &'static str, pub
   etat: &'static str }` et `pub const CONSTANTES_A_CONFIRMER: &[ConstanteAConfirmer]` : une entrée par constante **à
-  confirmer** de ce module — **cinq** : `SEUIL_PART_ACTIVITE_PCT`, `PERIODES_AVANT_CADUCITE` (art. 86),
-  `SEUIL_TDFN_CHIFFRE_AFFAIRES`, `SEUIL_TDFN_IMPOT`, `PERIODES_MIN_EFFECTIVE_AVANT_TDFN` ; les deux durées confirmées
+  confirmer** de ce module — **cinq**, chacune **sous le nom exact de sa constante** : `SEUIL_PART_ACTIVITE_PCT`,
+  `PERIODES_AVANT_CADUCITE` (art. 86), `SEUIL_TDFN_CHIFFRE_AFFAIRES_CENTIMES`, `SEUIL_TDFN_IMPOT_CENTIMES`,
+  `PERIODES_MIN_EFFECTIVE_AVANT_TDFN` (les noms sans `_CENTIMES` sont ceux de `kesh-core`, AC-7, et n'entrent pas ici) ;
+  `valeur` est la valeur **dans l'unité de la constante** (`"502400000"`, `"10800000"`) et `etat` écrit l'unité et la
+  valeur en francs (« centimes ; 5 024 000 CHF ») ; les deux durées confirmées
   (`PERIODES_MIN_TDFN_AVANT_EFFECTIVE`, `PERIODES_MIN_TAUX_FORFAITAIRE`, et toute constante confirmée que 86-5a, 86-6 ou
   ex-86-8 ajoutera) n'y figurent **pas** et leur doc dit « Confirmée », jamais « à confirmer » ; la doc du registre
   reprend l'avertissement de `vat_settings.rs:275-288` (valeurs aussi écrites en toutes lettres dans des textes : clés
@@ -211,11 +219,15 @@ mise à jour `lib.rs:1-30`). La crate reste **sans dépendance** (`Cargo.toml` i
 
 Tests (dans `droit.rs`, `mod tests`) : une valeur attendue par constante (assertion littérale, une par test) ; chaque
 `nom` du registre est une `pub const` de `droit.rs` dont la doc contient « à confirmer » (patron de
-`vat_settings_tests.rs:155-180`, `include_str!("droit.rs")`) ; chaque `valeur` du registre égale `to_string()` de la
+`vat_settings_tests.rs:155-180`, `include_str!("droit.rs")`, **mais la recherche porte sur `pub const {nom}:` avec les
+deux-points** : le patron de `kesh-core` cherche `pub const {nom}` et trouverait `SEUIL_TDFN_CHIFFRE_AFFAIRES` comme
+préfixe de `SEUIL_TDFN_CHIFFRE_AFFAIRES_CENTIMES`, si bien qu'un nom faux passerait) ; chaque `valeur` du registre égale `to_string()` de la
 constante nommée (table de correspondance écrite dans le test, une ligne par entrée — un nom sans ligne fait rougir ;
 une constante tableau se rend par ses éléments joints par `", "`, `[3, 12]` → `"3, 12"`, forme que 86-6 emploie pour
 `PERIODICITES_TAUX_FORFAITAIRE`, un tableau n'ayant pas de `to_string()`) ;
-aucune constante documentée « à confirmer » n'est absente du registre (balayage du source).
+aucune constante documentée « à confirmer » n'est absente du registre (balayage du source : seules comptent les
+`pub const` dont le **bloc de doc contigu** contient « à confirmer » — la doc du module et celle du registre le disent
+aussi, sans désigner une constante).
 
 **AC-7 — `kesh-core` lit, sans second littéral.** Dans `vat_settings.rs` :
 - `PERIODES_MIN_EFFECTIVE_AVANT_TDFN`, `PERIODES_MIN_TDFN_AVANT_EFFECTIVE`, `PERIODES_MIN_TAUX_FORFAITAIRE` deviennent
@@ -250,7 +262,8 @@ aucune constante documentée « à confirmer » n'est absente du registre (balay
 
 **AC-9 — Taux net, règle pure** (même module) :
 - `pub fn valider_taux_net(numero: &ActivityId, rate: Decimal, method: &str) -> Result<VatMethod, VatNetRateRuleError>` :
-  méthode ∈ {`net_tax_rate`, `flat_rate`} (`effective` et toute autre chaîne → `MethodeInvalide`) ; taux `> 0`,
+  méthode lue par `VatMethod::from_str` (DRY : aucune seconde liste de chaînes), ∈ {`net_tax_rate`, `flat_rate`}
+  (`effective` et toute chaîne inconnue → `MethodeInvalide`) ; taux `> 0`,
   `≤ 100`, au plus deux décimales **significatives** (`2.50` et `2.500` sont admis, `2.555` refusé : le taux est
   normalisé avant le contrôle, et la colonne `DECIMAL(5,2)` n'arrondit donc jamais en silence) → `TauxHorsBornes` /
   `TauxTropPrecis` ; **code technique** : le taux (en centièmes,
@@ -280,10 +293,15 @@ l'inscrit à l'audit (C-1-10). (Les autres avertissements de l'epic sont de 86-3
 `VatNetRateFields`. `VatCode` reçoit `pub activity_id: Option<i64>` et `VAT_CODE_COLS`
 (`repositories/vat_codes.rs:38-40`) la colonne ; `VatCodeFields` (`entities/vat_code.rs:97-107`) reçoit
 `activity_id: Option<i64>`, écrite par `create_in_tx` (`:268-303`) et `update_in_tx` (`:306-350`) ;
-`install_swiss_set_in_tx` laisse `NULL`. Les constructions de `VatCodeFields` (`routes/vat_codes.rs`,
-`repositories/vat_codes.rs`, `tests/vat_codes_repository.rs` ×2) reçoivent le champ ; dans les routes, en attendant
-86-1b : `None` à la création, **la valeur lue** (`before.activity_id`) à la modification, de sorte qu'aucun `PUT` n'efface
-une activité posée par l'import d'une sauvegarde (C-1-18).
+`install_swiss_set_in_tx` laisse `NULL`. **Sites à compléter** (`grep -rn 'VatCodeFields {\|VatCode {' crates`, relevé à
+la tête lue) : `VatCodeFields {` — **trois** : `routes/vat_codes.rs:377` (dans `analyser`, **une seule construction pour
+le `POST` (`:668`) et le `PUT` (`:717`)**), `repositories/vat_codes.rs:578` (`install_swiss_set_in_tx`),
+`tests/vat_codes_repository.rs:36` (l'aide `champs`, que les autres tests clonent) ; `VatCode {` — **trois** :
+`routes/vat_codes.rs:1045` (`code_lu`, dans `mod tests`), `routes/contrepartie_tva_tests.rs:45`,
+`tests/vat_form_repository.rs:814`. En attendant 86-1b : `analyser` pose `activity_id: None` (elle ne connaît pas le
+code lu) ; **`update_vat_code` écrase ensuite la valeur par celle du code lu** (`a.fields.activity_id =
+before.activity_id;`, juste après la lecture de `before` et avant l'appel à `update_in_tx`, `:728-758`), de sorte qu'aucun
+`PUT` n'efface une activité posée par l'import d'une sauvegarde (C-1-18) ; 86-1b retire cette ligne et lit le corps.
 
 **AC-12 — Dépôt des activités** (`crates/kesh-db/src/repositories/vat_activities.rs`) : `list_by_company(executor,
 company_id, include_inactive)` — **générique en `Executor`** (86-3 la lit dans sa transaction), `find_by_id_for_company(executor, company_id, id)`, `create_in_tx`, `update_in_tx`
@@ -292,7 +310,10 @@ company_id, include_inactive)` — **générique en `Executor`** (86-3 la lit da
 `number_exists_in_tx(tx, company_id, numero, except_id)`, et la **liste close des emplois** :
 `pub const EMPLOIS: &[(&str, &str)] = &[("vat_codes", "activity_id")]`,
 `pub const CLES_QUI_NE_SONT_PAS_DES_EMPLOIS: &[(&str, &str)] = &[("vat_net_rates", "activity_id")]`,
-`references_of_in_tx(tx, activity_id)` (patron de `vat_codes.rs:41-60, 416-433`). Garde neuve
+`references_of_in_tx(tx, activity_id)` (patron de `vat_codes.rs:41-60, 416-433`). **Verrous** : chaque écriture
+s'appelle sous le verrou de société (`bank_accounts::acquire_company_sentinel_lock`, que la doc de
+`vat_codes::create_in_tx` impose déjà à son appelant) et le dit dans sa doc ; l'ordre est sentinelle → activité →
+taux nets. Garde neuve
 `toute_cle_vers_vat_activities_est_triee` (patron de `tests/vat_codes_repository.rs:62`, lecture de
 `information_schema.KEY_COLUMN_USAGE`).
 
@@ -308,9 +329,9 @@ l'activité lue sous verrou (test : une écriture avec une activité d'une autre
 
 **AC-14 — Sauvegarde et export** :
 1. `TABLES_TO_TRUNCATE` (`crates/kesh-db/src/backup.rs:27-140`) : `"vat_net_rates"` puis `"vat_activities"`, **après**
-   `"vat_codes"` (`:129`) et avant `"vat_years"` (enfants → parents : `vat_codes` et `vat_net_rates` référencent
+   `"vat_codes"` (`:132`) et avant `"vat_years"` (`:133`) (enfants → parents : `vat_codes` et `vat_net_rates` référencent
    `vat_activities`), commentaire de story ; `backup_inventory_matches_schema` vert.
-2. `ABSENCES_ADMISES_EPIC_37` (`:180-299`) : `Absence::Table("vat_activities")`, `Absence::Table("vat_net_rates")`,
+2. `ABSENCES_ADMISES_EPIC_37` (`:179-303`) : `Absence::Table("vat_activities")`, `Absence::Table("vat_net_rates")`,
    `Absence::Colonne("vat_codes", "activity_id")`, migration `20261218000001`, commentaire : une sauvegarde antérieure se
    réimporte sans activité ni taux, codes sans activité. Test d'import d'une sauvegarde antérieure (patron de
    `tests/admin_full_import_e2e.rs:6772`, tables retirées) : import accepté, tables vides, `activity_id` `NULL`.
@@ -320,7 +341,10 @@ l'activité lue sous verrou (test : une écriture avec une activité d'une autre
 4. Export CSV global (`crates/kesh-api/src/exports/global.rs:143-181`) : `vat_activities` et `vat_net_rates` ajoutées
    (données comptables : un autre logiciel relit l'activité d'une ligne), sérialiseurs dans
    `exports/csv_tables.rs` sur le patron de `serialize_vat_codes_csv` (`:1010`), qui reçoit la colonne `activity_id` ;
-   la garde de `TABLES_HORS_EXPORT` reste verte. `exports_global_e2e` relu.
+   la garde de `TABLES_HORS_EXPORT` reste verte. `exports_global_e2e` : les deux fichiers entrent à la liste des comptes de
+   lignes (`exports_global_e2e.rs:1095-1130`, `("vat_activities.csv", 0)` et `("vat_net_rates.csv", 0)`, après les lignes
+   de `vat_years.csv`) ; le taux s'écrit avec `fmt_decimal_scale(.., DEC_5_2)` comme `deductible_pct`, `activity_id` en
+   **dernière colonne** de `vat_codes.csv` (après `jurisdiction`, aucune colonne existante décalée).
 5. Autres listes de tables relues et complétées par le même grep que pour `vat_return_documents`
    (`grep -rln 'vat_return_documents' crates`) : `pre_upgrade_backup/tests.rs:56`, `tests/onboarding_audit_e2e.rs:2136`,
    `kesh-db/tests/common/mod.rs:229` (bases partielles), `migrations_fresh_install.rs` ; chaque site écrit au Dev Agent
@@ -337,12 +361,14 @@ l'activité lue sous verrou (test : une écriture avec une activité d'une autre
 - [ ] **0. Étape 0** — relire au code chaque ligne citée (tête de la branche au moment du développement, après reprise
   des Epics 84 et 85, C-0-1) ; écrire au Change Log les écarts et leur correction ; recompter migrations, constructions
   `VatCodeFields`.
+*(Deux temps ordonnés, C-1-19 : temps 1 = tâches 1 à 3 ; temps 2 = tâches 4 à 6 ; chacun avec son commit et sa revue.)*
+
 - [ ] **1. Tests d'abord** (AC-6 à AC-10) : tests purs `kesh-vat` et `kesh-core` rouges sans le code.
 - [ ] **2. `kesh_vat::droit`** et `technical_rate` (AC-6, AC-9) ; refactor du contrôle métier `checks.rs:475-501`.
 - [ ] **3. `kesh-core`** : constantes lues (AC-7), `vat_activities.rs` (AC-8 à AC-10).
 - [ ] **4. Migration** (AC-1 à AC-5), T0 sur base jetable, squash, `sha384`, audit P5, P6, P7.
 - [ ] **5. `kesh-db`** : entités, dépôts, garde des clés (AC-11 à AC-13) ; `VatCode`/`VatCodeFields` et leurs
-  constructions (C-1-18).
+  constructions — les six sites de l'AC-11 (C-1-18).
 - [ ] **6. Sauvegarde et export** (AC-14).
 - [ ] **7. Gates** (§ *Tests prescrits et gates*), Dev Agent Record, Change Log.
 
@@ -357,12 +383,12 @@ l'activité lue sous verrou (test : une écriture avec une activité d'une autre
 - `kesh-core/src/accounting/vat_settings.rs:203-305` : constantes et registre `CONSTANTES_A_CONFIRMER` ; tests
   `vat_settings_tests.rs:90-185`.
 - `kesh-db` : `VAT_CODE_COLS`, `EMPLOIS` (`repositories/vat_codes.rs:38-60`) ; `create_in_tx`, `update_in_tx`,
-  `delete_in_tx`, `references_of_in_tx` (`:268-433`) ; `backup.rs:27-140` (inventaire), `:180-299` (absences
+  `delete_in_tx`, `references_of_in_tx` (`:268-433`) ; `backup.rs:27-140` (inventaire), `:179-303` (absences
   admises) ; dernière migration `20261211000001_vat_returns.sql` ; 107 fichiers ; audit P5 : 107 lignes, 93
   `tracked-by-sqlx`, 14 `yes`.
 - `kesh-api` : constructions de `VatCodeFields` dans `routes/vat_codes.rs` (touchées mécaniquement, AC-11) ; export CSV
   `exports/global.rs:143-181`, `exports/csv_tables.rs:1010`.
-- Epic 85 (lecture seule, `91734d9fe`) : migration attendue `20261214000001_vat_documents.sql`, antérieure à la nôtre ;
+- Epic 85 (lecture seule, `91734d9fe` ; relue en validation P1 à `ee3912e18`, même migration) : migration attendue `20261214000001_vat_documents.sql`, antérieure à la nôtre ;
   elle ajoute des emplois de `vat_codes` (lignes de document, articles) et des absences admises — compteurs et listes
   recomptés à la reprise.
 
@@ -388,7 +414,8 @@ crates/kesh-api/src/exports/csv_tables.rs`. **Résolus ici** : `create_in_tx`, `
 `vat_activities` : `create_in_tx`, `update_in_tx`, `delete_in_tx` (appelés par les routes de 86-1b), import d'installation
 (sauvegarde), vidage de test. `vat_net_rates` : `upsert_in_tx`, `delete_in_tx`, `vat_activities::delete_in_tx`, import.
 86-5a ajoutera la garde `VAT_NET_RATE_FROZEN` à `upsert_in_tx`, `delete_in_tx` et à la suppression par l'activité — et à
-rien d'autre. 86-1b n'ajoute aucun chemin d'écriture de ces deux tables (sa confirmation écrit `vat_codes` et
+rien d'autre. D'ici là aucun taux n'est gelé : sans effet, aucun décompte en TDFN ne pouvant être déposé avant 86-5a
+(le formulaire reste refusé hors effective, `VAT_FORM_UNAVAILABLE`). 86-1b n'ajoute aucun chemin d'écriture de ces deux tables (sa confirmation écrit `vat_codes` et
 `vat_code_equivalences`).
 
 ### Tests prescrits et gates
@@ -418,6 +445,24 @@ warnings`, `scripts/test-fast.sh --ci` ; frontend : **sans objet** (aucun fichie
 touché ; si l'étape 0 en touche un, `npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit`, `npm run build`) ;
 E2E Playwright : **sans objet** (aucun écran ; la spec `smoke.spec.ts` suffit au harnais). `gate-ci` et E2E complet :
 fin d'epic. Captures d'écran : **sans objet** (aucun contrôle visible).
+
+### Dérogation à la règle de splitting
+
+Huit modules métier (dont cinq crates ou dossiers) pour un seuil de cinq, et 15 critères. **Motif : l'arbitrage C-0-15
+et la borne de dix stories** (86-1 est déjà découpée en 86-1a et 86-1b par C-0-16 ; un second découpage porterait
+l'epic à onze stories, que le kickoff interdit) — et le fait que ce qui s'étale sur ces modules est **mécanique** : un
+module de droit sans I/O, une migration DDL, trois dépôts sur un patron existant, deux listes de sauvegarde, un
+sérialiseur CSV. Deux contreparties, qui font partie de la story :
+
+1. **Développement en deux temps ordonnés**, chacun avec son commit et sa revue de code : **temps 1** (AC-6 à AC-10 :
+   `kesh_vat::droit`, `technical_rate`, règles pures de `kesh-core` ; aucun accès à la base), puis **temps 2**
+   (AC-1 à AC-5 et AC-11 à AC-14 : migration, entités, dépôts, sauvegarde et export). Le temps 2 ne commence qu'après
+   la clôture de la revue du temps 1 ; les gates s'appliquent au dernier commit de code de chaque temps (nextest
+   complète dès que `crates/kesh-db/` est touché, donc au temps 2 ; au temps 1, `fmt`, `clippy` et les binaires de
+   `kesh-vat` et `kesh-core`).
+2. **Découpage rétabli** si une passe de validation ou de revue voit un défaut **recyclé** (né d'une remédiation, ou
+   revenu sous une autre forme) : coupe selon les deux temps ci-dessus, et l'orchestrateur retire une autre story de
+   l'epic pour rester dans la borne (C-0-15).
 
 ### Notes de version (à assembler à la release)
 
@@ -450,7 +495,9 @@ Numéros d'origine conservés (fiche 86-1) ; les choix et questions propres à 8
 - **C-1-1** — **Périmètre du passage des constantes (C-0-6)** : 86-1a passe dans `kesh_vat::droit` les cinq constantes
   scalaires (deux seuils TDFN en centimes, trois durées) ; `PERIODICITES_TAUX_FORFAITAIRE`, liste de `VatPeriodicity`
   (type de `kesh-core`, que la crate sans dépendance ne peut nommer), reste dans `kesh-core` jusqu'à 86-6, qui la
-  ramène avec `PERIOD_MONTHS_FLAT_TAX_RATE` à une seule constante (ligne 86-6 du fichier d'epic). Alternative : la
+  ramène avec `PERIOD_MONTHS_FLAT_TAX_RATE` à une seule constante (ligne 86-6 du fichier d'epic). `SEUIL_DECOMPTE_ANNUEL`
+  et `SEUIL_LIBERATION` (décompte annuel, libération de l'assujettissement : hors TDFN et taux forfaitaire, donc hors
+  C-0-6) et les constantes de la méthode effective **restent** dans `kesh-core` avec leur registre. Alternative : la
   passer ici en mois `[1, 3, 6, 12]`, ce qui laisserait deux constantes divergentes dans la même crate jusqu'à 86-6.
   Réversible : oui. Sans effet sur le comportement.
 - **C-1-3** (commun avec 86-1b) — **Code technique inconnu refusé à la création de l'activité** : la règle pure
@@ -476,10 +523,16 @@ Numéros d'origine conservés (fiche 86-1) ; les choix et questions propres à 8
   code de vente TDFN existant ni modifiable ni corrigeable, et toute création impossible ; `proposer_codes` n'a d'appelant
   que les routes de 86-1b et dépend d'un libellé lu au catalogue i18n. Alternative : la coupe à la lettre (AC-1 à 16),
   écartée pour l'état intermédiaire décrit. Réversible : oui.
-- **C-1-18** (découpage) — **Constructions de `VatCodeFields` dans les routes en attendant 86-1b** : `None` au `POST`,
-  `before.activity_id` au `PUT` ; une activité posée par l'import d'une sauvegarde n'est jamais effacée par un `PUT` qui
+- **C-1-18** (découpage ; mécanisme précisé en validation P1) — **Valeurs d'attente de `VatCodeFields.activity_id` dans
+  les routes en attendant 86-1b** : `analyser` (construction unique, commune au `POST` et au `PUT`) pose `None` ; le
+  `PUT` la remplace par `before.activity_id` après la lecture de `before` ; une activité posée par l'import d'une sauvegarde n'est jamais effacée par un `PUT` qui
   ne la connaît pas. 86-1b remplace ces valeurs par celles du corps. Alternative : `None` partout (perte silencieuse
   possible entre les deux stories). Réversible : oui. Sans effet visible.
+- **C-1-19** (validation P1) — **Dérogation à la règle de splitting rétablie** : la fiche déclarait « cinq modules,
+  seuil tenu » en comptant les crates seulement. Au décompte par module métier (CLAUDE.md : « modules métier de premier
+  niveau » ; décision de l'orchestrateur pour 86-4a), la story en touche huit. Motif et contreparties : section
+  *Dérogation à la règle de splitting*. Alternative : un second découpage (temps 1 / temps 2 en deux stories), écarté
+  par la borne de dix stories (C-0-15). Réversible : oui (l'orchestrateur peut préférer le découpage).
 - **Q-1-1** — Un **taux net d'une année antérieure à 2025** (TDFN à deux taux au plus, XML `netTaxRateMethod` non
   servi) : *réponse retenue en attendant* — admis sans avertissement (pas de certitude ; le XML de ces années n'est pas
   servi par Kesh).
@@ -507,3 +560,16 @@ Numéros d'origine conservés (fiche 86-1) ; les choix et questions propres à 8
   C-1-6, C-1-10, C-1-15, questions Q-1-1, Q-1-2 ; choix neufs du découpage C-1-17, C-1-18. Cinq modules : section
   « Dérogation à la règle de splitting » retirée. Aucune passe de validation n'a encore porté sur cette fiche telle
   que découpée. Statut `drafted`.
+- 2026-12-10 — **Validation P1** (passe complète) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 9 LOW — aucun n'est issu d'une
+  remédiation d'une passe précédente (fiche d'origine et découpage). **MEDIUM** : (1) registre `CONSTANTES_A_CONFIRMER`
+  de `kesh_vat::droit` nommant `SEUIL_TDFN_CHIFFRE_AFFAIRES` et `SEUIL_TDFN_IMPOT` alors que les constantes sont
+  `…_CENTIMES` (test « le nom est une `pub const` » insatisfiable, ou satisfait par un préfixe) → noms exacts, unité de
+  `valeur`, recherche `pub const {nom}:` ; (2) « cinq modules, seuil tenu » au seul décompte des crates (huit modules
+  métier) → section *Dérogation à la règle de splitting* et C-1-19 (deux temps ordonnés) ; (3) C-1-18 placée sur des
+  sites inexacts (`analyser` est une construction unique pour `POST` et `PUT`, sans `before` ; `VatCodeFields {` ×3 et non
+  ×2 au dépôt de tests ; trois littéraux `VatCode {` omis) → mécanisme et six sites écrits. **LOW remédiés** (9) : balayage du test du registre (bloc de doc contigu) ; numéros de
+  ligne de `backup.rs` (`:132`, `:179-303`) ; compteurs d'audit attendus (94) ; liste des comptes de lignes de
+  `exports_global_e2e` et colonne `activity_id` en dernier ; `VatMethod::from_str` (DRY) ; C-1-1 dit pourquoi
+  `SEUIL_DECOMPTE_ANNUEL` et `SEUIL_LIBERATION` restent ; verrou de société des dépôts ; fenêtre sans garde de gel
+  jusqu'à 86-5a ; tête de l'Epic 85 relue. Axes : découpage sans perte ni doublon (comparé à la fiche d'origine),
+  C-1-17 et C-1-18, P1–P8, constantes de droit, modules. Statut `drafted` (3 MEDIUM : une passe ciblée suit).
