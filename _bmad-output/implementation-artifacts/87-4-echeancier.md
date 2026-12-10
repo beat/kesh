@@ -610,7 +610,9 @@ de l'Epic 35)
   AC-14 (5)), des notices ; liens de période et de version ; état sans réglage avec et sans le lien Administrateur ;
   **année par défaut** (AC-14 (1), C-4-6) : page sans `?year=`, horloge du test fixée au 2027-12-31 23:30 UTC (déjà le
   1er janvier 2028 à Zurich) → l'appel porte `year=2028` ; la réponse servie porte `today: "2028-03-02"` → l'écran affiche
-  « au 02.03.2028 », non la date du poste (mutation M-16).
+  « au 02.03.2028 », non la date du poste (mutation M-16). Ce cas **impose son fuseau** (configuration de test ou
+  affectation dans le test, choix écrit au Change Log à l'étape 0) : sans cela, sous un poste à l'heure de Zurich,
+  l'année locale et celle de Zurich coïncident et la moitié « année » de M-16 survit.
 - **T-31** `vat-calendar.api.test.ts` : URL `/api/v1/vat-calendar?year=2027`, réponse typée.
 - **T-32** `vat-calendar-labels.test.ts` : chaque valeur des énumérations a un libellé ; une valeur inconnue est rendue
   brute (patron `vatReturnStatusLabel`).
@@ -641,8 +643,8 @@ de l'Epic 35)
 - **M-13** le service force `periodicity_assumed` sur **tous** les délais d'une année sans réglage → T-23b.
 - **M-15** `MONTANT_SUPPOSE_DU` mis à 0 : `statut_du_paiement` rend `nothing_due` et `filingInterestFrom` tombe à `null` → T-21.
 - **M-16** l'écran tire l'année par défaut de `new Date().getFullYear()` (horloge du poste, non Zurich) ou affiche sa propre
-  date du jour au lieu de `today` servi → T-30 (la moitié « année » de la mutation se joue sous `TZ=UTC`, fuseau des runners
-  de CI : sous un poste à l'heure de Zurich, l'année locale coïncide ; le fuseau de l'exécution s'écrit au Change Log).
+  date du jour au lieu de `today` servi → T-30. La mutation se joue **sous `TZ=Europe/Zurich` et sous `TZ=UTC`** et doit
+  rougir sous les deux (T-30 impose son fuseau, voir ci-dessus) ; le fuseau retenu s'écrit au Change Log.
 
 ### Inventaire
 
@@ -927,3 +929,15 @@ route, API externe) puis 87-4b (écran, manuel, captures, E2E). Risque accepté 
   saisis d'une année `quarterly` ; M-15 (`MONTANT_SUPPOSE_DU` à 0 → T-21) ; indentation de l'AC-2. Propagation : valeurs
   `MONTANT_SUPPOSE_DU`, `paid: Option<bool>`, `Some(rapproche)`, `trois appels`, `acompte légal ou saisi`, `"instalments": {`
   regrepées sur la fiche entière (aucun reste hors Change Log).
+- 2026-12-10 — **Validation P6** (passe ciblée (P6), modèle C, lentille : la remédiation de la P5) : 0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 0 LOW avant remédiation. Le MEDIUM est un recyclage de la P5 (M-16 et T-30, écrits par la remédiation). Remédiations
+  de la P5 contrôlées : `statut_d_acompte(due_date, saisi, aujourd_hui)` juste au code (`statut_du_paiement`, `open`/`paid`/`overdue`,
+  `chk_vat_instalments_amount` de 87-5a AC-1, l. 139 de `87-5a-acomptes-serveur.md`) et cohérent avec AC-5, T-4, D-5a (b), C-4-20 ;
+  `MONTANT_SUPPOSE_DU` réservé à `filingInterestFrom` (table, AC-10, M-15, C-4-20) ; exemple JSON de l'AC-10 (`instalments: null`
+  en `quarterly`, règle de la même AC et T-21) ; T-30 (passage d'année à Zurich : 2027-12-31 23:30 UTC = 1er janvier 2028 00:30 à
+  Zurich, exact ; `todayInZurich` existe, `local-date.ts:37`) ; M-15 (T-21 rougit à `filingInterestFrom` absent) ; la clause « après
+  87-5a » de T-28 et D-5a (b) « même hors `yearly` » sont justes. **M1** (recyclage de la P5, M-16 et T-30) : la moitié « année »
+  de M-16 ne rougit que sous un fuseau de l'exécution autre que Zurich ; une mutation qui survit sur le poste de développement
+  (Zurich) n'est pas une mutation jouée. Remédié : T-30 impose son fuseau (choix écrit au Change Log à l'étape 0) et M-16 se joue
+  sous `TZ=Europe/Zurich` et sous `TZ=UTC`, rouge sous les deux. Propagation : `TZ=UTC`, `getFullYear`, `M-16` regrepés sur la fiche
+  entière (aucun autre reste). Statut laissé `drafted` : la passe a rendu un MEDIUM (remédié ; passe suivante requise).
