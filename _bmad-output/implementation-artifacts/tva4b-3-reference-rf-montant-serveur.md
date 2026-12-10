@@ -119,8 +119,11 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
    (montant, référence). L'extracteur (`impl_validation_extractor!`) juge la **forme** du JSON (champ obligatoire
    absent, type faux : `400 VALIDATION_ERROR`) **avant** le handler, donc avant le `404` : c'est le comportement de la
    réouverture, et un corps de forme valide est la condition du test du `404` (T12) ; (3) corps :
-   `amountDue` qui n'est pas un décimal, de plus de **deux décimales** après normalisation, ou de valeur absolue
-   ≥ 10¹⁵ → `400 VALIDATION_ERROR` dont le message nomme `amountDue` ; `rfReference` vide ou blanche = `null` (C-3-11) ;
+   `amountDue` est un **décimal** au sens suivant : blancs de bord retirés, signe `-` facultatif, chiffres, au plus un
+   `.` (le `,`, le `+`, les séparateurs de milliers et les blancs intérieurs ne sont pas admis) ; normalisé, sans les
+   zéros de fin de la partie décimale (`1.2300` vaut `1.23`). Un texte qui n'est pas un décimal, plus de **deux
+   décimales** après cette normalisation, ou de valeur absolue ≥ 10¹⁵ → `400 VALIDATION_ERROR` dont le message nomme
+   `amountDue` (`error-vat-amount-due-invalid`, `-scale`, `-too-large`, AC-19) ; `rfReference` vide ou blanche = `null` (C-3-11) ;
    `rfReference` non vide refusée par `CreditorReference::parse` → `400 VAT_RF_REFERENCE_INVALID`, `details { reason }`
    (`format`, `length`, `check_digits`, `checksum`) ; (4) dans la transaction, **sous verrou** : brouillon → `409
    VAT_RETURN_NOT_FILED`, `details { status: "draft" }` ; paiement rapproché (`payment_entry_id` non NULL) → `409
@@ -182,7 +185,7 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
     `crates/kesh-api/src/audit_labels.rs` (triée, après `vat_return.filed`, `:266`) avec son libellé (clé de
     `message_key`, `:289`) dans les quatre locales ; route inscrite à `tests/audit_route_registry.rs` :
     `("put", "vat_returns::set_vat_return_payment", Traced, SansEcritureAuJournal)` après les lignes de 84-4a
-    (`:571-572`), et le décompte des routes rejouées du point (vi) (`:174`, « quarante-cinq » aujourd'hui) **recompté**
+    (`:571-572`), et le décompte des routes rejouées du point (vi) (`:173`, « quarante-cinq » aujourd'hui) **recompté**
     depuis le registre à l'étape 0 puis augmenté de un, avec la phrase « Story tva4b-3 : + 1,
     `vat_returns::set_vat_return_payment`, enveloppe `AppError`, opération `vat_returns::set_payment` ».
 11. **AC-11 — Réponse.** `200`, le **détail du décompte** (`depots_tva::detail_de_l_enregistrement` sur la ligne
@@ -321,7 +324,7 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
     **toute** réponse de détail les porte — `GET /api/v1/vat-returns/{id}` (`get_vat_return`,
     `routes/vat_returns.rs:261-270`) et les réponses des gestes qui rendent le détail (`detail_de_l_enregistrement` :
     `:407`, `:464`, `:713`, `:894`, `:986`, et le `PUT …/payment` de l'AC-11). La date du jour vient de
-    **`state.horloge.aujourd_hui()`** (le jour de Zurich, `crates/kesh-api/src/lib.rs:123-128`), passée en paramètre
+    **`state.horloge.aujourd_hui()`** (le jour de Zurich, `crates/kesh-api/src/lib.rs:123-129`), passée en paramètre
     `aujourd_hui: NaiveDate` à `detail_du_depot` et à `detail_de_l_enregistrement` par chaque route — jamais d'horloge
     système (garde `crates/kesh-api/tests/date_du_jour_garde.rs`). Aucune écriture, aucune trace : ce sont des valeurs
     calculées à la lecture, jamais stockées (aucune colonne, aucune migration). La liste `GET /vat-returns` n'est pas
@@ -417,9 +420,9 @@ kesh-api (`crates/kesh-api/tests/vat_return_payment_e2e.rs`, par HTTP) :
     refusable** (`amountDue: "1.234"`, référence fausse : le `404` précède le contrôle du contenu) ; un corps de forme
     invalide (`amountDue` absent) → `400 VALIDATION_ERROR` nommant `amountDue`, même sur un identifiant inconnu
     (l'extracteur précède) ; sur un décompte existant, `amountDue` à trois décimales (`"1.234"`), non décimal
-    (`"1e15"`, `"abc"`) et à la borne (`"1000000000000000"`, soit 10¹⁵ : seul cas qui exerce la borne de l'AC-5 (3),
+    (`"1e15"`, `"abc"`) et à la borne, positive et négative (`"1000000000000000"`, `"-1000000000000000"`, soit ±10¹⁵ : seuls cas qui exercent la borne de l'AC-5 (3),
     sans quoi la colonne `DECIMAL(19,4)` déborderait en `500`) → `400 VALIDATION_ERROR` nommant `amountDue`, et
-    `"999999999999999.99"` → `200` ; référence fausse → `400 VAT_RF_REFERENCE_INVALID` `{ reason: "checksum" }` ; brouillon → `409
+    `"999999999999999.99"` → `200`, et `"1.2300"` → `200` avec `amountDue` rendu `1.23` (normalisation de l'AC-5 (3)) ; référence fausse → `400 VAT_RF_REFERENCE_INVALID` `{ reason: "checksum" }` ; brouillon → `409
     VAT_RETURN_NOT_FILED` ; `payment_entry_id` posé en SQL → `409 VAT_RETURN_PAID` `{ paymentEntryId }` ; version
     périmée → `409 OPTIMISTIC_LOCK_CONFLICT` ; aucun refus n'écrit ni ne trace.
 13. **T13** `reopened` et `superseded` → `200` ; correction : montant égal au total de la période → `notices`
@@ -507,12 +510,12 @@ kesh-api (`crates/kesh-api/tests/vat_return_payment_e2e.rs`, par HTTP) :
 - **Échéance et date du jour** : `echeance_de_remise` (`crates/kesh-core/src/accounting/vat_annual.rs:865-873`),
   `JOURS_DE_REMISE` (`:55`), `PeriodeCalendaire` (`vat_form.rs:259`), `VatPeriodicity: FromStr`
   (`vat_settings.rs:46`, `:86`) ; `jour_suisse` (`crates/kesh-core/src/horloge.rs:65`) ; `AppState.horloge`
-  (`crates/kesh-api/src/lib.rs:123-128`) ; `detail_du_depot` `:816`, `detail_de_l_enregistrement` `:829`,
+  (`crates/kesh-api/src/lib.rs:123-129`) ; `detail_du_depot` `:816`, `detail_de_l_enregistrement` `:829`,
   `detail_de` `:839` (`services/depots_tva.rs`) et leurs six appelants de `routes/vat_returns.rs` (`:269`, `:407`,
   `:464`, `:713`, `:894`, `:986`).
 - **Stockage** : `document_storage::read_document` `:142`, `document_is_intact` `:233` (ou `sha256_of` `:215`).
 - **Audit** : `crates/kesh-api/src/audit_labels.rs` — entité `vat_return` `:64`, actions `:264-268`, `message_key`
-  `:289` ; `crates/kesh-api/tests/audit_route_registry.rs` point (vi) `:174`, lignes `:563-572`.
+  `:289` ; `crates/kesh-api/tests/audit_route_registry.rs` point (vi) `:173`, lignes `:563-572`.
 - **Sauvegarde et exports** : `vat_returns` est sauvegardée par table (`crates/kesh-db/src/backup.rs:69`) et
   l'export CSV porte déjà `rf_reference` et `amount_due` (`crates/kesh-api/src/exports/csv_tables.rs:1202-1235`) :
   rien de neuf à emporter ; à relire à l'étape 0.
@@ -688,6 +691,13 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   stockés, sur toute réponse de détail (AC-23). Alternatives : colonne d'échéance (migration, valeur figée) ;
   champs sur la seule route `GET` (deux formes du même détail). Réversible.
 
+- **C-3-18** — Grammaire de `amountDue` (AC-5 (3)) : un décimal avec `.` seul séparateur, signe `-` facultatif, blancs
+  de bord retirés, zéros de fin de la partie décimale ignorés, au plus deux décimales ensuite, valeur absolue < 10¹⁵.
+  Le `,`, le `+` et les séparateurs de milliers sont refusés (`400 VALIDATION_ERROR`, nomme `amountDue`) : l'API est
+  appelée par l'écran, qui envoie la forme normalisée, et la lecture du texte (AC-16) est seule à accepter le `,` et
+  le groupement. Alternative : accepter le `,` décimal dans le corps (deux grammaires pour un même champ, la lecture
+  du texte et le corps ne s'accorderaient plus). Réversible par élargissement, non par resserrement.
+
 ### Questions produit
 
 - **Q-3-1** — **Quel montant porte une version `correction`** : le total de la période selon le portail, ou le
@@ -747,3 +757,18 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   `pdf_unreadable` (AC-14) ; C-0-13 de l'Epic 84 distingué de celui de l'epic (Contexte, AC-7) ; SCOR d'une
   QR-facture et référence du texte qui l'allonge par hasard : ambiguïté sûre, écrite (C-3-15). Statut laissé à
   `drafted` (MEDIUM > LOW).
+- 2026-12-10 — **Validation P3** (passe ciblée (P3), modèle C), lentille : la remédiation de la P2 (commit `f2e97e716`) et
+  les lignes qu'elle cite, relues au code. Avant remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW**. MEDIUM : (M1)
+  grammaire de `amountDue` non fixée — « après normalisation » (AC-5 (3), de la fiche d'origine, `1b5358f18`) ne disait
+  ni la forme admise (`,`, `+`, blancs, zéros de fin), ni ce que « normalisé » recouvrait, alors que la borne de 10¹⁵ et
+  T12, ajoutées par la remédiation P2 M2, en dépendent : AC-5 (3) écrit la grammaire, C-3-18 la motive, T12 éprouve la
+  borne négative (`"-1000000000000000"`) et la normalisation (`"1.2300"` → `1.23`). LOW : (L1) le point (vi) du registre
+  d'audit est à `audit_route_registry.rs:173` (« quarante-cinq »), non `:174` (AC-10, Dev Notes) ; (L2) le champ
+  `horloge` d'`AppState` est à `lib.rs:129`, sa documentation à `:123-128` (AC-23, Dev Notes). Vérifié juste au code :
+  `echeance_de_remise` (`vat_annual.rs:865-872`), `JOURS_DE_REMISE` (`:55`), `jour_suisse` (`horloge.rs:65`),
+  `DetailDuDepot` (`services/depots_tva.rs:727`), `detail_du_depot` (`:816`), `detail_de_l_enregistrement` (`:829`),
+  `detail_de` (`:839`), les six appelants de `routes/vat_returns.rs` (`:269`, `:407`, `:464`, `:713`, `:894`, `:986`),
+  `PeriodeCalendaire.au` (`vat_form.rs:265`), `VatPeriodicity::Yearly` (`vat_settings.rs:54`), les champs
+  `periodicity`, `filed_at`, `kind` de `VatReturnRecord` ; C-0-13 du registre de l'epic (l. 59). Dates de T19 et T20
+  recalculées (29.11.2026, 28.02.2027, 29.02.2028, 14.12.2026) : justes. Valeurs grepées dans la fiche (`C-0-13`,
+  `25`, `10¹⁵`, `1e15`, `:174`, `123-128`) : aucune copie restante. Statut laissé à `drafted` (MEDIUM > LOW).
