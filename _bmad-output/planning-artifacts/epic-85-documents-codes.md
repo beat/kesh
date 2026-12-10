@@ -84,8 +84,8 @@ type sur chaque ligne (C-0-5).
 
 **Refus neufs** (codes stables) : `400 VAT_CODE_REQUIRED` (ligne chiffrée sans code à une date où la société est
 assujettie en méthode effective), `400 PRICE_TYPE_NOT_SERVED` (type `gross` refusé jusqu'à la story 8.3 de l'Epic 88,
-C-0-7), `409 CREDIT_NOTE_SALE_VAT_ACCOUNT_NOT_FOUND` (la TVA de la vente ne se retrouve pas sur l'écriture de la
-facture, 85-1 ; nom définitif à la fiche). Réemployés : `VAT_RATE_NOT_VALID_AT_DATE` (désormais aussi pour les
+C-0-7), `409 SALE_VAT_NOT_FOUND` (la TVA de la vente ne se retrouve pas sur l'écriture de la
+facture, avoir ou solde, 85-1). Réemployés : `VAT_RATE_NOT_VALID_AT_DATE` (désormais aussi pour les
 factures fournisseur, #396 a), `VAT_CODE_INACTIVE`, `VAT_CODE_NOT_VALID_FOR_METHOD`, `VAT_CODE_NOT_REGISTERED`,
 `VAT_SALE_CODE_ON_EXPENSE_DEBIT`. **Avertissements** neufs : `VAT_AMOUNT_DEVIATION` (réemployé, TVA facturée),
 `VAT_CODE_COUNTRY_MISMATCH` (plan, point 4), `VAT_DOCUMENT_NOT_CODED` (année non servie, C-0-4).
