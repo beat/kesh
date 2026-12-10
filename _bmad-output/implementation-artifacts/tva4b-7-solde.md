@@ -70,7 +70,9 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
    les non-résolus, ne pas énumérer ce qui marche** (CLAUDE.md, § *Inventorier les sites non résolus*) : le relevé
    comprend aussi les constats déjà devenus issues, par leur numéro.
 2. **Critères d'éligibilité** (tous requis) : le constat (i) vient d'une story **de cet epic** (code, test, texte ou
-   doc que l'epic a écrits ou modifiés) ; (ii) est **dans le périmètre des modules de l'epic** (fichier d'epic,
+   doc que l'epic a écrits ou modifiés) — **ou**, pour la seule place réservée de C-7-2, figure à la liste d'« issues
+   peu coûteuses » transmise par le mainteneur (une telle issue précède l'epic : elle ne peut satisfaire (i) au sens
+   strict, et sans cette exception la place réservée ne serait jamais occupée) ; (ii) est **dans le périmètre des modules de l'epic** (fichier d'epic,
    § « Fichiers communs ») ; (iii) se corrige sans migration, sans route neuve ni changement de contrat de l'API ;
    (iv) tient dans **cette story** sans la faire dépasser cinq modules ni changer une règle métier (sinon, issue
    laissée ouverte) ; (v) est sans effet sur les comptes s'il n'est pas P1 (un P1 d'epic ne se solde pas : il se
@@ -78,8 +80,9 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
 3. **Méthode de choix** (déterministe, écrite au Change Log avec la table complète) : classer les éligibles par
    (1) priorité (`P2` avant `P3` avant `P4`), (2) **effet visible pour l'utilisateur** d'abord (refus, texte, écran)
    avant dette de test, (3) coût estimé le plus bas, (4) numéro d'issue le plus ancien. Retenir **les deux premiers**
-   (au plus). Les autres restent tracés. Si une liste d'« issues peu coûteuses » a été transmise, elle entre dans le
-   classement avec les mêmes critères.
+   (au plus). Les autres restent tracés. Si une liste d'« issues peu coûteuses » a été transmise, **elle ne se mêle
+   pas à ce classement** (C-7-2) : son premier éligible, classé par les mêmes quatre critères parmi les seules issues de
+   la liste, prend l'une des deux places ; l'autre va au premier du classement ci-dessus, hors liste.
 4. **Contrôle du plafond** : le Change Log écrit, pour chaque entrée retenue, (a) sa ligne du relevé, (b) le critère
    d'éligibilité qu'elle satisfait (i à v), (c) son rang dans le classement, (d) le test qui rougit sans le correctif
    (« un patch vient avec son test »), (e) la mutation qui le prouve ; et la ligne **« retenues : N ≤ 2 »**. Un
@@ -111,8 +114,9 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
      AC-16) ; `plan-comptable.tex` (compte de décompte, rôle `VatSettlement` : relecture, aucune story ne l'écrit) ;
    - `docs/manual/fr/chapitres/administration/` : `securite.tex` — `:107` (compteurs des routes tracées : tva4b-1
      AC-16, recomptés par la garde `le_manuel_dit_le_compte_du_registre` après la fusion de tva4b-1 et tva4b-3) et
-     **`:113`** (« Les décomptes de TVA déposés » : rôles et actions d'audit) : **aucune fiche n'y ajoute les cinq
-     routes neuves ni leurs actions d'audit** ; cette story les y écrit (C-7-12) : `GET …/settlement` tous rôles et
+     **`:113`** (« Les décomptes de TVA déposés » : rôles et actions d'audit) : **tva4b-1 et tva4b-3 en sont les propriétaires désignés
+     (reprise croisée) ; si, après la fusion, les cinq routes neuves et leurs actions d'audit n'y sont pas, cette story
+     les y écrit** (C-7-12), sans doubler une phrase déjà là : `GET …/settlement` tous rôles et
      clés ; `POST`/`DELETE …/settlement` et `PUT …/payment` Comptable et Administrateur, clé `read-write` du même rang,
      clé `read` → `403 API_KEY_READ_ONLY` ; `GET …/payment/proposal` Comptable et Administrateur, clés `read` admises,
      Consultation → `403` (C-3-13) ; actions `vat_return.settled`, `vat_return.settlement_cancelled`,
@@ -122,17 +126,28 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
      d'avant la migration se réimporte, historique vide), tva4b-2 n'ajoutant rien (tva4b-2 AC-8) : si le chapitre
      énumère les tables ou les données des décomptes, il les nomme, sinon une ligne au Change Log le constate ;
      `conformite-legale-suisse.tex` (conservation de l'écriture et de sa pièce).
-   - **Phrases rendues fausses par l'epic** (inventaire des non-résolus, C-7-11), relevées au 2026-12-10 et qu'aucune
-     fiche sœur ne corrige : `rapports-comptables.tex:677` (« L'écart n'est pas comptabilisé par Kesh : l'écriture de
+   - **Phrases rendues fausses par l'epic** (inventaire des non-résolus, C-7-11), relevées au 2026-12-10 ; tva4b-1 en est
+     le propriétaire désigné (reprise croisée), cette story le **filet** : elle ne récrit que ce qui subsiste après la
+     fusion, sans doubler un texte que tva4b-1 a déjà écrit : `rapports-comptables.tex:677` (« L'écart n'est pas comptabilisé par Kesh : l'écriture de
      décompte viendra avec la comptabilisation du décompte ») et `:697` (« Kesh ne la comptabilise pas », concordance
      annuelle) ; le développement refait le relevé à T4 (`grep -rniE "comptabilis|écriture de décompte|ne (la )?paie"
      docs/manual/fr`) et corrige chaque phrase périmée encore présente après la fusion des six stories.
+
+   **Décisions du mainteneur du 2026-12-10** (registre C-0-17, C-0-18), appliquées à la relecture : (1) **les taux
+   s'écrivent « 8,1 % » en français** (virgule décimale) dans les chapitres relus ; relevé à T4 par
+   `grep -nE "[0-9]\.[0-9]+~?\\?%" docs/manual/fr/chapitres/utilisateur/{rapports-comptables,reconciliation-bancaire,ecritures-comptables,plan-comptable}.tex`
+   — au 2026-12-10 : `ecritures-comptables.tex:101` (« 8.1\% »), `rapports-comptables.tex:847` (« 7.7\%, 3.7\% et
+   2.5\% ») — et corrigé aux sites relus ; ce qui reste hors de ces chapitres se trace au Change Log ; (2) **le manuel
+   décrit chaque écran de l'epic dans son conteneur réel** : panneau de la page (formulaire de quatre champs ou plus),
+   dialogue (simple confirmation, création rapide réduite aux champs indispensables), page entière (fiche à historique),
+   tel que tva4b-5 et tva4b-6 l'ont livré — jamais une « fenêtre » là où l'écran a un panneau.
 
    **Une seule voix** : mêmes noms d'écrans et de boutons que l'interface (lus dans les catalogues fr-CH, jamais
    retapés de mémoire), mêmes codes de refus que `errors.rs`, mêmes montants et mêmes délais que le **code de
    l'échéance** (tva4b-3 AC-21 à AC-23, C-0-13 : 60 jours après la fin de la période, art. 86 al. 1 LTVA ; fin
    février en périodicité annuelle ; aucune échéance pour une concordance annuelle ; 60 jours après le dépôt pour un
-   remboursement, Q-3-5 ; intérêt moratoire, art. 87, et intérêt rémunératoire, art. 88 al. 4, jamais calculés par
+   remboursement, Q-3-5 ; aucune échéance pour un montant nul, statut `nothing_due` ; un rectificatif prend l'échéance
+   de sa période, et paraît d'emblée en retard s'il est déposé après elle ; intérêt moratoire, art. 87, et intérêt rémunératoire, art. 88 al. 4, jamais calculés par
    Kesh) — un « 60 jours » sans ces cas est un écart, non une référence ; aucune phrase d'une story contredite par une
    autre ; chaque énoncé du manuel se vérifie par un test ou une ligne de code citée au Change Log. Chaque écart
    corrigé est listé au Change Log (fichier, phrase avant et après en une ligne).
@@ -163,7 +178,7 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
    types de pièce (`:481`, `:693-694`, `:794`, `:909`, `:929` : `OWNED_BY_VAT_RETURN`, `vatReturn`, tva4b-1 AC-18) ;
    § « Accepter des propositions de rapprochement » (`:1121`, sous-section « Payer un décompte de TVA par le
    rapprochement », tva4b-4 AC-20) et § « Annuler un rapprochement bancaire » (`:1348`) ; **§ 10 « Gestion des
-   erreurs », table des codes** (`:3077` et suivantes) : **aucune fiche sœur n'y inscrit ses codes neufs** ; cette
+   erreurs », table des codes** (`:3077` et suivantes) : **au 2026-12-10, aucune fiche sœur n'y inscrit ses codes neufs** (reprise croisée : elles peuvent l'absorber) ; cette
    story y ajoute toute ligne manquante (C-7-10). Chaque route de l'epic y a :
    - son **rôle**, route par route : `GET …/settlement` — tous les rôles, clés `read` et `read-write` ;
      `POST`/`DELETE …/settlement` et `PUT …/payment` — Comptable et Administrateur, clé `read-write` du même rang, clé
@@ -176,7 +191,8 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
      `VAT_SETTLEMENT_NOTHING_TO_POST`, `VAT_SETTLEMENT_PROPOSAL_CHANGED` — y compris le cas d'une date devenue
      proposable après le `GET`, tva4b-1 AC-14 —, `VAT_SETTLEMENT_ROUNDING_ACCOUNT_MISSING`,
      `VAT_SETTLEMENT_ROUNDING_ACCOUNT_INVALID` et ses `reason`, `VAT_SETTLEMENT_DATE_UNAVAILABLE`) et le motif
-     `OWNED_BY_VAT_RETURN` (AC-19, AC-20 de tva4b-1) ; les avertissements de la proposition de tva4b-1
+     `OWNED_BY_VAT_RETURN` (AC-19, AC-20 de tva4b-1) ; les `blockers` et `cancelBlockedBy` de la proposition (tva4b-1 AC-11,
+     qui reprennent des codes de refus ci-dessus) ; les avertissements de la proposition de tva4b-1
      (`warnings[].code`, AC-11 : `VAT_SETTLEMENT_DATE_MOVED`, `VAT_SETTLEMENT_DATE_OUTSIDE_PERIOD`,
      `VAT_SETTLEMENT_LINES_MISMATCH`, `VAT_SETTLEMENT_PREVIOUS_NOT_SETTLED`, `VAT_SETTLEMENT_AFTER_ANNUAL`,
      `VAT_SETTLEMENT_NON_VAT_ACCOUNT`) ; les `notices` de tva4b-3 (`VAT_AMOUNT_DUE_DIFFERS`,
@@ -196,8 +212,8 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
    **Phrases rendues fausses par l'epic** (C-7-11), relevées au 2026-12-10 : `:2678` (« `amountDue` (toujours `null`
    dans cette release) », récrite par tva4b-3 AC-20 : contrôle seulement), `:2861` (« le delta n'est pas
    comptabilisé ») et `:2972-2973` (« la comptabilisation et le paiement de la différence … ne sont pas faits par
-   Kesh »), ces deux dernières corrigées par aucune fiche sœur : cette story les récrit si elles subsistent après la
-   fusion. Les trois termes qui doivent s'accorder dans les deux documents : *proposition*, *comptabiliser*, *payé*.
+   Kesh »), ces deux dernières ont tva4b-1 pour propriétaire désigné (reprise croisée) : cette story les récrit si elles
+   subsistent après la fusion, sans doubler un texte déjà écrit. Les trois termes qui doivent s'accorder dans les deux documents : *proposition*, *comptabiliser*, *payé*.
    Écarts listés au Change Log.
 10. **Garde de cohérence manuel ↔ catalogue** : si la garde `crates/kesh-api/tests/textes_coherents.rs` (G19 : URL au
     tag de la release) ou une autre garde de textes couvre les chapitres touchés, elle reste verte ; toute phrase du
@@ -210,21 +226,21 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
     § « Notes de version » depuis les sections « Notes de version » des fiches tva4b-1 à tva4b-6 (et la section de
     celle-ci, s'il y a des entrées corrigées), **dédoublonnées**, en une seule voix, rangées *Ajouté / Modifié /
     Corrigé / Sécurité* (le « Changé » de tva4b-3 se range sous *Modifié* ; les puces sans rubrique de tva4b-4 et
-    tva4b-6 sous la leur) ; **en tête** : ⚠️ sauvegarde complète avant la mise à jour (la migration
+    tva4b-6 sous la leur) ; **en tête** (alignée sur le « Type de release » du fichier d'epic, nuancé le 2026-12-10, qu'elle recopie sans le contredire) : ⚠️ sauvegarde complète avant la mise à jour (la migration
     `20261215000001_vat_return_payment`, DDL seul, non breaking — une colonne `vat_returns.payment_entry_id` et la
     table d'historique `vat_return_settlement_cancellations`, C-0-11 — : `kesh_version_min_required` inchangé ; la
     version précédente ne démarre pas sur une base migrée et le retour passe par la sauvegarde, CLAUDE.md § *Migration
     breaking policy* P1) ; le contrat de l'API, **tel que les fiches le décrivent et non « aucun changement »** :
     routes neuves ; refus neufs limités aux objets neufs (`409 OWNED_BY_VAT_RETURN` sur l'écriture de décompte, tva4b-1) ;
-    `amountDue` et `rfReference` du détail désormais renseignés par la confirmation (`null` avant, tva4b-3) ; champs
+    champs jusqu'ici toujours nuls qui se remplissent — `amountDue` et `rfReference` du détail par la confirmation
+    (`null` avant, tva4b-3), `settlementEntryId` par la comptabilisation (tva4b-1) — ; champs
     ajoutés (`paymentEntryId`, `paymentDueDate`, `paymentStatus`, `interestFrom`, `vatSettlement`, `settlementEntries`,
-    `settledVatReturn`) ; **valeurs neuves dans des listes fermées** — genre d'écart `SETTLEMENT_ENTRY_OF_OTHER_PERIOD`,
+    `settledVatReturn`) ; **valeurs neuves dans des listes fermées** — motif de blocage `OWNED_BY_VAT_RETURN`, genre d'écart `SETTLEMENT_ENTRY_OF_OTHER_PERIOD`,
     genre de justificatif `vatReturnDocument`, type de pièce et `nature` `vatReturn` (outil MCP `kesh_postes_ouverts`
     compris), `candidateType`/`type`/`kind` `vat_liability` — qu'un client strict doit accepter (tva4b-1, tva4b-2,
     tva4b-4) ; la limite assumée (TDFN et taux forfaitaire : écriture de décompte jusqu'à l'Epic 86, paiement servi ;
-    paiement groupé non proposé, Q-0-3). Le `CHANGELOG.md` n'est **pas** écrit (assemblé à la release). Le
-    paragraphe « Notes de version » du fichier d'epic, qui dit aujourd'hui « aucun changement d'un comportement
-    existant de l'API », est remplacé par l'assemblage.
+    paiement groupé non proposé, Q-0-3). Le `CHANGELOG.md` n'est **pas** écrit (assemblé à la release). Le paragraphe « Notes de version » du fichier d'epic (aujourd'hui un renvoi au « Type de release » : « à assembler à
+    la release ») est remplacé par l'assemblage, dont la tête ne peut ni taire ni contredire ce « Type de release ».
 12. **`closes #397`** : le texte de la PR (titre ou corps) est préparé dans le Dev Agent Record — **sans** être
     ouvert : l'agent n'ouvre aucune PR (consignes) ; le développement le remet à l'orchestrateur. Contrôle : le grep
     du CLAUDE.md ne rend aucune ligne sur la branche.
@@ -377,7 +393,7 @@ dans `docs/` ; aucun découpage ne s'impose. Une entrée qui porterait la story 
 
 - **Corrigé** — *(selon les entrées retenues à T1 ; une ligne par entrée, au registre de la dette)*. Si aucune
   entrée n'est retenue : aucune ligne de cette rubrique.
-- **Documentation** — Le manuel utilisateur et le contrat de l'API relus d'un tenant contre le code de l'epic :
+- **Modifié** — Documentation : le manuel utilisateur et le contrat de l'API relus d'un tenant contre le code de l'epic :
   comptabiliser un décompte, payer, rapprocher.
 
 ## Choix autonomes et questions produit
@@ -422,12 +438,19 @@ dans `docs/` ; aucun découpage ne s'impose. Une entrée qui porterait la story 
   un intégrateur). Réversible.
 - **C-7-11** — *(Validation P1.)* **Phrases que l'epic rend fausses** : `rapports-comptables.tex:677` et `:697`,
   `docs/api-external.md:2861` et `:2972-2973` disent que Kesh ne comptabilise pas le delta ni la différence de la
-  concordance ; aucune fiche sœur ne les récrit. Cette story les corrige si elles subsistent, après un relevé refait
-  au code (AC-7, AC-9) ; inventaire des non-résolus, non énumération de ce qui marche. Réversible.
-- **C-7-12** — *(Validation P1.)* **`securite.tex:113`** (rôles et audit des décomptes déposés) : aucune fiche sœur n'y
-  ajoute les cinq routes ni les cinq actions d'audit de l'epic ; cette story les y écrit (AC-7), aux rôles de
+  concordance ; tva4b-1 en est le propriétaire désigné (reprise croisée), cette story le filet : elle les corrige si
+  elles subsistent, après un relevé refait au code (AC-7, AC-9) ; inventaire des non-résolus, non énumération de ce qui marche. Réversible.
+- **C-7-12** — *(Validation P1.)* **`securite.tex:113`** (rôles et audit des décomptes déposés) : tva4b-1 et tva4b-3 en sont
+  les propriétaires désignés (reprise croisée) ; cette story, filet, y écrit les cinq routes et les cinq actions d'audit
+  qui manquent après la fusion (AC-7), aux rôles de
   l'AC-9 (dont `GET …/payment/proposal` réservé à Comptable et Administrateur, C-3-13). Alternative : laisser le
   manuel d'administration muet sur ces routes (le chapitre de sécurité énumère sinon tous les rangs des décomptes).
+
+- **C-7-13** — *(Validation P2.)* **Place réservée aux « issues peu coûteuses »** : une telle issue précède l'epic, donc
+  ne satisfait pas le critère (i) de l'AC-2 (« vient d'une story de cet epic ») ; l'AC-2 l'en exempte pour la seule place
+  de C-7-2, et l'AC-3 la classe à part (première de la liste, mêmes quatre critères), au lieu de la mêler au classement
+  commun. Alternative : l'écarter de l'éligibilité (la place réservée ne serait jamais occupée, contre « tva4b-7 en
+  prend une » du fichier d'epic). Réversible.
 
 ### Questions produit
 
@@ -475,3 +498,21 @@ dans `docs/` ; aucun découpage ne s'impose. Une entrée qui porterait la story 
   « base » ; Dev Notes et D-9 relus à la tête `88a3a5692`. Splitting jugé : aucun découpage (documentation seule en
   plus, ≤ 5 modules). Statut laissé à `drafted` (MEDIUM remédiés : une passe de plus requise). Rapport :
   `kesh-gate-logs/epic-tva/epic-84b/tva4b-7-validate-p1.md`.
+- 2026-12-10 — **Validation P2** (passe ciblée (P2), modèle B, lentille : la remédiation de la P1) : 0 CRITICAL, 0 HIGH,
+  4 MEDIUM, 4 LOW. MEDIUM : (M1) AC-3 mêlait encore les « issues peu coûteuses » au classement commun et l'AC-2 (i) les
+  excluait par construction — **recyclé de la remédiation P1 (L5/C-7-2)**, propagation incomplète : AC-2 exemptée pour la
+  place réservée, AC-3 réécrite, C-7-13 ; (M2) AC-11 citait un fichier d'epic qui disait « aucun changement », faux
+  depuis sa nuance du 2026-12-10, et omettait `settlementEntryId` rempli et le motif `OWNED_BY_VAT_RETURN` des valeurs
+  neuves de listes fermées — **recyclé de la remédiation P1 (M5)**, le fichier d'epic ayant changé ensuite : tête alignée
+  sur son « Type de release » ; (M3) décisions du mainteneur du 2026-12-10 (C-0-17 « 8,1 % », C-0-18 règle d'interface)
+  absentes de la relecture du manuel, alors que `ecritures-comptables.tex:101` et `rapports-comptables.tex:847` écrivent
+  les taux au point — **fiche d'origine** (décision postérieure à la P1) : clause ajoutée à l'AC-7 ; (M4) C-7-11/C-7-12 et
+  l'AC-7 disaient qu'aucune fiche sœur n'écrit les phrases périmées ni `securite.tex:113`, contre les reprises croisées
+  qui en chargent tva4b-1 et tva4b-3 (risque de double écriture) — **recyclé de la remédiation P1 (M3, M6)** : cette
+  story devient le filet, sans doubler. LOW remédiés : cas manquants de l'échéance à l'AC-7 (montant nul, `nothing_due` ;
+  rectificatif à l'échéance de sa période) ; `blockers` et `cancelBlockedBy` de la proposition à la liste close de
+  l'AC-9 ; rubrique « Documentation » des notes de version rangée sous *Modifié* ; conteneur des écrans (panneau,
+  dialogue, page) au relevé du manuel. Reprises croisées de cette fiche (lignes rôles, six codes, codes de tva4b-4,
+  filet du § 10, tête des notes) vérifiées appliquées ou appliquées ici. Splitting : aucun signal (recyclage de
+  rédaction, sévérité 8 MEDIUM puis 4 MEDIUM). Statut laissé à `drafted` (MEDIUM remédiés : une passe de plus requise).
+  Rapport : `kesh-gate-logs/epic-tva/epic-84b/tva4b-7-validate-p2.md`.
