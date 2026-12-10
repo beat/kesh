@@ -139,6 +139,15 @@ en attendant celle du mainteneur.
   simple, à confirmer § 11.5), **Q-5b-6** ; le **signal de découpage de 86-3** (P2, P3) est tranché par C-0-18 sans
   découpage, et déclaré au Project Lead. Les autres choix restent dans leurs fiches (section « Choix autonomes »).
 
+- **C-0-24** (orchestrateur, écart entre fiches sur C-0-21) — **Un seul formateur de taux, celui de l'Epic 85** :
+  côté écran, `formatVatRate(d, locale)` de 85-4b (C-4b-12 de l'Epic 85 : le « % » et l'espace insécable vivent dans
+  la fonction ; les gabarits reçoivent `{ $rate }` déjà formaté, « % » compris) ; côté serveur (PDF, messages), le
+  formateur de 85-4a (C-4a-23 de l'Epic 85). Les fiches de l'Epic 86 n'écrivent **ni** `tauxCourt` + « % », **ni** clé
+  de catalogue portant le « % », **ni** fonction serveur nouvelle (`decimal_separator`) : elles appellent ces
+  formateurs ; l'alignement des gabarits existants du sélecteur est fait par 85-4b (86-2 ne le refait pas). Une part
+  d'activité (pourcentage du chiffre d'affaires) s'affiche par le même formateur. Si l'Epic 85 n'est pas dans la
+  branche au développement, la fiche concernée le recontrôle à son étape 0.
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Les **codes d'activité** au formulaire et sur la facture : le taux légal affiché vient de la
