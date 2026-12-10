@@ -1,6 +1,6 @@
 # Story 85-1 : Avoir et solde — la TVA revient sur le compte de la vente
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5, story 5.1 de la conception). Issues : **closes #525**, **closes #1198** (P2,
 conformité légale ; sorties de la story 53-2 vers les epics TVA, décision du mainteneur du 2026-12-04). Aucune
@@ -74,7 +74,8 @@ le réglage *TVA due* a changé entre la facture et la correction**.
    - **Rôles lus : une liste, non un littéral** (C-1-10) : la forme codée se reconnaît aux lignes dont le rôle
      appartient à **une seule constante** du module (`SALE_VAT_LINE_ROLES: [VatLineRole; 1] = [VatLineRole::Tax]`,
      `VatLineRole` de `kesh-core/src/accounting/vat_lines.rs:46`), passée à la requête comme liste de valeurs
-     (`as_str()`), jamais écrite `'tax'` dans la requête ni dans un `if`. L'Epic 87 (87-1a) y ajoute `TaxDeferred` en
+     (chacune liée par `as_str()` : MariaDB ne lie pas de tableau, la clause `IN (?, …)` se construit au
+     développement), jamais écrite `'tax'` dans la requête ni dans un `if`. L'Epic 87 (87-1a) y ajoute `TaxDeferred` en
      une ligne ; le lecteur rend alors le rôle de chaque ligne (`vat_role`), sans autre changement ici.
    - **Forme codée** : si l'écriture porte des lignes dont le rôle est l'un des **rôles lus** (aujourd'hui `tax`)
      **dont la somme au crédit égale la somme de
@@ -86,7 +87,8 @@ le réglage *TVA due* a changé entre la facture et la correction**.
      nombre d'entrées de `expected` ; il faut `n ≥ 2 + K + r` (créance, au moins une ligne de produit, la TVA, l'arrondi
      éventuel) ; les `K` lignes qui précèdent l'arrondi éventuel (indices `n−r−K` à `n−r−1`) doivent avoir chacune
      `debit = 0` et `credit` égal au montant de l'entrée correspondante de `expected`, dans l'ordre des taux
-     croissants ; elles reçoivent `rate_percent = Some(taux)` et `vat_role = None`. Même doctrine que `sale_rounding_account` : un lecteur
+     croissants ; elles reçoivent `rate_percent = Some(taux)` et `vat_role = None`, même une ligne qui porte un
+     rôle en base (recodage partiel : ce rôle n'a pas servi à la lecture). Même doctrine que `sale_rounding_account` : un lecteur
      positionnel **recoupe** ce qu'il lit.
 2. **AC-2** — Refus : si ni la forme codée ni la forme positionnelle ne se retrouvent (nombre de lignes, montants,
    sens), l'appelant rend **`409 SALE_VAT_NOT_FOUND`** (`DbError::SaleVatNotFound`, `details: { saleEntryId,
@@ -277,8 +279,9 @@ Dans `crates/kesh-db` (`#[sqlx::test]`, squash) et `crates/kesh-api/tests/` (E2E
 - `avoir_vente_codee_sans_attribut` — fixture : écriture de vente avec lignes `tax` codées, **construite à la main**
   jusqu'à 85-4a : l'avoir s'émet, contre-passe chaque ligne `tax` sur son compte, **sans attribut `vat`** (aucun
   `TAX_LINE_WITHOUT_BASE`) ; `rate_percent = None`.
-- `lecteur_rend_le_role_de_chaque_ligne` — forme codée : `vat_role = Some(Tax)` sur chaque ligne ; forme positionnelle :
-  `None` (garde de C-1-10 : le rôle est rendu, pas supposé).
+- `lecteur_rend_le_role_de_chaque_ligne` — forme codée : `vat_role = Some(Tax)` sur chaque ligne, lu sur la ligne ;
+  forme positionnelle, recodage partiel compris (une ligne y porte `tax` sans que la lecture s'en serve) : `None`
+  (garde de C-1-10 : le rôle se lit sur la ligne en forme codée, il n'est jamais supposé d'après la constante).
 - `lecteur_roles_lus_par_une_seule_constante` — test de source : `invoice_settlements.rs` ne contient le littéral
   `'tax'` ni dans la requête de `sale_vat_lines` ni dans une comparaison (la requête reçoit `SALE_VAT_LINE_ROLES`) ;
   pendant : `sale_vat_lines` appelle une fonction interne qui prend les rôles en paramètre (la constante en est l'unique source) ; appelée avec `[Tax, TaxDeferred]` par le test, une vente à ligne `tax_deferred`
@@ -498,3 +501,18 @@ rougit.
   tests, M7). LOW remédiés : la référence « fichier d'epic, l. 128 » ne désignait plus la phrase visée (le fichier
   a bougé) — citée par son intitulé ; la jointure de l'avoir (liste unique pour verrou, archivés et générateur) n'était
   qu'implicite, donc non testable — écrite et testée. Rapport hors dépôt. Statut `drafted` (une passe ciblée suivra).
+- 2026-12-10 — Validation P5 (ciblée sur la P4) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW avant remédiation (passe
+  ciblée, modèle C). Axes exercés : chaque remédiation de la P4 relue au code — `VatLineRole` (`vat_lines.rs:46`,
+  quatre rôles déjà déclarés, `TaxDeferred` compris, `from_str` présent, contrainte `chk_jel_vat_role` qui admet
+  `tax_deferred`), `SALE_VAT_LINE_ROLES` (aucun littéral `'tax'` dans `invoice_settlements.rs`, donc M6 testable),
+  jointure de l'avoir (`credit_notes.rs` :274, :330-331, :366-379, :587-591, :610-616, :619-633, :625 ; `:1209`,
+  `:1314`, `company_invoice_settings.rs` :899 : justes), point 13 de `a-reprendre-epic-85.md` (expected vide, aucune
+  lecture : tenu par AC-1 et AC-6), section « Partage avec l'Epic 86 » et « Hors de l'epic » (`epic-85` l. 128 à 131,
+  C-0-3, C-0-4), renvois à 87-1a (C-1a-15, étapes de 85-1, branche `tva-7-recu`) : cohérents. Symptôme `'tax'` et
+  `vat_role` grepés sur la fiche : aucune forme positionnelle restante. LOW remédiés : (1) la forme positionnelle
+  pose `vat_role = None` même quand la ligne porte `tax` (recodage partiel), ce que le test
+  `lecteur_rend_le_role_de_chaque_ligne` disait mal (« le rôle est rendu, pas supposé ») — précisé à AC-1 et au test ;
+  (2) « passée à la requête comme liste de valeurs » ne disait pas comment MariaDB lie une liste — précisé (une
+  liaison par valeur). Non exercés : fiches 85-3, 85-5 (une incohérence relevée au rapport, hors de cette fiche :
+  `vat_role = 'tax'` littéral en 85-5 l. 199), captures et tests « à vérifier » non rouverts. Statut `ready-for-dev`
+  (aucun finding au-dessus de LOW).
