@@ -37,7 +37,7 @@ comptes différés avant de déposer le décompte**.
   - `GET /api/v1/vat-transitions/{year}` (tout rôle) : `{ year, direction (agreed_to_received | received_to_agreed |
     null), reason (null | year_not_set | previous_year_not_set | same_consideration | net_tax_rate_epic_86), entryDate,
     posted (null | { postedAt, postedBy, entries[{ journalEntryId, entryNumber, pieceKind, pieceId }] }), proposal (null
-    | { fingerprint, pieces[{ kind (invoice | supplierInvoice), id, label, due, lines[{ accountId, accountNumber, debit,
+    | { fingerprint, pieces[{ kind (invoice | supplierInvoice), id, label, due, lines[{ accountId (nul si non résolu), accountNumber (idem), debit,
     credit, vat { codeId, role, group, baseAmount } }] }], ignored[{ kind, id, label, reason (not_coded |
     already_deferred | inconsistent_remaining) }], totals { taxDue, inputTax } }), blockers[] }` ; `proposal` est nul
     quand `reason` ou `posted` ne l'est pas. `blockers` (liste close, ordre fixe) : `year_not_started`,
@@ -146,8 +146,12 @@ comptes différés avant de déposer le décompte**.
    `/supplier-invoices/{id}` selon `kind`), reste dû (`due`), et sous chaque pièce ses **lignes** (compte
    `accountNumber` par `AccountLink`, débit, crédit, rôle de ligne, base déclarée `vat.baseAmount`, code par `vat.codeId`
    résolu par la liste des codes de la société lue une fois — `listVatCodes(entryDate)`, `vat-codes.api.ts:30` —,
-   identifiant brut s'il ne se résout pas ; aucun code en dur) ; **pied** : `totals.taxDue` et `totals.inputTax` **lus de la réponse, jamais recalculés** (C-3b-5 ;
-   signe affiché tel que servi). **Aucune pagination** (test de 1 500 pièces simulées, toutes rendues). Puis, si
+   identifiant brut s'il ne se résout pas ; aucun code en dur) ; **une ligne dont le compte cible n'est pas résolu**
+   (blocage `deferred_account_missing`, 87-3a AC-6, C-3a-16) arrive avec `accountId` et `accountNumber` à `null` : elle
+   s'affiche **sans lien** (`AccountLink` n'est pas monté), le numéro remplacé par « compte à désigner », jamais « null »
+   ni un lien cassé ; **pied** : `totals.taxDue` et `totals.inputTax` **lus de la réponse, jamais recalculés** (C-3b-5 ;
+   signe affiché tel que servi — **négatifs** du convenu au reçu, positifs du reçu au convenu, 87-3a AC-6 ; aucune
+   valeur absolue, aucun signe ajouté). **Aucune pagination** (test de 1 500 pièces simulées, toutes rendues). Puis, si
    `proposal.ignored[]` est non vide, la liste **« Pièces non corrigées »** : genre, pièce (lien), motif — `not_coded` :
    « non codée : recodez-la d'abord » avec le lien *Recoder la TVA des écritures* (`/journal-entries/vat-recoding`) ;
    `already_deferred` : « porte déjà de la TVA différée » ; `inconsistent_remaining` : « reste différé incohérent : voyez
@@ -330,7 +334,9 @@ comptes différés avant de déposer le décompte**.
   d'explication ; (k) 1 500 pièces, toutes rendues ; (l) libellé `<b>x</b>` rendu littéralement ; (m) lecture en erreur :
   message, bouton *Réessayer* qui relit, reste de l'écran intact ; (n) blocage `year_not_started` → phrase, bouton désactivé ; chaque blocage connu →
   sa phrase, blocage inconnu → code brut et bouton désactivé ; (o) `ignored[]` → liste « Pièces non corrigées », motif
-  `not_coded` avec le lien de recodage ; (p) code de ligne résolu par la liste des codes, code inconnu → identifiant brut.
+  `not_coded` avec le lien de recodage ; (p) code de ligne résolu par la liste des codes, code inconnu → identifiant brut ; (q) ligne à `accountId` et `accountNumber` nuls (blocage
+  `deferred_account_missing`) → aucun lien, texte « compte à désigner », pas de plantage ; totaux négatifs d'une réponse
+  convenu → reçu affichés négatifs, tels quels.
 - `VatSettingsScreen.test.ts` (étendu) : bouton *Transition* présent sur une ligne dont le mode diffère de *N − 1*,
   absent sinon et absent sans ligne *N − 1* ; ouverture du panneau de l'année dans la page ; après enregistrement réel
   d'un mode changé, le panneau s'ouvre ; **rien après une simulation** ; non-régression du reste de l'écran.
@@ -423,13 +429,13 @@ Zones : réglages, décompte/concordance, dossier neuf, plus catalogues et manue
 ## Dépendances (à recontrôler à l'étape 0)
 
 - **D-1 — 87-3a (sœur, écrite, `drafted`)** : (a) `GET /api/v1/vat-transitions/{year}` sous la forme de son AC-6
-  (recopiée au Contexte) ; **attendu en plus, à confirmer** : `posted` servi même quand `reason` est non nul (le mode
-  changé de nouveau après la transition), et le signe des `totals` écrit au contrat ; (b) `POST` : corps
+  (recopiée au Contexte) ; **écrit par 87-3a, à recontrôler au code livré (T0)** : `posted` servi même quand `reason` est
+  non nul (le mode changé de nouveau après la transition, `direction` nul alors) ; signe des `totals` (négatifs du convenu au
+  reçu) ; lignes à `accountId` et `accountNumber` nuls pour un compte cible non résolu (AC-6 de 87-3a, C-3a-16) ; (b) `POST` : corps
   `{ proposalFingerprint }`, `201` = la vue relue, refus `VAT_TRANSITION_NOT_APPLICABLE`, `…_NOT_YET_DUE`,
   `…_ALREADY_POSTED`, `…_PROPOSAL_CHANGED` et ceux de la création d'écriture (AC-7 de 87-3a) ; (c) rôles du `POST` :
   Administrateur et Comptable (AC-18 de 87-3a) ; (d) bloc `deferredAccounts` de la concordance (AC-13 de 87-3a) ;
-  **attendu, à confirmer** : `openPieces` et `difference` par compte dans `accounts[]` (la fiche de 87-3a les dit « par
-  compte » sans les placer) ; (e) motif `deferred_role` inchangé ; (f) `TRANSITION_ENTRIES_NOT_PROPOSED` restreint ou
+  `openPieces` et `difference` **par compte, dans `accounts[]`** (AC-13 de 87-3a, écrit ; à recontrôler à T0) ; (e) motif `deferred_role` inchangé ; (f) `TRANSITION_ENTRIES_NOT_PROPOSED` restreint ou
   retiré (AC-14 de 87-3a ; le texte suit à l'AC-8 ici) ; (g) levée de `ConsiderationNotServed` (AC-19 de 87-3a) : la
   concordance d'une année en reçu est atteinte depuis l'écran ; (h) sous-section `sec:recu-transition` du manuel posée
   par 87-3a (AC-13 ici) ; (i) art. 107 OTVA : `reason = net_tax_rate_epic_86`, aucun écran.
@@ -574,3 +580,18 @@ Zones : réglages, décompte/concordance, dossier neuf, plus catalogues et manue
   `(app)/settings/invoicing`, `(app)/settings/fiscal-years`, `(app)/accounts`, `(app)/journal-entries/vat-recoding`,
   `(app)/invoices/[id]`, `(app)/supplier-invoices/[id]` ; `posted` servi avec `reason` non nul dans 87-3a (l. 200),
   ce qui rend l'AC-2 juste. Statut laissé `drafted` (MEDIUM rendus : une passe de plus).
+- 2026-12-10 — **Validation P4** (passe ciblée (P4), modèle B), sur la remédiation de la P3 (`5fd5074e7`). Décompte avant
+  remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW**. MEDIUM : **fiche d'origine, reprise croisée non appliquée**
+  (87-3a P5, « une ligne de l'aperçu peut avoir accountId null ») — l'AC-3 montait `AccountLink` sur chaque ligne alors que
+  87-3a (AC-6, C-3a-16) sert `accountId` et `accountNumber` nuls pour un compte cible non résolu ; ligne sans lien ajoutée à
+  l'AC-3, test (q). Pas un recyclage de la P3 : sa remédiation (inventaire de `consideration_not_served`, panneau
+  `vat-settings-year-panel`, `:75`, `:474`) est juste. LOW : signe des `totals` écrit à l'AC-3 et au test (q) (négatifs du
+  convenu au reçu) ; D-1 passé de « attendu, à confirmer » à « écrit par 87-3a, à recontrôler à T0 » pour `posted` avec
+  `reason`, signe des `totals`, `openPieces` et `difference` dans `accounts[]`. Vérifiés au code et justes : les cinq sites
+  de `consideration_not_served` (`vat-form.types.ts:22`, `vat-form-labels.ts:74`, `vat-form-labels.test.ts:123`,
+  `VatFormScreen.svelte:601`, `VatFormScreen.test.ts:447`), `VatSettingsScreen.svelte:474` (*Modifier*), `:501`
+  (`Dialog.Root`), `unknown-outcome.ts:75`, `VatFormScreen.svelte:247-252` (`write`, `replaceState`), `:424-430`,
+  `:547`, `:595`, `:646`, `swiss-date.ts:67` et `:79`, `vat-returns-access.ts:10`, `vat-settings-labels.ts:42`,
+  `i18n-keys.test.ts:1666` (5173), `rapports-comptables.tex:494`, `:579` ; règle d'interface (aucun formulaire de quatre
+  champs ou plus, seule confirmation en dialogue), taux (aucun affiché). Statut laissé `drafted` (un MEDIUM rendu : une
+  passe de plus).
