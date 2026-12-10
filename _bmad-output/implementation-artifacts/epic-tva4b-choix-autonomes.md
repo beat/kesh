@@ -81,6 +81,11 @@ la proposition en attendant la réponse du mainteneur.
   panneau de la page**, plus dans une fenêtre ; une **fiche à historique a sa page entière** ; une fenêtre de création
   rapide reste permise, réduite aux champs indispensables. S'applique aux fiches d'écran (tva4b-5, tva4b-6) ; une
   simple confirmation reste un dialogue.
+- **C-0-19** (orchestrateur, arbitrage du 2026-12-10) — Les `details` des traces d'audit de l'epic (`vat_return.paid`,
+  `vat_return.payment_cancelled`, `vat_return.settled`…) s'écrivent en **snake_case**, comme les traces `vat_return.*`
+  existantes (`crates/kesh-api/src/routes/vat_returns.rs:334-341` : `period_start`, `computed_amount_due`…). Les
+  constructeurs génériques de tva4b-4 (`paid_audit_entry`, `payment_cancelled_audit_entry`) suivent cette règle ; l'Epic
+  87 (acomptes) en hérite.
 - **C-0-10** (kickoff) — **Sept stories**, solde compris ; epic de fonctionnalité nouvelle, au-delà de la borne de six,
   déclaré au kickoff.
 
