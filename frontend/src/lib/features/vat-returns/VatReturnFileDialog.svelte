@@ -205,7 +205,10 @@
 {/snippet}
 
 <Dialog.Root open={true} onOpenChange={surFermeture}>
+	<!-- Story 84-7 : le dialogue défile au-delà de 90 % de la hauteur — le dépôt d'une concordance
+	     peut rendre assez de notices pour pousser ses boutons hors de l'écran (E2E de la concordance). -->
 	<Dialog.Content
+		class="max-h-[90vh] overflow-y-auto"
 		data-testid="vat-returns-file-dialog"
 		data-step={etape}
 		showCloseButton={!busy}
