@@ -63,6 +63,11 @@ la proposition en attendant la réponse du mainteneur.
   proposition structurée). tva4b-3 reste une seule story, avec sa dérogation écrite (découpage 3a/3b proposé par la
   validation, non retenu : il porterait l'epic à huit stories pour un gain d'ordonnancement que la reprise de 84-6a
   rend faible).
+- **C-0-14** (orchestrateur, validation P1 de tva4b-1) — tva4b-1 reste une seule story malgré le signal de taille levé par
+  sa P1 (23 AC, six zones) : le signal de découpage de `CLAUDE.md` est la non-convergence ou plus de cinq modules ; la
+  fiche est à cinq modules de code avec sa dérogation écrite, et la P1 n'a trouvé que des défauts d'origine distincts.
+  Le découpage 1a (calcul, propriété, migration) / 1b (routes, AC-21, AC-22) écrit dans la fiche s'applique si la
+  sévérité stagne ou remonte à une passe suivante.
 - **C-0-10** (kickoff) — **Sept stories**, solde compris ; epic de fonctionnalité nouvelle, au-delà de la borne de six,
   déclaré au kickoff.
 
