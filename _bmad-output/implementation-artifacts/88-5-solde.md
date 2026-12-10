@@ -3,15 +3,15 @@
 Status: ready-for-dev
 
 *Epic 88 (reste) « Prix saisis TVA comprise, manuel et guide de l'API de la TVA, solde » (TVA-8.5). Fiche **cadre**,
-écrite au kickoff du reste : la dette réelle n'existe pas encore (aucun code de 88-3a à 88-4 n'est développé). Elle fixe
+écrite au kickoff du reste : la dette réelle n'existe pas encore (aucun code de 88-3a1 à 88-4 n'est développé). Elle fixe
 le plafond, la **méthode de choix** de la dette et son contrôle, le texte de l'issue « listes de prix », les contrôles
-d'un tenant et la forme des notes de version. Elle se **complète** quand 88-3a, 88-3b et 88-4 sont terminées (contenu
+d'un tenant et la forme des notes de version. Elle se **complète** quand 88-3a1, 88-3a2, 88-3b et 88-4 sont terminées (contenu
 retenu, comme 84-7), puis repasse une validation sur ce contenu avant le développement. Patron : 85-8 et 84-7.*
 
 ## Story
 
 En tant que **mainteneur de Kesh**,
-je veux **solder, dans un plafond fixé d'avance, la dette que 88-3a, 88-3b et 88-4 laissent dans leur périmètre,
+je veux **solder, dans un plafond fixé d'avance, la dette que 88-3a1, 88-3a2, 88-3b et 88-4 laissent dans leur périmètre,
 tracer le report des listes de prix, et assembler les notes de version du reste de l'Epic 88**,
 afin que **le reste de l'epic entre dans `main` sans dette connue dans son périmètre, avec ses reports écrits et des
 notes de version prêtes pour la release**.
@@ -40,9 +40,9 @@ notes de version prêtes pour la release**.
 ## Acceptance Criteria
 
 1. **AC-1 — Relevé de la dette** (en fin d'epic, T0). Sources, et seulement elles (aucune issue inventée) : les
-   findings LOW **hors périmètre** et « à reprendre ailleurs » des rapports de validation et de revue de code de 88-3a,
+   findings LOW **hors périmètre** et « à reprendre ailleurs » des rapports de validation et de revue de code de 88-3a (découpée), 88-3a1, 88-3a2,
    88-3b et 88-4 (`kesh-gate-logs/epic-tva/epic-88-reste/`), leurs Dev Agent Records (« Completion Notes », angles
-   morts assumés : par exemple 88-3a C-3a-8, le spécimen d'e-mail en lignes `net`), les écarts que 88-4 renvoie au
+   morts assumés : par exemple 88-3a2 C-3a-8, le spécimen d'e-mail en lignes `net`), les écarts que 88-4 renvoie au
    code (88-4 AC-11), et les constats tracés pendant l'epic. Chaque entrée relevée porte : origine (story, passe,
    identifiant du finding), symptôme, comportement faux visible ou non, priorité proposée (P1 à P4), module.
    **Exclusion** : une entrée « à reprendre ailleurs » qu'une fiche ou un epic voisin a déjà reprise (fiche citée,
@@ -52,13 +52,13 @@ notes de version prêtes pour la release**.
    d'entrées par origine s'écrit à côté de la table.
 2. **AC-2 — Méthode de choix** (au plus **trois** entrées retenues ; une entrée = un problème = une issue qu'on
    aurait ouverte, deux symptômes de la même cause comptent pour une) :
-   1. **Éligibilité** : l'entrée vient d'une story du reste (88-3a, 88-3b, 88-4) ; elle reste dans les modules déjà
+   1. **Éligibilité** : l'entrée vient d'une story du reste (88-3a, 88-3a1, 88-3a2, 88-3b, 88-4) ; elle reste dans les modules déjà
       touchés par ces stories ; elle n'exige **ni migration, ni changement de contrat de l'API, ni nouvelle route** ;
       elle se ferme par un critère testable (un test qui rougit sans le correctif, ou, pour la documentation, une
       phrase vérifiée au code, ligne citée).
    2. **Ordre** : priorité (P1, puis P2, puis P3, puis P4) ; à priorité égale, comportement faux visible avant dette
       de test ou de documentation ; puis l'entrée qui touche le calcul du montant dû (pied, miroir SQL, écriture) avant
-      l'écran ; puis la plus ancienne (ordre des stories 88-3a, 88-3b, 88-4, puis la passe, puis l'identifiant du finding).
+      l'écran ; puis la plus ancienne (ordre des stories 88-3a, 88-3a1, 88-3a2, 88-3b, 88-4, puis la passe, puis l'identifiant du finding).
    3. **Un P1 trouvé** (erreur de montant, perte de données) n'attend pas le solde : il se corrige dans la story qui l'a
       produit ou dans une story dédiée, et il est nommé à la rétrospective (engagement 2 du § *Priorités des
       défauts*) ; il ne consomme pas le plafond.
@@ -86,11 +86,11 @@ notes de version prêtes pour la release**.
    (principe 6) et au registre (Q-0-3). Si une issue existe, son numéro s'y écrit et rien n'est ouvert.
 6. **AC-6 — Recoupements de fin d'epic** : (a) l'interface avec l'Epic 85 relue contre le code livré, **sur la
    branche qui porte les Epics 85 et 88** — signature de la branche `gross` telle que 85-3 la déclare,
-   `pied_des_lignes_ttc(lignes, regle)` (88-3a AC-1), sous-groupes HT et TTC d'un taux arrondis chacun au centime puis
+   `pied_des_lignes_ttc(lignes, regle)` (88-3a1 AC-1), sous-groupes HT et TTC d'un taux arrondis chacun au centime puis
    additionnés, répartition par `repartir_au_plus_fort_reste` (85-3 AC-4) ; retrait de `PRICE_TYPE_NOT_SERVED` :
    `grep -rnF PRICE_TYPE_NOT_SERVED crates frontend/src frontend/tests docs/manual` à zéro (variante, mappage, manuels
    `.tex`, catalogues, tests qui affirmaient le refus), et `grep -nF PRICE_TYPE_NOT_SERVED docs/api-external.md` ne
-   rend que les mentions historiques du retrait que demandent au guide 88-3a AC-14 (« hors historique du guide »), 88-3a AC-17 (§ 10) et 88-4 AC-6 (changement
+   rend que les mentions historiques du retrait que demandent au guide 88-3a2 AC-9 (« hors historique du guide »), 88-3a2 AC-12 (§ 10) et 88-4 AC-6 (changement
    de contrat) ; chaque ligne rendue est lue et citée, et leur nombre s'écrit au Change Log ; constante frontale `TYPES_DE_PRIX_SERVIS` (85-4b AC-12, dite *TTC non
    servi* dans 88-3b) retirée (88-3b AC-1) : `grep -rnF TYPES_DE_PRIX_SERVIS frontend/src frontend/tests` à zéro, hors
    le seul test d'absence de 88-3b AC-13 s'il nomme la constante (ligne citée) ; colonne `price_display` (posée par
@@ -101,16 +101,16 @@ notes de version prêtes pour la release**.
    fusion ; les compteurs de `docs/migrations-idempotence-audit.md` relus (aucune migration du reste : le nombre de
    lignes du tableau égale `ls crates/kesh-db/migrations/*.sql | wc -l`).
 7. **AC-7 — Notes de version assemblées** dans `_bmad-output/planning-artifacts/epic-88-reste-prix-manuel.md`
-   § « Notes de version », depuis les sections « Notes de version » des fiches 88-3a, 88-3b, 88-4 (et 88-5 si elle
+   § « Notes de version », depuis les sections « Notes de version » des fiches 88-3a1, 88-3a2, 88-3b, 88-4 (et 88-5 si elle
    corrige un comportement visible) : en tête, « prix saisis TVA comprise par article ; aucune facture HT existante ne
    change de montant » ; aucune migration propre au reste, release de type `c` (C-0-12) — si la release qui le porte
    porte aussi les migrations des Epics 85 à 87, l'avertissement ⚠️ de sauvegarde complète vient de leurs notes, une
    seule fois en tête ; contrat de l'API (ajouts : `priceType` `gross`, `priceDisplay` facultatif au `PUT` et préservé ; retrait du refus
-   `PRICE_TYPE_NOT_SERVED` ; clé `type_prix` du serveur MCP et sens de `lineTotal` d'une ligne `gross`, 88-3a AC-20 ;
-   un `PUT` de brouillon qui ne change que le type de prix est désormais enregistré, 88-3a AC-19) ; limites (listes de
+   `PRICE_TYPE_NOT_SERVED` ; clé `type_prix` du serveur MCP et sens de `lineTotal` d'une ligne `gross`, 88-3a2 AC-14 ;
+   un `PUT` de brouillon qui ne change que le type de prix est désormais enregistré, 88-3a2 AC-13) ; limites (listes de
    prix reportées, issue citée ; spécimen d'e-mail en HT ; années non servies en documents codés : produit écrit au net
-   du pied, 88-3a C-3a-7 ; PDF figé qui garde son affichage, 88-3b C-3b-6 ; total qui fait foi, 88-3b C-3b-5).
-   **Recoupement** : chaque point de contrat ou de comportement visible des AC de 88-3a (13, 14, 17, 19, 20) et de
+   du pied, 88-3a2 C-3a-7 ; PDF figé qui garde son affichage, 88-3b C-3b-6 ; total qui fait foi, 88-3b C-3b-5).
+   **Recoupement** : chaque point de contrat ou de comportement visible des AC de 88-3a2 (8, 9, 12, 13, 14) et de
    88-3b figure aux notes ; un point absent de la section d'une fiche s'y ajoute (et se signale à la fiche), il ne
    s'invente pas. Taux en exemple écrits « 8,1 % » (décision du 2026-12-10). Aucun `CHANGELOG.md` écrit (assemblé à la
    release).
@@ -174,7 +174,7 @@ notes de version prêtes pour la release**.
 
 ## Dépendances
 
-- **88-3a, 88-3b, 88-4** terminées et fusionnées dans `epic/tva-8-reste` (ou la branche qui la porte) ; leurs
+- **88-3a1, 88-3a2, 88-3b, 88-4** terminées et fusionnées dans `epic/tva-8-reste` (ou la branche qui la porte) ; leurs
   rapports de revue sous `kesh-gate-logs/epic-tva/epic-88-reste/`.
 - **Epic 85** : fiche 85-8 (AC-3, interface avec la 8.3) et 85-2 (colonne `price_display`, posée par sa migration, C-0-12) — relues à
   AC-6. **Epic 86** : 86-4a (AC-5, branche `gross`) — relue à AC-6. **Epics 83, 84, 87, TVA-4b** : aucune attente.
@@ -183,7 +183,7 @@ notes de version prêtes pour la release**.
 
 ## Dev Notes
 
-- **Modules** : ceux des entrées retenues, dans le périmètre de 88-3a à 88-4 (aucun neuf) ; `_bmad-output/` (fichier
+- **Modules** : ceux des entrées retenues, dans le périmètre de 88-3a1 à 88-4 (aucun neuf) ; `_bmad-output/` (fichier
   d'epic, registre). Aucune dérogation à la règle de splitting attendue (au plus trois correctifs bornés).
 - **i18n, manuel, `docs/api-external.md`, audit, RBAC, multi-société, captures** : seulement si une entrée retenue
   les touche ; alors avec les mêmes exigences que la story d'origine (quatre locales, `sitesTotal` recompté, phrase
@@ -213,8 +213,8 @@ notes de version prêtes pour la release**.
   n'arrive avant le développement, rien n'est pris et rien ne bloque.
 - **C-5-9** — Verdict *issue existante #N* : une entrée déjà ouverte (écart de 88-4 AC-11, LOW hors périmètre ouvert à
   sa revue) n'est pas rouverte ; verdict *P1, story dédiée* pour un P1 qui ne consomme pas le plafond (C-5-3).
-- **C-5-10** — Le guide de l'API garde la mention historique du retrait de `PRICE_TYPE_NOT_SERVED` (88-3a AC-14 et
-  AC-17, 88-4 AC-6) : le grep d'AC-6 l'admet là seulement, à zéro ailleurs.
+- **C-5-10** — Le guide de l'API garde la mention historique du retrait de `PRICE_TYPE_NOT_SERVED` (88-3a2 AC-9 et
+  AC-12, 88-4 AC-6) : le grep d'AC-6 l'admet là seulement, à zéro ailleurs.
 - **Q-5-1** — Faut-il ouvrir l'issue « listes de prix » dès maintenant plutôt qu'au solde ? Tranché : au solde, comme
   le dit le registre (Q-0-3) ; l'orchestrateur peut l'ouvrir plus tôt avec le même texte.
 

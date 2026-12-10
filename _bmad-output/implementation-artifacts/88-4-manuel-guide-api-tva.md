@@ -171,7 +171,7 @@ gels de l'Epic 88, 83-6 comprise) et **cette branche** (`epic/tva-8-reste` = `ep
    - **87** : reçu (validation en rôles différés, transfert au règlement et au paiement, transition convenu ↔ reçu,
      concordance des comptes différés) ; échéancier (remise, paiement, décompte annuel, corrections, acomptes,
      intérêt moratoire signalé) ; acomptes.
-   - **88** : gels (déjà écrits : `sec:gel-compte`, le plus strict l'emporte) ; prix TTC (88-3a : `docs/api-external.md` ;
+   - **88** : gels (déjà écrits : `sec:gel-compte`, le plus strict l'emporte) ; prix TTC (88-3a2 : `docs/api-external.md` ;
      88-3b : chapitre du manuel).
 4. **AC-4 — Le chapitre de la TVA, lisible d'un tenant.** Le manuel utilisateur garde ses sections là où elles sont
    (aucun déplacement de chapitre : les renvois `\ref` et les gardes de textes en dépendent), mais la section
@@ -214,10 +214,10 @@ gels de l'Epic 88, 83-6 comprise) et **cette branche** (`epic/tva-8-reste` = `ep
    à relever à la reprise).
 6. **AC-6 — `docs/api-external.md`.** Une section « TVA » (ou l'ensemble des sections existantes, reliées par un index
    en tête de la première) couvre : routes par epic, champs neufs, **tous** les codes d'erreur et d'avertissement de la
-   TVA, et **chaque changement de contrat** de la conception § 9.2 (huit lignes, TVA-1 à TVA-8, plus ceux de 88-3a :
+   TVA, et **chaque changement de contrat** de la conception § 9.2 (huit lignes, TVA-1 à TVA-8, plus ceux de 88-3a2 :
    `priceType` `gross` accepté, `PRICE_TYPE_NOT_SERVED` retiré, `priceDisplay`) avec sa release ; **⚠️ en tête des seules lignes que
    § 9.2 marque ⚠️** (ruptures et corrections de comportement), les ajouts portant leur seule mention de release — ceux
-   de 88-3a sont des ajouts, sans ⚠️ (fiche 88-3a, AC-17). La rupture
+   de 88-3a2 sont des ajouts, sans ⚠️ (fiche 88-3a2, AC-12). La rupture
    de l'Epic 83 (route retirée) y est **une seule fois**, au bon endroit (`grep -c 'reports/vat'` : une section, aucun
    commentaire HTML de retrait).
    **Le contrôle d'égalité des codes, décidable** (le motif `"(VAT|ACCOUNT_FROZEN|PRICE_TYPE|SALE_VAT)[A-Z_]*"` appliqué
@@ -348,11 +348,11 @@ compte des non résolus s'écrit au Dev Agent Record ; il doit être nul ou enti
 ## Dépendances
 
 - **Tous les epics de la TVA fusionnés** dans la branche de développement (C-0-1) : 81, 82, 83 (83-6 comprise),
-  84 (84-6a, 84-6b, 84-7 comprises), TVA-4b, 85, 86, 87, la partie « gels » de l'Epic 88, 88-3a, 88-3b.
+  84 (84-6a, 84-6b, 84-7 comprises), TVA-4b, 85, 86, 87, la partie « gels » de l'Epic 88, 88-3a1, 88-3a2, 88-3b.
 - Ce que 88-4 attend de chacun (et que la validation recontrôle sur leurs fiches) : que leur story de solde ait relu
   « manuel et `docs/api-external.md` d'un tenant » (85-8, 86-9, 87-6, tva4b-7, 84-7, 83-6) — 88-4 ne remplace pas ces
   relectures, elle relit l'ensemble ; que chaque changement de contrat soit écrit dans `docs/api-external.md` par la
-  story qui le fait (85-4a AC-13, 88-3a AC-17, etc.) ; que les écrans neufs aient leurs captures (référencées par le
+  story qui le fait (85-4a AC-13, 88-3a2 AC-12, etc.) ; que les écrans neufs aient leurs captures (référencées par le
   manuel).
 - **88-3a** (découpée en 88-3a1, calcul pur, et 88-3a2, validation, API, MCP et réglage : fiche 88-3a1, C-0-15 ; la section `docs/api-external.md` d'AC-17 est celle de **88-3a2**) : section `docs/api-external.md` des prix TTC (AC-17) et `priceDisplay`. **88-3b** : section
   « Prix HT ou TTC d'une ligne » de `facturation.tex`, catalogue, réglages, PDF.
@@ -397,7 +397,7 @@ compte des non résolus s'écrit au Dev Agent Record ; il doit être nul ou enti
   liste de fichiers : une liste de fichiers se périme à chaque route ajoutée, la commande non ; le prix est un tri à la
   main des constantes internes (*non émis*), une trentaine au 2026-12-10 ; le contrôle de clôture de C (l'ensemble D, AC-6) en ajoute 31 à classer, pour la plupart *hors TVA*.
 - **C-4-10** *(validation P2)* — Un changement de contrat porte ⚠️ s'il est marqué ⚠️ à la conception § 9.2 ; un ajout
-  (dont les trois de 88-3a) porte sa seule mention de release, comme le décide la fiche 88-3a (AC-17).
+  (dont les trois de 88-3a2) porte sa seule mention de release, comme le décide la fiche 88-3a2 (AC-12).
 - **C-4-11** *(validation P4)* — 88-3a est découpée (88-3a1 : calcul pur ; 88-3a2 : validation, API, MCP, réglage ; fiche
   88-3a1, C-0-15) : partout où cette fiche écrit « 88-3a » pour `docs/api-external.md` (AC-6, AC-17 de 88-3a, Dépendances),
   lire **88-3a2**, qui porte les AC-6 à AC-17 de l'ancienne fiche ; 88-4 relit la section du guide telle que la livre

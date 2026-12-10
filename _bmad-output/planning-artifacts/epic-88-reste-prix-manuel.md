@@ -15,7 +15,7 @@ montre net, TVA par taux et brut, art. 26 LTVA). Les fiches recopient ce qu'elle
 développement.
 
 **Type de release** : `c` — aucune migration (la colonne d'affichage est posée par l'Epic 85, C-0-12). Aucun changement d'un comportement existant de l'API : la valeur `gross`
-de `priceType`, refusée par l'Epic 85 (`400 PRICE_TYPE_NOT_SERVED`) jusqu'à cette story, devient acceptée ; les pièces
+de `priceType`, refusée par l'Epic 85 (`400 PRICE_TYPE_NOT_SERVED`) jusqu'à 88-3a2, devient acceptée ; les pièces
 existantes (`vat_rounding = per_line`) et les lignes HT gardent exactement leurs montants.
 
 **Réalignement sur l'Epic 85** (fichier `epic-85-documents-codes.md` de la branche `epic/tva-5-documents`, lu le
@@ -55,12 +55,12 @@ la pièce, livre la fonction pure du pied (branche `net`) et déclare la branche
 ## Noms partagés (contrat de l'epic — une fiche qui s'en écarte le dit et le motive)
 
 **Colonnes posées par l'Epic 85** (migration `20261214000001_vat_documents.sql`, 85-2 ; recontrôlées à l'étape 0
-de 88-3a) : `products.price_type`, `invoice_lines.price_type`, `credit_note_lines.price_type` (`net`, `gross`) ;
+de 88-3a1 et 88-3a2) : `products.price_type`, `invoice_lines.price_type`, `credit_note_lines.price_type` (`net`, `gross`) ;
 `invoices.vat_rounding`, `credit_notes.vat_rounding` (`per_line`, `per_rate`) ; `company_invoice_settings.default_product_price_type`.
 `invoices.prices_include_vat` n'est pas créée (le type est sur chaque ligne). **Colonne d'affichage** : `company_invoice_settings.price_display` (`net`, `gross`), posée par l'Epic 85 à sa
 demande (C-0-12) ; aucune migration dans ce reste.
 
-**Calcul** (88-3a) : la branche `gross` de la fonction pure du pied (85-3, `kesh-core`), réemployée par le total, le
+**Calcul** (88-3a1 ; consommateurs et API : 88-3a2) : la branche `gross` de la fonction pure du pied (85-3, `kesh-core`), réemployée par le total, le
 PDF, la QR-facture, `{amount}` des e-mails, l'échéancier des paiements et la validation — un seul calcul du montant
 dû (le test de parité entre `kesh-core` et l'expression SQL de `kesh-db`, branchée par 85-3 sur la règle d'arrondi,
 reste la garde) ; levée de `400 PRICE_TYPE_NOT_SERVED`.
@@ -72,15 +72,18 @@ champ) a un brut égal au net (aucune TVA à extraire). Les fiches précisent.
 
 | Story | Contenu | Issues | Migration | Dépend de |
 |---|---|---|---|---|
-| 88-3a — Prix TVA comprise : le calcul et la validation, côté serveur | branche `gross` du pied de 85-3 (TVA extraite par taux, répartition sur les bases par compte et code, arrondi selon `vat_rounding`) ; à l'API, une ligne sans `priceType` reste `net` (la convention de l'année est appliquée par l'écran, C-0-9) ; levée de `PRICE_TYPE_NOT_SERVED` ; base des lignes codées à la validation ; factures client et avoirs ; réglage d'affichage HT ou TTC (lecture, écriture ; colonne posée par 85-2, C-0-12) ; `docs/api-external.md` ; parité des calculs du montant dû | — | non | Epic 85 (85-2, 85-3, 85-4a, 85-5) |
-| 88-3b — Prix TVA comprise : les écrans | article : type de prix HT ou TTC (formulaire en panneau de la page, C-0-11) ; facture : type par ligne ; avoir : fiche et confirmation (pas de formulaire de lignes) ; rappel au PDF ; pied net / TVA par taux / brut, total arrondi ; réglages de la société : affichage HT ou TTC (le type par défaut des articles neufs est l'écran de l'Epic 85, 85-4b) ; écran et PDF selon l'affichage ; PDF de la facture ; manuel ; captures ; E2E | — | non | 88-3a |
+| 88-3a1 — Prix TVA comprise : le calcul pur | branche `gross` du pied de 85-3 (`kesh-core`) : TVA extraite par ligne (`per_line`) ou par taux (`per_rate`), sous-groupes HT et TTC d'un taux, répartition par code au plus fort reste (`repartir_au_plus_fort_reste`, part exacte sur `brut_gross(code)`) ; vecteurs `gross` de `pied-vecteurs.json` ; mutations du calcul. Issue du découpage de 88-3a (C-0-15) | — | non | Epic 85 (85-2, 85-3) |
+| 88-3a2 — Prix TVA comprise : validation, API, MCP et réglage | bases des lignes codées à la validation (répartition entre comptes, une base par ligne en `per_line`) ; miroir SQL et parité des calculs du montant dû ; `total_amount` au net ; factures client et avoirs ; à l'API, une ligne sans `priceType` reste `net` (la convention de l'année est appliquée par l'écran, C-0-9) ; levée de `PRICE_TYPE_NOT_SERVED` ; `is_no_op_change` (type de prix seul) ; serveur MCP (`typePrix`) ; réglage d'affichage HT ou TTC (lecture, écriture ; colonne posée par 85-2, C-0-12) ; inventaire des sites ; `docs/api-external.md` ; notes de version. Issue du découpage de 88-3a (C-0-15) | — | non | 88-3a1 ; Epic 85 (85-2, 85-3, 85-4a, 85-5) |
+| 88-3b — Prix TVA comprise : les écrans | article : type de prix HT ou TTC (formulaire en panneau de la page, C-0-11) ; facture : type par ligne ; avoir : fiche et confirmation (pas de formulaire de lignes) ; rappel au PDF ; pied net / TVA par taux / brut, total arrondi ; réglages de la société : affichage HT ou TTC (le type par défaut des articles neufs est l'écran de l'Epic 85, 85-4b) ; écran et PDF selon l'affichage ; PDF de la facture ; manuel ; captures ; E2E | — | non | 88-3a1 (vecteurs), 88-3a2 (API) |
 | 88-4 — Manuel et guide de l'API de la TVA | chapitre TVA complet du manuel utilisateur et du manuel d'administration (codes, réglages par année, saisie codée, recodage, décompte et XML, dépôt et corrections, pièces, comptabiliser et payer, documents codés, TDFN, reçu, échéancier, acomptes, gels, prix TTC) ; section TVA de `docs/api-external.md` (routes, codes d'erreur, contrats changés) ; relu contre le code, ligne citée ; #1692 non refaite ; taux en « 8,1 % » et règle d'interface du 10.12 décrits ; guide de rédaction du manuel (`docs/manual/guide-de-redaction.md`) | refs #1692 (déjà soldée par l'Epic 83) | non | Epics 81 à 87, TVA-4b |
 | 88-5 — Solde | dette des stories du reste de l'epic (plafond ci-dessous) ; issue « listes de prix » ouverte si absente ; notes de version assemblées | — | non | toutes |
 
-**Quatre stories**, solde compris (la conception en prévoyait trois pour ce reste ; 8.3 découpée serveur puis écran au
-kickoff). Epic de correction et d'amélioration : sous la borne de six.
+**Cinq stories**, solde compris (la conception en prévoyait trois pour ce reste ; 8.3 découpée serveur puis écran au
+kickoff, puis la story serveur découpée en calcul pur (88-3a1) et validation, API, MCP et réglage (88-3a2) après sa
+validation, C-0-15). Epic de correction et d'amélioration : sous la borne de six. La 88-4 dépend des 88-3a1, 88-3a2 et
+88-3b (prix TTC au manuel et au guide) ; la 88-5 de toutes.
 
-**Ordre de développement** : 88-3a et 88-3b après la reprise de l'Epic 85 dans cette branche ; 88-4 en dernier, quand
+**Ordre de développement** : 88-3a1, 88-3a2 puis 88-3b après la reprise de l'Epic 85 dans cette branche ; 88-4 en dernier, quand
 les Epics 85, 86, 87 et TVA-4b sont fusionnés dans la branche de release qui les porte (sa fiche est une liste de
 contrôle par epic, prête dès maintenant) ; 88-5.
 
@@ -97,23 +100,23 @@ prend une parmi les P3 et P4 des factures, des articles ou du manuel de la TVA.
 ## Interfaces avec les autres epics
 
 - **Epic 85** : colonnes de type de prix et réglages de la société (ci-dessus) ; génération des lignes codées à la
-  validation (88-3a lui fournit la base des lignes TTC) ; factures fournisseur (convention de l'année, 85-5 : hors de
+  validation (88-3a2 lui fournit la base des lignes TTC) ; factures fournisseur (convention de l'année, 85-5 : hors de
   ce reste, la conception place la saisie TTC des factures fournisseur dans 5.5).
 - **Epic 86** (TDFN) : en TDFN, la facture affiche le taux légal et se comptabilise TVA comprise sans ligne de TVA ; le
-  calcul de 88-3a reste celui du pied de facture (net, TVA, brut affichés), la comptabilisation est celle de l'Epic 86.
+  calcul de 88-3a1 reste celui du pied de facture (net, TVA, brut affichés), la comptabilisation est celle de l'Epic 86.
 - **Epic 87** (reçu) : le calcul ne change pas ; les rôles différés sont posés par 87-1a.
-- **Partie « gels » de l'Epic 88** : aucune interaction (88-3a ne touche pas les gels).
+- **Partie « gels » de l'Epic 88** : aucune interaction (88-3a1 et 88-3a2 ne touchent pas les gels).
 
 ## Fichiers communs (déclarés au kickoff)
 
 | Fichier ou module | Stories | Autres epics connus |
 |---|---|---|
-| `crates/kesh-core/src/accounting/vat.rs` (calcul du montant dû) et son miroir SQL dans `kesh-db` | 88-3a | 85 ; 54 ; 70 (récurrentes) ; ventes externes par API |
-| `crates/kesh-db/src/repositories/{invoices,credit_notes,products}.rs`, routes des factures, avoirs, articles | 88-3a | 85, 87 ; 67, 70, 72 |
-| `crates/kesh-qrbill/` (PDF et QR-facture : montants), modèles d'e-mail (`{amount}`) | 88-3a, 88-3b | 85 |
+| `crates/kesh-core/src/accounting/vat.rs` (calcul du montant dû) et son miroir SQL dans `kesh-db` | 88-3a1 (calcul), 88-3a2 (miroir) | 85 ; 54 ; 70 (récurrentes) ; ventes externes par API |
+| `crates/kesh-db/src/repositories/{invoices,credit_notes,products}.rs`, routes des factures, avoirs, articles | 88-3a2 | 85, 87 ; 67, 70, 72 |
+| `crates/kesh-qrbill/` (PDF et QR-facture : montants), modèles d'e-mail (`{amount}`) | 88-3a2, 88-3b | 85 |
 | `frontend/…/invoices/InvoiceForm.svelte`, formulaire d'avoir, articles, réglages de la société | 88-3b | 85, 87 ; 70, 72 |
 | `docs/manual/fr/user-manual.tex`, `admin-manual.tex`, `docs/api-external.md` | 88-4 (et toutes) | tous ; PDF régénérés à la release seulement |
-| catalogues i18n (quatre locales), `sitesTotal` de `i18n-keys.test.ts` | 88-3a, 88-3b | tous : un bloc par story |
+| catalogues i18n (quatre locales), `sitesTotal` de `i18n-keys.test.ts` | 88-3a2, 88-3b | tous : un bloc par story |
 | `sprint-status.yaml`, registre des choix | toutes | un bloc par epic |
 
 ## Notes de version
@@ -128,5 +131,5 @@ aucune facture HT existante ne change de montant.
 
 ## Choix du kickoff (orchestrateur)
 
-Au registre `_bmad-output/implementation-artifacts/epic-88-reste-choix-autonomes.md` : C-0-1 à C-0-9, questions Q-0-1
+Au registre `_bmad-output/implementation-artifacts/epic-88-reste-choix-autonomes.md` : C-0-1 à C-0-15, questions Q-0-1
 à Q-0-3.

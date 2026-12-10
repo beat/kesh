@@ -46,6 +46,17 @@ jour **par union** (une entrée par choix, `C-<story>-<k>` ; un numéro en doubl
 - **C-0-14** (orchestrateur, validation P1 de 88-3b) — 88-3b reste une seule story (quinze AC, quatre zones, règle de
   découpage non déclenchée) ; couture 88-3b1 (saisie) / 88-3b2 (affichage) écrite à la fiche, appliquée seulement si la
   sévérité stagne ou remonte.
+- **C-0-15** (orchestrateur, après la validation P4 de 88-3a) — **Découpage de 88-3a appliqué** (règle de splitting
+  préventif, non-convergence réelle) : P1 2 HIGH + 5 MEDIUM, P2 1 HIGH + 2 MEDIUM, P3 3 MEDIUM, P4 4 MEDIUM, dont des
+  MEDIUM nés des remédiations P2 et P3 (recyclage, non des défauts d'origine neufs) ; la condition posée par C-0-13 est
+  remplie. Couture de C-0-13 : **88-3a1 — le calcul pur** (`kesh-core` : branche `gross`, `per_line`/`per_rate`,
+  sous-groupes HT/TTC, répartition par code au plus fort reste sur `brut_gross(code)`, vecteurs, mutations du calcul) et
+  **88-3a2 — validation, API, MCP et réglage** (`kesh-db`, `kesh-api`, MCP, `docs/` : bases codées, avoirs, miroir SQL et
+  parité, `total_amount`, levée de `PRICE_TYPE_NOT_SERVED`, `is_no_op_change`, `typePrix`, `priceDisplay`, inventaire,
+  guide, notes de version), qui dépend de 88-3a1. Contenu validé réparti sans perte ni doublon (tables de correspondance
+  dans les trois fiches) ; AC renumérotés par fiche, identifiants C-3a-* gardés. La couture ne laisse aucun montant faux :
+  une ligne `gross` reste refusée à l'API jusqu'à 88-3a2 (C-3a1-1). 88-3a passe `split`, les deux fiches `drafted`, leur
+  validation à reprendre. L'epic compte **cinq stories** (C-0-7 en disait quatre), toujours sous la borne de six.
 - **C-0-10** (mainteneur, 2026-12-10) — Taux affichés en « 8,1 % » en français (virgule décimale), dans tout texte,
   écran, PDF, manuel et exemple (88-3b : pied de facture et PDF ; 88-4 : manuel).
 - **C-0-11** (mainteneur, règle d'interface du 2026-12-10) — Un formulaire de quatre champs ou plus s'ouvre dans un
