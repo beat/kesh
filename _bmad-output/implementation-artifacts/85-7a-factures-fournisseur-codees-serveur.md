@@ -313,8 +313,9 @@ rend pas).
     seule** ; l'usage de l'écran et ses captures sont à 85-7b (pas de double rédaction). i18n quatre locales des refus
     et avertissements neufs ; `sitesTotal` non touché (aucun écran). **Écriture des taux** (règle du fichier d'epic,
     2026-12-10) : tout message de cette fiche qui nomme un taux (`VAT_RATE_FROM_CODE`, `VAT_RATE_MISSING_AT_DATE`,
-    `VAT_AMOUNT_DEVIATION`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, les refus de taux) l'écrit **`8,1 %`** en français
-    (virgule, espace insécable avant `%`), en allemand, italien et anglais la forme d'avant la v0.26.0, par **la
+    `VAT_AMOUNT_DEVIATION`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, les refus de taux) l'écrit comme l'écran
+    (alignement sur la release des Epics 81 à 83) : **`8,1 %`** en français, **`8.1 %`** en allemand (espace ordinaire),
+    **`8.1%`** en italien et en anglais, par **la
     fonction de formatage d'un taux par locale que pose 85-4a** (AC-6, C-4a-23) :
     `kesh_core::accounting::vat_lines::format_vat_rate(rate: &Decimal, langue: LangueTaux) -> String` (emplacement
     déplacé par la P7 de 85-4a, Q-4a-p7-1), réemployée ici (relue à
@@ -420,8 +421,8 @@ rend pas).
   `RaisonNonServi` ne sont pas visées) dans `supplier_invoices.rs`, `imported_supplier_invoices.rs` ni `purchase.rs`
   — aucun site n'en porte aujourd'hui (grep du 2026-12-10) — ; `service_documents_codes` appelé ; raison
   `VAT_DOCUMENT_NOT_CODED` rendue par lui, méthode avant reçu ; acquisition sans taux : `VAT_ACQUISITION_RATE_MISSING`.
-- Taux écrit en français `8,1 %` (espace insécable) dans les avertissements et refus neufs, quatre locales, par la
-  fonction de 85-4a ; `details.sent`, `applied`, `codeRate` en nombres.
+- Taux écrit `8,1 %` (fr), `8.1 %` (de), `8.1%` (it, en) dans les avertissements et refus neufs, par la
+  fonction de 85-4a (table de cas commune) ; `details.sent`, `applied`, `codeRate` en nombres.
 - Gel : validation, dévalidation, annulation sur période déposée.
 - Compte de TVA absent (`CONFIGURATION_REQUIRED`) / sans rôle (`SUPPLIER_VAT_ACCOUNT_INVALID`, `details.role`,
   `setting`, `reason`) ; verrou des comptes désignés (acquisition).
@@ -554,8 +555,8 @@ d'une passe à l'autre) sorte ce bloc sans refaire la fiche. Signal à l'orchest
 - **C-7a-17** — Une acquisition dont le code n'a pas de taux à la date est refusée par `400
   VAT_ACQUISITION_RATE_MISSING`, et non par `VAT_RATE_NOT_VALID_AT_DATE` (il n'y a aucun taux saisi à nommer ni liste à
   citer). Réversible : un code d'erreur.
-- **C-7a-18** — Écriture des taux `8,1 %` : la fonction `kesh_core::accounting::vat_lines::format_vat_rate` de 85-4a (C-4a-23), réemployée, aucune
-  autre ; les `details` de l'API portent les taux en nombres, comme 85-4a. Décision du mainteneur du 2026-12-10, appliquée ici aux seuls messages de la fiche.
+- **C-7a-18** — Écriture des taux (`8,1 %` en français, `8.1 %` en allemand, `8.1%` en italien et en anglais) : la fonction `kesh_core::accounting::vat_lines::format_vat_rate` de 85-4a (C-4a-23), réemployée, aucune
+  autre ; les `details` de l'API portent les taux en nombres, comme 85-4a. Décision du mainteneur du 2026-12-10, alignée sur la release des Epics 81 à 83, appliquée ici aux seuls messages de la fiche.
 - **C-7a-19** *(validation P7)* — `vatAmount` = 0 saisi est une TVA facturée nulle, absent vaut l'attendue. Motif :
   la déduction est l'impôt facturé (art. 28 LTVA) ; lire un 0 comme absent retiendrait en silence une TVA que la
   pièce ne porte pas (déduction fausse et muette), alors qu'un 0 retenu est signalé par `VAT_AMOUNT_DEVIATION`.
@@ -720,3 +721,4 @@ CLAUDE.md, § *Review Iteration Rule*). À l'étape 0, le développement relit e
   `vat_recoverable` (reste : le nom de colonne `default_vat_recoverable_account_id`, légitime), `vat_payable`,
   `NonDesigne`, « champ nommé » (restes : la section de recontrôle et ce relevé). Plafond de huit passes atteint : statut `ready-for-dev` avec la réserve
   « Recontrôle à l'étape 0 du développement ».
+- 2026-12-10 — **Alignement de l'écriture des taux sur la release (décision du coordinateur)** : AC-14, tests, C-7a-18 : écriture des taux alignée (fr `8,1 %`, de `8.1 %`, it et en `8.1%`), espace insécable et « forme d'avant la v0.26.0 » retirés. Décompte : 3 sites réécrits, 0 finding au-dessus de LOW après revue. Statut inchangé (une passe ciblée de contrôle suivra).
