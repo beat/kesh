@@ -144,8 +144,12 @@ passe `ready-for-release`**.
    fiches (85-4a, 85-5, 85-7a) sont recoupés, un chemin trouvé hors d'eux est une entrée ou une issue ; (c) **aucun nom
    de code du jeu suisse en dur dans le code de production** de l'epic (recherche des noms de code et des chiffres du
    formulaire hors tests, hors données de la migration des Epics 81 et suivants, et hors constantes nommées) ; (d)
-   **écriture des taux** (`8,1 %` en français, forme d'avant la v0.26.0 ailleurs) aux écrans (85-4b, 85-5, 85-7b) et au
-   PDF (85-6) ; (e) **règle d'interface du 2026-12-10** (formulaire de quatre champs ou plus dans un panneau, fiche à
+   **écriture des taux** (fichier d'epic, § « Écriture des taux », alignée sur la release des Epics 81 à 83) : à l'écran
+   (85-4b, 85-5, 85-7b) le nombre par `formatSwissRate` et le « % » du gabarit de la locale (clé `common-vat-rate`), au
+   serveur et au PDF (85-4a, 85-6, 85-7a) `kesh_core::accounting::vat_lines::format_vat_rate`, mêmes chaînes —
+   `8,1 %` en français, `8.1 %` en allemand (espace ordinaire), `8.1%` en italien et en anglais ; aucun `formatVatRate`
+   frontend ; un PDF figé garde sa forme ; le message de `VAT_RATE_NOT_VALID_AT_DATE` (release, `taux_affiche`) n'est
+   pas réécrit par l'epic (85-4b AC-18, 85-7a AC-14) ; (e) **règle d'interface du 2026-12-10** (formulaire de quatre champs ou plus dans un panneau, fiche à
    historique en page entière) aux écrans de l'epic ; (f) **RBAC, multi-société, audit** : chaque route touchée garde
    son rôle et la société de la session, chaque geste qui écrit est audité (`vatCodeId`, `priceType`… aux détails
    existants) ; (g) **i18n** : parité des quatre catalogues (garde verte), aucune clé sans les quatre locales.
@@ -247,6 +251,12 @@ l'epic est l'AC-6.*
 
 *(Aucune au kickoff.)*
 
+## Recontrôle à l'étape 0 du développement
+
+- **AC-8 (d), écriture des taux** (contrôle ciblé de l'alignement des taux, MEDIUM remédié sans passe de plus) : relire
+  le § « Écriture des taux » du fichier d'epic et les AC des fiches (85-4a AC-6, 85-4b AC-18, 85-6 AC-2, 85-7a AC-14)
+  avant de contrôler l'epic contre eux ; citer au Change Log la ligne lue.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -322,3 +332,4 @@ l'epic est l'AC-6.*
   vérifié par `grep -nF`, sans passe de plus. Décompte : 0 finding au-dessus de LOW ; statut passé à `ready-for-dev`.
   Axes non exercés : conception finale et annexes ; fiches 101-4 à 101-6 et 70-* (seul le fichier d'epic 101 est lu
   sur la branche distante) ; `VAT_RATE_FROM_CODE`.
+- 2026-12-10 — **Contrôle ciblé de l'alignement des taux** (passe ciblée, une lentille, sur les commits « écriture des taux alignée sur la release ») : AC-8 (d) prescrivait encore « `8,1 %` en français, forme d'avant la v0.26.0 ailleurs », contraire au § « Écriture des taux » du fichier d'epic (MEDIUM) : réécrit — `formatSwissRate` et le « % » du gabarit à l'écran, `format_vat_rate` au serveur et au PDF, mêmes chaînes (`8,1 %`, `8.1 %`, `8.1%`), PDF figé inchangé, message de `VAT_RATE_NOT_VALID_AT_DATE` non réécrit ; recontrôle à l'étape 0 ajouté. Décompte de la passe : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 2 LOW, sur les sept fiches ; MEDIUM remédiés dans les fiches, LOW consignés au rapport de la passe. Statut inchangé.
