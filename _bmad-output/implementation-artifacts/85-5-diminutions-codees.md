@@ -494,6 +494,11 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
 2. **AC-5** (écriture codée sur un document non codé) renvoie à la même clause : même appel, aucune copie.
 3. **AC-11** : la forme des taux en allemand, italien et anglais (`8.1%`) est celle que livre `formatVatRate` après
    85-4b (AC-18, Q-4b-2) ; 85-5 n'en écrit aucune.
+4. *(Ajouté par l'orchestrateur après la clôture, sur les P5 et P6 de 85-4b, sans passe de plus.)* `formatVatRate`
+   n'est plus à `product-helpers.ts:43` : 85-4b le déplace dans `features/vat-codes/vat-code-select.ts` (AC-18) ;
+   corriger les renvois de l'AC-11 et des Dev Notes à la lecture. La page `credit-notes/[id]/+page.svelte` porte le même
+   couple `COLONNES_LIGNES = 6` / `colspan="5"` (l. 28, 219, 226) que la fiche d'une facture : le dériver de la
+   colonne *Code* comme 85-4b le fait (C-4b-14).
 
 ## Change Log
 
