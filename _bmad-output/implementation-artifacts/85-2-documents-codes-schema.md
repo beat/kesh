@@ -1,6 +1,6 @@
 # Story 85-2 : Documents codés — schéma et persistance
 
-Status: ready-for-dev
+Status: drafted
 
 Epic 85 « Les documents codés » (TVA-5). **La migration unique de l'epic** (registre C-0-2). Aucune route, aucun
 écran, **aucun comportement neuf** : les valeurs par défaut gardent le comportement actuel ; les règles viennent avec
@@ -27,6 +27,12 @@ la story 8.3 de l'Epic 88)**.
   `backup.rs:865`) et une sauvegarde antérieure qui ne la porte pas s'importe en la prenant à son défaut ; les colonnes
   s'inscrivent néanmoins à `ABSENCES_ADMISES_EPIC_37` (`backup.rs:179`), qui les **garde** (test : la colonne existe,
   n'est pas obligatoire, la migration la crée).
+- **Ordre des migrations voisines** : TVA-4b pose `20261215000001_vat_return_payment.sql` (renumérotée, C-0-12 de son
+  registre), l'Epic 86 `20261218000001` ; celle-ci garde `20261214000001` et passe donc **avant** elles. Le 108 de cette
+  fiche vaut pour cette branche seule : à l'intégration d'une migration voisine (TVA-4b, 86), les compteurs de
+  l'audit (`:17`, `:133`, partition) et de `migrations_upgrade_path.rs` (total asserté, fenêtre `total - N`)
+  **se recomptent depuis la source**, la ligne de l'audit restant à sa place triée (entre `20261211000001` et la
+  suivante).
 - Epic 70 du mainteneur (`origin/epic/70-factures-recurrentes`) : sa migration `20261202000001_product_prices.sql`
   ajoute `products.product_type` et la table `product_prices`. Horodatage antérieur au nôtre : à l'intégration, elle
   passe avant ; aucune colonne commune ; le squash et les compteurs se recomptent après fusion.
@@ -53,6 +59,7 @@ la story 8.3 de l'Epic 88)**.
    | `supplier_invoice_lines` | `declared_base_amount` | `DECIMAL(19,4) NULL`, `chk_supplier_invoice_lines_declared_base CHECK (declared_base_amount IS NULL OR declared_base_amount > 0)` ; aucun `CHECK` croisé avec `vat_amount` (le Rust contrôle, C-2-4) |
    | `contacts` | `vat_number` | `VARCHAR(32) NULL` |
    | `company_invoice_settings` | `default_product_price_type` | `VARCHAR(8) NOT NULL DEFAULT 'net'`, `chk_cis_default_product_price_type`, même forme que `price_type` |
+| `company_invoice_settings` | `price_display` | `VARCHAR(8) NOT NULL DEFAULT 'net'`, `CONSTRAINT chk_cis_price_display CHECK (BINARY price_display IN (BINARY 'net', BINARY 'gross'))` — affichage HT ou TTC à l'écran et sur les factures (plan, point 13, seconde moitié). **Colonne de la story 8.3 de l'Epic 88, posée ici** (C-0-8 de l'Epic 88 ; nom et contrainte repris de sa fiche 88-3a AC-13, qui ne pose pas de migration si elle la trouve) : **aucun comportement en 85** (ni route, ni écran, ni lecture par une règle), la valeur `gross` est admise par le `CHECK` dès maintenant (principe 7) |
 
    Index : `(vat_code_id)` est créé par chaque FK (InnoDB) ; aucun autre index n'est requis par l'epic (les lectures
    se font par document). Aucune donnée écrite (aucun `UPDATE`/`INSERT`).
@@ -95,10 +102,10 @@ la story 8.3 de l'Epic 88)**.
 
 ### Sauvegarde et import
 
-7. **AC-7** — Les seize colonnes s’inscrivent à `ABSENCES_ADMISES_EPIC_37` (`Absence::Colonne`, migration
+7. **AC-7** — Les **dix-sept** colonnes (les seize du tableau de l'AC-1 plus `price_display`) s’inscrivent à `ABSENCES_ADMISES_EPIC_37` (`Absence::Colonne`, migration
    `20261214000001`) : la garde existante vérifie qu'elles existent, ne sont pas obligatoires et sont créées par la
    migration. Une sauvegarde de la version précédente (sans ces colonnes) s'importe ; les colonnes y prennent leur
-   défaut (`net`, `per_line`, `0`, NULL) — c'est exactement le comportement des pièces existantes (C-0-6). Test
+   défaut (`net`, `per_line`, `0`, NULL ; `price_display` : `net`) — c'est exactement le comportement des pièces existantes (C-0-6). Test
    d'import d'une sauvegarde sans les colonnes. **Export d'installation** (`.keshbackup`, `backup::export_table`) : générique, colonnes lues à
    `information_schema` — rien à écrire ; une ligne de test d'aller-retour des colonnes neuves suffit. **Export de
    souveraineté** (CSV global, `kesh-api/src/exports/`) : **il n'est PAS générique** — chacune des neuf tables est
@@ -121,7 +128,8 @@ la story 8.3 de l'Epic 88)**.
    `Net`/`Gross`, `as_str`/`FromStr`, toutes les valeurs), `vat_rounding: VatRounding` (`PerLine`/`PerRate`),
    `vat_code_id: Option<i64>`, `vat_amount`/`declared_base_amount: Option<Decimal>`, `supply_country:
    Option<String>`, `customer_vat_number`/`vat_number: Option<String>`, `prices_include_vat: bool`,
-   `default_product_price_type: PriceType`. Les enums vivent dans `kesh-core` (types purs, sans I/O, donc sans
+   `default_product_price_type: PriceType`, `price_display: PriceDisplay` (`Net`/`Gross`, C-2-9) ; les deux derniers
+   sur `CompanyInvoiceSettings` et sur `CompanyInvoiceSettingsUpdate`. Les enums vivent dans `kesh-core` (types purs, sans I/O, donc sans
    `sqlx`), à côté des types TVA existants (`accounting/vat_codes.rs`), et sont réutilisés par 85-3 (pied) et 85-4a.
    Lecture en base : `#[sqlx(try_from = "String")]` sur le champ de l'entité (`TryFrom<String>` = `FromStr`, refus
    d'une valeur inconnue en `DbError`), écriture par `.bind(x.as_str())`. Test unitaire par enum : toutes les
@@ -152,7 +160,14 @@ la story 8.3 de l'Epic 88)**.
    `credit_note_snapshot_json` (`credit_notes.rs:56`), `snapshot_json` (`supplier_invoices.rs:98`),
    `settings_snapshot_json` (`company_invoice_settings.rs:188`) portent les colonnes neuves (clés camelCase, lignes
    comprises) : la piste de contrôle suit la persistance ; 85-4a et 85-7a s'y appuient et ne les réécrivent pas.
-   Un test par instantané. **Copies d'identité** (aucune règle, mêmes valeurs) : `create_credit_note`
+   Un test par instantané. **Réglages** : `settings_snapshot_json` porte `defaultProductPriceType` et `priceDisplay` ;
+   `CompanyInvoiceSettingsUpdate` (`entities/company_invoice_settings.rs:85`) porte `default_product_price_type` et
+   `price_display`, écrits par l'`UPDATE` complet (`company_invoice_settings.rs:623`) ; ⚠️ **`is_no_op_change`
+   (`company_invoice_settings.rs:406`) compare chaque champ de l'`Update` à l'état avant** : sans les deux champs neufs,
+   un `PUT` qui ne change que le type de prix par défaut ou l'affichage serait jugé « sans changement » (rien d'écrit,
+   version non incrémentée, aucune entrée d'audit) — comme le plafond du règlement groupé avant sa ligne
+   (`:428-430`). Les deux champs s'y ajoutent, avec un test par champ. `is_blank` (`:1535`) ne change pas (il ne
+   regarde que les comptes). **Copies d'identité** (aucune règle, mêmes valeurs) : `create_credit_note`
    (`credit_notes.rs:396`, `INSERT` de l'avoir `:828`, des lignes `:860`) recopie `vat_code_id` et `price_type` de la ligne de facture et `vat_rounding` de la facture
    (une contre-passation annule exactement, C-0-6 ; 85-5 y bâtit la règle et ses tests). **Aucune duplication ni
    conversion de facture n'existe dans le code** (relevé au `grep`, comme 85-3 AC-9 et C-3-2) : rien à recopier
@@ -186,13 +201,14 @@ la story 8.3 de l'Epic 88)**.
 
 - `migration_vat_documents_colonnes_et_contraintes` — (squash, patron de `vat_returns_schema.rs`) `information_schema` : colonnes, types, défauts, FK,
   `CHECK` (valeur hors liste refusée : `price_type = 'brut'`, `vat_rounding = 'x'`, `supply_country = 'ch'`,
-  `vat_amount = -1`).
+  `vat_amount = -1`, `price_display = 'brut'`, `default_product_price_type = 'x'`).
 - `migration_vat_documents_base_peuplee` — (vrai `MIGRATOR` : dans `migrations_upgrade_path.rs`, déjà inscrit à
   `ALLOWED_REAL_MIGRATOR_FILES`, sinon le fichier s'y inscrit) base peuplée par les migrations précédentes (articles, factures validées,
   avoirs, factures fournisseur, contacts) : la migration passe, chaque ligne prend son défaut, aucun total ne change
   (`INVOICE_TTC_DERIVED_SQL` identique avant et après).
 - `ligne_non_chiffree_sans_code` — ligne de commentaire avec `vat_code_id` : refusée par la contrainte neuve.
-- Aller-retour de chaque dépôt (créer, lire, mettre à jour) avec les colonnes neuves.
+- Aller-retour de chaque dépôt (créer, lire, mettre à jour) avec les colonnes neuves ; `PUT` des réglages qui ne change
+  que `default_product_price_type` ou que `price_display` : écrit, version incrémentée, audit (`is_no_op_change`, AC-9).
 - `import_sauvegarde_sans_colonnes_tva_documents` (AC-7) ; en-têtes du CSV global et garde de colonnes (AC-7) ;
   un test par instantané d'audit et par règle « qui écrit quoi » (un `PUT` de brouillon `per_rate` garde `per_rate`).
 - `migrations_upgrade_path` (108), `test_schema_guard`, `every_data_backfill_migration_is_triaged`,
@@ -200,7 +216,7 @@ la story 8.3 de l'Epic 88)**.
 
 **Mutations** : (M1) retirer une valeur d'un `CHECK` → le test de contraintes rougit ; (M2) omettre une colonne d'une
 liste partagée → l'aller-retour rougit ; (M3) laisser `InvoiceUpdate` écrire `vat_rounding` → le test « qui écrit quoi »
-rougit ; (M4) retirer `BINARY` de `supply_country` → `'ch'` est accepté et le test de contraintes rougit.
+rougit ; (M4) retirer `BINARY` de `supply_country` → `'ch'` est accepté et le test de contraintes rougit ; (M5) ne pas ajouter `price_display` à `is_no_op_change` → le test du `PUT` à champ seul rougit.
 
 ## Tâches
 
@@ -214,7 +230,8 @@ rougit ; (M4) retirer `BINARY` de `supply_country` → `'ch'` est accepté et le
 - **Epic 84 terminé** dans la branche (migration `20261211000001` présente ; C-0-1).
 - Attendu par **85-3** (enums `PriceType`, `VatRounding`), **85-4a** (colonnes des articles, lignes, factures,
   contacts, réglages), **85-5** (lignes d'avoir, `credit_notes.vat_rounding`), **85-7a** (colonnes fournisseur),
-  **8.3 de l'Epic 88** (aucune migration : `price_type` à deux valeurs, `vat_rounding`, `default_product_price_type`).
+  **8.3 de l'Epic 88** (aucune migration : `price_type` à deux valeurs, `vat_rounding`, `default_product_price_type`,
+  `price_display`).
 
 ## Dev Notes
 
@@ -277,6 +294,14 @@ champs des entités, leurs littéraux de construction (les dix-huit relevés à 
   migration (`backup_inventory_matches_schema`, `backup.rs:1322`, ne compare que les **tables** : aucune table neuve,
   il reste vert), et la piste de contrôle doit suivre la persistance (même transaction, mêmes dépôts). 85-4a (AC-2 : « l'entrée d'audit porte les champs neufs »)
   et 85-7a s'y appuient.
+- **C-2-9** — `price_display` (demande de l'Epic 88, story 8.3) posée dans **cette** migration plutôt que dans une
+  migration de 88-3a : une seule migration pour l'Epic 85 (C-0-2) et aucune pour 8.3 (la fiche 88-3a la prévoit
+  conditionnelle). Type `VARCHAR(8)` à `CHECK` `net`/`gross` (comme `price_type`, C-2-1), défaut `net` = comportement
+  actuel ; ni route ni écran ici (le `GET`/`PUT` des réglages l'exposera en 8.3, patron « absent du corps : préservé »
+  de 85-4a AC-13). **Enum distinct** `PriceDisplay` (`Net`/`Gross`) dans `kesh-core`, à côté de `PriceType` : ce
+  n'est pas le même concept (type de prix d'une ligne ou d'un article, contre affichage d'une société), et les deux
+  évolueront séparément. Alternative écartée : réutiliser `PriceType`. Réversibilité : la colonne est posée avec ses
+  deux valeurs ; une valeur de plus passerait par une migration.
 - **Q-2-1** — **`vatCodeSource` n'est pas persisté** (85-4a AC-4 : `entered`, `article`, `account`, `equivalence`).
   Décision : aucune colonne ; la provenance se rend dans la réponse de l'enregistrement et de la proposition, non à la
   relecture d'un brouillon (une provenance relue serait fausse dès que l'article ou le compte change, principe 1).
@@ -341,3 +366,11 @@ champs des entités, leurs littéraux de construction (les dix-huit relevés à 
   commande de relevé prescrite trouve — ajoutés, décompte passé à dix-huit (AC-10, coupe de repli) ; la parenthèse
   « sortie de l'agent, fiche sans fichier » nommait mal les types, désignés maintenant (`ContactSortie`,
   `FicheFactureSansFichier`). Statut passé à `ready-for-dev`.
+- 2026-12-10 — Validation P6 (intégration de la reprise, passe d'intégration, modèle B) : 0 CRITICAL, 0 HIGH, 1 MEDIUM,
+  2 LOW avant remédiation. Points intégrés : (4) colonne `company_invoice_settings.price_display` (AC-1, AC-7 — dix-sept
+  colonnes —, AC-8, AC-9, tests, M5, C-2-9, dépendances) ; (5) ordre des migrations voisines (`20261214000001` avant
+  `20261215000001` de TVA-4b et `20261218000001` de l'Epic 86 ; compteurs à recompter à leur intégration, Contexte).
+  MEDIUM, remédié : `is_no_op_change` des réglages (`company_invoice_settings.rs:406`) compare champ à champ ; sans
+  les champs neufs un `PUT` qui ne change que `default_product_price_type` ou `price_display` n'écrirait rien (AC-9,
+  test, M5). LOW : instantané d'audit des réglages sans les deux clés neuves (AC-9) ; type Rust de `price_display`
+  non dit (enum distinct `PriceDisplay`, C-2-9). Statut `drafted` (une passe ciblée suivra).
