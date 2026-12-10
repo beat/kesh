@@ -84,7 +84,8 @@ et ce sont les règlements (87-2a, 87-2b) qui la feront naître, au prorata, dan
 ### Le mode et le compte différé (kesh-core, pur)
 
 1. **AC-1 — Module pur `kesh_core::accounting::vat_received`** (nouveau fichier `vat_received.rs`, déclaré dans
-   `accounting/mod.rs` ; nom partagé avec 87-2a, qui y loge le calcul du transfert, C-0-5 et C-1a-1). Il expose :
+   `accounting/mod.rs` ; le pendant `kesh-db` porte le même nom). Ce module ne porte pas le calcul du transfert au
+   règlement : 87-2a le loge dans le module distinct `vat_transfert` (C-2a-10, qui amende C-0-5 et C-1a-1). Il expose :
    - `est_recu(statut: &StatutTva) -> bool` : `true` si et seulement si `Assujetti` et
      `reglage.consideration == Received` ; `NonAssujetti` → `false` ;
    - `role_differe(r: VatLineRole) -> VatLineRole` : `Base → BaseDeferred`, `Tax → TaxDeferred`, un rôle déjà différé
@@ -196,7 +197,7 @@ et ce sont les règlements (87-2a, 87-2b) qui la feront naître, au prorata, dan
        `GeneratedLines` et `credit_notes.rs` n'appelle pas `check_written` aujourd'hui : cet appel est neuf, limité à
        ce cas (`DesignatedAccountsWrongType`, `DesignatedAccountsNotPostable`) ; parmi les doc-comments que 85-1
        (AC-5) réécrit, **ceux de l'avoir seuls** ajoutent l'exception « sauf à mode changé » (la TVA due vient alors des
-       réglages, type et imputabilité contrôlés) : `credit_notes.rs` en-tête de module (`:14`), `:350-362` et
+       réglages, type et imputabilité contrôlés) : `credit_notes.rs` en-tête de module (`:12-14`, pour la seule clause « TVA due »), `:350-362` et
        `:510-517`, et la puce de l'avoir de `company_invoice_settings.rs:1194-1199` (dont « jamais `postable` », faux
        dans ce cas) ; ceux du solde du reste (`invoice_settlements_write.rs`, `invoice_settlements.rs:380-381` et `:830`,
        `errors.rs:2062`, puce `company_invoice_settings.rs:1200-1204`) ne changent pas ; aucune occurrence neuve de `#525`
@@ -296,7 +297,7 @@ et ce sont les règlements (87-2a, 87-2b) qui la feront naître, au prorata, dan
 
 - [ ] T0 — Étape 0 (avant toute ligne) : reprise de l'Epic 85 dans la branche ; recontrôle **au code** de chaque
   point du § Dépendances (noms, signatures, lignes), écart écrit au Change Log avec la ligne lue ; recompte de
-  l'inventaire des sites (§ Inventaire) ; état de 87-2a/87-2b/87-3a (noms du module `vat_received`).
+  l'inventaire des sites (§ Inventaire) ; état de 87-2a/87-2b/87-3a (noms des modules `vat_received` — ce fichier — et `vat_transfert` — 87-2a).
 - [ ] T1 — Tests d'abord (§ Tests prescrits), rouges sur la branche reprise (AC-1 à AC-12).
 - [ ] T2 — `kesh-core` : `accounting/vat_received.rs` (AC-1) ; rang 6 et doc-comments (AC-2).
 - [ ] T3 — `kesh-db` : `repositories/vat_received.rs` (AC-3, AC-4), `DbError` neufs (`errors.rs`) ; branchement dans
@@ -326,8 +327,8 @@ et ce sont les règlements (87-2a, 87-2b) qui la feront naître, au prorata, dan
   `tax_deferred` sur `VatPayable` → `VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT` ; `tax` sur `VatPayableDeferred` → idem ;
   `tax_deferred` hors compte de TVA → idem ; `tax_deferred` d'un code étranger sur `ForeignVatPayable` → idem ;
   `tax_deferred` `CH` sur `ForeignVatPayable` → rang 6 bis ; `base_deferred` sur un compte différé → rang 7.
-- T-c6 avertissement base × taux sur un groupe différé (base `base_deferred` 100, TVA `tax_deferred` 8.20 au taux
-  8.1) → `VAT_AMOUNT_DEVIATION` ; côté impôt préalable pour `VatRecoverableDeferred`.
+- T-c6 avertissement base × taux sur un groupe différé (base `base_deferred` 100, TVA `tax_deferred` 8,20 au taux
+  8,1 %) → `VAT_AMOUNT_DEVIATION` ; côté impôt préalable pour `VatRecoverableDeferred`.
 
 **kesh-db (`#[sqlx::test]` sur le squash, nouveau binaire `crates/kesh-db/tests/vat_received_validation.rs`)**
 
@@ -535,7 +536,7 @@ Story non redécoupée (consigne du kickoff).
 - **87-1b** : affiche `deferredAccounts` (AC-11) et les messages des deux refus (clés frontend) ; écrit le chapitre
   TVA du manuel et la phrase `ecritures-comptables.tex:71-73` ; mention « TVA due au paiement » à partir de
   `GET /vat-settings/status` (`setting.consideration`, existant).
-- **87-2a** : loge le calcul du transfert dans `kesh_core::accounting::vat_received` (même module) ; lit le mode de
+- **87-2a** : loge le calcul du transfert dans `kesh_core::accounting::vat_transfert` (module distinct, C-2a-10) ; lit le mode de
   la pièce **sur son écriture** (rôles différés présents), comme l'avoir de l'AC-7 ; reprend le lecteur étendu au
   rôle `tax_deferred` pour trouver le compte différé de chaque code.
 - **87-2b** : même chose pour les factures fournisseur (deux comptes différés pour une acquisition).
@@ -575,8 +576,10 @@ Story non redécoupée (consigne du kickoff).
 
 ### Choix
 
-- **C-1a-1** — Module pur nommé `kesh_core::accounting::vat_received` (fichier neuf), partagé avec 87-2a (calcul du
-  transfert, C-0-5) ; le pendant `kesh-db` porte le même nom. Motif : un seul module du reçu par crate.
+- **C-1a-1** — Module pur nommé `kesh_core::accounting::vat_received` (fichier neuf) : mode de l'année, rôles différés,
+  choix du compte différé, validation. Le calcul du transfert n'y entre pas : 87-2a le loge dans `vat_transfert`
+  (C-2a-10, qui amende C-0-5 — deux modules purs au lieu d'un). Le pendant `kesh-db` porte le même nom. Motif : un
+  module par responsabilité du reçu (réalignement sur 87-2a, validation P6).
 - **C-1a-2** — **Transformation après génération**, non paramètre du générateur de l'Epic 85 : les lignes codées
   ordinaires sont générées, puis `appliquer_mode_recu` change rôles et comptes en un seul point appelé par les trois
   dépôts. Motif : ne pas dépendre de la forme interne des générateurs de l'Epic 85 (et de l'Epic 86), un seul site à
@@ -750,3 +753,14 @@ entre-temps sur une pièce en reçu est un état de développement, sans valeur 
   de 85-1 AC-5 interdit. Liste fermée des sites de l'avoir écrite, ceux du solde déclarés inchangés. LOW remédié : la lecture
   du mode de l'avoir en (2 bis) n'était écrite que dans la branche « vente en reçu, avoir en convenu » ; elle passe en tête
   d'AC-7 (tous les cas) avec la ligne neuve du doc-comment de l'ordre des verrous. Statut laissé à `drafted` (MEDIUM présent).
+- 2026-12-10 — **Validation P6** (passe ciblée (P6), modèle C, sur la remédiation de la P5, `179859822`) : 0 CRITICAL,
+  0 HIGH, 2 MEDIUM, 1 LOW avant remédiation (rapport `87-1a-validate-p6`, hors dépôt). Le MEDIUM n° 2 vient de la
+  remédiation de la P5 (recyclage), le n° 1 de la fiche d'origine (reprise de 87-2a, C-2a-10). MEDIUM remédiés : (1) le
+  calcul du transfert était dit logé dans `vat_received` (AC-1, Dépendances « 87-2a », C-1a-1, qui le disait partagé
+  « avec 87-2a » et citait C-0-5) — la fiche 87-2a (C-2a-10, AC-1) le loge dans le module distinct `vat_transfert` ;
+  réalignement de ces trois sites et de T0 ; (2) la liste fermée des sites de l'avoir (AC-7) omettait l'en-tête de
+  `credit_notes.rs` aux lignes `:12-13` (« TVA due non configurés dans les réglages »), que l'exception « sauf à mode
+  changé » rend fausse hors mode changé ; `:12-14` est désormais visé, pour la seule clause « TVA due ». LOW remédié :
+  taux écrits « 8,1 % » et « 8,20 » en français (T-c6), décision du mainteneur du 2026-12-10 (C-0-15). Décision d'interface
+  (C-0-16) : sans objet, la fiche ne décrit aucun écran ni formulaire (C-1a-12). Statut laissé à `drafted` (deux MEDIUM
+  avant remédiation : une passe de plus requise).
