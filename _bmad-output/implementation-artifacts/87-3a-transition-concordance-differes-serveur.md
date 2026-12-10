@@ -4,15 +4,17 @@ Status: drafted
 
 Epic 87 « Contre-prestations reçues, périodes et acomptes » (TVA-7, story 7.3 de la conception ; l'écran est 87-3b).
 Aucune issue. **Aucune migration.** Dépend de 87-2a et 87-2b (module du transfert, reste différé d'une pièce lu au
-grand livre), de 87-1a (compte différé, C-0-3), de l'Epic 83 (concordance 83-3a), de l'Epic 84 (gels) ; laisse à
-l'Epic 86 un point d'entrée nommé pour l'art. 107 OTVA.
+grand livre), de 87-1a (compte différé, C-0-3), de l'Epic 83 (formulaire 83-1, concordance 83-3a), de l'Epic 84 (gels,
+dépôt) ; laisse à l'Epic 86 un point d'entrée nommé pour l'art. 107 OTVA. **Lève `ConsiderationNotServed`** (C-0-10) :
+le formulaire, le XML et le dépôt servent désormais une année en contre-prestations reçues (volet F).
 
 ## Story
 
 En tant que **comptable d'une société qui change de mode de décompte d'une année à la suivante**,
 je veux **que Kesh calcule, sur les créances et les dettes ouvertes, les corrections de l'art. 106 OTVA, me les
-propose, et les écrive une seule fois quand je les confirme ; et que la concordance de la TVA rapproche le solde des
-comptes différés des pièces ouvertes**,
+propose, et les écrive une seule fois quand je les confirme ; que la concordance de la TVA rapproche le solde des
+comptes différés des pièces ouvertes ; et que le formulaire, le XML et le dépôt servent une année en contre-prestations
+reçues**,
 afin que **la TVA des pièces ouvertes au changement ne soit ni imposée deux fois ni perdue, et que tout écart du
 différé se voie ligne à ligne**.
 
@@ -35,7 +37,9 @@ différé se voie ligne à ligne**.
   année ; confirmée, elle se rattache à l'année, `vat_transition.posted`, et ne se repropose plus, `409
   VAT_TRANSITION_ALREADY_POSTED` ; annulation par contre-passation ordinaire ; la fiche dit comment l'écriture est
   retrouvée sans colonne neuve), **C-0-6** (mode lu à la date de la pièce ; la transition règle les pièces ouvertes),
-  C-0-3 (compte différé).
+  C-0-3 (compte différé), **C-0-10** (le formulaire, la concordance, le XML `formOfReporting = 2` et le dépôt servent
+  le reçu : **cette story lève `ConsiderationNotServed`**, une fois la validation différée (87-1a) et les transferts
+  (87-2a, 87-2b) en place ; elle restreint aussi `TRANSITION_ENTRIES_NOT_PROPOSED`, AC-14).
 
 ### Le sens exact de chaque correction (établi ici, C-3a-1)
 
@@ -47,7 +51,7 @@ datée du **1.1.N**, sur l'état des pièces **au moment de la confirmation** (C
 | **convenu → reçu** | La TVA de la part encore due, déjà déclarée à la facturation en convenu, est **retirée** de la TVA due et portée au compte différé : `D TVA due` (`tax`, code, base déclarée) / `C compte différé` (`tax_deferred`, même code, base déclarée) ; code sans impôt : `D compte de produit` (`base`) / `C même compte` (`base_deferred`). Au formulaire de la première période de `N` : diminution (235 et 3xx réduits, règle existante d'une base au débit). | L'impôt préalable de la dette ouverte, déjà déduit, est **repris** et porté au différé : `D compte différé` (`tax_deferred`) / `C impôt préalable` (`tax`, base déclarée) — 400/405 réduits. | La pièce a désormais un **reste différé** (les lignes de transition) : son règlement en `N` transfère la TVA (87-2a, 87-2b), qui est alors déclarée **une seconde fois, après avoir été retirée une fois** : déclarée une seule fois au total, au paiement. |
 | **reçu → convenu** | La TVA encore différée de la créance ouverte est **imposée** : transfert du reste entier, `D compte différé` (`tax_deferred`) / `C TVA due` (`tax`, base déclarée) — la forme exacte d'un transfert de 87-2a ; reclassement `base_deferred → base` pour un code sans impôt. Formulaire de la première période de `N` : 200 et 3xx. | L'impôt préalable différé de la dette ouverte est **déduit** : `D impôt préalable` (`tax`) / `C compte différé` (`tax_deferred`). | Le reste différé de la pièce tombe à zéro : son règlement en `N` n'écrit **aucun** transfert (87-2a, AC-7, par le grand livre), la TVA ayant été déclarée au 1.1.N. |
 
-*Sans double imposition ni perte* (tests prescrits, AC-17) : sur la vie de chaque pièce, la somme des lignes `tax`
+*Sans double imposition ni perte* (§ Tests prescrits, premiers cas d'intégration) : sur la vie de chaque pièce, la somme des lignes `tax`
 comptées au formulaire égale la TVA de la part réellement encaissée (ventes) ou payée (achats), plus — pour une pièce
 de `N − 1` en convenu — la TVA déclarée en `N − 1` sur la part payée avant le changement. Une perte ou un escompte en
 `N` après convenu → reçu s'éteint sans rien déclarer (`Eteinte`, 87-2a) : retirée au 1.1.N, la TVA de la part perdue
@@ -64,6 +68,17 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
 - **L'Epic 86 crée `crates/kesh-core/src/accounting/vat_transitions.rs`** (86-8, transitions de **méthode**, route
   `GET /api/v1/vat-settings/years/{year}/transitions`, sans route d'écriture). Cette fiche **ne prend pas ce nom** :
   module `vat_mode_transition.rs` (C-3a-6), pour qu'aucune fusion ne crée deux fois le même fichier.
+- **Le reçu est aujourd'hui refusé au formulaire** (C-0-10) : `MotifFormulaireIndisponible::ConsiderationNotServed`
+  (`kesh-core/src/accounting/vat_form.rs:337`, `ALL` `:346`, `as_str` `:357`), rendu par `motif_d_indisponibilite`
+  (`:398-412`, branche `:406-408`, après la méthode et avant l'inscription) ; consommé par le formulaire
+  (`kesh-api/src/services/formulaire_tva.rs:125`), la liste des périodes (`:255`) et la concordance annuelle
+  (`services/concordance_annuelle.rs:153`) ; message `errors.rs:2772` (clé `error-vat-form-unavailable-consideration-not-served`) ;
+  front `vat-form.types.ts:22`, `VatFormScreen.svelte:601` (87-3b). **Le reste est déjà prêt** : le formulaire ignore les
+  rôles différés (`vat_form.rs:973-974`, `:1207`, `:1534`) et compte une ligne `tax` à base déclarée (`:1670-1760`) ; le XML
+  mappe `Received` sur `formOfReporting = 2` (`kesh-api/src/services/vat_xml.rs:685-688`, `kesh-vat/src/model.rs:85-100`,
+  test « inatteignable aujourd'hui » `vat_xml_tests.rs:240-246`) ; le dépôt recopie le mode dans l'instantané
+  (`kesh-db/src/repositories/vat_returns.rs:339`, `services/depots_tva.rs:865`). Tests qui attendent le refus :
+  `vat_form_tests.rs:300-320` (cœur), `kesh-api/tests/vat_form_e2e.rs:380-400`.
 - **Le reste différé d'une pièce** : `vat_transfert::restes_de_la_piece_in_tx(PieceRef)` et le point d'entrée vide
   `sources_de_transition(tx, company_id, PieceRef) -> Vec<i64>` (87-2a, AC-6 ; 87-2b, AC-2), que cette story remplit.
 - **La concordance** (83-3a) : calcul pur `vat_concordance::concorder` (`kesh-core/src/accounting/vat_concordance.rs:
@@ -106,7 +121,12 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
    - `ConvenuVersRecu` : pour chaque pièce sans reste différé, à lignes codées : par code, impôt `=
      vat::prorata_au_centime(impôt du code, du, ttc)` et base `= prorata_au_centime(base du code, du, ttc)` (la part
      **encore due**, AC-2 de 87-2a ; facture fournisseur ouverte : `du = ttc`, parts entières) ; code sans ligne `tax`
-     : part de base par compte, même formule. Les lignes sont **l'inverse** d'un transfert (C-3a-2). Pièce sans ligne
+     : part de base par compte, même formule. Les lignes sont **l'inverse** d'un transfert (C-3a-2) : celles de
+     `lignes_de_transfert` (87-2a, AC-8) dont le **débit et le crédit sont échangés**, rôles, codes, groupes et bases
+     déclarées inchangés (aide `inverser_lignes`, `kesh-db`, un seul site) ; la TVA est retirée **du compte de la ligne
+     `tax` d'origine** (`ventes` porte le compte de chaque ligne), non du compte désigné d'aujourd'hui, pour que le
+     solde de chaque compte de TVA reste juste si la désignation a changé depuis (un compte de rôle `VatPayable` ou
+     `VatRecoverable` par le rang 6). Pièce sans ligne
      codée (antérieure à l'Epic 85, ou année non servie) → `PieceIgnoree { motif: NonCodee }` (à recoder d'abord,
      Epic 82) ; pièce qui a déjà un reste différé non nul (transition déjà passée, ou pièce écrite en différé) →
      `PieceIgnoree { motif: DejaDifferee }`.
@@ -115,11 +135,12 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
 3. **AC-3 — Art. 107 OTVA (TDFN), point d'entrée nommé.** `fn transition_art_107(...) -> NonServi` déclarée dans le
    module, documentée « Epic 86 » ; `sens_de_la_transition` rend `MethodeForfaitaire` quand `N − 1` ou `N` n'est pas
    en méthode effective : aucune proposition, la route le dit (AC-6). L'Epic 86 branche son calcul derrière ce nom.
-4. **AC-4 — Empreinte de la proposition.** `fn empreinte(&Proposition) -> String` : SHA-256 hexadécimal (crate
-   `sha2`, déjà dépendance de `kesh-db` et `kesh-api` ; si `kesh-core` ne l'a pas, l'empreinte se calcule dans
-   `kesh-db` sur une forme canonique rendue par le module pur) d'une forme canonique — pièces triées (genre, id), parts
-   triées (code, compte), montants à quatre décimales. Une proposition identique rend la même empreinte ; tout montant,
-   pièce ou compte changé la change (tests).
+4. **AC-4 — Empreinte de la proposition.** `kesh-core` n'a pas `sha2` (vérifié : `sha2` figure aux `Cargo.toml` de
+   `kesh-db`, `kesh-api`, `kesh-qrbill`) : le module pur rend `fn forme_canonique(&Proposition) -> String` (pièces
+   triées (genre, id), parts triées (code, compte), montants à quatre décimales, sens et date) ; **l'empreinte est le
+   SHA-256 hexadécimal de cette chaîne**, calculé dans `kesh-api` (service de la route, un seul site pour la `GET` et la
+   `POST`). Une proposition identique rend la même empreinte ; tout montant, pièce, compte, sens ou date changé la
+   change (tests).
 
 ### B. La lecture et l'écriture (`kesh-db`)
 
@@ -127,7 +148,9 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
    - `pieces_ouvertes_in_tx(tx, company_id, n_moins_1) -> Vec<PieceOuverte>` : factures client `validated` datées au
      plus du 31.12.`N − 1` dont le reste dû **actuel** (`invoice_settlements::amount_due`) est positif ; factures
      fournisseur `open` datées au plus du 31.12.`N − 1` ; lignes de l'écriture d'origine lues bornées par
-     `je.company_id` ; `restes` par `restes_de_la_piece_in_tx` (87-2a). Lecture en lot (pas de N+1 : une requête par
+     `je.company_id` ; `restes` par `restes_de_la_piece_in_tx` (87-2a). **Sous `FOR UPDATE`** quand l'appelant est la
+     `POST` (paramètre `verrouiller: bool`, AC-7 étape 3) : les factures client puis les factures fournisseur, **par id
+     croissant** dans chaque famille. Lecture en lot (pas de N+1 : une requête par
      famille et une pour les lignes, découpées par 500 comme `document_owners`).
    - `transition_active_in_tx(tx, company_id, n) -> Option<TransitionPassee>` : la dernière entrée d'audit
      `vat_transition.posted` de la société pour l'année `n` (`entity_type = 'vat_year'`, `entity_id = n`,
@@ -158,21 +181,31 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
    }
    ```
    `proposal` est `null` quand `reason` ou `posted` n'est pas `null`. `blockers` (liste close, ordre fixe, calculés à
-   la lecture, chacun = un refus que le `POST` rendrait) : `vat_payable_account_missing`,
-   `vat_recoverable_account_missing`, `deferred_account_missing`, `deferred_account_ambiguous` (le choix de C-0-3, par
-   la fonction de 87-1a, pour `ConvenuVersRecu`), `fiscal_year_unavailable` (aucun exercice ouvert au 1.1.N),
-   `period_filed` (la période qui contient le 1.1.N est déposée et non rouverte, `vat_returns::find_current_for_period`),
-   `not_registered_at_date`.
+   la lecture, chacun = un refus que le `POST` rendrait ; d'autres refus de la création d'écriture — compte d'une pièce
+   gelé ou archivé depuis, `VAT_DEFERRED_BALANCE_INCONSISTENT` — ne se voient qu'au `POST`) :
+   `year_not_started` (la date du jour, de Zurich, précède le 1.1.N : voir C-3a-12), `vat_payable_account_missing`,
+   `vat_recoverable_account_missing` (le compte de TVA due ou d'impôt préalable désigné, **pour `RecuVersConvenu`
+   seulement** : `ConvenuVersRecu` retire la TVA du compte de la ligne d'origine, AC-2), `deferred_account_missing`,
+   `deferred_account_ambiguous` (le choix de C-0-3, par `choisir_compte_differe` de 87-1a, pour `ConvenuVersRecu`),
+   `fiscal_year_unavailable` (aucun exercice ouvert au 1.1.N), `period_filed` (la période qui contient le 1.1.N est
+   déposée et non rouverte, `vat_returns::find_current_for_period`), `not_registered_at_date`.
 7. **AC-7 — `POST /api/v1/vat-transitions/{year}`**, corps `{ "proposalFingerprint": "…" }`. Administrateur et
    Comptable ; clé `read-write` (bloc des routes d'écriture comptable). Dans **une** transaction :
    1. verrou d'une sentinelle : `vat_years` de `(company_id, N)` `FOR UPDATE` (sérialise deux confirmations et un
       changement de réglage concurrent) ;
-   2. `reason` non nul → `400 VAT_TRANSITION_NOT_APPLICABLE`, `details { reason }` ;
-   3. transition active (AC-5) → `409 VAT_TRANSITION_ALREADY_POSTED`, `details { year, entries }` ;
-   4. proposition recalculée sous le verrou ; empreinte différente → `409 VAT_TRANSITION_PROPOSAL_CHANGED`, `details {
+   2. `reason` non nul → `400 VAT_TRANSITION_NOT_APPLICABLE`, `details { reason }` ; puis `year_not_started` →
+      `409 VAT_TRANSITION_NOT_YET_DUE`, `details { year, entryDate }` (C-3a-12) ; transition active (AC-5) → `409
+      VAT_TRANSITION_ALREADY_POSTED`, `details { year, entries }` ;
+   3. **verrou des pièces** : les pièces de la proposition lues `FOR UPDATE` (AC-5, `verrouiller`), les factures client
+      puis fournisseur, par id croissant — le verrou que chaque chemin de règlement prend déjà sur sa facture (87-2a,
+      AC-11 ; 87-2b) : un règlement concurrent **attend** la fin de la confirmation et lit alors la transition
+      (`sources_de_transition`), au lieu de s'écrire sur un reste sans elle (TVA retirée au 1.1.N et jamais redéclarée, ou
+      déclarée deux fois) ; un règlement qui a commité avant le verrou change l'empreinte (étape 4) ;
+   4. proposition recalculée sous les verrous ; empreinte différente → `409 VAT_TRANSITION_PROPOSAL_CHANGED`, `details {
       year }` (l'écran relit, C-3a-7) ; proposition vide → `409 VAT_TRANSITION_PROPOSAL_CHANGED` aussi si l'empreinte
       reçue n'est pas celle du vide, sinon `200` sans écriture ni trace ;
-   5. **une écriture par pièce** (C-3a-4), datée du 1.1.N, journal OD, libellé normalisé « Transition TVA {N}
+   5. **une écriture par pièce** (C-3a-4), datée du 1.1.N, journal OD, exercice du 1.1.N, acteur de la requête (clé
+      d'API comprise : la trace `journal_entry.created` de chacune la nomme), libellé normalisé « Transition TVA {N}
       (art. 106 OTVA) — {pièce} », lignes de la proposition (forme de 87-2a, `lignes_de_transfert`, inversées pour
       `ConvenuVersRecu`), par `journal_entries::create_in_tx` (tous les gels : exercice, verrou de période, `409
       VAT_PERIOD_FILED`, `ACCOUNT_FROZEN` ; contrôles de l'Epic 81) — le premier refus annule **tout** (C-3a-8 : une
@@ -180,7 +213,8 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
    6. audit `vat_transition.posted` (une entrée, `entity_type = 'vat_year'`, `entity_id = N`, acteur clé comprise) :
       `{ year, direction, fingerprint, entries: [{ journalEntryId, pieceKind, pieceId }], totals, ignored }` ;
    7. réponse `201` : la vue de l'AC-6 relue dans la transaction (`posted` rempli).
-   Rejouée sur interblocage (`retry_app_on_deadlock`, patron des routes de décompte) ; ajoutée au registre des routes
+   Rejouée sur interblocage (`retry_app_on_deadlock`, patron des routes de décompte ; l'ordre des verrous est celui de
+   l'étape 3) ; ajoutée au registre des routes
    mutantes (`audit_route_registry.rs`, statut « tracée », rejeu déclaré), au bloc de `admin_pat_denied_e2e.rs` si la
    route y relève, et à `dates_recues_garde.rs` si elle reçoit une date (elle n'en reçoit pas : l'année est dans le
    chemin ; le dire au test si la garde l'exige).
@@ -189,7 +223,12 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
    toutes les écritures sont contre-passées ou supprimées n'est plus active : la `GET` la propose de nouveau, la `POST`
    l'accepte (C-3a-5). Une écriture de transition n'appartient à aucune pièce (`document_owners` ne la voit pas) : elle
    se modifie et se supprime comme une écriture saisie, sous les gels ; le reste des pièces suit le grand livre (87-2a,
-   AC-6) — angle mort assumé A-5.
+   AC-6) — angle mort assumé A-5. ⚠️ **Contre-passer la transition d'une pièce que des règlements ont suivie** (convenu
+   → reçu : un transfert a été écrit ; reçu → convenu : le règlement n'a rien transféré) fausse la TVA — double
+   imposition dans le premier cas, TVA perdue dans le second : angle mort assumé **A-7**, que le manuel écrit (« annuler
+   la transition avant tout règlement des pièces ») et que la concordance montre (`negative_remaining`,
+   `closed_piece_remaining`, AC-13) ; le chemin que prescrit l'AC-11 ne s'y expose pas, les gestes qu'il couvre
+   exigeant une pièce sans règlement en cours.
 
 ### C. La suite d'une pièce transitionnée — inventaire clos des gestes
 
@@ -227,6 +266,7 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
     | avoir, dévalidation, annulation fournisseur ouverte, repassage en brouillon | refusés — AC-11 |
     | annulation fournisseur payée | refusée par 87-2b (AC-9 de 87-2b) si le paiement porte un transfert ; reçu → convenu : le paiement n'en porte pas, l'annulation contre-passe l'achat différé → refusée ici par AC-11 (contribution de transition non nulle) |
     | modification, suppression, recodage de l'écriture de transition | angle mort A-5 : permis sous les gels ; le reste suit le grand livre ; la concordance le montre (AC-13) |
+    | contre-passation de la transition d'une pièce que des règlements ont suivie | angle mort A-7 : permis ; double imposition (convenu → reçu) ou TVA perdue (reçu → convenu) ; la concordance le montre (AC-13), le manuel l'écrit |
     | règlement daté de `N − 1` créé ou annulé **après** la confirmation | angle mort A-6 : la transition reste celle de la confirmation ; le reste de la pièce suit le grand livre et le dernier règlement solde le différé ; l'écart éventuel au 1.1.N se voit à la concordance |
     | pièces réglées entre le 1.1.N et la confirmation | **résolu par construction** (C-3a-3) : reçu → convenu, le règlement a transféré le reste (87-2a) et la pièce n'est plus proposée ; convenu → reçu, la part réglée n'est pas retirée (seule la part encore due l'est), déclarée une fois en `N − 1` |
 
@@ -240,50 +280,96 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
     InvariantConcordance>` (même module que 83-3a, la même liste fermée d'invariants élargie d'une variante si besoin) :
     - `asOf` = fin de la période ; `accounts[]` : par compte différé, `{ accountId, number, name, balance }` (solde des
       lignes datées au plus `asOf`, sens du côté) ;
-    - `openPieces` : `Σ` des restes, par compte différé, des **unités** ouvertes — une unité est une pièce, ou
-      plusieurs pièces qui partagent une écriture de règlement (groupe) ; ouverte = reste dû à `asOf` positif (règlements
-      datés au plus `asOf`) ; restes calculés par la règle de 87-2a sur les seules lignes datées au plus `asOf` ;
+    - `openPieces` : `Σ` des restes **positifs**, par compte différé, des **unités** ouvertes — une unité est une
+      pièce, ou plusieurs pièces qui partagent une écriture de règlement (groupe) ; ouverte = reste dû à `asOf` positif
+      (règlements datés au plus `asOf`) ; restes calculés par la règle de 87-2a sur les seules lignes datées au plus
+      `asOf` ; **la partie négative d'un reste d'unité ouverte n'entre pas dans `openPieces`** : elle est l'écart
+      `negative_remaining` (C-3a-14) ;
     - `discrepancies[]` (liste fermée de genres, `kind`) : `unattributed_line` (ligne d'un compte différé dans une
       écriture d'aucune pièce ni transition — saisie, écriture modifiée), `closed_piece_remaining` (unité soldée à
-      `asOf` dont le reste n'est pas nul), `negative_remaining` (unité dont un reste est de sens contraire),
+      `asOf` dont le reste n'est pas nul), `negative_remaining` (unité ouverte dont un reste est de sens contraire : `amount` = la partie négative, signée comme
+      le solde du compte),
       `reversed_after_date` (écriture d'une pièce dont la contre-passation est postérieure à `asOf` — le règlement a
       été annulé après la période) ; chacune `{ kind, accountId, amount, entryId?, lineId?, pieces?: [{kind, id}] }` ;
       une paire écriture/contre-passation sans pièce, toutes deux au plus `asOf`, s'annule et n'est pas listée ;
     - `difference = Σ balance − Σ openPieces` par compte ; **invariant exact** : `difference = Σ amount` des écarts
-      du compte — sinon `InvariantConcordance`, un bug, jamais un écart ;
+      du compte (les quatre genres, `negative_remaining` compris, par l'exclusion ci-dessus) — sinon
+      `InvariantConcordance`, un bug, jamais un écart ;
+    - **Nature du rapprochement** (C-3a-14) : le bloc vérifie que **chaque ligne d'un compte différé s'explique par une
+      pièce ouverte, une transition ou un règlement**, que **toute pièce soldée a un reste nul** et qu'**aucun reste
+      n'est de sens contraire** ; il ne recalcule pas la TVA différée attendue d'une pièce ouverte à partir de son
+      reste dû (le prorata `du / ttc` ne rend pas, à l'arrondi près, le reste qu'ont écrit des règlements au centime) —
+      angle mort assumé **A-8**, dit au manuel ; la concordance **annuelle** (84-5) ne gagne pas ce bloc (angle mort
+      **A-9** : la concordance de la dernière période de l'année le porte) ;
     - `status` propre au bloc : `balanced` | `discrepancies` (le `status` de la concordance, liste fermée, ne change
       pas, C-3a-9).
     Lecture neuve dans `kesh-db/src/repositories/vat_concordance.rs` (lignes des comptes différés datées au plus
     `asOf`, propriété de leurs écritures par `document_owners`, sources de transition), bornée par `company_id`,
     dans le même instantané que la concordance (même transaction de lecture du service `concordance_tva_rapport`).
-14. **AC-14 — Avertissement des réglages** : la branche « mode » de `TRANSITION_ENTRIES_NOT_PROPOSED`
-    (`vat_settings.rs:1010` du cœur) est **retirée** — Kesh propose désormais ces écritures. La branche « méthode »
-    est celle de 86-8 ; à l'intégration, la condition est la conjonction des deux décisions (après 86-8 et 87-3a,
-    l'avertissement n'est plus émis ; le code reste dans la liste fermée, documenté « n'est plus émis », pour ne pas
-    changer le contrat). Les tests `transition_entries_not_proposed` et voisins (`vat_settings_tests.rs:~554`, `:~896`)
-    sont réécrits en conséquence ; si 86-8 est déjà fusionnée à l'étape 0, le test devient « jamais émis ».
+14. **AC-14 — Avertissement des réglages** (C-0-10) : `TRANSITION_ENTRIES_NOT_PROPOSED` (`vat_settings.rs:1010-1016` du
+    cœur) n'est plus émis pour un changement de **mode** — Kesh propose ces écritures. Deux états possibles de la
+    branche à l'étape 0 : (a) **86-8 absente** : la condition `r.method != p.method || r.consideration !=
+    p.consideration` devient `r.method != p.method` (le changement de méthode reste sans proposition jusqu'à l'Epic 86,
+    seul cas que la C-0-10 laisse à l'avertissement) ; (b) **86-8 déjà fusionnée** (condition `r.consideration !=
+    p.consideration` seule, 86-8 AC-11 et son D-9) : la branche est retirée, l'avertissement n'est plus jamais émis.
+    Dans les deux cas le code reste dans la liste fermée (`:644`, `:692`), documenté « émis seulement pour un changement
+    de méthode, jamais après l'Epic 86 », pour ne pas changer le contrat ; les tests `transition_entries_not_proposed`
+    et voisins (`vat_settings_tests.rs:~558`, `:~896-912`) sont réécrits en conséquence (cas mode → absent ; cas méthode →
+    présent en (a), absent en (b)). **À l'intégration des Epics 86 et 87, la condition est la conjonction : jamais
+    émis.** Le texte du libellé suit à 87-3b (AC-7 de 87-3b) ; l'écran ne dépend pas de l'état (a) ou (b).
 
 ### E. Contrat, documentation, droits
 
 15. **AC-15 — `docs/api-external.md`** : section « Transition convenu ↔ reçu — `GET|POST /api/v1/vat-transitions/
     {year}` » (*depuis la release de l'Epic 87*) : forme, sens des corrections (table du Contexte), refus
-    (`VAT_TRANSITION_NOT_APPLICABLE`, `VAT_TRANSITION_ALREADY_POSTED`, `VAT_TRANSITION_PROPOSAL_CHANGED`, ceux de la
+    (`VAT_TRANSITION_NOT_APPLICABLE`, `VAT_TRANSITION_NOT_YET_DUE`, `VAT_TRANSITION_ALREADY_POSTED`,
+    `VAT_TRANSITION_PROPOSAL_CHANGED`, ceux de la
     création d'écriture), annulation par contre-passation, audit ; ⚠️ refus neuf `409 VAT_TRANSITION_POSTED_FOR_PIECE`
     sur l'avoir, la dévalidation, l'annulation et le repassage en brouillon d'une pièce transitionnée ; bloc
-    `deferredAccounts` de la concordance (ajout) ; l'avertissement de réglage qui n'est plus émis ; table des routes.
+    `deferredAccounts` de la concordance (ajout) ; l'avertissement de réglage qui n'est plus émis ; ⚠️ **le formulaire,
+    la liste des périodes, le XML et le dépôt d'une année en reçu ne sont plus refusés** (`409 VAT_FORM_UNAVAILABLE` avec
+    `reason = consideration_not_served` n'est plus rendu ; `formOfReporting = 2` au XML) ; table des routes.
 16. **AC-16 — i18n, quatre locales** : `audit-log-action-vat-transition-posted` ; messages des refus neufs
-    (`vat-transitions-not-applicable`, `vat-transitions-already-posted`, `vat-transitions-proposal-changed`,
+    (`vat-transitions-not-applicable`, `vat-transitions-not-yet-due`, `vat-transitions-already-posted`,
+    `vat-transitions-proposal-changed`,
     `…-posted-for-piece` pour la fiche de facture, d'avoir et de facture fournisseur) ; libellé de l'écriture
     (« Transition TVA { $year } (art. 106 OTVA) — { $piece } », dans la langue de la société) ; libellés des genres
     d'écart du bloc différé (servis à 87-3b, déclarés ici si le serveur les rend traduits, sinon par 87-3b) ;
     `sitesTotal` recompté ; texte de l'avertissement de l'AC-14 relu.
 17. **AC-17 — Manuel FR** (`.tex`) : `rapports-comptables.tex` (TVA : changement de mode, la table des corrections,
     confirmation, annulation, pièces non codées, concordance des comptes différés) ; `facturation.tex` et
-    `factures-fournisseurs-et-paiements.tex` (refus AC-11 et le chemin). L'écran est 87-3b ; captures avec elle.
+    `factures-fournisseurs-et-paiements.tex` (refus AC-11 et le chemin) ; le paragraphe « le décompte d'une année en reçu
+    n'est pas encore produit » (s'il existe, lu à l'étape 0 : `grep -n 'contre-prestations reçues'` dans le chapitre
+    TVA) est réécrit — le formulaire, le XML et le dépôt servent le reçu ; angle mort A-7 (annuler une transition après
+    des règlements) et A-8 (nature du rapprochement). L'écran est 87-3b ; captures avec elle.
 18. **AC-18 — RBAC et multi-société** : `GET` tout rôle et clés ; `POST` Administrateur et Comptable, clé `read-write`
     (Consultation `403`, clé `read` `403`, sans jeton `401`) ; toutes les lectures par `company_id` ; test à deux
     sociétés (réglages, pièces, audit de l'autre invisibles ; une transition de l'une n'est pas active pour l'autre).
     Non exposée par le serveur MCP.
+
+### F. Le reçu servi au formulaire, au XML et au dépôt (C-0-10)
+
+19. **AC-19 — Levée de `ConsiderationNotServed`.** `motif_d_indisponibilite` (`vat_form.rs:398-412`) ne rend plus ce
+    motif : la branche `:406-408` est retirée, l'ordre devient méthode effective, puis inscription. La variante reste dans
+    l'enum, dans `ALL` (`:346`) et dans `as_str` (`:357`), documentée « n'est plus rendue » (le motif sert encore à relire
+    un refus ancien et le contrat de `reason` ne perd pas de valeur, comme l'AC-14) ; son message (`errors.rs:2772`) et sa
+    clé i18n restent. Le formulaire, la liste des périodes (`formulaire_tva.rs:255` : `available` vrai pour une année en
+    reçu inscrite) et la concordance annuelle (`concordance_annuelle.rs:153`) servent donc l'année ; le XML exporte
+    `formOfReporting = 2` (déjà converti, `vat_xml.rs:685-688`) ; le dépôt (`POST /vat-returns`, `…/file`) recopie
+    `consideration = 'received'` à l'instantané (`vat_returns.rs:339`). **Aucun code de plus** pour le XML et le dépôt :
+    ils sont prouvés par les E2E de l'AC-20. Tests existants réécrits : `vat_form_tests.rs:300-320` (reçu inscrit → `None`,
+    reçu non inscrit → `NotRegistered`, TDFN en reçu → `MethodNotServed`), `kesh-api/tests/vat_form_e2e.rs:380-400` (le
+    cas de l'année 2028, `/vat-periods/2028/1/form`, devient un cas servi ; les cas de la TDFN gardent leur refus), `vat_xml_tests.rs:238-246`
+    (le commentaire « inatteignable » tombe).
+20. **AC-20 — Le cycle d'une année en reçu, de bout en bout** (`kesh-api/tests/vat_received_e2e.rs`, `#[sqlx::test]`) :
+    année réglée en reçu (autorisation de l'AFC datée), facture client de 1 081 (TVA 81 à 8,1 %) validée en T1, encaissée
+    en deux fois (T1 et T2), puis facture fournisseur payée en T2 : formulaire de T1 (200, 3xx et 400 sans la TVA du
+    deuxième encaissement) et de T2 (la TVA des deux règlements au prorata, somme = 81, impôt préalable déduit au
+    paiement) ; XML de T2 : `formOfReporting = 2` valide contre le schéma (`vat_xml_xsd.rs`) ; concordance de chaque
+    période : équilibrée, bloc `deferredAccounts` à zéro ; décompte déposé (`POST /vat-returns` puis `file`) :
+    instantané `consideration = received`, gel `VAT_PERIOD_FILED` sur un règlement daté de T1 ensuite ; concordance annuelle
+    (84-5) servie. Le cas de la transition (convenu → reçu et reçu → convenu sur deux années, formulaires des deux années,
+    somme déclarée = la TVA de la part réellement encaissée) est celui des tests prescrits ci-dessous.
 
 ## Tests prescrits (tests d'abord)
 
@@ -308,7 +394,16 @@ Intégration (`kesh-api/tests/vat_transitions_e2e.rs`, `#[sqlx::test]` sur le sq
   VAT_TRANSITION_POSTED_FOR_PIECE` ; après contre-passation de sa transition → admis ; motifs rendus aussi par les
   vues de lecture ;
 - TDFN en `N` → `reason = net_tax_rate_epic_86`, `POST` → `400` ;
-- concordance : quatre genres d'écart, chacun seul ; invariant ; bloc absent pour une société sans compte différé
+- **avant le 1.1.N** (horloge injectée au 15.12.N−1) : `GET` rend la proposition et `year_not_started`, `POST` → `409
+  VAT_TRANSITION_NOT_YET_DUE`, rien d'écrit ; après le 1.1.N (horloge au 2.1.N) : admis ;
+- **concurrence** : deux connexions, un règlement partiel d'une pièce proposée tenu ouvert pendant que la `POST` démarre :
+  la `POST` attend le verrou de la facture, relit la proposition et rend soit `409 VAT_TRANSITION_PROPOSAL_CHANGED`
+  (règlement commité avant le verrou), soit une transition qui **inclut** le règlement ; jamais une transition calculée
+  sans lui (convenu → reçu : TVA retirée sur le TTC entier, déclarée une fois de trop ; M7) ; deux `POST` simultanées :
+  une seule écrit, l'autre `409 …ALREADY_POSTED` ;
+- **formulaire, XML et dépôt d'une année en reçu** : AC-20 ;
+- concordance : quatre genres d'écart, chacun seul ; `negative_remaining` : l'invariant tient (partie négative exclue
+  d'`openPieces`, comptée aux écarts) ; invariant ; bloc absent pour une société sans compte différé
   (réponse identique à 83-3a, octet pour octet) ;
 - RBAC et multi-société (AC-18) ; audit (`vat_transition.posted`, acteur clé).
 
@@ -317,19 +412,24 @@ Intégration (`kesh-api/tests/vat_transitions_e2e.rs`, `#[sqlx::test]` sur le sq
 double imposition constatée ; M3 ne pas inclure les contre-passations dans `sources_de_transition` → test
 « contre-passée puis réglée » rouge ; M4 lire l'empreinte hors du verrou → test de course (deux `POST`) rouge ou
 documenté ; M5 retirer le refus AC-11 de l'avoir → test « sans double » de l'avoir rouge ; M6 omettre
-`reversed_after_date` → invariant de la concordance rompu sur le cas monté.
+`reversed_after_date` → invariant de la concordance rompu sur le cas monté ; M7 lire les pièces sans `FOR UPDATE` →
+test de concurrence rouge ; M8 retirer `year_not_started` → test « avant le 1.1.N » rouge ; M9 remettre la branche
+`ConsiderationNotServed` → les E2E de l'AC-20 rouges ; M10 compter la partie négative d'un reste dans `openPieces` →
+invariant rompu sur le cas `negative_remaining`.
 
 ## Tâches
 
 - [ ] T0 — Étape 0 : recontrôler 87-2a et 87-2b livrés (noms, `sources_de_transition`), 87-1a (choix du compte
   différé), 86-8 (nom du module, état de l'avertissement), 85-5 (forme du solde) ; lignes citées au Change Log.
 - [ ] T1 — Tests d'abord.
-- [ ] T2 — `kesh-core` : `vat_mode_transition.rs`, bloc différé de `vat_concordance.rs`, avertissement (AC-14).
+- [ ] T2 — `kesh-core` : `vat_mode_transition.rs`, bloc différé de `vat_concordance.rs`, avertissement (AC-14), levée
+  de `ConsiderationNotServed` (AC-19).
 - [ ] T3 — `kesh-db` : `vat_mode_transitions.rs` (pièces, transition active, `sources_de_transition`), écriture
   atomique, audit ; motifs AC-11 ; branche S2 (AC-10) ; lecture du bloc différé.
 - [ ] T4 — `kesh-api` : routes, montage (`lib.rs`), erreurs, `audit_labels.rs`, registres de test, service de la
   concordance.
 - [ ] T5 — i18n, manuel FR, `docs/api-external.md`.
+- [ ] T5b — E2E du cycle d'une année en reçu (AC-20), tests réécrits de l'AC-19.
 - [ ] T6 — Mutations ; gate complet (dépôts `kesh-db`).
 
 ## Dev Notes
@@ -337,12 +437,20 @@ documenté ; M5 retirer le refus AC-11 de l'avoir → test « sans double » de 
 - **Modules touchés** : `kesh-core` (`vat_mode_transition.rs` neuf, `vat_concordance.rs`, `vat_settings.rs`,
   `vat.rs` si `prorata_au_centime` n'y est pas encore) ; `kesh-db` (`vat_mode_transitions.rs` neuf,
   `vat_transfert.rs`, `vat_concordance.rs`, `credit_notes.rs`, `invoices.rs`, `supplier_invoices.rs`,
-  `invoice_settlements_write.rs`, `errors.rs`) ; `kesh-api` (`routes/vat_transitions.rs` neuf, `lib.rs`, `errors.rs`,
-  `audit_labels.rs`, `services/rapports.rs`, tests de registres) ; `kesh-i18n` ; `docs/`. **Plus de cinq modules** :
-  dérogation ci-dessous.
-- **Verrous** : sentinelle `vat_years (company, N) FOR UPDATE` en tête de la `POST` ; puis les pièces sont lues (les
-  factures `FOR UPDATE` par id croissant, comme le groupe de 43-1a, pour qu'un règlement concurrent attende), puis
-  les écritures. Un règlement concurrent qui passe avant la sentinelle change l'empreinte → `409 …PROPOSAL_CHANGED`.
+  `invoice_settlements_write.rs`, `errors.rs`) ; `kesh-core` encore : `vat_form.rs` (levée, AC-19) ; `kesh-api`
+  (`routes/vat_transitions.rs` neuf, `lib.rs`, `errors.rs`, `audit_labels.rs`, `services/rapports.rs`,
+  `services/formulaire_tva.rs` et `vat_xml.rs` seulement par leurs tests, tests de registres) ; `kesh-i18n` ; `docs/`.
+  **Plus de cinq modules** : dérogation ci-dessous.
+- **Verrous** (AC-7, étapes 1 à 3) : sentinelle `vat_years (company, N) FOR UPDATE` en tête de la `POST` ; puis les pièces
+  de la proposition lues `FOR UPDATE` (client puis fournisseur, id croissant, comme le groupe de 43-1a), puis les
+  écritures. Un règlement concurrent qui passe avant le verrou des pièces change l'empreinte → `409
+  …PROPOSAL_CHANGED` ; celui qui arrive après attend et lit la transition. Les chemins de règlement prennent le verrou
+  de leur facture **avant** de lire le reste différé (`sources_de_transition` y comprise) : l'ordre est le même des deux
+  côtés.
+- **Coût de `sources_de_transition`** : une requête sur `audit_log` (`action = 'vat_transition.posted'`, société
+  bornée, index `idx_audit_log_entity` / `idx_audit_log_company_date`, quelques lignes par société) à **chaque**
+  lecture de reste d'une pièce, y comprise une pièce en convenu : l'AC-7 de 87-2a (« aucune lecture de plus ») est
+  nuancé d'**une** lecture, gratuite à l'échelle (signalé à 87-2a, § À reprendre ailleurs du rapport).
 - **Ce qui ne change pas** : les réglages par année et leurs contrôles (hors AC-14), les gels, la concordance de
   83-3a quand le bloc est absent.
 
@@ -351,8 +459,11 @@ documenté ; M5 retirer le refus AC-11 de l'avoir → test « sans double » de 
 La story réunit trois volets qui partagent un seul calcul (le reste différé d'une pièce, 87-2a) : la transition
 (route, écriture), les gestes qui la respectent (AC-10, AC-11) et la concordance du différé. Les séparer ferait
 écrire la règle du reste trois fois en recontrôle. Risque accepté, signalé : **découpage proposé** (non appliqué,
-à l'arbitrage de l'orchestrateur) — 87-3a-i transition et gestes (AC-1 à AC-12, AC-14), 87-3a-ii concordance des
-comptes différés (AC-13), qui peut se développer en parallèle de 87-3b.
+à l'arbitrage de l'orchestrateur) — 87-3a-i transition et gestes (AC-1 à AC-12, AC-14, AC-15 à AC-18 pour ce qui les
+concerne), 87-3a-ii concordance des comptes différés et reçu servi (AC-13, AC-19, AC-20), qui peut se développer en
+parallèle de 87-3b et ne dépend que de 87-2a et 87-2b. **Depuis C-0-10 la story a un quatrième volet (F)** : la
+dérogation n'est pas couverte par le C-0-13 du registre (qui ne cite que 87-4 et 87-5a) ; à arbitrer. Le découpage
+porterait l'epic à **onze stories**, au-delà de la borne de dix : à décider avec le mainteneur.
 
 ## Dépendances (recontrôlées à l'étape 0)
 
@@ -369,11 +480,18 @@ comptes différés (AC-13), qui peut se développer en parallèle de 87-3b.
   concordance) consomme exactement les formes des AC-6, AC-7 et AC-13.
 - **Epic 85** : 85-4a (écritures de vente codées : les lignes que lit `ConvenuVersRecu`) ; 85-5 (forme du solde codé,
   réemployée par l'AC-10) ; 85-7a (achats codés).
-- **Epic 83** : 83-3a (concordance, étendue) ; formulaire (235 d'une base au débit, 400/405, 200 par base déclarée).
-- **Epic 84** : `VAT_PERIOD_FILED`, `find_current_for_period`, réouverture (84-4a).
+- **Epic 83** : 83-3a (concordance, étendue) ; formulaire (83-1 : 235 d'une base au débit, 400/405, 200 par base
+  déclarée ; `motif_d_indisponibilite`, levée AC-19) ; export XML (`kesh-vat`, `formOfReporting`) ; **83-6** retire
+  l'ancien rapport `GET /api/v1/reports/vat` (sinon sa réconciliation annoncerait `delta` en reçu : Q-1a-5 de 87-1a,
+  vérifié à l'étape 0).
+- **Epic 84** : `VAT_PERIOD_FILED`, `find_current_for_period`, réouverture (84-4a) ; dépôt (`POST /vat-returns`,
+  `…/file`, instantané du mode `vat_returns.rs:339`) et concordance annuelle (84-5) que l'AC-19 et l'AC-20 exercent en
+  reçu.
 - **Epic 86** : 86-8 (module `vat_transitions.rs` — nom évité ; branche « méthode » de l'avertissement) ; l'art. 107
   OTVA se branche sur `transition_art_107` (AC-3).
-- **Epic TVA-4b** : aucune dépendance.
+- **Epic TVA-4b** : aucune dépendance ; **à lire** : l'écriture du décompte (tva4b) ne lit que les comptes
+  `VatPayable`/`VatRecoverable` (les différés restent hors décompte) — recontrôlé à l'étape 0 sur un décompte d'une
+  année en reçu (AC-20).
 
 ## Choix autonomes et questions produit
 
@@ -399,9 +517,29 @@ comptes différés (AC-13), qui peut se développer en parallèle de 87-3b.
 - **C-3a-10** — Refus `VAT_TRANSITION_POSTED_FOR_PIECE` (AC-11) plutôt qu'une correction automatique dans l'avoir, la
   dévalidation ou l'annulation : le chemin « contre-passer la transition de la pièce, puis le geste » donne un grand
   livre exact par les gestes existants ; le solde (AC-10), fréquent, est servi.
+- **C-3a-11** — Levée de `ConsiderationNotServed` (C-0-10) : la branche seule est retirée, la variante, `ALL`, `as_str`
+  et le message restent (contrat de `reason`, comme l'avertissement de l'AC-14) ; XML et dépôt n'ont aucun code à
+  écrire, ils sont prouvés (AC-20).
+- **C-3a-12** — **Pas de confirmation avant le 1.1.N** (`year_not_started`, `409 VAT_TRANSITION_NOT_YET_DUE`) : la
+  transition lit l'état à la confirmation (C-3a-3) et date l'écriture du 1.1.N ; confirmée en décembre, elle ferait
+  lire à un règlement de décembre un reste différé non nul sur une pièce encore en convenu et transférerait la TVA une
+  seconde fois. Refus de certitude (date du jour de Zurich, horloge injectable) ; la `GET` montre la proposition en
+  avance, sans écriture.
+- **C-3a-13** — **Les pièces proposées se verrouillent à la confirmation** (AC-7 étape 3) : le calcul de la transition
+  et les chemins de règlement lisent le même état sous le même verrou ; sans lui, un règlement qui s'écrit pendant la
+  confirmation laisse la TVA retirée jamais redéclarée.
+- **C-3a-14** — **Nature du bloc de concordance des comptes différés** : structurelle (chaque ligne a sa pièce, toute
+  pièce soldée a un reste nul, aucun reste de sens contraire), non un recalcul de la TVA différée d'une pièce depuis son
+  reste dû ; `openPieces` ne compte que les restes positifs, la partie négative est l'écart `negative_remaining`
+  (l'invariant `difference = Σ écarts` tient). Un recalcul par `du / ttc` serait faux à l'arrondi des règlements.
 - **Q-3a-1** — **Chiffre de la correction convenu → reçu** : au formulaire, la TVA retirée sur les créances ouvertes
-  tombe au 235 (diminution) par la règle existante d'une base au débit. Tranché ainsi ; à confirmer sur le formulaire
-  de l'AFC (aucune case dédiée relue dans `droit-tva.md`).
+  tombe au 235 (diminution) par la règle existante d'une base au débit (`vat_form.rs:1453-1471`, `:1701-1735`) ; pour
+  un code sans impôt, la base retirée diminue le 200 et la case du code (`vat_form.rs:1691-1700`). Tranché ainsi : c'est
+  le sens de l'art. 106 OTVA (déduction dans la première période suivant le changement de mode) tel que
+  `droit-tva.md` § 2 le paraphrase, et la seule case que le formulaire rend à la base au débit d'un code de vente ;
+  **à confirmer sur le formulaire de l'AFC** (aucune case dédiée relue dans `droit-tva.md`) : si l'AFC prescrivait le
+  280 ou une mention, la correction se déplacerait par un code de TVA dédié sans changer ce calcul. Sens inverse
+  (reçu → convenu) : 200 et 3xx, aucun doute de case.
 - **Q-3a-2** — **Pièces non codées** (antérieures à l'Epic 85) ouvertes au changement : non proposées, listées
   « à recoder » ; Kesh n'écrit pas de correction sans code. Tranché ainsi.
 - **Q-3a-3** — **Fin et début d'assujettissement** (pas de changement de mode, mais même problème des pièces
@@ -414,9 +552,30 @@ comptes différés (AC-13), qui peut se développer en parallèle de 87-3b.
   écriture par pièce, datée du 1er janvier, `POST`) ; la concordance de la TVA rapproche le solde des comptes différés
   des pièces ouvertes. ⚠️ Refus neuf `409 VAT_TRANSITION_POSTED_FOR_PIECE` sur l'avoir, la dévalidation et
   l'annulation d'une pièce transitionnée (contre-passer d'abord sa transition) ; l'avertissement
-  `TRANSITION_ENTRIES_NOT_PROPOSED` n'est plus émis pour un changement de mode.
+  `TRANSITION_ENTRIES_NOT_PROPOSED` n'est plus émis pour un changement de mode. ⚠️ **Le formulaire, la liste des
+  périodes, le XML (`formOfReporting = 2`) et le dépôt servent désormais une année en contre-prestations reçues** :
+  `409 VAT_FORM_UNAVAILABLE` avec `reason = consideration_not_served` n'est plus rendu ; la confirmation d'une
+  transition est refusée avant le 1er janvier de l'année (`409 VAT_TRANSITION_NOT_YET_DUE`).
 
 ## Change Log
 
 - 2026-12-10 — Fiche créée (agent de fiche, mode non interactif ; même agent que 87-2a et 87-2b, fiches tenues
   cohérentes). Statut `drafted`.
+- 2026-12-10 — **Validation P1** (passe complète (P1), modèle B). Décompte avant remédiation : **0 CRITICAL, 1 HIGH, 3
+  MEDIUM, 8 LOW** ; les MEDIUM+ viennent de la **fiche d'origine** (aucun recyclage : c'est la première passe).
+  HIGH : la levée de `ConsiderationNotServed` (C-0-10, formulaire, XML, dépôt) n'était nulle part — ni AC, ni test, ni
+  note de version — alors que 87-1a, 87-1b et 87-3b la renvoient à cette story (volet F ajouté : AC-19, AC-20, C-3a-11,
+  mutation M9). MEDIUM : (1) le verrou des pièces n'était qu'aux Dev Notes, hors AC et sans test : un règlement
+  concurrent pouvait laisser la TVA retirée au 1.1.N jamais redéclarée (AC-7 étape 3, AC-5 `verrouiller`, test de
+  concurrence, M7, C-3a-13) ; (2) confirmation possible avant le 1.1.N, d'où un règlement de décembre qui transférait la
+  TVA une seconde fois (blocker `year_not_started`, `409 VAT_TRANSITION_NOT_YET_DUE`, test à horloge injectée, M8,
+  C-3a-12) ; (3) AC-13 : `openPieces` comptait les restes négatifs alors que `negative_remaining` les listait en écart,
+  d'où un invariant `difference = Σ écarts` faux sur un état légitime (partie négative exclue d'`openPieces`, test, M10,
+  C-3a-14). LOW remédiés : retrait de la TVA du compte de la ligne d'origine et aide d'inversion nommée (AC-2) ;
+  empreinte : forme canonique dans le cœur, SHA-256 dans `kesh-api` (le cœur n'a pas `sha2`, AC-4) ; AC-14 réécrit pour
+  les deux états de 86-8 (absente : restreint à la méthode, C-0-10 ; fusionnée : jamais émis) ; angle mort A-7
+  (contre-passer une transition après des règlements), A-8 (nature structurelle du rapprochement), A-9 (concordance
+  annuelle sans bloc) ; `blockers` non exhaustifs écrit ; renvoi « AC-17 » devenu « § Tests prescrits » ; coût
+  d'une lecture d'audit par reste de pièce nommé ; dérogation de splitting : non couverte par C-0-13, onzième story si
+  découpée (arbitrage de l'orchestrateur). Q-3a-1 (chiffre 235) : motivée au code et à l'art. 106 OTVA, reste à
+  confirmer sur le formulaire de l'AFC. Statut laissé `drafted` (une passe de plus : HIGH et MEDIUM rendus).
