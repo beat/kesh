@@ -518,7 +518,7 @@ montant formaté, sans conversion en `number`).
 
 ### Les taux et la forme des écrans (décisions du mainteneur C-0-21 et C-0-22)
 
-**AC-26 — Les taux, à la française** (C-0-21, **C-0-24**, C-5b-18, C-5b-20, Q-5b-7). Tout taux que cette story rend ou
+**AC-26 — Les taux, à la française** (C-0-21, **C-0-24**, C-5b-18, C-5b-21, Q-5b-7). Tout taux que cette story rend ou
 dont elle touche la cellule s'écrit par **le formateur unique de l'Epic 85**, jamais par un formateur de cette story :
 « 8,1 % », « 6,2 % » en `fr-CH` (virgule, zéros de fin retirés, espace **insécable** U+00A0 avant « % »), « 8.1% » dans
 les trois autres locales (Q-4b-2 de 85-4b), jamais « 8.1 % » ni « 8.10 % » ; l'API garde ses chaînes décimales à point
@@ -543,8 +543,13 @@ les trois autres locales (Q-4b-2 de 85-4b), jamais « 8.1 % » ni « 8.10 % » ;
 - **Au PDF du formulaire**, toutes ses cellules de taux (ventes par taux, acquisitions, activités, part non déductible ;
   effective comprise ; aujourd'hui `format_rate` et `taux_colle`, `vat_form.rs:252`, `:693`, `:700`) par le formateur
   serveur de 85-4a, **`kesh_core::accounting::vat_lines::format_vat_rate(&rate, labels.rate_language)`** (C-4a-23,
-  Q-4a-p7-1 de 85-4a ; `kesh-report` dépend déjà de `kesh-core`, `crates/kesh-report/Cargo.toml:8`) ; `taux_colle` et
-  l'import de `format_rate` dans `vat_form.rs` disparaissent s'ils n'ont plus d'appelant. `libelles_du_pdf` remplit
+  Q-4a-p7-1 de 85-4a ; `kesh-report` dépend déjà de `kesh-core`, `crates/kesh-report/Cargo.toml:8`) ; l'import de `format_rate` dans
+  `vat_form.rs` disparaît. **`taux_colle` (`:662`) disparaît aussi, mais son rôle est repris** (C-5b-21) : elle ne servait qu'à
+  coller le « % » à son taux dans l'en-tête de la part non déductible (`:693`, `:700`), ligne que `couper_en_lignes` (`:155`)
+  coupe par `split_whitespace`, qui **compte l'espace insécable** (U+00A0) comme un blanc et recolle les mots par une espace
+  ordinaire : sans reprise, le « 8,1 % » du formateur de 85-4a se couperait avant « % » et perdrait son espace insécable au
+  texte imprimé. `couper_en_lignes` ne coupe donc plus aux U+00A0 (un mot qui en contient un reste d'un seul tenant, sa
+  largeur mesurée par `largeur_mm` comme tout mot), documenté à son doc-comment et testé. `libelles_du_pdf` remplit
   `rate_language` depuis la `Locale` de la requête par la conversion `Locale` → `LangueTaux` que l'Epic 85 emploie pour
   ses propres appels (recontrôlée à T0 ; si l'Epic 85 n'en nomme aucune, un `match` exhaustif sur les quatre locales,
   sans bras par défaut, dans `libelles_du_pdf`, signalé comme écart à l'orchestrateur) — aucune fonction de format
@@ -559,7 +564,10 @@ dans une cellule de taux en `fr-CH`, « taux net manquant » pour un taux `null`
 et `VatAnnualReconciliation` (taux d'une ligne par taux et d'une activité) **contrôlés par `textContent()` et une
 assertion sur la chaîne exacte avec U+00A0 avant « % »** (`toHaveText` et `toContainText` peuvent normaliser les
 espaces ; patron de 86-3, AC-17) ; la table de cas du formateur lui-même est aux tests de 85-4b et de 85-4a, non
-recopiée ici ; Rust `vat_form/tests.rs` (une cellule de taux en `fr-CH` et en `en-CH` par `rate_language`) ; M20.
+recopiée ici ; Rust `vat_form/tests.rs` (une cellule de taux en `fr-CH` et en `en-CH` par `rate_language` ; l'en-tête de la part
+non déductible en `fr-CH` garde « 8,1\u{a0}% » d'un seul tenant dans une colonne assez étroite pour couper la ligne, jamais
+« % » seul en tête de ligne ; `couper_en_lignes("a 8,1\u{a0}%", …)` ne coupe pas à l'insécable ; l'assertion existante
+`CODEND — 8.10% — PARTCODE: 50.00%` de `:536` passe à la forme du formateur, texte attendu écrit en clair) ; M20, M21.
 
 **AC-27 — La forme des écrans** (règle d'interface du 10.12, C-0-22, C-5b-19). Classement de chaque formulaire et
 dialogue que la story prescrit ou touche, avec son nombre de champs :
@@ -602,7 +610,7 @@ temps a son commit, sa revue et ses gates.
 - [ ] **T7 — Dépôt et concordance** (AC-11 à AC-16, AC-25, AC-26) : `VatFilingPanel.svelte`, `VatReturnFiledView.svelte`,
   `VatReturnDelta.svelte`, `VatAnnualReconciliation.svelte`, `vat-annual.ts`, `VatReturnFileDialog.svelte`,
   `VatConcordanceSection.svelte`, `VatFormNonDeductible.svelte` et `VatFormBoxDetail.svelte:75` (taux par `formatVatRate`, AC-26).
-- [ ] **T8 — PDF** (AC-17, AC-26) : `crates/kesh-report/src/pdf/vat_form.rs` (cellules de taux par `format_vat_rate` de 85-4a, champ `rate_language`), tests `pdf/vat_form/tests.rs`, fixture
+- [ ] **T8 — PDF** (AC-17, AC-26) : `crates/kesh-report/src/pdf/vat_form.rs` (cellules de taux par `format_vat_rate` de 85-4a, champ `rate_language` ; `taux_colle` retirée, `couper_en_lignes` sans coupe à l'insécable, C-5b-21), tests `pdf/vat_form/tests.rs`, fixture
   `vat_form_fixture.rs` (formulaire TDFN synthétique).
 - [ ] **T9 — CSV** (AC-19) : `crates/kesh-report/src/csv.rs` (`rang_du_chiffre` par méthode comprise) et ses tests.
 - [ ] **T10 — Libellés du PDF** (AC-18, AC-26) : `crates/kesh-api/src/routes/vat_periods.rs` (le `match` unique,
@@ -721,6 +729,7 @@ l'interdit). Ce n'est pas un argument sur les modules. Deux contreparties :
 | M18 | le détail d'une acquisition d'une méthode simple en mode `split` | Vitest `VatFormBoxDetail` |
 | M19 | `computedTotals` rendu pour une concordance effective, ou non rendu pour une TDFN | Vitest `VatConcordanceSection` |
 | M20 | un taux rendu à point en `fr-CH` (« 6.20 % » par `formatReportAmount`, ou « 8.13 % » par `format_rate` au PDF), `format_rate` gardé à une cellule du PDF du formulaire, ou un « % » écrit dans le code ou dans un catalogue de cette story (espace non insécable en `fr-CH`) | Vitest `VatFormFigures`, `VatReturnDelta`, `VatReturnFileDialog` ; Rust `pdf/vat_form/tests.rs` |
+| M21 | `couper_en_lignes` qui coupe à l'espace insécable (le « % » d'un taux de `fr-CH` isolé en tête de ligne, ou son insécable devenu espace ordinaire au texte imprimé) | Rust `pdf/vat_form/tests.rs` (en-tête de la part non déductible, test de `couper_en_lignes`) |
 
 ### Inventaire des sites non résolus (classe : « une surface qui lit les lignes par taux sans lire les lignes par activité »)
 
@@ -960,43 +969,38 @@ d'avertissement neufs (`vat-form-warning-<suffixe>`) sont à 86-5a1 (AC-29, ex-A
   fin de l'année) ? **Réponse retenue** : non dans cette story ; l'écran des activités (86-3) porte le badge ; le bloc du
   formulaire renvoie à l'année dans son titre. Réversible.
 
-- **C-5b-18 — Les taux à la française, par le formateur existant** (décision du mainteneur C-0-21 ; AC-26) : à l'écran
-  `tauxCourt(rate, locale)` (`vat-codes/vat-code-select.ts:168`, réemployé comme en 86-2 et 86-3, C-3-24), sur **toutes**
-  les cellules de taux des tables que la story touche, effective comprise : en TDFN, les acquisitions au taux légal et les
-  activités au taux net partagent la section II, et deux formes dans une table se liraient comme deux sortes de taux. Le
-  CSV et l'API gardent le point (données, non affichage). Alternatives : `formatReportAmount` (« 8.10 % », rendu actuel)
-  et `formatVatRate` (« 8.10% ») ; écartées par la décision. Effet visible en effective (« 8.10 % » → « 8,1 % » en
-  `fr-CH`), dit aux notes de version. Réversible (un appel par cellule). *Amendé à la validation P3* : la fonction est `vatFormRate` (C-5b-20), et la liste des sites passe par
-  l'inventaire « classe 3 » (quatre sites oubliés, deux gabarits existants). *Amendé à la validation P4 (C-0-24 du registre, qui
-  prime)* : le formateur est `formatVatRate(d, locale)` de 85-4b à l'écran et `format_vat_rate` de 85-4a au PDF ; ni
-  `tauxCourt` + « % », ni `vatFormRate` ; l'inventaire « classe 3 » est gardé.
+- **C-5b-18 — Les taux à la française, par le formateur unique de l'Epic 85** (décision du mainteneur C-0-21 et arbitrage
+  C-0-24 du registre ; AC-26) : à l'écran `formatVatRate(d, locale)` de 85-4b, au PDF `format_vat_rate` de 85-4a, sur
+  **toutes** les cellules de taux des tables que la story touche, effective comprise : en TDFN, les acquisitions au taux
+  légal et les activités au taux net partagent la section II, et deux formes dans une table se liraient comme deux sortes de
+  taux. Le CSV et l'API gardent le point (données, non affichage). Alternatives écartées : `formatReportAmount`
+  (« 8.10 % », rendu actuel), `tauxCourt` + « % » écrit ici, une fonction propre à la story (`vatFormRate`, retirée à la
+  validation P4). Effet visible en effective (« 8.10 % » → « 8,1 % » en `fr-CH` ; « 8.10 % » → « 8.1% » dans les trois autres
+  locales), dit aux notes de version. Réversible (un appel par cellule). L'inventaire « classe 3 » liste les sites.
 - **C-5b-19 — Classement des formes d'écran** (règle d'interface C-0-22 ; AC-27) : la story n'ajoute aucun formulaire ni
   dialogue ; ceux qu'elle touche sont des sections de page ou des confirmations ; la saisie du taux net, atteinte par
   lien, est un formulaire de 86-2 de quatre champs ou plus, donc un panneau de la page : la fiche ne dit plus
   « dialogue » et ne dépend pas de la forme (lien `vatActivitiesHref`). Réversible.
-- **C-5b-20 — Le « % » d'un taux vient du catalogue, par une seule fonction `vatFormRate`** (reprise de 86-3 P5 et P6, 86-1a P2 :
-  « 86-2, 86-4b, 86-5b : le « % » d'un taux affiché vient d'une clé de catalogue par locale, jamais du code »). `vatFormRate(rate:
-  string | null)` = `tauxCourt` + la clé `vat-form-rate-percent` (`{ $value } %` ; espace insécable U+00A0 écrite dans le catalogue
-  `fr-CH`, comme la clé `vat-activities-shares-percent` de 86-3 ; `{ $value }%` en `it-CH` et `en-CH`) ; un taux `null` rend « taux
-  net manquant ». Les gabarits qui portent un taux (résumé du détail, delta, brouillon périmé) reçoivent le taux déjà rendu et
-  n'écrivent plus « % » ; au PDF, la même clé rendue pour une valeur vide donne le suffixe (`rate_suffix`). Alternatives : « % »
-  dans le gabarit de chaque phrase (une espace à contrôler par phrase, `vat-returns-delta-rate` et `-stale-rate` l'écrivent
-  aujourd'hui à espace ordinaire) ; écartée. Réutiliser `vat-activities-shares-percent` de 86-3 : écartée (une clé du module des
-  activités, que 86-3 peut renommer). Réversible (une fonction). *Retiré à la validation P4* : remplacé par C-0-24 du
-  registre (un seul formateur, celui de l'Epic 85, le « % » et l'espace insécable dans la fonction) — ni `vatFormRate`, ni
-  clé `vat-form-rate-percent`, ni `rate_suffix` ; reste de ce choix : les gabarits existants `vat-returns-delta-rate` et
-  `vat-returns-stale-rate` perdent leur « % » et reçoivent `{ $rate }` déjà formaté.
+- **C-5b-20 — (retiré à la validation P4)** : le choix d'origine (une fonction `vatFormRate` et une clé `vat-form-rate-percent`)
+  est remplacé par C-0-24 du registre, un seul formateur, celui de l'Epic 85, le « % » et l'espace insécable dans la fonction
+  (C-5b-18). Reste de ce choix : les gabarits existants `vat-returns-delta-rate` et `vat-returns-stale-rate` perdent leur « % »
+  et reçoivent `{ $rate }` déjà formaté. Numéro non réemployé.
 - **Q-5b-7 — Le PDF du formulaire suit-il C-0-21, et comment, sans formateur de taux par locale côté Rust ?**
-  **Réponse retenue** : oui pour **toutes** les cellules de taux du PDF du formulaire (la décision vaut pour le PDF ; la
-  section II mêle acquisitions et activités) ; une fonction `decimal_separator(locale)` de `kesh-i18n` (`match` sur les
-  quatre locales, table relevée de `tauxCourt` à T0, tenue d'accord par deux tests sur la même liste) remplit
-  `VatFormPdfLabels.decimal_separator`, et `vat_form.rs` rend le taux par une seule fonction. `format_rate` de `pdf.rs`
-  (factures, « 8.13 % ») reste tel quel : les autres PDF se reprennent ailleurs (À reprendre : 86-9 ou une issue).
-  Alternatives : changer `format_rate` pour tous les PDF (hors des modules et du périmètre de la story) ; ne traiter que
-  les lignes d'activité (deux formes dans une table). Réversible avant développement. *Amendé à la validation P4
-  (C-0-24)* : pas de `decimal_separator` ni de fonction de `vat_form.rs` ; les cellules de taux du PDF du formulaire passent
-  par `format_vat_rate` de 85-4a (champ `rate_language: LangueTaux` des libellés) ; le `format_rate` de `pdf.rs` est celui
-  du PDF du **rapport TVA** (non des factures, qui sont dans `kesh-qrbill`), hors de cette story.
+  **Réponse retenue** (amendée à la validation P4 par C-0-24) : oui pour **toutes** les cellules de taux du PDF du formulaire
+  (la section II mêle acquisitions et activités ; la part non déductible aussi) ; elles passent par `format_vat_rate` de 85-4a
+  (champ `rate_language: LangueTaux` des libellés), sans `decimal_separator`, sans fonction de `vat_form.rs`. `format_rate` de
+  `pdf.rs` est celui du PDF du **rapport TVA** (non des factures, qui sont dans `kesh-qrbill`), hors de cette story (À
+  reprendre : 86-9 ou une issue). Alternatives écartées : changer `format_rate` pour tous les PDF (hors du périmètre) ; ne
+  traiter que les lignes d'activité (deux formes dans une table) ; une fonction `decimal_separator(locale)` de `kesh-i18n`
+  (retirée à la P4). Réversible avant développement.
+- **C-5b-21 — Le « % » d'un taux de `fr-CH` ne se coupe pas au PDF** (validation P5 ; AC-26) : `taux_colle` (`vat_form.rs:662`)
+  retirait l'espace ordinaire d'un taux de l'en-tête de la part non déductible pour que `couper_en_lignes` ne rejette pas « % »
+  en tête de ligne. Le formateur de 85-4a rend « 8,1\u{a0}% » (insécable) en `fr-CH` et `couper_en_lignes` coupe par
+  `split_whitespace`, qui coupe aussi à l'insécable. Option retenue : `couper_en_lignes` ne coupe plus aux U+00A0 (filtre
+  `char::is_whitespace` sauf U+00A0), `taux_colle` est retirée. Alternatives : garder `taux_colle` en retirant aussi l'insécable
+  (le taux imprimé perd son espace en `fr-CH`, contre la décision du mainteneur) ; écartée. Effet de bord : un libellé de
+  catalogue qui contient un U+00A0 ne se coupe plus à cet endroit (largeur mesurée comme tout mot, coupe dans le mot en dernier
+  recours). Réversible (une ligne et son test).
 
 ## Notes de version (à assembler à la release)
 
@@ -1145,3 +1149,22 @@ d'avertissement neufs (`vat-form-warning-<suffixe>`) sont à 86-5a1 (AC-29, ex-A
   exemples de taux à virgule passés à l'espace insécable. **Signal de splitting** : défauts recyclés (M1 et M3 naissent
   de la remédiation de la P3, sous un arbitrage du registre venu après elle) — déclaré ; C-0-18 : aucune story ne sort,
   deux temps stricts, chacun avec sa revue de code complète. Statut laissé `drafted` (des MEDIUM ont été rendus).
+- 2026-12-10 — **Validation P5 (ciblée sur la P4)** — passe ciblée, contexte frais, une lentille : la remédiation de la
+  P4 (`090600117`) et les reprises croisées jusqu'à « Depuis 86-5b P4 ». Décompte avant remédiation : **0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 2 LOW**. MEDIUM : (M1, **recyclage** : vient de la remédiation M3 de la P4) elle prescrivait que `taux_colle`
+  « disparaisse s'il n'a plus d'appelant », alors qu'elle collait le « % » dans l'en-tête de la part non déductible
+  (`vat_form.rs:693`, `:700`) que `couper_en_lignes` (`:159`, `split_whitespace`) coupe aussi aux espaces insécables : le
+  « 8,1 % » de `format_vat_rate` (85-4a) se serait coupé avant « % » et aurait perdu son insécable au texte imprimé →
+  AC-26 (PDF), C-5b-21 neuf (`couper_en_lignes` sans coupe aux U+00A0, `taux_colle` retirée), T8, tests (en-tête en `fr-CH`,
+  `couper_en_lignes`, assertion `:536`), mutation M21. LOW remédiés : (L1) C-5b-18, C-5b-20 et Q-5b-7 gardaient leur texte
+  d'origine (`tauxCourt`, `vatFormRate`, `decimal_separator`) sous un amendement en queue → réécrits à l'état courant,
+  C-5b-20 réduit à une mention de retrait ; (L2) notes de version : l'effet dans les trois autres locales (« 8.10 % » →
+  « 8.1% ») n'était pas dit. Relu et juste au code : sites `VatFormFigures.svelte:140`, `:147`, `VatFormBoxDetail.svelte:75`,
+  `VatFormNonDeductible.svelte:80`, `:82`, `VatAnnualReconciliation.svelte:221`, `:581`, `VatReturnDelta.svelte:112`,
+  `VatReturnFileDialog.svelte:325` ; `vat_form.rs:252`, `:662`, `:693`, `:700` ; `pdf.rs:2031` (rapport TVA) ; `kesh-report`
+  dépend de `kesh-core` (`Cargo.toml:8`) et `libelles_du_pdf` est dans `kesh-api` (`vat_periods.rs:424`, qui porte `Locale`) ;
+  contrats de 85-4a (`format_vat_rate(&Decimal, LangueTaux)`) et de 85-4b (`null` → `""`) ; 25 clés recomptées depuis la
+  liste. Symptômes grepés par la valeur : `taux_colle`, `split_whitespace`, `vatFormRate`, `rate_suffix`,
+  `decimal_separator`, `tauxCourt`, `25 clés`, `100 entrées`, `C-5b-20`. **Signal de splitting** : défaut recyclé (M1 naît de
+  la remédiation de la P4) — déclaré ; C-0-18 : aucune story ne sort, deux temps stricts, chacun avec sa revue de code
+  complète. Statut laissé `drafted` (un MEDIUM a été rendu, une passe de plus s'impose).
