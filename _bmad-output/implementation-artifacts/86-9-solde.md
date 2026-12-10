@@ -34,7 +34,7 @@ limites écrites et suivies, et ses notes de version prêtes pour la release**.
   commitée (AC-10).
 - **Aucune migration** dans cette story. Aucune route neuve, aucun changement de contrat de l'API, **sauf** si une
   issue retenue en demande un — ce qui l'exclut du choix (§ A, critère d'exclusion E2).
-- **État de l'epic** (registre `epic-86-choix-autonomes.md`, C-0-16 à C-0-24) : neuf stories avant celle-ci — 86-1a,
+- **État de l'epic** (registre `epic-86-choix-autonomes.md`, C-0-16 à C-0-27) : neuf stories avant celle-ci — 86-1a,
   86-1b, 86-2, 86-3, 86-4a, 86-4b, 86-5a1, 86-5a2, 86-5b ; trois fiches **sorties** au statut `moved` : ex-86-6 (taux
   forfaitaires → epic de suite, C-0-18), ex-86-7 (écriture de décompte TDFN → epic « Comptabiliser et payer »,
   C-0-16), ex-86-8 (transitions de méthode → Epic 87, C-0-17). À la sortie de l'epic, le taux forfaitaire reste
@@ -50,8 +50,8 @@ limites écrites et suivies, et ses notes de version prêtes pour la release**.
      (« 8.10 % » ; **pas** celui des factures : il sert le PDF du **rapport TVA**, `render_vat_report_pdf` `:2046`,
      que 83-6 retire, et le PDF du formulaire, `pdf/vat_form.rs:252`, `:693`, `:700`, que 86-5b AC-26 bascule sur
      `format_vat_rate` de 85-4a — il peut donc n'avoir plus d'appelant à la fin de l'epic, AC-6) et `formatVatRate` des
-     articles (`products/product-helpers.ts:43`, que C-0-27 remplace par `formatSwissRate`), transmis à l'Epic 85 (points 17, 24 et 26 de
-     `a-reprendre-epic-85.md`) ; et les **catalogues existants** dont un taux ne suit pas la forme de C-0-27
+     articles (`products/product-helpers.ts:43`, que C-0-27 remplace par `formatSwissRate`), transmis à l'Epic 85 (points 24, 26 et
+     28 de `a-reprendre-epic-85.md` ; le point 17 y est déclaré sans objet par le point 28, depuis C-0-27) ; et les **catalogues existants** dont un taux ne suit pas la forme de C-0-27
      (« % » ou espace insécable écrits dans la clé au lieu de passer par le formateur ; l'espace ordinaire de fr-CH,
      elle, est la forme voulue, contrairement à ce que 86-3 P6 relevait sous C-0-24) — reste à vérifier au solde (AC-6).
   4. **Issue de limite du taux annuel** (art. 81 al. 2 OTVA, C-0-7), ouverte par 86-1b (tâche 9) — vérifiée ouverte
@@ -70,9 +70,9 @@ limites écrites et suivies, et ses notes de version prêtes pour la release**.
    (story, passe, finding : « 86-3 revue P2 L4 »), son **label** proposé (`bug`, `technical-debt`, `documentation`,
    `enhancement`), sa **priorité** (P1 à P4, § *Priorités des défauts*), les **fichiers** qu'elle touche, et son
    état (`à ouvrir`, `[RETENUE PAR 86-9]`, `[RETIRÉE : motif]`). Les points 2 et 3 du Contexte y sont portés dès T0
-   s'ils n'y sont pas. **Le fichier n'existe pas à la rédaction de la fiche** (aucun `issues-a-ouvrir.md` d'Epic 86 au
-   2026-12-10) : l'orchestrateur le crée à la première story développée, en y versant les LOW hors périmètre des
-   revues de code et les constats de développement au fil des stories — sans quoi l'AC-4 n'aurait rien à trier. Le
+   s'ils n'y sont pas. **Le fichier a été créé par l'orchestrateur le 2026-12-10, après la validation P1** (trois entrées
+   d'une ligne, sans les champs ci-dessus) : il complète chaque entrée de ces champs et y verse, au fil des stories, les
+   LOW hors périmètre des revues de code et les constats de développement — sans quoi l'AC-4 n'aurait rien à trier. Le
    label suit la règle du 2026-11-14 : `bug` seulement pour un comportement faux visible.
    **Hors de cette liste** : les LOW de revue **dans le périmètre** d'une story, corrigés dans la story même (règle
    « un LOW qui touche la production peut se corriger dans la story », passe ciblée) — ils n'arrivent pas ici.
@@ -127,8 +127,11 @@ limites écrites et suivies, et ses notes de version prêtes pour la release**.
    la story qui retire ce dernier appelant ; si elle subsiste en fin d'epic sans appelant, c'est un défaut de 86-5b,
    corrigé ici hors plafond ; (b) chaque site trouvé hors des fichiers et des clés de l'Epic 86 entre à la liste de
    l'AC-1 avec la mention de l'epic propriétaire (« Epic 81 », « Epic 82 », « Epic 83 » ou « Epic 85 » : exclusion
-   E1) et le point est transmis à l'orchestrateur de cet epic s'il ne l'a pas déjà été (Epic 85 : points 17, 24 et 26
-   de `a-reprendre-epic-85.md`) ; (c) un site trouvé **dans** une clé ou un fichier de l'Epic 86 est un défaut de la
+   E1) et le point est transmis à l'orchestrateur de cet epic s'il ne l'a pas déjà été (Epic 85 : points 24, 26 et 28
+   de `a-reprendre-epic-85.md`, le 17 étant sans objet). **`formatSwissRate` n'est pas dans la base de la branche**
+   (`75f6a73c5` : `amount-format.ts` absent ; la fonction vit sur `release/tva-81-83`, commit `a7f177a2f`) : l'état de
+   sa présence dans la branche se relève à T0 (D-5) ; absente, la recherche se tient sur les autres noms et le point
+   reste transmis ; (c) un site trouvé **dans** une clé ou un fichier de l'Epic 86 est un défaut de la
    story qui l'a posé : corrigé ici **là où il est** (la clé, et l'appelant qui lui passe un taux non formaté), les
    quatre locales, un test, hors plafond, ligne au Change Log.
 
@@ -153,9 +156,12 @@ limites écrites et suivies, et ses notes de version prêtes pour la release**.
    lue et classée au Change Log (*juste*, *corrigée*, *hors epic*) : le relevé du 2026-12-10 trouve déjà des
    phrases de la TDFN hors des chapitres nommés (`plan-comptable.tex:434`, `rapports-comptables.tex:641`, `:555`),
    qu'une liste de fichiers aurait laissées. Une seule voix : noms d'écrans et de boutons lus dans le catalogue fr-CH, codes de refus et d'avertissement lus
-   dans `errors.rs` et les listes de codes du frontend, aucune phrase d'une story contredite par une autre, renvois
-   `\S\ref` résolus. **Les taux s'écrivent « 8,1 % »** (virgule, espace ordinaire avant `\%`, sans insécable : C-0-21 amendé par C-0-27 ; allemand « 8.1 % », italien et anglais « 8.1% ») dans le
-   texte neuf de l'epic ; un taux à point dans un texte de l'epic est corrigé, un taux à point dans un texte antérieur
+   dans `errors.rs`, les modules de `kesh-core` qui les déclarent (`vat_lines.rs`, `vat_form.rs`, `vat_settings.rs`…) et les listes de codes du frontend, aucune phrase d'une story contredite par une autre, renvois
+   `\S\ref` résolus. **Les taux s'écrivent « 8,1 % »** dans le texte neuf de l'epic — au `.tex`, `8,1~\%`, virgule et
+   espace liante de LaTeX, forme du manuel existant (`ecritures-comptables.tex:53`, `:129`, `rapports-comptables.tex:779`)
+   et celle qu'a gardée le commit qui applique la décision du mainteneur (`a7f177a2f`, `release/tva-81-83`) ; la règle
+   « espace ordinaire, sans insécable » de C-0-27 vise la chaîne que rend le formateur (écran, PDF, messages), non le
+   source LaTeX (C-9-12) ; un taux à point dans un texte de l'epic est corrigé, un taux à point dans un texte antérieur
    à l'epic entre à la liste de l'AC-1 (exclusion E1, P4). Chaque écart corrigé est listé au Change Log (fichier,
    phrase avant/après en une ligne).
 8. **Limites écrites, chacune une fois et au même endroit** — une sous-section ou un paragraphe « Ce que Kesh ne fait
@@ -189,8 +195,9 @@ limites écrites et suivies, et ses notes de version prêtes pour la release**.
    relevé de ce qui est dit où se fait à T5 et se déclare au Change Log.
    Le manuel d'administration (`conformite-legale-suisse.tex`) renvoie à ce paragraphe au lieu de le recopier (AC-11).
 9. **Les phrases « à confirmer »** du manuel (seuils, périodicités, chiffres du formulaire depuis 2025, 235 des
-   diminutions, 415 en TDFN, 399, impôt sur les acquisitions) se relèvent par `grep -rn 'à confirmer'
-   docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` (et les chapitres de l'AC-7) et se classent, au Change
+   diminutions, 415 en TDFN, 399, impôt sur les acquisitions) se relèvent par `grep -rni 'à confirmer'
+   docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` (sans la casse : « À confirmer avec votre
+   fiduciaire », `:853` au relevé du 2026-12-10, échappe à la forme sensible à la casse) (et les chapitres de l'AC-7) et se classent, au Change
    Log, **chacune** dans l'un de ces trois cas, jamais « une à une » sans table : (i) une constante **à confirmer** de
    l'un des **deux** registres — `kesh_vat::droit::CONSTANTES_A_CONFIRMER` (AC-15) ou celui de `kesh-core`
    (`vat_settings.rs`, qui garde `PERIODICITES_TAUX_FORFAITAIRE`, `SEUIL_DECOMPTE_ANNUEL`, `SEUIL_LIBERATION`) :
@@ -225,10 +232,20 @@ limites écrites et suivies, et ses notes de version prêtes pour la release**.
     écrite ici** (une énumération omet la forme imprévue : le relevé du 2026-12-10 des fiches nomme déjà
     `VAT_ACTIVITY_NOT_FOUND`, `VAT_ACTIVITY_DUPLICATE`, `VAT_CODE_IN_USE` étendu au changement d'activité,
     `VAT_CODE_REQUIRED`, `VAT_FORM_LINE_NOT_SERVED_BY_METHOD`, les raisons `sale_method_differs` et
-    `expense_nature_account` de `VAT_DOCUMENT_NOT_CODED`, que la liste d'origine omettait) : (a) tout code ajouté à
-    `crates/kesh-api/src/errors.rs` entre la base de l'epic et la tête (`git diff <base>..HEAD -- crates/kesh-api/src/
-    errors.rs`, lignes `+` portant un code `VAT_…`/`NET_RATE_…`) est cherché dans `docs/api-external.md` (`grep -nF`),
-    avec son statut HTTP, son `details`/`params` et sa condition ; (b) toute route ajoutée à `crates/kesh-api/src/lib.rs`
+    `expense_nature_account` de `VAT_DOCUMENT_NOT_CODED`, que la liste d'origine omettait) : (a) tout code ou motif
+    ajouté entre la base de l'epic et la tête **dans le code de production** — `git diff <base>..HEAD -- crates/kesh-api/src
+    crates/kesh-core/src crates/kesh-vat/src`, lignes `+` hors `mod tests` et fichiers `*tests*.rs`, portant une chaîne
+    `"[A-Z][A-Z0-9_]+"` (codes de refus et d'avertissement : ils ne vivent pas tous dans `errors.rs`, les
+    avertissements de saisie sont déclarés dans `kesh-core`, `vat_lines.rs`, `vat_form.rs`, `vat_settings.rs`…) ou une chaîne `"[a-z]+(_[a-z]+)+"` (motifs et
+    raisons des `details` : `method_not_served` vit dans `kesh-core/src/accounting/vat_form.rs` et les services, non
+    dans `errors.rs`) — est cherché dans `docs/api-external.md` (`grep -nF`), avec son statut HTTP, son
+    `details`/`params` et sa condition ; les chaînes relevées qui ne sont ni un code ni un motif de l'API (clés de
+    catalogue, noms de colonne) se classent « hors contrat » au Change Log, une ligne chacune ; (a bis) **un code
+    existant dont la condition change** (`VAT_CODE_IN_USE` étendu au changement d'activité, `VAT_CODE_REQUIRED` étendu
+    aux années au taux net, `400 VALIDATION_ERROR` qui nomme `activityId` sur `vat-codes`) n'a pas de ligne `+` portant
+    son nom : il se relève par les mentions « ⚠️ » des notes de version des neuf fiches (AC-18) et par les sites
+    `+` qui le **lèvent** (`grep -nE 'VatCodeInUse|VatCodeRequired|ActivityRequired'` sur le même diff), et sa
+    condition neuve est écrite au guide ; (b) toute route ajoutée à `crates/kesh-api/src/lib.rs`
     (même diff) a sa ligne dans le guide, avec son rôle, **et** son sort pour une clé d'API (mutations fermées,
     `API_KEY_ADMIN_FORBIDDEN` ou `API_KEY_OPERATION_FORBIDDEN`, lectures ouvertes), recoupé à la liste des opérations
     réservées à l'interface web (`:82`) et aux encadrés des clés (`:86-98`) ; (c) tout champ de réponse neuf des
@@ -317,7 +334,7 @@ limites écrites et suivies, et ses notes de version prêtes pour la release**.
       renvoient à `vatFormRateColumnLabels` et aux aides E2E `creerActiviteAvecTaux` / `reglerAnneeSimple` (paramètre
       `method`) (86-5b P1) ; la garde 409 de l'export a été retirée par 86-5a1 (86-5a P1), son AC-9 est à relire ;
       les avertissements des 10 % et de la caducité ne valent pas pour le taux forfaitaire (C-0-13) ; un seul
-      formateur de taux (C-0-24) ; règle d'interface du 10.12 (C-0-22) ; numéro de l'issue des collectivités (AC-14)
+      formateur de taux (C-0-27, qui amende C-0-24) ; règle d'interface du 10.12 (C-0-22) ; numéro de l'issue des collectivités (AC-14)
       et de celle du taux forfaitaire non servi (AC-14 bis) ; ramener `PERIODICITES_TAUX_FORFAITAIRE` (`kesh-core`) et
       `PERIOD_MONTHS_FLAT_TAX_RATE` (`kesh-vat`, `checks.rs:65`) à une seule constante de `kesh_vat::droit` (86-1a,
       C-1-1) ; réemployer sans reprise ce que 86-5a1, 86-5a2 et 86-5b écrivent générique pour `flat_rate` (leurs
@@ -340,12 +357,15 @@ limites écrites et suivies, et ses notes de version prêtes pour la release**.
     `au_taux_net: false` devenant servie) et `kesh-gate-logs/epic-tva/a-reprendre-taux-forfaitaires.md` (ex-86-6,
     epic de suite sans clé encore) ; la remise est citée au Change Log. Les points « à transmettre à l'Epic 85 » des
     reprises croisées (85-1, 85-4a, 85-5) sont vérifiés présents dans `a-reprendre-epic-85.md` (section « Points que
-    les fiches de l'Epic 86 … demandent » : points 12 à 15, 17, 20 à 26 au relevé du 2026-12-10), complétés sinon ;
+    les fiches de l'Epic 86 … demandent » : tous les points qui y citent une fiche ou l'Epic 86 — 12 à 28 au relevé
+    du 2026-12-10, la numérotation du fichier n'étant pas unique (des points 12 à 18 des Epics 87 et 88 s'y
+    intercalent), chaque point se désigne par son numéro **et** son origine entre parenthèses ; les points 17, 24 et 27
+    se lisent avec l'annotation du point 28 (C-0-27)), complétés sinon ;
     de même, l'état de `format_rate` (AC-6) est transmis à l'orchestrateur de l'Epic 83 si 83-6 est développée
     avant 86-5b.
-18. **Notes de version de l'epic assemblées** dans le fichier d'epic, § « Notes de version » (dont le texte provisoire,
-    qui dit « en TDFN et en taux forfaitaire » pour le formulaire, est **remplacé** : le taux forfaitaire n'est pas
-    servi), depuis les sections « Notes de version » des neuf fiches et de celle-ci — repérées **par leur titre**
+18. **Notes de version de l'epic assemblées** dans le fichier d'epic, § « Notes de version » (le texte provisoire a
+    été corrigé par l'orchestrateur après la validation P1, commit `a3ee8f672` : « servis en TDFN, le taux forfaitaire
+    restant non servi » ; l'assemblage le remplace par les notes complètes), depuis les sections « Notes de version » des neuf fiches et de celle-ci — repérées **par leur titre**
     (`grep -n '^#\+ Notes de version'` sur chaque fiche, au dernier état : les numéros de ligne relevés le 2026-12-10
     se périment, 86-1a `:488`, 86-1b `:498`, 86-2 `:680`, 86-3 `:884`, 86-4a `:812`, 86-4b `:385`, 86-5a1 `:881`, 86-5a2
     `:510`, 86-5b `:1005`) —, **sans** celles des fiches sorties (elles partent avec leurs epics), dédoublonnées,
@@ -367,9 +387,13 @@ limites écrites et suivies, et ses notes de version prêtes pour la release**.
       `409 VAT_NET_RATE_FROZEN` (86-5a2) ; en méthode effective, une ligne d'un code d'activité qui porte un
       avertissement bloquant (86-5a1) ; la colonne `Activité` ajoutée en dernière position du CSV des lignes comptées
       (86-5b) ; et le changement visible de l'affichage des taux à l'écran et au PDF du formulaire (« 8.10 % » →
-      « 8,1 % », 86-5b P2). Le tableau « Contrat de l'API » du **fichier d'epic** est relu contre cette liste et
-      corrigé : sa ligne « Refus neufs limités aux routes et champs neufs » est fausse dès que `POST`/`PUT /vat-codes`
-      refuse une vente sans activité (une route existante).
+      « 8,1 % », 86-5b P2). Le tableau « Contrat de l'API » du **fichier d'epic** (complété par l'orchestrateur après la
+      validation P1, commit `a3ee8f672` : refus de `vat-codes` sans activité, `VAT_CODE_REQUIRED`, ligne d'activité
+      en effective, colonne CSV ; la ligne « Refus neufs limités aux routes et champs neufs » devenue « Refus neufs des
+      routes neuves ») est relu contre cette liste et la liste recomptée ; tout écart restant se corrige (il ne porte
+      pas encore `VAT_CODE_IN_USE` étendu au changement d'activité) ; sa phrase « `docs/api-external.md` et la
+      description OpenAPI suivent chaque story serveur » se corrige aussi (il n'y a pas de description OpenAPI,
+      AC-12).
     Le `CHANGELOG.md` n'est **pas** écrit. Les notes de cette fiche s'y fondent (section « Notes de version »
     ci-dessous).
 
@@ -478,7 +502,7 @@ documentation, au cas où aucune issue ne serait retenue, garde ce gate parce qu
    (`vat_activities`, `vat_net_rates`), à `vat_codes` (colonne `activity_id`, toutes à `NULL`) et à
    `_sqlx_migrations` ; **les autres écarts sont ceux des migrations de la branche que l'image de départ ne porte
    pas** — au relevé du 2026-12-10, la dernière image publiée (v0.26.0) ne porte aucune des six migrations
-   `20261203000001` à `20261211000001` des Epics 81 à 84 : le journal liste les migrations appliquées, et chaque
+   `20261203000001` à `20261211000001` des Epics 81 à 84 et 88 (gels, `20261210000001_account_freezes`) : le journal liste les migrations appliquées, et chaque
    écart d'empreinte est rattaché à l'une d'elles, aucun n'est « inexpliqué » ; `kesh_version_min_required`
    inchangé **par la migration de l'epic** (la valeur lue après la montée égale celle que fixent, le cas échéant,
    les migrations antérieures de la branche) ; le binaire précédent refuse de démarrer sur la base migrée (migration inconnue, § *Migration breaking
@@ -561,7 +585,7 @@ propre revue de code complète.
 | **D-2** | 86-1a | `kesh_vat::droit` et `CONSTANTES_A_CONFIRMER` (AC-6 de 86-1a), lecture par `kesh-core` sans second littéral (AC-7 de 86-1a) ; migration, squash, `sha384`, ligne d'audit. |
 | **D-3** | 86-1b | Issue de limite du taux annuel ouverte (tâche 9) et son numéro ; section des activités de `docs/api-external.md`. |
 | **D-4** | 86-5a1, 86-5a2 | Constantes `CHIFFRES_FORMULAIRE_SIMPLE`, `CHIFFRE_PAR_ACTIVITE`, `DIMINUTIONS_SIMPLE_AU_235` au registre ; 86-5a2 AC-15 (`conformite-legale-suisse.tex:57`) faite ou non (AC-11 s'adapte). |
-| **D-5** | Epic 85 | Formateurs de taux de 85-4a et 85-4b (C-0-24) présents dans la branche (AC-6) ; sinon le point de format reste transmis et l'AC-6 se tient par le `grep` et la transmission seuls. |
+| **D-5** | Epic 85 ; release des Epics 81 à 83 | Formateurs de taux de C-0-27 présents dans la branche (AC-6) : `kesh_core::accounting::vat_lines::format_vat_rate` (85-4a) et `formatSwissRate` (`frontend/src/lib/shared/utils/amount-format.ts`, absente de la base `75f6a73c5`, posée sur `release/tva-81-83` par `a7f177a2f`) ; sinon le point de format reste transmis et l'AC-6 se tient par le `grep` et la transmission seuls. |
 | **D-6** | Epics 84, 85 (têtes reprises, C-0-1) | Migrations des autres epics présentes ou non : les compteurs de l'AC-20 se recomptent sur l'état réel de la branche. |
 
 ## Notes de version
@@ -609,6 +633,12 @@ propre revue de code complète.
   corrige dans la story qui le porte, ou, arrivé ici, passe avant les autres entrées, et son exclusion se nomme.
   Alternative : le laisser au même ordre que les autres (la règle d'ordre le placerait déjà en tête, mais sans
   l'obligation de nommer l'exclusion). Réversible : oui.
+- **C-9-12** — **Au manuel, le taux s'écrit `8,1~\%`** (virgule, espace liante de LaTeX) : C-0-27 fixe la chaîne
+  que rend le formateur (« espace ordinaire, pas d'insécable » à l'écran, au PDF et dans les messages, où une
+  insécable posait des problèmes d'encodage, point 27 de `a-reprendre-epic-85.md`) ; le source LaTeX n'est pas rendu par ce formateur, et le
+  commit qui applique la décision du mainteneur (`a7f177a2f`) a gardé `8,1~\%` au manuel. Motif : ne pas récrire
+  les taux existants du manuel ni laisser un « % » seul en début de ligne. Alternative : espace ordinaire au `.tex`
+  (`8,1 \%`, coupure de ligne possible avant « % »), non prise sans décision du mainteneur. Réversible : oui.
 
 ### Questions produit
 
@@ -676,3 +706,26 @@ propre revue de code complète.
   à l'écran est `formatSwissRate`, au serveur `format_vat_rate`, **espace ordinaire**, pas d'insécable ; Contexte point 3,
   AC-6 (la recherche vise désormais le « % » écrit dans une clé et l'insécable, non l'espace ordinaire) et AC-7 (taux du
   manuel) réécrits en conséquence ; renvoi du registre étendu à C-0-27. Aucun décompte ajouté (reprise de décision).
+- 2026-12-10 — **Validation P2 (ciblée sur la P1)** — passe ciblée (remédiation de la P1 et son complément C-0-27,
+  commits `41d5ea757` et `802400605`). Décompte avant remédiation : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 8 LOW. Les trois
+  MEDIUM viennent de la remédiation de la P1 (recyclage) : (M1) AC-7 prescrivait au manuel « espace ordinaire avant
+  `\%`, sans insécable », contre le manuel existant (`8,1~\%`, `ecritures-comptables.tex:53`, `:129`,
+  `rapports-comptables.tex:779`) et contre le commit qui applique la décision du mainteneur (`a7f177a2f`, qui garde
+  `8,1~\%`) — remédié : `8,1~\%` au `.tex`, C-0-27 visant la chaîne du formateur (C-9-12, neuf) ; (M2) AC-12 :
+  l'inventaire « clos » ne lisait que `errors.rs`, alors que les avertissements et les motifs (`method_not_served`,
+  `kesh-core/src/accounting/vat_form.rs`) vivent dans `kesh-core`, et qu'un code existant dont la condition change
+  (`VAT_CODE_IN_USE`, `VAT_CODE_REQUIRED`, `VALIDATION_ERROR` sur `activityId`) n'a aucune ligne `+` à son nom —
+  remédié : diff des trois crates de production, codes et motifs, plus (a bis) pour les conditions étendues ; (M3)
+  D-5 nommait encore les formateurs de 85-4a et 85-4b « (C-0-24) », et `formatSwissRate` n'est pas dans la base de la
+  branche (`amount-format.ts` absent de `75f6a73c5`, posé sur `release/tva-81-83` par `a7f177a2f`) — remédié : D-5 et
+  AC-6. LOW (remédiés) : AC-1 (`issues-a-ouvrir.md` créé depuis, sans les champs prescrits) ; Contexte point 3 et AC-6
+  (points « 17, 24 et 26 » de `a-reprendre-epic-85.md` : le 17 est sans objet, le 28 annote) ; AC-17 (liste de points
+  « 12 à 15, 17, 20 à 26 » qui omettait 16, 18, 19, 27, 28 ; numérotation non unique du fichier) ; AC-18 (le fichier
+  d'epic corrigé depuis par `a3ee8f672`, il lui manque `VAT_CODE_IN_USE` étendu, et sa phrase sur une description
+  OpenAPI inexistante) ; AC-9 (`grep` sensible à la casse, « À confirmer » `:853`) ; gate de montée (les six
+  migrations comprennent celle de l'Epic 88, `20261210000001_account_freezes`) ; renvois au registre « C-0-24 »
+  (Contexte, AC-17) ; AC-7 (avertissements lus dans `errors.rs` seul). Reprise croisée « Depuis 86-9 P1 » appliquée
+  (fichiers créés, fichier d'epic complété) ; « C-2-19 caduque » (`reprises-croisees.md:188`) sans objet ici. Valeurs
+  greppées après patch : `17, 24`, `C-0-24`, `insécable`, `Epics 81 à 84`, `OpenAPI`, `errors.rs`, `n'existe pas`,
+  `Refus neufs`. Statut : reste `drafted` (la passe a rendu trois MEDIUM ; une passe ciblée sur cette remédiation —
+  AC-6, AC-7, AC-12, AC-17, AC-18, D-5, C-9-12 — suit).
