@@ -141,14 +141,14 @@ n'a donc pas d'arrondi neuf à reproduire, et le risque de parité d'une divisio
    `tolerance_base_par_taux(n)` (`vat_lines.rs:872`, 0,01 par ligne de base du groupe ; `n` = nombre de comptes du code
    en `per_rate`, de lignes chiffrées en `per_line`) ; la répartition entre comptes ne change donc pas l'écart, seule
    la TVA du code compte. **Bornes** : une ligne `gross` seule, au plus 0,01 (`vat.rs:56-68`) ; la part `gross` d'un
-   code en `per_rate`, **au plus 0,02**, borne prouvée par 88-3a1 (AC-5 ; 0,01 seulement observé sur 300 000 tirages) ;
+   code en `per_rate`, **au plus `0,015 × (1 + taux ÷ 100) + 0,005`** (soit 0,02 pour un taux d'au plus 30 %), borne prouvée par 88-3a1 (AC-5, validation P3 ; 0,01 seulement observé sur 300 000 tirages) ;
    un code **mixte** (`net` et `gross`, deux sous-groupes arrondis chacun, 88-3a1 AC-4) cumule l'écart de sa part `net`
-   (85-3 AC-4) et celui de sa part `gross` : **au plus 0,03** en théorie, borne à démontrer au Dev Agent Record par le
-   même raisonnement que 88-3a1 AC-5. Ces bornes dépassent la tolérance d'un groupe à une seule ligne de base (0,01) :
-   un `VAT_AMOUNT_DEVIATION` d'un ou deux centimes est **admis** sur une pièce juste (avertissement non bloquant,
+   (85-3 AC-4, 0,01) et celui de sa part `gross` (formule ci-dessus) : **au plus la somme des deux**, soit 0,03 pour un
+   taux d'au plus 30 % en théorie, borne à démontrer au Dev Agent Record par le même raisonnement que 88-3a1 AC-5. Ces bornes dépassent la tolérance d'un groupe à une seule ligne de base (0,01) :
+   un `VAT_AMOUNT_DEVIATION` de deux centimes au plus (taux d'au plus 30 %) est **admis** sur une pièce juste (avertissement non bloquant,
    comme C-82-5-28 ; aucune tolérance de l'Epic 81 n'est changée, C-3a2-5). Test, sur le générateur pseudo-aléatoire
    d'AC-3, codes mixtes dans un même compte et plusieurs codes au même taux compris : l'écart de chaque groupe est
-   **au plus sa borne** (rouge au-delà de 0,02 pour un code `gross` seul, de 0,03 pour un code mixte) ; l'écart
+   **au plus sa borne** : pour la part `gross` d'un code en `per_rate`, la formule d'AC-1 (rouge au-delà) ; pour un code mixte, la somme de ses deux parts ; pour une pièce `per_line`, **la tolérance de l'avertissement** elle-même (0,01 par ligne de base du groupe), l'écart d'un code en `per_line` croissant avec son nombre de lignes et ne se bornant donc pas à 0,02 ; l'écart
    maximal observé et la part des groupes qui avertissent s'écrivent au Dev Agent Record. **Tout ce que 85-4a ne code
    pas** — les verdicts de `service_documents_codes` (85-4a AC-8) qui ne sont pas « servi » à la date du
    développement, **lus au prédicat à l'étape 0, non recopiés ici** : aujourd'hui `NonServi(NetTaxRate)`,
@@ -478,10 +478,10 @@ posées par le dépôt, la route les refusant encore).
 - **C-3a2-4** (neuf, validation P1) — **Raisons « non servi » lues au prédicat** à l'étape 0, non figées à trois
   (AC-1) : 86-4a et 87-1a les retirent sans toucher cette fiche.
 - **C-3a2-5** (neuf, validation P2 ; reprise de la validation P2 de 88-3a1) — **Écart base × taux d'une pièce TTC
-  admis en avertissement** (AC-1) : l'unité est le groupe d'un code (`unites_de_comparaison`), bornes 0,02 (part
-  `gross` d'un code en `per_rate`, 88-3a1 AC-5) et 0,03 (code mixte, à démontrer), au-delà de la tolérance d'un centime
-  par ligne de base ; `VAT_AMOUNT_DEVIATION` n'étant qu'un avertissement, une pièce juste peut en porter un d'un ou
-  deux centimes. Alternatives écartées : élargir `tolerance_base_par_taux` (change les contrôles de l'Epic 81 pour
+  admis en avertissement** (AC-1) : l'unité est le groupe d'un code (`unites_de_comparaison`), bornes données par la formule `0,015 × (1 + taux ÷ 100) + 0,005` (part
+  `gross` d'un code en `per_rate`, 88-3a1 AC-5) et cette borne plus 0,01 (code mixte, à démontrer ; `per_line` : la tolérance elle-même), au-delà de la tolérance d'un centime
+  par ligne de base ; `VAT_AMOUNT_DEVIATION` n'étant qu'un avertissement, une pièce juste peut en porter un de deux
+  centimes au plus (taux d'au plus 30 %). Alternatives écartées : élargir `tolerance_base_par_taux` (change les contrôles de l'Epic 81 pour
   toutes les écritures) ; écrire une base par ligne `gross` en `per_rate` (écritures plus longues, et l'écart du code,
   seul comparé, ne change pas) ; filtrer l'avertissement des seules pièces TTC (l'audit de l'écriture le garderait,
   motif de C-4a-25). Réversible : une tolérance dédiée pourrait venir plus tard, sur constat.
@@ -508,7 +508,7 @@ posées par le dépôt, la route les refusant encore).
 - Un `PUT` de brouillon **remplace les lignes** : une ligne renvoyée sans `priceType` ni `productId` redevient `net`
   (son montant dû change) ; un client renvoie le `priceType` lu au `GET` (`docs/api-external.md`).
 - À la validation d'une facture à prix TTC, l'avertissement base × taux (`VAT_AMOUNT_DEVIATION`) peut signaler un écart
-  d'un ou deux centimes sur une pièce juste (TVA extraite puis répartie entre codes) ; il ne bloque rien (C-3a2-5).
+  de deux centimes au plus, pour un taux d'au plus 30 %, sur une pièce juste (TVA extraite puis répartie entre codes) ; il ne bloque rien (C-3a2-5).
 - Aucune migration dans cette story (colonne d'affichage posée par l'Epic 85).
 
 ## Dev Agent Record
@@ -561,3 +561,16 @@ posées par le dépôt, la route les refusant encore).
   mutations. Remédiations M1 à M6 de la P1 justes au code et aux fiches relues (85-1 C-1-8, 85-3 AC-6, AC-7 et tests
   d'AC-14, 85-4a AC-8, AC-9, AC-16, 85-5 AC-4, Q-5-1, 86-4a AC-2). Un seul MEDIUM recyclé : signal de découpage non
   déclenché. Statut `drafted` (MEDIUM > LOW : une passe de plus).
+- 2026-12-10 — **Validation P3** (passe ciblée (P3), modèle C, sur la remédiation de la P2) : 0 CRITICAL / 0 HIGH /
+  2 MEDIUM / 0 LOW avant remédiation, **tous deux recyclés** (nés de la remédiation P2 de cette fiche). M1 : la borne
+  fixe « 0,02 » pour la part `gross` d'un code en `per_rate` est présentée comme « prouvée » par 88-3a1 AC-5, alors que
+  la validation P3 de 88-3a1 (commit `4b6858bcc`) la remplace par la formule `0,015 × (1 + taux ÷ 100) + 0,005`, soit
+  0,02 seulement jusqu'à 30 % ; le 0,03 du code mixte était une somme non démontrée. M2 : le test d'AC-15 « rouge au-delà
+  de 0,02 pour un code `gross` seul » s'appliquait aussi aux pièces `per_line`, dont l'écart croît avec le nombre de
+  lignes (AC-1) : bornes contradictoires avec la fiche elle-même. Remédié : AC-1 (formule, somme pour le code mixte,
+  tolérance de l'avertissement pour `per_line`), AC-15 (bornes par règle), C-3a2-5 (formule, « un de deux centimes au
+  plus »), note de version et renvoi à 88-3a1. Grep des valeurs `0,02`, `0,03`, « un ou deux centimes » sur la fiche :
+  seules les occurrences de l'entrée P2 subsistent (historique). Lignes lues : `unites_de_comparaison`
+  (`vat_lines.rs:751-785`), `tolerance_base_par_taux` (`vat_lines.rs:872`), `vat.rs:56-68`. Reprises croisées
+  (`reprises-croisees.md`) : celles qui visent cette fiche sont appliquées ; celles de 88-4 et 88-3b restent à leurs
+  fiches. Statut `drafted` (MEDIUM remédiés, passe de plus requise).
