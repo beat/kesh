@@ -126,6 +126,18 @@ en attendant celle du mainteneur.
   **complète** (P1) : ce sont des fiches neuves au sens de la boucle ; leur historique avant découpage reste à leur
   Change Log.
 
+- **C-0-21** (décision du mainteneur, transmise à la reprise du 2026-12-10) — **Taux en français avec la virgule** :
+  « 8,1 % » à l'écran, au PDF et au manuel (formatage existant réemployé) ; l'API garde ses chaînes décimales à point.
+- **C-0-22** (décision du mainteneur, règle d'interface du 10.12) — Un formulaire de **quatre champs ou plus** s'ouvre
+  dans un **panneau de la page**, plus dans une fenêtre ; une **fiche à historique** a sa **page entière** ; une
+  **fenêtre de création rapide** reste permise, réduite aux champs indispensables. Appliquée aux fiches d'écran (86-2,
+  86-3, 86-4b, 86-5b) par leur prochaine passe.
+- **C-0-23** (orchestrateur, reprise) — Choix des fiches reportés ici : **C-1-17** (proposition des codes et règle du
+  code d'activité en 86-1b), **C-1-18** (aucune activité effacée entre 86-1a et 86-1b), **C-1-19** (dérogation de
+  86-1a au décompte par module métier, deux temps) ; **C-5b-14 à C-5b-17** et **Q-5b-5** (le 399 reste en méthode
+  simple, à confirmer § 11.5), **Q-5b-6** ; le **signal de découpage de 86-3** (P2, P3) est tranché par C-0-18 sans
+  découpage, et déclaré au Project Lead. Les autres choix restent dans leurs fiches (section « Choix autonomes »).
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Les **codes d'activité** au formulaire et sur la facture : le taux légal affiché vient de la
