@@ -396,13 +396,17 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
     (`vat-rates/vat-rates-at-date.svelte.ts:118`) — `libelleTauxHorsDate` (l. 116-123) prend la locale, reçoit le
     taux **brut** et le formate elle-même par `formatVatRate`, **branche sans date comprise** (`${taux}%`, l. 119, qui
     collerait sinon un second `%`) ; ses appelants passent le taux brut : `InvoiceForm.svelte:1276`, `:1288`, et
-    `SupplierInvoiceForm.svelte:1230`, `:1244` (aujourd'hui `readableAmount(r, 2)`), si bien que la facture fournisseur,
+    `SupplierInvoiceForm.svelte:1230`, `:1244` (aujourd'hui `libelleTauxHorsDate(readableAmount(r, 2), …)` : l'enveloppe
+    `readableAmount` est retirée, le taux passe tel quel, le formateur le normalisant), si bien que la facture fournisseur,
     écran hors de cette story, en suit la forme (« 8,1 % » en français), relevé et tests compris ; l'option `{v}%` du taux de ligne (`InvoiceForm.svelte:1270`) ; la
     liste des articles (`products/+page.svelte:700`, déjà `formatVatRate`). Le sélecteur de code et le chargeur des taux
     étant partagés, l'écran d'écriture (Epic 81) et le recodage (Epic 82) en suivent la forme, et leurs tests aussi :
-    **fichiers à réécrire relevés par `grep -rn "8,1 %" frontend/src frontend/tests/e2e`** (aujourd'hui
-    `vat-code-select.test.ts`, `VatCodeSelect.test.ts`, `JournalEntryForm.vat.test.ts`,
-    `jeu-suisse.test-helper.ts`, `journal-entry-vat-codes.spec.ts`, `fx-entries.spec.ts`), relevé refait au
+    **fichiers à réécrire relevés par `grep -rn -e "8\.10" -e "8\.1%" -e "8,1 %" frontend/src frontend/tests/e2e`**
+    (les deux formes, ancienne et nouvelle : un grep de la seule nouvelle forme ne trouve pas les tests à réécrire). Relevé
+    de la passe P7, à refaire au développement : ancienne forme `8.10%` dans `SupplierInvoiceForm.test.ts`,
+    `InvoiceForm.test.ts`, `vat-rates-at-date.test.ts` (l. 178), `product-helpers.test.ts` (déplacé) ; nouvelle forme
+    `8,1 %` dans `vat-code-select.test.ts`, `VatCodeSelect.test.ts`, `JournalEntryForm.vat.test.ts`,
+    `jeu-suisse.test-helper.ts`, `journal-entry-vat-codes.spec.ts`, `fx-entries.spec.ts` ; relevé refait au
     développement. Restent hors de cette story, au formateur serveur de 85-4a : les messages rendus par le serveur
     (`error-vat-rate-not-valid-*`, `{ $rates } %`). La clé retirée `invoice-detail-vat-rate` (« TVA { $rate }% »)
     disparaît avec le pied (AC-6). 85-5 et 85-7b emploient ce formateur, n'en écrivent pas un second (C-4b-12).
@@ -659,3 +663,24 @@ l'orchestrateur, comme celle de 85-4a.
   sans module). Valeurs grepées : `product-helpers`, `formatVatRate`, `libelleTauxHorsDate`, `vat-rates-at-date`.
   À reprendre ailleurs : 85-5 l. 274, 551, 557 (`product-helpers.ts:43`). Statut laissé `drafted` (deux MEDIUM : une
   passe de plus est requise).
+- 2026-12-10 — **Validation P7 (ciblée sur la P6)**, passe ciblée, modèle C, une lentille sur le commit `d0e8fda74`.
+  Avant remédiation : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW. **MEDIUM remédié** : le grep donné par AC-18 pour trouver
+  les fichiers à réécrire cherchait la seule **nouvelle** forme (`8,1 %`) ; il ne trouve pas les tests qui assertent
+  l'ancienne (`8.10%`) — `SupplierInvoiceForm.test.ts`, `InvoiceForm.test.ts`, `vat-rates-at-date.test.ts:178` (touché
+  par la P6, M2), `product-helpers.test.ts` (déplacé) —, soit exactement le symptôme que la P6 traitait. Grep des deux
+  formes et relevé des deux listes. **LOW remédiés** : (1) « ses appelants passent le taux brut » alors que
+  `SupplierInvoiceForm` passe `readableAmount(r, 2)` — enveloppe retirée, le taux passe tel quel (le formateur le
+  normalise) ; (2) pointeurs de l'entrée P6 « 85-5 l. 274, 551, 557 » : relevé au `grep`, les lignes de 85-5 qui
+  nomment `product-helpers.ts:43` sont **274, 498 et 556** (l. 497-498, addendum de l'orchestrateur ; 551 et 557 ne le
+  nomment pas). L'entrée P6 reste telle quelle ; la correction est ici. **Relu et juste, sans écart** : `tauxCourt`
+  (`vat-code-select.ts:168`), `libelleOption` (l. 179, appelle `tauxCourt` l. 182 ; fiche `180-183`, acceptable),
+  `libelleTauxHorsDate` (`vat-rates-at-date.svelte.ts:116-123`), appelants `InvoiceForm.svelte:1276, :1288`,
+  `SupplierInvoiceForm.svelte:1230, :1244`, `products/+page.svelte:31, :700`, `product-helpers.test.ts:37-47`,
+  `InvoiceForm.svelte:762`, `products/+page.svelte:846`, `vat-codes-select-option*` (`messages.ftl:5242-5247`), aucun
+  import `products` ↔ `vat-codes` ni `vat-rates` ↔ `vat-codes`. Valeurs grepées : `8\.10`, `8\.1%`, `8,1 %`,
+  `libelleTauxHorsDate`, `formatVatRate`, `product-helpers`, `vat-rates-at-date`. **Axes non exercés** : sections
+  non touchées par la P6, registre, conception et annexes, 85-5 et 85-6/7a/7b/8 hors pointeurs, branches du mainteneur.
+  **Hors périmètre, signalé** : une demande d'un autre agent (relayée par la P2 de 85-7b) de généraliser `venteDe` de
+  `proposeVatCode` / `VatEntry.propose` en contexte de document (`sale_document` / `purchase_document`) n'est pas
+  intégrée ici — une passe P7 lit la remédiation de la P6, non un nouveau périmètre ; à trancher par l'orchestrateur.
+  Décompte : 1 MEDIUM remédié, 2 LOW remédiés. Statut `drafted` (un MEDIUM remédié : une passe de plus est requise).
