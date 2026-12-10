@@ -274,7 +274,7 @@ QR divergeraient. Risque accepté ; la revue de code relit chaque consommateur c
 ## Change Log
 
 - 2026-12-10 — Fiche créée (orchestrateur de l'epic, au kickoff). Statut `drafted`.
-- 2026-12-10 — Validation P1 : 0 CRITICAL, 1 HIGH, 6 MEDIUM, 6 LOW avant remédiation ; passe complète, modèle A.
+- 2026-12-10 — Validation P1 : 0 CRITICAL, 1 HIGH, 7 MEDIUM, 6 LOW avant remédiation ; passe complète, modèle A.
   Remédié dans la fiche : écriture de vente et contre-passation portées au pied (AC-11, neuf) ; rapport de TVA
   existant (AC-12) ; avoir (AC-13) ; inventaire des consommateurs relevé au `grep` (Contexte, AC-8) et des sites de
   création (AC-9 : `invoices::create` seul) ; anciens helpers (`invoice_total_ttc` gardé pour les fournisseurs, C-3-7) ;
