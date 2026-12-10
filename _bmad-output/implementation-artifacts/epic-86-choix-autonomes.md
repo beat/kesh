@@ -148,6 +148,16 @@ en attendant celle du mainteneur.
   d'activité (pourcentage du chiffre d'affaires) s'affiche par le même formateur. Si l'Epic 85 n'est pas dans la
   branche au développement, la fiche concernée le recontrôle à son étape 0.
 
+- **C-0-25** (orchestrateur, écart entre 86-4a C-4a-8 et 86-4b P4) — Un avertissement de taux net relu sur l'écriture
+  d'un **solde** porte `line` = la position de la **première ligne de la facture soldée** dont le code est celui du
+  groupe (règle de 85-4a AC-6 appliquée à la facture soldée), au lieu de retirer `line` : l'écran nomme toujours une
+  ligne, sans second libellé. 86-4a l'écrit à son AC-11 ; 86-4b recopie `line`.
+- **C-0-26** (orchestrateur, reprise) — Choix des fiches reportés : C-1b-1 à C-1b-4 (C-1b-2 corrigé :
+  `vat_rates::categories_in_tx`), C-2-17, C-2-18, Q-2-6 (C-2-19 retiré au profit de C-0-24), C-4a-1 à C-4a-8 (dont
+  C-4a-2 : équivalence de méthode au rang article, règle de l'Epic 85 changée, transmise), C-5b-18 à C-5b-20 (à relire
+  contre C-0-24), Q-5a2-1. Les signaux de découpage déclarés pendant la reprise (86-1a P2, 86-1b P1, 86-3 P2-P3,
+  86-4a P2, 86-4b P1-P4, 86-5a1 P1-P3, 86-5a2 P2, 86-5b P3) sont tranchés par C-0-18 : aucune sortie, deux temps stricts.
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Les **codes d'activité** au formulaire et sur la facture : le taux légal affiché vient de la
