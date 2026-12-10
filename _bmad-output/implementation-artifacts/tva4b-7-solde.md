@@ -1,6 +1,6 @@
 # Story tva4b-7 : Solde de l'Epic TVA-4b « Comptabiliser et payer le décompte de TVA »
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic TVA-4b (clés provisoires `tva4b-…`, numéro d'epic à attribuer ; issue #397). Fiche écrite le 2026-12-10 en mode
 non interactif, en même temps que les fiches tva4b-1 à tva4b-6, qui peuvent encore bouger : cette fiche s'appuie sur
@@ -60,8 +60,10 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
    « dette », « reporté ») ; (b) les rapports de passes de validation et de revue de code des six stories (dossier
    `kesh-gate-logs/epic-tva/epic-84b/`, fichiers `tva4b-<n>-validate-p*.md`, `tva4b-<n>-review-p*.md` et leurs
    résumés sous `done/`), sections « À reprendre ailleurs » comprises ; (c) les entrées du fichier
-   `kesh-gate-logs/epic-tva/epic-84b/issues-a-ouvrir.md` (trois au 2026-12-10 : MOD-97 de `kesh-qrbill`, annulation
-   à l'écran d'une version passée, test de l'invariant « deux décomptes sur une écriture ») ; (d) les `TODO`/`FIXME`
+   `kesh-gate-logs/epic-tva/epic-84b/issues-a-ouvrir.md` (quatre au 2026-12-10 : MOD-97 de `kesh-qrbill`, annulation
+   à l'écran d'une version passée, test de l'invariant « deux décomptes sur une écriture », et le taux « 8.1\% » du
+   `carnet-d-adresses.tex:94` hors des chapitres relus, que l'AC-7 trace ; le développement **recompte** les entrées du
+   fichier à T1, ce nombre n'étant qu'un relevé daté) ; (d) les `TODO`/`FIXME`
    neufs de l'epic : `git diff <point de départ de la branche>..HEAD -- crates frontend | grep -nE '^\+.*(TODO|FIXME|XXX)'`
    (le point de départ est `75f6a73c5`, tête de `epic/tva-4-depots` au kickoff, C-0-1 du registre) ; la branche
    reprend `epic/tva-4-depots` (84-6a, 84-6b, 84-7 : C-0-1), donc ce diff porte aussi des lignes de l'Epic 84 :
@@ -113,7 +115,8 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
    - `ecritures-comptables.tex` : l'écriture de décompte reconnue sur sa fiche, propriété, justificatifs (tva4b-6
      AC-16) ; `plan-comptable.tex` (compte de décompte, rôle `VatSettlement` : relecture, aucune story ne l'écrit) ;
    - `docs/manual/fr/chapitres/administration/` : `securite.tex` — `:107` (compteurs des routes tracées : tva4b-1
-     AC-16, recomptés par la garde `le_manuel_dit_le_compte_du_registre` après la fusion de tva4b-1 et tva4b-3) et
+     AC-16, recomptés par la garde `le_manuel_dit_le_compte_du_registre` après la fusion de tva4b-1 et tva4b-3, et de toute autre story de l'epic qui trace une route : tva4b-4 déclare n'en
+     ajouter aucune, une reprise croisée dit le contraire, le compte se refait donc à la source) et
      **`:113`** (« Les décomptes de TVA déposés » : rôles et actions d'audit) : **tva4b-1 et tva4b-3 en sont les propriétaires désignés
      (reprise croisée) ; si, après la fusion, les cinq routes neuves et leurs actions d'audit n'y sont pas, cette story
      les y écrit** (C-7-12), sans doubler une phrase déjà là : `GET …/settlement` tous rôles et
@@ -139,7 +142,7 @@ documentation, ses refus et ses notes de version prêtes pour la release, et que
    (guillemets simples : le motif cherche la barre oblique inverse de `\%` ; il rend trois lignes au 2026-12-10, et un
    relevé qui rend zéro ligne est suspect, non une preuve)
    — au 2026-12-10 : `ecritures-comptables.tex:101` (« 8.1\% »), `rapports-comptables.tex:535` (« 8.1\%, 3.8\%, 2.6\% »), `rapports-comptables.tex:847` (« 7.7\%, 3.7\% et
-   2.5\% ») — et corrigé aux sites relus ; ce qui reste hors de ces chapitres se trace au Change Log (relevé par `grep -rnE '[0-9]\.[0-9]+[~ ]?\\%' docs/manual/fr --include=*.tex` ; au 2026-12-10 : `carnet-d-adresses.tex:94`, « 2.6\%, 3.8\%, 8.1\% », non relu ici) ; (2) **le manuel
+   2.5\% ») — et corrigé aux sites relus ; ce qui reste hors de ces chapitres se trace au Change Log (relevé par `grep -rnE '[0-9]\.[0-9]+[~ ]?\\%' docs/manual/fr --include=*.tex` ; au 2026-12-10 : `carnet-d-adresses.tex:94`, « 2.6\%, 3.8\%, 8.1\% », non relu ici, et déjà tracé à l'entrée 4 du fichier des issues à ouvrir : un texte du manuel, jamais un code) ; (2) **le manuel
    décrit chaque écran de l'epic dans son conteneur réel** : panneau de la page (formulaire de quatre champs ou plus),
    dialogue (simple confirmation, création rapide réduite aux champs indispensables), page entière (fiche à historique),
    tel que les fiches tva4b-5 et tva4b-6 le prévoient (C-0-18) — jamais une « fenêtre » là où l'écran a un panneau.
@@ -556,3 +559,17 @@ dans `docs/` ; aucun découpage ne s'impose. Une entrée qui porterait la story 
   table du § 10 de `docs/api-external.md` ; étiquettes `sec:`. Splitting : aucun signal (un MEDIUM recyclé, sur une
   commande). Statut laissé à `drafted` (MEDIUM remédié : une passe de plus requise). Rapport :
   `kesh-gate-logs/epic-tva/epic-84b/tva4b-7-validate-p4.md`.
+- 2026-12-10 — **Validation P5** (passe ciblée (P5), modèle B, lentille : la remédiation de la P4, commit `dfa430cdb`) :
+  0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW avant remédiation, tous de rédactions antérieures (aucun recyclage au-dessus de
+  LOW). Contrôles exécutés : la commande de relevé des taux entre guillemets simples rend exactement trois lignes sur
+  les quatre chapitres (`ecritures-comptables.tex:101`, `rapports-comptables.tex:535`, `:847`) et quatre sur
+  `docs/manual/fr` (+ `carnet-d-adresses.tex:94`) ; aucune autre graphie du taux au point (`\,`, `~`, espace, sans
+  barre oblique) dans les `.tex` ni les `.ftl` fr-CH ; ancres du manuel (`:521`, `:559`, `:597`, `:643`, `:679`, `:486`)
+  et de `docs/api-external.md` (`:247`, `:330`, `:1121`, `:1348`, `:1676`, `:2639`, `:2678`, `:2861`, `:2972-2973`,
+  `:3030`, `:3077`) relues ; C-1-17 de tva4b-1 (l. 832), C-0-17 et C-0-18 du registre, AC-20 de tva4b-3 (l. 312 et
+  suivantes) retrouvés. LOW remédiés : (L1) AC-1 (c) disait « trois » entrées au fichier des issues à ouvrir, il en porte
+  quatre depuis la trace de la P3 (« 8.1\% » du carnet d'adresses) — relevé daté recompté, avec l'ordre de recompter à T1 ;
+  (L2) la trace « hors chapitres » de l'AC-7 ne disait pas qu'elle est déjà l'entrée 4 de ce fichier — ajouté ; (L3) AC-7
+  nomme tva4b-1 et tva4b-3 pour les compteurs de `securite.tex:107` alors que tva4b-4 déclare n'ajouter aucune route et
+  qu'une reprise croisée dit le contraire — formulation rendue indépendante (compte refait à la source). Aucun MEDIUM :
+  statut passé à `ready-for-dev`. Splitting : aucun signal. Rapport : `kesh-gate-logs/epic-tva/epic-84b/tva4b-7-validate-p5.md`.
