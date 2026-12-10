@@ -181,8 +181,9 @@ et ce sont les règlements (87-2a, 87-2b) qui la feront naître, au prorata, dan
        **chaque ligne de TVA passe du compte différé de la vente au compte de TVA due désigné aux réglages**
        (`role_de_compte_ordinaire` ; `default_vat_payable_account_id`), comme le ferait la validation d'une facture
        datée de l'avoir. ⚠️ **C'est la seule lecture de ce réglage que l'avoir garde** après 85-1 (AC-4 de 85-1 : « n'exige
-       plus de réglage », sans restriction au mode ; l'exception ci-dessous est à porter dans 85-1 AC-4, signalé au rapport de la validation P3). Ordre, dans les étapes de 85-1 (C-1a-15) : le mode de la vente est
-       connu en (3 bis) (lecture de son écriture) ; **réglage absent et TVA non nulle → `ConfigurationRequired
+       plus de réglage », sans restriction au mode ; 85-1 vaut tel quel à sa livraison, et **87-1a rétablit cette lecture
+       pour ce seul cas**, sans rien demander à 85-1 : une vente en rôles différés n'existe qu'à partir de 87-1a). Ordre, dans les étapes de 85-1 (C-1a-15) : le mode de l'avoir se lit
+       sans verrou en (2 bis), avec les taux (C-1a-14) ; le mode de la vente est connu en (3 bis) (lecture de son écriture) ; **réglage absent et TVA non nulle → `ConfigurationRequired
        ("default_vat_payable_account_id")` rendu en (3 bis), avant le verrou partagé de (3 ter)** (le générateur de l'avoir ne porte
        plus ce refus après 85-1, AC-3 de 85-1) ; le compte des réglages remplace, dans le verrou partagé de (3 ter)
        (un seul appel, identifiants croissants), les comptes différés de la vente, qui ne sont plus écrits ; **archivé
@@ -191,7 +192,9 @@ et ce sont les règlements (87-2a, 87-2b) qui la feront naître, au prorata, dan
        l'exercice) ; **type et imputabilité** jugés ensuite par `DesignatedAccountsSnapshot::check_written`
        (`company_invoice_settings.rs:1314`) appelé sur le seul rôle `VatPayable` — l'avoir n'a pas de
        `GeneratedLines` et `credit_notes.rs` n'appelle pas `check_written` aujourd'hui : cet appel est neuf, limité à
-       ce cas (`DesignatedAccountsWrongType`, `DesignatedAccountsNotPostable`) ;
+       ce cas (`DesignatedAccountsWrongType`, `DesignatedAccountsNotPostable`) ; les doc-comments que 85-1
+       (AC-5) a réécrits (« plus aucun angle mort tracé », en-tête de `credit_notes.rs`, `company_invoice_settings.rs:1194-1204`)
+       disent « sauf à mode changé » ; aucune occurrence neuve de `#525` ni d'« angle mort tracé » (sonde de 85-1 AC-5) ;
      - **vente en convenu, avoir en reçu** : rôles et compte différés par `appliquer_mode_recu_aux_lignes` (AC-4, refus
        compris), candidats différés lus en partagé juste après (3 ter) et avant l'exercice (4), seulement dans ce cas ;
        le compte de TVA due de la vente n'est plus écrit ;
@@ -339,7 +342,7 @@ et ce sont les règlements (87-2a, 87-2b) qui la feront naître, au prorata, dan
   que le rôle a été déplacé sur un autre compte et qu'un second compte le porte (pas de refus d'ambiguïté) ; solde du
   compte différé de la pièce à zéro après l'avoir ; compte relu archivé → `CreditNoteAccountsArchived`.
 - T-d8 avoir, mode changé : vente 2026 en reçu, avoir 2027 en convenu → ligne de TVA `tax` sur **le compte de TVA due des
-  réglages** (non celui de la vente), bases `base`, réglage vidé → `ConfigurationRequired` (aucun compte verrouillé en (3 ter)),
+  réglages** (non celui de la vente), bases `base`, réglage vidé → `ConfigurationRequired` (refus rendu avant (3 ter) : rien écrit, aucun numéro d'avoir consommé),
   compte désigné archivé → `CreditNoteAccountsArchived` (le compte nommé), compte désigné non imputable →
   `DesignatedAccountsNotPostable`, retypé → `DesignatedAccountsWrongType` ;
   vente 2026 convenu, avoir 2027 reçu → `tax_deferred` sur le compte différé (et `Missing` sans compte différé).
@@ -607,7 +610,7 @@ Story non redécoupée (consigne du kickoff).
   porte toute la règle (AC-4) ; `appliquer_mode_recu` n'est que l'enveloppe des deux générateurs à `GeneratedLines`.
   Motif : l'avoir n'a pas de `GeneratedLines` (`credit_notes.rs:274`), et trois points d'appel doivent rester un seul
   site à tester (DRY, C-1a-2).
-- **C-1a-14** — Le statut du réglage de l'année se lit **sans verrou** à l'étape « (2 différé) », comme les taux
+- **C-1a-14** — Le statut du réglage de l'année se lit **sans verrou** à l'étape « (2 différé) » (pour l'avoir, en (2 bis), avec les taux), comme les taux
   (doc-comment de `validate_invoice`, « fenêtre de la milliseconde ») : un changement de mode commité entre cette
   lecture et le commit de la validation peut passer ; écrit comme angle mort assumé, la transition (87-3a) étant le
   seul geste qui change le mode d'une année en cours.
@@ -721,3 +724,13 @@ entre-temps sur une pièce en reçu est un état de développement, sans valeur 
   levée de `ConsiderationNotServed` — elle la nomme depuis `db59a10e8` (constat de la P2 levé) ; chemin de
   `balance_sheet.rs:512` précisé (`kesh-report`). LOW non remédiés, cosmétiques : ordre d'énumération des mutations (M9
   après M12), des tests (T-a4/T-a5, T-d13 après T-d14), C-1a-12 après C-1a-16. Statut laissé à `drafted` (MEDIUM présents).
+- 2026-12-10 — **Validation P4** (passe ciblée (P4), modèle B, sur la remédiation de la P3, `4d022bedd`) : 0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 2 LOW avant remédiation (rapport `87-1a-validate-p4`, hors dépôt). Le MEDIUM vient de la remédiation de
+  la P3 (recyclage). MEDIUM remédié : l'exception de l'avoir à mode changé était écrite « à porter dans 85-1 AC-4, signalé au
+  rapport de la validation P3 » — demande inutile à 85-1 (une vente en rôles différés n'existe qu'à partir de 87-1a ; 85-1
+  vaut tel quel à sa livraison, C-1a-10 le dit déjà) et renvoi d'une fiche à un rapport hors dépôt : 87-1a rétablit elle-même
+  la lecture du réglage pour ce seul cas, et nomme les doc-comments de 85-1 (AC-5) qu'elle ré-écrit (« sauf à mode changé »,
+  sonde `#525` / « angle mort tracé » non réintroduite). LOW remédiés : le pas où l'avoir lit le mode de son année n'était pas
+  écrit alors que le refus de (3 bis) en dépend — sans verrou en (2 bis), avec les taux (AC-7, C-1a-14) ; T-d8 « aucun compte
+  verrouillé en (3 ter) » n'était pas observable — « refus rendu avant (3 ter) : rien écrit, aucun numéro d'avoir consommé ».
+  Statut laissé à `drafted` (MEDIUM présent).
