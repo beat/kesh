@@ -61,7 +61,14 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
   TVA). Ce n'est ni « validée après 85-4a » (une facture validée dans une année non servie est non codée, C-0-4), ni
   « porte une ligne de TVA » (une facture entièrement à 0 %, exportations seules, n'a aucune ligne de TVA mais des bases
   codées). Prédicat unique `ecriture_de_vente_codee(…)`, lu sur l'écriture, partagé par l'avoir et le solde ; 85-1 garde
-  son propre critère pour ne lire que la TVA.
+  son propre critère pour ne lire que la TVA. Lecture simple, scopée par `company_id`, **sans refus** : elle ne lit
+  rien d'autre que la présence d'un attribut (la garantie C-1-9 de 85-1, « une écriture retouchée ne fait pas refuser
+  un solde qui ne corrige aucune TVA », reste vraie). ⚠️ Une écriture de vente **recodée** par le geste « attributs de
+  ligne » de l'Epic 82 (`line_attributes.rs:809`) est codée au sens de ce prédicat alors que les lignes du document ne
+  portent aucun code (facture d'avant 85-2 : `invoice_lines.vat_code_id` nul) : l'avoir la reprend telle quelle
+  (miroir, AC-3) ; le solde la traite à AC-5 (repli signalé, jamais un 409).
+- **Document codé** : chaque ligne chiffrée de la facture porte un `vat_code_id`. C'est ce que lit le solde (AC-5), dont
+  la ventilation part des lignes du document.
 - **Repli sans code** : l'avoir ou le solde s'écrit comme aujourd'hui (lignes sans attribut `vat`).
 
 ## Acceptance Criteria
@@ -69,26 +76,47 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
 ### Règle commune : coder ou replier, jamais refuser (avoir et solde)
 
 1. **AC-1** — Fonction unique (nom au développement ; `kesh-db`, à côté de `vat_lines::controler_tva_in_tx`) qui décide
-   du codage d'une diminution, **dans l'ordre**, à la **date de la diminution** (celle de l'avoir ou du solde) :
-   1. écriture de vente non codée → repli ; si la société est assujettie en méthode effective à la date : avertissement
+   du codage d'une diminution, **dans l'ordre**, à la **date de la diminution** (celle de l'avoir ou du solde).
+   **Portée** : l'avoir, toujours ; le solde, **seulement** si sa nature corrige la TVA (`nature.corrects_vat()` :
+   escompte, perte) **et** si la ventilation d'AC-5 rend au moins une part de base non nulle (taxée ou non). Frais
+   bancaires, reste d'arrondi et escompte dont toutes les parts s'arrondissent à zéro ne passent pas par la décision :
+   aucune lecture, aucun avertissement, écriture actuelle (même condition que la lecture de la vente de 85-1, C-1-9).
+   1. écriture de vente non codée (pour le solde : ou document non codé, AC-5) → repli ; si la société est assujettie en méthode effective à la date : avertissement
       `VAT_DOCUMENT_NOT_CODED`, `details.reason = "origin_not_coded"` (la diminution d'une vente non codée ne se compte
       pas au 235 : le recodage de l'Epic 82 traite l'origine et la diminution ensemble — C-5-2) ; sinon aucun
       avertissement ;
    2. date non assujettie → repli, **sans** avertissement (C-0-4) ;
    3. année en TDFN, taux forfaitaire ou contre-prestations reçues → repli + `VAT_DOCUMENT_NOT_CODED`, `reason`
-      `net_tax_rate` \| `flat_rate` \| `received` (mêmes valeurs que 85-4a AC-8) ;
+      `net_tax_rate` \| `flat_rate` \| `received` (mêmes valeurs que 85-4a AC-9, et même priorité : méthode TDFN ou
+      forfaitaire **et** mode reçu → la raison de la **méthode**) ;
    4. sinon, les lignes codées sont construites et **jugées par les contrôles de l'Epic 81** (`controler_tva_in_tx`,
-      sans écrire) : un refus de rang 2 à 8 (code désactivé depuis la vente, code non valide pour la méthode, compte
-      de produit retypé en charge depuis…) → repli + `VAT_DOCUMENT_NOT_CODED`, `reason = "code_unusable"`,
-      `details.refusal` = le code stable du refus ; un refus de rang 9 ou 10 est un défaut de construction →
-      `DbError::Invariant` (500), jamais un repli.
-   **Le gel n'est jamais contourné par le repli** : avant tout repli de l'étape 4, le gel de l'Epic 84
-   (`vat_gel_facts` / la garde de `create_in_tx`) juge la version **codée** ; une période déposée → `409
-   VAT_PERIOD_FILED`, la diminution n'est pas écrite sans code. Les étapes 1 à 3 sont décidées sur le statut de la date
-   (aucune ligne codée n'est jugée, aucune TVA n'est déclarée).
+      sans écrire) : un refus de rang 2 à 8, rang 6 bis compris (code désactivé depuis la vente, code non valide pour
+      la méthode, compte de produit retypé en charge depuis…) → repli + `VAT_DOCUMENT_NOT_CODED`,
+      `reason = "code_unusable"`, `details.refusal` = le code stable du refus ; un refus de rang 1 (code inconnu : la
+      clé étrangère de la vente l'exclut), 9 ou 10 est un défaut de construction → `DbError::Invariant` (500), jamais un
+      repli.
+   **Le gel n'est jamais contourné par le repli** : avant tout repli de l'étape 4, le gel de l'Epic 84 juge la version
+   **codée** (`vat_gel_facts`, `Lecture::Verrouillante`, comme l'étape 1-tva de `create_in_tx`) ; une période déposée →
+   `409 VAT_PERIOD_FILED`, la diminution n'est pas écrite sans code. **Position** : le jugement de l'étape 4 (contrôles
+   et gel) se fait **après** les verrous du flux — avoir : après l'étape (5) de `create_credit_note` (comptes (3 ter),
+   exercice (4), séquence (5)) ; solde : après l'exercice (6) —, juste avant `create_in_tx`, pour garder l'ordre
+   « exercice, comptes, puis `vat_returns` en partagé » (C-0-13) ; les comptes verrouillés sont les mêmes pour la
+   version codée et pour le repli (lignes lues sur la vente, AC-3 et AC-5), si bien qu'un repli décidé après les
+   verrous n'a rien à verrouiller de plus. Les étapes 1 à 3 sont décidées sur le statut de la date (aucune ligne codée
+   n'est jugée, aucune TVA n'est déclarée).
    Les réponses de `POST /api/v1/credit-notes` et de `POST /api/v1/invoices/{id}/write-off` portent les avertissements
-   (champ additif `vatWarnings: [{code, details}]`, même nom et même forme que les écritures : lire
-   `routes/journal_entries.rs:541`) ; l'écran les montre après l'émission (AC-11).
+   dans un champ additif **`warnings`** — le nom des réponses d'écriture (`JournalEntryResponse.warnings`,
+   `routes/journal_entries.rs:281`) et des réponses de facture de 85-4a (AC-6, C-4a-12) ; tableau vide si rien.
+   Forme : celle de 85-4a AC-6 pour un avertissement de document (`{code, details}`, sans `line`). **L'audit** de la
+   création de l'avoir (`credit_notes.rs:929-943`) et du solde (`invoice_settlements_write.rs:899`) porte les mêmes
+   avertissements en `vatWarnings` (conception § 0, principe 5 ; 85-4a AC-6) et, pour une écriture codée, rien de plus
+   (les attributs sont sur l'écriture). L'écran les montre après l'émission (AC-11).
+   **Avertissements base × taux de l'Epic 81** (`VAT_AMOUNT_DEVIATION`, `VAT_RATE_MISSING_AT_DATE`, rendus par
+   `create_in_tx` dans `vat_warnings`, comparés au taux **à la date** : `kesh-core vat_lines.rs:641-654`) : **non
+   repris** dans les réponses ni l'audit de l'avoir et du solde (C-5-8). Ils avertiraient à tort toute diminution d'une
+   vente à l'ancien taux (une vente de 2023 à 7,7 diminuée en 2026 : attendu 8,1), ce que l'Epic 83 a refusé de faire
+   (Q-1-8, interprétation de `epic-83-choix-autonomes.md:674` : « avertir aussi la diminution : bruit sur une écriture
+   juste ») ; les montants de l'avoir sont ceux de la vente, contrôlée à sa date, et ceux du solde leur prorata.
 
 ### L'avoir
 
@@ -102,14 +130,25 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
    par la diminution, déjà portée par 85-5 » — portée ici par la copie du type et par la lecture de l'écriture).
 3. **AC-3** — **Écriture de vente codée, repli non décidé** : l'écriture de l'avoir, **datée de l'avoir**, est le
    **miroir ligne par ligne de l'écriture de vente** — lue sur l'écriture (gelée, comme la créance et l'arrondi,
-   `sale_receivable_account`, `sale_rounding_account`), non recalculée depuis les lignes de la facture : chaque ligne de
-   base au débit avec son compte, son code, son rôle et son groupe ; chaque ligne de TVA au débit sur son compte
-   (`sale_vat_lines`, 85-1), son code, son groupe et sa base déclarée éventuelle ; créance au crédit (créance + arrondi
-   recopié, comme aujourd'hui) ; arrondi inversé. Raison de la lecture : une facture `per_rate` (85-3) a une TVA qui
+   `sale_receivable_account`, `sale_rounding_account`), non recalculée depuis les lignes de la facture. **Source** : un
+   lecteur unique des lignes de l'écriture de vente (`invoice_settlements::sale_entry_lines`, nom au développement, à
+   côté de `sale_vat_lines` et mêmes conventions : portée par `je.company_id`, aucun verrou, ordre de `jel.id`), qui
+   rend pour chaque ligne le compte, le débit, le crédit et ses attributs `vat` (code, rôle, groupe, base déclarée) —
+   `SaleVatLine` de 85-1 ne porte ni le rôle, ni la base déclarée, ni les lignes de base, et n'est pas étendue.
+   Le miroir inverse débit et crédit de chaque ligne et garde son compte et ses attributs : chaque ligne de base au
+   débit avec son compte, son code, son rôle et son groupe ; chaque ligne de TVA au débit sur son compte, son code, son
+   groupe et sa base déclarée éventuelle ; créance au crédit ; arrondi inversé (une écriture qui ne garde le signe
+   d'aucune ligne ne peut pas se déséquilibrer). Raison de la lecture : une facture `per_rate` (85-3) a une TVA qui
    n'est pas la somme des TVA par ligne que recalcule `credit_note_vat_by_rate` ; seul le miroir annule exactement.
-   **Recoupement** : le total des bases au débit par compte égale le total des lignes de la facture par compte
-   (D5 de la Story 16-1a) et le total au débit égale le total au crédit ; sinon `409 SALE_VAT_NOT_FOUND` (code de 85-1,
-   son message vaut pour « la TVA ou les bases de la vente ») et rien n'est écrit. L'ensemble des comptes verrouillés
+   **Recoupement**, avant d'écrire : (i) `sale_vat_lines` (85-1) se retrouve, avec `expected` = la TVA du pied de la
+   facture (règle de la facture, 85-3), et ses lignes sont exactement les lignes de TVA lues (comptes et montants) —
+   donc la TVA de l'écriture d'avoir égale celle de son document ; (ii) la créance et l'arrondi lus sont ceux de
+   `sale_receivable_account` et `sale_rounding_account` ; (iii) le total des bases au débit par compte égale le total
+   des lignes de la facture par compte (D5 de la Story 16-1a) ; (iv) le total au débit égale le total au crédit ; sinon
+   `409 SALE_VAT_NOT_FOUND` (code de 85-1, son message vaut pour « la TVA ou les bases de la vente ») et rien n'est
+   écrit. Une vente recodée par l'Epic 82 (définitions) passe ce recoupement comme une autre : ses comptes et montants
+   n'ont pas changé ; les lignes de l'avoir (document) gardent alors les codes recopiés de la facture (nuls), l'écriture
+   porte ceux de la vente (c'est elle qui compte au formulaire). L'ensemble des comptes verrouillés
    en (3 ter) est celui des lignes lues (comptes de produit, de TVA, créance, arrondi) : `credit_note_emits_vat` ne sert
    plus à le décider pour une écriture codée.
    Le formulaire compte l'avoir dans la période de l'avoir : 235 et 3xx réduit pour une vente imposable, 200 et 220
@@ -126,13 +165,21 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
 ### Le solde
 
 5. **AC-5** — `write_off_vat_shares` devient **une seule fonction** de ventilation par code (pas de seconde fonction à
-   côté) : entrée, une liste `(code_id: Option<i64>, taux, base HT, TVA)` — le `par_code` du pied 85-3 pour une
-   facture codée, la ventilation par taux actuelle (`code_id = None`) pour une facture non codée — au prorata du
-   montant soldé sur le TTC figé ; chaque part porte `vat_code_id` (`Option`), le taux, la base et la TVA, arrondies au
-   centime, les parts à TVA nulle omises, le reliquat laissé au compte de la nature (comportement actuel). Pour une
-   facture codée, chaque part est **rapprochée de la ligne de TVA de la vente de son code** (`sale_vat_lines`, 85-1) :
-   c'est elle qui donne le compte ; un code sans ligne, ou une somme qui ne se retrouve pas → `409
-   SALE_VAT_NOT_FOUND`, rien d'écrit. `VatRateShare` reçoit `vat_code_id: Option<i64>`.
+   côté) : entrée, une liste `(code_id: Option<i64>, taux, base HT, TVA)` lue sur le pied de la facture **avec sa
+   règle** (85-3 ; `per_line` pour les pièces existantes, montants inchangés) — les `par_code` de chaque `par_taux`
+   quand l'écriture de vente **et** le document sont codés (définitions), les `par_taux` (`code_id = None`) sinon —, au
+   prorata du montant soldé sur le total figé de la facture (`Pied.total`, arrondi compris : la créance) ; chaque part
+   porte `vat_code_id` (`Option`), le taux, la base et la TVA, arrondies au centime, les parts à TVA nulle **omises de
+   la sortie**, le reliquat laissé au compte de la nature (comportement actuel). Les entrées à base non nulle et TVA
+   nulle (exportation…) restent visibles à l'appelant dans l'entrée : c'est là qu'AC-7 les lit. Pour une facture
+   codée, chaque part est **rapprochée de la ligne de TVA de la vente de son code** (`sale_vat_lines`, 85-1, forme
+   codée) : c'est elle qui donne le compte — ce qui lève la limite « un seul compte de TVA » de 85-1 (C-1-6, AC-6) ; un
+   code sans ligne, ou une TVA du pied par code qui ne se retrouve pas au centime sur les lignes de TVA de ce code →
+   `409 SALE_VAT_NOT_FOUND`, rien d'écrit. **Écriture codée sur un document non codé** (vente recodée par l'Epic 82,
+   définitions) : la ventilation ne connaît pas les codes ; repli (lignes actuelles, 85-1) + `VAT_DOCUMENT_NOT_CODED`,
+   `reason = "origin_not_coded"` si la société est assujettie en effective à la date — jamais un 409 : le recodage de
+   l'Epic 82 traite la diminution comme il a traité l'origine (C-5-2). `VatRateShare` reçoit
+   `vat_code_id: Option<i64>`.
 6. **AC-6** — **Lignes du solde d'une facture codée** (repli non décidé) : par part, une ligne de **TVA** au débit sur le
    compte de TVA de la vente (85-1), `vat_role = 'tax'`, code de la vente, `vat_group` = numéro du groupe de ce code
    **dans l'écriture du solde** (1, 2… dans l'ordre des codes de la vente ; les groupes d'une écriture sont propres à
@@ -141,13 +188,18 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
    (montant − TVA, comme aujourd'hui), de même que la fraction de centime. Motif (C-5-1) : le compte de la nature peut
    être une charge, où un code de vente au débit est refusé (`vat_lines.rs:595`) ; la base déclarée porte la
    diminution au formulaire (C-1-6, C-1-20 de l'Epic 83 : base déclarée sans ligne de base ; rang 10 satisfait par la
-   base déclarée). Les contrôles de l'Epic 81 passent (test) : la comparaison base × taux de la part reste dans la
-   tolérance d'un centime (`tolerance_base_par_taux(1)`) — la base et la TVA d'une même part sont arrondies chacune
-   au centime. Facture non codée ou repli (AC-1) : lignes actuelles.
+   base déclarée). Les contrôles de l'Epic 81 passent (test) : aucun refus. La comparaison base × taux de la part
+   (`tolerance_base_par_taux(1)`) n'est **pas** garantie dans le centime — la base et la TVA d'une part sont arrondies
+   chacune au centime et la TVA du code l'est déjà au pied, si bien que l'écart peut atteindre un peu plus d'un centime
+   (≤ 0,005 + 0,005 + 0,005 × taux) ; ce n'est qu'un avertissement, non repris (AC-1, C-5-8). Facture non codée ou
+   repli (AC-1) : lignes actuelles.
 7. **AC-7** — **Parts sans TVA** (exportation, prestation à l'étranger, vente exonérée : code sans catégorie de taux, ou
    taux 0) : elles n'écrivent **aucune** ligne de TVA, donc rien ne porte leur base déclarée — la diminution de leur
    part n'atteint pas le formulaire (200, 220…). **Limite assumée** (C-5-4, Q-5-2), non silencieuse : le solde porte
-   l'avertissement `VAT_DOCUMENT_NOT_CODED`, `reason = "untaxed_part"`, `details.codeIds`, et le manuel l'écrit ; une
+   l'avertissement `VAT_DOCUMENT_NOT_CODED`, `reason = "untaxed_part"`, `details.codeIds` (les codes des entrées
+   d'AC-5 à base non nulle et TVA nulle — elles ne sont pas dans la sortie de la ventilation), et le manuel l'écrit ;
+   un solde dont **toutes** les parts sont sans TVA n'écrit aucune ligne de TVA, ne lit pas la vente (C-1-9 de 85-1) et
+   porte ce seul avertissement ; une
    issue de suivi s'ouvre au développement (« on trace toujours »). L'avoir, lui, reprend les bases des exportations :
    il n'a pas cette limite. Aucune ligne à 0,00 n'est écrite.
 8. **AC-8** — JSON figé `write_off_vat` : forme **inchangée, une clé facultative en plus** — le tableau
@@ -167,7 +219,7 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
 10. **AC-10** — Contrat de l'API (`docs/api-external.md`, tout additif) : (a) `GET /api/v1/invoices/{id}/settlements`
     rend, pour un solde, `vatShares: [{ratePercent, baseHt, vatAmount, vatCodeId}]` (relu par le parseur d'AC-8 ;
     `[]` pour un règlement ; une ventilation illisible rend `[]` et se journalise, elle ne casse pas la liste) ; (b)
-    `vatWarnings` sur les réponses de l'avoir et du solde (AC-1) ; (c) les lignes de `GET /api/v1/credit-notes/{id}`
+    `warnings` sur les réponses de l'avoir et du solde (AC-1 ; `vatWarnings` à l'audit) ; (c) les lignes de `GET /api/v1/credit-notes/{id}`
     rendent `vatCodeId` et `priceType` (lecture seule, recopiés) ; (d) la colonne `write_off_vat` de l'export CSV
     porte la clé facultative `vatCodeId` des parts neuves. ⚠️ **Il n'existe pas de champ `writeOffVat`** : la
     formulation de l'epic « `writeOffVat` ventilé par code » se lit comme (a) et (d) (à reprendre au fichier d'epic).
@@ -194,7 +246,11 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
   réduits.
 - Avoir d'une facture codée en `per_rate` dont la TVA diffère d'un centime de la somme par ligne : s'annule exactement.
 - Avoir d'une facture codée de 2023 (taux 7,7) daté de 2026 : taux 7,7 gardé ; formulaire : chiffre et taux anciens
-  (Q-1-8).
+  (Q-1-8) ; la réponse et l'audit ne portent **aucun** `VAT_AMOUNT_DEVIATION` (C-5-8).
+- Avoir d'une facture d'avant 85-2 dont l'écriture a été recodée par l'Epic 82 : miroir codé, lignes de l'avoir sans
+  code ; formulaire de la période de l'avoir : 235 et 3xx réduits.
+- `warnings` : tableau vide sur un avoir et un solde codés sans repli ; l'avertissement de repli dans la réponse **et**
+  dans l'audit (`vatWarnings`) de l'avoir et du solde.
 - Avoir d'une facture non codée, société assujettie en effective : écriture actuelle + `origin_not_coded` ; société non
   assujettie à la date : écriture actuelle, aucun avertissement.
 - Repli : année en TDFN, en taux forfaitaire, en reçu ; code désactivé depuis la vente ; compte de produit retypé en
@@ -208,6 +264,14 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
 - Perte sur débiteur, deux codes : parts par code, somme juste, reliquat au compte de la nature, un groupe par code,
   base déclarée > 0, contrôles de l'Epic 81 passés.
 - Solde d'une facture à un code taxé et une exportation : une seule ligne de TVA, avertissement `untaxed_part`.
+- Solde par escompte d'une facture d'exportation seule (codée) : aucune ligne de TVA, la vente n'est pas lue,
+  avertissement `untaxed_part` seul.
+- Solde par frais bancaires et par reste d'arrondi d'une facture non codée, société assujettie en effective : écriture
+  actuelle, **aucun** avertissement (portée d'AC-1).
+- Solde par escompte d'une facture d'avant 85-2 dont l'écriture a été recodée (Epic 82) : repli + `origin_not_coded`,
+  jamais un 409.
+- Solde par escompte d'une facture codée dont deux codes ont leur TVA sur deux comptes de TVA : chaque part à son
+  compte (limite de 85-1 levée).
 - Solde d'une vente de 2023 datée de 2026 : chiffre et taux anciens au formulaire.
 - `parse_write_off_vat` : ancienne forme, forme neuve avec `vatCodeId`, forme inconnue ; export CSV et rapport TVA
   historique sur un solde neuf.
@@ -219,7 +283,8 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
   (M4) lire « codée » sur la présence d'une ligne de TVA → l'avoir tout à 0 % rougit ; (M5) recalculer la TVA de
   l'avoir par ligne au lieu de lire l'écriture → le cas `per_rate` rougit ; (M6) retirer la base déclarée du solde →
   rang 10 ou formulaire sans 235 ; (M7) replier sans juger le gel → le cas « code inutilisable en période déposée »
-  rougit.
+  rougit ; (M8) reprendre les avertissements base × taux de l'Epic 81 dans la réponse → le cas 2023 daté de 2026
+  rougit ; (M9) décider le codage d'un solde de frais bancaires → `origin_not_coded` apparaît, le test rougit.
 
 ## Tâches
 
@@ -235,10 +300,11 @@ revue, son prompt versionné et son gate ; l'écran et le manuel d'un lot se fon
 
 ## Dépendances
 
-- **85-1** : `sale_vat_lines` (comptes, codes et groupes des lignes de TVA de la vente). ⚠️ **85-5 reprend la branche
-  « écriture codée » de 85-1** (AC-3 et AC-6 de 85-1, qui y recopient code et groupe sur des lignes de TVA sans base) :
-  tant que 85-5 n'est pas livrée, cette branche n'écrirait que des lignes de TVA sans base (rang 10) ; **85-1 ne code
-  donc aucune ligne** et ne fait que lire (à reprendre à la fiche 85-1) ; 85-5 écrit tous les attributs.
+- **85-1** : `sale_vat_lines` (comptes, codes et groupes des lignes de TVA de la vente), `SALE_VAT_NOT_FOUND`, le
+  générateur d'avoir et les lignes de solde **sans attribut** (C-1-7 de 85-1, validée : 85-1 ne code aucune ligne et
+  ne fait que lire), qui restent le **repli** de 85-5 ; 85-5 écrit tous les attributs de la version codée et lève la
+  limite « un seul compte de TVA » du solde d'une vente codée (C-1-6 de 85-1). La condition « lecture seulement s'il
+  y a une part » (C-1-9 de 85-1) est gardée (AC-1, portée ; AC-7).
   **85-2** : colonnes et copies d'identité. **85-3** : `pied` (`par_code`, règle de la facture). **85-4a** : écriture de
   vente codée (forme dont l'avoir est le miroir). **85-4b** : composant d'affichage du libellé d'un code et mécanisme
   d'avertissements de l'écran.
@@ -256,7 +322,7 @@ ne contourne `journal_entries::create_in_tx` (gels des Epics 88 et 84). À clore
 
 - Modules : `kesh-core` (`vat.rs` : parts par code), `kesh-db` (`credit_notes.rs`, `invoice_settlements.rs`,
   `invoice_settlements_write.rs`, `vat_lines.rs` : décision de codage), `kesh-report` (aucun changement attendu :
-  lecteur par taux), `kesh-api` (routes de l'avoir et du solde, `vatShares`, `vatWarnings`, export CSV), frontend
+  lecteur par taux), `kesh-api` (routes de l'avoir et du solde, `vatShares`, `warnings`, export CSV), frontend
   (avoir, solde), i18n, manuel. **Plus de cinq modules** : dérogation ci-dessous.
 - Le recoupement des bases (AC-3) étend la doctrine de 15-6a : « mêmes comptes que l'origine, seule l'inactivité
   bloque ».
@@ -297,6 +363,23 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
 - **C-5-7** — Un **rabais** (plan des factures, point 5 : « plus DIMCP pour les rabais ») est le solde de nature
   `discount` : il hérite du code de la vente (règle du 2026-12-06, 235 pour une vente imposable par le formulaire). Le
   code de diminution reste réservé aux écritures manuelles ; Kesh ne l'écrit pas.
+- **C-5-8** *(validation P2)* — Les avertissements base × taux de l'Epic 81 que `create_in_tx` calcule sur l'écriture
+  d'un avoir ou d'un solde ne sont **pas** repris dans leurs réponses ni leur audit ; seuls les avertissements de
+  document (`VAT_DOCUMENT_NOT_CODED`) le sont. Motif : ils comparent au taux de la date et avertiraient à tort toute
+  diminution d'une vente à l'ancien taux (Q-1-8 de l'Epic 83, qui a écarté ce bruit au formulaire et à la
+  concordance) ; les montants de l'avoir sont ceux de la vente, contrôlée à sa date, ceux du solde leur prorata.
+  Alternatives écartées : les reprendre tels quels (bruit sur une écriture juste) ; les filtrer en recomparant au taux
+  de la vente (une seconde règle base × taux, à côté de la seule écriture de 83-4a). Réversible (aucun effet sur les
+  écritures ni le formulaire).
+- **C-5-9** *(validation P2)* — Champ de réponse **`warnings`** (et non `vatWarnings`) pour l'avoir et le solde : le
+  nom des réponses d'écriture (`routes/journal_entries.rs:281`) et des réponses de facture de 85-4a (C-4a-12) ;
+  `vatWarnings` reste la clé de l'audit. Un client lit ainsi le même champ sur toutes les réponses qui écrivent.
+- **C-5-10** *(validation P2)* — Le solde ne se code que si l'écriture de vente **et** le document sont codés : sa
+  ventilation part des lignes du document (le prorata et le taux), que l'écriture ne porte pas (la ligne d'écriture
+  n'a pas de colonne de taux, C-1-6 de 85-1). Une vente recodée par l'Epic 82 sur une facture d'avant 85-2 se replie
+  donc avec `origin_not_coded` ; l'avoir, miroir de l'écriture, la code. Alternative écartée : ventiler le solde depuis
+  les groupes de l'écriture (le taux devrait se relire depuis la catégorie du code à la date de la vente : une seconde
+  source du taux).
 - **Q-5-1** — Un avoir **partiel** n'existe pas aujourd'hui (l'avoir est total) ; le rabais partiel passe par le solde.
   Tranché : hors périmètre ; le jour où un avoir partiel existera, ses lignes hériteront de la même façon.
 - **Q-5-2** — Faut-il que la diminution d'une part sans TVA (exportation soldée par escompte) atteigne 200 et 220 ?
@@ -309,7 +392,7 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
   taux de la vente ; ils comptent dans le décompte de leur période (235, ou le chiffre de la vente pour une
   exportation). Quand le code ne peut plus être posé (année en TDFN, en taux forfaitaire ou en reçu, code désactivé,
   vente d'avant le codage), l'avoir ou le solde s'écrit comme avant et Kesh le signale.
-- Contrat (additif) : `vatShares` sur la liste des règlements d'une facture, `vatWarnings` sur les réponses de l'avoir
+- Contrat (additif) : `vatShares` sur la liste des règlements d'une facture, `warnings` sur les réponses de l'avoir
   et du solde, `vatCodeId` et `priceType` sur les lignes d'un avoir, clé `vatCodeId` dans la colonne `write_off_vat` de
   l'export CSV des règlements.
 - Limite : le solde d'une exportation ou d'une vente sans TVA ne réduit pas encore 200 et 220 (avertissement).
@@ -330,3 +413,17 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
   `generate_credit_note_journal_lines`, copies d'identité de 85-2, interface 8.3, DIMCP et rabais (C-5-7), avoir non
   lié (C-5-6), tests et mutations, dépendance 85-4b et recoupement 101-4. Statut laissé `drafted` (un HIGH et des
   MEDIUM remédiés : passe suivante requise, § Review Iteration Rule).
+- 2026-12-10 — **Validation P2** (passe complète, modèle B) : 0 CRITICAL, 0 HIGH, 6 MEDIUM, 7 LOW avant remédiation.
+  MEDIUM : champ de réponse `vatWarnings` contraire aux écritures (`warnings`, `routes/journal_entries.rs:281`) et à
+  85-4a (C-4a-12) → `warnings`, `vatWarnings` à l'audit (AC-1, AC-10, notes, C-5-9) ; avertissements base × taux de
+  l'Epic 81 non traités, faux sur une diminution à l'ancien taux → non repris (C-5-8, test, M8) ; audit de l'avoir et
+  du solde absent → avertissements en `vatWarnings` (AC-1) ; décision de codage appliquée à tout solde (frais
+  bancaires, arrondi, parts nulles : avertissement parasite, lecture contraire à C-1-9 de 85-1) → portée d'AC-1, test,
+  M9 ; source du miroir attribuée à `SaleVatLine`, qui ne porte ni rôle, ni base déclarée, ni lignes de base → lecteur
+  unique des lignes de la vente et recoupement en quatre points (AC-3) ; vente recodée par l'Epic 82 sur une facture
+  d'avant 85-2 : le solde aurait rendu un 409 → « document codé » (définitions), repli signalé (AC-5, C-5-10, tests).
+  LOW (remédiés) : rangs 1 et 6 bis ; priorité de la raison (méthode avant reçu, 85-4a AC-9, référence AC-8 corrigée) ;
+  position du jugement du gel après les verrous du flux (ordre C-0-13) ; tolérance base × taux non garantie au centime
+  (AC-6) ; entrée non codée = `par_taux` du pied avec la règle de la facture, total figé = `Pied.total` ; détection des
+  parts sans TVA hors de la sortie (AC-7) ; Dépendances 85-1 à jour (C-1-7 déjà validée, C-1-6 levée, C-1-9 gardée).
+  Statut laissé `drafted` (MEDIUM remédiés : passe suivante requise).
