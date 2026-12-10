@@ -435,8 +435,11 @@ afin que **je sache, avant de valider, ce que la facture déclarera, et que je c
     `products-page.test.ts` (l. 516, « 8.10 % — normal », repli des options du taux de l'article) ; formes « 8,1 % » de
     la release déjà dans `vat-code-select.test.ts`, `VatCodeSelect.test.ts`, `JournalEntryForm.vat.test.ts`,
     `jeu-suisse.test-helper.ts`, `journal-entry-vat-codes.spec.ts`, `fx-entries.spec.ts` (reprises avec la release, non
-    réécrites) ; catalogues : les clés `product-vat-*` ; relevé refait au développement. Restent hors de cette story, au
-    formateur serveur de 85-4a : les messages rendus par le serveur (`error-vat-rate-not-valid-*`, `{ $rates } %`). La clé
+    réécrites) ; catalogues : les clés `product-vat-*` ; relevé refait au développement. Restent hors de l'epic, tels que la
+    release les rend : les messages de `VAT_RATE_NOT_VALID_AT_DATE` (`error-vat-rate-not-valid-*`, `{ $rates } %`, taux
+    écrits par `taux_affiche`, `kesh-db errors.rs:35`, « 8.10 % » dans les quatre langues) — ni 85-4a (qui ne formate
+    que les messages neufs de sa fiche) ni 85-7a (AC-14) ne les réécrivent ; l'écart avec l'écriture de l'écran est à
+    tracer en issue. La clé
     retirée `invoice-detail-vat-rate` (« TVA { $rate }% ») disparaît avec le pied (AC-6). 85-5 et 85-7b emploient
     `formatSwissRate` et ces gabarits, n'écrivent pas un second formateur (C-4b-12).
 19. **AC-19** — **Règle d'interface** (mainteneur : un formulaire de quatre champs ou plus s'ouvre dans un **panneau de la
@@ -616,6 +619,10 @@ au Change Log, **ligne lue citée** :
    (it, en) ; repli l. 67 de même ; `grep -rn formatVatRate frontend/src` : zéro. Relancer le grep de l'AC-18, trier ses 34 fichiers (relevé P8), et
    déclarer la liste retenue.
 
+3. **Messages de `VAT_RATE_NOT_VALID_AT_DATE`** (contrôle ciblé de l'alignement des taux) : ils restent ceux de la
+   release (`taux_affiche`, `{ $rates } %` des quatre catalogues) ; ni cette story ni 85-4a ne les réécrivent (AC-18) ;
+   relever leur forme et dire si l'issue de l'écart est ouverte.
+
 ## Notes de version
 
 - Le code TVA se choisit sur l'article et sur chaque ligne de facture (proposé par l'article ou le compte, jamais
@@ -763,3 +770,4 @@ au Change Log, **ligne lue citée** :
   annexes, 85-5, 85-6, 85-7a, 85-8, branches du mainteneur. Décompte : 1 MEDIUM, 2 LOW, tous remédiés. Dernière passe
   permise : statut **`ready-for-dev` avec réserve** — recontrôle à l'étape 0 du développement (section ci-dessus).
 - 2026-12-10 — **Alignement de l'écriture des taux sur la release (décision du coordinateur)** : AC-18, AC-17, C-4b-12, Q-4b-2, étape 0, tâche T2, Dev Notes : `formatVatRate` (déplacé, espace insécable) remplacé par `formatSwissRate` de la release et le « % » du gabarit (fr et de avec espace, it et en collé) ; `formatVatRate` de `product-helpers.ts` supprimé ; clé neuve `common-vat-rate` pour le taux seul ; gabarits `vat-codes-select-option*` inchangés ; gabarits `{ $rate }%` des clés d'inventaire alignés par locale ; tests et mutations réécrits. Décompte : 9 sites réécrits, 0 finding au-dessus de LOW après revue. Statut inchangé (une passe ciblée de contrôle suivra).
+- 2026-12-10 — **Contrôle ciblé de l'alignement des taux** (passe ciblée, une lentille, sur les commits « écriture des taux alignée sur la release ») : AC-18 — la phrase « restent hors de cette story, au formateur serveur de 85-4a : `error-vat-rate-not-valid-*` » contredisait 85-4a (qui ne formate que les messages neufs de sa fiche) et 85-7a AC-14 (contrat de `VAT_RATE_NOT_VALID_AT_DATE` inchangé) : réécrite — ces messages restent ceux de la release (`taux_affiche`), hors de l'epic, écart à tracer en issue ; point 3 ajouté au recontrôle. Vérifié juste au reste : nombre par `formatSwissRate` (`Big.toFixed`, virgule en `fr` seulement), gabarits `vat-codes-select-option*` de la release (fr et de `{ $rate } %` à espace ordinaire, it et en collé), table de cas d'85-4a reprise. Décompte de la passe : 0 CRITICAL, 0 HIGH, 2 MEDIUM (dont un qui touche cette fiche), 2 LOW, sur les sept fiches ; MEDIUM remédiés dans les fiches, LOW consignés au rapport de la passe. Statut inchangé (MEDIUM remédié sans passe de plus : recontrôle à l'étape 0).
