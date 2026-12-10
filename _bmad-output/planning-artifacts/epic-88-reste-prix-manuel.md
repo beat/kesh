@@ -58,9 +58,8 @@ la pièce, livre la fonction pure du pied (branche `net`) et déclare la branche
 **Colonnes posées par l'Epic 85** (migration `20261214000001_vat_documents.sql`, 85-2 ; recontrôlées à l'étape 0
 de 88-3a) : `products.price_type`, `invoice_lines.price_type`, `credit_note_lines.price_type` (`net`, `gross`) ;
 `invoices.vat_rounding`, `credit_notes.vat_rounding` (`per_line`, `per_rate`) ; `company_invoice_settings.default_product_price_type`.
-`invoices.prices_include_vat` n'est pas créée (le type est sur chaque ligne). **Colonne attendue, non posée par
-l'Epic 85 à son kickoff** : l'affichage HT ou TTC de la société (`company_invoice_settings.price_display`, `net` ou
-`gross`) — demandée à l'Epic 85 ; à défaut, 88-3a la pose (C-0-8).
+`invoices.prices_include_vat` n'est pas créée (le type est sur chaque ligne). **Colonne d'affichage** : `company_invoice_settings.price_display` (`net`, `gross`), posée par l'Epic 85 à sa
+demande (C-0-12) ; aucune migration dans ce reste.
 
 **Calcul** (88-3a) : la branche `gross` de la fonction pure du pied (85-3, `kesh-core`), réemployée par le total, le
 PDF, la QR-facture, `{amount}` des e-mails, l'échéancier des paiements et la validation — un seul calcul du montant

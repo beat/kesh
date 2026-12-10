@@ -34,6 +34,10 @@ jour **par union** (une entrée par choix, `C-<story>-<k>` ; un numéro en doubl
   s'applique qu'**à l'écran** (préremplissage d'une ligne libre) ; à l'API, une ligne sans `priceType` reste `net`, et
   une ligne créée par `productId` reprend le type de l'article (85-4a). Motif : ne pas changer le sens d'un appel
   existant de l'API selon un réglage de l'année.
+- **C-0-12** (orchestrateur, 2026-12-10, fichier de l'Epic 85 relu à `f8012b658`) — **C-0-8 résolu** : l'Epic 85 pose
+  `company_invoice_settings.price_display` dans sa migration ; il déclare aussi `pied_des_lignes_ttc(lignes, regle)`,
+  les sous-groupes HT et TTC d'un taux arrondis chacun puis additionnés, et `repartir_au_plus_fort_reste` générique.
+  **Aucune migration dans ce reste** ; la release du reste est de type `c`.
 - **C-0-10** (mainteneur, 2026-12-10) — Taux affichés en « 8,1 % » en français (virgule décimale), dans tout texte,
   écran, PDF, manuel et exemple (88-3b : pied de facture et PDF ; 88-4 : manuel).
 - **C-0-11** (mainteneur, règle d'interface du 2026-12-10) — Un formulaire de quatre champs ou plus s'ouvre dans un
