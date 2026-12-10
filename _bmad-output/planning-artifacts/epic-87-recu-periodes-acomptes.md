@@ -83,10 +83,10 @@ existantes (le détail des lignes différées y figure).
 
 | Story | Contenu | Issues | Migration | Dépend de |
 |---|---|---|---|---|
-| 87-1a — Reçu : validation en rôles différés, côté serveur | à la validation d'une facture client, d'un avoir et d'une facture fournisseur datés d'une année en reçu : base et TVA en rôles différés, TVA sur le compte différé (C-0-3) ; le formulaire et la concordance ne comptent pas les rôles différés (vérifié) ; refus ; `docs/api-external.md` | — | non (rôles déclarés par l'Epic 81) | Epic 85 (85-2, 85-3, 85-5) |
+| 87-1a — Reçu : validation en rôles différés, côté serveur | à la validation d'une facture client, d'un avoir et d'une facture fournisseur datés d'une année en reçu : base et TVA en rôles différés, TVA sur le compte différé (C-0-3) ; le formulaire et la concordance ne comptent pas les rôles différés (vérifié) ; refus ; `docs/api-external.md` | — | non (rôles déclarés par l'Epic 81) | Epic 85 (85-1, 85-4a, 85-5, 85-7a) |
 | 87-1b — Reçu : les écrans | *Paramètres → TVA* : comptes différés montrés pour une année en reçu, avertissement s'il en manque ou s'il y en a plusieurs ; factures, avoirs, factures fournisseur : mention « TVA due au paiement » pour une pièce d'une année en reçu ; manuel ; captures ; E2E | — | non | 87-1a |
-| 87-2a — Reçu : transfert au règlement des factures client | prorata par code à chaque règlement (encaissement, rapprochement, règlement groupé), solde (escompte, frais, perte : ventilation par code de l'Epic 85, 85-4), avoir imputé ; annulation d'un règlement ou d'un rapprochement (transfert inversé) ; arrondi au dernier règlement ; inventaire fermé des sites | — | non | 87-1a, 85-4 |
-| 87-2b — Reçu : transfert au paiement des factures fournisseur | même mécanique pour les paiements fournisseur (rapprochement, lot de paiement, paiement marqué) et leurs annulations ; inventaire fermé des sites | — | non | 87-2a, 85-5 |
+| 87-2a — Reçu : transfert au règlement des factures client | prorata par code à chaque règlement (encaissement, rapprochement, règlement groupé), solde (escompte, frais, perte : ventilation par code de l'Epic 85, 85-5), avoir imputé ; annulation d'un règlement ou d'un rapprochement (transfert inversé) ; arrondi au dernier règlement ; inventaire fermé des sites | — | non | 87-1a, 85-5 |
+| 87-2b — Reçu : transfert au paiement des factures fournisseur | même mécanique pour les paiements fournisseur (rapprochement, lot de paiement, paiement marqué) et leurs annulations ; inventaire fermé des sites | — | non | 87-2a, 85-7a |
 | 87-3a — Transition convenu ↔ reçu et concordance des comptes différés, côté serveur | corrections de l'art. 106 OTVA proposées sur les créances et dettes ouvertes au 31 décembre (route, calcul pur, écriture confirmée, une seule fois) ; concordance : solde des comptes différés rapproché des créances et dettes ouvertes (conception § 3.2) | — | non | 87-2b |
 | 87-3b — Transition et concordance des comptes différés, l'écran | proposition montrée au changement de mode de l'année (réglages) et depuis l'écran du décompte, confirmation ; écart des comptes différés à l'écran de concordance ; manuel ; captures ; E2E | — | non | 87-3a |
 | 87-4 — Échéancier | route et écran : remise et paiement de chaque période (60 jours, art. 71 et 86), décompte annuel (fin février), corrections de l'exercice (période du 180e jour, finalisation au 240e, art. 72), acomptes (art. 86a) ; intérêt moratoire signalé avec sa date de départ ; seuil de libération averti (art. 10) ; manuel ; captures | — | non | TVA-4 (84-3a) |
@@ -118,9 +118,13 @@ TVA.
 - **Epic 85** (documents codés, fiches en préparation) — ce que cet epic en attend : la validation d'une facture
   client, d'un avoir et d'une facture fournisseur écrit des **lignes codées** (`vat_code_id`, `vat_role`, `vat_group`,
   une ligne de TVA par code liée à sa base) par **une** fonction de génération partagée, où 87-1a branche le choix des
-  rôles et du compte selon le mode de l'année ; la ventilation des soldes **par code** (`write_off_vat`, 85-4) ; les
+  rôles et du compte selon le mode de l'année ; la ventilation des soldes **par code** (`write_off_vat`, 85-5) ; les
   colonnes `prices_include_vat` et `vat_code_id` des documents ; le compte de TVA relu par l'avoir sur l'écriture de
-  vente (85-1, #525) — en reçu, l'avoir d'une facture non réglée relit le compte **différé**. Si l'Epic 85 nomme ou
+  vente (85-1, #525) — en reçu, l'avoir d'une facture non réglée relit le compte **différé**. **Réalignement du 2026-12-10** (fichier `epic-85-documents-codes.md` lu après ce kickoff) : numéros de l'Epic 85 —
+  85-1 avoir et solde sur le compte de la vente, 85-2 migration (`20261214000001_vat_documents.sql`), 85-3 pied,
+  85-4a factures client codées, 85-5 diminutions (avoirs, soldes par code), 85-7a factures fournisseur codées ; une
+  année en reçu y garde l'écriture actuelle, sans code, avec `VAT_DOCUMENT_NOT_CODED` (son C-0-4) : 87-1a lève cette
+  exception pour le reçu. Si l'Epic 85 nomme ou
   découpe autrement, la fiche se réaligne à l'étape 0 et l'écrit au Change Log.
 - **Epic TVA-4b** : proposition `vat_liability` du rapprochement (cible générique, tva4b-4), compte de décompte
   (`VatSettlement`), écran du décompte (tva4b-5) où s'affiche le reste à payer.
