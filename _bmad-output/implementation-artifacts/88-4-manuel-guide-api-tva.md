@@ -144,7 +144,7 @@ gels de l'Epic 88, 83-6 comprise) et **cette branche** (`epic/tva-8-reste` = `ep
    « Limites », `:529` « Les périodes indisponibles », `api-external.md:894` « à venir avec les documents codés »,
    `:2804` « tant que Kesh ne sert pas encore »)* : `grep -rniE "pas encore|hors (du )?périmètre|ne gère (pas|ni)|seule
    supportée|ne sert pas|n'est pas servi|ne sont pas servis|version ultérieure|à venir|pas pris en charge|non pris en
-   charge|ne fait pas|_NOT_SUPPORTED|_NOT_SERVED|Limites"` (134 lignes au 2026-12-10). Est classée **toute ligne rendue
+   charge|ne fait pas|_NOT_SUPPORTED|_NOT_SERVED|Limites"` (171 lignes au 2026-12-10 : 86 au manuel utilisateur, 39 au manuel d'administration, 46 au guide de l'API). Est classée **toute ligne rendue
    qui nomme la TVA** (`-iE 'tva|vat|décompte|taux|assujetti|contre-prestation'` sur la ligne) **ou qui tombe dans une
    section de la table d'AC-2** : **vraie au code** (ligne qui montre l'absence), **corrigée**, ou **hors TVA** ; le
    compte va au Dev Agent Record. Les messages affichés pour un code de la TVA (catalogues i18n) se relisent par le même
@@ -194,7 +194,7 @@ gels de l'Epic 88, 83-6 comprise) et **cette branche** (`epic/tva-8-reste` = `ep
    **À poser par d'autres stories, à relever à la reprise** : l'échéancier de la TVA (`sec:echeancier-tva`, fiche 87-4
    AC-19 ; **à ne pas confondre** avec `sec:echeancier`, l'échéancier des paiements d'une facture,
    `facturation.tex:727`), les acomptes, le reçu, la TDFN et les taux forfaitaires, le chapitre des prix HT ou TTC
-   (88-3b), la comptabilisation du décompte et son paiement (TVA-4b), les documents codés (Epic 85) ; une étiquette qui
+   (88-3b, dont l'étiquette de sa sous-section « Prix HT ou TTC d'une ligne » est nommée par 88-3b, reprise croisée), la comptabilisation du décompte et son paiement (TVA-4b), les documents codés (Epic 85) ; une étiquette qui
    n'existe pas à la reprise est écrite au Dev Agent Record et la ligne du plan reste ouverte. **Contrôle sans
    compilation** : `\ref`/`\S\ref` de chaque fichier touché ⊆ `\label` de `docs/manual/fr/` (deux `grep -oE` triés, `comm
    -23` vide) ; le PDF se contrôle à la release (AC-8).
@@ -232,8 +232,9 @@ gels de l'Epic 88, 83-6 comprise) et **cette branche** (`epic/tva-8-reste` = `ep
      **C** rendu par une commande, non par une liste de fichiers : tout littéral `"[A-Z][A-Z0-9]*(_[A-Z0-9]+)+"` du code
      hors tests de `crates/*/src` (fichiers `*_tests.rs`, `tests.rs` et répertoires `tests/` exclus, chaque fichier lu
      jusqu'à son premier `#[cfg(test)]`), **pris (a)** dans tout fichier dont le chemin répond à
-     `-iE 'vat|tva|freez|contrepartie'`, **et (b)** partout ailleurs s'il contient `VAT`, `ACCOUNT_FROZEN` ou
-     `PRICE_TYPE` (ce qui prend les deux `errors.rs`) ;
+     `-iE 'vat|tva|freez|contrepartie'`, **et (b)** ailleurs, les seuls littéraux des **lignes** qui contiennent `VAT`,
+     `ACCOUNT_FROZEN` ou `PRICE_TYPE` (une règle par fichier prend les deux `errors.rs` en entier : 473 littéraux et
+     158 écarts, au lieu de 146 et 36 — mesuré à la validation P3) ;
    - **côté guide**, l'ensemble **G** : tout code entre accents graves de `docs/api-external.md` **entier**
      (`` grep -oE '`[A-Z][A-Z0-9]*(_[A-Z0-9]+)+`' ``), non le seul § 10 : avertissements et notices vivent aussi dans
      des tableaux du § 7 (au 2026-12-10 : `:654-662`, `:925-929`, `:1234-1240`, `:1336-1338`, `:1639-1654`,
@@ -451,3 +452,19 @@ compte des non résolus s'écrit au Dev Agent Record ; il doit être nul ou enti
   AC-8, guide de rédaction (§ 5, § 11, § 13, § 14). Reprises croisées : aucune entrée ne vise 88-4 (la ligne
   « Toutes » porte sur la migration, sans objet pour une story de documentation). Statut : `drafted` (trois MEDIUM
   remédiés : passe suivante requise).
+- 2026-12-10 — **Validation P3** (passe ciblée (P3), modèle C), lentille : la remédiation de la P2 (`4e59e2a60`).
+  Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW**, tous recyclés de la P2 sauf le LOW 2. MEDIUM :
+  (1) AC-6, règle (b) de la P2 écrite « partout ailleurs s'il contient `VAT`, `ACCOUNT_FROZEN` ou `PRICE_TYPE` » : appliquée
+  par fichier, elle prend les deux `errors.rs` en entier (473 littéraux, 158 écarts non classés, `crates/kesh-api/src/errors.rs`
+  333 littéraux) au lieu des 146 et 36 du constat ; relancée par ligne (`grep -E 'VAT|ACCOUNT_FROZEN|PRICE_TYPE'` sur chaque
+  fichier hors tests, puis le littéral sur la ligne), la commande rend **|C| = 146, |G| = 372, |C \ G| = 36, |G \ C|
+  restreint = 0**, constat confirmé ; AC-6 écrit la règle par ligne. LOW : (2) AC-2, « 134 lignes » ne se reproduit pas :
+  même motif, `docs/manual/fr/chapitres/utilisateur` 86, `administration` 39, `docs/api-external.md` 46, soit **171** ;
+  corrigé (la mention de P2 en historique n'est pas réécrite). (3) Reprises croisées : la ligne « 88-3b : nommer
+  l'étiquette de sa sous-section « Prix HT ou TTC d'une ligne » (88-4 P1) » vise 88-3b mais porte sur le plan de lecture
+  de 88-4 ; la P2 avait écrit « aucune entrée ne vise 88-4 » ; corrigé à AC-4 (étiquette nommée par 88-3b, reprise à la
+  relecture de 88-3b). Valeurs grepées dans la fiche (`134`, `171`, `146`, `36`, `158`, `ce qui prend`, `partout ailleurs`) :
+  seuls l'historique P2 (`134 lignes`, ligne 443) garde l'ancienne valeur, à dessein. Vérifié juste, sans finding : taux
+  « 8,1 % » (dix sites relus, `grep` rejoué), étiquettes d'AC-4 (quinze, relues au `\label`), `sec:echeancier` à
+  `facturation.tex:727`, `annexes.tex:71`. Les lignes `lib.rs:378-391` et `api-external.md:2158-2160` ne sont pas relues
+  dans cette passe (reportées à la passe suivante, lentille sur les écarts 1 à 7). Statut : `drafted` (un MEDIUM remédié : passe suivante requise).
