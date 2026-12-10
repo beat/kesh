@@ -78,7 +78,8 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
 1. **AC-1** — Fonction unique (nom au développement ; `kesh-db`, à côté de `vat_lines::controler_tva_in_tx`) qui décide
    du codage d'une diminution, **dans l'ordre**, à la **date de la diminution** (celle de l'avoir ou du solde).
    **Portée** : l'avoir, toujours ; le solde, **seulement** si sa nature corrige la TVA (`nature.corrects_vat()` :
-   escompte, perte) **et** si la ventilation d'AC-5 rend au moins une part de base non nulle (taxée ou non). Frais
+   escompte, perte) **et** si **l'entrée** de la ventilation d'AC-5 compte au moins une part de base non nulle (taxée, ou
+   sans TVA : ces dernières ne sont pas dans la **sortie**, AC-7). Frais
    bancaires, reste d'arrondi et escompte dont toutes les parts s'arrondissent à zéro ne passent pas par la décision :
    aucune lecture, aucun avertissement, écriture actuelle (même condition que la lecture de la vente de 85-1, C-1-9).
    1. écriture de vente non codée (pour le solde : ou document non codé, AC-5) → repli ; si la société est assujettie en méthode effective à la date : avertissement
@@ -198,8 +199,11 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
    part n'atteint pas le formulaire (200, 220…). **Limite assumée** (C-5-4, Q-5-2), non silencieuse : le solde porte
    l'avertissement `VAT_DOCUMENT_NOT_CODED`, `reason = "untaxed_part"`, `details.codeIds` (les codes des entrées
    d'AC-5 à base non nulle et TVA nulle — elles ne sont pas dans la sortie de la ventilation), et le manuel l'écrit ;
-   un solde dont **toutes** les parts sont sans TVA n'écrit aucune ligne de TVA, ne lit pas la vente (C-1-9 de 85-1) et
-   porte ce seul avertissement ; une
+   un solde dont **toutes** les parts sont sans TVA passe par la décision d'AC-1 (il lit seulement la présence des
+   attributs de l'écriture de vente, étape 1), n'écrit aucune ligne de TVA, ne lit **pas les lignes de TVA** de la
+   vente (C-1-9 de 85-1) et, si la décision ne le replie pas, porte ce seul avertissement ; **`untaxed_part` ne
+   s'ajoute jamais à un repli** (étapes 1 à 4 : l'avertissement du repli seul, ou aucun si la date n'est pas
+   assujettie) ; une
    issue de suivi s'ouvre au développement (« on trace toujours »). L'avoir, lui, reprend les bases des exportations :
    il n'a pas cette limite. Aucune ligne à 0,00 n'est écrite.
 8. **AC-8** — JSON figé `write_off_vat` : forme **inchangée, une clé facultative en plus** — le tableau
@@ -264,8 +268,9 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
 - Perte sur débiteur, deux codes : parts par code, somme juste, reliquat au compte de la nature, un groupe par code,
   base déclarée > 0, contrôles de l'Epic 81 passés.
 - Solde d'une facture à un code taxé et une exportation : une seule ligne de TVA, avertissement `untaxed_part`.
-- Solde par escompte d'une facture d'exportation seule (codée) : aucune ligne de TVA, la vente n'est pas lue,
-  avertissement `untaxed_part` seul.
+- Solde par escompte d'une facture d'exportation seule (codée) : aucune ligne de TVA, les lignes de TVA de la vente ne
+  sont pas lues, avertissement `untaxed_part` seul ; même solde sur une écriture de vente non codée : repli,
+  `origin_not_coded` seul, **sans** `untaxed_part` ; société non assujettie à la date : aucun avertissement.
 - Solde par frais bancaires et par reste d'arrondi d'une facture non codée, société assujettie en effective : écriture
   actuelle, **aucun** avertissement (portée d'AC-1).
 - Solde par escompte d'une facture d'avant 85-2 dont l'écriture a été recodée (Epic 82) : repli + `origin_not_coded`,
@@ -427,3 +432,15 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
   (AC-6) ; entrée non codée = `par_taux` du pied avec la règle de la facture, total figé = `Pied.total` ; détection des
   parts sans TVA hors de la sortie (AC-7) ; Dépendances 85-1 à jour (C-1-7 déjà validée, C-1-6 levée, C-1-9 gardée).
   Statut laissé `drafted` (MEDIUM remédiés : passe suivante requise).
+- 2026-12-10 — **Validation P3 (ciblée sur la P2)** : passe ciblée, modèle C. 0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW avant
+  remédiation. MEDIUM : la portée d'AC-1 (« la ventilation rend au moins une part, taxée ou non ») contredisait AC-5
+  (parts à TVA nulle omises de la sortie) et AC-7 (« ne lit pas la vente », `untaxed_part` « seul » même sur un repli
+  ou une date non assujettie, contre les étapes 1 et 2 d'AC-1) → portée sur l'entrée de la ventilation, lecture de la
+  présence des attributs distinguée de celle des lignes de TVA, `untaxed_part` jamais ajouté à un repli, test
+  (AC-1, AC-7, tests). LOW non remédiés : titre « jamais refuser » alors que le recoupement d'AC-3 refuse en 409
+  (comportement hérité de 85-1, le titre vise la décision de codage) ; ligne d'AC-1 étape 1 plus longue que les autres.
+  Remédiations de la P2 contrôlées au code, toutes justes : `warnings` (`routes/journal_entries.rs:281`), absence de
+  `reverses_entry_id` de l'avoir et du solde (donc `controler_lignes` les juge, M2 fondé), `corrects_vat`
+  (`invoice_settlements_write.rs:720`), numéros d'étapes `(3 ter)`/`(4)`/`(5)` de l'avoir et `(5)`/`(6)` du solde, rang
+  6 bis, priorité 85-4a AC-9, C-1-6/C-1-7/C-1-9 de 85-1, C-0-13 de l'Epic 84. Statut laissé `drafted` (un MEDIUM remédié :
+  passe suivante requise, § Review Iteration Rule).
