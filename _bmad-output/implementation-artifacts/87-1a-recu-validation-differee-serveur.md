@@ -1,6 +1,6 @@
 # Story 87-1a : Reçu — validation en rôles différés, côté serveur
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 87 « Contre-prestations reçues, périodes et acomptes » (TVA-7 de la conception, story 7.1, moitié serveur).
 Fiche écrite le 2026-12-10 en mode non interactif, à la tête de `epic/tva-7-recu` (`061a2389e`) ; les choix sont
@@ -764,3 +764,10 @@ entre-temps sur une pièce en reçu est un état de développement, sans valeur 
   taux écrits « 8,1 % » et « 8,20 » en français (T-c6), décision du mainteneur du 2026-12-10 (C-0-15). Décision d'interface
   (C-0-16) : sans objet, la fiche ne décrit aucun écran ni formulaire (C-1a-12). Statut laissé à `drafted` (deux MEDIUM
   avant remédiation : une passe de plus requise).
+- 2026-12-10 — **Validation P7** (passe ciblée (P7), modèle B, sur la remédiation de la P6, `a5ab6cdf0`) : 0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 1 LOW avant remédiation (rapport `87-1a-validate-p7`, hors dépôt). Relus au code et aux fiches liées :
+  `vat_transfert` (AC-1, T0, Dépendances, C-1a-1 alignés sur C-2a-10 de 87-2a et sur le fichier d'epic), en-tête de
+  `credit_notes.rs:12-14` (clause « TVA due non configurés » vraie aujourd'hui, fausse hors mode changé après 85-1), taux
+  « 8,1 % » (aucune copie restante). LOW remédié : AC-7 disait que 85-1 AC-5 réécrit les doc-comments de l'avoir, or
+  85-1 AC-5 ne vise que `:14` ; la réécriture de `:12-13` est précisée (à la charge de 87-1a si 85-1 ne l'a pas faite).
+  Statut passé à `ready-for-dev` (aucun finding au-dessus de LOW).
