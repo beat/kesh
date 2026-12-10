@@ -124,13 +124,15 @@ le statut du paiement, sans pouvoir rien changer.
 - **C-5-2 — Où ils se montent.** (a) `VatFilingPanel.svelte`, branche de la version courante, juste après le repère
   `<!-- 84-6b : pièces -->` (`:646`) — ou après le panneau des pièces si 84-6b l'y a inséré —, `returnId = current.id` ;
   (b) `VatAnnualReconciliation.svelte`, concordance déposée, après le repère `<!-- 84-6b : pièces (concordance) -->`
-  (`:601`), `returnId = filedId` ; (c) la vue d'une version passée de `VatFilingSection.svelte` (`:309`), avec
-  `readOnly` : lien vers l'écriture de décompte et paiement en lecture, aucun bouton. Jamais sur un brouillon.
+  (`:601`), `returnId = filedId` ; (c) la vue d'une version passée de `VatFilingSection.svelte` (`:309`) : panneau de
+  comptabilisation en `readOnly` (lien, aucun bouton), panneau de paiement **modifiable** (C-5-13). Jamais sur un brouillon.
   Repère laissé pour tva4b-6 : aucun (tva4b-6 travaille au rapprochement, à la fiche d'écriture et à la concordance).
 - **C-5-3 — Le serveur décide ce qui est offert.** Le panneau de comptabilisation n'affiche *Comptabiliser* que si
-  `GET …/settlement` rend une proposition (`state = "proposed"`, D-1 (a)), *Annuler la comptabilisation* que si elle
-  rend une écriture passée (`state = "settled"`) ; aucune règle de statut ni de méthode n'est recopiée côté client
-  (pas de `method === 'effective'` à l'écran). Le serveur reste juge de tout geste : un refus s'affiche par son
+  `GET …/settlement` rend une proposition (`state = "proposed"`, `proposal` non nul, D-1 (a)), *Annuler la
+  comptabilisation* que si elle rend une écriture passée (`state = "settled"`) dont `settled.cancellable` est vrai ;
+  aucune règle de statut ni de méthode n'est recopiée côté client (pas de `method === 'effective'` à l'écran). Ce que
+  le serveur refuserait avec la même proposition (`proposal.blockers[]`) se lit tel quel et désactive *Confirmer* :
+  l'écran ne recalcule aucun de ces cas. Le serveur reste juge de tout geste : un refus s'affiche par son
   message traduit (`errorMessageOf`).
 - **C-5-4 — L'échéance, le statut du paiement et la date de départ de l'intérêt viennent du serveur** (D-2 (c)),
   calculés par une fonction de `kesh-core` qui réemploie `echeance_de_remise` (`vat_annual.rs:865`) et l'horloge de
@@ -144,34 +146,44 @@ le statut du paiement, sans pouvoir rien changer.
 - **C-5-6 — Le montant se saisit positif, avec son sens.** Deux boutons radio *À payer à l'AFC* / *À recevoir de
   l'AFC* et un montant positif lu par `amountEntryPayload` ; la charge envoyée est signée (`amountDue` négatif pour un
   remboursement, colonne `amount_due` : « dû positif, remboursement négatif », migration de l'Epic 84). Le sens par
-  défaut suit le signe du montant calculé (`computedAmountDue`), puis celui du montant confirmé s'il existe. Motif :
+  défaut suit le signe du montant confirmé s'il existe, sinon celui de `computedAmountDue` pour un décompte `initial`
+  ou une concordance ; pour un rectificatif (`kind = correction`), dont le serveur compare le montant à l'**écart** avec
+  la version remplacée (tva4b-3 AC-9, `basis = "delta"`) et non au total, **aucun sens n'est prérempli** (sauf celui
+  du montant confirmé ou de la proposition du PDF) et *Enregistrer* reste inactif tant qu'il n'est pas choisi. Motif :
   un signe moins tapé à la main est l'erreur la plus probable. Réversible.
-- **C-5-7 — L'écart au montant calculé se signale à la saisie.** Si le montant saisi (signé) diffère de
-  `computedAmountDue`, un avis non bloquant le dit avec les deux montants (« diffère du montant calculé par Kesh
-  (chiffres 500 et 510) : … ») ; comparaison de deux décimales par `Big`, aucun calcul de TVA. Les avertissements que
-  rend `PUT …/payment` (D-2 (a)) s'affichent en plus, tels quels. Jamais un refus.
+- **C-5-7 — L'écart au montant calculé vient du serveur, jamais de l'écran.** Le serveur compare le montant au
+  « montant de comparaison » (`computed_amount_due` du total pour un `initial` ou une concordance, **écart** avec la
+  version remplacée pour un rectificatif, tva4b-3 AC-9) et rend `notices[]` (`VAT_AMOUNT_DUE_DIFFERS`,
+  `VAT_AMOUNT_DUE_EQUALS_PERIOD_TOTAL`, `VAT_RF_REFERENCE_MISSING`) à la réponse de `PUT …/payment` et de
+  `GET …/payment/proposal`. L'écran les affiche tels quels (composant `VatReturnNotices` réemployé, DRY) ; il ne
+  compare aucun montant (un écart calculé à la frappe contre `computedAmountDue` serait faux pour un rectificatif et
+  doublerait l'avis du serveur). Motif : une seule règle. Jamais un refus. Alternative : avis à la frappe (écartée,
+  deux règles).
 - **C-5-8 — *Proposer depuis le PDF du portail* préremplit, n'enregistre rien.** Le bouton appelle `GET …/payment/proposal`
   et remplit les champs encore modifiables avec ce qui a été trouvé, marqués « proposé, à vérifier » ; seul
-  *Enregistrer* écrit (principe « Kesh propose, l'utilisateur confirme »). Aucun champ trouvé : une phrase le dit et
-  les champs restent tels quels.
-- **C-5-9 — La date hors période se signale au client, sur les bornes servies.** Le dialogue compare la date choisie
-  aux bornes rendues par la proposition (`periodFrom`, `periodTill`, D-1 (a) ; l'année pour une concordance) : hors
-  bornes, avis non bloquant (« L'écriture sera datée hors de la période déclarée… »). Les verrous (période, exercice
-  clos) restent au serveur. Alternative : relire la proposition à chaque date (aller-retour pour une comparaison).
-- **C-5-10 — Annuler : confirmation, motif selon tva4b-1.** Par défaut, la contre-passation se confirme sans motif
-  (C-0-5 : geste existant, `reverseJournalEntry` n'en demande pas, `journal-entries.api.ts:54`). Si tva4b-1 retient un
-  motif dans le corps de `DELETE …/settlement`, le dialogue l'exige (1 à 500 caractères, rogné, patron
-  `VatReturnReopenDialog.svelte`). T0 tranche selon la fiche tva4b-1 telle qu'elle est ; la décision s'écrit au Change
-  Log.
+  *Enregistrer* écrit (principe « Kesh propose, l'utilisateur confirme »). Aucun champ trouvé, ou plusieurs candidats (`ambiguous`) : une phrase le dit, les
+  candidats se listent en lecture, et les champs restent tels quels.
+- **C-5-9 — La date se juge au serveur, par l'aperçu.** Un changement de date ou de compte d'arrondi relit la
+  proposition par `GET …/settlement?date=…&roundingAccountId=…` (D-1 (a) : l'aperçu d'un choix) ; l'écran affiche les
+  `warnings[]` et `blockers[]` rendus (`VAT_SETTLEMENT_DATE_OUTSIDE_PERIOD`, `VAT_SETTLEMENT_DATE_MOVED`…) et se sert du
+  `fingerprint` rendu pour cette date et ces lignes. Aucune comparaison de dates côté client (une seule règle) ; la
+  relecture est une lecture sans trace, annulable par jeton (dernière réponse seule retenue). Les verrous restent au
+  serveur.
+- **C-5-10 — Annuler : confirmation, sans motif.** tva4b-1 retient une annulation **sans motif** (C-1-11, AC-13 :
+  corps `{ version }`) : le dialogue se confirme sans champ de saisie ; `reason` n'est jamais envoyé.
 - **C-5-11 — Libellés de statut par `switch` littéral**, sans clé composée (patron C-3b-8) : aucun site de gabarit
   neuf (`MOTIFS_DYNAMIQUES`, `CARDINALITES`, `SITES_GABARIT_ATTENDUS` inchangés) ; valeur inconnue affichée brute
   avec un `console.warn`.
 - **C-5-12 — Spec E2E neuve `vat-return-settlement.spec.ts`**, distincte de `vat-returns.spec.ts` : elle comptabilise
   et paie, donc écrit au grand livre ; mise en place par les aides de `vat-form-fixtures.ts`, enrichies d'une aide
   `settleVatReturnViaApi(ctx, id, version)` réemployée par tva4b-6.
-- **C-5-13 — Version passée en lecture seule.** Une version `superseded` montre son écriture de décompte (lien) et
-  son paiement (référence, montant, statut), sans aucun geste : annuler ou payer une version remplacée relève du
-  serveur, qui ne l'offre pas à l'écran dans cette story.
+- **C-5-13 — Version passée.** Une version `superseded` montre son écriture de décompte (lien ; la comptabilisation y
+  est en lecture seule : ni *Comptabiliser* ni *Annuler*) ; son **paiement reste modifiable** : le serveur admet la
+  référence et le montant sur `filed`, `reopened` et `superseded` (tva4b-3 AC-6, un décompte remplacé peut rester à
+  payer), et un paiement qu'on ne pourrait plus enregistrer ne serait jamais proposé au rapprochement. Le panneau de
+  paiement reçoit donc `readOnly = false` dans la vue d'une version passée ; celui de comptabilisation, `readOnly`.
+  Limite assumée : annuler la comptabilisation d'une version passée ne se fait pas à l'écran (issue à ouvrir par
+  l'orchestrateur).
 
 **Questions produit (tranchées comme le dirait la conception ; le développement suit la proposition) :**
 
@@ -197,108 +209,138 @@ le statut du paiement, sans pouvoir rien changer.
 ### Le panneau de comptabilisation
 
 1. **AC-1 — Place et lecture.** `VatReturnSettlementPanel.svelte` (`data-testid="vat-return-settlement"`), monté aux
-   trois places de C-5-2 (une ligne chacune), lit au montage `GET /api/v1/vat-returns/{returnId}/settlement` (fonction
-   `getVatSettlement(id)` de `vat-returns.api.ts`) ; une réponse arrivée pour un `returnId` précédent est ignorée
-   (jeton de lecture, patron `RevaluationPanel.svelte:79`, `:101-104`). États : chargement (`role="status"`), erreur
-   (`role="alert"`, `errorMessageOf`, bouton *Relire*), et les états de l'AC-2 à l'AC-5. Vitest : les états, la
-   réponse périmée ignorée, le montage dans les trois hôtes (fixture déposée → panneau présent ; brouillon → absent).
+   trois places de C-5-2 (une ligne chacune), lit au montage `GET /api/v1/vat-returns/{returnId}/settlement`
+   (fonction `getVatSettlement(id, { date?, roundingAccountId? })` de `vat-returns.api.ts`) ; une réponse arrivée pour
+   un `returnId` ou un aperçu précédent est ignorée (jeton de lecture, patron `RevaluationPanel.svelte:79`,
+   `:101-104`). États : chargement (`role="status"`), erreur (`role="alert"`, `errorMessageOf`, bouton *Relire*), et
+   les états de l'AC-2 à l'AC-6. `409 VAT_RETURN_NOT_FILED` à la lecture (version rouverte non comptabilisée : le
+   panneau est monté sur la version courante rouverte comme sur la déposée) n'est **pas** une erreur : avis
+   d'information `data-testid="vat-return-settlement-not-filed"`, message du serveur, ni bouton ni *Relire*. Vitest :
+   les états, la réponse périmée ignorée, le montage dans les trois hôtes (fixture déposée → panneau présent ;
+   brouillon → absent), `NOT_FILED` rendu en avis.
 2. **AC-2 — Non comptabilisé : *Comptabiliser…*.** Si la réponse porte `state = "proposed"`, le panneau dit
-   « Ce décompte n'est pas encore comptabilisé. » et, pour `canWrite` sans `readOnly`, offre *Comptabiliser…*
-   (`data-testid="vat-return-settle"`). Pour le Lecteur ou en `readOnly` : la phrase seule. Vitest : les deux rôles.
-3. **AC-3 — Le dialogue de comptabilisation : l'aperçu.** *Comptabiliser…* ouvre un dialogue
-   (`$lib/components/ui/dialog`, `data-testid="vat-return-settle-dialog"`) qui montre, tels que servis :
-   (a) un tableau des lignes proposées (compte : numéro et nom ; libellé ; débit ; crédit ; montants par
-   `formatReportAmount`), la ligne du compte de décompte comprise, `data-testid="vat-return-settle-line"` ;
-   (b) le total débit = total crédit servi ; (c) la phrase de sens : « Solde au compte de décompte : { $amount } à
-   payer à l'AFC » ou « … à recevoir de l'AFC » (`vatReturnPayablePhrase` réemployée) ; (d) les avertissements
-   (`warnings[]`, message serveur, un par ligne, `role="status"`). Aucun montant recalculé côté client. Vitest : lignes,
-   totaux, sens dans les deux signes, avertissements.
+   « Ce décompte n'est pas encore comptabilisé. » et, pour `canWrite` sans `readOnly` et si `proposal.nothingToPost`
+   est faux, offre *Comptabiliser…* (`data-testid="vat-return-settle"`). Pour le Lecteur ou en `readOnly` : la phrase
+   seule. `nothingToPost` vrai : « L'écart avec les écritures déjà passées est nul : rien à comptabiliser. », aucun
+   bouton. Vitest : les deux rôles, `nothingToPost`.
+3. **AC-3 — Le dialogue de comptabilisation : l'aperçu.** *Comptabiliser…* relit la proposition (un nouvel appel de
+   l'AC-1, jamais une lecture ancienne) puis ouvre un dialogue (`$lib/components/ui/dialog`,
+   `data-testid="vat-return-settle-dialog"`) qui montre, tels que servis (`proposal`, tva4b-1 AC-11) :
+   (a) le libellé de l'écriture (`label`, unique) et un tableau des lignes proposées (compte : `accountNumber` et
+   `accountName` ; débit ; crédit ; montants par `formatReportAmount`), la ligne du compte de décompte comprise,
+   `data-testid="vat-return-settle-line"` portant `data-kind` (`vat`, `settlement`, `rounding`, `previous`) ;
+   (b) le total débit = total crédit servi (`totals`) ; (c) la phrase de sens : « Solde au compte de décompte : { $amount } à
+   payer à l'AFC » ou « … à recevoir de l'AFC » (`vatReturnPayablePhrase(proposal.settlementAmount)` réemployée) ;
+   (d) les `warnings[]` (composant `VatReturnNotices` réemployé, message serveur) et les `blockers[]` (même
+   composant, `data-testid="vat-return-settle-blockers"`, `role="alert"`). Aucun montant recalculé côté client. Vitest :
+   lignes, `data-kind`, totaux, sens dans les deux signes, avertissements, blocages.
 4. **AC-4 — Date, compte d'arrondi, delta, confirmation.**
-   (a) **Date** : champ `type="date"` prérempli par `proposedDate` ; hors des bornes `periodFrom`–`periodTill`, avis
-   non bloquant `vat-returns-settlement-date-outside` (C-5-9) ; vide : *Confirmer* inactif.
-   (b) **Compte d'arrondi** : si la proposition porte une ligne d'arrondi non nulle (`rounding.amount` ≠ 0), un
-   `AccountAutocomplete` prérempli par `rounding.proposedAccountId` ; sans compte proposé ni choisi, *Confirmer* est
-   inactif et l'avis `vat-returns-settlement-rounding-missing` dit pourquoi (patron `WriteOffDialog.svelte:190-198`) ;
-   sans écart d'arrondi, aucun champ. Liste des comptes par `fetchAccounts()` ; échec de lecture : `loadError` et
-   *Réessayer* (props existantes).
-   (c) **Delta** : pour un rectificatif ou une concordance (`delta` présent), un encadré
+   (a) **Date** : champ `type="date"` prérempli par `proposal.date` ; la modifier relit la proposition avec
+   `?date=` (C-5-9) : les avertissements (hors période, date déplacée) viennent du serveur ; vide : *Confirmer*
+   inactif. `proposal.dateMoved` non nul : le motif est dit par le `warning` `VAT_SETTLEMENT_DATE_MOVED`.
+   (b) **Compte d'arrondi** : si `proposal.rounding` est non nul, un `AccountAutocomplete` prérempli par
+   `rounding.accountId` (le choix en cours, sinon `proposedAccountId`) ; le changer relit la proposition avec
+   `?roundingAccountId=` ; le blocage `VAT_SETTLEMENT_ROUNDING_ACCOUNT_MISSING` ou `…_INVALID` s'affiche par le
+   composant de blocages de l'AC-3 (patron d'avis `WriteOffDialog.svelte:190-198`) et désactive *Confirmer* : aucune
+   règle de compte côté client ; `rounding` nul : aucun champ. Liste des comptes par `fetchAccounts()` ; échec de
+   lecture : `loadError` et *Réessayer* (props existantes).
+   (c) **Delta** : si `proposal.basis` vaut `correction` ou `annual`, un encadré
    `data-testid="vat-return-settle-delta"` : « Seul l'écart est comptabilisé : la version { $revision } (ou les
    décomptes de l'année) a déjà été comptabilisée par l'écriture n° { $number } du { $date }. » — une ligne par
-   écriture antérieure servie (`delta.previousEntries[]`, lien `/journal-entries/{id}` en nouvel onglet) ; si aucune
-   écriture antérieure n'est servie : « Aucune version précédente n'est comptabilisée : cette écriture porte le
-   décompte entier. » (C-0-4).
-   (d) **Rien à comptabiliser** : si la proposition n'a aucune ligne (`lines` vide, delta nul), le dialogue ne s'ouvre
-   pas ; le panneau dit « L'écart avec les écritures déjà passées est nul : rien à comptabiliser. » et n'offre pas le
-   bouton.
-   (e) **Confirmer** (`data-testid="vat-return-settle-confirm"`) envoie `POST …/settlement`
-   `{ version, date, roundingAccountId? }` (`version` = celle du détail relu à l'ouverture du dialogue, jamais une
-   lecture ancienne ; `roundingAccountId` seulement s'il y a un écart d'arrondi), `{ retry: false }`, bouton inactif
-   pendant l'envoi. Succès : dialogue fermé, toast « Écriture de décompte passée. », relecture du panneau, `onStale()`.
-   Vitest : chaque cas ; corps exact envoyé (date modifiée, compte d'arrondi changé, sans compte d'arrondi quand il n'y
-   a pas d'écart).
+   `proposal.previousEntries[]` (`revision`, `entryNumber`, `entryDate`, lien `/journal-entries/{entryId}` en nouvel
+   onglet) ; si `previousEntries` est vide : « Aucune version précédente n'est comptabilisée : cette écriture porte le
+   décompte entier. » (C-0-4 ; le `warning` `VAT_SETTLEMENT_PREVIOUS_NOT_SETTLED` s'ajoute par AC-3 (d)). Une ligne
+   `kind = previous` se légende « ancien compte : contre-passé ».
+   (d) **Confirmer** (`data-testid="vat-return-settle-confirm"`) envoie `POST …/settlement`
+   `{ version, date, roundingAccountId?, fingerprint }` — `version`, `date`, `roundingAccountId` et `fingerprint`
+   **de la dernière proposition lue et affichée** (la `version` est celle de cette même réponse : une seule lecture,
+   aucune relecture séparée du détail) ; `roundingAccountId` seulement si `proposal.rounding` est non nul ;
+   `{ retry: false }`, bouton inactif pendant l'envoi et tant qu'un aperçu est en vol ou qu'un blocage existe.
+   Succès (`200 { vatReturn, entry, warnings }`) : dialogue fermé, toast « Écriture de décompte passée. » (les
+   `warnings` de la réponse affichés par `VatReturnNotices`), relecture du panneau, `onStale()`. Vitest : chaque cas ;
+   corps exact envoyé (date modifiée, compte d'arrondi changé, sans compte d'arrondi quand il n'y a pas d'écart,
+   `fingerprint` de la dernière réponse et non de la première).
 5. **AC-5 — Comptabilisé : lien et *Annuler la comptabilisation…*.** Si `state = "settled"`, le panneau dit
-   « Comptabilisé par l'écriture n° { $number } du { $date } » avec le lien *Voir l'écriture de décompte*
-   (`href="/journal-entries/{entry.id}"`, `data-testid="vat-return-settlement-entry"`), pour tous les rôles et en
-   `readOnly`. Pour `canWrite` sans `readOnly` : *Annuler la comptabilisation…* (`data-testid="vat-return-settlement-cancel"`)
-   ouvre une confirmation : « L'écriture n° { $number } sera contre-passée : elle reste au journal avec son écriture
-   inverse, et le décompte pourra être comptabilisé à nouveau. » ; champ motif selon C-5-10 ; *Confirmer* envoie
-   `DELETE …/settlement` `{ version[, reason] }` (`apiClient.delete` avec corps), `{ retry: false }`. Succès : toast
-   « Comptabilisation annulée. », relecture, `onStale()`. Vitest : lien, rôle Lecteur sans bouton, corps envoyé.
-6. **AC-6 — TDFN et taux forfaitaire.** Sur `409 VAT_SETTLEMENT_METHOD_NOT_SERVED` à la lecture (ou `state =
-   "method_not_served"` si tva4b-1 le rend ainsi, D-1 (a)), le panneau affiche un avis d'information
+   « Comptabilisé par l'écriture n° { $number } du { $date } » (`settled.entry`) avec le lien *Voir l'écriture de
+   décompte* (`href="/journal-entries/{entry.id}"`, `data-testid="vat-return-settlement-entry"`), pour tous les rôles et
+   en `readOnly`. Pour `canWrite` sans `readOnly` et `settled.cancellable` vrai : *Annuler la comptabilisation…*
+   (`data-testid="vat-return-settlement-cancel"`) ouvre une confirmation **sans champ de saisie** (C-5-10) :
+   « L'écriture n° { $number } sera contre-passée : elle reste au journal avec son écriture inverse, et le décompte
+   pourra être comptabilisé à nouveau. » ; *Confirmer* envoie `DELETE …/settlement` `{ version }` (`apiClient.delete`
+   avec corps), `version` de la réponse du panneau, `{ retry: false }`. `cancellable` faux : le bouton est remplacé par
+   la raison dite par `cancelBlockedBy` (`VAT_SETTLEMENT_PAID` : « Le paiement est rapproché : annulez d'abord le
+   rapprochement, à l'écran de rapprochement. » ; `VAT_SETTLEMENT_LATER_VERSION_SETTLED` : « Une version plus récente
+   est comptabilisée : annulez d'abord la sienne. »). Succès (`200 { vatReturn, reversalEntry }`) : toast
+   « Comptabilisation annulée. », relecture, `onStale()`. Vitest : lien, rôle Lecteur sans bouton, corps envoyé,
+   `cancellable` faux pour chacune des deux raisons.
+6. **AC-6 — TDFN et taux forfaitaire.** Sur `409 VAT_SETTLEMENT_METHOD_NOT_SERVED` à la lecture (le seul cas : tva4b-1
+   AC-11 ne rend pas d'état `method_not_served`), le panneau affiche un avis d'information
    (`data-testid="vat-return-settlement-not-served"`) : le message du serveur puis la phrase de Q-5-4 ; aucun bouton,
-   aucun état d'erreur ni *Relire*. Vitest : les deux formes.
+   aucun état d'erreur ni *Relire*. Vitest.
 7. **AC-7 — Refus et courses.** Tout refus d'un geste s'affiche par son message traduit (`errorMessageOf`) ; en
    particulier : `409 VAT_RETURN_ALREADY_SETTLED`, `409 VAT_RETURN_NOT_SETTLED`, `409 VAT_RETURN_NOT_FILED`
-   (relecture du panneau et `onStale()`, dialogue fermé) ; `409 VAT_SETTLEMENT_PAID` (dialogue fermé, message suivi de
-   « Annulez d'abord le rapprochement du paiement, à l'écran de rapprochement. ») ; `400 VAT_SETTLEMENT_ACCOUNT_MISSING`
-   (message, suivi du lien *Plan comptable* `href="/accounts"`) ; refus des gels (`PERIOD_LOCKED`, exercice clos,
-   `ACCOUNT_FROZEN`…) : message dans le dialogue, qui reste ouvert (la date peut changer) ; conflit de version
-   (`409 OPTIMISTIC_LOCK_CONFLICT`) : phrase `vat-returns-conflict-reloaded` existante, relecture, dialogue fermé ;
-   issue inconnue (`isUnknownOutcome`) : phrase `vat-returns-unknown-outcome` existante et relecture, **aucun rejeu** ;
-   `404 VAT_RETURN_NOT_FOUND` : `onStale()`. Vitest : un test par famille.
+   (relecture du panneau et `onStale()`, dialogue fermé) ; `409 VAT_SETTLEMENT_PAID` et
+   `409 VAT_SETTLEMENT_LATER_VERSION_SETTLED` (dialogue fermé, message suivi de la phrase de l'AC-5) ;
+   `409 VAT_SETTLEMENT_PROPOSAL_CHANGED { proposal }` (la proposition a changé depuis l'aperçu : l'écran **remplace**
+   l'aperçu par la proposition rendue, dialogue ouvert, message dit « La proposition a changé : vérifiez-la avant de
+   confirmer. », rien n'est rejoué) ; `409 VAT_SETTLEMENT_NOTHING_TO_POST` (dialogue fermé, relecture) ;
+   `409 VAT_SETTLEMENT_DATE_UNAVAILABLE` et `400 VAT_SETTLEMENT_ROUNDING_ACCOUNT_MISSING` / `…_INVALID` (message dans
+   le dialogue, qui reste ouvert) ; `400 VAT_SETTLEMENT_ACCOUNT_MISSING` (message, suivi du lien *Plan comptable*
+   `href="/accounts"`) ; refus des gels (`PERIOD_LOCKED`, exercice clos, `ACCOUNT_FROZEN`…) : message dans le
+   dialogue, qui reste ouvert (la date peut changer) ; conflit de version (`409 OPTIMISTIC_LOCK_CONFLICT`) : phrase
+   `vat-returns-conflict-reloaded` existante, relecture, dialogue fermé ; issue inconnue (`isUnknownOutcome`) : phrase
+   `vat-returns-unknown-outcome` existante et relecture, **aucun rejeu** ; `404 VAT_RETURN_NOT_FOUND` : `onStale()`.
+   Vitest : un test par famille.
 
 ### Le panneau de paiement
 
 8. **AC-8 — Lecture.** `VatReturnPaymentPanel.svelte` (`data-testid="vat-return-payment"`), monté à côté du panneau
    de comptabilisation (C-5-2), lit `GET /vat-returns/{returnId}` (jeton contre les réponses tardives) et montre :
-   le **montant calculé par Kesh** (`computedAmountDue`, phrase `vatReturnPayablePhrase`) ; la **référence RF**
-   confirmée (groupée par quatre caractères à l'affichage, valeur entière en `data-value`) ou « non saisie » ; le
-   **montant confirmé** (`amountDue`, même phrase) ou « non saisi » ; le **statut** (AC-10) ; l'**échéance**
-   (`paymentDueDate`, `formatSwissDate`) ou la phrase de Q-5-1 pour une concordance ; si payé, le lien *Voir
-   l'écriture de paiement* (`href="/journal-entries/{paymentEntryId}"`, `data-testid="vat-return-payment-entry"`).
-   Vitest : chaque champ, rempli et vide.
+   le **montant calculé par Kesh** (`computedAmountDue`, phrase `vatReturnPayablePhrase` ; pour un rectificatif,
+   étiqueté « total de la période : le montant du rectificatif est l'écart avec la version remplacée »), la
+   **référence RF** confirmée (groupée par quatre caractères à l'affichage, valeur entière en `data-value`) ou « non
+   saisie » ; le **montant confirmé** (`amountDue`, même phrase) ou « non saisi » ; le **statut** (AC-10) ;
+   l'**échéance** (`paymentDueDate`, `formatSwissDate`) ou la phrase de Q-5-1 pour une concordance (`paymentDueDate`
+   nul) ; si payé, le lien *Voir l'écriture de paiement* (`href="/journal-entries/{paymentEntryId}"`,
+   `data-testid="vat-return-payment-entry"`). Vitest : chaque champ, rempli et vide.
 9. **AC-9 — Saisir la référence et le montant (Comptable, Administrateur).** Pour `canWrite`, sans `readOnly`, tant
    que le décompte n'est pas payé : *Saisir la référence et le montant* (ou *Modifier…* s'ils existent) ouvre un
-   formulaire en place : champ **Référence RF** (`data-testid="vat-return-payment-rf"`, rogné à l'envoi, C-5-5) ;
-   **sens** (C-5-6, `data-testid="vat-return-payment-direction"`) ; **montant** positif
+   formulaire en place : champ **Référence RF** (`data-testid="vat-return-payment-rf"`, facultatif : rogné à l'envoi,
+   vide envoyé `null`, C-5-5) ; **sens** (C-5-6, `data-testid="vat-return-payment-direction"`) ; **montant** positif
    (`data-testid="vat-return-payment-amount"`, `amountEntryProblem` affiché sous le champ : « ambigu », « illisible ») ;
-   avis d'écart (C-5-7, `data-testid="vat-return-payment-gap"`) ; *Proposer depuis le PDF du portail*
-   (`data-testid="vat-return-payment-propose"`, C-5-8) ; *Enregistrer* (`data-testid="vat-return-payment-save"`),
-   inactif tant que la référence est vide ou le montant illisible, ambigu ou vide, et pendant l'envoi ; *Annuler*
-   referme sans rien écrire. *Enregistrer* envoie `PUT …/payment` `{ version, rfReference, amountDue }` (`amountDue`
-   en chaîne décimale signée), `{ retry: false }`. Succès : formulaire fermé, toast « Référence et montant
-   enregistrés. », avertissements de la réponse affichés (`warnings[]`), relecture, `onStale()`. Vitest : corps exact
-   pour un paiement et pour un remboursement (« 1'250.50 » à recevoir → `"-1250.50"`), garde-fous du bouton, écart
-   signalé et non signalé.
-10. **AC-10 — Statut et échéance.** Le statut servi (`paymentStatus`, D-2 (c)) s'affiche par
+   *Proposer depuis le PDF du portail* (`data-testid="vat-return-payment-propose"`, C-5-8) ; *Enregistrer*
+   (`data-testid="vat-return-payment-save"`), inactif tant que le montant est illisible, ambigu ou vide, que le sens
+   n'est pas choisi (C-5-6), et pendant l'envoi — **la référence vide ne bloque pas** : le serveur l'admet
+   (tva4b-3 AC-5, `rfReference` vide = `null`) et signale `VAT_RF_REFERENCE_MISSING` (signaler, jamais bloquer ; un
+   remboursement n'en a pas besoin) ; *Annuler* referme sans rien écrire. *Enregistrer* envoie `PUT …/payment`
+   `{ version, rfReference, amountDue }` (`amountDue` en chaîne décimale signée, `rfReference` `null` si vide),
+   `{ retry: false }`. Succès (`200`, le détail et `notices`) : formulaire fermé, toast « Référence et montant
+   enregistrés. », `notices` affichées (`VatReturnNotices`, C-5-7), le détail rendu remplace l'état du panneau (la
+   `version` rendue est celle à renvoyer ensuite ; des valeurs identiques ne l'incrémentent pas, tva4b-3 AC-8),
+   `onStale()`. Vitest : corps exact pour un paiement et pour un remboursement (« 1'250.50 » à recevoir →
+   `"-1250.50"`), référence vide → `null`, garde-fous du bouton, `notices` affichées.
+10. **AC-10 — Statut et échéance.** Le statut servi (`paymentStatus`, tva4b-3 AC-22) s'affiche par
     `vatReturnPaymentStatusLabel` (C-5-11) : `open` « Ouvert », `paid` « Payé » (« Reçu » pour un remboursement),
-    `overdue` « En retard » ; badge `data-testid="vat-return-payment-status"` portant `data-status`. Pour `overdue` :
-    dû à l'AFC, « L'échéance du { $date } est passée : un intérêt moratoire court depuis le { $from } (art. 87 LTVA) ;
-    Kesh ne le calcule pas, l'AFC le facture. » ; remboursement, la phrase de Q-5-3 ; rectificatif, celle de Q-5-2.
-    `interestFrom` servi par le serveur, jamais calculé. Vitest : les trois statuts × les deux sens, la concordance
-    sans échéance, valeur inconnue rendue brute.
-11. **AC-11 — *Proposer depuis le PDF du portail*.** Le bouton appelle `GET …/payment/proposal` ; ce qui est trouvé
-    (`rfReference`, `amountDue`) remplit les champs (sens tiré du signe), marqués d'une mention « proposé depuis le
-    PDF du portail : vérifiez avant d'enregistrer » (`data-testid="vat-return-payment-proposed"`) ; rien de trouvé, ou
-    aucun PDF du portail joint (refus ou réponse vide selon tva4b-3, D-2 (b)) : la phrase « Kesh n'a trouvé ni
-    référence ni montant dans le PDF du portail : saisissez-les depuis sa partie paiement. » (ou le message du
-    serveur) et les champs restent tels quels. Rien n'est enregistré. Vitest : trouvé (deux champs, un seul), rien
-    trouvé, aucun PDF.
+    `overdue` « En retard » ; badge `data-testid="vat-return-payment-status"` portant `data-status`. Le sens (paiement
+    ou remboursement) est celui du signe de `amountDue` s'il est posé, sinon de `computedAmountDue` (rectificatif :
+    sans sens, phrase neutre). Pour `overdue` : dû à l'AFC, « L'échéance du { $date } est passée : un intérêt moratoire
+    court depuis le { $from } (art. 87 LTVA) ; Kesh ne le calcule pas, l'AFC le facture. » ; remboursement, la phrase
+    de Q-5-3 ; rectificatif, celle de Q-5-2. `paymentDueDate` et `interestFrom` servis par le serveur, jamais
+    calculés. Vitest : les trois statuts × les deux sens, la concordance sans échéance, valeur inconnue rendue brute.
+11. **AC-11 — *Proposer depuis le PDF du portail*.** Le bouton appelle `GET …/payment/proposal` (forme de tva4b-3
+    AC-17 : `rfReference` et `amountDue` portent chacun `status` ∈ `proposed`, `ambiguous`, `not_found`) ; pour un
+    statut `proposed`, `value` remplit le champ (sens tiré de `amountDue.direction`), marqué « proposé depuis le PDF du
+    portail : vérifiez avant d'enregistrer » (`data-testid="vat-return-payment-proposed"`) ; `ambiguous` : les
+    `candidates` sont listés en lecture, **rien n'est rempli**, la phrase dit de choisir à la main ; `not_found` pour
+    les deux champs, ou `VAT_PAYMENT_NO_PORTAL_PDF` dans `notices` : « Kesh n'a trouvé ni référence ni montant dans le
+    PDF du portail : saisissez-les depuis sa partie paiement. » et les champs restent tels quels. Les `notices` de la
+    proposition (pièce illisible comprise) s'affichent. La `version` rendue n'est pas reprise (le `PUT` envoie celle du
+    panneau, relue). Rien n'est enregistré. Vitest : trouvé (deux champs, un seul), ambigu, rien trouvé, aucun PDF.
 12. **AC-12 — Refus du paiement.** `400 VAT_RF_REFERENCE_INVALID` : message du serveur **sous le champ RF**
     (`data-testid="vat-return-payment-rf-error"`, `aria-invalid`, focus rendu au champ), formulaire ouvert ;
-    `409 VAT_RETURN_PAID` : formulaire fermé, message, relecture ; `409 VAT_RETURN_NOT_FILED` : message, relecture,
-    `onStale()` ; conflit de version, issue inconnue, `404` : comme l'AC-7. Vitest : chacun.
+    `400 VALIDATION_ERROR` sur `amountDue` : message sous le champ montant ; `409 VAT_RETURN_PAID` : formulaire fermé,
+    message, relecture ; `409 VAT_RETURN_NOT_FILED` : message, relecture, `onStale()` ; conflit de version, issue
+    inconnue, `404` : comme l'AC-7. Vitest : chacun.
 13. **AC-13 — Payé : lecture seule.** Payé (`paymentEntryId` non nul), aucun formulaire ni *Modifier* ; une phrase
     « Pour changer la référence ou le montant, annulez d'abord le rapprochement du paiement. » (Q-0-2). Vitest.
 
@@ -315,12 +357,13 @@ le statut du paiement, sans pouvoir rien changer.
     confiance) ; aucune clé composée (C-5-11) ; `npm run lint-i18n-ownership` vert. Terminologie : « écriture de
     décompte », « compte de décompte », « référence RF », « intérêt moratoire » (fr) — reprendre, en allemand et en
     italien, les termes déjà employés par les catalogues pour le décompte de TVA (grep avant d'écrire).
-16. **AC-16 — Manuel utilisateur FR (`.tex` seul, aucun PDF).** Dans `rapports-comptables.tex`, après « Les pièces du
-    dépôt » (`sec:pieces-depot-tva`, 84-6b) ou, à défaut, après `sec:depot-tva`, une sous-section **« Comptabiliser et
-    payer un décompte »** (`\label{sec:comptabiliser-tva}`) : l'écriture proposée (lignes, compte de décompte, date de
+16. **AC-16 — Manuel utilisateur FR (`.tex` seul, aucun PDF).** Dans `rapports-comptables.tex`, on **complète** la sous-section
+    « Comptabiliser le décompte » de tva4b-1 (`\label{sec:decompte-tva-comptabiliser}`, après `sec:concordance-tva`,
+    dont elle retire la mention « par l'API ») de ce que l'écran offre, et l'on ajoute une sous-section sœur
+    **« Payer le décompte »** (`\label{sec:decompte-tva-payer}`) ; aucune seconde section « Comptabiliser ». Contenu : l'écriture proposée (lignes, compte de décompte, date de
     fin de période modifiable et son avertissement, compte d'arrondi), le cas du rectificatif et de la concordance (seul
     l'écart), annuler la comptabilisation (contre-passation ; refus si le paiement est rapproché), la référence RF et le
-    montant (sens, proposition depuis le PDF, écart signalé), le statut, l'échéance (60 jours, art. 86 al. 1 LTVA ; fin
+    montant (sens, proposition depuis le PDF, avertissements du serveur), le statut, l'échéance (60 jours, art. 86 al. 1 LTVA ; fin
     février en périodicité annuelle ; aucune pour la concordance) et l'intérêt moratoire signalé non calculé
     (art. 87), TDFN et taux forfaitaire (pas encore), le rôle Lecteur. Le paiement **proposé au rapprochement** n'est
     qu'annoncé, en une phrase et un renvoi : tva4b-6 l'écrit. Renvois depuis `sec:depot-tva`, `sec:decompte-tva-corriger`
@@ -343,7 +386,7 @@ le statut du paiement, sans pouvoir rien changer.
     confirmer → le lien disparaît, *Comptabiliser…* revient, l'écriture inverse existe au journal ; (c) saisir une RF
     invalide (`RF19539007547034`) → message sous le champ, rien d'enregistré ; (d) saisir `RF18 5390 0754 7034` et le
     montant → affichés après relecture (référence normalisée), statut « Ouvert » ou « En retard » selon l'échéance
-    servie ; (e) Lecteur (`createUser(page, 'Consultation')`, `api-fixtures.ts:37`) : aucun bouton
+    servie (référence vide acceptée avec son avertissement) ; (e) Lecteur (`createUser(page, 'Consultation')`, `api-fixtures.ts:37`) : aucun bouton
     d'écriture, lien et paiement lisibles. *Proposer depuis le PDF* : en E2E seulement si tva4b-3 livre un PDF de
     fixture (D-2 (d)) ; sinon Vitest seul, écrit au Dev Agent Record. Captures de l'AC-18 prises au passage.
 
@@ -356,10 +399,11 @@ le statut du paiement, sans pouvoir rien changer.
   `vat-returns-labels.test.ts` (libellés de statut, groupement RF), `VatReturnSettlementPanel.test.ts`,
   `VatReturnPaymentPanel.test.ts`, tests de montage dans `VatFilingPanel.test.ts`, `VatAnnualReconciliation.test.ts`,
   `VatFilingSection.test.ts`. (AC-1 à AC-14)
-- [ ] **T2 — Types et client** : `vat-returns.types.ts` (`VatSettlement`, `VatSettlementLine`, `VatSettlementDelta`,
-  `VatSettlementRequest`, `VatPaymentProposal`, `VatPaymentRequest`, `VatPaymentStatus` ; `VatReturnDetail` +
+- [ ] **T2 — Types et client** : `vat-returns.types.ts` (`VatSettlement` (`state`, `version`, `proposal`, `settled`), `VatSettlementProposal`,
+  `VatSettlementLine` (`kind`), `VatSettlementRequest` (avec `fingerprint`), `VatPaymentProposal` (forme d'AC-17 de tva4b-3),
+  `VatPaymentRequest`, `VatPaymentStatus` ; `VatReturnDetail` +
   `settlementEntryId`, `paymentEntryId`, `paymentDueDate`, `paymentStatus`, `interestFrom`) ; `vat-returns.api.ts` :
-  `getVatSettlement`, `settleVatReturn`, `cancelVatSettlement`, `getVatPaymentProposal`, `setVatReturnPayment`
+  `getVatSettlement(id, aperçu?)`, `settleVatReturn`, `cancelVatSettlement`, `getVatPaymentProposal`, `setVatReturnPayment`
   (gestes en `{ retry: false }`) ; fixture `vat-returns.test-helper.ts` enrichie. (AC-1, AC-4, AC-5, AC-8, AC-9, AC-11)
 - [ ] **T3 — Libellés** : `vat-returns-labels.ts` : `vatReturnPaymentStatusLabel(status, refund)`, `formatRfReference(rf)`
   (groupes de quatre, pure). (AC-8, AC-10)
@@ -390,8 +434,9 @@ le statut du paiement, sans pouvoir rien changer.
 ### Séquence
 
 1. Montage : panneau de comptabilisation → `GET …/settlement` ; panneau de paiement → `GET /vat-returns/{id}`.
-2. *Comptabiliser…* : relire le détail (verrou `version`) **et** la proposition à l'ouverture du dialogue (la
-   proposition peut avoir changé : rectificatif déposé, écriture annulée ailleurs) ; puis `POST`.
+2. *Comptabiliser…* : relire la proposition à l'ouverture du dialogue (elle porte la `version`, un seul appel : la
+   proposition peut avoir changé, rectificatif déposé, écriture annulée ailleurs) ; chaque changement de date ou de
+   compte d'arrondi la relit (aperçu) ; puis `POST` avec la `version` et le `fingerprint` de la dernière réponse.
 3. Après tout geste réussi : relire le panneau qui l'a fait, appeler `onStale()` (l'hôte relit la liste et le détail ;
    l'autre panneau se relit par son `returnId`, re-rendu par le `{#key}` de l'hôte ou par un jeton `refreshKey` passé
    par l'hôte — choisir le second si le `{#key}` ne couvre pas la concordance, et le dire au Change Log).
@@ -441,6 +486,10 @@ le statut du paiement, sans pouvoir rien changer.
    l'échéance servie diffère de fin + 60, ex. périodicité annuelle).
 7. Offrir *Modifier…* sur un décompte payé → AC-13 rouge.
 8. Envoyer une `version` relue avant le geste précédent → AC-4/AC-7 rouges.
+9. Envoyer le `fingerprint` de la première proposition après un changement de date ou de compte d'arrondi, ou l'omettre
+   → AC-4 rouge.
+10. Bloquer *Enregistrer* sur une référence vide, ou afficher un écart calculé à la frappe → AC-9 rouge.
+11. Traiter `409 VAT_RETURN_NOT_FILED` à la lecture comme une erreur → AC-1 rouge.
 
 ### Inventaire des sites non résolus
 
@@ -468,40 +517,50 @@ les E2E — quatre, sous la borne de cinq ; aucune règle métier neuve côté c
 
 ## Dépendances (à recontrôler à l'étape 0)
 
-- **D-1 — tva4b-1 (écriture de décompte, serveur)** :
-  (a) `GET /api/v1/vat-returns/{id}/settlement`, **ouverte à tout rôle** (lecture, `EXIGENCE_LIRE_DEPOT`), rendant au
-  moins : `state` (`proposed` | `settled` | `method_not_served`, ou le refus `409 VAT_SETTLEMENT_METHOD_NOT_SERVED`) ;
-  pour `proposed` : `proposedDate`, `periodFrom`, `periodTill` (bornes de la période, de l'année pour une concordance),
-  `lines[]` (`accountId`, `accountNumber`, `accountName`, `label`, `debit`, `credit` en chaînes), `totals`
-  (`debit`, `credit`), `settlementBalance` (signé : dû positif), `rounding` (`amount`, `proposedAccountId | null`) ou
-  `null`, `delta` (`basis` : `correction` | `annual` ; `previousEntries[]` : `entryId`, `entryNumber`, `entryDate`,
-  `returnId`, `revision`) ou `null`, `warnings[]` (`code`, `message`) ; pour `settled` : `entry` (`id`, `number`,
-  `date`).
-  (b) `POST …/settlement` `{ version, date?, roundingAccountId? }` (Comptable, Administrateur), réponse lisible
-  (détail ou état), refus nommés du fichier d'epic.
-  (c) `DELETE …/settlement` `{ version }` — et `reason` si la fiche le retient (C-5-10).
+- **D-1 — tva4b-1 (écriture de décompte, serveur ; forme fixée par sa validation P1, AC-11 à AC-13, C-1-13)** :
+  (a) `GET /api/v1/vat-returns/{id}/settlement[?date=&roundingAccountId=]` (l'aperçu d'un choix), **ouverte à tout
+  rôle** (`EXIGENCE_LIRE_DEPOT`), rendant `{ vatReturnId, version, state: "proposed" | "settled", proposal, settled }` ;
+  `proposal` (non nul pour `proposed`) : `date`, `defaultDate`, `dateMoved`, `periodFrom`, `periodTill`, `label`,
+  `basis` (`initial` | `correction` | `annual`), `previousEntries[]` (`entryId`, `entryNumber`, `entryDate`,
+  `returnId`, `revision`), `lines[]` (`accountId`, `accountNumber`, `accountName`, `kind` ∈ `vat`, `settlement`,
+  `rounding`, `previous`, `debit`, `credit`), `totals`, `settlementAmount` (signé, dû positif), `rounding` (`amount`,
+  `accountId`, `proposedAccountId`) ou `null`, `nothingToPost`, `fingerprint`, `warnings[]` et `blockers[]`
+  (`code`, `params`, `message`) ; `settled` (non nul pour `settled`, quel que soit le statut du décompte) : `entry`
+  (`id`, `number`, `date`), `cancellable`, `cancelBlockedBy` (`null`, `VAT_SETTLEMENT_PAID`,
+  `VAT_SETTLEMENT_LATER_VERSION_SETTLED`). Refus de lecture : `409 VAT_RETURN_NOT_FILED { status }` (brouillon,
+  rouvert ou remplacé non comptabilisé), `409 VAT_SETTLEMENT_METHOD_NOT_SERVED { method }`, `404`. Aucun état
+  `method_not_served`, aucun libellé par ligne.
+  (b) `POST …/settlement` `{ version, date?, roundingAccountId?, fingerprint? }` (Comptable, Administrateur) → `200
+  { vatReturn, entry, warnings }` ; refus : ceux de l'AC-7.
+  (c) `DELETE …/settlement` `{ version }`, **sans motif** (C-1-11) → `200 { vatReturn, reversalEntry }`.
   (d) Codes : `VAT_RETURN_NOT_FILED`, `VAT_RETURN_ALREADY_SETTLED`, `VAT_RETURN_NOT_SETTLED`, `VAT_SETTLEMENT_PAID`,
-  `VAT_SETTLEMENT_METHOD_NOT_SERVED`, `VAT_SETTLEMENT_ACCOUNT_MISSING`, `OPTIMISTIC_LOCK_CONFLICT`, refus des gels,
-  tous traduits côté serveur (le `message` du corps).
+  `VAT_SETTLEMENT_LATER_VERSION_SETTLED`, `VAT_SETTLEMENT_METHOD_NOT_SERVED`, `VAT_SETTLEMENT_ACCOUNT_MISSING`,
+  `VAT_SETTLEMENT_ROUNDING_ACCOUNT_MISSING`, `…_INVALID`, `VAT_SETTLEMENT_DATE_UNAVAILABLE`,
+  `VAT_SETTLEMENT_NOTHING_TO_POST`, `VAT_SETTLEMENT_PROPOSAL_CHANGED { proposal }`, `OPTIMISTIC_LOCK_CONFLICT`, refus
+  des gels, tous traduits côté serveur (le `message` du corps).
   (e) `GET /vat-returns/{id}` continue de sérialiser `settlementEntryId` (`depots_tva.rs:753`) et y ajoute
   `paymentEntryId` (colonne de la migration `20261215000001`).
-  (f) La `version` du décompte s'incrémente à la comptabilisation et à l'annulation (sinon le dire : l'écran n'enverra
-  alors que la version lue au geste).
-- **D-2 — tva4b-3 (référence RF et montant, serveur)** :
-  (a) `PUT …/payment` `{ version, rfReference, amountDue }` (montant signé en chaîne ; RF normalisée par le serveur),
-  réponse : le détail et `warnings[]` (écart au montant calculé) ; refus `400 VAT_RF_REFERENCE_INVALID`,
-  `409 VAT_RETURN_PAID`, `409 VAT_RETURN_NOT_FILED`, conflit de version.
-  (b) `GET …/payment/proposal` : `{ rfReference | null, amountDue | null, documentId | null, warnings[] }` ; absence de
-  PDF du portail : réponse vide ou refus nommé (l'écran affiche le message du serveur dans les deux cas).
-  (c) **Échéance et statut au serveur (C-5-4)** : `GET /vat-returns/{id}` sert `paymentDueDate` (`null` pour
-  `annual`, Q-5-1), `paymentStatus` (`open` | `paid` | `overdue`) et `interestFrom` (date de départ de l'intérêt, ou
-  `null`), calculés en `kesh-core` depuis `echeance_de_remise` et l'horloge de Zurich. **Si tva4b-3 ne le retient
-  pas**, la validation le signale à l'orchestrateur (reprise croisée) : l'écran ne calcule pas d'échéance (mutation 6).
+  (f) La `version` du décompte s'incrémente à la comptabilisation et à l'annulation (tva4b-1 AC-15).
+- **D-2 — tva4b-3 (référence RF et montant, serveur ; forme fixée par sa validation P1, AC-5 à AC-23)** :
+  (a) `PUT …/payment` `{ version, rfReference?, amountDue }` (montant signé en chaîne ; RF normalisée par le serveur,
+  vide = `null`), réponse `200` : le détail et `notices[]` (`code`, `params`, `message` : `VAT_AMOUNT_DUE_DIFFERS`,
+  `VAT_AMOUNT_DUE_EQUALS_PERIOD_TOTAL`, `VAT_RF_REFERENCE_MISSING`) ; des valeurs identiques ne changent pas la
+  `version` ; refus `400 VAT_RF_REFERENCE_INVALID { reason }`, `400 VALIDATION_ERROR` (montant), `409 VAT_RETURN_PAID`,
+  `409 VAT_RETURN_NOT_FILED`, conflit de version, `404`. Statuts admis : `filed`, `reopened`, `superseded`.
+  (b) `GET …/payment/proposal` (Comptable, Administrateur) : `{ vatReturnId, version, current, comparison,
+  rfReference: { status, value, formatted, source, documentId, candidates }, amountDue: { status, value, direction,
+  … }, documents, notices }` ; `status` ∈ `proposed`, `ambiguous`, `not_found` ; l'absence de PDF du portail est une
+  notice `VAT_PAYMENT_NO_PORTAL_PDF` (réponse `200`), non un refus ; `409 VAT_RETURN_NOT_FILED` sur un brouillon.
+  (c) **Échéance et statut au serveur (C-5-4, C-0-13 du registre)** : `GET /vat-returns/{id}` et toute réponse de
+  détail servent `paymentDueDate` (`null` pour `annual` et pour un montant nul, Q-5-1 ; remboursement : dépôt + 60
+  jours), `paymentStatus` (`open` | `paid` | `overdue`) et `interestFrom` (lendemain de l'échéance, `null` hors
+  `overdue`), `null` tous trois sur un brouillon, calculés en `kesh-core` depuis `echeance_de_remise` et l'horloge de
+  Zurich (tva4b-3 AC-21 à AC-23). L'écran ne calcule aucune échéance (mutation 6).
   (d) Facultatif : un PDF de fixture lisible par `GET …/payment/proposal` pour l'E2E (AC-19).
 - **D-3 — tva4b-4 (rapprochement, serveur)** : `payment_entry_id` posé à l'acceptation, retiré à l'annulation du
   rapprochement ; `paymentStatus = paid` en découle (D-2 (c)). L'écran ne lit rien d'autre de tva4b-4.
 - **D-4 — tva4b-6 (écran du rapprochement)** : attend de cette story le panneau de paiement (lien vers l'écriture de
-  paiement), la sous-section `sec:comptabiliser-tva` du manuel (qu'elle complète du paragraphe du rapprochement) et
+  paiement), les sous-sections `sec:decompte-tva-comptabiliser` et `sec:decompte-tva-payer` du manuel (qu'elle complète du paragraphe du rapprochement) et
   l'aide E2E `settleVatReturnViaApi`. tva4b-6 ne modifie pas les deux panneaux ; si elle doit le faire, elle le dit.
 - **D-5 — Epic 84** : 84-3b, 84-4b, 84-5 livrées (composants cités) ; **84-6b** (`ready-for-dev`) : son panneau des
   pièces au repère `<!-- 84-6b : pièces -->` et sa sous-section `sec:pieces-depot-tva` ; si 84-6b n'est pas encore
@@ -535,3 +594,12 @@ les E2E — quatre, sous la borne de cinq ; aucune règle métier neuve côté c
 ## Change Log
 
 - 2026-12-10 — Fiche créée (`bmad-create-story`, mode non interactif) ; statut `drafted`.
+- 2026-12-10 — Validation P1 (passe complète (P1), modèle B) : 0 CRITICAL, 3 HIGH, 8 MEDIUM, 1 LOW. Remédié : forme de
+  `GET …/settlement` alignée sur tva4b-1 (`proposal`/`settled`, `kind`, `fingerprint`, `blockers`, `cancellable`, D-1)
+  et AC-1 à AC-7 réécrits ; `fingerprint` renvoyé au `POST`, aperçu par `?date=&roundingAccountId=` (C-5-9),
+  `VAT_SETTLEMENT_PROPOSAL_CHANGED` traité ; `409 VAT_RETURN_NOT_FILED` à la lecture d'une version rouverte rendu en
+  avis ; formes de tva4b-3 (`notices`, proposition structurée, `ambiguous`) et référence RF facultative (C-5-5, AC-9) ;
+  écart calculé au serveur seulement (C-5-7), sens non prérempli pour un rectificatif (C-5-6) ; annulation sans motif
+  (C-5-10 tranchée par tva4b-1) ; paiement modifiable sur une version passée (C-5-13) ; section du manuel : complète
+  `sec:decompte-tva-comptabiliser` de tva4b-1 et ajoute `sec:decompte-tva-payer` (plus de `sec:comptabiliser-tva`) ;
+  `VatReturnNotices` réemployé. Statut laissé à `drafted` (MEDIUM+ remédiés : une passe de plus requise).
