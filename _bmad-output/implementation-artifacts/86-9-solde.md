@@ -46,13 +46,14 @@ limites écrites et suivies, et ses notes de version prêtes pour la release**.
   2. **Écran des codes TVA : formulaire en panneau** (règle d'interface du 10.12, C-0-22) — le dialogue `VatCodeDialog`
      de l'Epic 81 (neuf champs avec *Activité*) est laissé tel quel par 86-2 (C-2-18, Q-2-6) ; candidat au plafond ou
      issue (reprise de 86-2 P2 ; § A).
-  3. **Format des taux hors de l'epic** (C-0-21, C-0-24) : `format_rate` de `crates/kesh-report/src/pdf.rs:2031`
+  3. **Format des taux hors de l'epic** (C-0-21, C-0-24, amendés par C-0-27) : `format_rate` de `crates/kesh-report/src/pdf.rs:2031`
      (« 8.10 % » ; **pas** celui des factures : il sert le PDF du **rapport TVA**, `render_vat_report_pdf` `:2046`,
      que 83-6 retire, et le PDF du formulaire, `pdf/vat_form.rs:252`, `:693`, `:700`, que 86-5b AC-26 bascule sur
-     le formateur de 85-4a — il peut donc n'avoir plus d'appelant à la fin de l'epic, AC-6) et `formatVatRate` des
-     articles (`products/product-helpers.ts:43`), transmis à l'Epic 85 (points 17, 24 et 26 de
-     `a-reprendre-epic-85.md`) ; et les **catalogues existants** qui portent une espace ordinaire avant « % » en
-     fr-CH (86-3 P6 ; gabarits du sélecteur alignés par 85-4b, C-0-24) — reste à vérifier au solde (AC-6).
+     `format_vat_rate` de 85-4a — il peut donc n'avoir plus d'appelant à la fin de l'epic, AC-6) et `formatVatRate` des
+     articles (`products/product-helpers.ts:43`, que C-0-27 remplace par `formatSwissRate`), transmis à l'Epic 85 (points 17, 24 et 26 de
+     `a-reprendre-epic-85.md`) ; et les **catalogues existants** dont un taux ne suit pas la forme de C-0-27
+     (« % » ou espace insécable écrits dans la clé au lieu de passer par le formateur ; l'espace ordinaire de fr-CH,
+     elle, est la forme voulue, contrairement à ce que 86-3 P6 relevait sous C-0-24) — reste à vérifier au solde (AC-6).
   4. **Issue de limite du taux annuel** (art. 81 al. 2 OTVA, C-0-7), ouverte par 86-1b (tâche 9) — vérifiée ouverte
      et citée (AC-13).
 - **Issues peu coûteuses des modules touchés** : aucune liste reçue du mainteneur au kickoff (fichier d'epic,
@@ -117,10 +118,10 @@ limites écrites et suivies, et ses notes de version prêtes pour la release**.
    les retenues de l'AC-4, au Change Log de cette fiche, avant T2. Elles se ferment par `closes #N` **dans la PR de l'epic**, jamais
    dans un commit (`refs #N`).
 6. **Points de format hors de l'epic (point 3 du Contexte), tranchés à T0 sans entrer au plafond** : (a) `grep` des
-   catalogues `crates/kesh-i18n/locales/fr-CH/messages.ftl` et du frontend sur un « % » précédé d'une espace
-   ordinaire (` %` avec U+0020) dans une clé qui affiche un taux, et sur `format_rate` (`kesh-report`),
+   catalogues `crates/kesh-i18n/locales/fr-CH/messages.ftl` et du frontend sur un « % » écrit dans une clé qui
+   affiche un taux (le formateur le rend, C-0-27) ou sur une espace insécable (U+00A0) avant « % », et sur `format_rate` (`kesh-report`),
    `formatVatRate` et `format_vat_rate` hors des formateurs de 85-4a (`kesh_core::accounting::vat_lines::
-   format_vat_rate`, emplacement relu à T0) et de 85-4b (C-0-24) ; l'état de `format_rate` (`pdf.rs:2031`) se
+   format_vat_rate`, emplacement relu à T0) et `formatSwissRate` (`amount-format.ts`, C-0-27) ; l'état de `format_rate` (`pdf.rs:2031`) se
    relève : appelants restants après 83-6 et 86-5b AC-26, ou aucun — alors la fonction et ses assertions de test
    partent avec le dernier appelant, comme le prescrit 83-6 (`dead_code` rougirait le `clippy -D warnings`), dans
    la story qui retire ce dernier appelant ; si elle subsiste en fin d'epic sans appelant, c'est un défaut de 86-5b,
@@ -153,7 +154,7 @@ limites écrites et suivies, et ses notes de version prêtes pour la release**.
    phrases de la TDFN hors des chapitres nommés (`plan-comptable.tex:434`, `rapports-comptables.tex:641`, `:555`),
    qu'une liste de fichiers aurait laissées. Une seule voix : noms d'écrans et de boutons lus dans le catalogue fr-CH, codes de refus et d'avertissement lus
    dans `errors.rs` et les listes de codes du frontend, aucune phrase d'une story contredite par une autre, renvois
-   `\S\ref` résolus. **Les taux s'écrivent « 8,1 % »** (virgule, espace insécable `~` avant `\%`, C-0-21) dans le
+   `\S\ref` résolus. **Les taux s'écrivent « 8,1 % »** (virgule, espace ordinaire avant `\%`, sans insécable : C-0-21 amendé par C-0-27 ; allemand « 8.1 % », italien et anglais « 8.1% ») dans le
    texte neuf de l'epic ; un taux à point dans un texte de l'epic est corrigé, un taux à point dans un texte antérieur
    à l'epic entre à la liste de l'AC-1 (exclusion E1, P4). Chaque écart corrigé est listé au Change Log (fichier,
    phrase avant/après en une ligne).
@@ -545,7 +546,7 @@ propre revue de code complète.
 
 - Conception : § 0 (signaler, jamais bloquer), § 1.4, § 2.3, § 12 « TVA-6 » ; `droit-tva.md` § 11 (points à
   confirmer), § 11.5, § 11.7.
-- Registre : C-0-1, C-0-2, C-0-6, C-0-7, C-0-10, C-0-11, C-0-13, C-0-16 à C-0-24 ; C-1-13, C-2-18, Q-2-6, C-6-7.
+- Registre : C-0-1, C-0-2, C-0-6, C-0-7, C-0-10, C-0-11, C-0-13, C-0-16 à C-0-27 ; C-1-13, C-2-18, Q-2-6, C-6-7.
 - `CLAUDE.md` : § *Priorités des défauts* (story de solde, « on trace toujours », étiquette `bug`), § *Issue Tracking
   Rule* (mots-clés de fermeture), § *Review Iteration Rule* (le prompt nomme le manuel ; PDF aplati ; recompte),
   § *Migration breaking policy* (P5 à P8), § *Test Locally First*, § *Travailler à plusieurs développeurs* (fichiers
@@ -671,3 +672,7 @@ propre revue de code complète.
   (neufs), Q-9-4 (réponse changée). Valeurs greppées après patch : `format_rate`, « une à une », « 86-6 », « Epic 85 »,
   `:488`, `\b322\b`, « TDFN et en taux forfaitaire ». Statut : reste `drafted` (la passe a rendu dix MEDIUM ; une passe
   ciblée sur la remédiation — AC-6, AC-7 à AC-9, AC-12, AC-14 bis, AC-18, gate de montée, Q-9-4 — suit).
+- 2026-12-10 — **Validation P1, complément** (registre C-0-27, reçu après le commit de la passe) : le formateur de taux
+  à l'écran est `formatSwissRate`, au serveur `format_vat_rate`, **espace ordinaire**, pas d'insécable ; Contexte point 3,
+  AC-6 (la recherche vise désormais le « % » écrit dans une clé et l'insécable, non l'espace ordinaire) et AC-7 (taux du
+  manuel) réécrits en conséquence ; renvoi du registre étendu à C-0-27. Aucun décompte ajouté (reprise de décision).
