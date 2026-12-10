@@ -341,7 +341,7 @@ fn notice_traduite(n: &kesh_core::accounting::vat_annual::NoticeConcordance) -> 
             (
                 vec![("name", nom.clone())],
                 format!(
-                    "L'exercice {nom} n'est pas clos : la concordance annuelle s'établit après la clôture des comptes."
+                    "« {nom} » n'est pas clos : la concordance annuelle s'établit après la clôture des comptes."
                 ),
             )
         }
