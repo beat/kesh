@@ -98,6 +98,15 @@ en attendant celle du mainteneur.
   C-0-12) : sa fiche reste sur la branche au statut `moved`, à reprendre par cet epic, qui couvre alors toutes les
   méthodes. Stories de l'epic : 86-1a, 86-1b, 86-2, 86-3, 86-4, 86-5a, 86-5b, 86-6, 86-8, 86-9 (dix).
 
+- **C-0-17** (orchestrateur, application de C-0-15 après la validation P2 ciblée de 86-4, trois défauts recyclés) —
+  **86-4 se découpe** en 86-4a (serveur : écritures des documents en TDFN, inventaire des chemins, API) et 86-4b
+  (écran : avis, formulaires, i18n, manuel, captures, E2E). Pour tenir la borne de dix stories, **86-8 (transitions
+  de méthode) sort de l'epic**, proposée à l'**Epic 87**, qui porte déjà la transition convenu ↔ reçu (conception 7.3) :
+  toutes les écritures de transition au même endroit ; sa fiche reste sur la branche au statut `moved`. Si l'Epic 87
+  ne la prend pas, elle ouvre un epic de suite de la TDFN (proposé au mainteneur). Stories de l'epic : 86-1a, 86-1b,
+  86-2, 86-3, 86-4a, 86-4b, 86-5a, 86-5b, 86-6, 86-9 (dix). Alternative écartée : dépasser dix stories (borne du
+  kickoff).
+
 ## Questions produit
 
 - **Q-0-1** (kickoff) — Les **codes d'activité** au formulaire et sur la facture : le taux légal affiché vient de la
