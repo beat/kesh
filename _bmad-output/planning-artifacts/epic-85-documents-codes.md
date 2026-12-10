@@ -164,6 +164,13 @@ l'Epic 85, l'interface vaut dans l'autre sens : la première arrivée pose la si
   de la page**, non dans une fenêtre ; une fiche à historique a sa **page entière** ; une fenêtre de création rapide
   reste permise, réduite aux champs indispensables. S'applique à 85-4b, 85-5 (dialogues de l'avoir et du solde) et
   85-7b.
+- **Partage avec l'Epic 86** (registre de l'Epic 86, C-0-3) : l'Epic 85 code les documents en méthode effective ; les
+  dates d'une année en TDFN ou en taux forfaitaire sont traitées par 86-4a (base TVA comprise contre le code d'activité,
+  aucune ligne de TVA ; facture fournisseur sans impôt préalable), qui ajoute aux raisons de `VAT_DOCUMENT_NOT_CODED`
+  `sale_method_differs` et `expense_nature_account`. Le prédicat de méthode est `VatMethod::impot_au_decompte` (86-3),
+  auquel le prédicat unique « année servie » se branche. La répartition au plus fort reste de 85-3 est une fonction
+  générique réemployée par 86-4a et 88-3a. Après les Epics 86 et 87, `VAT_DOCUMENT_NOT_CODED` ne garde que les cas que
+  ni l'un ni l'autre ne servent.
 - **Migrations voisines** : TVA-4b a renuméroté la sienne en `20261215000001` ; l'Epic 85 garde `20261214000001`.
 
 ## Contrat de l'API

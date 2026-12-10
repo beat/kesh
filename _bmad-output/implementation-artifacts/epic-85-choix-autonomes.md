@@ -65,6 +65,13 @@ réponse éventuelle.
   fiche).
 - **C-0-12** (kickoff) — **Plafond du solde : 3 issues** ; liste des issues peu coûteuses demandée au mainteneur.
 
+- **C-0-13** (reprise, 2026-12-10) — Points des Epics 86, 87, 88 et TVA-4b intégrés (fichier
+  `a-reprendre-epic-85.md` du dossier de travail) : colonne `price_display` posée par 85-2 pour la story 8.3 ; prédicat
+  unique « année servie en documents codés » défini par 85-4a ; partage avec l'Epic 86 (TDFN par 86-4a) — **complète
+  C-0-4** : la branche « année non servie » de l'Epic 85 cède la place à 86-4a pour la TDFN et le taux forfaitaire, et à
+  87-1a pour le reçu, par ce seul prédicat. Décisions du mainteneur du 2026-12-10 : taux écrits « 8,1 % » en français ;
+  règle d'interface (panneau de la page pour un formulaire de quatre champs ou plus).
+
 ## Questions produit
 
 *(Aucune au kickoff : les points ouverts sont tranchés ci-dessus ou par les décisions rappelées au fichier d'epic. Les
