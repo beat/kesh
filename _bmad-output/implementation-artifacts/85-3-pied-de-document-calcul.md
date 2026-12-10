@@ -68,7 +68,7 @@ centime des pièces émises**.
    pub struct Pied { pub net: Decimal, pub par_taux: Vec<TauxPied>, pub brut: Decimal,
                      pub arrondi: Decimal, pub total: Decimal }
    pub enum RefusPied { TypeNonServi,                           // une ligne `gross` sans la branche de 8.3
-                        RepartitionIncoherente }                // AC-4 : les parts ne peuvent atteindre le total
+                        RepartitionIncoherente }                // AC-4 : total trop loin des parts exactes
    pub fn pied(lignes: &[LignePied], regle: VatRounding, arrondi_5ct: ArrondiPied) -> Result<Pied, RefusPied>;
    /// Branche TTC : déclarée ici, implémentée par la story 8.3 de l'Epic 88. Reçoit la règle de la pièce
    /// (l'extraction en dépend : `per_line` ligne par ligne, `per_rate` une fois par taux — C-3-12).
@@ -124,7 +124,9 @@ centime des pièces émises**.
    TVA du taux. `net` par code = Σ montants du code. **`PerLine`** : `tva` par code = Σ des TVA de ligne du code (aucun
    écart). **`PerRate`** : méthode du **plus fort reste** sur les centimes — la part exacte du code est
    `net_code × taux / 100` ; chaque code reçoit d'abord cette part **tronquée au centime**, puis les centimes qui
-   manquent pour atteindre la TVA du taux (`tva_du_taux − Σ parts tronquées`, de 0 à n−1 centimes pour n codes) vont un
+   manquent pour atteindre la TVA du taux (`tva_du_taux − Σ parts tronquées`, de 0 à n centimes pour n codes : la TVA du taux étant arrondie au centime, elle
+   peut dépasser d'un demi-centime la somme des parts exactes — un seul code, net 0,20 à 8,1 % : part exacte 0,0162,
+   tronquée 0,01, TVA du taux 0,02, un centime à donner) vont un
    à un aux codes de plus grand reste, départage par `code_id` croissant, `None` en dernier. La somme des TVA par code
    **égale exactement** la TVA du taux, et **aucune part n'est négative** (garantie que « tout l'écart au code de plus
    grand net » n'a pas : quatre codes de 0,05 à 10 % arrondis chacun à 0,01 donnent 0,04 contre 0,02 pour le taux, d'où
@@ -136,12 +138,15 @@ centime des pièces émises**.
    Contrat : l'appelant fournit les **parts exactes** (non arrondies) — la fonction ne divise pas, car les trois
    appelants calculent la part exacte autrement (ici `net_code × taux / 100` ; 88-3a `brut_code × tva_gross ÷ B` ;
    86-4a un prorata de HT par (compte, code) ; multiplier avant de diviser, en `Decimal`) ; chaque part est **tronquée
-   au centime** (vers zéro) ; l'écart `total − Σ parts tronquées` s'exprime en centimes entiers ; son signe *s* (celui de l'écart, non
+   au centime** (vers zéro) ; **contrat sur `total`** : `|total − Σ parts exactes| < 0,01` (ici `total` est la TVA du
+   taux arrondie, à au plus un demi-centime de `net × taux / 100` ; pour 88-3a et 86-4a il lui est égal), sinon
+   `Err(RepartitionIncoherente)` ; l'écart `total − Σ parts tronquées` s'exprime en centimes entiers ; son signe *s* (celui de l'écart, non
    celui de `total` : des parts de signes mêlés peuvent donner un écart de signe contraire à `total`, ou un `total` nul
    et un écart non nul — ex. 1,010 ; −0,009 ; −0,009 ; 0,008 pour un `total` de 1,00 : tronquées, 1,01 ; 0 ; 0 ; 0, écart
    −0,01) ; une part est *candidate* quand sa part exacte moins sa part tronquée est de signe *s* (reste non nul) ; la
-   valeur absolue de l'écart est **strictement inférieure** au nombre *p* de candidates (chaque reste est de valeur absolue
-   inférieure à un centime), faute de quoi `Err(RepartitionIncoherente)` (jamais un `unwrap` ni un `unreachable!`,
+   valeur absolue de l'écart est **au plus** le nombre *p* de candidates (l'écart vaut la somme des restes plus
+   `total − Σ parts exactes` ; chaque reste est de valeur absolue inférieure à un centime, et le second terme aussi, si
+   bien que |écart| < *p* + 1 centime, donc |écart| ≤ *p* en centimes entiers ; *p* = 0 impose un écart nul), faute de quoi `Err(RepartitionIncoherente)` (jamais un `unwrap` ni un `unreachable!`,
    § *Pattern batch*) ; ces centimes, de signe *s*, vont un à un aux candidates de plus grand reste (valeur absolue de la
    part exacte moins celle de la part tronquée, soit |reste|), **égalité départagée par la clé croissante**
    (`K: Ord`) ; une part exacte nulle ne reçoit rien ; le résultat garde l'ordre d'entrée. La clé d'un code est un
@@ -149,7 +154,9 @@ centime des pièces émises**.
    `K = Option<i64>` brut renverserait le départage décidé ici) ; la clé d'un compte est `i64` ; une clé (compte,
    code) est le couple. Tests : Σ exacte = `total` (propriété, générateur d'AC-2), chaque part dans [tronquée,
    tronquée + 0,01] si *s* est positif, dans [tronquée − 0,01, tronquée] s'il est négatif, départage par clé et `None` en dernier, les quatre codes de 0,05 à 10 %, une clé composée,
-   l'exemple à signes mêlés ci-dessus (écart de signe contraire à `total`), un `total` nul à écart non nul, et `Err` si l'écart atteint ou dépasse *p* centimes.
+   l'exemple à signes mêlés ci-dessus (écart de signe contraire à `total`), un `total` nul à écart non nul, un code seul dont la TVA du taux est arrondie vers le haut (net 0,20 à 8,1 % :
+   écart d'un centime pour *p* = 1, rendu `Ok` à 0,02), `Err` si l'écart dépasse *p* centimes, et `Err` si
+   `|total − Σ parts exactes|` atteint 0,01.
    **Écart d'un code à son attendu base × taux** (pour que 85-4a ne fasse pas naître `VAT_AMOUNT_DEVIATION` sur un
    pied juste) : en `per_rate`, `|tva_code − line_vat_amount(net_code, taux)| ≤ 0,01` (propriété) ; en `per_line`, la
    somme des TVA de ligne peut s'écarter de `line_vat_amount(net_code, taux)` de plus d'un centime pour un code à
@@ -427,6 +434,21 @@ QR divergeraient. Risque accepté ; la revue de code relit chaque consommateur c
   s'arrête. Alternative écartée : garder l'AC conditionnel (« si le rapport existe encore, le recoller aux pièces
   `per_rate` ») — du code écrit pour un rapport que la même release retire.
 
+## Recontrôle à l'étape 0 du développement
+
+Écrit à la passe P8, la dernière permise (plafond de huit) : la remédiation de la P8 n'a été relue par aucune passe.
+Avant toute ligne de code, relire et citer au Change Log :
+
+- **AC-4, contrat de `repartir_au_plus_fort_reste`** : `|total − Σ parts exactes| < 0,01`, borne |écart| ≤ *p* (et non
+  « strictement inférieure »), refus au-delà. Recompter sur trois cas à la main avant d'écrire la fonction : un code
+  seul arrondi vers le haut (net 0,20 à 8,1 % → 0,02, `Ok`), l'exemple à signes mêlés de l'AC-4 (écart −0,01, `Ok`),
+  un `total` à 0,01 ou plus de la somme exacte (`Err`). La propriété « Σ exacte = `total` » sur le générateur d'AC-2
+  doit passer en `per_rate` sans aucun `Err`.
+- **AC-4, premier paragraphe** : « de 0 à n centimes pour n codes » (la TVA du taux est arrondie).
+- **Fiches 88-3a et 86-4a** (hors de cette fiche) : si elles recopient la borne « strictement inférieure » ou la règle
+  « de même signe que `total` », les aligner sur l'AC-4 ; elles réemploient la fonction, non sa rédaction.
+- Les mentions datées « à la passe P6 » (Contexte, AC-12, Dépendances) : statuts de 83-6 et 85-1 relus au registre.
+
 ## Notes de version
 
 - Les factures et avoirs neufs arrondissent la TVA au centime **par taux** (puis aux 5 centimes) ; les pièces
@@ -500,3 +522,17 @@ QR divergeraient. Risque accepté ; la revue de code relit chaque consommateur c
   dont le reste est de ce signe, la borne est le nombre de candidates, et la plage testée suit le signe. LOW — « à la
   passe P6 » écrit en dur dans trois mentions de statut (Contexte, AC-12, Dépendances) : datées, à relire à l'étape 0.
   Statut `drafted` (deux MEDIUM : une passe de plus est requise).
+- 2026-12-10 — Validation P8 (ciblée sur la P7) : 0 CRITICAL, 1 HIGH, 0 MEDIUM, 1 LOW avant remédiation ; passe
+  ciblée, modèle B. Remédiations de la P7 recoupées : l'exemple à signes mêlés est juste (Σ exacte 1,000 = `total` ;
+  tronquées 1,01 ; 0 ; 0 ; 0 ; écart −0,01 ; deux candidates ; résultat 1,01 ; −0,01 ; 0 ; 0), le signe de l'écart et
+  les candidates sont justes, le résidu « *n* centimes » de la ligne des tests est corrigé (grep de « dépasse *n* » :
+  Change Log seul). HIGH — la borne « strictement inférieure à *p* », posée en P6 et redite en P7, supposait
+  `total = Σ parts exactes` ; en `per_rate`, `total` est la TVA du taux **arrondie** : un code seul, net 0,20 à 8,1 %,
+  part exacte 0,0162, tronquée 0,01, TVA du taux 0,02, écart 1 pour *p* = 1 → `Err(RepartitionIncoherente)` sur une
+  pièce ordinaire (toute facture à un code par taux dont la TVA s'arrondit vers le haut). Remédié : contrat
+  `|total − Σ parts exactes| < 0,01` (refus sinon), borne |écart| ≤ *p* avec sa preuve, test du code seul arrondi vers
+  le haut et du contrat ; même défaut au premier paragraphe de l'AC-4 (« de 0 à n−1 centimes », faux pour la même
+  raison : corrigé en « de 0 à n ») et commentaire de `RefusPied`. Grep des valeurs « n−1 », « strictement inf »,
+  « atteint ou dépasse » : Change Log seul. LOW — les mentions datées « à la passe P6 » restent (relevé P7), versées au
+  recontrôle. Section « Recontrôle à l'étape 0 du développement » ajoutée. Statut `drafted` : la clôture au plafond
+  sur findings corrigés (CLAUDE.md) ne vise que des MEDIUM ; un HIGH corrigé sans relecture se décide au-dessus de la passe.
