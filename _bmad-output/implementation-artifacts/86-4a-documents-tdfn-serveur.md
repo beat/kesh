@@ -1,6 +1,6 @@
 # Story 86-4a : Les documents en TDFN et au taux forfaitaire — serveur
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 86 « TDFN et taux forfaitaires » (TVA-6 de la conception, story 6.2, partie serveur). Fiche issue du **découpage
 de la story 86-4** (registre, **C-0-17**, 2026-12-10), après sa validation P2 ciblée qui a relevé trois défauts
@@ -943,8 +943,8 @@ Q-4-1 à Q-4-5. C-4-9 est à 86-4b ; C-4-10 et C-4-13 figurent dans les deux fic
   Transmission : 85-5 AC-1 étape 1 lit l'accesseur, non `Servi | NonServi(Received)` écrit à la main. Réversible : oui
   (calcul pur, aucune donnée).
 - **C-4a-8** *(validation P2)* — **Rang de ligne des avertissements de taux net relayés** (AC-11) : converti par la
-  règle de 85-4a AC-6 pour la facture, la même sur les lignes de l'avoir, retiré pour le solde (aucune ligne de
-  document). Contexte : relus de l'écriture, ils portent le rang d'écriture, que l'écran de 86-4b (C-4b-7) ne doit pas
+  règle de 85-4a AC-6 pour la facture, la même sur les lignes de l'avoir, et, pour le solde (aucune ligne de
+  document), sur les lignes de la facture soldée (registre C-0-25 ; la P2 retirait `line` au solde). Contexte : relus de l'écriture, ils portent le rang d'écriture, que l'écran de 86-4b (C-4b-7) ne doit pas
   reconvertir. Alternative : rendre le rang d'écriture et laisser l'écran convertir (écartée : seconde règle côté
   écran, sans les données). Réversible : oui (forme de sortie). *(Complété à la validation P3 : C-4a-9 ; « retiré pour
   le solde » remplacé à la validation P4 par la position de la facture soldée, registre C-0-25.)*
@@ -1077,3 +1077,12 @@ Q-4-1 à Q-4-5. C-4-9 est à 86-4b ; C-4-10 et C-4-13 figurent dans les deux fic
   (`documentLine`, `absent pour le solde`, `retiré pour le solde`, `sans \`line\``) : restes voulus seulement (C-4a-8
   annoté, C-4a-9 révisé, AC-11 et test 14 qui l'excluent, Change Log P3). Statut : `drafted` (un MEDIUM au-dessus de
   LOW, recyclé : une passe de plus est requise).
+- 2026-12-10 — **Validation P5 (ciblée sur la P4)** (passe ciblée, contexte frais ; une lentille : la remédiation du
+  commit `ea7882316`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW**, remédié. La remédiation P4 est juste : AC-11, test 14,
+  mutation 24, T3, Dépendances et C-4a-9 disent tous `line` = position dans le document de la première ligne chiffrée du
+  code du groupe, solde compris, sans champ `documentLine`, conformément au registre C-0-25 et à 86-4b (C-4b-7, AC-4 (i)) ;
+  la règle citée (lignes chiffrées, `line_total > 0`) est celle de 85-4a AC-6. **Remédié** : (L1) le corps de C-4a-8
+  disait encore « retiré pour le solde » (seule une annotation en fin d'entrée le corrigeait) — corps réécrit. Valeurs
+  grepées dans toute la fiche (`documentLine`, `retiré pour le solde`, `absent pour le solde`, `rang d'écriture`) : restes
+  voulus seulement (AC-11, test 14 qui excluent `documentLine`, C-4a-9 révisé, Change Log P3 et P4). Reprises croisées
+  visant 86-4a : toutes appliquées. Aucun MEDIUM : statut `ready-for-dev`.
