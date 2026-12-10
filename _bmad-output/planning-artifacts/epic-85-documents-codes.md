@@ -95,7 +95,7 @@ factures fournisseur, #396 a), `VAT_CODE_INACTIVE`, `VAT_CODE_NOT_VALID_FOR_METH
 (sans `priceType`) et sur l'article ; `vatAmount`, `declaredBaseAmount` sur la ligne de facture fournisseur ;
 `pricesIncludeVat` sur la facture fournisseur ; `vatRounding`, `supplyCountry`, `customerVatNumber` sur la facture
 (lecture) ; `vatNumber` sur le contact ; `defaultProductPriceType` aux réglages de facturation ; `footer` (pied de
-document : `net`, `vatByRate[]`, `gross`, `rounding`, `total`) et `vatRounding` en lecture sur la facture et l'avoir. Également : `warnings` (avertissements non bloquants des réponses de facture), `productId` **transitoire** sur la ligne envoyée (jamais persisté : la ligne ne garde pas son article) et sur `GET /vat-codes/proposal`. Constante `TERRITOIRE_SUISSE` (Suisse et Liechtenstein) pour les avertissements de pays.
+document : `net`, `vatByRate[]`, `gross`, `rounding`, `total`) et `vatRounding` en lecture sur la facture et l'avoir. Également : `warnings` (avertissements non bloquants des réponses de facture), `productId` **transitoire** sur la ligne envoyée (jamais persisté : la ligne ne garde pas son article) et sur `GET /vat-codes/proposal`. Paramètre `context=sale_document` de `GET /vat-codes/proposal` (`accountId` facultatif dans ce contexte) ; avertissement `VAT_CODE_PROPOSAL_NOT_APPLIED` (proposition non posée car incompatible avec le taux envoyé). Constante `TERRITOIRE_SUISSE` (Suisse et Liechtenstein) pour les avertissements de pays.
 
 **Audit** : les entrées existantes des documents portent les champs neufs (`vatCodeId`, `priceType`…) ; aucune action
 d'audit neuve n'est attendue, sauf si une fiche en motive une.
