@@ -1522,11 +1522,11 @@ development_status:
   # 2026-12-10 — reste de l'Epic 88 (8.3 à 8.5) : branche epic/tva-8-reste partie de epic/tva-4-depots (75f6a73c5) ;
   # fichier planning-artifacts/epic-88-reste-prix-manuel.md ; registre epic-88-reste-choix-autonomes.md ; dépend de l'Epic 85.
   88-3a-prix-ttc-calcul-serveur: split  # 2026-12-10 découpée en 88-3a1 et 88-3a2 (C-0-15) après validation P1 0/2/5/6 → P2 0/1/2/7 → P3 0/0/3/1 → P4 0/0/4/2
-  88-3a1-prix-ttc-calcul-pur: drafted  # 2026-12-10 issue du découpage de 88-3a ; kesh-core ; validation à reprendre
-  88-3a2-prix-ttc-validation-api: drafted  # 2026-12-10 issue du découpage de 88-3a ; dépend de 88-3a1 ; validation à reprendre
-  88-3b-prix-ttc-ecrans: backlog
-  88-4-manuel-guide-api-tva: backlog
-  88-5-solde: backlog
+  88-3a1-prix-ttc-calcul-pur: ready-for-dev  # 2026-12-10 issue du découpage de 88-3a ; kesh-core ; validation terminée en P4 (0 au-dessus de LOW) ; P1 0/0/4/6 → P2 0/0/1/2 → P3 0/0/2/1 → P4 0/0/0/2
+  88-3a2-prix-ttc-validation-api: ready-for-dev  # 2026-12-10 issue du découpage de 88-3a ; dépend de 88-3a1 ; validation terminée en P4 (0 au-dessus de LOW) ; P1 0/0/7/5 → P2 0/0/1/3 → P3 0/0/2/0 → P4 0/0/0/1
+  88-3b-prix-ttc-ecrans: ready-for-dev  # 2026-12-10 validation terminée (0 au-dessus de LOW)
+  88-4-manuel-guide-api-tva: ready-for-dev  # 2026-12-10 validation terminée en P5 (0 au-dessus de LOW)
+  88-5-solde: ready-for-dev  # 2026-12-10 validation terminée en P3 (0 au-dessus de LOW)
   epic-88-retrospective: optional
 
   # Epic 73: Corrections, suite (ouvert le 2026-12-01 ; point jeudi 2026-12-03 au soir : release du 4.12 ou intermédiaire)

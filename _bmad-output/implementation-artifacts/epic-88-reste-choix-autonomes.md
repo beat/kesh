@@ -78,4 +78,10 @@ jour **par union** (une entrée par choix, `C-<story>-<k>` ; un numéro en doubl
 
 ### Choix des fiches (reportés par union)
 
-*(à reporter par l'orchestrateur après chaque fiche et chaque passe)*
+Les choix propres à chaque story vivent dans sa fiche, section des choix autonomes, et ne sont pas recopiés ici :
+- 88-3a1 : C-3a1-* (dont la tolérance en formule `0,015 × (1 + taux ÷ 100) + 0,005`, AC-5) ;
+- 88-3a2 : C-3a2-1 à C-3a2-5 (C-3a2-5 : écart base × taux d'une pièce TTC, deux centimes au plus pour un taux d'au plus
+  30 %, somme des bornes plus 0,005 pour un code mixte) ;
+- 88-3b, 88-4, 88-5 : leurs C-3b-*, C-4-*, C-5-*.
+Reprises à l'étape 0 du développement : `kesh-gate-logs/epic-tva/epic-88-reste/reprises-croisees.md` (88-3b et 88-4 :
+« deux centimes au plus pour un taux d'au plus 30 % »).
