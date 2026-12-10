@@ -135,8 +135,9 @@ vat_base_amount` ~l. 4752, recopie ~l. 4814-4834) et n'est pas contrôlée (C-4-
 
 ### B. Ce que Kesh lit au grand livre (`kesh-db`)
 
-6. **AC-6 — Le reste différé d'une facture**, fonction `vat_transfert::restes_de_la_facture_in_tx(tx, company_id,
-   invoice_id) -> RestesDifferes` (module neuf `crates/kesh-db/src/repositories/vat_transfert.rs`) : somme, **par
+6. **AC-6 — Le reste différé d'une facture**, fonction `vat_transfert::restes_de_la_piece_in_tx(tx, company_id,
+   PieceRef) -> RestesDifferes` (module neuf `crates/kesh-db/src/repositories/vat_transfert.rs` ; `PieceRef {
+   Invoice(id), SupplierInvoice(id) }`, le second servi par 87-2b ; cette story n'en sert que le premier) : somme, **par
    code**, des lignes de rôle **différé** des seules écritures **que la facture possède** :
    - son écriture de vente (`invoices.journal_entry_id`) ;
    - l'écriture de son avoir émis (`credit_notes.journal_entry_id`, `status = 'issued'`) ;
@@ -399,6 +400,18 @@ en `200`, audit `vat_transfer` présent en reçu et absent en convenu.
   `sale_receivable_account`). Le compte de TVA due est pris `FOR UPDATE` par son accesseur, **après** le compte
   d'arrondi et **avant** l'exercice (ordre « arrondi, puis TVA due » des commentaires de `write_off_invoice`,
   `invoice_settlements_write.rs:745-760`) ; les routes sont déjà rejouées sur interblocage.
+- **Lecteurs des lignes d'une écriture de règlement** (étape 0, `grep` de `journal_entry_lines` joint à
+  `invoice_settlements` ou lu par `line_order`) : les lecteurs connus filtrent par compte (`sale_receivable_account`,
+  `invoice_settlements.rs:729` ; rattachement, `reconciliation_link.rs:152-157`, borné au compte de banque) ou lisent
+  par position avant les lignes ajoutées (`difference_account_of`, `grouped_settlements.rs:1607`). Le lecteur
+  **fournisseur** (`supplier_difference_account_of`, `:1639`) compte toutes les lignes et lit la dernière : 87-2b
+  l'adapte. Tout lecteur qui sommerait toutes les lignes d'une écriture de règlement exclut les lignes codées (les
+  lignes de transfert sont les seules lignes codées d'une écriture de règlement).
+- **Côté et rôle du compte différé** : en client, les lignes différées sont sur un compte `VatPayableDeferred`
+  (côté `Vente`) ; une ligne `tax_deferred` d'une facture client sur un compte `VatRecoverableDeferred` →
+  `VAT_DEFERRED_BALANCE_INCONSISTENT` (`several_deferred_accounts`). 87-2b généralise : le côté de chaque reste se lit
+  au rôle de son compte différé (`VatPayableDeferred` → `Vente`, cible TVA due ; `VatRecoverableDeferred` → `Achat`,
+  cible impôt préalable), un appel de `calculer_transfert` par côté.
 - **Ce qui ne change pas** : le reste dû (`amount_due`, sur `invoice_settlements`), `paid_at`, `version`, le lettrage
   `document` (lignes de créance seulement — les lignes de transfert sont sur des comptes de TVA), les frais de rappel.
 - **Pas de lecture du réglage de l'année** pour décider du transfert (AC-7, C-0-6) ; le réglage n'est lu que par les
@@ -429,7 +442,7 @@ l'orchestrateur sépare « S2 solde » en story propre (proposition, non appliqu
   `VatDeferredBalanceInconsistent` et le point d'entrée `sources_de_transition` ; aucun type propre au client dans le
   module pur.
 - **87-3a** : remplit `sources_de_transition` (écritures de transition de la pièce et leurs contre-passations) ;
-  réemploie `restes_de_la_facture_in_tx` pour proposer la transition reçu → convenu et pour la concordance des comptes
+  réemploie `restes_de_la_piece_in_tx` pour proposer la transition reçu → convenu et pour la concordance des comptes
   différés ; une pièce transitionnée convenu → reçu a des restes non vides et se règle donc avec transfert par cette
   story, sans code de plus.
 - **Epic 85** : **85-5** (le fichier d'epic dit 85-4) — `write_off_vat_shares` par code, forme v2 de `write_off_vat`
@@ -488,3 +501,4 @@ l'orchestrateur sépare « S2 solde » en story propre (proposition, non appliqu
 ## Change Log
 
 - 2026-12-10 — Fiche créée (agent de fiche, mode non interactif). Statut `drafted`.
+- 2026-12-10 — Cohérence avec 87-2b (même agent) : `restes_de_la_piece_in_tx(PieceRef)` au lieu d'une fonction propre aux factures client ; lecteurs des lignes de règlement et côté du compte différé aux Dev Notes.
