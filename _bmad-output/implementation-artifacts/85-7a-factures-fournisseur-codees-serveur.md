@@ -131,8 +131,9 @@ non déductible, acquisitions), et que le décompte le reprenne sans recodage**.
    `VAT_CODE_PROPOSAL_NOT_APPLIED` (`line`, `details: { proposedVatCodeId, source, sent, codeRate }`, la forme de
    85-4a). Motif : sans cela, l'AC-4 remplacerait le taux — donc la TVA ou le net, donc le total — d'une pièce dont le
    taux a été saisi, par une décision de Kesh que l'utilisateur n'a pas prise ; la **TVA facturée** est un fait de la
-   pièce. La validation refuse alors la ligne (`VAT_CODE_REQUIRED`, proposition dans `details`), l'écran l'offre en un
-   clic, taux montré. **Une ligne de TVA seule n'est jamais proposée** (son taux est 0 par construction : la
+   pièce. La validation refuse alors la ligne (`VAT_CODE_REQUIRED`, proposition dans `details`) ; l'écran la montre et
+   renvoie à la modification de la facture, **sans application en un clic** (85-7b C-7b-9, comme 85-4b C-4b-8 : la
+   fiche est en lecture seule). **Une ligne de TVA seule n'est jamais proposée** (son taux est 0 par construction : la
    compatibilité la refuserait chaque fois, avec un avertissement parasite) ; elle reçoit son code de l'utilisateur,
    et sans code la validation la refuse avec `proposedVatCodeId: null` (C-7a-15).
 4. **AC-4** — **Taux, sur tous les chemins.** Le taux porté par la ligne (`vat_rate`, instantané lisible) se règle
@@ -172,7 +173,10 @@ non déductible, acquisitions), et que le décompte le reprenne sans recodage**.
    dans le premier. `vatAmount` **refusé** (`400 SUPPLIER_LINE_VAT_NOT_ALLOWED`, ligne nommée) sur une ligne
    d'acquisition (contradiction certaine : le code dit que rien n'est facturé) et sur une ligne de TVA seule (la
    ligne *est* la TVA) ; une `vatRate` ≠ 0 sur une ligne de TVA seule est refusée de même (`400 VALIDATION_ERROR`,
-   ligne nommée). `vatAmount` = 0 vaut absent.
+   ligne nommée). **`vatAmount` = 0 saisi est une TVA facturée nulle ; absent, la TVA retenue est l'attendue**
+   (C-7a-19) : sur une ligne ordinaire codée à un taux non nul, un 0 saisi s'écrit comme tel (aucune déduction, net =
+   brut en TTC) et l'écart avec l'attendue avertit (`VAT_AMOUNT_DEVIATION`) ; sur une ligne d'acquisition ou de TVA
+   seule, un 0 est admis et sans effet (rien n'est facturé ; seul un montant > 0 est refusé ci-dessus).
 
 **Canal des avertissements** (tous ceux de cette fiche : `VAT_RATE_FROM_CODE`, `VAT_RATE_MISSING_AT_DATE`,
 `VAT_AMOUNT_DEVIATION` de ligne et de groupe, `VAT_DOCUMENT_NOT_CODED`) : le champ additif **`warnings`** de la réponse
@@ -246,7 +250,7 @@ rend pas).
    total > 0, taux 0-100) : `quantity = 1`, `unit_price = line_total` = montant de la TVA (> 0), `vat_rate = 0`,
    `declaredBaseAmount` = valeur déclarée. **La ligne est de TVA seule si et seulement si `declaredBaseAmount` est
    présent** — aucune autre colonne ne la marque (85-2) : le serveur n'a donc **pas** de refus « sans base déclarée »
-   (une telle ligne est une ligne ordinaire) ; ce garde est de l'écran (85-7b AC-5). Contrôles de l'écriture : code
+   (une telle ligne est une ligne ordinaire) ; ce garde est de l'écran (85-7b AC-9). Contrôles de l'écriture : code
    de **forme `Ordinaire`** (la fonction de forme admise de l'AC-3 et de l'AC-6 ; un code d'acquisition, ou un autre
    genre, est refusé par `SUPPLIER_LINE_VAT_CODE_KIND` au rang des genres de l'AC-6, avant tout refus de l'AC-8),
    `quantity = 1` et
@@ -272,7 +276,10 @@ rend pas).
     avertissement (`NonAssujetti`). Les codes saisis restent sur les lignes (Epics 86 et
     87). **Une ligne d'acquisition ou de TVA seule dans ces années** est écrite comme une ligne ordinaire (charge au
     montant facturé, rien d'autre : pas de TVA due ni de déduction) et l'avertissement le dit — l'impôt sur les
-    acquisitions dû en TDFN reste à servir par l'Epic 86. ⚠️ **Ce qui change sous l'Epic 86** (86-4a AC-16 à AC-18,
+    acquisitions dû en TDFN reste à servir par l'Epic 86. **Forme** : le même avertissement `VAT_DOCUMENT_NOT_CODED`,
+    une fois par pièce, avec la clé additive `details.uncountedLines: [ { position, form: "acquisition" | "vat_only" } ]`
+    (positions des lignes de la pièce, présente seulement s'il y en a ; `reason` inchangée) — aucun code neuf, la forme
+    de 85-4a reste lisible telle quelle. ⚠️ **Ce qui change sous l'Epic 86** (86-4a AC-16 à AC-18,
     lu à sa fiche) : en TDFN et en taux forfaitaire, la facture fournisseur écrit la charge au **brut**, sans
     impôt préalable, un code posé en rôle `base`, la TVA seule en charge ; le test « octet pour octet » de ces deux
     années est alors **réécrit par l'Epic 86**, non par cette story (qui garde l'écriture actuelle, fausse en TDFN,
@@ -306,7 +313,8 @@ rend pas).
     `VAT_AMOUNT_DEVIATION`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, les refus de taux) l'écrit **`8,1 %`** en français
     (virgule, espace insécable avant `%`), en allemand, italien et anglais la forme d'avant la v0.26.0, par **la
     fonction de formatage d'un taux par locale que pose 85-4a** (AC-6, C-4a-23) :
-    `kesh_i18n::formatting::format_vat_rate(rate: &Decimal, locale: Locale) -> String`, réemployée ici (relue à
+    `kesh_core::accounting::vat_lines::format_vat_rate(rate: &Decimal, langue: LangueTaux) -> String` (emplacement
+    déplacé par la P7 de 85-4a, Q-4a-p7-1), réemployée ici (relue à
     l'étape 0) ; cette story n'en définit aucune autre (C-7a-18). Les `details` de la forme de 85-4a
     (`VAT_RATE_FROM_CODE` : `sent`, `applied` ; `VAT_CODE_PROPOSAL_NOT_APPLIED` : `sent`, `codeRate`) portent les taux
     **en nombres décimaux, jamais en texte**, comme 85-4a (même code, même forme) ; seul le contrat existant de
@@ -324,8 +332,13 @@ rend pas).
     **Aucune lecture, aucune I/O.**
     `kesh-db` n'a que les lectures et l'appel (DRY : la seule définition du partage déductible / non déductible, de
     la dette et de la déduction d'une acquisition). **Table de vecteurs** `crates/kesh-core/tests/fixtures/achat-vecteurs.json`
-    (HT et TTC, avec et sans `vatAmount`, code à 50 %, acquisition, TVA seule, ligne à TVA nulle), lue par les tests
-    Rust **et** par le miroir Vitest de 85-7b (qui la consomme sans la réécrire).
+    (HT et TTC, avec et sans `vatAmount`, `vatAmount` 0 saisi, code à 50 %, acquisition, TVA seule, ligne à TVA nulle),
+    lue par les tests Rust **et** par le miroir Vitest de 85-7b (qui la consomme sans la réécrire). **Schéma** : par
+    vecteur, `pricesIncludeVat`, `lines[]` en entrée (`form` : `ordinary` | `acquisition` | `vat_only`, `lineTotal`,
+    `vatRate`, `vatAmount` facultatif, `codeRate` et `deductiblePct` du code) et, attendus par ligne, `net`, `vat`,
+    `gross`, **`deductibleVat`, `nonDeductibleVat`, `acquisitionTax`** (les noms de la réponse de l'AC-16), plus les Σ
+    `net`, `vat`, `gross` ; les parts se vérifient en Rust par l'assembleur (la même valeur que la réponse), au moins
+    dix vecteurs, chaque forme et les deux conventions présentes.
 16. **AC-16** — **La dette se lit sur une ligne qui n'est plus forcément la seule au crédit.** `purchase_payable_line`
     (`supplier_invoices.rs:2432`) rend « la première ligne au crédit » de l'écriture d'achat (`ORDER BY jel.id LIMIT
     1`) ; avec une acquisition, la ligne `tax` de TVA due est aussi au crédit. Deux gestes : (a) l'assembleur écrit
@@ -355,10 +368,13 @@ rend pas).
     `[Payable, VatRecoverable]`, `company_invoice_settings.rs:1004`, verrou partagé puis `check_written`) couvre aussi
     le compte de **TVA due** quand une acquisition l'écrit : un rôle `PURCHASE_ACQUISITION` (ou l'ajout conditionnel du
     rôle `VatPayable`) fait entrer son compte dans `lock_designated_accounts_in_tx` et dans `check_written` (type
-    attendu : `VAT_SETTING_ACCOUNT_TYPES.payable`). Un compte de TVA **absent** → `ConfigurationRequired` existant ;
+    attendu : `VAT_SETTING_ACCOUNT_TYPES.payable`). Un compte de TVA **absent** → `400 CONFIGURATION_REQUIRED` existant
+    (`DbError::ConfigurationRequired`, comme aujourd'hui `supplier_invoices.rs:180`, champ nommé) ;
     **présent sans le rôle de compte attendu** (`VatRecoverable` à l'achat, `VatPayable` à l'acquisition : sans lui le
-    rang 6 de `controler_lignes` refuserait `TaxLineNotOnVatAccount`) → refus nommé par la facture fournisseur, avec
-    `reason: not_configured | wrong_role` (même motif que `MotifCompteTva` de l'assistant), **avant** l'écriture.
+    rang 6 de `controler_lignes` refuserait `TaxLineNotOnVatAccount`) → **`400 SUPPLIER_VAT_ACCOUNT_INVALID`**,
+    `details { role: "vat_recoverable" | "vat_payable", reason: "wrong_role" }` (le motif `MauvaisRole` de
+    `MotifCompteTva` ; `NonDesigne` reste rendu par `CONFIGURATION_REQUIRED`, si bien que `not_configured` n'est jamais
+    rendu par ce refus), **avant** l'écriture.
 
 ### Tests prescrits (AC-18)
 
@@ -428,7 +444,7 @@ rend pas).
 - **85-2** (colonnes, `prices_include_vat`, forme de la ligne de TVA seule), **85-4a** (`vatNumber` du contact ;
   avertissements `VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, refus `VAT_CODE_REQUIRED`, avertissement
   `VAT_DOCUMENT_NOT_CODED` : mêmes codes ; `taux_du_code` ; **prédicat `service_documents_codes`** (AC-8, C-4a-20) ;
-  **fonction `kesh_i18n::formatting::format_vat_rate`** (AC-6, C-4a-23) ; énumération `GenreDeDocument` (champ `genre_de_document`) de la règle de
+  **fonction `kesh_core::accounting::vat_lines::format_vat_rate`** (AC-6, C-4a-23) ; énumération `GenreDeDocument` (champ `genre_de_document`) de la règle de
   proposition et valeur de `context` de la route : cette story y ajoute l'achat),
   **85-3** (ordre : `invoice_total_ttc`, retiré de `purchase.rs` ici). Epic 81 (contrôles, scission), Epic 82
   (règles de l'assistant), Epic 83 (chiffres 38x, 400, 405), Epic 84 (gel).
@@ -527,8 +543,18 @@ d'une passe à l'autre) sorte ce bloc sans refaire la fiche. Signal à l'orchest
 - **C-7a-17** — Une acquisition dont le code n'a pas de taux à la date est refusée par `400
   VAT_ACQUISITION_RATE_MISSING`, et non par `VAT_RATE_NOT_VALID_AT_DATE` (il n'y a aucun taux saisi à nommer ni liste à
   citer). Réversible : un code d'erreur.
-- **C-7a-18** — Écriture des taux `8,1 %` : la fonction `kesh_i18n::formatting::format_vat_rate` de 85-4a (C-4a-23), réemployée, aucune
+- **C-7a-18** — Écriture des taux `8,1 %` : la fonction `kesh_core::accounting::vat_lines::format_vat_rate` de 85-4a (C-4a-23), réemployée, aucune
   autre ; les `details` de l'API portent les taux en nombres, comme 85-4a. Décision du mainteneur du 2026-12-10, appliquée ici aux seuls messages de la fiche.
+- **C-7a-19** *(validation P7)* — `vatAmount` = 0 saisi est une TVA facturée nulle, absent vaut l'attendue. Motif :
+  la déduction est l'impôt facturé (art. 28 LTVA) ; lire un 0 comme absent retiendrait en silence une TVA que la
+  pièce ne porte pas (déduction fausse et muette), alors qu'un 0 retenu est signalé par `VAT_AMOUNT_DEVIATION`.
+  Alternative écartée : 0 vaut absent (choix antérieur, que 85-7b AC-6, AC-10 et Q-7b-2 reprennent : à reprendre
+  là-bas). Réversible : une condition.
+- **C-7a-20** *(validation P7)* — Avertissement des lignes d'acquisition et de TVA seule d'une année non servie :
+  `VAT_DOCUMENT_NOT_CODED` avec la clé additive `details.uncountedLines` (AC-10) ; refus du compte de TVA de mauvais
+  rôle : `SUPPLIER_VAT_ACCOUNT_INVALID` (AC-17). `VAT_RATE_NOT_VALID_AT_DATE` ne reçoit **pas** de clé `details.lines`
+  (proposition facultative de la P1 de 85-7b) : son contrat est partagé avec les factures client (`DbError::VatRatesNotValidAtDate`,
+  `kesh-db errors.rs`), l'écran déduit les lignes de `details.rates`. Réversible : une clé additive.
 - **Q-7a-1** — Chiffre 38x des acquisitions « à confirmer » (`codes-tva-final.md`) : constante de l'Epic 83, sans
   changement ici.
 - **Q-7a-2** — La TVA d'importation se déduit sur la **décision de taxation** (art. 28 al. 1 let. c LTVA), non sur la
@@ -636,3 +662,19 @@ d'une passe à l'autre) sorte ce bloc sans refaire la fiche. Signal à l'orchest
   `kesh_i18n::formatting::format_vat_rate(rate: &Decimal, locale: Locale) -> String` (C-4a-23) : AC-14, dépendances et
   C-7a-18 emploient ce nom. Valeurs grepées : `document_d_achat`, `document_de_vente`, « second booléen » (plus aucune
   occurrence hors des relevés datés des passes P4 et P5). Statut `drafted` (des MEDIUM rendus : une passe ciblée de plus).
+- 2026-12-10 — **Validation P7 (ciblée sur la P6)** (passe ciblée, modèle B) : 0 CRITICAL, 0 HIGH, 5 MEDIUM, 1 LOW
+  avant remédiation. Remédiation de la P6 relue au code et à 85-4a : `EntreeProposition` (`kesh-core vat_lines.rs:210`),
+  ses sites `kesh-db vat_lines.rs:287`, `kesh-db vat_recoding.rs:894`, `vat_lines_tests.rs:190`, `:365`,
+  `vat_recoding_tests.rs:232`, `:248` (justes) ; `GenreDeDocument`, `ContexteDeProposition`, `accountId` requis hors
+  `sale_document` : conformes à 85-4a AC-4 et C-4a-19. Findings remédiés : (M8) AC-3 « l'écran l'offre en un clic »
+  contredisait 85-4b C-4b-8 et 85-7b C-7b-9 : renvoi à la modification de la facture ; (M9) AC-15 : schéma des
+  vecteurs fixé, parts par ligne `deductibleVat`, `nonDeductibleVat`, `acquisitionTax` comprises ; (M10) AC-5 :
+  `vatAmount` = 0 saisi devient une TVA facturée nulle, absent vaut l'attendue (C-7a-19, art. 28 LTVA) ; (M11) AC-10 :
+  forme de l'avertissement des lignes d'acquisition et de TVA seule d'une année non servie (`details.uncountedLines`),
+  AC-17 : refus nommé `SUPPLIER_VAT_ACCOUNT_INVALID` (`reason: wrong_role`, absence laissée à
+  `CONFIGURATION_REQUIRED`, `supplier_invoices.rs:180`) (C-7a-20) ; (M12) la P7 de 85-4a (`61657832a`, Q-4a-p7-1) a
+  déplacé la fonction d'écriture des taux : `kesh_core::accounting::vat_lines::format_vat_rate(rate, langue:
+  LangueTaux)` (AC-14, dépendances, C-7a-18). LOW : (L4) AC-9 renvoyait à « 85-7b AC-5 », devenu AC-9. Clé
+  `details.lines` de `VAT_RATE_NOT_VALID_AT_DATE` déclinée (contrat partagé, C-7a-20). Valeurs grepées : « un clic »,
+  « vaut absent », « 85-7b AC-5 », `not_configured`, `kesh_i18n::formatting::format_vat_rate` (restes : relevés datés
+  des passes antérieures et motif écrit). Statut `drafted` (des MEDIUM rendus : une passe de plus, la dernière permise).
