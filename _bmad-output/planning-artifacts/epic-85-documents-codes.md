@@ -166,7 +166,7 @@ l'Epic 85, l'interface vaut dans l'autre sens : la première arrivée pose la si
   serveur et au PDF, `kesh_core::accounting::vat_lines::format_vat_rate` (85-4a) rend **les mêmes chaînes** que le
   frontend pour une même locale (nombre et gabarit), table de cas commune. Ce qui précède remplace la forme
   « espace insécable, 8.1% partout hors français » écrite pendant la préparation (Q-4b-2), non alignée sur la release.
-  Exception (85-6, C-6-12) : le PDF d'une pièce existante garde sa forme.
+  Un PDF figé n’est jamais réécrit (85-6) ; une pièce re-rendue prend l’écriture des taux de sa langue.
 - **Règle d'interface du 2026-12-10** (mainteneur) : un formulaire de quatre champs ou plus s'ouvre dans un **panneau
   de la page**, non dans une fenêtre ; une fiche à historique a sa **page entière** ; une fenêtre de création rapide
   reste permise, réduite aux champs indispensables. S'applique à 85-4b, 85-5 (dialogues de l'avoir et du solde) et
