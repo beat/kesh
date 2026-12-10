@@ -87,12 +87,16 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
    (`validation.rs:100`) **reste** : la remplacer toucherait un sixième module (C-3-1) ; issue à ouvrir par
    l'orchestrateur (« on trace toujours »).
 3. **AC-3 — Trouver des références RF dans un texte.** `CreditorReference::trouver_dans(texte: &str) ->
-   Vec<CreditorReference>` (même module), **seule** règle de recherche, que réemploiera tva4b-4 pour le texte d'une
-   transaction bancaire : à chaque `RF` (casse ASCII indifférente) précédé du début du texte ou d'un caractère non
-   alphanumérique, lire les **groupes** alphanumériques ASCII qui suivent, séparés par **un seul** blanc autre qu'un
-   saut de ligne, jusqu'au premier autre caractère, deux blancs, un saut de ligne ou 25 caractères alphanumériques
-   lus ; essayer les concaténations des groupes 1..k **de la plus longue à la plus courte** et retenir la première
-   que `parse` accepte ; reprendre la recherche après elle. Résultat dédoublonné (forme normalisée), dans l'ordre
+   Vec<CreditorReference>` (même module), **seule** règle de recherche d'une référence RF dans un texte (la lecture du PDF l'emploie ;
+   tva4b-4, dont la fiche apparie par comparaison de textes normalisés et ne lit que la référence **stockée**, ne
+   l'emploie pas) : à chaque `RF` (casse ASCII indifférente) précédé du début du texte ou d'un caractère non
+   alphanumérique, lire les **groupes** alphanumériques ASCII qui suivent (le premier commence par `RF`), séparés par
+   **un seul** blanc autre qu'un saut de ligne, jusqu'au premier autre caractère, deux blancs, un saut de ligne ou
+   25 caractères alphanumériques lus ; essayer les concaténations des groupes 1..k (groupes **entiers** : jamais
+   un groupe coupé) et rendre **toutes** celles que `parse` accepte, sans choisir la plus longue ni la plus courte
+   (une référence suivie de chiffres peut valider une concaténation plus longue par hasard, une fois sur 97 : choisir
+   ferait proposer un faux ; les candidats imbriqués sont rendus, la proposition les dit `ambiguous`, AC-15) ;
+   reprendre la recherche après le dernier groupe lu. Résultat dédoublonné (forme normalisée), dans l'ordre
    d'apparition. Une référence invalide n'est jamais rendue.
 
 ### `PUT /api/v1/vat-returns/{id}/payment`
@@ -106,7 +110,10 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
    (`services/depots_tva.rs:78`). Aucun outil MCP.
 5. **AC-5 — Ordre des refus.** (1) rôle (`403`) ; (2) décompte inconnu ou d'une autre société → `404
    VAT_RETURN_NOT_FOUND`, `details { vatReturnId }`, par une lecture préalable sans verrou (`vat_returns::find_by_id`,
-   patron de `reopen_vat_return`, `routes/vat_returns.rs:874-886`) — **avant** tout contrôle du corps ; (3) corps :
+   patron de `reopen_vat_return`, `routes/vat_returns.rs:874-886`) — **avant** tout contrôle du **contenu** du corps
+   (montant, référence). L'extracteur (`impl_validation_extractor!`) juge la **forme** du JSON (champ obligatoire
+   absent, type faux : `400 VALIDATION_ERROR`) **avant** le handler, donc avant le `404` : c'est le comportement de la
+   réouverture, et un corps de forme valide est la condition du test du `404` (T12) ; (3) corps :
    `amountDue` qui n'est pas un décimal, de plus de **deux décimales** après normalisation, ou de valeur absolue
    ≥ 10¹⁵ → `400 VALIDATION_ERROR` dont le message nomme `amountDue` ; `rfReference` vide ou blanche = `null` (C-3-11) ;
    `rfReference` non vide refusée par `CreditorReference::parse` → `400 VAT_RF_REFERENCE_INVALID`, `details { reason }`
@@ -121,7 +128,8 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
    sous l'opération nommée **`vat_returns::set_payment`** : `vat_returns::lock_for_update_in_tx(tx, company_id, id)`
    (84-1, `crates/kesh-db/src/repositories/vat_returns.rs:220` : rangs 1, 2 et 4 de C-0-13, sentinelle comprise) —
    **aucun** appel séparé à la sentinelle ni lecture sans verrou avant lui —, contrôles de l'AC-5 (4) sur la ligne
-   verrouillée, lecture de la version remplacée (déjà verrouillée par le rang 4) pour la comparaison (AC-9), écriture
+   verrouillée, lecture de la version remplacée (`vat_returns::find_by_id(&mut *tx, company_id, supersedes_id)` : sa ligne est déjà
+  verrouillée par le rang 4, même période) pour la comparaison (AC-9), écriture
    (AC-8), audit (AC-10), commit. Motif du rejeu : un écrivain du journal lit les lignes `vat_returns` en partagé puis
    prend le verrou partagé de clé étrangère sur `companies`, que la sentinelle tient — cycle réel (C-0-8, annotation
    de 84-2).
@@ -136,8 +144,9 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
    payer » » devient deux puces, dont « `rf_reference` et `amount_due` : [`set_payment_in_tx`] seule (tva4b-3) ». Le
    doc-comment de `VatReturnRecord` (`crates/kesh-db/src/entities/vat_return.rs:59-63` : « `None` dans tout l'epic »)
    est récrit. **Valeurs identiques** à celles de la ligne (référence normalisée et montant égaux) : aucune écriture,
-   aucune trace, réponse `200` du décompte inchangé, `version` comprise (C-3-5) — le contrôle de version de l'AC-5
-   s'applique quand même.
+   aucune trace, réponse `200` du décompte inchangé, `version` comprise (C-3-5) — les refus de l'AC-5 (4)
+   (brouillon, payé, version) s'appliquent quand même, dans cet ordre : des valeurs identiques sur un décompte payé
+   rendent `409 VAT_RETURN_PAID`.
 9. **AC-9 — Le montant de comparaison, signalé jamais refusé.** Une fonction pure `montant_de_comparaison(kind,
    instantané, instantané de la version remplacée) -> Comparaison { basis, computed_amount_due, period_total }`
    (`kesh-core/src/accounting/vat_payment.rs`, neuf), **seule** définition :
@@ -189,10 +198,12 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
     écriture, aucune trace d'audit. Jamais `500` pour une pièce illisible (AC-15).
 14. **AC-14 — Lecture des pièces.** Les pièces `portal_pdf` du décompte (lecture de 84-6a, filtrée `company_id` et
     `vat_return_id`), les **cinq** plus récentes au plus (`PROPOSITION_PIECES_MAX`, par `uploaded_at` puis `id`
-    décroissants, C-3-7). Pour chacune : octets lus par `document_storage::read_document`
-    (`crates/kesh-api/src/document_storage.rs:142`) et empreinte vérifiée contre `sha256` (fichier absent →
-    `reason: "gone"`, empreinte différente → `reason: "altered"`) ; puis, **dans `tokio::task::spawn_blocking`** (pdfium
-    est synchrone et bloquant), (a) le texte de chaque page, au plus **cinq** pages
+    décroissants, C-3-7). Pour chacune, **toute la suite dans un seul `tokio::task::spawn_blocking`** (la lecture
+    de fichier est synchrone — `std::fs::read`, jusqu'à 10 Mio — comme pdfium) : octets lus par
+    `document_storage::read_document` (`crates/kesh-api/src/document_storage.rs:142`) et empreinte vérifiée contre
+    `sha256` par `sha256_of(octets.as_slice())` (`:215`) — fichier absent (`ReadDocumentError::NotFound`) →
+    `reason: "gone"`, empreinte différente → `reason: "altered"`, `InvalidPath` ou `Io` → `reason: "io"` (jamais un
+    `500`) ; puis (a) le texte de chaque page, au plus **cinq** pages
     (`PROPOSITION_PAGES_MAX`), par une fonction neuve `qr_decode::extract_text_from_pdf_bytes(bytes, max_pages) ->
     Result<Vec<String>, DecodeError>` écrite **dans `qr_decode.rs`**, sous le **même** `PDFIUM_LOCK` (`:29`) et le même
     binding (`Pdfium::bind_to_system_library`), texte de chaque page borné à 64 Kio ; (b) la QR-facture par
@@ -207,7 +218,9 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
        écartée), plus `CreditorReference::trouver_dans` de chaque page ; ensemble dédoublonné : **un** élément →
        `status: "proposed"` (`source: "qr_bill"` s'il vient d'une QR-facture, sinon `"text"`, et `documentId`) ;
        plusieurs → `"ambiguous"`, aucune valeur proposée, tous listés en `candidates` ; aucun → `"not_found"`.
-    2. **Montants** : le montant d'une QR-facture (s'il y en a un) **prime** — proposé, `source: "qr_bill"` ; sinon, les
+    2. **Montants** : le montant d'une QR-facture **en CHF** (s'il y en a un ; un montant d'une autre devise est
+       écarté, le décompte étant en francs suisses ; l'API filtre par `ScannedQrBill.currency` avant d'alimenter
+       `amount`) **prime** — proposé, `source: "qr_bill"` ; sinon, les
        montants du texte des seules **pages qui portent une référence RF trouvée** (la partie paiement ; les pages des
        chiffres en sont exclues), sur les lignes qui portent un des mots de `MOTS_DU_MONTANT` (constante nommée :
        `montant`, `betrag`, `importo`, `amount`, `total`, `chf`, comparés sans casse) ou la référence elle-même ;
@@ -237,7 +250,10 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
 
 18. **AC-18 — Inventaire clos des écrivains du paiement.** Un test de `kesh-db` (`vat_returns_payment.rs`) parcourt
     les sources de production (`crates/*/src/**/*.rs`, hors `#[cfg(test)]` et `test_fixtures`) et relève toute chaîne
-    SQL qui **affecte** `rf_reference` ou `amount_due` (`SET … rf_reference` / `amount_due =`, `INSERT … (… rf_reference`)
+    SQL dont la cible est la table `vat_returns` (`UPDATE vat_returns`, `INSERT INTO vat_returns`) et qui **affecte**
+    `rf_reference` ou `amount_due` dans sa clause `SET` ou sa liste de colonnes (`amount_due` désigne aussi, ailleurs,
+    un alias de lecture et le reste dû des factures : ni un `SELECT`, ni la constante `COLONNES`, ni une autre table
+    ne comptent)
     : l'ensemble attendu est **exactement** `set_payment_in_tx` et l'`INSERT` du brouillon de 84-1 (qui les pose NULL,
     s'il les nomme) — tout autre site rougit en se nommant. La restauration (`TABLES_TO_TRUNCATE`, import d'installation)
     reste l'angle mort assumé de la conception (§ 11, risque 5), écrit dans le test. Le test vérifie aussi que
@@ -265,8 +281,9 @@ déposé, et puisse ensuite être proposé au rapprochement bancaire par sa réf
 ## Tasks / Subtasks
 
 - [ ] **T0 — Étape 0 (recontrôle, lignes lues citées au Change Log)** : 84-6a fusionnée et reprise (pièces, lecture
-  des pièces d'un décompte, définition de `VAT_RETURN_NOT_FILED`) ; tva4b-1 fusionnée ou non (colonne et champ
-  `payment_entry_id` : sinon, attendre — AC-5 (4) en dépend) ; recompter le point (vi) du registre d'audit ; relire
+  des pièces d'un décompte, définition de `VAT_RETURN_NOT_FILED`) ; tva4b-1 fusionnée (colonne et champ
+  `payment_entry_id` : sinon, attendre — AC-5 (4) et l'`UPDATE` de l'AC-8 en dépendent ; si tva4b-1 a posé la colonne
+  sans le champ de `VatReturnRecord` ni de `COLONNES`, cette story ajoute ce champ seul et le dit au Change Log) ; recompter le point (vi) du registre d'audit ; relire
   les lignes citées ici (elles bougent).
 - [ ] **T1 — kesh-core, tests d'abord** (AC-1 à AC-3, AC-9, AC-15, AC-16) : `types/mod97.rs`, `types/creditor_reference.rs`
   (+ tests), `Iban::validate_mod97` branché sur `reste_mod97` ; `accounting/vat_payment.rs` + `vat_payment_tests.rs`
@@ -303,7 +320,9 @@ kesh-core (sans I/O) :
 4. **T4** `trouver_dans` : « Référence RF18 5390 0754 7034 Montant » → une ; deux références distinctes → deux, dans
    l'ordre ; la même deux fois → une ; « PERFRF18539007547034 » → aucune (pas de limite de mot) ; une référence coupée
    par un saut de ligne → aucune ; « rf18 5390… » → trouvée ; « RFC 1234 » → aucune ; une référence invalide → aucune ;
-   référence collée à un mot qui la suit (« RF18539007547034CHF ») → la plus longue concaténation valide.
+   référence collée à un mot qui la suit (« RF18539007547034CHF ») → **aucune** (groupe entier, jamais coupé) ;
+   « RF18 5390 0754 7034 » suivie d'un groupe de chiffres qui, concaténé, valide aussi (construit dans le test par
+   `98 − reste`) → **les deux** candidats rendus.
 5. **T5** `montants_du_texte` : `CHF 1'234.55`, `1’234.55`, `1 234,55`, `1\u{202F}234.55`, `1234.55`, `-80.00` →
    lus (valeur absolue) ; `12.5`, `1.234,55`, `31.12.2026`, `2026`, `1'23.45` → non lus.
 6. **T6** `montant_de_comparaison` : initial (500 positif), initial à 510 (négatif), initial à l'arrondi de 5
@@ -333,8 +352,9 @@ kesh-api (`crates/kesh-api/tests/vat_return_payment_e2e.rs`, par HTTP) :
 11. **T11** décompte `filed` initial → `PUT` `200` : `amountDue`, `rfReference` normalisée, `version + 1` ; trace
     `vat_return.payment_set` avec `previous` (nuls), `new`, `computed_amount_due`, `comparison_basis: "return"` ; un
     second `PUT` aux autres valeurs → `previous` = les premières.
-12. **T12** refus dans l'ordre de l'AC-5 : autre société et identifiant inconnu → `404` **avec un corps invalide**
-    (404 avant le corps) ; `amountDue` à trois décimales, absent, `1e15` → `400 VALIDATION_ERROR` nommant
+12. **T12** refus dans l'ordre de l'AC-5 : autre société et identifiant inconnu → `404` **avec un corps de forme valide mais de contenu
+    refusable** (`amountDue: "1.234"`, référence fausse : le `404` précède le contrôle du contenu) ; un corps de forme
+    invalide (`amountDue` absent) → `400 VALIDATION_ERROR` même sur un identifiant inconnu (l'extracteur précède) ; `amountDue` à trois décimales, absent, `1e15` → `400 VALIDATION_ERROR` nommant
     `amountDue` ; référence fausse → `400 VAT_RF_REFERENCE_INVALID` `{ reason: "checksum" }` ; brouillon → `409
     VAT_RETURN_NOT_FILED` ; `payment_entry_id` posé en SQL → `409 VAT_RETURN_PAID` `{ paymentEntryId }` ; version
     périmée → `409 OPTIMISTIC_LOCK_CONFLICT` ; aucun refus n'écrit ni ne trace.
@@ -469,15 +489,21 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
   `uploaded_at`) ; les pièces `portal_pdf` contrôlées `%PDF-` et bornées à 10 Mio ; refus d'une pièce sur un
   brouillon ; **la définition unique** de `409 VAT_RETURN_NOT_FILED` (variante d'`AppError` et clé i18n), que cette
   story réemploie. Si 84-6a n'est pas fusionnée à l'étape 0 : la story attend (C-0-1).
-- **tva4b-1** : la migration `20261214000001_vat_return_payment.sql` (`payment_entry_id BIGINT NULL`, FK, index),
-  **et** le champ `payment_entry_id: Option<i64>` ajouté à `VatReturnRecord` et à `COLONNES` (sinon cette story
-  l'ajoute, en le disant au Change Log) ; la même définition de `VAT_RETURN_NOT_FILED` pour ses refus. Les deux
+- **tva4b-1** : la migration `20261215000001_vat_return_payment.sql` (nom au registre de l'epic, C-0-12 :
+  `payment_entry_id BIGINT NULL`, FK, index), **et** le champ `payment_entry_id: Option<i64>` ajouté à
+  `VatReturnRecord` et à `COLONNES` (sinon cette story n'ajoute que le champ, T0) ; la même définition de `VAT_RETURN_NOT_FILED` pour ses refus. Les deux
   stories écrivent l'inventaire clos du module `vat_returns.rs` (puces distinctes : à la fusion, garder les deux).
-- **tva4b-4** : lit `rf_reference` (forme normalisée de l'AC-1) et `amount_due` (signé) pour proposer le paiement ;
-  **réemploie `CreditorReference::trouver_dans`** pour le texte d'une transaction (référence structurée ou texte
-  libre), sans seconde règle ; écrit `payment_entry_id`, ce qui ferme le `PUT` (`409 VAT_RETURN_PAID`) ; l'annulation
+- **tva4b-4** : lit `rf_reference` (forme normalisée de l'AC-1) et `amount_due` (signé) pour proposer le paiement
+  (sa fiche apparie par égalité ou inclusion de textes normalisés, sans `CreditorReference` ; si le développement
+  voulait trouver une RF dans le texte d'une transaction, il réemploierait `trouver_dans`, sans seconde règle) ; écrit `payment_entry_id`, ce qui ferme le `PUT` (`409 VAT_RETURN_PAID`) ; l'annulation
   du rapprochement le remet à NULL et rouvre le `PUT`. tva4b-4 peut réemployer `montant_de_comparaison` s'il a besoin
   du montant calculé.
+- **Écarts que tva4b-5 doit reprendre (validation P1)** : sa fiche attend (D-2) `warnings[]` — cette story rend
+  `notices` (`{ code, params, message }`, forme de 84-4a) —, une proposition plate `{ rfReference, amountDue,
+  documentId, warnings[] }` — celle de l'AC-17 est structurée par statut — et, sur `GET /vat-returns/{id}`,
+  `paymentDueDate`, `paymentStatus` et `interestFrom` : **cette story ne les sert pas** (aucune fiche de l'epic n'en
+  est propriétaire à la date de cette passe ; le détail du décompte, que tva4b-1 enrichit de `paymentEntryId`, et
+  l'horloge de Zurich de `echeance_de_remise` en sont le lieu) — à attribuer par l'orchestrateur.
 - **tva4b-5** : l'écran consomme la réponse du `PUT` (le détail plus `notices`), la forme de la proposition (AC-17)
   et `version` ; il traduit les notices par `code` et `params` ; il écrit au manuel FR (`rapports-comptables.tex`,
   sous « Le décompte déposé », `:629`) un paragraphe « Référence de paiement et montant » qui dit : la proposition lue
@@ -584,3 +610,15 @@ proposition seule ne livrerait rien d'utilisable sans le `PUT`. Découpage possi
 ## Change Log
 
 - 2026-12-10 — Fiche créée (mode non interactif), statut `drafted`.
+- 2026-12-10 — **Validation P1** (passe complète (P1), modèle B) : **0 CRITICAL, 0 HIGH, 4 MEDIUM, 4 LOW**, tous de
+  la fiche d'origine (aucune passe précédente). MEDIUM : (M1) `trouver_dans` — la « plus longue concaténation » ne
+  pouvait pas rendre le cas `RF…CHF` de T4 et aurait fait proposer un faux une fois sur 97 : tous les candidats
+  valides sont rendus (AC-3, T4) ; (M2) `404` « avant le corps » intestable, l'extracteur juge la forme avant le
+  handler (`routes/vat_returns.rs:874-886`) : AC-5 et T12 précisés ; (M3) lecture du fichier synchrone dans l'async
+  et deux erreurs de `read_document` sans raison : tout en un `spawn_blocking`, raison `io` (AC-14) ; (M4) écarts
+  avec tva4b-5 (`warnings`, forme de la proposition, `paymentDueDate`/`paymentStatus`/`interestFrom` sans
+  propriétaire) : listés aux Dépendances, à reprendre ailleurs. LOW remédiés : réemploi de `trouver_dans` par
+  tva4b-4 (faux, retiré) ; montant d'une QR-facture hors CHF écarté (AC-15) ; inventaire AC-18 borné à la table
+  `vat_returns` ; lecture de la version remplacée nommée (AC-7), valeurs identiques sur un décompte payé (AC-8), T0
+  sur `payment_entry_id`, nom de migration `20261215000001` (C-0-12). Signal de splitting jugé : voir le rapport.
+  Statut laissé à `drafted` (MEDIUM > LOW).
