@@ -108,10 +108,10 @@ comptes différés avant de déposer le décompte**.
    `proposed` | `posted`, AC-2), `VatModeTransitionPanel.svelte`. Les montants sont des **chaînes décimales**, jamais
    converties en `number`.
 2. **AC-2 — Lecture et états.** `VatModeTransitionPanel` (props `year`, `context: 'settings' | 'return'`)
-   (`data-testid="vat-mode-transition-panel"`, `id="vat-mode-transition"`, cible de l'ancre de l'AC-10) lit
+   (`data-testid="vat-mode-transition-panel"`, `id="vat-mode-transition"`, cible du défilement de l'AC-10 et de l'AC-5) lit
    `GET /vat-transitions/{year}` à son montage et à chaque changement de `year` (jeton de la dernière requête, patron de
    `RevaluationPanel` : une réponse tardive d'une autre année est ignorée — test à deux requêtes en vol). États :
-   *chargement* (`role="status"`) ; *erreur* (message d'erreur commun ; **le reste de l'écran reste lisible**) ; puis l'état
+   *chargement* (`role="status"`) ; *erreur* (message d'erreur commun, avec un bouton *Réessayer* qui relit ; **le reste de l'écran reste lisible**) ; puis l'état
    dérivé par `etatDeLaTransition` — **`posted` si `posted` est non nul** (même si `reason` l'est aussi), sinon
    **`not_applicable` si `reason` est non nul**, sinon **`proposed`** (`proposal` non nul ; une vue sans aucun des trois,
    contraire au contrat, s'affiche en erreur sans planter).
@@ -122,7 +122,11 @@ comptes différés avant de déposer le décompte**.
      n'est pas encore proposé par Kesh ») ; motif inconnu : code brut. En `return`, **rien**, sauf
      `net_tax_rate_epic_86`, signalé par la même phrase (le mode change, Kesh ne le corrige pas : le taire cacherait un
      manque).
-   - `posted` : « La transition *du convenu au reçu* au 1er janvier *N* est passée le *postedAt* » puis la **liste des
+   - `posted` : « La transition *du convenu au reçu* au 1er janvier *N* est passée le *postedAt* » (`formatSwissDateTime`,
+     `postedAt` étant un horodatage ; `postedBy` n'est affiché que s'il se lit comme un nom, T0 en relit la forme) — **le
+     sens ne se lit que si `direction` est non nul** : quand `reason` est aussi non nul (le mode a été rechangé), `direction`
+     est nul (87-3a, AC-6 : le sens n'est servi qu'avec une proposition possible) et la phrase se dit sans sens : « La
+     transition du changement de mode de *N* au 1er janvier *N* est passée le *postedAt* » (C-3b-10) ; puis la **liste des
      écritures** (`posted.entries[]` : `EntryLink` par `journalEntryId`, libellé `entryNumber`, et la pièce par
      `pieceKind`/`pieceId`, lien vers la facture ou la facture fournisseur) ; **aucun bouton de confirmation** ; une phrase
      dit comment l'annuler — contre-passer **chacune** de ces écritures (C-0-7) — **et la limite A-7** : « À faire avant
@@ -165,8 +169,8 @@ comptes différés avant de déposer le décompte**.
 5. **AC-5 — Où le panneau se monte : inventaire fermé.**
    | # | Site | Contexte | Résolution |
    |---|---|---|---|
-   | 1 | `VatSettingsScreen.svelte`, tableau des années : un bouton *Transition* (`data-testid="vat-mode-transition-open-{year}"`) dans la cellule *Actions* de chaque ligne dont le mode **diffère** de celui de la ligne de l'année *N − 1* présente au tableau (indication d'affichage ; le serveur reste juge) ; le clic ouvre le panneau de **cette** année **dans la page**, sous le tableau | `settings` | monté, une balise |
-   | 2 | `VatSettingsScreen.svelte`, **après l'enregistrement réel** (non la simulation) d'une année dont le mode diffère de celui de *N − 1* : le panneau s'ouvre de lui-même sur cette année, sous le tableau, avec un message « Le mode change : vérifiez la transition » ; le formulaire d'année se referme d'abord, quel que soit son conteneur (dialogue d'aujourd'hui, ou panneau si l'écran passe à la règle C-0-16) | `settings` | monté (même balise, `year` posé par l'enregistrement) |
+   | 1 | `VatSettingsScreen.svelte`, tableau des années : un bouton *Transition* (`data-testid="vat-mode-transition-open-{year}"`) dans la cellule *Actions* de chaque ligne dont le mode **diffère** de celui de la ligne de l'année *N − 1* présente au tableau (indication d'affichage ; le serveur reste juge) ; le clic ouvre le panneau de **cette** année **dans la page**, sous le tableau, et le fait défiler dans la vue (patron de `showUncounted`, `VatFormScreen.svelte:424-430`) | `settings` | monté, une balise |
+   | 2 | `VatSettingsScreen.svelte`, **après l'enregistrement réel** (non la simulation) d'une année dont le mode diffère de celui de *N − 1* : le panneau s'ouvre de lui-même sur cette année, sous le tableau, avec un message « Le mode change : vérifiez la transition » ; le formulaire d'année se referme d'abord, quel que soit son conteneur (dialogue d'aujourd'hui, ou panneau si l'écran passe à la règle C-0-16) | `settings` | monté (même balise, `year` posé par l'enregistrement) ; **angle mort assumé** : modifier le mode de l'année *N − 1* peut changer la transition de *N* sans rouvrir son panneau — le bouton de ligne de *N* reste le chemin |
    | 3 | `VatFormScreen.svelte`, **première période de l'année** (`period === 1`, quelle que soit la périodicité) : panneau monté dans le bloc `{:else if list && periodInfo && year !== null && period !== null}` (`:547`), **avant** `{#if unavailable}` (`:595`), donc visible même quand la période est refusée ou que le formulaire est en erreur | `return` | monté, une balise |
    | 4 | concordance de **toute** période de l'année *N* | — | **signal**, non panneau : AC-10 (phrase et lien vers le site 3) |
    | 5 | autres écrans (rapports, journal, tableau de bord) | — | **angle mort assumé** : la transition est une opération du début d'année ; un rappel au tableau de bord est une question produit (Q-3b-2) |
@@ -185,7 +189,9 @@ comptes différés avant de déposer le décompte**.
    par contre-passation de ses écritures, avant tout règlement des pièces). Confirmé : `POST /vat-transitions/{year}` avec
    `{ proposalFingerprint: proposal.fingerprint }` **de l'aperçu affiché** ; pendant l'appel, le bouton est inactif (un
    seul envoi, test) ; succès (`201`) → la vue rendue remplace l'état (`posted`, liste des écritures), sans seconde
-   lecture ; notification de succès.
+   lecture ; notification de succès. Toute autre réponse `2xx` (le `200` d'une proposition devenue vide, 87-3a AC-7
+   étape 4 : ni écriture ni trace) remplace l'état de même ; la vue, sans `posted`, s'affiche comme `proposed` sans pièce
+   ou `not_applicable`, sans notification de succès.
 7. **AC-7 — Les refus et le rejeu.** Le dialogue se ferme ; le panneau affiche le texte du refus puis **relit** l'aperçu
    (les blocages relus disent le remède) :
    - `409 VAT_TRANSITION_ALREADY_POSTED` : « Cette transition vient d'être passée » ; la relecture rend `posted` (test :
@@ -233,11 +239,17 @@ comptes différés avant de déposer le décompte**.
     `getVatModeTransition(year)` (jeton de lecture ; une erreur de cette lecture ne montre rien de plus et ne casse pas
     le bloc) ; si l'état est `proposed` avec au moins une pièce, il ajoute, **quel que soit le statut du bloc** : « La
     transition du changement de mode de *N* n'est pas passée : les comptes différés et le formulaire ne la contiennent
-    pas encore » avec un lien vers le panneau (`/vat?` + `buildVatFormSearch({ year, period: 1, … })` + `#vat-mode-transition`).
+    pas encore » avec un lien vers le panneau : `/vat?` + `buildVatFormSearch({ year, period: 1, box: null, rate: null })`, **sans ancre** —
+    `VatFormScreen.svelte` réécrit l'adresse par `goto('?…', { replaceState })` (`:251-253`), ce qui retire tout
+    fragment, et le panneau se monte après le chargement de la liste : le lien d'une autre période arrive en haut de la
+    page, où le panneau est le premier élément du bloc de la période (site 3 de l'AC-5, avant le formulaire) ; **sur la
+    période 1 elle-même**, le clic (gestionnaire, `preventDefault`) fait défiler `#vat-mode-transition` dans la vue (patron
+    de `showUncounted`).
     Aucun signal en `posted` ou `not_applicable`. *Motif* : le rapprochement de 87-3a est structurel (C-3a-14) — une
     transition non passée ne crée **aucun** écart (dans les deux sens, les restes des pièces ouvertes expliquent le
     solde) ; c'est donc l'état de la transition, non l'écart, qui déclenche le signal. Tests : bloc équilibré +
-    `proposed` → phrase et lien ; `posted` → rien ; `not_applicable` → rien.
+    `proposed` → phrase et lien (adresse sans fragment) ; clic sur la période 1 → `scrollIntoView` appelé ; `posted` →
+    rien ; `not_applicable` → rien.
 11. **AC-11 — Rien de recopié.** L'écran ne calcule **ni** le solde, **ni** les pièces ouvertes, **ni** la différence :
     tout vient de la réponse. Les lignes de la liste des écarts existante au motif `deferred_role`
     (`vat-concordance.types.ts:22`, ligne codée en rôle différé sur un compte de TVA) gardent le rendu de 83-3b (87-3a ne
@@ -305,8 +317,9 @@ comptes différés avant de déposer le décompte**.
 - `VatModeTransitionPanel.test.ts` : (a) `proposed` → tableau par pièce et ses lignes, pied = `totals` de la réponse
   (réponse dont les totaux **diffèrent** d'une somme naïve des lignes : le pied montre les totaux servis), bouton
   offert ; (b) `proposed` sans pièce → phrase « aucune créance », **pas de bouton** ; (c) `posted` → liste des écritures
-  (deux entrées, deux liens), phrase d'annulation avec la limite A-7, aucun bouton ; (c2) `posted` + `reason` non nul →
-  phrase de signal ; (d) `not_applicable` → phrase par motif en `settings`, **rien** en `return`, sauf
+  (deux entrées, deux liens), phrase d'annulation avec la limite A-7, aucun bouton ; (c2) `posted` + `reason` non nul (et `direction` nul) →
+  phrase de signal, et phrase « passée » **sans sens** (jamais « null » ni code brut) ; (c3) réponse `200` sans `posted` au
+  `POST` → état remplacé, aucune notification de succès ; (d) `not_applicable` → phrase par motif en `settings`, **rien** en `return`, sauf
   `net_tax_rate_epic_86` ; (e) deux requêtes en vol (années différentes), la première résolue après la seconde, l'état
   montre la seconde ; (f) confirmation : dialogue, puis `POST` avec l'empreinte de l'aperçu affiché, bouton inactif
   pendant l'appel (un seul `POST`), état `posted` tiré de la réponse `201` sans seconde lecture ; (g) 409
@@ -315,7 +328,7 @@ comptes différés avant de déposer le décompte**.
   `VAT_PERIOD_FILED` → message, relecture qui rend le blocage `period_filed` et son lien ; (i) échec réseau → relecture
   avant tout second `POST`, aucun renvoi automatique ; (j) rôle `Consultation` → aperçu lisible, bouton absent, phrase
   d'explication ; (k) 1 500 pièces, toutes rendues ; (l) libellé `<b>x</b>` rendu littéralement ; (m) lecture en erreur :
-  message, reste de l'écran intact ; (n) blocage `year_not_started` → phrase, bouton désactivé ; chaque blocage connu →
+  message, bouton *Réessayer* qui relit, reste de l'écran intact ; (n) blocage `year_not_started` → phrase, bouton désactivé ; chaque blocage connu →
   sa phrase, blocage inconnu → code brut et bouton désactivé ; (o) `ignored[]` → liste « Pièces non corrigées », motif
   `not_coded` avec le lien de recodage ; (p) code de ligne résolu par la liste des codes, code inconnu → identifiant brut.
 - `VatSettingsScreen.test.ts` (étendu) : bouton *Transition* présent sur une ligne dont le mode diffère de *N − 1*,
@@ -325,15 +338,17 @@ comptes différés avant de déposer le décompte**.
   (`not_registered`) → panneau monté malgré le refus ; formulaire en erreur → panneau monté.
 - `VatDeferredConcordance.test.ts` : (a) bloc absent pour une réponse sans `deferredAccounts` ; (b) `balanced` ; (c)
   écarts : pied par compte = somme des `amount`, différence affichée = celle de la réponse (réponse dont la différence
-  n'est pas `balance − openPieces` calculé à l'écran) ; (d) signal : `proposed` → phrase et lien (adresse et ancre
-  attendues) quel que soit `status`, `posted` → rien, `not_applicable` → rien, lecture de la transition en erreur → bloc
+  n'est pas `balance − openPieces` calculé à l'écran) ; (d) signal : `proposed` → phrase et lien (adresse attendue, sans fragment ;
+  clic à la période 1 → défilement) quel que soit `status`, `posted` → rien, `not_applicable` → rien, lecture de la transition en erreur → bloc
   intact ; (e) genre inconnu → code brut ; (f) 1 500 écarts ; (g) texte non HTML ; (h) une réponse tardive d'une autre
   période est ignorée (héritée de la section).
 - Libellé de l'AC-8 : test des quatre catalogues ; test G28 Rust vert (forme du tableau).
 - E2E `frontend/tests/e2e/vat-mode-transition.spec.ts` (neuf, données créées par l'API dans la spec) : **N = année
   courante de Zurich** lue au début de la spec (le `POST` est refusé avant le 1.1.N, C-3a-12), *N − 1* réglée en
   convenu, *N* en reçu (réglage posé par l'API, avec le motif qu'exigent ses avertissements), exercice ouvert au 1.1.N,
-  période du 1.1.N non déposée, une facture validée datée de *N − 1* et ouverte ; aux réglages : bouton *Transition* →
+  société assujettie au 1.1.N (inscription), comptes de TVA due et d'impôt préalable et comptes différés désignés (sinon
+  les blocages de l'AC-4 éteignent le bouton), date d'autorisation du reçu posée (`receivedAuthorizedOn`, sinon
+  l'avertissement `RECEIVED_NOT_AUTHORIZED`), période du 1.1.N non déposée, une facture validée datée de *N − 1* et ouverte ; aux réglages : bouton *Transition* →
   panneau `proposed` → confirmer → lien vers l'écriture du 1er janvier ; rechargement → `posted` ; la même transition
   rejouée par l'API → 409 ; concordance de la période 1 → bloc des comptes différés équilibré, sans signal ; isolation de
   société (AC-16).
@@ -370,7 +385,9 @@ comptes différés avant de déposer le décompte**.
 
 - Le panneau de la première période se monte **avant** `{#if unavailable}` : une période peut être refusée (inscription,
   méthode) ou le formulaire en erreur, et la transition doit rester visible. La branche `consideration_not_served` de
-  `VatFormScreen.svelte:601` reste telle quelle (le motif n'est plus rendu par 87-3a, mais il reste au contrat ; C-3b-2).
+  `VatFormScreen.svelte:601`, son libellé (`vat-form-labels.ts:74`) et le test qui le rend (`VatFormScreen.test.ts:447-458`,
+  un refus ancien relu) restent tels quels : le motif n'est plus rendu par 87-3a, mais il reste au contrat et dans `ALL`,
+  et la garde G33 de `textes_coherents.rs` exige `VAT_FORM_UNAVAILABLE_LABELS` = `ALL` (C-3b-2, C-3a-11).
 - « Première période » = `period === 1`, **quelle que soit la périodicité** : ne jamais écrire 1 comme janvier.
 - Le bouton de ligne des réglages compare le mode de l'année à celui de la ligne *N − 1* : **indication d'affichage
   seulement** ; l'écran ne décide pas si une transition est due (le serveur répond `not_applicable`).
@@ -445,7 +462,7 @@ Zones : réglages, décompte/concordance, dossier neuf, plus catalogues et manue
   composant** ; la concordance de l'année la **signale** (AC-10) ; elle ne se montre pas ailleurs.
 - **C-3b-2** — Le panneau de la première période est monté **hors** de la branche « formulaire affiché » : une période
   peut être refusée (inscription, méthode) ou en erreur. *(Motif réécrit à la validation P1 : `ConsiderationNotServed`
-  est levé par 87-3a, AC-19.)* La branche `consideration_not_served` de l'écran reste (motif au contrat, plus rendu).
+  est levé par 87-3a, AC-19.)* La branche `consideration_not_served` de l'écran, son libellé et son test restent (motif au contrat, plus rendu ; garde G33).
 - **C-3b-3** — Aucune confirmation sans pièce à corriger (une écriture à vide ne s'offre pas), ni avec un blocage.
 - **C-3b-4** — Une issue **inconnue** de la confirmation relit l'état avant tout rejeu, par `isSettlementOutcomeUnknown` ;
   le serveur refuse de toute façon un second passage (`ALREADY_POSTED`).
@@ -461,7 +478,8 @@ Zones : réglages, décompte/concordance, dossier neuf, plus catalogues et manue
 - **C-3b-9** — Texte **neutre** de l'avertissement (« … de ce changement ») plutôt qu'un texte « méthode » : il reste vrai
   dans les deux états de l'AC-14 de 87-3a et après l'intégration des Epics 86 et 87, où il n'est plus émis.
 - **C-3b-10** — `posted` l'emporte sur `reason` à l'écran : une transition active reste visible, avec un signal, quand le
-  mode a été changé de nouveau depuis (signaler, jamais bloquer).
+  mode a été changé de nouveau depuis (signaler, jamais bloquer) ; `direction` étant alors nul, la phrase « passée » se
+  dit sans sens.
 - **C-3b-11** — Le signal de la concordance (AC-10) se déclenche sur l'état de la transition, non sur un écart : le
   rapprochement de 87-3a est structurel et une transition non passée n'y crée aucun écart.
 
@@ -519,3 +537,21 @@ Zones : réglages, décompte/concordance, dossier neuf, plus catalogues et manue
   `VatSettingsScreen.svelte:442-486`, `:501` ; `vat-settings-labels.ts:42` ; `vat-returns-access.ts:10` ;
   `rapports-comptables.tex:494`, `:579` ; `i18n-keys.test.ts:1666` = 5173). Statut laissé `drafted` (MEDIUM rendus :
   une passe de plus).
+- 2026-12-10 — **Validation P2** (passe ciblée (P2), modèle B), sur la remédiation de la P1 (`de6bba0b3`). Décompte avant
+  remédiation : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 7 LOW**. MEDIUM : (1) **recyclage de la P1** (C-3b-10, `posted` prioritaire
+  sur `reason`) — la phrase « passée » de l'état `posted` nommait le sens (`direction`), nul dès que `reason` ne l'est pas
+  (87-3a, AC-6) : réécrite sans sens dans ce cas, test (c2) étendu, C-3b-10 complété ; (2) **fiche d'origine** — le lien du
+  signal de l'AC-10 portait l'ancre `#vat-mode-transition`, que `VatFormScreen.svelte` retire en réécrivant l'adresse
+  (`goto('?…', { replaceState })`, `:251-253`) et que le panneau, monté après la liste, n'a pas encore : lien sans ancre
+  (le panneau est le premier élément du bloc de la période), défilement par gestionnaire sur la période 1, tests adaptés.
+  LOW remédiés : `postedAt` en `formatSwissDateTime` et `postedBy` conditionnel ; bouton *Réessayer* de l'état d'erreur ;
+  réponse `200` d'une proposition devenue vide ; défilement vers le panneau ouvert aux réglages ; angle mort « modifier
+  *N − 1* » (AC-5 site 2) ; mise en place de l'E2E (inscription, comptes de TVA et différés désignés, date
+  d'autorisation du reçu) ; reprise croisée « garde G33 » appliquée (Pièges, C-3b-2). Les autres reprises croisées de la
+  fiche étaient déjà appliquées (`deferredAccounts`, `direction`, `posted.entries[].journalEntryId`, pas d'avoir, liste
+  « attendue / trouvée » non servie, `NOT_YET_DUE`, `year_not_started`). Vérifiés au code et justes : `VatFormScreen.svelte:547,
+  595, 601, 646`, `vat-form-url.ts:62`, `vat-returns-access.ts:10`, `unknown-outcome.ts:77`, `vat-codes.api.ts:30`,
+  `swiss-date.ts:67`, `vat-settings-labels.ts:42`, `i18n-keys.test.ts:1666` (5173), routes `/vat`, `/settings/vat`,
+  `/settings/invoicing`, `/settings/fiscal-years`, `/accounts`, `/journal-entries/vat-recoding`, `/invoices/{id}`,
+  `/supplier-invoices/{id}` ; texte neutre de l'AC-8 compatible avec G28 (variable `$year` conservée). Statut laissé
+  `drafted` (MEDIUM rendus : une passe de plus).
