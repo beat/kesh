@@ -38,7 +38,7 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
   date, réglage de l'année compris (`:150-157`) — client `getVatStatus` (`vat-settings.api.ts:34`).
 - **L'avertissement « reçu sans date d'autorisation » existe déjà** : `RECEIVED_NOT_AUTHORIZED`
   (`crates/kesh-core/src/accounting/vat_settings.rs:1083`, libellé `vat-settings-warning-received-not-authorized`,
-  `vat-settings-labels.ts:46`, catalogue fr-CH `messages.ftl:5395`). **Il n'est pas refait** (AC-4 : test de non-régression
+  `vat-settings-labels.ts:40`, catalogue fr-CH `messages.ftl:5395`). **Il n'est pas refait** (AC-4 : test de non-régression
   seulement). L'avertissement `TRANSITION_ENTRIES_NOT_PROPOSED` (`vat_settings.rs:692`) relève de 87-3a et 87-3b.
 - **Les rôles différés existent (Epic 81)** : `VatPayableDeferred`, `VatRecoverableDeferred`, non singletons
   (`crates/kesh-db/src/entities/account.rs:111-118`, `:137`, `:204-205`). Un compte ne porte pas de juridiction (seul le
@@ -253,7 +253,7 @@ d'un coup d'œil pourquoi le décompte ne compte pas encore cette pièce**.
   `setting.consideration`), séquence : `vat-entry.svelte.ts:55-72`.
 - Libellé de mode : `considerationLabel` (`vat-settings-labels.ts`). Lien de compte : `AccountLink`
   (`lib/features/reports/`). Message d'erreur : `errorMessageOf`, `isApiError`.
-- Avertissement de simulation : `RECEIVED_NOT_AUTHORIZED` (`vat-settings-labels.ts:46`) — non touché.
+- Avertissement de simulation : `RECEIVED_NOT_AUTHORIZED` (`vat-settings-labels.ts:40`) — non touché.
 - Refus des réglages : `VAT_SETTINGS_REFUSAL_LABELS` est couplé par le test G28 aux listes closes de `kesh-core`
   (`vat-settings-labels.ts:1-14`) : **les deux refus neufs n'y entrent pas** (ils ne sont pas des refus de réglage) ;
   leur texte vient du serveur (87-1a), un petit tableau local sert de repli si le serveur n'envoie pas de message.
