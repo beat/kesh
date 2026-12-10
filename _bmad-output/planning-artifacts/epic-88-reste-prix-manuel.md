@@ -14,8 +14,7 @@ arrondi, listes de prix reportées) ; `droit-tva.md` § 1.2 (« prix TTC ou HT �
 montre net, TVA par taux et brut, art. 26 LTVA). Les fiches recopient ce qu'elles en retiennent : elles font foi pour le
 développement.
 
-**Type de release** : `c` si la colonne d'affichage est posée par l'Epic 85 (C-0-8), sinon `b` (88-3a porte alors une
-migration DDL non breaking pour elle seule). Aucun changement d'un comportement existant de l'API : la valeur `gross`
+**Type de release** : `c` — aucune migration (la colonne d'affichage est posée par l'Epic 85, C-0-12). Aucun changement d'un comportement existant de l'API : la valeur `gross`
 de `priceType`, refusée par l'Epic 85 (`400 PRICE_TYPE_NOT_SERVED`) jusqu'à cette story, devient acceptée ; les pièces
 existantes (`vat_rounding = per_line`) et les lignes HT gardent exactement leurs montants.
 
@@ -73,7 +72,7 @@ champ) a un brut égal au net (aucune TVA à extraire). Les fiches précisent.
 
 | Story | Contenu | Issues | Migration | Dépend de |
 |---|---|---|---|---|
-| 88-3a — Prix TVA comprise : le calcul et la validation, côté serveur | branche `gross` du pied de 85-3 (TVA extraite par taux, répartition sur les bases par compte et code, arrondi selon `vat_rounding`) ; type d'une ligne libre selon la convention de l'année ; levée de `PRICE_TYPE_NOT_SERVED` ; base des lignes codées à la validation ; factures client et avoirs ; réglage d'affichage HT ou TTC (lecture, écriture, C-0-8) ; `docs/api-external.md` ; parité des calculs du montant dû | — | non, sauf C-0-8 | Epic 85 (85-2, 85-3, 85-4a, 85-5) |
+| 88-3a — Prix TVA comprise : le calcul et la validation, côté serveur | branche `gross` du pied de 85-3 (TVA extraite par taux, répartition sur les bases par compte et code, arrondi selon `vat_rounding`) ; à l'API, une ligne sans `priceType` reste `net` (la convention de l'année est appliquée par l'écran, C-0-9) ; levée de `PRICE_TYPE_NOT_SERVED` ; base des lignes codées à la validation ; factures client et avoirs ; réglage d'affichage HT ou TTC (lecture, écriture ; colonne posée par 85-2, C-0-12) ; `docs/api-external.md` ; parité des calculs du montant dû | — | non | Epic 85 (85-2, 85-3, 85-4a, 85-5) |
 | 88-3b — Prix TVA comprise : les écrans | article : type de prix HT ou TTC ; facture et avoir : type par ligne, pied net / TVA par taux / brut, total arrondi ; réglages de la société : affichage HT ou TTC (le type par défaut des articles neufs est l'écran de l'Epic 85, 85-4b) ; écran et PDF selon l'affichage ; PDF de la facture ; manuel ; captures ; E2E | — | non | 88-3a |
 | 88-4 — Manuel et guide de l'API de la TVA | chapitre TVA complet du manuel utilisateur et du manuel d'administration (codes, réglages par année, saisie codée, recodage, décompte et XML, dépôt et corrections, pièces, comptabiliser et payer, documents codés, TDFN, reçu, échéancier, acomptes, gels, prix TTC) ; section TVA de `docs/api-external.md` (routes, codes d'erreur, contrats changés) ; relu contre le code, ligne citée ; #1692 non refaite ; taux en « 8,1 % » et règle d'interface du 10.12 décrits ; guide de rédaction du manuel (`docs/manual/guide-de-redaction.md`) | refs #1692 (déjà soldée par l'Epic 83) | non | Epics 81 à 87, TVA-4b |
 | 88-5 — Solde | dette des stories du reste de l'epic (plafond ci-dessous) ; issue « listes de prix » ouverte si absente ; notes de version assemblées | — | non | toutes |

@@ -38,6 +38,11 @@ jour **par union** (une entrée par choix, `C-<story>-<k>` ; un numéro en doubl
   `company_invoice_settings.price_display` dans sa migration ; il déclare aussi `pied_des_lignes_ttc(lignes, regle)`,
   les sous-groupes HT et TTC d'un taux arrondis chacun puis additionnés, et `repartir_au_plus_fort_reste` générique.
   **Aucune migration dans ce reste** ; la release du reste est de type `c`.
+- **C-0-13** (orchestrateur, validation P2 de 88-3a) — Signal de découpage de 88-3a (HIGH en P1 puis HIGH résiduel en
+  P2) **déclaré, non suivi** : la sévérité totale baisse (2 HIGH et 5 MEDIUM, puis 1 HIGH et 2 MEDIUM), le HIGH résiduel
+  est un oubli de propagation du même symptôme (comparateurs `is_no_op_change`), non une dispersion. Couture 88-3a1
+  (kesh-core) / 88-3a2 (db, api, MCP, réglage) écrite à la fiche ; elle s'applique si la P3 rend encore un MEDIUM ou plus
+  né d'une remédiation.
 - **C-0-10** (mainteneur, 2026-12-10) — Taux affichés en « 8,1 % » en français (virgule décimale), dans tout texte,
   écran, PDF, manuel et exemple (88-3b : pied de facture et PDF ; 88-4 : manuel).
 - **C-0-11** (mainteneur, règle d'interface du 2026-12-10) — Un formulaire de quatre champs ou plus s'ouvre dans un
