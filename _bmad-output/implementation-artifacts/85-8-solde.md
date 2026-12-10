@@ -27,8 +27,8 @@ passe `ready-for-release`**.
   est arrivée avant le développement de cette story** (C-8-7), la story en prend une ou deux (P3, P4) parmi les
   factures, avoirs, articles et factures fournisseur, déclarées ici avant le développement ; sinon aucune.
 - `CLAUDE.md` : § *Priorités des défauts* (tarir la source, puis solder ; l'étiquette `bug` décrit un comportement faux
-  visible ; **un LOW de revue dans le périmètre de sa story se corrige dans la story** (décision de Guy du 2026-11-27 ;
-  `CLAUDE.md` dit « peut » pour un LOW qui touche la production) : seule la dette hors périmètre arrive ici) ; § *Travailler à
+  visible ; **un LOW de revue dans le périmètre de sa story se corrige dans la story, en un lot suivi d'une passe ciblée**
+  (décision du mainteneur du 2026-11-27, que `CLAUDE.md` énonce sans réserve) : seule la dette hors périmètre arrive ici) ; § *Travailler à
   plusieurs développeurs*, « Numérotation des versions » (huit à dix stories, solde comprise ; un P1 n'attend jamais la
   fin d'un epic) et « Ordre des releases » (**un epic est terminé** quand toutes ses stories sont closes et que le gate
   complet et l'E2E complet sont verts sur la tête de sa branche, poussée ; exception des stories closes dans les 48 h
@@ -289,8 +289,21 @@ l'epic est l'AC-6.*
   distante, l.79), que le recoupement (e) de 101-5 ne couvre pas → point (g) ajouté, « (a) à (f) » devient « (a) à
   (g) ». LOW : (L-P2-1) « liste des issues proposées » n'existe dans aucun document → AC-1 a nomme le fichier
   `issues-a-ouvrir.md` ; (L-P2-2) le Contexte affirmait « se corrige dans la story » comme règle de `CLAUDE.md`, qui
-  dit « peut » pour un LOW qui touche la production → la règle est attribuée à la décision de Guy du 2026-11-27.
+  dit « peut » pour un LOW qui touche la production → la règle est attribuée à la décision du mainteneur du 2026-11-27 *(erroné : voir la P3, M-P3-1)*.
   Remédiés, aucun finding au-dessus de LOW restant à remédier. Statut laissé à `drafted` (MEDIUM trouvés avant
   remédiation ; une passe de plus, sur la seule remédiation, reste à faire). Axes non exercés : la conception finale
   et ses annexes ; le contenu des fiches 101-4 à 101-6 et 70-* (seul le fichier d'epic 101 est lu sur la branche
   distante) ; `VAT_RATE_FROM_CODE` (cité par cinq fiches, absent du fichier d'epic : le recompte de l'AC-5 le tranche).
+- 2026-12-10 — **Validation P3 (ciblée sur la P2)** (passe ciblée, modèle B ; une lentille, la remédiation de la P2,
+  commit `26aa20513`) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW** avant remédiation. Tiennent (relus au code, `grep -nF`,
+  `git show`, `sed -n`) : renvois à « Numérotation des versions » (`CLAUDE.md` l.378, l.388 « huit à dix stories », « un P1
+  n'attend jamais la fin d'un epic ») et à « Ordre des releases » (l.402, l.405 « un epic est terminé », 48 h) ; « Clôture
+  d'epic » (l.290) n'est plus cité nulle part ; point (g) conforme au fichier d'epic 101 de la branche distante (l.79 :
+  `backup.rs` +22, `product_prices`) et à la ligne 222 du fichier d'epic 85 ; `issues-a-ouvrir.md` existe ; « (a) à (g) »
+  cohérent (le « (a) à (f) » restant, l.270, est l'entrée datée de la P1, laissée). MEDIUM : (M-P3-1) la remédiation
+  L-P2-2 a introduit une fausse citation : `CLAUDE.md` (l.284 de ce worktree) dit « Un LOW se corrige dans la story, non en
+  issue », sans « peut » — la phrase d'origine de la P1 était juste → Contexte rétabli, avec le lot et la passe ciblée de
+  la règle. LOW : (L-P3-1) le nom propre du décideur (consignes de l'epic : aucun nom de personne dans les fichiers
+  versionnés) apparu au Contexte et au Change Log de la P2 → « le mainteneur ». Remédiés. Statut laissé à `drafted`
+  (MEDIUM trouvé avant remédiation, introduit par la remédiation P2 ; une passe de plus, sur ce seul correctif, reste à
+  faire). Axes non exercés : conception finale et annexes ; fiches 101-4 à 101-6 et 70-* ; `VAT_RATE_FROM_CODE`.
