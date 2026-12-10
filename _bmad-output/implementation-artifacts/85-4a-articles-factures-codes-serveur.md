@@ -20,21 +20,57 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
 - Plan des factures : point 1 (pays figé), 2 (numéro TVA du client sur le contact, repris sur la facture), 4
   (avertissement pays et code : signaler, jamais bloquer), 10 (numéro TVA du fournisseur sur le contact), 12-14 (type
   de prix de l'article, copié sur la ligne).
-- Existant : proposition pure `kesh_core::accounting::vat_lines::proposer_code` (`vat_lines.rs:247`) — son entrée
-  `EntreeProposition.article` est « toujours `None` jusqu'à TVA-5 » (l. 212-214) : c'est ici qu'elle se branche ;
-  wrapper `kesh-db` `repositories::vat_lines::proposer_code` (`vat_lines.rs:218`) et `proposer_code_du_defaut`
-  (`:249`) ; contrôles `controler_lignes` (`kesh-core vat_lines.rs:805`, `kesh-db vat_lines.rs:131`) ; plan de codage
-  d'une ligne de contrepartie `planifier_codage` (`kesh-core vat_lines.rs:989`, Epic 82 — symétrique de ce qu'écrit la
-  validation). Taux à la date : `vat_rates::ensure_rates_valid` (`vat_rates.rs:261`), appelé par `validate_invoice`
-  (`invoices.rs:2380`, `VatRateBasis::DocumentDate`) et par les articles (81-2).
-- Écriture de vente : `generate_invoice_journal_lines` (`invoices.rs:1959`) agrège le produit par compte et la TVA par
-  taux, sans attribut `vat` (`vat: None`, l. ~2010, ~2033). `validate_invoice` (`invoices.rs:2223`).
-- Contacts : `country` (`CHAR(2)`, défaut `CH`), `address_country`, `ide_number` (IDE suisse) ; aucune adresse de
-  livraison dans Kesh.
-- Epic 70 du mainteneur (`origin/epic/70-factures-recurrentes`, D5, D6) : prix datés (`product_prices`), type de produit
-  avec une TVA « exclu » proposée pour un loyer à la création d'un article. Story 89-7 (#1854) : le taux d'un article
-  inactif (test `products_revenue_account_e2e.rs:561`, décision du mainteneur du 2026-12-06 — à lire avant d'écrire la
-  règle de l'article).
+- Existant (lignes lues au développement de la fiche) :
+  - proposition pure `kesh_core::accounting::vat_lines::proposer_code` (`vat_lines.rs:247`) : le code saisi, puis
+    l'article, sont **rendus tels quels, sans aucun filtre** (l. 259-264) ; `EntreeProposition.article` est un simple
+    `Option<i64>` « toujours `None` jusqu'à TVA-5 » (l. 212-214) ; le défaut du compte, lui, n'est proposé que s'il est
+    actif et valide pour la méthode (ou admis hors assujettissement) ;
+  - wrapper `kesh-db` `repositories::vat_lines::proposer_code` (`vat_lines.rs:218`, par `accountId`) et
+    `proposer_code_du_defaut` (`:249`) : ce dernier **fixe `saisi: None, article: None`** dans l'`EntreeProposition`
+    qu'il construit (l. 287-294) et ne reçoit que le défaut du compte ; appelants hors tests : la route
+    `GET /vat-codes/proposal` (`vat_codes.rs:578`), `contrepartie_tva.rs:281`, `journal_entries.rs:1546` ;
+  - contrôles `controler_lignes` (`kesh-core vat_lines.rs:805`, `kesh-db vat_lines.rs:131`) et `controler_tva_in_tx`
+    (`kesh-db vat_lines.rs:176`, appelée par `journal_entries::create_in_tx` dès qu'une ligne porte `vat`), refus des
+    rangs 1 à 10 (`CodeRefusTva`, l. 320-361) dont les `details.line` sont des **rangs de lignes d'écriture**
+    (`errors.rs:2149-2158`), non des positions de lignes de facture ; plan de codage d'une ligne de contrepartie
+    `planifier_codage` (`kesh-core vat_lines.rs:989`, Epic 82 — symétrique de ce qu'écrit la validation) ;
+  - **aucun refus n'existe pour un code d'achat sur une ligne de produit** : le seul refus de genre est le rang 8
+    (`SaleCodeOnExpenseDebit`, code de vente au **débit d'une charge**, `vat_lines.rs:586`) ; aucun code
+    `VAT_SALE_CODE_EXPECTED` n'existe au dépôt (grep) ;
+  - taux à la date : `vat_rates::ensure_rates_valid` (`vat_rates.rs:261`), appelé par `validate_invoice`
+    (`invoices.rs:2380`, `VatRateBasis::DocumentDate`) et, pour les articles, par `controler_le_taux`
+    (`routes/products.rs:36`, `PorteeTaux::NonEchuAu(aujourd'hui)`, `VatRateBasis::Today`) ;
+  - écriture de vente : `generate_invoice_journal_lines` (`invoices.rs:1959`) agrège le produit par compte et la TVA
+    par taux, sans attribut `vat` (`vat: None`) ; créance en **première** ligne au débit et arrondi en **dernière**
+    ligne sont des invariants lus par le règlement, le solde, le rapprochement et l'avoir (doc-comment
+    `invoices.rs:2085-2097`) ; `validate_invoice` (`invoices.rs:2223`), seul appelant de production dans les routes
+    (`routes/invoices.rs:1032`) avec le seed (`kesh-seed/src/pieges.rs:592`) ; `unvalidate` (`invoices.rs:1647`,
+    un seul `UPDATE`, l. 1791-1796, puis `journal_entries::delete_in_tx`) ;
+  - **une ligne de facture ne garde pas son article** : `InvoiceLine` / `NewInvoiceLine` n'ont aucun `product_id`
+    (`entities/invoice.rs:78-127`), `routes/invoices.rs` ne connaît pas `productId` (grep), et 85-2 n'en ajoute pas ;
+    l'Epic 70 écrit la même chose (« la ligne ne garde pas l'article côté serveur », 70-1b-2, lien `_productId`
+    à l'écran seulement) ;
+  - **les types de ligne** (Story 49-1a) : `priced`, `comment`, `heading` ; un commentaire ou un titre porte des
+    valeurs neutres (`line_type` de `InvoiceLine`, `is_priced()`), et `rates_of_priced_lines` (`vat_rates.rs:322`) ne
+    contrôle que les lignes chiffrées ;
+  - **contacts** : `address_country` (`CHAR(2) NULL`, pays de l'adresse structurée) est lu et écrit ; `contacts.country`
+    (`NOT NULL DEFAULT 'CH'`, migration `20260418000001`) **n'est ni dans l'entité `Contact` ni écrit par aucune
+    route : il vaut toujours `CH`** (`exports/csv_tables.rs:3564-3569`, défaut tracé par #466) ; l'IDE se contrôle par
+    `kesh_core::types::CheNumber` (modulo 11, suffixe TVA/MWST/IVA/VAT accepté et retiré,
+    `types/che_number.rs:13-20`), appelé par `validate_optional_ide` (`routes/contacts.rs:327`) ; le numéro TVA d'une
+    inscription se normalise par `valider_champs_inscription` (`vat_settings.rs:905`) : `CheNumber` pour `CH`, sinon
+    2 à 20 lettres ASCII ou chiffres en majuscules (`NUMERO_ETRANGER_MAX_LEN`, l. 897) ; aucune adresse de livraison
+    dans Kesh ;
+  - réglages de facturation : `PUT /api/v1/company/invoice-settings` (`lib.rs:352`), fermé aux clés d'API, les champs
+    facultatifs récents sont **préservés s'ils sont absents** (patron #216, `company_invoice_settings.rs:122-138`) ;
+  - articles : `PUT /products/{id}` est un **remplacement complet** — omettre une clé facultative l'efface
+    (D5, CR #278 différé, `routes/products.rs:120-127`) ; `vatRate` y est obligatoire (l. 119) ;
+    `controler_le_taux` s'applique à chaque enregistrement (C-2-7 de la tva1-2a), et le test
+    `products_revenue_account_e2e.rs:561` (**décision du mainteneur du 2026-12-06, story 89-7, #1854**) verrouille
+    qu'un taux désactivé reste refusé au `PUT`, même renvoyé inchangé (`400 VAT_RATE_NOT_VALID_AT_DATE`,
+    `basis = "today"`), contrairement au compte de produit (patron D4 : inchangé accepté).
+- Epic 70 du mainteneur (`origin/epic/70-factures-recurrentes`, D5, D6) : prix datés (`product_prices`), type de
+  produit avec une TVA « exclu » proposée pour un loyer à la création d'un article (voir Q-4a-1).
 
 ## Acceptance Criteria
 
@@ -42,140 +78,309 @@ afin que **le décompte, tiré du grand livre par l'Epic 83, compte mes factures
 
 1. **AC-1** — `POST`/`PUT /api/v1/products` acceptent `vatCodeId` (facultatif) et `priceType` (`net` ; `gross` →
    `400 PRICE_TYPE_NOT_SERVED`, registre C-0-7, jusqu'à la story 8.3 de l'Epic 88) ; un article neuf sans `priceType`
-   prend `defaultProductPriceType` des réglages (AC-12). Contrôles du code : existe dans la société
-   (`VAT_CODE_NOT_FOUND`), actif (`VAT_CODE_INACTIVE`), genre `sale` ou `outside` (code d'achat sur un article →
-   `400 VAT_SALE_CODE_EXPECTED`, nom à confirmer au code s'il existe un symétrique), juridiction `CH` (C-0 ;
-   note internationale § 5.2 : `vat_code_id` est le défaut suisse). Le code de l'article n'est **pas** jugé à une date
-   (un article n'a pas de date) ; son taux (`vat_rate`, existant) devient un instantané recalculé depuis le code à la
-   date du jour quand un code est posé — à concilier avec la règle de la 89-7 lue au code. `GET` rend `vatCodeId`,
-   `priceType`.
+   prend `defaultProductPriceType` des réglages (AC-13) ; au `PUT`, un `priceType` absent **conserve** le type de
+   l'article (colonne `NOT NULL`, aucune raison de la remettre au défaut). **`vatCodeId` suit le remplacement complet du
+   `PUT`** (D5) : l'omettre efface le code — écrit au contrat de `docs/api-external.md` (AC-14), comme l'est déjà
+   `defaultRevenueAccountId`.
+   **Contrôles du code** (un helper unique, partagé avec la ligne de facture AC-3, dans `kesh-db`) : existe dans la
+   société (`400 VAT_CODE_NOT_FOUND`, même réponse pour un code d'une autre société : aucune fuite), actif
+   (`400 VAT_CODE_INACTIVE`), **genre `sale` ou `outside`, non diminution, juridiction `CH`** — sinon
+   `400 VAT_SALE_CODE_EXPECTED` (code **neuf**, aucun symétrique n'existe : cf. Contexte ; message i18n quatre locales,
+   `details { vatCodeId }`). « Non diminution » se lit au chiffre : un code de genre `sale` dont `form_box` vaut
+   `CHIFFRE_DIMINUTIONS` (`kesh-core vat_form.rs:74`, 235) est une diminution de la contre-prestation, réservée aux
+   avoirs et aux soldes (conception § 3.1 ; `codes-tva-final.md`, règle du 2026-12-06) : jamais un code d'article ni de
+   ligne de facture. Aucun nom de code (`DIMCP`…) en dur. Au `PUT`, le code n'est contrôlé que **s'il change** (patron
+   D4 du compte de produit : un code déjà porté puis désactivé reste accepté ; l'ancien refus du rang 2 de l'Epic 81
+   a la même exception, `codes_avant`). Le code n'est **pas** jugé à une date (un article n'a pas de date).
+   **Le taux de l'article** (`vat_rate`, obligatoire au corps, contrat inchangé) **devient un instantané recalculé
+   depuis le code quand un code est posé** — réconciliation avec la règle de la 89-7, lue au code : (a) le taux du code
+   est celui de sa catégorie au **jour de Zurich** (`state.horloge.aujourd_hui()`, `find_for_category_at_date`,
+   juridiction du code) ; code sans catégorie → `0` ; (b) un `vatRate` envoyé qui diffère est **remplacé**, avec
+   l'avertissement `VAT_RATE_FROM_CODE` (AC-5, même forme) ; (c) **`controler_le_taux` s'applique ensuite à la valeur
+   enregistrée** (donc au taux issu du code), à chaque enregistrement, code inchangé ou non : un code dont la catégorie
+   n'a plus de taux actif refuse l'article en `400 VAT_RATE_NOT_VALID_AT_DATE` (`basis = "today"`), comme le refuse la
+   89-7 pour un taux désactivé renvoyé inchangé — **la règle de la 89-7 n'est pas assouplie** ; test de la 89-7 inchangé
+   et vert ; (d) catégorie **sans taux du tout** à ce jour (aucune ligne `vat_rates` de la catégorie) : le `vatRate`
+   envoyé reste, contrôlé comme aujourd'hui, et la réponse porte `VAT_RATE_MISSING_AT_DATE` (avertissement existant de
+   l'Epic 81, réemployé ; C-4a-6). Sans code, comportement actuel inchangé. `GET` rend `vatCodeId`, `priceType`.
 2. **AC-2** — Changer le code ou le type d'un article ne touche aucune facture existante (principe 1 : la ligne
-   décide). Audit : l'entrée existante de modification d'un article porte les champs neufs.
+   décide). Audit : l'entrée existante de modification d'un article porte les champs neufs (instantané posé par 85-2,
+   C-2-8 : cette story ne le réécrit pas ; elle le teste de bout en bout).
 
 ### La ligne de facture
 
-3. **AC-3** — Les lignes de `POST`/`PUT /api/v1/invoices` acceptent `vatCodeId` et `priceType` (même refus `gross`).
-   Une ligne créée depuis un article (le formulaire envoie l'article ou ses valeurs : lire au code comment la ligne se
-   relie à l'article) reçoit le **type de l'article** ; une ligne libre prend `net`.
-4. **AC-4** — **Proposition** à l'enregistrement d'un brouillon : une ligne chiffrée sans `vatCodeId` reçoit le code
-   proposé par `proposer_code` avec `article = code de l'article` (s'il y en a un), `defaut = code par défaut du
-   compte de produit de la ligne` (compte de la ligne, sinon compte par défaut de l'article, sinon des réglages — même
-   repli que la validation), statut TVA et méthode **à la date de la facture**. La réponse rend, par ligne,
-   `vatCodeId` et `vatCodeSource` (`entered`, `article`, `account`, `equivalence`, ou absent). Aucune proposition ne
-   remplace un code saisi.
-5. **AC-5** — **Taux recalculé depuis le code** : une ligne codée prend le taux de la catégorie du code à la date de
-   la facture (`find_for_category_at_date`, juridiction du code) ; code sans catégorie (exportation, hors champ…) →
-   taux 0. Un `vatRate` envoyé qui diffère du taux du code à la date est **remplacé**, et la réponse porte un
-   avertissement `VAT_RATE_FROM_CODE` (signaler). Ligne sans code : le taux envoyé reste, contrôlé à la date comme
-   aujourd'hui (81-2).
-6. **AC-6** — **Contrôles à la validation**, à la date de la facture, par les contrôles de l'Epic 81 réutilisés (pas
-   de seconde table de règles) : code actif, valide pour la méthode, imposable seulement sur une date assujettie
-   (`VAT_CODE_NOT_REGISTERED`), genre de vente sur une ligne de produit. **`400 VAT_CODE_REQUIRED`** si la société est
-   assujettie en **méthode effective** à la date et qu'une ligne chiffrée n'a pas de code après proposition
-   (`details.lines: [{position}]`) ; brouillon libre (C-0-8). Ordre des refus écrit au Dev Agent Record (après les
-   refus existants de forme, avant l'exercice et la numérotation : rien n'est écrit).
+3. **AC-3** — Les lignes de `POST`/`PUT /api/v1/invoices` acceptent `vatCodeId`, `priceType` (même refus `gross`) et
+   **`productId`** (facultatif, **transitoire : jamais persisté**, aucune colonne ; C-4a-15). `productId` sert à
+   l'enregistrement seulement : il dit de quel article vient la ligne, pour **le rang « article » de la proposition**
+   (AC-4), pour le **type de prix** (la ligne reçoit le `priceType` de l'article ; une ligne libre prend `net`) et pour
+   le compte de produit par défaut de l'article. Un `productId` inconnu ou d'une autre société → `404` de l'article
+   (même réponse, sans fuite) ; un article archivé reste accepté (la ligne le recopie, ce que l'écran fait déjà).
+   Une ligne `comment` ou `heading` ne porte **ni code, ni type, ni `productId`** : `vatCodeId` présent sur une telle
+   ligne → `400` nommant la ligne (la contrainte `chk_*_unpriced_neutral` de 85-2 le refuserait sinon en 500 SQL) ; la
+   proposition ne s'y applique pas. Au brouillon, `vatCodeId` saisi est contrôlé comme AC-1 (existence dans la société,
+   genre, non-diminution : `VAT_CODE_NOT_FOUND`, `VAT_SALE_CODE_EXPECTED`) — **la FK n'est pas un contrôle de
+   société** : sans cela, un brouillon référencerait le code d'une autre société —, **mais ni l'activité, ni la
+   méthode, ni l'assujettissement, qui se jugent à la validation** (AC-7). `details.line` de ces refus de brouillon =
+   position de la ligne (1-based).
+   **Définition de « ligne chiffrée »** (valable pour tout l'énoncé) : `line_type = priced` **et** `line_total > 0`
+   — c'est la seule ligne qui écrit une base (`generate_invoice_journal_lines` ne pose aucune ligne pour un montant nul,
+   `invoices.rs:2017-2018`) ; une ligne chiffrée à zéro ne compte pas pour `VAT_CODE_REQUIRED`, mais reçoit le code
+   proposé comme les autres (elle le portera si on corrige son prix).
+4. **AC-4** — **Proposition** à l'enregistrement d'un brouillon (`POST`, `PUT`) : une ligne chiffrée **sans**
+   `vatCodeId` reçoit le code proposé par `proposer_code`, dont **l'entrée `article` est branchée pour de bon** :
+   - **Signature** : `EntreeProposition.article` devient `Option<(i64, &CodeLu)>` (l'identifiant **et** ce qu'on en lit,
+     comme `defaut`) ; `proposer_code_du_defaut` (kesh-db) devient une fonction qui reçoit `saisi: Option<i64>`,
+     `article: Option<i64>` et le défaut du compte, lit le code de l'article (même lecture non verrouillante) et
+     remplit `saisi` et `article` au lieu de les fixer à `None` ; ses trois appelants existants passent `None, None`
+     (comportement inchangé, tests de l'Epic 81 et 82 inchangés) ; `GET /vat-codes/proposal` reçoit un paramètre
+     facultatif `productId` (404 d'un article d'une autre société) et rend `source = "article"` quand l'article
+     l'emporte — c'est le chemin que l'écran 85-4b appelle pour montrer la proposition avant l'enregistrement. Une
+     seule séquence de lecture : l'enregistrement du brouillon et la route appellent la **même** fonction (DRY).
+   - **Rang « article » filtré comme le défaut du compte** (C-4a-9) : le code de l'article n'est proposé que s'il est
+     actif et, **société assujettie à la date, valide pour la méthode** ; **non assujettie, admis hors assujettissement**
+     (`!exige_l_assujettissement()`) ; sinon le rang est sauté et la proposition passe au défaut du compte. Sans ce
+     filtre, un article codé à l'assujettissement proposerait un code que la validation refuserait (`NotRegistered` ou
+     `NotValidForMethod`) sur toute facture d'une période non assujettie ou d'une année en autre méthode. **L'équivalent
+     pour la méthode ne vaut que pour le défaut du compte** (conception § 1.3 : « si **ce défaut**… ») ; l'article, lui,
+     est sauté. Le code **saisi** reste rendu tel quel (la validation le juge). Test de la règle pure (kesh-core) pour
+     chaque cas, mutation M1 comprise.
+   - `defaut` = code par défaut du compte de produit de la ligne : compte de la ligne, sinon compte par défaut de
+     l'article (`productId`), sinon compte des réglages — même repli que la validation ; statut TVA et méthode **à la
+     date de la facture**.
+   - La réponse rend, par ligne, `vatCodeId` et `vatCodeSource` (`entered`, `article`, `account`, `equivalence`, ou
+     absent), **non persisté** (Q-2-1 de 85-2) : présent dans la réponse de `POST`/`PUT`, absent de celle de `GET`.
+   - **Aucune proposition ne remplace un code saisi.** Une ligne dont on efface le code se voit re-proposer le sien à
+     l'enregistrement suivant : le champ vide est l'absence de saisie, non un refus de code (écrit au manuel).
+   - **La validation n'applique aucune proposition** (C-4a-7) : elle ne code jamais une ligne en silence (voir AC-7).
+5. **AC-5** — **Taux recalculé depuis le code**, à l'enregistrement du brouillon : une ligne codée prend le taux de la
+   catégorie du code à la date de la facture (`find_for_category_at_date`, juridiction du code) ; code sans catégorie
+   (exportation, hors champ…) → taux 0. Un `vatRate` envoyé qui diffère du taux du code à la date est **remplacé**, et
+   la réponse porte un avertissement `VAT_RATE_FROM_CODE` (`{ code, line, details: { sent, applied, vatCodeId } }` ; la
+   forme que reprend 85-7a). Catégorie sans aucun taux à la date : le taux envoyé reste, contrôlé à la date comme
+   aujourd'hui (81-2), avec `VAT_RATE_MISSING_AT_DATE` (C-4a-6). Ligne sans code : le taux envoyé reste, contrôlé à la
+   date comme aujourd'hui (81-2). **La validation ne recalcule pas le taux** (C-4a-8) : le total que le client a vu ne
+   bouge pas entre le brouillon et l'émission ; un écart de taux né entre-temps (liste de taux modifiée) se signale par
+   l'avertissement `VAT_AMOUNT_DEVIATION` des contrôles (AC-7) et par le contrôle de liste existant (`invoices.rs:2380`),
+   jamais par un montant changé en silence.
+
+### Le contrat des avertissements
+
+6. **AC-6** — **Champ `warnings`** (aujourd'hui absent des réponses de facture : `routes/invoices.rs` ne porte aucun
+   avertissement, grep) : `InvoiceResponse` gagne `warnings: [ { code, line?, … } ]`, **présent sur les réponses
+   d'écriture** (`POST`, `PUT`, validation) et absent de `GET` (additif, tableau vide si rien). Chaque entrée porte
+   `code`, `line` (position 1-based de la ligne de facture ; absent pour un avertissement de document) et, pour les
+   codes neufs, `details` ; les avertissements des contrôles de l'Epic 81 (`VAT_AMOUNT_DEVIATION`,
+   `VAT_RATE_MISSING_AT_DATE`) gardent leur forme d'`avertissement_json` (`vat_lines.rs:317-338`) avec `line` **converti
+   en position de ligne de facture**. Codes : `VAT_RATE_FROM_CODE`, `VAT_CODE_COUNTRY_MISMATCH` (AC-12),
+   `VAT_DOCUMENT_NOT_CODED` (AC-9), plus ceux des contrôles. **Audit** : l'entrée d'audit de la validation (et de
+   l'enregistrement d'un brouillon) porte les avertissements en `vatWarnings`, comme l'écriture comptable
+   (conception § 0, principe 5). Test : le tableau des réponses, l'audit, l'absence au `GET`.
+7. **AC-7** — **Contrôles à la validation**, à la date de la facture, **sur les lignes de la facture** (et non sur les
+   lignes d'écriture, que seul le dépôt voit) : le dépôt construit, pour chaque ligne chiffrée **codée**, une
+   `LigneACoder` « base » (rang = **position** de la ligne de facture, crédit = `line_total`, rôle et type du compte
+   de produit effectif) et appelle `controler_tva_in_tx` — **la** fonction de l'Epic 81 (aucune seconde table de règles) :
+   `controler_lignes` rend alors des refus dont `details.line` **est** la position de la ligne de facture, et les
+   avertissements base × taux d'être rendus. Refus rendus tels quels (`VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE`,
+   `VAT_CODE_NOT_REGISTERED`, `VAT_CODE_NOT_VALID_FOR_METHOD`, `VAT_BASE_LINE_ON_VAT_ACCOUNT`), **plus** le refus de
+   genre `VAT_SALE_CODE_EXPECTED` (AC-1) qui ne se juge pas dans `controler_lignes` (un code d'achat au crédit d'un
+   produit n'y est refusé par aucun rang : rang 8 seulement pour la vente au débit d'une charge) et que le dépôt applique
+   par le helper d'AC-1, **avant** `controler_tva_in_tx`. L'écriture réelle repasse ensuite par `create_in_tx`
+   (mêmes contrôles, filet) ; un refus de cette seconde passe est un défaut structurel (`500`, `tracing::error!`), car
+   les lignes d'écriture sont déduites de celles qu'on vient de passer.
+   **Ces contrôles de code valent toujours** (année servie ou non, C-4a-11) : un code posé doit être sain pour les
+   Epics 86 et 87. **`400 VAT_CODE_REQUIRED` seulement** si la date est assujettie **en méthode effective, en
+   contre-prestations convenues** et qu'une ligne chiffrée n'a pas de code (`details.lines: [ { position,
+   proposedVatCodeId, proposedSource } ]`, la proposition du moment — `null` s'il n'y en a pas — que l'écran
+   offre en un clic ; jamais appliquée par le serveur, C-4a-7) ; brouillon libre (C-0-8). Pas d'exigence en année non
+   servie (AC-9) ni à date non assujettie.
+   **Ordre des refus de la validation** (à copier au Dev Agent Record, relu au code) : refus existants de forme et de
+   configuration (`invoices.rs`, étapes 1 à 2 ter : brouillon, projet, comptes désignés, total nul, montant minimum,
+   taux de la liste datée, comptes de produit) → (2 quater) matérialisation du compte effectif → **(2 quinquies, neuf)
+   statut TVA de la date, contrôles de code ligne par ligne dans l'ordre des positions (genre, puis rangs 1 à 7), puis
+   `VAT_CODE_REQUIRED`** → (3) exercice → numéro → écriture (`create_in_tx` : gels des Epics 88 et 84, `PERIOD_LOCKED`).
+   Tout cela avant l'exercice et la numérotation : rien n'est écrit, aucun numéro n'est consommé. Les lectures neuves
+   (réglage, codes, taux) sont **non verrouillantes**, dans la transaction, après le verrou de la facture (limite
+   écrite C-4b-p2-1 de l'Epic 81 : un réglage validé après l'instantané n'est pas vu ; ordre des verrous inchangé).
 
 ### L'écriture de la vente
 
-7. **AC-7** — Année **effective, convenue, assujettie** à la date de la facture : la validation écrit
-   - la créance (débit, total du pied 85-3) ;
-   - une **base** au crédit par **(compte de produit, code)**, `vat_role = 'base'`, `vat_code_id`, `vat_group` = numéro
-     du groupe du code dans l'écriture ;
+8. **AC-8** — Année **effective, convenue, assujettie** à la date de la facture (le même prédicat qu'AC-7 pour
+   `VAT_CODE_REQUIRED`, **une seule fonction**) : la validation écrit, **dans cet ordre** (invariants lus par le
+   règlement, le solde, le rapprochement et l'avoir : créance première au débit, arrondi dernier) :
+   - la créance (débit, total du pied 85-3, `Pied.brut`) ;
+   - une **base** au crédit par **(compte de produit, code)**, `vat_role = 'base'`, `vat_code_id`, triées par
+     `(account_id, code_id)` croissants ; seules les lignes chiffrées (`line_total > 0`) en écrivent ;
    - une ligne de **TVA** par code au taux non nul, `vat_role = 'tax'`, même `vat_group`, montant `par_code.tva` du pied
-     (85-3), sur le compte de TVA due (réglage, comme aujourd'hui — c'est le compte de la vente) ; un code d'une autre
-     juridiction n'existe pas sur une facture (refus AC-1/AC-6) ;
+     (85-3), sur le compte de TVA due (réglage, comme aujourd'hui — c'est le compte de la vente que 85-1 relira), triées
+     par groupe ; un code d'une autre juridiction n'existe pas sur une facture (refus AC-1/AC-7) ;
    - l'arrondi en dernière ligne, comme aujourd'hui.
-   L'écriture passe les contrôles de ligne codée de l'Epic 81 (`controler_tva_in_tx`) : la validation n'écrit jamais
-   une écriture que la saisie manuelle refuserait. Une base à 0 % (exportation…) n'a pas de ligne de TVA.
-8. **AC-8** — **Années non servies** (registre C-0-4) : méthode TDFN ou taux forfaitaire, ou contre-prestations
-   reçues, à la date de la facture → écriture actuelle (lignes sans code), et la réponse de la validation porte
-   l'avertissement `VAT_DOCUMENT_NOT_CODED` (`details: { reason: "net_tax_rate" | "flat_rate" | "received" }`) ; date
-   non assujettie → écriture actuelle sans avertissement (les lignes peuvent porter un code non imposable, posé sans
-   effet sur l'écriture). Les codes restent posés sur les lignes du document (pour les Epics 86 et 87).
-9. **AC-9** — Gel : la validation écrit par `journal_entries::create_in_tx` ; une ligne codée datée d'une période
-   déposée est refusée par le gel de l'Epic 84 (`409 VAT_PERIOD_FILED`) — test E2E.
+   **`vat_group`** : numéroté de 1 à n **dans l'ordre croissant de l'identifiant du code**, un groupe par code (même
+   groupe pour toutes les bases de ce code et pour sa ligne de TVA) — déterministe, testé. **Une ligne de TVA par
+   (code, taux)** : un code n'a normalement qu'un taux (AC-5), mais si le taux d'une ligne a dérivé entre brouillon et
+   validation (C-4a-8), deux taux sous un même code donnent deux lignes de TVA **dans le même groupe** (rang 9 ne
+   refuse que deux codes) et l'avertissement base × taux le dit ; `par_code` de 85-3 est par (taux, code), ce qui le
+   rend directement. Les lignes de base ne portent pas `base_amount` ; les lignes de TVA non plus (une base existe).
+   Le projet analytique de la facture est posé sur toutes les lignes comme aujourd'hui. Le générateur codé s'écrit
+   **à côté** de l'ancien, conservé pour les années non servies, et partage avec lui le calcul de la créance et la
+   pose de l'arrondi (DRY : une seule fonction de pose de l'arrondi).
+   L'écriture passe les contrôles de ligne codée de l'Epic 81 par `create_in_tx` (`controler_tva_in_tx`) : la validation
+   n'écrit jamais une écriture que la saisie manuelle refuserait. Une base à 0 % (exportation…) n'a pas de ligne de TVA.
+   Les avertissements base × taux que `controler_tva_in_tx` rend sont repris dans `warnings` (AC-6).
+9. **AC-9** — **Années non servies** (registre C-0-4) : à la date de la facture, méthode TDFN ou taux forfaitaire, ou
+   contre-prestations reçues → écriture actuelle (lignes sans code), et la réponse **et l'audit** de la validation
+   portent l'avertissement `VAT_DOCUMENT_NOT_CODED` (`details: { reason: "net_tax_rate" | "flat_rate" | "received" }`,
+   sans `line`) ; si la méthode est TDFN ou forfaitaire **et** le mode « reçu », la raison est celle de la **méthode**
+   (priorité écrite) ; date non assujettie → écriture actuelle sans avertissement (les lignes peuvent porter un code non
+   imposable, posé sans effet sur l'écriture). Les codes restent posés sur les lignes du document (pour les Epics 86 et
+   87). Une facture d'une année non servie ne se distingue d'une facture codée, pour l'avoir de 85-5, **que par
+   l'écriture** (les lignes de la facture portent un code dans les deux cas) : 85-5 lit l'écriture, non les lignes.
+10. **AC-10** — Gel : la validation écrit par `journal_entries::create_in_tx` ; une ligne codée datée d'une période
+    déposée est refusée par le gel de l'Epic 84 (`409 VAT_PERIOD_FILED`) — test E2E. **La dévalidation** : son
+    `journal_entries::delete_in_tx` (`invoices.rs`, étape 5 d'`unvalidate`) refuse une écriture codée **comptée dans un
+    décompte déposé** (`409 VAT_RETURN_FROZEN`) — test E2E : une facture codée dont l'écriture est dans un décompte
+    déposé ne se dévalide pas ; sa transaction est annulée et ni `supply_country` ni le numéro ne bougent.
 
 ### Le client
 
-10. **AC-10** — `contacts.vat_number` : `POST`/`PUT /api/v1/contacts` acceptent `vatNumber` (facultatif) ; normalisé
-    (majuscules, espaces et points retirés sauf la forme suisse) ; contrôle de forme **seulement** pour un numéro
-    suisse (`CHE` + 9 chiffres + suffixe `TVA`/`MWST`/`IVA`, chiffre de contrôle de l'IDE par la fonction existante
-    s'il y en a une) → `400 CONTACT_VAT_NUMBER_INVALID` ; libre (2 à 32 caractères alphanumériques) sinon (C-0-11).
-    Audit des contacts : champ neuf.
-11. **AC-11** — À la validation, `invoices.supply_country` = `address_country` du contact, sinon `country` ;
-    `invoices.customer_vat_number` = `vat_number` du contact (NULL s'il n'en a pas). Figés : une modification
-    ultérieure du contact ne les change pas ; la dévalidation les remet à NULL (comme les autres valeurs posées à la
-    validation). Avertissement `VAT_CODE_COUNTRY_MISMATCH` (non bloquant, réponse de la validation et de
-    l'enregistrement du brouillon) : (a) une ligne au code de chiffre 220 ou 221 (exportation, prestation à
-    l'étranger) pour un client de pays `CH` ; (b) une ligne imposable (code à catégorie) pour un client étranger qui a
-    un numéro TVA. Lus par le chiffre et la catégorie, jamais par le nom du code.
+11. **AC-11** — `contacts.vat_number` : `POST`/`PUT /api/v1/contacts` acceptent `vatNumber` (facultatif ; `PUT` en
+    remplacement complet comme les autres champs du contact) ; **une seule fonction pure** de normalisation et de
+    contrôle dans `kesh-core` (DRY, à côté de `valider_champs_inscription`, dont elle partage la branche étrangère :
+    **la même règle** que le numéro d'une inscription, aucune seconde expression régulière) : espaces, points et tirets
+    retirés, majuscules ; un numéro qui commence par `CHE` se contrôle par `CheNumber` (forme et modulo 11, suffixe
+    `TVA`/`MWST`/`IVA`/`VAT` accepté puis retiré) et se **stocke en forme normalisée** `CHE` + 9 chiffres, comme
+    `ide_number` — la forme d'affichage avec séparateurs et suffixe est celle de l'écran —, `400
+    CONTACT_VAT_NUMBER_INVALID` si la forme ou le chiffre de contrôle est faux ; tout autre numéro : 2 à 20 lettres
+    ASCII ou chiffres (`NUMERO_ETRANGER_MAX_LEN`, la colonne `VARCHAR(32)` laisse de la marge), libre sinon (C-0-11).
+    `details { field: "vatNumber" }`. Audit des contacts : champ neuf (instantané de 85-2).
+12. **AC-12** — **Pays et numéro figés** à la validation : `invoices.supply_country` = **`address_country` du contact,
+    et `NULL` s'il n'en a pas** (jamais `contacts.country`, qui vaut toujours `CH` sans que personne l'ait saisi —
+    Contexte, #466 ; **jamais un `CH` par défaut** : un pays inconnu est inconnu, C-4a-4) ; `invoices.customer_vat_number`
+    = `vat_number` du contact (`NULL` s'il n'en a pas). Posés par un `UPDATE` de la transaction de validation, **figés** :
+    une modification ultérieure du contact ne les change pas ; **le même `UPDATE` unique de `unvalidate`** (l. 1791-1796,
+    un seul geste, jamais deux `UPDATE` successifs) les remet à `NULL` avec les autres valeurs posées à la validation.
+    Les colonnes sont lues par le `GET` de la facture (`supplyCountry`, `customerVatNumber`).
+    **Avertissement `VAT_CODE_COUNTRY_MISMATCH`** (non bloquant, `warnings` de l'enregistrement du brouillon et de la
+    validation, `details.case` et `line`) : à l'enregistrement d'un brouillon, le pays se lit sur le contact du moment
+    (rien n'est encore figé) ; à la validation, sur le pays figé. **Sans pays connu (`NULL`) : aucun avertissement**
+    (signaler seulement ce dont on est sûr). Deux cas, lus par le **chiffre** et la **catégorie**, jamais par le nom du
+    code, et par rapport au **territoire de la juridiction** du code, non à un `CH` littéral :
+    (a) `case = "domestic_customer"` : une ligne au code de chiffre 220 ou 221 (`form_box`) pour un client du territoire
+    suisse ; (b) `case = "foreign_customer_with_vat_number"` : une ligne imposable (code à `rate_category`) pour un client
+    étranger **qui a** un numéro TVA. Le territoire suisse est la constante nommée `TERRITOIRE_SUISSE` de `kesh-core`
+    (`CH` et `LI` : la Principauté de Liechtenstein est du territoire de la TVA suisse, art. 3 LTVA — **à confirmer par le
+    décideur TVA**, Q-4a-2) : une livraison à un client liechtensteinois n'est ni une exportation ni une vente à
+    l'étranger. **Faux positif connu et assumé** (C-4a-13) : les codes d'exonération et d'exportation partagent le
+    chiffre 220 — aucun attribut générique ne les sépare sans en lire le nom — ; une prestation exonérée à un client
+    suisse (art. 23 LTVA) avertit donc à tort : l'avertissement est non bloquant, nomme la ligne, et le manuel le dit.
 
 ### Réglages, contrat, manuel
 
-12. **AC-12** — `company_invoice_settings.default_product_price_type` : `GET`/`PUT` des réglages de facturation
-    (`defaultProductPriceType`, Administrateur comme les autres réglages) ; `gross` refusé (C-0-7).
-13. **AC-13** — `docs/api-external.md` : articles, lignes de facture, contacts, réglages, validation (lignes codées,
-    refus et avertissements neufs, années non servies) ; ⚠️ en tête de la section des factures.
-14. **AC-14** — Manuel FR (chapitre facturation et chapitre TVA) : code d'une ligne de facture, d'où il vient, ce que
-    la validation écrit, années non servies, pays et numéro TVA figés ; les captures sont de 85-4b.
-15. **AC-15** — i18n quatre locales : refus et avertissements neufs ; `sitesTotal` recompté si l'écran les consomme
-    (85-4b).
+13. **AC-13** — `company_invoice_settings.default_product_price_type` : `GET`/`PUT /api/v1/company/invoice-settings`
+    (`defaultProductPriceType`, Administrateur comme les autres réglages, route fermée aux clés d'API) ; **absent du
+    corps : préservé** (patron #216) ; `gross` refusé (`400 PRICE_TYPE_NOT_SERVED`, C-0-7).
+14. **AC-14** — `docs/api-external.md` : articles (dont le `PUT` en remplacement complet qui efface `vatCodeId`, et le
+    taux recalculé), lignes de facture (`vatCodeId`, `priceType`, `productId` transitoire, `vatCodeSource` en réponse),
+    contacts, réglages, `GET /vat-codes/proposal?productId=`, `warnings`, validation (lignes codées, refus et
+    avertissements neufs, années non servies, `VAT_CODE_REQUIRED` et son `details`) ; ⚠️ en tête de la section des
+    factures.
+15. **AC-15** — Manuel FR (chapitre facturation et chapitre TVA, `.tex` seulement) : code d'une ligne de facture, d'où
+    il vient, champ vide re-proposé, ce que la validation écrit, années non servies, pays et numéro TVA figés (pays
+    inconnu : rien n'est supposé), avertissements (dont le faux positif d'exonération) ; les captures sont de 85-4b.
+16. **AC-16** — i18n quatre locales : refus neufs (`VAT_CODE_REQUIRED`, `VAT_SALE_CODE_EXPECTED`,
+    `CONTACT_VAT_NUMBER_INVALID`, `PRICE_TYPE_NOT_SERVED` s'il n'existe pas encore) et avertissements neufs ;
+    `sitesTotal` recompté si l'écran les consomme (85-4b).
 
-### Tests prescrits (AC-16)
+### Tests prescrits (AC-17)
 
-- Proposition : article codé l'emporte sur le compte ; compte seul ; équivalence de méthode ; code saisi jamais
-  remplacé ; aucune proposition → validation refusée `VAT_CODE_REQUIRED` en effective, acceptée en non assujetti.
-- Taux depuis le code : code au taux normal sur une facture de 2023 → taux de 2023 ; `vatRate` contraire remplacé avec
-  avertissement.
-- Écriture : facture à trois lignes (deux comptes, deux codes dont une exportation) → bases par (compte, code), une
-  ligne de TVA, groupes justes ; le formulaire de l'Epic 83 calculé sur la période compte 200, 220, 303 justes (test
-  d'intégration avec `calculer_formulaire`).
-- Années non servies : TDFN, reçu → écriture sans code, avertissement ; non assujetti → aucune exigence.
-- Gel : période déposée → `409 VAT_PERIOD_FILED`.
-- Client : `supply_country` et `customer_vat_number` figés, inchangés après modification du contact, effacés à la
-  dévalidation ; avertissements (a) et (b) ; `vatNumber` suisse invalide refusé, étranger libre.
-- `gross` refusé sur l'article, la ligne, les réglages.
-- Multi-société : code d'une autre société refusé (`VAT_CODE_NOT_FOUND`), sans fuite.
+- **Proposition** (règle pure puis dépôt) : article codé l'emporte sur le compte ; article **non valide pour la méthode
+  / non admis hors assujettissement / inactif** → sauté, le défaut du compte prend le relais ; compte seul ; équivalence
+  de méthode (défaut seulement) ; code saisi jamais remplacé ; `productId` d'une autre société refusé sans fuite ;
+  `GET /vat-codes/proposal?productId=` rend `source = "article"` ; appelants existants (`None, None`) inchangés ;
+  aucune proposition → validation refusée `VAT_CODE_REQUIRED` (avec `details.lines` et `proposedVatCodeId`) en
+  effective, acceptée en non assujetti ; **une ligne d'un brouillon ancien sans code n'est jamais codée par la
+  validation**.
+- **Lignes** : commentaire et titre avec `vatCodeId` refusés ; ligne chiffrée à zéro sans code non comptée dans
+  `VAT_CODE_REQUIRED` ; code d'une autre société refusé au brouillon (`VAT_CODE_NOT_FOUND`) ; code d'achat et code de
+  diminution refusés (`VAT_SALE_CODE_EXPECTED`) sur l'article **et** la ligne ; refus de code d'une validation :
+  `details.line` = **position** de la ligne de facture (facture à trois lignes, la deuxième fautive) ; ordre des refus.
+- **Taux depuis le code** : code au taux normal sur une facture de 2023 → taux de 2023 ; `vatRate` contraire remplacé
+  avec `VAT_RATE_FROM_CODE` ; catégorie sans taux → `VAT_RATE_MISSING_AT_DATE`, taux envoyé gardé ; **article** : taux
+  du jour, remplacé, refus de la 89-7 inchangé (test `products_revenue_account_e2e.rs:561` vert), refus
+  `VAT_RATE_NOT_VALID_AT_DATE` si la catégorie du code n'a plus de taux actif ; `PUT` sans `vatCodeId` efface le code,
+  sans `priceType` conserve le type.
+- **Écriture** : facture à trois lignes (deux comptes, deux codes dont une exportation) → bases par (compte, code),
+  une ligne de TVA, groupes justes (ordre des codes), créance première et arrondi dernier, `warnings` ; le formulaire
+  de l'Epic 83 calculé sur la période compte 200, 220, 303 justes (test d'intégration avec `calculer_formulaire`) ;
+  deux taux sous un même code (dérive) → deux lignes de TVA, même groupe, avertissement ; la facture validée **se
+  règle, se solde, se rapproche et s'avoure** comme avant (régression : suites existantes vertes).
+- **Années non servies** : TDFN, reçu, TDFN et reçu (raison de la méthode) → écriture sans code, avertissement à la
+  réponse **et** à l'audit ; non assujetti → aucune exigence ; code sain exigé même en TDFN.
+- **Gel** : période déposée → `409 VAT_PERIOD_FILED` ; dévalidation d'une écriture comptée dans un décompte déposé →
+  `409 VAT_RETURN_FROZEN`, rien ne bouge.
+- **Client** : `supply_country` (`address_country`, `NULL` sans) et `customer_vat_number` figés, inchangés après
+  modification du contact, effacés à la dévalidation (même `UPDATE`) ; **contact sans pays d'adresse → `NULL`, aucun
+  avertissement** ; avertissements (a) et (b), client liechtensteinois sans avertissement ; `vatNumber` suisse (forme,
+  chiffre de contrôle, suffixe `MWST`, stockage `CHE…`) invalide refusé, étranger libre (2 à 20), au-delà refusé ;
+  audit.
+- `gross` refusé sur l'article, la ligne, les réglages ; réglage absent du corps préservé.
+- **Multi-société** : code, article d'une autre société refusés (`VAT_CODE_NOT_FOUND` / 404), sans fuite ; RBAC des
+  routes touchées inchangé (test existant par rôle).
 - **Mutations** : (M1) ignorer le code de l'article dans la proposition ; (M2) écrire la TVA par taux au lieu de par
-  code ; (M3) ne pas refuser une ligne sans code en effective ; (M4) écrire des lignes codées en TDFN.
+  code ; (M3) ne pas refuser une ligne sans code en effective ; (M4) écrire des lignes codées en TDFN ; (M5) lire
+  `contacts.country` au lieu de `address_country` ; (M6) numéroter les refus par rang d'écriture au lieu de position ;
+  (M7) laisser passer un code de diminution sur une ligne.
 
 ## Tâches
 
-- [ ] T1 — Tests d'abord (AC-16).
-- [ ] T2 — Articles (route, dépôt, contrôles), réglage du type par défaut.
-- [ ] T3 — Lignes de facture : proposition, taux depuis le code, type copié.
-- [ ] T4 — Validation : contrôles, écriture codée (générateur codé à côté de l'ancien, conservé pour les années non
-      servies), années non servies, gel.
-- [ ] T5 — Contacts (`vatNumber`), pays et numéro figés, avertissements.
-- [ ] T6 — `docs/api-external.md`, manuel FR, i18n.
+- [ ] T1 — Tests d'abord (AC-17).
+- [ ] T2 — Règle pure de proposition (article filtré), wrapper et route de proposition (`productId`).
+- [ ] T3 — Articles (route, dépôt, contrôles, taux depuis le code), réglage du type par défaut.
+- [ ] T4 — Lignes de facture : `productId` transitoire, proposition, taux depuis le code, type copié, `warnings`.
+- [ ] T5 — Validation : contrôles sur les positions, `VAT_CODE_REQUIRED`, générateur codé à côté de l'ancien, années
+      non servies, gel, dévalidation.
+- [ ] T6 — Contacts (`vatNumber`, fonction pure partagée), pays et numéro figés, avertissements.
+- [ ] T7 — `docs/api-external.md`, manuel FR, i18n.
 
 ## Dépendances
 
 - **85-2** : colonnes et enums. **85-3** : `pied` et `par_code` (montants de TVA par code, règle de la pièce).
 - Epic 81 (proposition, contrôles, sélecteur), Epic 84 (gel `VAT_PERIOD_FILED`).
-- Attendu par **85-4b** (champs et refus), **85-5** (lignes de facture codées que l'avoir hérite ; générateur codé dont
-  l'avoir contre-passe la forme), **85-6** (`supply_country`, `customer_vat_number`, codes des lignes), **85-7a**
-  (`vatNumber` du fournisseur).
+- Attendu par **85-4b** (champs, `warnings`, `productId`, route de proposition, refus), **85-5** (lignes de facture
+  codées que l'avoir hérite ; générateur codé dont l'avoir contre-passe la forme), **85-6** (`supply_country`,
+  `customer_vat_number`, codes des lignes), **85-7a** (`vatNumber` du fournisseur, forme de `VAT_RATE_FROM_CODE`, fonction
+  pure du numéro TVA).
 
 ## Inventaire des chemins qui créent ou valident une facture
 
 À clore au développement (`grep -rn "validate_invoice\|invoices::create\b\|INSERT INTO invoice_lines"`) : création par
-l'écran, par l'API, duplication, conversion (devis ?), factures récurrentes (Epic 80, à venir), import de ventes
+l'écran et par l'API (`routes/invoices.rs`), `validate_invoice` (route `routes/invoices.rs:1032` ; **seed de
+démonstration** `kesh-seed/src/pieges.rs:592`, dont les factures doivent rester validables : société non assujettie ou
+lignes codées par le seed, à vérifier), sauvegarde et restauration (`backup.rs`, colonnes de 85-2), duplication,
+conversion (devis ?), factures récurrentes (Epic 80, à venir : même proposition et même validation), import de ventes
 externes (epic à venir : hors périmètre, l'interface est le champ `vatCodeId`). Chaque site passe par la même
 proposition et la même validation, ou s'écrit comme angle mort.
 
 ## Dev Notes
 
-- Modules : `kesh-core` (aucune règle neuve hors un assembleur pur des lignes codées de vente, à côté de
-  `planifier_codage`), `kesh-db` (`products.rs`, `invoices.rs`, `contacts.rs`, `company_invoice_settings.rs`),
-  `kesh-api` (routes `products`, `invoices`, `contacts`, `company_invoice_settings`, `errors.rs`), `kesh-i18n`,
-  `docs/`. **Cinq modules** ; dérogation ci-dessous.
-- Aucun nom de code en dur : chiffre (`form_box` 220, 221), genre, catégorie, juridiction.
+- Modules : `kesh-core` (règle pure de proposition, fonction du numéro TVA, constante du territoire ; un assembleur pur
+  des lignes codées de vente, à côté de `planifier_codage`), `kesh-db` (`products.rs`, `invoices.rs`, `contacts.rs`,
+  `company_invoice_settings.rs`, `vat_lines.rs`), `kesh-api` (routes `products`, `invoices`, `contacts`,
+  `company_invoice_settings`, `vat_codes`, `errors.rs`), `kesh-i18n`, `docs/`. **Cinq modules** ; dérogation
+  ci-dessous.
+- Aucun nom de code en dur : chiffre (`form_box` 220, 221, 235 par constante), genre, catégorie, juridiction,
+  territoire de la juridiction.
 
 ### Dérogation à la règle de splitting
 
 Cinq modules, mais les contacts et les réglages ne portent qu'un champ chacun, sans règle propre hors du contrôle de
-forme ; les séparer en story coûterait une story au-delà de la borne de dix. Risque accepté.
+forme ; les séparer en story coûterait une story au-delà de la borne de dix. **Mais le poids de la story n'est pas
+là** : il est dans la proposition branchée (règle pure, wrapper, route), les contrôles par position et l'écriture
+codée — trois sujets qui se testent ensemble (la validation consomme la proposition et les contrôles). Risque
+accepté, avec **la coupe écrite d'avance** si la validation de la fiche ou la revue du développement ne converge
+pas (sévérité égale ou supérieure d'une passe à l'autre) : **85-4a1** = articles, contacts, réglages, `productId`,
+proposition, taux depuis le code, `warnings`, AC-1 à AC-6, AC-11, AC-13 et AC-14 à AC-16 ; **85-4a2** = validation (AC-7 à AC-10 et AC-12,
+générateur codé, années non servies, gel), qui dépend de 85-4a1. La coupe coûte une story de plus : l'epic passerait à
+onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
 
 ## Choix autonomes et questions produit
 
@@ -184,21 +389,70 @@ forme ; les séparer en story coûterait une story au-delà de la borne de dix. 
 - **C-4a-2** — `VAT_CODE_REQUIRED` à la validation seulement (registre C-0-8).
 - **C-4a-3** — Une base par (compte, code) et une TVA par code : la ventilation analytique par compte reste celle
   d'aujourd'hui ; le code ajoute une dimension.
-- **C-4a-4** — `supply_country` lu sur le contact (pas d'adresse de livraison dans Kesh) ; quand une adresse de
-  livraison existera, elle l'emportera (plan point 1).
-- **C-4a-5** — Code d'un article : genres `sale` et `outside` seulement, juridiction `CH`.
+- **C-4a-4** — **`supply_country` lu sur `address_country` du contact, `NULL` sans** (rédigé « sinon `country` » à la
+  première version : faux, `contacts.country` n'est jamais écrit et vaut toujours `CH`). Contexte : aucune adresse de
+  livraison dans Kesh ; quand elle existera, elle l'emportera (plan point 1). Alternative écartée : retomber sur le
+  pays de la société (inventerait une preuve) ou sur `CH` (faux pour tout contact étranger sans adresse structurée).
+  Réversible : une colonne lue, aucune écriture neuve.
+- **C-4a-5** — Code d'un article : genres `sale` et `outside` seulement, hors diminutions, juridiction `CH`.
+- **C-4a-6** — Catégorie du code **sans aucun taux** à la date : on ne remplace rien (le taux envoyé, contrôlé, reste),
+  on avertit (`VAT_RATE_MISSING_AT_DATE`). Motif : signaler, jamais bloquer ; la liste de taux est celle de la société,
+  le défaut n'est pas dans le document. Alternative écartée : refuser. Réversible.
+- **C-4a-7** — **La validation n'applique aucune proposition.** Un brouillon d'avant l'epic (lignes sans code) est refusé
+  `VAT_CODE_REQUIRED` avec le code proposé dans `details`, et se corrige en un enregistrement ; le serveur ne code pas
+  en silence, au moment où le document devient opposable. Alternative écartée : coder à la validation (« après
+  proposition »). Réversible (une branche de la validation).
+- **C-4a-8** — La validation **ne recalcule pas** le taux d'une ligne : le total vu ne bouge pas ; la dérive éventuelle
+  s'avertit. Conséquence : une ligne de TVA par (code, taux).
+- **C-4a-9** — **Rang « article » filtré** comme le défaut du compte, **sans équivalence** : la proposition ne propose
+  jamais un code que les rangs 1 à 4 refuseraient (principe C-4b-v1-3 de l'Epic 81, étendu à l'article).
+- **C-4a-10** — `VAT_SALE_CODE_EXPECTED` : nom neuf, parce qu'aucun refus existant ne couvre un code d'achat, de
+  correction ou d'acquisition sur un produit, ni une diminution sur une vente. Réversible avant la fusion (nom d'API).
+- **C-4a-11** — Les contrôles de code d'une ligne valent **en toute année** ; seul `VAT_CODE_REQUIRED` est borné aux
+  années servies.
+- **C-4a-12** — `warnings` additif sur la réponse d'écriture d'une facture, `vatWarnings` à l'audit.
+- **C-4a-13** — Le faux positif de l'avertissement (a) sur les exonérations (chiffre 220 partagé avec l'exportation) est
+  **assumé** : seul un nom de code les distinguerait. Alternative écartée : ne tester que 221 (laisserait passer
+  l'exportation à un client suisse, le cas du plan, point 4).
+- **C-4a-14** — Numéro TVA du contact : **une** fonction pure, la règle des inscriptions ; forme stockée `CHE…` pour un
+  numéro suisse (comme `ide_number`), jamais avec suffixe.
+- **C-4a-15** — **`productId` transitoire sur la ligne**, jamais persisté : le lien ligne → article n'existe pas côté
+  serveur (Contexte) et le créer exigerait une colonne de la migration de 85-2 (`invoice_lines.product_id`), hors
+  décision ; la provenance de la proposition est de la présentation (Q-2-1 de 85-2). Alternative écartée : laisser
+  l'écran copier le code de l'article dans `vatCodeId` (la source serait alors « saisi », jamais « article »). Si
+  l'Epic 70 ou 80 ajoute `invoice_lines.product_id`, `productId` s'y branchera sans changer le contrat.
 - **Q-4a-1** — La proposition « exclu » du type *loyer* de l'Epic 70 doit-elle devenir une proposition de code ?
   Tranché : oui, par le chiffre de l'exclusion (230), à l'intégration avec l'Epic 70 si son type entre dans `main` ;
   sinon rien à faire ici (écrit au fichier d'epic, recoupements).
+- **Q-4a-2** — Le Liechtenstein est-il du territoire suisse pour les avertissements pays (AC-12) ? Tranché : **oui**
+  (art. 3 LTVA, traité de 1994), constante nommée `TERRITOIRE_SUISSE` ; **à faire confirmer par le décideur TVA** au
+  rapport de l'epic. Réversible : une constante.
 
 ## Notes de version
 
 - Les lignes de facture et les articles portent un **code TVA** ; la validation écrit des lignes codées, que le
   décompte compte directement. ⚠️ Contrat : `400 VAT_CODE_REQUIRED` à la validation d'une ligne sans code (année
-  assujettie en méthode effective) ; taux d'une ligne codée recalculé depuis le code ; `priceType` (`gross` refusé
-  jusqu'à la prise en charge des prix TTC) ; une ligne de TVA par code dans l'écriture.
+  assujettie en méthode effective) ; `400 VAT_SALE_CODE_EXPECTED` ; taux d'une ligne codée recalculé depuis le code
+  (avertissement `VAT_RATE_FROM_CODE`) ; `priceType` (`gross` refusé jusqu'à la prise en charge des prix TTC) ; une ligne
+  de TVA par code dans l'écriture ; `warnings` sur les réponses d'écriture des factures ; `PUT /products` sans
+  `vatCodeId` efface le code (remplacement complet).
+- Le contact porte un numéro TVA ; la facture fige le pays et le numéro TVA du client à la validation.
 - Les factures des années en TDFN, en taux forfaitaire ou en contre-prestations reçues ne sont pas encore codées.
 
 ## Change Log
 
 - 2026-12-10 — Fiche créée (orchestrateur de l'epic, au kickoff). Statut `drafted`.
+- 2026-12-10 — Validation P1 (passe complète, modèle A) : 0 critique, 2 HIGH, 12 MEDIUM, 5 LOW avant remédiation. HIGH :
+  rang « article » de la proposition sans entrée côté serveur (la ligne ne garde pas son article) → `productId`
+  transitoire (AC-3, AC-4, C-4a-15) ; repli `supply_country` sur `contacts.country`, colonne jamais écrite qui vaut
+  toujours `CH` → `address_country` sinon `NULL` (AC-12, C-4a-4). MEDIUM remédiés : signature du wrapper et filtre du
+  rang article (AC-4, C-4a-9) ; refus par position de ligne de facture et ordre des refus écrit (AC-7) ; champ `warnings`
+  et audit définis (AC-6) ; « ligne chiffrée » définie, lignes commentaire et titre (AC-3) ; refus de genre
+  `VAT_SALE_CODE_EXPECTED` créé, diminutions exclues (AC-1, C-4a-10) ; réconciliation de la 89-7 faite, catégorie sans
+  taux, sémantique du `PUT` (AC-1, C-4a-6) ; aucune proposition appliquée à la validation, contrôles en toute année
+  (AC-7, C-4a-7, C-4a-11) ; avertissements pays : territoire de la juridiction, faux positif 220 assumé, Liechtenstein
+  (AC-12, C-4a-13, Q-4a-2) ; `vatNumber` : `CheNumber` et règle des inscriptions réemployées, forme stockée (AC-11,
+  C-4a-14) ; ordre des lignes d'écriture, `vat_group` déterministe, une TVA par (code, taux) (AC-8, C-4a-8) ; dévalidation
+  (même `UPDATE`) et gel `VAT_RETURN_FROZEN` (AC-10, AC-12) ; coupe de la dérogation écrite (Dev Notes). LOW remédiés :
+  priorité des raisons d'AC-9, seed de démonstration à l'inventaire, réglage absent préservé, tests prescrits complétés
+  (M5 à M7), lien avec 85-5 (écriture, non lignes).
