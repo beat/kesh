@@ -2248,7 +2248,7 @@ async fn export_global_zip_includes_archived_products(pool: MySqlPool) {
         .trim_start_matches('\u{feff}');
     assert_eq!(
         header,
-        "id;company_id;name;description;unit_price;vat_rate;default_revenue_account_id;active;version;created_at;updated_at",
+        "id;company_id;name;description;unit_price;vat_rate;default_revenue_account_id;active;version;created_at;updated_at;vat_code_id;price_type",
         "en-tête CSV des produits — la nouvelle colonne est à sa position dans COLUMNS"
     );
 
@@ -3390,13 +3390,16 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
     );
     ins!(
         "INSERT INTO supplier_invoice_lines (supplier_invoice_id, position, description, quantity, \
-         unit_price, vat_rate, line_total, expense_account_id) VALUES (?, 1, 'Ligne', ?, ?, ?, ?, ?) RETURNING id",
+         unit_price, vat_rate, line_total, expense_account_id, vat_amount, declared_base_amount) \
+         VALUES (?, 1, 'Ligne', ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         si_id,
         v4,
         v4,
         v2,
         v4,
-        fictif + 3
+        fictif + 3,
+        v4,
+        v4
     );
     // payment_batches / payment_batch_items
     let pb_id = ins!(
@@ -3488,7 +3491,9 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         // Story 84-1 : + `vat_returns.amount_due`, `vat_return_lines.line_amount`,
         // `amount`, `base_amount` (à quatre) et `vat_return_lines.rate` (à deux) :
         // 46, à 4 : 30, à 2 : 13 (recompté depuis `information_schema`).
-        (46, 30, 13, 3),
+        // Story 85-2 : + `supplier_invoice_lines.vat_amount` et
+        // `declared_base_amount` (à quatre) : 48, à 4 : 32.
+        (48, 32, 13, 3),
         "colonnes DECIMAL exportées (total, à 4, à 2, à 10) : {colonnes:?}"
     );
 
@@ -3560,5 +3565,7 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
     // Story 81-1a : une colonne de plus (`vat_codes.deductible_pct`).
     // Story 81-4a : une colonne de plus (`journal_entry_lines.vat_base_amount`).
     // Story 84-1 : cinq colonnes de plus (`vat_returns`, `vat_return_lines`).
-    assert_eq!(verifiees, 46);
+    // Story 85-2 : deux de plus (`supplier_invoice_lines.vat_amount`,
+    // `declared_base_amount`).
+    assert_eq!(verifiees, 48);
 }

@@ -3771,8 +3771,12 @@ async fn line_types_migration_keeps_real_invoices(pool: MySqlPool) {
             "line_total_non_negative",
             "line_type",
             "priced_quantity",
+            // Story 85-2 : les deux contraintes des documents codés, posées
+            // par la montée jusqu'à la dernière migration.
+            "price_type",
             "unit_price_non_negative",
             "unpriced_neutral",
+            "unpriced_no_vat_code",
             "vat_rate_range",
         ]
         .iter()
@@ -3986,8 +3990,12 @@ async fn line_types_migration_resumes_after_a_half_run(pool: MySqlPool) {
             "line_total_non_negative",
             "line_type",
             "priced_quantity",
+            // Story 85-2 : les deux contraintes des documents codés, posées
+            // par la montée jusqu'à la dernière migration.
+            "price_type",
             "unit_price_non_negative",
             "unpriced_neutral",
+            "unpriced_no_vat_code",
             "vat_rate_range",
         ]
         .iter()

@@ -16,7 +16,6 @@
 //! Fixtures fictives.
 
 #[path = "support/fournisseur_rapproche.rs"]
-#[allow(dead_code)]
 mod fournisseur_rapproche;
 
 use chrono::NaiveDate;

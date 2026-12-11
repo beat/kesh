@@ -2365,6 +2365,25 @@ les inscriptions, de toute juridiction et de tout régime. `form_box` de
 `vat_codes.csv` reste le chiffre posé (un chiffre déduit du taux n'est pas une
 donnée).
 
+**L'export global et les documents codés** *(Story 85-2, Epic 85)*. Neuf fichiers
+de `GET /exports/global.zip` gagnent des colonnes, **en fin de ligne** (les
+colonnes d'avant ne bougent pas ; un lecteur par position n'a rien à changer) :
+`products.csv` gagne `vat_code_id` (le code TVA proposé, vide = aucun) et
+`price_type` (`net` ou `gross`) ; `invoices.csv` gagne `vat_rounding`
+(`per_line` ou `per_rate`), `supply_country` (code pays à deux lettres, vide
+pour un brouillon et les pièces d'avant) et `customer_vat_number` (vide =
+aucun) ; `invoice_lines.csv` et `credit_note_lines.csv` gagnent, après
+`line_type`, `vat_code_id` (vide = aucun) et `price_type` ; `credit_notes.csv`
+gagne `vat_rounding` ; `supplier_invoices.csv` gagne `prices_include_vat`
+(`true` ou `false`) ; `supplier_invoice_lines.csv` gagne `vat_code_id`,
+`vat_amount` et `declared_base_amount` (quatre décimales, vides = non saisis) ;
+`contacts.csv` gagne `vat_number` (vide = aucun) ; `company_invoice_settings.csv`
+gagne `default_product_price_type` et `price_display` (`net` ou `gross`). Les
+pièces d'avant l'Epic 85 portent les valeurs par défaut (`net`, `per_line`,
+`false`, cellules vides). Aucune route ne lit ni n'écrit encore ces champs : ils
+viennent avec les stories suivantes de l'Epic 85 (et l'affichage `price_display`
+avec l'Epic 88) ; les réponses JSON ne changent pas.
+
 **Inscriptions au registre suisse** (*Story 81-1c*). `GET /vat-settings`, le statut
 à une date et les mutations des inscriptions ne voient que les **inscriptions au
 registre suisse des assujettis** (`jurisdiction` `CH`, régime `domestic`) ; leur

@@ -6051,9 +6051,9 @@ async fn full_import_of_a_0_17_6_backup_takes_the_multi_currency_defaults(pool: 
         }
     }
     assert_eq!(
-        retirees, 14,
-        "les dix colonnes de la 37-1, les trois de la 37-3a (lignes d'écriture) et \
-         `vat_rates.jurisdiction` de la 81-1c"
+        retirees, 31,
+        "les dix colonnes de la 37-1, les trois de la 37-3a (lignes d'écriture), \
+         `vat_rates.jurisdiction` de la 81-1c et les dix-sept des documents codés (85-2)"
     );
     let ancienne = rezip_tout(&manifest, &data, &fichiers);
 
@@ -8168,21 +8168,23 @@ async fn full_import_keeps_vat_codes_on_lines_and_takes_a_backup_without_them(po
     assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
     assert_eq!(colonnes_tva(&pool, c).await, avant, "relu à l'identique");
 
-    for colonne in [
-        "vat_code_id",
-        "vat_role",
-        "vat_group",
-        "vat_base_amount",
-        "default_vat_code_id",
+    // Story 85-2 : la garde porte sur la table (`journal_entry_lines`,
+    // `accounts`) — les `vat_code_id` des documents codés y sont inscrits, eux.
+    for (table, colonne) in [
+        ("journal_entry_lines", "vat_code_id"),
+        ("journal_entry_lines", "vat_role"),
+        ("journal_entry_lines", "vat_group"),
+        ("journal_entry_lines", "vat_base_amount"),
+        ("accounts", "default_vat_code_id"),
     ] {
         assert!(
             !kesh_db::backup::ABSENCES_ADMISES_EPIC_37
                 .iter()
                 .any(|e| matches!(
                     e.absence,
-                    kesh_db::backup::Absence::Colonne(_, col) if col == colonne
+                    kesh_db::backup::Absence::Colonne(t, col) if t == table && col == colonne
                 )),
-            "{colonne} n'a pas à figurer à ABSENCES_ADMISES_EPIC_37"
+            "{table}.{colonne} n'a pas à figurer à ABSENCES_ADMISES_EPIC_37"
         );
     }
     let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
