@@ -1988,7 +1988,6 @@ pub(in crate::repositories) fn generate_invoice_journal_lines(
     vat_payable_account_id: Option<i64>,
 ) -> Result<GeneratedLines, DbError> {
     use crate::entities::NewJournalEntryLine;
-    use kesh_core::accounting::vat::line_vat_amount;
     use std::collections::{BTreeMap, BTreeSet};
 
     // Story 15-5d (C39) — les rôles de réglage effectivement écrits : la créance
@@ -2001,10 +2000,6 @@ pub(in crate::repositories) fn generate_invoice_journal_lines(
     // `BTreeMap` : itération ASC native sur `account_id` → écritures
     // déterministes, donc tests stables. Même patron que `vat_by_rate`.
     let mut ht_by_account: BTreeMap<i64, Decimal> = BTreeMap::new();
-    // Montant TVA agrégé par taux. `BTreeMap` : itération ASC native (ordre AC6) +
-    // `Decimal` Eq/Hash insensible à l'échelle (`8.1` et `8.10` = même clé).
-    let mut vat_by_rate: BTreeMap<Decimal, Decimal> = BTreeMap::new();
-
     for line in lines {
         debug_assert!(
             line.line_total >= Decimal::ZERO,
@@ -2022,11 +2017,15 @@ pub(in crate::repositories) fn generate_invoice_journal_lines(
         *ht_by_account
             .entry(effective_account)
             .or_insert(Decimal::ZERO) += line.line_total;
-        let vat = line_vat_amount(line.line_total, line.vat_rate);
-        *vat_by_rate.entry(line.vat_rate).or_insert(Decimal::ZERO) += vat;
     }
 
-    // Somme des montants déjà arrondis par ligne (DC7) — NE PAS réarrondir.
+    // Montant TVA agrégé par taux, montants > 0, ordre ASC (ordre AC6) : la
+    // fonction partagée avec l'avoir et le lecteur de la TVA de la vente
+    // (Story 85-1, C-1-8). Somme des montants déjà arrondis par ligne (DC7) —
+    // NE PAS réarrondir.
+    let vat_by_rate = kesh_core::accounting::vat::expected_vat_by_rate(
+        lines.iter().map(|l| (l.line_total, l.vat_rate)),
+    );
     let total_vat: Decimal = vat_by_rate.values().copied().sum();
 
     let mut entry_lines = Vec::with_capacity(1 + ht_by_account.len() + vat_by_rate.len());

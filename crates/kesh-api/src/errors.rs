@@ -8186,6 +8186,35 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
                 }
+                // Story 85-1 (#525, #1198) — la TVA de la facture ne se retrouve pas
+                // sur son écriture de vente : l'avoir et le solde ne peuvent pas la
+                // contre-passer. 409 (l'état des livres, non la requête, est en
+                // cause) ; le remède est une écriture manuelle.
+                DbError::SaleVatNotFound {
+                    sale_entry_id,
+                    expected,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "SALE_VAT_NOT_FOUND",
+                            "message": t(
+                                "error-sale-vat-not-found",
+                                "La TVA de cette facture ne se retrouve pas sur son écriture de vente sous la forme attendue (écriture retouchée, ou TVA répartie autrement). Corrigez par une écriture manuelle.",
+                            ),
+                            "details": {
+                                "saleEntryId": sale_entry_id,
+                                "expected": expected
+                                    .iter()
+                                    .map(|(rate, amount)| serde_json::json!({
+                                        "rate": rate.to_string(),
+                                        "amount": amount.to_string(),
+                                    }))
+                                    .collect::<Vec<_>>(),
+                            },
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
                 // Story 15-6b (#474) — un règlement viserait le compte qu'il
                 // solde. 400 (la donnée proposée est invalide), un code pour les
                 // quatre rôles ; le message suit le rôle (le remède diffère).
@@ -8780,8 +8809,9 @@ impl IntoResponse for AppError {
                 // Story 35-3 (#537) — un compte DÉSIGNÉ dans les réglages de
                 // facturation n'a plus le TYPE que son réglage exige (retypé après
                 // sa désignation) et une écriture veut y passer : la validation
-                // d'une facture ou d'une facture fournisseur, et, depuis la Story
-                // 36-9 (#1044), le solde du reste (TVA due). Code propre, et non
+                // d'une facture ou d'une facture fournisseur (le solde du reste
+                // ne le rend plus depuis la Story 85-1 : il lit la TVA sur
+                // l'écriture de vente). Code propre, et non
                 // `INACTIVE_OR_INVALID_ACCOUNTS`, anonyme : le compte vient des
                 // réglages, non de la requête, et le Comptable qui agit doit
                 // savoir lequel et où le faire corriger. Bras générique, quelle
@@ -9470,12 +9500,6 @@ fn settlement_counterparty_message(
             "error-settlement-write-off-account-is-receivable",
             format!(
                 "Le compte {account}, désigné dans les réglages comme compte de cette nature de solde, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans Administration → Facturation."
-            ),
-        ),
-        (SettlementAccountRole::VatPayable, _) => (
-            "error-settlement-vat-payable-account-is-receivable",
-            format!(
-                "Le compte {account}, désigné dans les réglages comme compte de TVA due, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans Administration → Facturation."
             ),
         ),
         (SettlementAccountRole::DunningFeeIncome, _) => (
@@ -11081,7 +11105,6 @@ mod tests {
         for (role, marker) in [
             (SettlementAccountRole::Rounding, "différences d'arrondi"),
             (SettlementAccountRole::WriteOffNature, "nature de solde"),
-            (SettlementAccountRole::VatPayable, "TVA due"),
         ] {
             let resp =
                 AppError::from(claim_refusal(role, ClaimSide::Receivable, None)).into_response();

@@ -74,6 +74,10 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
 
+\subsubsection{Passer à la release de l'Epic 85}\label{sec:maj-epic-85}
+
+\paragraph{Pour les intégrations.} L'avoir (\texttt{POST /api/v1/\allowbreak credit-notes}) et le solde du reste d'une facture (\texttt{POST /api/v1/\allowbreak invoices/\allowbreak\{id\}/\allowbreak write-off}, en escompte ou en perte) corrigent désormais la TVA sur le compte de TVA que la \emph{facture} a crédité, lu sur son écriture de vente, et non sur le compte \emph{TVA due} des réglages du moment. Conséquences pour un client de l'API~: les deux routes rendent \texttt{409 SALE\_VAT\_NOT\_FOUND} (\texttt{details} : \texttt{saleEntryId}, \texttt{expected}) quand la TVA de la facture ne se retrouve pas sur son écriture, sans rien écrire~; l'avoir n'exige plus de réglage \emph{TVA due}~; le solde ne rend plus \texttt{400 DESIGNATED\_ACCOUNT\_WRONG\_TYPE} (le refus ajouté à la 0.18.0 est levé) ni \texttt{400 CONFIGURATION\_REQUIRED} pour la TVA due, ni \texttt{400 SETTLEMENT\_COUNTERPARTY\_IS\_CLAIM\_ACCOUNT} avec \texttt{details.role} égal à \texttt{vat\_payable} (la TVA de la vente sur le compte débiteurs rend \texttt{SALE\_VAT\_NOT\_FOUND})~; un compte de TVA de la vente archivé rend \texttt{400 INACTIVE\_OR\_INVALID\_ACCOUNTS} au solde, un compte non imputable n'y est plus refusé. Le détail est dans \texttt{docs/api-external.md}.
+
 \subsubsection{Passer à la 0.27.0}\label{sec:maj-0-27-0}
 \sloppy
 
