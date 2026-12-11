@@ -1,6 +1,6 @@
 # Story 85-3 : Le pied de document — calcul
 
-Status: drafted
+Status: in-progress
 
 Epic 85 « Les documents codés » (TVA-5). Aucune migration (colonnes posées par 85-2). Story de **calcul** : une
 fonction pure, son miroir SQL, ses consommateurs. L'impression est 85-6, l'écran 85-4b.
@@ -537,3 +537,35 @@ Avant toute ligne de code, relire et citer au Change Log :
   recontrôle. Section « Recontrôle à l'étape 0 du développement » ajoutée. Statut `drafted` : la clôture au plafond
   sur findings corrigés (CLAUDE.md) ne vise que des MEDIUM ; un HIGH corrigé sans relecture se décide au-dessus de la passe.
 - 2026-12-10 — Validation P9 (ciblée sur la P8) — dérogation au plafond de huit, décidée par l'orchestrateur : un HIGH corrigé à la P8 ne part pas au développement sans relecture : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW avant remédiation ; passe ciblée, modèle B. Correction du HIGH de la P8 recoupée : contrat `|total − Σ exactes| < 0,01`, borne |écart| ≤ *p* (preuve refaite : écart = δ + Σ restes, les restes de signe *s* sont < 0,01 chacun, les autres de signe contraire ou nuls, δ < 0,01 en valeur absolue, d'où |écart| < (*p*+1) centimes et |écart| ≤ *p* ; vraie aussi pour *s* négatif), « de 0 à n » (écart ≥ 0 en `per_rate` à nets positifs, Σ tronquées ≤ Σ exactes), `RefusPied`, code seul net 0,20 à 8,1 % (0,0162 ; 0,01 ; 0,02 ; une candidate, `Ok`), quatre codes de 0,05 à 10 % et exemple à signes mêlés encore justes ; aucune recopie de la borne dans les autres fiches présentes. MEDIUM — la propriété prescrite « Σ exacte = `total` » (Tests de l'AC-4) et le recontrôle de la P8 qui la répétait contredisaient le contrat corrigé : en `per_rate`, Σ exacte (0,0162) ≠ `total` (0,02), la propriété échouerait sur le générateur d'AC-2 ; remédié (« Σ des parts rendues = `total` » et `|total − Σ exactes| < 0,01`, ligne de test de l'AC-4, recontrôle, Tests prescrits). LOW — « il lui est égal » pour 88-3a et 86-4a : égal à la précision de `Decimal` près (divisions), précisé. Grep des valeurs « Σ exacte », « somme exacte », « n−1 », « strictement inf », « même signe que » : seuls restent des Change Log. Section « Recontrôle à l'étape 0 » complétée. Statut `drafted` (un MEDIUM : la règle exige une passe de plus ; la dérogation de la P9 ne la porte pas au-delà, le recontrôle à l'étape 0 la relaie).
+- 2026-12-11 — **Étape 0 du développement** (statut `in-progress`). Chaque point relu au code ou au dépôt :
+  - **Dépendance 85-1** : la branche de la story partait de `epic/tva-5-documents` (5f855cad0), où 85-1 n'était **pas**
+    fusionnée (`git merge-base --is-ancestor 354827c48 HEAD` faux ; fiche 85-1 `review`, revue P2 ciblée sans rien
+    au-dessus de LOW, `done/85-1-review-p2.md`). L'AC-11 porte sa fonction C-1-8 (`expected_vat_by_rate`,
+    `vat.rs`) et le lecteur `sale_vat_lines(expected)` : `story/85-1-avoir-solde-compte-de-la-vente` fusionnée dans la
+    branche de la story (f59084c28, sans conflit de texte ; `git merge-tree` vide). Raccord : `tests/sale_vat_lines.rs`
+    (85-1) ne connaissait pas les champs de 85-2 (`vat_number`, `vat_rounding`, `vat_code_id`, `price_type`) — ajoutés
+    à leur défaut. Choix C-3-15.
+  - **AC-12 / 83-6** : `ls crates/kesh-report/src/vat_report.rs` → absent ; `grep -rn "vat_report" crates/ --include=*.rs`
+    → rien ; `sprint-status.yaml:1651` `83-6-retrait-manuel-solde: done`. AC-12 sans objet, tenu.
+  - **Mentions « à la passe P6 »** (Contexte, AC-12, Dépendances) : relues au registre — 83-6 `done`, 85-1 fusionnée
+    ici (ci-dessus). Les mentions restent comme relevés datés.
+  - **AC-4, contrat de `repartir_au_plus_fort_reste`**, recompté à la main sur trois cas : (1) code seul, net 0,20 à
+    8,1 % : exacte 0,0162, tronquée 0,01, total 0,02, |0,02 − 0,0162| = 0,0038 < 0,01, écart +1 centime, une candidate
+    (reste 0,0062), *p* = 1, `Ok` → 0,02 ; (2) signes mêlés 1,010 ; −0,009 ; −0,009 ; 0,008, total 1,00 : Σ exactes
+    1,000, tronquées 1,01 ; 0 ; 0 ; 0, écart −0,01, candidates à reste négatif : deux (*p* = 2), égales, la première
+    clé reçoit −0,01 → 1,01 ; −0,01 ; 0 ; 0, `Ok` ; (3) total 0,03 pour une part exacte 0,0162 : |écart au total exact|
+    0,0138 ≥ 0,01 → `Err(RepartitionIncoherente)`. Borne |écart| ≤ *p* (non stricte) : retenue. Propriété « Σ des parts
+    rendues = `total` » et `|total − Σ exactes| < 0,01` (non « Σ exacte = `total` ») : retenue au test.
+  - **AC-4, premier paragraphe** : « de 0 à n centimes pour n codes » — juste (écart ≥ 0 en `per_rate` à nets positifs).
+  - **Fiches 88-3a et 86-4a** : absentes de ce dépôt (`ls _bmad-output/implementation-artifacts/ | grep -E
+    "^(88-3a|86-4a)"` vide) ; rien à aligner ici, la transmission « la répartition suit le signe de l'écart » est déjà
+    au point « À transmettre » de `issues-a-ouvrir.md`.
+  - **Fichier d'epic** (§ *Interface avec l'Epic 88*, l. 148) : signature `pied_des_lignes_ttc(lignes, regle)`,
+    sous-groupes HT et TTC arrondis chacun, `repartir_au_plus_fort_reste` générique — conforme à la fiche ; noms
+    partagés `footer` (`net`, `vatByRate[]`, `gross`, `rounding`, `total`) et `vatRounding` (l. 99-100) repris tels quels.
+  - **Registre** : C-0-6 (règle figée, `per_line` existantes, `per_rate` neuves, avoir = règle de la facture), C-0-7
+    (`gross` refusé en amont) — la fiche ne les contredit pas.
+  - **`issues-a-ouvrir.md`, « À transmettre »** : seule la ligne « Epics 86 et 88 (88-3a, 86-4a) : la répartition au
+    plus fort reste suit le signe de l'écart (85-3 AC-4) » touche la story ; la fonction l'implémente ainsi.
+  - **T0, totaux d'or** : `crates/kesh-db/tests/pied_totaux_d_or.rs` relevé sur le code de 85-2 + 85-1, avant tout
+    changement de production (constante `RELEVE_D_OR`).
