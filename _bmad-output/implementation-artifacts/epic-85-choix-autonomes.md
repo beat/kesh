@@ -86,6 +86,17 @@ réponse éventuelle.
   par fiche, hors plafond (décision du coordinateur). E86-17 est sans objet (alignement des taux, C-0-14) ; E86-24 se
   lit « `formatSwissRate` à l'écran, `format_vat_rate` au serveur » ; E86-16 est sans effet ici (l'Epic 85 ne crée pas
   de code de vente).
+- **C-0-16** (orchestrateur, sur instruction du coordinateur, 2026-12-11 ; constat de l'Epic 104) — **Cible cargo
+  partagée : quel gate fait foi.** Une cible commune à plusieurs worktrees peut lier un gate aux crates compilées
+  depuis un autre worktree (relevé dans l'Epic 85 par l'agent de 85-2 : clippy et nextest de 85-2 liés aux crates de
+  85-1). Depuis ce constat, les scripts de gate de l'epic appellent `cible_propre` sous le verrou lourd : changement de
+  worktree ⇒ `cargo clean -p` des crates du workspace, puis sources touchées (fonction `fraicheur` de l'Epic 104,
+  reprise le même jour). Gates de story antérieurs au correctif : ceux de 85-1 et de 85-2 joués en parallèle (un vert
+  a pu porter sur le code de l'autre ; une mutation rouge, elle, reste probante). Gate qui fait foi : la nextest
+  complète jouée **dans le worktree de l'epic** après chaque fusion — `integ-12` (85-1 et 85-2, 8856/8856) et
+  `integ-123` (85-3, tête 0f70bb996, 8874/8874, 29 ignorés ; ses onze crates recompilées depuis `e85-epic`, relevé au
+  journal) ; la tête actuelle n'en diffère que par `sprint-status.yaml`, d'où aucun rejeu. Les gates de fin d'epic,
+  joués dans ce worktree, restent le filet final.
 
 ## Questions produit
 
