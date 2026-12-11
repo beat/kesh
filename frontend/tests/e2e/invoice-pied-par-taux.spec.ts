@@ -80,8 +80,11 @@ test('une facture neuve arrondit sa TVA par taux, partout le même total', async
 		const pdf = await ctx.get(`/api/v1/invoices/${brouillon.id}/pdf`);
 		expect(pdf.status(), await pdf.text()).toBe(200);
 		const contenu = contenuDuPdf(await pdf.body());
+		// Le récapitulatif : la TVA du taux (0.81, non 0.80), puis le total ; la QR-facture
+		// porte le montant seul.
+		expect(contenu).toContain(tjDe('CHF 0.81'));
+		expect(contenu).toContain(tjDe('CHF 10.80'));
 		expect(contenu).toContain(tjDe('10.80'));
-		expect(contenu).toContain(tjDe('0.81'));
 	} finally {
 		await disposeContextSafe(ctx);
 	}
