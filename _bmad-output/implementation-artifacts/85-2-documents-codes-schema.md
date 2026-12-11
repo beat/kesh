@@ -1,6 +1,6 @@
 # Story 85-2 : Documents codés — schéma et persistance
 
-Status: ready-for-dev
+Status: review
 
 Epic 85 « Les documents codés » (TVA-5). **La migration unique de l'epic** (registre C-0-2). Aucune route, aucun
 écran, **aucun comportement neuf** : les valeurs par défaut gardent le comportement actuel ; les règles viennent avec
@@ -220,10 +220,10 @@ rougit ; (M4) retirer `BINARY` de `supply_country` → `'ch'` est accepté et le
 
 ## Tâches
 
-- [ ] T1 — Tests (AC-11) d'abord.
-- [ ] T2 — Migration, squash, `migrations.sha384`, audit (compteurs recomptés).
-- [ ] T3 — Enums `kesh-core`, entités, dépôts, sites de construction, seed.
-- [ ] T4 — Sauvegarde (absences admises), export de souveraineté (neuf sérialiseurs, en-têtes, garde, `docs/api-external.md`), instantanés d'audit, inventaires clos (écritures et lectures).
+- [x] T1 — Tests (AC-11) d'abord.
+- [x] T2 — Migration, squash, `migrations.sha384`, audit (compteurs recomptés).
+- [x] T3 — Enums `kesh-core`, entités, dépôts, sites de construction, seed.
+- [x] T4 — Sauvegarde (absences admises), export de souveraineté (neuf sérialiseurs, en-têtes, garde, `docs/api-external.md`), instantanés d'audit, inventaires clos (écritures et lectures).
 
 ## Dépendances
 
@@ -309,6 +309,33 @@ champs des entités, leurs littéraux de construction (les dix-huit relevés à 
   colonne `vat_code_source VARCHAR(16) NULL` sur `invoice_lines`, à ajouter à la migration tant qu'elle n'est pas
   fusionnée. Tranché sans attendre, comme le dirait la conception (le code est copié, sa provenance est de la
   présentation).
+- **C-2-10** (développement) — `products::is_no_op_change` compare aussi `vat_code_id` et `price_type`. Contexte :
+  `ProductUpdate` porte les deux champs et l'`UPDATE` les écrit ; sans la comparaison, un `PUT` qui ne changerait
+  qu'eux serait jugé « sans changement » (même défaut que celui que l'AC-9 corrige pour les réglages). La fiche
+  laissait `vat_code_id` à 85-4a et `price_type` à 88-3a2 (issues à transmettre) : la comparaison posée ici ne les
+  gêne pas (elles la trouvent faite). Même geste pour `contacts::is_no_op_change` (`vat_number`) et pour
+  l'égalité des lignes d'un brouillon de facture (`vat_code_id`, `price_type`). Réversible (une ligne chacune).
+- **C-2-11** (développement) — Routes : la création (`POST` article, contact, facture, facture fournisseur) passe les
+  défauts ; le `PUT` (article, contact, réglages) passe la **valeur lue** pour les champs neufs (remplacement
+  complet sans exposition : rien ne s'efface avant 85-4a et l'Epic 88). Exception écrite par la fiche : le brouillon
+  fournisseur passe `prices_include_vat = false` à la création comme à la modification (aucune route ne pose
+  `true` avant 85-7a).
+- **C-2-12** (développement) — Agent MCP : les deux déstructurations exhaustives (`FicheFactureSansFichier`,
+  `ContactSortie`) **écartent** les colonnes neuves par `_` ; leur exposition à l'agent se décide avec la story qui
+  les sert (85-4a). Aucune forme de sortie ne change. Alternative écartée : les exposer dès maintenant (champ
+  toujours à son défaut, sans règle).
+- **C-2-13** (développement) — Les trois énumérations vivent dans `kesh-core/src/accounting/vat_documents.rs`,
+  déclarées par une seule macro (`as_str`, `Display`, `FromStr`, `TryFrom<String>`, `ALL`, défaut = défaut de la
+  colonne), avec l'erreur `UnknownVatDocumentValue` qui nomme le type. Les champs neufs des entités et des
+  structures `New…` portent `#[serde(default)]` (désérialisation JSON d'avant, tests compris). Les sites de
+  construction écrivent `Default::default()` pour les énumérations (aucun import ajouté dans une centaine de
+  fichiers).
+- **C-2-14** (développement) — Les quatre clés neuves vers `vat_codes` (`products`, `invoice_lines`,
+  `credit_note_lines`, `supplier_invoice_lines`) sont inscrites à `vat_codes::EMPLOIS` (et non aux clés « qui ne
+  sont pas des emplois ») : un code porté par un article ou par une ligne de document est employé, comme le code
+  par défaut d'un compte et la ligne d'écriture. Exigé par la garde `toute_cle_vers_vat_codes_est_triee`. Sans effet
+  avant 85-4a (aucune route ne pose ces codes). Alternative écartée : ranger le code d'article parmi les non-emplois
+  (un code proposé qu'on supprimerait laisserait des articles sans code, en silence). À confirmer par 85-4a.
 
 ## Notes de version
 
@@ -388,3 +415,113 @@ champs des entités, leurs littéraux de construction (les dix-huit relevés à 
   porte pas (la référence est au registre du reste, fiche 88-3a) ; `is_blank` à `:1537` (non `:1535`, ligne de doc),
   plafond de `is_no_op_change` à `:427-429` (non `:428-430`) ; AC-4 omettait les trois mots « 73 » des commentaires
   (`:69`, `:163`, `:178`) que le passage à 74 rendrait faux. Statut passé à `ready-for-dev`.
+- 2026-12-11 — Développement (agent de développement, mode non interactif). **Étape 0** : la fiche ne renvoie aucun
+  point « au T0 / à l'étape 0 » et ne porte pas de section « Recontrôle à l'étape 0 » (relu : Change Log P1 à P7) ;
+  `issues-a-ouvrir.md`, section « À transmettre » : une seule entrée touche 85-2 indirectement — « 85-4a corrige
+  `products::is_no_op_change` pour `vat_code_id` et laisse `price_type` à 88-3a2 » ; décision : la comparaison des
+  deux champs est posée ici (C-2-10), puisque `ProductUpdate` les écrit dès 85-2 ; à transmettre à 85-4a et 88-3a2
+  (elles la trouvent faite). Fichier d'epic relu (noms partagés l. 64-78 : colonnes, types et défauts repris tels
+  quels ; règle « une seule migration »). Registre : aucune décision C-0-* contredite. Développement : voir le Dev
+  Agent Record. Statut `review`.
+
+## Dev Agent Record
+
+### Fichiers
+
+- Neufs : `crates/kesh-db/migrations/20261214000001_vat_documents.sql` ; `crates/kesh-core/src/accounting/vat_documents.rs`
+  (`PriceType`, `VatRounding`, `PriceDisplay`, `UnknownVatDocumentValue`) ; `crates/kesh-db/tests/vat_documents_schema.rs` ;
+  `crates/kesh-db/tests/vat_documents_repositories.rs`.
+- Schéma et registres : `crates/kesh-db/test-schema/0001_schema_squash.sql` (régénéré par `scripts/regen-test-schema.sh`,
+  108 migrations, 57 tables, rejeu vérifié) ; `crates/kesh-db/migrations.sha384` (+1 ligne, `sha384sum` du fichier) ;
+  `docs/migrations-idempotence-audit.md` (ligne, en-tête et `Total` 108, `tracked-by-sqlx` 94, `yes` 14, `no` 0 —
+  recompté : `ls …/*.sql | wc -l` = `grep -c '^| \`20'` = 108) ; `docs/api-external.md` (colonnes du CSV de
+  souveraineté).
+- Entités : `product.rs`, `invoice.rs`, `credit_note.rs`, `supplier_invoice.rs`, `contact.rs`,
+  `company_invoice_settings.rs`. Dépôts : `products.rs`, `contacts.rs`, `invoices.rs`, `credit_notes.rs`,
+  `supplier_invoices.rs`, `company_invoice_settings.rs`, `vat_codes.rs` (quatre emplois), `backup.rs` (dix-sept
+  absences admises). `kesh-api` : routes `products`, `contacts`, `invoices`, `supplier_invoices`,
+  `company_invoice_settings` ; `exports/csv_tables.rs` (neuf sérialiseurs, en fin de ligne) ; `services/factures.rs`
+  et `mcp/outils/contacts.rs` (déstructurations, C-2-12) ; littéraux d'entité des tests unitaires
+  (`invoice_pdf_service.rs`, `invoice_email.rs`, `credit_notes.rs`). `kesh-reconciliation/src/matching.rs`,
+  `kesh-seed/src/pieges.rs`, `kesh-report/tests/aged_receivables.rs`, `kesh-db/tests/common/mod.rs`
+  (`COLONNES_DOCUMENTS_CODES`, posées avec les autres colonnes le temps d'un semis d'avant la migration), et environ
+  quatre-vingt-dix fichiers de tests (sites de construction aux défauts). Décompte : `git diff --stat` de la base
+  au dernier commit de code, cf. rapport.
+
+### Inventaires clos (AC-10)
+
+- **Écritures** (`INSERT INTO`/`UPDATE` des neuf tables, hors tests) : `products.rs` `create` et `update` (champs
+  neufs écrits) ; `contacts.rs` `create` et `update` (écrits) ; `invoices.rs` `INSERT invoices` (écrit
+  `vat_rounding` seul — `supply_country`, `customer_vat_number` NULL, C-2-6), `insert_lines` (écrit), `UPDATE
+  invoices` du brouillon (ne touche pas `vat_rounding`, C-2-6), autres `UPDATE invoices` partiels (statut, PDF,
+  rappels, envoi, paiement : n'ont pas à les écrire) ; `credit_notes.rs` `INSERT credit_notes` (recopie
+  `vat_rounding`), `INSERT credit_note_lines` (recopie code et type), `UPDATE invoices … cancelled` (partiel) ;
+  `supplier_invoices.rs` `INSERT supplier_invoices` et `UPDATE` du brouillon (écrivent `prices_include_vat`),
+  `insert_lines` (écrit les trois colonnes), validation (relit les lignes et les recopie à l'identique), autres
+  `UPDATE` partiels (statut, règlement) ; `company_invoice_settings.rs` `UPDATE` complet (écrit les deux champs),
+  `INSERT IGNORE … (company_id)` (défauts de la colonne), deux `UPDATE` partiels (comptes désignés, numérotation :
+  n'y touchent pas) ; `test_fixtures.rs`, `routes/onboarding.rs`, `journal_entries.rs` (tests), `pre_upgrade_backup`
+  (tests) : `INSERT` à colonnes nommées, défauts de la base. Import de pièces fournisseur : passe par
+  `create_draft_in_tx` (même `INSERT`). Seed `kesh-seed` : passe par les dépôts.
+- **Lectures** (listes de colonnes alimentant un `FromRow`) : `products` `COLUMNS` et `FIND_BY_ID_SCOPED_SQL` ;
+  `contacts` `COLUMNS` (réemployée par `reconciliation.rs`) et `FIND_BY_ID_SQL` ; `invoices`
+  `invoice_columns!`/`INVOICE_COLUMNS`/`FIND_INVOICE_SCOPED_SQL` (réemployés par `reconciliation.rs`,
+  `credit_notes.rs`) et `invoice_line_columns!` (`LINE_COLUMNS`, forme `il.` de l'export) ; `credit_notes`
+  `LIST_CREDIT_NOTES_SQL`, `FIND_CREDIT_NOTE_SCOPED_SQL`, `list_all_by_company`, `credit_note_line_columns!` ;
+  `supplier_invoices` `FIND_SCOPED_SQL`, `SUPPLIER_INVOICE_COLUMNS_SI` (réconciliation), `LINE_COLUMNS`,
+  **`list_all_by_company` et `list_all_lines_by_company`** (deux listes de l'export de souveraineté écrites en dur,
+  hors des constantes — trouvées au relevé et corrigées) ; `company_invoice_settings` `COLUMNS` ; liste en dur
+  d'un test (`company_invoice_settings_repository.rs:2470`). Les autres `SELECT` des neuf tables lisent des
+  colonnes nommées dans des tuples ou des structures propres (`InvoiceListItem`, `SupplierInvoiceListItem`…).
+- **Littéraux et déstructurations d'entité** : les dix-huit sites de la fiche, plus `credit_notes.rs:1071` (test),
+  plus `matching.rs:787` (`SupplierInvoice`).
+- **P6** : `grep -rn "migrations.len()\|apply_migrations_up_to" crates/` — onze fichiers ; tous résolvent par
+  version (`migrations_before`, `position(|m| m.version == …)`) sauf `migrations_upgrade_path.rs`
+  `upgrade_path_preserves_data`, couplage assumé : `total == 108`, fenêtre `total - 74`, frontière 34, commentaires
+  `:49`, `:51`, `:68-69`, `:163`, `:171`, `:178`, `:180-181` portés, ligne « Story 85-2 : 73 → 74 ».
+- **P7** : migration DDL seul ; `every_data_backfill_migration_is_triaged` passe sans entrée.
+
+### Écarts à la fiche
+
+- **Tests d'abord** : écrits avant le code de chaque partie (schéma et base peuplée avant la régénération du
+  squash ; dépôts avant les listes de colonnes), mais **leur état rouge n'a pas été constaté par une exécution
+  séparée** : le verrou lourd partagé (Epics 84, 84b, 85-1) tenait la file pendant plus d'une heure ; les
+  mutations M1-M5 n'ont pas été jouées. Le premier run a montré les échecs attendus d'un code incomplet (listes
+  de colonnes et montages d'avant la migration).
+- **Emplois de codes TVA** : `vat_codes::EMPLOIS` reçoit les quatre clés neuves (C-2-14) — exigé par la garde
+  `toute_cle_vers_vat_codes_est_triee` ; non prévu par la fiche. Un code porté par un article ou une ligne devient
+  « employé » (non supprimable, attributs figés) — sans effet avant 85-4a (aucune route ne pose de code).
+- Deux tests existants adaptés : `full_import_keeps_vat_codes_on_lines…` (la garde vise désormais
+  `table.colonne`) et `full_import_of_a_0_17_6_backup…` (31 colonnes retirées au lieu de 14).
+- Un fichier source (`kesh-core/src/accounting/mod.rs`, deux lignes `pub mod`/`pub use`) a été édité par un court
+  script et non par l'outil d'édition, contre la consigne (relevé honnêtement ; contenu vérifié par la compilation).
+- Cible cargo partagée : relevé et contournement en `ALERTE-cible-partagee-85-2.md` (dossier de l'epic) ; les gates
+  de 85-2 commencent par `cargo clean -p` des crates du workspace (`e852/gate.sh`).
+
+### Choix
+
+C-2-10 à C-2-14 ci-dessus (C-2-14 : les quatre clés vers `vat_codes` sont des **emplois**).
+
+### Gates réellement exécutés
+
+Journaux sous `kesh-gate-logs/epic-tva/epic-85/e852/`. Au dernier commit de code `b498423fb` (121 fichiers, +3537 −143
+depuis `4fde5602a`) :
+
+- `cargo fmt --all -- --check` : vert.
+- `cargo clippy --workspace --all-targets -- -D warnings` : vert (`final-clippy.log`, après `cargo clean -p` des crates du
+  workspace, cf. alerte cible partagée).
+- **nextest complète** (profil ci, place 2, base remise à zéro) : **8835 exécutés, 8835 passés (7 lents), 28 ignorés**
+  (`final.log`, 1350 s). Avant correction (`full3.log`, au commit `ab8f4e251` + correctif d'attribut) : 8835, 8821
+  passés, 14 échecs — gardes et montages d'avant la migration, tous traités par `b498423fb` ; ciblé ensuite
+  (`cible1.log`, dix binaires) : 267 passés, 1 ignoré.
+- Squash : `scripts/regen-test-schema.sh` sous place 2 (`regen.log`) : 108 migrations, 57 tables, rejeu vérifié ;
+  `test_schema_guard` vert dans la nextest complète ; `published_migrations_keep_their_checksums` vert.
+- P5 recompté (108 = 108 lignes ; 94 + 14 + 0) ; P6 (liste ci-dessus) ; P7 (`every_data_backfill_migration_is_triaged`
+  vert).
+- **E2E partiel** (`e2e-final/e2e.log`, port 3852, `fr_CH`) : aucune spec touchée ni neuve (aucun fichier `frontend/`) ;
+  joués pour la persistance par l'API : `products.spec.ts`, `contacts.spec.ts`, `invoices.spec.ts`,
+  `export-global.spec.ts` — **53 passés, 2 ignorés**, 0 échec.
+- **Gate frontend** (`front.sh 2 final`) : check vert, lint-i18n-ownership vert, test:unit **507 fichiers, 8925 tests
+  verts**, build vert (`e852/final/`).
+- Non joués : mutations M1-M5 ; `scripts/gate-ci.sh` (fin d'epic). Aucune capture d'écran (aucun contrôle visible),
+  aucune clé i18n, aucun manuel (la fiche n'en prescrit pas : aucun écran ni comportement neuf).
