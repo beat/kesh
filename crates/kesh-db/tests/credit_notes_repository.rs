@@ -1447,9 +1447,10 @@ async fn code_lines(pool: &MySqlPool, seeded: &SeededCompany, ids: &[i64]) {
     let code: i64 = sqlx::query_scalar(
         "INSERT INTO vat_codes (company_id, code, label, kind, form_box, valid_effective, \
          valid_net_tax_rate, valid_flat_rate, active) \
-         VALUES (?, 'T85-1', 'Libellé', 'outside', 900, TRUE, TRUE, TRUE, TRUE) RETURNING id",
+         VALUES (?, ?, 'Libellé', 'outside', 900, TRUE, TRUE, TRUE, TRUE) RETURNING id",
     )
     .bind(seeded.company_id)
+    .bind(format!("T85-{}", ids[0]))
     .fetch_one(pool)
     .await
     .expect("code TVA");
