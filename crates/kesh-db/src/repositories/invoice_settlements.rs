@@ -45,9 +45,10 @@ pub const INVOICE_SETTLED_DERIVED_JOIN_SQL: &str = "LEFT JOIN (SELECT invoice_id
 /// Forme **scalaire par facture** de l'avoir émis, **TTC** — `0` s'il n'y en
 /// a pas. **Prérequis : alias `i` sur `invoices`.**
 ///
-/// ⛔ **TTC, arrondi ligne par ligne** — la grandeur que l'écriture de l'avoir
-/// porte au crédit de la créance (`credit_notes::generate_credit_note_journal_lines` :
-/// `total_ht + total_vat`, TVA par [`kesh_core::accounting::vat::line_vat_amount`]).
+/// ⛔ **TTC, selon la règle de l'avoir** (par ligne pour `per_line`, par taux pour
+/// `per_rate`, Story 85-3) — la grandeur que l'écriture de l'avoir porte au crédit
+/// de la créance (`credit_notes::generate_credit_note_journal_lines` :
+/// `total_ht + total_vat`, la TVA contre-passée étant celle du pied de la facture).
 /// Le résiduel soustrait ce terme d'un TTC : il doit être dans la même unité.
 /// **Jamais `credit_notes.total_amount`**, qui est **HT** (miroir de
 /// `invoices.total_amount`) : le lire ici laissait la TVA d'une facture
@@ -644,8 +645,8 @@ pub fn amount_due_scalar_sql() -> String {
 
 /// Ce qui reste dû sur une facture : `TTC − avoir émis − Σ règlements`.
 ///
-/// ⛔ **Trois termes TTC.** Le TTC de la facture et celui de l'avoir sont
-/// arrondis ligne par ligne par la même formule (`line_ttc_sql!`) ; les
+/// ⛔ **Trois termes TTC.** Le TTC de la facture et celui de l'avoir suivent la
+/// règle de leur pièce par la même formule (`line_ttc_selon_regle_sql!`) ; les
 /// règlements sont des montants encaissés, donc TTC par nature.
 ///
 /// ⚠️ **Calculé, jamais stocké.** C'est la seule source de vérité du « combien

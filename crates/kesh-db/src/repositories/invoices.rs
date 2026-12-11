@@ -235,8 +235,9 @@ pub enum PausedFilter {
 ///
 /// `$p` est le préfixe de colonne : `"l."`, `"cl."`, ou `""` dans une table
 /// dérivée sans alias. Arrondi **par ligne**, half-away-from-zero : miroir de
-/// `kesh_core::accounting::vat::line_vat_amount`, que l'écriture de vente
-/// comme celle de l'avoir emploient.
+/// `kesh_core::accounting::vat::line_vat_amount` — la forme des pièces
+/// `per_line` seulement (Story 85-3) ; une pièce `per_rate` passe par
+/// [`tva_par_taux_sql!`], le choix étant fait par [`line_ttc_selon_regle_sql!`].
 ///
 /// ⛔ Ne pas recopier la formule à la main : la TVA de l'avoir a été soustraite
 /// au HT pendant des mois (#455) parce que la grandeur « avoir » n'empruntait
@@ -260,8 +261,8 @@ pub(crate) use line_ttc_sql;
 /// de ligne : la story 8.3 de l'Epic 88 (88-3a) y ajoute la restriction aux lignes
 /// `net` (sous-groupe arrondi à part, C-3-12) et fait valoir `line_total` pour une
 /// ligne `gross`, sans réécrire le calcul par taux. Tant que 8.3 n'est pas livrée,
-/// aucune ligne `gross` n'existe (refus en amont, `PRICE_TYPE_NOT_SERVED`) :
-/// l'expression les traite comme `net`.
+/// aucune ligne `gross` n'existe (aucune route n'expose `priceType` ; le refus
+/// nommé viendra avec le champ, story 85-4a) : l'expression les traite comme `net`.
 macro_rules! meme_groupe_tva_sql {
     ($m:literal, $l:literal, $fk:literal) => {
         concat!(
@@ -374,7 +375,9 @@ pub const INVOICE_TTC_DERIVED_JOIN_SQL: &str = concat!(
 
 /// Le TTC d'une ligne de liste, sur la table dérivée de
 /// [`INVOICE_TTC_DERIVED_JOIN_SQL`], **arrondi figé compris** (Story 25-4-c4-a) :
-/// la table dérivée somme les lignes par facture et ne peut pas porter l'en-tête.
+/// la table dérivée somme les lignes par facture, selon la règle de la pièce (elle
+/// joint l'en-tête `h` pour la lire, Story 85-3) ; l'arrondi de l'en-tête s'ajoute
+/// **hors** de cette somme, qui le compterait une fois par ligne.
 /// ⛔ Toute projection `total_ttc` d'une liste passe par ici, jamais par
 /// `lt.ttc` nu.
 pub const INVOICE_TTC_DERIVED_SQL: &str = "(COALESCE(lt.ttc, 0) + i.rounding_amount)";
@@ -424,10 +427,12 @@ pub fn ligne_pied_d_avoir(l: &crate::entities::CreditNoteLine) -> LignePied {
     }
 }
 
-/// Le pied de lignes déjà converties, refus du calcul en erreur interne : une
-/// ligne `gross` est refusée en amont (`400 PRICE_TYPE_NOT_SERVED`, C-0-7) et une
-/// répartition incohérente ne se produit pas sur des montants de base (AC-4) ;
-/// l'une ou l'autre en base est une invariante violée.
+/// Le pied de lignes déjà converties, refus du calcul en erreur interne (500) :
+/// aucune route n'écrit encore de ligne `gross` (`priceType` n'est pas exposé ;
+/// le refus nommé viendra avec le champ, story 85-4a, C-0-7) et une répartition
+/// incohérente ne se produit pas sur des montants de base (AC-4). Une ligne
+/// `gross` en base ferait répondre en 500 la validation, l'avoir, mais aussi le
+/// détail de la pièce, son PDF et l'e-mail, jusqu'à la story 8.3 (C-3-27).
 pub fn pied_des_lignes(
     lignes: &[LignePied],
     regle: VatRounding,

@@ -514,6 +514,7 @@ fn la_table_de_vecteurs_commune() {
             let ec = e["par_code"].as_array().unwrap();
             assert_eq!(t.par_code.len(), ec.len(), "{nom}");
             for (cp, ee) in t.par_code.iter().zip(ec) {
+                assert_eq!(cp.compte_id, ee["compte_id"].as_i64(), "{nom}");
                 assert_eq!(cp.code_id, ee["code_id"].as_i64(), "{nom}");
                 assert_eq!(cp.net, dec_de(&ee["net"]), "{nom}");
                 assert_eq!(cp.tva, dec_de(&ee["tva"]), "{nom} : code {:?}", cp.code_id);

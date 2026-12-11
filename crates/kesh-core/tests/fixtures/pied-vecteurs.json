@@ -26,6 +26,7 @@
       "brut": "108.1000",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "100.0000",
         "tva": "8.10"
@@ -63,6 +64,7 @@
       "brut": "108.1000",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "100.0000",
         "tva": "8.10"
@@ -107,6 +109,7 @@
       "brut": "10.7900",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "9.9900",
         "tva": "0.80"
@@ -151,6 +154,7 @@
       "brut": "10.8000",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "9.9900",
         "tva": "0.81"
@@ -195,6 +199,7 @@
       "brut": "0.1000",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "0.1000",
         "tva": "0.00"
@@ -239,6 +244,7 @@
       "brut": "0.1100",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "0.1000",
         "tva": "0.01"
@@ -290,6 +296,7 @@
       "brut": "108.1000",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "100.0000",
         "tva": "8.10"
@@ -303,6 +310,7 @@
       "brut": "51.3000",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "50.0000",
         "tva": "1.30"
@@ -316,6 +324,7 @@
       "brut": "30.0000",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "30.0000",
         "tva": "0.00"
@@ -367,6 +376,7 @@
       "brut": "108.1000",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "100.0000",
         "tva": "8.10"
@@ -380,6 +390,7 @@
       "brut": "51.3000",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "50.0000",
         "tva": "1.30"
@@ -393,6 +404,7 @@
       "brut": "30.0000",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "30.0000",
         "tva": "0.00"
@@ -437,11 +449,13 @@
       "brut": "108.1000",
       "par_code": [
        {
+        "compte_id": 3200,
         "code_id": 1,
         "net": "33.3300",
         "tva": "2.70"
        },
        {
+        "compte_id": 3200,
         "code_id": 2,
         "net": "66.6700",
         "tva": "5.40"
@@ -486,11 +500,13 @@
       "brut": "108.1000",
       "par_code": [
        {
+        "compte_id": 3200,
         "code_id": 1,
         "net": "33.3300",
         "tva": "2.70"
        },
        {
+        "compte_id": 3200,
         "code_id": 2,
         "net": "66.6700",
         "tva": "5.40"
@@ -549,21 +565,25 @@
       "brut": "0.2400",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 1,
         "net": "0.0500",
         "tva": "0.01"
        },
        {
+        "compte_id": null,
         "code_id": 2,
         "net": "0.0500",
         "tva": "0.01"
        },
        {
+        "compte_id": null,
         "code_id": 3,
         "net": "0.0500",
         "tva": "0.01"
        },
        {
+        "compte_id": null,
         "code_id": 4,
         "net": "0.0500",
         "tva": "0.01"
@@ -622,21 +642,25 @@
       "brut": "0.2200",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 1,
         "net": "0.0500",
         "tva": "0.01"
        },
        {
+        "compte_id": null,
         "code_id": 2,
         "net": "0.0500",
         "tva": "0.01"
        },
        {
+        "compte_id": null,
         "code_id": 3,
         "net": "0.0500",
         "tva": "0.00"
        },
        {
+        "compte_id": null,
         "code_id": 4,
         "net": "0.0500",
         "tva": "0.00"
@@ -681,11 +705,13 @@
       "brut": "0.3200",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 7,
         "net": "0.1500",
         "tva": "0.01"
        },
        {
+        "compte_id": null,
         "code_id": null,
         "net": "0.1500",
         "tva": "0.01"
@@ -730,11 +756,13 @@
       "brut": "0.3200",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 7,
         "net": "0.1500",
         "tva": "0.01"
        },
        {
+        "compte_id": null,
         "code_id": null,
         "net": "0.1500",
         "tva": "0.01"
@@ -772,6 +800,7 @@
       "brut": "0.2200",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 5,
         "net": "0.2000",
         "tva": "0.02"
@@ -809,6 +838,7 @@
       "brut": "0.2200",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 5,
         "net": "0.2000",
         "tva": "0.02"
@@ -846,6 +876,7 @@
       "brut": "12.3400",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 9,
         "net": "12.3400",
         "tva": "0.00"
@@ -883,6 +914,7 @@
       "brut": "12.3400",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 9,
         "net": "12.3400",
         "tva": "0.00"
@@ -927,6 +959,7 @@
       "brut": "10.8100",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "10.0000",
         "tva": "0.81"
@@ -971,6 +1004,7 @@
       "brut": "10.8100",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "10.0000",
         "tva": "0.81"
@@ -1008,6 +1042,7 @@
       "brut": "123.4400",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "123.4400",
         "tva": "0.00"
@@ -1045,6 +1080,7 @@
       "brut": "123.4400",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "123.4400",
         "tva": "0.00"
@@ -1082,6 +1118,7 @@
       "brut": "234.5200",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "234.5200",
         "tva": "0.00"
@@ -1119,6 +1156,7 @@
       "brut": "234.5200",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "234.5200",
         "tva": "0.00"
@@ -1184,6 +1222,7 @@
       "brut": "26.3900",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 1,
         "net": "24.4200",
         "tva": "1.97"
@@ -1197,6 +1236,7 @@
       "brut": "53.3925",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 2,
         "net": "52.0425",
         "tva": "1.35"
@@ -1210,6 +1250,7 @@
       "brut": "40.0000",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "40.0000",
         "tva": "0.00"
@@ -1275,6 +1316,7 @@
       "brut": "26.4000",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 1,
         "net": "24.4200",
         "tva": "1.98"
@@ -1288,6 +1330,7 @@
       "brut": "53.3925",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 2,
         "net": "52.0425",
         "tva": "1.35"
@@ -1301,6 +1344,7 @@
       "brut": "40.0000",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "40.0000",
         "tva": "0.00"
@@ -1345,6 +1389,7 @@
       "brut": "21.6200",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "20.0000",
         "tva": "1.62"
@@ -1389,6 +1434,7 @@
       "brut": "21.6200",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "20.0000",
         "tva": "1.62"
@@ -1433,6 +1479,7 @@
       "brut": "108099.9999",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 1,
         "net": "99999.9999",
         "tva": "8100.00"
@@ -1446,6 +1493,7 @@
       "brut": "12814.8189",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 2,
         "net": "12345.6789",
         "tva": "469.14"
@@ -1490,6 +1538,7 @@
       "brut": "108099.9999",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 1,
         "net": "99999.9999",
         "tva": "8100.00"
@@ -1503,6 +1552,7 @@
       "brut": "12814.8189",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 2,
         "net": "12345.6789",
         "tva": "469.14"
@@ -1554,6 +1604,7 @@
       "brut": "1038.0100",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "1000.0000",
         "tva": "38.01"
@@ -1605,6 +1656,7 @@
       "brut": "1038.0000",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "1000.0000",
         "tva": "38.00"
@@ -1615,6 +1667,134 @@
     "brut": "1038.0000",
     "arrondi": "0.0000",
     "total": "1038.0000"
+   }
+  },
+  {
+   "nom": "deux_comptes_meme_code_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": 1,
+     "compte_id": 3000,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": 1,
+     "compte_id": 3200,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": null,
+     "compte_id": 3000,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "0.1500",
+    "par_taux": [
+     {
+      "taux": "10.00",
+      "net": "0.1500",
+      "tva": "0.03",
+      "brut": "0.1800",
+      "par_code": [
+       {
+        "compte_id": 3000,
+        "code_id": 1,
+        "net": "0.0500",
+        "tva": "0.01"
+       },
+       {
+        "compte_id": 3000,
+        "code_id": null,
+        "net": "0.0500",
+        "tva": "0.01"
+       },
+       {
+        "compte_id": 3200,
+        "code_id": 1,
+        "net": "0.0500",
+        "tva": "0.01"
+       }
+      ]
+     }
+    ],
+    "brut": "0.1800",
+    "arrondi": "0.0200",
+    "total": "0.2000"
+   }
+  },
+  {
+   "nom": "deux_comptes_meme_code_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": 1,
+     "compte_id": 3000,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": 1,
+     "compte_id": 3200,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": null,
+     "compte_id": 3000,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "0.1500",
+    "par_taux": [
+     {
+      "taux": "10.00",
+      "net": "0.1500",
+      "tva": "0.02",
+      "brut": "0.1700",
+      "par_code": [
+       {
+        "compte_id": 3000,
+        "code_id": 1,
+        "net": "0.0500",
+        "tva": "0.01"
+       },
+       {
+        "compte_id": 3000,
+        "code_id": null,
+        "net": "0.0500",
+        "tva": "0.01"
+       },
+       {
+        "compte_id": 3200,
+        "code_id": 1,
+        "net": "0.0500",
+        "tva": "0.00"
+       }
+      ]
+     }
+    ],
+    "brut": "0.1700",
+    "arrondi": "-0.0200",
+    "total": "0.1500"
    }
   },
   {
@@ -1656,16 +1836,19 @@
       "brut": "7.1800",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 1,
         "net": "3.3300",
         "tva": "0.26"
        },
        {
+        "compte_id": null,
         "code_id": 3,
         "net": "1.1100",
         "tva": "0.09"
        },
        {
+        "compte_id": null,
         "code_id": null,
         "net": "2.2200",
         "tva": "0.17"
@@ -1717,16 +1900,19 @@
       "brut": "7.1700",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": 1,
         "net": "3.3300",
         "tva": "0.26"
        },
        {
+        "compte_id": null,
         "code_id": 3,
         "net": "1.1100",
         "tva": "0.08"
        },
        {
+        "compte_id": null,
         "code_id": null,
         "net": "2.2200",
         "tva": "0.17"
@@ -1764,6 +1950,7 @@
       "brut": "108.1000",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "100.0000",
         "tva": "8.10"
@@ -1801,6 +1988,7 @@
       "brut": "123.4400",
       "par_code": [
        {
+        "compte_id": null,
         "code_id": null,
         "net": "123.4400",
         "tva": "0.00"

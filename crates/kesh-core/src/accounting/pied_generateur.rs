@@ -62,7 +62,7 @@ pub fn montant(g: &mut Lcg) -> Decimal {
 }
 
 /// Une pièce de 1 à 12 lignes hors taxe : montants de [`montant`], taux de
-/// `taux`, codes 1, 2 ou aucun.
+/// `taux`, codes 1, 2 ou aucun, comptes 3000, 3200 ou aucun.
 pub fn piece_aux_taux(g: &mut Lcg, taux: &[Decimal]) -> Vec<LignePied> {
     let n = 1 + g.sous(12) as usize;
     (0..n)
@@ -73,11 +73,18 @@ pub fn piece_aux_taux(g: &mut Lcg, taux: &[Decimal]) -> Vec<LignePied> {
                 1 => Some(2),
                 _ => None,
             };
+            let taux = taux[g.sous(taux.len() as u64) as usize];
+            // Story 85-3 (C-3-29) : la répartition se fait par (compte, code).
+            let compte = match g.sous(3) {
+                0 => Some(3000),
+                1 => Some(3200),
+                _ => None,
+            };
             LignePied {
                 montant,
-                taux: taux[g.sous(taux.len() as u64) as usize],
+                taux,
                 code_id: code,
-                compte_id: None,
+                compte_id: compte,
                 type_prix: PriceType::Net,
             }
         })

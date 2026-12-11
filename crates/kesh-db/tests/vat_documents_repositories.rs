@@ -388,7 +388,8 @@ async fn factures_et_avoirs_aller_retour_et_qui_ecrit_quoi(pool: MySqlPool) {
 
     // Story 85-3 (AC-5) : une ligne `gross` n'a pas de pied tant que la story 8.3
     // de l'Epic 88 n'est pas livrée — la validation la refuse sans rien écrire
-    // (la route la refuse déjà en amont, `PRICE_TYPE_NOT_SERVED`).
+    // (aucune route n'écrit encore `gross` ; le refus nommé viendra avec le champ
+    // `priceType`, story 85-4a).
     let refus = invoices::validate_invoice(&pool, s.company_id, inv.id, s.admin_user_id)
         .await
         .unwrap_err();

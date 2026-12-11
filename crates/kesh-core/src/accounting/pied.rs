@@ -22,8 +22,9 @@
 //!
 //! Une ligne `gross` (prix taxe comprise) passe par [`pied_des_lignes_ttc`],
 //! déclarée ici et implémentée par la story 8.3 ; jusque-là elle rend
-//! [`RefusPied::TypeNonServi`] (le type est refusé en amont,
-//! `400 PRICE_TYPE_NOT_SERVED`, C-0-7). Le pied fusionne ensuite par taux les
+//! [`RefusPied::TypeNonServi`] : aucune route n'écrit encore une ligne `gross`
+//! (`priceType` n'est pas exposé ; le refus nommé viendra avec le champ, story
+//! 85-4a, C-0-7). Le pied fusionne ensuite par taux les
 //! deux sous-groupes (HT et TTC), **chacun arrondi au centime**, puis sommés
 //! (C-3-12).
 //!
@@ -59,8 +60,10 @@ pub struct LignePied {
     /// Code TVA copié sur la ligne (Story 85-2), `None` pour une ligne non codée.
     pub code_id: Option<i64>,
     /// Compte de produit **effectif** de la ligne (repli sur le compte par défaut
-    /// déjà résolu par l'appelant), `None` hors écriture (PDF, écran). La branche
-    /// `net` ne s'en sert pas ; la branche TTC (8.3) répartit par (compte, code).
+    /// déjà résolu par l'appelant), `None` hors écriture (PDF, écran). Le pied
+    /// répartit chaque taux par (compte, code) : `par_code` en porte la clé, que
+    /// l'écriture codée (85-4a) crédite base par base et que la branche TTC (8.3)
+    /// reprend (C-3-29).
     pub compte_id: Option<i64>,
     /// Type du prix saisi.
     pub type_prix: PriceType,
@@ -80,16 +83,27 @@ impl LignePied {
     }
 }
 
-/// La part d'un code TVA dans un taux du pied (AC-4).
+/// La part d'un couple (compte, code) dans un taux du pied (AC-4, C-3-29).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodePied {
+    /// Le compte de produit des lignes (`LignePied::compte_id`), `None` hors
+    /// écriture ou pour une ligne sans compte.
+    pub compte_id: Option<i64>,
     /// Le code, `None` pour les lignes non codées.
     pub code_id: Option<i64>,
-    /// Somme des montants hors taxe des lignes du code.
+    /// Somme des montants hors taxe des lignes du couple.
     pub net: Decimal,
     /// Part de la TVA du taux : somme des TVA de ligne en `PerLine`, répartition
     /// au plus fort reste en `PerRate` (la somme des parts égale la TVA du taux).
     pub tva: Decimal,
+}
+
+/// La clé d'une part du pied : (compte, code), chacun croissant, `None` en
+/// dernier ([`CleCode`] pour les deux), compte d'abord.
+pub type ClePart = (CleCode, CleCode);
+
+fn cle_part(compte_id: Option<i64>, code_id: Option<i64>) -> ClePart {
+    (CleCode(compte_id), CleCode(code_id))
 }
 
 /// Un taux du pied : une entrée par taux distinct, taux 0 compris.
@@ -103,7 +117,8 @@ pub struct TauxPied {
     pub tva: Decimal,
     /// `net + tva`, exact.
     pub brut: Decimal,
-    /// Répartition par code, codes croissants, `None` en dernier.
+    /// Répartition par (compte, code), comptes puis codes croissants, `None` en
+    /// dernier.
     pub par_code: Vec<CodePied>,
 }
 
@@ -308,8 +323,12 @@ pub fn repartir_au_plus_fort_reste<K: Ord + Clone>(
 /// rend un sous-groupe par taux, TVA au centime, que [`pied`] fusionne avec le
 /// sous-groupe HT du même taux.
 ///
-/// Jusqu'à la story 8.3 : [`RefusPied::TypeNonServi`] (le type est refusé en
-/// amont, `400 PRICE_TYPE_NOT_SERVED`).
+/// Chaque `TauxPied` rendu porte sa répartition par (compte, code) dans
+/// `par_code` (C-3-29) ; `pied` la fusionne avec celle du sous-groupe HT sur le
+/// même couple.
+///
+/// Jusqu'à la story 8.3 : [`RefusPied::TypeNonServi`]. Aucune route n'écrit encore
+/// une ligne `gross` ; le refus nommé viendra avec le champ `priceType` (85-4a).
 pub fn pied_des_lignes_ttc(
     lignes: &[LignePied],
     regle: VatRounding,
@@ -331,14 +350,14 @@ fn pied_des_lignes_net(
     lignes: &[&LignePied],
     regle: VatRounding,
 ) -> Result<Vec<TauxPied>, RefusPied> {
-    // Par taux (clé normalisée), puis par code : (montants, TVA par ligne).
-    let mut par_taux: BTreeMap<Decimal, BTreeMap<CleCode, (Decimal, Decimal)>> = BTreeMap::new();
+    // Par taux (clé normalisée), puis par (compte, code) : (montants, TVA par ligne).
+    let mut par_taux: BTreeMap<Decimal, BTreeMap<ClePart, (Decimal, Decimal)>> = BTreeMap::new();
     for l in lignes {
         let taux = taux_normalise(l.taux);
         let e = par_taux
             .entry(taux)
             .or_default()
-            .entry(CleCode(l.code_id))
+            .entry(cle_part(l.compte_id, l.code_id))
             .or_insert((Decimal::ZERO, Decimal::ZERO));
         e.0 += l.montant;
         e.1 += line_vat_amount(l.montant, l.taux);
@@ -353,7 +372,8 @@ fn pied_des_lignes_net(
                     let par_code = codes
                         .iter()
                         .map(|(k, (n, t))| CodePied {
-                            code_id: k.0,
+                            compte_id: k.0.0,
+                            code_id: k.1.0,
                             net: *n,
                             tva: *t,
                         })
@@ -362,7 +382,7 @@ fn pied_des_lignes_net(
                 }
                 VatRounding::PerRate => {
                     let tva = line_vat_amount(net, taux);
-                    let exactes: Vec<(CleCode, Decimal)> = codes
+                    let exactes: Vec<(ClePart, Decimal)> = codes
                         .iter()
                         .map(|(k, (n, _))| (*k, *n * taux / dec!(100)))
                         .collect();
@@ -370,7 +390,8 @@ fn pied_des_lignes_net(
                     let par_code = parts
                         .into_iter()
                         .map(|(k, t)| CodePied {
-                            code_id: k.0,
+                            compte_id: k.0.0,
+                            code_id: k.1.0,
                             net: codes[&k].0,
                             tva: t,
                         })
@@ -404,8 +425,9 @@ fn arrondi_5_centimes(brut: Decimal, actif: bool) -> Decimal {
 /// Partage les lignes selon leur type : les lignes `net` passent par la branche
 /// hors taxe (règle de la pièce), les lignes `gross` par
 /// [`pied_des_lignes_ttc`] — **appelée seulement s'il y en a**. Les deux
-/// résultats se fusionnent par taux (somme des nets, TVA, bruts ; parts des
-/// codes additionnées par code), chaque sous-groupe ayant été arrondi au centime
+/// résultats se fusionnent par taux (somme des nets, TVA, bruts ; parts
+/// additionnées par couple (compte, code), C-3-29), chaque sous-groupe ayant été
+/// arrondi au centime
 /// (C-3-12). Une ligne de montant nul ne crée pas d'entrée. L'arrondi aux
 /// 5 centimes s'applique ensuite au brut fusionné.
 pub fn pied(
@@ -421,15 +443,15 @@ pub fn pied(
         let lignes_ttc: Vec<LignePied> = ttc.into_iter().cloned().collect();
         groupes.extend(pied_des_lignes_ttc(&lignes_ttc, regle)?);
     }
-    // Fusion par taux : (net, TVA, parts par code (net, TVA)).
-    type Fusion = (Decimal, Decimal, BTreeMap<CleCode, (Decimal, Decimal)>);
+    // Fusion par taux : (net, TVA, parts par (compte, code) (net, TVA)).
+    type Fusion = (Decimal, Decimal, BTreeMap<ClePart, (Decimal, Decimal)>);
     let mut fusion: BTreeMap<Decimal, Fusion> = BTreeMap::new();
     for g in groupes {
         let e = fusion.entry(taux_normalise(g.taux)).or_default();
         e.0 += g.net;
         e.1 += g.tva;
         for c in g.par_code {
-            let p = e.2.entry(CleCode(c.code_id)).or_default();
+            let p = e.2.entry(cle_part(c.compte_id, c.code_id)).or_default();
             p.0 += c.net;
             p.1 += c.tva;
         }
@@ -445,7 +467,8 @@ pub fn pied(
             par_code: codes
                 .into_iter()
                 .map(|(k, (n, t))| CodePied {
-                    code_id: k.0,
+                    compte_id: k.0.0,
+                    code_id: k.1.0,
                     net: n,
                     tva: t,
                 })
