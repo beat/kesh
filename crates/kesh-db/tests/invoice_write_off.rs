@@ -25,7 +25,10 @@ use kesh_db::repositories::{
     credit_notes, invoice_settlements, invoice_settlements_write, invoices, reconciliation,
     reconciliation_cancel,
 };
-use kesh_db::test_fixtures::{SeededCompany, designate_rounding_account, seed_accounting_company};
+use kesh_db::test_fixtures::{
+    SeededCompany, attendre_une_requete_en_cours, designate_rounding_account,
+    seed_accounting_company,
+};
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use sqlx::MySqlPool;
@@ -1076,6 +1079,53 @@ async fn an_archived_vat_payable_account_is_refused(pool: MySqlPool) {
         .expect("un compte de TVA non imputable ne refuse plus le solde");
 }
 
+/// Revue de code P2 (L-2) — l'inactivité du compte de TVA **de la vente** se lit
+/// **sous le verrou partagé**, non sur un instantané : une transaction tient
+/// `2000` `FOR UPDATE` et l'archive sans conclure ; le solde est vu en attente
+/// sur le verrou partagé des comptes de la vente ; la transaction valide ; le
+/// solde lit l'archivage validé et refuse. Sous une lecture non verrouillante de
+/// `active`, l'instantané du solde, ouvert avant l'archivage, y verrait encore un
+/// compte actif et passerait.
+#[sqlx::test(migrations = "./test-schema")]
+async fn the_sale_vat_account_activity_is_read_fresh_under_the_lock(pool: MySqlPool) {
+    let seeded = company(&pool).await;
+    let vat = seeded.accounts["2000"];
+    let inv = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.10))]).await;
+    let (v, n) = (version(&pool, inv).await, entry_count(&pool).await);
+
+    let mut bloqueuse = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM accounts WHERE id = ? FOR UPDATE")
+        .bind(vat)
+        .fetch_all(&mut *bloqueuse)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE accounts SET active = FALSE WHERE id = ?")
+        .bind(vat)
+        .execute(&mut *bloqueuse)
+        .await
+        .unwrap();
+    let (p, c, u) = (pool.clone(), seeded.company_id, seeded.admin_user_id);
+    let tache = tokio::spawn(async move {
+        invoice_settlements_write::write_off_invoice(&p, u, c, inv, Nature::Discount, D(), v).await
+    });
+    let vue = attendre_une_requete_en_cours(
+        &pool,
+        &["FROM accounts FORCE INDEX (PRIMARY)", "LOCK IN SHARE MODE"],
+        || tache.is_finished(),
+    )
+    .await;
+    assert!(
+        vue,
+        "le solde n'a pas été vu en attente sur le verrou partagé des comptes de la vente : {:?}",
+        tache.await.map(|r| r.map(|o| o.journal_entry_id))
+    );
+    bloqueuse.commit().await.unwrap();
+
+    let err = tache.await.expect("tâche").expect_err("refusé");
+    assert!(matches!(err, DbError::InactiveOrInvalidAccounts), "{err:?}");
+    assert_nothing_written(&pool, inv, v, n).await;
+}
+
 /// Revue P1 (B3) — le **dé-rapprochement** rencontre le motif : la transaction
 /// bancaire rapprochée du règlement ne se dé-rapproche pas tant que le solde
 /// existe — à la lecture comme au geste.
@@ -1413,7 +1463,7 @@ async fn the_rounding_nature_on_the_receivable_is_refused_as_rounding(pool: MySq
 /// refus de la nature est exercé sur une vente retouchée, dont la TVA serait
 /// sinon introuvable.
 #[sqlx::test(migrations = "./test-schema")]
-async fn a_nature_on_the_receivable_is_refused_before_a_missing_vat_payable(pool: MySqlPool) {
+async fn a_nature_on_the_receivable_is_refused_before_a_sale_vat_not_found(pool: MySqlPool) {
     let seeded = company(&pool).await;
     let inv = validated_invoice(&pool, &seeded, &[(dec!(100.00), dec!(8.1))]).await;
     retype_receivable(&pool, &seeded, "Expense").await;
