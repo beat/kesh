@@ -31,6 +31,38 @@ use sqlx::MySqlPool;
 use sqlx::migrate::Migrator;
 use std::borrow::Cow;
 
+/// Story 85-3 — le TTC scalaire d'une facture **d'avant la règle par pièce** (forme
+/// de la livraison de 85-2, figée ici) : sur un schéma d'avant la migration
+/// `20261214000001_vat_documents`, la colonne `invoices.vat_rounding` qu'emploient
+/// les formes courantes n'existe pas. Le « avant » d'une montée se mesure par
+/// cette forme, le « après » par les formes courantes, sur des pièces que la
+/// migration pose en `per_line` : leur égalité est la garantie que la règle ne
+/// change aucun montant d'une pièce existante.
+const TTC_AVANT_85_3: &str = "((SELECT COALESCE(SUM(l.line_total + ROUND(l.line_total * l.vat_rate / 100, 2)), 0) \
+     FROM invoice_lines l WHERE l.invoice_id = i.id) + i.rounding_amount)";
+/// L'avoir émis d'une facture, même forme figée (85-2).
+const AVOIR_AVANT_85_3: &str = "((SELECT COALESCE(SUM(cl.line_total + ROUND(cl.line_total * cl.vat_rate / 100, 2)), 0) \
+     FROM credit_note_lines cl INNER JOIN credit_notes cn ON cn.id = cl.credit_note_id \
+     WHERE cn.invoice_id = i.id AND cn.status = 'issued') \
+     + (SELECT COALESCE(SUM(cn.rounding_amount), 0) FROM credit_notes cn \
+     WHERE cn.invoice_id = i.id AND cn.status = 'issued'))";
+
+/// `(TTC, reste dû)` d'une facture par les formes d'avant la règle par pièce.
+async fn ttc_et_reste_avant_85_3(
+    pool: &MySqlPool,
+    invoice_id: i64,
+) -> (rust_decimal::Decimal, rust_decimal::Decimal) {
+    use kesh_db::repositories::invoice_settlements::INVOICE_SETTLED_SUBQUERY_SQL;
+    sqlx::query_as(&format!(
+        "SELECT {TTC_AVANT_85_3}, ({TTC_AVANT_85_3} - {AVOIR_AVANT_85_3} - \
+         {INVOICE_SETTLED_SUBQUERY_SQL}) FROM invoices i WHERE i.id = ?"
+    ))
+    .bind(invoice_id)
+    .fetch_one(pool)
+    .await
+    .expect("TTC et reste dû d'avant 85-3")
+}
+
 /// Helper : applique les `n` premières migrations historiques via
 /// sub-Migrator. Le champ `Migrator::migrations` est `pub Cow<'static,
 /// [Migration]>` en sqlx 0.8.6 (`migrate/migrator.rs:14-22`, `#[doc(hidden)]`
@@ -3710,10 +3742,8 @@ async fn line_types_migration_keeps_real_invoices(pool: MySqlPool) {
     }
     let mut montants_avant = Vec::new();
     for f in factures {
-        montants_avant.push((
-            invoices::total_ttc(&pool, f).await.unwrap(),
-            invoice_settlements::amount_due(&pool, f).await.unwrap(),
-        ));
+        // Story 85-3 : schéma d'avant la règle par pièce, formes d'avant.
+        montants_avant.push(ttc_et_reste_avant_85_3(&pool, f).await);
     }
     let figees: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM invoices WHERE pdf_sha256 IS NOT NULL")
@@ -4522,7 +4552,13 @@ async fn migration_vat_documents_base_peuplee(pool: MySqlPool) {
             .unwrap()
         }
     };
-    let ttc_avant = [ttc(f1).await, ttc(f2).await, ttc(brouillon).await];
+    // Story 85-3 : avant la migration, `vat_rounding` n'existe pas — le TTC se
+    // mesure par la forme d'avant la règle par pièce ; après, par la forme courante.
+    let ttc_avant = [
+        ttc_et_reste_avant_85_3(&pool, f1).await.0,
+        ttc_et_reste_avant_85_3(&pool, f2).await.0,
+        ttc_et_reste_avant_85_3(&pool, brouillon).await.0,
+    ];
     let min_required = || {
         let pool = pool.clone();
         async move {
