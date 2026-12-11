@@ -699,6 +699,8 @@ pub async fn create_contact(
         email: v.email,
         phone: v.phone,
         ide_number: v.ide_number,
+        // Story 85-2 : colonne posée, non exposée avant 85-4a.
+        vat_number: None,
         client_number: v.client_number,
         default_payment_terms: v.default_payment_terms,
         default_payment_terms_days: v.default_payment_terms_days,
@@ -766,6 +768,9 @@ pub async fn update_contact(
         email: v.email,
         phone: v.phone,
         ide_number: v.ide_number,
+        // Story 85-2 : remplacement complet ; non exposé avant 85-4a, la route
+        // passe la valeur lue (rien ne s'efface).
+        vat_number: existing.vat_number.clone(),
         client_number: v.client_number,
         default_payment_terms: v.default_payment_terms,
         default_payment_terms_days: v.default_payment_terms_days,

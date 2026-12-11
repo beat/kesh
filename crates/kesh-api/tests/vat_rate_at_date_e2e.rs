@@ -250,6 +250,7 @@ async fn brouillon_par_le_depot(
         pool,
         s.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: s.company_id,
             contact_id,
             date,
@@ -267,6 +268,8 @@ async fn brouillon_par_le_depot(
 
 fn ligne(taux: Decimal) -> NewInvoiceLine {
     NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         revenue_account_id: None,
         line_type: kesh_db::entities::LineType::Priced,
         description: "Prestation".into(),

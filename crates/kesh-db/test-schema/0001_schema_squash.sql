@@ -1,26 +1,25 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 107 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 108 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
 -- au vrai à chaque gate : une migration ajoutée sans régénération rougit.
 
-/*M!999999\- enable the sandbox mode */ 
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
 /*!40101 SET @OLD_COLLATION_CONNECTION=@@COLLATION_CONNECTION */;
-/*!40101 SET NAMES utf8mb4 */;
+/*!50503 SET NAMES utf8mb4 */;
 /*!40103 SET @OLD_TIME_ZONE=@@TIME_ZONE */;
 /*!40103 SET TIME_ZONE='+00:00' */;
 /*!40014 SET @OLD_UNIQUE_CHECKS=@@UNIQUE_CHECKS, UNIQUE_CHECKS=0 */;
 /*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
-/*M!100616 SET @OLD_NOTE_VERBOSITY=@@NOTE_VERBOSITY, NOTE_VERBOSITY=0 */;
+/*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 DROP TABLE IF EXISTS `_kesh_backup_schedule`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `_kesh_backup_schedule` (
   `id` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `enabled` tinyint(1) NOT NULL DEFAULT 1,
@@ -44,7 +43,7 @@ CREATE TABLE `_kesh_backup_schedule` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `_kesh_exchange_rate_fetch`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `_kesh_exchange_rate_fetch` (
   `id` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `triggered_by` enum('auto','manual') NOT NULL COMMENT 'auto = tâche ou connexion, manual = POST /exchange-rates/fetch',
@@ -61,7 +60,7 @@ CREATE TABLE `_kesh_exchange_rate_fetch` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `_kesh_fetched_exchange_rates`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `_kesh_fetched_exchange_rates` (
   `source` varchar(12) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL COMMENT 'Source des cours (afc aujourd''hui ; format seul au schéma)',
   `currency` char(3) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL COMMENT 'Code ISO 4217, majuscules',
@@ -87,7 +86,7 @@ CREATE TABLE `_kesh_fetched_exchange_rates` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `_kesh_installation_settings`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `_kesh_installation_settings` (
   `id` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `session_idle_minutes` int(11) NOT NULL DEFAULT 60,
@@ -100,7 +99,7 @@ CREATE TABLE `_kesh_installation_settings` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `_kesh_version`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `_kesh_version` (
   `id` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `kesh_version_min_required` varchar(40) NOT NULL,
@@ -113,7 +112,7 @@ CREATE TABLE `_kesh_version` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `accounts`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `accounts` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -158,7 +157,7 @@ CREATE TABLE `accounts` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `api_keys`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `api_keys` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -185,7 +184,7 @@ CREATE TABLE `api_keys` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `audit_log`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `audit_log` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `user_id` bigint(20) NOT NULL,
@@ -208,7 +207,7 @@ CREATE TABLE `audit_log` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `bank_accounts`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `bank_accounts` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -250,7 +249,7 @@ CREATE TABLE `bank_accounts` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `bank_imports`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `bank_imports` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -281,7 +280,7 @@ CREATE TABLE `bank_imports` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `bank_profiles`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `bank_profiles` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -314,7 +313,7 @@ CREATE TABLE `bank_profiles` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `bank_transactions`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `bank_transactions` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -354,7 +353,7 @@ CREATE TABLE `bank_transactions` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `companies`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `companies` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `name` varchar(255) NOT NULL,
@@ -396,7 +395,7 @@ CREATE TABLE `companies` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `company_dunning_settings`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `company_dunning_settings` (
   `company_id` bigint(20) NOT NULL,
   `grace_period_days` int(11) NOT NULL DEFAULT 5,
@@ -414,7 +413,7 @@ CREATE TABLE `company_dunning_settings` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `company_invoice_settings`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `company_invoice_settings` (
   `company_id` bigint(20) NOT NULL,
   `invoice_number_format` varchar(64) NOT NULL DEFAULT 'F-{YEAR}-{SEQ:04}',
@@ -438,6 +437,8 @@ CREATE TABLE `company_invoice_settings` (
   `default_bad_debt_account_id` bigint(20) DEFAULT NULL,
   `supplier_internal_number_format` varchar(64) NOT NULL DEFAULT 'FF-{YEAR}-{SEQ:03}',
   `group_settlement_max_difference` decimal(19,4) NOT NULL DEFAULT 5.0000 COMMENT 'Plafond de l''écart admis dans un règlement groupé (0 à 100)',
+  `default_product_price_type` varchar(8) NOT NULL DEFAULT 'net' COMMENT 'Type de prix par défaut des articles neufs : net, gross',
+  `price_display` varchar(8) NOT NULL DEFAULT 'net' COMMENT 'Affichage des prix HT ou TTC (story 8.3 de l''Epic 88)',
   PRIMARY KEY (`company_id`),
   KEY `fk_cis_receivable` (`default_receivable_account_id`),
   KEY `fk_cis_revenue` (`default_revenue_account_id`),
@@ -466,12 +467,14 @@ CREATE TABLE `company_invoice_settings` (
   CONSTRAINT `chk_cis_je_template_nonempty` CHECK (char_length(trim(`journal_entry_description_template`)) > 0),
   CONSTRAINT `chk_cis_cn_format_nonempty` CHECK (char_length(trim(`credit_note_number_format`)) > 0),
   CONSTRAINT `chk_cis_supplier_format_nonempty` CHECK (char_length(trim(`supplier_internal_number_format`)) > 0),
-  CONSTRAINT `chk_company_invoice_settings_group_max` CHECK (`group_settlement_max_difference` >= 0 and `group_settlement_max_difference` <= 100)
+  CONSTRAINT `chk_company_invoice_settings_group_max` CHECK (`group_settlement_max_difference` >= 0 and `group_settlement_max_difference` <= 100),
+  CONSTRAINT `chk_cis_default_product_price_type` CHECK (cast(`default_product_price_type` as char charset binary) in (cast('net' as char charset binary),cast('gross' as char charset binary))),
+  CONSTRAINT `chk_cis_price_display` CHECK (cast(`price_display` as char charset binary) in (cast('net' as char charset binary),cast('gross' as char charset binary)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `contact_persons`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `contact_persons` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -495,7 +498,7 @@ CREATE TABLE `contact_persons` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `contacts`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `contacts` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -526,6 +529,7 @@ CREATE TABLE `contacts` (
   `client_number` varchar(50) DEFAULT NULL COMMENT 'Numéro de client attribué par l''émetteur (Story 16-3b) — NULL = non renseigné',
   `client_number_canonical` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT 'Forme canonique de client_number (kesh_core::text::canonical_key, Story 22-1) — colonne de comparaison, jamais affichée',
   `client_number_uniq` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin GENERATED ALWAYS AS (case when `active` then `client_number_canonical` else NULL end) VIRTUAL,
+  `vat_number` varchar(32) DEFAULT NULL COMMENT 'Numéro TVA du contact (autre pays, ou TVA suisse en entier)',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_contacts_company_ide` (`company_id`,`ide_number`),
   UNIQUE KEY `uq_contacts_company_client_number` (`company_id`,`client_number_uniq`),
@@ -543,7 +547,7 @@ CREATE TABLE `contacts` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `credit_note_lines`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `credit_note_lines` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `credit_note_id` bigint(20) NOT NULL,
@@ -556,24 +560,30 @@ CREATE TABLE `credit_note_lines` (
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   `revenue_account_id` bigint(20) DEFAULT NULL,
   `line_type` varchar(16) NOT NULL DEFAULT 'priced',
+  `vat_code_id` bigint(20) DEFAULT NULL COMMENT 'Code TVA hérité de la ligne de facture diminuée',
+  `price_type` varchar(8) NOT NULL DEFAULT 'net' COMMENT 'Type du prix hérité : net (HT), gross (TTC)',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_credit_note_lines_position` (`credit_note_id`,`position`),
   KEY `idx_credit_note_lines_credit_note` (`credit_note_id`),
   KEY `idx_credit_note_lines_revenue_account` (`revenue_account_id`),
+  KEY `fk_credit_note_lines_vat_code` (`vat_code_id`),
   CONSTRAINT `fk_credit_note_lines_credit_note` FOREIGN KEY (`credit_note_id`) REFERENCES `credit_notes` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_credit_note_lines_revenue_account` FOREIGN KEY (`revenue_account_id`) REFERENCES `accounts` (`id`),
+  CONSTRAINT `fk_credit_note_lines_vat_code` FOREIGN KEY (`vat_code_id`) REFERENCES `vat_codes` (`id`),
   CONSTRAINT `chk_credit_note_lines_unit_price_non_negative` CHECK (`unit_price` >= 0),
   CONSTRAINT `chk_credit_note_lines_vat_rate_range` CHECK (`vat_rate` >= 0 and `vat_rate` <= 100),
   CONSTRAINT `chk_credit_note_lines_description_not_empty` CHECK (char_length(trim(`description`)) > 0),
   CONSTRAINT `chk_credit_note_lines_line_total_non_negative` CHECK (`line_total` >= 0),
   CONSTRAINT `chk_credit_note_lines_line_type` CHECK (cast(`line_type` as char charset binary) in ('priced','comment','heading')),
   CONSTRAINT `chk_credit_note_lines_priced_quantity` CHECK (`line_type` <> 'priced' or `quantity` > 0),
-  CONSTRAINT `chk_credit_note_lines_unpriced_neutral` CHECK (`line_type` = 'priced' or `quantity` = 0 and `unit_price` = 0 and `vat_rate` = 0 and `line_total` = 0 and `revenue_account_id` is null)
+  CONSTRAINT `chk_credit_note_lines_unpriced_neutral` CHECK (`line_type` = 'priced' or `quantity` = 0 and `unit_price` = 0 and `vat_rate` = 0 and `line_total` = 0 and `revenue_account_id` is null),
+  CONSTRAINT `chk_credit_note_lines_price_type` CHECK (cast(`price_type` as char charset binary) in (cast('net' as char charset binary),cast('gross' as char charset binary))),
+  CONSTRAINT `chk_credit_note_lines_unpriced_no_vat_code` CHECK (`line_type` = 'priced' or `vat_code_id` is null)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `credit_note_number_sequences`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `credit_note_number_sequences` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -592,7 +602,7 @@ CREATE TABLE `credit_note_number_sequences` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `credit_notes`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `credit_notes` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -607,6 +617,7 @@ CREATE TABLE `credit_notes` (
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
   `rounding_amount` decimal(19,4) NOT NULL DEFAULT 0.0000,
+  `vat_rounding` varchar(10) NOT NULL DEFAULT 'per_line' COMMENT 'Arrondi de la TVA repris de la facture : per_line, per_rate',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_credit_notes_invoice` (`invoice_id`),
   UNIQUE KEY `uq_credit_notes_number` (`company_id`,`credit_note_number`),
@@ -620,12 +631,13 @@ CREATE TABLE `credit_notes` (
   CONSTRAINT `fk_credit_notes_journal_entry` FOREIGN KEY (`journal_entry_id`) REFERENCES `journal_entries` (`id`),
   CONSTRAINT `chk_credit_notes_status` CHECK (`status` in ('draft','issued','cancelled')),
   CONSTRAINT `chk_credit_notes_total_non_negative` CHECK (`total_amount` >= 0),
-  CONSTRAINT `chk_credit_notes_issued_has_je` CHECK (`status` <> 'issued' or `credit_note_number` is not null and `journal_entry_id` is not null)
+  CONSTRAINT `chk_credit_notes_issued_has_je` CHECK (`status` <> 'issued' or `credit_note_number` is not null and `journal_entry_id` is not null),
+  CONSTRAINT `chk_credit_notes_vat_rounding` CHECK (cast(`vat_rounding` as char charset binary) in (cast('per_line' as char charset binary),cast('per_rate' as char charset binary)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `dunning_levels`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `dunning_levels` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -646,7 +658,7 @@ CREATE TABLE `dunning_levels` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `email_templates`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `email_templates` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -668,7 +680,7 @@ CREATE TABLE `email_templates` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `exchange_rates`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `exchange_rates` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -700,7 +712,7 @@ CREATE TABLE `exchange_rates` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `fiscal_years`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `fiscal_years` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -726,7 +738,7 @@ CREATE TABLE `fiscal_years` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `imported_supplier_invoices`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `imported_supplier_invoices` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -772,7 +784,7 @@ CREATE TABLE `imported_supplier_invoices` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `invoice_lines`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `invoice_lines` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `invoice_id` bigint(20) NOT NULL,
@@ -785,24 +797,30 @@ CREATE TABLE `invoice_lines` (
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   `revenue_account_id` bigint(20) DEFAULT NULL,
   `line_type` varchar(16) NOT NULL DEFAULT 'priced',
+  `vat_code_id` bigint(20) DEFAULT NULL COMMENT 'Code TVA copié sur la ligne',
+  `price_type` varchar(8) NOT NULL DEFAULT 'net' COMMENT 'Type du prix saisi : net (HT), gross (TTC)',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_invoice_lines_position` (`invoice_id`,`position`),
   KEY `idx_invoice_lines_invoice` (`invoice_id`),
   KEY `idx_invoice_lines_revenue_account` (`revenue_account_id`),
+  KEY `fk_invoice_lines_vat_code` (`vat_code_id`),
   CONSTRAINT `fk_invoice_lines_invoice` FOREIGN KEY (`invoice_id`) REFERENCES `invoices` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_invoice_lines_revenue_account` FOREIGN KEY (`revenue_account_id`) REFERENCES `accounts` (`id`),
+  CONSTRAINT `fk_invoice_lines_vat_code` FOREIGN KEY (`vat_code_id`) REFERENCES `vat_codes` (`id`),
   CONSTRAINT `chk_invoice_lines_unit_price_non_negative` CHECK (`unit_price` >= 0),
   CONSTRAINT `chk_invoice_lines_vat_rate_range` CHECK (`vat_rate` >= 0 and `vat_rate` <= 100),
   CONSTRAINT `chk_invoice_lines_description_not_empty` CHECK (char_length(trim(`description`)) > 0),
   CONSTRAINT `chk_invoice_lines_line_total_non_negative` CHECK (`line_total` >= 0),
   CONSTRAINT `chk_invoice_lines_line_type` CHECK (cast(`line_type` as char charset binary) in ('priced','comment','heading')),
   CONSTRAINT `chk_invoice_lines_priced_quantity` CHECK (`line_type` <> 'priced' or `quantity` > 0),
-  CONSTRAINT `chk_invoice_lines_unpriced_neutral` CHECK (`line_type` = 'priced' or `quantity` = 0 and `unit_price` = 0 and `vat_rate` = 0 and `line_total` = 0 and `revenue_account_id` is null)
+  CONSTRAINT `chk_invoice_lines_unpriced_neutral` CHECK (`line_type` = 'priced' or `quantity` = 0 and `unit_price` = 0 and `vat_rate` = 0 and `line_total` = 0 and `revenue_account_id` is null),
+  CONSTRAINT `chk_invoice_lines_price_type` CHECK (cast(`price_type` as char charset binary) in (cast('net' as char charset binary),cast('gross' as char charset binary))),
+  CONSTRAINT `chk_invoice_lines_unpriced_no_vat_code` CHECK (`line_type` = 'priced' or `vat_code_id` is null)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `invoice_number_sequences`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `invoice_number_sequences` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -821,7 +839,7 @@ CREATE TABLE `invoice_number_sequences` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `invoice_reminders`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `invoice_reminders` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -849,7 +867,7 @@ CREATE TABLE `invoice_reminders` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `invoice_settlements`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `invoice_settlements` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -887,7 +905,7 @@ CREATE TABLE `invoice_settlements` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `invoices`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `invoices` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -913,6 +931,9 @@ CREATE TABLE `invoices` (
   `pdf_sha256` char(64) DEFAULT NULL,
   `pdf_frozen_at` datetime(3) DEFAULT NULL,
   `pdf_language` char(2) DEFAULT NULL,
+  `vat_rounding` varchar(10) NOT NULL DEFAULT 'per_line' COMMENT 'Arrondi de la TVA figé sur la pièce : per_line, per_rate',
+  `supply_country` char(2) DEFAULT NULL COMMENT 'Pays du client ou de consommation, figé à la validation',
+  `customer_vat_number` varchar(32) DEFAULT NULL COMMENT 'Numéro TVA du client, figé à la validation',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_invoices_number` (`company_id`,`invoice_number`),
   KEY `idx_invoices_company_status` (`company_id`,`status`),
@@ -932,12 +953,14 @@ CREATE TABLE `invoices` (
   CONSTRAINT `chk_invoices_validated_has_je` CHECK (`status` <> 'validated' or `journal_entry_id` is not null),
   CONSTRAINT `chk_invoices_paid_at_validated` CHECK (`paid_at` is null or `status` in ('validated','cancelled')),
   CONSTRAINT `chk_invoices_paid_at_after_date` CHECK (`paid_at` is null or cast(`paid_at` as date) >= `date` - interval 1 day),
-  CONSTRAINT `chk_invoices_frozen_pdf` CHECK (`pdf_storage_path` is null and `pdf_sha256` is null and `pdf_frozen_at` is null and `pdf_language` is null or `pdf_storage_path` is not null and `pdf_sha256` is not null and `pdf_frozen_at` is not null and `pdf_language` is not null and char_length(`pdf_sha256`) = 64 and cast(`pdf_language` as char charset binary) in (cast('FR' as char charset binary),cast('DE' as char charset binary),cast('IT' as char charset binary),cast('EN' as char charset binary)))
+  CONSTRAINT `chk_invoices_frozen_pdf` CHECK (`pdf_storage_path` is null and `pdf_sha256` is null and `pdf_frozen_at` is null and `pdf_language` is null or `pdf_storage_path` is not null and `pdf_sha256` is not null and `pdf_frozen_at` is not null and `pdf_language` is not null and char_length(`pdf_sha256`) = 64 and cast(`pdf_language` as char charset binary) in (cast('FR' as char charset binary),cast('DE' as char charset binary),cast('IT' as char charset binary),cast('EN' as char charset binary))),
+  CONSTRAINT `chk_invoices_vat_rounding` CHECK (cast(`vat_rounding` as char charset binary) in (cast('per_line' as char charset binary),cast('per_rate' as char charset binary))),
+  CONSTRAINT `chk_invoices_supply_country` CHECK (`supply_country` is null or cast(`supply_country` as char charset binary) regexp '^[A-Z]{2}$')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `journal_entries`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `journal_entries` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -966,7 +989,7 @@ CREATE TABLE `journal_entries` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `journal_entry_lines`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `journal_entry_lines` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `entry_id` bigint(20) NOT NULL,
@@ -1014,7 +1037,7 @@ CREATE TABLE `journal_entry_lines` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `journal_entry_number_sequences`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `journal_entry_number_sequences` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -1033,7 +1056,7 @@ CREATE TABLE `journal_entry_number_sequences` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `mcp_keys`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `mcp_keys` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -1062,7 +1085,7 @@ CREATE TABLE `mcp_keys` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `mcp_prompt_versions`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `mcp_prompt_versions` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `prompt_id` bigint(20) NOT NULL,
@@ -1100,7 +1123,7 @@ CREATE TABLE `mcp_prompt_versions` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `mcp_prompts`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `mcp_prompts` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -1118,7 +1141,7 @@ CREATE TABLE `mcp_prompts` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `mcp_sends`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `mcp_sends` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -1149,7 +1172,7 @@ CREATE TABLE `mcp_sends` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `mcp_server_settings`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `mcp_server_settings` (
   `company_id` bigint(20) NOT NULL,
   `enabled` tinyint(1) NOT NULL DEFAULT 0,
@@ -1168,7 +1191,7 @@ CREATE TABLE `mcp_server_settings` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `onboarding_state`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `onboarding_state` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `singleton` tinyint(1) NOT NULL DEFAULT 1 COMMENT 'Sentinelle UNIQUE — garantit une seule row',
@@ -1187,7 +1210,7 @@ CREATE TABLE `onboarding_state` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `password_reset_tokens`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `password_reset_tokens` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `user_id` bigint(20) NOT NULL,
@@ -1204,7 +1227,7 @@ CREATE TABLE `password_reset_tokens` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `payment_batch_items`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `payment_batch_items` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `payment_batch_id` bigint(20) NOT NULL,
@@ -1225,7 +1248,7 @@ CREATE TABLE `payment_batch_items` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `payment_batches`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `payment_batches` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -1256,7 +1279,7 @@ CREATE TABLE `payment_batches` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `products`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `products` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -1269,23 +1292,28 @@ CREATE TABLE `products` (
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
   `default_revenue_account_id` bigint(20) DEFAULT NULL,
+  `vat_code_id` bigint(20) DEFAULT NULL COMMENT 'Code TVA proposé à la saisie (défaut suisse), jamais imposé',
+  `price_type` varchar(8) NOT NULL DEFAULT 'net' COMMENT 'Type du prix de l''article : net (HT), gross (TTC)',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_products_company_name` (`company_id`,`name`),
   KEY `idx_products_company_active` (`company_id`,`active`),
   KEY `idx_products_default_revenue_account` (`default_revenue_account_id`),
+  KEY `fk_products_vat_code` (`vat_code_id`),
   FULLTEXT KEY `ft_products_name` (`name`),
   FULLTEXT KEY `ft_products_description` (`description`),
   CONSTRAINT `fk_products_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
   CONSTRAINT `fk_products_default_revenue_account` FOREIGN KEY (`default_revenue_account_id`) REFERENCES `accounts` (`id`),
+  CONSTRAINT `fk_products_vat_code` FOREIGN KEY (`vat_code_id`) REFERENCES `vat_codes` (`id`),
   CONSTRAINT `chk_products_name_not_empty` CHECK (char_length(trim(`name`)) > 0),
   CONSTRAINT `chk_products_price_non_negative` CHECK (`unit_price` >= 0),
   CONSTRAINT `chk_products_price_upper_bound` CHECK (`unit_price` <= 1000000000),
-  CONSTRAINT `chk_products_vat_rate_range` CHECK (`vat_rate` >= 0 and `vat_rate` <= 100)
+  CONSTRAINT `chk_products_vat_rate_range` CHECK (`vat_rate` >= 0 and `vat_rate` <= 100),
+  CONSTRAINT `chk_products_price_type` CHECK (cast(`price_type` as char charset binary) in (cast('net' as char charset binary),cast('gross' as char charset binary)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `projects`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `projects` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -1310,7 +1338,7 @@ CREATE TABLE `projects` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `reconciliation_rules`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `reconciliation_rules` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -1347,7 +1375,7 @@ CREATE TABLE `reconciliation_rules` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `refresh_tokens`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `refresh_tokens` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `user_id` bigint(20) NOT NULL,
@@ -1367,7 +1395,7 @@ CREATE TABLE `refresh_tokens` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `supplier_invoice_lines`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `supplier_invoice_lines` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `supplier_invoice_id` bigint(20) NOT NULL,
@@ -1379,22 +1407,29 @@ CREATE TABLE `supplier_invoice_lines` (
   `line_total` decimal(19,4) NOT NULL,
   `expense_account_id` bigint(20) NOT NULL,
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `vat_code_id` bigint(20) DEFAULT NULL COMMENT 'Code TVA de la ligne',
+  `vat_amount` decimal(19,4) DEFAULT NULL COMMENT 'TVA facturée saisie (positive)',
+  `declared_base_amount` decimal(19,4) DEFAULT NULL COMMENT 'Base déclarée d''une ligne de TVA seule (TVA d''importation)',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_supplier_invoice_lines_position` (`supplier_invoice_id`,`position`),
   KEY `fk_supplier_invoice_lines_expense_account` (`expense_account_id`),
   KEY `idx_supplier_invoice_lines_invoice` (`supplier_invoice_id`),
+  KEY `fk_supplier_invoice_lines_vat_code` (`vat_code_id`),
   CONSTRAINT `fk_supplier_invoice_lines_expense_account` FOREIGN KEY (`expense_account_id`) REFERENCES `accounts` (`id`),
   CONSTRAINT `fk_supplier_invoice_lines_invoice` FOREIGN KEY (`supplier_invoice_id`) REFERENCES `supplier_invoices` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_supplier_invoice_lines_vat_code` FOREIGN KEY (`vat_code_id`) REFERENCES `vat_codes` (`id`),
   CONSTRAINT `chk_supplier_invoice_lines_quantity_positive` CHECK (`quantity` > 0),
   CONSTRAINT `chk_supplier_invoice_lines_unit_price_positive` CHECK (`unit_price` > 0),
   CONSTRAINT `chk_supplier_invoice_lines_vat_rate_range` CHECK (`vat_rate` >= 0 and `vat_rate` <= 100),
   CONSTRAINT `chk_supplier_invoice_lines_line_total_positive` CHECK (`line_total` > 0),
-  CONSTRAINT `chk_supplier_invoice_lines_description_not_empty` CHECK (char_length(trim(`description`)) > 0)
+  CONSTRAINT `chk_supplier_invoice_lines_description_not_empty` CHECK (char_length(trim(`description`)) > 0),
+  CONSTRAINT `chk_supplier_invoice_lines_vat_amount` CHECK (`vat_amount` is null or `vat_amount` >= 0),
+  CONSTRAINT `chk_supplier_invoice_lines_declared_base` CHECK (`declared_base_amount` is null or `declared_base_amount` > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `supplier_invoices`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `supplier_invoices` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -1420,6 +1455,7 @@ CREATE TABLE `supplier_invoices` (
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
   `project_id` bigint(20) DEFAULT NULL,
   `settlement_journal_entry_line_id` bigint(20) DEFAULT NULL COMMENT 'Ligne de dette de ce règlement dans une écriture groupée ; NULL = règlement unitaire',
+  `prices_include_vat` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Convention de saisie des prix : 1 = TTC, 0 = HT',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_supplier_invoices_internal_number` (`company_id`,`internal_number`),
   UNIQUE KEY `uq_supplier_invoices_settlement_line` (`settlement_journal_entry_line_id`),
@@ -1450,7 +1486,7 @@ CREATE TABLE `supplier_invoices` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `users`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `users` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `username` varchar(64) NOT NULL,
@@ -1474,7 +1510,7 @@ CREATE TABLE `users` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_code_equivalences`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `vat_code_equivalences` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `code_id` bigint(20) NOT NULL,
@@ -1491,7 +1527,7 @@ CREATE TABLE `vat_code_equivalences` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_codes`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `vat_codes` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -1525,7 +1561,7 @@ CREATE TABLE `vat_codes` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_rates`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `vat_rates` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -1553,7 +1589,7 @@ CREATE TABLE `vat_rates` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_registrations`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `vat_registrations` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -1576,7 +1612,7 @@ CREATE TABLE `vat_registrations` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_return_documents`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `vat_return_documents` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `vat_return_id` bigint(20) NOT NULL,
@@ -1605,7 +1641,7 @@ CREATE TABLE `vat_return_documents` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_return_lines`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `vat_return_lines` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `vat_return_id` bigint(20) NOT NULL,
@@ -1638,7 +1674,7 @@ CREATE TABLE `vat_return_lines` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_returns`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `vat_returns` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -1703,7 +1739,7 @@ CREATE TABLE `vat_returns` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `vat_years`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `vat_years` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `company_id` bigint(20) NOT NULL,
@@ -1736,7 +1772,7 @@ CREATE TABLE `vat_years` (
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
-/*M!100616 SET NOTE_VERBOSITY=@OLD_NOTE_VERBOSITY */;
+/*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
 
 -- Ligne d'installation, RELEVÉE dans la base migrée (jamais codée en dur :

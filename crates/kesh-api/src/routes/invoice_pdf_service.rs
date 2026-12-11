@@ -1367,6 +1367,7 @@ mod tests {
             email: None,
             phone: None,
             ide_number: None,
+            vat_number: None,
             client_number: None,
             default_payment_terms: None,
             default_payment_terms_days: None,
@@ -1402,6 +1403,9 @@ mod tests {
             pdf_sha256: None,
             pdf_frozen_at: None,
             pdf_language: None,
+            vat_rounding: Default::default(),
+            supply_country: None,
+            customer_vat_number: None,
             version: 1,
             created_at: chrono::NaiveDateTime::default(),
             updated_at: chrono::NaiveDateTime::default(),
@@ -1611,6 +1615,8 @@ mod tests {
             line_total: dec!(1000.00),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
+            vat_code_id: None,
+            price_type: Default::default(),
             created_at: chrono::NaiveDateTime::default(),
         }]
     }

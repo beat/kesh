@@ -870,6 +870,7 @@ async fn facture_validee(
         pool,
         c.seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: c.cid(),
             contact_id: contact,
             date: d(2024, 6, 15),
@@ -879,6 +880,8 @@ async fn facture_validee(
             lines: lignes
                 .iter()
                 .map(|(prix, taux)| NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     revenue_account_id: None,
                     line_type: LineType::Priced,
                     description: "Prestation".into(),
@@ -959,6 +962,7 @@ async fn factures_fournisseur_validees_un_taux_et_deux_taux(pool: MySqlPool) {
             supplier_invoices::create_validated(
                 &pool,
                 NewSupplierInvoice {
+                    prices_include_vat: false,
                     company_id: seeded.company_id,
                     contact_id: f.supplier_id,
                     supplier_invoice_number: Some(numero.into()),
@@ -972,6 +976,9 @@ async fn factures_fournisseur_validees_un_taux_et_deux_taux(pool: MySqlPool) {
                     lines: lignes
                         .into_iter()
                         .map(|(prix, taux)| NewSupplierInvoiceLine {
+                            vat_code_id: None,
+                            vat_amount: None,
+                            declared_base_amount: None,
                             description: "Fourniture".into(),
                             quantity: dec!(1),
                             unit_price: prix,

@@ -39,6 +39,7 @@ async fn mk_contact(pool: &MySqlPool, seeded: &SeededCompany, name: &str) -> i64
         pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: name.into(),
@@ -82,6 +83,7 @@ async fn mk_validated(
         pool,
         seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: seeded.company_id,
             contact_id,
             date,
@@ -89,6 +91,8 @@ async fn mk_validated(
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),
@@ -169,6 +173,7 @@ async fn aged_buckets_reconciliation_and_parity(pool: MySqlPool) {
         &pool,
         seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: seeded.company_id,
             contact_id: beta,
             date: as_of(),
@@ -176,6 +181,8 @@ async fn aged_buckets_reconciliation_and_parity(pool: MySqlPool) {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Brouillon".into(),

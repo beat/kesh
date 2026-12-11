@@ -118,6 +118,7 @@ async fn seed(pool: &MySqlPool) -> (i64, i64, i64) {
         pool,
         admin_id,
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Personne,
             name: "Pia Rutschmann".into(),
@@ -162,6 +163,8 @@ async fn seed(pool: &MySqlPool) -> (i64, i64, i64) {
 /// Une ligne chiffrée d'une unité.
 fn chiffree(prix: Decimal, taux: Decimal) -> NewInvoiceLine {
     NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         revenue_account_id: None,
         line_type: kesh_db::entities::LineType::Priced,
         description: "Prestation".into(),
@@ -180,6 +183,8 @@ fn sans_recap(n: usize) -> Vec<NewInvoiceLine> {
 /// Une ligne de commentaire, aux valeurs neutres (`chk_invoice_lines_unpriced_neutral`).
 fn commentaire(texte: &str) -> NewInvoiceLine {
     NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         revenue_account_id: None,
         line_type: kesh_db::entities::LineType::Comment,
         description: texte.into(),
@@ -199,6 +204,7 @@ async fn brouillon(
         pool,
         admin_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id,
             contact_id,
             date: common::jour::aujourd_hui_test(),

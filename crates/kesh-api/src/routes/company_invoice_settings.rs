@@ -565,6 +565,10 @@ pub async fn update_invoice_settings(
         default_bank_fees_account_id,
         default_bad_debt_account_id,
         group_settlement_max_difference,
+        // Story 85-2 : non exposés avant 85-4a et l'Epic 88 (story 8.3) — la
+        // valeur lue est préservée.
+        default_product_price_type: current.default_product_price_type,
+        price_display: current.price_display,
     };
     let settings = kesh_db::retry::retry_on_deadlock("company_invoice_settings::update", || {
         company_invoice_settings::update(

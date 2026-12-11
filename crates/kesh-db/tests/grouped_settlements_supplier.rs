@@ -119,6 +119,7 @@ async fn facture(
     supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: m.s.company_id,
             contact_id,
             supplier_invoice_number: Some(numero.into()),
@@ -130,6 +131,9 @@ async fn facture(
             expected_payment_amount: None,
             project_id,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: amount,
@@ -1750,6 +1754,7 @@ async fn the_other_refusals_write_nothing(pool: MySqlPool) {
     let brouillon = supplier_invoices::create_draft(
         &pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: m.s.company_id,
             contact_id: sqlx::query_scalar("SELECT contact_id FROM supplier_invoices WHERE id = ?")
                 .bind(a)
@@ -1765,6 +1770,9 @@ async fn the_other_refusals_write_nothing(pool: MySqlPool) {
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Brouillon".into(),
                 quantity: dec!(1),
                 unit_price: dec!(50.00),

@@ -589,6 +589,10 @@ async fn export_global_zip_invoice_lines_expose_revenue_account(pool: MySqlPool)
 /// colonne existante ne se décale —, chaque ligne a l'arité de l'en-tête, une
 /// ligne de forme 0.19.0 sort `priced`, un commentaire et un titre sortent
 /// sous leur type.
+///
+/// Story 85-2 (AC-7) : `line_type` garde sa place relative ; les colonnes des
+/// documents codés (`vat_code_id`, `price_type`) le suivent, en fin de ligne,
+/// vide et `net` pour ces lignes d'avant l'Epic 85.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn export_global_zip_line_type_is_the_last_column(pool: MySqlPool) {
     let ctx = seed_with_full_data(&pool, "co_line_type", Role::Comptable).await;
@@ -677,12 +681,12 @@ async fn export_global_zip_line_type_is_the_last_column(pool: MySqlPool) {
             .map(|c| c.trim_matches('"').to_string())
             .collect();
         assert_eq!(
-            header.last().unwrap(),
-            "line_type",
-            "{fichier} : dernière colonne"
+            &header[header.len() - 3..],
+            ["line_type", "vat_code_id", "price_type"],
+            "{fichier} : `line_type`, puis les colonnes des documents codés (85-2)"
         );
         assert_eq!(
-            header[header.len() - 2],
+            header[header.len() - 4],
             "created_at",
             "{fichier} : aucune colonne existante décalée"
         );
@@ -690,7 +694,12 @@ async fn export_global_zip_line_type_is_the_last_column(pool: MySqlPool) {
             .map(|row| {
                 let cells: Vec<&str> = row.split(';').collect();
                 assert_eq!(cells.len(), header.len(), "{fichier} : arité de {row}");
-                cells.last().unwrap().trim_matches('"').to_string()
+                assert_eq!(
+                    &cells[cells.len() - 2..],
+                    ["", "net"],
+                    "{fichier} : défauts des documents codés"
+                );
+                cells[cells.len() - 3].trim_matches('"').to_string()
             })
             .collect();
         assert_eq!(lus, types, "{fichier} : types exportés");

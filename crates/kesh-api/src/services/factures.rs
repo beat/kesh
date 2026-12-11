@@ -421,6 +421,11 @@ pub async fn detail_sans_fichier(
         pdf_sha256: _,
         pdf_frozen_at: _,
         pdf_language: _,
+        // Story 85-2 : colonnes posées sans règle ; leur exposition à l'agent
+        // se décide avec les stories qui les servent (85-4a).
+        vat_rounding: _,
+        supply_country: _,
+        customer_vat_number: _,
         version: _,
         created_at: _,
         updated_at: _,

@@ -123,6 +123,7 @@ async fn monter(pool: &MySqlPool) -> Monte {
         pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
             name: "Client Types".into(),

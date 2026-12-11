@@ -38,6 +38,7 @@ async fn make_contact(pool: &MySqlPool, company_id: i64, admin_id: i64) -> i64 {
         pool,
         admin_id,
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Avoir".into(),
@@ -74,6 +75,7 @@ async fn create_and_validate(
     lines: &[(Decimal, Decimal)],
 ) -> i64 {
     let new = NewInvoice {
+        vat_rounding: Default::default(),
         company_id: seeded.company_id,
         contact_id,
         date: d(2026, 6, 15),
@@ -82,6 +84,8 @@ async fn create_and_validate(
         lines: lines
             .iter()
             .map(|(rate, price)| NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Ligne".into(),
@@ -244,12 +248,15 @@ async fn credit_note_refused_on_draft_invoice(pool: MySqlPool) {
         &pool,
         seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: seeded.company_id,
             contact_id: contact,
             date: d(2026, 6, 15),
             due_date: None,
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "L".into(),
@@ -378,6 +385,7 @@ async fn credit_note_inherits_project_and_nets_to_zero(pool: MySqlPool) {
     .last_insert_id() as i64;
 
     let new = NewInvoice {
+        vat_rounding: Default::default(),
         company_id: seeded.company_id,
         contact_id: contact,
         date: d(2026, 6, 15),
@@ -385,6 +393,8 @@ async fn credit_note_inherits_project_and_nets_to_zero(pool: MySqlPool) {
         payment_terms: None,
         project_id: Some(project),
         lines: vec![NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: "Ligne".into(),
@@ -1170,6 +1180,8 @@ async fn credit_note_copies_unpriced_lines(pool: MySqlPool) {
     let contact = make_contact(&pool, seeded.company_id, seeded.admin_user_id).await;
 
     let ligne = |lt: LineType, desc: &str, price: Decimal, rate: Decimal| NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         description: desc.into(),
         quantity: if lt == LineType::Priced {
             dec!(1)
@@ -1200,6 +1212,7 @@ async fn credit_note_copies_unpriced_lines(pool: MySqlPool) {
                 &pool,
                 admin,
                 NewInvoice {
+                    vat_rounding: Default::default(),
                     company_id: seeded_company,
                     contact_id: contact,
                     date: d(2026, 6, 15),
@@ -1326,6 +1339,7 @@ async fn credit_note_unpriced_line_does_not_require_default_account(pool: MySqlP
         &pool,
         seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: seeded.company_id,
             contact_id: contact,
             date: d(2026, 6, 15),
@@ -1334,6 +1348,8 @@ async fn credit_note_unpriced_line_does_not_require_default_account(pool: MySqlP
             project_id: None,
             lines: vec![
                 NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: "Prestation".into(),
                     quantity: dec!(1),
                     unit_price: dec!(1000.00),
@@ -1342,6 +1358,8 @@ async fn credit_note_unpriced_line_does_not_require_default_account(pool: MySqlP
                     line_type: LineType::Priced,
                 },
                 NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: "Selon devis".into(),
                     quantity: Decimal::ZERO,
                     unit_price: Decimal::ZERO,

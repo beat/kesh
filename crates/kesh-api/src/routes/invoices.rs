@@ -601,6 +601,9 @@ fn validate_line(req: CreateInvoiceLineRequest, index: usize) -> Result<NewInvoi
         // transaction. Valider ligne par ligne ici ferait jusqu'à 200 requêtes.
         revenue_account_id: req.revenue_account_id,
         line_type: LineType::Priced,
+        // Story 85-2 : colonnes posées, non exposées avant 85-4a — défauts.
+        vat_code_id: None,
+        price_type: Default::default(),
     })
 }
 
@@ -647,6 +650,10 @@ fn validate_unpriced_line(
         vat_rate: Decimal::ZERO,
         revenue_account_id: None,
         line_type,
+        // Story 85-2 : une ligne non chiffrée ne porte pas de code
+        // (`chk_invoice_lines_unpriced_no_vat_code`).
+        vat_code_id: None,
+        price_type: Default::default(),
     })
 }
 
@@ -883,6 +890,9 @@ pub async fn create_invoice(
         due_date: Some(due_date),
         payment_terms,
         project_id: req.project_id,
+        // Story 85-2 : `per_line` (comportement actuel) ; 85-3 pose `per_rate`
+        // pour les pièces neuves.
+        vat_rounding: Default::default(),
         lines,
     };
 

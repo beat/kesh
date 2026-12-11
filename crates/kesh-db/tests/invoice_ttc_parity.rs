@@ -44,6 +44,7 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
         &pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Parité TTC".into(),
@@ -81,6 +82,7 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
         (dec!(8.10), dec!(0.05)),     //  les arrondis PAR LIGNE s'additionnent)
     ];
     let new = NewInvoice {
+        vat_rounding: Default::default(),
         company_id: seeded.company_id,
         contact_id,
         date: NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
@@ -90,6 +92,8 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
         lines: line_specs
             .iter()
             .map(|(rate, price)| NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Ligne parité".into(),
@@ -191,6 +195,7 @@ async fn list_items_total_ttc_matches_helper(pool: MySqlPool) {
         &pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Liste TTC".into(),
@@ -223,6 +228,7 @@ async fn list_items_total_ttc_matches_helper(pool: MySqlPool) {
         (dec!(0.00), dec!(1234.56), dec!(1234.56)), // taux 0 → TTC = HT
     ] {
         let new = NewInvoice {
+            vat_rounding: Default::default(),
             company_id: seeded.company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
@@ -230,6 +236,8 @@ async fn list_items_total_ttc_matches_helper(pool: MySqlPool) {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Ligne".into(),
@@ -291,6 +299,8 @@ async fn ttc_four_way_parity_with_unpriced_lines(pool: MySqlPool) {
     .unwrap()
     .last_insert_id() as i64;
     let ligne = |lt: LineType, rate: Decimal, price: Decimal| NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         description: "Ligne".into(),
         quantity: if lt == LineType::Priced {
             dec!(1)
@@ -313,6 +323,7 @@ async fn ttc_four_way_parity_with_unpriced_lines(pool: MySqlPool) {
         &pool,
         seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: seeded.company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),

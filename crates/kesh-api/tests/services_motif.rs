@@ -206,6 +206,7 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
         pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Synthétique SA".into(),
@@ -239,6 +240,7 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
         pool,
         seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: seeded.company_id,
             contact_id,
             date,
@@ -246,6 +248,8 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation synthétique".into(),

@@ -192,6 +192,7 @@ async fn facture_validee(c: &Ctx) -> (i64, i64) {
         &c.pool,
         s.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: s.company_id,
             contact_type: ContactType::Personne,
             name: "Client fictif".into(),
@@ -223,6 +224,7 @@ async fn facture_validee(c: &Ctx) -> (i64, i64) {
         &c.pool,
         s.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: s.company_id,
             contact_id: contact,
             date,
@@ -230,6 +232,8 @@ async fn facture_validee(c: &Ctx) -> (i64, i64) {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation fictive".into(),

@@ -46,7 +46,8 @@ const COLUMNS: &str = "company_id, invoice_number_format, default_receivable_acc
     credit_note_number_format, supplier_internal_number_format, default_payable_account_id, \
     default_rounding_account_id, round_to_5_centimes, minimum_invoice_amount, \
     default_discount_account_id, default_bank_fees_account_id, default_bad_debt_account_id, \
-    group_settlement_max_difference, version, created_at, updated_at";
+    group_settlement_max_difference, default_product_price_type, price_display, version, \
+    created_at, updated_at";
 
 /// Le plafond par défaut de l'écart d'un règlement groupé (Story 43-1a,
 /// C-43-24) : 5.00. **Seule** occurrence de la valeur dans le code Rust — elle ne
@@ -206,6 +207,8 @@ pub fn settings_snapshot_json(s: &CompanyInvoiceSettings) -> serde_json::Value {
         "defaultBankFeesAccountId": s.default_bank_fees_account_id,
         "defaultBadDebtAccountId": s.default_bad_debt_account_id,
         "groupSettlementMaxDifference": s.group_settlement_max_difference,
+        "defaultProductPriceType": s.default_product_price_type.as_str(),
+        "priceDisplay": s.price_display.as_str(),
         "version": s.version,
     })
 }
@@ -427,6 +430,11 @@ fn is_no_op_change(
         // Story 43-7 (#823) : sans cette ligne, un `PUT` qui ne change QUE le
         // plafond serait jugé « sans changement » (200, rien d'écrit).
         && before.group_settlement_max_difference == changes.group_settlement_max_difference
+        // Story 85-2 (AC-9, M5) : sans ces deux lignes, un `PUT` qui ne change
+        // que le type de prix par défaut ou l'affichage serait jugé « sans
+        // changement » (rien d'écrit, version inchangée, aucun audit).
+        && before.default_product_price_type == changes.default_product_price_type
+        && before.price_display == changes.price_display
 }
 
 /// Les dix comptes désignés, `(code, demandé, en place)`, dans l'ordre de
@@ -623,6 +631,7 @@ pub async fn update(
              round_to_5_centimes = ?, minimum_invoice_amount = ?, \
              default_discount_account_id = ?, default_bank_fees_account_id = ?, \
              default_bad_debt_account_id = ?, group_settlement_max_difference = ?, \
+             default_product_price_type = ?, price_display = ?, \
              version = version + 1 \
          WHERE company_id = ? AND version = ?",
     )
@@ -644,6 +653,8 @@ pub async fn update(
     .bind(changes.default_bank_fees_account_id)
     .bind(changes.default_bad_debt_account_id)
     .bind(changes.group_settlement_max_difference)
+    .bind(changes.default_product_price_type.as_str())
+    .bind(changes.price_display.as_str())
     .bind(company_id)
     .bind(expected_version)
     .execute(&mut *tx)

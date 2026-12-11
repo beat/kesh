@@ -71,6 +71,10 @@ macro_rules! invoice_line_columns {
             $p,
             "line_type, ",
             $p,
+            "vat_code_id, ",
+            $p,
+            "price_type, ",
+            $p,
             "created_at"
         )
     };
@@ -87,7 +91,8 @@ macro_rules! invoice_columns {
         "id, company_id, contact_id, invoice_number, status, date, due_date, payment_terms, \
          total_amount, rounding_amount, journal_entry_id, paid_at, emailed_at, emailed_to, project_id, \
          dunning_paused_at, dunning_paused_note, pdf_storage_path, pdf_sha256, pdf_frozen_at, \
-         pdf_language, version, created_at, updated_at"
+         pdf_language, vat_rounding, supply_country, customer_vat_number, version, created_at, \
+         updated_at"
     };
 }
 
@@ -124,6 +129,9 @@ fn invoice_snapshot_json(inv: &Invoice, lines: &[InvoiceLine]) -> serde_json::Va
                 "revenueAccountId": l.revenue_account_id,
                 // Story 49-1a (AC7) : le type figure au « before » et à l'« after ».
                 "lineType": l.line_type.as_str(),
+                // Story 85-2 : le code TVA et le type du prix de la ligne.
+                "vatCodeId": l.vat_code_id,
+                "priceType": l.price_type.as_str(),
             })
         })
         .collect();
@@ -147,6 +155,11 @@ fn invoice_snapshot_json(inv: &Invoice, lines: &[InvoiceLine]) -> serde_json::Va
         // Story 25-6-b (#387) : l'empreinte du PDF figé. Au snapshot « avant »
         // d'une dévalidation, c'est la trace du document détaché (AC 5).
         "pdfSha256": inv.pdf_sha256,
+        // Story 85-2 : la règle d'arrondi figée, le pays et le numéro TVA du
+        // client figés à la validation (85-4a).
+        "vatRounding": inv.vat_rounding.as_str(),
+        "supplyCountry": inv.supply_country,
+        "customerVatNumber": inv.customer_vat_number,
         "version": inv.version,
         "lines": lines_json,
     })
@@ -560,8 +573,9 @@ async fn insert_lines(
         let line_total = new_line_total(l);
         let res = sqlx::query(
             "INSERT INTO invoice_lines (invoice_id, position, description, quantity, \
-             unit_price, vat_rate, line_total, revenue_account_id, line_type) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             unit_price, vat_rate, line_total, revenue_account_id, line_type, vat_code_id, \
+             price_type) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(invoice_id)
         .bind(idx as i32)
@@ -574,6 +588,10 @@ async fn insert_lines(
         // la matérialisation du compte effectif a lieu à la validation, pas ici.
         .bind(l.revenue_account_id)
         .bind(l.line_type)
+        // Story 85-2 : code et type du prix, écrits tels que portés (aucune
+        // règle au dépôt).
+        .bind(l.vat_code_id)
+        .bind(l.price_type.as_str())
         .execute(&mut **tx)
         .await
         .map_err(map_db_error)?;
@@ -841,7 +859,7 @@ pub async fn create(
 
     let result = sqlx::query(
         "INSERT INTO invoices (company_id, contact_id, date, due_date, payment_terms, \
-         total_amount, project_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+         total_amount, project_id, vat_rounding) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.company_id)
     .bind(new.contact_id)
@@ -850,6 +868,10 @@ pub async fn create(
     .bind(&new.payment_terms)
     .bind(total)
     .bind(new.project_id)
+    // Story 85-2 (C-2-6) : la règle d'arrondi n'est écrite QUE par cet
+    // `INSERT` ; `supply_country` et `customer_vat_number` restent NULL
+    // (posés par la validation, 85-4a).
+    .bind(new.vat_rounding.as_str())
     .execute(&mut *tx)
     .await
     .map_err(map_db_error)?;
@@ -1192,6 +1214,9 @@ fn is_no_op_change(
             // Story 49-1a (AC7) : même défaut pour le type — changer seulement
             // le type d'une ligne est une modification.
             && b.line_type == c.line_type
+            // Story 85-2 : idem pour le code TVA et le type du prix.
+            && b.vat_code_id == c.vat_code_id
+            && b.price_type == c.price_type
     })
 }
 
@@ -3304,6 +3329,8 @@ mod tests {
         InvoiceLine {
             revenue_account_id,
             line_type: crate::entities::LineType::Priced,
+            vat_code_id: None,
+            price_type: Default::default(),
             id: 1,
             invoice_id: 1,
             position: 1,
@@ -3655,6 +3682,7 @@ mod tests {
             pool,
             user_id,
             NewContact {
+                vat_number: None,
                 company_id,
                 contact_type: ContactType::Entreprise,
                 name: format!("TestInvoiceContact_{suffix}"),
@@ -3715,6 +3743,8 @@ mod tests {
         NewInvoiceLine {
             revenue_account_id: None,
             line_type: crate::entities::LineType::Priced,
+            vat_code_id: None,
+            price_type: Default::default(),
             description: desc.to_string(),
             quantity: qty,
             unit_price: price,
@@ -3738,6 +3768,7 @@ mod tests {
         let contact_id = create_test_contact(&pool, company_id, admin_user_id).await;
 
         let new = NewInvoice {
+            vat_rounding: Default::default(),
             company_id,
             contact_id,
             date: today(),
@@ -3773,6 +3804,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: today(),
@@ -3814,6 +3846,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: today(),
@@ -3871,6 +3904,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: today(),
@@ -3917,6 +3951,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: today(),
@@ -3968,6 +4003,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: today(),
@@ -4024,6 +4060,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: today(),
@@ -4145,6 +4182,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: today(),
@@ -4182,6 +4220,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: today(),
@@ -4216,6 +4255,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: today(),
@@ -4261,6 +4301,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: today(),
@@ -4301,6 +4342,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: today(),
@@ -4347,6 +4389,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: today(),
@@ -4389,6 +4432,7 @@ mod tests {
                 &pool,
                 admin_user_id,
                 NewInvoice {
+                    vat_rounding: Default::default(),
                     company_id,
                     contact_id,
                     date: d,
@@ -4439,6 +4483,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: inside,
@@ -4454,6 +4499,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: outside,
@@ -5389,6 +5435,7 @@ mod tests {
             pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date,
@@ -5717,6 +5764,7 @@ mod tests {
                 &pool,
                 admin_user_id,
                 NewInvoice {
+                    vat_rounding: Default::default(),
                     company_id,
                     contact_id,
                     date: today(),
@@ -5875,6 +5923,8 @@ mod tests {
         NewInvoiceLine {
             revenue_account_id: None,
             line_type: l.line_type,
+            vat_code_id: l.vat_code_id,
+            price_type: l.price_type,
             description: l.description.clone(),
             quantity: l.quantity,
             unit_price: l.unit_price,
@@ -5897,6 +5947,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: today(),
@@ -5972,6 +6023,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: today(),
@@ -6033,6 +6085,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: today(),
@@ -6103,6 +6156,7 @@ mod tests {
             pool,
             user_id,
             NewContact {
+                vat_number: None,
                 company_id,
                 contact_type: ContactType::Entreprise,
                 name: name.into(),
@@ -6170,6 +6224,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id: contact_marie,
                 date: today(),
@@ -6185,6 +6240,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id: contact_pierre,
                 date: today(),
@@ -6281,6 +6337,7 @@ mod tests {
             &pool,
             admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id,
                 contact_id,
                 date: today(),

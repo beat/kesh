@@ -1115,6 +1115,7 @@ async fn le_grand_livre_code_seul_compte(pool: MySqlPool) {
         &pool,
         c.seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: cid,
             contact_type: ContactType::Entreprise,
             name: "Client Fictif SA".into(),
@@ -1145,6 +1146,7 @@ async fn le_grand_livre_code_seul_compte(pool: MySqlPool) {
         &pool,
         c.seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: cid,
             contact_id: contact,
             date: d(2025, 5, 3),
@@ -1152,6 +1154,8 @@ async fn le_grand_livre_code_seul_compte(pool: MySqlPool) {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation fictive".into(),
