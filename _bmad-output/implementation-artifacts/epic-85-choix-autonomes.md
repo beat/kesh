@@ -103,6 +103,11 @@ réponse éventuelle.
 *(Aucune au kickoff : les points ouverts sont tranchés ci-dessus ou par les décisions rappelées au fichier d'epic. Les
 fiches ajoutent les leurs, numérotées `Q-<story>-<k>`.)*
 
+- **C-3-16 — tranchée par le coordinateur le 2026-12-11 : retenu.** Une ligne « TVA x % : 0.00 » disparaît du pied
+  quand toutes les lignes de ce taux valent zéro (comportement livré par 85-3, signalé dans `docs/api-external.md`).
+  **Exception** : la mention légale qu'appelle le code d'une ligne (exportation, prestation à l'étranger, exclue)
+  reste imprimée, comme le prévoit 85-6 ; elle ne dépend pas de la présence d'une ligne de TVA au pied.
+
 ## Choix et questions des fiches (index recompté le 2026-12-10 après l'intégration des Epics 86, 87 et 88 ; la fiche fait foi)
 
 - `85-1-avoir-solde-compte-de-la-vente.md` : C-1-1, C-1-2, C-1-3, C-1-4, C-1-5, C-1-6, C-1-7, C-1-8, C-1-9, C-1-10, C-1-11, C-1-12, C-1-13, Q-1-1
