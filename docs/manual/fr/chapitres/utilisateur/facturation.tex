@@ -853,7 +853,7 @@ Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifie
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} soldent le reste. % R291
     \item Le montant n'est pas saisi~: c'est le reste dû exact, aux quatre décimales s'il porte une fraction de centime. Cette fraction va au compte de différences d'arrondi. % R292 % R298
     \item Une facture payée ou non validée ne se solde pas. % R293
-    \item L'escompte et la perte corrigent la TVA due au prorata des taux, sur le compte de TVA due. Les frais bancaires et le reste d'arrondi, non. L'écriture du solde n'est pas codée~: elle n'entre au décompte TVA (\S\ref{sec:decompte-tva}) qu'une fois recodée, et la concordance la montre d'ici là comme TVA sans code. % R294 % R295
+    \item L'escompte et la perte corrigent la TVA due au prorata des taux, sur le compte de TVA que la facture a crédité. Les frais bancaires et le reste d'arrondi, non. L'écriture du solde n'est pas codée~: elle n'entre au décompte TVA (\S\ref{sec:decompte-tva}) qu'une fois recodée, et la concordance la montre d'ici là comme TVA sans code. % R294 % R295
     \item Sans compte désigné pour la nature, le dialogue le signale. % R296
     \item Le \emph{Reste d'arrondi} n'est proposé que sous 5~centimes. % R297
     \item La liste des règlements montre le solde (\emph{Solde --- escompte accordé}). La fiche distingue \emph{Déjà réglé} et \emph{Soldé}. % R299
@@ -862,7 +862,8 @@ Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifie
 
 \begin{keshrefus}
     un compte de nature ou un compte d'arrondi qui est le compte débiteurs, quand le solde s'en sert & l'écriture serait nulle & rien ne s'écrit~: un administrateur désigne un autre compte dans \emph{Administration} → \emph{Facturation} \\ % R300 % R301
-    un escompte ou une perte dont la TVA de la facture ne se retrouve pas sur son écriture de vente (écriture retouchée, ligne de TVA sur le compte débiteurs) --- «~TVA de la vente introuvable~» & la correction de TVA n'a pas de compte à contre-passer & corrigez par une écriture manuelle \\ % R302 % R303 : règle réécrite par la 85-1 (le type du compte de TVA n'est plus contrôlé)
+    un escompte ou une perte dont la TVA de la facture ne se retrouve pas sur son écriture de vente (écriture retouchée, ligne de TVA sur le compte débiteurs, vente codée sur plusieurs comptes) --- message «~La TVA de cette facture ne se retrouve pas sur son écriture de vente~» & la correction de TVA n'a pas de compte à contre-passer & corrigez par une écriture manuelle \\ % R302 % R303 : règle réécrite par la 85-1 (le type du compte de TVA n'est plus contrôlé)
+    un escompte ou une perte dont le compte de TVA de la vente est archivé & le solde contre-passe sur les comptes de la vente, que l'archivage ferme & réactivez le compte nommé dans le message (\S\ref{sec:avoir-compte-archive}) \\ % R302 : refus \texttt{INACTIVE\_OR\_INVALID\_ACCOUNTS}
     une date antérieure à la date de facture (l'API tolère un jour~; le rapprochement ne solde pas) & le solde ne précède pas la créance & corrigez la date \\ % R422
 \end{keshrefus}
 

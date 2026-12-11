@@ -8199,7 +8199,7 @@ impl IntoResponse for AppError {
                             "code": "SALE_VAT_NOT_FOUND",
                             "message": t(
                                 "error-sale-vat-not-found",
-                                "La TVA de cette facture ne se retrouve pas sur son écriture de vente (l'écriture a été modifiée). Corrigez par une écriture manuelle.",
+                                "La TVA de cette facture ne se retrouve pas sur son écriture de vente sous la forme attendue (écriture retouchée, ou TVA répartie autrement). Corrigez par une écriture manuelle.",
                             ),
                             "details": {
                                 "saleEntryId": sale_entry_id,
@@ -8809,8 +8809,9 @@ impl IntoResponse for AppError {
                 // Story 35-3 (#537) — un compte DÉSIGNÉ dans les réglages de
                 // facturation n'a plus le TYPE que son réglage exige (retypé après
                 // sa désignation) et une écriture veut y passer : la validation
-                // d'une facture ou d'une facture fournisseur, et, depuis la Story
-                // 36-9 (#1044), le solde du reste (TVA due). Code propre, et non
+                // d'une facture ou d'une facture fournisseur (le solde du reste
+                // ne le rend plus depuis la Story 85-1 : il lit la TVA sur
+                // l'écriture de vente). Code propre, et non
                 // `INACTIVE_OR_INVALID_ACCOUNTS`, anonyme : le compte vient des
                 // réglages, non de la requête, et le Comptable qui agit doit
                 // savoir lequel et où le faire corriger. Bras générique, quelle

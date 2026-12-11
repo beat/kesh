@@ -1410,7 +1410,8 @@ async fn the_rounding_nature_on_the_receivable_is_refused_as_rounding(pool: MySq
 /// Story 15-6b, test 10 ter — **ordre des refus du solde** : la nature égale à
 /// la créance est refusée aussitôt la créance lue, AVANT la lecture de la TVA
 /// de la vente. Depuis la Story 85-1 le réglage de TVA due n'est plus lu : le
-/// réglage vidé ci-dessous ne refuse plus rien, et la nature reste nommée.
+/// refus de la nature est exercé sur une vente retouchée, dont la TVA serait
+/// sinon introuvable.
 #[sqlx::test(migrations = "./test-schema")]
 async fn a_nature_on_the_receivable_is_refused_before_a_missing_vat_payable(pool: MySqlPool) {
     let seeded = company(&pool).await;
@@ -1423,7 +1424,9 @@ async fn a_nature_on_the_receivable_is_refused_before_a_missing_vat_payable(pool
         Some(seeded.accounts["1100"]),
     )
     .await;
-    designate(&pool, &seeded, "default_vat_payable_account_id", None).await;
+    // Vente retouchée : sans la nature égale à la créance, le solde serait
+    // refusé `SALE_VAT_NOT_FOUND` ; c'est la nature qui doit être nommée.
+    repoint_sale_vat_lines(&pool, inv, seeded.accounts["1100"]).await;
     let (v, n) = (version(&pool, inv).await, entry_count(&pool).await);
 
     let err = write_off(&pool, &seeded, inv, Nature::Discount)

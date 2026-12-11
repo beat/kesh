@@ -2703,7 +2703,8 @@ pub enum DbError {
 
     /// Un compte que l'**avoir** écrit hors des comptes de produit — la
     /// **créance** et le compte d'**arrondi** que la vente a mouvementés, ou le
-    /// compte de **TVA due** des réglages — a été **archivé** (Story 15-6a, #473,
+    /// compte de **TVA de la vente**, lu sur son écriture et non dans les
+    /// réglages (Story 85-1) — a été **archivé** (Story 15-6a, #473,
     /// #523 ; choix C-15-6-25, C-15-6-29).
     ///
     /// Lu **sous verrou partagé**, avant l'exercice (`create_credit_note`) : un
@@ -3105,7 +3106,8 @@ pub enum DbError {
     /// Depuis la Story 15-6a, l'avoir ne lit plus la créance dans les
     /// réglages (il la lit sur l'écriture de vente) : un débiteurs vide ne
     /// l'atteint plus ; la validation de facture, si. L'avoir peut encore le
-    /// rendre pour le produit de repli ou la TVA due.
+    /// rendre pour le produit de repli ; plus pour la TVA due, que l'avoir
+    /// lit sur l'écriture de vente (Story 85-1).
     /// Mappé vers HTTP 400 `CONFIGURATION_REQUIRED` côté API.
     #[error("Configuration manquante : {0}")]
     ConfigurationRequired(String),

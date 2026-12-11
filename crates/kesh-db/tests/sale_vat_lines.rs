@@ -321,6 +321,41 @@ async fn lecteur_roles_lus_par_une_seule_constante(pool: MySqlPool) {
         );
     }
     assert_eq!(SALE_VAT_LINE_ROLES, [VatLineRole::Tax]);
+    // La variante à rôles libres n'a, en production, qu'un appelant :
+    // `sale_vat_lines` (sa définition et cet appel, deux occurrences, et nulle
+    // part ailleurs dans les sources des crates).
+    assert_eq!(
+        source.matches("sale_vat_lines_with_roles(").count(),
+        2,
+        "sale_vat_lines_with_roles : définition et appel de sale_vat_lines seulement"
+    );
+    fn walk(dir: &std::path::Path, hits: &mut Vec<String>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                walk(&p, hits);
+            } else if p.extension().is_some_and(|x| x == "rs")
+                && !p.ends_with("repositories/invoice_settlements.rs")
+                && std::fs::read_to_string(&p)
+                    .unwrap()
+                    .contains("sale_vat_lines_with_roles")
+            {
+                hits.push(p.display().to_string());
+            }
+        }
+    }
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut hits = Vec::new();
+    for c in std::fs::read_dir(&crates).unwrap() {
+        let src = c.unwrap().path().join("src");
+        if src.is_dir() {
+            walk(&src, &mut hits);
+        }
+    }
+    assert!(
+        hits.is_empty(),
+        "sale_vat_lines_with_roles appelée hors de invoice_settlements.rs : {hits:?}"
+    );
 
     let seeded = seed_accounting_company(&pool).await.unwrap();
     let (_, entry, rounding, lines) =

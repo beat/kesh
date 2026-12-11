@@ -986,8 +986,8 @@ async fn credit_note_archived_sale_receivable_is_refused_before_the_fiscal_year(
     );
 }
 
-/// Test 16 (C-15-6-29) — le compte de TVA due des réglages archivé après la
-/// validation d'une facture avec TVA : refus qui le NOMME, rien d'écrit.
+/// Test 16 (C-15-6-29) — le compte de TVA de la vente (celui de son écriture,
+/// Story 85-1) archivé après la validation d'une facture avec TVA : refus qui le NOMME, rien d'écrit.
 #[sqlx::test(migrations = "./test-schema")]
 async fn credit_note_refused_when_vat_payable_archived(pool: MySqlPool) {
     let seeded = seed_accounting_company(&pool).await.unwrap();

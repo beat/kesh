@@ -881,6 +881,12 @@ pub async fn sale_vat_lines(
 /// verrou : les lignes d'une écriture de vente sont gelées pour leurs comptes et
 /// leurs montants (leurs attributs de TVA, non : le recodage les pose en place,
 /// d'où la recoupe par la somme).
+///
+/// **Réservée aux tests** (`pub` parce que les tests d'intégration sont un autre
+/// crate) : aucun appelant de production ne passe d'autres rôles que
+/// [`SALE_VAT_LINE_ROLES`] ; le test `lecteur_roles_lus_par_une_seule_constante`
+/// le garde.
+#[doc(hidden)]
 pub async fn sale_vat_lines_with_roles(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
