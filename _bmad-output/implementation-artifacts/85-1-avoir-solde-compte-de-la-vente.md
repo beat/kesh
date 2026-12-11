@@ -1,6 +1,6 @@
 # Story 85-1 : Avoir et solde — la TVA revient sur le compte de la vente
 
-Status: review
+Status: done
 
 Epic 85 « Les documents codés » (TVA-5, story 5.1 de la conception). Issues : **closes #525**, **closes #1198** (P2,
 conformité légale ; sorties de la story 53-2 vers les epics TVA, décision du mainteneur du 2026-12-04). Aucune
@@ -327,7 +327,7 @@ rougit.
 
 - `kesh-db/tests/invoice_write_off.rs` : `:588-596` (réglage TVA absent → `ConfigurationRequired` : le solde passe) ;
   `an_archived_vat_payable_account_is_refused` (`:1057-1078`, archivé et non imputable : archivé →
-  `InactiveOrInvalidAccounts`, non imputable → passe) ; `a_nature_on_the_receivable_is_refused_before_a_missing_vat_payable`
+  `InactiveOrInvalidAccounts`, non imputable → passe) ; `a_nature_on_the_receivable_is_refused_before_a_missing_vat_payable` (renommé à la P2 en `a_nature_on_the_receivable_is_refused_before_a_sale_vat_not_found`)
   (`:1417`) et `a_vat_payable_account_that_is_the_receivable_is_refused` (`:1451`) (la TVA qui est la créance se
   monte sur l'écriture de vente, refus `SALE_VAT_NOT_FOUND`) ; **tout le module `tva_due_type`** (`:1482-` : AC1 à AC4
   retypages actif, charge, produit ; `the_type_comes_after_archived_and_before_non_postable_and_claim` ;
@@ -613,3 +613,4 @@ rougit.
   - **Mutations rejouées une par une** (production restaurée après chacune, `git status` ne montre que la fiche et le fichier de test) : L-2 (retirer `LOCK IN SHARE MODE` du verrou des comptes) : 1 rouge, le test neuf (`p2-mut-L2`) ; M2 et M3 (même lecteur : retirer la recoupe `credit != amount` de la forme positionnelle) : 4 rouges, dont `avoir_ecriture_de_vente_retouchee_refuse` et `solde_vente_retouchee_refuse_sauf_sans_tva` (`p2-mut-M23`) ; M4 (`r = 0`, l'arrondi n'est plus compté) : 3 rouges, dont `avoir_facture_arrondie_positive_et_negative` (`p2-mut-M4`) ; M5 (parts du solde appariées par position) : 1 rouge, `solde_deux_taux_chaque_part_sur_le_compte_de_son_taux`, seul (`p2-mut-M5`) ; M6 (`'tax'` en dur dans la requête du lecteur) : 1 rouge, `lecteur_roles_lus_par_une_seule_constante`, seul (`p2-mut-M6`). Chaque test visé rougit donc par sa mutation propre ; l'attribution de la P1 est établie. M2 et M3 n'ont qu'une mutation : le lecteur est partagé, les deux tests rougissent ensemble.
   - **Rejetés** : aucun. **Renvoyés en issue** : aucun.
   - **Gates** : `cargo fmt --all -- --check` vert ; `clippy --workspace --all-targets -D warnings` vert (`clippy-p2`) ; nextest **complète** au dernier commit de code (`review-p2`) : 8842 exécutés, 8842 passés (8 lents), 28 ignorés (un test de plus qu'à la P1 : le test de L-2). Fichiers de production : aucun touché. Frontend et E2E non rejoués : rien du frontend ni d'un écran touché.
+- 2026-12-11 — Revue de code P3 ciblée (modèle C) : 0/0/0/2 LOW (nom du test d'ordre annoté ci-dessus ; fmt de la P2 déclaré, non journalisé). Boucle close. Statut `done`.
