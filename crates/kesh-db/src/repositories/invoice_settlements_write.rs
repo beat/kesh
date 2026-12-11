@@ -13,6 +13,7 @@
 //! pas son *enregistrement*.
 
 use chrono::NaiveDate;
+use kesh_core::accounting::VatRounding;
 use rust_decimal::Decimal;
 use sqlx::{MySql, MySqlPool, Transaction};
 
@@ -637,6 +638,7 @@ pub async fn write_off_invoice(
         paid_at,
         version,
         rounding_amount,
+        vat_rounding,
     ): (
         String,
         Option<i64>,
@@ -646,9 +648,10 @@ pub async fn write_off_invoice(
         Option<chrono::NaiveDateTime>,
         i32,
         Decimal,
+        String,
     ) = sqlx::query_as(
         "SELECT status, journal_entry_id, project_id, invoice_number, date, paid_at, version, \
-                rounding_amount \
+                rounding_amount, vat_rounding \
          FROM invoices WHERE id = ? AND company_id = ? FOR UPDATE",
     )
     .bind(invoice_id)
@@ -720,24 +723,32 @@ pub async fn write_off_invoice(
     let mut expected_vat = std::collections::BTreeMap::new();
     let shares = if nature.corrects_vat() {
         // Story 49-1a (AC10 c) : les lignes chiffrées seules. Une ligne neutre
-        // ne changerait rien (`vat_breakdown_by_rate` écarte le taux 0) ; le
-        // filtre dit l'intention.
-        let lines: Vec<(Decimal, Decimal)> = sqlx::query_as(
-            "SELECT line_total, vat_rate FROM invoice_lines \
-             WHERE invoice_id = ? AND line_type = 'priced'",
-        )
+        // ne changerait rien (le prorata écarte le taux 0) ; le filtre dit
+        // l'intention.
+        let lines: Vec<InvoiceLine> = sqlx::query_as(&format!(
+            "SELECT {} FROM invoice_lines WHERE invoice_id = ? AND line_type = 'priced'",
+            crate::repositories::invoices::LINE_COLUMNS
+        ))
         .bind(invoice_id)
         .fetch_all(&mut *tx)
         .await
         .map_err(map_db_error)?;
-        let total_ttc = kesh_core::accounting::vat::invoice_total_ttc_rounded(
-            lines.iter().copied(),
-            rounding_amount,
-        );
-        // La TVA que l'écriture de vente a écrite (Story 85-1) : le lecteur
-        // recoupe les lignes de TVA de la vente avec elle.
-        expected_vat = kesh_core::accounting::vat::expected_vat_by_rate(lines.iter().copied());
-        kesh_core::accounting::vat::write_off_vat_shares(lines, total_ttc, amount)
+        // Story 85-3 (AC-8, AC-11) : le pied de la facture, selon SA règle,
+        // arrondi figé compris — le total du prorata et la TVA attendue.
+        let regle = VatRounding::try_from(vat_rounding)
+            .map_err(|e| DbError::Invariant(format!("règle d'arrondi de la facture : {e}")))?;
+        let pied = crate::repositories::invoices::pied_des_lignes(
+            &lines
+                .iter()
+                .map(crate::repositories::invoices::ligne_pied_de_facture)
+                .collect::<Vec<_>>(),
+            regle,
+            kesh_core::accounting::pied::ArrondiPied::Fige(rounding_amount),
+        )?;
+        // La TVA que l'écriture de vente a écrite (Story 85-1, projection du
+        // pied par 85-3) : le lecteur recoupe les lignes de TVA de la vente avec elle.
+        expected_vat = pied.tva_attendue_par_taux();
+        kesh_core::accounting::vat::write_off_vat_shares(&pied.par_taux, pied.total, amount)
     } else {
         Vec::new()
     };

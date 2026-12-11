@@ -29,7 +29,6 @@ use crate::repositories::audit_log;
 use crate::repositories::invoice_settlements::{
     SaleVatLine, credit_note_ttc_derived_sql, credit_note_ttc_sql,
 };
-use crate::repositories::invoices::line_ttc_sql;
 
 /// La liste des avoirs, TTC compris (Story 90-1, #1874) : même table dérivée
 /// `cl_ttc` que l'avoir émis du reste dû (`INVOICE_CREDITED_DERIVED_JOIN_SQL`).
@@ -173,7 +172,8 @@ pub async fn get(
 
 /// Liste paginée des avoirs d'une company (les plus récents d'abord), chacun
 /// avec son TTC (lignes TTC + arrondi recopié, Story 90-1), égal à la forme
-/// Rust `invoice_total_ttc_rounded` du détail et du PDF — parité tenue par
+/// Rust du pied de l'avoir (`invoices::pied_d_avoir`, Story 85-3), règle de
+/// l'avoir comprise, du détail et du PDF — parité tenue par
 /// `tests/invoice_amount_due_parity.rs`. Aucun filtre de statut : un avoir
 /// annulé garderait son TTC affiché, comme une facture annulée.
 pub async fn list(
@@ -541,13 +541,20 @@ pub async fn create_credit_note(
         // `triplets` ci-dessous), puis ses lignes lues sur la vente. Une seule
         // liste, d'où se tirent les comptes du verrou, ceux des archivés et les
         // lignes du générateur (C-1-11) ; entre ici et le verrou, rien ne
-        // verrouille ni n'écrit.
-        let expected_vat = kesh_core::accounting::vat::expected_vat_by_rate(
-            invoice_lines
+        // verrouille ni n'écrit. Story 85-3 (AC-11) : la projection du PIED de la
+        // facture, selon la règle de la FACTURE (`invoice.vat_rounding`) — celle
+        // que l'écriture de vente a écrite ; calculée par ligne sur une facture
+        // `per_rate`, elle ne la retrouverait pas (`SALE_VAT_NOT_FOUND`).
+        let expected_vat = super::invoices::pied_des_lignes(
+            &invoice_lines
                 .iter()
                 .filter(|l| l.line_type.is_priced())
-                .map(|l| (l.line_total, l.vat_rate)),
-        );
+                .map(super::invoices::ligne_pied_de_facture)
+                .collect::<Vec<_>>(),
+            invoice.vat_rounding,
+            kesh_core::accounting::pied::ArrondiPied::Fige(Decimal::ZERO),
+        )?
+        .tva_attendue_par_taux();
         let vat_lines: Vec<SaleVatLine> = super::invoice_settlements::sale_vat_lines(
             &mut tx,
             company_id,
@@ -1103,19 +1110,30 @@ mod tests {
     }
 
     /// La TVA de la vente d'un montage : celle que l'écriture de vente écrit
-    /// (`expected_vat_by_rate`), toute sur `account`.
+    /// (projection `per_line` du pied, Story 85-3), toute sur `account`.
     fn sale_vat(lines: &[(Decimal, Decimal, Option<i64>)], account: i64) -> Vec<SaleVatLine> {
-        kesh_core::accounting::vat::expected_vat_by_rate(lines.iter().map(|(t, r, _)| (*t, *r)))
-            .into_iter()
-            .map(|(rate, amount)| SaleVatLine {
-                account_id: account,
-                amount,
-                rate_percent: Some(rate),
-                vat_code_id: None,
-                vat_group: None,
-                vat_role: None,
-            })
-            .collect()
+        use kesh_core::accounting::pied::{ArrondiPied, LignePied, pied};
+        let lignes: Vec<LignePied> = lines
+            .iter()
+            .map(|(t, r, _)| LignePied::net(*t, *r))
+            .collect();
+        pied(
+            &lignes,
+            kesh_core::accounting::VatRounding::PerLine,
+            ArrondiPied::Fige(Decimal::ZERO),
+        )
+        .expect("pied")
+        .tva_attendue_par_taux()
+        .into_iter()
+        .map(|(rate, amount)| SaleVatLine {
+            account_id: account,
+            amount,
+            rate_percent: Some(rate),
+            vat_code_id: None,
+            vat_group: None,
+            vat_role: None,
+        })
+        .collect()
     }
 
     #[test]
@@ -1332,6 +1350,7 @@ mod tests {
         ];
         let invoice_je = crate::repositories::invoices::generate_invoice_journal_lines(
             &invoice_lines,
+            kesh_core::accounting::VatRounding::PerLine,
             1100,
             3000,
             Some(2200),

@@ -152,21 +152,22 @@ async fn ttc_sql(pool: &MySqlPool, inv: i64) -> Decimal {
     .expect("ttc")
 }
 
-/// Le TTC arrondi calculé en Rust — le montant de la QR et du PDF.
+/// Le TTC arrondi calculé en Rust — le montant de la QR et du PDF. Relevé à T0 par
+/// l'ancien helper (`invoice_total_ttc_rounded`) ; rejoué depuis 85-3 par le pied
+/// de la facture (`invoices::pied_de_facture`), le chemin de la QR.
 async fn ttc_rust(pool: &MySqlPool, inv: i64) -> Decimal {
-    let lignes: Vec<(Decimal, Decimal)> = sqlx::query_as(
-        "SELECT line_total, vat_rate FROM invoice_lines WHERE invoice_id = ? ORDER BY position",
-    )
-    .bind(inv)
-    .fetch_all(pool)
-    .await
-    .expect("lignes");
-    let arrondi: Decimal = sqlx::query_scalar("SELECT rounding_amount FROM invoices WHERE id = ?")
+    let company_id: i64 = sqlx::query_scalar("SELECT company_id FROM invoices WHERE id = ?")
         .bind(inv)
         .fetch_one(pool)
         .await
-        .expect("arrondi");
-    kesh_core::accounting::vat::invoice_total_ttc_rounded(lignes, arrondi)
+        .expect("société");
+    let (facture, lignes) = invoices::find_by_id_with_lines(pool, company_id, inv)
+        .await
+        .expect("lecture")
+        .expect("facture");
+    invoices::pied_de_facture(&facture, &lignes)
+        .expect("pied")
+        .total
 }
 
 async fn entree_facture(pool: &MySqlPool, inv: i64) -> i64 {
@@ -269,4 +270,98 @@ async fn les_pieces_per_line_gardent_leurs_totaux_d_or(pool: MySqlPool) {
 
     println!("RELEVÉ D'OR :\n{releve}");
     assert_eq!(releve, RELEVE_D_OR, "totaux d'or des pièces per_line");
+}
+
+/// Story 85-3 (AC-11, M6) — une facture `per_rate` dont la TVA par taux (0.81)
+/// diffère d'un centime de la somme par ligne (0.80) : son avoir et son solde
+/// retrouvent la TVA de l'écriture de vente (projection du pied, règle de la
+/// facture) et sont émis **sans** `SALE_VAT_NOT_FOUND` ; l'avoir contre-passe
+/// 0.81, le solde total corrige 0.81.
+#[sqlx::test(migrations = "./test-schema")]
+async fn per_rate_avoir_et_solde_sans_refus(pool: MySqlPool) {
+    let seeded = societe(&pool).await;
+    let c = contact(&pool, &seeded).await;
+    let piece = |pool: MySqlPool, seeded_company: i64, admin: i64| async move {
+        let (inv, _) = invoices::create(
+            &pool,
+            admin,
+            NewInvoice {
+                vat_rounding: VatRounding::PerRate,
+                company_id: seeded_company,
+                contact_id: c,
+                date: d(2026, 6, 15),
+                due_date: None,
+                payment_terms: None,
+                project_id: None,
+                lines: (0..2)
+                    .map(|_| NewInvoiceLine {
+                        vat_code_id: None,
+                        price_type: Default::default(),
+                        revenue_account_id: None,
+                        line_type: kesh_db::entities::LineType::Priced,
+                        description: "Demi-centime".into(),
+                        quantity: dec!(1),
+                        unit_price: dec!(4.995),
+                        vat_rate: dec!(8.10),
+                    })
+                    .collect(),
+            },
+        )
+        .await
+        .expect("facture");
+        let v = invoices::validate_invoice(&pool, seeded_company, inv.id, admin)
+            .await
+            .expect("validation");
+        (inv.id, v)
+    };
+
+    // L'avoir.
+    let (a, va) = piece(pool.clone(), seeded.company_id, seeded.admin_user_id).await;
+    let tva_vente: Decimal = va
+        .journal_entry
+        .lines
+        .iter()
+        .filter(|l| l.account_id == seeded.accounts["2000"])
+        .map(|l| l.credit)
+        .sum();
+    assert_eq!(tva_vente, dec!(0.81), "la vente écrit la TVA du taux");
+    let avoir = credit_notes::create_credit_note(
+        &pool,
+        NewCreditNote {
+            company_id: seeded.company_id,
+            invoice_id: a,
+            date: d(2026, 7, 1),
+        },
+        seeded.admin_user_id,
+    )
+    .await
+    .expect("avoir d'une facture per_rate : aucun refus");
+    let tva_avoir: Decimal = avoir
+        .journal_entry
+        .lines
+        .iter()
+        .filter(|l| l.account_id == seeded.accounts["2000"])
+        .map(|l| l.debit)
+        .sum();
+    assert_eq!(tva_avoir, dec!(0.81));
+    assert_eq!(amount_due(&pool, a).await.unwrap(), Decimal::ZERO);
+
+    // Le solde (escompte du tout).
+    let (b, _) = piece(pool.clone(), seeded.company_id, seeded.admin_user_id).await;
+    let solde = invoice_settlements_write::write_off_invoice(
+        &pool,
+        seeded.admin_user_id,
+        seeded.company_id,
+        b,
+        SettlementWriteOffNature::Discount,
+        d(2026, 6, 25),
+        reglement_version::version_de(&pool, b).await,
+    )
+    .await
+    .expect("solde d'une facture per_rate : aucun refus");
+    let lignes = ecriture(&pool, solde.journal_entry_id).await;
+    assert!(
+        lignes.contains("2000 0.8100 0.0000"),
+        "TVA corrigée : {lignes}"
+    );
 }

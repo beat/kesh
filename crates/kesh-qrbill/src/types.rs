@@ -145,9 +145,10 @@ pub struct InvoicePdfData {
     pub lines: Vec<InvoiceLinePdf>,
     /// Sous-total HT (= Σ des `line_total` HT). Affiché dans le récap TVA (#151).
     pub subtotal_ht: Decimal,
-    /// Récapitulatif TVA par taux (#151), calculé par le service via
-    /// `kesh_core::accounting::vat::vat_breakdown_by_rate` (arrondi par ligne
-    /// DC7). **Vide** = aucune ligne taxée → pas de bloc TVA (0 % / hors champ),
+    /// Récapitulatif TVA par taux (#151), lu par le service sur le pied du
+    /// document (`kesh_core::accounting::pied`, Story 85-3 : `par_taux` filtré aux
+    /// taux > 0, TVA selon la règle de la pièce — par ligne pour `per_line`, par
+    /// taux pour `per_rate`). **Vide** = aucune ligne taxée → pas de bloc TVA (0 % / hors champ),
     /// on n'affiche alors que le total (rétro-compatible).
     pub vat_lines: Vec<InvoiceVatLinePdf>,
     /// Écart d'arrondi à 5 centimes du total (Story 25-4-c4-b, #494) — figé sur la

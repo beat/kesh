@@ -26,6 +26,8 @@ use sqlx::QueryBuilder;
 use sqlx::mysql::MySqlPool;
 use sqlx::{MySql, Transaction};
 
+use kesh_core::accounting::VatRounding;
+use kesh_core::accounting::pied::{ArrondiPied, LignePied, Pied, pied};
 use kesh_core::listing::SortDirection;
 
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
@@ -253,13 +255,93 @@ macro_rules! line_ttc_sql {
 }
 pub(crate) use line_ttc_sql;
 
+/// Story 85-3 (AC-7) — le prédicat « même groupe de TVA » de la ligne `$l` :
+/// même pièce (`$fk`), même taux. **Point d'insertion unique** du prédicat de type
+/// de ligne : la story 8.3 de l'Epic 88 (88-3a) y ajoute la restriction aux lignes
+/// `net` (sous-groupe arrondi à part, C-3-12) et fait valoir `line_total` pour une
+/// ligne `gross`, sans réécrire le calcul par taux. Tant que 8.3 n'est pas livrée,
+/// aucune ligne `gross` n'existe (refus en amont, `PRICE_TYPE_NOT_SERVED`) :
+/// l'expression les traite comme `net`.
+macro_rules! meme_groupe_tva_sql {
+    ($m:literal, $l:literal, $fk:literal) => {
+        concat!(
+            $m,
+            ".",
+            $fk,
+            " = ",
+            $l,
+            ".",
+            $fk,
+            " AND ",
+            $m,
+            ".vat_rate = ",
+            $l,
+            ".vat_rate"
+        )
+    };
+}
+
+/// Story 85-3 (AC-6, forme (c)) — le **terme de TVA par taux** d'une ligne `$l`
+/// d'une pièce `per_rate` : la TVA du taux, `ROUND(Σ line_total du taux × taux /
+/// 100, 2)`, portée par la **première** ligne du taux (plus petit `id`), zéro sur
+/// les autres. Chaque sous-requête est une recherche d'index sur la clé de la
+/// pièce ; la seule référence extérieure est celle de leur `WHERE` (MariaDB 10.11
+/// n'accepte pas de référence extérieure dans une table dérivée). **Écrit à un seul
+/// endroit** : les six formes (factures et avoirs, scalaires et jointes) passent par
+/// [`line_ttc_selon_regle_sql!`]. Miroir de `kesh_core::accounting::pied::pied`
+/// (`PerRate`), tenu égal par `tests/invoice_ttc_parity.rs`.
+macro_rules! tva_par_taux_sql {
+    ($table:literal, $l:literal, $fk:literal) => {
+        concat!(
+            "CASE WHEN ",
+            $l,
+            ".id = (SELECT MIN(m.id) FROM ",
+            $table,
+            " m WHERE ",
+            $crate::repositories::invoices::meme_groupe_tva_sql!("m", $l, $fk),
+            ") THEN ROUND((SELECT SUM(n.line_total) FROM ",
+            $table,
+            " n WHERE ",
+            $crate::repositories::invoices::meme_groupe_tva_sql!("n", $l, $fk),
+            ") * ",
+            $l,
+            ".vat_rate / 100, 2) ELSE 0 END"
+        )
+    };
+}
+pub(crate) use meme_groupe_tva_sql;
+pub(crate) use tva_par_taux_sql;
+
+/// Story 85-3 (AC-6) — le TTC d'une ligne **selon la règle de sa pièce**
+/// (`$regle`, colonne `vat_rounding` de l'en-tête) : `per_rate` → montant plus
+/// [`tva_par_taux_sql!`] ; sinon (`per_line`, pièces d'avant l'Epic 85) →
+/// [`line_ttc_sql!`], la forme d'avant, au centime près la même. `$lp` est le
+/// préfixe de colonne de la ligne (`"l."`), `$l` son alias (`"l"`).
+macro_rules! line_ttc_selon_regle_sql {
+    ($regle:literal, $table:literal, $l:literal, $lp:literal, $fk:literal) => {
+        concat!(
+            "CASE WHEN ",
+            $regle,
+            " = 'per_rate' THEN ",
+            $lp,
+            "line_total + ",
+            $crate::repositories::invoices::tva_par_taux_sql!($table, $l, $fk),
+            " ELSE ",
+            $crate::repositories::invoices::line_ttc_sql!($lp),
+            " END"
+        )
+    };
+}
+pub(crate) use line_ttc_selon_regle_sql;
+
 /// Forme **scalaire par facture** du TTC canonique (#246, Story 21-2a) —
 /// sous-requête corrélée. **Prérequis : alias `i` sur `invoices`.**
 ///
-/// Miroir SQL exact de `kesh_core::accounting::vat::invoice_total_ttc` :
-/// `ROUND(x, 2)` MariaDB sur DECIMAL = half-away-from-zero =
-/// `MidpointAwayFromZero` de `line_vat_amount` (arrondi PAR LIGNE, jamais sur
-/// une base agrégée — DC7). Asservie au helper Rust par le test de parité.
+/// Miroir SQL exact du pied (`kesh_core::accounting::pied::pied`), **selon la
+/// règle de la pièce** (Story 85-3) : `per_line` → TVA arrondie par ligne
+/// (`ROUND(x, 2)` MariaDB sur DECIMAL = half-away-from-zero =
+/// `MidpointAwayFromZero` de `line_vat_amount`) ; `per_rate` → TVA arrondie une
+/// fois par taux ([`tva_par_taux_sql!`]). Asservie au pied par le test de parité.
 ///
 /// `pub` (PAS `pub(crate)`) : consommée par `repositories::reconciliation`
 /// (21-2b) et par `kesh-report` (balance âgée 21-7) — source de vérité unique.
@@ -269,7 +351,7 @@ pub(crate) use line_ttc_sql;
 /// arrondi ou un brouillon).
 pub const INVOICE_TTC_SUBQUERY_SQL: &str = concat!(
     "((SELECT COALESCE(SUM(",
-    line_ttc_sql!("l."),
+    line_ttc_selon_regle_sql!("i.vat_rounding", "invoice_lines", "l", "l.", "invoice_id"),
     "), 0) FROM invoice_lines l WHERE l.invoice_id = i.id) + i.rounding_amount)"
 );
 
@@ -280,10 +362,14 @@ pub const INVOICE_TTC_SUBQUERY_SQL: &str = concat!(
 /// Choix de la table dérivée plutôt que la corrélée dans le `SUM()` externe :
 /// raison de **performance** (la corrélée serait ré-évaluée par ligne et par
 /// `CASE`), pas un interdit SQL (MariaDB accepte les deux — vérifié).
+///
+/// Story 85-3 : la dérivée ne voit pas l'alias `i` ; elle joint l'en-tête (`h`)
+/// pour lire la règle de chaque pièce, et `lt.ttc` reste le TTC de la règle.
 pub const INVOICE_TTC_DERIVED_JOIN_SQL: &str = concat!(
-    "LEFT JOIN (SELECT invoice_id, SUM(",
-    line_ttc_sql!(""),
-    ") AS ttc FROM invoice_lines GROUP BY invoice_id) lt ON lt.invoice_id = i.id"
+    "LEFT JOIN (SELECT l.invoice_id, SUM(",
+    line_ttc_selon_regle_sql!("h.vat_rounding", "invoice_lines", "l", "l.", "invoice_id"),
+    ") AS ttc FROM invoice_lines l INNER JOIN invoices h ON h.id = l.invoice_id \
+     GROUP BY l.invoice_id) lt ON lt.invoice_id = i.id"
 );
 
 /// Le TTC d'une ligne de liste, sur la table dérivée de
@@ -308,6 +394,70 @@ where
     .fetch_one(executor)
     .await
     .map_err(map_db_error)
+}
+
+// ---------------------------------------------------------------------------
+// Story 85-3 — le pied d'une facture ou d'un avoir, lu par tous les consommateurs
+// ---------------------------------------------------------------------------
+
+/// Une ligne de facture telle que le pied la lit (`kesh_core::accounting::pied`) :
+/// montant, taux, code, compte de produit tel que porté par la ligne (`None` =
+/// compte par défaut, que seul le générateur d'écriture résout), type du prix.
+pub fn ligne_pied_de_facture(l: &InvoiceLine) -> LignePied {
+    LignePied {
+        montant: l.line_total,
+        taux: l.vat_rate,
+        code_id: l.vat_code_id,
+        compte_id: l.revenue_account_id,
+        type_prix: l.price_type,
+    }
+}
+
+/// Une ligne d'avoir telle que le pied la lit.
+pub fn ligne_pied_d_avoir(l: &crate::entities::CreditNoteLine) -> LignePied {
+    LignePied {
+        montant: l.line_total,
+        taux: l.vat_rate,
+        code_id: l.vat_code_id,
+        compte_id: l.revenue_account_id,
+        type_prix: l.price_type,
+    }
+}
+
+/// Le pied de lignes déjà converties, refus du calcul en erreur interne : une
+/// ligne `gross` est refusée en amont (`400 PRICE_TYPE_NOT_SERVED`, C-0-7) et une
+/// répartition incohérente ne se produit pas sur des montants de base (AC-4) ;
+/// l'une ou l'autre en base est une invariante violée.
+pub fn pied_des_lignes(
+    lignes: &[LignePied],
+    regle: VatRounding,
+    arrondi: ArrondiPied,
+) -> Result<Pied, DbError> {
+    pied(lignes, regle, arrondi).map_err(|e| DbError::Invariant(format!("pied de document : {e}")))
+}
+
+/// Le pied d'une facture, **selon sa règle** (`vat_rounding`) : arrondi figé
+/// (`rounding_amount`, zéro pour un brouillon). Le total à payer de la QR, du
+/// PDF, de l'e-mail et du détail (Story 85-3, AC-8).
+pub fn pied_de_facture(invoice: &Invoice, lines: &[InvoiceLine]) -> Result<Pied, DbError> {
+    pied_des_lignes(
+        &lines.iter().map(ligne_pied_de_facture).collect::<Vec<_>>(),
+        invoice.vat_rounding,
+        ArrondiPied::Fige(invoice.rounding_amount),
+    )
+}
+
+/// Le pied d'un avoir, selon sa règle (recopiée de sa facture, C-0-6) et son
+/// arrondi recopié (AC-13).
+pub fn pied_d_avoir(
+    cn: &crate::entities::CreditNote,
+    lines: &[crate::entities::CreditNoteLine],
+) -> Result<Pied, DbError> {
+    pied_des_lignes(
+        &lines.iter().map(ligne_pied_d_avoir).collect::<Vec<_>>(),
+        cn.vat_rounding,
+        ArrondiPied::Fige(cn.rounding_amount),
+    )
 }
 
 /// Paramètres de recherche, tri et pagination.
@@ -1934,8 +2084,12 @@ pub struct ValidatedInvoice {
 /// défaut de la société fusionnent en une **seule** ligne de crédit — elles produisent
 /// le même résultat comptable, elles doivent produire la même écriture (invariant D3-bis).
 ///
-/// `total_vat = Σ_taux Σ_lignes line_vat_amount(line_total, vat_rate)`, où chaque montant
-/// est arrondi half-up **par ligne** (DC7, cf. [`kesh_core::accounting::vat::line_vat_amount`]).
+/// `total_vat` est la TVA **par taux du pied** (Story 85-3, AC-11), selon la règle de la
+/// pièce (`regle`) : arrondie **par ligne** puis sommée pour une pièce `per_line` (DC7,
+/// les pièces d'avant l'Epic 85, écriture inchangée), arrondie **une fois par taux** pour
+/// une pièce `per_rate`. Le débit créance vaut donc `Pied.brut` et chaque ligne de TVA
+/// la TVA du taux : l'écriture s'équilibre et reste égale au pied pour les deux règles.
+/// La forme de l'écriture ne change pas.
 ///
 /// # Équilibre par construction
 ///
@@ -1983,6 +2137,7 @@ pub struct ValidatedInvoice {
 // plutôt qu'une convention.
 pub(in crate::repositories) fn generate_invoice_journal_lines(
     lines: &[InvoiceLine],
+    regle: VatRounding,
     receivable_account_id: i64,
     default_revenue_account_id: i64,
     vat_payable_account_id: Option<i64>,
@@ -2019,20 +2174,30 @@ pub(in crate::repositories) fn generate_invoice_journal_lines(
             .or_insert(Decimal::ZERO) += line.line_total;
     }
 
-    // Montant TVA agrégé par taux, montants > 0, ordre ASC (ordre AC6) : la
-    // fonction partagée avec l'avoir et le lecteur de la TVA de la vente
-    // (Story 85-1, C-1-8). Somme des montants déjà arrondis par ligne (DC7) —
-    // NE PAS réarrondir.
-    let vat_by_rate = kesh_core::accounting::vat::expected_vat_by_rate(
-        lines.iter().map(|l| (l.line_total, l.vat_rate)),
-    );
+    // Montant TVA par taux du PIED (Story 85-3, AC-11), règle de la pièce : taux et
+    // montants > 0, ordre ASC (ordre AC6) — la projection que le lecteur de la TVA
+    // de la vente (avoir, solde) recoupe (Story 85-1, C-1-8). NE PAS réarrondir.
+    let lignes_pied: Vec<LignePied> = lines
+        .iter()
+        .map(|l| LignePied {
+            compte_id: Some(l.revenue_account_id.unwrap_or(default_revenue_account_id)),
+            ..ligne_pied_de_facture(l)
+        })
+        .collect();
+    let pied = pied_des_lignes(&lignes_pied, regle, ArrondiPied::Fige(Decimal::ZERO))?;
+    let vat_by_rate = pied.tva_attendue_par_taux();
     let total_vat: Decimal = vat_by_rate.values().copied().sum();
+    debug_assert_eq!(
+        pied.brut,
+        total_ht + total_vat,
+        "débit créance = brut du pied"
+    );
 
     let mut entry_lines = Vec::with_capacity(1 + ht_by_account.len() + vat_by_rate.len());
-    // (0) Débit créance TTC = HT + TVA.
+    // (0) Débit créance TTC = HT + TVA = brut du pied.
     entry_lines.push(NewJournalEntryLine {
         account_id: receivable_account_id,
-        debit: total_ht + total_vat,
+        debit: pied.brut,
         credit: Decimal::ZERO,
         project_id: None,
         // Story 37-3a (AC-5) : les chemins automatiques n'écrivent qu'en CHF.
@@ -2100,6 +2265,7 @@ pub(in crate::repositories) fn generate_invoice_journal_lines(
 /// bloquerait tous les avoirs de factures arrondies (`DbError::Invariant`).
 pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
     lines: &[InvoiceLine],
+    regle: VatRounding,
     receivable_account_id: i64,
     default_revenue_account_id: i64,
     vat_payable_account_id: Option<i64>,
@@ -2107,6 +2273,7 @@ pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
 ) -> Result<GeneratedLines, DbError> {
     let mut generated = generate_invoice_journal_lines(
         lines,
+        regle,
         receivable_account_id,
         default_revenue_account_id,
         vat_payable_account_id,
@@ -2344,12 +2511,21 @@ pub async fn validate_invoice(
         // un total ARRONDI nul (pièce minuscule, 0.02 → 0.00) est refusé comme une
         // pièce à zéro, AVANT de réclamer un compte d'arrondi qu'elle ne mérite pas ;
         // puis, s'il y a un écart, le compte, sous le verrou de la facture (1).
-        let ttc_brut = kesh_core::accounting::vat::invoice_total_ttc(
-            lines_before.iter().map(|l| (l.line_total, l.vat_rate)),
-        );
-        let rounding_amount =
-            kesh_core::accounting::vat::invoice_rounding(ttc_brut, settings.round_to_5_centimes);
-        if (ttc_brut + rounding_amount).is_zero() {
+        // Story 85-3 (AC-8) : le pied de la pièce, selon SA règle (figée à la
+        // création, C-3-2), arrondi CALCULÉ sur son brut — celui que la
+        // validation fige et que l'écriture, la QR et le PDF reprennent.
+        let pied_valide = pied_des_lignes(
+            &lines_before
+                .iter()
+                .map(ligne_pied_de_facture)
+                .collect::<Vec<_>>(),
+            invoice_before.vat_rounding,
+            ArrondiPied::Calcule {
+                actif: settings.round_to_5_centimes,
+            },
+        )?;
+        let rounding_amount = pied_valide.arrondi;
+        if pied_valide.total.is_zero() {
             return Err(DbError::InvalidInput("invoiceTotalZero".into()));
         }
         // (2 bis'') Story 25-4-e (#495) — le montant minimum, comparé au total
@@ -2361,7 +2537,7 @@ pub async fn validate_invoice(
         // seuil de 5.00 avec un message affichant « 5.00 inférieur à 5.00 ». Le
         // montant comparé est celui que le client paie, et celui que le message nomme.
         if let Some(minimum) = settings.minimum_invoice_amount {
-            let total = kesh_core::types::Money::new(ttc_brut + rounding_amount)
+            let total = kesh_core::types::Money::new(pied_valide.total)
                 .round_to_centimes()
                 .amount();
             if total < minimum {
@@ -2603,6 +2779,7 @@ pub async fn validate_invoice(
 
         let generated = generate_invoice_journal_lines_rounded(
             &lines_before,
+            invoice_before.vat_rounding,
             receivable_account_id,
             revenue_account_id,
             settings.default_vat_payable_account_id,
@@ -3360,9 +3537,15 @@ mod tests {
     #[test]
     fn gen_lines_single_rate() {
         let lines = [make_line(dec!(1000.00), dec!(8.10))];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 3, "créance + produit + 1 ligne TVA");
         // (0) créance TTC = 1000 + 81 = 1081.
         assert_eq!(je[0].account_id, RECEIVABLE);
@@ -3377,6 +3560,42 @@ mod tests {
         assert_eq!(sum_debit(&je), sum_credit(&je), "équilibre");
     }
 
+    /// Story 85-3 (AC-11, M5) — une pièce `per_rate` : la TVA du taux est arrondie
+    /// une fois (9,99 × 8,1 % = 0,80919 → 0,81, contre 0,40 + 0,40 par ligne), le
+    /// débit créance est le brut du pied et l'écriture s'équilibre ; la même pièce
+    /// en `per_line` garde l'ancienne écriture.
+    #[test]
+    fn gen_lines_per_rate_takes_the_vat_of_the_rate() {
+        let lines = [
+            make_line(dec!(4.9950), dec!(8.10)),
+            make_line(dec!(4.9950), dec!(8.10)),
+        ];
+        for (regle, tva) in [
+            (VatRounding::PerRate, dec!(0.81)),
+            (VatRounding::PerLine, dec!(0.80)),
+        ] {
+            let je =
+                generate_invoice_journal_lines(&lines, regle, RECEIVABLE, REVENUE, Some(VAT_DUE))
+                    .unwrap()
+                    .lines;
+            assert_eq!(je.len(), 3, "{regle}");
+            assert_eq!(
+                je[0].debit,
+                dec!(9.99) + tva,
+                "{regle} : débit = brut du pied"
+            );
+            assert_eq!(je[2].credit, tva, "{regle} : TVA du taux");
+            assert_eq!(sum_debit(&je), sum_credit(&je), "{regle} : équilibre");
+            let pied = pied_des_lignes(
+                &lines.iter().map(ligne_pied_de_facture).collect::<Vec<_>>(),
+                regle,
+                ArrondiPied::Fige(Decimal::ZERO),
+            )
+            .unwrap();
+            assert_eq!(je[0].debit, pied.brut, "{regle}");
+        }
+    }
+
     /// (b) Facture entièrement à taux 0 → 2 lignes, AUCUNE ligne 2200 (F-OPUS-1).
     #[test]
     fn gen_lines_zero_rate_no_vat_line() {
@@ -3384,9 +3603,15 @@ mod tests {
             make_line(dec!(500.00), dec!(0)),
             make_line(dec!(250.00), dec!(0)),
         ];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 2, "créance + produit, aucune TVA");
         assert!(
             je.iter().all(|l| l.account_id != VAT_DUE),
@@ -3405,9 +3630,15 @@ mod tests {
             make_line(dec!(1000.00), dec!(8.10)),
             make_line(dec!(500.00), dec!(2.60)),
         ];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 4, "créance + produit + 2 lignes TVA");
         // total TVA = 81.00 (8.1%) + 13.00 (2.6%) = 94 ; créance = 1500 + 94 = 1594.
         assert_eq!(je[0].debit, dec!(1594.00));
@@ -3429,9 +3660,15 @@ mod tests {
             make_line(dec!(1000.00), dec!(8.10)),
             make_line(dec!(400.00), dec!(0)),
         ];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(
             je.len(),
             3,
@@ -3449,9 +3686,15 @@ mod tests {
     fn gen_lines_rate_rounds_to_zero() {
         // line_vat_amount(0.01, 8.1) = round(0.00081) = 0.00.
         let lines = [make_line(dec!(0.01), dec!(8.10))];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 2, "TVA arrondie à 0 → pas de ligne 2200");
         assert_eq!(je[0].debit, dec!(0.01), "créance = HT (TVA nulle)");
         assert_eq!(sum_debit(&je), sum_credit(&je));
@@ -3466,9 +3709,15 @@ mod tests {
             make_line(dec!(0.07), dec!(8.10)),
             make_line(dec!(0.07), dec!(8.10)),
         ];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 3, "une seule ligne TVA (même taux)");
         assert_eq!(
             je[2].credit,
@@ -3484,7 +3733,9 @@ mod tests {
     #[test]
     fn gen_lines_config_required_when_vat_account_missing() {
         let lines = [make_line(dec!(1000.00), dec!(8.10))];
-        let err = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, None).unwrap_err();
+        let err =
+            generate_invoice_journal_lines(&lines, VatRounding::PerLine, RECEIVABLE, REVENUE, None)
+                .unwrap_err();
         match err {
             DbError::ConfigurationRequired(field) => {
                 assert_eq!(field, "default_vat_payable_account_id");
@@ -3497,9 +3748,10 @@ mod tests {
     #[test]
     fn gen_lines_no_vat_account_ok_when_no_vat() {
         let lines = [make_line(dec!(1000.00), dec!(0))];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, None)
-            .unwrap()
-            .lines;
+        let je =
+            generate_invoice_journal_lines(&lines, VatRounding::PerLine, RECEIVABLE, REVENUE, None)
+                .unwrap()
+                .lines;
         assert_eq!(je.len(), 2, "pas de TVA → compte TVA due non requis");
         assert_eq!(sum_debit(&je), sum_credit(&je));
     }
@@ -3533,9 +3785,15 @@ mod tests {
             make_line_on(dec!(1000.00), dec!(0), Some(REVENUE_SERVICES)),
             make_line_on(dec!(400.00), dec!(0), Some(REVENUE_GOODS)),
         ];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 3, "créance + 2 crédits produit, pas de TVA");
         assert_eq!(je[0].debit, dec!(1400.00), "créance = HT total");
         assert_eq!(credit_on(&je, REVENUE_SERVICES), dec!(1000.00));
@@ -3558,9 +3816,15 @@ mod tests {
             make_line_on(dec!(500.00), dec!(2.60), Some(REVENUE_SERVICES)),
             make_line_on(dec!(400.00), dec!(8.10), Some(REVENUE_GOODS)),
         ];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 5, "créance + 2 comptes produit + 2 taux de TVA");
         // HT ventilé : 1500 sur 3200, 400 sur 3400.
         assert_eq!(credit_on(&je, REVENUE_SERVICES), dec!(1500.00));
@@ -3580,9 +3844,15 @@ mod tests {
             make_line_on(dec!(1000.00), dec!(0), Some(REVENUE_SERVICES)),
             make_line_on(dec!(0.00), dec!(0), Some(REVENUE_GOODS)),
         ];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 2, "le compte à montant nul est filtré");
         assert!(
             je.iter().all(|l| l.account_id != REVENUE_GOODS),
@@ -3601,9 +3871,15 @@ mod tests {
             make_line_on(dec!(600.00), dec!(0), None),
             make_line_on(dec!(400.00), dec!(0), Some(REVENUE)),
         ];
-        let je = generate_invoice_journal_lines(&merged, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &merged,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 2, "une SEULE ligne de crédit produit");
         assert_eq!(credit_on(&je, REVENUE), dec!(1000.00));
 
@@ -3613,9 +3889,15 @@ mod tests {
             make_line_on(dec!(600.00), dec!(0), None),
             make_line_on(dec!(400.00), dec!(0), None),
         ];
-        let je_null = generate_invoice_journal_lines(&all_null, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je_null = generate_invoice_journal_lines(
+            &all_null,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), je_null.len());
         for (a, b) in je.iter().zip(je_null.iter()) {
             assert_eq!(
@@ -3636,9 +3918,15 @@ mod tests {
             make_line_on(dec!(200.00), dec!(0), Some(REVENUE_SERVICES)),
             make_line_on(dec!(300.00), dec!(0), Some(REVENUE)),
         ];
-        let je = generate_invoice_journal_lines(&lines, RECEIVABLE, REVENUE, Some(VAT_DUE))
-            .unwrap()
-            .lines;
+        let je = generate_invoice_journal_lines(
+            &lines,
+            VatRounding::PerLine,
+            RECEIVABLE,
+            REVENUE,
+            Some(VAT_DUE),
+        )
+        .unwrap()
+        .lines;
         assert_eq!(je.len(), 4, "créance + 3 comptes produit");
         let accounts: Vec<i64> = je[1..].iter().map(|l| l.account_id).collect();
         assert_eq!(

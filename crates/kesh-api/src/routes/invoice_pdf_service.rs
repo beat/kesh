@@ -14,6 +14,7 @@
 //! `sanitize_filename`, `split_lines`) — couplage route→service plutôt que
 //! route→route.
 
+use kesh_core::accounting::pied::{ArrondiPied, Pied};
 use kesh_db::entities::{BankAccount, Company, Invoice, InvoiceLine, LineType, contact::Contact};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::{
@@ -59,18 +60,15 @@ pub(crate) fn ligne_pdf(
     }
 }
 
-/// #151 : construit le récapitulatif TVA par taux pour le PDF à partir des
-/// paires `(line_total_ht, vat_rate)` d'un document (facture ou avoir).
-/// Délègue l'agrégation (arrondi par ligne DC7) à `kesh_core` — source unique,
-/// pas de logique comptable dupliquée ici ni dans `kesh-qrbill`.
-pub(crate) fn vat_lines_pdf(
-    pairs: impl IntoIterator<Item = (Decimal, Decimal)>,
-) -> Vec<InvoiceVatLinePdf> {
-    kesh_core::accounting::vat::vat_breakdown_by_rate(pairs)
-        .into_iter()
-        .map(|b| InvoiceVatLinePdf {
-            rate_percent: b.rate_percent,
-            amount: b.vat_amount,
+/// #151 : le récapitulatif TVA par taux du PDF d'un document (facture ou avoir),
+/// lu sur son **pied** (Story 85-3 : `par_taux` filtré aux taux > 0, TVA selon la
+/// règle de la pièce) — source unique, pas de logique comptable dupliquée ici ni
+/// dans `kesh-qrbill`.
+pub(crate) fn vat_lines_pdf(pied: &Pied) -> Vec<InvoiceVatLinePdf> {
+    pied.taux_positifs()
+        .map(|t| InvoiceVatLinePdf {
+            rate_percent: t.taux,
+            amount: t.tva,
         })
         .collect()
 }
@@ -123,8 +121,8 @@ fn lignes_pdf(lines: &[InvoiceLine]) -> Vec<InvoiceLinePdf> {
 ///
 /// Les mêmes paramètres que le rendu : les lignes par [`ligne_pdf`], le récapitulatif de
 /// TVA par [`vat_lines_pdf`], l'arrondi comme la validation le figera
-/// (`invoice_total_ttc` puis `invoice_rounding`, réglage `round_to_5_centimes` de la
-/// société). D'abord le contrôle géométrique de `kesh-qrbill`
+/// (le pied de la pièce selon sa règle, arrondi `Calcule` d'après le réglage
+/// `round_to_5_centimes` de la société, Story 85-3). D'abord le contrôle géométrique de `kesh-qrbill`
 /// ([`kesh_qrbill::controler_les_lignes`] : lignes imprimées et place), **puis** le
 /// pré-filtre ([`depasse_le_prefiltre`] : lignes de la pièce et [`MAX_LINES_PER_PDF`]) —
 /// dans cet ordre, le refus du pré-filtre ne se lit que pour une pièce que le contrôle
@@ -137,12 +135,20 @@ fn lignes_pdf(lines: &[InvoiceLine]) -> Vec<InvoiceLinePdf> {
 /// [`AppError::InvoiceLinesDoNotFitPdf`], avec les lignes demandées et offertes.
 pub(crate) fn controler_la_capacite_du_pdf(
     lines: &[InvoiceLine],
+    regle: kesh_core::accounting::VatRounding,
     round_to_5_centimes: bool,
 ) -> Result<(), AppError> {
-    let paires = || lines.iter().map(|l| (l.line_total, l.vat_rate));
-    let ttc_brut = kesh_core::accounting::vat::invoice_total_ttc(paires());
-    let rounding = kesh_core::accounting::vat::invoice_rounding(ttc_brut, round_to_5_centimes);
-    kesh_qrbill::controler_les_lignes(&lignes_pdf(lines), &vat_lines_pdf(paires()), rounding)
+    let pied = kesh_db::repositories::invoices::pied_des_lignes(
+        &lines
+            .iter()
+            .map(kesh_db::repositories::invoices::ligne_pied_de_facture)
+            .collect::<Vec<_>>(),
+        regle,
+        ArrondiPied::Calcule {
+            actif: round_to_5_centimes,
+        },
+    )?;
+    kesh_qrbill::controler_les_lignes(&lignes_pdf(lines), &vat_lines_pdf(&pied), pied.arrondi)
         .map_err(|hors| AppError::InvoiceLinesDoNotFitPdf {
             besoin: hors.besoin,
             place: hors.place,
@@ -467,10 +473,10 @@ fn build_qrbill_inputs(
     // JAMAIS être présenté comme montant dû.
     //
     // Story 25-4-c4-a (#494) : arrondi à 5 centimes figé à la validation compris.
-    let total_ttc = kesh_core::accounting::vat::invoice_total_ttc_rounded(
-        lines.iter().map(|l| (l.line_total, l.vat_rate)),
-        invoice.rounding_amount,
-    );
+    // Story 85-3 (AC-8) : le total du PIED, selon la règle de la pièce — le même
+    // que l'écran, l'e-mail, le reste dû et l'écriture.
+    let pied = kesh_db::repositories::invoices::pied_de_facture(invoice, lines)?;
+    let total_ttc = pied.total;
 
     // Story 25-4-b2 (#416, AC 7) : la QR d'un rappel porte les montants du texte et
     // du bloc imprimé. ⛔ La référence ci-dessous ne dépend PAS du document : c'est
@@ -516,9 +522,9 @@ fn build_qrbill_inputs(
 
     let invoice_lines_pdf: Vec<InvoiceLinePdf> = lignes_pdf(lines);
 
-    // #151 : sous-total HT + ventilation TVA par taux (arrondi par ligne DC7).
-    let subtotal_ht: Decimal = lines.iter().map(|l| l.line_total).sum();
-    let vat_lines = vat_lines_pdf(lines.iter().map(|l| (l.line_total, l.vat_rate)));
+    // #151 : sous-total HT + ventilation TVA par taux, lus sur le pied (Story 85-3).
+    let subtotal_ht: Decimal = pied.net;
+    let vat_lines = vat_lines_pdf(&pied);
 
     let pdf_data = InvoicePdfData {
         invoice_number: invoice
