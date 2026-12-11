@@ -46,6 +46,7 @@ async fn make_contact(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
             email: None,
             phone: None,
             ide_number: None,
+            vat_number: None,
             client_number: None,
             default_payment_terms: Some("30".into()),
             default_payment_terms_days: None,
@@ -81,9 +82,12 @@ async fn validated(
                 quantity: dec!(1),
                 unit_price: *price,
                 vat_rate: *rate,
+                vat_code_id: None,
+                price_type: Default::default(),
             })
             .collect(),
         project_id: None,
+        vat_rounding: Default::default(),
     };
     let (inv, _) = invoices::create(pool, seeded.admin_user_id, new)
         .await
