@@ -158,7 +158,9 @@ l'Epic 85, l'interface vaut dans l'autre sens : la première arrivée pose la si
 `RefusPied::TypeNonServi` jusqu'à 8.3) ; `repartir_au_plus_fort_reste<K: Ord + Clone>(total: Decimal,
 parts_exactes: &[(K, Decimal)]) -> Result<Vec<(K, Decimal)>, RefusPied>`, clé de code `CleCode(Option<i64>)`
 (`None` en dernier). Types : `LignePied { montant, taux, code_id, compte_id, type_prix }`,
-`TauxPied { taux, net, tva, brut, par_code }`, `CodePied { code_id, net, tva }`,
+`TauxPied { taux, net, tva, brut, par_code }` (`par_code` : une part par couple (compte, code), triée par compte
+puis code, `None` en dernier ; `pied` fusionne les deux sous-groupes d'un taux sur ce couple — C-3-29),
+`CodePied { compte_id: Option<i64>, code_id: Option<i64>, net, tva }`, clé de part `ClePart = (CleCode, CleCode)`,
 `Pied { net, par_taux, brut, arrondi, total }` (méthodes `taux_positifs`, `tva_attendue_par_taux`, `avec_arrondi`),
 `ArrondiPied::{Calcule { actif }, Fige(Decimal)}`, `RefusPied::{TypeNonServi, RepartitionIncoherente}` ; constante
 `VatRounding::POUR_UNE_PIECE_NEUVE`. Miroir SQL : le prédicat de type s'insère dans `meme_groupe_tva_sql!`
@@ -235,7 +237,7 @@ factures fournisseur.
 | `crates/kesh-db/src/repositories/{products,contacts,company_invoice_settings}.rs`, `routes/products.rs`, `routes/contacts.rs` | 85-2, 85-4a | **Epic 70 du mainteneur** (prix datés, `product_type`, `product_prices`) ; 89-7 (#1854, taux d'un article inactif) ; Epic 99 (listes et contacts) ; 101-6 |
 | `crates/kesh-db/src/repositories/{supplier_invoices,imported_supplier_invoices}.rs`, `routes/supplier_invoices.rs`, `routes/imported_supplier_invoices.rs`, `kesh-core/src/accounting/purchase.rs` | 85-2, 85-7a | 87 ; 101-6 |
 | `crates/kesh-core/src/accounting/vat.rs` (pied, ventilation des soldes), `vat_lines.rs` | 85-3, 85-4a, 85-5 | 88 (8.3) |
-| `crates/kesh-report/src/aged_receivables.rs` (`vat_report.rs` retiré par la story 83-6) ; générateurs d'écriture de `invoices.rs` et `credit_notes.rs` | 85-3 | 83 |
+| `crates/kesh-report/src/aged_receivables.rs` (`vat_report.rs` retiré par la story 83-6) ; générateurs d'écriture de `invoices.rs` et `credit_notes.rs` | 85-3 | 83 ; **Epic 70** (sa branche emploie les helpers de TVA que 85-3 retire — `invoice_total_ttc` et voisins — et devra passer par `pied` avec `VatRounding::POUR_UNE_PIECE_NEUVE` : le second arrivé résout) |
 | `crates/kesh-qrbill/src/pdf.rs`, `routes/invoice_pdf*.rs`, `issued_invoice_pdf.rs` | 85-6 | 49 (types de lignes) ; #957 |
 | `crates/kesh-api/src/errors.rs`, `audit_labels.rs`, `docs/api-external.md` | toutes | 84, 86, 101 |
 | `crates/kesh-db/src/backup.rs` (colonnes, aucune table neuve) | 85-2 | 84 ; 101-5 (#1964) ; Epic 70 (`product_prices`) |
