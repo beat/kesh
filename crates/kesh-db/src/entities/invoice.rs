@@ -8,6 +8,7 @@
 //! mutation (source de vérité = lignes).
 
 use chrono::{NaiveDate, NaiveDateTime};
+use kesh_core::accounting::{PriceType, VatRounding};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -67,6 +68,18 @@ pub struct Invoice {
     pub pdf_sha256: Option<String>,
     pub pdf_frozen_at: Option<NaiveDateTime>,
     pub pdf_language: Option<String>,
+    /// Règle d'arrondi de la TVA, **figée sur la pièce** (Story 85-2, C-0-6) :
+    /// écrite par l'`INSERT` seulement, jamais par l'`UPDATE` d'un brouillon
+    /// (`InvoiceUpdate` n'a pas ce champ, C-2-6). `per_line` pour les pièces
+    /// d'avant l'Epic 85.
+    #[sqlx(try_from = "String")]
+    #[serde(default)]
+    pub vat_rounding: VatRounding,
+    /// Pays du client ou de consommation (ISO 3166-1 alpha-2), figé à la
+    /// validation (85-4a) ; `None` pour un brouillon et les pièces d'avant.
+    pub supply_country: Option<String>,
+    /// Numéro TVA du client, figé à la validation (85-4a).
+    pub customer_vat_number: Option<String>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -104,6 +117,14 @@ pub struct InvoiceLine {
     /// `priced` ; une ligne `comment` ou `heading` porte des valeurs neutres
     /// (quantité, prix, taux, total à zéro, compte `None`), contrainte en base.
     pub line_type: LineType,
+    /// Code TVA copié sur la ligne (Story 85-2) ; `None` sur une ligne non
+    /// chiffrée (contrainte `chk_invoice_lines_unpriced_no_vat_code`) et sur
+    /// les lignes d'avant l'Epic 85.
+    pub vat_code_id: Option<i64>,
+    /// Type du prix saisi, hors taxe ou taxe comprise (Story 85-2).
+    #[sqlx(try_from = "String")]
+    #[serde(default)]
+    pub price_type: PriceType,
     pub created_at: NaiveDateTime,
 }
 
@@ -124,6 +145,13 @@ pub struct NewInvoiceLine {
     /// refuse sinon (`DbError::Invariant`, D10), sans normaliser en silence.
     #[serde(default)]
     pub line_type: LineType,
+    /// Code TVA de la ligne (Story 85-2), `None` par défaut. Aucune règle au
+    /// dépôt (proposition et contrôles : 85-4a).
+    #[serde(default)]
+    pub vat_code_id: Option<i64>,
+    /// Type du prix saisi (Story 85-2), `net` par défaut.
+    #[serde(default)]
+    pub price_type: PriceType,
 }
 
 /// Données de création d'une facture. Le caller a déjà validé/normalisé.
@@ -139,6 +167,10 @@ pub struct NewInvoice {
     /// création (projet de la company, non archivé).
     #[serde(default)]
     pub project_id: Option<i64>,
+    /// Règle d'arrondi de la TVA, figée à la création (Story 85-2, C-0-6) ;
+    /// `per_line` par défaut. Aucun `UPDATE` ne la réécrit (C-2-6).
+    #[serde(default)]
+    pub vat_rounding: VatRounding,
     pub lines: Vec<NewInvoiceLine>,
 }
 

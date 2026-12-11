@@ -46,6 +46,7 @@ async fn make_contact(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
         pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Résiduel".into(),
@@ -94,6 +95,7 @@ async fn validated(
     lines: &[(Decimal, Decimal)],
 ) -> i64 {
     let new = NewInvoice {
+        vat_rounding: Default::default(),
         company_id: seeded.company_id,
         contact_id,
         date: d(2026, 6, 15),
@@ -102,6 +104,8 @@ async fn validated(
         lines: lines
             .iter()
             .map(|(rate, price)| NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Ligne".into(),
@@ -593,12 +597,15 @@ async fn place_3_rounding_account_precedes_designated_accounts(pool: MySqlPool) 
         &pool,
         seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: seeded.company_id,
             contact_id: contact,
             date: d(2026, 6, 15),
             due_date: None,
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Ligne".into(),
@@ -662,6 +669,8 @@ async fn unpriced_lines_change_no_amount(pool: MySqlPool) {
     let seeded = seeded_with_rounding(&pool).await;
     let contact = make_contact(&pool, &seeded).await;
     let ligne = |lt: LineType, rate: Decimal, price: Decimal| NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         description: "Ligne".into(),
         quantity: if lt == LineType::Priced {
             dec!(1)
@@ -690,6 +699,7 @@ async fn unpriced_lines_change_no_amount(pool: MySqlPool) {
                 &pool,
                 admin,
                 NewInvoice {
+                    vat_rounding: Default::default(),
                     company_id: company,
                     contact_id: contact,
                     date: d(2026, 6, 15),

@@ -421,6 +421,9 @@ pub async fn create_product(
         unit_price: v.unit_price,
         vat_rate: v.vat_rate,
         default_revenue_account_id: req.default_revenue_account_id,
+        // Story 85-2 : colonnes posées, non exposées avant 85-4a — défauts.
+        vat_code_id: None,
+        price_type: Default::default(),
     };
 
     let product = products::create(&state.pool, current_user.user_id, new).await?;
@@ -512,6 +515,10 @@ pub async fn update_product(
         unit_price: v.unit_price,
         vat_rate: v.vat_rate,
         default_revenue_account_id: req.default_revenue_account_id,
+        // Story 85-2 : remplacement complet ; la route ne les expose pas avant
+        // 85-4a, elle passe donc les valeurs lues (rien ne s'efface).
+        vat_code_id: before.vat_code_id,
+        price_type: before.price_type,
     };
 
     let product = products::update(

@@ -122,6 +122,7 @@ async fn seed_contact(pool: &MySqlPool, company_id: i64, user_id: i64, with_addr
         pool,
         user_id,
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Personne,
             name: "Pia Rutschmann".into(),
@@ -181,6 +182,8 @@ async fn seed_validated_invoice(
 ) -> i64 {
     let lines: Vec<NewInvoiceLine> = (0..n_lines)
         .map(|i| NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: format!("Ligne {}", i + 1),
@@ -204,6 +207,7 @@ async fn seed_validated_invoice_with(
     lines: Vec<NewInvoiceLine>,
 ) -> i64 {
     let new = NewInvoice {
+        vat_rounding: Default::default(),
         company_id,
         contact_id,
         date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
@@ -273,12 +277,15 @@ async fn pdf_draft_invoice_returns_400_not_validated(pool: MySqlPool) {
         &pool,
         admin_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
             due_date: None,
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Item".into(),
@@ -971,6 +978,8 @@ const COLONNES_CHIFFREES: [f32; 4] = [110.0, 130.0, 160.0, 180.0];
 /// Une ligne chiffrée à 8.10 %.
 fn chiffree(description: &str, prix: rust_decimal::Decimal) -> NewInvoiceLine {
     NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         revenue_account_id: None,
         line_type: kesh_db::entities::LineType::Priced,
         description: description.into(),
@@ -983,6 +992,8 @@ fn chiffree(description: &str, prix: rust_decimal::Decimal) -> NewInvoiceLine {
 /// Une ligne de commentaire, aux valeurs neutres (`chk_invoice_lines_unpriced_neutral`).
 fn commentaire(texte: &str) -> NewInvoiceLine {
     NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         revenue_account_id: None,
         line_type: kesh_db::entities::LineType::Comment,
         description: texte.into(),

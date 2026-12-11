@@ -321,6 +321,7 @@ impl Ctx {
             &self.pool,
             s.admin_user_id,
             NewInvoice {
+                vat_rounding: Default::default(),
                 company_id: s.company_id,
                 contact_id,
                 date: d(date),
@@ -328,6 +329,8 @@ impl Ctx {
                 payment_terms: None,
                 project_id,
                 lines: vec![NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: "Prestation".into(),
                     quantity: Decimal::ONE,
                     unit_price: amount,

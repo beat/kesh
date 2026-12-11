@@ -1104,6 +1104,7 @@ async fn validee_depot(pool: &MySqlPool, c: &Ctx, numero: &str, montant: Decimal
     let v = kesh_db::repositories::supplier_invoices::create_validated(
         pool,
         kesh_db::entities::NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: c.seeded.company_id,
             contact_id: c.f.supplier_id,
             supplier_invoice_number: Some(numero.into()),
@@ -1115,6 +1116,9 @@ async fn validee_depot(pool: &MySqlPool, c: &Ctx, numero: &str, montant: Decimal
             expected_payment_amount: None,
             project_id: None,
             lines: vec![kesh_db::entities::NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Fourniture".into(),
                 quantity: dec!(1),
                 unit_price: montant,

@@ -1226,6 +1226,7 @@ async fn validated_invoice_from_the_real_engine_is_recovered_by_the_backfill(poo
         &pool,
         seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: seeded.company_id,
             contact_id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
@@ -1234,6 +1235,8 @@ async fn validated_invoice_from_the_real_engine_is_recovered_by_the_backfill(poo
             project_id: None,
             lines: vec![
                 NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: "Prestation".into(),
                     quantity: dec!(3),
                     unit_price: dec!(33.35),
@@ -1242,6 +1245,8 @@ async fn validated_invoice_from_the_real_engine_is_recovered_by_the_backfill(poo
                     line_type: kesh_db::entities::LineType::Priced,
                 },
                 NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: "Marchandise".into(),
                     quantity: dec!(7),
                     unit_price: dec!(12.55),

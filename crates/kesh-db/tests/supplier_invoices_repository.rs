@@ -72,6 +72,7 @@ async fn setup(pool: &MySqlPool) -> Ctx {
         pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Fournisseur SA".into(),
@@ -116,6 +117,7 @@ fn numero_unique(prefixe: &str) -> String {
 
 fn one_line(ctx: &Ctx, unit_price: Decimal, vat_rate: Decimal) -> NewSupplierInvoice {
     NewSupplierInvoice {
+        prices_include_vat: false,
         company_id: ctx.seeded.company_id,
         contact_id: ctx.supplier_id,
         supplier_invoice_number: Some(numero_unique("FF-2026")),
@@ -127,6 +129,9 @@ fn one_line(ctx: &Ctx, unit_price: Decimal, vat_rate: Decimal) -> NewSupplierInv
         expected_payment_amount: None,
         project_id: None,
         lines: vec![NewSupplierInvoiceLine {
+            vat_code_id: None,
+            vat_amount: None,
+            declared_base_amount: None,
             description: "Prestation".into(),
             quantity: dec!(1),
             unit_price,
@@ -864,6 +869,7 @@ async fn create_non_supplier_contact_rejected(pool: MySqlPool) {
         &pool,
         ctx.seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: ctx.seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client SA".into(),
@@ -2357,6 +2363,9 @@ async fn cancel_keeps_the_project_on_every_line(pool: MySqlPool) {
     let mut new = one_line(&ctx, dec!(100.00), dec!(8.10));
     new.project_id = Some(project_id);
     new.lines.push(NewSupplierInvoiceLine {
+        vat_code_id: None,
+        vat_amount: None,
+        declared_base_amount: None,
         description: "Seconde".into(),
         quantity: dec!(1),
         unit_price: dec!(50.00),
@@ -3373,6 +3382,9 @@ fn line(
     vat_rate: Decimal,
 ) -> NewSupplierInvoiceLine {
     NewSupplierInvoiceLine {
+        vat_code_id: None,
+        vat_amount: None,
+        declared_base_amount: None,
         description: "Prestation".into(),
         quantity,
         unit_price,
@@ -3384,6 +3396,7 @@ fn line(
 /// La facture de test, aux lignes données.
 fn with_lines(ctx: &Ctx, lines: Vec<NewSupplierInvoiceLine>) -> NewSupplierInvoice {
     NewSupplierInvoice {
+        prices_include_vat: false,
         lines,
         ..one_line(ctx, dec!(1), dec!(0))
     }
@@ -3527,6 +3540,9 @@ async fn a_created_invoice_has_a_total_in_centimes(pool: MySqlPool) {
 #[test]
 fn purchase_lines_form_orders_its_refusals() {
     let l = |q: Decimal, p: Decimal, t: Decimal| NewSupplierInvoiceLine {
+        vat_code_id: None,
+        vat_amount: None,
+        declared_base_amount: None,
         description: "x".into(),
         quantity: q,
         unit_price: p,

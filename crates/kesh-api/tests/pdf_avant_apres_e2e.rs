@@ -213,6 +213,7 @@ async fn seed(pool: &MySqlPool) -> Seeded {
         pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
             name: "Pia Rutschmann".into(),
@@ -254,6 +255,8 @@ async fn facture_validee(pool: &MySqlPool, s: &Seeded, lignes: &[Ligne]) -> i64 
         .iter()
         .map(
             |(description, quantity, unit_price, vat_rate)| NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: LineType::Priced,
                 description: (*description).into(),
@@ -267,6 +270,7 @@ async fn facture_validee(pool: &MySqlPool, s: &Seeded, lignes: &[Ligne]) -> i64 
         pool,
         s.admin_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: s.company_id,
             contact_id: s.contact_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),

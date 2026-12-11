@@ -73,6 +73,7 @@ pub async fn preparer(pool: &MySqlPool, seeded: &SeededCompany) -> Fournisseur {
         pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Fournisseur rapproché SA".into(),
@@ -137,6 +138,7 @@ pub async fn facture_payee(
     let created = supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: seeded.company_id,
             contact_id: f.supplier_id,
             supplier_invoice_number: Some(numero.into()),
@@ -148,6 +150,9 @@ pub async fn facture_payee(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: montant,
@@ -316,6 +321,7 @@ pub async fn facture_ouverte(
     let created = supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: seeded.company_id,
             contact_id: f.supplier_id,
             supplier_invoice_number: numero.map(String::from),
@@ -327,6 +333,9 @@ pub async fn facture_ouverte(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Fourniture".into(),
                 quantity: dec!(1),
                 unit_price: montant,

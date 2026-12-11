@@ -33,7 +33,7 @@ use crate::repositories::invoices::line_ttc_sql;
 const LIST_CREDIT_NOTES_SQL: &str = concat!(
     "SELECT cn.id, cn.company_id, cn.contact_id, cn.invoice_id, cn.credit_note_number, \
      cn.status, cn.date, cn.total_amount, cn.rounding_amount, cn.journal_entry_id, \
-     cn.version, cn.created_at, cn.updated_at, ",
+     cn.vat_rounding, cn.version, cn.created_at, cn.updated_at, ",
     credit_note_ttc_sql!(),
     " AS total_ttc FROM credit_notes cn ",
     credit_note_ttc_derived_sql!(),
@@ -42,7 +42,8 @@ const LIST_CREDIT_NOTES_SQL: &str = concat!(
 
 /// SELECT scopé multi-tenant (anti-IDOR — toujours `AND company_id = ?`).
 const FIND_CREDIT_NOTE_SCOPED_SQL: &str = "SELECT id, company_id, contact_id, invoice_id, \
-    credit_note_number, status, date, total_amount, rounding_amount, journal_entry_id, version, created_at, updated_at \
+    credit_note_number, status, date, total_amount, rounding_amount, journal_entry_id, vat_rounding, \
+    version, created_at, updated_at \
     FROM credit_notes WHERE id = ? AND company_id = ?";
 
 /// Résultat de l'émission d'un avoir (entête + lignes + écriture de contre-passation).
@@ -64,6 +65,8 @@ fn credit_note_snapshot_json(cn: &CreditNote, lines: &[CreditNoteLine]) -> serde
         "date": cn.date.to_string(),
         "totalAmount": cn.total_amount.to_string(),
         "journalEntryId": cn.journal_entry_id,
+        // Story 85-2 : la règle d'arrondi, recopiée de la facture.
+        "vatRounding": cn.vat_rounding.as_str(),
         "lines": lines.iter().map(|l| serde_json::json!({
             "position": l.position,
             "description": l.description,
@@ -76,6 +79,9 @@ fn credit_note_snapshot_json(cn: &CreditNote, lines: &[CreditNoteLine]) -> serde
             "revenueAccountId": l.revenue_account_id,
             // Story 49-1a (AC7) : le type figure au snapshot d'audit.
             "lineType": l.line_type.as_str(),
+            // Story 85-2 : code TVA et type du prix, recopiés de la facture.
+            "vatCodeId": l.vat_code_id,
+            "priceType": l.price_type.as_str(),
         })).collect::<Vec<_>>(),
     })
 }
@@ -108,6 +114,10 @@ macro_rules! credit_note_line_columns {
             "revenue_account_id, ",
             $p,
             "line_type, ",
+            $p,
+            "vat_code_id, ",
+            $p,
+            "price_type, ",
             $p,
             "created_at"
         )
@@ -818,8 +828,8 @@ pub async fn create_credit_note(
         let cn_id: i64 = sqlx::query(
             "INSERT INTO credit_notes \
              (company_id, contact_id, invoice_id, credit_note_number, status, date, \
-              total_amount, rounding_amount, journal_entry_id) \
-             VALUES (?, ?, ?, ?, 'issued', ?, ?, ?, ?)",
+              total_amount, rounding_amount, journal_entry_id, vat_rounding) \
+             VALUES (?, ?, ?, ?, 'issued', ?, ?, ?, ?, ?)",
         )
         .bind(company_id)
         .bind(invoice.contact_id)
@@ -829,6 +839,9 @@ pub async fn create_credit_note(
         .bind(total_ht)
         .bind(rounding_amount)
         .bind(je.entry.id)
+        // Story 85-2 (C-0-6) : la règle d'arrondi de la facture, recopiée
+        // telle quelle (copie d'identité ; la règle vient avec 85-5).
+        .bind(invoice.vat_rounding.as_str())
         .execute(&mut *tx)
         .await
         // Story 35-1 (#948, D5) : un numéro d'avoir déjà attribué dans la société
@@ -850,8 +863,8 @@ pub async fn create_credit_note(
             sqlx::query(
                 "INSERT INTO credit_note_lines \
                  (credit_note_id, position, description, quantity, unit_price, vat_rate, \
-                  line_total, revenue_account_id, line_type) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                  line_total, revenue_account_id, line_type, vat_code_id, price_type) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(cn_id)
             .bind(line.position)
@@ -869,6 +882,10 @@ pub async fn create_credit_note(
             // Story 49-1a (D7, AC9 a) : TOUTES les lignes, à leur position,
             // avec leur type — l'avoir reprend commentaires et titres.
             .bind(line.line_type)
+            // Story 85-2 (copie d'identité) : le code TVA et le type du prix
+            // de la ligne de facture.
+            .bind(line.vat_code_id)
+            .bind(line.price_type.as_str())
             .execute(&mut *tx)
             .await
             .map_err(map_db_error)?;
@@ -982,7 +999,8 @@ pub async fn list_all_by_company(
 ) -> Result<Vec<CreditNote>, DbError> {
     sqlx::query_as::<_, CreditNote>(
         "SELECT id, company_id, contact_id, invoice_id, credit_note_number, status, date, \
-         total_amount, rounding_amount, journal_entry_id, version, created_at, updated_at \
+         total_amount, rounding_amount, journal_entry_id, vat_rounding, version, created_at, \
+         updated_at \
          FROM credit_notes WHERE company_id = ? ORDER BY id",
     )
     .bind(company_id)
@@ -1061,6 +1079,8 @@ mod tests {
             line_total: dec!(1),
             revenue_account_id: compte,
             line_type,
+            vat_code_id: None,
+            price_type: Default::default(),
             created_at: chrono::NaiveDateTime::default(),
         }
     }
@@ -1258,6 +1278,8 @@ mod tests {
                 line_total,
                 revenue_account_id: account,
                 line_type: crate::entities::LineType::Priced,
+                vat_code_id: None,
+                price_type: Default::default(),
                 created_at: chrono::NaiveDate::from_ymd_opt(2026, 1, 1)
                     .unwrap()
                     .and_hms_opt(0, 0, 0)

@@ -635,6 +635,9 @@ impl CreateSupplierInvoiceRequest {
             payment_reference: payment.payment_reference,
             expected_payment_amount,
             project_id: self.project_id,
+            // Story 85-2 : convention de saisie non exposée avant 85-7a —
+            // `false` à la création comme à la modification du brouillon.
+            prices_include_vat: false,
             lines: self
                 .lines
                 .iter()
@@ -644,6 +647,10 @@ impl CreateSupplierInvoiceRequest {
                     unit_price: l.unit_price,
                     vat_rate: l.vat_rate,
                     expense_account_id: l.expense_account_id,
+                    // Story 85-2 : colonnes posées, non exposées avant 85-7a.
+                    vat_code_id: None,
+                    vat_amount: None,
+                    declared_base_amount: None,
                 })
                 .collect(),
         })

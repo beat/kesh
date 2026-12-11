@@ -832,6 +832,7 @@ async fn seed_business(pool: &MySqlPool, label: &str) -> Business {
         pool,
         ctx.user_id,
         NewContact {
+            vat_number: None,
             company_id: ctx.company_id,
             contact_type: ContactType::Entreprise,
             name: format!("Client {label}"),
@@ -892,6 +893,7 @@ async fn validated_invoice(pool: &MySqlPool, biz: &Business) -> i64 {
         pool,
         biz.ctx.user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: biz.ctx.company_id,
             contact_id: biz.contact_id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
@@ -900,6 +902,8 @@ async fn validated_invoice(pool: &MySqlPool, biz: &Business) -> i64 {
             project_id: None,
             lines: vec![
                 NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: "Prestation".into(),
                     quantity: dec!(3),
                     unit_price: dec!(33.35),
@@ -908,6 +912,8 @@ async fn validated_invoice(pool: &MySqlPool, biz: &Business) -> i64 {
                     line_type: kesh_db::entities::LineType::Priced,
                 },
                 NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: "Marchandise".into(),
                     quantity: dec!(7),
                     unit_price: dec!(12.55),
@@ -1739,6 +1745,7 @@ async fn lettering_pieces(pool: &MySqlPool, biz: &Business) -> LetteringPieces {
         supplier_invoices::create_validated(
             pool,
             NewSupplierInvoice {
+                prices_include_vat: false,
                 company_id: company,
                 contact_id: supplier,
                 supplier_invoice_number: Some(numero.into()),
@@ -1750,6 +1757,9 @@ async fn lettering_pieces(pool: &MySqlPool, biz: &Business) -> LetteringPieces {
                 expected_payment_amount: None,
                 project_id: None,
                 lines: vec![NewSupplierInvoiceLine {
+                    vat_code_id: None,
+                    vat_amount: None,
+                    declared_base_amount: None,
                     description: "Achat".into(),
                     quantity: dec!(1),
                     unit_price: dec!(50),
@@ -2300,6 +2310,7 @@ async fn validating_a_backdated_invoice_is_refused_by_the_period_lock(pool: MySq
         &pool,
         biz.ctx.user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: biz.ctx.company_id,
             contact_id: biz.contact_id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
@@ -2307,6 +2318,8 @@ async fn validating_a_backdated_invoice_is_refused_by_the_period_lock(pool: MySq
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: "Prestation antidatée".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100.00),
@@ -4573,6 +4586,7 @@ async fn full_import_restores_a_supplier_invoice_under_the_centime(pool: MySqlPo
         let id = supplier_invoices::create_validated(
             &pool,
             NewSupplierInvoice {
+                prices_include_vat: false,
                 company_id: company,
                 contact_id: supplier,
                 supplier_invoice_number: Some(numero.into()),
@@ -4584,6 +4598,9 @@ async fn full_import_restores_a_supplier_invoice_under_the_centime(pool: MySqlPo
                 expected_payment_amount: None,
                 project_id: None,
                 lines: vec![NewSupplierInvoiceLine {
+                    vat_code_id: None,
+                    vat_amount: None,
+                    declared_base_amount: None,
                     description: "Achat".into(),
                     quantity: dec!(1),
                     unit_price: dec!(100.00),
@@ -5585,6 +5602,7 @@ async fn facture_numerotee(
     kesh_db::repositories::supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: biz.ctx.company_id,
             contact_id: supplier,
             // Story 48-12a (#975) : un numéro par facture — la règle anti-doublon
@@ -5598,6 +5616,9 @@ async fn facture_numerotee(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Achat".into(),
                 quantity: dec!(1),
                 unit_price: dec!(50),
@@ -6030,9 +6051,9 @@ async fn full_import_of_a_0_17_6_backup_takes_the_multi_currency_defaults(pool: 
         }
     }
     assert_eq!(
-        retirees, 14,
-        "les dix colonnes de la 37-1, les trois de la 37-3a (lignes d'écriture) et \
-         `vat_rates.jurisdiction` de la 81-1c"
+        retirees, 31,
+        "les dix colonnes de la 37-1, les trois de la 37-3a (lignes d'écriture), \
+         `vat_rates.jurisdiction` de la 81-1c et les dix-sept des documents codés (85-2)"
     );
     let ancienne = rezip_tout(&manifest, &data, &fichiers);
 
@@ -6821,6 +6842,199 @@ async fn full_import_of_a_backup_without_vat_returns_leaves_them_empty(pool: MyS
     assert_eq!(n, 0, "aucun décompte après l'import");
 }
 
+/// Story 85-2 — les dix-sept colonnes des documents codés : (table, colonne,
+/// valeur posée avant l'export, défaut attendu après l'import d'une
+/// sauvegarde qui ne les porte pas). Valeurs lues en texte (`CAST AS CHAR`).
+const COLONNES_DOCUMENTS_CODES: &[(&str, &str, &str, &str)] = &[
+    ("products", "vat_code_id", "CODE", "<NULL>"),
+    ("products", "price_type", "gross", "net"),
+    ("invoice_lines", "vat_code_id", "CODE", "<NULL>"),
+    ("invoice_lines", "price_type", "gross", "net"),
+    ("credit_note_lines", "vat_code_id", "CODE", "<NULL>"),
+    ("credit_note_lines", "price_type", "gross", "net"),
+    ("invoices", "vat_rounding", "per_rate", "per_line"),
+    ("invoices", "supply_country", "DE", "<NULL>"),
+    ("invoices", "customer_vat_number", "DE123456789", "<NULL>"),
+    ("credit_notes", "vat_rounding", "per_rate", "per_line"),
+    ("supplier_invoices", "prices_include_vat", "1", "0"),
+    ("supplier_invoice_lines", "vat_code_id", "CODE", "<NULL>"),
+    ("supplier_invoice_lines", "vat_amount", "8.1000", "<NULL>"),
+    (
+        "supplier_invoice_lines",
+        "declared_base_amount",
+        "100.0000",
+        "<NULL>",
+    ),
+    ("contacts", "vat_number", "DE123456789", "<NULL>"),
+    (
+        "company_invoice_settings",
+        "default_product_price_type",
+        "gross",
+        "net",
+    ),
+    ("company_invoice_settings", "price_display", "gross", "net"),
+];
+
+/// Les valeurs d'une colonne, en texte, pour la société (toutes les lignes).
+async fn valeurs_colonne(pool: &MySqlPool, table: &str, colonne: &str) -> Vec<String> {
+    sqlx::query_scalar(&format!(
+        "SELECT COALESCE(CAST(`{colonne}` AS CHAR), '<NULL>') FROM {table}"
+    ))
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// Story 85-2 (AC-7, `import_sauvegarde_sans_colonnes_tva_documents`) — une
+/// sauvegarde de la version précédente (simulée : les dix-sept colonnes
+/// retirées du manifeste et des données) se réimporte : 200, chaque colonne à
+/// son défaut (`net`, `per_line`, 0, NULL), sur chaque ligne. Et l'aller-retour
+/// d'une sauvegarde qui les porte rend les valeurs posées (export générique,
+/// colonnes lues à `information_schema`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_sauvegarde_sans_colonnes_tva_documents(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Documents codés 85-2").await;
+    let c = biz.ctx.company_id;
+    let facture = validated_invoice(&pool, &biz).await;
+    let code: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, valid_effective) \
+         VALUES (?, 'V85', 'Libellé', 'sale', 'normal', TRUE) RETURNING id",
+    )
+    .bind(c)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    // Un article, un avoir (sur une facture annulée posée en SQL brut), une
+    // facture fournisseur : une ligne au moins dans chacune des neuf tables.
+    sqlx::query(
+        "INSERT INTO products (company_id, name, unit_price, vat_rate) \
+         VALUES (?, 'Conseil', 150.00, 8.10)",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let ecriture: i64 = sqlx::query_scalar("SELECT journal_entry_id FROM invoices WHERE id = ?")
+        .bind(facture)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let annulee = sqlx::query(
+        "INSERT INTO invoices (company_id, contact_id, status, date, total_amount) \
+         VALUES (?, ?, 'cancelled', '2026-03-10', 100.00)",
+    )
+    .bind(c)
+    .bind(biz.contact_id)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id();
+    let avoir = sqlx::query(
+        "INSERT INTO credit_notes (company_id, contact_id, invoice_id, credit_note_number, \
+         status, date, total_amount, journal_entry_id) \
+         VALUES (?, ?, ?, 'AV-2026-001', 'issued', '2026-03-15', 100.00, ?)",
+    )
+    .bind(c)
+    .bind(biz.contact_id)
+    .bind(annulee)
+    .bind(ecriture)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id();
+    sqlx::query(
+        "INSERT INTO credit_note_lines (credit_note_id, position, description, quantity, \
+         unit_price, vat_rate, line_total) VALUES (?, 0, 'Conseil', 1, 100.00, 8.10, 100.00)",
+    )
+    .bind(avoir)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let fournisseur = sqlx::query(
+        "INSERT INTO supplier_invoices (company_id, contact_id, status, invoice_date, \
+         total_amount) VALUES (?, ?, 'draft', '2026-03-05', 108.10)",
+    )
+    .bind(c)
+    .bind(biz.contact_id)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id();
+    sqlx::query(
+        "INSERT INTO supplier_invoice_lines (supplier_invoice_id, position, description, \
+         quantity, unit_price, vat_rate, line_total, expense_account_id) \
+         VALUES (?, 0, 'Fournitures', 1, 100.00, 8.10, 100.00, ?)",
+    )
+    .bind(fournisseur)
+    .bind(biz.accounts["4000"])
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Les valeurs non par défaut, sur chaque ligne (les lignes chiffrées
+    // seulement pour le code : un commentaire n'en porte pas).
+    for (table, colonne, valeur, _) in COLONNES_DOCUMENTS_CODES {
+        let valeur = if *valeur == "CODE" {
+            code.to_string()
+        } else {
+            format!("'{valeur}'")
+        };
+        sqlx::query(&format!("UPDATE {table} SET {colonne} = {valeur}"))
+            .execute(&pool)
+            .await
+            .unwrap_or_else(|e| panic!("montage : {table}.{colonne} : {e}"));
+    }
+    let attendu = |valeur: &str| {
+        if valeur == "CODE" {
+            code.to_string()
+        } else {
+            valeur.to_string()
+        }
+    };
+    for (table, colonne, valeur, _) in COLONNES_DOCUMENTS_CODES {
+        let lues = valeurs_colonne(&pool, table, colonne).await;
+        assert!(!lues.is_empty(), "montage : {table} porte une ligne");
+        assert!(
+            lues.iter().all(|v| *v == attendu(valeur)),
+            "montage : {table}.{colonne} = {lues:?}"
+        );
+    }
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+
+    // Aller-retour : la sauvegarde qui porte les colonnes les rend.
+    let resp = post_import(&app, &biz.ctx.jwt, backup.clone()).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    for (table, colonne, valeur, _) in COLONNES_DOCUMENTS_CODES {
+        let lues = valeurs_colonne(&pool, table, colonne).await;
+        assert!(!lues.is_empty(), "aller-retour : {table} porte une ligne");
+        assert!(
+            lues.iter().all(|v| *v == attendu(valeur)),
+            "aller-retour : {table}.{colonne} = {lues:?}"
+        );
+    }
+
+    // La sauvegarde de la version précédente : sans les dix-sept colonnes.
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    for (table, colonne, _, _) in COLONNES_DOCUMENTS_CODES {
+        recrire_table(&mut manifest, &mut data, table, |o| {
+            assert!(o.remove(*colonne).is_some(), "montage : {table}.{colonne}");
+        });
+        strip_column(&mut manifest, table, colonne);
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    for (table, colonne, _, defaut) in COLONNES_DOCUMENTS_CODES {
+        let lues = valeurs_colonne(&pool, table, colonne).await;
+        assert!(!lues.is_empty(), "import : {table} porte une ligne");
+        assert!(
+            lues.iter().all(|v| v == defaut),
+            "import : {table}.{colonne} prend son défaut {defaut}, reçu {lues:?}"
+        );
+    }
+    assert_eq!(COLONNES_DOCUMENTS_CODES.len(), 17);
+}
+
 /// Story tva1-3 (AC-14) — une sauvegarde **antérieure**, sans les deux tables
 /// des réglages TVA (simulée : retirées du manifeste et des données), se
 /// réimporte : 200, tables vides — la société est non assujettie — même si la
@@ -7219,6 +7433,8 @@ async fn import_sauvegarde_aller_retour_ligne_de_commentaire(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
     let biz = seed_business(&pool, "T3b").await;
     let neutre = |lt: LineType, desc: &str| NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         description: desc.into(),
         quantity: dec!(0),
         unit_price: dec!(0),
@@ -7230,6 +7446,7 @@ async fn import_sauvegarde_aller_retour_ligne_de_commentaire(pool: MySqlPool) {
         &pool,
         biz.ctx.user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: biz.ctx.company_id,
             contact_id: biz.contact_id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
@@ -7239,6 +7456,8 @@ async fn import_sauvegarde_aller_retour_ligne_de_commentaire(pool: MySqlPool) {
             lines: vec![
                 neutre(LineType::Heading, "Travaux"),
                 NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: "Prestation".into(),
                     quantity: dec!(2),
                     unit_price: dec!(50),
@@ -7949,21 +8168,23 @@ async fn full_import_keeps_vat_codes_on_lines_and_takes_a_backup_without_them(po
     assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
     assert_eq!(colonnes_tva(&pool, c).await, avant, "relu à l'identique");
 
-    for colonne in [
-        "vat_code_id",
-        "vat_role",
-        "vat_group",
-        "vat_base_amount",
-        "default_vat_code_id",
+    // Story 85-2 : la garde porte sur la table (`journal_entry_lines`,
+    // `accounts`) — les `vat_code_id` des documents codés y sont inscrits, eux.
+    for (table, colonne) in [
+        ("journal_entry_lines", "vat_code_id"),
+        ("journal_entry_lines", "vat_role"),
+        ("journal_entry_lines", "vat_group"),
+        ("journal_entry_lines", "vat_base_amount"),
+        ("accounts", "default_vat_code_id"),
     ] {
         assert!(
             !kesh_db::backup::ABSENCES_ADMISES_EPIC_37
                 .iter()
                 .any(|e| matches!(
                     e.absence,
-                    kesh_db::backup::Absence::Colonne(_, col) if col == colonne
+                    kesh_db::backup::Absence::Colonne(t, col) if t == table && col == colonne
                 )),
-            "{colonne} n'a pas à figurer à ABSENCES_ADMISES_EPIC_37"
+            "{table}.{colonne} n'a pas à figurer à ABSENCES_ADMISES_EPIC_37"
         );
     }
     let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);

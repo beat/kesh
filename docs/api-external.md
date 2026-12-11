@@ -2281,7 +2281,9 @@ neuve, gardée si le code la portait déjà. `?includeInactive=` n'admet que `tr
 ou `false` (autre valeur : `400 VALIDATION_ERROR`).
 *Depuis la release de l'Epic 81*, un code est **employé** (`inUse` vrai) s'il est
 l'équivalent d'un autre code, s'il est posé sur une ligne d'écriture (`vat.codeId`)
-ou s'il est le code par défaut d'un compte (`defaultVatCodeId`). Un `DELETE` qui
+ou s'il est le code par défaut d'un compte (`defaultVatCodeId`) ; *depuis l'Epic 85*,
+aussi s'il est posé sur un article ou sur une ligne de facture, d'avoir ou de facture
+fournisseur (colonnes `vat_code_id`, Story 85-2). Un `DELETE` qui
 rencontre un emploi posé entre son décompte et la suppression rend aussi
 `409 VAT_CODE_IN_USE` (`details.id`) ; un interblocage avec une écriture qui le
 modifie est rejoué par le serveur. Une ligne ou un compte qui vise un code
@@ -2364,6 +2366,25 @@ existant ne change de colonnes. *Story 81-1c* : `vat_registrations.csv` gagne
 les inscriptions, de toute juridiction et de tout régime. `form_box` de
 `vat_codes.csv` reste le chiffre posé (un chiffre déduit du taux n'est pas une
 donnée).
+
+**L'export global et les documents codés** *(Story 85-2, Epic 85)*. Neuf fichiers
+de `GET /exports/global.zip` gagnent des colonnes, **en fin de ligne** (les
+colonnes d'avant ne bougent pas ; un lecteur par position n'a rien à changer) :
+`products.csv` gagne `vat_code_id` (le code TVA proposé, vide = aucun) et
+`price_type` (`net` ou `gross`) ; `invoices.csv` gagne `vat_rounding`
+(`per_line` ou `per_rate`), `supply_country` (code pays à deux lettres, vide
+pour un brouillon et les pièces d'avant) et `customer_vat_number` (vide =
+aucun) ; `invoice_lines.csv` et `credit_note_lines.csv` gagnent, après
+`line_type`, `vat_code_id` (vide = aucun) et `price_type` ; `credit_notes.csv`
+gagne `vat_rounding` ; `supplier_invoices.csv` gagne `prices_include_vat`
+(`true` ou `false`) ; `supplier_invoice_lines.csv` gagne `vat_code_id`,
+`vat_amount` et `declared_base_amount` (quatre décimales, vides = non saisis) ;
+`contacts.csv` gagne `vat_number` (vide = aucun) ; `company_invoice_settings.csv`
+gagne `default_product_price_type` et `price_display` (`net` ou `gross`). Les
+pièces d'avant l'Epic 85 portent les valeurs par défaut (`net`, `per_line`,
+`false`, cellules vides). Aucune route ne lit ni n'écrit encore ces champs : ils
+viennent avec les stories suivantes de l'Epic 85 (et l'affichage `price_display`
+avec l'Epic 88) ; les réponses JSON ne changent pas.
 
 **Inscriptions au registre suisse** (*Story 81-1c*). `GET /vat-settings`, le statut
 à une date et les mutations des inscriptions ne voient que les **inscriptions au
@@ -3206,7 +3227,7 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `PROVIDER_CURRENCY_DUPLICATE` | `POST /bank-accounts`, `PUT /bank-accounts/{id}`, `POST /paypal-imports`, `POST /wise-imports`, `POST /stripe-imports` : le compte du prestataire (même prestataire, même libellé) a déjà un compte bancaire dans cette devise. `details: { account, currency, bankAccountId }`. *(depuis la v0.20.0.)* |
 | `409` | `PROVIDER_ACCOUNT_IN_USE` | `PUT /bank-accounts/{id}` : retirer les réglages, changer le libellé, le compte du plan ou le prestataire d'un compte de prestataire (PayPal, Wise, Stripe) qui porte des transactions. `details.bankAccountId`. *(depuis la v0.20.0.)* |
 | `409` | `VAT_CODE_DUPLICATE` | `POST /vat-codes`, `PUT /vat-codes/{id}` : le code est déjà pris dans la société — sans égard à la casse ni aux espaces de fin (`tva` heurte `TVA`). `details.code`. *(depuis la release de l'Epic 81.)* |
-| `409` | `VAT_CODE_IN_USE` | `DELETE /vat-codes/{id}` d'un code employé, ou `PUT /vat-codes/{id}` qui change le genre, le chiffre, la catégorie ou les méthodes d'un code employé (le code, le libellé, la part déductible, l'état actif et les équivalences restent modifiables ; un code employé se désactive). `details.id`. *(depuis la release de l'Epic 81.)* Employé : équivalent d'un autre code, ou, *depuis la release de l'Epic 81*, posé sur une ligne d'écriture ou code par défaut d'un compte — y compris un emploi posé pendant le `DELETE`. |
+| `409` | `VAT_CODE_IN_USE` | `DELETE /vat-codes/{id}` d'un code employé, ou `PUT /vat-codes/{id}` qui change le genre, le chiffre, la catégorie ou les méthodes d'un code employé (le code, le libellé, la part déductible, l'état actif et les équivalences restent modifiables ; un code employé se désactive). `details.id`. *(depuis la release de l'Epic 81.)* Employé : équivalent d'un autre code, ou, *depuis la release de l'Epic 81*, posé sur une ligne d'écriture ou code par défaut d'un compte, et, *depuis l'Epic 85*, posé sur un article ou sur une ligne de facture, d'avoir ou de facture fournisseur — y compris un emploi posé pendant le `DELETE`. |
 | `409` | `VAT_FORM_UNAVAILABLE` | `GET /vat-periods/{year}`, `GET /vat-periods/{year}/{period}/form` (et son export, la concordance `…/concordance` et le fichier XML `…/xml`) : le formulaire de décompte n'est pas servi. `details: { reason, year, period }`, `reason` : `year_not_set`, `not_registered`, `method_not_served` (avec `details.method`) ou `consideration_not_served` ; § 7, note ¹ᵉ. *(depuis la release de l'Epic 83.)* |
 | `404` | `VAT_PERIOD_NOT_FOUND` | `GET /vat-periods/{year}/{period}/form` (et son export, et `…/concordance`, et `…/xml`) : numéro de période illisible ou hors de 1 au nombre de périodes de la périodicité de l'année. `details: { year, period, periodicity, count }`. *(depuis la release de l'Epic 83.)* |
 | `409` | `VAT_XML_SUBMISSION_TYPE_NOT_SERVED` | `GET /vat-periods/{year}/{period}/xml?submissionType=3` : la concordance annuelle (un delta contre les décomptes déposés) ne se tire pas du grand livre d'une période ; elle se produit depuis la concordance annuelle (§ « La concordance annuelle »). Contrôlé avant l'année. `details: { submissionType: 3, reason: "needs_filed_returns", annualReconciliation? }` (`annualReconciliation`, la route de la concordance de l'année du chemin, *depuis la release de l'Epic 84*). *(depuis la release de l'Epic 83.)* |

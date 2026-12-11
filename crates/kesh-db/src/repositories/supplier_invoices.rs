@@ -44,7 +44,7 @@ const FIND_SCOPED_SQL: &str = "SELECT id, company_id, contact_id, supplier_invoi
     internal_number, status, invoice_date, due_date, total_amount, creditor_iban, creditor_qr_iban, payment_reference, \
     expected_payment_amount, project_id, purchase_journal_entry_id, settlement_type, settlement_bank_account_id, \
     settlement_account_id, settlement_journal_entry_id, settlement_journal_entry_line_id, paid_at, \
-    version, created_at, updated_at \
+    prices_include_vat, version, created_at, updated_at \
     FROM supplier_invoices WHERE id = ? AND company_id = ?";
 
 /// Le fragment `SET` qui **vide le règlement** d'une facture fournisseur —
@@ -69,10 +69,12 @@ pub const SUPPLIER_INVOICE_COLUMNS_SI: &str = "si.id, si.company_id, si.contact_
     si.creditor_iban, si.creditor_qr_iban, si.payment_reference, si.expected_payment_amount, \
     si.project_id, si.purchase_journal_entry_id, si.settlement_type, \
     si.settlement_bank_account_id, si.settlement_account_id, si.settlement_journal_entry_id, \
-    si.settlement_journal_entry_line_id, si.paid_at, si.version, si.created_at, si.updated_at";
+    si.settlement_journal_entry_line_id, si.paid_at, si.prices_include_vat, si.version, \
+    si.created_at, si.updated_at";
 
 const LINE_COLUMNS: &str = "id, supplier_invoice_id, position, description, quantity, unit_price, \
-    vat_rate, line_total, expense_account_id, created_at";
+    vat_rate, line_total, expense_account_id, vat_code_id, vat_amount, declared_base_amount, \
+    created_at";
 
 /// Résultat de l'enregistrement / paiement (entête + lignes).
 #[derive(Debug, Clone)]
@@ -112,6 +114,8 @@ fn snapshot_json(inv: &SupplierInvoice, lines: &[SupplierInvoiceLine]) -> serde_
         "purchaseJournalEntryId": inv.purchase_journal_entry_id,
         "settlementType": inv.settlement_type,
         "settlementJournalEntryId": inv.settlement_journal_entry_id,
+        // Story 85-2 : la convention de saisie des prix de la pièce.
+        "pricesIncludeVat": inv.prices_include_vat,
         "lines": lines.iter().map(|l| serde_json::json!({
             "position": l.position,
             "description": l.description,
@@ -120,6 +124,10 @@ fn snapshot_json(inv: &SupplierInvoice, lines: &[SupplierInvoiceLine]) -> serde_
             "vatRate": l.vat_rate.to_string(),
             "lineTotal": l.line_total.to_string(),
             "expenseAccountId": l.expense_account_id,
+            // Story 85-2 : code TVA, TVA saisie, base déclarée.
+            "vatCodeId": l.vat_code_id,
+            "vatAmount": l.vat_amount.map(|d| d.to_string()),
+            "declaredBaseAmount": l.declared_base_amount.map(|d| d.to_string()),
         })).collect::<Vec<_>>(),
     })
 }
@@ -863,7 +871,8 @@ async fn insert_lines(
         sqlx::query(
             "INSERT INTO supplier_invoice_lines \
              (supplier_invoice_id, position, description, quantity, unit_price, vat_rate, \
-              line_total, expense_account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+              line_total, expense_account_id, vat_code_id, vat_amount, declared_base_amount) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(invoice_id)
         .bind(position as i32)
@@ -873,6 +882,10 @@ async fn insert_lines(
         .bind(line.vat_rate)
         .bind(*line_total)
         .bind(line.expense_account_id)
+        // Story 85-2 : écrits tels que portés, aucune règle (85-7a).
+        .bind(line.vat_code_id)
+        .bind(line.vat_amount)
+        .bind(line.declared_base_amount)
         .execute(&mut **tx)
         .await
         .map_err(map_db_error)?;
@@ -967,8 +980,8 @@ pub async fn create_draft_in_tx_with_policy(
         "INSERT INTO supplier_invoices \
          (company_id, contact_id, supplier_invoice_number, status, invoice_date, due_date, \
           total_amount, creditor_iban, creditor_qr_iban, payment_reference, \
-          expected_payment_amount, project_id, purchase_journal_entry_id) \
-         VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
+          expected_payment_amount, project_id, purchase_journal_entry_id, prices_include_vat) \
+         VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)",
     )
     .bind(new.company_id)
     .bind(new.contact_id)
@@ -981,6 +994,7 @@ pub async fn create_draft_in_tx_with_policy(
     .bind(&new.payment_reference)
     .bind(new.expected_payment_amount)
     .bind(new.project_id)
+    .bind(new.prices_include_vat)
     .execute(&mut **tx)
     .await
     .map_err(map_db_error)?
@@ -1178,7 +1192,7 @@ pub async fn update_draft_in_tx_with_policy(
         "UPDATE supplier_invoices SET contact_id = ?, supplier_invoice_number = ?, \
          invoice_date = ?, due_date = ?, total_amount = ?, creditor_iban = ?, \
          creditor_qr_iban = ?, payment_reference = ?, expected_payment_amount = ?, \
-         project_id = ?, version = version + 1 \
+         project_id = ?, prices_include_vat = ?, version = version + 1 \
          WHERE id = ? AND company_id = ? AND version = ? AND status = 'draft'",
     )
     .bind(new.contact_id)
@@ -1191,6 +1205,8 @@ pub async fn update_draft_in_tx_with_policy(
     .bind(&new.payment_reference)
     .bind(new.expected_payment_amount)
     .bind(new.project_id)
+    // Story 85-2 (C-2-6) : convention de saisie, modifiable sur le brouillon.
+    .bind(new.prices_include_vat)
     .bind(id)
     .bind(company_id)
     .bind(version)
@@ -2131,6 +2147,10 @@ pub async fn validate_in_tx(
             unit_price: l.unit_price,
             vat_rate: l.vat_rate,
             expense_account_id: l.expense_account_id,
+            // Story 85-2 : copie d'identité (aucune règle avant 85-7a).
+            vat_code_id: l.vat_code_id,
+            vat_amount: l.vat_amount,
+            declared_base_amount: l.declared_base_amount,
         })
         .collect();
 
@@ -3907,7 +3927,8 @@ pub async fn list_all_by_company(
          invoice_date, due_date, total_amount, creditor_iban, creditor_qr_iban, payment_reference, \
          expected_payment_amount, project_id, purchase_journal_entry_id, settlement_type, \
          settlement_bank_account_id, settlement_account_id, settlement_journal_entry_id, \
-         settlement_journal_entry_line_id, paid_at, version, created_at, updated_at \
+         settlement_journal_entry_line_id, paid_at, prices_include_vat, version, created_at, \
+         updated_at \
          FROM supplier_invoices WHERE company_id = ? ORDER BY id",
     )
     .bind(company_id)
@@ -3925,7 +3946,8 @@ pub async fn list_all_lines_by_company(
 ) -> Result<Vec<SupplierInvoiceLine>, DbError> {
     sqlx::query_as::<_, SupplierInvoiceLine>(
         "SELECT sil.id, sil.supplier_invoice_id, sil.position, sil.description, sil.quantity, \
-         sil.unit_price, sil.vat_rate, sil.line_total, sil.expense_account_id, sil.created_at \
+         sil.unit_price, sil.vat_rate, sil.line_total, sil.expense_account_id, sil.vat_code_id, \
+         sil.vat_amount, sil.declared_base_amount, sil.created_at \
          FROM supplier_invoice_lines sil \
          JOIN supplier_invoices si ON sil.supplier_invoice_id = si.id \
          WHERE si.company_id = ? \

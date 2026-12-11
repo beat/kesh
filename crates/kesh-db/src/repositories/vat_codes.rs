@@ -54,6 +54,13 @@ pub const EMPLOIS: &[(&str, &str)] = &[
     // défaut d'un compte.
     ("journal_entry_lines", "vat_code_id"),
     ("accounts", "default_vat_code_id"),
+    // Story 85-2 (C-2-14) : les documents codés — le code proposé d'un article
+    // et le code copié sur une ligne de facture, d'avoir ou de facture
+    // fournisseur.
+    ("products", "vat_code_id"),
+    ("invoice_lines", "vat_code_id"),
+    ("credit_note_lines", "vat_code_id"),
+    ("supplier_invoice_lines", "vat_code_id"),
 ];
 
 /// Les clés étrangères vers `vat_codes(id)` qui ne sont **pas** des emplois :

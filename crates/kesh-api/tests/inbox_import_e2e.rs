@@ -181,6 +181,7 @@ async fn setup(pool: &MySqlPool) -> Ctx {
         pool,
         seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Fournisseur SA".into(),
@@ -2976,6 +2977,7 @@ async fn make_contact(pool: &MySqlPool, ctx: &Ctx, name: &str) -> i64 {
         pool,
         ctx.seeded.admin_user_id,
         NewContact {
+            vat_number: None,
             company_id: ctx.seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: name.into(),

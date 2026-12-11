@@ -84,6 +84,7 @@ async fn validated_invoice(
         pool,
         seeded.admin_user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id: seeded.company_id,
             contact_id,
             date: D(),
@@ -93,6 +94,8 @@ async fn validated_invoice(
             lines: lines
                 .iter()
                 .map(|(ht, rate)| NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: "Prestation".into(),
                     quantity: dec!(1),
                     unit_price: *ht,

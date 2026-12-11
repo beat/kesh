@@ -413,6 +413,7 @@ pub async fn societe_complete(
 
 fn contact(company_id: i64, nom: String, client: bool) -> NewContact {
     NewContact {
+        vat_number: None,
         company_id,
         contact_type: ContactType::Entreprise,
         name: nom,
@@ -442,6 +443,7 @@ fn contact(company_id: i64, nom: String, client: bool) -> NewContact {
 /// l'adresse d'affichage, le dépôt la compose des quatre composants.
 fn client_piege(company_id: i64, marque: char) -> NewContact {
     NewContact {
+        vat_number: None,
         contact_type: ContactType::Personne,
         first_name: Some(seme(marque, "client_prenom")),
         last_name: Some(seme(marque, "client_nom_de_famille")),
@@ -572,6 +574,7 @@ pub async fn semer(
         pool,
         user_id,
         NewInvoice {
+            vat_rounding: Default::default(),
             company_id,
             contact_id: client.id,
             date: aujourd_hui,
@@ -579,6 +582,8 @@ pub async fn semer(
             payment_terms: Some(seme(marque, "facture_conditions")),
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: seme(marque, "facture_ligne"),
                 quantity: Decimal::ONE,
                 unit_price: cent,
@@ -616,6 +621,7 @@ pub async fn semer(
     let ff = supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id,
             contact_id: fournisseur.id,
             supplier_invoice_number: Some(seme(marque, "ff_numero")),
@@ -627,6 +633,9 @@ pub async fn semer(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: seme(marque, "ff_ligne"),
                 quantity: Decimal::ONE,
                 unit_price: Decimal::new(50, 0),
