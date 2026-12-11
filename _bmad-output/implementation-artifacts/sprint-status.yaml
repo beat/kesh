@@ -1666,7 +1666,7 @@ development_status:
   # release b ; fichier epic-85-documents-codes.md ; branche epic/tva-5-documents ; fiches seulement, développement après l'Epic 84.
   epic-85: in-progress  # 2026-12-11 développement (base : tête de epic/tva-4-depots fusionnée, 93fd9ba10) ; 2026-12-10 kickoff (partie de epic/tva-4-depots 75f6a73c5) ; dix stories ; plafond du solde : 3 issues ; closes #525, #1198, #396
   85-1-avoir-solde-compte-de-la-vente: ready-for-dev  # #525, #1198
-  85-2-documents-codes-schema: ready-for-dev  # migration 20261214000001_vat_documents
+  85-2-documents-codes-schema: done  # 2026-12-11 revue de code P1 (0/0/1/6), P2 ciblée (0/0/0/3) ; nextest complète 8835/8835 ; fusionnée ; migration 20261214000001_vat_documents
   85-3-pied-de-document-calcul: drafted  # validation au plafond de huit passes, HIGH de la P8 corrigé sans relecture : décision attendue
   85-4a-articles-factures-codes-serveur: ready-for-dev  # refs #396
   85-4b-articles-factures-codes-ecran: ready-for-dev

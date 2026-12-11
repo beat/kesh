@@ -1,6 +1,6 @@
 # Story 85-2 : Documents codés — schéma et persistance
 
-Status: review
+Status: done
 
 Epic 85 « Les documents codés » (TVA-5). **La migration unique de l'epic** (registre C-0-2). Aucune route, aucun
 écran, **aucun comportement neuf** : les valeurs par défaut gardent le comportement actuel ; les règles viennent avec
