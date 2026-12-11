@@ -856,44 +856,32 @@ async fn a_written_off_invoice_is_no_reconciliation_candidate(pool: MySqlPool) {
 }
 
 /// La garde `Σ TVA < A` de la fonction pure — inatteignable par le prorata,
-/// donc exercée avec des parts injectées.
+/// donc exercée avec des parts injectées (chacune avec son compte, Story 85-1).
 #[test]
 fn write_off_lines_refuse_vat_reaching_the_amount() {
     use kesh_core::accounting::vat::VatRateShare;
-    let share = |vat| VatRateShare {
-        rate_percent: dec!(8.10),
-        base_ht: dec!(0),
-        vat_amount: vat,
+    let share = |vat| {
+        (
+            VatRateShare {
+                rate_percent: dec!(8.10),
+                base_ht: dec!(0),
+                vat_amount: vat,
+            },
+            3,
+        )
     };
-    let err = invoice_settlements::write_off_journal_lines(
-        1,
-        2,
-        Some(3),
-        None,
-        dec!(1.00),
-        &[share(dec!(1.00))],
-    )
-    .unwrap_err();
+    let err =
+        invoice_settlements::write_off_journal_lines(1, 2, None, dec!(1.00), &[share(dec!(1.00))])
+            .unwrap_err();
     assert!(matches!(err, DbError::Invariant(_)), "{err:?}");
     // Juste sous le montant : l'écriture se construit, équilibrée.
-    let lines = invoice_settlements::write_off_journal_lines(
-        1,
-        2,
-        Some(3),
-        None,
-        dec!(1.00),
-        &[share(dec!(0.99))],
-    )
-    .unwrap();
+    let lines =
+        invoice_settlements::write_off_journal_lines(1, 2, None, dec!(1.00), &[share(dec!(0.99))])
+            .unwrap();
     let debit: Decimal = lines.iter().map(|l| l.debit).sum();
     let credit: Decimal = lines.iter().map(|l| l.credit).sum();
     assert_eq!(debit, credit);
     assert_eq!(lines[0].debit, dec!(0.01));
-    // Des parts sans compte de TVA : erreur de l'appelant.
-    assert!(
-        invoice_settlements::write_off_journal_lines(1, 2, None, None, dec!(10), &[share(dec!(1))])
-            .is_err()
-    );
 }
 
 /// Revue P1 (B1) — la **fraction de centime** d'un reste exact à quatre décimales
@@ -903,8 +891,7 @@ fn write_off_lines_refuse_vat_reaching_the_amount() {
 fn write_off_lines_route_the_sub_centime_to_the_rounding_account() {
     // 10.0050 → 10.01 au centime, écart −0.0050 au crédit du compte d'arrondi 9.
     let lines =
-        invoice_settlements::write_off_journal_lines(1, 2, None, Some(9), dec!(10.0050), &[])
-            .unwrap();
+        invoice_settlements::write_off_journal_lines(1, 2, Some(9), dec!(10.0050), &[]).unwrap();
     let got: Vec<_> = lines
         .iter()
         .map(|l| (l.account_id, l.debit, l.credit))
@@ -918,13 +905,10 @@ fn write_off_lines_route_the_sub_centime_to_the_rounding_account() {
         ]
     );
     // Sans compte d'arrondi : erreur de l'appelant, rien n'est écrit en charge.
-    assert!(
-        invoice_settlements::write_off_journal_lines(1, 2, None, None, dec!(10.0050), &[]).is_err()
-    );
+    assert!(invoice_settlements::write_off_journal_lines(1, 2, None, dec!(10.0050), &[]).is_err());
     // Nature `rounding` : le compte de la nature EST le compte d'arrondi.
     let lines =
-        invoice_settlements::write_off_journal_lines(9, 2, None, Some(9), dec!(0.0040), &[])
-            .unwrap();
+        invoice_settlements::write_off_journal_lines(9, 2, Some(9), dec!(0.0040), &[]).unwrap();
     let got: Vec<_> = lines
         .iter()
         .map(|l| (l.account_id, l.debit, l.credit))
@@ -1228,8 +1212,7 @@ async fn a_sub_half_centime_remainder_under_another_nature_goes_to_the_rounding_
 #[test]
 fn write_off_lines_put_a_sub_half_centime_remainder_on_the_rounding_account() {
     let lines =
-        invoice_settlements::write_off_journal_lines(1, 2, None, Some(9), dec!(0.0040), &[])
-            .unwrap();
+        invoice_settlements::write_off_journal_lines(1, 2, Some(9), dec!(0.0040), &[]).unwrap();
     let got: Vec<_> = lines
         .iter()
         .map(|l| (l.account_id, l.debit, l.credit))

@@ -9,12 +9,13 @@
 //!
 //! Refus (erreurs métier) : facture inexistante, non `validated` (AC2),
 //! déjà encaissée `paid_at IS NOT NULL` (AC2bis), déjà créditée (AC3),
-//! exercice fermé sur la date de l'avoir (AC10), produit de repli ou TVA due
-//! non configurés dans les réglages, compte de l'avoir archivé —
-//! `CreditNoteAccountsArchived` (créance ou arrondi de la vente, TVA due) et
+//! exercice fermé sur la date de l'avoir (AC10), produit de repli non configuré
+//! dans les réglages, TVA de la vente introuvable sur son écriture
+//! (`SaleVatNotFound`), compte de l'avoir archivé — `CreditNoteAccountsArchived`
+//! (créance ou arrondi de la vente, TVA de la vente) et
 //! `CreditNoteRevenueAccountsArchived` (comptes de produit). Depuis la Story
 //! 15-6a, la créance et le compte d'arrondi se lisent sur l'écriture de vente,
-//! non dans les réglages.
+//! non dans les réglages ; depuis la Story 85-1 (#525), la TVA aussi.
 
 use rust_decimal::Decimal;
 use sqlx::MySqlPool;
@@ -25,7 +26,9 @@ use crate::entities::{
 };
 use crate::errors::{DbError, NumberedDocument, map_db_error};
 use crate::repositories::audit_log;
-use crate::repositories::invoice_settlements::{credit_note_ttc_derived_sql, credit_note_ttc_sql};
+use crate::repositories::invoice_settlements::{
+    SaleVatLine, credit_note_ttc_derived_sql, credit_note_ttc_sql,
+};
 use crate::repositories::invoices::line_ttc_sql;
 
 /// La liste des avoirs, TTC compris (Story 90-1, #1874) : même table dérivée
@@ -186,34 +189,6 @@ pub async fn list(
     Ok((items, total))
 }
 
-/// La TVA d'un avoir **agrégée par taux** — somme des TVA arrondies par ligne,
-/// itération par taux croissant (Story 15-6a, AC6 ; choix C-15-6-32).
-///
-/// **Source unique** de « l'avoir émet de la TVA » ([`credit_note_emits_vat`]) :
-/// le générateur [`generate_credit_note_journal_lines`] l'emploie pour écrire
-/// les lignes, et [`create_credit_note`] pour décider, **avant** l'exercice, si
-/// le compte de TVA due fait partie des comptes à verrouiller. Un
-/// `any(vat_rate > 0)` en divergerait (une ligne à taux positif dont la TVA
-/// s'arrondit à zéro).
-fn credit_note_vat_by_rate(
-    lines: &[(Decimal, Decimal, Option<i64>)],
-) -> std::collections::BTreeMap<Decimal, Decimal> {
-    use kesh_core::accounting::vat::line_vat_amount;
-    let mut vat_by_rate = std::collections::BTreeMap::new();
-    for (line_total, vat_rate, _) in lines {
-        *vat_by_rate.entry(*vat_rate).or_insert(Decimal::ZERO) +=
-            line_vat_amount(*line_total, *vat_rate);
-    }
-    vat_by_rate
-}
-
-/// L'avoir écrit-il au moins une ligne de TVA due ? — total des TVA agrégées
-/// par [`credit_note_vat_by_rate`] strictement positif (somme des arrondis par
-/// ligne, jamais réarrondie).
-fn credit_note_emits_vat(vat_by_rate: &std::collections::BTreeMap<Decimal, Decimal>) -> bool {
-    vat_by_rate.values().copied().sum::<Decimal>() > Decimal::ZERO
-}
-
 /// Génère les lignes de l'écriture de **contre-passation** d'un avoir (DC2).
 ///
 /// Inverse exact de `invoices::generate_invoice_journal_lines` (swap débit↔crédit,
@@ -226,10 +201,16 @@ fn credit_note_emits_vat(vat_by_rate: &std::collections::BTreeMap<Decimal, Decim
 /// - `[1..M]` Débit produit, **une ligne par compte de produit effectif** dont le
 ///   montant agrégé est `> 0`, triées par `account_id` croissant (annule chaque
 ///   crédit produit de la facture) — Story 16-1a, décision D5
-/// - `[M+1..]` Débit TVA due (2200) = TVA par taux > 0 (annule la TVA due)
+/// - `[M+1..]` Débit de la TVA : **une ligne par ligne de TVA de la vente**,
+///   sur le compte et pour le montant que la vente a crédités (Story 85-1,
+///   #525), dans l'ordre reçu. Le générateur écrit le compte que porte chaque
+///   [`SaleVatLine`], sans le relire ni le comparer à la vente.
 ///
 /// `lines` = `(line_total, vat_rate, revenue_account_id)` snapshotés depuis la
-/// facture. Le compte TVA due n'est requis que si `total_vat > 0` (AC5).
+/// facture ; `vat_lines` = la TVA de la vente, lue par
+/// [`super::invoice_settlements::sale_vat_lines`] (leur somme égale la TVA
+/// attendue : l'écriture s'équilibre par construction). Elles n'écrivent aucun
+/// attribut `vat` (C-1-7) : le codage de l'avoir est à la 85-5.
 ///
 /// # Pourquoi la ventilation doit être ici aussi (D5)
 ///
@@ -275,7 +256,7 @@ fn generate_credit_note_journal_lines(
     lines: &[(Decimal, Decimal, Option<i64>)],
     receivable_account_id: i64,
     default_revenue_account_id: i64,
-    vat_payable_account_id: Option<i64>,
+    vat_lines: &[SaleVatLine],
 ) -> Result<Vec<crate::entities::NewJournalEntryLine>, DbError> {
     use crate::entities::NewJournalEntryLine;
     use std::collections::BTreeMap;
@@ -290,14 +271,11 @@ fn generate_credit_note_journal_lines(
             .entry(effective_account)
             .or_insert(Decimal::ZERO) += *line_total;
     }
-    // Agrégation TVA par taux : BTreeMap → itération ASC (cohérent facture, AC6).
-    // Source unique, partagée avec le calcul des comptes à verrouiller.
-    let vat_by_rate = credit_note_vat_by_rate(lines);
+    // La TVA est celle de la vente (somme des lignes lues, égale à la TVA
+    // attendue : somme des arrondis par ligne, NE PAS réarrondir).
+    let total_vat: Decimal = vat_lines.iter().map(|l| l.amount).sum();
 
-    // Somme des arrondis par ligne — NE PAS réarrondir.
-    let total_vat: Decimal = vat_by_rate.values().copied().sum();
-
-    let mut entry_lines = Vec::with_capacity(1 + ht_by_account.len() + vat_by_rate.len());
+    let mut entry_lines = Vec::with_capacity(1 + ht_by_account.len() + vat_lines.len());
     // (0) Crédit créance TTC = HT + TVA (annule la créance de la facture).
     entry_lines.push(NewJournalEntryLine {
         account_id: receivable_account_id,
@@ -324,24 +302,17 @@ fn generate_credit_note_journal_lines(
         }
     }
 
-    // (2..N) Débit TVA due par taux > 0 (annule la TVA due). Compte requis
-    // seulement si une ligne doit réellement être émise.
-    if credit_note_emits_vat(&vat_by_rate) {
-        let vat_account = vat_payable_account_id.ok_or_else(|| {
-            DbError::ConfigurationRequired("default_vat_payable_account_id".into())
-        })?;
-        for amount in vat_by_rate.values() {
-            if *amount > Decimal::ZERO {
-                entry_lines.push(NewJournalEntryLine {
-                    account_id: vat_account,
-                    debit: *amount,
-                    credit: Decimal::ZERO,
-                    project_id: None,
-                    foreign: None,
-                    vat: None,
-                });
-            }
-        }
+    // (2..N) Débit de la TVA : chaque ligne de la vente, sur son compte, pour son
+    // montant (Story 85-1). Aucun attribut `vat` (C-1-7).
+    for vat_line in vat_lines {
+        entry_lines.push(NewJournalEntryLine {
+            account_id: vat_line.account_id,
+            debit: vat_line.amount,
+            credit: Decimal::ZERO,
+            project_id: None,
+            foreign: None,
+            vat: None,
+        });
     }
 
     Ok(entry_lines)
@@ -356,9 +327,10 @@ fn generate_credit_note_journal_lines(
 /// **créance** et l'**arrondi** sont relus sur l'écriture de vente
 /// ([`super::invoice_settlements::sale_receivable_account`],
 /// [`super::invoice_settlements::sale_rounding_account`]), les **comptes de
-/// produit** sur les lignes de la facture (D5). Seuls le **produit de repli**
-/// des lignes sans compte (D-B2) et la **TVA due** (#525, angle mort tracé)
-/// viennent encore des réglages du moment.
+/// produit** sur les lignes de la facture (D5), la **TVA** sur les lignes de
+/// TVA de l'écriture de vente ([`super::invoice_settlements::sale_vat_lines`],
+/// Story 85-1, #525). Seul le **produit de repli** des lignes sans compte
+/// (D-B2) vient encore des réglages du moment.
 ///
 /// # Ordre des locks
 ///
@@ -368,7 +340,9 @@ fn generate_credit_note_journal_lines(
 ///     credit_notes (avoir existant)  FOR UPDATE
 /// (2 bis) vat_rates                  lu SANS verrou (Story tva1-2a)
 /// (3) company_invoice_settings       FOR UPDATE   (get_or_create_default_in_tx)
+/// (3 bis) lecture SANS verrou : créance, arrondi et comptes de TVA de la vente
 /// (3 ter) accounts — tous les comptes que l'avoir écrit, LOCK IN SHARE MODE, par id
+///         (dont les comptes de TVA lus sur la vente)
 /// (4) fiscal_years                   FOR UPDATE
 /// (5) credit_note_number_sequences   FOR UPDATE
 /// (7) journal_entries / journal_entry_lines (S de clé étrangère sur chaque compte)
@@ -511,18 +485,20 @@ pub async fn create_credit_note(
         // ⛔ La CRÉANCE ne vient plus des réglages (Story 15-6a, #473) : ils
         // disent quel compte débitera la prochaine facture, pas celui que
         // celle-ci a débité. Elle se lit en (3 bis) sur l'écriture de vente, et
-        // un réglage débiteurs vide n'empêche plus d'émettre un avoir. Viennent
-        // encore des réglages : le produit de REPLI des lignes sans compte
-        // (D-B2, exigé ici comme avant) et la TVA due (#525, angle mort tracé).
+        // un réglage débiteurs vide n'empêche plus d'émettre un avoir. De même la
+        // TVA (Story 85-1, #525) : elle se lit sur l'écriture de vente. Vient
+        // encore des réglages le produit de REPLI des lignes sans compte (D-B2,
+        // exigé ici comme avant).
         let settings =
             company_invoice_settings::get_or_create_default_in_tx(&mut tx, company_id).await?;
         let revenue_account_id = settings
             .default_revenue_account_id
             .ok_or_else(|| DbError::ConfigurationRequired("default_revenue_account_id".into()))?;
 
-        // (3 bis) Les comptes de la VENTE (Story 15-6a, #473, #523) : la créance
-        // (première ligne au débit) et, si la facture porte un arrondi, le compte
-        // d'arrondi (dernière ligne, recoupée avec l'arrondi figé). Lectures
+        // (3 bis) Les comptes de la VENTE (Story 15-6a, #473, #523 ; 85-1, #525) :
+        // la créance (première ligne au débit), si la facture porte un arrondi le
+        // compte d'arrondi (dernière ligne, recoupée avec l'arrondi figé), et les
+        // lignes de TVA (recoupées avec la TVA attendue des lignes chiffrées). Lectures
         // simples : les lignes d'une écriture de vente sont gelées. L'ÉTAT de ces
         // comptes, lui, ne l'est pas — il se lit sous verrou en (3 ter).
         let sale_entry_id = invoice
@@ -551,6 +527,26 @@ pub async fn create_credit_note(
             )
         };
 
+        // La TVA attendue : lignes CHIFFRÉES de la facture (même filtre que
+        // `triplets` ci-dessous), puis ses lignes lues sur la vente. Une seule
+        // liste, d'où se tirent les comptes du verrou, ceux des archivés et les
+        // lignes du générateur (C-1-11) ; entre ici et le verrou, rien ne
+        // verrouille ni n'écrit.
+        let expected_vat = kesh_core::accounting::vat::expected_vat_by_rate(
+            invoice_lines
+                .iter()
+                .filter(|l| l.line_type.is_priced())
+                .map(|l| (l.line_total, l.vat_rate)),
+        );
+        let vat_lines: Vec<SaleVatLine> = super::invoice_settlements::sale_vat_lines(
+            &mut tx,
+            company_id,
+            sale_entry_id,
+            &expected_vat,
+            rounding_amount,
+        )
+        .await?;
+
         // (3 ter) Tous les comptes que l'avoir écrira, verrouillés EN PARTAGE,
         // en une requête, par identifiant, AVANT l'exercice (Story 15-6a, AC6 ;
         // choix C-15-6-24, C-15-6-29, C-15-6-32).
@@ -569,8 +565,8 @@ pub async fn create_credit_note(
         // un cycle avec les flux qui tiennent la créance en S (rapprochement).
         //
         // Pourquoi TOUS les comptes écrits : la course de lecture vaut pour
-        // chacun — créance et arrondi de la vente, TVA due si l'avoir en émet
-        // (même source que le générateur), comptes de produit effectifs. La
+        // chacun — créance et arrondi de la vente, comptes de TVA de la vente
+        // (les mêmes lignes que le générateur écrit), comptes de produit effectifs. La
         // 6 ter lit `active` dans ce résultat, non dans une lecture simple.
         //
         // Pourquoi avant l'exercice : convention du doc-comment canonique de
@@ -584,19 +580,13 @@ pub async fn create_credit_note(
             .filter(|l| l.line_type.is_priced())
             .map(|l| (l.line_total, l.vat_rate, l.revenue_account_id))
             .collect();
-        let vat_payable_to_lock = if credit_note_emits_vat(&credit_note_vat_by_rate(&triplets)) {
-            // Réglage vide : rien à verrouiller, le générateur rend son refus
-            // `ConfigurationRequired` à sa place, en (7).
-            settings.default_vat_payable_account_id
-        } else {
-            None
-        };
+        let vat_account_ids: Vec<i64> = vat_lines.iter().map(|l| l.account_id).collect();
         // #571 — les comptes de produit effectifs se dérivent UNE fois : le verrou
         // (ci-dessous) et le contrôle des archivés (6 ter) lisent ce même résultat.
         let sites = revenue_sites(&invoice_lines, revenue_account_id);
         let mut ids: Vec<i64> = std::iter::once(receivable_account_id)
             .chain(rounding_account_id)
-            .chain(vat_payable_to_lock)
+            .chain(vat_account_ids.iter().copied())
             .chain(sites.iter().map(|(_, a)| *a))
             .collect();
         ids.sort_unstable();
@@ -613,7 +603,7 @@ pub async fn create_credit_note(
                 "compte de l'avoir introuvable dans la société".into(),
             ));
         }
-        // Créance, arrondi, TVA due archivés → refus nommé, avant l'exercice.
+        // Créance, arrondi, TVA de la vente archivés → refus nommé, avant l'exercice.
         // Les comptes de produit archivés restent à la 6 ter, à sa place.
         let archived: Vec<crate::errors::ArchivedAccount> = locked
             .iter()
@@ -621,7 +611,7 @@ pub async fn create_credit_note(
                 !a.active
                     && (a.id == receivable_account_id
                         || Some(a.id) == rounding_account_id
-                        || Some(a.id) == vat_payable_to_lock)
+                        || vat_account_ids.contains(&a.id))
             })
             .map(|a| crate::errors::ArchivedAccount {
                 account_id: a.id,
@@ -754,7 +744,7 @@ pub async fn create_credit_note(
             &triplets,
             receivable_account_id,
             revenue_account_id,
-            settings.default_vat_payable_account_id,
+            &vat_lines,
         )?;
 
         // (7 bis) Story 25-4-c4-a (#494) — l'arrondi à 5 centimes de la facture,
@@ -1092,11 +1082,28 @@ mod tests {
         assert_eq!(revenue_sites(&l, 99), Vec::<(i32, i64)>::new());
     }
 
+    /// La TVA de la vente d'un montage : celle que l'écriture de vente écrit
+    /// (`expected_vat_by_rate`), toute sur `account`.
+    fn sale_vat(lines: &[(Decimal, Decimal, Option<i64>)], account: i64) -> Vec<SaleVatLine> {
+        kesh_core::accounting::vat::expected_vat_by_rate(lines.iter().map(|(t, r, _)| (*t, *r)))
+            .into_iter()
+            .map(|(rate, amount)| SaleVatLine {
+                account_id: account,
+                amount,
+                rate_percent: Some(rate),
+                vat_code_id: None,
+                vat_group: None,
+                vat_role: None,
+            })
+            .collect()
+    }
+
     #[test]
     fn contre_passation_single_rate_swaps_debit_credit() {
         // Facture 1000 HT @8.1% → contre-passation : Crédit 1100=1081, Débit 3000=1000, Débit 2200=81.
         let lines = vec![(dec!(1000), dec!(8.1), None)];
-        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, Some(2200)).unwrap();
+        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, &sale_vat(&lines, 2200))
+            .unwrap();
         assert_eq!(je.len(), 3);
         assert_eq!(account_of(&je, 0), (1100, dec!(0), dec!(1081.00)));
         assert_eq!(account_of(&je, 1), (3000, dec!(1000), dec!(0)));
@@ -1111,7 +1118,8 @@ mod tests {
     fn contre_passation_multi_rate_one_vat_line_per_rate_asc() {
         // 1000 @8.1% + 500 @2.6% → 2 lignes TVA, triées ASC (2.6 avant 8.1).
         let lines = vec![(dec!(1000), dec!(8.1), None), (dec!(500), dec!(2.6), None)];
-        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, Some(2200)).unwrap();
+        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, &sale_vat(&lines, 2200))
+            .unwrap();
         // [0] crédit 1100 TTC, [1] débit 3000 HT, [2] débit 2200 @2.6%, [3] débit 2200 @8.1%.
         assert_eq!(je.len(), 4);
         assert_eq!(account_of(&je, 0), (1100, dec!(0), dec!(1594.00))); // 1500 + 81 + 13
@@ -1127,17 +1135,41 @@ mod tests {
     fn contre_passation_zero_vat_omits_vat_line() {
         // Tout exonéré (taux 0) → pas de ligne TVA (évite debit=0 & credit=0).
         let lines = vec![(dec!(1000), dec!(0), None)];
-        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, None).unwrap();
+        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, &[]).unwrap();
         assert_eq!(je.len(), 2);
         assert_eq!(account_of(&je, 0), (1100, dec!(0), dec!(1000)));
         assert_eq!(account_of(&je, 1), (3000, dec!(1000), dec!(0)));
     }
 
+    /// Story 85-1 (AC-3, jointure de l'AC-4 iii) — le générateur écrit **le
+    /// compte que porte chaque ligne reçue**, dans l'ordre reçu, sans le relire
+    /// ni le comparer à la vente ; aucun attribut `vat` n'est écrit (C-1-7).
     #[test]
-    fn contre_passation_requires_vat_account_when_vat_positive() {
-        let lines = vec![(dec!(1000), dec!(8.1), None)];
-        let err = generate_credit_note_journal_lines(&lines, 1100, 3000, None).unwrap_err();
-        assert!(matches!(err, DbError::ConfigurationRequired(_)));
+    fn generateur_avoir_ecrit_le_compte_de_chaque_ligne_recue() {
+        let lines = vec![(dec!(1000), dec!(8.1), None), (dec!(500), dec!(2.6), None)];
+        let vat = |account_id, amount, rate| SaleVatLine {
+            account_id,
+            amount,
+            rate_percent: Some(rate),
+            vat_code_id: None,
+            vat_group: None,
+            vat_role: None,
+        };
+        // Des comptes quelconques, dans un ordre qui n'est ni celui des comptes
+        // ni celui des taux du montage.
+        let received = [
+            vat(7777, dec!(13.00), dec!(2.6)),
+            vat(4242, dec!(81.00), dec!(8.1)),
+        ];
+        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, &received).unwrap();
+        assert_eq!(je.len(), 4);
+        assert_eq!(account_of(&je, 0), (1100, dec!(0), dec!(1594.00)));
+        assert_eq!(account_of(&je, 2), (7777, dec!(13.00), dec!(0)));
+        assert_eq!(account_of(&je, 3), (4242, dec!(81.00), dec!(0)));
+        assert!(je.iter().all(|l| l.vat.is_none()));
+        let debit: Decimal = je.iter().map(|l| l.debit).sum();
+        let credit: Decimal = je.iter().map(|l| l.credit).sum();
+        assert_eq!(debit, credit);
     }
 
     // -----------------------------------------------------------------------
@@ -1163,7 +1195,8 @@ mod tests {
             (dec!(1000), dec!(0), Some(3200)),
             (dec!(400), dec!(0), Some(3400)),
         ];
-        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, Some(2200)).unwrap();
+        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, &sale_vat(&lines, 2200))
+            .unwrap();
         assert_eq!(je.len(), 3, "créance + 2 débits produit, pas de TVA");
         assert_eq!(account_of(&je, 0), (1100, dec!(0), dec!(1400)));
         assert_eq!(debit_on(&je, 3200), dec!(1000));
@@ -1186,7 +1219,8 @@ mod tests {
             (dec!(500), dec!(2.6), Some(3200)),
             (dec!(400), dec!(8.1), Some(3400)),
         ];
-        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, Some(2200)).unwrap();
+        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, &sale_vat(&lines, 2200))
+            .unwrap();
         assert_eq!(je.len(), 5, "créance + 2 comptes produit + 2 taux");
         assert_eq!(debit_on(&je, 3200), dec!(1500));
         assert_eq!(debit_on(&je, 3400), dec!(400));
@@ -1204,7 +1238,8 @@ mod tests {
             (dec!(1000), dec!(0), Some(3200)),
             (dec!(0), dec!(0), Some(3400)),
         ];
-        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, Some(2200)).unwrap();
+        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, &sale_vat(&lines, 2200))
+            .unwrap();
         assert_eq!(je.len(), 2);
         assert!(je.iter().all(|l| l.account_id != 3400));
     }
@@ -1214,7 +1249,8 @@ mod tests {
     #[test]
     fn contre_passation_merges_null_and_explicit_default_account() {
         let lines = vec![(dec!(600), dec!(0), None), (dec!(400), dec!(0), Some(3000))];
-        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, Some(2200)).unwrap();
+        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, &sale_vat(&lines, 2200))
+            .unwrap();
         assert_eq!(je.len(), 2, "un SEUL débit produit");
         assert_eq!(debit_on(&je, 3000), dec!(1000));
     }
@@ -1229,7 +1265,8 @@ mod tests {
             (dec!(200), dec!(0), Some(3200)),
             (dec!(300), dec!(0), Some(3000)),
         ];
-        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, Some(2200)).unwrap();
+        let je = generate_credit_note_journal_lines(&lines, 1100, 3000, &sale_vat(&lines, 2200))
+            .unwrap();
         assert_eq!(je.len(), 4);
         let accounts: Vec<i64> = je[1..].iter().map(|l| l.account_id).collect();
         assert_eq!(accounts, vec![3000, 3200, 3400]);
@@ -1285,7 +1322,8 @@ mod tests {
             .map(|l| (l.line_total, l.vat_rate, l.revenue_account_id))
             .collect();
         let credit_je =
-            generate_credit_note_journal_lines(&triplets, 1100, 3000, Some(2200)).unwrap();
+            generate_credit_note_journal_lines(&triplets, 1100, 3000, &sale_vat(&triplets, 2200))
+                .unwrap();
 
         // Net par compte = 0 sur CHAQUE compte, pas seulement en total.
         let mut net: BTreeMap<i64, Decimal> = BTreeMap::new();
