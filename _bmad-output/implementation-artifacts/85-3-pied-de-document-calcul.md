@@ -1,6 +1,6 @@
 # Story 85-3 : Le pied de document — calcul
 
-Status: in-progress
+Status: review
 
 Epic 85 « Les documents codés » (TVA-5). Aucune migration (colonnes posées par 85-2). Story de **calcul** : une
 fonction pure, son miroir SQL, ses consommateurs. L'impression est 85-6, l'écran 85-4b.
@@ -330,16 +330,16 @@ centime des pièces émises**.
 
 ## Tâches
 
-- [ ] T0 — Relever les totaux d'or (AC-14) **avant** tout changement de code.
-- [ ] T1 — Tests d'abord (AC-14).
-- [ ] T2 — `pied.rs`, types, branche `gross` déclarée (avec la règle), fusion par taux, fonction générique de
+- [x] T0 — Relever les totaux d'or (AC-14) **avant** tout changement de code.
+- [x] T1 — Tests d'abord (AC-14).
+- [x] T2 — `pied.rs`, types, branche `gross` déclarée (avec la règle), fusion par taux, fonction générique de
   répartition au plus fort reste (AC-4).
-- [ ] T3 — Miroir SQL (factures et avoirs) et parité.
-- [ ] T4 — Consommateurs Rust, générateurs d'écritures (AC-11), retrait des anciens helpers, choix de la règle à la
+- [x] T3 — Miroir SQL (factures et avoirs) et parité.
+- [x] T4 — Consommateurs Rust, générateurs d'écritures (AC-11), retrait des anciens helpers, choix de la règle à la
   création. Étape 0 : vérifier que 83-6 a retiré `vat_report.rs` (AC-12).
-- [ ] T5 — `footer` en lecture, `docs/api-external.md`, manuel FR (`.tex`, jamais le PDF : une phrase au chapitre de
+- [x] T5 — `footer` en lecture, `docs/api-external.md`, manuel FR (`.tex`, jamais le PDF : une phrase au chapitre de
   la facturation — la TVA d'une pièce neuve s'arrondit par taux, celle d'une pièce existante ne change pas).
-- [ ] T6 — Dev Agent Record : signature retenue (reportée à l'interface du fichier d'epic), inventaires clos
+- [x] T6 — Dev Agent Record : signature retenue (reportée à l'interface du fichier d'epic), inventaires clos
   (consommateurs, `SUM(`, sites de création), forme SQL retenue, `EXPLAIN`.
 
 ## Dépendances
@@ -433,6 +433,59 @@ QR divergeraient. Risque accepté ; la revue de code relit chaque consommateur c
   livre. Le numéro est gardé, l'étape 0 vérifie le retrait ; si le fichier existe encore, le développement
   s'arrête. Alternative écartée : garder l'AC conditionnel (« si le rapport existe encore, le recoller aux pièces
   `per_rate` ») — du code écrit pour un rapport que la même release retire.
+- **C-3-15** — *Développement, étape 0.* La story 85-1, dont l'AC-11 porte la fonction C-1-8 et le lecteur
+  `sale_vat_lines(expected)`, n'était pas fusionnée dans `epic/tva-5-documents` (statut `review`, revue P2 sans rien
+  au-dessus de LOW). Elle est fusionnée dans la branche de la story (f59084c28), sans conflit de texte, plutôt que
+  d'arrêter le développement ou de réécrire sa fonction ici. Raccord : `tests/sale_vat_lines.rs` complété des champs
+  de 85-2. La fusion de 85-1 dans l'epic, par l'orchestrateur, n'en sera pas gênée (mêmes commits). Réversible.
+- **C-3-16** — *Développement.* Une ligne de montant nul ne crée pas d'entrée au pied (AC-3) : l'ancien
+  récapitulatif montrait une ligne « TVA x % : 0.00 » pour un taux dont toutes les lignes chiffrées valent zéro ; le
+  pied ne la montre plus. Seul écart visible au récapitulatif d'une pièce `per_line` (aucun montant ne change) ; la
+  propriété d'AC-2 compare l'ancien récapitulatif privé de ces entrées à base nulle, et le dit. Alternative écartée :
+  garder une entrée par taux même à base nulle (contraire à l'AC-3, et 85-4a trouverait des codes vides).
+- **C-3-17** — *Développement.* `totalTtc` d'un **brouillon** reste le brut (`footer.gross`), comme le contrat de la
+  25-4-c4-b (l'aperçu d'arrondi n'y entre pas, la fiche l'additionne en « estimé ») ; `footer.rounding` et
+  `footer.total` portent l'aperçu. Pour une pièce émise, `totalTtc = footer.total` (AC-10). Alternative écartée :
+  `totalTtc` d'un brouillon égal à `footer.total`, qui ferait compter l'arrondi deux fois à l'écran actuel.
+- **C-3-18** — *Développement.* Les consommateurs `kesh-db` et `kesh-api` passent par trois fonctions de
+  `repositories::invoices` : `pied_de_facture` (règle et arrondi figé de la facture), `pied_d_avoir` (règle et arrondi
+  de l'avoir), `pied_des_lignes` (lignes converties, règle et arrondi donnés) ; un refus du pied y devient
+  `DbError::Invariant` (500) — `gross` est refusé en amont et la répartition ne refuse pas sur des montants de base.
+  `InvoiceResponse::from_parts`, `CreditNoteResponse::from_parts` et `build_invoice_vars` rendent donc un `Result`.
+- **C-3-19** — *Développement.* La fonction C-1-8 (`vat::expected_vat_by_rate`) **disparaît** au profit de la
+  projection `Pied::tva_attendue_par_taux` (option ouverte par l'AC-11) ; ses trois sites (générateur de la vente,
+  avoir, solde) appellent le pied avec la règle de la facture.
+- **C-3-20** — *Développement.* Miroir SQL : la **forme (c)** pour les six formes, par trois macros
+  (`meme_groupe_tva_sql!` — point d'insertion unique du prédicat de type pour 88-3a —, `tva_par_taux_sql!`,
+  `line_ttc_selon_regle_sql!`) ; les dérivées `lt` et `cl_ttc` joignent l'en-tête (`h`, `hc`) pour lire la règle et
+  gardent une seule colonne `ttc`, si bien que `INVOICE_TTC_DERIVED_SQL`, `INVOICE_AMOUNT_DUE_DERIVED_SQL` et
+  `credit_note_ttc_sql!` ne changent pas. `EXPLAIN` au Dev Agent Record.
+- **C-3-21** — *Développement.* `Pied::avec_arrondi` recalcule l'arrondi d'un pied déjà calculé (aperçu d'un
+  brouillon) : l'arrondi aux 5 centimes reste privé au module (`arrondi_5_centimes`, ex-`invoice_rounding`).
+- **C-3-22** — *Développement.* Le générateur d'AC-2 vit dans `kesh-core/src/accounting/pied_generateur.rs`
+  (`cfg(test)` ou fonctionnalité `test-support`), partagé par les tests de `kesh-core` et la parité SQL de `kesh-db`
+  (« le même générateur qu'AC-2 ») ; `kesh-db` l'active en dépendance de développement (aucune dépendance neuve).
+- **C-3-23** — *Développement.* Le garde d'AC-9 (`kesh-db/tests/pied_regle_des_pieces_neuves.rs`) est plus strict
+  que la fiche : toute construction `NewInvoice {` de production doit porter `POUR_UNE_PIECE_NEUVE`, si bien qu'un
+  `Default::default()` (règle `per_line` par défaut) rougit aussi, non seulement un `PerLine` explicite.
+- **C-3-24** — *Développement.* Manuel : la règle s'écrit au § « Le total arrondi à 5 centimes », marqueur `% R469`
+  (le plus grand marqueur du manuel FR était R468), ligne ajoutée à l'inventaire `77-1a-inventaire-regles.md`. Une
+  autre story de l'epic qui prendrait R469 en parallèle se départagera à l'intégration.
+- **C-3-25** — *Développement.* Le spécimen de l'e-mail d'essai (`email_test/specimen.rs`) calcule son total par le
+  pied d'une pièce neuve (`POUR_UNE_PIECE_NEUVE`) ; ses deux lignes donnent le même total par ligne et par taux.
+- **C-3-26** — *Développement.* `vat::invoice_total_ttc` devient `vat::total_ttc_par_ligne`, réservé aux factures
+  fournisseur (C-3-7) ; `invoice_total_ttc_rounded`, `VatRateBreakdown`, `vat_breakdown_by_rate`, `invoice_rounding`
+  et `expected_vat_by_rate` sont retirés ; `write_off_vat_shares` reçoit le `par_taux` du pied.
+
+- **C-3-27** — *Développement (gate complet).* Une ligne `gross` arrivée en base (le dépôt ne la refuse pas, la
+  route si : `PRICE_TYPE_NOT_SERVED`) n'a pas de pied : la validation et l'avoir d'une telle facture rendent
+  `DbError::Invariant` (500) sans rien écrire, jusqu'à la story 8.3. Le test de 85-2
+  (`vat_documents_repositories.rs`) qui validait une facture `gross` au dépôt fixe désormais ce refus, puis repasse
+  les lignes en `net` pour la validation et l'avoir ; la copie du type `gross` sur l'avoir se testera avec 8.3.
+- **C-3-28** — *Développement (gate complet).* Les tests de montée (`migrations_upgrade_path.rs`) qui mesurent un
+  total **avant** la migration de 85-2 le font par les formes SQL d'avant la règle par pièce, figées dans le test
+  (`TTC_AVANT_85_3`, `AVOIR_AVANT_85_3`) : `vat_rounding` n'existe pas sur ce schéma. L'égalité « avant = après »
+  reste la preuve qu'aucun montant d'une pièce existante ne change.
 
 ## Recontrôle à l'étape 0 du développement
 
@@ -448,6 +501,134 @@ Avant toute ligne de code, relire et citer au Change Log :
 - **Fiches 88-3a et 86-4a** (hors de cette fiche) : si elles recopient la borne « strictement inférieure » ou la règle
   « de même signe que `total` », les aligner sur l'AC-4 ; elles réemploient la fonction, non sa rédaction.
 - Les mentions datées « à la passe P6 » (Contexte, AC-12, Dépendances) : statuts de 83-6 et 85-1 relus au registre.
+
+## Dev Agent Record
+
+### Signature retenue (reportée à l'interface du fichier d'epic)
+
+`crates/kesh-core/src/accounting/pied.rs` : `pied(lignes: &[LignePied], regle: VatRounding, arrondi_5ct: ArrondiPied)
+-> Result<Pied, RefusPied>` ; `pied_des_lignes_ttc(lignes: &[LignePied], regle: VatRounding) -> Result<Vec<TauxPied>,
+RefusPied>` (rend `TypeNonServi`) ; `repartir_au_plus_fort_reste<K: Ord + Clone>(total, parts_exactes: &[(K, Decimal)])
+-> Result<Vec<(K, Decimal)>, RefusPied>` ; types `LignePied { montant, taux, code_id, compte_id, type_prix }`
+(constructeur `LignePied::net`), `TauxPied { taux, net, tva, brut, par_code }`, `CodePied { code_id, net, tva }`,
+`Pied { net, par_taux, brut, arrondi, total }` (`taux_positifs`, `tva_attendue_par_taux`, `avec_arrondi`),
+`ArrondiPied::{Calcule { actif }, Fige(Decimal)}`, `RefusPied::{TypeNonServi, RepartitionIncoherente}`, `CleCode`,
+`VatRounding::POUR_UNE_PIECE_NEUVE`. Noms définitifs ceux de la fiche. Interface du fichier d'epic complétée
+(§ *Interface avec l'Epic 88*, « Signature livrée par 85-3 »).
+
+### Forme SQL retenue et `EXPLAIN`
+
+Forme (c) pour les six formes (C-3-20) ; les deux dérivées (`lt`, `cl_ttc`) joignent l'en-tête de la pièce. `EXPLAIN`
+relevé par `crates/kesh-db/tests/pied_explain.rs` (`#[ignore]`, 120 factures de 4 lignes, moitié `per_rate`) : voir
+« Gates » ci-dessous.
+
+### Inventaires clos
+
+- **Consommateurs Rust du total** (grep `invoice_total_ttc|invoice_total_ttc_rounded|vat_breakdown_by_rate|
+  invoice_rounding|expected_vat_by_rate` hors tests, rendu vide après la story) : `routes/invoices.rs` (`from_parts`,
+  aperçu d'arrondi, contrôle de capacité à la validation), `routes/credit_notes.rs` (détail, `POST`, PDF),
+  `routes/invoice_pdf_service.rs` (QR, récapitulatif, capacité), `routes/invoice_email.rs` (`{amount}`, rappels),
+  `routes/email_test/specimen.rs`, `kesh-db` `invoices.rs` (validation, générateur de la vente), `credit_notes.rs`
+  (TVA attendue de l'avoir), `invoice_settlements_write.rs` (solde : total et TVA attendue, prorata). Restent hors
+  pied, par décision : `purchase.rs` (`total_ttc_par_ligne`, C-3-5, C-3-7).
+- **`SUM(` sur `invoice_lines` / `credit_note_lines`** (relevé sur le code de production de tous les fichiers qui
+  nomment ces tables, avant le premier `#[cfg(test)]`) : seules les constantes et macros du miroir
+  (`invoices.rs` l. 300-370, `invoice_settlements.rs` l. 66-145). Aucune autre projection de total.
+- **Sites de création de facture** (`NewInvoice {` en production) : `routes/invoices.rs` (route de création) et
+  `kesh-seed/src/pieges.rs`, tous deux en `POUR_UNE_PIECE_NEUVE` ; tenu par le garde
+  `kesh-db/tests/pied_regle_des_pieces_neuves.rs` (sonde positive sur les deux).
+- **Chemins d'écriture** : la validation (`create_in_tx`), l'avoir et le solde passent toujours par
+  `journal_entries::create_in_tx` ; la story ne change que les montants de TVA par taux, non le chemin (gels tenus).
+
+### Tests ajoutés (de `5f855cad0` à la tête de la story)
+
+`kesh-core` : `pied_tests.rs` (17 tests : propriété `per_line_identique_a_l_ancien_calcul` contre l'oracle figé,
+2 000 pièces ; propriété `per_rate` des taux et des codes ; cas chiffrés ; forme de `par_taux` ; branche TTC ;
+arrondi ; répartition — 9 tests dont la propriété sur le générateur ; table de vecteurs commune, 36 cas),
+`pied-vecteurs.json` (attendus d'un oracle Python indépendant, script hors dépôt `kesh-gate-logs/…/tools/e853/
+vecteurs.py`), tests de `vat.rs` réécrits sur le pied. `kesh-db` : `pied_totaux_d_or.rs` (totaux d'or relevés à T0,
+avoir et solde `per_rate` sans refus), `invoice_ttc_parity.rs::parite_des_deux_regles_sur_le_generateur` (48 pièces,
+deux règles, factures et avoirs, quatre voies, reste dû scalaire et joint), `pied_regle_des_pieces_neuves.rs` (garde de
+source), `pied_explain.rs` (relevé), `invoices::tests::gen_lines_per_rate_takes_the_vat_of_the_rate`. `kesh-api` :
+`invoice_ttc_e2e.rs` (`footer_and_per_rate_rule_on_a_new_invoice`, `an_existing_per_line_draft_keeps_its_rule`).
+Playwright : `invoice-pied-par-taux.spec.ts`.
+
+### Mutations (AC-14), chacune posée puis retirée
+
+M1 (par ligne en `per_rate`) : 3 rouges (`per_rate_chiffre_differe_de_per_line`, propriété `per_rate`, vecteurs).
+M2 (par taux en `per_line`) : 3 rouges (propriété `per_line_identique…`, cas chiffrés, vecteurs). M4 (tout l'écart à
+un code) et M7 (`line_total` arrondi au centime avant agrégation), jouées ensemble, tests distincts : M4 → 7 tests de
+répartition et la propriété `per_rate` ; M7 → propriété `per_line_identique…`, vecteurs, arrondi à 5 centimes (10.0050).
+M3 (règle oubliée au miroir SQL) et M6 (TVA attendue par ligne pour l'avoir et le solde), jouées ensemble, tests
+distincts : M3 → `parite_des_deux_regles…` (« brouillon (per_rate) : scalaire ») ; M6 →
+`per_rate_avoir_et_solde_sans_refus` (`SaleVatNotFound`) et `footer_and_per_rate_rule…` (avoir en 409). M5 (générateur
+de la vente sur la somme par ligne) : `gen_lines_per_rate_takes_the_vat_of_the_rate` rouge. Journaux
+`e853/mut-*.log`. Le premier rouge des tests d'abord (« tests rouges, puis code ») n'a pas été relevé sur un code
+bouchonné : les mutations en tiennent lieu, chaque test visé rougissant sur sa mutation.
+
+### Écarts à la fiche
+
+- 85-1 fusionnée dans la branche (C-3-15), puis `epic/tva-5-documents` fusionnée à la demande de l'orchestrateur
+  (3bad8ac72), raccord de doublons de champs (5845ffe77).
+- AC-3 / AC-2 : entrée à base nulle retirée du récapitulatif (C-3-16) ; la propriété le dit.
+- AC-5 : que la règle soit « transmise telle quelle » à `pied_des_lignes_ttc` ne s'observe pas sur un bouchon qui
+  refuse toujours ; le test fixe le refus pour les deux règles et l'appel par `pied` ; 8.3 réécrira le test.
+- AC-10 : `totalTtc` d'un brouillon = `footer.gross` (C-3-17).
+- AC-9 : garde plus strict (C-3-23).
+- AC-6 : `invoice_amount_due_parity.rs` n'est pas étendu à part : la parité des deux règles des avoirs et du reste dû
+  (scalaire contre joint) est dans `invoice_ttc_parity.rs::parite_des_deux_regles_sur_le_generateur`.
+- Aucun contrôle visible neuf : pas de capture (Dev Notes).
+
+### File List
+
+`crates/kesh-core/src/accounting/{pied.rs, pied_tests.rs, pied_generateur.rs, mod.rs, vat.rs, purchase.rs}`,
+`crates/kesh-core/tests/fixtures/pied-vecteurs.json`, `crates/kesh-db/Cargo.toml`,
+`crates/kesh-db/src/entities/invoice.rs`, `crates/kesh-db/src/repositories/{invoices.rs, credit_notes.rs,
+invoice_settlements.rs, invoice_settlements_write.rs}`, `crates/kesh-db/tests/{pied_totaux_d_or.rs,
+pied_regle_des_pieces_neuves.rs, pied_explain.rs, invoice_ttc_parity.rs, invoice_amount_due_parity.rs,
+invoice_write_off.rs, sale_vat_lines.rs}`, `crates/kesh-api/src/routes/{invoices.rs, credit_notes.rs, invoice_pdf.rs,
+invoice_pdf_service.rs, invoice_email.rs, email_test/specimen.rs}`, `crates/kesh-api/tests/invoice_ttc_e2e.rs`,
+`crates/kesh-qrbill/src/types.rs` (commentaire), `crates/kesh-report/src/aged_receivables.rs` (commentaire),
+`crates/kesh-report/tests/aged_receivables.rs`, `crates/kesh-seed/src/pieges.rs`,
+`frontend/tests/e2e/invoice-pied-par-taux.spec.ts`, `docs/api-external.md`,
+`docs/manual/fr/chapitres/utilisateur/facturation.tex`, `_bmad-output/implementation-artifacts/77-1a-inventaire-regles.md`,
+`_bmad-output/planning-artifacts/epic-85-documents-codes.md`, cette fiche.
+
+### Gates
+
+Journaux sous `kesh-gate-logs/epic-tva/epic-85/e853/` ; serveur dev4, scripts de l'epic.
+
+- `cargo fmt --all -- --check` : vert à chaque commit.
+- T0 : `t0-or.log` (relevé d'or sur le code de 85-2 + 85-1).
+- Ciblé (`cible1.log`, avant le premier commit de code) : 234 tests, 233 passés, 1 échec (seuil du générateur à
+  32,9 % hors centime, corrigé : un tirage sur deux ramené au centime) ; rejoué par la suite.
+- Clippy `--workspace --all-targets -D warnings` : vert (`clippy2.log`, `clippy-final.log`, `clippy-final2.log` au
+  dernier commit de code b3623d1ef).
+- Nextest complète au commit b392a8a62 (`final.log`) : 8873 exécutés, 8868 passés, **5 échecs** — gardes et montées
+  non accordées au pied (`arrondi_centime_garde::famille_2…`, `lexique_sondes::chaque_item…`,
+  `migrations_upgrade_path::{line_types_migration_keeps_real_invoices, migration_vat_documents_base_peuplee}`,
+  `vat_documents_repositories::factures_et_avoirs_aller_retour…`), corrigés au commit b3623d1ef (C-3-27, C-3-28) ;
+  ciblé de ces cinq binaires et du relevé `EXPLAIN` (`cible2.log`) : 50 exécutés, 49 passés, puis le total de la
+  garde de troncature (4 au lieu de 2) corrigé dans le même commit.
+- **Nextest complète au dernier commit Rust b3623d1ef (`final2.log`) : 8873 exécutés, 8873 passés, 29 ignorés.**
+  Le dernier commit de code (093c54fc0) ne touche que la spec Playwright.
+- Frontend (`front.sh 3 final`, au commit b392a8a62 ; aucun fichier du frontend changé depuis) : `check`,
+  `lint-i18n-ownership`, `test:unit` 8925/8925 (507 fichiers), `build` verts.
+- E2E partiel (`e2e-final`, port 3853, au commit b3623d1ef) : `invoice-pied-par-taux` (neuve), `credit-notes`,
+  `invoice-rounding-5-centimes`, `invoice-write-off` — 7 exécutés, 6 passés, 1 échec dans la spec neuve (le
+  récapitulatif imprimé s'écrit « CHF 0.81 », la spec cherchait « 0.81 » seul) ; spec corrigée (093c54fc0, test seul)
+  et rejouée (`e2e-final2`) : 1/1 passé.
+- `EXPLAIN` (`cible2.log`, 120 factures) — liste de factures : **avant**, la dérivée lisait `invoice_lines` en entier
+  (`DERIVED | invoice_lines | ALL | 480`) ; **après**, elle est poussée par facture (`LATERAL DERIVED | l | ref`,
+  `h | eq_ref`) et les sous-requêtes du terme par taux sont des recherches d'index (`DEPENDENT SUBQUERY | m, n | ref
+  | uq_invoice_lines_position`). Balance âgée (reste dû joint) : `lt` poussée par facture avant comme après ; la
+  dérivée des avoirs (`cl_ttc`) reste `DERIVED … ALL` comme avant (base sans avoir : 1 ligne estimée), ses
+  sous-requêtes `m`, `n` aussi en `ALL` sur une table vide — à relever sur une base peuplée d'avoirs (issue
+  proposée). Reste dû scalaire : lignes de facture en `ref` avant et après ; termes par taux en `ref`. Aucune lecture
+  entière neuve de `invoice_lines` par facture lue.
+- Manuel : `scripts/langage-clair.py` `structure` (0 erreur, marqueurs 466), `mesure` (19 phrases au-dessus du seuil,
+  autant qu'avant), `glossaire` (1 terme, déjà présent avant).
+- Mutations M1 à M7 : voir ci-dessus (`mut-M1.log`, `mut-M2.log`, `mut-M4M7.log`, `mut-M3M6.log`, `mut-M5.log`).
 
 ## Notes de version
 
@@ -569,3 +750,11 @@ Avant toute ligne de code, relire et citer au Change Log :
     plus fort reste suit le signe de l'écart (85-3 AC-4) » touche la story ; la fonction l'implémente ainsi.
   - **T0, totaux d'or** : `crates/kesh-db/tests/pied_totaux_d_or.rs` relevé sur le code de 85-2 + 85-1, avant tout
     changement de production (constante `RELEVE_D_OR`).
+- 2026-12-11 — **Développement** (statut `review`). Pied unique (`kesh-core/src/accounting/pied.rs`), répartition au
+  plus fort reste, branche TTC déclarée ; miroir SQL des deux règles (forme (c), dérivées jointes à l'en-tête) ;
+  écriture de vente, avoir et solde portés au pied (fonction C-1-8 remplacée par `Pied::tva_attendue_par_taux`) ;
+  `footer` et `vatRounding` en lecture ; règle `per_rate` des pièces neuves (`POUR_UNE_PIECE_NEUVE`) ; anciens helpers
+  retirés ; `docs/api-external.md`, manuel FR (R469), interface du fichier d'epic. Choix C-3-15 à C-3-28. Fusion de
+  l'epic (85-1 terminée) à la demande de l'orchestrateur. Gates au Dev Agent Record : clippy vert, nextest complète
+  8873/8873 au dernier commit Rust, frontend vert (8925 tests unitaires), E2E partiel vert, mutations M1 à M7 rouges.
+  Totaux d'or rejoués sans écart.

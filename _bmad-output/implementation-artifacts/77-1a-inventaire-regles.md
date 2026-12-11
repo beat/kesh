@@ -153,6 +153,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | R080 | Arrondi figé malgré un changement de réglage | 1772 | INV ~2425-2430 |
 | R081 | Avoir reprend et annule l'arrondi | 1772 | CN:492-503 |
 | R082 | Sans compte d'arrondi, total non rond non validable | 1772 | INV:2333-2345 ; FTL:394 |
+| R469 | *(ajoutée par la 85-3)* TVA d'une facture nouvelle arrondie par taux ; facture plus ancienne par ligne, montants inchangés ; l'avoir suit sa facture | — | `kesh-core/src/accounting/pied.rs` (`pied`, `VatRounding::POUR_UNE_PIECE_NEUVE`) ; RINV `create_invoice` ; INV `INVOICE_TTC_SUBQUERY_SQL` |
 | R083 | Seuil comparé au total arrondi | 1774 | INV:2300-2311 |
 | R084 | Inférieur : refus, deux montants | 1774 | INV:2311-2319 ; FTL:399 |
 | R085 | Égal accepté | 1774 | INV:2315 |

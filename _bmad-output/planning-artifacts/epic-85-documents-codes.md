@@ -152,6 +152,19 @@ La story 8.3 est préparée à part ; ni l'une ni l'autre ne duplique ce que por
 La fiche 85-3 écrit la signature exacte ; la fiche 8.3 la reprend telle quelle. Si la story 8.3 se développe avant
 l'Epic 85, l'interface vaut dans l'autre sens : la première arrivée pose la signature, la seconde la reprend.
 
+**Signature livrée par 85-3** (`crates/kesh-core/src/accounting/pied.rs`) :
+`pied(lignes: &[LignePied], regle: VatRounding, arrondi_5ct: ArrondiPied) -> Result<Pied, RefusPied>` ;
+`pied_des_lignes_ttc(lignes: &[LignePied], regle: VatRounding) -> Result<Vec<TauxPied>, RefusPied>` (rend
+`RefusPied::TypeNonServi` jusqu'à 8.3) ; `repartir_au_plus_fort_reste<K: Ord + Clone>(total: Decimal,
+parts_exactes: &[(K, Decimal)]) -> Result<Vec<(K, Decimal)>, RefusPied>`, clé de code `CleCode(Option<i64>)`
+(`None` en dernier). Types : `LignePied { montant, taux, code_id, compte_id, type_prix }`,
+`TauxPied { taux, net, tva, brut, par_code }`, `CodePied { code_id, net, tva }`,
+`Pied { net, par_taux, brut, arrondi, total }` (méthodes `taux_positifs`, `tva_attendue_par_taux`, `avec_arrondi`),
+`ArrondiPied::{Calcule { actif }, Fige(Decimal)}`, `RefusPied::{TypeNonServi, RepartitionIncoherente}` ; constante
+`VatRounding::POUR_UNE_PIECE_NEUVE`. Miroir SQL : le prédicat de type s'insère dans `meme_groupe_tva_sql!`
+(`kesh-db/src/repositories/invoices.rs`), seul point d'insertion pour 8.3 ; vecteurs communs
+`crates/kesh-core/tests/fixtures/pied-vecteurs.json` (`type_prix`, `compte_id` par ligne).
+
 ## Règles transversales reçues pendant la préparation
 
 - **Prédicat unique « année servie en documents codés »** (demande de l'Epic 87) : une seule fonction, définie par
