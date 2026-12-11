@@ -588,32 +588,32 @@ pub struct WriteOffOutcome {
 ///   la créance tombe à zéro. La garde contre un écran périmé ou une tentative
 ///   rejouée est `expected_version` — la facture verrouillée doit la porter.
 /// - Escompte et perte corrigent la TVA au prorata des taux de la facture
-///   (`write_off_vat_shares`), débitée sur le compte de TVA due **courant**
-///   (comme l'avoir) ; frais bancaires et reste d'arrondi, non.
+///   (`write_off_vat_shares`), débitée sur le compte de TVA **que la vente a
+///   crédité** pour chaque taux (lu sur l'écriture de vente, Story 85-1, #1198 :
+///   comme l'avoir, jamais le réglage du moment) ; frais bancaires et reste
+///   d'arrondi, non.
 /// - ⛔ **Tant qu'un solde existe, la facture est payée** : il éteint tout le
 ///   reste, et aucun autre règlement ne s'annule avant lui
 ///   (`SettlementCancelBlocker::WriteOffExists`).
 /// - ⛔ **Aucun compte d'écart n'est la créance** (Story 15-6b, #474, AC3 bis) :
-///   le compte de la nature, celui du reste d'arrondi et celui de TVA due sont
-///   comparés par **identifiant** à la créance lue sur la vente — le contrôle de
-///   type des comptes désignés ne suffit pas (un compte qui porte des écritures
-///   change de type avec confirmation, et une créance retypée en passif passe
-///   le type de la TVA due). Chaque comparaison suit la lecture de son compte
+///   le compte de la nature et celui du reste d'arrondi sont comparés par
+///   **identifiant** à la créance lue sur la vente — le contrôle de type des
+///   comptes désignés ne suffit pas (un compte qui porte des écritures change de
+///   type avec confirmation). Chaque comparaison suit la lecture de son compte
 ///   et celle de la créance ; l'ordre des refus est donc celui des lectures :
 ///   **nature** (`role: write_off_nature`, ou `rounding` pour la nature
-///   `rounding`), **reste d'arrondi** (`role: rounding` — même colonne de
-///   réglage), **TVA due** (`role: vat_payable`). Le premier égal est nommé ;
-///   une nature égale à la créance précède les refus de configuration du reste
-///   d'arrondi et de la TVA due, et le refus de type de celle-ci.
-/// - ⛔ **La TVA due doit rester un passif** (Story 36-9, #1044) : son accesseur
-///   ([`company_invoice_settings::vat_payable_account_for_write`]) refuse, sous
-///   son verrou, un compte retypé depuis sa désignation —
-///   `DesignatedAccountsWrongType`, le refus de la validation d'une facture
-///   (Story 35-3) —, après l'absent ou l'archivé et avant le non imputable
-///   (tous deux `ConfigurationRequired`). Ce refus précède la comparaison de la
-///   TVA due à la créance : une TVA due désignée sur la créance qui n'est pas un
-///   passif (restée un actif, ou retypée en charge ou en produit) est nommée par
-///   son type.
+///   `rounding`), puis **reste d'arrondi** (`role: rounding` — même colonne de
+///   réglage). Une ligne de TVA **de la vente** sur la créance n'est pas une
+///   ligne de TVA (écriture retouchée) : `SALE_VAT_NOT_FOUND`.
+/// - ⛔ **Les comptes de TVA se lisent sur la vente, pas dans les réglages**
+///   (Story 85-1, #1198) : si une part de TVA est à corriger, les lignes de TVA
+///   de l'écriture de vente sont lues par
+///   [`invoice_settlements::sale_vat_lines`] (recoupées avec la TVA attendue et
+///   l'arrondi figé), chaque part allant au compte de la ligne de **son** taux.
+///   Ces comptes se verrouillent en partage, par identifiant ; un compte archivé
+///   ou absent refuse `InactiveOrInvalidAccounts`. Le **type** du compte
+///   n'est plus contrôlé (le refus `DesignatedAccountsWrongType` de la Story
+///   36-9 est levé) : « mêmes comptes que l'origine, seule l'inactivité bloque ».
 #[allow(clippy::too_many_arguments)]
 pub async fn write_off_invoice(
     pool: &MySqlPool,
@@ -717,6 +717,7 @@ pub async fn write_off_invoice(
     .await?;
 
     // (5) La TVA corrigée, au prorata des taux (escompte, perte).
+    let mut expected_vat = std::collections::BTreeMap::new();
     let shares = if nature.corrects_vat() {
         // Story 49-1a (AC10 c) : les lignes chiffrées seules. Une ligne neutre
         // ne changerait rien (`vat_breakdown_by_rate` écarte le taux 0) ; le
@@ -733,6 +734,9 @@ pub async fn write_off_invoice(
             lines.iter().copied(),
             rounding_amount,
         );
+        // La TVA que l'écriture de vente a écrite (Story 85-1) : le lecteur
+        // recoupe les lignes de TVA de la vente avec elle.
+        expected_vat = kesh_core::accounting::vat::expected_vat_by_rate(lines.iter().copied());
         kesh_core::accounting::vat::write_off_vat_shares(lines, total_ttc, amount)
     } else {
         Vec::new()
@@ -741,8 +745,8 @@ pub async fn write_off_invoice(
     //         compte de différences d'arrondi (convention du règlement au centime) ;
     //         la nature `rounding` l'y impute déjà tout entière.
     //         Ordre des verrous de ce flux (Story 15-5e1) : compte de la nature
-    //         (étape 4), puis compte d'arrondi (ici), puis compte de TVA due, puis
-    //         exercice (étape 6) — l'ordre « arrondi, puis TVA » suit celui de la
+    //         (étape 4), puis compte d'arrondi (ici), puis comptes de TVA de la
+    //         vente (Story 85-1), puis exercice (étape 6) — l'ordre « arrondi, puis TVA » suit celui de la
     //         validation d'une facture arrondie. Ce n'est PAS une absence de cycle :
     //         le règlement client par compte interne verrouille `FOR UPDATE` le
     //         compte qu'on lui désigne, TVA due comprise, et l'insertion des lignes
@@ -777,24 +781,68 @@ pub async fn write_off_invoice(
         None
     };
 
-    let vat_account_id = if shares.is_empty() {
-        None
+    // (5 ter) Story 85-1 (#1198) — les comptes de TVA de la VENTE, lus sur son
+    //         écriture : seulement s'il y a une part de TVA à corriger (C-1-9 :
+    //         un solde sans TVA, ou dont la part arrondit à zéro, ne lit pas la
+    //         vente). Chaque part va au compte de la ligne de son taux — la
+    //         vente est écrite par taux croissant, les parts par taux
+    //         décroissant, d'où l'appariement par taux et non par position.
+    let share_accounts: Vec<(kesh_core::accounting::vat::VatRateShare, i64)> = if shares.is_empty()
+    {
+        Vec::new()
     } else {
-        let vat =
-            company_invoice_settings::vat_payable_account_for_write(&mut tx, company_id).await?;
-        // Story 15-6b — la TVA due n'est pas la créance. Depuis la Story 36-9
-        // (#1044), l'accesseur refuse une TVA due qui n'est plus un passif ; mais
-        // une créance retypée en passif puis désignée TVA due passe ce contrôle :
-        // cette comparaison reste la garde contre `D 1100 / C 1100`.
-        invoice_settlements::refuse_if_claim_account(
+        let not_found = || DbError::SaleVatNotFound {
+            sale_entry_id,
+            expected: expected_vat.iter().map(|(r, a)| (*r, *a)).collect(),
+        };
+        let vat_lines = invoice_settlements::sale_vat_lines(
             &mut tx,
             company_id,
-            vat,
-            receivable_account_id,
-            ClaimSubject::Designated(GapAccountRole::VatPayable),
+            sale_entry_id,
+            &expected_vat,
+            rounding_amount,
         )
         .await?;
-        Some(vat)
+        // Une ligne de TVA sur la créance n'est pas une ligne de TVA de la vente.
+        if vat_lines
+            .iter()
+            .any(|l| l.account_id == receivable_account_id)
+        {
+            return Err(not_found());
+        }
+        let mut paired = Vec::with_capacity(shares.len());
+        for share in &shares {
+            let account_id = if vat_lines.iter().all(|l| l.rate_percent.is_none()) {
+                // Vente codée : un seul compte (la ventilation par code est à la
+                // 85-5), toutes les parts y vont.
+                let first = vat_lines.first().ok_or_else(not_found)?.account_id;
+                if vat_lines.iter().any(|l| l.account_id != first) {
+                    return Err(not_found());
+                }
+                first
+            } else {
+                vat_lines
+                    .iter()
+                    .find(|l| l.rate_percent == Some(share.rate_percent))
+                    .ok_or_else(not_found)?
+                    .account_id
+            };
+            paired.push((share.clone(), account_id));
+        }
+        // Verrou partagé, par identifiant croissant (patron de l'avoir) ; un
+        // compte archivé ou absent refuse comme `create_in_tx` une créance
+        // archivée.
+        let ids: Vec<i64> = paired.iter().map(|(_, a)| *a).collect();
+        let locked =
+            company_invoice_settings::lock_designated_accounts_in_tx(&mut tx, company_id, &ids)
+                .await?;
+        let mut unique = ids.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        if locked.accounts().len() != unique.len() || locked.accounts().iter().any(|a| !a.active) {
+            return Err(DbError::InactiveOrInvalidAccounts);
+        }
+        paired
     };
 
     // (6) Exercice ouvert, puis l'écriture au journal OD.
@@ -816,10 +864,9 @@ pub async fn write_off_invoice(
             lines: invoice_settlements::write_off_journal_lines(
                 nature_account_id,
                 receivable_account_id,
-                vat_account_id,
                 rounding_account_id,
                 amount,
-                &shares,
+                &share_accounts,
             )?,
         },
         // Flux automatique : garde de postabilité désactivée (14-3b, D-A0) ; le

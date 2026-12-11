@@ -2058,11 +2058,9 @@ pub enum DbError {
     /// d'une facture ou d'une facture fournisseur veut y écrire (Story 35-3,
     /// #537) : un compte retypé après sa désignation (la page des réglages ne
     /// contrôle le type qu'à l'enregistrement). Depuis la Story 36-9 (#1044),
-    /// le **solde du reste** en escompte ou en perte le rend aussi, pour le seul
-    /// compte de TVA due (`vat_payable_account_for_write`) : une liste d'une
-    /// entrée, après l'absent ou l'archivé (`ConfigurationRequired`, et non
-    /// `InactiveOrInvalidAccounts`) et avant le non imputable
-    /// (`ConfigurationRequired`).
+    /// le **solde du reste** le rendait aussi pour le compte de TVA due des
+    /// réglages ; la Story 85-1 (#1198) lève ce refus : le solde corrige la TVA
+    /// sur le compte que la vente a crédité, dont le type n'est plus contrôlé.
     ///
     /// Mappé vers HTTP **400 `DESIGNATED_ACCOUNT_WRONG_TYPE`**, détail
     /// [`WrongTypeDesignatedAccounts::details`]. Le message nomme chaque compte,
@@ -2499,6 +2497,25 @@ pub enum DbError {
         document_label: Option<String>,
     },
 
+    /// La **TVA de la facture ne se retrouve pas** sur son écriture de vente
+    /// (Story 85-1, #525, #1198) : ni la forme codée (lignes de rôle lu dont la
+    /// somme égale la TVA attendue) ni la forme positionnelle recoupée (nombre
+    /// de lignes, montants, sens) ne correspondent — écriture retouchée à la
+    /// main (import, données anciennes), ligne de TVA sur le compte débiteurs, ou
+    /// vente codée sur plusieurs comptes au solde. L'avoir et le solde en
+    /// contre-passent la TVA : sans ses lignes, ils ne peuvent pas l'écrire.
+    ///
+    /// Conflit avec l'état des livres → HTTP **409 `SALE_VAT_NOT_FOUND`**, détail
+    /// `{ saleEntryId, expected: [{rate, amount}] }`. Rien n'est écrit ; le remède
+    /// est une écriture manuelle.
+    #[error("TVA de la vente introuvable sur l'écriture {sale_entry_id}")]
+    SaleVatNotFound {
+        /// L'écriture de vente lue.
+        sale_entry_id: i64,
+        /// La TVA attendue : `(taux en pourcent, montant)`, par taux croissant.
+        expected: Vec<(rust_decimal::Decimal, rust_decimal::Decimal)>,
+    },
+
     /// Un avoir ne peut pas viser cette facture : elle porte un **règlement**,
     /// même partiel (Story 25-4-a, #456).
     ///
@@ -2686,7 +2703,8 @@ pub enum DbError {
 
     /// Un compte que l'**avoir** écrit hors des comptes de produit — la
     /// **créance** et le compte d'**arrondi** que la vente a mouvementés, ou le
-    /// compte de **TVA due** des réglages — a été **archivé** (Story 15-6a, #473,
+    /// compte de **TVA de la vente**, lu sur son écriture et non dans les
+    /// réglages (Story 85-1) — a été **archivé** (Story 15-6a, #473,
     /// #523 ; choix C-15-6-25, C-15-6-29).
     ///
     /// Lu **sous verrou partagé**, avant l'exercice (`create_credit_note`) : un
@@ -3088,7 +3106,8 @@ pub enum DbError {
     /// Depuis la Story 15-6a, l'avoir ne lit plus la créance dans les
     /// réglages (il la lit sur l'écriture de vente) : un débiteurs vide ne
     /// l'atteint plus ; la validation de facture, si. L'avoir peut encore le
-    /// rendre pour le produit de repli ou la TVA due.
+    /// rendre pour le produit de repli ; plus pour la TVA due, que l'avoir
+    /// lit sur l'écriture de vente (Story 85-1).
     /// Mappé vers HTTP 400 `CONFIGURATION_REQUIRED` côté API.
     #[error("Configuration manquante : {0}")]
     ConfigurationRequired(String),
@@ -3320,8 +3339,6 @@ pub enum SettlementAccountRole {
     /// Le compte d'une nature de solde des réglages — `discount`, `bank_fees`,
     /// `bad_debt` seulement (la nature `rounding` est [`Self::Rounding`]).
     WriteOffNature,
-    /// Le compte de TVA due des réglages (solde du reste).
-    VatPayable,
     /// Le compte de produit des frais de rappel des réglages de rappel (Story
     /// 67-1a). Remède : en désigner un autre dans les réglages de rappel.
     DunningFeeIncome,
@@ -3334,7 +3351,6 @@ impl SettlementAccountRole {
             Self::Counterparty => "counterparty",
             Self::Rounding => "rounding",
             Self::WriteOffNature => "write_off_nature",
-            Self::VatPayable => "vat_payable",
             Self::DunningFeeIncome => "dunning_fee_income",
         }
     }
@@ -3496,6 +3512,7 @@ impl DbError {
             Self::InvalidRevenueAccounts(_) => "INVOICE_LINE_REVENUE_ACCOUNT_INVALID",
             Self::CreditNoteRevenueAccountsArchived(_) => "CREDIT_NOTE_REVENUE_ACCOUNT_ARCHIVED",
             Self::CreditNoteBlockedBySettlement { .. } => "CREDIT_NOTE_INVOICE_SETTLED",
+            Self::SaleVatNotFound { .. } => "SALE_VAT_NOT_FOUND",
             // ⚠️ Le code EXPOSÉ est celui du `ReversalBlocker` (huit valeurs) ;
             // celui-ci n'est que le repli générique du mapping structuré.
             Self::EntryNotReversable { .. } => "ENTRY_NOT_REVERSABLE",
@@ -3703,7 +3720,6 @@ mod tests {
             SettlementAccountRole::Counterparty,
             SettlementAccountRole::Rounding,
             SettlementAccountRole::WriteOffNature,
-            SettlementAccountRole::VatPayable,
         ] {
             let err = DbError::SettlementCounterpartyIsClaimAccount {
                 account_id: 1,
@@ -3746,7 +3762,6 @@ mod tests {
             SettlementAccountRole::WriteOffNature.as_str(),
             "write_off_nature"
         );
-        assert_eq!(SettlementAccountRole::VatPayable.as_str(), "vat_payable");
     }
 
     /// Story 35-1, revue P1 (B2) — `into_number_duplicate` ne convertit que la

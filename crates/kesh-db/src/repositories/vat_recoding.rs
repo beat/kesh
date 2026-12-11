@@ -1264,6 +1264,7 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::InvalidRevenueAccounts(_)
         | DbError::CreditNoteRevenueAccountsArchived(_)
         | DbError::CreditNoteBlockedBySettlement { .. }
+        | DbError::SaleVatNotFound { .. }
         | DbError::EntryNotReversable { .. }
         | DbError::ReversalAccountsArchived(_)
         | DbError::CreditNoteAccountsArchived(_)

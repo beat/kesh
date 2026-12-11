@@ -372,7 +372,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | R299 | « Solde --- escompte accordé » ; *Déjà réglé* / *Soldé* | 2079 | FTL:948-949, 903 |
 | R300 | Compte de nature, d'arrondi, de TVA = débiteurs : refus | 2081 | ISW:645-659, 706-738 |
 | R301 | Administrateur désigne un autre compte | 2083 | FTL:38 |
-| R302 | TVA due changée de type : escompte et perte refusés | 2084 | RCIS/CIS:855-891 ; FTL:376-377 |
+| R302 | *(réécrite par la 85-1)* TVA de la vente introuvable : escompte et perte refusés ; le type de la TVA due n'est plus contrôlé | 2084 | RCIS/CIS:855-891 ; FTL:376-377 |
 | R303 | Hors frais, arrondi, part de TVA nulle | 2091 | ISW ~654, 722-728 ; `vat.rs:194-199` |
 | R304 | Client qui ne paiera pas : solde, non avoir | 2230 | CN:410-436 |
 | R305 | Annulation : Comptable et Administrateur | 2101 | LIB:897 |
@@ -444,7 +444,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | R371 | Contre-passation, une ligne de TVA par taux | 2218 | CN:183, 259 |
 | R372 | Compte débiteurs débité par la facture | 2218 | CN ~485 |
 | R373 | Arrondi sur le compte mouvementé | 2218 | CN ~495, 722-740 |
-| R374 | Limite : TVA sur le compte désigné aujourd'hui ; le fait n'est dit qu'au concept du § 11.35, R374 et R388 y renvoient (revue P3, L2) | 2218 | CN:314, 721 |
+| R374 | *(limite levée par la 85-1)* Limite : TVA sur le compte désigné aujourd'hui ; le fait n'est dit qu'au concept du § 11.35, R374 et R388 y renvoient (revue P3, L2) | 2218 | CN:314, 721 |
 | R375 | Facture « annulée », écriture intacte | 2219 | CN:843, 861 |
 | R376 | PDF « Avoir », référence, sans section de paiement | 2222 | FTL:809 ; `routes/credit_notes.rs` ~242-300 |
 | R377 | Comptes en lien, contre-passation surlignée | 2222 | `credit-notes/[id]/+page.svelte:201-209` |
@@ -458,7 +458,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | R385 | Refus : débiteurs, arrondi, TVA archivés | 2255 | CN:545-588 |
 | R386 | Message « Impossible d'émettre l'avoir… » | 2255 | FTL:410 ; ERR:7699 |
 | R387 | Ces comptes contrôlés d'abord | 2261 | CN:588 puis 707 |
-| R388 | TVA due contrôlée et débitée : le compte désigné au jour de l'avoir ; le geste (désigner un compte actif) est dans « Comment faire » seul (revue P2, M6) | 2259 | CN:314, 545-551 (`settings.default_vat_payable_account_id`), 571-581 |
+| R388 | *(réécrite par la 85-1 : compte de la vente)* TVA due contrôlée et débitée : le compte désigné au jour de l'avoir ; le geste (désigner un compte actif) est dans « Comment faire » seul (revue P2, M6) | 2259 | CN:314, 545-551 (`settings.default_vat_payable_account_id`), 571-581 |
 | R389 | Réactivation refusée : parent archivé ; rôle repris : dialogue *Réactiver sans le rôle* (revue P2, M2) | 2248, 2257 | `accounts/+page.svelte:568-575, 1078-1091` ; FTL:298-299 ; `accounts.rs` (kesh-db) 2244-2257, 2348-2357 (`clear_role`) |
 | R390 | Compte réactivé dans tous les sélecteurs ; en cabinet, un collègue pourrait y imputer (revue P1, L12) | 2248 | comportement du plan comptable (non relu ici) |
 | R391 | Date de l'avoir dans un exercice ouvert | ajoutée | CN:598 |

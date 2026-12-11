@@ -890,66 +890,6 @@ pub async fn write_off_account_for_write(
         })
 }
 
-/// Le compte de **TVA due** d'un solde qui corrige la TVA (Story 25-4-d2a),
-/// relu au moment d'écrire, de la société, `FOR UPDATE`, et jugé dans cet ordre
-/// (Story 36-9, #1044, D2 — l'ordre de la validation, `check_written`) :
-///
-/// 1. réglage vide, compte absent, d'une autre société ou **archivé** →
-///    `ConfigurationRequired` (divergence assumée avec la validation, C28 : le
-///    même refus que l'avoir pour un réglage absent) ;
-/// 2. **type** autre que celui du réglage
-///    ([`DesignatedRole::VatPayable`]`.expected_type()`, un passif) →
-///    [`DbError::DesignatedAccountsWrongType`], le refus de la validation d'une
-///    facture (Story 35-3) : un compte retypé depuis sa désignation ;
-/// 3. **non imputable** → `ConfigurationRequired`.
-///
-/// Le type et l'imputabilité sont lus dans **la** requête verrouillante : une
-/// lecture séparée, non verrouillante, lirait l'instantané REPEATABLE READ de
-/// l'appelant, ouvert avant le verrou, et manquerait un retypage validé
-/// entre-temps (D5 de la 35-3).
-pub async fn vat_payable_account_for_write(
-    conn: &mut sqlx::MySqlConnection,
-    company_id: i64,
-) -> Result<i64, DbError> {
-    let missing = || DbError::ConfigurationRequired("default_vat_payable_account_id".into());
-    let designated: Option<Option<i64>> = sqlx::query_scalar(
-        "SELECT default_vat_payable_account_id FROM company_invoice_settings WHERE company_id = ?",
-    )
-    .bind(company_id)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(map_db_error)?;
-    let account_id = designated.flatten().ok_or_else(missing)?;
-    let (id, number, postable, account_type) =
-        sqlx::query_as::<_, (i64, String, bool, AccountType)>(
-            "SELECT id, number, postable, account_type FROM accounts WHERE id = ? \
-             AND company_id = ? AND active = TRUE FOR UPDATE",
-        )
-        .bind(account_id)
-        .bind(company_id)
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(map_db_error)?
-        .ok_or_else(missing)?;
-    let role = DesignatedRole::VatPayable;
-    let expected = role.expected_type();
-    if account_type != expected {
-        return Err(DbError::DesignatedAccountsWrongType(
-            WrongTypeDesignatedAccounts::new([WrongTypeDesignatedAccount {
-                account_id: id,
-                account_number: number,
-                setting: role.setting(),
-                expected_type: expected,
-                actual_type: account_type,
-            }]),
-        ));
-    }
-    if !postable {
-        return Err(missing());
-    }
-    Ok(id)
-}
-
 /// Le cœur commun des relectures de compte désigné : lit le réglage par
 /// `select` (un littéral de l'appelant), puis exige un compte actif, imputable,
 /// de charge ou de produit, de la société, verrouillé `FOR UPDATE`. `None` si le
@@ -1205,14 +1145,12 @@ pub struct DesignatedAccountsSnapshot(Vec<LockedDesignatedAccount>);
 /// - **l'avoir**, délibérément (C35) : il emploie ce helper pour son propre
 ///   verrou (Story 15-6a), mais ne contrôle que l'état **actif** de ce qu'il
 ///   écrit — la créance et l'arrondi lus **sur l'écriture de vente** (#473,
-///   #523), la TVA due relue dans les réglages (#525, angle mort tracé), les
-///   comptes de produit — et jamais `postable` : une contre-passation vise les
-///   mêmes comptes que l'origine ;
-/// - le **solde du reste** garde son refus `ConfigurationRequired` pour une TVA
-///   due absente, archivée ou non imputable ([`vat_payable_account_for_write`])
-///   — divergence assumée (C28) ; son **type**, en revanche, y est contrôlé
-///   comme ici, par la même constante et le même refus
-///   `DesignatedAccountsWrongType`, avant l'imputabilité (Story 36-9, #1044).
+///   #523), la TVA lue sur cette même écriture (Story 85-1, #525), les comptes
+///   de produit — et jamais `postable` : une contre-passation vise les mêmes
+///   comptes que l'origine ;
+/// - le **solde du reste** corrige la TVA sur les comptes de TVA de la vente,
+///   lus de même (Story 85-1, #1198), et verrouillés par ce helper : le type de
+///   ces comptes n'y est plus contrôlé (le refus de la Story 36-9 est levé).
 ///
 /// `journal_entries::create_in_tx` garde `enforce_postable = false` (D-A0) : la
 /// garde est en amont, sur les seuls comptes de réglage. Elle révise la limite

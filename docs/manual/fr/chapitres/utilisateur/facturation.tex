@@ -853,7 +853,7 @@ Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifie
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} soldent le reste. % R291
     \item Le montant n'est pas saisi~: c'est le reste dû exact, aux quatre décimales s'il porte une fraction de centime. Cette fraction va au compte de différences d'arrondi. % R292 % R298
     \item Une facture payée ou non validée ne se solde pas. % R293
-    \item L'escompte et la perte corrigent la TVA due au prorata des taux, sur le compte de TVA due. Les frais bancaires et le reste d'arrondi, non. L'écriture du solde n'est pas codée~: elle n'entre au décompte TVA (\S\ref{sec:decompte-tva}) qu'une fois recodée, et la concordance la montre d'ici là comme TVA sans code. % R294 % R295
+    \item L'escompte et la perte corrigent la TVA due au prorata des taux, sur le compte de TVA que la facture a crédité. Les frais bancaires et le reste d'arrondi, non. L'écriture du solde n'est pas codée~: elle n'entre au décompte TVA (\S\ref{sec:decompte-tva}) qu'une fois recodée, et la concordance la montre d'ici là comme TVA sans code. % R294 % R295
     \item Sans compte désigné pour la nature, le dialogue le signale. % R296
     \item Le \emph{Reste d'arrondi} n'est proposé que sous 5~centimes. % R297
     \item La liste des règlements montre le solde (\emph{Solde --- escompte accordé}). La fiche distingue \emph{Déjà réglé} et \emph{Soldé}. % R299
@@ -861,8 +861,9 @@ Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifie
 \end{itemize}
 
 \begin{keshrefus}
-    un compte de nature qui est le compte débiteurs, ou un compte d'arrondi ou de TVA due qui l'est, quand le solde s'en sert & l'écriture serait nulle & rien ne s'écrit~: un administrateur désigne un autre compte dans \emph{Administration} → \emph{Facturation} \\ % R300 % R301
-    un escompte ou une perte dont le compte \emph{TVA due} a changé de type (sauf part de TVA arrondie nulle) & la correction de TVA tomberait sur un compte de la mauvaise nature & un administrateur désigne un compte du bon type~; le message nomme le compte, le réglage et le type attendu \\ % R302 % R303
+    un compte de nature ou un compte d'arrondi qui est le compte débiteurs, quand le solde s'en sert & l'écriture serait nulle & rien ne s'écrit~: un administrateur désigne un autre compte dans \emph{Administration} → \emph{Facturation} \\ % R300 % R301
+    un escompte ou une perte dont la TVA de la facture ne se retrouve pas sur son écriture de vente (écriture retouchée, ligne de TVA sur le compte débiteurs, vente codée sur plusieurs comptes) --- message «~La TVA de cette facture ne se retrouve pas sur son écriture de vente~» & la correction de TVA n'a pas de compte à contre-passer & corrigez par une écriture manuelle \\ % R302 % R303 : règle réécrite par la 85-1 (le type du compte de TVA n'est plus contrôlé)
+    un escompte ou une perte dont le compte de TVA de la vente est archivé & le solde contre-passe sur les comptes de la vente, que l'archivage ferme & réactivez le compte nommé dans le message (\S\ref{sec:avoir-compte-archive}) \\ % R302 : refus \texttt{INACTIVE\_OR\_INVALID\_ACCOUNTS}
     une date antérieure à la date de facture (l'API tolère un jour~; le rapprochement ne solde pas) & le solde ne précède pas la créance & corrigez la date \\ % R422
 \end{keshrefus}
 
@@ -1092,7 +1093,7 @@ Dans la facture validée, cliquez sur \emph{Créer un avoir}, puis confirmez. L'
     \item L'avoir reçoit son numéro selon le \emph{Format des avoirs} (\S\ref{sec:numerotation-factures}). % R370
     \item L'écriture contre-passe la créance, le produit et la TVA due, une ligne par taux. % R371
     \item Il crédite le compte débiteurs débité par la facture, même si le réglage a changé, et contre-passe l'arrondi sur le compte mouvementé. % R372 % R373
-    \item Limite connue~: la TVA se contre-passe sur le compte de TVA due désigné aujourd'hui (\S\ref{sec:avoir-compte-archive}). % R374
+    \item La TVA se contre-passe sur le compte que la facture a crédité, même si le réglage \emph{TVA due} a changé depuis (\S\ref{sec:avoir-compte-archive}). % R374 : limite levée par la 85-1
     \item La facture passe \emph{Annulée}. Son écriture reste intacte, hors la marque de lettrage qui la rattache à l'avoir. % R375
     \item Le PDF porte «~Avoir~» et la référence de la facture, sans section de paiement. % R376
     \item Sur la fiche, le compte de chaque ligne mène à son grand livre, lignes de la contre-passation surlignées. % R377
@@ -1128,7 +1129,7 @@ Kesh n'émet pas d'avoir partiel, ni d'avoir pour rembourser une facture encaiss
 
 \keshconcept
 
-Un avoir écrit sur les comptes que la facture a mouvementés~: débiteurs, arrondi, compte de produit de chaque ligne. Pour la TVA, il prend le compte de TVA due désigné aujourd'hui. Si l'un d'eux est archivé, Kesh refuse l'avoir.
+Un avoir écrit sur les comptes que la facture a mouvementés~: débiteurs, arrondi, compte de produit de chaque ligne. Pour la TVA, il prend le compte de TVA que la facture a crédité. Si l'un d'eux est archivé, Kesh refuse l'avoir.
 
 \keshmiseenoeuvre
 Enchaînez sans interruption~:
@@ -1139,15 +1140,15 @@ Enchaînez sans interruption~:
     \item Archivez de nouveau le compte.
 \end{keshetapes}
 
-Le journal d'audit inscrit la réactivation et l'archivage~: un réviseur voit pourquoi le compte a rouvert quelques minutes (CO art. 957a). Pour le compte de TVA due, un administrateur peut plutôt désigner un autre compte actif, de préférence celui que la facture a crédité. Ce réglage vaut pour toutes les factures suivantes.
+Le journal d'audit inscrit la réactivation et l'archivage~: un réviseur voit pourquoi le compte a rouvert quelques minutes (CO art. 957a). Pour le compte de TVA, réactivez celui que la facture a crédité~: désigner un autre compte dans les réglages n'y change rien, l'avoir ne lit plus ce réglage.
 
 \keshregles
 
 \begin{itemize}
     \item Kesh refuse un avoir dont une ligne impute un compte de produit archivé depuis la validation~; le message nomme la ligne et le compte. Il ne se replie pas sur le compte par défaut~: ce repli fausserait le résultat en silence. % R383 % R384
-    \item Il refuse aussi un compte débiteurs, d'arrondi ou de TVA due archivé, nommé dans le message «~Impossible d'émettre l'avoir --- compte(s) archivé(s)~: \ldots{} Réactivez le ou les comptes concernés.~» % R385 % R386
+    \item Il refuse aussi un compte débiteurs, d'arrondi ou de TVA de la vente archivé, nommé dans le message «~Impossible d'émettre l'avoir --- compte(s) archivé(s)~: \ldots{} Réactivez le ou les comptes concernés.~» % R385 % R386
     \item Ces trois comptes se contrôlent avant les comptes de produit~: deux refus peuvent se suivre. % R387
-    \item Le compte de TVA due contrôlé est celui désigné au jour de l'avoir. % R388
+    \item Le compte de TVA contrôlé est celui que la facture a crédité, non celui des réglages. % R388
     \item Kesh refuse de réactiver un compte au parent archivé (\S\ref{sec:plan-comptable-archivage}). Si un autre compte a repris son rôle, confirmez \emph{Réactiver sans le rôle}~: le rôle reste à l'autre. % R389
     \item Réactivé, le compte réapparaît dans tous les sélecteurs. Un collègue pourrait y imputer une écriture~: n'interrompez pas les trois étapes. % R390
 \end{itemize}

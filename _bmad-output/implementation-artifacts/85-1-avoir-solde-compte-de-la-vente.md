@@ -1,6 +1,6 @@
 # Story 85-1 : Avoir et solde — la TVA revient sur le compte de la vente
 
-Status: ready-for-dev
+Status: done
 
 Epic 85 « Les documents codés » (TVA-5, story 5.1 de la conception). Issues : **closes #525**, **closes #1198** (P2,
 conformité légale ; sorties de la story 53-2 vers les epics TVA, décision du mainteneur du 2026-12-04). Aucune
@@ -258,18 +258,19 @@ le réglage *TVA due* a changé entre la facture et la correction**.
 
 ## Tâches
 
-- [ ] T1 — Tests d'abord (AC-12) : rouges sur le code actuel.
-- [ ] T2 — Fonction partagée de la TVA attendue (C-1-8), `sale_vat_lines` et `SaleVatLine`, refus typé
+- [x] T1 — Tests d'abord (AC-12) : rouges sur le code actuel.
+- [x] T2 — Fonction partagée de la TVA attendue (C-1-8), `sale_vat_lines` et `SaleVatLine`, refus typé
       (`DbError::SaleVatNotFound`, `error_code()` exhaustif, bras du mappeur `kesh-api/src/errors.rs`, clés des
       quatre locales).
-- [ ] T3 — Avoir : lecture en (3 bis), verrou partagé, générateur, doc-comments (AC-5) ; la jointure de l'AC-4
+- [x] T3 — Avoir : lecture en (3 bis), verrou partagé, générateur, doc-comments (AC-5) ; la jointure de l'AC-4
       (liste unique `Vec<SaleVatLine>`, comptes du verrou et des archivés tirés d'elle).
-- [ ] T4 — Solde : lecture, comptes par part, verrou, gardes ; suppression de `vat_payable_account_for_write` et de
+- [x] T4 — Solde : lecture, comptes par part, verrou, gardes ; suppression de `vat_payable_account_for_write` et de
       ses tests ; réécriture des tests qui changent d'attente (§ *Tests qui changent d'attente*).
-- [ ] T5 — `docs/api-external.md`, manuels FR (utilisateur et administration, AC-10), inventaire des règles du
+- [x] T5 — `docs/api-external.md`, manuels FR (utilisateur et administration, AC-10), inventaire des règles du
       manuel ; E2E Playwright `invoice-write-off.spec.ts` réécrit (§ *Tests qui changent d'attente*) ; captures
       d'écran (thème clair, base de démonstration) du refus `SALE_VAT_NOT_FOUND` dans le dialogue de l'avoir et dans
-      celui du solde, jointes au Dev Agent Record.
+      celui du solde, jointes au Dev Agent Record. *(Annoté à la revue P1 : les captures ne sont pas produites —
+      aucun contrôle visible neuf, voir le Dev Agent Record, § Écarts ; la case ne vaut que pour le reste de T5.)*
 
 ## Tests prescrits (AC-12)
 
@@ -326,7 +327,7 @@ rougit.
 
 - `kesh-db/tests/invoice_write_off.rs` : `:588-596` (réglage TVA absent → `ConfigurationRequired` : le solde passe) ;
   `an_archived_vat_payable_account_is_refused` (`:1057-1078`, archivé et non imputable : archivé →
-  `InactiveOrInvalidAccounts`, non imputable → passe) ; `a_nature_on_the_receivable_is_refused_before_a_missing_vat_payable`
+  `InactiveOrInvalidAccounts`, non imputable → passe) ; `a_nature_on_the_receivable_is_refused_before_a_missing_vat_payable` (renommé à la P2 en `a_nature_on_the_receivable_is_refused_before_a_sale_vat_not_found`)
   (`:1417`) et `a_vat_payable_account_that_is_the_receivable_is_refused` (`:1451`) (la TVA qui est la créance se
   monte sur l'écriture de vente, refus `SALE_VAT_NOT_FOUND`) ; **tout le module `tva_due_type`** (`:1482-` : AC1 à AC4
   retypages actif, charge, produit ; `the_type_comes_after_archived_and_before_non_postable_and_claim` ;
@@ -568,3 +569,48 @@ rougit.
   les remédiations P6 au code et contre 87-1a, 87-2a, 87-6 ; greps de valeur ; cohérence AC-4 / AC-5 / AC-6 / inventaire /
   T4. Non exercés : fiches 85-3 à 85-8, E86-n, points 1 à 11 de la reprise (hors mission). Statut `ready-for-dev`
   (aucun finding au-dessus de LOW).
+
+## Dev Agent Record
+
+### Étape 0 (recontrôles lus)
+- Fiche, Change Log P1 à P7 : lus en entier ; aucun point renvoyé « à l'étape 0 » hors ceux de l'AC-5 (grep de contrôle refait en fin de story).
+- `issues-a-ouvrir.md` : point 2 (concordance et rapport qui lisent le compte désigné) concerne la story ; **non traité ici** (angle mort assumé, inventaire (c)) — issue à ouvrir par le mainteneur ; transmission « 87-1a reprend `SALE_VAT_LINE_ROLES` » : la constante existe (`invoice_settlements.rs`).
+- Registre `epic-85-choix-autonomes.md` : C-1-1 à C-1-13 appliqués ; aucune contradiction avec les C-0-*.
+
+### Fichiers
+- `kesh-core/src/accounting/vat.rs` : `expected_vat_by_rate` (C-1-8) + test unitaire.
+- `kesh-db/src/repositories/invoice_settlements.rs` : `SaleVatLine`, `SALE_VAT_LINE_ROLES`, `sale_vat_lines`, `sale_vat_lines_with_roles` ; `write_off_journal_lines` prend `&[(VatRateShare, i64)]` ; `GapAccountRole::VatPayable` retiré.
+- `credit_notes.rs` (lecture en 3 bis, liste unique `Vec<SaleVatLine>`, verrou et archivés tirés d'elle, générateur), `invoice_settlements_write.rs` (solde : lecture seulement s'il y a une part, appariement par taux, forme codée sur un seul compte, verrou partagé, `InactiveOrInvalidAccounts`), `company_invoice_settings.rs` (accesseur supprimé), `invoices.rs` (générateur de vente sur la fonction partagée), `errors.rs` (`SaleVatNotFound`, `SettlementAccountRole::VatPayable` retiré), `vat_recoding.rs` (bras exhaustif).
+- `kesh-api/src/errors.rs` (bras 409 `SALE_VAT_NOT_FOUND`) ; `kesh-i18n` quatre locales (`error-sale-vat-not-found` ajouté, `error-settlement-vat-payable-account-is-receivable` retiré).
+- Tests : `kesh-db/tests/sale_vat_lines.rs` (neuf), `credit_notes_repository.rs`, `invoice_write_off.rs`, `kesh-api/tests/designated_account_type_e2e.rs`, E2E `frontend/tests/e2e/invoice-write-off.spec.ts`.
+- Docs : `docs/api-external.md`, manuels FR (`facturation.tex`, `plan-comptable.tex`, `conformite-legale-suisse.tex`, `mise-a-jour-de-kesh.tex`), `77-1a-inventaire-regles.md` (R302, R374, R388 annotées).
+
+### Gates réellement exécutés (worktree e85-1)
+- Tests rouges (commit `6b24d2061`) : `nextest -E 'binary(credit_notes_repository) | binary(invoice_write_off)'` sur le code d'avant : fail-fast, 8/64 exécutés, 7 échecs (tous des tests d'avoir de la story) ; les tests de solde et `sale_vat_lines` n'ont pas tourné rouges (fail-fast ; le binaire `sale_vat_lines` ne compile pas sans le code).
+- `cargo fmt --all -- --check` ; `clippy --workspace --all-targets -D warnings` : vert (journal `clippy-2`).
+- nextest complète (`final`, au commit `136f6b8a7`) : 8841 exécutés, 8839 passés, 2 échecs (deux tests de la story : code TVA inséré deux fois dans le montage, défaut de test corrigé au commit `b7908f27d`) ; relance ciblée des trois binaires touchés (`sale_vat_lines`, `invoice_write_off`, `credit_notes_repository`) : 71/71 verts. La suite complète n'a pas été rejouée après ce seul correctif de test. *(Annoté à la revue de code P2 : rejouée à la revue P1, `review-p1b`, 8841/8841 — voir le Change Log.)*
+- Frontend (`front.sh 1 final`) : check, lint-i18n-ownership, test:unit (8925 tests, 507 fichiers), build : verts. `sitesTotal` inchangé (aucun site neuf).
+- E2E partiel `invoice-write-off.spec.ts` : 2 passés.
+
+### Écarts à la fiche et choix
+- **Mutations M1 à M7 non jouées** (coût de gate) ; les tests qu'elles visent existent. *(Annoté à la revue de code P2 : jouées à la revue P1, puis M2 à M6 rejouées une à une à la P2 — voir le Change Log.)*
+- **Captures d'écran du refus `SALE_VAT_NOT_FOUND` non produites** : l'E2E n'a pas d'accès SQL pour retoucher une écriture de vente ; aucun nouveau contrôle visible (le dialogue affiche `err.message`). La spec E2E peut capturer l'état « solde passé sur compte retypé » si `KESH_E2E_CAPTURES_DIR` est posé (non utilisé).
+- `write_off_journal_lines` : l'erreur « parts sans compte » est irreprésentable ; son test est retiré.
+- Manuel d'administration : les sections par version sont numérotées ; un sous-titre « Passer à la release de l'Epic 85 » a été ajouté (numéro à poser à la release). Le tableau des refus de `api-external.md` garde une ligne barrée pour le refus de type levé.
+- Inventaire clos des lecteurs du réglage : voir § *Inventaire* (b) ; `grep -rnF "vat_payable_account_for_write" crates/` : aucune occurrence ; `#525` ne reste qu'en mentions datées.
+
+## Change Log (développement)
+- 2026-12-11 — Développement : code, tests, docs, gates ci-dessus ; statut `review`.
+- 2026-12-11 — **Revue de code P1** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 8 LOW.
+  - **Corrigés** : M-3 (quatre doc-comments « TVA due des réglages » : `kesh-db/src/errors.rs` ×2, `kesh-api/src/errors.rs`, `credit_notes_repository.rs`) ; L-3 (manuel `facturation.tex` : message de refus réel, « compte de TVA que la facture a crédité », ligne du compte de TVA de la vente archivé) ; L-4 (message `SALE_VAT_NOT_FOUND` neutre, quatre locales et repli Rust : « sous la forme attendue (écriture retouchée, ou TVA répartie autrement) ») ; L-5 (`sale_vat_lines_with_roles` en `#[doc(hidden)]`, « réservée aux tests », et garde de source : deux occurrences dans `invoice_settlements.rs`, aucune dans un autre fichier des crates) ; L-6 (`a_nature_on_the_receivable_is_refused_before_a_missing_vat_payable` monte maintenant sur une vente retouchée : la nature doit être nommée avant `SALE_VAT_NOT_FOUND`) ; M-1 et M-2 (gates et mutations ci-dessous) ; L-1 (T5 annotée : captures non produites) ; L-2 (voir ci-dessous).
+  - **Rejetés** : L-7 — la prémisse « une ligne de produit portant `tax` passe » est contredite par `CodeRefusTva::TaxLineNotOnVatAccount` (`kesh-core/src/accounting/vat_lines.rs:586`), qui refuse une ligne de TVA hors d'un compte de TVA de la juridiction de son code ; limite assumée par la fiche (AC-1, C-1-3), à rouvrir à la 85-5 si la ventilation par code la rend atteignable.
+  - **L-2** : le grep de contrôle de l'AC-10 rend deux occurrences légitimes, `mise-a-jour-de-kesh.tex:79` (paragraphe qui décrit l'ancien comportement) et `plan-comptable.tex:390` (faux positif : « TVA due … a changé de type depuis ») ; aucune n'est à corriger.
+  - **Renvoyé en issue** : L-8 (angle mort de la concordance et du rapport, inventaire (c)) : texte proposé au rapport de remédiation, issue à ouvrir par le mainteneur.
+  - **Mutations M1 à M7 jouées** (journaux `e851/mut1.log`, `mut2b.log`, `mut7.log`), chacune défaite après le run : M1 rouge (8 tests, dont `avoir_tva_sur_le_compte_de_la_vente_apres_changement_de_reglage`) ; M2 et M3 rouges (`avoir_ecriture_de_vente_retouchee_refuse`, `solde_vente_retouchee_refuse_sauf_sans_tva`) ; M4 rouge (`avoir_facture_arrondie_positive_et_negative`) ; M5 rouge (`solde_deux_taux_chaque_part_sur_le_compte_de_son_taux`) ; M6 rouge (`lecteur_roles_lus_par_une_seule_constante`) ; M7 rouge (`avoir_verrou_et_archives_tires_des_lignes_lues`). M2 à M6 ont été jouées **ensemble** dans un seul run (71 tests, 9 rouges, chaque test visé rouge) ; M7 a d'abord été posée sans ajouter le compte des réglages au verrou et le test visé restait vert (la mutation était inopérante : le filtre des archivés lit le résultat du verrou), puis rejouée seule, complète, et rouge.
+  - **Gates** : `cargo fmt --all -- --check` vert ; `clippy --workspace --all-targets -D warnings` vert (`clippy-p1`) ; nextest **complète** au dernier commit de code (`f5cd5c1df`, `review-p1b`, après la correction des scripts de cible cargo) : 8841 exécutés, 8841 passés, 28 ignorés. Frontend et E2E non rejoués : aucun fichier du frontend ni écran touché (les locales modifiées sont celles du backend).
+- 2026-12-11 — **Revue de code P2** (passe ciblée sur la remédiation de la P1, modèle B) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW, tous dans le périmètre.
+  - **Corrigés** : L-1 (le Dev Agent Record annoté, sans réécriture : § *Gates réellement exécutés* et § *Écarts* renvoient au Change Log) ; L-2 (nouveau test `the_sale_vat_account_activity_is_read_fresh_under_the_lock` : une transaction archive `2000` sans conclure, le solde est vu en attente sur le verrou partagé des comptes de la vente, puis refuse `InactiveOrInvalidAccounts` une fois l'archivage validé ; le test d'ordre est renommé `a_nature_on_the_receivable_is_refused_before_a_sale_vat_not_found`, son ancien nom ne désignant plus que le réglage) ; L-3 (mutations M2 à M6 rejouées **une par une**, ci-dessous). Prémisses lues au code : `invoice_settlements_write.rs:842` (`any(|a| !a.active)` sur le résultat du verrou), `company_invoice_settings.rs:1196` (`LOCK IN SHARE MODE`), `invoice_write_off.rs` (nom du test d'ordre) ; le grep de l'ancien nom du test ne rend que `85-1-…md:330` (liste des tests « à réécrire », état avant la story, laissée) et `:605` (Change Log P1, historique) ; `36-9-…md:177` cite l'ancien test de la 36-9, historique.
+  - **Mutations rejouées une par une** (production restaurée après chacune, `git status` ne montre que la fiche et le fichier de test) : L-2 (retirer `LOCK IN SHARE MODE` du verrou des comptes) : 1 rouge, le test neuf (`p2-mut-L2`) ; M2 et M3 (même lecteur : retirer la recoupe `credit != amount` de la forme positionnelle) : 4 rouges, dont `avoir_ecriture_de_vente_retouchee_refuse` et `solde_vente_retouchee_refuse_sauf_sans_tva` (`p2-mut-M23`) ; M4 (`r = 0`, l'arrondi n'est plus compté) : 3 rouges, dont `avoir_facture_arrondie_positive_et_negative` (`p2-mut-M4`) ; M5 (parts du solde appariées par position) : 1 rouge, `solde_deux_taux_chaque_part_sur_le_compte_de_son_taux`, seul (`p2-mut-M5`) ; M6 (`'tax'` en dur dans la requête du lecteur) : 1 rouge, `lecteur_roles_lus_par_une_seule_constante`, seul (`p2-mut-M6`). Chaque test visé rougit donc par sa mutation propre ; l'attribution de la P1 est établie. M2 et M3 n'ont qu'une mutation : le lecteur est partagé, les deux tests rougissent ensemble.
+  - **Rejetés** : aucun. **Renvoyés en issue** : aucun.
+  - **Gates** : `cargo fmt --all -- --check` vert ; `clippy --workspace --all-targets -D warnings` vert (`clippy-p2`) ; nextest **complète** au dernier commit de code (`review-p2`) : 8842 exécutés, 8842 passés (8 lents), 28 ignorés (un test de plus qu'à la P1 : le test de L-2). Fichiers de production : aucun touché. Frontend et E2E non rejoués : rien du frontend ni d'un écran touché.
+- 2026-12-11 — Revue de code P3 ciblée (modèle C) : 0/0/0/2 LOW (nom du test d'ordre annoté ci-dessus ; fmt de la P2 déclaré, non journalisé). Boucle close. Statut `done`.

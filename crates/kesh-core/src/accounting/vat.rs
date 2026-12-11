@@ -211,6 +211,28 @@ where
         .collect()
 }
 
+/// La **TVA attendue par taux**, arrondie par ligne puis sommée par taux : taux
+/// strictement positifs, **montants strictement positifs seulement**, par taux
+/// **croissant** (Story 85-1, C-1-8).
+///
+/// Source unique de « la TVA que l'écriture de vente écrit » : le générateur de
+/// l'écriture de vente, celui de l'avoir et le lecteur de la TVA de la vente
+/// l'emploient — l'équilibre des écritures en dépend. Bâtie sur
+/// [`vat_breakdown_by_rate`] (même agrégation, DC7), dont elle ne garde que les
+/// montants > 0, rangés par taux croissant — l'ordre dans lequel la vente écrit
+/// ses lignes de TVA. Un taux dont la TVA agrégée est nulle n'écrit aucune ligne
+/// et n'y figure pas.
+pub fn expected_vat_by_rate<I>(lines: I) -> BTreeMap<Decimal, Decimal>
+where
+    I: IntoIterator<Item = (Decimal, Decimal)>,
+{
+    vat_breakdown_by_rate(lines)
+        .into_iter()
+        .filter(|b| b.vat_amount > Decimal::ZERO)
+        .map(|b| (b.rate_percent, b.vat_amount))
+        .collect()
+}
+
 /// La part de TVA corrigée, pour un taux, d'un **solde** (Story 25-4-d2a, #384).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VatRateShare {
@@ -269,6 +291,26 @@ where
 
 #[cfg(test)]
 mod tests {
+    /// Story 85-1 (C-1-8) — la TVA attendue : par taux croissant, montants > 0
+    /// seulement (un taux à 0 % ou dont la TVA arrondit à zéro n'y figure pas),
+    /// somme par taux des TVA arrondies par ligne.
+    #[test]
+    fn expected_vat_by_rate_est_croissante_et_strictement_positive() {
+        let lines = [
+            (dec!(100.00), dec!(8.10)),
+            (dec!(50.00), dec!(2.60)),
+            (dec!(30.00), dec!(0)),
+            (dec!(0.10), dec!(3.80)), // 0.0038 → 0.00
+            (dec!(10.00), dec!(8.10)),
+        ];
+        let got: Vec<_> = expected_vat_by_rate(lines).into_iter().collect();
+        assert_eq!(
+            got,
+            vec![(dec!(2.60), dec!(1.30)), (dec!(8.10), dec!(8.91))]
+        );
+        assert!(expected_vat_by_rate([(dec!(10), dec!(0))]).is_empty());
+    }
+
     /// La table commune des taux courts, lue aussi par le frontend
     /// (`amount-format.test.ts`) : les deux formats ne divergent pas.
     #[test]
