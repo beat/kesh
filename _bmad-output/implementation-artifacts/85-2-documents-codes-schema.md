@@ -423,6 +423,35 @@ champs des entités, leurs littéraux de construction (les dix-huit relevés à 
   (elles la trouvent faite). Fichier d'epic relu (noms partagés l. 64-78 : colonnes, types et défauts repris tels
   quels ; règle « une seule migration »). Registre : aucune décision C-0-* contredite. Développement : voir le Dev
   Agent Record. Statut `review`.
+- 2026-12-11 — **Revue de code P1** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW. Remédiation :
+  - **M-1 (mutations M1-M5 non jouées)** — jouées, chacune appliquée par l'outil d'édition, run ciblé
+    `binary(vat_documents_schema) | binary(vat_documents_repositories)` sous `place.sh 2`, puis défaite (aucune
+    n'est commitée ; `git status` propre après). Lot 1 (`e852/mut-lot1.log`, 7 exécutés, 4 échecs) : **M1** (`'gross'`
+    retiré de `chk_products_price_type` au squash) → `migration_vat_documents_colonnes_et_contraintes` rouge
+    (« products.price_type = 'gross' : attendu admis, reçu … chk_products_price_type ») et `articles_aller_retour`
+    rouge ; **M3** (l'`UPDATE` du brouillon écrit `vat_rounding = 'per_line'`) →
+    `factures_et_avoirs_aller_retour_et_qui_ecrit_quoi` rouge (`PerLine` ≠ `PerRate`) ; **M5** (`price_display` retiré
+    d'`is_no_op_change`) → `reglages_put_d_un_seul_champ_neuf` rouge (version 2 au lieu de 3). Lot 2
+    (`e852/mut-lot2.log`, 7 exécutés, 2 échecs) : **M2** (`price_type` retiré de `invoice_line_columns!`) →
+    `factures_et_avoirs…` rouge (`ColumnNotFound("price_type")`) ; **M4** (`BINARY` retiré de
+    `chk_invoices_supply_country` au squash) → `migration_vat_documents_colonnes_et_contraintes` rouge
+    (« 'ch' : attendu le refus »). Chaque test rougit sur sa mutation ; les autres restent verts.
+  - **L-1** — `docs/api-external.md` : la définition d'un code employé (`inUse`) et la ligne `VAT_CODE_IN_USE`
+    citent les emplois de l'Epic 85 (article, lignes de facture, d'avoir, de facture fournisseur ; C-2-14).
+  - **L-2** — manuel FR `exports-de-souverainete.tex` (rubrique « Les colonnes de TVA ») : un `\item` nomme les
+    colonnes ajoutées aux neuf CSV (`.tex` seul, aucun PDF).
+  - **L-3** — C-2-14 (code d'article ou de ligne « employé ») : **renvoyé à 85-4a pour confirmation** (question
+    transmise ; rien ne change d'ici là, aucune route ne pose ces codes).
+  - **L-4** — sans action (écart déclaré, contenu juste).
+  - **L-5 (forme du squash)** — prémisse vérifiée : la forme normale du dépôt est celle de
+    `scripts/normaliser-dump-schema.sh` (appelé par `regen-test-schema.sh`, présent sur cette branche ;
+    `origin/main` porte la même forme `/*!50503 …*/`). C'est le squash de `epic/tva-5-documents` (régénéré par 84-1)
+    qui est hors de cette forme. Vérifié : le squash de la branche d'epic passé par `normaliser-dump-schema.sh`, comparé
+    au squash de 85-2 sans ses lignes de commentaire, ne diffère que par le DDL de 85-2 (colonnes, contraintes et clés
+    neuves, et la virgule qu'elles ajoutent à la contrainte qui les précède) — `e852/squash-diff-normalise.txt`, 51
+    lignes. Aucune régénération de plus : produire l'ancienne forme demanderait de contourner le normaliseur.
+  - **L-6** — sans action (`gate-ci.sh` en fin d'epic).
+  Gates de la remédiation : voir le Dev Agent Record (« Revue de code P1 »).
 
 ## Dev Agent Record
 
@@ -525,3 +554,13 @@ depuis `4fde5602a`) :
   verts**, build vert (`e852/final/`).
 - Non joués : mutations M1-M5 ; `scripts/gate-ci.sh` (fin d'epic). Aucune capture d'écran (aucun contrôle visible),
   aucune clé i18n, aucun manuel (la fiche n'en prescrit pas : aucun écran ni comportement neuf).
+
+### Revue de code P1 — gates de la remédiation
+
+Remédiation sans code de production (documentation, manuel `.tex`, fiche) ; mutations jouées puis défaites.
+- Mutations M1-M5 : `e852/mut-lot1.log` (M1, M3, M5 : 4 échecs attendus sur 7) et `e852/mut-lot2.log` (M2, M4 :
+  2 échecs attendus sur 7) ; détail au Change Log.
+- `cargo fmt --check` vert ; clippy `-D warnings` vert (`e852/review-p1-clippy.log`).
+- **nextest complète** (`place.sh 2 nextest.sh 2 review-p1`, scripts à `cible_propre`) : **8835 exécutés, 8835 passés
+  (8 lents), 28 ignorés** (`e852/review-p1.log`).
+- Front, E2E : non relancés (aucun fichier `frontend/` touché).
