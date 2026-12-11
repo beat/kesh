@@ -477,15 +477,33 @@ QR divergeraient. Risque accepté ; la revue de code relit chaque consommateur c
   fournisseur (C-3-7) ; `invoice_total_ttc_rounded`, `VatRateBreakdown`, `vat_breakdown_by_rate`, `invoice_rounding`
   et `expected_vat_by_rate` sont retirés ; `write_off_vat_shares` reçoit le `par_taux` du pied.
 
-- **C-3-27** — *Développement (gate complet).* Une ligne `gross` arrivée en base (le dépôt ne la refuse pas, la
-  route si : `PRICE_TYPE_NOT_SERVED`) n'a pas de pied : la validation et l'avoir d'une telle facture rendent
-  `DbError::Invariant` (500) sans rien écrire, jusqu'à la story 8.3. Le test de 85-2
+- **C-3-27** — *Développement (gate complet) ; corrigé à la revue de code P1 (L1).* Une ligne `gross` n'a pas de
+  pied jusqu'à la story 8.3. **Aucun chemin de production ne l'écrit** : aucune route n'expose `priceType`
+  (`routes/invoices.rs` et `routes/products.rs` posent `price_type: Default::default()`), `kesh-seed` non plus ; le
+  refus nommé `PRICE_TYPE_NOT_SERVED` n'existe pas encore, il viendra avec le champ (story 85-4a, qui doit couvrir
+  tout chemin d'entrée : ligne saisie et type copié de l'article). Si une telle ligne arrivait en base (dépôt
+  appelé directement), la validation, l'avoir, mais aussi le détail de la pièce (`GET`), son PDF et l'e-mail
+  répondraient en `DbError::Invariant` (500), sans rien écrire ; le 500 est accepté jusqu'à 85-4a et 8.3, l'état
+  étant inatteignable. Le test de 85-2
   (`vat_documents_repositories.rs`) qui validait une facture `gross` au dépôt fixe désormais ce refus, puis repasse
   les lignes en `net` pour la validation et l'avoir ; la copie du type `gross` sur l'avoir se testera avec 8.3.
 - **C-3-28** — *Développement (gate complet).* Les tests de montée (`migrations_upgrade_path.rs`) qui mesurent un
   total **avant** la migration de 85-2 le font par les formes SQL d'avant la règle par pièce, figées dans le test
   (`TTC_AVANT_85_3`, `AVOIR_AVANT_85_3`) : `vat_rounding` n'existe pas sur ce schéma. L'égalité « avant = après »
   reste la preuve qu'aucun montant d'une pièce existante ne change.
+- **C-3-29** — *Revue de code P1 (M1), décision de l'orchestrateur.* La clé (compte, code) est portée dans le
+  résultat dès 85-3 : `CodePied { compte_id, code_id, net, tva }` ; dans un taux, la répartition se fait par couple
+  (compte, code) — somme des TVA de ligne du couple en `per_line`, plus fort reste sur les couples en `per_rate`
+  (clé `ClePart = (CleCode, CleCode)`, compte puis code, `None` en dernier pour chacun) — et `pied` fusionne les
+  sous-groupes HT et TTC sur le couple, non plus sur le code seul. Motif : 85-4a crédite une base par (compte, code)
+  et 8.3 répartit la TVA extraite sur ces bases ; la signature que 8.3 reprend telle quelle doit donc déjà les
+  exprimer. Interface à reporter au fichier d'epic (par l'orchestrateur) : « `TauxPied.par_code` : une part par
+  (compte, code) — `CodePied { compte_id: Option<i64>, code_id: Option<i64>, net, tva }`, triée par compte puis code,
+  `None` en dernier ; `pied` fusionne les deux sous-groupes d'un taux sur ce couple ». Le compte est celui de
+  `LignePied::compte_id` : effectif (défaut résolu) dans le générateur d'écriture, tel que porté par la ligne
+  ailleurs. Aucun montant de taux ni de total ne change ; seuls les `par_code` se découpent. Vecteurs communs
+  régénérés (couple dans chaque part, cas `deux_comptes_meme_code` ajouté, 38 cas) ; générateur d'AC-2 étendu aux
+  comptes 3000, 3200 et aucun. Alternative écartée : laisser 8.3 étendre `CodePied` (option b de la revue).
 
 ## Recontrôle à l'étape 0 du développement
 
@@ -510,7 +528,8 @@ Avant toute ligne de code, relire et citer au Change Log :
 -> Result<Pied, RefusPied>` ; `pied_des_lignes_ttc(lignes: &[LignePied], regle: VatRounding) -> Result<Vec<TauxPied>,
 RefusPied>` (rend `TypeNonServi`) ; `repartir_au_plus_fort_reste<K: Ord + Clone>(total, parts_exactes: &[(K, Decimal)])
 -> Result<Vec<(K, Decimal)>, RefusPied>` ; types `LignePied { montant, taux, code_id, compte_id, type_prix }`
-(constructeur `LignePied::net`), `TauxPied { taux, net, tva, brut, par_code }`, `CodePied { code_id, net, tva }`,
+(constructeur `LignePied::net`), `TauxPied { taux, net, tva, brut, par_code }`, `CodePied { compte_id, code_id, net, tva }` (une part par (compte,
+code), C-3-29, clé `ClePart`),
 `Pied { net, par_taux, brut, arrondi, total }` (`taux_positifs`, `tva_attendue_par_taux`, `avec_arrondi`),
 `ArrondiPied::{Calcule { actif }, Fige(Decimal)}`, `RefusPied::{TypeNonServi, RepartitionIncoherente}`, `CleCode`,
 `VatRounding::POUR_UNE_PIECE_NEUVE`. Noms définitifs ceux de la fiche. Interface du fichier d'epic complétée
@@ -758,3 +777,31 @@ Journaux sous `kesh-gate-logs/epic-tva/epic-85/e853/` ; serveur dev4, scripts de
   l'epic (85-1 terminée) à la demande de l'orchestrateur. Gates au Dev Agent Record : clippy vert, nextest complète
   8873/8873 au dernier commit Rust, frontend vert (8925 tests unitaires), E2E partiel vert, mutations M1 à M7 rouges.
   Totaux d'or rejoués sans écart.
+- 2026-12-11 — **Revue de code P1** (passe complète, modèle A ; `85-3-review-p1.md`) : 0 CRITICAL, 0 HIGH, 1 MEDIUM,
+  8 LOW. Remédié au commit 8963aa391 (`fix(85-3) : revue de code P1`), chaque prémisse relue au code :
+  - **M1** (décision de l'orchestrateur, option a) : `CodePied.compte_id`, répartition par (compte, code) dans un
+    taux, fusion `pied` sur le couple (C-3-29) ; vecteurs communs régénérés (38 cas, dont `deux_comptes_meme_code`),
+    générateur d'AC-2 étendu aux comptes. Interface à reporter au fichier d'epic par l'orchestrateur (texte en C-3-29 ;
+    le paragraphe « Signature livrée par 85-3 » du fichier d'epic, écrit au développement, cite encore
+    `CodePied { code_id, net, tva }`).
+  - **L1** : prémisse vérifiée (`grep PRICE_TYPE_NOT_SERVED` hors tests : quatre commentaires ; `price_type:
+    Default::default()` aux routes `invoices.rs:677,727`, `products.rs:426`) ; C-3-27 réécrit (garde réelle, portée :
+    détail, PDF, e-mail aussi en 500, accepté jusqu'à 85-4a et 8.3) ; commentaires de `pied.rs` (deux),
+    `invoices.rs` (deux) et du test `vat_documents_repositories.rs` corrigés.
+  - **L2** : `invoice_settlements.rs` (`INVOICE_CREDITED_SUBQUERY_SQL`, `amount_due`), `invoices.rs` (`line_ttc_sql!`,
+    `INVOICE_TTC_DERIVED_SQL`) réécrits selon la règle de la pièce.
+  - **L3** : `docs/api-external.md` — un taux à lignes nulles n'a plus d'entrée, pièces existantes comprises.
+  - **L4** : M5 rejouée sur `invoice_ttc_parity`, `pied_totaux_d_or` et le test du générateur (`mut-M5-parite.log`) :
+    3 rouges (`gen_lines_per_rate…`, `per_rate_avoir_et_solde_sans_refus` — la vente écrit 0.80 —,
+    `parite_des_deux_regles…` — débit créance ≠ total du pied) ; « équilibre rouge » est inatteignable (l'écriture
+    reste équilibrée sous M5), l'énoncé d'AC-14 l'était donc aussi.
+  - **L5** : hors périmètre, déjà proposée en issue (rapport `done/dev-3.md`).
+  - **L6** : E2E — le montant seul de la QR compté deux fois (`tjDe('10.80')`, chaîne distincte de « CHF 10.80 »).
+  - **L7** : garde d'AC-9 réécrit — motif `NewInvoice\s*\{`, bloc borné par les accolades, champ de profondeur 1,
+    définitions et `impl` écartés ; test du balayeur sur des formes écrites à la main.
+  - **L8** : hors périmètre, signal à l'orchestrateur (branche de l'epic 70).
+  Gates au commit 8963aa391 : fmt vert ; clippy `-D warnings` vert (`clippy-rp1.log`) ; nextest complète
+  (`review-p1.log`) 8874 exécutés, 8874 passés, 29 ignorés (un test de plus : le test du balayeur de la garde) ;
+  E2E partiel `invoice-pied-par-taux` (`e2e-rp1`) 1/1. Frontend non rejoué (seule la spec Playwright a changé).
+  Note : un commentaire de `pied_generateur.rs` a été retouché par `sed -i` au lieu de l'outil d'édition (doc
+  seule, contrôlé au diff).
