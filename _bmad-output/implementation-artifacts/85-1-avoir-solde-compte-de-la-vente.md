@@ -269,7 +269,8 @@ le réglage *TVA due* a changé entre la facture et la correction**.
 - [x] T5 — `docs/api-external.md`, manuels FR (utilisateur et administration, AC-10), inventaire des règles du
       manuel ; E2E Playwright `invoice-write-off.spec.ts` réécrit (§ *Tests qui changent d'attente*) ; captures
       d'écran (thème clair, base de démonstration) du refus `SALE_VAT_NOT_FOUND` dans le dialogue de l'avoir et dans
-      celui du solde, jointes au Dev Agent Record.
+      celui du solde, jointes au Dev Agent Record. *(Annoté à la revue P1 : les captures ne sont pas produites —
+      aucun contrôle visible neuf, voir le Dev Agent Record, § Écarts ; la case ne vaut que pour le reste de T5.)*
 
 ## Tests prescrits (AC-12)
 
@@ -600,3 +601,10 @@ rougit.
 
 ## Change Log (développement)
 - 2026-12-11 — Développement : code, tests, docs, gates ci-dessus ; statut `review`.
+- 2026-12-11 — **Revue de code P1** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 8 LOW.
+  - **Corrigés** : M-3 (quatre doc-comments « TVA due des réglages » : `kesh-db/src/errors.rs` ×2, `kesh-api/src/errors.rs`, `credit_notes_repository.rs`) ; L-3 (manuel `facturation.tex` : message de refus réel, « compte de TVA que la facture a crédité », ligne du compte de TVA de la vente archivé) ; L-4 (message `SALE_VAT_NOT_FOUND` neutre, quatre locales et repli Rust : « sous la forme attendue (écriture retouchée, ou TVA répartie autrement) ») ; L-5 (`sale_vat_lines_with_roles` en `#[doc(hidden)]`, « réservée aux tests », et garde de source : deux occurrences dans `invoice_settlements.rs`, aucune dans un autre fichier des crates) ; L-6 (`a_nature_on_the_receivable_is_refused_before_a_missing_vat_payable` monte maintenant sur une vente retouchée : la nature doit être nommée avant `SALE_VAT_NOT_FOUND`) ; M-1 et M-2 (gates et mutations ci-dessous) ; L-1 (T5 annotée : captures non produites) ; L-2 (voir ci-dessous).
+  - **Rejetés** : L-7 — la prémisse « une ligne de produit portant `tax` passe » est contredite par `CodeRefusTva::TaxLineNotOnVatAccount` (`kesh-core/src/accounting/vat_lines.rs:586`), qui refuse une ligne de TVA hors d'un compte de TVA de la juridiction de son code ; limite assumée par la fiche (AC-1, C-1-3), à rouvrir à la 85-5 si la ventilation par code la rend atteignable.
+  - **L-2** : le grep de contrôle de l'AC-10 rend deux occurrences légitimes, `mise-a-jour-de-kesh.tex:79` (paragraphe qui décrit l'ancien comportement) et `plan-comptable.tex:390` (faux positif : « TVA due … a changé de type depuis ») ; aucune n'est à corriger.
+  - **Renvoyé en issue** : L-8 (angle mort de la concordance et du rapport, inventaire (c)) : texte proposé au rapport de remédiation, issue à ouvrir par le mainteneur.
+  - **Mutations M1 à M7 jouées** (journaux `e851/mut1.log`, `mut2b.log`, `mut7.log`), chacune défaite après le run : M1 rouge (8 tests, dont `avoir_tva_sur_le_compte_de_la_vente_apres_changement_de_reglage`) ; M2 et M3 rouges (`avoir_ecriture_de_vente_retouchee_refuse`, `solde_vente_retouchee_refuse_sauf_sans_tva`) ; M4 rouge (`avoir_facture_arrondie_positive_et_negative`) ; M5 rouge (`solde_deux_taux_chaque_part_sur_le_compte_de_son_taux`) ; M6 rouge (`lecteur_roles_lus_par_une_seule_constante`) ; M7 rouge (`avoir_verrou_et_archives_tires_des_lignes_lues`). M2 à M6 ont été jouées **ensemble** dans un seul run (71 tests, 9 rouges, chaque test visé rouge) ; M7 a d'abord été posée sans ajouter le compte des réglages au verrou et le test visé restait vert (la mutation était inopérante : le filtre des archivés lit le résultat du verrou), puis rejouée seule, complète, et rouge.
+  - **Gates** : `cargo fmt --all -- --check` vert ; `clippy --workspace --all-targets -D warnings` vert (`clippy-p1`) ; nextest **complète** au dernier commit de code (`f5cd5c1df`, `review-p1b`, après la correction des scripts de cible cargo) : 8841 exécutés, 8841 passés, 28 ignorés. Frontend et E2E non rejoués : aucun fichier du frontend ni écran touché (les locales modifiées sont celles du backend).
