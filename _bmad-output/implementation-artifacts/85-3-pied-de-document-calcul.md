@@ -805,3 +805,14 @@ Journaux sous `kesh-gate-logs/epic-tva/epic-85/e853/` ; serveur dev4, scripts de
   E2E partiel `invoice-pied-par-taux` (`e2e-rp1`) 1/1. Frontend non rejoué (seule la spec Playwright a changé).
   Note : un commentaire de `pied_generateur.rs` a été retouché par `sed -i` au lieu de l'outil d'édition (doc
   seule, contrôlé au diff).
+- **Revue de code P2** (2026-12-11, passe ciblée sur 8963aa391, Sonnet) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW
+  (rapport `85-3-review-p2.md`). Fusion par (compte, code) juste aux trois sites de `pied.rs`, aucun autre
+  consommateur de `par_code` ; les 38 vecteurs recalculés par un oracle indépendant, identiques ; assertion QR et
+  garde d'AC-9 discriminantes. **P2-L1** (périmètre) : la note de la remédiation P1 ci-dessus est inexacte — le
+  `sed -i` a porté sur `pied_generateur.rs` au-delà d'un commentaire (tirage du compte, masquage de `taux`) ; ce
+  code a été relu au diff par la passe P2 et le test de propriétés passe dans la nextest de 8963aa391 ; écart de méthode
+  assumé (annotation de l'orchestrateur, le relevé P1 n'est pas réécrit). P2-L2 (balayeur textuel), P2-L3
+  (partition par compte épinglée par quatre vecteurs seulement) et P2-L5 (montant imprimé de la QR, non la charge
+  encodée) : issues proposées ; P2-L4 (`ligne_pied_de_facture` et `ligne_pied_d_avoir` portent le compte brut,
+  l'écriture le compte effectif ; seul `par_code` diffère) transmis à 85-4a. Boucle close : la passe P2 ne rend rien
+  au-dessus de LOW, et le seul LOW du périmètre se corrige par cette annotation, sans toucher la production.
