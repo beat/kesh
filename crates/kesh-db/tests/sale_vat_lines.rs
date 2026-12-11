@@ -11,7 +11,6 @@
 use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
-use kesh_core::accounting::vat::expected_vat_by_rate;
 use kesh_core::accounting::vat_lines::VatLineRole;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{NewInvoice, NewInvoiceLine};
@@ -106,8 +105,20 @@ async fn validated(
     (inv.id, entry, rounding, ht_rate)
 }
 
+/// La TVA attendue d'une facture `per_line` du montage : la projection de son
+/// pied (Story 85-3 ; avant elle, `expected_vat_by_rate`).
 fn expected(lines: &[(Decimal, Decimal)]) -> BTreeMap<Decimal, Decimal> {
-    expected_vat_by_rate(lines.iter().copied())
+    use kesh_core::accounting::pied::{ArrondiPied, LignePied, pied};
+    pied(
+        &lines
+            .iter()
+            .map(|(ht, rate)| LignePied::net(*ht, *rate))
+            .collect::<Vec<_>>(),
+        kesh_core::accounting::VatRounding::PerLine,
+        ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .expect("pied")
+    .tva_attendue_par_taux()
 }
 
 async fn read(

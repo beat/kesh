@@ -168,7 +168,16 @@ pub struct NewInvoice {
     #[serde(default)]
     pub project_id: Option<i64>,
     /// Règle d'arrondi de la TVA, figée à la création (Story 85-2, C-0-6) ;
-    /// `per_line` par défaut. Aucun `UPDATE` ne la réécrit (C-2-6).
+    /// `per_line` par défaut (la valeur des pièces d'avant l'Epic 85). Aucun
+    /// `UPDATE` ne la réécrit (C-2-6).
+    ///
+    /// ⛔ Story 85-3 (AC-9, C-3-9) : **toute création neuve de production** —
+    /// route `POST /api/v1/invoices`, données de démonstration, demain factures
+    /// récurrentes et import de ventes par l'API — y passe
+    /// `VatRounding::POUR_UNE_PIECE_NEUVE` (site unique du choix, `kesh-core`).
+    /// Le défaut ne sert qu'aux fixtures de test qui attendent un total existant ;
+    /// un garde (`kesh-db/tests/pied_regle_des_pieces_neuves.rs`) rougit si un
+    /// fichier de production construit `NewInvoice` en `PerLine`.
     #[serde(default)]
     pub vat_rounding: VatRounding,
     pub lines: Vec<NewInvoiceLine>,

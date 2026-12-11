@@ -298,6 +298,8 @@ Selon l'usage suisse, la validation arrondit le total à 5~centimes~: 123.44 dev
     \item La case est cochée par défaut. % R076
     \item La fiche et le PDF portent une ligne \emph{Arrondi} entre la TVA et le total, avec l'écart signé (+0.01, -0.02). % R077
     \item La QR-facture porte le montant arrondi. % R078
+    \item La TVA d'une facture nouvelle s'arrondit au centime une fois par taux, avant l'arrondi du total. % R469
+    \item Une facture créée avant cette règle garde la TVA arrondie ligne par ligne~; ses montants ne changent pas. Son avoir suit la règle de la facture. % R469
     \item Un brouillon montre \emph{Arrondi (estimé)} et un total estimé. La validation fige l'arrondi, que le réglage ne change plus. % R079 % R080
     \item Dans la liste des factures, le total d'un brouillon ne compte pas encore l'arrondi que la fiche estime~: 2,5~centimes d'écart au plus. La validation fige l'arrondi, sans effet sur les comptes. % R452
     \item Un avoir reprend l'arrondi de la facture et l'annule. % R081

@@ -574,7 +574,8 @@ pub async fn semer(
         pool,
         user_id,
         NewInvoice {
-            vat_rounding: Default::default(),
+            // Story 85-3 (AC-9) : une création neuve, la règle des pièces neuves.
+            vat_rounding: kesh_core::accounting::VatRounding::POUR_UNE_PIECE_NEUVE,
             company_id,
             contact_id: client.id,
             date: aujourd_hui,

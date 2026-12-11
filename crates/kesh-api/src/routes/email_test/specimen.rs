@@ -6,12 +6,14 @@
 //! - **Tout le reste est fictif et constant** : débiteur « Client Exemple Sàrl », deux lignes
 //!   chiffrées à 8.1 %, le **QR-IBAN et la référence QRR d'exemple de SIX** — jamais l'IBAN
 //!   ni le QR-IBAN de la société (`bank_accounts` n'est jamais lu).
-//! - Les totaux sortent de `kesh_core::accounting::vat` (sans arrondi aux 5 centimes,
+//! - Les totaux sortent du pied, `kesh_core::accounting::pied` (sans arrondi aux 5 centimes,
 //!   `rounding_amount = 0`), les lignes de [`ligne_pdf`] et [`vat_lines_pdf`] : aucun calcul
 //!   recopié. `{amount}` du courriel, le total imprimé et le montant de la QR sortent du
 //!   **même** calcul ([`Specimen::total_ttc`]).
 
 use chrono::NaiveDate;
+use kesh_core::accounting::VatRounding;
+use kesh_core::accounting::pied::{ArrondiPied, LignePied, pied};
 use kesh_db::entities::LineType;
 use kesh_qrbill::{Address, AddressType, Currency, InvoicePdfData, QrBillData, Reference};
 use rust_decimal::Decimal;
@@ -101,10 +103,22 @@ pub(crate) fn construire(
             )
         })
         .collect();
-    let paires = || lignes.iter().map(|l| (l.line_total, l.vat_rate));
-    let subtotal_ht: Decimal = lignes.iter().map(|l| l.line_total).sum();
     // Sans arrondi aux 5 centimes (L4-P8) : un seul calcul pour le courriel, le PDF et la QR.
-    let total_ttc = kesh_core::accounting::vat::invoice_total_ttc_rounded(paires(), Decimal::ZERO);
+    // Story 85-3 : le pied d'une pièce neuve (`POUR_UNE_PIECE_NEUVE`).
+    let lignes_pied: Vec<LignePied> = lignes
+        .iter()
+        .map(|l| LignePied::net(l.line_total, l.vat_rate))
+        .collect();
+    // Lignes hors taxe seules, de montants positifs : ni branche TTC, ni répartition
+    // incohérente (AC-4) — le pied ne peut pas refuser.
+    let pied = pied(
+        &lignes_pied,
+        VatRounding::POUR_UNE_PIECE_NEUVE,
+        ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .expect("pied d'un spécimen hors taxe");
+    let subtotal_ht: Decimal = pied.net;
+    let total_ttc = pied.total;
     let message = format!("{} - {}", textes.numero, textes.ne_pas_payer)
         .chars()
         .take(USTRD_MAX)
@@ -137,7 +151,7 @@ pub(crate) fn construire(
             format!("{} {}", debiteur.postal_code, debiteur.town),
         ],
         debtor_client_number: None,
-        vat_lines: vat_lines_pdf(paires()),
+        vat_lines: vat_lines_pdf(&pied),
         lines: lignes.clone(),
         subtotal_ht,
         rounding: Decimal::ZERO,

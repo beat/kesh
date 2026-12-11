@@ -21,7 +21,7 @@ const COLUMNS: &str = "id, company_id, invoice_id, journal_entry_id, amount, fee
 
 use crate::entities::{InvoiceSettlement, NewInvoiceSettlement, NewJournalEntryLine};
 use crate::errors::{ClaimSide, DbError, SettlementAccountRole, map_db_error};
-use crate::repositories::invoices::line_ttc_sql;
+use crate::repositories::invoices::line_ttc_selon_regle_sql;
 
 /// Forme **scalaire par facture** du total réglé — sous-requête corrélée.
 /// **Prérequis : alias `i` sur `invoices`.**
@@ -45,9 +45,10 @@ pub const INVOICE_SETTLED_DERIVED_JOIN_SQL: &str = "LEFT JOIN (SELECT invoice_id
 /// Forme **scalaire par facture** de l'avoir émis, **TTC** — `0` s'il n'y en
 /// a pas. **Prérequis : alias `i` sur `invoices`.**
 ///
-/// ⛔ **TTC, arrondi ligne par ligne** — la grandeur que l'écriture de l'avoir
-/// porte au crédit de la créance (`credit_notes::generate_credit_note_journal_lines` :
-/// `total_ht + total_vat`, TVA par [`kesh_core::accounting::vat::line_vat_amount`]).
+/// ⛔ **TTC, selon la règle de l'avoir** (par ligne pour `per_line`, par taux pour
+/// `per_rate`, Story 85-3) — la grandeur que l'écriture de l'avoir porte au crédit
+/// de la créance (`credit_notes::generate_credit_note_journal_lines` :
+/// `total_ht + total_vat`, la TVA contre-passée étant celle du pied de la facture).
 /// Le résiduel soustrait ce terme d'un TTC : il doit être dans la même unité.
 /// **Jamais `credit_notes.total_amount`**, qui est **HT** (miroir de
 /// `invoices.total_amount`) : le lire ici laissait la TVA d'une facture
@@ -63,9 +64,18 @@ pub const INVOICE_SETTLED_DERIVED_JOIN_SQL: &str = "LEFT JOIN (SELECT invoice_id
 /// recopie `rounding_amount` de sa facture, si bien qu'un avoir total éteint
 /// exactement le TTC arrondi. Le terme d'arrondi se somme sur `credit_notes`,
 /// **hors** de la somme des lignes — qui le compterait une fois par ligne.
+///
+/// Story 85-3 (AC-6, AC-13) : la TVA suit la règle de l'avoir (`cn.vat_rounding`,
+/// recopiée de sa facture), par [`line_ttc_selon_regle_sql!`].
 pub const INVOICE_CREDITED_SUBQUERY_SQL: &str = concat!(
     "((SELECT COALESCE(SUM(",
-    line_ttc_sql!("cl."),
+    line_ttc_selon_regle_sql!(
+        "cn.vat_rounding",
+        "credit_note_lines",
+        "cl",
+        "cl.",
+        "credit_note_id"
+    ),
     "), 0) FROM credit_note_lines cl \
      INNER JOIN credit_notes cn ON cn.id = cl.credit_note_id \
      WHERE cn.invoice_id = i.id AND cn.status = 'issued') \
@@ -82,12 +92,22 @@ pub const INVOICE_CREDITED_SUBQUERY_SQL: &str = concat!(
 /// Source unique de [`INVOICE_CREDITED_DERIVED_JOIN_SQL`] (avoir émis d'une
 /// facture) et de la projection `total_ttc` de `credit_notes::list` (liste des
 /// avoirs) : les deux formes ne peuvent pas diverger.
+///
+/// Story 85-3 (AC-6) : la dérivée joint l'en-tête de l'avoir (`hc`) pour lire sa
+/// règle ; `cl_ttc.ttc` est le TTC des lignes selon cette règle.
 macro_rules! credit_note_ttc_derived_sql {
     () => {
         concat!(
             "LEFT JOIN (SELECT cl.credit_note_id, SUM(",
-            line_ttc_sql!("cl."),
-            ") AS ttc FROM credit_note_lines cl GROUP BY cl.credit_note_id) cl_ttc \
+            $crate::repositories::invoices::line_ttc_selon_regle_sql!(
+                "hc.vat_rounding",
+                "credit_note_lines",
+                "cl",
+                "cl.",
+                "credit_note_id"
+            ),
+            ") AS ttc FROM credit_note_lines cl INNER JOIN credit_notes hc \
+             ON hc.id = cl.credit_note_id GROUP BY cl.credit_note_id) cl_ttc \
              ON cl_ttc.credit_note_id = cn.id"
         )
     };
@@ -625,8 +645,8 @@ pub fn amount_due_scalar_sql() -> String {
 
 /// Ce qui reste dû sur une facture : `TTC − avoir émis − Σ règlements`.
 ///
-/// ⛔ **Trois termes TTC.** Le TTC de la facture et celui de l'avoir sont
-/// arrondis ligne par ligne par la même formule (`line_ttc_sql!`) ; les
+/// ⛔ **Trois termes TTC.** Le TTC de la facture et celui de l'avoir suivent la
+/// règle de leur pièce par la même formule (`line_ttc_selon_regle_sql!`) ; les
 /// règlements sont des montants encaissés, donc TTC par nature.
 ///
 /// ⚠️ **Calculé, jamais stocké.** C'est la seule source de vérité du « combien
@@ -838,8 +858,9 @@ pub struct SaleVatLine {
 /// l'avoir et le solde les contre-passent **sur leur compte** (Story 85-1) —
 /// [`sale_vat_lines_with_roles`] avec [`SALE_VAT_LINE_ROLES`].
 ///
-/// `expected` : la TVA attendue par taux (`kesh_core::accounting::vat::
-/// expected_vat_by_rate`, montants > 0, taux croissants) ; `rounding_amount` :
+/// `expected` : la TVA attendue par taux — la projection du pied de la facture
+/// **selon la règle de la facture** (`Pied::tva_attendue_par_taux`, Story 85-3 :
+/// montants > 0, taux croissants) ; `rounding_amount` :
 /// l'arrondi figé de la facture (sans lui, la dernière ligne d'une facture
 /// arrondie serait prise pour de la TVA).
 pub async fn sale_vat_lines(

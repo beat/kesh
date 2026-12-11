@@ -80,9 +80,10 @@ pub fn purchase_line_total(
 /// validation écrira.
 ///
 /// La TVA est arrondie **par ligne** ([`super::vat::line_vat_amount`], règle de
-/// l'AFC), puis sommée ; le TTC est celui de la facture client,
-/// [`super::vat::invoice_total_ttc`], appelé sur les mêmes lignes — même
-/// formule, aucun second calcul.
+/// l'AFC), puis sommée ; le TTC est [`super::vat::total_ttc_par_ligne`], appelé
+/// sur les mêmes lignes — même formule, aucun second calcul. Les factures
+/// fournisseur ne passent pas par le pied des documents de vente (Story 85-3,
+/// C-3-5 : leur TVA est facturée et saisie, non calculée par Kesh).
 ///
 /// # Exemples
 ///
@@ -94,13 +95,13 @@ pub fn purchase_line_total(
 /// assert_eq!((ht, tva, ttc), (dec!(110.05), dec!(8.36), dec!(118.41)));
 /// ```
 pub fn purchase_invoice_totals(lines: &[(Decimal, Decimal)]) -> (Decimal, Decimal, Decimal) {
-    use super::vat::{invoice_total_ttc, line_vat_amount};
+    use super::vat::{line_vat_amount, total_ttc_par_ligne};
     let total_ht: Decimal = lines.iter().map(|(ht, _)| *ht).sum();
     let total_vat: Decimal = lines
         .iter()
         .map(|(ht, rate)| line_vat_amount(*ht, *rate))
         .sum();
-    let total_ttc = invoice_total_ttc(lines.iter().copied());
+    let total_ttc = total_ttc_par_ligne(lines.iter().copied());
     (total_ht, total_vat, total_ttc)
 }
 

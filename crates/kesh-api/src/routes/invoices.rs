@@ -24,6 +24,8 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
+use kesh_core::accounting::VatRounding;
+use kesh_core::accounting::pied::{ArrondiPied, Pied, TauxPied};
 use kesh_core::listing::SortDirection;
 use kesh_db::entities::LineType;
 use kesh_db::entities::invoice::{Invoice, InvoiceLine, InvoiceUpdate, NewInvoice, NewInvoiceLine};
@@ -221,16 +223,68 @@ pub struct VatBreakdownResponse {
     pub rate_percent: Decimal,
     /// Base HT cumulée des lignes à ce taux.
     pub base_ht: Decimal,
-    /// Montant de TVA (arrondi par ligne, DC7) cumulé à ce taux.
+    /// Montant de TVA du taux, selon la règle de la pièce (Story 85-3).
     pub vat_amount: Decimal,
 }
 
-impl From<kesh_core::accounting::vat::VatRateBreakdown> for VatBreakdownResponse {
-    fn from(b: kesh_core::accounting::vat::VatRateBreakdown) -> Self {
+impl From<&TauxPied> for VatBreakdownResponse {
+    fn from(t: &TauxPied) -> Self {
         Self {
-            rate_percent: b.rate_percent,
-            base_ht: b.base_ht,
-            vat_amount: b.vat_amount,
+            rate_percent: t.taux,
+            base_ht: t.net,
+            vat_amount: t.tva,
+        }
+    }
+}
+
+/// Un taux du pied en lecture (`footer.vatByRate[]`, Story 85-3, AC-10).
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FooterRateResponse {
+    /// Taux en pourcent (`"8.10"`).
+    pub rate: Decimal,
+    /// Base hors taxe du taux.
+    pub net: Decimal,
+    /// TVA du taux, au centime.
+    pub vat: Decimal,
+    /// `net + vat`.
+    pub gross: Decimal,
+}
+
+/// Le **pied** d'une facture ou d'un avoir en lecture (`footer`, Story 85-3,
+/// AC-10) — noms partagés du fichier d'epic : net, TVA par taux (taux > 0
+/// seulement, C-3-8), brut, arrondi aux 5 centimes, total à payer. Calculé par la
+/// seule fonction du pied (`kesh_core::accounting::pied`), selon la règle de la
+/// pièce ; `vatBreakdown` et `totalTtc` en sont tirés, jamais recalculés.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FooterResponse {
+    pub net: Decimal,
+    pub vat_by_rate: Vec<FooterRateResponse>,
+    pub gross: Decimal,
+    /// Arrondi aux 5 centimes : figé pour une pièce émise, **calculé** (aperçu
+    /// d'après le réglage courant) pour un brouillon.
+    pub rounding: Decimal,
+    /// `gross + rounding`.
+    pub total: Decimal,
+}
+
+impl From<&Pied> for FooterResponse {
+    fn from(p: &Pied) -> Self {
+        Self {
+            net: p.net,
+            vat_by_rate: p
+                .taux_positifs()
+                .map(|t| FooterRateResponse {
+                    rate: t.taux,
+                    net: t.net,
+                    vat: t.tva,
+                    gross: t.brut,
+                })
+                .collect(),
+            gross: p.brut,
+            rounding: p.arrondi,
+            total: p.total,
         }
     }
 }
@@ -249,10 +303,19 @@ pub struct InvoiceResponse {
     pub total_amount: Decimal,
     /// TTC canonique (#246, Story 21-2a) — le montant réellement dû (QR, PDF,
     /// e-mail l'utilisent). `total_amount` reste le HT comptable (compat).
+    /// Story 85-3 : égal à `footer.total` pour une pièce émise ; pour un
+    /// brouillon, `footer.gross` (l'aperçu d'arrondi n'y entre pas, C-3-17).
     pub total_ttc: Decimal,
     /// Récapitulatif TVA par taux (#151), pour l'affichage « Sous-total HT →
     /// TVA {taux}% → Total TTC ». Vide si aucune ligne taxée (0 % / hors champ).
+    /// Story 85-3 : tiré du pied (`footer.vatByRate`), jamais d'un second calcul.
     pub vat_breakdown: Vec<VatBreakdownResponse>,
+    /// Story 85-3 (AC-10) — la règle d'arrondi de la TVA, figée sur la pièce
+    /// (`per_line` pour les pièces d'avant l'Epic 85, `per_rate` pour les neuves).
+    pub vat_rounding: VatRounding,
+    /// Story 85-3 (AC-10) — le pied de la pièce (net, TVA par taux, brut, arrondi,
+    /// total), selon sa règle.
+    pub footer: FooterResponse,
     /// Story 25-4-c4-b (#494) — l'écart d'arrondi à 5 centimes : **figé** pour une
     /// facture émise (déjà compris dans `total_ttc`) ; pour un **brouillon**, un
     /// **aperçu** d'après le réglage courant (`rounding_is_preview`), que
@@ -303,6 +366,10 @@ pub struct InvoiceResponse {
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
     pub lines: Vec<InvoiceLineResponse>,
+    /// Le pied calculé (Story 85-3), gardé pour l'aperçu d'arrondi d'un
+    /// brouillon ; jamais sérialisé (sa forme publique est `footer`).
+    #[serde(skip)]
+    pied: Pied,
 }
 
 impl InvoiceResponse {
@@ -326,13 +393,18 @@ impl InvoiceResponse {
 
     /// Story 25-4-c4-b (#494) — sur un **brouillon**, l'aperçu de l'arrondi à 5
     /// centimes d'après le réglage `round_to_5_centimes` : la règle du serveur
-    /// (`vat::invoice_rounding`), jamais recopiée dans le frontend. Sans effet sur
+    /// (l'arrondi du pied, `ArrondiPied::Calcule`, Story 85-3), jamais recopiée
+    /// dans le frontend. `footer.rounding` et `footer.total` portent l'aperçu ;
+    /// `totalTtc` reste le brut (contrat de la 25-4-c4-b, C-3-17). Sans effet sur
     /// une facture émise, dont l'arrondi est figé.
     pub(crate) fn with_rounding_preview(mut self, round_to_5_centimes: bool) -> Self {
         if self.status == "draft" {
-            self.rounding_amount =
-                kesh_core::accounting::vat::invoice_rounding(self.total_ttc, round_to_5_centimes);
+            let apercu = self.pied.avec_arrondi(ArrondiPied::Calcule {
+                actif: round_to_5_centimes,
+            });
+            self.rounding_amount = apercu.arrondi;
             self.rounding_is_preview = true;
+            self.footer = FooterResponse::from(&apercu);
         }
         self
     }
@@ -380,27 +452,26 @@ impl InvoiceResponse {
         invoice: Invoice,
         lines: Vec<InvoiceLine>,
         aujourd_hui: NaiveDate,
-    ) -> Self {
+    ) -> Result<Self, AppError> {
         let is_overdue = is_invoice_overdue(
             &invoice.status,
             invoice.paid_at,
             invoice.due_date,
             aujourd_hui,
         );
-        // #246 : TTC dérivé des lignes (helper canonique kesh-core), arrondi à
-        // 5 centimes figé compris (Story 25-4-c4-a ; 0 pour un brouillon).
-        let total_ttc = kesh_core::accounting::vat::invoice_total_ttc_rounded(
-            lines.iter().map(|l| (l.line_total, l.vat_rate)),
-            invoice.rounding_amount,
-        );
-        // #151 : ventilation TVA par taux (même source, arrondi par ligne DC7).
-        let vat_breakdown = kesh_core::accounting::vat::vat_breakdown_by_rate(
-            lines.iter().map(|l| (l.line_total, l.vat_rate)),
-        )
-        .into_iter()
-        .map(VatBreakdownResponse::from)
-        .collect();
-        Self {
+        // Story 85-3 (AC-8, AC-10) : le pied de la pièce, selon SA règle, arrondi
+        // figé compris (Story 25-4-c4-a ; 0 pour un brouillon). `totalTtc`
+        // (#246) et `vatBreakdown` (#151) en sont tirés.
+        let pied = kesh_db::repositories::invoices::pied_de_facture(&invoice, &lines)?;
+        let total_ttc = pied.total;
+        let vat_breakdown = pied
+            .taux_positifs()
+            .map(VatBreakdownResponse::from)
+            .collect();
+        Ok(Self {
+            vat_rounding: invoice.vat_rounding,
+            footer: FooterResponse::from(&pied),
+            pied,
             id: invoice.id,
             company_id: invoice.company_id,
             contact_id: invoice.contact_id,
@@ -431,7 +502,7 @@ impl InvoiceResponse {
             created_at: invoice.created_at,
             updated_at: invoice.updated_at,
             lines: lines.into_iter().map(InvoiceLineResponse::from).collect(),
-        }
+        })
     }
 }
 
@@ -809,7 +880,7 @@ pub async fn get_invoice(
     )
     .await?;
     // Story 35-5b : « échue » au jour que le service a lu (D1).
-    let response = InvoiceResponse::from_parts(fiche.facture, fiche.lignes, fiche.aujourd_hui)
+    let response = InvoiceResponse::from_parts(fiche.facture, fiche.lignes, fiche.aujourd_hui)?
         .with_settlement(fiche.montant_regle, fiche.reste_du)
         .with_unpaid_reminder_fees(fiche.frais_non_encaisses);
     Ok(Json(match fiche.arrondi_5_centimes {
@@ -890,9 +961,9 @@ pub async fn create_invoice(
         due_date: Some(due_date),
         payment_terms,
         project_id: req.project_id,
-        // Story 85-2 : `per_line` (comportement actuel) ; 85-3 pose `per_rate`
-        // pour les pièces neuves.
-        vat_rounding: Default::default(),
+        // Story 85-3 (AC-9) : toute pièce neuve arrondit sa TVA par taux — site
+        // unique du choix, la constante de kesh-core (C-3-9).
+        vat_rounding: VatRounding::POUR_UNE_PIECE_NEUVE,
         lines,
     };
 
@@ -913,7 +984,7 @@ pub async fn create_invoice(
         Json(
             with_draft_rounding_preview(
                 &state,
-                InvoiceResponse::from_parts(invoice, persisted_lines, state.horloge.aujourd_hui()),
+                InvoiceResponse::from_parts(invoice, persisted_lines, state.horloge.aujourd_hui())?,
             )
             .await?,
         ),
@@ -987,7 +1058,7 @@ pub async fn update_invoice(
     Ok(Json(
         with_draft_rounding_preview(
             &state,
-            InvoiceResponse::from_parts(invoice, persisted_lines, state.horloge.aujourd_hui()),
+            InvoiceResponse::from_parts(invoice, persisted_lines, state.horloge.aujourd_hui())?,
         )
         .await?,
     ))
@@ -1034,7 +1105,11 @@ pub async fn validate_invoice_handler(
             company.id,
         )
         .await?;
-        crate::routes::invoice_pdf_service::controler_la_capacite_du_pdf(&lignes, arrondi)?;
+        crate::routes::invoice_pdf_service::controler_la_capacite_du_pdf(
+            &lignes,
+            brouillon.vat_rounding,
+            arrondi,
+        )?;
     }
     // Review P3 : utiliser directement le résultat transactionnel au lieu
     // d'un re-fetch post-commit (évite une fenêtre de race + DB roundtrip).
@@ -1046,7 +1121,7 @@ pub async fn validate_invoice_handler(
         validated.invoice,
         validated.lines,
         state.horloge.aujourd_hui(),
-    )))
+    )?))
 }
 
 /// Corps de `POST /api/v1/invoices/{id}/unvalidate` (Story 25-2-b-1, #440).
@@ -1102,7 +1177,7 @@ pub async fn unvalidate_invoice_handler(
     Ok(Json(
         with_draft_rounding_preview(
             &state,
-            InvoiceResponse::from_parts(invoice, lines, state.horloge.aujourd_hui()),
+            InvoiceResponse::from_parts(invoice, lines, state.horloge.aujourd_hui())?,
         )
         .await?,
     ))
@@ -1396,7 +1471,7 @@ pub async fn settle_invoice_handler(
             outcome.invoice,
             outcome.lines,
             state.horloge.aujourd_hui(),
-        )
+        )?
         .with_settlement(outcome.amount_settled, outcome.amount_due_after),
         journal_entry_id: outcome.journal_entry_id,
         amount_due_after: outcome.amount_due_after,
@@ -1472,7 +1547,7 @@ pub async fn write_off_invoice_handler(
             outcome.invoice,
             outcome.lines,
             state.horloge.aujourd_hui(),
-        )
+        )?
         .with_settlement(outcome.amount_settled, outcome.amount_due),
         journal_entry_id: outcome.journal_entry_id,
         amount: outcome.amount,
@@ -1545,7 +1620,7 @@ pub async fn reassign_project_handler(
     // transaction du geste.
     let invoice = with_draft_rounding_preview(
         &state,
-        InvoiceResponse::from_parts(done.invoice, done.lines, state.horloge.aujourd_hui())
+        InvoiceResponse::from_parts(done.invoice, done.lines, state.horloge.aujourd_hui())?
             .with_settlement(done.amount_settled, done.amount_due),
     )
     .await?;
@@ -1682,7 +1757,7 @@ pub async fn cancel_invoice_settlement_handler(
     let aujourd_hui = state.horloge.aujourd_hui();
     // Story 33-6 (#450) — cf. `settle_invoice_handler` : aucune relecture.
     Ok(Json(CancelSettlementResponse {
-        invoice: InvoiceResponse::from_parts(done.invoice, done.lines, aujourd_hui)
+        invoice: InvoiceResponse::from_parts(done.invoice, done.lines, aujourd_hui)?
             .with_settlement(done.amount_settled, done.amount_due_after),
         reversal_journal_entry_id: done.reversal_journal_entry_id,
     }))

@@ -386,6 +386,38 @@ async fn factures_et_avoirs_aller_retour_et_qui_ecrit_quoi(pool: MySqlPool) {
     assert_eq!(details["after"]["lines"][2]["vatCodeId"], code);
     assert_eq!(details["after"]["vatRounding"], "per_rate");
 
+    // Story 85-3 (AC-5) : une ligne `gross` n'a pas de pied tant que la story 8.3
+    // de l'Epic 88 n'est pas livrée — la validation la refuse sans rien écrire
+    // (aucune route n'écrit encore `gross` ; le refus nommé viendra avec le champ
+    // `priceType`, story 85-4a).
+    let refus = invoices::validate_invoice(&pool, s.company_id, inv.id, s.admin_user_id)
+        .await
+        .unwrap_err();
+    assert!(
+        format!("{refus:?}").contains("8.3"),
+        "ligne TTC non servie : {refus:?}"
+    );
+    // Les lignes repassent hors taxe pour la suite (validation, avoir) ; la copie
+    // du type `gross` sur l'avoir se testera avec la story 8.3.
+    let nettes: Vec<NewInvoiceLine> = recodees
+        .iter()
+        .cloned()
+        .map(|mut l| {
+            l.price_type = PriceType::Net;
+            l
+        })
+        .collect();
+    invoices::update(
+        &pool,
+        s.company_id,
+        inv.id,
+        apres2.version,
+        s.admin_user_id,
+        update(nettes),
+    )
+    .await
+    .unwrap();
+
     // Validation puis avoir : copie d'identité.
     invoices::validate_invoice(&pool, s.company_id, inv.id, s.admin_user_id)
         .await
@@ -418,9 +450,9 @@ async fn factures_et_avoirs_aller_retour_et_qui_ecrit_quoi(pool: MySqlPool) {
             .map(|l| (l.line_type, l.vat_code_id, l.price_type))
             .collect::<Vec<_>>(),
         vec![
-            (LineType::Priced, Some(code), PriceType::Gross),
+            (LineType::Priced, Some(code), PriceType::Net),
             (LineType::Comment, None, PriceType::Net),
-            (LineType::Priced, Some(code), PriceType::Gross),
+            (LineType::Priced, Some(code), PriceType::Net),
         ]
     );
     let relu = credit_notes::get(&pool, s.company_id, avoir.credit_note.id)
@@ -432,7 +464,7 @@ async fn factures_et_avoirs_aller_retour_et_qui_ecrit_quoi(pool: MySqlPool) {
     let cn = audit(&pool, "credit_note.created", avoir.credit_note.id).await;
     assert_eq!(cn["creditNote"]["vatRounding"], "per_rate");
     assert_eq!(cn["creditNote"]["lines"][0]["vatCodeId"], code);
-    assert_eq!(cn["creditNote"]["lines"][0]["priceType"], "gross");
+    assert_eq!(cn["creditNote"]["lines"][0]["priceType"], "net");
     // L'export de souveraineté lit les mêmes colonnes.
     let toutes = credit_notes::list_all_lines_by_company(&pool, s.company_id)
         .await
@@ -445,7 +477,7 @@ async fn factures_et_avoirs_aller_retour_et_qui_ecrit_quoi(pool: MySqlPool) {
     let factures = invoices::list_all_lines_by_company(&pool, s.company_id)
         .await
         .unwrap();
-    assert_eq!(factures[0].price_type, PriceType::Gross);
+    assert_eq!(factures[0].price_type, PriceType::Net);
 }
 
 /// Factures fournisseur : aller-retour de `prices_include_vat` et des trois

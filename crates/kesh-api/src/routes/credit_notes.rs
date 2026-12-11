@@ -11,6 +11,8 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{NaiveDate, NaiveDateTime};
+use kesh_core::accounting::VatRounding;
+use kesh_core::accounting::pied::Pied;
 use kesh_db::entities::{CreditNote, CreditNoteLine, CreditNoteListItem, LineType};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::{contacts, credit_notes};
@@ -28,6 +30,7 @@ use crate::routes::invoice_pdf_service::{
     CauseRefusPdf, build_i18n, entete_de_la_societe, ligne_pdf, map_qrbill_error, refus,
     sanitize_filename, split_lines,
 };
+use crate::routes::invoices::FooterResponse;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,30 +95,36 @@ pub struct CreditNoteResponse {
     /// HT (Σ des lignes).
     pub total_amount: Decimal,
     /// Total TVA comprise, arrondi recopié de la facture compris (Story 90-1,
-    /// #1874) — celui du PDF et de la liste, par [`credit_note_total_ttc`].
+    /// #1874) — celui du PDF et de la liste, par [`credit_note_pied`] ; égal à
+    /// `footer.total` (Story 85-3).
     pub total_ttc: Decimal,
+    /// Story 85-3 (AC-10, AC-13) — la règle d'arrondi de la TVA de l'avoir,
+    /// recopiée de sa facture.
+    pub vat_rounding: VatRounding,
+    /// Story 85-3 (AC-10) — le pied de l'avoir, selon sa règle, arrondi recopié.
+    pub footer: FooterResponse,
     pub journal_entry_id: Option<i64>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub lines: Vec<CreditNoteLineResponse>,
 }
 
-/// Le TTC d'un avoir : lignes TTC (TVA arrondie par ligne) + arrondi recopié de
-/// la facture (Story 25-4-c4-a). **Helper unique** du détail, de la réponse du
-/// `POST` et du PDF (Story 90-1, #1874) : les trois montrent le même montant.
-/// La liste le calcule en SQL (`credit_notes::list`), tenue d'accord par
-/// `kesh-db/tests/invoice_amount_due_parity.rs`.
-fn credit_note_total_ttc(cn: &CreditNote, lines: &[CreditNoteLine]) -> Decimal {
-    kesh_core::accounting::vat::invoice_total_ttc_rounded(
-        lines.iter().map(|l| (l.line_total, l.vat_rate)),
-        cn.rounding_amount,
-    )
+/// Le pied d'un avoir (Story 85-3) : lignes selon la règle de l'avoir (celle de sa
+/// facture) + arrondi recopié de la facture (Story 25-4-c4-a). **Helper unique** du
+/// détail, de la réponse du `POST` et du PDF (Story 90-1, #1874) : les trois
+/// montrent le même montant. La liste le calcule en SQL (`credit_notes::list`),
+/// tenue d'accord par `kesh-db/tests/invoice_amount_due_parity.rs`.
+fn credit_note_pied(cn: &CreditNote, lines: &[CreditNoteLine]) -> Result<Pied, AppError> {
+    Ok(kesh_db::repositories::invoices::pied_d_avoir(cn, lines)?)
 }
 
 impl CreditNoteResponse {
-    fn from_parts(cn: CreditNote, lines: Vec<CreditNoteLine>) -> Self {
-        let total_ttc = credit_note_total_ttc(&cn, &lines);
-        Self {
+    fn from_parts(cn: CreditNote, lines: Vec<CreditNoteLine>) -> Result<Self, AppError> {
+        let pied = credit_note_pied(&cn, &lines)?;
+        let total_ttc = pied.total;
+        Ok(Self {
+            vat_rounding: cn.vat_rounding,
+            footer: FooterResponse::from(&pied),
             id: cn.id,
             contact_id: cn.contact_id,
             invoice_id: cn.invoice_id,
@@ -128,7 +137,7 @@ impl CreditNoteResponse {
             version: cn.version,
             created_at: cn.created_at,
             lines: lines.into_iter().map(Into::into).collect(),
-        }
+        })
     }
 }
 
@@ -205,7 +214,7 @@ pub async fn get_credit_note(
     let (cn, lines) = credit_notes::get(&state.pool, company.id, id)
         .await?
         .ok_or(AppError::Database(DbError::NotFound))?;
-    Ok(Json(CreditNoteResponse::from_parts(cn, lines)))
+    Ok(Json(CreditNoteResponse::from_parts(cn, lines)?))
 }
 
 /// `POST /api/v1/credit-notes` — crée et émet un avoir (Comptable+, RBAC routing).
@@ -237,7 +246,7 @@ pub async fn create_credit_note(
         Json(CreditNoteResponse::from_parts(
             issued.credit_note,
             issued.lines,
-        )),
+        )?),
     ))
 }
 
@@ -352,13 +361,13 @@ pub async fn get_credit_note_pdf(
     // #246 (Story 21-2a), même arithmétique que le débit créance.
     // Story 25-4-c4-a : arrondi figé recopié de la facture compris. Story 90-1 :
     // le même helper que le détail et le `POST`.
-    let ttc: Decimal = credit_note_total_ttc(&cn, &lines);
+    // Story 85-3 : le pied de l'avoir, selon sa règle (celle de sa facture).
+    let pied = credit_note_pied(&cn, &lines)?;
+    let ttc: Decimal = pied.total;
     // #151 : récap TVA de l'avoir (montants positifs — la contre-passation gère
     // le signe séparément ; le PDF « Avoir » présente les montants crédités).
-    let subtotal_ht: Decimal = lines.iter().map(|l| l.line_total).sum();
-    let vat_lines = crate::routes::invoice_pdf_service::vat_lines_pdf(
-        lines.iter().map(|l| (l.line_total, l.vat_rate)),
-    );
+    let subtotal_ht: Decimal = pied.net;
+    let vat_lines = crate::routes::invoice_pdf_service::vat_lines_pdf(&pied);
 
     let pdf_data = build_credit_note_pdf_data(
         &cn,

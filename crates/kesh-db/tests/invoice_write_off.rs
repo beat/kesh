@@ -113,7 +113,17 @@ async fn validated_invoice(
     .expect("facture")
     .0;
 
-    let ttc = kesh_core::accounting::vat::invoice_total_ttc(lines.iter().copied());
+    // Story 85-3 : le pied `per_line` (la règle de la facture du montage).
+    let pied = kesh_core::accounting::pied::pied(
+        &lines
+            .iter()
+            .map(|(ht, rate)| kesh_core::accounting::pied::LignePied::net(*ht, *rate))
+            .collect::<Vec<_>>(),
+        kesh_core::accounting::VatRounding::PerLine,
+        kesh_core::accounting::pied::ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .expect("pied");
+    let ttc = pied.brut;
     let total_ht: Decimal = lines.iter().map(|(ht, _)| *ht).sum();
     let mut entry_lines = vec![
         NewJournalEntryLine {
@@ -135,14 +145,11 @@ async fn validated_invoice(
     ];
     // Par taux CROISSANT, comme la vente réelle (`generate_invoice_journal_lines`) :
     // le lecteur de la TVA de la vente (Story 85-1) recoupe cet ordre.
-    for rate in kesh_core::accounting::vat::vat_breakdown_by_rate(lines.iter().copied())
-        .iter()
-        .rev()
-    {
+    for rate in pied.taux_positifs().collect::<Vec<_>>().into_iter().rev() {
         entry_lines.push(NewJournalEntryLine {
             account_id: seeded.accounts["2000"],
             debit: Decimal::ZERO,
-            credit: rate.vat_amount,
+            credit: rate.tva,
             project_id: None,
             foreign: None,
             vat: None,

@@ -21,6 +21,9 @@ pub mod freezes;
 pub mod fx;
 pub mod fx_revaluation;
 pub mod juridiction;
+pub mod pied;
+#[cfg(any(test, feature = "test-support"))]
+pub mod pied_generateur;
 pub mod purchase;
 pub mod vat;
 pub mod vat_annual;
