@@ -206,12 +206,28 @@ describe('editPermissionNotice — ce que les gels ajoutent au motif', () => {
 		expect(n.remaining).not.toContain('tout');
 	});
 
-	it('une pièce sous verrou de période, bouton offert : la phrase du bouton, non « lecture seule »', () => {
+	it('une pièce sous verrou de période, bouton offert : jamais le code TVA corrigeable, le verrou le fige (Epic 84)', () => {
 		const n = editPermissionNotice(fiche(false, 'OWNED_BY_INVOICE', permission(VERROU, [VERROU])), true)!;
 		expect(n.cause).toContain('La période est verrouillée');
 		expect(n.remaining).toBe(
-			'Les montants ne se modifient plus ; ce que l’écriture permet encore de corriger (code TVA, base déclarée, libellé, comptes analytiques) se corrige par « Modifier les attributs ».'
+			'Seuls le journal, le libellé et les comptes analytiques restent modifiables : ni les montants ni les codes TVA.'
 		);
+		expect(n.remaining).not.toContain('code TVA, base déclarée');
+	});
+
+	it('verrou de période en « Aussi », TVA refusée par lui sous gel des montants : ni les codes TVA (Epic 84)', () => {
+		const p: EditPermission = {
+			...permission(MONTANTS, [VERROU, MONTANTS]),
+			amounts: { verdict: 'refused', cause: VERROU },
+			vatAttributes: { verdict: 'refused', cause: VERROU },
+			otherAttributes: { verdict: 'needsAcknowledgement', cause: VERROU }
+		};
+		for (const offert of [false, true]) {
+			const n = editPermissionNotice(fiche(true, null, p), offert)!;
+			expect(n.remaining).toBe(
+				'Seuls le journal, le libellé et les comptes analytiques restent modifiables : ni les montants ni les codes TVA.'
+			);
+		}
 	});
 
 	it('motif égal à la cause, bouton offert : rien de plus (sortie anticipée inchangée)', () => {
