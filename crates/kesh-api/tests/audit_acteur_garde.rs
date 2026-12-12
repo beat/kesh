@@ -320,7 +320,9 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "`write_off_invoice_handler` (lib.rs:786)"),
     ("crates/kesh-db/src/repositories/invoice_settlements_write.rs", "write_off_invoice", Utilisateur, 1, AConvertir,
         "`write_off_invoice_handler` (lib.rs:786), l'écriture du solde du reste — 35-8a2"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "create", User, 1, AConvertir,
+    // Story 85-4a : `create` et `update` délèguent à leur forme qui porte les
+    // avertissements de l'enregistrement ; le site d'audit y a déménagé.
+    ("crates/kesh-db/src/repositories/invoices.rs", "create_avec_avertissements", User, 1, AConvertir,
         "`create_invoice` (lib.rs:648)"),
     ("crates/kesh-db/src/repositories/invoices.rs", "delete", User, 1, AdminSansCle,
         "`delete_invoice` (lib.rs:322), `require_not_pat`"),
@@ -330,7 +332,7 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "`unvalidate_invoice_handler` (lib.rs:754)"),
     ("crates/kesh-db/src/repositories/invoices.rs", "unvalidate", Utilisateur, 1, AConvertir,
         "`unvalidate_invoice_handler` (lib.rs:754), la suppression de l'écriture (motif 5 jusqu'à la 35-8a2)"),
-    ("crates/kesh-db/src/repositories/invoices.rs", "update", User, 1, AConvertir,
+    ("crates/kesh-db/src/repositories/invoices.rs", "update_avec_avertissements", User, 1, AConvertir,
         "`update_invoice` (lib.rs:651)"),
     ("crates/kesh-db/src/repositories/invoices.rs", "validate_invoice", User, 1, AConvertir,
         "`validate_invoice_handler` (lib.rs:748)"),

@@ -6297,3 +6297,15 @@ bank-accounts-labels-kind-colon = Type de compte :
 reports-total-debit-colon = Total débit :
 reports-total-credit-colon = Total crédit :
 reports-grand-total-colon = Total général :
+
+## Story 85-4a — articles et factures client codés
+error-vat-document-code-not-found = Le code TVA de l’article est inconnu dans la société.
+error-vat-document-code-inactive = Le code TVA choisi pour l’article est désactivé.
+error-vat-sale-code-expected = Ce code TVA n’est pas un code de vente : un article ou une ligne de facture porte un code de vente ou hors champ, suisse, jamais un code d’achat ni de diminution.
+error-vat-line-sale-code-expected = Ligne { $line } : ce code TVA n’est pas un code de vente : un article ou une ligne de facture porte un code de vente ou hors champ, suisse, jamais un code d’achat ni de diminution.
+error-invoice-line-product-not-found = Ligne { $line } : article introuvable dans la société.
+error-price-type-not-served = Les prix saisis TVA comprise ne sont pas encore pris en charge ; saisissez le prix hors taxe.
+error-line-price-type-not-served = Ligne { $line } : les prix saisis TVA comprise ne sont pas encore pris en charge ; saisissez le prix hors taxe.
+error-vat-code-required = Ligne(s) { $lines } : un code TVA est exigé à cette date ; choisissez le code de chaque ligne avant de valider.
+error-invoice-unpriced-line-vat-field = Ligne { $line } : une ligne de commentaire ou de titre ne porte pas de champ { $field }.
+error-contact-vat-number-invalid = Numéro TVA invalide : { $reason }

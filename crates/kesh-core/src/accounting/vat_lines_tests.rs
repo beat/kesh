@@ -182,7 +182,7 @@ fn refus(r: Result<Vec<AvertissementTva>, RefusTva>) -> RefusTva {
 
 fn proposer(
     saisi: Option<i64>,
-    article: Option<i64>,
+    article: Option<(i64, &CodeLu)>,
     defaut: Option<(i64, &CodeLu)>,
     eqs: &[(VatMethod, i64, CodeLu)],
     statut: &StatutTva,
@@ -190,10 +190,12 @@ fn proposer(
     proposer_code(EntreeProposition {
         saisi,
         article,
+        equivalences_article: &[],
         defaut,
         equivalences: eqs,
         acquisitions: &[],
         statut,
+        genre_de_document: None,
     })
 }
 
@@ -210,11 +212,11 @@ fn le_saisi_puis_l_article_l_emportent() {
     let v = vente();
     let st = effective();
     assert_eq!(
-        proposer(Some(7), Some(8), Some((1, &v)), &[], &st),
+        proposer(Some(7), Some((8, &v)), Some((1, &v)), &[], &st),
         propose(7, SourceProposition::Saisi)
     );
     assert_eq!(
-        proposer(None, Some(8), Some((1, &v)), &[], &st),
+        proposer(None, Some((8, &v)), Some((1, &v)), &[], &st),
         propose(8, SourceProposition::Article)
     );
 }
@@ -365,10 +367,12 @@ fn proposer_avec(
     proposer_code(EntreeProposition {
         saisi: None,
         article: None,
+        equivalences_article: &[],
         defaut: Some((1, defaut)),
         equivalences: eqs,
         acquisitions,
         statut,
+        genre_de_document: None,
     })
 }
 

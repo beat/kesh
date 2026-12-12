@@ -248,6 +248,25 @@ pub async fn find_by_id(
         .map_err(map_db_error)
 }
 
+/// Story 85-4a — [`find_by_id`] sur un exécuteur quelconque (transaction de
+/// lecture de la préparation d'un brouillon, route de proposition) : actif ou
+/// archivé, scopé par `company_id`, lecture non verrouillante.
+pub async fn find_by_id_with<'e, E>(
+    executor: E,
+    company_id: i64,
+    id: i64,
+) -> Result<Option<Product>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
+    sqlx::query_as::<_, Product>(FIND_BY_ID_SCOPED_SQL)
+        .bind(id)
+        .bind(company_id)
+        .fetch_optional(executor)
+        .await
+        .map_err(map_db_error)
+}
+
 /// Liste paginée avec filtres dynamiques.
 pub async fn list_by_company_paginated(
     pool: &MySqlPool,

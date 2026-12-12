@@ -35,6 +35,7 @@ use kesh_core::accounting::vat_codes::{
     MethodSet, VatCodeKind, VatCodeRuleError, VatCodeRules, VatMethod, est_categorie_refusee,
     valider_code,
 };
+use kesh_core::accounting::vat_lines::GenreDeDocument;
 use kesh_core::accounting::vat_settings::StatutTva;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -43,7 +44,10 @@ use sqlx::{MySql, Transaction};
 use kesh_db::entities::audit_log::NewAuditLogEntry;
 use kesh_db::entities::{VatCode, VatCodeEquivalence, VatCodeFields};
 use kesh_db::errors::DbError;
-use kesh_db::repositories::{audit_log, bank_accounts, vat_codes, vat_lines, vat_rates};
+use kesh_db::repositories::{
+    accounts, audit_log, bank_accounts, products, sale_documents_vat, vat_codes, vat_lines,
+    vat_rates,
+};
 
 use crate::AppState;
 use crate::dates_recues::borner;
@@ -529,6 +533,40 @@ pub struct ProposalQuery {
     pub account_id: Option<String>,
     #[serde(default)]
     pub date: Option<String>,
+    /// Story 85-4a (AC-4) — le contexte de la proposition, énumération fermée
+    /// ([`ContexteDeProposition`]) : `sale_document` pour une ligne de facture
+    /// client. Absent : réponses de l'Epic 81 inchangées.
+    #[serde(default)]
+    pub context: Option<String>,
+    /// Story 85-4a (AC-4) — l'article de la ligne (seulement avec un contexte).
+    #[serde(default)]
+    pub product_id: Option<String>,
+}
+
+/// Story 85-4a (AC-4, C-4a-19) — le contexte d'une proposition, lu en
+/// énumération fermée : une valeur ici (`sale_document` → genre `Vente`) ; la
+/// story 85-7a ajoute `purchase_document`. Une valeur inconnue → `400`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContexteDeProposition {
+    /// Une ligne de facture client.
+    DocumentDeVente,
+}
+
+impl ContexteDeProposition {
+    /// La valeur du paramètre `context`, ou `None` si elle est inconnue.
+    pub fn depuis(s: &str) -> Option<Self> {
+        match s {
+            "sale_document" => Some(Self::DocumentDeVente),
+            _ => None,
+        }
+    }
+
+    /// Le genre de document de la proposition.
+    pub fn genre(&self) -> GenreDeDocument {
+        match self {
+            Self::DocumentDeVente => GenreDeDocument::Vente,
+        }
+    }
 }
 
 /// Réponse de `GET /api/v1/vat-codes/proposal` (AC-3).
@@ -559,12 +597,35 @@ pub async fn get_vat_code_proposal(
     query: Result<Query<ProposalQuery>, QueryRejection>,
 ) -> Result<Json<ProposalResponse>, AppError> {
     let q = requete(query)?;
-    let account_id = match q.account_id.as_deref().map(str::trim) {
-        None | Some("") => return Err(champ("accountId", "paramètre requis")),
-        Some(s) => s
-            .parse::<i64>()
-            .map_err(|_| champ("accountId", format!("« {s} » n'est pas un identifiant")))?,
+    let identifiant = |v: Option<&str>, nom: &'static str| -> Result<Option<i64>, AppError> {
+        match v.map(str::trim) {
+            None | Some("") => Ok(None),
+            Some(s) => s
+                .parse::<i64>()
+                .map(Some)
+                .map_err(|_| champ(nom, format!("« {s} » n'est pas un identifiant"))),
+        }
     };
+    // Story 85-4a (AC-4) : `context` en énumération fermée ; `productId`
+    // seulement avec lui ; `accountId` facultatif dans ce contexte.
+    let contexte = match q.context.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(s) => Some(
+            ContexteDeProposition::depuis(s)
+                .ok_or_else(|| champ("context", format!("« {s} » n'est pas un contexte connu")))?,
+        ),
+    };
+    let product_id = identifiant(q.product_id.as_deref(), "productId")?;
+    if product_id.is_some() && contexte.is_none() {
+        return Err(champ(
+            "productId",
+            "paramètre admis seulement avec context=sale_document",
+        ));
+    }
+    let account_id = identifiant(q.account_id.as_deref(), "accountId")?;
+    if account_id.is_none() && contexte.is_none() {
+        return Err(champ("accountId", "paramètre requis"));
+    }
     let date = match q.date.as_deref() {
         None | Some("") => return Err(champ("date", "paramètre requis (AAAA-MM-JJ)")),
         Some(s) => {
@@ -574,8 +635,49 @@ pub async fn get_vat_code_proposal(
             d
         }
     };
+    let company_id = current_user.company_id;
     let mut tx = begin(&state).await?;
-    let lu = vat_lines::proposer_code(&mut tx, current_user.company_id, account_id, date).await?;
+    let lu = match contexte {
+        None => {
+            // `account_id` présent : contrôlé ci-dessus.
+            let compte = account_id.ok_or_else(|| champ("accountId", "paramètre requis"))?;
+            vat_lines::proposer_code(&mut tx, company_id, compte, date).await?
+        }
+        Some(c) => {
+            // Un compte ou un article d'une autre société → `404`, comme avant.
+            if let Some(compte) = account_id
+                && accounts::find_by_id_in_company(&mut *tx, compte, company_id)
+                    .await?
+                    .is_none()
+            {
+                let _ = tx.rollback().await;
+                return Err(AppError::Database(DbError::NotFound));
+            }
+            let code_article = match product_id {
+                Some(pid) => match products::find_by_id_with(&mut *tx, company_id, pid).await? {
+                    Some(p) => p.vat_code_id,
+                    None => {
+                        let _ = tx.rollback().await;
+                        return Err(AppError::Database(DbError::NotFound));
+                    }
+                },
+                None => None,
+            };
+            match c.genre() {
+                GenreDeDocument::Vente => {
+                    let lue = sale_documents_vat::proposer_pour_une_ligne_de_vente(
+                        &mut tx,
+                        company_id,
+                        date,
+                        account_id,
+                        code_article,
+                    )
+                    .await?;
+                    Some((lue.proposition, lue.statut))
+                }
+            }
+        }
+    };
     tx.rollback()
         .await
         .map_err(|e| AppError::Internal(format!("rollback tx: {e}")))?;

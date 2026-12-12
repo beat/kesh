@@ -6199,3 +6199,15 @@ bank-accounts-labels-kind-colon = Kontotyp:
 reports-total-debit-colon = Total Soll:
 reports-total-credit-colon = Total Haben:
 reports-grand-total-colon = Gesamttotal:
+
+## Story 85-4a — codierte Artikel und Kundenrechnungen
+error-vat-document-code-not-found = Der MWST-Code des Artikels ist in der Firma unbekannt.
+error-vat-document-code-inactive = Der für den Artikel gewählte MWST-Code ist deaktiviert.
+error-vat-sale-code-expected = Dieser MWST-Code ist kein Verkaufscode: Ein Artikel oder eine Rechnungszeile trägt einen schweizerischen Verkaufscode oder einen Code ausserhalb des Geltungsbereichs, nie einen Einkaufs- oder Minderungscode.
+error-vat-line-sale-code-expected = Zeile { $line }: Dieser MWST-Code ist kein Verkaufscode: Ein Artikel oder eine Rechnungszeile trägt einen schweizerischen Verkaufscode oder einen Code ausserhalb des Geltungsbereichs, nie einen Einkaufs- oder Minderungscode.
+error-invoice-line-product-not-found = Zeile { $line }: Artikel in der Firma nicht gefunden.
+error-price-type-not-served = Preise inklusive MWST werden noch nicht unterstützt; erfassen Sie den Preis exklusive MWST.
+error-line-price-type-not-served = Zeile { $line }: Preise inklusive MWST werden noch nicht unterstützt; erfassen Sie den Preis exklusive MWST.
+error-vat-code-required = Zeile(n) { $lines }: An diesem Datum ist ein MWST-Code erforderlich; wählen Sie vor dem Freigeben den Code jeder Zeile.
+error-invoice-unpriced-line-vat-field = Zeile { $line }: Eine Kommentar- oder Titelzeile trägt kein Feld { $field }.
+error-contact-vat-number-invalid = Ungültige MWST-Nummer: { $reason }

@@ -894,6 +894,7 @@ fn entree_du_compte<'a>(
     EntreeProposition {
         saisi: None,
         article: None,
+        equivalences_article: &[],
         defaut,
         equivalences,
         // Intégration des Epics 82 et 83 : la famille d'acquisition (83-4a, AC-15) n'est qu'un
@@ -902,6 +903,8 @@ fn entree_du_compte<'a>(
         // l'affiche pas — aucune lecture des acquisitions ici.
         acquisitions: &[],
         statut,
+        // Story 85-4a (C-4a-19) : le recodage d'écritures ne filtre pas par genre.
+        genre_de_document: None,
     }
 }
 
@@ -1194,7 +1197,10 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::LineAttributesUnknownLine { .. }
         | DbError::VatLineRefused(_)
         | DbError::VatRecodingRefused(_) => true,
-        DbError::UniqueConstraintViolation(_)
+        // Story 85-4a : un refus de document de vente codé ne naît pas du
+        // recodage d'une écriture (aucun chemin ne l'y produit).
+        DbError::VatDocumentRefused(_)
+        | DbError::UniqueConstraintViolation(_)
         | DbError::ForeignKeyViolation(_)
         | DbError::CheckConstraintViolation(_)
         | DbError::IllegalStateTransition(_)

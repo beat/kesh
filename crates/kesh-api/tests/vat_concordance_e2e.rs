@@ -245,9 +245,8 @@ async fn facture_validee(c: &Ctx) -> (i64, i64) {
     )
     .await
     .unwrap();
-    let validee = invoices::validate_invoice(&c.pool, s.company_id, facture.id, s.admin_user_id)
-        .await
-        .expect("validation");
+    // Story 85-4a : une vente non codée (d'avant l'Epic 85), validée sans codes.
+    let validee = valider_sans_codes(&c.pool, s.company_id, facture.id, s.admin_user_id).await;
     let ecriture = validee
         .invoice
         .journal_entry_id

@@ -1502,6 +1502,69 @@ impl GroupStepError {
     }
 }
 
+/// Story 85-4a — une ligne chiffrée sans code d'une facture à valider
+/// (`VAT_CODE_REQUIRED`, `details.lines[]`) : sa position (1-based) et la
+/// proposition du moment, que l'écran montre sans l'appliquer (C-4a-7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LigneSansCode {
+    pub position: usize,
+    pub proposed_vat_code_id: Option<i64>,
+    pub proposed_source: Option<&'static str>,
+}
+
+/// Story 85-4a — les refus d'un **document de vente codé**, portés par
+/// [`DbError::VatDocumentRefused`]. `line` est la **position 1-based de la ligne
+/// de facture** (jamais un rang d'écriture), absente pour un article.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RefusDocumentTva {
+    /// Code inconnu ou d'une autre société (`400 VAT_CODE_NOT_FOUND`, sans fuite).
+    CodeNotFound {
+        line: Option<usize>,
+        vat_code_id: i64,
+    },
+    /// Code désactivé (`400 VAT_CODE_INACTIVE`) — l'article qui change de code.
+    CodeInactive {
+        line: Option<usize>,
+        vat_code_id: i64,
+    },
+    /// Code d'achat, de correction, d'acquisition, de diminution ou étranger
+    /// sur un article ou une ligne de vente (`400 VAT_SALE_CODE_EXPECTED`, C-4a-10).
+    SaleCodeExpected {
+        line: Option<usize>,
+        vat_code_id: i64,
+    },
+    /// `productId` inconnu ou d'une autre société (`400
+    /// INVOICE_LINE_PRODUCT_NOT_FOUND`, C-4a-22), première ligne refusée.
+    ProductNotFound { line: usize, product_id: i64 },
+    /// Type de prix `gross` (`400 PRICE_TYPE_NOT_SERVED`, C-0-7) ; `line`
+    /// absente pour un article ou un réglage.
+    PriceTypeNotServed { line: Option<usize> },
+    /// Ligne chiffrée sans code à la validation d'une année servie
+    /// (`400 VAT_CODE_REQUIRED`, AC-7, C-0-8).
+    CodeRequired { lines: Vec<LigneSansCode> },
+    /// Un champ de codage (`vatCodeId`, `productId`) sur une ligne non chiffrée
+    /// (`400 VALIDATION_ERROR`, `details { line, field }`).
+    UnpricedLineField { line: usize, field: &'static str },
+    /// Numéro TVA d'un contact mal formé (`400 CONTACT_VAT_NUMBER_INVALID`).
+    ContactVatNumberInvalid { message: String },
+}
+
+impl RefusDocumentTva {
+    /// Le code d'erreur de l'API.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::CodeNotFound { .. } => "VAT_CODE_NOT_FOUND",
+            Self::CodeInactive { .. } => "VAT_CODE_INACTIVE",
+            Self::SaleCodeExpected { .. } => "VAT_SALE_CODE_EXPECTED",
+            Self::ProductNotFound { .. } => "INVOICE_LINE_PRODUCT_NOT_FOUND",
+            Self::PriceTypeNotServed { .. } => "PRICE_TYPE_NOT_SERVED",
+            Self::CodeRequired { .. } => "VAT_CODE_REQUIRED",
+            Self::UnpricedLineField { .. } => "VALIDATION_ERROR",
+            Self::ContactVatNumberInvalid { .. } => "CONTACT_VAT_NUMBER_INVALID",
+        }
+    }
+}
+
 /// Un refus propre au **recodage** des lignes sans code TVA (Story 82-3b,
 /// AC-4), porté par [`DbError::VatRecodingRefused`] — patron de
 /// [`DbError::VatLineRefused`]. Énumération **ouverte** à la Story 82-4a
@@ -1708,6 +1771,12 @@ pub enum DbError {
     /// `group` pour les refus de groupe, `reason` pour le rang 3).
     #[error("Ligne {} : codage TVA refusé ({})", .0.ligne, .0.code.as_str())]
     VatLineRefused(kesh_core::accounting::vat_lines::RefusTva),
+
+    /// Story 85-4a — un refus d'un **document de vente codé** (article, ligne
+    /// de facture, validation, contact) : [`RefusDocumentTva`], une table pour la
+    /// réponse HTTP (`kesh-api`, `vat_document_refusal`).
+    #[error("Document codé refusé ({})", .0.code())]
+    VatDocumentRefused(RefusDocumentTva),
 
     /// Un refus du recodage des lignes sans code TVA (Story 82-3b, AC-4) :
     /// borne basse de la première année assujettie, ligne déjà codée, année en
@@ -3451,6 +3520,7 @@ impl DbError {
             Self::VatCodeReferenceRefused { .. } => "VALIDATION_ERROR",
             Self::VatDefaultOnVatAccount { .. } => "VAT_DEFAULT_ON_VAT_ACCOUNT",
             Self::VatLineRefused(refus) => refus.code.as_str(),
+            Self::VatDocumentRefused(refus) => refus.code(),
             Self::VatRecodingRefused(refus) => refus.code(),
             Self::VatReturnRefused(refus) => refus.as_str(),
             Self::CurrencyUnknown { .. } => "CURRENCY_UNKNOWN",

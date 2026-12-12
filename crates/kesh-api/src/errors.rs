@@ -2439,6 +2439,147 @@ pub(crate) fn vat_return_db_refusal(
     ))
 }
 
+/// Story 85-4a — statut, code, message traduit et `details` d'un refus d'un
+/// **document de vente codé** ([`DbError::VatDocumentRefused`]). `None` pour
+/// toute autre variante. Une seule table pour la réponse HTTP. `details.line`
+/// est la position 1-based de la ligne de facture (absente pour un article).
+pub(crate) fn vat_document_refusal(
+    e: &DbError,
+) -> Option<(StatusCode, &'static str, String, serde_json::Value)> {
+    use kesh_db::errors::RefusDocumentTva as R;
+    let DbError::VatDocumentRefused(r) = e else {
+        return None;
+    };
+    // Le message d'un refus de code sur une LIGNE est celui des rangs 1 et 2 de
+    // l'Epic 81 (une seule écriture du texte, `vat_line_db_refusal`) ; sans ligne
+    // (un article), le message propre au document.
+    let message_de_rang = |code, line: usize| {
+        let refus = DbError::VatLineRefused(kesh_core::accounting::vat_lines::RefusTva {
+            code,
+            ligne: line,
+            groupe: None,
+            motif_non_assujetti: None,
+        });
+        vat_line_db_refusal(&refus).map(|r| r.2).unwrap_or_default()
+    };
+    let code_et_ligne = |line: &Option<usize>, vat_code_id: &i64| match line {
+        Some(l) => serde_json::json!({ "line": l, "vatCodeId": vat_code_id }),
+        None => serde_json::json!({ "vatCodeId": vat_code_id }),
+    };
+    use kesh_core::accounting::vat_lines::CodeRefusTva;
+    let (message, details) = match r {
+        R::CodeNotFound { line, vat_code_id } => (
+            match line {
+                Some(l) => message_de_rang(CodeRefusTva::CodeNotFound, *l),
+                None => t(
+                    "error-vat-document-code-not-found",
+                    "Le code TVA de l’article est inconnu dans la société.",
+                ),
+            },
+            code_et_ligne(line, vat_code_id),
+        ),
+        R::CodeInactive { line, vat_code_id } => (
+            match line {
+                Some(l) => message_de_rang(CodeRefusTva::CodeInactive, *l),
+                None => t(
+                    "error-vat-document-code-inactive",
+                    "Le code TVA choisi pour l’article est désactivé.",
+                ),
+            },
+            code_et_ligne(line, vat_code_id),
+        ),
+        R::SaleCodeExpected { line, vat_code_id } => (
+            match line {
+                Some(l) => line_message(
+                    "error-vat-line-sale-code-expected",
+                    *l,
+                    "ce code TVA n’est pas un code de vente : un article ou une ligne de facture porte un code de vente ou hors champ, suisse, jamais un code d’achat ni de diminution.",
+                ),
+                None => t(
+                    "error-vat-sale-code-expected",
+                    "Ce code TVA n’est pas un code de vente : un article ou une ligne de facture porte un code de vente ou hors champ, suisse, jamais un code d’achat ni de diminution.",
+                ),
+            },
+            code_et_ligne(line, vat_code_id),
+        ),
+        R::ProductNotFound { line, product_id } => (
+            line_message(
+                "error-invoice-line-product-not-found",
+                *line,
+                "article introuvable dans la société.",
+            ),
+            serde_json::json!({ "line": line, "productId": product_id }),
+        ),
+        R::PriceTypeNotServed { line } => (
+            match line {
+                Some(l) => line_message(
+                    "error-line-price-type-not-served",
+                    *l,
+                    "les prix saisis TVA comprise ne sont pas encore pris en charge ; saisissez le prix hors taxe.",
+                ),
+                None => t(
+                    "error-price-type-not-served",
+                    "Les prix saisis TVA comprise ne sont pas encore pris en charge ; saisissez le prix hors taxe.",
+                ),
+            },
+            match line {
+                Some(l) => serde_json::json!({ "line": l, "priceType": "gross" }),
+                None => serde_json::json!({ "priceType": "gross" }),
+            },
+        ),
+        R::CodeRequired { lines } => {
+            let positions: Vec<String> = lines.iter().map(|l| l.position.to_string()).collect();
+            let mut args = FluentArgs::new();
+            args.set("lines", positions.join(", "));
+            (
+                t_args(
+                    "error-vat-code-required",
+                    &format!(
+                        "Ligne(s) {} : un code TVA est exigé à cette date ; choisissez le code de chaque ligne avant de valider.",
+                        positions.join(", ")
+                    ),
+                    &args,
+                ),
+                serde_json::json!({
+                    "lines": lines.iter().map(|l| serde_json::json!({
+                        "position": l.position,
+                        "proposedVatCodeId": l.proposed_vat_code_id,
+                        "proposedSource": l.proposed_source,
+                    })).collect::<Vec<_>>(),
+                }),
+            )
+        }
+        R::UnpricedLineField { line, field } => {
+            let mut args = FluentArgs::new();
+            args.set("line", *line as i64);
+            args.set("field", *field);
+            (
+                t_args(
+                    "error-invoice-unpriced-line-vat-field",
+                    &format!(
+                        "Ligne {line} : une ligne de commentaire ou de titre ne porte pas de champ {field}."
+                    ),
+                    &args,
+                ),
+                serde_json::json!({ "line": line, "field": field }),
+            )
+        }
+        R::ContactVatNumberInvalid { message } => (
+            {
+                let mut args = FluentArgs::new();
+                args.set("reason", message.clone());
+                t_args(
+                    "error-contact-vat-number-invalid",
+                    &format!("Numéro TVA invalide : {message}"),
+                    &args,
+                )
+            },
+            serde_json::json!({ "field": "vatNumber" }),
+        ),
+    };
+    Some((StatusCode::BAD_REQUEST, r.code(), message, details))
+}
+
 /// Story 82-3b (AC-4, C-82-3b-6) — les `details` d'un **élément refusé** du lot
 /// de recodage, pris à la **même** source que la réponse d'erreur unitaire de
 /// chaque code : aucune table recopiée. `None` pour un refus sans `details`
@@ -2470,6 +2611,7 @@ pub(crate) fn details_d_element(e: &DbError) -> Option<serde_json::Value> {
         DbError::LineAttributesUnknownLine { position } => Some(unknown_line_details(*position)),
         DbError::EntryIsFxRevaluation => fx_db_refusal(e).map(|r| r.3),
         DbError::VatLineRefused(_) => vat_line_db_refusal(e).map(|r| r.3),
+        DbError::VatDocumentRefused(_) => vat_document_refusal(e).map(|r| r.3),
         DbError::VatRecodingRefused(_) => vat_recoding_db_refusal(e).map(|r| r.3),
         DbError::VatReturnFrozen { .. } | DbError::VatPeriodFiled { .. } => vat_freeze_details(e),
         _ => None,
@@ -7960,6 +8102,12 @@ impl IntoResponse for AppError {
                 e @ DbError::VatLineRefused(_) => {
                     let (status, code, message, details) =
                         vat_line_db_refusal(&e).expect("vat_line_db_refusal couvre VatLineRefused");
+                    coded_response(status, code, message, details)
+                }
+                // Story 85-4a — les refus d'un document de vente codé.
+                e @ DbError::VatDocumentRefused(_) => {
+                    let (status, code, message, details) = vat_document_refusal(&e)
+                        .expect("vat_document_refusal couvre VatDocumentRefused");
                     coded_response(status, code, message, details)
                 }
                 // Story 15-12a (#543) — la clôture d'un exercice précédé d'un

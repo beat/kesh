@@ -267,7 +267,18 @@ async fn contacts_aller_retour(pool: MySqlPool) {
 #[sqlx::test(migrations = "./test-schema")]
 async fn factures_et_avoirs_aller_retour_et_qui_ecrit_quoi(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
-    let code = code_tva(&pool, s.company_id, "V81").await;
+    // Story 85-4a (AC-7) : la validation contrôle le code en toute année ; la
+    // société n'est pas inscrite, un code imposable y serait refusé
+    // (`VAT_CODE_NOT_REGISTERED`) — un code hors champ, admis hors
+    // assujettissement, garde l'aller-retour de 85-2.
+    let code: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, valid_effective) \
+         VALUES (?, 'HC81', 'Libellé', 'outside', 900, TRUE) RETURNING id",
+    )
+    .bind(s.company_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     let contact = contacts::create(&pool, s.admin_user_id, new_contact(&s, "Client", None))
         .await
         .unwrap()

@@ -1,0 +1,745 @@
+//! Tests des règles pures des documents de vente codés (Story 85-4a, AC-4,
+//! AC-6, AC-8, AC-12, AC-17). Fixtures fictives.
+
+use super::super::{EntreeProposition, Proposition, SourceProposition, proposer_code};
+use super::*;
+use crate::accounting::juridiction::Juridiction;
+use crate::accounting::pied::{ArrondiPied, LignePied, pied};
+use crate::accounting::vat_codes::MethodSet;
+use crate::accounting::vat_documents::{PriceType, VatRounding};
+use crate::accounting::vat_settings::{
+    Inscription, MotifNonAssujetti, ReglageAnnee, VatPeriodicity,
+};
+use chrono::NaiveDate;
+use rust_decimal_macros::dec;
+
+// ---------------------------------------------------------------------------
+// Fixtures
+// ---------------------------------------------------------------------------
+
+fn statut(method: VatMethod, consideration: VatConsideration) -> StatutTva {
+    StatutTva::Assujetti {
+        inscription: Inscription {
+            id: Some(1),
+            du: NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
+            au: None,
+        },
+        reglage: ReglageAnnee {
+            year: 2024,
+            method,
+            periodicity: VatPeriodicity::Quarterly,
+            consideration,
+            received_authorized_on: None,
+            afc_reference: None,
+            prices_include_vat: false,
+            round_payable_to_5ct: false,
+        },
+    }
+}
+
+fn effective() -> StatutTva {
+    statut(VatMethod::Effective, VatConsideration::Agreed)
+}
+
+fn tdfn() -> StatutTva {
+    statut(VatMethod::NetTaxRate, VatConsideration::Agreed)
+}
+
+fn non_assujetti() -> StatutTva {
+    StatutTva::NonAssujetti {
+        motif: MotifNonAssujetti::HorsInscription,
+    }
+}
+
+const TDFN: MethodSet = MethodSet {
+    effective: false,
+    net_tax_rate: true,
+    flat_rate: false,
+};
+
+fn code(
+    kind: VatCodeKind,
+    cat: Option<&str>,
+    methods: MethodSet,
+    active: bool,
+    form_box: Option<u16>,
+) -> CodeLu {
+    CodeLu {
+        kind,
+        jurisdiction: Juridiction::CH,
+        rate_category: cat.map(str::to_string),
+        methods,
+        active,
+        deductible_pct: dec!(100),
+        form_box,
+    }
+}
+
+/// Vente au taux réduit, méthode effective seulement.
+fn vente_reduite() -> CodeLu {
+    code(
+        VatCodeKind::Sale,
+        Some("reduced"),
+        MethodSet::EFFECTIVE,
+        true,
+        Some(313),
+    )
+}
+
+/// Vente au taux normal, méthode effective seulement.
+fn vente_normale() -> CodeLu {
+    code(
+        VatCodeKind::Sale,
+        Some("normal"),
+        MethodSet::EFFECTIVE,
+        true,
+        Some(303),
+    )
+}
+
+/// L'équivalent TDFN du code réduit.
+fn vente_reduite_tdfn() -> CodeLu {
+    code(VatCodeKind::Sale, Some("reduced"), TDFN, true, Some(321))
+}
+
+fn achat() -> CodeLu {
+    code(
+        VatCodeKind::Purchase,
+        Some("normal"),
+        MethodSet::ALL,
+        true,
+        Some(400),
+    )
+}
+
+fn diminution() -> CodeLu {
+    code(
+        VatCodeKind::Sale,
+        Some("normal"),
+        MethodSet::ALL,
+        true,
+        Some(CHIFFRE_DIMINUTIONS),
+    )
+}
+
+fn exportation() -> CodeLu {
+    code(
+        VatCodeKind::Sale,
+        None,
+        MethodSet::ALL,
+        true,
+        Some(CHIFFRE_EXONEREES),
+    )
+}
+
+struct Cas<'a> {
+    article: Option<(i64, &'a CodeLu)>,
+    eqs_article: &'a [(VatMethod, i64, CodeLu)],
+    defaut: Option<(i64, &'a CodeLu)>,
+    eqs: &'a [(VatMethod, i64, CodeLu)],
+    genre: Option<GenreDeDocument>,
+}
+
+fn proposer(c: &Cas<'_>, st: &StatutTva) -> Proposition {
+    proposer_code(EntreeProposition {
+        saisi: None,
+        article: c.article,
+        equivalences_article: c.eqs_article,
+        defaut: c.defaut,
+        equivalences: c.eqs,
+        acquisitions: &[],
+        statut: st,
+        genre_de_document: c.genre,
+    })
+}
+
+fn p(id: i64, source: SourceProposition) -> Proposition {
+    Proposition {
+        code_id: Some(id),
+        source: Some(source),
+        acquisition: None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Proposition : le rang « article » (AC-4, C-4a-9)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn l_article_valide_l_emporte_sur_le_compte() {
+    let a = vente_reduite();
+    let d = vente_normale();
+    let c = Cas {
+        article: Some((10, &a)),
+        eqs_article: &[],
+        defaut: Some((1, &d)),
+        eqs: &[],
+        genre: Some(GenreDeDocument::Vente),
+    };
+    // M1 : ignorer le code de l'article rendrait le défaut du compte.
+    assert_eq!(
+        proposer(&c, &effective()),
+        p(10, SourceProposition::Article)
+    );
+}
+
+#[test]
+fn l_article_non_valide_pour_la_methode_cede_a_son_equivalent_source_article() {
+    let a = vente_reduite();
+    let d = vente_normale();
+    let d_tdfn = code(VatCodeKind::Sale, Some("normal"), TDFN, true, Some(322));
+    let eqs_article = [(VatMethod::NetTaxRate, 11, vente_reduite_tdfn())];
+    let eqs = [(VatMethod::NetTaxRate, 2, d_tdfn)];
+    let c = Cas {
+        article: Some((10, &a)),
+        eqs_article: &eqs_article,
+        defaut: Some((1, &d)),
+        eqs: &eqs,
+        genre: Some(GenreDeDocument::Vente),
+    };
+    // M15 : sauter l'article sans chercher son équivalent rendrait 2 (le défaut
+    // du compte au taux normal) ; M16 (source `equivalence`) rougit aussi.
+    assert_eq!(proposer(&c, &tdfn()), p(11, SourceProposition::Article));
+}
+
+#[test]
+fn l_article_sans_equivalent_valide_est_saute_le_compte_prend_le_relais() {
+    let a = vente_reduite();
+    let d = code(
+        VatCodeKind::Sale,
+        Some("normal"),
+        MethodSet::ALL,
+        true,
+        Some(303),
+    );
+    // Équivalent inactif : pas retenu.
+    let eqs_article = [(
+        VatMethod::NetTaxRate,
+        11,
+        CodeLu {
+            active: false,
+            ..vente_reduite_tdfn()
+        },
+    )];
+    let c = Cas {
+        article: Some((10, &a)),
+        eqs_article: &eqs_article,
+        defaut: Some((1, &d)),
+        eqs: &[],
+        genre: Some(GenreDeDocument::Vente),
+    };
+    assert_eq!(proposer(&c, &tdfn()), p(1, SourceProposition::Compte));
+}
+
+#[test]
+fn l_article_non_admis_hors_assujettissement_est_saute_jamais_d_equivalent() {
+    let a = vente_reduite();
+    let hors_champ = code(VatCodeKind::Outside, None, MethodSet::ALL, true, Some(230));
+    let eqs_article = [(VatMethod::Effective, 11, hors_champ.clone())];
+    let c = Cas {
+        article: Some((10, &a)),
+        eqs_article: &eqs_article,
+        defaut: None,
+        eqs: &[],
+        genre: Some(GenreDeDocument::Vente),
+    };
+    // M16 : chercher l'équivalent hors assujettissement rendrait 11.
+    assert_eq!(proposer(&c, &non_assujetti()), Proposition::AUCUNE);
+    // Un code d'article admis hors assujettissement est proposé.
+    let c2 = Cas {
+        article: Some((12, &hors_champ)),
+        ..c
+    };
+    assert_eq!(
+        proposer(&c2, &non_assujetti()),
+        p(12, SourceProposition::Article)
+    );
+}
+
+#[test]
+fn l_article_inactif_cede_a_son_equivalent_sinon_saute() {
+    let a = CodeLu {
+        active: false,
+        ..code(
+            VatCodeKind::Sale,
+            Some("reduced"),
+            MethodSet::ALL,
+            true,
+            Some(313),
+        )
+    };
+    let eq = code(
+        VatCodeKind::Sale,
+        Some("reduced"),
+        MethodSet::ALL,
+        true,
+        Some(312),
+    );
+    let eqs_article = [(VatMethod::Effective, 11, eq)];
+    let d = vente_normale();
+    let avec = Cas {
+        article: Some((10, &a)),
+        eqs_article: &eqs_article,
+        defaut: Some((1, &d)),
+        eqs: &[],
+        genre: Some(GenreDeDocument::Vente),
+    };
+    assert_eq!(
+        proposer(&avec, &effective()),
+        p(11, SourceProposition::Article)
+    );
+    let sans = Cas {
+        eqs_article: &[],
+        ..avec
+    };
+    assert_eq!(
+        proposer(&sans, &effective()),
+        p(1, SourceProposition::Compte)
+    );
+}
+
+#[test]
+fn le_filtre_de_genre_saute_l_article_sans_equivalent_et_filtre_l_equivalent() {
+    let d = vente_normale();
+    // Article au code d'achat, avec un équivalent de vente : sauté sans équivalent.
+    let a = achat();
+    let eqs_article = [(VatMethod::Effective, 11, vente_reduite())];
+    let c = Cas {
+        article: Some((10, &a)),
+        eqs_article: &eqs_article,
+        defaut: Some((1, &d)),
+        eqs: &[],
+        genre: Some(GenreDeDocument::Vente),
+    };
+    assert_eq!(proposer(&c, &effective()), p(1, SourceProposition::Compte));
+    // Article non valide pour la méthode dont l'équivalent est une diminution :
+    // l'équivalent est filtré, le compte prend le relais.
+    let a2 = vente_reduite();
+    let eqs_dim = [(
+        VatMethod::NetTaxRate,
+        11,
+        CodeLu {
+            methods: TDFN,
+            ..diminution()
+        },
+    )];
+    let d2 = code(
+        VatCodeKind::Sale,
+        Some("normal"),
+        MethodSet::ALL,
+        true,
+        Some(303),
+    );
+    let c2 = Cas {
+        article: Some((10, &a2)),
+        eqs_article: &eqs_dim,
+        defaut: Some((1, &d2)),
+        eqs: &[],
+        genre: Some(GenreDeDocument::Vente),
+    };
+    assert_eq!(proposer(&c2, &tdfn()), p(1, SourceProposition::Compte));
+}
+
+// ---------------------------------------------------------------------------
+// Proposition : le filtre de genre au rang « compte » (AC-4, C-4a-19)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn un_defaut_d_achat_ou_de_diminution_n_est_jamais_propose_en_vente() {
+    for defaut in [achat(), diminution()] {
+        let c = Cas {
+            article: None,
+            eqs_article: &[],
+            defaut: Some((1, &defaut)),
+            eqs: &[],
+            genre: Some(GenreDeDocument::Vente),
+        };
+        // M8 : sans filtre, le défaut refusé serait proposé.
+        assert_eq!(proposer(&c, &effective()), Proposition::AUCUNE);
+        assert_eq!(proposer(&c, &non_assujetti()), Proposition::AUCUNE);
+        // L'équivalence de vente prend le relais.
+        let eqs = [(VatMethod::Effective, 5, vente_normale())];
+        let c2 = Cas { eqs: &eqs, ..c };
+        assert_eq!(
+            proposer(&c2, &effective()),
+            p(5, SourceProposition::Equivalence)
+        );
+        // Sans genre (écritures) : comportement de l'Epic 81, le défaut.
+        let c3 = Cas { genre: None, ..c };
+        assert_eq!(proposer(&c3, &effective()), p(1, SourceProposition::Compte));
+    }
+}
+
+#[test]
+fn une_seule_recherche_d_equivalence_pour_les_deux_rangs() {
+    let eqs = [
+        (
+            VatMethod::NetTaxRate,
+            3,
+            CodeLu {
+                active: false,
+                ..vente_reduite_tdfn()
+            },
+        ),
+        (VatMethod::NetTaxRate, 4, vente_reduite_tdfn()),
+    ];
+    let admis = |c: &CodeLu| code_de_vente_admis(c);
+    assert_eq!(
+        equivalent_pour_la_methode(&eqs, VatMethod::NetTaxRate, admis).map(|(id, _)| id),
+        Some(4)
+    );
+    // Même jeu, rang « article » et rang « équivalence » : même code.
+    let a = vente_reduite();
+    let par_article = proposer(
+        &Cas {
+            article: Some((10, &a)),
+            eqs_article: &eqs,
+            defaut: None,
+            eqs: &[],
+            genre: Some(GenreDeDocument::Vente),
+        },
+        &tdfn(),
+    );
+    let par_compte = proposer(
+        &Cas {
+            article: None,
+            eqs_article: &[],
+            defaut: Some((10, &a)),
+            eqs: &eqs,
+            genre: Some(GenreDeDocument::Vente),
+        },
+        &tdfn(),
+    );
+    assert_eq!(par_article.code_id, par_compte.code_id);
+    assert_eq!(par_article.source, Some(SourceProposition::Article));
+    assert_eq!(par_compte.source, Some(SourceProposition::Equivalence));
+}
+
+#[test]
+fn le_code_saisi_n_est_jamais_remplace() {
+    let a = vente_reduite();
+    let r = proposer_code(EntreeProposition {
+        saisi: Some(99),
+        article: Some((10, &a)),
+        equivalences_article: &[],
+        defaut: None,
+        equivalences: &[],
+        acquisitions: &[],
+        statut: &effective(),
+        genre_de_document: Some(GenreDeDocument::Vente),
+    });
+    assert_eq!(r, p(99, SourceProposition::Saisi));
+}
+
+// ---------------------------------------------------------------------------
+// Contrôle de genre (AC-1)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn controle_de_genre_d_un_code_de_vente() {
+    assert!(code_de_vente_admis(&vente_normale()));
+    assert!(code_de_vente_admis(&exportation()));
+    assert!(code_de_vente_admis(&code(
+        VatCodeKind::Outside,
+        None,
+        MethodSet::ALL,
+        true,
+        Some(230)
+    )));
+    // M7 : une diminution passerait si le chiffre n'était pas lu.
+    assert!(!code_de_vente_admis(&diminution()));
+    assert!(!code_de_vente_admis(&achat()));
+    for kind in [VatCodeKind::Acquisition, VatCodeKind::Correction] {
+        assert!(!code_de_vente_admis(&code(
+            kind,
+            Some("normal"),
+            MethodSet::ALL,
+            true,
+            None
+        )));
+    }
+    let etranger = CodeLu {
+        jurisdiction: "DE".parse().unwrap(),
+        ..vente_normale()
+    };
+    assert!(!code_de_vente_admis(&etranger));
+    // L'activité ne compte pas ici (jugée à la validation).
+    assert!(code_de_vente_admis(&CodeLu {
+        active: false,
+        ..vente_normale()
+    }));
+}
+
+// ---------------------------------------------------------------------------
+// Le prédicat partagé (AC-8)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn service_documents_codes_par_statut_methode_et_mode() {
+    use RaisonNonServi as R;
+    use ServiceDocumentsCodes as S;
+    let cas = [
+        (non_assujetti(), S::NonAssujetti, false, false),
+        (
+            statut(VatMethod::Effective, VatConsideration::Agreed),
+            S::Servi,
+            true,
+            true,
+        ),
+        (
+            statut(VatMethod::Effective, VatConsideration::Received),
+            S::NonServi(R::Received),
+            false,
+            true,
+        ),
+        (
+            statut(VatMethod::NetTaxRate, VatConsideration::Agreed),
+            S::NonServi(R::NetTaxRate),
+            false,
+            false,
+        ),
+        // La méthode l'emporte sur le mode.
+        (
+            statut(VatMethod::NetTaxRate, VatConsideration::Received),
+            S::NonServi(R::NetTaxRate),
+            false,
+            false,
+        ),
+        (
+            statut(VatMethod::FlatRate, VatConsideration::Agreed),
+            S::NonServi(R::FlatRate),
+            false,
+            false,
+        ),
+        (
+            statut(VatMethod::FlatRate, VatConsideration::Received),
+            S::NonServi(R::FlatRate),
+            false,
+            false,
+        ),
+    ];
+    for (st, attendu, servi, effectif) in cas {
+        let v = service_documents_codes(&st);
+        assert_eq!(v, attendu, "{st:?}");
+        assert_eq!(v.est_servi(), servi, "{st:?}");
+        assert_eq!(v.est_assujetti_en_methode_effective(), effectif, "{st:?}");
+    }
+    assert_eq!(R::NetTaxRate.code(), "net_tax_rate");
+    assert_eq!(R::FlatRate.code(), "flat_rate");
+    assert_eq!(R::Received.code(), "received");
+}
+
+// ---------------------------------------------------------------------------
+// L'écriture d'un taux (AC-6)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn format_vat_rate_rend_les_chaines_de_l_ecran() {
+    use LangueTaux::*;
+    let cas: [(&str, LangueTaux, &str); 11] = [
+        ("8.10", Fr, "8,1 %"),
+        ("8.10", De, "8.1 %"),
+        ("2.60", It, "2.6%"),
+        ("8.10", En, "8.1%"),
+        ("3.75", Fr, "3,75 %"),
+        ("0.00", Fr, "0 %"),
+        ("100.00", De, "100 %"),
+        ("8", It, "8%"),
+        ("0", En, "0%"),
+        ("2.6", De, "2.6 %"),
+        ("8.1000", Fr, "8,1 %"),
+    ];
+    for (taux, langue, attendu) in cas {
+        let d: Decimal = taux.parse().unwrap();
+        let s = format_vat_rate(&d, langue);
+        assert_eq!(s, attendu, "{taux} {langue:?}");
+        // Aucune espace insécable.
+        assert!(!s.contains('\u{a0}') && !s.contains('\u{202f}'), "{s:?}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Pays et code (AC-12)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn avertissement_pays_par_chiffre_et_categorie() {
+    let export = exportation();
+    let etranger = code(
+        VatCodeKind::Sale,
+        None,
+        MethodSet::ALL,
+        true,
+        Some(CHIFFRE_A_L_ETRANGER),
+    );
+    let normal = vente_normale();
+    // (a) client du territoire suisse, exportation ou prestation à l'étranger.
+    assert_eq!(
+        avertissement_pays(&export, Some("CH"), false),
+        Some(CasPays::ClientDuTerritoire)
+    );
+    assert_eq!(
+        avertissement_pays(&etranger, Some("CH"), true),
+        Some(CasPays::ClientDuTerritoire)
+    );
+    // Liechtenstein : du territoire suisse.
+    assert_eq!(
+        avertissement_pays(&export, Some("LI"), false),
+        Some(CasPays::ClientDuTerritoire)
+    );
+    assert_eq!(avertissement_pays(&normal, Some("LI"), true), None);
+    // (b) client étranger avec numéro TVA, ligne imposable.
+    assert_eq!(
+        avertissement_pays(&normal, Some("FR"), true),
+        Some(CasPays::ClientEtrangerAvecNumero)
+    );
+    assert_eq!(avertissement_pays(&normal, Some("FR"), false), None);
+    assert_eq!(avertissement_pays(&export, Some("FR"), true), None);
+    // Pays inconnu : rien (M5 : un `CH` par défaut avertirait).
+    assert_eq!(avertissement_pays(&export, None, true), None);
+    assert_eq!(CasPays::ClientDuTerritoire.as_str(), "domestic_customer");
+    assert_eq!(
+        CasPays::ClientEtrangerAvecNumero.as_str(),
+        "foreign_customer_with_vat_number"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// L'écriture codée (AC-8)
+// ---------------------------------------------------------------------------
+
+fn lp(montant: Decimal, taux: Decimal, code: i64, compte: i64) -> LignePied {
+    LignePied {
+        montant,
+        taux,
+        code_id: Some(code),
+        compte_id: Some(compte),
+        type_prix: PriceType::Net,
+    }
+}
+
+#[test]
+fn bases_par_compte_et_code_tva_par_code_groupes_par_identifiant() {
+    // Trois lignes : compte 3200 code 7 (normal), compte 3400 code 7, compte
+    // 3200 code 5 (exportation, 0 %).
+    let lignes = [
+        lp(dec!(100), dec!(8.1), 7, 3200),
+        lp(dec!(50), dec!(8.1), 7, 3400),
+        lp(dec!(30), dec!(0), 5, 3200),
+    ];
+    let pd = pied(
+        &lignes,
+        VatRounding::PerRate,
+        ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .unwrap();
+    let c = assembler_vente_codee(&pd, None, 2200).unwrap();
+    let vue: Vec<(i64, Decimal, i64, VatLineRole, i16)> = c
+        .iter()
+        .map(|l| {
+            (
+                l.compte_id,
+                l.credit,
+                l.vat.code_id,
+                l.vat.role,
+                l.vat.group,
+            )
+        })
+        .collect();
+    assert_eq!(
+        vue,
+        vec![
+            (3200, dec!(30), 5, VatLineRole::Base, 1),
+            (3200, dec!(100), 7, VatLineRole::Base, 2),
+            (3400, dec!(50), 7, VatLineRole::Base, 2),
+            // M2 : par taux et non par code, la TVA ne porterait pas le groupe.
+            (2200, dec!(12.15), 7, VatLineRole::Tax, 2),
+        ]
+    );
+    // L'écriture s'équilibre avec la créance au brut du pied.
+    let credits: Decimal = c.iter().map(|l| l.credit).sum();
+    assert_eq!(credits, pd.brut);
+}
+
+#[test]
+fn deux_taux_sous_un_meme_code_donnent_deux_lignes_de_tva_meme_groupe() {
+    let lignes = [
+        lp(dec!(100), dec!(8.1), 7, 3200),
+        lp(dec!(100), dec!(7.7), 7, 3200),
+    ];
+    let pd = pied(
+        &lignes,
+        VatRounding::PerRate,
+        ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .unwrap();
+    let c = assembler_vente_codee(&pd, None, 2200).unwrap();
+    assert_eq!(c.len(), 3);
+    assert_eq!((c[0].credit, c[0].vat.group), (dec!(200), 1));
+    assert_eq!(
+        (c[1].credit, c[1].vat.role, c[1].vat.group),
+        (dec!(7.70), VatLineRole::Tax, 1)
+    );
+    assert_eq!(
+        (c[2].credit, c[2].vat.role, c[2].vat.group),
+        (dec!(8.10), VatLineRole::Tax, 1)
+    );
+}
+
+#[test]
+fn piece_per_line_une_base_par_ligne_chiffree() {
+    let lignes: Vec<LignePied> = (0..20)
+        .map(|_| lp(dec!(0.15), dec!(8.1), 7, 3200))
+        .collect();
+    let pd = pied(
+        &lignes,
+        VatRounding::PerLine,
+        ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .unwrap();
+    let par_ligne: Vec<LigneDeVenteCodee> = (0..20)
+        .map(|i| LigneDeVenteCodee {
+            position: i,
+            compte_id: 3200,
+            code_id: 7,
+            montant: dec!(0.15),
+        })
+        .collect();
+    let c = assembler_vente_codee(&pd, Some(&par_ligne), 2200).unwrap();
+    // M14 : agrégées par (compte, code), une seule base.
+    assert_eq!(
+        c.iter().filter(|l| l.vat.role == VatLineRole::Base).count(),
+        20
+    );
+    let credits: Decimal = c.iter().map(|l| l.credit).sum();
+    assert_eq!(credits, pd.brut);
+    // La même facture en `per_rate` : une base.
+    let pd2 = pied(
+        &lignes,
+        VatRounding::PerRate,
+        ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .unwrap();
+    let c2 = assembler_vente_codee(&pd2, None, 2200).unwrap();
+    assert_eq!(
+        c2.iter()
+            .filter(|l| l.vat.role == VatLineRole::Base)
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn une_part_sans_code_est_refusee() {
+    let lignes = [LignePied {
+        code_id: None,
+        ..lp(dec!(100), dec!(8.1), 7, 3200)
+    }];
+    let pd = pied(
+        &lignes,
+        VatRounding::PerRate,
+        ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .unwrap();
+    assert!(assembler_vente_codee(&pd, None, 2200).is_err());
+}

@@ -894,9 +894,9 @@ async fn facture_validee(
     )
     .await
     .expect("facture");
-    invoices::validate_invoice(pool, c.cid(), inv.id, c.seeded.admin_user_id)
+    // Story 85-4a : la vente non codée d'avant l'Epic 85, validée sans codes.
+    common::tva::valider_sans_codes(pool, c.cid(), inv.id, c.seeded.admin_user_id)
         .await
-        .expect("validation")
         .journal_entry
         .entry
         .id

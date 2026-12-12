@@ -76,6 +76,8 @@ pub struct InvoiceSettingsResponse {
     /// **deux décimales** (la colonne en porte quatre : une valeur posée par SQL
     /// direct s'affiche arrondie au centime ; le `PUT` n'écrit qu'au centime).
     pub group_settlement_max_difference: String,
+    /// Story 85-4a (AC-13) — type de prix par défaut des articles neufs (`net`).
+    pub default_product_price_type: kesh_core::accounting::PriceType,
     pub version: i32,
 }
 
@@ -103,6 +105,7 @@ impl From<CompanyInvoiceSettings> for InvoiceSettingsResponse {
             group_settlement_max_difference: group_max_for_display(
                 s.group_settlement_max_difference,
             ),
+            default_product_price_type: s.default_product_price_type,
             version: s.version,
         }
     }
@@ -165,6 +168,11 @@ pub struct UpdateInvoiceSettingsRequest {
     /// préservé** (patron #216) ; non nul, de 0 à 100.00, au centime.
     #[serde(default)]
     pub group_settlement_max_difference: Option<rust_decimal::Decimal>,
+    /// Story 85-4a (AC-13) — type de prix par défaut des articles neufs.
+    /// **Absent : préservé** (patron #216) ; `gross` → `400
+    /// PRICE_TYPE_NOT_SERVED` (C-0-7).
+    #[serde(default)]
+    pub default_product_price_type: Option<kesh_core::accounting::PriceType>,
     pub version: i32,
 }
 
@@ -542,6 +550,14 @@ pub async fn update_invoice_settings(
         }
     };
 
+    // Story 85-4a (AC-13, C-0-7) : `gross` n'est pas encore servi.
+    if req.default_product_price_type == Some(kesh_core::accounting::PriceType::Gross) {
+        return Err(kesh_db::errors::DbError::VatDocumentRefused(
+            kesh_db::errors::RefusDocumentTva::PriceTypeNotServed { line: None },
+        )
+        .into());
+    }
+
     // 5. Persister.
     let update = CompanyInvoiceSettingsUpdate {
         invoice_number_format: req.invoice_number_format,
@@ -565,9 +581,11 @@ pub async fn update_invoice_settings(
         default_bank_fees_account_id,
         default_bad_debt_account_id,
         group_settlement_max_difference,
-        // Story 85-2 : non exposés avant 85-4a et l'Epic 88 (story 8.3) — la
-        // valeur lue est préservée.
-        default_product_price_type: current.default_product_price_type,
+        // Story 85-4a (AC-13) : absent du corps, préservé (patron #216).
+        default_product_price_type: req
+            .default_product_price_type
+            .unwrap_or(current.default_product_price_type),
+        // Story 85-2 : non exposé avant l'Epic 88 (story 8.3) — préservé.
         price_display: current.price_display,
     };
     let settings = kesh_db::retry::retry_on_deadlock("company_invoice_settings::update", || {

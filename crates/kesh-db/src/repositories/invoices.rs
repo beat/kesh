@@ -792,7 +792,7 @@ async fn fetch_lines(
 ///
 /// Ligne absente ou colonne `NULL` → `None` : l'exemption ne s'applique alors à
 /// aucun compte, et la contrainte `postable` joue sans exception.
-async fn read_default_revenue_account_id(
+pub(crate) async fn read_default_revenue_account_id(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
 ) -> Result<Option<i64>, DbError> {
@@ -952,6 +952,17 @@ pub async fn create(
     user_id: i64,
     new: NewInvoice,
 ) -> Result<(Invoice, Vec<InvoiceLine>), DbError> {
+    create_avec_avertissements(pool, user_id, new, &[]).await
+}
+
+/// Story 85-4a (AC-6) — [`create`], l'entrée d'audit portant les
+/// avertissements de l'enregistrement (`vatWarnings`, s'il y en a).
+pub async fn create_avec_avertissements(
+    pool: &MySqlPool,
+    user_id: i64,
+    new: NewInvoice,
+    avertissements: &[serde_json::Value],
+) -> Result<(Invoice, Vec<InvoiceLine>), DbError> {
     if new.lines.is_empty() {
         // Défense en profondeur : le handler pré-valide (400 INVALID_INPUT).
         // Ici `Invariant` signale un appel incorrect du repository (bug interne).
@@ -1056,6 +1067,8 @@ pub async fn create(
         .await
         .map_err(map_db_error)?;
 
+    let mut details = invoice_snapshot_json(&invoice, &lines);
+    super::sale_documents_vat::avec_avertissements(&mut details, avertissements);
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
         NewAuditLogEntry::user(
@@ -1063,7 +1076,7 @@ pub async fn create(
             "invoice.created".to_string(),
             "invoice".to_string(),
             invoice.id,
-            Some(invoice_snapshot_json(&invoice, &lines)),
+            Some(details),
         ),
     )
     .await
@@ -1401,6 +1414,31 @@ pub async fn update(
     user_id: i64,
     changes: InvoiceUpdate,
 ) -> Result<(Invoice, Vec<InvoiceLine>), DbError> {
+    update_avec_avertissements(
+        pool,
+        company_id,
+        id,
+        expected_version,
+        user_id,
+        changes,
+        &[],
+    )
+    .await
+}
+
+/// Story 85-4a (AC-6) — [`update`], l'entrée d'audit portant les
+/// avertissements de l'enregistrement (`vatWarnings`, s'il y en a). Les lignes
+/// reçues sont celles **telles qu'elles seront écrites** (proposition posée,
+/// taux recalculé) : le comparateur no-op les juge ainsi (C-4a-21).
+pub async fn update_avec_avertissements(
+    pool: &MySqlPool,
+    company_id: i64,
+    id: i64,
+    expected_version: i32,
+    user_id: i64,
+    changes: InvoiceUpdate,
+    avertissements: &[serde_json::Value],
+) -> Result<(Invoice, Vec<InvoiceLine>), DbError> {
     if changes.lines.is_empty() {
         return Err(DbError::Invariant(
             "repository invoices::update appelé avec lines vide (handler doit pré-valider)".into(),
@@ -1637,10 +1675,11 @@ pub async fn update(
         .await
         .map_err(map_db_error)?;
 
-    let audit_details = serde_json::json!({
+    let mut audit_details = serde_json::json!({
         "before": invoice_snapshot_json(&before_invoice, &before_lines),
         "after": invoice_snapshot_json(&after_invoice, &new_lines),
     });
+    super::sale_documents_vat::avec_avertissements(&mut audit_details, avertissements);
 
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
@@ -1968,10 +2007,14 @@ pub async fn unvalidate(
         // au snapshot de l'audit. Le fichier, nommé par son empreinte, reste
         // sur le disque. À la revalidation, le premier rendu fige un nouveau
         // document.
+        //
+        // Story 85-4a (AC-12) : le pays et le numéro TVA du client, figés à la
+        // validation, repassent à `NULL` dans ce même `UPDATE` unique.
         let rows = sqlx::query(
             "UPDATE invoices SET status = 'draft', journal_entry_id = NULL, \
              rounding_amount = 0, pdf_storage_path = NULL, pdf_sha256 = NULL, \
-             pdf_frozen_at = NULL, pdf_language = NULL, version = version + 1 \
+             pdf_frozen_at = NULL, pdf_language = NULL, supply_country = NULL, \
+             customer_vat_number = NULL, version = version + 1 \
              WHERE id = ? AND company_id = ? AND version = ? AND status = 'validated'",
         )
         .bind(invoice_id)
@@ -2067,6 +2110,10 @@ pub struct ValidatedInvoice {
     pub invoice: Invoice,
     pub lines: Vec<InvoiceLine>,
     pub journal_entry: crate::entities::JournalEntryWithLines,
+    /// Story 85-4a (AC-6) — les avertissements de la validation (`warnings` de
+    /// la réponse, `vatWarnings` de l'audit) : ceux de l'écriture, `line`
+    /// converti en position de ligne de facture, l'année non servie, le pays.
+    pub warnings: Vec<serde_json::Value>,
 }
 
 /// Génère les lignes d'écriture comptable de la validation d'une facture de
@@ -2283,6 +2330,15 @@ pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
         default_revenue_account_id,
         vat_payable_account_id,
     )?;
+    poser_l_arrondi(&mut generated, rounding);
+    Ok(generated)
+}
+
+/// **La** pose de l'arrondi à 5 centimes d'une écriture de vente (Story
+/// 25-4-c4-a ; extraite à la Story 85-4a pour être partagée par l'écriture
+/// codée) : la créance, **première** ligne, portée au total arrondi, et l'écart
+/// en **dernière** ligne — au crédit s'il est positif, au débit s'il est négatif.
+fn poser_l_arrondi(generated: &mut GeneratedLines, rounding: Option<(i64, Decimal)>) {
     if let Some((account_id, amount)) = rounding.filter(|(_, a)| !a.is_zero()) {
         generated.lines[0].debit += amount;
         generated.lines.push(crate::entities::NewJournalEntryLine {
@@ -2302,6 +2358,90 @@ pub(in crate::repositories) fn generate_invoice_journal_lines_rounded(
             vat: None,
         });
     }
+}
+
+/// Story 85-4a (AC-8) — l'écriture **codée** d'une vente d'une année servie,
+/// écrite à côté de [`generate_invoice_journal_lines_rounded`] (conservée pour
+/// les années non servies), dans le même ordre invariant : la créance
+/// (**première**, au débit, `Pied.brut` puis l'arrondi par [`poser_l_arrondi`],
+/// d'où `Pied.total`), les bases par (compte, code) — par ligne chiffrée pour une
+/// pièce `per_line` (C-4a-25) —, une ligne de TVA par (code, taux) non nulle sur
+/// le compte de TVA due, puis l'arrondi (**dernière**). Le pied est calculé sur
+/// les lignes **matérialisées** (compte effectif posé, 85-3 P2-L4) ; les crédits
+/// viennent de `kesh_core::accounting::vat_lines::assembler_vente_codee`.
+pub(in crate::repositories) fn generate_coded_invoice_journal_lines(
+    lines: &[InvoiceLine],
+    regle: VatRounding,
+    receivable_account_id: i64,
+    vat_payable_account_id: Option<i64>,
+    rounding: Option<(i64, Decimal)>,
+) -> Result<GeneratedLines, DbError> {
+    use crate::entities::NewJournalEntryLine;
+    use kesh_core::accounting::vat_lines::{LigneDeVenteCodee, assembler_vente_codee};
+    use std::collections::BTreeSet;
+
+    let mut roles: BTreeSet<DesignatedRole> = BTreeSet::new();
+    roles.insert(DesignatedRole::Receivable);
+    let lignes_pied: Vec<LignePied> = lines.iter().map(ligne_pied_de_facture).collect();
+    let pied = pied_des_lignes(&lignes_pied, regle, ArrondiPied::Fige(Decimal::ZERO))?;
+    let avec_tva = pied.par_taux.iter().any(|t| t.tva > Decimal::ZERO);
+    let compte_tva = if avec_tva {
+        roles.insert(DesignatedRole::VatPayable);
+        vat_payable_account_id.ok_or_else(|| {
+            DbError::ConfigurationRequired("default_vat_payable_account_id".into())
+        })?
+    } else {
+        0
+    };
+    let par_ligne: Vec<LigneDeVenteCodee> = match regle {
+        VatRounding::PerLine => lines
+            .iter()
+            .filter(|l| super::sale_documents_vat::est_chiffree(l))
+            .map(|l| {
+                Ok(LigneDeVenteCodee {
+                    position: l.position,
+                    compte_id: l.revenue_account_id.ok_or_else(|| {
+                        DbError::Invariant(format!("ligne {} sans compte de produit", l.id))
+                    })?,
+                    code_id: l.vat_code_id.ok_or_else(|| {
+                        DbError::Invariant(format!("ligne {} sans code TVA", l.id))
+                    })?,
+                    montant: l.line_total,
+                })
+            })
+            .collect::<Result<_, DbError>>()?,
+        VatRounding::PerRate => Vec::new(),
+    };
+    let credits = assembler_vente_codee(
+        &pied,
+        matches!(regle, VatRounding::PerLine).then_some(par_ligne.as_slice()),
+        compte_tva,
+    )
+    .map_err(|e| DbError::Invariant(format!("écriture codée : {e}")))?;
+    let mut entry_lines = Vec::with_capacity(1 + credits.len() + 1);
+    entry_lines.push(NewJournalEntryLine {
+        account_id: receivable_account_id,
+        debit: pied.brut,
+        credit: Decimal::ZERO,
+        project_id: None,
+        foreign: None,
+        vat: None,
+    });
+    for c in credits {
+        entry_lines.push(NewJournalEntryLine {
+            account_id: c.compte_id,
+            debit: Decimal::ZERO,
+            credit: c.credit,
+            project_id: None,
+            foreign: None,
+            vat: Some(c.vat),
+        });
+    }
+    let mut generated = GeneratedLines {
+        lines: entry_lines,
+        roles,
+    };
+    poser_l_arrondi(&mut generated, rounding);
     Ok(generated)
 }
 
@@ -2700,6 +2840,20 @@ pub async fn validate_invoice(
             }
         }
 
+        // (2 quinquies) Story 85-4a (AC-7) — les contrôles de code, sur les
+        // POSITIONS des lignes de facture (comptes matérialisés ci-dessus) :
+        // statut TVA de la date, genre de toutes les lignes codées, rangs 1 à 7
+        // de l'Epic 81 (avertissements jetés), puis `VAT_CODE_REQUIRED`. Avant
+        // l'exercice et la numérotation : un refus annule tout, matérialisation
+        // comprise, sans consommer de numéro. Lectures non verrouillantes.
+        let service = super::sale_documents_vat::controler_validation(
+            &mut tx,
+            company_id,
+            invoice_before.date,
+            &lines_before,
+        )
+        .await?;
+
         // (3) Fiscal year ouvert couvrant invoice.date.
         let fy = fiscal_years::find_open_covering_date(&mut tx, company_id, invoice_before.date)
             .await?
@@ -2751,23 +2905,31 @@ pub async fn validate_invoice(
             }
         };
 
-        // (6) Contact name pour le libellé écriture.
-        let contact_name: String =
-            sqlx::query_scalar("SELECT name FROM contacts WHERE id = ? AND company_id = ?")
-                .bind(invoice_before.contact_id)
-                .bind(company_id)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(map_db_error)?
-                .ok_or_else(|| {
-                    // Review P10 : la FK contacts n'est pas ON DELETE CASCADE
-                    // côté invoices, mais un contact archivé/supprimé par une
-                    // voie directe (maintenance, cross-company bug) remonterait
-                    // 500 Invariant. On préfère 404 NotFound (surface client
-                    // actionnable) — le handler mappe déjà NotFound → 404.
-                    let _ = invoice_before.contact_id; // ID présent dans le log log au niveau handler
-                    DbError::NotFound
-                })?;
+        // (6) Contact name pour le libellé écriture ; Story 85-4a (AC-12) : le
+        // pays de l'adresse (`address_country`, jamais `contacts.country`, qui
+        // vaut toujours `CH`) et le numéro TVA, figés plus bas sur la facture.
+        let (contact_name, supply_country, customer_vat_number): (
+            String,
+            Option<String>,
+            Option<String>,
+        ) = sqlx::query_as(
+            "SELECT name, address_country, vat_number FROM contacts \
+             WHERE id = ? AND company_id = ?",
+        )
+        .bind(invoice_before.contact_id)
+        .bind(company_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_error)?
+        .ok_or_else(|| {
+            // Review P10 : la FK contacts n'est pas ON DELETE CASCADE
+            // côté invoices, mais un contact archivé/supprimé par une
+            // voie directe (maintenance, cross-company bug) remonterait
+            // 500 Invariant. On préfère 404 NotFound (surface client
+            // actionnable) — le handler mappe déjà NotFound → 404.
+            let _ = invoice_before.contact_id; // ID présent dans le log log au niveau handler
+            DbError::NotFound
+        })?;
 
         let entry_description = invoice_format::render_journal_entry_description(
             &settings.journal_entry_description_template,
@@ -2782,14 +2944,52 @@ pub async fn validate_invoice(
         // (compte produit par ligne) s'y branche sans 2e refactor de cette fonction.
         let journal: Journal = settings.default_sales_journal;
 
-        let generated = generate_invoice_journal_lines_rounded(
-            &lines_before,
-            invoice_before.vat_rounding,
-            receivable_account_id,
-            revenue_account_id,
-            settings.default_vat_payable_account_id,
-            rounding,
-        )?;
+        // Story 85-4a (AC-8, AC-9) — le générateur choisi par le verdict du
+        // prédicat partagé, `match` exhaustif sans bras `_` (une variante neuve,
+        // 86-4a, rougit ici) : codé pour une année servie, l'ancien sinon, avec
+        // `VAT_DOCUMENT_NOT_CODED` pour une année assujettie non servie.
+        let mut warnings: Vec<serde_json::Value> = Vec::new();
+        let generated = match service {
+            kesh_core::accounting::vat_lines::ServiceDocumentsCodes::Servi => {
+                generate_coded_invoice_journal_lines(
+                    &lines_before,
+                    invoice_before.vat_rounding,
+                    receivable_account_id,
+                    settings.default_vat_payable_account_id,
+                    rounding,
+                )?
+            }
+            kesh_core::accounting::vat_lines::ServiceDocumentsCodes::NonServi(raison) => {
+                warnings.push(super::sale_documents_vat::avertissement_document_non_code(
+                    raison,
+                ));
+                generate_invoice_journal_lines_rounded(
+                    &lines_before,
+                    invoice_before.vat_rounding,
+                    receivable_account_id,
+                    revenue_account_id,
+                    settings.default_vat_payable_account_id,
+                    rounding,
+                )?
+            }
+            kesh_core::accounting::vat_lines::ServiceDocumentsCodes::NonAssujetti => {
+                generate_invoice_journal_lines_rounded(
+                    &lines_before,
+                    invoice_before.vat_rounding,
+                    receivable_account_id,
+                    revenue_account_id,
+                    settings.default_vat_payable_account_id,
+                    rounding,
+                )?
+            }
+        };
+        // Le groupe → code des lignes codées, pour convertir `line` des
+        // avertissements de l'écriture réelle (AC-6).
+        let code_du_groupe: std::collections::HashMap<i16, i64> = generated
+            .lines
+            .iter()
+            .filter_map(|l| l.vat.as_ref().map(|v| (v.group, v.code_id)))
+            .collect();
         // Story 15-5d (#429) — la garde à l'usage : les seuls comptes de réglage
         // que l'écriture écrit (la TVA due seulement si `total_vat > 0`), sur
         // l'instantané verrouillé en (2 bis', suite). Absent ou archivé →
@@ -2820,7 +3020,43 @@ pub async fn validate_invoice(
             // désactivée (Story 14-3b, D-A0) — poste sur des comptes de config.
             false,
         )
-        .await?;
+        .await
+        // Story 85-4a (AC-7) : un refus de codage de cette seconde passe est un
+        // défaut structurel — les lignes d'écriture sont déduites de celles que
+        // le pré-contrôle vient de passer.
+        .map_err(|e| match e {
+            DbError::VatLineRefused(r) => {
+                tracing::error!(
+                    invoice_id,
+                    code = r.code.as_str(),
+                    ligne = r.ligne,
+                    "écriture codée de la validation refusée à la seconde passe"
+                );
+                DbError::Invariant(format!(
+                    "écriture codée refusée à la seconde passe : {} (ligne {})",
+                    r.code.as_str(),
+                    r.ligne
+                ))
+            }
+            autre => autre,
+        })?;
+        warnings.extend(super::sale_documents_vat::avertissements_de_l_ecriture(
+            &je.vat_warnings,
+            &code_du_groupe,
+            &lines_before,
+        ));
+        warnings.extend(
+            super::sale_documents_vat::avertissements_pays_figes(
+                &mut tx,
+                company_id,
+                &super::sale_documents_vat::ClientDuDocument {
+                    pays: supply_country.clone(),
+                    numero_tva: customer_vat_number.clone(),
+                },
+                &lines_before,
+            )
+            .await?,
+        );
 
         // (8) UPDATE invoices → validated.
         // Review Q5 (pass 2) : le check `status = 'draft'` dans le WHERE est
@@ -2831,12 +3067,17 @@ pub async fn validate_invoice(
         // si le lock disparaît).
         let rows = sqlx::query(
             "UPDATE invoices SET status = 'validated', invoice_number = ?, \
-             journal_entry_id = ?, rounding_amount = ?, version = version + 1 \
+             journal_entry_id = ?, rounding_amount = ?, supply_country = ?, \
+             customer_vat_number = ?, version = version + 1 \
              WHERE id = ? AND company_id = ? AND version = ? AND status = 'draft'",
         )
         .bind(&invoice_number)
         .bind(je.entry.id)
         .bind(rounding_amount)
+        // Story 85-4a (AC-12) : pays et numéro TVA du client FIGÉS ; `NULL`
+        // s'il n'en a pas (jamais un `CH` par défaut, C-4a-4).
+        .bind(&supply_country)
+        .bind(&customer_vat_number)
         .bind(invoice_id)
         .bind(company_id)
         .bind(invoice_before.version)
@@ -2870,7 +3111,7 @@ pub async fn validate_invoice(
             .map_err(map_db_error)?;
 
         // (9) Audit log.
-        let audit_details = serde_json::json!({
+        let mut audit_details = serde_json::json!({
             "before": invoice_snapshot_json(&invoice_before, &lines_pre_materialization),
             "after": invoice_snapshot_json(&invoice_after, &lines_before),
             "journalEntry": {
@@ -2887,6 +3128,8 @@ pub async fn validate_invoice(
                 })).collect::<Vec<_>>(),
             },
         });
+        // Story 85-4a (AC-6) : les avertissements de la validation à l'audit.
+        super::sale_documents_vat::avec_avertissements(&mut audit_details, &warnings);
 
         audit_log::insert_in_tx(
             &mut tx,
@@ -2904,6 +3147,7 @@ pub async fn validate_invoice(
             invoice: invoice_after,
             lines: lines_before,
             journal_entry: je,
+            warnings,
         })
     }
     .await;
