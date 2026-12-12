@@ -1575,6 +1575,47 @@ pub enum RefusDocumentTva {
     ContactVatNumberInvalid {
         cause: kesh_core::accounting::vat_settings::NumeroTvaContactInvalide,
     },
+    /// Story 85-7a (AC-2) — en TTC, la TVA d'une ligne de facture fournisseur
+    /// n'est pas inférieure à son brut (`400 SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`).
+    SupplierLineVatNotBelowGross { line: usize },
+    /// Story 85-7a (AC-5) — `vatAmount` sur une ligne d'acquisition ou de TVA
+    /// seule (`400 SUPPLIER_LINE_VAT_NOT_ALLOWED`).
+    SupplierLineVatNotAllowed { line: usize },
+    /// Story 85-7a (AC-1, AC-5, AC-9) — un champ de la ligne de facture
+    /// fournisseur hors de sa forme (`400 VALIDATION_ERROR`, `details { line,
+    /// field }`) : `vatAmount` négatif ou hors du centime, `declaredBaseAmount`
+    /// nul ou hors du centime, `vatRate`, `quantity` d'une ligne de TVA seule.
+    SupplierLineField { line: usize, field: &'static str },
+    /// Story 85-7a (AC-6, C-7a-10) — un code d'un autre genre que `purchase` ou
+    /// `acquisition`, ou d'une autre juridiction, sur une ligne fournisseur ; ou
+    /// un code d'acquisition sur une ligne de TVA seule (`400
+    /// SUPPLIER_LINE_VAT_CODE_KIND`, `details { line, kind, jurisdiction }`).
+    SupplierLineVatCodeKind {
+        line: usize,
+        vat_code_id: i64,
+        kind: &'static str,
+        jurisdiction: String,
+    },
+    /// Story 85-7a (AC-8, C-7a-17) — acquisition dont le code n'a pas de taux à
+    /// la date de la pièce (`400 VAT_ACQUISITION_RATE_MISSING`).
+    AcquisitionRateMissing {
+        line: usize,
+        vat_code_id: i64,
+        date: chrono::NaiveDate,
+    },
+    /// Story 85-7a (AC-17, C-7a-20) — le compte de TVA des réglages n'a pas le
+    /// rôle attendu (`400 SUPPLIER_VAT_ACCOUNT_INVALID`) : `role` en valeur
+    /// d'`AccountRole`, `setting` en code de `DESIGNATED_ACCOUNT_COLUMNS`.
+    SupplierVatAccountInvalid {
+        role: &'static str,
+        setting: &'static str,
+    },
+    /// Story 85-7a (AC-16, C-7a-13) — le Σ brut des lignes résolues diffère du
+    /// montant du QR (`400 AMOUNT_MISMATCH`), jugé après le code et le taux.
+    AmountMismatch {
+        expected: rust_decimal::Decimal,
+        actual: rust_decimal::Decimal,
+    },
 }
 
 impl RefusDocumentTva {
@@ -1589,6 +1630,13 @@ impl RefusDocumentTva {
             Self::CodeRequired { .. } => "VAT_CODE_REQUIRED",
             Self::UnpricedLineField { .. } => "VALIDATION_ERROR",
             Self::ContactVatNumberInvalid { .. } => "CONTACT_VAT_NUMBER_INVALID",
+            Self::SupplierLineVatNotBelowGross { .. } => "SUPPLIER_LINE_VAT_NOT_BELOW_GROSS",
+            Self::SupplierLineVatNotAllowed { .. } => "SUPPLIER_LINE_VAT_NOT_ALLOWED",
+            Self::SupplierLineField { .. } => "VALIDATION_ERROR",
+            Self::SupplierLineVatCodeKind { .. } => "SUPPLIER_LINE_VAT_CODE_KIND",
+            Self::AcquisitionRateMissing { .. } => "VAT_ACQUISITION_RATE_MISSING",
+            Self::SupplierVatAccountInvalid { .. } => "SUPPLIER_VAT_ACCOUNT_INVALID",
+            Self::AmountMismatch { .. } => "AMOUNT_MISMATCH",
         }
     }
 }

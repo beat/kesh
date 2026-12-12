@@ -145,80 +145,104 @@ async fn fetch_lines(
     .map_err(map_db_error)
 }
 
-/// Génère les lignes de l'écriture d'**achat** d'une facture fournisseur.
-///
-/// Réutilise la logique TVA Epic 18 (`kesh_core::accounting::vat::line_vat_amount`) :
-/// - une ligne **Débit charge (HT)** par ligne de facture (pas d'agrégation
-///   inter-lignes, même compte → lignes distinctes) ;
-/// - une ligne **Débit impôt préalable 1171** unique agrégée (Σ TVA), **OMISE
-///   si Σ TVA = 0** (sinon viole `chk_jel_debit_credit_exclusive`) ;
-/// - une ligne **Crédit créanciers 2000 (TTC)** = Σ HT + Σ TVA.
-///
-/// `lines` = `(line_total HT, vat_rate, expense_account_id)`. Le compte de TVA
-/// récupérable n'est requis que si Σ TVA > 0.
-fn generate_purchase_journal_lines(
-    lines: &[(Decimal, Decimal, i64)],
-    payable_account_id: i64,
-    recoverable_account_id: Option<i64>,
-) -> Result<(GeneratedLines, Decimal), DbError> {
-    // Story 15-5d (C39) — les rôles de réglage effectivement écrits : les
-    // créanciers toujours, la TVA récupérable dans la seule branche qui l'écrit.
-    let mut roles: BTreeSet<DesignatedRole> = BTreeSet::new();
-    roles.insert(DesignatedRole::Payable);
-
-    // Story v017-4a (#849, C-v017-4-27) — les sommes viennent de la fonction pure
-    // unique de `kesh-core`, celle qui donne aussi son total au brouillon : la
-    // validation écrit le montant que le brouillon affichait (DRY).
-    let pairs: Vec<(Decimal, Decimal)> = lines.iter().map(|(ht, rate, _)| (*ht, *rate)).collect();
-    let (_, total_vat, total_ttc) = kesh_core::accounting::purchase_invoice_totals(&pairs);
-    let mut entry_lines: Vec<NewJournalEntryLine> = Vec::with_capacity(lines.len() + 2);
-
-    // (0..N) Débit charge par ligne (HT).
-    for (line_total, _, expense_account_id) in lines {
-        entry_lines.push(NewJournalEntryLine {
-            account_id: *expense_account_id,
-            debit: *line_total,
-            credit: Decimal::ZERO,
+/// Les lignes de l'écriture d'**achat**, telles que les rend **l'**assembleur
+/// de `kesh-core` ([`kesh_core::accounting::purchase::assembler_ecriture_achat`],
+/// Story 85-7a, AC-15 : un seul écrivain), converties en lignes d'écriture, avec
+/// les rôles de réglage effectivement écrits (Story 15-5d, C39) pour la garde
+/// à l'usage des comptes désignés. Rend aussi le total des créanciers (Σ brut).
+fn generated_purchase_lines(
+    assemblage: kesh_core::accounting::purchase::AssemblageAchat,
+) -> (GeneratedLines, Decimal) {
+    use kesh_core::accounting::purchase::RoleEcritAchat;
+    let roles: BTreeSet<DesignatedRole> = assemblage
+        .roles
+        .iter()
+        .map(|r| match r {
+            RoleEcritAchat::Creanciers => DesignatedRole::Payable,
+            RoleEcritAchat::ImpotPrealable => DesignatedRole::VatRecoverable,
+            RoleEcritAchat::TvaDue => DesignatedRole::VatPayable,
+        })
+        .collect();
+    let lines = assemblage
+        .lignes
+        .into_iter()
+        .map(|l| NewJournalEntryLine {
+            account_id: l.compte_id,
+            debit: l.debit,
+            credit: l.credit,
             project_id: None,
             // Story 37-3a (AC-5) : les chemins automatiques n'écrivent qu'en CHF.
             foreign: None,
-            vat: None,
-        });
+            vat: l.vat,
+        })
+        .collect();
+    (GeneratedLines { lines, roles }, assemblage.total)
+}
+
+/// Story 85-7a (AC-8, AC-17) — un refus de l'assembleur, en erreur de dépôt.
+/// Compte de TVA absent → `CONFIGURATION_REQUIRED` (champ nommé au journal) ;
+/// sans le rôle → `SUPPLIER_VAT_ACCOUNT_INVALID` (`role` d'`AccountRole`,
+/// `setting` de `DESIGNATED_ACCOUNT_COLUMNS`) ; acquisition sans taux →
+/// `VAT_ACQUISITION_RATE_MISSING` ; ligne sans code d'une écriture codée →
+/// défaut structurel (la validation l'a refusée avant).
+fn refus_d_achat(r: kesh_core::accounting::purchase::RefusAchat, date: NaiveDate) -> DbError {
+    use crate::errors::RefusDocumentTva;
+    use kesh_core::accounting::purchase::{CompteTvaAchat, RefusAchat};
+    use kesh_core::accounting::vat_assistant::MotifCompteTva;
+    match r {
+        RefusAchat::CompteTva { compte, motif } => {
+            let (colonne, role, setting) = match compte {
+                CompteTvaAchat::ImpotPrealable => (
+                    "default_vat_recoverable_account_id",
+                    "VatRecoverable",
+                    "vatRecoverable",
+                ),
+                CompteTvaAchat::TvaDue => {
+                    ("default_vat_payable_account_id", "VatPayable", "vatPayable")
+                }
+            };
+            match motif {
+                MotifCompteTva::NonConfigure => DbError::ConfigurationRequired(colonne.into()),
+                MotifCompteTva::MauvaisRole => {
+                    DbError::VatDocumentRefused(RefusDocumentTva::SupplierVatAccountInvalid {
+                        role,
+                        setting,
+                    })
+                }
+            }
+        }
+        RefusAchat::TauxAcquisitionAbsent { position, code_id } => {
+            DbError::VatDocumentRefused(RefusDocumentTva::AcquisitionRateMissing {
+                line: position,
+                vat_code_id: code_id,
+                date,
+            })
+        }
+        RefusAchat::LigneSansCode { position } => {
+            tracing::error!(position, "écriture d'achat codée : ligne sans code");
+            DbError::Invariant(format!(
+                "écriture d'achat codée : la ligne {position} n'a pas de code"
+            ))
+        }
     }
+}
 
-    // (N) Débit impôt préalable 1171 agrégé — OMIS si Σ TVA = 0.
-    if total_vat > Decimal::ZERO {
-        let vat_account = recoverable_account_id.ok_or_else(|| {
-            DbError::ConfigurationRequired("default_vat_recoverable_account_id".into())
-        })?;
-        roles.insert(DesignatedRole::VatRecoverable);
-        entry_lines.push(NewJournalEntryLine {
-            account_id: vat_account,
-            debit: total_vat,
-            credit: Decimal::ZERO,
-            project_id: None,
-            foreign: None,
-            vat: None,
-        });
-    }
-
-    // (N+1) Crédit créanciers 2000 (TTC).
-    entry_lines.push(NewJournalEntryLine {
-        account_id: payable_account_id,
-        debit: Decimal::ZERO,
-        credit: total_ttc,
-        project_id: None,
-        foreign: None,
-        vat: None,
-    });
-
-    Ok((
-        GeneratedLines {
-            lines: entry_lines,
-            roles,
-        },
-        total_ttc,
-    ))
+/// Story 85-7a (AC-17) — un compte de réglage de TVA tel que l'assembleur le
+/// lit : `None` si la colonne est nulle ; sinon `(id, rôle conforme)`. Un compte
+/// introuvable, d'une autre société ou archivé passe pour conforme : la garde des
+/// comptes désignés (`check_written`) le nomme ensuite, comme avant.
+async fn compte_de_reglage(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    id: Option<i64>,
+    role_attendu: &str,
+) -> Result<kesh_core::accounting::purchase::CompteDeReglage, DbError> {
+    let Some(id) = id else { return Ok(None) };
+    let conforme = match super::accounts::find_by_id_in_company(&mut **tx, id, company_id).await? {
+        Some(a) if a.active => a.role.map(|r| r.as_str()) == Some(role_attendu),
+        _ => true,
+    };
+    Ok(Some((id, conforme)))
 }
 
 /// Récupère une facture fournisseur + ses lignes (scopé company). `None` si introuvable.
@@ -411,7 +435,11 @@ pub async fn list_filtered(
 /// `crates/kesh-db/tests/` l'atteignent.
 pub fn purchase_lines_form(
     lines: &[crate::entities::NewSupplierInvoiceLine],
+    prices_include_vat: bool,
 ) -> Result<Vec<Decimal>, DbError> {
+    use crate::errors::RefusDocumentTva as R;
+    let refus = |r| Err(DbError::VatDocumentRefused(r));
+    let au_centime = |d: Decimal| d.normalize().scale() <= 2;
     let mut totals = Vec::with_capacity(lines.len());
     for (index, line) in lines.iter().enumerate() {
         // (a) Positivité, AVANT le centime : un produit nul ou négatif ne sort
@@ -435,6 +463,49 @@ pub fn purchase_lines_form(
             return Err(DbError::IllegalStateTransition(
                 "taux de TVA hors bornes (0-100)".into(),
             ));
+        }
+        // (d) Story 85-7a (AC-1, AC-2, AC-5, AC-9) — la TVA facturée et la base
+        //     déclarée : `vatAmount` ≥ 0 au centime, `declaredBaseAmount` > 0 au
+        //     centime ; une ligne de TVA seule (base déclarée) n'a ni TVA saisie,
+        //     ni taux, et sa quantité vaut 1 (prix = total) ; en TTC, la TVA
+        //     saisie d'une ligne est inférieure à son brut. Les refus liés au
+        //     genre du code (acquisition) se jugent après la lecture du code.
+        let line_no = index + 1;
+        if let Some(v) = line.vat_amount
+            && (v < Decimal::ZERO || !au_centime(v))
+        {
+            return refus(R::SupplierLineField {
+                line: line_no,
+                field: "vatAmount",
+            });
+        }
+        if let Some(b) = line.declared_base_amount {
+            if b <= Decimal::ZERO || !au_centime(b) {
+                return refus(R::SupplierLineField {
+                    line: line_no,
+                    field: "declaredBaseAmount",
+                });
+            }
+            if line.vat_amount.is_some_and(|v| v > Decimal::ZERO) {
+                return refus(R::SupplierLineVatNotAllowed { line: line_no });
+            }
+            if !line.vat_rate.is_zero() {
+                return refus(R::SupplierLineField {
+                    line: line_no,
+                    field: "vatRate",
+                });
+            }
+            if line.quantity != Decimal::ONE {
+                return refus(R::SupplierLineField {
+                    line: line_no,
+                    field: "quantity",
+                });
+            }
+        } else if prices_include_vat
+            && let Some(v) = line.vat_amount
+            && v >= line_total
+        {
+            return refus(R::SupplierLineVatNotBelowGross { line: line_no });
         }
         totals.push(line_total);
     }
@@ -726,6 +797,27 @@ pub async fn create_draft_with_policy(
     .await)
 }
 
+/// [`create_draft_with_policy`] avec les options d'une route (Story 85-7a) —
+/// appelée par `POST /supplier-invoices` ; rend aussi la préparation de la TVA.
+pub async fn create_draft_with_options(
+    pool: &MySqlPool,
+    new: NewSupplierInvoice,
+    user_id: i64,
+    policy: DuplicatePolicy,
+    options: OptionsSaisie,
+) -> Result<
+    (
+        SupplierInvoiceWithLines,
+        super::supplier_documents_vat::SaisieTvaAchat,
+    ),
+    DbError,
+> {
+    in_own_tx!(pool, |tx| create_draft_in_tx_with_options(
+        &mut tx, new, user_id, policy, options
+    )
+    .await)
+}
+
 /// Enregistre une facture **et la valide** dans une même transaction
 /// (Story v017-4a, AC-12) : [`create_draft_in_tx`] puis [`validate_in_tx`] —
 /// aucun corps dupliqué. **Pour les seeds et les tests** : aucune route ne
@@ -776,11 +868,20 @@ pub async fn create_validated_in_tx(
 /// Les contrôles liés à l'écriture (exercice, réglages, comptes désignés) ne
 /// sont pas faits ici : un brouillon hors de tout exercice s'enregistre.
 ///
-/// Rend les `line_total` de la passe de forme, dans l'ordre des lignes.
+/// Story 85-7a (AC-1, AC-3 à AC-5) — **après** les comptes de charge, la TVA des
+/// lignes est préparée ([`super::supplier_documents_vat::preparer_lignes`]) : le
+/// code saisi lu dans la société, la proposition posée si elle est compatible
+/// avec le taux envoyé, le taux réglé (`new.lines` est **modifié** : code et
+/// taux écrits), le taux contrôlé contre la liste datée. C'est le site commun à
+/// la création, au `PUT` et à la complétion.
+///
+/// Rend les `line_total` de la passe de forme, dans l'ordre des lignes, et la
+/// préparation de la TVA (provenances, acquisitions proposées, formes,
+/// avertissements).
 async fn check_draft_input_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
-    new: &NewSupplierInvoice,
-) -> Result<Vec<Decimal>, DbError> {
+    new: &mut NewSupplierInvoice,
+) -> Result<(Vec<Decimal>, super::supplier_documents_vat::SaisieTvaAchat), DbError> {
     if new.lines.is_empty() {
         return Err(DbError::IllegalStateTransition(
             "une facture fournisseur doit avoir au moins une ligne".into(),
@@ -816,7 +917,7 @@ async fn check_draft_input_in_tx(
             "le contact n'est pas un fournisseur".into(),
         ));
     }
-    let line_totals = purchase_lines_form(&new.lines)?;
+    let line_totals = purchase_lines_form(&new.lines, new.prices_include_vat)?;
     let mut non_postable: Vec<NonPostableAccount> = Vec::new();
     for line in &new.lines {
         let acct: Option<(bool, bool, String, String)> = sqlx::query_as(
@@ -846,18 +947,86 @@ async fn check_draft_input_in_tx(
     // `ACCOUNT_IN_FOREIGN_CURRENCY`) : la facture fournisseur s'écrit en CHF.
     let ids: Vec<i64> = new.lines.iter().map(|l| l.expense_account_id).collect();
     super::accounts::refuse_foreign_currency_accounts_in_tx(tx, new.company_id, &ids).await?;
-    Ok(line_totals)
+    let saisie = super::supplier_documents_vat::preparer_lignes(
+        tx,
+        new.company_id,
+        new.invoice_date,
+        new.prices_include_vat,
+        &mut new.lines,
+        &line_totals,
+    )
+    .await?;
+    Ok((line_totals, saisie))
 }
 
-/// Le TTC d'un brouillon, par la fonction pure unique de `kesh-core`
-/// ([`kesh_core::accounting::purchase_invoice_totals`], C-v017-4-27).
-fn draft_total(lines: &[crate::entities::NewSupplierInvoiceLine], totals: &[Decimal]) -> Decimal {
-    let pairs: Vec<(Decimal, Decimal)> = lines
+/// Le TTC (Σ brut) d'un brouillon, par la fonction pure unique de `kesh-core`
+/// ([`kesh_core::accounting::purchase_invoice_totals`], C-v017-4-27, AC-2 de
+/// 85-7a), sur les lignes **résolues** (code, taux, forme, convention).
+fn draft_total(
+    new: &NewSupplierInvoice,
+    totals: &[Decimal],
+    formes: &[kesh_core::accounting::purchase::FormeLigneAchat],
+) -> Decimal {
+    use kesh_core::accounting::purchase::LigneAchat;
+    let lignes: Vec<LigneAchat> = new
+        .lines
         .iter()
         .zip(totals)
-        .map(|(l, t)| (*t, l.vat_rate))
+        .zip(formes)
+        .map(|((l, t), f)| LigneAchat {
+            forme: *f,
+            montant: *t,
+            taux: l.vat_rate,
+            tva_saisie: l.vat_amount,
+        })
         .collect();
-    kesh_core::accounting::purchase_invoice_totals(&pairs).2
+    kesh_core::accounting::purchase_invoice_totals(new.prices_include_vat, &lignes).brut
+}
+
+/// Story 85-7a (AC-1) — la convention de saisie des prix d'une pièce, quand le
+/// corps ne la porte pas : celle de l'**année** de la date de la pièce
+/// (`vat_years.prices_include_vat`, par `vat_settings::status_at_on`), `false`
+/// hors assujettissement. Recopiée à la création ; jamais recalculée ensuite.
+async fn convention_de_l_annee(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    date: NaiveDate,
+) -> Result<bool, DbError> {
+    use kesh_core::accounting::vat_settings::StatutTva;
+    Ok(
+        match super::vat_settings::status_at_on(tx, company_id, date).await? {
+            StatutTva::Assujetti { reglage, .. } => reglage.prices_include_vat,
+            StatutTva::NonAssujetti { .. } => false,
+        },
+    )
+}
+
+/// Story 85-7a — les options de l'enregistrement d'un brouillon par une route.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OptionsSaisie {
+    /// `pricesIncludeVat` du corps ; `None` : l'année à la création
+    /// ([`convention_de_l_annee`]), la valeur du brouillon au `PUT` (AC-1).
+    pub prices_include_vat: Option<bool>,
+    /// Le montant du QR du document d'une pièce **née de la complétion** :
+    /// `AMOUNT_MISMATCH` se juge sur le Σ brut résolu, après le code et le taux
+    /// (AC-16, C-7a-13), avant l'écriture.
+    pub montant_du_qr: Option<Decimal>,
+}
+
+/// Le contrôle `AMOUNT_MISMATCH` (AC-16, C-7a-13) : le Σ brut des lignes
+/// résolues — la valeur que `draft_total` écrit — égale **exactement** le
+/// montant du QR (`total_amount` = montant du QR = `expected_payment_amount`
+/// par construction).
+fn controler_montant_du_qr(total: Decimal, montant_du_qr: Option<Decimal>) -> Result<(), DbError> {
+    match montant_du_qr {
+        Some(qr) if qr != total => Err(DbError::VatDocumentRefused(
+            crate::errors::RefusDocumentTva::AmountMismatch {
+                expected: qr,
+                actual: total,
+            },
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// Insère les lignes d'une facture, positions renumérotées depuis 0.
@@ -959,11 +1128,53 @@ pub async fn create_draft_in_tx_with_policy(
     user_id: i64,
     policy: DuplicatePolicy,
 ) -> Result<SupplierInvoiceWithLines, DbError> {
+    let convention = Some(new.prices_include_vat);
+    create_draft_in_tx_with_options(
+        tx,
+        new,
+        user_id,
+        policy,
+        OptionsSaisie {
+            prices_include_vat: convention,
+            montant_du_qr: None,
+        },
+    )
+    .await
+    .map(|(created, _)| created)
+}
+
+/// [`create_draft_in_tx_with_policy`] avec les options d'une route (Story
+/// 85-7a) : la convention de saisie (`None` : celle de l'année de la date de la
+/// pièce, recopiée), le montant du QR d'une complétion ; rend aussi la
+/// préparation de la TVA des lignes (provenances, acquisitions proposées,
+/// avertissements, AC-3, AC-5).
+///
+/// Ordre : verrou du fournisseur ; contrôles de saisie et préparation de la
+/// TVA ([`check_draft_input_in_tx`]) ; total (Σ brut) ; `AMOUNT_MISMATCH`
+/// (C-7a-13) ; comparaison anti-doublon ; `INSERT`, lignes, audit.
+pub async fn create_draft_in_tx_with_options(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    mut new: NewSupplierInvoice,
+    user_id: i64,
+    policy: DuplicatePolicy,
+    options: OptionsSaisie,
+) -> Result<
+    (
+        SupplierInvoiceWithLines,
+        super::supplier_documents_vat::SaisieTvaAchat,
+    ),
+    DbError,
+> {
     // D3 — le fournisseur d'abord, avant toute lecture ordinaire. Absent : la
     // suite rend son refus habituel (précédence inchangée).
     lock_supplier_in_tx(tx, new.company_id, new.contact_id).await?;
-    let line_totals = check_draft_input_in_tx(tx, &new).await?;
-    let total = draft_total(&new.lines, &line_totals);
+    new.prices_include_vat = match options.prices_include_vat {
+        Some(v) => v,
+        None => convention_de_l_annee(tx, new.company_id, new.invoice_date).await?,
+    };
+    let (line_totals, saisie) = check_draft_input_in_tx(tx, &mut new).await?;
+    let total = draft_total(&new, &line_totals, &saisie.formes);
+    controler_montant_du_qr(total, options.montant_du_qr)?;
     let confirmed = guard_duplicates_in_tx(
         tx,
         new.company_id,
@@ -1001,6 +1212,16 @@ pub async fn create_draft_in_tx_with_policy(
     .last_insert_id() as i64;
     insert_lines(tx, inv_id, &new.lines, &line_totals).await?;
     let created = reread(tx, new.company_id, inv_id).await?;
+    let mut saisie = saisie;
+    saisie.parts = parts_des_lignes(tx, &created.invoice, &created.lines).await?;
+    saisie.supplier_vat_number =
+        sqlx::query_scalar("SELECT vat_number FROM contacts WHERE id = ? AND company_id = ?")
+            .bind(new.contact_id)
+            .bind(new.company_id)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(map_db_error)?
+            .flatten();
     audit_log::insert_in_tx(
         &mut *tx,
         NewAuditLogEntry::user(
@@ -1027,7 +1248,7 @@ pub async fn create_draft_in_tx_with_policy(
         )
         .await?;
     }
-    Ok(created)
+    Ok((created, saisie))
 }
 
 /// Verrouille la facture `id` (`FOR UPDATE`) et exige qu'elle soit un
@@ -1150,14 +1371,57 @@ pub async fn update_draft_in_tx_with_policy(
     company_id: i64,
     id: i64,
     version: i32,
-    mut new: NewSupplierInvoice,
+    new: NewSupplierInvoice,
     user_id: i64,
     policy: DuplicatePolicy,
 ) -> Result<SupplierInvoiceWithLines, DbError> {
+    let convention = Some(new.prices_include_vat);
+    update_draft_in_tx_with_options(
+        tx,
+        company_id,
+        id,
+        version,
+        new,
+        user_id,
+        policy,
+        OptionsSaisie {
+            prices_include_vat: convention,
+            montant_du_qr: None,
+        },
+    )
+    .await
+    .map(|(after, _)| after)
+}
+
+/// [`update_draft_in_tx_with_policy`] avec les options d'une route (Story
+/// 85-7a) : sans `pricesIncludeVat` dans le corps, le brouillon **garde** sa
+/// convention (jamais recopiée de l'année, AC-1) ; le montant du QR d'un
+/// brouillon né de la complétion (`AMOUNT_MISMATCH` sur le Σ brut résolu,
+/// C-7a-13). Rend aussi la préparation de la TVA des lignes.
+#[allow(clippy::too_many_arguments)]
+pub async fn update_draft_in_tx_with_options(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    id: i64,
+    version: i32,
+    mut new: NewSupplierInvoice,
+    user_id: i64,
+    policy: DuplicatePolicy,
+    options: OptionsSaisie,
+) -> Result<
+    (
+        SupplierInvoiceWithLines,
+        super::supplier_documents_vat::SaisieTvaAchat,
+    ),
+    DbError,
+> {
     use kesh_core::payment_text::normalize_supplier_invoice_number;
 
     let locked = lock_draft_and_supplier_in_tx(tx, company_id, id, version, new.contact_id).await?;
     new.company_id = company_id;
+    new.prices_include_vat = options
+        .prices_include_vat
+        .unwrap_or(locked.prices_include_vat);
     let before_lines = fetch_lines(tx, id).await?;
     let before = sqlx::query_as::<_, SupplierInvoice>(FIND_SCOPED_SQL)
         .bind(id)
@@ -1165,8 +1429,9 @@ pub async fn update_draft_in_tx_with_policy(
         .fetch_one(&mut **tx)
         .await
         .map_err(map_db_error)?;
-    let line_totals = check_draft_input_in_tx(tx, &new).await?;
-    let total = draft_total(&new.lines, &line_totals);
+    let (line_totals, saisie) = check_draft_input_in_tx(tx, &mut new).await?;
+    let total = draft_total(&new, &line_totals, &saisie.formes);
+    controler_montant_du_qr(total, options.montant_du_qr)?;
     let key_changed = locked.contact_id != new.contact_id
         || normalize_supplier_invoice_number(locked.supplier_invoice_number.as_deref())
             != normalize_supplier_invoice_number(new.supplier_invoice_number.as_deref())
@@ -1251,7 +1516,7 @@ pub async fn update_draft_in_tx_with_policy(
         )
         .await?;
     }
-    Ok(after)
+    Ok((after, saisie))
 }
 
 /// Ce que rend la suppression d'un brouillon.
@@ -1515,10 +1780,25 @@ pub async fn validate(
     version: i32,
     user_id: i64,
 ) -> Result<SupplierInvoiceSettlementView, DbError> {
+    validate_avec_avertissements(pool, company_id, id, version, user_id)
+        .await
+        .map(|(view, _)| view)
+}
+
+/// [`validate`], qui rend aussi les avertissements de la validation (Story
+/// 85-7a) — appelée par la route `POST /supplier-invoices/{id}/validate`.
+pub async fn validate_avec_avertissements(
+    pool: &MySqlPool,
+    company_id: i64,
+    id: i64,
+    version: i32,
+    user_id: i64,
+) -> Result<(SupplierInvoiceSettlementView, Vec<serde_json::Value>), DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
-    let result = validate_in_tx(&mut tx, company_id, id, version, user_id).await;
-    let (view, _) = commit_with_view(tx, company_id, result, |_| id).await?;
-    Ok(view)
+    let result =
+        validate_in_tx_avec_avertissements(&mut tx, company_id, id, version, user_id).await;
+    let (view, (_, warnings)) = commit_with_view(tx, company_id, result, |_| id).await?;
+    Ok((view, warnings))
 }
 
 /// Dévalide une facture, transaction comprise — cf. [`unvalidate_in_tx`]. Rend
@@ -2114,6 +2394,33 @@ pub async fn validate_in_tx(
     version: i32,
     user_id: i64,
 ) -> Result<SupplierInvoiceWithLines, DbError> {
+    validate_in_tx_avec_avertissements(tx, company_id, id, version, user_id)
+        .await
+        .map(|(validated, _)| validated)
+}
+
+/// [`validate_in_tx`], qui rend aussi les **avertissements** de la validation
+/// (Story 85-7a, canal des avertissements : `VAT_DOCUMENT_NOT_CODED`,
+/// avertissements de groupe de l'écriture), portés aussi par l'audit
+/// `supplier_invoice.validated` (`vatWarnings`).
+///
+/// **Ordre des refus** (AC-6, relu au code) : statut, version ; projet ;
+/// fournisseur ; forme des lignes ([`purchase_lines_form`]) ; réglages ;
+/// comptes de charge (inconnus, non imputables, en devise) ; TVA des lignes
+/// ([`super::supplier_documents_vat::controler_validation`] : taux contre la
+/// liste datée → genre et juridiction → pré-passe → `VAT_CODE_REQUIRED`) ;
+/// verrou des comptes désignés ; exercice ; compte créanciers ; assemblage
+/// (comptes de TVA, AC-17 ; taux d'acquisition, AC-8) ; garde des comptes
+/// désignés écrits ; numéro interne ; écriture (`create_in_tx` : gels,
+/// `PERIOD_LOCKED`). L'exercice reste avant l'assemblage, comme avant l'Epic 85
+/// (écart à l'ordre de la fiche, déclaré au Dev Agent Record).
+pub async fn validate_in_tx_avec_avertissements(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    id: i64,
+    version: i32,
+    user_id: i64,
+) -> Result<(SupplierInvoiceWithLines, Vec<serde_json::Value>), DbError> {
     use crate::entities::{Journal, NewJournalEntry};
     use crate::repositories::{company_invoice_settings, fiscal_years, journal_entries};
 
@@ -2138,16 +2445,16 @@ pub async fn validate_in_tx(
     let supplier_invoice_number = inv.supplier_invoice_number.clone();
     let invoice_date = inv.invoice_date;
     let project_id = inv.project_id;
-    let lines: Vec<crate::entities::NewSupplierInvoiceLine> = fetch_lines(tx, id)
-        .await?
-        .into_iter()
+    let stored_lines = fetch_lines(tx, id).await?;
+    let lines: Vec<crate::entities::NewSupplierInvoiceLine> = stored_lines
+        .iter()
         .map(|l| crate::entities::NewSupplierInvoiceLine {
-            description: l.description,
+            description: l.description.clone(),
             quantity: l.quantity,
             unit_price: l.unit_price,
             vat_rate: l.vat_rate,
             expense_account_id: l.expense_account_id,
-            // Story 85-2 : copie d'identité (aucune règle avant 85-7a).
+            // Story 85-2 : copie d'identité, jugée par la passe de forme (85-7a).
             vat_code_id: l.vat_code_id,
             vat_amount: l.vat_amount,
             declared_base_amount: l.declared_base_amount,
@@ -2187,7 +2494,6 @@ pub async fn validate_in_tx(
     }
 
     // (2) Valider lignes : montant HT > 0, compte de charge company-scoped + actif.
-    let mut pairs: Vec<(Decimal, Decimal, i64)> = Vec::with_capacity(lines.len());
     // Story 15-5a (choix C22) — DEUX passes : la FORME de toutes les lignes
     // d'abord (refus immédiat, dans l'ordre des lignes), puis les COMPTES. Les
     // comptes non imputables sont collectés pour être tous nommés par un seul
@@ -2199,7 +2505,7 @@ pub async fn validate_in_tx(
     // (0) du projet analytique, plus haut, en a déjà pris un (sentinelle
     // `companies`, projet `FOR UPDATE`) : un refus de forme n'en prend pas de
     // NOUVEAU, il ne les précède pas tous.
-    let line_totals = purchase_lines_form(&lines)?;
+    purchase_lines_form(&lines, inv.prices_include_vat)?;
     // (2 bis) Réglages de la société, AVANT les comptes de charge et l'exercice
     // (Story 15-5e1, AC5, choix C55) : l'ordre « réglages → exercice » devient
     // commun à la saisie et à la validation d'une facture client. Un refus de
@@ -2214,9 +2520,9 @@ pub async fn validate_in_tx(
     // Comptes de charge en devise, lus dans le `SELECT … FOR UPDATE` ci-dessous
     // (revue de code P2 : la devise se lit sous verrou, pas sur l'instantané).
     let mut foreign: Vec<(i64, String)> = Vec::new();
-    // Le `line_total` de chaque ligne vient de la passe de forme : aucun second
-    // produit (v017-3b, AC-3).
-    for (line, &line_total) in lines.iter().zip(&line_totals) {
+    // Le `line_total` de chaque ligne est celui de la passe de forme, écrit au
+    // brouillon (v017-3b, AC-3) : l'assembleur le lit sur la ligne enregistrée.
+    for line in &lines {
         // Compte de charge : doit exister, être actif, company-scoped, de type
         // Expense (AC6 — sinon l'écriture débiterait un Passif/Actif) **et
         // imputable**.
@@ -2260,7 +2566,6 @@ pub async fn validate_in_tx(
             }
             _ => return Err(DbError::InactiveOrInvalidAccounts),
         }
-        pairs.push((line_total, line.vat_rate, line.expense_account_id));
     }
     if !non_postable.is_empty() {
         return Err(DbError::accounts_not_postable(non_postable));
@@ -2280,17 +2585,46 @@ pub async fn validate_in_tx(
         });
     }
 
+    // (2 ter) Story 85-7a (AC-4, AC-6) — la TVA des lignes, sur leurs positions :
+    // taux enregistrés contre la liste datée, genre et juridiction des codes,
+    // pré-passe des contrôles de l'Epic 81, `VAT_CODE_REQUIRED` en année servie.
+    // Aucun taux remplacé (C-7a-12). Lectures ordinaires, aucun verrou neuf.
+    let tva = super::supplier_documents_vat::controler_validation(
+        tx,
+        company_id,
+        invoice_date,
+        &stored_lines,
+    )
+    .await?;
+    let a_assembler = super::supplier_documents_vat::lire_lignes_a_assembler(
+        tx,
+        company_id,
+        invoice_date,
+        &stored_lines,
+        &tva.codes,
+    )
+    .await?;
+    let avec_acquisition = a_assembler
+        .iter()
+        .any(|l| l.ligne.forme == kesh_core::accounting::purchase::FormeLigneAchat::Acquisition);
+
     // (2, désignés) Story 15-5d (#429) — les comptes DÉSIGNÉS que cette saisie
-    // peut écrire (créanciers, TVA récupérable), lus dans les réglages de (2 bis),
+    // peut écrire (créanciers, TVA récupérable ; TVA due d'une acquisition,
+    // Story 85-7a, AC-17), lus dans les réglages de (2 bis),
     // verrouillés EN PARTAGÉ (`LOCK IN SHARE MODE`, `ORDER BY id`), après les
     // comptes de charge et AVANT l'exercice (3). Rien n'est refusé ici : le
     // contrôle des seuls rôles écrits vient après la génération (5). Un compte
     // créanciers `None` n'est simplement pas candidat ; son exigence (4) ne
     // bouge pas.
+    let candidats: &[DesignatedRole] = if avec_acquisition {
+        &DesignatedRole::PURCHASE_ACQUISITION
+    } else {
+        &DesignatedRole::PURCHASE
+    };
     let designated = company_invoice_settings::lock_designated_accounts_in_tx(
         &mut *tx,
         company_id,
-        &DesignatedRole::candidate_ids(&DesignatedRole::PURCHASE, &settings),
+        &DesignatedRole::candidate_ids(candidats, &settings),
     )
     .await?;
 
@@ -2305,12 +2639,38 @@ pub async fn validate_in_tx(
         .default_payable_account_id
         .ok_or_else(|| DbError::ConfigurationRequired("default_payable_account_id".into()))?;
 
-    // (5) Écriture d'achat.
-    let (generated, total_ttc) = generate_purchase_journal_lines(
-        &pairs,
-        payable_account_id,
-        settings.default_vat_recoverable_account_id,
-    )?;
+    // (5) Écriture d'achat — Story 85-7a (AC-15) : l'assembleur de `kesh-core`,
+    // seul écrivain, dans la forme que donne le verdict du prédicat partagé
+    // (codée en année servie, actuelle sinon) ; ses refus (comptes de TVA, AC-17 ;
+    // taux d'acquisition, AC-8) viennent avant l'écriture.
+    let forme = kesh_core::accounting::purchase::forme_ecriture_achat(tva.service);
+    let comptes = kesh_core::accounting::purchase::ComptesAchat {
+        creanciers: payable_account_id,
+        impot_prealable: compte_de_reglage(
+            tx,
+            company_id,
+            settings.default_vat_recoverable_account_id,
+            "VatRecoverable",
+        )
+        .await?,
+        tva_due: compte_de_reglage(
+            tx,
+            company_id,
+            settings.default_vat_payable_account_id,
+            "VatPayable",
+        )
+        .await?,
+    };
+    let assemblage = kesh_core::accounting::purchase::assembler_ecriture_achat(
+        kesh_core::accounting::purchase::EntreeAchat {
+            forme,
+            prices_include_vat: inv.prices_include_vat,
+            lignes: &a_assembler,
+            comptes,
+        },
+    )
+    .map_err(|r| refus_d_achat(r, invoice_date))?;
+    let (generated, total_ttc) = generated_purchase_lines(assemblage);
     // Story 15-5d (#429) — la garde à l'usage : les seuls comptes de réglage
     // écrits (la TVA récupérable seulement si la TVA totale est positive), sur
     // l'instantané verrouillé en (2, désignés). Absent ou archivé →
@@ -2361,7 +2721,20 @@ pub async fn validate_in_tx(
         // désactivée (Story 14-3b, D-A0).
         false,
     )
-    .await?;
+    .await
+    .map_err(|e| match e {
+        // Story 85-7a (AC-6) — les contrôles de l'Epic 81 ont jugé les codes en
+        // pré-passe, sur les positions : un refus de fond ici est un défaut
+        // structurel de l'assembleur, non une erreur de l'utilisateur.
+        DbError::VatLineRefused(r) => {
+            tracing::error!(
+                ?r,
+                "écriture d'achat codée refusée par le filet de create_in_tx"
+            );
+            DbError::Invariant(format!("écriture d'achat codée refusée : {r:?}"))
+        }
+        autre => autre,
+    })?;
 
     // (6) La facture devient `open` (« validée ») ; son total est celui de la
     //     fonction pure (identique au brouillon, par construction) ; un seul
@@ -2386,8 +2759,43 @@ pub async fn validate_in_tx(
         return Err(DbError::OptimisticLockConflict);
     }
 
+    // (6 bis) Story 85-7a (AC-5, AC-10, canal des avertissements) —
+    // `VAT_DOCUMENT_NOT_CODED` d'une année non servie (lignes d'acquisition et de
+    // TVA seule non comptées nommées), puis les avertissements de groupe de
+    // l'écriture réelle, tels que `controler_lignes` les rend.
+    let mut warnings: Vec<serde_json::Value> = Vec::new();
+    // `match` exhaustif sur la forme, sans bras `_` (C-7a-21).
+    match forme {
+        kesh_core::accounting::purchase::FormeEcritureAchat::Actuelle(Some(raison)) => {
+            use kesh_core::accounting::purchase::FormeLigneAchat;
+            let non_comptees: Vec<(usize, FormeLigneAchat)> = a_assembler
+                .iter()
+                .filter(|l| l.ligne.forme != FormeLigneAchat::Ordinaire)
+                .map(|l| (l.position, l.ligne.forme))
+                .collect();
+            warnings.push(
+                super::supplier_documents_vat::avertissement_document_non_code(
+                    raison,
+                    &non_comptees,
+                ),
+            );
+        }
+        kesh_core::accounting::purchase::FormeEcritureAchat::Actuelle(None)
+        | kesh_core::accounting::purchase::FormeEcritureAchat::Codee => {}
+    }
+    warnings.extend(
+        je.vat_warnings
+            .iter()
+            .map(super::vat_lines::avertissement_json),
+    );
+
     // (7) Relire + audit.
     let validated = reread(tx, company_id, id).await?;
+    let mut details = serde_json::json!({
+        "supplierInvoice": snapshot_json(&validated.invoice, &validated.lines),
+        "journalEntryId": je.entry.id,
+    });
+    super::sale_documents_vat::avec_avertissements(&mut details, &warnings);
     audit_log::insert_in_tx(
         &mut *tx,
         NewAuditLogEntry::user(
@@ -2395,14 +2803,11 @@ pub async fn validate_in_tx(
             "supplier_invoice.validated".to_string(),
             "supplier_invoice".to_string(),
             id,
-            Some(serde_json::json!({
-                "supplierInvoice": snapshot_json(&validated.invoice, &validated.lines),
-                "journalEntryId": je.entry.id,
-            })),
+            Some(details),
         ),
     )
     .await?;
-    Ok(validated)
+    Ok((validated, warnings))
 }
 
 /// Garde [Story 12.3] : refuse une mutation directe (`pay`/`cancel`) si la
@@ -2483,9 +2888,13 @@ pub async fn purchase_payable_line(
     purchase_entry_id: i64,
 ) -> Result<Option<(i64, Decimal)>, DbError> {
     sqlx::query_as(
+        // Story 85-7a (AC-16) — une acquisition écrit aussi la TVA due au
+        // crédit : la ligne de dette est la première au crédit **sans attribut
+        // `vat`** (l'assembleur l'écrit en première ligne au crédit).
         "SELECT jel.account_id, jel.credit FROM journal_entry_lines jel \
          JOIN journal_entries je ON je.id = jel.entry_id \
          WHERE jel.entry_id = ? AND je.company_id = ? AND jel.credit > 0 \
+         AND jel.vat_code_id IS NULL \
          ORDER BY jel.id LIMIT 1",
     )
     .bind(purchase_entry_id)
@@ -3746,6 +4155,66 @@ pub struct SupplierInvoiceSettlementView {
     /// cf. [`super::imported_supplier_invoices::find_by_supplier_invoice_id_scoped`].
     pub source_document:
         Option<crate::entities::imported_supplier_invoice::ImportedSupplierInvoice>,
+    /// Story 85-7a (AC-16) — les parts de chaque ligne (net, TVA, brut, parts
+    /// déductible et non déductible, impôt sur les acquisitions), par
+    /// l'assembleur de `kesh-core` à la date de la pièce ; vide si elles ne se
+    /// calculent pas (acquisition sans taux à la date) — la réponse rend alors
+    /// `null`.
+    pub parts: Vec<kesh_core::accounting::purchase::PartsLigneAchat>,
+    /// Story 85-7a (AC-13) — le numéro TVA du fournisseur, lu au contact **à la
+    /// lecture** (rien n'est figé sur la pièce), `None` s'il n'en a pas.
+    pub supplier_vat_number: Option<String>,
+}
+
+/// Story 85-7a (AC-16) — les parts des lignes d'une pièce, lues à sa date
+/// (statut, codes, taux d'acquisition) et calculées par
+/// [`kesh_core::accounting::purchase::parts_de_ligne`] — la définition de
+/// l'assembleur. Lectures ordinaires. Vide si une part ne se calcule pas.
+pub async fn parts_des_lignes(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    invoice: &SupplierInvoice,
+    lines: &[SupplierInvoiceLine],
+) -> Result<Vec<kesh_core::accounting::purchase::PartsLigneAchat>, DbError> {
+    use kesh_core::accounting::purchase::{
+        FormeEcritureAchat, forme_ecriture_achat, parts_de_ligne,
+    };
+    // Une pièce sans aucun code a les parts de l'écriture actuelle quel que soit
+    // le verdict (une ligne sans code s'y lit comme dans l'écriture actuelle,
+    // ci-dessous) : le statut ne se lit que s'il peut changer quelque chose.
+    let forme = if lines.iter().any(|l| l.vat_code_id.is_some()) {
+        let statut =
+            super::vat_settings::status_at_on(tx, invoice.company_id, invoice.invoice_date).await?;
+        forme_ecriture_achat(kesh_core::accounting::vat_lines::service_documents_codes(
+            &statut,
+        ))
+    } else {
+        FormeEcritureAchat::Actuelle(None)
+    };
+    let codes = super::supplier_documents_vat::lire_codes(tx, invoice.company_id, lines).await?;
+    let a_assembler = super::supplier_documents_vat::lire_lignes_a_assembler(
+        tx,
+        invoice.company_id,
+        invoice.invoice_date,
+        lines,
+        &codes,
+    )
+    .await?;
+    let mut parts = Vec::with_capacity(lines.len());
+    for l in &a_assembler {
+        // Une ligne sans code en écriture codée (brouillon pas encore complet) :
+        // ses parts se lisent comme dans l'écriture actuelle.
+        let forme_de_la_ligne = match (forme, l.code) {
+            (kesh_core::accounting::purchase::FormeEcritureAchat::Codee, None) => {
+                kesh_core::accounting::purchase::FormeEcritureAchat::Actuelle(None)
+            }
+            (f, _) => f,
+        };
+        match parts_de_ligne(forme_de_la_ligne, invoice.prices_include_vat, l) {
+            Ok(p) => parts.push(p),
+            Err(_) => return Ok(Vec::new()),
+        }
+    }
+    Ok(parts)
 }
 
 /// Lit une facture fournisseur **et** ses champs d'annulation dans une même
@@ -3843,7 +4312,20 @@ pub async fn get_settlement_view_in_tx(
         &mut **tx, company_id, id,
     )
     .await?;
+    // Story 85-7a (AC-13, AC-16) — dans le même instantané : les parts des
+    // lignes et le numéro TVA du fournisseur (lectures ordinaires).
+    let parts = parts_des_lignes(tx, &invoice, &lines).await?;
+    let supplier_vat_number: Option<String> =
+        sqlx::query_scalar("SELECT vat_number FROM contacts WHERE id = ? AND company_id = ?")
+            .bind(invoice.contact_id)
+            .bind(company_id)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(map_db_error)?
+            .flatten();
     Ok(Some(SupplierInvoiceSettlementView {
+        parts,
+        supplier_vat_number,
         invoice,
         lines,
         settlement_cancel_blocker,
@@ -3963,6 +4445,49 @@ pub async fn list_all_lines_by_company(
 mod tests {
     use super::*;
     use rust_decimal_macros::dec;
+
+    /// Story 85-7a (AC-10, AC-15) — l'ancien générateur, rejoué par l'assembleur
+    /// de `kesh-core` dans sa forme **actuelle** : les tests ci-dessous, écrits
+    /// pour `generate_purchase_journal_lines`, tiennent l'écriture inchangée
+    /// (lignes `(HT, taux, compte de charge)`, HT sans TVA saisie).
+    fn generate_purchase_journal_lines(
+        lines: &[(Decimal, Decimal, i64)],
+        payable_account_id: i64,
+        recoverable_account_id: Option<i64>,
+    ) -> Result<(GeneratedLines, Decimal), DbError> {
+        use kesh_core::accounting::purchase::{
+            ComptesAchat, EntreeAchat, FormeEcritureAchat, FormeLigneAchat, LigneAAssembler,
+            LigneAchat, assembler_ecriture_achat,
+        };
+        let lignes: Vec<LigneAAssembler> = lines
+            .iter()
+            .enumerate()
+            .map(|(i, (ht, taux, compte))| LigneAAssembler {
+                position: i + 1,
+                ligne: LigneAchat {
+                    forme: FormeLigneAchat::Ordinaire,
+                    montant: *ht,
+                    taux: *taux,
+                    tva_saisie: None,
+                },
+                compte_charge: *compte,
+                code: None,
+                base_declaree: None,
+            })
+            .collect();
+        assembler_ecriture_achat(EntreeAchat {
+            forme: FormeEcritureAchat::Actuelle(None),
+            prices_include_vat: false,
+            lignes: &lignes,
+            comptes: ComptesAchat {
+                creanciers: payable_account_id,
+                impot_prealable: recoverable_account_id.map(|id| (id, true)),
+                tva_due: None,
+            },
+        })
+        .map(generated_purchase_lines)
+        .map_err(|r| refus_d_achat(r, NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()))
+    }
 
     #[test]
     fn purchase_lines_single_rate() {

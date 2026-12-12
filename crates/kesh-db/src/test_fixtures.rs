@@ -304,6 +304,28 @@ pub async fn disable_rounding_to_5_centimes(
     Ok(())
 }
 
+/// Story 85-7a (AC-4, #396 a) — [`declare_custom_vat_rate`] **idempotent** :
+/// ne déclare le taux `custom` que s'il ne l'est pas déjà pour `company_id`.
+/// Pour les montages de factures fournisseur datées d'avant 2024 (taux 0 compris),
+/// dont le taux se contrôle à la date depuis la Story 85-7a.
+pub async fn ensure_custom_vat_rate(
+    pool: &MySqlPool,
+    company_id: i64,
+    rate: rust_decimal::Decimal,
+) -> Result<(), FixtureError> {
+    let deja: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM vat_rates WHERE company_id = ? AND category = 'custom' AND rate = ?",
+    )
+    .bind(company_id)
+    .bind(rate)
+    .fetch_one(pool)
+    .await?;
+    if deja == 0 {
+        declare_custom_vat_rate(pool, company_id, rate).await?;
+    }
+    Ok(())
+}
+
 /// Story tva1-2a (#395) — déclare pour `company_id` un taux de TVA de test,
 /// catégorie `custom`, valide du 2018-01-01 **sans fin**, pour les tests dont le
 /// taux n'est pas l'objet (calculs d'arrondi à un taux choisi, rendu figé d'une

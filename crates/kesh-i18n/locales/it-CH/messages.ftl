@@ -6215,3 +6215,11 @@ error-invoice-unpriced-line-vat-field = Riga { $line }: una riga di commento o d
 error-contact-vat-number-invalid-swiss = Numero IVA svizzero non valido: si scrive CHE seguito da nove cifre (CHE-123.456.789), con una cifra di controllo corretta.
 error-contact-vat-number-invalid-foreign = Numero IVA non valido: conta da 2 a 20 lettere o cifre, spazi, punti e trattini esclusi.
 error-designated-account-wrong-role = Il conto { $account }, designato come { $setting } in Amministrazione → Fatturazione, non ha il ruolo di IVA dovuta nel piano dei conti; una fattura codificata vi registra la sua IVA.
+# Story 85-7a — fatture fornitore codificate
+error-supplier-line-vat-not-below-gross = Riga { $line }: l’IVA fatturata deve essere inferiore all’importo IVA inclusa della riga.
+error-supplier-line-vat-not-allowed = Riga { $line }: una riga d’acquisto di prestazioni o di sola IVA non porta IVA fatturata.
+error-supplier-line-field = Riga { $line }: il campo { $field } non ha un valore ammesso per questa riga.
+error-supplier-line-vat-code-kind = Riga { $line }: una fattura fornitore porta un codice svizzero d’imposta precedente o d’imposta sull’acquisto; una riga di sola IVA, un codice d’imposta precedente.
+error-vat-acquisition-rate-missing = Riga { $line }: il codice d’imposta sull’acquisto non ha alcuna aliquota in vigore il { $date }; l’imposta sull’acquisto non può essere calcolata.
+error-supplier-vat-account-invalid = Il conto IVA designato nei parametri di fatturazione non ha il ruolo atteso (imposta precedente, o IVA dovuta per un acquisto): designi un conto con questo ruolo prima di convalidare.
+error-supplier-amount-mismatch = Il totale delle righe ({ $actual }) non corrisponde all’importo del QR ({ $expected }).

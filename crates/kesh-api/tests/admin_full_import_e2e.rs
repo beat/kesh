@@ -5025,6 +5025,15 @@ async fn v0174a_decor(pool: &MySqlPool, company_id: i64) -> (i64, i64, i64) {
     .execute(pool)
     .await
     .unwrap();
+    // Story 85-7a (AC-4, #396 a) : le taux d'une facture fournisseur se contrôle
+    // à sa date ; le taux de la saisie est déclaré, comme le ferait l'administrateur.
+    kesh_db::test_fixtures::declare_custom_vat_rate(
+        pool,
+        company_id,
+        rust_decimal::Decimal::new(810, 2),
+    )
+    .await
+    .unwrap();
     let supplier = sqlx::query(
         "INSERT INTO contacts (company_id, contact_type, name, is_supplier) \
          VALUES (?, 'Entreprise', 'Fournisseur sauvegardé SA', TRUE)",

@@ -3550,27 +3550,119 @@ fn purchase_lines_form_orders_its_refusals() {
         expense_account_id: 1,
     };
     assert_eq!(
-        supplier_invoices::purchase_lines_form(&[l(dec!(2), dec!(0.125), dec!(8.1))]).unwrap(),
+        supplier_invoices::purchase_lines_form(&[l(dec!(2), dec!(0.125), dec!(8.1))], false)
+            .unwrap(),
         vec![dec!(0.250)]
     );
     // Centime avant la TVA, sur la même ligne.
     assert!(matches!(
-        supplier_invoices::purchase_lines_form(&[l(dec!(3), dec!(33.3333), dec!(101))]),
+        supplier_invoices::purchase_lines_form(&[l(dec!(3), dec!(33.3333), dec!(101))], false),
         Err(DbError::SupplierLineNotInCentimes { line: 1, .. })
     ));
     // La TVA d'une ligne antérieure avant le centime d'une ligne ultérieure.
     assert!(matches!(
-        supplier_invoices::purchase_lines_form(&[
-            l(dec!(1), dec!(1), dec!(101)),
-            l(dec!(3), dec!(33.3333), dec!(0)),
-        ]),
+        supplier_invoices::purchase_lines_form(
+            &[
+                l(dec!(1), dec!(1), dec!(101)),
+                l(dec!(3), dec!(33.3333), dec!(0)),
+            ],
+            false
+        ),
         Err(DbError::IllegalStateTransition(_))
     ));
     // Positivité avant le centime.
     assert!(matches!(
-        supplier_invoices::purchase_lines_form(&[l(dec!(-1), dec!(33.3333), dec!(0))]),
+        supplier_invoices::purchase_lines_form(&[l(dec!(-1), dec!(33.3333), dec!(0))], false),
         Err(DbError::IllegalStateTransition(_))
     ));
+}
+
+/// Story 85-7a (AC-1, AC-2, AC-5, AC-9) — la TVA facturée et la base déclarée
+/// dans la passe de forme : `vatAmount` ≥ 0 au centime, base déclarée > 0 au
+/// centime, la ligne de TVA seule (quantité 1, taux 0, pas de TVA saisie), et en
+/// TTC une TVA saisie inférieure au brut.
+#[test]
+fn purchase_lines_form_judges_the_invoiced_vat() {
+    use kesh_db::errors::RefusDocumentTva as R;
+    let l = |q: Decimal, p: Decimal, t: Decimal, va: Option<Decimal>, b: Option<Decimal>| {
+        NewSupplierInvoiceLine {
+            vat_code_id: None,
+            vat_amount: va,
+            declared_base_amount: b,
+            description: "x".into(),
+            quantity: q,
+            unit_price: p,
+            vat_rate: t,
+            expense_account_id: 1,
+        }
+    };
+    let refus = |lines: &[NewSupplierInvoiceLine], ttc| match supplier_invoices::purchase_lines_form(
+        lines, ttc,
+    ) {
+        Err(DbError::VatDocumentRefused(r)) => r,
+        autre => panic!("refus attendu : {autre:?}"),
+    };
+    let ligne = |va| l(dec!(1), dec!(108.10), dec!(8.1), va, None);
+    // TVA saisie négative ou sous le centime.
+    assert_eq!(
+        refus(&[ligne(Some(dec!(-1)))], false),
+        R::SupplierLineField {
+            line: 1,
+            field: "vatAmount"
+        }
+    );
+    assert_eq!(
+        refus(&[ligne(Some(dec!(8.105)))], false),
+        R::SupplierLineField {
+            line: 1,
+            field: "vatAmount"
+        }
+    );
+    // TTC : la TVA égale au brut est refusée, juste en dessous admise ; en HT, rien.
+    assert_eq!(
+        refus(&[ligne(Some(dec!(108.10)))], true),
+        R::SupplierLineVatNotBelowGross { line: 1 }
+    );
+    assert!(supplier_invoices::purchase_lines_form(&[ligne(Some(dec!(108.09)))], true).is_ok());
+    assert!(supplier_invoices::purchase_lines_form(&[ligne(Some(dec!(108.10)))], false).is_ok());
+    // TVA seule : base > 0 au centime, pas de TVA saisie > 0, taux 0, quantité 1.
+    let seule = |q, t, va, b| l(q, dec!(81), t, va, Some(b));
+    assert_eq!(
+        refus(&[seule(dec!(1), dec!(0), None, dec!(0))], false),
+        R::SupplierLineField {
+            line: 1,
+            field: "declaredBaseAmount"
+        }
+    );
+    assert_eq!(
+        refus(
+            &[seule(dec!(1), dec!(0), Some(dec!(81)), dec!(1000))],
+            false
+        ),
+        R::SupplierLineVatNotAllowed { line: 1 }
+    );
+    assert_eq!(
+        refus(&[seule(dec!(1), dec!(8.1), None, dec!(1000))], false),
+        R::SupplierLineField {
+            line: 1,
+            field: "vatRate"
+        }
+    );
+    assert_eq!(
+        refus(&[seule(dec!(2), dec!(0), None, dec!(1000))], false),
+        R::SupplierLineField {
+            line: 1,
+            field: "quantity"
+        }
+    );
+    // 0 saisi admis sur une TVA seule (sans effet).
+    assert!(
+        supplier_invoices::purchase_lines_form(
+            &[seule(dec!(1), dec!(0), Some(dec!(0)), dec!(1000))],
+            true
+        )
+        .is_ok()
+    );
 }
 
 // ---------------------------------------------------------------------------

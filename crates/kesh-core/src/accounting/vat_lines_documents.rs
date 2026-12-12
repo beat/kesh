@@ -36,14 +36,49 @@ use crate::accounting::vat_settings::{StatutTva, VatConsideration};
 pub enum GenreDeDocument {
     /// Une ligne de facture client (ou un article).
     Vente,
+    /// Story 85-7a (AC-3, C-7a-15) — une ligne de facture fournisseur : la
+    /// proposition n'y pose qu'un code de forme [`FormeAdmiseAchat::Ordinaire`].
+    Achat,
 }
 
 impl GenreDeDocument {
     /// `true` si le code passe le contrôle de genre de ce genre de document.
+    /// Pour l'achat, **seule la forme ordinaire** passe : un code
+    /// d'acquisition, que la validation admet quand l'utilisateur l'a choisi,
+    /// n'est jamais posé par une proposition (AC-3).
     pub fn admet(&self, c: &CodeLu) -> bool {
         match self {
             Self::Vente => code_de_vente_admis(c),
+            Self::Achat => forme_admise_achat(c) == Some(FormeAdmiseAchat::Ordinaire),
         }
+    }
+}
+
+/// Story 85-7a (AC-3, AC-6, AC-9, C-7a-10) — la forme qu'un code admis donne à
+/// une ligne de facture fournisseur.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormeAdmiseAchat {
+    /// Code d'impôt préalable (genre `purchase`) : ligne ordinaire, ou ligne de
+    /// TVA seule.
+    Ordinaire,
+    /// Code d'impôt sur les acquisitions (genre `acquisition`, art. 45 LTVA).
+    Acquisition,
+}
+
+/// Story 85-7a — **la seule définition** du genre admis sur une pièce
+/// fournisseur : genre `purchase` (forme ordinaire) ou `acquisition`, de
+/// juridiction suisse ; `None` pour tout autre code (vente, hors champ,
+/// correction, étranger). Appelée par le contrôle de la validation (les deux
+/// formes) et par la règle de proposition ([`GenreDeDocument::Achat`], la forme
+/// ordinaire seulement). Aucun nom de code n'y est lu.
+pub fn forme_admise_achat(c: &CodeLu) -> Option<FormeAdmiseAchat> {
+    if !c.jurisdiction.est_suisse() {
+        return None;
+    }
+    match c.kind {
+        VatCodeKind::Purchase => Some(FormeAdmiseAchat::Ordinaire),
+        VatCodeKind::Acquisition => Some(FormeAdmiseAchat::Acquisition),
+        VatCodeKind::Sale | VatCodeKind::Outside | VatCodeKind::Correction => None,
     }
 }
 

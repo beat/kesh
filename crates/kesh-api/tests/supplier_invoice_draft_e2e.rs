@@ -2174,6 +2174,10 @@ async fn a_vat_rate_with_more_than_two_decimals_is_refused_on_post(pool: MySqlPo
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn a_vat_rate_with_more_than_two_decimals_is_refused_on_put(pool: MySqlPool) {
     let c = setup(&pool).await;
+    // Story 85-7a (#396 a) : le taux se contrôle à la date ; 8,13 % est déclaré.
+    kesh_db::test_fixtures::declare_custom_vat_rate(&pool, c.seeded.company_id, dec!(8.13))
+        .await
+        .unwrap();
     let (s, b) = post(
         &c,
         "/api/v1/supplier-invoices",

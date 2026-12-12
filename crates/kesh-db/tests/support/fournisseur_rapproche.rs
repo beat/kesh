@@ -135,6 +135,10 @@ pub async fn facture_payee(
     jour: NaiveDate,
     montant: Decimal,
 ) -> (i64, i64, i64) {
+    // Story 85-7a (#396 a) : le taux 0 se contrôle à la date (pièces d'avant 2024).
+    kesh_db::test_fixtures::ensure_custom_vat_rate(pool, seeded.company_id, Decimal::ZERO)
+        .await
+        .expect("taux 0");
     let created = supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
@@ -318,6 +322,10 @@ pub async fn facture_ouverte(
     echeance: Option<NaiveDate>,
     montant: Decimal,
 ) -> (i64, i64) {
+    // Story 85-7a (#396 a) : le taux 0 se contrôle à la date (pièces d'avant 2024).
+    kesh_db::test_fixtures::ensure_custom_vat_rate(pool, seeded.company_id, Decimal::ZERO)
+        .await
+        .expect("taux 0");
     let created = supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {

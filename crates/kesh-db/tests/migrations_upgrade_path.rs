@@ -1791,6 +1791,12 @@ async fn draft_migration_preserves_a_populated_base(pool: MySqlPool, frontiere: 
         "lien antérieur à la 0.17.0 : nul"
     );
 
+    // Story 85-7a (#396 a) : depuis la TVA-5.5, le taux d'une facture
+    // fournisseur se contrôle à sa date, à l'enregistrement et à la validation —
+    // la base montée n'en déclare aucun ; le taux 0 de la saisie l'est ici.
+    kesh_db::test_fixtures::ensure_custom_vat_rate(&pool, company_id, dec!(0))
+        .await
+        .expect("taux 0");
     // 3. et 5. — le cas de Guy : la facture ouverte, puis celle à document joint,
     // se dévalident, se modifient, se revalident.
     for (id, numero) in [(d.open_id, "FF-O"), (d.attached_id, "FF-J")] {

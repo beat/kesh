@@ -2584,6 +2584,105 @@ pub(crate) fn vat_document_refusal(
                 serde_json::json!({ "field": "vatNumber", "reason": cause.as_str() }),
             )
         }
+        // Story 85-7a — les refus d'une facture fournisseur codée.
+        R::SupplierLineVatNotBelowGross { line } => (
+            line_message(
+                "error-supplier-line-vat-not-below-gross",
+                *line,
+                "la TVA facturée doit être inférieure au montant TVA comprise de la ligne.",
+            ),
+            serde_json::json!({ "line": line }),
+        ),
+        R::SupplierLineVatNotAllowed { line } => (
+            line_message(
+                "error-supplier-line-vat-not-allowed",
+                *line,
+                "une ligne d’acquisition ou de TVA seule ne porte pas de TVA facturée.",
+            ),
+            serde_json::json!({ "line": line, "field": "vatAmount" }),
+        ),
+        R::SupplierLineField { line, field } => {
+            let mut args = FluentArgs::new();
+            args.set("line", *line as i64);
+            args.set("field", *field);
+            (
+                t_args(
+                    "error-supplier-line-field",
+                    &format!(
+                        "Ligne {line} : le champ {field} n’a pas une valeur admise pour cette ligne."
+                    ),
+                    &args,
+                ),
+                serde_json::json!({ "line": line, "field": field }),
+            )
+        }
+        R::SupplierLineVatCodeKind {
+            line,
+            vat_code_id,
+            kind,
+            jurisdiction,
+        } => (
+            line_message(
+                "error-supplier-line-vat-code-kind",
+                *line,
+                "une facture fournisseur porte un code d’impôt préalable ou d’impôt sur les acquisitions, suisse ; une ligne de TVA seule, un code d’impôt préalable.",
+            ),
+            serde_json::json!({
+                "line": line,
+                "vatCodeId": vat_code_id,
+                "kind": kind,
+                "jurisdiction": jurisdiction,
+            }),
+        ),
+        R::AcquisitionRateMissing {
+            line,
+            vat_code_id,
+            date,
+        } => {
+            let date_ch = date.format("%d.%m.%Y").to_string();
+            let mut args = FluentArgs::new();
+            args.set("line", *line as i64);
+            args.set("date", date_ch.clone());
+            (
+                t_args(
+                    "error-vat-acquisition-rate-missing",
+                    &format!(
+                        "Ligne {line} : le code d’acquisition n’a aucun taux en vigueur le {date_ch} ; l’impôt sur les acquisitions ne peut pas être calculé."
+                    ),
+                    &args,
+                ),
+                serde_json::json!({
+                    "line": line,
+                    "vatCodeId": vat_code_id,
+                    "date": date.to_string(),
+                }),
+            )
+        }
+        R::SupplierVatAccountInvalid { role, setting } => (
+            t(
+                "error-supplier-vat-account-invalid",
+                "Le compte de TVA désigné dans les paramètres de facturation n’a pas le rôle attendu (impôt préalable, ou TVA due pour une acquisition) : désignez un compte de ce rôle avant de valider.",
+            ),
+            serde_json::json!({ "role": role, "setting": setting, "reason": "wrong_role" }),
+        ),
+        R::AmountMismatch { expected, actual } => {
+            let mut args = FluentArgs::new();
+            args.set("actual", actual.to_string());
+            args.set("expected", expected.to_string());
+            (
+                t_args(
+                    "error-supplier-amount-mismatch",
+                    &format!(
+                        "Le total des lignes ({actual}) ne correspond pas au montant du QR ({expected})."
+                    ),
+                    &args,
+                ),
+                serde_json::json!({
+                    "expected": expected.to_string(),
+                    "actual": actual.to_string(),
+                }),
+            )
+        }
     };
     Some((StatusCode::BAD_REQUEST, r.code(), message, details))
 }
