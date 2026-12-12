@@ -1689,7 +1689,7 @@ const ATTENDU = {
 	// `vat-returns-notice-draft-link`), relevé par la garde (« expected 5229 to be 5227 »).
 	// Reprise de `main` (v0.26.1 et suivantes, tête 81a90d2a5) dans epic/tva-5-documents
 	// (2026-12-12) : bloc de la branche gardé, `main` 4314 → 4315 (`demo-reset-not-enabled`) ;
-	// 5229 + 1 = 5230 provisoire, à relever par la garde après la fusion.
+	// **5230**, confirmé par la garde après la fusion (Vitest complet, 508 fichiers, 8928 tests).
 	sitesTotal: 5230,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
