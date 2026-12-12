@@ -1687,7 +1687,10 @@ const ATTENDU = {
 	// Fusion de 84-6b dans l'epic (après la PI2) : 5197 + 30 = **5227**, à relever par la garde.
 	// Story 84-7 : **5229** (`vat-returns-notice-correction-draft-orphaned`,
 	// `vat-returns-notice-draft-link`), relevé par la garde (« expected 5229 to be 5227 »).
-	sitesTotal: 5229,
+	// Reprise de `main` (v0.26.1 et suivantes, tête 81a90d2a5) dans epic/tva-5-documents
+	// (2026-12-12) : bloc de la branche gardé, `main` 4314 → 4315 (`demo-reset-not-enabled`) ;
+	// 5229 + 1 = 5230 provisoire, à relever par la garde après la fusion.
+	sitesTotal: 5230,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
