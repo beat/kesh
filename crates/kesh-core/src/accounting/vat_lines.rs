@@ -39,6 +39,10 @@ use crate::accounting::vat_codes::{MethodSet, VatCodeKind, VatMethod};
 use crate::accounting::vat_settings::{MotifNonAssujetti, StatutTva};
 use crate::chart_of_accounts::{AccountRole, AccountType};
 
+#[path = "vat_lines_documents.rs"]
+mod documents;
+pub use documents::*;
+
 /// Rôle TVA d'une ligne d'écriture. Les quatre valeurs sont déclarées dès
 /// TVA-1 (principe 7 de la conception) ; les deux différées servent le mode
 /// « contre-prestations reçues » (TVA-7) et sont refusées par l'API d'ici là.
@@ -210,9 +214,12 @@ impl Proposition {
 pub struct EntreeProposition<'a> {
     /// Le code saisi sur la ligne.
     pub saisi: Option<i64>,
-    /// Le code de l'article — toujours `None` jusqu'à TVA-5 (le paramètre
-    /// existe pour l'ordre).
-    pub article: Option<i64>,
+    /// Le code de l'article (Story 85-4a, AC-4) : son identifiant et ce qu'on en
+    /// lit, comme `defaut`. `None` hors des documents.
+    pub article: Option<(i64, &'a CodeLu)>,
+    /// Story 85-4a (AC-4, C-4a-9, C-0-15) — les équivalences du code de
+    /// l'article, comme `equivalences` porte celles du défaut du compte.
+    pub equivalences_article: &'a [(VatMethod, i64, CodeLu)],
     /// Le défaut du compte : son identifiant et ce qu'on en lit.
     pub defaut: Option<(i64, &'a CodeLu)>,
     /// Les équivalences du défaut : méthode, code cible, et ce qu'on lit du
@@ -223,6 +230,11 @@ pub struct EntreeProposition<'a> {
     pub acquisitions: &'a [(i64, String, CodeLu)],
     /// Le statut TVA de la société à la date.
     pub statut: &'a StatutTva,
+    /// Story 85-4a (AC-4, C-4a-19) — le genre du document : `Some(Vente)` filtre
+    /// les rangs article, compte et équivalence par le contrôle de genre
+    /// ([`code_de_vente_admis`]) ; `None` pour les écritures, la contrepartie et
+    /// le rapprochement (comportement inchangé).
+    pub genre_de_document: Option<GenreDeDocument>,
 }
 
 /// Le code proposé pour une ligne (AC-2, conception § 1.3) : le saisi l'emporte ;
@@ -244,6 +256,15 @@ pub struct EntreeProposition<'a> {
 /// égale le chiffre du code proposé et de même catégorie ; le plus petit par code
 /// court s'il y en a plusieurs. La règle ne lit que genre, chiffre, catégorie,
 /// juridiction et méthode, jamais un nom.
+///
+/// Story 85-4a (AC-4, C-4a-9, C-4a-19, C-0-15) — **le rang « article » est
+/// filtré comme le défaut du compte** : proposé s'il est actif et valide pour la
+/// méthode (société assujettie) ou admis hors assujettissement (non assujettie) ;
+/// sinon, société assujettie seulement, remplacé par son équivalent pour la
+/// méthode (source `article`) ; sinon sauté. Avec `genre_de_document`, les rangs
+/// article (et son équivalent), compte et équivalence sautent un code qui ne
+/// passe pas le contrôle de genre ; un code d'article refusé au genre est sauté
+/// **sans** chercher d'équivalent. Le code **saisi** reste rendu tel quel.
 pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
     let propose = |id: i64, source| Proposition {
         code_id: Some(id),
@@ -253,15 +274,35 @@ pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
     if let Some(id) = entree.saisi {
         return propose(id, SourceProposition::Saisi);
     }
-    if let Some(id) = entree.article {
-        return propose(id, SourceProposition::Article);
+    let admis = |c: &CodeLu| entree.genre_de_document.is_none_or(|g| g.admet(c));
+    if let Some((id, article)) = entree.article
+        && admis(article)
+    {
+        match entree.statut {
+            StatutTva::NonAssujetti { .. } => {
+                if article.active && !article.exige_l_assujettissement() {
+                    return propose(id, SourceProposition::Article);
+                }
+            }
+            StatutTva::Assujetti { reglage, .. } => {
+                let methode = reglage.method;
+                if article.active && article.methods.contains(methode) {
+                    return propose(id, SourceProposition::Article);
+                }
+                if let Some((eid, _)) =
+                    equivalent_pour_la_methode(entree.equivalences_article, methode, admis)
+                {
+                    return propose(eid, SourceProposition::Article);
+                }
+            }
+        }
     }
     let Some((defaut_id, defaut)) = entree.defaut else {
         return Proposition::AUCUNE;
     };
     match entree.statut {
         StatutTva::NonAssujetti { .. } => {
-            if defaut.active && !defaut.exige_l_assujettissement() {
+            if defaut.active && !defaut.exige_l_assujettissement() && admis(defaut) {
                 propose(defaut_id, SourceProposition::Compte)
             } else {
                 Proposition::AUCUNE
@@ -273,17 +314,12 @@ pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
                 acquisition: acquisition_de_la_famille(propose_lu, entree.acquisitions, methode),
                 ..propose(id, source)
             };
-            if defaut.active && defaut.methods.contains(methode) {
+            if defaut.active && defaut.methods.contains(methode) && admis(defaut) {
                 return avec_famille(defaut_id, SourceProposition::Compte, defaut);
             }
-            entree
-                .equivalences
-                .iter()
-                .find(|(m, _, cible)| {
-                    *m == methode && cible.active && cible.methods.contains(methode)
-                })
-                .map_or(Proposition::AUCUNE, |(_, id, cible)| {
-                    avec_famille(*id, SourceProposition::Equivalence, cible)
+            equivalent_pour_la_methode(entree.equivalences, methode, admis)
+                .map_or(Proposition::AUCUNE, |(id, cible)| {
+                    avec_famille(id, SourceProposition::Equivalence, cible)
                 })
         }
     }

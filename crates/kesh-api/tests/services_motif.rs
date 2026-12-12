@@ -2980,10 +2980,13 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
     // Story tva1-2a (#395) : 16 → 17 `async fn` — l'aide `controler_les_taux`, le
     // contrôle des taux à la date des deux mutants `create_invoice` et
     // `update_invoice` (remplace l'appel au module `vat`, hors de ce fichier).
+    // Story 85-4a : 17 → 18 `async fn` — l'aide `preparer_les_lignes`, la
+    // préparation codée des lignes des deux mutants `create_invoice` et
+    // `update_invoice` (dépôt `sale_documents_vat`).
     (
         "routes/invoices.rs",
         14,
-        17,
+        18,
         &[
             "cancel_invoice_settlement_handler",
             "create_invoice",
@@ -2999,6 +3002,7 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
         &[
             "controler_les_taux",
             "ensure_contact_belongs_to_company",
+            "preparer_les_lignes",
             "with_draft_rounding_preview",
         ],
     ),

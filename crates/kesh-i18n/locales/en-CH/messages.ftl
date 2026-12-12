@@ -6205,3 +6205,17 @@ bank-accounts-labels-kind-colon = Account type:
 reports-total-debit-colon = Total Debit:
 reports-total-credit-colon = Total Credit:
 reports-grand-total-colon = Grand Total:
+
+## Story 85-4a — coded products and customer invoices
+error-vat-document-code-not-found = The product’s VAT code is unknown in the company.
+error-vat-document-code-inactive = The VAT code chosen for the product is deactivated.
+error-vat-sale-code-expected = This VAT code is not a sales code: a product or an invoice line carries a Swiss sales or out-of-scope code, never a purchase or reduction code.
+error-vat-line-sale-code-expected = Line { $line }: this VAT code is not a sales code: a product or an invoice line carries a Swiss sales or out-of-scope code, never a purchase or reduction code.
+error-invoice-line-product-not-found = Line { $line }: product not found in the company.
+error-price-type-not-served = Prices including VAT are not supported yet; enter the price excluding VAT.
+error-line-price-type-not-served = Line { $line }: prices including VAT are not supported yet; enter the price excluding VAT.
+error-vat-code-required = Line(s) { $lines }: a VAT code is required at this date; choose the code of each line before validating.
+error-invoice-unpriced-line-vat-field = Line { $line }: a comment or heading line carries no { $field } field.
+error-contact-vat-number-invalid-swiss = Invalid Swiss VAT number: it is written CHE followed by nine digits (CHE-123.456.789), with a correct check digit.
+error-contact-vat-number-invalid-foreign = Invalid VAT number: it has 2 to 20 letters or digits, spaces, dots and hyphens not counted.
+error-designated-account-wrong-role = Account { $account }, designated as { $setting } in Administration → Invoicing, does not carry the VAT payable role in the chart of accounts; a coded invoice posts its VAT to it.

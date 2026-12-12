@@ -1167,9 +1167,8 @@ async fn le_grand_livre_code_seul_compte(pool: MySqlPool) {
     )
     .await
     .unwrap();
-    invoices::validate_invoice(&pool, cid, facture.id, c.seeded.admin_user_id)
-        .await
-        .unwrap();
+    // Story 85-4a : la vente non codée d'avant l'Epic 85, validée sans codes.
+    valider_sans_codes(&pool, cid, facture.id, c.seeded.admin_user_id).await;
 
     let f = formulaire(&c, 2025, 2).await;
     assert_eq!(chiffre(&f, CHIFFRE_CONTRE_PRESTATIONS), dec!(100));

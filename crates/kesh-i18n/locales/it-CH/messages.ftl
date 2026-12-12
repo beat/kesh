@@ -6200,3 +6200,17 @@ bank-accounts-labels-kind-colon = Tipo di conto:
 reports-total-debit-colon = Totale dare:
 reports-total-credit-colon = Totale avere:
 reports-grand-total-colon = Totale generale:
+
+## Story 85-4a — articoli e fatture clienti codificati
+error-vat-document-code-not-found = Il codice IVA dell’articolo è sconosciuto nella società.
+error-vat-document-code-inactive = Il codice IVA scelto per l’articolo è disattivato.
+error-vat-sale-code-expected = Questo codice IVA non è un codice di vendita: un articolo o una riga di fattura porta un codice di vendita svizzero o fuori campo, mai un codice d’acquisto né di diminuzione.
+error-vat-line-sale-code-expected = Riga { $line }: questo codice IVA non è un codice di vendita: un articolo o una riga di fattura porta un codice di vendita svizzero o fuori campo, mai un codice d’acquisto né di diminuzione.
+error-invoice-line-product-not-found = Riga { $line }: articolo non trovato nella società.
+error-price-type-not-served = I prezzi IVA inclusa non sono ancora supportati; inserisca il prezzo IVA esclusa.
+error-line-price-type-not-served = Riga { $line }: i prezzi IVA inclusa non sono ancora supportati; inserisca il prezzo IVA esclusa.
+error-vat-code-required = Riga/e { $lines }: a questa data è richiesto un codice IVA; scelga il codice di ogni riga prima di convalidare.
+error-invoice-unpriced-line-vat-field = Riga { $line }: una riga di commento o di titolo non porta il campo { $field }.
+error-contact-vat-number-invalid-swiss = Numero IVA svizzero non valido: si scrive CHE seguito da nove cifre (CHE-123.456.789), con una cifra di controllo corretta.
+error-contact-vat-number-invalid-foreign = Numero IVA non valido: conta da 2 a 20 lettere o cifre, spazi, punti e trattini esclusi.
+error-designated-account-wrong-role = Il conto { $account }, designato come { $setting } in Amministrazione → Fatturazione, non ha il ruolo di IVA dovuta nel piano dei conti; una fattura codificata vi registra la sua IVA.
