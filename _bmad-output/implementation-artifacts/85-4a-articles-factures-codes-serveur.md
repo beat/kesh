@@ -1,6 +1,6 @@
 # Story 85-4a : Articles et factures client codés — serveur
 
-Status: review
+Status: done
 
 Epic 85 « Les documents codés » (TVA-5, story 5.2 de la conception, côté serveur). **refs #396.** Aucune migration
 (colonnes de 85-2). L'écran est 85-4b, l'impression 85-6.
@@ -970,6 +970,12 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
   - **Gates** : fmt ; clippy `--workspace --all-targets -D warnings` vert (`clippy-p3`) ; nextest **complète**
     `review-p3` (place 2) : **8918 exécutés, 8918 passés, 29 ignorés**. Frontend non touché : pas de `front.sh` ni
     d'E2E.
+- 2026-12-12 — **Revue de code P4** (passe ciblée sur `61d3c8170`, Sonnet) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW**
+  (rapport `85-4a-review-p4.md`). Boucle close. Tendance : P1 0/1/2/6 (Opus) → P2 0/0/2/4 (Sonnet, complète bornée à
+  la remédiation : règle métier neuve) → P3 0/0/0/4 (Opus, ciblée ; LOW du périmètre corrigés en lot) → P4 0/0/0/0
+  (Sonnet, ciblée). Mutations M1 à M17 (M11 par grep), M18a, M18b et la vraie M9 jouées, toutes rouges. Gates au
+  dernier commit de code `61d3c8170` : nextest complète 8918/8918 (29 ignorés) ; frontend complet vert après la P1
+  (8925/8925, aucun fichier frontend touché depuis). Statut `done` après fusion dans l'epic (orchestrateur).
 
 ## Dev Agent Record
 
