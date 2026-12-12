@@ -949,8 +949,10 @@ pub fn numero_tva_etranger(numero: &str) -> Option<String> {
 /// contact) ; un numéro qui commence par `CHE` se contrôle par [`CheNumber`]
 /// (forme, modulo 11, suffixe `TVA`/`MWST`/`IVA`/`VAT` accepté puis retiré) et se
 /// rend en forme normalisée `CHE` + 9 chiffres ; tout autre numéro suit
-/// [`numero_tva_etranger`]. Refus : [`ErreurChamp`] sur `vatNumber`.
-pub fn normaliser_numero_tva_contact(numero: &str) -> Result<String, ErreurChamp> {
+/// [`numero_tva_etranger`]. Refus : la **cause fermée**
+/// [`NumeroTvaContactInvalide`] (revue de code P2, L-1 : l'appelant la traduit, il
+/// ne recalcule ni le nettoyage ni le préfixe).
+pub fn normaliser_numero_tva_contact(numero: &str) -> Result<String, NumeroTvaContactInvalide> {
     let nettoye: String = numero
         .chars()
         .filter(|c| !c.is_whitespace() && *c != '.' && *c != '-')
@@ -959,16 +961,28 @@ pub fn normaliser_numero_tva_contact(numero: &str) -> Result<String, ErreurChamp
     if nettoye.starts_with("CHE") {
         return CheNumber::new(&nettoye)
             .map(|n| n.as_str().to_string())
-            .map_err(|e| ErreurChamp::new("vatNumber", e.to_string()));
+            .map_err(|_| NumeroTvaContactInvalide::FormeSuisse);
     }
-    numero_tva_etranger(&nettoye).ok_or_else(|| {
-        ErreurChamp::new(
-            "vatNumber",
-            format!(
-                "numéro TVA « {numero} » invalide : 2 à {NUMERO_ETRANGER_MAX_LEN} lettres ou chiffres"
-            ),
-        )
-    })
+    numero_tva_etranger(&nettoye).ok_or(NumeroTvaContactInvalide::FormeEtrangere)
+}
+
+/// La cause du refus d'un numéro TVA de contact ([`normaliser_numero_tva_contact`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NumeroTvaContactInvalide {
+    /// Le numéro commence par `CHE` : forme ou chiffre de contrôle faux.
+    FormeSuisse,
+    /// Tout autre numéro : pas 2 à [`NUMERO_ETRANGER_MAX_LEN`] lettres ou chiffres.
+    FormeEtrangere,
+}
+
+impl NumeroTvaContactInvalide {
+    /// La valeur de `details.reason` (`swiss_format`, `foreign_format`).
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::FormeSuisse => "swiss_format",
+            Self::FormeEtrangere => "foreign_format",
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

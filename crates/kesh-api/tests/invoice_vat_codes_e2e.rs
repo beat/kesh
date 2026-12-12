@@ -1375,6 +1375,68 @@ async fn un_compte_de_tva_due_sans_le_role_est_refuse_en_le_nommant(pool: MySqlP
     assert_eq!(s, 200, "{v}");
 }
 
+/// Revue de code P2 (M-2) — le contrôle du rôle de la TVA due ne joue que pour
+/// une année **servie** dont la facture **écrit de la TVA** : une année non servie,
+/// une date non assujettie et une facture codée sans TVA passent avec un compte de
+/// TVA due sans rôle ; un compte archivé garde son refus existant.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_controle_du_role_ne_joue_que_pour_une_tva_codee_ecrite(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    sqlx::query("UPDATE accounts SET role = NULL WHERE id = ?")
+        .bind(m.c.tva_due)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let codee = |date: &str, code: i64, taux: &str| {
+        facture(
+            &m,
+            date,
+            vec![
+                json!({ "description": "A", "quantity": "1", "unitPrice": "100",
+                "vatRate": taux, "vatCodeId": code }),
+            ],
+        )
+    };
+    // Facture codée sans TVA (exportation) d'une année servie : passe.
+    let b = creer(&m, codee("2025-03-10", m.codes.export, "0")).await;
+    let (s, v) = valider(&m, b["id"].as_i64().unwrap()).await;
+    assert_eq!(s, 200, "sans TVA : {v}");
+    // Année non servie (TDFN) : passe, écriture sans code.
+    sqlx::query(
+        "UPDATE vat_years SET method = 'net_tax_rate' WHERE company_id = ? AND year = 2026",
+    )
+    .bind(cid)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let b = creer(&m, codee("2026-03-10", m.codes.normal, "8.1")).await;
+    let (s, v) = valider(&m, b["id"].as_i64().unwrap()).await;
+    assert_eq!(s, 200, "année non servie : {v}");
+    // Date non assujettie (2023, avant l'inscription), facture sans code : passe.
+    taux_2018_2023(&pool, cid).await;
+    let b = creer(
+        &m,
+        facture(&m, "2023-03-10", vec![ligne("A", "100", "7.7")]),
+    )
+    .await;
+    let (s, v) = valider(&m, b["id"].as_i64().unwrap()).await;
+    assert_eq!(s, 200, "non assujettie : {v}");
+    // Compte de TVA due archivé : le refus existant le nomme, avant celui du rôle.
+    sqlx::query("UPDATE accounts SET active = FALSE WHERE id = ?")
+        .bind(m.c.tva_due)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let b = creer(&m, codee("2025-03-10", m.codes.normal, "8.1")).await;
+    let (s, e) = valider(&m, b["id"].as_i64().unwrap()).await;
+    assert_eq!(
+        (s, code_erreur(&e)),
+        (400, "INACTIVE_OR_INVALID_ACCOUNTS"),
+        "{e}"
+    );
+}
+
 /// Une facture codée validée, son identifiant et sa version.
 async fn codee_validee(m: &M, lignes: Vec<Value>, per_line: bool) -> (i64, Value) {
     let b = creer(m, facture(m, "2025-03-10", lignes)).await;
@@ -1421,8 +1483,47 @@ async fn une_facture_codee_se_regle_se_solde_s_avoue_et_se_devalide(pool: MySqlP
             "amount": montant, "settledOn": "2025-04-15", "version": version })
     };
 
+    let (normal, exp, tva_due) = (Some(m.codes.normal), Some(m.codes.export), m.c.tva_due);
+    let base = |c: Option<i64>, g: i16| (c, Some("base".to_string()), Some(g));
+    let impot = |c: Option<i64>, g: i16| (c, Some("tax".to_string()), Some(g));
+    let sans = (None, None, None);
+    // Revue de code P2 (M-1) : chaque écriture est lue — compte, débit, crédit,
+    // code, rôle, groupe —, comparée en multiensemble (l'ordre est celui des
+    // générateurs ; la créance première et l'arrondi dernier sont testés ailleurs).
+    type Attendu = (
+        i64,
+        Decimal,
+        Decimal,
+        (Option<i64>, Option<String>, Option<i16>),
+    );
+    let ecriture = |je: i64| {
+        let pool = pool.clone();
+        async move {
+            let mut l: Vec<Attendu> = lignes_ecriture(&pool, je)
+                .await
+                .into_iter()
+                .map(|(c, d, k, code, role, g)| (c, d, k, (code, role, g)))
+                .collect();
+            l.sort();
+            l
+        }
+    };
+    let trie = |mut v: Vec<Attendu>| {
+        v.sort();
+        v
+    };
+
     // Règlement partiel puis solde du reste (escompte, part de TVA).
     let (id, v) = codee_validee(&m, vec![normale("100")], false).await;
+    assert_eq!(
+        ecriture(v["journalEntryId"].as_i64().unwrap()).await,
+        trie(vec![
+            (a["1100"], dec!(108.10), dec!(0), sans.clone()),
+            (a["3000"], dec!(0), dec!(100), base(normal, 1)),
+            (tva_due, dec!(0), dec!(8.10), impot(normal, 1)),
+        ]),
+        "écriture de la vente"
+    );
     let (s, r) = post(
         &m.c,
         &format!("/api/v1/invoices/{id}/settlements"),
@@ -1430,6 +1531,14 @@ async fn une_facture_codee_se_regle_se_solde_s_avoue_et_se_devalide(pool: MySqlP
     )
     .await;
     assert!(s == 200 || s == 201, "règlement : {r}");
+    assert_eq!(
+        ecriture(r["journalEntryId"].as_i64().unwrap()).await,
+        trie(vec![
+            (a["1000"], dec!(90), dec!(0), sans.clone()),
+            (a["1100"], dec!(0), dec!(90), sans.clone()),
+        ]),
+        "écriture du règlement"
+    );
     let (s, w) = post(
         &m.c,
         &format!("/api/v1/invoices/{id}/write-off"),
@@ -1439,16 +1548,52 @@ async fn une_facture_codee_se_regle_se_solde_s_avoue_et_se_devalide(pool: MySqlP
     .await;
     assert_eq!(s, 200, "solde du reste : {w}");
     assert_eq!(dec_de(&w["invoice"]["amountDue"]), dec!(0), "{w}");
+    // L'escompte de 18.10 TTC : la part de TVA (18.10 × 8,1 / 108,1 = 1.36) revient
+    // au compte de TVA de la vente (85-1), le reste à la charge d'escompte.
+    assert_eq!(
+        ecriture(w["journalEntryId"].as_i64().unwrap()).await,
+        trie(vec![
+            (a["4000"], dec!(16.74), dec!(0), sans.clone()),
+            (tva_due, dec!(1.36), dec!(0), sans.clone()),
+            (a["1100"], dec!(0), dec!(18.10), sans.clone()),
+        ]),
+        "écriture du solde du reste"
+    );
 
     // Avoir d'une facture à deux codes, puis d'une pièce `per_line`.
-    for (lignes, per_line) in [
-        (vec![normale("100"), export.clone()], false),
+    let cas = [
+        (
+            vec![normale("100"), export.clone()],
+            false,
+            trie(vec![
+                (a["1100"], dec!(158.10), dec!(0), sans.clone()),
+                (a["3000"], dec!(0), dec!(50), base(exp, 2)),
+                (a["3000"], dec!(0), dec!(100), base(normal, 1)),
+                (tva_due, dec!(0), dec!(8.10), impot(normal, 1)),
+            ]),
+        ),
         (
             vec![normale("0.185"), normale("0.185"), normale("0.185")],
             true,
+            trie(vec![
+                (a["1100"], dec!(0.585), dec!(0), sans.clone()),
+                (a["3000"], dec!(0), dec!(0.185), base(normal, 1)),
+                (a["3000"], dec!(0), dec!(0.185), base(normal, 1)),
+                (a["3000"], dec!(0), dec!(0.185), base(normal, 1)),
+                (tva_due, dec!(0), dec!(0.03), impot(normal, 1)),
+            ]),
         ),
-    ] {
-        let (id, _) = codee_validee(&m, lignes, per_line).await;
+    ];
+    // Groupes : un par code, dans l'ordre des identifiants (normal créé avant export).
+    assert!(m.codes.normal < m.codes.export, "montage : ordre des codes");
+    for (lignes, per_line, vente) in cas {
+        let (id, v) = codee_validee(&m, lignes, per_line).await;
+        let je_vente = v["journalEntryId"].as_i64().unwrap();
+        assert_eq!(
+            ecriture(je_vente).await,
+            vente,
+            "vente (per_line = {per_line})"
+        );
         let (s, cn) = post(
             &m.c,
             "/api/v1/credit-notes",
@@ -1456,6 +1601,18 @@ async fn une_facture_codee_se_regle_se_solde_s_avoue_et_se_devalide(pool: MySqlP
         )
         .await;
         assert!(s == 200 || s == 201, "avoir (per_line = {per_line}) : {cn}");
+        // L'avoir contre-passe la vente compte par compte (85-1) : chaque compte
+        // de la vente est soldé par l'avoir ; les attributs de TVA de l'avoir
+        // sont l'affaire de 85-5.
+        let avoir = ecriture(cn["journalEntryId"].as_i64().unwrap()).await;
+        let mut solde: std::collections::BTreeMap<i64, Decimal> = std::collections::BTreeMap::new();
+        for (c, d, k, _) in vente.iter().chain(avoir.iter()) {
+            *solde.entry(*c).or_default() += d - k;
+        }
+        assert!(
+            solde.values().all(|s| s.is_zero()),
+            "avoir (per_line = {per_line}) : {avoir:?} ne solde pas {vente:?}"
+        );
     }
 
     // Règlement annulé, puis dévalidation.
@@ -1476,6 +1633,15 @@ async fn une_facture_codee_se_regle_se_solde_s_avoue_et_se_devalide(pool: MySqlP
     )
     .await;
     assert_eq!(s, 200, "annulation du règlement : {c}");
+    assert_eq!(
+        ecriture(c["reversalJournalEntryId"].as_i64().unwrap()).await,
+        trie(vec![
+            (a["1000"], dec!(0), dec!(108.10), sans.clone()),
+            (a["1100"], dec!(108.10), dec!(0), sans.clone()),
+        ]),
+        "contre-passation du règlement"
+    );
+    let je_vente = v["journalEntryId"].as_i64().unwrap();
     let (s, u) = post(
         &m.c,
         &format!("/api/v1/invoices/{id}/unvalidate"),
@@ -1484,6 +1650,10 @@ async fn une_facture_codee_se_regle_se_solde_s_avoue_et_se_devalide(pool: MySqlP
     .await;
     assert_eq!(s, 200, "dévalidation : {u}");
     assert_eq!(u["status"], "draft");
+    // L'écriture codée de la vente est supprimée, ses lignes avec elle.
+    assert!(ecriture(je_vente).await.is_empty(), "écriture supprimée");
+    // Le code reste posé sur la ligne du brouillon.
+    assert_eq!(u["lines"][0]["vatCodeId"], json!(m.codes.normal));
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

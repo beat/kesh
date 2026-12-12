@@ -926,6 +926,32 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
     inchangé : pas de `front.sh` ni d'E2E.
   - Écart de méthode déclaré : une retouche du fichier de test `invoice_vat_codes_e2e.rs` (fermeture `regler`) a été
     faite par un petit script au lieu de l'outil d'édition (consignes communes) ; contenu relu et passé au gate.
+- 2026-12-12 — **Revue de code P2** (passe complète, modèle B) : 0 critique, 0 HIGH, 2 MEDIUM, 4 LOW (rapport
+  `85-4a-review-p2.md`). Prémisses relues au code ; code par l'outil d'édition seulement.
+  - **M-1** : prémisse juste (le test de la facture codée ne lisait que des statuts). Corrigé : chaque écriture est lue et
+    comparée en multiensemble (compte, débit, crédit, code, rôle, groupe) — vente (100 à 8,1 % : 1100 D 108.10, 3000 C
+    100 base groupe 1, TVA due C 8.10 tax groupe 1), règlement (1000 D 90, 1100 C 90), solde du reste par escompte
+    (4000 D 16.74, TVA due D 1.36, 1100 C 18.10), ventes à deux codes (groupes 1 et 2 dans l'ordre des codes) et
+    `per_line` (trois bases), avoirs qui soldent la vente compte par compte, contre-passation du règlement, écriture
+    supprimée à la dévalidation et code gardé sur la ligne.
+  - **M-2** : prémisse juste. Test `le_controle_du_role_ne_joue_que_pour_une_tva_codee_ecrite` : compte de TVA due sans
+    rôle, facture codée sans TVA (exportation) d'une année servie → 200 ; année non servie (TDFN) → 200 ; date non
+    assujettie → 200 ; compte archivé → refus existant `INACTIVE_OR_INVALID_ACCOUNTS`. Mutations jouées une par une :
+    **M18a** (« retirer `tva > 0` ») rouge, **M18b** (« retirer le `match` sur `service` ») rouge (`e854a/mut-M18a`,
+    `mut-M18b`), code remis.
+  - **L-1** : `kesh-core` rend la cause fermée (`NumeroTvaContactInvalide::{FormeSuisse, FormeEtrangere}`,
+    `as_str` = `details.reason`) ; `contacts.rs` ne recopie plus le nettoyage ni le préfixe `CHE`. Tests du noyau adaptés
+    (cause par cas, préfixe lu après nettoyage).
+  - **L-2**, **L-3** : contrat — `expectedRole?` et `actualRole?` décrits comme champs facultatifs de
+    `details.rejected[]` ; ordre du refus de rôle écrit (avant l'exercice, la numérotation et `ACCOUNT_NOT_POSTABLE`,
+    `INACTIVE_OR_INVALID_ACCOUNTS` excepté).
+  - **L-4** : la **vraie M9** est jouée (`e854a/mut-M9vrai`) : les avertissements du pré-contrôle rendus par
+    `controler_validation` et repris dans `warnings` → test rouge, la réponse portant un faux
+    `VAT_AMOUNT_DEVIATION` (attendu 12.15, trouvé 0.00) ; code remis.
+  - **Gates** : fmt ; clippy `--workspace --all-targets -D warnings` vert ; `crates/kesh-db/` non touché → nextest
+    ciblée `review-p2` (kesh-core entier, `invoice_vat_codes_e2e`, `textes_coherents`, lib kesh-api, binaires des
+    contacts, `vat_settings_e2e`) : **2089 exécutés, 2089 passés, 5 ignorés**. Frontend non touché : pas de
+    `front.sh` ni d'E2E.
 
 ## Dev Agent Record
 

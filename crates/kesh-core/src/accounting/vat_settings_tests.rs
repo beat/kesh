@@ -1550,7 +1550,8 @@ fn numero_tva_d_un_contact_suisse_normalise_et_controle() {
     // Chiffre de contrôle faux, forme fausse.
     for faux in ["CHE-109.322.552", "CHE-109.322", "CHEABC"] {
         let e = normaliser_numero_tva_contact(faux).expect_err(faux);
-        assert_eq!(e.champ, "vatNumber");
+        assert_eq!(e, NumeroTvaContactInvalide::FormeSuisse, "{faux}");
+        assert_eq!(e.as_str(), "swiss_format");
     }
 }
 
@@ -1561,8 +1562,20 @@ fn numero_tva_d_un_contact_etranger_libre_de_2_a_20() {
         Ok("FR12345678901")
     );
     assert_eq!(normaliser_numero_tva_contact("DE").as_deref(), Ok("DE"));
-    assert!(normaliser_numero_tva_contact("D").is_err());
-    assert!(normaliser_numero_tva_contact(&"A".repeat(21)).is_err());
+    use NumeroTvaContactInvalide::{FormeEtrangere, FormeSuisse};
+    for (faux, attendu) in [
+        ("D", FormeEtrangere),
+        (&"A".repeat(21), FormeEtrangere),
+        ("ATU/123", FormeEtrangere),
+        // Le préfixe se lit après le nettoyage : « c h e » est un numéro suisse.
+        (" c h e ", FormeSuisse),
+    ] {
+        assert_eq!(normaliser_numero_tva_contact(faux), Err(attendu), "{faux}");
+    }
+    assert_eq!(
+        NumeroTvaContactInvalide::FormeEtrangere.as_str(),
+        "foreign_format"
+    );
     assert_eq!(
         normaliser_numero_tva_contact(&"A".repeat(20)).as_deref(),
         Ok("AAAAAAAAAAAAAAAAAAAA")
