@@ -512,11 +512,11 @@ export const VAT_RECODING_REMEDY_LABELS: Record<string, [string, string]> = {
 	// Story 84-4b (AC-15) — un décompte de TVA déposé : le rouvrir.
 	VAT_RETURN_FROZEN: [
 		'vat-return-frozen',
-		'Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période.',
+		'Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période, et lever le verrou de période s’il la couvre aussi.',
 	],
 	VAT_PERIOD_FILED: [
 		'vat-period-filed',
-		'Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période.',
+		'Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période, et lever le verrou de période s’il la couvre aussi.',
 	],
 	// Epic 84, décision du mainteneur — sous verrou de période, le code TVA est figé, même accusé.
 	PERIOD_LOCKED: [

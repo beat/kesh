@@ -6142,8 +6142,8 @@ vat-returns-version-title = Version { $revision } — { $status }
 vat-returns-version-back = Back to the period
 journal-entries-freeze-vat-return-link = See the filed return
 journal-entries-freeze-vat-return-remedy = To correct this entry in its period, an administrator reopens the filed return of this period; otherwise, post a correcting entry dated in an open period.
-vat-recoding-remedy-vat-return-frozen = Before this entry can be recoded, an administrator must reopen the VAT return of its period.
-vat-recoding-remedy-vat-period-filed = Before this entry can be recoded, an administrator must reopen the VAT return of its period.
+vat-recoding-remedy-vat-return-frozen = Before this entry can be recoded, an administrator must reopen the VAT return of its period, and lift the period lock if it also covers that period.
+vat-recoding-remedy-vat-period-filed = Before this entry can be recoded, an administrator must reopen the VAT return of its period, and lift the period lock if it also covers that period.
 # Epic 84 — the VAT code fixed under a period lock (maintainer's decision)
 vat-recoding-remedy-period-locked = Before this entry can be recoded, an administrator must first lift the period lock or move it back before its date.
 # Story 84-4b — code review P1

@@ -6234,8 +6234,8 @@ vat-returns-version-title = Version { $revision } — { $status }
 vat-returns-version-back = Retour à la période
 journal-entries-freeze-vat-return-link = Voir le décompte déposé
 journal-entries-freeze-vat-return-remedy = Pour corriger cette écriture dans sa période, un administrateur rouvre le décompte déposé de cette période ; sinon, passez une écriture correctrice datée d’une période ouverte.
-vat-recoding-remedy-vat-return-frozen = Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période.
-vat-recoding-remedy-vat-period-filed = Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période.
+vat-recoding-remedy-vat-return-frozen = Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période, et lever le verrou de période s’il la couvre aussi.
+vat-recoding-remedy-vat-period-filed = Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période, et lever le verrou de période s’il la couvre aussi.
 # Epic 84 — le code TVA figé sous verrou de période (décision du mainteneur)
 vat-recoding-remedy-period-locked = Pour recoder cette écriture, un administrateur doit d’abord lever le verrou de période ou le reculer avant sa date.
 # Story 84-4b — revue de code P1

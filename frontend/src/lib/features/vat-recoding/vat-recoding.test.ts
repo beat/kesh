@@ -419,7 +419,7 @@ describe('remedeGel et phraseDeGel (AC-3)', () => {
 		);
 		expect(remedeGel('ACCOUNT_FROZEN_FULL')).toBe('Levez le gel du compte pour la recoder.');
 		// Story 84-4b (AC-15) — le remède du décompte déposé : le rouvrir.
-		const rouvrir = 'Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période.';
+		const rouvrir = 'Pour recoder cette écriture, un administrateur doit rouvrir le décompte de TVA de sa période, et lever le verrou de période s’il la couvre aussi.';
 		expect(remedeGel('VAT_RETURN_FROZEN')).toBe(rouvrir);
 		expect(remedeGel('VAT_PERIOD_FILED')).toBe(rouvrir);
 		// Epic 84 (décision du mainteneur) — le verrou de période fige le code TVA : le lever.

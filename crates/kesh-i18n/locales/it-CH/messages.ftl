@@ -6137,8 +6137,8 @@ vat-returns-version-title = Versione { $revision } — { $status }
 vat-returns-version-back = Ritorno al periodo
 journal-entries-freeze-vat-return-link = Vedere il rendiconto depositato
 journal-entries-freeze-vat-return-remedy = Per correggere questa registrazione nel suo periodo, un amministratore riapre il rendiconto depositato di questo periodo; altrimenti, registrate una scrittura correttiva datata in un periodo aperto.
-vat-recoding-remedy-vat-return-frozen = Per ricodificare questa registrazione, un amministratore deve riaprire il rendiconto IVA del suo periodo.
-vat-recoding-remedy-vat-period-filed = Per ricodificare questa registrazione, un amministratore deve riaprire il rendiconto IVA del suo periodo.
+vat-recoding-remedy-vat-return-frozen = Per ricodificare questa registrazione, un amministratore deve riaprire il rendiconto IVA del suo periodo, e togliere il blocco del periodo se copre anch’esso il periodo.
+vat-recoding-remedy-vat-period-filed = Per ricodificare questa registrazione, un amministratore deve riaprire il rendiconto IVA del suo periodo, e togliere il blocco del periodo se copre anch’esso il periodo.
 # Epic 84 — il codice IVA bloccato dal blocco del periodo (decisione del manutentore)
 vat-recoding-remedy-period-locked = Per ricodificare questa registrazione, un amministratore deve prima togliere il blocco del periodo o anticiparlo a prima della sua data.
 # Story 84-4b — revisione del codice P1

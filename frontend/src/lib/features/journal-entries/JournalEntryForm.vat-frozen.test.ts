@@ -108,7 +108,9 @@ const GEL_PERIODE: EditPermission = {
 const SANS_GEL: EditPermission = { amounts: PERMIS, vatAttributes: PERMIS, otherAttributes: PERMIS, freezes: [] };
 const VERROU: FreezeCause = { code: 'PERIOD_LOCKED', label: '2026-03-31', details: { through: '2026-03-31' } };
 // La table des gels sous verrou de période (Epic 84, décision du mainteneur) : montants et
-// codes TVA refusés, autres attributs avec accusé.
+// codes TVA refusés, autres attributs avec accusé. ⚠️ Garde de forme seulement : la fiche
+// n'offre pas *Modifier* sous verrou (le `PUT` refuse tout geste, `writer_refusal`) ; le
+// test vérifie que le formulaire, s'il était monté dans cet état, figerait le code TVA.
 const SOUS_VERROU: EditPermission = {
 	amounts: { verdict: 'refused', cause: VERROU },
 	vatAttributes: { verdict: 'refused', cause: VERROU },
@@ -265,7 +267,7 @@ describe('JournalEntryForm — gel des attributs de TVA (84-3b, AC-11)', () => {
 		expect(screen.getByTestId('journal-entry-vat-frozen').textContent?.trim()).toBe('Les codes TVA de cette écriture ne se modifient pas.');
 	});
 
-	it('verrou de période : la TVA est figée, sans accusé offert, et la phrase le dit (Epic 84)', async () => {
+	it('garde de forme — verrou de période : la TVA est figée, sans accusé offert, et la phrase le dit (Epic 84)', async () => {
 		monter(CODEE, SOUS_VERROU);
 		await settle();
 		expect(champCode(0).disabled).toBe(true);

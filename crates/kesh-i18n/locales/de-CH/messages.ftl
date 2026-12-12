@@ -6136,8 +6136,8 @@ vat-returns-version-title = Version { $revision } — { $status }
 vat-returns-version-back = Zurück zur Periode
 journal-entries-freeze-vat-return-link = Eingereichte Abrechnung anzeigen
 journal-entries-freeze-vat-return-remedy = Um diese Buchung in ihrer Periode zu korrigieren, öffnet ein Administrator die eingereichte Abrechnung dieser Periode wieder; andernfalls erfassen Sie eine Korrekturbuchung mit Datum in einer offenen Periode.
-vat-recoding-remedy-vat-return-frozen = Damit diese Buchung umcodiert werden kann, muss ein Administrator die MWST-Abrechnung ihrer Periode wieder öffnen.
-vat-recoding-remedy-vat-period-filed = Damit diese Buchung umcodiert werden kann, muss ein Administrator die MWST-Abrechnung ihrer Periode wieder öffnen.
+vat-recoding-remedy-vat-return-frozen = Damit diese Buchung umcodiert werden kann, muss ein Administrator die MWST-Abrechnung ihrer Periode wieder öffnen und die Periodensperre aufheben, falls sie die Periode ebenfalls abdeckt.
+vat-recoding-remedy-vat-period-filed = Damit diese Buchung umcodiert werden kann, muss ein Administrator die MWST-Abrechnung ihrer Periode wieder öffnen und die Periodensperre aufheben, falls sie die Periode ebenfalls abdeckt.
 # Epic 84 — der MWST-Code unter Periodensperre fixiert (Entscheid des Maintainers)
 vat-recoding-remedy-period-locked = Damit diese Buchung umcodiert werden kann, muss ein Administrator zuerst die Periodensperre aufheben oder vor ihr Datum zurücksetzen.
 # Story 84-4b — Code-Review P1

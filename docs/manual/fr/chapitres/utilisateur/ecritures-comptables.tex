@@ -305,8 +305,9 @@ comprises, l'auteur --- ou la clé d'API --- et l'heure. C'est l'exigence de l'a
 et de l'Olico~: \emph{on ne demande pas de ne jamais se tromper, on demande que la
 correction soit apparente}. Une fois l'exercice clôturé, ou la période verrouillée,
 les montants de l'écriture sont figés et ne se corrigent plus que par contre-passation~; ce
-que le gel laisse corrigeable --- code TVA, base déclarée, comptes analytiques, libellé --- se
-corrige par \emph{Modifier les attributs} (\S\ref{sec:modifier-attributs}). La fiche d'une écriture
+que le gel laisse corrigeable --- comptes analytiques et libellé~; le code TVA et la base
+déclarée y sont figés (\S\ref{sec:ecriture-lecture-seule}) --- se corrige par \emph{Modifier
+les attributs} (\S\ref{sec:modifier-attributs}). La fiche d'une écriture
 modifiée porte la mention \textbf{«~Modifiée~»}, et son lien \textbf{Historique} ouvre le
 journal d'audit filtré sur elle --- sa création, chacune de ses modifications, avant et après
 (rôles Administrateur et Comptable).
@@ -414,7 +415,8 @@ et Comptable~:
 \begin{itemize}
     \item sous \textbf{gel complet}, exercice clôturé ou verrou de période, la fiche n'offre
           ni \emph{Modifier} ni \emph{Supprimer} et affiche le \textbf{motif}, qui ne parle
-          plus que des \textbf{montants} et dit quoi faire~: le plus souvent, les corriger par
+          plus que des \textbf{montants} (et, sous verrou de période, des codes TVA) et dit
+          quoi faire~: le plus souvent, les corriger par
           une contre-passation (datée après la borne, offerte quand elle est possible)~; sous
           gel complet, il nomme aussi la levée du gel par un administrateur. Sous exercice
           clôturé ou verrou de période, la fiche offre \emph{Modifier les attributs} quand

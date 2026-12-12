@@ -206,7 +206,10 @@ describe('editPermissionNotice — ce que les gels ajoutent au motif', () => {
 		expect(n.remaining).not.toContain('tout');
 	});
 
-	it('une pièce sous verrou de période, bouton offert : jamais le code TVA corrigeable, le verrou le fige (Epic 84)', () => {
+	// Garde de forme seulement : sous verrou, une pièce n'offre plus le bouton (code TVA figé,
+	// libellé gardé par la pièce — `line-attributes-offer.ts`, et le test de page « pièce sous
+	// verrou : absent »). Si un état futur l'offrait, la phrase ne promettrait pas le code TVA.
+	it('garde de forme — une pièce sous verrou de période, bouton offert : jamais le code TVA corrigeable (Epic 84)', () => {
 		const n = editPermissionNotice(fiche(false, 'OWNED_BY_INVOICE', permission(VERROU, [VERROU])), true)!;
 		expect(n.cause).toContain('La période est verrouillée');
 		expect(n.remaining).toBe(
