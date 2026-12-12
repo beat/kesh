@@ -6211,4 +6211,6 @@ error-price-type-not-served = I prezzi IVA inclusa non sono ancora supportati; i
 error-line-price-type-not-served = Riga { $line }: i prezzi IVA inclusa non sono ancora supportati; inserisca il prezzo IVA esclusa.
 error-vat-code-required = Riga/e { $lines }: a questa data è richiesto un codice IVA; scelga il codice di ogni riga prima di convalidare.
 error-invoice-unpriced-line-vat-field = Riga { $line }: una riga di commento o di titolo non porta il campo { $field }.
-error-contact-vat-number-invalid = Numero IVA non valido: { $reason }
+error-contact-vat-number-invalid-swiss = Numero IVA svizzero non valido: si scrive CHE seguito da nove cifre (CHE-123.456.789), con una cifra di controllo corretta.
+error-contact-vat-number-invalid-foreign = Numero IVA non valido: conta da 2 a 20 lettere o cifre, spazi, punti e trattini esclusi.
+error-designated-account-wrong-role = Il conto { $account }, designato come { $setting } in Amministrazione → Fatturazione, non ha il ruolo di IVA dovuta nel piano dei conti; una fattura codificata vi registra la sua IVA.

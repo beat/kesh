@@ -568,6 +568,12 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
    sont lues une fois et passées, le résultat est un type somme sans bras par défaut, le jugement du gel de l'étape 4 est une
    fonction appelable seule, sans les contrôles (cas (b) de 86-4a), les noms de `data-testid` de
    l'AC-11 existent (86-4b les relit à son étape 0).
+6. **85-3 P2-L4, transmis par 85-4a (revue de code P1, L1)** : `ligne_pied_d_avoir`
+   (`kesh-db/src/repositories/invoices.rs`) porte le `revenue_account_id` **brut** de la ligne d'avoir ; l'écriture de
+   la vente porte le compte **effectif** (défaut résolu, matérialisé à la validation, étape 2 quater de
+   `validate_invoice`). Avant de ventiler l'avoir par (compte, code) (`CodePied`), résoudre le compte de chaque ligne
+   d'avoir comme le générateur codé de la vente (`generate_coded_invoice_journal_lines`) — 85-4a ne l'a fait que pour
+   la facture.
 
 ## Change Log
 

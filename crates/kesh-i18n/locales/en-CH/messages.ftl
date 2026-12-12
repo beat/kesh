@@ -6216,4 +6216,6 @@ error-price-type-not-served = Prices including VAT are not supported yet; enter 
 error-line-price-type-not-served = Line { $line }: prices including VAT are not supported yet; enter the price excluding VAT.
 error-vat-code-required = Line(s) { $lines }: a VAT code is required at this date; choose the code of each line before validating.
 error-invoice-unpriced-line-vat-field = Line { $line }: a comment or heading line carries no { $field } field.
-error-contact-vat-number-invalid = Invalid VAT number: { $reason }
+error-contact-vat-number-invalid-swiss = Invalid Swiss VAT number: it is written CHE followed by nine digits (CHE-123.456.789), with a correct check digit.
+error-contact-vat-number-invalid-foreign = Invalid VAT number: it has 2 to 20 letters or digits, spaces, dots and hyphens not counted.
+error-designated-account-wrong-role = Account { $account }, designated as { $setting } in Administration → Invoicing, does not carry the VAT payable role in the chart of accounts; a coded invoice posts its VAT to it.

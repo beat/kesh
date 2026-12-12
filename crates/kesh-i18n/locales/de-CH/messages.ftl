@@ -6210,4 +6210,6 @@ error-price-type-not-served = Preise inklusive MWST werden noch nicht unterstüt
 error-line-price-type-not-served = Zeile { $line }: Preise inklusive MWST werden noch nicht unterstützt; erfassen Sie den Preis exklusive MWST.
 error-vat-code-required = Zeile(n) { $lines }: An diesem Datum ist ein MWST-Code erforderlich; wählen Sie vor dem Freigeben den Code jeder Zeile.
 error-invoice-unpriced-line-vat-field = Zeile { $line }: Eine Kommentar- oder Titelzeile trägt kein Feld { $field }.
-error-contact-vat-number-invalid = Ungültige MWST-Nummer: { $reason }
+error-contact-vat-number-invalid-swiss = Ungültige schweizerische MWST-Nummer: Sie besteht aus CHE und neun Ziffern (CHE-123.456.789), mit richtiger Prüfziffer.
+error-contact-vat-number-invalid-foreign = Ungültige MWST-Nummer: Sie hat 2 bis 20 Buchstaben oder Ziffern; Leerzeichen, Punkte und Bindestriche zählen nicht.
+error-designated-account-wrong-role = Das Konto { $account }, unter Administration → Fakturierung als { $setting } bestimmt, trägt im Kontenplan nicht die Rolle geschuldete MWST; eine codierte Rechnung bucht ihre MWST darauf.

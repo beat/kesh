@@ -1282,15 +1282,208 @@ async fn le_numero_tva_d_un_contact(pool: MySqlPool) {
     let (s, c) = post(&m.c, "/api/v1/contacts", corps("fr 123 456")).await;
     assert_eq!(s, 201, "{c}");
     assert_eq!(c["vatNumber"], "FR123456");
-    for faux in ["CHE-109.322.552", &"A".repeat(21), "X"] {
+    for (faux, raison) in [
+        ("CHE-109.322.552", "swiss_format"),
+        (&"A".repeat(21), "foreign_format"),
+        ("X", "foreign_format"),
+    ] {
         let (s, e) = post(&m.c, "/api/v1/contacts", corps(faux)).await;
         assert_eq!(
             (s, code_erreur(&e)),
             (400, "CONTACT_VAT_NUMBER_INVALID"),
             "{faux} {e}"
         );
-        assert_eq!(e["error"]["details"], json!({ "field": "vatNumber" }));
+        assert_eq!(
+            e["error"]["details"],
+            json!({ "field": "vatNumber", "reason": raison })
+        );
+        // Revue de code P1 (M1) : le message est celui du catalogue de la
+        // cause, sans texte de `kesh-core` réinjecté.
+        let cle = if raison == "swiss_format" {
+            "error-contact-vat-number-invalid-swiss"
+        } else {
+            "error-contact-vat-number-invalid-foreign"
+        };
+        assert_eq!(
+            e["error"]["message"],
+            bundle().format(&test_config().locale, cle, None),
+            "{faux}"
+        );
     }
+}
+
+// ---------------------------------------------------------------------------
+// Revue de code P1 — H1 (Q-4a-3) et M2
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_compte_de_tva_due_sans_le_role_est_refuse_en_le_nommant(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let b = creer(
+        &m,
+        facture(
+            &m,
+            "2025-03-10",
+            vec![
+                json!({ "description": "A", "quantity": "1", "unitPrice": "100",
+                "vatRate": "8.1", "vatCodeId": m.codes.normal }),
+            ],
+        ),
+    )
+    .await;
+    let id = b["id"].as_i64().unwrap();
+    for (role, attendu) in [
+        (None, Value::Null),
+        (Some("ForeignVatPayable"), json!("ForeignVatPayable")),
+    ] {
+        sqlx::query("UPDATE accounts SET role = ? WHERE id = ?")
+            .bind(role)
+            .bind(m.c.tva_due)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (s, e) = valider(&m, id).await;
+        assert_eq!(
+            (s, code_erreur(&e)),
+            (400, "DESIGNATED_ACCOUNT_WRONG_TYPE"),
+            "{e}"
+        );
+        let r = &e["error"]["details"]["rejected"][0];
+        assert_eq!(r["accountNumber"], "2200", "{e}");
+        assert_eq!(r["setting"], "vatPayable", "{e}");
+        assert_eq!(r["expectedRole"], "VatPayable", "{e}");
+        assert_eq!(r["actualRole"], attendu, "{e}");
+        assert!(
+            e["error"]["message"].as_str().unwrap().contains("2200"),
+            "le message nomme le compte : {e}"
+        );
+        // Rien n'est écrit, aucun numéro consommé.
+        let (_, g) = get(&m.c, &format!("/api/v1/invoices/{id}")).await;
+        assert_eq!(g["status"], "draft");
+        assert!(
+            g["invoiceNumber"].is_null() && g["journalEntryId"].is_null(),
+            "{g}"
+        );
+    }
+    // Rôle rendu : la validation passe.
+    sqlx::query("UPDATE accounts SET role = 'VatPayable' WHERE id = ?")
+        .bind(m.c.tva_due)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (s, v) = valider(&m, id).await;
+    assert_eq!(s, 200, "{v}");
+}
+
+/// Une facture codée validée, son identifiant et sa version.
+async fn codee_validee(m: &M, lignes: Vec<Value>, per_line: bool) -> (i64, Value) {
+    let b = creer(m, facture(m, "2025-03-10", lignes)).await;
+    let id = b["id"].as_i64().unwrap();
+    if per_line {
+        sqlx::query("UPDATE invoices SET vat_rounding = 'per_line' WHERE id = ?")
+            .bind(id)
+            .execute(&m.c.pool)
+            .await
+            .unwrap();
+    }
+    let (s, v) = valider(m, id).await;
+    assert_eq!(s, 200, "{v}");
+    assert!(
+        lignes_ecriture(&m.c.pool, v["journalEntryId"].as_i64().unwrap())
+            .await
+            .iter()
+            .any(|l| l.3.is_some()),
+        "montage : écriture codée"
+    );
+    (id, v)
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_facture_codee_se_regle_se_solde_s_avoue_et_se_devalide(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let a = m.c.seeded.accounts.clone();
+    sqlx::query(
+        "UPDATE company_invoice_settings SET default_discount_account_id = ? WHERE company_id = ?",
+    )
+    .bind(a["4000"])
+    .bind(m.c.seeded.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let normale = |prix: &str| {
+        json!({ "description": "A", "quantity": "1", "unitPrice": prix, "vatRate": "8.1",
+            "vatCodeId": m.codes.normal })
+    };
+    let export = json!({ "description": "E", "quantity": "1", "unitPrice": "50", "vatRate": "0",
+        "vatCodeId": m.codes.export });
+    let regler = |montant: &str, version: &Value| {
+        json!({ "settlementType": "internal_account", "accountId": a["1000"],
+            "amount": montant, "settledOn": "2025-04-15", "version": version })
+    };
+
+    // Règlement partiel puis solde du reste (escompte, part de TVA).
+    let (id, v) = codee_validee(&m, vec![normale("100")], false).await;
+    let (s, r) = post(
+        &m.c,
+        &format!("/api/v1/invoices/{id}/settlements"),
+        regler("90.00", &v["version"]),
+    )
+    .await;
+    assert!(s == 200 || s == 201, "règlement : {r}");
+    let (s, w) = post(
+        &m.c,
+        &format!("/api/v1/invoices/{id}/write-off"),
+        json!({ "nature": "discount", "settledOn": "2025-04-16",
+            "version": r["invoice"]["version"] }),
+    )
+    .await;
+    assert_eq!(s, 200, "solde du reste : {w}");
+    assert_eq!(dec_de(&w["invoice"]["amountDue"]), dec!(0), "{w}");
+
+    // Avoir d'une facture à deux codes, puis d'une pièce `per_line`.
+    for (lignes, per_line) in [
+        (vec![normale("100"), export.clone()], false),
+        (
+            vec![normale("0.185"), normale("0.185"), normale("0.185")],
+            true,
+        ),
+    ] {
+        let (id, _) = codee_validee(&m, lignes, per_line).await;
+        let (s, cn) = post(
+            &m.c,
+            "/api/v1/credit-notes",
+            json!({ "invoiceId": id, "date": "2025-04-20" }),
+        )
+        .await;
+        assert!(s == 200 || s == 201, "avoir (per_line = {per_line}) : {cn}");
+    }
+
+    // Règlement annulé, puis dévalidation.
+    let (id, v) = codee_validee(&m, vec![normale("100")], false).await;
+    let (s, r) = post(
+        &m.c,
+        &format!("/api/v1/invoices/{id}/settlements"),
+        regler("108.10", &v["version"]),
+    )
+    .await;
+    assert!(s == 200 || s == 201, "règlement : {r}");
+    let (_, liste) = get(&m.c, &format!("/api/v1/invoices/{id}/settlements")).await;
+    let sid = liste[0]["id"].as_i64().unwrap();
+    let (s, c) = post(
+        &m.c,
+        &format!("/api/v1/invoices/{id}/settlements/{sid}/cancel"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, 200, "annulation du règlement : {c}");
+    let (s, u) = post(
+        &m.c,
+        &format!("/api/v1/invoices/{id}/unvalidate"),
+        json!({ "version": c["invoice"]["version"] }),
+    )
+    .await;
+    assert_eq!(s, 200, "dévalidation : {u}");
+    assert_eq!(u["status"], "draft");
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

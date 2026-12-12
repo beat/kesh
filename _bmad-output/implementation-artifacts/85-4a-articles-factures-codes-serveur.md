@@ -1010,7 +1010,10 @@ manuel FR `facturation.tex`, `rapports-comptables.tex`.
 
 - **Q-4a-3** — Le compte de TVA due désigné **sans rôle `VatPayable`** : la seconde passe de `create_in_tx` refuse la
   ligne de TVA (rang 6) et la validation rend `500` (défaut structurel, AC-7). Tranché comme la fiche ; à reconsidérer
-  (refus de configuration nommé) — issue proposée.
+  (refus de configuration nommé) — issue proposée. *(Annoté à la revue de code P1 : tranchée par le coordinateur le
+  2026-12-12 — `400 DESIGNATED_ACCOUNT_WRONG_TYPE` nommant le compte, avant l'exercice et la numérotation ; corrigée
+  dans la story, test `un_compte_de_tva_due_sans_le_role_est_refuse_en_le_nommant`. L'issue n° 1 ci-dessous est
+  retirée, la n° 2 aussi : les mutations sont jouées.)*
 
 ### Issues à ouvrir (texte proposé)
 

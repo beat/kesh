@@ -2564,17 +2564,21 @@ pub(crate) fn vat_document_refusal(
                 serde_json::json!({ "line": line, "field": field }),
             )
         }
-        R::ContactVatNumberInvalid { message } => (
-            {
-                let mut args = FluentArgs::new();
-                args.set("reason", message.clone());
-                t_args(
-                    "error-contact-vat-number-invalid",
-                    &format!("Numéro TVA invalide : {message}"),
-                    &args,
-                )
-            },
-            serde_json::json!({ "field": "vatNumber" }),
+        // Revue de code P1 (M1) : une phrase par cause, traduite, sans texte de
+        // `kesh-core` ; `details.reason` en valeur fermée.
+        R::ContactVatNumberInvalid { suisse: true } => (
+            t(
+                "error-contact-vat-number-invalid-swiss",
+                "Numéro TVA suisse invalide : il s’écrit CHE suivi de neuf chiffres (CHE-123.456.789), avec un chiffre de contrôle juste.",
+            ),
+            serde_json::json!({ "field": "vatNumber", "reason": "swiss_format" }),
+        ),
+        R::ContactVatNumberInvalid { suisse: false } => (
+            t(
+                "error-contact-vat-number-invalid-foreign",
+                "Numéro TVA invalide : il compte de 2 à 20 lettres ou chiffres, espaces, points et tirets non comptés.",
+            ),
+            serde_json::json!({ "field": "vatNumber", "reason": "foreign_format" }),
         ),
     };
     Some((StatusCode::BAD_REQUEST, r.code(), message, details))
@@ -3769,6 +3773,20 @@ fn designated_account_wrong_type_response(
         .map(|a| {
             let compte = a.account_number.clone();
             let reglage = designated_setting_label(a.setting);
+            // Story 85-4a (Q-4a-3) : un compte du bon type sans le rôle que
+            // l'écriture codée exige (TVA due) — phrase propre, qui nomme le compte.
+            if a.role.is_some() {
+                let mut args = FluentArgs::new();
+                args.set("account", compte.clone());
+                args.set("setting", reglage.clone());
+                return t_args(
+                    "error-designated-account-wrong-role",
+                    &format!(
+                        "Le compte {compte}, désigné comme {reglage} dans Administration → Facturation, ne porte pas le rôle de TVA due au plan comptable ; une facture codée y écrit sa TVA."
+                    ),
+                    &args,
+                );
+            }
             let reel = designated_account_type_label(a.actual_type);
             let attendu = designated_account_type_label(a.expected_type);
             let fallback = format!(

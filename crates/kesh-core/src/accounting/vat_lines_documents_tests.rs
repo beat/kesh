@@ -661,6 +661,30 @@ fn bases_par_compte_et_code_tva_par_code_groupes_par_identifiant() {
     assert_eq!(credits, pd.brut);
 }
 
+/// Revue de code P1 (mutation M2 survivante au premier jeu) : deux codes au même
+/// taux donnent deux lignes de TVA, une par code et par groupe — la TVA « par
+/// taux » n'en écrirait qu'une.
+#[test]
+fn deux_codes_au_meme_taux_donnent_deux_lignes_de_tva() {
+    let lignes = [
+        lp(dec!(100), dec!(8.1), 7, 3200),
+        lp(dec!(50), dec!(8.1), 9, 3200),
+    ];
+    let pd = pied(
+        &lignes,
+        VatRounding::PerRate,
+        ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .unwrap();
+    let c = assembler_vente_codee(&pd, None, 2200).unwrap();
+    let impots: Vec<(i64, i16, Decimal)> = c
+        .iter()
+        .filter(|l| l.vat.role == VatLineRole::Tax)
+        .map(|l| (l.vat.code_id, l.vat.group, l.credit))
+        .collect();
+    assert_eq!(impots, vec![(7, 1, dec!(8.10)), (9, 2, dec!(4.05))]);
+}
+
 #[test]
 fn deux_taux_sous_un_meme_code_donnent_deux_lignes_de_tva_meme_groupe() {
     let lignes = [

@@ -233,7 +233,8 @@ Laissez le champ vide~: Kesh propose le code à l'enregistrement du brouillon. I
     \item Le code d'une ligne fixe son taux~: un taux saisi qui diffère est remplacé par celui du code, et un avertissement le dit. Si la catégorie du code n'a aucun taux à la date, le taux saisi reste, avec un avertissement.
     \item Un article peut porter un code (\emph{Articles}), qui se propose aux lignes ajoutées depuis lui pendant la saisie~; un brouillon rouvert repropose depuis le compte.
     \item Le brouillon accepte une ligne sans code~; la \textbf{validation} la refuse dans une année assujettie en méthode effective et en contre-prestations convenues, en nommant la ligne et le code qu'elle propose, sans le poser à votre place.
-    \item La validation contrôle le code de chaque ligne à la date de la facture, même dans une année qui n'est pas encore servie~: un code désactivé, d'achat ou non valide pour la méthode de l'année est refusé, avec le numéro de la ligne.
+    \item La validation contrôle le code de chaque ligne à la date de la facture, même dans une année qui n'est pas encore servie~: un code désactivé, d'achat ou non valide pour la méthode de l'année est refusé, avec le numéro de la ligne~; un code imposable l'est aussi à une date où la société n'est pas assujettie.
+    \item Une facture codée qui porte de la TVA l'écrit sur le compte de TVA due désigné (\emph{Administration} → \emph{Facturation})~: ce compte doit porter le rôle de TVA due au plan comptable, sinon la validation est refusée en nommant le compte.
     \item Une ligne de commentaire ou de titre ne porte pas de code.
     \item Les prix saisis TVA comprise ne sont pas encore pris en charge~: le prix d'une ligne est hors taxe.
 \end{itemize}
@@ -242,6 +243,8 @@ Laissez le champ vide~: Kesh propose le code à l'enregistrement du brouillon. I
     l'enregistrement, code d'achat ou de diminution & une ligne de vente porte un code de vente ou hors champ, suisse & choisissez un code de vente \\
     la validation, ligne sans code & la ligne ne compterait pas au décompte de TVA & choisissez le code de la ligne nommée (Kesh dit celui qu'il propose), puis validez \\
     la validation, code désactivé ou non valide pour la méthode & le code ne s'emploie pas à la date de la facture & choisissez un autre code pour la ligne nommée \\
+    la validation, code imposable hors assujettissement & la société n'est pas assujettie à la date de la facture & choisissez un code non imposable, ou corrigez la date ou les paramètres TVA \\
+    la validation, compte de TVA due sans le rôle de TVA due & la TVA d'une facture codée s'écrit sur ce compte & un administrateur donne au compte nommé le rôle de TVA due au plan comptable, ou désigne un autre compte \\
 \end{keshrefus}
 
 %%── 7 ──

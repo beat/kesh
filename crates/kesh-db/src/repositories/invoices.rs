@@ -2853,6 +2853,28 @@ pub async fn validate_invoice(
             &lines_before,
         )
         .await?;
+        // (2 sexies) Story 85-4a (Q-4a-3, tranchée par le coordinateur) — une
+        // année servie écrit ses lignes de TVA sur le compte de TVA due désigné,
+        // que le contrôle de l'Epic 81 (rangs 6 et 6 bis) exige au rôle
+        // `VatPayable`. Un compte sans ce rôle (ou au rôle d'une TVA étrangère)
+        // est refusé ICI, avant l'exercice et la numérotation, en nommant le
+        // compte (`400 DESIGNATED_ACCOUNT_WRONG_TYPE`), et non à la seconde passe.
+        // `match` exhaustif sans bras `_` (AC-8) : une variante neuve rougit ici.
+        let ecrit_une_tva_codee = match service {
+            kesh_core::accounting::vat_lines::ServiceDocumentsCodes::Servi => {
+                pied_valide.par_taux.iter().any(|t| t.tva > Decimal::ZERO)
+            }
+            kesh_core::accounting::vat_lines::ServiceDocumentsCodes::NonAssujetti
+            | kesh_core::accounting::vat_lines::ServiceDocumentsCodes::NonServi(_) => false,
+        };
+        if ecrit_une_tva_codee {
+            super::sale_documents_vat::controler_le_role_de_la_tva_due(
+                &mut tx,
+                company_id,
+                settings.default_vat_payable_account_id,
+            )
+            .await?;
+        }
 
         // (3) Fiscal year ouvert couvrant invoice.date.
         let fy = fiscal_years::find_open_covering_date(&mut tx, company_id, invoice_before.date)

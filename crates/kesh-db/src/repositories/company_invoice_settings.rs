@@ -1287,6 +1287,7 @@ impl DesignatedAccountsSnapshot {
                         setting: role.setting(),
                         expected_type: expected,
                         actual_type: a.account_type,
+                        role: None,
                     })
                 }
                 Some(a) if !a.postable => non_postable.push(NonPostableAccount {

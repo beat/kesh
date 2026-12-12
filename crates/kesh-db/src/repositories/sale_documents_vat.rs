@@ -516,6 +516,46 @@ pub async fn controler_validation(
     Ok(service)
 }
 
+/// Story 85-4a (Q-4a-3, tranchée par le coordinateur) — le compte de TVA due
+/// désigné d'une facture codée qui écrit de la TVA porte le rôle `VatPayable` ;
+/// sinon `DesignatedAccountsWrongType` qui nomme le compte, son réglage et son
+/// rôle (`details.rejected[].expectedRole`, `actualRole`). Un compte absent,
+/// d'une autre société ou archivé n'est pas jugé ici : les refus existants
+/// (`ConfigurationRequired`, `InactiveOrInvalidAccounts`) le nomment plus loin.
+pub async fn controler_le_role_de_la_tva_due(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    compte: Option<i64>,
+) -> Result<(), DbError> {
+    use crate::errors::{
+        DesignatedSetting, RoleRefuse, WrongTypeDesignatedAccount, WrongTypeDesignatedAccounts,
+    };
+    let Some(id) = compte else { return Ok(()) };
+    let Some(a) = accounts::find_by_id_in_company(&mut **tx, id, company_id).await? else {
+        return Ok(());
+    };
+    if !a.active {
+        return Ok(());
+    }
+    let role = a.role.map(|r| r.as_str().to_string());
+    if role.as_deref() == Some("VatPayable") {
+        return Ok(());
+    }
+    Err(DbError::DesignatedAccountsWrongType(
+        WrongTypeDesignatedAccounts::new([WrongTypeDesignatedAccount {
+            account_id: a.id,
+            account_number: a.number.clone(),
+            setting: DesignatedSetting::VatPayable,
+            expected_type: crate::entities::AccountType::Liability,
+            actual_type: a.account_type,
+            role: Some(RoleRefuse {
+                expected: "VatPayable",
+                actual: role,
+            }),
+        }]),
+    ))
+}
+
 /// Les avertissements pays d'une facture validée, sur le pays et le numéro
 /// **figés** (AC-12).
 pub async fn avertissements_pays_figes(

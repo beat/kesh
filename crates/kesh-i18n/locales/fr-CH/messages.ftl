@@ -6308,4 +6308,6 @@ error-price-type-not-served = Les prix saisis TVA comprise ne sont pas encore pr
 error-line-price-type-not-served = Ligne { $line } : les prix saisis TVA comprise ne sont pas encore pris en charge ; saisissez le prix hors taxe.
 error-vat-code-required = Ligne(s) { $lines } : un code TVA est exigé à cette date ; choisissez le code de chaque ligne avant de valider.
 error-invoice-unpriced-line-vat-field = Ligne { $line } : une ligne de commentaire ou de titre ne porte pas de champ { $field }.
-error-contact-vat-number-invalid = Numéro TVA invalide : { $reason }
+error-contact-vat-number-invalid-swiss = Numéro TVA suisse invalide : il s’écrit CHE suivi de neuf chiffres (CHE-123.456.789), avec un chiffre de contrôle juste.
+error-contact-vat-number-invalid-foreign = Numéro TVA invalide : il compte de 2 à 20 lettres ou chiffres, espaces, points et tirets non comptés.
+error-designated-account-wrong-role = Le compte { $account }, désigné comme { $setting } dans Administration → Facturation, ne porte pas le rôle de TVA due au plan comptable ; une facture codée y écrit sa TVA.

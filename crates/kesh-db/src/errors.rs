@@ -1289,6 +1289,19 @@ pub struct WrongTypeDesignatedAccount {
     /// Le type que le compte porte au moment d'écrire (validation d'une
     /// facture ou d'une facture fournisseur, solde du reste).
     pub actual_type: AccountType,
+    /// Story 85-4a (Q-4a-3) — pour un compte du bon type mais **sans le rôle**
+    /// que l'écriture codée exige (TVA due de la validation d'une facture
+    /// codée) : le rôle exigé (`VatPayable`) et le rôle porté (`None` = aucun).
+    /// `None` pour un refus de type seul (Story 35-3).
+    pub role: Option<RoleRefuse>,
+}
+
+/// Story 85-4a (Q-4a-3) — le rôle exigé d'un compte désigné et celui qu'il porte,
+/// valeurs de l'API (`AccountRole::as_str`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoleRefuse {
+    pub expected: &'static str,
+    pub actual: Option<String>,
 }
 
 /// Liste **triée et non vide** des comptes désignés de mauvais type d'un refus
@@ -1351,13 +1364,22 @@ impl WrongTypeDesignatedAccounts {
             .0
             .iter()
             .map(|a| {
-                serde_json::json!({
+                let mut v = serde_json::json!({
                     "accountId": a.account_id,
                     "accountNumber": a.account_number,
                     "setting": a.setting.api_value(),
                     "expectedType": a.expected_type.as_str(),
                     "actualType": a.actual_type.as_str(),
-                })
+                });
+                // Story 85-4a (Q-4a-3) : le rôle, seulement pour un refus de rôle.
+                if let (Some(r), Some(o)) = (&a.role, v.as_object_mut()) {
+                    o.insert("expectedRole".into(), r.expected.into());
+                    o.insert(
+                        "actualRole".into(),
+                        r.actual.clone().map_or(serde_json::Value::Null, Into::into),
+                    );
+                }
+                v
             })
             .collect();
         serde_json::json!({ "rejected": rejected })
@@ -1546,7 +1568,11 @@ pub enum RefusDocumentTva {
     /// (`400 VALIDATION_ERROR`, `details { line, field }`).
     UnpricedLineField { line: usize, field: &'static str },
     /// Numéro TVA d'un contact mal formé (`400 CONTACT_VAT_NUMBER_INVALID`).
-    ContactVatNumberInvalid { message: String },
+    /// `suisse` : le numéro commence par `CHE` (forme ou chiffre de contrôle
+    /// faux) ; sinon la règle d'un numéro étranger (2 à 20 lettres ou chiffres).
+    /// Revue de code P1 (M1) : une cause fermée, traduite, jamais le texte de
+    /// `kesh-core`.
+    ContactVatNumberInvalid { suisse: bool },
 }
 
 impl RefusDocumentTva {
