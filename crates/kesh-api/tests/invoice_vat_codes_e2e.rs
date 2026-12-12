@@ -1352,7 +1352,13 @@ async fn un_compte_de_tva_due_sans_le_role_est_refuse_en_le_nommant(pool: MySqlP
         assert_eq!(r["accountNumber"], "2200", "{e}");
         assert_eq!(r["setting"], "vatPayable", "{e}");
         assert_eq!(r["expectedRole"], "VatPayable", "{e}");
-        assert_eq!(r["actualRole"], attendu, "{e}");
+        // Revue de code P3 (L-2) : la clé est présente, à `null` sans rôle (l'index
+        // serde rendrait `Null` pour une clé absente aussi).
+        assert_eq!(
+            r.as_object().unwrap().get("actualRole"),
+            Some(&attendu),
+            "{e}"
+        );
         assert!(
             e["error"]["message"].as_str().unwrap().contains("2200"),
             "le message nomme le compte : {e}"
@@ -1413,6 +1419,12 @@ async fn le_controle_du_role_ne_joue_que_pour_une_tva_codee_ecrite(pool: MySqlPo
     let b = creer(&m, codee("2026-03-10", m.codes.normal, "8.1")).await;
     let (s, v) = valider(&m, b["id"].as_i64().unwrap()).await;
     assert_eq!(s, 200, "année non servie : {v}");
+    // Revue de code P3 (L-3 c) : l'écriture d'une année non servie n'est pas codée.
+    let l = lignes_ecriture(&pool, v["journalEntryId"].as_i64().unwrap()).await;
+    assert!(
+        l.iter().all(|x| x.3.is_none()),
+        "écriture sans code : {l:?}"
+    );
     // Date non assujettie (2023, avant l'inscription), facture sans code : passe.
     taux_2018_2023(&pool, cid).await;
     let b = creer(
@@ -1549,7 +1561,10 @@ async fn une_facture_codee_se_regle_se_solde_s_avoue_et_se_devalide(pool: MySqlP
     assert_eq!(s, 200, "solde du reste : {w}");
     assert_eq!(dec_de(&w["invoice"]["amountDue"]), dec!(0), "{w}");
     // L'escompte de 18.10 TTC : la part de TVA (18.10 × 8,1 / 108,1 = 1.36) revient
-    // au compte de TVA de la vente (85-1), le reste à la charge d'escompte.
+    // au compte de TVA de la vente (85-1), le reste à la charge d'escompte. La
+    // correction n'est pas encore codée : 85-1 corrige le compte sans coder, le
+    // codage d'une diminution (qui hérite du code de la vente) est l'affaire de
+    // la story 85-5, qui fera évoluer ces deux lignes (`sans` → code de la vente).
     assert_eq!(
         ecriture(w["journalEntryId"].as_i64().unwrap()).await,
         trie(vec![
@@ -1560,10 +1575,12 @@ async fn une_facture_codee_se_regle_se_solde_s_avoue_et_se_devalide(pool: MySqlP
         "écriture du solde du reste"
     );
 
-    // Avoir d'une facture à deux codes, puis d'une pièce `per_line`.
+    // Avoir d'une facture à deux codes, puis d'une pièce `per_line`. Revue de code
+    // P3 (L-3 a) : les lignes sont posées dans l'ordre INVERSE des identifiants
+    // (exportation, puis normal) ; les groupes suivent les identifiants des codes.
     let cas = [
         (
-            vec![normale("100"), export.clone()],
+            vec![export.clone(), normale("100")],
             false,
             trie(vec![
                 (a["1100"], dec!(158.10), dec!(0), sans.clone()),

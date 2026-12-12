@@ -359,19 +359,11 @@ fn validate_optional_vat_number(raw: Option<String>) -> Result<Option<String>, A
     }
     // Revue de code P1 (M1), P2 (L-1) : la cause fermée vient de `kesh-core`
     // (numéro suisse ou étranger), traduite à la réponse.
-    use kesh_core::accounting::vat_settings::{
-        NumeroTvaContactInvalide, normaliser_numero_tva_contact,
-    };
-    normaliser_numero_tva_contact(&s)
+    kesh_core::accounting::vat_settings::normaliser_numero_tva_contact(&s)
         .map(Some)
         .map_err(|cause| {
             DbError::VatDocumentRefused(
-                kesh_db::errors::RefusDocumentTva::ContactVatNumberInvalid {
-                    suisse: match cause {
-                        NumeroTvaContactInvalide::FormeSuisse => true,
-                        NumeroTvaContactInvalide::FormeEtrangere => false,
-                    },
-                },
+                kesh_db::errors::RefusDocumentTva::ContactVatNumberInvalid { cause },
             )
             .into()
         })

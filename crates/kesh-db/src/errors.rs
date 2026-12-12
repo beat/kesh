@@ -1568,11 +1568,13 @@ pub enum RefusDocumentTva {
     /// (`400 VALIDATION_ERROR`, `details { line, field }`).
     UnpricedLineField { line: usize, field: &'static str },
     /// Numéro TVA d'un contact mal formé (`400 CONTACT_VAT_NUMBER_INVALID`).
-    /// `suisse` : le numéro commence par `CHE` (forme ou chiffre de contrôle
-    /// faux) ; sinon la règle d'un numéro étranger (2 à 20 lettres ou chiffres).
-    /// Revue de code P1 (M1) : une cause fermée, traduite, jamais le texte de
-    /// `kesh-core`.
-    ContactVatNumberInvalid { suisse: bool },
+    /// La cause fermée rendue par `kesh-core` (numéro suisse ou étranger) ; sa
+    /// valeur d'API (`details.reason`) est `cause.as_str()`. Revues de code P1
+    /// (M1), P3 (L-1) : une cause traduite, jamais le texte de `kesh-core`, et
+    /// une seule écriture des valeurs de `reason`.
+    ContactVatNumberInvalid {
+        cause: kesh_core::accounting::vat_settings::NumeroTvaContactInvalide,
+    },
 }
 
 impl RefusDocumentTva {

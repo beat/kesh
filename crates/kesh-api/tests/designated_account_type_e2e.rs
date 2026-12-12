@@ -233,6 +233,13 @@ fn rejected(body: &Value) -> Vec<(String, String, String, String)> {
         .iter()
         .map(|r| {
             assert!(r["accountId"].is_i64(), "accountId : {r}");
+            // Story 85-4a (revue de code P3, L-2) : un refus de TYPE ne porte pas
+            // les champs du refus de rôle (`expectedRole`, `actualRole`).
+            let o = r.as_object().unwrap();
+            assert!(
+                !o.contains_key("expectedRole") && !o.contains_key("actualRole"),
+                "refus de type sans champs de rôle : {r}"
+            );
             (
                 r["accountNumber"].as_str().unwrap().to_string(),
                 r["setting"].as_str().unwrap().to_string(),

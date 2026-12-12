@@ -2564,22 +2564,26 @@ pub(crate) fn vat_document_refusal(
                 serde_json::json!({ "line": line, "field": field }),
             )
         }
-        // Revue de code P1 (M1) : une phrase par cause, traduite, sans texte de
-        // `kesh-core` ; `details.reason` en valeur fermée.
-        R::ContactVatNumberInvalid { suisse: true } => (
-            t(
-                "error-contact-vat-number-invalid-swiss",
-                "Numéro TVA suisse invalide : il s’écrit CHE suivi de neuf chiffres (CHE-123.456.789), avec un chiffre de contrôle juste.",
-            ),
-            serde_json::json!({ "field": "vatNumber", "reason": "swiss_format" }),
-        ),
-        R::ContactVatNumberInvalid { suisse: false } => (
-            t(
-                "error-contact-vat-number-invalid-foreign",
-                "Numéro TVA invalide : il compte de 2 à 20 lettres ou chiffres, espaces, points et tirets non comptés.",
-            ),
-            serde_json::json!({ "field": "vatNumber", "reason": "foreign_format" }),
-        ),
+        // Revues de code P1 (M1), P3 (L-1) : une phrase par cause, traduite, sans
+        // texte de `kesh-core` ; `details.reason` est la valeur de la cause
+        // (`as_str`), écrite une seule fois, dans `kesh-core`.
+        R::ContactVatNumberInvalid { cause } => {
+            use kesh_core::accounting::vat_settings::NumeroTvaContactInvalide as N;
+            let message = match cause {
+                N::FormeSuisse => t(
+                    "error-contact-vat-number-invalid-swiss",
+                    "Numéro TVA suisse invalide : il s’écrit CHE suivi de neuf chiffres (CHE-123.456.789), avec un chiffre de contrôle juste.",
+                ),
+                N::FormeEtrangere => t(
+                    "error-contact-vat-number-invalid-foreign",
+                    "Numéro TVA invalide : il compte de 2 à 20 lettres ou chiffres, espaces, points et tirets non comptés.",
+                ),
+            };
+            (
+                message,
+                serde_json::json!({ "field": "vatNumber", "reason": cause.as_str() }),
+            )
+        }
     };
     Some((StatusCode::BAD_REQUEST, r.code(), message, details))
 }

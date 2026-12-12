@@ -952,6 +952,24 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
     ciblée `review-p2` (kesh-core entier, `invoice_vat_codes_e2e`, `textes_coherents`, lib kesh-api, binaires des
     contacts, `vat_settings_e2e`) : **2089 exécutés, 2089 passés, 5 ignorés**. Frontend non touché : pas de
     `front.sh` ni d'E2E.
+- 2026-12-12 — **Revue de code P3** (passe complète, modèle A) : 0 critique, 0 HIGH, 0 MEDIUM, 4 LOW du périmètre
+  (rapport `85-4a-review-p3.md`), corrigés en un lot.
+  - **L-1** : `RefusDocumentTva::ContactVatNumberInvalid { cause: NumeroTvaContactInvalide }` porte l'énum de `kesh-core`
+    jusqu'à `kesh-api/errors.rs`, qui rend `details.reason = cause.as_str()` : les valeurs `swiss_format` et
+    `foreign_format` ne sont plus écrites qu'une fois (kesh-core) ; `contacts.rs` passe la cause telle quelle.
+  - **L-2** : `actualRole` asserté présent (`get("actualRole") == Some(&null)`, non l'index qui rend `Null` pour une clé
+    absente) ; `designated_account_type_e2e.rs` asserte l'**absence** de `expectedRole` et `actualRole` dans un refus de
+    type (35-3).
+  - **L-3** : (a) cas à deux codes posé dans l'ordre inverse des identifiants (exportation puis normal), groupes
+    inchangés — le groupement par code est éprouvé ; (b) commentaire de renvoi à 85-5 sur la correction de TVA du solde
+    « sans code » ; (c) cas TDFN : « aucune ligne codée » asserté.
+  - **L-4** : relevé de l'entrée P2 corrigé ici, sans la réécrire : le journal `e854a/review-p2.log` ne porte plus la
+    nextest ciblée déclarée (« 2089/2089 ») — l'étiquette a été réemployée par l'orchestrateur pour la **nextest
+    complète** du commit `0774d3ef3`, dont le résultat est **8918 exécutés, 8918 passés, 29 ignorés** ; c'est ce
+    relevé qui vaut pour la P2. Étiquette neuve pour ce lot : `review-p3`.
+  - **Gates** : fmt ; clippy `--workspace --all-targets -D warnings` vert (`clippy-p3`) ; nextest **complète**
+    `review-p3` (place 2) : **8918 exécutés, 8918 passés, 29 ignorés**. Frontend non touché : pas de `front.sh` ni
+    d'E2E.
 
 ## Dev Agent Record
 
