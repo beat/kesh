@@ -956,7 +956,7 @@ matérialisation → **(2 quinquies) statut TVA, genre de toutes les lignes cod�
   `textes_coherents`) — tous corrigés.
 - `front.sh final` : check, lint-i18n-ownership, build verts ; test:unit **8923/8925** — deux échecs de la garde
   `vat-refusals.test.ts` (la § 10 de `docs/api-external.md` porte `VAT_CODE_REQUIRED` et `VAT_SALE_CODE_EXPECTED`) ;
-  liste `AUTRES_CODES_VAT` complétée, Vitest ciblé rejoué (voir ci-dessous).
+  liste `AUTRES_CODES_VAT` complétée (commit de test `vat-refusals.test.ts`), Vitest ciblé rejoué : **4/4** (`vitest-refus2`).
 - E2E partiel (port 3854, `e2e-final`) : `invoice-revenue-account`, `invoice-pied-par-taux`, `invoice-comment-lines`,
   `contacts`, `invoice-unvalidate` : **19 passés, 2 ignorés**. Aucune spec neuve ni touchée : la story est serveur
   (l'écran est 85-4b) ; aucune capture d'écran (aucun contrôle visible).

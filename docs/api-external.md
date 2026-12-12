@@ -859,6 +859,88 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
      "https://kesh.example.ch/api/v1/accounts/12/summary?date=2026-06-30"
 ```
 
+### Les factures client codées — code TVA des lignes, articles, contacts
+
+*(Depuis la release de l'Epic 85, story 85-4a, [#396](https://github.com/guycorbaz/kesh/issues/396).)*
+
+> ⚠️ **Changements de contrat** : (1) la **validation** d'une facture datée d'une année assujettie en méthode
+> effective et en contre-prestations convenues refuse une ligne chiffrée sans code TVA (`400 VAT_CODE_REQUIRED`) ;
+> (2) le **taux** d'une ligne codée (et d'un article codé) est **recalculé depuis le code** (avertissement
+> `VAT_RATE_FROM_CODE`) ; (3) l'**écriture de vente** d'une telle facture porte des lignes codées : une base par
+> (compte de produit, code), **une ligne de TVA par code** (et non plus par taux), liées par `vat_group` ;
+> (4) `PUT /products/{id}` **sans `vatCodeId` efface le code** de l'article (remplacement complet) ; (5) un `PUT`
+> de brouillon qui ne change que le code ou le type de prix d'une ligne est désormais **enregistré** (il était rendu
+> `200` sans rien écrire).
+
+- **Lignes de facture** (`POST /invoices`, `PUT /invoices/{id}`) : chaque ligne accepte `vatCodeId` (le code
+  **saisi**, facultatif), `priceType` (`net` ; `gross` → `400 PRICE_TYPE_NOT_SERVED` jusqu'à la prise en charge des
+  prix TTC) et `productId` (l'article dont vient la ligne, **transitoire : jamais enregistré**). `productId` sert au
+  rang « article » de la proposition et au type de prix (absent : celui de l'article, sinon `net`) ; il **ne fournit
+  pas de compte**. Un `productId` inconnu ou d'une autre société → `400 INVOICE_LINE_PRODUCT_NOT_FOUND`,
+  `details { line, productId }` (position 1-based de la première ligne refusée), même réponse dans les deux cas ; un
+  article archivé est accepté. Une ligne `comment` ou `heading` ne porte ni `vatCodeId` ni `productId` (`400
+  VALIDATION_ERROR`, `details { line, field }`). Un code saisi est contrôlé : existe dans la société
+  (`VAT_CODE_NOT_FOUND`), code de vente ou hors champ, suisse, **jamais une diminution** (`VAT_SALE_CODE_EXPECTED`),
+  `details { line, vatCodeId }` ; son activité, la méthode et l'assujettissement se jugent à la validation.
+- **Proposition** (ligne chiffrée sans `vatCodeId`) : le code de l'article (`productId`), filtré comme le défaut du
+  compte et remplacé par son équivalent pour la méthode de la date (source `article`) ; sinon le code par défaut du
+  **compte de produit effectif** (celui de la ligne, sinon celui des réglages ; source `account`) ou son équivalent
+  (`equivalence`). Un code d'achat, de correction, d'acquisition, de diminution ou étranger n'est jamais proposé. La
+  proposition n'est **posée que si son taux à la date de la facture égale le `vatRate` envoyé** (ou si sa catégorie
+  n'a pas de taux à cette date) ; sinon la ligne reste sans code, taux et montant inchangés, avec l'avertissement
+  `VAT_CODE_PROPOSAL_NOT_APPLIED` (`details { proposedVatCodeId, source, sent, codeRate }`). Un champ vidé est
+  re-proposé à l'enregistrement suivant. La réponse de `POST` et `PUT` rend, par ligne, `vatCodeId`, `priceType` et
+  `vatCodeSource` (`entered`, `article`, `account`, `equivalence`, absent sans code) ; `GET` rend `vatCodeId` et
+  `priceType`, jamais `vatCodeSource`.
+- **Taux depuis le code** : une ligne codée prend le taux de la catégorie de son code à la date de la facture (0 pour
+  un code sans catégorie : exportation, hors champ) ; un `vatRate` envoyé qui diffère est remplacé, avertissement
+  `VAT_RATE_FROM_CODE` (`details { sent, applied, vatCodeId }`, taux en nombres). Catégorie sans taux à la date : le
+  taux envoyé reste, contrôlé comme avant, avertissement `VAT_RATE_MISSING_AT_DATE` (`{ code, line, category }`). La
+  validation ne recalcule pas le taux.
+- **`warnings`** : les réponses d'écriture d'une facture (`POST`, `PUT`, `validate`) portent `warnings: [ { code,
+  line?, details? } ]` (tableau vide si rien) ; absent de `GET`. `line` est la position 1-based de la ligne de
+  facture (absente pour un avertissement de document). Codes : `VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`,
+  `VAT_CODE_COUNTRY_MISMATCH` (`details.case` : `domestic_customer` — exportation ou prestation à l'étranger, chiffres
+  220 ou 221, pour un client suisse ou liechtensteinois ; une prestation exonérée partage le chiffre 220 et avertit
+  aussi — ou `foreign_customer_with_vat_number` — ligne imposable pour un client étranger qui a un numéro TVA ; rien
+  sans pays connu), `VAT_DOCUMENT_NOT_CODED` (`details.reason` : `net_tax_rate`, `flat_rate`, `received`), et ceux de
+  l'écriture (`VAT_AMOUNT_DEVIATION`, `VAT_RATE_MISSING_AT_DATE`, forme de l'écriture comptable, `line` = la plus
+  petite position des lignes du code du groupe). L'audit de l'enregistrement et de la validation les porte en
+  `vatWarnings`.
+- **Validation** (`POST /invoices/{id}/validate`) : après les refus existants, les codes des lignes se contrôlent à la
+  date de la facture, **sur les positions des lignes** (`details.line`) : `VAT_SALE_CODE_EXPECTED`, puis
+  `VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE`, `VAT_CODE_NOT_REGISTERED`, `VAT_CODE_NOT_VALID_FOR_METHOD`,
+  `VAT_BASE_LINE_ON_VAT_ACCOUNT` — en toute année ; puis, année servie seulement, **`400 VAT_CODE_REQUIRED`**,
+  `details.lines: [ { position, proposedVatCodeId, proposedSource } ]` (la proposition du moment, jamais appliquée par
+  le serveur). Rien n'est écrit, aucun numéro consommé. Une ligne à total nul n'est pas exigée. Année servie,
+  l'écriture porte : la créance (première ligne, total arrondi compris), une base par (compte, code) — une par ligne
+  pour une facture créée avant cette release (`vatRounding = per_line`) —, une ligne de TVA par code au taux non nul
+  sur le compte de TVA due, puis l'arrondi (dernière ligne) ; `vat_group` numérote les codes dans l'ordre de leurs
+  identifiants. Les années en TDFN, en taux forfaitaire ou en contre-prestations reçues gardent l'écriture d'avant
+  (lignes sans code), avec `VAT_DOCUMENT_NOT_CODED` ; une date non assujettie aussi, sans avertissement. Le gel des
+  décomptes déposés tient (`409 VAT_PERIOD_FILED`, et `409 VAT_RETURN_FROZEN` à la dévalidation).
+- **Pays et numéro TVA figés** : la validation fige `supplyCountry` (le pays de l'adresse du contact, `null` s'il n'en
+  a pas — jamais un `CH` supposé) et `customerVatNumber` (le numéro TVA du contact) ; une modification du contact ne
+  les change plus ; la dévalidation les efface. Lecture : `GET /invoices/{id}` et toute réponse qui rend la facture.
+- **Articles** (`POST /products`, `PUT /products/{id}`) : `vatCodeId` (facultatif ; mêmes contrôles qu'une ligne, et
+  actif — au `PUT`, contrôlé seulement s'il change) et `priceType` (`net` ; absent : `defaultProductPriceType` des
+  réglages à la création, le type de l'article au `PUT`). ⚠️ `PUT` en remplacement complet : **omettre `vatCodeId`
+  efface le code**, comme `defaultRevenueAccountId`. Un code posé recalcule le taux de l'article au jour de Zurich
+  (`VAT_RATE_FROM_CODE`, ou `VAT_RATE_MISSING_AT_DATE` sans taux) ; le taux enregistré reste contrôlé
+  (`VAT_RATE_NOT_VALID_AT_DATE`, un taux désactivé renvoyé reste refusé). `warnings` sur les réponses de `POST` et
+  `PUT`. Changer le code d'un article ne touche aucune facture.
+- **Contacts** (`POST /contacts`, `PUT /contacts/{id}`) : `vatNumber` (facultatif, remplacement complet au `PUT`) ;
+  un numéro qui commence par `CHE` est contrôlé (forme, chiffre de contrôle, suffixe `TVA`/`MWST`/`IVA`/`VAT` accepté)
+  et rendu `CHE` + 9 chiffres ; tout autre numéro : 2 à 20 lettres ou chiffres (espaces, points et tirets retirés).
+  Refus `400 CONTACT_VAT_NUMBER_INVALID`, `details { field: "vatNumber" }`.
+- **Réglages** (`GET`/`PUT /company/invoice-settings`) : `defaultProductPriceType` (`net`), absent du corps :
+  préservé ; `gross` → `400 PRICE_TYPE_NOT_SERVED`.
+- **Proposition par la route** : `GET /vat-codes/proposal?context=sale_document&date=…[&accountId=…][&productId=…]`
+  rend la proposition d'une ligne de facture (même calcul que l'enregistrement) : `accountId` facultatif (absent : le
+  compte de produit des réglages), `source = "article"` quand l'article l'emporte. `productId` sans `context`, ou un
+  `context` inconnu → `400 VALIDATION_ERROR` ; un compte ou un article d'une autre société → `404`. Sans `context`, la
+  route rend ce qu'elle rendait.
+
 ### Les lignes d'une facture client — le type de ligne (`lineType`)
 
 *(Depuis la v0.20.0, [#1242](https://github.com/guycorbaz/kesh/issues/1242).)* Les lignes d'une facture client portent un type depuis la v0.20.0 : `priced` (ligne chiffrée — la seule forme d'avant, article du catalogue comme saisie libre), `comment` (texte seul) ou `heading` (titre de section). **Toutes les lignes existantes sont `priced`** ; aucune facture ni aucun avoir existant ne change.
@@ -3225,6 +3307,11 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `400` | `DESIGNATED_ACCOUNT_WRONG_TYPE` | `POST /invoices/{id}/validate` (créance, ou TVA due si la facture en porte) et `POST /supplier-invoices/{id}/validate` (compte créanciers, ou TVA récupérable si la facture en porte) : un compte **désigné dans les réglages de facturation**, de la company et actif, n'a plus le type que son réglage exige — retypé dans le plan comptable après sa désignation (créance et TVA récupérable : `Asset` ; TVA due et créanciers : `Liability`). Rien n'est écrit, aucun numéro n'est attribué. `details.rejected[{accountId, accountNumber, setting, expectedType, actualType}]`, `setting` parmi `receivable`, `vatPayable`, `payable`, `vatRecoverable`, les types en valeurs de l'API (`Asset`, `Liability`, `Revenue`, `Expense`), classés selon l'ordre de chaîne de leur numéro (`"10000"` avant `"2000"`), puis par identifiant, puis par réglage dans l'ordre de la liste ci-dessus (`receivable`, `vatPayable`, `payable`, `vatRecoverable`, qui n'est pas l'ordre alphabétique) ; un même compte faux pour deux réglages y figure deux fois. Le `message` nomme chaque compte, son réglage et les deux types, puis dit qu'un administrateur doit corriger le réglage dans *Administration → Facturation*. **Ordre** des refus des comptes désignés : absent ou archivé (`INACTIVE_OR_INVALID_ACCOUNTS`) → type (`DESIGNATED_ACCOUNT_WRONG_TYPE`, tous les comptes de mauvais type) → imputabilité (`ACCOUNT_NOT_POSTABLE`) ; un compte à la fois retypé et non imputable n'est nommé que par ce refus-ci. *(Depuis la v0.17.7 : changement de contrat — une validation qui réussissait sur un tel compte rend désormais ce refus.)* **`POST /invoices/{id}/write-off`** ne rend **plus** ce refus *(depuis la release de l'Epic 85 : changement de contrat, levé ; il avait été ajouté à la v0.18.0)* : la TVA d'un escompte ou d'une perte se corrige sur le compte de TVA de la vente, contre-passé tel qu'il est. Le `message` dit toujours qu'un administrateur doit corriger le réglage ; sa dernière phrase dit « l'opération pourra être relancée telle quelle » *(depuis la v0.18.0 ; « la validation » jusqu'à la v0.17.8)*, sur les trois routes. |
 | `400` | `NUMBER_FORMAT_UNRENDERABLE` | `POST /invoices/{id}/validate` et `POST /credit-notes` : le numéro de la pièce ne peut pas être produit par le format des réglages de facturation. Rien n'est écrit, aucun numéro n'est consommé. `details` : `document` (`invoice` \| `credit_note`) et `cause` — `too_long` (rendu de plus de 64 **octets** — une lettre accentuée en compte deux, « – » ou « € » trois, un emoji quatre : un nom d'exercice long sous `{FY}`), `brace_in_fiscal_year_name` (le nom de l'exercice porte une accolade et le format le reprend), `duplicate` (numéro déjà attribué dans la société : format sans compteur, sans exercice sur deux exercices, `{YEAR}` pour deux exercices commençant la même année, ou numéro attribué sous un format précédent), `invalid_format` (format enregistré illisible, posé hors de l'application). Le `message` nomme le format et l'exercice et dit qu'un administrateur doit corriger, et où. Réessayer tel quel rend le même refus. *(Depuis la v0.17.7 ; jusqu'à la v0.17.6, ces cas rendaient `500 INTERNAL_ERROR`, ou `409 RESOURCE_CONFLICT` pour un numéro déjà attribué.)* Le refus d'un format **sans compteur** à l'enregistrement (`PUT /company/invoice-settings`, `400 VALIDATION_ERROR`) n'est pas décrit ici : route d'administration, fermée aux clés. |
 | `400` | `VAT_RATE_NOT_VALID_AT_DATE` | `POST /invoices`, `PUT /invoices/{id}`, `POST /invoices/{id}/validate` (date de la facture), `POST /credit-notes` (date de la facture créditée, un taux désactivé depuis la validation compris), `POST /products`, `PUT /products/{id}` (non échu au jour de Zurich) : un taux de TVA n'est pas en vigueur à la date qui le juge — échu, futur, désactivé ou inconnu de la société. Rien n'est écrit. `details { date, rates, basis }` : `date` en ISO, `rates` les taux refusés en chaînes d'au moins deux décimales, `basis` parmi `documentDate`, `invoiceDate`, `today`. Le `message` dit la date au format suisse et le remède. ⚠️ *(Depuis la release de l'Epic 81, [#395](https://github.com/guycorbaz/kesh/issues/395) : changement de contrat — un taux actif à une autre date était accepté, un taux inconnu rendait `400 VALIDATION_ERROR`.)* Détail : § *Le taux de TVA à la date du document*. |
+| `400` | `VAT_CODE_REQUIRED` | *Depuis la release de l'Epic 85.* `POST /invoices/{id}/validate` d'une facture datée d'une année assujettie en méthode effective et en contre-prestations convenues : une ligne chiffrée n'a pas de code TVA. `details.lines: [ { position, proposedVatCodeId, proposedSource } ]` (la proposition du moment, que le serveur n'applique pas). Rien n'est écrit, aucun numéro consommé. Détail : § *Les factures client codées*. |
+| `400` | `VAT_SALE_CODE_EXPECTED` | *Depuis la release de l'Epic 85.* `POST`/`PUT /invoices` (ligne), `POST /invoices/{id}/validate`, `POST`/`PUT /products` : le code n'est pas un code de vente ou hors champ suisse (achat, correction, acquisition, diminution, autre juridiction). `details { line?, vatCodeId }`. |
+| `400` | `INVOICE_LINE_PRODUCT_NOT_FOUND` | *Depuis la release de l'Epic 85.* `POST`/`PUT /invoices` : `productId` d'une ligne inconnu ou d'une autre société (même réponse). `details { line, productId }`, première ligne refusée. |
+| `400` | `PRICE_TYPE_NOT_SERVED` | *Depuis la release de l'Epic 85.* `priceType` (ligne de facture, article) ou `defaultProductPriceType` (réglages) à `gross` : les prix saisis TVA comprise ne sont pas encore pris en charge. `details { line?, priceType: "gross" }`. |
+| `400` | `CONTACT_VAT_NUMBER_INVALID` | *Depuis la release de l'Epic 85.* `POST`/`PUT /contacts` : `vatNumber` mal formé (numéro suisse : forme ou chiffre de contrôle ; autre : 2 à 20 lettres ou chiffres). `details { field: "vatNumber" }`. |
 | `400` | `BANK_ACCOUNT_LEDGER_IS_CLAIM_ACCOUNT` | `POST /bank-accounts`, `PUT /bank-accounts/{id}` et `PATCH /bank-accounts/{id}` (lien) : le compte comptable lié est le **compte débiteurs** ou le **compte créanciers** désigné dans les réglages de facturation — chaque encaissement ou paiement par ce compte bancaire écrirait une écriture nulle. `details` : `accountId`, `accountNumber`, `claim` (`receivable` \| `payable`). Au `PUT` et au `PATCH`, seulement si le compte lié **change** : un compte bancaire déjà lié ainsi reste modifiable dans ses autres champs. Vient après le `409` de version et après `ACCOUNT_NOT_POSTABLE`. *(Depuis la v0.13.0.)* |
 | `400` | `CARD_NUMBER_NOT_ALLOWED` | `POST /bank-accounts`, `PUT /bank-accounts/{id}` : le nom, la description ou les quatre chiffres (`cardLast4`) d'une carte portent un numéro de carte complet ; `POST /onboarding/bank-account` : le nom de la banque ou la description — Kesh ne garde que les quatre derniers chiffres. `details.field` (`bankName` \| `description` \| `cardLast4`). Forme reconnue : note ¹² du §7. *(Depuis la v0.17.6.)* |
 | `400` | `CREDIT_CARD_LEDGER_MUST_BE_LIABILITY` | `POST /bank-accounts`, `PUT` et `PATCH /bank-accounts/{id}` : une carte de crédit sans compte lié, ou liée à un compte qui n'est pas un passif. `details.accountId` (`null` sans lien), `details.allowedTypes` = `["Liability"]`. *(Depuis la v0.17.6.)* |

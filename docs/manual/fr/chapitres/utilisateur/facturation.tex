@@ -215,6 +215,35 @@ Choisissez le compte dans la colonne \emph{Compte de produit}. Videz le champ po
     \item Une ligne avec un taux de TVA fait aussi passer la TVA due au compte de TVA désigné. % R052
 \end{itemize}
 
+\subsection{Le code TVA d'une ligne}\label{sec:code-tva-ligne}
+
+\keshconcept
+
+Dans une société assujettie, chaque ligne chiffrée d'une facture porte un \textbf{code TVA}~: c'est lui qui dit au décompte où compter la vente (\S\ref{sec:codes-tva}). Le code est copié sur la ligne~; changer plus tard le code d'un article ou d'un compte ne touche aucune facture existante. Le taux de la ligne est celui de la catégorie du code à la date de la facture.
+
+\keshmiseenoeuvre
+Laissez le champ vide~: Kesh propose le code à l'enregistrement du brouillon. Il prend, dans cet ordre, le code de l'article d'où vient la ligne, puis le code par défaut du compte de produit de la ligne (ou du compte par défaut de la société), et, si ce code ne vaut pas pour la méthode de décompte de l'année, son équivalent pour cette méthode. Un code que vous choisissez n'est jamais remplacé.
+
+\keshregles
+
+\begin{itemize}
+    \item Un champ vidé n'est pas un refus de code~: le code se propose de nouveau au prochain enregistrement.
+    \item Kesh ne propose jamais un code d'achat ni un code de diminution sur une ligne de vente, même s'il est le code par défaut du compte.
+    \item Le code proposé n'est posé que si son taux, à la date de la facture, est celui de la ligne~; sinon la ligne reste sans code, son taux et son montant ne changent pas, et un avertissement le dit. Le code d'une ligne n'est donc jamais posé au prix d'un montant changé.
+    \item Le code d'une ligne fixe son taux~: un taux saisi qui diffère est remplacé par celui du code, et un avertissement le dit. Si la catégorie du code n'a aucun taux à la date, le taux saisi reste, avec un avertissement.
+    \item Un article peut porter un code (\emph{Articles}), qui se propose aux lignes ajoutées depuis lui pendant la saisie~; un brouillon rouvert repropose depuis le compte.
+    \item Le brouillon accepte une ligne sans code~; la \textbf{validation} la refuse dans une année assujettie en méthode effective et en contre-prestations convenues, en nommant la ligne et le code qu'elle propose, sans le poser à votre place.
+    \item La validation contrôle le code de chaque ligne à la date de la facture, même dans une année qui n'est pas encore servie~: un code désactivé, d'achat ou non valide pour la méthode de l'année est refusé, avec le numéro de la ligne.
+    \item Une ligne de commentaire ou de titre ne porte pas de code.
+    \item Les prix saisis TVA comprise ne sont pas encore pris en charge~: le prix d'une ligne est hors taxe.
+\end{itemize}
+
+\begin{keshrefus}
+    l'enregistrement, code d'achat ou de diminution & une ligne de vente porte un code de vente ou hors champ, suisse & choisissez un code de vente \\
+    la validation, ligne sans code & la ligne ne compterait pas au décompte de TVA & choisissez le code de la ligne nommée (Kesh dit celui qu'il propose), puis validez \\
+    la validation, code désactivé ou non valide pour la méthode & le code ne s'emploie pas à la date de la facture & choisissez un autre code pour la ligne nommée \\
+\end{keshrefus}
+
 %%── 7 ──
 \subsection{Une facture tient sur une page}
 
@@ -268,6 +297,10 @@ Un compte qui a changé de type peut aussi reprendre son type d'origine au plan 
     \item \emph{Administration} → \emph{Facturation} refuse un compte du mauvais type et nomme un seul champ fautif à la fois. % R072
     \item L'avoir échappe à ces contrôles~: une facture émise doit rester annulable. Un compte archivé peut toutefois le bloquer (\S\ref{sec:avoir-compte-archive}). % R073
     \item Une validation qui croise une autre opération est rejouée. Après trois échecs, elle échoue sans rien enregistrer. % R075
+    \item Dans une année assujettie en méthode effective et en contre-prestations convenues, l'écriture porte des lignes codées~: une ligne de base par compte de produit et par code, une ligne de TVA due par code, liées entre elles~; le décompte de TVA les compte sans recodage. Une facture créée avant cette version écrit une ligne de base par ligne de facture.
+    \item Dans une année en méthode des taux de la dette fiscale nette, en taux forfaitaire ou en contre-prestations reçues, l'écriture reste celle d'avant, sans code, et un avertissement le dit~; les codes restent posés sur les lignes de la facture. Hors assujettissement, aucun code n'est exigé.
+    \item La validation fige le \textbf{pays} du client (celui de son adresse, rien s'il n'en a pas~: Kesh ne suppose jamais la Suisse) et son \textbf{numéro TVA} (\emph{Carnet d'adresses}). Une modification ultérieure du contact ne les change pas~; une dévalidation les efface.
+    \item Kesh avertit, sans bloquer, d'une exportation ou d'une prestation à l'étranger facturée à un client suisse ou liechtensteinois, et d'une vente imposable facturée à un client étranger qui a un numéro TVA. Limite~: une prestation exonérée partage le chiffre de l'exportation et déclenche aussi le premier avertissement.
 \end{itemize}
 
 \begin{keshrefus}
