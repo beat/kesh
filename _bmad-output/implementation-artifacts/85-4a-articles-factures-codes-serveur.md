@@ -893,6 +893,39 @@ onze, au-delà de la borne, et se déciderait alors avec l'orchestrateur.
 - 2026-12-10 — Validation P11 (ciblée sur la remédiation de la P10 ; passe ciblée, modèle C) : 0 critique, 0 HIGH, 0 MEDIUM, 1 LOW avant remédiation (décompte recompté sur cette entrée, périmètre : cette passe seule). La seule remédiation de la P10 (AC-8, verdict servi : « vrai pour `Servi` (aucune forme au taux net dans cette story : `ServiAuTauxNet` n'existe qu'à 86-4a) ») est juste : `grep -nF "sans forme au taux net"` ne rend plus aucun site dans 85-4a (les deux occurrences restantes sont dans l'entrée P9 et P10 du Change Log, relevés datés), `grep -nE "Servi \{ ?au_taux_net"` ne rend aucun site de production ; AC-8 (l. 347-351), *Extension prévue* (l. 360-368), AC-7 (l. 318) et la ligne 431 concordent avec 86-4a (`ServiAuTauxNet`, `Received { au_taux_net }`, `code()` inchangé). Le retour à la ligne de la l. 348 est sans effet de lecture. LOW, hors fiche (aucune correction) : 85-5 l. 549-550 écrit « vrai pour `Servi` (sans forme au taux net) », tournure exacte pour la forme d'aujourd'hui, à laisser ; le LOW de la P10 (88-3a2 AC-13 « si le type n'y est pas, 88-3a2 l'ajoute » contre l. 147 de cette fiche) reste à aligner dans 88-3a2 par son auteur. Axes exercés : `git show b15e00b26`, `grep -nF`/`-nE` des valeurs corrigées dans la fiche, 85-5 et le fichier d'epic, relecture AC-7, AC-8 et *Extension prévue*. Non exercés : compilation et tests (consignes communes) ; le fond de 85-4b, 85-5, 85-6, 85-7a, 86-5b. Statut `ready-for-dev` (aucun finding au-dessus de LOW).
 - 2026-12-11 — **Développement** (agent de développement, skill `bmad-dev-story`, non interactif). Détail au Dev Agent
   Record ci-dessous. Statut `review`.
+- 2026-12-12 — **Revue de code P1** (passe complète, modèle A) : 0 critique, 1 HIGH, 2 MEDIUM, 6 LOW (décompte du
+  rapport `85-4a-review-p1.md`). Prémisses relues au code avant chaque correctif ; commit `ac6079093`.
+  - **H1** (Q-4a-3, tranchée par le coordinateur) : prémisse juste (`validate_invoice`, seconde passe `VatLineRefused`
+    → `Invariant`). Corrigé : étape (2 sexies) de `validate_invoice`, année servie qui écrit de la TVA →
+    `sale_documents_vat::controler_le_role_de_la_tva_due`, `400 DESIGNATED_ACCOUNT_WRONG_TYPE` nommant le compte, avant
+    l'exercice et la numérotation ; `WrongTypeDesignatedAccount.role` (`expectedRole`, `actualRole` aux `details`),
+    message `error-designated-account-wrong-role` (quatre locales) ; test
+    `un_compte_de_tva_due_sans_le_role_est_refuse_en_le_nommant` (sans rôle puis rôle étranger : 400, brouillon, aucun
+    numéro). Contrat, manuel et Dev Agent Record (Q-4a-3 annotée, issues n° 1 et 2 retirées) alignés.
+  - **M1** : prémisse juste (`args.set("reason", message)` avec le texte français de `kesh-core`). Corrigé : cause
+    fermée `ContactVatNumberInvalid { suisse }`, deux messages traduits (`error-contact-vat-number-invalid-swiss`,
+    `-foreign`, quatre locales ; l'ancienne clé à `{ $reason }` retirée), `details.reason` (`swiss_format`,
+    `foreign_format`) ; test du message par le catalogue.
+  - **M2** : prémisse juste (aucun test sur l'écriture codée). Ajouté
+    `une_facture_codee_se_regle_se_solde_s_avoue_et_se_devalide` : règlement partiel puis solde du reste (escompte),
+    avoir d'une facture à deux codes et d'une pièce `per_line`, règlement annulé puis dévalidation — vert sans
+    changement de production.
+  - **L1** : 85-3 P2-L4 tracé dans la fiche 85-5 (*Recontrôle à l'étape 0*, point 6) : c'est la fiche 85-5 qui le porte.
+  - **L2** : lignes `VAT_CODE_NOT_FOUND` et `VAT_CODE_INACTIVE` de la table § 10 complétées (factures, validation,
+    articles, `details`). **L3** : vérifié, la section « Les factures client codées » est la première des factures
+    (avant le type de ligne) et porte le ⚠️ en tête : rien à changer. **L4** : conforme au précédent du taux (« avant le
+    statut ») ; écrit au contrat. **L5** : manuel, refus d'un code imposable hors assujettissement (et du compte de TVA
+    due sans rôle) ajoutés. **L6** : voir mutations.
+  - **Mutations jouées une par une** (chacune rouge constatée, puis remise ; journaux `e854a/mut-*`) : M1, M2, M3, M4,
+    M5, M6, M7, M8, M9, M10, M12, M13, M14, M15, M16, M17 — toutes rouges. M2 a **survécu** au premier jeu (une seule
+    TVA de code par taux dans les tests) : test ajouté `deux_codes_au_meme_taux_donnent_deux_lignes_de_tva`, puis M2
+    rouge. M9 jouée par un substitut observable (un avertissement du pré-contrôle rendu en refus) : rouge sur la facture
+    codée juste — le pré-contrôle produit bien la « TVA oubliée » qu'il faut jeter. M11 : grep, zéro site.
+  - **Gates** : fmt ; clippy `--workspace --all-targets -D warnings` vert ; nextest ciblée `p1-cible` (1096/1096) ;
+    nextest **complète** `review-p1` (place 2) : **8917 exécutés, 8917 passés, 29 ignorés**. Frontend non touché, écran
+    inchangé : pas de `front.sh` ni d'E2E.
+  - Écart de méthode déclaré : une retouche du fichier de test `invoice_vat_codes_e2e.rs` (fermeture `regler`) a été
+    faite par un petit script au lieu de l'outil d'édition (consignes communes) ; contenu relu et passé au gate.
 
 ## Dev Agent Record
 
