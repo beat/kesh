@@ -677,12 +677,12 @@ product-form-price = Prix unitaire
 product-form-vat-rate = Taux TVA
 product-form-vat-help = Taux suisses en vigueur depuis le 01.01.2024
 product-form-vat-choose = Choisir un taux
-product-form-vat-disabled-help = Le taux de cet article ({ $rate }%) a été désactivé : choisissez-en un.
+product-form-vat-disabled-help = Le taux de cet article ({ $rate } %) a été désactivé : choisissez-en un.
 product-list-vat-disabled-badge = Taux désactivé
-product-vat-exempt = 0,00 % — Exonéré
-product-vat-reduced = 2,60 % — Taux réduit
-product-vat-special = 3,80 % — Hébergement
-product-vat-normal = 8,10 % — Taux normal
+product-vat-exempt = { $rate } % — Exonéré
+product-vat-reduced = { $rate } % — Taux réduit
+product-vat-special = { $rate } % — Hébergement
+product-vat-normal = { $rate } % — Taux normal
 product-list-new = Nouveau produit
 product-list-edit = Modifier
 product-list-archive = Archiver
@@ -753,8 +753,6 @@ invoice-form-due-date = Échéance
 invoice-form-payment-terms = Conditions de paiement
 invoice-form-status = Statut
 invoice-form-number = N° de facture
-# Story 90-1 (#1874) : le pied du formulaire montre le hors taxe, et le nomme.
-invoice-form-total-ht = Total HT
 invoice-line-description = Description
 invoice-line-quantity = Quantité
 invoice-line-unit-price = Prix unitaire
@@ -1110,13 +1108,6 @@ invoice-error-bank-account-required = Choisissez un compte bancaire
 invoice-error-account-required = Choisissez un compte
 
 invoice-detail-paid-at-label = Payée le
-invoice-detail-subtotal-ht = Sous-total HT
-invoice-detail-vat-rate = TVA { $rate }%
-invoice-detail-rounding = Arrondi
-invoice-detail-rounding-estimated = Arrondi (estimé)
-invoice-detail-total-ttc = Total TTC
-invoice-detail-total-ttc-estimated = Total TTC (estimé)
-invoice-detail-total = Total
 
 # Erreurs validation paidAt
 invoice-error-mark-paid-not-validated = Seules les factures validées peuvent être marquées payées
@@ -5112,9 +5103,9 @@ vat-code-std-subv = Subventions et taxes de séjour
 vat-code-std-subv-description = Subventions, taxes de séjour et similaires (art. 18 al. 2 let. a à c LTVA)
 vat-code-std-dons = Dons, dividendes, dédommagements
 vat-code-std-dons-description = Dons, dividendes, dédommagements et autres (art. 18 al. 2 let. d à l LTVA)
-product-vat-normal-2018 = 7,70 % — Taux normal (2018-2023)
-product-vat-special-2018 = 3,70 % — Hébergement (2018-2023)
-product-vat-reduced-2018 = 2,50 % — Taux réduit (2018-2023)
+product-vat-normal-2018 = { $rate } % — Taux normal (2018-2023)
+product-vat-special-2018 = { $rate } % — Hébergement (2018-2023)
+product-vat-reduced-2018 = { $rate } % — Taux réduit (2018-2023)
 audit-log-entity-vat-code = Code TVA
 audit-log-action-vat-code-created = Code TVA créé
 audit-log-action-vat-code-updated = Code TVA modifié
@@ -5310,8 +5301,8 @@ reminders-error-pdf-with-message = { $label } : { $message }
 ## de facture, libellé d'un taux hors de la date (commun aux trois formulaires datés),
 ## assistant d'achat sans taux à la date, taux d'article hors vigueur. Taux et date
 ## reçus déjà formatés.
-invoice-line-vat-rate-not-valid-at-date-error = Ligne { $line } : le taux de TVA { $rate }% n’est pas en vigueur au { $date }. Choisissez un taux valide à cette date.
-common-vat-rate-option-not-valid-at-date = { $rate }% (non valide au { $date })
+invoice-line-vat-rate-not-valid-at-date-error = Ligne { $line } : le taux de TVA { $rate } % n’est pas en vigueur au { $date }. Choisissez un taux valide à cette date.
+common-vat-rate-option-not-valid-at-date = { $rate } % (non valide au { $date })
 common-vat-rates-none-at-date = Aucun taux de TVA en vigueur au { $date }. Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse (Paramètres → Codes TVA) ; sinon il saisit le taux daté (Paramètres → Taux de TVA).
 
 ## Story tva1-3 (Epic TVA-1) — Paramètres TVA : inscriptions, réglages par année,
@@ -6312,3 +6303,47 @@ error-invoice-unpriced-line-vat-field = Ligne { $line } : une ligne de commentai
 error-contact-vat-number-invalid-swiss = Numéro TVA suisse invalide : il s’écrit CHE suivi de neuf chiffres (CHE-123.456.789), avec un chiffre de contrôle juste.
 error-contact-vat-number-invalid-foreign = Numéro TVA invalide : il compte de 2 à 20 lettres ou chiffres, espaces, points et tirets non comptés.
 error-designated-account-wrong-role = Le compte { $account }, désigné comme { $setting } dans Administration → Facturation, ne porte pas le rôle de TVA due au plan comptable ; une facture codée y écrit sa TVA.
+
+## Story 85-4b (Epic 85) — articles, factures client et contacts codés : l'écran. Le taux d'un
+## gabarit est écrit par `formatSwissRate` ; le « % » est posé ici (« 8,1 % »).
+common-vat-rate = { $rate } %
+vat-codes-select-by-article = Selon l’article : { $label }
+products-price-type-net = HT
+products-price-type-net-only = Prix saisis hors taxe (HT)
+invoices-footer-net = Net
+invoices-footer-vat = TVA { $rate } %
+invoices-footer-gross = Brut
+invoices-footer-rounding = Arrondi
+invoices-footer-rounding-estimated = Arrondi (estimé)
+invoices-footer-total = Total à payer
+invoices-footer-total-simple = Total
+invoices-warnings-title = À vérifier
+invoices-warning-rate-from-code = Ligne { $line } : le taux { $sent } % a été remplacé par { $applied } %, celui de son code TVA à la date.
+invoices-warning-rate-missing-at-date = Ligne { $line } : la catégorie de taux { $category } de son code n’a aucun taux à cette date ; le taux saisi est gardé.
+invoices-warning-amount-deviation = Ligne { $line } : la TVA ({ $found }) s’écarte de la base × le taux ({ $expected }).
+invoices-warning-proposal-not-applied = Ligne { $line } : le code proposé { $label } ({ $rate } %) n’a pas été posé, le taux de la ligne ({ $sent } %) diffère. La ligne est restée sans code : codez-la avant la validation.
+invoices-warning-proposal-not-applied-no-rate = Ligne { $line } : le code proposé { $label } n’a pas été posé, le taux de la ligne ({ $sent } %) diffère. La ligne est restée sans code : codez-la avant la validation.
+invoices-warning-country-domestic = Ligne { $line } : code d’exportation ou de prestation à l’étranger pour un client en { $country }. Vérifiez le code de la ligne.
+invoices-warning-country-foreign-vat-number = Ligne { $line } : ligne imposable en Suisse pour un client en { $country } qui a un numéro TVA. Vérifiez le code de la ligne.
+invoices-warning-unknown = { $code } { $details }
+invoices-not-coded-net-tax-rate = Cette année est décomptée au taux de la dette fiscale nette, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.
+invoices-not-coded-flat-rate = Cette année est décomptée au taux forfaitaire, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.
+invoices-not-coded-received = Cette année est décomptée selon les contre-prestations reçues, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.
+invoices-not-coded-unknown-reason = VAT_DOCUMENT_NOT_CODED ({ $reason }) { $details }
+product-form-vat-code = Code TVA
+product-col-vat-code = Code TVA
+product-form-vat-rate-from-code = Le taux vient du code TVA, à la date du jour : pour changer de taux, changez de code.
+settings-invoicing-price-type-title = Type de prix des articles neufs
+contact-form-vat-number = Numéro TVA
+contact-form-vat-number-help = Facultatif. Numéro d’un autre pays, ou numéro TVA suisse complet (CHE-123.456.789 TVA).
+invoice-line-col-vat-code = Code TVA
+invoice-line-vat-code-label = Code TVA, ligne { $n }
+invoice-line-vat-proposal-not-applied = Proposé : { $label } ({ $rate } %) — non appliqué : le taux de la ligne diffère
+invoice-line-vat-proposal-apply = Appliquer
+invoice-detail-col-vat-code = Code TVA
+invoice-detail-supply-country = Pays du client
+invoice-detail-customer-vat-number = Numéro TVA du client
+invoice-validate-missing-code-proposed = Ligne { $line } — { $description } : code proposé { $code }
+invoice-validate-missing-code = Ligne { $line } — { $description } : aucun code proposé
+invoice-validate-refused-line = Ligne { $line } — { $description }
+invoice-validate-edit = Modifier la facture

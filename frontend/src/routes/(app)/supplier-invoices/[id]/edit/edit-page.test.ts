@@ -21,6 +21,7 @@ vi.mock('$app/state', () => ({
 	page: { params: { id: '9' }, url: new URL('http://localhost/supplier-invoices/9/edit') },
 }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
+	i18nLocale: () => 'fr-CH',
 	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,
 }));

@@ -125,4 +125,36 @@ describe('proposeVatCode', () => {
 		expect(get).toHaveBeenCalledWith('/api/v1/vat-codes/proposal?accountId=12&date=2026-03-10');
 		expect(r).toEqual({ vatCodeId: 7, source: 'account', method: 'effective' });
 	});
+
+	// Story 85-4b (AC-2 (c)) — le contexte de document, discriminé par `context`.
+	it('contexte de vente, compte et article : `context`, `accountId`, `date`, `productId`', async () => {
+		get.mockResolvedValueOnce({ vatCodeId: 7, source: 'article', method: 'effective' });
+		const r = await proposeVatCode(12, '2026-03-10', { context: 'sale_document', productId: 4 });
+		expect(get).toHaveBeenCalledWith(
+			'/api/v1/vat-codes/proposal?context=sale_document&accountId=12&date=2026-03-10&productId=4',
+		);
+		expect(r.source).toBe('article');
+	});
+
+	it('contexte de vente sans compte : `accountId` omis (le serveur prend celui des réglages)', async () => {
+		get.mockResolvedValueOnce({ vatCodeId: null, source: null, method: null });
+		await proposeVatCode(null, '2026-03-10', { context: 'sale_document', productId: 4 });
+		expect(get).toHaveBeenCalledWith('/api/v1/vat-codes/proposal?context=sale_document&date=2026-03-10&productId=4');
+	});
+
+	it('contexte de vente sans article : jamais `productId`', async () => {
+		get.mockResolvedValueOnce({ vatCodeId: null, source: null, method: null });
+		await proposeVatCode(12, '2026-03-10', { context: 'sale_document' });
+		expect(get).toHaveBeenCalledWith('/api/v1/vat-codes/proposal?context=sale_document&accountId=12&date=2026-03-10');
+	});
+
+	it('la valeur de `context` est lue du contexte, non d’une constante', async () => {
+		get.mockResolvedValueOnce({ vatCodeId: null, source: null, method: null });
+		// Une variante future (achat, 85-7b) passe par le même paramètre : la valeur reçue part telle quelle.
+		const autre = { context: 'purchase_document' } as unknown as Parameters<typeof proposeVatCode>[2];
+		await proposeVatCode(12, '2026-03-10', autre);
+		expect(get).toHaveBeenCalledWith(
+			'/api/v1/vat-codes/proposal?context=purchase_document&accountId=12&date=2026-03-10',
+		);
+	});
 });
