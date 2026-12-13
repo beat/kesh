@@ -97,6 +97,17 @@ réponse éventuelle.
   `integ-123` (85-3, tête 0f70bb996, 8874/8874, 29 ignorés ; ses onze crates recompilées depuis `e85-epic`, relevé au
   journal) ; la tête actuelle n'en diffère que par `sprint-status.yaml`, d'où aucun rejeu. Les gates de fin d'epic,
   joués dans ce worktree, restent le filet final.
+- **C-0-17** (orchestrateur, sur décision de Beat transmise par le coordinateur, 2026-12-13 ; M3 de la revue P1 de
+  85-7a) — **Un code d'achat « sans impôt préalable » entre au jeu suisse.** Hors champ : aucune TVA, aucune base
+  déclarée, aucun chiffre du formulaire. Toute ligne d'achat d'une année servie reste codée ; **aucune exemption** des
+  lignes à taux 0 ; l'utilisateur choisit sciemment entre « sans TVA » et « acquisition », et un fournisseur étranger
+  appelle un avertissement qui demande de vérifier l'impôt sur les acquisitions. **Placé dans 85-7a**, au lot de
+  remédiation de la revue P2 (serveur : jeu, installation, démonstration, proposition, avertissement, i18n, manuel,
+  API) ; l'écran suit en 85-7b. **Voie de schéma** : le jeu vit dans `JEU_SUISSE` (`kesh-core`), installé par le dépôt
+  des codes ; aucune version publiée ne porte encore ce jeu (release des Epics 81-83 non publiée). Si une contrainte
+  de la base refuse le code, la correction se fait par **une migration de plus**, jamais en modifiant
+  `20261214000001_vat_documents` déjà appliquée sur les bases de dev (P8). Le développement relève au code laquelle
+  des deux voies vaut et l'écrit ici.
 
 ## Questions produit
 
