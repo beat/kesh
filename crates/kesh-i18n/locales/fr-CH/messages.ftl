@@ -6318,6 +6318,7 @@ error-designated-account-wrong-role = Le compte { $account }, désigné comme { 
 # Story 85-7a — factures fournisseur codées
 error-supplier-line-vat-not-below-gross = Ligne { $line } : la TVA facturée doit être inférieure au montant TVA comprise de la ligne.
 error-supplier-line-vat-not-allowed = Ligne { $line } : une ligne d’acquisition ou de TVA seule ne porte pas de TVA facturée.
+error-supplier-line-no-input-tax-carries-vat = Ligne { $line } : un code d’achat sans impôt préalable ne porte pas de TVA ; une TVA facturée à déduire appelle un code d’impôt préalable.
 error-supplier-line-field = Ligne { $line } : le champ { $field } n’a pas une valeur admise pour cette ligne.
 error-supplier-line-vat-code-kind = Ligne { $line } : une facture fournisseur porte un code d’impôt préalable ou d’impôt sur les acquisitions, suisse ; une ligne de TVA seule, un code d’impôt préalable.
 error-vat-acquisition-rate-missing = Ligne { $line } : le code d’acquisition n’a aucun taux en vigueur le { $date } ; l’impôt sur les acquisitions ne peut pas être calculé.

@@ -252,7 +252,7 @@
 			formBox: fFormBox,
 			rateCategory: categorie === '' ? null : categorie,
 			methods: VAT_METHODS.filter((m) => fMethods.includes(m)),
-			deductiblePct: deductiblePayload(fKind, fDeductible),
+			deductiblePct: deductiblePayload(fKind, fDeductible, fFormBox),
 			active: fActive,
 			equivalences,
 		};
@@ -376,7 +376,7 @@
 					</label>
 				{/each}
 			</fieldset>
-			{#if hasDeductible(fKind)}
+			{#if hasDeductible(fKind, fFormBox)}
 				<label class="grid gap-1">
 					<span class="text-sm">{i18nMsg('vat-codes-field-deductible', 'Part déductible (%)')}</span>
 					<Input

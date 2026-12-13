@@ -833,6 +833,41 @@ CLAUDE.md, § *Review Iteration Rule*). À l'étape 0, le développement relit e
   build (`review-p2b`) ; E2E partiel (14 specs fournisseur + `vat-codes`, `journal-entry-vat-codes`,
   `account-vat-defaults`, port 3857) **83 passés** (`e2e-review-p2`). Fichiers de production touchés : oui. Statut
   `review`.
+- 2026-12-13 — **Revue de code P3** (passe complète, modèle A) : 0 CRITICAL, 1 HIGH, 1 MEDIUM, 4 LOW, tous dans le
+  périmètre, prémisses confirmées au code : `supplier_documents_vat.rs` (TVA saisie seulement avertie sur une ligne
+  ordinaire ; TVA seule refusée à la validation pour l'acquisition seule), `vat-proposal.ts:119-122`
+  (`exigeLAssujettissement` resté « vente sans catégorie »), `vat_codes.rs:71`, `textes_coherents.rs:5248`,
+  `kesh-db errors.rs:1649` (`refus_d_achat` ne lit pas `role_et_reglage_du_compte_d_achat`), `vat_lines.rs:162` et
+  `vat_form.rs:1758` (prédicat recopié), `valider_code` (`RateCategoryForbidden` pour un chiffre oublié, part
+  déductible admise sans TVA). **Corrigés** : (HIGH-1) `refuser_une_tva_sans_impot_prealable` — une ligne d'un code
+  sans impôt préalable avec TVA saisie > 0, ou en TVA seule, rend `400 SUPPLIER_LINE_VAT_NOT_ALLOWED`
+  (`details { line, field }`, `vatAmount` ou `vatCodeId`), message propre (`error-supplier-line-no-input-tax-carries-vat`,
+  quatre locales, variante `SupplierLineNoInputTaxCarriesVat`) au brouillon (`preparer_lignes`) et à la validation
+  (`controler_validation`, étape 3) ; la proposition n'est pas posée sur une ligne qui porte une TVA
+  (`VAT_CODE_PROPOSAL_NOT_APPLIED`) ; test HTTP `l_achat_sans_impot_prealable_ne_porte_jamais_de_tva` (deux chemins
+  au brouillon, deux à la validation d'un brouillon posé en base, proposition, pièce sans TVA : aucune ligne `tax`,
+  décompte sans avertissement) ; doc et manuel ; (MEDIUM-1) écran : `HORS_ASSUJETTISSEMENT` (vente sans catégorie,
+  achat ni catégorie ni chiffre, hors champ) et `exigeLAssujettissement` lu dessus ; garde **G31-bis** (le tableau
+  égale `CodeLu::exige_l_assujettissement` pour chaque genre, catégorie et chiffre, absents ou posés) et son
+  extracteur ; test Vitest ; (LOW-1) commentaires de `vat_codes.rs` et de G31 ; (LOW-2) doc de
+  `role_et_reglage_du_compte_d_achat` rendue juste (la colonne reste choisie dans `refus_d_achat`) ; (LOW-3)
+  `exige_l_assujettissement` et `vat_form.rs` passent par `est_sans_impot_prealable` (règle écrite une fois) ;
+  (LOW-4) `valider_code` rend `FormBoxRequired` pour un chiffre oublié (catégorie posée sans chiffre, genre dont
+  d'autres chiffres exigent la catégorie) et refuse une part déductible ≠ 100 sans catégorie exigée ; miroir de
+  l'écran (`validateVatCodeForm`, `hasDeductible(kind, formBox)`, `deductiblePayload`), part masquée et envoyée à
+  100 pour l'achat sans chiffre ; G31 juge la part déductible sur **une** règle au moins du genre. **Rejeté** : aucun.
+  **Issue** : aucune. Mutations jouées, rouges puis rétablies : H1 (refus neutralisé →
+  `l_achat_sans_impot_prealable_ne_porte_jamais_de_tva`), H2 (compatibilité de la proposition neutralisée → même test,
+  brouillon refusé), M1 (ligne `purchase` retirée du tableau de l'écran → G31-bis et le test Vitest). Symptôme grepé :
+  « la vente seule » (aucun reste) ; `exigeLAssujettissement` (un seul site) ; `SUPPLIER_LINE_VAT_NOT_ALLOWED` (doc
+  à jour). Gates : fmt vert ; clippy `-D warnings` vert (`clippy-p3c.log`, après deux rouges corrigés : une liste de
+  doc-comment, la taille d'un tableau de clés) ; nextest complète (place 2, `review-p3`) **8969 exécutés, 8967 passés,
+  2 échecs, 29 ignorés** — G31-bis (déclaration du tableau sur plusieurs lignes, type nommé depuis) et l'attendu d'un
+  avertissement d'écart légitime du test neuf ; puis nextest ciblée à l'état final (`review-p3c`,
+  `textes_coherents`, `supplier_invoice_vat_codes_e2e`, `kesh-core`) **1052/1052** ; `front.sh` (`front-p3b`, état
+  final) : check, lint, Vitest **508 fichiers, 8930 tests**, build ; E2E partiel (port 3857, `e2e-p3` : 14 specs
+  fournisseur + `vat-codes`, `provider-vat-review`, `journal-entry-vat-codes`, `account-vat-defaults`) **88 passés**.
+  Fichiers de production touchés : oui. Statut `review`.
 
 ## Dev Agent Record
 

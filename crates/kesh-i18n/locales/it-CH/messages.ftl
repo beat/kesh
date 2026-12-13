@@ -6221,6 +6221,7 @@ error-designated-account-wrong-role = Il conto { $account }, designato come { $s
 # Story 85-7a — fatture fornitore codificate
 error-supplier-line-vat-not-below-gross = Riga { $line }: l’IVA fatturata deve essere inferiore all’importo IVA inclusa della riga.
 error-supplier-line-vat-not-allowed = Riga { $line }: una riga d’acquisto di prestazioni o di sola IVA non porta IVA fatturata.
+error-supplier-line-no-input-tax-carries-vat = Riga { $line }: un codice d’acquisto senza imposta precedente non porta IVA; un’IVA fatturata da dedurre richiede un codice d’imposta precedente.
 error-supplier-line-field = Riga { $line }: il campo { $field } non ha un valore ammesso per questa riga.
 error-supplier-line-vat-code-kind = Riga { $line }: una fattura fornitore porta un codice svizzero d’imposta precedente o d’imposta sull’acquisto; una riga di sola IVA, un codice d’imposta precedente.
 error-vat-acquisition-rate-missing = Riga { $line }: il codice d’imposta sull’acquisto non ha alcuna aliquota in vigore il { $date }; l’imposta sull’acquisto non può essere calcolata.

@@ -1581,6 +1581,11 @@ pub enum RefusDocumentTva {
     /// Story 85-7a (AC-5) — `vatAmount` sur une ligne d'acquisition ou de TVA
     /// seule (`400 SUPPLIER_LINE_VAT_NOT_ALLOWED`).
     SupplierLineVatNotAllowed { line: usize },
+    /// Story 85-7a (revue de code P3, HIGH-1, registre C-0-17) — une ligne codée
+    /// « sans impôt préalable » porte une TVA : TVA saisie > 0 (`field`
+    /// `vatAmount`) ou ligne de TVA seule (`field` `vatCodeId`). Même code d'API
+    /// que [`Self::SupplierLineVatNotAllowed`], message propre.
+    SupplierLineNoInputTaxCarriesVat { line: usize, field: &'static str },
     /// Story 85-7a (AC-1, AC-5, AC-9) — un champ de la ligne de facture
     /// fournisseur hors de sa forme (`400 VALIDATION_ERROR`, `details { line,
     /// field }`) : `vatAmount` négatif ou hors du centime, `declaredBaseAmount`
@@ -1636,7 +1641,8 @@ impl RefusDocumentTva {
             Self::UnpricedLineField { .. } => "VALIDATION_ERROR",
             Self::ContactVatNumberInvalid { .. } => "CONTACT_VAT_NUMBER_INVALID",
             Self::SupplierLineVatNotBelowGross { .. } => "SUPPLIER_LINE_VAT_NOT_BELOW_GROSS",
-            Self::SupplierLineVatNotAllowed { .. } => "SUPPLIER_LINE_VAT_NOT_ALLOWED",
+            Self::SupplierLineVatNotAllowed { .. }
+            | Self::SupplierLineNoInputTaxCarriesVat { .. } => "SUPPLIER_LINE_VAT_NOT_ALLOWED",
             Self::SupplierLineField { .. } => "VALIDATION_ERROR",
             Self::SupplierLineVatCodeKind { .. } => "SUPPLIER_LINE_VAT_CODE_KIND",
             Self::AcquisitionRateMissing { .. } => "VAT_ACQUISITION_RATE_MISSING",
@@ -1646,9 +1652,10 @@ impl RefusDocumentTva {
     }
 
     /// Le rôle attendu (valeur d'`AccountRole`) et le réglage
-    /// ([`DesignatedSetting`]) d'un compte de TVA d'achat — la seule
-    /// correspondance, lue par `refus_d_achat` (colonne) et par l'API (détails,
-    /// clé du message) ; `match` exhaustif (revue de code P2, LOW-3).
+    /// ([`DesignatedSetting`]) d'un compte de TVA d'achat, lus par l'API (détails,
+    /// clé du message) ; `match` exhaustif (revue de code P2, LOW-3). La colonne
+    /// du réglage et le numéro du compte, eux, se choisissent dans
+    /// `refus_d_achat` (`supplier_invoices.rs`), sur le même `CompteTvaAchat`.
     pub fn role_et_reglage_du_compte_d_achat(
         compte: kesh_core::accounting::purchase::CompteTvaAchat,
     ) -> (&'static str, DesignatedSetting) {

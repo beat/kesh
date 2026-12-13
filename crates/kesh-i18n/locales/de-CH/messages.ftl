@@ -6220,6 +6220,7 @@ error-designated-account-wrong-role = Das Konto { $account }, unter Administrati
 # Story 85-7a — codierte Lieferantenrechnungen
 error-supplier-line-vat-not-below-gross = Zeile { $line }: Die fakturierte MWST muss kleiner sein als der Betrag inklusive MWST der Zeile.
 error-supplier-line-vat-not-allowed = Zeile { $line }: Eine Bezugsteuerzeile oder eine reine MWST-Zeile trägt keine fakturierte MWST.
+error-supplier-line-no-input-tax-carries-vat = Zeile { $line }: Ein Einkaufscode ohne Vorsteuer trägt keine MWST; eine abziehbare fakturierte MWST verlangt einen Vorsteuercode.
 error-supplier-line-field = Zeile { $line }: Das Feld { $field } hat für diese Zeile keinen zulässigen Wert.
 error-supplier-line-vat-code-kind = Zeile { $line }: Eine Lieferantenrechnung trägt einen schweizerischen Vorsteuer- oder Bezugsteuercode; eine reine MWST-Zeile einen Vorsteuercode.
 error-vat-acquisition-rate-missing = Zeile { $line }: Der Bezugsteuercode hat am { $date } keinen gültigen Satz; die Bezugsteuer kann nicht berechnet werden.

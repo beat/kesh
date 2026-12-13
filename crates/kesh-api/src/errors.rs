@@ -2601,6 +2601,16 @@ pub(crate) fn vat_document_refusal(
             ),
             serde_json::json!({ "line": line, "field": "vatAmount" }),
         ),
+        // Revue de code P3 (HIGH-1) : une ligne « sans impôt préalable » ne porte
+        // jamais de TVA.
+        R::SupplierLineNoInputTaxCarriesVat { line, field } => (
+            line_message(
+                "error-supplier-line-no-input-tax-carries-vat",
+                *line,
+                "un code d’achat sans impôt préalable ne porte pas de TVA ; une TVA facturée à déduire appelle un code d’impôt préalable.",
+            ),
+            serde_json::json!({ "line": line, "field": field }),
+        ),
         R::SupplierLineField { line, field } => {
             let mut args = FluentArgs::new();
             args.set("line", *line as i64);

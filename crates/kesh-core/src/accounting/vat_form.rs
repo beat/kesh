@@ -1755,7 +1755,7 @@ fn contributions_de_ligne(
             if est_base {
                 // Sans contribution admise (`SANS_CONTRIBUTION_ADMISE`).
                 Vec::new()
-            } else if code.lu.kind == VatCodeKind::Purchase && fixe.is_none() {
+            } else if crate::accounting::vat_lines::est_sans_impot_prealable(&code.lu) {
                 // Story 85-7a (C-0-17) : un achat sans impôt préalable n'a pas
                 // d'impôt ; sa ligne de TVA ne compte à aucun chiffre.
                 return Err(sans_impot());

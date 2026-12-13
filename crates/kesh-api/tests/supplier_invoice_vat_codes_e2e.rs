@@ -2187,6 +2187,124 @@ async fn l_achat_sans_impot_prealable(pool: MySqlPool) {
     );
 }
 
+/// Revue de code P3 (HIGH-1) — une ligne « sans impôt préalable » ne porte jamais de
+/// TVA : TVA saisie > 0 et TVA seule refusées (`SUPPLIER_LINE_VAT_NOT_ALLOWED`) au
+/// brouillon comme à la validation d'un brouillon enregistré avant ; jamais proposé
+/// sur une ligne qui porte une TVA ; la pièce valide n'écrit aucune ligne `tax` et le
+/// décompte l'accepte sans avertissement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_achat_sans_impot_prealable_ne_porte_jamais_de_tva(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    let sansip = code(&pool, cid, ("SI", "CH"), "purchase", None, None).await;
+    let refus = |e: &Value, champ: &str| {
+        assert_eq!(code_erreur(e), "SUPPLIER_LINE_VAT_NOT_ALLOWED", "{e}");
+        assert_eq!(
+            e["error"]["details"],
+            json!({ "line": 1, "field": champ }),
+            "{e}"
+        );
+        let message = e["error"]["message"].as_str().unwrap();
+        assert!(message.contains("sans impôt préalable"), "{message}");
+    };
+    // Brouillon : TVA saisie > 0.
+    let mut l = codee(&m, "100.00", "0", sansip);
+    l["vatAmount"] = json!("8.10");
+    let (s, e) = post(
+        &m.c,
+        "/api/v1/supplier-invoices",
+        piece(&m, "2026-02-10", vec![l]),
+    )
+    .await;
+    assert_eq!(s, 400, "{e}");
+    refus(&e, "vatAmount");
+    // Une TVA facturée nulle passe.
+    let mut l = codee(&m, "100.00", "0", sansip);
+    l["vatAmount"] = json!("0.00");
+    creer(&m, piece(&m, "2026-02-10", vec![l])).await;
+    // Brouillon : TVA seule.
+    let mut l = codee(&m, "81.00", "0", sansip);
+    l["declaredBaseAmount"] = json!("1000.00");
+    let (s, e) = post(
+        &m.c,
+        "/api/v1/supplier-invoices",
+        piece(&m, "2026-02-11", vec![l]),
+    )
+    .await;
+    assert_eq!(s, 400, "{e}");
+    refus(&e, "vatCodeId");
+    // Validation d'un brouillon enregistré avant : TVA saisie posée en base…
+    let b = creer(
+        &m,
+        piece(&m, "2026-02-12", vec![codee(&m, "100.00", "0", sansip)]),
+    )
+    .await;
+    let poser = |sql: &'static str| {
+        let pool = pool.clone();
+        let id = b["id"].as_i64().unwrap();
+        async move {
+            sqlx::query(sql).bind(id).execute(&pool).await.unwrap();
+        }
+    };
+    poser("UPDATE supplier_invoice_lines SET vat_amount = 8.10 WHERE supplier_invoice_id = ?")
+        .await;
+    let (s, e) = valider(&m, &b).await;
+    assert_eq!(s, 400, "{e}");
+    refus(&e, "vatAmount");
+    // … puis en TVA seule.
+    poser(
+        "UPDATE supplier_invoice_lines SET vat_amount = NULL, declared_base_amount = 1000 \
+         WHERE supplier_invoice_id = ?",
+    )
+    .await;
+    let (s, e) = valider(&m, &b).await;
+    assert_eq!(s, 400, "{e}");
+    refus(&e, "vatCodeId");
+    let n: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM supplier_invoices WHERE company_id = ? AND internal_number IS NOT NULL",
+    )
+    .bind(cid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(n, 0, "aucune pièce validée");
+    // La proposition n'est pas posée sur une ligne qui porte une TVA.
+    sqlx::query("UPDATE accounts SET default_vat_code_id = ? WHERE id = ?")
+        .bind(sansip)
+        .bind(m.charge)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut l = ligne(&m, "100.00", "0");
+    l["vatAmount"] = json!("5.00");
+    let p = creer(&m, piece(&m, "2026-02-13", vec![l])).await;
+    assert_eq!(p["lines"][0]["vatCodeId"], Value::Null, "{p}");
+    // La ligne reste sans code, à 0 % : sa TVA saisie s'écarte aussi de l'attendue.
+    assert_eq!(
+        codes_d_avertissement(&p),
+        vec!["VAT_CODE_PROPOSAL_NOT_APPLIED", "VAT_AMOUNT_DEVIATION"]
+    );
+    sqlx::query("UPDATE accounts SET default_vat_code_id = NULL WHERE id = ?")
+        .bind(m.charge)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Une pièce sans TVA : aucune ligne `tax`, le décompte l'accepte.
+    let ok = creer(
+        &m,
+        piece(&m, "2026-02-14", vec![codee(&m, "70.00", "0", sansip)]),
+    )
+    .await;
+    let v = valider_ok(&m, &ok).await;
+    let lignes = ecriture_de(&pool, &v).await;
+    assert!(
+        lignes.iter().all(|l| l.4.as_deref() != Some("tax")),
+        "{lignes:?}"
+    );
+    let (_, f) = get(&m.c, "/api/v1/vat-periods/2026/1/form").await;
+    assert_eq!(f["warnings"], json!([]), "{f}");
+}
+
 // ---------------------------------------------------------------------------
 // Garde de source (C-7a-16, C-7a-21, M10)
 // ---------------------------------------------------------------------------

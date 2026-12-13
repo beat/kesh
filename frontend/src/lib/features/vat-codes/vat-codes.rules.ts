@@ -85,7 +85,12 @@ export function proposedFormBoxes(kind: VatCodeKind, current?: number | null): (
 	return proposes;
 }
 
-/** Le genre porte-t-il une part déductible ? */
-export function hasDeductible(kind: VatCodeKind | ''): boolean {
-	return kind !== '' && GENRES_A_PART_DEDUCTIBLE.includes(kind);
+/**
+ * Le genre porte-t-il une part déductible ? Avec le chiffre (Story 85-7a, revue de code P2-bis,
+ * LOW-4) : un code dont la catégorie est interdite — l'achat sans impôt préalable — n'a pas de
+ * TVA à scinder, sa part reste 100 (`valider_code` refuse autre chose).
+ */
+export function hasDeductible(kind: VatCodeKind | '', formBox?: number | null): boolean {
+	if (kind === '' || !GENRES_A_PART_DEDUCTIBLE.includes(kind)) return false;
+	return formBox === undefined || categoryRule(kind, formBox) !== 'forbidden';
 }

@@ -72,6 +72,9 @@ describe('règles des codes TVA', () => {
 	it('part déductible : impôt préalable et acquisitions seulement', () => {
 		expect(GENRES_A_PART_DEDUCTIBLE).toEqual(['purchase', 'acquisition']);
 		expect(hasDeductible('purchase')).toBe(true);
+		// Story 85-7a (LOW-4) : l'achat sans impôt préalable n'a pas de part à scinder.
+		expect(hasDeductible('purchase', null)).toBe(false);
+		expect(hasDeductible('purchase', 405)).toBe(true);
 		expect(hasDeductible('acquisition')).toBe(true);
 		expect(hasDeductible('sale')).toBe(false);
 		expect(hasDeductible('correction')).toBe(false);

@@ -68,9 +68,10 @@ impl VatCodeKind {
     /// décompte suisse** : cette liste fermée (205 à 910) ne s'élargit jamais pour
     /// une juridiction étrangère (Story 81-1c, AC-4).
     ///
-    /// Pour les genres de [`chiffre_facultatif`] (`sale`), l'absence de chiffre est
-    /// admise en plus : le chiffre se déduit alors du taux à la date
-    /// (`vat_chiffres::chiffre_du_code`). Pour `acquisition` (Story 83-4a, AC-12),
+    /// Pour les genres de [`chiffre_facultatif`], l'absence de chiffre est admise en
+    /// plus : pour `sale`, le chiffre se déduit alors du taux à la date
+    /// (`vat_chiffres::chiffre_du_code`) ; pour `purchase` (Story 85-7a, C-0-17),
+    /// c'est l'achat sans impôt préalable, qui ne compte à **aucun** chiffre. Pour `acquisition` (Story 83-4a, AC-12),
     /// le chiffre posé est celui de sa **déduction** (400 ou 405, obligatoire) ;
     /// le chiffre de sa dette (382, 383) se déduit toujours de la date
     /// (`vat_chiffres::chiffre_de_deduction`, `chiffre_du_code`).
@@ -348,8 +349,21 @@ pub fn valider_code(c: &VatCodeRules<'_>) -> Result<(), VatCodeRuleError> {
     if categorie.is_some_and(est_categorie_refusee) {
         return Err(VatCodeRuleError::ExemptCategory);
     }
-    match (categorie_exigee(c.kind, c.form_box), categorie) {
+    let exigee = categorie_exigee(c.kind, c.form_box);
+    match (exigee, categorie) {
         (Some(true), None) => return Err(VatCodeRuleError::RateCategoryRequired),
+        // Revue de code P3 (LOW-4) : chiffre absent, catégorie posée, pour un genre
+        // dont d'autres chiffres exigent la catégorie (l'achat : 400, 405) — c'est
+        // le chiffre qui manque, non la catégorie qui est de trop.
+        (Some(false), Some(_))
+            if c.form_box.is_none()
+                && c.kind
+                    .form_boxes()
+                    .iter()
+                    .any(|b| categorie_exigee(c.kind, Some(*b)) == Some(true)) =>
+        {
+            return Err(VatCodeRuleError::FormBoxRequired(c.kind));
+        }
         (Some(false), Some(_)) => return Err(VatCodeRuleError::RateCategoryForbidden),
         _ => {}
     }
@@ -359,8 +373,12 @@ pub fn valider_code(c: &VatCodeRules<'_>) -> Result<(), VatCodeRuleError> {
     if c.deductible_pct < Decimal::ZERO || c.deductible_pct > dec!(100) {
         return Err(VatCodeRuleError::DeductibleOutOfRange);
     }
+    // Une part déductible ne se scinde que sur une TVA : genre qui déduit, et code
+    // à catégorie exigée — pas l'achat sans impôt préalable (revue de code P3,
+    // LOW-4).
     if c.deductible_pct != dec!(100)
-        && !matches!(c.kind, VatCodeKind::Purchase | VatCodeKind::Acquisition)
+        && !(matches!(c.kind, VatCodeKind::Purchase | VatCodeKind::Acquisition)
+            && exigee == Some(true))
     {
         return Err(VatCodeRuleError::DeductibleNotAllowed);
     }
@@ -1047,10 +1065,27 @@ mod tests {
     #[test]
     fn achat_sans_chiffre_sans_categorie() {
         assert_eq!(valider_code(&r(K::Purchase, None, None)), Ok(()));
+        // Revue de code P3 (LOW-4) : la catégorie posée sans chiffre — le chiffre
+        // manque (l'utilisateur voulait déduire).
         assert_eq!(
             valider_code(&r(K::Purchase, None, Some("normal"))),
+            Err(VatCodeRuleError::FormBoxRequired(K::Purchase))
+        );
+        // La vente à 220 avec catégorie reste « catégorie de trop ».
+        assert_eq!(
+            valider_code(&r(K::Sale, Some(220), Some("normal"))),
             Err(VatCodeRuleError::RateCategoryForbidden)
         );
+        // Aucune part à scinder sans TVA : 100 seulement.
+        let mut x = r(K::Purchase, None, None);
+        x.deductible_pct = dec!(50);
+        assert_eq!(
+            valider_code(&x),
+            Err(VatCodeRuleError::DeductibleNotAllowed)
+        );
+        let mut y = r(K::Purchase, Some(400), Some("normal"));
+        y.deductible_pct = dec!(50);
+        assert_eq!(valider_code(&y), Ok(()));
         assert!(chiffre_facultatif(K::Purchase));
     }
 

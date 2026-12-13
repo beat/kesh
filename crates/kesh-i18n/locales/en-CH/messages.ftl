@@ -6226,6 +6226,7 @@ error-designated-account-wrong-role = Account { $account }, designated as { $set
 # Story 85-7a — coded supplier invoices
 error-supplier-line-vat-not-below-gross = Line { $line }: the invoiced VAT must be lower than the line amount including VAT.
 error-supplier-line-vat-not-allowed = Line { $line }: an acquisition line or a VAT-only line carries no invoiced VAT.
+error-supplier-line-no-input-tax-carries-vat = Line { $line }: a purchase code without input tax carries no VAT; invoiced VAT to deduct calls for an input-tax code.
 error-supplier-line-field = Line { $line }: the field { $field } does not have an allowed value for this line.
 error-supplier-line-vat-code-kind = Line { $line }: a supplier invoice carries a Swiss input tax or acquisition tax code; a VAT-only line, an input tax code.
 error-vat-acquisition-rate-missing = Line { $line }: the acquisition code has no rate in force on { $date }; the acquisition tax cannot be computed.

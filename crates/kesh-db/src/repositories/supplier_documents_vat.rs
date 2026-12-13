@@ -109,6 +109,33 @@ pub fn avertissement_fournisseur_etranger(line: usize) -> Value {
     json!({ "code": "VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX", "line": line })
 }
 
+/// Story 85-7a (revue de code P3, HIGH-1, registre C-0-17) — une ligne codée
+/// « sans impôt préalable » ne porte **jamais** de TVA : ligne de TVA seule
+/// (`tva_seule`, refus sur `vatCodeId`) ou TVA saisie > 0 (refus sur
+/// `vatAmount`) → `400 SUPPLIER_LINE_VAT_NOT_ALLOWED`. Lu au brouillon
+/// ([`preparer_lignes`]) et à la validation ([`controler_validation`]) : l'écriture
+/// codée n'écrit ainsi jamais d'impôt préalable sous un tel code.
+pub fn refuser_une_tva_sans_impot_prealable(
+    lu: &CodeLu,
+    line: usize,
+    tva_seule: bool,
+    tva_saisie: Option<Decimal>,
+) -> Result<(), DbError> {
+    if !core_vat_lines::est_sans_impot_prealable(lu) {
+        return Ok(());
+    }
+    let field = if tva_seule {
+        "vatCodeId"
+    } else if tva_saisie.is_some_and(|v| v > Decimal::ZERO) {
+        "vatAmount"
+    } else {
+        return Ok(());
+    };
+    Err(DbError::VatDocumentRefused(
+        RefusDocumentTva::SupplierLineNoInputTaxCarriesVat { line, field },
+    ))
+}
+
 /// Les `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX` d'une facture à la validation, sur
 /// les codes lus par [`controler_validation`] (dans l'ordre des lignes) et le
 /// pays de l'adresse du fournisseur.
@@ -194,7 +221,10 @@ pub struct SaisieTvaAchat {
 /// 4. code d'acquisition : TVA saisie > 0 refusée (`SUPPLIER_LINE_VAT_NOT_ALLOWED`),
 ///    taux 0 (`VAT_RATE_FROM_CODE` s'il diffère) ;
 ///    autre code : le taux du code à la date (`VAT_RATE_FROM_CODE` s'il diffère ;
-///    `VAT_RATE_MISSING_AT_DATE` sans taux, l'envoyé reste) ;
+///    `VAT_RATE_MISSING_AT_DATE` sans taux, l'envoyé reste) ; code sans impôt
+///    préalable : TVA saisie > 0 ou TVA seule refusées
+///    ([`refuser_une_tva_sans_impot_prealable`]), jamais proposé sur une ligne
+///    qui porte une TVA (revue de code P3, HIGH-1) ;
 /// 5. TVA saisie d'une ligne ordinaire : écart à l'attendue averti (AC-5) ;
 /// 6. code d'achat sans impôt préalable chez un fournisseur dont le pays est
 ///    connu et hors du territoire suisse : `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX`,
@@ -238,6 +268,10 @@ pub async fn preparer_lignes(
         };
         if nl.declared_base_amount.is_some() {
             // Ligne de TVA seule : jamais proposée, son taux est 0 (passe de forme).
+            // Revue de code P3 (HIGH-1) : jamais sous un code sans impôt préalable.
+            if let Some((_, lu)) = &code {
+                refuser_une_tva_sans_impot_prealable(lu, line, true, None)?;
+            }
             sortie.sources.push(source);
             sortie.acquisitions.push(None);
             sortie.formes.push(FormeLigneAchat::TvaSeule);
@@ -267,9 +301,15 @@ pub async fn preparer_lignes(
             if let (Some(pid), Some(c)) = (lue.proposition.code_id, lue.code.as_ref()) {
                 let lu = vat_lines::code_lu(c)?;
                 let t = vat_lines::taux_du_code(&mut **tx, company_id, &lu, date).await?;
+                // Revue de code P3 (HIGH-1) : un code sans impôt préalable n'est
+                // pas posé sur une ligne qui porte une TVA saisie.
                 let compatible = match t {
                     TauxDuCode::Taux(r) => r == nl.vat_rate,
-                    TauxDuCode::SansCategorie => nl.vat_rate.is_zero(),
+                    TauxDuCode::SansCategorie => {
+                        nl.vat_rate.is_zero()
+                            && !(core_vat_lines::est_sans_impot_prealable(&lu)
+                                && nl.vat_amount.is_some_and(|v| v > Decimal::ZERO))
+                    }
                     TauxDuCode::SansTaux => true,
                 };
                 if compatible {
@@ -292,6 +332,7 @@ pub async fn preparer_lignes(
         match &code {
             Some((id, lu)) => {
                 nl.vat_code_id = Some(*id);
+                refuser_une_tva_sans_impot_prealable(lu, line, false, nl.vat_amount)?;
                 if forme == FormeLigneAchat::Acquisition {
                     if nl.vat_amount.is_some_and(|v| v > Decimal::ZERO) {
                         return Err(DbError::VatDocumentRefused(
@@ -465,6 +506,14 @@ pub async fn controler_validation(
                 },
             ));
         }
+        // Revue de code P3 (HIGH-1) : un brouillon enregistré avant ne fait pas
+        // écrire d'impôt préalable sous un code sans impôt préalable.
+        refuser_une_tva_sans_impot_prealable(
+            lu,
+            l.position as usize + 1,
+            l.declared_base_amount.is_some(),
+            l.vat_amount,
+        )?;
     }
     // (4) La pré-passe commune (Story 85-7a, L3), rang = position.
     let a_coder: Vec<vat_lines::LigneDePrePasse> = lignes

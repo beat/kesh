@@ -159,7 +159,10 @@ impl CodeLu {
             return false;
         }
         match self.kind {
-            VatCodeKind::Sale | VatCodeKind::Purchase => self.rate_category.is_some(),
+            VatCodeKind::Sale => self.rate_category.is_some(),
+            // La règle de l'achat sans impôt préalable, écrite une fois (revue
+            // de code P3, LOW-3).
+            VatCodeKind::Purchase => !est_sans_impot_prealable(self),
             VatCodeKind::Acquisition | VatCodeKind::Correction => true,
             VatCodeKind::Outside => false,
         }

@@ -5245,8 +5245,9 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
     );
 
     // Les couples admis égalent `form_boxes()`, plus « genre, aucun chiffre » pour les
-    // genres de `chiffre_facultatif` (Story 81-1c, AC-10 ; la vente seule depuis la Story
-    // 83-4a, l'acquisition portant le chiffre de sa déduction).
+    // genres de `chiffre_facultatif` (Story 81-1c, AC-10 ; l'acquisition portant le chiffre
+    // de sa déduction depuis la Story 83-4a ; la vente, et l'achat sans impôt préalable
+    // depuis la Story 85-7a).
     let couples: BTreeSet<(String, Option<u16>)> =
         serveur.iter().map(|(k, b, _)| (k.clone(), *b)).collect();
     let mut attendus: BTreeSet<(String, Option<u16>)> = VatCodeKind::ALL
@@ -5268,7 +5269,9 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
         "G31 — valider_code et form_boxes() divergent"
     );
 
-    // Les genres à part déductible.
+    // Les genres à part déductible : ceux dont **une** règle au moins l'admet (Story
+    // 85-7a, revue de code P3 : l'achat sans impôt préalable n'en porte pas, l'achat
+    // à 400 ou 405 si).
     let ecran_part: BTreeSet<String> = liste_sur_une_ligne(&source, OUVERTURE_PART_DEDUCTIBLE)
         .unwrap_or_else(|e| panic!("G31 — {TABLE_DES_REGLES_CODES} : {e}"))
         .into_iter()
@@ -5276,24 +5279,103 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
     let serveur_part: BTreeSet<String> = VatCodeKind::ALL
         .iter()
         .filter(|k| {
-            let (_, form_box, cat) = serveur
+            serveur
                 .iter()
-                .find(|(g, _, _)| g == k.as_str())
-                .expect("au moins une règle par genre");
-            valider_code(&VatCodeRules {
-                kind: **k,
-                form_box: *form_box,
-                rate_category: (cat == "required").then_some("normal"),
-                methods: MethodSet::EFFECTIVE,
-                deductible_pct: rust_decimal::Decimal::new(50, 0),
-            })
-            .is_ok()
+                .filter(|(g, _, _)| g == k.as_str())
+                .any(|(_, form_box, cat)| {
+                    valider_code(&VatCodeRules {
+                        kind: **k,
+                        form_box: *form_box,
+                        rate_category: (cat == "required").then_some("normal"),
+                        methods: MethodSet::EFFECTIVE,
+                        deductible_pct: rust_decimal::Decimal::new(50, 0),
+                    })
+                    .is_ok()
+                })
         })
         .map(|k| k.as_str().to_string())
         .collect();
     assert_eq!(
         ecran_part, serveur_part,
         "G31 — genres à part déductible de l'écran ≠ ceux de valider_code"
+    );
+}
+
+/// Le tableau de l'écran du fournisseur de paiement qui recopie `exige_l_assujettissement`.
+const TABLE_HORS_ASSUJETTISSEMENT: &str = "frontend/src/lib/features/provider/vat-proposal.ts";
+const OUVERTURE_HORS_ASSUJETTISSEMENT: &str = "export const HORS_ASSUJETTISSEMENT";
+
+/// **Fonction pure de G31-bis** — les entrées de `HORS_ASSUJETTISSEMENT`, une par ligne de la
+/// forme `{ kind: '<genre>', category: '<none|any>', formBox: '<none|any>' },` (fermeture `];`).
+fn hors_assujettissement_de_l_ecran(source: &str) -> Result<Vec<(String, bool, bool)>, String> {
+    let entree =
+        Regex::new(r"^\{ kind: '([a-z_]+)', category: '(none|any)', formBox: '(none|any)' \},$")
+            .expect("motif valide");
+    Ok(
+        entrees_d_une_table(source, OUVERTURE_HORS_ASSUJETTISSEMENT, &entree, "];")?
+            .into_iter()
+            .map(|g| (g[0].clone(), g[1] == "none", g[2] == "none"))
+            .collect(),
+    )
+}
+
+#[test]
+fn g31_bis_l_extracteur_du_tableau_hors_assujettissement() {
+    let ok = "export const HORS_ASSUJETTISSEMENT: readonly R[] = [\n\t{ kind: 'sale', category: 'none', formBox: 'any' },\n];\n";
+    assert_eq!(
+        hors_assujettissement_de_l_ecran(ok),
+        Ok(vec![("sale".to_string(), true, false)])
+    );
+    assert!(hors_assujettissement_de_l_ecran("const X = [];").is_err());
+    assert!(
+        hors_assujettissement_de_l_ecran(
+            "export const HORS_ASSUJETTISSEMENT = [\n\t{ kind: 'sale', category: 'maybe', formBox: 'any' },\n];"
+        )
+        .is_err()
+    );
+}
+
+/// **G31-bis** (Story 85-7a, revue de code P3, MEDIUM-1) — le prédicat de l'écran du
+/// fournisseur de paiement (`exigeLAssujettissement`, lu sur `HORS_ASSUJETTISSEMENT`) égale
+/// `CodeLu::exige_l_assujettissement` du serveur, pour chaque genre, catégorie absente ou
+/// posée, chiffre absent ou posé (code suisse ; l'écran écarte les autres juridictions).
+#[test]
+fn g31_bis_l_assujettissement_de_l_ecran_est_celui_du_serveur() {
+    use kesh_core::accounting::juridiction::Juridiction;
+    use kesh_core::accounting::vat_codes::{MethodSet, VatCodeKind};
+    use kesh_core::accounting::vat_lines::CodeLu;
+
+    let source = lire(TABLE_HORS_ASSUJETTISSEMENT);
+    let table = hors_assujettissement_de_l_ecran(&source)
+        .unwrap_or_else(|e| panic!("G31-bis — {TABLE_HORS_ASSUJETTISSEMENT} : {e}"));
+    let mut ecarts = Vec::new();
+    for kind in VatCodeKind::ALL {
+        for categorie in [None, Some("normal")] {
+            for form_box in [None, Some(400u16)] {
+                let serveur = CodeLu {
+                    kind,
+                    jurisdiction: Juridiction::CH,
+                    rate_category: categorie.map(str::to_string),
+                    methods: MethodSet::ALL,
+                    active: true,
+                    deductible_pct: rust_decimal::Decimal::new(100, 0),
+                    form_box,
+                }
+                .exige_l_assujettissement();
+                let ecran = !table.iter().any(|(k, sans_categorie, sans_chiffre)| {
+                    k == kind.as_str()
+                        && (!sans_categorie || categorie.is_none())
+                        && (!sans_chiffre || form_box.is_none())
+                });
+                if serveur != ecran {
+                    ecarts.push((kind, categorie, form_box, serveur, ecran));
+                }
+            }
+        }
+    }
+    assert!(
+        ecarts.is_empty(),
+        "G31-bis — (genre, catégorie, chiffre, serveur, écran) divergents : {ecarts:?}"
     );
 }
 
@@ -6222,9 +6304,13 @@ fn les_refus_de_role_du_compte_de_tva_d_achat_renvoient_a_l_administrateur() {
 /// fournisseur codées existent dans les quatre locales, avec leurs variables.
 #[test]
 fn les_messages_des_factures_fournisseur_codees_sont_dans_les_quatre_locales() {
-    const CLES: [(&str, &[&str]); 8] = [
+    const CLES: [(&str, &[&str]); 9] = [
         ("error-supplier-line-vat-not-below-gross", &["{ $line }"]),
         ("error-supplier-line-vat-not-allowed", &["{ $line }"]),
+        (
+            "error-supplier-line-no-input-tax-carries-vat",
+            &["{ $line }"],
+        ),
         ("error-supplier-line-field", &["{ $line }", "{ $field }"]),
         ("error-supplier-line-vat-code-kind", &["{ $line }"]),
         (

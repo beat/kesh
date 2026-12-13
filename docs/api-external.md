@@ -998,7 +998,10 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
 - **Achat sans impôt préalable** : une ligne d'achat sans TVA à déduire (assurance, frais bancaires, fournisseur non
   assujetti) se code, en année servie, d'un code de genre `purchase` **sans chiffre ni catégorie** (`SANSIP` du jeu
   suisse) : taux 0, aucune ligne de TVA, aucune base déclarée, aucun chiffre du décompte ; il se propose comme tout
-  autre code (défaut du compte de charge). Le pays de l'adresse du fournisseur connu et hors de Suisse et du
+  autre code (défaut du compte de charge), jamais sur une ligne qui porte une TVA saisie. Une telle ligne ne porte
+  **jamais** de TVA : une TVA saisie supérieure à zéro, ou une ligne de TVA seule sous ce code, rend
+  `400 SUPPLIER_LINE_VAT_NOT_ALLOWED`, `details { line, field }` (`vatAmount`, ou `vatCodeId` pour la TVA seule), au
+  brouillon comme à la validation d'un brouillon enregistré avant. Le pays de l'adresse du fournisseur connu et hors de Suisse et du
   Liechtenstein, une telle ligne **avertit** — l'impôt sur les acquisitions est peut-être dû —
   (`VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX`, `line`, sans `details`), au brouillon comme à la validation ; jamais un refus.
 - **`warnings`** : `POST`, `PUT`, la complétion et `validate` portent `warnings: [ { code, line?, details? } ]`
