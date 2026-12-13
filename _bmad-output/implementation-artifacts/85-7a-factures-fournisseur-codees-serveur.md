@@ -1,6 +1,6 @@
 # Story 85-7a : Factures fournisseur codées — serveur
 
-Status: ready-for-dev
+Status: review
 
 Epic 85 « Les documents codés » (TVA-5, story 5.5 de la conception, côté serveur). **closes #396** (a : taux contrôlé à
 la date ; b, c : TVA facturée saisie — l'assistant de l'Epic 82 les sert déjà pour l'écriture manuelle, cette story
@@ -462,17 +462,17 @@ rend pas).
 
 ## Tâches
 
-- [ ] T1 — Tests d'abord (dont les vecteurs).
-- [ ] T2 — Fonction pure des totaux (HT, TTC, TVA facturée, formes de ligne), `purchase_lines_form` étendu, champs de
+- [x] T1 — Tests d'abord (dont les vecteurs).
+- [x] T2 — Fonction pure des totaux (HT, TTC, TVA facturée, formes de ligne), `purchase_lines_form` étendu, champs de
       requête et de réponse.
-- [ ] T3 — Proposition (à l'enregistrement, compatible avec le taux envoyé, filtre de genre d'achat, route
+- [x] T3 — Proposition (à l'enregistrement, compatible avec le taux envoyé, filtre de genre d'achat, route
       `purchase_document`), taux (AC-4, `taux_du_code`, trois sites), genre et juridiction, `VAT_CODE_REQUIRED` par le
       prédicat `service_documents_codes` de 85-4a.
-- [ ] T4 — Assembleur pur (AC-15), écriture codée (AC-7), années non servies (AC-10), gel (AC-11), comptes désignés
+- [x] T4 — Assembleur pur (AC-15), écriture codée (AC-7), années non servies (AC-10), gel (AC-11), comptes désignés
       (AC-17).
-- [ ] T4b — **Couture de découpage** : acquisitions (AC-8) et ligne de TVA seule (AC-9), avec leurs tests, `purchase_payable_line`
+- [x] T4b — **Couture de découpage** : acquisitions (AC-8) et ligne de TVA seule (AC-9), avec leurs tests, `purchase_payable_line`
       (AC-16) : un bloc qui peut partir seul si la revue de code l'exige.
-- [ ] T5 — Complétion des pièces importées, consommateurs (AC-16), `docs/api-external.md`, manuel (chapitre TVA), i18n.
+- [x] T5 — Complétion des pièces importées, consommateurs (AC-16), `docs/api-external.md`, manuel (chapitre TVA), i18n.
 
 ## Dépendances
 
@@ -757,3 +757,128 @@ CLAUDE.md, § *Review Iteration Rule*). À l'étape 0, le développement relit e
 - 2026-12-10 — **Contrôle ciblé de l'alignement des taux** (passe ciblée, une lentille, sur les commits « écriture des taux alignée sur la release ») : AC-14 précisé — « les refus de taux » sont les refus neufs de la fiche ; le message de `VAT_RATE_NOT_VALID_AT_DATE` (release, `taux_affiche`, réponse partagée avec la facture client) reste tel quel, message compris, ce que 85-4b AC-18 attribuait à tort au formateur de 85-4a ; point ajouté au recontrôle de l'étape 0. Décompte de la passe : 0 CRITICAL, 0 HIGH, 2 MEDIUM (dont un qui touche cette fiche : propriétaire du message de `VAT_RATE_NOT_VALID_AT_DATE`), 2 LOW, sur les sept fiches ; MEDIUM remédiés dans les fiches, LOW consignés au rapport de la passe. Statut inchangé (MEDIUM remédié sans passe de plus : recontrôle à l'étape 0).
 - 2026-12-10 — **Validation P9 (intégration de la reprise)** (passe d'intégration, modèle A ; hors plafond, la fiche ayant déjà eu huit passes, décision du coordinateur) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 2 LOW avant remédiation. Points intégrés, lus à la fiche 86-4a (branche `epic/tva-6-tdfn`, AC-2, AC-16 à AC-18, C-4a-1, C-4a-7) et à 85-4a (AC-8, C-4a-20, C-4a-26) : (E86-22, M1) interface de l'AC-10 avec 86-4a — variante `ServiAuTauxNet`, `Received { au_taux_net }`, `NetTaxRate` et `FlatRate` retirés de `RaisonNonServi` : `match` exhaustif sans bras `_`, raison jamais ouverte (lue par `code()`, transmise telle quelle), écriture actuelle tenue comme une forme parmi d'autres, `details.reason` réduit à `received` après 86-4a (AC-10, AC-15, C-7a-21) ; (E86-20, M2) `VAT_CODE_REQUIRED` n'est pas exigé pour un achat au taux net : dit à l'AC-6, avec le test renvoyé à 86-4a (variante inexistante avant elle), garde par `match` exhaustif (AC-6, Tests, C-7a-21) ; (L1) C-7a-19, « à reprendre là-bas » retiré (85-7b est alignée : AC-6, AC-10, Q-7b-2, lignes lues) ; (L2) Contexte : le constat TDFN nomme 86-4a AC-16 à AC-18. Relu au code (`grep -nF`) : `validate_in_tx` `:2075`, `generate_purchase_journal_lines` `:147`, `purchase_payable_line` `:2432`, `check_draft_input_in_tx` `:753` justes ; aucune occurrence de `VatMethod::NetTaxRate|FlatRate` ni `VatConsideration` dans `supplier_invoices.rs` (kesh-db, kesh-api), `imported_supplier_invoices.rs`, `purchase.rs` ; `impot_au_decompte` encore absent du code de la branche (posé par 86-3). Valeurs grepées : `ServiAuTauxNet`, bras `_`, « à reprendre là-bas » (plus aucune occurrence hors du présent relevé). Décompte : 4 findings, 6 sites réécrits et un choix neuf (C-7a-21). Statut `drafted` (des MEDIUM remédiés : une passe ciblée suivra).
 - 2026-12-10 — **Validation P10 (ciblée sur la P9)** (passe ciblée, modèle B ; une lentille, sur les commits « validation P9 ») : remédiations de la P9 relues à la fiche 86-4a (branche `epic/tva-6-tdfn`, AC-2, AC-16 à AC-18, tests 19 à 21) et à 85-4a (AC-8, C-4a-20, C-4a-26), au code (`grep -nF` : `validate_in_tx` `:2075`, `generate_purchase_journal_lines` `:147`, `purchase_payable_line` `:2432`, `check_draft_input_in_tx` `:753` justes ; aucune comparaison `VatMethod::NetTaxRate|FlatRate` ni `VatConsideration::` dans les fichiers de la garde de source ; `service_documents_codes`, `ServiAuTauxNet`, `impot_au_decompte` absents du code de la branche) : justes et cohérentes. Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW, remédiés dans la fiche : (L1) Contexte — 86-4a ne corrige la TDFN qu'en convenu, le reçu reste l'écriture actuelle jusqu'à l'Epic 87 ; (L2) AC-6 — le site de `VAT_CODE_REQUIRED` n'emploie pas `est_servi()`, vrai pour `ServiAuTauxNet` (86-4a AC-2 ; filet : test 20 de 86-4a, `achat_tdfn_sans_code_admis`) ; (L3) Tests — le cas « méthode avant reçu » est réécrit par l'Epic 86 (raison `received`). Valeurs grepées : `est_servi`, `méthode avant reçu`, `ServiAuTauxNet`. Statut `ready-for-dev` (aucun finding au-dessus de LOW).
+- 2026-12-13 — **Développement** (agent de développement, `bmad-dev-story`, non interactif) : code, tests, i18n quatre
+  locales, `docs/api-external.md`, manuel FR (`.tex`). Étape 0 et gates au Dev Agent Record ci-dessous. Statut `review`.
+
+## Dev Agent Record
+
+### Étape 0 — recontrôle (lignes lues)
+
+- **AC-17, `details` de `SUPPLIER_VAT_ACCOUNT_INVALID`** : `pub enum AccountRole` (`kesh-db/src/entities/account.rs:90`,
+  `Serialize` par défaut → `VatRecoverable`, `VatPayable`) ; `DESIGNATED_ACCOUNT_COLUMNS`
+  (`company_invoice_settings.rs:88` : `("default_vat_payable_account_id", "vatPayable")`,
+  `("default_vat_recoverable_account_id", "vatRecoverable")`). Le refus rend `role` et `setting` sous ces valeurs
+  (`supplier_invoices.rs`, `refus_d_achat`) ; `docs/api-external.md` les écrit ainsi ; `grep -rn '"vat_recoverable"\|"vat_payable"' crates/kesh-api/src crates/kesh-db/src` : aucune occurrence.
+- **AC-7, part nulle** : l'assembleur n'écrit aucune ligne à 0 (`assembler_ecriture_achat`, gardes `> Decimal::ZERO`) ;
+  testé (`une_part_nulle_n_est_jamais_ecrite`, `un_zero_saisi_est_une_tva_nulle`, `le_taux_est_controle_a_la_date` 0 %).
+- **AC-17, `CONFIGURATION_REQUIRED`** : `kesh-api/src/errors.rs:9267` — `DbError::ConfigurationRequired(field)` →
+  `tracing::warn!` du champ, réponse sans `details`. Inchangé.
+- **AC-14, message de `VAT_RATE_NOT_VALID_AT_DATE`** : `vat_rate_not_valid_at_date_response` (`errors.rs:3929`,
+  `taux_affiche` pour `details.rates`, `taux_court` pour le message) : non touché, aucun appel de `format_vat_rate` ajouté.
+- **`EntreeProposition`** (`grep -rn "EntreeProposition {" crates`) : `kesh-db vat_lines.rs:455` et `vat_recoding.rs:894`
+  gardent leur valeur ; seuls `supplier_documents_vat::proposer_pour_une_ligne_d_achat` (enregistrement, validation,
+  route `purchase_document`) passent `Some(GenreDeDocument::Achat)` par `proposer_code_du_defaut`.
+- **C-7a-19 « à reprendre là-bas »** : seule occurrence restante dans le relevé daté de la P9 (historique, non réécrit).
+- **`issues-a-ouvrir.md` « À transmettre »** : aucune entrée ne vise 85-7a ; le point 1 (TDFN, Epic 86) reste dehors
+  (écriture actuelle gardée, C-0-4). **Registre** : aucune décision C-0-* contredite (C-0-4 années non servies, C-0-8
+  `VAT_CODE_REQUIRED` à la validation, C-0-5 convention de l'année : suivies).
+- **Inventaire des chemins** (`grep -rn "create_validated\|create_draft\|update_draft\|validate_in_tx" crates --include=*.rs`
+  hors tests) : les quatre routes et `create_validated` (seed `pieges.rs`, date du jour, taux 0 hors assujettissement)
+  passent par `check_draft_input_in_tx` et `validate_in_tx_avec_avertissements` ; aucun chemin neuf.
+
+### Ordre des refus de la validation (relu au code, `validate_in_tx_avec_avertissements`)
+
+statut, version → compte analytique (projet) → fournisseur → forme (`purchase_lines_form`) → réglages → comptes de charge
+(inconnus/archivés/type, non imputables, devise) → **TVA** (`supplier_documents_vat::controler_validation` : taux
+enregistrés contre la liste datée → genre et juridiction → pré-passe `controler_tva_in_tx` → `VAT_CODE_REQUIRED`) →
+verrou des comptes désignés → exercice → compte créanciers → **assemblage** (compte d'impôt préalable puis de TVA due :
+`CONFIGURATION_REQUIRED` / `SUPPLIER_VAT_ACCOUNT_INVALID` ; taux d'acquisition : `VAT_ACQUISITION_RATE_MISSING`) →
+garde des comptes désignés écrits → numéro interne → écriture (`create_in_tx` : gels, `PERIOD_LOCKED`).
+
+### Écarts à la fiche
+
+- **E1 — exercice avant l'assemblage** : la fiche place les refus de comptes de TVA et de taux d'acquisition avant
+  l'exercice ; le code garde l'exercice (3) avant l'assemblage (5), comme avant l'Epic 85, pour ne pas changer la
+  précédence existante `FISCAL_YEAR_INVALID` / `CONFIGURATION_REQUIRED` (créanciers). Rien n'est écrit dans les deux cas.
+- **E2 — `AMOUNT_MISMATCH`** : rendu par le dépôt (`RefusDocumentTva::AmountMismatch`, message traduit
+  `error-supplier-amount-mismatch`) au lieu de `AppError::ImportCompletionRejected` ; code et `details { expected,
+  actual }` inchangés ; il vient désormais après les refus de saisie (compte analytique, fournisseur, forme, comptes)
+  et ceux du code et du taux.
+- **E3 — `VAT_AMOUNT_DEVIATION` de ligne** : forme `{ code, line, details: { expected, found } }` (montants en chaînes à
+  deux décimales, comme l'avertissement de groupe), non fixée par la fiche.
+- **E4 — Règlement groupé, lot et lettrage d'une acquisition (AC-16)** : testés par le lecteur commun
+  `purchase_payable_line` (qu'ils appellent tous, `payment_batches.rs:680`, `grouped_settlements.rs:2624`,
+  `letterings.rs:2092`) et par le règlement (`pay`) d'une pièce à acquisition ; pas de test HTTP séparé pour le lot, le
+  règlement groupé ni le lettrage d'une acquisition.
+- **E5 — Taux dans les messages (AC-14)** : aucun message neuf de cette fiche ne nomme un taux (les avertissements n'ont
+  pas de message, leurs `details` portent les taux en nombres) ; `format_vat_rate` n'a donc aucun appel neuf.
+  Test de forme des `details` (nombres) : `la_proposition_suit_le_taux_envoye_et_le_genre`,
+  `l_acquisition_ecrit_la_dette_et_la_deduction`.
+- **E6 — parts sans code** : une ligne sans code d'une pièce d'année servie (brouillon pas encore complet) rend ses parts
+  comme dans l'écriture actuelle ; une pièce sans aucun code ne lit pas le statut TVA (lecture évitée).
+- **E7 — Fixtures** (« seeds et fixtures se corrigent au développement ») : taux déclarés dans les montages qui créent
+  une facture fournisseur à une date sans taux en vigueur (`ensure_custom_vat_rate`, nouvelle fixture idempotente) ;
+  `vat_pairing_e2e` valide ses factures non codées en TDFN le temps de la validation (patron `valider_sans_codes`) ;
+  `vat_documents_repositories` : la ligne de TVA seule sans `vatAmount` ; gardes de structure (`audit_acteur_garde`,
+  `bank_account_closed_inventory`, `supplier_invoice_response_e2e`) mises aux noms des fonctions qui portent désormais
+  le corps (`*_with_options`, `validate_in_tx_avec_avertissements`, `validate_avec_avertissements`) ;
+  `supplier_invoice_response_e2e` compare la réponse au `GET` hors des champs d'écriture (`warnings`,
+  `vatCodeSource`, `acquisitionCodeId`).
+
+### Choix (sans effet de comportement décidé)
+
+- **C-7a-d1** — Options d'enregistrement (`OptionsSaisie { prices_include_vat, montant_du_qr }`) et fonctions
+  `create_draft_in_tx_with_options` / `update_draft_in_tx_with_options` / `validate_avec_avertissements` : les anciennes
+  restent en enveloppe (aucun des ~45 constructeurs de `NewSupplierInvoice` touché). Réversible.
+- **C-7a-d2** — Module `kesh-db/src/repositories/supplier_documents_vat.rs`, sœur de `sale_documents_vat.rs` (réemploie
+  ses avertissements en JSON, `taux_du_code`, `proposer_code_du_defaut`). Réversible.
+- **C-7a-d3** — La forme admise d'un code d'achat (`forme_admise_achat`) vit à côté de `code_de_vente_admis`
+  (`vat_lines_documents.rs`), avec la variante `GenreDeDocument::Achat`.
+- **C-7a-d4** — Le MCP rend le net sans lire le code (TVA seule par la base déclarée ; une acquisition, enregistrée à
+  taux 0 sans TVA saisie, a le même net en forme ordinaire).
+- Aucune question produit neuve.
+
+### Mutations (rouges constatées, une par une, puis rétablies)
+
+M1 (TVA recalculée) : `achat_vecteurs` rouge (vecteur « TVA saisie », `une_part_nulle…`) ; M2 (écart refusé) : e2e
+`la_piece_ttc…` rouge ; M3 (taux non contrôlé) : `le_taux_est_controle_a_la_date`, `la_completion…`,
+`vat_rate_at_date_e2e::la_facture_fournisseur_est_controlee` rouges ; M3b (taux remplacé à la validation) :
+`la_validation_ne_remplace_aucun_taux` rouge (108,5 au lieu de 108,1) ; M3c (écart dans `new_from_document`) :
+`la_completion…` rouge ; M4 (acquisition en une ligne) : trois tests de `achat_vecteurs` rouges ; M5 (lecteur sans
+`vat_code_id IS NULL`) : `l_acquisition_ecrit…` rouge (test complété d'une écriture où la TVA due précède la dette) ;
+M6 (part non déductible dans la base) : trois tests de `achat_vecteurs` rouges ; M7 (acquisition au taux du code) :
+`l_acquisition_ecrit…` rouge ; M8 (proposition appliquée à la validation) : `un_code_est_exige_en_annee_servie` rouge ;
+M9 (proposition incompatible posée) : `la_proposition_suit…` rouge ; M10 (condition recopiée) : garde de source rouge.
+Journaux : `kesh-gate-logs/epic-tva/epic-85/e857a/mut-*.log`. ⚠️ Les tests neufs de `kesh-core` ont été écrits avec le
+code (API neuve), non constatés rouges avant lui ; les tests HTTP ont été rougis par les mutations.
+
+### Gates réellement exécutés (au dernier commit de code `02d666d01`)
+
+- `cargo fmt --all -- --check` : vert ; clippy `--workspace --all-targets -D warnings` : vert (`clippy-final3.log`).
+- nextest complète (place 2, dev4, profil ci) : **8955 exécutés, 8955 passés, 29 ignorés** (`final3.log`).
+- gate frontend (`front.sh 7a final`, aucun fichier frontend touché par la story, commit `ca96a3989`) : check,
+  lint-i18n-ownership, build verts ; Vitest **508 fichiers, 8928 tests** passés.
+- E2E partiel (place 2, port 3857, fr_CH) des specs qui créent, valident, complètent ou règlent une facture
+  fournisseur (14 specs : `annulations-datees-origine`, `inbox-import`, `montants-ambigus`, `payment-batches`,
+  `reconciliation-supplier`, `supplier-documents`, `supplier-internal-number`, `supplier-invoice-draft-cycle`,
+  `supplier-invoice-duplicate`, `supplier-invoice-edit-lost-reply`, `supplier-invoice-scan`,
+  `supplier-invoice-unknown-outcome`, `supplier-invoices`, `v0174-correctifs`) : **73 passés** (`e2e-final3`).
+  Aucune spec neuve (aucun écran : 85-7b). Pas de captures d'écran (aucun contrôle visible).
+- Décomptes (de `a9ff19294` à `02d666d01`) : tests neufs — `kesh-core` 11 (`achat_vecteurs.rs` 10,
+  `vat_lines_documents_tests.rs` 1), `kesh-db` 1 (`purchase_lines_form_judges_the_invoiced_vat`), `kesh-api` 20
+  (`supplier_invoice_vat_codes_e2e.rs`) ; réécrit 1 (`vat_rate_at_date_e2e`). Vecteurs : 13. Clés i18n neuves : 7 par
+  locale. `sitesTotal` non touché (aucun écran).
+
+### Fichiers
+
+Neufs : `crates/kesh-core/tests/achat_vecteurs.rs`, `crates/kesh-core/tests/fixtures/achat-vecteurs.json`,
+`crates/kesh-db/src/repositories/supplier_documents_vat.rs`, `crates/kesh-api/tests/supplier_invoice_vat_codes_e2e.rs`.
+Modifiés : `crates/kesh-core/src/accounting/{purchase.rs,vat_lines_documents.rs,vat_lines_documents_tests.rs}`,
+`crates/kesh-db/src/{errors.rs,test_fixtures.rs}`,
+`crates/kesh-db/src/repositories/{mod.rs,supplier_invoices.rs,company_invoice_settings.rs}`,
+`crates/kesh-api/src/{errors.rs,mcp/outils/factures_fournisseur.rs}`,
+`crates/kesh-api/src/routes/{supplier_invoices.rs,imported_supplier_invoices.rs,vat_codes.rs}`,
+`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`, tests `crates/kesh-api/tests/{admin_full_import_e2e,audit_acteur_garde,bank_account_closed_inventory,inbox_import_e2e,services_rollout,supplier_invoice_draft_e2e,supplier_invoice_response_e2e,vat_pairing_e2e,vat_rate_at_date_e2e}.rs`,
+`crates/kesh-db/tests/{grouped_settlements_supplier,migrations_upgrade_path,supplier_invoices_repository,vat_documents_repositories}.rs`,
+`crates/kesh-db/tests/support/fournisseur_rapproche.rs`, `docs/api-external.md`,
+`docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` (sans PDF), cette fiche.
