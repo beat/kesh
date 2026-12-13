@@ -118,6 +118,8 @@ réponse éventuelle.
   (`vat-codes.rules.ts`, garde G31). Le code, `SANSIP`, est reconnu par ses attributs (genre, catégorie et chiffre
   absents, juridiction suisse : `est_sans_impot_prealable`), jamais par son nom ; il n'exige pas l'assujettissement
   (`exige_l_assujettissement` : un achat sans catégorie ne déduit rien).
+  **Confirmé par le coordinateur (2026-12-13)** : juste du point de vue comptable — le code ne déduit rien, il n'a pas
+  à exiger l'assujettissement. La fixture d'écran `jeu-suisse.test-helper.ts` (29 codes) passe à 85-7b, sans issue.
 
 ## Questions produit
 
