@@ -891,6 +891,61 @@ par Kesh et non réglables par l'administrateur~: à confirmer contre le formula
 l'Administration fédérale des contributions.
 \end{keshnote}
 
+\subsection{Les factures fournisseur codées}\label{sec:factures-fournisseur-codees}
+
+Une année assujettie en méthode effective et en contre-prestations convenues, chaque ligne d'une
+facture fournisseur porte un \textbf{code TVA} et la \textbf{TVA facturée}~: la déduction est l'impôt
+que le fournisseur a facturé (art.~28 LTVA), et c'est lui que Kesh écrit, sans le recalculer. Ce
+paragraphe dit le droit et l'écriture~; la saisie à l'écran est décrite avec les factures fournisseurs
+(section~\ref{sec:factures-fournisseurs}).
+
+\paragraph{Le montant saisi, la TVA facturée.} La pièce suit la convention de saisie de son année
+(prix hors taxe ou TVA comprise, réglage de l'année)~: le montant d'une ligne est son net, ou son brut.
+Saisie, la TVA d'une ligne est gardée telle quelle~; un écart de plus d'un centime avec la TVA
+attendue (net $\times$ taux, ou TVA extraite du brut) est \textbf{signalé}, jamais refusé --- un écart
+voulu reste possible. Une TVA saisie à zéro est une TVA facturée nulle~: rien n'est déduit. Non saisie,
+Kesh retient la TVA attendue. Le taux d'une ligne codée est celui de son code à la date de la pièce~; sans
+code, le taux saisi doit être en vigueur à cette date (\og{}taux non valable à cette date\fg{} sinon),
+à l'enregistrement comme à la validation.
+
+\paragraph{L'impôt préalable et la part non déductible.} À la validation, chaque ligne écrit sa
+charge au débit pour son \textbf{net}, avec son code~; par code, une ligne de TVA au débit du compte
+d'impôt préalable désigné porte la somme des parts déductibles, au chiffre du code (400 pour le matériel
+et les prestations, 405 pour les investissements et autres charges). Un code déductible en partie
+(part déductible du code, par exemple 50~\%) scinde la TVA de chaque ligne~: la part non déductible
+est une charge de plus, au débit du compte de charge de \emph{sa} ligne, sans code --- elle n'entre
+jamais dans la base, qui reste le net facturé. Les créanciers sont crédités du brut.
+
+\paragraph{L'impôt sur les acquisitions.} Une prestation acquise auprès d'une entreprise étrangère
+(art.~45 LTVA) se saisit avec un \textbf{code d'acquisition}~: le fournisseur ne facture aucune TVA,
+la dette envers lui est le montant facturé. Kesh calcule l'impôt dû au taux du code à la date de la
+pièce et l'écrit deux fois dans le groupe du code~: au \textbf{crédit} du compte de TVA due (chiffre
+des acquisitions du formulaire) et au \textbf{débit} de l'impôt préalable pour sa part déductible
+(400 ou 405, selon la famille du code)~; la part non déductible va à la charge. L'écriture exige un
+compte de TVA due désigné, au rôle TVA due. Une acquisition dont le code n'a aucun taux à la date est
+refusée. Kesh ne propose jamais d'office un code d'acquisition~: c'est vous qui basculez la ligne.
+
+\paragraph{La TVA d'importation.} La TVA perçue à l'importation, facturée par la douane ou par le
+transporteur, se saisit sur une \textbf{ligne de TVA seule}~: son montant est la TVA, sa base est la
+valeur déclarée à l'importation. L'écriture porte une ligne de TVA au débit de l'impôt préalable, à
+base déclarée, sans ligne de base. Le compte de charge de la ligne reste obligatoire~: choisissez un
+compte de frais de douane ou de transport, qui ne reçoit que la part non déductible éventuelle. La
+déduction repose sur la \textbf{décision de taxation} établie au nom de votre société (art.~28 al.~1
+let.~c LTVA), non sur la facture du transporteur~: Kesh ne la conserve pas~; notez sa référence dans la
+description de la ligne et gardez-la avec vos pièces.
+
+\paragraph{Les années qui ne sont pas codées.} En méthode des taux de la dette fiscale nette, en taux
+forfaitaire ou en contre-prestations reçues, la facture fournisseur garde l'écriture d'avant (charges,
+impôt préalable sans code, créanciers) et la validation le signale~; une acquisition ou une TVA seule
+y est écrite comme une charge ordinaire, sans impôt sur les acquisitions, et nommée dans
+l'avertissement. Ces années sont reprises par des versions ultérieures.
+
+\begin{keshnote}
+\textbf{La date de la déduction.} Kesh date l'écriture --- et juge le taux et les périodes déposées ---
+à la \textbf{date de la pièce}. En contre-prestations convenues, la déduction naît à la réception de la
+facture~: si elle tombe dans une autre période que la date de la pièce, datez la pièce à sa réception.
+\end{keshnote}
+
 \subsection{Visualisation et exports}\label{sec:rapports-exports}
 
 \paragraph{Naviguer dans les rapports.} L'onglet, l'exercice, la période, la présentation du bilan, du compte de
