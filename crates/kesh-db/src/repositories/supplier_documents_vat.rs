@@ -18,15 +18,15 @@
 //!
 //! Lectures non verrouillantes, dans la transaction de l'appelant.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use kesh_core::accounting::purchase::{
     CodeDeLigneAchat, FormeLigneAchat, LigneAAssembler, LigneAchat, tva_attendue_de_ligne,
 };
 use kesh_core::accounting::vat_lines::{
-    self as core_vat_lines, CodeLu, FormeAdmiseAchat, GenreDeDocument, LigneACoder, LineVat,
-    ServiceDocumentsCodes, SourceProposition, VatLineRole, forme_admise_achat, tolerance_tva,
+    self as core_vat_lines, CodeLu, FormeAdmiseAchat, GenreDeDocument, ServiceDocumentsCodes,
+    SourceProposition, forme_admise_achat, tolerance_tva,
 };
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
@@ -428,54 +428,20 @@ pub async fn controler_validation(
             ));
         }
     }
-    // (4) La pré-passe, rang = position.
-    let groupes: HashMap<i64, i16> = lignes
+    // (4) La pré-passe commune (Story 85-7a, L3), rang = position.
+    let a_coder: Vec<vat_lines::LigneDePrePasse> = lignes
         .iter()
-        .filter_map(|l| l.vat_code_id)
-        .collect::<BTreeSet<i64>>()
-        .into_iter()
-        .enumerate()
-        .map(|(i, c)| (c, (i + 1) as i16))
+        .filter_map(|l| {
+            l.vat_code_id.map(|code| vat_lines::LigneDePrePasse {
+                rang: l.position as usize + 1,
+                debit: l.line_total,
+                credit: Decimal::ZERO,
+                compte: l.expense_account_id,
+                code,
+            })
+        })
         .collect();
-    let mut roles: HashMap<
-        i64,
-        (
-            Option<kesh_core::chart_of_accounts::AccountRole>,
-            kesh_core::chart_of_accounts::AccountType,
-        ),
-    > = HashMap::new();
-    let mut a_coder = Vec::new();
-    for l in lignes {
-        let Some(code) = l.vat_code_id else { continue };
-        let compte = l.expense_account_id;
-        if let std::collections::hash_map::Entry::Vacant(e) = roles.entry(compte) {
-            let a = accounts::find_by_id_in_company(&mut **tx, compte, company_id)
-                .await?
-                .ok_or_else(|| DbError::Invariant(format!("compte {compte} introuvable")))?;
-            e.insert(vat_lines::role_et_type(
-                a.role.map(|r| r.as_str()),
-                a.account_type.as_str(),
-            )?);
-        }
-        let (role, account_type) = roles[&compte];
-        a_coder.push(LigneACoder {
-            rang: l.position as usize + 1,
-            debit: l.line_total,
-            credit: Decimal::ZERO,
-            vat: Some(LineVat {
-                code_id: code,
-                role: VatLineRole::Base,
-                group: groupes[&code],
-                base_amount: None,
-            }),
-            role,
-            account_type,
-        });
-    }
-    if !a_coder.is_empty() {
-        let _ =
-            vat_lines::controler_tva_in_tx(tx, company_id, date, &a_coder, &HashSet::new()).await?;
-    }
+    vat_lines::pre_passe_par_positions(tx, company_id, date, &a_coder).await?;
     // (5) `VAT_CODE_REQUIRED` — `match` exhaustif, sans bras `_` (C-7a-21).
     let exige = match service {
         ServiceDocumentsCodes::Servi => true,

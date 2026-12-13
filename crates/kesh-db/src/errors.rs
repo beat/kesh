@@ -1609,6 +1609,9 @@ pub enum RefusDocumentTva {
     SupplierVatAccountInvalid {
         role: &'static str,
         setting: &'static str,
+        /// Le numéro du compte désigné, que nomme le message (revue de code P1,
+        /// M2) ; pas dans `details`, dont le contrat est fixé (C-7a-20).
+        account_number: String,
     },
     /// Story 85-7a (AC-16, C-7a-13) — le Σ brut des lignes résolues diffère du
     /// montant du QR (`400 AMOUNT_MISMATCH`), jugé après le code et le taux.

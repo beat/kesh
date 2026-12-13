@@ -6220,5 +6220,6 @@ error-supplier-line-vat-not-allowed = Zeile { $line }: Eine Bezugsteuerzeile ode
 error-supplier-line-field = Zeile { $line }: Das Feld { $field } hat für diese Zeile keinen zulässigen Wert.
 error-supplier-line-vat-code-kind = Zeile { $line }: Eine Lieferantenrechnung trägt einen schweizerischen Vorsteuer- oder Bezugsteuercode; eine reine MWST-Zeile einen Vorsteuercode.
 error-vat-acquisition-rate-missing = Zeile { $line }: Der Bezugsteuercode hat am { $date } keinen gültigen Satz; die Bezugsteuer kann nicht berechnet werden.
-error-supplier-vat-account-invalid = Das in den Fakturierungseinstellungen bestimmte MWST-Konto hat nicht die erwartete Rolle (Vorsteuer, oder geschuldete MWST bei einem Bezug): Bestimmen Sie vor dem Freigeben ein Konto mit dieser Rolle.
+error-supplier-vat-account-invalid-recoverable = Das Konto { $account }, unter Administration → Fakturierung als Vorsteuerkonto bestimmt, trägt im Kontenplan nicht die Rolle Vorsteuer: Eine Administratorin oder ein Administrator muss diese Einstellung vor dem Freigeben der Lieferantenrechnung korrigieren.
+error-supplier-vat-account-invalid-payable = Das Konto { $account }, unter Administration → Fakturierung als Konto der geschuldeten MWST bestimmt, trägt im Kontenplan nicht die Rolle geschuldete MWST; ein Bezug bucht die geschuldete Bezugsteuer darauf: Eine Administratorin oder ein Administrator muss diese Einstellung vor dem Freigeben der Lieferantenrechnung korrigieren.
 error-supplier-amount-mismatch = Das Total der Zeilen ({ $actual }) entspricht nicht dem Betrag des QR ({ $expected }).

@@ -28,7 +28,9 @@
 use rust_decimal::Decimal;
 
 use super::vat_assistant::MotifCompteTva;
-use super::vat_lines::{LineVat, RaisonNonServi, ServiceDocumentsCodes, VatLineRole, scinder_tva};
+use super::vat_lines::{
+    LineVat, RaisonNonServi, ServiceDocumentsCodes, VatLineRole, groupes_des_codes, scinder_tva,
+};
 
 /// Refus d'une ligne dont `quantité × prix` n'est pas au centime.
 ///
@@ -423,6 +425,59 @@ pub fn parts_de_ligne(
     Ok(p)
 }
 
+/// Les comptes de TVA qu'une écriture écrira — `(impôt préalable, TVA due)` —
+/// selon sa forme et les parts de ses lignes : **la seule définition**, lue par
+/// l'assembleur et par [`controler_achat`]. Écriture actuelle : l'impôt
+/// préalable si la TVA déduite est positive, jamais de TVA due ; écriture
+/// codée : l'impôt préalable si une part déductible est positive, la TVA due si
+/// un impôt sur les acquisitions l'est.
+pub fn comptes_de_tva_ecrits(forme: FormeEcritureAchat, parts: &[PartsLigneAchat]) -> (bool, bool) {
+    let prealable = parts.iter().any(|p| p.deductible > Decimal::ZERO);
+    match forme {
+        FormeEcritureAchat::Actuelle(_) => (prealable, false),
+        FormeEcritureAchat::Codee => (
+            prealable,
+            parts.iter().any(|p| p.impot_acquisition > Decimal::ZERO),
+        ),
+    }
+}
+
+/// Story 85-7a (AC-6, revue de code P1, M1) — les refus **neufs** de
+/// l'écriture d'achat, jugés sans rien écrire, **avant l'exercice** (comme le
+/// rôle du compte de TVA due d'une facture client, 85-4a) : le taux d'une
+/// acquisition (`TauxAcquisitionAbsent`) et le **rôle** des comptes de TVA que
+/// l'écriture codée écrira (`MauvaisRole`). L'**absence** d'un compte n'est pas
+/// jugée ici : elle garde sa place d'avant, à l'assemblage, après l'exercice
+/// (`CONFIGURATION_REQUIRED`). Mêmes règles que l'assembleur, qui la rejoue.
+pub fn controler_achat(
+    forme: FormeEcritureAchat,
+    prices_include_vat: bool,
+    lignes: &[LigneAAssembler],
+    impot_prealable: CompteDeReglage,
+    tva_due: CompteDeReglage,
+) -> Result<(), RefusAchat> {
+    let mut parts = Vec::with_capacity(lignes.len());
+    for l in lignes {
+        parts.push(parts_de_ligne(forme, prices_include_vat, l)?);
+    }
+    if forme != FormeEcritureAchat::Codee {
+        return Ok(());
+    }
+    let (prealable, due) = comptes_de_tva_ecrits(forme, &parts);
+    for (ecrit, reglage, compte) in [
+        (prealable, impot_prealable, CompteTvaAchat::ImpotPrealable),
+        (due, tva_due, CompteTvaAchat::TvaDue),
+    ] {
+        if ecrit && let Some((_, false)) = reglage {
+            return Err(RefusAchat::CompteTva {
+                compte,
+                motif: MotifCompteTva::MauvaisRole,
+            });
+        }
+    }
+    Ok(())
+}
+
 /// **L'**assembleur de l'écriture d'achat (AC-15) — seul écrivain : écriture
 /// codée (AC-7 à AC-9) ou actuelle (AC-10). Pur : aucune lecture, aucune I/O.
 ///
@@ -451,6 +506,7 @@ pub fn assembler_ecriture_achat(e: EntreeAchat<'_>) -> Result<AssemblageAchat, R
     for l in e.lignes {
         parts.push(parts_de_ligne(e.forme, e.prices_include_vat, l)?);
     }
+    let (a_deduire, a_devoir) = comptes_de_tva_ecrits(e.forme, &parts);
     let mut roles = BTreeSet::from([RoleEcritAchat::Creanciers]);
     let mut sortie: Vec<LigneEcritureAchat> = Vec::new();
     let debit = |compte_id, montant, vat| LigneEcritureAchat {
@@ -475,7 +531,7 @@ pub fn assembler_ecriture_achat(e: EntreeAchat<'_>) -> Result<AssemblageAchat, R
                 sortie.push(debit(l.compte_charge, charge, None));
             }
             let tva: Decimal = parts.iter().map(|p| p.deductible).sum();
-            if tva > Decimal::ZERO {
+            if a_deduire {
                 let compte = compte_tva(
                     e.comptes.impot_prealable,
                     CompteTvaAchat::ImpotPrealable,
@@ -487,17 +543,9 @@ pub fn assembler_ecriture_achat(e: EntreeAchat<'_>) -> Result<AssemblageAchat, R
             sortie.push(credit(e.comptes.creanciers, totaux.brut, None));
         }
         FormeEcritureAchat::Codee => {
-            let codes: BTreeSet<i64> = e
-                .lignes
-                .iter()
-                .filter_map(|l| l.code.map(|c| c.id))
-                .collect();
-            let groupe_de = |id: i64| -> i16 {
-                codes
-                    .iter()
-                    .position(|c| *c == id)
-                    .map_or(0, |r| r as i16 + 1)
-            };
+            let groupes = groupes_des_codes(e.lignes.iter().filter_map(|l| l.code.map(|c| c.id)));
+            let codes: BTreeSet<i64> = groupes.keys().copied().collect();
+            let groupe_de = |id: i64| -> i16 { groupes.get(&id).copied().unwrap_or(0) };
             let vat = |id: i64, role, base_amount| {
                 Some(LineVat {
                     code_id: id,
@@ -537,9 +585,6 @@ pub fn assembler_ecriture_achat(e: EntreeAchat<'_>) -> Result<AssemblageAchat, R
                 }
             }
             // (2) Impôt préalable, groupe par groupe.
-            let a_deduire = deductibles.values().any(|m| *m > Decimal::ZERO)
-                || tva_seules.iter().any(|(_, m, _)| *m > Decimal::ZERO);
-            let a_devoir = dues.values().any(|m| *m > Decimal::ZERO);
             let prealable = if a_deduire {
                 roles.insert(RoleEcritAchat::ImpotPrealable);
                 Some(compte_tva(

@@ -290,6 +290,22 @@ pub fn avertissement_pays(
 // L'écriture codée d'une vente (AC-8)
 // ---------------------------------------------------------------------------
 
+/// Story 85-7a (revue de code P1, L3) — **la** numérotation des groupes d'un
+/// document codé : un groupe par code, numérotés de 1 à n dans l'ordre
+/// croissant des identifiants (AC-8 de 85-4a). Lue par l'écriture d'une vente,
+/// le pré-contrôle des positions (vente et achat) et l'écriture d'achat.
+/// Au-delà de `i16::MAX` codes distincts (inatteignable : une pièce n'a pas tant
+/// de lignes), le numéro sature.
+pub fn groupes_des_codes(codes: impl IntoIterator<Item = i64>) -> BTreeMap<i64, i16> {
+    codes
+        .into_iter()
+        .collect::<BTreeSet<i64>>()
+        .into_iter()
+        .enumerate()
+        .map(|(i, c)| (c, i16::try_from(i + 1).unwrap_or(i16::MAX)))
+        .collect()
+}
+
 /// Une ligne chiffrée d'une facture telle que l'écriture codée la lit
 /// (pièce `per_line`, C-4a-25).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -344,12 +360,12 @@ pub fn assembler_vente_codee(
             *tva.entry((code, t.taux)).or_default() += p.tva;
         }
     }
+    let groupes = groupes_des_codes(codes.iter().copied());
     let groupe_de = |code: i64| -> Result<i16, String> {
-        let rang = codes
-            .iter()
-            .position(|c| *c == code)
-            .ok_or_else(|| format!("code {code} des lignes absent du pied"))?;
-        i16::try_from(rang + 1).map_err(|_| "plus de 32767 codes".to_string())
+        groupes
+            .get(&code)
+            .copied()
+            .ok_or_else(|| format!("code {code} des lignes absent du pied"))
     };
     let base_vat = |code: i64| -> Result<LineVat, String> {
         Ok(LineVat {

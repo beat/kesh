@@ -6226,5 +6226,6 @@ error-supplier-line-vat-not-allowed = Line { $line }: an acquisition line or a V
 error-supplier-line-field = Line { $line }: the field { $field } does not have an allowed value for this line.
 error-supplier-line-vat-code-kind = Line { $line }: a supplier invoice carries a Swiss input tax or acquisition tax code; a VAT-only line, an input tax code.
 error-vat-acquisition-rate-missing = Line { $line }: the acquisition code has no rate in force on { $date }; the acquisition tax cannot be computed.
-error-supplier-vat-account-invalid = The VAT account designated in the invoicing settings does not carry the expected role (input tax, or VAT payable for an acquisition): designate an account with that role before validating.
+error-supplier-vat-account-invalid-recoverable = Account { $account }, designated as the input tax account in Administration → Invoicing, does not carry the input tax role in the chart of accounts: an administrator must correct this setting before the supplier invoice is validated.
+error-supplier-vat-account-invalid-payable = Account { $account }, designated as the VAT payable account in Administration → Invoicing, does not carry the VAT payable role in the chart of accounts; an acquisition posts the tax due to it: an administrator must correct this setting before the supplier invoice is validated.
 error-supplier-amount-mismatch = The total of the lines ({ $actual }) does not match the QR amount ({ $expected }).

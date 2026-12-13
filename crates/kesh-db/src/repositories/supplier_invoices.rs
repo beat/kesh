@@ -185,21 +185,29 @@ fn generated_purchase_lines(
 /// `setting` de `DESIGNATED_ACCOUNT_COLUMNS`) ; acquisition sans taux →
 /// `VAT_ACQUISITION_RATE_MISSING` ; ligne sans code d'une écriture codée →
 /// défaut structurel (la validation l'a refusée avant).
-fn refus_d_achat(r: kesh_core::accounting::purchase::RefusAchat, date: NaiveDate) -> DbError {
+fn refus_d_achat(
+    r: kesh_core::accounting::purchase::RefusAchat,
+    date: NaiveDate,
+    comptes: &ComptesDeTvaLus,
+) -> DbError {
     use crate::errors::RefusDocumentTva;
     use kesh_core::accounting::purchase::{CompteTvaAchat, RefusAchat};
     use kesh_core::accounting::vat_assistant::MotifCompteTva;
     match r {
         RefusAchat::CompteTva { compte, motif } => {
-            let (colonne, role, setting) = match compte {
+            let (colonne, role, setting, numero) = match compte {
                 CompteTvaAchat::ImpotPrealable => (
                     "default_vat_recoverable_account_id",
                     "VatRecoverable",
                     "vatRecoverable",
+                    &comptes.numero_prealable,
                 ),
-                CompteTvaAchat::TvaDue => {
-                    ("default_vat_payable_account_id", "VatPayable", "vatPayable")
-                }
+                CompteTvaAchat::TvaDue => (
+                    "default_vat_payable_account_id",
+                    "VatPayable",
+                    "vatPayable",
+                    &comptes.numero_due,
+                ),
             };
             match motif {
                 MotifCompteTva::NonConfigure => DbError::ConfigurationRequired(colonne.into()),
@@ -207,6 +215,7 @@ fn refus_d_achat(r: kesh_core::accounting::purchase::RefusAchat, date: NaiveDate
                     DbError::VatDocumentRefused(RefusDocumentTva::SupplierVatAccountInvalid {
                         role,
                         setting,
+                        account_number: numero.clone().unwrap_or_default(),
                     })
                 }
             }
@@ -227,22 +236,70 @@ fn refus_d_achat(r: kesh_core::accounting::purchase::RefusAchat, date: NaiveDate
     }
 }
 
-/// Story 85-7a (AC-17) — un compte de réglage de TVA tel que l'assembleur le
-/// lit : `None` si la colonne est nulle ; sinon `(id, rôle conforme)`. Un compte
-/// introuvable, d'une autre société ou archivé passe pour conforme : la garde des
-/// comptes désignés (`check_written`) le nomme ensuite, comme avant.
+/// Story 85-7a (AC-17) — les deux comptes de réglage de TVA d'une facture
+/// fournisseur, tels que l'assembleur les lit, avec leur numéro (que nomme le
+/// refus `SUPPLIER_VAT_ACCOUNT_INVALID`).
+struct ComptesDeTvaLus {
+    impot_prealable: kesh_core::accounting::purchase::CompteDeReglage,
+    tva_due: kesh_core::accounting::purchase::CompteDeReglage,
+    numero_prealable: Option<String>,
+    numero_due: Option<String>,
+}
+
+/// Story 85-7a (AC-17) — un compte de réglage de TVA : `None` si la colonne est
+/// nulle ; sinon `(id, rôle conforme)` et son numéro, par le jugement commun
+/// `vat_lines::role_du_compte_de_reglage` (L3). Un compte introuvable, d'une
+/// autre société ou archivé passe pour conforme : la garde des comptes désignés
+/// (`check_written`) le nomme ensuite, comme avant.
 async fn compte_de_reglage(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     id: Option<i64>,
     role_attendu: &str,
-) -> Result<kesh_core::accounting::purchase::CompteDeReglage, DbError> {
-    let Some(id) = id else { return Ok(None) };
-    let conforme = match super::accounts::find_by_id_in_company(&mut **tx, id, company_id).await? {
-        Some(a) if a.active => a.role.map(|r| r.as_str()) == Some(role_attendu),
-        _ => true,
+) -> Result<
+    (
+        kesh_core::accounting::purchase::CompteDeReglage,
+        Option<String>,
+    ),
+    DbError,
+> {
+    let Some(id) = id else {
+        return Ok((None, None));
     };
-    Ok(Some((id, conforme)))
+    Ok(
+        match super::vat_lines::role_du_compte_de_reglage(tx, company_id, id, role_attendu).await? {
+            Some((a, conforme)) => (Some((id, conforme)), Some(a.number)),
+            None => (Some((id, true)), None),
+        },
+    )
+}
+
+/// Les deux comptes de réglage de TVA, lus une fois (AC-17).
+async fn comptes_de_tva(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    settings: &crate::entities::CompanyInvoiceSettings,
+) -> Result<ComptesDeTvaLus, DbError> {
+    let (impot_prealable, numero_prealable) = compte_de_reglage(
+        tx,
+        company_id,
+        settings.default_vat_recoverable_account_id,
+        "VatRecoverable",
+    )
+    .await?;
+    let (tva_due, numero_due) = compte_de_reglage(
+        tx,
+        company_id,
+        settings.default_vat_payable_account_id,
+        "VatPayable",
+    )
+    .await?;
+    Ok(ComptesDeTvaLus {
+        impot_prealable,
+        tva_due,
+        numero_prealable,
+        numero_due,
+    })
 }
 
 /// Récupère une facture fournisseur + ses lignes (scopé company). `None` si introuvable.
@@ -2409,11 +2466,12 @@ pub async fn validate_in_tx(
 /// comptes de charge (inconnus, non imputables, en devise) ; TVA des lignes
 /// ([`super::supplier_documents_vat::controler_validation`] : taux contre la
 /// liste datée → genre et juridiction → pré-passe → `VAT_CODE_REQUIRED`) ;
-/// verrou des comptes désignés ; exercice ; compte créanciers ; assemblage
-/// (comptes de TVA, AC-17 ; taux d'acquisition, AC-8) ; garde des comptes
-/// désignés écrits ; numéro interne ; écriture (`create_in_tx` : gels,
-/// `PERIOD_LOCKED`). L'exercice reste avant l'assemblage, comme avant l'Epic 85
-/// (écart à l'ordre de la fiche, déclaré au Dev Agent Record).
+/// verrou des comptes désignés ; **taux d'acquisition (AC-8) et rôle des comptes
+/// de TVA écrits (AC-17)**, par `kesh_core::accounting::purchase::controler_achat`
+/// (revue de code P1, M1 : avant l'exercice, comme 85-4a) ; exercice ; compte
+/// créanciers ; assemblage (compte de TVA absent : `CONFIGURATION_REQUIRED`,
+/// place d'avant) ; garde des comptes désignés écrits ; numéro interne ; écriture
+/// (`create_in_tx` : gels, `PERIOD_LOCKED`).
 pub async fn validate_in_tx_avec_avertissements(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
@@ -2628,6 +2686,23 @@ pub async fn validate_in_tx_avec_avertissements(
     )
     .await?;
 
+    // (2 quater) Story 85-7a (AC-6, AC-8, AC-17 ; revue de code P1, M1) — les
+    // refus NEUFS de l'écriture d'achat, avant l'exercice (comme le rôle du compte
+    // de TVA due d'une facture client, 85-4a) : taux d'une acquisition
+    // (`VAT_ACQUISITION_RATE_MISSING`) et rôle des comptes de TVA que l'écriture
+    // codée écrira (`SUPPLIER_VAT_ACCOUNT_INVALID`), par la règle pure que
+    // l'assembleur rejoue. L'absence d'un compte garde sa place, après l'exercice.
+    let forme = kesh_core::accounting::purchase::forme_ecriture_achat(tva.service);
+    let comptes_tva = comptes_de_tva(tx, company_id, &settings).await?;
+    kesh_core::accounting::purchase::controler_achat(
+        forme,
+        inv.prices_include_vat,
+        &a_assembler,
+        comptes_tva.impot_prealable,
+        comptes_tva.tva_due,
+    )
+    .map_err(|r| refus_d_achat(r, invoice_date, &comptes_tva))?;
+
     // (3) Exercice ouvert couvrant la date de facture.
     let fy = fiscal_years::find_open_covering_date(&mut *tx, company_id, invoice_date)
         .await?
@@ -2641,25 +2716,12 @@ pub async fn validate_in_tx_avec_avertissements(
 
     // (5) Écriture d'achat — Story 85-7a (AC-15) : l'assembleur de `kesh-core`,
     // seul écrivain, dans la forme que donne le verdict du prédicat partagé
-    // (codée en année servie, actuelle sinon) ; ses refus (comptes de TVA, AC-17 ;
-    // taux d'acquisition, AC-8) viennent avant l'écriture.
-    let forme = kesh_core::accounting::purchase::forme_ecriture_achat(tva.service);
+    // (codée en année servie, actuelle sinon) ; il ne refuse plus ici que
+    // l'absence d'un compte de TVA (`CONFIGURATION_REQUIRED`, place d'avant).
     let comptes = kesh_core::accounting::purchase::ComptesAchat {
         creanciers: payable_account_id,
-        impot_prealable: compte_de_reglage(
-            tx,
-            company_id,
-            settings.default_vat_recoverable_account_id,
-            "VatRecoverable",
-        )
-        .await?,
-        tva_due: compte_de_reglage(
-            tx,
-            company_id,
-            settings.default_vat_payable_account_id,
-            "VatPayable",
-        )
-        .await?,
+        impot_prealable: comptes_tva.impot_prealable,
+        tva_due: comptes_tva.tva_due,
     };
     let assemblage = kesh_core::accounting::purchase::assembler_ecriture_achat(
         kesh_core::accounting::purchase::EntreeAchat {
@@ -2669,7 +2731,7 @@ pub async fn validate_in_tx_avec_avertissements(
             comptes,
         },
     )
-    .map_err(|r| refus_d_achat(r, invoice_date))?;
+    .map_err(|r| refus_d_achat(r, invoice_date, &comptes_tva))?;
     let (generated, total_ttc) = generated_purchase_lines(assemblage);
     // Story 15-5d (#429) — la garde à l'usage : les seuls comptes de réglage
     // écrits (la TVA récupérable seulement si la TVA totale est positive), sur
@@ -4486,7 +4548,18 @@ mod tests {
             },
         })
         .map(generated_purchase_lines)
-        .map_err(|r| refus_d_achat(r, NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()))
+        .map_err(|r| {
+            refus_d_achat(
+                r,
+                NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+                &ComptesDeTvaLus {
+                    impot_prealable: recoverable_account_id.map(|id| (id, true)),
+                    tva_due: None,
+                    numero_prealable: None,
+                    numero_due: None,
+                },
+            )
+        })
     }
 
     #[test]

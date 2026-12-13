@@ -6318,5 +6318,6 @@ error-supplier-line-vat-not-allowed = Ligne { $line } : une ligne d’acquisitio
 error-supplier-line-field = Ligne { $line } : le champ { $field } n’a pas une valeur admise pour cette ligne.
 error-supplier-line-vat-code-kind = Ligne { $line } : une facture fournisseur porte un code d’impôt préalable ou d’impôt sur les acquisitions, suisse ; une ligne de TVA seule, un code d’impôt préalable.
 error-vat-acquisition-rate-missing = Ligne { $line } : le code d’acquisition n’a aucun taux en vigueur le { $date } ; l’impôt sur les acquisitions ne peut pas être calculé.
-error-supplier-vat-account-invalid = Le compte de TVA désigné dans les paramètres de facturation n’a pas le rôle attendu (impôt préalable, ou TVA due pour une acquisition) : désignez un compte de ce rôle avant de valider.
+error-supplier-vat-account-invalid-recoverable = Le compte { $account }, désigné comme compte d’impôt préalable dans Administration → Facturation, ne porte pas le rôle d’impôt préalable au plan comptable : un administrateur doit corriger ce réglage avant la validation de la facture fournisseur.
+error-supplier-vat-account-invalid-payable = Le compte { $account }, désigné comme compte de TVA due dans Administration → Facturation, ne porte pas le rôle de TVA due au plan comptable ; une acquisition y écrit l’impôt dû : un administrateur doit corriger ce réglage avant la validation de la facture fournisseur.
 error-supplier-amount-mismatch = Le total des lignes ({ $actual }) ne correspond pas au montant du QR ({ $expected }).

@@ -759,6 +759,38 @@ CLAUDE.md, § *Review Iteration Rule*). À l'étape 0, le développement relit e
 - 2026-12-10 — **Validation P10 (ciblée sur la P9)** (passe ciblée, modèle B ; une lentille, sur les commits « validation P9 ») : remédiations de la P9 relues à la fiche 86-4a (branche `epic/tva-6-tdfn`, AC-2, AC-16 à AC-18, tests 19 à 21) et à 85-4a (AC-8, C-4a-20, C-4a-26), au code (`grep -nF` : `validate_in_tx` `:2075`, `generate_purchase_journal_lines` `:147`, `purchase_payable_line` `:2432`, `check_draft_input_in_tx` `:753` justes ; aucune comparaison `VatMethod::NetTaxRate|FlatRate` ni `VatConsideration::` dans les fichiers de la garde de source ; `service_documents_codes`, `ServiAuTauxNet`, `impot_au_decompte` absents du code de la branche) : justes et cohérentes. Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW, remédiés dans la fiche : (L1) Contexte — 86-4a ne corrige la TDFN qu'en convenu, le reçu reste l'écriture actuelle jusqu'à l'Epic 87 ; (L2) AC-6 — le site de `VAT_CODE_REQUIRED` n'emploie pas `est_servi()`, vrai pour `ServiAuTauxNet` (86-4a AC-2 ; filet : test 20 de 86-4a, `achat_tdfn_sans_code_admis`) ; (L3) Tests — le cas « méthode avant reçu » est réécrit par l'Epic 86 (raison `received`). Valeurs grepées : `est_servi`, `méthode avant reçu`, `ServiAuTauxNet`. Statut `ready-for-dev` (aucun finding au-dessus de LOW).
 - 2026-12-13 — **Développement** (agent de développement, `bmad-dev-story`, non interactif) : code, tests, i18n quatre
   locales, `docs/api-external.md`, manuel FR (`.tex`). Étape 0 et gates au Dev Agent Record ci-dessous. Statut `review`.
+- 2026-12-13 — **Revue de code P1** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 7 LOW. Prémisses relues
+  au code (`supplier_invoices.rs:2632`/`:2664` exercice puis assembleur ; `invoices.rs:2871` rôle de TVA due avant
+  l'exercice en 85-4a ; `messages.ftl:6321` impératif ; `lib.rs:350-353` réglages admin ; `textes_coherents.rs:6178` ;
+  `supplier_documents_vat.rs` pré-passe recopiée ; `docs/api-external.md:1816`). **Corrigés** : (M1) taux d'acquisition
+  et rôle des comptes de TVA écrits jugés **avant l'exercice** par une règle pure de `purchase.rs`
+  (`controler_achat`, avec `comptes_de_tva_ecrits` que l'assembleur réemploie), l'absence d'un compte gardant sa
+  place (`CONFIGURATION_REQUIRED`) ; doc-comment, `docs/api-external.md`, Dev Agent Record (E1 levé) ; tests
+  `les_refus_neufs_precedent_l_exercice` (HTTP, exercice absent) et `les_refus_neufs_se_jugent_sans_ecrire` (pur) ;
+  (M2) `SUPPLIER_VAT_ACCOUNT_INVALID` sur le patron #1924 : deux clés (`error-supplier-vat-account-invalid-recoverable`,
+  `-payable`, quatre locales et repli), le compte nommé, l'administrateur et Administration → Facturation, sans
+  impératif ; l'ancienne clé retirée ; garde `les_refus_de_role_du_compte_de_tva_d_achat_renvoient_a_l_administrateur`
+  (patron commun extrait de la garde des six refus) ; (L1) tests HTTP du lot de paiement (création, confirmation), du
+  règlement groupé (`supplier_invoice_group`) et du lettrage d'une pièce à acquisition (dette lettrée, TVA due
+  jamais) — E4 levé ; (L2) code d'une autre société à la complétion, année au taux forfaitaire (avec une TVA seule),
+  acquisition déductible à 50 % par HTTP, messages neufs dans les quatre locales avec leurs variables ; (L3) réemploi :
+  `groupes_des_codes` (numérotation unique des groupes, `kesh-core`, lue par la vente, la pré-passe et l'achat),
+  `vat_lines::pre_passe_par_positions` (pré-passe commune de 85-4a et 85-7a), `vat_lines::role_du_compte_de_reglage`
+  (jugement commun du rôle d'un compte de réglage) ; la boucle `VAT_CODE_REQUIRED` reste propre à chaque document
+  (proposition différente : article et compte de produit effectif contre compte de charge) ; (L4)
+  `docs/api-external.md` (complétion) dit l'ordre neuf d'`AMOUNT_MISMATCH` ; (L5) les parts ne se lisent pas depuis
+  l'écriture (la ligne `tax` agrège les parts déductibles par code, la part d'une ligne ne s'y retrouve pas) : dit à
+  `docs/api-external.md` (« recalculées à chaque lecture … l'écriture fait foi »), issue à ouvrir par l'orchestrateur.
+  **Non changé** : (M3) question produit portée au coordinateur. **Hors périmètre** : L6, L7 (notés par
+  l'orchestrateur). Mutations des correctifs rouges : M1 (`controler_achat` ignoré → `FISCAL_YEAR_INVALID` au lieu de
+  `SUPPLIER_VAT_ACCOUNT_INVALID`), M2 (ancien texte rendu au catalogue fr → garde rouge). Symptôme grepé :
+  `error-supplier-vat-account-invalid` (aucune occurrence de l'ancienne clé), « désignez un compte de ce rôle »
+  (aucune). Gates : fmt vert ; clippy `-D warnings` vert (`clippy-p1b.log`) ; nextest complète (place 2) **8962
+  exécutés, 8962 passés, 29 ignorés** (`review-p1.log`) ; E2E partiel (14 specs fournisseur, port 3857) **73 passés**
+  (`e2e-review-p1`) ; aucun fichier frontend touché (pas de `front.sh`). Fichiers de production touchés : oui
+  (`purchase.rs`, `vat_lines_documents.rs`, `vat_lines.rs`, `sale_documents_vat.rs`, `supplier_documents_vat.rs`,
+  `supplier_invoices.rs`, `kesh-db errors.rs`, `kesh-api errors.rs`, catalogues). Statut `review` (MEDIUM corrigés :
+  une passe de plus).
 
 ## Dev Agent Record
 
@@ -800,6 +832,10 @@ garde des comptes désignés écrits → numéro interne → écriture (`create_
 - **E1 — exercice avant l'assemblage** : la fiche place les refus de comptes de TVA et de taux d'acquisition avant
   l'exercice ; le code garde l'exercice (3) avant l'assemblage (5), comme avant l'Epic 85, pour ne pas changer la
   précédence existante `FISCAL_YEAR_INVALID` / `CONFIGURATION_REQUIRED` (créanciers). Rien n'est écrit dans les deux cas.
+  *Levé à la revue de code P1 (M1)* : taux d'acquisition et rôle des comptes de TVA écrits jugés avant l'exercice
+  (`controler_achat`), comme 85-4a ; seule l'absence d'un compte de TVA reste après l'exercice. L'ordre relu au code
+  ci-dessus vaut désormais : … comptes de charge → TVA des lignes → verrou des comptes désignés → **taux
+  d'acquisition, rôle des comptes de TVA** → exercice → compte créanciers → assemblage (absence d'un compte de TVA) → …
 - **E2 — `AMOUNT_MISMATCH`** : rendu par le dépôt (`RefusDocumentTva::AmountMismatch`, message traduit
   `error-supplier-amount-mismatch`) au lieu de `AppError::ImportCompletionRejected` ; code et `details { expected,
   actual }` inchangés ; il vient désormais après les refus de saisie (compte analytique, fournisseur, forme, comptes)
@@ -809,7 +845,9 @@ garde des comptes désignés écrits → numéro interne → écriture (`create_
 - **E4 — Règlement groupé, lot et lettrage d'une acquisition (AC-16)** : testés par le lecteur commun
   `purchase_payable_line` (qu'ils appellent tous, `payment_batches.rs:680`, `grouped_settlements.rs:2624`,
   `letterings.rs:2092`) et par le règlement (`pay`) d'une pièce à acquisition ; pas de test HTTP séparé pour le lot, le
-  règlement groupé ni le lettrage d'une acquisition.
+  règlement groupé ni le lettrage d'une acquisition. *Levé à la revue de code P1 (L1)* :
+  `l_acquisition_se_regle_en_lot_et_en_groupe` (lot créé et confirmé, règlement groupé `supplier_invoice_group`,
+  lettrage de la dette et jamais de la TVA due).
 - **E5 — Taux dans les messages (AC-14)** : aucun message neuf de cette fiche ne nomme un taux (les avertissements n'ont
   pas de message, leurs `details` portent les taux en nombres) ; `format_vat_rate` n'a donc aucun appel neuf.
   Test de forme des `details` (nombres) : `la_proposition_suit_le_taux_envoye_et_le_genre`,

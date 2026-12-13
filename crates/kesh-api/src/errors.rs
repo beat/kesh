@@ -2658,13 +2658,37 @@ pub(crate) fn vat_document_refusal(
                 }),
             )
         }
-        R::SupplierVatAccountInvalid { role, setting } => (
-            t(
-                "error-supplier-vat-account-invalid",
-                "Le compte de TVA désigné dans les paramètres de facturation n’a pas le rôle attendu (impôt préalable, ou TVA due pour une acquisition) : désignez un compte de ce rôle avant de valider.",
-            ),
-            serde_json::json!({ "role": role, "setting": setting, "reason": "wrong_role" }),
-        ),
+        // Revue de code P1 (M2) — patron #1924 : un constat, puis l'administrateur
+        // et la page ; une clé par réglage, le compte nommé.
+        R::SupplierVatAccountInvalid {
+            role,
+            setting,
+            account_number,
+        } => {
+            let mut args = FluentArgs::new();
+            args.set("account", account_number.clone());
+            let message = if *setting == "vatPayable" {
+                t_args(
+                    "error-supplier-vat-account-invalid-payable",
+                    &format!(
+                        "Le compte {account_number}, désigné comme compte de TVA due dans Administration → Facturation, ne porte pas le rôle de TVA due au plan comptable ; une acquisition y écrit l’impôt dû : un administrateur doit corriger ce réglage avant la validation de la facture fournisseur."
+                    ),
+                    &args,
+                )
+            } else {
+                t_args(
+                    "error-supplier-vat-account-invalid-recoverable",
+                    &format!(
+                        "Le compte {account_number}, désigné comme compte d’impôt préalable dans Administration → Facturation, ne porte pas le rôle d’impôt préalable au plan comptable : un administrateur doit corriger ce réglage avant la validation de la facture fournisseur."
+                    ),
+                    &args,
+                )
+            };
+            (
+                message,
+                serde_json::json!({ "role": role, "setting": setting, "reason": "wrong_role" }),
+            )
+        }
         R::AmountMismatch { expected, actual } => {
             let mut args = FluentArgs::new();
             args.set("actual", actual.to_string());

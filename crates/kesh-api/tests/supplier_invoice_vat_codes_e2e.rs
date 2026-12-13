@@ -1280,7 +1280,13 @@ async fn les_annees_non_servies_gardent_l_ecriture_actuelle(pool: MySqlPool) {
     let m = monter_avec(
         &pool,
         &[
-            effective_trimestrielle(2024),
+            // Revue de code P1 (L2) : le taux forfaitaire aussi.
+            (
+                2024,
+                VatMethod::FlatRate,
+                VatPeriodicity::HalfYearly,
+                VatConsideration::Agreed,
+            ),
             (
                 2025,
                 VatMethod::NetTaxRate,
@@ -1334,6 +1340,307 @@ async fn les_annees_non_servies_gardent_l_ecriture_actuelle(pool: MySqlPool) {
         v["warnings"],
         json!([{ "code": "VAT_DOCUMENT_NOT_CODED", "details": { "reason": "received" } }])
     );
+    // Taux forfaitaire : raison `flat_rate` ; une TVA seule écrite en charge.
+    let mut seule = codee(&m, "40.00", "0", m.codes.achat);
+    seule["declaredBaseAmount"] = json!("500.00");
+    let b = creer(
+        &m,
+        piece(&m, "2024-03-10", vec![ligne(&m, "100.00", "8.1"), seule]),
+    )
+    .await;
+    let v = valider_ok(&m, &b).await;
+    assert_eq!(
+        v["warnings"],
+        json!([{ "code": "VAT_DOCUMENT_NOT_CODED", "details": {
+            "reason": "flat_rate",
+            "uncountedLines": [{ "position": 2, "form": "vat_only" }] } }])
+    );
+    assert_eq!(
+        normale(ecriture_de(&pool, &v).await),
+        vec![
+            simple(m.charge, dec!(100), dec!(0)),
+            simple(m.charge, dec!(40), dec!(0)),
+            simple(m.c.impot_prealable, dec!(8.1), dec!(0)),
+            simple(a["2000"], dec!(0), dec!(148.1)),
+        ]
+    );
+}
+
+/// Revue de code P1 (M1) — les refus neufs de l'écriture d'achat précèdent
+/// l'exercice (comme le rôle du compte de TVA due d'une facture client) : une
+/// pièce datée hors de tout exercice reçoit `SUPPLIER_VAT_ACCOUNT_INVALID`, puis
+/// `VAT_ACQUISITION_RATE_MISSING`, avant `FISCAL_YEAR_INVALID`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_refus_neufs_precedent_l_exercice(pool: MySqlPool) {
+    // Le semis couvre 2020-2030 : 2031 n'a pas d'exercice.
+    let m = monter_avec(
+        &pool,
+        &[effective_trimestrielle(2024), effective_trimestrielle(2031)],
+    )
+    .await;
+    let cid = m.c.seeded.company_id;
+    let regle = |compte: i64| {
+        sqlx::query(
+            "UPDATE company_invoice_settings SET default_vat_recoverable_account_id = ? \
+             WHERE company_id = ?",
+        )
+        .bind(compte)
+        .bind(cid)
+    };
+    let b = creer(
+        &m,
+        piece(
+            &m,
+            "2031-02-10",
+            vec![codee(&m, "100.00", "8.1", m.codes.achat)],
+        ),
+    )
+    .await;
+    regle(m.c.seeded.accounts["1000"])
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (s, e) = valider(&m, &b).await;
+    assert_eq!(
+        (s, code_erreur(&e)),
+        (400, "SUPPLIER_VAT_ACCOUNT_INVALID"),
+        "{e}"
+    );
+    // Le message nomme le compte et renvoie à l'administrateur (#1924).
+    let message = e["error"]["message"].as_str().unwrap();
+    assert!(message.contains("1000"), "{message}");
+    assert!(message.contains("administrateur"), "{message}");
+    assert!(
+        message.contains("Administration → Facturation"),
+        "{message}"
+    );
+    regle(m.c.impot_prealable).execute(&pool).await.unwrap();
+    // Acquisition sans taux à la date : avant l'exercice aussi.
+    sqlx::query("UPDATE vat_codes SET rate_category = 'inexistante' WHERE id = ?")
+        .bind(m.codes.acq)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let bq = creer(
+        &m,
+        piece(
+            &m,
+            "2031-02-11",
+            vec![codee(&m, "100.00", "0", m.codes.acq)],
+        ),
+    )
+    .await;
+    let (s, e) = valider(&m, &bq).await;
+    assert_eq!(
+        (s, code_erreur(&e)),
+        (400, "VAT_ACQUISITION_RATE_MISSING"),
+        "{e}"
+    );
+    // Le reste en ordre : l'exercice manquant se dit.
+    let (s, e) = valider(&m, &b).await;
+    assert_eq!((s, code_erreur(&e)), (400, "FISCAL_YEAR_INVALID"), "{e}");
+}
+
+/// Revue de code P1 (L2) — une acquisition à un code déductible à 50 %, par HTTP :
+/// la moitié de l'impôt dû déduite, l'autre à la charge de la ligne.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_acquisition_deductible_a_moitie(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    sqlx::query("UPDATE vat_codes SET deductible_pct = 50 WHERE id = ?")
+        .bind(m.codes.acq)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let b = creer(
+        &m,
+        piece(
+            &m,
+            "2026-02-10",
+            vec![codee(&m, "1000.00", "0", m.codes.acq)],
+        ),
+    )
+    .await;
+    assert_eq!(dec_de(&b["lines"][0]["deductibleVat"]), dec!(40.5));
+    assert_eq!(dec_de(&b["lines"][0]["nonDeductibleVat"]), dec!(40.5));
+    let v = valider_ok(&m, &b).await;
+    assert_eq!(
+        normale(ecriture_de(&pool, &v).await),
+        vec![
+            base(m.charge, dec!(1000), m.codes.acq, 1),
+            simple(m.charge, dec!(40.5), dec!(0)),
+            tax(m.c.impot_prealable, (dec!(40.5), dec!(0)), m.codes.acq, 1),
+            simple(m.c.seeded.accounts["2000"], dec!(0), dec!(1000)),
+            tax(m.c.tva_due, (dec!(0), dec!(81)), m.codes.acq, 1),
+        ]
+    );
+}
+
+/// Un compte bancaire de la société, relié au compte `1100` du grand livre.
+async fn compte_bancaire(m: &M) -> i64 {
+    use kesh_db::entities::NewBankAccount;
+    let id = kesh_db::repositories::bank_accounts::create(
+        &m.c.pool,
+        NewBankAccount {
+            company_id: m.c.seeded.company_id,
+            bank_name: "Banque fictive".into(),
+            iban: "CH9300762011623852957".into(),
+            qr_iban: None,
+            is_primary: false,
+        },
+    )
+    .await
+    .unwrap()
+    .id;
+    sqlx::query("UPDATE bank_accounts SET journal_account_id = ? WHERE id = ?")
+        .bind(m.c.seeded.accounts["1100"])
+        .bind(id)
+        .execute(&m.c.pool)
+        .await
+        .unwrap();
+    id
+}
+
+/// Une pièce d'acquisition validée, payable par virement ; rend sa réponse.
+async fn acquisition_validee(m: &M, date: &str, montant: &str) -> Value {
+    let mut corps = piece(m, date, vec![codee(m, montant, "0", m.codes.acq)]);
+    corps["creditorIban"] = json!("CH5604835012345678009");
+    let b = creer(m, corps).await;
+    valider_ok(m, &b).await
+}
+
+/// `(compte, crédit, code TVA, clé de lettrage)` des lignes au crédit d'une écriture.
+async fn credits_lettres(
+    pool: &MySqlPool,
+    entree: i64,
+) -> Vec<(i64, Decimal, Option<i64>, Option<i64>)> {
+    sqlx::query_as(
+        "SELECT account_id, credit, vat_code_id, lettering_key FROM journal_entry_lines \
+         WHERE entry_id = ? AND credit > 0 ORDER BY id",
+    )
+    .bind(entree)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// Revue de code P1 (L1, AC-16) — une pièce à acquisition se règle par un lot de
+/// paiement et par un règlement groupé au montant du créancier, et se lettre sur
+/// sa ligne de dette, jamais sur la TVA due.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_acquisition_se_regle_en_lot_et_en_groupe(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let a = &m.c.seeded.accounts;
+    let banque = compte_bancaire(&m).await;
+    // (1) Le lot de paiement.
+    let v = acquisition_validee(&m, "2026-02-10", "1000.00").await;
+    let (s, lot) = post(
+        &m.c,
+        "/api/v1/payment-batches",
+        json!({ "bankAccountId": banque, "requestedExecutionDate": "2026-03-01",
+            "supplierInvoiceIds": [v["id"]] }),
+    )
+    .await;
+    assert_eq!(s, 200, "{lot}");
+    assert_eq!(lot["failed"], json!([]), "{lot}");
+    let (s, c) = post(
+        &m.c,
+        &format!("/api/v1/payment-batches/{}/confirm", lot["batch"]["id"]),
+        json!({ "paymentDate": "2026-03-02" }),
+    )
+    .await;
+    assert_eq!(s, 200, "{c}");
+    let (_, g) = get(&m.c, &format!("/api/v1/supplier-invoices/{}", v["id"])).await;
+    assert_eq!(g["status"], json!("paid"), "{g}");
+    let reglement: Vec<(i64, Decimal)> = sqlx::query_as(
+        "SELECT account_id, debit FROM journal_entry_lines WHERE entry_id = ? AND debit > 0",
+    )
+    .bind(g["settlementJournalEntryId"].as_i64().unwrap())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        reglement
+            .iter()
+            .filter(|(c, _)| *c == a["2000"])
+            .map(|(_, d)| d.normalize())
+            .collect::<Vec<_>>(),
+        vec![dec!(1000)],
+        "{reglement:?}"
+    );
+    // Le lettrage : la dette lettrée, la TVA due jamais.
+    let credits = credits_lettres(&pool, v["purchaseJournalEntryId"].as_i64().unwrap()).await;
+    assert_eq!(credits.len(), 2, "{credits:?}");
+    assert_eq!((credits[0].0, credits[0].2), (a["2000"], None));
+    assert!(credits[0].3.is_some(), "dette lettrée : {credits:?}");
+    assert_eq!(credits[1].0, m.c.tva_due);
+    assert_eq!(credits[1].3, None, "TVA due non lettrée : {credits:?}");
+    // (2) Le règlement groupé de deux acquisitions par un débit du relevé.
+    let v2 = acquisition_validee(&m, "2026-02-11", "300.00").await;
+    let v3 = acquisition_validee(&m, "2026-02-12", "200.00").await;
+    let tx = transaction_debit(&m, banque, "-500.00", "2026-03-05").await;
+    let (s, r) = post(
+        &m.c,
+        "/api/v1/reconciliation/accept",
+        json!({ "bankAccountId": banque, "proposals": [{ "type": "supplier_invoice_group",
+            "bankTransactionId": tx, "supplierInvoiceIds": [v2["id"], v3["id"]] }] }),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["failed"], json!([]), "{r}");
+    for v in [&v2, &v3] {
+        let (_, g) = get(&m.c, &format!("/api/v1/supplier-invoices/{}", v["id"])).await;
+        assert_eq!(g["status"], json!("paid"), "{g}");
+        let credits = credits_lettres(&pool, v["purchaseJournalEntryId"].as_i64().unwrap()).await;
+        assert!(credits[0].3.is_some(), "dette lettrée : {credits:?}");
+        assert_eq!(credits[1].3, None, "TVA due non lettrée : {credits:?}");
+    }
+}
+
+/// Une transaction au débit, importée sur le compte bancaire `banque`.
+async fn transaction_debit(m: &M, banque: i64, montant: &str, le: &str) -> i64 {
+    use kesh_db::entities::{BankImportSourceFormat, NewBankImport, NewBankTransaction};
+    let jour = chrono::NaiveDate::parse_from_str(le, "%Y-%m-%d").unwrap();
+    let mut tx = m.c.pool.begin().await.unwrap();
+    let (_, txs) = kesh_db::repositories::bank_imports::create_with_transactions(
+        &mut tx,
+        NewBankImport {
+            company_id: m.c.seeded.company_id,
+            bank_account_id: banque,
+            filename: "releve.xml".into(),
+            file_hash: format!(
+                "{:0>64}",
+                format!("{banque}{montant}{le}").replace(['-', '.'], "")
+            ),
+            source_format: BankImportSourceFormat::Camt053V04,
+            statement_id: Some(format!("ACQ-{le}")),
+            period_from: jour,
+            period_to: jour,
+            opening_balance: None,
+            closing_balance: None,
+            transaction_count: 1,
+            imported_by_user_id: m.c.seeded.admin_user_id,
+        },
+        vec![NewBankTransaction {
+            company_id: m.c.seeded.company_id,
+            bank_account_id: banque,
+            booking_date: jour,
+            value_date: Some(jour),
+            amount: montant.parse().unwrap(),
+            currency: "CHF".into(),
+            reference: None,
+            details: "Paiement groupé".into(),
+            end_to_end_id: None,
+            transaction_id: None,
+            counterparty_iban: None,
+            counterparty_name: Some("Fournisseur fictif SA".into()),
+            counterparty_email: None,
+            provider_type: None,
+        }],
+    )
+    .await
+    .expect("import");
+    tx.commit().await.unwrap();
+    txs[0].id
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -1685,6 +1992,48 @@ async fn la_completion_juge_l_ecart_sur_le_brut_resolu(pool: MySqlPool) {
         e["error"]["details"],
         json!({ "expected": "50.0000", "actual": "108.10" })
     );
+}
+
+/// Revue de code P1 (L2, AC-1) — un code d'une autre société est refusé à la
+/// complétion aussi, sans fuite ; le document reste à compléter.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_completion_refuse_un_code_d_une_autre_societe(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let autre: i64 = sqlx::query_scalar(
+        "INSERT INTO companies (name, address, org_type, accounting_language, instance_language) \
+         VALUES ('Autre fictive SA', 'Rue 1', 'Independant', 'FR', 'FR') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let etranger = code(
+        &pool,
+        autre,
+        ("ZZ", "CH"),
+        "purchase",
+        Some(400),
+        Some("normal"),
+    )
+    .await;
+    let doc = document(&m, dec!(108.10)).await;
+    let (s, e) = post(
+        &m.c,
+        &format!("/api/v1/imported-supplier-invoices/{doc}/complete"),
+        piece(&m, "2026-02-10", vec![codee(&m, "100.00", "8.1", etranger)]),
+    )
+    .await;
+    assert_eq!((s, code_erreur(&e)), (400, "VAT_CODE_NOT_FOUND"), "{e}");
+    assert_eq!(
+        e["error"]["details"],
+        json!({ "line": 1, "vatCodeId": etranger })
+    );
+    let statut: String =
+        sqlx::query_scalar("SELECT status FROM imported_supplier_invoices WHERE id = ?")
+            .bind(doc)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(statut, "to_complete");
 }
 
 // ---------------------------------------------------------------------------

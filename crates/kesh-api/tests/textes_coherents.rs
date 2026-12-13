@@ -6176,14 +6176,90 @@ fn g35_le_mot_exercice_ne_redouble_pas_le_nom() {
 /// (une locale qui garde « administrateur » en plus de l'ordre ne passe pas).
 #[test]
 fn les_six_refus_de_compte_non_designe_renvoient_a_l_administrateur() {
-    const CLES: [&str; 6] = [
+    refus_de_compte_designe_renvoient_a_l_administrateur(&[
         "error-rounding-account-not-configured",
         "error-rounding-account-not-configured-issuance",
         "error-write-off-account-not-configured-discount",
         "error-write-off-account-not-configured-bank-fees",
         "error-write-off-account-not-configured-bad-debt",
         "error-write-off-account-not-configured-rounding",
+    ]);
+}
+
+/// Story 85-7a (revue de code P1, M2) — les deux refus « compte de TVA d'achat au
+/// mauvais rôle » (`SUPPLIER_VAT_ACCOUNT_INVALID`) suivent la règle #1924 : la
+/// validation d'une facture fournisseur est ouverte au Comptable, la désignation
+/// des comptes à l'administrateur.
+#[test]
+fn les_refus_de_role_du_compte_de_tva_d_achat_renvoient_a_l_administrateur() {
+    refus_de_compte_designe_renvoient_a_l_administrateur(&[
+        "error-supplier-vat-account-invalid-recoverable",
+        "error-supplier-vat-account-invalid-payable",
+    ]);
+    // Aucun impératif adressé à l'utilisateur dans les quatre locales.
+    for (locale, interdit) in [
+        ("fr-CH", "désignez"),
+        ("de-CH", "Bestimmen Sie"),
+        ("it-CH", "designi "),
+        ("en-CH", ": designate"),
+    ] {
+        let cat = catalogue(locale);
+        for cle in [
+            "error-supplier-vat-account-invalid-recoverable",
+            "error-supplier-vat-account-invalid-payable",
+        ] {
+            let valeur = cat.get(cle).expect("clé présente");
+            assert!(!valeur.contains(interdit), "{locale} {cle} : {valeur}");
+            assert!(
+                valeur.contains("{ $account }"),
+                "{locale} {cle} : compte non nommé"
+            );
+        }
+    }
+}
+
+/// Story 85-7a (AC-14, revue de code P1, L2) — les messages neufs des factures
+/// fournisseur codées existent dans les quatre locales, avec leurs variables.
+#[test]
+fn les_messages_des_factures_fournisseur_codees_sont_dans_les_quatre_locales() {
+    const CLES: [(&str, &[&str]); 8] = [
+        ("error-supplier-line-vat-not-below-gross", &["{ $line }"]),
+        ("error-supplier-line-vat-not-allowed", &["{ $line }"]),
+        ("error-supplier-line-field", &["{ $line }", "{ $field }"]),
+        ("error-supplier-line-vat-code-kind", &["{ $line }"]),
+        (
+            "error-vat-acquisition-rate-missing",
+            &["{ $line }", "{ $date }"],
+        ),
+        (
+            "error-supplier-vat-account-invalid-recoverable",
+            &["{ $account }"],
+        ),
+        (
+            "error-supplier-vat-account-invalid-payable",
+            &["{ $account }"],
+        ),
+        (
+            "error-supplier-amount-mismatch",
+            &["{ $actual }", "{ $expected }"],
+        ),
     ];
+    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+        let cat = catalogue(locale);
+        for (cle, variables) in CLES {
+            let valeur = cat
+                .get(cle)
+                .unwrap_or_else(|| panic!("{locale} : clé {cle} absente"));
+            for v in variables {
+                assert!(valeur.contains(v), "{locale} {cle} : {v} manque : {valeur}");
+            }
+        }
+    }
+}
+
+/// La règle #1924 sur une liste close de clés : l'administrateur et la page nommés,
+/// la forme impérative ancienne interdite, dans les quatre locales.
+fn refus_de_compte_designe_renvoient_a_l_administrateur(cles: &[&str]) {
     // (locale, mot de l'administrateur, nom de la page, formes impératives interdites)
     const LOCALES: [(&str, &str, &str, &[&str]); 4] = [
         (
@@ -6213,7 +6289,7 @@ fn les_six_refus_de_compte_non_designe_renvoient_a_l_administrateur() {
     ];
     for (locale, admin, page, interdits) in LOCALES {
         let cat = catalogue(locale);
-        for cle in CLES {
+        for &cle in cles {
             let valeur = cat
                 .get(cle)
                 .unwrap_or_else(|| panic!("{locale} : clé {cle} absente"));

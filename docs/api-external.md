@@ -1006,11 +1006,13 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
   `VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE`, `VAT_CODE_NOT_REGISTERED` (impôt préalable à une date non assujettie),
   `VAT_CODE_NOT_VALID_FOR_METHOD` — en toute année ; puis, **année servie** seulement, `400 VAT_CODE_REQUIRED`,
   `details.lines: [ { position, proposedVatCodeId, proposedSource } ]` (la proposition du moment, jamais appliquée).
-  Viennent ensuite l'exercice, les comptes de TVA et le taux des acquisitions : compte d'impôt préalable (ou de TVA
-  due, pour une acquisition) absent → `400 CONFIGURATION_REQUIRED` ; présent sans le rôle attendu → `400
-  SUPPLIER_VAT_ACCOUNT_INVALID`, `details { role: "VatRecoverable" | "VatPayable", setting: "vatRecoverable" |
-  "vatPayable", reason: "wrong_role" }` ; code d'acquisition sans taux à la date → `400
-  VAT_ACQUISITION_RATE_MISSING`, `details { line, vatCodeId, date }`. Un refus n'écrit rien, aucun numéro n'est
+  Viennent ensuite, **avant l'exercice** (comme le rôle du compte de TVA due d'une facture client) : code
+  d'acquisition sans taux à la date → `400 VAT_ACQUISITION_RATE_MISSING`, `details { line, vatCodeId, date }` ;
+  compte d'impôt préalable (ou de TVA due, pour une acquisition) que l'écriture codée écrira, présent sans le rôle
+  attendu → `400 SUPPLIER_VAT_ACCOUNT_INVALID`, `details { role: "VatRecoverable" | "VatPayable", setting:
+  "vatRecoverable" | "vatPayable", reason: "wrong_role" }` (le message nomme le compte et renvoie à un administrateur,
+  Administration → Facturation). Puis l'exercice (`FISCAL_YEAR_INVALID`), le compte créanciers, et l'**absence** d'un
+  compte de TVA écrit (`400 CONFIGURATION_REQUIRED`, à sa place d'avant). Un refus n'écrit rien, aucun numéro n'est
   consommé. Le gel des décomptes déposés tient (`409 VAT_PERIOD_FILED` ; `409 VAT_RETURN_FROZEN` à la dévalidation
   et à l'annulation).
 - **Écriture codée** (année servie) : par ligne, la charge au débit pour sa **base nette** (code, rôle `base`) ; la
@@ -1028,7 +1030,10 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
   même écriture, sans avertissement. Les codes saisis restent sur les lignes.
 - **Réponses** : chaque ligne rend `vatCodeId`, `vatAmount`, `declaredBaseAmount` et, calculés à la date de la pièce,
   `lineNet`, `lineVat`, `lineGross`, `deductibleVat`, `nonDeductibleVat`, `acquisitionTax` (`null` s'ils ne se
-  calculent pas). La pièce rend `supplierVatNumber` — le numéro TVA du contact, **lu à la lecture** (rien n'est figé)
+  calculent pas). ⚠️ Ces parts sont **recalculées à chaque lecture** (codes, part déductible, réglage de l'année et
+  taux à la date de la pièce tels qu'ils sont au moment du `GET`), **non lues dans l'écriture** : si la part
+  déductible d'un code ou le réglage de l'année change après la validation, elles ne disent plus ce que l'écriture
+  d'une pièce validée porte — l'écriture fait foi. La pièce rend `supplierVatNumber` — le numéro TVA du contact, **lu à la lecture** (rien n'est figé)
   —, absent si le contact n'en a pas. Le serveur MCP (`kesh_facture_fournisseur`) rend le **net** de chaque ligne.
 - **Complétion** (`POST /imported-supplier-invoices/{id}/complete`) et `PUT` d'un brouillon né de la complétion :
   `AMOUNT_MISMATCH` (`details { expected, actual }`) compare le montant du QR au **brut** des lignes résolues ; une
@@ -1813,7 +1818,7 @@ Les lignes passent par la ventilation et les **doublons** de `POST /stripe-impor
 
 **`POST /api/v1/imported-supplier-invoices/{id}/complete`** — écriture (`read-write`) : crée la facture fournisseur du document, dans la même transaction que son passage `completed`. ⚠️ ***Depuis la v0.17.0*, la facture créée est un BROUILLON** (`status: "draft"`, `purchaseJournalEntryId: null`) : aucune écriture n'est passée ; une intégration la **valide** ensuite (`POST /supplier-invoices/{id}/validate`, « Le cycle d'une facture fournisseur », ci-dessous). Le lien du document porte l'origine `completion` : au `PUT` du brouillon, les règles du QR ci-dessous continuent de s'appliquer. ⚠️ *Depuis la v0.14.0*, son corps est **celui de `POST /api/v1/supplier-invoices`** (`contactId`, `supplierInvoiceNumber`, `invoiceDate`, `dueDate`, `creditorIban`, `creditorQrIban`, `paymentReference`, `expectedPaymentAmount`, `projectId`, `lines`, et, *depuis la v0.20.0*, `confirmNotDuplicate`) — le compte analytique est désormais honoré ; un client qui n'envoie pas les champs ajoutés reste accepté. *Depuis la v0.20.0*, la complétion refuse un doublon comme la création (`409 SUPPLIER_INVOICE_DUPLICATE`, `409 SUPPLIER_INVOICE_PROBABLE_DUPLICATE`, voir « Le refus des doublons », ci-dessous) ; le document reste alors à traiter. Un document déjà complété rend toujours `409 IMPORT_NOT_PENDING_COMPLETION`, jamais un refus de doublon. La réponse (`200`) est la facture créée, **mise en forme comme par `GET /supplier-invoices/{id}`**, champs de lecture calculés (lue avant la validation du geste depuis la v0.17.6).
 
-- Document **avec** QR : IBAN ou QR-IBAN, référence et montant attendu viennent du QR. Un corps qui porte l'un de ces quatre champs (non vide) est refusé en **`400 QR_FIELDS_FROM_DOCUMENT`** — décidé sur la ligne du document verrouillée. Restent les refus `CURRENCY_NOT_SUPPORTED` (seul le CHF est admis), `IBAN_REFERENCE_MISMATCH`, puis, *depuis la v0.17.0*, les refus de forme des lignes — `400 VALIDATION_ERROR` (quantité ou prix à plus de quatre décimales), `409 ILLEGAL_STATE_TRANSITION` (quantité, prix ou produit non strictement positif), `400 SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES` (ligne qui n'est pas au centime, ci-dessous) — **avant** `AMOUNT_MISMATCH` (le total TTC des lignes doit égaler exactement le montant du QR), en `400`.
+- Document **avec** QR : IBAN ou QR-IBAN, référence et montant attendu viennent du QR. Un corps qui porte l'un de ces quatre champs (non vide) est refusé en **`400 QR_FIELDS_FROM_DOCUMENT`** — décidé sur la ligne du document verrouillée. Restent les refus `CURRENCY_NOT_SUPPORTED` (seul le CHF est admis), `IBAN_REFERENCE_MISMATCH`, puis, *depuis la v0.17.0*, les refus de forme des lignes — `400 VALIDATION_ERROR` (quantité ou prix à plus de quatre décimales), `409 ILLEGAL_STATE_TRANSITION` (quantité, prix ou produit non strictement positif), `400 SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES` (ligne qui n'est pas au centime, ci-dessous) — **avant** `AMOUNT_MISMATCH` (le total TTC des lignes doit égaler exactement le montant du QR), en `400`. ⚠️ *Depuis la release de l'Epic 85* (story 85-7a), `AMOUNT_MISMATCH` vient aussi **après** les refus du compte analytique, du fournisseur, des comptes de charge, du code TVA et du taux à la date, et compare le **brut des lignes résolues** (code, taux, forme de ligne, convention HT/TTC) — voir « Les factures fournisseur codées » ; même code, mêmes `details`.
 - Document **sans** QR : ni contrôle de devise (la facture est en CHF), ni contrôle de montant ; IBAN, QR-IBAN, référence et montant attendu se prennent dans le corps et se **valident comme pour `POST /supplier-invoices`** (`INVALID_PAYMENT_DETAILS`, ci-dessous).
 - Communs aux deux : `404 IMPORTED_INVOICE_NOT_FOUND`, `409 IMPORT_NOT_PENDING_COMPLETION`, et les refus de `POST /supplier-invoices` (compte non imputable, échéance antérieure à la date…, et, *depuis la v0.20.0*, `409 SUPPLIER_INVOICE_DUPLICATE` et `409 SUPPLIER_INVOICE_PROBABLE_DUPLICATE`, après tous les autres). *Depuis la v0.17.0*, l'exercice, les réglages et les comptes désignés se jugent à la **validation** du brouillon, non plus à la complétion.
 

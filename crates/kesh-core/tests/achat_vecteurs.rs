@@ -8,7 +8,7 @@ use std::str::FromStr;
 use kesh_core::accounting::purchase::{
     AssemblageAchat, CodeDeLigneAchat, CompteTvaAchat, ComptesAchat, EntreeAchat,
     FormeEcritureAchat, FormeLigneAchat, LigneAAssembler, LigneAchat, LigneEcritureAchat,
-    RefusAchat, RoleEcritAchat, assembler_ecriture_achat, forme_ecriture_achat,
+    RefusAchat, RoleEcritAchat, assembler_ecriture_achat, controler_achat, forme_ecriture_achat,
     purchase_invoice_totals,
 };
 use kesh_core::accounting::vat_assistant::MotifCompteTva;
@@ -628,5 +628,89 @@ fn le_verdict_donne_la_forme() {
     assert_eq!(
         forme_ecriture_achat(ServiceDocumentsCodes::NonServi(RaisonNonServi::NetTaxRate)),
         FormeEcritureAchat::Actuelle(Some(RaisonNonServi::NetTaxRate))
+    );
+}
+
+/// Revue de code P1 (M1) — la règle pure des refus neufs, jugés avant
+/// l'exercice : le rôle d'un compte que l'écriture codée écrira (jamais son
+/// absence, ni le rôle d'un compte qu'elle n'écrit pas), le taux d'une
+/// acquisition ; rien en écriture actuelle.
+#[test]
+fn les_refus_neufs_se_jugent_sans_ecrire() {
+    let ordinaire = [ligne(
+        1,
+        FormeLigneAchat::Ordinaire,
+        dec!(100),
+        dec!(8.1),
+        7,
+        dec!(100),
+    )];
+    let mauvais = Some((PREALABLE, false));
+    assert_eq!(
+        controler_achat(FormeEcritureAchat::Codee, false, &ordinaire, mauvais, None),
+        Err(RefusAchat::CompteTva {
+            compte: CompteTvaAchat::ImpotPrealable,
+            motif: MotifCompteTva::MauvaisRole
+        })
+    );
+    // Absent : non jugé ici (`CONFIGURATION_REQUIRED` garde sa place).
+    assert_eq!(
+        controler_achat(FormeEcritureAchat::Codee, false, &ordinaire, None, None),
+        Ok(())
+    );
+    // Écriture actuelle : le rôle n'est pas jugé.
+    assert_eq!(
+        controler_achat(
+            FormeEcritureAchat::Actuelle(None),
+            false,
+            &ordinaire,
+            mauvais,
+            None
+        ),
+        Ok(())
+    );
+    // Part déductible nulle : l'impôt préalable n'est pas écrit, pas jugé.
+    let nul = [ligne(
+        1,
+        FormeLigneAchat::Ordinaire,
+        dec!(100),
+        dec!(8.1),
+        7,
+        dec!(0),
+    )];
+    assert_eq!(
+        controler_achat(FormeEcritureAchat::Codee, false, &nul, mauvais, None),
+        Ok(())
+    );
+    // Acquisition : la TVA due au mauvais rôle, puis le taux absent.
+    let acq = [ligne(
+        1,
+        FormeLigneAchat::Acquisition,
+        dec!(100),
+        dec!(0),
+        9,
+        dec!(100),
+    )];
+    assert_eq!(
+        controler_achat(
+            FormeEcritureAchat::Codee,
+            false,
+            &acq,
+            Some((PREALABLE, true)),
+            Some((DUE, false))
+        ),
+        Err(RefusAchat::CompteTva {
+            compte: CompteTvaAchat::TvaDue,
+            motif: MotifCompteTva::MauvaisRole
+        })
+    );
+    let mut sans_taux = acq;
+    sans_taux[0].code.as_mut().unwrap().taux_acquisition = None;
+    assert_eq!(
+        controler_achat(FormeEcritureAchat::Codee, false, &sans_taux, None, None),
+        Err(RefusAchat::TauxAcquisitionAbsent {
+            position: 1,
+            code_id: 9
+        })
     );
 }
