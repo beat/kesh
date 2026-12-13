@@ -313,14 +313,14 @@ pub async fn ensure_custom_vat_rate(
     company_id: i64,
     rate: rust_decimal::Decimal,
 ) -> Result<(), FixtureError> {
-    let deja: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM vat_rates WHERE company_id = ? AND category = 'custom' AND rate = ?",
-    )
-    .bind(company_id)
-    .bind(rate)
-    .fetch_one(pool)
-    .await?;
-    if deja == 0 {
+    // Lu par le dépôt des taux (garde `vat_rates_acces_garde` : aucun SQL sur
+    // `vat_rates` hors du dépôt, sauf l'insertion de `declare_custom_vat_rate`).
+    let deja = crate::repositories::vat_rates::list_all_by_company(pool, company_id)
+        .await
+        .expect("taux de la société")
+        .iter()
+        .any(|r| r.category == "custom" && r.rate == rate);
+    if !deja {
         declare_custom_vat_rate(pool, company_id, rate).await?;
     }
     Ok(())
