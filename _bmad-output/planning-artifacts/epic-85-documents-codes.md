@@ -263,6 +263,16 @@ factures fournisseur.
 - **#1854 (89-7, taux d'un article inactif)** : le code de l'article remplace à terme son taux comme source ; la
   fiche 85-4a lit l'état de la 89-7 au code avant de prescrire.
 
+## Reprises pour l'epic d'écran (charte d'interface, PR #2081 de main)
+
+*Écarts à la charte relevés par les stories d'écran de l'Epic 85 et laissés en l'état, sur décision du coordinateur
+(2026-12-13) : ils vont à l'epic qui appliquera la charte aux écrans existants, non en issues.*
+
+- **85-4b — `PagePanel` absent de `/design-system`** (charte P2) : le panneau commun des formulaires d'article et de
+  contact n'est pas montré sur la page du système de design, et aucune garde d'inventaire ne le relève.
+- **85-4b — écarts laissés sur les écrans touchés** (contacts et articles) : fiche en page entière (TE2), tableaux
+  (TA1), dates natives (FO6, cf. #1897), boutons de consultation (NA4).
+
 ## Notes de version
 
 *À assembler à la release depuis les « Notes de version » des fiches.* En tête : ⚠️ sauvegarde complète avant la mise à
