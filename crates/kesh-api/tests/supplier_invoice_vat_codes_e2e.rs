@@ -543,7 +543,12 @@ async fn l_acquisition_ecrit_la_dette_et_la_deduction(pool: MySqlPool) {
         d(2026, 5, 11),
         &[
             (m.charge, "500.00", "0", Some((m.codes.acq, "base", 1))),
-            (m.c.impot_prealable, "40.50", "0", Some((m.codes.acq, "tax", 1))),
+            (
+                m.c.impot_prealable,
+                "40.50",
+                "0",
+                Some((m.codes.acq, "tax", 1)),
+            ),
             (m.c.tva_due, "0", "40.50", Some((m.codes.acq, "tax", 1))),
             (a["2000"], "0", "500.00", None),
         ],
