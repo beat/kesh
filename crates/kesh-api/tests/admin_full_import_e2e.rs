@@ -6534,8 +6534,8 @@ async fn full_import_round_trip_keeps_the_vat_codes(pool: MySqlPool) {
     let avant = codes_tva(&pool).await;
     assert_eq!(
         avant.len(),
-        31,
-        "montage : vingt-neuf codes du jeu, un code DE et une équivalence"
+        32,
+        "montage : trente codes du jeu, un code DE et une équivalence"
     );
     let backup = export_backup(&app, &biz.ctx.jwt).await;
 
@@ -6607,7 +6607,7 @@ async fn full_import_of_a_backup_without_the_jurisdiction_columns(pool: MySqlPoo
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(n_codes, 29);
+    assert_eq!(n_codes, 30);
     let taux: Vec<String> = sqlx::query_scalar("SELECT DISTINCT jurisdiction FROM vat_rates")
         .fetch_all(&pool)
         .await

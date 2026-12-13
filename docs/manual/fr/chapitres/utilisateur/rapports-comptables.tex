@@ -840,7 +840,7 @@ modifient plus~: le dialogue les montre en lecture seule, avec la raison, et la 
 modifiables~; un code qui ne doit plus servir se désactive.
 
 \paragraph{Le jeu suisse.} \emph{Installer le jeu suisse}, après confirmation, ajoute à la société
-les vingt-neuf codes du jeu, par groupe~:
+les trente codes du jeu, par groupe~:
 
 \begin{itemize}
     \item \textbf{ventes imposables}~: \texttt{TVA}, \texttt{TVARED}, \texttt{TVAHEB} (taux normal,
@@ -856,6 +856,9 @@ les vingt-neuf codes du jeu, par groupe~:
     \item \textbf{impôt préalable}~: sur le matériel et les prestations \texttt{IPM},
     \texttt{IPMRED}, \texttt{IPMHEB} (400), sur les investissements et autres charges
     \texttt{IPI}, \texttt{IPIRED}, \texttt{IPIHEB} (405)~;
+    \item \textbf{achat sans impôt préalable}~: \texttt{SANSIP} (aucun chiffre, aucun taux), pour un
+    achat sans TVA à déduire --- assurance, frais bancaires, fournisseur non assujetti~; il ne compte
+    à aucun chiffre du décompte~;
     \item \textbf{corrections de l'impôt préalable}~: \texttt{DEGR} (dégrèvement ultérieur, 410),
     \texttt{COR} et \texttt{CORRED} (double affectation, prestations à soi-même, part privée, 415),
     \texttt{REDDED} (réduction de la déduction, 420)~;
@@ -924,6 +927,15 @@ des acquisitions du formulaire) et au \textbf{débit} de l'impôt préalable pou
 (400 ou 405, selon la famille du code)~; la part non déductible va à la charge. L'écriture exige un
 compte de TVA due désigné, au rôle TVA due. Une acquisition dont le code n'a aucun taux à la date est
 refusée. Kesh ne propose jamais d'office un code d'acquisition~: c'est vous qui basculez la ligne.
+
+\paragraph{L'achat sans impôt préalable.} Une ligne sans TVA à déduire --- prime d'assurance, frais
+bancaires, facture d'un fournisseur non assujetti --- porte, elle aussi, un code~: \texttt{SANSIP}
+(\og{}Achat sans impôt préalable\fg{}), qui n'a ni taux ni chiffre. La charge s'écrit avec ce code,
+sans ligne de TVA, et la ligne n'entre dans aucun chiffre du décompte. Posé comme code par défaut d'un
+compte de charge, il est proposé à la saisie comme tout autre code. Si le fournisseur est établi hors
+de Suisse et du Liechtenstein (pays de son adresse), Kesh le \textbf{signale}, sans refuser~: une
+prestation acquise à l'étranger relève peut-être de l'impôt sur les acquisitions, et se saisit alors
+avec un code d'acquisition.
 
 \paragraph{La TVA d'importation.} La TVA perçue à l'importation, facturée par la douane ou par le
 transporteur, se saisit sur une \textbf{ligne de TVA seule}~: son montant est la TVA, sa base est la

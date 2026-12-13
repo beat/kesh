@@ -101,6 +101,33 @@ pub fn avertissement_ecart_de_ligne(line: usize, attendu: Decimal, trouve: Decim
     })
 }
 
+/// `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX` (Story 85-7a, registre C-0-17) : une
+/// ligne codée « sans impôt préalable » chez un fournisseur établi hors du
+/// territoire suisse — l'impôt sur les acquisitions est peut-être dû (art. 45
+/// LTVA). Un avertissement, jamais un refus.
+pub fn avertissement_fournisseur_etranger(line: usize) -> Value {
+    json!({ "code": "VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX", "line": line })
+}
+
+/// Les `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX` d'une facture à la validation, sur
+/// les codes lus par [`controler_validation`] (dans l'ordre des lignes) et le
+/// pays de l'adresse du fournisseur.
+pub fn avertissements_fournisseur_etranger(
+    lignes: &[SupplierInvoiceLine],
+    codes: &[Option<CodeLu>],
+    pays_du_fournisseur: Option<&str>,
+) -> Vec<Value> {
+    lignes
+        .iter()
+        .zip(codes)
+        .filter_map(|(l, c)| {
+            c.as_ref()
+                .filter(|lu| core_vat_lines::avertir_fournisseur_etranger(lu, pays_du_fournisseur))
+                .map(|_| avertissement_fournisseur_etranger(l.position as usize + 1))
+        })
+        .collect()
+}
+
 /// `VAT_DOCUMENT_NOT_CODED` d'une facture fournisseur (AC-10) : la forme de
 /// 85-4a, plus `details.uncountedLines` s'il y a des lignes d'acquisition ou
 /// de TVA seule, que l'écriture actuelle ne compte pas.
@@ -168,7 +195,10 @@ pub struct SaisieTvaAchat {
 ///    taux 0 (`VAT_RATE_FROM_CODE` s'il diffère) ;
 ///    autre code : le taux du code à la date (`VAT_RATE_FROM_CODE` s'il diffère ;
 ///    `VAT_RATE_MISSING_AT_DATE` sans taux, l'envoyé reste) ;
-/// 5. TVA saisie d'une ligne ordinaire : écart à l'attendue averti (AC-5).
+/// 5. TVA saisie d'une ligne ordinaire : écart à l'attendue averti (AC-5) ;
+/// 6. code d'achat sans impôt préalable chez un fournisseur dont le pays est
+///    connu et hors du territoire suisse : `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX`,
+///    un avertissement, jamais un refus (registre C-0-17).
 ///
 /// Enfin les taux sans code (ou d'un code sans taux) sont contrôlés contre la
 /// liste datée (`VAT_RATE_NOT_VALID_AT_DATE`, #396 a).
@@ -179,6 +209,7 @@ pub async fn preparer_lignes(
     prices_include_vat: bool,
     lignes: &mut [NewSupplierInvoiceLine],
     totaux: &[Decimal],
+    pays_du_fournisseur: Option<&str>,
 ) -> Result<SaisieTvaAchat, DbError> {
     let mut sortie = SaisieTvaAchat::default();
     let mut a_controler: Vec<Decimal> = Vec::new();
@@ -312,6 +343,13 @@ pub async fn preparer_lignes(
                     .avertissements
                     .push(avertissement_ecart_de_ligne(line, attendu, saisie));
             }
+        }
+        if let Some((_, lu)) = &code
+            && core_vat_lines::avertir_fournisseur_etranger(lu, pays_du_fournisseur)
+        {
+            sortie
+                .avertissements
+                .push(avertissement_fournisseur_etranger(line));
         }
         sortie.sources.push(source);
         sortie.acquisitions.push(acquisition);

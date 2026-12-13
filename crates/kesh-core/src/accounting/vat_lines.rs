@@ -146,7 +146,9 @@ impl CodeLu {
     /// `true` pour un code **imposable ou d'impôt préalable** (rang 3 de l'AC-4,
     /// C-4-16) : une vente avec catégorie de taux, un achat, une acquisition, une
     /// correction. Un tel code n'a pas de sens à une date non assujettie ; un
-    /// code hors champ (`outside`) ou une vente sans catégorie (220, 230…) en a.
+    /// code hors champ (`outside`) ou une vente sans catégorie (220, 230…) en a,
+    /// comme, depuis la Story 85-7a (C-0-17), l'achat **sans impôt préalable**
+    /// (genre `purchase` sans catégorie, hors champ : aucune TVA à déduire).
     ///
     /// **Faux pour un code d'une autre juridiction que `CH`** (Story 81-1c,
     /// AC-7.2, Q-1c-5) : l'assujettissement **suisse** ne juge pas un code
@@ -157,8 +159,8 @@ impl CodeLu {
             return false;
         }
         match self.kind {
-            VatCodeKind::Sale => self.rate_category.is_some(),
-            VatCodeKind::Purchase | VatCodeKind::Acquisition | VatCodeKind::Correction => true,
+            VatCodeKind::Sale | VatCodeKind::Purchase => self.rate_category.is_some(),
+            VatCodeKind::Acquisition | VatCodeKind::Correction => true,
             VatCodeKind::Outside => false,
         }
     }

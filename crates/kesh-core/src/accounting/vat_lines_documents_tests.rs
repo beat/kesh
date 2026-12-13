@@ -811,3 +811,37 @@ fn la_forme_admise_d_un_code_d_achat() {
     assert!(!GenreDeDocument::Achat.admet(&acq));
     assert!(!GenreDeDocument::Achat.admet(&etranger));
 }
+
+/// Story 85-7a (C-0-17) — l'achat sans impôt préalable : reconnu par le genre,
+/// la catégorie et le chiffre ; forme ordinaire, proposable ; sans exigence
+/// d'assujettissement ; l'avertissement « fournisseur étranger » seulement pour
+/// un pays connu hors du territoire suisse.
+#[test]
+fn l_achat_sans_impot_prealable() {
+    let tous = MethodSet {
+        effective: true,
+        net_tax_rate: true,
+        flat_rate: true,
+    };
+    let sansip = code(VatCodeKind::Purchase, None, tous, true, None);
+    let ipm = code(VatCodeKind::Purchase, Some("normal"), tous, true, Some(400));
+    let hors = code(VatCodeKind::Outside, None, tous, true, Some(900));
+    assert!(est_sans_impot_prealable(&sansip));
+    assert!(!est_sans_impot_prealable(&ipm));
+    assert!(!est_sans_impot_prealable(&hors));
+    let mut etranger = sansip.clone();
+    etranger.jurisdiction = "DE".parse().unwrap();
+    assert!(!est_sans_impot_prealable(&etranger));
+    assert_eq!(
+        forme_admise_achat(&sansip),
+        Some(FormeAdmiseAchat::Ordinaire)
+    );
+    assert!(GenreDeDocument::Achat.admet(&sansip));
+    assert!(!sansip.exige_l_assujettissement());
+    assert!(ipm.exige_l_assujettissement());
+    assert!(avertir_fournisseur_etranger(&sansip, Some("DE")));
+    assert!(!avertir_fournisseur_etranger(&sansip, Some("CH")));
+    assert!(!avertir_fournisseur_etranger(&sansip, Some("LI")));
+    assert!(!avertir_fournisseur_etranger(&sansip, None));
+    assert!(!avertir_fournisseur_etranger(&ipm, Some("DE")));
+}

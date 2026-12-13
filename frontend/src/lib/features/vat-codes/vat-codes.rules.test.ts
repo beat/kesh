@@ -26,7 +26,8 @@ describe('règles des codes TVA', () => {
 	it('chiffres proposés par genre, la valeur courante hors table comprise', () => {
 		expect(proposedFormBoxes('sale')).toEqual([null, 205, 220, 221, 225, 230, 235, 280]);
 		expect(proposedFormBoxes('sale', 200)).toEqual([null, 205, 220, 221, 225, 230, 235, 280, 200]);
-		expect(proposedFormBoxes('purchase')).toEqual([400, 405]);
+		// Story 85-7a (C-0-17) : l'achat sans impôt préalable, sans chiffre.
+		expect(proposedFormBoxes('purchase')).toEqual([400, 405, null]);
 		// Story 83-4a (AC-12) : l'acquisition propose le chiffre de sa déduction, 400 ou 405.
 		expect(proposedFormBoxes('acquisition')).toEqual([400, 405]);
 		expect(proposedFormBoxes('outside')).toEqual([900, 910]);
@@ -48,7 +49,7 @@ describe('règles des codes TVA', () => {
 	});
 
 	it('une valeur courante hors table est montrée aussi', () => {
-		expect(proposedFormBoxes('purchase', 999)).toEqual([400, 405, 999]);
+		expect(proposedFormBoxes('purchase', 999)).toEqual([400, 405, null, 999]);
 	});
 
 	it('catégorie exigée ou interdite selon le genre et le chiffre', () => {
@@ -57,13 +58,14 @@ describe('règles des codes TVA', () => {
 		expect(categoryRule('sale', 220)).toBe('forbidden');
 		expect(categoryRule('purchase', 400)).toBe('required');
 		expect(categoryRule('outside', 900)).toBe('forbidden');
-		expect(categoryRule('purchase', null)).toBeNull();
+		expect(categoryRule('purchase', null)).toBe('forbidden');
+		expect(categoryRule('acquisition', null)).toBeNull();
 	});
 
 	it('chiffres admis', () => {
 		expect(isFormBoxAllowed('sale', null)).toBe(true);
 		expect(isFormBoxAllowed('sale', 200)).toBe(false);
-		expect(isFormBoxAllowed('purchase', null)).toBe(false);
+		expect(isFormBoxAllowed('purchase', null)).toBe(true);
 		expect(isFormBoxAllowed('purchase', 220)).toBe(false);
 	});
 

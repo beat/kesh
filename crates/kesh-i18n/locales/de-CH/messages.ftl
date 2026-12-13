@@ -5016,6 +5016,8 @@ vat-code-std-ipired = Vorsteuer — Investitionen und Betriebsaufwand (reduziert
 vat-code-std-ipired-description = Investitionen und übriger Betriebsaufwand, reduzierter Satz
 vat-code-std-ipiheb = Vorsteuer — Investitionen und Betriebsaufwand (Sondersatz)
 vat-code-std-ipiheb-description = Investitionen und übriger Betriebsaufwand, Sondersatz
+vat-code-std-sansip = Einkauf ohne Vorsteuer
+vat-code-std-sansip-description = Einkauf ohne abziehbare MWST (Versicherung, Bankspesen, nicht steuerpflichtiger Lieferant): zählt zu keiner Ziffer der Abrechnung
 vat-code-std-degr = Einlageentsteuerung
 vat-code-std-degr-description = Einlageentsteuerung (Art. 32 MWSTG)
 vat-code-std-cor = Vorsteuerkorrektur, Normalsatz
@@ -5174,6 +5176,7 @@ vat-codes-select-placeholder = Nach Name, Code oder Ziffer suchen
 
 ## Story tva1-1b (Fortsetzung) — Bildschirm Einstellungen → MWST-Codes.
 vat-codes-form-box-by-rate = aus dem Satz zum Datum abgeleitet
+vat-codes-form-box-none = keine Ziffer (ohne Vorsteuer)
 vat-codes-form-box-derived-today = aus dem Satz abgeleitet (heute { $box })
 vat-codes-err-code-required = Erfassen Sie den Code.
 vat-codes-err-code-too-long = Der Code darf höchstens 16 Zeichen lang sein.

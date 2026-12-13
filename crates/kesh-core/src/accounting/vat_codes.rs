@@ -91,11 +91,13 @@ impl VatCodeKind {
 }
 
 /// `true` pour un genre qui admet l'absence de chiffre (Story 81-1c, AC-10) :
-/// `sale` seul (vente imposable, chiffre déduit du taux). Depuis la Story 83-4a
-/// (AC-12), une acquisition porte obligatoirement le chiffre de sa déduction.
+/// `sale` (vente imposable, chiffre déduit du taux) et, depuis la Story 85-7a
+/// (registre C-0-17), `purchase` — l'achat **sans impôt préalable**, sans
+/// catégorie, qui ne compte à aucun chiffre. Depuis la Story 83-4a (AC-12), une
+/// acquisition porte obligatoirement le chiffre de sa déduction.
 /// [`valider_code`] et la garde G31 de l'écran la lisent.
 pub fn chiffre_facultatif(kind: VatCodeKind) -> bool {
-    matches!(kind, VatCodeKind::Sale)
+    matches!(kind, VatCodeKind::Sale | VatCodeKind::Purchase)
 }
 
 impl fmt::Display for VatCodeKind {
@@ -301,6 +303,8 @@ fn categorie_exigee(kind: VatCodeKind, form_box: Option<u16>) -> Option<bool> {
         (Sale, None) | (Sale, Some(205)) | (Sale, Some(235)) => Some(true),
         (Sale, Some(_)) => Some(false),
         (Purchase, Some(_)) | (Acquisition, Some(_)) => Some(true),
+        // Story 85-7a (C-0-17) : l'achat sans impôt préalable, sans taux.
+        (Purchase, None) => Some(false),
         (Correction, Some(415)) => Some(true),
         (Outside, Some(_)) | (Correction, Some(_)) => Some(false),
         (_, None) => None,
@@ -314,6 +318,7 @@ fn categorie_exigee(kind: VatCodeKind, form_box: Option<u16>) -> Option<bool> {
 /// | `sale` | aucun (vente imposable, chiffre déduit du taux), 205 (option) ou 235 (diminution de la contre-prestation) | obligatoire |
 /// | `sale` | 220, 221, 225, 230, 280 (200, total calculé par le décompte, refusé : Story 81-6) | interdite |
 /// | `purchase` | 400, 405 | obligatoire |
+/// | `purchase` | aucun : achat **sans impôt préalable**, qui ne compte à aucun chiffre (Story 85-7a, C-0-17) | interdite |
 /// | `acquisition` | 400 ou 405, obligatoire : le chiffre de sa **déduction** (Story 83-4a, AC-12) ; celui de sa dette (382 puis 383) se déduit de la date | obligatoire |
 /// | `outside` | 900, 910 | interdite |
 /// | `correction` | 415 | obligatoire |
@@ -419,9 +424,9 @@ use VatCodeKind as K;
 const EFF: MethodSet = MethodSet::EFFECTIVE;
 const TOUTES: MethodSet = MethodSet::ALL;
 
-/// Le jeu suisse définitif : **vingt-neuf** codes lisibles et stables (Story 81-1c,
+/// Le jeu suisse définitif : **trente** codes lisibles et stables (Story 81-1c,
 /// AC-8, liste arrêtée ; choix C-1c-17 ; Story 83-4a, AC-13 : deux familles
-/// d'acquisitions). Le nom d'un code ne porte plus de chiffre : le chiffre du
+/// d'acquisitions ; Story 85-7a, C-0-17 : l'achat sans impôt préalable). Le nom d'un code ne porte plus de chiffre : le chiffre du
 /// formulaire est **fixe** (`form_box` posé) ou **déduit** du taux à la date
 /// (`TVA*` ; la dette des `APSETR*`, dont le `form_box` est le chiffre de la
 /// déduction ; `vat_chiffres`). Les méthodes « les trois »
@@ -640,6 +645,18 @@ pub const JEU_SUISSE: &[CodeDuJeu] = &[
         Some(405),
         Some("special"),
         EFF,
+    ),
+    // Story 85-7a (registre C-0-17, décision du mainteneur) : l'achat **sans
+    // impôt préalable** — aucune TVA, aucune base déclarée, aucun chiffre ; il
+    // code sciemment une ligne d'achat sans TVA d'une année servie.
+    c(
+        "SANSIP",
+        "vat-code-std-sansip",
+        "vat-code-std-sansip-description",
+        K::Purchase,
+        None,
+        None,
+        TOUTES,
     ),
     // Corrections de l'impôt préalable.
     c(
@@ -975,7 +992,8 @@ mod tests {
             .into_iter()
             .filter(|k| chiffre_facultatif(*k))
             .collect();
-        assert_eq!(attendus, [K::Sale]);
+        // Story 85-7a (C-0-17) : l'achat sans impôt préalable.
+        assert_eq!(attendus, [K::Sale, K::Purchase]);
     }
 
     #[test]
@@ -1016,12 +1034,24 @@ mod tests {
 
     #[test]
     fn chiffre_absent_hors_vente_refuse() {
-        for kind in [K::Purchase, K::Acquisition, K::Outside, K::Correction] {
+        for kind in [K::Acquisition, K::Outside, K::Correction] {
             assert_eq!(
                 valider_code(&r(kind, None, Some("normal"))),
                 Err(VatCodeRuleError::FormBoxRequired(kind))
             );
         }
+    }
+
+    /// Story 85-7a (C-0-17) — l'achat sans impôt préalable : aucun chiffre, aucune
+    /// catégorie ; une catégorie y est refusée.
+    #[test]
+    fn achat_sans_chiffre_sans_categorie() {
+        assert_eq!(valider_code(&r(K::Purchase, None, None)), Ok(()));
+        assert_eq!(
+            valider_code(&r(K::Purchase, None, Some("normal"))),
+            Err(VatCodeRuleError::RateCategoryForbidden)
+        );
+        assert!(chiffre_facultatif(K::Purchase));
     }
 
     #[test]
@@ -1091,8 +1121,8 @@ mod tests {
     }
 
     #[test]
-    fn jeu_suisse_vingt_neuf_codes_valides_et_uniques() {
-        assert_eq!(JEU_SUISSE.len(), 29);
+    fn jeu_suisse_trente_codes_valides_et_uniques() {
+        assert_eq!(JEU_SUISSE.len(), 30);
         let mut codes = BTreeSet::new();
         let mut cles = BTreeSet::new();
         for c in JEU_SUISSE {
@@ -1133,6 +1163,7 @@ mod tests {
                 "IPI",
                 "IPIRED",
                 "IPIHEB",
+                "SANSIP",
                 "DEGR",
                 "COR",
                 "CORRED",

@@ -108,6 +108,16 @@ réponse éventuelle.
   de la base refuse le code, la correction se fait par **une migration de plus**, jamais en modifiant
   `20261214000001_vat_documents` déjà appliquée sur les bases de dev (P8). Le développement relève au code laquelle
   des deux voies vaut et l'écrit ici.
+  **Relevé (développement, lot P2 de 85-7a) : aucune migration.** La base admet le code tel quel — genre `purchase`,
+  `form_box` et `rate_category` nuls : `chk_vat_codes_kind` admet `purchase`, `chk_vat_codes_form_box CHECK (form_box
+  IS NULL OR form_box BETWEEN 100 AND 999)` et `chk_vat_codes_rate_category CHECK (rate_category IS NULL OR …)`
+  (`20261203000001_vat_codes.sql`, l. 67-71 ; aucune migration suivante ne les resserre, `20261205000002` n'ajoute
+  que la juridiction). Seule la règle du cœur le refusait : `valider_code` rendait `FormBoxRequired(Purchase)` parce
+  que `chiffre_facultatif` ne valait que pour `sale` ; elle admet désormais `(purchase, aucun chiffre)` à catégorie
+  **interdite** (`categorie_exigee`, `(Purchase, None) => Some(false)`), avec son miroir de l'écran
+  (`vat-codes.rules.ts`, garde G31). Le code, `SANSIP`, est reconnu par ses attributs (genre, catégorie et chiffre
+  absents, juridiction suisse : `est_sans_impot_prealable`), jamais par son nom ; il n'exige pas l'assujettissement
+  (`exige_l_assujettissement` : un achat sans catégorie ne déduit rien).
 
 ## Questions produit
 

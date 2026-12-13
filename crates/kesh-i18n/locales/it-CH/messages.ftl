@@ -5017,6 +5017,8 @@ vat-code-std-ipired = Imposta precedente — investimenti e costi (aliquota rido
 vat-code-std-ipired-description = Investimenti e altri costi d'esercizio, aliquota ridotta
 vat-code-std-ipiheb = Imposta precedente — investimenti e costi (aliquota speciale)
 vat-code-std-ipiheb-description = Investimenti e altri costi d'esercizio, aliquota speciale
+vat-code-std-sansip = Acquisto senza imposta precedente
+vat-code-std-sansip-description = Acquisto senza IVA da dedurre (assicurazione, spese bancarie, fornitore non assoggettato): non conta in alcuna cifra del rendiconto
 vat-code-std-degr = Sgravio fiscale successivo dell'imposta precedente
 vat-code-std-degr-description = Sgravio fiscale successivo (art. 32 LIVA)
 vat-code-std-cor = Correzione dell'imposta precedente, aliquota normale
@@ -5175,6 +5177,7 @@ vat-codes-select-placeholder = Cerca per nome, codice o cifra
 
 ## Story tva1-1b (seguito) — schermata Impostazioni → Codici IVA.
 vat-codes-form-box-by-rate = cifra dedotta dall'aliquota alla data
+vat-codes-form-box-none = nessuna cifra (senza imposta precedente)
 vat-codes-form-box-derived-today = dedotta dall'aliquota ({ $box } oggi)
 vat-codes-err-code-required = Inserite il codice.
 vat-codes-err-code-too-long = Il codice non può superare 16 caratteri.

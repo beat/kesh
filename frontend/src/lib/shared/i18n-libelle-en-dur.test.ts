@@ -667,7 +667,10 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // Fusion de epic/tva-4-depots (84-6a, release v0.26.0) dans story/84-6b (2026-12-10) : les deux
 // côtés gardés, **242** (239 + les trois de 84-6b), `conforme` **215**, relevés par la garde
 // (« expected 242 to be 239 »).
-const CANDIDATES_ATTENDUES = 242;
+// **243** (Story 85-7a, revue de code P2, registre C-0-17, 2026-12-13) : 242 + 1 (`absentFormBoxLabel` de
+// `vat-codes-labels.ts`, le chiffre absent d'un code — « aucun chiffre » pour un achat, « déduit du
+// taux » sinon —, conforme : `i18nMsg`), `conforme` **216**, relevés par la garde (« expected 243 to be 242 »).
+const CANDIDATES_ATTENDUES = 243;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1184,7 +1187,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 215 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 216 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

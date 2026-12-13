@@ -85,9 +85,16 @@ describe('validateVatCodeForm', () => {
 	});
 
 	it('règles du tableau : chiffre et catégorie', () => {
-		expect(validateVatCodeForm(form({ kind: 'purchase', formBox: null }))).toBe(
+		expect(validateVatCodeForm(form({ kind: 'acquisition', formBox: null }))).toBe(
 			'form-box-required',
 		);
+		// Story 85-7a (C-0-17) : l'achat sans impôt préalable, sans chiffre ni catégorie.
+		expect(validateVatCodeForm(form({ kind: 'purchase', formBox: null }))).toBe(
+			'category-forbidden',
+		);
+		expect(
+			validateVatCodeForm(form({ kind: 'purchase', formBox: null, rateCategory: '' })),
+		).toBeNull();
 		expect(validateVatCodeForm(form({ kind: 'purchase', formBox: 220 }))).toBe(
 			'form-box-not-allowed',
 		);

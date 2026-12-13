@@ -286,6 +286,26 @@ pub fn avertissement_pays(
     None
 }
 
+/// Story 85-7a (registre C-0-17) — un code d'achat **sans impôt préalable** :
+/// genre `purchase`, suisse, sans catégorie de taux ni chiffre du formulaire. Lu
+/// par le genre, la catégorie et le chiffre, jamais par un nom.
+pub fn est_sans_impot_prealable(c: &CodeLu) -> bool {
+    c.kind == VatCodeKind::Purchase
+        && c.jurisdiction.est_suisse()
+        && c.rate_category.is_none()
+        && c.form_box.is_none()
+}
+
+/// Story 85-7a (C-0-17) — l'avertissement « fournisseur étranger, ligne sans
+/// impôt préalable » : une prestation acquise à l'étranger appelle peut-être
+/// l'impôt sur les acquisitions (art. 45 LTVA). Seulement si le pays du
+/// fournisseur est **connu** et hors du territoire suisse (signaler ce dont on
+/// est sûr) ; jamais un refus.
+pub fn avertir_fournisseur_etranger(code: &CodeLu, pays_du_fournisseur: Option<&str>) -> bool {
+    est_sans_impot_prealable(code)
+        && pays_du_fournisseur.is_some_and(|p| !TERRITOIRE_SUISSE.contains(&p))
+}
+
 // ---------------------------------------------------------------------------
 // L'écriture codée d'une vente (AC-8)
 // ---------------------------------------------------------------------------

@@ -1755,6 +1755,10 @@ fn contributions_de_ligne(
             if est_base {
                 // Sans contribution admise (`SANS_CONTRIBUTION_ADMISE`).
                 Vec::new()
+            } else if code.lu.kind == VatCodeKind::Purchase && fixe.is_none() {
+                // Story 85-7a (C-0-17) : un achat sans impôt préalable n'a pas
+                // d'impôt ; sa ligne de TVA ne compte à aucun chiffre.
+                return Err(sans_impot());
             } else {
                 let admis = code.lu.kind.form_boxes();
                 match fixe

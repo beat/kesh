@@ -545,7 +545,7 @@ impl SwissSetReport {
 /// [`JEU_SUISSE`] absents, puis les taux de [`TAUX_SUISSES_2018_2023`] absents.
 ///
 /// Story 81-1c (AC-11) : le jeu est le **jeu définitif** de codes lisibles
-/// (vingt-neuf depuis la Story 83-4a) ; un code déjà présent est ignoré, **rien
+/// (trente depuis la Story 85-7a) ; un code déjà présent est ignoré, **rien
 /// n'est renommé, fusionné ni supprimé** (une base qui porte l'ancien jeu de
 /// 81-1a reçoit les codes du jeu à côté des anciens ; aucune version publiée ne
 /// l'a livré, choix C-0-11). Codes et taux sont installés en `CH`.

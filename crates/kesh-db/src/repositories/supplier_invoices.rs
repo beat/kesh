@@ -962,14 +962,18 @@ async fn check_draft_input_in_tx(
             Some(false) => {}
         }
     }
-    let supplier: Option<bool> =
-        sqlx::query_scalar("SELECT is_supplier FROM contacts WHERE id = ? AND company_id = ?")
-            .bind(new.contact_id)
-            .bind(new.company_id)
-            .fetch_optional(&mut **tx)
-            .await
-            .map_err(map_db_error)?;
-    if !supplier.ok_or(DbError::NotFound)? {
+    // Story 85-7a (C-0-17) : le pays de l'adresse (`address_country`, jamais
+    // `contacts.country`), lu pour l'avertissement « fournisseur étranger ».
+    let supplier: Option<(bool, Option<String>)> = sqlx::query_as(
+        "SELECT is_supplier, address_country FROM contacts WHERE id = ? AND company_id = ?",
+    )
+    .bind(new.contact_id)
+    .bind(new.company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    let (est_fournisseur, pays_du_fournisseur) = supplier.ok_or(DbError::NotFound)?;
+    if !est_fournisseur {
         return Err(DbError::IllegalStateTransition(
             "le contact n'est pas un fournisseur".into(),
         ));
@@ -1011,6 +1015,7 @@ async fn check_draft_input_in_tx(
         new.prices_include_vat,
         &mut new.lines,
         &line_totals,
+        pays_du_fournisseur.as_deref(),
     )
     .await?;
     Ok((line_totals, saisie))
@@ -2537,14 +2542,18 @@ pub async fn validate_in_tx_avec_avertissements(
     }
 
     // (1) Fournisseur valide (existe, company-scoped, is_supplier).
-    let supplier: Option<(String, bool)> =
-        sqlx::query_as("SELECT name, is_supplier FROM contacts WHERE id = ? AND company_id = ?")
-            .bind(contact_id)
-            .bind(company_id)
-            .fetch_optional(&mut **tx)
-            .await
-            .map_err(map_db_error)?;
-    let (contact_name, is_supplier) = supplier.ok_or(DbError::NotFound)?;
+    // Story 85-7a (C-0-17) : le pays de l'adresse, pour l'avertissement
+    // « fournisseur étranger » d'une ligne sans impôt préalable.
+    let supplier: Option<(String, bool, Option<String>)> = sqlx::query_as(
+        "SELECT name, is_supplier, address_country FROM contacts \
+         WHERE id = ? AND company_id = ?",
+    )
+    .bind(contact_id)
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    let (contact_name, is_supplier, pays_du_fournisseur) = supplier.ok_or(DbError::NotFound)?;
     if !is_supplier {
         return Err(DbError::IllegalStateTransition(
             "le contact n'est pas un fournisseur".into(),
@@ -2845,6 +2854,14 @@ pub async fn validate_in_tx_avec_avertissements(
         kesh_core::accounting::purchase::FormeEcritureAchat::Actuelle(None)
         | kesh_core::accounting::purchase::FormeEcritureAchat::Codee => {}
     }
+    // Registre C-0-17 : une ligne sans impôt préalable d'un fournisseur étranger.
+    warnings.extend(
+        super::supplier_documents_vat::avertissements_fournisseur_etranger(
+            &stored_lines,
+            &tva.codes,
+            pays_du_fournisseur.as_deref(),
+        ),
+    );
     warnings.extend(
         je.vat_warnings
             .iter()

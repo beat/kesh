@@ -995,9 +995,15 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
   d'acquisition de la famille du code proposé, **rendu seulement**, jamais posé. `GET` ne rend ni l'un ni l'autre.
 - **Écart de TVA** : une TVA saisie qui s'écarte de plus d'un centime de l'attendue **avertit** (`VAT_AMOUNT_DEVIATION`,
   `line`, `details { expected, found }`, montants en chaînes), ne refuse jamais.
+- **Achat sans impôt préalable** : une ligne d'achat sans TVA à déduire (assurance, frais bancaires, fournisseur non
+  assujetti) se code, en année servie, d'un code de genre `purchase` **sans chiffre ni catégorie** (`SANSIP` du jeu
+  suisse) : taux 0, aucune ligne de TVA, aucune base déclarée, aucun chiffre du décompte ; il se propose comme tout
+  autre code (défaut du compte de charge). Le pays de l'adresse du fournisseur connu et hors de Suisse et du
+  Liechtenstein, une telle ligne **avertit** — l'impôt sur les acquisitions est peut-être dû —
+  (`VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX`, `line`, sans `details`), au brouillon comme à la validation ; jamais un refus.
 - **`warnings`** : `POST`, `PUT`, la complétion et `validate` portent `warnings: [ { code, line?, details? } ]`
-  (tableau vide si rien) ; absent de `GET`. Ceux de la validation — `VAT_DOCUMENT_NOT_CODED` et les avertissements
-  de groupe de l'écriture (`VAT_AMOUNT_DEVIATION`, `VAT_RATE_MISSING_AT_DATE`, forme de l'écriture comptable, `line`
+  (tableau vide si rien) ; absent de `GET`. Ceux de la validation — `VAT_DOCUMENT_NOT_CODED`,
+  `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX` et les avertissements de groupe de l'écriture (`VAT_AMOUNT_DEVIATION`, `VAT_RATE_MISSING_AT_DATE`, forme de l'écriture comptable, `line`
   = rang de la ligne d'écriture) — sont aussi dans l'audit `supplier_invoice.validated` (`vatWarnings`).
 - **Validation** (`POST /supplier-invoices/{id}/validate`) : après les refus existants (forme, compte analytique, fournisseur,
   comptes de charge), dans cet ordre, **sur les positions des lignes de la pièce** (`details.line`) : taux contre la
@@ -1011,8 +1017,10 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
   compte d'impôt préalable (ou de TVA due, pour une acquisition) que l'écriture codée écrira, présent sans le rôle
   attendu → `400 SUPPLIER_VAT_ACCOUNT_INVALID`, `details { role: "VatRecoverable" | "VatPayable", setting:
   "vatRecoverable" | "vatPayable", reason: "wrong_role" }` (le message nomme le compte et renvoie à un administrateur,
-  Administration → Facturation). Puis l'exercice (`FISCAL_YEAR_INVALID`), le compte créanciers, et l'**absence** d'un
-  compte de TVA écrit (`400 CONFIGURATION_REQUIRED`, à sa place d'avant). Un refus n'écrit rien, aucun numéro n'est
+  Administration → Facturation) ; l'impôt préalable se juge avant la TVA due, et un compte d'impôt préalable
+  écrit mais **absent** suspend le jugement du rôle de la TVA due : c'est son absence qui se dit, plus loin. Puis
+  l'exercice (`FISCAL_YEAR_INVALID`), le compte créanciers, et l'**absence** d'un compte de TVA écrit
+  (`400 CONFIGURATION_REQUIRED`, à sa place d'avant). Un refus n'écrit rien, aucun numéro n'est
   consommé. Le gel des décomptes déposés tient (`409 VAT_PERIOD_FILED` ; `409 VAT_RETURN_FROZEN` à la dévalidation
   et à l'annulation).
 - **Écriture codée** (année servie) : par ligne, la charge au débit pour sa **base nette** (code, rôle `base`) ; la
@@ -2421,7 +2429,8 @@ exigée ; le chiffre de sa **dette** (382, puis 383) se déduit toujours de la d
 et se lit à `atDate.formBox`. Une acquisition sans chiffre, ou à un autre chiffre
 (383 compris), rend `400 VALIDATION_ERROR` qui nomme `formBox`. **Les chiffres
 admis par genre** (*Story 81-6*) : `sale` 205, 220, 221, 225, 230, 235, 280 (ou
-aucun) ; `purchase` 400, 405 ; `acquisition` 400, 405 ; `outside` 900, 910 ;
+aucun) ; `purchase` 400, 405 (ou aucun, *depuis la release de l'Epic 85* : l'achat
+sans impôt préalable, catégorie alors interdite) ; `acquisition` 400, 405 ; `outside` 900, 910 ;
 `correction` 410, 415, 420. Le
 chiffre **200** n'est le chiffre d'aucun code : c'est le total des
 contre-prestations que le décompte calcule à partir des autres codes ; un
@@ -2435,11 +2444,12 @@ désactivé, il le reste. À l'écran : *Paramètres* →
 l'Administrateur : `POST /vat-codes` (`201`), `PUT /vat-codes/{id}` (avec
 `version`), `DELETE /vat-codes/{id}` (corps `{ "version": n }`, `204`, un code
 **sans emploi** seulement) et `POST /vat-codes/swiss-set`, qui installe le jeu
-suisse **définitif de vingt-neuf codes lisibles** (`TVA`, `TVARED`, `TVAHEB`,
+suisse **définitif de trente codes lisibles** (`TVA`, `TVARED`, `TVAHEB`,
 `OPTION`, `DIMCP`, `DIMCPRED`, `DIMCPHEB`, `EXPORT`, `EXONERE`, `PSETR`,
 `TRANSF`, `EXCLU`, `DIVERS`, `APSETRM`, `APSETRMRED` (acquisitions, déduction au
 400), `APSETRI`, `APSETRIRED` (acquisitions, déduction au 405), `IPM`, `IPMRED`,
-`IPMHEB`, `IPI`, `IPIRED`, `IPIHEB`, `DEGR`, `COR`, `CORRED`, `REDDED`, `SUBV`,
+`IPMHEB`, `IPI`, `IPIRED`, `IPIHEB`, `SANSIP` (achat sans impôt préalable, genre
+`purchase` sans chiffre ni catégorie, *depuis la release de l'Epic 85*), `DEGR`, `COR`, `CORRED`, `REDDED`, `SUBV`,
 `DONS` ; libellé `vat-code-std-<code>`, description
 `vat-code-std-<code>-description`) et les taux 2018-2023, n'ajoute que ce qui
 manque — un code déjà présent, sans égard à la casse, est ignoré et listé dans

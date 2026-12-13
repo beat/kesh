@@ -5100,6 +5100,8 @@ vat-code-std-ipired = Impôt préalable — investissements et charges (taux ré
 vat-code-std-ipired-description = Investissements et autres charges d'exploitation, taux réduit
 vat-code-std-ipiheb = Impôt préalable — investissements et charges (taux spécial)
 vat-code-std-ipiheb-description = Investissements et autres charges d'exploitation, taux spécial
+vat-code-std-sansip = Achat sans impôt préalable
+vat-code-std-sansip-description = Achat sans TVA à déduire (assurance, frais bancaires, fournisseur non assujetti) : ne compte à aucun chiffre du décompte
 vat-code-std-degr = Dégrèvement ultérieur de l'impôt préalable
 vat-code-std-degr-description = Dégrèvement ultérieur (art. 32 LTVA)
 vat-code-std-cor = Correction de l'impôt préalable, taux normal
@@ -5262,6 +5264,7 @@ vat-codes-select-placeholder = Rechercher par nom, code ou chiffre
 
 ## Story tva1-1b (suite) — écran Paramètres → Codes TVA.
 vat-codes-form-box-by-rate = chiffre déduit du taux à la date
+vat-codes-form-box-none = aucun chiffre (sans impôt préalable)
 vat-codes-form-box-derived-today = déduit du taux ({ $box } aujourd’hui)
 vat-codes-err-code-required = Saisissez le code.
 vat-codes-err-code-too-long = Le code ne peut dépasser 16 caractères.

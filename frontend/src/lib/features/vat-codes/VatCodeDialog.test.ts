@@ -143,7 +143,8 @@ describe('dialogue — création', () => {
 		const options = Array.from(
 			(champ('vat-codes-field-form-box') as unknown as HTMLSelectElement).options,
 		).map((o) => o.value);
-		expect(options).toEqual(['400', '405']);
+		// Story 85-7a (C-0-17) : « aucun chiffre » pour l'achat sans impôt préalable.
+		expect(options).toEqual(['400', '405', '']);
 	});
 
 	// Story 83-4a (AC-12, AC-16) — une acquisition : 400 et 405 proposés (le chiffre de sa

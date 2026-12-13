@@ -34,6 +34,7 @@ export type VatCodeRule = {
  * Le tableau de l'AC-4 de tva1-1a, une entrée par couple genre-chiffre admis. Story 81-1c
  * (AC-10, AC-13) : 235 pour les ventes (catégorie exigée), le 415 à catégorie exigée. Story
  * 83-4a (AC-12) : l'acquisition porte obligatoirement le chiffre de sa déduction, 400 ou 405.
+ * Story 85-7a (registre C-0-17) : l'achat sans impôt préalable, sans chiffre ni catégorie.
  */
 export const VAT_CODE_RULES: readonly VatCodeRule[] = [
 	{ kind: 'sale', formBox: null, category: 'required' },
@@ -46,6 +47,7 @@ export const VAT_CODE_RULES: readonly VatCodeRule[] = [
 	{ kind: 'sale', formBox: 280, category: 'forbidden' },
 	{ kind: 'purchase', formBox: 400, category: 'required' },
 	{ kind: 'purchase', formBox: 405, category: 'required' },
+	{ kind: 'purchase', formBox: null, category: 'forbidden' },
 	{ kind: 'acquisition', formBox: 400, category: 'required' },
 	{ kind: 'acquisition', formBox: 405, category: 'required' },
 	{ kind: 'outside', formBox: 900, category: 'forbidden' },

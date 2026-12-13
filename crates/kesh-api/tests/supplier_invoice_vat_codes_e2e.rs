@@ -2037,6 +2037,103 @@ async fn la_completion_refuse_un_code_d_une_autre_societe(pool: MySqlPool) {
 }
 
 // ---------------------------------------------------------------------------
+// L'achat sans impôt préalable (revue de code P2, M3 ; registre C-0-17)
+// ---------------------------------------------------------------------------
+
+/// Les avertissements d'une réponse, vides s'il n'y en a aucun.
+fn avertissements(v: &Value) -> Vec<String> {
+    v.get("warnings")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .map(|w| w["code"].as_str().unwrap().to_string())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Un code d'achat sans chiffre ni catégorie (comme `SANSIP` du jeu) : la
+/// ligne sans TVA d'une année servie se code, s'écrit sur sa seule base (aucune
+/// ligne de TVA, aucune base déclarée), se propose par le défaut du compte ; un
+/// fournisseur étranger l'avertit (impôt sur les acquisitions), jamais un refus.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_achat_sans_impot_prealable(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    let sansip = code(&pool, cid, ("SI", "CH"), "purchase", None, None).await;
+    // Fournisseur suisse : aucun avertissement, écriture sur la base seule.
+    let b = creer(
+        &m,
+        piece(&m, "2026-02-10", vec![codee(&m, "100.00", "0", sansip)]),
+    )
+    .await;
+    assert_eq!(b["lines"][0]["vatCodeId"], json!(sansip));
+    assert!(avertissements(&b).is_empty(), "{b}");
+    assert_eq!(dec_de(&b["totalAmount"]), dec!(100));
+    let v = valider_ok(&m, &b).await;
+    assert!(avertissements(&v).is_empty(), "{v}");
+    assert_eq!(
+        normale(ecriture_de(&pool, &v).await),
+        vec![
+            base(m.charge, dec!(100), sansip, 1),
+            simple(m.c.seeded.accounts["2000"], dec!(0), dec!(100)),
+        ]
+    );
+    // La proposition : le défaut du compte, taux 0 compatible.
+    sqlx::query("UPDATE accounts SET default_vat_code_id = ? WHERE id = ?")
+        .bind(sansip)
+        .bind(m.charge)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let b = creer(&m, piece(&m, "2026-02-11", vec![ligne(&m, "50.00", "0")])).await;
+    assert_eq!(b["lines"][0]["vatCodeId"], json!(sansip));
+    assert_eq!(b["lines"][0]["vatCodeSource"], json!("account"));
+    sqlx::query("UPDATE accounts SET default_vat_code_id = NULL WHERE id = ?")
+        .bind(m.charge)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Fournisseur étranger : avertissement au brouillon et à la validation.
+    let etranger: i64 = sqlx::query_scalar(
+        "INSERT INTO contacts (company_id, contact_type, name, is_client, is_supplier, \
+         address_country) VALUES (?, 'Entreprise', 'Fournisseur étranger fictif', FALSE, TRUE, 'DE') \
+         RETURNING id",
+    )
+    .bind(cid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let mut corps = piece(
+        &m,
+        "2026-02-12",
+        vec![
+            codee(&m, "80.00", "8.1", m.codes.achat),
+            codee(&m, "30.00", "0", sansip),
+        ],
+    );
+    corps["contactId"] = json!(etranger);
+    let b = creer(&m, corps).await;
+    assert_eq!(
+        b["warnings"],
+        json!([{ "code": "VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX", "line": 2 }])
+    );
+    let v = valider_ok(&m, &b).await;
+    assert_eq!(
+        avertissements(&v),
+        vec!["VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX".to_string()]
+    );
+    // Aucune ligne de TVA pour le code sans impôt préalable.
+    let lignes = ecriture_de(&pool, &v).await;
+    assert!(
+        lignes
+            .iter()
+            .all(|l| !(l.3 == Some(sansip) && l.4.as_deref() == Some("tax"))),
+        "{lignes:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------
 // Garde de source (C-7a-16, C-7a-21, M10)
 // ---------------------------------------------------------------------------
 

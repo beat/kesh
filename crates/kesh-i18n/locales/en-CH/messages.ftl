@@ -5022,6 +5022,8 @@ vat-code-std-ipired = Input tax — investments and expenses (reduced rate)
 vat-code-std-ipired-description = Investments and other operating costs, reduced rate
 vat-code-std-ipiheb = Input tax — investments and expenses (special rate)
 vat-code-std-ipiheb-description = Investments and other operating costs, special rate
+vat-code-std-sansip = Purchase without input tax
+vat-code-std-sansip-description = Purchase with no VAT to deduct (insurance, bank charges, non-registered supplier): counts towards no figure of the return
 vat-code-std-degr = Subsequent input tax relief
 vat-code-std-degr-description = Subsequent input tax relief (art. 32 VAT Act)
 vat-code-std-cor = Input tax correction, standard rate
@@ -5180,6 +5182,7 @@ vat-codes-select-placeholder = Search by name, code or box
 
 ## Story tva1-1b (continued) — Settings → VAT codes screen.
 vat-codes-form-box-by-rate = box derived from the rate at the date
+vat-codes-form-box-none = no box (without input tax)
 vat-codes-form-box-derived-today = derived from the rate ({ $box } today)
 vat-codes-err-code-required = Enter the code.
 vat-codes-err-code-too-long = The code cannot exceed 16 characters.
