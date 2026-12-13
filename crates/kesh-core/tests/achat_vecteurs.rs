@@ -704,6 +704,19 @@ fn les_refus_neufs_se_jugent_sans_ecrire() {
             motif: MotifCompteTva::MauvaisRole
         })
     );
+    // Revue de code P2, LOW-1 : l'impôt préalable écrit est ABSENT et la TVA
+    // due au mauvais rôle — l'absence garde la priorité de l'assembleur
+    // (`CONFIGURATION_REQUIRED` à l'assemblage), le rôle n'est pas jugé avant.
+    assert_eq!(
+        controler_achat(
+            FormeEcritureAchat::Codee,
+            false,
+            &acq,
+            None,
+            Some((DUE, false))
+        ),
+        Ok(())
+    );
     let mut sans_taux = acq;
     sans_taux[0].code.as_mut().unwrap().taux_acquisition = None;
     assert_eq!(

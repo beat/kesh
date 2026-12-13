@@ -195,26 +195,18 @@ fn refus_d_achat(
     use kesh_core::accounting::vat_assistant::MotifCompteTva;
     match r {
         RefusAchat::CompteTva { compte, motif } => {
-            let (colonne, role, setting, numero) = match compte {
+            let (colonne, numero) = match compte {
                 CompteTvaAchat::ImpotPrealable => (
                     "default_vat_recoverable_account_id",
-                    "VatRecoverable",
-                    "vatRecoverable",
                     &comptes.numero_prealable,
                 ),
-                CompteTvaAchat::TvaDue => (
-                    "default_vat_payable_account_id",
-                    "VatPayable",
-                    "vatPayable",
-                    &comptes.numero_due,
-                ),
+                CompteTvaAchat::TvaDue => ("default_vat_payable_account_id", &comptes.numero_due),
             };
             match motif {
                 MotifCompteTva::NonConfigure => DbError::ConfigurationRequired(colonne.into()),
                 MotifCompteTva::MauvaisRole => {
                     DbError::VatDocumentRefused(RefusDocumentTva::SupplierVatAccountInvalid {
-                        role,
-                        setting,
+                        compte,
                         account_number: numero.clone().unwrap_or_default(),
                     })
                 }

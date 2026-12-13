@@ -448,7 +448,11 @@ pub fn comptes_de_tva_ecrits(forme: FormeEcritureAchat, parts: &[PartsLigneAchat
 /// acquisition (`TauxAcquisitionAbsent`) et le **rôle** des comptes de TVA que
 /// l'écriture codée écrira (`MauvaisRole`). L'**absence** d'un compte n'est pas
 /// jugée ici : elle garde sa place d'avant, à l'assemblage, après l'exercice
-/// (`CONFIGURATION_REQUIRED`). Mêmes règles que l'assembleur, qui la rejoue.
+/// (`CONFIGURATION_REQUIRED`). Mêmes règles que l'assembleur, qui la rejoue,
+/// **dans son ordre** (revue de code P2, LOW-1) : l'impôt préalable puis la
+/// TVA due ; un compte écrit **absent** arrête le contrôle, si bien que le rôle
+/// d'un compte suivant n'est pas jugé avant lui — l'absence garde la priorité
+/// que lui donne l'assembleur.
 pub fn controler_achat(
     forme: FormeEcritureAchat,
     prices_include_vat: bool,
@@ -468,11 +472,19 @@ pub fn controler_achat(
         (prealable, impot_prealable, CompteTvaAchat::ImpotPrealable),
         (due, tva_due, CompteTvaAchat::TvaDue),
     ] {
-        if ecrit && let Some((_, false)) = reglage {
-            return Err(RefusAchat::CompteTva {
-                compte,
-                motif: MotifCompteTva::MauvaisRole,
-            });
+        if !ecrit {
+            continue;
+        }
+        match reglage {
+            // L'absence se juge à l'assemblage, après l'exercice : rien après elle.
+            None => return Ok(()),
+            Some((_, false)) => {
+                return Err(RefusAchat::CompteTva {
+                    compte,
+                    motif: MotifCompteTva::MauvaisRole,
+                });
+            }
+            Some((_, true)) => {}
         }
     }
     Ok(())

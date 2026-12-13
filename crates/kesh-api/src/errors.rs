@@ -2660,33 +2660,39 @@ pub(crate) fn vat_document_refusal(
         }
         // Revue de code P1 (M2) — patron #1924 : un constat, puis l'administrateur
         // et la page ; une clé par réglage, le compte nommé.
+        // Revue de code P2 (LOW-3) : la clé se choisit sur l'énumération du
+        // compte, `match` exhaustif, jamais sur une chaîne.
         R::SupplierVatAccountInvalid {
-            role,
-            setting,
+            compte,
             account_number,
         } => {
+            use kesh_core::accounting::purchase::CompteTvaAchat;
+            let (role, setting) = R::role_et_reglage_du_compte_d_achat(*compte);
             let mut args = FluentArgs::new();
             args.set("account", account_number.clone());
-            let message = if *setting == "vatPayable" {
-                t_args(
+            let message = match compte {
+                CompteTvaAchat::TvaDue => t_args(
                     "error-supplier-vat-account-invalid-payable",
                     &format!(
                         "Le compte {account_number}, désigné comme compte de TVA due dans Administration → Facturation, ne porte pas le rôle de TVA due au plan comptable ; une acquisition y écrit l’impôt dû : un administrateur doit corriger ce réglage avant la validation de la facture fournisseur."
                     ),
                     &args,
-                )
-            } else {
-                t_args(
+                ),
+                CompteTvaAchat::ImpotPrealable => t_args(
                     "error-supplier-vat-account-invalid-recoverable",
                     &format!(
                         "Le compte {account_number}, désigné comme compte d’impôt préalable dans Administration → Facturation, ne porte pas le rôle d’impôt préalable au plan comptable : un administrateur doit corriger ce réglage avant la validation de la facture fournisseur."
                     ),
                     &args,
-                )
+                ),
             };
             (
                 message,
-                serde_json::json!({ "role": role, "setting": setting, "reason": "wrong_role" }),
+                serde_json::json!({
+                    "role": role,
+                    "setting": setting.api_value(),
+                    "reason": "wrong_role",
+                }),
             )
         }
         R::AmountMismatch { expected, actual } => {

@@ -1436,6 +1436,48 @@ async fn les_refus_neufs_precedent_l_exercice(pool: MySqlPool) {
         (400, "VAT_ACQUISITION_RATE_MISSING"),
         "{e}"
     );
+    // Revue de code P2 (LOW-2) — le rôle du compte de TVA due d'une acquisition
+    // se juge lui aussi avant l'exercice.
+    let bd = creer(
+        &m,
+        piece(
+            &m,
+            "2031-02-12",
+            vec![codee(&m, "100.00", "0", m.codes.acq_405)],
+        ),
+    )
+    .await;
+    sqlx::query(
+        "UPDATE company_invoice_settings SET default_vat_payable_account_id = ? \
+         WHERE company_id = ?",
+    )
+    .bind(m.c.seeded.accounts["2000"])
+    .bind(cid)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (s, e) = valider(&m, &bd).await;
+    assert_eq!(
+        (s, code_erreur(&e)),
+        (400, "SUPPLIER_VAT_ACCOUNT_INVALID"),
+        "{e}"
+    );
+    assert_eq!(
+        e["error"]["details"],
+        json!({ "role": "VatPayable", "setting": "vatPayable", "reason": "wrong_role" })
+    );
+    let message = e["error"]["message"].as_str().unwrap();
+    assert!(message.contains("2000"), "{message}");
+    assert!(message.contains("TVA due"), "{message}");
+    sqlx::query(
+        "UPDATE company_invoice_settings SET default_vat_payable_account_id = ? \
+         WHERE company_id = ?",
+    )
+    .bind(m.c.tva_due)
+    .bind(cid)
+    .execute(&pool)
+    .await
+    .unwrap();
     // Le reste en ordre : l'exercice manquant se dit.
     let (s, e) = valider(&m, &b).await;
     assert_eq!((s, code_erreur(&e)), (400, "FISCAL_YEAR_INVALID"), "{e}");
@@ -1738,6 +1780,18 @@ async fn les_comptes_de_tva_sont_juges_avant_l_ecriture(pool: MySqlPool) {
     regle("default_vat_payable_account_id", None).await;
     let (s, e) = valider(&m, &bq).await;
     assert_eq!((s, code_erreur(&e)), (400, "CONFIGURATION_REQUIRED"), "{e}");
+    // Revue de code P2 (LOW-1) — impôt préalable ABSENT et TVA due au mauvais
+    // rôle : l'absence garde sa priorité (celle de l'assembleur), le rôle du
+    // compte suivant n'est pas jugé avant elle.
+    regle("default_vat_payable_account_id", Some(a["2000"])).await;
+    regle("default_vat_recoverable_account_id", None).await;
+    let (s, e) = valider(&m, &bq).await;
+    assert_eq!((s, code_erreur(&e)), (400, "CONFIGURATION_REQUIRED"), "{e}");
+    regle(
+        "default_vat_recoverable_account_id",
+        Some(m.c.impot_prealable),
+    )
+    .await;
     // Rien n'est écrit, aucun numéro consommé.
     let n: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM supplier_invoices WHERE company_id = ? AND internal_number IS NOT NULL",

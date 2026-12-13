@@ -1604,11 +1604,13 @@ pub enum RefusDocumentTva {
         date: chrono::NaiveDate,
     },
     /// Story 85-7a (AC-17, C-7a-20) — le compte de TVA des réglages n'a pas le
-    /// rôle attendu (`400 SUPPLIER_VAT_ACCOUNT_INVALID`) : `role` en valeur
-    /// d'`AccountRole`, `setting` en code de `DESIGNATED_ACCOUNT_COLUMNS`.
+    /// rôle attendu (`400 SUPPLIER_VAT_ACCOUNT_INVALID`). Revue de code P2
+    /// (LOW-3) : le compte en cause est une **énumération** ; `details.role`
+    /// (valeur d'`AccountRole`), `details.setting` (code de
+    /// `DESIGNATED_ACCOUNT_COLUMNS`) et la clé du message s'en déduisent par
+    /// [`RefusDocumentTva::role_et_reglage_du_compte_d_achat`].
     SupplierVatAccountInvalid {
-        role: &'static str,
-        setting: &'static str,
+        compte: kesh_core::accounting::purchase::CompteTvaAchat,
         /// Le numéro du compte désigné, que nomme le message (revue de code P1,
         /// M2) ; pas dans `details`, dont le contrat est fixé (C-7a-20).
         account_number: String,
@@ -1640,6 +1642,20 @@ impl RefusDocumentTva {
             Self::AcquisitionRateMissing { .. } => "VAT_ACQUISITION_RATE_MISSING",
             Self::SupplierVatAccountInvalid { .. } => "SUPPLIER_VAT_ACCOUNT_INVALID",
             Self::AmountMismatch { .. } => "AMOUNT_MISMATCH",
+        }
+    }
+
+    /// Le rôle attendu (valeur d'`AccountRole`) et le réglage
+    /// ([`DesignatedSetting`]) d'un compte de TVA d'achat — la seule
+    /// correspondance, lue par `refus_d_achat` (colonne) et par l'API (détails,
+    /// clé du message) ; `match` exhaustif (revue de code P2, LOW-3).
+    pub fn role_et_reglage_du_compte_d_achat(
+        compte: kesh_core::accounting::purchase::CompteTvaAchat,
+    ) -> (&'static str, DesignatedSetting) {
+        use kesh_core::accounting::purchase::CompteTvaAchat;
+        match compte {
+            CompteTvaAchat::ImpotPrealable => ("VatRecoverable", DesignatedSetting::VatRecoverable),
+            CompteTvaAchat::TvaDue => ("VatPayable", DesignatedSetting::VatPayable),
         }
     }
 }

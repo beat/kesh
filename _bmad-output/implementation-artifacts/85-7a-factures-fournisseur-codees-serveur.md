@@ -636,6 +636,11 @@ CLAUDE.md, § *Review Iteration Rule*). À l'étape 0, le développement relit e
   d'une pièce importée **et la validation d'un brouillon enregistré avant** ; `VAT_CODE_REQUIRED` à la validation en
   année assujettie (#396) ; `lineTotal` est le montant saisi, net ou brut selon `pricesIncludeVat` ; avertissement neuf `VAT_CODE_PROPOSAL_NOT_APPLIED`
   (une proposition de code incompatible avec le taux saisi n'est pas posée) ; refus neuf `VAT_ACQUISITION_RATE_MISSING`.
+- Le jeu suisse compte **trente** codes : `SANSIP`, « Achat sans impôt préalable » (genre `purchase`, ni chiffre ni
+  catégorie), code une ligne d'achat sans TVA à déduire, sans ligne de TVA ni chiffre du décompte ; une société
+  existante l'ajoute par *Installer le jeu suisse*. Avertissement neuf `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX` (une telle
+  ligne chez un fournisseur établi hors de Suisse et du Liechtenstein : vérifier l'impôt sur les acquisitions).
+  ⚠️ Contrat : `POST /vat-codes` admet un code `purchase` sans `formBox` (catégorie alors interdite).
 - Les factures fournisseur des années en TDFN, en taux forfaitaire ou en contre-prestations reçues ne sont pas encore
   codées (Epics 86 et 87).
 
@@ -791,6 +796,43 @@ CLAUDE.md, § *Review Iteration Rule*). À l'étape 0, le développement relit e
   (`purchase.rs`, `vat_lines_documents.rs`, `vat_lines.rs`, `sale_documents_vat.rs`, `supplier_documents_vat.rs`,
   `supplier_invoices.rs`, `kesh-db errors.rs`, `kesh-api errors.rs`, catalogues). Statut `review` (MEDIUM corrigés :
   une passe de plus).
+- 2026-12-13 — **Revue de code P2** (passe complète, modèle B) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW, plus la
+  décision M3 de la P1 (registre C-0-17, option a). Prémisses relues au code : `purchase.rs:467-477` (la boucle de
+  `controler_achat` jugeait le rôle de la TVA due quand l'impôt préalable écrit était absent, alors que l'assembleur,
+  `purchase.rs:588-600`, dit d'abord cette absence) ; `supplier_invoice_vat_codes_e2e.rs:1373` (seul l'impôt préalable
+  testé avant l'exercice) ; `kesh-api errors.rs:2670` (`if *setting == "vatPayable"`) ; pour C-0-17,
+  `vat_codes.rs:97` (`chiffre_facultatif` : `sale` seul, d'où `FormBoxRequired(Purchase)`),
+  `20261203000001_vat_codes.sql:67-71` (contraintes qui admettent `form_box` et `rate_category` nuls),
+  `vat_lines.rs:161` (`exige_l_assujettissement` vrai pour tout achat), `vat_form.rs:1754` (base d'achat sans
+  contribution ; ligne de TVA sans chiffre « non résolue »). **C-0-17 fait** (commit `feat`) : code `SANSIP` au jeu
+  (trente codes ; installation, assistant et démonstration par `install_swiss_set_in_tx`), `valider_code` et
+  `categorie_exigee` admettent `(purchase, aucun chiffre)` à catégorie interdite, miroir `vat-codes.rules.ts` (G31) et
+  libellé « aucun chiffre » à l'écran (`absentFormBoxLabel`) ; aucune migration (voie écrite au registre C-0-17) ;
+  reconnu par ses attributs (`est_sans_impot_prealable`) ; pas d'exigence d'assujettissement (comme une vente sans
+  catégorie) ; écriture sur la base seule, aucune ligne de TVA, aucun chiffre ; une ligne de TVA posée sur lui rend
+  `VAT_TAX_ON_UNTAXED_CODE` au décompte ; proposition par le rang existant (défaut du compte, taux 0 compatible) ;
+  avertissement `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX` (pays de l'adresse connu, hors CH et LI) au brouillon et à la
+  validation ; i18n quatre locales (libellé, description, « aucun chiffre ») ; `docs/api-external.md` ; manuel FR
+  (`.tex`). **Corrigés** (commit `fix`) : (LOW-1) l'absence d'un compte écrit arrête `controler_achat` — elle garde la
+  priorité de l'assembleur ; tests pur et HTTP ; (LOW-2) test HTTP du rôle de la TVA due d'une acquisition jugé avant
+  l'exercice (année 2031 sans exercice), détails et message ; (LOW-3) `SupplierVatAccountInvalid { compte:
+  CompteTvaAchat, … }`, rôle et réglage déduits par `role_et_reglage_du_compte_d_achat` (`match` exhaustif), clé du
+  message choisie par `match` ; contrat de `details` inchangé. **Rejeté** : aucun. **Issue** : aucune. Mutations
+  jouées, rouges puis rétablies : M-L1 (l'absence ne stoppe plus → `les_refus_neufs_se_jugent_sans_ecrire`), M-W
+  (avertissement jamais levé → `l_achat_sans_impot_prealable`), M-F (branche du décompte retirée →
+  `achat_sans_impot_prealable_hors_du_decompte`, `chiffre_fixe_etranger_au_genre_non_resolu`), M-R (`purchase` sans
+  chiffre refusé → trois tests du jeu et de la règle). Symptôme grepé : `29` et « vingt-neuf » (comptes du jeu dans
+  les tests Rust, l'E2E `vat-codes.spec.ts`, la doc, le manuel ; restent la fixture d'écran `jeu-suisse.test-helper.ts`
+  et les en-têtes des catalogues, historiques) ; `"vatPayable"` : plus aucun choix de message sur cette chaîne (restent
+  `DesignatedSetting::api_value`, la table des colonnes désignées et les assertions des tests). Gates : fmt vert ; clippy
+  `-D warnings` vert (`clippy-p2.log`) ; nextest complète (place 2) **8966 exécutés, 8964 passés, 2 échecs, 29
+  ignorés** (`review-p2.log`) — les deux échecs, `genres_a_chiffre_facultatif` et
+  `chiffre_fixe_etranger_au_genre_non_resolu`, des tests de `kesh-core` dont l'attendu changeait avec la règle,
+  corrigés puis `nextest -p kesh-core` **959/959** (`core-p2-final.log`, état final) ; `front.sh` vert après
+  remise du relevé des libellés en dur (243 candidates, 216 conformes) : Vitest **508 fichiers, 8929 tests**, check,
+  build (`review-p2b`) ; E2E partiel (14 specs fournisseur + `vat-codes`, `journal-entry-vat-codes`,
+  `account-vat-defaults`, port 3857) **83 passés** (`e2e-review-p2`). Fichiers de production touchés : oui. Statut
+  `review`.
 
 ## Dev Agent Record
 
