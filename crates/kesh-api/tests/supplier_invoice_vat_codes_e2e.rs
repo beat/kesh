@@ -535,6 +535,33 @@ async fn l_acquisition_ecrit_la_dette_et_la_deduction(pool: MySqlPool) {
     .await
     .unwrap();
     assert_eq!(dette, Some((a["2000"], dec!(1000.0000))));
+    // M5 — le lecteur est durci : une écriture dont la TVA due précède la dette
+    // au crédit (ordre que l'assembleur n'écrit pas) rend encore la dette.
+    let lignes = poser_sql(
+        &m.c,
+        // Hors du 1er trimestre, que le formulaire ci-dessous relit.
+        d(2026, 5, 11),
+        &[
+            (m.charge, "500.00", "0", Some((m.codes.acq, "base", 1))),
+            (m.c.impot_prealable, "40.50", "0", Some((m.codes.acq, "tax", 1))),
+            (m.c.tva_due, "0", "40.50", Some((m.codes.acq, "tax", 1))),
+            (a["2000"], "0", "500.00", None),
+        ],
+    )
+    .await;
+    let entree: i64 = sqlx::query_scalar("SELECT entry_id FROM journal_entry_lines WHERE id = ?")
+        .bind(lignes[0])
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let dette = kesh_db::repositories::supplier_invoices::purchase_payable_line(
+        &mut conn,
+        m.c.seeded.company_id,
+        entree,
+    )
+    .await
+    .unwrap();
+    assert_eq!(dette, Some((a["2000"], dec!(500.0000))));
     // Le règlement règle le créancier, au montant facturé.
     let (s, p) = post(
         &m.c,
