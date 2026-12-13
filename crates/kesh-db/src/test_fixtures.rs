@@ -305,21 +305,29 @@ pub async fn disable_rounding_to_5_centimes(
 }
 
 /// Story 85-7a (AC-4, #396 a) — [`declare_custom_vat_rate`] **idempotent** :
-/// ne déclare le taux `custom` que s'il ne l'est pas déjà pour `company_id`.
-/// Pour les montages de factures fournisseur datées d'avant 2024 (taux 0 compris),
-/// dont le taux se contrôle à la date depuis la Story 85-7a.
+/// ne déclare le taux que s'il n'est pas déjà en vigueur au 1er janvier 2018 (la
+/// borne de [`declare_custom_vat_rate`]) pour `company_id`. Pour les montages de
+/// factures fournisseur datées d'avant 2024 (taux 0 compris), dont le taux se
+/// contrôle à la date depuis la Story 85-7a.
 pub async fn ensure_custom_vat_rate(
     pool: &MySqlPool,
     company_id: i64,
     rate: rust_decimal::Decimal,
 ) -> Result<(), FixtureError> {
-    // Lu par le dépôt des taux (garde `vat_rates_acces_garde` : aucun SQL sur
-    // `vat_rates` hors du dépôt, sauf l'insertion de `declare_custom_vat_rate`).
-    let deja = crate::repositories::vat_rates::list_all_by_company(pool, company_id)
-        .await
-        .expect("taux de la société")
-        .iter()
-        .any(|r| r.category == "custom" && r.rate == rate);
+    // Jugé par le dépôt des taux, par le contrôle même des documents (gardes
+    // `vat_rates_acces_garde` : aucun SQL sur `vat_rates` hors du dépôt, et
+    // `list_all_by_company` réservée à ses appelants).
+    use crate::repositories::vat_rates::{PorteeTaux, ensure_rates_valid};
+    let deja = ensure_rates_valid(
+        pool,
+        company_id,
+        kesh_core::accounting::juridiction::Juridiction::CH,
+        PorteeTaux::ALaDate(chrono::NaiveDate::from_ymd_opt(2018, 1, 1).expect("date")),
+        crate::errors::VatRateBasis::DocumentDate,
+        &[rate],
+    )
+    .await
+    .is_ok();
     if !deja {
         declare_custom_vat_rate(pool, company_id, rate).await?;
     }
