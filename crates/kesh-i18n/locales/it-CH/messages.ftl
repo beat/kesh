@@ -6325,5 +6325,7 @@ supplier-invoices-validate-refused-line = Riga { $line } — { $description }
 supplier-invoices-validate-rate-line = Riga { $line } — { $description }: aliquota { $rate }
 supplier-invoices-validate-edit = Modificare la fattura
 invoices-warning-foreign-supplier-no-input-tax = Riga { $line }: codice senza imposta precedente presso un fornitore stabilito fuori dalla Svizzera e dal Liechtenstein; l’imposta sull’acquisto è forse dovuta. Verificare il codice della riga.
+invoices-warning-amount-deviation-group = Registrazione d’acquisto, gruppo IVA { $group }: l’IVA ({ $found }) si scosta da base × aliquota ({ $expected }).
+invoices-warning-rate-missing-at-date-group = Registrazione d’acquisto, gruppo IVA { $group }: la categoria d’aliquota { $category } del suo codice non ha alcuna aliquota a questa data; l’aliquota inserita è mantenuta.
 invoices-uncounted-acquisition = Riga { $line } (acquisto): registrata come costo ordinario, senza imposta sull’acquisto né deduzione.
 invoices-uncounted-vat-only = Riga { $line } (IVA all’importazione): registrata come costo ordinario, senza imposta sull’acquisto né deduzione.

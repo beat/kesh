@@ -42,6 +42,13 @@ export type ContexteDAvertissement = {
 	codes?: readonly VatCodeResponse[];
 	/** Le pays du client (`supplyCountry`, sinon celui de l'adresse du contact), s'il est connu. */
 	country?: string | null;
+	/**
+	 * Story 85-7b (revue P1 M6) — la pièce dont l'écriture rend l'avertissement : sur la fiche d'une
+	 * facture fournisseur, un avertissement **de groupe** de l'écriture (`group`, `line` = rang de la
+	 * ligne d'écriture) se dit par son groupe, jamais comme une ligne de la pièce. Absente : le texte
+	 * d'avant (facture client, 85-4b).
+	 */
+	piece?: 'supplier-invoice';
 };
 
 /**
@@ -58,6 +65,8 @@ export const INVOICE_WARNING_LABELS: Record<string, [string, string]> = {
 	'VAT_CODE_PROPOSAL_NOT_APPLIED/no_rate': ['proposal-not-applied-no-rate', 'Ligne { $line } : le code proposé { $label } n’a pas été posé, le taux de la ligne ({ $sent } %) diffère. La ligne est restée sans code : codez-la avant la validation.'],
 	'VAT_CODE_COUNTRY_MISMATCH/domestic_customer': ['country-domestic', 'Ligne { $line } : code d’exportation ou de prestation à l’étranger pour un client en { $country }. Vérifiez le code de la ligne.'],
 	'VAT_CODE_COUNTRY_MISMATCH/foreign_customer_with_vat_number': ['country-foreign-vat-number', 'Ligne { $line } : ligne imposable en Suisse pour un client en { $country } qui a un numéro TVA. Vérifiez le code de la ligne.'],
+	'VAT_AMOUNT_DEVIATION/group': ['amount-deviation-group', 'Écriture d’achat, groupe de TVA { $group } : la TVA ({ $found }) s’écarte de la base × le taux ({ $expected }).'],
+	'VAT_RATE_MISSING_AT_DATE/group': ['rate-missing-at-date-group', 'Écriture d’achat, groupe de TVA { $group } : la catégorie de taux { $category } de son code n’a aucun taux à cette date ; le taux saisi est gardé.'],
 	VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX: ['foreign-supplier-no-input-tax', 'Ligne { $line } : code sans impôt préalable chez un fournisseur établi hors de Suisse et du Liechtenstein ; l’impôt sur les acquisitions est peut-être dû. Vérifiez le code de la ligne.'],
 };
 
@@ -109,9 +118,14 @@ function libelleDuCode(id: unknown, ctx: ContexteDAvertissement): string {
  * ligne (celui d'un article : le serveur retire `line`) prend la variante `/no_line` si la table
  * en a une, plutôt qu'une « Ligne — » (revue P1, L2).
  */
-function entreeDe(w: DocumentWarning): string {
+function entreeDe(w: DocumentWarning, ctx: ContexteDAvertissement): string {
 	const d = detailsDe(w);
 	let entree = w.code;
+	// Story 85-7b (revue P1 M6) : un avertissement de groupe sur la fiche d'une facture fournisseur.
+	const deGroupe = `${w.code}/group`;
+	if (ctx.piece === 'supplier-invoice' && w.group !== undefined && w.group !== null && deGroupe in INVOICE_WARNING_LABELS) {
+		return deGroupe;
+	}
 	if (w.code === 'VAT_CODE_PROPOSAL_NOT_APPLIED' && (d.codeRate === null || d.codeRate === undefined)) {
 		entree = `${w.code}/no_rate`;
 	} else if (w.code === 'VAT_CODE_COUNTRY_MISMATCH') {
@@ -156,7 +170,7 @@ export function texteDAvertissement(w: DocumentWarning, ctx: ContexteDAvertissem
 		}
 		return [i18nMsg(`invoices-not-coded-${raison[0]}`, raison[1]), ...lignesNonComptees(d)].join(' ');
 	}
-	const entree = INVOICE_WARNING_LABELS[entreeDe(w)];
+	const entree = INVOICE_WARNING_LABELS[entreeDe(w, ctx)];
 	if (!entree) return texteBrut(w.code, w.details);
 	return i18nMsg(`invoices-warning-${entree[0]}`, entree[1], {
 		line: w.line ?? '—',
@@ -171,5 +185,6 @@ export function texteDAvertissement(w: DocumentWarning, ctx: ContexteDAvertissem
 		// Story 85-7b : l'écart d'une ligne de facture fournisseur porte ses montants dans `details`.
 		found: String(w.found ?? d.found ?? ''),
 		expected: String(w.expected ?? d.expected ?? ''),
+		group: String(w.group ?? ''),
 	});
 }

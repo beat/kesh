@@ -6330,5 +6330,7 @@ supplier-invoices-validate-refused-line = Line { $line } — { $description }
 supplier-invoices-validate-rate-line = Line { $line } — { $description }: rate { $rate }
 supplier-invoices-validate-edit = Edit the invoice
 invoices-warning-foreign-supplier-no-input-tax = Line { $line }: code without input tax for a supplier established outside Switzerland and Liechtenstein; reverse-charge tax may be due. Check the line’s code.
+invoices-warning-amount-deviation-group = Purchase entry, VAT group { $group }: the VAT ({ $found }) differs from base × rate ({ $expected }).
+invoices-warning-rate-missing-at-date-group = Purchase entry, VAT group { $group }: the rate category { $category } of its code has no rate at this date; the entered rate is kept.
 invoices-uncounted-acquisition = Line { $line } (reverse charge): booked as an ordinary expense, without reverse-charge tax or deduction.
 invoices-uncounted-vat-only = Line { $line } (import VAT): booked as an ordinary expense, without reverse-charge tax or deduction.

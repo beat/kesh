@@ -111,6 +111,9 @@ describe('texteDAvertissement (AC-8)', () => {
 				'VAT_AMOUNT_DEVIATION',
 				// Story 85-7b : le fournisseur étranger d'un achat sans impôt préalable.
 				'VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX',
+				// Story 85-7b (revue P1 M6) : les avertissements de groupe de la fiche fournisseur.
+				'VAT_AMOUNT_DEVIATION/group',
+				'VAT_RATE_MISSING_AT_DATE/group',
 				'VAT_CODE_COUNTRY_MISMATCH/domestic_customer',
 				'VAT_CODE_COUNTRY_MISMATCH/foreign_customer_with_vat_number',
 				'VAT_CODE_PROPOSAL_NOT_APPLIED',
@@ -136,6 +139,20 @@ describe('texteDAvertissement — facture fournisseur (85-7b, AC-12)', () => {
 		const t = texteDAvertissement(w, CTX);
 		expect(t).toContain('8.12');
 		expect(t).toContain('8.10');
+		// Sans pièce nommée (facture client, 85-4b) : le texte d'avant, inchangé.
+		expect(t).toBe('Ligne 4 : la TVA (8.12) s’écarte de la base × le taux (8.10).');
+	});
+
+	it('revue P1 M6 — sur la fiche fournisseur, un avertissement de groupe se dit par son groupe, jamais comme une ligne de la pièce (mutation)', () => {
+		const ecart: DocumentWarning = { code: 'VAT_AMOUNT_DEVIATION', line: 4, group: 2, expected: '2.03', found: '0.00' };
+		const t = texteDAvertissement(ecart, { ...CTX, piece: 'supplier-invoice' });
+		expect(t).toBe('Écriture d’achat, groupe de TVA 2 : la TVA (0.00) s’écarte de la base × le taux (2.03).');
+		expect(t).not.toContain('Ligne');
+		const sansTaux: DocumentWarning = { code: 'VAT_RATE_MISSING_AT_DATE', line: 3, group: 1, category: 'normal' };
+		expect(texteDAvertissement(sansTaux, { ...CTX, piece: 'supplier-invoice' })).toContain('groupe de TVA 1');
+		// L'écart de LIGNE (sans `group`) garde « Ligne N » : sa position est celle de la pièce.
+		const deLigne: DocumentWarning = { code: 'VAT_AMOUNT_DEVIATION', line: 2, details: { expected: '8.10', found: '0.00' } };
+		expect(texteDAvertissement(deLigne, { ...CTX, piece: 'supplier-invoice' })).toContain('Ligne 2');
 	});
 
 	it('VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX : la ligne, l’impôt sur les acquisitions peut-être dû', () => {

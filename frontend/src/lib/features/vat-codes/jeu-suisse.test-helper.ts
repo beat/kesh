@@ -74,14 +74,9 @@ export function codeDeFixture(over: Partial<VatCodeResponse> & { id: number; cod
 /**
  * Les trente codes, identifiants 1 à 29 dans l'ordre de `JEU_SUISSE` et 30 pour `SANSIP`
  * (Story 85-7b), triés comme le serveur.
- *
- * `sansImpotPrealable: false` : les vingt-neuf d'avant le registre C-0-17, pour les tests dont la
- * règle date d'avant ce code (assistant TVA de l'écriture, 82-1b) — voir l'issue proposée par la
- * Story 85-7b sur le sélecteur montré hors assujettissement.
  */
-export function jeuSuisse(opts: { sansImpotPrealable?: boolean } = {}): VatCodeResponse[] {
-	const avecSansip = opts.sansImpotPrealable ?? true;
-	const codes = JEU.filter(([code]) => avecSansip || code !== 'SANSIP').map(([code, kind, formBox, rateCategory, methods], i) =>
+export function jeuSuisse(): VatCodeResponse[] {
+	const codes = JEU.map(([code, kind, formBox, rateCategory, methods], i) =>
 		codeDeFixture({ id: i + 1, code, kind, formBox, rateCategory, methods: [...methods] }),
 	);
 	const rang = (k: VatCodeKind) => VAT_CODE_KINDS.indexOf(k);

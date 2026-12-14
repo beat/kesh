@@ -92,6 +92,7 @@
 	import { supplierInvoiceShortLabel } from '$lib/features/supplier-invoices/supplier-invoice-label';
 	// Story 85-7b (AC-11, AC-12, AC-14) — colonnes codées, avertissements retenus, refus de validation.
 	import { untrack } from 'svelte';
+	import { Amount } from '$lib/components/ui/amount';
 	import { i18nLocale } from '$lib/shared/utils/i18n.svelte';
 	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
 	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
@@ -977,7 +978,7 @@
 	<!-- Story 85-7b (AC-12) : les avertissements du dernier geste, sous l'en-tête (charte EP5). -->
 	{#if warnings.length > 0}
 		<div class="mb-6">
-			<InvoiceWarnings {warnings} codes={codesDeLaPiece} />
+			<InvoiceWarnings {warnings} codes={codesDeLaPiece} piece="supplier-invoice" />
 		</div>
 	{/if}
 
@@ -1319,19 +1320,21 @@
 						</td>
 					{/if}
 					<td class="py-2 text-right" data-testid="supplier-invoice-detail-line-rate">{tauxAffiche(line.vatRate)}</td>
+					<!-- Revue P1 L3 (charte TA2) : les montants neufs par `Amount`. -->
 					<td class="py-2 text-right" data-testid="supplier-invoice-detail-line-net"
-						>{line.lineNet != null ? formatExactAmount(line.lineNet) : '—'}</td
+						><Amount value={line.lineNet != null ? formatExactAmount(line.lineNet) : '—'} /></td
 					>
 					<td class="py-2 text-right" data-testid="supplier-invoice-detail-line-vat">
-						{line.lineVat != null ? formatExactAmount(line.lineVat) : '—'}
-						{#if estNonNul(line.nonDeductibleVat)}
+						<Amount value={line.lineVat != null ? formatExactAmount(line.lineVat) : '—'} />
+						<!-- Revue P1 M5 (AC-2) : parts seulement avec la colonne *Code*. -->
+						{#if showVatColumn && estNonNul(line.nonDeductibleVat)}
 							<span class="block text-xs text-text-muted" data-testid="supplier-line-non-deductible">
 								{i18nMsg('supplier-invoices-line-non-deductible', 'Portée à la charge : { $amount }', {
 									amount: formatExactAmount(line.nonDeductibleVat),
 								})}
 							</span>
 						{/if}
-						{#if estNonNul(line.acquisitionTax)}
+						{#if showVatColumn && estNonNul(line.acquisitionTax)}
 							<span class="block text-xs text-text-muted" data-testid="supplier-line-acquisition-tax">
 								{i18nMsg('supplier-invoices-detail-acquisition-tax', 'Impôt sur les acquisitions : { $amount }', {
 									amount: formatExactAmount(line.acquisitionTax),
@@ -1340,20 +1343,23 @@
 						{/if}
 					</td>
 					<td class="py-2 text-right" data-testid="supplier-invoice-detail-line-gross"
-						>{line.lineGross != null ? formatExactAmount(line.lineGross) : '—'}</td
+						><Amount value={line.lineGross != null ? formatExactAmount(line.lineGross) : '—'} /></td
 					>
 				</tr>
 			{/each}
 		</tbody>
 		<!-- Story 85-7b (AC-11) : Σ des montants lus au serveur ; le brut reste `totalAmount`. Les trois
 		     parts valables en année effective seulement portent leur `data-testid` (C-7b-13). -->
-		<tfoot class="text-sm font-medium">
+		<!-- Revue P1 L3 (charte TA11) : la ligne de total en gras, montants par `Amount strong`. -->
+		<tfoot class="text-sm font-semibold">
 			<tr>
 				<td colspan={showVatColumn ? 5 : 4} class="py-2 text-right">{i18nMsg('supplier-invoices-detail-totals', 'Totaux')}</td>
-				<td class="py-2 text-right" data-testid="supplier-total-net">{formatExactAmount(totauxFiche.net)}</td>
-				<td class="py-2 text-right" data-testid="supplier-total-vat">{formatExactAmount(totauxFiche.vat)}</td>
-				<td class="py-2 text-right" data-testid="supplier-total-gross">{formatExactAmount(invoice.totalAmount)}</td>
+				<td class="py-2 text-right" data-testid="supplier-total-net"><Amount value={formatExactAmount(totauxFiche.net)} strong /></td>
+				<td class="py-2 text-right" data-testid="supplier-total-vat"><Amount value={formatExactAmount(totauxFiche.vat)} strong /></td>
+				<td class="py-2 text-right" data-testid="supplier-total-gross"><Amount value={formatExactAmount(invoice.totalAmount)} strong /></td>
 			</tr>
+			<!-- Revue P1 M5 (AC-2) : les parts seulement avec la colonne *Code*. -->
+			{#if showVatColumn}
 			<tr class="text-xs font-normal text-text-muted">
 				<td colspan={showVatColumn ? 8 : 7} class="py-1 text-right">
 					<span data-testid="supplier-total-deductible">
@@ -1377,6 +1383,7 @@
 					{/if}
 				</td>
 			</tr>
+			{/if}
 		</tfoot>
 	</table>
 

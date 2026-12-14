@@ -204,7 +204,7 @@
 				{i18nMsg('supplier-invoices-vat-only-declared-base', 'Valeur déclarée')}
 				<input
 					id="{base}-declared-base"
-					class="mt-0.5 w-full rounded border px-2 py-1 text-sm"
+					class="mt-0.5 w-full rounded border px-2 py-1 text-right text-sm"
 					class:border-destructive={declaredBaseRefused && declaredInvalid}
 					data-testid="supplier-invoice-line-declared-base"
 					inputmode="decimal"
@@ -280,6 +280,7 @@
 						aria-invalid={rateNotValidMarked}
 						aria-describedby={horsDate ? `${base}-vat-hint` : undefined}
 						bind:value={line.vatRate}
+						onchange={() => (line._rateTouched = true)}
 					>
 						<!-- Story 85-4b (AC-18), 85-7b (AC-13) : toutes les options à la forme de la locale
 						     (`libelleTaux`, `libelleTauxHorsDate`, qui reçoit le taux BRUT). -->
@@ -305,7 +306,7 @@
 				{i18nMsg('supplier-invoices-line-vat-amount', 'TVA facturée (facultatif)')}
 				<input
 					id="{base}-vat-amount"
-					class="mt-0.5 w-full rounded border px-2 py-1 text-sm"
+					class="mt-0.5 w-full rounded border px-2 py-1 text-right text-sm"
 					class:border-destructive={vatProblem !== null}
 					data-testid="supplier-invoice-line-vat-amount"
 					inputmode="decimal"

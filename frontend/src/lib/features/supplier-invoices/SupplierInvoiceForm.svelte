@@ -484,6 +484,12 @@
 			const porteUneTva = tva !== '' && (lue === null || new Big(lue).gt(0));
 			if (porteUneTva) decision = { genre: 'aucune' };
 		}
+		// Revue P1 M3 (Q-7b-3) : le taux par défaut d'une ligne neuve (0) n'est pas une décision ; tant
+		// que l'utilisateur ne l'a pas touché, la proposition se place et la ligne prend le taux de son
+		// code à la date (effet de l'AC-5). Un taux choisi garde la règle de compatibilité (C-7a-15).
+		if (decision.genre === 'non-posee' && !l._rateTouched && r?.source) {
+			decision = { genre: 'placer', vatCodeId: decision.vatCodeId, provenance: r.source };
+		}
 		if (decision.genre === 'placer') {
 			l.vatCodeId = decision.vatCodeId;
 			l._codeSource = 'proposed';
@@ -1574,19 +1580,23 @@
 			<span data-testid="supplier-total-vat">
 				{i18nMsg('supplier-invoices-total-vat', 'TVA : { $amount }', { amount: formatLiveTotal(new Big(totaux.vat)) })}
 			</span>
-			<span class="text-xs text-text-muted">
-				(<span data-testid="supplier-total-deductible"
-					>{i18nMsg('supplier-invoices-total-deductible', 'TVA déductible : { $amount }', {
-						amount: formatLiveTotal(new Big(totaux.deductibleVat)),
-					})}</span
-				>,
-				<span data-testid="supplier-total-non-deductible"
-					>{i18nMsg('supplier-invoices-total-non-deductible', 'Non déductible : { $amount }', {
-						amount: formatLiveTotal(new Big(totaux.nonDeductibleVat)),
-					})}</span
-				>)
-			</span>
-			{#if new Big(totaux.acquisitionTax).gt(0)}
+			<!-- Revue P1 M5 (AC-2) : les parts déductible et non déductible ne se montrent qu'avec la
+			     colonne *Code* — une société non inscrite voit le formulaire d'avant, sans déduction. -->
+			{#if showVatColumn}
+				<span class="text-xs text-text-muted">
+					(<span data-testid="supplier-total-deductible"
+						>{i18nMsg('supplier-invoices-total-deductible', 'TVA déductible : { $amount }', {
+							amount: formatLiveTotal(new Big(totaux.deductibleVat)),
+						})}</span
+					>,
+					<span data-testid="supplier-total-non-deductible"
+						>{i18nMsg('supplier-invoices-total-non-deductible', 'Non déductible : { $amount }', {
+							amount: formatLiveTotal(new Big(totaux.nonDeductibleVat)),
+						})}</span
+					>)
+				</span>
+			{/if}
+			{#if showVatColumn && new Big(totaux.acquisitionTax).gt(0)}
 				·
 				<span data-testid="supplier-total-acquisition-tax">
 					{i18nMsg('supplier-invoices-total-acquisition-tax', 'Impôt sur les acquisitions : { $amount }', {

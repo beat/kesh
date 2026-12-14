@@ -72,6 +72,8 @@ export const REFUS_A_LIGNE_NOMMEE = [
 	'VAT_CODE_NOT_REGISTERED',
 	'VAT_CODE_NOT_FOUND',
 	'VAT_ACQUISITION_RATE_MISSING',
+	// Revue P1 L4 : une ligne « sans impôt préalable » qui porte une TVA (brouillon antérieur).
+	'SUPPLIER_LINE_VAT_NOT_ALLOWED',
 ] as const;
 
 /** Ce que le dialogue de validation montre d'un refus. */

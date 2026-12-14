@@ -71,7 +71,8 @@ describe('lireRefusDeValidation (AC-14)', () => {
 	});
 
 	it('refus à ligne nommée (`details.line`) : ouvert, la ligne nommée', () => {
-		for (const code of ['SUPPLIER_LINE_VAT_CODE_KIND', 'VAT_CODE_INACTIVE', 'VAT_ACQUISITION_RATE_MISSING']) {
+		// Revue P1 L4 : `SUPPLIER_LINE_VAT_NOT_ALLOWED` (brouillon antérieur « sans impôt préalable » + TVA).
+		for (const code of ['SUPPLIER_LINE_VAT_CODE_KIND', 'VAT_CODE_INACTIVE', 'VAT_ACQUISITION_RATE_MISSING', 'SUPPLIER_LINE_VAT_NOT_ALLOWED']) {
 			const r = lireRefusDeValidation(refus(code, { line: 2 }), lignes);
 			expect(r?.keepOpen, code).toBe(true);
 			expect(r?.refusedLine).toBe(2);

@@ -1878,7 +1878,9 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		// Revue de code P1 de 85-4b (L2) : les variantes sans ligne (avertissements d'un article).
 		'rate-from-code-no-line', 'rate-missing-at-date-no-line',
 		// Story 85-7b (AC-12) : le fournisseur étranger d'un achat sans impôt préalable.
-		'foreign-supplier-no-input-tax'
+		'foreign-supplier-no-input-tax',
+		// Story 85-7b (revue P1 M6) : les avertissements de groupe sur la fiche d'une facture fournisseur.
+		'amount-deviation-group', 'rate-missing-at-date-group'
 	],
 	'invoices-not-coded-': ['net-tax-rate', 'flat-rate', 'received'],
 	// Story 85-7b (AC-12) : les lignes qu'une année non servie ne compte pas, par forme.

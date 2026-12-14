@@ -16,11 +16,7 @@ import {
 	parseAmount,
 	readJournalAmount,
 } from '$lib/features/journal-entries/balance';
-import {
-	JURIDICTION_SUISSE,
-	juridictionDe,
-	type ProvenanceDuCode,
-} from '$lib/features/vat-codes/vat-code-select';
+import { codeSansImpotPrealable, type ProvenanceDuCode } from '$lib/features/vat-codes/vat-code-select';
 import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 import { totauxAchat, type FormeAchat, type LigneMiroir } from './purchase-totals';
 import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
@@ -65,6 +61,12 @@ export interface SupplierFormLine {
 	_proposalNotApplied: { vatCodeId: number; rate: string } | null;
 	/** L'acquisition de la famille du code proposé (`acquisitionEnTete`), jamais posée. */
 	_acquisitionCodeId: number | null;
+	/**
+	 * Revue P1 M3 (Q-7b-3) — le taux a-t-il été choisi par l'utilisateur ? Une ligne neuve porte le
+	 * taux 0 par défaut, qui n'est pas une décision : tant qu'il n'est pas touché, la proposition se
+	 * place avec le taux de son code ; une ligne relue d'un brouillon compte comme touchée.
+	 */
+	_rateTouched: boolean;
 	description: string;
 	quantity: string;
 	unitPrice: string;
@@ -92,6 +94,7 @@ export function emptyFormLine(kind: SupplierLineKind): SupplierFormLine {
 		_provenance: null,
 		_proposalNotApplied: null,
 		_acquisitionCodeId: null,
+		_rateTouched: false,
 		description: '',
 		quantity: '1',
 		unitPrice: '',
@@ -119,21 +122,12 @@ export function formeDeLigne(l: Pick<SupplierFormLine, '_kind' | 'vatCodeId'>, c
 }
 
 /**
- * Story 85-7b (registre C-0-17) — un code **sans impôt préalable** : genre `purchase`, ni catégorie
- * de taux ni chiffre du formulaire, suisse — reconnu par ses attributs, jamais par son nom (miroir
- * d'`est_sans_impot_prealable`, `kesh-core`). Une telle ligne ne porte jamais de TVA : le serveur
- * refuse un `vatAmount` > 0 (`SUPPLIER_LINE_VAT_NOT_ALLOWED`) ; l'écran ne la propose pas sur une
- * ligne qui porte une TVA saisie, et n'offre pas le champ *TVA facturée* sous ce code (C-7b-14).
+ * Story 85-7b (registre C-0-17) — le code **sans impôt préalable** se reconnaît par le seul prédicat
+ * d'écran, `codeSansImpotPrealable` (`features/vat-codes/vat-code-select.ts`, revue P1 L2), réexporté
+ * ici pour le formulaire : l'écran ne le propose pas sur une ligne qui porte une TVA saisie, et
+ * n'offre pas le champ *TVA facturée* sous ce code (C-7b-14).
  */
-export function codeSansImpotPrealable(c: VatCodeResponse | undefined): boolean {
-	return (
-		c !== undefined &&
-		c.kind === 'purchase' &&
-		c.rateCategory === null &&
-		c.formBox === null &&
-		juridictionDe(c) === JURIDICTION_SUISSE
-	);
-}
+export { codeSansImpotPrealable };
 
 /**
  * Une ligne ordinaire qui offre le champ *TVA facturée* (AC-6) : ni acquisition, ni TVA seule, ni
@@ -575,6 +569,8 @@ export function formLineFromResponse(
 		// Story 85-7b (AC-9, C-7a-3) : TVA seule si et seulement si `declaredBaseAmount` est posé ;
 		// un code relu n'est jamais remplacé par une proposition (`read`).
 		...(vatCodeId !== null ? { _codeSource: 'read' as const } : {}),
+		// Revue P1 M3 : le taux d'une ligne relue est celui du brouillon, une décision gardée.
+		_rateTouched: true,
 		description: line.description,
 		quantity: readable(line.quantity, 0),
 		unitPrice: readableUnambiguousAmount(line.unitPrice, 2),

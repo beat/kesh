@@ -194,6 +194,32 @@ describe('fiche codée — lignes et totaux (AC-11, AC-13)', () => {
 		const v = await rendu();
 		expect(v.getByTestId('invoice-warnings').textContent).toContain('Ligne 2');
 	});
+
+	it('revue P1 M6 — un avertissement de groupe de la validation se dit par son groupe', async () => {
+		retenir(clePiece('supplier-invoice', 9), [{ code: 'VAT_AMOUNT_DEVIATION', line: 4, group: 2, expected: '2.03', found: '0.00' }]);
+		const v = await rendu();
+		const texte = v.getByTestId('invoice-warnings').textContent ?? '';
+		expect(texte).toContain('groupe de TVA 2');
+		expect(texte).not.toContain('Ligne 4');
+	});
+
+	it('revue P1 M5 — société non inscrite, aucune ligne codée : ni colonne *Code* ni parts déductible / non déductible', async () => {
+		const { getVatStatus } = await import('$lib/features/vat-settings/vat-settings.api');
+		vi.mocked(getVatStatus).mockResolvedValueOnce({ subject: false, reason: 'not_registered', registration: null, setting: null, date: '2026-06-15' });
+		getMock.mockResolvedValue(
+			inv({
+				pricesIncludeVat: false,
+				supplierVatNumber: undefined,
+				lines: [{ ...inv().lines[0], vatCodeId: null, vatRate: '8.10', lineTotal: '100.00', unitPrice: '100.0000', deductibleVat: '8.10', nonDeductibleVat: '0.00' }],
+			}),
+		);
+		const v = render(Page);
+		await v.findByTestId('supplier-invoice-status');
+		await waitFor(() => expect(v.getByTestId('supplier-total-vat').textContent).toContain('8.10'));
+		expect(v.queryByTestId('supplier-total-deductible')).toBeNull();
+		expect(v.queryByTestId('supplier-total-non-deductible')).toBeNull();
+		expect(v.queryAllByTestId('supplier-invoice-detail-line-vat-code')).toHaveLength(0);
+	});
 });
 
 describe('fiche codée — refus de validation (AC-14)', () => {

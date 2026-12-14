@@ -246,12 +246,30 @@ describe('colonne *Code* et proposition (AC-2, AC-3, AC-4)', () => {
 		expect(Object.keys(req.lines[0]).some((k) => k.startsWith('_'))).toBe(false);
 	});
 
-	it('taux différent : non posée, « Proposé : … — non appliqué », *Appliquer* la choisit', async () => {
+	it('revue P1 M3 — ligne neuve au taux non touché : la proposition se place, avec le taux de son code (mutation)', async () => {
+		proposeMock.mockResolvedValue({ vatCodeId: IPI.id, source: 'account', method: 'effective' });
+		const { container, onSubmit } = renderForm();
+		await setDate(container, '2026-06-15');
+		const l = lignes(container)[0];
+		await remplir(l, '100'); // taux par défaut 0, jamais touché
+		await waitFor(() => expect((l.querySelector('input[role="combobox"]') as HTMLInputElement).value).toMatch(/^Selon compte : /));
+		expect(dans(l, 'supplier-invoice-line-vat-proposal-not-applied')).toBeNull();
+		expect(dans(l, 'supplier-invoice-line-vat-rate-from-code').textContent).toContain('8,1 %');
+		await fournisseur(container);
+		const req = await enregistrer(container, onSubmit);
+		expect(req.lines[0]).toMatchObject({ vatCodeId: IPI.id, vatRate: '8.10' });
+	});
+
+	it('taux choisi différent : non posée, « Proposé : … — non appliqué », *Appliquer* la choisit', async () => {
 		proposeMock.mockResolvedValue({ vatCodeId: IPI.id, source: 'account', method: 'effective' });
 		const { container } = renderForm();
 		await setDate(container, '2026-06-15');
 		const l = lignes(container)[0];
-		await remplir(l, '100'); // taux de la ligne : 0
+		// Le taux est choisi par l'utilisateur (2,6 %) : la règle de compatibilité vaut.
+		const taux = dans<HTMLSelectElement>(l, 'supplier-invoice-line-vat');
+		taux.value = '2.60';
+		await fireEvent.change(taux);
+		await remplir(l, '100');
 		await waitFor(() => expect(dans(l, 'supplier-invoice-line-vat-proposal-not-applied')).not.toBeNull());
 		expect(dans(l, 'supplier-invoice-line-vat-proposal-not-applied').textContent).toContain('8,1');
 		await fireEvent.click(dans(l, 'supplier-invoice-line-vat-proposal-apply'));
@@ -295,6 +313,34 @@ describe('colonne *Code* et proposition (AC-2, AC-3, AC-4)', () => {
 		await fireEvent.input(dans(l, 'supplier-invoice-line-vat-amount'), { target: { value: '5' } });
 		await remplir(l, '100');
 		expect((l.querySelector('[role="combobox"]') as HTMLInputElement).value).toBe('Aucune');
+	});
+
+	it('revue P1 L1 — sans TVA saisie, le code sans impôt préalable se place : aucun champ *TVA facturée*, aucun `vatAmount` (mutation)', async () => {
+		proposeMock.mockResolvedValue({ vatCodeId: par(JEU, 'SANSIP').id, source: 'account', method: 'effective' });
+		const { container, onSubmit } = renderForm();
+		await setDate(container, '2026-06-15');
+		const l = lignes(container)[0];
+		await remplir(l, '100');
+		await waitFor(() => expect((l.querySelector('input[role="combobox"]') as HTMLInputElement).value).toMatch(/^Selon compte : /));
+		expect(dans(l, 'supplier-invoice-line-vat-amount')).toBeNull();
+		await fournisseur(container);
+		const req = await enregistrer(container, onSubmit);
+		expect(req.lines[0].vatCodeId).toBe(par(JEU, 'SANSIP').id);
+		expect('vatAmount' in req.lines[0]).toBe(false);
+	});
+
+	it('revue P1 M5 — société non inscrite : ni colonne *Code* ni parts déductible / non déductible au pied', async () => {
+		getVatStatusMock.mockResolvedValue(NON_INSCRITE);
+		const { container } = renderForm();
+		await setDate(container, '2026-06-15');
+		const l = lignes(container)[0];
+		const taux = dans<HTMLSelectElement>(l, 'supplier-invoice-line-vat');
+		taux.value = '8.10';
+		await fireEvent.change(taux);
+		await remplir(l, '100');
+		expect(q(container, 'supplier-total-vat').textContent).toContain('8.10');
+		expect(q(container, 'supplier-total-deductible')).toBeNull();
+		expect(q(container, 'supplier-total-non-deductible')).toBeNull();
 	});
 });
 

@@ -26,8 +26,7 @@ import type { LookupResult } from './rate-lookup';
 import type { VatAssistantResult } from './vat-assistant';
 
 const DATE = '2026-03-15';
-// Story 85-7b : le jeu d'avant `SANSIP` (registre C-0-17), la règle de ce fichier en datant.
-const CODES = aLaDate(jeuSuisse({ sansImpotPrealable: false }), DATE);
+const CODES = aLaDate(jeuSuisse(), DATE);
 
 function codeDe(kind: VatCodeResponse['kind'], category: string | null): VatCodeResponse {
 	const c = CODES.find((x) => x.kind === kind && x.rateCategory === category);

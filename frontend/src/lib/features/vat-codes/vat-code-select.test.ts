@@ -35,6 +35,7 @@ import {
 	GENRES_PAR_TYPE_DE_COMPTE,
 	JURIDICTION_SUISSE,
 	codesDAchat,
+	codeSansImpotPrealable,
 	codesDeVente,
 	etatDuCode,
 	juridictionDe,
@@ -47,6 +48,7 @@ import {
 	type OptionsDuSelecteur,
 } from './vat-code-select';
 import { aLaDate, codeDeFixture, jeuSuisse, par } from './jeu-suisse.test-helper';
+import { exigeLAssujettissement } from '$lib/features/provider/vat-proposal';
 import type { VatMethod } from './vat-codes.types';
 import type { AccountType } from '$lib/features/accounts/accounts.types';
 
@@ -87,7 +89,12 @@ describe('optionsDuSelecteur — type × méthode', () => {
 			it(`${type} × ${method ?? 'toutes méthodes'} : principales du filtre, autres hors filtre, rien d’invalide`, () => {
 				const o = optionsDuSelecteur(JEU, { ...BASE, accountType: type, method });
 				const genres = GENRES_PAR_TYPE_DE_COMPTE[type];
-				const valides = JEU.filter((c) => method === null || c.methods.includes(method));
+				// Story 85-7b (revue P1 M1) : hors méthode effective, le code sans impôt préalable n'est pas
+				// valide (pas d'impôt préalable), quoiqu'il porte toutes les méthodes.
+				const horsEffective = method !== null && method !== 'effective';
+				const valides = JEU.filter(
+					(c) => (method === null || c.methods.includes(method)) && !(horsEffective && codeSansImpotPrealable(c)),
+				);
 				for (const g of o.principales) {
 					expect(genres).toContain(g.kind);
 					for (const opt of g.options) expect(opt.code.kind).toBe(g.kind);
@@ -115,8 +122,22 @@ describe('optionsDuSelecteur — type × méthode', () => {
 		const o = optionsDuSelecteur(JEU, { ...BASE, accountType: 'Expense', method: 'net_tax_rate' });
 		expect(tous(o)).not.toContain('IPI');
 		expect(tous(o)).not.toContain('TVA');
-		// Story 85-7b : `SANSIP` vaut toutes méthodes, il reste offert au taux net.
-		expect(codesDe(o.principales)).toEqual(['SANSIP', 'APSETRI', 'APSETRIRED', 'APSETRM', 'APSETRMRED', 'COR', 'CORRED']);
+		// Story 85-7b (revue P1 M1, C-82-1b-12) : `SANSIP` vaut toutes méthodes, mais hors méthode
+		// effective il n'y a pas d'impôt préalable : il n'est ni offert ni compté.
+		expect(codesDe(o.principales)).toEqual(['APSETRI', 'APSETRIRED', 'APSETRM', 'APSETRMRED', 'COR', 'CORRED']);
+		expect(tous(o)).not.toContain('SANSIP');
+	});
+
+	it('Story 85-7b (revue P1 M1) — le code sans impôt préalable seul : offert en méthode effective ou inconnue, jamais au taux net ni au forfait (mutation)', () => {
+		const seul = [par(JEU, 'SANSIP')];
+		const offre = (method: VatMethod | null) => tous(optionsDuSelecteur(seul, { ...BASE, kind: 'purchase', method }));
+		expect(offre('effective')).toEqual(['SANSIP']);
+		expect(offre(null)).toEqual(['SANSIP']);
+		expect(offre('net_tax_rate')).toEqual([]);
+		expect(offre('flat_rate')).toEqual([]);
+		// Porté par une ligne relue, il reste lisible (valeur gardée), même au taux net.
+		const garde = optionsDuSelecteur(seul, { ...BASE, kind: 'purchase', method: 'net_tax_rate', stored: seul[0].id, value: seul[0].id });
+		expect(codesDe(garde.principales.filter((g) => g.kind === null))).toEqual(['SANSIP']);
 	});
 
 	it('Story 83-4a (AC-15) : l’acquisition de la famille proposée en tête de son groupe, rien d’autre ne bouge', () => {
@@ -531,6 +552,24 @@ describe('Story 85-7b (AC-3) — codesDAchat', () => {
 		expect(tvaSeule.every((c) => c.kind === 'purchase')).toBe(true);
 		expect(tvaSeule.map((c) => c.code)).toContain('IPI');
 		expect(tvaSeule.map((c) => c.code)).not.toContain('APSETRM');
+		// Revue P1 M2 : jamais le code sans impôt préalable, que le serveur y refuse toujours (mutation).
+		expect(tvaSeule.map((c) => c.code)).not.toContain('SANSIP');
+		// La ligne ordinaire, elle, l'offre.
+		expect(codesDAchat(JEU).map((c) => c.code)).toContain('SANSIP');
+	});
+
+	it('revue P1 L2 — un seul prédicat : `codeSansImpotPrealable` égale la ligne `purchase / none / none` de `HORS_ASSUJETTISSEMENT`', () => {
+		for (const kind of ['purchase', 'sale', 'acquisition', 'correction', 'outside'] as const) {
+			for (const rateCategory of [null, 'normal']) {
+				for (const formBox of [null, 400]) {
+					for (const jurisdiction of ['CH', 'DE']) {
+						const c = codeDeFixture({ id: 1, code: 'X', kind, rateCategory, formBox, jurisdiction });
+						const parLaTable = jurisdiction === 'CH' && kind === 'purchase' && !exigeLAssujettissement(c);
+						expect(codeSansImpotPrealable(c), `${kind}/${rateCategory}/${formBox}/${jurisdiction}`).toBe(parLaTable);
+					}
+				}
+			}
+		}
 	});
 
 	it('avec `codesDAchat`, un compte de charge n’offre ni correction ni code de vente, même sous « Autres codes… »', () => {

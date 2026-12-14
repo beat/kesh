@@ -6421,5 +6421,7 @@ supplier-invoices-validate-refused-line = Ligne { $line } — { $description }
 supplier-invoices-validate-rate-line = Ligne { $line } — { $description } : taux { $rate }
 supplier-invoices-validate-edit = Modifier la facture
 invoices-warning-foreign-supplier-no-input-tax = Ligne { $line } : code sans impôt préalable chez un fournisseur établi hors de Suisse et du Liechtenstein ; l’impôt sur les acquisitions est peut-être dû. Vérifiez le code de la ligne.
+invoices-warning-amount-deviation-group = Écriture d’achat, groupe de TVA { $group } : la TVA ({ $found }) s’écarte de la base × le taux ({ $expected }).
+invoices-warning-rate-missing-at-date-group = Écriture d’achat, groupe de TVA { $group } : la catégorie de taux { $category } de son code n’a aucun taux à cette date ; le taux saisi est gardé.
 invoices-uncounted-acquisition = Ligne { $line } (acquisition) : écrite comme une charge ordinaire, sans impôt sur les acquisitions ni déduction.
 invoices-uncounted-vat-only = Ligne { $line } (TVA d’importation) : écrite comme une charge ordinaire, sans impôt sur les acquisitions ni déduction.

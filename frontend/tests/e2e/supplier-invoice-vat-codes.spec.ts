@@ -25,6 +25,12 @@ import { test, expect, type APIRequestContext, type Page, type TestInfo } from '
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 import { retirerInscriptions } from './helpers/vat-settings';
 import { codesDeRecette, compteDeRole, creerCompte, type CodeTva, type Compte } from './helpers/vat-form-fixtures';
+import { deposit, importViaApi, readFixture, token, uniqueCopy } from './helpers/inbox';
+
+/** Attend la disparition des notifications : une capture n'en porte aucune (revue P1 M4). */
+async function sansToast(page: Page) {
+	await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
+}
 
 const ANNEE = 2026;
 const DATE = '2026-07-10';
@@ -187,9 +193,9 @@ test('(1) année en TTC : code choisi, TVA facturée, « 0 » saisi, écriture c
 		await entete(page, d);
 		await expect(page.getByTestId('supplier-invoice-prices-gross')).toBeChecked();
 		await remplir(page, 0, 'Matériel informatique', '108.10', d.charge);
-		// La proposition du compte (impôt préalable sur le matériel) se montre — non appliquée, le
-		// taux de la ligne neuve (0) différant du sien —, puis l'utilisateur choisit un autre code.
-		await expect(ligne(page, 0).getByTestId('supplier-invoice-line-vat-proposal-not-applied')).toBeVisible();
+		// La proposition du compte (impôt préalable sur le matériel) se place sur la ligne neuve, au
+		// taux de son code (revue P1 M3) ; l'utilisateur choisit un autre code.
+		await expect(page.getByTestId('supplier-invoice-line-0-vat-code')).toHaveValue(/^Selon compte : /);
 		await choisirCode(page, 0, d.ipi.code);
 		await ligne(page, 0).getByTestId('supplier-invoice-line-vat-amount').fill('8.10');
 		await page.getByTestId('supplier-invoice-add-line').click();
@@ -205,6 +211,7 @@ test('(1) année en TTC : code choisi, TVA facturée, « 0 » saisi, écriture c
 		await expect(page.getByTestId('supplier-invoice-detail-prices')).toContainText('TTC');
 		await valider(page);
 		await expect(page.getByTestId('supplier-invoice-status')).toHaveText('Validée');
+		await sansToast(page);
 		await capture(page, testInfo, 'fiche-validee');
 		const lignes = await ecriture(ctx, id);
 		const bases = lignes.filter((l) => l.vat?.role === 'base');
@@ -288,12 +295,15 @@ test('(4) taux sans code hors de la liste de la date : refus, ligne marquée', a
 		await taux.selectOption('7.70');
 		await page.getByTestId('supplier-invoice-date').fill(DATE);
 		await remplir(page, 0, 'Fourniture', '100.00', d.chargeSansDefaut);
+		// Société non assujettie, avant l'envoi : ni colonne *Code* ni parts déductible / non
+		// déductible au pied (revue P1 M4, M5).
+		await expect(page.getByTestId('supplier-invoice-line').locator('[role="combobox"]')).toHaveCount(0);
+		await expect(page.getByTestId('supplier-total-deductible')).toHaveCount(0);
+		await capture(page, testInfo, 'societe-non-assujettie');
 		await page.getByTestId('supplier-invoice-submit').click();
 		await expect(ligne(page, 0).getByTestId('supplier-invoice-line-rate-not-valid')).toBeVisible();
 		await expect(page.getByTestId('supplier-invoice-form-error')).toBeVisible();
 		await capture(page, testInfo, 'refus-taux-a-la-date');
-		await expect(page.getByTestId('supplier-invoice-line').locator('[role="combobox"]')).toHaveCount(0);
-		await capture(page, testInfo, 'societe-non-assujettie');
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -317,6 +327,71 @@ test('(5) ligne sans code ni proposition : validation refusée, dialogue, « Mod
 		await capture(page, testInfo, 'dialogue-code-requis');
 		await page.getByTestId('supplier-invoice-validate-edit').click();
 		await expect(page).toHaveURL(new RegExp(`/supplier-invoices/${id}/edit$`));
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+});
+
+test('(6) fournisseur étranger, ligne « sans impôt préalable » : avertissement, fiche au numéro TVA du fournisseur', async ({ page }, testInfo) => {
+	test.setTimeout(180_000);
+	await login(page);
+	const k = Date.now().toString().slice(-5);
+	const ctx = await authedApiContext(page);
+	try {
+		const d = await decor(ctx, k, { inscrite: true, ttc: false });
+		const codes = (await (await ctx.get('/api/v1/vat-codes')).json()) as (CodeTva & { code: string })[];
+		const sansImpot = codes.find(
+			(c) => c.active && (c.jurisdiction ?? 'CH') === 'CH' && c.kind === 'purchase' && c.rateCategory === null && c.formBox === null,
+		)!;
+		expect(sansImpot, 'code sans impôt préalable retrouvé par ses attributs').toBeTruthy();
+		const f = await ctx.post('/api/v1/contacts', {
+			data: {
+				contactType: 'Entreprise',
+				name: `Fournisseur étranger ${k}`,
+				isClient: false,
+				isSupplier: true,
+				addressStructured: { street: 'Hauptstrasse', building: '5', postalCode: '10115', city: 'Berlin', country: 'DE' },
+				vatNumber: 'DE123456789',
+			},
+		});
+		expect(f.ok(), `fournisseur étranger : ${f.status()} ${await f.text()}`).toBeTruthy();
+		const etranger = ((await f.json()) as { id: number }).id;
+		await page.goto('/supplier-invoices/new');
+		await page.getByTestId('supplier-invoice-supplier').selectOption(String(etranger));
+		await page.getByTestId('supplier-invoice-date').fill(DATE);
+		await remplir(page, 0, 'Licence logicielle', '200.00', d.chargeSansDefaut);
+		await choisirCode(page, 0, sansImpot.code);
+		await expect(ligne(page, 0).getByTestId('supplier-invoice-line-vat-amount')).toHaveCount(0);
+		await capture(page, testInfo, 'ligne-sans-impot-prealable');
+		await enregistrer(page);
+		await expect(page.getByTestId('invoice-warning-VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX')).toBeVisible();
+		await expect(page.getByTestId('supplier-invoice-detail-supplier-vat-number')).toContainText('DE123456789');
+		await sansToast(page);
+		await capture(page, testInfo, 'avertissement-fournisseur-etranger');
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+});
+
+test('(7) complétion d’une pièce importée : le même formulaire codé', async ({ page }, testInfo) => {
+	test.setTimeout(180_000);
+	await login(page);
+	const k = Date.now().toString().slice(-5);
+	const ctx = await authedApiContext(page);
+	try {
+		const d = await decor(ctx, k, { inscrite: true, ttc: false });
+		const name = `e2e-85-7b-${token()}.png`;
+		await deposit(name, uniqueCopy(await readFixture('spc_e2e_invoice.png'), 'png'));
+		const report = await importViaApi(page);
+		const entry = report.accepted.find((a) => a.fileName === name);
+		expect(entry, `${name} importé`).toBeTruthy();
+		await page.goto(`/supplier-invoices/new?document=${entry!.importedSupplierInvoiceId}`);
+		await page.getByTestId('supplier-invoice-supplier').selectOption(String(d.fournisseur));
+		await page.getByTestId('supplier-invoice-date').fill(DATE);
+		await remplir(page, 0, 'Prestation selon pièce', '100.00', d.charge);
+		await expect(page.getByTestId('supplier-invoice-line-0-vat-code')).toHaveValue(/^Selon compte : /);
+		await expect(page.getByTestId('supplier-invoice-prices-net')).toBeChecked();
+		await capture(page, testInfo, 'completion-piece-importee');
 	} finally {
 		await disposeContextSafe(ctx);
 	}

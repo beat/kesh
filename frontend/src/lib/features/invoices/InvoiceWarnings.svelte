@@ -16,9 +16,11 @@
 		codes?: readonly VatCodeResponse[];
 		/** Le pays du client, s'il est connu. */
 		country?: string | null;
+		/** Story 85-7b (revue P1 M6) : la pièce, pour dire un avertissement de groupe par son groupe. */
+		piece?: 'supplier-invoice';
 	}
 
-	let { warnings, codes = [], country = null }: Props = $props();
+	let { warnings, codes = [], country = null, piece = undefined }: Props = $props();
 </script>
 
 {#if warnings.length > 0}
@@ -31,7 +33,7 @@
 		<ul class="mt-1 list-disc pl-5">
 			{#each warnings as w, i (i)}
 				<li data-testid="invoice-warning-{w.code}">
-					{texteDAvertissement(w, { locale: i18nLocale(), codes, country })}
+					{texteDAvertissement(w, { locale: i18nLocale(), codes, country, piece })}
 				</li>
 			{/each}
 		</ul>

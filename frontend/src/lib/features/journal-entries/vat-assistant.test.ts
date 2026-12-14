@@ -40,8 +40,7 @@ import {
 } from './vat-assistant';
 
 const DATE = '2026-03-15';
-// Story 85-7b : le jeu d'avant `SANSIP` (registre C-0-17), la règle de ce fichier en datant.
-const CODES = aLaDate(jeuSuisse({ sansImpotPrealable: false }), DATE);
+const CODES = aLaDate(jeuSuisse(), DATE);
 
 /** Le premier code du genre et de la catégorie (jamais par son nom). */
 function codeDe(kind: VatCodeResponse['kind'], category: string | null, methods?: VatMethod[]): VatCodeResponse {
@@ -238,6 +237,18 @@ describe('codes offerts (AC-1, C-82-1b-12)', () => {
 		expect(shown('sale', status({ method: 'net_tax_rate' }))).toBe(true);
 		expect(shown('purchase', null)).toBe(true);
 		expect(codeSelectorShown([], 'purchase', null)).toBe(false);
+	});
+
+	// Story 85-7b (revue P1 M1, C-82-1b-12) : le jeu réel porte l'achat « sans impôt préalable »,
+	// valable en toutes méthodes ; seul, il ne fait pas reparaître le sélecteur au taux net ni au
+	// forfait (pas d'impôt préalable), et l'ouvre en méthode effective.
+	it('le code sans impôt préalable seul n’ouvre le sélecteur d’un achat qu’en méthode effective (mutation)', () => {
+		const sansImpot = CODES.filter((c) => c.kind === 'purchase' && c.rateCategory === null && c.formBox === null);
+		expect(sansImpot).toHaveLength(1);
+		const shown = (s: VatStatusResponse) => codeSelectorShown(assistantCodes(sansImpot, 'purchase', s), 'purchase', s);
+		expect(shown(status())).toBe(true);
+		expect(shown(status({ method: 'net_tax_rate' }))).toBe(false);
+		expect(shown(status({ method: 'flat_rate' }))).toBe(false);
 	});
 
 	it('méthode : celle du statut connu et assujetti, sinon null', () => {
