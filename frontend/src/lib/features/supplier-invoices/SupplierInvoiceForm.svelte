@@ -42,7 +42,7 @@
   sous le champ nommé par `details.field`, les autres en tête (AC16).
 -->
 <script lang="ts">
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
 	import { notifySuccess, notifyError, notifyWarning } from '$lib/shared/utils/notify';
 	import { isApiError } from '$lib/shared/utils/api-error';
@@ -75,7 +75,6 @@
 		formatLiveTotal,
 		formLineFromResponse,
 		alignVatRate,
-		readableAmount,
 		readableUnambiguousAmount,
 		lineNotInCentimes,
 		linesForServer,
@@ -103,7 +102,7 @@
 	import { todayLocal } from '$lib/features/open-items/open-items';
 	import { distinctVatRates } from '$lib/features/vat-rates/vat-rates.distinct';
 	// Story tva1-2b (#395, AC-3) : le chargeur daté et le libellé d'option, par leur fichier.
-	import { TauxALaDate, libelleTauxHorsDate } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
+	import { TauxALaDate, libelleTaux, libelleTauxHorsDate } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
 	import { estDateStockable } from '$lib/shared/utils/date-filtre';
 	import SupplierCreatePanel from './SupplierCreatePanel.svelte';
 
@@ -1222,15 +1221,18 @@
 					aria-describedby={horsDate ? `supplier-invoice-line-${idx}-vat-hint` : undefined}
 					bind:value={line.vatRate}
 				>
-					<option value="0">0%</option>
+					<!-- Story 85-4b (AC-18) : toutes les options d'une même liste sous une seule forme,
+					     celle de la locale (`libelleTaux`, `libelleTauxHorsDate` : `formatSwissRate` et le
+					     « % » du gabarit). -->
+					<option value="0">{libelleTaux('0', i18nLocale())}</option>
 					{#each extraRates as r (r)}
-						<!-- Revue P2 (E2-5) : l'étiquette à l'échelle des taux actifs (7.7000 → 7.70),
+						<!-- Revue P2 (E2-5) : l'étiquette à l'échelle des taux actifs (7.7000 → 7,7),
 						     la valeur inchangée. tva1-2b (#395, AC-3) : marquée « (non valide au …) »,
 						     à la date de la liste affichée, sans refus. -->
-						<option value={r}>{libelleTauxHorsDate(readableAmount(r, 2), taux.date)}</option>
+						<option value={r}>{libelleTauxHorsDate(r, taux.date, i18nLocale())}</option>
 					{/each}
 					{#each distinctVatRates(taux.liste) as r (r.rate)}
-						<option value={r.rate}>{r.rate}%</option>
+						<option value={r.rate}>{libelleTaux(r.rate, i18nLocale())}</option>
 					{/each}
 				</select>
 				<!-- Revue P1 (M-1) : la marque du `<select>` fermé est tronquée ; la même phrase,
@@ -1241,7 +1243,7 @@
 						class="mt-1 text-xs text-destructive"
 						data-testid="supplier-invoice-line-vat-hint"
 					>
-						{libelleTauxHorsDate(readableAmount(line.vatRate, 2), taux.date)}
+						{libelleTauxHorsDate(line.vatRate, taux.date, i18nLocale())}
 					</p>
 				{/if}
 				</div>

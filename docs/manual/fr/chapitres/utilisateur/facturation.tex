@@ -43,7 +43,7 @@ Rien à faire~: chaque geste change l'état.
     \item Dans la liste, les montants s'alignent à droite, en chiffres de même largeur. Une apostrophe sépare les milliers~: 1'081.00. % R460
     \item Cliquer l'en-tête \emph{Total TTC} trie la liste sur ce total. % R448
     \item Un ancien favori qui triait sur le hors taxe retombe sur le tri par date~; dans l'échéancier, sur le tri par échéance. % R448
-    \item Le pied du formulaire d'une facture montre le total hors taxe, \emph{Total HT}. Le total TVA comprise se lit sur la fiche, avec le récapitulatif de la TVA. % R450
+    \item Le pied du formulaire d'une facture, comme celui de sa fiche, montre le \emph{Net}, la TVA de chaque taux, le \emph{Brut} et le \emph{Total à payer} (\S\ref{sec:pied-facture}). % R450
     \item La liste des factures montre 20~factures par page, avec leur nombre (« 3 factures »). % R462
     \item S'il y a plus d'une page, la liste ajoute la plage affichée (« 21--40 sur 45 ») et les boutons \emph{Précédent} et \emph{Suivant}. \emph{Précédent} est grisé et inactif sur la première page, \emph{Suivant} sur la dernière. % R463
     \item À une seule page, la plage et les boutons n'apparaissent pas~: le nombre reste. % R464
@@ -222,17 +222,25 @@ Choisissez le compte dans la colonne \emph{Compte de produit}. Videz le champ po
 Dans une société assujettie, chaque ligne chiffrée d'une facture porte un \textbf{code TVA}~: c'est lui qui dit au décompte où compter la vente (\S\ref{sec:codes-tva}). Le code est copié sur la ligne~; changer plus tard le code d'un article ou d'un compte ne touche aucune facture existante. Le taux de la ligne est celui de la catégorie du code à la date de la facture.
 
 \keshmiseenoeuvre
-Laissez le champ vide~: Kesh propose le code à l'enregistrement du brouillon. Il prend, dans cet ordre, le code de l'article d'où vient la ligne, puis le code par défaut du compte de produit de la ligne (ou du compte par défaut de la société), et, si ce code ne vaut pas pour la méthode de décompte de l'année, son équivalent pour cette méthode. Un code que vous choisissez n'est jamais remplacé.
+La colonne \emph{Code TVA} du formulaire se remplit pendant la saisie. Dès qu'une ligne chiffrée est ajoutée (depuis un article ou libre), que son compte de produit change ou que la date de la facture change, Kesh propose un code et l'affiche avec sa provenance~: \emph{Selon l'article}, \emph{Selon compte} ou \emph{Selon compte, équivalent pour la méthode}. Il prend, dans cet ordre, le code de l'article d'où vient la ligne, puis le code par défaut du compte de produit de la ligne (ou du compte par défaut de la société), et, si ce code ne vaut pas pour la méthode de décompte de l'année, son équivalent pour cette méthode. Vérifiez le code proposé, ou choisissez-en un autre dans la liste~: un code que vous choisissez n'est jamais remplacé. Ce que la colonne affiche est ce qui s'enregistre.
+
+\keshscreenshot{facture-codes-tva.png}{Formulaire d'une facture~: un code proposé par l'article, un code de vente non soumise choisi à la main (ici \emph{Autre prestation exonérée}), et le pied par taux.}
 
 \keshregles
 
 \begin{itemize}
-    \item Un champ vidé n'est pas un refus de code~: le code se propose de nouveau au prochain enregistrement.
+    \item La liste n'offre que les codes qu'une vente peut porter~: les codes de vente et hors champ suisses, jamais un code d'achat, d'un autre pays ni de diminution.
     \item Kesh ne propose jamais un code d'achat ni un code de diminution sur une ligne de vente, même s'il est le code par défaut du compte.
-    \item Le code proposé n'est posé que si son taux, à la date de la facture, est celui de la ligne~; sinon la ligne reste sans code, son taux et son montant ne changent pas, et un avertissement le dit. Le code d'une ligne n'est donc jamais posé au prix d'un montant changé.
-    \item Le code d'une ligne fixe son taux~: un taux saisi qui diffère est remplacé par celui du code, et un avertissement le dit. Si la catégorie du code n'a aucun taux à la date, le taux saisi reste, avec un avertissement.
-    \item Un article peut porter un code (\emph{Articles}), qui se propose aux lignes ajoutées depuis lui pendant la saisie~; un brouillon rouvert repropose depuis le compte.
-    \item Le brouillon accepte une ligne sans code~; la \textbf{validation} la refuse dans une année assujettie en méthode effective et en contre-prestations convenues, en nommant la ligne et le code qu'elle propose, sans le poser à votre place.
+    \item Le taux d'une ligne codée vient de son code, à la date de la facture~: il s'affiche en lecture. Pour changer de taux, changez de code. Si la catégorie du code n'a aucun taux à cette date, le taux reste saisissable.
+    \item Un code choisi garde son choix quand la date change~; si son taux change à la nouvelle date, le montant de la ligne change, et le pied suit.
+    \item Un code proposé dont le taux, à la date de la facture, diffère de celui de la ligne n'est pas posé~: la ligne montre «~Proposé~: … (2,6~\%) — non appliqué~: le taux de la ligne diffère~», avec \emph{Appliquer}. \emph{Appliquer} pose le code comme choisi, et la ligne prend son taux. Sans ce geste, le montant saisi ne change jamais de lui-même. À l'enregistrement, le serveur suit la même règle et le dit par un avertissement.
+    \item Un champ vidé n'est pas un refus de code~: le code se propose de nouveau à l'enregistrement.
+    \item Le code d'une ligne fixe son taux~: un taux envoyé qui diffère est remplacé par celui du code, et un avertissement le dit. Si la catégorie du code n'a aucun taux à la date, le taux saisi reste, avec un avertissement.
+    \item Un article peut porter un code (\S\ref{sec:catalogue-produits}), qui se propose aux lignes ajoutées depuis lui pendant la saisie~: Kesh ne le recopie pas sur la ligne, il le propose. Un brouillon rouvert repropose depuis le compte.
+    \item Limite~: un code proposé puis enregistré se relit sans sa provenance, comme un code choisi, et ne se propose plus au changement de date.
+    \item Limite~: une ligne relue d'un brouillon n'a plus d'article~; seules les lignes ajoutées pendant la saisie se proposent depuis leur article.
+    \item Une société qui n'est pas inscrite à la TVA à la date de la facture ne voit pas la colonne \emph{Code TVA}, sauf si une ligne porte déjà un code~: rien ne change pour elle, sauf le pied.
+    \item Le brouillon accepte une ligne sans code~; la \textbf{validation} la refuse dans une année assujettie en méthode effective et en contre-prestations convenues. Le dialogue de validation liste alors les lignes sans code, avec leur description et le code proposé~; \emph{Modifier la facture} ouvre l'édition, qui les propose de nouveau. Kesh ne les pose pas à votre place.
     \item La validation contrôle le code de chaque ligne à la date de la facture, même dans une année qui n'est pas encore servie~: un code désactivé, d'achat ou non valide pour la méthode de l'année est refusé, avec le numéro de la ligne~; un code imposable l'est aussi à une date où la société n'est pas assujettie.
     \item Une facture codée qui porte de la TVA l'écrit sur le compte de TVA due désigné (\emph{Administration} → \emph{Facturation})~: ce compte doit porter le rôle de TVA due au plan comptable, sinon la validation est refusée en nommant le compte.
     \item Une ligne de commentaire ou de titre ne porte pas de code.
@@ -246,6 +254,40 @@ Laissez le champ vide~: Kesh propose le code à l'enregistrement du brouillon. I
     la validation, code imposable hors assujettissement & la société n'est pas assujettie à la date de la facture & choisissez un code non imposable, ou corrigez la date ou les paramètres TVA \\
     la validation, compte de TVA due sans le rôle de TVA due & la TVA d'une facture codée s'écrit sur ce compte & un administrateur donne au compte nommé le rôle de TVA due au plan comptable, ou désigne un autre compte \\
 \end{keshrefus}
+
+\keshscreenshot{facture-code-requis.png}{Validation refusée~: le dialogue nomme la ligne sans code et propose de modifier la facture.}
+
+\subsection{Le pied d'une facture}\label{sec:pied-facture}
+
+\keshconcept
+
+Le pied d'une facture dit, avant de valider, ce qu'elle déclarera~: le \emph{Net} (le hors taxe), une ligne \emph{TVA} par taux, avec la TVA de ce taux, le \emph{Brut}, l'\emph{Arrondi} aux 5~centimes s'il y en a un, et le \emph{Total à payer}. Le formulaire et la fiche montrent le même pied.
+
+\keshregles
+
+\begin{itemize}
+    \item Pendant la saisie, le pied se calcule sur les lignes à l'écran~; sur la fiche, il est celui que Kesh a enregistré.
+    \item Seuls les taux supérieurs à zéro ont leur ligne de TVA.
+    \item Une facture sans aucun taux supérieur à zéro et sans arrondi --- celle d'une société non assujettie, par exemple --- ne montre que son \emph{Total}~: le net, le brut et le total y seraient le même montant.
+    \item Le taux s'écrit à la forme de la langue~: «~TVA 8,1~\%~» en français.
+\end{itemize}
+
+\subsection{Les avertissements d'une facture}\label{sec:avertissements-facture}
+
+\keshconcept
+
+À l'enregistrement et à la validation, Kesh peut avertir sans refuser~: la facture est enregistrée, mais un point mérite d'être vérifié. Les avertissements s'affichent en bandeau sur la fiche, sous le titre \emph{À vérifier}, tant que vous restez sur la page~; un rechargement de la page les efface.
+
+\keshregles
+
+\begin{itemize}
+    \item Le taux d'une ligne a été remplacé par celui de son code~; la catégorie du code n'a aucun taux à la date (le taux saisi est gardé).
+    \item Un code proposé n'a pas été posé, parce que son taux diffère de celui de la ligne~: la ligne est restée sans code, à coder avant la validation.
+    \item Un code et le pays du client ne vont pas ensemble~: un code d'exportation ou de prestation à l'étranger pour un client en Suisse ou au Liechtenstein, ou une ligne imposable en Suisse pour un client étranger qui a un numéro TVA. Limite~: une prestation exonérée partage le chiffre de l'exportation, et Kesh avertit aussi pour elle~; vérifiez, puis laissez le code s'il est juste. Sans pays dans l'adresse du client, aucun avertissement.
+    \item L'année de la facture n'est pas encore comptée par ce décompte (taux de la dette fiscale nette, taux forfaitaire, contre-prestations reçues)~: la facture s'écrit sans code TVA.
+\end{itemize}
+
+\keshscreenshot{facture-avertissement-pays.png}{Fiche d'une facture~: avertissement de pays après l'enregistrement.}
 
 %%── 7 ──
 \subsection{Une facture tient sur une page}
@@ -336,7 +378,7 @@ Selon l'usage suisse, la validation arrondit le total à 5~centimes~: 123.44 dev
     \item La QR-facture porte le montant arrondi. % R078
     \item La TVA d'une facture nouvelle s'arrondit au centime une fois par taux, avant l'arrondi du total. % R469
     \item Une facture créée avant cette règle garde la TVA arrondie ligne par ligne~; ses montants ne changent pas. Son avoir suit la règle de la facture. % R469
-    \item Un brouillon montre \emph{Arrondi (estimé)} et un total estimé. La validation fige l'arrondi, que le réglage ne change plus. % R079 % R080
+    \item Un brouillon montre \emph{Arrondi (estimé)}, compris dans son \emph{Total à payer (estimé)}. La validation fige l'arrondi, que le réglage ne change plus. % R079 % R080
     \item Dans la liste des factures, le total d'un brouillon ne compte pas encore l'arrondi que la fiche estime~: 2,5~centimes d'écart au plus. La validation fige l'arrondi, sans effet sur les comptes. % R452
     \item Un avoir reprend l'arrondi de la facture et l'annule. % R081
     \item Sans compte de différences d'arrondi, une facture au total pas déjà rond ne se valide pas. % R082
@@ -364,6 +406,20 @@ Dans \emph{Administration} → \emph{Facturation}, section \emph{Montant minimum
     \item Le seuil, positif, se lit comme le montant d'une écriture, deux décimales au plus. % R089
     \item Kesh refuse \texttt{1.250}, ambigu~: écrivez \texttt{1'250} ou \texttt{1.25}. Le message s'affiche sous le champ, \emph{Enregistrer} reste inactif. % R090
 \end{itemize}
+
+\subsection{Le type de prix des articles neufs}
+
+\keshconcept
+
+Un article a un type de prix~: hors taxe (HT) ou TVA comprise (TTC). La section \emph{Type de prix des articles neufs} d'\emph{Administration} → \emph{Facturation} dit celui que reçoit un article créé.
+
+\keshregles
+
+\begin{itemize}
+    \item Pour l'instant, les prix se saisissent hors taxe~: la section affiche «~Prix saisis hors taxe (HT)~», sans choix. Les prix TTC viendront.
+\end{itemize}
+
+\keshscreenshot{reglage-type-de-prix.png}{Administration → Facturation~: le type de prix des articles neufs.}
 
 %%── 11 ──
 \subsection{Vos coordonnées sur la facture}\label{sec:coordonnees-emetteur}

@@ -203,7 +203,8 @@ fn corps_facture(contact_id: i64, date: &str, taux: &[&str]) -> Value {
 }
 
 /// Le message fr-CH du refus d'un document (`documentDate`). Le taux s'y écrit à la
-/// virgule, sans zéro final (`taux_court`) ; `details.rates` garde la forme de l'API.
+/// virgule, sans zéro final, « % » compris (`format_vat_rate`, Story 85-4b) ;
+/// `details.rates` garde la forme de l'API.
 fn message_document(date: &str, taux: &str) -> String {
     format!(
         "Taux de TVA hors vigueur au {date} : {taux} %. Choisissez un taux valide à cette date ; pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; sinon (dont une date d’avant 2018, que le jeu ne couvre pas) il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas."

@@ -31,8 +31,12 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 }));
 
 import {
+	CHIFFRE_DIMINUTIONS,
 	GENRES_PAR_TYPE_DE_COMPTE,
+	JURIDICTION_SUISSE,
+	codesDeVente,
 	etatDuCode,
+	juridictionDe,
 	filtrer,
 	libelleOption,
 	optionsDuSelecteur,
@@ -426,5 +430,75 @@ describe('texteDeValeur (AC-1.5)', () => {
 		const tva = par(JEU, 'TVA').id;
 		expect(t({ value: tva })).toBe('Ventes au taux normal, 8,1 % (TVA · 303)');
 		expect(t({ value: tva, codes: en2023 })).toBe('Ventes au taux normal, 7,7 % (TVA · 302)');
+	});
+
+	it('Story 85-4b (AC-2 (a)) — proposée par l’article : « Selon l’article : … »', () => {
+		const tva = par(JEU, 'TVA').id;
+		expect(t({ value: tva, provenance: 'article' })).toBe(
+			'Selon l’article : Ventes au taux normal, 8,1 % (TVA · 303)',
+		);
+	});
+});
+
+describe('Story 85-4b (AC-1) — codesDeVente', () => {
+	const ventes = codesDeVente(JEU).map((c) => c.code);
+
+	it('ni achat, ni acquisition, ni correction ; jamais une diminution (chiffre 235)', () => {
+		for (const c of ['IPM', 'IPI', 'APSETRM', 'DEGR', 'COR']) expect(ventes).not.toContain(c);
+		for (const c of ['DIMCP', 'DIMCPRED', 'DIMCPHEB']) expect(ventes).not.toContain(c);
+		expect(CHIFFRE_DIMINUTIONS).toBe(235);
+	});
+
+	it('les ventes imposables, exonérées et hors champ y sont', () => {
+		for (const c of ['TVA', 'TVARED', 'TVAHEB', 'OPTION', 'EXPORT', 'EXONERE', 'PSETR', 'SUBV', 'DONS']) {
+			expect(ventes).toContain(c);
+		}
+	});
+
+	it('un code d’une autre juridiction n’y figure pas ; un code sans juridiction rendue compte pour la Suisse', () => {
+		const de = codeDeFixture({ id: 900, code: 'DEVAT', kind: 'sale', rateCategory: 'normal', jurisdiction: 'DE' });
+		const sansJuridiction = { ...codeDeFixture({ id: 901, code: 'LEGACY', kind: 'sale' }), jurisdiction: undefined };
+		const liste = codesDeVente([...JEU, de, sansJuridiction]).map((c) => c.code);
+		expect(liste).not.toContain('DEVAT');
+		expect(liste).toContain('LEGACY');
+		expect(juridictionDe(sansJuridiction)).toBe(JURIDICTION_SUISSE);
+	});
+
+	it('un code de vente inactif y figure, n’est offert dans aucun groupe, et porté s’affiche par son libellé marqué', () => {
+		const tva = par(JEU, 'TVA');
+		const liste = JEU.map((c) => (c.id === tva.id ? { ...c, active: false } : c));
+		const ventesInactif = codesDeVente(liste);
+		expect(ventesInactif.map((c) => c.code)).toContain('TVA');
+		const offre = optionsDuSelecteur(ventesInactif, { ...BASE, accountType: 'Revenue', jurisdiction: 'CH' });
+		expect(tous(offre)).not.toContain('TVA');
+		const porte = optionsDuSelecteur(ventesInactif, {
+			...BASE,
+			accountType: 'Revenue',
+			jurisdiction: 'CH',
+			stored: tva.id,
+			value: tva.id,
+		});
+		expect(codesDe(porte.principales.filter((g) => g.kind === null))).toEqual(['TVA']);
+		const texte = texteDeValeur({
+			value: tva.id,
+			provenance: null,
+			accountDefault: null,
+			codes: ventesInactif,
+			method: null,
+			locale: 'fr-CH',
+		});
+		expect(texte).toBe('Ventes au taux normal, 8,1 % (TVA · 303) (inactif)');
+		expect(texte).not.toContain('#');
+	});
+
+	it('avec `codesDeVente`, « Autres codes… » n’offre plus ni achat, ni diminution, ni code étranger', () => {
+		const de = codeDeFixture({ id: 900, code: 'DEVAT', kind: 'sale', rateCategory: 'normal', jurisdiction: 'DE' });
+		const offre = optionsDuSelecteur(codesDeVente([...JEU, de]), {
+			...BASE,
+			accountType: 'Revenue',
+			jurisdiction: 'CH',
+		});
+		expect(codesDe(offre.autres)).toEqual([]);
+		expect(tous(offre)).not.toContain('DIMCP');
 	});
 });
