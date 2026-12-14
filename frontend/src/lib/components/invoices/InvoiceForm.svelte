@@ -72,7 +72,8 @@
 	import { readJournalAmount } from '$lib/features/journal-entries/balance';
 	// Story 85-4b (AC-3 à AC-8) — la colonne *Code*, la proposition, le pied, les avertissements.
 	import VatCodeSelect from '$lib/features/vat-codes/VatCodeSelect.svelte';
-	import { codesDeVente, JURIDICTION_SUISSE, libelleOption } from '$lib/features/vat-codes/vat-code-select';
+	import { codesDeVente, JURIDICTION_SUISSE } from '$lib/features/vat-codes/vat-code-select';
+	import { codeLabel } from '$lib/features/vat-codes/vat-codes-labels';
 	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
 	import type { VatCodeProposal } from '$lib/features/vat-codes/vat-codes.types';
 	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
@@ -1646,18 +1647,22 @@
 									'invoice-line-vat-proposal-not-applied',
 									'Proposé : { $label } ({ $rate } %) — non appliqué : le taux de la ligne diffère',
 									{
-										label: codeProp ? libelleOption(codeProp, i18nLocale()) : `#${prop.vatCodeId}`,
+										// Le nom seul : le taux est écrit une fois, par `{ $rate }` (revue P1, L1).
+										label: codeProp ? codeLabel(codeProp) : `#${prop.vatCodeId}`,
 										rate: formatSwissRate(prop.rate, i18nLocale()),
 									},
 								)}
-								<button
+								<!-- `Button` variante lien (charte BO, revue P1, M3). -->
+								<Button
 									type="button"
-									class="ml-2 underline"
+									variant="link"
+									size="xs"
+									class="ml-2"
 									data-testid="invoice-line-vat-proposal-apply-{i}"
 									onclick={() => chooseCode(line, prop.vatCodeId)}
 								>
 									{i18nMsg('invoice-line-vat-proposal-apply', 'Appliquer')}
-								</button>
+								</Button>
 							</td>
 						</tr>
 					{/if}

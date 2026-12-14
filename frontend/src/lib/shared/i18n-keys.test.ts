@@ -1694,7 +1694,9 @@ const ATTENDU = {
 	// Story 85-4b : **5256**, relevé par la garde (« expected 5256 to be 5230 ») — colonne et
 	// proposition du formulaire de facture, pied commun, avertissements, fiche, panneaux de
 	// l'article et du contact, numéro TVA, type de prix ; « Total HT » retiré.
-	sitesTotal: 5256,
+	// Revue de code P1 de 85-4b : **5257**, relevé par la garde (« expected 5257 to be 5256 ») —
+	// `invoices-footer-total-estimated` (L8).
+	sitesTotal: 5257,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1862,7 +1864,9 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	// raisons de `VAT_DOCUMENT_NOT_CODED` (86-4b y ajoute les siennes, 87-1b en retire `received`).
 	'invoices-warning-': [
 		'rate-from-code', 'rate-missing-at-date', 'amount-deviation', 'proposal-not-applied',
-		'proposal-not-applied-no-rate', 'country-domestic', 'country-foreign-vat-number'
+		'proposal-not-applied-no-rate', 'country-domestic', 'country-foreign-vat-number',
+		// Revue de code P1 de 85-4b (L2) : les variantes sans ligne (avertissements d'un article).
+		'rate-from-code-no-line', 'rate-missing-at-date-no-line'
 	],
 	'invoices-not-coded-': ['net-tax-rate', 'flat-rate', 'received'],
 	// Story 81-1c (AC-13) : 235 ajouté, 383 retiré (le chiffre de la dette d'une acquisition se

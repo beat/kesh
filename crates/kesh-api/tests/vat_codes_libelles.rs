@@ -134,3 +134,30 @@ fn les_cles_de_taux_2018_ne_sont_pas_celles_de_2024() {
         );
     }
 }
+
+/// Story 85-4b (revue P1, M1) — les trois refus `VAT_RATE_NOT_VALID_AT_DATE` :
+/// le serveur écrit chaque taux « % » compris (`format_vat_rate`), le gabarit
+/// n'ajoute donc aucun « % » après `{ $rates }`, dans aucune locale.
+#[test]
+fn les_refus_de_taux_hors_vigueur_n_ajoutent_pas_de_pourcent() {
+    for (locale, _) in LOCALES {
+        let cat = catalogue(locale);
+        for cle in [
+            "error-vat-rate-not-valid-at-date",
+            "error-vat-rate-not-valid-at-invoice-date",
+            "error-vat-rate-not-valid-today",
+        ] {
+            let texte = cat
+                .get(cle)
+                .unwrap_or_else(|| panic!("{locale} : clé {cle} absente"));
+            let apres = texte
+                .split_once("{ $rates }")
+                .unwrap_or_else(|| panic!("{locale} : {cle} sans {{ $rates }}"))
+                .1;
+            assert!(
+                !apres.trim_start().starts_with('%'),
+                "{locale} : {cle} ajoute un « % » au taux déjà écrit"
+            );
+        }
+    }
+}

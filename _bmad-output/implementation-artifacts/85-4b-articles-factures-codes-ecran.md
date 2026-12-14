@@ -889,6 +889,44 @@ au Change Log, **ligne lue citée** :
   fiche → 1 rouge (`invoice-display-page.test.ts`). **Incident** : une première modification de `vat-code-select.ts` a
   été faite par un script, contrairement à la consigne ; annulée par `git restore`, refaite à l'outil d'édition avant
   tout commit. Statut `review`.
+- 2026-12-14 — **Revue de code P1** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 8 LOW. Prémisses lues au
+  code avant correctif. **M1** (corrigé, décision du coordinateur : dans la story) : la prémisse « le message écrit
+  8.10 % » était inexacte à la lettre — `vat_rate_not_valid_at_date_response` (`kesh-api/src/errors.rs`) écrivait déjà
+  le nombre par `taux_court` (« 8,1 » en français) —, mais le « % » venait du gabarit, une seule fois pour toute la
+  liste (« 7,7 ; 3,7 % »), et l'italien gardait « 8.1 % » au lieu de « 8.1% » ; le message écrit désormais chaque taux
+  par `format_vat_rate` dans la langue du message (`taux_d_un_message`, `locale_des_messages`, `langue_taux`), les
+  gabarits des trois refus ne portent plus de « % » dans les quatre locales ; `details.rates` inchangé (aucun
+  changement de contrat) ; tests : `taux_d_un_message_comme_a_l_ecran_dans_les_quatre_langues` (unitaire) et
+  `les_refus_de_taux_hors_vigueur_n_ajoutent_pas_de_pourcent` (catalogues), messages des doubles frontaux alignés
+  (`products-page.test.ts`, `invoice-validate-page`, `invoice-settlements-page`, `InvoiceForm.test.ts`). **M2**
+  (corrigé) : les sept mutations manquantes jouées une à une, chacune annulée — vatCodeId retiré de `ligneAEnvoyer` →
+  E2E (1) rouge (« code choisi » absent de la fiche) ; pied calculé hors du miroir (règle inversée) → 14 rouges aux
+  vecteurs ; ancien pied à la fiche (pied commun retiré) → E2E (1) rouge (`invoices-footer-total` absent) ; une fenêtre
+  à côté du panneau de l'article → test de panneau rouge ; « 8.1% » en allemand (`common-vat-rate`) → 4 rouges à
+  l'inventaire ; `formatVatRate` restauré → test du symbole rouge ; avertissement de session sous la fenêtre (`z-10`)
+  → E2E `session-idle-warning` (c) rouge. **M3** (corrigé dans les composants de la story, rien au fichier d'epic) :
+  `DocumentFooter` par `Amount` (sans `font-mono`) ; `PagePanel` titre `text-xl`, espacements par `--kesh-padding`,
+  `--kesh-section-margin`, `--kesh-gap` (test `page-panel.test.ts`) ; « Appliquer » par `Button` variante lien ;
+  « (facultatif) » aux libellés *Code TVA* de l'article et *Numéro TVA* du contact (quatre locales ; « Facultatif. »
+  retiré de l'aide). **LOW du périmètre, corrigés** : L1 taux écrit une fois (nom du code seul, au formulaire et à
+  l'avertissement `proposal-not-applied`) ; L2 variantes `/no_line` des avertissements d'un article (deux clés, quatre
+  locales) ; L3 Échap d'`AccountAutocomplete` consommé quand la liste est ouverte ; L4 légende de
+  `facture-codes-tva.png` alignée sur la figure (le code choisi au chiffre 220 sans catégorie peut être l'exonéré :
+  l'AC-17 interdit de le choisir par son nom), `contact-nouveau.png` reprise entière (page découpée sur le panneau) ;
+  L5 type de prix des articles neufs lu aux réglages (`getInvoiceSettings`) ; L8 « Total à payer (estimé) » sur un
+  brouillon arrondi (clé neuve, quatre locales, manuel). **L6** (corrigé, une ligne, arbitrage du coordinateur) : le
+  refus `VAT_CODE_REQUIRED` n'est plus notifié en plus du dialogue. **L7** : hors story (renvoi à #2053). **Issue 4**
+  de la remise (corrigée) : test du formulaire, proposition sans compte effectif. Chaque correctif a un test rouge
+  sans lui (mutations F1 à F12, journaux `e854b/mut-p1-*`). Valeurs grepées : `{ $rates } %`, `{ $rates }%`,
+  `Facultatif. Numéro`, `(TVA · 303) (`, `libelleOption(`, `font-mono` du pied, `colspan`. **Gates** : `cargo fmt`
+  vert ; `cargo clippy --workspace --all-targets -D warnings` vert ; nextest ciblée (`kesh-api` lib,
+  `vat_codes_libelles`, `vat_rate_at_date_e2e`, `textes_coherents`, `kesh-i18n`) 1133 passés, 5 ignorés (aucun fichier
+  de `kesh-db` touché) ; `front.sh` : `check` 0 erreur, `lint-i18n-ownership` vert, `test:unit` 519 fichiers, 9149
+  passés, `build` vert ; E2E partiel (15 specs) : 84 passés, 2 ignorés, 2 rouges — `vat-assistant` (navigation
+  avortée, verte au rejeu seule) et `journal-entry-line-attributes` (rouge au rejeu : sa facture sans code, validée
+  dans une société inscrite, reçoit `VAT_CODE_REQUIRED` de 85-4a ; aucun lien avec ce lot, issue proposée) ;
+  `invoice-vat-codes` rejouée après la reprise de la figure : 5 passés. `sitesTotal` 5256 → 5257 (relevé par la garde).
+  Statut `review`.
 
 ## Dev Agent Record
 

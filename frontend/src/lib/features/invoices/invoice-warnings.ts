@@ -22,7 +22,7 @@
 
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { formatSwissRate } from '$lib/shared/utils/amount-format';
-import { libelleOption } from '$lib/features/vat-codes/vat-code-select';
+import { codeLabel } from '$lib/features/vat-codes/vat-codes-labels';
 import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 
 /** Un avertissement d'une réponse d'écriture (`warnings[]`), tel que le serveur le rend. */
@@ -50,7 +50,9 @@ export type ContexteDAvertissement = {
  */
 export const INVOICE_WARNING_LABELS: Record<string, [string, string]> = {
 	VAT_RATE_FROM_CODE: ['rate-from-code', 'Ligne { $line } : le taux { $sent } % a été remplacé par { $applied } %, celui de son code TVA à la date.'],
+	'VAT_RATE_FROM_CODE/no_line': ['rate-from-code-no-line', 'Le taux { $sent } % a été remplacé par { $applied } %, celui du code TVA à la date.'],
 	VAT_RATE_MISSING_AT_DATE: ['rate-missing-at-date', 'Ligne { $line } : la catégorie de taux { $category } de son code n’a aucun taux à cette date ; le taux saisi est gardé.'],
+	'VAT_RATE_MISSING_AT_DATE/no_line': ['rate-missing-at-date-no-line', 'La catégorie de taux { $category } du code n’a aucun taux à cette date ; le taux saisi est gardé.'],
 	VAT_AMOUNT_DEVIATION: ['amount-deviation', 'Ligne { $line } : la TVA ({ $found }) s’écarte de la base × le taux ({ $expected }).'],
 	VAT_CODE_PROPOSAL_NOT_APPLIED: ['proposal-not-applied', 'Ligne { $line } : le code proposé { $label } ({ $rate } %) n’a pas été posé, le taux de la ligne ({ $sent } %) diffère. La ligne est restée sans code : codez-la avant la validation.'],
 	'VAT_CODE_PROPOSAL_NOT_APPLIED/no_rate': ['proposal-not-applied-no-rate', 'Ligne { $line } : le code proposé { $label } n’a pas été posé, le taux de la ligne ({ $sent } %) diffère. La ligne est restée sans code : codez-la avant la validation.'],
@@ -82,20 +84,30 @@ function detailsDe(w: DocumentWarning): Record<string, unknown> {
 	return w.details && typeof w.details === 'object' ? w.details : {};
 }
 
-/** Le libellé d'un code de la liste, « #id » s'il en est absent. */
+/**
+ * Le nom d'un code de la liste, « #id » s'il en est absent. Le nom seul : le taux proposé
+ * s'écrit une fois, par `{ $rate }` (revue P1, L1).
+ */
 function libelleDuCode(id: unknown, ctx: ContexteDAvertissement): string {
 	const code = ctx.codes?.find((c) => c.id === id);
-	return code ? libelleOption(code, ctx.locale) : `#${String(id)}`;
+	return code ? codeLabel(code) : `#${String(id)}`;
 }
 
-/** L'entrée de la table pour un avertissement (code, ou `CODE/variante`), `undefined` si inconnue. */
+/**
+ * L'entrée de la table pour un avertissement (code, ou `CODE/variante`). Un avertissement sans
+ * ligne (celui d'un article : le serveur retire `line`) prend la variante `/no_line` si la table
+ * en a une, plutôt qu'une « Ligne — » (revue P1, L2).
+ */
 function entreeDe(w: DocumentWarning): string {
 	const d = detailsDe(w);
+	let entree = w.code;
 	if (w.code === 'VAT_CODE_PROPOSAL_NOT_APPLIED' && (d.codeRate === null || d.codeRate === undefined)) {
-		return `${w.code}/no_rate`;
+		entree = `${w.code}/no_rate`;
+	} else if (w.code === 'VAT_CODE_COUNTRY_MISMATCH') {
+		entree = `${w.code}/${String(d.case)}`;
 	}
-	if (w.code === 'VAT_CODE_COUNTRY_MISMATCH') return `${w.code}/${String(d.case)}`;
-	return w.code;
+	const sansLigne = `${entree}/no_line`;
+	return (w.line === undefined || w.line === null) && sansLigne in INVOICE_WARNING_LABELS ? sansLigne : entree;
 }
 
 /** Le texte brut d'un avertissement que la table ne connaît pas : son code et son `details`. */

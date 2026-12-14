@@ -423,6 +423,10 @@
 		} else if (e.key === 'Enter') {
 			handleEnter(e);
 		} else if (e.key === 'Escape') {
+			// Story 85-4b (revue P1, L3) : liste ouverte, Échap la ferme et s'arrête là — le
+			// panneau de page (`PagePanel`) ne se ferme pas, la saisie n'est pas perdue. Liste
+			// fermée : Échap reste à qui l'attend (le panneau, une fenêtre).
+			if (open) e.preventDefault();
 			open = false;
 			highlightIndex = -1;
 		}

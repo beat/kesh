@@ -66,6 +66,24 @@ vi.mock('$lib/features/products/products.api', () => ({
 	archiveProduct: vi.fn(),
 }));
 
+// Story 85-4b (revue P1, L5) — le type de prix des articles neufs, lu aux réglages, et le type
+// passé au choix de ce qui part (l'implémentation réelle, épiée).
+const getInvoiceSettingsMock = vi.fn();
+vi.mock('$lib/features/invoices/invoices.api', () => ({
+	getInvoiceSettings: () => getInvoiceSettingsMock(),
+}));
+const typeDePrixSpy = vi.fn();
+vi.mock('$lib/features/products/price-type', async (importOriginal) => {
+	const reel = await importOriginal<typeof import('$lib/features/products/price-type')>();
+	return {
+		...reel,
+		typeDePrixAEnvoyer: (c: Parameters<typeof reel.typeDePrixAEnvoyer>[0]) => {
+			typeDePrixSpy(c);
+			return reel.typeDePrixAEnvoyer(c);
+		},
+	};
+});
+
 const fetchAccountsMock = vi.fn();
 vi.mock('$lib/features/accounts/accounts.api', () => ({
 	fetchAccounts: (includeArchived?: boolean) => fetchAccountsMock(includeArchived),
@@ -355,6 +373,19 @@ describe('fiche produit — prix ambigu (Story 48-10)', () => {
 		await entree();
 		expect(createProductMock).toHaveBeenCalledTimes(1);
 		expect(createProductMock.mock.calls[0][0]).toMatchObject({ unitPrice: '1250' });
+	});
+
+	// Story 85-4b (AC-12 ; revue P1, L5) — un article neuf reçoit le type des réglages.
+	it('création : le type de prix vient des réglages de facturation (`defaultProductPriceType`)', async () => {
+		getInvoiceSettingsMock.mockResolvedValue({ defaultProductPriceType: 'net' });
+		createProductMock.mockResolvedValue(article('1250.0000'));
+		await ouvrirCreation();
+		await taper('1250');
+		typeDePrixSpy.mockClear();
+		await entree();
+		expect(getInvoiceSettingsMock).toHaveBeenCalled();
+		expect(typeDePrixSpy).toHaveBeenCalledWith('net');
+		expect(createProductMock.mock.calls[0][0]).toMatchObject({ priceType: 'net' });
 	});
 
 	// AC5 — rien de juste n'est refusé ; la charge part normalisée (M14 : « 1250 » bordé de blancs).
@@ -898,7 +929,7 @@ describe('fiche produit — liste par défaut des taux (tva1-2b, #395)', () => {
 
 	it('refus du serveur `VAT_RATE_NOT_VALID_AT_DATE` : son message affiché', async () => {
 		const msg =
-			'Taux de TVA non valable : 8.10 % (échu, désactivé ou inconnu de la société). Un article ne peut porter qu’un taux valide aujourd’hui ou plus tard ; choisissez un taux en vigueur.';
+			'Taux de TVA non valable : 8,1 % (échu, désactivé ou inconnu de la société). Un article ne peut porter qu’un taux valide aujourd’hui ou plus tard ; choisissez un taux en vigueur.';
 		updateProductMock.mockRejectedValue({ code: 'VAT_RATE_NOT_VALID_AT_DATE', status: 400, message: msg });
 		listProductsMock.mockResolvedValue({ items: [ARTICLE], total: 1, limit: 20, offset: 0 });
 		const r = render(Page);
@@ -1030,6 +1061,8 @@ describe('fiche produit — code TVA et type de prix (85-4b, AC-12)', () => {
 		getVatSettingsMock.mockResolvedValue(INSCRITE);
 		await ouvrir(article(1));
 		expect(document.querySelector('[data-testid="product-form-vat-code"]')).not.toBeNull();
+		// Charte FO2 (revue P1, M3) : le libellé dit le champ facultatif.
+		expect(document.querySelector('label[for="product-form-vat-code"]')?.textContent).toContain('(facultatif)');
 		const lecture = document.querySelector<HTMLInputElement>('[data-testid="product-form-vat-rate-from-code"]');
 		expect(lecture?.readOnly).toBe(true);
 		expect(lecture?.value).toBe('8,1 %');

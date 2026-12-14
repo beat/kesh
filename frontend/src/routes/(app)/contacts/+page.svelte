@@ -1175,7 +1175,8 @@
 			<!-- Story 85-4b (AC-11) — le numéro TVA, à côté de l'IDE : envoyé toujours (remplacement
 			     complet), le refus `CONTACT_VAT_NUMBER_INVALID` sous le champ. -->
 			<div>
-				<label for="form-vat-number">{i18nMsg('contact-form-vat-number', 'Numéro TVA')}</label>
+				<!-- Charte FO2 : le champ facultatif le dit à son libellé (revue P1, M3). -->
+				<label for="form-vat-number">{i18nMsg('contact-form-vat-number', 'Numéro TVA (facultatif)')}</label>
 				<Input
 					id="form-vat-number"
 					type="text"
@@ -1200,7 +1201,7 @@
 				<p id="form-vat-number-help" class="text-xs text-muted-foreground mt-1">
 					{i18nMsg(
 						'contact-form-vat-number-help',
-						'Facultatif. Numéro d’un autre pays, ou numéro TVA suisse complet (CHE-123.456.789 TVA).'
+						'Numéro d’un autre pays, ou numéro TVA suisse complet (CHE-123.456.789 TVA).'
 					)}
 				</p>
 			</div>

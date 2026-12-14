@@ -178,7 +178,9 @@ describe("fiche facture — le pied aligné sur la colonne Total (#1553)", () =>
     const r = render(Page);
     await waitFor(() => r.getByTestId("invoice-total-claimed"));
     const montants = Array.from(
-      r.container.querySelectorAll<HTMLElement>("tfoot td.font-mono"),
+      // Le pied commun rend ses montants par `Amount`, sans `font-mono` (revue P1, M3) : ses
+      // cellules se reconnaissent à leur `data-testid` en `-amount`.
+      r.container.querySelectorAll<HTMLElement>('tfoot td.font-mono, tfoot td[data-testid$="-amount"]'),
     );
     // Story 85-4b (AC-6) : net, TVA, brut, arrondi, total à payer, reste dû, frais, total réclamé.
     expect(montants.length).toBeGreaterThanOrEqual(7);

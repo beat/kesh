@@ -1485,6 +1485,8 @@ describe('Contact — panneau de la page (85-4b, AC-19)', () => {
 		expect(document.querySelector('table')).not.toBeNull();
 		expect(panneau()!.contains(document.activeElement)).toBe(true);
 		expect(document.querySelector('[data-testid="contact-form-submit"]')?.getAttribute('type')).toBe('submit');
+		// Charte FO2 (revue P1, M3) : le numéro TVA, facultatif, le dit à son libellé.
+		expect(document.querySelector('label[for="form-vat-number"]')?.textContent).toContain('(facultatif)');
 		await fermer();
 		expect(panneau()).toBeNull();
 		await ouvrirCreation();

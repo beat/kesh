@@ -81,6 +81,25 @@ describe('AccountAutocomplete — filtre postable (Story 14-3b)', () => {
 	});
 });
 
+describe('AccountAutocomplete — Échap (Story 85-4b, revue P1, L3)', () => {
+	const accounts = [acc({ id: 1, number: '1000', name: 'Caisse' })];
+
+	it('liste ouverte : Échap la ferme et est consommé (le panneau de page ne se ferme pas) ; liste fermée : laissé passer', async () => {
+		const { getByRole, queryAllByRole } = render(AccountAutocomplete, { accounts, value: null, onSelect: () => {} });
+		const champ = getByRole('textbox');
+		await fireEvent.focus(champ);
+		expect(queryAllByRole('option')).toHaveLength(1);
+		const ouvert = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+		champ.dispatchEvent(ouvert);
+		await tick();
+		expect(ouvert.defaultPrevented).toBe(true);
+		expect(queryAllByRole('option')).toHaveLength(0);
+		const ferme = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+		champ.dispatchEvent(ferme);
+		expect(ferme.defaultPrevented).toBe(false);
+	});
+});
+
 describe('AccountAutocomplete — consommateurs stricts (Story 16-1b, AC13 ; Story 35-7)', () => {
 	// Le compte 4400 est le témoin qui rend ce bloc discriminant : `Expense` ET
 	// non-postable, donc invalide sur les DEUX critères. Sans lui, les tests
