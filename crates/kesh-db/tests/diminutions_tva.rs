@@ -168,11 +168,24 @@ async fn une_issue_anticipee_court_circuite_les_etapes_et_les_controles(pool: My
 }
 
 /// L'étape 4 juge la liste RENDUE par la construction (substitut de la
-/// modification de 87-1a) : le code inconnu qu'elle y pose est vu par les
-/// contrôles (défaut de construction → `Invariant`, jamais un repli).
+/// modification de 87-1a). Revue de code P1 (L6), rendu probant : la liste de
+/// départ porte un code **existant** de la société — jugée seule, elle rend un
+/// repli (`code_unusable`, la société n'étant pas inscrite à la date : rang 3),
+/// jamais un 500 ; seule la modification y pose un code inconnu, que les
+/// contrôles voient (défaut de construction → `Invariant`).
 #[sqlx::test(migrations = "./test-schema")]
 async fn l_etape_4_juge_la_liste_finale(pool: MySqlPool) {
     let seeded = seed_accounting_company(&pool).await.unwrap();
+    let code: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, jurisdiction, code, label, kind, form_box, \
+         rate_category, valid_effective, valid_net_tax_rate, valid_flat_rate) \
+         VALUES (?, 'CH', 'VN', 'Libellé fictif', 'sale', NULL, 'normal', TRUE, TRUE, TRUE) \
+         RETURNING id",
+    )
+    .bind(seeded.company_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     let statut = servi();
     let lignes = vente();
     let ctx = ContexteDecision {
@@ -181,7 +194,29 @@ async fn l_etape_4_juge_la_liste_finale(pool: MySqlPool) {
         statut: &statut,
     };
     let compte = seeded.accounts["3000"];
+    let version_valide = || {
+        let mut l = version_au_code_inconnu(compte);
+        l[0].vat.as_mut().unwrap().code_id = code;
+        l
+    };
     let mut tx = pool.begin().await.unwrap();
+    // Témoin : la liste de départ, jugée telle quelle, se replie.
+    let temoin = decider_codage_diminution(
+        &mut tx,
+        seeded.company_id,
+        d(2025, 4, 1),
+        &ctx,
+        &ETAPES,
+        || Ok(version_valide()),
+    )
+    .await
+    .unwrap();
+    assert!(
+        matches!(&temoin, DecisionDiminution::ReplierSignale(a)
+            if a["details"]["reason"] == "code_unusable"),
+        "{temoin:?}"
+    );
+    // La liste modifiée : c'est elle que les contrôles jugent.
     let r = decider_codage_diminution(
         &mut tx,
         seeded.company_id,
@@ -189,8 +224,7 @@ async fn l_etape_4_juge_la_liste_finale(pool: MySqlPool) {
         &ctx,
         &ETAPES,
         || {
-            // La liste du miroir, puis une modification factice.
-            let mut l = version_au_code_inconnu(compte);
+            let mut l = version_valide();
             l[0].vat.as_mut().unwrap().code_id = 888_888;
             Ok(l)
         },

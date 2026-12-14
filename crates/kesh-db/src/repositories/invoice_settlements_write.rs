@@ -780,9 +780,27 @@ pub async fn write_off_invoice(
             let (parts_codees, sans_tva) = match &par_code {
                 Some(e) => (
                     vat::write_off_vat_shares(e, pied.total, amount),
-                    vat::codes_sans_tva(e, pied.total, amount),
+                    vat::parts_sans_tva(e, pied.total, amount),
                 ),
                 None => (Vec::new(), Vec::new()),
+            };
+            // Revue de code P1 (H1, C-5-21) : la base d'une part sans TVA s'écrit
+            // en ligne de base codée au débit du compte de la nature, sauf si
+            // celui-ci est une charge (un code de vente au débit d'une charge est
+            // refusé, `VAT_SALE_CODE_ON_EXPENSE_DEBIT`) : alors l'avertissement
+            // `untaxed_part`. Type lu sous le verrou de l'étape (4).
+            let nature_est_une_charge = if sans_tva.is_empty() {
+                false
+            } else {
+                crate::repositories::accounts::roles_types_by_ids(
+                    &mut tx,
+                    company_id,
+                    &[nature_account_id],
+                    crate::repositories::journal_entries::Lecture::Verrouillante,
+                )
+                .await?
+                .first()
+                .is_some_and(|(_, _, typ)| typ == "Expense")
             };
             ventilation = Some(VentilationDuSolde {
                 lignes_vente,
@@ -793,6 +811,7 @@ pub async fn write_off_invoice(
                     .unwrap_or_default(),
                 parts_codees,
                 sans_tva,
+                nature_est_une_charge,
             });
         }
         vat::write_off_vat_shares(&par_taux, pied.total, amount)
@@ -880,14 +899,25 @@ pub async fn write_off_invoice(
     };
     let appariement_repli: Result<Vec<PartDeSolde>, ()> =
         apparier_par_taux(&shares, vat_lines.as_deref(), receivable_account_id);
+    // Les groupes de l'écriture du solde : un par code écrit (parts taxées, et
+    // bases des parts sans TVA quand elles s'écrivent), codes croissants.
+    let groupes: Vec<i64> = match &ventilation {
+        Some(v) => v.codes_ecrits(),
+        None => Vec::new(),
+    };
     let appariement_code: Result<Vec<PartDeSolde>, ()> = match &ventilation {
         Some(v) if !v.parts_codees.is_empty() => apparier_par_code(
             &v.parts_codees,
             &v.tva_par_code,
             vat_lines.as_deref(),
             receivable_account_id,
+            &groupes,
         ),
         Some(_) | None => Ok(Vec::new()),
+    };
+    let bases_codees: Vec<invoice_settlements::BaseDeSolde> = match &ventilation {
+        Some(v) => v.bases_codees(&groupes)?,
+        None => Vec::new(),
     };
     // Verrou partagé, par identifiant croissant (patron de l'avoir) ; un compte
     // archivé ou absent refuse comme `create_in_tx` une créance archivée.
@@ -918,15 +948,17 @@ pub async fn write_off_invoice(
     //         dans la portée (escompte, perte, base non nulle) ; sinon
     //         l'écriture d'avant, sans avertissement (frais bancaires, reste
     //         d'arrondi, M9).
-    let lignes_repli = |parts: Vec<PartDeSolde>| {
+    let lignes = |parts: Vec<PartDeSolde>, bases: &[invoice_settlements::BaseDeSolde]| {
         invoice_settlements::write_off_journal_lines(
             nature_account_id,
             receivable_account_id,
             rounding_account_id,
             amount,
             &parts,
+            bases,
         )
     };
+    let lignes_repli = |parts: Vec<PartDeSolde>| lignes(parts, &[]);
     let (entry_lines, parts_ecrites, warnings) = match &ventilation {
         None => (
             lignes_repli(appariement_repli.map_err(|()| not_found())?)?,
@@ -949,20 +981,23 @@ pub async fn write_off_invoice(
                 settled_on,
                 &contexte,
                 &diminutions_tva::ETAPES,
-                || lignes_repli(codees.map_err(|()| not_found())?),
+                || lignes(codees.map_err(|()| not_found())?, &bases_codees),
             )
             .await?;
             // `match` exhaustif, sans bras par défaut (C-5-15 : la variante de
             // 86-4a fait rougir ce site). `untaxed_part` ne s'ajoute jamais à un
             // repli (AC-7).
             match decision {
-                diminutions_tva::DecisionDiminution::Coder(lignes) => (
-                    lignes,
+                diminutions_tva::DecisionDiminution::Coder(ecrites) => (
+                    ecrites,
                     v.parts_codees.clone(),
-                    if v.sans_tva.is_empty() {
-                        Vec::new()
+                    // `untaxed_part` : la nature est une charge, la base des parts
+                    // sans TVA n'a pas pu s'écrire codée (C-5-21).
+                    if v.nature_est_une_charge && !v.sans_tva.is_empty() {
+                        let codes: Vec<i64> = v.sans_tva.iter().map(|(c, _)| *c).collect();
+                        vec![diminutions_tva::avertissement_part_sans_tva(&codes)]
                     } else {
-                        vec![diminutions_tva::avertissement_part_sans_tva(&v.sans_tva)]
+                        Vec::new()
                     },
                 ),
                 diminutions_tva::DecisionDiminution::ReplierSignale(avertissement) => (
@@ -1108,8 +1143,63 @@ struct VentilationDuSolde {
     /// Les parts codées (TVA non nulle), vides si la vente ou le document n'est
     /// pas codé.
     parts_codees: Vec<vat::VatRateShare>,
-    /// Les codes des parts sans TVA à base non nulle (AC-7).
-    sans_tva: Vec<i64>,
+    /// Les parts sans TVA à base non nulle, `(code, base)` (AC-7 ; revue de code
+    /// P1, H1).
+    sans_tva: Vec<(i64, Decimal)>,
+    /// Le compte de la nature est une charge : la base des parts sans TVA ne
+    /// s'écrit pas codée (refus du rang 8), `untaxed_part` le dit (C-5-21).
+    nature_est_une_charge: bool,
+}
+
+impl VentilationDuSolde {
+    /// Les codes que la version codée écrit — parts taxées, et bases des parts
+    /// sans TVA si la nature n'est pas une charge —, croissants : le rang d'un
+    /// code est son groupe dans l'écriture du solde.
+    fn codes_ecrits(&self) -> Vec<i64> {
+        let mut codes: Vec<i64> = self
+            .parts_codees
+            .iter()
+            .filter_map(|p| p.vat_code_id)
+            .collect();
+        if !self.nature_est_une_charge {
+            codes.extend(self.sans_tva.iter().map(|(c, _)| *c));
+        }
+        codes.sort_unstable();
+        codes.dedup();
+        codes
+    }
+
+    /// Les lignes de base codées des parts sans TVA (revue de code P1, H1) :
+    /// rôle `base`, code de la vente, groupe du code ; vides pour une nature de
+    /// type charge.
+    fn bases_codees(
+        &self,
+        groupes: &[i64],
+    ) -> Result<Vec<invoice_settlements::BaseDeSolde>, DbError> {
+        use kesh_core::accounting::vat_lines::{LineVat, VatLineRole};
+        if self.nature_est_une_charge {
+            return Ok(Vec::new());
+        }
+        self.sans_tva
+            .iter()
+            .map(|(code, base)| {
+                let rang = groupes.iter().position(|c| c == code).ok_or_else(|| {
+                    DbError::Invariant(format!("solde : code {code} sans groupe"))
+                })?;
+                let group = i16::try_from(rang + 1)
+                    .map_err(|_| DbError::Invariant("solde : groupe hors bornes".into()))?;
+                Ok(invoice_settlements::BaseDeSolde {
+                    montant: *base,
+                    vat: LineVat {
+                        code_id: *code,
+                        role: VatLineRole::Base,
+                        group,
+                        base_amount: None,
+                    },
+                })
+            })
+            .collect()
+    }
 }
 
 /// La TVA du pied par code (Story 85-5, AC-5) : somme des entrées d'un même
@@ -1177,13 +1267,14 @@ fn apparier_par_taux(
 /// `sale_vat_lines`), dont elle reprend le compte et le rôle (lu, jamais écrit en
 /// littéral) ; la TVA du pied par code doit se retrouver au centime sur les
 /// lignes de ce code, toutes sur un même compte. Groupe : le rang du code parmi
-/// les codes des parts (1, 2… codes croissants), propre à l'écriture du solde ;
+/// `codes`, les codes que l'écriture du solde porte (1, 2… codes croissants) ;
 /// base déclarée : la base de la part (strictement positive). `Err(())` sinon.
 fn apparier_par_code(
     parts: &[vat::VatRateShare],
     tva_par_code: &std::collections::BTreeMap<i64, Decimal>,
     vat_lines: Option<&[invoice_settlements::SaleVatLine]>,
     receivable_account_id: i64,
+    codes: &[i64],
 ) -> Result<Vec<PartDeSolde>, ()> {
     use kesh_core::accounting::vat_lines::LineVat;
     let vat_lines = vat_lines.ok_or(())?;
@@ -1193,9 +1284,6 @@ fn apparier_par_code(
     {
         return Err(());
     }
-    let mut codes: Vec<i64> = parts.iter().filter_map(|p| p.vat_code_id).collect();
-    codes.sort_unstable();
-    codes.dedup();
     let mut sortie = Vec::with_capacity(parts.len());
     for part in parts {
         let code = part.vat_code_id.ok_or(())?;

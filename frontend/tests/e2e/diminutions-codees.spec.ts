@@ -69,6 +69,7 @@ test.afterEach(async ({ page }) => {
 
 interface Montage {
 	vente: CodeTva;
+	exportation: CodeTva;
 	produit: Compte;
 	client: number;
 }
@@ -105,11 +106,23 @@ async function monter(ctx: APIRequestContext, k: string): Promise<Montage> {
 		},
 	});
 	expect(c.ok(), `contact : ${c.status()}`).toBeTruthy();
-	return { vente, produit, client: ((await c.json()) as { id: number }).id };
+	const codes = (await (await ctx.get('/api/v1/vat-codes')).json()) as CodeTva[];
+	const exportation = codes.find(
+		(x) => x.active && (x.jurisdiction ?? 'CH') === 'CH' && x.kind === 'sale' && x.formBox === 220 && x.rateCategory === null,
+	)!;
+	expect(exportation, 'code d’exportation retrouvé par genre et chiffre').toBeTruthy();
+	return { vente, exportation, produit, client: ((await c.json()) as { id: number }).id };
 }
 
-/** Une facture codée de 100.— à 8,1 %, validée par l'API ; rend son identifiant. */
-async function factureCodee(ctx: APIRequestContext, m: Montage): Promise<number> {
+/**
+ * Une facture codée validée par l'API ; rend son identifiant. Lignes : 100.— à 8,1 % (`vente`),
+ * et/ou 50.— d'exportation (`exportation`).
+ */
+async function factureCodee(
+	ctx: APIRequestContext,
+	m: Montage,
+	lignes: { vente: boolean; exportation: boolean } = { vente: true, exportation: false },
+): Promise<number> {
 	const today = todayInZurich();
 	const cr = await ctx.post('/api/v1/invoices', {
 		data: {
@@ -117,14 +130,30 @@ async function factureCodee(ctx: APIRequestContext, m: Montage): Promise<number>
 			date: today,
 			dueDate: today,
 			lines: [
-				{
-					description: 'Révision annuelle',
-					quantity: '1',
-					unitPrice: '100.00',
-					vatRate: '8.1',
-					vatCodeId: m.vente.id,
-					revenueAccountId: m.produit.id,
-				},
+				...(lignes.vente
+					? [
+							{
+								description: 'Révision annuelle',
+								quantity: '1',
+								unitPrice: '100.00',
+								vatRate: '8.1',
+								vatCodeId: m.vente.id,
+								revenueAccountId: m.produit.id,
+							},
+						]
+					: []),
+				...(lignes.exportation
+					? [
+							{
+								description: 'Livraison à l’étranger',
+								quantity: '1',
+								unitPrice: '50.00',
+								vatRate: '0',
+								vatCodeId: m.exportation.id,
+								revenueAccountId: m.produit.id,
+							},
+						]
+					: []),
 			],
 		},
 	});
@@ -141,7 +170,8 @@ test('avoir d’une facture codée : la phrase du dialogue, le code et le taux s
 	let id: number;
 	try {
 		const m = await monter(ctx, '51');
-		id = await factureCodee(ctx, m);
+		// Revue de code P1 (L8) : une facture à deux codes (vente imposable, exportation).
+		id = await factureCodee(ctx, m, { vente: true, exportation: true });
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -154,6 +184,8 @@ test('avoir d’une facture codée : la phrase du dialogue, le code et le taux s
 	await expect(page).toHaveURL(/\/credit-notes\/\d+$/);
 	await expect(page.getByTestId('credit-note-line-vat-rate-0')).toHaveText('8,1 %');
 	await expect(page.getByTestId('credit-note-line-vat-code-0')).not.toHaveText('—');
+	await expect(page.getByTestId('credit-note-line-vat-rate-1')).toHaveText('0 %');
+	await expect(page.getByTestId('credit-note-line-vat-code-1')).not.toHaveText('—');
 	await expect(page.getByTestId('invoice-warnings')).toHaveCount(0);
 	await page.screenshot({ path: capturePath(testInfo, '02-avoir-code-fiche'), fullPage: true });
 });
@@ -193,7 +225,8 @@ test('avoir replié : le bandeau sur la fiche de l’avoir, effacé par un recha
 	await page.getByTestId('invoice-credit-note-confirm').click();
 	await expect(page).toHaveURL(/\/credit-notes\/\d+$/);
 	const bandeau = page.getByTestId('invoice-warnings');
-	await expect(bandeau).toContainText('n’est plus utilisable');
+	await expect(bandeau).toContainText('devenu un compte de charge');
+	await expect(bandeau).not.toContainText('VAT_');
 	await page.screenshot({ path: capturePath(testInfo, '03-avoir-replie-bandeau'), fullPage: true });
 	await page.reload();
 	await expect(page.getByTestId('credit-note-line-vat-rate-0')).toBeVisible();
@@ -233,7 +266,43 @@ test('solde par escompte d’une facture codée : la phrase et la TVA corrigée 
 	await page.getByTestId('write-off-confirm').click();
 	const part = page.getByTestId('invoice-settlement-vat-share');
 	await expect(part).toBeVisible();
-	await expect(page.getByTestId('invoice-settlement-vat-share-rate')).toHaveText('8,1 %');
+	// Revue de code P1 (L1) : le taux, une fois, dans le libellé du code.
+	await expect(page.getByTestId('invoice-settlement-vat-share-code')).toContainText('8,1 %');
 	await expect(page.getByTestId('invoice-settlement-vat-share-amount')).toContainText('1.36');
 	await page.screenshot({ path: capturePath(testInfo, '05-solde-tva-par-code'), fullPage: true });
+});
+
+// Revue de code P1 (L8) — le bandeau d'un solde sur la fiche de la facture : une exportation soldée
+// en escompte sur un compte de charge (`untaxed_part`, la base ne peut pas s'y écrire codée).
+test('solde d’une exportation sur un compte de charge : le bandeau sur la fiche de la facture', async ({ page }, testInfo) => {
+	await login(page);
+	const ctx = await authedApiContext(page);
+	let id: number;
+	try {
+		const m = await monter(ctx, '54');
+		id = await factureCodee(ctx, m, { vente: false, exportation: true });
+		const inv = (await (await ctx.get(`/api/v1/invoices/${id}`)).json()) as { version: number };
+		const plan = (await (await ctx.get('/api/v1/accounts')).json()) as Compte[];
+		const caisse = plan.find((a) => a.number === '1000')!;
+		const s = await ctx.post(`/api/v1/invoices/${id}/settlements`, {
+			data: {
+				settlementType: 'internal_account',
+				accountId: caisse.id,
+				amount: '40.00',
+				settledOn: todayInZurich(),
+				version: inv.version,
+			},
+		});
+		expect(s.ok(), `règlement : ${s.status()} ${await s.text()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+	await page.goto(`/invoices/${id}`);
+	await page.getByTestId('write-off-open').click();
+	await page.getByTestId('write-off-nature-discount').check();
+	await page.getByTestId('write-off-confirm').click();
+	const bandeau = page.getByTestId('invoice-warnings');
+	await expect(bandeau).toContainText('compte de charge');
+	await expect(bandeau).not.toContainText('VAT_');
+	await page.screenshot({ path: capturePath(testInfo, '06-solde-bandeau'), fullPage: true });
 });

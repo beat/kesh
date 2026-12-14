@@ -1877,7 +1877,9 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'flat-rate',
 		'received',
 		'origin-not-coded',
-		'code-unusable',
+		'code-unusable-code',
+		'code-unusable-expense',
+		'code-unusable-account',
 		'untaxed-part',
 	],
 	// Story 81-1c (AC-13) : 235 ajouté, 383 retiré (le chiffre de la dette d'une acquisition se

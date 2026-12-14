@@ -69,9 +69,30 @@ export const NOT_CODED_REASON_LABELS: Record<string, [string, string]> = {
 	flat_rate: ['flat-rate', 'Cette année est décomptée au taux forfaitaire, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.'],
 	received: ['received', 'Cette année est décomptée selon les contre-prestations reçues, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.'],
 	origin_not_coded: ['origin-not-coded', 'La facture d’origine n’est pas codée : la diminution s’écrit sans code TVA et n’entre pas au chiffre 235 du décompte. Recodez la vente et sa diminution ensemble.'],
-	code_unusable: ['code-unusable', 'Un code TVA de la vente n’est plus utilisable à cette date ({ $refusal }) : la diminution s’écrit sans code TVA. Vérifiez le code, puis recodez l’écriture.'],
-	untaxed_part: ['untaxed-part', 'La part sans TVA de ce solde ({ $codes }) n’est pas reportée au décompte (chiffres 200 et 220) : corrigez-la par une écriture codée si nécessaire.'],
+	'code_unusable/code': ['code-unusable-code', 'Un code TVA de la vente n’est plus utilisable à la date de la diminution (désactivé, ou non valable pour l’assujettissement ou la méthode de cette année) : elle s’écrit sans code TVA. Demandez à un administrateur de vérifier le code, puis recodez l’écriture.'],
+	'code_unusable/expense': ['code-unusable-expense', 'Le compte de produit de la vente est devenu un compte de charge : la diminution s’écrit sans code TVA. Demandez à un administrateur de rétablir le type du compte, puis recodez l’écriture.'],
+	'code_unusable/account': ['code-unusable-account', 'Un compte de la vente ne peut plus porter son code TVA : la diminution s’écrit sans code TVA. Demandez à un administrateur de vérifier le plan comptable, puis recodez l’écriture.'],
+	untaxed_part: ['untaxed-part', 'La part sans TVA de ce solde ({ $codes }) n’est pas reportée au décompte, car le compte de la nature est un compte de charge : corrigez-la par une écriture codée si nécessaire.'],
 };
+
+/**
+ * Story 85-5 (revue de code P1, M2) — la famille d'un refus `code_unusable` (`details.refusal`),
+ * pour une phrase qui dit la cause sans montrer de constante (charte ME6) : le code lui-même
+ * (désactivé, non inscrit, non valable pour la méthode), le compte de produit devenu une charge,
+ * ou un autre compte de la vente.
+ */
+function familleDuRefus(refusal: unknown): 'code' | 'expense' | 'account' {
+	switch (refusal) {
+		case 'VAT_CODE_INACTIVE':
+		case 'VAT_CODE_NOT_REGISTERED':
+		case 'VAT_CODE_NOT_VALID_FOR_METHOD':
+			return 'code';
+		case 'VAT_SALE_CODE_ON_EXPENSE_DEBIT':
+			return 'expense';
+		default:
+			return 'account';
+	}
+}
 
 /** Un taux reçu en nombre ou en chaîne, écrit pour la locale ; illisible ou absent : tel quel. */
 function taux(v: unknown, locale: string): string {
@@ -125,19 +146,18 @@ function texteBrut(code: string, details: unknown): string {
 export function texteDAvertissement(w: DocumentWarning, ctx: ContexteDAvertissement): string {
 	const d = detailsDe(w);
 	if (w.code === 'VAT_DOCUMENT_NOT_CODED') {
-		const raison = typeof d.reason === 'string' ? NOT_CODED_REASON_LABELS[d.reason] : undefined;
+		// Story 85-5 : `code_unusable` se lit par la famille de son refus (aucune constante dans
+		// la phrase, charte ME6) ; `untaxed_part` nomme les codes des parts sans TVA.
+		const cle = d.reason === 'code_unusable' ? `code_unusable/${familleDuRefus(d.refusal)}` : d.reason;
+		const raison = typeof cle === 'string' ? NOT_CODED_REASON_LABELS[cle] : undefined;
 		if (!raison) {
 			return i18nMsg('invoices-not-coded-unknown-reason', 'VAT_DOCUMENT_NOT_CODED ({ $reason }) { $details }', {
 				reason: String(d.reason ?? ''),
 				details: JSON.stringify(d),
 			});
 		}
-		// Story 85-5 : `code_unusable` nomme le refus, `untaxed_part` les codes des parts sans TVA.
 		const codes = Array.isArray(d.codeIds) ? d.codeIds.map((c) => libelleDuCode(c, ctx)).join(', ') : '';
-		return i18nMsg(`invoices-not-coded-${raison[0]}`, raison[1], {
-			refusal: String(d.refusal ?? ''),
-			codes,
-		});
+		return i18nMsg(`invoices-not-coded-${raison[0]}`, raison[1], { codes });
 	}
 	const entree = INVOICE_WARNING_LABELS[entreeDe(w)];
 	if (!entree) return texteBrut(w.code, w.details);

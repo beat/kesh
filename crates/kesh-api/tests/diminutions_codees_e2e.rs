@@ -21,8 +21,9 @@ use kesh_core::accounting::vat_form::{
     CHIFFRE_CONTRE_PRESTATIONS, CHIFFRE_DIMINUTIONS, CHIFFRE_EXONEREES, EntreeFormulaire,
     PeriodeCalendaire, calculer_formulaire,
 };
+use kesh_core::accounting::vat_lines::VatLineRole;
 use kesh_core::accounting::vat_returns::{
-    EnteteFige, InstantaneDecompte, VatReturnKind, instantane_du_formulaire,
+    EnteteFige, InstantaneDecompte, LigneInstantanee, VatReturnKind, instantane_du_formulaire,
 };
 use kesh_core::accounting::vat_settings::{
     Inscription, ReglageAnnee, VatConsideration, VatPeriodicity,
@@ -321,8 +322,9 @@ fn instantane_t1_2026() -> InstantaneDecompte {
         .0
 }
 
-/// Le T1 2026 déposé (aucune écriture comptée : le gel de la période suffit).
-async fn deposer_t1_2026(m: &M) {
+/// Le T1 2026 déposé, comptant les lignes données (aucune : le gel de la
+/// période suffit).
+async fn deposer_t1_2026(m: &M, lignes: &[LigneInstantanee]) {
     let s = &m.c.seeded;
     let instant: NaiveDateTime = d(2027, 1, 10).and_hms_opt(10, 0, 0).unwrap();
     let mut tx = m.c.pool.begin().await.unwrap();
@@ -334,7 +336,7 @@ async fn deposer_t1_2026(m: &M) {
         VatReturnKind::Initial,
         None,
         &instantane_t1_2026(),
-        &[],
+        lignes,
     )
     .await
     .unwrap();
@@ -682,7 +684,7 @@ async fn le_gel_tient_y_compris_au_repli(pool: MySqlPool) {
         facture(&m, "2025-11-11", vec![ligne(m.codes.reduit, "100", "2.6")]).await;
     let (id_solde, _) = facture(&m, "2025-11-12", vec![ligne(m.codes.normal, "100", "8.1")]).await;
     regler(&m, id_solde, "90", "2025-12-01").await;
-    deposer_t1_2026(&m).await;
+    deposer_t1_2026(&m, &[]).await;
     let (s, e) = avoir(&m, id_2025, "2026-02-10").await;
     assert_eq!((s, code_erreur(&e)), (409, "VAT_PERIOD_FILED"), "{e}");
     sqlx::query("UPDATE vat_codes SET active = FALSE WHERE id = ?")
@@ -1038,4 +1040,291 @@ async fn annulation_d_un_solde_neuf_et_ancien(pool: MySqlPool) {
         b.sort();
         assert_eq!(a, b, "codee = {codee}");
     }
+}
+
+// ---------------------------------------------------------------------------
+// Revue de code P1 — H1 : la base des parts sans TVA d'un solde codé
+// ---------------------------------------------------------------------------
+
+/// Un compte de produit de diminution (escompte porté en diminution de produit),
+/// désigné pour l'escompte et la perte ; rend son identifiant.
+async fn nature_de_produit(m: &M) -> i64 {
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO accounts (company_id, number, name, account_type) \
+         VALUES (?, '3800', 'Escomptes accordés fictifs', 'Revenue') RETURNING id",
+    )
+    .bind(m.c.seeded.company_id)
+    .fetch_one(&m.c.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE company_invoice_settings SET default_discount_account_id = ?, \
+         default_bad_debt_account_id = ? WHERE company_id = ?",
+    )
+    .bind(id)
+    .bind(id)
+    .bind(m.c.seeded.company_id)
+    .execute(&m.c.pool)
+    .await
+    .unwrap();
+    id
+}
+
+/// H1, de bout en bout : une vente d'exportation de 1000.00 validée, réglée de
+/// 980.00, soldée en escompte de 20.00 sur un compte de produit → une ligne de
+/// base codée au débit (code de la vente), aucun avertissement ; le décompte de
+/// la période : 200 = 980, 220 = 980 ; la concordance sans écart. Puis le même
+/// escompte dans la période suivante : −20 dans celle-ci.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn h1_l_escompte_d_une_exportation_reduit_200_et_220(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let nature = nature_de_produit(&m).await;
+    let (id, _) = facture(&m, "2025-01-10", vec![ligne(m.codes.export, "1000", "0")]).await;
+    regler(&m, id, "980", "2025-02-10").await;
+    let (s, w) = solder(&m, id, "discount", "2025-02-11").await;
+    assert_eq!(s, 200, "{w}");
+    assert_eq!(w["warnings"], json!([]), "{w}");
+    let mut l = lignes(&pool, je(&w)).await;
+    l.sort();
+    let mut attendu = vec![
+        (
+            nature,
+            dec!(20),
+            dec!(0),
+            Some(m.codes.export),
+            Some("base".to_string()),
+            Some(1),
+            None,
+        ),
+        (
+            m.c.seeded.accounts["1100"],
+            dec!(0),
+            dec!(20),
+            None,
+            None,
+            None,
+            None,
+        ),
+    ];
+    attendu.sort();
+    assert_eq!(
+        l, attendu,
+        "ligne de base codée au débit, prélevée sur la nature"
+    );
+    let t1 = formulaire(&m, 2025, 1).await;
+    assert_eq!(chiffre(&t1, CHIFFRE_CONTRE_PRESTATIONS), dec!(980), "{t1}");
+    assert_eq!(chiffre(&t1, CHIFFRE_EXONEREES), dec!(980), "{t1}");
+    let (s, conc) = get(&m.c, "/api/v1/vat-periods/2025/1/concordance").await;
+    assert_eq!(s, 200, "{conc}");
+    assert_eq!(conc["discrepancies"], json!([]), "{conc}");
+    assert_eq!(dec_de(&conc["difference"]["taxDue"]), dec!(0), "{conc}");
+
+    // Le même escompte dans la période suivante : −20 dans celle-ci.
+    let (id, _) = facture(&m, "2025-03-10", vec![ligne(m.codes.export, "1000", "0")]).await;
+    regler(&m, id, "980", "2025-03-20").await;
+    let (s, w) = solder(&m, id, "discount", "2025-04-15").await;
+    assert_eq!(s, 200, "{w}");
+    let t2 = formulaire(&m, 2025, 2).await;
+    assert_eq!(chiffre(&t2, CHIFFRE_CONTRE_PRESTATIONS), dec!(-20), "{t2}");
+    assert_eq!(chiffre(&t2, CHIFFRE_EXONEREES), dec!(-20), "{t2}");
+}
+
+/// H1 — une facture mêlant une vente taxée et une exportation, perte sur un compte
+/// de produit : la ligne de TVA à base déclarée de la part taxée, la ligne de base
+/// codée de l'exportation, le reste de la nature sans code ; un groupe par code.
+/// Sur un compte de charge, l'exportation garde l'avertissement `untaxed_part`
+/// (testé par `les_parts_sans_tva`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn h1_une_perte_mixte_sur_un_compte_de_produit(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let nature = nature_de_produit(&m).await;
+    let (id, _) = facture(
+        &m,
+        "2025-03-10",
+        vec![
+            ligne(m.codes.normal, "100", "8.1"),
+            ligne(m.codes.export, "100", "0"),
+        ],
+    )
+    .await;
+    let (s, w) = solder(&m, id, "bad_debt", "2025-04-16").await;
+    assert_eq!(s, 200, "{w}");
+    assert_eq!(w["warnings"], json!([]), "{w}");
+    let (g_n, g_e) = if m.codes.normal < m.codes.export {
+        (1, 2)
+    } else {
+        (2, 1)
+    };
+    let mut l = lignes(&pool, je(&w)).await;
+    l.sort();
+    let mut attendu = vec![
+        (
+            nature,
+            dec!(100),
+            dec!(0),
+            Some(m.codes.export),
+            Some("base".to_string()),
+            Some(g_e),
+            None,
+        ),
+        (nature, dec!(100), dec!(0), None, None, None, None),
+        (
+            m.c.tva_due,
+            dec!(8.10),
+            dec!(0),
+            Some(m.codes.normal),
+            Some("tax".to_string()),
+            Some(g_n),
+            Some(dec!(100)),
+        ),
+        (
+            m.c.seeded.accounts["1100"],
+            dec!(0),
+            dec!(208.10),
+            None,
+            None,
+            None,
+            None,
+        ),
+    ];
+    attendu.sort();
+    assert_eq!(l, attendu);
+    let t2 = formulaire(&m, 2025, 2).await;
+    assert_eq!(chiffre(&t2, CHIFFRE_EXONEREES), dec!(-100), "{t2}");
+    assert_eq!(chiffre(&t2, CHIFFRE_DIMINUTIONS), dec!(100), "{t2}");
+}
+
+// ---------------------------------------------------------------------------
+// Revue de code P1 — L7 : tests prescrits
+// ---------------------------------------------------------------------------
+
+/// AC-9 — l'annulation d'un solde compté dans un décompte déposé est refusée ;
+/// rien n'est écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_annulation_d_un_solde_compte_dans_un_decompte_depose_est_refusee(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (id, _) = facture(&m, "2026-01-10", vec![ligne(m.codes.normal, "100", "8.1")]).await;
+    regler(&m, id, "90", "2026-01-20").await;
+    let (s, w) = solder(&m, id, "discount", "2026-02-10").await;
+    assert_eq!(s, 200, "{w}");
+    let je_solde = je(&w);
+    let (ligne_tva, compte): (i64, i64) = sqlx::query_as(
+        "SELECT id, account_id FROM journal_entry_lines WHERE entry_id = ? AND vat_role = 'tax'",
+    )
+    .bind(je_solde)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    deposer_t1_2026(
+        &m,
+        &[LigneInstantanee {
+            journal_entry_id: je_solde,
+            journal_entry_line_id: ligne_tva,
+            entry_number: 1,
+            entry_date: d(2026, 2, 10),
+            account_id: compte,
+            account_number: "2200".into(),
+            vat_code_id: m.codes.normal,
+            vat_code: "VN".into(),
+            rate_category: Some("normal".into()),
+            vat_role: VatLineRole::Tax,
+            line_amount: dec!(1.36),
+            form_box: Some(303),
+            rate: Some(dec!(8.1)),
+            amount: dec!(-1.36),
+            base_amount: dec!(-16.74),
+        }],
+    )
+    .await;
+    let (_, liste) = get(&m.c, &format!("/api/v1/invoices/{id}/settlements")).await;
+    let sid = liste[1]["id"].as_i64().unwrap();
+    let (s, e) = post(
+        &m.c,
+        &format!("/api/v1/invoices/{id}/settlements/{sid}/cancel"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, 409, "{e}");
+    assert!(
+        ["VAT_RETURN_FROZEN", "VAT_PERIOD_FILED"].contains(&code_erreur(&e)),
+        "{e}"
+    );
+    let (_, apres) = get(&m.c, &format!("/api/v1/invoices/{id}/settlements")).await;
+    assert_eq!(
+        apres.as_array().unwrap().len(),
+        2,
+        "rien d'annulé : {apres}"
+    );
+}
+
+/// AC-10 (a, d) — `GET …/settlements` d'une facture d'une autre société : 404 ;
+/// l'export CSV des règlements porte la clé `vatCodeId` d'une part neuve.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_liste_d_une_autre_societe_et_l_export_csv(pool: MySqlPool) {
+    use kesh_api::auth::password::hash_password;
+    use kesh_db::entities::address::StructuredAddress;
+    use kesh_db::entities::{Language, NewCompany, NewUser, OrgType, Role};
+    use kesh_db::repositories::{companies, invoice_settlements, users};
+    let m = monter(&pool).await;
+    let (id, _) = facture(&m, "2025-03-10", vec![ligne(m.codes.normal, "100", "8.1")]).await;
+    regler(&m, id, "90", "2025-04-15").await;
+    let (s, w) = solder(&m, id, "discount", "2025-04-16").await;
+    assert_eq!(s, 200, "{w}");
+    // Une autre société, son administrateur.
+    let autre = companies::create(
+        &pool,
+        NewCompany {
+            name: "Autre société fictive SA".into(),
+            first_name: None,
+            last_name: None,
+            address_structured: StructuredAddress {
+                street: "Rue Test".into(),
+                building: "1".into(),
+                postal_code: "1000".into(),
+                city: "Lausanne".into(),
+                country: "CH".into(),
+            },
+            ide_number: None,
+            org_type: OrgType::Pme,
+            accounting_language: Language::Fr,
+            instance_language: Language::Fr,
+        },
+    )
+    .await
+    .unwrap()
+    .id;
+    let admin = users::create(
+        &pool,
+        NewUser {
+            username: format!("admin-{autre}"),
+            password_hash: hash_password("password123").unwrap(),
+            role: Role::Admin,
+            active: true,
+            company_id: autre,
+            email: None,
+        },
+    )
+    .await
+    .unwrap()
+    .id;
+    let jeton = forge_jwt(admin, "Admin", autre);
+    let (s, b) = get_avec(
+        &m.c,
+        &m.c.base_url,
+        &jeton,
+        &format!("/api/v1/invoices/{id}/settlements"),
+    )
+    .await;
+    assert_eq!(s, 404, "{b}");
+    // L'export CSV : la colonne `write_off_vat` porte la clé de la part codée.
+    let rows = invoice_settlements::list_for_invoice(&pool, m.c.seeded.company_id, id)
+        .await
+        .unwrap();
+    let mut csv = Vec::new();
+    kesh_api::exports::csv_tables::serialize_invoice_settlements_csv(&rows, &mut csv).unwrap();
+    let texte = String::from_utf8(csv).unwrap();
+    assert!(
+        texte.contains(&format!("\"\"vatCodeId\"\":{}", m.codes.normal)),
+        "{texte}"
+    );
 }

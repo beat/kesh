@@ -419,12 +419,20 @@ pub fn settlement_journal_lines(
 /// vente, rôle lu sur la ligne de TVA de la vente, groupe propre à l'écriture du
 /// solde, base déclarée = la base de la part) ; la ligne de la nature et la
 /// fraction de centime restent sans code (C-5-1).
+///
+/// Story 85-5, revue de code P1 (H1, C-5-21) : `bases_codees` — la base d'une
+/// part **sans TVA** (exportation, prestation à l'étranger, exclue), en **ligne
+/// de base codée au débit du compte de la nature**, prélevée sur son débit, pour
+/// que le formulaire réduise le chiffre de la vente. Vide pour le repli et pour
+/// une nature de type charge (l'appelant décide). Le reste du débit de la
+/// nature, s'il en reste, demeure une ligne sans code.
 pub fn write_off_journal_lines(
     nature_account_id: i64,
     receivable_account_id: i64,
     rounding_account_id: Option<i64>,
     amount: Decimal,
     vat_shares: &[PartDeSolde],
+    bases_codees: &[BaseDeSolde],
 ) -> Result<Vec<NewJournalEntryLine>, DbError> {
     let total_vat: Decimal = vat_shares.iter().map(|p| p.share.vat_amount).sum();
     if total_vat >= amount {
@@ -451,11 +459,30 @@ pub fn write_off_journal_lines(
             "solde : le débit du compte de la nature ({nature_debit}) n'est pas positif"
         )));
     }
+    // Les bases codées des parts sans TVA sont prélevées sur le débit de la
+    // nature ; elles ne peuvent pas le dépasser.
+    let total_bases: Decimal = bases_codees.iter().map(|b| b.montant).sum();
+    let reste_de_la_nature = nature_debit - total_bases;
+    if reste_de_la_nature < Decimal::ZERO || bases_codees.iter().any(|b| b.montant <= Decimal::ZERO)
+    {
+        return Err(DbError::Invariant(format!(
+            "solde : les bases codées ({total_bases}) dépassent le débit de la nature \
+             ({nature_debit}) ou ne sont pas positives"
+        )));
+    }
     let mut lines = Vec::new();
-    if !nature_debit.is_zero() {
+    lines.extend(bases_codees.iter().map(|b| NewJournalEntryLine {
+        account_id: nature_account_id,
+        debit: b.montant,
+        credit: Decimal::ZERO,
+        project_id: None,
+        foreign: None,
+        vat: Some(b.vat.clone()),
+    }));
+    if !reste_de_la_nature.is_zero() {
         lines.push(NewJournalEntryLine {
             account_id: nature_account_id,
-            debit: nature_debit,
+            debit: reste_de_la_nature,
             credit: Decimal::ZERO,
             project_id: None,
             foreign: None,
@@ -515,6 +542,16 @@ pub struct PartDeSolde {
     pub account_id: i64,
     /// Les attributs de la ligne de TVA, `None` pour une part non codée.
     pub vat: Option<kesh_core::accounting::vat_lines::LineVat>,
+}
+
+/// La base d'une part **sans TVA** d'un solde codé, écrite en ligne de base
+/// codée au débit du compte de la nature (Story 85-5, revue de code P1, H1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BaseDeSolde {
+    /// La base de la part, au centime, strictement positive.
+    pub montant: Decimal,
+    /// Les attributs : code de la vente, rôle `base`, groupe propre à l'écriture.
+    pub vat: kesh_core::accounting::vat_lines::LineVat,
 }
 
 /// La ventilation figée d'un solde, telle que persistée en `write_off_vat` :

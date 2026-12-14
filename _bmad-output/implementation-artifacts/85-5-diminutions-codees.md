@@ -562,6 +562,13 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
   une facture client ne peut pas porter ce code (refus `VAT_SALE_CODE_EXPECTED` à la validation, genre `purchase`),
   donc aucun miroir ni aucune part ne l'hérite ; le test direct demandé par l'intégration de 85-7a (L2) est laissé à
   85-8 (fiche cadre), proposé en issue si 85-8 ne le prend pas.
+- **C-5-21** *(revue de code P1, H1 ; décision du coordinateur du 2026-12-14 ; rouvre Q-5-2 et remplace la limite de
+  C-5-4 pour une nature qui n'est pas une charge ; au registre)* — La part **sans TVA** d'un solde codé s'écrit en
+  **ligne de base codée au débit du compte de la nature** (code de la vente, rôle `base`, groupe propre, montant = base
+  de la part), prélevée sur le débit de la nature : le formulaire réduit le chiffre de la vente (200 et 220 pour une
+  exportation) dans la période du solde. Quand le compte de la nature est une **charge** (code de vente refusé au
+  débit, rang 8), la part n'est pas reportée et `untaxed_part` reste (texte sans chiffre en dur). Q-5-2 est ainsi
+  tranchée « oui » pour une nature de produit ; la limite ne demeure que pour une nature de charge.
 
 ## Notes de version
 
@@ -799,6 +806,38 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
 - 2026-12-14 — **Développement** (lots A et B livrés ensemble, un commit de code `fc86dc015` puis un commit de test
   `267dce5fb` : la revue peut les lire en deux lots, mêmes fichiers séparés par module). Choix C-5-16 à C-5-20, Q-5-3.
   Statut `review`. Détail : Dev Agent Record.
+- 2026-12-14 — **Revue de code P1** (passe complète, modèle A ; rapport `85-5-review-p1.md`) : 0 CRITICAL, 1 HIGH,
+  2 MEDIUM, 9 LOW. Prémisses vérifiées au code avant chaque correctif.
+  - **H1 corrigé** (défaut comptable, décision du coordinateur ; C-5-21 au registre et ici, Q-5-2 rouverte) : prémisse
+    vérifiée — `vat_form.rs` ne compte une part de code non imposable que par une ligne de base, et le solde n'en
+    écrivait aucune. Le solde codé écrit désormais la base de chaque part sans TVA en ligne de base codée au débit du
+    compte de la nature (`vat::parts_sans_tva`, `invoice_settlements::BaseDeSolde`, `write_off_journal_lines(…,
+    bases_codees)`, groupes sur les codes écrits), sauf nature de type charge (`untaxed_part` gardé, lu sur le type
+    du compte sous verrou). Tests : `h1_l_escompte_d_une_exportation_reduit_200_et_220` (exportation 1000.00 validée,
+    réglée de 980.00, escompte 20.00 : lignes exactes, 200 = 980 et 220 = 980, concordance sans écart ; escompte dans
+    la période suivante : 200 = −20, 220 = −20), `h1_une_perte_mixte_sur_un_compte_de_produit`, `la_base_des_parts_sans_tva`
+    (cœur). Mutation « ligne de base retirée » : les deux tests H1 rouges (journal `e855/mut-p1.log`).
+  - **M1 corrigé** (contrat et manuel ; l'AC-1 ne fait juger le gel qu'à l'étape 4 : le code est conforme, le texte
+    ne l'était pas) : `docs/api-external.md` (paragraphes et tableaux du solde et de l'avoir) et `facturation.tex`
+    disent exactement quand `VAT_PERIOD_FILED` s'applique (vente et document codés, année servie, ligne codée écrite ;
+    y compris le repli d'un code inutilisable ; jamais les replis des étapes 1 à 3).
+  - **M2 corrigé** : l'avis `code_unusable` se lit par famille de refus (code ; compte de produit devenu une charge ;
+    autre compte), sans constante (charte ME6), avec le recours d'un administrateur ; trois clés par locale
+    (`invoices-not-coded-code-unusable-{code,expense,account}`), l'ancienne retirée ; `invoice-warnings.test.ts`
+    réécrit (test qui rougit si une constante est affichée).
+  - **LOW du périmètre corrigés** : L1 (taux écrit une fois dans le détail du solde : libellé du code, ou taux seul pour
+    une part sans code ; montant après « : ») ; L5 (`untaxed_part` sans « 200 et 220 », la cause dite : nature de
+    charge) ; L6 (`l_etape_4_juge_la_liste_finale` : témoin d'une liste valide qui se replie, puis la liste modifiée
+    jugée) ; L7 (annulation d'un solde compté dans un décompte déposé → 409, `GET …/settlements` d'une autre société →
+    404, export CSV avec `vatCodeId`) et mutations M2, M3, M10 jouées et rouges ; L8 (captures `01`/`02` d'un avoir à
+    deux codes, `06-solde-bandeau`) ; L9 (ligne du tableau des refus du solde limitée au repli).
+  - **Renvoyés en issue** (hors périmètre) : L2 (repli d'une vente codée à deux comptes de TVA), L3 (recodage partiel,
+    deux codes de même taux), L4 (test direct SANSIP, ou 85-8).
+  - **Gates** : fmt vert ; clippy `-D warnings` vert (`clippy-p1`) ; nextest ciblée `cible-p1` 1596/1596 ; **nextest
+    complète `review-p1` : 9008/9008 passés, 29 ignorés** ; `front.sh review-p1` : check, lint-i18n, build verts,
+    test:unit **521 fichiers, 9165 passés** ; **E2E partiel `e2e-review-p1`** (diminutions-codees, invoice-write-off,
+    credit-notes, invoices-settlement-cancel) : **11 passés, 0 échec**. Mutations `mut-p1` (H1, M2, M3, M10 en lot
+    disjoint) : rouges attendus, annulées.
 
 ## Dev Agent Record
 

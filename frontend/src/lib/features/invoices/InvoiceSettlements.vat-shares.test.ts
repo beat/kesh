@@ -46,7 +46,11 @@ const solde: InvoiceSettlementResponse = {
 afterEach(() => cleanup());
 
 describe('InvoiceSettlements — parts de TVA d’un solde (85-5)', () => {
-	it('le taux à la forme de chaque locale (mutation : taux brut « 8.10 »)', () => {
+	it('le taux d’une part sans code, à la forme de chaque locale (mutation : taux brut « 8.10 »)', () => {
+		const parTaux: InvoiceSettlementResponse = {
+			...solde,
+			vatShares: [{ ratePercent: '8.10', baseHt: '16.74', vatAmount: '1.36', vatCodeId: null }],
+		};
 		for (const [locale, attendu] of [
 			['fr-CH', '8,1 %'],
 			['de-CH', '8.1 %'],
@@ -54,7 +58,7 @@ describe('InvoiceSettlements — parts de TVA d’un solde (85-5)', () => {
 			['en-CH', '8.1%'],
 		] as const) {
 			etat.locale = locale;
-			const r = render(InvoiceSettlements, { settlements: [solde], canManage: true, onCancel: vi.fn() });
+			const r = render(InvoiceSettlements, { settlements: [parTaux], canManage: true, onCancel: vi.fn() });
 			expect(r.getByTestId('invoice-settlement-vat-share-rate').textContent?.trim()).toBe(attendu);
 			cleanup();
 		}
@@ -68,6 +72,9 @@ describe('InvoiceSettlements — parts de TVA d’un solde (85-5)', () => {
 		expect(part.textContent).toContain('TVA corrigée');
 		expect(part.textContent).not.toContain('#3');
 		expect(r.getByTestId('invoice-settlement-vat-share-amount').textContent).toContain('1.36');
+		// Revue de code P1 (L1) : le taux n'est écrit qu'une fois, dans le libellé du code.
+		expect(r.queryByTestId('invoice-settlement-vat-share-rate')).toBeNull();
+		expect(part.textContent).toMatch(/:\s*1\.36/);
 	});
 
 	it('un règlement et un solde sans part ne montrent aucune TVA (mutation : liste vide rendue)', () => {

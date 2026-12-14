@@ -93,12 +93,16 @@
 									{#each s.vatShares ?? [] as part, i (i)}
 										<li data-testid="invoice-settlement-vat-share">
 											{i18nMsg('invoices-settlements-vat-share', 'TVA corrigée')}
+											<!-- Revue de code P1 (L1) : le taux s'écrit une fois — dans le libellé
+											     du code, ou seul pour une part sans code ; le montant après « : ». -->
 											{#if part.vatCodeId !== null}
-												<VatCodeLabel codeId={part.vatCodeId} {codes} />
+												<VatCodeLabel codeId={part.vatCodeId} {codes} testid="invoice-settlement-vat-share-code" />
+											{:else}
+												<span data-testid="invoice-settlement-vat-share-rate">
+													{libelleTaux(part.ratePercent, i18nLocale())}
+												</span>
 											{/if}
-											<span data-testid="invoice-settlement-vat-share-rate">
-												{libelleTaux(part.ratePercent, i18nLocale())}
-											</span>
+											:
 											<span class="font-mono" data-testid="invoice-settlement-vat-share-amount">
 												{formatExactAmount(part.vatAmount)}
 											</span>

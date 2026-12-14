@@ -233,17 +233,34 @@ pub fn codes_sans_tva(
     total_ttc: Decimal,
     amount: Decimal,
 ) -> Vec<i64> {
+    parts_sans_tva(entrees, total_ttc, amount)
+        .into_iter()
+        .map(|(code, _)| code)
+        .collect()
+}
+
+/// Les parts **sans TVA** d'un solde, par code (Story 85-5, revue de code P1,
+/// H1) : `(code, base au prorata)`, les mêmes entrées que [`codes_sans_tva`]
+/// (code posé, taux nul, base au prorata non nulle), les bases d'un même code
+/// réunies, codes croissants. La base est celle que le solde porte en **ligne de
+/// base codée au débit**, pour que le formulaire réduise le chiffre de la vente.
+pub fn parts_sans_tva(
+    entrees: &[EntreeVentilation],
+    total_ttc: Decimal,
+    amount: Decimal,
+) -> Vec<(i64, Decimal)> {
+    use std::collections::BTreeMap;
     if total_ttc <= Decimal::ZERO || amount <= Decimal::ZERO {
         return Vec::new();
     }
-    let mut codes: Vec<i64> = entrees
-        .iter()
-        .filter(|e| e.taux.is_zero() && !au_prorata(e.net, total_ttc, amount).is_zero())
-        .filter_map(|e| e.code_id)
-        .collect();
-    codes.sort_unstable();
-    codes.dedup();
-    codes
+    let mut parts: BTreeMap<i64, Decimal> = BTreeMap::new();
+    for e in entrees.iter().filter(|e| e.taux.is_zero()) {
+        let base = au_prorata(e.net, total_ttc, amount);
+        if let (Some(code), false) = (e.code_id, base.is_zero()) {
+            *parts.entry(code).or_insert(Decimal::ZERO) += base;
+        }
+    }
+    parts.into_iter().collect()
 }
 
 /// Ventile, au prorata du pied de la facture, la TVA que corrige le **solde**
@@ -531,6 +548,30 @@ mod tests {
         // L'exportation reste visible dans les entrées.
         assert_eq!(codes_sans_tva(&entrees, p.total, p.total), vec![5]);
         assert!(une_base_non_nulle(&entrees, p.total, p.total));
+    }
+
+    /// Revue de code P1 (H1) — la base de la part sans TVA, au prorata : une vente
+    /// d'exportation de 1000, escompte de 20 → base 20.00 ; mêlée à une vente
+    /// taxée, la base suit le total TTC.
+    #[test]
+    fn la_base_des_parts_sans_tva() {
+        let p = pied_code(&[(dec!(1000), dec!(0), Some(5))]);
+        let e = entrees_par_code(&p.par_taux);
+        assert_eq!(
+            parts_sans_tva(&e, p.total, dec!(20)),
+            vec![(5, dec!(20.00))]
+        );
+        let p = pied_code(&[
+            (dec!(100), dec!(8.1), Some(9)),
+            (dec!(100), dec!(0), Some(5)),
+        ]);
+        let e = entrees_par_code(&p.par_taux);
+        // 20.81 × 100 / 208.10 = 10.00.
+        assert_eq!(
+            parts_sans_tva(&e, p.total, dec!(20.81)),
+            vec![(5, dec!(10.00))]
+        );
+        assert!(parts_sans_tva(&e, p.total, dec!(0)).is_empty());
     }
 
     #[test]

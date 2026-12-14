@@ -34,7 +34,9 @@ const CLES = [
 	'invoices-write-off-vat-note',
 	'invoices-settlements-vat-share',
 	'invoices-not-coded-origin-not-coded',
-	'invoices-not-coded-code-unusable',
+	'invoices-not-coded-code-unusable-code',
+	'invoices-not-coded-code-unusable-expense',
+	'invoices-not-coded-code-unusable-account',
 	'invoices-not-coded-untaxed-part',
 ];
 
@@ -53,7 +55,10 @@ describe('textes des diminutions codées (85-5)', () => {
 				expect(texte, `${locale} ${cle}`).toBeTruthy();
 				expect(texte).not.toMatch(/epic|\b8[5-7]-\d/i);
 			}
-			expect(c.get('invoices-not-coded-code-unusable')).toContain('{ $refusal }');
+			// Revue de code P1 (M2, L5) : ni constante technique ni chiffre du formulaire en dur.
+			for (const cle of CLES.filter((k) => /code-unusable|untaxed-part/.test(k))) {
+				expect(c.get(cle), `${locale} ${cle}`).not.toMatch(/VAT_[A-Z_]+|\$refusal|\b2[0-3]\d\b/);
+			}
 			expect(c.get('invoices-not-coded-untaxed-part')).toContain('{ $codes }');
 		}
 	});
