@@ -769,6 +769,27 @@ Lead.
   lint, build) ; E2E partiel `e2e-review-p1` (14 specs, dont `vat-assistant` et `journal-entry-line-attributes`)
   **65 passés** ; nextest ciblée (catalogues : `kesh-i18n`, `textes_coherents`, `i18n_e2e`, `vat_codes_libelles`)
   **121/121** ; aucun fichier Rust touché (cargo fmt et clippy sans objet).
+- 2026-12-14 — **Revue de code P2** (passe complète, modèle B) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW, tous du périmètre,
+  corrigés en un lot (prémisses relues au code) :
+  - **L1** (`SupplierInvoiceLine.svelte:192`) : *Prix HT/TTC* aligné à droite (FO7), comme la TVA facturée et la valeur
+    déclarée.
+  - **L2** (`[id]/+page.svelte:1362-1364`) : `<tfoot>` réindenté, `colspan={8}` (la ligne n'existe qu'avec la colonne).
+  - **L3** : l'avertissement de groupe de la fiche fournisseur nomme le **code** du groupe (« Écriture d'achat, code TVA
+    <libellé du code, taux et chiffre> : … ») — `groupesDesCodes` (`supplier-invoice-detail-vat.ts`) : l'écriture numérote
+    les codes de la pièce dans l'ordre de leurs identifiants (85-7a, `docs/api-external.md`), le groupe N est le N-ième
+    code distinct des lignes ; quatre locales ; tests (table, fiche, fonction).
+  - **L4** : captures sans l'en-tête collant (`.sticky` figé le temps de la capture ; formulaire capturé seul sur les
+    pages de saisie) ; complétion illustrée sur un cas juste (92.51 HT + 7.49 = 100.00, montant du QR, aucun écart) ;
+    colonne *Code TVA* élargie (quatre colonnes de la grille, description réduite à trois). Reste : le champ fermé du
+    sélecteur commun tient sur une ligne et perd le code d'un libellé long à 1280 px — écart écrit au fichier d'epic,
+    § *Reprises pour l'epic d'écran* (composant commun).
+  - **L5** : tests de `_rateTouched` — ligne relue d'un brouillon (taux 0) = touchée (proposition non appliquée, taux
+    gardé, rien d'envoyé de plus) ; compte changé après le choix d'un taux (nouvelle proposition non appliquée, taux
+    choisi gardé). Mutation `_rateTouched: true → false` dans `formLineFromResponse` jouée : rouge (`vitest-p2-mutation`,
+    1 test), annulée.
+  Gates au `2e1ef0cda` (dernier commit de code ; le commit suivant ne touche que l'E2E) : `front.sh review-p2` vert
+  (523 fichiers, **9243 tests**, check 0 erreur, lint, build) ; E2E partiel `e2e-review-p2` (4 specs) **27 passés**, puis
+  `e2e-review-p2b` (spec neuve, captures reprises) **7 passés** ; nextest ciblée des catalogues **121/121**.
 
 ## Dev Agent Record
 
