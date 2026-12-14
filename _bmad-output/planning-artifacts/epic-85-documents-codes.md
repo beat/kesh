@@ -272,6 +272,8 @@ factures fournisseur.
   contact n'est pas montré sur la page du système de design, et aucune garde d'inventaire ne le relève.
 - **85-4b — écarts laissés sur les écrans touchés** (contacts et articles) : fiche en page entière (TE2), tableaux
   (TA1), dates natives (FO6, cf. #1897), boutons de consultation (NA4).
+- **85-7b — écarts laissés sur la saisie et la fiche des factures fournisseur** : pas d'« Annuler » en pied (BO1),
+  dates natives (FO6, cf. #1897), tableau de la fiche fait main (TA1).
 
 ## Notes de version
 
