@@ -157,4 +157,14 @@ describe('proposeVatCode', () => {
 			'/api/v1/vat-codes/proposal?context=purchase_document&accountId=12&date=2026-03-10',
 		);
 	});
+
+	// Story 85-7b (AC-4, C-7b-11) — la variante d'achat du contexte : `accountId` requis, jamais
+	// `productId` ; sans contexte, la requête d'avant.
+	it('contexte d’achat : `context=purchase_document`, le compte et la date, jamais `productId`', async () => {
+		get.mockResolvedValueOnce({ vatCodeId: 5, source: 'account', method: 'effective', acquisitionCodeId: 9 });
+		const r = await proposeVatCode(40, '2026-06-15', { context: 'purchase_document' });
+		expect(get).toHaveBeenCalledWith('/api/v1/vat-codes/proposal?context=purchase_document&accountId=40&date=2026-06-15');
+		expect(String(get.mock.calls[0][0])).not.toContain('productId');
+		expect(r.acquisitionCodeId).toBe(9);
+	});
 });

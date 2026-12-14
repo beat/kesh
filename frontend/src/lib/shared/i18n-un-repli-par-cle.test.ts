@@ -325,7 +325,9 @@ const PREFIXES = [
  * 497 + 32 (89-1 : 495 → 527) = **529**, relevé par la garde.
  */
 // Fusion de la v0.26.0 dans la release des Epics 81 à 83 : 533, relevé par la garde (529 avant).
-const CLES_RELEVEES = 533;
+// Story 85-7b : **588**, relevé par la garde (« expected 588 to be 533 ») — ligne codée, bascule
+// HT / TTC, totaux du miroir, colonnes et refus de la fiche ; `-line-ht` et `-line-total` retirées.
+const CLES_RELEVEES = 588;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
@@ -369,11 +371,15 @@ describe('une clé, un repli — domaine supplier-invoices', () => {
 	it('les deux totaux restent DEUX clés — la fusion ne peut pas revenir', () => {
 		const releve = replisParCle();
 		// ⚠️ L'assertion porte sur les DEUX sens, pas seulement sur l'existence des clés :
-		// une fusion qui ferait disparaître `-line-total` passerait un simple `toBeDefined`.
+		// une fusion qui ferait disparaître la clé de la colonne de brut passerait un simple
+		// `toBeDefined`. Story 85-7b (AC-11) : la colonne « Total HT » de la fiche (`-line-total`,
+		// fausse pour une pièce en TTC) est remplacée par *Net* et *Brut* ; la garde porte sur la
+		// clé neuve du brut d'une ligne (`-detail-col-gross`), jamais fusionnée avec `-col-total`.
 		const colTotal = releve.get('supplier-invoices-col-total');
-		const ligneTotal = releve.get('supplier-invoices-line-total');
+		const colBrut = releve.get('supplier-invoices-detail-col-gross');
 		expect([...(colTotal?.keys() ?? [])]).toEqual(['TTC']);
-		expect([...(ligneTotal?.keys() ?? [])]).toEqual(['Total HT']);
+		expect([...(colBrut?.keys() ?? [])]).toEqual(['Brut']);
+		expect(releve.get('supplier-invoices-line-total')).toBeUndefined();
 	});
 
 	// ⚠️ **La fusion ne peut pas revenir — et la garde générique ci-dessus ne suffirait PAS à

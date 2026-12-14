@@ -36,7 +36,11 @@ import {
 	VAT_SETTINGS_WARNING_LABELS,
 } from '$lib/features/vat-settings/vat-settings-labels';
 import { VAT_ENTRY_WARNING_LABELS } from '$lib/features/journal-entries/vat-entry-warnings';
-import { INVOICE_WARNING_LABELS, NOT_CODED_REASON_LABELS } from '$lib/features/invoices/invoice-warnings';
+import {
+	INVOICE_WARNING_LABELS,
+	NOT_CODED_REASON_LABELS,
+	UNCOUNTED_LINE_LABELS,
+} from '$lib/features/invoices/invoice-warnings';
 import {
 	VAT_RECODING_REASON_LABELS,
 	VAT_RECODING_REFUSAL_LABELS,
@@ -1694,7 +1698,9 @@ const ATTENDU = {
 	// Story 85-4b : **5256**, relevé par la garde (« expected 5256 to be 5230 ») — colonne et
 	// proposition du formulaire de facture, pied commun, avertissements, fiche, panneaux de
 	// l'article et du contact, numéro TVA, type de prix ; « Total HT » retiré.
-	sitesTotal: 5256,
+	// Story 85-7b : **5320**, relevé par la garde (« expected 5320 to be 5256 ») — ligne codée de la
+	// facture fournisseur, bascule HT / TTC, totaux, fiche codée et refus de validation.
+	sitesTotal: 5320,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1743,7 +1749,9 @@ const ATTENDU = {
 	// Story 85-4b (AC-8) : **30 → 32** — `lib/features/invoices/invoice-warnings.ts`, deux tables
 	// closes, un site chacune : `invoices-warning-` (les avertissements d'une écriture de document)
 	// et `invoices-not-coded-` (les raisons de `VAT_DOCUMENT_NOT_CODED`).
-	sitesGabarit: 32,
+	// Story 85-7b (AC-12) : **32 → 33** — même fichier, `invoices-uncounted-` (les lignes
+	// d'acquisition et de TVA seule qu'une année non servie ne compte pas).
+	sitesGabarit: 33,
 	litterauxMin: 1050,
 	clesDepuisTsMin: 5
 } as const;
@@ -1862,9 +1870,13 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	// raisons de `VAT_DOCUMENT_NOT_CODED` (86-4b y ajoute les siennes, 87-1b en retire `received`).
 	'invoices-warning-': [
 		'rate-from-code', 'rate-missing-at-date', 'amount-deviation', 'proposal-not-applied',
-		'proposal-not-applied-no-rate', 'country-domestic', 'country-foreign-vat-number'
+		'proposal-not-applied-no-rate', 'country-domestic', 'country-foreign-vat-number',
+		// Story 85-7b (AC-12) : le fournisseur étranger d'un achat sans impôt préalable.
+		'foreign-supplier-no-input-tax'
 	],
 	'invoices-not-coded-': ['net-tax-rate', 'flat-rate', 'received'],
+	// Story 85-7b (AC-12) : les lignes qu'une année non servie ne compte pas, par forme.
+	'invoices-uncounted-': ['acquisition', 'vat-only'],
 	// Story 81-1c (AC-13) : 235 ajouté, 383 retiré (le chiffre de la dette d'une acquisition se
 	// déduit du taux ; celui de sa déduction, 400 ou 405, a déjà son libellé — Story 83-4a).
 	// Story 81-6 (AC-2) : 200 retiré (total que le décompte calcule, chiffre d'aucun code).
@@ -2037,6 +2049,8 @@ const CARDINALITES: Record<string, number> = {
 	// Story 85-4b (AC-8) : LUES depuis la production, comme les précédentes.
 	'invoices-warning-': Object.keys(INVOICE_WARNING_LABELS).length,
 	'invoices-not-coded-': Object.keys(NOT_CODED_REASON_LABELS).length,
+	// Story 85-7b (AC-12) : LUE depuis la production, comme les précédentes.
+	'invoices-uncounted-': Object.keys(UNCOUNTED_LINE_LABELS).length,
 	// Story 82-3c (AC-8) : LUES depuis la production, comme les précédentes.
 	'vat-recoding-refusal-': Object.keys(VAT_RECODING_REFUSAL_LABELS).length,
 	'vat-recoding-reason-': Object.keys(VAT_RECODING_REASON_LABELS).length,
@@ -2177,6 +2191,7 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	// Story 85-4b (AC-8) — les deux tables des avertissements d'une écriture de document.
 	'lib/features/invoices/invoice-warnings.ts  invoices-warning-',
 	'lib/features/invoices/invoice-warnings.ts  invoices-not-coded-',
+	'lib/features/invoices/invoice-warnings.ts  invoices-uncounted-',
 	// Story 82-3c (AC-8) — un site de gabarit par table close de l'écran du recodage.
 	'lib/features/vat-recoding/vat-recoding.ts  vat-recoding-refusal-',
 	'lib/features/vat-recoding/vat-recoding.ts  vat-recoding-reason-',

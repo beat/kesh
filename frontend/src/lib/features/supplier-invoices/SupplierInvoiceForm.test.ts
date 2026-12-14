@@ -39,6 +39,15 @@ const getVatRatesMock = vi.fn();
 vi.mock('$lib/features/vat-rates/vat-rates.store.svelte', () => ({
 	getVatRates: (date?: string) => getVatRatesMock(date),
 }));
+// Story 85-7b (AC-1, AC-2) : le formulaire lit le statut TVA et les codes de la date (`VatEntry`) ;
+// ici une société non inscrite, sans code : le formulaire d'avant, plus la bascule HT / TTC.
+vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
+	getVatStatus: vi.fn(async () => ({ subject: false, reason: 'not_registered', registration: null, setting: null })),
+}));
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({
+	listVatCodes: vi.fn(async () => []),
+	proposeVatCode: vi.fn(async () => ({ vatCodeId: null, source: null, method: null })),
+}));
 
 import SupplierInvoiceForm from './SupplierInvoiceForm.svelte';
 import { scanQrSupplierInvoice } from './supplier-invoices.api';

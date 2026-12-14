@@ -56,6 +56,17 @@ export const INVOICE_WARNING_LABELS: Record<string, [string, string]> = {
 	'VAT_CODE_PROPOSAL_NOT_APPLIED/no_rate': ['proposal-not-applied-no-rate', 'Ligne { $line } : le code proposé { $label } n’a pas été posé, le taux de la ligne ({ $sent } %) diffère. La ligne est restée sans code : codez-la avant la validation.'],
 	'VAT_CODE_COUNTRY_MISMATCH/domestic_customer': ['country-domestic', 'Ligne { $line } : code d’exportation ou de prestation à l’étranger pour un client en { $country }. Vérifiez le code de la ligne.'],
 	'VAT_CODE_COUNTRY_MISMATCH/foreign_customer_with_vat_number': ['country-foreign-vat-number', 'Ligne { $line } : ligne imposable en Suisse pour un client en { $country } qui a un numéro TVA. Vérifiez le code de la ligne.'],
+	VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX: ['foreign-supplier-no-input-tax', 'Ligne { $line } : code sans impôt préalable chez un fournisseur établi hors de Suisse et du Liechtenstein ; l’impôt sur les acquisitions est peut-être dû. Vérifiez le code de la ligne.'],
+};
+
+/**
+ * Story 85-7b (AC-12) — `VAT_DOCUMENT_NOT_CODED` d'une facture fournisseur, **par forme** d'une
+ * ligne de `details.uncountedLines` (85-7a AC-10) → `[suffixe, repli]` : une phrase par ligne, qui
+ * nomme sa position et sa forme.
+ */
+export const UNCOUNTED_LINE_LABELS: Record<string, [string, string]> = {
+	acquisition: ['acquisition', 'Ligne { $line } (acquisition) : écrite comme une charge ordinaire, sans impôt sur les acquisitions ni déduction.'],
+	vat_only: ['vat-only', 'Ligne { $line } (TVA d’importation) : écrite comme une charge ordinaire, sans impôt sur les acquisitions ni déduction.'],
 };
 
 /**
@@ -98,6 +109,20 @@ function entreeDe(w: DocumentWarning): string {
 	return w.code;
 }
 
+/**
+ * Story 85-7b (AC-12) — les phrases des lignes que l'écriture d'une année non servie ne compte pas
+ * (`details.uncountedLines`) : une par ligne, sa position et sa forme ; une forme inconnue, par son
+ * jeton brut (rien ne se perd).
+ */
+function lignesNonComptees(d: Record<string, unknown>): string[] {
+	const brut = Array.isArray(d.uncountedLines) ? (d.uncountedLines as Record<string, unknown>[]) : [];
+	return brut.map((l) => {
+		const entree = typeof l.form === 'string' ? UNCOUNTED_LINE_LABELS[l.form] : undefined;
+		if (!entree) return texteBrut('uncountedLines', l);
+		return i18nMsg(`invoices-uncounted-${entree[0]}`, entree[1], { line: String(l.position ?? '—') });
+	});
+}
+
 /** Le texte brut d'un avertissement que la table ne connaît pas : son code et son `details`. */
 function texteBrut(code: string, details: unknown): string {
 	return i18nMsg('invoices-warning-unknown', '{ $code } { $details }', {
@@ -117,7 +142,7 @@ export function texteDAvertissement(w: DocumentWarning, ctx: ContexteDAvertissem
 				details: JSON.stringify(d),
 			});
 		}
-		return i18nMsg(`invoices-not-coded-${raison[0]}`, raison[1]);
+		return [i18nMsg(`invoices-not-coded-${raison[0]}`, raison[1]), ...lignesNonComptees(d)].join(' ');
 	}
 	const entree = INVOICE_WARNING_LABELS[entreeDe(w)];
 	if (!entree) return texteBrut(w.code, w.details);
@@ -131,7 +156,8 @@ export function texteDAvertissement(w: DocumentWarning, ctx: ContexteDAvertissem
 		// contact), sinon celui du contexte (`supplyCountry` de la fiche).
 		country: typeof w.country === 'string' && w.country !== '' ? w.country : (ctx.country ?? '—'),
 		category: String(w.category ?? d.category ?? ''),
-		found: String(w.found ?? ''),
-		expected: String(w.expected ?? ''),
+		// Story 85-7b : l'écart d'une ligne de facture fournisseur porte ses montants dans `details`.
+		found: String(w.found ?? d.found ?? ''),
+		expected: String(w.expected ?? d.expected ?? ''),
 	});
 }

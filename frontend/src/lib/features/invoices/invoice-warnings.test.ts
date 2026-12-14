@@ -97,6 +97,8 @@ describe('texteDAvertissement (AC-8)', () => {
 		expect(Object.keys(INVOICE_WARNING_LABELS).sort()).toEqual(
 			[
 				'VAT_AMOUNT_DEVIATION',
+				// Story 85-7b : le fournisseur étranger d'un achat sans impôt préalable.
+				'VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX',
 				'VAT_CODE_COUNTRY_MISMATCH/domestic_customer',
 				'VAT_CODE_COUNTRY_MISMATCH/foreign_customer_with_vat_number',
 				'VAT_CODE_PROPOSAL_NOT_APPLIED',
@@ -105,6 +107,52 @@ describe('texteDAvertissement (AC-8)', () => {
 				'VAT_RATE_MISSING_AT_DATE',
 			].sort(),
 		);
+	});
+});
+
+// Story 85-7b (AC-12) — les cas de la facture fournisseur, dans la même table.
+describe('texteDAvertissement — facture fournisseur (85-7b, AC-12)', () => {
+	it('VAT_AMOUNT_DEVIATION de ligne : montants lus dans `details`', () => {
+		const w: DocumentWarning = { code: 'VAT_AMOUNT_DEVIATION', line: 2, details: { expected: '8.10', found: '0.00' } };
+		expect(texteDAvertissement(w, CTX)).toBe('Ligne 2 : la TVA (0.00) s’écarte de la base × le taux (8.10).');
+	});
+
+	it('VAT_AMOUNT_DEVIATION de groupe (validation) : la forme de l’écriture, montants au premier niveau', () => {
+		const w: DocumentWarning = { code: 'VAT_AMOUNT_DEVIATION', line: 4, group: 2, expected: '8.10', found: '8.12' };
+		const t = texteDAvertissement(w, CTX);
+		expect(t).toContain('8.12');
+		expect(t).toContain('8.10');
+	});
+
+	it('VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX : la ligne, l’impôt sur les acquisitions peut-être dû', () => {
+		const t = texteDAvertissement({ code: 'VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX', line: 3 }, CTX);
+		expect(t).toContain('Ligne 3');
+		expect(t).toContain('impôt sur les acquisitions');
+	});
+
+	it('VAT_DOCUMENT_NOT_CODED et `uncountedLines` : une phrase par ligne, qui nomme la position et la forme (mutation)', () => {
+		const w: DocumentWarning = {
+			code: 'VAT_DOCUMENT_NOT_CODED',
+			details: {
+				reason: 'net_tax_rate',
+				uncountedLines: [
+					{ position: 2, form: 'acquisition' },
+					{ position: 4, form: 'vat_only' },
+				],
+			},
+		};
+		const t = texteDAvertissement(w, CTX);
+		expect(t).toContain('taux de la dette fiscale nette');
+		expect(t).toContain('Ligne 2 (acquisition) : écrite comme une charge ordinaire, sans impôt sur les acquisitions ni déduction.');
+		expect(t).toContain('Ligne 4 (TVA d’importation) : écrite comme une charge ordinaire, sans impôt sur les acquisitions ni déduction.');
+	});
+
+	it('`uncountedLines` d’une forme inconnue : rien ne se perd (jeton brut)', () => {
+		const w: DocumentWarning = {
+			code: 'VAT_DOCUMENT_NOT_CODED',
+			details: { reason: 'flat_rate', uncountedLines: [{ position: 1, form: 'autre' }] },
+		};
+		expect(texteDAvertissement(w, CTX)).toContain('autre');
 	});
 });
 
