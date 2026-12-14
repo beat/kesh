@@ -448,6 +448,9 @@ describe('Story 85-4b (AC-1) — codesDeVente', () => {
 
 	it('ni achat, ni acquisition, ni correction ; jamais une diminution (chiffre 235)', () => {
 		for (const c of ['IPM', 'IPI', 'APSETRM', 'DEGR', 'COR']) expect(ventes).not.toContain(c);
+		// Story 85-7b (revue d'intégration de 85-4b) : l'achat sans impôt préalable, d'achat sans
+		// chiffre ni catégorie, n'est jamais un code de vente.
+		expect(ventes).not.toContain('SANSIP');
 		for (const c of ['DIMCP', 'DIMCPRED', 'DIMCPHEB']) expect(ventes).not.toContain(c);
 		expect(CHIFFRE_DIMINUTIONS).toBe(235);
 	});
