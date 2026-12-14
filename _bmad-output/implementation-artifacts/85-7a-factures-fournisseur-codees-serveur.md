@@ -868,6 +868,23 @@ CLAUDE.md, § *Review Iteration Rule*). À l'étape 0, le développement relit e
   final) : check, lint, Vitest **508 fichiers, 8930 tests**, build ; E2E partiel (port 3857, `e2e-p3` : 14 specs
   fournisseur + `vat-codes`, `provider-vat-review`, `journal-entry-vat-codes`, `account-vat-defaults`) **88 passés**.
   Fichiers de production touchés : oui. Statut `review`.
+- 2026-12-14 — **Revue de code P4** (passe complète, modèle B) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW, dans le
+  périmètre, prémisses confirmées au code (`supplier_documents_vat.rs`, étape 5 de `controler_validation` : la
+  proposition de `VAT_CODE_REQUIRED` ne regardait pas `vat_amount` ; G31 jugeait la part déductible par genre ;
+  table d'en-tête de `textes_coherents.rs` sans G31-bis ; `+page.svelte:279` ; doc de `hasDeductible`).
+  **Corrigés** : (MEDIUM-1) prédicat unique `proposable_avec_la_tva`, lu par la proposition du brouillon et par celle
+  de `VAT_CODE_REQUIRED` : un code sans impôt préalable n'est pas proposé (`proposedVatCodeId` `null`) à une ligne
+  qui porte une TVA ; test dans `l_achat_sans_impot_prealable_ne_porte_jamais_de_tva` ; `docs/api-external.md` ;
+  (LOW-1) G31 compare la part déductible par (genre, chiffre), miroir de `hasDeductible(kind, formBox)` ; (LOW-2)
+  ligne G31-bis à la table d'en-tête ; (LOW-3) espace après `?` et « P2-bis » → « P3 » ; (LOW-4) G31 compare aussi
+  le « chiffre requis » d'un code sans chiffre à catégorie posée (`chiffreOublie` de l'écran contre `valider_code`).
+  **Rejeté** : aucun. **Issue** : aucune. Mutations jouées, rouges puis rétablies : P4-M1 (proposition de l'étape 5
+  toujours gardée → `proposedVatCodeId` 12 au lieu de `null`), P4-L1 (part ≠ 100 admise sans catégorie exigée → G31,
+  part par chiffre). Gates : fmt vert ; clippy `-D warnings` vert (`clippy-p4`) ; nextest complète place 2 à l'état
+  final (`review-p4`) **8969 exécutés, 8969 passés, 29 ignorés** ; `front.sh` (`front-p4`) : check (0 erreur), lint,
+  Vitest **508 fichiers, 8930 tests**, build ; E2E partiel (port 3857, `e2e-p4` : `vat-codes`, `supplier-invoices`,
+  `supplier-invoice-draft-cycle`, `provider-vat-review`) **23 passés**. Fichiers de production touchés : oui
+  (`supplier_documents_vat.rs`, `+page.svelte` mise en forme, doc de `vat-codes.rules.ts`). Statut `review`.
 
 ## Dev Agent Record
 

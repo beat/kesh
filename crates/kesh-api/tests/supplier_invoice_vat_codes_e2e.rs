@@ -2284,6 +2284,15 @@ async fn l_achat_sans_impot_prealable_ne_porte_jamais_de_tva(pool: MySqlPool) {
         codes_d_avertissement(&p),
         vec!["VAT_CODE_PROPOSAL_NOT_APPLIED", "VAT_AMOUNT_DEVIATION"]
     );
+    // Revue de code P4 (MEDIUM-1) : à sa validation (année servie), `VAT_CODE_REQUIRED`
+    // ne propose pas non plus le code sans impôt préalable.
+    let (s, e) = valider(&m, &p).await;
+    assert_eq!((s, code_erreur(&e)), (400, "VAT_CODE_REQUIRED"), "{e}");
+    assert_eq!(
+        e["error"]["details"]["lines"][0]["proposedVatCodeId"],
+        Value::Null,
+        "{e}"
+    );
     sqlx::query("UPDATE accounts SET default_vat_code_id = NULL WHERE id = ?")
         .bind(m.charge)
         .execute(&pool)

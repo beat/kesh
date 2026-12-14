@@ -1014,7 +1014,8 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
   `purchase` seulement — sinon `400 SUPPLIER_LINE_VAT_CODE_KIND`, `details { line, vatCodeId, kind, jurisdiction }` ;
   `VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE`, `VAT_CODE_NOT_REGISTERED` (impôt préalable à une date non assujettie),
   `VAT_CODE_NOT_VALID_FOR_METHOD` — en toute année ; puis, **année servie** seulement, `400 VAT_CODE_REQUIRED`,
-  `details.lines: [ { position, proposedVatCodeId, proposedSource } ]` (la proposition du moment, jamais appliquée).
+  `details.lines: [ { position, proposedVatCodeId, proposedSource } ]` (la proposition du moment, jamais appliquée ;
+  jamais un code sans impôt préalable sur une ligne qui porte une TVA saisie : `null`).
   Viennent ensuite, **avant l'exercice** (comme le rôle du compte de TVA due d'une facture client) : code
   d'acquisition sans taux à la date → `400 VAT_ACQUISITION_RATE_MISSING`, `details { line, vatCodeId, date }` ;
   compte d'impôt préalable (ou de TVA due, pour une acquisition) que l'écriture codée écrira, présent sans le rôle

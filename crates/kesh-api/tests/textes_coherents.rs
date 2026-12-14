@@ -33,7 +33,8 @@
 //! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
 //! | G28 | Story tva1-3 | les tables des libellés de l'écran des réglages TVA (`vat-settings-labels.ts`) ont exactement les codes d'avertissement et de refus de `kesh-core`, chacun sa clé dans les quatre catalogues, aux variables déclarées par code |
 //! | G30 | #1507 | la vitrine du README : chaque image citée (`![…](website/img/vitrine/…)` ou `src="…"`) existe, chaque image de `website/img/vitrine/` est citée, chacune est un PNG de 204 800 octets et 1600 px de large au plus ; trois images citées au moins ; plus de « Feuille de route » |
-//! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code` |
+//! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code`, et la part déductible par (genre, chiffre) ; le « chiffre requis » d'un code sans chiffre à catégorie posée |
+//! | G31-bis | Story 85-7a (C-0-17) | le tableau `HORS_ASSUJETTISSEMENT` de l'écran du fournisseur de paiement (`vat-proposal.ts`) égale `CodeLu::exige_l_assujettissement`, pour chaque genre, catégorie et chiffre, absents ou posés |
 //! | G32 | #394 (tva1-1b) | les tables de libellés des codes TVA ont exactement les valeurs de leur ensemble fermé, chacune sa clé dans les quatre catalogues : `VatCodeKind::ALL` et les chiffres de `form_boxes()` (`vat-codes-labels.ts`), `VatMethod::ALL` (`lib/shared/utils/vat-method-label.ts`, Story 81-6) |
 //! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline ; côté écran (83-2b) : (e) les clés de `VAT_FORM_BOX_LABELS` (`vat-form-labels.ts`) égalent les chiffres de `CHIFFRES_DU_FORMULAIRE` hors `CHIFFRES_COUVERTS` plus 399 et 479, dans les deux sens, et ses constantes de structure les `CHIFFRE_*` qu'elles reflètent ; (f) `VAT_FORM_WARNING_LABELS` égale `CodeAvertissementFormulaire::ALL` (ordre et suffixes de `cle_du_titre_d_avertissement`), `VAT_FORM_UNAVAILABLE_LABELS` égale `MotifFormulaireIndisponible::ALL`, chaque clé dans les quatre catalogues ; concordance (83-3b) : (g) `CONCORDANCE_KIND_LABELS`, `CONCORDANCE_REASON_LABELS`, `CONCORDANCE_STATUS_LABELS` (`vat-concordance-labels.ts`) égalent `GenreEcartConcordance::ALL`, `MotifNonCompte::ALL`, `StatutConcordance::ALL`, dans les deux sens, clés `vat-form-concordance-(kind|reason|status)-<valeur en minuscules, _ → ->` dans les quatre catalogues, sans orpheline |
 //! | G34 | Epic 83 (83-5b) | les messages du fichier XML du décompte : (a) chaque code de la crate `kesh-vat` (`FindingCode`) a sa clé de repli (`cle_de_repli_de_la_crate`), chaque code de Kesh (`CodeKesh::ALL`) la sienne (`cle_de_kesh`), chaque couple (code, règle) que la crate émet sa clé de règle (`cle_de_regle`), dans les quatre catalogues ; (b) pour chaque constatation **provoquée** par `kesh_vat::generate` (`common/constats_xml.rs`), les variables de sa clé de règle sont un sous-ensemble de ses valeurs, et celles de la clé de repli de son code un sous-ensemble des valeurs communes à toutes les constatations provoquées du code ; celles d'une clé de Kesh, de `CodeKesh::params` ; (c) inventaire clos : chaque code de la crate (hors `CALCULATION_OVERFLOW`, exempté) et chaque couple du relevé sont provoqués ; (d) aucune clé `vat-xml-finding-` orpheline ; (e) les trois messages d'erreur `error-vat-xml-*` et `vat-xml-filename-corrective` sans variable |
@@ -5298,6 +5299,78 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
     assert_eq!(
         ecran_part, serveur_part,
         "G31 — genres à part déductible de l'écran ≠ ceux de valider_code"
+    );
+
+    // Revue de code P4 (LOW-1) — la part déductible **par chiffre** : l'écran la
+    // propose (`hasDeductible(kind, formBox)`) pour un genre de la liste dont la règle
+    // n'interdit pas la catégorie ; le serveur l'admet si `valider_code` accepte 50
+    // sur cette règle. Les deux ensembles de (genre, chiffre) sont égaux — l'achat
+    // sans impôt préalable, s'il admettait 50, ferait rougir.
+    let ecran_par_chiffre: BTreeSet<(String, Option<u16>)> = serveur
+        .iter()
+        .filter(|(k, _, cat)| ecran_part.contains(k) && cat != "forbidden")
+        .map(|(k, b, _)| (k.clone(), *b))
+        .collect();
+    let serveur_par_chiffre: BTreeSet<(String, Option<u16>)> = serveur
+        .iter()
+        .filter(|(k, form_box, cat)| {
+            let kind = VatCodeKind::ALL
+                .into_iter()
+                .find(|x| x.as_str() == k)
+                .expect("genre connu");
+            valider_code(&VatCodeRules {
+                kind,
+                form_box: *form_box,
+                rate_category: (cat == "required").then_some("normal"),
+                methods: MethodSet::EFFECTIVE,
+                deductible_pct: rust_decimal::Decimal::new(50, 0),
+            })
+            .is_ok()
+        })
+        .map(|(k, b, _)| (k.clone(), *b))
+        .collect();
+    assert_eq!(
+        ecran_par_chiffre, serveur_par_chiffre,
+        "G31 — part déductible par (genre, chiffre) : écran ≠ valider_code"
+    );
+
+    // Revue de code P4 (LOW-4) — le chiffre oublié : sans chiffre, avec une catégorie,
+    // l'écran dit « chiffre requis » (`validateVatCodeForm` : couple non admis, ou
+    // `chiffreOublie` — règle « aucun chiffre » à catégorie interdite et un autre
+    // chiffre du genre à catégorie exigée) exactement quand `valider_code` rend
+    // `FormBoxRequired`.
+    let ecran_chiffre_requis: BTreeSet<String> = VatCodeKind::ALL
+        .iter()
+        .filter(|k| {
+            let du_genre: Vec<_> = ecran.iter().filter(|(g, _, _)| g == k.as_str()).collect();
+            match du_genre.iter().find(|(_, b, _)| b.is_none()) {
+                None => true,
+                Some((_, _, cat)) => {
+                    cat == "forbidden"
+                        && du_genre
+                            .iter()
+                            .any(|(_, b, c)| b.is_some() && c == "required")
+                }
+            }
+        })
+        .map(|k| k.as_str().to_string())
+        .collect();
+    let serveur_chiffre_requis: BTreeSet<String> = VatCodeKind::ALL
+        .iter()
+        .filter(|k| {
+            valider_code(&VatCodeRules {
+                kind: **k,
+                form_box: None,
+                rate_category: Some("normal"),
+                methods: MethodSet::EFFECTIVE,
+                deductible_pct: rust_decimal::Decimal::new(100, 0),
+            }) == Err(kesh_core::accounting::vat_codes::VatCodeRuleError::FormBoxRequired(**k))
+        })
+        .map(|k| k.as_str().to_string())
+        .collect();
+    assert_eq!(
+        ecran_chiffre_requis, serveur_chiffre_requis,
+        "G31 — « chiffre requis » sans chiffre avec catégorie : écran ≠ valider_code"
     );
 }
 

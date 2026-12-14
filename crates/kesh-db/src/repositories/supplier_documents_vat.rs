@@ -136,6 +136,16 @@ pub fn refuser_une_tva_sans_impot_prealable(
     ))
 }
 
+/// Un code proposé est-il admis sur une ligne qui porte `tva_saisie` ? Un code
+/// sans impôt préalable ne l'est pas quand une TVA supérieure à zéro est
+/// saisie (il serait aussitôt refusé, [`refuser_une_tva_sans_impot_prealable`]).
+/// **Un seul prédicat**, lu par la proposition du brouillon
+/// ([`preparer_lignes`]) et par celle de `VAT_CODE_REQUIRED`
+/// ([`controler_validation`]) — revue de code P4, MEDIUM-1.
+pub fn proposable_avec_la_tva(lu: &CodeLu, tva_saisie: Option<Decimal>) -> bool {
+    !(core_vat_lines::est_sans_impot_prealable(lu) && tva_saisie.is_some_and(|v| v > Decimal::ZERO))
+}
+
 /// Les `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX` d'une facture à la validation, sur
 /// les codes lus par [`controler_validation`] (dans l'ordre des lignes) et le
 /// pays de l'adresse du fournisseur.
@@ -306,9 +316,7 @@ pub async fn preparer_lignes(
                 let compatible = match t {
                     TauxDuCode::Taux(r) => r == nl.vat_rate,
                     TauxDuCode::SansCategorie => {
-                        nl.vat_rate.is_zero()
-                            && !(core_vat_lines::est_sans_impot_prealable(&lu)
-                                && nl.vat_amount.is_some_and(|v| v > Decimal::ZERO))
+                        nl.vat_rate.is_zero() && proposable_avec_la_tva(&lu, nl.vat_amount)
                     }
                     TauxDuCode::SansTaux => true,
                 };
@@ -540,11 +548,16 @@ pub async fn controler_validation(
             let proposition = if l.declared_base_amount.is_some() {
                 None
             } else {
-                Some(
+                let lue =
                     proposer_pour_une_ligne_d_achat(tx, company_id, date, l.expense_account_id)
-                        .await?
-                        .proposition,
-                )
+                        .await?;
+                // Revue de code P4 (MEDIUM-1) : même règle qu'au brouillon — un code
+                // sans impôt préalable n'est pas proposé à une ligne qui porte une TVA.
+                let admis = match lue.code.as_ref() {
+                    Some(c) => proposable_avec_la_tva(&vat_lines::code_lu(c)?, l.vat_amount),
+                    None => true,
+                };
+                admis.then_some(lue.proposition)
             };
             sans_code.push(LigneSansCode {
                 position: l.position as usize + 1,
