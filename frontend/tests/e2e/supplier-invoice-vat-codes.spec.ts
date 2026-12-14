@@ -126,7 +126,7 @@ const ligne = (page: Page, i: number) => page.getByTestId('supplier-invoice-line
 
 /** Choisit le code `code` (son identifiant de code, lu de l'API) dans le sélecteur de la ligne. */
 async function choisirCode(page: Page, i: number, code: string) {
-	const champ = ligne(page, i).getByRole('combobox');
+	const champ = page.getByTestId(`supplier-invoice-line-${i}-vat-code`);
 	await champ.click();
 	await champ.fill(code);
 	await page.getByTestId(`supplier-invoice-line-${i}-vat-code-option-${code}`).click();
@@ -195,6 +195,9 @@ test('(1) année en TTC : code choisi, TVA facturée, « 0 » saisi, écriture c
 		await page.getByTestId('supplier-invoice-add-line').click();
 		await remplir(page, 1, 'Repas d’affaires', '50.00', d.chargeSansDefaut);
 		await choisirCode(page, 1, d.demi.code);
+		// Code à 50 % : la part déductible et la part portée à la charge, sur l'attendue.
+		await expect(ligne(page, 1).getByTestId('supplier-line-non-deductible')).toContainText('1.87');
+		await capture(page, testInfo, 'part-non-deductible');
 		await ligne(page, 1).getByTestId('supplier-invoice-line-vat-amount').fill('0');
 		await expect(ligne(page, 1).getByTestId('supplier-invoice-line-vat-amount-note')).toContainText('attendue 3.75');
 		await capture(page, testInfo, 'piece-ttc-tva-facturee-ecart');
@@ -305,7 +308,7 @@ test('(5) ligne sans code ni proposition : validation refusée, dialogue, « Mod
 		const d = await decor(ctx, k, { inscrite: true, ttc: false });
 		await entete(page, d);
 		await remplir(page, 0, 'Fourniture sans code', '100.00', d.chargeSansDefaut);
-		await expect(ligne(page, 0).getByRole('combobox')).toHaveValue('Aucune');
+		await expect(page.getByTestId('supplier-invoice-line-0-vat-code')).toHaveValue('Aucune');
 		const id = await enregistrer(page);
 		await page.getByTestId('supplier-invoice-validate').click();
 		await page.getByTestId('supplier-invoice-validate-confirm').click();

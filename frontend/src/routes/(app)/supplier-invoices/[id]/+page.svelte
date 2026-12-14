@@ -1273,7 +1273,7 @@
 	     par le miroir du formulaire. Les en-têtes « HT » et « Total HT » d'avant, faux pour une pièce
 	     en TTC, sont remplacés : le prix est dit HT ou TTC selon la convention de la pièce. La part
 	     non déductible et l'impôt sur les acquisitions portent leur `data-testid` (C-7b-13). -->
-	<table class="mb-6 w-full border-collapse text-sm" data-testid="supplier-invoice-detail-lines">
+	<table class="mb-6 w-full border-collapse text-sm [&_td]:pr-3 [&_th]:pr-3" data-testid="supplier-invoice-detail-lines">
 		<thead>
 			<tr class="border-b text-left text-text-muted">
 				<th scope="col" class="py-2">{i18nMsg('supplier-invoices-line-desc', 'Description')}</th>
@@ -1314,7 +1314,7 @@
 						>{formatExactAmount(line.unitPrice)}</td
 					>
 					{#if showVatColumn}
-						<td class="py-2" data-testid="supplier-invoice-detail-line-vat-code">
+						<td class="max-w-[16rem] truncate py-2" data-testid="supplier-invoice-detail-line-vat-code">
 							<VatCodeLabel codeId={line.vatCodeId ?? null} codes={codesDeLaPiece} />
 						</td>
 					{/if}

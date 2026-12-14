@@ -551,7 +551,7 @@
 		await tick();
 		const ligne = formEl?.querySelectorAll<HTMLElement>('[data-testid="supplier-invoice-line"]')[index];
 		const selecteur: Record<typeof field, string> = {
-			code: '[role="combobox"]',
+			code: 'input[role="combobox"]',
 			vat: '[data-testid="supplier-invoice-line-vat-amount"]',
 			amount: '[data-testid="supplier-invoice-line-unit-price"]',
 			declared: '[data-testid="supplier-invoice-line-declared-base"]',

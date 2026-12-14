@@ -225,6 +225,7 @@
 		{/if}
 		{#if showCode}
 			<div class="col-span-12 text-xs sm:col-span-3">
+				<span class="block" aria-hidden="true">{i18nMsg('supplier-invoices-detail-col-vat-code', 'Code TVA')}</span>
 				<VatCodeSelect
 					idPrefix={base}
 					value={line.vatCodeId}
