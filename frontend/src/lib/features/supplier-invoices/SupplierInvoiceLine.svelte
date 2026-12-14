@@ -22,7 +22,9 @@
 	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
 	import { withoutForeignCurrency, type AccountResponse } from '$lib/features/accounts/accounts.types';
 	import VatCodeSelect from '$lib/features/vat-codes/VatCodeSelect.svelte';
-	import { JURIDICTION_SUISSE, codesDAchat, libelleOption } from '$lib/features/vat-codes/vat-code-select';
+	import { JURIDICTION_SUISSE, codesDAchat } from '$lib/features/vat-codes/vat-code-select';
+	import { codeLabel } from '$lib/features/vat-codes/vat-codes-labels';
+	import { Button } from '$lib/components/ui/button';
 	import type { VatCodeResponse, VatMethod } from '$lib/features/vat-codes/vat-codes.types';
 	import { isPartlyDeductible } from '$lib/features/journal-entries/vat-lines';
 	import { amountEntryProblem } from '$lib/features/journal-entries/balance';
@@ -138,10 +140,13 @@
 		}
 	}
 
-	/** Le libellé d'un code non posé (« Proposé : … »), « #id » hors de la liste. */
+	/**
+	 * Le nom d'un code non posé (« Proposé : … »), « #id » hors de la liste — le nom seul : le taux
+	 * s'écrit une fois, par `{ $rate }` (patron de 85-4b, revue P1, L1).
+	 */
 	function libelleDuCode(id: number): string {
 		const c = codesOfferts.find((x) => x.id === id) ?? codes.find((x) => x.id === id);
-		return c ? libelleOption(c, locale) : `#${id}`;
+		return c ? codeLabel(c) : `#${id}`;
 	}
 </script>
 
@@ -377,15 +382,18 @@
 				label: libelleDuCode(prop.vatCodeId),
 				rate: formatSwissRate(prop.rate, locale),
 			})}
-			<!-- Le bouton « Appliquer » de la ligne de facture (85-4b, AC-4), au même patron, en ligne. -->
-			<button
+			<!-- Le bouton « Appliquer » de la ligne de facture (85-4b, AC-4, revue P1 M3) : `Button`
+			     variante lien (charte BO), le même patron. -->
+			<Button
 				type="button"
-				class="ml-2 underline"
+				variant="link"
+				size="xs"
+				class="ml-2"
 				data-testid="supplier-invoice-line-vat-proposal-apply"
 				onclick={() => onChooseCode(prop.vatCodeId)}
 			>
 				{i18nMsg('supplier-invoices-line-vat-proposal-apply', 'Appliquer')}
-			</button>
+			</Button>
 		</p>
 	{/if}
 	{#if avecTvaFacturee && (vatProblem !== null || deviation !== null)}
