@@ -44,8 +44,17 @@ function capturePath(testInfo: TestInfo, name: string): string {
 	return dossier ? path.join(dossier, `${name}.png`) : testInfo.outputPath(`${name}.png`);
 }
 
+/**
+ * Capture, thème clair. Revue P2 L4 : sur une page de saisie, le formulaire seul (une capture de
+ * page entière y coupe le contenu par l'en-tête collant) ; ailleurs, la page entière.
+ */
 async function capture(page: Page, testInfo: TestInfo, name: string) {
-	await page.screenshot({ path: capturePath(testInfo, `85-7b-${name}`), fullPage: true });
+	const path = capturePath(testInfo, `85-7b-${name}`);
+	if (/\/supplier-invoices\/(new|\d+\/edit)/.test(new URL(page.url()).pathname)) {
+		await page.getByTestId('supplier-invoice-form').screenshot({ path });
+	} else {
+		await page.screenshot({ path, fullPage: true });
+	}
 }
 
 async function login(page: Page) {
@@ -388,9 +397,12 @@ test('(7) complétion d’une pièce importée : le même formulaire codé', asy
 		await page.goto(`/supplier-invoices/new?document=${entry!.importedSupplierInvoiceId}`);
 		await page.getByTestId('supplier-invoice-supplier').selectOption(String(d.fournisseur));
 		await page.getByTestId('supplier-invoice-date').fill(DATE);
-		await remplir(page, 0, 'Prestation selon pièce', '100.00', d.charge);
+		// Revue P2 L4 : un cas juste — 92.51 HT à 8,1 % (TVA 7.49) = 100.00, le montant du QR.
+		await remplir(page, 0, 'Prestation selon pièce', '92.51', d.charge);
 		await expect(page.getByTestId('supplier-invoice-line-0-vat-code')).toHaveValue(/^Selon compte : /);
 		await expect(page.getByTestId('supplier-invoice-prices-net')).toBeChecked();
+		await expect(page.getByTestId('supplier-total-gross')).toContainText('100.00');
+		await expect(page.getByTestId('supplier-invoice-mismatch')).toHaveCount(0);
 		await capture(page, testInfo, 'completion-piece-importee');
 	} finally {
 		await disposeContextSafe(ctx);

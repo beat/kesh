@@ -106,6 +106,7 @@
 	import { estDateStockable } from '$lib/shared/utils/date-filtre';
 	import {
 		estNonNul,
+		groupesDesCodes,
 		lireRefusDeValidation,
 		totauxDeLaFiche,
 		type RefusDeValidation,
@@ -143,6 +144,12 @@
 				})),
 	);
 	const totauxFiche = $derived(totauxDeLaFiche(invoice?.lines ?? []));
+	/**
+	 * Revue P2 L3 — le groupe de TVA d'un avertissement de l'écriture, nommé par ce que la fiche
+	 * montre : les groupes numérotent les codes de la pièce dans l'ordre de leurs identifiants
+	 * (85-7a, `docs/api-external.md`) → libellé du code (taux et chiffre à la date).
+	 */
+	const groupesDeLaPiece = $derived(groupesDesCodes(invoice?.lines ?? [], codesDeLaPiece, i18nLocale()));
 	/** Les avertissements d'une écriture (enregistrement, validation), retenus par le geste (AC-12). */
 	let warnings = $state<DocumentWarning[]>([]);
 	/** Le refus de validation lu, que le dialogue montre (AC-14). */
@@ -978,7 +985,7 @@
 	<!-- Story 85-7b (AC-12) : les avertissements du dernier geste, sous l'en-tête (charte EP5). -->
 	{#if warnings.length > 0}
 		<div class="mb-6">
-			<InvoiceWarnings {warnings} codes={codesDeLaPiece} piece="supplier-invoice" />
+			<InvoiceWarnings {warnings} codes={codesDeLaPiece} piece="supplier-invoice" groupes={groupesDeLaPiece} />
 		</div>
 	{/if}
 
@@ -1360,29 +1367,30 @@
 			</tr>
 			<!-- Revue P1 M5 (AC-2) : les parts seulement avec la colonne *Code*. -->
 			{#if showVatColumn}
-			<tr class="text-xs font-normal text-text-muted">
-				<td colspan={showVatColumn ? 8 : 7} class="py-1 text-right">
-					<span data-testid="supplier-total-deductible">
-						{i18nMsg('supplier-invoices-total-deductible', 'TVA déductible : { $amount }', {
-							amount: formatExactAmount(totauxFiche.deductibleVat),
-						})}
-					</span>
-					·
-					<span data-testid="supplier-total-non-deductible">
-						{i18nMsg('supplier-invoices-total-non-deductible', 'Non déductible : { $amount }', {
-							amount: formatExactAmount(totauxFiche.nonDeductibleVat),
-						})}
-					</span>
-					{#if estNonNul(totauxFiche.acquisitionTax)}
-						·
-						<span data-testid="supplier-total-acquisition-tax">
-							{i18nMsg('supplier-invoices-total-acquisition-tax', 'Impôt sur les acquisitions : { $amount }', {
-								amount: formatExactAmount(totauxFiche.acquisitionTax),
+				<!-- La colonne *Code* est rendue : huit colonnes. -->
+				<tr class="text-xs font-normal text-text-muted">
+					<td colspan={8} class="py-1 text-right">
+						<span data-testid="supplier-total-deductible">
+							{i18nMsg('supplier-invoices-total-deductible', 'TVA déductible : { $amount }', {
+								amount: formatExactAmount(totauxFiche.deductibleVat),
 							})}
 						</span>
-					{/if}
-				</td>
-			</tr>
+						·
+						<span data-testid="supplier-total-non-deductible">
+							{i18nMsg('supplier-invoices-total-non-deductible', 'Non déductible : { $amount }', {
+								amount: formatExactAmount(totauxFiche.nonDeductibleVat),
+							})}
+						</span>
+						{#if estNonNul(totauxFiche.acquisitionTax)}
+							·
+							<span data-testid="supplier-total-acquisition-tax">
+								{i18nMsg('supplier-invoices-total-acquisition-tax', 'Impôt sur les acquisitions : { $amount }', {
+									amount: formatExactAmount(totauxFiche.acquisitionTax),
+								})}
+							</span>
+						{/if}
+					</td>
+				</tr>
 			{/if}
 		</tfoot>
 	</table>

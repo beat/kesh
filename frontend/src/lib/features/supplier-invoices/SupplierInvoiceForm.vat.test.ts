@@ -80,6 +80,7 @@ const SUPPLIER = {
 	version: 1,
 };
 const ACCOUNT = { id: 40, number: '4000', name: 'Achats', accountType: 'Expense', active: true, postable: true };
+const ACCOUNT_2 = { id: 41, number: '4100', name: 'Fournitures', accountType: 'Expense', active: true, postable: true };
 
 function renderForm(opts: { initial?: SupplierInvoiceFormInitial | null; onSubmit?: (r: CreateSupplierInvoiceRequest) => Promise<void> } = {}) {
 	const onSubmit = vi.fn(opts.onSubmit ?? (async () => {}));
@@ -88,7 +89,7 @@ function renderForm(opts: { initial?: SupplierInvoiceFormInitial | null; onSubmi
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
 			suppliers: [SUPPLIER as any],
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			expenseAccounts: [ACCOUNT as any],
+			expenseAccounts: [ACCOUNT as any, ACCOUNT_2 as any],
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
 			vatRates: [{ id: 1, rate: '8.10' }, { id: 2, rate: '2.60' }] as any,
 			projects: [],
@@ -274,6 +275,49 @@ describe('colonne *Code* et proposition (AC-2, AC-3, AC-4)', () => {
 		expect(dans(l, 'supplier-invoice-line-vat-proposal-not-applied').textContent).toContain('8,1');
 		await fireEvent.click(dans(l, 'supplier-invoice-line-vat-proposal-apply'));
 		expect(dans(l, 'supplier-invoice-line-vat-rate-from-code').textContent).toContain('8,1 %');
+	});
+
+	// Revue P2 L5 — les cas limites de `_rateTouched`.
+	it('ligne relue d’un brouillon (taux 0, sans code) : comptée comme touchée — proposition non appliquée, taux gardé (mutation)', async () => {
+		proposeMock.mockResolvedValue({ vatCodeId: IPI.id, source: 'account', method: 'effective' });
+		const initial: SupplierInvoiceFormInitial = {
+			contactId: 1,
+			supplierInvoiceNumber: null,
+			internalNumber: null,
+			invoiceDate: '2026-06-15',
+			dueDate: null,
+			creditorIban: null,
+			creditorQrIban: null,
+			paymentReference: null,
+			expectedPaymentAmount: null,
+			projectId: null,
+			pricesIncludeVat: false,
+			lines: [
+				{ position: 0, description: 'Relue', quantity: '1.0000', unitPrice: '100.0000', vatRate: '0.00', lineTotal: '100.00', expenseAccountId: 40, vatCodeId: null, vatAmount: null, declaredBaseAmount: null },
+			],
+		};
+		const { container, onSubmit } = renderForm({ initial });
+		const l = lignes(container)[0];
+		await waitFor(() => expect(dans(l, 'supplier-invoice-line-vat-proposal-not-applied')).not.toBeNull());
+		expect(dans<HTMLSelectElement>(l, 'supplier-invoice-line-vat').value).toBe('0');
+		const req = await enregistrer(container, onSubmit);
+		expect(req.lines[0]).toMatchObject({ vatCodeId: null, vatRate: '0' });
+	});
+
+	it('compte changé après le choix d’un taux : la nouvelle proposition reste non appliquée, le taux choisi reste', async () => {
+		proposeMock.mockResolvedValue({ vatCodeId: IPI.id, source: 'account', method: 'effective' });
+		const { container } = renderForm();
+		await setDate(container, '2026-06-15');
+		const l = lignes(container)[0];
+		const taux = dans<HTMLSelectElement>(l, 'supplier-invoice-line-vat');
+		taux.value = '2.60';
+		await fireEvent.change(taux);
+		await remplir(l, '100');
+		await waitFor(() => expect(dans(l, 'supplier-invoice-line-vat-proposal-not-applied')).not.toBeNull());
+		await remplir(l, '100', '41');
+		expect(proposeMock).toHaveBeenLastCalledWith(41, '2026-06-15', { context: 'purchase_document' });
+		await waitFor(() => expect(dans(l, 'supplier-invoice-line-vat-proposal-not-applied')).not.toBeNull());
+		expect(dans<HTMLSelectElement>(l, 'supplier-invoice-line-vat').value).toBe('2.60');
 	});
 
 	it('la réponse d’une ligne supprimée entre-temps est ignorée (rangée par `_uid`)', async () => {

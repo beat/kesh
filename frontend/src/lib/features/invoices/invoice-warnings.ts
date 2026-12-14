@@ -49,6 +49,12 @@ export type ContexteDAvertissement = {
 	 * d'avant (facture client, 85-4b).
 	 */
 	piece?: 'supplier-invoice';
+	/**
+	 * Story 85-7b (revue P2 L3) — le groupe de TVA de l'écriture nommé par ce que la fiche montre :
+	 * numéro de groupe → libellé du code (les groupes numérotent les codes de la pièce dans l'ordre de
+	 * leurs identifiants, 85-7a). Sans entrée : « #N ».
+	 */
+	groupes?: Readonly<Record<number, string>>;
 };
 
 /**
@@ -65,8 +71,8 @@ export const INVOICE_WARNING_LABELS: Record<string, [string, string]> = {
 	'VAT_CODE_PROPOSAL_NOT_APPLIED/no_rate': ['proposal-not-applied-no-rate', 'Ligne { $line } : le code proposé { $label } n’a pas été posé, le taux de la ligne ({ $sent } %) diffère. La ligne est restée sans code : codez-la avant la validation.'],
 	'VAT_CODE_COUNTRY_MISMATCH/domestic_customer': ['country-domestic', 'Ligne { $line } : code d’exportation ou de prestation à l’étranger pour un client en { $country }. Vérifiez le code de la ligne.'],
 	'VAT_CODE_COUNTRY_MISMATCH/foreign_customer_with_vat_number': ['country-foreign-vat-number', 'Ligne { $line } : ligne imposable en Suisse pour un client en { $country } qui a un numéro TVA. Vérifiez le code de la ligne.'],
-	'VAT_AMOUNT_DEVIATION/group': ['amount-deviation-group', 'Écriture d’achat, groupe de TVA { $group } : la TVA ({ $found }) s’écarte de la base × le taux ({ $expected }).'],
-	'VAT_RATE_MISSING_AT_DATE/group': ['rate-missing-at-date-group', 'Écriture d’achat, groupe de TVA { $group } : la catégorie de taux { $category } de son code n’a aucun taux à cette date ; le taux saisi est gardé.'],
+	'VAT_AMOUNT_DEVIATION/group': ['amount-deviation-group', 'Écriture d’achat, code TVA { $group } : la TVA ({ $found }) s’écarte de la base × le taux ({ $expected }).'],
+	'VAT_RATE_MISSING_AT_DATE/group': ['rate-missing-at-date-group', 'Écriture d’achat, code TVA { $group } : la catégorie de taux { $category } du code n’a aucun taux à cette date ; le taux saisi est gardé.'],
 	VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX: ['foreign-supplier-no-input-tax', 'Ligne { $line } : code sans impôt préalable chez un fournisseur établi hors de Suisse et du Liechtenstein ; l’impôt sur les acquisitions est peut-être dû. Vérifiez le code de la ligne.'],
 };
 
@@ -185,6 +191,7 @@ export function texteDAvertissement(w: DocumentWarning, ctx: ContexteDAvertissem
 		// Story 85-7b : l'écart d'une ligne de facture fournisseur porte ses montants dans `details`.
 		found: String(w.found ?? d.found ?? ''),
 		expected: String(w.expected ?? d.expected ?? ''),
-		group: String(w.group ?? ''),
+		// Story 85-7b (revue P2 L3) : le groupe nommé par son code (fiche), sinon « #N ».
+		group: typeof w.group === 'number' && ctx.groupes?.[w.group] ? ctx.groupes[w.group] : `#${String(w.group ?? '')}`,
 	});
 }

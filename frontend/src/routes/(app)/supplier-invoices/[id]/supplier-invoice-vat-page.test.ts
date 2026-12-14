@@ -199,7 +199,9 @@ describe('fiche codée — lignes et totaux (AC-11, AC-13)', () => {
 		retenir(clePiece('supplier-invoice', 9), [{ code: 'VAT_AMOUNT_DEVIATION', line: 4, group: 2, expected: '2.03', found: '0.00' }]);
 		const v = await rendu();
 		const texte = v.getByTestId('invoice-warnings').textContent ?? '';
-		expect(texte).toContain('groupe de TVA 2');
+		// Revue P2 L3 : groupe 2 = le 2e code de la pièce par identifiant (APSETRM puis IPI) → IPI.
+		await waitFor(() => expect(v.getByTestId('invoice-warnings').textContent).toContain('code TVA'));
+		expect(v.getByTestId('invoice-warnings').textContent).toContain(`(${IPI.code}`);
 		expect(texte).not.toContain('Ligne 4');
 	});
 

@@ -157,7 +157,8 @@
 		</p>
 	{/if}
 	<div class="grid grid-cols-12 gap-2">
-		<label class="col-span-12 text-xs sm:col-span-4">
+		<!-- Revue P2 L4 : la description cède une colonne au *Code TVA*, dont le libellé se lit en entier. -->
+		<label class="col-span-12 text-xs {showCode ? 'sm:col-span-3' : 'sm:col-span-4'}">
 			{i18nMsg('supplier-invoices-line-desc', 'Description')}
 			<input
 				class="mt-0.5 w-full rounded border px-2 py-1 text-sm"
@@ -188,8 +189,9 @@
 				: pricesIncludeVat
 					? i18nMsg('supplier-invoices-line-price-gross', 'Prix TTC')
 					: i18nMsg('supplier-invoices-line-price-net', 'Prix HT')}
+			<!-- Revue P2 L1 (charte FO7) : montant saisi à droite. -->
 			<input
-				class="mt-0.5 w-full rounded border px-2 py-1 text-sm"
+				class="mt-0.5 w-full rounded border px-2 py-1 text-right text-sm"
 				class:border-destructive={priceProblem !== null}
 				data-testid="supplier-invoice-line-unit-price"
 				inputmode="decimal"
@@ -229,7 +231,7 @@
 			</label>
 		{/if}
 		{#if showCode}
-			<div class="col-span-12 text-xs sm:col-span-3">
+			<div class="col-span-12 text-xs sm:col-span-4">
 				<span class="block" aria-hidden="true">{i18nMsg('supplier-invoices-detail-col-vat-code', 'Code TVA')}</span>
 				<VatCodeSelect
 					idPrefix={base}

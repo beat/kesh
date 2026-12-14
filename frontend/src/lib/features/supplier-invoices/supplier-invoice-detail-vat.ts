@@ -14,6 +14,30 @@ import Big from 'big.js';
 import { isApiError } from '$lib/shared/utils/api-error';
 import { linesWithRatesNotValidAtDate } from './supplier-invoice-form';
 import type { SupplierInvoiceLineResponse } from './supplier-invoices.types';
+import { libelleOption } from '$lib/features/vat-codes/vat-code-select';
+import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
+
+/**
+ * Story 85-7b (revue P2 L3) — les groupes de TVA de l'écriture d'achat, nommés par ce que la fiche
+ * montre : l'écriture numérote **les codes de la pièce dans l'ordre de leurs identifiants**
+ * (`vat_group`, 85-7a, `docs/api-external.md`) ; le groupe N est donc le N-ième code distinct des
+ * lignes, rendu par son libellé (taux et chiffre à la date). Un code absent de la liste : « #id ».
+ */
+export function groupesDesCodes(
+	lines: readonly Pick<SupplierInvoiceLineResponse, 'vatCodeId'>[],
+	codes: readonly VatCodeResponse[],
+	locale: string,
+): Record<number, string> {
+	const ids = [...new Set(lines.map((l) => l.vatCodeId ?? null).filter((id): id is number => id !== null))].sort(
+		(a, b) => a - b,
+	);
+	const out: Record<number, string> = {};
+	ids.forEach((id, i) => {
+		const c = codes.find((x) => x.id === id);
+		out[i + 1] = c ? libelleOption(c, locale) : `#${id}`;
+	});
+	return out;
+}
 
 /** Les totaux de la fiche (chaînes décimales à deux décimales). */
 export interface TotauxDeLaFiche {

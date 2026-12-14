@@ -18,9 +18,11 @@
 		country?: string | null;
 		/** Story 85-7b (revue P1 M6) : la pièce, pour dire un avertissement de groupe par son groupe. */
 		piece?: 'supplier-invoice';
+		/** Story 85-7b (revue P2 L3) : numéro de groupe → libellé du code qu'il porte. */
+		groupes?: Readonly<Record<number, string>>;
 	}
 
-	let { warnings, codes = [], country = null, piece = undefined }: Props = $props();
+	let { warnings, codes = [], country = null, piece = undefined, groupes = undefined }: Props = $props();
 </script>
 
 {#if warnings.length > 0}
@@ -33,7 +35,7 @@
 		<ul class="mt-1 list-disc pl-5">
 			{#each warnings as w, i (i)}
 				<li data-testid="invoice-warning-{w.code}">
-					{texteDAvertissement(w, { locale: i18nLocale(), codes, country, piece })}
+					{texteDAvertissement(w, { locale: i18nLocale(), codes, country, piece, groupes })}
 				</li>
 			{/each}
 		</ul>

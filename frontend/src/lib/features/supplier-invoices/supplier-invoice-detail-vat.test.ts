@@ -2,8 +2,35 @@
  * Story 85-7b (AC-11, AC-14, AC-19) — la fiche codée en fonctions pures : les totaux lus au serveur,
  * et la lecture d'un refus de validation (dialogue resté ouvert ou fermé, lignes listées).
  */
-import { describe, it, expect } from 'vitest';
-import { estNonNul, lireRefusDeValidation, totauxDeLaFiche } from './supplier-invoice-detail-vat';
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('$lib/shared/utils/i18n.svelte', () => ({
+	i18nLocale: () => 'fr-CH',
+	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
+		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_m, n) => String(args[n] ?? '')) : fallback,
+}));
+
+import { estNonNul, groupesDesCodes, lireRefusDeValidation, totauxDeLaFiche } from './supplier-invoice-detail-vat';
+import { aLaDate, jeuSuisse, par } from '$lib/features/vat-codes/jeu-suisse.test-helper';
+
+// Story 85-7b (revue P2 L3) — les groupes de TVA de l'écriture, nommés par le code qu'ils portent.
+describe('groupesDesCodes', () => {
+	const JEU = aLaDate(jeuSuisse(), '2026-06-15');
+	it('groupe N = N-ième code distinct des lignes par identifiant ; un code hors liste : « #id »', () => {
+		const ipi = par(JEU, 'IPI');
+		const apsetrm = par(JEU, 'APSETRM');
+		const g = groupesDesCodes(
+			[{ vatCodeId: ipi.id }, { vatCodeId: null }, { vatCodeId: apsetrm.id }, { vatCodeId: ipi.id }, { vatCodeId: 999 }],
+			JEU,
+			'fr-CH',
+		);
+		const [premier, second] = [apsetrm, ipi].sort((a, b) => a.id - b.id);
+		expect(Object.keys(g)).toEqual(['1', '2', '3']);
+		expect(g[1]).toContain(`(${premier.code}`);
+		expect(g[2]).toContain(`(${second.code}`);
+		expect(g[3]).toBe('#999');
+	});
+});
 
 const ligne = (over: Record<string, unknown> = {}) => ({
 	position: 0,

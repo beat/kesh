@@ -145,11 +145,16 @@ describe('texteDAvertissement — facture fournisseur (85-7b, AC-12)', () => {
 
 	it('revue P1 M6 — sur la fiche fournisseur, un avertissement de groupe se dit par son groupe, jamais comme une ligne de la pièce (mutation)', () => {
 		const ecart: DocumentWarning = { code: 'VAT_AMOUNT_DEVIATION', line: 4, group: 2, expected: '2.03', found: '0.00' };
-		const t = texteDAvertissement(ecart, { ...CTX, piece: 'supplier-invoice' });
-		expect(t).toBe('Écriture d’achat, groupe de TVA 2 : la TVA (0.00) s’écarte de la base × le taux (2.03).');
+		// Revue P2 L3 : le groupe est nommé par le code qu'il porte (table de la fiche), sinon « #N ».
+		const groupes = { 2: 'Achat à moitié déductible, 8,1 % (D50 · 400)' };
+		const t = texteDAvertissement(ecart, { ...CTX, piece: 'supplier-invoice', groupes });
+		expect(t).toBe(
+			'Écriture d’achat, code TVA Achat à moitié déductible, 8,1 % (D50 · 400) : la TVA (0.00) s’écarte de la base × le taux (2.03).',
+		);
 		expect(t).not.toContain('Ligne');
+		expect(texteDAvertissement(ecart, { ...CTX, piece: 'supplier-invoice' })).toContain('code TVA #2');
 		const sansTaux: DocumentWarning = { code: 'VAT_RATE_MISSING_AT_DATE', line: 3, group: 1, category: 'normal' };
-		expect(texteDAvertissement(sansTaux, { ...CTX, piece: 'supplier-invoice' })).toContain('groupe de TVA 1');
+		expect(texteDAvertissement(sansTaux, { ...CTX, piece: 'supplier-invoice' })).toContain('code TVA #1');
 		// L'écart de LIGNE (sans `group`) garde « Ligne N » : sa position est celle de la pièce.
 		const deLigne: DocumentWarning = { code: 'VAT_AMOUNT_DEVIATION', line: 2, details: { expected: '8.10', found: '0.00' } };
 		expect(texteDAvertissement(deLigne, { ...CTX, piece: 'supplier-invoice' })).toContain('Ligne 2');
