@@ -45,15 +45,17 @@ function capturePath(testInfo: TestInfo, name: string): string {
 }
 
 /**
- * Capture, thème clair. Revue P2 L4 : sur une page de saisie, le formulaire seul (une capture de
- * page entière y coupe le contenu par l'en-tête collant) ; ailleurs, la page entière.
+ * Capture, thème clair. Revue P2 L4 : l'en-tête et le menu collants (`sticky`) se figent le temps de
+ * la capture — sinon ils coupent le contenu d'une capture défilée ; sur une page de saisie, le
+ * formulaire seul ; ailleurs, la page entière.
  */
+const SANS_COLLANT = '.sticky { position: static !important; }';
 async function capture(page: Page, testInfo: TestInfo, name: string) {
 	const path = capturePath(testInfo, `85-7b-${name}`);
 	if (/\/supplier-invoices\/(new|\d+\/edit)/.test(new URL(page.url()).pathname)) {
-		await page.getByTestId('supplier-invoice-form').screenshot({ path });
+		await page.getByTestId('supplier-invoice-form').screenshot({ path, style: SANS_COLLANT });
 	} else {
-		await page.screenshot({ path, fullPage: true });
+		await page.screenshot({ path, fullPage: true, style: SANS_COLLANT });
 	}
 }
 
