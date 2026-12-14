@@ -5292,9 +5292,9 @@ vat-codes-box-910 = Dons, dividendes, dédommagements
 ## Story tva1-2a (Epic TVA-1, #395) — taux de TVA contrôlé à la date : les trois
 ## refus `VAT_RATE_NOT_VALID_AT_DATE` (document, avoir, article). Taux et date
 ## reçus déjà formatés ; aucun sélecteur de pluriel.
-error-vat-rate-not-valid-at-date = Taux de TVA hors vigueur au { $date } : { $rates } %. Choisissez un taux valide à cette date ; pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; sinon (dont une date d’avant 2018, que le jeu ne couvre pas) il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas.
-error-vat-rate-not-valid-at-invoice-date = L’avoir reprend les taux de la facture du { $date }. Taux refusés : { $rates } % (non en vigueur à cette date, ou désactivés depuis). Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; pour une date d’avant 2018 ou un taux jamais défini, il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas ; un taux désactivé ne se réactive pas depuis l’écran : seule une requête d’Administrateur en session à l’API le rétablit (PUT sur /api/v1/vat-rates/ suivi de l’identifiant du taux, actif à vrai, en renvoyant son libellé, sa fin de validité et sa version actuels).
-error-vat-rate-not-valid-today = Taux de TVA non valable : { $rates } % (échu, désactivé ou inconnu de la société). Un article ne peut porter qu’un taux valide aujourd’hui ou plus tard ; choisissez un taux en vigueur.
+error-vat-rate-not-valid-at-date = Taux de TVA hors vigueur au { $date } : { $rates }. Choisissez un taux valide à cette date ; pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; sinon (dont une date d’avant 2018, que le jeu ne couvre pas) il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas.
+error-vat-rate-not-valid-at-invoice-date = L’avoir reprend les taux de la facture du { $date }. Taux refusés : { $rates } (non en vigueur à cette date, ou désactivés depuis). Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; pour une date d’avant 2018 ou un taux jamais défini, il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas ; un taux désactivé ne se réactive pas depuis l’écran : seule une requête d’Administrateur en session à l’API le rétablit (PUT sur /api/v1/vat-rates/ suivi de l’identifiant du taux, actif à vrai, en renvoyant son libellé, sa fin de validité et sa version actuels).
+error-vat-rate-not-valid-today = Taux de TVA non valable : { $rates } (échu, désactivé ou inconnu de la société). Un article ne peut porter qu’un taux valide aujourd’hui ou plus tard ; choisissez un taux en vigueur.
 
 reminders-error-pdf-with-message = { $label } : { $message }
 
@@ -6327,10 +6327,13 @@ invoices-footer-gross = Brut
 invoices-footer-rounding = Arrondi
 invoices-footer-rounding-estimated = Arrondi (estimé)
 invoices-footer-total = Total à payer
+invoices-footer-total-estimated = Total à payer (estimé)
 invoices-footer-total-simple = Total
 invoices-warnings-title = À vérifier
 invoices-warning-rate-from-code = Ligne { $line } : le taux { $sent } % a été remplacé par { $applied } %, celui de son code TVA à la date.
 invoices-warning-rate-missing-at-date = Ligne { $line } : la catégorie de taux { $category } de son code n’a aucun taux à cette date ; le taux saisi est gardé.
+invoices-warning-rate-from-code-no-line = Le taux { $sent } % a été remplacé par { $applied } %, celui du code TVA à la date.
+invoices-warning-rate-missing-at-date-no-line = La catégorie de taux { $category } du code n’a aucun taux à cette date ; le taux saisi est gardé.
 invoices-warning-amount-deviation = Ligne { $line } : la TVA ({ $found }) s’écarte de la base × le taux ({ $expected }).
 invoices-warning-proposal-not-applied = Ligne { $line } : le code proposé { $label } ({ $rate } %) n’a pas été posé, le taux de la ligne ({ $sent } %) diffère. La ligne est restée sans code : codez-la avant la validation.
 invoices-warning-proposal-not-applied-no-rate = Ligne { $line } : le code proposé { $label } n’a pas été posé, le taux de la ligne ({ $sent } %) diffère. La ligne est restée sans code : codez-la avant la validation.
@@ -6341,12 +6344,12 @@ invoices-not-coded-net-tax-rate = Cette année est décomptée au taux de la det
 invoices-not-coded-flat-rate = Cette année est décomptée au taux forfaitaire, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.
 invoices-not-coded-received = Cette année est décomptée selon les contre-prestations reçues, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.
 invoices-not-coded-unknown-reason = VAT_DOCUMENT_NOT_CODED ({ $reason }) { $details }
-product-form-vat-code = Code TVA
+product-form-vat-code = Code TVA (facultatif)
 product-col-vat-code = Code TVA
 product-form-vat-rate-from-code = Le taux vient du code TVA, à la date du jour : pour changer de taux, changez de code.
 settings-invoicing-price-type-title = Type de prix des articles neufs
-contact-form-vat-number = Numéro TVA
-contact-form-vat-number-help = Facultatif. Numéro d’un autre pays, ou numéro TVA suisse complet (CHE-123.456.789 TVA).
+contact-form-vat-number = Numéro TVA (facultatif)
+contact-form-vat-number-help = Numéro d’un autre pays, ou numéro TVA suisse complet (CHE-123.456.789 TVA).
 invoice-line-col-vat-code = Code TVA
 invoice-line-vat-code-label = Code TVA, ligne { $n }
 invoice-line-vat-proposal-not-applied = Proposé : { $label } ({ $rate } %) — non appliqué : le taux de la ligne diffère

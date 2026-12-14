@@ -62,11 +62,14 @@ dessous — non dans une fenêtre.
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section
 	bind:this={panneau}
-	class="mb-6 max-w-3xl rounded-md border border-border bg-background p-4 shadow-sm"
+	class="max-w-3xl rounded-md border border-border bg-background shadow-sm"
+	style="margin-block-end: var(--kesh-section-margin); padding: var(--kesh-padding);"
 	aria-labelledby={titreId}
 	data-testid={testid}
 	onkeydown={onKeydown}
 >
-	<h2 id={titreId} class="mb-3 text-lg font-semibold">{title}</h2>
+	<!-- Charte DE2 : titre de section en 20 px, demi-gras ; DE1 : espacements des variables du
+	     mode (revue P1, M3). -->
+	<h2 id={titreId} class="text-xl font-semibold" style="margin-block-end: var(--kesh-gap);">{title}</h2>
 	{@render children()}
 </section>

@@ -1673,7 +1673,7 @@ development_status:
   85-2-documents-codes-schema: done  # 2026-12-11 revue de code P1 (0/0/1/6), P2 ciblée (0/0/0/3) ; nextest complète 8835/8835 ; fusionnée ; migration 20261214000001_vat_documents
   85-3-pied-de-document-calcul: done  # 2026-12-11 recontrôle à l'étape 0 ; revue de code P1 (0/0/1/8), P2 ciblée (0/0/0/5) ; nextest d'intégration 8874/8874 ; fusionnée ; revue d'intégration 0/0/0/2
   85-4a-articles-factures-codes-serveur: done  # 2026-12-12 revue de code P1 (0/1/2/6), P2 (0/0/2/4), P3 ciblée (0/0/0/4), P4 ciblée (0/0/0/0) ; nextest 8918/8918 ; fusionnée ; refs #396
-  85-4b-articles-factures-codes-ecran: ready-for-dev
+  85-4b-articles-factures-codes-ecran: done  # 2026-12-14 revue de code P1 (0/0/3/8), P2 (0/0/1/4), P3 ciblée (0/0/0/2) ; front 9151 ; fusionnée (catalogues i18n : deux blocs gardés) ; refs #396
   85-5-diminutions-codees: ready-for-dev  # refs #391
   85-6-factures-avoirs-imprimes: ready-for-dev
   85-7a-factures-fournisseur-codees-serveur: done  # 2026-12-14 revue de code P1 (0/0/3/7), P2 (0/0/0/3), P3 (0/1/1/4, SANSIP), P4 (0/0/1/4), P5 ciblée (0/0/0/2) ; nextest 8969/8969 ; fusionnée ; #396

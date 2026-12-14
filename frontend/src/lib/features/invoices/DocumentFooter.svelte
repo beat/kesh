@@ -19,6 +19,7 @@
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatSwissRate } from '$lib/shared/utils/amount-format';
 	import Big from 'big.js';
+	import { Amount } from '$lib/components/ui/amount';
 	import { formatInvoiceTotal } from './invoice-helpers';
 	import type { DocumentFooterData } from './invoices.types';
 
@@ -65,10 +66,12 @@
 		<td colspan={colspanLibelle} class={['py-1 text-right', fort ? 'font-semibold' : 'text-text-muted']}>
 			{libelle}
 		</td>
-		<!-- `pr-2 font-mono` : comme la colonne *Total* des lignes, le montant s'y aligne (#1553).
+		<!-- `pr-2` : comme la colonne *Total* des lignes, le montant s'y aligne (#1553) ; le montant
+		     par `Amount` (charte TA2 : `font-mono` pour les codes seulement ; revue P1, M3).
 		     L'arrondi est signé (+0.01, -0.02), comme avant le pied commun (Story 25-4-c4-b). -->
-		<td class={['py-1 pr-2 text-right font-mono', fort ? 'font-semibold' : '']} data-testid="{testid}-amount">
-			{signe && positif(montant) ? '+' : ''}{formatInvoiceTotal(montant)}
+		<td class={['py-1 pr-2 text-right', fort ? 'font-semibold' : '']} data-testid="{testid}-amount">
+			<!-- `strong` : le montant du total en demi-gras, comme son libellé (revue P2, L-1). -->
+			<Amount value={`${signe && positif(montant) ? '+' : ''}${formatInvoiceTotal(montant)}`} strong={fort} />
 		</td>
 		{#each apres as i (i)}<td></td>{/each}
 	</tr>
@@ -95,7 +98,15 @@
 			true,
 		)}
 	{/if}
-	{@render rangee(i18nMsg('invoices-footer-total', 'Total à payer'), footer.total, 'invoices-footer-total', true)}
+	<!-- Un total qui comprend un arrondi estimé l'est aussi, et le dit (revue P1, L8). -->
+	{@render rangee(
+		arrondiEstime && avecArrondi
+			? i18nMsg('invoices-footer-total-estimated', 'Total à payer (estimé)')
+			: i18nMsg('invoices-footer-total', 'Total à payer'),
+		footer.total,
+		'invoices-footer-total',
+		true,
+	)}
 {:else}
 	{@render rangee(i18nMsg('invoices-footer-total-simple', 'Total'), footer.total, 'invoices-footer-total', true)}
 {/if}

@@ -751,7 +751,9 @@
 							'Demandez à votre administrateur de configurer les comptes par défaut de facturation.';
 					}
 				}
-				notifyError(validateError);
+				// `VAT_CODE_REQUIRED` se lit dans le dialogue, qui reste ouvert : pas de doublon en
+				// notification (revue P1, L6).
+				if (err.code !== 'VAT_CODE_REQUIRED') notifyError(validateError);
 				// Si conflit d'état (409) : la facture a peut-être changé — reload.
 				if (err.code === 'ILLEGAL_STATE_TRANSITION' || err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
 					try {

@@ -5204,9 +5204,9 @@ vat-codes-box-910 = Spenden, Dividenden, Schadenersatz
 
 ## Story tva1-2a (Epic TVA-1, #395) — MWST-Satz am Datum geprüft: die drei
 ## Ablehnungen `VAT_RATE_NOT_VALID_AT_DATE` (Beleg, Gutschrift, Artikel).
-error-vat-rate-not-valid-at-date = MWST-Satz am { $date } nicht in Kraft: { $rates } %. Wählen Sie einen an diesem Datum gültigen Satz; für ein Datum von 2018 bis 2023 installiert die Administratorin oder der Administrator den Schweizer Satz von MWST-Codes (Einstellungen → MWST-Codes → Schweizer Satz installieren), der deren Sätze anlegt; andernfalls (auch für ein Datum vor 2018, das der Satz nicht abdeckt) erfasst sie oder er den datierten Satz (Einstellungen → MWST-Sätze) in einer Kategorie, mit der sich dieser Satz nicht überschneidet.
-error-vat-rate-not-valid-at-invoice-date = Die Gutschrift übernimmt die Sätze der Rechnung vom { $date }. Abgelehnte Sätze: { $rates } % (an diesem Datum nicht in Kraft oder seither deaktiviert). Für ein Datum von 2018 bis 2023 installiert die Administratorin oder der Administrator den Schweizer Satz von MWST-Codes (Einstellungen → MWST-Codes → Schweizer Satz installieren), der deren Sätze anlegt; für ein Datum vor 2018 oder einen nie erfassten Satz erfasst sie oder er den datierten Satz (Einstellungen → MWST-Sätze) in einer Kategorie, mit der sich dieser Satz nicht überschneidet; ein deaktivierter Satz lässt sich nicht über die Oberfläche reaktivieren: nur eine Anfrage einer angemeldeten Administratorin oder eines angemeldeten Administrators an die API stellt ihn wieder her (PUT auf /api/v1/vat-rates/ gefolgt von der Kennung des Satzes, aktiv auf wahr, mit seiner aktuellen Bezeichnung, seinem aktuellen Gültigkeitsende und seiner aktuellen Version).
-error-vat-rate-not-valid-today = MWST-Satz nicht gültig: { $rates } % (abgelaufen, deaktiviert oder der Firma unbekannt). Ein Artikel kann nur einen heute oder später gültigen Satz tragen; wählen Sie einen geltenden Satz.
+error-vat-rate-not-valid-at-date = MWST-Satz am { $date } nicht in Kraft: { $rates }. Wählen Sie einen an diesem Datum gültigen Satz; für ein Datum von 2018 bis 2023 installiert die Administratorin oder der Administrator den Schweizer Satz von MWST-Codes (Einstellungen → MWST-Codes → Schweizer Satz installieren), der deren Sätze anlegt; andernfalls (auch für ein Datum vor 2018, das der Satz nicht abdeckt) erfasst sie oder er den datierten Satz (Einstellungen → MWST-Sätze) in einer Kategorie, mit der sich dieser Satz nicht überschneidet.
+error-vat-rate-not-valid-at-invoice-date = Die Gutschrift übernimmt die Sätze der Rechnung vom { $date }. Abgelehnte Sätze: { $rates } (an diesem Datum nicht in Kraft oder seither deaktiviert). Für ein Datum von 2018 bis 2023 installiert die Administratorin oder der Administrator den Schweizer Satz von MWST-Codes (Einstellungen → MWST-Codes → Schweizer Satz installieren), der deren Sätze anlegt; für ein Datum vor 2018 oder einen nie erfassten Satz erfasst sie oder er den datierten Satz (Einstellungen → MWST-Sätze) in einer Kategorie, mit der sich dieser Satz nicht überschneidet; ein deaktivierter Satz lässt sich nicht über die Oberfläche reaktivieren: nur eine Anfrage einer angemeldeten Administratorin oder eines angemeldeten Administrators an die API stellt ihn wieder her (PUT auf /api/v1/vat-rates/ gefolgt von der Kennung des Satzes, aktiv auf wahr, mit seiner aktuellen Bezeichnung, seinem aktuellen Gültigkeitsende und seiner aktuellen Version).
+error-vat-rate-not-valid-today = MWST-Satz nicht gültig: { $rates } (abgelaufen, deaktiviert oder der Firma unbekannt). Ein Artikel kann nur einen heute oder später gültigen Satz tragen; wählen Sie einen geltenden Satz.
 
 reminders-error-pdf-with-message = { $label }: { $message }
 
@@ -6230,10 +6230,13 @@ invoices-footer-gross = Brutto
 invoices-footer-rounding = Rundung
 invoices-footer-rounding-estimated = Rundung (geschätzt)
 invoices-footer-total = Zu zahlender Betrag
+invoices-footer-total-estimated = Zu zahlender Betrag (geschätzt)
 invoices-footer-total-simple = Total
 invoices-warnings-title = Zu prüfen
 invoices-warning-rate-from-code = Zeile { $line }: Der Satz { $sent } % wurde durch { $applied } % ersetzt, den Satz ihres MWST-Codes am Datum.
 invoices-warning-rate-missing-at-date = Zeile { $line }: Die Satzkategorie { $category } ihres Codes hat an diesem Datum keinen Satz; der erfasste Satz bleibt.
+invoices-warning-rate-from-code-no-line = Der Satz { $sent } % wurde durch { $applied } % ersetzt, den Satz des MWST-Codes am Datum.
+invoices-warning-rate-missing-at-date-no-line = Die Satzkategorie { $category } des Codes hat an diesem Datum keinen Satz; der erfasste Satz bleibt.
 invoices-warning-amount-deviation = Zeile { $line }: Die MWST ({ $found }) weicht von Bemessungsgrundlage × Satz ({ $expected }) ab.
 invoices-warning-proposal-not-applied = Zeile { $line }: Der vorgeschlagene Code { $label } ({ $rate } %) wurde nicht gesetzt, weil der Satz der Zeile ({ $sent } %) abweicht. Die Zeile blieb ohne Code: Codieren Sie sie vor der Validierung.
 invoices-warning-proposal-not-applied-no-rate = Zeile { $line }: Der vorgeschlagene Code { $label } wurde nicht gesetzt, weil der Satz der Zeile ({ $sent } %) abweicht. Die Zeile blieb ohne Code: Codieren Sie sie vor der Validierung.
@@ -6244,12 +6247,12 @@ invoices-not-coded-net-tax-rate = Dieses Jahr wird nach Saldosteuersatz abgerech
 invoices-not-coded-flat-rate = Dieses Jahr wird nach Pauschalsteuersatz abgerechnet, den diese Abrechnung noch nicht erfasst: Die Rechnung wird ohne MWST-Code gebucht.
 invoices-not-coded-received = Dieses Jahr wird nach vereinnahmten Entgelten abgerechnet, die diese Abrechnung noch nicht erfasst: Die Rechnung wird ohne MWST-Code gebucht.
 invoices-not-coded-unknown-reason = VAT_DOCUMENT_NOT_CODED ({ $reason }) { $details }
-product-form-vat-code = MWST-Code
+product-form-vat-code = MWST-Code (optional)
 product-col-vat-code = MWST-Code
 product-form-vat-rate-from-code = Der Satz stammt vom MWST-Code, am heutigen Datum: Um den Satz zu ändern, ändern Sie den Code.
 settings-invoicing-price-type-title = Preisart neuer Artikel
-contact-form-vat-number = MWST-Nummer
-contact-form-vat-number-help = Freiwillig. Nummer eines anderen Landes oder vollständige schweizerische MWST-Nummer (CHE-123.456.789 MWST).
+contact-form-vat-number = MWST-Nummer (optional)
+contact-form-vat-number-help = Nummer eines anderen Landes oder vollständige schweizerische MWST-Nummer (CHE-123.456.789 MWST).
 invoice-line-col-vat-code = MWST-Code
 invoice-line-vat-code-label = MWST-Code, Zeile { $n }
 invoice-line-vat-proposal-not-applied = Vorgeschlagen: { $label } ({ $rate } %) — nicht angewendet: Der Satz der Zeile weicht ab

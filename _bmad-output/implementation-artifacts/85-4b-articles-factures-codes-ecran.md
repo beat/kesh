@@ -1,6 +1,6 @@
 # Story 85-4b : Articles, factures client et contacts — l'écran
 
-Status: review
+Status: done
 
 Epic 85 « Les documents codés » (TVA-5, story 5.2 de la conception, côté écran). Aucune migration, aucune règle neuve
 côté serveur : l'écran montre et envoie ce que 85-4a et 85-3 servent.
@@ -889,6 +889,83 @@ au Change Log, **ligne lue citée** :
   fiche → 1 rouge (`invoice-display-page.test.ts`). **Incident** : une première modification de `vat-code-select.ts` a
   été faite par un script, contrairement à la consigne ; annulée par `git restore`, refaite à l'outil d'édition avant
   tout commit. Statut `review`.
+- 2026-12-14 — **Revue de code P1** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 8 LOW. Prémisses lues au
+  code avant correctif. **M1** (corrigé, décision du coordinateur : dans la story) : la prémisse « le message écrit
+  8.10 % » était inexacte à la lettre — `vat_rate_not_valid_at_date_response` (`kesh-api/src/errors.rs`) écrivait déjà
+  le nombre par `taux_court` (« 8,1 » en français) —, mais le « % » venait du gabarit, une seule fois pour toute la
+  liste (« 7,7 ; 3,7 % »), et l'italien gardait « 8.1 % » au lieu de « 8.1% » ; le message écrit désormais chaque taux
+  par `format_vat_rate` dans la langue du message (`taux_d_un_message`, `locale_des_messages`, `langue_taux`), les
+  gabarits des trois refus ne portent plus de « % » dans les quatre locales ; `details.rates` inchangé (aucun
+  changement de contrat) ; tests : `taux_d_un_message_comme_a_l_ecran_dans_les_quatre_langues` (unitaire) et
+  `les_refus_de_taux_hors_vigueur_n_ajoutent_pas_de_pourcent` (catalogues), messages des doubles frontaux alignés
+  (`products-page.test.ts`, `invoice-validate-page`, `invoice-settlements-page`, `InvoiceForm.test.ts`). **M2**
+  (corrigé) : les sept mutations manquantes jouées une à une, chacune annulée — vatCodeId retiré de `ligneAEnvoyer` →
+  E2E (1) rouge (« code choisi » absent de la fiche) ; pied calculé hors du miroir (règle inversée) → 14 rouges aux
+  vecteurs ; ancien pied à la fiche (pied commun retiré) → E2E (1) rouge (`invoices-footer-total` absent) ; une fenêtre
+  à côté du panneau de l'article → test de panneau rouge ; « 8.1% » en allemand (`common-vat-rate`) → 4 rouges à
+  l'inventaire ; `formatVatRate` restauré → test du symbole rouge ; avertissement de session sous la fenêtre (`z-10`)
+  → E2E `session-idle-warning` (c) rouge. **M3** (corrigé dans les composants de la story, rien au fichier d'epic) :
+  `DocumentFooter` par `Amount` (sans `font-mono`) ; `PagePanel` titre `text-xl`, espacements par `--kesh-padding`,
+  `--kesh-section-margin`, `--kesh-gap` (test `page-panel.test.ts`) ; « Appliquer » par `Button` variante lien ;
+  « (facultatif) » aux libellés *Code TVA* de l'article et *Numéro TVA* du contact (quatre locales ; « Facultatif. »
+  retiré de l'aide). **LOW du périmètre, corrigés** : L1 taux écrit une fois (nom du code seul, au formulaire et à
+  l'avertissement `proposal-not-applied`) ; L2 variantes `/no_line` des avertissements d'un article (deux clés, quatre
+  locales) ; L3 Échap d'`AccountAutocomplete` consommé quand la liste est ouverte ; L4 légende de
+  `facture-codes-tva.png` alignée sur la figure (le code choisi au chiffre 220 sans catégorie peut être l'exonéré :
+  l'AC-17 interdit de le choisir par son nom), `contact-nouveau.png` reprise entière (page découpée sur le panneau) ;
+  L5 type de prix des articles neufs lu aux réglages (`getInvoiceSettings`) ; L8 « Total à payer (estimé) » sur un
+  brouillon arrondi (clé neuve, quatre locales, manuel). **L6** (corrigé, une ligne, arbitrage du coordinateur) : le
+  refus `VAT_CODE_REQUIRED` n'est plus notifié en plus du dialogue. **L7** : hors story (renvoi à #2053). **Issue 4**
+  de la remise (corrigée) : test du formulaire, proposition sans compte effectif. Chaque correctif a un test rouge
+  sans lui (mutations F1 à F12, journaux `e854b/mut-p1-*`). Valeurs grepées : `{ $rates } %`, `{ $rates }%`,
+  `Facultatif. Numéro`, `(TVA · 303) (`, `libelleOption(`, `font-mono` du pied, `colspan`. **Gates** : `cargo fmt`
+  vert ; `cargo clippy --workspace --all-targets -D warnings` vert ; nextest ciblée (`kesh-api` lib,
+  `vat_codes_libelles`, `vat_rate_at_date_e2e`, `textes_coherents`, `kesh-i18n`) 1133 passés, 5 ignorés (aucun fichier
+  de `kesh-db` touché) ; `front.sh` : `check` 0 erreur, `lint-i18n-ownership` vert, `test:unit` 519 fichiers, 9149
+  passés, `build` vert ; E2E partiel (15 specs) : 84 passés, 2 ignorés, 2 rouges — `vat-assistant` (navigation
+  avortée, verte au rejeu seule) et `journal-entry-line-attributes` (rouge au rejeu : sa facture sans code, validée
+  dans une société inscrite, reçoit `VAT_CODE_REQUIRED` de 85-4a ; aucun lien avec ce lot, issue proposée) ;
+  `invoice-vat-codes` rejouée après la reprise de la figure : 5 passés. `sitesTotal` 5256 → 5257 (relevé par la garde).
+  Statut `review`.
+- 2026-12-14 — **Revue de code P2** (passe complète, modèle B) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW. Prémisses lues au
+  code. **M-1** (corrigé ; décision du coordinateur : régression de l'epic, pas d'issue) — prémisse confirmée :
+  `journal-entry-line-attributes.spec.ts` validait par l'API une facture non codée après l'inscription à une année
+  servie, que 85-4a refuse (`VAT_CODE_REQUIRED`) ; sa ligne porte maintenant un code de vente non soumise (actif,
+  vente, sans catégorie, chiffre 220), choisi par ses attributs (`venteNonSoumise`). **Relevé du même cas** : grep des
+  montages d'inscription (`vat-settings/registrations`, `registeredFrom`) croisé avec les validations de facture —
+  19 specs Playwright inscrivent une société, quatre valident une facture : `invoice-vat-codes` (lignes codées, sans
+  objet), `journal-entry-line-attributes` (corrigée), `vat-concordance` et `vat-recoding` (rouges au premier
+  passage, « validate failed: 400 ») ; ces deux-là ont besoin d'une facture **non codée** (la concordance relève sa TVA
+  sans code ; le recodage la liste) : la facture est validée **avant** l'inscription, l'exercice de l'année ouvert
+  d'abord pour le recodage. `vat-recoding` portait de plus un `return lignes(c, …)` sans `await` dans un
+  `try/finally` (« Request context disposed » au rejeu) : `await` ajouté. Tests Rust qui inscrivent puis valident
+  (`admin_full_export_e2e`, `admin_full_import_e2e`, `onboarding_audit_e2e`, `dates_bornes_e2e`, `services_motif`,
+  `common/tva.rs`, `invoice_vat_codes_e2e`, `kesh-db/tests/common`) : verts au nextest complet `final2` (8923 sur
+  8923), aucun à corriger. **L-1** (corrigé) : `Amount` reçoit `strong` (demi-gras au lieu de la graisse moyenne),
+  posé par le pied sur ses lignes fortes ; tests `amount.test.ts` et `invoice-settlements-page.test.ts`, mutation
+  `strong={false}` → rouge. **L-3** (corrigé) : Échap d'`AccountAutocomplete`, liste ouverte, fait aussi
+  `stopPropagation` (une fenêtre bits-ui écoute `document` sans lire `defaultPrevented`), comme `VatCodeSelect` ;
+  test « ne remonte pas jusqu'au document », mutation sans `stopPropagation` → rouge ; specs E2E à Échap rejouées
+  vertes (liste ci-dessous). **L-2** (deux écritures de taux serveur, `vat_xml.rs`, `vat_form.rs`) et **L-4**
+  (intégration avec 85-7b) : hors de ce lot, notés par l'orchestrateur. **Gates** : `cargo fmt --check` vert
+  (`e854b/fmt-p2.log`, lancé par l'orchestrateur) ; aucun fichier Rust touché : clippy et nextest non relancés ;
+  `front.sh review-p2` : `check` 0 erreur, `lint-i18n-ownership` vert, `test:unit` 519 fichiers, 9151 passés,
+  `build` vert ; E2E partiel (15 specs : les trois du cas, `invoice-vat-codes`, `invoices`,
+  `invoice-rounding-5-centimes`, `journal-entry-vat-codes`, `account-info`, `vat-assistant`,
+  `supplier-invoice-draft-cycle`, `reconciliation-link-entry`, `reconciliation-link`, `bank-manual-statement`,
+  `product-revenue-account`, `accounts`) : 74 passés, 3 ignorés, 2 rouges (`vat-concordance`, `vat-recoding`) ;
+  après correction, `vat-concordance` et `journal-entry-line-attributes` 2 passés, `vat-recoding` 1 passé. Statut
+  `review`.
+- 2026-12-14 — **Revue de code P3** (passe ciblée sur `b2ccf87af`, Opus) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW du
+  périmètre (rapport `85-4b-review-p3.md`). Corrigés par l'orchestrateur, sans code de production : **L-1** — le
+  `fmt-p2.log` cité ci-dessus est vide parce que `cargo fmt --all -- --check` n'écrit rien quand il passe : lancé
+  directement par l'orchestrateur, `rc=0` ; le `Terminated ./leger.sh 4b fmt-p2` de `p2-gates.out` est l'exécution
+  précédente, arrêtée par l'orchestrateur pendant qu'elle attendait le verrou (script modifié sous elle) ; **L-2** —
+  `vat-recoding.spec.ts` : le second `exerciceCivil(ctx, annee)`, devenu sans effet, est retiré et le commentaire
+  dit juste ; spec rejouée. **Boucle close.** Tendance : P1 0/0/3/8 (Opus) → P2 0/0/1/4 (Sonnet, complète) → P3
+  0/0/0/2 (Opus, ciblée). Gates au dernier commit de code `b2ccf87af` : front 9151 (519 fichiers) ; E2E partiel
+  vert après correction ; nextest complète `final2` 8923/8923 au lot P1 (aucun fichier Rust touché depuis).
+  Statut `done` après fusion (orchestrateur).
 
 ## Dev Agent Record
 

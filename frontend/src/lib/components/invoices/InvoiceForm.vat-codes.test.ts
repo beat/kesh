@@ -34,8 +34,10 @@ vi.mock('$lib/features/accounts/accounts.api', () => ({
 }));
 const updateInvoiceMock = vi.fn();
 const createInvoiceMock = vi.fn();
+const getInvoiceSettingsMock = vi.fn();
+const REGLAGES = { defaultReceivableAccountId: 1100, defaultRevenueAccountId: 3000, roundTo5Centimes: false };
 vi.mock('$lib/features/invoices/invoices.api', () => ({
-	getInvoiceSettings: vi.fn(async () => ({ defaultReceivableAccountId: 1100, defaultRevenueAccountId: 3000, roundTo5Centimes: false })),
+	getInvoiceSettings: () => getInvoiceSettingsMock(),
 	getInvoice: vi.fn(),
 	createInvoice: (req: unknown) => createInvoiceMock(req),
 	updateInvoice: (id: number, req: unknown) => updateInvoiceMock(id, req),
@@ -119,6 +121,7 @@ const enTetes = (c: HTMLElement) => c.querySelectorAll('[data-testid="invoice-li
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	getInvoiceSettingsMock.mockResolvedValue(REGLAGES);
 	getVatStatusMock.mockResolvedValue(INSCRITE);
 	listVatCodesMock.mockResolvedValue(JEU);
 	proposeMock.mockResolvedValue({ vatCodeId: null, source: null, method: null });
@@ -185,8 +188,11 @@ describe('InvoiceForm — proposition (AC-4, C-4b-11)', () => {
 		await settle();
 		await settle();
 		const ligne = getByTestId('invoice-line-vat-proposal-not-applied-0');
-		expect(ligne.textContent).toContain('Proposé : Ventes au taux réduit');
-		expect(ligne.textContent).toContain('(2,6 %) — non appliqué : le taux de la ligne diffère');
+		expect(ligne.textContent).toContain('Proposé : Ventes au taux réduit (2,6 %) — non appliqué : le taux de la ligne diffère');
+		// Revue P1, L1 : le taux s'écrit une fois.
+		expect(ligne.textContent?.match(/2,6 %/g)).toHaveLength(1);
+		// Revue P1, M3 : « Appliquer » est un `Button` (variante lien).
+		expect(getByTestId('invoice-line-vat-proposal-apply-0').getAttribute('data-slot')).toBe('button');
 		expect((getByTestId('invoice-line-0-vat-code') as HTMLInputElement).value).toBe('Aucune');
 		await fireEvent.click(getByTestId('invoice-line-vat-proposal-apply-0'));
 		await settle();
@@ -196,6 +202,15 @@ describe('InvoiceForm — proposition (AC-4, C-4b-11)', () => {
 		await settle();
 		const sent = updateInvoiceMock.mock.calls[0][1] as { lines: Record<string, unknown>[] };
 		expect(sent.lines[0]).toMatchObject({ vatCodeId: TVARED.id, vatRate: '2.60' });
+	});
+
+	it('ligne libre sans compte effectif (ni compte de ligne, ni article, ni compte des réglages) : la proposition part sans compte', async () => {
+		getInvoiceSettingsMock.mockResolvedValue({ ...REGLAGES, defaultRevenueAccountId: null });
+		render(InvoiceForm, { invoice: brouillon([{}]) });
+		await settle();
+		await settle();
+		// `null` : `proposeVatCode` omet alors `accountId` de l'URL (`vat-codes.api.test.ts`).
+		expect(proposeMock).toHaveBeenCalledWith(null, '2026-06-15', { context: 'sale_document' });
 	});
 
 	it('source `article` (équivalent du code de l’article compris) : placée, « Selon l’article »', async () => {

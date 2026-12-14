@@ -259,7 +259,7 @@ describe("fiche facture — créer un avoir sur une facture réglée (Story 25-4
   // serveur, tva1-2a).
   it("création d'avoir refusée pour un taux hors date : le message du serveur, tel quel", async () => {
     const msg =
-      "L’avoir reprend les taux de la facture du 15.06.2023. Taux refusés : 7.70 % (non en vigueur à cette date, ou désactivés depuis).";
+      "L’avoir reprend les taux de la facture du 15.06.2023. Taux refusés : 7,7 % (non en vigueur à cette date, ou désactivés depuis).";
     createCreditNoteMock.mockRejectedValue({
       code: "VAT_RATE_NOT_VALID_AT_DATE",
       message: msg,
@@ -310,8 +310,25 @@ describe("fiche facture — créer un avoir sur une facture réglée (Story 25-4
     expect(row.textContent).toContain("Arrondi (estimé)");
     expect(row.textContent).toContain("-0.02");
     const total = await findByTestId("invoices-footer-total");
-    expect(total.textContent).toContain("Total à payer");
+    // Revue P1, L8 : le total qui comprend l'arrondi estimé le dit.
+    expect(total.textContent).toContain("Total à payer (estimé)");
     expect(total.textContent).toContain("234.50");
+  });
+
+  it("une facture émise arrondie : « Total à payer » sans « estimé » (revue P1, L8)", async () => {
+    getInvoiceMock.mockResolvedValue(invoice({ ...pied("0.01", "123.4500") }));
+    const { findByTestId } = render(Page);
+    const total = await findByTestId("invoices-footer-total");
+    expect(total.textContent).toContain("Total à payer");
+    expect(total.textContent).not.toContain("estimé");
+    // Revue P1, M3 (charte TA2) : le montant par `Amount`, sans `font-mono`.
+    const montant = await findByTestId("invoices-footer-total-amount");
+    expect(montant.className).not.toContain("font-mono");
+    expect(montant.querySelector("span.tabular-nums")?.textContent).toBe("123.45");
+    // Revue P2, L-1 : le montant du total, demi-gras comme son libellé ; un montant ordinaire, non.
+    expect(montant.querySelector("span.tabular-nums")?.classList.contains("font-semibold")).toBe(true);
+    const arrondi = await findByTestId("invoices-footer-rounding-amount");
+    expect(arrondi.querySelector("span.tabular-nums")?.classList.contains("font-semibold")).toBe(false);
   });
 
   it("un écart infra-centime ne montre pas « 0.00 » (mutation : décision sur la valeur brute)", async () => {

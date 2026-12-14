@@ -5205,9 +5205,9 @@ vat-codes-box-910 = Doni, dividendi, risarcimenti
 
 ## Story tva1-2a (Epic TVA-1, #395) — aliquota IVA controllata alla data: i tre
 ## rifiuti `VAT_RATE_NOT_VALID_AT_DATE` (documento, nota di credito, articolo).
-error-vat-rate-not-valid-at-date = Aliquota IVA non in vigore al { $date }: { $rates } %. Scegliete un’aliquota valida a questa data; per una data dal 2018 al 2023, l’amministratore installa il set svizzero di codici IVA (Impostazioni → Codici IVA → Installare il set svizzero), che ne pone le aliquote; altrimenti (anche per una data anteriore al 2018, che il set non copre) registra l’aliquota datata (Impostazioni → Aliquote IVA), in una categoria con cui questa aliquota non si sovrappone.
-error-vat-rate-not-valid-at-invoice-date = La nota di credito riprende le aliquote della fattura del { $date }. Aliquote rifiutate: { $rates } % (non in vigore a questa data, o disattivate nel frattempo). Per una data dal 2018 al 2023, l’amministratore installa il set svizzero di codici IVA (Impostazioni → Codici IVA → Installare il set svizzero), che ne pone le aliquote; per una data anteriore al 2018 o un’aliquota mai definita, registra l’aliquota datata (Impostazioni → Aliquote IVA), in una categoria con cui questa aliquota non si sovrappone; un’aliquota disattivata non si riattiva dallo schermo: solo una richiesta di un amministratore connesso all’API la ripristina (PUT su /api/v1/vat-rates/ seguito dall’identificativo dell’aliquota, attiva a vero, rinviando la sua descrizione, la sua fine di validità e la sua versione attuali).
-error-vat-rate-not-valid-today = Aliquota IVA non valida: { $rates } % (scaduta, disattivata o sconosciuta alla società). Un articolo può portare solo un’aliquota valida oggi o in seguito; scegliete un’aliquota in vigore.
+error-vat-rate-not-valid-at-date = Aliquota IVA non in vigore al { $date }: { $rates }. Scegliete un’aliquota valida a questa data; per una data dal 2018 al 2023, l’amministratore installa il set svizzero di codici IVA (Impostazioni → Codici IVA → Installare il set svizzero), che ne pone le aliquote; altrimenti (anche per una data anteriore al 2018, che il set non copre) registra l’aliquota datata (Impostazioni → Aliquote IVA), in una categoria con cui questa aliquota non si sovrappone.
+error-vat-rate-not-valid-at-invoice-date = La nota di credito riprende le aliquote della fattura del { $date }. Aliquote rifiutate: { $rates } (non in vigore a questa data, o disattivate nel frattempo). Per una data dal 2018 al 2023, l’amministratore installa il set svizzero di codici IVA (Impostazioni → Codici IVA → Installare il set svizzero), che ne pone le aliquote; per una data anteriore al 2018 o un’aliquota mai definita, registra l’aliquota datata (Impostazioni → Aliquote IVA), in una categoria con cui questa aliquota non si sovrappone; un’aliquota disattivata non si riattiva dallo schermo: solo una richiesta di un amministratore connesso all’API la ripristina (PUT su /api/v1/vat-rates/ seguito dall’identificativo dell’aliquota, attiva a vero, rinviando la sua descrizione, la sua fine di validità e la sua versione attuali).
+error-vat-rate-not-valid-today = Aliquota IVA non valida: { $rates } (scaduta, disattivata o sconosciuta alla società). Un articolo può portare solo un’aliquota valida oggi o in seguito; scegliete un’aliquota in vigore.
 
 reminders-error-pdf-with-message = { $label }: { $message }
 
@@ -6231,10 +6231,13 @@ invoices-footer-gross = Lordo
 invoices-footer-rounding = Arrotondamento
 invoices-footer-rounding-estimated = Arrotondamento (stimato)
 invoices-footer-total = Totale da pagare
+invoices-footer-total-estimated = Totale da pagare (stimato)
 invoices-footer-total-simple = Totale
 invoices-warnings-title = Da verificare
 invoices-warning-rate-from-code = Riga { $line }: l’aliquota { $sent }% è stata sostituita da { $applied }%, quella del suo codice IVA alla data.
 invoices-warning-rate-missing-at-date = Riga { $line }: la categoria di aliquota { $category } del suo codice non ha alcuna aliquota a questa data; l’aliquota registrata è mantenuta.
+invoices-warning-rate-from-code-no-line = L’aliquota { $sent }% è stata sostituita da { $applied }%, quella del codice IVA alla data.
+invoices-warning-rate-missing-at-date-no-line = La categoria di aliquota { $category } del codice non ha alcuna aliquota a questa data; l’aliquota registrata è mantenuta.
 invoices-warning-amount-deviation = Riga { $line }: l’IVA ({ $found }) si scosta dalla base × l’aliquota ({ $expected }).
 invoices-warning-proposal-not-applied = Riga { $line }: il codice proposto { $label } ({ $rate }%) non è stato posto, perché l’aliquota della riga ({ $sent }%) è diversa. La riga è rimasta senza codice: codificatela prima della validazione.
 invoices-warning-proposal-not-applied-no-rate = Riga { $line }: il codice proposto { $label } non è stato posto, perché l’aliquota della riga ({ $sent }%) è diversa. La riga è rimasta senza codice: codificatela prima della validazione.
@@ -6245,12 +6248,12 @@ invoices-not-coded-net-tax-rate = Quest’anno è conteggiato con l’aliquota s
 invoices-not-coded-flat-rate = Quest’anno è conteggiato con l’aliquota forfettaria, che questo rendiconto non conteggia ancora: la fattura si registra senza codice IVA.
 invoices-not-coded-received = Quest’anno è conteggiato secondo le controprestazioni ricevute, che questo rendiconto non conteggia ancora: la fattura si registra senza codice IVA.
 invoices-not-coded-unknown-reason = VAT_DOCUMENT_NOT_CODED ({ $reason }) { $details }
-product-form-vat-code = Codice IVA
+product-form-vat-code = Codice IVA (facoltativo)
 product-col-vat-code = Codice IVA
 product-form-vat-rate-from-code = L’aliquota viene dal codice IVA, alla data di oggi: per cambiare aliquota, cambiate codice.
 settings-invoicing-price-type-title = Tipo di prezzo dei nuovi articoli
-contact-form-vat-number = Numero IVA
-contact-form-vat-number-help = Facoltativo. Numero di un altro paese, o numero IVA svizzero completo (CHE-123.456.789 IVA).
+contact-form-vat-number = Numero IVA (facoltativo)
+contact-form-vat-number-help = Numero di un altro paese, o numero IVA svizzero completo (CHE-123.456.789 IVA).
 invoice-line-col-vat-code = Codice IVA
 invoice-line-vat-code-label = Codice IVA, riga { $n }
 invoice-line-vat-proposal-not-applied = Proposto: { $label } ({ $rate }%) — non applicato: l’aliquota della riga è diversa

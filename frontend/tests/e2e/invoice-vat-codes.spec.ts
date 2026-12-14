@@ -219,7 +219,9 @@ test('facture codée : proposition, code choisi, non appliqué, pied, validation
 	await expect(nonApplique).toContainText('non appliqué');
 	await expect(champCode(page, 0)).toHaveValue('Aucune');
 	await page.screenshot({ path: capturePath(testInfo, '01-proposition-non-appliquee'), fullPage: true });
-	// L'utilisateur choisit le code d'exportation (chiffre 220), autre que celui du compte.
+	// L'utilisateur choisit un code de vente non soumise (chiffre 220, sans catégorie : exportation ou
+	// prestation exonérée, qui partagent le chiffre ; jamais choisi par son nom), autre que celui du
+	// compte — la légende du manuel le dit (revue P1, L4).
 	await champCode(page, 0).click();
 	await champCode(page, 0).fill('220');
 	await page.getByTestId(`invoice-line-0-vat-code-option-${(m.exportation as CodeTva & { code: string }).code}`).click();
@@ -426,7 +428,12 @@ test('captures : article codé, contact avec numéro TVA, réglage du type de pr
 	await page.fill('#form-ide', 'CHE-109.322.551');
 	await page.fill('#form-vat-number', 'CHE-109.322.551 TVA');
 	await page.screenshot({ path: capturePath(testInfo, '10-contact-panneau'), fullPage: true });
-	await page.screenshot({ path: capturePath(testInfo, 'figure-contact-nouveau') });
+	// La figure : le panneau entier, titre et champ *Numéro TVA* compris (revue P1, L4) — en page
+	// entière découpée sur le panneau, pour que l'en-tête collant ne le recouvre pas.
+	await page.evaluate(() => window.scrollTo(0, 0));
+	const cadre = await page.getByTestId('contact-form-panel').boundingBox();
+	expect(cadre, 'panneau du contact mesuré').toBeTruthy();
+	await page.screenshot({ path: capturePath(testInfo, 'figure-contact-nouveau'), fullPage: true, clip: cadre! });
 	// Échap ferme le panneau sans rien enregistrer (charte, TE5).
 	await page.keyboard.press('Escape');
 	await expect(page.getByTestId('contact-form-panel')).toHaveCount(0);

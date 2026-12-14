@@ -42,7 +42,8 @@ describe('texteDAvertissement (AC-8)', () => {
 			details: { proposedVatCodeId: tva.id, source: 'account', sent: 2.6, codeRate: 8.1 },
 		};
 		expect(texteDAvertissement(w, CTX)).toBe(
-			'Ligne 1 : le code proposé Ventes au taux normal, 8,1 % (TVA · 303) (8,1 %) n’a pas été posé, le taux de la ligne (2,6 %) diffère. La ligne est restée sans code : codez-la avant la validation.',
+			// Revue P1, L1 : le nom seul, le taux proposé écrit une fois.
+			'Ligne 1 : le code proposé Ventes au taux normal (8,1 %) n’a pas été posé, le taux de la ligne (2,6 %) diffère. La ligne est restée sans code : codez-la avant la validation.',
 		);
 		const sansTaux = { ...w, details: { ...w.details, codeRate: null } };
 		expect(texteDAvertissement(sansTaux, CTX)).toContain('le code proposé Ventes au taux normal');
@@ -67,6 +68,17 @@ describe('texteDAvertissement (AC-8)', () => {
 		expect(
 			texteDAvertissement({ code: 'VAT_AMOUNT_DEVIATION', line: 2, group: 1, expected: '8.10', found: '8.15' }, CTX),
 		).toBe('Ligne 2 : la TVA (8.15) s’écarte de la base × le taux (8.10).');
+	});
+
+	it('avertissements d’un article (sans `line`) : la phrase sans « Ligne — » (revue P1, L2)', () => {
+		expect(texteDAvertissement({ code: 'VAT_RATE_FROM_CODE', details: { sent: 7.7, applied: 8.1 } }, CTX)).toBe(
+			'Le taux 7,7 % a été remplacé par 8,1 %, celui du code TVA à la date.',
+		);
+		expect(texteDAvertissement({ code: 'VAT_RATE_MISSING_AT_DATE', category: 'normal' }, CTX)).toBe(
+			'La catégorie de taux normal du code n’a aucun taux à cette date ; le taux saisi est gardé.',
+		);
+		// Une ligne connue garde sa phrase « Ligne n ».
+		expect(texteDAvertissement({ code: 'VAT_RATE_MISSING_AT_DATE', line: 2, category: 'normal' }, CTX)).toMatch(/^Ligne 2 : /);
 	});
 
 	it('VAT_DOCUMENT_NOT_CODED : une phrase par raison, sans numéro d’epic', () => {
@@ -104,7 +116,9 @@ describe('texteDAvertissement (AC-8)', () => {
 				'VAT_CODE_PROPOSAL_NOT_APPLIED',
 				'VAT_CODE_PROPOSAL_NOT_APPLIED/no_rate',
 				'VAT_RATE_FROM_CODE',
+				'VAT_RATE_FROM_CODE/no_line',
 				'VAT_RATE_MISSING_AT_DATE',
+				'VAT_RATE_MISSING_AT_DATE/no_line',
 			].sort(),
 		);
 	});

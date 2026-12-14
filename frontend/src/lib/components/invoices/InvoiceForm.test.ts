@@ -1141,7 +1141,7 @@ describe('InvoiceForm — taux à la date de la facture (tva1-2b, #395)', () => 
 	});
 
 	it('refus serveur `VAT_RATE_NOT_VALID_AT_DATE` à la modification : son message affiché', async () => {
-		const msg = 'Taux de TVA hors vigueur au 15.06.2026 : 7.70 %. Choisissez un taux valide à cette date.';
+		const msg = 'Taux de TVA hors vigueur au 15.06.2026 : 7,7 %. Choisissez un taux valide à cette date.';
 		updateInvoiceMock.mockRejectedValue({ code: 'VAT_RATE_NOT_VALID_AT_DATE', status: 400, message: msg });
 		const { getByTestId } = render(InvoiceForm, { invoice: brouillonDate('2026-06-15', '8.10') });
 		await settle();
@@ -2593,7 +2593,7 @@ describe('InvoiceForm — création : une réponse perdue (75-2, #1354)', () => 
 	// Story tva1-2b (#395, AC-7, validation P6, M-3) — le refus du taux à la date par le serveur,
 	// à la création d'une facture : son `message`, tel quel, au bandeau.
 	it('refus serveur `VAT_RATE_NOT_VALID_AT_DATE` à la création : son message affiché', async () => {
-		const msg = 'Taux de TVA hors vigueur au 15.06.2026 : 7.70 %. Choisissez un taux valide à cette date.';
+		const msg = 'Taux de TVA hors vigueur au 15.06.2026 : 7,7 %. Choisissez un taux valide à cette date.';
 		vi.mocked(createInvoiceMock).mockRejectedValueOnce({
 			code: 'VAT_RATE_NOT_VALID_AT_DATE',
 			status: 400,

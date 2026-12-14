@@ -1698,10 +1698,13 @@ const ATTENDU = {
 	// Story 85-4b : **5256**, relevé par la garde (« expected 5256 to be 5230 ») — colonne et
 	// proposition du formulaire de facture, pied commun, avertissements, fiche, panneaux de
 	// l'article et du contact, numéro TVA, type de prix ; « Total HT » retiré.
+	// Revue de code P1 de 85-4b : **5257**, relevé par la garde (« expected 5257 to be 5256 ») —
+	// `invoices-footer-total-estimated` (L8).
 	// Story 85-7b : **5320**, relevé par la garde (« expected 5320 to be 5256 ») — ligne codée de la
 	// facture fournisseur, bascule HT / TTC, totaux, fiche codée et refus de validation ; **5321**
-	// au gate final (libellé de la colonne *Code TVA* de la ligne), relevé par la garde.
-	sitesTotal: 5321,
+	// au gate final (libellé de la colonne *Code TVA* de la ligne), relevé par la garde. Fusion de la
+	// tête de l'epic (85-4b remédiée, `ad7b04a40`) : les deux côtés gardés, recompté par la garde.
+	sitesTotal: 5322,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1872,6 +1875,8 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	'invoices-warning-': [
 		'rate-from-code', 'rate-missing-at-date', 'amount-deviation', 'proposal-not-applied',
 		'proposal-not-applied-no-rate', 'country-domestic', 'country-foreign-vat-number',
+		// Revue de code P1 de 85-4b (L2) : les variantes sans ligne (avertissements d'un article).
+		'rate-from-code-no-line', 'rate-missing-at-date-no-line',
 		// Story 85-7b (AC-12) : le fournisseur étranger d'un achat sans impôt préalable.
 		'foreign-supplier-no-input-tax'
 	],

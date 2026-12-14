@@ -225,7 +225,7 @@ describe("fiche facture — validation refusée pour un compte désigné de mauv
 // serveur s'affiche tel quel et le dialogue se ferme (la page de modification corrige).
 describe("fiche facture — validation refusée pour un taux hors de la date", () => {
   const MSG =
-    "Taux de TVA hors vigueur au 15.06.2026 : 7.70 %. Choisissez un taux valide à cette date.";
+    "Taux de TVA hors vigueur au 15.06.2026 : 7,7 %. Choisissez un taux valide à cette date.";
   it("le message du serveur est affiché tel quel et le dialogue se ferme", async () => {
     auth.currentUser = { role: "Comptable", username: "u", userId: "1" };
     validateInvoiceMock.mockRejectedValue({
@@ -275,6 +275,8 @@ describe("fiche facture — validation refusée faute de code TVA (85-4b, AC-9)"
     expect(item.textContent).toContain("Frais");
     expect(r.queryByTestId("invoice-validate-missing-code-1")).toBeNull();
     expect(r.getByTestId("invoice-validate-dialog")).toBeTruthy();
+    // Revue P1, L6 : le refus se lit dans le dialogue, sans doublon en notification.
+    expect(notifyError).not.toHaveBeenCalled();
     const { goto } = await import("$app/navigation");
     await fireEvent.click(r.getByTestId("invoice-validate-edit"));
     expect(goto).toHaveBeenCalledWith("/invoices/5/edit");

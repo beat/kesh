@@ -22,7 +22,8 @@
 	} from '$lib/features/accounts/vat-default';
 	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
 	import { texteDAvertissement } from '$lib/features/invoices/invoice-warnings';
-	import { typeDePrixAEnvoyer, unSeulTypeServi } from '$lib/features/products/price-type';
+	import { typeDePrixAEnvoyer, unSeulTypeServi, type TypeDePrix } from '$lib/features/products/price-type';
+	import { getInvoiceSettings } from '$lib/features/invoices/invoices.api';
 	import { tauxDuCodeDeLArticle, vatCodeIdAEnvoyer } from '$lib/features/products/product-vat-code';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
@@ -162,6 +163,20 @@
 		}
 	}
 
+	/**
+	 * Le type de prix des articles neufs, lu aux réglages de facturation (AC-12 ; revue P1, L5) :
+	 * un article créé le reçoit (`typeDePrixAEnvoyer` le ramène au premier type servi s'il ne
+	 * l'est pas). Lecture en échec : `null`, le premier type servi part.
+	 */
+	let typeDePrixParDefaut = $state<TypeDePrix | null>(null);
+	async function loadPriceTypeDefault() {
+		try {
+			typeDePrixParDefaut = (await getInvoiceSettings()).defaultProductPriceType ?? null;
+		} catch {
+			typeDePrixParDefaut = null;
+		}
+	}
+
 	let accounts = $state<AccountResponse[]>([]);
 	let accountsLoadError = $state(false);
 	// Story 89-8 (D1-bis) : vrai au PREMIER chargement réussi seulement. Tant qu'il est
@@ -229,6 +244,7 @@
 	onMount(() => {
 		void loadAccounts();
 		void loadVatSettings();
+		void loadPriceTypeDefault();
 		vatCodesLoader.chargerParDefaut();
 		const params = page.url.searchParams;
 		search = params.get('search') ?? '';
@@ -580,7 +596,8 @@
 				// Story 85-4b (AC-12) : de même pour le code — champ non rendu, la valeur
 				// enregistrée de l'article, jamais `null` par défaut.
 				vatCodeId: vatCodeIdAEnvoyer(vatCodeShown, formVatCodeId, editing?.vatCodeId ?? null),
-				priceType: typeDePrixAEnvoyer(editing?.priceType)
+				// Un article relu garde son type ; un article neuf reçoit celui des réglages (L5).
+				priceType: typeDePrixAEnvoyer(editing ? editing.priceType : typeDePrixParDefaut)
 			};
 
 			const saved = editing
@@ -924,7 +941,8 @@
 				     les codes d'une vente seulement (`codesDeVente`), au jour de Zurich. Il propose le
 				     code des lignes de facture ; il ne s'y recopie pas. -->
 				<div>
-					<label for="product-form-vat-code">{i18nMsg('product-form-vat-code', 'Code TVA')}</label>
+					<!-- Charte FO2 : le champ facultatif le dit à son libellé (revue P1, M3). -->
+					<label for="product-form-vat-code">{i18nMsg('product-form-vat-code', 'Code TVA (facultatif)')}</label>
 					<div class="mt-1">
 						<VatCodeSelect
 							bind:value={formVatCodeId}
@@ -933,7 +951,7 @@
 							accountType="Revenue"
 							jurisdiction={JURIDICTION_SUISSE}
 							idPrefix="product-form"
-							label={i18nMsg('product-form-vat-code', 'Code TVA')}
+							label={i18nMsg('product-form-vat-code', 'Code TVA (facultatif)')}
 						/>
 					</div>
 				</div>
