@@ -793,7 +793,9 @@ fn ligne_hors_de_la_periode_ignoree_sans_avertissement() {
 /// l'avertissement bloquant (aucune contribution). Story 83-4a (AC-11) : une
 /// acquisition à chiffre posé n'est plus « non résolue » (son chiffre est celui de
 /// sa déduction : `acquisition_au_chiffre_de_deduction_du_code`) ; le cas 1 est
-/// désormais une vente à chiffre d'achat.
+/// désormais une vente à chiffre d'achat. Story 85-7a (registre C-0-17) : un achat
+/// sans chiffre (cas 5) est l'achat sans impôt préalable ; sa ligne de TVA est
+/// « TVA sur un code sans impôt », non plus « non résolue » — bloquante de même.
 #[test]
 fn chiffre_fixe_etranger_au_genre_non_resolu() {
     let codes = vec![
@@ -855,7 +857,12 @@ fn chiffre_fixe_etranger_au_genre_non_resolu() {
         .iter()
         .map(|w| w.line_id.unwrap())
         .collect();
-    assert_eq!(ids, BTreeSet::from([1, 2, 3, 4, 5, 6]));
+    assert_eq!(ids, BTreeSet::from([1, 2, 3, 4, 6]));
+    let sans_impot: Vec<i64> = avert(&f, CodeAvertissementFormulaire::TaxOnUntaxedCode)
+        .iter()
+        .map(|w| w.line_id.unwrap())
+        .collect();
+    assert_eq!(sans_impot, [5]);
     assert_eq!(f.warnings.len(), 6, "{:?}", f.warnings);
     assert_eq!(f.totals.tax_due, Decimal::ZERO);
     assert_eq!(f.totals.input_tax, Decimal::ZERO);
@@ -1307,6 +1314,31 @@ fn vente_220_avec_ligne_de_tva() {
         .collect();
     assert_eq!(ids, BTreeSet::from([2, 3]));
     assert!(ligne(&f, 2).contributions.is_empty());
+}
+
+/// Story 85-7a (registre C-0-17) — l'achat sans impôt préalable (genre
+/// `purchase`, sans chiffre ni catégorie) : sa base ne compte à aucun chiffre ;
+/// une ligne de TVA posée sur lui est « TVA sur un code sans impôt ».
+#[test]
+fn achat_sans_impot_prealable_hors_du_decompte() {
+    let jour = d(2024, 5, 2);
+    let f = calcul(
+        an_2024(),
+        vec![c(1, Purchase, None, None)],
+        vec![
+            base(1, 1, jour, 1, dec!(500), dec!(0)),
+            tax(2, 1, jour, 1, dec!(8), dec!(0), AccountRole::VatRecoverable),
+        ],
+    );
+    assert_eq!(non_nuls(&f), BTreeMap::new());
+    assert!(ligne(&f, 1).contributions.is_empty());
+    assert!(ligne(&f, 2).contributions.is_empty());
+    let ids: BTreeSet<i64> = avert(&f, CodeAvertissementFormulaire::TaxOnUntaxedCode)
+        .iter()
+        .map(|w| w.line_id.unwrap())
+        .collect();
+    assert_eq!(ids, BTreeSet::from([2]));
+    assert!(avert(&f, CodeAvertissementFormulaire::BoxUnresolved).is_empty());
 }
 
 // ---------------------------------------------------------------------------

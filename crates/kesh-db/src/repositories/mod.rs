@@ -63,6 +63,7 @@ pub mod refresh_tokens;
 mod revocation_cle;
 pub mod sale_documents_vat;
 pub mod settlement_cancellation;
+pub mod supplier_documents_vat;
 pub mod supplier_invoices;
 pub mod users;
 pub mod vat_codes;

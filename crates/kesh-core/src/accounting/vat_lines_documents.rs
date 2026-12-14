@@ -36,14 +36,49 @@ use crate::accounting::vat_settings::{StatutTva, VatConsideration};
 pub enum GenreDeDocument {
     /// Une ligne de facture client (ou un article).
     Vente,
+    /// Story 85-7a (AC-3, C-7a-15) — une ligne de facture fournisseur : la
+    /// proposition n'y pose qu'un code de forme [`FormeAdmiseAchat::Ordinaire`].
+    Achat,
 }
 
 impl GenreDeDocument {
     /// `true` si le code passe le contrôle de genre de ce genre de document.
+    /// Pour l'achat, **seule la forme ordinaire** passe : un code
+    /// d'acquisition, que la validation admet quand l'utilisateur l'a choisi,
+    /// n'est jamais posé par une proposition (AC-3).
     pub fn admet(&self, c: &CodeLu) -> bool {
         match self {
             Self::Vente => code_de_vente_admis(c),
+            Self::Achat => forme_admise_achat(c) == Some(FormeAdmiseAchat::Ordinaire),
         }
+    }
+}
+
+/// Story 85-7a (AC-3, AC-6, AC-9, C-7a-10) — la forme qu'un code admis donne à
+/// une ligne de facture fournisseur.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormeAdmiseAchat {
+    /// Code d'impôt préalable (genre `purchase`) : ligne ordinaire, ou ligne de
+    /// TVA seule.
+    Ordinaire,
+    /// Code d'impôt sur les acquisitions (genre `acquisition`, art. 45 LTVA).
+    Acquisition,
+}
+
+/// Story 85-7a — **la seule définition** du genre admis sur une pièce
+/// fournisseur : genre `purchase` (forme ordinaire) ou `acquisition`, de
+/// juridiction suisse ; `None` pour tout autre code (vente, hors champ,
+/// correction, étranger). Appelée par le contrôle de la validation (les deux
+/// formes) et par la règle de proposition ([`GenreDeDocument::Achat`], la forme
+/// ordinaire seulement). Aucun nom de code n'y est lu.
+pub fn forme_admise_achat(c: &CodeLu) -> Option<FormeAdmiseAchat> {
+    if !c.jurisdiction.est_suisse() {
+        return None;
+    }
+    match c.kind {
+        VatCodeKind::Purchase => Some(FormeAdmiseAchat::Ordinaire),
+        VatCodeKind::Acquisition => Some(FormeAdmiseAchat::Acquisition),
+        VatCodeKind::Sale | VatCodeKind::Outside | VatCodeKind::Correction => None,
     }
 }
 
@@ -251,9 +286,45 @@ pub fn avertissement_pays(
     None
 }
 
+/// Story 85-7a (registre C-0-17) — un code d'achat **sans impôt préalable** :
+/// genre `purchase`, suisse, sans catégorie de taux ni chiffre du formulaire. Lu
+/// par le genre, la catégorie et le chiffre, jamais par un nom.
+pub fn est_sans_impot_prealable(c: &CodeLu) -> bool {
+    c.kind == VatCodeKind::Purchase
+        && c.jurisdiction.est_suisse()
+        && c.rate_category.is_none()
+        && c.form_box.is_none()
+}
+
+/// Story 85-7a (C-0-17) — l'avertissement « fournisseur étranger, ligne sans
+/// impôt préalable » : une prestation acquise à l'étranger appelle peut-être
+/// l'impôt sur les acquisitions (art. 45 LTVA). Seulement si le pays du
+/// fournisseur est **connu** et hors du territoire suisse (signaler ce dont on
+/// est sûr) ; jamais un refus.
+pub fn avertir_fournisseur_etranger(code: &CodeLu, pays_du_fournisseur: Option<&str>) -> bool {
+    est_sans_impot_prealable(code)
+        && pays_du_fournisseur.is_some_and(|p| !TERRITOIRE_SUISSE.contains(&p))
+}
+
 // ---------------------------------------------------------------------------
 // L'écriture codée d'une vente (AC-8)
 // ---------------------------------------------------------------------------
+
+/// Story 85-7a (revue de code P1, L3) — **la** numérotation des groupes d'un
+/// document codé : un groupe par code, numérotés de 1 à n dans l'ordre
+/// croissant des identifiants (AC-8 de 85-4a). Lue par l'écriture d'une vente,
+/// le pré-contrôle des positions (vente et achat) et l'écriture d'achat.
+/// Au-delà de `i16::MAX` codes distincts (inatteignable : une pièce n'a pas tant
+/// de lignes), le numéro sature.
+pub fn groupes_des_codes(codes: impl IntoIterator<Item = i64>) -> BTreeMap<i64, i16> {
+    codes
+        .into_iter()
+        .collect::<BTreeSet<i64>>()
+        .into_iter()
+        .enumerate()
+        .map(|(i, c)| (c, i16::try_from(i + 1).unwrap_or(i16::MAX)))
+        .collect()
+}
 
 /// Une ligne chiffrée d'une facture telle que l'écriture codée la lit
 /// (pièce `per_line`, C-4a-25).
@@ -309,12 +380,12 @@ pub fn assembler_vente_codee(
             *tva.entry((code, t.taux)).or_default() += p.tva;
         }
     }
+    let groupes = groupes_des_codes(codes.iter().copied());
     let groupe_de = |code: i64| -> Result<i16, String> {
-        let rang = codes
-            .iter()
-            .position(|c| *c == code)
-            .ok_or_else(|| format!("code {code} des lignes absent du pied"))?;
-        i16::try_from(rang + 1).map_err(|_| "plus de 32767 codes".to_string())
+        groupes
+            .get(&code)
+            .copied()
+            .ok_or_else(|| format!("code {code} des lignes absent du pied"))
     };
     let base_vat = |code: i64| -> Result<LineVat, String> {
         Ok(LineVat {

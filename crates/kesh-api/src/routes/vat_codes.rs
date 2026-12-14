@@ -544,12 +544,14 @@ pub struct ProposalQuery {
 }
 
 /// Story 85-4a (AC-4, C-4a-19) — le contexte d'une proposition, lu en
-/// énumération fermée : une valeur ici (`sale_document` → genre `Vente`) ; la
-/// story 85-7a ajoute `purchase_document`. Une valeur inconnue → `400`.
+/// énumération fermée : `sale_document` → genre `Vente` ; `purchase_document` →
+/// genre `Achat` (Story 85-7a, AC-3). Une valeur inconnue → `400`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ContexteDeProposition {
     /// Une ligne de facture client.
     DocumentDeVente,
+    /// Story 85-7a — une ligne de facture fournisseur.
+    DocumentDAchat,
 }
 
 impl ContexteDeProposition {
@@ -557,6 +559,7 @@ impl ContexteDeProposition {
     pub fn depuis(s: &str) -> Option<Self> {
         match s {
             "sale_document" => Some(Self::DocumentDeVente),
+            "purchase_document" => Some(Self::DocumentDAchat),
             _ => None,
         }
     }
@@ -565,6 +568,7 @@ impl ContexteDeProposition {
     pub fn genre(&self) -> GenreDeDocument {
         match self {
             Self::DocumentDeVente => GenreDeDocument::Vente,
+            Self::DocumentDAchat => GenreDeDocument::Achat,
         }
     }
 }
@@ -616,14 +620,17 @@ pub async fn get_vat_code_proposal(
         ),
     };
     let product_id = identifiant(q.product_id.as_deref(), "productId")?;
-    if product_id.is_some() && contexte.is_none() {
+    // Story 85-7a (AC-3) : une facture fournisseur n'a pas d'article ; sa ligne a
+    // toujours un compte de charge.
+    let de_vente = contexte == Some(ContexteDeProposition::DocumentDeVente);
+    if product_id.is_some() && !de_vente {
         return Err(champ(
             "productId",
             "paramètre admis seulement avec context=sale_document",
         ));
     }
     let account_id = identifiant(q.account_id.as_deref(), "accountId")?;
-    if account_id.is_none() && contexte.is_none() {
+    if account_id.is_none() && !de_vente {
         return Err(champ("accountId", "paramètre requis"));
     }
     let date = match q.date.as_deref() {
@@ -671,6 +678,17 @@ pub async fn get_vat_code_proposal(
                         date,
                         account_id,
                         code_article,
+                    )
+                    .await?;
+                    Some((lue.proposition, lue.statut))
+                }
+                GenreDeDocument::Achat => {
+                    // `accountId` présent : contrôlé ci-dessus. La proposition
+                    // de l'enregistrement d'une facture fournisseur (DRY).
+                    let compte =
+                        account_id.ok_or_else(|| champ("accountId", "paramètre requis"))?;
+                    let lue = kesh_db::repositories::supplier_documents_vat::proposer_pour_une_ligne_d_achat(
+                        &mut tx, company_id, date, compte,
                     )
                     .await?;
                     Some((lue.proposition, lue.statut))

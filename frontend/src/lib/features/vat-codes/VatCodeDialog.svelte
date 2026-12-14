@@ -33,7 +33,7 @@
 		validateVatCodeForm,
 		type VatCodeFormError,
 	} from './vat-codes.validate';
-	import { codeLabel, formBoxLabel, kindLabel } from './vat-codes-labels';
+	import { absentFormBoxLabel, codeLabel, formBoxLabel, kindLabel } from './vat-codes-labels';
 	import { vatMethodLabel } from '$lib/shared/utils/vat-method-label';
 	import VatCodeSelect from './VatCodeSelect.svelte';
 	import {
@@ -252,7 +252,7 @@
 			formBox: fFormBox,
 			rateCategory: categorie === '' ? null : categorie,
 			methods: VAT_METHODS.filter((m) => fMethods.includes(m)),
-			deductiblePct: deductiblePayload(fKind, fDeductible),
+			deductiblePct: deductiblePayload(fKind, fDeductible, fFormBox),
 			active: fActive,
 			equivalences,
 		};
@@ -340,9 +340,7 @@
 					>
 						{#each formBoxes as b (b ?? 'aucun')}
 							<option value={b === null ? '' : String(b)}>
-								{b === null
-									? i18nMsg('vat-codes-form-box-by-rate', 'chiffre déduit du taux à la date')
-									: `${b} — ${formBoxLabel(b)}`}
+								{b === null ? absentFormBoxLabel(fKind) : `${b} — ${formBoxLabel(b)}`}
 							</option>
 						{/each}
 					</select>
@@ -378,7 +376,7 @@
 					</label>
 				{/each}
 			</fieldset>
-			{#if hasDeductible(fKind)}
+			{#if hasDeductible(fKind, fFormBox)}
 				<label class="grid gap-1">
 					<span class="text-sm">{i18nMsg('vat-codes-field-deductible', 'Part déductible (%)')}</span>
 					<Input

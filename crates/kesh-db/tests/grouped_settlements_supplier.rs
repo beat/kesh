@@ -116,6 +116,10 @@ async fn facture(
     .fetch_one(pool)
     .await
     .expect("fournisseur");
+    // Story 85-7a (#396 a) : le taux 0 se contrôle à la date (pièces d'avant 2024).
+    kesh_db::test_fixtures::ensure_custom_vat_rate(pool, m.s.company_id, dec!(0))
+        .await
+        .expect("taux 0");
     supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {

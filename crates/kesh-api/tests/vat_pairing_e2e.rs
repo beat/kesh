@@ -959,7 +959,17 @@ async fn factures_fournisseur_validees_un_taux_et_deux_taux(pool: MySqlPool) {
         let pool = pool.clone();
         let seeded = &c.seeded;
         async move {
-            supplier_invoices::create_validated(
+            // Story 85-7a : une facture fournisseur **non codée**, comme avant
+            // l'Epic 85 (patron de `common::tva::valider_sans_codes`) — l'année
+            // passe en TDFN le temps de la validation (écriture actuelle, sans
+            // ligne codée), puis reprend sa méthode.
+            let methode = |m: &'static str| {
+                sqlx::query("UPDATE vat_years SET method = ? WHERE company_id = ? AND year = 2024")
+                    .bind(m)
+                    .bind(seeded.company_id)
+            };
+            methode("net_tax_rate").execute(&pool).await.unwrap();
+            let validee = supplier_invoices::create_validated(
                 &pool,
                 NewSupplierInvoice {
                     prices_include_vat: false,
@@ -993,7 +1003,9 @@ async fn factures_fournisseur_validees_un_taux_et_deux_taux(pool: MySqlPool) {
             .expect("facture fournisseur")
             .invoice
             .purchase_journal_entry_id
-            .expect("écriture d'achat")
+            .expect("écriture d'achat");
+            methode("effective").execute(&pool).await.unwrap();
+            validee
         }
     };
     let un = facture(

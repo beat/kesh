@@ -5016,6 +5016,8 @@ vat-code-std-ipired = Vorsteuer — Investitionen und Betriebsaufwand (reduziert
 vat-code-std-ipired-description = Investitionen und übriger Betriebsaufwand, reduzierter Satz
 vat-code-std-ipiheb = Vorsteuer — Investitionen und Betriebsaufwand (Sondersatz)
 vat-code-std-ipiheb-description = Investitionen und übriger Betriebsaufwand, Sondersatz
+vat-code-std-sansip = Einkauf ohne Vorsteuer
+vat-code-std-sansip-description = Einkauf ohne abziehbare MWST (Versicherung, Bankspesen, nicht steuerpflichtiger Lieferant): zählt zu keiner Ziffer der Abrechnung
 vat-code-std-degr = Einlageentsteuerung
 vat-code-std-degr-description = Einlageentsteuerung (Art. 32 MWSTG)
 vat-code-std-cor = Vorsteuerkorrektur, Normalsatz
@@ -5174,6 +5176,7 @@ vat-codes-select-placeholder = Nach Name, Code oder Ziffer suchen
 
 ## Story tva1-1b (Fortsetzung) — Bildschirm Einstellungen → MWST-Codes.
 vat-codes-form-box-by-rate = aus dem Satz zum Datum abgeleitet
+vat-codes-form-box-none = keine Ziffer (ohne Vorsteuer)
 vat-codes-form-box-derived-today = aus dem Satz abgeleitet (heute { $box })
 vat-codes-err-code-required = Erfassen Sie den Code.
 vat-codes-err-code-too-long = Der Code darf höchstens 16 Zeichen lang sein.
@@ -6214,3 +6217,13 @@ error-invoice-unpriced-line-vat-field = Zeile { $line }: Eine Kommentar- oder Ti
 error-contact-vat-number-invalid-swiss = Ungültige schweizerische MWST-Nummer: Sie besteht aus CHE und neun Ziffern (CHE-123.456.789), mit richtiger Prüfziffer.
 error-contact-vat-number-invalid-foreign = Ungültige MWST-Nummer: Sie hat 2 bis 20 Buchstaben oder Ziffern; Leerzeichen, Punkte und Bindestriche zählen nicht.
 error-designated-account-wrong-role = Das Konto { $account }, unter Administration → Fakturierung als { $setting } bestimmt, trägt im Kontenplan nicht die Rolle geschuldete MWST; eine codierte Rechnung bucht ihre MWST darauf.
+# Story 85-7a — codierte Lieferantenrechnungen
+error-supplier-line-vat-not-below-gross = Zeile { $line }: Die fakturierte MWST muss kleiner sein als der Betrag inklusive MWST der Zeile.
+error-supplier-line-vat-not-allowed = Zeile { $line }: Eine Bezugsteuerzeile oder eine reine MWST-Zeile trägt keine fakturierte MWST.
+error-supplier-line-no-input-tax-carries-vat = Zeile { $line }: Ein Einkaufscode ohne Vorsteuer trägt keine MWST; eine abziehbare fakturierte MWST verlangt einen Vorsteuercode.
+error-supplier-line-field = Zeile { $line }: Das Feld { $field } hat für diese Zeile keinen zulässigen Wert.
+error-supplier-line-vat-code-kind = Zeile { $line }: Eine Lieferantenrechnung trägt einen schweizerischen Vorsteuer- oder Bezugsteuercode; eine reine MWST-Zeile einen Vorsteuercode.
+error-vat-acquisition-rate-missing = Zeile { $line }: Der Bezugsteuercode hat am { $date } keinen gültigen Satz; die Bezugsteuer kann nicht berechnet werden.
+error-supplier-vat-account-invalid-recoverable = Das Konto { $account }, unter Administration → Fakturierung als Vorsteuerkonto bestimmt, trägt im Kontenplan nicht die Rolle Vorsteuer: Eine Administratorin oder ein Administrator muss diese Einstellung vor dem Freigeben der Lieferantenrechnung korrigieren.
+error-supplier-vat-account-invalid-payable = Das Konto { $account }, unter Administration → Fakturierung als Konto der geschuldeten MWST bestimmt, trägt im Kontenplan nicht die Rolle geschuldete MWST; ein Bezug bucht die geschuldete Bezugsteuer darauf: Eine Administratorin oder ein Administrator muss diese Einstellung vor dem Freigeben der Lieferantenrechnung korrigieren.
+error-supplier-amount-mismatch = Das Total der Zeilen ({ $actual }) entspricht nicht dem Betrag des QR ({ $expected }).

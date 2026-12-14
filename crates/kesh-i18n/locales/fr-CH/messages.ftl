@@ -5100,6 +5100,8 @@ vat-code-std-ipired = Impôt préalable — investissements et charges (taux ré
 vat-code-std-ipired-description = Investissements et autres charges d'exploitation, taux réduit
 vat-code-std-ipiheb = Impôt préalable — investissements et charges (taux spécial)
 vat-code-std-ipiheb-description = Investissements et autres charges d'exploitation, taux spécial
+vat-code-std-sansip = Achat sans impôt préalable
+vat-code-std-sansip-description = Achat sans TVA à déduire (assurance, frais bancaires, fournisseur non assujetti) : ne compte à aucun chiffre du décompte
 vat-code-std-degr = Dégrèvement ultérieur de l'impôt préalable
 vat-code-std-degr-description = Dégrèvement ultérieur (art. 32 LTVA)
 vat-code-std-cor = Correction de l'impôt préalable, taux normal
@@ -5262,6 +5264,7 @@ vat-codes-select-placeholder = Rechercher par nom, code ou chiffre
 
 ## Story tva1-1b (suite) — écran Paramètres → Codes TVA.
 vat-codes-form-box-by-rate = chiffre déduit du taux à la date
+vat-codes-form-box-none = aucun chiffre (sans impôt préalable)
 vat-codes-form-box-derived-today = déduit du taux ({ $box } aujourd’hui)
 vat-codes-err-code-required = Saisissez le code.
 vat-codes-err-code-too-long = Le code ne peut dépasser 16 caractères.
@@ -6312,3 +6315,13 @@ error-invoice-unpriced-line-vat-field = Ligne { $line } : une ligne de commentai
 error-contact-vat-number-invalid-swiss = Numéro TVA suisse invalide : il s’écrit CHE suivi de neuf chiffres (CHE-123.456.789), avec un chiffre de contrôle juste.
 error-contact-vat-number-invalid-foreign = Numéro TVA invalide : il compte de 2 à 20 lettres ou chiffres, espaces, points et tirets non comptés.
 error-designated-account-wrong-role = Le compte { $account }, désigné comme { $setting } dans Administration → Facturation, ne porte pas le rôle de TVA due au plan comptable ; une facture codée y écrit sa TVA.
+# Story 85-7a — factures fournisseur codées
+error-supplier-line-vat-not-below-gross = Ligne { $line } : la TVA facturée doit être inférieure au montant TVA comprise de la ligne.
+error-supplier-line-vat-not-allowed = Ligne { $line } : une ligne d’acquisition ou de TVA seule ne porte pas de TVA facturée.
+error-supplier-line-no-input-tax-carries-vat = Ligne { $line } : un code d’achat sans impôt préalable ne porte pas de TVA ; une TVA facturée à déduire appelle un code d’impôt préalable.
+error-supplier-line-field = Ligne { $line } : le champ { $field } n’a pas une valeur admise pour cette ligne.
+error-supplier-line-vat-code-kind = Ligne { $line } : une facture fournisseur porte un code d’impôt préalable ou d’impôt sur les acquisitions, suisse ; une ligne de TVA seule, un code d’impôt préalable.
+error-vat-acquisition-rate-missing = Ligne { $line } : le code d’acquisition n’a aucun taux en vigueur le { $date } ; l’impôt sur les acquisitions ne peut pas être calculé.
+error-supplier-vat-account-invalid-recoverable = Le compte { $account }, désigné comme compte d’impôt préalable dans Administration → Facturation, ne porte pas le rôle d’impôt préalable au plan comptable : un administrateur doit corriger ce réglage avant la validation de la facture fournisseur.
+error-supplier-vat-account-invalid-payable = Le compte { $account }, désigné comme compte de TVA due dans Administration → Facturation, ne porte pas le rôle de TVA due au plan comptable ; une acquisition y écrit l’impôt dû : un administrateur doit corriger ce réglage avant la validation de la facture fournisseur.
+error-supplier-amount-mismatch = Le total des lignes ({ $actual }) ne correspond pas au montant du QR ({ $expected }).

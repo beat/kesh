@@ -767,3 +767,81 @@ fn une_part_sans_code_est_refusee() {
     .unwrap();
     assert!(assembler_vente_codee(&pd, None, 2200).is_err());
 }
+
+/// Story 85-7a (AC-3, AC-6, C-7a-10) — la forme admise d'un code sur une pièce
+/// fournisseur, une seule définition pour la validation et la proposition.
+#[test]
+fn la_forme_admise_d_un_code_d_achat() {
+    let tous = MethodSet {
+        effective: true,
+        net_tax_rate: true,
+        flat_rate: true,
+    };
+    let achat = code(VatCodeKind::Purchase, Some("normal"), tous, true, Some(400));
+    let acq = code(
+        VatCodeKind::Acquisition,
+        Some("normal"),
+        tous,
+        true,
+        Some(400),
+    );
+    assert_eq!(
+        forme_admise_achat(&achat),
+        Some(FormeAdmiseAchat::Ordinaire)
+    );
+    assert_eq!(
+        forme_admise_achat(&acq),
+        Some(FormeAdmiseAchat::Acquisition)
+    );
+    for kind in [
+        VatCodeKind::Sale,
+        VatCodeKind::Outside,
+        VatCodeKind::Correction,
+    ] {
+        assert_eq!(
+            forme_admise_achat(&code(kind, None, tous, true, None)),
+            None
+        );
+    }
+    let mut etranger = achat.clone();
+    etranger.jurisdiction = "DE".parse().unwrap();
+    assert_eq!(forme_admise_achat(&etranger), None);
+    // La proposition d'un document d'achat ne garde que la forme ordinaire.
+    assert!(GenreDeDocument::Achat.admet(&achat));
+    assert!(!GenreDeDocument::Achat.admet(&acq));
+    assert!(!GenreDeDocument::Achat.admet(&etranger));
+}
+
+/// Story 85-7a (C-0-17) — l'achat sans impôt préalable : reconnu par le genre,
+/// la catégorie et le chiffre ; forme ordinaire, proposable ; sans exigence
+/// d'assujettissement ; l'avertissement « fournisseur étranger » seulement pour
+/// un pays connu hors du territoire suisse.
+#[test]
+fn l_achat_sans_impot_prealable() {
+    let tous = MethodSet {
+        effective: true,
+        net_tax_rate: true,
+        flat_rate: true,
+    };
+    let sansip = code(VatCodeKind::Purchase, None, tous, true, None);
+    let ipm = code(VatCodeKind::Purchase, Some("normal"), tous, true, Some(400));
+    let hors = code(VatCodeKind::Outside, None, tous, true, Some(900));
+    assert!(est_sans_impot_prealable(&sansip));
+    assert!(!est_sans_impot_prealable(&ipm));
+    assert!(!est_sans_impot_prealable(&hors));
+    let mut etranger = sansip.clone();
+    etranger.jurisdiction = "DE".parse().unwrap();
+    assert!(!est_sans_impot_prealable(&etranger));
+    assert_eq!(
+        forme_admise_achat(&sansip),
+        Some(FormeAdmiseAchat::Ordinaire)
+    );
+    assert!(GenreDeDocument::Achat.admet(&sansip));
+    assert!(!sansip.exige_l_assujettissement());
+    assert!(ipm.exige_l_assujettissement());
+    assert!(avertir_fournisseur_etranger(&sansip, Some("DE")));
+    assert!(!avertir_fournisseur_etranger(&sansip, Some("CH")));
+    assert!(!avertir_fournisseur_etranger(&sansip, Some("LI")));
+    assert!(!avertir_fournisseur_etranger(&sansip, None));
+    assert!(!avertir_fournisseur_etranger(&ipm, Some("DE")));
+}

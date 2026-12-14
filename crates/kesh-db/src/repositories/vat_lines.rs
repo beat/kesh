@@ -399,6 +399,88 @@ pub async fn code_lu_de_la_societe(
     Ok(lire_code(tx, company_id, id).await?.map(|(_, lu)| lu))
 }
 
+/// Une ligne codée d'un document, pour la pré-passe des positions
+/// ([`pre_passe_par_positions`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LigneDePrePasse {
+    /// Position 1-based de la ligne du document (le `details.line` d'un refus).
+    pub rang: usize,
+    pub debit: Decimal,
+    pub credit: Decimal,
+    /// Le compte de la ligne (produit ou charge), lu dans la société.
+    pub compte: i64,
+    pub code: i64,
+}
+
+/// Story 85-7a (revue de code P1, L3) — **la** pré-passe des contrôles de code
+/// d'un document (facture client, 85-4a AC-7 ; facture fournisseur, 85-7a
+/// AC-6) : une `LigneACoder` « base » par ligne codée, **rang = position** de la
+/// ligne du document, rôle et type de son compte, groupes par
+/// [`core_vat_lines::groupes_des_codes`] ; les rangs de
+/// [`core_vat_lines::controler_lignes`] par [`controler_tva_in_tx`]. Les
+/// avertissements sont **jetés** (ils ne portent que des bases : la « TVA
+/// oubliée » y serait signalée à tort). Un refus nomme la position.
+pub async fn pre_passe_par_positions(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    date: NaiveDate,
+    lignes: &[LigneDePrePasse],
+) -> Result<(), DbError> {
+    if lignes.is_empty() {
+        return Ok(());
+    }
+    let groupes = core_vat_lines::groupes_des_codes(lignes.iter().map(|l| l.code));
+    let mut roles: HashMap<i64, (Option<AccountRole>, AccountType)> = HashMap::new();
+    let mut a_coder = Vec::with_capacity(lignes.len());
+    for l in lignes {
+        if let std::collections::hash_map::Entry::Vacant(e) = roles.entry(l.compte) {
+            let a = accounts::find_by_id_in_company(&mut **tx, l.compte, company_id)
+                .await?
+                .ok_or_else(|| DbError::Invariant(format!("compte {} introuvable", l.compte)))?;
+            e.insert(role_et_type(
+                a.role.map(|r| r.as_str()),
+                a.account_type.as_str(),
+            )?);
+        }
+        let (role, account_type) = roles[&l.compte];
+        a_coder.push(LigneACoder {
+            rang: l.rang,
+            debit: l.debit,
+            credit: l.credit,
+            vat: Some(kesh_core::accounting::vat_lines::LineVat {
+                code_id: l.code,
+                role: kesh_core::accounting::vat_lines::VatLineRole::Base,
+                group: groupes[&l.code],
+                base_amount: None,
+            }),
+            role,
+            account_type,
+        });
+    }
+    let _ = controler_tva_in_tx(tx, company_id, date, &a_coder, &HashSet::new()).await?;
+    Ok(())
+}
+
+/// Story 85-7a (revue de code P1, L3) — **le** jugement du rôle d'un compte de
+/// réglage (TVA due d'une facture client, 85-4a Q-4a-3 ; impôt préalable et TVA
+/// due d'une facture fournisseur, 85-7a AC-17) : le compte actif de la société,
+/// et `true` s'il porte `role_attendu`. `None` pour un compte introuvable,
+/// d'une autre société ou archivé — que les refus existants nomment ailleurs.
+pub async fn role_du_compte_de_reglage(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+    role_attendu: &str,
+) -> Result<Option<(crate::entities::Account, bool)>, DbError> {
+    Ok(accounts::find_by_id_in_company(&mut **tx, id, company_id)
+        .await?
+        .filter(|a| a.active)
+        .map(|a| {
+            let conforme = a.role.map(|r| r.as_str()) == Some(role_attendu);
+            (a, conforme)
+        }))
+}
+
 /// Ce que lit [`proposer_code_du_defaut`] : la proposition, le statut TVA de la
 /// date, et le code proposé tel qu'il a été lu (`None` sans proposition).
 #[derive(Debug, Clone)]

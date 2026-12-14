@@ -18,13 +18,13 @@
 //!
 //! Lectures non verrouillantes, dans la transaction de l'appelant.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use kesh_core::accounting::PriceType;
 use kesh_core::accounting::vat_lines::{
-    self as core_vat_lines, AvertissementTva, CodeLu, GenreDeDocument, LigneACoder, LineVat,
-    RaisonNonServi, ServiceDocumentsCodes, SourceProposition, VatLineRole,
+    self as core_vat_lines, AvertissementTva, CodeLu, GenreDeDocument, RaisonNonServi,
+    ServiceDocumentsCodes, SourceProposition,
 };
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
@@ -396,16 +396,15 @@ async fn preparer_dans(
 /// l'ordre croissant des identifiants (AC-8) — ceux du pré-contrôle et de
 /// l'écriture réelle.
 pub fn groupes_par_code(lignes: &[InvoiceLine]) -> HashMap<i64, i16> {
-    let codes: BTreeSet<i64> = lignes
-        .iter()
-        .filter(|l| est_chiffree(l))
-        .filter_map(|l| l.vat_code_id)
-        .collect();
-    codes
-        .into_iter()
-        .enumerate()
-        .map(|(i, c)| (c, (i + 1) as i16))
-        .collect()
+    // Story 85-7a (L3) : la numérotation commune de `kesh-core`.
+    core_vat_lines::groupes_des_codes(
+        lignes
+            .iter()
+            .filter(|l| est_chiffree(l))
+            .filter_map(|l| l.vat_code_id),
+    )
+    .into_iter()
+    .collect()
 }
 
 /// Les contrôles de code de la validation (AC-7), **après** la matérialisation
@@ -443,50 +442,23 @@ pub async fn controler_validation(
             ));
         }
     }
-    // (3) Rangs 1 à 7 sur les positions.
-    let groupes = groupes_par_code(lignes);
+    // (3) Rangs 1 à 7 sur les positions — la pré-passe commune (Story 85-7a,
+    // L3) ; M9 : ses avertissements sont jetés.
     let mut a_coder = Vec::new();
-    let mut roles: HashMap<
-        i64,
-        (
-            Option<kesh_core::chart_of_accounts::AccountRole>,
-            kesh_core::chart_of_accounts::AccountType,
-        ),
-    > = HashMap::new();
     for l in lignes.iter().filter(|l| est_chiffree(l)) {
         let Some(code) = l.vat_code_id else { continue };
         let compte = l.revenue_account_id.ok_or_else(|| {
             DbError::Invariant(format!("ligne {} sans compte après matérialisation", l.id))
         })?;
-        if let std::collections::hash_map::Entry::Vacant(e) = roles.entry(compte) {
-            let a = accounts::find_by_id_in_company(&mut **tx, compte, company_id)
-                .await?
-                .ok_or_else(|| DbError::Invariant(format!("compte {compte} introuvable")))?;
-            e.insert(vat_lines::role_et_type(
-                a.role.map(|r| r.as_str()),
-                a.account_type.as_str(),
-            )?);
-        }
-        let (role, account_type) = roles[&compte];
-        a_coder.push(LigneACoder {
+        a_coder.push(vat_lines::LigneDePrePasse {
             rang: l.position as usize + 1,
             debit: Decimal::ZERO,
             credit: l.line_total,
-            vat: Some(LineVat {
-                code_id: code,
-                role: VatLineRole::Base,
-                group: groupes[&code],
-                base_amount: None,
-            }),
-            role,
-            account_type,
+            compte,
+            code,
         });
     }
-    if !a_coder.is_empty() {
-        // M9 : les avertissements du pré-contrôle sont jetés.
-        let _ =
-            vat_lines::controler_tva_in_tx(tx, company_id, date, &a_coder, &HashSet::new()).await?;
-    }
+    vat_lines::pre_passe_par_positions(tx, company_id, date, &a_coder).await?;
     // (4) `VAT_CODE_REQUIRED`.
     let exige = match service {
         ServiceDocumentsCodes::Servi => true,
@@ -531,16 +503,16 @@ pub async fn controler_le_role_de_la_tva_due(
         DesignatedSetting, RoleRefuse, WrongTypeDesignatedAccount, WrongTypeDesignatedAccounts,
     };
     let Some(id) = compte else { return Ok(()) };
-    let Some(a) = accounts::find_by_id_in_company(&mut **tx, id, company_id).await? else {
+    // Story 85-7a (L3) : le jugement commun du rôle d'un compte de réglage.
+    let Some((a, conforme)) =
+        vat_lines::role_du_compte_de_reglage(tx, company_id, id, "VatPayable").await?
+    else {
         return Ok(());
     };
-    if !a.active {
+    if conforme {
         return Ok(());
     }
     let role = a.role.map(|r| r.as_str().to_string());
-    if role.as_deref() == Some("VatPayable") {
-        return Ok(());
-    }
     Err(DbError::DesignatedAccountsWrongType(
         WrongTypeDesignatedAccounts::new([WrongTypeDesignatedAccount {
             account_id: a.id,

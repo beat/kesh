@@ -947,6 +947,114 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
   `context` inconnu → `400 VALIDATION_ERROR` ; un compte ou un article d'une autre société → `404`. Sans `context`, la
   route rend ce qu'elle rendait.
 
+### Les factures fournisseur codées — code TVA et TVA facturée des lignes
+
+*(Depuis la release de l'Epic 85, story 85-7a, [#396](https://github.com/guycorbaz/kesh/issues/396).)*
+
+> ⚠️ **Changements de contrat** : (1) le **taux de TVA** d'une ligne de facture fournisseur est **contrôlé à la date
+> de la pièce** — `400 VAT_RATE_NOT_VALID_AT_DATE` (`details { date, rates, basis: "documentDate" }`, contrat de la
+> facture client) — à l'enregistrement (`POST`, `PUT`), à la **complétion** d'une pièce importée **et à la
+> validation**, y compris d'un brouillon enregistré avant cette release (ou dont la liste des taux a changé depuis) ;
+> (2) la **validation** d'une pièce datée d'une année assujettie en méthode effective et en contre-prestations
+> convenues refuse une ligne sans code TVA (`400 VAT_CODE_REQUIRED`) ; (3) `lineTotal` est le **montant saisi** :
+> net quand `pricesIncludeVat` vaut `false` (comme avant), **brut** quand il vaut `true` ; (4) l'**écriture d'achat**
+> d'une telle pièce porte des lignes codées ; (5) `AMOUNT_MISMATCH` de la complétion se juge sur le total des lignes
+> **résolues** (code, taux, forme, convention), après les refus de code et de taux.
+
+- **Pièce** : `pricesIncludeVat` (facultatif) — absent à la création, la convention de l'**année** de la date de la
+  pièce (`vatYears.pricesIncludeVat`, `false` hors assujettissement), recopiée ; absent au `PUT`, la valeur du
+  brouillon est **gardée** (jamais recopiée de l'année, même si la date change d'année). Toute réponse rend
+  `pricesIncludeVat`.
+- **Lignes** (`POST`, `PUT`, complétion) : `vatCodeId` (facultatif), `vatAmount` (la TVA **facturée**, ≥ 0, au
+  centime ; absente : la TVA attendue — net × taux en HT, extraite du brut en TTC ; **`0` est une TVA facturée
+  nulle**, non une absence), `declaredBaseAmount` (> 0, au centime). Hors forme : `400 VALIDATION_ERROR`,
+  `details { line, field }`. `vatRate` reste requis. **Trois formes de ligne** : *ordinaire* ; *de TVA seule* (TVA
+  d'importation facturée par la douane ou le transporteur) — reconnue à la seule présence de `declaredBaseAmount` :
+  `quantity` = 1, `vatRate` = 0, sans `vatAmount` (sinon `VALIDATION_ERROR` ou `SUPPLIER_LINE_VAT_NOT_ALLOWED`), le
+  `lineTotal` est le montant de la TVA ; *d'acquisition* — code de genre `acquisition` : le fournisseur ne facture
+  aucune TVA, le taux de la ligne devient 0 (`VAT_RATE_FROM_CODE`, `applied: 0`), un `vatAmount` > 0 est refusé
+  (`400 SUPPLIER_LINE_VAT_NOT_ALLOWED`), la dette envers le fournisseur est le montant facturé. En TTC, une TVA
+  saisie égale ou supérieure au brut de la ligne → `400 SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`, `details.line`.
+- **Le code se lit dans la société dès l'enregistrement** : inconnu ou d'une autre société → `400
+  VAT_CODE_NOT_FOUND`, `details { line, vatCodeId }`, rien d'écrit (les deux cas sont indistinguables). Les autres
+  contrôles du code se jugent à la validation.
+- **Taux** : ligne codée (genre `purchase`) → le taux de la catégorie du code à la date de la pièce (0 sans
+  catégorie) ; un `vatRate` contraire est remplacé (`VAT_RATE_FROM_CODE`, `details { sent, applied, vatCodeId }`,
+  taux en nombres). Ligne sans code, ou code dont la catégorie n'a pas de taux à la date
+  (`VAT_RATE_MISSING_AT_DATE`, `{ code, line, category }`) : le `vatRate` envoyé reste et se **contrôle contre la
+  liste datée** (0 % compris). **La validation ne remplace jamais un taux** : elle rejoue seulement ce contrôle sur
+  les taux enregistrés ; une ligne codée dont le taux enregistré n'est plus celui du code reste telle quelle (le total
+  validé est celui du brouillon) et l'écart s'avertit au niveau du groupe.
+- **Proposition** (ligne sans `vatCodeId`, à l'enregistrement seulement) : le code par défaut du **compte de charge**
+  de la ligne, ou son équivalent pour la méthode de la date ; un code de vente, hors champ, de correction,
+  **d'acquisition** ou étranger n'est jamais proposé. Elle n'est posée que si son taux à la date égale le `vatRate`
+  envoyé (ou si sa catégorie n'a pas de taux) ; sinon la ligne reste sans code et la réponse porte
+  `VAT_CODE_PROPOSAL_NOT_APPLIED` (`details { proposedVatCodeId, source, sent, codeRate }`). Une ligne de TVA seule
+  n'est jamais proposée. Les réponses de `POST`, `PUT` et de la complétion rendent par ligne `vatCodeSource`
+  (`entered`, `account`, `equivalence`, absent sans code) et, s'il y en a un, `acquisitionCodeId` : le code
+  d'acquisition de la famille du code proposé, **rendu seulement**, jamais posé. `GET` ne rend ni l'un ni l'autre.
+- **Écart de TVA** : une TVA saisie qui s'écarte de plus d'un centime de l'attendue **avertit** (`VAT_AMOUNT_DEVIATION`,
+  `line`, `details { expected, found }`, montants en chaînes), ne refuse jamais.
+- **Achat sans impôt préalable** : une ligne d'achat sans TVA à déduire (assurance, frais bancaires, fournisseur non
+  assujetti) se code, en année servie, d'un code de genre `purchase` **sans chiffre ni catégorie** (`SANSIP` du jeu
+  suisse) : taux 0, aucune ligne de TVA, aucune base déclarée, aucun chiffre du décompte ; il se propose comme tout
+  autre code (défaut du compte de charge), jamais sur une ligne qui porte une TVA saisie. Une telle ligne ne porte
+  **jamais** de TVA : une TVA saisie supérieure à zéro, ou une ligne de TVA seule sous ce code, rend
+  `400 SUPPLIER_LINE_VAT_NOT_ALLOWED`, `details { line, field }` (`vatAmount`, ou `vatCodeId` pour la TVA seule), au
+  brouillon comme à la validation d'un brouillon enregistré avant. Le pays de l'adresse du fournisseur connu et hors de Suisse et du
+  Liechtenstein, une telle ligne **avertit** — l'impôt sur les acquisitions est peut-être dû —
+  (`VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX`, `line`, sans `details`), au brouillon comme à la validation ; jamais un refus.
+- **`warnings`** : `POST`, `PUT`, la complétion et `validate` portent `warnings: [ { code, line?, details? } ]`
+  (tableau vide si rien) ; absent de `GET`. Ceux de la validation — `VAT_DOCUMENT_NOT_CODED`,
+  `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX` et les avertissements de groupe de l'écriture (`VAT_AMOUNT_DEVIATION`, `VAT_RATE_MISSING_AT_DATE`, forme de l'écriture comptable, `line`
+  = rang de la ligne d'écriture) — sont aussi dans l'audit `supplier_invoice.validated` (`vatWarnings`).
+- **Validation** (`POST /supplier-invoices/{id}/validate`) : après les refus existants (forme, compte analytique, fournisseur,
+  comptes de charge), dans cet ordre, **sur les positions des lignes de la pièce** (`details.line`) : taux contre la
+  liste datée ; genre et juridiction — un code de genre `purchase` ou `acquisition`, suisse ; une ligne de TVA seule,
+  `purchase` seulement — sinon `400 SUPPLIER_LINE_VAT_CODE_KIND`, `details { line, vatCodeId, kind, jurisdiction }` ;
+  `VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE`, `VAT_CODE_NOT_REGISTERED` (impôt préalable à une date non assujettie),
+  `VAT_CODE_NOT_VALID_FOR_METHOD` — en toute année ; puis, **année servie** seulement, `400 VAT_CODE_REQUIRED`,
+  `details.lines: [ { position, proposedVatCodeId, proposedSource } ]` (la proposition du moment, jamais appliquée ;
+  jamais un code sans impôt préalable sur une ligne qui porte une TVA saisie : `null`).
+  Viennent ensuite, **avant l'exercice** (comme le rôle du compte de TVA due d'une facture client) : code
+  d'acquisition sans taux à la date → `400 VAT_ACQUISITION_RATE_MISSING`, `details { line, vatCodeId, date }` ;
+  compte d'impôt préalable (ou de TVA due, pour une acquisition) que l'écriture codée écrira, présent sans le rôle
+  attendu → `400 SUPPLIER_VAT_ACCOUNT_INVALID`, `details { role: "VatRecoverable" | "VatPayable", setting:
+  "vatRecoverable" | "vatPayable", reason: "wrong_role" }` (le message nomme le compte et renvoie à un administrateur,
+  Administration → Facturation) ; l'impôt préalable se juge avant la TVA due, et un compte d'impôt préalable
+  écrit mais **absent** suspend le jugement du rôle de la TVA due : c'est son absence qui se dit, plus loin. Puis
+  l'exercice (`FISCAL_YEAR_INVALID`), le compte créanciers, et l'**absence** d'un compte de TVA écrit
+  (`400 CONFIGURATION_REQUIRED`, à sa place d'avant). Un refus n'écrit rien, aucun numéro n'est
+  consommé. Le gel des décomptes déposés tient (`409 VAT_PERIOD_FILED` ; `409 VAT_RETURN_FROZEN` à la dévalidation
+  et à l'annulation).
+- **Écriture codée** (année servie) : par ligne, la charge au débit pour sa **base nette** (code, rôle `base`) ; la
+  **part non déductible** de sa TVA (selon le code) au débit du même compte, ligne sans code ; par code, une ligne
+  `tax` au débit du compte d'impôt préalable pour la somme des parts déductibles ; une ligne de TVA seule écrit une
+  ligne `tax` à base déclarée (`vatBaseAmount`), sans ligne de base ; une acquisition écrit sa base, la déduction au
+  débit de l'impôt préalable et l'**impôt sur les acquisitions dû au crédit du compte de TVA due** (taux du code à la
+  date) ; les créanciers au crédit pour le total, **première ligne au crédit**. `vat_group` numérote les codes dans
+  l'ordre de leurs identifiants ; une part nulle n'est jamais écrite. La dette (règlement, lot, règlement groupé,
+  lettrage) se lit sur la première ligne au crédit **sans code TVA**.
+- **Années non servies** (TDFN, taux forfaitaire, contre-prestations reçues) : l'écriture d'avant cette release
+  (charges, impôt préalable agrégé sans code, créanciers), avec `VAT_DOCUMENT_NOT_CODED` (`details.reason`), et
+  `details.uncountedLines: [ { position, form: "acquisition" | "vat_only" } ]` quand la pièce porte des lignes
+  d'acquisition ou de TVA seule (écrites en charges ordinaires, sans impôt sur les acquisitions). Date non assujettie :
+  même écriture, sans avertissement. Les codes saisis restent sur les lignes.
+- **Réponses** : chaque ligne rend `vatCodeId`, `vatAmount`, `declaredBaseAmount` et, calculés à la date de la pièce,
+  `lineNet`, `lineVat`, `lineGross`, `deductibleVat`, `nonDeductibleVat`, `acquisitionTax` (`null` s'ils ne se
+  calculent pas). ⚠️ Ces parts sont **recalculées à chaque lecture** (codes, part déductible, réglage de l'année et
+  taux à la date de la pièce tels qu'ils sont au moment du `GET`), **non lues dans l'écriture** : si la part
+  déductible d'un code ou le réglage de l'année change après la validation, elles ne disent plus ce que l'écriture
+  d'une pièce validée porte — l'écriture fait foi. La pièce rend `supplierVatNumber` — le numéro TVA du contact, **lu à la lecture** (rien n'est figé)
+  —, absent si le contact n'en a pas. Le serveur MCP (`kesh_facture_fournisseur`) rend le **net** de chaque ligne.
+- **Complétion** (`POST /imported-supplier-invoices/{id}/complete`) et `PUT` d'un brouillon né de la complétion :
+  `AMOUNT_MISMATCH` (`details { expected, actual }`) compare le montant du QR au **brut** des lignes résolues ; une
+  acquisition envoyée avec un `vatRate` non nul compte au montant facturé.
+- **Proposition par la route** : `GET /vat-codes/proposal?context=purchase_document&accountId=…&date=…` rend la
+  proposition de l'enregistrement **sans connaître la TVA de la ligne** : elle peut rendre le code sans impôt
+  préalable, que l'enregistrement ne pose pas sur une ligne qui porte une TVA (`400 SUPPLIER_LINE_VAT_NOT_ALLOWED` si
+  le client l'y applique) ; `accountId` requis, `productId` refusé (`400 VALIDATION_ERROR`).
+
 ### Les lignes d'une facture client — le type de ligne (`lineType`)
 
 *(Depuis la v0.20.0, [#1242](https://github.com/guycorbaz/kesh/issues/1242).)* Les lignes d'une facture client portent un type depuis la v0.20.0 : `priced` (ligne chiffrée — la seule forme d'avant, article du catalogue comme saisie libre), `comment` (texte seul) ou `heading` (titre de section). **Toutes les lignes existantes sont `priced`** ; aucune facture ni aucun avoir existant ne change.
@@ -1724,7 +1832,7 @@ Les lignes passent par la ventilation et les **doublons** de `POST /stripe-impor
 
 **`POST /api/v1/imported-supplier-invoices/{id}/complete`** — écriture (`read-write`) : crée la facture fournisseur du document, dans la même transaction que son passage `completed`. ⚠️ ***Depuis la v0.17.0*, la facture créée est un BROUILLON** (`status: "draft"`, `purchaseJournalEntryId: null`) : aucune écriture n'est passée ; une intégration la **valide** ensuite (`POST /supplier-invoices/{id}/validate`, « Le cycle d'une facture fournisseur », ci-dessous). Le lien du document porte l'origine `completion` : au `PUT` du brouillon, les règles du QR ci-dessous continuent de s'appliquer. ⚠️ *Depuis la v0.14.0*, son corps est **celui de `POST /api/v1/supplier-invoices`** (`contactId`, `supplierInvoiceNumber`, `invoiceDate`, `dueDate`, `creditorIban`, `creditorQrIban`, `paymentReference`, `expectedPaymentAmount`, `projectId`, `lines`, et, *depuis la v0.20.0*, `confirmNotDuplicate`) — le compte analytique est désormais honoré ; un client qui n'envoie pas les champs ajoutés reste accepté. *Depuis la v0.20.0*, la complétion refuse un doublon comme la création (`409 SUPPLIER_INVOICE_DUPLICATE`, `409 SUPPLIER_INVOICE_PROBABLE_DUPLICATE`, voir « Le refus des doublons », ci-dessous) ; le document reste alors à traiter. Un document déjà complété rend toujours `409 IMPORT_NOT_PENDING_COMPLETION`, jamais un refus de doublon. La réponse (`200`) est la facture créée, **mise en forme comme par `GET /supplier-invoices/{id}`**, champs de lecture calculés (lue avant la validation du geste depuis la v0.17.6).
 
-- Document **avec** QR : IBAN ou QR-IBAN, référence et montant attendu viennent du QR. Un corps qui porte l'un de ces quatre champs (non vide) est refusé en **`400 QR_FIELDS_FROM_DOCUMENT`** — décidé sur la ligne du document verrouillée. Restent les refus `CURRENCY_NOT_SUPPORTED` (seul le CHF est admis), `IBAN_REFERENCE_MISMATCH`, puis, *depuis la v0.17.0*, les refus de forme des lignes — `400 VALIDATION_ERROR` (quantité ou prix à plus de quatre décimales), `409 ILLEGAL_STATE_TRANSITION` (quantité, prix ou produit non strictement positif), `400 SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES` (ligne qui n'est pas au centime, ci-dessous) — **avant** `AMOUNT_MISMATCH` (le total TTC des lignes doit égaler exactement le montant du QR), en `400`.
+- Document **avec** QR : IBAN ou QR-IBAN, référence et montant attendu viennent du QR. Un corps qui porte l'un de ces quatre champs (non vide) est refusé en **`400 QR_FIELDS_FROM_DOCUMENT`** — décidé sur la ligne du document verrouillée. Restent les refus `CURRENCY_NOT_SUPPORTED` (seul le CHF est admis), `IBAN_REFERENCE_MISMATCH`, puis, *depuis la v0.17.0*, les refus de forme des lignes — `400 VALIDATION_ERROR` (quantité ou prix à plus de quatre décimales), `409 ILLEGAL_STATE_TRANSITION` (quantité, prix ou produit non strictement positif), `400 SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES` (ligne qui n'est pas au centime, ci-dessous) — **avant** `AMOUNT_MISMATCH` (le total TTC des lignes doit égaler exactement le montant du QR), en `400`. ⚠️ *Depuis la release de l'Epic 85* (story 85-7a), `AMOUNT_MISMATCH` vient aussi **après** les refus du compte analytique, du fournisseur, des comptes de charge, du code TVA et du taux à la date, et compare le **brut des lignes résolues** (code, taux, forme de ligne, convention HT/TTC) — voir « Les factures fournisseur codées » ; même code, mêmes `details`.
 - Document **sans** QR : ni contrôle de devise (la facture est en CHF), ni contrôle de montant ; IBAN, QR-IBAN, référence et montant attendu se prennent dans le corps et se **valident comme pour `POST /supplier-invoices`** (`INVALID_PAYMENT_DETAILS`, ci-dessous).
 - Communs aux deux : `404 IMPORTED_INVOICE_NOT_FOUND`, `409 IMPORT_NOT_PENDING_COMPLETION`, et les refus de `POST /supplier-invoices` (compte non imputable, échéance antérieure à la date…, et, *depuis la v0.20.0*, `409 SUPPLIER_INVOICE_DUPLICATE` et `409 SUPPLIER_INVOICE_PROBABLE_DUPLICATE`, après tous les autres). *Depuis la v0.17.0*, l'exercice, les réglages et les comptes désignés se jugent à la **validation** du brouillon, non plus à la complétion.
 
@@ -2327,7 +2435,8 @@ exigée ; le chiffre de sa **dette** (382, puis 383) se déduit toujours de la d
 et se lit à `atDate.formBox`. Une acquisition sans chiffre, ou à un autre chiffre
 (383 compris), rend `400 VALIDATION_ERROR` qui nomme `formBox`. **Les chiffres
 admis par genre** (*Story 81-6*) : `sale` 205, 220, 221, 225, 230, 235, 280 (ou
-aucun) ; `purchase` 400, 405 ; `acquisition` 400, 405 ; `outside` 900, 910 ;
+aucun) ; `purchase` 400, 405 (ou aucun, *depuis la release de l'Epic 85* : l'achat
+sans impôt préalable, catégorie alors interdite) ; `acquisition` 400, 405 ; `outside` 900, 910 ;
 `correction` 410, 415, 420. Le
 chiffre **200** n'est le chiffre d'aucun code : c'est le total des
 contre-prestations que le décompte calcule à partir des autres codes ; un
@@ -2341,11 +2450,12 @@ désactivé, il le reste. À l'écran : *Paramètres* →
 l'Administrateur : `POST /vat-codes` (`201`), `PUT /vat-codes/{id}` (avec
 `version`), `DELETE /vat-codes/{id}` (corps `{ "version": n }`, `204`, un code
 **sans emploi** seulement) et `POST /vat-codes/swiss-set`, qui installe le jeu
-suisse **définitif de vingt-neuf codes lisibles** (`TVA`, `TVARED`, `TVAHEB`,
+suisse **définitif de trente codes lisibles** (`TVA`, `TVARED`, `TVAHEB`,
 `OPTION`, `DIMCP`, `DIMCPRED`, `DIMCPHEB`, `EXPORT`, `EXONERE`, `PSETR`,
 `TRANSF`, `EXCLU`, `DIVERS`, `APSETRM`, `APSETRMRED` (acquisitions, déduction au
 400), `APSETRI`, `APSETRIRED` (acquisitions, déduction au 405), `IPM`, `IPMRED`,
-`IPMHEB`, `IPI`, `IPIRED`, `IPIHEB`, `DEGR`, `COR`, `CORRED`, `REDDED`, `SUBV`,
+`IPMHEB`, `IPI`, `IPIRED`, `IPIHEB`, `SANSIP` (achat sans impôt préalable, genre
+`purchase` sans chiffre ni catégorie, *depuis la release de l'Epic 85*), `DEGR`, `COR`, `CORRED`, `REDDED`, `SUBV`,
 `DONS` ; libellé `vat-code-std-<code>`, description
 `vat-code-std-<code>-description`) et les taux 2018-2023, n'ajoute que ce qui
 manque — un code déjà présent, sans égard à la casse, est ignoré et listé dans

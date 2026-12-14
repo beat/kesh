@@ -276,7 +276,7 @@
 								</td>
 								<td class="py-2 pr-2">{c.rateCategory ? vatCategoryLabel(c.rateCategory) : '—'}</td>
 								<td class="py-2 pr-2">{c.methods.map(vatMethodLabel).join(', ')}</td>
-								<td class="py-2 pr-2">{hasDeductible(c.kind) ? `${c.deductiblePct} %` : '—'}</td>
+								<td class="py-2 pr-2">{hasDeductible(c.kind, c.formBox) ? `${c.deductiblePct} %` : '—'}</td>
 								<td class="py-2 pr-2">
 									{#if c.active}
 										<span class="text-success">{i18nMsg('vat-codes-active', 'Actif')}</span>

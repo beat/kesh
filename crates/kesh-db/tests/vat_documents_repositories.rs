@@ -531,7 +531,8 @@ async fn factures_fournisseur_aller_retour(pool: MySqlPool) {
                 declared_base_amount: None,
             },
             // Ligne de TVA seule (C-2-4) : quantité 1, prix = total = TVA,
-            // taux 0, base déclarée.
+            // taux 0, base déclarée — sans `vatAmount` depuis la Story 85-7a
+            // (AC-5 : la ligne *est* la TVA ; une TVA saisie > 0 y est refusée).
             NewSupplierInvoiceLine {
                 description: "TVA d'importation".into(),
                 quantity: dec!(1),
@@ -539,7 +540,7 @@ async fn factures_fournisseur_aller_retour(pool: MySqlPool) {
                 vat_rate: dec!(0),
                 expense_account_id: s.accounts["4000"],
                 vat_code_id: Some(code),
-                vat_amount: Some(dec!(40.50)),
+                vat_amount: None,
                 declared_base_amount: Some(dec!(500)),
             },
         ],
@@ -557,7 +558,8 @@ async fn factures_fournisseur_aller_retour(pool: MySqlPool) {
         .unwrap()
         .expect("facture relue");
     assert!(relu.prices_include_vat);
-    assert_eq!(relues[1].vat_amount, Some(dec!(40.5)));
+    assert_eq!(relues[1].vat_amount, None);
+    assert_eq!(relues[1].line_total, dec!(40.5));
     let details = audit(&pool, "supplier_invoice.created", cree.invoice.id).await;
     assert_eq!(details["supplierInvoice"]["pricesIncludeVat"], true);
     assert_eq!(details["supplierInvoice"]["lines"][0]["vatCodeId"], code);

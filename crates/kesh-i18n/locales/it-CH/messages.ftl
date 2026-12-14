@@ -5017,6 +5017,8 @@ vat-code-std-ipired = Imposta precedente — investimenti e costi (aliquota rido
 vat-code-std-ipired-description = Investimenti e altri costi d'esercizio, aliquota ridotta
 vat-code-std-ipiheb = Imposta precedente — investimenti e costi (aliquota speciale)
 vat-code-std-ipiheb-description = Investimenti e altri costi d'esercizio, aliquota speciale
+vat-code-std-sansip = Acquisto senza imposta precedente
+vat-code-std-sansip-description = Acquisto senza IVA da dedurre (assicurazione, spese bancarie, fornitore non assoggettato): non conta in alcuna cifra del rendiconto
 vat-code-std-degr = Sgravio fiscale successivo dell'imposta precedente
 vat-code-std-degr-description = Sgravio fiscale successivo (art. 32 LIVA)
 vat-code-std-cor = Correzione dell'imposta precedente, aliquota normale
@@ -5175,6 +5177,7 @@ vat-codes-select-placeholder = Cerca per nome, codice o cifra
 
 ## Story tva1-1b (seguito) — schermata Impostazioni → Codici IVA.
 vat-codes-form-box-by-rate = cifra dedotta dall'aliquota alla data
+vat-codes-form-box-none = nessuna cifra (senza imposta precedente)
 vat-codes-form-box-derived-today = dedotta dall'aliquota ({ $box } oggi)
 vat-codes-err-code-required = Inserite il codice.
 vat-codes-err-code-too-long = Il codice non può superare 16 caratteri.
@@ -6215,3 +6218,13 @@ error-invoice-unpriced-line-vat-field = Riga { $line }: una riga di commento o d
 error-contact-vat-number-invalid-swiss = Numero IVA svizzero non valido: si scrive CHE seguito da nove cifre (CHE-123.456.789), con una cifra di controllo corretta.
 error-contact-vat-number-invalid-foreign = Numero IVA non valido: conta da 2 a 20 lettere o cifre, spazi, punti e trattini esclusi.
 error-designated-account-wrong-role = Il conto { $account }, designato come { $setting } in Amministrazione → Fatturazione, non ha il ruolo di IVA dovuta nel piano dei conti; una fattura codificata vi registra la sua IVA.
+# Story 85-7a — fatture fornitore codificate
+error-supplier-line-vat-not-below-gross = Riga { $line }: l’IVA fatturata deve essere inferiore all’importo IVA inclusa della riga.
+error-supplier-line-vat-not-allowed = Riga { $line }: una riga d’acquisto di prestazioni o di sola IVA non porta IVA fatturata.
+error-supplier-line-no-input-tax-carries-vat = Riga { $line }: un codice d’acquisto senza imposta precedente non porta IVA; un’IVA fatturata da dedurre richiede un codice d’imposta precedente.
+error-supplier-line-field = Riga { $line }: il campo { $field } non ha un valore ammesso per questa riga.
+error-supplier-line-vat-code-kind = Riga { $line }: una fattura fornitore porta un codice svizzero d’imposta precedente o d’imposta sull’acquisto; una riga di sola IVA, un codice d’imposta precedente.
+error-vat-acquisition-rate-missing = Riga { $line }: il codice d’imposta sull’acquisto non ha alcuna aliquota in vigore il { $date }; l’imposta sull’acquisto non può essere calcolata.
+error-supplier-vat-account-invalid-recoverable = Il conto { $account }, designato come conto dell’imposta precedente in Amministrazione → Fatturazione, non ha il ruolo di imposta precedente nel piano dei conti: un amministratore deve correggere questa impostazione prima della convalida della fattura fornitore.
+error-supplier-vat-account-invalid-payable = Il conto { $account }, designato come conto dell’IVA dovuta in Amministrazione → Fatturazione, non ha il ruolo di IVA dovuta nel piano dei conti; un acquisto di prestazioni vi registra l’imposta dovuta: un amministratore deve correggere questa impostazione prima della convalida della fattura fornitore.
+error-supplier-amount-mismatch = Il totale delle righe ({ $actual }) non corrisponde all’importo del QR ({ $expected }).

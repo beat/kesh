@@ -954,6 +954,13 @@ impl DesignatedRole {
     /// Les rôles qu'une **saisie de facture fournisseur** peut écrire.
     pub(in crate::repositories) const PURCHASE: [DesignatedRole; 2] =
         [DesignatedRole::Payable, DesignatedRole::VatRecoverable];
+    /// Story 85-7a (AC-17, C-7a-11) — les rôles d'une facture fournisseur qui
+    /// porte une **acquisition** : la TVA due s'y ajoute (art. 45 LTVA).
+    pub(in crate::repositories) const PURCHASE_ACQUISITION: [DesignatedRole; 3] = [
+        DesignatedRole::Payable,
+        DesignatedRole::VatRecoverable,
+        DesignatedRole::VatPayable,
+    ];
 
     /// L'identifiant que les réglages désignent pour ce rôle (`None` : champ
     /// vide).

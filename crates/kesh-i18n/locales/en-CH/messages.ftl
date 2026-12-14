@@ -5022,6 +5022,8 @@ vat-code-std-ipired = Input tax — investments and expenses (reduced rate)
 vat-code-std-ipired-description = Investments and other operating costs, reduced rate
 vat-code-std-ipiheb = Input tax — investments and expenses (special rate)
 vat-code-std-ipiheb-description = Investments and other operating costs, special rate
+vat-code-std-sansip = Purchase without input tax
+vat-code-std-sansip-description = Purchase with no VAT to deduct (insurance, bank charges, non-registered supplier): counts towards no figure of the return
 vat-code-std-degr = Subsequent input tax relief
 vat-code-std-degr-description = Subsequent input tax relief (art. 32 VAT Act)
 vat-code-std-cor = Input tax correction, standard rate
@@ -5180,6 +5182,7 @@ vat-codes-select-placeholder = Search by name, code or box
 
 ## Story tva1-1b (continued) — Settings → VAT codes screen.
 vat-codes-form-box-by-rate = box derived from the rate at the date
+vat-codes-form-box-none = no box (without input tax)
 vat-codes-form-box-derived-today = derived from the rate ({ $box } today)
 vat-codes-err-code-required = Enter the code.
 vat-codes-err-code-too-long = The code cannot exceed 16 characters.
@@ -6220,3 +6223,13 @@ error-invoice-unpriced-line-vat-field = Line { $line }: a comment or heading lin
 error-contact-vat-number-invalid-swiss = Invalid Swiss VAT number: it is written CHE followed by nine digits (CHE-123.456.789), with a correct check digit.
 error-contact-vat-number-invalid-foreign = Invalid VAT number: it has 2 to 20 letters or digits, spaces, dots and hyphens not counted.
 error-designated-account-wrong-role = Account { $account }, designated as { $setting } in Administration → Invoicing, does not carry the VAT payable role in the chart of accounts; a coded invoice posts its VAT to it.
+# Story 85-7a — coded supplier invoices
+error-supplier-line-vat-not-below-gross = Line { $line }: the invoiced VAT must be lower than the line amount including VAT.
+error-supplier-line-vat-not-allowed = Line { $line }: an acquisition line or a VAT-only line carries no invoiced VAT.
+error-supplier-line-no-input-tax-carries-vat = Line { $line }: a purchase code without input tax carries no VAT; invoiced VAT to deduct calls for an input-tax code.
+error-supplier-line-field = Line { $line }: the field { $field } does not have an allowed value for this line.
+error-supplier-line-vat-code-kind = Line { $line }: a supplier invoice carries a Swiss input tax or acquisition tax code; a VAT-only line, an input tax code.
+error-vat-acquisition-rate-missing = Line { $line }: the acquisition code has no rate in force on { $date }; the acquisition tax cannot be computed.
+error-supplier-vat-account-invalid-recoverable = Account { $account }, designated as the input tax account in Administration → Invoicing, does not carry the input tax role in the chart of accounts: an administrator must correct this setting before the supplier invoice is validated.
+error-supplier-vat-account-invalid-payable = Account { $account }, designated as the VAT payable account in Administration → Invoicing, does not carry the VAT payable role in the chart of accounts; an acquisition posts the tax due to it: an administrator must correct this setting before the supplier invoice is validated.
+error-supplier-amount-mismatch = The total of the lines ({ $actual }) does not match the QR amount ({ $expected }).
