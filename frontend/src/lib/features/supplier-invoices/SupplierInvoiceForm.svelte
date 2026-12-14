@@ -48,9 +48,11 @@
 	import { qrIbanHasValidQrIid } from '$lib/shared/utils/iban';
 	import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
 	import type { ContactResponse, StructuredAddress } from '$lib/features/contacts/contacts.types';
-	// Story 37-3b (AC-4) : ni compte en devise — filtré par la ligne (`SupplierInvoiceLine`,
-	// Story 85-7b), au rendu de la liste des comptes de charge.
-	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
+	// Story 37-3b (AC-4) : ni compte en devise, filtré ici, à l'entrée de la ligne (`SupplierInvoiceLine`).
+	import {
+		withoutForeignCurrency,
+		type AccountResponse,
+	} from '$lib/features/accounts/accounts.types';
 	import type { VatRateResponse } from '$lib/features/vat-rates/vat-rates.types';
 	import type { ProjectResponse } from '$lib/features/projects/projects.types';
 	import type { ImportedSupplierInvoice } from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.types';
@@ -1526,7 +1528,7 @@
 				showCode={showVatColumn}
 				{vatMethod}
 				{pricesIncludeVat}
-				{expenseAccounts}
+				expenseAccounts={withoutForeignCurrency(expenseAccounts)}
 				invoiceDate={fInvoiceDate}
 				rates={tauxDeLaListe}
 				{extraRates}

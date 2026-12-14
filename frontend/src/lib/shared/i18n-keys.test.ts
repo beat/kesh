@@ -1699,8 +1699,9 @@ const ATTENDU = {
 	// proposition du formulaire de facture, pied commun, avertissements, fiche, panneaux de
 	// l'article et du contact, numéro TVA, type de prix ; « Total HT » retiré.
 	// Story 85-7b : **5320**, relevé par la garde (« expected 5320 to be 5256 ») — ligne codée de la
-	// facture fournisseur, bascule HT / TTC, totaux, fiche codée et refus de validation.
-	sitesTotal: 5320,
+	// facture fournisseur, bascule HT / TTC, totaux, fiche codée et refus de validation ; **5321**
+	// au gate final (libellé de la colonne *Code TVA* de la ligne), relevé par la garde.
+	sitesTotal: 5321,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

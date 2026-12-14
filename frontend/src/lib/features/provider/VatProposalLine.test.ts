@@ -19,7 +19,8 @@ import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { VatProposalView } from './provider-review.types';
 
-const JEU = jeuSuisse();
+// Story 85-7b : le jeu d'avant `SANSIP` (registre C-0-17), la règle de ce fichier en datant.
+const JEU = jeuSuisse({ sansImpotPrealable: false });
 function trouver(pred: (c: VatCodeResponse) => boolean): VatCodeResponse {
 	const c = JEU.find(pred);
 	if (!c) throw new Error('fixture : aucun code ne correspond');
