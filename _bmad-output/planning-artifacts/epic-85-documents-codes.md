@@ -272,6 +272,10 @@ factures fournisseur.
   contact n'est pas montré sur la page du système de design, et aucune garde d'inventaire ne le relève.
 - **85-4b — écarts laissés sur les écrans touchés** (contacts et articles) : fiche en page entière (TE2), tableaux
   (TA1), dates natives (FO6, cf. #1897), boutons de consultation (NA4).
+- **85-5 — écarts laissés sur les écrans touchés** (fiche de l'avoir, liste des règlements de la fiche d'une facture,
+  dialogues de l'avoir et du solde) : tableaux faits main (TA1 : lignes de l'avoir, règlements), bandeau des
+  avertissements par `InvoiceWarnings` de 85-4b et non `Notice` (ME4, composant à créer), date native du dialogue du
+  solde (FO6, cf. #1897), en-tête de fiche sans `DetailHeader` (TE3). Aucun n'est corrigeable sans composant commun.
 
 ## Notes de version
 

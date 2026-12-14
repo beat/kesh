@@ -1,6 +1,6 @@
 # Story 85-5 : Diminutions codées — avoirs et soldes
 
-Status: ready-for-dev
+Status: review
 
 Epic 85 « Les documents codés » (TVA-5, stories 5.3 et 5.4 de la conception, réunies : registre C-0-3). **refs #391**
 (fermée par l'Epic 83, registre C-0-10). Aucune migration (colonnes de 85-2).
@@ -398,11 +398,11 @@ une vente imposable, le chiffre de la vente pour une exportation), sans recodage
 Deux lots **indépendants**, livrables et revus dans cet ordre (la dérogation ci-dessous) ; chaque lot a sa passe de
 revue, son prompt versionné et son gate ; l'écran et le manuel d'un lot se font dans le lot.
 
-- **Lot A — l'avoir** (AC-2 à AC-4, AC-11 a, AC-12 partiel) : [ ] T1 tests d'abord ; [ ] T2 décision de codage commune
-  (AC-1) ; [ ] T3 miroir de l'écriture de vente, recoupement, verrous ; [ ] T4 contrat (c), écran, i18n, manuel,
+- **Lot A — l'avoir** (AC-2 à AC-4, AC-11 a, AC-12 partiel) : [x] T1 tests d'abord ; [x] T2 décision de codage commune
+  (AC-1) ; [x] T3 miroir de l'écriture de vente, recoupement, verrous ; [x] T4 contrat (c), écran, i18n, manuel,
   captures.
-- **Lot B — le solde** (AC-5 à AC-9, AC-11 b-c, AC-12 partiel) : [ ] T5 tests d'abord ; [ ] T6 fonction de ventilation
-  unique, lignes de TVA à base déclarée ; [ ] T7 JSON additif, lecture, `vatShares`, annulation ; [ ] T8 écran, i18n,
+- **Lot B — le solde** (AC-5 à AC-9, AC-11 b-c, AC-12 partiel) : [x] T5 tests d'abord ; [x] T6 fonction de ventilation
+  unique, lignes de TVA à base déclarée ; [x] T7 JSON additif, lecture, `vatShares`, annulation ; [x] T8 écran, i18n,
   manuel, captures, `docs/api-external.md`.
 
 ## Dépendances
@@ -531,6 +531,37 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
 - **Q-5-2** — Faut-il que la diminution d'une part sans TVA (exportation soldée par escompte) atteigne 200 et 220 ?
   Tranché : oui en droit (art. 41 LTVA), **pas dans cette story** — la forme de l'écriture ne le permet pas sans une
   seconde forme (C-5-4) ; limite assumée, tracée, signalée.
+- **C-5-16** *(développement)* — Le **jugement du gel** (`diminutions_tva::juger_gel_version_codee`) reçoit la
+  **version codée** (ses lignes) et la date, non les lignes de la vente (AC-1 (iii) disait « les lignes de la vente ») :
+  pour un solde, la version codée n'est pas le miroir de la vente (nature, TVA à base déclarée) ; pour l'avoir, elle
+  l'est. L'état jugé (date, comptes, présence d'un code) est celui de ce qui serait écrit. 86-4a, au cas (b), passe la
+  version qu'il aurait écrite. Alternative écartée : dériver l'état des lignes de la vente (un solde de parts toutes
+  sans TVA, qui n'écrit aucune ligne codée, serait refusé en période déposée). Réversible.
+- **C-5-17** *(développement)* — Module neuf `kesh-db/src/repositories/diminutions_tva.rs` pour la décision (AC-1 :
+  « à côté de `vat_lines::controler_tva_in_tx` ») : il appelle `vat_lines::controler_lignes` et
+  `journal_entries::refuser_si_periode_tva_deposee` (neuve, `pub(crate)`, l'étape 1-tva de `create_in_tx` réduite aux
+  faits de TVA). Type somme `DecisionDiminution { Coder(lignes), ReplierSignale(avertissement),
+  ReplierSansAvertissement }` ; étapes `Etape = fn(&ContexteDecision) -> Suite`, `ETAPES = [etape_origine,
+  etape_service]`. Réversible (structure interne).
+- **C-5-18** *(développement)* — Le recoupement du miroir et l'appariement par code d'un solde sont calculés **avant**
+  les verrous (comptes à verrouiller), mais leur refus (`SALE_VAT_NOT_FOUND`) ne remonte que si la décision retient la
+  version codée : un repli décidé (année non servie…) n'est pas refusé pour un défaut de la version qu'il n'écrit pas.
+  Les comptes des deux versions se verrouillent ensemble (mêmes comptes de la vente). Le repli d'un solde garde
+  l'appariement de 85-1 (un seul compte de TVA pour une vente codée) ; une vente codée à deux comptes de TVA repliée
+  (année non servie) rend donc encore `SALE_VAT_NOT_FOUND` — limite de 85-1, inchangée (issue proposée).
+- **C-5-19** *(développement)* — Les entrées par code (`vat::entrees_par_code`) **réunissent** les `par_code` d'un même
+  code dans un taux (un code porté par deux comptes de produit forme une seule part), et la TVA du pied par code se
+  recoupe au centime avec la somme des lignes de TVA de la vente de ce code, toutes sur un même compte. Groupe d'une
+  part : rang du code parmi les codes des parts (1, 2… codes croissants).
+- **C-5-20** *(développement)* — Écran : la colonne *Code TVA* de la fiche de l'avoir est **toujours** rendue (sept
+  colonnes, `COLONNES_LIGNES = 7`, pied à `- 1`) ; les libellés se lisent à la date de la **facture** créditée (une
+  lecture de la facture de plus ; à défaut, la date de l'avoir), pour que le taux du libellé soit celui de la vente.
+  Le détail d'un solde montre les parts sous le mode (libellé du code, taux par `libelleTaux`, montant). Apostrophes
+  typographiques (’) dans la phrase du dialogue de l'avoir, comme le reste du catalogue (la fiche les écrit droites).
+- **Q-5-3** *(développement, tranchée)* — Le code « sans impôt préalable » (85-7a, C-0-17) et un avoir ou un solde :
+  une facture client ne peut pas porter ce code (refus `VAT_SALE_CODE_EXPECTED` à la validation, genre `purchase`),
+  donc aucun miroir ni aucune part ne l'hérite ; le test direct demandé par l'intégration de 85-7a (L2) est laissé à
+  85-8 (fiche cadre), proposé en issue si 85-8 ne le prend pas.
 
 ## Notes de version
 
@@ -746,3 +777,99 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
   hors Change Log : `jugement de l'étape 4` (0 hors « Position », l. 140, juste : chemin de l'étape 4), `jugement du gel`
   (4 sites cohérents), `code_unusable` (étape 4 et AC-11, justes). Statut `ready-for-dev`. À reprendre ailleurs :
   86-4b AC-3 l. 119, nom de repli `invoices-write-off-vat-note` (déjà signalé P9 à P11).
+- 2026-12-14 — **Étape 0 du développement (recontrôle)**, lignes lues :
+  (1) `kesh-core/src/accounting/vat_lines_documents.rs:168` `pub fn est_assujetti_en_methode_effective(&self) -> bool`
+  — vrai pour `Servi` et `NonServi(Received)`, faux pour `NonAssujetti`, `NonServi(NetTaxRate|FlatRate)` : appelé tel
+  quel par `diminutions_tva::etape_origine`, aucune variante énumérée pour cette clause. (2) AC-5, document non codé :
+  même étape, `document_code = false`. (3)-(4) `frontend/src/lib/shared/utils/amount-format.ts` `formatSwissRate` existe ;
+  `vat-rates-at-date.svelte.ts:119` `libelleTaux` = `formatSwissRate` + `common-vat-rate` : réemployé, aucun formateur
+  neuf ; `credit-notes/[id]/+page.svelte:28` `const COLONNES_LIGNES = 6` et `colspan="5"` (l. 219, 226) : passés à 7 et
+  `COLONNES_LIGNES - 1` (colonne *Code TVA*). (5) C-5-15 : la décision reçoit les lignes lues une fois
+  (`invoice_settlements::sale_entry_lines`, sonde `SALE_ENTRY_LINES_READS`), rend `DecisionDiminution` lu par `match`
+  sans bras `_` (deux sites), gel séparé (`juger_gel_version_codee`) ; `data-testid` `invoice-credit-note-vat-note` et
+  `write-off-vat-note` posés. (6) `invoices.rs:409` `ligne_pied_de_facture` porte le compte brut ; les bases attendues
+  du miroir se résolvent comme le générateur (`revenue_account_id.unwrap_or(défaut)`), la TVA attendue ne dépend pas du
+  compte. Transmissions (`issues-a-ouvrir.md`, « Pour 85-5 ») : commentaire `credit_notes.rs:284-285` « somme des
+  arrondis par ligne » corrigé (règle de la facture) ; compte non résolu de l'avoir : (6) ; repli positionnel de
+  `sale_vat_lines` à deux codes de même taux après recodage partiel (L-4) : **non couvert** — la version codée exige la
+  forme codée et refuse en `SALE_VAT_NOT_FOUND`, comportement documenté (C-5-18), issue proposée ; test direct de
+  SANSIP : renvoyé à 85-8 (Q-5-3). Charte d'interface lue (`origin/main`, `charte-interface.md`, `…-ecarts.md`) :
+  écarts laissés écrits au fichier d'epic, § *Reprises pour l'epic d'écran*. Registre C-0-* : aucune contradiction
+  relevée (C-0-4 années non servies appliqué).
+- 2026-12-14 — **Développement** (lots A et B livrés ensemble, un commit de code `fc86dc015` puis un commit de test
+  `267dce5fb` : la revue peut les lire en deux lots, mêmes fichiers séparés par module). Choix C-5-16 à C-5-20, Q-5-3.
+  Statut `review`. Détail : Dev Agent Record.
+
+## Dev Agent Record
+
+### Fichiers
+
+Serveur : `crates/kesh-core/src/accounting/vat.rs` (entrées et ventilation par code, `vat_code_id`),
+`crates/kesh-db/src/repositories/diminutions_tva.rs` (neuf : décision AC-1), `crates/kesh-db/src/repositories/mod.rs`,
+`crates/kesh-db/src/repositories/invoice_settlements.rs` (`sale_entry_lines`, `PartDeSolde`, JSON additif),
+`crates/kesh-db/src/repositories/credit_notes.rs` (miroir, recoupement, décision, `warnings`, audit),
+`crates/kesh-db/src/repositories/invoice_settlements_write.rs` (solde codé, appariements, décision, audit),
+`crates/kesh-db/src/repositories/journal_entries.rs` (`refuser_si_periode_tva_deposee`),
+`crates/kesh-api/src/routes/credit_notes.rs` (`vatCodeId`, `priceType`, `warnings`),
+`crates/kesh-api/src/routes/invoices.rs` (`vatShares`, `warnings` du solde).
+Tests : `crates/kesh-api/tests/diminutions_codees_e2e.rs` (neuf, 17 tests), `crates/kesh-db/tests/diminutions_tva.rs`
+(neuf, 3), `crates/kesh-api/tests/invoice_vat_codes_e2e.rs` (solde codé), `crates/kesh-db/tests/invoice_write_off.rs`
+(`PartDeSolde`), tests unitaires de `vat.rs`, `diminutions_tva.rs`, `credit_notes.rs`, `invoice_settlements.rs`.
+Écran : `frontend/src/routes/(app)/credit-notes/[id]/+page.svelte`, `frontend/src/routes/(app)/invoices/[id]/+page.svelte`,
+`frontend/src/lib/features/invoices/{WriteOffDialog.svelte,InvoiceSettlements.svelte,invoice-warnings.ts,write-off.ts,invoices.types.ts}`,
+`frontend/src/lib/features/credit-notes/credit-notes.types.ts` ; tests `WriteOffDialog.test.ts`,
+`invoice-warnings.test.ts`, `InvoiceSettlements.vat-shares.test.ts` (neuf), `diminutions-textes.test.ts` (neuf),
+`credit-note-display-page.test.ts`, `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal` 5257 → 5261, relevé par la
+garde) ; E2E `frontend/tests/e2e/diminutions-codees.spec.ts` (neuf, 3 tests).
+i18n : `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` (7 clés par locale).
+Docs : `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/facturation.tex`,
+`docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex` (sans PDF), fichier d'epic (écarts de charte).
+
+### Gates réellement exécutés (journaux `kesh-gate-logs/epic-tva/epic-85/e855/`)
+
+- `cargo fmt --all -- --check` vert (après `cargo fmt --all`) ; clippy workspace `-D warnings` vert (`clippy-1`, `clippy-2`).
+- nextest ciblé `cible-1` (binaires touchés + lib kesh-db + lib kesh-core) : 1630 exécutés, 1629 passés, 1 échec de
+  montage (`perte_deux_codes…` : second compte `VatPayable` refusé par l'unicité du rôle → impôt préalable), corrigé ;
+  `cible-2` (`binary(diminutions_codees_e2e)`) : 17/17.
+- **nextest complète `final`** (au `fc86dc015`) : **9003 exécutés, 9003 passés, 29 ignorés** (kesh-mariadb-dev2).
+- `front.sh final` : check 0 erreur, lint-i18n vert, build vert, test:unit **8 échecs** (`credit-note-display-page.test.ts` :
+  mock i18n sans `i18nLocale`, six colonnes attendues) → corrigés (`267dce5fb`) ; **`front.sh final2`** : check 0 erreur
+  (31 avertissements existants), lint-i18n vert, **test:unit 521 fichiers, 9164 passés**, build vert.
+- **E2E partiel `e2e-final`** (port 3856, au `fc86dc015`, specs `diminutions-codees`, `credit-notes`,
+  `invoice-write-off`, `invoices-settlement-cancel`, `invoice-vat-codes`, `credit-note-unknown-outcome`) : **16 passés,
+  1 ignoré, 0 échec**. Vaut au dernier commit de code : `267dce5fb` ne change qu'un test Vitest.
+- Vitest ciblés : `vitest-1` 5 fichiers 36/36, `vitest-i18n` 100/100, `vitest-2` 12/12.
+- Captures (thème clair) : `kesh-gate-logs/epic-tva/epic-85/85-5/captures/` — `01-avoir-dialogue`,
+  `02-avoir-code-fiche`, `03-avoir-replie-bandeau`, `04-solde-dialogue`, `05-solde-tva-par-code` (les autres fichiers du
+  dossier viennent de `invoice-vat-codes.spec.ts`).
+
+### Mutations jouées (une par une ou par lot disjoint, annulées par `git restore`)
+
+M1 (ligne de nature codée) → 6 rouges (escompte, perte, parts sans TVA, 2023, annulation…) ; M4 (« codée » = présence
+d'une ligne de TVA), M7 (gel non jugé avant repli), M8 (avertissements base × taux repris), M9 (frais bancaires décidés)
+en un lot → rouges respectifs : avoir tout à 0 % et parts sans TVA ; gel (`201` au lieu de `409`) ; 2023
+(`VAT_AMOUNT_DEVIATION`) ; frais (`origin_not_coded`). M5 (avoir recalculé au lieu du miroir) et M6 (base déclarée
+retirée) en un lot → per_rate, miroirs, escompte, perte… rouges. Non jouées : M2 (date de la contre-passation — couverte
+par l'assertion de date du premier test), M3 (taux à la date de l'avoir — le miroir ne porte aucun taux, le test 2023
+vérifie 7,70 gardé), M10 (relecture dans l'étape 1 — les étapes reçoivent une tranche, structurellement sans lecteur ;
+la sonde de comptage du test API vaut 1 lecture par geste).
+
+### Inventaire des chemins d'écriture (clos)
+
+`grep -rn "create_credit_note(\|write_off_journal_lines(\|write_off_vat_shares(" crates/` : `create_credit_note` (route
+`routes/credit_notes.rs:247`), `write_off_journal_lines` (`invoice_settlements_write.rs:922`, seul appelant de
+production), `write_off_vat_shares` (`invoice_settlements_write.rs:782`, `:798`, une fonction, deux entrées). Tous
+écrivent par `journal_entries::create_in_tx`. L'annulation d'un solde (`reverse_in_tx`) est inchangée (test
+`annulation_d_un_solde_neuf_et_ancien`).
+
+### Écarts à la fiche
+
+- Lots A et B livrés dans le même commit (ordre de la dérogation non suivi pour les commits ; revue séparable par
+  fichiers).
+- C-5-16 (gel sur la version codée), C-5-18 (L-4 non couvert, repli d'une vente codée à deux comptes).
+- Le rapport TVA historique (`kesh-report/src/vat_report.rs`) n'existe plus sur cette branche : rien à vérifier ;
+  l'export CSV dump le JSON brut (clé `vatCodeId` portée par construction, non testé par une route d'export).
+- `GET …/settlements` d'une facture d'une autre société : 404 inchangé (garde existante de `factures::reglements`),
+  aucun test neuf.
+- Le libellé d'une part de solde répète le taux (libellé du code « …, 8,1 % (TVA · 303) » puis « 8,1 % ») : forme à
+  revoir en revue si jugée lourde.
