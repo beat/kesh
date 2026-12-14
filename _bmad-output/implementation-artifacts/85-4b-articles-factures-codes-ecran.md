@@ -1,6 +1,6 @@
 # Story 85-4b : Articles, factures client et contacts — l'écran
 
-Status: review
+Status: done
 
 Epic 85 « Les documents codés » (TVA-5, story 5.2 de la conception, côté écran). Aucune migration, aucune règle neuve
 côté serveur : l'écran montre et envoie ce que 85-4a et 85-3 servent.
@@ -956,6 +956,16 @@ au Change Log, **ligne lue citée** :
   `product-revenue-account`, `accounts`) : 74 passés, 3 ignorés, 2 rouges (`vat-concordance`, `vat-recoding`) ;
   après correction, `vat-concordance` et `journal-entry-line-attributes` 2 passés, `vat-recoding` 1 passé. Statut
   `review`.
+- 2026-12-14 — **Revue de code P3** (passe ciblée sur `b2ccf87af`, Opus) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW du
+  périmètre (rapport `85-4b-review-p3.md`). Corrigés par l'orchestrateur, sans code de production : **L-1** — le
+  `fmt-p2.log` cité ci-dessus est vide parce que `cargo fmt --all -- --check` n'écrit rien quand il passe : lancé
+  directement par l'orchestrateur, `rc=0` ; le `Terminated ./leger.sh 4b fmt-p2` de `p2-gates.out` est l'exécution
+  précédente, arrêtée par l'orchestrateur pendant qu'elle attendait le verrou (script modifié sous elle) ; **L-2** —
+  `vat-recoding.spec.ts` : le second `exerciceCivil(ctx, annee)`, devenu sans effet, est retiré et le commentaire
+  dit juste ; spec rejouée. **Boucle close.** Tendance : P1 0/0/3/8 (Opus) → P2 0/0/1/4 (Sonnet, complète) → P3
+  0/0/0/2 (Opus, ciblée). Gates au dernier commit de code `b2ccf87af` : front 9151 (519 fichiers) ; E2E partiel
+  vert après correction ; nextest complète `final2` 8923/8923 au lot P1 (aucun fichier Rust touché depuis).
+  Statut `done` après fusion (orchestrateur).
 
 ## Dev Agent Record
 

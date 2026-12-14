@@ -232,8 +232,7 @@ test('proposer, corriger, recoder par lots ; exercice clos grisé ; accusé de l
 		expect(poses.failed, `défauts refusés : ${JSON.stringify(poses.failed)}`).toEqual([]);
 		expect(poses.accepted).toHaveLength(2);
 
-		// L'exercice de l'année, ouvert ; un exercice antérieur, une écriture, puis clôturé.
-		await exerciceCivil(ctx, annee);
+		// Un exercice antérieur (celui de l'année est ouvert plus haut), une écriture, puis clôturé.
 		const fyId = await exerciceCivil(ctx, annee - 1);
 		ancienne = await ecriture(ctx, `${annee - 1}-06-15`, c4000.id, banque!.id, 'Achat de l’an passé');
 		const close = await ctx.post(`/api/v1/fiscal-years/${fyId}/close`);
