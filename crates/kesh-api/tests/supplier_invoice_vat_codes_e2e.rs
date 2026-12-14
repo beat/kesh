@@ -1364,6 +1364,49 @@ async fn les_annees_non_servies_gardent_l_ecriture_actuelle(pool: MySqlPool) {
             simple(a["2000"], dec!(0), dec!(148.1)),
         ]
     );
+    // Story 85-7b (revue de code P3, MEDIUM-1) : le code sans impôt préalable,
+    // défaut du compte, n'est ni posé au brouillon ni rendu par la route en TDFN
+    // et au forfait ; en méthode effective, il l'est (la règle est la méthode).
+    let sansip = code(
+        &pool,
+        m.c.seeded.company_id,
+        ("SI", "CH"),
+        "purchase",
+        None,
+        None,
+    )
+    .await;
+    sqlx::query("UPDATE accounts SET default_vat_code_id = ? WHERE id = ?")
+        .bind(sansip)
+        .bind(m.charge)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (i, (date, methode, attendu)) in [
+        ("2025-03-10", "net_tax_rate", Value::Null),
+        ("2024-03-11", "flat_rate", Value::Null),
+        ("2026-03-12", "effective", json!(sansip)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut corps = piece(&m, date, vec![ligne(&m, "50.00", "0")]);
+        corps["supplierInvoiceNumber"] = json!(format!("SI{i}"));
+        let b = creer(&m, corps).await;
+        assert_eq!(b["lines"][0]["vatCodeId"], attendu, "{methode} : {b}");
+        assert_eq!(b["warnings"], json!([]), "{methode} : {b}");
+        let (s, r) = get(
+            &m.c,
+            &format!(
+                "/api/v1/vat-codes/proposal?context=purchase_document&accountId={}&date={date}",
+                m.charge
+            ),
+        )
+        .await;
+        assert_eq!(s, 200, "{r}");
+        assert_eq!(r["vatCodeId"], attendu, "{methode} : {r}");
+        assert_eq!(r["method"], json!(methode), "{r}");
+    }
 }
 
 /// Revue de code P1 (M1) — les refus neufs de l'écriture d'achat précèdent

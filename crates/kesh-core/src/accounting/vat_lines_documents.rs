@@ -52,6 +52,29 @@ impl GenreDeDocument {
             Self::Achat => forme_admise_achat(c) == Some(FormeAdmiseAchat::Ordinaire),
         }
     }
+
+    /// Story 85-7b (revue de code P3, MEDIUM-1) — [`Self::admet`], puis, pour
+    /// l'achat, **la** règle de méthode ([`offert_a_la_methode`]) : le contrôle
+    /// de genre des rangs d'une proposition à une date assujettie.
+    pub fn admet_a_la_methode(&self, c: &CodeLu, methode: VatMethod) -> bool {
+        self.admet(c)
+            && match self {
+                Self::Vente => true,
+                Self::Achat => offert_a_la_methode(c, methode),
+            }
+    }
+}
+
+/// Story 85-7b (revue de code P3, MEDIUM-1 ; C-82-1b-12) — un code d'achat est
+/// **offert** à la méthode, sauf le code sans impôt préalable hors méthode
+/// effective : en TDFN et au forfait, aucun impôt préalable ne se déduit, et ce
+/// code, valable en toutes méthodes, n'y distingue rien. Ni proposé (rangs
+/// « compte » et « équivalence » d'une ligne de facture fournisseur) ni offert
+/// au sélecteur : miroir écran `codeOffertALaMethode` (`vat-code-select.ts`).
+/// Hors assujettissement, la règle ne s'applique pas (85-7a : le code y est
+/// proposé, il ne demande pas l'assujettissement).
+pub fn offert_a_la_methode(c: &CodeLu, methode: VatMethod) -> bool {
+    !(est_sans_impot_prealable(c) && methode != VatMethod::Effective)
 }
 
 /// Story 85-7a (AC-3, AC-6, AC-9, C-7a-10) — la forme qu'un code admis donne à

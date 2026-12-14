@@ -113,7 +113,7 @@
 	import { tick, untrack } from 'svelte';
 	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
 	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
-	import { codesDAchat } from '$lib/features/vat-codes/vat-code-select';
+	import { codeOffertALaMethode, codesDAchat } from '$lib/features/vat-codes/vat-code-select';
 	import type { VatCodeProposal } from '$lib/features/vat-codes/vat-codes.types';
 	import { decisionDeProposition, tauxDuCodeALaDate } from '$lib/features/invoices/invoice-vat-code';
 	import SupplierInvoiceLine from './SupplierInvoiceLine.svelte';
@@ -474,7 +474,9 @@
 		const l = fLines.find((x) => x._uid === uid);
 		if (!l || !estProposable(l)) return;
 		l._acquisitionCodeId = r?.acquisitionCodeId ?? null;
-		const offerts = codesDAchat(codesDeLaDate);
+		// Revue P3 MEDIUM-1 : la règle de méthode du sélecteur vaut pour la proposition (un code
+		// non offert à la méthode de la date n'est jamais placé).
+		const offerts = codesDAchat(codesDeLaDate).filter((c) => codeOffertALaMethode(c, r?.method ?? null));
 		let decision = decisionDeProposition(r, offerts, l.vatRate);
 		const propose = decision.genre === 'aucune' ? null : decision.vatCodeId;
 		if (propose !== null && codeSansImpotPrealable(offerts.find((c) => c.id === propose))) {

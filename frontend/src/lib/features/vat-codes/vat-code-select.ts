@@ -130,6 +130,18 @@ export function codeSansImpotPrealable(c: VatCodeResponse | undefined): boolean 
 }
 
 /**
+ * Story 85-7b (revue P1 M1, revue P3 MEDIUM-1 ; C-82-1b-12) — **la** règle de méthode du code
+ * « sans impôt préalable » : en méthode connue autre qu'effective (TDFN, forfait), aucun impôt
+ * préalable ne se déduit, et ce code, valable en toutes méthodes, n'y distingue rien — ni offert
+ * au sélecteur (`optionsDuSelecteur`), ni placé par une proposition (facture fournisseur). Miroir
+ * de `offert_a_la_methode` (`kesh-core`, `vat_lines_documents.rs`). `method` nul : non assujetti
+ * ou inconnu, la règle ne s'applique pas.
+ */
+export function codeOffertALaMethode(c: VatCodeResponse, method: VatMethod | null): boolean {
+	return !(method !== null && method !== 'effective' && codeSansImpotPrealable(c));
+}
+
+/**
  * Story 85-7b (AC-3, C-7b-5) — **les codes qu'une ligne de facture fournisseur peut porter** : la
  * seule liste que reçoit la colonne *Code* de ses lignes. Genre `purchase` ou `acquisition`,
  * juridiction suisse (`juridictionDe`, la même constante que `codesDeVente`) — le contrôle du
@@ -206,12 +218,12 @@ export function optionsDuSelecteur(codes: readonly VatCodeResponse[], p: Paramet
 	// Story 85-7b (revue P1 M1, C-82-1b-12) : en méthode connue autre qu'effective (TDFN, forfait),
 	// pas d'impôt préalable — le code « sans impôt préalable », valable en toutes méthodes, n'y
 	// distingue rien : ni offert ni compté (l'assistant de l'écriture reste masqué pour un achat).
-	const sansImpotHorsEffective = p.method !== null && p.method !== 'effective';
+	// Une seule règle, `codeOffertALaMethode`, que la proposition de la facture fournisseur lit aussi.
 	const offerts = codes.filter(
 		(c) =>
 			c.active &&
 			(p.method === null || c.methods.includes(p.method)) &&
-			!(sansImpotHorsEffective && codeSansImpotPrealable(c)) &&
+			codeOffertALaMethode(c, p.method) &&
 			c.id !== p.exclude &&
 			(p.jurisdiction === null || juridictionDe(c) === p.jurisdiction),
 	);

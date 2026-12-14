@@ -373,6 +373,24 @@ describe('colonne *Code* et proposition (AC-2, AC-3, AC-4)', () => {
 		expect('vatAmount' in req.lines[0]).toBe(false);
 	});
 
+	it('revue P3 MEDIUM-1 — en TDFN et au forfait, le code sans impôt préalable proposé n’est pas placé (mutation)', async () => {
+		for (const method of ['net_tax_rate', 'flat_rate'] as const) {
+			proposeMock.mockResolvedValue({ vatCodeId: par(JEU, 'SANSIP').id, source: 'account', method });
+			const { container, onSubmit, unmount } = renderForm();
+			await setDate(container, '2026-06-15');
+			const l = lignes(container)[0];
+			await remplir(l, '100');
+			await waitFor(() => expect(proposeMock).toHaveBeenCalled());
+			expect((l.querySelector('input[role="combobox"]') as HTMLInputElement).value).toBe('Aucune');
+			expect(l.querySelector('[data-testid="supplier-invoice-line-vat-proposal-apply"]')).toBeNull();
+			await fournisseur(container);
+			const req = await enregistrer(container, onSubmit);
+			expect(req.lines[0].vatCodeId ?? null).toBeNull();
+			unmount();
+			proposeMock.mockClear();
+		}
+	});
+
 	it('revue P1 M5 — société non inscrite : ni colonne *Code* ni parts déductible / non déductible au pied', async () => {
 		getVatStatusMock.mockResolvedValue(NON_INSCRITE);
 		const { container } = renderForm();

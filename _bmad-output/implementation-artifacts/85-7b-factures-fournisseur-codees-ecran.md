@@ -734,7 +734,8 @@ Lead.
     `codeSansImpotPrealable`, déplacé dans `features/vat-codes/vat-code-select.ts` (réexporté par
     `supplier-invoice-form.ts`) ; en méthode connue autre qu'effective, le code sans impôt préalable n'est ni offert
     ni compté par `optionsDuSelecteur` (donc ni par le sélecteur ni par `codeSelectorShown` de l'assistant de
-    l'écriture) ; les trois tests de l'Epic 82 rendus à `jeuSuisse()` (30 codes) et l'option `sansImpotPrealable` de la
+    l'écriture) *(annoté le 2026-12-14, revue de code P3 : ce correctif ne couvrait que le sélecteur — la proposition
+    du défaut du compte posait encore ce code en TDFN et au forfait ; MEDIUM-1 de la P3)* ; les trois tests de l'Epic 82 rendus à `jeuSuisse()` (30 codes) et l'option `sansImpotPrealable` de la
     fixture retirée, avec son commentaire (L7) ; `VatProposalLine.test.ts` réécrit sur le jeu réel (SANSIP offert sous
     « Autres codes… » d'une société non inscrite, voulu par 85-7a) ; l'attente de `vat-code-select.test.ts:118` et la
     table type × méthode suivent la règle ; test « SANSIP seul n'ouvre le sélecteur d'un achat qu'en méthode effective ».
@@ -790,6 +791,29 @@ Lead.
   Gates au `2e1ef0cda` (dernier commit de code ; le commit suivant ne touche que l'E2E) : `front.sh review-p2` vert
   (523 fichiers, **9243 tests**, check 0 erreur, lint, build) ; E2E partiel `e2e-review-p2` (4 specs) **27 passés**, puis
   `e2e-review-p2b` (spec neuve, captures reprises) **7 passés** ; nextest ciblée des catalogues **121/121**.
+- 2026-12-14 — **Revue de code P3** (passe ciblée sur la remédiation P2, modèle C) : 0 CRITICAL, 0 HIGH, 1 MEDIUM,
+  1 LOW, du périmètre, corrigés. Prémisses relues au code avant tout : `SANSIP` valable en toutes méthodes
+  (`vat_codes.rs:443`, `:670-671`) ; défaut du compte posé sans contrôle de méthode (`accounts.rs`
+  `check_default_vat_code_in_tx`) ; `proposer_code` (`kesh-core`, `vat_lines.rs:322`) retenait le défaut si
+  `methods.contains(methode) && admis(defaut)` ; l'écran plaçait la proposition (`onProposal`, `codesDAchat` non
+  filtrés par méthode). Année non servie (`service_documents_codes` : `NonServi` en TDFN et au forfait) :
+  `preparer_lignes` ne lit pas le service, la proposition était donc **posée et écrite** sur la ligne de la pièce
+  (`vat_code_id`) ; l'écriture comptable de l'année, non codée, n'en dépendait pas.
+  - **MEDIUM-1** : une seule règle, `offert_a_la_methode` (`kesh-core`, `vat_lines_documents.rs`), lue par
+    `GenreDeDocument::admet_a_la_methode` dans `proposer_code` (rangs « compte » et « équivalence » à une date
+    assujettie) : sert la route `GET /vat-codes/proposal?context=purchase_document`, le brouillon et la proposition de
+    `VAT_CODE_REQUIRED` (tous par `proposer_pour_une_ligne_d_achat`) ; non assujetti inchangé (85-7a), écriture
+    manuelle (genre absent) inchangée. Écran : `codeOffertALaMethode` (`vat-code-select.ts`), lu par
+    `optionsDuSelecteur` et par `onProposal` (méthode de la réponse). Tests : `kesh-core` (`l_achat_sans_impot_prealable`),
+    e2e TDFN 2025, forfait 2024 et effective 2026 (`les_annees_non_servies_gardent_l_ecriture_actuelle` : brouillon et
+    route), Vitest `onProposal` en `net_tax_rate` et `flat_rate`. Manuel FR et `docs/api-external.md` : « ni offert ni
+    proposé ». Mutations jouées puis annulées : règle de méthode ignorée côté serveur (`nextest-p3-mutation` : 2 rouges,
+    le test `kesh-core` et l'e2e) ; méthode de la réponse ignorée côté écran (`vitest-p3-mutation-methode` : 1 rouge).
+  - **LOW-1** : mutation du `onchange` qui pose `_rateTouched` (`SupplierInvoiceLine.svelte:285`, `true → false`) :
+    rouge (`vitest-p3-mutation-onchange` : 2 tests, dont « compte changé après le choix d'un taux »), annulée.
+  Gates : `cargo fmt` et `clippy -D warnings` verts ; nextest complète (profil ci, `review-p3-nextest`) **8971 passés**,
+  29 ignorés ; `front.sh review-p3` vert (523 fichiers, **9244 tests**, check, lint, build) ; E2E partiel
+  `e2e-review-p3` (4 specs) **27 passés**.
 
 ## Dev Agent Record
 

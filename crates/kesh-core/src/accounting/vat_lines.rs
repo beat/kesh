@@ -315,6 +315,13 @@ pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
         }
         StatutTva::Assujetti { reglage, .. } => {
             let methode = reglage.method;
+            // Story 85-7b (revue de code P3, MEDIUM-1) : à une date assujettie, le
+            // contrôle de genre porte aussi la règle de méthode de l'achat.
+            let admis = |c: &CodeLu| {
+                entree
+                    .genre_de_document
+                    .is_none_or(|g| g.admet_a_la_methode(c, methode))
+            };
             let avec_famille = |id: i64, source, propose_lu: &CodeLu| Proposition {
                 acquisition: acquisition_de_la_famille(propose_lu, entree.acquisitions, methode),
                 ..propose(id, source)
