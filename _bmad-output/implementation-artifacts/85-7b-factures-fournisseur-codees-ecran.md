@@ -533,6 +533,9 @@ Lead.
   d'impôt préalable (8,1 %) s'y montre donc « non appliquée », et *Appliquer* la pose. Tranché : on garde la règle de
   compatibilité des taux (C-7a-15, C-4b-11) telle quelle — la proposition ne change jamais d'elle-même le taux ni le
   montant d'une ligne. À reconsidérer en revue si l'usage le demande (taux de la ligne neuve pris au code proposé).
+  *Révisée à la revue de code P1 (M3, défaut confirmé par le coordinateur) : tant que l'utilisateur n'a pas touché le
+  taux d'une ligne neuve (`_rateTouched`), la proposition se place avec le taux de son code ; un taux choisi garde la
+  règle de compatibilité.*
 
 ## Notes de version
 
@@ -725,6 +728,47 @@ Lead.
   `i18n-keys.test.ts` : les deux intentions, `sitesTotal` recompté par la garde) ; « Appliquer » repris en `Button`
   variante lien et nom seul du code proposé (`f06b2e988`) ; `DocumentFooter` et `PagePanel` non employés.
   Statut `review`.
+- 2026-12-14 — **Revue de code P1** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 6 MEDIUM, 7 LOW. Prémisses relues
+  au code ; tout est corrigé dans la story (aucun rejet) :
+  - **M1** (`vat-assistant.ts:213-233`, `vat-code-select.ts` `optionsDuSelecteur`, relus) : un seul prédicat d'écran
+    `codeSansImpotPrealable`, déplacé dans `features/vat-codes/vat-code-select.ts` (réexporté par
+    `supplier-invoice-form.ts`) ; en méthode connue autre qu'effective, le code sans impôt préalable n'est ni offert
+    ni compté par `optionsDuSelecteur` (donc ni par le sélecteur ni par `codeSelectorShown` de l'assistant de
+    l'écriture) ; les trois tests de l'Epic 82 rendus à `jeuSuisse()` (30 codes) et l'option `sansImpotPrealable` de la
+    fixture retirée, avec son commentaire (L7) ; `VatProposalLine.test.ts` réécrit sur le jeu réel (SANSIP offert sous
+    « Autres codes… » d'une société non inscrite, voulu par 85-7a) ; l'attente de `vat-code-select.test.ts:118` et la
+    table type × méthode suivent la règle ; test « SANSIP seul n'ouvre le sélecteur d'un achat qu'en méthode effective ».
+  - **M2** (`vat-code-select.ts:128`, relu) : `codesDAchat({ tvaSeule })` exclut le code sans impôt préalable ; test.
+  - **M3** (Q-7b-3, confirmée comme défaut par le coordinateur) : état d'écran `_rateTouched` (jamais envoyé) — une ligne
+    neuve au taux non touché reçoit la proposition placée, au taux de son code ; dès qu'un taux est choisi, règle de
+    compatibilité (« non appliqué ») ; ligne relue = touchée ; tests (placée au taux 8,10 ; taux choisi 2,60 → non
+    appliquée) ; Q-7b-3 révisée en conséquence (voir ci-dessus) ; E2E (1) et (7) le constatent.
+  - **M4** : captures — « société non assujettie » prise avant l'envoi (distincte du refus de taux), « fiche validée »
+    après la disparition des notifications ; ajoutées : complétion d'une pièce importée, ligne « sans impôt préalable »,
+    fiche au numéro TVA du fournisseur avec l'avertissement « fournisseur étranger » (E2E (6) et (7)) ; compte rendu
+    corrigé (L6).
+  - **M5** : les parts déductible / non déductible (et l'impôt sur les acquisitions) ne se montrent qu'avec la colonne
+    *Code*, formulaire et fiche ; tests (formulaire et fiche d'une société non inscrite).
+  - **M6** : sur la fiche d'une facture fournisseur, un avertissement de groupe se dit « Écriture d'achat, groupe de TVA
+    N : … » (contexte `piece: 'supplier-invoice'`, deux entrées `/group`, quatre locales ; le texte de 85-4b est
+    inchangé, testé) ; **base du serveur vérifiée, juste** : `tva_attendue` (`kesh-core/src/accounting/vat_lines.rs:912`)
+    = `scinder_tva(line_vat_amount(base, taux), pct).0` sur la base nette du groupe ; pour la ligne de la capture (TTC
+    50.00, code à 8,1 % déductible à 50 %, TVA facturée « 0 »), net = brut = 50.00, attendue 50 × 8,1 % = 4.05, part
+    déductible `lineVatAmount(4.05, 50)` = 2.03, trouvée 0.00 : l'avertissement est vrai ; sans saisie, net 46.25, TVA
+    3.75, part 1.88 = l'attendue, aucun avertissement. Aucune issue serveur.
+  - **LOW** : L1 test « SANSIP placé sans TVA saisie » (aucun champ *TVA facturée*, aucun `vatAmount`) ; L2 un seul
+    prédicat et une garde de parité avec la ligne `purchase / none / none` de `HORS_ASSUJETTISSEMENT`
+    (`exigeLAssujettissement`) ; L3 `Amount` pour les montants neufs de la fiche, total en `Amount strong` et
+    `font-semibold`, champs *TVA facturée* et *Valeur déclarée* alignés à droite ; L4 `SUPPLIER_LINE_VAT_NOT_ALLOWED`
+    nommé dans le dialogue de validation ; L5 manuel (proposition sur ligne neuve, « sans impôt préalable » ou
+    « acquisition », avertissement fournisseur étranger, pas de SANSIP au taux net) ; L6 compte rendu ; L7 fixture.
+  Mutations jouées (`vitest-p1-mutations`, 19 rouges dans 5 fichiers, annulées) : filtre « hors effective » retiré ;
+  exclusion de la TVA seule retirée ; placement au taux non touché retiré ; parts montrées sans colonne ; texte de groupe
+  retiré. Gates au `9d755884b` (dernier commit de code) : Vitest ciblé `vitest-p1` (69 fichiers, puis la table type ×
+  méthode corrigée), svelte-check 0 erreur ; `front.sh review-p1` vert (523 fichiers, **9240 tests**, check 0 erreur,
+  lint, build) ; E2E partiel `e2e-review-p1` (14 specs, dont `vat-assistant` et `journal-entry-line-attributes`)
+  **65 passés** ; nextest ciblée (catalogues : `kesh-i18n`, `textes_coherents`, `i18n_e2e`, `vat_codes_libelles`)
+  **121/121** ; aucun fichier Rust touché (cargo fmt et clippy sans objet).
 
 ## Dev Agent Record
 
@@ -759,7 +803,9 @@ leurs équivalents Vitest le sont (ci-dessus).
   déductible, acquisition, TVA d'importation (garde), refus de taux à la date, dialogue `VAT_CODE_REQUIRED`, fiche
   validée, société non assujettie ; **manquent** la complétion d'une pièce importée (même composant, aucun état propre)
   et une fiche portant un numéro TVA de fournisseur (testé en Vitest) ; aucune figure ajoutée au manuel (aucun PNG
-  commité) ;
+  commité) ; *(annoté à la revue P1, L6 : « société non assujettie » et « refus de taux » étaient alors le même écran ;
+  depuis la remédiation P1, onze captures distinctes, complétion, ligne « sans impôt préalable » et fiche au numéro TVA
+  du fournisseur comprises)* ;
 - `docs/api-external.md` inchangé : aucun contrat neuf (l'écran emploie celui de 85-7a) ;
 - E2E (4) : le taux hors liste est obtenu par l'écran (date de 2023, taux 7,7 %, date ramenée en 2026), sans montage API ;
 - inventaire `formatVatRate` (AC-13, AC-19) : tenu par la garde existante `shared/ecriture-des-taux.test.ts`, qui lit
