@@ -496,6 +496,44 @@ Lead.
   déductible de ligne ni explication d'acquisition. Un montant ou une mention de ce genre ajouté plus tard entre dans ce
   tableau et à l'AC-19, ou la fiche est fausse.
 
+*Choix du développement (2026-12-14) :*
+
+- **C-7b-14** *(développement)* — **Ligne codée « sans impôt préalable » : pas de champ *TVA facturée***, et aucune TVA
+  saisie n'en part (comme une acquisition) ; le code reconnu par ses attributs (genre `purchase`, ni catégorie ni
+  chiffre, suisse : `codeSansImpotPrealable`, miroir d'`est_sans_impot_prealable`), jamais par son nom. Et la proposition
+  d'un tel code n'est **pas placée** sur une ligne qui porte une TVA saisie > 0 (85-7a P5 LOW-2 ; une saisie illisible
+  compte comme portée). Raison : le serveur refuse `SUPPLIER_LINE_VAT_NOT_ALLOWED` pour un montant > 0 (C-0-17) ; offrir
+  le champ inviterait l'erreur. Alternative écartée : laisser le champ et compter sur le refus. Réversible.
+- **C-7b-15** *(développement)* — **Les composants de 85-4b par fusion de sa branche** : `story/85-4b-…` (tête
+  `97be374c8`, avant sa remédiation P1) fusionnée dans `story/85-7b-…` au départ (`cf476eed7`, conflit des catalogues
+  résolu en gardant les deux blocs) — `codesDeVente` et `JURIDICTION_SUISSE`, `ContexteDeDocument`, `VatCodeLabel`,
+  table et mécanisme des avertissements (`invoice-warnings*.ts`, `InvoiceWarnings.svelte`), `formatVatNumber`, la clé
+  `common-vat-rate` et `libelleTaux`. Alternative écartée : les recopier (deux définitions). **Composants de 85-4b que
+  sa P1 retouche** (consigne de l'orchestrateur) : `DocumentFooter` et `PagePanel` ne sont **pas** employés ; le bouton
+  *Appliquer* est écrit **en ligne** dans `SupplierInvoiceLine.svelte` au patron de la ligne de facture (aucun composant
+  commun créé). À reprendre à la fusion de la tête de l'epic : rien d'autre que ces emplois.
+- **C-7b-16** *(développement)* — **Avertissements de groupe de la validation** (`VAT_AMOUNT_DEVIATION` portant
+  `group`) : rendus par l'entrée existante de 85-4b (« Ligne N : … », N = rang de la ligne d'écriture), sans variante de
+  groupe — une variante essayée changeait le texte que 85-4b teste pour la facture client ; elle est retirée.
+  L'avertissement **de ligne** de 85-7a, qui porte ses montants dans `details`, est lu (`details.found`,
+  `details.expected`). Réversible.
+- **C-7b-17** *(développement)* — **Le total vivant garde la pleine précision** (net et brut non arrondis au centime
+  dans `purchase-totals.ts`) : une ligne qui n'est pas au centime se lit `99.9999` comme avant (#835), et non `100.00` ;
+  la TVA reste au centime, comme le serveur.
+- **C-7b-18** *(développement)* — **L'envoi attend les lectures en vol** (statut de la date, codes, propositions) en
+  état E2 (formulaire figé, aucun second envoi) ; une proposition qui arrive pendant cette attente se place encore.
+- **C-7b-19** *(développement)* — **`supplierInvoiceDifferences`** (relecture après un refus de version, 73-1c) compare
+  aussi la convention (`pricesIncludeVat`, champ nommé « Prix de la pièce ») et, par ligne, le code, la TVA facturée
+  (absente ≠ « 0 ») et la valeur déclarée : sans cela, une saisie qui ne changeait qu'un code aurait été dite « déjà
+  enregistrée ».
+- **C-7b-20** *(développement)* — **Fixture du jeu suisse** (`jeu-suisse.test-helper.ts`) : `SANSIP` ajouté **en
+  dernier** (identifiant 30), les vingt-neuf codes d'avant gardant leurs identifiants ; deux attentes de
+  `vat-code-select.test.ts` comptent désormais `SANSIP` parmi les achats offerts (toutes méthodes).
+- **Q-7b-3** *(développement, tranchée)* — Une ligne **neuve** porte le taux 0 % (`emptyLine`) : la proposition d'un code
+  d'impôt préalable (8,1 %) s'y montre donc « non appliquée », et *Appliquer* la pose. Tranché : on garde la règle de
+  compatibilité des taux (C-7a-15, C-4b-11) telle quelle — la proposition ne change jamais d'elle-même le taux ni le
+  montant d'une ligne. À reconsidérer en revue si l'usage le demande (taux de la ligne neuve pris au code proposé).
+
 ## Notes de version
 
 - La saisie d'une facture fournisseur suit la convention HT ou TTC de l'année (modifiable sur la pièce), propose le
