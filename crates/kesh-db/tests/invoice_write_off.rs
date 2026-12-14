@@ -873,15 +873,15 @@ async fn a_written_off_invoice_is_no_reconciliation_candidate(pool: MySqlPool) {
 #[test]
 fn write_off_lines_refuse_vat_reaching_the_amount() {
     use kesh_core::accounting::vat::VatRateShare;
-    let share = |vat| {
-        (
-            VatRateShare {
-                rate_percent: dec!(8.10),
-                base_ht: dec!(0),
-                vat_amount: vat,
-            },
-            3,
-        )
+    let share = |vat| invoice_settlements::PartDeSolde {
+        share: VatRateShare {
+            rate_percent: dec!(8.10),
+            base_ht: dec!(0),
+            vat_amount: vat,
+            vat_code_id: None,
+        },
+        account_id: 3,
+        vat: None,
     };
     let err =
         invoice_settlements::write_off_journal_lines(1, 2, None, dec!(1.00), &[share(dec!(1.00))])

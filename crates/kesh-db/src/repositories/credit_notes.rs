@@ -54,6 +54,11 @@ pub struct IssuedCreditNote {
     pub credit_note: CreditNote,
     pub lines: Vec<CreditNoteLine>,
     pub journal_entry: JournalEntryWithLines,
+    /// Les avertissements de document de la diminution (Story 85-5, AC-1 :
+    /// `VAT_DOCUMENT_NOT_CODED` d'un repli), forme `{code, details}` ; vide si
+    /// rien. Les avertissements base × taux de l'écriture ne sont pas repris
+    /// (C-5-8).
+    pub warnings: Vec<serde_json::Value>,
 }
 
 fn credit_note_snapshot_json(cn: &CreditNote, lines: &[CreditNoteLine]) -> serde_json::Value {
@@ -282,7 +287,8 @@ fn generate_credit_note_journal_lines(
             .or_insert(Decimal::ZERO) += *line_total;
     }
     // La TVA est celle de la vente (somme des lignes lues, égale à la TVA
-    // attendue : somme des arrondis par ligne, NE PAS réarrondir).
+    // attendue : la TVA du pied de la facture selon SA règle — par ligne en
+    // `per_line`, par taux en `per_rate`, Story 85-3 —, NE PAS réarrondir).
     let total_vat: Decimal = vat_lines.iter().map(|l| l.amount).sum();
 
     let mut entry_lines = Vec::with_capacity(1 + ht_by_account.len() + vat_lines.len());
@@ -328,8 +334,141 @@ fn generate_credit_note_journal_lines(
     Ok(entry_lines)
 }
 
+/// Ce que le miroir d'une vente codée recoupe (Story 85-5, AC-3) : les lectures
+/// de la vente faites par l'avoir, et les bases attendues par compte effectif.
+pub(crate) struct RecoupementVente<'a> {
+    /// L'écriture de vente (pour le refus `SALE_VAT_NOT_FOUND`).
+    pub sale_entry_id: i64,
+    /// La TVA attendue par taux (projection du pied de la facture, sa règle).
+    pub expected: &'a std::collections::BTreeMap<Decimal, Decimal>,
+    /// Les lignes de TVA de la vente lues par `sale_vat_lines` (85-1).
+    pub vat_lines: &'a [SaleVatLine],
+    /// La créance lue par `sale_receivable_account`.
+    pub receivable_account_id: i64,
+    /// Le compte d'arrondi lu par `sale_rounding_account`, si arrondi.
+    pub rounding_account_id: Option<i64>,
+    /// Les lignes chiffrées de la facture, sommées par compte **effectif**
+    /// (le sien, sinon le produit des réglages : résolu comme le générateur de
+    /// la vente), montants strictement positifs.
+    pub bases_par_compte: &'a std::collections::BTreeMap<i64, Decimal>,
+}
+
+/// Le **miroir ligne par ligne** de l'écriture de vente codée (Story 85-5,
+/// AC-3) : chaque ligne lue, débit et crédit inversés, **même compte, mêmes
+/// attributs** (code, rôle lu — jamais nommé ici —, groupe, base déclarée). La
+/// créance passe au crédit, les bases et la TVA au débit, l'arrondi s'inverse :
+/// une écriture qui ne garde le signe d'aucune ligne ne peut pas se déséquilibrer.
+///
+/// **Recoupement** avant toute écriture, contre la vente (jamais contre une
+/// version modifiée par un mode changé, 87-1a) :
+/// (i) les lignes de TVA lues (rôle de [`super::invoice_settlements::SALE_VAT_LINE_ROLES`])
+///     sont exactement celles de `sale_vat_lines` (comptes et montants) ;
+/// (ii) la créance et l'arrondi lus sont la première ligne au débit et la
+///     dernière ligne ;
+/// (iii) le reste — les bases — égale, compte par compte, les lignes chiffrées
+///     de la facture (D5 de la Story 16-1a) ;
+/// (iv) le miroir s'équilibre.
+///
+/// Sinon `SALE_VAT_NOT_FOUND` (85-1). La liste rendue est **modifiable jusqu'au
+/// jugement** de l'étape 4 (interface de 87-1a, AC-3 (b)).
+pub(crate) fn miroir_de_la_vente(
+    lignes: &[super::invoice_settlements::SaleEntryLine],
+    r: &RecoupementVente<'_>,
+) -> Result<Vec<crate::entities::NewJournalEntryLine>, DbError> {
+    use std::collections::BTreeMap;
+    let refus = || DbError::SaleVatNotFound {
+        sale_entry_id: r.sale_entry_id,
+        expected: r.expected.iter().map(|(t, a)| (*t, *a)).collect(),
+    };
+    // (ii) La créance : première ligne au débit ; l'arrondi : dernière ligne.
+    let i_creance = lignes
+        .iter()
+        .position(|l| l.debit > Decimal::ZERO)
+        .ok_or_else(refus)?;
+    if lignes[i_creance].account_id != r.receivable_account_id {
+        return Err(refus());
+    }
+    let i_arrondi = match r.rounding_account_id {
+        None => None,
+        Some(compte) => {
+            let i = lignes.len().checked_sub(1).ok_or_else(refus)?;
+            if lignes[i].account_id != compte || i == i_creance {
+                return Err(refus());
+            }
+            Some(i)
+        }
+    };
+    // (i) Les lignes de TVA : rôle lu parmi ceux du lecteur de 85-1.
+    let est_tva = |l: &super::invoice_settlements::SaleEntryLine| {
+        l.vat
+            .as_ref()
+            .is_some_and(|v| super::invoice_settlements::SALE_VAT_LINE_ROLES.contains(&v.role))
+    };
+    let mut lues: Vec<(i64, Decimal)> = lignes
+        .iter()
+        .enumerate()
+        .filter(|(i, l)| *i != i_creance && Some(*i) != i_arrondi && est_tva(l))
+        .map(|(_, l)| (l.account_id, l.credit - l.debit))
+        .collect();
+    let mut attendues: Vec<(i64, Decimal)> = r
+        .vat_lines
+        .iter()
+        .map(|l| (l.account_id, l.amount))
+        .collect();
+    lues.sort();
+    attendues.sort();
+    if lues != attendues {
+        return Err(refus());
+    }
+    // (iii) Les bases, par compte.
+    let mut bases: BTreeMap<i64, Decimal> = BTreeMap::new();
+    for (i, l) in lignes.iter().enumerate() {
+        if i == i_creance || Some(i) == i_arrondi || est_tva(l) {
+            continue;
+        }
+        *bases.entry(l.account_id).or_default() += l.credit - l.debit;
+    }
+    bases.retain(|_, m| !m.is_zero());
+    if &bases != r.bases_par_compte {
+        return Err(refus());
+    }
+    // Le miroir.
+    let miroir: Vec<crate::entities::NewJournalEntryLine> = lignes
+        .iter()
+        .map(|l| crate::entities::NewJournalEntryLine {
+            account_id: l.account_id,
+            debit: l.credit,
+            credit: l.debit,
+            project_id: None,
+            // Story 37-3a (AC-5) : les chemins automatiques n'écrivent qu'en CHF.
+            foreign: None,
+            vat: l.vat.clone(),
+        })
+        .collect();
+    // (iv) Équilibre.
+    let debit: Decimal = miroir.iter().map(|l| l.debit).sum();
+    let credit: Decimal = miroir.iter().map(|l| l.credit).sum();
+    if debit != credit {
+        return Err(refus());
+    }
+    Ok(miroir)
+}
+
 /// Crée et émet un avoir total contre-passant une facture validée (single-step,
 /// DC5). Transaction atomique miroir de `invoices::validate_invoice`.
+///
+/// # L'avoir codé (Story 85-5, refs #391)
+///
+/// L'écriture de l'avoir, datée de l'avoir, est le **miroir ligne par ligne** de
+/// l'écriture de vente codée ([`miroir_de_la_vente`] : codes, rôles, groupes et
+/// bases déclarées repris), **décidé** par
+/// [`super::diminutions_tva::decider_codage_diminution`] à la position de
+/// l'étape 4 (après la séquence (5), juste avant l'écriture (7)) ; sinon le
+/// **repli** : l'écriture d'avant, sans code, et l'avertissement de la décision
+/// (`IssuedCreditNote::warnings`, `vatWarnings` à l'audit). Les lignes de la
+/// vente sont lues **une fois** ([`super::invoice_settlements::sale_entry_lines`]).
+/// Les comptes verrouillés en (3 ter) couvrent la version codée et le repli
+/// (mêmes comptes, lus sur la vente).
 ///
 /// # Les comptes de l'avoir (Story 15-6a, #473, #523)
 ///
@@ -564,6 +703,40 @@ pub async fn create_credit_note(
         )
         .await?;
 
+        // (3 bis, suite) Story 85-5 (AC-3) — les lignes de l'écriture de vente,
+        // lues UNE fois (la décision de l'étape 4 les reçoit, sans relecture) ;
+        // si elle est codée, son miroir recoupé (le refus éventuel ne remonte
+        // que si l'étape 4 est atteinte : un repli décidé n'en dépend pas). Les
+        // bases attendues : les lignes chiffrées, par compte EFFECTIF résolu
+        // comme le générateur de la vente (85-3 P2-L4).
+        let lignes_vente =
+            super::invoice_settlements::sale_entry_lines(&mut tx, company_id, sale_entry_id)
+                .await?;
+        let miroir: Option<Result<Vec<crate::entities::NewJournalEntryLine>, DbError>> =
+            if super::diminutions_tva::ecriture_de_vente_codee(&lignes_vente) {
+                let mut bases_par_compte: std::collections::BTreeMap<i64, Decimal> =
+                    std::collections::BTreeMap::new();
+                for l in invoice_lines.iter().filter(|l| l.line_type.is_priced()) {
+                    *bases_par_compte
+                        .entry(l.revenue_account_id.unwrap_or(revenue_account_id))
+                        .or_default() += l.line_total;
+                }
+                bases_par_compte.retain(|_, m| !m.is_zero());
+                Some(miroir_de_la_vente(
+                    &lignes_vente,
+                    &RecoupementVente {
+                        sale_entry_id,
+                        expected: &expected_vat,
+                        vat_lines: &vat_lines,
+                        receivable_account_id,
+                        rounding_account_id,
+                        bases_par_compte: &bases_par_compte,
+                    },
+                ))
+            } else {
+                None
+            };
+
         // (3 ter) Tous les comptes que l'avoir écrira, verrouillés EN PARTAGE,
         // en une requête, par identifiant, AVANT l'exercice (Story 15-6a, AC6 ;
         // choix C-15-6-24, C-15-6-29, C-15-6-32).
@@ -601,10 +774,17 @@ pub async fn create_credit_note(
         // #571 — les comptes de produit effectifs se dérivent UNE fois : le verrou
         // (ci-dessous) et le contrôle des archivés (6 ter) lisent ce même résultat.
         let sites = revenue_sites(&invoice_lines, revenue_account_id);
+        // Story 85-5 : les comptes du miroir (les lignes lues de la vente) ; un
+        // miroir recoupé n'en ajoute aucun, ils sont listés par défense.
+        let comptes_du_miroir: Vec<i64> = match &miroir {
+            Some(Ok(l)) => l.iter().map(|x| x.account_id).collect(),
+            Some(Err(_)) | None => Vec::new(),
+        };
         let mut ids: Vec<i64> = std::iter::once(receivable_account_id)
             .chain(rounding_account_id)
             .chain(vat_account_ids.iter().copied())
             .chain(sites.iter().map(|(_, a)| *a))
+            .chain(comptes_du_miroir)
             .collect();
         ids.sort_unstable();
         ids.dedup();
@@ -756,43 +936,85 @@ pub async fn create_credit_note(
                 .await?;
         }
 
-        // (7) Écriture de contre-passation (triplets calculés en (3 ter)).
-        let mut entry_lines = generate_credit_note_journal_lines(
-            &triplets,
-            receivable_account_id,
-            revenue_account_id,
-            &vat_lines,
-        )?;
+        // (6 quater) Story 85-5 (AC-1) — la DÉCISION de codage, à la position de
+        // l'étape 4 : après les verrous du flux (comptes (3 ter), exercice (4),
+        // séquence (5)), juste avant l'écriture, ordre « exercice, comptes, puis
+        // `vat_returns` en partagé » (C-0-13). Le statut TVA de la date de
+        // l'avoir, lu une fois, et les lignes de la vente lues en (3 bis).
+        let statut = super::vat_settings::status_at_on(&mut tx, company_id, date).await?;
+        let contexte = super::diminutions_tva::ContexteDecision {
+            lignes_vente: &lignes_vente,
+            document_code: true,
+            statut: &statut,
+        };
+        let decision = super::diminutions_tva::decider_codage_diminution(
+            &mut tx,
+            company_id,
+            date,
+            &contexte,
+            &super::diminutions_tva::ETAPES,
+            || {
+                miroir.unwrap_or_else(|| {
+                    Err(DbError::Invariant(
+                        "avoir : version codée demandée pour une vente non codée".into(),
+                    ))
+                })
+            },
+        )
+        .await?;
 
-        // (7 bis) Story 25-4-c4-a (#494) — l'arrondi à 5 centimes de la facture,
-        // RECOPIÉ et contre-passé : l'avoir éteint exactement le TTC arrondi. Le
-        // crédit de créance (ligne 0, qui reste la première au crédit) en est
-        // ajusté ; l'écart passe en ligne finale, au DÉBIT du compte d'arrondi
-        // s'il était positif sur la facture, au CRÉDIT s'il était négatif.
-        //
-        // ⛔ Le compte est celui que la VENTE a mouvementé (Story 15-6a, #523),
-        // lu en (3 bis) et contrôlé actif sous verrou en (3 ter) — non celui que
-        // les réglages désignent aujourd'hui : sinon l'ancien compte garderait
-        // l'écart et le nouveau prendrait l'opposé.
-        if let Some(rounding_account_id) = rounding_account_id {
-            entry_lines[0].credit += rounding_amount;
-            entry_lines.push(crate::entities::NewJournalEntryLine {
-                account_id: rounding_account_id,
-                debit: if rounding_amount > Decimal::ZERO {
-                    rounding_amount
-                } else {
-                    Decimal::ZERO
-                },
-                credit: if rounding_amount < Decimal::ZERO {
-                    -rounding_amount
-                } else {
-                    Decimal::ZERO
-                },
-                project_id: None,
-                foreign: None,
-                vat: None,
-            });
-        }
+        // (7) L'écriture : le miroir décidé, ou le repli (triplets de (3 ter)).
+        let repli = || -> Result<Vec<crate::entities::NewJournalEntryLine>, DbError> {
+            let mut entry_lines = generate_credit_note_journal_lines(
+                &triplets,
+                receivable_account_id,
+                revenue_account_id,
+                &vat_lines,
+            )?;
+            // (7 bis) Story 25-4-c4-a (#494) — l'arrondi à 5 centimes de la
+            // facture, RECOPIÉ et contre-passé : l'avoir éteint exactement le TTC
+            // arrondi. Le crédit de créance (ligne 0, qui reste la première au
+            // crédit) en est ajusté ; l'écart passe en ligne finale, au DÉBIT du
+            // compte d'arrondi s'il était positif sur la facture, au CRÉDIT s'il
+            // était négatif.
+            //
+            // ⛔ Le compte est celui que la VENTE a mouvementé (Story 15-6a,
+            // #523), lu en (3 bis) et contrôlé actif sous verrou en (3 ter) — non
+            // celui que les réglages désignent aujourd'hui : sinon l'ancien compte
+            // garderait l'écart et le nouveau prendrait l'opposé. (Le miroir
+            // codé, lui, inverse la ligne d'arrondi lue sur la vente.)
+            if let Some(rounding_account_id) = rounding_account_id {
+                entry_lines[0].credit += rounding_amount;
+                entry_lines.push(crate::entities::NewJournalEntryLine {
+                    account_id: rounding_account_id,
+                    debit: if rounding_amount > Decimal::ZERO {
+                        rounding_amount
+                    } else {
+                        Decimal::ZERO
+                    },
+                    credit: if rounding_amount < Decimal::ZERO {
+                        -rounding_amount
+                    } else {
+                        Decimal::ZERO
+                    },
+                    project_id: None,
+                    foreign: None,
+                    vat: None,
+                });
+            }
+            Ok(entry_lines)
+        };
+        // `match` exhaustif, sans bras par défaut (C-5-15 : la variante de 86-4a
+        // fait rougir ce site).
+        let (entry_lines, warnings) = match decision {
+            super::diminutions_tva::DecisionDiminution::Coder(lignes) => (lignes, Vec::new()),
+            super::diminutions_tva::DecisionDiminution::ReplierSignale(avertissement) => {
+                (repli()?, vec![avertissement])
+            }
+            super::diminutions_tva::DecisionDiminution::ReplierSansAvertissement => {
+                (repli()?, Vec::new())
+            }
+        };
         let journal: Journal = settings.default_sales_journal;
         let je = journal_entries::create_in_tx(
             &mut tx,
@@ -930,7 +1152,15 @@ pub async fn create_credit_note(
             .map_err(map_db_error)?;
         let cn_lines = fetch_credit_note_lines(&mut tx, cn_id).await?;
 
-        // (13) Audit : credit_note.created + invoice.cancelled (AC11).
+        // (13) Audit : credit_note.created + invoice.cancelled (AC11). Story
+        // 85-5 : les avertissements de la décision en `vatWarnings` (principe 5)
+        // — ceux-là seuls, non les avertissements base × taux de l'écriture
+        // (C-5-8).
+        let mut details = serde_json::json!({
+            "creditNote": credit_note_snapshot_json(&cn, &cn_lines),
+            "journalEntryId": je.entry.id,
+        });
+        super::sale_documents_vat::avec_avertissements(&mut details, &warnings);
         audit_log::insert_in_tx(
             &mut tx,
             NewAuditLogEntry::user(
@@ -938,10 +1168,7 @@ pub async fn create_credit_note(
                 "credit_note.created".to_string(),
                 "credit_note".to_string(),
                 cn_id,
-                Some(serde_json::json!({
-                    "creditNote": credit_note_snapshot_json(&cn, &cn_lines),
-                    "journalEntryId": je.entry.id,
-                })),
+                Some(details),
             ),
         )
         .await?;
@@ -965,6 +1192,7 @@ pub async fn create_credit_note(
             credit_note: cn,
             lines: cn_lines,
             journal_entry: je,
+            warnings,
         })
     }
     .await;
@@ -1382,5 +1610,106 @@ mod tests {
             net.contains_key(&3200) && net.contains_key(&3400) && net.contains_key(&3000),
             "les 3 comptes de produit doivent être présents (2 explicites + le repli)"
         );
+    }
+
+    // --- Story 85-5 : le miroir d'une vente codée (AC-3) ---
+
+    use std::collections::BTreeMap;
+
+    fn lv(
+        compte: i64,
+        debit: Decimal,
+        credit: Decimal,
+        vat: Option<(i64, kesh_core::accounting::vat_lines::VatLineRole, i16)>,
+    ) -> super::super::invoice_settlements::SaleEntryLine {
+        super::super::invoice_settlements::SaleEntryLine {
+            account_id: compte,
+            debit,
+            credit,
+            vat: vat.map(
+                |(code_id, role, group)| kesh_core::accounting::vat_lines::LineVat {
+                    code_id,
+                    role,
+                    group,
+                    base_amount: None,
+                },
+            ),
+        }
+    }
+
+    /// La vente codée de 100 à 8,1 % sur 3000 et 2200, créance 1100.
+    fn vente_codee(
+        role_base: kesh_core::accounting::vat_lines::VatLineRole,
+    ) -> Vec<super::super::invoice_settlements::SaleEntryLine> {
+        use kesh_core::accounting::vat_lines::VatLineRole;
+        vec![
+            lv(1100, dec!(108.10), dec!(0), None),
+            lv(3000, dec!(0), dec!(100), Some((9, role_base, 1))),
+            lv(2200, dec!(0), dec!(8.10), Some((9, VatLineRole::Tax, 1))),
+        ]
+    }
+
+    fn recouper<'a>(
+        expected: &'a BTreeMap<Decimal, Decimal>,
+        vat: &'a [SaleVatLine],
+        bases: &'a BTreeMap<i64, Decimal>,
+    ) -> RecoupementVente<'a> {
+        RecoupementVente {
+            sale_entry_id: 1,
+            expected,
+            vat_lines: vat,
+            receivable_account_id: 1100,
+            rounding_account_id: None,
+            bases_par_compte: bases,
+        }
+    }
+
+    /// Interface 87-1a (AC-3 a) : le miroir recopie le rôle LU sur chaque ligne,
+    /// même un rôle que 85-5 ne nomme pas (ici, une base différée).
+    #[test]
+    fn le_miroir_recopie_le_role_lu_meme_inconnu_de_85_5() {
+        use kesh_core::accounting::vat_lines::VatLineRole;
+        let expected: BTreeMap<Decimal, Decimal> = [(dec!(8.10), dec!(8.10))].into();
+        let vat = sale_vat(&[(dec!(100), dec!(8.1), Some(3000))], 2200);
+        let bases: BTreeMap<i64, Decimal> = [(3000, dec!(100))].into();
+        let vente = vente_codee(VatLineRole::BaseDeferred);
+        let m = miroir_de_la_vente(&vente, &recouper(&expected, &vat, &bases)).unwrap();
+        assert_eq!(m.len(), 3);
+        for (l, v) in m.iter().zip(&vente) {
+            assert_eq!(
+                (l.account_id, l.debit, l.credit),
+                (v.account_id, v.credit, v.debit)
+            );
+            assert_eq!(l.vat, v.vat, "attributs recopiés tels quels");
+        }
+    }
+
+    /// Recoupement (iii) : une base qui ne retrouve pas les lignes de la facture
+    /// refuse (`SALE_VAT_NOT_FOUND`) ; (ii) une créance qui n'est pas celle lue,
+    /// aussi.
+    #[test]
+    fn le_miroir_recoupe_la_vente() {
+        use kesh_core::accounting::vat_lines::VatLineRole;
+        let expected: BTreeMap<Decimal, Decimal> = [(dec!(8.10), dec!(8.10))].into();
+        let vat = sale_vat(&[(dec!(100), dec!(8.1), Some(3000))], 2200);
+        let autres_bases: BTreeMap<i64, Decimal> = [(3000, dec!(90))].into();
+        let vente = vente_codee(VatLineRole::Base);
+        assert!(matches!(
+            miroir_de_la_vente(&vente, &recouper(&expected, &vat, &autres_bases)),
+            Err(DbError::SaleVatNotFound { .. })
+        ));
+        let bases: BTreeMap<i64, Decimal> = [(3000, dec!(100))].into();
+        let mut r = recouper(&expected, &vat, &bases);
+        r.receivable_account_id = 1101;
+        assert!(matches!(
+            miroir_de_la_vente(&vente, &r),
+            Err(DbError::SaleVatNotFound { .. })
+        ));
+        // (i) : une TVA lue qui n'est pas celle de `sale_vat_lines`.
+        let autre_tva = sale_vat(&[(dec!(100), dec!(8.1), Some(3000))], 2201);
+        assert!(matches!(
+            miroir_de_la_vente(&vente, &recouper(&expected, &autre_tva, &bases)),
+            Err(DbError::SaleVatNotFound { .. })
+        ));
     }
 }

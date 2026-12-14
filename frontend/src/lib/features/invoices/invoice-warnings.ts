@@ -68,6 +68,9 @@ export const NOT_CODED_REASON_LABELS: Record<string, [string, string]> = {
 	net_tax_rate: ['net-tax-rate', 'Cette année est décomptée au taux de la dette fiscale nette, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.'],
 	flat_rate: ['flat-rate', 'Cette année est décomptée au taux forfaitaire, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.'],
 	received: ['received', 'Cette année est décomptée selon les contre-prestations reçues, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.'],
+	origin_not_coded: ['origin-not-coded', 'La facture d’origine n’est pas codée : la diminution s’écrit sans code TVA et n’entre pas au chiffre 235 du décompte. Recodez la vente et sa diminution ensemble.'],
+	code_unusable: ['code-unusable', 'Un code TVA de la vente n’est plus utilisable à cette date ({ $refusal }) : la diminution s’écrit sans code TVA. Vérifiez le code, puis recodez l’écriture.'],
+	untaxed_part: ['untaxed-part', 'La part sans TVA de ce solde ({ $codes }) n’est pas reportée au décompte (chiffres 200 et 220) : corrigez-la par une écriture codée si nécessaire.'],
 };
 
 /** Un taux reçu en nombre ou en chaîne, écrit pour la locale ; illisible ou absent : tel quel. */
@@ -129,7 +132,12 @@ export function texteDAvertissement(w: DocumentWarning, ctx: ContexteDAvertissem
 				details: JSON.stringify(d),
 			});
 		}
-		return i18nMsg(`invoices-not-coded-${raison[0]}`, raison[1]);
+		// Story 85-5 : `code_unusable` nomme le refus, `untaxed_part` les codes des parts sans TVA.
+		const codes = Array.isArray(d.codeIds) ? d.codeIds.map((c) => libelleDuCode(c, ctx)).join(', ') : '';
+		return i18nMsg(`invoices-not-coded-${raison[0]}`, raison[1], {
+			refusal: String(d.refusal ?? ''),
+			codes,
+		});
 	}
 	const entree = INVOICE_WARNING_LABELS[entreeDe(w)];
 	if (!entree) return texteBrut(w.code, w.details);

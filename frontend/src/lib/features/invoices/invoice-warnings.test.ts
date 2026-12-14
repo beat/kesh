@@ -82,12 +82,43 @@ describe('texteDAvertissement (AC-8)', () => {
 	});
 
 	it('VAT_DOCUMENT_NOT_CODED : une phrase par raison, sans numéro d’epic', () => {
-		for (const reason of Object.keys(NOT_CODED_REASON_LABELS)) {
+		for (const reason of ['net_tax_rate', 'flat_rate', 'received']) {
 			const t = texteDAvertissement({ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason } }, CTX);
 			expect(t).toContain('la facture s’écrit sans code TVA');
+		}
+		for (const reason of Object.keys(NOT_CODED_REASON_LABELS)) {
+			const t = texteDAvertissement({ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason } }, CTX);
 			expect(t).not.toMatch(/epic|8[5-7]-/i);
 		}
-		expect(Object.keys(NOT_CODED_REASON_LABELS).sort()).toEqual(['flat_rate', 'net_tax_rate', 'received']);
+		// Story 85-5 (AC-11 c) : les raisons de l'avoir et du solde.
+		expect(Object.keys(NOT_CODED_REASON_LABELS).sort()).toEqual([
+			'code_unusable',
+			'flat_rate',
+			'net_tax_rate',
+			'origin_not_coded',
+			'received',
+			'untaxed_part',
+		]);
+	});
+
+	it('Story 85-5 — les raisons d’une diminution : origine, refus nommé, codes des parts sans TVA', () => {
+		expect(
+			texteDAvertissement({ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason: 'origin_not_coded' } }, CTX),
+		).toContain('La facture d’origine n’est pas codée');
+		expect(
+			texteDAvertissement(
+				{ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason: 'code_unusable', refusal: 'VAT_CODE_INACTIVE' } },
+				CTX,
+			),
+		).toContain('(VAT_CODE_INACTIVE)');
+		const exportation = par(JEU, 'EXPORT');
+		const t = texteDAvertissement(
+			{ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason: 'untaxed_part', codeIds: [exportation.id, 99999] } },
+			CTX,
+		);
+		expect(t).toContain('#99999');
+		expect(t).not.toContain(`#${exportation.id}`);
+		expect(t).toContain('chiffres 200 et 220');
 	});
 
 	it('une raison inconnue d’un code connu : son jeton brut et son `details`, sans planter (C-4b-17)', () => {

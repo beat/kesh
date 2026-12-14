@@ -1561,15 +1561,14 @@ async fn une_facture_codee_se_regle_se_solde_s_avoue_et_se_devalide(pool: MySqlP
     assert_eq!(s, 200, "solde du reste : {w}");
     assert_eq!(dec_de(&w["invoice"]["amountDue"]), dec!(0), "{w}");
     // L'escompte de 18.10 TTC : la part de TVA (18.10 × 8,1 / 108,1 = 1.36) revient
-    // au compte de TVA de la vente (85-1), le reste à la charge d'escompte. La
-    // correction n'est pas encore codée : 85-1 corrige le compte sans coder, le
-    // codage d'une diminution (qui hérite du code de la vente) est l'affaire de
-    // la story 85-5, qui fera évoluer ces deux lignes (`sans` → code de la vente).
+    // au compte de TVA de la vente (85-1), le reste à la charge d'escompte. Story
+    // 85-5 : la ligne de TVA hérite du code de la vente (base déclarée, groupe 1),
+    // la nature reste sans code.
     assert_eq!(
         ecriture(w["journalEntryId"].as_i64().unwrap()).await,
         trie(vec![
             (a["4000"], dec!(16.74), dec!(0), sans.clone()),
-            (tva_due, dec!(1.36), dec!(0), sans.clone()),
+            (tva_due, dec!(1.36), dec!(0), impot(normal, 1)),
             (a["1100"], dec!(0), dec!(18.10), sans.clone()),
         ]),
         "écriture du solde du reste"

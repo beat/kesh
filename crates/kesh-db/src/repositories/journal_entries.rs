@@ -1989,6 +1989,36 @@ pub(crate) fn refusal_of(gel: &Gel, attempted: NaiveDate) -> DbError {
     }
 }
 
+/// Story 85-5 (AC-1) — le **jugement du gel de TVA** d'une écriture à créer,
+/// tel que l'étape 1-tva de [`create_in_tx`] le fait : sans ligne codée, rien
+/// n'est lu (permis) ; sinon les décomptes déposés dont la période couvre `date`,
+/// lus **verrouillants**, et `VAT_PERIOD_FILED` si l'un la gèle. Seuls les faits
+/// de TVA sont jugés (l'exercice, le verrou de période et les bornes de compte
+/// restent ceux de `create_in_tx`). Appelé par la décision de codage d'une
+/// diminution ([`super::diminutions_tva::juger_gel_version_codee`]) pour que le
+/// repli ne contourne jamais le gel de la version codée.
+pub(crate) async fn refuser_si_periode_tva_deposee(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    date: NaiveDate,
+    account_ids: &[i64],
+    codee: bool,
+) -> Result<(), DbError> {
+    if !codee {
+        return Ok(());
+    }
+    let faits = vat_gel_facts(tx, company_id, None, &[date], Lecture::Verrouillante).await?;
+    refuse_frozen(
+        &faits,
+        &[EtatEcriture {
+            date,
+            account_ids,
+            coded: true,
+        }],
+        Gesture::Amounts,
+    )
+}
+
 /// Les faits de gel des décomptes de TVA (Story 84-2, AC-5) : la lecture
 /// unique ([`super::vat_returns::filed_freeze_facts_in_tx`]) devenue
 /// [`GelFacts`] pour l'écriture `entry_id` (`None` à la création).

@@ -123,61 +123,171 @@ where
         })
 }
 
-/// La part de TVA corrigée, pour un taux, d'un **solde** (Story 25-4-d2a, #384).
+/// La part de TVA corrigée d'un **solde** (Story 25-4-d2a, #384), pour un taux
+/// ou, depuis la Story 85-5, pour un code de la vente.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VatRateShare {
     /// Taux en **pourcent** (ex. `dec!(8.10)`).
     pub rate_percent: Decimal,
-    /// Part de la base HT soldée — **informative** (rapport TVA, Story 25-4-d2c) :
-    /// l'écriture n'en dépend pas.
+    /// Part de la base HT soldée, au centime. Informative pour une part non
+    /// codée (Story 25-4-d2c) ; base déclarée de la ligne de TVA d'une part
+    /// codée (Story 85-5, AC-6).
     pub base_ht: Decimal,
-    /// TVA corrigée à ce taux, au centime.
+    /// TVA corrigée de la part, au centime.
     pub vat_amount: Decimal,
+    /// Le code TVA de la vente dont la part hérite (Story 85-5, AC-5) ; `None`
+    /// pour une part ventilée par taux (facture ou écriture de vente non codée,
+    /// soldes d'avant la Story 85-5).
+    pub vat_code_id: Option<i64>,
 }
 
-/// Ventile, au prorata des taux de la facture, la TVA que corrige le **solde**
-/// d'un montant `amount` (escompte accordé, perte sur débiteur — Story 25-4-d2a).
+/// Une entrée de la ventilation d'un solde (Story 85-5, AC-5) : un taux du pied
+/// de la facture, ou un code d'un taux, avec sa base et sa TVA selon la règle de
+/// la pièce. Construite par [`entrees_par_taux`] ou [`entrees_par_code`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntreeVentilation {
+    /// Le code, `None` pour une entrée par taux.
+    pub code_id: Option<i64>,
+    /// Taux en pourcent.
+    pub taux: Decimal,
+    /// Base hors taxe de l'entrée.
+    pub net: Decimal,
+    /// TVA de l'entrée, au centime.
+    pub tva: Decimal,
+}
+
+/// Les entrées **par taux** d'un pied (facture ou écriture de vente non codée) :
+/// une par taux, dans l'ordre du pied (taux décroissants), `code_id = None`.
+pub fn entrees_par_taux(par_taux: &[TauxPied]) -> Vec<EntreeVentilation> {
+    par_taux
+        .iter()
+        .map(|t| EntreeVentilation {
+            code_id: None,
+            taux: t.taux,
+            net: t.net,
+            tva: t.tva,
+        })
+        .collect()
+}
+
+/// Les entrées **par code** d'un pied (facture et écriture de vente codées,
+/// Story 85-5) : les `par_code` de chaque taux, **réunis par code** (un code
+/// porté par deux comptes de produit forme une seule entrée), taux décroissants
+/// puis codes croissants, `None` en dernier.
+pub fn entrees_par_code(par_taux: &[TauxPied]) -> Vec<EntreeVentilation> {
+    use super::pied::CleCode;
+    use std::collections::BTreeMap;
+    let mut sortie = Vec::new();
+    for t in par_taux {
+        let mut par_code: BTreeMap<CleCode, (Decimal, Decimal)> = BTreeMap::new();
+        for c in &t.par_code {
+            let e = par_code.entry(CleCode(c.code_id)).or_default();
+            e.0 += c.net;
+            e.1 += c.tva;
+        }
+        sortie.extend(
+            par_code
+                .into_iter()
+                .map(|(code, (net, tva))| EntreeVentilation {
+                    code_id: code.0,
+                    taux: t.taux,
+                    net,
+                    tva,
+                }),
+        );
+    }
+    sortie
+}
+
+/// La part d'un montant `x` de l'entrée au prorata du solde, au centime :
+/// `amount × x / total_ttc`.
+fn au_prorata(x: Decimal, total_ttc: Decimal, amount: Decimal) -> Decimal {
+    Money::new(amount * x / total_ttc)
+        .round_to_centimes()
+        .amount()
+}
+
+/// `true` si une entrée au moins a une **base** non nulle au prorata (arrondie au
+/// centime) — la portée de la décision de codage d'un solde (Story 85-5, AC-1) :
+/// taxée ou sans TVA, ces dernières n'étant pas dans la sortie de
+/// [`write_off_vat_shares`]. `total_ttc <= 0` ou `amount <= 0` → `false`.
+pub fn une_base_non_nulle(
+    entrees: &[EntreeVentilation],
+    total_ttc: Decimal,
+    amount: Decimal,
+) -> bool {
+    total_ttc > Decimal::ZERO
+        && amount > Decimal::ZERO
+        && entrees
+            .iter()
+            .any(|e| !au_prorata(e.net, total_ttc, amount).is_zero())
+}
+
+/// Les codes des entrées **sans TVA** à base non nulle (Story 85-5, AC-7) :
+/// code posé, taux nul (le taux du code à la date de la vente, porté par la
+/// ligne : un code sans catégorie de taux, ou à taux nul), base au prorata non
+/// nulle. Jugé sur le code et son taux, non sur le montant : une part taxée dont
+/// la TVA s'arrondit à zéro n'en est pas. Codes croissants, sans doublon.
+pub fn codes_sans_tva(
+    entrees: &[EntreeVentilation],
+    total_ttc: Decimal,
+    amount: Decimal,
+) -> Vec<i64> {
+    if total_ttc <= Decimal::ZERO || amount <= Decimal::ZERO {
+        return Vec::new();
+    }
+    let mut codes: Vec<i64> = entrees
+        .iter()
+        .filter(|e| e.taux.is_zero() && !au_prorata(e.net, total_ttc, amount).is_zero())
+        .filter_map(|e| e.code_id)
+        .collect();
+    codes.sort_unstable();
+    codes.dedup();
+    codes
+}
+
+/// Ventile, au prorata du pied de la facture, la TVA que corrige le **solde**
+/// d'un montant `amount` (escompte accordé, perte sur débiteur — Story 25-4-d2a)
+/// — **la** fonction de ventilation, par taux ou par code selon ses entrées
+/// (Story 85-5, AC-5 : il n'y en a pas de seconde).
 ///
 /// Une diminution de contre-prestation (LTVA art. 41) corrige la TVA dans la
-/// proportion où elle réduit le prix : pour chaque taux **strictement positif** du
-/// pied de la facture (`par_taux`, Story 85-3 : la TVA par taux selon la règle de
-/// la pièce), `vat_amount = amount × TVA du taux / total_ttc` et
-/// `base_ht = amount × base du taux / total_ttc`, chacun arrondi au centime
-/// ([`Money::round_to_centimes`]). `total_ttc` est le total **figé** du pied
-/// (`Pied.total`, arrondi à 5 centimes compris : cette part, sans TVA, n'en porte
-/// pas). La formule vaut aussi pour un reste après règlement partiel : le reste
-/// suit la composition du total. Ordre : celui de `par_taux` (taux décroissants).
+/// proportion où elle réduit le prix : pour chaque entrée (un taux du pied, ou un
+/// code d'un taux — [`entrees_par_taux`], [`entrees_par_code`] —, selon la règle
+/// de la pièce, Story 85-3), `vat_amount = amount × TVA de l'entrée / total_ttc`
+/// et `base_ht = amount × base de l'entrée / total_ttc`, chacun arrondi au
+/// centime ([`Money::round_to_centimes`]). `total_ttc` est le total **figé** du
+/// pied (`Pied.total`, arrondi à 5 centimes compris : cette part, sans TVA, n'en
+/// porte pas). La formule vaut aussi pour un reste après règlement partiel : le
+/// reste suit la composition du total. Ordre : celui des entrées.
 ///
-/// Les parts dont la TVA arrondie est nulle sont omises. Le reliquat de centimes
-/// n'est réparti nulle part : l'appelant impute `amount − Σ vat_amount` au compte
-/// de la nature, ce qui garde l'écriture équilibrée. La ventilation par code est
-/// la Story 85-5.
+/// Les parts dont la TVA arrondie est nulle sont **omises** (une entrée sans
+/// TVA, ou une part taxée minuscule) : elles restent visibles à l'appelant dans
+/// les entrées ([`codes_sans_tva`]). Le reliquat de centimes n'est réparti nulle
+/// part : l'appelant impute `amount − Σ vat_amount` au compte de la nature, ce
+/// qui garde l'écriture équilibrée. Chaque part porte le code de son entrée.
 ///
 /// `total_ttc <= 0` ou `amount <= 0` → aucune part.
 pub fn write_off_vat_shares(
-    par_taux: &[TauxPied],
+    entrees: &[EntreeVentilation],
     total_ttc: Decimal,
     amount: Decimal,
 ) -> Vec<VatRateShare> {
     if total_ttc <= Decimal::ZERO || amount <= Decimal::ZERO {
         return Vec::new();
     }
-    par_taux
+    entrees
         .iter()
-        .filter(|t| t.taux > Decimal::ZERO)
-        .filter_map(|rate| {
-            let vat_amount = Money::new(amount * rate.tva / total_ttc)
-                .round_to_centimes()
-                .amount();
+        .filter_map(|e| {
+            let vat_amount = au_prorata(e.tva, total_ttc, amount);
             if vat_amount.is_zero() {
                 return None;
             }
             Some(VatRateShare {
-                rate_percent: rate.taux,
-                base_ht: Money::new(amount * rate.net / total_ttc)
-                    .round_to_centimes()
-                    .amount(),
+                rate_percent: e.taux,
+                base_ht: au_prorata(e.net, total_ttc, amount),
                 vat_amount,
+                vat_code_id: e.code_id,
             })
         })
         .collect()
@@ -351,15 +461,109 @@ mod tests {
     fn write_off_vat_shares_single_rate() {
         // 1000.00 HT à 8.1 % → TTC 1081.00 ; un escompte de 21.62 (2 %) corrige 1.62.
         let p = pied_par_ligne(&[(dec!(1000.00), dec!(8.10))], Decimal::ZERO);
-        let shares = write_off_vat_shares(&p.par_taux, dec!(1081.00), dec!(21.62));
+        let shares =
+            write_off_vat_shares(&entrees_par_taux(&p.par_taux), dec!(1081.00), dec!(21.62));
         assert_eq!(
             shares,
             vec![VatRateShare {
                 rate_percent: dec!(8.10),
                 base_ht: dec!(20.00),
                 vat_amount: dec!(1.62),
+                vat_code_id: None,
             }]
         );
+    }
+
+    // --- Story 85-5 : la ventilation par code, une seule fonction (AC-5, AC-7) ---
+
+    /// Un pied `per_rate` de lignes (montant, taux, code).
+    fn pied_code(lignes: &[(Decimal, Decimal, Option<i64>)]) -> Pied {
+        let l: Vec<LignePied> = lignes
+            .iter()
+            .map(|(m, t, c)| LignePied {
+                code_id: *c,
+                ..LignePied::net(*m, *t)
+            })
+            .collect();
+        pied(&l, VatRounding::PerRate, ArrondiPied::Fige(Decimal::ZERO)).expect("pied")
+    }
+
+    #[test]
+    fn entrees_par_code_reunit_un_code_et_garde_les_codes_d_un_taux() {
+        // Deux codes au même taux (7, 9), une exportation (5) à 0 %.
+        let p = pied_code(&[
+            (dec!(100), dec!(8.1), Some(9)),
+            (dec!(50), dec!(8.1), Some(7)),
+            (dec!(200), dec!(0), Some(5)),
+        ]);
+        let e = entrees_par_code(&p.par_taux);
+        let vues: Vec<_> = e.iter().map(|x| (x.code_id, x.taux, x.net)).collect();
+        assert_eq!(
+            vues,
+            vec![
+                (Some(7), dec!(8.10), dec!(50)),
+                (Some(9), dec!(8.10), dec!(100)),
+                (Some(5), dec!(0.00), dec!(200)),
+            ]
+        );
+        // La TVA des codes d'un taux égale celle du taux (répartition du pied).
+        let tva: Decimal = e.iter().map(|x| x.tva).sum();
+        assert_eq!(tva, p.par_taux[0].tva);
+    }
+
+    #[test]
+    fn ventilation_par_code_porte_le_code_et_omet_les_parts_sans_tva() {
+        let p = pied_code(&[
+            (dec!(100), dec!(8.1), Some(9)),
+            (dec!(200), dec!(0), Some(5)),
+        ]);
+        let entrees = entrees_par_code(&p.par_taux);
+        let parts = write_off_vat_shares(&entrees, p.total, p.total);
+        assert_eq!(
+            parts,
+            vec![VatRateShare {
+                rate_percent: dec!(8.10),
+                base_ht: dec!(100.00),
+                vat_amount: dec!(8.10),
+                vat_code_id: Some(9),
+            }]
+        );
+        // L'exportation reste visible dans les entrées.
+        assert_eq!(codes_sans_tva(&entrees, p.total, p.total), vec![5]);
+        assert!(une_base_non_nulle(&entrees, p.total, p.total));
+    }
+
+    #[test]
+    fn une_part_taxee_minuscule_n_est_pas_sans_tva() {
+        // 1000 à 8,1 % : un escompte de 0.05 → base 0.05, TVA 0.00.
+        let p = pied_code(&[(dec!(1000), dec!(8.1), Some(9))]);
+        let e = entrees_par_code(&p.par_taux);
+        assert!(write_off_vat_shares(&e, p.total, dec!(0.05)).is_empty());
+        assert!(codes_sans_tva(&e, p.total, dec!(0.05)).is_empty());
+        assert!(une_base_non_nulle(&e, p.total, dec!(0.05)));
+        // Même escompte sur une exportation : sans TVA.
+        let p = pied_code(&[(dec!(1000), dec!(0), Some(5))]);
+        let e = entrees_par_code(&p.par_taux);
+        assert_eq!(codes_sans_tva(&e, p.total, dec!(0.05)), vec![5]);
+        // Une base qui s'arrondit à zéro : hors portée.
+        assert!(!une_base_non_nulle(&e, p.total, dec!(0.004)));
+        assert!(codes_sans_tva(&e, p.total, dec!(0.004)).is_empty());
+    }
+
+    #[test]
+    fn la_ventilation_par_taux_reste_celle_d_avant() {
+        // Entrées par taux : mêmes parts qu'avant la Story 85-5, sans code.
+        let p = pied_code(&[
+            (dec!(100), dec!(8.1), Some(9)),
+            (dec!(100), dec!(2.6), Some(4)),
+            (dec!(30), dec!(0), None),
+        ]);
+        let parts = write_off_vat_shares(&entrees_par_taux(&p.par_taux), p.total, p.total);
+        assert_eq!(parts.len(), 2);
+        assert!(parts.iter().all(|s| s.vat_code_id.is_none()));
+        // Une entrée par taux sans code n'est jamais « sans TVA » (AC-7 : jugé
+        // sur un code).
+        assert!(codes_sans_tva(&entrees_par_taux(&p.par_taux), p.total, p.total).is_empty());
     }
 
     #[test]
@@ -373,7 +577,7 @@ mod tests {
             ],
             Decimal::ZERO,
         );
-        let shares = write_off_vat_shares(&p.par_taux, p.total, p.total);
+        let shares = write_off_vat_shares(&entrees_par_taux(&p.par_taux), p.total, p.total);
         assert_eq!(shares.len(), 2, "le taux à 0 % ne porte aucune part");
         for (share, rate) in shares.iter().zip(p.taux_positifs()) {
             assert_eq!(share.rate_percent, rate.taux);
@@ -389,7 +593,8 @@ mod tests {
             &[(dec!(100.00), dec!(8.10)), (dec!(100.00), dec!(2.60))],
             Decimal::ZERO,
         );
-        let shares = write_off_vat_shares(&p.par_taux, dec!(210.70), dec!(21.07));
+        let shares =
+            write_off_vat_shares(&entrees_par_taux(&p.par_taux), dec!(210.70), dec!(21.07));
         let vats: Vec<_> = shares
             .iter()
             .map(|s| (s.rate_percent, s.vat_amount))
@@ -406,7 +611,7 @@ mod tests {
         // total corrige la TVA des lignes (0.81), l'arrondi n'en portant aucune.
         let p = pied_par_ligne(&[(dec!(10.00), dec!(8.10))], dec!(-0.01));
         assert_eq!(p.total, dec!(10.80));
-        let shares = write_off_vat_shares(&p.par_taux, p.total, p.total);
+        let shares = write_off_vat_shares(&entrees_par_taux(&p.par_taux), p.total, p.total);
         assert_eq!(shares[0].vat_amount, dec!(0.81));
     }
 
@@ -424,7 +629,7 @@ mod tests {
             ArrondiPied::Fige(Decimal::ZERO),
         )
         .unwrap();
-        let shares = write_off_vat_shares(&p.par_taux, p.total, p.total);
+        let shares = write_off_vat_shares(&entrees_par_taux(&p.par_taux), p.total, p.total);
         assert_eq!(shares[0].vat_amount, dec!(0.81));
     }
 
@@ -432,12 +637,18 @@ mod tests {
     fn write_off_vat_shares_four_decimal_amount_and_tiny_amounts() {
         let p = pied_par_ligne(&[(dec!(1000.00), dec!(8.10))], Decimal::ZERO);
         // Montant à quatre décimales : la TVA reste au centime.
-        let shares = write_off_vat_shares(&p.par_taux, dec!(1081.00), dec!(10.0050));
+        let shares =
+            write_off_vat_shares(&entrees_par_taux(&p.par_taux), dec!(1081.00), dec!(10.0050));
         assert_eq!(shares[0].vat_amount, dec!(0.75));
         // Un montant minuscule : part de TVA nulle → omise.
-        assert!(write_off_vat_shares(&p.par_taux, dec!(1081.00), dec!(0.0040)).is_empty());
+        assert!(
+            write_off_vat_shares(&entrees_par_taux(&p.par_taux), dec!(1081.00), dec!(0.0040))
+                .is_empty()
+        );
         // Montant ou TTC non positif : aucune part.
-        assert!(write_off_vat_shares(&p.par_taux, dec!(1081.00), dec!(0)).is_empty());
-        assert!(write_off_vat_shares(&p.par_taux, dec!(0), dec!(10)).is_empty());
+        assert!(
+            write_off_vat_shares(&entrees_par_taux(&p.par_taux), dec!(1081.00), dec!(0)).is_empty()
+        );
+        assert!(write_off_vat_shares(&entrees_par_taux(&p.par_taux), dec!(0), dec!(10)).is_empty());
     }
 }

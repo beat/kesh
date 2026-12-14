@@ -170,6 +170,9 @@
 			const cn = await createCreditNote({ invoiceId: invoice.id, date: todayLocal() });
 			creditNoteOpen = false;
 			notifySuccess(i18nMsg('credit-notes-created', 'Avoir créé'));
+			// Story 85-5 (AC-11 c, C-5-14) : les avertissements de l'avoir, retenus sous sa clé
+			// AVANT la navigation ; la fiche de l'avoir les prend.
+			retenir(clePiece('credit-note', cn.id), cn.warnings);
 			await goto(`/credit-notes/${cn.id}`);
 		} catch (err) {
 			// Issue inconnue, ou refus d'état (facture plus validée, avoir déjà présent) : la
@@ -907,6 +910,10 @@
 				version: invoice.version,
 			});
 			invoice = res.invoice;
+			// Story 85-5 (AC-11 c, C-5-14) : les avertissements du solde, retenus sous la clé de la
+			// facture (l'utilisateur reste sur sa fiche) et montrés dans son bandeau.
+			retenir(clePiece('invoice', invoice.id), res.warnings);
+			warnings = prendre(clePiece('invoice', invoice.id));
 			// Story 67-1b (D35, D34) : la réponse n'a pas `unpaidReminderFees` — relire.
 			await rereadAfterGesture();
 			await loadSettlements();
@@ -1923,6 +1930,7 @@
 		<InvoiceSettlements
 			{settlements}
 			{canManage}
+			codes={codesDeLaFacture}
 			onCancel={(s) => {
 				cancelError = '';
 				cancelIsWriteOff = s.settlementType === 'write_off';
@@ -2441,6 +2449,14 @@
 					{i18nMsg(
 						'credit-notes-confirm-body',
 						'Un avoir total sera créé et comptabilisé immédiatement : il passe l’écriture inverse de celle de cette facture (le solde du client revient à zéro) et la facture passe au statut « annulée ». Cette action est définitive. Continuer ?',
+					)}
+				</p>
+				<!-- Story 85-5 (AC-11 a, C-5-15) : une phrase vraie dans tous les cas (le dialogue ne
+				     connaît ni la forme de la vente ni le repli) ; aucun champ de plus (C-5-11). -->
+				<p class="text-xs text-text-muted" data-testid="invoice-credit-note-vat-note">
+					{i18nMsg(
+						'credit-notes-confirm-vat-note',
+						'L’avoir reprend la vente à l’identique, codes et taux compris, quand la facture est codée et que la date le permet ; sinon il s’écrit sans code, et Kesh le signale après l’émission quand c’est à vérifier.',
 					)}
 				</p>
 			{/if}
