@@ -180,7 +180,8 @@ test.describe('Page contacts — CRUD', () => {
 		await expect(page.locator('#form-payment-terms-days')).toHaveValue('30');
 		await expect(page.locator('#form-payment-terms')).toBeDisabled();
 		await expect(page.locator('#form-payment-terms')).toHaveValue('');
-		await page.getByRole('dialog').getByRole('button', { name: 'Annuler' }).click();
+		// Story 85-4b (AC-19) : le formulaire est un panneau de la page, non plus une fenêtre.
+		await page.getByTestId('contact-form-panel').getByRole('button', { name: 'Annuler' }).click();
 
 		// Cleanup.
 		await row.getByRole('button', { name: /Archiver/ }).click();

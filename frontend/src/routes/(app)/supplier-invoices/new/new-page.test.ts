@@ -17,6 +17,7 @@ vi.mock("$app/state", () => ({
   },
 }));
 vi.mock("$lib/shared/utils/i18n.svelte", () => ({
+  i18nLocale: () => "fr-CH",
   i18nMsg: (
     _key: string,
     fallback: string,

@@ -8,6 +8,37 @@
  */
 
 import type { InvoiceSettlementCancelCode } from './settlement-cancel';
+import type { TypeDePrix } from '$lib/features/products/price-type';
+import type { DocumentWarning } from './invoice-warnings';
+
+/**
+ * Story 85-3 / 85-4b (AC-6, AC-7) — la règle d'arrondi de la TVA **figée sur la pièce** :
+ * `per_line` (pièces d'avant l'Epic 85), `per_rate` (pièce neuve).
+ */
+export type VatRounding = 'per_line' | 'per_rate';
+
+/** Une ligne de TVA du pied, par taux **strictement positif** (85-3, `footer.vatByRate`). */
+export interface FooterVatRate {
+	/** Taux à deux décimales (`"8.10"`). */
+	rate: string;
+	net: string;
+	vat: string;
+	gross: string;
+}
+
+/**
+ * Story 85-3 / 85-4b (AC-6) — **le pied d'un document** : la structure que le composant
+ * `DocumentFooter` lit, servie par le serveur (`footer` de `GET /invoices/{id}`) ou calculée par
+ * le miroir frontal pendant la saisie (`document-footer.ts`). Montants en chaînes décimales.
+ */
+export interface DocumentFooterData {
+	net: string;
+	vatByRate: FooterVatRate[];
+	gross: string;
+	/** Arrondi aux 5 centimes : figé pour une pièce émise, aperçu pour un brouillon. */
+	rounding: string;
+	total: string;
+}
 
 /**
  * Valeurs de tri acceptées par l'API. `TotalTtc` (Story 90-1, #1874) trie sur le
@@ -62,6 +93,15 @@ export interface InvoiceLineResponse {
 	 * que le backfill de 16-1a-bis refuse délibérément de reprendre.
 	 */
 	revenueAccountId: number | null;
+	/** Story 85-4b (AC-5) — le code TVA de la ligne (85-4a), `null` sans code. */
+	vatCodeId?: number | null;
+	/** Story 85-4b (AC-5) — le type de prix de la ligne ; absent vaut `net`. */
+	priceType?: TypeDePrix;
+	/**
+	 * Story 85-4a — d'où vient le code d'une ligne, sur la réponse d'une **écriture** seulement
+	 * (`entered`, `article`, `account`, `equivalence`) ; jamais rendu par un `GET`.
+	 */
+	vatCodeSource?: 'entered' | 'article' | 'account' | 'equivalence';
 	createdAt: string;
 }
 
@@ -146,6 +186,23 @@ export interface InvoiceResponse {
 	createdAt: string;
 	updatedAt: string;
 	lines: InvoiceLineResponse[];
+	/**
+	 * Story 85-3 / 85-4b (AC-6) — le pied (net, TVA par taux positif, brut, arrondi, total) ;
+	 * l'écran ne lit plus `vatBreakdown`, `totalTtc` ni `roundingAmount` pour le pied. Facultatif
+	 * ici pour les réponses simulées antérieures.
+	 */
+	footer?: DocumentFooterData;
+	/** Story 85-3 (AC-7) — la règle d'arrondi de la TVA, figée sur la pièce. */
+	vatRounding?: VatRounding;
+	/** Story 85-4a (AC-12) — le pays du client figé à la validation ; `null` s'il est inconnu. */
+	supplyCountry?: string | null;
+	/** Story 85-4a (AC-12) — le numéro TVA du client figé à la validation. */
+	customerVatNumber?: string | null;
+	/**
+	 * Story 85-4a (AC-6) — les avertissements d'une **écriture** (`POST`, `PUT`, `validate`) ;
+	 * jamais rendus par un `GET`.
+	 */
+	warnings?: DocumentWarning[];
 }
 
 // Story 5.2 — Configuration facturation
@@ -183,6 +240,12 @@ export interface InvoiceSettingsResponse {
 	defaultBadDebtAccountId: number | null;
 	/** Écart admis dans un règlement de plusieurs factures, deux décimales (Story 43-7, #823). */
 	groupSettlementMaxDifference: string;
+	/**
+	 * Story 85-4b (AC-12) — le type de prix des articles neufs (85-4a). L'écran le **lit** et ne
+	 * l'envoie pas tant qu'un seul type est servi (absent du corps : préservé par le serveur).
+	 * Facultatif ici pour les réponses simulées antérieures.
+	 */
+	defaultProductPriceType?: TypeDePrix;
 	version: number;
 }
 
@@ -405,6 +468,19 @@ export interface CreatePricedInvoiceLineRequest {
 	 * (durcissement du contrat suivi dans l'issue #278).
 	 */
 	revenueAccountId?: number | null;
+	/**
+	 * Story 85-4b (AC-4, AC-5, C-4b-10) — le code TVA affiché dans la colonne (proposé et placé, ou
+	 * choisi), `null` pour une colonne vide : le serveur propose alors à l'enregistrement. Toujours
+	 * envoyé par l'écran (`ligneAEnvoyer`) ; facultatif pour l'API.
+	 */
+	vatCodeId?: number | null;
+	/** Story 85-4b (AC-5) — le type de prix de la ligne (`TYPES_DE_PRIX_SERVIS`). */
+	priceType?: TypeDePrix;
+	/**
+	 * Story 85-4b (AC-4) — l'article dont vient la ligne, **transitoire** (jamais enregistré) : le
+	 * rang « article » de la proposition et le type de prix. Jamais `_productId`.
+	 */
+	productId?: number;
 }
 
 /**

@@ -22,6 +22,7 @@ vi.mock("$app/state", () => ({
   page: { params: { id: "5" }, url: new URL("http://localhost/invoices/5") },
 }));
 vi.mock("$lib/shared/utils/i18n.svelte", () => ({
+  i18nLocale: () => "fr-CH",
   i18nMsg: (
     _k: string,
     fallback: string,
@@ -279,48 +280,52 @@ describe("fiche facture — créer un avoir sur une facture réglée (Story 25-4
     expect(erreur.textContent?.trim()).toBe(msg);
   });
 
-  // Story 25-4-c4-b (#494) — la ligne « Arrondi » du récapitulatif.
-  it("une facture émise arrondie montre la ligne « Arrondi », signée (mutation : ligne retirée)", async () => {
-    getInvoiceMock.mockResolvedValue(
-      invoice({ roundingAmount: "0.01", roundingIsPreview: false, totalTtc: "123.45" }),
-    );
+  // Story 25-4-c4-b (#494) — la ligne « Arrondi » du récapitulatif. Story 85-4b (AC-6) : réécrits
+  // sur le pied commun (`DocumentFooter`, `footer` du serveur, `invoices-footer-rounding`).
+  const pied = (rounding: string, total: string) => ({
+    footer: {
+      net: "123.4400",
+      vatByRate: [],
+      gross: "123.4400",
+      rounding,
+      total,
+    },
+  });
+
+  it("une facture émise arrondie montre la ligne « Arrondi » (mutation : ligne retirée)", async () => {
+    getInvoiceMock.mockResolvedValue(invoice({ ...pied("0.01", "123.4500") }));
     const { findByTestId } = render(Page);
-    const row = await findByTestId("invoice-detail-rounding");
+    const row = await findByTestId("invoices-footer-rounding");
     expect(row.textContent).toContain("Arrondi");
     expect(row.textContent).not.toContain("estimé");
     expect(row.textContent).toContain("+0.01");
   });
 
-  it("un brouillon montre l'aperçu « estimé » et un total qui l'inclut (mutation : total sans l'aperçu)", async () => {
+  it("un brouillon montre l'aperçu « estimé » et le total de `footer` (mutation : total sans l'aperçu)", async () => {
     getInvoiceMock.mockResolvedValue(
-      invoice({
-        status: "draft",
-        roundingAmount: "-0.02",
-        roundingIsPreview: true,
-        totalTtc: "234.52",
-      }),
+      invoice({ status: "draft", footer: { net: "234.5200", vatByRate: [], gross: "234.5200", rounding: "-0.02", total: "234.5000" } }),
     );
-    const { findByTestId, container } = render(Page);
-    const row = await findByTestId("invoice-detail-rounding");
+    const { findByTestId } = render(Page);
+    const row = await findByTestId("invoices-footer-rounding");
     expect(row.textContent).toContain("Arrondi (estimé)");
     expect(row.textContent).toContain("-0.02");
-    expect(container.textContent).toContain("Total TTC (estimé)");
-    expect(container.textContent).toContain("234.50");
+    const total = await findByTestId("invoices-footer-total");
+    expect(total.textContent).toContain("Total à payer");
+    expect(total.textContent).toContain("234.50");
   });
 
-  it("un écart infra-centime ne montre pas « +0.00 » (mutation : décision sur la valeur brute)", async () => {
-    getInvoiceMock.mockResolvedValue(
-      invoice({ roundingAmount: "0.0004", roundingIsPreview: false, totalTtc: "123.4500" }),
-    );
+  it("un écart infra-centime ne montre pas « 0.00 » (mutation : décision sur la valeur brute)", async () => {
+    getInvoiceMock.mockResolvedValue(invoice({ ...pied("0.0004", "123.4404") }));
     const { findByText, queryByTestId } = render(Page);
     expect(await findByText("F-2026-005", { exact: false })).toBeTruthy();
-    expect(queryByTestId("invoice-detail-rounding")).toBeNull();
+    expect(queryByTestId("invoices-footer-rounding")).toBeNull();
   });
 
   it("sans arrondi, aucune ligne « Arrondi »", async () => {
+    getInvoiceMock.mockResolvedValue(invoice({ ...pied("0", "123.4400") }));
     const { findByText, queryByTestId } = render(Page);
     expect(await findByText("F-2026-005", { exact: false })).toBeTruthy();
-    expect(queryByTestId("invoice-detail-rounding")).toBeNull();
+    expect(queryByTestId("invoices-footer-rounding")).toBeNull();
   });
 });
 
