@@ -1051,7 +1051,9 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
   `AMOUNT_MISMATCH` (`details { expected, actual }`) compare le montant du QR au **brut** des lignes résolues ; une
   acquisition envoyée avec un `vatRate` non nul compte au montant facturé.
 - **Proposition par la route** : `GET /vat-codes/proposal?context=purchase_document&accountId=…&date=…` rend la
-  proposition de l'enregistrement ; `accountId` requis, `productId` refusé (`400 VALIDATION_ERROR`).
+  proposition de l'enregistrement **sans connaître la TVA de la ligne** : elle peut rendre le code sans impôt
+  préalable, que l'enregistrement ne pose pas sur une ligne qui porte une TVA (`400 SUPPLIER_LINE_VAT_NOT_ALLOWED` si
+  le client l'y applique) ; `accountId` requis, `productId` refusé (`400 VALIDATION_ERROR`).
 
 ### Les lignes d'une facture client — le type de ligne (`lineType`)
 

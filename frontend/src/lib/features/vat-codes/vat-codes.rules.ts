@@ -87,7 +87,7 @@ export function proposedFormBoxes(kind: VatCodeKind, current?: number | null): (
 
 /**
  * Le genre porte-t-il une part déductible ? Avec le chiffre (Story 85-7a, revue de code P3,
- * LOW-4 ; miroir par chiffre contrôlé par G31) : un code dont la catégorie est interdite — l'achat sans impôt préalable — n'a pas de
+ * LOW-4 ; G31 contrôle la table des règles par chiffre, non le corps de cette fonction, que Vitest couvre) : un code dont la catégorie est interdite — l'achat sans impôt préalable — n'a pas de
  * TVA à scinder, sa part reste 100 (`valider_code` refuse autre chose).
  */
 export function hasDeductible(kind: VatCodeKind | '', formBox?: number | null): boolean {
