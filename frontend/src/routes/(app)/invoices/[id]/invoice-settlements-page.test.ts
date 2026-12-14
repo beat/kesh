@@ -325,6 +325,10 @@ describe("fiche facture — créer un avoir sur une facture réglée (Story 25-4
     const montant = await findByTestId("invoices-footer-total-amount");
     expect(montant.className).not.toContain("font-mono");
     expect(montant.querySelector("span.tabular-nums")?.textContent).toBe("123.45");
+    // Revue P2, L-1 : le montant du total, demi-gras comme son libellé ; un montant ordinaire, non.
+    expect(montant.querySelector("span.tabular-nums")?.classList.contains("font-semibold")).toBe(true);
+    const arrondi = await findByTestId("invoices-footer-rounding-amount");
+    expect(arrondi.querySelector("span.tabular-nums")?.classList.contains("font-semibold")).toBe(false);
   });
 
   it("un écart infra-centime ne montre pas « 0.00 » (mutation : décision sur la valeur brute)", async () => {

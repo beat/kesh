@@ -70,7 +70,8 @@
 		     par `Amount` (charte TA2 : `font-mono` pour les codes seulement ; revue P1, M3).
 		     L'arrondi est signé (+0.01, -0.02), comme avant le pied commun (Story 25-4-c4-b). -->
 		<td class={['py-1 pr-2 text-right', fort ? 'font-semibold' : '']} data-testid="{testid}-amount">
-			<Amount value={`${signe && positif(montant) ? '+' : ''}${formatInvoiceTotal(montant)}`} />
+			<!-- `strong` : le montant du total en demi-gras, comme son libellé (revue P2, L-1). -->
+			<Amount value={`${signe && positif(montant) ? '+' : ''}${formatInvoiceTotal(montant)}`} strong={fort} />
 		</td>
 		{#each apres as i (i)}<td></td>{/each}
 	</tr>

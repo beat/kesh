@@ -98,6 +98,26 @@ describe('AccountAutocomplete — Échap (Story 85-4b, revue P1, L3)', () => {
 		champ.dispatchEvent(ferme);
 		expect(ferme.defaultPrevented).toBe(false);
 	});
+
+	// Revue P2, L-3 : une fenêtre bits-ui écoute `document` sans lire `defaultPrevented` ; liste
+	// ouverte, Échap ne doit pas y parvenir. Liste fermée, il y parvient.
+	it('liste ouverte : Échap ne remonte pas jusqu’au document ; liste fermée : il y remonte', async () => {
+		const { getByRole } = render(AccountAutocomplete, { accounts, value: null, onSelect: () => {} });
+		const champ = getByRole('textbox');
+		const recus: string[] = [];
+		const ecouteur = (e: KeyboardEvent) => recus.push(e.key);
+		document.addEventListener('keydown', ecouteur);
+		try {
+			await fireEvent.focus(champ);
+			champ.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+			await tick();
+			expect(recus).toEqual([]);
+			champ.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+			expect(recus).toEqual(['Escape']);
+		} finally {
+			document.removeEventListener('keydown', ecouteur);
+		}
+	});
 });
 
 describe('AccountAutocomplete — consommateurs stricts (Story 16-1b, AC13 ; Story 35-7)', () => {

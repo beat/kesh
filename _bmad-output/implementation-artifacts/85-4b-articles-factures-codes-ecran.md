@@ -927,6 +927,35 @@ au Change Log, **ligne lue citée** :
   dans une société inscrite, reçoit `VAT_CODE_REQUIRED` de 85-4a ; aucun lien avec ce lot, issue proposée) ;
   `invoice-vat-codes` rejouée après la reprise de la figure : 5 passés. `sitesTotal` 5256 → 5257 (relevé par la garde).
   Statut `review`.
+- 2026-12-14 — **Revue de code P2** (passe complète, modèle B) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW. Prémisses lues au
+  code. **M-1** (corrigé ; décision du coordinateur : régression de l'epic, pas d'issue) — prémisse confirmée :
+  `journal-entry-line-attributes.spec.ts` validait par l'API une facture non codée après l'inscription à une année
+  servie, que 85-4a refuse (`VAT_CODE_REQUIRED`) ; sa ligne porte maintenant un code de vente non soumise (actif,
+  vente, sans catégorie, chiffre 220), choisi par ses attributs (`venteNonSoumise`). **Relevé du même cas** : grep des
+  montages d'inscription (`vat-settings/registrations`, `registeredFrom`) croisé avec les validations de facture —
+  19 specs Playwright inscrivent une société, quatre valident une facture : `invoice-vat-codes` (lignes codées, sans
+  objet), `journal-entry-line-attributes` (corrigée), `vat-concordance` et `vat-recoding` (rouges au premier
+  passage, « validate failed: 400 ») ; ces deux-là ont besoin d'une facture **non codée** (la concordance relève sa TVA
+  sans code ; le recodage la liste) : la facture est validée **avant** l'inscription, l'exercice de l'année ouvert
+  d'abord pour le recodage. `vat-recoding` portait de plus un `return lignes(c, …)` sans `await` dans un
+  `try/finally` (« Request context disposed » au rejeu) : `await` ajouté. Tests Rust qui inscrivent puis valident
+  (`admin_full_export_e2e`, `admin_full_import_e2e`, `onboarding_audit_e2e`, `dates_bornes_e2e`, `services_motif`,
+  `common/tva.rs`, `invoice_vat_codes_e2e`, `kesh-db/tests/common`) : verts au nextest complet `final2` (8923 sur
+  8923), aucun à corriger. **L-1** (corrigé) : `Amount` reçoit `strong` (demi-gras au lieu de la graisse moyenne),
+  posé par le pied sur ses lignes fortes ; tests `amount.test.ts` et `invoice-settlements-page.test.ts`, mutation
+  `strong={false}` → rouge. **L-3** (corrigé) : Échap d'`AccountAutocomplete`, liste ouverte, fait aussi
+  `stopPropagation` (une fenêtre bits-ui écoute `document` sans lire `defaultPrevented`), comme `VatCodeSelect` ;
+  test « ne remonte pas jusqu'au document », mutation sans `stopPropagation` → rouge ; specs E2E à Échap rejouées
+  vertes (liste ci-dessous). **L-2** (deux écritures de taux serveur, `vat_xml.rs`, `vat_form.rs`) et **L-4**
+  (intégration avec 85-7b) : hors de ce lot, notés par l'orchestrateur. **Gates** : `cargo fmt --check` vert
+  (`e854b/fmt-p2.log`, lancé par l'orchestrateur) ; aucun fichier Rust touché : clippy et nextest non relancés ;
+  `front.sh review-p2` : `check` 0 erreur, `lint-i18n-ownership` vert, `test:unit` 519 fichiers, 9151 passés,
+  `build` vert ; E2E partiel (15 specs : les trois du cas, `invoice-vat-codes`, `invoices`,
+  `invoice-rounding-5-centimes`, `journal-entry-vat-codes`, `account-info`, `vat-assistant`,
+  `supplier-invoice-draft-cycle`, `reconciliation-link-entry`, `reconciliation-link`, `bank-manual-statement`,
+  `product-revenue-account`, `accounts`) : 74 passés, 3 ignorés, 2 rouges (`vat-concordance`, `vat-recoding`) ;
+  après correction, `vat-concordance` et `journal-entry-line-attributes` 2 passés, `vat-recoding` 1 passé. Statut
+  `review`.
 
 ## Dev Agent Record
 
