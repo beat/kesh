@@ -1,6 +1,6 @@
 # Story 85-7b : Factures fournisseur codées — l'écran
 
-Status: ready-for-dev
+Status: review
 
 Epic 85 « Les documents codés » (TVA-5, story 5.5 de la conception, côté écran). Aucune migration, aucune règle
 serveur neuve : l'écran montre et envoie ce que 85-7a sert.
@@ -382,14 +382,14 @@ afin que **l'impôt préalable que je déduis soit celui de la pièce, et que je
 
 ## Tâches
 
-- [ ] T1 — Tests d'abord (Vitest, vecteurs, E2E).
-- [ ] T2 — `VatEntry` dans le formulaire, bascule HT/TTC, `codesDAchat`, proposition `purchase_document` par `_uid`
+- [x] T1 — Tests d'abord (Vitest, vecteurs, E2E).
+- [x] T2 — `VatEntry` dans le formulaire, bascule HT/TTC, `codesDAchat`, proposition `purchase_document` par `_uid`
       (AC-1 à AC-4).
-- [ ] T3 — `SupplierInvoiceLine.svelte` : taux par forme, TVA facturée, part non déductible, acquisition, TVA seule,
+- [x] T3 — `SupplierInvoiceLine.svelte` : taux par forme, TVA facturée, part non déductible, acquisition, TVA seule,
       conversions (AC-5 à AC-9, AC-15), avec les `data-testid` de l'inventaire de C-7b-13.
-- [ ] T4 — Miroir des totaux, `vatFromGross`, total vivant et QR (AC-10), avec les trois `supplier-total-*`.
-- [ ] T5 — Fiche, avertissements retenus, refus (AC-11 à AC-14), avec les `data-testid` de la fiche (inventaire de C-7b-13).
-- [ ] T6 — i18n, manuel, captures (AC-16 à AC-18).
+- [x] T4 — Miroir des totaux, `vatFromGross`, total vivant et QR (AC-10), avec les trois `supplier-total-*`.
+- [x] T5 — Fiche, avertissements retenus, refus (AC-11 à AC-14), avec les `data-testid` de la fiche (inventaire de C-7b-13).
+- [x] T6 — i18n, manuel, captures (AC-16 à AC-18) — deux captures manquent (écarts, Dev Agent Record).
 
 ## Dépendances
 
@@ -698,3 +698,74 @@ Lead.
   `non comptée`, `uncountedLines`, `C-7b-13`. À reprendre ailleurs (déjà signalé en P12) : la fiche 86-4b ne nomme aucun
   de ces `data-testid` et cite encore « 85-7b AC-3, AC-4 » et « AC-5 ». Passe ciblée, modèle B. Statut `ready-for-dev`
   (0 finding au-dessus de LOW).
+- 2026-12-14 — **Développement** (agent de développement, non interactif). Étape 0, lignes lues et ce qui en est fait :
+  - fichier `issues-a-ouvrir.md`, « Pour 85-7b (coordinateur, 2026-12-13) : la fixture d'écran jeu-suisse.test-helper.ts
+    (29 codes) à mettre à jour avec SANSIP ; l'écran propose « sans TVA » / « acquisition » et affiche l'avertissement
+    fournisseur étranger » → fixture à 30 codes (C-7b-20), `SANSIP` offert par `codesDAchat`, avertissement
+    `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX` dans la table (AC-12) ;
+  - même fichier, « Pour 85-7b (85-7a P5 LOW-2) : GET /vat-codes/proposal?context=purchase_document ne connaît pas la TVA
+    de la ligne et peut rendre SANSIP ; l'écran ne doit pas l'appliquer à une ligne qui porte une TVA » → C-7b-14 ;
+  - même fichier, « 85-7a P1 : L6 (release) — une année réglée en TTC ferait lire comme bruts les nets envoyés par
+    l'écran actuel : 85-7a ne sort pas sans 85-7b » → tenu : la convention part toujours (AC-1) ;
+  - registre `epic-85-choix-autonomes.md`, C-0-17 (SANSIP, aucune exemption des lignes à taux 0, avertissement fournisseur
+    étranger) → appliqué ; aucune contradiction fiche / registre relevée ;
+  - Contexte de la fiche relu au code de 85-7a fusionnée (`12220b6b8`) : `docs/api-external.md` § « Les factures
+    fournisseur codées » (requête, réponse, refus, avertissements, `details.uncountedLines`), `SupplierInvoiceResponse`
+    (`warnings` absent du `GET`, décimaux en chaînes), `avertissement_ecart_de_ligne` (montants dans `details`) ;
+  - AC-13 : `formatSwissRate` présent (`shared/utils/amount-format.ts:76`) ; la clé `common-vat-rate` et `libelleTaux`
+    venaient de 85-4b (non fusionnée à l'ouverture) → C-7b-15 ; les deux appels de `libelleTauxHorsDate` passent le taux
+    **brut** (relevé : déjà ainsi après 85-4b) ;
+  - AC-10 : `crates/kesh-core/tests/fixtures/achat-vecteurs.json` présent (13 vecteurs, trois formes, deux conventions) ;
+  - charte d'interface (`origin/main`, PR #2081) et ses écarts : l'écran suit FO1 (libellé au-dessus des champs neufs),
+    FO2 (« (facultatif) »), FO4 (refus sous le champ, message serveur en tête), BO1/BO2 (un seul bouton plein), TE8 (page
+    de saisie), aucun champ ajouté à un dialogue ; écarts existants laissés (pas d'« Annuler » en pied, dates natives
+    FO6, tableau de la fiche fait main TA1) — ils sont au fichier des écarts (`/supplier-invoices/new`,
+    `/supplier-invoices/[id]`), aucun composant commun touché.
+  Reprise de la tête de l'epic (85-4b remédiée, `ad7b04a40`) fusionnée (`fbd396e60`, catalogues : les deux blocs gardés ;
+  `i18n-keys.test.ts` : les deux intentions, `sitesTotal` recompté par la garde) ; « Appliquer » repris en `Button`
+  variante lien et nom seul du code proposé (`f06b2e988`) ; `DocumentFooter` et `PagePanel` non employés.
+  Statut `review`.
+
+## Dev Agent Record
+
+**Fichiers** (de `12220b6b8` à la tête, hors fusions) : `features/supplier-invoices/` — `SupplierInvoiceLine.svelte`
+(neuf), `purchase-totals.ts` (neuf, miroir), `supplier-invoice-detail-vat.ts` (neuf, fiche), `SupplierInvoiceForm.svelte`,
+`supplier-invoice-form.ts`, `supplier-invoices.types.ts` ; `routes/(app)/supplier-invoices/` — `new/+page.svelte`,
+`[id]/+page.svelte`, `[id]/edit/+page.svelte` ; `features/vat-codes/` — `vat-code-select.ts` (`codesDAchat`),
+`vat-codes.types.ts` (contexte `purchase_document`), `jeu-suisse.test-helper.ts` ; `features/journal-entries/vat-amount.ts`
+(`vatFromGross`) ; `features/invoices/invoice-warnings.ts` (fournisseur étranger, lignes non comptées, montants dans
+`details`) ; catalogues des quatre locales ; manuel FR `factures-fournisseurs-et-paiements.tex` (§ *Le code TVA des
+lignes*, aucun PDF) ; tests : `purchase-totals.test.ts`, `supplier-invoice-detail-vat.test.ts`,
+`SupplierInvoiceForm.vat.test.ts`, `[id]/supplier-invoice-vat-page.test.ts` (neufs), et les fichiers de test existants
+adaptés (formulaire, pages, gardes i18n et d'inventaire) ; E2E `tests/e2e/supplier-invoice-vat-codes.spec.ts` (neuf).
+
+**Gates réellement exécutés** (journaux `kesh-gate-logs/epic-tva/epic-85/e857b/`) :
+- rouge constaté avant le code (`vitest-rouge`) : 29 tests rouges et 2 fichiers en échec de chargement ;
+- Vitest ciblés : `vitest-1` (97 rouges, corrigés), `vitest-2` (4 rouges, corrigés), `vitest-3` 625/625 ;
+- mutations jouées ensemble, chacune sur un test distinct (`vitest-mutations`, 17 rouges dans 8 fichiers), annulées :
+  filtre de genre de `codesDAchat` retiré ; `ratesMatch` par égalité de chaînes ; « 0 » saisi envoyé comme absent ;
+  `uncountedLines` non nommées ; calcul hors miroir (attendue HT en TTC) ; `libelleTauxHorsDate` recevant le taux
+  formaté ; `vatCodeId` omis dans la branche `document` de la complétion ;
+- **au dernier commit de code `f06b2e988`** (après la fusion de l'epic) : `front.sh final3` — check 0 erreur
+  (31 avertissements existants), lint-i18n-ownership vert, test:unit **523 fichiers, 9231 tests**, build vert ;
+  E2E partiel `e2e-final3` (12 specs : la neuve, les neuf des factures fournisseur, `journal-entry-vat-codes`,
+  `invoice-vat-codes`) **52 passés** ; nextest complète `final3` **8971/8971 passés, 29 ignorés** ;
+- après, commit de test seul `c41a4d8b8` : Vitest ciblé `vat-code-select.test.ts` 68/68.
+Mutations E2E (vatCodeId, pricesIncludeVat, declaredBaseAmount, vatAmount sur acquisition) **non jouées** au niveau E2E :
+leurs équivalents Vitest le sont (ci-dessus).
+
+**Écarts à la fiche** :
+- captures (AC-18) sous `kesh-gate-logs/epic-tva/epic-85/85-7b/captures/` : pièce TTC (TVA facturée, écart), part non
+  déductible, acquisition, TVA d'importation (garde), refus de taux à la date, dialogue `VAT_CODE_REQUIRED`, fiche
+  validée, société non assujettie ; **manquent** la complétion d'une pièce importée (même composant, aucun état propre)
+  et une fiche portant un numéro TVA de fournisseur (testé en Vitest) ; aucune figure ajoutée au manuel (aucun PNG
+  commité) ;
+- `docs/api-external.md` inchangé : aucun contrat neuf (l'écran emploie celui de 85-7a) ;
+- E2E (4) : le taux hors liste est obtenu par l'écran (date de 2023, taux 7,7 %, date ramenée en 2026), sans montage API ;
+- inventaire `formatVatRate` (AC-13, AC-19) : tenu par la garde existante `shared/ecriture-des-taux.test.ts`, qui lit
+  tout `frontend/src` (le test d'inventaire propre d'abord écrit la doublait et en portait la chaîne : retiré) ;
+- trois fichiers de test de l'Epic 82 (`vat-assistant.test.ts`, `VatAssistant.test.ts`, `VatProposalLine.test.ts`)
+  emploient le jeu d'avant `SANSIP` (`jeuSuisse({ sansImpotPrealable: false })`) : avec `SANSIP`, leur règle
+  « sélecteur masqué hors assujettissement » ne tient plus — issue proposée au rapport.
+
+**Choix** : C-7b-14 à C-7b-20, Q-7b-3 (ci-dessus).
