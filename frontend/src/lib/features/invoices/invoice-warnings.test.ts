@@ -115,7 +115,12 @@ describe('texteDAvertissement (AC-8)', () => {
 		expect(t).toContain('#99999');
 		expect(t).not.toContain(`#${exportation.id}`);
 		expect(t).toContain('compte de charge');
-		expect(t).not.toMatch(/\b2[0-3]\d\b/);
+		// Revue de code P2 (L-1) : le décompte sera faux, et comment le corriger.
+		expect(t).toContain('resteront trop élevés de ce montant');
+		expect(t).toContain('compte de diminution de produit');
+		expect(t).toContain('écriture manuelle codée');
+		// Le chiffre du code de la vente n'est pas écrit en dur (221, 230… selon le code).
+		expect(t).not.toMatch(/\b2[1-3]\d\b/);
 	});
 
 	// Revue de code P1 (M2, charte ME6, esprit de #1924) : une phrase par famille de refus, sans

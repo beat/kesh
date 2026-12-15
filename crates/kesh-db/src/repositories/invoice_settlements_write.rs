@@ -901,8 +901,8 @@ pub async fn write_off_invoice(
         apparier_par_taux(&shares, vat_lines.as_deref(), receivable_account_id);
     // Les groupes de l'écriture du solde : un par code écrit (parts taxées, et
     // bases des parts sans TVA quand elles s'écrivent), codes croissants.
-    let groupes: Vec<i64> = match &ventilation {
-        Some(v) => v.codes_ecrits(),
+    let groupes: Vec<(i64, bool)> = match &ventilation {
+        Some(v) => v.groupes(),
         None => Vec::new(),
     };
     let appariement_code: Result<Vec<PartDeSolde>, ()> = match &ventilation {
@@ -1152,29 +1152,33 @@ struct VentilationDuSolde {
 }
 
 impl VentilationDuSolde {
-    /// Les codes que la version codée écrit — parts taxées, et bases des parts
-    /// sans TVA si la nature n'est pas une charge —, croissants : le rang d'un
-    /// code est son groupe dans l'écriture du solde.
-    fn codes_ecrits(&self) -> Vec<i64> {
-        let mut codes: Vec<i64> = self
+    /// Les groupes de la version codée : `(code, base)` — `base = false` pour la
+    /// ligne de TVA d'une part taxée, `true` pour la ligne de base d'une part sans
+    /// TVA (si la nature n'est pas une charge) —, codes croissants, la TVA avant la
+    /// base d'un même code. Le rang (1-based) est le groupe dans l'écriture du
+    /// solde. Revue de code P2 (L-2) : un code à la fois taxé et sans TVA a **deux**
+    /// groupes, pour que la base déclarée de sa ligne de TVA compte au formulaire
+    /// (elle ne compte que dans un groupe sans ligne de base, C-1-20 de l'Epic 83).
+    fn groupes(&self) -> Vec<(i64, bool)> {
+        let mut groupes: Vec<(i64, bool)> = self
             .parts_codees
             .iter()
-            .filter_map(|p| p.vat_code_id)
+            .filter_map(|p| p.vat_code_id.map(|c| (c, false)))
             .collect();
         if !self.nature_est_une_charge {
-            codes.extend(self.sans_tva.iter().map(|(c, _)| *c));
+            groupes.extend(self.sans_tva.iter().map(|(c, _)| (*c, true)));
         }
-        codes.sort_unstable();
-        codes.dedup();
-        codes
+        groupes.sort_unstable();
+        groupes.dedup();
+        groupes
     }
 
     /// Les lignes de base codées des parts sans TVA (revue de code P1, H1) :
-    /// rôle `base`, code de la vente, groupe du code ; vides pour une nature de
-    /// type charge.
+    /// rôle `base`, code de la vente, groupe `(code, base)` ; vides pour une
+    /// nature de type charge.
     fn bases_codees(
         &self,
-        groupes: &[i64],
+        groupes: &[(i64, bool)],
     ) -> Result<Vec<invoice_settlements::BaseDeSolde>, DbError> {
         use kesh_core::accounting::vat_lines::{LineVat, VatLineRole};
         if self.nature_est_une_charge {
@@ -1183,9 +1187,12 @@ impl VentilationDuSolde {
         self.sans_tva
             .iter()
             .map(|(code, base)| {
-                let rang = groupes.iter().position(|c| c == code).ok_or_else(|| {
-                    DbError::Invariant(format!("solde : code {code} sans groupe"))
-                })?;
+                let rang = groupes
+                    .iter()
+                    .position(|g| *g == (*code, true))
+                    .ok_or_else(|| {
+                        DbError::Invariant(format!("solde : code {code} sans groupe"))
+                    })?;
                 let group = i16::try_from(rang + 1)
                     .map_err(|_| DbError::Invariant("solde : groupe hors bornes".into()))?;
                 Ok(invoice_settlements::BaseDeSolde {
@@ -1266,15 +1273,15 @@ fn apparier_par_taux(
 /// à la ligne de TVA de la vente de **son code** (forme codée de
 /// `sale_vat_lines`), dont elle reprend le compte et le rôle (lu, jamais écrit en
 /// littéral) ; la TVA du pied par code doit se retrouver au centime sur les
-/// lignes de ce code, toutes sur un même compte. Groupe : le rang du code parmi
-/// `codes`, les codes que l'écriture du solde porte (1, 2… codes croissants) ;
+/// lignes de ce code, toutes sur un même compte. Groupe : le rang de `(code,
+/// false)` parmi les groupes de l'écriture du solde ([`VentilationDuSolde::groupes`]) ;
 /// base déclarée : la base de la part (strictement positive). `Err(())` sinon.
 fn apparier_par_code(
     parts: &[vat::VatRateShare],
     tva_par_code: &std::collections::BTreeMap<i64, Decimal>,
     vat_lines: Option<&[invoice_settlements::SaleVatLine]>,
     receivable_account_id: i64,
-    codes: &[i64],
+    groupes: &[(i64, bool)],
 ) -> Result<Vec<PartDeSolde>, ()> {
     use kesh_core::accounting::vat_lines::LineVat;
     let vat_lines = vat_lines.ok_or(())?;
@@ -1300,7 +1307,7 @@ fn apparier_par_code(
             return Err(());
         }
         let role = premiere.vat_role.ok_or(())?;
-        let groupe = codes.iter().position(|c| *c == code).ok_or(())? + 1;
+        let groupe = groupes.iter().position(|g| *g == (code, false)).ok_or(())? + 1;
         sortie.push(PartDeSolde {
             share: part.clone(),
             account_id: premiere.account_id,
@@ -1760,5 +1767,57 @@ pub async fn cancel_settlement(
             let _ = tx.rollback().await;
             Err(e)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rust_decimal_macros::dec;
+
+    fn ventilation(
+        parts: &[(i64, Decimal)],
+        sans_tva: &[(i64, Decimal)],
+        charge: bool,
+    ) -> VentilationDuSolde {
+        VentilationDuSolde {
+            lignes_vente: Vec::new(),
+            document_code: true,
+            tva_par_code: std::collections::BTreeMap::new(),
+            parts_codees: parts
+                .iter()
+                .map(|(c, v)| vat::VatRateShare {
+                    rate_percent: dec!(8.10),
+                    base_ht: dec!(10),
+                    vat_amount: *v,
+                    vat_code_id: Some(*c),
+                })
+                .collect(),
+            sans_tva: sans_tva.to_vec(),
+            nature_est_une_charge: charge,
+        }
+    }
+
+    /// Revue de code P2 (L-2) — un code à la fois taxé et sans TVA (deux taux du
+    /// même code, inatteignable par une facture d'aujourd'hui : le taux vient du
+    /// code à la date) : sa ligne de TVA et sa ligne de base ont **deux** groupes,
+    /// la TVA d'abord ; sinon la base déclarée de la ligne de TVA ne compterait pas
+    /// au formulaire (groupe à ligne de base, C-1-20 de l'Epic 83).
+    #[test]
+    fn un_code_taxe_et_sans_tva_a_deux_groupes() {
+        let v = ventilation(
+            &[(7, dec!(1.00)), (9, dec!(0.50))],
+            &[(7, dec!(5)), (8, dec!(3))],
+            false,
+        );
+        let groupes = v.groupes();
+        assert_eq!(groupes, vec![(7, false), (7, true), (8, true), (9, false)]);
+        let bases = v.bases_codees(&groupes).unwrap();
+        let rangs: Vec<(i64, i16)> = bases.iter().map(|b| (b.vat.code_id, b.vat.group)).collect();
+        assert_eq!(rangs, vec![(7, 2), (8, 3)]);
+        // Nature de charge : aucune base écrite, groupes des seules parts taxées.
+        let v = ventilation(&[(7, dec!(1.00))], &[(7, dec!(5))], true);
+        assert_eq!(v.groupes(), vec![(7, false)]);
+        assert!(v.bases_codees(&[(7, false)]).unwrap().is_empty());
     }
 }

@@ -1328,3 +1328,65 @@ async fn la_liste_d_une_autre_societe_et_l_export_csv(pool: MySqlPool) {
         "{texte}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Revue de code P2 — M-1 : les bases de plusieurs parts sans TVA
+// ---------------------------------------------------------------------------
+
+/// M-1 — deux exportations de 150.00 sur deux codes, réglées de 199.99, soldées
+/// en escompte de 100.01 sur un compte de produit : chaque base exacte vaut
+/// 50.005 ; arrondies une à une (100.02), elles dépasseraient le débit de la
+/// nature (100.01). Au plus fort reste, 50.01 et 50.00 : l'écriture s'équilibre,
+/// aucun refus ; 200 et 220/221 réduits au centime.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn m1_deux_bases_sans_tva_a_cheval_sur_le_demi_centime(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let nature = nature_de_produit(&m).await;
+    let etranger = code(
+        &pool,
+        m.c.seeded.company_id,
+        ("ET", "CH"),
+        "sale",
+        Some(221),
+        None,
+    )
+    .await;
+    let (id, _) = facture(
+        &m,
+        "2025-01-10",
+        vec![
+            ligne(m.codes.export, "150", "0"),
+            ligne(etranger, "150", "0"),
+        ],
+    )
+    .await;
+    regler(&m, id, "199.99", "2025-02-10").await;
+    let (s, w) = solder(&m, id, "discount", "2025-02-11").await;
+    assert_eq!(s, 200, "{w}");
+    assert_eq!(w["warnings"], json!([]), "{w}");
+    let l = lignes(&pool, je(&w)).await;
+    let debit: Decimal = l.iter().map(|x| x.1).sum();
+    let credit: Decimal = l.iter().map(|x| x.2).sum();
+    assert_eq!((debit, credit), (dec!(100.01), dec!(100.01)), "{l:?}");
+    let mut bases: Vec<(Option<i64>, Decimal)> = l
+        .iter()
+        .filter(|x| x.0 == nature)
+        .map(|x| (x.3, x.1))
+        .collect();
+    bases.sort();
+    // Égalité de reste départagée par le code croissant.
+    let (premier, second) = if m.codes.export < etranger {
+        (m.codes.export, etranger)
+    } else {
+        (etranger, m.codes.export)
+    };
+    let mut attendu = vec![(Some(premier), dec!(50.01)), (Some(second), dec!(50.00))];
+    attendu.sort();
+    assert_eq!(bases, attendu, "aucun reste sans code : {l:?}");
+    let t1 = formulaire(&m, 2025, 1).await;
+    assert_eq!(
+        chiffre(&t1, CHIFFRE_CONTRE_PRESTATIONS),
+        dec!(199.99),
+        "{t1}"
+    );
+}

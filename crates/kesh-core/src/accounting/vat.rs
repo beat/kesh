@@ -244,6 +244,14 @@ pub fn codes_sans_tva(
 /// (code posé, taux nul, base au prorata non nulle), les bases d'un même code
 /// réunies, codes croissants. La base est celle que le solde porte en **ligne de
 /// base codée au débit**, pour que le formulaire réduise le chiffre de la vente.
+///
+/// Revue de code P2 (M-1) : les bases ne s'arrondissent **pas** une à une — deux
+/// bases de 50.005 donneraient 50.01 + 50.01 = 100.02 pour un solde de 100.01,
+/// plus que le débit de la nature. Leur total, la part sans TVA du solde au
+/// centime, se **répartit au plus fort reste** entre les codes par la fonction
+/// de répartition du pied ([`super::pied::repartir_au_plus_fort_reste`], Story
+/// 85-3 : une seule règle de répartition au centime pour toute la TVA des
+/// documents) ; la somme des bases égale donc le total arrondi.
 pub fn parts_sans_tva(
     entrees: &[EntreeVentilation],
     total_ttc: Decimal,
@@ -253,14 +261,31 @@ pub fn parts_sans_tva(
     if total_ttc <= Decimal::ZERO || amount <= Decimal::ZERO {
         return Vec::new();
     }
-    let mut parts: BTreeMap<i64, Decimal> = BTreeMap::new();
+    // Les parts exactes par code (non arrondies).
+    let mut exactes: BTreeMap<i64, Decimal> = BTreeMap::new();
     for e in entrees.iter().filter(|e| e.taux.is_zero()) {
-        let base = au_prorata(e.net, total_ttc, amount);
-        if let (Some(code), false) = (e.code_id, base.is_zero()) {
-            *parts.entry(code).or_insert(Decimal::ZERO) += base;
+        if let Some(code) = e.code_id {
+            *exactes.entry(code).or_insert(Decimal::ZERO) += amount * e.net / total_ttc;
         }
     }
-    parts.into_iter().collect()
+    let exactes: Vec<(i64, Decimal)> = exactes.into_iter().collect();
+    let total = Money::new(exactes.iter().map(|(_, b)| *b).sum::<Decimal>())
+        .round_to_centimes()
+        .amount();
+    // Sous le contrat (total au centime, à moins d'un centime de la somme
+    // exacte), la répartition ne refuse pas ; par défense, l'arrondi part par
+    // part reste le repli.
+    let reparties =
+        super::pied::repartir_au_plus_fort_reste(total, &exactes).unwrap_or_else(|_| {
+            exactes
+                .iter()
+                .map(|(c, b)| (*c, Money::new(*b).round_to_centimes().amount()))
+                .collect()
+        });
+    reparties
+        .into_iter()
+        .filter(|(_, b)| !b.is_zero())
+        .collect()
 }
 
 /// Ventile, au prorata du pied de la facture, la TVA que corrige le **solde**
@@ -572,6 +597,20 @@ mod tests {
             vec![(5, dec!(10.00))]
         );
         assert!(parts_sans_tva(&e, p.total, dec!(0)).is_empty());
+    }
+
+    /// Revue de code P2 (M-1) — deux exportations de 150.00 sur deux codes, solde de
+    /// 100.01 : chaque base exacte vaut 50.005 ; arrondies une à une, elles
+    /// feraient 100.02. Au plus fort reste (égalité départagée par le code
+    /// croissant), 50.01 + 50.00 = 100.01, le total au centime.
+    #[test]
+    fn les_bases_sans_tva_se_repartissent_au_plus_fort_reste() {
+        let p = pied_code(&[(dec!(150), dec!(0), Some(5)), (dec!(150), dec!(0), Some(6))]);
+        let e = entrees_par_code(&p.par_taux);
+        let parts = parts_sans_tva(&e, p.total, dec!(100.01));
+        assert_eq!(parts, vec![(5, dec!(50.01)), (6, dec!(50.00))]);
+        let somme: Decimal = parts.iter().map(|(_, b)| *b).sum();
+        assert_eq!(somme, dec!(100.01));
     }
 
     #[test]

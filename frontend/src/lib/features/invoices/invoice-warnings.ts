@@ -72,7 +72,7 @@ export const NOT_CODED_REASON_LABELS: Record<string, [string, string]> = {
 	'code_unusable/code': ['code-unusable-code', 'Un code TVA de la vente n’est plus utilisable à la date de la diminution (désactivé, ou non valable pour l’assujettissement ou la méthode de cette année) : elle s’écrit sans code TVA. Demandez à un administrateur de vérifier le code, puis recodez l’écriture.'],
 	'code_unusable/expense': ['code-unusable-expense', 'Le compte de produit de la vente est devenu un compte de charge : la diminution s’écrit sans code TVA. Demandez à un administrateur de rétablir le type du compte, puis recodez l’écriture.'],
 	'code_unusable/account': ['code-unusable-account', 'Un compte de la vente ne peut plus porter son code TVA : la diminution s’écrit sans code TVA. Demandez à un administrateur de vérifier le plan comptable, puis recodez l’écriture.'],
-	untaxed_part: ['untaxed-part', 'La part sans TVA de ce solde ({ $codes }) n’est pas reportée au décompte, car le compte de la nature est un compte de charge : corrigez-la par une écriture codée si nécessaire.'],
+	untaxed_part: ['untaxed-part', 'La part sans TVA de ce solde ({ $codes }) n’est pas reportée au décompte, car le compte de la nature est un compte de charge : le chiffre 200 et le chiffre du code de la vente resteront trop élevés de ce montant. Passez l’escompte ou la perte sur un compte de diminution de produit, ou corrigez par une écriture manuelle codée : débit d’un compte de produit, en base avec le code de la vente, et crédit du compte de charge.'],
 };
 
 /**

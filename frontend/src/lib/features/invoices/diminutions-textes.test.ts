@@ -57,9 +57,11 @@ describe('textes des diminutions codées (85-5)', () => {
 			}
 			// Revue de code P1 (M2, L5) : ni constante technique ni chiffre du formulaire en dur.
 			for (const cle of CLES.filter((k) => /code-unusable|untaxed-part/.test(k))) {
-				expect(c.get(cle), `${locale} ${cle}`).not.toMatch(/VAT_[A-Z_]+|\$refusal|\b2[0-3]\d\b/);
+				expect(c.get(cle), `${locale} ${cle}`).not.toMatch(/VAT_[A-Z_]+|\$refusal|\b2[1-3]\d\b/);
 			}
 			expect(c.get('invoices-not-coded-untaxed-part')).toContain('{ $codes }');
+			// Revue de code P2 (L-1) : le chiffre 200 est nommé, trop élevé, et la correction dite.
+			expect(c.get('invoices-not-coded-untaxed-part')).toMatch(/\b200\b/);
 		}
 	});
 

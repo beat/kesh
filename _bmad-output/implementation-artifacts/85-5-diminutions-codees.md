@@ -838,6 +838,31 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
     test:unit **521 fichiers, 9165 passés** ; **E2E partiel `e2e-review-p1`** (diminutions-codees, invoice-write-off,
     credit-notes, invoices-settlement-cancel) : **11 passés, 0 échec**. Mutations `mut-p1` (H1, M2, M3, M10 en lot
     disjoint) : rouges attendus, annulées.
+- 2026-12-15 — **Revue de code P2** (passe complète, modèle B ; rapport `85-5-review-p2.md`) : 0 CRITICAL, 0 HIGH,
+  2 MEDIUM, 2 LOW. Prémisses vérifiées au code.
+  - **M-1 corrigé** — prémisse confirmée par le calcul : deux exportations de 150.00, solde de 100.01 → bases exactes
+    50.005 + 50.005, arrondies une à une 100.02 > débit de la nature 100.01 → `DbError::Invariant` (500). Remède : la
+    règle de répartition **existante** est réemployée — `repartir_au_plus_fort_reste` du pied (Story 85-3,
+    `kesh-core/src/accounting/pied.rs`), appelée par `vat::parts_sans_tva` sur le total au centime des parts sans
+    TVA ; la somme des bases égale ce total (50.01 + 50.00, égalité départagée par le code croissant). Tests :
+    `les_bases_sans_tva_se_repartissent_au_plus_fort_reste` (cœur), `m1_deux_bases_sans_tva_a_cheval_sur_le_demi_centime`
+    (API : écriture équilibrée à 100.01, bases 50.01 / 50.00, 200 = 199.99). Mutation (total faussé, repli à
+    l'arrondi part par part) → les deux rouges, le test API en `500` (journal `e855/mut-p2.log`) ; annulée.
+  - **M-2** (la concordance ne voit pas une ligne de base manquante) : hors de ce lot, porté au coordinateur par
+    l'orchestrateur.
+  - **L-1 corrigé** — l'avertissement `untaxed_part` (quatre locales, repli Svelte) dit que le chiffre 200 et le
+    chiffre du code de la vente resteront trop élevés du montant de la part, et comment corriger : compte de
+    diminution de produit, ou écriture manuelle codée (débit d'un compte de produit en base avec le code de la vente,
+    crédit du compte de charge) ; manuel FR et `docs/api-external.md` alignés. Aucun autre changement d'écriture.
+  - **L-2 corrigé** — prémisse : un code à la fois taxé et sans TVA aurait partagé un groupe, où la base déclarée de
+    sa ligne de TVA ne compte plus (C-1-20 de l'Epic 83). Les groupes de l'écriture du solde sont désormais
+    `(code, base)` : la ligne de TVA et la ligne de base d'un même code ont deux groupes. Test unitaire
+    `un_code_taxe_et_sans_tva_a_deux_groupes` (cas inatteignable par une facture d'aujourd'hui, le taux venant du
+    code à la date).
+  - **Gates** : fmt et clippy verts (`clippy-p2`) ; nextest ciblée `cible-p2` 1579/1579 ; **nextest complète
+    `review-p2` : 9011/9011 passés, 29 ignorés** ; `front.sh review-p2` : check, lint-i18n, build verts, test:unit
+    **521 fichiers, 9165 passés** ; **E2E partiel `e2e-review-p2`** (diminutions-codees, invoice-write-off) :
+    **6 passés, 0 échec**.
 
 ## Dev Agent Record
 
