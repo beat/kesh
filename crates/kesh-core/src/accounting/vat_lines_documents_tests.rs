@@ -837,6 +837,14 @@ fn l_achat_sans_impot_prealable() {
         Some(FormeAdmiseAchat::Ordinaire)
     );
     assert!(GenreDeDocument::Achat.admet(&sansip));
+    // Story 85-7b (revue de code P3, MEDIUM-1) : proposé en méthode effective
+    // seulement ; un code d'impôt préalable l'est en toutes méthodes.
+    assert!(GenreDeDocument::Achat.admet_a_la_methode(&sansip, VatMethod::Effective));
+    assert!(!GenreDeDocument::Achat.admet_a_la_methode(&sansip, VatMethod::NetTaxRate));
+    assert!(!GenreDeDocument::Achat.admet_a_la_methode(&sansip, VatMethod::FlatRate));
+    assert!(GenreDeDocument::Achat.admet_a_la_methode(&ipm, VatMethod::NetTaxRate));
+    assert!(!offert_a_la_methode(&sansip, VatMethod::FlatRate));
+    assert!(offert_a_la_methode(&hors, VatMethod::FlatRate));
     assert!(!sansip.exige_l_assujettissement());
     assert!(ipm.exige_l_assujettissement());
     assert!(avertir_fournisseur_etranger(&sansip, Some("DE")));

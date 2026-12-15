@@ -108,6 +108,63 @@ export function codesDeVente(codes: readonly VatCodeResponse[]): VatCodeResponse
 	);
 }
 
+/** Story 85-7b (AC-3) — les genres d'un code qu'une ligne de facture fournisseur peut porter. */
+const GENRES_D_ACHAT: readonly VatCodeKind[] = ['purchase', 'acquisition'];
+
+/**
+ * Story 85-7b (registre C-0-17, revue P1 M1, L2) — un code **sans impôt préalable** : genre
+ * `purchase`, ni catégorie de taux ni chiffre du formulaire, suisse — reconnu par ses attributs,
+ * jamais par son nom. **Le seul prédicat d'écran**, miroir d'`est_sans_impot_prealable`
+ * (`kesh-core`), lu par la facture fournisseur, le sélecteur et l'assistant TVA de l'écriture ; sa
+ * parité avec la ligne `purchase / none / none` de `HORS_ASSUJETTISSEMENT` est éprouvée par
+ * `vat-code-select.test.ts`. Une telle ligne ne porte jamais de TVA (`SUPPLIER_LINE_VAT_NOT_ALLOWED`).
+ */
+export function codeSansImpotPrealable(c: VatCodeResponse | undefined): boolean {
+	return (
+		c !== undefined &&
+		c.kind === 'purchase' &&
+		c.rateCategory === null &&
+		c.formBox === null &&
+		juridictionDe(c) === JURIDICTION_SUISSE
+	);
+}
+
+/**
+ * Story 85-7b (revue P1 M1, revue P3 MEDIUM-1 ; C-82-1b-12) — **la** règle de méthode du code
+ * « sans impôt préalable » : en méthode connue autre qu'effective (TDFN, forfait), aucun impôt
+ * préalable ne se déduit, et ce code, valable en toutes méthodes, n'y distingue rien — ni offert
+ * au sélecteur (`optionsDuSelecteur`), ni placé par une proposition (facture fournisseur). Miroir
+ * de `offert_a_la_methode` (`kesh-core`, `vat_lines_documents.rs`). `method` nul : non assujetti
+ * ou inconnu, la règle ne s'applique pas.
+ */
+export function codeOffertALaMethode(c: VatCodeResponse, method: VatMethod | null): boolean {
+	return !(method !== null && method !== 'effective' && codeSansImpotPrealable(c));
+}
+
+/**
+ * Story 85-7b (AC-3, C-7b-5) — **les codes qu'une ligne de facture fournisseur peut porter** : la
+ * seule liste que reçoit la colonne *Code* de ses lignes. Genre `purchase` ou `acquisition`,
+ * juridiction suisse (`juridictionDe`, la même constante que `codesDeVente`) — le contrôle du
+ * serveur (`SUPPLIER_LINE_VAT_CODE_KIND`, 85-7a AC-6). Une ligne de **TVA seule** (`tvaSeule`) :
+ * le genre `purchase` seul, comme la forme ordinaire du serveur, **sans le code sans impôt
+ * préalable**, que le serveur y refuse toujours (`SUPPLIER_LINE_VAT_NOT_ALLOWED`, revue P1 M2).
+ *
+ * ⚠️ **Ni l'activité ni la méthode ne sont filtrées ici** (comme `codesDeVente`) : le sélecteur le
+ * fait, et un code porté puis désactivé doit rester dans la liste pour s'afficher par son libellé.
+ */
+export function codesDAchat(
+	codes: readonly VatCodeResponse[],
+	options: { tvaSeule?: boolean } = {},
+): VatCodeResponse[] {
+	const genres: readonly VatCodeKind[] = options.tvaSeule ? ['purchase'] : GENRES_D_ACHAT;
+	return codes.filter(
+		(c) =>
+			genres.includes(c.kind) &&
+			juridictionDe(c) === JURIDICTION_SUISSE &&
+			!(options.tvaSeule && codeSansImpotPrealable(c)),
+	);
+}
+
 /**
  * Le **prédicat d'état** d'un code, seule source des marques (liste ouverte et champ fermé) :
  * inactif, ou non valide pour `method` (`null` : jamais hors méthode).
@@ -158,10 +215,15 @@ export function optionsDuSelecteur(codes: readonly VatCodeResponse[], p: Paramet
 	const genres: readonly VatCodeKind[] | null =
 		p.kind !== null ? [p.kind] : p.accountType !== null ? GENRES_PAR_TYPE_DE_COMPTE[p.accountType] : null;
 
+	// Story 85-7b (revue P1 M1, C-82-1b-12) : en méthode connue autre qu'effective (TDFN, forfait),
+	// pas d'impôt préalable — le code « sans impôt préalable », valable en toutes méthodes, n'y
+	// distingue rien : ni offert ni compté (l'assistant de l'écriture reste masqué pour un achat).
+	// Une seule règle, `codeOffertALaMethode`, que la proposition de la facture fournisseur lit aussi.
 	const offerts = codes.filter(
 		(c) =>
 			c.active &&
 			(p.method === null || c.methods.includes(p.method)) &&
+			codeOffertALaMethode(c, p.method) &&
 			c.id !== p.exclude &&
 			(p.jurisdiction === null || juridictionDe(c) === p.jurisdiction),
 	);

@@ -127,5 +127,8 @@ export type VatCodeProposal = {
  * (C-4a-19) et valeur de la route (`GET /vat-codes/proposal?context=`). Cette story ne déclare que
  * la variante de **vente** (`productId` : l'article de la ligne, s'il est connu) ; la variante
  * d'achat s'ajoute **ici même**, sans second paramètre (85-7b, AC-4).
+ *
+ * Story 85-7b (AC-4, C-7b-11) — la variante d'**achat** (`purchase_document`) : la ligne d'une
+ * facture fournisseur ; `accountId` requis (le compte de charge), jamais `productId`.
  */
-export type ContexteDeDocument = { context: 'sale_document'; productId?: number };
+export type ContexteDeDocument = { context: 'sale_document'; productId?: number } | { context: 'purchase_document' };

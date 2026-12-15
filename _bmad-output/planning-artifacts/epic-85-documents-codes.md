@@ -272,6 +272,12 @@ factures fournisseur.
   contact n'est pas montré sur la page du système de design, et aucune garde d'inventaire ne le relève.
 - **85-4b — écarts laissés sur les écrans touchés** (contacts et articles) : fiche en page entière (TE2), tableaux
   (TA1), dates natives (FO6, cf. #1897), boutons de consultation (NA4).
+- **85-7b — écarts laissés sur la saisie et la fiche des factures fournisseur** : pas d'« Annuler » en pied (BO1),
+  dates natives (FO6, cf. #1897), tableau de la fiche fait main (TA1).
+- **85-7b — le sélecteur de code TVA (`VatCodeSelect`, commun) sur une ligne** : son champ fermé tient sur une ligne ;
+  à 1280 px, un libellé long (« Impôt préalable — investissements et charges, 8,1 % (IPI · 405) ») perd son code et son
+  chiffre, lisibles seulement en bulle (`title`) ou liste ouverte (revue de code P2 de 85-7b, L4 ; colonne déjà élargie
+  dans la story, le passage à la ligne touche le composant commun).
 
 ## Notes de version
 
