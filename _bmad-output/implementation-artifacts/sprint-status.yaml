@@ -1677,7 +1677,7 @@ development_status:
   85-5-diminutions-codees: ready-for-dev  # refs #391
   85-6-factures-avoirs-imprimes: ready-for-dev
   85-7a-factures-fournisseur-codees-serveur: done  # 2026-12-14 revue de code P1 (0/0/3/7), P2 (0/0/0/3), P3 (0/1/1/4, SANSIP), P4 (0/0/1/4), P5 ciblée (0/0/0/2) ; nextest 8969/8969 ; fusionnée ; #396
-  85-7b-factures-fournisseur-codees-ecran: ready-for-dev
+  85-7b-factures-fournisseur-codees-ecran: done  # 2026-12-15 revue de code P1 (0/0/6/7), P2 (0/0/0/5), P3 ciblée (0/0/1/1, SANSIP en TDFN), P4 ciblée (0/0/0/2) ; nextest 8971, front 9244 ; fusionnée
   85-8-solde: ready-for-dev
   epic-85-retrospective: optional
 
