@@ -61,7 +61,7 @@ Un point de départ vérifié au code (relevé de 85-8a, partie C, tête `669a40
    de l'API ne l'y expose aujourd'hui (la ligne de facture refuse un code d'achat, `VAT_SALE_CODE_EXPECTED`) : seule
    une retouche **en base** de `invoice_lines` — le montage de T-3 de 85-8b — y conduit. Constaté par la validation P1 de 85-8b (finding M1) ; décision du
    coordinateur du 2026-12-17 : **correctif en priorité, ici**, quelle que soit sa taille ; 85-8b ne garde que ses tests
-   (T-2, T-3), qui doivent passer **verts sans `#[ignore]`** (T-3 l'est déjà sur la tête, AC-2).
+   (T-2, T-3), qui doivent passer **verts, sans `#[ignore]`** : 85-8b n'en pose aucun (AC-2).
 
 **Décision Q-8a-3 (coordinateur, 2026-12-17), reportée ici comme Q-8a1-1 : avertir, ne pas refuser** (principe 8 de
 l'epic : signaler, ne bloquer que sur une certitude). Pour **suffire au chiffre 200**, l'avertissement doit : (a)
@@ -123,9 +123,11 @@ porte 85-8b hors ses tests de l'avoir et du solde.
    **T-3 (solde)** retouche la ligne `EX` **dans la facture comme dans l'écriture** (la version codée du solde se bâtit
    sur `invoice_lines`, `invoice_settlements_write.rs:768-810`) : il est rouge sans le correctif (la base de la part
    sans TVA porterait le code d'achat, `bases_codees`) et vert avec ; sans retouche de la facture, il passerait déjà
-   sur la tête (Contexte point 3). **Dès que le
-   correctif est fusionné, 85-8b retire tout `#[ignore]` de ces deux tests** (écrit au Change Log ; l'epic ne passe pas
-   `ready-for-release` autrement).
+   sur la tête (Contexte point 3). **85-8b ne pose aucun
+   `#[ignore]`** : ses T-2 et T-3 sont verts dès leur écriture, 85-8a1 étant développée avant. **T-3 exige un solde sur
+   un compte de produit** (`nature_de_produit`, compte 3800) : sur une charge (4000), `bases_codees` rend un vecteur vide
+   (`invoice_settlements_write.rs:1183-1185`) et le test passerait à vide ; 85-8b retient deux factures (escompte, perte)
+   et asserte l'absence de `untaxed_part` (C-8b-12).
 3. **AC-3 — Ce que la décision ne change pas.** Les autres replis (date non assujettie, année non servie, vente non
    codée), l'ordre des étapes, le jugement du gel (`juger_gel_version_codee`, appelé comme avant sur la version codée,
    comme pour `code_unusable`, **et appelé aussi dans le nouveau repli** (AC-1, C-8a1-11) : une version codée d'un
@@ -333,7 +335,7 @@ porte 85-8b hors ses tests de l'avoir et du solde.
 
 - **M-S1** (= M3 de 85-8b) : `decider_codage_diminution` rend de nouveau `Coder` pour une version codée d'un code
   d'achat (le repli de l'AC-1 retiré) → les tests de dépôt (AC-2 b), le test HTTP minimal (AC-2 c) et T-2, T-3 de 85-8b
-  rouges (T-3 parce que son montage retouche aussi la ligne de facture, AC-2 c).
+  rouges (T-3 parce que son montage retouche aussi la ligne de facture, et à condition que le solde soit sur un compte de produit, AC-2 c).
 - **M-S2** : le genre lu sur l'avertissement de l'AC-4 (donc sur le type du compte) au lieu des codes → le test de
   dépôt « compte d'actif » (AC-2 b) rouge.
 - **M-C1** : l'avertissement restreint au crédit → la ligne « débit » de AC-7 (e) rouge.
@@ -547,3 +549,4 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
   manuel « non bloquant laisse la ligne comptée » (AC-6, AC-11) ; `api-external.md` l. 1277 (avoir) et l. 3667
   (table des codes) (AC-11) ; textes en vocabulaire du décompte suisse (C-8a1-9). Statut `drafted` (des MEDIUM
   remédiés : passe suivante requise).
+- 2026-12-17 — Suite de la validation P2, sur relevé de la validation P3 de 85-8b : ligne 64 corrigée (T-3 n'est pas vert sur la tête), AC-2 et M-S1 précisent que T-3 exige un solde sur un compte de produit (compte 3800, non une charge), phrase « 85-8b retire tout `#[ignore]` » remplacée (85-8b n'en pose aucun).
