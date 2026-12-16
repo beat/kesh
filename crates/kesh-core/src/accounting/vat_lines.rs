@@ -172,6 +172,18 @@ impl CodeLu {
     }
 }
 
+/// Story 85-8a1 (AC-1, AC-4, AC-6) — **le** prédicat « code d'achat » : genre
+/// `purchase` ou `acquisition`, lu par le genre, jamais par un nom ; le genre
+/// `correction` en est exclu (C-8a1-4 : une correction de l'impôt préalable peut
+/// légitimement s'appuyer sur un produit). Lu par trois sites, une seule
+/// définition : l'avertissement de [`controler_lignes`]
+/// (`VAT_PURCHASE_CODE_ON_REVENUE`), celui du formulaire
+/// (`VAT_FORM_PURCHASE_CODE_ON_REVENUE`) et le repli d'une diminution (avoir,
+/// solde) qui ne recopie jamais un tel code.
+pub fn est_code_d_achat(c: &CodeLu) -> bool {
+    matches!(c.kind, VatCodeKind::Purchase | VatCodeKind::Acquisition)
+}
+
 /// D'où vient un code proposé.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceProposition {
@@ -454,6 +466,11 @@ pub enum CodeAvertissementTva {
     AmountDeviation,
     /// Aucun taux de la catégorie à la date.
     RateMissingAtDate,
+    /// Story 85-8a1 (AC-4) — une ligne de base (ou de base différée) d'un compte
+    /// de produit porte un code d'achat ou d'acquisition ([`est_code_d_achat`]) :
+    /// le montant n'est pas pris en compte au chiffre 200, au débit comme au
+    /// crédit (revue de code P1, L1). Jamais un refus (Q-8a1-1).
+    PurchaseCodeOnRevenue,
 }
 
 impl CodeAvertissementTva {
@@ -462,6 +479,7 @@ impl CodeAvertissementTva {
         match self {
             Self::AmountDeviation => "VAT_AMOUNT_DEVIATION",
             Self::RateMissingAtDate => "VAT_RATE_MISSING_AT_DATE",
+            Self::PurchaseCodeOnRevenue => "VAT_PURCHASE_CODE_ON_REVENUE",
         }
     }
 }
@@ -897,11 +915,31 @@ pub fn controler_lignes(
         }
     }
     // Avertissements, groupe par groupe (le code du groupe est unique et connu :
-    // rangs 1 et 9).
+    // rangs 1 et 9), puis dans l'ordre des lignes.
     let mut sortie = Vec::new();
     for (g, membres) in &groupes {
         if let Some(c) = codes.get(&membres[0].1.code_id) {
-            sortie.extend(avertissements_du_groupe(*g, membres, c, statut, taux));
+            let mut du_groupe = avertissements_du_groupe(*g, membres, c, statut, taux);
+            // Story 85-8a1 (AC-4) — un code d'achat ou d'acquisition sur la base
+            // d'un compte de produit, au débit comme au crédit : émis ici, non dans
+            // `avertissements_du_groupe` que la concordance rejoue (un seul lieu).
+            if est_code_d_achat(c) {
+                du_groupe.extend(
+                    membres
+                        .iter()
+                        .filter(|(l, v)| !v.role.is_tax() && l.account_type == AccountType::Revenue)
+                        .map(|(l, v)| AvertissementTva {
+                            code: CodeAvertissementTva::PurchaseCodeOnRevenue,
+                            ligne: l.rang,
+                            groupe: v.group,
+                            attendu: None,
+                            trouve: None,
+                            categorie: None,
+                        }),
+                );
+                du_groupe.sort_by_key(|a| a.ligne);
+            }
+            sortie.extend(du_groupe);
         }
     }
     Ok(sortie)

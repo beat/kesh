@@ -5468,6 +5468,7 @@ journal-entries-vat-no-recoverable-account = Kein aktives, bebuchbares Konto hat
 journal-entries-vat-untagged-line = Auf dem Konto { $number } ist bereits eine MWST-Zeile erfasst: Codieren Sie sie, um sie mit ihrer Grundlage zu verbinden.
 journal-entries-vat-warning-amount-deviation = Zeile { $line }: erwartete MWST { $expected }, erfasst { $found }
 journal-entries-vat-warning-rate-missing-at-date = Zeile { $line }: kein Satz der Kategorie { $category } an diesem Datum
+journal-entries-vat-warning-purchase-code-on-revenue = Zeile { $line }: ein Einkaufs- oder Bezugsteuercode auf einem Ertragskonto — dieser Betrag wird in Ziffer 200 der Abrechnung nicht berücksichtigt; ein Bezugsteuercode verändert zudem die Bemessungsgrundlage der Bezugsteuer (Ziffern 382/383). Prüfen Sie den Code.
 journal-entries-vat-role-tax = MWST
 journal-entries-vat-entry-base = Deklarierte Grundlage { $amount }
 
@@ -5527,6 +5528,7 @@ vat-form-warning-non-deductible-not-split = Vorsteuer über den abziehbaren Ante
 vat-form-warning-correction-negative = Ziffer der Vorsteuerkorrektur negativ
 # Story 83-4a (Entscheid Q-4a-1) — MWST zum Satz einer anderen Periode als das Datum der Zeile.
 vat-form-warning-rate-of-other-period = MWST zum Satz einer anderen Periode als das Buchungsdatum
+vat-form-warning-purchase-code-on-revenue = Eine Ertragszeile trägt einen Einkaufs- oder Bezugsteuercode: Dieser Betrag wird in Ziffer 200 nicht berücksichtigt; ein Bezugsteuercode verändert zudem die Bemessungsgrundlage der Bezugsteuer (Ziffern 382/383). Prüfen Sie den Code vor der Einreichung.
 # Story 83-2b (Epic 83) — der Bildschirm Monatlich → MWST-Abrechnung.
 nav-vat-form = MWST-Abrechnung
 vat-form-title = MWST-Abrechnung
@@ -6264,6 +6266,7 @@ invoices-not-coded-flat-rate = Dieses Jahr wird nach Pauschalsteuersatz abgerech
 invoices-not-coded-received = Dieses Jahr wird nach vereinnahmten Entgelten abgerechnet, die diese Abrechnung noch nicht erfasst: Die Rechnung wird ohne MWST-Code gebucht.
 invoices-not-coded-unknown-reason = VAT_DOCUMENT_NOT_CODED ({ $reason }) { $details }
 invoices-not-coded-origin-not-coded = Die ursprüngliche Rechnung ist nicht codiert: Die Entgeltsminderung wird ohne MWST-Code gebucht und geht nicht in Ziffer 235 der Abrechnung ein. Codieren Sie den Verkauf und seine Minderung gemeinsam.
+invoices-not-coded-purchase-code-on-sale = Eine Zeile des Verkaufs trägt einen Einkaufs- oder Bezugsteuercode: Die Entgeltsminderung wird ohne MWST-Code gebucht und geht nicht in Ziffer 235 der Abrechnung ein. Codieren Sie den Verkauf mit einem Verkaufscode und buchen Sie die Minderung neu.
 invoices-not-coded-code-unusable-code = Ein MWST-Code des Verkaufs ist am Datum der Entgeltsminderung nicht mehr verwendbar (deaktiviert oder für die Steuerpflicht oder die Methode dieses Jahres nicht gültig): Die Entgeltsminderung wird ohne MWST-Code gebucht. Bitten Sie einen Administrator, den Code zu prüfen, und codieren Sie die Buchung danach.
 invoices-not-coded-code-unusable-expense = Das Ertragskonto des Verkaufs ist zu einem Aufwandkonto geworden: Die Entgeltsminderung wird ohne MWST-Code gebucht. Bitten Sie einen Administrator, die Kontoart wiederherzustellen, und codieren Sie die Buchung danach.
 invoices-not-coded-code-unusable-account = Ein Konto der Buchung kann den MWST-Code des Verkaufs nicht mehr tragen: Die Entgeltsminderung wird ohne MWST-Code gebucht. Bitten Sie einen Administrator, den Kontenplan und die für die Fakturierung bestimmten Konten zu prüfen, und codieren Sie die Buchung danach.

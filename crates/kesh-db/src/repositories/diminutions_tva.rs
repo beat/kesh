@@ -33,7 +33,7 @@ use std::collections::HashSet;
 
 use chrono::NaiveDate;
 use kesh_core::accounting::vat_lines::{
-    CodeRefusTva, RaisonNonServi, ServiceDocumentsCodes, service_documents_codes,
+    CodeRefusTva, RaisonNonServi, ServiceDocumentsCodes, est_code_d_achat, service_documents_codes,
 };
 use kesh_core::accounting::vat_settings::StatutTva;
 use serde_json::{Value, json};
@@ -86,6 +86,13 @@ pub fn avertissement_annee_non_servie(raison: RaisonNonServi) -> Value {
 /// diminution (AC-1 étape 4), `details.refusal` = le code stable du refus.
 pub fn avertissement_code_inutilisable(refus: CodeRefusTva) -> Value {
     avertissement("code_unusable", Some(("refusal", json!(refus.as_str()))))
+}
+
+/// Story 85-8a1 (AC-1, C-8a1-7) — `purchase_code_on_sale` : une ligne de la
+/// version codée porte un code d'achat ou d'acquisition (vente retouchée) ; la
+/// diminution ne le recopie jamais. `details.reason` seul, sans autre champ.
+pub fn avertissement_code_d_achat() -> Value {
+    avertissement("purchase_code_on_sale", None)
 }
 
 /// `untaxed_part` : des parts sans TVA d'un solde codé n'atteignent pas le
@@ -252,9 +259,14 @@ pub async fn juger_gel_version_codee(
 ///   si l'étape 4 est atteinte, ou si une issue demande le jugement du gel ; son
 ///   erreur (recoupement de la vente, `SALE_VAT_NOT_FOUND`) remonte telle quelle.
 ///
-/// Étape 4 : les contrôles de l'Epic 81 sur la version codée (sans écrire),
-/// puis le gel ([`juger_gel_version_codee`]) ; un refus de rang 2 à 8 → repli
-/// `code_unusable` ; un refus de rang 1, 9 ou 10 → [`DbError::Invariant`].
+/// Étape 4 : d'abord les codes de la version codée (Story 85-8a1, AC-1) — si
+/// l'un est un code d'achat ou d'acquisition ([`est_code_d_achat`], lu par le
+/// genre, sur le code et jamais sur le compte), le gel est jugé puis la
+/// diminution se replie, signalée `purchase_code_on_sale` (C-8a1-11 : ce repli
+/// ne contourne jamais `VAT_PERIOD_FILED`) ; sinon les contrôles de l'Epic 81
+/// sur la version codée (sans écrire), puis le gel ([`juger_gel_version_codee`])
+/// ; un refus de rang 2 à 8 → repli `code_unusable` ; un refus de rang 1, 9 ou
+/// 10 → [`DbError::Invariant`].
 pub async fn decider_codage_diminution<F>(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
@@ -284,8 +296,14 @@ where
             }
         }
     }
-    // Étape 4 : contrôles, puis gel.
+    // Étape 4 : codes d'achat (85-8a1), contrôles, puis gel.
     let lignes = version_codee()?;
+    if porte_un_code_d_achat(tx, company_id, &lignes).await? {
+        juger_gel_version_codee(tx, company_id, date, &lignes).await?;
+        return Ok(DecisionDiminution::ReplierSignale(
+            avertissement_code_d_achat(),
+        ));
+    }
     let refus = controler_sans_ecrire(tx, company_id, date, &lignes).await?;
     juger_gel_version_codee(tx, company_id, date, &lignes).await?;
     match refus {
@@ -296,8 +314,35 @@ where
     }
 }
 
+/// Story 85-8a1 (AC-1) — `true` si une ligne de `lines` porte un code d'achat
+/// ou d'acquisition de la société, lu par
+/// [`super::vat_lines::code_lu_de_la_societe`] dans la transaction de
+/// l'appelant (un code inconnu ne replie pas : le rang 1 le refusera).
+async fn porte_un_code_d_achat(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    lignes: &[NewJournalEntryLine],
+) -> Result<bool, DbError> {
+    let mut ids: Vec<i64> = lignes
+        .iter()
+        .filter_map(|l| l.vat.as_ref().map(|v| v.code_id))
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    for id in ids {
+        if let Some(c) = super::vat_lines::code_lu_de_la_societe(tx, company_id, id).await?
+            && est_code_d_achat(&c)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Les contrôles de fond de l'Epic 81 sur `lignes`, sans écrire : `None` si
-/// rien n'est refusé (avertissements base × taux jetés, C-5-8), le code d'un
+/// rien n'est refusé (avertissements jetés : base × taux, C-5-8 ; et
+/// `VAT_PURCHASE_CODE_ON_REVENUE`, que la version codée ne peut porter — un
+/// code d'achat l'a repliée avant, Story 85-8a1, AC-9), le code d'un
 /// refus repliable, ou [`DbError::Invariant`] pour un défaut de construction.
 /// Sans ligne codée, rien n'est lu.
 async fn controler_sans_ecrire(

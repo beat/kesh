@@ -1274,6 +1274,8 @@ fn codes_d_avertissement_dans_les_deux_sens_et_bloquants() {
         (VAT_FORM_CORRECTION_NEGATIVE, false),
         // Story 83-4a (Q-4a-1, C-4a-14) : taux d'une autre période, non bloquant.
         (VAT_FORM_RATE_OF_OTHER_PERIOD, false),
+        // Story 85-8a1 (AC-6, C-8a1-6) : code d'achat sur un produit, non bloquant.
+        (VAT_FORM_PURCHASE_CODE_ON_REVENUE, false),
     ];
     assert_eq!(CodeAvertissementFormulaire::ALL.len(), attendus.len());
     for (code, (s, bloquant)) in CodeAvertissementFormulaire::ALL.iter().zip(attendus) {
@@ -2955,4 +2957,75 @@ fn vente_au_nouveau_taux_avant_le_changement_signalee() {
         lignes.into_iter().map(contre_passee).collect(),
     );
     assert!(avert(&f, CodeAvertissementFormulaire::RateOfOtherPeriod).is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// Story 85-8a1 (AC-6) — le code d'achat sur un compte de produit au décompte
+// ---------------------------------------------------------------------------
+
+/// Une ligne de base au crédit d'un compte de produit.
+fn base_sur_produit(
+    id: i64,
+    entry: i64,
+    jour: NaiveDate,
+    code: i64,
+    credit: Decimal,
+) -> LigneCodeeLue {
+    let mut l = base(id, entry, jour, code, dec!(0), credit);
+    l.account_type = AccountType::Revenue;
+    l
+}
+
+/// La ligne `purchase` d'un produit est signalée et non comptée ; la ligne
+/// `acquisition` signalée **et** comptée à la base du 38x, de signe débit −
+/// crédit (C-8a1-10) ; la même ligne sur une charge, un code de vente et une
+/// ligne étrangère ne sont pas signalés. Non bloquant (M-C4, M-C6).
+#[test]
+fn s8a1_un_code_d_achat_sur_un_produit_est_signale_au_decompte() {
+    let jour = d(2024, 5, 2);
+    let mut sur_charge = base(5, 5, jour, 1, dec!(0), dec!(30));
+    sur_charge.account_type = AccountType::Expense;
+    let f = calcul(
+        an_2024(),
+        vec![
+            c(1, Purchase, None, None),
+            c(2, Acquisition, None, Some("normal")),
+            c(3, Sale, None, Some("normal")),
+            code_de_fixture(4, Purchase, None, None, juridiction_etrangere()),
+        ],
+        vec![
+            base_sur_produit(1, 1, jour, 1, dec!(40)),
+            base_sur_produit(2, 2, jour, 2, dec!(100)),
+            base_sur_produit(3, 3, jour, 3, dec!(200)),
+            base_sur_produit(4, 4, jour, 4, dec!(10)),
+            sur_charge,
+        ],
+    );
+    let signales: Vec<(Option<i64>, bool)> =
+        avert(&f, CodeAvertissementFormulaire::PurchaseCodeOnRevenue)
+            .iter()
+            .map(|w| (w.line_id, w.blocking))
+            .collect();
+    assert_eq!(signales, vec![(Some(1), false), (Some(2), false)]);
+    assert!(
+        ligne(&f, 1).contributions.is_empty(),
+        "base d'un achat non comptée"
+    );
+    // L'acquisition compte à la base du 38x, de signe débit − crédit.
+    assert_eq!(
+        par_taux(&f.acquisitions, 383),
+        vec![(dec!(8.1), dec!(-100), dec!(0))]
+    );
+    // La vente du code de vente seule entre au 200.
+    assert_eq!(ch(&f, 200), dec!(200));
+    assert_eq!(
+        avert(&f, CodeAvertissementFormulaire::ForeignLineIgnored).len(),
+        1,
+        "la ligne étrangère : son seul avertissement"
+    );
+    assert!(!CodeAvertissementFormulaire::PurchaseCodeOnRevenue.est_bloquant());
+    assert_eq!(
+        CodeAvertissementFormulaire::PurchaseCodeOnRevenue.as_str(),
+        "VAT_FORM_PURCHASE_CODE_ON_REVENUE"
+    );
 }

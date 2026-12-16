@@ -5469,6 +5469,7 @@ journal-entries-vat-no-recoverable-account = Nessun conto attivo e imputabile ha
 journal-entries-vat-untagged-line = Una riga IVA è già registrata sul conto { $number }: codificatela per collegarla alla sua base.
 journal-entries-vat-warning-amount-deviation = Riga { $line }: IVA attesa { $expected }, registrata { $found }
 journal-entries-vat-warning-rate-missing-at-date = Riga { $line }: nessuna aliquota della categoria { $category } a questa data
+journal-entries-vat-warning-purchase-code-on-revenue = Riga { $line }: un codice d’acquisto o d’acquisizione su un conto di ricavo — questo importo non sarà considerato nella cifra 200 del rendiconto; un codice d’acquisizione modifica inoltre la base delle acquisizioni (cifre 382/383). Verificate il codice.
 journal-entries-vat-role-tax = IVA
 journal-entries-vat-entry-base = Base dichiarata { $amount }
 
@@ -5528,6 +5529,7 @@ vat-form-warning-non-deductible-not-split = Imposta precedente dedotta oltre la 
 vat-form-warning-correction-negative = Cifra di correzione dell’imposta precedente negativa
 # Story 83-4a (decisione Q-4a-1) — IVA all’aliquota di un altro periodo rispetto alla data della riga.
 vat-form-warning-rate-of-other-period = IVA all’aliquota di un periodo diverso dalla data della registrazione
+vat-form-warning-purchase-code-on-revenue = Una riga di ricavo porta un codice d’acquisto o d’acquisizione: questo importo non sarà considerato nella cifra 200; un codice d’acquisizione modifica inoltre la base delle acquisizioni (cifre 382/383). Verificate il codice prima del deposito.
 # Story 83-2b (Epic 83) — la schermata Mensile → Rendiconto IVA.
 nav-vat-form = Rendiconto IVA
 vat-form-title = Rendiconto IVA
@@ -6265,6 +6267,7 @@ invoices-not-coded-flat-rate = Quest’anno è conteggiato con l’aliquota forf
 invoices-not-coded-received = Quest’anno è conteggiato secondo le controprestazioni ricevute, che questo rendiconto non conteggia ancora: la fattura si registra senza codice IVA.
 invoices-not-coded-unknown-reason = VAT_DOCUMENT_NOT_CODED ({ $reason }) { $details }
 invoices-not-coded-origin-not-coded = La fattura d’origine non è codificata: la diminuzione si registra senza codice IVA e non entra nella cifra 235 del rendiconto. Codificate insieme la vendita e la sua diminuzione.
+invoices-not-coded-purchase-code-on-sale = Una riga della vendita porta un codice d’acquisto o d’acquisizione: la diminuzione si registra senza codice IVA e non entra nella cifra 235 del rendiconto. Ricodificate la vendita con un codice di vendita, poi rifate la diminuzione.
 invoices-not-coded-code-unusable-code = Un codice IVA della vendita non è più utilizzabile alla data della diminuzione (disattivato, o non valido per l’assoggettamento o il metodo di quest’anno): si registra senza codice IVA. Chiedete a un amministratore di verificare il codice, poi codificate la scrittura.
 invoices-not-coded-code-unusable-expense = Il conto di ricavo della vendita è diventato un conto di costo: la diminuzione si registra senza codice IVA. Chiedete a un amministratore di ripristinare il tipo del conto, poi codificate la scrittura.
 invoices-not-coded-code-unusable-account = Un conto della scrittura non può più portare il codice IVA della vendita: la diminuzione si registra senza codice IVA. Chiedete a un amministratore di verificare il piano dei conti e i conti designati per la fatturazione, poi codificate la scrittura.

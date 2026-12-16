@@ -5474,6 +5474,7 @@ journal-entries-vat-no-recoverable-account = No active, postable account has the
 journal-entries-vat-untagged-line = A VAT line is already entered on account { $number }: code it to link it to its base.
 journal-entries-vat-warning-amount-deviation = Line { $line }: expected VAT { $expected }, entered { $found }
 journal-entries-vat-warning-rate-missing-at-date = Line { $line }: no rate of category { $category } at this date
+journal-entries-vat-warning-purchase-code-on-revenue = Line { $line }: a purchase or acquisition code on a revenue account — this amount will not be taken into account in box 200 of the return; an acquisition code also changes the acquisition tax base (boxes 382/383). Check the code.
 journal-entries-vat-role-tax = VAT
 journal-entries-vat-entry-base = Declared base { $amount }
 
@@ -5533,6 +5534,7 @@ vat-form-warning-non-deductible-not-split = Input tax deducted beyond the deduct
 vat-form-warning-correction-negative = Input-tax correction box negative
 # Story 83-4a (decision Q-4a-1) — VAT at the rate of another period than the line's date.
 vat-form-warning-rate-of-other-period = VAT at the rate of a period other than the entry date
+vat-form-warning-purchase-code-on-revenue = A revenue line carries a purchase or acquisition code: this amount will not be taken into account in box 200; an acquisition code also changes the acquisition tax base (boxes 382/383). Check the code before filing.
 # Story 83-2b (Epic 83) — the Monthly → VAT return screen.
 nav-vat-form = VAT return
 vat-form-title = VAT return
@@ -6270,6 +6272,7 @@ invoices-not-coded-flat-rate = This year is reported at the flat tax rate, which
 invoices-not-coded-received = This year is reported on payments received, which this return does not count yet: the invoice is posted without a VAT code.
 invoices-not-coded-unknown-reason = VAT_DOCUMENT_NOT_CODED ({ $reason }) { $details }
 invoices-not-coded-origin-not-coded = The original invoice is not coded: the reduction is posted without a VAT code and does not enter box 235 of the return. Code the sale and its reduction together.
+invoices-not-coded-purchase-code-on-sale = A line of the sale carries a purchase or acquisition code: the reduction is posted without a VAT code and does not enter box 235 of the return. Recode the sale with a sales code, then redo the reduction.
 invoices-not-coded-code-unusable-code = A VAT code of the sale can no longer be used at the date of the reduction (deactivated, or not valid for the registration or the method of that year): the reduction is posted without a VAT code. Ask an administrator to check the code, then code the entry.
 invoices-not-coded-code-unusable-expense = The revenue account of the sale has become an expense account: the reduction is posted without a VAT code. Ask an administrator to restore the account type, then code the entry.
 invoices-not-coded-code-unusable-account = An account of the entry can no longer carry the sale’s VAT code: the reduction is posted without a VAT code. Ask an administrator to check the chart of accounts and the accounts designated for invoicing, then code the entry.
