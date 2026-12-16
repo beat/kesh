@@ -1572,6 +1572,29 @@ async fn m3_le_de_rapprochement_d_une_ecriture_codee_en_periode_deposee(pool: My
     let m = monter(&pool).await;
     let deposee = encaissement_code_rattache(&m, "2026-02-12").await;
     let ouverte = encaissement_code_rattache(&m, "2026-04-14").await;
+    // Revue de code P5 (L-b) : un encaissement **non codé** du T1 (créance
+    // soldée par la banque), rattaché.
+    let (ledger, non_codee) = banque_et_transaction(&m, "108.10", "2026-02-13").await;
+    let entree = saisir(
+        &m.c,
+        json!({
+            "entryDate": "2026-02-13",
+            "journal": "Banque",
+            "description": "encaissement non codé",
+            "lines": [
+                { "accountId": ledger, "debit": "108.10", "credit": "0" },
+                { "accountId": m.c.seeded.accounts["1100"], "debit": "0", "credit": "108.10" },
+            ],
+        }),
+    )
+    .await;
+    let (s, b) = post(
+        &m.c,
+        &format!("/api/v1/reconciliation/transactions/{non_codee}/link-entry"),
+        json!({ "journalEntryId": entree }),
+    )
+    .await;
+    assert_eq!(s, 200, "rattachement : {b}");
     let vue = |t: i64| format!("/api/v1/reconciliation/transactions/{t}");
     let (s, avant) = get(&m.c, &vue(deposee)).await;
     assert_eq!(s, 200, "{avant}");
@@ -1587,6 +1610,12 @@ async fn m3_le_de_rapprochement_d_une_ecriture_codee_en_periode_deposee(pool: My
     assert_eq!(v["cancelBlockedLabel"], "2026-01-01/2026-03-31", "{v}");
     let (s, e) = post(&m.c, &format!("{}/cancel", vue(deposee)), json!({})).await;
     assert_eq!((s, code_erreur(&e)), (409, "VAT_PERIOD_FILED"), "{e}");
+    // Cas négatif (revue de code P5, L-b) : écriture non codée, période déposée —
+    // annoncée annulable, et annulée.
+    let (_, v) = get(&m.c, &vue(non_codee)).await;
+    assert_eq!(v["cancellable"], json!(true), "{v}");
+    let (s, b) = post(&m.c, &format!("{}/cancel", vue(non_codee)), json!({})).await;
+    assert_eq!(s, 200, "{b}");
     // Cas négatif : période non déposée — annoncée annulable, et annulée.
     let (_, v) = get(&m.c, &vue(ouverte)).await;
     assert_eq!(v["cancellable"], json!(true), "{v}");

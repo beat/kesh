@@ -952,6 +952,24 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
     **nextest complète `review-p4` : 9015/9015 passés, 29 ignorés** ; **E2E partiel `e2e-review-p4`**
     (invoices-settlement-cancel, reconciliation-cancel, reconciliation-link-entry, diminutions-codees) :
     **12 passés, 0 échec**. Frontend non touché : pas de `front.sh`.
+- 2026-12-16 — **Revue de code P5** (passe ciblée sur `449db2445`, Haiku) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW
+  (rapport `85-5-review-p5.md`). Constat de l'orchestrateur sur M1 : le mtime 06:51:54 des deux fichiers de test est
+  celui de **tous** les `.rs` du worktree (`kesh-core/src/lib.rs` compris) — le `touch` de `cible_propre`
+  (`fraicheur`, C-0-16) au démarrage de l'E2E, non une édition ; le coordinateur demande néanmoins le gate complet
+  rejoué à la tête après le lot P5, qui répond à M1. LOW L-a (doc de `le_gel_tient_sur_chaque_geste`) et L-c (puce du
+  manuel fournisseur) corrigés par l'orchestrateur avant la sixième passe, hors production, non commités ; L-b et L-d
+  et le gate complet portés par l'agent de développement (lot P5, ci-dessous).
+  - **L-b corrigé** (tests, hors production) — cas négatif « écriture **non codée** datée d'une période déposée »
+    ajouté aux deux tests serveur du lot P4 : `m3_le_de_rapprochement_d_une_ecriture_codee_en_periode_deposee`
+    (encaissement non codé du T1, `D banque / C débiteurs`, rattaché : annoncé annulable, annulé en `200`) et
+    `l_annulation_d_un_achat_code_en_periode_deposee_est_annoncee` (achat du T1 dont l'écriture est décodée par SQL —
+    montage d'une pièce antérieure au codage, une année servie exigeant un code à la validation : annoncé
+    annulable, annulé en `200`).
+  - **L-d corrigé** (manuel) — « (depuis la release de l'Epic~85) » retiré des deux puces
+    (`factures-fournisseurs-et-paiements.tex`, `reconciliation-bancaire.tex`). Motif : le manuel utilisateur ne date
+    aucune autre règle de l'Epic 85 ; seul le chapitre de mise à jour de l'administration nomme une version non
+    publiée, par son epic (`sec:maj-epic-85`), et le numéro n'est connu qu'au tag. Ne rien dater dans le manuel
+    utilisateur est la convention la plus sûre : rien à reprendre au tag.
 
 ## Dev Agent Record
 
