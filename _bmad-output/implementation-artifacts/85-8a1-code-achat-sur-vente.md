@@ -443,8 +443,9 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
   raison neuve `purchase_code_on_sale` de `VAT_DOCUMENT_NOT_CODED`.
 - **TVA, code d'achat sur un compte de produit** : une écriture (saisie, assistant, attributs de ligne, recodage,
   rapprochement) dont une ligne de produit
-  porte un code d'achat ou d'acquisition est désormais **signalée** à la saisie, à l'audit et au décompte : cette vente
-  n'est pas comptée au chiffre 200. Jamais refusée. ⚠️ API : avertissement neuf `VAT_PURCHASE_CODE_ON_REVENUE` dans
+  porte un code d'achat ou d'acquisition est désormais **signalée** à la saisie, à l'audit et au décompte : ce montant
+  n'est pas pris en compte au chiffre 200, et un code d'acquisition modifie en outre la base des acquisitions
+  (chiffres 382/383). Jamais refusée. ⚠️ API : avertissement neuf `VAT_PURCHASE_CODE_ON_REVENUE` dans
   `warnings` (et `vatWarnings` à l'audit) ; avertissement neuf `VAT_FORM_PURCHASE_CODE_ON_REVENUE` dans la liste des
   avertissements du formulaire.
 
@@ -508,7 +509,9 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
 - **C-8a1-10** — *La contribution d'une base d'acquisition sur un produit ne change pas* (validation P1) : elle
   compte à la base du 38x, de signe débit − crédit (`vat_form.rs:1778-1802`) ; la story signale, elle ne recalcule
   pas (principe 8 ; changer la contribution serait une règle du formulaire à décider par le décideur TVA, hors
-  story). Le texte « cette vente ne sera pas comptée au chiffre 200 » reste vrai. Réversible.
+  story). Le texte « cette vente ne sera pas comptée au chiffre 200 » reste vrai. Réversible. *(Annoté le 2026-12-16,
+  revue de code P2 : ce texte a été remplacé à la revue de code P1, décision du coordinateur (option b), par « Ce
+  montant ne sera pas pris en compte au chiffre 200 … », qui vaut au débit comme au crédit.)*
 
 - **C-8a1-11** — *Le repli d'un code d'achat juge le gel* (validation P2) : l'AC-1 replie avant les contrôles de rang,
   donc avant le point où l'étape 4 juge le gel ; sans appel explicite, une version codée d'un code d'achat datée d'une
@@ -760,3 +763,4 @@ sans `match` (PDF `pdf/vat_form.rs:397`, CSV `csv.rs:1320`, titres `routes/vat_p
   nextest ciblé `binary(textes_coherents) | package(kesh-i18n)` 110/110 (G33 comprise) ; Vitest ciblé 3 fichiers
   31/31 ; `front.sh` vert (check, lint-i18n-ownership, 9262 Vitest en 525 fichiers, build) ; E2E partiel
   `journal-entry-purchase-code-on-revenue` 1/1 (place 1, port 3858).
+- 2026-12-16 — **Revue de code P2** (passe ciblée sur `2acaa7399`, modèle C) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW**, remédiés par l'orchestrateur, hors production : M1 — les notes de version disaient encore « cette vente n'est pas comptée au chiffre 200 » (le Change Log P1 affirmait à tort qu'il ne restait que des relevés passés) : phrase neutre. L1 — C-8a1-10 annoté (texte remplacé). L2 — la fiche `split` 85-8a annotée (textes périmés). L3 — « rouges sur l'ancien texte » (Change Log P1) n'est appuyé par aucun journal de mutation : c'est vrai par construction (les assertions comparent le texte exact), non mesuré. Valeur grepée (`cette vente n`) : ne reste que dans des entrées passées du Change Log et dans C-8a1-10 annoté. Une passe ciblée P3 suit.
