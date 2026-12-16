@@ -327,7 +327,7 @@ Lignes imprimées qu'offre la page, conditions de paiement tenant sur la ligne d
     \item Il compte les mentions de TVA des codes des lignes comme si la date était assujettie, et dans chacune des quatre langues~: une inscription posée plus tard avec effet rétroactif, ou un changement de langue du client, ne rend aucune facture validée inimprimable. Une facture codée à la limite exacte, datée hors inscription, peut donc être refusée alors qu'elle tiendrait. % R471
     \item Les conditions de paiement s'impriment à gauche du total, sur sa ligne, sans jamais le chevaucher~; trop longues, elles passent à la ligne, et chaque ligne de plus se paie en place. % R472
     \item Refusée faute de place, la facture n'a ni numéro ni écriture, et reste modifiable. % R058
-    \item Une facture sans code TVA que le pied complet ne logerait pas, ancienne ou neuve, s'imprime avec l'ancien récapitulatif~: sous-total, TVA par taux, arrondi, mêmes montants. Une facture validée avant cette version ne devient ainsi jamais inimprimable. % R473
+    \item Une facture sans code TVA que le pied complet ne logerait pas, ancienne ou neuve, s'imprime avec l'ancien récapitulatif~: sous-total, TVA par taux, arrondi, mêmes montants. Et si les conditions de paiement d'une facture déjà validée ne tiennent plus sur plusieurs lignes, elles se réduisent au rendu à une seule ligne terminée par «~...~»~: une facture validée ne devient jamais inimprimable. % R473
     \item Une facture sur plusieurs pages n'existe pas encore~: elle viendra par un epic séparé (\#1374). % R489
     \item Limite~: le rappel d'une facture qui remplit juste sa page peut être refusé faute de place, pied et mentions compris. Annulez-la par un avoir et refaites-la sur deux factures. % R059
 \end{itemize}
@@ -696,7 +696,7 @@ Sous les lignes, le PDF d'une facture et d'un avoir imprime le pied~: le \emph{N
 \keshregles
 
 \begin{itemize}
-    \item Les montants du pied sont ceux de la facture~: le PDF ne recalcule rien. Un document sans taux supérieur à zéro et sans arrondi n'imprime que son total. % R474
+    \item Les montants du pied sont ceux de la facture~: le PDF ne recalcule rien. Un document sans taux supérieur à zéro et sans arrondi n'imprime que son total. Sans taux supérieur à zéro, le total s'intitule «~Total~», sans «~TTC~». % R474
     \item Les taux s'écrivent comme à l'écran, dans la langue du document~: «~8,1~\%~» en français, «~8.1~\%~» en allemand, «~8.1\%~» en italien et en anglais~; un taux entier «~8~\%~» ou «~8\%~». Au pied, dans la colonne \emph{TVA} des lignes et à l'ancien récapitulatif. % R475
     \item La mention se lit sur le chiffre du formulaire du code, jamais sur son nom~: chiffre 220, «~Prestation exonérée de la TVA suisse (art.~23 ou 107 LTVA)~»~; chiffre 221, «~Prestation fournie à l'étranger, non soumise à la TVA suisse~»~; chiffre 225, «~Transfert selon la procédure de déclaration (art.~38 LTVA)~»~; chiffre 230, «~Prestation exclue du champ de l'impôt (art.~21 LTVA)~». % R476
     \item Les autres codes (imposables, diminutions, hors champ) n'appellent aucune mention, ni une ligne sans code. Chaque mention s'imprime une fois, même pour plusieurs lignes. % R477

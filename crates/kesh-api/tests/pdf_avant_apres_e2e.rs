@@ -460,7 +460,7 @@ async fn aucun_montant_ne_change_par_le_http(pool: MySqlPool) {
         let avant = montants_comparables(&avant, &LIBELLES_FRANCAIS, qr);
         let apres = montants_comparables(&empreinte(pdf).textes, &LIBELLES_FRANCAIS, qr);
         assert!(
-            avant.iter().any(|(g, m)| g == "Total TTC" && m.len() == 1),
+            avant.iter().any(|(g, m)| g == "total" && m.len() == 1),
             "{nom} : l'oracle doit lire le total"
         );
         if avant != apres {

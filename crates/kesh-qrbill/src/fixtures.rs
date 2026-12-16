@@ -44,7 +44,10 @@ fn pied_des(lignes: &[InvoiceLinePdf], arrondi: Decimal, code_id: Option<i64>) -
 pub struct LibellesDesMontants<'a> {
     /// Le mot du libellé d'une ligne de TVA (`VAT`, `TVA`…), suivi d'un taux.
     pub tva: &'a str,
-    /// Les libellés exacts dont le montant se compare tel quel (total, arrondi, rappel…).
+    /// Les libellés du total : « TTC » d'avant et d'après, et le « Total » sans taxe d'un pied
+    /// sans taux positif (revue P2 de la 85-6).
+    pub total: &'a [&'a str],
+    /// Les libellés exacts dont le montant se compare tel quel (arrondi, rappel…).
     pub exacts: &'a [&'a str],
     /// Les libellés de la première ligne du pied : le sous-total d'avant, le net d'après.
     pub sous_total: &'a [&'a str],
@@ -53,26 +56,16 @@ pub struct LibellesDesMontants<'a> {
 /// Les libellés anglais (`QrBillI18n::default()`) de l'oracle d'AC-3.
 pub const LIBELLES_ANGLAIS: LibellesDesMontants<'static> = LibellesDesMontants {
     tva: "VAT",
-    exacts: &[
-        "Total (incl. VAT)",
-        "Rounding",
-        "Already paid",
-        "Amount due",
-        "Reminder fees",
-    ],
+    total: &["Total (incl. VAT)", "Total"],
+    exacts: &["Rounding", "Already paid", "Amount due", "Reminder fees"],
     sous_total: &["Subtotal", "Net"],
 };
 
 /// Les libellés français de l'oracle d'AC-3.
 pub const LIBELLES_FRANCAIS: LibellesDesMontants<'static> = LibellesDesMontants {
     tva: "TVA",
-    exacts: &[
-        "Total TTC",
-        "Arrondi",
-        "Déjà réglé",
-        "Reste à payer",
-        "Frais de rappel",
-    ],
+    total: &["Total TTC", "Total"],
+    exacts: &["Arrondi", "Déjà réglé", "Reste à payer", "Frais de rappel"],
     sous_total: &["Sous-total", "Net"],
 };
 
@@ -128,7 +121,13 @@ pub fn montants_comparables(
     let prefixe = format!("{} ", l.tva);
     let mut tva = montants(&|t: &str| t.starts_with(&prefixe) && t.contains('%'));
     tva.sort();
-    let mut groupes = vec![("TVA par taux".to_string(), tva)];
+    let mut groupes = vec![
+        ("TVA par taux".to_string(), tva),
+        (
+            "total".to_string(),
+            montants(&|t: &str| l.total.contains(&t)),
+        ),
+    ];
     for libelle in l.exacts {
         groupes.push((libelle.to_string(), montants(&|t: &str| t == *libelle)));
     }

@@ -486,7 +486,7 @@ fn aucun_montant_ne_change() {
         assert!(
             avant
                 .iter()
-                .any(|(groupe, m)| groupe.starts_with("Total") && !m.is_empty()),
+                .any(|(groupe, m)| groupe == "total" && !m.is_empty()),
             "{nom} : l'oracle doit lire le total"
         );
         for ((groupe, a), (_, b)) in avant.iter().zip(&apres) {
@@ -514,10 +514,19 @@ fn sans_tva_le_texte_ne_change_qu_aux_taux() {
             .find(|(n, _)| *n == nom)
             .map(|(_, pdf)| pdf)
             .expect("scénario");
+        // Le libellé du total d'une pièce sans taux positif est devenu « Total » (revue P2,
+        // décision du coordinateur) : il se compare sous un même jeton.
         let sans_conditions = |textes: Vec<(f32, f32, String)>| {
             taux_normalises(textes)
                 .into_iter()
                 .filter(|(_, _, t)| t != conditions)
+                .map(|(x, y, t)| {
+                    if t == "Total (incl. VAT)" && x < 179.0 {
+                        (x, y, "Total".to_string())
+                    } else {
+                        (x, y, t)
+                    }
+                })
                 .collect::<Vec<_>>()
         };
         let avant = sans_conditions(textes_de_reference(nom));
@@ -535,9 +544,18 @@ fn sans_tva_le_texte_ne_change_qu_aux_taux() {
                 .map(|(_, y, _)| *y)
                 .unwrap_or_else(|| panic!("{nom} : « {t} » absent"))
         };
+        assert!(
+            !textes.iter().any(|(_, _, t)| t == "Total (incl. VAT)"),
+            "{nom} : sans taux positif, le total s'intitule « Total »"
+        );
+        let total_y = textes
+            .iter()
+            .find(|(x, _, t)| t == "Total" && *x < 179.0)
+            .map(|(_, y, _)| *y)
+            .expect("le libellé du total");
         assert_eq!(
             y_de(conditions),
-            y_de("Total (incl. VAT)"),
+            total_y,
             "{nom} : les conditions sur la ligne du total"
         );
     }

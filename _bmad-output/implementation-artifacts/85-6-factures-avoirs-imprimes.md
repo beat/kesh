@@ -440,9 +440,14 @@ prestation, sans que je l'écrive à la main**.
   suffit », n'a pas été nécessaire : le cas courant (un taux, arrondi, une mention) loge **quatre** lignes, la facture à
   deux taux arrondie avec une mention **trois** (validable). Remplace C-6-17 (conditions réservées sous les mentions) ;
   règle aussi l'axe 2 (les conditions ne chevauchent plus le total, pour toute pièce). Table des places au manuel et à
-  `docs/api-external.md`, tenue par le test `la_table_des_places_du_manuel`. Limite connue : une pièce sans code validée
-  avant la 85-6, à la place exacte, dont les conditions ne tiennent plus sur une ligne dans la largeur libre, perd une
-  place — angle mort assumé, signalé au rapport (des conditions courantes tiennent sur une ligne).
+  `docs/api-external.md`, tenue par le test `la_table_des_places_du_manuel`. **Un rendu ne refuse jamais une pièce déjà
+  validée à cause de ses conditions** (revue P2, décision du coordinateur) : si les lignes ne tiennent pas avec les
+  conditions sur plusieurs lignes mais tiennent avec une seule, le rendu les réduit à une ligne terminée par « ... »
+  (`raccourcir_a`) ; la validation garde la réserve complète.
+- **C-6-23** (revue de code P2, décision du coordinateur, 2026-12-16) — *« Total » sans taux positif* : le libellé du
+  total d'un pied sans taux positif (facture toute à 0 %, société non assujettie) est `invoice-pdf-total` (« Total »),
+  « Total TTC » suggérant une taxe comprise ; `invoice-pdf-total-ttc` sinon (`cle_du_total`). Clé existante, quatre
+  locales et repli déjà « Total ».
 
 ## Notes de version
 
@@ -545,6 +550,36 @@ prestation, sans que je l'écrive à la main**.
     nextest complète (dev4) **9008/9008**, 31 ignorés (`review-p1.log`) ; `kesh-qrbill`+`kesh-core` 1129/1129
     (`qrbill-core-p1c.log`) ; `front.sh` : Vitest 9244/9244, check, lint, build verts ; E2E partiel (port 3859)
     35/35 (`e2e-review-p1/`). Captures refaites (`85-6/captures/85-6-*.png`).
+- 2026-12-16 — **Revue de code P2** (passe complète, modèle B) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW. Prémisses lues
+  au code.
+  - **M-1** (C-6-22 : une pièce ancienne à la place exacte, conditions longues, refusée au rendu) — confirmée
+    (`plancher_des_lignes` comptait `CONDITIONS_PAS × (n − 1)` pour toute pièce, garde `TooManyLines` du dessin) ;
+    **corrigé** selon la décision du coordinateur : au rendu seulement, si les lignes ne tiennent pas avec les
+    conditions sur plusieurs lignes mais tiennent avec une, elles se réduisent à une ligne terminée par « ... »
+    (`raccourcir_a`, généralisation de `raccourcir` à toute taille) ; la validation garde la réserve complète. Test
+    `un_rendu_ne_refuse_jamais_une_piece_validee_pour_ses_conditions` (8 lignes sans TVA, conditions de plus de 200
+    caractères : rendu Ok, une ligne « ... » sur la ligne du total, sans chevauchement ; contrôle refusé) ; test
+    d'accord contrôle/rendu : seul écart admis, ce cas (compté). Mutation (réduction retirée) : les deux tests
+    rouges (`mut-p2.log`). Manuel R473 et fiche C-6-22 (« limite connue » retirée).
+  - **Décision du coordinateur, absorbée** : « Total » au lieu de « Total TTC » quand le pied n'a aucun taux positif
+    (`cle_du_total`, clé existante `invoice-pdf-total`, « Total »/« Totale » dans les quatre locales et le repli) ;
+    test `le_libelle_du_total_suit_les_taux_du_pied`, tests de rendu ajustés, oracle des montants (groupe « total »
+    lisant les deux libellés), manuel R474, C-6-23.
+  - **H-8** : `grep -rnF '\og' docs/manual` rend encore les lignes 658, 660, 694, 704, 722 de
+    `rapports-comptables.tex` sur cette branche, **aucune** sur `epic/tva-5-documents` (corrigé là) ; non touché ici,
+    la fusion le reprendra.
+  - **L-1** — **corrigé** : références `apres-85-6/` (kesh-qrbill, kesh-api) recapturées au code final,
+    `sha256sum -c` des deux `sources.sha256` : 18 OK.
+  - **L-2** (lignes de conditions au-delà de la première sur toute la largeur) — **non fait** : la coupe changerait le
+    nombre de lignes des conditions longues, donc le contrôle (même s'il resterait accordé au rendu) ; la consigne
+    réservait le changement au cas où il ne touchait pas le contrôle.
+  - **L-3** — **corrigé** : la variable `x_du_pied` devient `x_pied`.
+  - `largeur_valeur`, devenue propre aux tests (`raccourcir_a` mesure à toute taille), est rangée dans `mod tests`
+    (garde `lexique_sondes` : ensemble clos des items de test hors de ce module).
+  - Gates : fmt ; clippy `-D warnings` vert (`clippy-p2b.log`) ; nextest complète (dev4) **9010/9010**, 31 ignorés
+    (`review-p2b.log` ; un run précédent, `review-p2.log`, 9009/9010 : la garde `lexique_sondes` sur
+    `largeur_valeur`, corrigée) ; `front.sh` (`review-p2/`) : check, lint, Vitest 9244/9244, build verts ; E2E partiel
+    (port 3859, `e2e-review-p2/`) 35/35 ; captures refaites.
 
 ## Dev Agent Record
 
