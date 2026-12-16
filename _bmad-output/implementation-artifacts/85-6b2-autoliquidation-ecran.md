@@ -39,9 +39,22 @@ validation (par le serveur). L'écran propose et laisse décider.
   `InvoiceWarnings` `:1747`).
 - Avertissements : `frontend/src/lib/features/invoices/invoice-warnings.ts` (table code → clé et repli, `:72-73`) ;
   types `frontend/src/lib/features/invoices/invoices.types.ts` (`:198-200`).
-- Codes : `frontend/src/lib/features/vat-codes/` — `VatCodeDialog.svelte`, `vat-codes.rules.ts` (miroir de
-  `valider_code`, garde G31), `vat-codes.types.ts` ; fixture `jeu-suisse.test-helper.ts` (trente et un codes **après
-  85-6b1**, qui la met à jour).
+- Codes : `frontend/src/lib/features/vat-codes/` — `VatCodeDialog.svelte` (corps `VatCodePayload` construit en
+  `save()`, `:248`), `vat-codes.rules.ts` (miroir de `valider_code`, garde G31 : forme imposée, une entrée par ligne),
+  `vat-codes.types.ts` (`VatCodeResponse`, `VatCodePayload` `:71`), `vat-codes.api.ts` (`payloadOf` `:91`, le corps
+  **plein** que renvoie la liste pour activer ou désactiver un code : `routes/(app)/settings/vat-codes/+page.svelte:147`) ;
+  fixture `jeu-suisse.test-helper.ts` (trente et un codes **après 85-6b1**, qui la met à jour).
+- Le mécanisme des avertissements, **code compris** : `entreeDe` (`invoice-warnings.ts`) ne choisit une variante par
+  `details.case` que pour `VAT_CODE_COUNTRY_MISMATCH` ; `texteDAvertissement` ne passe au gabarit que les variables
+  `line`, `sent`, `applied`, `rate`, `label`, `country`, `category`, `found`, `expected`, `group` ; un code ou un cas
+  que la table ne connaît pas s'affiche en JSON brut (`texteBrut`). Liste fermée des suffixes
+  `'invoices-warning-'` dans `frontend/src/lib/shared/i18n-keys.test.ts:1883`. Le formulaire retient les avertissements
+  de la réponse par `retenir` (`InvoiceForm.svelte:1132-1139`, il n'injecte le pays que pour `VAT_CODE_COUNTRY_MISMATCH`).
+- Le formulaire : liste des codes `vat.codes.liste` (`GET /vat-codes?includeInactive=true&date=`, `InvoiceForm.svelte:706`,
+  réduite aux codes de vente suisses par `codesDeVente`, qui garde les codes désactivés) ; contact relu après coup à
+  l'édition (`:481-488`) ; colonne *Code* (`showVatColumn`) absente pour une société non inscrite.
+- La garde G31 est un test **Rust** (`crates/kesh-api/tests/textes_coherents.rs`, `regles_du_serveur` `:5115`, qui
+  construit `VatCodeRules { … }` et appelle `valider_code`) ; 85-6b1 y met déjà le champ `reverse_charge` à `false`.
 - **Vecteurs partagés Rust–TS** : précédent `crates/kesh-core/tests/fixtures/pied-vecteurs.json`, lu côté écran par
   `document-footer.test.ts:38` ; le fichier de cette fonctionnalité,
   `crates/kesh-core/tests/fixtures/autoliquidation-vecteurs.json`, est **écrit par 85-6b1** (liste `etatsDeLUe` et cas
@@ -63,54 +76,105 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
 *(Ancien numéro de la fiche 85-6b entre parenthèses.)*
 
 1. **AC-1 (ancien AC-13) — La case dans le formulaire de facture** (`InvoiceForm.svelte`, à côté des conditions de
-   paiement) : case « Autoliquidation par le preneur (reverse charge) ». État affiché = choix enregistré, sinon
-   proposition ; la proposition se recalcule **à chaque changement** de lignes, de code ou de client par le miroir TS
-   `proposerAutoliquidation` (`frontend/src/lib/features/invoices/reverse-charge.ts`, constante `ETATS_DE_L_UE`
-   miroir), tenu égal au serveur par les vecteurs communs écrits en 85-6b1 (test Vitest qui les lit, chemin du
-   précédent `document-footer.test.ts:38`, et qui compare la liste `etatsDeLUe` à sa constante) ; les attributs des
-   codes viennent de la liste des codes déjà chargée (`reverseCharge` de `GET /vat-codes`), le pays et le numéro du
-   contact choisi. Tant que l'utilisateur n'a pas touché la case, une note discrète dit « proposée d'après le code et le
-   client » et la requête envoie `reverseCharge: null` ; dès qu'il la touche, la requête envoie `true` ou `false`, la
-   note disparaît, et un lien « Revenir à la proposition » remet `null` (aucun état bloqué). À l'édition d'un
-   brouillon, l'état vient de `reverseCharge` et `reverseChargeProposed` de la réponse. Les avertissements d'AC-8 de
-   85-6b1 s'affichent par `InvoiceWarnings` (`invoice-warnings.ts` : trois codes, quatre cas avec `details.case`, textes
-   à clés i18n et replis).
+   paiement) : case « Autoliquidation par le preneur (reverse charge) ».
+   - **Visibilité** : toujours, comme les conditions de paiement — **jamais** conditionnée à la colonne *Code*
+     (`showVatColumn`) : une société non inscrite à la TVA peut devoir la mention (C-6b-2, Q-6b-1 ; C-6b2-3). Sans code
+     à attribut, la proposition est simplement `false`.
+   - **État** : une variable `choix: boolean | null`, initialisée à `initialInvoice.reverseCharge ?? null` ; case
+     affichée = `choix ?? proposee`. `proposee` = le miroir TS `proposerAutoliquidation(attributs, pays, numero)`
+     (`frontend/src/lib/features/invoices/reverse-charge.ts`, constante `ETATS_DE_L_UE` miroir ; l'entrée est la liste des
+     attributs `reverseCharge` des **lignes chiffrées** qui portent un code, lus dans `vat.codes.liste`, le pays
+     `selectedContact.addressStructured.country` et le `selectedContact.vatNumber`), recalculé **à chaque changement**
+     de lignes, de code ou de client, tenu égal au serveur par les vecteurs communs écrits en 85-6b1 (AC-5 de 85-6b1).
+     **Tant que la liste des codes ou le contact ne sont pas résolus** (liste en vol, contact relu après coup à
+     l'édition, `:481-488`), `proposee` est `reverseChargeProposed` de la réponse (sinon `false`) : la case ne clignote
+     pas à `false` le temps d'un chargement.
+   - **Note et lien** : la note discrète « proposée d'après le code et le client » est visible **si et seulement si**
+     `choix === null` ; le lien « Revenir à la proposition » **si et seulement si** `choix !== null` — y compris un
+     `choix` venu du serveur (un brouillon dévalidé garde la valeur imprimée comme choix, C-6b-6). Toucher la case pose
+     `choix = true` ou `false` ; le lien remet `null` (aucun état bloqué).
+   - **Requête** : `reverseCharge: choix` (`null` tant que la case n'est pas touchée, `true` ou `false` ensuite), dans
+     la création **et** la modification (remplacement complet, C-6b-7 de 85-6b1).
+   - **Avertissements** : ceux d'AC-8 de 85-6b1 s'affichent par `InvoiceWarnings` sur la fiche, retenus après
+     l'enregistrement comme les autres (`retenir`), **sans** injection de pays (C-6b2-4). Le mécanisme se complète
+     **par du code**, non par les seules entrées de table (AC-4) : variante par `details.case` pour
+     `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT` dans `entreeDe`, variable `lines` (positions jointes par « , ») dans
+     `texteDAvertissement`. Cinq textes (clés `invoices-warning-…`) : trois cas du premier code, plus les deux autres
+     codes ; un cas inconnu s'affiche par le repli brut existant (rien ne se perd).
+   - **Charte d'interface** (étape 0), règles à vérifier sur la case, la note, le lien et les avertissements : VO1
+     (aucun libellé en dur : clé i18n et repli), AC3 (case reliée à son libellé), AC4 (la note et les avertissements se
+     disent en texte, la couleur n'est jamais le seul signe), ME6 (aucun code technique dans un texte), CO2 (l'attention
+     est orange : le bandeau existant). Les composants « à créer » de la charte (`FormField`, `Notice`) n'existent pas
+     sur la branche : on emploie ceux de 85-4b.
 2. **AC-2 (ancien AC-14) — La fiche de la facture** (`invoices/[id]/+page.svelte`, bloc du pays et du numéro figés) :
    pour une facture validée, la ligne « Autoliquidation par le preneur : oui » quand la case figée est cochée (rien
    sinon, `NULL` compris) ; pour un brouillon, « oui » ou « non », suivi de « (proposée) » quand `reverseCharge` est
-   `null`.
-3. **AC-3 (ancien AC-15) — Le dialogue d'un code TVA** (`VatCodeDialog.svelte`) : case « Autoliquidation par le
-   preneur », active seulement quand la règle d'AC-1 de 85-6b1 l'admet (miroir dans `vat-codes.rules.ts`, garde G31
-   étendue : même table de cas que `valider_code`) ; la décocher d'office quand le genre, le chiffre ou la catégorie la
-   rendent inadmissible ; la liste des codes la montre (pastille ou colonne « Autoliquidation », au patron des pastilles
-   existantes). Type `reverseCharge: boolean` dans `vat-codes.types.ts`.
+   `null` (la valeur est alors `reverseChargeProposed`, `false` s'il est absent). La fiche d'un **avoir** ne porte pas
+   la ligne : la mention n'est qu'au PDF, par la facture d'origine (C-6b2-6).
+3. **AC-3 (ancien AC-15) — Le dialogue d'un code TVA** (`VatCodeDialog.svelte`) :
+   - case « Autoliquidation par le preneur », **toujours montrée**, **active seulement** quand la règle d'AC-1 de 85-6b1
+     l'admet (genre de vente, **sans** catégorie de taux — `categoryRule(kind, formBox) === 'forbidden'` —, chiffre
+     220 ou 221) ; inactive, une aide sous la case dit pourquoi (clé i18n : « réservée aux ventes sans taux aux chiffres
+     220 et 221 ») ; la décocher d'office quand le genre, le chiffre ou la catégorie la rendent inadmissible.
+   - **Miroir de la règle** dans `vat-codes.rules.ts` : deux listes **sur une ligne**, au patron de
+     `GENRES_A_PART_DEDUCTIBLE` (`GENRES_A_AUTOLIQUIDATION = ['sale']`, `CHIFFRES_A_AUTOLIQUIDATION = [220, 221]`) et une
+     fonction `autoliquidationAdmise(kind, formBox)` qui y ajoute la catégorie interdite ; la table `VAT_CODE_RULES`
+     (forme imposée à G31) **ne change pas** (C-6b2-5).
+   - **G31 étendue** (test Rust `crates/kesh-api/tests/textes_coherents.rs`, nouveau test à côté de
+     `g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur`) : les deux listes égalent ce que
+     `valider_code` admet avec `reverse_charge: true` — pour chaque genre, chaque chiffre de `None` et de 0 à 999, avec
+     et sans catégorie — et la ligne de G31 de l'en-tête du fichier est complétée ; témoins rouges de l'extracteur
+     (liste absente, sur plusieurs lignes, vide). C'est la **seule** modification de Rust de cette fiche.
+   - **Le corps envoyé porte l'attribut** : `VatCodePayload.reverseCharge: boolean` (**toujours envoyé** : le `PUT` est un
+     remplacement complet, absent = `false`, 85-6b1 AC-1) ; `VatCodeDialog.save()` l'écrit ; **`payloadOf`
+     (`vat-codes.api.ts:91`) le recopie** — sans quoi activer ou désactiver un code depuis la liste
+     (`+page.svelte:147`) effacerait son attribut en silence. `VatCodeResponse.reverseCharge?: boolean`, facultatif
+     comme `jurisdiction` pour les fixtures antérieures, lu `?? false` (C-6b2-5).
+   - **La liste** des codes montre l'attribut par une ligne de texte sous le libellé (« Autoliquidation par le
+     preneur », `data-testid="vat-codes-reverse-charge-<code>"`), au patron de la ligne « employé » (`:287`) — il n'existe
+     pas de pastille dans cet écran.
 4. **AC-4 (ancien AC-16, partie [E]) — i18n quatre locales** (`kesh-i18n/locales/*/messages.ftl`, bloc `85-6b` de
    l'écran, à la suite de celui de 85-6b1) : libellés de la case, de la note de proposition, du lien de retour, de la
-   ligne de fiche, de la case du dialogue des codes, textes des trois avertissements et de leurs cas. `sitesTotal` de
-   `frontend/src/lib/shared/i18n-keys.test.ts` **recompté** (non incrémenté de confiance, depuis la source, après la
-   fusion de 85-6b1) ; `npm run lint-i18n-ownership` vert.
+   ligne de fiche, de la case du dialogue des codes et de son aide, de la ligne de la liste, et **cinq** textes
+   d'avertissement (`invoices-warning-reverse-charge-…` : les trois cas de `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT`,
+   `REVERSE_CHARGE_CODE_UNCHECKED`, `REVERSE_CHARGE_WITH_SWISS_VAT`), sans nom de pays. Les cinq entrées de
+   `INVOICE_WARNING_LABELS` (une par ligne, forme imposée) **et** la liste fermée `'invoices-warning-'` de
+   `frontend/src/lib/shared/i18n-keys.test.ts` (`:1883`) reçoivent les mêmes suffixes ; `sitesTotal` **recompté** (non
+   incrémenté de confiance, depuis la source, après la fusion de 85-6b1), `sitesGabarit` inchangé (même table, mêmes
+   sites) ; `npm run lint-i18n-ownership` vert.
 5. **AC-5 (ancien AC-18, partie écran) — Manuel FR** (`.tex` seulement, jamais de PDF) : dans
    `docs/manual/fr/chapitres/utilisateur/facturation.tex`, **à la suite du paragraphe d'autoliquidation écrit par
    85-6b1**, la description de l'écran : où se trouve la case (à côté des conditions de paiement), la note « proposée
    d'après le code et le client », le lien « Revenir à la proposition », les avertissements affichés, la ligne de la
    fiche ; dans `rapports-comptables.tex` § `sec:codes-tva`, la case « Autoliquidation par le preneur » du dialogue des
    codes et la pastille de la liste. Contrôle par `pdftotext` aplati **à la release** seulement (PDF non commités).
-6. **AC-6 (ancien AC-20) — Captures** (PNG, hors dépôt, `kesh-gate-logs/epic-tva/epic-85/e856b/`) : formulaire, case
+6. **AC-6 (ancien AC-20) — Captures** (PNG, hors dépôt, `kesh-gate-logs/epic-tva/epic-85/e856b2/`) : formulaire, case
    proposée cochée (code dédié, client allemand avec numéro) ; case décochée par l'utilisateur avec l'avertissement
    `REVERSE_CHARGE_CODE_UNCHECKED` ; case cochée pour un client suisse avec `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT` ;
    fiche validée (« Autoliquidation par le preneur : oui ») ; dialogue d'un code avec la case active, puis inactive
    (code imposable) ; page du PDF rendu avec la mention, en français et en allemand ; avoir avec la mention. *(Les
    deux dernières captures montrent le rendu de 85-6b1 ; elles se prennent ici, une fois l'écran disponible.)* Charte
    d'interface : les écrans se vérifient contre elle (étape 0).
-7. **AC-7 (ancien AC-21, partie [E]) — Tests d'abord, mutation prescrite.**
-   - Vitest : miroir et vecteurs (liste de l'UE et cas) ; formulaire (proposition, choix, retour à la proposition,
-     charge utile `null` / `true` / `false`) ; fiche ; dialogue des codes (miroir de la règle, garde G31 étendue) ;
-     avertissements (trois codes, quatre cas).
-   - E2E (Playwright, `fr_CH`) : créer un brouillon au code `PSETRUE` pour un client allemand avec numéro → case
-     cochée « proposée » ; valider → fiche « oui », `GET` rend `reverseCharge: true` ; décocher sur un second
-     brouillon → avertissement affiché.
-   - **Mutation** : (M9) miroir TS divergent (liste de l'UE ou règle) → Vitest des vecteurs rouge. *(Numéro de la fiche
-     d'origine ; les mutations M1 à M8, M10 et M11, celles du serveur, sont à 85-6b1.)*
+7. **AC-7 (ancien AC-21, partie [E]) — Tests d'abord, mutations prescrites.**
+   - Vitest : miroir et vecteurs (liste de l'UE et cas ; le test **échoue** si le fichier est absent, si `etatsDeLUe`
+     est vide ou si moins de cas que ceux d'AC-5 de 85-6b1 sont lus : jamais un test muet) ; formulaire (proposition,
+     choix, retour à la proposition, charge utile `null` / `true` / `false`, visibilité sans colonne *Code*, état
+     initial d'un brouillon dont `reverseCharge` vient du serveur) ; fiche ; dialogue des codes (miroir de la règle,
+     case inactive et décochée d'office, **corps envoyé** avec `reverseCharge`) ; `payloadOf` (l'attribut recopié, par un
+     `PUT` d'activation) ; avertissements (cinq textes, cas inconnu en repli brut, `lines` jointes).
+   - Rust : le test G31 étendu (AC-3), par `nextest.sh` ciblé sur `binary(textes_coherents)`.
+   - E2E (Playwright, `fr_CH`, une spec neuve `invoice-reverse-charge.spec.ts`) : **montage par l'API** sur celui de
+     `invoice-vat-codes.spec.ts` (jeu suisse installé, inscription, comptes) ; le code à attribut est retrouvé **par son
+     attribut** (`reverseCharge`) dans `helpers/vat-form-fixtures.ts` (`codesDeRecette` étendu), jamais par son nom ; un
+     contact allemand avec numéro TVA est créé par l'API. Cas : brouillon à ce code pour ce client → case cochée
+     « proposée » ; valider → fiche « oui », `GET` rend `reverseCharge: true` ; second brouillon, case décochée →
+     avertissement affiché sur la fiche.
+   - **Mutations** (chacune rougit un test nommé au Dev Agent Record) : (M9) miroir TS divergent (liste de l'UE ou règle)
+     → Vitest des vecteurs rouge ; (M12) `payloadOf` qui oublie `reverseCharge` → test de l'activation rouge ; (M13)
+     requête qui envoie `false` au lieu de `null` tant que la case n'est pas touchée → test de la charge utile rouge ;
+     (M14) case conditionnée à la colonne *Code* → test « société non inscrite » rouge ; (M15) `CHIFFRES_A_AUTOLIQUIDATION`
+     élargie à 225 → G31 rouge. *(M9 est le numéro de la fiche d'origine ; M1 à M8, M10 et M11, celles du serveur, sont à
+     85-6b1 ; M12 à M15 sont neuves ici.)*
 
 ## Tâches
 
@@ -118,12 +182,15 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   et `charte-interface-ecarts.md`) pour AC-1 à AC-3 ; relire au code la tête de la branche d'epic après la fusion de
   85-6b1 (réponses des factures, avertissements, `GET /vat-codes`, format du fichier de vecteurs) et les écrire au Dev
   Agent Record.
-- [ ] T1 — Tests d'abord (AC-7) ; lecture des vecteurs communs.
-- [ ] T7 — Écran : miroir TS (`reverse-charge.ts`), formulaire, fiche, dialogue et liste des codes, avertissements, i18n
-  de l'écran, `sitesTotal`.
+- [ ] T1 — Tests d'abord (AC-7) ; lecture des vecteurs communs ; inventaire des fixtures `VatCodeResponse` et des
+  constructions de `VatCodePayload` / `CreateInvoiceRequest` touchées par les types.
+- [ ] T7 — Écran : types (`invoices.types.ts` : `reverseCharge` et `reverseChargeProposed` de `InvoiceResponse`,
+  `reverseCharge` de `CreateInvoiceRequest` et `UpdateInvoiceRequest` ; `vat-codes.types.ts`), miroir TS
+  (`reverse-charge.ts`), formulaire, fiche, dialogue, `payloadOf` et liste des codes, avertissements (code et table),
+  `vat-codes.rules.ts` et test G31 étendu (`textes_coherents.rs`), i18n de l'écran, `sitesTotal` et liste fermée.
 - [ ] T6b — Manuel de l'écran (`facturation.tex`, `rapports-comptables.tex`).
-- [ ] T8 — Gates par les scripts de l'epic : `front.sh` ; `e2e.sh` ciblé au dernier commit de code ; captures (AC-6) ;
-  notes de version.
+- [ ] T8 — Gates par les scripts de l'epic : `front.sh` ; `nextest.sh` ciblé `binary(textes_coherents)` (G31, seul
+  Rust touché) ; `e2e.sh` ciblé au dernier commit de code ; captures (AC-6) ; notes de version.
 
 ## Dépendances
 
@@ -133,7 +200,9 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   fusion de 85-6b1.
 - **85-4b** : `InvoiceForm.svelte`, `InvoiceWarnings` et `invoice-warnings.ts` (table code/cas → clé), affichage du
   pays et du numéro figés sur la fiche ; `VatCodeSelect` alimenté par `GET /vat-codes`.
-- **85-7a / 85-7b** : fixture `jeu-suisse.test-helper.ts` et garde G31 de `vat-codes.rules.ts`.
+- **85-7a / 85-7b** : fixture `jeu-suisse.test-helper.ts` et garde G31 de `vat-codes.rules.ts` ; **85-6b1** touche aussi
+  `textes_coherents.rs` (le champ `reverse_charge` des constructions de `VatCodeRules`) : le second arrivé garde les
+  deux intentions.
 - **85-8** (solde) : assemble les notes de version (ci-dessous).
 
 ## Dev Notes
@@ -147,7 +216,7 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   validation (85-6b1, AC-7).
 - **RBAC** : aucune route neuve ; l'écriture des codes TVA reste réservée à l'Administrateur. **Multi-société** : rien
   de neuf côté écran.
-- **Modules** : frontend, catalogues i18n, documentation.
+- **Modules** : frontend, catalogues i18n, documentation, et **un test Rust** (G31, `crates/kesh-api/tests/textes_coherents.rs`).
 - **Gates** : par les scripts de `kesh-gate-logs/epic-tva/epic-85/` uniquement ; E2E au dernier commit de code.
 - **Recoupements** : Epic 70 du mainteneur (`InvoiceForm.svelte`) et Epic 101 (101-4, dialogues de la fiche d'une
   facture) — le second arrivé résout, garder les deux intentions.
@@ -169,10 +238,26 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   fichier de vecteurs est écrit par 85-6b1 ; le Vitest d'ici le lit et compare aussi la liste de l'UE.
 - **Q-6b-2** (**commun**) — *Territoires exclus du territoire TVA de l'UE* (Canaries, DOM…) : la proposition se fonde sur
   le pays ; le manuel liste les territoires et dit de décocher ; aucune détection par adresse.
+- **C-6b-2** (**commun**) — *La mention suit la case, non l'assujettissement suisse* ; pour l'écran : la case est montrée
+  et modifiable **même pour une société non inscrite** (Q-6b-1 tranchée oui : cochée, elle imprime la mention à toute
+  date) — voir C-6b2-3.
 - **C-6b2-1** — *Partage des tâches du manuel* (choix du découpage) : voir C-6b1-1 de 85-6b1 ; la description de l'écran
   est ici, la règle et les textes là-bas. Réversible (une phrase déplacée).
 - **C-6b2-2** — *Captures du rendu PDF prises ici* : elles ne dépendent que du rendu de 85-6b1 mais s'obtiennent par
   l'écran ; elles font donc partie de la recette de cette fiche.
+
+- **C-6b2-3** — *La case n'est pas conditionnée à la colonne Code* (`showVatColumn`). Contexte : une société non
+  inscrite n'a ni colonne ni code, mais C-6b-2 veut que sa mention s'imprime si elle la coche. Retenu : case toujours
+  présente. Alternative écartée : la cacher sans code (la mention serait impossible pour ces sociétés). Réversible.
+- **C-6b2-4** — *Les textes d'avertissement ne nomment pas le pays* : `details` ne porte que le cas, et la fiche d'un
+  brouillon ne connaît pas le pays figé (`supplyCountry` est `null` avant la validation) ; le formulaire n'injecte donc
+  rien pour ces codes. Réversible (une variable de plus, l'injection de `InvoiceForm.svelte:1135` étendue).
+- **C-6b2-5** — *Forme du miroir de la règle de l'attribut* : deux listes sur une ligne (patron
+  `GENRES_A_PART_DEDUCTIBLE`, extracteur `liste_sur_une_ligne` de G31) plutôt qu'une colonne de plus à `VAT_CODE_RULES`
+  (forme imposée, une entrée par ligne, que G31 lit telle quelle). `VatCodeResponse.reverseCharge` facultatif (précédent
+  `jurisdiction`), `VatCodePayload` obligatoire (le `PUT` remplace tout). Réversible.
+- **C-6b2-6** — *La fiche d'un avoir ne montre pas la case* : l'avoir n'a pas de colonne (C-6b-5), la mention est au PDF.
+  Alternative reportée : une ligne lue sur la facture d'origine, si le mainteneur la demande.
 
 ## Notes de version
 
@@ -182,6 +267,8 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   proposition » rétablit la proposition. La fiche de la facture dit si elle est cochée. Trois avertissements, non
   bloquants, s'affichent : case cochée pour un client hors de l'UE ou sans numéro, case décochée malgré le code, case
   cochée sur une ligne à TVA suisse.
+- La case est toujours présente sur la facture, même pour une société non inscrite à la TVA : cochée, elle imprime la
+  mention à toute date.
 - Le dialogue d'un code TVA porte la case « Autoliquidation par le preneur », active seulement pour un code de vente
   sans taux aux chiffres 220 ou 221.
 
@@ -201,3 +288,12 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   décision de l'orchestrateur (règle de splitting préventif). AC [E] de la fiche d'origine renumérotés (ancien numéro
   entre parenthèses), AC-16, AC-18 et AC-21 partagés avec 85-6b1. Aucune règle ni aucun critère ajouté ou retiré.
   Statut `drafted`.
+- 2026-12-16 — **Validation P1** (passe complète, modèle Sonnet) : 0 CRITICAL, 1 HIGH, 6 MEDIUM, 7 LOW avant remédiation.
+  HIGH : `payloadOf` et le corps du dialogue ne portaient pas l'attribut (le `PUT` plein d'une activation l'aurait
+  effacé). MEDIUM : G31 étendue (test Rust, forme des listes) absente des tâches, des modules et des gates ; mécanisme
+  des avertissements à compléter par du code (variante par cas, `lines`, liste fermée de `i18n-keys.test.ts`, « quatre
+  cas » faux : cinq textes) ; types de requête et de réponse des factures et fixtures omis ; états de la case
+  (initial, `reverseChargeProposed`, lien) ambigus ; case cachée pour une société non inscrite contre C-6b-2 ; E2E sans
+  montage ni code retrouvé par attribut. LOW : « pastille » inexistante, aide du dialogue, règles de charte nommées,
+  vecteurs muets possibles, fiche d'avoir, dossier de captures, mutations M12 à M15. Tout remédié dans la fiche
+  (AC-1 à AC-4, AC-6, AC-7, tâches, C-6b-2 commun, C-6b2-3 à C-6b2-6). Statut `drafted`.
