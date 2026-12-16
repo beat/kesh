@@ -87,6 +87,7 @@ fn unpriced(desc: &str, line_type: LineType) -> NewInvoiceLine {
 fn new_invoice(seeded: &SeededCompany, contact_id: i64, lines: Vec<NewInvoiceLine>) -> NewInvoice {
     NewInvoice {
         vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: d(2026, 6, 15),
@@ -400,6 +401,7 @@ async fn draft_roundtrip_and_no_op(pool: MySqlPool) {
         due_date: inv.due_date,
         payment_terms: inv.payment_terms.clone(),
         project_id: None,
+        reverse_charge: None,
         lines,
     };
 

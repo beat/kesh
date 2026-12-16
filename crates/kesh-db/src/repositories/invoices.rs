@@ -93,8 +93,8 @@ macro_rules! invoice_columns {
         "id, company_id, contact_id, invoice_number, status, date, due_date, payment_terms, \
          total_amount, rounding_amount, journal_entry_id, paid_at, emailed_at, emailed_to, project_id, \
          dunning_paused_at, dunning_paused_note, pdf_storage_path, pdf_sha256, pdf_frozen_at, \
-         pdf_language, vat_rounding, supply_country, customer_vat_number, version, created_at, \
-         updated_at"
+         pdf_language, vat_rounding, supply_country, customer_vat_number, reverse_charge, version, \
+         created_at, updated_at"
     };
 }
 
@@ -162,6 +162,8 @@ fn invoice_snapshot_json(inv: &Invoice, lines: &[InvoiceLine]) -> serde_json::Va
         "vatRounding": inv.vat_rounding.as_str(),
         "supplyCountry": inv.supply_country,
         "customerVatNumber": inv.customer_vat_number,
+        // Story 85-6b1 : la case d'autoliquidation (`null`, `true`, `false`).
+        "reverseCharge": inv.reverse_charge,
         "version": inv.version,
         "lines": lines_json,
     })
@@ -1025,7 +1027,8 @@ pub async fn create_avec_avertissements(
 
     let result = sqlx::query(
         "INSERT INTO invoices (company_id, contact_id, date, due_date, payment_terms, \
-         total_amount, project_id, vat_rounding) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+         total_amount, project_id, vat_rounding, reverse_charge) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.company_id)
     .bind(new.contact_id)
@@ -1038,6 +1041,8 @@ pub async fn create_avec_avertissements(
     // `INSERT` ; `supply_country` et `customer_vat_number` restent NULL
     // (posés par la validation, 85-4a).
     .bind(new.vat_rounding.as_str())
+    // Story 85-6b1 : la case du brouillon, telle quelle (`NULL` = proposition).
+    .bind(new.reverse_charge)
     .execute(&mut *tx)
     .await
     .map_err(map_db_error)?;
@@ -1364,6 +1369,8 @@ fn is_no_op_change(
         || before_inv.due_date != changes.due_date
         || before_inv.payment_terms != changes.payment_terms
         || before_inv.project_id != changes.project_id
+        // Story 85-6b1 : changer seulement la case est une modification.
+        || before_inv.reverse_charge != changes.reverse_charge
     {
         return false;
     }
@@ -1635,7 +1642,7 @@ pub async fn update_avec_avertissements(
 
     let rows = sqlx::query(
         "UPDATE invoices SET contact_id = ?, date = ?, due_date = ?, payment_terms = ?, \
-         total_amount = ?, project_id = ?, version = version + 1 \
+         total_amount = ?, project_id = ?, reverse_charge = ?, version = version + 1 \
          WHERE id = ? AND company_id = ? AND version = ? AND status = 'draft'",
     )
     .bind(changes.contact_id)
@@ -1644,6 +1651,7 @@ pub async fn update_avec_avertissements(
     .bind(&changes.payment_terms)
     .bind(total)
     .bind(changes.project_id)
+    .bind(changes.reverse_charge)
     .bind(id)
     .bind(company_id)
     .bind(expected_version)
@@ -3079,6 +3087,22 @@ pub async fn validate_invoice(
             )
             .await?,
         );
+        // Story 85-6b1 (AC-7, AC-8) — la case d'autoliquidation FIGÉE : la proposition
+        // sur les codes des lignes et les valeurs que la validation fige, par la même
+        // fonction qu'au brouillon ; la case effective (le choix du brouillon, sinon la
+        // proposition) s'écrit dans l'UPDATE ci-dessous, ses avertissements à côté.
+        let case = super::sale_documents_vat::case_autoliquidation(
+            &mut *tx,
+            company_id,
+            &super::sale_documents_vat::ClientDuDocument {
+                pays: supply_country.clone(),
+                numero_tva: customer_vat_number.clone(),
+            },
+            &super::sale_documents_vat::LigneDuDocument::de_la_facture(&lines_before),
+            invoice_before.reverse_charge,
+        )
+        .await?;
+        warnings.extend(case.avertissements);
 
         // (8) UPDATE invoices → validated.
         // Review Q5 (pass 2) : le check `status = 'draft'` dans le WHERE est
@@ -3090,7 +3114,7 @@ pub async fn validate_invoice(
         let rows = sqlx::query(
             "UPDATE invoices SET status = 'validated', invoice_number = ?, \
              journal_entry_id = ?, rounding_amount = ?, supply_country = ?, \
-             customer_vat_number = ?, version = version + 1 \
+             customer_vat_number = ?, reverse_charge = ?, version = version + 1 \
              WHERE id = ? AND company_id = ? AND version = ? AND status = 'draft'",
         )
         .bind(&invoice_number)
@@ -3100,6 +3124,8 @@ pub async fn validate_invoice(
         // s'il n'en a pas (jamais un `CH` par défaut, C-4a-4).
         .bind(&supply_country)
         .bind(&customer_vat_number)
+        // Story 85-6b1 (AC-7) : la case effective, figée (jamais `NULL` désormais).
+        .bind(case.effective)
         .bind(invoice_id)
         .bind(company_id)
         .bind(invoice_before.version)
@@ -4327,6 +4353,7 @@ mod tests {
 
         let new = NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id,
             date: today(),
@@ -4363,6 +4390,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4405,6 +4433,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4437,6 +4466,7 @@ mod tests {
                     sample_line("New 3", dec!(1), dec!(50.00)),
                 ],
                 project_id: None,
+                reverse_charge: None,
             },
         )
         .await
@@ -4463,6 +4493,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4488,6 +4519,7 @@ mod tests {
                 payment_terms: None,
                 lines: vec![sample_line("X2", dec!(1), dec!(20.00))],
                 project_id: None,
+                reverse_charge: None,
             },
         )
         .await
@@ -4510,6 +4542,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4539,6 +4572,7 @@ mod tests {
                 payment_terms: None,
                 lines: vec![sample_line("Y", dec!(1), dec!(10.00))],
                 project_id: None,
+                reverse_charge: None,
             },
         )
         .await
@@ -4562,6 +4596,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4587,6 +4622,7 @@ mod tests {
                 payment_terms: None,
                 lines: vec![sample_line("After", dec!(2), dec!(50.00))],
                 project_id: None,
+                reverse_charge: None,
             },
         )
         .await
@@ -4619,6 +4655,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4741,6 +4778,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4779,6 +4817,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4814,6 +4853,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4860,6 +4900,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4901,6 +4942,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4948,6 +4990,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -4991,6 +5034,7 @@ mod tests {
                 admin_user_id,
                 NewInvoice {
                     vat_rounding: Default::default(),
+                    reverse_charge: None,
                     company_id,
                     contact_id,
                     date: d,
@@ -5042,6 +5086,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: inside,
@@ -5058,6 +5103,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: outside,
@@ -5994,6 +6040,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date,
@@ -6323,6 +6370,7 @@ mod tests {
                 admin_user_id,
                 NewInvoice {
                     vat_rounding: Default::default(),
+                    reverse_charge: None,
                     company_id,
                     contact_id,
                     date: today(),
@@ -6360,6 +6408,7 @@ mod tests {
                         payment_terms: Some("30 jours net".into()),
                         lines: vec![sample_line("Item modifié par A", dec!(1), dec!(100.00))],
                         project_id: None,
+                        reverse_charge: None,
                     },
                 )
                 .await
@@ -6380,6 +6429,7 @@ mod tests {
                         payment_terms: Some("30 jours net".into()),
                         lines: vec![sample_line("Item original", dec!(1), dec!(100.00))],
                         project_id: None,
+                        reverse_charge: None,
                     },
                 )
                 .await
@@ -6506,6 +6556,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -6538,6 +6589,7 @@ mod tests {
                 payment_terms: inv.payment_terms.clone(),
                 lines: lines.iter().map(line_to_new).collect(),
                 project_id: None,
+                reverse_charge: None,
             },
         )
         .await
@@ -6582,6 +6634,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -6611,6 +6664,7 @@ mod tests {
                 payment_terms: inv.payment_terms.clone(),
                 lines: new_lines,
                 project_id: None,
+                reverse_charge: None,
             },
         )
         .await
@@ -6644,6 +6698,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),
@@ -6675,6 +6730,7 @@ mod tests {
                 payment_terms: inv.payment_terms.clone(),
                 lines: reordered,
                 project_id: None,
+                reverse_charge: None,
             },
         )
         .await
@@ -6783,6 +6839,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id: contact_marie,
                 date: today(),
@@ -6799,6 +6856,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id: contact_pierre,
                 date: today(),
@@ -6896,6 +6954,7 @@ mod tests {
             admin_user_id,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id,
                 contact_id,
                 date: today(),

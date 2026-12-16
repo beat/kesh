@@ -8,13 +8,23 @@
 //! que soit sa juridiction : le chiffre est la classification suisse de la ligne
 //! (Story 81-1c, AC-4). Aucun accès à la base : l'appelant (`kesh-api`) lit les
 //! codes des lignes et le statut TVA à la date du document.
+//!
+//! Story 85-6b1 — la **case « autoliquidation par le preneur »** d'une facture :
+//! la règle de sa proposition ([`proposer_autoliquidation`], vecteurs communs
+//! `tests/fixtures/autoliquidation-vecteurs.json`), la case effective
+//! ([`autoliquidation_effective`]), ses avertissements
+//! ([`avertissements_autoliquidation`]) ; la mention ne s'imprime que si la case
+//! est cochée ([`mentions_du_document`]).
 
 use std::collections::BTreeSet;
+
+use rust_decimal::Decimal;
 
 use super::vat_codes::VatCodeKind;
 use super::vat_form::{
     CHIFFRE_A_L_ETRANGER, CHIFFRE_EXCLUES, CHIFFRE_EXONEREES, CHIFFRE_PROCEDURE_DE_DECLARATION,
 };
+use super::vat_lines::CodeLu;
 
 /// Une mention de TVA imprimée sous le total d'un document (C-6-1 : une fois par
 /// catégorie présente). L'ordre de déclaration est l'ordre d'impression : 220,
@@ -25,9 +35,10 @@ pub enum MentionTva {
     Exoneree,
     /// Chiffre 221 — prestation fournie à l'étranger.
     ALetranger,
-    /// Autoliquidation par le destinataire : texte au catalogue et au rendu, **mais
-    /// rien ne la déclenche** depuis la revue P1 (M-2, Q-6-1 ouverte) — ni
-    /// [`mention_du_chiffre`], ni [`mentions_du_document`].
+    /// Autoliquidation par le preneur (art. 226 point 11 bis de la directive
+    /// 2006/112/CE) : déclenchée **par la case de la facture seule** (Story
+    /// 85-6b1, AC-10), jamais par un code ni un chiffre ([`mention_du_chiffre`]
+    /// ne la rend pas).
     Autoliquidation,
     /// Chiffre 225 — transfert selon la procédure de déclaration (art. 38 LTVA).
     ProcedureDeDeclaration,
@@ -77,46 +88,214 @@ pub fn mention_du_chiffre(genre: VatCodeKind, chiffre: u16) -> Option<MentionTva
 /// Les États membres de l'Union européenne, en codes ISO 3166-1 alpha-2
 /// (`GR` pour la Grèce, non `EL`), **au 2026-12-10** : vingt-sept États,
 /// Royaume-Uni exclu depuis le 2020-02-01, Croatie membre depuis le 2013-07-01.
-/// Corrigée ici seulement (C-6-3). Gardée pour la mention d'autoliquidation, dont le
-/// déclenchement est retiré en attendant Q-6-1 (revue P1, M-2).
+/// Corrigée ici seulement (C-6-3).
 pub const ETATS_DE_L_UE: [&str; 27] = [
     "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU", "IE", "IT",
     "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK",
 ];
 
-/// Le code d'une ligne tel que les mentions le lisent : son genre et son
-/// chiffre (`None` pour un code imposable, dont le chiffre se déduit du taux).
+/// Story 85-6b1 (AC-5, Q-6b1-1) — le **territoire TVA de l'Union** tel que la case
+/// d'autoliquidation le lit : les vingt-sept [`ETATS_DE_L_UE`] **et Monaco** (`MC`),
+/// rattaché au territoire TVA français (art. 7 de la directive), sans en faire un
+/// État membre. Vingt-huit codes triés ; l'île de Man n'y est pas, et les territoires
+/// exclus (Canaries, départements d'outre-mer…) ne se distinguent pas du pays (le
+/// manuel dit de décocher). Tenue égale à la liste `territoireTvaUe` des vecteurs
+/// communs, que le miroir de l'écran lit.
+pub const TERRITOIRE_TVA_DE_L_UE: [&str; 28] = [
+    "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU", "IE", "IT",
+    "LT", "LU", "LV", "MC", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK",
+];
+
+/// Le code d'une ligne tel que les mentions le lisent : son genre, son chiffre
+/// (`None` pour un code imposable, dont le chiffre se déduit du taux) et son
+/// attribut d'autoliquidation (Story 85-6b1, lu par la proposition de la case,
+/// jamais par les mentions).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CodeDeMention {
     pub genre: VatCodeKind,
     pub chiffre: Option<u16>,
+    pub autoliquidation: bool,
+}
+
+/// Story 85-6b1 (AC-1) — **la seule conversion** vers [`CodeDeMention`] : depuis
+/// le code lu ([`CodeLu`], construit par le dépôt).
+impl From<&CodeLu> for CodeDeMention {
+    fn from(c: &CodeLu) -> Self {
+        Self {
+            genre: c.kind,
+            chiffre: c.form_box,
+            autoliquidation: c.reverse_charge,
+        }
+    }
 }
 
 /// Les mentions d'un document (AC-7, AC-8), dans l'ordre d'impression, sans
 /// doublon :
 ///
-/// - aucune si la société n'est pas assujettie à la date du document
+/// - une par catégorie appelée par le code d'une ligne ([`mention_du_chiffre`]),
+///   **seulement** si la société est assujettie à la date du document
 ///   (`assujetti`, C-6-5) ;
-/// - une par catégorie appelée par le code d'une ligne ([`mention_du_chiffre`]).
-///
-/// **L'autoliquidation n'est jamais déclenchée ici** (revue de code P1, M-2,
-/// décision du décideur TVA) : le pays et le numéro TVA d'un client sont un indice,
-/// non une certitude (le chiffre 221 couvre aussi des livraisons de biens et des
-/// services dont le lieu n'est pas chez le preneur). La mention reste au catalogue
-/// et au rendu ([`MentionTva::Autoliquidation`]) ; ce qui la déclenchera est
-/// renvoyé à la recherche du coordinateur (Q-6-1).
+/// - l'autoliquidation **si et seulement si** la case de la facture est cochée
+///   (`autoliquidation`, Story 85-6b1, AC-10), quels que soient les codes des
+///   lignes et **quel que soit l'assujettissement suisse** (C-6b-2 : l'obligation
+///   vient du droit de l'État du client). Aucun code ni chiffre ne la déclenche.
 ///
 /// `codes` : les codes des lignes **codées** (une ligne sans code n'appelle
 /// rien).
-pub fn mentions_du_document(codes: &[CodeDeMention], assujetti: bool) -> Vec<MentionTva> {
-    if !assujetti {
-        return Vec::new();
+pub fn mentions_du_document(
+    codes: &[CodeDeMention],
+    assujetti: bool,
+    autoliquidation: bool,
+) -> Vec<MentionTva> {
+    let mut mentions: BTreeSet<MentionTva> = BTreeSet::new();
+    if assujetti {
+        mentions.extend(
+            codes
+                .iter()
+                .filter_map(|c| c.chiffre.and_then(|ch| mention_du_chiffre(c.genre, ch))),
+        );
     }
-    let mentions: BTreeSet<MentionTva> = codes
-        .iter()
-        .filter_map(|c| c.chiffre.and_then(|ch| mention_du_chiffre(c.genre, ch)))
-        .collect();
+    if autoliquidation {
+        mentions.insert(MentionTva::Autoliquidation);
+    }
     mentions.into_iter().collect()
+}
+
+/// Un numéro TVA est-il présent (ni absent, ni blanc) ?
+fn numero_present(numero: Option<&str>) -> bool {
+    numero.is_some_and(|n| !n.trim().is_empty())
+}
+
+/// Le pays est-il dans [`TERRITOIRE_TVA_DE_L_UE`] (comparaison exacte du code ISO
+/// alpha-2, comme l'avertissement pays de 85-4a) ?
+fn du_territoire_tva_de_l_ue(pays: &str) -> bool {
+    TERRITOIRE_TVA_DE_L_UE.contains(&pays)
+}
+
+/// Story 85-6b1 (AC-5) — **la** règle de proposition de la case
+/// « autoliquidation par le preneur » : vraie **si et seulement si** une ligne
+/// codée porte un code à l'attribut, le pays du client est dans
+/// [`TERRITOIRE_TVA_DE_L_UE`] et son numéro TVA est présent et non blanc. Pays
+/// inconnu : faux (on n'affirme que ce dont on est sûr). Le chiffre seul ne propose
+/// rien ; la juridiction du code n'entre pas dans la règle.
+pub fn proposer_autoliquidation(
+    codes: &[CodeDeMention],
+    pays: Option<&str>,
+    numero_tva: Option<&str>,
+) -> bool {
+    codes.iter().any(|c| c.autoliquidation)
+        && pays.is_some_and(du_territoire_tva_de_l_ue)
+        && numero_present(numero_tva)
+}
+
+/// Story 85-6b1 (AC-5) — la case effective : le choix de l'utilisateur, sinon la
+/// proposition.
+pub fn autoliquidation_effective(choix: Option<bool>, proposee: bool) -> bool {
+    choix.unwrap_or(proposee)
+}
+
+/// Une ligne d'un document telle que les avertissements de la case la lisent
+/// (Story 85-6b1, AC-8) — une à une, pour garder les positions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LigneAutoliquidation {
+    /// Position 1-based de la ligne.
+    pub position: usize,
+    /// Ligne chiffrée (`line_type.is_priced()`).
+    pub chiffree: bool,
+    /// Taux de TVA de la ligne.
+    pub taux: Decimal,
+    /// Attribut d'autoliquidation du code de la ligne ; `None` sans code.
+    pub attribut: Option<bool>,
+}
+
+/// Le cas de `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT` (`details.case`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CasClientAutoliquidation {
+    /// Pays du client inconnu.
+    PaysInconnu,
+    /// Pays hors du territoire TVA de l'UE (Suisse comprise).
+    PaysHorsUe,
+    /// Pays du territoire, numéro TVA absent ou blanc.
+    SansNumero,
+}
+
+impl CasClientAutoliquidation {
+    /// La valeur de `details.case`.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::PaysInconnu => "country_unknown",
+            Self::PaysHorsUe => "country_not_eu",
+            Self::SansNumero => "no_vat_number",
+        }
+    }
+}
+
+/// Un avertissement de la case (Story 85-6b1, AC-8) — signaler, jamais bloquer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AvertissementAutoliquidation {
+    /// `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT` : case cochée, le client n'est pas un
+    /// assujetti de l'UE connu.
+    ClientNonAssujettiUe(CasClientAutoliquidation),
+    /// `REVERSE_CHARGE_CODE_UNCHECKED` : des lignes portent un code à l'attribut, la
+    /// case n'est pas cochée (positions 1-based).
+    CodeNonCoche(Vec<usize>),
+    /// `REVERSE_CHARGE_WITH_SWISS_VAT` : case cochée, des lignes chiffrées portent
+    /// un taux de TVA (positions 1-based).
+    AvecTvaSuisse(Vec<usize>),
+}
+
+impl AvertissementAutoliquidation {
+    /// Le code de l'avertissement.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::ClientNonAssujettiUe(_) => "REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT",
+            Self::CodeNonCoche(_) => "REVERSE_CHARGE_CODE_UNCHECKED",
+            Self::AvecTvaSuisse(_) => "REVERSE_CHARGE_WITH_SWISS_VAT",
+        }
+    }
+}
+
+/// Story 85-6b1 (AC-8) — les avertissements de la case **effective** `coche`, du
+/// client (`pays`, `numero_tva`) et des lignes, dans cet ordre : client, code non
+/// coché, TVA suisse. Aucun refus.
+pub fn avertissements_autoliquidation(
+    coche: bool,
+    pays: Option<&str>,
+    numero_tva: Option<&str>,
+    lignes: &[LigneAutoliquidation],
+) -> Vec<AvertissementAutoliquidation> {
+    let mut sortie = Vec::new();
+    if coche {
+        let cas = match pays {
+            None => Some(CasClientAutoliquidation::PaysInconnu),
+            Some(p) if !du_territoire_tva_de_l_ue(p) => Some(CasClientAutoliquidation::PaysHorsUe),
+            Some(_) if !numero_present(numero_tva) => Some(CasClientAutoliquidation::SansNumero),
+            Some(_) => None,
+        };
+        if let Some(cas) = cas {
+            sortie.push(AvertissementAutoliquidation::ClientNonAssujettiUe(cas));
+        }
+    } else {
+        let lignes_au_code: Vec<usize> = lignes
+            .iter()
+            .filter(|l| l.chiffree && l.attribut == Some(true))
+            .map(|l| l.position)
+            .collect();
+        if !lignes_au_code.is_empty() {
+            sortie.push(AvertissementAutoliquidation::CodeNonCoche(lignes_au_code));
+        }
+    }
+    if coche {
+        let avec_tva: Vec<usize> = lignes
+            .iter()
+            .filter(|l| l.chiffree && l.taux > Decimal::ZERO)
+            .map(|l| l.position)
+            .collect();
+        if !avec_tva.is_empty() {
+            sortie.push(AvertissementAutoliquidation::AvecTvaSuisse(avec_tva));
+        }
+    }
+    sortie
 }
 
 #[cfg(test)]
@@ -124,7 +303,20 @@ mod tests {
     use super::*;
 
     fn code(genre: VatCodeKind, chiffre: Option<u16>) -> CodeDeMention {
-        CodeDeMention { genre, chiffre }
+        CodeDeMention {
+            genre,
+            chiffre,
+            autoliquidation: false,
+        }
+    }
+
+    /// Le code dédié : vente, 221, à l'attribut.
+    fn code_dedie() -> CodeDeMention {
+        CodeDeMention {
+            genre: VatCodeKind::Sale,
+            chiffre: Some(221),
+            autoliquidation: true,
+        }
     }
 
     /// AC-7 — la table est **totale** sur les chiffres fixes des genres `Sale`
@@ -205,7 +397,7 @@ mod tests {
             code(VatCodeKind::Sale, Some(221)),
         ];
         assert_eq!(
-            mentions_du_document(&codes, true),
+            mentions_du_document(&codes, true, false),
             vec![
                 MentionTva::Exoneree,
                 MentionTva::ALetranger,
@@ -219,7 +411,7 @@ mod tests {
     #[test]
     fn aucune_mention_a_une_date_non_assujettie() {
         let codes = [code(VatCodeKind::Sale, Some(221))];
-        assert!(mentions_du_document(&codes, false).is_empty());
+        assert!(mentions_du_document(&codes, false, false).is_empty());
     }
 
     /// AC-7 — un code imposable (sans chiffre) et les chiffres sans mention
@@ -234,14 +426,14 @@ mod tests {
             code(VatCodeKind::Outside, Some(900)),
             code(VatCodeKind::Outside, Some(910)),
         ];
-        assert!(mentions_du_document(&codes, true).is_empty());
+        assert!(mentions_du_document(&codes, true, false).is_empty());
     }
 
-    /// Revue P1, M-2 (décision du décideur TVA) — l'autoliquidation n'est **jamais**
-    /// déclenchée : aucun code, aucun genre, aucun chiffre ne l'appelle, et la
-    /// mention 221 reste seule.
+    /// Story 85-6b1 (AC-10, remplace `l_autoliquidation_n_est_jamais_declenchee` de
+    /// 85-6) — aucun code ni chiffre ne déclenche l'autoliquidation, **même le code
+    /// dédié** : seule la case la déclenche (mutation M5).
     #[test]
-    fn l_autoliquidation_n_est_jamais_declenchee() {
+    fn l_autoliquidation_n_est_jamais_declenchee_par_un_code() {
         for genre in VatCodeKind::ALL {
             for chiffre in (100..=999).chain([221]) {
                 assert_ne!(
@@ -251,15 +443,194 @@ mod tests {
                 );
             }
         }
+        // Case décochée, code dédié : la mention 221 seule.
         assert_eq!(
             mentions_du_document(
-                &[
-                    code(VatCodeKind::Sale, Some(230)),
-                    code(VatCodeKind::Sale, Some(221))
-                ],
-                true
+                &[code(VatCodeKind::Sale, Some(230)), code_dedie()],
+                true,
+                false
             ),
             vec![MentionTva::ALetranger, MentionTva::Exclue]
+        );
+    }
+
+    /// Story 85-6b1 (AC-10) — case cochée : la mention, après celle du 221, quels que
+    /// soient les codes (une vente 220, ou aucune ligne codée).
+    #[test]
+    fn la_case_cochee_imprime_l_autoliquidation_a_sa_place() {
+        assert_eq!(
+            mentions_du_document(
+                &[code(VatCodeKind::Sale, Some(230)), code_dedie()],
+                true,
+                true
+            ),
+            vec![
+                MentionTva::ALetranger,
+                MentionTva::Autoliquidation,
+                MentionTva::Exclue
+            ]
+        );
+        assert_eq!(
+            mentions_du_document(&[code(VatCodeKind::Sale, Some(220))], true, true),
+            vec![MentionTva::Exoneree, MentionTva::Autoliquidation]
+        );
+        assert_eq!(
+            mentions_du_document(&[], true, true),
+            vec![MentionTva::Autoliquidation]
+        );
+    }
+
+    /// Story 85-6b1 (AC-10, C-6b-2, mutation M10) — à une date non assujettie, la
+    /// case cochée imprime l'autoliquidation seule ; les mentions des chiffres suisses
+    /// restent soumises à l'assujettissement.
+    #[test]
+    fn date_non_assujettie_case_cochee_mention_seule() {
+        assert_eq!(
+            mentions_du_document(
+                &[code_dedie(), code(VatCodeKind::Sale, Some(220))],
+                false,
+                true
+            ),
+            vec![MentionTva::Autoliquidation]
+        );
+        assert!(mentions_du_document(&[code_dedie()], false, false).is_empty());
+    }
+
+    /// Story 85-6b1 (AC-5) — les vecteurs communs avec le miroir de l'écran (85-6b2) :
+    /// la liste `territoireTvaUe` égale [`TERRITOIRE_TVA_DE_L_UE`], chaque cas a un
+    /// nom unique et non vide, et la règle rend l'attendu (mutations M1, M2, M3).
+    #[test]
+    fn la_table_de_vecteurs_de_l_autoliquidation() {
+        let table: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/autoliquidation-vecteurs.json"
+        ))
+        .expect("vecteurs lisibles");
+        let territoire: Vec<&str> = table["territoireTvaUe"]
+            .as_array()
+            .expect("territoireTvaUe")
+            .iter()
+            .map(|v| v.as_str().expect("code pays"))
+            .collect();
+        assert_eq!(territoire, TERRITOIRE_TVA_DE_L_UE.to_vec());
+        let cas = table["cas"].as_array().expect("cas");
+        assert!(cas.len() >= 15, "table lue à vide");
+        let mut noms = BTreeSet::new();
+        for c in cas {
+            let nom = c["nom"].as_str().expect("nom");
+            assert!(!nom.trim().is_empty(), "nom vide");
+            assert!(noms.insert(nom.to_string()), "nom en double : {nom}");
+            let codes: Vec<CodeDeMention> = c["codes"]
+                .as_array()
+                .expect("codes")
+                .iter()
+                .map(|k| CodeDeMention {
+                    genre: k["genre"].as_str().unwrap().parse().unwrap(),
+                    chiffre: k["chiffre"].as_u64().map(|n| u16::try_from(n).unwrap()),
+                    autoliquidation: k["attribut"].as_bool().unwrap(),
+                })
+                .collect();
+            assert_eq!(
+                proposer_autoliquidation(&codes, c["pays"].as_str(), c["numero"].as_str()),
+                c["attendu"].as_bool().unwrap(),
+                "{nom}"
+            );
+        }
+    }
+
+    /// Story 85-6b1 (Q-6b1-1) — le territoire TVA de l'UE : les vingt-sept États et
+    /// Monaco, triés, sans doublon.
+    #[test]
+    fn territoire_tva_de_l_ue_egale_les_etats_et_monaco() {
+        let mut attendu: Vec<&str> = ETATS_DE_L_UE.to_vec();
+        attendu.push("MC");
+        attendu.sort_unstable();
+        assert_eq!(TERRITOIRE_TVA_DE_L_UE.to_vec(), attendu);
+        let uniques: BTreeSet<&str> = TERRITOIRE_TVA_DE_L_UE.iter().copied().collect();
+        assert_eq!(uniques.len(), 28);
+        assert!(!TERRITOIRE_TVA_DE_L_UE.contains(&"IM"));
+    }
+
+    #[test]
+    fn la_case_effective_suit_le_choix_sinon_la_proposition() {
+        assert!(autoliquidation_effective(None, true));
+        assert!(!autoliquidation_effective(None, false));
+        assert!(!autoliquidation_effective(Some(false), true));
+        assert!(autoliquidation_effective(Some(true), false));
+    }
+
+    fn ligne(position: usize, taux: i64, attribut: Option<bool>) -> LigneAutoliquidation {
+        LigneAutoliquidation {
+            position,
+            chiffree: true,
+            taux: Decimal::new(taux, 1),
+            attribut,
+        }
+    }
+
+    /// Story 85-6b1 (AC-8) — chaque cas des trois avertissements.
+    #[test]
+    fn avertissements_de_la_case() {
+        use AvertissementAutoliquidation as A;
+        use CasClientAutoliquidation as C;
+        let dedie = [ligne(1, 0, Some(true))];
+        let cas = |pays, numero| avertissements_autoliquidation(true, pays, numero, &dedie);
+        assert_eq!(
+            cas(None, Some("DE1")),
+            vec![A::ClientNonAssujettiUe(C::PaysInconnu)]
+        );
+        assert_eq!(
+            cas(Some("CH"), Some("CHE1")),
+            vec![A::ClientNonAssujettiUe(C::PaysHorsUe)]
+        );
+        assert_eq!(
+            cas(Some("GB"), Some("GB1")),
+            vec![A::ClientNonAssujettiUe(C::PaysHorsUe)]
+        );
+        assert_eq!(
+            cas(Some("DE"), None),
+            vec![A::ClientNonAssujettiUe(C::SansNumero)]
+        );
+        assert_eq!(
+            cas(Some("MC"), Some(" ")),
+            vec![A::ClientNonAssujettiUe(C::SansNumero)]
+        );
+        assert!(cas(Some("DE"), Some("DE1")).is_empty());
+        assert!(cas(Some("MC"), Some("FR1")).is_empty());
+        // Case décochée, code dédié : signalé, même sans proposition (client suisse).
+        let lignes = [
+            ligne(1, 81, None),
+            ligne(2, 0, Some(true)),
+            ligne(3, 0, Some(false)),
+        ];
+        assert_eq!(
+            avertissements_autoliquidation(false, Some("CH"), None, &lignes),
+            vec![A::CodeNonCoche(vec![2])]
+        );
+        assert!(
+            avertissements_autoliquidation(false, Some("DE"), None, &[ligne(1, 81, None)])
+                .is_empty()
+        );
+        // Case cochée, une ligne à TVA suisse (codée ou non) ; une ligne non chiffrée ignorée.
+        let mut commentaire = ligne(4, 81, None);
+        commentaire.chiffree = false;
+        let lignes = [ligne(1, 81, None), ligne(2, 0, Some(true)), commentaire];
+        assert_eq!(
+            avertissements_autoliquidation(true, Some("DE"), Some("DE1"), &lignes),
+            vec![A::AvecTvaSuisse(vec![1])]
+        );
+        assert_eq!(
+            avertissements_autoliquidation(true, Some("CH"), None, &lignes),
+            vec![
+                A::ClientNonAssujettiUe(C::PaysHorsUe),
+                A::AvecTvaSuisse(vec![1])
+            ]
+        );
+        assert_eq!(C::PaysInconnu.as_str(), "country_unknown");
+        assert_eq!(C::PaysHorsUe.as_str(), "country_not_eu");
+        assert_eq!(C::SansNumero.as_str(), "no_vat_number");
+        assert_eq!(
+            A::CodeNonCoche(vec![]).code(),
+            "REVERSE_CHARGE_CODE_UNCHECKED"
         );
     }
 

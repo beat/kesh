@@ -87,6 +87,7 @@ async fn validated(
             .collect(),
         project_id: None,
         vat_rounding: Default::default(),
+        reverse_charge: None,
     };
     let (inv, _) = invoices::create(pool, seeded.admin_user_id, new)
         .await

@@ -241,6 +241,7 @@ async fn poser_livres(pool: &MySqlPool) -> Livres {
         seeded.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date,

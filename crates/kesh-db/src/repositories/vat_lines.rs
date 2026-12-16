@@ -78,6 +78,7 @@ pub fn code_lu(c: &VatCode) -> Result<CodeLu, DbError> {
         active: c.active,
         deductible_pct: c.deductible_pct,
         form_box,
+        reverse_charge: c.reverse_charge,
     })
 }
 

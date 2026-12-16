@@ -1632,6 +1632,7 @@ mod tests {
             vat_rounding: Default::default(),
             supply_country: None,
             customer_vat_number: None,
+            reverse_charge: None,
             version: 1,
             created_at: at,
             updated_at: at,

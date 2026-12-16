@@ -257,6 +257,7 @@ async fn seed_validated_invoice_lines(
 ) -> i64 {
     let new = NewInvoice {
         vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id,
         contact_id,
         date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
@@ -601,6 +602,7 @@ async fn draft_invoice_returns_400_not_validated(pool: MySqlPool) {
         admin_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),

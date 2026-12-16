@@ -172,6 +172,7 @@ async fn create_validated_invoice(
 ) -> (i64, i32) {
     let new = NewInvoice {
         vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id,
         contact_id,
         date,
@@ -234,6 +235,7 @@ async fn list_due_dates_default_returns_only_unpaid_validated(pool: MySqlPool) {
         admin_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),
@@ -468,6 +470,7 @@ async fn settle_on_draft_invoice_returns_409(pool: MySqlPool) {
         admin_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),
@@ -1485,6 +1488,7 @@ async fn draft_123_44(pool: &MySqlPool) -> i64 {
         admin_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),

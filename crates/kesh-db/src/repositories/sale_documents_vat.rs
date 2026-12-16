@@ -22,6 +22,10 @@ use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use kesh_core::accounting::PriceType;
+use kesh_core::accounting::mentions_tva::{
+    AvertissementAutoliquidation, CodeDeMention, LigneAutoliquidation, autoliquidation_effective,
+    avertissements_autoliquidation, proposer_autoliquidation,
+};
 use kesh_core::accounting::vat_lines::{
     self as core_vat_lines, AvertissementTva, CodeLu, GenreDeDocument, RaisonNonServi,
     ServiceDocumentsCodes, SourceProposition,
@@ -222,12 +226,167 @@ pub struct ClientDuDocument {
 }
 
 /// Les lignes telles qu'elles seront écrites, la provenance de leur code
-/// (`vatCodeSource`, non persistée) et les avertissements de l'enregistrement.
+/// (`vatCodeSource`, non persistée), les avertissements de l'enregistrement et
+/// la proposition de la case d'autoliquidation (Story 85-6b1).
 #[derive(Debug, Clone, Default)]
 pub struct BrouillonPrepare {
     pub lignes: Vec<NewInvoiceLine>,
     pub sources: Vec<Option<SourceProposition>>,
     pub avertissements: Vec<Value>,
+    /// La case proposée (`reverseChargeProposed`), sur les codes des lignes telles
+    /// qu'elles seront écrites et le client du moment.
+    pub reverse_charge_proposee: bool,
+}
+
+// ---------------------------------------------------------------------------
+// La case « autoliquidation par le preneur » (Story 85-6b1)
+// ---------------------------------------------------------------------------
+
+/// Une ligne d'un document telle que la case d'autoliquidation la lit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LigneDuDocument {
+    /// Position 1-based.
+    pub position: usize,
+    /// Ligne chiffrée (`line_type.is_priced()`).
+    pub chiffree: bool,
+    /// Taux de TVA de la ligne.
+    pub taux: Decimal,
+    /// Code TVA de la ligne.
+    pub code: Option<i64>,
+}
+
+impl LigneDuDocument {
+    /// Les lignes d'un brouillon, dans l'ordre (positions 1 à n).
+    pub fn du_brouillon(lignes: &[NewInvoiceLine]) -> Vec<Self> {
+        lignes
+            .iter()
+            .enumerate()
+            .map(|(i, l)| Self {
+                position: i + 1,
+                chiffree: l.line_type.is_priced(),
+                taux: l.vat_rate,
+                code: l.vat_code_id,
+            })
+            .collect()
+    }
+
+    /// Les lignes d'une facture persistée.
+    pub fn de_la_facture(lignes: &[InvoiceLine]) -> Vec<Self> {
+        lignes
+            .iter()
+            .map(|l| Self {
+                position: l.position as usize + 1,
+                chiffree: l.line_type.is_priced(),
+                taux: l.vat_rate,
+                code: l.vat_code_id,
+            })
+            .collect()
+    }
+}
+
+/// La case d'autoliquidation d'un document : la proposition, la case effective
+/// (choix, sinon proposition) et ses avertissements en JSON.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CaseAutoliquidation {
+    pub proposee: bool,
+    pub effective: bool,
+    pub avertissements: Vec<Value>,
+}
+
+/// Un avertissement de la case en JSON (`{ code, details }`, sans `line`).
+pub fn avertissement_autoliquidation_json(a: &AvertissementAutoliquidation) -> Value {
+    let details = match a {
+        AvertissementAutoliquidation::ClientNonAssujettiUe(cas) => json!({ "case": cas.as_str() }),
+        AvertissementAutoliquidation::CodeNonCoche(lignes)
+        | AvertissementAutoliquidation::AvecTvaSuisse(lignes) => json!({ "lines": lignes }),
+    };
+    json!({ "code": a.code(), "details": details })
+}
+
+/// Story 85-6b1 (AC-6, AC-7, AC-8) — **la** case d'autoliquidation d'une facture,
+/// calculée par le brouillon (`POST`, `PUT`, `GET`) et par la validation : lit les
+/// codes des lignes **de la société** en une requête (un identifiant d'une autre
+/// société n'est pas lu), puis applique `proposer_autoliquidation`,
+/// `autoliquidation_effective` et `avertissements_autoliquidation` de `kesh-core`
+/// sur le client (`client`) et le choix (`choix`). Générique sur l'exécuteur.
+pub async fn case_autoliquidation<'e, E>(
+    executor: E,
+    company_id: i64,
+    client: &ClientDuDocument,
+    lignes: &[LigneDuDocument],
+    choix: Option<bool>,
+) -> Result<CaseAutoliquidation, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let ids: Vec<i64> = lignes
+        .iter()
+        .filter_map(|l| l.code)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let lus: HashMap<i64, CodeLu> =
+        super::vat_codes::find_by_ids_for_company(executor, company_id, &ids)
+            .await?
+            .iter()
+            .map(|c| Ok((c.id, vat_lines::code_lu(c)?)))
+            .collect::<Result<_, DbError>>()?;
+    let codes: Vec<CodeDeMention> = lignes
+        .iter()
+        .filter_map(|l| l.code.and_then(|id| lus.get(&id)))
+        .map(CodeDeMention::from)
+        .collect();
+    let pays = client.pays.as_deref();
+    let numero = client.numero_tva.as_deref();
+    let proposee = proposer_autoliquidation(&codes, pays, numero);
+    let effective = autoliquidation_effective(choix, proposee);
+    let lignes_lues: Vec<LigneAutoliquidation> = lignes
+        .iter()
+        .map(|l| LigneAutoliquidation {
+            position: l.position,
+            chiffree: l.chiffree,
+            taux: l.taux,
+            attribut: l.code.and_then(|id| lus.get(&id)).map(|c| c.reverse_charge),
+        })
+        .collect();
+    let avertissements = avertissements_autoliquidation(effective, pays, numero, &lignes_lues)
+        .iter()
+        .map(avertissement_autoliquidation_json)
+        .collect();
+    Ok(CaseAutoliquidation {
+        proposee,
+        effective,
+        avertissements,
+    })
+}
+
+/// Story 85-6b1 (AC-6) — la proposition de la case d'un **brouillon** enregistré
+/// (`GET`) : le contact du moment, lu scopé par société (`address_country`,
+/// `vat_number` ; un contact introuvable ne propose rien), et les codes des lignes,
+/// par [`case_autoliquidation`].
+pub async fn proposition_d_un_brouillon(
+    pool: &MySqlPool,
+    company_id: i64,
+    contact_id: i64,
+    lignes: &[InvoiceLine],
+    choix: Option<bool>,
+) -> Result<bool, DbError> {
+    let client = super::contacts::find_by_id_in_company(pool, contact_id, company_id)
+        .await?
+        .map(|c| ClientDuDocument {
+            pays: c.address_country,
+            numero_tva: c.vat_number,
+        })
+        .unwrap_or_default();
+    Ok(case_autoliquidation(
+        pool,
+        company_id,
+        &client,
+        &LigneDuDocument::de_la_facture(lignes),
+        choix,
+    )
+    .await?
+    .proposee)
 }
 
 /// Prépare les lignes d'un brouillon (AC-3 à AC-5, AC-12), dans une
@@ -244,15 +403,34 @@ pub struct BrouillonPrepare {
 ///    `VAT_CODE_PROPOSAL_NOT_APPLIED` ;
 /// 4. ligne codée : taux du code à la date (`VAT_RATE_FROM_CODE` s'il diffère ;
 ///    `VAT_RATE_MISSING_AT_DATE` sans taux, l'envoyé reste) ; avertissement pays.
+///
+/// Puis (Story 85-6b1, AC-6) la case d'autoliquidation sur les lignes telles
+/// qu'elles seront écrites : `reverse_charge_proposee` et les avertissements de
+/// la case effective (`choix`, sinon la proposition), ajoutés à la suite.
 pub async fn preparer_brouillon(
     pool: &MySqlPool,
     company_id: i64,
     date: NaiveDate,
     client: &ClientDuDocument,
     lignes: Vec<LigneDeBrouillon>,
+    choix: Option<bool>,
 ) -> Result<BrouillonPrepare, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
-    let r = preparer_dans(&mut tx, company_id, date, client, lignes).await;
+    let r = async {
+        let mut prepare = preparer_dans(&mut tx, company_id, date, client, lignes).await?;
+        let case = case_autoliquidation(
+            &mut *tx,
+            company_id,
+            client,
+            &LigneDuDocument::du_brouillon(&prepare.lignes),
+            choix,
+        )
+        .await?;
+        prepare.reverse_charge_proposee = case.proposee;
+        prepare.avertissements.extend(case.avertissements);
+        Ok(prepare)
+    }
+    .await;
     let _ = tx.rollback().await;
     r
 }

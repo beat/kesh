@@ -498,6 +498,7 @@ async fn facture_validee(pool: &MySqlPool, ctx: &Ctx, date: NaiveDate) -> i64 {
         ctx.s.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: ctx.s.company_id,
             contact_id,
             date,

@@ -877,7 +877,7 @@ invoice-pdf-customer-vat-number = Customer VAT No.
 invoice-pdf-country = Country
 invoice-pdf-mention-exempt = Supply exempt from Swiss VAT (art. 23 or 107 VAT Act)
 invoice-pdf-mention-abroad = Supply made abroad, not subject to Swiss VAT
-invoice-pdf-mention-reverse-charge = Reverse charge: VAT payable by the recipient
+invoice-pdf-mention-reverse-charge = Reverse charge
 invoice-pdf-mention-reporting-procedure = Transfer under the notification procedure (art. 38 VAT Act)
 invoice-pdf-mention-excluded = Supply excluded from the scope of VAT (art. 21 VAT Act)
 
@@ -4998,7 +4998,10 @@ vat-code-std-export-description = Export of goods (art. 23 VAT Act)
 vat-code-std-exonere = Other exempt supply
 vat-code-std-exonere-description = Other exempt supplies (art. 23, 107 VAT Act)
 vat-code-std-psetr = Supply provided abroad
-vat-code-std-psetr-description = Supplies provided abroad
+vat-code-std-psetr-description = Other supplies provided abroad (no reverse charge statement proposed)
+# Story 85-6b — the code for services to a taxable person in the EU (reverse charge)
+vat-code-std-psetrue = Services to a taxable person in the EU (reverse charge)
+vat-code-std-psetrue-description = Services to a business registered for VAT in the European Union, place of supply with the recipient (art. 44 and 196 of the VAT Directive): proposes the reverse charge statement
 vat-code-std-transf = Transfer under the notification procedure
 vat-code-std-transf-description = Transfer under the notification procedure (art. 38 VAT Act)
 vat-code-std-exclu = Excluded supply without option

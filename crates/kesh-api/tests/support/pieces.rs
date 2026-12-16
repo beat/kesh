@@ -75,6 +75,7 @@ pub async fn seed_company_with_invoice(pool: &MySqlPool) -> (SeededCompany, i64)
         seeded.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id: contact.id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),

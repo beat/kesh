@@ -894,6 +894,7 @@ async fn validated_invoice(pool: &MySqlPool, biz: &Business) -> i64 {
         biz.ctx.user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: biz.ctx.company_id,
             contact_id: biz.contact_id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
@@ -2311,6 +2312,7 @@ async fn validating_a_backdated_invoice_is_refused_by_the_period_lock(pool: MySq
         biz.ctx.user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: biz.ctx.company_id,
             contact_id: biz.contact_id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
@@ -6060,9 +6062,11 @@ async fn full_import_of_a_0_17_6_backup_takes_the_multi_currency_defaults(pool: 
         }
     }
     assert_eq!(
-        retirees, 31,
+        retirees, 32,
         "les dix colonnes de la 37-1, les trois de la 37-3a (lignes d'écriture), \
-         `vat_rates.jurisdiction` de la 81-1c et les dix-sept des documents codés (85-2)"
+         `vat_rates.jurisdiction` de la 81-1c, les dix-sept des documents codés (85-2) \
+         et la case d'autoliquidation des factures (85-6b1 ; la table des codes \
+         n'existe pas dans cette sauvegarde)"
     );
     let ancienne = rezip_tout(&manifest, &data, &fichiers);
 
@@ -6534,8 +6538,8 @@ async fn full_import_round_trip_keeps_the_vat_codes(pool: MySqlPool) {
     let avant = codes_tva(&pool).await;
     assert_eq!(
         avant.len(),
-        32,
-        "montage : trente codes du jeu, un code DE et une équivalence"
+        33,
+        "montage : trente et un codes du jeu, un code DE et une équivalence"
     );
     let backup = export_backup(&app, &biz.ctx.jwt).await;
 
@@ -6607,7 +6611,7 @@ async fn full_import_of_a_backup_without_the_jurisdiction_columns(pool: MySqlPoo
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(n_codes, 30);
+    assert_eq!(n_codes, 31);
     let taux: Vec<String> = sqlx::query_scalar("SELECT DISTINCT jurisdiction FROM vat_rates")
         .fetch_all(&pool)
         .await
@@ -7044,6 +7048,63 @@ async fn import_sauvegarde_sans_colonnes_tva_documents(pool: MySqlPool) {
     assert_eq!(COLONNES_DOCUMENTS_CODES.len(), 17);
 }
 
+/// Story 85-6b1 (AC-3) — les deux colonnes de l'autoliquidation : une sauvegarde qui les
+/// porte les rend telles quelles (facture validée cochée, code à l'attribut) ; une
+/// sauvegarde de la version précédente (simulée : colonnes retirées du manifeste et des
+/// données) se réimporte, l'attribut à `FALSE` (0) et la case à `NULL`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_sauvegarde_sans_colonnes_autoliquidation(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Autoliquidation 85-6b1").await;
+    let c = biz.ctx.company_id;
+    let facture = validated_invoice(&pool, &biz).await;
+    sqlx::query(
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, valid_effective, \
+         reverse_charge) VALUES (?, 'UE', 'Libellé', 'sale', 221, TRUE, TRUE)",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE invoices SET reverse_charge = TRUE WHERE id = ?")
+        .bind(facture)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let colonnes: [(&str, &str, &str, &str); 2] = [
+        ("vat_codes", "reverse_charge", "1", "0"),
+        ("invoices", "reverse_charge", "1", "<NULL>"),
+    ];
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let resp = post_import(&app, &biz.ctx.jwt, backup.clone()).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    for (table, colonne, valeur, _) in colonnes {
+        let lues = valeurs_colonne(&pool, table, colonne).await;
+        assert!(
+            lues.iter().any(|v| v == valeur),
+            "aller-retour : {table}.{colonne} = {lues:?}"
+        );
+    }
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    for (table, colonne, _, _) in colonnes {
+        recrire_table(&mut manifest, &mut data, table, |o| {
+            assert!(o.remove(colonne).is_some(), "montage : {table}.{colonne}");
+        });
+        strip_column(&mut manifest, table, colonne);
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    for (table, colonne, _, defaut) in colonnes {
+        let lues = valeurs_colonne(&pool, table, colonne).await;
+        assert!(!lues.is_empty(), "import : {table} porte une ligne");
+        assert!(
+            lues.iter().all(|v| v == defaut),
+            "import : {table}.{colonne} prend son défaut {defaut}, reçu {lues:?}"
+        );
+    }
+}
+
 /// Story tva1-3 (AC-14) — une sauvegarde **antérieure**, sans les deux tables
 /// des réglages TVA (simulée : retirées du manifeste et des données), se
 /// réimporte : 200, tables vides — la société est non assujettie — même si la
@@ -7456,6 +7517,7 @@ async fn import_sauvegarde_aller_retour_ligne_de_commentaire(pool: MySqlPool) {
         biz.ctx.user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: biz.ctx.company_id,
             contact_id: biz.contact_id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),

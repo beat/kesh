@@ -151,6 +151,7 @@ async fn create_draft(
 ) -> Result<i64, DbError> {
     let new = NewInvoice {
         vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: invoice_date(),
@@ -444,6 +445,7 @@ async fn update_rejects_invalid_account(pool: MySqlPool) {
             due_date: None,
             payment_terms: None,
             project_id: None,
+            reverse_charge: None,
             lines: lines_from(&[(dec!(100.00), dec!(0), Some(archived))]),
         },
     )
@@ -938,6 +940,7 @@ async fn draft_crud_survives_archived_company_default(pool: MySqlPool) {
             due_date: None,
             payment_terms: None,
             project_id: None,
+            reverse_charge: None,
             lines: lines_from(&[(dec!(200.00), dec!(0), None)]),
         },
     )
@@ -1038,6 +1041,7 @@ async fn changing_only_the_account_is_not_a_no_op(pool: MySqlPool) {
             due_date: None,
             payment_terms: None,
             project_id: None,
+            reverse_charge: None,
             lines: lines_from(&[(dec!(100.00), dec!(0), Some(services))]),
         },
     )

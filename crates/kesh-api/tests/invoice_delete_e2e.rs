@@ -179,6 +179,7 @@ async fn create_validated_invoice_on(
 ) -> (i64, i64) {
     let new = NewInvoice {
         vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id,
         contact_id,
         date,

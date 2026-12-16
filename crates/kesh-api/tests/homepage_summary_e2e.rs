@@ -1166,6 +1166,7 @@ async fn credit_note_stays_counted(pool: MySqlPool) {
         admin,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: company,
             contact_id: contact,
             date: invoice_date,

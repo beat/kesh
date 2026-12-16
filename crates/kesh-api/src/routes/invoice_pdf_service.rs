@@ -79,13 +79,15 @@ pub(crate) fn numero_tva_imprime(numero: &str, suffixe: &str) -> String {
 }
 
 /// Story 85-6 (AC-7) — un code TVA tel que les mentions le lisent : **son genre et son
-/// chiffre**, jamais son nom. `None` pour un genre inconnu (base incohérente : la mention
-/// est omise plutôt que le PDF refusé).
+/// chiffre**, jamais son nom. Story 85-6b1 (AC-1) : par la seule conversion
+/// `VatCode → CodeLu` (`vat_lines::code_lu`), puis `CodeDeMention::from` — l'attribut
+/// d'autoliquidation compris. `None` pour une base incohérente (genre inconnu,
+/// juridiction mal formée, chiffre hors bornes : la mention est omise plutôt que le PDF
+/// refusé).
 pub(crate) fn code_de_mention(code: &VatCode) -> Option<CodeDeMention> {
-    Some(CodeDeMention {
-        genre: code.kind()?,
-        chiffre: code.form_box_u16(),
-    })
+    kesh_db::repositories::vat_lines::code_lu(code)
+        .ok()
+        .map(|l| CodeDeMention::from(&l))
 }
 
 /// Story 85-6 (AC-7) — les codes des lignes d'un document, lus en une requête, scopés à la
@@ -107,7 +109,7 @@ pub(crate) async fn codes_de_mention(
         .filter_map(|c| {
             let lu = code_de_mention(c);
             if lu.is_none() {
-                tracing::warn!("vat_codes {} : genre inconnu, aucune mention", c.id);
+                tracing::warn!("vat_codes {} : code incohérent, aucune mention", c.id);
             }
             lu
         })
@@ -129,7 +131,9 @@ pub(crate) struct TvaDuDocument {
 impl TvaDuDocument {
     /// Lit le statut TVA de la société à `date` par le seul lecteur existant
     /// (`vat_settings::status_and_number_at`, filtre suisse, AC-8), puis résout les
-    /// mentions des `codes` (non assujetti : aucune, ni numéro de la société).
+    /// mentions des `codes` (non assujetti : aucune, ni numéro de la société) et, Story
+    /// 85-6b1 (AC-10), l'autoliquidation si la case figée `autoliquidation` est cochée,
+    /// quel que soit l'assujettissement (C-6b-2).
     pub(crate) async fn lire(
         pool: &sqlx::MySqlPool,
         company_id: i64,
@@ -137,12 +141,13 @@ impl TvaDuDocument {
         codes: &[CodeDeMention],
         pays: Option<String>,
         numero_client: Option<String>,
+        autoliquidation: bool,
     ) -> Result<Self, AppError> {
         let (statut, numero_societe) =
             vat_settings::status_and_number_at(pool, company_id, date).await?;
         let assujetti = matches!(statut, StatutTva::Assujetti { .. });
         Ok(Self {
-            mentions: mentions_du_document(codes, assujetti),
+            mentions: mentions_du_document(codes, assujetti, autoliquidation),
             numero_societe,
             numero_client,
             pays,
@@ -161,10 +166,14 @@ impl TvaDuDocument {
 /// Story 85-6 (AC-4, C-6-11) — les mentions que **le contrôle de la validation** réserve :
 /// celles des codes des lignes, **comme si la date était assujettie** — une inscription
 /// posée plus tard avec effet rétroactif ferait apparaître au rendu des mentions que le
-/// contrôle n'aurait pas comptées. Aucune ne dépend plus du client (revue P1, M-2 :
-/// autoliquidation non déclenchée), d'où aucune course avec le gel du client (L-6).
-pub(crate) fn mentions_du_controle(codes: &[CodeDeMention]) -> Vec<MentionTva> {
-    mentions_du_document(codes, true)
+/// contrôle n'aurait pas comptées. Story 85-6b1 (AC-12, C-6b-11) : la ligne de
+/// l'autoliquidation est comptée quand `reserver_autoliquidation` (case cochée, ou case à
+/// suivre la proposition et un code à l'attribut — l'appelant en juge avec prudence).
+pub(crate) fn mentions_du_controle(
+    codes: &[CodeDeMention],
+    reserver_autoliquidation: bool,
+) -> Vec<MentionTva> {
+    mentions_du_document(codes, true, reserver_autoliquidation)
 }
 
 /// Borne v0.1 (grossière) du nombre de **lignes de la pièce** d'un PDF de facture A4
@@ -458,6 +467,9 @@ pub async fn render_document(
         &codes,
         invoice.supply_country.clone(),
         invoice.customer_vat_number.clone(),
+        // Story 85-6b1 (AC-10) : la case figée de la facture (`NULL` d'avant la
+        // story : décochée).
+        invoice.reverse_charge == Some(true),
     )
     .await?;
     let qr_i18n = build_i18n(i18n, locale);
@@ -1416,6 +1428,7 @@ mod tests {
             created_at: chrono::NaiveDateTime::default(),
             updated_at: chrono::NaiveDateTime::default(),
             jurisdiction: "CH".into(),
+            reverse_charge: false,
         }
     }
 
@@ -1425,7 +1438,7 @@ mod tests {
     #[test]
     fn la_mention_se_lit_par_le_chiffre_et_non_par_le_nom() {
         let mention =
-            |c: &VatCode| mentions_du_controle(&[code_de_mention(c).expect("genre connu")]);
+            |c: &VatCode| mentions_du_controle(&[code_de_mention(c).expect("genre connu")], false);
         let exportation = code_fictif("EXPORT", "sale", Some(220));
         let renomme = code_fictif("ZZZ-RENOMME", "sale", Some(220));
         assert_eq!(mention(&exportation), vec![MentionTva::Exoneree]);
@@ -1435,6 +1448,37 @@ mod tests {
         assert_eq!(
             code_de_mention(&code_fictif("X", "inconnu", Some(220))),
             None
+        );
+        // Story 85-6b1 (AC-1) : une juridiction mal formée ou un chiffre hors bornes,
+        // que `code_lu` refuse, omettent aussi la mention.
+        let mut juridiction = code_fictif("X", "sale", Some(220));
+        juridiction.jurisdiction = "c".into();
+        assert_eq!(code_de_mention(&juridiction), None);
+        assert_eq!(code_de_mention(&code_fictif("X", "sale", Some(-1))), None);
+        // L'attribut passe par la conversion unique.
+        let mut dedie = code_fictif("PSETRUE", "sale", Some(221));
+        dedie.reverse_charge = true;
+        assert!(
+            code_de_mention(&dedie)
+                .expect("code cohérent")
+                .autoliquidation
+        );
+    }
+
+    /// **Story 85-6b1, AC-12, C-6b-11** — le contrôle réserve la ligne de
+    /// l'autoliquidation quand on le lui demande, à sa place, après la mention 221.
+    #[test]
+    fn le_controle_reserve_l_autoliquidation_sur_demande() {
+        let mut dedie = code_fictif("PSETRUE", "sale", Some(221));
+        dedie.reverse_charge = true;
+        let codes = [code_de_mention(&dedie).expect("code cohérent")];
+        assert_eq!(
+            mentions_du_controle(&codes, true),
+            vec![MentionTva::ALetranger, MentionTva::Autoliquidation]
+        );
+        assert_eq!(
+            mentions_du_controle(&codes, false),
+            vec![MentionTva::ALetranger]
         );
     }
 
@@ -1446,14 +1490,15 @@ mod tests {
         let a_l_etranger = [CodeDeMention {
             genre: kesh_core::accounting::vat_codes::VatCodeKind::Sale,
             chiffre: Some(221),
+            autoliquidation: false,
         }];
         assert_eq!(
-            mentions_du_controle(&a_l_etranger),
+            mentions_du_controle(&a_l_etranger, false),
             vec![MentionTva::ALetranger]
         );
         // Le rendu d'une date non assujettie, lui, n'en imprime aucune : moins de lignes
         // que le contrôle n'en a réservé.
-        assert!(mentions_du_document(&a_l_etranger, false).is_empty());
+        assert!(mentions_du_document(&a_l_etranger, false, false).is_empty());
     }
 
     /// Le code de production d'une source, sans son module `#[cfg(test)]` (qui lit ces
@@ -1632,6 +1677,7 @@ mod tests {
             vat_rounding: Default::default(),
             supply_country: None,
             customer_vat_number: None,
+            reverse_charge: None,
             version: 1,
             created_at: chrono::NaiveDateTime::default(),
             updated_at: chrono::NaiveDateTime::default(),

@@ -642,6 +642,8 @@ pub fn serialize_invoices_csv<W: Write>(rows: &[Invoice], writer: W) -> Result<(
         "vat_rounding",
         "supply_country",
         "customer_vat_number",
+        // Story 85-6b1 : la case d'autoliquidation, en fin de ligne.
+        "reverse_charge",
     ])
     .map_err(|e| map_csv_err("invoices", e))?;
     for i in rows {
@@ -677,6 +679,8 @@ pub fn serialize_invoices_csv<W: Write>(rows: &[Invoice], writer: W) -> Result<(
             i.vat_rounding.as_str().to_string(),
             fmt_opt_str(&i.supply_country),
             fmt_opt_str(&i.customer_vat_number),
+            // Story 85-6b1 : vide pour `NULL`, `true`/`false` sinon.
+            fmt_opt_bool(i.reverse_charge),
         ])
         .map_err(|e| map_csv_err("invoices", e))?;
     }
@@ -1054,6 +1058,8 @@ pub fn serialize_vat_codes_csv<W: Write>(
         // Story 81-1c (AC-15) : en fin de ligne. `form_box` reste le chiffre
         // posé (le chiffre déduit du taux n'est pas une donnée).
         "jurisdiction",
+        // Story 85-6b1 : l'attribut d'autoliquidation, en fin de ligne.
+        "reverse_charge",
     ])
     .map_err(|e| map_csv_err("vat_codes", e))?;
     for c in rows {
@@ -1074,6 +1080,7 @@ pub fn serialize_vat_codes_csv<W: Write>(
             fmt_dt(c.created_at),
             fmt_dt(c.updated_at),
             txt(c.jurisdiction.clone()),
+            fmt_bool(c.reverse_charge),
         ])
         .map_err(|e| map_csv_err("vat_codes", e))?;
     }
@@ -2510,6 +2517,7 @@ mod tests {
             vat_rounding: Default::default(),
             supply_country: None,
             customer_vat_number: None,
+            reverse_charge: None,
             version: 3,
             created_at: naive_dt(2026, 6, 1, 8, 0, 0),
             updated_at: naive_dt(2026, 6, 15, 14, 0, 0),
@@ -2653,7 +2661,8 @@ mod tests {
     /// Garde anti-dérive (#262) : le header DOIT lister les colonnes de la struct
     /// `Invoice`, dans l'ordre — **toutes sauf une** : `pdf_storage_path`
     /// (Story 25-6-b), exemptée parce qu'elle se dérive de `pdf_sha256` et ne
-    /// désigne qu'un fichier du serveur. 23 colonnes sur 24. Tout `ADD COLUMN` répercuté dans la
+    /// désigne qu'un fichier du serveur. 27 colonnes sur 28 (Story 85-6b1 :
+    /// recompté depuis la struct). Tout `ADD COLUMN` répercuté dans la
     /// struct force la mise à jour de l'export ET de ce test — symétrique de la
     /// discipline P5 (audit idempotence). Empêche qu'un champ (comme `emailed_*` /
     /// `dunning_paused_*`, jadis oubliés) manque silencieusement de l'export.
@@ -2669,7 +2678,7 @@ mod tests {
              payment_terms;total_amount;rounding_amount;journal_entry_id;paid_at;emailed_at;emailed_to;\
              project_id;dunning_paused_at;dunning_paused_note;pdf_sha256;pdf_frozen_at;\
              pdf_language;version;created_at;updated_at;vat_rounding;supply_country;\
-             customer_vat_number"
+             customer_vat_number;reverse_charge"
         );
     }
 
@@ -2733,6 +2742,22 @@ mod tests {
                 "company_invoice_settings",
                 entete(|b| serialize_company_invoice_settings_csv(&[], b).unwrap()),
                 &["updated_at", "default_product_price_type", "price_display"],
+            ),
+            // Story 85-6b1 : la case et l'attribut d'autoliquidation, en fin de ligne.
+            (
+                "invoices",
+                entete(|b| serialize_invoices_csv(&[], b).unwrap()),
+                &[
+                    "vat_rounding",
+                    "supply_country",
+                    "customer_vat_number",
+                    "reverse_charge",
+                ],
+            ),
+            (
+                "vat_codes",
+                entete(|b| serialize_vat_codes_csv(&[], b).unwrap()),
+                &["updated_at", "jurisdiction", "reverse_charge"],
             ),
         ];
         for (table, colonnes, fin) in cas {

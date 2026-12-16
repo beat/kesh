@@ -80,6 +80,11 @@ pub struct Invoice {
     pub supply_country: Option<String>,
     /// Numéro TVA du client, figé à la validation (85-4a).
     pub customer_vat_number: Option<String>,
+    /// Story 85-6b1 — la case « autoliquidation par le preneur » : `None` =
+    /// suivre la proposition (brouillon ; facture validée avant la story, lue
+    /// décochée) ; sinon le choix du brouillon ou la valeur **figée** à la
+    /// validation, gardée à la dévalidation (C-6b-6).
+    pub reverse_charge: Option<bool>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -180,6 +185,10 @@ pub struct NewInvoice {
     /// fichier de production construit `NewInvoice` en `PerLine`.
     #[serde(default)]
     pub vat_rounding: VatRounding,
+    /// Case « autoliquidation par le preneur » (Story 85-6b1) : `None` = suivre
+    /// la proposition, écrit tel quel.
+    #[serde(default)]
+    pub reverse_charge: Option<bool>,
     pub lines: Vec<NewInvoiceLine>,
 }
 
@@ -200,5 +209,9 @@ pub struct InvoiceUpdate {
     /// tag ne bloque pas l'édition des autres champs du brouillon).
     #[serde(default)]
     pub project_id: Option<i64>,
+    /// Case « autoliquidation par le preneur » (Story 85-6b1) : remplacement
+    /// complet, `None` = suivre la proposition (C-6b-7).
+    #[serde(default)]
+    pub reverse_charge: Option<bool>,
     pub lines: Vec<NewInvoiceLine>,
 }

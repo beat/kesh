@@ -72,6 +72,7 @@ fn code(
         active,
         deductible_pct: dec!(100),
         form_box,
+        reverse_charge: false,
     }
 }
 

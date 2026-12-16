@@ -253,6 +253,7 @@ async fn brouillon_par_le_depot(
         s.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id,
             date,
@@ -526,6 +527,7 @@ async fn la_capacite_du_pdf_precede_le_taux(pool: MySqlPool) {
             due_date: None,
             payment_terms: None,
             project_id: None,
+            reverse_charge: None,
             lines: vec![ligne(dec!(7.70))],
         },
     )

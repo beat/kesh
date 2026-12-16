@@ -303,6 +303,7 @@ async fn brouillon(pool: &MySqlPool, s: &SeededCompany, contact: i64) -> i64 {
         s.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id: contact,
             date: d(2026, 6, 15),

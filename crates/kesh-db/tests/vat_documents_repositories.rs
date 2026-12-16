@@ -299,6 +299,7 @@ async fn factures_et_avoirs_aller_retour_et_qui_ecrit_quoi(pool: MySqlPool) {
             payment_terms: None,
             project_id: None,
             vat_rounding: VatRounding::PerRate,
+            reverse_charge: None,
             lines: lignes.clone(),
         },
     )
@@ -338,6 +339,7 @@ async fn factures_et_avoirs_aller_retour_et_qui_ecrit_quoi(pool: MySqlPool) {
         due_date: inv.due_date,
         payment_terms: inv.payment_terms.clone(),
         project_id: None,
+        reverse_charge: None,
         lines,
     };
     // Même contenu : no-op.

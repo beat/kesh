@@ -5137,6 +5137,7 @@ fn regles_du_serveur() -> std::collections::BTreeSet<RegleCode> {
                 rate_category: cat,
                 methods: MethodSet::EFFECTIVE,
                 deductible_pct: rust_decimal::Decimal::new(100, 0),
+                reverse_charge: false,
             };
             let avec = valider_code(&regles(Some("normal"))).is_ok();
             let sans = valider_code(&regles(None)).is_ok();
@@ -5290,6 +5291,7 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
                         rate_category: (cat == "required").then_some("normal"),
                         methods: MethodSet::EFFECTIVE,
                         deductible_pct: rust_decimal::Decimal::new(50, 0),
+                        reverse_charge: false,
                     })
                     .is_ok()
                 })
@@ -5324,6 +5326,7 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
                 rate_category: (cat == "required").then_some("normal"),
                 methods: MethodSet::EFFECTIVE,
                 deductible_pct: rust_decimal::Decimal::new(50, 0),
+                reverse_charge: false,
             })
             .is_ok()
         })
@@ -5364,6 +5367,7 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
                 rate_category: Some("normal"),
                 methods: MethodSet::EFFECTIVE,
                 deductible_pct: rust_decimal::Decimal::new(100, 0),
+                reverse_charge: false,
             }) == Err(kesh_core::accounting::vat_codes::VatCodeRuleError::FormBoxRequired(**k))
         })
         .map(|k| k.as_str().to_string())
@@ -5433,6 +5437,7 @@ fn g31_bis_l_assujettissement_de_l_ecran_est_celui_du_serveur() {
                     active: true,
                     deductible_pct: rust_decimal::Decimal::new(100, 0),
                     form_box,
+                    reverse_charge: false,
                 }
                 .exige_l_assujettissement();
                 let ecran = !table.iter().any(|(k, sans_categorie, sans_chiffre)| {

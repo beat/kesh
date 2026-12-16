@@ -236,6 +236,10 @@ const COLONNES_DOCUMENTS_CODES: &[(&str, &str, &str)] = &[
     ),
     ("invoices", "supply_country", "CHAR(2) NULL"),
     ("invoices", "customer_vat_number", "VARCHAR(32) NULL"),
+    // Story 85-6b1 (`20261217000001_invoice_reverse_charge`) : la case de la facture,
+    // que le dépôt lit et écrit ; `vat_codes.reverse_charge` n'y est pas (la table
+    // n'existe pas dans ces bases, comme pour `COLONNES_TVA`).
+    ("invoices", "reverse_charge", "BOOLEAN NULL"),
     (
         "credit_notes",
         "vat_rounding",

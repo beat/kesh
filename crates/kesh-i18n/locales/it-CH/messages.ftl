@@ -877,7 +877,7 @@ invoice-pdf-customer-vat-number = N. IVA cliente
 invoice-pdf-country = Paese
 invoice-pdf-mention-exempt = Prestazione esente dall'IVA svizzera (art. 23 o 107 LIVA)
 invoice-pdf-mention-abroad = Prestazione fornita all'estero, non soggetta all'IVA svizzera
-invoice-pdf-mention-reverse-charge = Inversione contabile: imposta dovuta dal destinatario (reverse charge)
+invoice-pdf-mention-reverse-charge = inversione contabile
 invoice-pdf-mention-reporting-procedure = Trasferimento con la procedura di notifica (art. 38 LIVA)
 invoice-pdf-mention-excluded = Prestazione esclusa dall'imposta (art. 21 LIVA)
 
@@ -4993,7 +4993,10 @@ vat-code-std-export-description = Esportazione di beni (art. 23 LIVA)
 vat-code-std-exonere = Altra prestazione esente
 vat-code-std-exonere-description = Altre prestazioni esenti (art. 23, 107 LIVA)
 vat-code-std-psetr = Prestazione fornita all'estero
-vat-code-std-psetr-description = Prestazioni fornite all'estero
+vat-code-std-psetr-description = Altre prestazioni fornite all'estero (senza menzione di inversione contabile proposta)
+# Story 85-6b — il codice dei servizi a un soggetto passivo dell'UE (inversione contabile)
+vat-code-std-psetrue = Servizi a un soggetto passivo dell'UE (inversione contabile)
+vat-code-std-psetrue-description = Servizi a un'impresa soggetta all'imposta nell'Unione europea, luogo presso il committente (art. 44 e 196 della direttiva IVA): propone la menzione di inversione contabile
 vat-code-std-transf = Trasferimento con la procedura di notifica
 vat-code-std-transf-description = Trasferimento secondo la procedura di notifica (art. 38 LIVA)
 vat-code-std-exclu = Prestazione esclusa senza opzione

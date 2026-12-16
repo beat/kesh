@@ -570,6 +570,7 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
         user_a,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: company_a,
             contact_id: contact_a,
             date: day,
@@ -586,6 +587,7 @@ async fn t7_3_invoices_search_does_not_leak_cross_company(pool: MySqlPool) {
         user_b,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: company_b,
             contact_id: contact_b,
             date: day,

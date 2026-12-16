@@ -1227,6 +1227,7 @@ async fn validated_invoice_from_the_real_engine_is_recovered_by_the_backfill(poo
         seeded.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),

@@ -266,6 +266,7 @@ async fn brouillon(pool: &MySqlPool, s: &SeededCompany, date: NaiveDate, taux: D
         s.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id,
             date,

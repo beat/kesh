@@ -96,6 +96,7 @@ async fn validated(
 ) -> i64 {
     let new = NewInvoice {
         vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: d(2026, 6, 15),
@@ -596,6 +597,7 @@ async fn place_3_rounding_account_precedes_designated_accounts(pool: MySqlPool) 
         seeded.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id: contact,
             date: d(2026, 6, 15),
@@ -697,6 +699,7 @@ async fn unpriced_lines_change_no_amount(pool: MySqlPool) {
                 admin,
                 NewInvoice {
                     vat_rounding: Default::default(),
+                    reverse_charge: None,
                     company_id: company,
                     contact_id: contact,
                     date: d(2026, 6, 15),

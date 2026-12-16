@@ -1459,7 +1459,12 @@ async fn export_global_zip_codes_tva_et_equivalences_scopes(pool: MySqlPool) {
             .map(|c| c.trim_matches('"').to_string())
             .collect()
     };
-    assert_eq!(entete("vat_codes.csv").last().unwrap(), "jurisdiction");
+    // Story 85-6b1 : `reverse_charge` suit `jurisdiction`, en fin de ligne.
+    let codes = entete("vat_codes.csv");
+    assert_eq!(
+        codes[codes.len() - 2..],
+        ["jurisdiction".to_string(), "reverse_charge".to_string()]
+    );
     assert_eq!(entete("vat_rates.csv").last().unwrap(), "jurisdiction");
     let e = entete("vat_registrations.csv");
     assert_eq!(&e[e.len() - 2..], ["jurisdiction", "scheme"]);

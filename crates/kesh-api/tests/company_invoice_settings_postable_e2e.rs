@@ -512,6 +512,7 @@ async fn validation_refuses_a_designated_receivable_made_non_postable(pool: MySq
         seeded.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),

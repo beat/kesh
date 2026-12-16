@@ -355,13 +355,16 @@ pub async fn get_credit_note_pdf(
 
     // Numéro de la facture d'origine (pour la référence affichée) ; Story 85-6 (AC-9,
     // AC-10) : son pays et son numéro TVA figés, que l'avoir reprend (il n'en porte pas).
-    let (origin_number, supply_country, customer_vat_number): (
+    // Story 85-6b1 (AC-9, C-6b-5) : et sa case d'autoliquidation, figée (une facture
+    // créditée ne se dévalide plus) ; `NULL` d'avant la story : décochée.
+    let (origin_number, supply_country, customer_vat_number, case_autoliquidation): (
         Option<String>,
         Option<String>,
         Option<String>,
+        Option<bool>,
     ) = sqlx::query_as(
-        "SELECT invoice_number, supply_country, customer_vat_number FROM invoices \
-         WHERE id = ? AND company_id = ?",
+        "SELECT invoice_number, supply_country, customer_vat_number, reverse_charge \
+         FROM invoices WHERE id = ? AND company_id = ?",
     )
     .bind(cn.invoice_id)
     .bind(company.id)
@@ -403,6 +406,7 @@ pub async fn get_credit_note_pdf(
         &codes,
         supply_country,
         customer_vat_number,
+        case_autoliquidation == Some(true),
     )
     .await?;
 

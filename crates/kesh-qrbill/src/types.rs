@@ -449,7 +449,7 @@ const DEFAULT_EN: &[&str] = &[
     "Country",
     "Supply exempt from Swiss VAT (art. 23 or 107 VAT Act)",
     "Supply made abroad, not subject to Swiss VAT",
-    "Reverse charge: VAT payable by the recipient",
+    "Reverse charge",
     "Transfer under the notification procedure (art. 38 VAT Act)",
     "Supply excluded from the scope of VAT (art. 21 VAT Act)",
     // Story 66-1a (#1771) — MÊME POSITION que la dernière de `I18N_KEYS`.

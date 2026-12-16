@@ -599,6 +599,7 @@ async fn generate_fixture_0_14_0(pool: MySqlPool) {
         seeded.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id: contact.id,
             date: chrono::NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),

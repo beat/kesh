@@ -589,6 +589,7 @@ async fn un_compte_libere_par_la_devalidation_redevient_completable(pool: MySqlP
         co.user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: co.company_id,
             contact_id: contact.id,
             date: d(2026, 4, 14),

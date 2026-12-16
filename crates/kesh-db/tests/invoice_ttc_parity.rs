@@ -101,6 +101,7 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
     ];
     let new = NewInvoice {
         vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
@@ -246,6 +247,7 @@ async fn list_items_total_ttc_matches_helper(pool: MySqlPool) {
     ] {
         let new = NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
@@ -338,6 +340,7 @@ async fn ttc_four_way_parity_with_unpriced_lines(pool: MySqlPool) {
         seeded.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
@@ -451,6 +454,7 @@ async fn parite_des_deux_regles_sur_le_generateur(pool: MySqlPool) {
             seeded.admin_user_id,
             NewInvoice {
                 vat_rounding: regle,
+                reverse_charge: None,
                 company_id: seeded.company_id,
                 contact_id,
                 date: NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),

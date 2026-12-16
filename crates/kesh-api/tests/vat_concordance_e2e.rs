@@ -225,6 +225,7 @@ async fn facture_validee(c: &Ctx) -> (i64, i64) {
         s.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id: contact,
             date,

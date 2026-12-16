@@ -140,6 +140,9 @@ pub struct CodeLu {
     /// `None` sans chiffre. Pour une acquisition, le chiffre de sa **déduction**
     /// (Story 83-4a, AC-11, C-4a-5 : lu par la proposition et le formulaire).
     pub form_box: Option<u16>,
+    /// Story 85-6b1 (AC-1) — l'attribut « autoliquidation par le preneur » :
+    /// lu par la proposition de la case de la facture et ses avertissements.
+    pub reverse_charge: bool,
 }
 
 impl CodeLu {

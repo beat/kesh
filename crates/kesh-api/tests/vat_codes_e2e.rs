@@ -256,8 +256,9 @@ async fn le_jeu_s_installe_une_fois_et_se_liste_trie(pool: MySqlPool) {
     let (app, s) = montage(&pool).await;
     let (st, r) = post(&app, "/api/v1/vat-codes/swiss-set", &s.jwt, json!({})).await;
     assert_eq!(st, 200, "{r}");
-    // Trente codes depuis la Story 85-7a (C-0-17 : l'achat sans impôt préalable).
-    assert_eq!(r["codesInstalled"].as_array().unwrap().len(), 30);
+    // Trente codes depuis la Story 85-7a (C-0-17 : l'achat sans impôt préalable),
+    // trente et un depuis la Story 85-6b1 (`PSETRUE`).
+    assert_eq!(r["codesInstalled"].as_array().unwrap().len(), 31);
     // Story 83-4a (AC-14) : aucun ancien code à retirer sur une société neuve.
     assert_eq!(r["codesRetired"], json!([]));
     assert_eq!(r["ratesInstalled"].as_array().unwrap().len(), 4);
@@ -273,14 +274,14 @@ async fn le_jeu_s_installe_une_fois_et_se_liste_trie(pool: MySqlPool) {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(details["codes_installed"].as_array().unwrap().len(), 30);
+    assert_eq!(details["codes_installed"].as_array().unwrap().len(), 31);
     assert_eq!(details["codes_retired"], json!([]));
 
     // Second appel : rien d'installé, aucune entrée de plus.
     let (st, r2) = post(&app, "/api/v1/vat-codes/swiss-set", &s.jwt, json!({})).await;
     assert_eq!(st, 200);
     assert!(r2["codesInstalled"].as_array().unwrap().is_empty());
-    assert_eq!(r2["codesSkipped"].as_array().unwrap().len(), 30);
+    assert_eq!(r2["codesSkipped"].as_array().unwrap().len(), 31);
     assert!(
         r2["ratesSkipped"]
             .as_array()
@@ -296,7 +297,7 @@ async fn le_jeu_s_installe_une_fois_et_se_liste_trie(pool: MySqlPool) {
     let (st, list) = get(&app, "/api/v1/vat-codes", &s.jwt).await;
     assert_eq!(st, 200);
     let list = list.as_array().unwrap();
-    assert_eq!(list.len(), 30);
+    assert_eq!(list.len(), 31);
     let ordre: Vec<(&str, &str)> = list
         .iter()
         .map(|c| (c["kind"].as_str().unwrap(), c["code"].as_str().unwrap()))
@@ -939,8 +940,8 @@ async fn deux_societes_ne_se_voient_pas(pool: MySqlPool) {
     let (_, list_a) = get(&app, "/api/v1/vat-codes", &a.jwt).await;
     assert_eq!(list_a.as_array().unwrap().len(), 1);
     let (_, list_b) = get(&app, "/api/v1/vat-codes", &b.jwt).await;
-    // Le jeu (30 codes depuis la Story 85-7a) et le code `va`.
-    assert_eq!(list_b.as_array().unwrap().len(), 31);
+    // Le jeu (31 codes depuis la Story 85-6b1) et le code `va`.
+    assert_eq!(list_b.as_array().unwrap().len(), 32);
     assert!(list_b.as_array().unwrap().iter().all(|c| c["id"] != id_a));
 }
 
@@ -1034,6 +1035,8 @@ async fn le_chiffre_et_le_taux_a_la_date(pool: MySqlPool) {
             "label",
             "methods",
             "rateCategory",
+            // Story 85-6b1 : l'attribut d'autoliquidation, toujours rendu.
+            "reverseCharge",
             "version"
         ]
         .map(String::from)

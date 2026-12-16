@@ -80,6 +80,7 @@ async fn facture_validee(pool: &MySqlPool, seeded: &SeededCompany, contact_id: i
         seeded.admin_user_id,
         NewInvoice {
             vat_rounding: VatRounding::PerLine,
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: d(2026, 6, 15),
@@ -287,6 +288,7 @@ async fn per_rate_avoir_et_solde_sans_refus(pool: MySqlPool) {
             admin,
             NewInvoice {
                 vat_rounding: VatRounding::PerRate,
+                reverse_charge: None,
                 company_id: seeded_company,
                 contact_id: c,
                 date: d(2026, 6, 15),
