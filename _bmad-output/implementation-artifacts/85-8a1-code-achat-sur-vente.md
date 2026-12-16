@@ -89,8 +89,12 @@ porte 85-8b hors ses tests de l'avoir et du solde.
    l'AC-4 (une seule fonction pure dans `kesh-core`, `est_code_d_achat` ou équivalent, sur `CodeLu` : DRY). **Le genre
    se lit sur les codes**, jamais sur l'avertissement de l'AC-4 ni sur le type du compte : la version codée ne porte que
    des `code_id` ; `decider_codage_diminution` (ou `controler_sans_ecrire`, au choix du développement) lit les codes de
-   la version codée dans la transaction et la société de l'appelant (`vat_codes::find_by_id_for_company`, la lecture
-   de `controler_tva_in_tx`, `vat_lines.rs:188-196`, réutilisée ou extraite : DRY), **avant** les contrôles de rang ;
+   la version codée dans la transaction et la société de l'appelant par `vat_lines::code_lu_de_la_societe`
+   (`repositories/vat_lines.rs:395`, déjà publique, qui rend le `CodeLu` ou `None` pour un code inconnu — un `None`
+   ne replie pas : le rang 1 le refusera plus loin) — **pas** une seconde lecture écrite à la main (DRY) —, **avant**
+   les contrôles de rang, **puis juge le gel** (`juger_gel_version_codee`, sur la version codée, comme l'étape 4 et
+   comme l'issue `Replier { juger_le_gel }`) **avant de rendre le repli** : le repli d'un code d'achat ne contourne
+   jamais `VAT_PERIOD_FILED` (C-8a1-11) ;
    une ligne d'un tel genre replie **quel que soit le compte** (une ligne de vente sur un compte d'actif — cession —
    retouchée d'un code d'achat replie aussi). Sans nouveau rang de refus (`refus_repliable` reste exhaustif ; si le
    développement ajoute une variante de `CodeRefusTva`, tous ses `match` exhaustifs sont relevés à l'étape 0 et listés
@@ -107,7 +111,8 @@ porte 85-8b hors ses tests de l'avoir et du solde.
    (`crates/kesh-db/tests/diminutions_tva.rs`, qui appelle déjà `decider_codage_diminution`, l. 126-250) :
    `decider_codage_diminution` rend `ReplierSignale(avertissement_code_d_achat())` pour une version codée portant un
    code d'achat (sur un compte de produit, **et** sur un compte d'actif), `Coder` pour la même version codée d'un code
-   de vente ; (c) **un test HTTP minimal** sur l'avoir, **montage de 85-8b (validation P2, `67d2fabdc`)** : facture
+   de vente, **et `VAT_PERIOD_FILED` (gel jugé) pour la même version codée d'un code d'achat datée d'une période
+   déposée** ; (c) **un test HTTP minimal** sur l'avoir, **montage de 85-8b (validation P2, `67d2fabdc`)** : facture
    codée `VN` + `EX` (exportation à taux 0, sans ligne de TVA), **seule la ligne de base `EX`** de l'écriture de vente
    retouchée en base à un code d'achat (jamais une base d'un groupe qui en garde une autre : groupe mixte, rang 9
    `GroupMixedCodes`, `vat_lines.rs:888`, non repliable → `500` sur la tête — le test ne prouverait que l'ordre des
@@ -123,8 +128,9 @@ porte 85-8b hors ses tests de l'avoir et du solde.
    `ready-for-release` autrement).
 3. **AC-3 — Ce que la décision ne change pas.** Les autres replis (date non assujettie, année non servie, vente non
    codée), l'ordre des étapes, le jugement du gel (`juger_gel_version_codee`, appelé comme avant sur la version codée,
-   comme pour `code_unusable` : une version codée d'un code d'achat datée d'une période déposée est refusée
-   `409 VAT_PERIOD_FILED`, comme aujourd'hui) et les audits de l'avoir et du solde sont inchangés ; la ligne d'audit
+   comme pour `code_unusable`, **et appelé aussi dans le nouveau repli** (AC-1, C-8a1-11) : une version codée d'un
+   code d'achat datée d'une période déposée est refusée `409 VAT_PERIOD_FILED`, comme aujourd'hui ; test de dépôt,
+   AC-2 b) et les audits de l'avoir et du solde sont inchangés ; la ligne d'audit
    (`vatWarnings`) porte l'avertissement du repli comme elle porte `code_unusable` aujourd'hui.
 
 ### Partie 2 — l'avertissement d'un code d'achat sur un compte de produit (kesh-core, kesh-db, kesh-api, écran)
@@ -136,8 +142,11 @@ porte 85-8b hors ses tests de l'avoir et du solde.
    les diminutions) pour toute ligne codée de rôle **non `tax`** (base ou base différée) passée sur un compte de type
    `Revenue`, dont le code est de genre `purchase` ou `acquisition` (prédicat de l'AC-1, lu par le genre, jamais par un
    nom), **au débit comme au crédit** ; forme JSON `{ code, line, group }` par `avertissement_json`
-   (`repositories/vat_lines.rs:559`, même fonction). **Jamais un refus** : l'écriture se passe, la réponse le porte dans
-   `warnings` et l'audit dans `vatWarnings`, comme `VAT_AMOUNT_DEVIATION`. Toute juridiction (le genre suffit ; C-8a1-9).
+   (`repositories/vat_lines.rs:559`, même fonction). **Émis dans le corps de `controler_lignes`**, par une boucle sur les lignes codées après les
+   refus de groupe et avant/avec les avertissements de groupe (`AvertissementTva { ligne: rang, groupe: v.group, … }`),
+   **non** dans `avertissements_du_groupe` (que la concordance de `vat_concordance.rs:567-592` rejoue et filtre sur
+   `AmountDeviation` : aucun effet là, mais un seul lieu d'émission). **Jamais un refus** : l'écriture se passe, la
+   réponse le porte dans `warnings` et l'audit dans `vatWarnings`, comme `VAT_AMOUNT_DEVIATION`. Toute juridiction (le genre suffit ; C-8a1-9).
    `avertissement_json` (`vat_lines.rs:559-578`, `match` exhaustif sur `CodeAvertissementTva`) reçoit le bras neuf,
    sans champ de plus.
 5. **AC-5 — À la saisie, à l'écran** (condition (a) de Q-8a1-1). L'avertissement est **visible sans quitter l'écran de
@@ -146,16 +155,16 @@ porte 85-8b hors ses tests de l'avoir et du solde.
    l'**écriture manuelle** l'affiche à l'enregistrement (`JournalEntryForm.svelte:1183`, `toast.warning(vatWarningText…)`) ;
    le **geste « attributs de ligne »** sur la fiche de l'écriture de même (`journal-entries/[id]/+page.svelte:508`) ;
    l'acceptation d'un rapprochement ou d'un prestataire par `VatAcceptWarnings.svelte` (même table) ; le **recodage**
-   par sa vérification à blanc (`check`) et son application. **Deux tables de ligne** reçoivent la valeur neuve :
-   `frontend/src/lib/features/journal-entries/vat-entry-warnings.ts` (`VAT_ENTRY_WARNING_LABELS`, qui sert tous les
-   écrans ci-dessus hors recodage) et la table des avertissements du recodage dans
-   `frontend/src/lib/features/vat-recoding/vat-recoding.ts` (nom relevé à l'étape 0 : le fichier porte des tables de
-   refus, de raisons et de remèdes, l. 320, 478, 495, et lit `VAT_AMOUNT_DEVIATION`, l. 557-571 ; si le recodage rend
-   ses avertissements par `vatWarningText`, une seule table, et le Change Log le dit). **`invoice-warnings.ts` ne
+   par sa vérification à blanc (`check`) et son application. **Une seule table de ligne** reçoit la valeur neuve :
+   `frontend/src/lib/features/journal-entries/vat-entry-warnings.ts` (`VAT_ENTRY_WARNING_LABELS`, clé
+   `journal-entries-vat-warning-purchase-code-on-revenue`), qui sert **tous** les écrans ci-dessus, recodage compris
+   (relevé à la validation P2 : `avertissementApercu`, `vat-recoding.ts:575`, rend tout avertissement autre que la note
+   neutre de `VAT_AMOUNT_DEVIATION` par `vatWarningText`, et `VatPairingEntry.svelte`/`vat-recoding-envoi.ts` de même ;
+   `vat-recoding.ts` ne reçoit donc **aucune** entrée). **`invoice-warnings.ts` ne
    reçoit pas l'avertissement de ligne** (C-8a1-8 : aucune pièce ne peut le produire — facture et article par
    `code_de_vente_admis`, facture fournisseur par ses comptes de charge seuls, `supplier_invoices.rs:985-993`, avoir et
    solde par le repli) ; il reçoit la **raison du repli** de l'AC-1 (`purchase_code_on_sale`, table
-   `NOT_CODED_REASON_LABELS`, clé `invoices-not-coded-purchase-code-on-sale`). Une clé par table, quatre locales de
+   `NOT_CODED_REASON_LABELS`, clé `invoices-not-coded-purchase-code-on-sale`). Une clé par table (la table de ligne, la raison du repli), quatre locales de
    `crates/kesh-i18n/locales/*/messages.ftl`. Vitest des tables (libellé de la valeur neuve, raison du repli) ; E2E
    partiel (saisie d'une écriture dont une ligne de produit porte un code d'achat : l'avertissement paraît à
    l'enregistrement) ; captures (AC-10).
@@ -166,12 +175,21 @@ porte 85-8b hors ses tests de l'avoir et du solde.
    `CodeAvertissementFormulaire::PurchaseCodeOnRevenue` → `"VAT_FORM_PURCHASE_CODE_ON_REVENUE"` : une **ligne de base**
    de la période, d'un code de genre `purchase` ou `acquisition` (prédicat de l'AC-1) sur un compte de type `Revenue`,
    en porte un, **par ligne** (`de_ligne`), non bloquant — seulement pour une ligne que le formulaire suisse lit (une
-   ligne d'un code étranger reçoit déjà `ForeignLineIgnored`, sans doublon). La lecture des lignes du formulaire est
+   ligne d'un code étranger reçoit déjà `ForeignLineIgnored`, sans doublon, et la requête de lecture ne rend que la
+   juridiction du formulaire, `repositories/vat_form.rs:80`). **Point d'émission** (`vat_form.rs`, boucle des lignes,
+   l. 972-1031) : **après** le contrôle d'inscription (une ligne d'un jour non inscrit est déjà écartée sans signal de
+   ligne de base, elle ne se déclare pas) et **avant** `contributions_de_ligne`, donc émis aussi quand la contribution
+   échoue (`Err(w)`) ; seuls les rôles `Base` passent la boucle (les rôles différés sont sautés en tête de boucle, l. 974). La lecture des lignes du formulaire est
    `LigneCodeeLue` (`vat_form.rs:421`, qui porte `account_role`, **pas** le type du compte) : elle reçoit
    `account_type`, lu par la requête existante qui joint déjà `accounts` (`repositories/vat_form.rs:71`, même filtre de
-   société) ; ses neuf sites de construction (`vat_form.rs`, `vat_form_generateur.rs` ×2, `vat_form_tests.rs` ×5, le
-   dépôt) suivent. `CodeAvertissementFormulaire::ALL` passe de `[…; 9]` à dix (doc « Les neuf codes », l. 607),
-   `as_str` et `est_bloquant` (l. 621-650, **seul endroit** du caractère bloquant : `false`) reçoivent le bras neuf ;
+   société) ; ses **deux** sites de construction (relevé à la validation P2 : `grep -rn "LigneCodeeLue {" crates` ;
+   `vat_form_generateur.rs:236`, `ligne_de_fixture`, que tous les tests du formulaire, de la concordance et de
+   l'annuel appellent, et `repositories/vat_form.rs:145`) suivent ; **la fixture pose `account_type` à un type qui
+   n'est pas `Revenue`** (`Liability`, comme `du_grand_livre` de `vat_concordance_tests.rs:170`), sans quoi tout test
+   existant dont un code d'achat ou d'acquisition porte un compte de fixture signalerait à tort (C-8a1-12). `CodeAvertissementFormulaire::ALL` passe de `[…; 9]` à dix (doc « Les neuf codes », l. 607),
+   `as_str` et `est_bloquant` (l. 621-650, **seul endroit** du caractère bloquant : `false`) reçoivent le bras neuf, et
+   la doc de `est_bloquant` (« laisse une ligne non comptée : le XML est alors refusé ») dit l'exception — comme
+   `DeclaredBaseIgnored`, ce code laisse la base d'un achat non comptée **sans** bloquer (C-8a1-6) ;
    les autres consommateurs itèrent `ALL` sans `match` (PDF `kesh-report/src/pdf/vat_form.rs:397`, CSV `csv.rs:1319`,
    titres `routes/vat_periods.rs:443`, clé `cle_du_titre_d_avertissement`, `services/formulaire_tva.rs:316` →
    `vat-form-warning-purchase-code-on-revenue`, instantané déposé `vat_returns.rs:495` lu par texte) — relevé recompté à
@@ -211,7 +229,9 @@ porte 85-8b hors ses tests de l'avoir et du solde.
    comptée au chiffre 200. Vérifiez le code avant de déposer. » ; texte du repli de l'avoir et du solde (fr) : « Une
    ligne de la vente porte un code d'achat : la diminution s'écrit sans code TVA et n'entre pas au chiffre 235 du
    décompte. Recodez la vente avec un code de vente, puis refaites la diminution. » ; équivalents en de-CH, it-CH,
-   en-CH (**quatre clés par locale** : les deux tables de ligne de l'AC-5, le titre du formulaire, la raison du repli).
+   en-CH (**trois clés par locale** : la table de ligne de l'AC-5, `journal-entries-vat-warning-purchase-code-on-revenue` ;
+  le titre du formulaire, `vat-form-warning-purchase-code-on-revenue` ; la raison du repli,
+  `invoices-not-coded-purchase-code-on-sale`).
    **Chiffres écrits en toutes lettres dans le texte**, sans variable : le titre d'un avertissement du formulaire ne
    porte **aucune variable** (garde G33 (c), `textes_coherents.rs:39`), et les textes voisins le font déjà
    (`invoices-not-coded-origin-not-coded`, « chiffre 235 », `invoices-not-coded-untaxed-part`, « chiffre 200 », fr-CH
@@ -248,11 +268,12 @@ porte 85-8b hors ses tests de l'avoir et du solde.
     recodage, et l'avertissement du décompte ; images sous `kesh-gate-logs/epic-tva/epic-85/e858a1/captures/`, jointes
     au Change Log et au prompt de revue.
 11. **AC-11 — Documentation.** `docs/api-external.md` : la liste des avertissements des écritures (près de la table
-    des rangs, l. 540), celle des avertissements du formulaire, et la section des changements de l'Epic 85
-    (« ⚠️ avertissement neuf »), et la liste des raisons du repli de l'avoir et du solde (`details.reason`, l. 1230 :
-    `purchase_code_on_sale`) ; manuel FR : `ecritures-comptables.tex` (saisie codée, à côté de la règle du rang 8,
+    des rangs, l. 540, et la table des codes d'avertissement, l. 3667), celle des avertissements du formulaire, et la section des changements de l'Epic 85
+    (« ⚠️ avertissement neuf »), et la liste des raisons du repli de l'avoir **et** du solde (`details.reason`, l. 1230 pour le solde, l. 1277 pour
+    l'avoir : `purchase_code_on_sale`) ; manuel FR : `ecritures-comptables.tex` (saisie codée, à côté de la règle du rang 8,
     l. 220) une phrase sur l'avertissement et son effet au chiffre 200 ; `rapports-comptables.tex` (formulaire, l. 544)
-    l'avertissement non bloquant ajouté à la liste, et la section « Lignes codées non comptées » (la base d'un achat sur
+    l'avertissement non bloquant ajouté à la liste — **et la phrase « Un avertissement non bloquant (…) laisse la ligne
+    comptée » corrigée** : celui-ci laisse la base d'un achat non comptée sans bloquer —, et la section « Lignes codées non comptées » (la base d'un achat sur
     un compte de produit y paraît avec l'avertissement) ; `facturation.tex` (avoir et solde) une phrase (« Kesh ne
     recopie jamais un code d'achat sur une diminution : la diminution s'écrit sans code, et le repli est signalé »).
     Pas de PDF.
@@ -279,15 +300,15 @@ porte 85-8b hors ses tests de l'avoir et du solde.
   `vat-form-labels.ts`) ; recompter l'AC-9 ; relever le **moment** où l'écran de saisie affiche ses avertissements
   (AC-5) ; recompter les constructions de `LigneCodeeLue` (AC-6) et **tous** les consommateurs de
   `CodeAvertissementFormulaire` ; relever une éventuelle garde sur un chiffre en dur (AC-8) ; relever où vit le
-  test du recodage et le nom de la table d'avertissements du recodage (AC-5) ; relever si 85-8b est fusionnée (AC-2 c) ; relever la liste des `match` exhaustifs sur
+  test du recodage (sa table d'avertissements est celle de `vat-entry-warnings.ts`, AC-5) ; relever si 85-8b est fusionnée (AC-2 c) ; relever la liste des `match` exhaustifs sur
   `CodeAvertissementTva`, `CodeAvertissementFormulaire` (et `CodeRefusTva` si une variante s'ajoute).
 - [ ] **T1 — Tests d'abord, partie 1** (AC-1, AC-2) : tests purs, du dépôt et HTTP minimal, rouges sur la tête.
 - [ ] **T2 — Le prédicat partagé et le repli** (AC-1, AC-3) : `kesh-core` (prédicat), `diminutions_tva.rs`
   (repli signalé), audit.
 - [ ] **T3 — Tests d'abord, partie 2** (AC-4, AC-6, AC-7) : (a) à (f), tests du décompte, rouges.
 - [ ] **T4 — L'avertissement** : valeur neuve de `CodeAvertissementTva` et émission dans `controler_lignes` ;
-  `CodeAvertissementFormulaire` et sa lecture au décompte (`account_type` de `LigneCodeeLue`) ; deux tables de ligne,
-  raison du repli d'`invoice-warnings.ts`, formulaire, quatre clés par locale, Vitest ; inventaire de l'AC-9 au Change Log.
+  `CodeAvertissementFormulaire` et sa lecture au décompte (`account_type` de `LigneCodeeLue`) ; table de ligne,
+  raison du repli d'`invoice-warnings.ts`, formulaire, trois clés par locale, Vitest ; inventaire de l'AC-9 au Change Log.
 - [ ] **T5 — Mutations** (section *Mutations*), journal sous `e858a1/`.
 - [ ] **T6 — Documentation** : `docs/api-external.md`, manuel (AC-11) ; M-2 renvoyé (AC-12, rien d'autre).
 - [ ] **T7 — Captures** (AC-10).
@@ -305,7 +326,7 @@ porte 85-8b hors ses tests de l'avoir et du solde.
 - **kesh-db** : AC-2 (b), `decider_codage_diminution` (repli pour un code d'achat, `Coder` pour un code de vente).
 - **kesh-api** (par HTTP, montage `common::tva_contrepartie` ou celui des fichiers cités) : AC-7 (a), (b), (c), (f), AC-2
   (c), le formulaire (AC-6) ; les tests de 85-8b T-2 et T-3 sont **rejoués** après le correctif (AC-2).
-- **frontend** (Vitest) : les deux tables de ligne, la raison du repli (`invoice-warnings`), `vat-form-labels` ; E2E
+- **frontend** (Vitest) : la table de ligne, la raison du repli (`invoice-warnings`), `vat-form-labels` ; E2E
   partiel d'une saisie (AC-5).
 
 ## Mutations (jouées au développement, rouges puis rétablies, journal `e858a1/mut-*.log`)
@@ -335,9 +356,9 @@ porte 85-8b hors ses tests de l'avoir et du solde.
   l'utilisateur n'a rien saisi du code. Le repli (écriture non codée, signalée) est le geste déjà employé pour un code
   devenu inutilisable ; il est réversible (une ligne : le prédicat de l'étape 4).
 - **Ordre dans `decider_codage_diminution`** : le prédicat se lit sur la version codée, **avant**
-  `controler_sans_ecrire` (qui ne voit que des rangs) et le gel est jugé comme aujourd'hui sur la version codée
-  d'abord construite ; relever à l'étape 0 si le gel doit être jugé sur la version **repliée** (écriture actuelle) :
-  c'est ce que fait déjà l'issue `Replier { juger_le_gel }`. Les codes de la version codée se lisent avant les
+  `controler_sans_ecrire` (qui ne voit que des rangs) et le gel est jugé sur la version codée d'abord construite,
+  **dans le repli comme à l'étape 4** (C-8a1-11 ; l'api-external l. 1230 dit déjà que le gel juge la version codée
+  « même si un code devenu inutilisable la replie ensuite »). Les codes de la version codée se lisent avant les
   contrôles (AC-1) : une version codée d'un code d'achat en groupe mixte replie donc au lieu de rendre l'`Invariant`
   du rang 9 — comportement voulu, mais les tests HTTP prennent le montage `VN` + `EX` (AC-2 c) pour ne pas en dépendre.
 - **Où se lit le type de compte** : `LigneACoder` le porte déjà (champ, `vat_lines.rs:447`) ; le décompte lit les
@@ -354,7 +375,7 @@ porte 85-8b hors ses tests de l'avoir et du solde.
 | `crates/kesh-db/src/repositories/vat_lines.rs` (`avertissement_json`) | code |
 | `crates/kesh-api/tests/journal_entries_vat_e2e.rs`, `journal_entries_vat_assistant_e2e.rs`, `vat_recoding_e2e.rs`, `journal_entry_line_attributes_e2e.rs`, `diminutions_codees_e2e.rs` (rejeu), `vat_form_e2e.rs` | tests |
 | `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` | textes |
-| `frontend/src/lib/features/{journal-entries/vat-entry-warnings.ts,vat-recoding/vat-recoding.ts,invoices/invoice-warnings.ts,vat-form/vat-form-labels.ts}` + tests, `i18n-keys.test.ts` (`sitesTotal`) | écran |
+| `frontend/src/lib/features/{journal-entries/vat-entry-warnings.ts,invoices/invoice-warnings.ts,vat-form/vat-form-labels.ts}` + tests, `i18n-keys.test.ts` (`sitesTotal`) | écran |
 | `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/{ecritures-comptables,rapports-comptables,facturation}.tex` | contrat, manuel |
 
 **Modules** (règle des cinq au plus) : `kesh-core`, `kesh-db`, `kesh-api` (tests), `kesh-i18n`, `frontend` — **cinq**.
@@ -388,13 +409,13 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
 
 ## i18n, audit, RBAC, multi-société, écran
 
-- **i18n** : quatre clés par locale (deux tables de ligne, le titre du formulaire, la raison du repli), `sitesTotal`
+- **i18n** : trois clés par locale (la table de ligne, le titre du formulaire, la raison du repli), `sitesTotal`
   recompté par la garde (AC-8).
 - **Audit** : aucune action neuve ; l'avertissement neuf entre dans `vatWarnings` des entrées d'audit existantes
   (écriture, geste « attributs de ligne », recodage) ; le repli de l'avoir et du solde porte son avertissement
   (`purchase_code_on_sale`) à l'audit comme `code_unusable` aujourd'hui (AC-3).
 - **RBAC, multi-société** : aucune route neuve ; voir AC-13.
-- **Écran** : les deux tables de ligne, la raison du repli d'`invoice-warnings.ts` et le formulaire ; charte d'interface : aucun composant neuf
+- **Écran** : la table de ligne, la raison du repli d'`invoice-warnings.ts` et le formulaire ; charte d'interface : aucun composant neuf
   (avertissements déjà rendus par leurs composants) ; captures (AC-10).
 
 ## Notes de version (à assembler par 85-8b)
@@ -463,11 +484,23 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
   s'affiche d'ailleurs par son code (`invoice-warnings.ts`, en-tête). Réversible.
 - **C-8a1-9** — *L'avertissement d'écran vaut pour toute juridiction ; celui du décompte pour les seules lignes que le
   formulaire suisse lit* (validation P1) : le genre suffit à dire la ligne fautive ; le formulaire signale déjà une
-  ligne étrangère par `ForeignLineIgnored`, sans doublon. Réversible.
+  ligne étrangère par `ForeignLineIgnored`, sans doublon. Les textes parlent du décompte suisse (chiffres 200 et 235),
+  comme leurs voisins (`invoices-not-coded-origin-not-coded`), la seule juridiction servie ; un texte d'une autre
+  juridiction viendra avec elle. Réversible.
 - **C-8a1-10** — *La contribution d'une base d'acquisition sur un produit ne change pas* (validation P1) : elle
   compte à la base du 38x, de signe débit − crédit (`vat_form.rs:1778-1802`) ; la story signale, elle ne recalcule
   pas (principe 8 ; changer la contribution serait une règle du formulaire à décider par le décideur TVA, hors
   story). Le texte « cette vente ne sera pas comptée au chiffre 200 » reste vrai. Réversible.
+
+- **C-8a1-11** — *Le repli d'un code d'achat juge le gel* (validation P2) : l'AC-1 replie avant les contrôles de rang,
+  donc avant le point où l'étape 4 juge le gel ; sans appel explicite, une version codée d'un code d'achat datée d'une
+  période déposée s'écrirait non codée dans une période déposée (chemin d'écriture contournant le gel, et contraire à
+  l'AC-3 et à `docs/api-external.md:1230`). Retenu : lire les codes, et si l'un est de genre `purchase` ou
+  `acquisition`, appeler `juger_gel_version_codee` puis rendre `ReplierSignale`. Alternative écartée : replier sans
+  gel (écartée par l'AC-3). Réversible.
+- **C-8a1-12** — *`account_type` de `LigneCodeeLue`* (validation P2) : champ de type `AccountType` (kesh-core), lu
+  par la requête existante (`a.account_type`), fixture à `Liability` (jamais `Revenue`) ; alternative écartée : `Option` (une
+  ligne sans type n'existe pas). Réversible.
 
 *Questions restantes : aucune.* (Q-8a-1, le rappel, est dans 85-8a2.)
 
@@ -502,3 +535,15 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
   rôles différés dans AC-7 (e), moments d'affichage relevés (AC-5), juridiction (C-8a1-9), fichier de test du dépôt
   nommé, prédicat expliqué contre `code_de_vente_admis`. Montage de l'AC-2 c aligné sur la validation P2 de 85-8b
   (`VN` + `EX`, groupe mixte écarté). Statut `drafted` (des MEDIUM et un HIGH remédiés : passe suivante requise).
+- 2026-12-17 — **Validation P2** (passe complète, modèle B) : **0 C / 0 H / 3 M / 6 L** avant remédiation. M1 — le
+  recodage rend ses avertissements par `vatWarningText` (`vat-recoding.ts:575`) : **une** table de ligne, **trois**
+  clés par locale, non deux et quatre (AC-5, AC-8, T0, T4, tests, i18n, écran, fichiers touchés). M2 — le repli de
+  l'AC-1, placé avant les contrôles, ne jugeait pas le gel : une version codée d'un code d'achat datée d'une période
+  déposée aurait été écrite non codée sans `VAT_PERIOD_FILED` (AC-1, AC-3, test de dépôt AC-2 b, Dev Notes, C-8a1-11).
+  M3 — `LigneCodeeLue` a **deux** sites de construction (`vat_form_generateur.rs:236`, `repositories/vat_form.rs:145`),
+  non neuf ; la fixture doit poser un type de compte autre que `Revenue` (AC-6, C-8a1-12). LOW remédiés : lecture des
+  codes par `code_lu_de_la_societe` existante (DRY) ; lieu d'émission de l'avertissement dans le corps de
+  `controler_lignes` (AC-4) ; point d'émission du formulaire dans la boucle (AC-6) ; doc de `est_bloquant` et phrase du
+  manuel « non bloquant laisse la ligne comptée » (AC-6, AC-11) ; `api-external.md` l. 1277 (avoir) et l. 3667
+  (table des codes) (AC-11) ; textes en vocabulaire du décompte suisse (C-8a1-9). Statut `drafted` (des MEDIUM
+  remédiés : passe suivante requise).
