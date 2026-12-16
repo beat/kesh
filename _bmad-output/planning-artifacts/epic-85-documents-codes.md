@@ -278,6 +278,10 @@ factures fournisseur.
   à 1280 px, un libellé long (« Impôt préalable — investissements et charges, 8,1 % (IPI · 405) ») perd son code et son
   chiffre, lisibles seulement en bulle (`title`) ou liste ouverte (revue de code P2 de 85-7b, L4 ; colonne déjà élargie
   dans la story, le passage à la ligne touche le composant commun).
+- **85-5 — écarts laissés sur les écrans touchés** (fiche de l'avoir, liste des règlements de la fiche d'une facture,
+  dialogues de l'avoir et du solde) : tableaux faits main (TA1 : lignes de l'avoir, règlements), bandeau des
+  avertissements par `InvoiceWarnings` de 85-4b et non `Notice` (ME4, composant à créer), date native du dialogue du
+  solde (FO6, cf. #1897), en-tête de fiche sans `DetailHeader` (TE3). Aucun n'est corrigeable sans composant commun.
 
 ## Notes de version
 

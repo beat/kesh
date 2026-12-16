@@ -82,12 +82,68 @@ describe('texteDAvertissement (AC-8)', () => {
 	});
 
 	it('VAT_DOCUMENT_NOT_CODED : une phrase par raison, sans numéro d’epic', () => {
-		for (const reason of Object.keys(NOT_CODED_REASON_LABELS)) {
+		for (const reason of ['net_tax_rate', 'flat_rate', 'received']) {
 			const t = texteDAvertissement({ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason } }, CTX);
 			expect(t).toContain('la facture s’écrit sans code TVA');
+		}
+		for (const reason of Object.keys(NOT_CODED_REASON_LABELS)) {
+			const t = texteDAvertissement({ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason } }, CTX);
 			expect(t).not.toMatch(/epic|8[5-7]-/i);
 		}
-		expect(Object.keys(NOT_CODED_REASON_LABELS).sort()).toEqual(['flat_rate', 'net_tax_rate', 'received']);
+		// Story 85-5 (AC-11 c) : les raisons de l'avoir et du solde.
+		expect(Object.keys(NOT_CODED_REASON_LABELS).sort()).toEqual([
+			'code_unusable/account',
+			'code_unusable/code',
+			'code_unusable/expense',
+			'flat_rate',
+			'net_tax_rate',
+			'origin_not_coded',
+			'received',
+			'untaxed_part',
+		]);
+	});
+
+	it('Story 85-5 — les raisons d’une diminution : origine, codes des parts sans TVA', () => {
+		expect(
+			texteDAvertissement({ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason: 'origin_not_coded' } }, CTX),
+		).toContain('La facture d’origine n’est pas codée');
+		const exportation = par(JEU, 'EXPORT');
+		const t = texteDAvertissement(
+			{ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason: 'untaxed_part', codeIds: [exportation.id, 99999] } },
+			CTX,
+		);
+		expect(t).toContain('#99999');
+		expect(t).not.toContain(`#${exportation.id}`);
+		expect(t).toContain('compte de charge');
+		// Revue de code P2 (L-1) : le décompte sera faux, et comment le corriger.
+		expect(t).toContain('resteront trop élevés de ce montant');
+		expect(t).toContain('compte de diminution de produit');
+		expect(t).toContain('écriture manuelle codée');
+		// Revue de code P3 (L1) : la désignation est un geste d'administrateur.
+		expect(t).toContain('Demandez à un administrateur');
+		// Le chiffre du code de la vente n'est pas écrit en dur (221, 230… selon le code).
+		expect(t).not.toMatch(/\b2[1-3]\d\b/);
+	});
+
+	// Revue de code P1 (M2, charte ME6, esprit de #1924) : une phrase par famille de refus, sans
+	// constante technique, avec le recours d'un administrateur.
+	it('Story 85-5 — `code_unusable` : la cause dite par famille, jamais la constante (mutation : refus affiché)', () => {
+		const texte = (refusal: string) =>
+			texteDAvertissement({ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason: 'code_unusable', refusal } }, CTX);
+		for (const refusal of ['VAT_CODE_INACTIVE', 'VAT_CODE_NOT_REGISTERED', 'VAT_CODE_NOT_VALID_FOR_METHOD']) {
+			expect(texte(refusal)).toContain('Un code TVA de la vente n’est plus utilisable');
+		}
+		expect(texte('VAT_SALE_CODE_ON_EXPENSE_DEBIT')).toContain('devenu un compte de charge');
+		// Revue de code P3 (L8) : un compte de l'écriture (pour un solde, celui de la nature).
+		expect(texte('VAT_BASE_LINE_ON_VAT_ACCOUNT')).toContain('Un compte de l’écriture ne peut plus porter');
+		for (const refusal of [
+			'VAT_CODE_INACTIVE',
+			'VAT_SALE_CODE_ON_EXPENSE_DEBIT',
+			'VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT',
+		]) {
+			expect(texte(refusal)).not.toMatch(/VAT_[A-Z_]+/);
+			expect(texte(refusal)).toContain('administrateur');
+		}
 	});
 
 	it('une raison inconnue d’un code connu : son jeton brut et son `details`, sans planter (C-4b-17)', () => {

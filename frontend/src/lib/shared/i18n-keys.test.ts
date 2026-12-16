@@ -1704,7 +1704,15 @@ const ATTENDU = {
 	// facture fournisseur, bascule HT / TTC, totaux, fiche codée et refus de validation ; **5321**
 	// au gate final (libellé de la colonne *Code TVA* de la ligne), relevé par la garde. Fusion de la
 	// tête de l'epic (85-4b remédiée, `ad7b04a40`) : les deux côtés gardés, recompté par la garde.
-	sitesTotal: 5322,
+	// Story 85-5 : **5261**, relevé par la garde (« expected 5261 to be 5257 ») — phrase du code
+	// TVA des dialogues de l'avoir et du solde, colonne *Code TVA* de la fiche de l'avoir, TVA
+	// corrigée d'une part de solde.
+	// Revue de code P3 de 85-5 : **5265**, relevé par la garde (« expected 5265 to be 5261 ») —
+	// motif `VAT_PERIOD_FILED` de l'annulation : règlement, période nommée, rapprochement,
+	// facture fournisseur.
+	// Fusion de 85-5 dans l'epic (85-7b et 85-4b déjà présentes) : les deux côtés gardés, recompté
+	// par la garde : **5330** (« expected 5330 to be 0 »).
+	sitesTotal: 5330,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1882,7 +1890,17 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		// Story 85-7b (revue P1 M6) : les avertissements de groupe sur la fiche d'une facture fournisseur.
 		'amount-deviation-group', 'rate-missing-at-date-group'
 	],
-	'invoices-not-coded-': ['net-tax-rate', 'flat-rate', 'received'],
+	// Story 85-5 : les raisons d'une diminution (avoir, solde).
+	'invoices-not-coded-': [
+		'net-tax-rate',
+		'flat-rate',
+		'received',
+		'origin-not-coded',
+		'code-unusable-code',
+		'code-unusable-expense',
+		'code-unusable-account',
+		'untaxed-part',
+	],
 	// Story 85-7b (AC-12) : les lignes qu'une année non servie ne compte pas, par forme.
 	'invoices-uncounted-': ['acquisition', 'vat-only'],
 	// Story 81-1c (AC-13) : 235 ajouté, 383 retiré (le chiffre de la dette d'une acquisition se

@@ -8640,6 +8640,13 @@ impl IntoResponse for AppError {
                             "settlement-cancel-blocked-period-locked",
                             "Cette écriture est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.",
                         ),
+                        // Story 85-5 (revue de code P3, M1) — même statut que
+                        // `PeriodLocked` : inatteignable ICI (le socle le refuse
+                        // au clic, `409 VAT_PERIOD_FILED`) ; la lecture l'annonce.
+                        SettlementCancelBlocker::VatPeriodFiled => (
+                            "settlement-cancel-blocked-vat-period-filed",
+                            "Cette écriture porte de la TVA codée dans une période de TVA déposée : elle ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
+                        ),
                         // Tête du dé-rapprochement : jamais produite par
                         // l'annulation d'un règlement ; son texte est celui
                         // du dé-rapprochement.
@@ -9516,6 +9523,12 @@ fn reconciliation_cancel_blocked_text(
             "reconciliation-cancel-blocked-period-locked",
             "L'écriture de ce rapprochement est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.",
         ),
+        // Story 85-5 (revue de code P3, M1) — atteignable comme `PeriodLocked`
+        // (les dé-rapprochements groupés refusent eux-mêmes tout motif de la queue).
+        SettlementCancelBlocker::VatPeriodFiled => (
+            "reconciliation-cancel-blocked-vat-period-filed",
+            "L'écriture de ce rapprochement porte de la TVA codée dans une période de TVA déposée : il ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
+        ),
         // Inatteignable pour le dé-rapprochement depuis la Story 53-6a : la
         // contre-passation est datée de l'écriture, dont l'exercice, ouvert,
         // couvre la date. Clé et repli conservés, le `match` reste exhaustif
@@ -9583,6 +9596,11 @@ fn supplier_invoice_cancel_blocked_text(
         SettlementCancelBlocker::PeriodLocked => (
             "supplier-invoices-cancel-blocked-period-locked",
             "L'écriture d'achat de cette facture est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.",
+        ),
+        // Story 85-5 (revue de code P3, M1) — même statut que `PeriodLocked`.
+        SettlementCancelBlocker::VatPeriodFiled => (
+            "supplier-invoices-cancel-blocked-vat-period-filed",
+            "L'écriture d'achat de cette facture porte de la TVA codée dans une période de TVA déposée : elle ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
         ),
         SettlementCancelBlocker::SupplierInvoiceInPaymentBatch => (
             "supplier-invoices-cancel-blocked-in-payment-batch",

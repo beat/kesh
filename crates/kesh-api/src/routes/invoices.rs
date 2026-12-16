@@ -1646,6 +1646,45 @@ pub struct WriteOffInvoiceResponse {
     pub invoice: InvoiceResponse,
     pub journal_entry_id: i64,
     pub amount: Decimal,
+    /// Story 85-5 (AC-1, AC-7, AC-10 b) — les avertissements du solde
+    /// (`VAT_DOCUMENT_NOT_CODED` : repli, ou parts sans TVA), forme `{code,
+    /// details}`, tableau vide si rien.
+    pub warnings: Vec<serde_json::Value>,
+}
+
+/// Une part de la ventilation figée d'un solde (Story 85-5, AC-10 a), relue par
+/// `invoice_settlements::parse_write_off_vat` : taux, base, TVA corrigée, et le
+/// code de la vente (`null` pour une part ventilée par taux).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VatShareResponse {
+    pub rate_percent: Decimal,
+    pub base_ht: Decimal,
+    pub vat_amount: Decimal,
+    pub vat_code_id: Option<i64>,
+}
+
+/// Les parts d'un solde pour `vatShares` : `[]` pour un règlement ; une
+/// ventilation illisible rend `[]` et se journalise (elle ne casse pas la liste).
+fn vat_shares_de(settlement_id: i64, value: Option<&serde_json::Value>) -> Vec<VatShareResponse> {
+    let Some(value) = value else {
+        return Vec::new();
+    };
+    match kesh_db::repositories::invoice_settlements::parse_write_off_vat(value) {
+        Ok(parts) => parts
+            .into_iter()
+            .map(|p| VatShareResponse {
+                rate_percent: p.rate_percent,
+                base_ht: p.base_ht,
+                vat_amount: p.vat_amount,
+                vat_code_id: p.vat_code_id,
+            })
+            .collect(),
+        Err(e) => {
+            tracing::error!(settlement_id, "ventilation de solde illisible : {e}");
+            Vec::new()
+        }
+    }
 }
 
 /// `POST /api/v1/invoices/:id/write-off` — solde le reste d'une facture
@@ -1693,6 +1732,7 @@ pub async fn write_off_invoice_handler(
         .with_settlement(outcome.amount_settled, outcome.amount_due),
         journal_entry_id: outcome.journal_entry_id,
         amount: outcome.amount,
+        warnings: outcome.warnings,
     }))
 }
 
@@ -1807,6 +1847,9 @@ pub struct InvoiceSettlementResponse {
     /// L'identifiant de la **transaction bancaire** rapprochée, quand c'est le
     /// motif.
     pub cancel_blocked_document_id: Option<i64>,
+    /// Story 85-5 (AC-10 a) — la ventilation figée d'un solde (par code depuis
+    /// 85-5, par taux avant) ; `[]` pour un règlement.
+    pub vat_shares: Vec<VatShareResponse>,
 }
 
 /// `GET /api/v1/invoices/:id/settlements` — les règlements d'une facture, du
@@ -1838,6 +1881,7 @@ pub async fn list_invoice_settlements_handler(
                  reglement: s,
                  motif: hit,
              }| InvoiceSettlementResponse {
+                vat_shares: vat_shares_de(s.id, s.write_off_vat.as_ref()),
                 id: s.id,
                 journal_entry_id: s.journal_entry_id,
                 amount: s.amount,

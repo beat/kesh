@@ -1851,7 +1851,8 @@ async fn les_comptes_de_tva_sont_juges_avant_l_ecriture(pool: MySqlPool) {
 // ---------------------------------------------------------------------------
 
 /// Une période déposée : la validation d'une pièce codée (`VAT_PERIOD_FILED`),
-/// la dévalidation et l'annulation d'une pièce comptée (`VAT_RETURN_FROZEN`).
+/// la dévalidation d'une pièce comptée (`VAT_RETURN_FROZEN`) et son annulation
+/// (`VAT_PERIOD_FILED`, rang de la queue d'annulation, story 85-5).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn le_gel_tient_sur_chaque_geste(pool: MySqlPool) {
     let m = monter(&pool).await;
@@ -1889,11 +1890,99 @@ async fn le_gel_tient_sur_chaque_geste(pool: MySqlPool) {
         json!({ "version": v["version"] }),
     )
     .await;
-    assert!(s == 409, "annulation sous le gel : {s} {e}");
-    assert!(
-        ["VAT_PERIOD_FILED", "VAT_RETURN_FROZEN"].contains(&code_erreur(&e)),
-        "{e}"
-    );
+    // Story 85-5 (revue de code P4) : la contre-passation est une écriture neuve,
+    // comptée par aucun décompte — la cause est la période déposée, fixée.
+    assert_eq!((s, code_erreur(&e)), (409, "VAT_PERIOD_FILED"), "{e}");
+}
+
+/// Story 85-5 (revue de code P4, M3) — l'annulation d'une facture fournisseur
+/// dont l'écriture d'achat codée est datée d'une période de TVA déposée : la
+/// lecture l'annonce (`cancellable = false`, `VAT_PERIOD_FILED`, la période en
+/// étiquette), le clic est refusé (`409`) ; une facture codée d'une période non
+/// déposée reste annulable, et s'annule.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_annulation_d_un_achat_code_en_periode_deposee_est_annoncee(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let b = creer(
+        &m,
+        piece(
+            &m,
+            "2026-02-10",
+            vec![codee(&m, "100.00", "8.1", m.codes.achat)],
+        ),
+    )
+    .await;
+    let v = valider_ok(&m, &b).await;
+    let b2 = creer(
+        &m,
+        piece(
+            &m,
+            "2026-04-10",
+            vec![codee(&m, "100.00", "8.1", m.codes.achat)],
+        ),
+    )
+    .await;
+    let v2 = valider_ok(&m, &b2).await;
+    // Revue de code P5 (L-b) : une écriture d'achat **non codée** du T1 — montage
+    // d'une pièce antérieure au codage, ses attributs de TVA retirés par SQL.
+    // Seule l'écriture d'achat est décodée : les lignes de la facture restent
+    // codées, sans effet ici, la queue d'annulation ne lisant que l'écriture.
+    let b3 = creer(
+        &m,
+        piece(
+            &m,
+            "2026-02-11",
+            vec![codee(&m, "100.00", "8.1", m.codes.achat)],
+        ),
+    )
+    .await;
+    let v3 = valider_ok(&m, &b3).await;
+    sqlx::query(
+        "UPDATE journal_entry_lines SET vat_code_id = NULL, vat_role = NULL, \
+         vat_group = NULL, vat_base_amount = NULL WHERE entry_id = ?",
+    )
+    .bind(v3["purchaseJournalEntryId"].as_i64().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(v["cancellable"], json!(true), "témoin avant le dépôt : {v}");
+    deposer_t1_2026(&m, v["purchaseJournalEntryId"].as_i64().unwrap()).await;
+    let id = v["id"].as_i64().unwrap();
+    let (s, g) = get(&m.c, &format!("/api/v1/supplier-invoices/{id}")).await;
+    assert_eq!(s, 200, "{g}");
+    assert_eq!(g["cancellable"], json!(false), "{g}");
+    assert_eq!(g["cancelBlockedBy"], "VAT_PERIOD_FILED", "{g}");
+    assert_eq!(g["cancelBlockedLabel"], "2026-01-01/2026-03-31", "{g}");
+    let (s, e) = post(
+        &m.c,
+        &format!("/api/v1/supplier-invoices/{id}/cancel"),
+        json!({ "version": g["version"] }),
+    )
+    .await;
+    assert_eq!((s, code_erreur(&e)), (409, "VAT_PERIOD_FILED"), "{e}");
+    // Cas négatif (revue de code P5, L-b) : écriture non codée, période déposée —
+    // annoncée annulable, et annulée.
+    let id3 = v3["id"].as_i64().unwrap();
+    let (_, g3) = get(&m.c, &format!("/api/v1/supplier-invoices/{id3}")).await;
+    assert_eq!(g3["cancellable"], json!(true), "{g3}");
+    let (s, e) = post(
+        &m.c,
+        &format!("/api/v1/supplier-invoices/{id3}/cancel"),
+        json!({ "version": g3["version"] }),
+    )
+    .await;
+    assert_eq!(s, 200, "{e}");
+    // Cas négatif : période non déposée.
+    let id2 = v2["id"].as_i64().unwrap();
+    let (_, g2) = get(&m.c, &format!("/api/v1/supplier-invoices/{id2}")).await;
+    assert_eq!(g2["cancellable"], json!(true), "{g2}");
+    let (s, e) = post(
+        &m.c,
+        &format!("/api/v1/supplier-invoices/{id2}/cancel"),
+        json!({ "version": g2["version"] }),
+    )
+    .await;
+    assert_eq!(s, 200, "{e}");
 }
 
 /// Dépose le T1 2026 en y comptant l'écriture `je` (montage du dépôt de l'Epic 84).

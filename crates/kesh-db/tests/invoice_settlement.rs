@@ -1409,6 +1409,11 @@ fn ecriture_attendue(motif: SettlementCancelBlocker, err: &DbError, origine: boo
         SettlementCancelBlocker::PeriodLocked => {
             origine && matches!(err, DbError::PeriodLocked { .. })
         }
+        // Story 85-5 (revue de code P3, M1) — le socle refuse la contre-passation
+        // codée datée d'une période de TVA déposée (étape 1-tva).
+        SettlementCancelBlocker::VatPeriodFiled => {
+            matches!(err, DbError::VatPeriodFiled { .. })
+        }
         SettlementCancelBlocker::NoOpenFiscalYearToday if origine => false,
         SettlementCancelBlocker::InvoiceCredited
         | SettlementCancelBlocker::WriteOffExists

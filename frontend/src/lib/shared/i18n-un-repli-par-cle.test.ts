@@ -327,7 +327,11 @@ const PREFIXES = [
 // Fusion de la v0.26.0 dans la release des Epics 81 à 83 : 533, relevé par la garde (529 avant).
 // Story 85-7b : **588**, relevé par la garde (« expected 588 to be 533 ») — ligne codée, bascule
 // HT / TTC, totaux du miroir, colonnes et refus de la fiche ; `-line-ht` et `-line-total` retirées.
-const CLES_RELEVEES = 588;
+// Revue de code P3 de la Story 85-5 : 534, relevé par la garde (« expected 534 to be 533 ») —
+// `supplier-invoices-cancel-blocked-vat-period-filed`.
+// Fusion de 85-5 dans l'epic : les deux côtés gardés, recompté par la garde : **589**
+// (« expected 589 to be 0 »).
+const CLES_RELEVEES = 589;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

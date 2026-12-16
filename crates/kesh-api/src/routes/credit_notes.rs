@@ -11,8 +11,8 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{NaiveDate, NaiveDateTime};
-use kesh_core::accounting::VatRounding;
 use kesh_core::accounting::pied::Pied;
+use kesh_core::accounting::{PriceType, VatRounding};
 use kesh_db::entities::{CreditNote, CreditNoteLine, CreditNoteListItem, LineType};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::{contacts, credit_notes};
@@ -66,6 +66,12 @@ pub struct CreditNoteLineResponse {
     pub revenue_account_id: Option<i64>,
     /// Type de la ligne, recopié de la ligne de facture (Story 49-1a).
     pub line_type: LineType,
+    /// Story 85-5 (AC-10 c) — le code TVA recopié de la ligne de facture (85-2),
+    /// `null` sans code. Lecture seule. Ce sont les codes du **document** :
+    /// l'écriture de l'avoir porte ceux de la vente (miroir), ou aucun au repli.
+    pub vat_code_id: Option<i64>,
+    /// Story 85-5 (AC-10 c) — le type du prix recopié (`net`).
+    pub price_type: PriceType,
 }
 
 impl From<CreditNoteLine> for CreditNoteLineResponse {
@@ -79,6 +85,8 @@ impl From<CreditNoteLine> for CreditNoteLineResponse {
             line_total: l.line_total,
             revenue_account_id: l.revenue_account_id,
             line_type: l.line_type,
+            vat_code_id: l.vat_code_id,
+            price_type: l.price_type,
         }
     }
 }
@@ -107,6 +115,11 @@ pub struct CreditNoteResponse {
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub lines: Vec<CreditNoteLineResponse>,
+    /// Story 85-5 (AC-1, AC-10 b) — les avertissements de la création
+    /// (`VAT_DOCUMENT_NOT_CODED` d'un repli, forme `{code, details}`), tableau
+    /// vide si rien ; présent dans la seule réponse de `POST`, absent du `GET`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<serde_json::Value>>,
 }
 
 /// Le pied d'un avoir (Story 85-3) : lignes selon la règle de l'avoir (celle de sa
@@ -137,6 +150,7 @@ impl CreditNoteResponse {
             version: cn.version,
             created_at: cn.created_at,
             lines: lines.into_iter().map(Into::into).collect(),
+            warnings: None,
         })
     }
 }
@@ -241,13 +255,9 @@ pub async fn create_credit_note(
         )
     })
     .await?;
-    Ok((
-        StatusCode::CREATED,
-        Json(CreditNoteResponse::from_parts(
-            issued.credit_note,
-            issued.lines,
-        )?),
-    ))
+    let mut response = CreditNoteResponse::from_parts(issued.credit_note, issued.lines)?;
+    response.warnings = Some(issued.warnings);
+    Ok((StatusCode::CREATED, Json(response)))
 }
 
 /// Construit les données PDF d'un **avoir** — extraite du handler (Story 16-3a,

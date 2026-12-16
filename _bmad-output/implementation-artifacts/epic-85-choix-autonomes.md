@@ -120,6 +120,18 @@ réponse éventuelle.
   (`exige_l_assujettissement` : un achat sans catégorie ne déduit rien).
   **Confirmé par le coordinateur (2026-12-13)** : juste du point de vue comptable — le code ne déduit rien, il n'a pas
   à exiger l'assujettissement. La fixture d'écran `jeu-suisse.test-helper.ts` (29 codes) passe à 85-7b, sans issue.
+- **C-5-21** (remédiation de la revue de code P1 de 85-5, H1, sur décision du coordinateur du 2026-12-14 : défaut
+  comptable corrigé dans l'epic ; rouvre Q-5-2 de 85-5) — **La part sans TVA d'un solde codé atteint le formulaire.**
+  Le solde (escompte, perte) d'une facture et d'une vente codées écrit, pour chaque code sans TVA (code de vente sans
+  catégorie de taux ou à taux nul : exportation, prestation à l'étranger, exclue — lu par ses attributs, jamais par son
+  nom), une **ligne de base codée au débit du compte de la nature** (code de la vente, rôle `base`, un groupe par code
+  propre à l'écriture du solde, montant = base de la part au prorata), prélevée sur le débit de la nature. Le formulaire
+  la compte (`vat_form.rs`, chiffres non imposables : 200 et le chiffre du code, signe de la ligne) dans la période du
+  solde. **Condition** : le compte de la nature n'est pas une charge (un code de vente au débit d'une charge est refusé,
+  `VAT_SALE_CODE_ON_EXPENSE_DEBIT`) ; pour une nature de type charge, la part n'est pas reportée et l'avertissement
+  `untaxed_part` reste (texte sans chiffre en dur). Alternative écartée : une paire débit codé / crédit non codé sur le
+  compte de produit de la vente (deux lignes de plus, un compte que le solde ne mouvementait pas). Réversible : la forme
+  ne change que l'écriture du solde neuf ; les soldes existants restent tels quels.
 
 ## Questions produit
 

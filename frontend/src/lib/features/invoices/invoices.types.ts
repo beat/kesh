@@ -413,6 +413,19 @@ export interface InvoiceSettlementResponse {
 	cancelBlockedLabel: string | null;
 	/** L'identifiant de la transaction bancaire rapprochée, quand c'est le motif. */
 	cancelBlockedDocumentId: number | null;
+	/**
+	 * Story 85-5 (AC-10 a) — la ventilation figée d'un solde, par code depuis 85-5 (par taux
+	 * avant : `vatCodeId` nul) ; `[]` pour un règlement. Optionnel : absent d'un serveur antérieur.
+	 */
+	vatShares?: VatShare[];
+}
+
+/** Une part de TVA d'un solde (Story 85-5, AC-10 a). */
+export interface VatShare {
+	ratePercent: string;
+	baseHt: string;
+	vatAmount: string;
+	vatCodeId: number | null;
 }
 
 /** La nature d'un solde — Story 25-4-d2a (#384, #490). */
@@ -433,6 +446,11 @@ export interface WriteOffInvoiceResponse {
 	journalEntryId: number;
 	/** Le montant soldé : le reste exact, quatre décimales possibles. */
 	amount: string;
+	/**
+	 * Story 85-5 (AC-1, AC-7) — les avertissements du solde (`VAT_DOCUMENT_NOT_CODED` : repli ou
+	 * parts sans TVA), `[]` si rien.
+	 */
+	warnings?: DocumentWarning[];
 }
 
 export interface CancelSettlementResponse {
