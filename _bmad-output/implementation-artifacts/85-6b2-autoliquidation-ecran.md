@@ -95,7 +95,9 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
      à attribut, la proposition est simplement `false`.
    - **État** : une variable `choix: boolean | null`, initialisée à `initialInvoice.reverseCharge ?? null` ; case
      affichée = `choix ?? proposee`. `proposee` = le miroir TS `proposerAutoliquidation(attributs, pays, numero)`
-     (`frontend/src/lib/features/invoices/reverse-charge.ts`, constante `ETATS_DE_L_UE` miroir ; l'entrée `codes` a
+     (`frontend/src/lib/features/invoices/reverse-charge.ts`, constante `ETATS_DE_L_UE` miroir — les vingt-sept États de l'UE **et Monaco** (`MC`, rattaché au territoire TVA
+     français), ni l'île de Man ni les territoires exclus, décision du coordinateur reprise de 85-6b1 ; la liste vient
+     telle quelle de `etatsDeLUe` des vecteurs, jamais réécrite ici ; l'entrée `codes` a
      **la forme des vecteurs** de 85-6b1, `readonly { genre, chiffre, attribut }[]`, pour que le Vitest passe chaque
      cas tel quel : un élément par **ligne chiffrée** qui porte un code, construit depuis le code lu dans
      `vat.codes.liste` (`kind`, `formBox`, `reverseCharge ?? false`) ; la règle ne décide que sur `attribut`), le pays
@@ -415,7 +417,7 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
 
 - Une case « Autoliquidation par le preneur » sur la facture, à côté des conditions de paiement : Kesh la propose
   cochée (la note « proposée d'après le code et le client » le dit) quand une ligne porte le code des services à un assujetti de l'UE
-  et que le client est dans l'Union européenne avec un numéro TVA ; vous la cochez ou la décochez, et « Revenir à la
+  et que le client est dans l'Union européenne (ou à Monaco) avec un numéro TVA ; vous la cochez ou la décochez, et « Revenir à la
   proposition » rétablit la proposition quand votre choix s'en écarte. La fiche de la facture dit si elle est cochée. Trois avertissements, non
   bloquants, s'affichent : case cochée pour un client hors de l'UE ou sans numéro, case non cochée malgré le code, case
   cochée sur une ligne à TVA suisse.
@@ -481,3 +483,6 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   miroir, règles de charte), AC-2 (ligne « non »), AC-5, AC-7 (tests, mutations M18 et M19), T1, C-6b2-11 neuf, notes
   de version ; noms de modèles des entrées passées remplacés par « modèle A/B » (règle des fichiers versionnés, sens
   inchangé). Statut `drafted`.
+- 2026-12-16 — Complément de la validation P4 : liste des pays du miroir alignée sur la décision du coordinateur
+  (vingt-sept États de l'UE et Monaco, `MC` ; ni l'île de Man ni les territoires exclus) — AC-1 et notes de version.
+  Statut `drafted`.
