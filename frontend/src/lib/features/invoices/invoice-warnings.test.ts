@@ -119,6 +119,8 @@ describe('texteDAvertissement (AC-8)', () => {
 		expect(t).toContain('resteront trop élevés de ce montant');
 		expect(t).toContain('compte de diminution de produit');
 		expect(t).toContain('écriture manuelle codée');
+		// Revue de code P3 (L1) : la désignation est un geste d'administrateur.
+		expect(t).toContain('Demandez à un administrateur');
 		// Le chiffre du code de la vente n'est pas écrit en dur (221, 230… selon le code).
 		expect(t).not.toMatch(/\b2[1-3]\d\b/);
 	});
@@ -132,7 +134,8 @@ describe('texteDAvertissement (AC-8)', () => {
 			expect(texte(refusal)).toContain('Un code TVA de la vente n’est plus utilisable');
 		}
 		expect(texte('VAT_SALE_CODE_ON_EXPENSE_DEBIT')).toContain('devenu un compte de charge');
-		expect(texte('VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT')).toContain('ne peut plus porter son code TVA');
+		// Revue de code P3 (L8) : un compte de l'écriture (pour un solde, celui de la nature).
+		expect(texte('VAT_BASE_LINE_ON_VAT_ACCOUNT')).toContain('Un compte de l’écriture ne peut plus porter');
 		for (const refusal of [
 			'VAT_CODE_INACTIVE',
 			'VAT_SALE_CODE_ON_EXPENSE_DEBIT',

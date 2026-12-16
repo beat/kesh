@@ -92,9 +92,10 @@
 								<ul class="mt-1 text-xs text-text-muted" data-testid="invoice-settlement-vat-shares">
 									{#each s.vatShares ?? [] as part, i (i)}
 										<li data-testid="invoice-settlement-vat-share">
-											{i18nMsg('invoices-settlements-vat-share', 'TVA corrigée')}
+											{i18nMsg('invoices-settlements-vat-share', 'TVA corrigée')} —
 											<!-- Revue de code P1 (L1) : le taux s'écrit une fois — dans le libellé
-											     du code, ou seul pour une part sans code ; le montant après « : ». -->
+											     du code, ou seul pour une part sans code ; le montant après « : ».
+											     Revue de code P3 (L7) : « — » sépare le libellé du code. -->
 											{#if part.vatCodeId !== null}
 												<VatCodeLabel codeId={part.vatCodeId} {codes} testid="invoice-settlement-vat-share-code" />
 											{:else}

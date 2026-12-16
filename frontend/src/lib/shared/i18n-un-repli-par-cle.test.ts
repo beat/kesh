@@ -325,7 +325,9 @@ const PREFIXES = [
  * 497 + 32 (89-1 : 495 → 527) = **529**, relevé par la garde.
  */
 // Fusion de la v0.26.0 dans la release des Epics 81 à 83 : 533, relevé par la garde (529 avant).
-const CLES_RELEVEES = 533;
+// Revue de code P3 de la Story 85-5 : 534, relevé par la garde (« expected 534 to be 533 ») —
+// `supplier-invoices-cancel-blocked-vat-period-filed`.
+const CLES_RELEVEES = 534;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

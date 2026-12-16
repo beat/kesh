@@ -1088,6 +1088,21 @@ pub enum SettlementCancelBlocker {
     /// réemployé** : `PERIOD_LOCKED`, celui de [`DbError::PeriodLocked`] —
     /// même état du monde.
     PeriodLocked,
+    /// Story 85-5, revue de code P3 (M1) — l'écriture examinée porte une ligne
+    /// **codée** et la date de sa contre-passation (celle de l'écriture sous
+    /// `OriginDate`) tombe dans une **période de TVA déposée** et non rouverte :
+    /// la contre-passation, qui recopie les attributs de TVA, serait refusée par
+    /// le socle (`create_in_tx`, étape 1-tva). Jugé par la fonction même de la
+    /// décision des diminutions (`journal_entries::refuser_si_periode_tva_deposee`),
+    /// en lecture `Conseil`. La période (`AAAA-MM-JJ/AAAA-MM-JJ`) voyage en
+    /// étiquette.
+    ///
+    /// **Place** : l'ordre réel du socle — après les comptes archivés, avant le
+    /// verrou de période (`VAT_PERIOD_FILED` précède `PERIOD_LOCKED` dans la
+    /// précédence de `create_in_tx`). **Code réemployé** : `VAT_PERIOD_FILED`,
+    /// celui de [`DbError::VatPeriodFiled`] — même état du monde. Refusé au clic
+    /// par le socle (409), annoncé par la lecture.
+    VatPeriodFiled,
     /// Aucun exercice **ouvert** ne couvre le jour, où la contre-passation
     /// serait datée — sous la datation `Today` seulement ; inatteignable sous
     /// `OriginDate`. ⚠️ **Inatteignable en production depuis la Story 63-1**
@@ -1126,6 +1141,7 @@ impl SettlementCancelBlocker {
             Self::MatchedBankTransaction => "MATCHED_BANK_TRANSACTION",
             Self::AccountArchived => "ACCOUNT_ARCHIVED",
             Self::PeriodLocked => "PERIOD_LOCKED",
+            Self::VatPeriodFiled => "VAT_PERIOD_FILED",
             Self::NoOpenFiscalYearToday => "FISCAL_YEAR_INVALID",
             Self::SupplierInvoiceInPaymentBatch => "SUPPLIER_INVOICE_IN_PAYMENT_BATCH",
         }

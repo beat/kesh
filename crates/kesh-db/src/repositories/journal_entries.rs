@@ -1997,17 +1997,23 @@ pub(crate) fn refusal_of(gel: &Gel, attempted: NaiveDate) -> DbError {
 /// restent ceux de `create_in_tx`). Appelé par la décision de codage d'une
 /// diminution ([`super::diminutions_tva::juger_gel_version_codee`]) pour que le
 /// repli ne contourne jamais le gel de la version codée.
+///
+/// Story 85-5, revue de code P3 (M1) — **la même fonction** annonce, en lecture
+/// `Conseil`, le gel de la contre-passation d'une écriture codée qu'on annule
+/// (queue commune, [`super::settlement_cancellation::settlement_entry_cancel_blocker`],
+/// rang `VatPeriodFiled`) : `cancellable` lit le gel que le socle opposera au clic.
 pub(crate) async fn refuser_si_periode_tva_deposee(
-    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    conn: &mut sqlx::MySqlConnection,
     company_id: i64,
     date: NaiveDate,
     account_ids: &[i64],
     codee: bool,
+    lecture: Lecture,
 ) -> Result<(), DbError> {
     if !codee {
         return Ok(());
     }
-    let faits = vat_gel_facts(tx, company_id, None, &[date], Lecture::Verrouillante).await?;
+    let faits = vat_gel_facts(conn, company_id, None, &[date], lecture).await?;
     refuse_frozen(
         &faits,
         &[EtatEcriture {

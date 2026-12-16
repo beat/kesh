@@ -228,8 +228,15 @@ pub async fn juger_gel_version_codee(
 ) -> Result<(), DbError> {
     let comptes: Vec<i64> = lignes.iter().map(|l| l.account_id).collect();
     let codee = lignes.iter().any(|l| l.vat.is_some());
-    super::journal_entries::refuser_si_periode_tva_deposee(tx, company_id, date, &comptes, codee)
-        .await
+    super::journal_entries::refuser_si_periode_tva_deposee(
+        tx,
+        company_id,
+        date,
+        &comptes,
+        codee,
+        Lecture::Verrouillante,
+    )
+    .await
 }
 
 /// **La** décision de codage d'une diminution (AC-1), à la date `date` de

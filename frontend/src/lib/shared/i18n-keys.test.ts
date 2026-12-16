@@ -1699,7 +1699,10 @@ const ATTENDU = {
 	// Story 85-5 : **5261**, relevé par la garde (« expected 5261 to be 5257 ») — phrase du code
 	// TVA des dialogues de l'avoir et du solde, colonne *Code TVA* de la fiche de l'avoir, TVA
 	// corrigée d'une part de solde.
-	sitesTotal: 5261,
+	// Revue de code P3 de 85-5 : **5265**, relevé par la garde (« expected 5265 to be 5261 ») —
+	// motif `VAT_PERIOD_FILED` de l'annulation : règlement, période nommée, rapprochement,
+	// facture fournisseur.
+	sitesTotal: 5265,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

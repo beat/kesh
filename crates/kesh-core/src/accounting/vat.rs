@@ -223,26 +223,14 @@ pub fn une_base_non_nulle(
             .any(|e| !au_prorata(e.net, total_ttc, amount).is_zero())
 }
 
-/// Les codes des entrées **sans TVA** à base non nulle (Story 85-5, AC-7) :
-/// code posé, taux nul (le taux du code à la date de la vente, porté par la
-/// ligne : un code sans catégorie de taux, ou à taux nul), base au prorata non
-/// nulle. Jugé sur le code et son taux, non sur le montant : une part taxée dont
-/// la TVA s'arrondit à zéro n'en est pas. Codes croissants, sans doublon.
-pub fn codes_sans_tva(
-    entrees: &[EntreeVentilation],
-    total_ttc: Decimal,
-    amount: Decimal,
-) -> Vec<i64> {
-    parts_sans_tva(entrees, total_ttc, amount)
-        .into_iter()
-        .map(|(code, _)| code)
-        .collect()
-}
-
-/// Les parts **sans TVA** d'un solde, par code (Story 85-5, revue de code P1,
-/// H1) : `(code, base au prorata)`, les mêmes entrées que [`codes_sans_tva`]
-/// (code posé, taux nul, base au prorata non nulle), les bases d'un même code
-/// réunies, codes croissants. La base est celle que le solde porte en **ligne de
+/// Les parts **sans TVA** d'un solde, par code (Story 85-5, AC-7 ; revue de
+/// code P1, H1) : `(code, base au prorata)` des entrées à code posé et taux nul
+/// (le taux du code à la date de la vente, porté par la ligne : un code sans
+/// catégorie de taux, ou à taux nul), base non nulle. Jugé sur le code et son
+/// taux, non sur le montant : une part taxée dont la TVA s'arrondit à zéro n'en
+/// est pas. Les bases d'un même code sont réunies, codes croissants. Seule
+/// fonction des parts sans TVA (revue de code P3, L3 : `codes_sans_tva`, morte
+/// en production, est retirée ; les codes de `untaxed_part` en sont tirés). La base est celle que le solde porte en **ligne de
 /// base codée au débit**, pour que le formulaire réduise le chiffre de la vente.
 ///
 /// Revue de code P2 (M-1) : les bases ne s'arrondissent **pas** une à une — deux
@@ -305,7 +293,7 @@ pub fn parts_sans_tva(
 ///
 /// Les parts dont la TVA arrondie est nulle sont **omises** (une entrée sans
 /// TVA, ou une part taxée minuscule) : elles restent visibles à l'appelant dans
-/// les entrées ([`codes_sans_tva`]). Le reliquat de centimes n'est réparti nulle
+/// les entrées ([`parts_sans_tva`]). Le reliquat de centimes n'est réparti nulle
 /// part : l'appelant impute `amount − Σ vat_amount` au compte de la nature, ce
 /// qui garde l'écriture équilibrée. Chaque part porte le code de son entrée.
 ///
@@ -572,6 +560,23 @@ mod tests {
         );
         // L'exportation reste visible dans les entrées.
         assert_eq!(codes_sans_tva(&entrees, p.total, p.total), vec![5]);
+    }
+
+    /// Les codes des parts sans TVA (ce que nomme `untaxed_part`).
+    fn codes_sans_tva(e: &[EntreeVentilation], total: Decimal, montant: Decimal) -> Vec<i64> {
+        parts_sans_tva(e, total, montant)
+            .into_iter()
+            .map(|(c, _)| c)
+            .collect()
+    }
+
+    #[test]
+    fn une_base_non_nulle_mixte() {
+        let p = pied_code(&[
+            (dec!(100), dec!(8.1), Some(9)),
+            (dec!(200), dec!(0), Some(5)),
+        ]);
+        let entrees = entrees_par_code(&p.par_taux);
         assert!(une_base_non_nulle(&entrees, p.total, p.total));
     }
 

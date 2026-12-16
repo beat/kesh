@@ -1238,6 +1238,16 @@ async fn l_annulation_d_un_solde_compte_dans_un_decompte_depose_est_refusee(pool
     .await;
     let (_, liste) = get(&m.c, &format!("/api/v1/invoices/{id}/settlements")).await;
     let sid = liste[1]["id"].as_i64().unwrap();
+    // Revue de code P3 (M1) : la lecture annonce le refus — même gel, même
+    // fonction (`refuser_si_periode_tva_deposee`), la période en étiquette.
+    assert_eq!(liste[1]["cancellable"], json!(false), "{liste}");
+    assert_eq!(liste[1]["cancelBlockedBy"], "VAT_PERIOD_FILED", "{liste}");
+    assert_eq!(
+        liste[1]["cancelBlockedLabel"], "2026-01-01/2026-03-31",
+        "{liste}"
+    );
+    // Le règlement (sans ligne codée) n'est pas concerné par ce motif.
+    assert_ne!(liste[0]["cancelBlockedBy"], "VAT_PERIOD_FILED", "{liste}");
     let (s, e) = post(
         &m.c,
         &format!("/api/v1/invoices/{id}/settlements/{sid}/cancel"),
@@ -1245,10 +1255,8 @@ async fn l_annulation_d_un_solde_compte_dans_un_decompte_depose_est_refusee(pool
     )
     .await;
     assert_eq!(s, 409, "{e}");
-    assert!(
-        ["VAT_RETURN_FROZEN", "VAT_PERIOD_FILED"].contains(&code_erreur(&e)),
-        "{e}"
-    );
+    // Revue de code P3 (L5) : la cause fixée.
+    assert_eq!(code_erreur(&e), "VAT_PERIOD_FILED", "{e}");
     let (_, apres) = get(&m.c, &format!("/api/v1/invoices/{id}/settlements")).await;
     assert_eq!(
         apres.as_array().unwrap().len(),
@@ -1389,4 +1397,31 @@ async fn m1_deux_bases_sans_tva_a_cheval_sur_le_demi_centime(pool: MySqlPool) {
         dec!(199.99),
         "{t1}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Revue de code P3 — L5 : la portée nouvelle du gel
+// ---------------------------------------------------------------------------
+
+/// L5 — le solde d'une **exportation seule** codée, daté d'une période de TVA
+/// déposée : sur un compte de produit, sa version codée porte la ligne de base
+/// (C-5-21) et le gel la refuse (`409 VAT_PERIOD_FILED`) ; sur un compte de
+/// charge, la version codée n'a aucune ligne codée : admis, `untaxed_part`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l5_le_gel_d_un_solde_d_exportation_seule(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (id_produit, _) = facture(&m, "2025-11-10", vec![ligne(m.codes.export, "100", "0")]).await;
+    let (id_charge, _) = facture(&m, "2025-11-11", vec![ligne(m.codes.export, "100", "0")]).await;
+    regler(&m, id_produit, "90", "2025-12-01").await;
+    regler(&m, id_charge, "90", "2025-12-01").await;
+    deposer_t1_2026(&m, &[]).await;
+    // Nature de charge (montage : `4000`) : admis, avertissement.
+    let (s, w) = solder(&m, id_charge, "discount", "2026-02-10").await;
+    assert_eq!(s, 200, "{w}");
+    assert_eq!(w["warnings"][0]["details"]["reason"], "untaxed_part", "{w}");
+    assert!(lignes(&pool, je(&w)).await.iter().all(|x| x.3.is_none()));
+    // Nature de produit : la ligne de base codée tombe sous le gel.
+    nature_de_produit(&m).await;
+    let (s, e) = solder(&m, id_produit, "discount", "2026-02-10").await;
+    assert_eq!((s, code_erreur(&e)), (409, "VAT_PERIOD_FILED"), "{e}");
 }

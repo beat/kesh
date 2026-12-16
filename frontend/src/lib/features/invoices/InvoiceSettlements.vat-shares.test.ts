@@ -75,6 +75,8 @@ describe('InvoiceSettlements — parts de TVA d’un solde (85-5)', () => {
 		// Revue de code P1 (L1) : le taux n'est écrit qu'une fois, dans le libellé du code.
 		expect(r.queryByTestId('invoice-settlement-vat-share-rate')).toBeNull();
 		expect(part.textContent).toMatch(/:\s*1\.36/);
+		// Revue de code P3 (L7) : « TVA corrigée » ne se colle pas au libellé du code.
+		expect(part.textContent).toMatch(/TVA corrigée\s+—\s+\S/);
 	});
 
 	it('un règlement et un solde sans part ne montrent aucune TVA (mutation : liste vide rendue)', () => {
