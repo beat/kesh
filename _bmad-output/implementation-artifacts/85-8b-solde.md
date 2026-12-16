@@ -128,8 +128,8 @@ Deux **corrections** de la cadre, relevées au code du worktree (étape de conte
    b. **Avoir** : sur une facture codée valide à **deux lignes de codes différents**, l'une de vente imposable (`VN`,
       avec sa ligne de TVA) et l'une d'**exportation à taux 0** (`EX`, **aucune ligne de TVA** ; montage existant,
       `diminutions_codees_e2e.rs` l. 383-391), l'écriture de vente est **retouchée** pour que la ligne de base `EX` porte
-      `SANSIP` (`UPDATE journal_entry_lines SET vat_code_id = <SANSIP> …` sur cette ligne, comme le fait
-      `une_vente_retouchee_refuse_l_avoir`, l. 645) : le groupe de `EX` reste **un code, une base, sans ligne de TVA**.
+      `SANSIP` (`UPDATE journal_entry_lines SET vat_code_id = <SANSIP> …` sur cette ligne, comme le font déjà les
+      retouches de code du même fichier, l. 513 et 943) : le groupe de `EX` reste **un code, une base, sans ligne de TVA**.
       **Pourquoi ce montage et pas deux bases d'un même code** (relevé à la validation P2) : un groupe est **un code**
       (`groupes_des_codes`, `vat_lines_documents.rs` l. 336-342) ; retoucher **une** de deux bases `VN` le rend mixte, et
       le contrôle de rang 9 (`GroupMixedCodes`, `kesh-core/src/accounting/vat_lines.rs` l. 888, **non repliable**,
@@ -141,31 +141,44 @@ Deux **corrections** de la cadre, relevées au code du worktree (étape de conte
       **Le test asserte que la réponse n'est ni `SALE_VAT_NOT_FOUND` ni `500`** (sinon le montage est à reprendre, il ne
       prouve rien), puis : l'avoir est créé (`201`), **aucune ligne** (écriture, miroir, lignes d'avoir) ne porte
       `SANSIP`, la ligne de la base `EX` de l'écriture de l'avoir est **non codée** (repli, 85-8a1 AC-1), la réponse porte
-      l'**avertissement du repli** (`warnings`, forme et motif relevés au Change Log de 85-8a1) et l'audit de l'avoir le
-      retient (`vatWarnings`). Sans ces deux dernières assertions, « aucune ligne `SANSIP` » serait vrai à vide d'un avoir
+      l'**avertissement du repli** sous la forme que fixe 85-8a1 (C-8a1-7) — `warnings` contient exactement
+      `{ "code": "VAT_DOCUMENT_NOT_CODED", "details": { "reason": "purchase_code_on_sale" } }` — et l'audit de l'avoir le
+      retient (`vatWarnings`, même objet). Sans ces deux dernières assertions, « aucune ligne `SANSIP` » serait vrai à vide d'un avoir
       qui n'aurait été codé d'aucune façon.
-   c. **Solde** (escompte, puis perte) : **la version codée d'un solde se construit sur les lignes de la facture**
+   c. **Solde** (escompte et perte, deux factures) : **la version codée d'un solde se construit sur les lignes de la facture**
       (`invoice_settlements_write.rs` l. 768-810 : `entrees_par_code(&pied.par_taux)`, `bases_codees`), **non sur celles de
       l'écriture de vente**, qui ne sert qu'au recoupement et à `ecriture_de_vente_codee` : retoucher l'écriture seule ne
       ferait jamais recopier `SANSIP` par le solde, et le test passerait sur le code actuel comme sur le correctif
       (**vide**, mutation M3 sans effet). Le montage retouche donc, sur la facture à `VN` et `EX`, **la ligne `EX` de
       `invoice_lines` et la base `EX` de l'écriture de vente** (`vat_code_id = <SANSIP>` des deux, sans changer ni
       montant ni taux : la part `EX` est « sans TVA », `parts_sans_tva`, et s'écrit en ligne de base codée au débit du
-      compte de la nature quand celui-ci n'est pas une charge, `nature_est_une_charge`). Mêmes assertions que b : réponse
+      compte de la nature quand celui-ci n'est pas une charge, `nature_est_une_charge`). **Le compte de la nature doit
+      être un compte de produit** (relevé à la validation P3) : le montage `monter` désigne `4000`, une **charge**, pour
+      l'escompte et la perte (`diminutions_codees_e2e.rs` l. 69-79) ; pour une nature de charge, `bases_codees` rend une
+      liste vide (`invoice_settlements_write.rs` l. 1183-1185), la version codée n'a **aucune** ligne `SANSIP`, le test
+      serait vert sur la tête sans correctif (vide) **et rouge après 85-8a1** (aucun repli : `Coder` et l'avertissement
+      `untaxed_part`, dont `codeIds` porte l'identifiant de `SANSIP`, l. 997-1000). T-3 appelle donc
+      `nature_de_produit(&m)` (même fichier, l. 1050 : compte `3800` de type `Revenue` désigné pour l'escompte **et** la
+      perte) avant de solder. **Deux factures** (un solde clôt le reste : l'escompte et la perte ne se jouent pas sur la
+      même facture), chacune `VN` + `EX`, retouchée et réglée en partie. Mêmes assertions que b : réponse
       ni `409 SALE_VAT_NOT_FOUND` ni `500`, solde créé, **aucune** ligne de l'écriture du solde ni part de `write_off_vat`
-      (`vatShares`) ne porte `SANSIP`, avertissement du repli rendu. **À l'étape 0**, le développeur joue ce montage sur
+      (`vatShares`) ne porte `SANSIP`, avertissement du repli rendu (même objet qu'en b, réponse et `vatWarnings`), et
+      **aucun** `untaxed_part` (preuve que la base codée de la part `EX` a bien été construite, puis repliée). **À l'étape 0**, le développeur joue ce montage sur
       la tête **avant** le correctif de 85-8a1 si son état le permet (sinon sur son commit parent, en lecture) et écrit au
       Change Log si le test est rouge (attendu) ou vert ; **vert sur le code sans correctif = test vide** : le montage se
       reprend, ou le test est remplacé par le test de dépôt de 85-8a1 (AC-2 b) cité, et le Change Log le dit.
    **Lecture du code à la validation de la fiche** : aucun contrôle de rang 1 à 8 n'écarte un code de genre `purchase`
    sur une ligne de base à **crédit d'un produit** — le seul contrôle de genre des rangs est le rang 8, code de **vente**
    au **débit d'une charge** (`crates/kesh-core/src/accounting/vat_lines.rs` l. 646-647) ; `SANSIP` est valide pour toutes
-   les méthodes (`vat_codes.rs` l. 738-745, `TOUTES`), si bien que `controler_sans_ecrire` (`diminutions_tva.rs` l. 303)
+   les méthodes (`crates/kesh-core/src/accounting/vat_codes.rs` l. 738-745, `TOUTES`), si bien que `controler_sans_ecrire` (`diminutions_tva.rs` l. 303)
    rend `None` et que `decider_codage_diminution` rend `Coder(lignes)` : **sur la tête sans correctif, les tests b et c
-   rougissent** (recopie de `SANSIP`) — c'est un **défaut comptable de l'epic** (85-5), ni de la dette ni une issue.
+   rougissent** (recopie de `SANSIP`) — le test c **seulement** parce que son montage retouche la ligne de
+   `invoice_lines` et prend une nature de produit (AC-1 c ; aucun chemin de l'API n'expose le solde, 85-8a1 Contexte
+   point 3) — c'est un **défaut comptable de l'epic** (85-5), ni de la dette ni une issue.
    **Son correctif est celui de 85-8a1 (AC-1)**, développée **avant** cette story (décision du coordinateur, 2026-12-17 ;
    ordre 85-8a1, 85-8a2, 85-8b) : le repli signalé de l'avoir et du solde pour une version codée d'un code d'achat ou
-   d'acquisition, par un prédicat de `kesh-core` lu par le genre. **Cette story ne garde que les preuves de bout en
+   d'acquisition, par un prédicat de `kesh-core` qui lit le **genre sur les codes** de la version codée (`purchase` ou
+   `acquisition`, C-8a1-4 : `correction` exclu) — ce n'est **pas** la négation de `code_de_vente_admis` (C-8a1-3). **Cette story ne garde que les preuves de bout en
    bout** : T-2 et T-3 sont **verts dès leur écriture** (85-8a1 est fusionnée dans la branche de l'epic, D-2), et leur
    rouge se démontre par la mutation M3 (= M-S1 de 85-8a1) et par l'essai de l'étape 0 ci-dessus ; **aucun `#[ignore]`**
    n'est admis (AC-12). Si 85-8a1 a déjà écrit un test HTTP minimal de l'avoir (son AC-2 c) dans
@@ -235,13 +248,16 @@ Deux **corrections** de la cadre, relevées au code du worktree (étape de conte
       de l'epic, renvoyant à `docs/api-external.md` (liste au § Dev Notes). Les nombres (« 109 au total », « deux
       migrations de l'epic ») sont **recomptés à la source** et déclarés avec leur périmètre. **La section ne cite que les
       deux migrations de l'Epic 85** (Q-8b-1, tranchée) : l'Epic 84 part dans la release précédente ; pour une installation
-      plus ancienne, une phrase renvoie à la section de cette release précédente (à appliquer d'abord), sans en citer les
-      migrations ni lui donner un numéro de version avant le tag (formule remplacée au tag, C-8b-6). **Relevé à la
-      validation P2** : la section d'administration de l'Epic 84 **n'existe pas** dans la branche
-      (`grep -nE "Epic 84|vat_returns" docs/manual/fr/chapitres/administration/*.tex` ne rend rien ; la plus proche est
-      `sec:maj-0-27-0`). La phrase de renvoi s'écrit donc **sans `\ref`** vers une étiquette absente (un `\ref` pendant
-      imprime « ?? ») : texte seul (« la mise à jour de la release précédente, à appliquer d'abord »), et **au
-      développement** un `grep` de l'étiquette de la section de l'Epic 84 : si elle existe alors, le `\ref` s'emploie. Le
+      plus ancienne, une phrase dit l'ordre, sans citer les migrations de la release précédente ni lui donner un numéro
+      de version avant le tag (formule remplacée au tag, C-8b-6). **Relevé à la validation P2** : la section
+      d'administration de l'Epic 84 **n'existe pas** dans la branche (`grep -nE "Epic 84|vat_returns"
+      docs/manual/fr/chapitres/administration/*.tex` ne rend rien ; la plus proche est `sec:maj-0-27-0`). **Précisé à la
+      validation P3** : la phrase ne renvoie donc **à aucune section absente**, ni par `\ref` (un `\ref` pendant imprime
+      « ?? ») ni par le texte (« la mise à jour de la release précédente, à appliquer d'abord » enverrait l'administrateur
+      chercher une section qui n'existe pas) ; elle suit la formule de `sec:maj-0-27-0` (l. 88), qui renvoie aux sections
+      **existantes** : « elle se pose sur la release précédente ; depuis une version antérieure, appliquez d'abord les
+      sections suivantes, dans l'ordre ». **Au développement**, un `grep` de l'étiquette de la section de l'Epic 84 : si
+      elle existe alors, la phrase la nomme par `\ref` (« elle se pose sur … (\S\ref{…}) »). Le
       total « 109 » **compte la migration de l'Epic 84** (`20261211000001_vat_returns`, 107e ; les deux de l'Epic 85, 108e
       et 109e) : il se déclare comme total de la base de code à la release, périmètre dit, sans citer cette migration ; les
       « deux migrations de l'epic » sont, elles, celles de l'Epic 85. Le manque de la section de l'Epic 84 se signale à
@@ -293,15 +309,20 @@ Deux **corrections** de la cadre, relevées au code du worktree (étape de conte
       `REVERSE_CHARGE_CODE_UNCHECKED`, `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT`, `REVERSE_CHARGE_WITH_SWISS_VAT`, chacun déjà
       au document), et **ceux de 85-8a1** : `VAT_PURCHASE_CODE_ON_REVENUE` (écritures, `warnings` et `vatWarnings`) et
       `VAT_FORM_PURCHASE_CODE_ON_REVENUE` (liste des avertissements du formulaire), plus le **repli signalé** de l'avoir et
-      du solde pour un code d'achat (sous `VAT_DOCUMENT_NOT_CODED` ou le motif que 85-8a1 a retenu : relu à son Change
-      Log). Les noms de 85-8a1 sont **relus au code** une fois la story fusionnée, non supposés.
+      du solde pour un code d'achat (`VAT_DOCUMENT_NOT_CODED`, raison neuve `details.reason = "purchase_code_on_sale"`,
+      fixée par 85-8a1 C-8a1-7). Les noms de 85-8a1 sont **relus au code** une fois la story fusionnée, non supposés ;
+      un écart avec C-8a1-7 se signale à l'orchestrateur.
    **Aucun code retiré ou renommé en cours d'epic ne reste décrit** ; réciproquement chaque code de l'epic existe dans le
    code (liste des écarts au Change Log). **Champs** : `vatCodeId`, `priceType`, `vatNumber`, `supplyCountry`,
    `customerVatNumber`, `vatRounding`, `footer`, `defaultProductPriceType`, `pricesIncludeVat`, `declaredBaseAmount`,
    `vatShares`, `warnings`, `reverseCharge`, `reverseChargeProposed`, colonne `reverse_charge` des exports CSV `invoices` et
    `vat_codes`. **Comportements de 85-8a2** : `GET /vat-codes/proposal` (sans contexte) et `POST /journal-entries/vat-assistant` rendent
    `null` au lieu du code « sans impôt préalable » dans une année en dette fiscale nette ou au taux forfaitaire (jamais
-   hors inscription), contre le texte de `docs/api-external.md` que 85-8a2 écrit. **Routes et rôles** contre
+   hors inscription ; les autres chemins de proposition — rapprochement, frais de prestataire, recodage — ne le proposent
+   plus non plus, sans changement de champ), et le **rappel** d'une facture validée ne rend plus
+   `400 INVOICE_TOO_MANY_LINES_FOR_PDF` (85-8a2 AC-10 : il se rend toujours ; la phrase de `docs/api-external.md` l. 1119
+   et la ligne de ce code au tableau des erreurs, l. 3577, qui cite le rappel, se relisent), contre le texte de
+   `docs/api-external.md` que 85-8a2 écrit. **Routes et rôles** contre
    `crates/kesh-api/src/lib.rs`. Le texte du refus de rôle (l. ~3483 du tableau des
    erreurs) dit, **après** AC-2, que la phrase d'action de ce refus nomme le rôle. Le contrat **ne change pas** du fait de
    cette fiche (AC-2 : texte seul).
@@ -321,7 +342,9 @@ Deux **corrections** de la cadre, relevées au code du worktree (étape de conte
    refus neuf sur une validation qui réussissait, `PUT /products` sans `vatCodeId` qui efface le code, totaux des pièces
    neuves arrondis par taux, lignes de TVA par code dans l'écriture, `SALE_VAT_NOT_FOUND` et fin du refus de TVA due du
    solde, **proposition `null` du code sans impôt préalable en dette fiscale nette et au taux forfaitaire** de 85-8a2,
-   **avoir et solde qui replient** au lieu de recopier un code d'achat de 85-8a1) ; (3) **limites** : documents des années en TDFN, taux forfaitaire ou contre-prestations reçues non
+   **rappel qui ne rend plus `INVOICE_TOO_MANY_LINES_FOR_PDF`** de 85-8a2, **avoir et solde qui replient** au lieu de
+   recopier un code d'achat de 85-8a1, avec l'avertissement `VAT_DOCUMENT_NOT_CODED` de raison neuve
+   `purchase_code_on_sale`) ; (3) **limites** : documents des années en TDFN, taux forfaitaire ou contre-prestations reçues non
    codés (Epics 86, 87) ; prix TTC non servis (Epic 88, story 8.3) ; textes « à confirmer » (AC-9 de la cadre).
    **Contradictions à résoudre dans l'assemblage** (relevées à la lecture des notes) : (i) 85-6 dit la mention
    d'autoliquidation « pas encore imprimée d'office » — **remplacée** par 85-6b1 (imprimée quand la case est cochée) ;
@@ -342,7 +365,7 @@ Deux **corrections** de la cadre, relevées au code du worktree (étape de conte
     entrées `C-` et `Q-` des fiches (`grep -ohE '^- \*\*[CQ]-[0-9a-z]+-[0-9]+' _bmad-output/implementation-artifacts/85-*.md
     | sort | uniq -d` ne rend aucun doublon, et la même liste sans `-d`, comparée par `comm -23` à celle du registre, ne rend
     aucune entrée absente du registre ; les entrées de 85-8b, de 85-8a1 et de 85-8a2 y sont reportées **par l'orchestrateur**,
-    cette story vérifie seulement qu'elles y sont) ; (b) fiches des stories `done` (dont 85-8a1 et 85-8a2 ; 85-8-solde et 85-8a sont `split`, déjà au registre d'avancement),
+    cette story vérifie seulement qu'elles y sont) ; (b) fiches des stories `done` (dont 85-8a1 et 85-8a2 ; 85-6b, 85-8-solde et 85-8a sont `split`, déjà au registre d'avancement),
     ligne `epic-85` de `sprint-status.yaml` à jour (`ready-for-release` quand l'AC-12 est tenu) ; (c) **compteurs recomptés à la source**,
     jamais incrémentés : `sitesTotal` de `frontend/src/lib/shared/i18n-keys.test.ts` (relevé par la garde ; la clé neuve
     de l'AC-2 est une clé de **catalogue serveur**, elle ne le fait pas bouger ; les clés d'écran de 85-8a1 (AC-5, AC-8) le
@@ -393,7 +416,7 @@ Deux **corrections** de la cadre, relevées au code du worktree (étape de conte
 |---|---|---|---|
 | T-1 | `sansip_refuse_sur_une_ligne_de_facture_client` (création, validation) | `crates/kesh-api/tests/diminutions_codees_e2e.rs` | le refus `VAT_SALE_CODE_EXPECTED` (genre `purchase`) |
 | T-2 | `sansip_jamais_herite_par_un_avoir` (montage `VN` + `EX` ; ni `SALE_VAT_NOT_FOUND` ni `500` ; avoir non codé sur `EX`, avertissement du repli rendu et audité) | idem | le repli de 85-8a1 (AC-1) : **rouge sur la tête sans lui** |
-| T-3 | `sansip_jamais_herite_par_un_solde` (ligne `EX` retouchée sur la facture **et** l'écriture ; escompte puis perte, parts `vatShares` comprises) | idem | idem ; **vide si seule l'écriture est retouchée** (AC-1 c) |
+| T-3 | `sansip_jamais_herite_par_un_solde` (ligne `EX` retouchée sur la facture **et** l'écriture ; nature de produit, `nature_de_produit` ; deux factures, escompte et perte, parts `vatShares` comprises) | idem | idem ; **vide si seule l'écriture est retouchée ou si la nature est une charge** (AC-1 c) |
 | T-4 | `un_compte_de_tva_due_sans_le_role_est_refuse_en_le_nommant` (étendu : dernière phrase du `message`) | `crates/kesh-api/tests/invoice_vat_codes_e2e.rs` | la phrase d'action de rôle |
 | T-5 | `le_refus_de_type_garde_sa_phrase` (pas de « rôle ») | `crates/kesh-api/tests/designated_account_type_e2e.rs` | la sélection de la phrase par le rôle |
 | T-6 | trois cas unitaires de `designated_account_wrong_type_response` (rôle seul, type seul, mêlé) | `crates/kesh-api/src/errors.rs` (`mod tests`) | idem, et verrouille C-8b-3 |
@@ -407,8 +430,9 @@ Les contrôles de **documentation** n'ont pas de test automatisé (la convention
 
 - **M1** (AC-2) : faire choisir toujours `error-designated-account-wrong-type-action` → T-4 et T-6 rougissent.
 - **M2** (AC-2) : faire choisir toujours la phrase de rôle → T-5 et T-6 rougissent.
-- **M3** (AC-1) : la mutation qui retire le repli d'un code d'achat dans `decider_codage_diminution` — celui du correctif
-  de 85-8a1 (AC-1) ; **c'est la M-S1 de 85-8a1** → T-2 et T-3 rougissent. Rejouée **ici** (journal sous `e858b/`) parce
+- **M3** (AC-1) : la mutation qui retire le repli d'un code d'achat là où 85-8a1 l'a posé (`decider_codage_diminution`
+  ou `controler_sans_ecrire`, au choix de son développement, relevé à son Change Log) — celui du correctif de 85-8a1
+  (AC-1) ; **c'est la M-S1 de 85-8a1** → T-2 et T-3 rougissent. Rejouée **ici** (journal sous `e858b/`) parce
   que T-2 et T-3 sont à cette fiche : elle prouve que les tests de bout en bout voient le repli, non seulement les tests
   de dépôt de 85-8a1. Si T-3 reste verte sous M3, son montage est vide (AC-1 c) et se reprend.
 - **M4** (AC-1) : faire rendre `true` au prédicat `code_de_vente_admis` (`kesh-core`, appelé par `controler_code_de_vente`,
@@ -470,8 +494,10 @@ fournisseur : `VAT_RATE_NOT_VALID_AT_DATE` à la saisie, à la complétion et à
 `reverseCharge` et `reverseChargeProposed`, colonne `reverse_charge` des exports CSV `invoices` et `vat_codes` ; (11) **85-8a1** :
 avertissement `VAT_PURCHASE_CODE_ON_REVENUE` (écritures, assistant, recodage, `vatWarnings`), avertissement
 `VAT_FORM_PURCHASE_CODE_ON_REVENUE` du formulaire, avoir et solde qui replient (écriture non codée, repli signalé) au lieu
-de recopier un code d'achat ; (12) **85-8a2** : `GET /vat-codes/proposal` et assistant TVA rendent `null` pour le code sans
-impôt préalable en dette fiscale nette et au taux forfaitaire. Cette liste est **close** : un changement trouvé ailleurs lors de la relecture s'y ajoute avec sa source.
+de recopier un code d'achat (`VAT_DOCUMENT_NOT_CODED`, raison `purchase_code_on_sale`) ; (12) **85-8a2** :
+`GET /vat-codes/proposal` et assistant TVA rendent `null` pour le code sans impôt préalable en dette fiscale nette et au
+taux forfaitaire ; (13) **85-8a2** : le rappel d'une facture validée ne rend plus `400 INVOICE_TOO_MANY_LINES_FOR_PDF`
+(il se rend toujours). Cette liste est **close** : un changement trouvé ailleurs lors de la relecture s'y ajoute avec sa source.
 
 ### Sécurité, RBAC, multi-société, audit
 
@@ -502,8 +528,8 @@ est prise, hors dépôt, sous `kesh-gate-logs/epic-tva/epic-85/`.
 - **Statut de 85-3** (en-tête `review`, registre `done`) : relever l'écart, ne pas le corriger sans l'orchestrateur.
 - **Annonce de 85-8a1 et de 85-8a2** : lire leurs fiches (`85-8a1-code-achat-sur-vente.md`,
   `85-8a2-rappel-et-methode.md`, **pas** la fiche mère `85-8a-correctifs-code.md`, `split`) et leurs Change Logs avant
-  d'écrire quoi que ce soit des correctifs ; ne rien prescrire qu'elles ne disent ; relever le nom et le motif exacts du
-  repli signalé (AC-1 b) et des avertissements neufs (AC-7).
+  d'écrire quoi que ce soit des correctifs ; ne rien prescrire qu'elles ne disent ; vérifier au code que le repli
+  signalé a la forme de C-8a1-7 (AC-1 b) et relever les avertissements neufs (AC-7) ; noter où le prédicat est posé (M3).
 - **Épic 84** : vérifier si le manuel d'administration y a ajouté sa section (`grep -n "Epic 84\|vat_returns"
   docs/manual/fr/chapitres/administration/*.tex`) ; l'absence est l'état de la branche à la rédaction de cette fiche.
 
@@ -520,7 +546,7 @@ est prise, hors dépôt, sous `kesh-gate-logs/epic-tva/epic-85/`.
 | Réf. | De | Ce que cette story attend exactement |
 |---|---|---|
 | **D-1** | 85-1 à 85-7b, 85-6b1 | `done`, fusionnées dans la branche de l'epic, chacune avec son Dev Agent Record, ses Notes de version et ses choix reportés au registre. **85-6b2** (`ready-for-dev` à la rédaction) : fusionnée avant la clôture de cette story, sinon l'AC-6 (e), l'AC-9 (ligne provisoire) et l'AC-12 le disent ; l'epic n'est pas `ready-for-release` tant qu'elle manque. |
-| **D-2** | **85-8a1** (d'abord), **85-8a2**, fusionnées avant le développement | **85-8a1** (`85-8a1-code-achat-sur-vente.md`) : (i) le repli de l'avoir et du solde pour un code d'achat ou d'acquisition (son AC-1), sous le nom et le motif relevés à son Change Log, **avec M-S1** ; (ii) les avertissements `VAT_PURCHASE_CODE_ON_REVENUE` et `VAT_FORM_PURCHASE_CODE_ON_REVENUE` (AC-4, AC-6) ; (iii) la concordance M-2 : **issue P2 `bug`** ouverte par l'orchestrateur, rien dans la fiche (son AC-12) ; (iv) sa section « Notes de version » ; (v) ses sites du manuel (`rapports-comptables.tex`) et de `docs/api-external.md`, listés à son Change Log. **85-8a2** (`85-8a2-rappel-et-methode.md`) : (vi) la règle de repli du rappel et la phrase du manuel qui la dit (ligne ~332 de `facturation.tex`, remplace « peut être refusé ») ; (vii) `offert_a_la_methode` pour tout genre de document, **exception** du fournisseur de paiement d'une société non inscrite, un test par chemin ; (viii) sa « Notes de version » et ses sites du manuel et de l'API. Les deux fiches sont `ready-for-dev` puis `done` à l'étape 0 de cette story ; **si l'une manque, cette story ne démarre pas** (T-2 et T-3 en dépendent). |
+| **D-2** | **85-8a1** (d'abord), **85-8a2**, fusionnées avant le développement | **85-8a1** (`85-8a1-code-achat-sur-vente.md`) : (i) le repli de l'avoir et du solde pour un code d'achat ou d'acquisition (son AC-1), sous la forme de son C-8a1-7 (`VAT_DOCUMENT_NOT_CODED`, `details.reason = "purchase_code_on_sale"`), **avec M-S1** ; (ii) les avertissements `VAT_PURCHASE_CODE_ON_REVENUE` et `VAT_FORM_PURCHASE_CODE_ON_REVENUE` (AC-4, AC-6) ; (iii) la concordance M-2 : **issue P2 `bug`** ouverte par l'orchestrateur, rien dans la fiche (son AC-12) ; (iv) sa section « Notes de version » ; (v) ses sites du manuel (`rapports-comptables.tex`) et de `docs/api-external.md`, listés à son Change Log. **85-8a2** (`85-8a2-rappel-et-methode.md`) : (vi) la règle de repli du rappel et la phrase du manuel qui la dit (ligne ~332 de `facturation.tex`, remplace « peut être refusé ») ; (vii) `offert_a_la_methode` pour tout genre de document, **exception** du fournisseur de paiement d'une société non inscrite, un test par chemin ; (viii) sa « Notes de version » et ses sites du manuel et de l'API. Les deux fiches sont `ready-for-dev` puis `done` à l'étape 0 de cette story ; **si l'une manque, cette story ne démarre pas** (T-2 et T-3 en dépendent). |
 | **D-3** | 85-3, 85-4b | Signature de la fonction du pied et de la branche `gross` au Dev Agent Record de 85-3 et au fichier d'epic (l. « Signature livrée par 85-3 ») ; constante `TYPES_DE_PRIX_SERVIS` (85-4b, AC-12), sous ces noms (AC-4, contrôle de l'interface 8.3). |
 | **D-4** | 85-4a, 85-5, 85-7a | Le prédicat unique « année servie en documents codés » (`service_documents_codes`) sous un nom unique, et leurs inventaires des chemins d'écriture au Dev Agent Record (AC-4 (a)). |
 | **D-5** | 85-4a, 85-6, 85-7a, 85-6b1 | Les questions « à confirmer » sous leurs numéros de registre (C-0-9, Q-4a-2, Q-6-1, Q-6-2, Q-7a-1, **Q-6b-1 à Q-6b-4**) ; la liste unique des questions à confirmer (AC-9 de la cadre) y ajoute celles de 85-6b1 et de 85-6b2. |
@@ -589,6 +615,12 @@ rang « Corrigé ».)*
   l'ordre des gardes de 85-8a1. Réversible : un montage de test.
 - **C-8b-11** — **T-2 reprend le test HTTP minimal de 85-8a1 (son AC-2 c) s'il existe** : un seul test de bout en bout
   de l'avoir, enrichi ici (validations, audit), pas deux (DRY, validation P2). Réversible.
+- **C-8b-12** — **T-3 solde sur un compte de nature de produit** (`nature_de_produit`, `3800` `Revenue`, validation P3).
+  Contexte : sur la nature de charge du montage (`4000`), la base de la part sans TVA ne s'écrit pas codée
+  (`bases_codees` vide) : le test ne verrait jamais `SANSIP` et le repli ne se déclencherait pas. Option retenue : la
+  nature de produit, déjà employée par les tests H1 de 85-5 du même fichier, deux factures (escompte, perte) et
+  l'assertion « aucun `untaxed_part` ». Alternative écartée : garder la charge et asserter `untaxed_part` (ne prouve
+  rien du repli). Réversible : un montage de test.
 
 ### Questions produit
 
@@ -598,7 +630,8 @@ rang « Corrigé ».)*
   L'Epic 84 part dans la release précédente ; la section de l'Epic 85 ne cite que **ses** deux migrations et, pour une
   installation plus ancienne, renvoie à la section de la release précédente (à appliquer d'abord), sans en citer les
   migrations ; aucun numéro de version avant le tag (formule remplacée au tag). Le report au registre est le geste de
-  l'orchestrateur.
+  l'orchestrateur. *(Annoté à la validation P3 : cette section n'existant pas dans la branche, le « renvoi » s'écrit
+  selon la formule de `sec:maj-0-27-0`, vers les sections existantes, AC-5 a ; la décision n'en est pas changée.)*
 - **Q-8b-2** — La phrase de rôle (AC-2) doit-elle aussi dire **où** se pose le rôle (« au plan comptable ») ? Choix provisoire :
   oui, par la formule « au plan comptable » (déjà employée par le refus de rôle lui-même) ; sans lien ni nom de bouton, qui
   changeraient avec la charte d'interface. Réversible. **Réponse provisoire acquise** (coordinateur, 2026-12-17).
@@ -675,3 +708,26 @@ rang « Corrigé ».)*
   des guillemets avec les manuels de 85-8a1 et 85-8a2 (AC-3) ; `sitesTotal` relevé aussi par 85-8a1 (AC-10 c) ; C-8b-9 et
   statut de 85-8-solde déjà `split`. Valeurs grepées après patch (`85-8a` isolé, `douze`, `#[ignore]`, `trois correctifs`,
   `deux bases`). Statut laissé `drafted` (findings au-dessus de LOW : une passe de plus).
+- 2026-12-17 — **Validation P3** (passe complète, modèle A ; contexte frais) : **0 CRITICAL, 1 HIGH, 3 MEDIUM, 5 LOW**
+  avant remédiation. Lu au code (`grep -nF`, `sed -n`) : `invoice_settlements_write.rs` l. 760-815, 900-1045 et
+  1175-1210 (`bases_codees` vide pour une nature de charge, décision, `untaxed_part`), `diminutions_codees_e2e.rs`
+  l. 55-128 (`monter` : escompte et perte sur `4000`), 375-395, 505-525, 641-655, 1040-1075 (`nature_de_produit`),
+  1400-1425, `kesh-core` `vat_lines_documents.rs` l. 110-118 et 334-344, `vat_lines.rs` l. 640-650 et 880-892,
+  `kesh-core` `vat_codes.rs` l. 736-746, `kesh-db` `vat_lines.rs` l. 365-390, `sale_documents_vat.rs` l. 610-635 et
+  686-695, `kesh-api` `errors.rs` l. 3914-3966, catalogues l. 416-417 et 6225-6325, `textes_coherents.rs` l. 1095-1110,
+  `mise-a-jour-de-kesh.tex` l. 18-24 et 75-92, `docs/api-external.md` l. 1119, 3481-3483, 3577 (et 15 occurrences de
+  la formule de release), guillemets recomptés (4 + 4 ; 26 + 26), fiches 85-8a1 (en entier, validée P1, `f45d427a0`)
+  et 85-8a2 (AC-5, AC-10, notes), fichier d'epic (l. 121-133, 228-235), `sprint-status.yaml` l. 1670-1689,
+  `issues-a-ouvrir.md`. **Remédié** : H1 — T-3 sur la nature de charge du montage (`4000`) : `bases_codees` vide, la
+  version codée du solde ne porte aucune ligne `SANSIP` ; le test serait vide sur la tête et **rouge après 85-8a1**
+  (`Coder`, `untaxed_part`) : nature de produit (`nature_de_produit`), deux factures, assertion « aucun
+  `untaxed_part` » (AC-1 c, lecture du code de l'AC-1, T-3, C-8b-12) ; M1 — forme du repli alignée sur 85-8a1 C-8a1-7
+  (`VAT_DOCUMENT_NOT_CODED`, `reason = "purchase_code_on_sale"`) et prédicat dit lu par le genre sur les codes, non la
+  négation de `code_de_vente_admis` (AC-1 b, AC-7 b, D-2 (i), étape 0) ; M2 — changement de contrat de 85-8a2 omis :
+  le rappel ne rend plus `400 INVOICE_TOO_MANY_LINES_FOR_PDF` (AC-7, AC-9 (2), liste close du § Dev Notes, point 13) ;
+  M3 — AC-5 a renvoyait encore, par le texte, à une section d'administration de l'Epic 84 absente : formule de
+  `sec:maj-0-27-0` vers les sections existantes (AC-5 a, annotation de Q-8b-1). LOW remédiés : M3 posée là où 85-8a1
+  met le prédicat ; chemin `kesh-core` de `vat_codes.rs` ; 85-6b `split` (AC-10 b) ; précédent de retouche de code
+  (l. 513 et 943, non l. 645) ; autres chemins de proposition de 85-8a2 cités sans changement de champ. Valeurs grepées
+  après patch (`forme et motif`, `motif que 85-8a1`, `l. 645`, `à appliquer d'abord`, `escompte, puis perte`,
+  `purchase_code_on_sale`). Statut laissé `drafted` (findings au-dessus de LOW : une passe de plus).
