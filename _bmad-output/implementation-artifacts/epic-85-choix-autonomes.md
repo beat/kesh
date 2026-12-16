@@ -120,6 +120,12 @@ réponse éventuelle.
   (`exige_l_assujettissement` : un achat sans catégorie ne déduit rien).
   **Confirmé par le coordinateur (2026-12-13)** : juste du point de vue comptable — le code ne déduit rien, il n'a pas
   à exiger l'assujettissement. La fixture d'écran `jeu-suisse.test-helper.ts` (29 codes) passe à 85-7b, sans issue.
+- **C-6b-12** (développement de 85-6b1, étape 0, 2026-12-16) — **Horodatage de la seconde migration de l'epic :
+  `20261217000001_invoice_reverse_charge`, gardé.** Relevé au code : `origin/main` s'arrête à `20261212000001` ; sur
+  les branches locales et distantes (`git branch -a`, `git ls-tree` de `crates/kesh-db/migrations/` pour chacune),
+  aucune migration postérieure à `20261214000001` sauf `20261215000001_vat_return_payment` (`epic/104-comptabiliser`) ;
+  aucun fichier d'epic de `_bmad-output/planning-artifacts/` d'aucune branche ne réserve `20261217`. L'ordre avec
+  `20261216000001` (Epic 87) et `20261218000001` (Epic 86) se contrôle à l'intégration.
 - **C-5-21** (remédiation de la revue de code P1 de 85-5, H1, sur décision du coordinateur du 2026-12-14 : défaut
   comptable corrigé dans l'epic ; rouvre Q-5-2 de 85-5) — **La part sans TVA d'un solde codé atteint le formulaire.**
   Le solde (escompte, perte) d'une facture et d'une vente codées écrit, pour chaque code sans TVA (code de vente sans
