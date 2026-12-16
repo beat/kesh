@@ -167,10 +167,32 @@ async fn brouillon_porte_la_case_et_sa_proposition(pool: MySqlPool) {
         }
         v
     };
+    // Revue de code P2 : case enregistrée à `NULL`, `PUT` sans le champ (qui retire la
+    // ligne à 8,1 %) → `NULL` gardé, la proposition continue de s'appliquer.
+    let (s, u0) = put(
+        &m,
+        &format!("/api/v1/invoices/{id}"),
+        corps(None, b["version"].as_i64().unwrap()),
+    )
+    .await;
+    assert_eq!(s, 200, "{u0}");
+    assert_eq!(
+        u0["reverseCharge"],
+        Value::Null,
+        "absent sur NULL : NULL gardé ({u0})"
+    );
+    assert_eq!(u0["reverseChargeProposed"], true, "{u0}");
+    let stockee: Option<bool> =
+        sqlx::query_scalar("SELECT reverse_charge FROM invoices WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stockee, None, "NULL gardé en base");
     let (s, u) = put(
         &m,
         &format!("/api/v1/invoices/{id}"),
-        corps(Some(json!(false)), b["version"].as_i64().unwrap()),
+        corps(Some(json!(false)), u0["version"].as_i64().unwrap()),
     )
     .await;
     assert_eq!(s, 200, "{u}");

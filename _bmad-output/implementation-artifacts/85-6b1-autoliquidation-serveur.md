@@ -1,6 +1,6 @@
 # Story 85-6b1 : Mention d'autoliquidation — serveur, migration et rendu
 
-Status: review
+Status: done
 
 Epic 85 « Les documents codés » (TVA-5). Première moitié de la story 85-6b, **découpée le 2026-12-16** en 85-6b1 (serveur,
 migration, rendu : cette fiche) et 85-6b2 (écran : `85-6b2-autoliquidation-ecran.md`), selon la règle de splitting
@@ -287,9 +287,10 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
      recopie là.
 6. **AC-6 (ancien AC-6) — Le brouillon, par l'API.**
    - Requêtes `POST /api/v1/invoices` et `PUT /api/v1/invoices/{id}` : champ facultatif `reverseCharge` (`true`,
-     `false` ou `null` ; **absent = `null`**, « suivre la proposition »). Le `PUT` est un remplacement complet, comme
-     pour les autres champs : un client qui omet le champ remet la case à la proposition (écrit à
-     `docs/api-external.md`, C-6b-7).
+     `false` ou `null` (« suivre la proposition ») ; au `POST`, absent = `null`. **Au `PUT`, absent = valeur
+     enregistrée gardée**, `null` = retour à la proposition, booléen = choix (`present_or_null`, comme l'attribut d'un
+     code) : un client qui omet le champ n'efface pas un choix (écrit à `docs/api-external.md`, C-6b-7 tel qu'inversé
+     à la revue de code P1, L-7).
    - Toute réponse `InvoiceResponse` porte `reverseCharge` (la valeur enregistrée : `null`, `true`, `false`). Les
      réponses `POST`, `PUT` et `GET` d'un **brouillon** portent en plus `reverseChargeProposed` (booléen), la
      proposition calculée par `proposer_autoliquidation` sur les codes des lignes et le **contact du moment**
@@ -434,7 +435,7 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
       l'étranger (la case de l'attribut du dialogue des codes est décrite par 85-6b2).
     Contrôle par `pdftotext` aplati **à la release** seulement (PDF non commités).
 16. **AC-16 (ancien AC-19) — `docs/api-external.md`** : § « Les factures client codées » — `reverseCharge` (requête et
-    réponse, `null` = proposition, absent au `PUT` = `null`), `reverseChargeProposed`, les trois avertissements et leurs
+    réponse, `null` = proposition, absent au `PUT` = valeur gardée), `reverseChargeProposed`, les trois avertissements et leurs
     cas ; § des codes TVA — `reverseCharge`, son refus, absent au `POST` = `false`, absent au `PUT` = inchangé (C-6b1-3) ; § du PDF (85-6) — la mention suit la case ; ⚠️ changement
     de contrat signalé : la colonne `reverse_charge` en fin de ligne des exports CSV `invoices` et `vat_codes`.
 17. **AC-17 (ancien AC-21, partie [S]) — Tests d'abord, mutations prescrites.**
@@ -621,8 +622,9 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
 - **C-6b1-3** — *Au `PUT` d'un code TVA, un `reverseCharge` absent garde la valeur enregistrée* (validation P1, constat
   croisé avec la validation de 85-6b2). Contexte : l'écran des codes antérieur à 85-6b2 envoie un `PUT` plein sans le
   champ ; « absent = `false` » effacerait l'attribut en silence. Retenu : absent = inchangé, explicite `true`/`false`
-  écrit. Différence assumée avec C-6b-7 (facture : absent = `null`, « suivre la proposition ») : un `null` y est une
-  valeur sûre, un `false` ici détruirait un réglage. Alternative écartée : refus `400` (casserait l'écran existant
+  écrit. Même règle, depuis la revue de code P1 (L-7), qu'au `PUT` d'une facture (C-6b-7 inversé : absent = valeur
+  gardée, `null` = proposition, booléen = choix) ; seule différence : un code n'admet pas `null`, la case d'une
+  facture si. Alternative écartée : refus `400` (casserait l'écran existant
   dans la branche de l'epic jusqu'à 85-6b2). Réversible.
 - **Q-6b1-1** — *Monaco* (validation P3, **inversée en P4 sur décision du coordinateur**). Contexte : Monaco n'est pas
   un État membre mais appartient au territoire TVA français (art. 7 de la directive ; numéros de TVA au format FR) ; un
@@ -954,3 +956,12 @@ Documentation (commit suivant) : `docs/manual/fr/chapitres/utilisateur/facturati
   `sale_documents_vat.rs`, `routes/invoices.rs`, `repositories/invoices.rs` (commentaire). Gates : fmt vert ; clippy
   `-D warnings` vert (`clippy-p1`) ; nextest complète **9084/9084**, 31 ignorés (`review-p1`) ; ciblée sous mutation
   20/21 (la rouge attendue). Frontend et écran non touchés : ni `front.sh` ni E2E.
+- 2026-12-16 — **Revue de code P2** (passe ciblée sur la remédiation P1, modèle B ; rapport hors dépôt
+  `85-6b1-review-p2.md`). Décompte : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW**, tous deux du périmètre, sans
+  production : (1) textes d'AC-6, d'AC-16 et de C-6b1-3 qui disaient encore « absent = `null` » au `PUT` d'une
+  facture — réécrits à la règle de L-7 (absent = valeur gardée, `null` = proposition, booléen = choix) ; les entrées
+  datées du Change Log ne sont pas touchées ; (2) test ajouté à `brouillon_porte_la_case_et_sa_proposition` : case
+  enregistrée à `NULL`, `PUT` sans le champ → `NULL` gardé en base, proposition toujours rendue. Gate : nextest ciblée
+  `binary(invoice_reverse_charge_e2e)` **8/8** (`review-p2b` ; un premier passage, `review-p2`, avait rougi sur une
+  assertion de version fausse du test neuf — le corps retirait une ligne, ce n'était pas un no-op —, assertion
+  remplacée par la lecture de la colonne). **Boucle close.** Statut `done`.
