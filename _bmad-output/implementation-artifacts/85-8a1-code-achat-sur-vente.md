@@ -241,6 +241,18 @@ porte 85-8b hors ses tests de l'avoir et du solde.
    (`invoices-not-coded-origin-not-coded`, « chiffre 235 », `invoices-not-coded-untaxed-part`, « chiffre 200 », fr-CH
    l. 6366, 6370) ; une garde qui l'interdirait se relève à l'étape 0 et le Change Log le dit. `sitesTotal` recompté par
    la garde ; parité des quatre catalogues contrôlée ; G33 (c), (d), (f) vertes avec la clé neuve.
+   *Annotation du 2026-12-16 (revue de code P1, L1, décision du coordinateur, option b)* : l'avertissement vise la
+   ligne de produit **au débit comme au crédit** (`vat_lines.rs`, filtre de `controler_lignes`), et au débit ce n'est
+   pas une vente (diminution d'achat rangée en produit) et un code d'acquisition y augmente la base des acquisitions.
+   Les textes de la ligne et du décompte deviennent neutres ; texte de référence (fr) : « Ce montant ne sera pas pris
+   en compte au chiffre 200 (code d'achat ou d'acquisition sur un compte de produit). Un code d'acquisition modifie en
+   outre la base des acquisitions (chiffres 382/383). » Ligne : « Ligne { $line } : un code d'achat ou d'acquisition
+   sur un compte de produit — ce montant ne sera pas pris en compte au chiffre 200 du décompte ; un code d'acquisition
+   modifie en outre la base des acquisitions (chiffres 382/383). Vérifiez le code. » ; décompte : « Une ligne de
+   produit porte un code d'achat ou d'acquisition : ce montant ne sera pas pris en compte au chiffre 200 ; un code
+   d'acquisition modifie en outre la base des acquisitions (chiffres 382/383). Vérifiez le code avant de déposer. »
+   Numéros « 382/383 » écrits en dur, sans variable (G33 (c)). Le texte du repli (une vraie vente) ne change pas.
+   Les citations ci-dessus restent comme relevé de la validation.
 9. **AC-9 — Les chemins d'écriture : inventaire des sites non résolus** (classe « une ligne de base d'un compte de
    produit codée d'un code d'achat, sans signal »). Le seul point de passage est le cœur `controler_lignes`
    (`kesh-core/src/accounting/vat_lines.rs:856`) : au développement, **les deux** greps
@@ -516,6 +528,14 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
   (382 ou 383 dépend de la date : pas de variable dans un titre du formulaire, G33 (c)). Alternatives écartées : deux
   avertissements par genre (une valeur de plus dans deux listes fermées, pour une même conduite : recoder) ; le texte
   d'origine (effet incomplet). Réversible (textes).
+  *Annotation du 2026-12-16 (revue de code P1, L1, décision du coordinateur, option b)* : « cette vente » et
+  « réduit » ne valent qu'au crédit ; l'avertissement vise aussi le débit, où un code d'acquisition augmente la base.
+  Les textes de la ligne et du décompte deviennent neutres : « ce montant ne sera pas pris en compte au chiffre 200 ;
+  un code d'acquisition modifie en outre la base des acquisitions (chiffres 382/383) », quatre locales, replis TS,
+  manuel FR, `docs/api-external.md` (texte exact à l'AC-8, annotation du même jour). Les numéros 382/383 s'écrivent
+  désormais en dur, les deux ensemble (382 jusqu'en 2023, 383 depuis 2024, `vat_chiffres.rs:36`, `:46`), ce qui lève
+  l'objection « dépend de la date » sans variable. Le repli de l'avoir et du solde garde « la vente » (c'en est une).
+  Q-8a1-1 (b) se lit avec ce texte.
 
 *Questions restantes : aucune.* (Q-8a-1, le rappel, est dans 85-8a2.)
 
@@ -724,3 +744,19 @@ sans `match` (PDF `pdf/vat_form.rs:397`, CSV `csv.rs:1320`, titres `routes/vat_p
   M-S3 : toutes rouges, rétablies. Écarts à la fiche : 4, au Dev Agent Record. Aucune issue ouverte par la story (AC-12).
   Statut `review`.
 
+- 2026-12-16 — **Revue de code P1** (passe complète, modèle B) : **0 C / 0 H / 0 M / 2 L**. **L1 corrigé** (dans le
+  périmètre ; décision du coordinateur, option b) — prémisse relue au code : le filtre de `controler_lignes`
+  (`!v.role.is_tax() && l.account_type == AccountType::Revenue`) vise le débit comme le crédit, où « cette vente » et
+  « réduit » sont faux. Textes rendus neutres : « ce montant ne sera pas pris en compte au chiffre 200 ; un code
+  d'acquisition modifie en outre la base des acquisitions (chiffres 382/383) » — deux clés par locale en quatre
+  locales (ligne, décompte), replis TS (`vat-entry-warnings.ts`, `vat-form-labels.ts`), doc-comments
+  (`vat_lines.rs`, `vat_form.rs`), manuel FR (`ecritures-comptables.tex`, `rapports-comptables.tex`),
+  `docs/api-external.md` (trois sites), AC-8 et C-8a1-13 annotés, fichier d'epic et registre annotés ; le texte du
+  repli de l'avoir et du solde (une vraie vente) inchangé. Anciennes valeurs grepées (« cette vente ne sera pas »,
+  « réduit en plus la base », « réduit la base », « vente n'est pas comptée », équivalents en, de, it) : il ne reste
+  que des relevés passés de la fiche, du registre et du fichier d'epic. Tests : deux Vitest assertent le texte neutre
+  et l'absence de « vente »/« réduit » (rouges sur l'ancien texte), l'E2E suit. **L2 non traité** (hors périmètre,
+  déjà inscrit au registre des issues). **Gates** : fmt vert ; clippy `--workspace --all-targets -D warnings` vert ;
+  nextest ciblé `binary(textes_coherents) | package(kesh-i18n)` 110/110 (G33 comprise) ; Vitest ciblé 3 fichiers
+  31/31 ; `front.sh` vert (check, lint-i18n-ownership, 9262 Vitest en 525 fichiers, build) ; E2E partiel
+  `journal-entry-purchase-code-on-revenue` 1/1 (place 1, port 3858).

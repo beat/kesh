@@ -468,7 +468,8 @@ pub enum CodeAvertissementTva {
     RateMissingAtDate,
     /// Story 85-8a1 (AC-4) — une ligne de base (ou de base différée) d'un compte
     /// de produit porte un code d'achat ou d'acquisition ([`est_code_d_achat`]) :
-    /// la vente n'est pas comptée au chiffre 200. Jamais un refus (Q-8a1-1).
+    /// le montant n'est pas pris en compte au chiffre 200, au débit comme au
+    /// crédit (revue de code P1, L1). Jamais un refus (Q-8a1-1).
     PurchaseCodeOnRevenue,
 }
 

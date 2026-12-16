@@ -151,7 +151,7 @@ test('code d’achat sur un compte de produit : signalé à la saisie, au recoda
 	const corps = (await r.json()) as { warnings?: { code: string }[] };
 	expect(corps.warnings?.map((w) => w.code)).toEqual(['VAT_PURCHASE_CODE_ON_REVENUE']);
 	await expect(page.locator('[data-sonner-toast][data-type="warning"]').first()).toContainText(
-		'cette vente ne sera pas comptée au chiffre 200',
+		'ce montant ne sera pas pris en compte au chiffre 200',
 	);
 	await page.screenshot({ path: capturePath(testInfo, '01-saisie-avertissement'), fullPage: true });
 
@@ -162,14 +162,14 @@ test('code d’achat sur un compte de produit : signalé à la saisie, au recoda
 	await page.getByTestId('vat-recoding-show').click();
 	await expect(page.getByTestId('vat-recoding-total')).toBeVisible();
 	const avertissement = page.locator('[data-testid^="vat-recoding-entry-warning-"]').first();
-	await expect(avertissement).toContainText('cette vente ne sera pas comptée au chiffre 200');
+	await expect(avertissement).toContainText('ce montant ne sera pas pris en compte au chiffre 200');
 	await avertissement.scrollIntoViewIfNeeded();
 	await page.screenshot({ path: capturePath(testInfo, '02-recodage-avertissement'), fullPage: true });
 
 	// 3. Décompte de la période : l'avertissement non bloquant.
 	await page.goto(`/vat?year=${annee}&period=${trimestre}`);
 	const groupe = page.getByTestId('vat-form-warning-group-VAT_FORM_PURCHASE_CODE_ON_REVENUE');
-	await expect(groupe).toContainText('cette vente n’est pas comptée au chiffre 200');
+	await expect(groupe).toContainText('ce montant ne sera pas pris en compte au chiffre 200');
 	await expect(page.getByTestId('vat-form-warnings')).toHaveAttribute('role', 'status');
 	await page.screenshot({ path: capturePath(testInfo, '03-decompte-avertissement'), fullPage: true });
 });

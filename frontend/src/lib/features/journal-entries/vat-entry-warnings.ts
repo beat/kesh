@@ -23,7 +23,7 @@ export const VAT_ENTRY_WARNING_LABELS: Record<string, [string, string]> = {
 	VAT_RATE_MISSING_AT_DATE: ['rate-missing-at-date', 'Ligne { $line } : aucun taux de la catégorie { $category } à cette date'],
 	// Story 85-8a1 (AC-5, AC-8) — un code d'achat ou d'acquisition sur un compte de produit ; sert
 	// aussi le recodage et l'appariement (`vatWarningText`), et l'acceptation d'un rapprochement.
-	VAT_PURCHASE_CODE_ON_REVENUE: ['purchase-code-on-revenue', 'Ligne { $line } : un code d’achat ou d’acquisition sur un compte de produit — cette vente ne sera pas comptée au chiffre 200 du décompte (un code d’acquisition réduit en plus la base des acquisitions). Vérifiez le code.'],
+	VAT_PURCHASE_CODE_ON_REVENUE: ['purchase-code-on-revenue', 'Ligne { $line } : un code d’achat ou d’acquisition sur un compte de produit — ce montant ne sera pas pris en compte au chiffre 200 du décompte ; un code d’acquisition modifie en outre la base des acquisitions (chiffres 382/383). Vérifiez le code.'],
 };
 
 /** Un montant décimal au format suisse ; la chaîne telle quelle si elle n'est pas lisible. */

@@ -22,8 +22,10 @@ describe('vatWarningText', () => {
 		const w = { code: 'VAT_PURCHASE_CODE_ON_REVENUE', line: 2, group: 1 };
 		const t = vatWarningText(w, [0, 2]);
 		expect(t).toMatch(/^Ligne 3 : /);
-		expect(t).toContain('cette vente ne sera pas comptée au chiffre 200');
-		expect(t).toContain('un code d’acquisition réduit en plus la base des acquisitions');
+		// Revue de code P1, L1 : texte neutre, juste au débit comme au crédit.
+		expect(t).toContain('ce montant ne sera pas pris en compte au chiffre 200');
+		expect(t).toContain('un code d’acquisition modifie en outre la base des acquisitions (chiffres 382/383)');
+		expect(t).not.toMatch(/vente|réduit/);
 	});
 
 	it('écart : rang du formulaire (ligne vide sautée), montants au format suisse', () => {

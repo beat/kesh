@@ -5560,7 +5560,7 @@ journal-entries-vat-no-recoverable-account = Aucun compte actif et imputable ne 
 journal-entries-vat-untagged-line = Une ligne de TVA est déjà saisie sur le compte { $number } : codez-la pour la lier à sa base.
 journal-entries-vat-warning-amount-deviation = Ligne { $line } : TVA attendue { $expected }, saisie { $found }
 journal-entries-vat-warning-rate-missing-at-date = Ligne { $line } : aucun taux de la catégorie { $category } à cette date
-journal-entries-vat-warning-purchase-code-on-revenue = Ligne { $line } : un code d’achat ou d’acquisition sur un compte de produit — cette vente ne sera pas comptée au chiffre 200 du décompte (un code d’acquisition réduit en plus la base des acquisitions). Vérifiez le code.
+journal-entries-vat-warning-purchase-code-on-revenue = Ligne { $line } : un code d’achat ou d’acquisition sur un compte de produit — ce montant ne sera pas pris en compte au chiffre 200 du décompte ; un code d’acquisition modifie en outre la base des acquisitions (chiffres 382/383). Vérifiez le code.
 journal-entries-vat-role-tax = TVA
 journal-entries-vat-entry-base = Base déclarée { $amount }
 
@@ -5621,7 +5621,7 @@ vat-form-warning-non-deductible-not-split = Impôt préalable déduit au-delà d
 vat-form-warning-correction-negative = Chiffre de correction de l’impôt préalable négatif
 # Story 83-4a (décision Q-4a-1) — TVA au taux d’une autre période que la date de la ligne.
 vat-form-warning-rate-of-other-period = TVA au taux d’une autre période que la date de l’écriture
-vat-form-warning-purchase-code-on-revenue = Une ligne de produit porte un code d’achat ou d’acquisition : cette vente n’est pas comptée au chiffre 200 (un code d’acquisition réduit en plus la base des acquisitions). Vérifiez le code avant de déposer.
+vat-form-warning-purchase-code-on-revenue = Une ligne de produit porte un code d’achat ou d’acquisition : ce montant ne sera pas pris en compte au chiffre 200 ; un code d’acquisition modifie en outre la base des acquisitions (chiffres 382/383). Vérifiez le code avant de déposer.
 # Story 83-2b (Epic 83) — l’écran Mensuel → Décompte TVA : navigation, choix de la période, en-tête,
 # périodes indisponibles, avertissements, détail d’un chiffre, lignes non comptées, exports.
 nav-vat-form = Décompte TVA

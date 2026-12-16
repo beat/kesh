@@ -5468,7 +5468,7 @@ journal-entries-vat-no-recoverable-account = Kein aktives, bebuchbares Konto hat
 journal-entries-vat-untagged-line = Auf dem Konto { $number } ist bereits eine MWST-Zeile erfasst: Codieren Sie sie, um sie mit ihrer Grundlage zu verbinden.
 journal-entries-vat-warning-amount-deviation = Zeile { $line }: erwartete MWST { $expected }, erfasst { $found }
 journal-entries-vat-warning-rate-missing-at-date = Zeile { $line }: kein Satz der Kategorie { $category } an diesem Datum
-journal-entries-vat-warning-purchase-code-on-revenue = Zeile { $line }: ein Einkaufs- oder Bezugsteuercode auf einem Ertragskonto — dieser Verkauf wird in Ziffer 200 der Abrechnung nicht gezählt (ein Bezugsteuercode verringert zudem die Bemessungsgrundlage der Bezugsteuer). Prüfen Sie den Code.
+journal-entries-vat-warning-purchase-code-on-revenue = Zeile { $line }: ein Einkaufs- oder Bezugsteuercode auf einem Ertragskonto — dieser Betrag wird in Ziffer 200 der Abrechnung nicht berücksichtigt; ein Bezugsteuercode verändert zudem die Bemessungsgrundlage der Bezugsteuer (Ziffern 382/383). Prüfen Sie den Code.
 journal-entries-vat-role-tax = MWST
 journal-entries-vat-entry-base = Deklarierte Grundlage { $amount }
 
@@ -5528,7 +5528,7 @@ vat-form-warning-non-deductible-not-split = Vorsteuer über den abziehbaren Ante
 vat-form-warning-correction-negative = Ziffer der Vorsteuerkorrektur negativ
 # Story 83-4a (Entscheid Q-4a-1) — MWST zum Satz einer anderen Periode als das Datum der Zeile.
 vat-form-warning-rate-of-other-period = MWST zum Satz einer anderen Periode als das Buchungsdatum
-vat-form-warning-purchase-code-on-revenue = Eine Ertragszeile trägt einen Einkaufs- oder Bezugsteuercode: Dieser Verkauf wird in Ziffer 200 nicht gezählt (ein Bezugsteuercode verringert zudem die Bemessungsgrundlage der Bezugsteuer). Prüfen Sie den Code vor der Einreichung.
+vat-form-warning-purchase-code-on-revenue = Eine Ertragszeile trägt einen Einkaufs- oder Bezugsteuercode: Dieser Betrag wird in Ziffer 200 nicht berücksichtigt; ein Bezugsteuercode verändert zudem die Bemessungsgrundlage der Bezugsteuer (Ziffern 382/383). Prüfen Sie den Code vor der Einreichung.
 # Story 83-2b (Epic 83) — der Bildschirm Monatlich → MWST-Abrechnung.
 nav-vat-form = MWST-Abrechnung
 vat-form-title = MWST-Abrechnung

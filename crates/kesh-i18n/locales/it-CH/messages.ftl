@@ -5469,7 +5469,7 @@ journal-entries-vat-no-recoverable-account = Nessun conto attivo e imputabile ha
 journal-entries-vat-untagged-line = Una riga IVA è già registrata sul conto { $number }: codificatela per collegarla alla sua base.
 journal-entries-vat-warning-amount-deviation = Riga { $line }: IVA attesa { $expected }, registrata { $found }
 journal-entries-vat-warning-rate-missing-at-date = Riga { $line }: nessuna aliquota della categoria { $category } a questa data
-journal-entries-vat-warning-purchase-code-on-revenue = Riga { $line }: un codice d’acquisto o d’acquisizione su un conto di ricavo — questa vendita non sarà contata nella cifra 200 del rendiconto (un codice d’acquisizione riduce inoltre la base delle acquisizioni). Verificate il codice.
+journal-entries-vat-warning-purchase-code-on-revenue = Riga { $line }: un codice d’acquisto o d’acquisizione su un conto di ricavo — questo importo non sarà considerato nella cifra 200 del rendiconto; un codice d’acquisizione modifica inoltre la base delle acquisizioni (cifre 382/383). Verificate il codice.
 journal-entries-vat-role-tax = IVA
 journal-entries-vat-entry-base = Base dichiarata { $amount }
 
@@ -5529,7 +5529,7 @@ vat-form-warning-non-deductible-not-split = Imposta precedente dedotta oltre la 
 vat-form-warning-correction-negative = Cifra di correzione dell’imposta precedente negativa
 # Story 83-4a (decisione Q-4a-1) — IVA all’aliquota di un altro periodo rispetto alla data della riga.
 vat-form-warning-rate-of-other-period = IVA all’aliquota di un periodo diverso dalla data della registrazione
-vat-form-warning-purchase-code-on-revenue = Una riga di ricavo porta un codice d’acquisto o d’acquisizione: questa vendita non è contata nella cifra 200 (un codice d’acquisizione riduce inoltre la base delle acquisizioni). Verificate il codice prima del deposito.
+vat-form-warning-purchase-code-on-revenue = Una riga di ricavo porta un codice d’acquisto o d’acquisizione: questo importo non sarà considerato nella cifra 200; un codice d’acquisizione modifica inoltre la base delle acquisizioni (cifre 382/383). Verificate il codice prima del deposito.
 # Story 83-2b (Epic 83) — la schermata Mensile → Rendiconto IVA.
 nav-vat-form = Rendiconto IVA
 vat-form-title = Rendiconto IVA

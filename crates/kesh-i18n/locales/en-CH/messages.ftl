@@ -5474,7 +5474,7 @@ journal-entries-vat-no-recoverable-account = No active, postable account has the
 journal-entries-vat-untagged-line = A VAT line is already entered on account { $number }: code it to link it to its base.
 journal-entries-vat-warning-amount-deviation = Line { $line }: expected VAT { $expected }, entered { $found }
 journal-entries-vat-warning-rate-missing-at-date = Line { $line }: no rate of category { $category } at this date
-journal-entries-vat-warning-purchase-code-on-revenue = Line { $line }: a purchase or acquisition code on a revenue account — this sale will not be counted in box 200 of the return (an acquisition code also reduces the acquisition tax base). Check the code.
+journal-entries-vat-warning-purchase-code-on-revenue = Line { $line }: a purchase or acquisition code on a revenue account — this amount will not be taken into account in box 200 of the return; an acquisition code also changes the acquisition tax base (boxes 382/383). Check the code.
 journal-entries-vat-role-tax = VAT
 journal-entries-vat-entry-base = Declared base { $amount }
 
@@ -5534,7 +5534,7 @@ vat-form-warning-non-deductible-not-split = Input tax deducted beyond the deduct
 vat-form-warning-correction-negative = Input-tax correction box negative
 # Story 83-4a (decision Q-4a-1) — VAT at the rate of another period than the line's date.
 vat-form-warning-rate-of-other-period = VAT at the rate of a period other than the entry date
-vat-form-warning-purchase-code-on-revenue = A revenue line carries a purchase or acquisition code: this sale is not counted in box 200 (an acquisition code also reduces the acquisition tax base). Check the code before filing.
+vat-form-warning-purchase-code-on-revenue = A revenue line carries a purchase or acquisition code: this amount will not be taken into account in box 200; an acquisition code also changes the acquisition tax base (boxes 382/383). Check the code before filing.
 # Story 83-2b (Epic 83) — the Monthly → VAT return screen.
 nav-vat-form = VAT return
 vat-form-title = VAT return

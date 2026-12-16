@@ -586,9 +586,10 @@ pub enum CodeAvertissementFormulaire {
     /// (Q-1-8).
     RateOfOtherPeriod,
     /// Story 85-8a1 (AC-6) — une ligne de base d'un compte de produit porte un
-    /// code d'achat ou d'acquisition : la vente n'est pas comptée au chiffre 200
-    /// (la base d'un achat n'est comptée nulle part, celle d'une acquisition à la
-    /// base du chiffre d'acquisition de sa date). Non bloquant (C-8a1-6).
+    /// code d'achat ou d'acquisition : le montant n'est pas pris en compte au
+    /// chiffre 200, au débit comme au crédit (la base d'un achat n'est comptée
+    /// nulle part, celle d'une acquisition à la base du chiffre d'acquisition de
+    /// sa date, de signe débit − crédit). Non bloquant (C-8a1-6).
     PurchaseCodeOnRevenue,
 }
 
