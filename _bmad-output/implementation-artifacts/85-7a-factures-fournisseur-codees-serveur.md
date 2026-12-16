@@ -641,7 +641,7 @@ CLAUDE.md, § *Review Iteration Rule*). À l'étape 0, le développement relit e
   existante l'ajoute par *Installer le jeu suisse*. Avertissement neuf `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX` (une telle
   ligne chez un fournisseur établi hors de Suisse et du Liechtenstein : vérifier l'impôt sur les acquisitions).
   ⚠️ Contrat : `POST /vat-codes` admet un code `purchase` sans `formBox` (catégorie alors interdite).
-  *(Annoté le 2026-12-17, validation P1 de 85-8b : le jeu suisse compte aujourd'hui **trente et un** codes, `PSETRUE` compris ; « trente » valait à la date de cette note.)*
+  *(Annoté le 2026-12-16, validation P1 de 85-8b : le jeu suisse compte aujourd'hui **trente et un** codes, `PSETRUE` compris ; « trente » valait à la date de cette note.)*
 - Les factures fournisseur des années en TDFN, en taux forfaitaire ou en contre-prestations reçues ne sont pas encore
   codées (Epics 86 et 87).
 
@@ -807,7 +807,7 @@ CLAUDE.md, § *Review Iteration Rule*). À l'étape 0, le développement relit e
   `vat_lines.rs:161` (`exige_l_assujettissement` vrai pour tout achat), `vat_form.rs:1754` (base d'achat sans
   contribution ; ligne de TVA sans chiffre « non résolue »). **C-0-17 fait** (commit `feat`) : code `SANSIP` au jeu
   (trente codes ; installation, assistant et démonstration par `install_swiss_set_in_tx`), `valider_code` et
-  *(Annoté le 2026-12-17, validation P1 de 85-8b : le jeu suisse compte aujourd'hui **trente et un** codes, `PSETRUE` compris ; « trente » valait à la date de cette note.)*
+  *(Annoté le 2026-12-16, validation P1 de 85-8b : le jeu suisse compte aujourd'hui **trente et un** codes, `PSETRUE` compris ; « trente » valait à la date de cette note.)*
   `categorie_exigee` admettent `(purchase, aucun chiffre)` à catégorie interdite, miroir `vat-codes.rules.ts` (G31) et
   libellé « aucun chiffre » à l'écran (`absentFormBoxLabel`) ; aucune migration (voie écrite au registre C-0-17) ;
   reconnu par ses attributs (`est_sans_impot_prealable`) ; pas d'exigence d'assujettissement (comme une vente sans

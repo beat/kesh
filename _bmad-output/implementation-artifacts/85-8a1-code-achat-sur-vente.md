@@ -3,7 +3,7 @@
 Status: ready-for-dev
 
 *Epic 85 « Les documents codés » (TVA-5). Story **née du découpage de 85-8a** (décision du coordinateur du
-2026-12-17 : 85-8a → 85-8a1 + 85-8a2). Elle reprend la **partie C** de 85-8a (avertissement `VAT_PURCHASE_CODE_ON_REVENUE`
+2026-12-16 : 85-8a → 85-8a1 + 85-8a2). Elle reprend la **partie C** de 85-8a (avertissement `VAT_PURCHASE_CODE_ON_REVENUE`
 sur chaque chemin) et y ajoute le **correctif de l'avoir et du solde qui recopient un code d'achat** (« SANSIP hérité »,
 relevé par la validation P1 de 85-8b, finding M1). **Priorité de l'epic** : défaut comptable, avant 85-8a2 (rappel et
 règle de méthode, sans écran) et 85-8b (solde, qui ne garde que les tests de l'avoir et du solde). La dérogation à la
@@ -60,10 +60,10 @@ Un point de départ vérifié au code (relevé de 85-8a, partie C, tête `669a40
    correctif est posé dans la décision **commune** (AC-1) et couvre donc le solde **par construction** ; aucun chemin
    de l'API ne l'y expose aujourd'hui (la ligne de facture refuse un code d'achat, `VAT_SALE_CODE_EXPECTED`) : seule
    une retouche **en base** de `invoice_lines` — le montage de T-3 de 85-8b — y conduit. Constaté par la validation P1 de 85-8b (finding M1) ; décision du
-   coordinateur du 2026-12-17 : **correctif en priorité, ici**, quelle que soit sa taille ; 85-8b ne garde que ses tests
+   coordinateur du 2026-12-16 : **correctif en priorité, ici**, quelle que soit sa taille ; 85-8b ne garde que ses tests
    (T-2, T-3), qui doivent passer **verts, sans `#[ignore]`** : 85-8b n'en pose aucun (AC-2).
 
-**Décision Q-8a-3 (coordinateur, 2026-12-17), reportée ici comme Q-8a1-1 : avertir, ne pas refuser** (principe 8 de
+**Décision Q-8a-3 (coordinateur, 2026-12-16), reportée ici comme Q-8a1-1 : avertir, ne pas refuser** (principe 8 de
 l'epic : signaler, ne bloquer que sur une certitude). Pour **suffire au chiffre 200**, l'avertissement doit : (a)
 s'afficher **à la saisie, à l'écran**, être retenu à l'audit et repris dans la **liste des avertissements du décompte**
 (AC-4 à AC-7) ; (b) **dire l'effet en clair** — « cette vente ne sera pas comptée au chiffre 200 » —, en quatre
@@ -281,7 +281,7 @@ porte 85-8b hors ses tests de l'avoir et du solde.
     un compte de produit y paraît avec l'avertissement) ; `facturation.tex` (avoir et solde) une phrase (« Kesh ne
     recopie jamais un code d'achat sur une diminution : la diminution s'écrit sans code, et le repli est signalé »).
     Pas de PDF.
-12. **AC-12 — M-2 : renvoi seulement** (décision du coordinateur du 2026-12-17 ; C-8a1-1). La concordance des bases
+12. **AC-12 — M-2 : renvoi seulement** (décision du coordinateur du 2026-12-16 ; C-8a1-1). La concordance des bases
     (`kesh-core/src/accounting/vat_concordance.rs:607`, `concorder`) ne relève pas une ligne de base codée manquante :
     elle ne tient pas dans cette story. **Issue P2 `bug` avec la liste des cas légitimes** (texte de
     `issues-a-ouvrir.md` l. 85, avec l'exemple de l'exportation 1000.00 / escompte 20.00 et la liste des mouvements non
@@ -438,7 +438,7 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
 
 ## Choix autonomes et questions produit
 
-- **C-8a1-1** — *M-2 (la concordance des bases) ne tient pas dans la story.* Décision du coordinateur du 2026-12-17 :
+- **C-8a1-1** — *M-2 (la concordance des bases) ne tient pas dans la story.* Décision du coordinateur du 2026-12-16 :
   issue P2 avec la liste des cas légitimes (déjà au registre des issues), ouverte par l'orchestrateur ; rien dans les
   fiches au-delà du renvoi (AC-12). (Ex-C-8a-6.)
 - **C-8a1-2** — *Code d'achat sur un compte de produit : avertir, non refuser.* Contexte : vérification demandée par
@@ -450,7 +450,7 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
   société range dans un compte de type produit) ; principe 8. Réversible : passer de l'avertissement au refus est un
   rang de plus (Q-8a1-1). (Ex-C-8a-7.)
 - **C-8a1-3** — *L'avoir et le solde ne recopient pas un code d'achat : repli signalé* (décision du coordinateur du
-  2026-12-17 ; correctif SANSIP, priorité). **Remplace** C-8a-8 de 85-8a (« l'avoir et le solde héritent du code et
+  2026-12-16 ; correctif SANSIP, priorité). **Remplace** C-8a-8 de 85-8a (« l'avoir et le solde héritent du code et
   transmettent l'avertissement »), jamais livré : la propagation d'un code d'achat dans une diminution reproduisait le
   défaut. Alternatives écartées : héritage avec avertissement (C-8a-8 : le défaut comptable demeurait) ; refus de
   l'avoir (bloquerait une opération légitime sur une vente déjà passée). Réversible : une ligne (le prédicat de
@@ -461,14 +461,14 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
   (chiffres 410, 415, 420, `vat_codes.rs:89`) peut légitimement s'appuyer sur un produit (réduction de la déduction
   liée à des fonds reçus et comptabilisés en produit) ; sa ligne de base n'a, comme celle d'un achat, aucune
   contribution (`SANS_CONTRIBUTION_ADMISE`). Seuls `purchase` et `acquisition`. À revoir avec Q-8a1-1. (Ex-C-8a-9.)
-- **C-8a1-5** — *Découpage de 85-8a* (décision du coordinateur, 2026-12-17) : cette fiche (C et SANSIP, priorité),
+- **C-8a1-5** — *Découpage de 85-8a* (décision du coordinateur, 2026-12-16) : cette fiche (C et SANSIP, priorité),
   85-8a2 (rappel et règle de méthode, sans écran), puis 85-8b ; la dérogation à la règle de splitting disparaît ; si le
   correctif ou la partie C pousse la fiche au-delà de cinq modules, on le dit au rapport sans redécouper.
 - **C-8a1-6** — *Le décompte signale, par ligne, sans bloquer* : même niveau que les avertissements existants du
   formulaire (`blocking` faux) ; la contribution de la ligne ne change pas (C-8a1-10). Alternative écartée : un total d'écart
   (il supposerait la règle de concordance, M-2). Réversible.
 - **Q-8a1-1** (ex-Q-8a-3) — *Refuser plutôt qu'avertir un code d'achat sur une ligne de base d'un compte de produit ?*
-  **Tranchée par le coordinateur (2026-12-17) : avertir, ne pas refuser** (principe 8 : signaler, ne bloquer que sur
+  **Tranchée par le coordinateur (2026-12-16) : avertir, ne pas refuser** (principe 8 : signaler, ne bloquer que sur
   une certitude), à trois conditions, chacune un critère de cette fiche : (a) affichage à la saisie à l'écran, retenue à
   l'audit, reprise dans la liste des avertissements du décompte (AC-4, AC-5, AC-6, AC-7) ; (b) effet dit en clair
   « cette vente ne sera pas comptée au chiffre 200 », quatre locales (AC-8) ; (c) le décompte en signale la présence
@@ -531,12 +531,12 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
 
 ## Change Log
 
-- 2026-12-17 — Création par découpage de 85-8a (partie C et correctif SANSIP de l'avoir et du solde ; décisions du
+- 2026-12-16 — Création par découpage de 85-8a (partie C et correctif SANSIP de l'avoir et du solde ; décisions du
   coordinateur : Q-8a-3 tranchée « avertir » avec trois conditions, SANSIP en priorité, M-2 renvoyé à l'issue).
   Concordance avec la fiche mère : AC-13 → AC-4, AC-14 → AC-7, AC-15 → remplacé par AC-1 et AC-3 (l'avoir et le solde
   ne transmettent plus, ils replient), AC-16 → AC-5 et AC-8, AC-17 → AC-11, AC-18 → AC-9, AC-9 → AC-12 ; neufs : AC-1 à
   AC-3, AC-6, AC-10, AC-13. Statut `drafted`.
-- 2026-12-17 — **Validation P1** (passe complète, modèle A) : **0 C / 1 H / 4 M / 5 L** avant remédiation. H1 — le
+- 2026-12-16 — **Validation P1** (passe complète, modèle A) : **0 C / 1 H / 4 M / 5 L** avant remédiation. H1 — le
   solde n'est pas exposé (ses codes viennent de la facture, `invoice_settlements_write.rs:779-781`, 1296-1319) :
   Contexte 3, AC-1, AC-2, M-S1 corrigés (T-3 rouge seulement par la retouche de la ligne de facture, montage de
   85-8b P2). M1 — un code `acquisition` sur un produit compte à la base du 38x (`vat_form.rs:1778-1802`) : Contexte 1,
@@ -550,7 +550,7 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
   rôles différés dans AC-7 (e), moments d'affichage relevés (AC-5), juridiction (C-8a1-9), fichier de test du dépôt
   nommé, prédicat expliqué contre `code_de_vente_admis`. Montage de l'AC-2 c aligné sur la validation P2 de 85-8b
   (`VN` + `EX`, groupe mixte écarté). Statut `drafted` (des MEDIUM et un HIGH remédiés : passe suivante requise).
-- 2026-12-17 — **Validation P2** (passe complète, modèle B) : **0 C / 0 H / 3 M / 6 L** avant remédiation. M1 — le
+- 2026-12-16 — **Validation P2** (passe complète, modèle B) : **0 C / 0 H / 3 M / 6 L** avant remédiation. M1 — le
   recodage rend ses avertissements par `vatWarningText` (`vat-recoding.ts:575`) : **une** table de ligne, **trois**
   clés par locale, non deux et quatre (AC-5, AC-8, T0, T4, tests, i18n, écran, fichiers touchés). M2 — le repli de
   l'AC-1, placé avant les contrôles, ne jugeait pas le gel : une version codée d'un code d'achat datée d'une période
@@ -562,7 +562,7 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
   manuel « non bloquant laisse la ligne comptée » (AC-6, AC-11) ; `api-external.md` l. 1277 (avoir) et l. 3667
   (table des codes) (AC-11) ; textes en vocabulaire du décompte suisse (C-8a1-9). Statut `drafted` (des MEDIUM
   remédiés : passe suivante requise).
-- 2026-12-17 — Suite de la validation P2, sur relevé de la validation P3 de 85-8b : ligne 64 corrigée (T-3 n'est pas vert sur la tête), AC-2 et M-S1 précisent que T-3 exige un solde sur un compte de produit (compte 3800, non une charge), phrase « 85-8b retire tout `#[ignore]` » remplacée (85-8b n'en pose aucun).
+- 2026-12-16 — Suite de la validation P2, sur relevé de la validation P3 de 85-8b : ligne 64 corrigée (T-3 n'est pas vert sur la tête), AC-2 et M-S1 précisent que T-3 exige un solde sur un compte de produit (compte 3800, non une charge), phrase « 85-8b retire tout `#[ignore]` » remplacée (85-8b n'en pose aucun).
 - 2026-12-16 — **Validation P3** (passe complète, modèle A) : **0 C / 0 H / 1 M / 4 L** avant remédiation. Points (a),
   (b), (c) relevés par la validation P3 de 85-8b vérifiés justes après `4b581fa0b` (Contexte l. 64, AC-2 et M-S1 :
   T-3 sur `nature_de_produit`, `bases_codees` vide sur une charge, `invoice_settlements_write.rs:1183-1185` relu ;

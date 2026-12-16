@@ -3,7 +3,7 @@
 Status: ready-for-dev
 
 *Epic 85 « Les documents codés » (TVA-5). Story **née du découpage de 85-8a** (décision du coordinateur du
-2026-12-17 : 85-8a → 85-8a1 + 85-8a2) ; elle reprend les **parties A et B** de 85-8a — le repli du rappel et
+2026-12-16 : 85-8a → 85-8a1 + 85-8a2) ; elle reprend les **parties A et B** de 85-8a — le repli du rappel et
 `offert_a_la_methode` pour tout genre de document —, **sans écran**. La partie C (avertissement d'un code d'achat sur
 un compte de produit) et le correctif de l'avoir et du solde qui recopient un code d'achat sont dans **85-8a1**, qui
 passe en priorité (défaut comptable) ; le solde proprement dit est **85-8b**. Ordre : 85-8a1, puis 85-8a2, puis
@@ -192,7 +192,7 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
 ### Partie A (suite) — ce qui ne disparaît jamais d'un rappel
 
 9. **AC-9 — Q-8a2-1 : les conditions de paiement de la facture d'origine peuvent disparaître d'un rappel, rien
-   d'autre** (décision du coordinateur du 2026-12-17, Q-8a-1). En dernier recours (étape 4), et **seulement** là, les
+   d'autre** (décision du coordinateur du 2026-12-16, Q-8a-1). En dernier recours (étape 4), et **seulement** là, les
    conditions de paiement de la facture d'origine ne s'impriment pas sur le rappel. **Ne disparaissent jamais, à aucune
    étape** : (a) le **montant dû** (« reste à payer », ou le total dû si aucun règlement) ; (b) le **délai** —
    l'échéance imprimée à l'en-tête de la pièce (`invoice-pdf-due-date`, `pdf.rs:516-523`, hors du bloc sous le total,
@@ -481,12 +481,12 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
   séparateur « · » invariant. Alternative : une clé gabarit par locale (quatre clés, garde i18n) — sans gain de sens.
 - **C-8a2-5** — *Le recodage suit la règle* (non nommé par le coordinateur, même classe : proposition sans genre).
   Alternative : l'exempter (laisserait un chemin proposer ce que les autres ne proposent plus — incohérent).
-- **C-8a2-6** — *Découpage de 85-8a* (décision du coordinateur, 2026-12-17). 85-8a est découpée : 85-8a1 (code
+- **C-8a2-6** — *Découpage de 85-8a* (décision du coordinateur, 2026-12-16). 85-8a est découpée : 85-8a1 (code
   d'achat sur un compte de produit, correctif de l'avoir et du solde qui recopient le code d'achat ; priorité, défaut comptable), 85-8a2
   (cette fiche : parties A et B, sans écran), puis 85-8b. La dérogation à la règle de splitting disparaît. Réversible :
   sans objet (fiches séparées).
 - **Q-8a2-1** (ex-Q-8a-1) — *Les conditions de paiement peuvent-elles manquer sur un rappel (étape 4) ?* **Tranchée
-  par le coordinateur (2026-12-17) : oui, en dernier recours, avec une garde** — le montant dû, le délai (Q-8a2-2) du
+  par le coordinateur (2026-12-16) : oui, en dernier recours, avec une garde** — le montant dû, le délai (Q-8a2-2) du
   rappel, les frais et la section de paiement ne disparaissent jamais ; un test le prouve (AC-9, M-A4, M-A5) ; le manuel le
   dit (AC-5).
 
@@ -498,7 +498,7 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
   libellé « frais compris » dans le reste (perd le montant des frais) ; une ligne sous le total (consommerait de la
   hauteur et casserait l'AC-1). Réversible : dans la fonction pure unique.
 - **Q-8a2-2** — *Quel est le « nouveau délai du rappel » que la garde protège ?* Relevé à la validation P1 : aucun ;
-  un rappel imprime l'échéance de sa facture (AC-9 (b)). **Tranchée par le coordinateur (confirmée le 2026-12-17) :
+  un rappel imprime l'échéance de sa facture (AC-9 (b)). **Tranchée par le coordinateur (confirmée le 2026-12-16) :
   aucun délai propre au rappel n'entre dans cette story, pas d'issue ; le lieu naturel est la demande de changement
   sur les niveaux de rappel (CR #2097).** Raisonnement de départ, **comme la conception** (ne pas ajouter de
   fonctionnalité dans un correctif) : la garde porte sur l'échéance que le PDF imprime, à l'en-tête, hors du bloc
@@ -518,9 +518,9 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
 
 ## Change Log
 
-- 2026-12-17 — Création par découpage de 85-8a (parties A et B, ACs 1 à 8 et 10 à 12 de la fiche mère reprises tels
+- 2026-12-16 — Création par découpage de 85-8a (parties A et B, ACs 1 à 8 et 10 à 12 de la fiche mère reprises tels
   quels ; AC-9 neuf : la garde de Q-8a2-1). Fiche mère passée `split`. Statut `drafted`.
-- 2026-12-17 — **Validation P1** (passe complète, modèle A). Avant remédiation : 0 CRITICAL, 1 HIGH, 4 MEDIUM, 7 LOW.
+- 2026-12-16 — **Validation P1** (passe complète, modèle A). Avant remédiation : 0 CRITICAL, 1 HIGH, 4 MEDIUM, 7 LOW.
   HIGH-1 : l'étape 4 laissait omettre le segment des frais, que la garde du coordinateur interdit de perdre — en
   italien, pied complet, il ne tient pas sur la ligne du total même pour des montants ordinaires (≈ 93 mm pour 87) →
   AC-2 étape 4 réécrite (deux segments obligatoires, frais à gauche de la dernière ligne du pied, corps des mentions
@@ -533,7 +533,7 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
   `vat_lines.rs` ; commentaires du miroir écran (T4) ; décision du mainteneur du 2026-11-20 nommée (C-8a2-1) ; sites
   touchés listés pour 85-8b (T6) ; specs E2E `reminder-fees` et `vat-assistant` (T8). Statut `drafted` (findings
   au-dessus de LOW).
-- 2026-12-17 — **Validation P2** (passe complète, modèle B). Avant remédiation : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW.
+- 2026-12-16 — **Validation P2** (passe complète, modèle B). Avant remédiation : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW.
   Remédiation P1 relue : largeurs recalculées sur la table AFM de `largeurs.rs` (italien, 9 pt : reste 286.20 = 49,2 mm,
   frais 20.00 = 40,9 mm, les deux avec « · » = 92,8 mm > 87 ; pire cas 59,3 + 46,8 mm, 108,8 mm sur une ligne > 107 ;
   sans pied à 7,5 pt 90,6 mm < 107) : justes ; `x_du_pied` 110 / 130, `largeur_des_conditions`, zone libre du pied,
@@ -545,7 +545,7 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
   sautée quand sans effet ; étape 4 seulement si le bloc a une ligne ; place de « déjà réglé » ; marque R059 ; nom de
   code du jeu retiré du contexte. Q-8a2-2 marquée tranchée par le coordinateur. Statut `drafted` (findings
   au-dessus de LOW).
-- 2026-12-17 — **Validation P3** (passe ciblée sur la remédiation de la P2, modèle C). Avant remédiation : 0 CRITICAL,
+- 2026-12-16 — **Validation P3** (passe ciblée sur la remédiation de la P2, modèle C). Avant remédiation : 0 CRITICAL,
   0 HIGH, 1 MEDIUM, 3 LOW. Remédiation de la P2 relue au code : `GET /api/v1/paypal/review` et
   `GET /api/v1/reconciliation/proposals` existent (`crates/kesh-api/src/lib.rs:1213` et `:1257`), et
   `contrepartie_tva_e2e.rs` a déjà les helpers `revue()` (l. 1144) et `candidats()` (l. 344) ; `remplir_vat_revue`
@@ -558,7 +558,7 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
   deux sites de `reminder_lines` (`pdf.rs:2589`, « reste à payer » seulement avec un règlement, frais et note seulement
   si non nuls) cadrent avec la règle « étape 4 seulement si le bloc a une ligne ». Statut `drafted` (un MEDIUM
   relevé par cette passe ; passe P4 requise après remédiation).
-- 2026-12-17 — **Validation P4** (passe ciblée sur la P3, modèle B). Avant remédiation : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW.
+- 2026-12-16 — **Validation P4** (passe ciblée sur la P3, modèle B). Avant remédiation : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW.
   MEDIUM-1 : l'AC-10 laissait la ligne 3576 de `docs/api-external.md` « relue, réécrite seulement si fausse » alors qu'elle
   l'est après la story (`le lot rend aussi sous ce code … les refus que la route unitaire nomme INVOICE_TOO_MANY_LINES_FOR_PDF`),
   et la ligne 3577 garde « Mêmes routes que INVOICE_NOT_PDF_READY » (qui liste `reminders/send`) et « Au lot de rappels :
@@ -579,7 +579,7 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
   `INVOICE_PDF_HEADER_OVERFLOW`, qui est à la ligne 3579 (3578 : `INVOICE_LINES_DO_NOT_FIT_PDF`) → corrigé. LOW-2 : le
   verdict sur `facturation.tex:528` tient (relu : l. 528 « peut alors être refusé (voir plus haut) », l. 472 R099 ;
   `errors.rs:4210`, `pdf.rs:772` conformes). LOW-3 (signalé, non corrigé ici) : l'entrée de la P4 et l'en-tête de la fiche
-  portent la date 2026-12-17, postérieure au jour de leur écriture ; à corriger par l'orchestrateur. Aucun nom de personne
+  portent la date 2026-12-16, postérieure au jour de leur écriture ; à corriger par l'orchestrateur. Aucun nom de personne
   ni de modèle. Décompte : 0/0/1/3 ; passe ciblée, modèle A. Statut `drafted` (un MEDIUM ; passe P6 ciblée requise).
 - 2026-12-16 — **Validation P6 (ciblée sur la P5)**, passe ciblée, modèle B. Avant remédiation : 0 CRITICAL, 0 HIGH,
   0 MEDIUM, 2 LOW. Relu au code : pré-filtre `depasse_le_prefiltre` (`invoice_pdf_service.rs:198`), appliqué par

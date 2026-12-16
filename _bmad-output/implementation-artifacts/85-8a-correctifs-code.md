@@ -2,7 +2,7 @@
 
 Status: split
 
-> **Fiche découpée le 2026-12-17 (décision du coordinateur) : elle ne se développe plus.** Son contenu vit dans
+> **Fiche découpée le 2026-12-16 (décision du coordinateur) : elle ne se développe plus.** Son contenu vit dans
 > **`85-8a1-code-achat-sur-vente.md`** (partie C, avertissement `VAT_PURCHASE_CODE_ON_REVENUE`, et correctif de l'avoir
 > et du solde qui recopient un code d'achat ; priorité) et **`85-8a2-rappel-et-methode.md`** (parties A et B, repli du
 > rappel et règle de méthode ; sans écran). Concordance : AC-1 à AC-8 et AC-10 à AC-12 → 85-8a2 (mêmes numéros, AC-9
@@ -11,9 +11,9 @@ Status: split
 > Q-8a2-1 ; Q-8a-2, Q-8a-3 → Q-8a1-2, Q-8a1-1. La dérogation au découpage ci-dessous est caduque. Le texte qui suit est
 > laissé tel quel (historique).
 
-*Epic 85 « Les documents codés » (TVA-5). Story **découpée de 85-8** le 2026-12-17 (règle de splitting ; décision du
+*Epic 85 « Les documents codés » (TVA-5). Story **découpée de 85-8** le 2026-12-16 (règle de splitting ; décision du
 coordinateur) : elle porte les **trois correctifs de code** que le coordinateur a décidés pendant l'epic et renvoyés au
-solde, et un quatrième ajouté le 2026-12-17 (code d'achat sur une ligne de base de vente, partie C), **hors du plafond de dette** de 85-8 (3 issues). Le solde proprement dit (dette plafonnée, manuels et contrat
+solde, et un quatrième ajouté le 2026-12-16 (code d'achat sur une ligne de base de vente, partie C), **hors du plafond de dette** de 85-8 (3 issues). Le solde proprement dit (dette plafonnée, manuels et contrat
 de l'API relus d'un tenant, notes de version assemblées) est la story sœur **85-8b**. La story est déjà découpée :
 elle ne se découpe pas davantage.*
 
@@ -57,7 +57,7 @@ Trois correctifs (plus un ajout, point 4), dans l'ordre de la décision du coord
 3. **M-2, la concordance TVA et la base codée manquante** — *si la règle tient dans la story*. **Jugé ici : elle ne
    tient pas** (C-8a-6, motif à l'AC-9). Le constat part en issue P2 `bug` (texte déjà rédigé,
    `issues-a-ouvrir.md` l. 85), ouverte par l'orchestrateur à la PR de l'epic.
-4. **Code d'achat sur une ligne de base de vente** (ajout du coordinateur du 2026-12-17, risque relevé par la fiche
+4. **Code d'achat sur une ligne de base de vente** (ajout du coordinateur du 2026-12-16, risque relevé par la fiche
    85-8b ; **priorité** de la story s'il est avéré). Vérifié au code (partie C) : **« un achat déclaré au chiffre d'une
    vente » n'est pas avéré** — une ligne de base codée d'un code `purchase` (ou `correction`) n'a **aucune**
    contribution au formulaire (`SANS_CONTRIBUTION_ADMISE`, `crates/kesh-core/src/accounting/vat_form.rs:726-729` ;
@@ -570,9 +570,9 @@ produit, est routé en issue (AC-9).
 
 ## Change Log
 
-- 2026-12-17 — Fiche créée (découpage de 85-8, décision du coordinateur) ; partie C ajoutée à la demande du
+- 2026-12-16 — Fiche créée (découpage de 85-8, décision du coordinateur) ; partie C ajoutée à la demande du
   coordinateur (risque relevé par la fiche 85-8b), vérifiée au code : « achat au chiffre d'une vente » non avéré,
   « vente hors du chiffre 200 sans signal » avéré → avertissement (C-8a-7). Statut `drafted`.
-- 2026-12-17 — **Découpée** en 85-8a1 (partie C et correctif SANSIP de l'avoir et du solde, priorité) et 85-8a2 (parties
+- 2026-12-16 — **Découpée** en 85-8a1 (partie C et correctif SANSIP de l'avoir et du solde, priorité) et 85-8a2 (parties
   A et B), sur décision du coordinateur : Q-8a-3 tranchée (avertir, ne pas refuser, trois conditions), Q-8a-1 tranchée
   (oui, avec une garde), M-2 renvoyé à l'issue P2, dérogation au découpage supprimée. Statut `split`.
