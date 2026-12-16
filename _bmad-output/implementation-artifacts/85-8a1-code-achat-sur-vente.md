@@ -608,7 +608,7 @@ du compte) → test de dépôt rouge sur le cas « compte d'actif » ; M-C5 (ent
 3. **AC-7 (b)** : l'assistant refuse un code d'achat sur une **vente** (`VAT_ASSISTANT_CODE_KIND_MISMATCH`, règle 0) ;
    le test prend donc un **achat** dont le compte est un produit — le seul chemin de l'assistant qui écrit une base de
    produit codée d'achat.
-4. Les remplacements de texte multi-lignes de cinq fichiers (`diminutions_tva.rs`, `vat_form.rs`,
+4. Les remplacements de texte multi-lignes de plusieurs fichiers (`diminutions_tva.rs`, `vat_form.rs`,
    `vat_form_generateur.rs`, `repositories/vat_form.rs`, catalogues `.ftl`, `api-external.md`, `.tex`,
    `i18n-keys.test.ts`) ont été faits par un petit script Python à remplacements exacts et comptés (chaque motif
    présent une fois, sinon arrêt), non par l'outil d'édition ; aucun `sed -i` ni `perl -pi`. Le diff a été relu.
