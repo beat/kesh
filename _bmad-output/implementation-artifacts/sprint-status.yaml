@@ -1684,7 +1684,7 @@ development_status:
   85-8-solde: split  # 2026-12-16 découpée en 85-8a (puis 85-8a1 et 85-8a2) et 85-8b
   85-8a-correctifs-code: split  # 2026-12-16 découpée en 85-8a1 (code d'achat sur une vente, correctif SANSIP de l'avoir et du solde) et 85-8a2 (rappel et règle de méthode)
   85-8a1-code-achat-sur-vente: in-progress  # 2026-12-16 validée (P1 à P4, 11b1de73c), développement lancé ; priorité (défaut comptable) ; avertissement VAT_PURCHASE_CODE_ON_REVENUE à la saisie, à l'audit et au décompte ; avoir et solde ne recopient plus un code d'achat ; sans migration
-  85-8a2-rappel-et-methode: ready-for-dev  # 2026-12-16 validée (P1 à P6, 7d6654c7c) ; repli du rappel (jamais refusé) et offert_a_la_methode pour tout genre ; sans écran, sans migration ; après 85-8a1
+  85-8a2-rappel-et-methode: drafted  # 2026-12-16 validée (P1 à P6, 7d6654c7c), AC-9-bis ajouté (coordinateur), passe P7 ciblée en cours ; repli du rappel (jamais refusé) et offert_a_la_methode pour tout genre ; sans écran, sans migration ; après 85-8a1
   85-8b-solde: ready-for-dev  # 2026-12-16 validée (P1 à P7, 3e63e4a33) ; tests de l'avoir et du solde (T-2, T-3) verts sans #[ignore] après 85-8a1
   epic-85-retrospective: optional
 
