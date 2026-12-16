@@ -1097,9 +1097,10 @@ pub enum SettlementCancelBlocker {
     /// en lecture `Conseil`. La période (`AAAA-MM-JJ/AAAA-MM-JJ`) voyage en
     /// étiquette.
     ///
-    /// **Place** : l'ordre réel du socle — après les comptes archivés, avant le
-    /// verrou de période (`VAT_PERIOD_FILED` précède `PERIOD_LOCKED` dans la
-    /// précédence de `create_in_tx`). **Code réemployé** : `VAT_PERIOD_FILED`,
+    /// **Place** : avant le verrou de période, comme dans le socle
+    /// (`VAT_PERIOD_FILED` précède `PERIOD_LOCKED` dans la précédence de
+    /// `create_in_tx`) ; après les comptes archivés par héritage de la queue
+    /// (dans le socle, l'étape 1-tva précède la validation des comptes). **Code réemployé** : `VAT_PERIOD_FILED`,
     /// celui de [`DbError::VatPeriodFiled`] — même état du monde. Refusé au clic
     /// par le socle (409), annoncé par la lecture.
     VatPeriodFiled,

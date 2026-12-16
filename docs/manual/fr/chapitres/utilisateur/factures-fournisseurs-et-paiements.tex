@@ -374,6 +374,11 @@ Le repassage en brouillon est refusé, et la fiche dit pourquoi et quoi faire d'
           (le journal d'audit garde la confirmation). Ce refus vient après celui de l'exercice
           clôturé de l'achat ou de la contre-passation, et avant celui d'un exercice \emph{suivant}
           clôturé, puis celui du verrou de période~;
+    \item l'écriture d'achat porte un \textbf{code TVA} et sa date tombe dans une
+          \textbf{période de TVA déposée} (depuis la release de l'Epic~85)~: la contre-passation
+          changerait un décompte déposé~; la raison, à la place du bouton, nomme la période.
+          Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur
+          de rouvrir le décompte. Ce refus vient avant celui du verrou de période~;
     \item la date de l'achat ou de la contre-passation est sous le \textbf{verrou de période}~:
           le refus nomme la date du verrou (depuis la version~0.17.4)~; un administrateur fait
           reculer le verrou avant elle (\S\ref{sec:verrou-periode})~;

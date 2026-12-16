@@ -230,8 +230,10 @@ pub fn une_base_non_nulle(
 /// taux, non sur le montant : une part taxée dont la TVA s'arrondit à zéro n'en
 /// est pas. Les bases d'un même code sont réunies, codes croissants. Seule
 /// fonction des parts sans TVA (revue de code P3, L3 : `codes_sans_tva`, morte
-/// en production, est retirée ; les codes de `untaxed_part` en sont tirés). La base est celle que le solde porte en **ligne de
-/// base codée au débit**, pour que le formulaire réduise le chiffre de la vente.
+/// en production, est retirée ; les codes de `untaxed_part` en sont tirés).
+///
+/// La base est celle que le solde porte en **ligne de base codée au débit**,
+/// pour que le formulaire réduise le chiffre de la vente.
 ///
 /// Revue de code P2 (M-1) : les bases ne s'arrondissent **pas** une à une — deux
 /// bases de 50.005 donneraient 50.01 + 50.01 = 100.02 pour un solde de 100.01,

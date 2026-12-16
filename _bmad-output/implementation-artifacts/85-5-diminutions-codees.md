@@ -586,9 +586,10 @@ stories et exige de retirer ou de fondre une autre story de l'epic (borne de dix
 - Le solde (escompte, perte) d'une exportation ou d'une vente sans TVA réduit le chiffre de la vente (200 et 220 pour
   une exportation) dans la période du solde, par une ligne de base codée au débit du compte de la nature. Limite :
   quand ce compte est une charge, la part n'est pas reportée et Kesh le signale (avertissement `untaxed_part`).
-- Refus `409 VAT_PERIOD_FILED` : un avoir ou un solde codé daté d'une période de TVA déposée, et l'annulation d'un
-  solde codé dont la date tombe dans une telle période (la liste des règlements l'annonce : `cancellable = false`,
-  `cancelBlockedBy = "VAT_PERIOD_FILED"`, la période en `cancelBlockedLabel`).
+- Refus `409 VAT_PERIOD_FILED` : un avoir ou un solde codé daté d'une période de TVA déposée, et l'annulation d'une
+  écriture codée dont la date tombe dans une telle période — règlement ou solde d'une facture client, dé-rapprochement
+  bancaire, annulation d'une facture fournisseur. Les lectures l'annoncent (`cancellable = false`,
+  `cancelBlockedBy = "VAT_PERIOD_FILED"`, la période en `cancelBlockedLabel`), et l'écran le dit à la place du bouton.
 
 ## Recontrôle à l'étape 0 du développement
 
@@ -914,6 +915,43 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
     `e2e-review-p3`** (diminutions-codees, invoice-write-off, invoices-settlement-cancel) : **8 passés, 0 échec** ;
     `front.sh review-p3` : check, lint-i18n, build verts, test:unit **521 fichiers,
     9168 passés**.
+- 2026-12-16 — **Revue de code P4** (passe complète, modèle A ; rapport `85-5-review-p4.md`) : 0 CRITICAL, 0 HIGH,
+  3 MEDIUM, 4 LOW. Prémisses vérifiées au code.
+  - **M1 corrigé** (contrat) — prémisses confirmées : `docs/api-external.md` disait encore, au code `VAT_PERIOD_FILED`,
+    « ne l'annoncent pas encore » ; la section de la facture fournisseur et la table du dé-rapprochement ne
+    l'énuméraient pas ; dans la table du règlement, sa ligne suivait `PERIOD_LOCKED`. Corrigé : phrase du code
+    (les annulations l'annoncent, `blockers[]` de la réévaluation non), ligne placée avant `PERIOD_LOCKED` avec ses
+    `details`, mention dans les refus et `cancelBlockedLabel` de la facture fournisseur, ligne du dé-rapprochement
+    (`409` sans `details` pour un règlement groupé), `cancelBlockedLabel` des lectures du règlement et du
+    rapprochement.
+  - **M2 corrigé** (manuel, notes de version) — `facturation.tex` (le refus vaut pour tout règlement ou solde dont
+    l'écriture porte un code), `factures-fournisseurs-et-paiements.tex` (puce avant celle du verrou),
+    `reconciliation-bancaire.tex` (puce des refus et constat du rattachement) ; *Notes de version* : les trois
+    familles.
+  - **M3 corrigé** (tests) — `m3_le_de_rapprochement_d_une_ecriture_codee_en_periode_deposee`
+    (`diminutions_codees_e2e.rs` : encaissement codé rattaché, témoin `cancellable = true` avant le dépôt, puis
+    annonce `VAT_PERIOD_FILED` et période, clic `409` ; cas négatif : la même écriture au T2 non déposé, annoncée
+    annulable et annulée) ; `l_annulation_d_un_achat_code_en_periode_deposee_est_annoncee`
+    (`supplier_invoice_vat_codes_e2e.rs` : même schéma, achat codé du T1 déposé, puis achat codé du T2 annulé) ;
+    l'assertion de `le_gel_tient_sur_chaque_geste` fixée à `VAT_PERIOD_FILED`. Mutation du garde `OriginDate`
+    (`!=`) → les trois tests des trois familles rouges (journal `e855/mut-p4.log`) ; annulée.
+  - **Tests existants relus** (demande du coordinateur) : aucun test n'attendait `cancellable = true` ni une
+    annulation réussie pour une écriture codée datée d'une période déposée. `grep` des tests qui déposent une
+    période et annulent : `diminutions_codees_e2e.rs` (AC-9, annonce et `409` ; annulation d'un solde sans dépôt :
+    sans objet), `invoice_vat_codes_e2e.rs:1647` (règlement non codé, sans dépôt : sans objet),
+    `supplier_invoice_vat_codes_e2e.rs` (`le_gel_tient_sur_chaque_geste` : attendait déjà `409`, assertion fixée),
+    `admin_full_import_e2e.rs:5147` (sans TVA : sans objet) ; Playwright : aucune spec ne dépose une période puis
+    annule ; Vitest : écrans mockés, sans objet.
+  - **LOW du périmètre corrigés en lot** : L1 (« l'ordre du socle » nuancé dans `errors.rs` et
+    `settlement_cancellation.rs` : avant le verrou comme le socle, après l'archivage par héritage de la queue — l'entrée
+    P3 ci-dessus, relevé daté, n'est pas réécrite) ; L2 (commentaire du saut sous la datation du jour : la seule
+    datation de production, le rang disparaîtra avec elle, #1759) ; L3 (dé-rapprochement groupé : `409` sans
+    `details`, documenté comme `ACCOUNT_ARCHIVED` ; lui donner les `details` changerait le contrat des autres
+    motifs du même refus) ; L4 (phrase soudée de la doc de `parts_sans_tva` coupée).
+  - **Gates** : fmt vert ; clippy `-D warnings` vert (`clippy-p4`) ; nextest ciblée `cible-p4` 108/108 ;
+    **nextest complète `review-p4` : 9015/9015 passés, 29 ignorés** ; **E2E partiel `e2e-review-p4`**
+    (invoices-settlement-cancel, reconciliation-cancel, reconciliation-link-entry, diminutions-codees) :
+    **12 passés, 0 échec**. Frontend non touché : pas de `front.sh`.
 
 ## Dev Agent Record
 

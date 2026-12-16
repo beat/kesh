@@ -1425,3 +1425,171 @@ async fn l5_le_gel_d_un_solde_d_exportation_seule(pool: MySqlPool) {
     let (s, e) = solder(&m, id_produit, "discount", "2026-02-10").await;
     assert_eq!((s, code_erreur(&e)), (409, "VAT_PERIOD_FILED"), "{e}");
 }
+
+// ---------------------------------------------------------------------------
+// Revue de code P4 — M3 : le dé-rapprochement d'une écriture codée
+// ---------------------------------------------------------------------------
+
+/// Un compte bancaire lié à un compte `1020` neuf, et une transaction de
+/// `montant` au jour `le` ; rend `(compte du grand livre, transaction)`.
+async fn banque_et_transaction(m: &M, montant: &str, le: &str) -> (i64, i64) {
+    use kesh_db::entities::{
+        BankImportSourceFormat, NewBankAccount, NewBankImport, NewBankTransaction,
+    };
+    use kesh_db::repositories::{bank_accounts, bank_imports};
+    let cid = m.c.seeded.company_id;
+    let ledger: i64 =
+        sqlx::query_scalar("SELECT id FROM accounts WHERE company_id = ? AND number = '1020'")
+            .bind(cid)
+            .fetch_optional(&m.c.pool)
+            .await
+            .unwrap()
+            .unwrap_or(0);
+    let ledger = if ledger > 0 {
+        ledger
+    } else {
+        sqlx::query_scalar(
+            "INSERT INTO accounts (company_id, number, name, account_type, active, postable) \
+             VALUES (?, '1020', 'Banque fictive', 'Asset', 1, 1) RETURNING id",
+        )
+        .bind(cid)
+        .fetch_one(&m.c.pool)
+        .await
+        .unwrap()
+    };
+    let bank: i64 = match sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM bank_accounts WHERE company_id = ? AND journal_account_id = ?",
+    )
+    .bind(cid)
+    .bind(ledger)
+    .fetch_optional(&m.c.pool)
+    .await
+    .unwrap()
+    {
+        Some(id) => id,
+        None => {
+            let id = bank_accounts::create(
+                &m.c.pool,
+                NewBankAccount {
+                    company_id: cid,
+                    bank_name: "Banque fictive".into(),
+                    iban: "CH4431999123000889012".into(),
+                    qr_iban: None,
+                    is_primary: false,
+                },
+            )
+            .await
+            .unwrap()
+            .id;
+            sqlx::query("UPDATE bank_accounts SET journal_account_id = ? WHERE id = ?")
+                .bind(ledger)
+                .bind(id)
+                .execute(&m.c.pool)
+                .await
+                .unwrap();
+            id
+        }
+    };
+    let jour = chrono::NaiveDate::parse_from_str(le, "%Y-%m-%d").unwrap();
+    let mut tx = m.c.pool.begin().await.unwrap();
+    let (_, txs) = bank_imports::create_with_transactions(
+        &mut tx,
+        NewBankImport {
+            company_id: cid,
+            bank_account_id: bank,
+            filename: "releve.xml".into(),
+            file_hash: format!("{:0>64}", format!("{bank}{le}").replace('-', "")),
+            source_format: BankImportSourceFormat::Camt053V04,
+            statement_id: Some(format!("P4-{bank}-{le}")),
+            period_from: jour,
+            period_to: jour,
+            opening_balance: None,
+            closing_balance: None,
+            transaction_count: 1,
+            imported_by_user_id: m.c.seeded.admin_user_id,
+        },
+        vec![NewBankTransaction {
+            company_id: cid,
+            bank_account_id: bank,
+            booking_date: jour,
+            value_date: Some(jour),
+            amount: montant.parse().unwrap(),
+            currency: "CHF".into(),
+            reference: None,
+            details: "Encaissement".into(),
+            end_to_end_id: None,
+            transaction_id: None,
+            counterparty_iban: None,
+            counterparty_name: Some("Client fictif SA".into()),
+            counterparty_email: None,
+            provider_type: None,
+        }],
+    )
+    .await
+    .expect("import");
+    tx.commit().await.unwrap();
+    (ledger, txs[0].id)
+}
+
+/// Une vente encaissée, **codée** (`D banque / C produit base / C TVA due tax`),
+/// au journal Banque, rattachée à une transaction du même jour ; rend la
+/// transaction.
+async fn encaissement_code_rattache(m: &M, le: &str) -> i64 {
+    let (ledger, t) = banque_et_transaction(m, "108.10", le).await;
+    let a = &m.c.seeded.accounts;
+    let entree = saisir(
+        &m.c,
+        json!({
+            "entryDate": le,
+            "journal": "Banque",
+            "description": format!("vente encaissée {le}"),
+            "lines": [
+                { "accountId": ledger, "debit": "108.10", "credit": "0" },
+                { "accountId": a["3000"], "debit": "0", "credit": "100.00",
+                  "vat": vat(m.codes.normal, "base", 1) },
+                { "accountId": m.c.tva_due, "debit": "0", "credit": "8.10",
+                  "vat": vat(m.codes.normal, "tax", 1) },
+            ],
+        }),
+    )
+    .await;
+    let (s, b) = post(
+        &m.c,
+        &format!("/api/v1/reconciliation/transactions/{t}/link-entry"),
+        json!({ "journalEntryId": entree }),
+    )
+    .await;
+    assert_eq!(s, 200, "rattachement : {b}");
+    t
+}
+
+/// M3 (revue de code P4) — le dé-rapprochement d'une écriture codée datée
+/// d'une période de TVA déposée : la lecture l'annonce (`cancellable = false`,
+/// `VAT_PERIOD_FILED`, la période), le clic est refusé (`409`) ; la même
+/// écriture dans une période non déposée reste annulable.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn m3_le_de_rapprochement_d_une_ecriture_codee_en_periode_deposee(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let deposee = encaissement_code_rattache(&m, "2026-02-12").await;
+    let ouverte = encaissement_code_rattache(&m, "2026-04-14").await;
+    let vue = |t: i64| format!("/api/v1/reconciliation/transactions/{t}");
+    let (s, avant) = get(&m.c, &vue(deposee)).await;
+    assert_eq!(s, 200, "{avant}");
+    assert_eq!(
+        avant["cancellable"],
+        json!(true),
+        "témoin avant le dépôt : {avant}"
+    );
+    deposer_t1_2026(&m, &[]).await;
+    let (_, v) = get(&m.c, &vue(deposee)).await;
+    assert_eq!(v["cancellable"], json!(false), "{v}");
+    assert_eq!(v["cancelBlockedBy"], "VAT_PERIOD_FILED", "{v}");
+    assert_eq!(v["cancelBlockedLabel"], "2026-01-01/2026-03-31", "{v}");
+    let (s, e) = post(&m.c, &format!("{}/cancel", vue(deposee)), json!({})).await;
+    assert_eq!((s, code_erreur(&e)), (409, "VAT_PERIOD_FILED"), "{e}");
+    // Cas négatif : période non déposée — annoncée annulable, et annulée.
+    let (_, v) = get(&m.c, &vue(ouverte)).await;
+    assert_eq!(v["cancellable"], json!(true), "{v}");
+    let (s, b) = post(&m.c, &format!("{}/cancel", vue(ouverte)), json!({})).await;
+    assert_eq!(s, 200, "{b}");
+}

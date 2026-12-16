@@ -209,12 +209,14 @@ pub async fn settlement_entry_cancel_blocker(
     // contre-passation recopie les attributs de TVA (`reverse_in_tx`) ; datée
     // d'une période de TVA déposée, le socle la refuserait (étape 1-tva). La
     // fonction même de la décision des diminutions, en lecture `Conseil` ; sans
-    // ligne codée, rien n'est lu. Avant le verrou de période : l'ordre du socle.
-    // Sous la datation de l'origine seulement : la datation du jour n'est plus
-    // passée à la queue en production (Story 63-1, D7 ; issue #1759) — et ne
-    // pas la nommer ici garde l'inventaire lexical de `CancellationDating::Today`
-    // (`cancellation_dating_today_lexical.rs`) ; le socle refuserait de toute
-    // façon au clic.
+    // ligne codée, rien n'est lu. Avant le verrou de période, comme dans le
+    // socle ; après les comptes archivés par héritage de la queue (dans le
+    // socle, l'étape 1-tva précède la validation des comptes : les deux refus
+    // existent, seul celui qui parle le premier diffère).
+    // Sous la datation de l'origine seulement, la seule que la production passe
+    // à la queue depuis la Story 63-1 (D7). Sous la datation du jour (tests de
+    // la queue seulement), le rang n'est pas annoncé ; il disparaîtra avec elle
+    // (issue #1759).
     if dating == CancellationDating::OriginDate
         && let Some(hit) = rang_periode_tva_deposee(conn, company_id, entry_id, entry_date).await?
     {
