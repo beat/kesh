@@ -191,7 +191,8 @@ pub const MAX_LINES_PER_PDF: usize = 9;
 /// `QrBillError::TooManyLines` : première ligne à 159 mm, pas de 5 mm, plancher au
 /// séparateur QR plus 15 mm pour le total, plus la réserve du récapitulatif (`4.5 × n + 1`
 /// mm s'il a `n > 0` lignes : sous-total, une par taux de TVA, et l'arrondi s'il n'est pas
-/// nul au centime), plus le bloc de rappel. Sans récapitulatif, **8 lignes imprimées**
+/// nul au centime), plus les lignes du bloc de rappel que retient son repli (Story 85-8a2 :
+/// le rappel d'une facture qui se rend se rend aussi). Sans récapitulatif, **8 lignes imprimées**
 /// tiennent ; avec, moins. Au rendu, le pré-filtre passe pourtant **avant** toute
 /// géométrie : une pièce de plus de [`MAX_LINES_PER_PDF`] lignes est refusée sans que la
 /// garde précise soit consultée, même si certaines de ses lignes n'impriment rien.
@@ -235,8 +236,9 @@ fn lignes_pdf(lines: &[InvoiceLine]) -> Vec<InvoiceLinePdf> {
 /// le pré-filtre ([`depasse_le_prefiltre`] : lignes de la pièce et [`MAX_LINES_PER_PDF`]) —
 /// dans cet ordre, le refus du pré-filtre ne se lit que pour une pièce que le contrôle
 /// accepte, où sa place de 9 est juste. Ni compte bancaire ni société : la validation
-/// n'acquiert aucun prérequis neuf. Le bloc de rappel n'est pas réservé (décision du mainteneur du
-/// 2026-11-20).
+/// n'acquiert aucun prérequis neuf. Le bloc de rappel n'est pas réservé, et c'est inutile : le
+/// rappel d'une facture que ce contrôle accepte se rend toujours, son bloc se repliant faute de
+/// place (Story 85-8a2, extension de C-6-22 au rappel ; la limite du 2026-11-20 est levée).
 ///
 /// # Errors
 ///

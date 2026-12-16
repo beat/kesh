@@ -240,8 +240,10 @@ pub struct EntreeProposition<'a> {
     pub statut: &'a StatutTva,
     /// Story 85-4a (AC-4, C-4a-19) — le genre du document : `Some(Vente)` filtre
     /// les rangs article, compte et équivalence par le contrôle de genre
-    /// ([`code_de_vente_admis`]) ; `None` pour les écritures, la contrepartie et
-    /// le rapprochement (comportement inchangé).
+    /// ([`code_de_vente_admis`]) ; `None` pour les écritures, la contrepartie, le
+    /// rapprochement et le recodage (aucun contrôle de genre). La règle de méthode
+    /// ([`offert_a_la_methode`]) ne dépend pas de ce champ : elle vaut pour toute
+    /// proposition à une date assujettie (Story 85-8a2, AC-6).
     pub genre_de_document: Option<GenreDeDocument>,
 }
 
@@ -273,6 +275,12 @@ pub struct EntreeProposition<'a> {
 /// article (et son équivalent), compte et équivalence sautent un code qui ne
 /// passe pas le contrôle de genre ; un code d'article refusé au genre est sauté
 /// **sans** chercher d'équivalent. Le code **saisi** reste rendu tel quel.
+///
+/// Story 85-8a2 (AC-6, C-8a2-2, C-8a2-3) — à une date assujettie, les rangs
+/// « compte » et « équivalence » appliquent **la** règle de méthode
+/// ([`offert_a_la_methode`]) à toute proposition, avec ou sans genre de
+/// document : le code « sans impôt préalable » n'est proposé qu'en méthode
+/// effective. Hors assujettissement, rien ne change (il y reste proposé).
 pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
     let propose = |id: i64, source| Proposition {
         code_id: Some(id),
@@ -318,12 +326,13 @@ pub fn proposer_code(entree: EntreeProposition<'_>) -> Proposition {
         }
         StatutTva::Assujetti { reglage, .. } => {
             let methode = reglage.method;
-            // Story 85-7b (revue de code P3, MEDIUM-1) : à une date assujettie, le
-            // contrôle de genre porte aussi la règle de méthode de l'achat.
+            // Story 85-7b (revue de code P3, MEDIUM-1), Story 85-8a2 (AC-6, C-8a2-2) : à
+            // une date assujettie, **toute** proposition suit la règle de méthode
+            // (`offert_a_la_methode`), quel que soit le genre du document — avec ou sans
+            // genre ; le contrôle de genre s'y ajoute quand le document en a un.
             let admis = |c: &CodeLu| {
-                entree
-                    .genre_de_document
-                    .is_none_or(|g| g.admet_a_la_methode(c, methode))
+                entree.genre_de_document.is_none_or(|g| g.admet(c))
+                    && offert_a_la_methode(c, methode)
             };
             let avec_famille = |id: i64, source, propose_lu: &CodeLu| Proposition {
                 acquisition: acquisition_de_la_famille(propose_lu, entree.acquisitions, methode),

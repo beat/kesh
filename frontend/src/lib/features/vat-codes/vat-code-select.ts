@@ -133,7 +133,8 @@ export function codeSansImpotPrealable(c: VatCodeResponse | undefined): boolean 
  * Story 85-7b (revue P1 M1, revue P3 MEDIUM-1 ; C-82-1b-12) — **la** règle de méthode du code
  * « sans impôt préalable » : en méthode connue autre qu'effective (TDFN, forfait), aucun impôt
  * préalable ne se déduit, et ce code, valable en toutes méthodes, n'y distingue rien — ni offert
- * au sélecteur (`optionsDuSelecteur`), ni placé par une proposition (facture fournisseur). Miroir
+ * au sélecteur (`optionsDuSelecteur`), ni placé par une proposition (toute proposition à une date
+ * assujettie, Story 85-8a2). Miroir
  * de `offert_a_la_methode` (`kesh-core`, `vat_lines_documents.rs`). `method` nul : non assujetti
  * ou inconnu, la règle ne s'applique pas.
  */
@@ -218,7 +219,7 @@ export function optionsDuSelecteur(codes: readonly VatCodeResponse[], p: Paramet
 	// Story 85-7b (revue P1 M1, C-82-1b-12) : en méthode connue autre qu'effective (TDFN, forfait),
 	// pas d'impôt préalable — le code « sans impôt préalable », valable en toutes méthodes, n'y
 	// distingue rien : ni offert ni compté (l'assistant de l'écriture reste masqué pour un achat).
-	// Une seule règle, `codeOffertALaMethode`, que la proposition de la facture fournisseur lit aussi.
+	// Une seule règle, `codeOffertALaMethode`, que toute proposition à une date assujettie lit aussi.
 	const offerts = codes.filter(
 		(c) =>
 			c.active &&
