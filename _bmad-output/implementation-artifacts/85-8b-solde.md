@@ -324,7 +324,8 @@ Deux **corrections** de la cadre, relevées au code du worktree (étape de conte
    **Aucun code retiré ou renommé en cours d'epic ne reste décrit** ; réciproquement chaque code de l'epic existe dans le
    code (liste des écarts au Change Log). **Champs** : `vatCodeId`, `priceType`, `vatNumber`, `supplyCountry`,
    `customerVatNumber`, `vatRounding`, `footer`, `defaultProductPriceType`, `pricesIncludeVat`, `declaredBaseAmount`,
-   `vatShares`, `warnings`, valeur neuve `cancelBlockedBy = "VAT_PERIOD_FILED"` (les champs `cancellable`, `cancelBlockedBy`, `cancelBlockedLabel` existaient avant l'epic : seule la valeur est neuve), `reverseCharge`, `reverseChargeProposed`, colonne `reverse_charge` des exports CSV `invoices` et
+   `vatShares`, `warnings`, valeur neuve `cancelBlockedBy = "VAT_PERIOD_FILED"` (les champs `cancellable`, `cancelBlockedBy`, `cancelBlockedLabel` existaient avant l'epic : seule la valeur est neuve), `reverseCharge`, `reverseChargeProposed`, `details.rejected[].expectedRole` et `actualRole` (facultatifs, refus de rôle
+   de la TVA due, point 17), colonne `reverse_charge` des exports CSV `invoices` et
    `vat_codes`. **Comportements de 85-8a2** : `GET /vat-codes/proposal` (sans contexte) et `POST /journal-entries/vat-assistant` rendent
    `null` au lieu du code « sans impôt préalable » dans une année en dette fiscale nette ou au taux forfaitaire (jamais
    hors inscription ; les autres chemins de proposition — rapprochement, frais de prestataire, recodage — ne le proposent
@@ -352,7 +353,7 @@ Deux **corrections** de la cadre, relevées au code du worktree (étape de conte
    `kesh_version_min_required` inchangé, retour par la sauvegarde ; (2) ⚠️ **changements de contrat de l'API**, chacun classé
    selon § *Versions de l'API* (**ajout** : champ ou code neuf, dont les avertissements `VAT_PURCHASE_CODE_ON_REVENUE` et
    `VAT_FORM_PURCHASE_CODE_ON_REVENUE` de 85-8a1 ; **rupture ou correction d'un comportement contraire au contrat** :
-   refus neuf sur une validation qui réussissait — dont la capacité plus étroite du PDF d'une facture codée, `INVOICE_LINES_DO_NOT_FIT_PDF` —, `409 VAT_PERIOD_FILED` à l'annulation d'une écriture codée d'une période déposée, `PUT /products` sans `vatCodeId` qui efface le code, totaux des pièces
+   refus neuf sur une validation qui réussissait — dont la capacité plus étroite du PDF d'une facture codée, `INVOICE_LINES_DO_NOT_FIT_PDF`, et le refus de rôle de la TVA due, `DESIGNATED_ACCOUNT_WRONG_TYPE` (point 17) —, `409 VAT_PERIOD_FILED` à l'annulation d'une écriture codée d'une période déposée, `PUT /products` sans `vatCodeId` qui efface le code, totaux des pièces
    neuves arrondis par taux, lignes de TVA par code dans l'écriture, `SALE_VAT_NOT_FOUND` et fin du refus de TVA due du
    solde, **proposition `null` du code sans impôt préalable en dette fiscale nette et au taux forfaitaire** de 85-8a2,
    **rappel qui ne rend plus `INVOICE_TOO_MANY_LINES_FOR_PDF` faute de place** de 85-8a2 (nuancé : le refus subsiste au-delà de
@@ -372,7 +373,11 @@ Deux **corrections** de la cadre, relevées au code du worktree (étape de conte
    l'avoir et le solde « héritent du code » de la vente : **complété** par 85-8a1 (jamais un code d'achat ou
    d'acquisition : repli signalé) — une phrase ; (vii) toute phrase de 85-7a ou 85-7b qui dit le code « sans impôt
    préalable » proposé sans réserve de méthode est **corrigée** par 85-8a2 (non proposé en dette fiscale nette ni au taux
-   forfaitaire ; resté proposé hors inscription). Les issues que la PR de
+   forfaitaire ; resté proposé hors inscription) ; (viii) les notes de 85-4a et de 85-7a, qui n'énoncent pas tous leurs refus
+   neufs, sont **complétées** par les points 17 et 18 du § Dev Notes, tels que `docs/api-external.md` les écrit : refus de rôle
+   de la TVA due (`expectedRole`, `actualRole`), `CONTACT_VAT_NUMBER_INVALID`, `VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE` et
+   `VAT_CODE_IN_USE` étendus aux factures et articles, `SUPPLIER_LINE_VAT_NOT_ALLOWED`, `SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`,
+   `SUPPLIER_LINE_VAT_CODE_KIND` (l'assemblage lit la liste close du point 14 à 18, non les seules notes). Les issues que la PR de
    release ferme (#525, #1198, #396) se disent à la PR par `closes`, jamais dans un message de commit ; #391 est citée
    par `refs`. **Le `CHANGELOG.md` n'est pas écrit.** La note d'**85-6b2** (fiche `ready-for-dev` au moment de cette
    rédaction) est assemblée **telle qu'elle est écrite** et **relue à la fusion** de 85-6b2 : si cette story n'est pas
@@ -811,3 +816,16 @@ rang « Corrigé ».)*
   gel C-8a1-11 en AC-4 (d) et D-2, AC-1 b (écriture entièrement non codée), ligne 688, « ou d'acquisition ». Valeurs
   grepées après patch (`INVOICE_TOO_MANY_LINES_FOR_PDF`, `avant 85-6`, `release de 85-6`, `pièce ancienne`, `(ajout)`,
   `cancellable`). Statut laissé `drafted` (findings au-dessus de LOW : une passe de plus).
+- 2026-12-16 — **Validation P6 (ciblée sur la P5)** (passe ciblée, modèle B ; contexte frais ; une lentille : la remédiation de
+  `e527de655`) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW** avant remédiation. Lu au code : `docs/api-external.md` l. 1003, 1042,
+  1119, 1363, 3483, 3504, 3526-3527, 3577, 3600 ; `origin/main` : `cancelBlockedBy`/`cancelBlockedLabel` déjà présents dans
+  `invoices.rs`, `reconciliation.rs`, `supplier_invoices.rs`, et `expectedRole`, `actualRole`, `VAT_CODE_*`,
+  `SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`, `SUPPLIER_LINE_VAT_CODE_KIND` absents de l'api-external de main (introduits par l'epic :
+  `b449c02c4` pour 85-7a, 85-4a Q-4a-3). Remédiations P5 justes : M1 (valeur neuve seule, paiement fournisseur), points 17 et 18
+  (lignes citées exactes), borne « avant la v0.20.0 » aux trois sites (AC-7, AC-9 (2), point 13 ; l'occurrence « avant 85-6 » de
+  l'entrée P4 du Change Log est un relevé daté, laissé), liste des « Changement de contrat » de l'api-external sans changement
+  de l'epic oublié. **Remédié** : M1 — les points 17 et 18 ajoutés en P5 n'étaient pas repris par l'assemblage des notes de
+  version : AC-9 ne prescrivait de corriger que les notes de 85-6 (iv), non celles de 85-4a et de 85-7a, qui n'énoncent pas
+  leurs refus ; ajout de (viii) à l'AC-9, du refus de rôle à l'AC-9 (2), et de `expectedRole`, `actualRole` à la liste des
+  champs de l'AC-7. Valeurs grepées après patch (`expectedRole`, `actualRole`, `(viii)`, `v0.20.0`, `avant 85-6`). Statut laissé
+  `drafted` (un MEDIUM : une passe de plus).
