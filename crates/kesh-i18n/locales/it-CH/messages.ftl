@@ -868,6 +868,19 @@ invoice-pdf-qr-amount = Importo
 invoice-pdf-qr-acceptance-point = Punto di accettazione
 invoice-pdf-qr-separate-before-paying = Da staccare prima del versamento
 
+# Story 85-6 — piede, numeri IVA, paese e menzioni IVA del PDF (anche in `I18N_KEYS`).
+invoice-pdf-net = Netto
+invoice-pdf-gross = Lordo
+invoice-pdf-vat-on = su
+invoice-pdf-company-vat-number = N. IVA
+invoice-pdf-customer-vat-number = N. IVA cliente
+invoice-pdf-country = Paese
+invoice-pdf-mention-exempt = Esportazione o prestazione esente dall'IVA svizzera (art. 23 LIVA)
+invoice-pdf-mention-abroad = Prestazione fornita all'estero, non soggetta all'IVA svizzera
+invoice-pdf-mention-reverse-charge = Inversione contabile: imposta dovuta dal destinatario (reverse charge)
+invoice-pdf-mention-reporting-procedure = Trasferimento con la procedura di notifica (art. 38 LIVA)
+invoice-pdf-mention-excluded = Prestazione esclusa dall'imposta (art. 21 LIVA)
+
 invoice-pdf-error-invoice-not-validated = La fattura deve essere convalidata prima di generare il PDF.
 error-invoice-cancelled = La fattura è annullata da una nota di credito: il suo PDF non può essere prodotto e nessun documento è stato fissato.
 error-invoice-pdf-gone = Il PDF emesso di questa fattura è introvabile: il file { $sha256 }.pdf manca nella directory dei documenti (KESH_DOCUMENTS_DIR). Ripristinatelo dal backup di questa directory; in alternativa, un amministratore può fissare di nuovo la fattura.

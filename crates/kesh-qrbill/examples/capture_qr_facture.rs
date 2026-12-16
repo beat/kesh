@@ -15,14 +15,20 @@
 //! (`49-1b-*.pdf`) — commentaire entre deux lignes, sur plusieurs paragraphes, long et
 //! coupé, sur un avoir, titre de section (rendu comme un commentaire jusqu'à la 49-3) — et,
 //! en témoin, une facture de lignes chiffrées seulement.
+//!
+//! Story 85-6 (AC-15) : les pièces `85-6-*.pdf` — facture à deux taux avec son pied (en
+//! français et en allemand), exportation (mention, sans pied), prestation à l'étranger à un
+//! client de l'UE (autoliquidation, N° TVA du client, pays), avoir, pièce ancienne au format
+//! compact, émetteur assujetti sans IDE (N° TVA dans le bloc de droite).
 
 use std::path::PathBuf;
 
 use chrono::NaiveDate;
+use kesh_qrbill::fixtures::{piece_de_test, pied_code, pied_par_ligne};
 use kesh_qrbill::validation::build_qrr;
 use kesh_qrbill::{
-    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, InvoiceVatLinePdf, LinePdfKind,
-    QrBillData, QrBillI18n, Reference, generate_credit_note_pdf_with_date,
+    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LangueTaux, LinePdfKind,
+    MentionTva, QrBillData, QrBillI18n, Reference, generate_credit_note_pdf_with_date,
     generate_qr_bill_pdf_with_date,
 };
 use printpdf::OffsetDateTime;
@@ -183,30 +189,16 @@ fn facture() -> InvoicePdfData {
         creditor_name: "Robert Schneider SA".into(),
         creditor_address_lines: vec!["Rue du Lac 1268".into(), "2501 Biel".into()],
         creditor_ide: Some("CHE-123.456.789".into()),
-        creditor_phone: None,
-        creditor_email: None,
-        creditor_website: None,
         debtor_name: "Pia Rutschmann".into(),
         debtor_address_lines: vec!["Marktgasse 28".into(), "9400 Rorschach".into()],
-        debtor_client_number: None,
-        lines: vec![InvoiceLinePdf {
+        ..piece_de_test(vec![InvoiceLinePdf {
             kind: LinePdfKind::Priced,
             description: "Conseil".into(),
             quantity: Decimal::new(10, 0),
             unit_price: Decimal::new(12_000, 2),
             vat_rate: Decimal::new(770, 2),
             line_total: Decimal::new(120_000, 2),
-        }],
-        subtotal_ht: Decimal::new(120_000, 2),
-        vat_lines: vec![InvoiceVatLinePdf {
-            rate_percent: Decimal::new(770, 2),
-            amount: Decimal::new(9_240, 2),
-        }],
-        rounding: Decimal::ZERO,
-        total: Decimal::new(129_240, 2),
-        currency: Currency::Chf,
-        origin_reference: None,
-        reminder: None,
+        }])
     }
 }
 
@@ -237,30 +229,95 @@ fn ligne_49(
 /// lignes ; une ligne non chiffrée porte zéro), arrondi à 5 centimes compris : le réglage
 /// par défaut d'une société (revue P1, L3).
 fn facture_49(numero: &str, lines: Vec<InvoiceLinePdf>) -> InvoicePdfData {
-    let subtotal_ht: Decimal = lines.iter().map(|l| l.line_total).sum();
-    let mut vat_lines: Vec<InvoiceVatLinePdf> = Vec::new();
-    for l in lines.iter().filter(|l| l.vat_rate > Decimal::ZERO) {
-        let tva = (l.line_total * l.vat_rate / Decimal::new(100, 0)).round_dp(2);
-        match vat_lines.iter_mut().find(|v| v.rate_percent == l.vat_rate) {
-            Some(v) => v.amount += tva,
-            None => vat_lines.push(InvoiceVatLinePdf {
-                rate_percent: l.vat_rate,
-                amount: tva,
-            }),
-        }
-    }
-    let brut = subtotal_ht + vat_lines.iter().map(|v| v.amount).sum::<Decimal>();
+    let brut = pied_par_ligne(&lines, Decimal::ZERO).brut;
     let vingt = Decimal::new(20, 0);
     let rounding = (brut * vingt).round() / vingt - brut;
     InvoicePdfData {
         invoice_number: numero.into(),
+        pied: pied_par_ligne(&lines, rounding),
         lines,
-        subtotal_ht,
-        vat_lines,
-        rounding,
-        total: brut + rounding,
         ..facture()
     }
+}
+
+/// Une ligne chiffrée d'une unité de la capture 85-6 : description, prix (centimes), taux
+/// (centièmes).
+fn ligne_85(description: &str, prix: i64, taux: i64) -> InvoiceLinePdf {
+    ligne_49(LinePdfKind::Priced, description, 1, prix, taux)
+}
+
+/// Les pièces de la recette visuelle de la Story 85-6 : `(nom, langue, avoir ?, corps)`.
+/// Pièces codées (code 1) sauf la pièce ancienne au format compact.
+fn pieces_85_6() -> Vec<(&'static str, &'static str, bool, InvoicePdfData)> {
+    let deux_taux = vec![
+        ligne_85("Conseil", 100_000, 810),
+        ligne_85("Livres", 20_000, 260),
+    ];
+    let codee =
+        |numero: &str, lignes: Vec<InvoiceLinePdf>, mentions: Vec<MentionTva>| InvoicePdfData {
+            invoice_number: numero.into(),
+            pied: pied_code(&lignes, Decimal::ZERO, 1),
+            lines: lignes,
+            mentions,
+            creditor_vat_number: Some("CHE-123.456.789 TVA".into()),
+            ..facture()
+        };
+    let mut allemand = codee("F-2026-0201", deux_taux.clone(), vec![]);
+    allemand.creditor_vat_number = Some("CHE-123.456.789 MWST".into());
+    let mut ue = codee(
+        "F-2026-0203",
+        vec![ligne_85("Conseil (prestation à l'étranger)", 250_000, 0)],
+        vec![MentionTva::ALetranger, MentionTva::Autoliquidation],
+    );
+    ue.debtor_name = "Muster GmbH".into();
+    ue.debtor_address_lines = vec!["Hauptstrasse 1".into(), "10115 Berlin".into()];
+    ue.debtor_vat_number = Some("DE123456789".into());
+    ue.supply_country = Some("DE".into());
+    let mut avoir = codee("AV-2026-0201", deux_taux.clone(), vec![]);
+    avoir.origin_reference = Some("F-2026-0201".into());
+    avoir.due_date = None;
+    avoir.payment_terms = None;
+    let anciennes: Vec<InvoiceLinePdf> = (1..=5)
+        .map(|i| {
+            ligne_49(
+                LinePdfKind::Priced,
+                &format!("Prestation {i}"),
+                i,
+                3_331,
+                if i % 2 == 1 { 810 } else { 260 },
+            )
+        })
+        .collect();
+    let mut sans_ide = codee("F-2026-0205", deux_taux.clone(), vec![]);
+    sans_ide.creditor_ide = None;
+    vec![
+        (
+            "85-6-deux-taux-fr",
+            "fr",
+            false,
+            codee("F-2026-0201", deux_taux.clone(), vec![]),
+        ),
+        ("85-6-deux-taux-de", "de", false, allemand),
+        (
+            "85-6-exportation-fr",
+            "fr",
+            false,
+            codee(
+                "F-2026-0202",
+                vec![ligne_85("Machine exportée", 500_000, 0)],
+                vec![MentionTva::Exoneree],
+            ),
+        ),
+        ("85-6-client-ue-fr", "fr", false, ue),
+        ("85-6-avoir-fr", "fr", true, avoir),
+        (
+            "85-6-piece-ancienne-compact-fr",
+            "fr",
+            false,
+            facture_49("F-2026-0204", anciennes),
+        ),
+        ("85-6-sans-ide-fr", "fr", false, sans_ide),
+    ]
 }
 
 /// Les pièces de la recette visuelle de la Story 49-1b : `(nom, avoir ?, corps)`.
@@ -371,13 +428,44 @@ fn main() {
             generate_credit_note_pdf_with_date(&corps, &fr_avoir, date)
         } else {
             let donnees = QrBillData {
-                amount: Some(corps.total.round_dp(2)),
+                amount: Some(corps.pied.total.round_dp(2)),
                 unstructured_message: Some(format!("Facture {}", corps.invoice_number)),
                 ..base.clone()
             };
             generate_qr_bill_pdf_with_date(&donnees, &corps, &fr, date)
         }
         .expect("PDF 49-1b rendu");
+        let chemin = dossier.join(format!("{nom}.pdf"));
+        std::fs::write(&chemin, pdf).expect("PDF écrit");
+        println!("{}", chemin.display());
+    }
+    // Story 85-6 — le pied, les mentions et les numéros TVA (AC-15).
+    for (nom, langue, est_avoir, corps) in pieces_85_6() {
+        let (code, ftl) = LANGUES
+            .iter()
+            .find(|(l, _)| *l == langue)
+            .expect("langue de la capture");
+        let langue_taux = match *code {
+            "fr" => LangueTaux::Fr,
+            "de" => LangueTaux::De,
+            _ => LangueTaux::En,
+        };
+        let i18n = QrBillI18n::depuis_ftl(ftl).avec_langue_taux(langue_taux);
+        let pdf = if est_avoir {
+            let mut i18n = i18n;
+            i18n.entries.insert("invoice-pdf-title", "Avoir".into());
+            i18n.entries
+                .insert("invoice-pdf-number", "N° d'avoir".into());
+            generate_credit_note_pdf_with_date(&corps, &i18n, date)
+        } else {
+            let donnees = QrBillData {
+                amount: Some(corps.pied.total.round_dp(2)),
+                unstructured_message: Some(format!("Facture {}", corps.invoice_number)),
+                ..base.clone()
+            };
+            generate_qr_bill_pdf_with_date(&donnees, &corps, &i18n, date)
+        }
+        .expect("PDF 85-6 rendu");
         let chemin = dossier.join(format!("{nom}.pdf"));
         std::fs::write(&chemin, pdf).expect("PDF écrit");
         println!("{}", chemin.display());

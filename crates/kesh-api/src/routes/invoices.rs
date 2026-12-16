@@ -1242,10 +1242,30 @@ pub async fn validate_invoice_handler(
             company.id,
         )
         .await?;
+        // Story 85-6 (AC-4, C-6-11) — les mentions que le PDF pourra imprimer : codes des
+        // lignes et client tel que la validation le figera (pays de l'adresse, numéro TVA ;
+        // 85-4a AC-12), comptées comme à une date assujettie. Un contact absent laisse
+        // `validate_invoice` le refuser.
+        let codes = crate::routes::invoice_pdf_service::codes_de_mention(
+            &state.pool,
+            company.id,
+            lignes.iter().map(|l| l.vat_code_id),
+        )
+        .await?;
+        let contact =
+            contacts::find_by_id_in_company(&state.pool, brouillon.contact_id, company.id).await?;
+        let mentions = crate::routes::invoice_pdf_service::mentions_du_controle(
+            &codes,
+            contact.as_ref().and_then(|c| c.address_country.as_deref()),
+            contact.as_ref().and_then(|c| c.vat_number.as_deref()),
+        );
         crate::routes::invoice_pdf_service::controler_la_capacite_du_pdf(
             &lignes,
             brouillon.vat_rounding,
             arrondi,
+            &mentions,
+            brouillon.payment_terms.is_some(),
+            &state.i18n,
         )?;
     }
     // Review P3 : utiliser directement le résultat transactionnel au lieu

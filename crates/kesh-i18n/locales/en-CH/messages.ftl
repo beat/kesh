@@ -868,6 +868,19 @@ invoice-pdf-qr-amount = Amount
 invoice-pdf-qr-acceptance-point = Acceptance point
 invoice-pdf-qr-separate-before-paying = Separate before paying in
 
+# Story 85-6 — PDF footer, VAT numbers, country and VAT notes (also in `I18N_KEYS`).
+invoice-pdf-net = Net
+invoice-pdf-gross = Gross
+invoice-pdf-vat-on = on
+invoice-pdf-company-vat-number = VAT No.
+invoice-pdf-customer-vat-number = Customer VAT No.
+invoice-pdf-country = Country
+invoice-pdf-mention-exempt = Export or supply exempt from Swiss VAT (art. 23 VAT Act)
+invoice-pdf-mention-abroad = Supply made abroad, not subject to Swiss VAT
+invoice-pdf-mention-reverse-charge = Reverse charge: VAT payable by the recipient
+invoice-pdf-mention-reporting-procedure = Transfer under the notification procedure (art. 38 VAT Act)
+invoice-pdf-mention-excluded = Supply excluded from the scope of VAT (art. 21 VAT Act)
+
 invoice-pdf-error-invoice-not-validated = The invoice must be validated before generating a PDF.
 error-invoice-cancelled = The invoice is cancelled by a credit note: its PDF cannot be produced, and no document was frozen.
 error-invoice-pdf-gone = The issued PDF of this invoice cannot be found: the file { $sha256 }.pdf is missing from the documents directory (KESH_DOCUMENTS_DIR). Restore it from the backup of that directory; failing that, an administrator can refreeze the invoice.

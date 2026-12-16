@@ -21,6 +21,7 @@ pub mod freezes;
 pub mod fx;
 pub mod fx_revaluation;
 pub mod juridiction;
+pub mod mentions_tva;
 pub mod pied;
 #[cfg(any(test, feature = "test-support"))]
 pub mod pied_generateur;

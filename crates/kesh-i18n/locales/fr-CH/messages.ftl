@@ -925,6 +925,22 @@ invoice-pdf-qr-amount = Montant
 invoice-pdf-qr-acceptance-point = Point de dépôt
 invoice-pdf-qr-separate-before-paying = A détacher avant le versement
 
+# Story 85-6 — le pied, les numéros TVA, le pays et les mentions de TVA du PDF.
+# ⚠️ Ces clés vivent AUSSI dans `I18N_KEYS`/`DEFAULT_EN` (kesh-qrbill). Caractères WinAnsi
+# seulement (police intégrée du PDF). Les mentions d'exonération et d'autoliquidation sont
+# « à confirmer » (Q-6-1, Q-6-2).
+invoice-pdf-net = Net
+invoice-pdf-gross = Brut
+invoice-pdf-vat-on = sur
+invoice-pdf-company-vat-number = N° TVA
+invoice-pdf-customer-vat-number = N° TVA client
+invoice-pdf-country = Pays
+invoice-pdf-mention-exempt = Exportation ou prestation exonérée de la TVA suisse (art. 23 LTVA)
+invoice-pdf-mention-abroad = Prestation fournie à l'étranger, non soumise à la TVA suisse
+invoice-pdf-mention-reverse-charge = Autoliquidation par le destinataire (reverse charge)
+invoice-pdf-mention-reporting-procedure = Transfert selon la procédure de déclaration (art. 38 LTVA)
+invoice-pdf-mention-excluded = Prestation exclue du champ de l'impôt (art. 21 LTVA)
+
 # Messages d'erreur PDF (6 clés — codes applicatifs + causes détaillées)
 invoice-pdf-error-invoice-not-validated = La facture doit être validée avant de pouvoir être générée en PDF.
 error-invoice-cancelled = La facture est annulée par un avoir : son PDF ne peut pas être produit, et aucun document n'a été figé.

@@ -13,6 +13,7 @@ use kesh_qrbill::analyse_filigrane::{
     bloc_du_filigrane, couleur_de_remplissage_avant, en_texte, premier_tj_hors, sans,
 };
 use kesh_qrbill::empreinte::operations;
+use kesh_qrbill::fixtures::piece_de_test;
 use kesh_qrbill::types::I18N_KEYS;
 use kesh_qrbill::{
     Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillData,
@@ -55,31 +56,18 @@ fn donnees() -> (QrBillData, InvoicePdfData) {
         invoice_number: "SP-1".into(),
         invoice_date: NaiveDate::from_ymd_opt(2026, 11, 28).unwrap(),
         due_date: NaiveDate::from_ymd_opt(2026, 12, 28),
-        payment_terms: None,
         creditor_name: "Robert Schneider SA".into(),
         creditor_address_lines: vec!["Rue du Lac 1268".into(), "2501 Biel".into()],
-        creditor_ide: None,
-        creditor_phone: None,
-        creditor_email: None,
-        creditor_website: None,
         debtor_name: "Client Exemple Sàrl".into(),
         debtor_address_lines: vec!["Rue du Lac 1268".into(), "2501 Biel".into()],
-        debtor_client_number: None,
-        lines: vec![InvoiceLinePdf {
+        ..piece_de_test(vec![InvoiceLinePdf {
             kind: LinePdfKind::Priced,
             description: "Prestation".into(),
             quantity: dec!(1),
             unit_price: dec!(100.00),
             vat_rate: dec!(8.10),
             line_total: dec!(100.00),
-        }],
-        subtotal_ht: dec!(100.00),
-        vat_lines: vec![],
-        rounding: dec!(0),
-        total: dec!(108.10),
-        currency: Currency::Chf,
-        origin_reference: None,
-        reminder: None,
+        }])
     };
     (data, invoice)
 }
