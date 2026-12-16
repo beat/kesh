@@ -571,6 +571,6 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
   ligne, du décompte et du repli réécrits (C-8a1-13). LOW remédiés : « chiffres en toutes lettres » → numéros écrits
   en dur (AC-8) ; rôle `Base` du point d'émission du formulaire précisé (AC-6, la ligne `Tax` passe la boucle) ;
   mutation M-S3 (repli sans jugement du gel) ajoutée ; renvoi de la condition (a) de Q-8a1-1 à AC-4 à AC-7 ; retrait
-  d'indentation de l'AC-8. Citations du code relues au `grep -nF`/`sed -n` (inventaire de l'AC-9 recompté : neuf
+  d'indentation de l'AC-8. Citations du code relues au `grep -nF`/`sed -n` (inventaire de l'AC-9 recompté : dix
   appels hors tests, identiques au tableau ; deux sites de `LigneCodeeLue` ; `ALL` à neuf ; consommateurs de `ALL`
   sans `match`). Statut `drafted` (un MEDIUM remédié : passe suivante requise).
