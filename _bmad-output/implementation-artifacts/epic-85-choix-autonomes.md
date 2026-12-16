@@ -97,7 +97,7 @@ réponse éventuelle.
   `integ-123` (85-3, tête 0f70bb996, 8874/8874, 29 ignorés ; ses onze crates recompilées depuis `e85-epic`, relevé au
   journal) ; la tête actuelle n'en diffère que par `sprint-status.yaml`, d'où aucun rejeu. Les gates de fin d'epic,
   joués dans ce worktree, restent le filet final.
-- **C-0-17** (orchestrateur, sur décision de Beat transmise par le coordinateur, 2026-12-13 ; M3 de la revue P1 de
+- **C-0-17** (orchestrateur, sur décision du décideur TVA transmise par le coordinateur, 2026-12-13 ; M3 de la revue P1 de
   85-7a) — **Un code d'achat « sans impôt préalable » entre au jeu suisse.** Hors champ : aucune TVA, aucune base
   déclarée, aucun chiffre du formulaire. Toute ligne d'achat d'une année servie reste codée ; **aucune exemption** des
   lignes à taux 0 ; l'utilisateur choisit sciemment entre « sans TVA » et « acquisition », et un fournisseur étranger

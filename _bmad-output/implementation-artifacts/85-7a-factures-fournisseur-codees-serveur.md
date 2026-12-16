@@ -893,7 +893,7 @@ CLAUDE.md, § *Review Iteration Rule*). À l'étape 0, le développement relit e
   se réécrit pas) ; LOW-2 — `GET /vat-codes/proposal?context=purchase_document` ne connaît pas la TVA de la ligne et
   peut rendre le code sans impôt préalable : `docs/api-external.md` le dit ; transmis à 85-7b (l'écran ne l'applique
   pas à une ligne qui porte une TVA). **Boucle close.** Tendance : P1 0/0/3/7 (Opus) → P2 0/0/0/3 (Sonnet, complète) →
-  P3 0/1/1/4 (Opus, complète : SANSIP, décision M3 de Beat) → P4 0/0/1/4 (Sonnet, complète) → P5 0/0/0/2 (Opus,
+  P3 0/1/1/4 (Opus, complète : SANSIP, décision M3 du décideur TVA) → P4 0/0/1/4 (Sonnet, complète) → P5 0/0/0/2 (Opus,
   ciblée). Gates au dernier commit de code `7aacaf155` : nextest complète 8969/8969 (29 ignorés), front 8930, E2E
   partiel 23 (fournisseur, 88 au lot P3) ; textes reformulés vérifiés par une nextest ciblée (`textes_coherents`,
   `reports_e2e`). Statut `done` après fusion (orchestrateur).
