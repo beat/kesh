@@ -1,6 +1,6 @@
 # Story 85-8a2 : Le rappel se rend toujours, et la règle de méthode vaut pour toute proposition
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 85 « Les documents codés » (TVA-5). Story **née du découpage de 85-8a** (décision du coordinateur du
 2026-12-16 : 85-8a → 85-8a1 + 85-8a2) ; elle reprend les **parties A et B** de 85-8a — le repli du rappel et
@@ -683,3 +683,4 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
   `if pied.taux_positifs().next().is_none() && rounding.is_zero()` pour l'arrondi seul) et `recap_lines` du tag
   (`v0.26.1:crates/kesh-qrbill/src/pdf.rs:2159`, `if inv.vat_lines.is_empty() && rounding.is_zero()`), citer les lignes lues
   au Change Log. Statut `drafted`.
+- 2026-12-16 — **Validation close au plafond de huit passes** (orchestrateur ; règle de clôture au plafond) : la P8 a corrigé un MEDIUM (matrice du test `le_rappel_d_une_piece_d_avant_l_epic_se_rend` : arrondi seul, taux à 0 %) sans passe de plus ; **recontrôle obligatoire à l'étape 0 du développement**, ligne lue citée au Change Log (`pdf.rs:1383`, `v0.26.1:pdf.rs:2159`, et la matrice de l'AC-9-bis). Statut `ready-for-dev`.
