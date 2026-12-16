@@ -1676,7 +1676,9 @@ development_status:
   85-4b-articles-factures-codes-ecran: done  # 2026-12-14 revue de code P1 (0/0/3/8), P2 (0/0/1/4), P3 ciblée (0/0/0/2) ; front 9151 ; fusionnée (catalogues i18n : deux blocs gardés) ; refs #396
   85-5-diminutions-codees: done  # 2026-12-16 revue de code P1 (0/1/2/9, H1 comptable), P2 (0/0/2/2, partielle), P3 (0/0/2/8), P4 (0/0/3/4), P5 ciblée (0/0/1/4), P6 ciblée (0/0/0/5) ; nextest 9015, front 9168 ; fusionnée (117a9b1be) ; refs #391
   85-6-factures-avoirs-imprimes: review  # revue de code P1 (0/0/4/6) ; remédiation en cours (mise en page compacte, autoliquidation non déclenchée)
-  85-6b-mention-autoliquidation: backlog  # 2026-12-16 décision de Beat (a)+(b) : attribut du code dédié et case par facture ; migration ; après 85-6
+  85-6b-mention-autoliquidation: split  # 2026-12-16 découpée en 85-6b1 (serveur, migration) et 85-6b2 (écran), splitting préventif
+  85-6b1-autoliquidation-serveur: drafted  # 2026-12-16 attribut du code dédié, case par facture, rendu, API, sauvegarde ; migration ; après 85-6
+  85-6b2-autoliquidation-ecran: drafted  # 2026-12-16 case du formulaire, fiche, dialogue des codes, miroir TS ; sans migration ; après 85-6b1
   85-7a-factures-fournisseur-codees-serveur: done  # 2026-12-14 revue de code P1 (0/0/3/7), P2 (0/0/0/3), P3 (0/1/1/4, SANSIP), P4 (0/0/1/4), P5 ciblée (0/0/0/2) ; nextest 8969/8969 ; fusionnée ; #396
   85-7b-factures-fournisseur-codees-ecran: done  # 2026-12-15 revue de code P1 (0/0/6/7), P2 (0/0/0/5), P3 ciblée (0/0/1/1, SANSIP en TDFN), P4 ciblée (0/0/0/2) ; nextest 8971, front 9244 ; fusionnée
   85-8-solde: ready-for-dev
