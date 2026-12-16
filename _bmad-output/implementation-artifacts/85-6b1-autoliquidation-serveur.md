@@ -126,8 +126,8 @@ Sans objet pour la fiche : la fiche d'origine demandait une dérogation (borne d
 petite partie écran) ; **l'orchestrateur a découpé malgré tout**, le 2026-12-16, selon les étiquettes [S]/[E]. Le
 couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu par 85-6b2. ⚠️ L'epic compte ainsi
 **douze** stories (85-1, 85-2, 85-3, 85-4a, 85-4b, 85-5, 85-6, 85-6b1, 85-6b2, 85-7a, 85-7b, 85-8), au-delà de la
-borne de huit à dix des consignes : décision de l'orchestrateur, à écrire au fichier d'epic, qui dit encore « Dix
-stories » (relevé de la validation P1).
+borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fichier d'epic (« douze depuis le
+2026-12-16 », relevé de la validation P2).
 
 ## Acceptance Criteria
 
@@ -162,6 +162,15 @@ stories » (relevé de la validation P1).
      (entrées existantes `vat_code.*`, aucune action neuve). L'export CSV `vat_codes` ajoute la colonne
      `reverse_charge` **en fin de ligne** (`true`/`false` par `fmt_bool`, comme les autres booléens du fichier —
      `csv_tables.rs:177-178` ; validation P1).
+   - **Lecture du corps** (validation P2) : `VatCodeBody` porte `reverse_charge: Option<Option<bool>>` (désérialiseur à
+     double option : absent ≠ `null`) ou `Option<serde_json::Value>` ; `Option<bool>` seul confondrait absent et `null`
+     (comme `active` aujourd'hui) et ne tiendrait pas AC-1. Au `POST`, absent = `false`. Au `PUT`, l'attribut effectif
+     (absent = valeur lue) n'est connu qu'**après** la lecture du code : `valider_code` du `PUT` (règle différée,
+     `Regles::Differees`) et `ne_fait_que_desactiver` s'évaluent sur cette valeur effective, jamais sur un `false` posé
+     par `analyser` ; le refus d'un `PUT` qui change le genre ou le chiffre d'un code à attribut nomme `reverseCharge`
+     (voulu : il faut envoyer `reverseCharge: false`). Les deux chaînes d'aide de `impl_validation_extractor!`
+     (`VatCodeBody`, `UpdateVatCodeBody`) listent `reverseCharge`. Tests : `PUT` sans le champ avec changement de genre
+     sur `PSETRUE` ; `null` ; `"oui"`.
    - **Constructions de `VatCodeRules`** : les quatre de `crates/kesh-api/tests/textes_coherents.rs` (garde G31,
      l. 5134, 5287, 5321, 5361) posent `reverse_charge: false` ; G31 reste **inchangée et verte** dans cette fiche (ses
      règles se déduisent de `valider_code` avec l'attribut à faux). **Partage du fichier** : 85-6b1 n'y ajoute que
@@ -236,7 +245,7 @@ stories » (relevé de la validation P1).
    branche de l'epic : `services/factures.rs:402` (déstructuration), `kesh-reconciliation/src/matching.rs:333`,
    `kesh-db/src/repositories/reconciliation.rs:1610`, `routes/invoice_email.rs:1657`, `exports/csv_tables.rs:2488`,
    `routes/invoice_pdf_service.rs:1390` et `:1460` (tests ; `:1610` et `:1680` sur la branche de 85-6) et les tests
-   d'intégration ; les `Invoice { … }` de `routes/reconciliation.rs:1029` et `reconciliation_group.rs:748` sont des
+   d'intégration ; **`NewInvoice { … }` (116 constructions hors définition, presque toutes des tests d'intégration de `kesh-api`, plus `kesh-seed/src/pieges.rs:573` et `backup.rs:2699`) et `InvoiceUpdate { … }` (18) reçoivent `reverse_charge: None` : relevé au 2026-12-16 par `grep -rnE "NewInvoice \{|InvoiceUpdate \{" crates`, à refaire à l'étape 0** ; les `Invoice { … }` de `routes/reconciliation.rs:1029` et `reconciliation_group.rs:748` sont des
    variantes d'énumération, non des constructions) ; `NewInvoice` et `InvoiceUpdate` portent `reverse_charge: Option<bool>`,
    écrit tel quel par `create` et `update` ; `is_no_op_change` le compare (changer **seulement** la case est une
    modification : test) ; `invoice_snapshot_json` porte `reverseCharge` (`null`, `true`, `false`). L'export CSV
@@ -261,7 +270,7 @@ stories » (relevé de la validation P1).
      `DE` + numéro → vrai ; `GR` + numéro `EL…` → vrai ; `PSETR` seul (`sale`, 221, faux) + `DE` + numéro → faux ;
      `EXPORT` seul (`sale`, 220, faux) + `DE` + numéro → faux ; code dédié + `CH`, `LI`, `GB`, `US`, `null` → faux ;
      code dédié + `DE` sans numéro (`null`) ou numéro blanc (`"  "`) → faux ; `codes: []` → faux ; deux lignes, `PSETR`
-     et code dédié → vrai. **Le format du fichier est un contrat avec 85-6b2** : toute évolution se fait ici et se
+     et code dédié → vrai. **`nom` est unique et non vide pour chaque cas** (le Vitest de 85-6b2 s'en sert dans ses messages d'échec ; le test Rust l'assure aussi). **Le format du fichier est un contrat avec 85-6b2** : toute évolution se fait ici et se
      recopie là.
 6. **AC-6 (ancien AC-6) — Le brouillon, par l'API.**
    - Requêtes `POST /api/v1/invoices` et `PUT /api/v1/invoices/{id}` : champ facultatif `reverseCharge` (`true`,
@@ -276,11 +285,12 @@ stories » (relevé de la validation P1).
      « l'absence se lit, le zéro ment ») : facture validée (rien ne se propose plus) et toutes les autres routes qui
      rendent une `InvoiceResponse` sans la calculer — dont la **dévalidation** (`unvalidate_invoice_handler`), qui
      rend un brouillon : un `null` y affirmerait « aucune proposition » sans l'avoir calculée (validation P1) ;
-     l'écran relit la facture par le `GET`. La proposition se calcule par **une seule
+     l'écran de la fiche garde la réponse de la dévalidation (`invoices/[id]/+page.svelte:667`) : la relecture par le `GET` qui lui rend la proposition est prise en charge par 85-6b2. La proposition se calcule par **une seule
      fonction** de `sale_documents_vat` (`kesh-db`), appelée par `preparer_brouillon` (POST, PUT : codes tels
      qu'ils seront écrits, proposition comprise) et par `get_invoice` pour un brouillon (lecture des codes des lignes
      en une requête scopée par société, `find_by_ids_for_company`) ; le service partagé `services::factures::detail`
      (MCP) n'est pas modifié.
+   - **Signatures** (validation P2) : `preparer_brouillon` reçoit en plus le choix de la requête (`Option<bool>`) et `BrouillonPrepare` porte `reverse_charge_proposee` et les avertissements d'AC-8 ; `get_invoice` d'un brouillon lit le contact scopé par société (`address_country`, `vat_number`) et les codes des lignes, puis appelle la même fonction ; la partie pure reste `proposer_autoliquidation`.
    - Avertissements du brouillon (AC-8) ajoutés à `warnings` des réponses `POST` et `PUT`, calculés sur la case
      **effective** (choix, sinon proposition).
 7. **AC-7 (ancien AC-7) — La validation fige la case.** Dans `validate_invoice`, après la relecture du contact dans la
@@ -426,7 +436,7 @@ stories » (relevé de la validation P1).
   `l_autoliquidation_n_est_jamais_declenchee`) et les écrire au Dev Agent Record ; horodatage de migration libre
   (`git show origin/main:crates/kesh-db/migrations`, `git branch -a` et chaque branche, AC-3) ;
   version publiée portant le jeu suisse (AC-2). *(La lecture de la charte d'interface est à 85-6b2.)*
-- [ ] T1 — Tests d'abord (AC-17) ; vecteurs communs (AC-5) ; inventaire d'AC-14 et des constructions de `Invoice`,
+- [ ] T1 — Tests d'abord (AC-17) ; inventaire chiffré des constructions (`CodeLu` : 46 sites dans 12 fichiers ; `NewInvoice` et `InvoiceUpdate`, AC-4 ; sites du nombre de codes du jeu : `vat_codes_libelles.rs:75`, `onboarding_audit_e2e.rs:444, 1420, 1807`, `admin_full_import_e2e.rs:6538`, `vat_codes_e2e.rs:260, 942`, `vat_codes.rs` de `kesh-core` `:445, :1159`, `vat_codes.rs` de `kesh-db` `:548`, et tout test qui fixe l'identifiant d'un code du jeu installé à neuf, que `PSETRUE` décale) ; vecteurs communs (AC-5) ; inventaire d'AC-14 et des constructions de `Invoice`,
   `VatCodeRules`, `VatCodeFields`, `CodeLu`, `CodeDeMention`.
 - [ ] T2 — `kesh-core` : attribut et règle (`valider_code`, `VatCodeRuleError::ReverseChargeNotAllowed`), `PSETRUE`
   au jeu, `proposer_autoliquidation`, `autoliquidation_effective`, avertissements, `mentions_du_document` étendue.
@@ -621,3 +631,10 @@ stories » (relevé de la validation P1).
   sans attribut (précédent `SANSIP`) ; `update_in_tx` ; lignes des constructions `Invoice` relevées ; Q-6b-4 :
   issue P3, ouverte par l'orchestrateur ; epic à douze stories signalé ; chemin de `pied_tests.rs`. Statut laissé
   `drafted` (MEDIUM trouvés : une passe de plus est due).
+- 2026-12-16 — **Validation P2** (passe complète, modèle Sonnet). Décompte avant remédiation : **0 CRITICAL, 0 HIGH,
+  2 MEDIUM, 4 LOW**. MEDIUM remédiés : lecture du corps d'un code (absent ≠ `null`, attribut effectif connu après lecture
+  du code au `PUT`, règle et désactivation seule sur cette valeur, chaînes d'aide de l'extracteur) ; inventaire des
+  constructions de `NewInvoice` (116) et `InvoiceUpdate` (18), absentes de T1 et d'AC-4. LOW remédiés : signatures de
+  `preparer_brouillon` et du `GET` d'un brouillon (AC-6) ; phrase fausse « l'écran relit par le `GET` » après la
+  dévalidation (relevé croisé de 85-6b2, repris par 85-6b2) ; `nom` de cas unique et non vide (AC-5, relevé croisé) ;
+  « Dix stories » périmé dans la dérogation ; sites du nombre de codes du jeu et de `CodeLu` (T1).
