@@ -235,7 +235,7 @@ fn lignes_pdf(lines: &[InvoiceLine]) -> Vec<InvoiceLinePdf> {
 /// le pré-filtre ([`depasse_le_prefiltre`] : lignes de la pièce et [`MAX_LINES_PER_PDF`]) —
 /// dans cet ordre, le refus du pré-filtre ne se lit que pour une pièce que le contrôle
 /// accepte, où sa place de 9 est juste. Ni compte bancaire ni société : la validation
-/// n'acquiert aucun prérequis neuf. Le bloc de rappel n'est pas réservé (décision de Guy du
+/// n'acquiert aucun prérequis neuf. Le bloc de rappel n'est pas réservé (décision du mainteneur du
 /// 2026-11-20).
 ///
 /// # Errors

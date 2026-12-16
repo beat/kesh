@@ -1216,7 +1216,7 @@ pub struct LignesHorsPage {
 /// lignes de note ([`lignes_de_note`], comptées comme si elles s'imprimaient) et les lignes des
 /// conditions de paiement au-delà de la première ([`lignes_des_conditions`], `conditions` : le
 /// texte de la pièce) —, **sans** bloc de rappel : un rappel d'une
-/// facture qui remplit juste sa page peut être refusé au rendu (décision de Guy du 2026-11-20,
+/// facture qui remplit juste sa page peut être refusé au rendu (décision du mainteneur du 2026-11-20,
 /// limite écrite au manuel ; plusieurs pages : #1374). Le pré-filtre `MAX_LINES_PER_PDF` de
 /// `kesh-api`, sur le nombre de lignes de la pièce, est hors de cette fonction.
 ///
