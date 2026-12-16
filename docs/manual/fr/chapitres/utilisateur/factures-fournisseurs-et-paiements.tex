@@ -450,7 +450,7 @@ Le repassage en brouillon est refusé, et la fiche dit pourquoi et quoi faire d'
           clôturé~;
     \item l'écriture d'achat porte un \textbf{code TVA} et sa date tombe dans une
           \textbf{période de TVA déposée}~: la contre-passation
-          changerait un décompte déposé~; la raison, à la place du bouton, nomme la période.
+          changerait un décompte déposé~; le repassage est refusé au clic, et le message le dit.
           Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur
           de rouvrir le décompte. Ce refus vient avant celui du verrou de période~;
     \item la date de l'achat ou de la contre-passation est sous le \textbf{verrou de période}~:
@@ -732,7 +732,10 @@ jusqu'à celui-ci, en commençant par le plus récent), le \textbf{lettrage} de 
 son paiement est figé par une période close (un administrateur fait reculer le verrou avant la
 date la plus récente du lettrage et/ou rouvre les exercices clôturés, selon la cause ---
 \S\ref{sec:verrou-periode}), un compte de l'achat
-a été \textbf{archivé} (réactivez-le), l'achat est dans une \textbf{période verrouillée} (sa
+a été \textbf{archivé} (réactivez-le), l'écriture d'achat porte un \textbf{code TVA} et tombe dans
+une \textbf{période de TVA déposée} (la raison nomme la période~: corrigez par une écriture datée
+d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte), l'achat est dans une
+\textbf{période verrouillée} (sa
 date est au plus tard la borne du verrou, indiquée~: un administrateur fait reculer le verrou
 avant sa date), ou la facture figure dans un \textbf{lot de paiement en cours} (annulez d'abord le
 lot s'il n'a pas été téléchargé~; sinon, un administrateur libère la facture du lot,
