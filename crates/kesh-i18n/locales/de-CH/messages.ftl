@@ -868,6 +868,19 @@ invoice-pdf-qr-amount = Betrag
 invoice-pdf-qr-acceptance-point = Annahmestelle
 invoice-pdf-qr-separate-before-paying = Vor der Einzahlung abzutrennen
 
+# Story 85-6 — Fuss, MWST-Nummern, Land und MWST-Vermerke des PDF (auch in `I18N_KEYS`).
+invoice-pdf-net = Netto
+invoice-pdf-gross = Brutto
+invoice-pdf-vat-on = auf
+invoice-pdf-company-vat-number = MWST-Nr.
+invoice-pdf-customer-vat-number = MWST-Nr. Kunde
+invoice-pdf-country = Land
+invoice-pdf-mention-exempt = Von der Schweizer MWST befreite Leistung (Art. 23 oder 107 MWSTG)
+invoice-pdf-mention-abroad = Im Ausland erbrachte Leistung, nicht der Schweizer MWST unterstellt
+invoice-pdf-mention-reverse-charge = Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge)
+invoice-pdf-mention-reporting-procedure = Übertragung im Meldeverfahren (Art. 38 MWSTG)
+invoice-pdf-mention-excluded = Von der Steuer ausgenommene Leistung (Art. 21 MWSTG)
+
 invoice-pdf-error-invoice-not-validated = Die Rechnung muss validiert sein, bevor ein PDF erzeugt werden kann.
 error-invoice-cancelled = Die Rechnung ist durch eine Gutschrift storniert: Ihr PDF kann nicht erstellt werden, und es wurde kein Dokument festgeschrieben.
 error-invoice-pdf-gone = Das ausgestellte PDF dieser Rechnung ist nicht auffindbar: Die Datei { $sha256 }.pdf fehlt im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR). Stellen Sie sie aus der Sicherung dieses Verzeichnisses wieder her; andernfalls kann ein Administrator die Rechnung neu festschreiben.
@@ -4646,7 +4659,7 @@ projects-reassign-confirm = Bestätigen
 projects-reassign-done = Analytisches Konto geändert.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
-error-invoice-lines-do-not-fit-pdf = Die Positionen dieser Rechnung passen nicht auf die Seite ihres PDFs: Benötigt werden { $besoin } Zeilen, die Seite bietet { $place }. Entfernen Sie Positionen, kürzen Sie die Kommentare oder verteilen Sie die Positionen auf zwei Rechnungen. Die Rechnung bleibt ein Entwurf.
+error-invoice-lines-do-not-fit-pdf = Die Positionen dieser Rechnung passen nicht auf die Seite ihres PDFs: Benötigt werden { $besoin } Zeilen, die Seite bietet { $place }, nachdem der MWST-Fuss, die MWST-Vermerke und die Zahlungsbedingungen platziert sind. Entfernen Sie Positionen, kürzen Sie die Kommentare oder die Zahlungsbedingungen oder verteilen Sie die Positionen auf zwei Rechnungen. Die Rechnung bleibt ein Entwurf.
 
 # Epic 49 — Story 49-1c (#1242) : la ligne de commentaire de la facture client
 invoice-line-add-comment = Kommentar

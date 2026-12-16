@@ -868,6 +868,19 @@ invoice-pdf-qr-amount = Amount
 invoice-pdf-qr-acceptance-point = Acceptance point
 invoice-pdf-qr-separate-before-paying = Separate before paying in
 
+# Story 85-6 — PDF footer, VAT numbers, country and VAT notes (also in `I18N_KEYS`).
+invoice-pdf-net = Net
+invoice-pdf-gross = Gross
+invoice-pdf-vat-on = on
+invoice-pdf-company-vat-number = VAT No.
+invoice-pdf-customer-vat-number = Customer VAT No.
+invoice-pdf-country = Country
+invoice-pdf-mention-exempt = Supply exempt from Swiss VAT (art. 23 or 107 VAT Act)
+invoice-pdf-mention-abroad = Supply made abroad, not subject to Swiss VAT
+invoice-pdf-mention-reverse-charge = Reverse charge: VAT payable by the recipient
+invoice-pdf-mention-reporting-procedure = Transfer under the notification procedure (art. 38 VAT Act)
+invoice-pdf-mention-excluded = Supply excluded from the scope of VAT (art. 21 VAT Act)
+
 invoice-pdf-error-invoice-not-validated = The invoice must be validated before generating a PDF.
 error-invoice-cancelled = The invoice is cancelled by a credit note: its PDF cannot be produced, and no document was frozen.
 error-invoice-pdf-gone = The issued PDF of this invoice cannot be found: the file { $sha256 }.pdf is missing from the documents directory (KESH_DOCUMENTS_DIR). Restore it from the backup of that directory; failing that, an administrator can refreeze the invoice.
@@ -4652,7 +4665,7 @@ projects-reassign-confirm = Confirm
 projects-reassign-done = Analytical account changed.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
-error-invoice-lines-do-not-fit-pdf = The lines of this invoice do not fit on the page of its PDF: they need { $besoin } lines, the page offers { $place }. Remove lines, shorten the comments, or split the lines across two invoices. The invoice remains a draft.
+error-invoice-lines-do-not-fit-pdf = The lines of this invoice do not fit on the page of its PDF: they need { $besoin } lines, the page offers { $place } once the VAT footer, the VAT notes and the payment terms are placed. Remove lines, shorten the comments or the payment terms, or split the lines across two invoices. The invoice remains a draft.
 
 # Epic 49 — Story 49-1c (#1242) : la ligne de commentaire de la facture client
 invoice-line-add-comment = Comment

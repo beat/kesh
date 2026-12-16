@@ -1242,10 +1242,23 @@ pub async fn validate_invoice_handler(
             company.id,
         )
         .await?;
+        // Story 85-6 (AC-4, C-6-11) — les mentions que le PDF pourra imprimer : celles des
+        // codes des lignes, comptées comme à une date assujettie ; aucune ne dépend du
+        // client (revue P1, M-2 et L-6).
+        let codes = crate::routes::invoice_pdf_service::codes_de_mention(
+            &state.pool,
+            company.id,
+            lignes.iter().map(|l| l.vat_code_id),
+        )
+        .await?;
+        let mentions = crate::routes::invoice_pdf_service::mentions_du_controle(&codes);
         crate::routes::invoice_pdf_service::controler_la_capacite_du_pdf(
             &lignes,
             brouillon.vat_rounding,
             arrondi,
+            &mentions,
+            brouillon.payment_terms.as_deref(),
+            &state.i18n,
         )?;
     }
     // Review P3 : utiliser directement le résultat transactionnel au lieu

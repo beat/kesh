@@ -289,6 +289,12 @@ factures fournisseur.
   dialogues de l'avoir et du solde) : tableaux faits main (TA1 : lignes de l'avoir, règlements), bandeau des
   avertissements par `InvoiceWarnings` de 85-4b et non `Notice` (ME4, composant à créer), date native du dialogue du
   solde (FO6, cf. #1897), en-tête de fiche sans `DetailHeader` (TE3). Aucun n'est corrigeable sans composant commun.
+- **Hors epic — la facture sur plusieurs pages (#1374)** (85-6, revue de code P1, M-1 ; décision du décideur TVA
+  du 2026-12-16) : la mise en page compacte de 85-6 (conditions de paiement sur la ligne du total, mentions en petit corps)
+  ramène le cas courant à quatre lignes logées, mais une facture codée à deux taux, arrondie, avec deux mentions n'en
+  loge que deux. Le remède durable est un PDF sur plusieurs pages, chantier de mise en page et de capacité (rendu,
+  contrôle de la validation, QR sur la dernière page) trop large pour un epic de documents codés : **un epic séparé**,
+  non une reprise de charte.
 
 ## Notes de version
 

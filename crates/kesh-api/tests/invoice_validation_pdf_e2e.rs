@@ -268,7 +268,7 @@ async fn ecritures(pool: &MySqlPool) -> i64 {
 /// La phrase fr-CH du refus (catalogue `error-invoice-lines-do-not-fit-pdf`).
 fn phrase(besoin: usize, place: usize) -> String {
     format!(
-        "Les lignes de cette facture ne tiennent pas sur la page de son PDF : elles demandent {besoin} lignes, la page en offre {place}. Retirez des lignes, raccourcissez les commentaires, ou répartissez les lignes sur deux factures. La facture reste un brouillon."
+        "Les lignes de cette facture ne tiennent pas sur la page de son PDF : elles demandent {besoin} lignes, la page en offre {place}, une fois placés le pied de TVA, les mentions de TVA et les conditions de paiement. Retirez des lignes, raccourcissez les commentaires ou les conditions de paiement, ou répartissez les lignes sur deux factures. La facture reste un brouillon."
     )
 }
 

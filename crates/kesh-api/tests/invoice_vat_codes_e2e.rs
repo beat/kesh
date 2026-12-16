@@ -833,11 +833,12 @@ async fn les_annees_non_servies_gardent_l_ecriture_actuelle_avec_un_avertissemen
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn une_piece_per_line_ecrit_une_base_par_ligne_sans_ecart_averti(pool: MySqlPool) {
     let m = monter(&pool).await;
-    // Six lignes (la page du PDF en offre six avec le récapitulatif) de 0.185 à
-    // 8,1 % : TVA par ligne 0.01 chacune, 0.06 en tout, quand line_vat_amount
-    // (1.11, 8.1) vaut 0.09 — un écart de 0.03, au-delà d'un centime : agrégées
-    // en une base, elles feraient avertir (M14).
-    let lignes: Vec<Value> = (0..6)
+    // Cinq lignes (la page du PDF d'une pièce codée en offre cinq avec le pied
+    // complet — net, TVA, brut — depuis la Story 85-6 ; six avec l'ancien
+    // récapitulatif) de 0.185 à 8,1 % : TVA par ligne 0.01 chacune, 0.05 en tout,
+    // quand line_vat_amount (0.925, 8.1) vaut 0.07 — un écart de 0.02, au-delà
+    // d'un centime : agrégées en une base, elles feraient avertir (M14).
+    let lignes: Vec<Value> = (0..5)
         .map(|i| {
             json!({ "description": format!("L{i}"), "quantity": "1", "unitPrice": "0.185",
                 "vatRate": "8.1", "vatCodeId": m.codes.normal })
@@ -857,11 +858,11 @@ async fn une_piece_per_line_ecrit_une_base_par_ligne_sans_ecart_averti(pool: MyS
     let l = lignes_ecriture(&pool, je).await;
     assert_eq!(
         l.iter().filter(|x| x.4.as_deref() == Some("base")).count(),
-        6
+        5
     );
     assert_eq!(
         l.last().unwrap().2,
-        dec!(0.06),
+        dec!(0.05),
         "TVA par ligne sommée : {l:?}"
     );
     let audit = trace(&pool, "invoice.validated", id).await;

@@ -27,8 +27,8 @@ use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
 use crate::routes::invoice_pdf_service::{
-    CauseRefusPdf, build_i18n, entete_de_la_societe, ligne_pdf, map_qrbill_error, refus,
-    sanitize_filename, split_lines,
+    CauseRefusPdf, TvaDuDocument, build_i18n, codes_de_mention, entete_de_la_societe, ligne_pdf,
+    map_qrbill_error, numero_tva_imprime, refus, sanitize_filename, split_lines,
 };
 use crate::routes::invoices::FooterResponse;
 
@@ -270,20 +270,29 @@ pub async fn create_credit_note(
 /// construction. Un test posé dans `kesh-qrbill` ne pourrait donc pas voir un
 /// champ oublié côté avoir — il resterait vert. C'est le seul niveau où la
 /// couverture de l'avoir est réelle.
+///
+/// Story 85-6 — `pied` : le pied de l'avoir (règle de sa facture, arrondi recopié) ; `tva` :
+/// la TVA du document, lue à la date de l'avoir (C-6-13) avec le pays et le numéro TVA de
+/// la **facture d'origine** (AC-9, AC-10) ; `suffixe_tva` : le suffixe des numéros suisses
+/// dans la langue du rendu.
 #[allow(clippy::too_many_arguments)]
 fn build_credit_note_pdf_data(
     cn: &CreditNote,
     pdf_lines: Vec<InvoiceLinePdf>,
     contact: &kesh_db::entities::Contact,
     company: &kesh_db::entities::Company,
-    subtotal_ht: Decimal,
-    vat_lines: Vec<kesh_qrbill::InvoiceVatLinePdf>,
-    ttc: Decimal,
+    pied: Pied,
+    tva: &TvaDuDocument,
+    suffixe_tva: &str,
     origin_reference: Option<String>,
 ) -> InvoicePdfData {
     // Story 66-1a (F6) — l'en-tête de l'AVOIR vient de la même fonction que celui de la
     // facture et du spécimen : plus aucune copie des six champs.
-    let entete = entete_de_la_societe(company);
+    let entete = entete_de_la_societe(company, tva.numero_societe.as_deref());
+    let creditor_vat_number = entete
+        .vat_number
+        .as_deref()
+        .map(|n| numero_tva_imprime(n, suffixe_tva));
     InvoicePdfData {
         invoice_number: cn
             .credit_note_number
@@ -310,10 +319,11 @@ fn build_credit_note_pdf_data(
         // l'un des deux sites oubliait de renseigner le champ.
         debtor_client_number: contact.client_number.clone(),
         lines: pdf_lines,
-        subtotal_ht,
-        vat_lines,
-        rounding: cn.rounding_amount,
-        total: ttc,
+        pied,
+        mentions: tva.mentions.clone(),
+        creditor_vat_number,
+        debtor_vat_number: tva.numero_client_imprime(suffixe_tva),
+        supply_country: tva.pays.clone(),
         currency: Currency::Chf,
         origin_reference,
         // Un avoir n'est jamais un rappel (Story 25-4-b2).
@@ -343,15 +353,22 @@ pub async fn get_credit_note_pdf(
         // Story 35-2a (D8) — la clé de l'avoir, et non celle de la facture.
         .ok_or_else(|| refus(CauseRefusPdf::ContactAbsentAvoir))?;
 
-    // Numéro de la facture d'origine (pour la référence affichée).
-    let origin_number: Option<String> =
-        sqlx::query_scalar("SELECT invoice_number FROM invoices WHERE id = ? AND company_id = ?")
-            .bind(cn.invoice_id)
-            .bind(company.id)
-            .fetch_optional(&state.pool)
-            .await
-            .map_err(|e| AppError::Database(kesh_db::errors::map_db_error(e)))?
-            .flatten();
+    // Numéro de la facture d'origine (pour la référence affichée) ; Story 85-6 (AC-9,
+    // AC-10) : son pays et son numéro TVA figés, que l'avoir reprend (il n'en porte pas).
+    let (origin_number, supply_country, customer_vat_number): (
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ) = sqlx::query_as(
+        "SELECT invoice_number, supply_country, customer_vat_number FROM invoices \
+         WHERE id = ? AND company_id = ?",
+    )
+    .bind(cn.invoice_id)
+    .bind(company.id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|e| AppError::Database(kesh_db::errors::map_db_error(e)))?
+    .unwrap_or_default();
 
     let pdf_lines: Vec<InvoiceLinePdf> = lines
         .iter()
@@ -371,27 +388,37 @@ pub async fn get_credit_note_pdf(
     // #246 (Story 21-2a), même arithmétique que le débit créance.
     // Story 25-4-c4-a : arrondi figé recopié de la facture compris. Story 90-1 :
     // le même helper que le détail et le `POST`.
-    // Story 85-3 : le pied de l'avoir, selon sa règle (celle de sa facture).
+    // Story 85-3 : le pied de l'avoir, selon sa règle (celle de sa facture) — montants
+    // positifs, la contre-passation gère le signe ; le PDF « Avoir » présente les montants
+    // crédités. Story 85-6 : construit une fois, le rendu le lit tel quel.
     let pied = credit_note_pied(&cn, &lines)?;
-    let ttc: Decimal = pied.total;
-    // #151 : récap TVA de l'avoir (montants positifs — la contre-passation gère
-    // le signe séparément ; le PDF « Avoir » présente les montants crédités).
-    let subtotal_ht: Decimal = pied.net;
-    let vat_lines = crate::routes::invoice_pdf_service::vat_lines_pdf(&pied);
+    // Story 85-6 (AC-8, C-6-13) — la TVA de l'avoir, lue à SA date ; ses codes sont ceux
+    // recopiés de la facture (85-2), le pays et le numéro ceux de la facture d'origine.
+    let codes =
+        codes_de_mention(&state.pool, company.id, lines.iter().map(|l| l.vat_code_id)).await?;
+    let tva = TvaDuDocument::lire(
+        &state.pool,
+        company.id,
+        cn.date,
+        &codes,
+        supply_country,
+        customer_vat_number,
+    )
+    .await?;
 
+    // i18n facture + surcharge titre/numéro « Avoir » (clés credit-note-pdf-*). La langue
+    // reste celle de l'installation (C-6-7, défaut existant tracé hors de la 85-6).
+    let mut i18n = build_i18n(&state.i18n, state.config.locale);
     let pdf_data = build_credit_note_pdf_data(
         &cn,
         pdf_lines,
         &contact,
         &company,
-        subtotal_ht,
-        vat_lines,
-        ttc,
+        pied,
+        &tva,
+        i18n.get("invoice-pdf-vat"),
         origin_number,
     );
-
-    // i18n facture + surcharge titre/numéro « Avoir » (clés credit-note-pdf-*).
-    let mut i18n = build_i18n(&state.i18n, state.config.locale);
     i18n.entries.insert(
         "invoice-pdf-title",
         state
@@ -536,12 +563,51 @@ mod tests {
             vec![],
             &contact(),
             &company_with_contact_details(),
-            dec!(234.52),
-            vec![],
-            dec!(234.50),
+            credit_note_pied(&cn, &[]).unwrap(),
+            &TvaDuDocument::default(),
+            "TVA",
             None,
         );
-        assert_eq!(data.rounding, dec!(-0.02));
+        assert_eq!(data.pied.arrondi, dec!(-0.02));
+    }
+
+    /// Le pied d'un avoir sans ligne (les tests de l'en-tête n'en lisent pas les montants).
+    fn pied_vide(cn: &CreditNote) -> Pied {
+        credit_note_pied(cn, &[]).unwrap()
+    }
+
+    /// **Story 85-6 (AC-9, AC-10, AC-11)** — l'AVOIR porte les mentions, le numéro TVA de la
+    /// société mis en forme, et le pays et le numéro du client que lui passe sa route (ceux
+    /// de la facture d'origine) — au site de construction de l'avoir, que le rendu partagé
+    /// ne peut pas discriminer de celui de la facture.
+    #[test]
+    fn credit_note_pdf_carries_the_vat_of_the_document() {
+        let tva = TvaDuDocument {
+            mentions: vec![
+                kesh_core::accounting::mentions_tva::MentionTva::ALetranger,
+                kesh_core::accounting::mentions_tva::MentionTva::Exclue,
+            ],
+            numero_societe: Some("CHE109322551".into()),
+            numero_client: Some("FR12345678901".into()),
+            pays: Some("FR".into()),
+        };
+        let data = build_credit_note_pdf_data(
+            &credit_note(),
+            vec![],
+            &contact(),
+            &company_with_contact_details(),
+            pied_vide(&credit_note()),
+            &tva,
+            "IVA",
+            Some("F-2026-0001".into()),
+        );
+        assert_eq!(data.mentions, tva.mentions);
+        assert_eq!(
+            data.creditor_vat_number.as_deref(),
+            Some("CHE-109.322.551 IVA")
+        );
+        assert_eq!(data.debtor_vat_number.as_deref(), Some("FR12345678901"));
+        assert_eq!(data.supply_country.as_deref(), Some("FR"));
     }
 
     #[test]
@@ -552,9 +618,9 @@ mod tests {
             vec![],
             &contact(),
             &company,
-            dec!(100.00),
-            vec![],
-            dec!(100.00),
+            pied_vide(&credit_note()),
+            &TvaDuDocument::default(),
+            "TVA",
             None,
         );
 
@@ -604,9 +670,9 @@ mod tests {
             vec![],
             &c,
             &company_with_contact_details(),
-            dec!(100.00),
-            vec![],
-            dec!(100.00),
+            pied_vide(&credit_note()),
+            &TvaDuDocument::default(),
+            "TVA",
             None,
         );
 
@@ -627,9 +693,9 @@ mod tests {
             vec![],
             &contact(),
             &company_with_contact_details(),
-            dec!(100.00),
-            vec![],
-            dec!(100.00),
+            pied_vide(&credit_note()),
+            &TvaDuDocument::default(),
+            "TVA",
             None,
         );
         assert_eq!(data.debtor_client_number, None);

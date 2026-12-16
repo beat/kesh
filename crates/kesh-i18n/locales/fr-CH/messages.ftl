@@ -925,6 +925,22 @@ invoice-pdf-qr-amount = Montant
 invoice-pdf-qr-acceptance-point = Point de dépôt
 invoice-pdf-qr-separate-before-paying = A détacher avant le versement
 
+# Story 85-6 — le pied, les numéros TVA, le pays et les mentions de TVA du PDF.
+# ⚠️ Ces clés vivent AUSSI dans `I18N_KEYS`/`DEFAULT_EN` (kesh-qrbill). Caractères WinAnsi
+# seulement (police intégrée du PDF). La mention d'autoliquidation n'est déclenchée par
+# rien (revue P1, M-2 ; Q-6-1 ouverte) ; le texte du chiffre 220 est neutre (Q-6-2).
+invoice-pdf-net = Net
+invoice-pdf-gross = Brut
+invoice-pdf-vat-on = sur
+invoice-pdf-company-vat-number = N° TVA
+invoice-pdf-customer-vat-number = N° TVA client
+invoice-pdf-country = Pays
+invoice-pdf-mention-exempt = Prestation exonérée de la TVA suisse (art. 23 ou 107 LTVA)
+invoice-pdf-mention-abroad = Prestation fournie à l'étranger, non soumise à la TVA suisse
+invoice-pdf-mention-reverse-charge = Autoliquidation par le destinataire (reverse charge)
+invoice-pdf-mention-reporting-procedure = Transfert selon la procédure de déclaration (art. 38 LTVA)
+invoice-pdf-mention-excluded = Prestation exclue du champ de l'impôt (art. 21 LTVA)
+
 # Messages d'erreur PDF (6 clés — codes applicatifs + causes détaillées)
 invoice-pdf-error-invoice-not-validated = La facture doit être validée avant de pouvoir être générée en PDF.
 error-invoice-cancelled = La facture est annulée par un avoir : son PDF ne peut pas être produit, et aucun document n'a été figé.
@@ -4727,7 +4743,7 @@ projects-reassign-confirm = Confirmer
 projects-reassign-done = Compte analytique changé.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
-error-invoice-lines-do-not-fit-pdf = Les lignes de cette facture ne tiennent pas sur la page de son PDF : elles demandent { $besoin } lignes, la page en offre { $place }. Retirez des lignes, raccourcissez les commentaires, ou répartissez les lignes sur deux factures. La facture reste un brouillon.
+error-invoice-lines-do-not-fit-pdf = Les lignes de cette facture ne tiennent pas sur la page de son PDF : elles demandent { $besoin } lignes, la page en offre { $place }, une fois placés le pied de TVA, les mentions de TVA et les conditions de paiement. Retirez des lignes, raccourcissez les commentaires ou les conditions de paiement, ou répartissez les lignes sur deux factures. La facture reste un brouillon.
 
 # Epic 49 — Story 49-1c (#1242) : la ligne de commentaire de la facture client
 invoice-line-add-comment = Commentaire
