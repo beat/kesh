@@ -233,11 +233,25 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
    `pdf.rs:645-654`) ; une pièce d'avant l'epic n'a ni code (aucune mention), ni case d'autoliquidation (`NULL` :
    décochée), ni note. **Le correctif est l'AC-1/AC-2 lui-même**, non un format propre au rappel : le pied complet
    coûte une ligne de 4,5 mm de plus que l'ancien, et tout bloc non vide a une étape qui en libère exactement une
-   (étape 1 s'il y a un règlement, étape 2 s'il y a des frais ; un bloc vide ne coûte rien) ; le rappel garde le pied
+   (étape 1 s'il y a un règlement, étape 2 s'il y a des frais ; un bloc vide ne coûte rien). **Énumération des
+   configurations (P8)** : avec `k` taux positifs, `z` taux à 0 % et `r` = 1 si l'arrondi est non nul, l'ancien
+   récapitulatif compte `1 + k + z + r` lignes (vide si la pièce n'a ni taux ni arrondi, `recap_lines`,
+   `v0.26.1:…/pdf.rs:2152-2190`), le pied complet `2 + k + r` (vide sans taux positif ni arrondi,
+   `lignes_du_pied`, `pdf.rs:1371-1425`) : écart `1 − z` ligne. `z ≥ 1` ou pied vide : le pied complet ne coûte pas plus
+   qu'au tag ; `z = 0` avec `k ≥ 1` ou `r = 1` (un taux, deux taux, un arrondi seul) : une ligne de plus, libérée par
+   l'étape 1 ou 2 si le bloc est non vide (`REMINDER_LINE_STEP` = `PIED_PAS` = 4,5, `pdf.rs:2551`, `1067` : égalité
+   exacte en `f32`, tous les pas sont des multiples de 0,5), sans effet si le bloc est vide (le rappel n'ajoute rien à sa
+   facture, qui se rend). Les conditions ne coûtent rien (réduites à une ligne par l'étape 3, comme le fait déjà le rendu
+   de la facture, `pdf.rs:845-877`), ni les mentions ni les notes (pièce d'avant l'epic : aucune) ; une pièce que le
+   format complet ne loge pas pour sa facture prend le compact (`1 + k + r` lignes, jamais plus que l'ancien) ; zéro, un
+   ou deux taux, arrondi, quatre langues (le nombre de lignes ne dépend pas de la langue) : aucune configuration ne
+   reste refusée. Le rappel garde le pied
    de sa facture (C-6-14 — rendre le rappel au format compact quand sa facture est au format complet le
    contredirait). **Un test le prouve** (`le_rappel_d_une_piece_d_avant_l_epic_se_rend`, `pdf.rs`, module `tests`) :
-   pièces non codées (aucun `code_id` au pied), pour {aucun pied ; un taux positif ; deux taux ; un taux et un
-   arrondi} × les trois blocs non vides {réglé et frais ; réglé seul ; frais seuls}, chacune pleine à la limite du
+   pièces non codées (aucun `code_id` au pied), pour {aucun pied (ni taux ni arrondi) ; un taux positif ; deux taux ;
+   un taux et un arrondi ; **un arrondi seul** (société non assujettie, total arrondi aux 5 centimes : le pied complet
+   *Net*, *Brut*, *Arrondi* compte trois lignes contre deux, *Sous-total* et *Arrondi*, au tag) ; un taux positif et
+   un taux à 0 % ; un taux à 0 % seul} × les trois blocs non vides {réglé et frais ; réglé seul ; frais seuls}, chacune pleine à la limite du
    tag — `n` = place du rappel au tag, calculée au test par la formule du tag écrite en clair (première ligne
    159 mm, pas 5 mm, plancher `SEP_Y + 15 + (4,5 × lignes de l'ancien récapitulatif + 1) + 4,5 × lignes du bloc`)
    et vérifiée sur l'exemple ci-dessus (3) —, conditions courtes et de 200 caractères, dans les quatre langues : le
@@ -339,7 +353,8 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
   paiement présente, montant de la QR égal au dû augmenté des frais ; conditions de paiement absentes à l'étape 4
   seulement.
 - `le_rappel_d_une_piece_d_avant_l_epic_se_rend` (AC-9-bis) : pièces non codées pleines à la limite du rappel au tag
-  `v0.26.1` (formule du tag écrite au test, exemple 3 lignes vérifié) ; le rappel se rend, avec le pied de sa facture.
+  `v0.26.1` (formule du tag écrite au test, exemple 3 lignes vérifié), dont l'arrondi seul et les taux à 0 % ; le rappel
+  se rend, avec le pied de sa facture.
   Rouge sur la tête de l'epic (cas (ii) relevé à la P7).
 
 **kesh-core** : AC-7 (g) — table `proposer_code` × {genre `None`, `Vente`, `Achat`} × {`Effective`, `NetTaxRate`,
@@ -648,3 +663,23 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
   `v0.26.0` pour le rendu), décompte à refaire à T0 si un tag plus récent paraît. En-tête et pré-filtre sans
   régression (relevé à l'AC-9-bis). Aucun nom de personne ni de modèle. Décompte : 0/0/2/2 ; passe ciblée, modèle A.
   Statut `drafted` (deux MEDIUM ; passe P8 ciblée requise).
+- 2026-12-16 — **Validation P8 (ciblée sur la P7)**, passe ciblée, modèle B. Lentille : la remédiation de la P7
+  (`fb83171cd`), relue au code du tag `v0.26.1` (`pdf.rs:741-752`, `913-924`, `2152-2190`, `2256-2262` : récapitulatif
+  `1 + k + z + r` lignes, bloc de rappel réservé, conditions non réservées) et de la tête (`format_du_pied`
+  `1311-1348`, `lignes_du_pied` `1371-1425`, `plancher_des_lignes` `1100-1114`, réduction des conditions `845-877`,
+  constantes `1067`, `2551`). La conclusion de la P7 (« l'AC-1/AC-2 corrige le cas (ii) ») est **vraie** pour toutes les
+  configurations énumérées (écart du pied complet à l'ancien récapitulatif : `1 − z` ligne, libérée par l'étape 1 ou 2 ;
+  bloc vide, pied vide, `z ≥ 1`, pied compact, conditions longues, mentions et notes absentes, langues : sans refus
+  nouveau). Avant remédiation : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW. MEDIUM-1 : la matrice du test omettait l'**arrondi
+  seul** (société non assujettie, total arrondi aux 5 centimes : trois lignes de pied complet contre deux au tag, donc
+  la même régression que « un taux ») et les taux à 0 % (pied moins haut qu'au tag) ; un repli qui ne testerait que la
+  présence d'un taux positif aurait passé la matrice → énumération écrite à l'AC-9-bis et matrice complétée (arrondi
+  seul, un taux et un taux à 0 %, un taux à 0 % seul), *Tests prescrits* alignés. Renvoi à #1374 relu : juste (pré-filtre
+  à neuf lignes, `v0.26.1:…/invoice_pdf_service.rs:80`). Mutation M-A6 : couvre l'étape 0 pour toutes les cellules à
+  `z = 0` ; la seconde branche (format compact forcé) rougit par l'égalité du pied. Grep de la valeur (« aucun pied »,
+  « un taux et un arrondi ») : seuls sites, l'AC-9-bis et les *Tests prescrits*, alignés. Aucun nom de personne ni de
+  modèle. Décompte : 0/0/1/0 ; passe ciblée, modèle B. **Le recontrôle de cette remédiation se fera à l'étape 0 du
+  développement** (dernière passe permise, plafond de huit) : relire `lignes_du_pied` (`pdf.rs:1371-1425`, ligne 1383
+  `if pied.taux_positifs().next().is_none() && rounding.is_zero()` pour l'arrondi seul) et `recap_lines` du tag
+  (`v0.26.1:crates/kesh-qrbill/src/pdf.rs:2159`, `if inv.vat_lines.is_empty() && rounding.is_zero()`), citer les lignes lues
+  au Change Log. Statut `drafted`.
