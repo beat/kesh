@@ -617,7 +617,7 @@ Réponse : `200` et l'écriture, même forme que le `PUT` (lue dans la transacti
 ```
 
 - `kind` : `purchase` ou `sale` ; `accountId` : la charge (achat) ou le produit (vente) ; `counterpartyAccountId` : la trésorerie, le débiteur ou le créancier, différent de `accountId` ;
-- `vatCodeId` (facultatif) : le code ; absent, il est **proposé** par le compte, comme par `GET /vat-codes/proposal` (le défaut du compte s'il est valide pour la méthode, sinon son équivalent) ;
+- `vatCodeId` (facultatif) : le code ; absent, il est **proposé** par le compte, comme par `GET /vat-codes/proposal` (le défaut du compte s'il est valide pour la méthode et offert à celle-ci — le code sans impôt préalable ne l'est qu'en méthode effective —, sinon son équivalent) ;
 - `amount` : le montant de la pièce, **HT ou TTC selon la convention de l'année** (`pricesIncludeVat` du réglage de l'année ; la réponse le dit dans `amountMode`) ; en TDFN et au taux forfaitaire, toujours TTC ;
 - `invoicedVat` (facultatif) : la TVA de la pièce, **prise telle quelle** — jamais recalculée ; son écart à base × taux est averti (`warnings`), non corrigé. Absente, la TVA est calculée au taux de la catégorie du code à la date.
 
@@ -2149,13 +2149,13 @@ Un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé
 ```
 
 - **`vat`** d'une ligne : son attribut actuel, forme de l'objet `vat` d'une ligne d'écriture (§ « Lignes codées TVA »), **omis** sans code.
-- **La proposition** (`proposal`, candidates seulement) : le **défaut du compte**, s'il est actif et valide pour la méthode de l'année de l'écriture (`source: "account"`), sinon son **équivalent** pour cette méthode (`"equivalence"`) ; à une date non assujettie, seul un défaut hors champ ou une vente sans catégorie se propose. `group` : le groupe que prendrait la ligne (celui d'une **ligne de base** du même code dans l'écriture, sinon le plus petit numéro libre — jamais le groupe d'une ligne de TVA sans base). Sans proposition, `{ "vatCodeId": null, "reason": … }`, et la raison :
+- **La proposition** (`proposal`, candidates seulement) : le **défaut du compte**, s'il est actif, valide pour la méthode de l'année de l'écriture et offert à cette méthode (`source: "account"` ; le code sans impôt préalable n'est offert qu'en méthode effective, *depuis la release de l'Epic 85, story 85-8a2*), sinon son **équivalent** pour cette méthode (`"equivalence"`) ; à une date non assujettie, seul un défaut hors champ ou une vente sans catégorie se propose. `group` : le groupe que prendrait la ligne (celui d'une **ligne de base** du même code dans l'écriture, sinon le plus petit numéro libre — jamais le groupe d'une ligne de TVA sans base). Sans proposition, `{ "vatCodeId": null, "reason": … }`, et la raison :
 
 | `reason` | Sens |
 |---|---|
 | `NO_DEFAULT` | le compte ne porte aucun code par défaut |
 | `NOT_ASSESSED` | la société n'est pas assujettie à la date de l'écriture |
-| `DEFAULT_NOT_VALID` | le défaut est inactif ou non valide pour la méthode, sans équivalent actif et valide |
+| `DEFAULT_NOT_VALID` | le défaut est inactif, non valide pour la méthode ou non offert à la méthode (le code sans impôt préalable hors méthode effective), sans équivalent actif, valide et offert |
 | `RECEIVED_MODE` | l'année est décomptée selon les contre-prestations **reçues** : la TVA y naît du règlement, et le recodage ne s'y fait pas (refusé à l'application) |
 | `NET_RATE_VAT_LINE` | TDFN ou taux forfaitaire, et l'écriture porte une ligne sur un compte de TVA : corrigez-la d'abord (`PUT`), puis recodez-la (refusé à l'application) |
 | `VAT_LINE_TO_PAIR` | l'écriture porte une ligne sur un compte de TVA **sans code** : sa base et sa TVA se rattachent ensemble par l'appariement (§ « Apparier les lignes de TVA ») ; un code choisi à la main s'applique |
@@ -2572,9 +2572,10 @@ reporter).
 **Le code proposé** *(depuis la release de l'Epic 81, [#396](https://github.com/guycorbaz/kesh/issues/396))* :
 `GET /vat-codes/proposal?accountId=…&date=AAAA-MM-JJ` (tout rôle, clés d'API
 comprises) rend `{ "vatCodeId", "source", "method", "acquisitionCodeId" }` — le code par défaut du
-compte (`source: "account"`) s'il est actif et valide pour la méthode de l'année
-de la date, sinon son équivalent pour cette méthode, actif et valide
-(`source: "equivalence"`), sinon rien (`vatCodeId` et `source` à `null`) ;
+compte (`source: "account"`) s'il est actif, valide pour la méthode de l'année
+de la date et offert à cette méthode (le code sans impôt préalable ne l'est qu'en
+méthode effective, *depuis la release de l'Epic 85, story 85-8a2*), sinon son
+équivalent pour cette méthode, actif, valide et offert (`source: "equivalence"`), sinon rien (`vatCodeId` et `source` à `null`) ;
 `method` est la méthode de l'année (`effective`, `net_tax_rate`, `flat_rate`),
 `null` à une date non assujettie — où le défaut n'est proposé que s'il est actif et
 admis hors assujettissement (hors champ, ou vente sans catégorie de taux), jamais

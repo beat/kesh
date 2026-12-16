@@ -1733,8 +1733,12 @@ async fn interblocage_rejoue(pool: MySqlPool) {
 /// TVA en TDFN ou au forfait **avant** de lire les propositions des bases
 /// (`raison_d_ecriture`, `kesh-core/src/accounting/vat_recoding.rs`), si bien que la
 /// proposition de ce code n'y a aucun effet visible, avant comme après la story.
+///
+/// Ce test **ne rougit pas** sans le correctif de la story : il garde l'**ordre du retour
+/// anticipé** `NET_RATE_VAT_LINE`, rendu avant toute proposition (renommé à la revue de code
+/// P1, LOW-2 ; ancien nom `le_code_sans_impot_prealable_hors_effective_reste_a_rattacher`).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn le_code_sans_impot_prealable_hors_effective_reste_a_rattacher(pool: MySqlPool) {
+async fn l_appariement_ecarte_toute_ecriture_tdfn_avant_la_proposition(pool: MySqlPool) {
     let c = setup(&pool).await;
     inscrire(
         &pool,

@@ -187,6 +187,12 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
    Le correctif étant dans `proposer_code` (cœur), **aucun appelant ne le contourne** ; un appelant neuf qui écrirait
    sa propre proposition hors de `proposer_code` serait le seul site non résolu — aucun au relevé. Côté écran, le
    miroir `codeOffertALaMethode` (`vat-code-select.ts:140`) reste la règle du sélecteur, inchangée.
+   *(Annoté le 2026-12-17, revue de code P1, LOW-2 : la ligne « appariement → AC-7 (f′) » ne désigne pas une
+   couverture du correctif. En TDFN et au forfait, ce chemin n'a **aucun effet observable** de la proposition :
+   `raison_d_ecriture` rend `NET_RATE_VAT_LINE` avant toute proposition (`kesh-core/src/accounting/vat_recoding.rs:186-189`),
+   et une écriture sans ligne de TVA n'est pas listée. Le test (f′), renommé
+   `l_appariement_ecarte_toute_ecriture_tdfn_avant_la_proposition` (`vat_pairing_e2e.rs`), est une **garde de
+   l'ordre** de ce retour anticipé ; il ne rougit pas sans le correctif. Le site reste résolu par `proposer_code`.)*
 
 
 ### Partie A (suite) — ce qui ne disparaît jamais d'un rappel
@@ -257,6 +263,12 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
    et vérifiée sur l'exemple ci-dessus (3) —, conditions courtes et de 200 caractères, dans les quatre langues : le
    rappel se rend, et le pied imprimé est celui de la facture de la même pièce. Mutation **M-A6** (section
    *Mutations*).
+   *(Annoté le 2026-12-17, revue de code P1, LOW-3 : la formule de l'ancien récapitulatif écrite ci-dessus,
+   `1 + k + z + r`, est fausse ; l'ancien récapitulatif ne comptait jamais les taux nuls
+   (`v0.26.1:crates/kesh-qrbill/src/vat.rs:132`, `if vat_rate <= Decimal::ZERO { continue; }`) et comptait donc
+   **`1 + k + r`** lignes. L'écart au pied complet `2 + k + r` est d'une ligne pour toute pièce à pied non vide, quel
+   que soit `z` ; la conclusion (l'étape 1 ou 2 libère cette ligne, aucune configuration ne reste refusée) est
+   inchangée. Relevé à l'étape 0 du développement (Dev Agent Record), texte d'origine laissé tel quel.)*
 
 ### Documentation, contrat
 
@@ -826,3 +838,26 @@ complète), `final/` (gate frontend), `e2e-final*` (E2E partiel), `capture.log`.
   figé sans pouvoir rougir (appariement aveugle à la proposition en TDFN et au forfait). Mutations M-A1 à
   M-A6, M-B2 jouées rouges puis rétablies ; M-B1 = état de la tête (`rouge.log`). Gates : nextest complète
   9099/9099 (31 ignorés), front vert (Vitest 9319), E2E partiel 33/33, clippy et fmt verts. Statut `review`.
+- 2026-12-17 — **Revue de code P1**, passe complète, modèle A. Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW, tous
+  du périmètre, prémisses relues au code et justes ; corrigés en un lot (règle : un LOW de la story se corrige dans
+  la story). LOW-1 : `DEFAULT_NOT_VALID` et la proposition disent aussi « non offert à la méthode » (le code sans
+  impôt préalable hors méthode effective) — `docs/api-external.md` (table et phrase de la proposition du recodage,
+  `GET /vat-codes/proposal`, `vatCodeId` de l'assistant), doc de `RaisonSansProposition::DefaultNotValid` et de
+  `classer_candidate`, doc de `get_vat_code_proposal`, manuel `ecritures-comptables.tex` (« défaut non valide pour
+  la méthode de l'année ») ; valeur grepée (`actif et valide pour la méthode`, `inactif ou non valide`,
+  `valide pour la méthode, sinon`) : les cinq sites traités, la clé i18n `vat-recoding-reason-default-not-valid`
+  laissée (son conseil reste juste). LOW-2 : test (f′) renommé
+  `l_appariement_ecarte_toute_ecriture_tdfn_avant_la_proposition`, doc précisant qu'il garde l'ordre du retour
+  anticipé `NET_RATE_VAT_LINE` et ne rougit pas sans le correctif ; AC-8 annoté. LOW-3 : annotation datée sous
+  l'AC-9-bis, formule corrigée `1 + k + r` (`v0.26.1:…/vat.rs:132`), texte d'origine laissé. LOW-4 :
+  `un_rappel_se_rend_des_que_sa_facture_se_rend` réassère la réciproque (facture refusée ⇒ rappel refusé).
+  LOW-5 : `un_rappel_garde_ce_qui_ne_disparait_jamais` exige le libellé des frais avec leur montant, quatre
+  langues, cinq étapes (libellé seul et montant sur la même ligne aux étapes 0 à 3, segment « libellé montant » à
+  l'étape 4 ; la note des frais, qui commence par le libellé en anglais, ne le satisfait pas). LOW-6 : constantes
+  `TABLEAU_GAUCHE`, `COL_QTY_X`, `COL_UNIT_X` (`pdf.rs`), employées par `draw_invoice_section`, `x_du_pied`,
+  `disposition_sous_le_total` et deux tests de largeur des conditions ; valeurs inchangées (20, 110, 130 mm) ; les
+  abscisses lues dans le PDF par les tests restent en clair (oracle indépendant). Rien rejeté, rien renvoyé en
+  issue. Production touchée : `pdf.rs` (constantes, sans changement de valeur) et commentaires de doc. Gates : fmt
+  vert ; clippy `--workspace --all-targets -D warnings` vert (sur l'état du lot, donc après 8252319f2) ; nextest
+  ciblé (`kesh-qrbill`, `kesh-core`, `vat_pairing_e2e`, `vat_recoding_e2e`) 1205/1205 (4 ignorés) ; nextest
+  complète 9099/9099 (31 ignorés). Aucun `.ts` ni écran touché : ni front ni E2E. Statut `review`.

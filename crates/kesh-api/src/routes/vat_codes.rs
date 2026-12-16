@@ -656,7 +656,9 @@ pub struct ProposalResponse {
 
 /// `GET /api/v1/vat-codes/proposal?accountId=…&date=AAAA-MM-JJ` — le code TVA
 /// proposé pour un compte à une date (Story tva1-4b, AC-3) : le défaut du compte
-/// s'il est actif et valide pour la méthode en vigueur, sinon son équivalent,
+/// s'il est actif, valide pour la méthode en vigueur et offert à cette méthode
+/// (le code sans impôt préalable ne l'est qu'en méthode effective, Story
+/// 85-8a2), sinon son équivalent,
 /// sinon rien ; hors assujettissement, le défaut seulement s'il est admis.
 /// `accountId` d'une autre société → `404`. Les lectures se font dans une
 /// transaction de lecture (C-4b-p3-2), jamais validée.

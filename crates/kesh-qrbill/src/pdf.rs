@@ -610,7 +610,7 @@ fn draw_invoice_section(
     content_floor: f32,
     notes: &[String],
 ) -> Result<(), QrBillError> {
-    let left = 20.0;
+    let left = TABLEAU_GAUCHE;
     let mut y = PAGE_H - 20.0;
 
     // Creditor header (top-left). Le nom et l'adresse passent par `texte_imprime` : le
@@ -772,8 +772,8 @@ fn draw_invoice_section(
         return Err(QrBillError::HeaderOverflow(y));
     }
     let col_desc = left;
-    let col_qty = left + 90.0;
-    let col_unit = left + 110.0;
+    let col_qty = COL_QTY_X;
+    let col_unit = COL_UNIT_X;
     let col_vat = left + 140.0;
     let col_tot = left + 160.0;
 
@@ -1048,6 +1048,13 @@ fn draw_invoice_section(
 /// dépend pas de l'en-tête (un en-tête trop haut rend `HeaderOverflow`) : la capacité ne dépend
 /// que des lignes, du récapitulatif, du bloc de rappel et du plancher.
 const TABLEAU_Y: f32 = PAGE_H - 130.0;
+/// Marge gauche de la pièce et abscisse de la colonne des descriptions (`col_desc`), en mm.
+const TABLEAU_GAUCHE: f32 = 20.0;
+/// Abscisse de la colonne des quantités (`col_qty`), en mm : celle des libellés d'un pied complet.
+const COL_QTY_X: f32 = TABLEAU_GAUCHE + 90.0;
+/// Abscisse de la colonne des prix unitaires (`col_unit`), en mm : celle des libellés du pied
+/// compact, du total sans pied et du bloc de rappel.
+const COL_UNIT_X: f32 = TABLEAU_GAUCHE + 110.0;
 /// Descente des en-têtes de colonnes à leur filet, en mm.
 const TABLEAU_EN_TETES_PAS: f32 = 5.0;
 /// Descente du filet à la première ligne du tableau, en mm.
@@ -1133,9 +1140,9 @@ fn cle_du_total(pied: &Pied) -> &'static str {
 /// pied complet imprimé, `col_unit` (130 mm) sinon — sans pied ou au format compact.
 fn x_du_pied(format: FormatDuPied, pied_imprime: bool) -> f32 {
     if format == FormatDuPied::Complet && pied_imprime {
-        110.0
+        COL_QTY_X
     } else {
-        130.0
+        COL_UNIT_X
     }
 }
 
@@ -2757,7 +2764,7 @@ const SEPARATEUR_DES_SEGMENTS: &str = " · ";
 fn disposition_sous_le_total(e: &EntreeDisposition<'_>) -> Disposition {
     let largeur_conditions = largeur_des_conditions(e.x_pied);
     // La largeur libre à gauche de la colonne des libellés du bloc (`col_unit`, 130 mm).
-    let largeur_a_gauche_du_bloc = largeur_des_conditions(130.0);
+    let largeur_a_gauche_du_bloc = largeur_des_conditions(COL_UNIT_X);
     let place = |d: &Disposition| {
         place_des_lignes(plancher_des_lignes(
             e.content_floor,
@@ -7887,7 +7894,8 @@ mod tests {
         // Sans la réduction (mutation : conditions laissées sur plusieurs lignes), la même
         // pièce serait refusée : la place à une ligne de conditions est exactement la sienne.
         assert!(
-            lignes_des_conditions(Some(longues), &i18n, largeur_des_conditions(130.0)).len() > 1
+            lignes_des_conditions(Some(longues), &i18n, largeur_des_conditions(COL_UNIT_X)).len()
+                > 1
         );
     }
 
@@ -7903,7 +7911,8 @@ mod tests {
             "https://exemple.ch/conditions-generales-de-vente-et-de-livraison-de-l-annee-2026";
         let conditions = format!("Voir {mot} ; payable à trente jours, net, sans escompte aucun");
         assert!(
-            lignes_des_conditions(Some(&conditions), &i18n, largeur_des_conditions(130.0)).len()
+            lignes_des_conditions(Some(&conditions), &i18n, largeur_des_conditions(COL_UNIT_X))
+                .len()
                 > 1
         );
         let inv = InvoicePdfData {
@@ -8285,7 +8294,8 @@ mod tests {
     /// **AC-1** (remplace `reminder_block_is_reserved_in_the_capacity_guard`, qui exigeait
     /// l'inverse) — pour toute pièce dont la facture se rend, le rappel de la même pièce se
     /// rend aussi : `n` de 1 à 12, sans pied ou codée à deux taux avec une mention, conditions
-    /// courtes ou de 200 caractères, sans ou avec une ligne de note, et les quatre blocs. Il
+    /// courtes ou de 200 caractères, sans ou avec une ligne de note, et les quatre blocs ; et,
+    /// réciproquement, un rappel n'est jamais rendu là où sa facture est refusée. Il
     /// existe au moins un `n` où la facture est pleine à la ligne près et où le rappel complet
     /// se rend (refusé avant la story).
     #[test]
@@ -8321,6 +8331,15 @@ mod tests {
                                     "codée {codee}, {n} lignes, notes {}, {r:?} : {:?}",
                                     notes.len(),
                                     rendu.err()
+                                );
+                            } else {
+                                // La réciproque de l'ancien test (revue de code P1, LOW-4) :
+                                // un rappel ne se rend jamais là où sa facture ne se rend pas.
+                                assert!(
+                                    rendu.is_err(),
+                                    "codée {codee}, {n} lignes, notes {}, {r:?} : rappel rendu, \
+                                     facture refusée",
+                                    notes.len()
                                 );
                             }
                         }
@@ -8688,7 +8707,8 @@ mod tests {
     }
 
     /// **AC-9** — pour chacune des étapes 0 à 4, dans les quatre langues, pied complet : le
-    /// texte du PDF porte le montant dû, l'échéance de l'en-tête et le montant des frais ; la
+    /// texte du PDF porte le montant dû, l'échéance de l'en-tête, le libellé des frais et leur
+    /// montant ; la
     /// section de paiement porte le montant de la QR (dû plus frais) ; les conditions de
     /// paiement manquent à l'étape 4 seulement.
     #[test]
@@ -8708,9 +8728,23 @@ mod tests {
                     contient(&format!("CHF {}", format_ch(r.amount_due, 2))),
                     "{quoi} : montant dû"
                 );
+                let montant_des_frais = format!("CHF {}", format_ch(r.fees, 2));
+                assert!(contient(&montant_des_frais), "{quoi} : frais");
+                // Le libellé des frais avec leur montant (revue de code P1, LOW-5) : aux étapes
+                // 0 à 3, le libellé seul et son montant sur la même ligne du bloc ; à l'étape 4,
+                // le segment « ‹libellé› ‹montant› » de la ligne condensée. La note des frais,
+                // qui commence par le libellé en anglais, ne satisfait ni l'un ni l'autre.
+                let libelle_des_frais = i18n.get("invoice-pdf-reminder-fees");
+                let segment_des_frais = format!("{libelle_des_frais} {montant_des_frais}");
                 assert!(
-                    contient(&format!("CHF {}", format_ch(r.fees, 2))),
-                    "{quoi} : frais"
+                    textes.iter().any(|(_, y, t)| {
+                        t.contains(&segment_des_frais)
+                            || (t == libelle_des_frais
+                                && textes.iter().any(|(_, y2, t2)| {
+                                    (y2 - y).abs() < 0.01 && t2.contains(&montant_des_frais)
+                                }))
+                    }),
+                    "{quoi} : libellé des frais avec leur montant"
                 );
                 let echeance = format_date_ch(inv.due_date.expect("une échéance"));
                 assert!(contient(&echeance), "{quoi} : échéance");
