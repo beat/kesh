@@ -66,7 +66,7 @@ Un point de départ vérifié au code (relevé de 85-8a, partie C, tête `669a40
 **Décision Q-8a-3 (coordinateur, 2026-12-17), reportée ici comme Q-8a1-1 : avertir, ne pas refuser** (principe 8 de
 l'epic : signaler, ne bloquer que sur une certitude). Pour **suffire au chiffre 200**, l'avertissement doit : (a)
 s'afficher **à la saisie, à l'écran**, être retenu à l'audit et repris dans la **liste des avertissements du décompte**
-(AC-4, AC-5, AC-7) ; (b) **dire l'effet en clair** — « cette vente ne sera pas comptée au chiffre 200 » —, en quatre
+(AC-4 à AC-7) ; (b) **dire l'effet en clair** — « cette vente ne sera pas comptée au chiffre 200 » —, en quatre
 locales (AC-8) ; (c) le **décompte** en signale la présence sur sa période, pour qu'on le voie avant de déposer
 (AC-6). Chaque condition est un critère testable ci-dessous.
 
@@ -181,7 +181,8 @@ porte 85-8b hors ses tests de l'avoir et du solde.
    juridiction du formulaire, `repositories/vat_form.rs:80`). **Point d'émission** (`vat_form.rs`, boucle des lignes,
    l. 972-1031) : **après** le contrôle d'inscription (une ligne d'un jour non inscrit est déjà écartée sans signal de
    ligne de base, elle ne se déclare pas) et **avant** `contributions_de_ligne`, donc émis aussi quand la contribution
-   échoue (`Err(w)`) ; seuls les rôles `Base` passent la boucle (les rôles différés sont sautés en tête de boucle, l. 974). La lecture des lignes du formulaire est
+   échoue (`Err(w)`) ; la condition porte sur le rôle `Base` (les rôles différés sont sautés en tête de boucle, l. 974 :
+   une base différée n'est jamais signalée au décompte ; une ligne `Tax` passe la boucle mais n'est pas visée). La lecture des lignes du formulaire est
    `LigneCodeeLue` (`vat_form.rs:421`, qui porte `account_role`, **pas** le type du compte) : elle reçoit
    `account_type`, lu par la requête existante qui joint déjà `accounts` (`repositories/vat_form.rs:71`, même filtre de
    société) ; ses **deux** sites de construction (relevé à la validation P2 : `grep -rn "LigneCodeeLue {" crates` ;
@@ -225,16 +226,17 @@ porte 85-8b hors ses tests de l'avoir et du solde.
    - (f) **geste « attributs de ligne »** `PATCH /journal-entries/{id}/line-attributes` sur la ligne de base d'une
      écriture de produit (dont **une écriture de facture**, le chemin qui expose l'avoir) : `warnings` porte la valeur
      neuve, l'audit `journal_entry.line_attributes_changed` la retient (`journal_entry_line_attributes_e2e.rs`).
-8. **AC-8 — Le texte dit l'effet, en clair** (condition (b) de Q-8a1-1). Texte (fr) de la ligne d'écran : « Ligne
-   { $line } : un code d'achat sur un compte de produit — cette vente ne sera pas comptée au chiffre 200 du décompte.
-   Vérifiez le code. » ; texte du décompte (fr) : « Une ligne de produit porte un code d'achat : cette vente n'est pas
-   comptée au chiffre 200. Vérifiez le code avant de déposer. » ; texte du repli de l'avoir et du solde (fr) : « Une
-   ligne de la vente porte un code d'achat : la diminution s'écrit sans code TVA et n'entre pas au chiffre 235 du
-   décompte. Recodez la vente avec un code de vente, puis refaites la diminution. » ; équivalents en de-CH, it-CH,
-   en-CH (**trois clés par locale** : la table de ligne de l'AC-5, `journal-entries-vat-warning-purchase-code-on-revenue` ;
-  le titre du formulaire, `vat-form-warning-purchase-code-on-revenue` ; la raison du repli,
-  `invoices-not-coded-purchase-code-on-sale`).
-   **Chiffres écrits en toutes lettres dans le texte**, sans variable : le titre d'un avertissement du formulaire ne
+8. **AC-8 — Le texte dit l'effet, en clair** (condition (b) de Q-8a1-1), **pour les deux genres** (C-8a1-13). Texte
+   (fr) de la ligne d'écran : « Ligne { $line } : un code d'achat ou d'acquisition sur un compte de produit — cette vente
+   ne sera pas comptée au chiffre 200 du décompte (un code d'acquisition réduit en plus la base des acquisitions).
+   Vérifiez le code. » ; texte du décompte (fr) : « Une ligne de produit porte un code d'achat ou d'acquisition : cette
+   vente n'est pas comptée au chiffre 200 (un code d'acquisition réduit en plus la base des acquisitions). Vérifiez le
+   code avant de déposer. » ; texte du repli de l'avoir et du solde (fr) : « Une ligne de la vente porte un code d'achat
+   ou d'acquisition : la diminution s'écrit sans code TVA et n'entre pas au chiffre 235 du décompte. Recodez la vente
+   avec un code de vente, puis refaites la diminution. » ; équivalents en de-CH, it-CH, en-CH (**trois clés par
+   locale** : la table de ligne de l'AC-5, `journal-entries-vat-warning-purchase-code-on-revenue` ; le titre du
+   formulaire, `vat-form-warning-purchase-code-on-revenue` ; la raison du repli, `invoices-not-coded-purchase-code-on-sale`).
+   **Numéros de chiffre écrits en dur dans le texte** (« 200 », « 235 »), sans variable : le titre d'un avertissement du formulaire ne
    porte **aucune variable** (garde G33 (c), `textes_coherents.rs:39`), et les textes voisins le font déjà
    (`invoices-not-coded-origin-not-coded`, « chiffre 235 », `invoices-not-coded-untaxed-part`, « chiffre 200 », fr-CH
    l. 6366, 6370) ; une garde qui l'interdirait se relève à l'étape 0 et le Change Log le dit. `sitesTotal` recompté par
@@ -336,6 +338,8 @@ porte 85-8b hors ses tests de l'avoir et du solde.
 - **M-S1** (= M3 de 85-8b) : `decider_codage_diminution` rend de nouveau `Coder` pour une version codée d'un code
   d'achat (le repli de l'AC-1 retiré) → les tests de dépôt (AC-2 b), le test HTTP minimal (AC-2 c) et T-2, T-3 de 85-8b
   rouges (T-3 parce que son montage retouche aussi la ligne de facture, et à condition que le solde soit sur un compte de produit, AC-2 c).
+- **M-S3** : le repli d'un code d'achat rendu sans appeler `juger_gel_version_codee` (C-8a1-11) → le test de dépôt
+  « période déposée » (AC-2 b, `VAT_PERIOD_FILED`) rouge.
 - **M-S2** : le genre lu sur l'avertissement de l'AC-4 (donc sur le type du compte) au lieu des codes → le test de
   dépôt « compte d'actif » (AC-2 b) rouge.
 - **M-C1** : l'avertissement restreint au crédit → la ligne « débit » de AC-7 (e) rouge.
@@ -504,6 +508,15 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
   par la requête existante (`a.account_type`), fixture à `Liability` (jamais `Revenue`) ; alternative écartée : `Option` (une
   ligne sans type n'existe pas). Réversible.
 
+- **C-8a1-13** — *Le texte dit l'effet d'un code d'acquisition aussi* (validation P3) : la base d'un code
+  `acquisition` sur un produit compte à la base du chiffre d'acquisition de sa date et la réduit (C-8a1-10,
+  `vat_form.rs:1778-1802`) ; un texte qui ne dirait que « non comptée au chiffre 200 » tairait la moitié de l'effet
+  (condition (b) de Q-8a1-1). Retenu : les trois textes nomment « code d'achat ou d'acquisition », et ceux de la ligne
+  et du décompte ajoutent « un code d'acquisition réduit en plus la base des acquisitions », sans numéro de chiffre
+  (382 ou 383 dépend de la date : pas de variable dans un titre du formulaire, G33 (c)). Alternatives écartées : deux
+  avertissements par genre (une valeur de plus dans deux listes fermées, pour une même conduite : recoder) ; le texte
+  d'origine (effet incomplet). Réversible (textes).
+
 *Questions restantes : aucune.* (Q-8a-1, le rappel, est dans 85-8a2.)
 
 ## Dev Agent Record
@@ -550,3 +563,14 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
   (table des codes) (AC-11) ; textes en vocabulaire du décompte suisse (C-8a1-9). Statut `drafted` (des MEDIUM
   remédiés : passe suivante requise).
 - 2026-12-17 — Suite de la validation P2, sur relevé de la validation P3 de 85-8b : ligne 64 corrigée (T-3 n'est pas vert sur la tête), AC-2 et M-S1 précisent que T-3 exige un solde sur un compte de produit (compte 3800, non une charge), phrase « 85-8b retire tout `#[ignore]` » remplacée (85-8b n'en pose aucun).
+- 2026-12-16 — **Validation P3** (passe complète, modèle A) : **0 C / 0 H / 1 M / 4 L** avant remédiation. Points (a),
+  (b), (c) relevés par la validation P3 de 85-8b vérifiés justes après `4b581fa0b` (Contexte l. 64, AC-2 et M-S1 :
+  T-3 sur `nature_de_produit`, `bases_codees` vide sur une charge, `invoice_settlements_write.rs:1183-1185` relu ;
+  aucun `#[ignore]`). M1 — les textes de l'AC-8 ne disaient l'effet que pour un code `purchase` : un code `acquisition`
+  sur un produit réduit en plus la base du chiffre d'acquisition (`vat_form.rs:1778-1802`, C-8a1-10) ; textes de la
+  ligne, du décompte et du repli réécrits (C-8a1-13). LOW remédiés : « chiffres en toutes lettres » → numéros écrits
+  en dur (AC-8) ; rôle `Base` du point d'émission du formulaire précisé (AC-6, la ligne `Tax` passe la boucle) ;
+  mutation M-S3 (repli sans jugement du gel) ajoutée ; renvoi de la condition (a) de Q-8a1-1 à AC-4 à AC-7 ; retrait
+  d'indentation de l'AC-8. Citations du code relues au `grep -nF`/`sed -n` (inventaire de l'AC-9 recompté : neuf
+  appels hors tests, identiques au tableau ; deux sites de `LigneCodeeLue` ; `ALL` à neuf ; consommateurs de `ALL`
+  sans `match`). Statut `drafted` (un MEDIUM remédié : passe suivante requise).
