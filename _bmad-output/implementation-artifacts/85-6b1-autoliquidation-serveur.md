@@ -18,7 +18,7 @@ dépend de cette fiche.**
 
 En tant que **comptable d'une société suisse qui facture des services à des entreprises de l'Union européenne**,
 je veux **que Kesh me propose, facture par facture, la mention « autoliquidation par le preneur » quand une ligne porte
-le code des services à un assujetti de l'UE et que le client est dans l'UE avec un numéro TVA, que je puisse cocher ou
+le code des services à un assujetti de l'UE et que le client est dans l'UE (ou à Monaco, Q-6b1-1) avec un numéro TVA, que je puisse cocher ou
 décocher cette case dans les deux sens, et que la facture et ses avoirs l'impriment dans leur langue si et seulement
 si elle est cochée**,
 afin que **la facture remise au client respecte le droit de facturation de son État (art. 226 point 11 bis de la
@@ -419,8 +419,8 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
       intervenant dans la prestation), **territoires exclus** du territoire TVA de l'UE que Kesh ne distingue pas du
       pays (îles Canaries, départements d'outre-mer, Åland, mont Athos, Livigno, Campione d'Italia, Büsingen,
       Heligoland ; Irlande du Nord à part), et, à l'inverse, **Monaco**, rattaché au territoire TVA français (art. 7
-      de la directive, numéros de TVA au format français) : Kesh traite le pays `MC` comme un pays de l'Union pour la
-      proposition et l'avertissement (Q-6b1-1) ; l'île de Man n'y est pas, les territoires exclus restent à décocher, les
+      de la directive, numéros de TVA au format français) : Kesh traite le pays `MC` comme le territoire TVA de l'Union
+      pour la proposition et l'avertissement, sans en faire un pays de l'Union (Q-6b1-1) ; l'île de Man n'y est pas, les territoires exclus restent à décocher, les
       textes imprimés par langue, la case figée à la validation, gardée à la
       dévalidation, héritée par l'avoir, la mention imprimée même sans inscription TVA suisse (les paragraphes
       `% R481` et `% R484`, qui disent qu'aucune mention ne s'imprime hors inscription ni sur un avoir daté après sa
@@ -622,7 +622,7 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
   service à une entreprise monégasque appelle l'autoliquidation et la mention comme pour la France. Tranchée : la
   proposition et l'avertissement `country_not_eu` se fondent sur les vingt-sept États **et `MC`** — constante neuve
   `TERRITOIRE_TVA_DE_L_UE` de 28 codes (`ETATS_DE_L_UE` de 85-6 reste à 27, non modifiée), liste `territoireTvaUe` des
-  vecteurs ; vecteur `MC` + numéro → vrai. **Pas** l'île de Man (hors du territoire depuis le Brexit) ni les territoires
+  vecteurs ; vecteur `MC` + numéro → vrai. **Pas** l'île de Man (hors de l'Union pour la TVA, non comprise dans son territoire) ni les territoires
   exclus (Canaries, DOM… : manuel seulement, le code pays ne les distingue pas, Q-6b-2). Alternative écartée : rester à
   vingt-sept (P3) ; elle laissait l'utilisateur cocher à la main un cas sûr. Réversible (une constante, un vecteur).
 - **C-6b1-2** — *La fixture d'écran du jeu suisse reste à cette fiche* : le passage de trente à trente et un codes
@@ -708,3 +708,23 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
   `mentions_du_controle`) ; copies de l'ancien texte de la mention (catalogues, `types.rs:452`,
   `pdf_pied_mentions_e2e.rs:186`, manuel `% R480`) toutes couvertes par AC-11 et AC-15 ; Epic 101 : aucune signature
   des dépôts de factures changée. Statut `drafted` laissé (un MEDIUM trouvé : une passe de plus est due).
+- 2026-12-16 — **Validation P5** (passe ciblée sur la remédiation de la P4 ; une seule lentille, contexte frais,
+  lecture seule). Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW**. MEDIUM remédié : le manuel
+  (AC-15, paragraphe des territoires exclus et de Monaco) disait que Kesh traite `MC` « comme un pays de
+  l'Union » ; Monaco n'en est pas un, et la phrase, lue par un comptable, affirme un fait faux — reformulée en « comme
+  le territoire TVA de l'Union, sans en faire un pays de l'Union ». LOW remédiés : l'histoire utilisateur (ligne de
+  tête) disait « le client est dans l'UE » seulement, en contradiction avec AC-5 et Q-6b1-1 — « dans l'UE (ou à Monaco,
+  Q-6b1-1) » ; la raison de l'exclusion de l'île de Man (Q-6b1-1) invoquait « depuis le Brexit », causalité fausse —
+  reformulée en « hors de l'Union pour la TVA, non comprise dans son territoire ». Vérifié sans finding (`grep -nF`) :
+  `TERRITOIRE_TVA_DE_L_UE` et `territoireTvaUe` présents aux seules lignes de AC-5, AC-8, Q-6b1-1 et Dépendances ;
+  `ETATS_DE_L_UE` reste à vingt-sept (ligne des Dépendances, « 85-6 », inchangée) ; aucune occurrence résiduelle de
+  `etatsDeLUe` dans cette fiche ; les occurrences de « vingt-sept » restantes sont des citations de 85-6 ou de la
+  mention historique de la P3, laissée telle quelle ; le vecteur `MC` + numéro → vrai est cohérent avec AC-8
+  (`country_not_eu` hors territoire seulement). Axes exercés : texte de la P4 (AC-5, AC-8, AC-15, Q-6b1-1, Dépendances,
+  Change Log P4), symptôme `MC`/Monaco/`vingt-sept`/`etatsDeLUe` grepé sur les fiches 85-6, 85-6b1, 85-6b2 et l'epic.
+  Non exercés : droit de l'UE en détail (le rattachement de Monaco au territoire TVA français, « art. 7 », n'est pas
+  sourcé dans le dossier local : aucune occurrence de Monaco dans `kesh-gate-logs/epic-tva/*.md`), code (aucune
+  remédiation de P4 ne touche le code : la constante `TERRITOIRE_TVA_DE_L_UE` n'existe pas encore). À reprendre
+  ailleurs : 85-6b2, dont les lignes 64, 100 et 255 citent encore `etatsDeLUe` et dont la ligne 98 nomme la constante
+  `ETATS_DE_L_UE` « miroir » (vingt-sept États et Monaco). Statut `drafted` laissé (un MEDIUM trouvé : une passe de plus
+  est due).
