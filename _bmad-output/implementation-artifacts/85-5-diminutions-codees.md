@@ -970,6 +970,15 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
     aucune autre règle de l'Epic 85 ; seul le chapitre de mise à jour de l'administration nomme une version non
     publiée, par son epic (`sec:maj-epic-85`), et le numéro n'est connu qu'au tag. Ne rien dater dans le manuel
     utilisateur est la convention la plus sûre : rien à reprendre au tag.
+  - **Gate complet à la tête `603fcadd8`** (commit `test(85-5) : revue de code P5` posé à 07:06:07, worktree propre ;
+    aucune édition pendant les gates, `git status` vide à leur fin ; cette ligne de compte rendu est le seul ajout
+    ensuite, dans un commit qui ne touche que la fiche) — journaux `kesh-gate-logs/epic-tva/epic-85/e855/` :
+    `fmt-check-p5` (07:06:12) `cargo fmt --check` vert ; `clippy-p5` (07:06:23 → 07:13:53) `-D warnings` vert ;
+    **`final-p5` (07:13:54 → 07:47:30) nextest complète : 9015/9015 passés, 29 ignorés** ; **`front.sh final-p5`
+    (07:47:30 → 07:58:53)** : check, lint-i18n, build verts, test:unit **521 fichiers, 9168 passés** ; **E2E partiel
+    `e2e-final-p5` (07:58:53 → 08:03:16)**, port 3856 (invoices-settlement-cancel, reconciliation-cancel,
+    reconciliation-link-entry, diminutions-codees, invoice-write-off) : **14 passés, 0 échec**. Pré-vol ciblé
+    `cible-p5` (avant le commit) : 3/3.
 
 ## Dev Agent Record
 
