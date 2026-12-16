@@ -1,6 +1,6 @@
 # Story 85-6b1 : Mention d'autoliquidation — serveur, migration et rendu
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5). Première moitié de la story 85-6b, **découpée le 2026-12-16** en 85-6b1 (serveur,
 migration, rendu : cette fiche) et 85-6b2 (écran : `85-6b2-autoliquidation-ecran.md`), selon la règle de splitting
@@ -321,10 +321,10 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
    mécanisme de 85-4a, sans chiffre ni nom de code en dur :
    - `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT` — case effective cochée alors que le client n'est pas un assujetti de l'UE
      connu : `details.case` = `country_unknown` (pays absent), `country_not_eu` (pays hors `TERRITOIRE_TVA_DE_L_UE`, Suisse
-     comprise), `no_vat_number` (pays de l'UE, numéro absent ou blanc) ; un seul cas rendu, dans cet ordre ;
+     comprise), `no_vat_number` (pays du territoire, `MC` compris, numéro absent ou blanc) ; un seul cas rendu, dans cet ordre ;
    - `REVERSE_CHARGE_CODE_UNCHECKED` — une ligne porte un code à l'attribut et la case effective est décochée ;
      `details.lines` = positions (base 1) des lignes concernées. Il se rend **aussi quand la case n'est pas proposée**
-     (choix `null`, client hors de l'UE ou sans numéro) : le code affirme un preneur assujetti de l'UE que le client
+     (choix `null`, client hors du territoire TVA de l'UE ou sans numéro) : le code affirme un preneur assujetti de l'UE que le client
      ne confirme pas — à vérifier ; voulu (validation P1), le texte de 85-6b2 couvre les deux cas (« la case n'est
      pas cochée » et non « vous l'avez décochée ») ;
    - `REVERSE_CHARGE_WITH_SWISS_VAT` — case effective cochée et une ligne chiffrée (`line_type.is_priced()`) porte un
@@ -453,7 +453,7 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
       la case ni l'attribut : refus existants).
     - Les tests Vitest, le E2E et la mutation du miroir TS (M9) sont à 85-6b2.
     - **Mutations** (chacune rougit un test nommé au Dev Agent Record) : (M1) proposition sur le chiffre 221 au lieu
-      de l'attribut → vecteur `PSETR` rouge ; (M2) sans le contrôle du pays de l'UE → vecteurs `CH`, `GB`, `null`
+      de l'attribut → vecteur `PSETR` rouge ; (M2) sans le contrôle du pays du territoire (`TERRITOIRE_TVA_DE_L_UE`) → vecteurs `CH`, `GB`, `null`
       rouges ; (M3) sans le numéro → vecteur « sans numéro » rouge ; (M4) case non figée (proposition recalculée au
       rendu) → test « contact modifié après la validation » rouge ; (M5) mention déclenchée par l'attribut et non par
       la case → test « case décochée, code dédié, aucune mention » rouge ; (M6) avoir qui ne lit pas la case de sa
@@ -728,3 +728,15 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
   ailleurs : 85-6b2, dont les lignes 64, 100 et 255 citent encore `etatsDeLUe` et dont la ligne 98 nomme la constante
   `ETATS_DE_L_UE` « miroir » (vingt-sept États et Monaco). Statut `drafted` laissé (un MEDIUM trouvé : une passe de plus
   est due).
+- 2026-12-16 — **Validation P6 (ciblée sur la P5)** ; passe ciblée, modèle Sonnet ; une seule lentille, contexte frais,
+  lecture seule. Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW**. Les trois remédiations de la P5
+  relues : manuel AC-15 (« le territoire TVA de l'Union, sans en faire un pays de l'Union »), ligne de tête de l'histoire
+  (« dans l'UE (ou à Monaco, Q-6b1-1) ») et exclusion de l'île de Man (Q-6b1-1) sont justes, cohérentes entre elles et
+  avec AC-5 et AC-8, sans défaut introduit. LOW remédiés (résidus du symptôme « pays de l'UE » appliqué à `MC`, grepé
+  sur la fiche) : AC-8 `no_vat_number` (« pays de l'UE » devenu « pays du territoire, `MC` compris »), AC-8
+  `REVERSE_CHARGE_CODE_UNCHECKED` (« client hors de l'UE » devenu « hors du territoire TVA de l'UE »), mutation M2
+  (« pays de l'UE » devenu « pays du territoire (`TERRITOIRE_TVA_DE_L_UE`) »). Non remédié, tracé : la ligne de la P5
+  dit `TERRITOIRE_TVA_DE_L_UE` « présent aux seules lignes de AC-5, AC-8, Q-6b1-1 et Dépendances » ; il l'est aussi aux
+  tâches (relevé daté, laissé tel quel). Fiche sœur 85-6b2 : les écarts relevés en P5 sont déjà repris (lignes 64, 98,
+  100) ; rien à reprendre. Non exercés : droit de l'UE (art. 7 de la directive, statut actuel de l'île de Man, non
+  sourcés dans le dossier local), code. Statut `ready-for-dev` (aucun finding au-dessus de LOW).
