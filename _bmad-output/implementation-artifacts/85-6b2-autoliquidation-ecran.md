@@ -1,6 +1,6 @@
 # Story 85-6b2 : Mention d'autoliquidation — l'écran
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 85 « Les documents codés » (TVA-5). Seconde moitié de la story 85-6b, **découpée le 2026-12-16** en 85-6b1 (serveur,
 migration, rendu : `85-6b1-autoliquidation-serveur.md`) et 85-6b2 (l'écran : cette fiche), selon la règle de splitting
@@ -496,3 +496,12 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   des états de la case et C-6b2-11, lien en bouton `type="button"`, « non » seulement si la proposition est vraie, libellé
   sans anglais, limite du miroir (colonne *Code* masquée), manuel et notes de version sans renvoi à « Monaco à cocher à
   la main », lignes de code citées. Statut `drafted` (un MEDIUM remédié : une passe de plus est requise).
+- 2026-12-16 — **Validation P6** (passe ciblée sur la P5, modèle C) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW au-dessus de
+  LOW. Trois remédiations de la P5 relues : M1 (clé `territoireTvaUe`, constante `TERRITOIRE_TVA_DE_L_UE`, vingt-huit
+  codes) égale à 85-6b1 (`territoireTvaUe` l. 277, `TERRITOIRE_TVA_DE_L_UE` l. 271 et l. 624) ; `ETATS_DE_L_UE` ne
+  subsiste dans cette fiche que dans les entrées de Change Log datées, et `etatsDeLUe` n'y survit que dans la note de
+  renommage (l. 64) ; L1 (vecteurs `MC` avec et sans numéro, mutation M9 sans `MC`, vingt-huit éléments exigés) égale
+  85-6b1 l. 284 ; L2 (numéro blanc `"  "` = absent) égale 85-6b1 l. 272 et l. 285. Aucune contradiction avec le fichier
+  d'epic (l. 118) ni le registre : aucune entrée `C-6b2-*` n'y figure, les choix sont dans la fiche. Constante et
+  vecteurs absents du code (story non développée) : rien à vérifier au code. Statut `ready-for-dev` (0 finding au-dessus
+  de LOW). Dépendance : 85-6b1 reste `drafted` à cette date.
