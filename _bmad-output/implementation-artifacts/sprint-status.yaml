@@ -1681,7 +1681,11 @@ development_status:
   85-6b2-autoliquidation-ecran: ready-for-dev  # 2026-12-16 validation P1 (0/1/6/7), P2 (0/0/6/3), P3 (0/0/4/5), P4 (0/0/2/4), P5 (0/0/1/2), P6 ciblée (0/0/0/0) ; sans migration ; après 85-6b1
   85-7a-factures-fournisseur-codees-serveur: done  # 2026-12-14 revue de code P1 (0/0/3/7), P2 (0/0/0/3), P3 (0/1/1/4, SANSIP), P4 (0/0/1/4), P5 ciblée (0/0/0/2) ; nextest 8969/8969 ; fusionnée ; #396
   85-7b-factures-fournisseur-codees-ecran: done  # 2026-12-15 revue de code P1 (0/0/6/7), P2 (0/0/0/5), P3 ciblée (0/0/1/1, SANSIP en TDFN), P4 ciblée (0/0/0/2) ; nextest 8971, front 9244 ; fusionnée
-  85-8-solde: ready-for-dev
+  85-8-solde: split  # 2026-12-17 découpée en 85-8a (puis 85-8a1 et 85-8a2) et 85-8b
+  85-8a-correctifs-code: split  # 2026-12-17 découpée en 85-8a1 (code d'achat sur une vente, correctif SANSIP de l'avoir et du solde) et 85-8a2 (rappel et règle de méthode)
+  85-8a1-code-achat-sur-vente: drafted  # 2026-12-17 priorité (défaut comptable) ; avertissement VAT_PURCHASE_CODE_ON_REVENUE à la saisie, à l'audit et au décompte ; avoir et solde ne recopient plus un code d'achat ; sans migration
+  85-8a2-rappel-et-methode: drafted  # 2026-12-17 repli du rappel (jamais refusé) et offert_a_la_methode pour tout genre ; sans écran, sans migration ; après 85-8a1
+  85-8b-solde: drafted  # 2026-12-17 validation P1 faite ; tests de l'avoir et du solde (T-2, T-3) verts sans #[ignore] après 85-8a1
   epic-85-retrospective: optional
 
   # 2026-12-04 — Epic 89 « Corrections : le double virement (P1) et quatre P2 » ; branche epic/89-corrections-p1-p2 partie de

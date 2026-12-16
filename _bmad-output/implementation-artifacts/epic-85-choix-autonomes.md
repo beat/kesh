@@ -139,6 +139,30 @@ réponse éventuelle.
   compte de produit de la vente (deux lignes de plus, un compte que le solde ne mouvementait pas). Réversible : la forme
   ne change que l'écriture du solde neuf ; les soldes existants restent tels quels.
 
+- **C-8a-10** (coordinateur, 2026-12-17) — **85-8a est découpée en 85-8a1 et 85-8a2.** 85-8a1 : partie C (avertissement
+  `VAT_PURCHASE_CODE_ON_REVENUE` sur chaque chemin) **et** le correctif de l'avoir et du solde qui recopient un code
+  d'achat (« SANSIP hérité », finding M1 de la validation P1 de 85-8b) — **priorité** (défaut comptable) ; 85-8b ne
+  garde que ses tests T-2 et T-3, qui doivent passer verts sans `#[ignore]` avant que l'epic passe `ready-for-release`.
+  85-8a2 : parties A (repli du rappel) et B (`offert_a_la_methode` pour tout genre), sans écran. La dérogation à la règle
+  de splitting de 85-8a disparaît ; chaque fiche déclare ses modules (au plus cinq) ; si le correctif ou la partie C
+  pousse 85-8a1 au-delà, on le dit au rapport sans redécouper. Ordre : 85-8a1, 85-8a2, 85-8b. Fiche mère `split`.
+- **Q-8a-3 — tranchée par le coordinateur le 2026-12-17 : avertir, ne pas refuser** (principe 8 de l'epic), reportée
+  comme Q-8a1-1. Pour suffire au chiffre 200, l'avertissement (a) s'affiche à la saisie à l'écran, est retenu à l'audit
+  et repris dans la liste des avertissements du décompte ; (b) dit l'effet en clair (« cette vente ne sera pas comptée
+  au chiffre 200 », quatre locales) ; (c) est signalé par le décompte sur sa période. Chaque condition est un critère
+  testable de 85-8a1. **Conséquence (C-8a1-3)** : l'avoir et le solde ne recopient plus un code d'achat, ils replient
+  avec un avertissement signalé — le choix C-8a-8 de 85-8a (héritage avec transmission de l'avertissement) est remplacé.
+- **Q-8a-1 — tranchée par le coordinateur le 2026-12-17 : oui, avec une garde**, reportée comme Q-8a2-1. En dernier
+  recours, les conditions de paiement de la facture d'origine peuvent disparaître d'un rappel ; le montant dû, le
+  nouveau délai du rappel, les frais et la section de paiement ne disparaissent jamais ; un test le prouve (AC-9 de
+  85-8a2).
+- **M-2 (décision du décideur TVA relayée par le coordinateur, 2026-12-17)** — la concordance des bases ne relève pas
+  une ligne de base codée manquante : issue P2 avec la liste des cas légitimes (déjà au registre des issues), ouverte
+  par l'orchestrateur à la PR de l'epic ; rien dans les fiches au-delà du renvoi (AC-12 de 85-8a1, C-8a1-1).
+- **Notes périmées corrigées par annotation datée (2026-12-17, validation P1 de 85-8b)** — 85-7a : « trente » codes
+  (l. 639 et 808), le jeu en compte trente et un ; 85-3 : en-tête `review` alors que la story est `done`. Aucune
+  entrée passée réécrite.
+
 ## Questions produit
 
 *(Aucune au kickoff : les points ouverts sont tranchés ci-dessus ou par les décisions rappelées au fichier d'epic. Les
@@ -163,3 +187,6 @@ fiches ajoutent les leurs, numérotées `Q-<story>-<k>`.)*
 - `85-7a-factures-fournisseur-codees-serveur.md` : C-7a-1, C-7a-2, C-7a-3, C-7a-4, C-7a-5, C-7a-6, C-7a-7, C-7a-8, C-7a-9, C-7a-10, C-7a-11, C-7a-12, C-7a-13, C-7a-14, C-7a-15, C-7a-16, C-7a-17, C-7a-18, C-7a-19, C-7a-20, C-7a-21, Q-7a-1, Q-7a-2, Q-7a-3, Q-7a-4
 - `85-7b-factures-fournisseur-codees-ecran.md` : C-7b-1, C-7b-2, C-7b-3, C-7b-4, C-7b-5, C-7b-6, C-7b-7, C-7b-8, C-7b-9, Q-7b-1, Q-7b-2, C-7b-10, C-7b-11, C-7b-12, C-7b-13
 - `85-8-solde.md` : C-8-1, C-8-2, C-8-3, C-8-4, C-8-5, C-8-6, C-8-7, C-8-8
+- `85-8a-correctifs-code.md` (`split`, 2026-12-17) : C-8a-1 à C-8a-9, Q-8a-1 à Q-8a-3 — repris dans 85-8a1 et 85-8a2 (concordance en tête de la fiche mère)
+- `85-8a1-code-achat-sur-vente.md` : C-8a1-1 à C-8a1-6, Q-8a1-1 (ex-Q-8a-3, tranchée : avertir), Q-8a1-2
+- `85-8a2-rappel-et-methode.md` : C-8a2-1 à C-8a2-6, Q-8a2-1 (ex-Q-8a-1, tranchée : oui, avec une garde)

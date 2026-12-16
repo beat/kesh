@@ -2,6 +2,8 @@
 
 Status: review
 
+*(Annoté le 2026-12-17, validation P1 de 85-8b : l'en-tête dit `review` ; la story est **`done`** au registre `sprint-status.yaml` (fusionnée, revue d'intégration passée) ; l'en-tête n'a pas été remis à jour à la clôture.)*
+
 Epic 85 « Les documents codés » (TVA-5). Aucune migration (colonnes posées par 85-2). Story de **calcul** : une
 fonction pure, son miroir SQL, ses consommateurs. L'impression est 85-6, l'écran 85-4b.
 

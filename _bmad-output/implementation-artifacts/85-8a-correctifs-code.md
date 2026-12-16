@@ -1,6 +1,15 @@
 # Story 85-8a : Correctifs de code décidés en cours d'epic
 
-Status: drafted
+Status: split
+
+> **Fiche découpée le 2026-12-17 (décision du coordinateur) : elle ne se développe plus.** Son contenu vit dans
+> **`85-8a1-code-achat-sur-vente.md`** (partie C, avertissement `VAT_PURCHASE_CODE_ON_REVENUE`, et correctif de l'avoir
+> et du solde qui recopient un code d'achat ; priorité) et **`85-8a2-rappel-et-methode.md`** (parties A et B, repli du
+> rappel et règle de méthode ; sans écran). Concordance : AC-1 à AC-8 et AC-10 à AC-12 → 85-8a2 (mêmes numéros, AC-9
+> neuf = garde de Q-8a-1) ; AC-13 à AC-18 → 85-8a1 (AC-4, AC-7, AC-5/AC-8, AC-11, AC-9) ; AC-9 (M-2) → 85-8a1 AC-12 ;
+> C-8a-1 à C-8a-5 → C-8a2-1 à C-8a2-5 ; C-8a-6, -7, -9 → C-8a1-1, -2, -4 ; C-8a-8 remplacé par C-8a1-3 ; Q-8a-1 →
+> Q-8a2-1 ; Q-8a-2, Q-8a-3 → Q-8a1-2, Q-8a1-1. La dérogation au découpage ci-dessous est caduque. Le texte qui suit est
+> laissé tel quel (historique).
 
 *Epic 85 « Les documents codés » (TVA-5). Story **découpée de 85-8** le 2026-12-17 (règle de splitting ; décision du
 coordinateur) : elle porte les **trois correctifs de code** que le coordinateur a décidés pendant l'epic et renvoyés au
@@ -564,3 +573,6 @@ produit, est routé en issue (AC-9).
 - 2026-12-17 — Fiche créée (découpage de 85-8, décision du coordinateur) ; partie C ajoutée à la demande du
   coordinateur (risque relevé par la fiche 85-8b), vérifiée au code : « achat au chiffre d'une vente » non avéré,
   « vente hors du chiffre 200 sans signal » avéré → avertissement (C-8a-7). Statut `drafted`.
+- 2026-12-17 — **Découpée** en 85-8a1 (partie C et correctif SANSIP de l'avoir et du solde, priorité) et 85-8a2 (parties
+  A et B), sur décision du coordinateur : Q-8a-3 tranchée (avertir, ne pas refuser, trois conditions), Q-8a-1 tranchée
+  (oui, avec une garde), M-2 renvoyé à l'issue P2, dérogation au découpage supprimée. Statut `split`.
