@@ -61,7 +61,7 @@ validation (par le serveur). L'écran propose et laisse décider.
 - **Vecteurs partagés Rust–TS** : précédent `crates/kesh-core/tests/fixtures/pied-vecteurs.json`, lu côté écran par
   `document-footer.test.ts:38` ; le fichier de cette fonctionnalité,
   `crates/kesh-core/tests/fixtures/autoliquidation-vecteurs.json`, est **écrit par 85-6b1** (AC-5 de 85-6b1 : liste
-  `etatsDeLUe` et cas `{ nom, codes: [{ genre, chiffre, attribut }], pays, numero, attendu }` — `genre` en chaîne de
+  `territoireTvaUe` (ex-`etatsDeLUe`, vingt-huit codes, Monaco compris : nom de la clé fixé par la validation P4 de 85-6b1) et cas `{ nom, codes: [{ genre, chiffre, attribut }], pays, numero, attendu }` — `genre` en chaîne de
   `VatCodeKind`, `chiffre` nombre ou `null`, `attribut` booléen, `codes: []` pour une facture sans ligne codée, `pays`
   et `numero` chaîne ou `null`). Ce format est un contrat de 85-6b1 : cette fiche le lit tel quel, ne le redéfinit pas.
 - Côté serveur, consommé tel quel : `GET /api/v1/vat-codes` porte `reverseCharge` ; toute réponse d'une facture porte
@@ -95,9 +95,10 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
      à attribut, la proposition est simplement `false`.
    - **État** : une variable `choix: boolean | null`, initialisée à `initialInvoice.reverseCharge ?? null` ; case
      affichée = `choix ?? proposee`. `proposee` = le miroir TS `proposerAutoliquidation(attributs, pays, numero)`
-     (`frontend/src/lib/features/invoices/reverse-charge.ts`, constante `ETATS_DE_L_UE` miroir — les vingt-sept États de l'UE **et Monaco** (`MC`, rattaché au territoire TVA
-     français), ni l'île de Man ni les territoires exclus, décision du coordinateur reprise de 85-6b1 ; la liste vient
-     telle quelle de `etatsDeLUe` des vecteurs, jamais réécrite ici ; l'entrée `codes` a
+     (`frontend/src/lib/features/invoices/reverse-charge.ts`, constante `TERRITOIRE_TVA_DE_L_UE`, miroir de celle de 85-6b1 — vingt-huit codes : les vingt-sept États de l'UE **et Monaco** (`MC`, rattaché au territoire TVA
+     français), ni l'île de Man ni les territoires exclus, décision du coordinateur reprise de 85-6b1 ; le Vitest
+     l'égale à la liste `territoireTvaUe` des vecteurs (clé exacte, vingt-huit éléments, `MC` compris), jamais réécrite
+     ici d'après une autre source ; **numéro** blanc (`"  "`) = absent, comme les vecteurs de 85-6b1 ; l'entrée `codes` a
      **la forme des vecteurs** de 85-6b1, `readonly { genre, chiffre, attribut }[]`, pour que le Vitest passe chaque
      cas tel quel : un élément par **ligne chiffrée** qui porte un code, construit depuis le code lu dans
      `vat.codes.liste` (`kind`, `formBox`, `reverseCharge ?? false`) ; la règle ne décide que sur `attribut`), le pays
@@ -249,10 +250,10 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
    deux dernières captures montrent le rendu de 85-6b1 ; elles se prennent ici, une fois l'écran disponible.)* Charte
    d'interface : les écrans se vérifient contre elle (étape 0).
 7. **AC-7 (ancien AC-21, partie [E]) — Tests d'abord, mutations prescrites.**
-   - Vitest : miroir et vecteurs (liste de l'UE et cas, au format `{ nom, codes: [{ genre, chiffre, attribut }], pays,
+   - Vitest : miroir et vecteurs (liste `territoireTvaUe` et cas, dont `MC` avec et sans numéro, au format `{ nom, codes: [{ genre, chiffre, attribut }], pays,
      numero, attendu }` de 85-6b1 lu tel quel, chaque cas passé à `proposerAutoliquidation(cas.codes, cas.pays,
      cas.numero)` et nommé par `nom` dans le message d'échec ; le test **échoue** si le fichier est absent, si
-     `etatsDeLUe` est vide, si un cas n'a pas cette forme ou si moins de cas que ceux d'AC-5 de 85-6b1 sont lus :
+     `territoireTvaUe` est absente ou n'a pas vingt-huit éléments, si un cas n'a pas cette forme ou si moins de cas que ceux d'AC-5 de 85-6b1 sont lus :
      jamais un test muet) ; fixture (un seul code à l'attribut, AC-3) ; formulaire (proposition,
      choix, retour à la proposition, charge utile `null` / `true` / `false`, visibilité sans colonne *Code*, état
      initial d'un brouillon dont `reverseCharge` vient du serveur ; **note absente quand rien n'est proposé** (M2) ;
@@ -275,8 +276,8 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
      `vatNumber` de forme valide : le helper `createContactWithAddressViaApi` ne crée que des contacts suisses, L5). Cas : brouillon à ce code pour ce client → case cochée
      « proposée » ; valider → fiche « oui », `GET` rend `reverseCharge: true` ; second brouillon, case décochée →
      avertissement affiché sur la fiche.
-   - **Mutations** (chacune rougit un test nommé au Dev Agent Record) : (M9) miroir TS divergent (liste de l'UE ou règle)
-     → Vitest des vecteurs rouge ; (M12) `payloadOf` qui oublie `reverseCharge` → test de l'activation rouge ; (M13)
+   - **Mutations** (chacune rougit un test nommé au Dev Agent Record) : (M9) miroir TS divergent (liste de l'UE, dont `MC` retiré, ou règle)
+     → Vitest des vecteurs rouge, dont le cas « code dédié + `MC` + numéro → vrai » ; (M12) `payloadOf` qui oublie `reverseCharge` → test de l'activation rouge ; (M13)
      requête qui envoie `false` au lieu de `null` tant que la case n'est pas touchée → test de la charge utile rouge ;
      (M14) case conditionnée à la colonne *Code* → test « société non inscrite » rouge ; (M15) `CHIFFRES_A_AUTOLIQUIDATION`
      élargie à 225 → G31 rouge ; (M16, validation P3) `reloadFromServer` qui oublie de remettre `choix` → test du
@@ -486,3 +487,12 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
 - 2026-12-16 — Complément de la validation P4 : liste des pays du miroir alignée sur la décision du coordinateur
   (vingt-sept États de l'UE et Monaco, `MC` ; ni l'île de Man ni les territoires exclus) — AC-1 et notes de version.
   Statut `drafted`.
+- 2026-12-16 — **Validation P5** (passe complète, modèle B) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW avant remédiation,
+  axée sur l'alignement avec 85-6b1 après sa P4 (`9b63ab465`). MEDIUM : la fiche lisait encore la clé `etatsDeLUe` des
+  vecteurs (renommée `territoireTvaUe`, vingt-huit codes) et nommait le miroir `ETATS_DE_L_UE`, nom de la constante à
+  vingt-sept codes de 85-6 : le Vitest aurait lu une clé absente ou comparé 27 à 28. LOW : vecteurs `MC` (avec et sans
+  numéro) et nombre de codes non exigés au Vitest, mutation M9 sans `MC` ; numéro blanc du miroir non précisé. Remédié :
+  Contexte, AC-1 (constante `TERRITOIRE_TVA_DE_L_UE`, clé, numéro blanc), AC-7 (Vitest, M9). Vérifié sans écart : tableau
+  des états de la case et C-6b2-11, lien en bouton `type="button"`, « non » seulement si la proposition est vraie, libellé
+  sans anglais, limite du miroir (colonne *Code* masquée), manuel et notes de version sans renvoi à « Monaco à cocher à
+  la main », lignes de code citées. Statut `drafted` (un MEDIUM remédié : une passe de plus est requise).
