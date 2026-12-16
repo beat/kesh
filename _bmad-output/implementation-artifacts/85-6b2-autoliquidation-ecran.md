@@ -1,6 +1,6 @@
 # Story 85-6b2 : Mention d'autoliquidation — l'écran
 
-Status: review
+Status: done
 
 Epic 85 « Les documents codés » (TVA-5). Seconde moitié de la story 85-6b, **découpée le 2026-12-16** en 85-6b1 (serveur,
 migration, rendu : `85-6b1-autoliquidation-serveur.md`) et 85-6b2 (l'écran : cette fiche), selon la règle de splitting
@@ -697,3 +697,4 @@ Captures (thème clair) : `kesh-gate-logs/epic-tva/epic-85/85-6b2/captures/`.
 - 2026-12-16 — **Revue de code P2** (passe ciblée sur `dae963ac3`, modèle C) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW**, remédiés par l'orchestrateur, hors production :
   M1 — `facturation.tex` (deux sites) écrivait « hors du territoire TVA de l'Union européenne (Monaco compris) », qui se lit « Monaco hors du territoire » ; devenu « (dont Monaco fait partie) » ; valeur grepée (`Monaco compris`) : seul reste le titre d'un test qui dit la composition de la liste, juste. L1 — le titre du test « changer de client » annonçait une mutation jamais jouée : mention retirée. L2 — l'entrée de la 101-2 dans `main` avant l'Epic 85 est une prévision : écrite comme telle (C-6b2-15 et Change Log). Gate : Vitest ciblé `InvoiceForm.reverse-charge.test.ts` 17/17 (journal `e856b2/vitest-p2b.log`). Une passe ciblée P3 suit.
 - 2026-12-16 — **Revue de code P3** (passe ciblée sur `d84ee4726`, modèle B) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW**, remédiés par l'orchestrateur, hors production : M1 — C-6b2-15 datait la release de la 101-2 (« 20.12 ») sans source dans les fichiers d'epic : la date est retirée, l'ordre reste une prévision décidée hors de cet epic. L1 — « hors du territoire TVA de l'Union européenne (dont Monaco fait partie) » restait ambigu : réécrit « n'est pas établi dans / établi ailleurs que dans le territoire TVA de l'Union européenne (Monaco compris) », où la parenthèse ne peut porter que sur le territoire. Valeur grepée (`Monaco`) : aucun autre site. Aucun code touché, pas de gate. Une passe ciblée P4 suit.
+- 2026-12-16 — **Revue de code P4** (passe ciblée sur `b14f1f7d5`, modèle C) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW** (ligne de C-6b2-15 non recoupée, cosmétique, laissée). **Boucle close** : P1 0/0/1/5 (M1 renvoyé à la reprise de `main` avec la story 101-2) → P2c 0/0/1/2 → P3c 0/0/1/1 → P4c 0/0/0/1. Statut `done`.
