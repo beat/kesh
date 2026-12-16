@@ -213,6 +213,58 @@ async fn la_proposition_ignore_un_code_d_une_autre_societe(pool: MySqlPool) {
     );
 }
 
+/// Revue de code P1 (L-4) — un code incohérent en base (juridiction mal formée, que
+/// les contraintes refusent d'ordinaire : posée ici contraintes suspendues) ne fait pas
+/// échouer la proposition d'un brouillon : il est ignoré, comme pour la mention du PDF.
+#[sqlx::test(migrations = "./test-schema")]
+async fn un_code_incoherent_n_empeche_pas_la_proposition(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let dedie = code_221(&pool, s.company_id, "UE", true).await;
+    let mut cnx = pool.acquire().await.unwrap();
+    sqlx::query("SET SESSION check_constraint_checks = 0")
+        .execute(&mut *cnx)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE vat_codes SET jurisdiction = 'c' WHERE id = ?")
+        .bind(dedie)
+        .execute(&mut *cnx)
+        .await
+        .unwrap();
+    sqlx::query("SET SESSION check_constraint_checks = 1")
+        .execute(&mut *cnx)
+        .await
+        .unwrap();
+    drop(cnx);
+    let client = contact(&pool, s.company_id, "DE", Some("DE123456789")).await;
+    let (inv, lignes) = invoices::create(
+        &pool,
+        s.admin_user_id,
+        NewInvoice {
+            company_id: s.company_id,
+            contact_id: client,
+            date: d(2026, 6, 15),
+            due_date: None,
+            payment_terms: None,
+            project_id: None,
+            vat_rounding: VatRounding::PerRate,
+            reverse_charge: None,
+            lines: vec![ligne(Some(dedie))],
+        },
+    )
+    .await
+    .unwrap();
+    let proposee = kesh_db::repositories::sale_documents_vat::proposition_d_un_brouillon(
+        &pool,
+        s.company_id,
+        inv.contact_id,
+        &lignes,
+        inv.reverse_charge,
+    )
+    .await
+    .expect("un code illisible ne fait pas échouer la lecture d'un brouillon");
+    assert!(!proposee, "le code illisible ne propose rien");
+}
+
 /// AC-2 — l'installation du jeu suisse pose l'attribut du seul code dédié (vente, 221,
 /// sans catégorie), reconnu par ses attributs.
 #[sqlx::test(migrations = "./test-schema")]
@@ -236,4 +288,29 @@ async fn le_jeu_suisse_pose_l_attribut_du_seul_code_dedie(pool: MySqlPool) {
         ),
         ("sale", Some(221), None)
     );
+
+    // Revue de code P1 (L-6) — une société qui porte les trente codes d'avant (le code
+    // dédié retiré) relance l'installation : seul le code dédié arrive, avec l'attribut.
+    let dedie = avec[0].code.clone();
+    sqlx::query("DELETE FROM vat_codes WHERE company_id = ? AND reverse_charge = TRUE")
+        .bind(s.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let r = vat_codes::install_swiss_set_in_tx(&mut tx, s.company_id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(r.codes_installed, vec![dedie.clone()]);
+    assert_eq!(r.codes_skipped.len(), 30);
+    let codes = vat_codes::list_by_company(&pool, s.company_id, false)
+        .await
+        .unwrap();
+    let relu = codes
+        .iter()
+        .find(|c| c.code == dedie)
+        .expect("code dédié installé");
+    assert!(relu.reverse_charge, "installé avec l'attribut");
+    assert_eq!(codes.iter().filter(|c| c.reverse_charge).count(), 1);
 }

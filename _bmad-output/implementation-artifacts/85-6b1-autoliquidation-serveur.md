@@ -571,9 +571,16 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
   Coût : une valeur venue d'une proposition devient un choix ; l'avertissement d'AC-8 signale une incohérence si le
   client ou les lignes changent, et le lien « Revenir à la proposition » (85-6b2) la remet à `NULL`. Différence assumée
   avec `supply_country` et `customer_vat_number`, que la dévalidation remet à `NULL` parce qu'ils se relisent sur le
-  contact.
+  contact. *(Revue de code P1, L-7 : un `PUT` qui omet `reverseCharge` garde ce choix — C-6b-7 inversé ; seul un
+  `null` explicite le remet à la proposition.)*
 - **C-6b-7** — *Au `PUT` d'une facture, un `reverseCharge` absent vaut `null`* : remplacement complet, comme les autres champs du
   `PUT` ; documenté. Alternative écartée : « absent = inchangé » (deux sémantiques dans un même corps).
+  **Inversé le 2026-12-16 (revue de code P1, L-7, décision du coordinateur)** : au `PUT` d'une facture,
+  `reverseCharge` se lit comme l'attribut d'un code (C-6b1-3, `present_or_null`) — **absent = valeur enregistrée
+  gardée**, `null` = retour à la proposition, booléen = choix. Motif : un client de l'API (clé, MCP) ou l'écran
+  d'avant 85-6b2 ne doit jamais effacer en silence un choix, notamment celui que la dévalidation garde (C-6b-6).
+  85-6b2 envoie quand même le champ à chaque `PUT`. Les textes d'AC-6 et d'AC-16 qui disent « absent = `null` » sont
+  remplacés par cette règle.
 - **C-6b-8** (**commun** pour les textes) — *Troisième avertissement, `REVERSE_CHARGE_WITH_SWISS_VAT`* : recommandé par la
   recherche (§ 7) ; une case cochée sur une ligne à TVA suisse est presque toujours une erreur (le client ne paierait
   pas une TVA facturée). Coût : un code et un texte de plus (le texte est à 85-6b2).
@@ -743,8 +750,8 @@ MCP ne l'expose pas) ; `VatCode` — quatre littéraux de test ; `VatCodeRules` 
 à `false`) ; `VatCodeFields` — deux (production : installation du jeu, analyse de l'API) plus un de test ;
 `CodeDeMention` — la conversion `From`, plus les littéraux des tests.
 
-**Tests (de `c5cbf83b0` à `21809046f`) : 28 tests neufs** — `kesh-core` `mentions_tva` +7 (dont le remplacement
-de `l_autoliquidation_n_est_jamais_declenchee`), `vat_codes` +2 ; `kesh-api` `invoice_pdf_service` +1,
+**Tests (de `c5cbf83b0` à `21809046f`) : 28 tests neufs** — `kesh-core` `mentions_tva` +6 net (sept écrits, dont celui qui
+remplace `l_autoliquidation_n_est_jamais_declenchee` ; correction de la revue de code P1, L-2 : « +7 »), `vat_codes` +2 ; `kesh-api` `invoice_pdf_service` +1,
 `routes/vat_codes` +2, `invoice_reverse_charge_e2e` +8 (neuf), `pdf_pied_mentions_e2e` +5, `admin_full_import_e2e`
 +1 ; `kesh-db` `invoice_reverse_charge` +3 (neuf). Tests d'abord : écrits avant les implémentations correspondantes
 de `kesh-core` et des routes, rouges d'abord par compilation (fonctions et champs absents) ; leur pouvoir de
@@ -928,3 +935,22 @@ Documentation (commit suivant) : `docs/manual/fr/chapitres/utilisateur/facturati
   commit de code : clippy vert, nextest 9083/9083 (31 ignorés), frontend vert (Vitest 9259 tests, 525 fichiers), E2E
   partiel 16/16 ; mutations M1 à M8, M10, M11 rouges sur leurs tests nommés (M8 : la condition de catégorie est
   redondante, relevé). Choix C-6b1-4 à C-6b1-7. Statut `review`.
+- 2026-12-16 — **Revue de code P1** (passe complète, modèle A ; rapport hors dépôt `85-6b1-review-p1.md`). Décompte :
+  **0 CRITICAL, 0 HIGH, 0 MEDIUM, 8 LOW**, traités en un lot (prémisses relues au code) :
+  L1 — commentaire de la règle de l'attribut (`vat_codes.rs`) : la condition de catégorie dite redondante avec
+  `RateCategoryForbidden`, gardée en défense ; L2 — ventilation des tests neufs du Dev Agent Record : `mentions_tva`
+  +6 net (le total, 28, était juste) ; L3 — `sprint-status.yaml` : sans objet ici (geste de l'orchestrateur) ;
+  L4 — `case_autoliquidation` ignore un code incohérent en base (journalisé) au lieu de faire échouer le `GET` d'un
+  brouillon, comme `code_de_mention` du PDF ; test `un_code_incoherent_n_empeche_pas_la_proposition` (contraintes
+  suspendues le temps de poser le code) ; L5 — rappel testé dans les quatre langues ; l'avoir est dans la langue de
+  l'installation (C-6-7), testé dans celle des tests (français), même chemin de rendu ; L6 — relance de
+  l'installation sur une société aux trente codes d'avant : seul le code dédié arrive, avec l'attribut (test) ;
+  L7 — **corrigé côté serveur sur décision du coordinateur** (au lieu d'une note pour 85-6b2) : au `PUT` d'une
+  facture, `reverseCharge` se lit par `present_or_null` — absent = valeur enregistrée gardée, `null` = proposition,
+  booléen = choix (C-6b-7 inversé, C-6b-6 annoté, commentaire de l'`UPDATE` de `unvalidate`,
+  `docs/api-external.md`) ; tests des trois cas dans `brouillon_porte_la_case_et_sa_proposition` ; mutation
+  « absent = `null` » → ce test rougit (l. 193, `p1-mut-l7`) ; L8 — `docs/api-external.md` : `addressCountry`,
+  `vatNumber`. Aucun rejet, aucune issue. Production touchée : `vat_codes.rs` (commentaire),
+  `sale_documents_vat.rs`, `routes/invoices.rs`, `repositories/invoices.rs` (commentaire). Gates : fmt vert ; clippy
+  `-D warnings` vert (`clippy-p1`) ; nextest complète **9084/9084**, 31 ignorés (`review-p1`) ; ciblée sous mutation
+  20/21 (la rouge attendue). Frontend et écran non touchés : ni `front.sh` ni E2E.

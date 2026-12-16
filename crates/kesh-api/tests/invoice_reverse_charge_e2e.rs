@@ -127,7 +127,8 @@ const TVA_SUISSE: &str = "REVERSE_CHARGE_WITH_SWISS_VAT";
 /// **AC-6, C-6b-7** — POST sans le champ : `reverseCharge` nul, la proposition rendue
 /// (vraie : code à l'attribut, client allemand à numéro) ; GET d'un brouillon : la même
 /// proposition, sans `warnings` ; PUT décoché : choix gardé, proposition toujours vraie,
-/// `REVERSE_CHARGE_CODE_UNCHECKED` sur la ligne ; PUT qui omet le champ : retour à `null`.
+/// `REVERSE_CHARGE_CODE_UNCHECKED` sur la ligne ; PUT qui omet le champ : choix gardé (no-op) ;
+/// `null` : retour à la proposition ; `true` : choix, gardé ensuite si le champ est omis.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn brouillon_porte_la_case_et_sa_proposition(pool: MySqlPool) {
     let m = monter(&pool).await;
@@ -157,18 +158,19 @@ async fn brouillon_porte_la_case_et_sa_proposition(pool: MySqlPool) {
     assert_eq!(g["reverseChargeProposed"], true, "{g}");
     assert!(g.get("warnings").is_none(), "{g}");
 
-    let corps = |rc: Option<bool>, version: i64| {
+    // `None` : champ absent ; `Some(v)` : `reverseCharge: v` (`null` compris).
+    let corps = |rc: Option<Value>, version: i64| {
         let mut v = json!({ "contactId": m.client_de, "date": "2026-03-10", "version": version,
             "lines": [ligne("Licence", "500.00", "0", m.dedie)] });
         if let Some(rc) = rc {
-            v["reverseCharge"] = json!(rc);
+            v["reverseCharge"] = rc;
         }
         v
     };
     let (s, u) = put(
         &m,
         &format!("/api/v1/invoices/{id}"),
-        corps(Some(false), b["version"].as_i64().unwrap()),
+        corps(Some(json!(false)), b["version"].as_i64().unwrap()),
     )
     .await;
     assert_eq!(s, 200, "{u}");
@@ -179,18 +181,58 @@ async fn brouillon_porte_la_case_et_sa_proposition(pool: MySqlPool) {
         json!([1])
     );
 
-    // C-6b-7 : remplacement complet, le champ omis revient à `null`.
-    let (s, u2) = put(
+    // C-6b-7 (revue de code P1, L-7) : le champ **omis** garde le choix enregistré —
+    // aucun changement, no-op (version inchangée).
+    let (s, u1) = put(
         &m,
         &format!("/api/v1/invoices/{id}"),
         corps(None, u["version"].as_i64().unwrap()),
     )
     .await;
+    assert_eq!(s, 200, "{u1}");
+    assert_eq!(
+        u1["reverseCharge"], false,
+        "absent : le choix est gardé ({u1})"
+    );
+    assert_eq!(u1["version"], u["version"], "absent : rien ne change");
+    assert_eq!(
+        avertissement(&u1, NON_COCHEE)["details"]["lines"],
+        json!([1])
+    );
+
+    // `null` explicite : retour à la proposition ; la case seule change (pas un no-op).
+    let (s, u2) = put(
+        &m,
+        &format!("/api/v1/invoices/{id}"),
+        corps(Some(Value::Null), u1["version"].as_i64().unwrap()),
+    )
+    .await;
     assert_eq!(s, 200, "{u2}");
     assert_eq!(u2["reverseCharge"], Value::Null, "{u2}");
     assert!(
-        u2["version"].as_i64() > u["version"].as_i64(),
+        u2["version"].as_i64() > u1["version"].as_i64(),
         "case changée seule : pas un no-op"
+    );
+
+    // `true` : choix explicite ; puis omis, il reste.
+    let (s, u3) = put(
+        &m,
+        &format!("/api/v1/invoices/{id}"),
+        corps(Some(json!(true)), u2["version"].as_i64().unwrap()),
+    )
+    .await;
+    assert_eq!(s, 200, "{u3}");
+    assert_eq!(u3["reverseCharge"], true, "{u3}");
+    let (s, u4) = put(
+        &m,
+        &format!("/api/v1/invoices/{id}"),
+        corps(None, u3["version"].as_i64().unwrap()),
+    )
+    .await;
+    assert_eq!(s, 200, "{u4}");
+    assert_eq!(
+        u4["reverseCharge"], true,
+        "absent : le choix `true` est gardé"
     );
 }
 

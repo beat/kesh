@@ -397,7 +397,10 @@ pub fn valider_code(c: &VatCodeRules<'_>) -> Result<(), VatCodeRuleError> {
     }
     // Story 85-6b1 (AC-1, C-6b-4) — l'attribut d'autoliquidation : une vente sans
     // catégorie (aucune TVA suisse) aux chiffres 220 ou 221, lus par leurs
-    // constantes, jamais par un nom de code.
+    // constantes, jamais par un nom de code. La condition de catégorie est
+    // **redondante** avec `RateCategoryForbidden` (une vente 220/221 à catégorie est
+    // refusée plus haut, `categorie_exigee`) : gardée en défense si cette table
+    // change ; aucune mutation ne peut la faire rougir aujourd'hui.
     if c.reverse_charge
         && !(c.kind == VatCodeKind::Sale
             && categorie.is_none()

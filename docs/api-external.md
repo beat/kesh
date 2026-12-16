@@ -947,11 +947,12 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
   `context` inconnu → `400 VALIDATION_ERROR` ; un compte ou un article d'une autre société → `404`. Sans `context`, la
   route rend ce qu'elle rendait.
 - **La case « autoliquidation par le preneur »** *(Story 85-6b1)* — requêtes `POST /invoices` et `PUT
-  /invoices/{id}` : `reverseCharge` facultatif, `true`, `false` ou `null` ; **absent = `null`** (« suivre la
-  proposition »). Le `PUT` est un remplacement complet : un client qui omet le champ remet la case à la proposition.
+  /invoices/{id}` : `reverseCharge` facultatif, `true`, `false` ou `null` (« suivre la proposition »). Au `POST`,
+  absent = `null`. **Au `PUT`, absent = la valeur enregistrée gardée** (comme l'attribut d'un code TVA : un client qui
+  ignore le champ n'efface pas un choix) ; seul un `null` explicite remet la case à la proposition.
   Toute réponse qui rend une facture porte `reverseCharge` (la valeur enregistrée : `null`, `true`, `false`) ; les
   réponses `POST`, `PUT` et `GET` d'un **brouillon** portent en plus `reverseChargeProposed` (booléen), la proposition
-  calculée sur les codes des lignes et le contact du moment (`address_country`, `vatNumber`) : vraie **si et seulement
+  calculée sur les codes des lignes et le contact du moment (son pays d'adresse `addressCountry` et `vatNumber`) : vraie **si et seulement
   si** une ligne porte un code à l'attribut `reverseCharge` (§ des codes TVA), le pays est dans le territoire TVA de
   l'Union (les vingt-sept États et Monaco, `MC`) et le numéro TVA est présent et non blanc. **Ailleurs le champ est
   absent** (facture validée, dévalidation, autres routes) : non calculé, jamais un `false` supposé. La validation

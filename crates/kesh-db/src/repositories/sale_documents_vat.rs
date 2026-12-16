@@ -325,12 +325,25 @@ where
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
         .collect();
+    // Revue de code P1 (L-4) : un code incohérent en base (genre inconnu, juridiction
+    // mal formée, chiffre hors bornes, que `code_lu` refuse) n'est pas lu — comme pour
+    // la mention du PDF (`code_de_mention`) : il ne propose rien, n'avertit de rien, et
+    // ne fait pas échouer le `GET` d'un brouillon ; journalisé.
     let lus: HashMap<i64, CodeLu> =
         super::vat_codes::find_by_ids_for_company(executor, company_id, &ids)
             .await?
             .iter()
-            .map(|c| Ok((c.id, vat_lines::code_lu(c)?)))
-            .collect::<Result<_, DbError>>()?;
+            .filter_map(|c| match vat_lines::code_lu(c) {
+                Ok(lu) => Some((c.id, lu)),
+                Err(e) => {
+                    tracing::warn!(
+                        "vat_codes {} : code incohérent, ignoré par la case : {e}",
+                        c.id
+                    );
+                    None
+                }
+            })
+            .collect();
     let codes: Vec<CodeDeMention> = lignes
         .iter()
         .filter_map(|l| l.code.and_then(|id| lus.get(&id)))

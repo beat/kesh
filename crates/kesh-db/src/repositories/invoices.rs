@@ -2018,6 +2018,9 @@ pub async fn unvalidate(
         //
         // Story 85-4a (AC-12) : le pays et le numéro TVA du client, figés à la
         // validation, repassent à `NULL` dans ce même `UPDATE` unique.
+        // Story 85-6b1 (C-6b-6) : `reverse_charge` n'est **pas** touchée — la case
+        // devient le choix du brouillon ; un `PUT` qui omet `reverseCharge` la garde
+        // (C-6b-7), seul un `null` explicite la remet à la proposition.
         let rows = sqlx::query(
             "UPDATE invoices SET status = 'draft', journal_entry_id = NULL, \
              rounding_amount = 0, pdf_storage_path = NULL, pdf_sha256 = NULL, \

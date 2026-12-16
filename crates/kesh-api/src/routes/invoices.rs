@@ -167,10 +167,12 @@ pub struct UpdateInvoiceRequest {
     /// (grandfathering du tag inchangé côté repo).
     #[serde(default)]
     pub project_id: Option<i64>,
-    /// Story 85-6b1 (AC-6, C-6b-7) — la case ; remplacement complet : absent =
-    /// `null`, « suivre la proposition ».
-    #[serde(default)]
-    pub reverse_charge: Option<bool>,
+    /// Story 85-6b1 (AC-6, C-6b-7, revue de code P1 L-7) — la case, lue par
+    /// `present_or_null` comme l'attribut d'un code TVA : **absent** (`None`) = la
+    /// valeur enregistrée gardée (un client qui ignore le champ n'efface pas un choix)
+    /// ; `null` (`Some(None)`) = retour à « suivre la proposition » ; booléen = choix.
+    #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
+    pub reverse_charge: Option<Option<bool>>,
     pub lines: Vec<CreateInvoiceLineRequest>,
     pub version: i32,
 }
@@ -1186,6 +1188,15 @@ pub async fn update_invoice(
     // Story 85-4a (AC-12) : le contact sert à l'avertissement pays du brouillon.
     let contact = ensure_contact_belongs_to_company(&state, req.contact_id, company.id).await?;
     let recues = validate_lines(req.lines)?;
+    // Story 85-6b1 (C-6b-7, revue de code P1 L-7) : la case **effective** du `PUT` —
+    // absente du corps, la valeur enregistrée, lue scopée par société. Sans course :
+    // lue à une autre version que `req.version`, le dépôt refuse ce `PUT` (`409`).
+    let reverse_charge = match req.reverse_charge {
+        Some(choix) => choix,
+        None => invoices::find_by_id(&state.pool, company.id, id)
+            .await?
+            .and_then(|f| f.reverse_charge),
+    };
     // Story 85-4a (AC-3 à AC-5, C-4a-21) : les lignes telles qu'elles seront
     // écrites, que le comparateur no-op du dépôt juge (une ligne re-proposée au
     // code déjà enregistré reste un no-op ; code et type portés depuis la
@@ -1196,7 +1207,7 @@ pub async fn update_invoice(
         req.date,
         &contact,
         recues,
-        req.reverse_charge,
+        reverse_charge,
     )
     .await?;
     // Story tva1-2a (AC-4) : jugé à la date reçue, la nouvelle si elle change ;
@@ -1229,8 +1240,8 @@ pub async fn update_invoice(
         due_date: Some(due_date),
         payment_terms,
         project_id: req.project_id,
-        // Story 85-6b1 (C-6b-7) : remplacement complet, absent = `null`.
-        reverse_charge: req.reverse_charge,
+        // Story 85-6b1 (C-6b-7) : absent = valeur gardée, `null` = proposition.
+        reverse_charge,
         lines: prepare.lignes.clone(),
     };
 

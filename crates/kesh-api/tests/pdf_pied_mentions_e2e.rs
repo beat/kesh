@@ -497,30 +497,40 @@ async fn le_rappel_d_une_facture_cochee_porte_la_mention(pool: MySqlPool) {
         .await
         .unwrap()
         .unwrap();
-    let rappel = kesh_api::routes::invoice_pdf_service::render_document(
-        &pool,
-        &bundle(),
-        kesh_i18n::Locale::FrCh,
-        &company,
-        id,
-        kesh_api::routes::invoice_pdf_service::PdfDocument::Reminder(
-            kesh_api::routes::invoice_pdf_service::ReminderAmounts {
-                amount_settled: rust_decimal::Decimal::ZERO,
-                amount_due: rust_decimal::Decimal::new(50000, 2),
-                fees: rust_decimal::Decimal::ZERO,
-                level_number: 1,
-            },
+    // Revue de code P1 (L-5) : dans les quatre langues (la langue du rappel est un
+    // paramètre du rendu).
+    for (locale, attendu) in [
+        (kesh_i18n::Locale::FrCh, MENTION_AUTOLIQUIDATION),
+        (
+            kesh_i18n::Locale::DeCh,
+            "Steuerschuldnerschaft des Leistungsempfängers",
         ),
-    )
-    .await
-    .expect("rappel rendu");
-    let texte_du_rappel = texte(&rappel.bytes);
-    assert!(
-        texte_du_rappel
-            .split('|')
-            .any(|t| t == MENTION_AUTOLIQUIDATION),
-        "{texte_du_rappel}"
-    );
+        (kesh_i18n::Locale::ItCh, "inversione contabile"),
+        (kesh_i18n::Locale::EnCh, "Reverse charge"),
+    ] {
+        let rappel = kesh_api::routes::invoice_pdf_service::render_document(
+            &pool,
+            &bundle(),
+            locale,
+            &company,
+            id,
+            kesh_api::routes::invoice_pdf_service::PdfDocument::Reminder(
+                kesh_api::routes::invoice_pdf_service::ReminderAmounts {
+                    amount_settled: rust_decimal::Decimal::ZERO,
+                    amount_due: rust_decimal::Decimal::new(50000, 2),
+                    fees: rust_decimal::Decimal::ZERO,
+                    level_number: 1,
+                },
+            ),
+        )
+        .await
+        .expect("rappel rendu");
+        let texte_du_rappel = texte(&rappel.bytes);
+        assert!(
+            texte_du_rappel.split('|').any(|t| t == attendu),
+            "{locale:?} : {texte_du_rappel}"
+        );
+    }
 }
 
 /// **Story 85-6b1, AC-10, C-6b-2 (mutations M5, M10)** — la mention suit la case seule :
