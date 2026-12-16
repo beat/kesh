@@ -3,7 +3,7 @@
 Status: drafted
 
 *Epic 85 « Les documents codés » (TVA-5). Story découpée de la fiche cadre `85-8-solde.md` (décision du coordinateur,
-2026-12-17, règle de splitting préventif) : la cadre porte tout le solde ; la **85-8a**, elle-même découpée (`split`)
+2026-12-16, règle de splitting préventif) : la cadre porte tout le solde ; la **85-8a**, elle-même découpée (`split`)
 en **85-8a1** (code d'achat sur une vente : avertissement, et avoir et solde qui ne recopient plus un code d'achat ou d'acquisition) et
 **85-8a2** (rappel jamais refusé au rendu, `offert_a_la_methode` sans genre), prend les correctifs de code décidés en
 cours d'epic, hors plafond de dette (la concordance M-2 n'est plus un correctif : une issue, 85-8a1 AC-12) ;
@@ -179,7 +179,7 @@ Deux **corrections** de la cadre, relevées au code du worktree (étape de conte
    rougissent** (recopie de `SANSIP`) — le test c **seulement** parce que son montage retouche la ligne de
    `invoice_lines` et prend une nature de produit (AC-1 c ; aucun chemin de l'API n'expose le solde, 85-8a1 Contexte
    point 3) — c'est un **défaut comptable de l'epic** (85-5), ni de la dette ni une issue.
-   **Son correctif est celui de 85-8a1 (AC-1)**, développée **avant** cette story (décision du coordinateur, 2026-12-17 ;
+   **Son correctif est celui de 85-8a1 (AC-1)**, développée **avant** cette story (décision du coordinateur, 2026-12-16 ;
    ordre 85-8a1, 85-8a2, 85-8b) : le repli signalé de l'avoir et du solde pour une version codée d'un code d'achat ou
    d'acquisition, par un prédicat de `kesh-core` qui lit le **genre sur les codes** de la version codée (`purchase` ou
    `acquisition`, C-8a1-4 : `correction` exclu) — ce n'est **pas** la négation de `code_de_vente_admis` (C-8a1-3). **Cette story ne garde que les preuves de bout en
@@ -594,7 +594,7 @@ rang « Corrigé ».)*
 
 - **C-8b-1** — **Les trois entrées du plafond et leur ordre** : AC-1 (`SANSIP`, test de dette), AC-2 (« rôle », P4 `bug`
   cosmétique), AC-3 (guillemets, P4 `documentation`). Contexte : le plafond du fichier d'epic est 3 ; la décision du
-  coordinateur (2026-12-17) nomme ces trois. Option retenue : les prendre telles quelles, aucune autre entrée, quelle que
+  coordinateur (2026-12-16) nomme ces trois. Option retenue : les prendre telles quelles, aucune autre entrée, quelle que
   soit la dette relevée ensuite (elle s'ouvre en issue, AC-11). Alternatives : prendre « recodage partiel » ou « solde replié »
   (P3, plus gros, plus risqué, décidés « au-delà du plafond ») ; prendre les LOW de l'intégration de 85-5. Réversible tant que la
   fiche n'est pas développée.
@@ -602,7 +602,7 @@ rang « Corrigé ».)*
   pas d'avance. Contexte : la fiche 85-5 (Q-5-3) dit « non atteignable » ; `controler_lignes` ne refuse pas par genre une
   ligne de base à crédit d'un compte de produit portant un code `purchase` (aucun rang 1 à 8 ne vise ce cas, lu à la
   validation P1) : le test rougissait sur la tête sans correctif, défaut comptable de l'epic dont le correctif est celui de
-  85-8a1 (décision du coordinateur du 2026-12-17 : repli signalé, C-8a1-3) ; cette story garde les tests. Le critère des
+  85-8a1 (décision du coordinateur du 2026-12-16 : repli signalé, C-8a1-3) ; cette story garde les tests. Le critère des
   tests (aucune ligne `SANSIP`, avoir et solde créés, repli signalé) est fixé par 85-8a1. Alternative : prescrire d'emblée
   un refus ; écartée (le geste a été décidé : ne pas bloquer une opération légitime sur une vente déjà passée).
 - **C-8b-3** — **Phrase de rôle seulement quand tous les refus sont des refus de rôle**, sinon la phrase de type. Contexte : le
@@ -627,7 +627,7 @@ rang « Corrigé ».)*
   pour tout assembler ; écartée (bloque l'AC-9 sur une story d'écran).
 - **C-8b-9** — **La fiche cadre n'est pas réécrite** : elle reste le texte des contrôles d'un tenant (AC-2, AC-3, AC-8, AC-9,
   AC-10) que cette fiche reprend ; la fiche 85-8-solde passe `superseded` **en partie** — son statut est `split` au registre
-  d'avancement (fait le 2026-12-17 par l'orchestrateur ; rien à faire ici). Motif : DRY, et la cadre a subi
+  d'avancement (fait le 2026-12-16 par l'orchestrateur ; rien à faire ici). Motif : DRY, et la cadre a subi
   quatre passes de validation. Alternative : recopier ; écartée.
 
 - **C-8b-10** — **Les tests T-2 et T-3 se montent sur une ligne d'exportation à taux 0 (`EX`), non sur deux bases d'un même
@@ -650,7 +650,7 @@ rang « Corrigé ».)*
 
 - **Q-8b-1** — La section du manuel d'administration « Passer à la release de l'Epic 85 » doit-elle dire aussi la migration de
   l'Epic 84 (`20261211000001_vat_returns`, sauvegarde exigée, import d'une sauvegarde antérieure qui vide les décomptes
-  déposés), si les deux epics partent dans **une même release** ? **Tranchée par le coordinateur (2026-12-17) : non.**
+  déposés), si les deux epics partent dans **une même release** ? **Tranchée par le coordinateur (2026-12-16) : non.**
   L'Epic 84 part dans la release précédente ; la section de l'Epic 85 ne cite que **ses** deux migrations et, pour une
   installation plus ancienne, renvoie à la section de la release précédente (à appliquer d'abord), sans en citer les
   migrations ; aucun numéro de version avant le tag (formule remplacée au tag). Le report au registre est le geste de
@@ -658,11 +658,11 @@ rang « Corrigé ».)*
   selon la formule de `sec:maj-0-27-0`, vers les sections existantes, AC-5 a ; la décision n'en est pas changée.)*
 - **Q-8b-2** — La phrase de rôle (AC-2) doit-elle aussi dire **où** se pose le rôle (« au plan comptable ») ? Choix provisoire :
   oui, par la formule « au plan comptable » (déjà employée par le refus de rôle lui-même) ; sans lien ni nom de bouton, qui
-  changeraient avec la charte d'interface. Réversible. **Réponse provisoire acquise** (coordinateur, 2026-12-17).
+  changeraient avec la charte d'interface. Réversible. **Réponse provisoire acquise** (coordinateur, 2026-12-16).
 - **Q-8b-3** — Faut-il que la section « Passer à la release de l'Epic 85 » nomme les **conséquences pour les années non
   servies** (documents des années en TDFN, en taux forfaitaire, en reçu non codés) pour un administrateur qui change de
   méthode ? Choix provisoire : oui, deux phrases, renvoyant aux limites de la note de version (Epics 86 et 87). Réversible.
-  **Réponse provisoire acquise** (coordinateur, 2026-12-17).
+  **Réponse provisoire acquise** (coordinateur, 2026-12-16).
 
 ## Dev Agent Record
 
@@ -674,7 +674,7 @@ rang « Corrigé ».)*
 
 ## Change Log
 
-- 2026-12-17 — **Fiche créée** (agent de fiche, mode non interactif ; statut `drafted`). Reprend ce qui vaut de
+- 2026-12-16 — **Fiche créée** (agent de fiche, mode non interactif ; statut `drafted`). Reprend ce qui vaut de
   `85-8-solde.md` (AC-2, AC-3, AC-8, AC-9, AC-10 de la cadre, par renvoi) et réécrit AC-1 (trois entrées connues), AC-4 à
   AC-7 (contenu réel : douze fiches, deux migrations, manuel d'administration à compléter). Contexte lu au code (`grep -nF`,
   `sed -n`) : migrations (109 fichiers, lignes d'audit 130 et 131), section `sec:maj-epic-85` (un paragraphe),
@@ -684,7 +684,7 @@ rang « Corrigé ».)*
   la rédaction : recompte de l'AC-5 de la cadre mal ciblé (C-8b-7) ; « trente » codes à lire « trente et un » ; la double
   notification de `VAT_CODE_REQUIRED` est déjà corrigée (85-4b P1, L6) ; contradictions de notes à résoudre (AC-9).
   Aucune écriture au registre (l'orchestrateur reporte C-8b-1 à C-8b-9 et Q-8b-1 à Q-8b-3).
-- 2026-12-17 — **Validation P1** (passe complète, modèle A ; contexte frais) : **0 CRITICAL, 1 HIGH, 4 MEDIUM, 8 LOW**
+- 2026-12-16 — **Validation P1** (passe complète, modèle A ; contexte frais) : **0 CRITICAL, 1 HIGH, 4 MEDIUM, 8 LOW**
   avant remédiation. Lu au code (`grep -nF`, `sed -n`) : `diminutions_tva.rs` l. 197-345 (`refus_repliable`,
   `decider_codage_diminution`, `controler_sans_ecrire`), `kesh-core/src/accounting/vat_lines.rs` l. 585-649 (rangs 2 à 8 :
   seul le rang 8 juge le genre, code de vente au débit d'une charge), `vat_codes.rs` l. 738-745 (`SANSIP`, `TOUTES`
@@ -705,7 +705,7 @@ rang « Corrigé ».)*
   `mise-a-jour-de-kesh.tex` ; la l. 640 précisée ; complétude du registre par `comm -23` ; case d'autoliquidation `NULL`
   lue non cochée ; décomptes de guillemets exacts. Valeurs grepées après chaque patch (`trente lignes`, `l. 606`,
   `Q-8b-1`, `#[ignore]`, `issue P2`). Statut laissé `drafted` (findings au-dessus de LOW : une passe de plus).
-- 2026-12-17 — **Validation P2** (passe complète, modèle B ; contexte frais) : **0 CRITICAL, 3 HIGH, 3 MEDIUM, 3 LOW**
+- 2026-12-16 — **Validation P2** (passe complète, modèle B ; contexte frais) : **0 CRITICAL, 3 HIGH, 3 MEDIUM, 3 LOW**
   avant remédiation. Lu au code (`grep -nF`, `sed -n`) : `diminutions_tva.rs` l. 180-345 (`refus_repliable`,
   `decider_codage_diminution`, `controler_sans_ecrire`), `kesh-core/src/accounting/vat_lines.rs` l. 850-910 (rang 9
   `GroupMixedCodes`, l. 888), `vat_lines_documents.rs` l. 336-342 et 406-417 (un groupe par code), `credit_notes.rs`
@@ -732,7 +732,7 @@ rang « Corrigé ».)*
   des guillemets avec les manuels de 85-8a1 et 85-8a2 (AC-3) ; `sitesTotal` relevé aussi par 85-8a1 (AC-10 c) ; C-8b-9 et
   statut de 85-8-solde déjà `split`. Valeurs grepées après patch (`85-8a` isolé, `douze`, `#[ignore]`, `trois correctifs`,
   `deux bases`). Statut laissé `drafted` (findings au-dessus de LOW : une passe de plus).
-- 2026-12-17 — **Validation P3** (passe complète, modèle A ; contexte frais) : **0 CRITICAL, 1 HIGH, 3 MEDIUM, 5 LOW**
+- 2026-12-16 — **Validation P3** (passe complète, modèle A ; contexte frais) : **0 CRITICAL, 1 HIGH, 3 MEDIUM, 5 LOW**
   avant remédiation. Lu au code (`grep -nF`, `sed -n`) : `invoice_settlements_write.rs` l. 760-815, 900-1045 et
   1175-1210 (`bases_codees` vide pour une nature de charge, décision, `untaxed_part`), `diminutions_codees_e2e.rs`
   l. 55-128 (`monter` : escompte et perte sur `4000`), 375-395, 505-525, 641-655, 1040-1075 (`nature_de_produit`),
