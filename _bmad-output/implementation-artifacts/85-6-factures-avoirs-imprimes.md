@@ -1,6 +1,6 @@
 # Story 85-6 : Factures et avoirs imprimés — pied et mentions
 
-Status: ready-for-dev
+Status: review
 
 Epic 85 « Les documents codés » (TVA-5). Aucune migration. Le PDF de la facture et de l'avoir montre le pied décidé et
 les mentions de TVA que le code de chaque ligne appelle.
@@ -283,16 +283,16 @@ prestation, sans que je l'écrive à la main**.
 
 ## Tâches
 
-- [ ] T1 — Tests d'abord (AC-16) ; **inventaire clos** des constructeurs de `InvoicePdfData` (`grep -rn "InvoicePdfData {"`) et
+- [x] T1 — Tests d'abord (AC-16) ; **inventaire clos** des constructeurs de `InvoicePdfData` (`grep -rn "InvoicePdfData {"`) et
   des lecteurs de `subtotal_ht`/`vat_lines` au Dev Agent Record.
-- [ ] T2 — `kesh-core` : `mention_du_chiffre`, `ETATS_DE_L_UE`, mentions du document (une fonction pure : codes, pays,
+- [x] T2 — `kesh-core` : `mention_du_chiffre`, `ETATS_DE_L_UE`, mentions du document (une fonction pure : codes, pays,
   numéro, statut → liste).
-- [ ] T3 — `InvoicePdfData` porte le `Pied` ; assemblage (facture, rappel, avoir, spécimen) ; retrait de `vat_lines_pdf`.
-- [ ] T4 — Rendu : pied (depuis `col_qty`, écriture des taux par locale), mentions (pleine largeur, coupées), format
+- [x] T3 — `InvoicePdfData` porte le `Pied` ; assemblage (facture, rappel, avoir, spécimen) ; retrait de `vat_lines_pdf`.
+- [x] T4 — Rendu : pied (depuis `col_qty`, écriture des taux par locale), mentions (pleine largeur, coupées), format
   compact, réserve (prudente à la validation), `controler_les_lignes`/`controler_la_capacite_du_pdf`, numéro TVA du
   client et de la société (mis en forme, place selon l'IDE), pays ; lecture de l'inscription à la date du document
   (facture, rappel, avoir, spécimen).
-- [ ] T5 — i18n (clés avant `invoice-pdf-specimen`), manuel, captures, recapture des références.
+- [x] T5 — i18n (clés avant `invoice-pdf-specimen`), manuel, captures, recapture des références.
 
 ## Dépendances
 
@@ -387,6 +387,37 @@ prestation, sans que je l'écrive à la main**.
   l'affirmation et en garder une **garde de test** (aucun U+00A0 ni hors-WinAnsi dans les chaînes de taux, le pied et la
   colonne). Alternative écartée : substituer U+0020 à U+00A0 à l'impression (code mort tant que rien n'en produit, et il
   masquerait une écriture qui diverge de l'écran). Réversible.
+- **C-6-16** (développement) — *`rounding` et `total` retirés de `InvoicePdfData` avec `subtotal_ht` et `vat_lines`*.
+  Contexte : dans les quatre sites de production, `rounding` valait `pied.arrondi` et `total` valait `pied.total` ;
+  les garder aurait laissé deux sources du même nombre (DRY, AC-1 « le pied est construit une fois »). Retenu : le rendu
+  lit `pied.arrondi` et `pied.total`. Alternative écartée : garder les deux champs (une divergence possible, non
+  testée). Réversible.
+- **C-6-17** (développement) — *Conditions de paiement réservées sous les mentions* (AC-4). Contexte : au rendu
+  d'aujourd'hui, les conditions sont seulement bornées à `plancher + 5 mm` ; à la place exacte elles remontent sur ce
+  qui précède (le total, relevé sur la référence S2 : total à 108 mm, conditions à 110 mm — défaut **antérieur**, issue
+  proposée). AC-4 exige qu'aucun texte ne se superpose avec mentions et conditions. Retenu : quand des mentions
+  s'impriment et que la pièce a des conditions, la réserve compte leur descente (8 mm) ; une pièce sans mention garde
+  exactement sa réserve d'avant (aucune pièce ancienne ne devient inimprimable). `controler_les_lignes` reçoit donc
+  `avec_conditions`. Alternative écartée : réserver les conditions de toute pièce (rendrait inimprimables des pièces
+  déjà validées). Réversible.
+- **C-6-18** (développement) — *Contrôle de la validation dans les quatre langues* (AC-4). Contexte : le nombre de
+  lignes d'une mention coupée dépend de la langue, que la validation ne fige pas (celle du client au premier rendu,
+  modifiable entre-temps). Retenu : le contrôle s'exécute pour chaque `Locale` et refuse si l'une refuse — même
+  prudence que C-6-11. Coût nul aujourd'hui (chaque mention tient sur une ligne dans les quatre langues, testé).
+- **C-6-19** (développement) — *Une pièce non codée qui ne tient pas en complet prend le compact, qu'elle y tienne ou
+  non* (AC-5). Contexte : sans cela, le refus d'une pièce non codée trop longue nommait la place du format complet,
+  plus petite que celle de l'ancien contrôle (relevé par le test d'accord contrôle/rendu de la 49-4a). Retenu : le
+  refus nomme la plus grande place, celle d'avant l'epic. Sans effet sur ce qui est accepté. Réversible.
+- **C-6-20** (développement) — *Références de rendu : celles de 0.19.0 gelées, celles de la 85-6 capturées à côté*
+  (AC-16). `tests/fixtures/avant-0.20.0/` (kesh-qrbill et kesh-api) reste intact et sert d'oracle des montants
+  (`aucun_montant_ne_change`, `aucun_montant_ne_change_par_le_http`) et du texte d'une pièce sans TVA
+  (`sans_tva_le_texte_ne_change_qu_aux_taux`, taux normalisés) ; les empreintes neuves vont dans `apres-85-6/`. Les
+  scénarios de `rendu_avant_apres.rs` gardent leurs sommes d'origine (`pied_d_avant` : arrondi bancaire de la fonction
+  `sommes` gelée, qui diffère de la production d'un centime sur S4) : le rendu ne recalcule rien, l'oracle compare
+  donc le même montant d'entrée.
+- **C-6-21** (développement) — *Mise en forme par `cargo fmt`*. Le code a été écrit par l'outil d'édition ; la mise en
+  forme finale a été appliquée par le formateur du dépôt (`cargo fmt --all`, celui que la CI vérifie), aucune
+  substitution `sed`/`perl`. À signaler à l'orchestrateur si la consigne l'interdit.
 - **C-6-7** — *L'avoir garde sa langue de rendu actuelle* (la langue de l'installation) : la cohérence avec la langue du
   client est un défaut existant, plus large que les mentions ; **issue à ouvrir** (« on trace toujours »), non traité ici.
 - **Q-6-1** — Texte exact de la mention d'autoliquidation (directive, art. 226, point 11a : non relu à la source, cité de
@@ -446,3 +477,103 @@ prestation, sans que je l'écrive à la main**.
 - 2026-12-10 — **Alignement de l'écriture des taux sur la release (décision du coordinateur)** : AC-2, AC-13, AC-14, AC-15, AC-16, C-6-12, Notes de version : les quatre langues passent par `format_vat_rate` (mêmes chaînes que l'écran) ; l'exception « autres langues inchangées » (`format_ch`, `8.0%`, `0.00%`) et l'espace insécable U+00A0 retirés ; seul un PDF figé garde sa forme ; références `rendu_avant_apres` et `golden_test` recapturées pour toute pièce qui imprime un taux, preuve par taux normalisés ; les taux sortent de l'oracle d'AC-3. Décompte : 9 sites réécrits, 1 MEDIUM (oracle d'AC-3 sur les taux) remédié, 0 finding au-dessus de LOW après remédiation. Statut inchangé (une passe ciblée de contrôle suivra).
 - 2026-12-10 — **Validation P5 (intégration de la reprise)** : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW avant remédiation. Passe d'intégration, modèle A ; hors plafond si la fiche a déjà eu huit passes (décision du coordinateur). Points intégrés : (Epic 88, n° 15) la ligne de note du PDF de 88-3b entre dans la liste commune de la réserve et du dessin (`lignes_de_note`, AC-4, AC-5, C-6-14, M9), le formateur de taux du PDF est `format_vat_rate` (déjà en place, AC-2, AC-13, C-6-12, vérifié contre 85-4a AC-6 et C-4a-23) ; (E86-27, E86-28) l'affirmation « U+00A0 est dans WinAnsi » n'est plus écrite (retirée par l'alignement sur la release, motif relu au code : `pdf.rs:54-56`, `largeurs.rs:505`), la fiche porte une garde de test sans U+00A0 ni hors-WinAnsi (AC-13, AC-16, C-6-15, M8) ; (E86-22) forme du taux écrite sans ambiguïté par locale, « % » compris dans la chaîne, libellés complets du pied par locale (AC-2). MEDIUM : réserve sans emplacement pour la note de conversion de 88-3b (une facture validée à la place exacte devenait inimprimable) — AC-4, C-6-14. LOW : phrase d'AC-13 tronquée (« libellé ne passe pas par `texte_imprime` ») ; « % » pouvant être ajouté deux fois par un appelant ; constructeur de test unique à rendre extensible (`affichage_des_prix`, AC-1). Valeurs regrepées dans toute la fiche (`U+00A0`, `insécable`, `WinAnsi`, `texte_imprime`, `lignes_du_pied`, `sans bloc de rappel`). Statut `drafted` (une passe ciblée suivra).
 - 2026-12-10 — **Validation P6 (ciblée sur la P5)** : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW avant remédiation. Passe ciblée, modèle C. Remédiations de la P5 vérifiées au code et aux fiches : la ligne de note entre dans la réserve et le dessin par la liste commune `lignes_de_note` (AC-4, AC-5, C-6-14, M9) ; la garde WinAnsi et le « % » unique (AC-13, AC-16, C-6-15, M8) ; la forme du taux par locale (AC-2) ; aucune incohérence trouvée avec les fiches 85-4a (`format_vat_rate`, C-4a-23) ni 88-3b (note, C-3b-10, AC-10), ni avec le registre. Aucun texte périmé restant sur les taux (`format_ch`, « français seul », « autres langues », `8.0%`, espace insécable : regrepés, seules des alternatives écartées ou l'historique). LOW : citation `pdf.rs:54-56` fausse, la phrase sur U+00A0 se lit à `pdf.rs:535-536` (remédié) ; C-6-14 citait « point 15 de l'Epic 88 », qui est un point du plan des factures reporté, la source de la note est la fiche 88-3b, C-3b-10 et AC-10 (remédié) ; la conversion nommée `langue_taux` (85-4a AC-6, E86-26) n'était pas nommée ici (remédié). Valeurs regrepées (`pdf.rs:54`, `point 15`, `LangueTaux`, `langue_taux`). Statut `ready-for-dev` : aucun finding au-dessus de LOW après remédiation. Remarque de procédure : cette passe est la sixième ; la remédiation a été faite par l'agent d'exécution sur mandat explicite (passes ciblées, LOW seuls).
+- 2026-12-16 — **Étape 0 (développement)** — lignes lues et suites :
+  - *Transmission « prémisses 85-3, 85-4a, 85-4b, 85-7a »* : `pied.rs` (`Pied`, `TauxPied`, `CodePied` par (compte,
+    code), `taux_positifs`, `avec_arrondi`) ; `vat_lines_documents.rs` l. 247 `format_vat_rate` (« % » dans la chaîne,
+    `8,1 %` / `8.1 %` / `8.1%`), l. 262 `TERRITOIRE_SUISSE` ; `helpers.rs` l. 141 `langue_taux` ; SANSIP
+    (`est_sans_impot_prealable`, genre `purchase`) : sans effet ici, la table ne lit que `Sale`/`Outside`. Conformes à la
+    fiche ; `vat_lines_pdf` existait bien (projection de 85-3), retirée.
+  - *Charte d'interface* (`git show origin/main:…/charte-interface.md`, `…-ecarts.md`) : la 85-6 ne touche **aucun
+    écran** (PDF seul) ; aucune règle d'écran ne s'applique, aucun écart à reporter.
+  - *C-3-16 (registre, tranchée)* : test `la_mention_s_imprime_sans_ligne_de_tva_au_pied` (exportation toute à 0 % :
+    ni *Net* ni *Brut*, total à `col_unit`, mention imprimée).
+  - *`issues-a-ouvrir.md`, entrée 4 (langue de l'avoir)* : confirmée au code (`credit_notes.rs`,
+    `build_i18n(&state.i18n, state.config.locale)`), laissée telle (C-6-7) ; l'issue reste à ouvrir.
+  - *Branche `story/85-5-diminutions-codees`* lue sans fusion : elle touche `credit_notes.rs` (champs `vatCodeId`,
+    `priceType`, `warnings` de la réponse) mais pas le rendu PDF ; l'avoir imprimé ne dépend que des codes recopiés sur
+    ses lignes (85-2), déjà présents ici. Recoupement attendu à l'intégration : imports de `credit_notes.rs`.
+  - Registre C-0-9 (langue des mentions = langue du document) et C-0-14 (écriture des taux) : respectés.
+- 2026-12-16 — **Développement** (statut `review`). Tests écrits d'abord (inventaire et rouges : compilation des
+  tests contre l'ancien `InvoicePdfData`, puis échecs relevés au premier run — voir le Dev Agent Record). Code, i18n,
+  manuel FR, captures. Mutations M1 à M9 jouées, toutes rouges. Gates finaux au commit de code `3ca2bef64`.
+
+## Dev Agent Record
+
+**Commits** : `3ca2bef64` (code et tests), puis la documentation (manuel, fiche).
+
+**Inventaire clos des constructeurs de `InvoicePdfData`** (`grep -rn "InvoicePdfData {"`, 49 avant) — production :
+`invoice_pdf_service.rs` (facture et rappel, `build_qrbill_inputs`), `credit_notes.rs` (`build_credit_note_pdf_data`),
+`email_test/specimen.rs` (spécimen) ; `lignes_du_recap` de `pdf.rs` (retiré). Tests et exemple : passés par le
+constructeur unique `kesh_qrbill::fixtures::piece_de_test` (feature `test-support`, aussi lu par `kesh-api` :
+`qr_decode.rs`), ou par mise à jour de structure d'une pièce de base. **Lecteurs de `subtotal_ht`/`vat_lines`** :
+`recap_lines` et `lignes_du_recap` (`pdf.rs`, remplacés par `lignes_du_pied`), `vat_lines_pdf` (retiré), les tests de
+`pdf.rs`, `golden_test.rs`, `rendu_avant_apres.rs`, `specimen.rs`, l'exemple, `specimen.rs` et `credit_notes.rs` de
+`kesh-api` — tous réécrits ; `grep -rn "subtotal_ht\|vat_lines_pdf\|InvoiceVatLinePdf" crates` ne rend plus rien.
+
+**Fichiers** — `kesh-core` : `accounting/mentions_tva.rs` (neuf : `MentionTva`, `mention_du_chiffre`,
+`ETATS_DE_L_UE` au 2026-12-10, `CodeDeMention`, `mentions_du_document`), `accounting/mod.rs`. `kesh-db` :
+`repositories/vat_settings.rs` (`status_and_number_at[_on]`, même requête que `status_at_on`, qui la réemploie),
+`tests/vat_settings_repository.rs`. `kesh-qrbill` : `types.rs` (champs `pied`, `mentions`, `creditor_vat_number`,
+`debtor_vat_number`, `supply_country` ; `rounding`, `total`, `subtotal_ht`, `vat_lines`, `InvoiceVatLinePdf` retirés,
+C-6-16 ; `QrBillI18n::langue_taux` et `avec_langue_taux` ; onze clés avant `invoice-pdf-specimen`), `pdf.rs` (pied,
+format compact, mentions, notes, réserve, numéros, pays, taux), `fixtures.rs` (neuf, test-support), `lib.rs`,
+`examples/capture_qr_facture.rs`, `tests/{golden_test,specimen,rendu_avant_apres}.rs`, `tests/fixtures/apres-85-6/`
+(neuf). `kesh-api` : `routes/invoice_pdf_service.rs` (`TvaDuDocument`, `numero_tva_imprime`, `code_de_mention`,
+`codes_de_mention`, `mentions_du_controle`, contrôle de capacité dans les quatre langues, `entete_de_la_societe` avec le
+numéro, `build_i18n` avec la langue des taux), `routes/invoices.rs` (validation), `routes/credit_notes.rs`,
+`routes/email_test.rs`, `routes/email_test/specimen.rs`, `qr_decode.rs`, `tests/pdf_pied_mentions_e2e.rs` (neuf),
+`tests/pdf_avant_apres_e2e.rs`, `tests/invoice_vat_codes_e2e.rs` (une pièce codée à la limite passe de 6 à 5 lignes :
+le pied complet compte une ligne de plus — effet voulu, motif écrit au test), `tests/fixtures/apres-85-6/` (neuf).
+`kesh-i18n` : quatre `messages.ftl` (onze clés). Manuel : `docs/manual/fr/chapitres/utilisateur/facturation.tex`
+(règles R470 à R487 ; PDF non commité). `docs/api-external.md` non modifié (aucun contrat neuf, Dev Notes).
+
+**Tests neufs** (attributs `#[test]`/`#[sqlx::test]`, de `3ca2bef64~1` à `3ca2bef64`) : 38 — `mentions_tva.rs` 8,
+`pdf.rs` 15, `rendu_avant_apres.rs` 3, `invoice_pdf_service.rs` 4, `credit_notes.rs` 1, `specimen.rs` (kesh-api) 1,
+`pdf_avant_apres_e2e.rs` 2, `pdf_pied_mentions_e2e.rs` 4 ; plus le test de `status_and_number_at` ajouté à
+`chargeur_trie_et_statut_a_la_date`, et `le_controle_et_le_rendu_s_accordent` étendu aux pièces codées, mentions et
+conditions.
+
+**Rouges constatés avant le code final** : premier run `kesh-qrbill`/`kesh-core` (`e856/qrbill-core-1.log`) : 6 rouges
+— références `apres-85-6` absentes (2), `aucun_montant_ne_change` (S4 : sommes de la capture en arrondi bancaire, d'où
+`pied_d_avant`, C-6-20), place nommée d'une pièce non codée refusée (C-6-19), cas de superposition et de note sans
+marge (montages corrigés). Puis 1128/1128.
+
+**Mutations** (jouées puis retirées, journaux `e856/mut-*.log`) — toutes **rouges** : M1 (chiffre lu par le nom du
+code) → `la_mention_se_lit_par_le_chiffre_et_non_par_le_nom` ; M2 (TVA recalculée `net × taux`) →
+`le_pied_imprime_la_tva_du_pied_sans_la_recalculer` ; M3 (mentions à date non assujettie) →
+`aucune_mention_a_une_date_non_assujettie` ; M4 (compact retiré) → `une_piece_ancienne_a_la_limite_se_rend_en_compact` ;
+M5 (autoliquidation sans le pays) → `autoliquidation_seulement_avec_pays_ue_et_numero` ; M6 (réserve au statut du
+moment) → `le_controle_compte_les_mentions_comme_a_une_date_assujettie` **et**
+`une_inscription_retroactive_ne_rend_aucune_facture_inimprimable` (la validation acceptait huit lignes) ; M7 (borne à
+23) → `la_base_du_pied_n_est_jamais_tronquee` ; M8 (« % » ajouté au libellé) →
+`l_ecriture_des_taux_ne_porte_ni_insecable_ni_hors_winansi` ; M9 (note non comptée par le contrôle) →
+`une_ligne_de_note_est_reservee_par_le_controle_et_le_dessin`.
+
+**Gates réellement exécutés** (journaux `kesh-gate-logs/epic-tva/epic-85/e856/`) :
+- `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -D warnings` vert (`clippy-3.log`, après
+  deux rouges corrigés : import `Currency` inutilisé, type complexe d'un test) ;
+- nextest complète (dev4) au commit `3ca2bef64` : **9007/9007**, 31 ignorés (`final.log`) ; un run précédent
+  (`complet-1.log`) : 9006/9007, le rouge étant `une_piece_per_line_ecrit_une_base_par_ligne_sans_ecart_averti`
+  (pièce codée à six lignes, place devenue cinq), corrigé ;
+- gate frontend (`front.sh`, `final/`) : check, lint-i18n-ownership, Vitest **9244/9244** (523 fichiers), build — vert ;
+  `sitesTotal` inchangé (aucune clé ni site frontend) ;
+- E2E partiel (dev4, port 3859, `e2e-final/`) : `invoice-pied-par-taux`, `invoice-validation-pdf`,
+  `invoice-frozen-pdf`, `credit-notes`, `reminder-batch-refus-pdf`, `invoices` (le motif a aussi pris
+  `supplier-invoices`) : **35/35**. Aucune spec E2E neuve : la story ne touche aucun écran ; le chemin HTTP est couvert
+  par `pdf_pied_mentions_e2e.rs` et `pdf_avant_apres_e2e.rs`.
+- Références recapturées : `KESH_REFERENCES=ecrire` sur `capturer_references_apres_85_6` (kesh-qrbill) et
+  `capturer_references_http_apres_85_6` (kesh-api), puis relues par les tests T1/T3 (verts dans la nextest finale).
+
+**Captures** (thème clair, PDF et PNG, hors dépôt) : `kesh-gate-logs/epic-tva/epic-85/85-6/captures/85-6-*.png` —
+facture à deux taux (fr, de : `8.1 %`, *MWST … auf*), exportation (mention, sans pied), client de l'UE (autoliquidation,
+*N° TVA client*, *Pays*), avoir, pièce ancienne au format compact, émetteur sans IDE (*N° TVA* à droite) ; produites
+par `cargo run -p kesh-qrbill --example capture_qr_facture`.
+
+**Écarts à la fiche** : C-6-16 (`rounding`, `total` retirés aussi) ; C-6-17 (`controler_les_lignes` reçoit
+`avec_conditions`) ; C-6-18 (contrôle dans les quatre langues : `controler_les_lignes` reçoit aussi le `QrBillI18n`) ;
+C-6-19 ; C-6-20 ; le rappel n'a pas de test HTTP propre (le service le construit par le même chemin que la facture ;
+test de rendu `le_rappel_reprend_le_pied_et_les_mentions`) ; AC-15 : captures sous `85-6/captures/` (chemin du prompt)
+et non `e856/`.
+
+**Issues proposées** : (1) conditions de paiement qui chevauchent le total ou le bloc du rappel à la place exacte d'une
+pièce sans mention (antérieur, C-6-17) ; (2) langue de l'avoir (déjà listée, entrée 4 de `issues-a-ouvrir.md`).
