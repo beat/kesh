@@ -1,6 +1,6 @@
 # Story 85-8a1 : Un code d'achat sur une vente ne passe plus inaperçu, et ne se recopie plus
 
-Status: review
+Status: done
 
 *Epic 85 « Les documents codés » (TVA-5). Story **née du découpage de 85-8a** (décision du coordinateur du
 2026-12-16 : 85-8a → 85-8a1 + 85-8a2). Elle reprend la **partie C** de 85-8a (avertissement `VAT_PURCHASE_CODE_ON_REVENUE`
@@ -767,3 +767,4 @@ sans `match` (PDF `pdf/vat_form.rs:397`, CSV `csv.rs:1320`, titres `routes/vat_p
   31/31 ; `front.sh` vert (check, lint-i18n-ownership, 9262 Vitest en 525 fichiers, build) ; E2E partiel
   `journal-entry-purchase-code-on-revenue` 1/1 (place 1, port 3858).
 - 2026-12-16 — **Revue de code P2** (passe ciblée sur `2acaa7399`, modèle C) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW**, remédiés par l'orchestrateur, hors production : M1 — les notes de version disaient encore « cette vente n'est pas comptée au chiffre 200 » (le Change Log P1 affirmait à tort qu'il ne restait que des relevés passés) : phrase neutre. L1 — C-8a1-10 annoté (texte remplacé). L2 — la fiche `split` 85-8a annotée (textes périmés). L3 — « rouges sur l'ancien texte » (Change Log P1) n'est appuyé par aucun journal de mutation : c'est vrai par construction (les assertions comparent le texte exact), non mesuré. Valeur grepée (`cette vente n`) : ne reste que dans des entrées passées du Change Log et dans C-8a1-10 annoté. Une passe ciblée P3 suit.
+- 2026-12-16 — **Revue de code P3** (passe ciblée sur `97860f296` et `b172cba8e`, modèle B) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW**, laissés (documentaires, hors production) : l. 16 phrase d'histoire non annotée ; renvoi `vat_form.rs:1778-1802` périmé (arme `Acquisition` à 1808-1845, antérieur à la remédiation) ; Change Log P2 incomplet sur les sites annotés (AC-8, Q-8a1-1, C-8a1-13 le sont aussi). **Boucle close** : P1 0/0/0/2 (L1 texte neutre, option (b) ; L2 issue P3) → P2c 0/0/1/3 → P3c 0/0/0/3. Statut `done`.
