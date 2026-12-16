@@ -115,16 +115,19 @@ exports, la sauvegarde, le rendu du PDF, le manuel et `docs/api-external.md` pou
 - **Exports** : `serialize_invoices_csv` (`csv_tables.rs`, colonnes 85-2 « en fin de ligne », l. 641-644 et
   676-679 ; en-tête de test l. 2671-2672) ; `serialize_vat_codes_csv` (`:1031-1080`).
 - **Vecteurs partagés Rust–TS** : précédent `crates/kesh-core/tests/fixtures/pied-vecteurs.json` (lu par
-  `pied_tests.rs:474` et, côté écran, `document-footer.test.ts:38`). Cette fiche écrit le fichier de vecteurs de la
+  `crates/kesh-core/src/accounting/pied_tests.rs:474` et, côté écran, `document-footer.test.ts:38`). Cette fiche écrit le fichier de vecteurs de la
   case ; 85-6b2 le lit.
 - **Fixture d'écran des codes** : `frontend/src/lib/features/vat-codes/jeu-suisse.test-helper.ts` (trente codes) suit
   le jeu (AC-2) : seul fichier du frontend que cette fiche touche. Le reste de l'écran est 85-6b2.
 
 ## Dérogation à la règle de splitting préventif
 
-Sans objet : la fiche d'origine demandait une dérogation (borne de l'epic, couplage serveur/écran par les vecteurs,
+Sans objet pour la fiche : la fiche d'origine demandait une dérogation (borne de l'epic, couplage serveur/écran par les vecteurs,
 petite partie écran) ; **l'orchestrateur a découpé malgré tout**, le 2026-12-16, selon les étiquettes [S]/[E]. Le
-couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu par 85-6b2.
+couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu par 85-6b2. ⚠️ L'epic compte ainsi
+**douze** stories (85-1, 85-2, 85-3, 85-4a, 85-4b, 85-5, 85-6, 85-6b1, 85-6b2, 85-7a, 85-7b, 85-8), au-delà de la
+borne de huit à dix des consignes : décision de l'orchestrateur, à écrire au fichier d'epic, qui dit encore « Dix
+stories » (relevé de la validation P1).
 
 ## Acceptance Criteria
 
@@ -135,7 +138,15 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
 1. **AC-1 (ancien AC-1) — L'attribut `reverse_charge` d'un code TVA.**
    - Colonne `vat_codes.reverse_charge BOOLEAN NOT NULL DEFAULT FALSE` (migration d'AC-3) ; champ `reverse_charge:
      bool` sur `VatCode`, `VatCodeFields`, `VatCodeRules`, `CodeDuJeu` et `CodeLu` (lu par `vat_lines::code_lu`, seule
-     conversion), et sur `CodeDeMention` de 85-6 (`autoliquidation: bool`, lu par `code_de_mention`).
+     conversion `VatCode → CodeLu`), et sur `CodeDeMention` de 85-6 (`autoliquidation: bool`).
+   - **Une seule conversion vers `CodeDeMention`** (validation P1) : `code_de_mention` de 85-6 est `pub(crate)` dans
+     `kesh-api` (`invoice_pdf_service.rs:84` de la branche de 85-6), donc hors d'atteinte de `kesh-db`, où la proposition
+     se calcule (AC-6, AC-7). La conversion passe dans `kesh-core` : `impl From<&CodeLu> for CodeDeMention` (genre,
+     chiffre, attribut) ; `code_de_mention` de `kesh-api` devient `vat_lines::code_lu(c).ok().map(|l|
+     CodeDeMention::from(&l))` (`None` pour une base incohérente — genre inconnu comme aujourd'hui, et désormais aussi
+     juridiction mal formée ou chiffre hors bornes, que `code_lu` refuse : la mention est omise et journalisée, le
+     PDF n'est pas refusé), et `kesh-db` construit ses `CodeDeMention` par le
+     même `From`. Aucune autre construction de `CodeDeMention` hors des tests (inventaire, T1).
    - **Règle** (`valider_code`, `kesh-core`) : l'attribut n'est admis que sur un code de genre `sale` **sans catégorie de
      taux** dont le chiffre est **220 ou 221** (`CHIFFRE_EXONEREES`, `CHIFFRE_A_L_ETRANGER` — jamais un nom de code) :
      une vente imposable porte de la TVA suisse, ce qui contredit l'autoliquidation ; 225, 230, 280 n'ont pas de sens
@@ -143,10 +154,23 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
      l'API comme les autres refus de règle (`400 VALIDATION_ERROR` dont le message nomme `reverseCharge`), levé au
      `POST` et différé au `PUT` comme eux (une désactivation seule d'un code reste admise, `ne_fait_que_desactiver`
      compare aussi l'attribut).
-   - **API** : `reverseCharge` (booléen) dans le corps de `POST` et `PUT /api/v1/vat-codes` (`false` par défaut, absent
-     = `false`) et dans `VatCodeResponse` (toujours rendu). L'instantané d'audit du code porte `reverse_charge`
+   - **API** : `reverseCharge` (booléen) dans le corps de `POST` et `PUT /api/v1/vat-codes` et dans `VatCodeResponse`
+     (toujours rendu). Absent au `POST` = `false` ; **absent au `PUT` = valeur enregistrée gardée** (C-6b1-3 : un client
+     qui ignore le champ — la liste des codes, `settings/vat-codes/+page.svelte:147` et `payloadOf`,
+     `vat-codes.api.ts:91`, avant 85-6b2 — ne l'efface pas en silence) ; `null` ou un autre type que booléen :
+     `400 VALIDATION_ERROR`, champ `reverseCharge`. L'instantané d'audit du code porte `reverse_charge`
      (entrées existantes `vat_code.*`, aucune action neuve). L'export CSV `vat_codes` ajoute la colonne
-     `reverse_charge` **en fin de ligne** (`0`/`1`, comme les autres booléens du fichier).
+     `reverse_charge` **en fin de ligne** (`true`/`false` par `fmt_bool`, comme les autres booléens du fichier —
+     `csv_tables.rs:177-178` ; validation P1).
+   - **Constructions de `VatCodeRules`** : les quatre de `crates/kesh-api/tests/textes_coherents.rs` (garde G31,
+     l. 5134, 5287, 5321, 5361) posent `reverse_charge: false` ; G31 reste **inchangée et verte** dans cette fiche (ses
+     règles se déduisent de `valider_code` avec l'attribut à faux). **Partage du fichier** : 85-6b1 n'y ajoute que
+     ce champ ; le miroir de la règle neuve à l'écran (`vat-codes.rules.ts`) et l'extension de G31
+     (`regles_du_serveur` qui sonde aussi l'attribut, table de l'écran comparée) sont à **85-6b2** : entre les deux
+     stories, la règle n'a pas de miroir d'écran (écart interne à l'epic, même release).
+   - **Entre 85-6b1 et 85-6b2** (même release) : l'écran des codes existant n'envoie pas `reverseCharge` ; son `PUT`
+     garde l'attribut (ci-dessus). 85-6b2 envoie le champ à chaque `PUT`. Test : `PUT` sans le champ sur `PSETRUE` →
+     attribut toujours vrai.
    - Changer l'attribut d'un code ne touche **aucune facture** : il ne sert qu'à la proposition d'un brouillon (AC-5) ;
      la case d'une facture validée est figée (AC-7).
 2. **AC-2 (ancien AC-2) — Le code dédié du jeu suisse.** `JEU_SUISSE` reçoit `PSETRUE` (C-6b-3), **juste après `PSETR`** :
@@ -159,7 +183,10 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
    la description de `PSETR` devient « Autres prestations fournies à l'étranger (sans mention d'autoliquidation
    proposée) » (libellé inchangé). Le jeu passe de **trente à trente et un codes** : le test du nombre, l'ordre du
    jeu, la couverture des chiffres et la fixture d'écran `jeu-suisse.test-helper.ts` suivent (valeurs `30` et
-   « trente » greppées et recomptées). **Aucune migration de données** : une société existante reçoit le code en
+   « trente » greppées et recomptées). **Fixture** (précédent `SANSIP`, écrit **en dernier** pour garder les
+   identifiants 1 à 29 de vingt-six fichiers de test) : `PSETRUE` s'ajoute **en fin** de la liste de la fixture,
+   identifiant 31, sans `reverseCharge` (le type `VatCodeResponse` de l'écran ne le porte qu'en 85-6b2, qui l'y
+   ajoute avec l'attribut de la fixture) ; le tri « comme le serveur » le range à sa place. **Aucune migration de données** : une société existante reçoit le code en
    relançant l'installation du jeu (`POST /vat-codes/swiss-set`, écran *Codes TVA*), qui ajoute les codes absents
    (rapport `codesInstalled`) ; le manuel le dit. **Étape 0** : relever au code si une version publiée porte déjà le
    jeu (précédent C-0-17) et l'écrire au Dev Agent Record ; si une contrainte de la base refusait le code, la
@@ -168,9 +195,14 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
 
 ### (b) La case par facture
 
-3. **AC-3 (ancien AC-3) — La migration** `crates/kesh-db/migrations/20261217000001_invoice_reverse_charge.sql` (horodatage
-   **libre à vérifier à l'étape 0** contre les autres worktrees et epics : `20261215000001`, `20261216000001` et
-   `20261218000001` sont pris ; il doit rester **après** `20261214000001`) :
+3. **AC-3 (ancien AC-3) — La migration** `crates/kesh-db/migrations/20261217000001_invoice_reverse_charge.sql` — **nom
+   provisoire**, à revérifier à l'**étape 0** (T0) contre `main` (`git show origin/main:crates/kesh-db/migrations`)
+   et contre **toutes** les branches (`git branch -a`, puis `git ls-tree --name-only <branche>
+   crates/kesh-db/migrations/` pour chacune), ainsi que les fichiers d'epic qui en réservent un (`20261215000001`
+   sur `epic/104-comptabiliser`, `20261216000001` réservé par l'Epic 87, `20261218000001` par l'Epic 86 ; relevé de
+   la validation P1 du 2026-12-16 : `20261217000001` n'existe sur aucune branche ni dans aucune fiche) ; le résultat
+   s'écrit au Dev Agent Record, et l'horodatage change si un autre l'a pris. Il doit rester **après**
+   `20261214000001` :
    ```sql
    ALTER TABLE vat_codes
        ADD COLUMN reverse_charge BOOLEAN NOT NULL DEFAULT FALSE
@@ -200,13 +232,18 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
      par colonne). Test aller-retour : `.keshbackup` d'une facture validée cochée et d'un `PSETRUE` → import → mêmes
      valeurs, même PDF (mention présente).
 4. **AC-4 (ancien AC-4) — Persistance.** `Invoice.reverse_charge: Option<bool>` (macro `invoice_columns!`, seule liste ;
-   inventaire des constructions `Invoice { … }` hors macro au Dev Agent Record — `services/factures.rs:427`,
-   `kesh-reconciliation/src/matching.rs:356`, `repositories/reconciliation.rs:1633`, `invoice_email.rs:1680`,
-   `csv_tables.rs:2511` et les tests) ; `NewInvoice` et `InvoiceUpdate` portent `reverse_charge: Option<bool>`,
+   inventaire des constructions `Invoice { … }` hors macro au Dev Agent Record — relevé de la validation P1 sur la
+   branche de l'epic : `services/factures.rs:402` (déstructuration), `kesh-reconciliation/src/matching.rs:333`,
+   `kesh-db/src/repositories/reconciliation.rs:1610`, `routes/invoice_email.rs:1657`, `exports/csv_tables.rs:2488`,
+   `routes/invoice_pdf_service.rs:1390` et `:1460` (tests ; `:1610` et `:1680` sur la branche de 85-6) et les tests
+   d'intégration ; les `Invoice { … }` de `routes/reconciliation.rs:1029` et `reconciliation_group.rs:748` sont des
+   variantes d'énumération, non des constructions) ; `NewInvoice` et `InvoiceUpdate` portent `reverse_charge: Option<bool>`,
    écrit tel quel par `create` et `update` ; `is_no_op_change` le compare (changer **seulement** la case est une
    modification : test) ; `invoice_snapshot_json` porte `reverseCharge` (`null`, `true`, `false`). L'export CSV
-   `invoices` ajoute `reverse_charge` **en fin de ligne** (vide pour `NULL`, `0`/`1` sinon ; en-tête du test
-   `csv_tables.rs:2671` mis à jour).
+   `invoices` ajoute `reverse_charge` **en fin de ligne**, après `customer_vat_number` (`fmt_opt_bool` : vide pour
+   `NULL`, `true`/`false` sinon, `csv_tables.rs:181-183` ; en-tête du test `serialize_invoices_csv_header_exhaustif`,
+   `csv_tables.rs:2661-2674`, et son décompte « 23 colonnes sur 24 » mis à jour ; test
+   `documents_codes_colonnes_en_fin_de_ligne` étendu).
 5. **AC-5 (ancien AC-5) — La règle de proposition, une fonction pure unique** (`kesh-core`, module `mentions_tva` de 85-6) :
    - `proposer_autoliquidation(codes: &[CodeDeMention], pays: Option<&str>, numero_tva: Option<&str>) -> bool` :
      **vrai si et seulement si** une ligne codée porte un code à l'attribut **et** le pays est dans
@@ -217,19 +254,29 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
    - La juridiction du code n'entre pas dans la règle (comme `mention_du_chiffre`, 85-6 AC-7).
    - **Vecteurs communs** `crates/kesh-core/tests/fixtures/autoliquidation-vecteurs.json` : la liste `etatsDeLUe` (que
      le test Rust compare à `ETATS_DE_L_UE` ; **le test Vitest de 85-6b2 la compare à sa constante**) et les cas `{
-     codes: [{ attribut }], pays, numero, attendu }` — au moins : code dédié + `DE` + numéro → vrai ; `GR` + numéro
-     `EL…` → vrai ; `PSETR` seul + `DE` + numéro → faux ; code dédié + `CH`, `LI`, `GB`, `US`, `null` → faux ; code
-     dédié + `DE` sans numéro ou numéro blanc → faux ; ligne sans code → faux ; deux lignes dont une au code dédié →
-     vrai. **Le format du fichier est un contrat avec 85-6b2** : toute évolution se fait ici et se recopie là.
+     nom, codes: [{ genre, chiffre, attribut }], pays, numero, attendu }` (`genre` en chaîne de `VatCodeKind`,
+     `chiffre` nombre ou `null`, `attribut` booléen : le genre et le chiffre sont portés pour que la mutation M1 —
+     proposition sur le chiffre 221 — rougisse ; validation P1) ; `codes` = les codes des lignes codées, `[]` pour
+     une facture sans ligne codée ; `pays` et `numero` chaîne ou `null` — au moins : code dédié (`sale`, 221, vrai) +
+     `DE` + numéro → vrai ; `GR` + numéro `EL…` → vrai ; `PSETR` seul (`sale`, 221, faux) + `DE` + numéro → faux ;
+     `EXPORT` seul (`sale`, 220, faux) + `DE` + numéro → faux ; code dédié + `CH`, `LI`, `GB`, `US`, `null` → faux ;
+     code dédié + `DE` sans numéro (`null`) ou numéro blanc (`"  "`) → faux ; `codes: []` → faux ; deux lignes, `PSETR`
+     et code dédié → vrai. **Le format du fichier est un contrat avec 85-6b2** : toute évolution se fait ici et se
+     recopie là.
 6. **AC-6 (ancien AC-6) — Le brouillon, par l'API.**
    - Requêtes `POST /api/v1/invoices` et `PUT /api/v1/invoices/{id}` : champ facultatif `reverseCharge` (`true`,
      `false` ou `null` ; **absent = `null`**, « suivre la proposition »). Le `PUT` est un remplacement complet, comme
      pour les autres champs : un client qui omet le champ remet la case à la proposition (écrit à
      `docs/api-external.md`, C-6b-7).
-   - Réponses `POST`, `PUT` et `GET` d'une facture : `reverseCharge` (la valeur enregistrée : `null`, `true`, `false`)
-     et `reverseChargeProposed` — pour un **brouillon**, la proposition calculée par `proposer_autoliquidation` sur
-     les codes des lignes et le **contact du moment** (`address_country`, `vat_number`, comme l'avertissement pays de
-     85-4a) ; pour une facture validée, `null` (rien ne se propose plus). La proposition se calcule par **une seule
+   - Toute réponse `InvoiceResponse` porte `reverseCharge` (la valeur enregistrée : `null`, `true`, `false`). Les
+     réponses `POST`, `PUT` et `GET` d'un **brouillon** portent en plus `reverseChargeProposed` (booléen), la
+     proposition calculée par `proposer_autoliquidation` sur les codes des lignes et le **contact du moment**
+     (`address_country`, `vat_number`, comme l'avertissement pays de 85-4a). **Ailleurs le champ est absent**
+     (`skip_serializing_if`, discipline de `amountDue` et `unpaidReminderFees`, `routes/invoices.rs:386-401` :
+     « l'absence se lit, le zéro ment ») : facture validée (rien ne se propose plus) et toutes les autres routes qui
+     rendent une `InvoiceResponse` sans la calculer — dont la **dévalidation** (`unvalidate_invoice_handler`), qui
+     rend un brouillon : un `null` y affirmerait « aucune proposition » sans l'avoir calculée (validation P1) ;
+     l'écran relit la facture par le `GET`. La proposition se calcule par **une seule
      fonction** de `sale_documents_vat` (`kesh-db`), appelée par `preparer_brouillon` (POST, PUT : codes tels
      qu'ils seront écrits, proposition comprise) et par `get_invoice` pour un brouillon (lecture des codes des lignes
      en une requête scopée par société, `find_by_ids_for_company`) ; le service partagé `services::factures::detail`
@@ -237,8 +284,10 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
    - Avertissements du brouillon (AC-8) ajoutés à `warnings` des réponses `POST` et `PUT`, calculés sur la case
      **effective** (choix, sinon proposition).
 7. **AC-7 (ancien AC-7) — La validation fige la case.** Dans `validate_invoice`, après la relecture du contact dans la
-   transaction (`invoices.rs:2933`) : la proposition se calcule sur les codes des lignes et les **valeurs que la
-   validation fige** (`supply_country`, `customer_vat_number`) ; la case effective (`autoliquidation_effective(
+   transaction (`invoices.rs:2933`) : la proposition se calcule, par **la même fonction** de `sale_documents_vat`
+   qu'au brouillon (AC-6 ; codes lus dans la transaction, scopés par société, comme `avertissements_pays_figes`,
+   `sale_documents_vat.rs:533`), sur les codes des lignes et les **valeurs que la validation fige**
+   (`supply_country`, `customer_vat_number`) ; la case effective (`autoliquidation_effective(
    invoice_before.reverse_charge, proposee)`) s'écrit **dans le même `UPDATE`** que le pays et le numéro (aucun second
    `UPDATE`). Une facture validée a donc toujours `reverse_charge` non nul ; une facture validée **avant** cette story
    garde `NULL`, lu comme `false` partout. Les avertissements d'AC-8 sont rendus sur ces valeurs figées, à côté de
@@ -251,9 +300,13 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
      connu : `details.case` = `country_unknown` (pays absent), `country_not_eu` (pays hors `ETATS_DE_L_UE`, Suisse
      comprise), `no_vat_number` (pays de l'UE, numéro absent ou blanc) ; un seul cas rendu, dans cet ordre ;
    - `REVERSE_CHARGE_CODE_UNCHECKED` — une ligne porte un code à l'attribut et la case effective est décochée ;
-     `details.lines` = positions (base 1) des lignes concernées ;
-   - `REVERSE_CHARGE_WITH_SWISS_VAT` — case effective cochée et une ligne chiffrée porte un taux de TVA suisse > 0
-     (C-6b-8, recommandé par la recherche, § 7) ; `details.lines`.
+     `details.lines` = positions (base 1) des lignes concernées. Il se rend **aussi quand la case n'est pas proposée**
+     (choix `null`, client hors de l'UE ou sans numéro) : le code affirme un preneur assujetti de l'UE que le client
+     ne confirme pas — à vérifier ; voulu (validation P1), le texte de 85-6b2 couvre les deux cas (« la case n'est
+     pas cochée » et non « vous l'avez décochée ») ;
+   - `REVERSE_CHARGE_WITH_SWISS_VAT` — case effective cochée et une ligne chiffrée (`line_type.is_priced()`) porte un
+     taux `vat_rate` > 0, codée ou non (toute TVA d'une facture client est suisse) (C-6b-8, recommandé par la
+     recherche, § 7) ; `details.lines`.
    Rendus au brouillon (`POST`, `PUT`, sur le contact du moment) et à la validation (valeurs figées), jamais au `GET`
    (patron de `warnings`, absent du `GET`). Une fonction pure de `kesh-core` les calcule (une liste typée, convertie
    en JSON par `sale_documents_vat`). La validation ne refuse **rien** de neuf. Leur affichage à l'écran (table
@@ -308,7 +361,7 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
       (choix C-6b-6, test), la création d'un avoir, les règlements, le solde, l'envoi, le PDF, `kesh-seed`
       (`pieges.rs:576` : `None`) ;
     - écrivent `vat_codes.reverse_charge` : `vat_codes::create_in_tx` (route `POST`, installation du jeu),
-      `vat_codes::update` (route `PUT`), import d'une sauvegarde ; `install_swiss_set_in_tx` ne modifie aucun code
+      `vat_codes::update_in_tx` (route `PUT`), import d'une sauvegarde ; `install_swiss_set_in_tx` ne modifie aucun code
       existant ;
     - impriment la mention : PDF de la facture (`get_or_freeze`, `refreeze`), du rappel, de l'avoir ; **jamais** : le
       spécimen, un PDF figé existant, `mention_du_chiffre` ;
@@ -325,7 +378,9 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
       intervenant dans la prestation), **territoires exclus** du territoire TVA de l'UE que Kesh ne distingue pas du
       pays (îles Canaries, départements d'outre-mer, Åland, mont Athos, Livigno, Campione d'Italia, Büsingen,
       Heligoland ; Irlande du Nord à part), les textes imprimés par langue, la case figée à la validation, gardée à la
-      dévalidation, héritée par l'avoir, la mention imprimée même sans inscription TVA suisse, les trois
+      dévalidation, héritée par l'avoir, la mention imprimée même sans inscription TVA suisse (les paragraphes
+      `% R481` et `% R484`, qui disent qu'aucune mention ne s'imprime hors inscription ni sur un avoir daté après sa
+      fin, **reçoivent l'exception de l'autoliquidation**, C-6b-2 ; validation P1), les trois
       avertissements, et la réforme de 2028 (art. 194 obligatoire) en une phrase ; le tableau des places (C-6-22)
       compte la ligne de la mention ; **la description de la case à l'écran (où elle se trouve, la note « proposée »,
       le lien « Revenir à la proposition », la ligne de la fiche) est ajoutée par 85-6b2** (même fichier, autre
@@ -336,7 +391,7 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
     Contrôle par `pdftotext` aplati **à la release** seulement (PDF non commités).
 16. **AC-16 (ancien AC-19) — `docs/api-external.md`** : § « Les factures client codées » — `reverseCharge` (requête et
     réponse, `null` = proposition, absent au `PUT` = `null`), `reverseChargeProposed`, les trois avertissements et leurs
-    cas ; § des codes TVA — `reverseCharge` et son refus ; § du PDF (85-6) — la mention suit la case ; ⚠️ changement
+    cas ; § des codes TVA — `reverseCharge`, son refus, absent au `POST` = `false`, absent au `PUT` = inchangé (C-6b1-3) ; § du PDF (85-6) — la mention suit la case ; ⚠️ changement
     de contrat signalé : la colonne `reverse_charge` en fin de ligne des exports CSV `invoices` et `vat_codes`.
 17. **AC-17 (ancien AC-21, partie [S]) — Tests d'abord, mutations prescrites.**
     - `kesh-core` : vecteurs d'AC-5 ; règle d'AC-1 (table : `sale` 220 et 221 sans catégorie admis ; `sale` imposable,
@@ -368,7 +423,8 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
 
 - [ ] T0 — **Étape 0** : relire au code la tête de la branche de 85-6 (signatures de `mentions_du_document`,
   `TvaDuDocument::lire`, `mentions_du_controle`, `controler_la_capacite_du_pdf`, texte de la clé de mention, test
-  `l_autoliquidation_n_est_jamais_declenchee`) et les écrire au Dev Agent Record ; horodatage de migration libre ;
+  `l_autoliquidation_n_est_jamais_declenchee`) et les écrire au Dev Agent Record ; horodatage de migration libre
+  (`git show origin/main:crates/kesh-db/migrations`, `git branch -a` et chaque branche, AC-3) ;
   version publiée portant le jeu suisse (AC-2). *(La lecture de la charte d'interface est à 85-6b2.)*
 - [ ] T1 — Tests d'abord (AC-17) ; vecteurs communs (AC-5) ; inventaire d'AC-14 et des constructions de `Invoice`,
   `VatCodeRules`, `VatCodeFields`, `CodeLu`, `CodeDeMention`.
@@ -390,7 +446,7 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
 
 - **85-6** (factures et avoirs imprimés, en remédiation) : `MentionTva::Autoliquidation` déclarée et dessinée à sa
   place dans l'ordre d'impression ; `ETATS_DE_L_UE` dans `kesh-core` (`mentions_tva.rs`) ; `CodeDeMention`
-  construit par `code_de_mention` seul ; `mentions_du_document(codes, assujetti)` sans déclenchement de
+  construit par `code_de_mention` seul (que 85-6b1 fait passer par `From<&CodeLu>`, AC-1) ; `mentions_du_document(codes, assujetti)` sans déclenchement de
   l'autoliquidation ; `TvaDuDocument::lire` appelé pour la facture, le rappel et l'avoir (l'avoir avec le pays et le
   numéro de la facture d'origine) ; `mentions_du_controle` appelé par la validation avant le numéro ; clé
   `invoice-pdf-mention-reverse-charge` présente dans les quatre catalogues et dans `I18N_KEYS` ; règle « aucune
@@ -455,7 +511,7 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
   une mention que l'État du client exige). Réversible (une condition).
 - **C-6b-3** — *Nom du code dédié* : `PSETRUE` (famille de `PSETR`, suffixe « UE »), placé juste après `PSETR` dans le
   jeu. Alternatives : `PSUE`, `AUTOLIQ` (moins lisibles dans la famille). Les identifiants des codes suivants d'une
-  installation **neuve** se décalent d'un cran (fixtures d'écran ajustées) ; une installation existante reçoit le code
+  installation **neuve** se décalent d'un cran (la fixture d'écran, elle, l'écrit en dernier, AC-2) ; une installation existante reçoit le code
   à la fin. Réversible avant publication du jeu.
 - **C-6b-4** — *Règle de l'attribut dans `kesh-core`, sans `CHECK` en base* : même partage que `form_box` et
   `rate_category` (commentaire de `20261203000001`, l. 19-21). Admis : `sale`, sans catégorie, chiffre 220 ou 221.
@@ -468,7 +524,7 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
   client ou les lignes changent, et le lien « Revenir à la proposition » (85-6b2) la remet à `NULL`. Différence assumée
   avec `supply_country` et `customer_vat_number`, que la dévalidation remet à `NULL` parce qu'ils se relisent sur le
   contact.
-- **C-6b-7** — *Au `PUT`, un `reverseCharge` absent vaut `null`* : remplacement complet, comme les autres champs du
+- **C-6b-7** — *Au `PUT` d'une facture, un `reverseCharge` absent vaut `null`* : remplacement complet, comme les autres champs du
   `PUT` ; documenté. Alternative écartée : « absent = inchangé » (deux sémantiques dans un même corps).
 - **C-6b-8** (**commun** pour les textes) — *Troisième avertissement, `REVERSE_CHARGE_WITH_SWISS_VAT`* : recommandé par la
   recherche (§ 7) ; une case cochée sur une ligne à TVA suisse est presque toujours une erreur (le client ne paierait
@@ -484,22 +540,35 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
   validation (`Some(true)`, ou `None` avec un code à l'attribut), comme C-6-11 pour l'inscription rétroactive. Coût :
   une pièce à la place exacte, au code dédié, pour un client suisse, est refusée alors qu'elle tiendrait.
 - **C-6b-12** — *Horodatage `20261217000001`* : `20261215000001`, `20261216000001` et `20261218000001` sont pris par
-  des epics voisins ; à revérifier à l'étape 0, l'ordre se contrôle à l'intégration.
-- **Q-6b-1** — *Mention à une date non assujettie* : tranchée oui si la case est cochée (C-6b-2). À signaler au
-  décideur TVA dans le rapport de l'epic.
+  des epics voisins ; **nom provisoire**, à revérifier à l'étape 0 contre `main` et toutes les branches (AC-3), l'ordre
+  se contrôle à l'intégration.
+- **Q-6b-1** — *Mention à une date non assujettie* : tranchée **oui** si la case est cochée (C-6b-2). Justification
+  (décision du coordinateur) : l'art. 196 de la directive rend redevable le **preneur assujetti** des services de
+  l'art. 44 fournis par un assujetti non établi dans son État ; « assujetti » s'entend au sens de l'art. 9 (activité
+  économique exercée de façon indépendante), si bien qu'un fournisseur suisse **non inscrit au registre suisse** reste
+  un assujetti au sens de la directive : l'autoliquidation joue, et la mention de l'art. 226 point 11 bis est due selon
+  le droit de facturation de l'État du client (art. 219 bis). À signaler au décideur TVA dans le rapport de l'epic.
 - **Q-6b-2** (**commun**) — *Territoires exclus du territoire TVA de l'UE* (Canaries, DOM…) : Kesh ne connaît que le pays ;
   tranchée : la proposition se fonde sur le pays, le manuel liste les territoires et dit de décocher ; aucune
   détection par adresse. Alternative reportée : un champ « territoire » du contact.
 - **Q-6b-3** — *Options nationales de l'art. 194 par pays* : aucune table par pays (non fiable à maintenir, recherche
   § 6.1) ; tranchée : choix de l'utilisateur, à vérifier par lui, écrit au manuel.
 - **Q-6b-4** — *Réforme de 2028 (art. 194 obligatoire, biens compris)* : hors périmètre ; tranchée : la case couvre ces
-  cas à la main ; **une issue est à ouvrir** (« on trace toujours ») pour réexaminer la proposition avant le 1.7.2028.
+  cas à la main ; **une issue P3 est à ouvrir** (« on trace toujours » ; réforme ViDA) pour réexaminer la proposition
+  avant le 1.7.2028 — ouverte par l'orchestrateur (les agents n'ont pas accès à GitHub), numéro reporté au Dev Agent
+  Record ; hors du plafond de dette de 85-8 (ce n'est pas une dette d'une story).
 - **Q-6-1 (de 85-6)** — *Texte et déclenchement de la mention d'autoliquidation* : **close par cette story** (textes
   d'AC-11, déclenchement par la case).
 - **C-6b1-1** — *Partage des tâches du manuel* (choix du découpage) : la règle, les textes et les territoires sont au
   manuel par cette fiche ; la description de l'écran (case, note, lien, ligne de fiche, case du dialogue des codes) par
   85-6b2, dans les mêmes fichiers `.tex` mais d'autres paragraphes. Motif : le serveur se livre et se relit sans
   l'écran. Réversible (une phrase déplacée).
+- **C-6b1-3** — *Au `PUT` d'un code TVA, un `reverseCharge` absent garde la valeur enregistrée* (validation P1, constat
+  croisé avec la validation de 85-6b2). Contexte : l'écran des codes antérieur à 85-6b2 envoie un `PUT` plein sans le
+  champ ; « absent = `false` » effacerait l'attribut en silence. Retenu : absent = inchangé, explicite `true`/`false`
+  écrit. Différence assumée avec C-6b-7 (facture : absent = `null`, « suivre la proposition ») : un `null` y est une
+  valeur sûre, un `false` ici détruirait un réglage. Alternative écartée : refus `400` (casserait l'écran existant
+  dans la branche de l'epic jusqu'à 85-6b2). Réversible.
 - **C-6b1-2** — *La fixture d'écran du jeu suisse reste à cette fiche* : le passage de trente à trente et un codes
   casserait le Vitest des écrans sans elle ; c'est le seul fichier du frontend touché ici.
 
@@ -537,3 +606,18 @@ couplage reste tenu par le fichier de vecteurs communs, écrit ici (AC-5) et lu 
   l'orchestrateur (règle de splitting préventif). Aucune règle ni aucun critère ajouté ou retiré ; AC renumérotés (ancien
   numéro entre parenthèses) ; AC-16 (i18n), AC-18 (manuel) et AC-21 (tests) partagés entre les deux fiches. Statut
   `drafted`.
+- 2026-12-16 — **Validation P1** (passe complète, modèle Opus). Décompte avant remédiation : **0 CRITICAL, 0 HIGH,
+  7 MEDIUM, 9 LOW**. MEDIUM remédiés : export CSV en `true`/`false` (`fmt_bool`, `fmt_opt_bool`) et non `0`/`1`
+  (AC-1, AC-4) ; conversion unique `From<&CodeLu> for CodeDeMention` dans `kesh-core`, `code_de_mention` de
+  `kesh-api` étant hors d'atteinte de `kesh-db` (AC-1, AC-7) ; format des vecteurs fixé avec `genre`, `chiffre`,
+  `attribut`, `codes: []` pour une facture sans ligne codée (AC-5, mutation M1 observable) ;
+  `reverseChargeProposed` absent hors `POST`/`PUT`/`GET` d'un brouillon, dévalidation comprise (AC-6) ; nom de
+  migration provisoire, revérifié à l'étape 0 contre `main` et toutes les branches (AC-3, T0, C-6b-12) ;
+  justification de Q-6b-1 (art. 196, art. 9, art. 219 bis) ; exception de l'autoliquidation aux paragraphes
+  `% R481` et `% R484` du manuel (AC-15). LOW remédiés : `reverseCharge` absent au `PUT` d'un code = inchangé
+  (C-6b1-3, constat croisé avec la validation de 85-6b2) ; partage de `textes_coherents.rs` (G31) entre 85-6b1 et
+  85-6b2 ; `REVERSE_CHARGE_CODE_UNCHECKED` aussi sans proposition, `REVERSE_CHARGE_WITH_SWISS_VAT` précisé ;
+  proposition de la validation par la même fonction qu'au brouillon ; fixture : `PSETRUE` en dernier, identifiant 31,
+  sans attribut (précédent `SANSIP`) ; `update_in_tx` ; lignes des constructions `Invoice` relevées ; Q-6b-4 :
+  issue P3, ouverte par l'orchestrateur ; epic à douze stories signalé ; chemin de `pied_tests.rs`. Statut laissé
+  `drafted` (MEDIUM trouvés : une passe de plus est due).
