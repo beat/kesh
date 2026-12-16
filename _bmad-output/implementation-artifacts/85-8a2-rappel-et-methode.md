@@ -89,7 +89,7 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
      pied s'imprime à `x_du_pied`, `pdf.rs:967-971`), quand le pied a au moins une ligne imprimée ; (iii) sans ligne de
      pied, la ligne du total passe au corps `MENTION_TAILLE`. « Déjà réglé » se place, entier, sur la première de ces
      lignes (la ligne du total, puis la dernière ligne du pied, même si les frais sont déjà sur la première) où il
-     tient, sinon il est omis. La note des frais n'est pas imprimée à cette étape (le montant de la QR
+     tient — la largeur des segments déjà posés sur cette ligne et le « · » compris doit rester dans la zone libre —, sinon il est omis. La note des frais n'est pas imprimée à cette étape (le montant de la QR
      comprend les frais). *Mesure à la rédaction (Helvetica, largeurs AFM)* : en italien, pied complet
      (`largeur_des_conditions(110.0)` = 87 mm), « Rimanenza da pagare CHF 286.20 · Spese di sollecito CHF 20.00 »
      mesure ≈ 93 mm : une seule ligne à 9 pt ne suffit pas même pour des montants ordinaires ; au pire
@@ -113,7 +113,7 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
    ne peut plus être refusé).
 5. **AC-5 — Manuel R059.** `docs/manual/fr/chapitres/utilisateur/facturation.tex:332` : la limite disparaît ; la règle
    dit ce qui se réduit et dans quel ordre (une phrase par étape au plus, marque `% R059` gardée), et que le rappel
-   d'une facture validée se rend toujours. La marque `% R059` n'est gardée que sur cet item (elle figure aussi dans d'autres chapitres, qu'on ne touche pas). Elle dit aussi (AC-9) que le montant dû, l'échéance, les frais et la section de paiement ne disparaissent jamais, et que les conditions de paiement de la facture d'origine peuvent manquer à la dernière étape. Pas de PDF commité.
+   d'une facture validée se rend toujours. La marque `% R059` n'est gardée que sur cet item (elle figure aussi dans d'autres chapitres, qu'on ne touche pas). Elle dit aussi (AC-9) que le montant dû, l'échéance, les frais et la section de paiement ne disparaissent jamais, et que les conditions de paiement de la facture d'origine peuvent manquer à la dernière étape. La phrase « un rappel peut alors être refusé » de `facturation.tex:528` (en-tête : un numéro ajouté) est relue au code — l'en-tête du rappel est celui de sa facture (C-6-14) — et réécrite si elle ne tient plus. Pas de PDF commité.
 
 ### Partie B — `offert_a_la_methode` sur les chemins sans genre (kesh-core, kesh-api)
 
@@ -218,7 +218,7 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
    avec ou sans contexte (`vatCodeId: null`), `POST /journal-entries/vat-assistant`, l'acceptation d'un rapprochement
    et des frais de prestataire (PayPal, Wise, Stripe), le recodage ; hors assujettissement, il reste proposé. **Et** `docs/api-external.md:1119` : la phrase « Le **rappel** d'une facture qui remplit juste sa page peut, lui, être
    refusé faute de place (`400 INVOICE_TOO_MANY_LINES_FOR_PDF`) … » est remplacée : le rappel d'une facture validée se
-   rend toujours (⚠️ comportement : ce refus disparaît pour le rappel ; la facture garde son contrôle à la validation).
+   rend toujours (⚠️ comportement : ce refus disparaît pour le rappel ; la facture garde son contrôle à la validation). **Et** `docs/api-external.md:3577` (ligne `INVOICE_TOO_MANY_LINES_FOR_PDF` de la table des erreurs : « toujours au-delà de 9 lignes pour une facture ou un rappel », « pour un rappel (le contrôle de la validation ne réserve pas son bloc) ») : la mention du rappel est retirée, la facture garde sa place. La phrase du lot de rappels (l. 3576) est relue et réécrite seulement si elle ne vaut plus. Relevé au code : `grep -nF 'INVOICE_TOO_MANY_LINES_FOR_PDF' docs/api-external.md` rend les lignes 1119, 3576 et 3577 ; aucune autre mention dans `docs/manual` ni dans les quatre catalogues `crates/kesh-i18n/locales`.
    Phrase « ⚠️ comportement » dans la section des changements de l'Epic 85, sans numéro de version (convention de l'epic :
    « depuis la release de l'Epic 85 », remplacée au tag par 85-8b / la liste de contrôle de la release).
 11. **AC-11 — Manuel FR** : `rapports-comptables.tex:944-953` (« Posé comme code par défaut d'un compte de charge, il
@@ -390,7 +390,7 @@ catégorie et méthodes : `code_du_jeu`, ou un code propre `code_propre` aux att
 | `crates/kesh-core/src/accounting/vat_lines.rs` (`proposer_code`), `vat_lines_documents.rs`, leurs tests | B | code + tests |
 | `crates/kesh-api/tests/journal_entries_vat_e2e.rs`, `journal_entries_vat_assistant_e2e.rs`, `contrepartie_tva_e2e.rs`, `vat_pairing_e2e.rs` (ou test du recodage relevé à T0) | B | tests |
 | `docs/manual/fr/chapitres/utilisateur/facturation.tex`, `rapports-comptables.tex` | A, B | manuel |
-| `docs/api-external.md` (l. 1024-1033 et 1119) | A, B | contrat |
+| `docs/api-external.md` (l. 1024-1033, 1119 et 3577) | A, B | contrat |
 | `crates/kesh-api/src/routes/invoice_pdf_service.rs` (doc du pré-filtre, l. 194 « plus le bloc de rappel » ; l. 238 relue) | A | commentaires seuls |
 | `frontend/src/lib/features/vat-codes/vat-code-select.ts` | B | commentaires seuls (T4) |
 
@@ -484,7 +484,7 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
 - **C-8a2-5** — *Le recodage suit la règle* (non nommé par le coordinateur, même classe : proposition sans genre).
   Alternative : l'exempter (laisserait un chemin proposer ce que les autres ne proposent plus — incohérent).
 - **C-8a2-6** — *Découpage de 85-8a* (décision du coordinateur, 2026-12-17). 85-8a est découpée : 85-8a1 (code
-  d'achat sur un compte de produit, correctif SANSIP de l'avoir et du solde ; priorité, défaut comptable), 85-8a2
+  d'achat sur un compte de produit, correctif de l'avoir et du solde qui recopient le code d'achat ; priorité, défaut comptable), 85-8a2
   (cette fiche : parties A et B, sans écran), puis 85-8b. La dérogation à la règle de splitting disparaît. Réversible :
   sans objet (fiches séparées).
 - **Q-8a2-1** (ex-Q-8a-1) — *Les conditions de paiement peuvent-elles manquer sur un rappel (étape 4) ?* **Tranchée
@@ -547,3 +547,16 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
   sautée quand sans effet ; étape 4 seulement si le bloc a une ligne ; place de « déjà réglé » ; marque R059 ; nom de
   code du jeu retiré du contexte. Q-8a2-2 marquée tranchée par le coordinateur. Statut `drafted` (findings
   au-dessus de LOW).
+- 2026-12-17 — **Validation P3** (passe ciblée sur la remédiation de la P2, modèle C). Avant remédiation : 0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 3 LOW. Remédiation de la P2 relue au code : `GET /api/v1/paypal/review` et
+  `GET /api/v1/reconciliation/proposals` existent (`crates/kesh-api/src/lib.rs:1213` et `:1257`), et
+  `contrepartie_tva_e2e.rs` a déjà les helpers `revue()` (l. 1144) et `candidats()` (l. 344) ; `remplir_vat_revue`
+  est appelé par `provider_accept.rs:558`, `stripe.rs:139`, `wise.rs:506` ; `memo.codage` par `reconciliation.rs:1813`
+  et `contrepartie_tva.rs:764` : justes. MEDIUM-1 : la P2 avait grepé le symptôme sur la seule ligne 1119 ;
+  `grep -nF 'INVOICE_TOO_MANY_LINES_FOR_PDF' docs/api-external.md` rend aussi la ligne 3577 (table des erreurs,
+  « pour un rappel (le contrôle de la validation ne réserve pas son bloc) ») → AC-10 étendu. LOW remédiés :
+  résidu « SANSIP » à C-8a2-6 (l. 487) ; « tient » de « déjà réglé » à l'étape 4 précisé (largeur des segments
+  posés) ; `facturation.tex:528` (rappel refusable faute de place d'en-tête) relu par AC-5. Vérifié sans écart : les
+  deux sites de `reminder_lines` (`pdf.rs:2589`, « reste à payer » seulement avec un règlement, frais et note seulement
+  si non nuls) cadrent avec la règle « étape 4 seulement si le bloc a une ligne ». Statut `drafted` (un MEDIUM
+  relevé par cette passe ; passe P4 requise après remédiation).
