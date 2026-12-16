@@ -6357,3 +6357,20 @@ invoices-warning-amount-deviation-group = Einkaufsbuchung, MWST-Code { $group }:
 invoices-warning-rate-missing-at-date-group = Einkaufsbuchung, MWST-Code { $group }: die Satzkategorie { $category } des Codes hat an diesem Datum keinen Satz; der erfasste Satz bleibt.
 invoices-uncounted-acquisition = Zeile { $line } (Bezug): als gewöhnlicher Aufwand gebucht, ohne Bezugsteuer und ohne Abzug.
 invoices-uncounted-vat-only = Zeile { $line } (Einfuhrsteuer): als gewöhnlicher Aufwand gebucht, ohne Bezugsteuer und ohne Abzug.
+
+# Story 85-6b2 — das Kästchen «Steuerschuldnerschaft des Leistungsempfängers» am Bildschirm.
+invoice-field-reverse-charge = Steuerschuldnerschaft des Leistungsempfängers
+invoice-field-reverse-charge-proposed = Vorgeschlagen nach Code und Kunde.
+invoice-field-reverse-charge-reset = Zum Vorschlag zurückkehren
+invoice-detail-reverse-charge = Steuerschuldnerschaft des Leistungsempfängers
+invoice-detail-reverse-charge-yes = ja
+invoice-detail-reverse-charge-yes-proposed = ja (vorgeschlagen)
+invoice-detail-reverse-charge-no = nein
+vat-codes-reverse-charge = Steuerschuldnerschaft des Leistungsempfängers
+vat-codes-reverse-charge-field = Steuerschuldnerschaft des Leistungsempfängers
+vat-codes-reverse-charge-hint = Nur für Umsätze ohne Steuersatz in den Ziffern 220 und 221.
+invoices-warning-reverse-charge-country-unknown = Das Kästchen «Steuerschuldnerschaft des Leistungsempfängers» ist angekreuzt, aber das Land des Kunden ist unbekannt. Prüfen Sie die Adresse des Kunden, oder entfernen Sie das Häkchen.
+invoices-warning-reverse-charge-country-not-eu = Das Kästchen «Steuerschuldnerschaft des Leistungsempfängers» ist für einen Kunden ausserhalb der Europäischen Union angekreuzt. Prüfen Sie den Kunden, oder entfernen Sie das Häkchen.
+invoices-warning-reverse-charge-no-vat-number = Das Kästchen «Steuerschuldnerschaft des Leistungsempfängers» ist angekreuzt, aber der Kunde hat keine MWST-Nummer. Prüfen Sie den Kunden, oder entfernen Sie das Häkchen.
+invoices-warning-reverse-charge-code-unchecked = Der MWST-Code einiger Zeilen (Zeilen: { $lines }) verlangt die Steuerschuldnerschaft des Leistungsempfängers, aber das Kästchen ist nicht angekreuzt. Prüfen Sie den Kunden oder den Code dieser Zeilen.
+invoices-warning-reverse-charge-with-swiss-vat = Das Kästchen «Steuerschuldnerschaft des Leistungsempfängers» ist angekreuzt, aber Zeilen tragen eine Schweizer MWST (Zeilen: { $lines }). Prüfen Sie den Code dieser Zeilen, oder entfernen Sie das Häkchen.

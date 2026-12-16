@@ -33,7 +33,7 @@
 //! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
 //! | G28 | Story tva1-3 | les tables des libellés de l'écran des réglages TVA (`vat-settings-labels.ts`) ont exactement les codes d'avertissement et de refus de `kesh-core`, chacun sa clé dans les quatre catalogues, aux variables déclarées par code |
 //! | G30 | #1507 | la vitrine du README : chaque image citée (`![…](website/img/vitrine/…)` ou `src="…"`) existe, chaque image de `website/img/vitrine/` est citée, chacune est un PNG de 204 800 octets et 1600 px de large au plus ; trois images citées au moins ; plus de « Feuille de route » |
-//! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code`, et la part déductible par (genre, chiffre) ; le « chiffre requis » d'un code sans chiffre à catégorie posée — jugés sur un modèle Rust de la table des règles de l'écran, non sur le corps de `hasDeductible` ni de `chiffreOublie` (couverts par Vitest) |
+//! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code`, et la part déductible par (genre, chiffre) ; le « chiffre requis » d'un code sans chiffre à catégorie posée — jugés sur un modèle Rust de la table des règles de l'écran, non sur le corps de `hasDeductible` ni de `chiffreOublie` (couverts par Vitest) ; Story 85-6b2 : `GENRES_A_AUTOLIQUIDATION` et `CHIFFRES_A_AUTOLIQUIDATION` (catégorie interdite) égalent ce que `valider_code` admet avec l'attribut d'autoliquidation |
 //! | G31-bis | Story 85-7a (C-0-17) | le tableau `HORS_ASSUJETTISSEMENT` de l'écran du fournisseur de paiement (`vat-proposal.ts`) égale `CodeLu::exige_l_assujettissement`, pour chaque genre, catégorie et chiffre, absents ou posés |
 //! | G32 | #394 (tva1-1b) | les tables de libellés des codes TVA ont exactement les valeurs de leur ensemble fermé, chacune sa clé dans les quatre catalogues : `VatCodeKind::ALL` et les chiffres de `form_boxes()` (`vat-codes-labels.ts`), `VatMethod::ALL` (`lib/shared/utils/vat-method-label.ts`, Story 81-6) |
 //! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline ; côté écran (83-2b) : (e) les clés de `VAT_FORM_BOX_LABELS` (`vat-form-labels.ts`) égalent les chiffres de `CHIFFRES_DU_FORMULAIRE` hors `CHIFFRES_COUVERTS` plus 399 et 479, dans les deux sens, et ses constantes de structure les `CHIFFRE_*` qu'elles reflètent ; (f) `VAT_FORM_WARNING_LABELS` égale `CodeAvertissementFormulaire::ALL` (ordre et suffixes de `cle_du_titre_d_avertissement`), `VAT_FORM_UNAVAILABLE_LABELS` égale `MotifFormulaireIndisponible::ALL`, chaque clé dans les quatre catalogues ; concordance (83-3b) : (g) `CONCORDANCE_KIND_LABELS`, `CONCORDANCE_REASON_LABELS`, `CONCORDANCE_STATUS_LABELS` (`vat-concordance-labels.ts`) égalent `GenreEcartConcordance::ALL`, `MotifNonCompte::ALL`, `StatutConcordance::ALL`, dans les deux sens, clés `vat-form-concordance-(kind|reason|status)-<valeur en minuscules, _ → ->` dans les quatre catalogues, sans orpheline |
@@ -5092,6 +5092,9 @@ fn g28_les_libelles_des_reglages_tva_egalent_les_listes_closes() {
 const TABLE_DES_REGLES_CODES: &str = "frontend/src/lib/features/vat-codes/vat-codes.rules.ts";
 const OUVERTURE_DES_REGLES: &str = "export const VAT_CODE_RULES";
 const OUVERTURE_PART_DEDUCTIBLE: &str = "export const GENRES_A_PART_DEDUCTIBLE";
+/// Story 85-6b2 (AC-3) — les deux listes de l'attribut d'autoliquidation.
+const OUVERTURE_GENRES_AUTOLIQUIDATION: &str = "export const GENRES_A_AUTOLIQUIDATION";
+const OUVERTURE_CHIFFRES_AUTOLIQUIDATION: &str = "export const CHIFFRES_A_AUTOLIQUIDATION";
 
 /// Les tables de libellés de l'écran.
 const TABLE_DES_LIBELLES_CODES: &str = "frontend/src/lib/features/vat-codes/vat-codes-labels.ts";
@@ -5375,6 +5378,119 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
     assert_eq!(
         ecran_chiffre_requis, serveur_chiffre_requis,
         "G31 — « chiffre requis » sans chiffre avec catégorie : écran ≠ valider_code"
+    );
+}
+
+/// Story 85-6b2 (AC-3) — témoins de l'extracteur sur les deux listes de l'attribut
+/// d'autoliquidation : vert sur la forme attendue, rouge si la liste est absente, écrite sur
+/// plusieurs lignes ou vide.
+#[test]
+fn g31_l_extracteur_des_listes_d_autoliquidation() {
+    assert_eq!(
+        liste_sur_une_ligne(
+            "export const CHIFFRES_A_AUTOLIQUIDATION: readonly number[] = [220, 221];",
+            OUVERTURE_CHIFFRES_AUTOLIQUIDATION
+        ),
+        Ok(vec!["220".to_string(), "221".to_string()])
+    );
+    assert_eq!(
+        liste_sur_une_ligne(
+            "export const GENRES_A_AUTOLIQUIDATION: readonly VatCodeKind[] = ['sale'];",
+            OUVERTURE_GENRES_AUTOLIQUIDATION
+        ),
+        Ok(vec!["sale".to_string()])
+    );
+    assert!(liste_sur_une_ligne("const X = [220];", OUVERTURE_CHIFFRES_AUTOLIQUIDATION).is_err());
+    assert!(
+        liste_sur_une_ligne(
+            "export const CHIFFRES_A_AUTOLIQUIDATION = [\n\t220,\n\t221,\n];",
+            OUVERTURE_CHIFFRES_AUTOLIQUIDATION
+        )
+        .is_err()
+    );
+    assert!(
+        liste_sur_une_ligne(
+            "export const GENRES_A_AUTOLIQUIDATION = [];",
+            OUVERTURE_GENRES_AUTOLIQUIDATION
+        )
+        .is_err()
+    );
+}
+
+/// **G31, Story 85-6b2 (AC-3, C-6b2-5)** — l'attribut d'autoliquidation de l'écran des codes TVA
+/// (`autoliquidationAdmise` : genre de `GENRES_A_AUTOLIQUIDATION`, chiffre de
+/// `CHIFFRES_A_AUTOLIQUIDATION`, catégorie interdite par la table des règles de l'écran) admet
+/// exactement les couples (genre, chiffre) que `valider_code` admet avec `reverse_charge: true` —
+/// pour chaque genre, chaque chiffre de `None` et de 0 à 999, avec et sans catégorie ; et chaque
+/// élément des deux listes sert (aucun genre ni chiffre de trop). Le corps de la fonction est
+/// couvert par Vitest (`vat-codes.rules.test.ts`).
+#[test]
+fn g31_l_autoliquidation_de_l_ecran_des_codes_tva_est_celle_du_serveur() {
+    use kesh_core::accounting::vat_codes::{MethodSet, VatCodeKind, VatCodeRules, valider_code};
+    use std::collections::BTreeSet;
+
+    let source = lire(TABLE_DES_REGLES_CODES);
+    let genres: BTreeSet<String> = liste_sur_une_ligne(&source, OUVERTURE_GENRES_AUTOLIQUIDATION)
+        .unwrap_or_else(|e| panic!("G31 — {TABLE_DES_REGLES_CODES} : {e}"))
+        .into_iter()
+        .collect();
+    let chiffres: BTreeSet<u16> = liste_sur_une_ligne(&source, OUVERTURE_CHIFFRES_AUTOLIQUIDATION)
+        .unwrap_or_else(|e| panic!("G31 — {TABLE_DES_REGLES_CODES} : {e}"))
+        .into_iter()
+        .map(|c| {
+            c.parse::<u16>()
+                .unwrap_or_else(|e| panic!("G31 — chiffre d'autoliquidation {c} : {e}"))
+        })
+        .collect();
+    let regles = regles_de_l_ecran(&source)
+        .unwrap_or_else(|e| panic!("G31 — {TABLE_DES_REGLES_CODES} : {e}"));
+    let ecran: BTreeSet<(String, Option<u16>)> = regles
+        .iter()
+        .filter(|(k, b, cat)| {
+            genres.contains(k) && b.is_some_and(|b| chiffres.contains(&b)) && cat == "forbidden"
+        })
+        .map(|(k, b, _)| (k.clone(), *b))
+        .collect();
+
+    let mut serveur: BTreeSet<(String, Option<u16>)> = BTreeSet::new();
+    for kind in VatCodeKind::ALL {
+        for form_box in std::iter::once(None).chain((0u16..=999).map(Some)) {
+            for categorie in [None, Some("normal")] {
+                let admis = valider_code(&VatCodeRules {
+                    kind,
+                    form_box,
+                    rate_category: categorie,
+                    methods: MethodSet::EFFECTIVE,
+                    deductible_pct: rust_decimal::Decimal::new(100, 0),
+                    reverse_charge: true,
+                })
+                .is_ok();
+                if admis {
+                    assert!(
+                        categorie.is_none(),
+                        "G31 — attribut admis avec une catégorie : {kind} {form_box:?}"
+                    );
+                    serveur.insert((kind.as_str().to_string(), form_box));
+                }
+            }
+        }
+    }
+    assert!(!serveur.is_empty(), "G31 — aucun code n'admet l'attribut");
+    assert_eq!(
+        ecran, serveur,
+        "G31 — attribut d'autoliquidation : écran ≠ valider_code"
+    );
+    // Aucun élément des listes qui ne serve : un genre ou un chiffre de trop dirait une règle
+    // que l'écran n'applique pas.
+    let genres_servis: BTreeSet<String> = ecran.iter().map(|(k, _)| k.clone()).collect();
+    let chiffres_servis: BTreeSet<u16> = ecran.iter().filter_map(|(_, b)| *b).collect();
+    assert_eq!(
+        genres, genres_servis,
+        "G31 — GENRES_A_AUTOLIQUIDATION porte un genre sans effet"
+    );
+    assert_eq!(
+        chiffres, chiffres_servis,
+        "G31 — CHIFFRES_A_AUTOLIQUIDATION porte un chiffre sans effet"
     );
 }
 

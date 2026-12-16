@@ -1712,7 +1712,10 @@ const ATTENDU = {
 	// facture fournisseur.
 	// Fusion de 85-5 dans l'epic (85-7b et 85-4b déjà présentes) : les deux côtés gardés, recompté
 	// par la garde : **5330** (« expected 5330 to be 0 »).
-	sitesTotal: 5330,
+	// Story 85-6b2 : **5340**, relevé par la garde (« expected 5340 to be 5330 ») — la case
+	// d'autoliquidation du formulaire (libellé, note, lien), la ligne de la fiche (libellé, oui,
+	// oui (proposée), non), la case et l'aide du dialogue des codes, la ligne de la liste.
+	sitesTotal: 5340,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1888,7 +1891,10 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		// Story 85-7b (AC-12) : le fournisseur étranger d'un achat sans impôt préalable.
 		'foreign-supplier-no-input-tax',
 		// Story 85-7b (revue P1 M6) : les avertissements de groupe sur la fiche d'une facture fournisseur.
-		'amount-deviation-group', 'rate-missing-at-date-group'
+		'amount-deviation-group', 'rate-missing-at-date-group',
+		// Story 85-6b2 (AC-4) : les avertissements de la case d'autoliquidation (trois cas du client).
+		'reverse-charge-country-unknown', 'reverse-charge-country-not-eu', 'reverse-charge-no-vat-number',
+		'reverse-charge-code-unchecked', 'reverse-charge-with-swiss-vat'
 	],
 	// Story 85-5 : les raisons d'une diminution (avoir, solde).
 	'invoices-not-coded-': [

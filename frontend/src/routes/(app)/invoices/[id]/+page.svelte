@@ -109,6 +109,7 @@
 	import { untrack } from 'svelte';
 	import DocumentFooter from '$lib/features/invoices/DocumentFooter.svelte';
 	import InvoiceWarnings from '$lib/features/invoices/InvoiceWarnings.svelte';
+	import { ligneDeFiche } from '$lib/features/invoices/reverse-charge';
 	import type { DocumentWarning } from '$lib/features/invoices/invoice-warnings';
 	import { clePiece, prendre, retenir } from '$lib/features/invoices/invoice-warnings.svelte';
 	import VatCodeLabel from '$lib/features/vat-codes/VatCodeLabel.svelte';
@@ -216,6 +217,8 @@
 		});
 	});
 	const codesDeLaFacture = $derived(vat.codes.etat === 'loaded' ? codesDeVente(vat.codes.liste) : []);
+	/** Story 85-6b2 (AC-2) — la ligne « Autoliquidation par le preneur » de la fiche, ou aucune. */
+	const ligneAutoliquidation = $derived(invoice ? ligneDeFiche(invoice) : null);
 	/** La colonne *Code* (AC-3, AC-10) : jamais pour une facture non assujettie sans code porté. */
 	const showVatColumn = $derived(
 		ligneCodee ||
@@ -662,10 +665,19 @@
 		unvalidateError = '';
 		try {
 			// ⚠️ La réponse porte la facture à jour, lignes comprises : pas de
-			// relecture, et donc pas de `goto` — la facture RESTE, c'est tout
-			// l'objet du geste.
+			// `goto` — la facture RESTE, c'est tout l'objet du geste. Une relecture
+			// suit pourtant (Story 85-6b2, ci-dessous), pour la seule proposition
+			// de la case d'autoliquidation.
 			invoice = await unvalidateInvoice(invoice.id, invoice.version);
 			unvalidateOpen = false;
+			// Story 85-6b2 (AC-2, C-6b2-8) : la réponse de la dévalidation ne calcule pas la
+			// proposition de la case d'autoliquidation (`reverseChargeProposed` absent) — relire,
+			// au patron de la validation. Échec toléré : la réponse reçue reste affichée.
+			try {
+				invoice = await getInvoice(invoice.id);
+			} catch {
+				// La facture dévalidée renvoyée reste affichée.
+			}
 			notifySuccess(
 				i18nMsg('invoice-unvalidated-success', 'Facture repassée en brouillon'),
 			);
@@ -1737,6 +1749,25 @@
 					</div>
 					<div data-testid="invoice-detail-customer-vat-number">
 						{formatVatNumber(invoice.customerVatNumber, i18nLocale())}
+					</div>
+				</div>
+			{/if}
+			<!-- Story 85-6b2 (AC-2) — la case « autoliquidation par le preneur » : facture validée,
+			     « oui » si figée cochée ; brouillon, « oui », « oui (proposée) », ou « non » quand une
+			     proposition a été écartée ; rien sinon (l'écran n'affirme pas ce qu'il n'a pas reçu). -->
+			{#if ligneAutoliquidation}
+				<div data-testid="invoice-detail-reverse-charge">
+					<div class="text-text-muted">
+						{i18nMsg('invoice-detail-reverse-charge', 'Autoliquidation par le preneur')}
+					</div>
+					<div data-testid="invoice-detail-reverse-charge-value">
+						{#if ligneAutoliquidation === 'yes'}
+							{i18nMsg('invoice-detail-reverse-charge-yes', 'oui')}
+						{:else if ligneAutoliquidation === 'yes-proposed'}
+							{i18nMsg('invoice-detail-reverse-charge-yes-proposed', 'oui (proposée)')}
+						{:else}
+							{i18nMsg('invoice-detail-reverse-charge-no', 'non')}
+						{/if}
 					</div>
 				</div>
 			{/if}

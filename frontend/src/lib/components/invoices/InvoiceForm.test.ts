@@ -1910,6 +1910,8 @@ describe('InvoiceForm — le client choisi n’est plus écrasé par un chargeme
 				paymentTerms: '30 jours net',
 				projectId: null,
 				version: 1,
+				// Story 85-6b2 (AC-1) : la case d'autoliquidation, non touchée, part `null`.
+				reverseCharge: null,
 				lines: [
 					{
 						lineType: 'priced',

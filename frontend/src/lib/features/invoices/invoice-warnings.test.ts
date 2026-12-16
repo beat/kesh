@@ -25,6 +25,54 @@ import { aLaDate, jeuSuisse, par } from '$lib/features/vat-codes/jeu-suisse.test
 const JEU = aLaDate(jeuSuisse(), '2026-06-15');
 const CTX = { locale: 'fr-CH', codes: JEU, country: 'DE' };
 
+// Story 85-6b2 (AC-1, AC-4, C-6b2-4, C-6b2-7) — les trois avertissements de la case d'autoliquidation
+// (85-6b1 AC-8) : variante par `details.case`, positions des lignes jointes, aucun pays nommé.
+describe('avertissements de l’autoliquidation (AC-4)', () => {
+	it('REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT : un texte par cas, sans pays ni code technique', () => {
+		const w = (c: string): DocumentWarning => ({ code: 'REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT', details: { case: c } });
+		const inconnu = texteDAvertissement(w('country_unknown'), CTX);
+		const horsUe = texteDAvertissement(w('country_not_eu'), CTX);
+		const sansNumero = texteDAvertissement(w('no_vat_number'), CTX);
+		expect(inconnu).toContain('pays du client est inconnu');
+		expect(horsUe).toContain('hors de l’Union européenne');
+		expect(sansNumero).toContain('pas de numéro TVA');
+		for (const t of [inconnu, horsUe, sansNumero]) {
+			expect(t).toContain('autoliquidation par le preneur');
+			expect(t).not.toContain('REVERSE_CHARGE');
+			expect(t).not.toContain('DE');
+		}
+		// Un cas inconnu : le repli brut, rien ne se perd.
+		expect(texteDAvertissement(w('autre'), CTX)).toContain('REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT');
+		expect(texteDAvertissement(w('autre'), CTX)).toContain('autre');
+	});
+
+	it('REVERSE_CHARGE_CODE_UNCHECKED : positions jointes, texte neutre (case non proposée comprise)', () => {
+		const t = texteDAvertissement({ code: 'REVERSE_CHARGE_CODE_UNCHECKED', details: { lines: [1, 3] } }, CTX);
+		expect(t).toContain('1, 3');
+		expect(t).toContain('la case n’est pas cochée');
+		expect(t).toContain('Vérifiez le client ou le code');
+		expect(t).not.toMatch(/décoché/);
+	});
+
+	it('REVERSE_CHARGE_WITH_SWISS_VAT : positions jointes', () => {
+		const t = texteDAvertissement({ code: 'REVERSE_CHARGE_WITH_SWISS_VAT', details: { lines: [2] } }, CTX);
+		expect(t).toContain('(lignes : 2)');
+		expect(t).toContain('TVA suisse');
+	});
+
+	it('les cinq entrées sont à la table', () => {
+		for (const k of [
+			'REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT/country_unknown',
+			'REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT/country_not_eu',
+			'REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT/no_vat_number',
+			'REVERSE_CHARGE_CODE_UNCHECKED',
+			'REVERSE_CHARGE_WITH_SWISS_VAT',
+		]) {
+			expect(INVOICE_WARNING_LABELS[k], k).toBeDefined();
+		}
+	});
+});
+
 describe('texteDAvertissement (AC-8)', () => {
 	it('VAT_RATE_FROM_CODE : la ligne, le taux envoyé et le taux appliqué, écrits par la locale', () => {
 		const w: DocumentWarning = { code: 'VAT_RATE_FROM_CODE', line: 2, details: { sent: 7.7, applied: 8.1, vatCodeId: 1 } };
@@ -178,6 +226,12 @@ describe('texteDAvertissement (AC-8)', () => {
 				'VAT_RATE_FROM_CODE/no_line',
 				'VAT_RATE_MISSING_AT_DATE',
 				'VAT_RATE_MISSING_AT_DATE/no_line',
+				// Story 85-6b2 (AC-4) : la case d'autoliquidation, trois cas du client et deux codes.
+				'REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT/country_unknown',
+				'REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT/country_not_eu',
+				'REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT/no_vat_number',
+				'REVERSE_CHARGE_CODE_UNCHECKED',
+				'REVERSE_CHARGE_WITH_SWISS_VAT',
 			].sort(),
 		);
 	});

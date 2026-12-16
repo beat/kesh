@@ -12,7 +12,11 @@ import {
 	proposedFormBoxes,
 	hasDeductible,
 	isFormBoxAllowed,
+	GENRES_A_AUTOLIQUIDATION,
+	CHIFFRES_A_AUTOLIQUIDATION,
+	autoliquidationAdmise,
 } from './vat-codes.rules';
+import { jeuSuisse } from './jeu-suisse.test-helper';
 
 describe('règles des codes TVA', () => {
 	// Story 81-6 (AC-2) : le chiffre 200, total que le décompte calcule, n'est le chiffre
@@ -78,5 +82,28 @@ describe('règles des codes TVA', () => {
 		expect(hasDeductible('acquisition')).toBe(true);
 		expect(hasDeductible('sale')).toBe(false);
 		expect(hasDeductible('correction')).toBe(false);
+	});
+});
+
+// Story 85-6b2 (AC-3) — l'attribut d'autoliquidation : vente sans catégorie aux chiffres 220 et
+// 221 (le miroir exact de `valider_code` est gardé par G31).
+describe('attribut d’autoliquidation', () => {
+	it('admis seulement pour une vente sans catégorie à 220 ou 221', () => {
+		expect(GENRES_A_AUTOLIQUIDATION).toEqual(['sale']);
+		expect(CHIFFRES_A_AUTOLIQUIDATION).toEqual([220, 221]);
+		expect(autoliquidationAdmise('sale', 220)).toBe(true);
+		expect(autoliquidationAdmise('sale', 221)).toBe(true);
+		for (const b of [null, 205, 225, 230, 235, 280]) expect(autoliquidationAdmise('sale', b)).toBe(false);
+		expect(autoliquidationAdmise('purchase', 400)).toBe(false);
+		expect(autoliquidationAdmise('outside', 900)).toBe(false);
+		expect(autoliquidationAdmise('', 221)).toBe(false);
+	});
+
+	it('la fixture du jeu suisse : exactement un code à l’attribut, vente, 221, sans catégorie (identifiant 31)', () => {
+		const avec = jeuSuisse().filter((c) => c.reverseCharge === true);
+		expect(avec).toHaveLength(1);
+		expect(avec[0]).toMatchObject({ id: 31, kind: 'sale', formBox: 221, rateCategory: null });
+		expect(jeuSuisse().every((c) => typeof c.reverseCharge === 'boolean')).toBe(true);
+		expect(jeuSuisse().map((c) => c.id).sort((a, b) => a - b)).toEqual(Array.from({ length: 31 }, (_, i) => i + 1));
 	});
 });

@@ -82,6 +82,12 @@
 	import DocumentFooter from '$lib/features/invoices/DocumentFooter.svelte';
 	import { piedDesLignes, REGLE_D_ARRONDI_PIECE_NEUVE } from '$lib/features/invoices/document-footer';
 	import { clePiece, retenir } from '$lib/features/invoices/invoice-warnings.svelte';
+	import {
+		codesDesLignes,
+		lienRetourVisible,
+		noteProposeeVisible,
+		proposerAutoliquidation,
+	} from '$lib/features/invoices/reverse-charge';
 	import { typeDePrixAEnvoyer } from '$lib/features/products/price-type';
 	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
 
@@ -218,6 +224,12 @@
 	const listeAJour = $derived(listeChargee && taux.date === date);
 	let dueDate = $state<string>(initialInvoice?.dueDate ?? '');
 	let paymentTerms = $state<string>(initialInvoice?.paymentTerms ?? '');
+	/**
+	 * Story 85-6b2 (AC-1, C-6b-1) — le choix de la case « autoliquidation par le preneur » :
+	 * `null` = suivre la proposition, `true`/`false` = choix de l'utilisateur (ou valeur gardée par
+	 * la dévalidation, C-6b-6). Envoyé tel quel ; la case affichée est `choix ?? proposee`.
+	 */
+	let choixAutoliquidation = $state<boolean | null>(initialInvoice?.reverseCharge ?? null);
 	// Projet analytique document-level (Epic 19, Story 19-4).
 	let projectId = $state<number | null>(initialInvoice?.projectId ?? null);
 	// Projets actifs pour le sélecteur — échec de chargement toléré (sélecteur
@@ -718,6 +730,49 @@
 					registration: vat.registration,
 				})),
 	);
+	/**
+	 * Story 85-6b2 (AC-1, C-6b-10) — la proposition de la case d'autoliquidation par le miroir de la
+	 * règle du serveur, recalculée à chaque changement de lignes, de code ou de client ; `null` tant
+	 * que la liste des codes ou le contact ne sont pas résolus (un code de ligne absent de la liste
+	 * compris). L'attribut ne dépend pas de la date : la liste reçue, quelle que soit sa date, suffit.
+	 */
+	const proposeeParLeMiroir = $derived.by((): boolean | null => {
+		if (vat.codes.etat !== 'loaded') return null;
+		const identifiants = lines
+			.filter((l) => estChiffree(l) && l.vatCodeId !== null)
+			.map((l) => l.vatCodeId as number);
+		const codes = codesDesLignes(identifiants, vat.codes.liste);
+		if (codes === null) return null;
+		// À la création, un client non choisi est résolu (pays et numéro inconnus) ; à l'édition,
+		// le contact se relit après coup (ou se recharge après un conflit) : non résolu tant qu'il
+		// manque.
+		if (invoice && !selectedContact) return null;
+		return proposerAutoliquidation(
+			codes,
+			selectedContact?.addressStructured?.country ?? null,
+			selectedContact?.vatNumber ?? null,
+		);
+	});
+	/** La proposition affichée : le miroir, sinon celle du serveur (`false` à la création). */
+	const autoliquidationProposee = $derived(proposeeParLeMiroir ?? invoice?.reverseChargeProposed ?? false);
+	const autoliquidationCochee = $derived(choixAutoliquidation ?? autoliquidationProposee);
+
+	/** Toucher la case pose un choix ; aucun geste pendant le gel de la saisie (75-2). */
+	function onReverseChargeChange(e: Event) {
+		const champ = e.currentTarget as HTMLInputElement;
+		if (unknownOutcome) {
+			champ.checked = autoliquidationCochee;
+			return;
+		}
+		choixAutoliquidation = champ.checked;
+	}
+
+	/** « Revenir à la proposition » : la case suit de nouveau la proposition. */
+	function revenirALaProposition() {
+		if (unknownOutcome) return;
+		choixAutoliquidation = null;
+	}
+
 	/** Le statut de la date du champ, s'il est reçu (sinon celui d'une date d'avant : ignoré). */
 	const statusNow = $derived(
 		vat.statusState === 'ok' && vat.status !== null && vat.status.date === date ? vat.status : null,
@@ -1113,6 +1168,8 @@
 			paymentTerms: paymentTerms.trim() || null,
 			projectId,
 			lines: payloadLines,
+			// Story 85-6b2 (AC-1) : `null` tant que la case n'est pas touchée.
+			reverseCharge: choixAutoliquidation,
 		};
 		// Story 75-2 (D3) : le `try` ne couvre que l'appel d'écriture ; `notifySuccess` et `goto`
 		// en sortent, pour qu'une exception levée là ne se lise pas « issue inconnue ».
@@ -1216,6 +1273,9 @@
 			dueDate = fresh.dueDate ?? '';
 			paymentTerms = fresh.paymentTerms ?? '';
 			projectId = fresh.projectId ?? null;
+			// Story 85-6b2 (AC-1, M16) : le choix de la case reprend la valeur du serveur — sans quoi
+			// le choix local périmé repartirait au `PUT` suivant, à la version fraîche.
+			choixAutoliquidation = fresh.reverseCharge ?? null;
 			// AC9-bis (16-1a) — site 4/5, LE PLUS DANGEREUX : il n'est atteint qu'après
 			// un conflit de version. Story 49-1c (D5) : la relecture passe par le même
 			// `ligneDepuisReponse` que l'ouverture du brouillon — un champ (compte, type)
@@ -1314,6 +1374,38 @@
 				bind:value={paymentTerms}
 				placeholder="ex: 30 jours net"
 			/>
+		</div>
+		<!-- Story 85-6b2 (AC-1, C-6b2-3) — la case « autoliquidation par le preneur », à côté des
+		     conditions de paiement : toujours présente (jamais conditionnée à la colonne *Code*), dans
+		     le `fieldset` gelé. Proposée par le miroir ; l'utilisateur décide dans les deux sens. -->
+		<div class="md:self-end" data-testid="invoice-reverse-charge-block">
+			<label class="flex items-center gap-2 text-sm font-medium" for="invoice-reverse-charge">
+				<input
+					id="invoice-reverse-charge"
+					type="checkbox"
+					checked={autoliquidationCochee}
+					onchange={onReverseChargeChange}
+					data-testid="invoice-reverse-charge"
+				/>
+				{i18nMsg('invoice-field-reverse-charge', 'Autoliquidation par le preneur')}
+			</label>
+			{#if noteProposeeVisible(choixAutoliquidation, autoliquidationProposee)}
+				<p class="mt-1 text-xs text-text-muted" data-testid="invoice-reverse-charge-proposed">
+					{i18nMsg('invoice-field-reverse-charge-proposed', 'Proposée d’après le code et le client.')}
+				</p>
+			{/if}
+			{#if lienRetourVisible(choixAutoliquidation, autoliquidationProposee)}
+				<Button
+					type="button"
+					variant="link"
+					size="sm"
+					class="h-auto p-0 text-xs"
+					onclick={revenirALaProposition}
+					data-testid="invoice-reverse-charge-reset"
+				>
+					{i18nMsg('invoice-field-reverse-charge-reset', 'Revenir à la proposition')}
+				</Button>
+			{/if}
 		</div>
 		{#if showProjectField}
 			<div>

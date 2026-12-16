@@ -54,6 +54,12 @@ export type VatCodeResponse = {
 	 * serveur, jamais envoyée ; facultative ici pour les fixtures antérieures.
 	 */
 	jurisdiction?: string;
+	/**
+	 * Story 85-6b2 (AC-3, C-6b2-5) — l'attribut d'autoliquidation du code (85-6b1, AC-1) : seul à
+	 * proposer la case « autoliquidation par le preneur » d'une facture. Toujours rendu par le
+	 * serveur ; facultatif ici pour les fixtures et réponses simulées antérieures, lu `?? false`.
+	 */
+	reverseCharge?: boolean;
 	/** Taux et chiffre à la date de `?date=` (Story 81-1c, AC-12) ; absent sans `date`. */
 	atDate?: VatCodeAtDate;
 };
@@ -79,6 +85,12 @@ export type VatCodePayload = {
 	deductiblePct: string;
 	active: boolean;
 	equivalences: VatCodeEquivalence[];
+	/**
+	 * Story 85-6b2 (AC-3, C-6b2-5) — l'attribut d'autoliquidation, **toujours envoyé** : au `PUT`,
+	 * un champ absent garde la valeur enregistrée (C-6b1-3), si bien que l'envoyer est le seul
+	 * moyen de le changer ; obligatoire ici pour que tout corps « plein » le porte.
+	 */
+	reverseCharge: boolean;
 };
 
 /** Corps de `PUT /api/v1/vat-codes/{id}` : le code entier et sa `version`. */

@@ -6358,3 +6358,20 @@ invoices-warning-amount-deviation-group = Registrazione d’acquisto, codice IVA
 invoices-warning-rate-missing-at-date-group = Registrazione d’acquisto, codice IVA { $group }: la categoria d’aliquota { $category } del codice non ha alcuna aliquota a questa data; l’aliquota inserita è mantenuta.
 invoices-uncounted-acquisition = Riga { $line } (acquisto): registrata come costo ordinario, senza imposta sull’acquisto né deduzione.
 invoices-uncounted-vat-only = Riga { $line } (IVA all’importazione): registrata come costo ordinario, senza imposta sull’acquisto né deduzione.
+
+# Story 85-6b2 — la casella «inversione contabile» sullo schermo.
+invoice-field-reverse-charge = Inversione contabile (imposta dovuta dal destinatario)
+invoice-field-reverse-charge-proposed = Proposta in base al codice e al cliente.
+invoice-field-reverse-charge-reset = Tornare alla proposta
+invoice-detail-reverse-charge = Inversione contabile (imposta dovuta dal destinatario)
+invoice-detail-reverse-charge-yes = sì
+invoice-detail-reverse-charge-yes-proposed = sì (proposta)
+invoice-detail-reverse-charge-no = no
+vat-codes-reverse-charge = Inversione contabile (imposta dovuta dal destinatario)
+vat-codes-reverse-charge-field = Inversione contabile (imposta dovuta dal destinatario)
+vat-codes-reverse-charge-hint = Riservata alle vendite senza aliquota alle cifre 220 e 221.
+invoices-warning-reverse-charge-country-unknown = La casella «inversione contabile» è selezionata, ma il paese del cliente è sconosciuto. Verificate l’indirizzo del cliente, o deselezionate la casella.
+invoices-warning-reverse-charge-country-not-eu = La casella «inversione contabile» è selezionata per un cliente stabilito fuori dall’Unione europea. Verificate il cliente, o deselezionate la casella.
+invoices-warning-reverse-charge-no-vat-number = La casella «inversione contabile» è selezionata, ma il cliente non ha un numero IVA. Verificate il cliente, o deselezionate la casella.
+invoices-warning-reverse-charge-code-unchecked = Il codice IVA di alcune righe (righe: { $lines }) richiede l’inversione contabile, ma la casella non è selezionata. Verificate il cliente o il codice di queste righe.
+invoices-warning-reverse-charge-with-swiss-vat = La casella «inversione contabile» è selezionata, ma alcune righe portano un’IVA svizzera (righe: { $lines }). Verificate il codice di queste righe, o deselezionate la casella.

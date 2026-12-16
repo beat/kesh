@@ -776,12 +776,18 @@ aujourd'hui, pour un chiffre qui suit le taux), catégorie de taux, méthodes de
 déductible et état. Les codes inactifs ne s'affichent que si la case \emph{Afficher les codes
 inactifs} est cochée. Le libellé et la description d'un code du jeu suisse s'affichent dans la
 langue de l'interface, le code lui-même restant le même dans toutes les langues~; un code que vous
-créez porte le libellé que vous lui donnez.
+créez porte le libellé que vous lui donnez. Un code qui porte l'attribut d'autoliquidation le dit par
+une ligne de texte sous son libellé, «~Autoliquidation par le preneur~» (\S\ref{sec:pied-mentions-pdf}).
 
 \paragraph{Créer, modifier, désactiver, supprimer.} \emph{Nouveau code} et \emph{Modifier} ouvrent
 le même dialogue~: code (16 caractères au plus), libellé (128 au plus), genre, chiffre du
 formulaire, catégorie de taux quand le chiffre en exige une, méthodes de décompte (au moins une),
-part déductible et état. L'écran ne propose que les chiffres admis pour le genre, et la catégorie
+part déductible, état et la case \textbf{Autoliquidation par le preneur}. Cette case, toujours
+montrée, n'est active que pour une vente sans taux aux chiffres 220 et 221~; ailleurs, une aide dit
+pourquoi, et changer le genre ou le chiffre pour un couple qui ne l'admet pas la décoche. Cochée,
+elle fait proposer la case de même nom sur une facture à ce code pour un client de l'Union
+européenne avec numéro TVA (\S\ref{sec:pied-mentions-pdf})~; elle reste modifiable pour un code
+employé, car elle ne change aucune facture déjà écrite. L'écran ne propose que les chiffres admis pour le genre, et la catégorie
 seulement quand elle est exigée~; le chiffre 200, total des contre-prestations que le décompte
 calcule à partir des autres codes, n'est le chiffre d'aucun code. Une acquisition choisit le chiffre
 de sa \textbf{déduction}, 400 (charges) ou 405 (investissements)~; le chiffre de sa dette, lui, est
