@@ -1424,7 +1424,8 @@ async fn s8a1_un_code_d_achat_sur_un_produit_est_signale(pool: MySqlPool) {
     let details = audit(&pool, "journal_entry.created", id).await;
     assert_eq!(details["vatWarnings"], attendu, "{details}");
 
-    let (s, e2) = post(&c, vente_codee_sans_tva(&c, "2026-03-02", vente_hc)).await;
+    // Une autre date : sinon un doublon probable (les codes n'y comptent pas).
+    let (s, e2) = post(&c, vente_codee_sans_tva(&c, "2026-03-03", vente_hc)).await;
     assert_eq!(s, 201, "{e2}");
     assert!(e2.get("warnings").is_none(), "code de vente : {e2}");
 

@@ -98,9 +98,20 @@ describe('texteDAvertissement (AC-8)', () => {
 			'flat_rate',
 			'net_tax_rate',
 			'origin_not_coded',
+			'purchase_code_on_sale',
 			'received',
 			'untaxed_part',
 		]);
+	});
+
+	it('Story 85-8a1 — la raison du repli d’un code d’achat sur la vente', () => {
+		const t = texteDAvertissement(
+			{ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason: 'purchase_code_on_sale' } },
+			CTX,
+		);
+		expect(t).toContain('code d’achat ou d’acquisition');
+		expect(t).toContain('chiffre 235');
+		expect(t).toContain('Recodez la vente avec un code de vente');
 	});
 
 	it('Story 85-5 — les raisons d’une diminution : origine, codes des parts sans TVA', () => {

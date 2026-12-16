@@ -5560,6 +5560,7 @@ journal-entries-vat-no-recoverable-account = Aucun compte actif et imputable ne 
 journal-entries-vat-untagged-line = Une ligne de TVA est déjà saisie sur le compte { $number } : codez-la pour la lier à sa base.
 journal-entries-vat-warning-amount-deviation = Ligne { $line } : TVA attendue { $expected }, saisie { $found }
 journal-entries-vat-warning-rate-missing-at-date = Ligne { $line } : aucun taux de la catégorie { $category } à cette date
+journal-entries-vat-warning-purchase-code-on-revenue = Ligne { $line } : un code d’achat ou d’acquisition sur un compte de produit — cette vente ne sera pas comptée au chiffre 200 du décompte (un code d’acquisition réduit en plus la base des acquisitions). Vérifiez le code.
 journal-entries-vat-role-tax = TVA
 journal-entries-vat-entry-base = Base déclarée { $amount }
 
@@ -5620,6 +5621,7 @@ vat-form-warning-non-deductible-not-split = Impôt préalable déduit au-delà d
 vat-form-warning-correction-negative = Chiffre de correction de l’impôt préalable négatif
 # Story 83-4a (décision Q-4a-1) — TVA au taux d’une autre période que la date de la ligne.
 vat-form-warning-rate-of-other-period = TVA au taux d’une autre période que la date de l’écriture
+vat-form-warning-purchase-code-on-revenue = Une ligne de produit porte un code d’achat ou d’acquisition : cette vente n’est pas comptée au chiffre 200 (un code d’acquisition réduit en plus la base des acquisitions). Vérifiez le code avant de déposer.
 # Story 83-2b (Epic 83) — l’écran Mensuel → Décompte TVA : navigation, choix de la période, en-tête,
 # périodes indisponibles, avertissements, détail d’un chiffre, lignes non comptées, exports.
 nav-vat-form = Décompte TVA
@@ -6364,6 +6366,7 @@ invoices-not-coded-flat-rate = Cette année est décomptée au taux forfaitaire,
 invoices-not-coded-received = Cette année est décomptée selon les contre-prestations reçues, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.
 invoices-not-coded-unknown-reason = VAT_DOCUMENT_NOT_CODED ({ $reason }) { $details }
 invoices-not-coded-origin-not-coded = La facture d’origine n’est pas codée : la diminution s’écrit sans code TVA et n’entre pas au chiffre 235 du décompte. Recodez la vente et sa diminution ensemble.
+invoices-not-coded-purchase-code-on-sale = Une ligne de la vente porte un code d’achat ou d’acquisition : la diminution s’écrit sans code TVA et n’entre pas au chiffre 235 du décompte. Recodez la vente avec un code de vente, puis refaites la diminution.
 invoices-not-coded-code-unusable-code = Un code TVA de la vente n’est plus utilisable à la date de la diminution (désactivé, ou non valable pour l’assujettissement ou la méthode de cette année) : elle s’écrit sans code TVA. Demandez à un administrateur de vérifier le code, puis recodez l’écriture.
 invoices-not-coded-code-unusable-expense = Le compte de produit de la vente est devenu un compte de charge : la diminution s’écrit sans code TVA. Demandez à un administrateur de rétablir le type du compte, puis recodez l’écriture.
 invoices-not-coded-code-unusable-account = Un compte de l’écriture ne peut plus porter le code TVA de la vente : la diminution s’écrit sans code TVA. Demandez à un administrateur de vérifier le plan comptable et les comptes désignés pour la facturation, puis recodez l’écriture.

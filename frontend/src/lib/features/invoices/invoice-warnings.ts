@@ -98,6 +98,9 @@ export const NOT_CODED_REASON_LABELS: Record<string, [string, string]> = {
 	'code_unusable/code': ['code-unusable-code', 'Un code TVA de la vente n’est plus utilisable à la date de la diminution (désactivé, ou non valable pour l’assujettissement ou la méthode de cette année) : elle s’écrit sans code TVA. Demandez à un administrateur de vérifier le code, puis recodez l’écriture.'],
 	'code_unusable/expense': ['code-unusable-expense', 'Le compte de produit de la vente est devenu un compte de charge : la diminution s’écrit sans code TVA. Demandez à un administrateur de rétablir le type du compte, puis recodez l’écriture.'],
 	'code_unusable/account': ['code-unusable-account', 'Un compte de l’écriture ne peut plus porter le code TVA de la vente : la diminution s’écrit sans code TVA. Demandez à un administrateur de vérifier le plan comptable et les comptes désignés pour la facturation, puis recodez l’écriture.'],
+	// Story 85-8a1 (AC-1, AC-5, AC-8) — la vente porte un code d'achat ou d'acquisition : l'avoir ou
+	// le solde ne le recopie pas.
+	purchase_code_on_sale: ['purchase-code-on-sale', 'Une ligne de la vente porte un code d’achat ou d’acquisition : la diminution s’écrit sans code TVA et n’entre pas au chiffre 235 du décompte. Recodez la vente avec un code de vente, puis refaites la diminution.'],
 	untaxed_part: ['untaxed-part', 'La part sans TVA de ce solde ({ $codes }) n’est pas reportée au décompte, car le compte de la nature est un compte de charge : le chiffre 200 et le chiffre du code de la vente resteront trop élevés de ce montant. Demandez à un administrateur de désigner un compte de diminution de produit pour cette nature (Administration → Facturation, Solde du reste), puis annulez et refaites le solde ; ou corrigez par une écriture manuelle codée : débit d’un compte de produit, en base avec le code de la vente, et crédit du compte de charge.'],
 };
 

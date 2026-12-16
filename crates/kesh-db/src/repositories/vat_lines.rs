@@ -554,8 +554,9 @@ pub async fn proposer_code_du_defaut(
 }
 
 /// Un avertissement en JSON (`POST` / `PUT /journal-entries`, `warnings`, et
-/// audit, `vatWarnings`) : `{ code, line, group, expected, found }` ou
-/// `{ code, line, group, category }`. Montants par `format_two_decimals`.
+/// audit, `vatWarnings`) : `{ code, line, group, expected, found }`,
+/// `{ code, line, group, category }` ou `{ code, line, group }` (Story 85-8a1).
+/// Montants par `format_two_decimals`.
 pub fn avertissement_json(a: &AvertissementTva) -> serde_json::Value {
     let mut o = serde_json::Map::new();
     o.insert("code".into(), a.code.as_str().into());
@@ -574,6 +575,8 @@ pub fn avertissement_json(a: &AvertissementTva) -> serde_json::Value {
                 o.insert("category".into(), c.clone().into());
             }
         }
+        // Story 85-8a1 (AC-4) — `{ code, line, group }`, sans champ de plus.
+        CodeAvertissementTva::PurchaseCodeOnRevenue => {}
     }
     serde_json::Value::Object(o)
 }
