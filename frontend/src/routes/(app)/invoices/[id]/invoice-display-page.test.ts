@@ -626,7 +626,8 @@ describe("fiche facture — documents codés (85-4b)", () => {
 // seulement si une proposition positive a été écartée ; aucune ligne sans proposition reçue ;
 // relecture après la dévalidation.
 describe("fiche facture — autoliquidation par le preneur (85-6b2)", () => {
-  const ligneRc = (r: ReturnType<typeof render>) => r.queryByTestId("invoice-detail-reverse-charge");
+  const ligneRc = (r: { queryByTestId: (id: string) => HTMLElement | null }) =>
+    r.queryByTestId("invoice-detail-reverse-charge");
   async function monter(partiel: Partial<InvoiceResponse>) {
     getInvoiceMock.mockResolvedValue(invoice(partiel));
     const r = render(Page);
