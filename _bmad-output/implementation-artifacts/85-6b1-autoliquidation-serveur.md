@@ -268,19 +268,20 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
 5. **AC-5 (ancien AC-5) — La règle de proposition, une fonction pure unique** (`kesh-core`, module `mentions_tva` de 85-6) :
    - `proposer_autoliquidation(codes: &[CodeDeMention], pays: Option<&str>, numero_tva: Option<&str>) -> bool` :
      **vrai si et seulement si** une ligne codée porte un code à l'attribut **et** le pays est dans
-     `ETATS_DE_L_UE` **et** le numéro TVA est présent et non blanc. Pays inconnu (`None`) : faux (on n'affirme que ce
+     `TERRITOIRE_TVA_DE_L_UE` (neuve, `mentions_tva.rs` : `ETATS_DE_L_UE` **et** `MC`, vingt-huit codes triés, Q-6b1-1 ;
+     test : elle égale `ETATS_DE_L_UE` plus `MC`, sans doublon) **et** le numéro TVA est présent et non blanc. Pays inconnu (`None`) : faux (on n'affirme que ce
      dont on est sûr). Le chiffre seul ne propose **rien** : `PSETR` (221 sans attribut) et `EXPORT` (220) ne
      proposent jamais.
    - `autoliquidation_effective(choix: Option<bool>, proposee: bool) -> bool` = `choix.unwrap_or(proposee)`.
    - La juridiction du code n'entre pas dans la règle (comme `mention_du_chiffre`, 85-6 AC-7).
-   - **Vecteurs communs** `crates/kesh-core/tests/fixtures/autoliquidation-vecteurs.json` : la liste `etatsDeLUe` (que
-     le test Rust compare à `ETATS_DE_L_UE` ; **le test Vitest de 85-6b2 la compare à sa constante**) et les cas `{
+   - **Vecteurs communs** `crates/kesh-core/tests/fixtures/autoliquidation-vecteurs.json` : la liste `territoireTvaUe` (ex-`etatsDeLUe`, vingt-huit codes ; que
+     le test Rust compare à `TERRITOIRE_TVA_DE_L_UE` ; **le test Vitest de 85-6b2 la compare à sa constante**) et les cas `{
      nom, codes: [{ genre, chiffre, attribut }], pays, numero, attendu }` (`genre` en chaîne de `VatCodeKind`,
      `chiffre` nombre ou `null`, `attribut` booléen : le genre et le chiffre sont portés pour que la mutation M1 —
      proposition sur le chiffre 221 — rougisse ; validation P1) ; `codes` = les codes des lignes codées, `[]` pour
      une facture sans ligne codée ; `pays` et `numero` chaîne ou `null` — au moins : code dédié (`sale`, 221, vrai) +
      `DE` + numéro → vrai ; `GR` + numéro `EL…` → vrai ; `PSETR` seul (`sale`, 221, faux) + `DE` + numéro → faux ;
-     `EXPORT` seul (`sale`, 220, faux) + `DE` + numéro → faux ; code dédié + `CH`, `LI`, `GB`, `US`, `null` → faux ; code dédié + `MC` + numéro → faux (Q-6b1-1) ;
+     `EXPORT` seul (`sale`, 220, faux) + `DE` + numéro → faux ; code dédié + `CH`, `LI`, `GB`, `US`, `null` → faux ; code dédié + `MC` + numéro → **vrai** (Q-6b1-1) ; code dédié + `MC` sans numéro → faux ;
      code dédié + `DE` sans numéro (`null`) ou numéro blanc (`"  "`) → faux ; `codes: []` → faux ; deux lignes, `PSETR`
      et code dédié → vrai. **`nom` est unique et non vide pour chaque cas** (le Vitest de 85-6b2 s'en sert dans ses messages d'échec ; le test Rust l'assure aussi). **Le format du fichier est un contrat avec 85-6b2** : toute évolution se fait ici et se
      recopie là.
@@ -319,7 +320,7 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
 8. **AC-8 (ancien AC-8) — Avertissements, jamais un refus** (« signaler, jamais bloquer ») ; objets `{ code, details }` du
    mécanisme de 85-4a, sans chiffre ni nom de code en dur :
    - `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT` — case effective cochée alors que le client n'est pas un assujetti de l'UE
-     connu : `details.case` = `country_unknown` (pays absent), `country_not_eu` (pays hors `ETATS_DE_L_UE`, Suisse
+     connu : `details.case` = `country_unknown` (pays absent), `country_not_eu` (pays hors `TERRITOIRE_TVA_DE_L_UE`, Suisse
      comprise), `no_vat_number` (pays de l'UE, numéro absent ou blanc) ; un seul cas rendu, dans cet ordre ;
    - `REVERSE_CHARGE_CODE_UNCHECKED` — une ligne porte un code à l'attribut et la case effective est décochée ;
      `details.lines` = positions (base 1) des lignes concernées. Il se rend **aussi quand la case n'est pas proposée**
@@ -418,8 +419,8 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
       intervenant dans la prestation), **territoires exclus** du territoire TVA de l'UE que Kesh ne distingue pas du
       pays (îles Canaries, départements d'outre-mer, Åland, mont Athos, Livigno, Campione d'Italia, Büsingen,
       Heligoland ; Irlande du Nord à part), et, à l'inverse, **Monaco**, rattaché au territoire TVA français (art. 7
-      de la directive) : Kesh ne propose pas la case pour un client monégasque (pays `MC`, hors des vingt-sept
-      États), l'utilisateur la coche lui-même et l'avertissement `country_not_eu` qui suit se juge (Q-6b1-1), les
+      de la directive, numéros de TVA au format français) : Kesh traite le pays `MC` comme un pays de l'Union pour la
+      proposition et l'avertissement (Q-6b1-1) ; l'île de Man n'y est pas, les territoires exclus restent à décocher, les
       textes imprimés par langue, la case figée à la validation, gardée à la
       dévalidation, héritée par l'avoir, la mention imprimée même sans inscription TVA suisse (les paragraphes
       `% R481` et `% R484`, qui disent qu'aucune mention ne s'imprime hors inscription ni sur un avoir daté après sa
@@ -509,7 +510,7 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
   fiche ; `GET /vat-codes` porte `reverseCharge` à partir d'ici.
 - **Ce que 85-6b2 attend de cette fiche** : `reverseCharge` sur `GET /vat-codes` ; `reverseCharge` et
   `reverseChargeProposed` sur les réponses des factures ; les trois codes d'avertissement et leurs `details.case` ;
-  le fichier de vecteurs `autoliquidation-vecteurs.json` et la liste `etatsDeLUe` ; le refus `reverseCharge` des codes.
+  le fichier de vecteurs `autoliquidation-vecteurs.json` et la liste `territoireTvaUe` ; le refus `reverseCharge` des codes.
 - **85-8** (solde) : assemble les notes de version (ci-dessous) ; reçoit, s'il y en a, les LOW hors périmètre.
 - Hors epic : la story 8.3 de l'Epic 88 n'est pas concernée ; l'epic des ventes externes par API pourra porter la case
   (`reverseCharge`) sur une facture importée — non traité ici (le PDF d'origine reste la pièce, plan point 7).
@@ -616,15 +617,14 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
   écrit. Différence assumée avec C-6b-7 (facture : absent = `null`, « suivre la proposition ») : un `null` y est une
   valeur sûre, un `false` ici détruirait un réglage. Alternative écartée : refus `400` (casserait l'écran existant
   dans la branche de l'epic jusqu'à 85-6b2). Réversible.
-- **Q-6b1-1** — *Monaco* (validation P3). Contexte : Monaco n'est pas un État membre mais appartient au territoire TVA
-  français (art. 7 de la directive) ; un service à une entreprise monégasque appelle l'autoliquidation et la mention
-  comme pour la France. Tranchée : la proposition et l'avertissement restent fondés sur les vingt-sept États
-  (`ETATS_DE_L_UE` de 85-6, liste `etatsDeLUe` des vecteurs : contrat avec 85-6b2 inchangé) — on n'affirme que ce
-  dont on est sûr, et Monaco est le seul territoire rattaché qu'un code pays ISO distingue (les zones de souveraineté
-  britannique de Chypre n'en ont pas) ; le manuel le dit (AC-15) : cocher la case à la main, l'avertissement
-  `country_not_eu` étant alors attendu. Alternative écartée pour cette story : une seconde liste « territoire TVA de
-  l'UE » (`MC` en plus), qui toucherait le contrat des vecteurs et le miroir de 85-6b2 ; elle reste possible par une
-  story suivante (une constante et un vecteur). Réversible.
+- **Q-6b1-1** — *Monaco* (validation P3, **inversée en P4 sur décision du coordinateur**). Contexte : Monaco n'est pas
+  un État membre mais appartient au territoire TVA français (art. 7 de la directive ; numéros de TVA au format FR) ; un
+  service à une entreprise monégasque appelle l'autoliquidation et la mention comme pour la France. Tranchée : la
+  proposition et l'avertissement `country_not_eu` se fondent sur les vingt-sept États **et `MC`** — constante neuve
+  `TERRITOIRE_TVA_DE_L_UE` de 28 codes (`ETATS_DE_L_UE` de 85-6 reste à 27, non modifiée), liste `territoireTvaUe` des
+  vecteurs ; vecteur `MC` + numéro → vrai. **Pas** l'île de Man (hors du territoire depuis le Brexit) ni les territoires
+  exclus (Canaries, DOM… : manuel seulement, le code pays ne les distingue pas, Q-6b-2). Alternative écartée : rester à
+  vingt-sept (P3) ; elle laissait l'utilisateur cocher à la main un cas sûr. Réversible (une constante, un vecteur).
 - **C-6b1-2** — *La fixture d'écran du jeu suisse reste à cette fiche* : le passage de trente à trente et un codes
   casserait le Vitest des écrans sans elle ; c'est le seul fichier du frontend touché ici.
 
@@ -698,3 +698,13 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
   largeur du texte allemand mesurée (AC-11) ; place de l'attribut dans la conception (`tva-internationale.md` § 7,
   Contexte). Non remédié ici : noms de modèles dans les entrées P1 et P2 de ce Change Log (entrées passées, signalé
   à l'orchestrateur). Statut laissé `drafted` (MEDIUM trouvés : une passe de plus est due).
+- 2026-12-16 — **Validation P4** (passe complète, modèle C). Décompte avant remédiation : **0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 0 LOW**. MEDIUM remédié : Monaco — décision du coordinateur qui inverse Q-6b1-1 : la proposition et
+  l'avertissement `country_not_eu` retiennent les vingt-sept États **et `MC`** par une constante neuve
+  `TERRITOIRE_TVA_DE_L_UE` (28 codes ; `ETATS_DE_L_UE` de 85-6 inchangée), liste de vecteurs `territoireTvaUe`, vecteur
+  `MC` + numéro → vrai, manuel (AC-5, AC-8, AC-15, Q-6b1-1, dépendances). Vérifié sans finding : `present_or_null` sous
+  `#[serde(flatten)]` (le désérialiseur est appelé sur le contenu tamponné : `null` → `Some(None)`, absent → `None`) ;
+  citations de code de « Ce que le code est » ; signatures de 85-6 (`mentions_du_document(codes, assujetti)`,
+  `mentions_du_controle`) ; copies de l'ancien texte de la mention (catalogues, `types.rs:452`,
+  `pdf_pied_mentions_e2e.rs:186`, manuel `% R480`) toutes couvertes par AC-11 et AC-15 ; Epic 101 : aucune signature
+  des dépôts de factures changée. Statut `drafted` laissé (un MEDIUM trouvé : une passe de plus est due).
