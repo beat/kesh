@@ -332,7 +332,7 @@ Lignes imprimées qu'offre la page, conditions de paiement tenant sur la ligne d
     \item Refusée faute de place, la facture n'a ni numéro ni écriture, et reste modifiable. % R058
     \item Une facture sans code TVA que le pied complet ne logerait pas, ancienne ou neuve, s'imprime avec l'ancien récapitulatif~: sous-total, TVA par taux, arrondi, mêmes montants. Et si les conditions de paiement d'une facture déjà validée ne tiennent plus sur plusieurs lignes, elles se réduisent au rendu à une seule ligne terminée par «~\ldots~»~: une facture validée ne devient jamais inimprimable. % R473
     \item Une facture sur plusieurs pages n'existe pas encore~: elle viendra par un epic séparé (\#1374). % R489
-    \item Limite~: le rappel d'une facture qui remplit juste sa page peut être refusé faute de place, pied et mentions compris. Annulez-la par un avoir et refaites-la sur deux factures. % R059
+    \item Le rappel d'une facture se rend dès que la facture elle-même se rend, même quand elle remplit sa page~; une facture validée avant la v0.20.0 qui ne tient plus reste refusée, facture comme rappel. Faute de place, Kesh resserre le bloc du rappel, dans cet ordre et en gardant chaque étape~: «~Déjà réglé~» passe à gauche de la ligne du reste à payer~; la note des frais passe à gauche de la ligne des frais, réduite par «~\ldots~» s'il le faut~; les conditions de paiement se réduisent à une ligne~; en dernier, le reste à payer, les frais et, s'il tient, le déjà-réglé s'impriment à gauche du total (et de la dernière ligne du pied s'il le faut), à la place des conditions de paiement de la facture, qui manquent alors à ce rappel. Le montant dû, l'échéance, les frais et la section de paiement ne disparaissent jamais. % R059
 \end{itemize}
 
 %%── 8 ──
