@@ -1,6 +1,6 @@
 # Story 85-5 : Diminutions codées — avoirs et soldes
 
-Status: review
+Status: done
 
 Epic 85 « Les documents codés » (TVA-5, stories 5.3 et 5.4 de la conception, réunies : registre C-0-3). **refs #391**
 (fermée par l'Epic 83, registre C-0-10). Aucune migration (colonnes de 85-2).
@@ -979,6 +979,18 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
     `e2e-final-p5` (07:58:53 → 08:03:16)**, port 3856 (invoices-settlement-cancel, reconciliation-cancel,
     reconciliation-link-entry, diminutions-codees, invoice-write-off) : **14 passés, 0 échec**. Pré-vol ciblé
     `cible-p5` (avant le commit) : 3/3.
+- 2026-12-16 — **Revue de code P6** (passe ciblée sur `603fcadd8` et `6fbd191bb` ; rapport `85-5-review-p6.md`) :
+  0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW — **boucle close**.
+  - **F1** (annotation de l'entrée P5, non réécrite) : L-a et L-c, dits « non commités » dans l'entrée P5, l'étaient
+    au moment où elle a été écrite ; ils sont entrés dans `603fcadd8`.
+  - **F2** (annotation de l'entrée P5) : l'heure de départ de `clippy-p5` déclarée (07:06:23) est celle du lancement
+    du script, qui a d'abord attendu le verrou partagé ; la compilation a tourné d'environ 07:11:51 (`touch` de
+    `cible_propre`) à 07:13:53 (« Finished … in 2m 02s »).
+  - **F4** : une ligne de doc dans `l_annulation_d_un_achat_code_en_periode_deposee_est_annoncee` dit que seule
+    l'écriture d'achat est décodée, les lignes de la facture restant codées sans effet (la queue ne lit que
+    l'écriture). Commentaire seul ; `cargo fmt --check` vert.
+  - **F3** (formule « depuis la release de l'Epic 85 » dans `docs/api-external.md`) et **F5** (E2E partiel au
+    dernier commit de code) : hors périmètre, portés par l'orchestrateur.
 
 ## Dev Agent Record
 

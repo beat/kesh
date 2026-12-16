@@ -1882,6 +1882,8 @@ async fn l_annulation_d_un_achat_code_en_periode_deposee_est_annoncee(pool: MySq
     let v2 = valider_ok(&m, &b2).await;
     // Revue de code P5 (L-b) : une écriture d'achat **non codée** du T1 — montage
     // d'une pièce antérieure au codage, ses attributs de TVA retirés par SQL.
+    // Seule l'écriture d'achat est décodée : les lignes de la facture restent
+    // codées, sans effet ici, la queue d'annulation ne lisant que l'écriture.
     let b3 = creer(
         &m,
         piece(
