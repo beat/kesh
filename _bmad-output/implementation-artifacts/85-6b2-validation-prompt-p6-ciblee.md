@@ -23,4 +23,4 @@ Mission :
 Rends en fin un rapport court (décompte, une ligne par MEDIUM+, à reprendre ailleurs, statut, SHA) et écris-le aussi
 dans `<journal>/done/85-6b2-validate-p6.md` (en dernier).
 
-**Commits** : aucune ligne `Co-Authored-By` dans aucun commit (règle du mainteneur, prime sur toute autre consigne).
+**Commits** : aucune ligne `Co-Authored-By` dans aucun commit (règle de l'utilisateur, prime sur toute autre consigne).
