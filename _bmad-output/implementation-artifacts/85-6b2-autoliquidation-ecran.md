@@ -1,6 +1,6 @@
 # Story 85-6b2 : Mention d'autoliquidation — l'écran
 
-Status: ready-for-dev
+Status: review
 
 Epic 85 « Les documents codés » (TVA-5). Seconde moitié de la story 85-6b, **découpée le 2026-12-16** en 85-6b1 (serveur,
 migration, rendu : `85-6b1-autoliquidation-serveur.md`) et 85-6b2 (l'écran : cette fiche), selon la règle de splitting
@@ -289,23 +289,23 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
 
 ## Tâches
 
-- [ ] T0 — **Étape 0** : lire la charte d'interface (`git show origin/main:_bmad-output/planning-artifacts/charte-interface.md`
+- [x] T0 — **Étape 0** : lire la charte d'interface (`git show origin/main:_bmad-output/planning-artifacts/charte-interface.md`
   et `charte-interface-ecarts.md`) pour AC-1 à AC-3 ; relire au code la tête de la branche d'epic après la fusion de
   85-6b1 (réponses des factures, avertissements, `GET /vat-codes`, format du fichier de vecteurs) et les écrire au Dev
   Agent Record.
-- [ ] T1 — Tests d'abord (AC-7) ; lecture des vecteurs communs ; inventaire des fixtures `VatCodeResponse` et des
+- [x] T1 — Tests d'abord (AC-7) ; lecture des vecteurs communs ; inventaire des fixtures `VatCodeResponse` et des
   constructions de `VatCodePayload` / `CreateInvoiceRequest` touchées par les types, **et des tests existants qui
   comparent le corps envoyé tel quel** (`VatCodeDialog.test.ts` `:96` — `toHaveBeenCalledWith` exact ; `:190` est un `toMatchObject`, que le champ
   neuf ne casse pas —, `vat-codes-page.test.ts` `:173` : ils recevront `reverseCharge`, validation P3, L3 ; lignes
   relues en validation P4).
-- [ ] T7 — Écran : types (`invoices.types.ts` : `reverseCharge?: boolean | null` et `reverseChargeProposed?: boolean`
+- [x] T7 — Écran : types (`invoices.types.ts` : `reverseCharge?: boolean | null` et `reverseChargeProposed?: boolean`
   — facultatif, jamais `null` — de `InvoiceResponse`, `reverseCharge: boolean | null` de `CreateInvoiceRequest`, dont
   `UpdateInvoiceRequest` hérite, `:533` ; `vat-codes.types.ts`), miroir TS
   (`reverse-charge.ts`), formulaire (dont `reloadFromServer` et le gel de la saisie, AC-1), fiche (relecture après la dévalidation), dialogue, `payloadOf`, fixture
   `jeu-suisse.test-helper.ts` (attribut de `PSETRUE`) et liste des codes, avertissements (code et table),
   `vat-codes.rules.ts` et test G31 étendu (`textes_coherents.rs`), i18n de l'écran, `sitesTotal` et liste fermée.
-- [ ] T6b — Manuel de l'écran (`facturation.tex`, `rapports-comptables.tex`).
-- [ ] T8 — Gates par les scripts de l'epic : `front.sh` ; `nextest.sh` ciblé `binary(textes_coherents)` (G31, seul
+- [x] T6b — Manuel de l'écran (`facturation.tex`, `rapports-comptables.tex`).
+- [x] T8 — Gates par les scripts de l'epic : `front.sh` ; `nextest.sh` ciblé `binary(textes_coherents)` (G31, seul
   Rust touché) ; `e2e.sh` ciblé au dernier commit de code ; captures (AC-6) ; notes de version.
 
 ## Dépendances
@@ -431,11 +431,148 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
 
 ### Agent Model Used
 
+Agent de développement (modèle A), mode non interactif.
+
 ### Debug Log References
+
+Journaux sous `kesh-gate-logs/epic-tva/epic-85/e856b2/` : `vitest1.log`, `vitest2.log`, `g31.log`, `mutA.log`,
+`mutB.log`, `m15.log`, `clippy.log`, `e2e1/`, `final.log` (nextest complète), `final/` puis `final2/` (gate frontend).
+Captures (thème clair) : `kesh-gate-logs/epic-tva/epic-85/85-6b2/captures/`.
 
 ### Completion Notes List
 
+**Étape 0 (T0), lignes lues et suite donnée.**
+- Change Log de la fiche : aucun point renvoyé « au T0 » hors T0 lui-même ; la fiche n'a pas de section « Recontrôle à
+  l'étape 0 ».
+- `issues-a-ouvrir.md`, § « À transmettre » : aucune entrée ne vise 85-6b2 ; l. 91-92 (85-6b, Q-6b-4 ViDA, issue P3 à
+  ouvrir ; Q-6b-1 à Q-6b-3 tranchées) — rien à faire à l'écran, l'issue reste à ouvrir par l'orchestrateur (rapport).
+- Contrat de 85-6b1 relu au code (tête `d59f131b4`) : `routes/invoices.rs:391,397` (`reverse_charge`,
+  `reverse_charge_proposed` en `skip_serializing_if`), `:579-580` (réponse sans proposition), `:1021, :1144, :1271`
+  (proposition aux `GET`, `POST`, `PUT` d'un brouillon) ; `:153` (`POST` : `Option<bool>`, absent = `null`), `:175`
+  (`PUT` : `Option<Option<bool>>`, absent = gardé) ; `kesh-db/src/repositories/sale_documents_vat.rs:299-301` (détails
+  `{ case }` et `{ lines: [positions] }`, sans `line`) ; `kesh-core/src/accounting/mentions_tva.rs:104-107`
+  (`TERRITOIRE_TVA_DE_L_UE`, 28 codes, `MC` compris), `:165-189` (numéro blanc = absent, pays exact) ;
+  `autoliquidation-vecteurs.json` (15 cas, `territoireTvaUe` de 28) ; `vat_codes.rs:404-414` (attribut : vente, sans
+  catégorie, 220 ou 221) ; `routes/vat_codes.rs:444-445` (`PUT` d'un code : absent = gardé) ; fixture
+  `jeu-suisse.test-helper.ts` à 31 codes, `PSETRUE` identifiant 31 sans attribut. Conforme à la fiche.
+- Charte d'interface (`origin/main`) relue pour VO1, VO3, BO3, AC3, AC4, ME6, CO2 : libellé sans anglais, lien
+  « Revenir à la proposition » (infinitif, `type="button"`), case reliée à son libellé (`for`/`id`), note et
+  avertissements en texte (bandeau orange existant), aucun code technique dans les textes. Écarts de la charte relus
+  (`charte-interface-ecarts.md`) : aucun ne vise le formulaire de facture, la fiche ou les codes TVA dans le périmètre.
+- Registre C-0-* : aucune contradiction relevée avec la fiche.
+
+**Implémenté.**
+- `reverse-charge.ts` : `TERRITOIRE_TVA_DE_L_UE`, `proposerAutoliquidation` (miroir), `codesDesLignes` (non résolu =
+  `null`), `noteProposeeVisible`, `lienRetourVisible`, `ligneDeFiche` (fonctions pures, testées seules et par les
+  composants).
+- `InvoiceForm.svelte` : `choixAutoliquidation` (`initialInvoice.reverseCharge ?? null`), proposition par le miroir
+  (liste `loaded`, chaque code de ligne chiffrée retrouvé, contact résolu ; sinon `reverseChargeProposed`, `false` à la
+  création), case, note et lien dans le `fieldset` gelé avec garde `unknownOutcome`, `reverseCharge` à la charge utile
+  (création et modification), remise du choix dans `reloadFromServer`.
+- Fiche : ligne « Autoliquidation par le preneur » (`ligneDeFiche`), relecture par `getInvoice` après la dévalidation
+  (échec toléré).
+- Codes TVA : `GENRES_A_AUTOLIQUIDATION`, `CHIFFRES_A_AUTOLIQUIDATION`, `autoliquidationAdmise` ; case du dialogue
+  (toujours montrée, active seulement si admise, aide sinon, décochée d'office au changement de genre ou de chiffre,
+  modifiable pour un code employé) ; `VatCodePayload.reverseCharge` obligatoire, `payloadOf` le recopie ;
+  `VatCodeResponse.reverseCharge?` ; ligne de texte de la liste ; fixture (`AVEC_AUTOLIQUIDATION`, défaut `false`).
+- Avertissements : variante par `details.case` pour `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT` (`entreeDe`), variable
+  `lines` (`texteDAvertissement`), cinq entrées de `INVOICE_WARNING_LABELS`, liste fermée de `i18n-keys.test.ts`.
+- i18n quatre locales (17 clés, bloc « Story 85-6b2 » en fin de catalogue) ; `sitesTotal` 5330 → **5340**, relevé par
+  la garde (« expected 5340 to be 5330 »), `sitesGabarit` inchangé.
+- G31 étendue (`textes_coherents.rs`) : `g31_l_autoliquidation_de_l_ecran_des_codes_tva_est_celle_du_serveur` et
+  `g31_l_extracteur_des_listes_d_autoliquidation` (témoins : absente, sur plusieurs lignes, vide) ; ligne G31 de
+  l'en-tête complétée.
+- E2E neuve `invoice-reverse-charge.spec.ts` (quatre cas) ; `codesDeRecette` rend aussi le code à l'attribut, retrouvé
+  par `reverseCharge`.
+- Manuel FR (`.tex` seulement) : `facturation.tex` (trois avertissements à `sec:avertissements-facture`, règles R1534
+  à R1536 de l'écran), `rapports-comptables.tex` (`sec:codes-tva` : ligne de la liste, case du dialogue) ;
+  `docs/api-external.md` : deux notes (l'écran envoie toujours le champ), sans changement de contrat.
+
+**Gates réellement exécutés.**
+- `cargo fmt --all -- --check` : vert.
+- clippy `--workspace --all-targets -D warnings` (`lourd.sh`) : rc 0.
+- nextest ciblé `binary(textes_coherents) | package(kesh-i18n)` (place 2) : **112/112**.
+- Vitest ciblé : `vitest1` 1252 tests, 4 rouges (`sitesTotal`, corps exact d'AC9 a de `InvoiceForm.test.ts`, liste de
+  la table des avertissements, un test du lien qui envoyait deux fois après un succès) — corrigés ; `vitest2` **251/251**.
+- nextest complète (`place.sh 2 nextest.sh 6b2 final`, au `6f9b500c4`) : **9086 passés / 9086, 31 ignorés**.
+- `front.sh 6b2 final` : `check` rouge (24 erreurs de typage dans le test de la fiche, `ReturnType<typeof render>`),
+  lint, test:unit (527 fichiers, 9316 tests) et build verts ; corrigé (`b8094bf32`, test seulement) ;
+  `front.sh 6b2 final2` : **check 0 erreur (31 avertissements, tous antérieurs et hors périmètre), lint, test:unit
+  527 fichiers / 9316 tests, build verts**.
+- E2E partiel port 3856, place 2 (`invoice-reverse-charge`, `invoice-vat-codes`, `vat-codes`), au `6f9b500c4` :
+  **17/17** au premier passage. Le dernier commit de code (`b8094bf32`) ne touche qu'un test Vitest : l'E2E n'a pas à
+  repasser.
+
+**Mutations jouées (chacune rougit un test nommé ; code rétabli après chaque lot, `git diff` vide).**
+- M9 (`MC` retiré du miroir) : « `territoireTvaUe` : vingt-huit codes… », cas « code_dedie_monaco_avec_numero ».
+- M12 (`payloadOf` pose `false`) : « payloadOf renvoie les valeurs reçues… », « autoliquidation : ligne de la liste,
+  et attribut recopié au PUT plein ».
+- M13 (charge utile `?? false`) : « code dédié, client allemand… envoyée `null` », « « Revenir à la proposition »
+  remet `null` », « rechargement après un conflit… (M16) ».
+- M14 (case sous `showVatColumn`) : « société non inscrite, sans colonne *Code* : la case est là (M14) ».
+- M15 (`CHIFFRES_A_AUTOLIQUIDATION` + 225) : `g31_l_autoliquidation_de_l_ecran_des_codes_tva_est_celle_du_serveur`.
+- M16 (`reloadFromServer` sans remise du choix) : « rechargement après un conflit de version… (M16) ».
+- M17 (note dès `choix === null`) : « note seulement si… », « rien n'est proposé… (M17) », « création sans client ».
+- M18 (« non » pour tout choix `false`) : « brouillon à choix `false`… » (miroir et fiche).
+- M19 (lien dès `choix !== null`) : « lien seulement si… », « brouillon à choix du serveur égal à la proposition…
+  (M19) », « brouillon dévalidé à case `false` sans proposition ».
+- M13, M17 et M19 ont été jouées dans le même lot (fichiers distincts) ; chacune a au moins un test qui ne dépend que
+  d'elle (M17 et M19 : leurs tests unitaires de `reverse-charge.test.ts`).
+
+**Écarts à la fiche.**
+- Captures du PDF : françaises seulement (facture et avoir, rendus en PNG depuis les PDF de l'API). Le PDF suit la
+  langue de la comptabilité (C-0-9), qu'aucune route ne change sur la base E2E : la capture allemande n'a pas été
+  prise.
+- Tests d'abord : les tests ont été écrits avant le code des composants, mais leur premier passage a eu lieu après
+  l'implémentation (le premier lancement avait échoué faute de `node_modules` dans le worktree) ; le rouge de chaque
+  critère est établi par les mutations ci-dessus.
+- Deux fichiers de test et la fixture ont été complétés par un ajout en fin de fichier ou un petit script au lieu de
+  l'outil d'édition (`VatCodeDialog.test.ts`, `vat-codes.rules.ts`, `jeu-suisse.test-helper.ts`) ; contenu relu au
+  `git diff`, sans effet sur le résultat.
+
+**Choix autonomes.**
+- C-6b2-12 — *Clés i18n* : `invoice-field-reverse-charge{,-proposed,-reset}`, `invoice-detail-reverse-charge{,-yes,
+  -yes-proposed,-no}`, `vat-codes-reverse-charge{,-field,-hint}` ; libellés en allemand, italien et anglais
+  explicites (« Steuerschuldnerschaft des Leistungsempfängers », « Inversione contabile (imposta dovuta dal
+  destinatario) », « Reverse charge (VAT due by the customer) »). Réversible.
+- C-6b2-13 — *Place de la case* : un bloc à part dans la grille, juste après les conditions de paiement (pleine
+  cellule), testid `invoice-reverse-charge` ; la ligne de la fiche porte `invoice-detail-reverse-charge` (bloc) et
+  `-value` (valeur). Réversible.
+- C-6b2-14 — *Décocher d'office dans le dialogue* : aux seuls gestes qui changent le genre ou le chiffre (jamais à
+  l'ouverture), si bien qu'un code employé n'est jamais décoché d'office. Réversible.
+
+**Questions produit.** Aucune neuve.
+
 ### File List
+
+- `frontend/src/lib/features/invoices/reverse-charge.ts` (neuf)
+- `frontend/src/lib/features/invoices/reverse-charge.test.ts` (neuf)
+- `frontend/src/lib/components/invoices/InvoiceForm.svelte`
+- `frontend/src/lib/components/invoices/InvoiceForm.reverse-charge.test.ts` (neuf)
+- `frontend/src/lib/components/invoices/InvoiceForm.test.ts`
+- `frontend/src/lib/features/invoices/invoice-warnings.ts`
+- `frontend/src/lib/features/invoices/invoice-warnings.test.ts`
+- `frontend/src/lib/features/invoices/invoices.types.ts`
+- `frontend/src/lib/features/vat-codes/VatCodeDialog.svelte`
+- `frontend/src/lib/features/vat-codes/VatCodeDialog.test.ts`
+- `frontend/src/lib/features/vat-codes/jeu-suisse.test-helper.ts`
+- `frontend/src/lib/features/vat-codes/vat-codes.api.ts`
+- `frontend/src/lib/features/vat-codes/vat-codes.api.test.ts`
+- `frontend/src/lib/features/vat-codes/vat-codes.rules.ts`
+- `frontend/src/lib/features/vat-codes/vat-codes.rules.test.ts`
+- `frontend/src/lib/features/vat-codes/vat-codes.types.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/src/routes/(app)/invoices/[id]/+page.svelte`
+- `frontend/src/routes/(app)/invoices/[id]/invoice-display-page.test.ts`
+- `frontend/src/routes/(app)/settings/vat-codes/+page.svelte`
+- `frontend/src/routes/(app)/settings/vat-codes/vat-codes-page.test.ts`
+- `frontend/tests/e2e/invoice-reverse-charge.spec.ts` (neuf)
+- `frontend/tests/e2e/helpers/vat-form-fixtures.ts`
+- `crates/kesh-api/tests/textes_coherents.rs`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`
+- `docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`
+- `docs/api-external.md`
 
 ## Change Log
 
@@ -505,3 +642,9 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   d'epic (l. 118) ni le registre : aucune entrée `C-6b2-*` n'y figure, les choix sont dans la fiche. Constante et
   vecteurs absents du code (story non développée) : rien à vérifier au code. Statut `ready-for-dev` (0 finding au-dessus
   de LOW). Dépendance : 85-6b1 reste `drafted` à cette date.
+- 2026-12-16 — **Développement** (agent de développement, modèle A) : AC-1 à AC-7 implémentés sur la tête de l'epic
+  après la fusion de 85-6b1 (`d59f131b4`) ; commits `6f9b500c4` (code et tests), `3dff44a01` (manuel, API),
+  `b8094bf32` (typage d'un test, dernier commit de code). Gates : nextest complète 9086/9086 (31 ignorés), G31 ciblé
+  112/112, clippy vert, gate frontend vert (527 fichiers, 9316 tests), E2E partiel 17/17 ; mutations M9, M12 à M19
+  rouges chacune sur un test nommé (Dev Agent Record). Écarts : capture du PDF allemand non prise ; premier passage des
+  tests après le code. Choix C-6b2-12 à C-6b2-14. Statut `review`.
