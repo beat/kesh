@@ -1,6 +1,6 @@
 # Story 85-8a1 : Un code d'achat sur une vente ne passe plus inaperçu, et ne se recopie plus
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 85 « Les documents codés » (TVA-5). Story **née du découpage de 85-8a** (décision du coordinateur du
 2026-12-17 : 85-8a → 85-8a1 + 85-8a2). Elle reprend la **partie C** de 85-8a (avertissement `VAT_PURCHASE_CODE_ON_REVENUE`
@@ -574,3 +574,4 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
   d'indentation de l'AC-8. Citations du code relues au `grep -nF`/`sed -n` (inventaire de l'AC-9 recompté : dix
   appels hors tests, identiques au tableau ; deux sites de `LigneCodeeLue` ; `ALL` à neuf ; consommateurs de `ALL`
   sans `match`). Statut `drafted` (un MEDIUM remédié : passe suivante requise).
+- 2026-12-16 — **Validation P4 (ciblée sur la P3)** : **0 C / 0 H / 0 M / 0 L**. Remédiation de la P3 relue au code : AC-8 (« code d'achat ou d'acquisition », effet sur la base des acquisitions) exact (`vat_form.rs:1778-1802`, signe débit − crédit ; 382 et 383 au `vat_form.rs:206`), sans variable (G33 (c)), phrase « cette vente ne sera pas comptée au chiffre 200 » conservée, trois clés par locale en quatre locales ; C-8a1-13 cohérent avec C-8a1-10 ; M-S3 (gel) cohérente avec C-8a1-11 et l'AC-3 ; rôle `Base` du point d'émission juste (`vat_form.rs:974`, une ligne `Tax` passe la boucle) ; inventaire de l'AC-9 recompté : dix appels hors tests, identiques au tableau ; aucun nom de personne ni de modèle. Passe ciblée, modèle B. Statut `ready-for-dev` (aucun finding au-dessus de LOW).
