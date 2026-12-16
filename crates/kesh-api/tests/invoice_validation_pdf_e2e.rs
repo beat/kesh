@@ -205,6 +205,7 @@ async fn brouillon(
         admin_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id,
             date: common::jour::aujourd_hui_test(),
@@ -521,6 +522,7 @@ async fn la_revalidation_d_une_facture_devalidee_est_controlee(pool: MySqlPool) 
             due_date: None,
             payment_terms: Some("30 jours net".into()),
             project_id: None,
+            reverse_charge: None,
             lines: sans_recap(9),
         },
     )

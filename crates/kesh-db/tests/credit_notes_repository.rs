@@ -76,6 +76,7 @@ async fn create_and_validate(
 ) -> i64 {
     let new = NewInvoice {
         vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: d(2026, 6, 15),
@@ -249,6 +250,7 @@ async fn credit_note_refused_on_draft_invoice(pool: MySqlPool) {
         seeded.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id: contact,
             date: d(2026, 6, 15),
@@ -386,6 +388,7 @@ async fn credit_note_inherits_project_and_nets_to_zero(pool: MySqlPool) {
 
     let new = NewInvoice {
         vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id: contact,
         date: d(2026, 6, 15),
@@ -1213,6 +1216,7 @@ async fn credit_note_copies_unpriced_lines(pool: MySqlPool) {
                 admin,
                 NewInvoice {
                     vat_rounding: Default::default(),
+                    reverse_charge: None,
                     company_id: seeded_company,
                     contact_id: contact,
                     date: d(2026, 6, 15),
@@ -1340,6 +1344,7 @@ async fn credit_note_unpriced_line_does_not_require_default_account(pool: MySqlP
         seeded.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id: contact,
             date: d(2026, 6, 15),

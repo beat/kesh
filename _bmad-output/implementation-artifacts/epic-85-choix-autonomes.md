@@ -120,6 +120,12 @@ réponse éventuelle.
   (`exige_l_assujettissement` : un achat sans catégorie ne déduit rien).
   **Confirmé par le coordinateur (2026-12-13)** : juste du point de vue comptable — le code ne déduit rien, il n'a pas
   à exiger l'assujettissement. La fixture d'écran `jeu-suisse.test-helper.ts` (29 codes) passe à 85-7b, sans issue.
+- **C-6b-12** (développement de 85-6b1, étape 0, 2026-12-16) — **Horodatage de la seconde migration de l'epic :
+  `20261217000001_invoice_reverse_charge`, gardé.** Relevé au code : `origin/main` s'arrête à `20261212000001` ; sur
+  les branches locales et distantes (`git branch -a`, `git ls-tree` de `crates/kesh-db/migrations/` pour chacune),
+  aucune migration postérieure à `20261214000001` sauf `20261215000001_vat_return_payment` (`epic/104-comptabiliser`) ;
+  aucun fichier d'epic de `_bmad-output/planning-artifacts/` d'aucune branche ne réserve `20261217`. L'ordre avec
+  `20261216000001` (Epic 87) et `20261218000001` (Epic 86) se contrôle à l'intégration.
 - **C-5-21** (remédiation de la revue de code P1 de 85-5, H1, sur décision du coordinateur du 2026-12-14 : défaut
   comptable corrigé dans l'epic ; rouvre Q-5-2 de 85-5) — **La part sans TVA d'un solde codé atteint le formulaire.**
   Le solde (escompte, perte) d'une facture et d'une vente codées écrit, pour chaque code sans TVA (code de vente sans
@@ -151,7 +157,9 @@ fiches ajoutent les leurs, numérotées `Q-<story>-<k>`.)*
 - `85-4a-articles-factures-codes-serveur.md` : C-4a-1, C-4a-2, C-4a-3, C-4a-4, C-4a-5, C-4a-6, C-4a-7, C-4a-8, C-4a-9, C-4a-10, C-4a-11, C-4a-12, C-4a-13, C-4a-14, C-4a-15, C-4a-16, C-4a-17, C-4a-18, C-4a-19, C-4a-20, C-4a-21, C-4a-22, C-4a-23, C-4a-24, C-4a-26, Q-4a-p7-1, C-4a-25, Q-4a-1, Q-4a-2, C-4a-27, C-4a-28, C-4a-29, C-4a-30, Q-4a-3 (tranchée par le coordinateur le 2026-12-12 : un compte de TVA due désigné sans rôle `VatPayable` donne `400 DESIGNATED_ACCOUNT_WRONG_TYPE` en nommant le compte, non un 500 ; corrigé dans la story, avec un test)
 - `85-4b-articles-factures-codes-ecran.md` : C-4b-1, C-4b-2, C-4b-3, C-4b-4, C-4b-5, C-4b-6, C-4b-7, C-4b-8, C-4b-9, C-4b-10, C-4b-11, C-4b-12, C-4b-13, C-4b-14, C-4b-15, C-4b-16, C-4b-17, Q-4b-1, Q-4b-2
 - `85-5-diminutions-codees.md` : C-5-1, C-5-2, C-5-3, C-5-4, C-5-5, C-5-6, C-5-7, C-5-8, C-5-9, C-5-10, C-5-11, C-5-12, C-5-13, C-5-14, C-5-15, Q-5-1, Q-5-2
-- `85-6-factures-avoirs-imprimes.md` : C-6-1, C-6-2, C-6-3, C-6-4, C-6-5, C-6-6, C-6-8, C-6-9, C-6-10, C-6-11, C-6-12, C-6-13, C-6-14, C-6-15, C-6-7, Q-6-1, Q-6-2
+- `85-6-factures-avoirs-imprimes.md` : C-6-1, C-6-2, C-6-3, C-6-4, C-6-5, C-6-6, C-6-8, C-6-9, C-6-10, C-6-11, C-6-12, C-6-13, C-6-14, C-6-15, C-6-7, Q-6-1, Q-6-2, C-6-22 (le rendu ne refuse jamais une pièce validée ; rappel porté en 85-8), C-6-23 (« Total » sans taux positif)
+- `85-6b1-autoliquidation-serveur.md` : C-6b-1 à C-6b-12 (communs avec 85-6b2 : C-6b-1, C-6b-6, C-6b-8, C-6b-10), C-6b1-1 à C-6b1-3, **C-6b1-4** (comparaison exacte du code pays ISO), **C-6b1-5** (avertissements de la case sans `line`, `details.case` ou `details.lines`), **C-6b1-6** (service `proposition_d_autoliquidation` pour le GET), **C-6b1-7** (règles du manuel R1527 à R1533), Q-6b-1 (oui, art. 196), Q-6b-2, Q-6b-3, Q-6b-4 (issue ViDA au registre), Q-6b1-1 (Monaco inclus, 28 codes)
+- `85-6b2-autoliquidation-ecran.md` : C-6b2-1 à C-6b2-11 (voir la fiche)
 - `85-7a-factures-fournisseur-codees-serveur.md` : C-7a-1, C-7a-2, C-7a-3, C-7a-4, C-7a-5, C-7a-6, C-7a-7, C-7a-8, C-7a-9, C-7a-10, C-7a-11, C-7a-12, C-7a-13, C-7a-14, C-7a-15, C-7a-16, C-7a-17, C-7a-18, C-7a-19, C-7a-20, C-7a-21, Q-7a-1, Q-7a-2, Q-7a-3, Q-7a-4
 - `85-7b-factures-fournisseur-codees-ecran.md` : C-7b-1, C-7b-2, C-7b-3, C-7b-4, C-7b-5, C-7b-6, C-7b-7, C-7b-8, C-7b-9, Q-7b-1, Q-7b-2, C-7b-10, C-7b-11, C-7b-12, C-7b-13
 - `85-8-solde.md` : C-8-1, C-8-2, C-8-3, C-8-4, C-8-5, C-8-6, C-8-7, C-8-8

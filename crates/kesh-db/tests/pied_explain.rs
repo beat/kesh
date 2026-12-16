@@ -70,6 +70,7 @@ async fn explain_du_miroir_sql(pool: MySqlPool) {
                 } else {
                     VatRounding::PerLine
                 },
+                reverse_charge: None,
                 company_id: seeded.company_id,
                 contact_id,
                 date: NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),

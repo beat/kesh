@@ -59,6 +59,7 @@ async fn seed_validated(pool: &MySqlPool) -> Seeded {
         seeded.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id: contact.id,
             date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),

@@ -1,6 +1,6 @@
 # Story 85-6b1 : Mention d'autoliquidation — serveur, migration et rendu
 
-Status: ready-for-dev
+Status: done
 
 Epic 85 « Les documents codés » (TVA-5). Première moitié de la story 85-6b, **découpée le 2026-12-16** en 85-6b1 (serveur,
 migration, rendu : cette fiche) et 85-6b2 (écran : `85-6b2-autoliquidation-ecran.md`), selon la règle de splitting
@@ -287,9 +287,10 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
      recopie là.
 6. **AC-6 (ancien AC-6) — Le brouillon, par l'API.**
    - Requêtes `POST /api/v1/invoices` et `PUT /api/v1/invoices/{id}` : champ facultatif `reverseCharge` (`true`,
-     `false` ou `null` ; **absent = `null`**, « suivre la proposition »). Le `PUT` est un remplacement complet, comme
-     pour les autres champs : un client qui omet le champ remet la case à la proposition (écrit à
-     `docs/api-external.md`, C-6b-7).
+     `false` ou `null` (« suivre la proposition ») ; au `POST`, absent = `null`. **Au `PUT`, absent = valeur
+     enregistrée gardée**, `null` = retour à la proposition, booléen = choix (`present_or_null`, comme l'attribut d'un
+     code) : un client qui omet le champ n'efface pas un choix (écrit à `docs/api-external.md`, C-6b-7 tel qu'inversé
+     à la revue de code P1, L-7).
    - Toute réponse `InvoiceResponse` porte `reverseCharge` (la valeur enregistrée : `null`, `true`, `false`). Les
      réponses `POST`, `PUT` et `GET` d'un **brouillon** portent en plus `reverseChargeProposed` (booléen), la
      proposition calculée par `proposer_autoliquidation` sur les codes des lignes et le **contact du moment**
@@ -434,7 +435,7 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
       l'étranger (la case de l'attribut du dialogue des codes est décrite par 85-6b2).
     Contrôle par `pdftotext` aplati **à la release** seulement (PDF non commités).
 16. **AC-16 (ancien AC-19) — `docs/api-external.md`** : § « Les factures client codées » — `reverseCharge` (requête et
-    réponse, `null` = proposition, absent au `PUT` = `null`), `reverseChargeProposed`, les trois avertissements et leurs
+    réponse, `null` = proposition, absent au `PUT` = valeur gardée), `reverseChargeProposed`, les trois avertissements et leurs
     cas ; § des codes TVA — `reverseCharge`, son refus, absent au `POST` = `false`, absent au `PUT` = inchangé (C-6b1-3) ; § du PDF (85-6) — la mention suit la case ; ⚠️ changement
     de contrat signalé : la colonne `reverse_charge` en fin de ligne des exports CSV `invoices` et `vat_codes`.
 17. **AC-17 (ancien AC-21, partie [S]) — Tests d'abord, mutations prescrites.**
@@ -465,25 +466,25 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
 
 ## Tâches
 
-- [ ] T0 — **Étape 0** : relire au code la tête de la branche de 85-6 (signatures de `mentions_du_document`,
+- [x] T0 — **Étape 0** : relire au code la tête de la branche de 85-6 (signatures de `mentions_du_document`,
   `TvaDuDocument::lire`, `mentions_du_controle`, `controler_la_capacite_du_pdf`, texte de la clé de mention, test
   `l_autoliquidation_n_est_jamais_declenchee`) et les écrire au Dev Agent Record ; horodatage de migration libre
   (`git show origin/main:crates/kesh-db/migrations`, `git branch -a` et chaque branche, AC-3) ;
   version publiée portant le jeu suisse (AC-2). *(La lecture de la charte d'interface est à 85-6b2.)*
-- [ ] T1 — Tests d'abord (AC-17) ; inventaire chiffré des constructions (`CodeLu` : 46 sites dans 12 fichiers ; `NewInvoice` et `InvoiceUpdate`, AC-4 ; sites du nombre de codes du jeu : `vat_codes_libelles.rs:75`, `onboarding_audit_e2e.rs:444, 448, 1420, 1807`, `admin_full_import_e2e.rs:6538`, `vat_codes_e2e.rs:260, 276, 942`, `vat_codes.rs` de `kesh-core` `:445, :1159`, `vat_codes.rs` de `kesh-db` `:548` — liste indicative, le grep de `30` et de « trente » fait foi (validation P3 : `:448` et `:276` manquaient) —, et tout test qui fixe l'identifiant d'un code du jeu installé à neuf, que `PSETRUE` décale) ; vecteurs communs (AC-5) ; inventaire d'AC-14 et des constructions de `Invoice`,
+- [x] T1 — Tests d'abord (AC-17) ; inventaire chiffré des constructions (`CodeLu` : 46 sites dans 12 fichiers ; `NewInvoice` et `InvoiceUpdate`, AC-4 ; sites du nombre de codes du jeu : `vat_codes_libelles.rs:75`, `onboarding_audit_e2e.rs:444, 448, 1420, 1807`, `admin_full_import_e2e.rs:6538`, `vat_codes_e2e.rs:260, 276, 942`, `vat_codes.rs` de `kesh-core` `:445, :1159`, `vat_codes.rs` de `kesh-db` `:548` — liste indicative, le grep de `30` et de « trente » fait foi (validation P3 : `:448` et `:276` manquaient) —, et tout test qui fixe l'identifiant d'un code du jeu installé à neuf, que `PSETRUE` décale) ; vecteurs communs (AC-5) ; inventaire d'AC-14 et des constructions de `Invoice`,
   `VatCodeRules`, `VatCodeFields`, `CodeLu`, `CodeDeMention`.
-- [ ] T2 — `kesh-core` : attribut et règle (`valider_code`, `VatCodeRuleError::ReverseChargeNotAllowed`), `PSETRUE`
+- [x] T2 — `kesh-core` : attribut et règle (`valider_code`, `VatCodeRuleError::ReverseChargeNotAllowed`), `PSETRUE`
   au jeu, `proposer_autoliquidation`, `autoliquidation_effective`, avertissements, `mentions_du_document` étendue.
-- [ ] T3 — Migration, P5, P6, P8, squash, `migrations.sha384`, absences de sauvegarde (AC-3).
-- [ ] T4 — `kesh-db` : entités, `invoice_columns!`, create/update/no-op/instantané, gel dans `validate_invoice`,
+- [x] T3 — Migration, P5, P6, P8, squash, `migrations.sha384`, absences de sauvegarde (AC-3).
+- [x] T4 — `kesh-db` : entités, `invoice_columns!`, create/update/no-op/instantané, gel dans `validate_invoice`,
   `unvalidate` inchangé (test), `code_lu`, dépôt des codes, fonction de proposition et avertissements dans
   `sale_documents_vat`.
-- [ ] T5 — `kesh-api` : requêtes et réponses des factures, `get_invoice` (proposition d'un brouillon), API des
+- [x] T5 — `kesh-api` : requêtes et réponses des factures, `get_invoice` (proposition d'un brouillon), API des
   codes (corps, réponse, analyse, désactivation seule, instantané), PDF (facture, rappel, avoir), contrôle de capacité,
   exports CSV.
-- [ ] T6 — i18n (clés serveur), manuel (`facturation.tex`, `rapports-comptables.tex`), `docs/api-external.md`,
+- [x] T6 — i18n (clés serveur), manuel (`facturation.tex`, `rapports-comptables.tex`), `docs/api-external.md`,
   fixture `jeu-suisse.test-helper.ts` (trente et un codes).
-- [ ] T8 — Gates par les scripts de l'epic : `nextest.sh` complet (migration : gate complet même en boucle), `front.sh`
+- [x] T8 — Gates par les scripts de l'epic : `nextest.sh` complet (migration : gate complet même en boucle), `front.sh`
   (fixture), au dernier commit de code ; notes de version. *(T7, l'écran, est à 85-6b2.)*
 
 ## Dépendances (ce que cette fiche attend exactement de ses sœurs — à recontrôler en validation)
@@ -571,9 +572,16 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
   Coût : une valeur venue d'une proposition devient un choix ; l'avertissement d'AC-8 signale une incohérence si le
   client ou les lignes changent, et le lien « Revenir à la proposition » (85-6b2) la remet à `NULL`. Différence assumée
   avec `supply_country` et `customer_vat_number`, que la dévalidation remet à `NULL` parce qu'ils se relisent sur le
-  contact.
+  contact. *(Revue de code P1, L-7 : un `PUT` qui omet `reverseCharge` garde ce choix — C-6b-7 inversé ; seul un
+  `null` explicite le remet à la proposition.)*
 - **C-6b-7** — *Au `PUT` d'une facture, un `reverseCharge` absent vaut `null`* : remplacement complet, comme les autres champs du
   `PUT` ; documenté. Alternative écartée : « absent = inchangé » (deux sémantiques dans un même corps).
+  **Inversé le 2026-12-16 (revue de code P1, L-7, décision du coordinateur)** : au `PUT` d'une facture,
+  `reverseCharge` se lit comme l'attribut d'un code (C-6b1-3, `present_or_null`) — **absent = valeur enregistrée
+  gardée**, `null` = retour à la proposition, booléen = choix. Motif : un client de l'API (clé, MCP) ou l'écran
+  d'avant 85-6b2 ne doit jamais effacer en silence un choix, notamment celui que la dévalidation garde (C-6b-6).
+  85-6b2 envoie quand même le champ à chaque `PUT`. Les textes d'AC-6 et d'AC-16 qui disent « absent = `null` » sont
+  remplacés par cette règle.
 - **C-6b-8** (**commun** pour les textes) — *Troisième avertissement, `REVERSE_CHARGE_WITH_SWISS_VAT`* : recommandé par la
   recherche (§ 7) ; une case cochée sur une ligne à TVA suisse est presque toujours une erreur (le client ne paierait
   pas une TVA facturée). Coût : un code et un texte de plus (le texte est à 85-6b2).
@@ -614,8 +622,9 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
 - **C-6b1-3** — *Au `PUT` d'un code TVA, un `reverseCharge` absent garde la valeur enregistrée* (validation P1, constat
   croisé avec la validation de 85-6b2). Contexte : l'écran des codes antérieur à 85-6b2 envoie un `PUT` plein sans le
   champ ; « absent = `false` » effacerait l'attribut en silence. Retenu : absent = inchangé, explicite `true`/`false`
-  écrit. Différence assumée avec C-6b-7 (facture : absent = `null`, « suivre la proposition ») : un `null` y est une
-  valeur sûre, un `false` ici détruirait un réglage. Alternative écartée : refus `400` (casserait l'écran existant
+  écrit. Même règle, depuis la revue de code P1 (L-7), qu'au `PUT` d'une facture (C-6b-7 inversé : absent = valeur
+  gardée, `null` = proposition, booléen = choix) ; seule différence : un code n'admet pas `null`, la case d'une
+  facture si. Alternative écartée : refus `400` (casserait l'écran existant
   dans la branche de l'epic jusqu'à 85-6b2). Réversible.
 - **Q-6b1-1** — *Monaco* (validation P3, **inversée en P4 sur décision du coordinateur**). Contexte : Monaco n'est pas
   un État membre mais appartient au territoire TVA français (art. 7 de la directive ; numéros de TVA au format FR) ; un
@@ -648,11 +657,192 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
 
 ### Agent Model Used
 
+Agent de développement (mode non interactif), skill `bmad-dev-story`.
+
 ### Debug Log References
+
+Journaux hors dépôt : `kesh-gate-logs/epic-tva/epic-85/e856b1/` — `check1`, `regen`, `clippy1`, `core1`/`core2`,
+`vitest4`, `full1`, `cible1`, mutations `m1` à `m10`, `m4m6`, `m6`, `m7m11`, puis `final-clippy`, `final` (nextest),
+`final/front-*` et `e2e-final/`.
 
 ### Completion Notes List
 
+**Étape 0 (T0), lignes lues et ce qui en est fait.**
+
+- Horodatage (AC-3, C-6b-12) : `git ls-tree origin/main crates/kesh-db/migrations/` s'arrête à
+  `20261212000001_remember_device.sql` ; sur les 689 branches de `git branch -a`, la seule migration postérieure à
+  `20261214000001` est `20261215000001_vat_return_payment.sql` (`epic/104-comptabiliser`) ; `git grep 20261217` dans
+  `_bmad-output/planning-artifacts` de chaque branche : aucun résultat. **`20261217000001` gardé**, écrit au registre
+  (C-6b-12).
+- Version publiée portant le jeu (AC-2) : `JEU_SUISSE` absent de `crates/kesh-core/src/accounting/vat_codes.rs` aux
+  tags `v0.23.0` à `v0.26.1` et sur `origin/main` (le fichier n'y existe pas) : aucune version publiée ne porte le
+  jeu ; `PSETRUE` entre sans migration de données (précédent C-0-17) ; aucune contrainte de base ne le refuse (genre
+  `sale`, `form_box` 221, sans catégorie : déjà le cas de `PSETR`).
+- Signatures de 85-6 relues au code (branche de l'epic, `c5cbf83b0`) : `mentions_du_document(codes, assujetti)`
+  (`mentions_tva.rs`), `CodeDeMention { genre, chiffre }`, `ETATS_DE_L_UE` (27), `code_de_mention(&VatCode)`
+  (`invoice_pdf_service.rs:84`, `pub(crate)`), `codes_de_mention`, `TvaDuDocument::lire(pool, company_id, date, codes,
+  pays, numero_client)`, `mentions_du_controle(codes)`, `controler_la_capacite_du_pdf(lignes, regle, arrondi,
+  mentions, conditions, bundle)`, clé `invoice-pdf-mention-reverse-charge` (fr l. 940), test
+  `l_autoliquidation_n_est_jamais_declenchee`, mentions en 7,5 pt (C-6-22). Conformes à la fiche ; étendues comme
+  prescrit (`mentions_du_document(codes, assujetti, autoliquidation)`, `TvaDuDocument::lire(…, autoliquidation)`,
+  `mentions_du_controle(codes, reserver_autoliquidation)`).
+- `issues-a-ouvrir.md`, section « À transmettre », l. 91-92 : Q-6b-4 (issue P3 ViDA, à ouvrir par l'orchestrateur,
+  texte repris ci-dessous) ; Q-6b-1, Q-6b-2, Q-6b-3 tranchées (manuel seulement) ; migration revérifiée (ci-dessus).
+- Fichier d'epic (l. 67, 118, 124, 131, 249-250) : noms partagés respectés (colonne « autoliquidation par le
+  preneur » sur la facture, attribut du code ; partage de `textes_coherents.rs` — `reverse_charge: false` aux quatre
+  constructions de `VatCodeRules`, G31 inchangée ; `backup.rs` colonnes seulement). Registre : aucune décision C-0-*
+  contredite.
+
+**Ce qui est livré** (AC-1 à AC-17, partie serveur) :
+
+- `kesh-core` : `VatCodeRules`/`CodeDuJeu`/`CodeLu`.`reverse_charge`, `VatCodeRuleError::ReverseChargeNotAllowed`
+  (champ `reverseCharge`), règle dans `valider_code` (vente sans catégorie aux chiffres 220/221, par leurs
+  constantes) ; `PSETRUE` après `PSETR` par un second constructeur `c_autoliquidation` (trente et un codes) ;
+  `mentions_tva` : `CodeDeMention.autoliquidation`, `From<&CodeLu>` (seule conversion), `TERRITOIRE_TVA_DE_L_UE`
+  (28), `proposer_autoliquidation`, `autoliquidation_effective`, `avertissements_autoliquidation` (lignes une à une),
+  `mentions_du_document(…, autoliquidation)` ; vecteurs `tests/fixtures/autoliquidation-vecteurs.json` (15 cas,
+  `territoireTvaUe`).
+- Migration `20261217000001_invoice_reverse_charge.sql`, P5 (ligne d'audit, 109 / 109, partition 14 + 95 + 0 =
+  109, recomptés par `ls | wc -l`, `grep -c`), P6 (85 sites `migrations.len()`/`apply_migrations_up_to` ; seul
+  `migrations_upgrade_path.rs` positionnel : `total == 109`, `total - 75`, frontière 34 ; les autres résolus par
+  version ; `migration_vat_documents_base_peuplee` passée de `MIGRATOR.run()` à « jusqu'à `vat_documents`
+  incluse », résolu par version), P7 (DDL seul : rien à trier, triage vert), P8 (`20261214000001` intouchée),
+  squash régénéré (`regen-test-schema.sh` sous `place.sh 2`, client sans TLS par les enveloppes `e852/bin`),
+  `migrations.sha384`, deux absences de sauvegarde ; colonnes posées par `colonnes_multi_devises` des tests sur
+  bases anciennes (`invoices.reverse_charge`).
+- `kesh-db` : entités, `invoice_columns!`, `create`/`update`, no-op, instantané `reverseCharge`, `code_lu`, dépôt
+  des codes (colonnes, `create_in_tx`, `update_in_tx`, installation du jeu avec l'attribut) ;
+  `sale_documents_vat::case_autoliquidation` (**une seule fonction** : codes de la société en une requête,
+  proposition, case effective, avertissements JSON), appelée par `preparer_brouillon` (nouveau paramètre `choix`,
+  `BrouillonPrepare.reverse_charge_proposee`), `proposition_d_un_brouillon` (`GET`) et `validate_invoice` (case
+  effective dans l'`UPDATE` unique, avertissements à côté de ceux du pays) ; `unvalidate` inchangé.
+- `kesh-api` : `reverseCharge` (requêtes et `InvoiceResponse`), `reverseChargeProposed` (`skip_serializing_if`,
+  `POST`/`PUT`/`GET` d'un brouillon seulement), service `factures::proposition_d_autoliquidation` (le `GET` reste
+  sans `state.pool`, gardes de `services_motif.rs` ; `detail` non modifié) ; codes : `reverseCharge` par
+  `present_or_null`, `null` refusé, absent = `false` au `POST`, valeur gardée au `PUT` (`attribut_effectif`, règle
+  différée recalculée), désactivation seule comparant l'attribut, instantané `reverse_charge`, réponse ; PDF :
+  `code_de_mention` par `code_lu` + `From`, case de la facture (facture, rappel) et de la facture d'origine (avoir),
+  contrôle prudent (`Some(true)`, ou `None` + code à l'attribut) ; exports CSV en fin de ligne.
+- i18n quatre locales (libellé et description de `PSETRUE`, description de `PSETR`, texte de la mention) ; repli
+  anglais de `kesh-qrbill` ; constante `MENTION_AUTOLIQUIDATION` des tests ; manuel FR (`facturation.tex` :
+  R480 remplacé, R1527 à R1533 neufs, R471, R481, R484, R488 et le concept étendus ; `rapports-comptables.tex` :
+  jeu à trente et un, `PSETRUE`, paragraphe de l'attribut, note) ; `docs/api-external.md` (factures codées, codes
+  TVA, jeu, export CSV) ; fixture d'écran (`PSETRUE` en dernier, identifiant 31, sans `reverseCharge`).
+
+**Inventaire d'AC-14 (sites, état).**
+- Écrivent `invoices.reverse_charge` : `invoices::create` et `update` (choix tel quel, route seule à y mettre la
+  requête), `validate_invoice` (`UPDATE` unique, case effective), import d'une sauvegarde (copie par colonne,
+  test `import_sauvegarde_sans_colonnes_autoliquidation`). Ne l'écrivent pas : `unvalidate` (test et mutation M11),
+  création d'avoir, règlements, solde, envoi, PDF (gel), `kesh-seed` (`pieges.rs:576` : `None`) ; toute autre
+  construction de `NewInvoice`/`InvoiceUpdate` est dans des tests (`None`).
+- Écrivent `vat_codes.reverse_charge` : `create_in_tx` (`POST`, installation du jeu — `c.reverse_charge`),
+  `update_in_tx` (`PUT`), import ; `install_swiss_set_in_tx` ne modifie aucun code existant (`UPDATE` des anciens
+  codes retirés : ni la colonne ni l'attribut).
+- Impriment la mention : `render_document` (facture par `get_or_freeze`/`refreeze`, rappel), PDF de l'avoir ;
+  jamais : spécimen (`TvaDuDocument::default`), PDF figé existant, `mention_du_chiffre`.
+- Lisent la proposition : `preparer_brouillon`, `get_invoice` (brouillon, par le service), `validate_invoice`,
+  contrôle de capacité (prudence, par l'attribut des codes) ; miroir de l'écran à 85-6b2 (vecteurs). Aucun site
+  non résolu.
+
+**Constructions inventoriées** (T1) : `CodeLu` — 47 occurrences de `CodeLu {` (dont des `..` et `impl`), une
+production (`vat_lines::code_lu`) et dix assistants ou littéraux de test complétés ; `NewInvoice` — 116 constructions
+hors définition, toutes reçoivent `reverse_charge: None` sauf la route (`req.reverse_charge`) ; `InvoiceUpdate` —
+18, idem ; `Invoice` — cinq littéraux de test et une déstructuration (`services/factures.rs`, champ ignoré : l'outil
+MCP ne l'expose pas) ; `VatCode` — quatre littéraux de test ; `VatCodeRules` — sept (quatre de `textes_coherents.rs`
+à `false`) ; `VatCodeFields` — deux (production : installation du jeu, analyse de l'API) plus un de test ;
+`CodeDeMention` — la conversion `From`, plus les littéraux des tests.
+
+**Tests (de `c5cbf83b0` à `21809046f`) : 28 tests neufs** — `kesh-core` `mentions_tva` +6 net (sept écrits, dont celui qui
+remplace `l_autoliquidation_n_est_jamais_declenchee` ; correction de la revue de code P1, L-2 : « +7 »), `vat_codes` +2 ; `kesh-api` `invoice_pdf_service` +1,
+`routes/vat_codes` +2, `invoice_reverse_charge_e2e` +8 (neuf), `pdf_pied_mentions_e2e` +5, `admin_full_import_e2e`
++1 ; `kesh-db` `invoice_reverse_charge` +3 (neuf). Tests d'abord : écrits avant les implémentations correspondantes
+de `kesh-core` et des routes, rouges d'abord par compilation (fonctions et champs absents) ; leur pouvoir de
+détection est établi par les mutations ci-dessous.
+
+**Mutations jouées** (chacune rougit un test nommé ; code rétabli ensuite, arbre identique au commit) :
+M1 (proposition sur le chiffre 221) → `la_table_de_vecteurs_de_l_autoliquidation` (cas
+`prestation_a_l_etranger_sans_attribut`) ; M2 (sans contrôle du territoire) → même test (`code_dedie_suisse`) ;
+M3 (sans le numéro) → même test (`code_dedie_monaco_sans_numero`) ; M4 (case non figée : `NULL` écrit à la
+validation) → `la_validation_fige_la_case_et_la_devalidation_la_garde` (l. 290) ; M5 (mention par l'attribut) →
+`l_autoliquidation_n_est_jamais_declenchee_par_un_code` ; M6 (avoir sans la case) →
+`la_case_cochee_imprime_l_autoliquidation_dans_la_langue_du_document` (avoir) ; M7 (pas de réserve pour `None`) →
+`le_controle_de_capacite_reserve_l_autoliquidation` ; M8 (attribut admis sur toute vente) →
+`attribut_d_autoliquidation_admis_seulement_aux_ventes_220_et_221` — la variante « sans la condition de catégorie »
+ne rougit rien : elle est **redondante** (une vente 220/221 à catégorie est déjà refusée plus haut,
+`RateCategoryForbidden`), gardée en défense ; M10 (soumise à l'assujettissement) →
+`date_non_assujettie_case_cochee_mention_seule` ; M11 (`unvalidate` remet `NULL`) →
+`la_validation_fige_la_case_et_la_devalidation_la_garde` (l. 318).
+
+**Gates réellement exécutés (au dernier commit de code `21809046f`)** : `cargo fmt --check` vert ; `lourd.sh 6b1
+final-clippy` clippy `-D warnings` vert ; `place.sh 2 nextest.sh 6b1 final` **9083 tests, 9083 passés, 31
+ignorés** ; `front.sh 6b1 final` check, lint-i18n-ownership, test:unit (**525 fichiers, 9259 tests**), build verts ;
+E2E partiel (`place.sh 2 e2e.sh 6b1 … 3860`, les quatre specs voisines `vat-codes`, `invoice-vat-codes`,
+`invoice-validation-pdf`, `invoice-frozen-pdf`) : un premier passage (`e2e-final`) a rougi
+`vat-codes.spec.ts:96` (30 codes installés attendus, 31 reçus : le jeu a grandi) — spec corrigée (31 installés,
+31 lignes, 30 ignorés), commit `4e6fd488e`, **dernier commit de code** ; second passage (`e2e-final2`) **16 passés**.
+Ce commit ne touche qu'une spec Playwright, que ni nextest ni Vitest n'exécutent : les gates nextest et frontend
+du commit `21809046f` valent pour lui. En cours de développement : nextest complète
+`full1` (25 rouges : nombre de codes du jeu, `reverseCharge` des clés de réponse, `get_invoice` sur `state.pool`,
+colonnes sur bases anciennes, corps de `unvalidate` dans un test neuf — tous corrigés), ciblée `cible1` (389/390
+puis corrigé), Vitest ciblé des 26 fichiers de la fixture (881 tests verts), nextest sans base `kesh-core`,
+`kesh-qrbill`, `kesh-i18n` (1190 verts ; le glossaire MWST a fait corriger « MwSt » en « MWST »).
+
+**Écarts à la fiche.**
+- `sitesTotal` de `i18n-keys.test.ts` : inchangé (aucune clé d'écran, la garde `lint-i18n-ownership` et Vitest
+  verts au gate frontend).
+- Aller-retour de sauvegarde (AC-3) : valeurs des deux colonnes vérifiées après import (aller-retour et sauvegarde
+  ancienne) ; le « même PDF » n'est pas rejoué (le PDF figé suit la sauvegarde au format 2, chemin inchangé par la
+  story).
+- `get_invoice` passe par un service neuf (`factures::proposition_d_autoliquidation`) et non par le dépôt
+  directement : les gardes de la 32-4b interdisent `state.pool` dans ce handler. `detail` reste inchangé.
+- `case_autoliquidation` compte comme ligne chiffrée `line_type.is_priced()` (AC-8), non `est_chiffree` (qui exige
+  un total positif).
+- Captures d'écran : sans objet (aucun contrôle visible, la fiche le dit).
+
+**Choix autonomes.**
+- C-6b1-4 — *Comparaison du pays exacte* (code ISO tel qu'enregistré, comme l'avertissement pays de 85-4a) ; un
+  numéro « présent » = non blanc après rognage. Contrat des vecteurs : le miroir de 85-6b2 fait de même.
+  Réversible.
+- C-6b1-5 — *Avertissements de la case sans `line`*, `details.case` ou `details.lines` (positions 1-based), dans
+  l'ordre client, code non coché, TVA suisse ; `REVERSE_CHARGE_CODE_UNCHECKED` seulement sur des lignes chiffrées.
+- C-6b1-6 — *Service `proposition_d_autoliquidation`* pour le `GET` (ci-dessus).
+- C-6b1-7 — *Numéros de règle du manuel* : R1527 à R1533, à la suite du plus grand (R1526).
+
+**Questions produit** : aucune neuve.
+
+**Issue à ouvrir (orchestrateur)** — Q-6b-4, P3 `enhancement` : « Réexaminer la proposition de la case
+d'autoliquidation avant le 1.7.2028 : avec ViDA (directive (UE) 2025/516), l'art. 194 de la directive TVA devient
+obligatoire pour les fournisseurs non établis, biens compris. »
+
+**Notes de version** : celles de la fiche, inchangées.
+
 ### File List
+
+Code et tests (commit `21809046f`) :
+`crates/kesh-core/src/accounting/{mentions_tva,vat_codes,vat_lines,vat_form_generateur,vat_defaults}.rs`,
+`crates/kesh-core/src/accounting/{vat_assistant_tests,vat_lines_documents_tests,vat_lines_plan_tests,vat_lines_tests,vat_recoding_appariement_tests,vat_recoding_tests}.rs`,
+`crates/kesh-core/tests/fixtures/autoliquidation-vecteurs.json` (neuf),
+`crates/kesh-db/migrations/20261217000001_invoice_reverse_charge.sql` (neuf), `crates/kesh-db/migrations.sha384`,
+`crates/kesh-db/test-schema/0001_schema_squash.sql`, `crates/kesh-db/src/backup.rs`,
+`crates/kesh-db/src/entities/{invoice,vat_code}.rs`,
+`crates/kesh-db/src/repositories/{invoices,sale_documents_vat,vat_codes,vat_lines,reconciliation}.rs`,
+`crates/kesh-db/tests/invoice_reverse_charge.rs` (neuf), `crates/kesh-db/tests/common/mod.rs`,
+`crates/kesh-db/tests/{migrations_upgrade_path,vat_codes_repository,vat_form_repository}.rs` et vingt-deux autres
+fichiers de `crates/kesh-db/tests/` (`reverse_charge: None`),
+`crates/kesh-api/src/routes/{invoices,invoice_pdf_service,credit_notes,vat_codes,invoice_email,contrepartie_tva_tests}.rs`,
+`crates/kesh-api/src/services/factures.rs`, `crates/kesh-api/src/exports/csv_tables.rs`,
+`crates/kesh-api/tests/invoice_reverse_charge_e2e.rs` (neuf),
+`crates/kesh-api/tests/{pdf_pied_mentions_e2e,admin_full_import_e2e,exports_global_e2e,vat_codes_e2e,vat_codes_libelles,onboarding_audit_e2e,onboarding_path_b_e2e,textes_coherents}.rs`
+et trente autres fichiers de `crates/kesh-api/tests/` (`reverse_charge: None`),
+`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`, `crates/kesh-qrbill/src/types.rs`,
+`crates/kesh-reconciliation/src/matching.rs`, `crates/kesh-report/tests/aged_receivables.rs`,
+`crates/kesh-seed/src/pieges.rs`, `docs/migrations-idempotence-audit.md`,
+`frontend/src/lib/features/vat-codes/jeu-suisse.test-helper.ts` ; `frontend/tests/e2e/vat-codes.spec.ts` (commit
+`4e6fd488e`).
+
+Documentation (commit suivant) : `docs/manual/fr/chapitres/utilisateur/facturation.tex`,
+`docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex`, `docs/api-external.md`,
+`_bmad-output/implementation-artifacts/epic-85-choix-autonomes.md` (C-6b-12), cette fiche.
 
 ## Change Log
 
@@ -740,3 +930,38 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
   tâches (relevé daté, laissé tel quel). Fiche sœur 85-6b2 : les écarts relevés en P5 sont déjà repris (lignes 64, 98,
   100) ; rien à reprendre. Non exercés : droit de l'UE (art. 7 de la directive, statut actuel de l'île de Man, non
   sourcés dans le dossier local), code. Statut `ready-for-dev` (aucun finding au-dessus de LOW).
+- 2026-12-16 — **Développement** (agent de développement, mode non interactif). Étape 0 relevée (horodatage
+  `20261217000001` libre sur `main` et toutes les branches, gardé — C-6b-12 au registre ; aucune version publiée ne
+  porte le jeu ; signatures de 85-6 conformes) ; T1 à T6 et T8 faits (Dev Agent Record). Commits `21809046f` (code,
+  migration, tests) et `4e6fd488e` (spec E2E au jeu de trente et un codes), puis la documentation. Gates au dernier
+  commit de code : clippy vert, nextest 9083/9083 (31 ignorés), frontend vert (Vitest 9259 tests, 525 fichiers), E2E
+  partiel 16/16 ; mutations M1 à M8, M10, M11 rouges sur leurs tests nommés (M8 : la condition de catégorie est
+  redondante, relevé). Choix C-6b1-4 à C-6b1-7. Statut `review`.
+- 2026-12-16 — **Revue de code P1** (passe complète, modèle A ; rapport hors dépôt `85-6b1-review-p1.md`). Décompte :
+  **0 CRITICAL, 0 HIGH, 0 MEDIUM, 8 LOW**, traités en un lot (prémisses relues au code) :
+  L1 — commentaire de la règle de l'attribut (`vat_codes.rs`) : la condition de catégorie dite redondante avec
+  `RateCategoryForbidden`, gardée en défense ; L2 — ventilation des tests neufs du Dev Agent Record : `mentions_tva`
+  +6 net (le total, 28, était juste) ; L3 — `sprint-status.yaml` : sans objet ici (geste de l'orchestrateur) ;
+  L4 — `case_autoliquidation` ignore un code incohérent en base (journalisé) au lieu de faire échouer le `GET` d'un
+  brouillon, comme `code_de_mention` du PDF ; test `un_code_incoherent_n_empeche_pas_la_proposition` (contraintes
+  suspendues le temps de poser le code) ; L5 — rappel testé dans les quatre langues ; l'avoir est dans la langue de
+  l'installation (C-6-7), testé dans celle des tests (français), même chemin de rendu ; L6 — relance de
+  l'installation sur une société aux trente codes d'avant : seul le code dédié arrive, avec l'attribut (test) ;
+  L7 — **corrigé côté serveur sur décision du coordinateur** (au lieu d'une note pour 85-6b2) : au `PUT` d'une
+  facture, `reverseCharge` se lit par `present_or_null` — absent = valeur enregistrée gardée, `null` = proposition,
+  booléen = choix (C-6b-7 inversé, C-6b-6 annoté, commentaire de l'`UPDATE` de `unvalidate`,
+  `docs/api-external.md`) ; tests des trois cas dans `brouillon_porte_la_case_et_sa_proposition` ; mutation
+  « absent = `null` » → ce test rougit (l. 193, `p1-mut-l7`) ; L8 — `docs/api-external.md` : `addressCountry`,
+  `vatNumber`. Aucun rejet, aucune issue. Production touchée : `vat_codes.rs` (commentaire),
+  `sale_documents_vat.rs`, `routes/invoices.rs`, `repositories/invoices.rs` (commentaire). Gates : fmt vert ; clippy
+  `-D warnings` vert (`clippy-p1`) ; nextest complète **9084/9084**, 31 ignorés (`review-p1`) ; ciblée sous mutation
+  20/21 (la rouge attendue). Frontend et écran non touchés : ni `front.sh` ni E2E.
+- 2026-12-16 — **Revue de code P2** (passe ciblée sur la remédiation P1, modèle B ; rapport hors dépôt
+  `85-6b1-review-p2.md`). Décompte : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW**, tous deux du périmètre, sans
+  production : (1) textes d'AC-6, d'AC-16 et de C-6b1-3 qui disaient encore « absent = `null` » au `PUT` d'une
+  facture — réécrits à la règle de L-7 (absent = valeur gardée, `null` = proposition, booléen = choix) ; les entrées
+  datées du Change Log ne sont pas touchées ; (2) test ajouté à `brouillon_porte_la_case_et_sa_proposition` : case
+  enregistrée à `NULL`, `PUT` sans le champ → `NULL` gardé en base, proposition toujours rendue. Gate : nextest ciblée
+  `binary(invoice_reverse_charge_e2e)` **8/8** (`review-p2b` ; un premier passage, `review-p2`, avait rougi sur une
+  assertion de version fausse du test neuf — le corps retirait une ligne, ce n'était pas un no-op —, assertion
+  remplacée par la lecture de la colonne). **Boucle close.** Statut `done`.

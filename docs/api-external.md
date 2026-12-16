@@ -946,6 +946,32 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
   compte de produit des réglages), `source = "article"` quand l'article l'emporte. `productId` sans `context`, ou un
   `context` inconnu → `400 VALIDATION_ERROR` ; un compte ou un article d'une autre société → `404`. Sans `context`, la
   route rend ce qu'elle rendait.
+- **La case « autoliquidation par le preneur »** *(Story 85-6b1)* — requêtes `POST /invoices` et `PUT
+  /invoices/{id}` : `reverseCharge` facultatif, `true`, `false` ou `null` (« suivre la proposition »). Au `POST`,
+  absent = `null`. **Au `PUT`, absent = la valeur enregistrée gardée** (comme l'attribut d'un code TVA : un client qui
+  ignore le champ n'efface pas un choix) ; seul un `null` explicite remet la case à la proposition.
+  Toute réponse qui rend une facture porte `reverseCharge` (la valeur enregistrée : `null`, `true`, `false`) ; les
+  réponses `POST`, `PUT` et `GET` d'un **brouillon** portent en plus `reverseChargeProposed` (booléen), la proposition
+  calculée sur les codes des lignes et le contact du moment (son pays d'adresse `addressCountry` et `vatNumber`) : vraie **si et seulement
+  si** une ligne porte un code à l'attribut `reverseCharge` (§ des codes TVA), le pays est dans le territoire TVA de
+  l'Union (les vingt-sept États et Monaco, `MC`) et le numéro TVA est présent et non blanc. **Ailleurs le champ est
+  absent** (facture validée, dévalidation, autres routes) : non calculé, jamais un `false` supposé. La validation
+  **fige** la case (le choix, sinon la proposition sur le pays et le numéro qu'elle fige) : une facture validée porte
+  toujours `true` ou `false` — `null` seulement pour une facture validée avant cette story, lue décochée. La
+  dévalidation la garde (elle devient le choix du brouillon) ; un avoir lit la case de sa facture. Avertissements
+  (`warnings` de `POST`, `PUT` et `validate`, et `vatWarnings` à l'audit ; jamais un refus) : 
+  `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT` — case effective cochée, `details.case` : `country_unknown` (pays absent),
+  `country_not_eu` (pays hors du territoire, Suisse comprise) ou `no_vat_number` (pays du territoire, numéro absent ou
+  blanc), un seul cas, dans cet ordre ; `REVERSE_CHARGE_CODE_UNCHECKED` — des lignes portent un code à l'attribut et
+  la case effective n'est pas cochée (proposée ou non), `details.lines` (positions 1-based) ;
+  `REVERSE_CHARGE_WITH_SWISS_VAT` — case effective cochée et des lignes chiffrées portent un taux de TVA non nul,
+  `details.lines`. Ces avertissements n'ont pas de `line`.
+- **La mention du PDF** *(Story 85-6b1)* : la mention d'autoliquidation (« Autoliquidation », « Steuerschuldnerschaft
+  des Leistungsempfängers », « inversione contabile », « Reverse charge », dans la langue du document) s'imprime sur
+  la facture, le rappel et l'avoir **si et seulement si** la case figée est cochée, quels que soient les codes et
+  l'assujettissement suisse à la date ; jamais sur un PDF figé avant, ni sur le spécimen de l'e-mail d'essai. Le
+  contrôle de place de la validation réserve sa ligne quand la case est cochée, ou à suivre la proposition avec un
+  code à l'attribut, quel que soit le client du moment.
 
 ### Les factures fournisseur codées — code TVA et TVA facturée des lignes
 
@@ -2422,10 +2448,23 @@ ou le paramètre répété : `400 VALIDATION_ERROR` qui le nomme), triés par ge
 `formBox` (chiffre **posé** du formulaire ou `null`), `rateCategory` (ou `null`),
 `methods` (`effective`, `net_tax_rate`, `flat_rate`, jamais vide),
 `deductiblePct` (chaîne décimale), `active`, `version`, `inUse`,
-`equivalences` (`[{ method, equivalentCodeId }]`) et, *Story 81-1c*,
+`equivalences` (`[{ method, equivalentCodeId }]`), *Story 81-1c*,
 `jurisdiction` (`CH` = décompte suisse ; toujours rendue, jamais acceptée en
 écriture : un code créé par l'API est suisse, et un `PUT` garde la juridiction
-du code). `formBox` est, pour **tout** code quelle que soit sa juridiction, le
+du code) et, *Story 85-6b1*, `reverseCharge` (booléen, toujours rendu) :
+l'attribut « autoliquidation par le preneur », qui propose la case d'une
+facture (§ *Les factures client codées*). Au corps de `POST` et `PUT
+/vat-codes`, `reverseCharge` est un booléen : **absent au `POST` = `false`**,
+**absent au `PUT` = la valeur enregistrée gardée** (un client qui ignore le
+champ ne l'efface pas) ; `null` ou un autre type → `400 VALIDATION_ERROR` qui
+nomme `reverseCharge`. Il n'est admis que sur un code `sale` **sans catégorie**
+aux chiffres **220 ou 221** ; ailleurs, `400 VALIDATION_ERROR` qui nomme
+`reverseCharge`, levé au `POST`, et au `PUT` après la lecture du code, sur la
+valeur effective (un `PUT` qui change le genre ou le chiffre d'un code à
+l'attribut sans envoyer `reverseCharge: false` est refusé). Une désactivation
+seule compare aussi l'attribut. L'attribut se change même sur un code employé
+(il ne sert qu'à la proposition d'un brouillon). L'instantané d'audit
+(`vat_code.*`) porte `reverse_charge`. `formBox` est, pour **tout** code quelle que soit sa juridiction, le
 **chiffre du décompte suisse** ; la liste fermée des chiffres (205 à 910) ne
 s'élargit jamais. **Le chiffre à une date** (*Story 81-1c*) : `?date=AAAA-MM-JJ`
 (même analyse et mêmes refus que le `?date=` de `GET /vat-rates`) ajoute à chaque
@@ -2462,9 +2501,11 @@ désactivé, il le reste. À l'écran : *Paramètres* →
 l'Administrateur : `POST /vat-codes` (`201`), `PUT /vat-codes/{id}` (avec
 `version`), `DELETE /vat-codes/{id}` (corps `{ "version": n }`, `204`, un code
 **sans emploi** seulement) et `POST /vat-codes/swiss-set`, qui installe le jeu
-suisse **définitif de trente codes lisibles** (`TVA`, `TVARED`, `TVAHEB`,
+suisse **définitif de trente et un codes lisibles** (`TVA`, `TVARED`, `TVAHEB`,
 `OPTION`, `DIMCP`, `DIMCPRED`, `DIMCPHEB`, `EXPORT`, `EXONERE`, `PSETR`,
-`TRANSF`, `EXCLU`, `DIVERS`, `APSETRM`, `APSETRMRED` (acquisitions, déduction au
+`PSETRUE` (services à un assujetti de l'UE, 221, seul code du jeu à l'attribut
+`reverseCharge`, *Story 85-6b1* ; une société qui a installé le jeu avant le
+reçoit en relançant l'installation), `TRANSF`, `EXCLU`, `DIVERS`, `APSETRM`, `APSETRMRED` (acquisitions, déduction au
 400), `APSETRI`, `APSETRIRED` (acquisitions, déduction au 405), `IPM`, `IPMRED`,
 `IPMHEB`, `IPI`, `IPIRED`, `IPIHEB`, `SANSIP` (achat sans impôt préalable, genre
 `purchase` sans chiffre ni catégorie, *depuis la release de l'Epic 85*), `DEGR`, `COR`, `CORRED`, `REDDED`, `SUBV`,
@@ -2606,6 +2647,13 @@ pièces d'avant l'Epic 85 portent les valeurs par défaut (`net`, `per_line`,
 `false`, cellules vides). Aucune route ne lit ni n'écrit encore ces champs : ils
 viennent avec les stories suivantes de l'Epic 85 (et l'affichage `price_display`
 avec l'Epic 88) ; les réponses JSON ne changent pas.
+
+⚠️ **Changement de contrat** *(Story 85-6b1, Epic 85)* : `invoices.csv` gagne
+`reverse_charge` après `customer_vat_number` (la case « autoliquidation par le
+preneur » : vide = suivre la proposition, ou facture validée avant la story,
+sinon `true` ou `false`) et `vat_codes.csv` gagne `reverse_charge` après
+`jurisdiction` (l'attribut du code, `true` ou `false`) — toujours **en fin de
+ligne**.
 
 **Inscriptions au registre suisse** (*Story 81-1c*). `GET /vat-settings`, le statut
 à une date et les mutations des inscriptions ne voient que les **inscriptions au

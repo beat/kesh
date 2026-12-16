@@ -937,7 +937,7 @@ invoice-pdf-customer-vat-number = N° TVA client
 invoice-pdf-country = Pays
 invoice-pdf-mention-exempt = Prestation exonérée de la TVA suisse (art. 23 ou 107 LTVA)
 invoice-pdf-mention-abroad = Prestation fournie à l'étranger, non soumise à la TVA suisse
-invoice-pdf-mention-reverse-charge = Autoliquidation par le destinataire (reverse charge)
+invoice-pdf-mention-reverse-charge = Autoliquidation
 invoice-pdf-mention-reporting-procedure = Transfert selon la procédure de déclaration (art. 38 LTVA)
 invoice-pdf-mention-excluded = Prestation exclue du champ de l'impôt (art. 21 LTVA)
 
@@ -5078,7 +5078,10 @@ vat-code-std-export-description = Exportation de biens (art. 23 LTVA)
 vat-code-std-exonere = Autre prestation exonérée
 vat-code-std-exonere-description = Autres prestations exonérées (art. 23, 107 LTVA)
 vat-code-std-psetr = Prestation fournie à l'étranger
-vat-code-std-psetr-description = Prestations fournies à l'étranger
+vat-code-std-psetr-description = Autres prestations fournies à l'étranger (sans mention d'autoliquidation proposée)
+# Story 85-6b — le code des services à un assujetti de l'UE (autoliquidation)
+vat-code-std-psetrue = Services à un assujetti de l'UE (autoliquidation)
+vat-code-std-psetrue-description = Services à une entreprise assujettie dans l'Union européenne, lieu chez le preneur (art. 44 et 196 de la directive TVA) : propose la mention d'autoliquidation
 vat-code-std-transf = Transfert par procédure de déclaration
 vat-code-std-transf-description = Transfert selon la procédure de déclaration (art. 38 LTVA)
 vat-code-std-exclu = Prestation exclue sans option

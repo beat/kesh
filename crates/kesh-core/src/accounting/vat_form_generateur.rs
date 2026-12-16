@@ -100,6 +100,7 @@ pub fn code_de_fixture(
             active: true,
             deductible_pct: Decimal::ONE_HUNDRED,
             form_box,
+            reverse_charge: false,
         },
     }
 }

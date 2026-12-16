@@ -78,9 +78,9 @@ async fn apply_migrations_up_to(
     assert!(
         n <= all.len(),
         "apply_migrations_up_to: n={} > total={} — vérifier que le calcul \
-         `total - 74` (fenêtre d'upgrade, FRONTIÈRE figée à 34) reste \
+         `total - 75` (fenêtre d'upgrade, FRONTIÈRE figée à 34) reste \
          cohérent avec l'ajout de migrations futures. Si une migration a été ajoutée à \
-         la branche, l'assertion `total == 108` du test upgrade_path_preserves_data \
+         la branche, l'assertion `total == 109` du test upgrade_path_preserves_data \
          doit également échouer, c'est son rôle : elle signale qu'il faut décider \
          explicitement si la fenêtre s'élargit (bumper `total` seul) ou si la \
          frontière doit rester à 34 (bumper `total` ET la fenêtre). Cf. garde-fou \
@@ -97,8 +97,8 @@ async fn apply_migrations_up_to(
     sub.run(pool).await
 }
 
-/// AC #15a — cas générique upgrade path : `total - 74` migrations appliquées
-/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **74**
+/// AC #15a — cas générique upgrade path : `total - 75` migrations appliquées
+/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **75**
 /// dernières. Assertion : seed préservé à travers la fenêtre d'upgrade.
 ///
 /// ⚠️ Les nombres ci-dessus se recomptent, ils ne se relisent pas — cf. le
@@ -185,15 +185,17 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     //   20261205000001 étant déjà publiée par la 89-1).
     // + vat_returns (Story 84-1, Epic 84) = 107.
     // + vat_documents (Story 85-2, Epic 85) = 108.
+    // + invoice_reverse_charge (Story 85-6b1, Epic 85) = 109.
     let total = kesh_db::MIGRATOR.migrations.len();
     assert_eq!(
-        total, 108,
-        "108 migrations attendues (103 précédentes + Story 81-1c : vat_jurisdiction \
+        total, 109,
+        "109 migrations attendues (103 précédentes + Story 81-1c : vat_jurisdiction \
          + Story 88-1a : account_freezes + Story 89-1 : payment_batch_pain001_download \
-         + Story 84-1 : vat_returns + Story 85-2 : vat_documents)"
+         + Story 84-1 : vat_returns + Story 85-2 : vat_documents \
+         + Story 85-6b1 : invoice_reverse_charge)"
     );
 
-    // Étape 1 : applique toutes les migrations sauf les 74 dernières. La
+    // Étape 1 : applique toutes les migrations sauf les 75 dernières. La
     // fenêtre d'upgrade démarre donc à la 35ᵉ, `20260614000001_vat_accounts_config`
     // (Story 18-1a), et court jusqu'à la dernière du dépôt. Ne pas ré-énumérer
     // ici les migrations de la fenêtre : une liste nominative se périme à chaque
@@ -201,17 +203,17 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // plus bas. Le seul nombre qui fait foi est celui du `total - N` ci-dessous.
     //
     // Note `total - N` : expression relative à la longueur totale, tandis que
-    // l'assertion `total == 108` ci-dessus est INTENTIONNELLEMENT codée en dur
+    // l'assertion `total == 109` ci-dessus est INTENTIONNELLEMENT codée en dur
     // pour fail-loud sur toute évolution non revue. À chaque migration ajoutée,
     // le mainteneur doit (1) bumper ce compte (2) incrémenter `N` du même pas,
     // de sorte que `total - N` — la frontière — reste **constant**.
     //
     // Frontière actuelle : **34**. Le test applique donc les 34 premières
     // migrations (jusqu'à `20260613000001_vat_rates_crud` incluse), seede des
-    // données, puis joue les 74 restantes comme « fenêtre d’upgrade ».
+    // données, puis joue les 75 restantes comme « fenêtre d’upgrade ».
     //
-    // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 73
-    // avec `total = 108` porterait la frontière à 35 : le test continuerait de
+    // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 74
+    // avec `total = 109` porterait la frontière à 35 : le test continuerait de
     // passer en testant une fenêtre plus étroite d'une migration.
     // Story 16-1a : 21 → 22, frontière inchangée (56 - 22 = 55 - 21 = 34).
     // Story 16-1a-bis : 22 → 23, frontière inchangée (57 - 23 = 34).
@@ -299,16 +301,17 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // inchangée (106 - 72 = 34).
     // Story 84-1 : 72 → 73, frontière inchangée (107 - 73 = 34).
     // Story 85-2 : 73 → 74, frontière inchangée (108 - 74 = 34).
+    // Story 85-6b1 : 74 → 75, frontière inchangée (109 - 75 = 34).
     //
     // ⚠️ J'ai d'abord porté `total` à 69 SANS toucher à ce soustracteur : le socle
     // est alors passé de 34 à 35 migrations, la fenêtre a glissé d'un cran, et le
     // test a rougi non plus sur son compteur mais sur `COUNT(accounts) : expected
     // 4, got 2` — un échec qui ne ressemble en rien à sa cause. *Les deux nombres
     // se bougent du même pas, et le commentaire ci-dessus le disait.*
-    let n_before_upgrade_window = total - 74;
+    let n_before_upgrade_window = total - 75;
     apply_migrations_up_to(&pool, n_before_upgrade_window)
         .await
-        .expect("apply_migrations_up_to(total - 74) failed");
+        .expect("apply_migrations_up_to(total - 75) failed");
 
     // Étape 2 : seed 1 company + 1 user + 2 accounts + 1 invoice + 1 contact.
     let company_id: i64 = sqlx::query_scalar(
@@ -4578,10 +4581,15 @@ async fn migration_vat_documents_base_peuplee(pool: MySqlPool) {
     };
     let min_required_avant = min_required().await;
 
-    kesh_db::MIGRATOR
-        .run(&pool)
-        .await
-        .expect("la migration des documents codés passe sur une base peuplée");
+    // Story 85-6b1 : la migration des documents codés **seule** (résolue par sa
+    // version, P6) — une migration postérieure (`invoice_reverse_charge`)
+    // ajouterait ses colonnes à `invoices` et fausserait la liste attendue.
+    apply_migrations_up_to(
+        &pool,
+        common::migrations_before(VAT_DOCUMENTS_VERSION, VAT_DOCUMENTS_LABEL) + 1,
+    )
+    .await
+    .expect("la migration des documents codés passe sur une base peuplée");
 
     // Après : les colonnes d'avant sont identiques ligne à ligne ; chaque
     // colonne neuve porte son défaut sur chaque ligne.

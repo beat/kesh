@@ -1,6 +1,7 @@
 /**
- * Story 81-1d — le jeu suisse de trente codes (Story 83-4a : deux familles d'acquisitions ; Story
- * 85-7b : l'achat sans impôt préalable, `SANSIP`),
+ * Story 81-1d — le jeu suisse de trente et un codes (Story 83-4a : deux familles d'acquisitions ;
+ * Story 85-7b : l'achat sans impôt préalable, `SANSIP` ; Story 85-6b1 : les services à un
+ * assujetti de l'UE, `PSETRUE`),
  * tel que `GET /vat-codes` le rend (genre
  * dans l'ordre de déclaration, puis code), et sa lecture à une date (`atDate`), pour les tests
  * du sélecteur de code TVA.
@@ -51,6 +52,11 @@ const JEU: [string, VatCodeKind, number | null, string | null, VatMethod[]][] = 
 	// vingt-neuf codes d'avant gardent leurs identifiants (1 à 29) : il reçoit le 30. La liste
 	// rendue est triée comme le serveur (genre puis code), où il prend sa place.
 	['SANSIP', 'purchase', null, null, TOUTES],
+	// Story 85-6b1 (AC-2) — les services à un assujetti de l'UE (autoliquidation) : vente, 221,
+	// sans catégorie. Placé au jeu suisse après `PSETR` ; écrit ici **en dernier** (précédent
+	// `SANSIP`) pour que les trente codes d'avant gardent leurs identifiants (1 à 30) : il reçoit
+	// le 31. Sans `reverseCharge` : le type `VatCodeResponse` de l'écran ne le porte qu'en 85-6b2.
+	['PSETRUE', 'sale', 221, null, TOUTES],
 ];
 
 /** Un code de fixture ; `over` remplace des champs. */
@@ -72,8 +78,8 @@ export function codeDeFixture(over: Partial<VatCodeResponse> & { id: number; cod
 }
 
 /**
- * Les trente codes, identifiants 1 à 29 dans l'ordre de `JEU_SUISSE` et 30 pour `SANSIP`
- * (Story 85-7b), triés comme le serveur.
+ * Les trente et un codes, identifiants 1 à 29 dans l'ordre de `JEU_SUISSE`, 30 pour `SANSIP`
+ * (Story 85-7b) et 31 pour `PSETRUE` (Story 85-6b1), triés comme le serveur.
  */
 export function jeuSuisse(): VatCodeResponse[] {
 	const codes = JEU.map(([code, kind, formBox, rateCategory, methods], i) =>

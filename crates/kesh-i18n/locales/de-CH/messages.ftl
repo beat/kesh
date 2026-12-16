@@ -877,7 +877,7 @@ invoice-pdf-customer-vat-number = MWST-Nr. Kunde
 invoice-pdf-country = Land
 invoice-pdf-mention-exempt = Von der Schweizer MWST befreite Leistung (Art. 23 oder 107 MWSTG)
 invoice-pdf-mention-abroad = Im Ausland erbrachte Leistung, nicht der Schweizer MWST unterstellt
-invoice-pdf-mention-reverse-charge = Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge)
+invoice-pdf-mention-reverse-charge = Steuerschuldnerschaft des Leistungsempfängers
 invoice-pdf-mention-reporting-procedure = Übertragung im Meldeverfahren (Art. 38 MWSTG)
 invoice-pdf-mention-excluded = Von der Steuer ausgenommene Leistung (Art. 21 MWSTG)
 
@@ -4992,7 +4992,10 @@ vat-code-std-export-description = Ausfuhr von Gegenständen (Art. 23 MWSTG)
 vat-code-std-exonere = Andere von der Steuer befreite Leistung
 vat-code-std-exonere-description = Andere von der Steuer befreite Leistungen (Art. 23, 107 MWSTG)
 vat-code-std-psetr = Im Ausland erbrachte Leistung
-vat-code-std-psetr-description = Im Ausland erbrachte Leistungen
+vat-code-std-psetr-description = Andere im Ausland erbrachte Leistungen (ohne vorgeschlagenen Hinweis auf die Steuerschuldnerschaft des Leistungsempfängers)
+# Story 85-6b — der Code der Dienstleistungen an einen Steuerpflichtigen in der EU (Reverse Charge)
+vat-code-std-psetrue = Dienstleistungen an einen Steuerpflichtigen in der EU (Reverse Charge)
+vat-code-std-psetrue-description = Dienstleistungen an ein in der Europäischen Union steuerpflichtiges Unternehmen, Ort beim Leistungsempfänger (Art. 44 und 196 der MWST-Richtlinie): schlägt den Hinweis auf die Steuerschuldnerschaft des Leistungsempfängers vor
 vat-code-std-transf = Übertragung im Meldeverfahren
 vat-code-std-transf-description = Übertragung im Meldeverfahren (Art. 38 MWSTG)
 vat-code-std-exclu = Ausgenommene Leistung ohne Option

@@ -26,6 +26,9 @@ struct M {
     normal: i64,
     etranger: i64,
     export: i64,
+    /// Story 85-6b1 — services à un assujetti de l'UE : 221 **à l'attribut**
+    /// d'autoliquidation.
+    dedie: i64,
     client_de: i64,
 }
 
@@ -91,6 +94,15 @@ async fn monter(pool: &MySqlPool) -> M {
         normal: code(pool, cid, ("VN", "CH"), "sale", None, Some("normal")).await,
         etranger: code(pool, cid, ("ET", "CH"), "sale", Some(221), None).await,
         export: code(pool, cid, ("EX", "CH"), "sale", Some(220), None).await,
+        dedie: {
+            let id = code(pool, cid, ("UE", "CH"), "sale", Some(221), None).await;
+            sqlx::query("UPDATE vat_codes SET reverse_charge = TRUE WHERE id = ?")
+                .bind(id)
+                .execute(pool)
+                .await
+                .unwrap();
+            id
+        },
         client_de,
         c,
         _documents: documents,
@@ -183,7 +195,7 @@ fn texte(octets: &[u8]) -> String {
 }
 
 const MENTION_ETRANGER: &str = "Prestation fournie à l'étranger, non soumise à la TVA suisse";
-const MENTION_AUTOLIQUIDATION: &str = "Autoliquidation par le destinataire (reverse charge)";
+const MENTION_AUTOLIQUIDATION: &str = "Autoliquidation";
 const MENTION_EXPORT: &str = "Prestation exonérée de la TVA suisse (art. 23 ou 107 LTVA)";
 const NUMERO_SOCIETE: &str = "N° TVA: CHE-109.322.551 TVA";
 
@@ -356,3 +368,311 @@ async fn un_pdf_fige_est_servi_tel_quel(pool: MySqlPool) {
         "le PDF figé ne se réécrit pas"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Story 85-6b1 — la mention d'autoliquidation suit la case
+// ---------------------------------------------------------------------------
+
+/// Un client allemand à numéro TVA, adresse complète, dans la langue `langue`
+/// (`FR`, `DE`, `IT`, `EN`).
+async fn client_de_en(m: &M, langue: &str) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO contacts (company_id, contact_type, name, is_client, is_supplier, \
+         address_street, address_building, address_postal_code, address_city, \
+         address_country, vat_number, language) VALUES (?, 'Entreprise', 'Kunde Fiktiv GmbH', \
+         TRUE, FALSE, 'Hauptstrasse', '1', '10115', 'Berlin', 'DE', 'DE123456789', ?) \
+         RETURNING id",
+    )
+    .bind(m.c.seeded.company_id)
+    .bind(langue)
+    .fetch_one(&m.c.pool)
+    .await
+    .unwrap()
+}
+
+/// Crée une facture au contact `contact`, la case à `case` (`None` : champ absent).
+async fn creer_pour(
+    m: &M,
+    contact: i64,
+    date: &str,
+    lignes: Vec<Value>,
+    case: Option<bool>,
+) -> i64 {
+    let mut corps = json!({ "contactId": contact, "date": date, "lines": lignes });
+    if let Some(c) = case {
+        corps["reverseCharge"] = json!(c);
+    }
+    let (s, b) = envoyer(&m.c, reqwest::Method::POST, "/api/v1/invoices", corps).await;
+    assert_eq!(s, 201, "{b}");
+    b["id"].as_i64().unwrap()
+}
+
+/// Crée l'avoir total de la facture `id` au jour `date` ; rend le texte de son PDF.
+async fn avoir_de(m: &M, id: i64, date: &str) -> String {
+    let (s, cn) = envoyer(
+        &m.c,
+        reqwest::Method::POST,
+        "/api/v1/credit-notes",
+        json!({ "invoiceId": id, "date": date }),
+    )
+    .await;
+    assert!(s == 200 || s == 201, "avoir : {cn}");
+    texte(
+        &pdf(
+            m,
+            &format!("/api/v1/credit-notes/{}/pdf", cn["id"].as_i64().unwrap()),
+        )
+        .await,
+    )
+}
+
+/// **Story 85-6b1, AC-10, AC-11, AC-9 (mutation M6)** — la case figée cochée (proposée :
+/// code à l'attribut, client allemand à numéro) imprime la mention dans la langue du
+/// document, après celle du chiffre 221 : les quatre langues pour la facture ; l'avoir
+/// et le rappel la reprennent.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_case_cochee_imprime_l_autoliquidation_dans_la_langue_du_document(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    inscrire_du_au(&m, d(2025, 1, 1), None).await;
+    for (langue, attendu, etranger) in [
+        ("FR", "Autoliquidation", MENTION_ETRANGER),
+        (
+            "DE",
+            "Steuerschuldnerschaft des Leistungsempfängers",
+            "Im Ausland erbrachte Leistung",
+        ),
+        ("IT", "inversione contabile", "Prestazione"),
+        ("EN", "Reverse charge", "Supply"),
+    ] {
+        let contact = client_de_en(&m, langue).await;
+        let id = creer_pour(
+            &m,
+            contact,
+            "2026-03-10",
+            vec![ligne("Licence", "500.00", "0", m.dedie)],
+            None,
+        )
+        .await;
+        let (s, v) = valider(&m, id).await;
+        assert_eq!(s, 200, "{v}");
+        assert_eq!(v["reverseCharge"], true, "{v}");
+        let facture = texte(&pdf(&m, &format!("/api/v1/invoices/{id}/pdf")).await);
+        let textes: Vec<&str> = facture.split('|').collect();
+        let i = textes
+            .iter()
+            .position(|t| *t == attendu)
+            .unwrap_or_else(|| panic!("{langue} : « {attendu} » absent de {facture}"));
+        let j = textes
+            .iter()
+            .position(|t| t.starts_with(etranger))
+            .unwrap_or_else(|| panic!("{langue} : mention 221 absente de {facture}"));
+        assert!(j < i, "{langue} : l'autoliquidation après la mention 221");
+        if langue == "FR" {
+            let avoir = avoir_de(&m, id, "2026-03-20").await;
+            assert!(
+                avoir.split('|').any(|t| t == MENTION_AUTOLIQUIDATION),
+                "avoir : {avoir}"
+            );
+        }
+    }
+}
+
+/// **Story 85-6b1, AC-10** — le rappel d'une facture cochée porte la mention (même rendu
+/// que la facture, `render_document`, la case de la facture).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_rappel_d_une_facture_cochee_porte_la_mention(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    inscrire_du_au(&m, d(2025, 1, 1), None).await;
+    let id = creer_pour(
+        &m,
+        m.client_de,
+        "2026-03-10",
+        vec![ligne("Licence", "500.00", "0", m.dedie)],
+        Some(true),
+    )
+    .await;
+    let (s, v) = valider(&m, id).await;
+    assert_eq!(s, 200, "{v}");
+    let company = kesh_db::repositories::companies::find_by_id(&pool, m.c.seeded.company_id)
+        .await
+        .unwrap()
+        .unwrap();
+    // Revue de code P1 (L-5) : dans les quatre langues (la langue du rappel est un
+    // paramètre du rendu).
+    for (locale, attendu) in [
+        (kesh_i18n::Locale::FrCh, MENTION_AUTOLIQUIDATION),
+        (
+            kesh_i18n::Locale::DeCh,
+            "Steuerschuldnerschaft des Leistungsempfängers",
+        ),
+        (kesh_i18n::Locale::ItCh, "inversione contabile"),
+        (kesh_i18n::Locale::EnCh, "Reverse charge"),
+    ] {
+        let rappel = kesh_api::routes::invoice_pdf_service::render_document(
+            &pool,
+            &bundle(),
+            locale,
+            &company,
+            id,
+            kesh_api::routes::invoice_pdf_service::PdfDocument::Reminder(
+                kesh_api::routes::invoice_pdf_service::ReminderAmounts {
+                    amount_settled: rust_decimal::Decimal::ZERO,
+                    amount_due: rust_decimal::Decimal::new(50000, 2),
+                    fees: rust_decimal::Decimal::ZERO,
+                    level_number: 1,
+                },
+            ),
+        )
+        .await
+        .expect("rappel rendu");
+        let texte_du_rappel = texte(&rappel.bytes);
+        assert!(
+            texte_du_rappel.split('|').any(|t| t == attendu),
+            "{locale:?} : {texte_du_rappel}"
+        );
+    }
+}
+
+/// **Story 85-6b1, AC-10, C-6b-2 (mutations M5, M10)** — la mention suit la case seule :
+/// cochée sur une exportation (220, sans code dédié) à une date **non assujettie**, elle
+/// s'imprime (et la mention 220, soumise à l'assujettissement, non) ; décochée malgré le
+/// code dédié, elle ne s'imprime pas, ni sur l'avoir.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_mention_suit_la_case_et_non_le_code_ni_l_assujettissement(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = creer_pour(
+        &m,
+        m.client_de,
+        "2026-03-10",
+        vec![ligne("Machine", "900.00", "0", m.export)],
+        Some(true),
+    )
+    .await;
+    let (s, v) = valider(&m, id).await;
+    assert_eq!(s, 200, "{v}");
+    let facture = texte(&pdf(&m, &format!("/api/v1/invoices/{id}/pdf")).await);
+    assert!(
+        facture.split('|').any(|t| t == MENTION_AUTOLIQUIDATION),
+        "{facture}"
+    );
+    assert!(!facture.contains(MENTION_EXPORT), "{facture}");
+
+    inscrire_du_au(&m, d(2025, 1, 1), None).await;
+    let id = creer_pour(
+        &m,
+        m.client_de,
+        "2026-03-10",
+        vec![ligne("Licence", "500.00", "0", m.dedie)],
+        Some(false),
+    )
+    .await;
+    let (s, v) = valider(&m, id).await;
+    assert_eq!(s, 200, "{v}");
+    let facture = texte(&pdf(&m, &format!("/api/v1/invoices/{id}/pdf")).await);
+    assert!(facture.contains(MENTION_ETRANGER), "{facture}");
+    assert!(
+        !facture.split('|').any(|t| t == MENTION_AUTOLIQUIDATION),
+        "{facture}"
+    );
+    let avoir = avoir_de(&m, id, "2026-03-20").await;
+    assert!(
+        !avoir.split('|').any(|t| t == MENTION_AUTOLIQUIDATION),
+        "{avoir}"
+    );
+}
+
+/// **Story 85-6b1, AC-9** — une facture validée avant la story (case `NULL`) : son avoir
+/// n'imprime aucune mention d'autoliquidation, même au code dédié.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_avoir_d_une_facture_sans_case_n_imprime_rien(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    inscrire_du_au(&m, d(2025, 1, 1), None).await;
+    let id = creer_pour(
+        &m,
+        m.client_de,
+        "2026-03-10",
+        vec![ligne("Licence", "500.00", "0", m.dedie)],
+        None,
+    )
+    .await;
+    let (s, v) = valider(&m, id).await;
+    assert_eq!(s, 200, "{v}");
+    sqlx::query("UPDATE invoices SET reverse_charge = NULL WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let avoir = avoir_de(&m, id, "2026-03-20").await;
+    assert!(avoir.contains(MENTION_ETRANGER), "{avoir}");
+    assert!(
+        !avoir.split('|').any(|t| t == MENTION_AUTOLIQUIDATION),
+        "{avoir}"
+    );
+}
+
+/// **Story 85-6b1, AC-12, C-6b-11 (mutation M7)** — le contrôle de la validation réserve
+/// la ligne de l'autoliquidation : pièce cochée de services dédiés (mentions 221 et
+/// autoliquidation), une ligne de plus que la place refusée — la même pièce décochée, à
+/// une mention, passe —, à la place acceptée et rendue ; pièce à suivre la proposition,
+/// code dédié, client **suisse** (rien de proposé) : la ligne est réservée quand même
+/// (prudence), et la pièce à la place se rend sans la mention.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_controle_de_capacite_reserve_l_autoliquidation(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    inscrire_du_au(&m, d(2025, 1, 1), None).await;
+    let client_ch: i64 = sqlx::query_scalar(
+        "INSERT INTO contacts (company_id, contact_type, name, is_client, is_supplier, \
+         address_street, address_building, address_postal_code, address_city, \
+         address_country) VALUES (?, 'Entreprise', 'Client fictif SA', TRUE, FALSE, \
+         'Rue fictive', '1', '1000', 'Lausanne', 'CH') RETURNING id",
+    )
+    .bind(m.c.seeded.company_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let lignes = |n: usize| {
+        (0..n)
+            .map(|i| ligne(&format!("Licence {i}"), "100.00", "0", m.dedie))
+            .collect::<Vec<_>>()
+    };
+    const PLACE: usize = PLACE_AVEC_DEUX_MENTIONS;
+    // Cochée : une ligne de plus que la place, refusée.
+    let trop = creer_pour(&m, m.client_de, "2026-03-10", lignes(PLACE + 1), Some(true)).await;
+    let (s, v) = valider(&m, trop).await;
+    assert_eq!(s, 400, "{v}");
+    assert_eq!(code_erreur(&v), "INVOICE_LINES_DO_NOT_FIT_PDF", "{v}");
+    // Décochée, la même pièce passe : la ligne réservée est bien celle de la case.
+    let decochee = creer_pour(
+        &m,
+        m.client_de,
+        "2026-03-10",
+        lignes(PLACE + 1),
+        Some(false),
+    )
+    .await;
+    let (s, v) = valider(&m, decochee).await;
+    assert_eq!(s, 200, "décochée, une mention de moins : {v}");
+    // Cochée, à la place : acceptée et rendue.
+    let juste = creer_pour(&m, m.client_de, "2026-03-10", lignes(PLACE), Some(true)).await;
+    let (s, v) = valider(&m, juste).await;
+    assert_eq!(s, 200, "{v}");
+    let facture = texte(&pdf(&m, &format!("/api/v1/invoices/{juste}/pdf")).await);
+    assert!(facture.contains(MENTION_AUTOLIQUIDATION), "{facture}");
+    // Prudence : à suivre la proposition, client suisse, code dédié — réservée.
+    let prudence = creer_pour(&m, client_ch, "2026-03-10", lignes(PLACE + 1), None).await;
+    let (s, v) = valider(&m, prudence).await;
+    assert_eq!(s, 400, "la ligne est réservée par prudence : {v}");
+    let prudence = creer_pour(&m, client_ch, "2026-03-10", lignes(PLACE), None).await;
+    let (s, v) = valider(&m, prudence).await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["reverseCharge"], false, "client suisse : rien de proposé");
+    let facture = texte(&pdf(&m, &format!("/api/v1/invoices/{prudence}/pdf")).await);
+    assert!(
+        !facture.split('|').any(|t| t == MENTION_AUTOLIQUIDATION),
+        "{facture}"
+    );
+}
+
+/// La place d'une pièce sans taux ni arrondi, à deux mentions (221 et autoliquidation) :
+/// sept lignes (tableau des places du manuel, « deux mentions ») ; à une mention, huit.
+const PLACE_AVEC_DEUX_MENTIONS: usize = 7;

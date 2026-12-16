@@ -98,6 +98,7 @@ async fn mk_validated(
         seeded.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date,
@@ -188,6 +189,7 @@ async fn aged_buckets_reconciliation_and_parity(pool: MySqlPool) {
         seeded.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id: beta,
             date: as_of(),

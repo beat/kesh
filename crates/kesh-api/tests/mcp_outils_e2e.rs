@@ -869,6 +869,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
             s.u,
             NewInvoice {
                 vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id: s.c,
                 contact_id: c.id,
                 date: jour,
@@ -2036,6 +2037,7 @@ async fn ac5_l_echeancier_du_mcp_juge_au_jour_suisse(pool: MySqlPool) {
         u,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: c,
             contact_id: client.id,
             date: date(2026, 3, 1),
@@ -2858,6 +2860,7 @@ async fn facture_typee(
         u,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: c,
             contact_id: client,
             date: date(2026, 3, 1),

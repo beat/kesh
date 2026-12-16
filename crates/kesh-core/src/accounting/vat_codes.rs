@@ -242,6 +242,10 @@ pub struct VatCodeRules<'a> {
     pub methods: MethodSet,
     /// Part déductible, en pour-cent.
     pub deductible_pct: Decimal,
+    /// Story 85-6b1 (AC-1) — attribut « autoliquidation par le preneur » : le
+    /// code **propose** la case de la facture. Admis seulement sur une vente sans
+    /// catégorie aux chiffres 220 ou 221.
+    pub reverse_charge: bool,
 }
 
 /// Refus de [`valider_code`]. Chaque refus nomme le champ en cause ([`Self::champ`]).
@@ -280,6 +284,12 @@ pub enum VatCodeRuleError {
         "une part déductible autre que 100 n'est admise que pour l'impôt préalable et les acquisitions"
     )]
     DeductibleNotAllowed,
+    /// Story 85-6b1 (AC-1) — l'attribut d'autoliquidation sur un code qui n'est
+    /// pas une vente sans catégorie aux chiffres 220 ou 221.
+    #[error(
+        "l'autoliquidation par le preneur n'est admise que pour une vente sans taux aux chiffres 220 ou 221"
+    )]
+    ReverseChargeNotAllowed,
 }
 
 impl VatCodeRuleError {
@@ -292,6 +302,7 @@ impl VatCodeRuleError {
             }
             Self::NoMethod => "methods",
             Self::DeductibleOutOfRange | Self::DeductibleNotAllowed => "deductiblePct",
+            Self::ReverseChargeNotAllowed => "reverseCharge",
         }
     }
 }
@@ -326,7 +337,9 @@ fn categorie_exigee(kind: VatCodeKind, form_box: Option<u16>) -> Option<bool> {
 /// | `correction` | 410, 420 | interdite |
 ///
 /// et : la catégorie `exempt` est refusée ; au moins une méthode ; part déductible
-/// de 0 à 100, différente de 100 seulement pour `purchase` et `acquisition`.
+/// de 0 à 100, différente de 100 seulement pour `purchase` et `acquisition` ;
+/// l'attribut d'autoliquidation (`reverse_charge`, Story 85-6b1) seulement sur
+/// une vente sans catégorie aux chiffres 220 ou 221.
 ///
 /// Le chiffre est, pour tout code, le chiffre du **décompte suisse**.
 pub fn valider_code(c: &VatCodeRules<'_>) -> Result<(), VatCodeRuleError> {
@@ -382,6 +395,22 @@ pub fn valider_code(c: &VatCodeRules<'_>) -> Result<(), VatCodeRuleError> {
     {
         return Err(VatCodeRuleError::DeductibleNotAllowed);
     }
+    // Story 85-6b1 (AC-1, C-6b-4) — l'attribut d'autoliquidation : une vente sans
+    // catégorie (aucune TVA suisse) aux chiffres 220 ou 221, lus par leurs
+    // constantes, jamais par un nom de code. La condition de catégorie est
+    // **redondante** avec `RateCategoryForbidden` (une vente 220/221 à catégorie est
+    // refusée plus haut, `categorie_exigee`) : gardée en défense si cette table
+    // change ; aucune mutation ne peut la faire rougir aujourd'hui.
+    if c.reverse_charge
+        && !(c.kind == VatCodeKind::Sale
+            && categorie.is_none()
+            && matches!(
+                c.form_box,
+                Some(super::vat_form::CHIFFRE_EXONEREES | super::vat_form::CHIFFRE_A_L_ETRANGER)
+            ))
+    {
+        return Err(VatCodeRuleError::ReverseChargeNotAllowed);
+    }
     Ok(())
 }
 
@@ -403,6 +432,8 @@ pub struct CodeDuJeu {
     pub rate_category: Option<&'static str>,
     /// Méthodes de validité.
     pub methods: MethodSet,
+    /// Attribut d'autoliquidation par le preneur (Story 85-6b1, AC-2).
+    pub reverse_charge: bool,
 }
 
 impl CodeDuJeu {
@@ -414,10 +445,12 @@ impl CodeDuJeu {
             rate_category: self.rate_category,
             methods: self.methods,
             deductible_pct: dec!(100),
+            reverse_charge: self.reverse_charge,
         }
     }
 }
 
+/// Un code du jeu **sans** l'attribut d'autoliquidation (tous sauf un).
 const fn c(
     code: &'static str,
     label_key: &'static str,
@@ -435,6 +468,29 @@ const fn c(
         form_box,
         rate_category,
         methods,
+        reverse_charge: false,
+    }
+}
+
+/// Story 85-6b1 (AC-2) — un code du jeu **avec** l'attribut d'autoliquidation :
+/// aucun appelant n'écrit le booléen à la main.
+const fn c_autoliquidation(
+    code: &'static str,
+    label_key: &'static str,
+    description_key: &'static str,
+    kind: VatCodeKind,
+    form_box: Option<u16>,
+    methods: MethodSet,
+) -> CodeDuJeu {
+    CodeDuJeu {
+        code,
+        label_key,
+        description_key,
+        kind,
+        form_box,
+        rate_category: None,
+        methods,
+        reverse_charge: true,
     }
 }
 
@@ -442,9 +498,10 @@ use VatCodeKind as K;
 const EFF: MethodSet = MethodSet::EFFECTIVE;
 const TOUTES: MethodSet = MethodSet::ALL;
 
-/// Le jeu suisse définitif : **trente** codes lisibles et stables (Story 81-1c,
+/// Le jeu suisse définitif : **trente et un** codes lisibles et stables (Story 81-1c,
 /// AC-8, liste arrêtée ; choix C-1c-17 ; Story 83-4a, AC-13 : deux familles
-/// d'acquisitions ; Story 85-7a, C-0-17 : l'achat sans impôt préalable). Le nom d'un code ne porte plus de chiffre : le chiffre du
+/// d'acquisitions ; Story 85-7a, C-0-17 : l'achat sans impôt préalable ; Story
+/// 85-6b1 : les services à un assujetti de l'UE, avec autoliquidation). Le nom d'un code ne porte plus de chiffre : le chiffre du
 /// formulaire est **fixe** (`form_box` posé) ou **déduit** du taux à la date
 /// (`TVA*` ; la dette des `APSETR*`, dont le `form_box` est le chiffre de la
 /// déduction ; `vat_chiffres`). Les méthodes « les trois »
@@ -542,6 +599,16 @@ pub const JEU_SUISSE: &[CodeDuJeu] = &[
         K::Sale,
         Some(221),
         None,
+        TOUTES,
+    ),
+    // Story 85-6b1 (AC-2, C-6b-3) : les services à un assujetti de l'UE, au
+    // chiffre 221 — seul code du jeu qui **propose** la mention d'autoliquidation.
+    c_autoliquidation(
+        "PSETRUE",
+        "vat-code-std-psetrue",
+        "vat-code-std-psetrue-description",
+        K::Sale,
+        Some(221),
         TOUTES,
     ),
     c(
@@ -835,7 +902,69 @@ mod tests {
             rate_category,
             methods: MethodSet::EFFECTIVE,
             deductible_pct: dec!(100),
+            reverse_charge: false,
         }
+    }
+
+    /// Story 85-6b1 (AC-1, AC-17, M8) — l'attribut d'autoliquidation n'est admis
+    /// que sur une vente sans catégorie aux chiffres 220 et 221 ; tout autre code le
+    /// refuse, champ `reverseCharge`.
+    #[test]
+    fn attribut_d_autoliquidation_admis_seulement_aux_ventes_220_et_221() {
+        let avec = |kind, fb, cat| VatCodeRules {
+            reverse_charge: true,
+            ..r(kind, fb, cat)
+        };
+        for fb in [220, 221] {
+            assert_eq!(
+                valider_code(&avec(VatCodeKind::Sale, Some(fb), None)),
+                Ok(())
+            );
+        }
+        let refuses: &[(VatCodeKind, Option<u16>, Option<&'static str>)] = &[
+            (VatCodeKind::Sale, None, Some("normal")),
+            (VatCodeKind::Sale, Some(205), Some("normal")),
+            (VatCodeKind::Sale, Some(225), None),
+            (VatCodeKind::Sale, Some(230), None),
+            (VatCodeKind::Sale, Some(235), Some("normal")),
+            (VatCodeKind::Sale, Some(280), None),
+            (VatCodeKind::Purchase, Some(400), Some("normal")),
+            (VatCodeKind::Purchase, None, None),
+            (VatCodeKind::Acquisition, Some(400), Some("normal")),
+            (VatCodeKind::Outside, Some(900), None),
+            (VatCodeKind::Correction, Some(410), None),
+        ];
+        for (kind, fb, cat) in refuses {
+            // Sans l'attribut, le code est valide : seul l'attribut le refuse.
+            assert_eq!(valider_code(&r(*kind, *fb, *cat)), Ok(()), "{kind} {fb:?}");
+            let e = valider_code(&avec(*kind, *fb, *cat)).unwrap_err();
+            assert_eq!(
+                e,
+                VatCodeRuleError::ReverseChargeNotAllowed,
+                "{kind} {fb:?}"
+            );
+            assert_eq!(e.champ(), "reverseCharge");
+        }
+    }
+
+    /// Story 85-6b1 (AC-2) — exactement un code du jeu porte l'attribut, reconnu par
+    /// ses attributs (vente, 221, sans catégorie), placé juste après `PSETR`.
+    #[test]
+    fn jeu_suisse_un_seul_code_a_l_autoliquidation() {
+        let avec: Vec<&CodeDuJeu> = JEU_SUISSE.iter().filter(|c| c.reverse_charge).collect();
+        assert_eq!(avec.len(), 1);
+        let c = avec[0];
+        assert_eq!(
+            (c.kind, c.form_box, c.rate_category),
+            (VatCodeKind::Sale, Some(221), None)
+        );
+        assert_eq!(c.methods, MethodSet::ALL);
+        let i = JEU_SUISSE.iter().position(|x| x.reverse_charge).unwrap();
+        let precedent = &JEU_SUISSE[i - 1];
+        assert_eq!(
+            (precedent.kind, precedent.form_box, precedent.reverse_charge),
+            (VatCodeKind::Sale, Some(221), false)
+        );
     }
 
     #[test]
@@ -1156,8 +1285,8 @@ mod tests {
     }
 
     #[test]
-    fn jeu_suisse_trente_codes_valides_et_uniques() {
-        assert_eq!(JEU_SUISSE.len(), 30);
+    fn jeu_suisse_trente_et_un_codes_valides_et_uniques() {
+        assert_eq!(JEU_SUISSE.len(), 31);
         let mut codes = BTreeSet::new();
         let mut cles = BTreeSet::new();
         for c in JEU_SUISSE {
@@ -1185,6 +1314,7 @@ mod tests {
                 "EXPORT",
                 "EXONERE",
                 "PSETR",
+                "PSETRUE",
                 "TRANSF",
                 "EXCLU",
                 "DIVERS",

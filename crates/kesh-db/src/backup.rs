@@ -372,6 +372,17 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
         absence: Absence::Colonne("company_invoice_settings", "price_display"),
         migration: 20261214000001,
     },
+    // Story 85-6b1 — la case d'autoliquidation (`20261217000001_invoice_reverse_charge`) :
+    // une sauvegarde antérieure se réimporte, l'attribut des codes à `FALSE`, la case
+    // des factures à `NULL` (lue comme décochée : ce que la facture imprimait).
+    AbsenceAdmise {
+        absence: Absence::Colonne("vat_codes", "reverse_charge"),
+        migration: 20261217000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "reverse_charge"),
+        migration: 20261217000001,
+    },
 ];
 
 /// Première migration de l'Epic 37 : toute entrée de
@@ -2701,6 +2712,7 @@ mod tests {
                 seeded.admin_user_id,
                 NewInvoice {
                     vat_rounding: Default::default(),
+                    reverse_charge: None,
                     company_id: seeded.company_id,
                     contact_id: contact.id,
                     date: chrono::NaiveDate::from_ymd_opt(2026, 4, 14).expect("date"),

@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 108 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 109 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -934,6 +934,7 @@ CREATE TABLE `invoices` (
   `vat_rounding` varchar(10) NOT NULL DEFAULT 'per_line' COMMENT 'Arrondi de la TVA figé sur la pièce : per_line, per_rate',
   `supply_country` char(2) DEFAULT NULL COMMENT 'Pays du client ou de consommation, figé à la validation',
   `customer_vat_number` varchar(32) DEFAULT NULL COMMENT 'Numéro TVA du client, figé à la validation',
+  `reverse_charge` tinyint(1) DEFAULT NULL COMMENT 'Case « autoliquidation par le preneur » : NULL = proposition (brouillon), sinon choix ou valeur figée',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_invoices_number` (`company_id`,`invoice_number`),
   KEY `idx_invoices_company_status` (`company_id`,`status`),
@@ -1545,6 +1546,7 @@ CREATE TABLE `vat_codes` (
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
   `jurisdiction` char(2) NOT NULL DEFAULT 'CH' COMMENT 'Juridiction du code (ISO 3166-1 alpha-2) : CH = décompte suisse',
+  `reverse_charge` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Autoliquidation par le preneur : propose la case de la facture',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_vat_codes_company_code` (`company_id`,`code`),
   KEY `idx_vat_codes_company_active` (`company_id`,`active`),

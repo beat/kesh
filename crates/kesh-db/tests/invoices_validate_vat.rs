@@ -63,6 +63,7 @@ async fn create_and_validate(
 ) -> Result<kesh_db::repositories::invoices::ValidatedInvoice, DbError> {
     let new = NewInvoice {
         vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2).unwrap(),
@@ -321,6 +322,7 @@ async fn validate_uses_line_rate_snapshot_immune_to_vat_rates_change(pool: MySql
     // Facture brouillon : la ligne fige `vat_rate = 8.10` au moment de la création.
     let new = NewInvoice {
         vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id: contact,
         date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2).unwrap(),
@@ -414,6 +416,7 @@ fn draft_with_project(
 ) -> NewInvoice {
     NewInvoice {
         vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2).unwrap(),
@@ -538,6 +541,7 @@ async fn update_grandfathers_unchanged_project(pool: MySqlPool) {
         due_date: inv.due_date,
         payment_terms: Some("60".into()),
         project_id,
+        reverse_charge: None,
         lines: vec![NewInvoiceLine {
             vat_code_id: None,
             price_type: Default::default(),
@@ -1310,6 +1314,7 @@ mod garde_usage_comptes_reglage {
     ) -> i64 {
         let new = NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2).unwrap(),
@@ -2331,6 +2336,7 @@ mod lignes_non_chiffrees {
     ) -> Result<invoices::ValidatedInvoice, DbError> {
         let new = NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(INVOICE_DATE.0, INVOICE_DATE.1, INVOICE_DATE.2).unwrap(),

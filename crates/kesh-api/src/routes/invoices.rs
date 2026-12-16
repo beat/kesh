@@ -147,6 +147,10 @@ pub struct CreateInvoiceRequest {
     /// archivé → 409.
     #[serde(default)]
     pub project_id: Option<i64>,
+    /// Story 85-6b1 (AC-6) — la case « autoliquidation par le preneur » : `true`,
+    /// `false`, ou `null`/absent = suivre la proposition.
+    #[serde(default)]
+    pub reverse_charge: Option<bool>,
     pub lines: Vec<CreateInvoiceLineRequest>,
 }
 
@@ -163,6 +167,12 @@ pub struct UpdateInvoiceRequest {
     /// (grandfathering du tag inchangé côté repo).
     #[serde(default)]
     pub project_id: Option<i64>,
+    /// Story 85-6b1 (AC-6, C-6b-7, revue de code P1 L-7) — la case, lue par
+    /// `present_or_null` comme l'attribut d'un code TVA : **absent** (`None`) = la
+    /// valeur enregistrée gardée (un client qui ignore le champ n'efface pas un choix)
+    /// ; `null` (`Some(None)`) = retour à « suivre la proposition » ; booléen = choix.
+    #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
+    pub reverse_charge: Option<Option<bool>>,
     pub lines: Vec<CreateInvoiceLineRequest>,
     pub version: i32,
 }
@@ -375,6 +385,16 @@ pub struct InvoiceResponse {
     /// validation (`null` pour un brouillon, ou si le contact n'en a pas).
     pub supply_country: Option<String>,
     pub customer_vat_number: Option<String>,
+    /// Story 85-6b1 (AC-6) — la case « autoliquidation par le preneur » telle
+    /// qu'enregistrée : `null` = suivre la proposition (brouillon ; facture validée
+    /// avant l'Epic 85, lue décochée), sinon le choix ou la valeur figée.
+    pub reverse_charge: Option<bool>,
+    /// Story 85-6b1 (AC-6) — la proposition de la case, calculée sur les codes des
+    /// lignes et le contact du moment : rendue par `POST`, `PUT` et `GET` d'un
+    /// **brouillon** seulement ; **absente** ailleurs (non calculée : l'absence se
+    /// lit, un `false` mentirait).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reverse_charge_proposed: Option<bool>,
     /// Story 85-4a (AC-6) — les avertissements non bloquants de l'écriture
     /// (`POST`, `PUT`, validation) ; tableau vide si rien, **absent** du `GET`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -435,6 +455,13 @@ impl InvoiceResponse {
             l.vat_code_source = s.map(|s| s.as_str());
         }
         self.warnings = Some(warnings);
+        self
+    }
+
+    /// Story 85-6b1 (AC-6) — la proposition de la case d'un **brouillon**
+    /// (`reverseChargeProposed`), seulement là où elle est calculée.
+    pub(crate) fn with_reverse_charge_proposed(mut self, proposee: bool) -> Self {
+        self.reverse_charge_proposed = Some(proposee);
         self
     }
 
@@ -549,6 +576,8 @@ impl InvoiceResponse {
             pdf_language: invoice.pdf_language,
             supply_country: invoice.supply_country,
             customer_vat_number: invoice.customer_vat_number,
+            reverse_charge: invoice.reverse_charge,
+            reverse_charge_proposed: None,
             warnings: None,
             is_overdue,
             amount_settled: None,
@@ -976,10 +1005,21 @@ pub async fn get_invoice(
         id,
     )
     .await?;
+    // Story 85-6b1 (AC-6) — la proposition de la case d'un brouillon, sur le contact
+    // du moment et les codes des lignes ; rien pour une facture émise.
+    let proposee = factures::proposition_d_autoliquidation(
+        &ContexteAcces::depuis_api(&current_user),
+        &state.lecture(),
+        &fiche,
+    )
+    .await?;
     // Story 35-5b : « échue » au jour que le service a lu (D1).
-    let response = InvoiceResponse::from_parts(fiche.facture, fiche.lignes, fiche.aujourd_hui)?
+    let mut response = InvoiceResponse::from_parts(fiche.facture, fiche.lignes, fiche.aujourd_hui)?
         .with_settlement(fiche.montant_regle, fiche.reste_du)
         .with_unpaid_reminder_fees(fiche.frais_non_encaisses);
+    if let Some(p) = proposee {
+        response = response.with_reverse_charge_proposed(p);
+    }
     Ok(Json(match fiche.arrondi_5_centimes {
         Some(arrondi) => response.with_rounding_preview(arrondi),
         None => response,
@@ -999,7 +1039,15 @@ pub async fn create_invoice(
     let recues = validate_lines(req.lines)?;
     // Story 85-4a (AC-3 à AC-5) : les lignes telles qu'elles seront écrites —
     // code saisi contrôlé, proposition posée si compatible, taux du code.
-    let prepare = preparer_les_lignes(&state, company.id, req.date, &contact, recues).await?;
+    let prepare = preparer_les_lignes(
+        &state,
+        company.id,
+        req.date,
+        &contact,
+        recues,
+        req.reverse_charge,
+    )
+    .await?;
     controler_les_taux(&state, current_user.company_id, req.date, &prepare.lignes).await?;
     let payment_terms = validate_payment_terms(req.payment_terms)?;
 
@@ -1064,6 +1112,8 @@ pub async fn create_invoice(
         // Story 85-3 (AC-9) : toute pièce neuve arrondit sa TVA par taux — site
         // unique du choix, la constante de kesh-core (C-3-9).
         vat_rounding: VatRounding::POUR_UNE_PIECE_NEUVE,
+        // Story 85-6b1 (AC-6) : le choix de la requête, tel quel.
+        reverse_charge: req.reverse_charge,
         lines: prepare.lignes.clone(),
     };
 
@@ -1090,7 +1140,8 @@ pub async fn create_invoice(
             with_draft_rounding_preview(
                 &state,
                 InvoiceResponse::from_parts(invoice, persisted_lines, state.horloge.aujourd_hui())?
-                    .with_write_result(&prepare.sources, prepare.avertissements),
+                    .with_write_result(&prepare.sources, prepare.avertissements)
+                    .with_reverse_charge_proposed(prepare.reverse_charge_proposee),
             )
             .await?,
         ),
@@ -1106,6 +1157,7 @@ async fn preparer_les_lignes(
     date: NaiveDate,
     contact: &kesh_db::entities::contact::Contact,
     recues: Vec<LigneDeBrouillon>,
+    reverse_charge: Option<bool>,
 ) -> Result<BrouillonPrepare, AppError> {
     Ok(sale_documents_vat::preparer_brouillon(
         &state.pool,
@@ -1116,6 +1168,7 @@ async fn preparer_les_lignes(
             numero_tva: contact.vat_number.clone(),
         },
         recues,
+        reverse_charge,
     )
     .await?)
 }
@@ -1135,11 +1188,28 @@ pub async fn update_invoice(
     // Story 85-4a (AC-12) : le contact sert à l'avertissement pays du brouillon.
     let contact = ensure_contact_belongs_to_company(&state, req.contact_id, company.id).await?;
     let recues = validate_lines(req.lines)?;
+    // Story 85-6b1 (C-6b-7, revue de code P1 L-7) : la case **effective** du `PUT` —
+    // absente du corps, la valeur enregistrée, lue scopée par société. Sans course :
+    // lue à une autre version que `req.version`, le dépôt refuse ce `PUT` (`409`).
+    let reverse_charge = match req.reverse_charge {
+        Some(choix) => choix,
+        None => invoices::find_by_id(&state.pool, company.id, id)
+            .await?
+            .and_then(|f| f.reverse_charge),
+    };
     // Story 85-4a (AC-3 à AC-5, C-4a-21) : les lignes telles qu'elles seront
     // écrites, que le comparateur no-op du dépôt juge (une ligne re-proposée au
     // code déjà enregistré reste un no-op ; code et type portés depuis la
     // requête, jamais remis à zéro).
-    let prepare = preparer_les_lignes(&state, company.id, req.date, &contact, recues).await?;
+    let prepare = preparer_les_lignes(
+        &state,
+        company.id,
+        req.date,
+        &contact,
+        recues,
+        reverse_charge,
+    )
+    .await?;
     // Story tva1-2a (AC-4) : jugé à la date reçue, la nouvelle si elle change ;
     // avant le statut (un `PUT` sur une facture validée à un taux hors de sa
     // date rend ce refus, non `409`).
@@ -1170,6 +1240,8 @@ pub async fn update_invoice(
         due_date: Some(due_date),
         payment_terms,
         project_id: req.project_id,
+        // Story 85-6b1 (C-6b-7) : absent = valeur gardée, `null` = proposition.
+        reverse_charge,
         lines: prepare.lignes.clone(),
     };
 
@@ -1195,7 +1267,8 @@ pub async fn update_invoice(
         with_draft_rounding_preview(
             &state,
             InvoiceResponse::from_parts(invoice, persisted_lines, state.horloge.aujourd_hui())?
-                .with_write_result(&prepare.sources, prepare.avertissements),
+                .with_write_result(&prepare.sources, prepare.avertissements)
+                .with_reverse_charge_proposed(prepare.reverse_charge_proposee),
         )
         .await?,
     ))
@@ -1243,15 +1316,21 @@ pub async fn validate_invoice_handler(
         )
         .await?;
         // Story 85-6 (AC-4, C-6-11) — les mentions que le PDF pourra imprimer : celles des
-        // codes des lignes, comptées comme à une date assujettie ; aucune ne dépend du
-        // client (revue P1, M-2 et L-6).
+        // codes des lignes, comptées comme à une date assujettie. Story 85-6b1 (AC-12,
+        // C-6b-11) : la ligne de l'autoliquidation est réservée avec prudence — case
+        // cochée, ou case à suivre la proposition et un code à l'attribut, quel que soit
+        // le client du moment (il peut changer avant la transaction, course L-6).
         let codes = crate::routes::invoice_pdf_service::codes_de_mention(
             &state.pool,
             company.id,
             lignes.iter().map(|l| l.vat_code_id),
         )
         .await?;
-        let mentions = crate::routes::invoice_pdf_service::mentions_du_controle(&codes);
+        let reserver = match brouillon.reverse_charge {
+            Some(coche) => coche,
+            None => codes.iter().any(|c| c.autoliquidation),
+        };
+        let mentions = crate::routes::invoice_pdf_service::mentions_du_controle(&codes, reserver);
         crate::routes::invoice_pdf_service::controler_la_capacite_du_pdf(
             &lignes,
             brouillon.vat_rounding,

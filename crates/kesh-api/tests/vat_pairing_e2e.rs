@@ -871,6 +871,7 @@ async fn facture_validee(
         c.seeded.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: c.cid(),
             contact_id: contact,
             date: d(2024, 6, 15),

@@ -60,6 +60,7 @@ fn code(kind: VatCodeKind, cat: Option<&str>, methods: MethodSet, active: bool) 
         active,
         deductible_pct: dec!(100),
         form_box: None,
+        reverse_charge: false,
     }
 }
 

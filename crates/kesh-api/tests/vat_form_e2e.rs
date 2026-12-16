@@ -1147,6 +1147,7 @@ async fn le_grand_livre_code_seul_compte(pool: MySqlPool) {
         c.seeded.admin_user_id,
         NewInvoice {
             vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: cid,
             contact_id: contact,
             date: d(2025, 5, 3),

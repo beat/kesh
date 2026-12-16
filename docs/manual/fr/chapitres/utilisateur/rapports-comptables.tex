@@ -840,7 +840,7 @@ modifient plus~: le dialogue les montre en lecture seule, avec la raison, et la 
 modifiables~; un code qui ne doit plus servir se désactive.
 
 \paragraph{Le jeu suisse.} \emph{Installer le jeu suisse}, après confirmation, ajoute à la société
-les trente codes du jeu, par groupe~:
+les trente et un codes du jeu, par groupe~:
 
 \begin{itemize}
     \item \textbf{ventes imposables}~: \texttt{TVA}, \texttt{TVARED}, \texttt{TVAHEB} (taux normal,
@@ -849,7 +849,9 @@ les trente codes du jeu, par groupe~:
     \item \textbf{diminutions de la contre-prestation} (rabais, escompte, perte sur ventes,
     chiffre 235)~: \texttt{DIMCP}, \texttt{DIMCPRED}, \texttt{DIMCPHEB}~;
     \item \textbf{ventes non soumises}~: \texttt{EXPORT} et \texttt{EXONERE} (220), \texttt{PSETR}
-    (221), \texttt{TRANSF} (225), \texttt{EXCLU} (230), \texttt{DIVERS} (280)~;
+    (221, autres prestations fournies à l'étranger) et \texttt{PSETRUE} (221, services à un
+    assujetti de l'Union européenne, avec autoliquidation), \texttt{TRANSF} (225), \texttt{EXCLU}
+    (230), \texttt{DIVERS} (280)~;
     \item \textbf{impôt sur les acquisitions} (dette au chiffre déduit du taux), en deux familles
     comme l'impôt préalable~: \texttt{APSETRM}, \texttt{APSETRMRED} (déduction au 400, charges) et
     \texttt{APSETRI}, \texttt{APSETRIRED} (déduction au 405, investissements)~;
@@ -873,7 +875,18 @@ déduites au 400, comme avant). Le compte rendu dit les codes installés et igno
 les taux installés et ignorés, avec la raison de chaque taux ignoré~: «~déjà présent~», ou «~un taux
 actif de la catégorie couvre déjà la période~». Une société configurée par l'assistant de
 démarrage, et la démonstration, ont le jeu d'office~; une société qui existait avant la mise à jour
-l'installe ici.
+l'installe ici. Une société qui a installé le jeu avant le code \texttt{PSETRUE} le reçoit en
+relançant l'installation~: il s'ajoute seul (compte rendu, codes installés).
+
+\paragraph{L'attribut «~autoliquidation par le preneur~».} Un code peut porter cet attribut~; il
+\textbf{propose} alors, facture par facture, la case «~autoliquidation par le preneur~» de la
+facture (§\ref{sec:pied-mentions-pdf}, chapitre \emph{Facturation}). Il n'est admis que sur un code
+de vente \textbf{sans catégorie de taux} aux chiffres \textbf{220 ou 221}~: une vente imposable
+porte de la TVA suisse, ce que l'autoliquidation exclut~; ailleurs, le refus nomme
+\texttt{reverseCharge}. Dans le jeu suisse, seul \texttt{PSETRUE} le porte~; \texttt{PSETR} reste
+pour les autres prestations à l'étranger, sans proposition. L'attribut se change même sur un code
+employé~: il ne sert qu'à la proposition d'un brouillon, et ne touche ni une facture validée, dont
+la case est figée, ni le décompte de TVA, que le chiffre du code règle seul.
 
 % taux-2018-2023:debut
 Les taux de 2018 à 2023 installés avec le jeu sont ceux qui valaient du 1\textsuperscript{er}
@@ -887,7 +900,7 @@ réduit), avec le taux nul. Ils servent aux opérations datées de ces années, 
 lesquelles chaque code du jeu est valide (la méthode effective seule pour les ventes imposables
 \texttt{TVA}, \texttt{TVARED}, \texttt{TVAHEB}, les diminutions de la contre-prestation, l'impôt
 préalable, \texttt{DEGR} et \texttt{REDDED}~; les trois méthodes pour les autres), le contenu des
-codes \texttt{OPTION}, \texttt{PSETR}, \texttt{TRANSF} et \texttt{DIVERS}, sont des réglages de
+codes \texttt{OPTION}, \texttt{PSETR}, \texttt{PSETRUE}, \texttt{TRANSF} et \texttt{DIVERS}, sont des réglages de
 départ que l'administrateur peut modifier ou faire confirmer, non une lecture de la loi. Les
 chiffres déduits du taux (302, 303, 312, 313, 342, 343, 382 et 383, selon la version du formulaire) sont, eux, tenus
 par Kesh et non réglables par l'administrateur~: à confirmer contre le formulaire de

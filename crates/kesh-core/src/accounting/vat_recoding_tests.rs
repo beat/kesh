@@ -225,6 +225,7 @@ fn code(methods: MethodSet, active: bool, cat: Option<&str>) -> CodeLu {
         active,
         deductible_pct: dec!(100),
         form_box: None,
+        reverse_charge: false,
     }
 }
 

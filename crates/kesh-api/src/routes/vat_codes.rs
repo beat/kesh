@@ -142,6 +142,9 @@ pub struct VatCodeResponse {
     /// Juridiction du code (`CH` = décompte suisse ; Story 81-1c, AC-4).
     /// Toujours rendue ; jamais acceptée en écriture.
     pub jurisdiction: String,
+    /// Story 85-6b1 (AC-1) — l'attribut « autoliquidation par le preneur » ;
+    /// toujours rendu.
+    pub reverse_charge: bool,
     /// Taux et chiffre à la date de `?date=` (Story 81-1c, AC-12) ; absent sans
     /// `date`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -159,6 +162,7 @@ impl VatCodeResponse {
         Self {
             id: c.id,
             jurisdiction: c.jurisdiction,
+            reverse_charge: c.reverse_charge,
             at_date: None,
             code: c.code,
             label: c.label,
@@ -212,6 +216,11 @@ pub struct VatCodeBody {
     pub active: Option<bool>,
     #[serde(default)]
     pub equivalences: Vec<EquivalenceBody>,
+    /// Story 85-6b1 (AC-1) — l'attribut « autoliquidation par le preneur » :
+    /// absent (`None`) = `false` au `POST`, valeur enregistrée gardée au `PUT`
+    /// (C-6b1-3) ; `null` (`Some(None)`) refusé, champ `reverseCharge`.
+    #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
+    pub reverse_charge: Option<Option<bool>>,
 }
 
 /// Corps de `PUT /api/v1/vat-codes/{id}` : les champs et la `version`.
@@ -233,12 +242,12 @@ pub struct DeleteVatCodeBody {
 impl_validation_extractor!(
     CreateVatCodeExtractor,
     VatCodeBody,
-    "`code`, `label`, `kind`, `methods` (chaînes), `formBox`, `rateCategory`, `deductiblePct` (chaîne), `active`, `equivalences`"
+    "`code`, `label`, `kind`, `methods` (chaînes), `formBox`, `rateCategory`, `deductiblePct` (chaîne), `active`, `equivalences`, `reverseCharge` (booléen)"
 );
 impl_validation_extractor!(
     UpdateVatCodeExtractor,
     UpdateVatCodeBody,
-    "`code`, `label`, `kind`, `methods` (chaînes), `formBox`, `rateCategory`, `deductiblePct` (chaîne), `active`, `equivalences`, `version` i32"
+    "`code`, `label`, `kind`, `methods` (chaînes), `formBox`, `rateCategory`, `deductiblePct` (chaîne), `active`, `equivalences`, `reverseCharge` (booléen), `version` i32"
 );
 impl_validation_extractor!(DeleteVatCodeExtractor, DeleteVatCodeBody, "`version` i32");
 
@@ -341,15 +350,26 @@ fn analyser(b: &VatCodeBody, regles: Regles) -> Result<(Analyse, Option<AppError
             d
         }
     };
-    let regle = valider_code(&VatCodeRules {
+    // Story 85-6b1 (AC-1) : absent = `false` ici (le `PUT` le remplace ensuite par
+    // la valeur enregistrée, [`attribut_effectif`]) ; `null` refusé.
+    let reverse_charge = match b.reverse_charge {
+        None => false,
+        Some(Some(v)) => v,
+        Some(None) => {
+            return Err(champ(
+                "reverseCharge",
+                "l'attribut d'autoliquidation est un booléen (true ou false)",
+            ));
+        }
+    };
+    let regle = regle_du_code(
         kind,
         form_box,
-        rate_category: rate_category.as_deref(),
+        rate_category.as_deref(),
         methods,
         deductible_pct,
-    })
-    .map_err(|e| champ(e.champ(), e))
-    .err();
+        reverse_charge,
+    );
     let regle = match (regle, regles) {
         (Some(e), Regles::Levees) => return Err(e),
         (r, _) => r,
@@ -387,11 +407,52 @@ fn analyser(b: &VatCodeBody, regles: Regles) -> Result<(Analyse, Option<AppError
                 methods,
                 deductible_pct,
                 active: b.active.unwrap_or(true),
+                reverse_charge,
             },
             equivalences,
         },
         regle,
     ))
+}
+
+/// Le refus de règle de `valider_code`, rendu comme refus `400` qui nomme son champ.
+fn regle_du_code(
+    kind: VatCodeKind,
+    form_box: Option<u16>,
+    rate_category: Option<&str>,
+    methods: MethodSet,
+    deductible_pct: Decimal,
+    reverse_charge: bool,
+) -> Option<AppError> {
+    valider_code(&VatCodeRules {
+        kind,
+        form_box,
+        rate_category,
+        methods,
+        deductible_pct,
+        reverse_charge,
+    })
+    .map_err(|e| champ(e.champ(), e))
+    .err()
+}
+
+/// Story 85-6b1 (AC-1, C-6b1-3) — au `PUT`, l'attribut **effectif** : celui du corps
+/// s'il est présent, sinon la valeur enregistrée (un client qui ignore le champ ne
+/// l'efface pas). Rend le refus de règle **recalculé** sur cette valeur (règle
+/// différée), que le handler lève comme celui d'`analyser`.
+fn attribut_effectif(b: &VatCodeBody, lu: &VatCode, a: &mut Analyse) -> Option<AppError> {
+    if b.reverse_charge.is_none() {
+        a.fields.reverse_charge = lu.reverse_charge;
+    }
+    let f = &a.fields;
+    regle_du_code(
+        f.kind,
+        f.form_box,
+        f.rate_category.as_deref(),
+        f.methods,
+        f.deductible_pct,
+        f.reverse_charge,
+    )
 }
 
 /// Story 81-1c (AC-10, C-1c-28) — `true` si le corps analysé d'un `PUT` ne fait
@@ -425,6 +486,8 @@ fn ne_fait_que_desactiver(lu: &VatCode, eqs_lues: &[VatCodeEquivalence], a: &Ana
             == lu.rate_category.as_deref().map(str::as_bytes)
         && lu.methods() == f.methods
         && lu.deductible_pct == f.deductible_pct
+        // Story 85-6b1 (AC-1) : l'attribut effectif aussi.
+        && lu.reverse_charge == f.reverse_charge
         && lues == recues
 }
 
@@ -506,6 +569,8 @@ fn snapshot(c: &VatCode, eqs: &[VatCodeEquivalence]) -> serde_json::Value {
         "methods": c.methods().to_vec().iter().map(|m| m.as_str()).collect::<Vec<_>>(),
         "deductible_pct": c.deductible_pct.to_string(),
         "active": c.active,
+        // Story 85-6b1 (AC-1) : l'attribut d'autoliquidation.
+        "reverse_charge": c.reverse_charge,
         "version": c.version,
         "equivalences": eqs.iter().map(|e| serde_json::json!({
             "method": e.method,
@@ -834,7 +899,7 @@ pub async fn update_vat_code(
     Path(id): Path<i64>,
     UpdateVatCodeExtractor(body): UpdateVatCodeExtractor,
 ) -> Result<Json<VatCodeResponse>, AppError> {
-    let (mut a, regle) = analyser(&body.fields, Regles::Differees)?;
+    let (mut a, _regle_sans_attribut_lu) = analyser(&body.fields, Regles::Differees)?;
     assert_onboarding_complete(&state.pool).await?;
     let company_id = current_user.company_id;
     let mut tx = begin(&state).await?;
@@ -845,6 +910,8 @@ pub async fn update_vat_code(
     if before.version != body.version {
         return Err(AppError::Database(DbError::OptimisticLockConflict));
     }
+    // Story 85-6b1 (AC-1) : la règle différée s'évalue sur l'attribut effectif.
+    let regle = attribut_effectif(&body.fields, &before, &mut a);
     let jurisdiction = before.juridiction().ok_or_else(|| {
         AppError::Internal(format!(
             "vat_codes {id} : juridiction mal formée {:?}",
@@ -1113,7 +1180,70 @@ mod tests {
             deductible_pct: None,
             active: None,
             equivalences: vec![],
+            reverse_charge: None,
         }
+    }
+
+    /// Story 85-6b1 (AC-1) — l'attribut d'autoliquidation au corps d'un code : absent =
+    /// `false`, `null` refusé (champ `reverseCharge`), admis sur une vente 221 sans
+    /// catégorie, refusé (levé au `POST`, différé au `PUT`) sur une vente imposable.
+    #[test]
+    fn analyse_l_attribut_d_autoliquidation() {
+        let (a, regle) = analyser(
+            &body("sale", Some(221), None, &["effective"]),
+            Regles::Levees,
+        )
+        .unwrap();
+        assert!(regle.is_none());
+        assert!(!a.fields.reverse_charge);
+        let dedie = VatCodeBody {
+            reverse_charge: Some(Some(true)),
+            ..body("sale", Some(221), None, &["effective"])
+        };
+        let (a, regle) = analyser(&dedie, Regles::Levees).unwrap();
+        assert!(regle.is_none());
+        assert!(a.fields.reverse_charge);
+        let nul = VatCodeBody {
+            reverse_charge: Some(None),
+            ..body("sale", Some(221), None, &["effective"])
+        };
+        let m = message(analyser(&nul, Regles::Differees).unwrap_err());
+        assert!(m.starts_with("reverseCharge :"), "{m}");
+        let impose = VatCodeBody {
+            reverse_charge: Some(Some(true)),
+            ..body("sale", None, Some("normal"), &["effective"])
+        };
+        let m = message(analyser(&impose, Regles::Levees).unwrap_err());
+        assert!(m.starts_with("reverseCharge :"), "{m}");
+        let (_, regle) = analyser(&impose, Regles::Differees).unwrap();
+        assert!(message(regle.expect("règle différée")).starts_with("reverseCharge :"));
+    }
+
+    /// Story 85-6b1 (AC-1, C-6b1-3) — au `PUT`, un attribut absent garde la valeur
+    /// enregistrée, et la règle s'évalue sur cette valeur effective ; présent, il
+    /// remplace.
+    #[test]
+    fn put_attribut_absent_garde_la_valeur_lue() {
+        let mut lu = code_lu(Some(221), None, true);
+        lu.reverse_charge = true;
+        let b = body("sale", Some(221), None, &["effective"]);
+        let (mut a, _) = analyser(&b, Regles::Differees).unwrap();
+        assert!(attribut_effectif(&b, &lu, &mut a).is_none());
+        assert!(a.fields.reverse_charge, "absent : la valeur lue est gardée");
+        // Absent, mais le genre change vers une vente imposable : le refus nomme
+        // `reverseCharge` (il faut envoyer `false`).
+        let b = body("sale", None, Some("normal"), &["effective"]);
+        let (mut a, _) = analyser(&b, Regles::Differees).unwrap();
+        let refus = attribut_effectif(&b, &lu, &mut a).expect("refus");
+        assert!(message(refus).starts_with("reverseCharge :"));
+        // Présent à `false` : il remplace.
+        let b = VatCodeBody {
+            reverse_charge: Some(Some(false)),
+            ..body("sale", Some(221), None, &["effective"])
+        };
+        let (mut a, _) = analyser(&b, Regles::Differees).unwrap();
+        assert!(attribut_effectif(&b, &lu, &mut a).is_none());
+        assert!(!a.fields.reverse_charge);
     }
 
     fn message(e: AppError) -> String {
@@ -1179,6 +1309,7 @@ mod tests {
             created_at: t,
             updated_at: t,
             jurisdiction: "CH".into(),
+            reverse_charge: false,
         }
     }
 
