@@ -225,6 +225,62 @@ describe('InvoiceForm — case d’autoliquidation (AC-1)', () => {
 		expect(lien(container)).not.toBeNull();
 	});
 
+	it('revue P1, L2 — changer de client après le montage : la case, la note et le lien suivent (mutation : figer la proposition au montage)', async () => {
+		const SUISSE = { ...CLIENT_CH, id: 2 };
+		const ALLEMAND = { ...CLIENT_DE, id: 3 };
+		getContactMock.mockResolvedValue(SUISSE);
+		const { container } = render(InvoiceForm, { invoice: brouillon({ contactId: 2, reverseChargeProposed: false }) });
+		await settle();
+		await settle();
+		// Client suisse, code dédié : rien n'est proposé.
+		expect(caseRc(container).checked).toBe(false);
+		expect(note(container)).toBeNull();
+		const choisir = async (contact: typeof SUISSE) => {
+			const champ = container.querySelector('input[role="combobox"]') as HTMLInputElement;
+			listContactsMock.mockResolvedValueOnce({ items: [contact], total: 1, offset: 0, limit: 50 });
+			// Choix sans frappe (patron d'`InvoiceForm.test.ts`) : blur, focus (recherche vide), option.
+			await fireEvent.blur(champ);
+			await fireEvent.focus(champ);
+			await settle();
+			const option = container.querySelector('[role="option"]') as HTMLElement | null;
+			expect(option, 'la liste doit proposer le client').toBeTruthy();
+			await fireEvent.mouseDown(option!);
+			await settle();
+		};
+		await choisir(ALLEMAND);
+		// Client allemand avec numéro : proposée, cochée, note.
+		expect(caseRc(container).checked).toBe(true);
+		expect(note(container)).not.toBeNull();
+		expect(lien(container)).toBeNull();
+		// L'utilisateur décoche : le choix s'écarte de la proposition, le lien paraît.
+		await fireEvent.click(caseRc(container));
+		expect(lien(container)).not.toBeNull();
+		// Retour au client suisse : la proposition redevient fausse, le choix `false` l'égale, le lien part.
+		await choisir(SUISSE);
+		expect(caseRc(container).checked).toBe(false);
+		expect(lien(container)).toBeNull();
+		expect((await envoyer(container)).contactId).toBe(2);
+	});
+
+	it('revue P1, L2 — liste des codes non chargée : repli sur `reverseChargeProposed` (mutation : retirer la garde `loaded`)', async () => {
+		getContactMock.mockResolvedValue(CLIENT_CH);
+		listVatCodesMock.mockReturnValue(new Promise(() => {}));
+		const { container } = render(InvoiceForm, { invoice: brouillon({ reverseChargeProposed: true }) });
+		await settle();
+		await settle();
+		// Client suisse : le miroir dirait `false` ; la liste en attente laisse la proposition du serveur.
+		expect(caseRc(container).checked).toBe(true);
+		expect(note(container)).not.toBeNull();
+	});
+
+	it('revue P1, L2 — sonde : même brouillon, liste chargée, le miroir l’emporte (`false`)', async () => {
+		getContactMock.mockResolvedValue(CLIENT_CH);
+		const { container } = render(InvoiceForm, { invoice: brouillon({ reverseChargeProposed: true }) });
+		await settle();
+		await settle();
+		expect(caseRc(container).checked).toBe(false);
+	});
+
 	it('contact non résolu : repli sur `reverseChargeProposed` (pas de clignotement)', async () => {
 		getContactMock.mockReturnValue(new Promise(() => {}));
 		const { container } = render(InvoiceForm, { invoice: brouillon({ reverseChargeProposed: true }) });

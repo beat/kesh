@@ -109,8 +109,12 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
      chargement. **Résolus** (validation P3, L1) : la liste est dans l'état `loaded` (l'attribut ne dépend pas de la date)
      **et** chaque ligne chiffrée codée y retrouve son code (un identifiant absent de la liste = non résolu, jamais
      « sans attribut ») **et** le contact l'est — à la création, un contact non choisi est résolu (pays et numéro
-     `null`) ; à l'édition, `selectedContact` est non nul (relu après coup `:481-488`, ou remis à `null` pendant le
-     rechargement d'un conflit `:1230-1240`, auquel cas la valeur du serveur reprend).
+     `null`) ; à l'édition, `selectedContact` est non nul (relu après coup `:481-488`). *(Corrigé à la revue de code
+     P1, L1 : cette phrase disait le contact « remis à `null` pendant le rechargement d'un conflit », ce que le code ne
+     fait pas. `reloadFromServer` ne le remet à `null` qu'en échec de la relecture ou sans contact ; pendant la
+     relecture, le miroir calcule sur les lignes fraîches et l'ancien contact, le temps de l'attente, sous la modale de
+     conflit encore ouverte et la saisie verrouillée ; le contact relu corrige ensuite, et le choix envoyé vient de
+     `fresh.reverseCharge`.)*
    - **Note et lien** (validation P3, M2, C-6b2-9) : la note discrète « proposée d'après le code et le client » est
      visible **si et seulement si** `choix === null` **et** `proposee` est vrai (une case décochée sans proposition n'a
      rien à expliquer, et ne dit pas « proposée » sur chaque facture de chaque société) ; le lien « Revenir à la
@@ -413,6 +417,18 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   Réversible (deux conditions).
 - **C-6b2-6** — *La fiche d'un avoir ne montre pas la case* : l'avoir n'a pas de colonne (C-6b-5), la mention est au PDF.
   Alternative reportée : une ligne lue sur la facture d'origine, si le mainteneur la demande.
+- **C-6b2-15** — *Le rôle Consultation et la case, renvoyés à la story 101-2* (revue de code P1, M1 ; décision du
+  coordinateur, 2026-12-16). Contexte : `/invoices/new` monte `InvoiceForm` sans garde de rôle (`new/+page.svelte`,
+  aucun `role`/`canWrite`), si bien que le rôle Consultation y voit la case active ; la route de modification est gardée
+  (`[id]/edit/+page.svelte:19`). Le défaut de garde de la création est **antérieur à cette story** (tout le formulaire
+  de création), la story y ajoute un contrôle de plus. Option retenue : aucune garde de route ici ; la story 101-2 de
+  l'Epic 101 (#1986) pose exactement cette garde (`invoices/new` et `invoices/[id]/edit` renvoient à la liste pour le
+  rôle Consultation) et entre dans `main` avant l'Epic 85. À la reprise de `main` avec la story 101-2 : ajouter le test
+  qui prouve que la case d'autoliquidation n'est jamais montrée au rôle Consultation, en création comme en
+  modification, sur la garde de 101-2, et corriger la garde si elle ne couvre pas l'un des deux chemins. Propriétaire :
+  l'orchestrateur de l'Epic 85, en fin d'epic. Alternative écartée : une garde propre à cette branche (conflit certain
+  avec 101-2, deux gardes pour un même chemin). Le serveur refuse déjà l'écriture (`comptable_routes`) : l'écart est à
+  l'écran seulement.
 
 ## Notes de version
 
@@ -522,7 +538,14 @@ Captures (thème clair) : `kesh-gate-logs/epic-tva/epic-85/85-6b2/captures/`.
 **Écarts à la fiche.**
 - Captures du PDF : françaises seulement (facture et avoir, rendus en PNG depuis les PDF de l'API). Le PDF suit la
   langue de la comptabilité (C-0-9), qu'aucune route ne change sur la base E2E : la capture allemande n'a pas été
-  prise.
+  prise. *(Revue de code P1, L4, vérifié au code : la langue de la comptabilité ne s'écrit que par
+  `set_accounting_language`, à l'étape 4 de l'onboarding — `onboarding.rs:449`, `lock_state_at_step(tx, 4, true)` ;
+  les routes de `companies.rs` la recopient sans la changer. La base E2E a passé l'onboarding : l'E2E partiel ne peut
+  pas la prendre sans écrire en base hors de l'API, ce qui changerait la langue de tous les autres specs de la base
+  partagée. Le rendu allemand de la mention est celui de 85-6b1, prouvé par ses tests de rendu. Écart accepté.)*
+- L5 (revue de code P1) : la raison de la case inactive du dialogue des codes est un texte visible sous la case, relié
+  par `aria-describedby`, non une bulle d'aide (charte CO5) ; code laissé tel quel, conformément à AC-3 de cette fiche
+  (« une aide sous la case dit pourquoi »), plus lisible qu'une bulle.
 - Tests d'abord : les tests ont été écrits avant le code des composants, mais leur premier passage a eu lieu après
   l'implémentation (le premier lancement avait échoué faute de `node_modules` dans le worktree) ; le rouge de chaque
   critère est établi par les mutations ci-dessus.
@@ -648,3 +671,26 @@ Captures (thème clair) : `kesh-gate-logs/epic-tva/epic-85/85-6b2/captures/`.
   112/112, clippy vert, gate frontend vert (527 fichiers, 9316 tests), E2E partiel 17/17 ; mutations M9, M12 à M19
   rouges chacune sur un test nommé (Dev Agent Record). Écarts : capture du PDF allemand non prise ; premier passage des
   tests après le code. Choix C-6b2-12 à C-6b2-14. Statut `review`.
+- 2026-12-16 — **Revue de code P1** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW. Prémisses lues
+  au code. **M1** (rôle Consultation et case sur `/invoices/new`, prémisse vraie : `new/+page.svelte` sans garde de
+  rôle, `[id]/edit/+page.svelte:19` gardé) : défaut de garde de la création **antérieur à la story** ; renvoyé, sur
+  décision du coordinateur, à la story 101-2 de l'Epic 101 (#1986), qui pose la garde des deux routes et entre dans
+  `main` avant l'Epic 85 : le test « la case n'est jamais montrée au rôle Consultation », en création et en
+  modification, s'ajoute à la reprise de `main`, propriétaire l'orchestrateur de l'Epic 85 en fin d'epic (C-6b2-15).
+  Aucune garde de route ajoutée ici. **L1** (contact périmé pendant la relecture d'un conflit, prémisse vraie :
+  `reloadFromServer` ne remet `selectedContact` à `null` qu'en échec ou sans contact) : la fiche est alignée sur le code
+  (AC-1), l'effet étant transitoire, sous la modale de conflit ouverte et la saisie verrouillée, sans effet sur le
+  corps envoyé ; code inchangé. **L2** : trois tests neufs dans `InvoiceForm.reverse-charge.test.ts` — changement de
+  client après le montage (suisse → allemand → suisse : case, note et lien suivent), repli sur `reverseChargeProposed`
+  quand la liste des codes est en attente, et sa sonde (liste chargée, le miroir l'emporte) ; mutation de la garde
+  `loaded` (`return null` → `return false`) : le test du repli rougit, 1 échec sur 17, puis code rétabli. **L3** :
+  manuel, `facturation.tex` (avertissements de la facture et R1532), « hors du territoire TVA de l'Union européenne
+  (Monaco compris) » aux deux sites ; valeur grepée (`Suisse comprise`, `hors de l'Union européenne`) : le texte d'écran
+  `invoices-warning-reverse-charge-country-not-eu` ne se rend jamais pour `MC`, laissé tel quel ; `mentions_tva.rs:216`
+  et `docs/api-external.md:966` disent « hors du territoire, Suisse comprise » sans ambiguïté, laissés. **L4** : capture
+  du PDF allemand non prenable par l'E2E partiel (langue de la comptabilité fixée à l'onboarding seulement,
+  `onboarding.rs:449`) : motif écrit au Dev Agent Record, écart accepté. **L5** : code laissé tel quel, conforme à AC-3,
+  noté au Dev Agent Record. Rien rejeté, rien renvoyé en issue. Fichiers de production touchés : aucun (un test, le
+  manuel, la fiche). Gates : `cargo fmt --check` vert ; clippy workspace `-D warnings` vert ; Vitest ciblé 17/17 ;
+  `front.sh` vert (check, lint-i18n-ownership, 527 fichiers et 9319 tests, build). Ni nextest (aucun fichier Rust
+  touché) ni E2E (écran inchangé).
