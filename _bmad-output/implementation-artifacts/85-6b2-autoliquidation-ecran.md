@@ -100,13 +100,29 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
      `vat.codes.liste` (`kind`, `formBox`, `reverseCharge ?? false`) ; la règle ne décide que sur `attribut`), le pays
      `selectedContact.addressStructured.country` et le `selectedContact.vatNumber`), recalculé **à chaque changement**
      de lignes, de code ou de client, tenu égal au serveur par les vecteurs communs écrits en 85-6b1 (AC-5 de 85-6b1).
-     **Tant que la liste des codes ou le contact ne sont pas résolus** (liste en vol, contact relu après coup à
-     l'édition, `:481-488`), `proposee` est `reverseChargeProposed` de la réponse (`false` s'il est absent, cas d'une
-     création) : la case ne clignote pas à `false` le temps d'un chargement.
-   - **Note et lien** : la note discrète « proposée d'après le code et le client » est visible **si et seulement si**
-     `choix === null` ; le lien « Revenir à la proposition » **si et seulement si** `choix !== null` — y compris un
-     `choix` venu du serveur (un brouillon dévalidé garde la valeur imprimée comme choix, C-6b-6). Toucher la case pose
-     `choix = true` ou `false` ; le lien remet `null` (aucun état bloqué).
+     **Tant que la liste des codes ou le contact ne sont pas résolus**, `proposee` est `reverseChargeProposed` de la
+     réponse (`false` s'il est absent, cas d'une création) : la case ne clignote pas à `false` le temps d'un
+     chargement. **Résolus** (validation P3, L1) : la liste est dans l'état `loaded` (l'attribut ne dépend pas de la date)
+     **et** chaque ligne chiffrée codée y retrouve son code (un identifiant absent de la liste = non résolu, jamais
+     « sans attribut ») **et** le contact l'est — à la création, un contact non choisi est résolu (pays et numéro
+     `null`) ; à l'édition, `selectedContact` est non nul (relu après coup `:481-488`, ou remis à `null` pendant le
+     rechargement d'un conflit `:1230-1240`, auquel cas la valeur du serveur reprend).
+   - **Note et lien** (validation P3, M2, C-6b2-9) : la note discrète « proposée d'après le code et le client » est
+     visible **si et seulement si** `choix === null` **et** `proposee` est vrai (une case décochée sans proposition n'a
+     rien à expliquer, et ne dit pas « proposée » sur chaque facture de chaque société) ; le lien « Revenir à la
+     proposition » **si et seulement si** `choix !== null` — y compris un `choix` venu du serveur (un brouillon dévalidé
+     garde la valeur imprimée comme choix, C-6b-6). Toucher la case pose `choix = true` ou `false` ; le lien remet
+     `null` (aucun état bloqué).
+   - **Rechargement après un conflit de version** (validation P3, M1) : `reloadFromServer` (`InvoiceForm.svelte:1196`,
+     qui relit date, échéance, conditions, projet, lignes et contact `:1216-1240`) remet aussi `choix` à
+     `fresh.reverseCharge ?? null` ; sans cela, le choix local périmé repartirait au `PUT` suivant, à la version
+     fraîche, et écraserait la case posée par l'autre session (le piège « site 4/5 » de 16-1a, fiche d'AC9-bis).
+     `reverseChargeProposed` de la réponse relue (`invoice = fresh`) sert de repli tant que le contact se recharge.
+   - **Saisie gelée** (validation P3, M3) : la case et le lien sont **dans le `fieldset`** désactivé quand la saisie est
+     gelée (`unknownOutcome`, issue inconnue d'une création, 75-2 D2 ; `saisieGelee` après l'Epic 70, qui y ajoute la
+     lecture des prix du catalogue, `origin/epic/70-factures-recurrentes`), et leurs gestionnaires portent la garde
+     défensive des autres gestes (`if (unknownOutcome) return;`, au patron de `onContactSelect`) : aucun geste n'écrit
+     `choix` pendant le gel.
    - **Requête** : `reverseCharge: choix` (`null` tant que la case n'est pas touchée, `true` ou `false` ensuite), dans
      la création **et** la modification (remplacement complet, C-6b-7 de 85-6b1).
    - **Avertissements** : ceux d'AC-8 de 85-6b1 s'affichent par `InvoiceWarnings` sur la fiche, retenus après
@@ -126,9 +142,11 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
 2. **AC-2 (ancien AC-14) — La fiche de la facture** (`invoices/[id]/+page.svelte`, bloc du pays et du numéro figés) :
    pour une facture qui n'est plus un brouillon (`status !== 'draft'`, patron du pays figé `:1727`), la ligne
    « Autoliquidation par le preneur : oui » quand la case figée est cochée (rien sinon, `NULL` compris) ; pour un
-   brouillon, « oui » ou « non » selon `reverseCharge` quand il est posé ; quand il est `null`, la valeur est
-   `reverseChargeProposed` suivie de « (proposée) » — et, si `reverseChargeProposed` est **absent** (réponse qui ne
-   le calcule pas), **aucune ligne** : l'écran n'affirme pas une proposition qu'il n'a pas reçue (« l'absence se lit »).
+   brouillon, « oui » ou « non » selon `reverseCharge` quand il est posé (un choix) ; quand il est `null`, la ligne n'est
+   montrée que si `reverseChargeProposed` est **vrai** — « oui (proposée) » (validation P3, M2, C-6b2-9 : un « non
+   (proposée) » sur chaque brouillon de chaque société n'apprend rien) — et, si `reverseChargeProposed` est **absent**
+   (réponse qui ne le calcule pas) ou faux, **aucune ligne** : l'écran n'affirme pas une proposition qu'il n'a pas
+   reçue (« l'absence se lit »).
    **Après une dévalidation**, la fiche relit la facture par `getInvoice` (patron de la validation, `:700-705`, échec
    toléré) pour recevoir la proposition ; sans cette relecture, une facture validée avant 85-6b1 (`NULL`) puis
    dévalidée n'aurait pas de ligne jusqu'au rechargement. La fiche d'un **avoir** ne porte pas la ligne : la mention
@@ -163,11 +181,20 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
    - **La liste** des codes montre l'attribut par une ligne de texte sous le libellé (« Autoliquidation par le
      preneur », `data-testid="vat-codes-reverse-charge-<code>"`), au patron de la ligne « employé » (`:287`) — il n'existe
      pas de pastille dans cet écran.
+   - **Dialogue** (validation P3, L4) : l'état de la case se pose à l'ouverture (`code?.reverseCharge ?? false`, donc
+     `false` à la création) comme les autres champs ; pour un code **employé** (`frozen`), genre, chiffre et catégorie
+     sont figés mais la case **reste modifiable** (changer l'attribut ne touche aucune facture, 85-6b1 AC-1) et ne se
+     décoche jamais d'office, ces trois champs ne pouvant plus changer.
 4. **AC-4 (ancien AC-16, partie [E]) — i18n quatre locales** (`kesh-i18n/locales/*/messages.ftl`, bloc `85-6b` de
    l'écran, à la suite de celui de 85-6b1) : libellés de la case, de la note de proposition, du lien de retour, de la
    ligne de fiche, de la case du dialogue des codes et de son aide, de la ligne de la liste, et **cinq** textes
    d'avertissement (`invoices-warning-reverse-charge-…` : les trois cas de `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT`,
-   `REVERSE_CHARGE_CODE_UNCHECKED`, `REVERSE_CHARGE_WITH_SWISS_VAT`), sans nom de pays. Les cinq entrées de
+   `REVERSE_CHARGE_CODE_UNCHECKED`, `REVERSE_CHARGE_WITH_SWISS_VAT`), sans nom de pays. **Clés** (validation P3, L2 ;
+   préfixes d'ownership) : `invoice-field-reverse-charge*` (case, note, lien : `InvoiceForm.svelte`),
+   `invoice-detail-reverse-charge*` (ligne de fiche : « oui », « non », « (proposée) »), `vat-codes-reverse-charge*`
+   (case, aide, ligne de liste), et pour les avertissements les suffixes `reverse-charge-country-unknown`,
+   `reverse-charge-country-not-eu`, `reverse-charge-no-vat-number`, `reverse-charge-code-unchecked`,
+   `reverse-charge-with-swiss-vat`. Les cinq entrées de
    `INVOICE_WARNING_LABELS` (une par ligne, forme imposée) **et** la liste fermée `'invoices-warning-'` de
    `frontend/src/lib/shared/i18n-keys.test.ts` (`:1883`) reçoivent les mêmes suffixes ; `sitesTotal` **recompté** (non
    incrémenté de confiance, depuis la source, après la fusion de 85-6b1), `sitesGabarit` inchangé (même table, mêmes
@@ -175,9 +202,14 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
 5. **AC-5 (ancien AC-18, partie écran) — Manuel FR** (`.tex` seulement, jamais de PDF) : dans
    `docs/manual/fr/chapitres/utilisateur/facturation.tex`, **à la suite du paragraphe d'autoliquidation écrit par
    85-6b1**, la description de l'écran : où se trouve la case (à côté des conditions de paiement), la note « proposée
-   d'après le code et le client », le lien « Revenir à la proposition », les avertissements affichés, la ligne de la
-   fiche ; dans `rapports-comptables.tex` § `sec:codes-tva`, la case « Autoliquidation par le preneur » du dialogue des
-   codes et la pastille de la liste. Contrôle par `pdftotext` aplati **à la release** seulement (PDF non commités).
+   d'après le code et le client » (montrée seulement quand la case est proposée cochée), le lien « Revenir à la
+   proposition », la ligne de la fiche (brouillon : un choix, ou « oui (proposée) » ; facture validée : « oui »
+   seulement) ; **les trois avertissements s'ajoutent à la liste de § `sec:avertissements-facture`**
+   (`facturation.tex:275-290`, liste énumérative aujourd'hui de quatre points : sans eux, le manuel en dirait moins que
+   l'écran — validation P3, M4) ; dans `rapports-comptables.tex` § `sec:codes-tva` (paragraphes « La liste » et
+   « Créer, modifier, désactiver, supprimer »), la case « Autoliquidation par le preneur » du dialogue des codes (active
+   pour une vente sans taux aux chiffres 220 et 221, modifiable aussi pour un code employé) et la ligne de texte
+   « Autoliquidation par le preneur » de la liste (non une pastille : l'écran n'en a pas). Contrôle par `pdftotext` aplati **à la release** seulement (PDF non commités).
 6. **AC-6 (ancien AC-20) — Captures** (PNG, hors dépôt, `kesh-gate-logs/epic-tva/epic-85/e856b2/`) : formulaire, case
    proposée cochée (code dédié, client allemand avec numéro) ; case décochée par l'utilisateur avec l'avertissement
    `REVERSE_CHARGE_CODE_UNCHECKED` ; case cochée pour un client suisse avec `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT` ;
@@ -192,24 +224,31 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
      `etatsDeLUe` est vide, si un cas n'a pas cette forme ou si moins de cas que ceux d'AC-5 de 85-6b1 sont lus :
      jamais un test muet) ; fixture (un seul code à l'attribut, AC-3) ; formulaire (proposition,
      choix, retour à la proposition, charge utile `null` / `true` / `false`, visibilité sans colonne *Code*, état
-     initial d'un brouillon dont `reverseCharge` vient du serveur) ; fiche (validée, brouillon proposé, brouillon sans
-     `reverseChargeProposed` → aucune ligne, relecture après la dévalidation) ; dialogue des codes (miroir de la règle,
-     case inactive et décochée d'office, **corps envoyé** avec `reverseCharge`) ; `payloadOf` (l'attribut recopié, par un
+     initial d'un brouillon dont `reverseCharge` vient du serveur ; **note absente quand rien n'est proposé** (M2) ;
+     **`choix` remis à la valeur du serveur par le rechargement d'un conflit** (M1) ; **repli sur
+     `reverseChargeProposed` tant que la liste ou le contact ne sont pas résolus, y compris un code de ligne absent de
+     la liste** (L1) ; **aucun geste de la case ni du lien pendant le gel** (M3)) ; fiche (validée, brouillon proposé,
+     brouillon sans `reverseChargeProposed` ou à proposition fausse → aucune ligne, relecture après la dévalidation) ;
+     dialogue des codes (miroir de la règle, case inactive et décochée d'office, case modifiable pour un code employé
+     (L4), **corps envoyé** avec `reverseCharge`, à la création et à la modification) ; `payloadOf` (l'attribut recopié, par un
      `PUT` d'activation) ; avertissements (cinq textes, cas inconnu en repli brut, `lines` jointes ; le texte de
      `REVERSE_CHARGE_CODE_UNCHECKED` rendu pour une case non proposée, choix `null`).
    - Rust : le test G31 étendu (AC-3), par `nextest.sh` ciblé sur `binary(textes_coherents)`.
    - E2E (Playwright, `fr_CH`, une spec neuve `invoice-reverse-charge.spec.ts`) : **montage par l'API** sur celui de
      `invoice-vat-codes.spec.ts` (jeu suisse installé, inscription, comptes) ; le code à attribut est retrouvé **par son
      attribut** (`reverseCharge`) dans `helpers/vat-form-fixtures.ts` (`codesDeRecette` étendu), jamais par son nom ; un
-     contact allemand avec numéro TVA est créé par l'API. Cas : brouillon à ce code pour ce client → case cochée
+     contact allemand avec numéro TVA est créé par **un `POST /api/v1/contacts` direct** (`addressStructured.country: 'DE'`,
+     `vatNumber` de forme valide : le helper `createContactWithAddressViaApi` ne crée que des contacts suisses, L5). Cas : brouillon à ce code pour ce client → case cochée
      « proposée » ; valider → fiche « oui », `GET` rend `reverseCharge: true` ; second brouillon, case décochée →
      avertissement affiché sur la fiche.
    - **Mutations** (chacune rougit un test nommé au Dev Agent Record) : (M9) miroir TS divergent (liste de l'UE ou règle)
      → Vitest des vecteurs rouge ; (M12) `payloadOf` qui oublie `reverseCharge` → test de l'activation rouge ; (M13)
      requête qui envoie `false` au lieu de `null` tant que la case n'est pas touchée → test de la charge utile rouge ;
      (M14) case conditionnée à la colonne *Code* → test « société non inscrite » rouge ; (M15) `CHIFFRES_A_AUTOLIQUIDATION`
-     élargie à 225 → G31 rouge. *(M9 est le numéro de la fiche d'origine ; M1 à M8, M10 et M11, celles du serveur, sont à
-     85-6b1 ; M12 à M15 sont neuves ici.)*
+     élargie à 225 → G31 rouge ; (M16, validation P3) `reloadFromServer` qui oublie de remettre `choix` → test du
+     rechargement de conflit rouge ; (M17) note « proposée » montrée dès que `choix === null` → test « rien n'est
+     proposé » rouge. *(M9 est le numéro de la fiche d'origine ; M1 à M8, M10 et M11, celles du serveur, sont à
+     85-6b1 ; M12 à M17 sont neuves ici.)*
 
 ## Tâches
 
@@ -218,11 +257,13 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   85-6b1 (réponses des factures, avertissements, `GET /vat-codes`, format du fichier de vecteurs) et les écrire au Dev
   Agent Record.
 - [ ] T1 — Tests d'abord (AC-7) ; lecture des vecteurs communs ; inventaire des fixtures `VatCodeResponse` et des
-  constructions de `VatCodePayload` / `CreateInvoiceRequest` touchées par les types.
+  constructions de `VatCodePayload` / `CreateInvoiceRequest` touchées par les types, **et des tests existants qui
+  comparent le corps envoyé tel quel** (`VatCodeDialog.test.ts` `:103` et `:190`, `vat-codes-page.test.ts` `:173` : ils
+  recevront `reverseCharge`, validation P3, L3).
 - [ ] T7 — Écran : types (`invoices.types.ts` : `reverseCharge?: boolean | null` et `reverseChargeProposed?: boolean`
   — facultatif, jamais `null` — de `InvoiceResponse`, `reverseCharge: boolean | null` de `CreateInvoiceRequest`, dont
   `UpdateInvoiceRequest` hérite, `:533` ; `vat-codes.types.ts`), miroir TS
-  (`reverse-charge.ts`), formulaire, fiche (relecture après la dévalidation), dialogue, `payloadOf`, fixture
+  (`reverse-charge.ts`), formulaire (dont `reloadFromServer` et le gel de la saisie, AC-1), fiche (relecture après la dévalidation), dialogue, `payloadOf`, fixture
   `jeu-suisse.test-helper.ts` (attribut de `PSETRUE`) et liste des codes, avertissements (code et table),
   `vat-codes.rules.ts` et test G31 étendu (`textes_coherents.rs`), i18n de l'écran, `sitesTotal` et liste fermée.
 - [ ] T6b — Manuel de l'écran (`facturation.tex`, `rapports-comptables.tex`).
@@ -259,7 +300,8 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
 - **Modules** : frontend, catalogues i18n, documentation, et **un test Rust** (G31, `crates/kesh-api/tests/textes_coherents.rs`).
 - **Gates** : par les scripts de `kesh-gate-logs/epic-tva/epic-85/` uniquement ; E2E au dernier commit de code.
 - **Recoupements** : Epic 70 du mainteneur (`InvoiceForm.svelte`) et Epic 101 (101-4, dialogues de la fiche d'une
-  facture) — le second arrivé résout, garder les deux intentions.
+  facture) — le second arrivé résout, garder les deux intentions ; relevé mesuré en C-6b2-10 (Epic 70 : `fieldset` et
+  `reloadFromServer` voisins ; Epic 101 : aucun diff sur ces deux fichiers à ce jour).
 
 ## Choix autonomes et questions produit
 
@@ -306,13 +348,29 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   la validation) et, sans la proposition, ne montre pas de ligne plutôt qu'un « non (proposée) » non calculé.
   Alternative écartée : faire calculer la proposition par la route de dévalidation (modification de 85-6b1).
   Réversible.
+- **C-6b2-9** — *La note et la ligne de fiche « proposée » ne se montrent que pour une proposition positive*
+  (validation P3, M2). Contexte : la fiche d'origine montrait la note dès que `choix === null` et « non (proposée) » sur
+  tout brouillon ; or la proposition est `false` pour toute facture sans code à attribut, c'est-à-dire presque toutes :
+  une case décochée annoncée « proposée » et une ligne « non (proposée) » sur chaque brouillon de chaque société, pour
+  une fonction que la plupart n'emploient pas. Retenu : note et ligne seulement si `proposee`/`reverseChargeProposed`
+  est vrai ; la case reste toujours visible (C-6b2-3). Alternative écartée : les montrer toujours (bruit, et « proposée »
+  sans proposition). Réversible (une condition).
+- **C-6b2-10** — *Rechargement d'un conflit et gel de la saisie* (validation P3, M1 et M3) : la case suit les autres
+  champs de `InvoiceForm.svelte` — remise à la valeur du serveur par `reloadFromServer`, désactivée avec le `fieldset`
+  gelé (75-2, puis l'Epic 70). Pas de choix produit : une conséquence des règles du formulaire. Recoupement relevé le
+  2026-12-16 sur `origin/epic/70-factures-recurrentes` (fichier de la branche lu) : l'Epic 70 ne touche ni la
+  charge utile, ni le bloc des conditions de paiement, ni `choix` ; ses hunks voisins sont `disabled={saisieGelee}` du
+  `fieldset` et, dans `reloadFromServer`, deux lignes de `messageCatalogue` ajoutées juste après `lines = …` — là où
+  cette fiche ajoute `choix = …` (conflit de texte probable, résolu en gardant les deux). L'Epic 101 (101-4) n'a, à
+  cette date, aucun diff sur `InvoiceForm.svelte` ni sur la fiche `invoices/[id]/+page.svelte` (hunks de
+  `invoices.types.ts` : `paymentStatus` et `differenceRoundingThreshold`, sans rapport).
 - **C-6b2-6** — *La fiche d'un avoir ne montre pas la case* : l'avoir n'a pas de colonne (C-6b-5), la mention est au PDF.
   Alternative reportée : une ligne lue sur la facture d'origine, si le mainteneur la demande.
 
 ## Notes de version
 
 - Une case « Autoliquidation par le preneur » sur la facture, à côté des conditions de paiement : Kesh la propose
-  cochée (« proposée d'après le code et le client ») quand une ligne porte le code des services à un assujetti de l'UE
+  cochée (la note « proposée d'après le code et le client » le dit) quand une ligne porte le code des services à un assujetti de l'UE
   et que le client est dans l'Union européenne avec un numéro TVA ; vous la cochez ou la décochez, et « Revenir à la
   proposition » rétablit la proposition. La fiche de la facture dit si elle est cochée. Trois avertissements, non
   bloquants, s'affichent : case cochée pour un client hors de l'UE ou sans numéro, case non cochée malgré le code, case
@@ -358,3 +416,13 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   85-6b2, forme de `JEU`) non prescrit. LOW : `regles_du_serveur` à `:5129` (non `:5115`) ; `UpdateInvoiceRequest`
   hérite de `CreateInvoiceRequest` ; fiche « validée » = `status !== 'draft'`. Tout remédié (Contexte, AC-1, AC-2,
   AC-3, AC-7, T7, Dépendances, C-6b2-5, C-6b2-7 et C-6b2-8 neufs, notes de version). Statut `drafted`.
+- 2026-12-16 — **Validation P3** (passe complète, modèle Sonnet) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 5 LOW avant remédiation.
+  MEDIUM : `reloadFromServer` (conflit de version) ne remettait pas `choix`, qui repartait périmé au `PUT` suivant
+  (`InvoiceForm.svelte:1196-1240`) ; note « proposée » et « non (proposée) » montrées sur toute facture sans proposition
+  (C-6b2-9) ; gel de la saisie (75-2, puis `saisieGelee` de l'Epic 70) non prescrit pour la case et le lien, recoupement
+  avec les diffs réels des Epics 70 et 101 non mesuré (C-6b2-10) ; manuel : « pastille » résiduelle d'AC-5 et liste
+  énumérative de `sec:avertissements-facture` qui aurait dit moins que l'écran. LOW : définition de « résolu »
+  (code de ligne absent de la liste, contact nul) ; préfixes et suffixes de clés i18n ; tests existants qui comparent le
+  corps d'un code envoyé ; dialogue d'un code employé (case modifiable, état initial) ; contact allemand de l'E2E par
+  `POST` direct. Tout remédié (AC-1, AC-2, AC-4, AC-5, AC-7, T1, T7, C-6b2-9 et C-6b2-10 neufs, mutations M16 et M17,
+  notes de version). Statut `drafted`.
