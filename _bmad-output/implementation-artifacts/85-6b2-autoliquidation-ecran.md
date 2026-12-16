@@ -88,7 +88,8 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
 *(Ancien numéro de la fiche 85-6b entre parenthèses.)*
 
 1. **AC-1 (ancien AC-13) — La case dans le formulaire de facture** (`InvoiceForm.svelte`, à côté des conditions de
-   paiement) : case « Autoliquidation par le preneur (reverse charge) ».
+   paiement) : case « Autoliquidation par le preneur » (sans le terme anglais : charte VO3, « ni anglais ni jargon à
+   l'écran » ; validation P4, M2).
    - **Visibilité** : toujours, comme les conditions de paiement — **jamais** conditionnée à la colonne *Code*
      (`showVatColumn`) : une société non inscrite à la TVA peut devoir la mention (C-6b-2, Q-6b-1 ; C-6b2-3). Sans code
      à attribut, la proposition est simplement `false`.
@@ -110,9 +111,31 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
    - **Note et lien** (validation P3, M2, C-6b2-9) : la note discrète « proposée d'après le code et le client » est
      visible **si et seulement si** `choix === null` **et** `proposee` est vrai (une case décochée sans proposition n'a
      rien à expliquer, et ne dit pas « proposée » sur chaque facture de chaque société) ; le lien « Revenir à la
-     proposition » **si et seulement si** `choix !== null` — y compris un `choix` venu du serveur (un brouillon dévalidé
-     garde la valeur imprimée comme choix, C-6b-6). Toucher la case pose `choix = true` ou `false` ; le lien remet
-     `null` (aucun état bloqué).
+     proposition » **si et seulement si** `choix !== null` **et** `choix !== proposee` — c'est-à-dire quand il
+     changerait la case (validation P4, M1, C-6b2-11 : depuis 85-6b1, toute facture validée porte une case non nulle,
+     `false` presque toujours, et un brouillon dévalidé la garde comme choix, C-6b-6 ; le lien sur chaque facture
+     dévalidée ne dirait rien). Un choix égal à la proposition reste un choix (envoyé tel quel) ; si la proposition
+     change ensuite (client, lignes), le lien reparaît. Toucher la case pose `choix = true` ou `false` ; le lien remet
+     `null` (aucun état bloqué). Le lien est un **bouton discret** `type="button"` (il est dans le formulaire : sans
+     ce type, il l'enverrait ; charte BO3, verbe à l'infinitif ; validation P4, L3).
+   - **États de la case et source de vérité** (validation P4) :
+
+     | État | `choix` initial | case affichée | note « proposée » | lien |
+     |---|---|---|---|---|
+     | création | `null` | `proposee` (miroir ; `false` tant que non résolu) | si `proposee` | non |
+     | brouillon rechargé, jamais touché | `null` | `proposee` (repli `reverseChargeProposed` reçu) | si `proposee` | non |
+     | brouillon à choix enregistré | `true`/`false` du serveur | `choix` | non | si `choix !== proposee` |
+     | conflit de version rechargé | `fresh.reverseCharge ?? null` | idem selon la valeur relue | idem | idem |
+     | brouillon dévalidé | valeur figée (`true`/`false`), ou `null` si validé avant 85-6b1 | `choix ?? proposee` | si `choix === null` et `proposee` | si `choix !== proposee` |
+     | facture validée, avoir | (pas de formulaire) | fiche seulement, AC-2 | — | — |
+
+     Le serveur reste la source à l'enregistrement et à la validation ; le miroir ne sert qu'à l'affichage pendant la
+     saisie. **Limite assumée** (validation P4, L1) : le miroir ne voit que les codes portés par les lignes du
+     formulaire ; quand la colonne *Code* n'est pas rendue (société non inscrite sans code porté), le serveur peut
+     poser à l'enregistrement le code proposé d'une ligne sans code (`preparer_brouillon`) et proposer la case que le
+     formulaire montrait décochée : la fiche le dit alors (« oui (proposée) », AC-2) avant toute validation. Quand la
+     colonne est rendue, l'envoi attend les propositions en vol (`InvoiceForm.svelte:1090`), et le formulaire les
+     place par la même règle de compatibilité que le serveur.
    - **Rechargement après un conflit de version** (validation P3, M1) : `reloadFromServer` (`InvoiceForm.svelte:1196`,
      qui relit date, échéance, conditions, projet, lignes et contact `:1216-1240`) remet aussi `choix` à
      `fresh.reverseCharge ?? null` ; sans cela, le choix local périmé repartirait au `PUT` suivant, à la version
@@ -135,14 +158,20 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
      non proposée faute d'un client de l'UE avec numéro) : il dit « la case n'est pas cochée » et invite à vérifier le
      client ou le code, **jamais** « vous l'avez décochée » (C-6b2-7).
    - **Charte d'interface** (étape 0), règles à vérifier sur la case, la note, le lien et les avertissements : VO1
-     (aucun libellé en dur : clé i18n et repli), AC3 (case reliée à son libellé), AC4 (la note et les avertissements se
+     (le glossaire de l'Epic 77 : l'écran et le manuel emploient le même mot — « autoliquidation par le preneur »
+     pour la case, « Autoliquidation » pour la mention imprimée ; validation P4, la fiche décrivait VO1 à tort comme
+     « aucun libellé en dur »), VO3 (ni anglais ni jargon : pas de « reverse charge » à l'écran), BO3 (le lien, verbe
+     à l'infinitif), AC3 (case reliée à son libellé), AC4 (la note et les avertissements se
      disent en texte, la couleur n'est jamais le seul signe), ME6 (aucun code technique dans un texte), CO2 (l'attention
      est orange : le bandeau existant). Les composants « à créer » de la charte (`FormField`, `Notice`) n'existent pas
      sur la branche : on emploie ceux de 85-4b.
 2. **AC-2 (ancien AC-14) — La fiche de la facture** (`invoices/[id]/+page.svelte`, bloc du pays et du numéro figés) :
    pour une facture qui n'est plus un brouillon (`status !== 'draft'`, patron du pays figé `:1727`), la ligne
    « Autoliquidation par le preneur : oui » quand la case figée est cochée (rien sinon, `NULL` compris) ; pour un
-   brouillon, « oui » ou « non » selon `reverseCharge` quand il est posé (un choix) ; quand il est `null`, la ligne n'est
+   brouillon, « oui » quand `reverseCharge` est `true` (un choix) ; « non » quand il est `false` **seulement si**
+   `reverseChargeProposed` est vrai (l'utilisateur a écarté une proposition ; validation P4, M1, C-6b2-11 : sans cette
+   condition, chaque brouillon dévalidé — case figée à `false` par 85-6b1, gardée comme choix — porterait
+   « non »), rien sinon ; quand il est `null`, la ligne n'est
    montrée que si `reverseChargeProposed` est **vrai** — « oui (proposée) » (validation P3, M2, C-6b2-9 : un « non
    (proposée) » sur chaque brouillon de chaque société n'apprend rien) — et, si `reverseChargeProposed` est **absent**
    (réponse qui ne le calcule pas) ou faux, **aucune ligne** : l'écran n'affirme pas une proposition qu'il n'a pas
@@ -203,8 +232,8 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
    `docs/manual/fr/chapitres/utilisateur/facturation.tex`, **à la suite du paragraphe d'autoliquidation écrit par
    85-6b1**, la description de l'écran : où se trouve la case (à côté des conditions de paiement), la note « proposée
    d'après le code et le client » (montrée seulement quand la case est proposée cochée), le lien « Revenir à la
-   proposition », la ligne de la fiche (brouillon : un choix, ou « oui (proposée) » ; facture validée : « oui »
-   seulement) ; **les trois avertissements s'ajoutent à la liste de § `sec:avertissements-facture`**
+   proposition » (montré seulement quand il changerait la case), la ligne de la fiche (brouillon : « oui », « oui
+   (proposée) », ou « non » quand une proposition a été écartée ; facture validée : « oui » seulement) ; **les trois avertissements s'ajoutent à la liste de § `sec:avertissements-facture`**
    (`facturation.tex:275-290`, liste énumérative aujourd'hui de quatre points : sans eux, le manuel en dirait moins que
    l'écran — validation P3, M4) ; dans `rapports-comptables.tex` § `sec:codes-tva` (paragraphes « La liste » et
    « Créer, modifier, désactiver, supprimer »), la case « Autoliquidation par le preneur » du dialogue des codes (active
@@ -227,8 +256,11 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
      initial d'un brouillon dont `reverseCharge` vient du serveur ; **note absente quand rien n'est proposé** (M2) ;
      **`choix` remis à la valeur du serveur par le rechargement d'un conflit** (M1) ; **repli sur
      `reverseChargeProposed` tant que la liste ou le contact ne sont pas résolus, y compris un code de ligne absent de
-     la liste** (L1) ; **aucun geste de la case ni du lien pendant le gel** (M3)) ; fiche (validée, brouillon proposé,
-     brouillon sans `reverseChargeProposed` ou à proposition fausse → aucune ligne, relecture après la dévalidation) ;
+     la liste** (L1) ; **aucun geste de la case ni du lien pendant le gel** (M3) ; **lien absent quand `choix` égale
+     la proposition, dont un brouillon dévalidé à case `false` sans proposition**, et lien `type="button"` qui
+     n'envoie pas le formulaire (validation P4)) ; fiche (validée, brouillon proposé, brouillon sans
+     `reverseChargeProposed` ou à proposition fausse → aucune ligne, **brouillon à choix `false` : « non » seulement
+     si `reverseChargeProposed` est vrai** (validation P4), relecture après la dévalidation) ;
      dialogue des codes (miroir de la règle, case inactive et décochée d'office, case modifiable pour un code employé
      (L4), **corps envoyé** avec `reverseCharge`, à la création et à la modification) ; `payloadOf` (l'attribut recopié, par un
      `PUT` d'activation) ; avertissements (cinq textes, cas inconnu en repli brut, `lines` jointes ; le texte de
@@ -247,8 +279,10 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
      (M14) case conditionnée à la colonne *Code* → test « société non inscrite » rouge ; (M15) `CHIFFRES_A_AUTOLIQUIDATION`
      élargie à 225 → G31 rouge ; (M16, validation P3) `reloadFromServer` qui oublie de remettre `choix` → test du
      rechargement de conflit rouge ; (M17) note « proposée » montrée dès que `choix === null` → test « rien n'est
-     proposé » rouge. *(M9 est le numéro de la fiche d'origine ; M1 à M8, M10 et M11, celles du serveur, sont à
-     85-6b1 ; M12 à M17 sont neuves ici.)*
+     proposé » rouge ; (M18, validation P4) ligne « non » de la fiche montrée pour tout choix `false` → test « brouillon
+     dévalidé sans proposition, aucune ligne » rouge ; (M19) lien montré dès que `choix !== null` → test « choix égal à
+     la proposition, aucun lien » rouge. *(M9 est le numéro de la fiche d'origine ; M1 à M8, M10 et M11, celles du
+     serveur, sont à 85-6b1 ; M12 à M19 sont neuves ici.)*
 
 ## Tâches
 
@@ -258,8 +292,9 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   Agent Record.
 - [ ] T1 — Tests d'abord (AC-7) ; lecture des vecteurs communs ; inventaire des fixtures `VatCodeResponse` et des
   constructions de `VatCodePayload` / `CreateInvoiceRequest` touchées par les types, **et des tests existants qui
-  comparent le corps envoyé tel quel** (`VatCodeDialog.test.ts` `:103` et `:190`, `vat-codes-page.test.ts` `:173` : ils
-  recevront `reverseCharge`, validation P3, L3).
+  comparent le corps envoyé tel quel** (`VatCodeDialog.test.ts` `:96` — `toHaveBeenCalledWith` exact ; `:190` est un `toMatchObject`, que le champ
+  neuf ne casse pas —, `vat-codes-page.test.ts` `:173` : ils recevront `reverseCharge`, validation P3, L3 ; lignes
+  relues en validation P4).
 - [ ] T7 — Écran : types (`invoices.types.ts` : `reverseCharge?: boolean | null` et `reverseChargeProposed?: boolean`
   — facultatif, jamais `null` — de `InvoiceResponse`, `reverseCharge: boolean | null` de `CreateInvoiceRequest`, dont
   `UpdateInvoiceRequest` hérite, `:533` ; `vat-codes.types.ts`), miroir TS
@@ -364,6 +399,15 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   cette fiche ajoute `choix = …` (conflit de texte probable, résolu en gardant les deux). L'Epic 101 (101-4) n'a, à
   cette date, aucun diff sur `InvoiceForm.svelte` ni sur la fiche `invoices/[id]/+page.svelte` (hunks de
   `invoices.types.ts` : `paymentStatus` et `differenceRoundingThreshold`, sans rapport).
+- **C-6b2-11** — *Après une dévalidation, ni lien ni « non » qui ne disent rien* (validation P4, M1). Contexte : depuis
+  85-6b1, toute facture validée porte une case non nulle (`false` presque toujours), que la dévalidation garde comme
+  choix (C-6b-6) ; la règle de C-6b2-9 (« proposée » seulement pour une proposition positive) n'en tenait pas compte,
+  et chaque brouillon dévalidé aurait porté « Autoliquidation par le preneur : non » sur sa fiche et le lien « Revenir à
+  la proposition » dans son formulaire. Retenu : lien seulement si `choix !== proposee` ; ligne « non » seulement si
+  `reverseChargeProposed` est vrai. Un choix égal à la proposition reste envoyé tel quel (aucune perte : le lien
+  reparaît si la proposition change, et les avertissements de 85-6b1 signalent l'écart). Alternatives écartées :
+  remettre la case à `NULL` à la dévalidation (contraire à C-6b-6, commune) ; garder lien et ligne toujours (bruit).
+  Réversible (deux conditions).
 - **C-6b2-6** — *La fiche d'un avoir ne montre pas la case* : l'avoir n'a pas de colonne (C-6b-5), la mention est au PDF.
   Alternative reportée : une ligne lue sur la facture d'origine, si le mainteneur la demande.
 
@@ -372,7 +416,7 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
 - Une case « Autoliquidation par le preneur » sur la facture, à côté des conditions de paiement : Kesh la propose
   cochée (la note « proposée d'après le code et le client » le dit) quand une ligne porte le code des services à un assujetti de l'UE
   et que le client est dans l'Union européenne avec un numéro TVA ; vous la cochez ou la décochez, et « Revenir à la
-  proposition » rétablit la proposition. La fiche de la facture dit si elle est cochée. Trois avertissements, non
+  proposition » rétablit la proposition quand votre choix s'en écarte. La fiche de la facture dit si elle est cochée. Trois avertissements, non
   bloquants, s'affichent : case cochée pour un client hors de l'UE ou sans numéro, case non cochée malgré le code, case
   cochée sur une ligne à TVA suisse.
 - La case est toujours présente sur la facture, même pour une société non inscrite à la TVA : cochée, elle imprime la
@@ -396,7 +440,7 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   décision de l'orchestrateur (règle de splitting préventif). AC [E] de la fiche d'origine renumérotés (ancien numéro
   entre parenthèses), AC-16, AC-18 et AC-21 partagés avec 85-6b1. Aucune règle ni aucun critère ajouté ou retiré.
   Statut `drafted`.
-- 2026-12-16 — **Validation P1** (passe complète, modèle Sonnet) : 0 CRITICAL, 1 HIGH, 6 MEDIUM, 7 LOW avant remédiation.
+- 2026-12-16 — **Validation P1** (passe complète, modèle B) : 0 CRITICAL, 1 HIGH, 6 MEDIUM, 7 LOW avant remédiation.
   HIGH : `payloadOf` et le corps du dialogue ne portaient pas l'attribut (le `PUT` plein d'une activation l'aurait
   effacé). MEDIUM : G31 étendue (test Rust, forme des listes) absente des tâches, des modules et des gates ; mécanisme
   des avertissements à compléter par du code (variante par cas, `lines`, liste fermée de `i18n-keys.test.ts`, « quatre
@@ -405,7 +449,7 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   montage ni code retrouvé par attribut. LOW : « pastille » inexistante, aide du dialogue, règles de charte nommées,
   vecteurs muets possibles, fiche d'avoir, dossier de captures, mutations M12 à M15. Tout remédié dans la fiche
   (AC-1 à AC-4, AC-6, AC-7, tâches, C-6b-2 commun, C-6b2-3 à C-6b2-6). Statut `drafted`.
-- 2026-12-16 — **Validation P2** (passe complète, modèle Opus) : 0 CRITICAL, 0 HIGH, 6 MEDIUM, 3 LOW avant remédiation,
+- 2026-12-16 — **Validation P2** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 6 MEDIUM, 3 LOW avant remédiation,
   axée sur l'alignement avec 85-6b1 validée en P1 (`5fecdc3c7`). MEDIUM : `reverseChargeProposed` dit `null` pour une
   facture validée (il est **absent** hors des brouillons) ; fiche d'un brouillon issu d'une dévalidation sans
   proposition reçue (la fiche garde la réponse de `unvalidate`, `+page.svelte:667`) qui aurait affiché « non
@@ -416,7 +460,7 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   85-6b2, forme de `JEU`) non prescrit. LOW : `regles_du_serveur` à `:5129` (non `:5115`) ; `UpdateInvoiceRequest`
   hérite de `CreateInvoiceRequest` ; fiche « validée » = `status !== 'draft'`. Tout remédié (Contexte, AC-1, AC-2,
   AC-3, AC-7, T7, Dépendances, C-6b2-5, C-6b2-7 et C-6b2-8 neufs, notes de version). Statut `drafted`.
-- 2026-12-16 — **Validation P3** (passe complète, modèle Sonnet) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 5 LOW avant remédiation.
+- 2026-12-16 — **Validation P3** (passe complète, modèle B) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 5 LOW avant remédiation.
   MEDIUM : `reloadFromServer` (conflit de version) ne remettait pas `choix`, qui repartait périmé au `PUT` suivant
   (`InvoiceForm.svelte:1196-1240`) ; note « proposée » et « non (proposée) » montrées sur toute facture sans proposition
   (C-6b2-9) ; gel de la saisie (75-2, puis `saisieGelee` de l'Epic 70) non prescrit pour la case et le lien, recoupement
@@ -426,3 +470,14 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   corps d'un code envoyé ; dialogue d'un code employé (case modifiable, état initial) ; contact allemand de l'E2E par
   `POST` direct. Tout remédié (AC-1, AC-2, AC-4, AC-5, AC-7, T1, T7, C-6b2-9 et C-6b2-10 neufs, mutations M16 et M17,
   notes de version). Statut `drafted`.
+- 2026-12-16 — **Validation P4** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 4 LOW avant remédiation.
+  MEDIUM : (M1) la règle « proposée seulement pour une proposition positive » de la P3 ignorait la dévalidation — toute
+  facture validée porte depuis 85-6b1 une case non nulle, gardée comme choix : chaque brouillon dévalidé aurait montré
+  « non » sur sa fiche et le lien « Revenir à la proposition » dans son formulaire ; (M2) libellé de la case avec le
+  terme anglais « (reverse charge) », contraire à la charte VO3. LOW : miroir qui ne voit pas le code que le serveur pose
+  sur une ligne sans code quand la colonne *Code* n'est pas rendue (limite écrite) ; règle VO1 de la charte décrite à
+  tort ; lien à écrire en bouton `type="button"` dans le formulaire (BO3) ; lignes de `VatCodeDialog.test.ts` (`:96`
+  exact, `:190` `toMatchObject`). Remédié : AC-1 (libellé, lien, tableau des états et de la source de vérité, limite du
+  miroir, règles de charte), AC-2 (ligne « non »), AC-5, AC-7 (tests, mutations M18 et M19), T1, C-6b2-11 neuf, notes
+  de version ; noms de modèles des entrées passées remplacés par « modèle A/B » (règle des fichiers versionnés, sens
+  inchangé). Statut `drafted`.
