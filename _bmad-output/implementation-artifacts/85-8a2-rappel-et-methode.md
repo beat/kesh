@@ -42,7 +42,7 @@ Deux correctifs, dans l'ordre de la décision du coordinateur (`REPRISE.md`, § 
    l. 59-65, appelée par `proposer_code`, `crates/kesh-core/src/accounting/vat_lines.rs:320-327`). Les chemins qui
    proposent **sans genre** (`genre_de_document: None`) proposent donc ce code à une date en TDFN ou au forfait, où
    aucun impôt préalable ne se déduit et où il ne distingue rien. Relevés : intégration de 85-7b, L1 (« proposition
-   sans genre de SANSIP en TDFN, affichée comme valeur gardée » par le sélecteur, qui ne l'offre pas,
+   sans genre du code « sans impôt préalable » en TDFN, affichée comme valeur gardée » par le sélecteur, qui ne l'offre pas,
    `vat-code-select.ts:221-228`) ; 85-7b P4 LOW-2 ; décision du coordinateur : un test par chemin, **seule exception**
    le fournisseur de paiement d'une société **non inscrite**, qui garde ce code (85-7a, C-0-17 : il n'exige pas
    l'assujettissement).
@@ -67,15 +67,18 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
    - **Étape 0** — rien ne change : le bloc complet sous le total, comme aujourd'hui (l'empreinte `S5-rappel` de
      `tests/fixtures/apres-85-6/` ne bouge pas).
    - **Étape 1** — *« déjà réglé » à gauche* (seulement s'il y a eu un règlement) : le libellé et le montant de
-     « déjà réglé » passent **sur la ligne « reste à payer »**, à gauche, partant de `col_desc` ; le bloc perd une
+     « déjà réglé » passent **sur la ligne « reste à payer »**, à gauche, partant de `col_desc`, au corps
+     `CONDITIONS_TAILLE` (9 pt), en une ligne qui finit avant `col_unit − CONDITIONS_ECART` ; le bloc perd une
      ligne ; aucune information perdue.
    - **Étape 2** — *la note des frais à gauche* (seulement s'il y a des frais) : la note
      (`invoice-pdf-reminder-fees-note`) passe **sur la ligne « frais de rappel »**, à gauche, partant de `col_desc`,
      en une ligne réduite par `raccourcir_a(…, POINTS_DE_SUSPENSION_DU_CORPS)` à la largeur libre (de `col_desc` à
      `col_unit − CONDITIONS_ECART`), au corps des mentions (`MENTION_TAILLE`) ; le bloc perd une ligne.
    - **Étape 3** — *les conditions de paiement à une ligne « … »* : la réduction existante de C-6-22 (`pdf.rs:845-877`),
-     désormais une étape de la même fonction (DRY, AC-4).
-   - **Étape 4** — *le bloc condensé à gauche du total* (C-8a2-7) : plus aucune ligne sous le total pour le rappel ;
+     désormais une étape de la même fonction (DRY, AC-4) ; sans effet (étape sautée) quand les conditions tiennent déjà
+     sur une ligne ou manquent.
+   - **Étape 4** — *le bloc condensé à gauche du total* (C-8a2-7), atteinte seulement si le bloc a au moins une ligne
+     (un rappel sans règlement ni frais n'ajoute rien à sa facture : étape 0) : plus aucune ligne sous le total pour le rappel ;
      **à la place des conditions de paiement** (qui ne s'impriment pas sur ce rappel), des segments séparés par « · »,
      dans cet ordre : « ‹reste à payer› ‹montant› » (toujours ; le total dû si aucun règlement, soit `amount_due`),
      « ‹frais de rappel› ‹montant› » (si frais), « ‹déjà réglé› ‹montant› » (si règlement). Les deux premiers sont
@@ -85,7 +88,8 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
      tient pas après le premier, il passe dans la même zone **à gauche de la dernière ligne du pied** (libre : le
      pied s'imprime à `x_du_pied`, `pdf.rs:967-971`), quand le pied a au moins une ligne imprimée ; (iii) sans ligne de
      pied, la ligne du total passe au corps `MENTION_TAILLE`. « Déjà réglé » se place, entier, sur la première de ces
-     lignes où il tient, sinon il est omis. La note des frais n'est pas imprimée à cette étape (le montant de la QR
+     lignes (la ligne du total, puis la dernière ligne du pied, même si les frais sont déjà sur la première) où il
+     tient, sinon il est omis. La note des frais n'est pas imprimée à cette étape (le montant de la QR
      comprend les frais). *Mesure à la rédaction (Helvetica, largeurs AFM)* : en italien, pied complet
      (`largeur_des_conditions(110.0)` = 87 mm), « Rimanenza da pagare CHF 286.20 · Spese di sollecito CHF 20.00 »
      mesure ≈ 93 mm : une seule ligne à 9 pt ne suffit pas même pour des montants ordinaires ; au pire
@@ -109,7 +113,7 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
    ne peut plus être refusé).
 5. **AC-5 — Manuel R059.** `docs/manual/fr/chapitres/utilisateur/facturation.tex:332` : la limite disparaît ; la règle
    dit ce qui se réduit et dans quel ordre (une phrase par étape au plus, marque `% R059` gardée), et que le rappel
-   d'une facture validée se rend toujours. Elle dit aussi (AC-9) que le montant dû, l'échéance, les frais et la section de paiement ne disparaissent jamais, et que les conditions de paiement de la facture d'origine peuvent manquer à la dernière étape. Pas de PDF commité.
+   d'une facture validée se rend toujours. La marque `% R059` n'est gardée que sur cet item (elle figure aussi dans d'autres chapitres, qu'on ne touche pas). Elle dit aussi (AC-9) que le montant dû, l'échéance, les frais et la section de paiement ne disparaissent jamais, et que les conditions de paiement de la facture d'origine peuvent manquer à la dernière étape. Pas de PDF commité.
 
 ### Partie B — `offert_a_la_methode` sur les chemins sans genre (kesh-core, kesh-api)
 
@@ -142,9 +146,11 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
    - (d′) **aperçu de la revue** (avant toute acceptation : `MemoRevue::codage`, `routes/contrepartie_tva.rs:764`, qui
      appelle `resoudre_codage_in_tx` ; lu par les propositions de rapprochement, `reconciliation.rs:1813`, et par les
      revues des prestataires, `remplir_vat_revue` : `provider_accept.rs:558`, `stripe.rs:139`, `wise.rs:506`) : la
-     revue n'affiche plus ce code en TDFN (`vat` de la ligne sans code proposé) — un test sur la revue d'un
-     prestataire (fichier de `provider-vat-review`, relevé à l'étape 0) **et** un sur les propositions de
-     rapprochement ;
+     revue n'affiche plus ce code en TDFN (`vat` de la ligne sans code proposé) — **un test par HTTP sur
+     `GET /api/v1/paypal/review`** et **un sur `GET /api/v1/reconciliation/proposals`**, tous deux dans
+     `crates/kesh-api/tests/contrepartie_tva_e2e.rs` (le spec Playwright `provider-vat-review.spec.ts` montre la revue
+     par une réponse simulée, `page.route` : il ne peut pas rougir sur ce changement et n'est pas le test) ; Stripe et
+     Wise passent par la même `remplir_vat_revue`, couverte par le test PayPal (écrit au Change Log) ;
    - (e) **exception** : même montage, société **non inscrite** à la date (à côté de `banque_non_assujettie`,
      l. 635) : le code **reste** proposé et la ligne s'écrit comme avant le correctif (le test relit le comportement
      actuel à l'étape 0 et le fige) ;
@@ -210,8 +216,10 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
 10. **AC-10 — `docs/api-external.md`** : le paragraphe « Achat sans impôt préalable » (l. 1024-1033) généralise la
    règle : à une date en TDFN ou au forfait, le code n'est **proposé par aucun chemin** — `GET /vat-codes/proposal`
    avec ou sans contexte (`vatCodeId: null`), `POST /journal-entries/vat-assistant`, l'acceptation d'un rapprochement
-   et des frais de prestataire (PayPal, Wise, Stripe), le recodage ; hors assujettissement, il reste proposé. Phrase
-   « ⚠️ comportement » dans la section des changements de l'Epic 85, sans numéro de version (convention de l'epic :
+   et des frais de prestataire (PayPal, Wise, Stripe), le recodage ; hors assujettissement, il reste proposé. **Et** `docs/api-external.md:1119` : la phrase « Le **rappel** d'une facture qui remplit juste sa page peut, lui, être
+   refusé faute de place (`400 INVOICE_TOO_MANY_LINES_FOR_PDF`) … » est remplacée : le rappel d'une facture validée se
+   rend toujours (⚠️ comportement : ce refus disparaît pour le rappel ; la facture garde son contrôle à la validation).
+   Phrase « ⚠️ comportement » dans la section des changements de l'Epic 85, sans numéro de version (convention de l'epic :
    « depuis la release de l'Epic 85 », remplacée au tag par 85-8b / la liste de contrôle de la release).
 11. **AC-11 — Manuel FR** : `rapports-comptables.tex:944-953` (« Posé comme code par défaut d'un compte de charge, il
    est proposé à la saisie comme tout autre code… Une facture fournisseur ne le propose pas dans une année au taux de
@@ -236,14 +244,14 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
   seulement si une story change le rendu des références » — l'étape 0 du rappel ne change pas `S5`) ; relever le
   comportement actuel de `banque_non_assujettie` (AC-7 (e)) ; relever d'où vient l'échéance du rappel (AC-9 (b)) ;
   relever si 85-8a1 est fusionnée (elle touche `vat_lines.rs` et `rapports-comptables.tex` : le second arrivé garde
-  les deux intentions) ; relever le fichier de test de la revue des prestataires et des propositions de
-  rapprochement (AC-7 (d′)) et l'effet observable de l'appariement (AC-7 (f′)) ; citer le test de `kesh-api` qui
+  les deux intentions) ; relever le montage du test de la revue PayPal et des propositions de
+  rapprochement (AC-7 (d′), `contrepartie_tva_e2e.rs`) et l'effet observable de l'appariement (AC-7 (f′)) ; citer le test de `kesh-api` qui
   affirme « QR = reste dû + frais » d'un rappel (AC-9).
 - [ ] **T1 — Tests d'abord, partie A** (AC-1 à AC-3, AC-9) : écrire les tests rouges (section *Tests prescrits*) ;
   inverser `reminder_block_is_reserved_in_the_capacity_guard`.
 - [ ] **T2 — Repli du rappel** (AC-2, AC-4) : fonction pure de disposition, `Reserve.rappel` en lignes, dessin des
   textes à gauche (étapes 1, 2) et de la ligne condensée (étape 4), conditions de C-6-22 rebranchées ; doc de
-  `controler_les_lignes`.
+  `controler_les_lignes` ; commentaire du pré-filtre de `kesh-api` (`invoice_pdf_service.rs:194`, « plus le bloc de rappel »).
 - [ ] **T3 — Tests d'abord, partie B** (AC-7) : (a) à (g), rouges sur la tête.
 - [ ] **T4 — Règle de méthode dans `proposer_code`** (AC-6) ; sort d'`admet_a_la_methode` ; docs des fonctions
   (`offert_a_la_methode` : « toute proposition à une date assujettie », plus « ligne de facture fournisseur »
@@ -382,11 +390,12 @@ catégorie et méthodes : `code_du_jeu`, ou un code propre `code_propre` aux att
 | `crates/kesh-core/src/accounting/vat_lines.rs` (`proposer_code`), `vat_lines_documents.rs`, leurs tests | B | code + tests |
 | `crates/kesh-api/tests/journal_entries_vat_e2e.rs`, `journal_entries_vat_assistant_e2e.rs`, `contrepartie_tva_e2e.rs`, `vat_pairing_e2e.rs` (ou test du recodage relevé à T0) | B | tests |
 | `docs/manual/fr/chapitres/utilisateur/facturation.tex`, `rapports-comptables.tex` | A, B | manuel |
-| `docs/api-external.md` | B | contrat |
+| `docs/api-external.md` (l. 1024-1033 et 1119) | A, B | contrat |
+| `crates/kesh-api/src/routes/invoice_pdf_service.rs` (doc du pré-filtre, l. 194 « plus le bloc de rappel » ; l. 238 relue) | A | commentaires seuls |
 | `frontend/src/lib/features/vat-codes/vat-code-select.ts` | B | commentaires seuls (T4) |
 
 **Modules** (règle des cinq au plus) : `kesh-qrbill`, `kesh-core` en production ; `kesh-api` en tests ; `frontend`
-pour deux commentaires seuls (T4) — **quatre**.
+pour deux commentaires seuls (T4) — **quatre** (`kesh-api` compte aussi un commentaire de production, `invoice_pdf_service.rs`, AC-5).
 Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le découpage).
 
 ### Recoupements
@@ -491,12 +500,13 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
   libellé « frais compris » dans le reste (perd le montant des frais) ; une ligne sous le total (consommerait de la
   hauteur et casserait l'AC-1). Réversible : dans la fonction pure unique.
 - **Q-8a2-2** — *Quel est le « nouveau délai du rappel » que la garde protège ?* Relevé à la validation P1 : aucun ;
-  un rappel imprime l'échéance de sa facture (AC-9 (b)). **Tranchée comme la conception** (ne pas ajouter de
+  un rappel imprime l'échéance de sa facture (AC-9 (b)). **Tranchée par le coordinateur (confirmée le 2026-12-17) :
+  aucun délai propre au rappel n'entre dans cette story, pas d'issue ; le lieu naturel est la demande de changement
+  sur les niveaux de rappel (CR #2097).** Raisonnement de départ, **comme la conception** (ne pas ajouter de
   fonctionnalité dans un correctif) : la garde porte sur l'échéance que le PDF imprime, à l'en-tête, hors du bloc
-  que le repli réduit ; un délai propre au rappel serait une fonctionnalité, hors de la story. À confirmer par le
-  coordinateur (« à reprendre ailleurs » du rapport P1).
+  que le repli réduit ; un délai propre au rappel serait une fonctionnalité, hors de la story. Confirmée.
 
-*Questions restantes : Q-8a2-2, tranchée, à confirmer.* (Q-8a-2 et Q-8a-3 de 85-8a sont dans 85-8a1.)
+*Questions restantes : aucune* (Q-8a2-2 tranchée et confirmée par le coordinateur). (Q-8a-2 et Q-8a-3 de 85-8a sont dans 85-8a1.)
 
 ## Dev Agent Record
 
@@ -524,4 +534,16 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
   largeur de l'étape 1 testée ; référence « AC-7 du Change Log » de l'AC-11 corrigée ; numéros de ligne de
   `vat_lines.rs` ; commentaires du miroir écran (T4) ; décision du mainteneur du 2026-11-20 nommée (C-8a2-1) ; sites
   touchés listés pour 85-8b (T6) ; specs E2E `reminder-fees` et `vat-assistant` (T8). Statut `drafted` (findings
+  au-dessus de LOW).
+- 2026-12-17 — **Validation P2** (passe complète, modèle B). Avant remédiation : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW.
+  Remédiation P1 relue : largeurs recalculées sur la table AFM de `largeurs.rs` (italien, 9 pt : reste 286.20 = 49,2 mm,
+  frais 20.00 = 40,9 mm, les deux avec « · » = 92,8 mm > 87 ; pire cas 59,3 + 46,8 mm, 108,8 mm sur une ligne > 107 ;
+  sans pied à 7,5 pt 90,6 mm < 107) : justes ; `x_du_pied` 110 / 130, `largeur_des_conditions`, zone libre du pied,
+  `format_du_pied` sans rappel (C-6-14) : justes ; l'étape 4 ne consomme pas de hauteur (conditions à 0 ou 1 ligne : même
+  plancher). MEDIUM-1 : `docs/api-external.md:1119` dit encore que le rappel peut être refusé (`INVOICE_TOO_MANY_LINES_FOR_PDF`) →
+  AC-10 étendu. MEDIUM-2 : l'AC-7 (d′) renvoyait à `provider-vat-review.spec.ts`, qui simule la revue (`page.route`) →
+  test par HTTP sur `GET /paypal/review` et `GET /reconciliation/proposals` dans `contrepartie_tva_e2e.rs`. LOW remédiés :
+  commentaire de production `invoice_pdf_service.rs:194` (AC-5 et table des fichiers) ; étape 1 (corps, largeur) ; étape 3
+  sautée quand sans effet ; étape 4 seulement si le bloc a une ligne ; place de « déjà réglé » ; marque R059 ; nom de
+  code du jeu retiré du contexte. Q-8a2-2 marquée tranchée par le coordinateur. Statut `drafted` (findings
   au-dessus de LOW).
