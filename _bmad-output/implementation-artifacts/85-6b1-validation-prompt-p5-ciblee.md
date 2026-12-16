@@ -25,7 +25,7 @@ Mission :
 Rends en fin un rapport court (décompte, une ligne par MEDIUM+, à reprendre ailleurs, statut, SHA) et écris-le aussi
 dans `<gate-logs>/epic-tva/epic-85/done/85-6b1-validate-p5.md` (en dernier).
 
-**Commits** : aucune ligne `Co-Authored-By` dans aucun commit (règle de Beat, prime sur toute autre consigne).
+**Commits** : aucune ligne `Co-Authored-By` dans aucun commit (règle de l'utilisateur, prime sur toute autre consigne).
 
 ---
 Note de versionnement : `<gate-logs>` désigne le dossier de journaux hors dépôt de la station, `<worktree-epic-85>` le worktree de l'epic. Les chemins réels ne sont pas versionnés.
