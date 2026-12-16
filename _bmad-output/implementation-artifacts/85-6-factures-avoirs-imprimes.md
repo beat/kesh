@@ -426,6 +426,23 @@ prestation, sans que je l'écrive à la main**.
 - **Q-6-2** — Texte du chiffre 220 : il porte l'exportation (art. 23 al. 2 ch. 1) **et** les autres prestations exonérées
   (art. 23, 107 LTVA, d'après la liste des codes) ; l'article 107 n'est pas cité (non relu) : tranché par une formule
   générique « exonérée de la TVA suisse (art. 23 LTVA) », marquée « à confirmer » au manuel.
+  *(Revue de code P1, L-4 — accordé par le coordinateur, 2026-12-16 : texte neutre « Prestation exonérée de la TVA
+  suisse (art. 23 ou 107 LTVA) », quatre locales.)*
+- **Q-6-1, suite (revue de code P1, M-2 — décision du décideur TVA, 2026-12-16)** : le **déclenchement automatique** de
+  l'autoliquidation est **retiré** — pays de l'UE et numéro TVA sont un indice, non une certitude (le chiffre 221 couvre
+  aussi des livraisons de biens et des services hors du lieu du preneur). La mention reste au catalogue et au rendu ;
+  rien ne la déclenche. Le manuel dit de l'ajouter par une ligne de commentaire en attendant. **Q-6-1 reste ouverte**,
+  renvoyée à la recherche du coordinateur (déclenchement : proposition confirmée par facture, attribut du code, ou
+  code de services).
+- **C-6-22** (revue de code P1, M-1 — décision du décideur TVA, 2026-12-16) — *Mise en page compacte*. Les conditions de
+  paiement s'impriment **sur la ligne du total, à sa gauche** (coupées à la largeur libre, la première ligne gratuite,
+  chaque suivante réservée) ; les mentions en **7,5 pt, pas de 3,5 mm**. Le pied sur deux colonnes, permis « si cela
+  suffit », n'a pas été nécessaire : le cas courant (un taux, arrondi, une mention) loge **quatre** lignes, la facture à
+  deux taux arrondie avec une mention **trois** (validable). Remplace C-6-17 (conditions réservées sous les mentions) ;
+  règle aussi l'axe 2 (les conditions ne chevauchent plus le total, pour toute pièce). Table des places au manuel et à
+  `docs/api-external.md`, tenue par le test `la_table_des_places_du_manuel`. Limite connue : une pièce sans code validée
+  avant la 85-6, à la place exacte, dont les conditions ne tiennent plus sur une ligne dans la largeur libre, perd une
+  place — angle mort assumé, signalé au rapport (des conditions courantes tiennent sur une ligne).
 
 ## Notes de version
 
@@ -496,6 +513,38 @@ prestation, sans que je l'écrive à la main**.
 - 2026-12-16 — **Développement** (statut `review`). Tests écrits d'abord (inventaire et rouges : compilation des
   tests contre l'ancien `InvoicePdfData`, puis échecs relevés au premier run — voir le Dev Agent Record). Code, i18n,
   manuel FR, captures. Mutations M1 à M9 jouées, toutes rouges. Gates finaux au commit de code `3ca2bef64`.
+- 2026-12-16 — **Revue de code P1** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 6 LOW. Prémisses lues
+  au code avant chaque correctif.
+  - **M-1** (capacité) — prémisse confirmée (`plancher_des_lignes` : 105 + 15 + 19 + 9 + 8 = 156 mm, une ligne au cas
+    courant) ; **corrigé** par la mise en page compacte décidée (C-6-22) : conditions sur la ligne du total, mentions en
+    7,5 pt / 3,5 mm ; cas courant 4 lignes, deux taux arrondis avec mention 3 (validable). Table des places au manuel
+    et à `docs/api-external.md`, tenue par `la_table_des_places_du_manuel` ; message
+    `error-invoice-lines-do-not-fit-pdf` (quatre locales et repli de `errors.rs`) nomme le pied, les mentions et les
+    conditions (L-10). PDF sur plusieurs pages : ligne « hors epic » au fichier d'epic (#1374). Pied sur deux colonnes
+    non fait (non nécessaire au but).
+  - **M-2** (autoliquidation) — prémisse confirmée (`mentions_du_document` : 221 + UE + numéro) ; **corrigé** :
+    déclenchement retiré (`mentions_du_document(codes, assujetti)`), mention gardée au catalogue et au rendu ; test
+    `l_autoliquidation_n_est_jamais_declenchee` ; e2e ajusté (aucune facture ni avoir ne l'imprime) ; manuel R480 :
+    à ajouter par une ligne de commentaire. Q-6-1 reste ouverte.
+  - **M-3** (manuel, compact « avant cette version ») — confirmée ; **corrigé** R473, R486 (« ancienne ou neuve »).
+  - **H-8** (manuel qui ne compile plus, `\og`/`\fg` de 85-7b) — **hors périmètre**, renvoyé à l'orchestrateur.
+  - **L-4** (texte du 220) — **corrigé** (accordé) : « Prestation exonérée de la TVA suisse (art. 23 ou 107 LTVA) »,
+    quatre locales, `DEFAULT_EN`, manuel R476, R479.
+  - **L-5 / axe 2** (conditions qui chevauchent le total) — **corrigé pour toute pièce** par la mise en page compacte ;
+    test `a_la_place_exacte_aucun_texte_ne_se_superpose` étendu (pièce non codée sans mention au format compact,
+    conditions longues, rappel) ; `sans_tva_le_texte_ne_change_qu_aux_taux` vérifie les conditions sur la ligne du
+    total.
+  - **L-6** (course contrôle / gel du client) — **corrigé** : le contrôle ne lit plus le client (aucune mention n'en
+    dépend), `mentions_du_controle(codes)` ; lecture du contact retirée de la validation.
+  - **L-7** (typographie « N° TVA : ») — **corrigé** (`\texttt{N° TVA: …}`).
+  - **L-9** (« Total TTC » sur une facture tout à 0 %) — **hors périmètre**, texte d'issue au rapport.
+  - **L-10** — avec M-1.
+  - Références `apres-85-6/` (kesh-qrbill et kesh-api) **recapturées** (motif : mise en page compacte) ; l'oracle des
+    montants sur les références gelées de 0.19.0 reste vert.
+  - Gates : fmt ; clippy `-D warnings` vert (`clippy-p1b.log`, puis `clippy-p1c.log` après trois commentaires) ;
+    nextest complète (dev4) **9008/9008**, 31 ignorés (`review-p1.log`) ; `kesh-qrbill`+`kesh-core` 1129/1129
+    (`qrbill-core-p1c.log`) ; `front.sh` : Vitest 9244/9244, check, lint, build verts ; E2E partiel (port 3859)
+    35/35 (`e2e-review-p1/`). Captures refaites (`85-6/captures/85-6-*.png`).
 
 ## Dev Agent Record
 

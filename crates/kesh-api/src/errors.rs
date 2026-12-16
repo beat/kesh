@@ -4197,7 +4197,7 @@ pub(crate) fn message_trop_de_lignes_pdf(n: usize) -> String {
 /// des désignations » : une désignation s'imprime sur une ligne, la raccourcir ne libère rien.
 pub(crate) fn message_lignes_hors_page(besoin: usize, place: usize) -> String {
     let fallback = format!(
-        "Les lignes de cette facture ne tiennent pas sur la page de son PDF : elles demandent {besoin} lignes, la page en offre {place}. Retirez des lignes, raccourcissez les commentaires, ou répartissez les lignes sur deux factures. La facture reste un brouillon."
+        "Les lignes de cette facture ne tiennent pas sur la page de son PDF : elles demandent {besoin} lignes, la page en offre {place}, une fois placés le pied de TVA, les mentions de TVA et les conditions de paiement. Retirez des lignes, raccourcissez les commentaires ou les conditions de paiement, ou répartissez les lignes sur deux factures. La facture reste un brouillon."
     );
     let mut args = FluentArgs::new();
     args.set("besoin", besoin as i64);

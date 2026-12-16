@@ -875,7 +875,7 @@ invoice-pdf-vat-on = on
 invoice-pdf-company-vat-number = VAT No.
 invoice-pdf-customer-vat-number = Customer VAT No.
 invoice-pdf-country = Country
-invoice-pdf-mention-exempt = Export or supply exempt from Swiss VAT (art. 23 VAT Act)
+invoice-pdf-mention-exempt = Supply exempt from Swiss VAT (art. 23 or 107 VAT Act)
 invoice-pdf-mention-abroad = Supply made abroad, not subject to Swiss VAT
 invoice-pdf-mention-reverse-charge = Reverse charge: VAT payable by the recipient
 invoice-pdf-mention-reporting-procedure = Transfer under the notification procedure (art. 38 VAT Act)
@@ -4665,7 +4665,7 @@ projects-reassign-confirm = Confirm
 projects-reassign-done = Analytical account changed.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
-error-invoice-lines-do-not-fit-pdf = The lines of this invoice do not fit on the page of its PDF: they need { $besoin } lines, the page offers { $place }. Remove lines, shorten the comments, or split the lines across two invoices. The invoice remains a draft.
+error-invoice-lines-do-not-fit-pdf = The lines of this invoice do not fit on the page of its PDF: they need { $besoin } lines, the page offers { $place } once the VAT footer, the VAT notes and the payment terms are placed. Remove lines, shorten the comments or the payment terms, or split the lines across two invoices. The invoice remains a draft.
 
 # Epic 49 — Story 49-1c (#1242) : la ligne de commentaire de la facture client
 invoice-line-add-comment = Comment

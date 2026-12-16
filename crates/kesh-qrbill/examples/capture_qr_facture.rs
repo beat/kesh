@@ -18,7 +18,7 @@
 //!
 //! Story 85-6 (AC-15) : les pièces `85-6-*.pdf` — facture à deux taux avec son pied (en
 //! français et en allemand), exportation (mention, sans pied), prestation à l'étranger à un
-//! client de l'UE (autoliquidation, N° TVA du client, pays), avoir, pièce ancienne au format
+//! client de l'UE (mention 221, N° TVA du client, pays), avoir, pièce ancienne au format
 //! compact, émetteur assujetti sans IDE (N° TVA dans le bloc de droite).
 
 use std::path::PathBuf;
@@ -267,7 +267,7 @@ fn pieces_85_6() -> Vec<(&'static str, &'static str, bool, InvoicePdfData)> {
     let mut ue = codee(
         "F-2026-0203",
         vec![ligne_85("Conseil (prestation à l'étranger)", 250_000, 0)],
-        vec![MentionTva::ALetranger, MentionTva::Autoliquidation],
+        vec![MentionTva::ALetranger],
     );
     ue.debtor_name = "Muster GmbH".into();
     ue.debtor_address_lines = vec!["Hauptstrasse 1".into(), "10115 Berlin".into()];

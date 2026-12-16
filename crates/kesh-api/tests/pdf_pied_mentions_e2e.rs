@@ -1,5 +1,5 @@
 //! Story 85-6 — la facture et l'avoir imprimés, **par la base et le HTTP** : le pied, les
-//! mentions de TVA appelées par le chiffre des codes des lignes, l'autoliquidation, les
+//! mentions de TVA appelées par le chiffre des codes des lignes (sans autoliquidation), les
 //! numéros TVA (société, client) et le pays, la date lue (celle de la facture, celle de
 //! l'avoir), la réserve prudente des mentions à la validation, et le PDF figé servi tel
 //! quel. Codes créés par genre et chiffre (jamais par un nom du jeu suisse). Fixtures
@@ -184,14 +184,15 @@ fn texte(octets: &[u8]) -> String {
 
 const MENTION_ETRANGER: &str = "Prestation fournie à l'étranger, non soumise à la TVA suisse";
 const MENTION_AUTOLIQUIDATION: &str = "Autoliquidation par le destinataire (reverse charge)";
-const MENTION_EXPORT: &str = "Exportation ou prestation exonérée de la TVA suisse (art. 23 LTVA)";
+const MENTION_EXPORT: &str = "Prestation exonérée de la TVA suisse (art. 23 ou 107 LTVA)";
 const NUMERO_SOCIETE: &str = "N° TVA: CHE-109.322.551 TVA";
 
-/// **AC-2, AC-7, AC-9, AC-10, AC-11** — une facture codée d'une société assujettie à sa date,
-/// à un client allemand qui a un numéro TVA : le pied (net, TVA par taux avec sa base, brut),
-/// la mention de la prestation à l'étranger et l'autoliquidation, le N° TVA du client et son
-/// pays, le N° TVA de la société dans le bloc de droite (elle n'a pas d'IDE). L'avoir
-/// (daté dans l'inscription) reprend le pays et le numéro de sa facture, et ses mentions.
+/// **AC-2, AC-7, AC-10, AC-11 ; revue P1, M-2** — une facture codée d'une société assujettie
+/// à sa date, à un client allemand qui a un numéro TVA : le pied (net, TVA par taux avec sa
+/// base, brut), la mention de la prestation à l'étranger — **sans** autoliquidation (son
+/// déclenchement est retiré, Q-6-1) —, le N° TVA du client et son pays, le N° TVA de la
+/// société dans le bloc de droite (elle n'a pas d'IDE). L'avoir (daté dans l'inscription)
+/// reprend le pays et le numéro de sa facture, et ses mentions.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn facture_et_avoir_codes_portent_pied_mentions_et_numeros(pool: MySqlPool) {
     let m = monter(&pool).await;
@@ -213,7 +214,6 @@ async fn facture_et_avoir_codes_portent_pied_mentions_et_numeros(pool: MySqlPool
         "TVA 8,1 % sur CHF 1'000.00",
         "Brut",
         MENTION_ETRANGER,
-        MENTION_AUTOLIQUIDATION,
         "N° TVA client: DE123456789",
         "Pays: DE",
         NUMERO_SOCIETE,
@@ -226,6 +226,10 @@ async fn facture_et_avoir_codes_portent_pied_mentions_et_numeros(pool: MySqlPool
         );
     }
     assert!(!facture.contains(MENTION_EXPORT), "aucun code 220");
+    assert!(
+        !facture.contains(MENTION_AUTOLIQUIDATION),
+        "autoliquidation non déclenchée"
+    );
 
     let (s, cn) = envoyer(
         &m.c,
@@ -239,7 +243,6 @@ async fn facture_et_avoir_codes_portent_pied_mentions_et_numeros(pool: MySqlPool
     let avoir = texte(&pdf(&m, &format!("/api/v1/credit-notes/{avoir_id}/pdf")).await);
     for attendu in [
         MENTION_ETRANGER,
-        MENTION_AUTOLIQUIDATION,
         "N° TVA client: DE123456789",
         "Pays: DE",
         NUMERO_SOCIETE,
@@ -249,6 +252,7 @@ async fn facture_et_avoir_codes_portent_pied_mentions_et_numeros(pool: MySqlPool
             "avoir : « {attendu} » absent de {avoir}"
         );
     }
+    assert!(!avoir.contains(MENTION_AUTOLIQUIDATION));
 }
 
 /// **AC-8, C-6-13** — la date lue est celle du document : une facture datée dans
@@ -293,16 +297,20 @@ async fn l_avoir_lit_l_assujettissement_a_sa_propre_date(pool: MySqlPool) {
     assert!(avoir.contains("Pays: DE"), "{avoir}");
 }
 
-/// **AC-4, C-6-11, M6** — une pièce codée d'exportation, à une date non assujettie : la
-/// validation réserve sa mention comme si la date l'était. Huit lignes (la place sans
-/// mention) sont refusées ; sept sont acceptées, et, une inscription posée ensuite avec
-/// effet rétroactif, la facture se rend **sans refus**, sa mention imprimée.
+/// **AC-4, C-6-11, M6** — une pièce codée d'exportation et de prestation à l'étranger, à une
+/// date non assujettie : la validation réserve ses deux mentions comme si la date l'était.
+/// Huit lignes (la place sans mention) sont refusées ; sept sont acceptées, et, une
+/// inscription posée ensuite avec effet rétroactif, la facture se rend **sans refus**, ses
+/// mentions imprimées.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn une_inscription_retroactive_ne_rend_aucune_facture_inimprimable(pool: MySqlPool) {
     let m = monter(&pool).await;
     let lignes = |n: usize| {
         (0..n)
-            .map(|i| ligne(&format!("Machine {i}"), "100.00", "0", m.export))
+            .map(|i| {
+                let code = if i % 2 == 0 { m.export } else { m.etranger };
+                ligne(&format!("Machine {i}"), "100.00", "0", code)
+            })
             .collect::<Vec<_>>()
     };
     let huit = creer(&m, "2026-03-10", lignes(8)).await;
@@ -316,6 +324,7 @@ async fn une_inscription_retroactive_ne_rend_aucune_facture_inimprimable(pool: M
     inscrire_du_au(&m, d(2025, 1, 1), None).await;
     let facture = texte(&pdf(&m, &format!("/api/v1/invoices/{sept}/pdf")).await);
     assert!(facture.contains(MENTION_EXPORT), "{facture}");
+    assert!(facture.contains(MENTION_ETRANGER), "{facture}");
 }
 
 /// **AC-3, AC-16** — un PDF figé est servi tel quel : après son gel, ce qui changerait son

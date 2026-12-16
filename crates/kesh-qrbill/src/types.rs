@@ -447,7 +447,7 @@ const DEFAULT_EN: &[&str] = &[
     "VAT No.",
     "Customer VAT No.",
     "Country",
-    "Export or supply exempt from Swiss VAT (art. 23 VAT Act)",
+    "Supply exempt from Swiss VAT (art. 23 or 107 VAT Act)",
     "Supply made abroad, not subject to Swiss VAT",
     "Reverse charge: VAT payable by the recipient",
     "Transfer under the notification procedure (art. 38 VAT Act)",

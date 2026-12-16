@@ -575,7 +575,7 @@ mod tests {
         let tva = TvaDuDocument {
             mentions: vec![
                 kesh_core::accounting::mentions_tva::MentionTva::ALetranger,
-                kesh_core::accounting::mentions_tva::MentionTva::Autoliquidation,
+                kesh_core::accounting::mentions_tva::MentionTva::Exclue,
             ],
             numero_societe: Some("CHE109322551".into()),
             numero_client: Some("FR12345678901".into()),

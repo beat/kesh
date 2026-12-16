@@ -155,7 +155,7 @@ fn pied_d_avant(lignes: &[InvoiceLinePdf], arrondi: Decimal) -> Pied {
             }),
         }
     }
-    par_taux.sort_by(|a, b| b.taux.cmp(&a.taux));
+    par_taux.sort_by_key(|t| std::cmp::Reverse(t.taux));
     let brut: Decimal = par_taux.iter().map(|t| t.brut).sum();
     Pied {
         net,
@@ -501,22 +501,45 @@ fn aucun_montant_ne_change() {
 /// **AC-16 (Story 85-6) — la preuve que le format n'a pas bougé ailleurs** : pour une pièce
 /// sans TVA ni arrondi (S3, S6), le texte extrait d'avant (référence gelée de 0.19.0) et de
 /// maintenant sont égaux — positions comprises — une fois chaque taux remplacé par un même
-/// jeton des deux côtés.
+/// jeton des deux côtés — **hors les conditions de paiement**, qui ont changé de place par
+/// décision (revue P1 de la 85-6, M-1 et axe 2 : sur la ligne du total, à sa gauche, au lieu
+/// de 8 mm plus bas, où elles chevauchaient le total à la place exacte) ; le test vérifie
+/// leur nouvelle place.
 #[test]
 fn sans_tva_le_texte_ne_change_qu_aux_taux() {
+    let conditions = "Payment terms: 30 jours net";
     for nom in ["S3-facture-huit-lignes", "S6-facture-non-assujettie"] {
         let pdf = scenarios()
             .into_iter()
             .find(|(n, _)| *n == nom)
             .map(|(_, pdf)| pdf)
             .expect("scénario");
-        let avant = taux_normalises(textes_de_reference(nom));
-        let apres = taux_normalises(empreinte(&pdf).textes);
+        let sans_conditions = |textes: Vec<(f32, f32, String)>| {
+            taux_normalises(textes)
+                .into_iter()
+                .filter(|(_, _, t)| t != conditions)
+                .collect::<Vec<_>>()
+        };
+        let avant = sans_conditions(textes_de_reference(nom));
+        let textes = empreinte(&pdf).textes;
+        let apres = sans_conditions(textes.clone());
         assert!(
             avant.iter().any(|(_, _, t)| t == "<taux>"),
             "{nom} : la référence doit imprimer des taux"
         );
         assert_eq!(avant, apres, "{nom}");
+        let y_de = |t: &str| {
+            textes
+                .iter()
+                .find(|(_, _, x)| x == t)
+                .map(|(_, y, _)| *y)
+                .unwrap_or_else(|| panic!("{nom} : « {t} » absent"))
+        };
+        assert_eq!(
+            y_de(conditions),
+            y_de("Total (incl. VAT)"),
+            "{nom} : les conditions sur la ligne du total"
+        );
     }
 }
 

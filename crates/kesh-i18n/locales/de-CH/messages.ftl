@@ -875,7 +875,7 @@ invoice-pdf-vat-on = auf
 invoice-pdf-company-vat-number = MWST-Nr.
 invoice-pdf-customer-vat-number = MWST-Nr. Kunde
 invoice-pdf-country = Land
-invoice-pdf-mention-exempt = Ausfuhr oder von der Schweizer MWST befreite Leistung (Art. 23 MWSTG)
+invoice-pdf-mention-exempt = Von der Schweizer MWST befreite Leistung (Art. 23 oder 107 MWSTG)
 invoice-pdf-mention-abroad = Im Ausland erbrachte Leistung, nicht der Schweizer MWST unterstellt
 invoice-pdf-mention-reverse-charge = Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge)
 invoice-pdf-mention-reporting-procedure = Übertragung im Meldeverfahren (Art. 38 MWSTG)
@@ -4659,7 +4659,7 @@ projects-reassign-confirm = Bestätigen
 projects-reassign-done = Analytisches Konto geändert.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
-error-invoice-lines-do-not-fit-pdf = Die Positionen dieser Rechnung passen nicht auf die Seite ihres PDFs: Benötigt werden { $besoin } Zeilen, die Seite bietet { $place }. Entfernen Sie Positionen, kürzen Sie die Kommentare oder verteilen Sie die Positionen auf zwei Rechnungen. Die Rechnung bleibt ein Entwurf.
+error-invoice-lines-do-not-fit-pdf = Die Positionen dieser Rechnung passen nicht auf die Seite ihres PDFs: Benötigt werden { $besoin } Zeilen, die Seite bietet { $place }, nachdem der MWST-Fuss, die MWST-Vermerke und die Zahlungsbedingungen platziert sind. Entfernen Sie Positionen, kürzen Sie die Kommentare oder die Zahlungsbedingungen oder verteilen Sie die Positionen auf zwei Rechnungen. Die Rechnung bleibt ein Entwurf.
 
 # Epic 49 — Story 49-1c (#1242) : la ligne de commentaire de la facture client
 invoice-line-add-comment = Kommentar

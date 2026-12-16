@@ -142,12 +142,7 @@ impl TvaDuDocument {
             vat_settings::status_and_number_at(pool, company_id, date).await?;
         let assujetti = matches!(statut, StatutTva::Assujetti { .. });
         Ok(Self {
-            mentions: mentions_du_document(
-                codes,
-                assujetti,
-                pays.as_deref(),
-                numero_client.as_deref(),
-            ),
+            mentions: mentions_du_document(codes, assujetti),
             numero_societe,
             numero_client,
             pays,
@@ -164,16 +159,12 @@ impl TvaDuDocument {
 }
 
 /// Story 85-6 (AC-4, C-6-11) — les mentions que **le contrôle de la validation** réserve :
-/// celles des codes des lignes et du client tel que la validation le figera
-/// (`address_country`, `vat_number` du contact), **comme si la date était assujettie** —
-/// une inscription posée plus tard avec effet rétroactif ferait apparaître au rendu des
-/// mentions que le contrôle n'aurait pas comptées.
-pub(crate) fn mentions_du_controle(
-    codes: &[CodeDeMention],
-    pays: Option<&str>,
-    numero_client: Option<&str>,
-) -> Vec<MentionTva> {
-    mentions_du_document(codes, true, pays, numero_client)
+/// celles des codes des lignes, **comme si la date était assujettie** — une inscription
+/// posée plus tard avec effet rétroactif ferait apparaître au rendu des mentions que le
+/// contrôle n'aurait pas comptées. Aucune ne dépend plus du client (revue P1, M-2 :
+/// autoliquidation non déclenchée), d'où aucune course avec le gel du client (L-6).
+pub(crate) fn mentions_du_controle(codes: &[CodeDeMention]) -> Vec<MentionTva> {
+    mentions_du_document(codes, true)
 }
 
 /// Borne v0.1 (grossière) du nombre de **lignes de la pièce** d'un PDF de facture A4
@@ -226,10 +217,11 @@ fn lignes_pdf(lines: &[InvoiceLine]) -> Vec<InvoiceLinePdf> {
 /// validation le figera** (la pièce selon sa règle, arrondi `Calcule` d'après le réglage
 /// `round_to_5_centimes` de la société, Story 85-3 — le même calcul que `validate_invoice`,
 /// jamais un second), les mentions de [`mentions_du_controle`] (Story 85-6, réserve prudente)
-/// et la présence des conditions de paiement. Le contrôle se fait **dans les quatre
-/// langues** (Story 85-6) : la langue du document est celle du client au premier rendu, qui
-/// peut changer après la validation, et une mention coupée en plus de lignes dans une langue
-/// ne doit rendre aucune facture validée inimprimable. D'abord le contrôle géométrique de
+/// et le texte des conditions de paiement (à gauche du total, coupé à sa largeur). Le contrôle
+/// se fait **dans les quatre langues** (Story 85-6) : la langue du document est celle du
+/// client au premier rendu, qui peut changer après la validation, et une mention ou des
+/// conditions coupées en plus de lignes dans une langue ne doivent rendre aucune facture
+/// validée inimprimable. D'abord le contrôle géométrique de
 /// `kesh-qrbill` ([`kesh_qrbill::controler_les_lignes`] : lignes imprimées et place), **puis**
 /// le pré-filtre ([`depasse_le_prefiltre`] : lignes de la pièce et [`MAX_LINES_PER_PDF`]) —
 /// dans cet ordre, le refus du pré-filtre ne se lit que pour une pièce que le contrôle
@@ -246,7 +238,7 @@ pub(crate) fn controler_la_capacite_du_pdf(
     regle: kesh_core::accounting::VatRounding,
     round_to_5_centimes: bool,
     mentions: &[MentionTva],
-    avec_conditions: bool,
+    conditions: Option<&str>,
     bundle: &kesh_i18n::I18nBundle,
 ) -> Result<(), AppError> {
     let pied = kesh_db::repositories::invoices::pied_des_lignes(
@@ -266,7 +258,7 @@ pub(crate) fn controler_la_capacite_du_pdf(
             &pied,
             mentions,
             &build_i18n(bundle, locale),
-            avec_conditions,
+            conditions,
         )
         .map_err(|hors| AppError::InvoiceLinesDoNotFitPdf {
             besoin: hors.besoin,
@@ -1432,9 +1424,8 @@ mod tests {
     /// chiffre 220 n'en appelle aucune.
     #[test]
     fn la_mention_se_lit_par_le_chiffre_et_non_par_le_nom() {
-        let mention = |c: &VatCode| {
-            mentions_du_controle(&[code_de_mention(c).expect("genre connu")], None, None)
-        };
+        let mention =
+            |c: &VatCode| mentions_du_controle(&[code_de_mention(c).expect("genre connu")]);
         let exportation = code_fictif("EXPORT", "sale", Some(220));
         let renomme = code_fictif("ZZZ-RENOMME", "sale", Some(220));
         assert_eq!(mention(&exportation), vec![MentionTva::Exoneree]);
@@ -1457,14 +1448,12 @@ mod tests {
             chiffre: Some(221),
         }];
         assert_eq!(
-            mentions_du_controle(&a_l_etranger, Some("DE"), Some("DE123456789")),
-            vec![MentionTva::ALetranger, MentionTva::Autoliquidation]
+            mentions_du_controle(&a_l_etranger),
+            vec![MentionTva::ALetranger]
         );
         // Le rendu d'une date non assujettie, lui, n'en imprime aucune : moins de lignes
         // que le contrôle n'en a réservé.
-        assert!(
-            mentions_du_document(&a_l_etranger, false, Some("DE"), Some("DE123456789")).is_empty()
-        );
+        assert!(mentions_du_document(&a_l_etranger, false).is_empty());
     }
 
     /// Le code de production d'une source, sans son module `#[cfg(test)]` (qui lit ces
@@ -1853,7 +1842,7 @@ mod tests {
     #[test]
     fn invoice_pdf_carries_the_vat_of_the_document() {
         let tva = TvaDuDocument {
-            mentions: vec![MentionTva::ALetranger, MentionTva::Autoliquidation],
+            mentions: vec![MentionTva::ALetranger, MentionTva::Exclue],
             numero_societe: Some("CHE109322551".into()),
             numero_client: Some("DE123456789".into()),
             pays: Some("DE".into()),

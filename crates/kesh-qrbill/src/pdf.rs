@@ -828,17 +828,22 @@ fn draw_invoice_section(
         &inv.lines,
         &inv.pied,
         mentions.len(),
-        inv.payment_terms.is_some(),
+        inv.payment_terms.as_deref(),
+        i18n,
         content_floor,
     );
     let recap = lignes_du_pied(&inv.pied, inv.currency.code(), i18n, format);
     // Les libellés du pied complet partent de `col_qty` (C-6-9), le filet et le total
     // avec eux ; sans pied, ou au format compact, de `col_unit` comme avant.
-    let x_du_pied = if format == FormatDuPied::Complet && !recap.is_empty() {
-        col_qty
-    } else {
-        col_unit
-    };
+    let x_du_pied = x_du_pied(format, !recap.is_empty());
+    // Les conditions de paiement, à gauche du total (revue P1, M-1 : mise en page
+    // compacte), coupées à la largeur libre ; leurs lignes au-delà de la première sont
+    // réservées par la garde.
+    let conditions = lignes_des_conditions(
+        inv.payment_terms.as_deref(),
+        i18n,
+        largeur_des_conditions(x_du_pied),
+    );
 
     // Défense — capacité visuelle dépassée (lignes + récap TVA). On refuse proprement
     // plutôt que tronquer ou chevaucher la zone sous le plancher (QR pour une facture).
@@ -854,7 +859,7 @@ fn draw_invoice_section(
             pied: recap.len(),
             mentions: mentions.len(),
             notes: notes.len(),
-            conditions: inv.payment_terms.is_some(),
+            conditions: conditions.len(),
             rappel: inv.reminder.as_ref(),
         },
     );
@@ -956,17 +961,26 @@ fn draw_invoice_section(
         helv_bold,
     );
 
+    // Story 85-6 (revue P1, M-1 et axe 2) — les conditions de paiement, à gauche du total
+    // et sur sa ligne : elles ne le chevauchent plus, et ne coûtent une ligne qu'au-delà de
+    // la première (réservée, `Reserve::conditions`).
+    for (k, ligne) in conditions.iter().enumerate() {
+        if k > 0 {
+            ty -= CONDITIONS_PAS;
+        }
+        layer.use_text(ligne, CONDITIONS_TAILLE, Mm(col_desc), Mm(ty), helv);
+    }
+
     // Story 85-6 (AC-4, AC-7, C-6-1) — les mentions, sous le total, sur toute la largeur,
-    // coupées sans rien tronquer (une mention légale ne se tronque pas) ; réservées.
+    // en plus petit corps (revue P1, M-1), coupées sans rien tronquer (une mention légale
+    // ne se tronque pas) ; réservées.
     for mention in &mentions {
         ty -= MENTION_PAS;
-        layer.use_text(mention, COMMENTAIRE_TAILLE, Mm(col_desc), Mm(ty), helv);
+        layer.use_text(mention, MENTION_TAILLE, Mm(col_desc), Mm(ty), helv);
     }
 
     // Story 25-4-b2 (#416) — le bloc du rappel, sous le total. Sa hauteur est
-    // RÉSERVÉE dans `plancher_des_lignes` (garde `TooManyLines`) : ⛔ ne pas le traiter
-    // comme `payment_terms` ci-dessous, qui se contente de clamper et tasserait
-    // le bloc sur la zone de paiement au lieu de refuser.
+    // RÉSERVÉE dans `plancher_des_lignes` (garde `TooManyLines`).
     if let Some(r) = &inv.reminder {
         for line in reminder_lines(r, i18n, inv.currency.code()) {
             ty -= REMINDER_LINE_STEP;
@@ -982,20 +996,6 @@ fn draw_invoice_section(
                 layer.use_text(amount, 9.0, Mm(col_tot), Mm(ty), font);
             }
         }
-    }
-
-    // Les conditions de paiement : bornées au plancher (`content_floor + 5`). Avec des
-    // mentions, leur descente est réservée (Story 85-6, `Reserve::conditions`) : elles
-    // ne remontent jamais sur la dernière mention.
-    if let Some(terms) = &inv.payment_terms {
-        ty -= CONDITIONS_PAS;
-        layer.use_text(
-            format!("{}: {}", i18n.get("invoice-pdf-payment-terms"), terms),
-            9.0,
-            Mm(col_desc),
-            Mm(ty.max(content_floor + 5.0)),
-            helv,
-        );
     }
 
     Ok(())
@@ -1034,49 +1034,81 @@ fn ordonnee_premiere_ligne() -> f32 {
 
 /// Pas d'une ligne du pied, en mm.
 const PIED_PAS: f32 = 4.5;
-/// Pas d'une ligne de mention, sous le total, en mm (Story 85-6).
-const MENTION_PAS: f32 = 4.5;
+/// Taille d'une mention de TVA, en pt : plus petite que le corps (revue P1 de la 85-6, M-1,
+/// décision du décideur TVA : mise en page compacte).
+const MENTION_TAILLE: f32 = 7.5;
+/// Pas d'une ligne de mention, sous le total, en mm (Story 85-6) — à 7,5 pt.
+const MENTION_PAS: f32 = 3.5;
 /// Pas d'une ligne de note, sous le tableau, en mm (Story 85-6, C-6-14).
 const NOTE_PAS: f32 = 4.5;
-/// Descente du dernier texte dessiné aux conditions de paiement, en mm.
-const CONDITIONS_PAS: f32 = 8.0;
+/// Taille des conditions de paiement, en pt (celle du corps).
+const CONDITIONS_TAILLE: f32 = 9.0;
+/// Pas d'une ligne des conditions de paiement au-delà de la première, en mm.
+const CONDITIONS_PAS: f32 = 4.5;
+/// Espace gardé entre la fin des conditions de paiement et le libellé du total, en mm.
+const CONDITIONS_ECART: f32 = 3.0;
 
 /// Ce que la garde réserve sous le tableau des lignes (Story 85-6) : le nombre de lignes du
 /// pied ([`lignes_du_pied`]), de mentions ([`lignes_de_mentions`]) et de notes
-/// ([`lignes_de_note`]), la présence des conditions de paiement et le rappel.
+/// ([`lignes_de_note`]), les lignes des conditions de paiement ([`lignes_des_conditions`] :
+/// la première est sur la ligne du total, seules les suivantes coûtent) et le rappel.
 struct Reserve<'a> {
     pied: usize,
     mentions: usize,
     notes: usize,
-    conditions: bool,
+    conditions: usize,
     rappel: Option<&'a ReminderPdf>,
 }
 
 /// Le plancher des lignes : une ligne ne se dessine pas sous lui (garde `ty < plancher`).
 /// `content_floor` (le séparateur QR d'une facture, `CONTENT_FLOOR_NO_QR` d'un avoir), plus le
-/// total, plus le pied (`4.5 × n + 1` mm s'il a `n > 0` lignes), plus les lignes de note et de
-/// mention (4,5 mm chacune), plus — **s'il y a des mentions** — la descente des conditions de
-/// paiement (sans quoi la borne `content_floor + 5` les ferait remonter sur la dernière
-/// mention ; une pièce sans mention garde exactement sa réserve d'avant la Story 85-6), plus
-/// le bloc de rappel ([`reminder_block_height`]).
+/// total, plus le pied (`4.5 × n + 1` mm s'il a `n > 0` lignes), plus les lignes de note
+/// (4,5 mm) et de mention (3,5 mm), plus les lignes des conditions de paiement au-delà de la
+/// première (4,5 mm ; la première partage la ligne du total), plus le bloc de rappel
+/// ([`reminder_block_height`]).
 fn plancher_des_lignes(content_floor: f32, r: &Reserve<'_>) -> f32 {
     let pied = if r.pied == 0 {
         0.0
     } else {
         PIED_PAS * r.pied as f32 + 1.0
     };
-    let conditions = if r.mentions > 0 && r.conditions {
-        CONDITIONS_PAS
-    } else {
-        0.0
-    };
     content_floor
         + RESERVE_DU_TOTAL
         + pied
         + MENTION_PAS * r.mentions as f32
         + NOTE_PAS * r.notes as f32
-        + conditions
+        + CONDITIONS_PAS * r.conditions.saturating_sub(1) as f32
         + reminder_block_height(r.rappel)
+}
+
+/// L'abscisse des libellés du pied, du filet et du total (C-6-9) : `col_qty` (110 mm) pour un
+/// pied complet imprimé, `col_unit` (130 mm) sinon — sans pied ou au format compact.
+fn x_du_pied(format: FormatDuPied, pied_imprime: bool) -> f32 {
+    if format == FormatDuPied::Complet && pied_imprime {
+        110.0
+    } else {
+        130.0
+    }
+}
+
+/// La largeur libre à gauche du total pour les conditions de paiement, en mm : de la
+/// colonne de la description (20 mm) au libellé du total, moins [`CONDITIONS_ECART`].
+fn largeur_des_conditions(x_du_pied: f32) -> f32 {
+    x_du_pied - 20.0 - CONDITIONS_ECART
+}
+
+/// Les lignes des conditions de paiement (Story 85-6, revue P1, M-1) : « libellé: texte »,
+/// coupé à `largeur` à la taille du corps sans rien tronquer ([`couper_ligne_a`]) ; vide sans
+/// conditions. **Fonction pure**, lue par le dessin, la réserve et le contrôle.
+fn lignes_des_conditions(conditions: Option<&str>, i18n: &QrBillI18n, largeur: f32) -> Vec<String> {
+    match conditions {
+        Some(terms) => couper_ligne_a(
+            &format!("{}: {}", i18n.get("invoice-pdf-payment-terms"), terms),
+            largeur,
+            CONDITIONS_TAILLE,
+        ),
+        None => Vec::new(),
+    }
 }
 
 /// Le nombre de lignes qu'une ligne de la pièce **imprime** : une pour une ligne chiffrée (sa
@@ -1126,8 +1158,9 @@ pub struct LignesHorsPage {
 /// Elle compte les lignes imprimées ([`lignes_imprimees`]) et la place au-dessus du plancher
 /// d'une facture (séparateur QR), réserve comprise — le pied au format de [`format_du_pied`]
 /// ([`lignes_du_pied`]), les mentions ([`lignes_de_mentions`], dans la langue de `i18n`), les
-/// lignes de note ([`lignes_de_note`], comptées comme si elles s'imprimaient) et la descente
-/// des conditions de paiement (`avec_conditions`) —, **sans** bloc de rappel : un rappel d'une
+/// lignes de note ([`lignes_de_note`], comptées comme si elles s'imprimaient) et les lignes des
+/// conditions de paiement au-delà de la première ([`lignes_des_conditions`], `conditions` : le
+/// texte de la pièce) —, **sans** bloc de rappel : un rappel d'une
 /// facture qui remplit juste sa page peut être refusé au rendu (décision de Guy du 2026-11-20,
 /// limite écrite au manuel ; plusieurs pages : #1374). Le pré-filtre `MAX_LINES_PER_PDF` de
 /// `kesh-api`, sur le nombre de lignes de la pièce, est hors de cette fonction.
@@ -1146,14 +1179,14 @@ pub fn controler_les_lignes(
     pied: &Pied,
     mentions: &[MentionTva],
     i18n: &QrBillI18n,
-    avec_conditions: bool,
+    conditions: Option<&str>,
 ) -> Result<(), LignesHorsPage> {
     controler_avec_notes(
         lignes,
         pied,
         mentions,
         i18n,
-        avec_conditions,
+        conditions,
         &lignes_de_note(lignes, i18n),
     )
 }
@@ -1165,19 +1198,25 @@ fn controler_avec_notes(
     pied: &Pied,
     mentions: &[MentionTva],
     i18n: &QrBillI18n,
-    avec_conditions: bool,
+    conditions: Option<&str>,
     notes: &[String],
 ) -> Result<(), LignesHorsPage> {
     let besoin: usize = lignes.iter().map(lignes_imprimees).sum();
     let mentions = lignes_de_mentions(mentions, i18n).len();
-    let format = format_du_pied(lignes, pied, mentions, avec_conditions, SEP_Y);
+    let format = format_du_pied(lignes, pied, mentions, conditions, i18n, SEP_Y);
+    let lignes_du_pied = lignes_du_pied(pied, "CHF", i18n, format).len();
     let plancher = plancher_des_lignes(
         SEP_Y,
         &Reserve {
-            pied: lignes_du_pied(pied, "CHF", i18n, format).len(),
+            pied: lignes_du_pied,
             mentions,
             notes: notes.len(),
-            conditions: avec_conditions,
+            conditions: lignes_des_conditions(
+                conditions,
+                i18n,
+                largeur_des_conditions(x_du_pied(format, lignes_du_pied > 0)),
+            )
+            .len(),
             rappel: None,
         },
     );
@@ -1218,7 +1257,8 @@ fn format_du_pied(
     lignes: &[InvoiceLinePdf],
     pied: &Pied,
     mentions: usize,
-    avec_conditions: bool,
+    conditions: Option<&str>,
+    i18n: &QrBillI18n,
     content_floor: f32,
 ) -> FormatDuPied {
     if piece_codee(pied) {
@@ -1226,13 +1266,19 @@ fn format_du_pied(
     }
     let besoin: usize = lignes.iter().map(lignes_imprimees).sum();
     let place = |format| {
+        let lignes_du_pied = lignes_du_pied(pied, "CHF", i18n, format).len();
         place_des_lignes(plancher_des_lignes(
             content_floor,
             &Reserve {
-                pied: lignes_du_pied(pied, "CHF", &QrBillI18n::default(), format).len(),
+                pied: lignes_du_pied,
                 mentions,
                 notes: 0,
-                conditions: avec_conditions,
+                conditions: lignes_des_conditions(
+                    conditions,
+                    i18n,
+                    largeur_des_conditions(x_du_pied(format, lignes_du_pied > 0)),
+                )
+                .len(),
                 rappel: None,
             },
         ))
@@ -1335,13 +1381,14 @@ fn lignes_du_pied(
 /// Les lignes de texte des mentions d'une pièce (Story 85-6, AC-4, AC-7), telles qu'elles
 /// s'impriment sous le total : le texte de chaque mention (clé de catalogue de
 /// [`MentionTva::cle`]), coupé à la largeur d'un commentaire ([`couper_ligne_a`],
-/// [`COMMENTAIRE_LARGEUR`], [`COMMENTAIRE_TAILLE`]) sans rien tronquer. Les textes sont des
+/// [`COMMENTAIRE_LARGEUR`]) à [`MENTION_TAILLE`] (plus petit corps, revue P1) sans rien
+/// tronquer. Les textes sont des
 /// clés fixes en caractères WinAnsi (garde de test) : la mesure est celle de la chaîne
 /// dessinée. **Fonction pure**, publique : la validation compte les mêmes lignes.
 pub fn lignes_de_mentions(mentions: &[MentionTva], i18n: &QrBillI18n) -> Vec<String> {
     mentions
         .iter()
-        .flat_map(|m| couper_ligne_a(i18n.get(m.cle()), COMMENTAIRE_LARGEUR, COMMENTAIRE_TAILLE))
+        .flat_map(|m| couper_ligne_a(i18n.get(m.cle()), COMMENTAIRE_LARGEUR, MENTION_TAILLE))
         .collect()
 }
 
@@ -4132,7 +4179,7 @@ mod tests {
         assert!(
             empty
                 .get("invoice-pdf-mention-exempt")
-                .starts_with("Export")
+                .starts_with("Supply exempt")
         );
         assert!(
             empty
@@ -6509,6 +6556,12 @@ mod tests {
         inv
     }
 
+    /// Des conditions de paiement qui tiennent sur la ligne du total (celles de la fixture).
+    const COURTES: &str = "30 jours net";
+    /// Des conditions de paiement qui prennent deux lignes à gauche du total.
+    const LONGUES: &str =
+        "Payable dans les trente jours, net, par virement sur le compte indiqué ci-dessous";
+
     /// Pose un code (identifiant 1) sur chaque taux d'un pied : la pièce devient codée.
     fn coder(pied: &mut Pied) {
         // Une pièce toute à 0 % (exportation) : un taux nul, codé, qui ne s'imprime pas.
@@ -6537,7 +6590,7 @@ mod tests {
             &inv.pied,
             &inv.mentions,
             &QrBillI18n::default(),
-            inv.payment_terms.is_some(),
+            inv.payment_terms.as_deref(),
         )
     }
 
@@ -6600,28 +6653,35 @@ mod tests {
                 famille.push(piece_engendree(avec_commentaire, taux, arrondi));
             }
         }
-        // Story 85-6 (AC-4) — une pièce codée, au format complet : seuils exacts, avec et
-        // sans mention, un et deux taux, conditions de paiement réservées sous les mentions
-        // (la mention coupée en deux lignes : `une_mention_coupee_compte_ses_deux_lignes`).
+        // Story 85-6 (AC-4 ; revue P1, M-1 : mise en page compacte) — une pièce codée, au
+        // format complet : seuils exacts, avec et sans mention (3,5 mm chacune), un et deux
+        // taux, conditions de paiement sur la ligne du total (courtes : gratuites ; longues :
+        // une ligne de plus). La mention coupée en deux lignes :
+        // `une_mention_coupee_compte_ses_deux_lignes`.
         let une = vec![MentionTva::Exoneree];
-        let deux = vec![MentionTva::ALetranger, MentionTva::Autoliquidation];
+        let deux = vec![MentionTva::ALetranger, MentionTva::Exclue];
         // (taux, arrondi, mentions, conditions de paiement, place attendue)
-        type SeuilCode<'a> = (&'a [Decimal], Decimal, &'a Vec<MentionTva>, bool, usize);
-        let seuils_codes: [SeuilCode; 7] = [
-            (&[], Decimal::ZERO, &vec![], false, 8),
-            (&t1, Decimal::ZERO, &vec![], false, 5),
-            (&t2, Decimal::ZERO, &vec![], true, 5),
-            (&t3, dec!(0.02), &vec![], true, 3),
-            (&[], Decimal::ZERO, &une, false, 7),
-            (&t1, Decimal::ZERO, &une, false, 5),
-            (&t2, Decimal::ZERO, &deux, true, 1),
+        type SeuilCode<'a> = (
+            &'a [Decimal],
+            Decimal,
+            &'a Vec<MentionTva>,
+            Option<&'a str>,
+            usize,
+        );
+        let seuils_codes: [SeuilCode; 8] = [
+            (&[], Decimal::ZERO, &vec![], None, 8),
+            (&t1, Decimal::ZERO, &vec![], None, 5),
+            (&t2, Decimal::ZERO, &vec![], Some(COURTES), 5),
+            (&t2, Decimal::ZERO, &vec![], Some(LONGUES), 4),
+            (&t3, dec!(0.02), &vec![], Some(COURTES), 3),
+            (&[], Decimal::ZERO, &une, None, 8),
+            (&t1, Decimal::ZERO, &une, None, 5),
+            (&t2, Decimal::ZERO, &deux, Some(COURTES), 3),
         ];
         for (taux, arrondi, mentions, conditions, place) in seuils_codes {
             let engendrer = |n: usize| {
                 let mut inv = piece_codee_engendree(chiffrees(n), taux, arrondi, mentions.clone());
-                if !conditions {
-                    inv.payment_terms = None;
-                }
+                inv.payment_terms = conditions.map(str::to_string);
                 inv
             };
             assert_eq!(
@@ -6631,7 +6691,7 @@ mod tests {
                     place
                 }),
                 "pièce codée : place de {taux:?}, arrondi {arrondi}, {mentions:?}, \
-                 conditions {conditions}"
+                 conditions {conditions:?}"
             );
             assert_eq!(controle_de(&engendrer(place)), Ok(()));
             for n in [place, place + 1] {
@@ -6692,9 +6752,8 @@ mod tests {
                     .to_vec();
                 piece_codee_engendree(lignes, taux, arrondi, mentions)
             };
-            if graine.tirer(2) == 0 {
-                inv.payment_terms = None;
-            }
+            inv.payment_terms =
+                [None, Some(COURTES), Some(LONGUES)][graine.tirer(3)].map(str::to_string);
             famille.push(inv);
         }
 
@@ -7091,8 +7150,9 @@ mod tests {
         let mut i18n = QrBillI18n::default();
         i18n.entries.insert(
             "invoice-pdf-mention-exempt",
-            "Exportation exonérée de la TVA suisse, texte assez long pour ne pas tenir sur une \
-             seule ligne de cent septante millimètres à neuf points"
+            "Prestation exonérée de la TVA suisse, texte assez long pour ne pas tenir sur une \
+             seule ligne de cent septante millimètres, même au petit corps des mentions, \
+             sept points et demi"
                 .into(),
         );
         let mentions = vec![MentionTva::Exoneree];
@@ -7104,7 +7164,7 @@ mod tests {
             inv
         };
         let controle = |inv: &InvoicePdfData| {
-            controler_les_lignes(&inv.lines, &inv.pied, &inv.mentions, &i18n, false)
+            controler_les_lignes(&inv.lines, &inv.pied, &inv.mentions, &i18n, None)
         };
         let place = (1..12)
             .take_while(|n| controle(&engendrer(*n)).is_ok())
@@ -7125,7 +7185,7 @@ mod tests {
                     &engendrer(*n).pied,
                     &mentions,
                     &QrBillI18n::default(),
-                    false,
+                    None,
                 )
                 .is_ok()
             })
@@ -7139,7 +7199,7 @@ mod tests {
                     pied: 3,
                     mentions: 2,
                     notes: 0,
-                    conditions: false,
+                    conditions: 1,
                     rappel: None
                 }
             ) - plancher_des_lignes(
@@ -7148,7 +7208,7 @@ mod tests {
                     pied: 3,
                     mentions: 1,
                     notes: 0,
-                    conditions: false,
+                    conditions: 1,
                     rappel: None
                 }
             ),
@@ -7156,33 +7216,60 @@ mod tests {
         );
     }
 
-    /// **AC-4** — à la place exacte, avec mentions, rappel et conditions de paiement, aucun
-    /// texte sous le tableau ne se superpose (ordonnées relevées : au moins 3,5 mm entre
-    /// deux lignes de base successives), et tout reste au-dessus du séparateur.
+    /// **AC-4 ; revue P1, axe 2** — à la place exacte, avec ou sans mentions, avec rappel,
+    /// conditions de paiement courtes ou longues, codée ou non (pièce ancienne au format
+    /// compact comprise) : aucun texte sous le tableau ne se superpose (ordonnées relevées :
+    /// au moins 3,5 mm entre deux lignes de base successives ; sur la ligne du total, les
+    /// conditions s'arrêtent avant son libellé), et tout reste au-dessus du séparateur.
     #[test]
     fn a_la_place_exacte_aucun_texte_ne_se_superpose() {
         let (data, _, i18n) = invoice_fixture();
-        // (taux, arrondi, rappel) : sans pied avec et sans rappel (frais et leur mention),
-        // puis un pied complet ; deux mentions, conditions de paiement de la fixture.
         let taux_81 = [dec!(8.10)];
-        let cas: [(&[Decimal], Decimal, Option<ReminderPdf>); 3] = [
-            (&[], Decimal::ZERO, None),
+        let taux_2 = [dec!(8.10), dec!(2.60)];
+        let mentions = vec![MentionTva::ALetranger, MentionTva::Exclue];
+        // (taux, arrondi, codée, mentions, rappel, conditions)
+        type Cas<'a> = (
+            &'a [Decimal],
+            Decimal,
+            bool,
+            Vec<MentionTva>,
+            Option<ReminderPdf>,
+            &'a str,
+        );
+        let rappel = Some(reminder(dec!(0), dec!(50.00), dec!(20.00)));
+        let cas: [Cas; 7] = [
+            (&[], Decimal::ZERO, true, mentions.clone(), None, COURTES),
             (
                 &[],
                 Decimal::ZERO,
-                Some(reminder(dec!(0), dec!(50.00), dec!(20.00))),
+                true,
+                mentions.clone(),
+                rappel.clone(),
+                COURTES,
             ),
-            (&taux_81, Decimal::ZERO, None),
+            (
+                &taux_81,
+                Decimal::ZERO,
+                true,
+                mentions.clone(),
+                None,
+                LONGUES,
+            ),
+            (&taux_81, dec!(0.02), true, vec![], None, COURTES),
+            // Sans mention, non codée, au format compact (référence S2) : le cas de l'axe 2.
+            (&taux_2, dec!(-0.02), false, vec![], None, COURTES),
+            (&taux_2, dec!(-0.02), false, vec![], rappel.clone(), LONGUES),
+            (&[], Decimal::ZERO, false, vec![], None, COURTES),
         ];
-        for (taux, arrondi, rappel) in cas {
+        for (taux, arrondi, codee, mentions, rappel, conditions) in cas {
             let engendrer = |n: usize| {
-                let mut inv = piece_codee_engendree(
-                    chiffrees(n),
-                    taux,
-                    arrondi,
-                    vec![MentionTva::ALetranger, MentionTva::Autoliquidation],
-                );
+                let mut inv = if codee {
+                    piece_codee_engendree(chiffrees(n), taux, arrondi, mentions.clone())
+                } else {
+                    piece_engendree(chiffrees(n), taux, arrondi)
+                };
                 inv.reminder = rappel.clone();
+                inv.payment_terms = Some(conditions.to_string());
                 inv
             };
             let place = (1..12)
@@ -7204,17 +7291,43 @@ mod tests {
                 .collect();
             ordonnees.sort_by(|a, b| b.partial_cmp(a).unwrap());
             ordonnees.dedup_by(|a, b| (*a - *b).abs() < 0.01);
+            let quoi = format!("taux {taux:?}, codée {codee}, rappel {}", rappel.is_some());
             for paire in ordonnees.windows(2) {
                 assert!(
-                    paire[0] - paire[1] >= 3.5,
-                    "rappel {}: textes à {} et {} mm se superposent ({ordonnees:?})",
-                    rappel.is_some(),
+                    paire[0] - paire[1] >= 3.49,
+                    "{quoi} : textes à {} et {} mm se superposent ({ordonnees:?})",
                     paire[0],
                     paire[1]
                 );
             }
-            let conditions = format!("{}: 30 jours net", i18n.get("invoice-pdf-payment-terms"));
-            assert!(y_de(&textes, &conditions) >= SEP_Y + 3.0);
+            // Les conditions : leur première ligne sur la ligne du total, à gauche, finie
+            // avant le libellé du total ; aucune sous le séparateur.
+            let (x_total, y_total, _) = textes
+                .iter()
+                .find(|(_, _, t)| t == i18n.get("invoice-pdf-total-ttc"))
+                .cloned()
+                .expect("le total");
+            let lignes_conditions: Vec<&(f32, f32, String)> = textes
+                .iter()
+                .filter(|(x, y, _)| (*x - 20.0).abs() < 0.01 && *y <= y_total + 0.01 && *y > SEP_Y)
+                .collect();
+            let premiere = lignes_conditions
+                .iter()
+                .find(|(_, _, t)| t.starts_with(i18n.get("invoice-pdf-payment-terms")))
+                .copied()
+                .unwrap_or_else(|| panic!("{quoi} : conditions absentes ({textes:?})"));
+            assert!((premiere.1 - y_total).abs() < 0.01, "{quoi} : {premiere:?}");
+            for (x, _, t) in textes
+                .iter()
+                .filter(|(_, y, _)| (*y - y_total).abs() < 0.01)
+            {
+                if *x < x_total - 0.01 {
+                    assert!(
+                        x + largeur_mm(t, CONDITIONS_TAILLE, false) < x_total,
+                        "{quoi} : « {t} » chevauche le total"
+                    );
+                }
+            }
         }
     }
 
@@ -7238,7 +7351,14 @@ mod tests {
         for nb_notes in [0, 1] {
             let notes = &notes[..nb_notes];
             let controle = |inv: &InvoicePdfData| {
-                controler_avec_notes(&inv.lines, &inv.pied, &inv.mentions, &i18n, true, notes)
+                controler_avec_notes(
+                    &inv.lines,
+                    &inv.pied,
+                    &inv.mentions,
+                    &i18n,
+                    inv.payment_terms.as_deref(),
+                    notes,
+                )
             };
             let rendu = |inv: &InvoicePdfData| {
                 rendre_qr_facture(&data, inv, &i18n, fixed_date(), Filigrane::Aucun, notes)
@@ -7261,7 +7381,7 @@ mod tests {
                         &inv.pied,
                         &inv.mentions,
                         &i18n,
-                        true,
+                        inv.payment_terms.as_deref(),
                         &notes[..nb],
                     )
                     .is_ok()
@@ -7305,7 +7425,14 @@ mod tests {
             ..facture_deux_taux()
         };
         assert_eq!(
-            format_du_pied(&ancienne.lines, &ancienne.pied, 0, true, SEP_Y),
+            format_du_pied(
+                &ancienne.lines,
+                &ancienne.pied,
+                0,
+                Some(COURTES),
+                &i18n,
+                SEP_Y
+            ),
             FormatDuPied::Compact
         );
         let textes = textes_du_pdf(
@@ -7320,7 +7447,7 @@ mod tests {
         let mut codee = ancienne.clone();
         coder(&mut codee.pied);
         assert_eq!(
-            format_du_pied(&codee.lines, &codee.pied, 0, true, SEP_Y),
+            format_du_pied(&codee.lines, &codee.pied, 0, Some(COURTES), &i18n, SEP_Y),
             FormatDuPied::Complet
         );
         assert!(controle_de(&codee).is_err());
@@ -7348,10 +7475,53 @@ mod tests {
             .unwrap();
         let au_max = avoir(max);
         assert_eq!(
-            format_du_pied(&au_max.lines, &au_max.pied, 0, true, CONTENT_FLOOR_NO_QR),
+            format_du_pied(
+                &au_max.lines,
+                &au_max.pied,
+                0,
+                au_max.payment_terms.as_deref(),
+                &i18n,
+                CONTENT_FLOOR_NO_QR
+            ),
             FormatDuPied::Compact,
             "à la limite, l'avoir ancien se rend en compact"
         );
+    }
+
+    /// **Revue P1, M-1** — la table des places d'une facture codée, écrite au manuel
+    /// (`facturation.tex`, « Une facture tient sur une page ») et à `docs/api-external.md` :
+    /// lignes imprimées que loge la page selon les taux positifs, l'arrondi et le nombre de
+    /// mentions, conditions de paiement courtes (sur la ligne du total). Le cas courant —
+    /// un taux, arrondi, une mention — en loge quatre ; deux taux avec arrondi et une
+    /// mention, trois.
+    #[test]
+    fn la_table_des_places_du_manuel() {
+        let t1 = [dec!(8.10)];
+        let t2 = [dec!(8.10), dec!(2.60)];
+        // (taux, arrondi) → places avec 0, 1 et 2 mentions.
+        let table: [(&[Decimal], Decimal, [usize; 3]); 6] = [
+            (&[], Decimal::ZERO, [8, 8, 7]),
+            (&[], dec!(0.02), [5, 5, 4]),
+            (&t1, Decimal::ZERO, [5, 5, 4]),
+            (&t1, dec!(0.02), [5, 4, 3]),
+            (&t2, Decimal::ZERO, [5, 4, 3]),
+            (&t2, dec!(0.02), [4, 3, 2]),
+        ];
+        let mentions = [MentionTva::Exoneree, MentionTva::ALetranger];
+        for (taux, arrondi, places) in table {
+            for (m, attendue) in places.iter().enumerate() {
+                let mut inv =
+                    piece_codee_engendree(chiffrees(20), taux, arrondi, mentions[..m].to_vec());
+                inv.payment_terms = Some(COURTES.into());
+                let place = controle_de(&inv)
+                    .expect_err("vingt lignes ne tiennent pas")
+                    .place;
+                assert_eq!(
+                    place, *attendue,
+                    "{taux:?}, arrondi {arrondi}, {m} mention(s)"
+                );
+            }
+        }
     }
 
     /// **AC-6** — le rappel reprend le pied et les mentions de sa facture.

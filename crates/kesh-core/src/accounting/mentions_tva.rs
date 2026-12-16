@@ -7,8 +7,7 @@
 //! chaque ligne, jamais par son nom (le jeu de codes est réglable), et quelle
 //! que soit sa juridiction : le chiffre est la classification suisse de la ligne
 //! (Story 81-1c, AC-4). Aucun accès à la base : l'appelant (`kesh-api`) lit les
-//! codes des lignes, le statut TVA à la date du document, le pays et le numéro
-//! TVA figés de la facture.
+//! codes des lignes et le statut TVA à la date du document.
 
 use std::collections::BTreeSet;
 
@@ -22,13 +21,13 @@ use super::vat_form::{
 /// 221 (suivie de l'autoliquidation qu'elle appelle), 225, 230.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum MentionTva {
-    /// Chiffre 220 — exportation ou autre prestation exonérée (art. 23 LTVA).
+    /// Chiffre 220 — prestation exonérée (art. 23 ou 107 LTVA ; texte neutre, Q-6-2).
     Exoneree,
     /// Chiffre 221 — prestation fournie à l'étranger.
     ALetranger,
-    /// En plus de [`Self::ALetranger`] — autoliquidation par le destinataire, pour
-    /// un client d'un État de l'UE qui a un numéro TVA (AC-9). Jamais rendue par
-    /// [`mention_du_chiffre`].
+    /// Autoliquidation par le destinataire : texte au catalogue et au rendu, **mais
+    /// rien ne la déclenche** depuis la revue P1 (M-2, Q-6-1 ouverte) — ni
+    /// [`mention_du_chiffre`], ni [`mentions_du_document`].
     Autoliquidation,
     /// Chiffre 225 — transfert selon la procédure de déclaration (art. 38 LTVA).
     ProcedureDeDeclaration,
@@ -78,7 +77,8 @@ pub fn mention_du_chiffre(genre: VatCodeKind, chiffre: u16) -> Option<MentionTva
 /// Les États membres de l'Union européenne, en codes ISO 3166-1 alpha-2
 /// (`GR` pour la Grèce, non `EL`), **au 2026-12-10** : vingt-sept États,
 /// Royaume-Uni exclu depuis le 2020-02-01, Croatie membre depuis le 2013-07-01.
-/// Corrigée ici seulement (C-6-3).
+/// Corrigée ici seulement (C-6-3). Gardée pour la mention d'autoliquidation, dont le
+/// déclenchement est retiré en attendant Q-6-1 (revue P1, M-2).
 pub const ETATS_DE_L_UE: [&str; 27] = [
     "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU", "IE", "IT",
     "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK",
@@ -92,36 +92,30 @@ pub struct CodeDeMention {
     pub chiffre: Option<u16>,
 }
 
-/// Les mentions d'un document (AC-7 à AC-9), dans l'ordre d'impression, sans
+/// Les mentions d'un document (AC-7, AC-8), dans l'ordre d'impression, sans
 /// doublon :
 ///
 /// - aucune si la société n'est pas assujettie à la date du document
 ///   (`assujetti`, C-6-5) ;
-/// - une par catégorie appelée par le code d'une ligne ([`mention_du_chiffre`]) ;
-/// - l'autoliquidation en plus de la mention 221, si le pays figé est un État
-///   de l'UE **et** que le numéro TVA figé du client existe (un pays inconnu ou
-///   un numéro absent n'en donnent pas : on n'affirme que ce dont on est sûr).
+/// - une par catégorie appelée par le code d'une ligne ([`mention_du_chiffre`]).
+///
+/// **L'autoliquidation n'est jamais déclenchée ici** (revue de code P1, M-2,
+/// décision du décideur TVA) : le pays et le numéro TVA d'un client sont un indice,
+/// non une certitude (le chiffre 221 couvre aussi des livraisons de biens et des
+/// services dont le lieu n'est pas chez le preneur). La mention reste au catalogue
+/// et au rendu ([`MentionTva::Autoliquidation`]) ; ce qui la déclenchera est
+/// renvoyé à la recherche du coordinateur (Q-6-1).
 ///
 /// `codes` : les codes des lignes **codées** (une ligne sans code n'appelle
 /// rien).
-pub fn mentions_du_document(
-    codes: &[CodeDeMention],
-    assujetti: bool,
-    pays: Option<&str>,
-    numero_tva_client: Option<&str>,
-) -> Vec<MentionTva> {
+pub fn mentions_du_document(codes: &[CodeDeMention], assujetti: bool) -> Vec<MentionTva> {
     if !assujetti {
         return Vec::new();
     }
-    let mut mentions: BTreeSet<MentionTva> = codes
+    let mentions: BTreeSet<MentionTva> = codes
         .iter()
         .filter_map(|c| c.chiffre.and_then(|ch| mention_du_chiffre(c.genre, ch)))
         .collect();
-    let numero = numero_tva_client.is_some_and(|n| !n.trim().is_empty());
-    let pays_ue = pays.is_some_and(|p| ETATS_DE_L_UE.contains(&p.trim()));
-    if mentions.contains(&MentionTva::ALetranger) && numero && pays_ue {
-        mentions.insert(MentionTva::Autoliquidation);
-    }
     mentions.into_iter().collect()
 }
 
@@ -211,7 +205,7 @@ mod tests {
             code(VatCodeKind::Sale, Some(221)),
         ];
         assert_eq!(
-            mentions_du_document(&codes, true, None, None),
+            mentions_du_document(&codes, true),
             vec![
                 MentionTva::Exoneree,
                 MentionTva::ALetranger,
@@ -225,7 +219,7 @@ mod tests {
     #[test]
     fn aucune_mention_a_une_date_non_assujettie() {
         let codes = [code(VatCodeKind::Sale, Some(221))];
-        assert!(mentions_du_document(&codes, false, Some("DE"), Some("DE123456789")).is_empty());
+        assert!(mentions_du_document(&codes, false).is_empty());
     }
 
     /// AC-7 — un code imposable (sans chiffre) et les chiffres sans mention
@@ -240,48 +234,32 @@ mod tests {
             code(VatCodeKind::Outside, Some(900)),
             code(VatCodeKind::Outside, Some(910)),
         ];
-        assert!(mentions_du_document(&codes, true, Some("DE"), Some("DE1")).is_empty());
+        assert!(mentions_du_document(&codes, true).is_empty());
     }
 
-    /// AC-9 — l'autoliquidation exige la mention 221, un pays de l'UE **et** un
-    /// numéro (mutation M5 : sans le pays).
+    /// Revue P1, M-2 (décision du décideur TVA) — l'autoliquidation n'est **jamais**
+    /// déclenchée : aucun code, aucun genre, aucun chiffre ne l'appelle, et la
+    /// mention 221 reste seule.
     #[test]
-    fn autoliquidation_seulement_avec_pays_ue_et_numero() {
-        let a_l_etranger = [code(VatCodeKind::Sale, Some(221))];
-        let avec = |pays: Option<&str>, numero: Option<&str>| {
-            mentions_du_document(&a_l_etranger, true, pays, numero)
-                .contains(&MentionTva::Autoliquidation)
-        };
-        assert!(avec(Some("DE"), Some("DE123456789")));
-        assert!(avec(Some("GR"), Some("EL123456789")));
-        assert!(!avec(None, Some("DE123456789")), "pays inconnu");
-        assert!(!avec(Some("GB"), Some("GB123456789")), "pays hors UE");
-        assert!(!avec(Some("US"), Some("123")), "pays hors UE");
-        assert!(!avec(Some("CH"), Some("CHE123456789")), "Suisse");
-        assert!(!avec(Some("DE"), None), "numéro absent");
-        assert!(!avec(Some("DE"), Some("  ")), "numéro vide");
-        // Sans la mention 221, pas d'autoliquidation (exportation de biens).
-        let exportation = [code(VatCodeKind::Sale, Some(220))];
-        assert!(
-            !mentions_du_document(&exportation, true, Some("DE"), Some("DE1"))
-                .contains(&MentionTva::Autoliquidation)
-        );
-        // Ordre : juste après la mention 221.
+    fn l_autoliquidation_n_est_jamais_declenchee() {
+        for genre in VatCodeKind::ALL {
+            for chiffre in (100..=999).chain([221]) {
+                assert_ne!(
+                    mention_du_chiffre(genre, chiffre),
+                    Some(MentionTva::Autoliquidation),
+                    "{genre} {chiffre}"
+                );
+            }
+        }
         assert_eq!(
             mentions_du_document(
                 &[
                     code(VatCodeKind::Sale, Some(230)),
                     code(VatCodeKind::Sale, Some(221))
                 ],
-                true,
-                Some("FR"),
-                Some("FR12345678901")
+                true
             ),
-            vec![
-                MentionTva::ALetranger,
-                MentionTva::Autoliquidation,
-                MentionTva::Exclue
-            ]
+            vec![MentionTva::ALetranger, MentionTva::Exclue]
         );
     }
 

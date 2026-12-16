@@ -875,7 +875,7 @@ invoice-pdf-vat-on = su
 invoice-pdf-company-vat-number = N. IVA
 invoice-pdf-customer-vat-number = N. IVA cliente
 invoice-pdf-country = Paese
-invoice-pdf-mention-exempt = Esportazione o prestazione esente dall'IVA svizzera (art. 23 LIVA)
+invoice-pdf-mention-exempt = Prestazione esente dall'IVA svizzera (art. 23 o 107 LIVA)
 invoice-pdf-mention-abroad = Prestazione fornita all'estero, non soggetta all'IVA svizzera
 invoice-pdf-mention-reverse-charge = Inversione contabile: imposta dovuta dal destinatario (reverse charge)
 invoice-pdf-mention-reporting-procedure = Trasferimento con la procedura di notifica (art. 38 LIVA)
@@ -4660,7 +4660,7 @@ projects-reassign-confirm = Conferma
 projects-reassign-done = Conto analitico cambiato.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
-error-invoice-lines-do-not-fit-pdf = Le righe di questa fattura non stanno sulla pagina del suo PDF: richiedono { $besoin } righe, la pagina ne offre { $place }. Rimuova delle righe, accorci i commenti o ripartisca le righe su due fatture. La fattura resta una bozza.
+error-invoice-lines-do-not-fit-pdf = Le righe di questa fattura non stanno sulla pagina del suo PDF: richiedono { $besoin } righe, la pagina ne offre { $place }, una volta collocati il piede IVA, le menzioni IVA e le condizioni di pagamento. Rimuova delle righe, accorci i commenti o le condizioni di pagamento o ripartisca le righe su due fatture. La fattura resta una bozza.
 
 # Epic 49 — Story 49-1c (#1242) : la ligne de commentaire de la facture client
 invoice-line-add-comment = Commento

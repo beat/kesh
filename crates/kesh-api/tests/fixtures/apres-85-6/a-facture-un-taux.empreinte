@@ -1,7 +1,7 @@
 # empreinte du rendu d'un PDF — kesh-qrbill, format 1
 pages	1
 media-box	1 [0 0 595.27563 841.88983]
-condensat-operations	8a443bf29ce8530521806f73fce38dcd6f62cd90dbd8dca890eab2056ea79894
+condensat-operations	4f5391c9e825ce81e836719326a010a1d7be7443ce1d6bbf3ff615817a0397c5
 nombre-operations	3784
 police	1 /Helvetica <</BaseFont /Helvetica /Encoding /WinAnsiEncoding /Subtype /Type1 /Type /Font>>
 police	1 /Helvetica-Bold <</BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Subtype /Type1 /Type /Font>>
@@ -35,7 +35,7 @@ texte	110.000015	138.00002	Brut
 texte	180.00002	138.00002	CHF 1'292.40
 texte	110.000015	132.50002	Total TTC
 texte	180.00002	132.50002	CHF 1'292.40
-texte	20.000002	124.500015	Conditions de paiement: 30 jours net
+texte	20.000002	132.50002	Conditions de paiement: 30 jours net
 texte	5.0000005	96.50001	Récépissé
 texte	5.0000005	90.50001	Compte / Payable à
 texte	5.0000005	87.50001	CH44 3199 9123 0008 8901 2
