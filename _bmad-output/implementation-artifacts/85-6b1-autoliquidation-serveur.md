@@ -728,7 +728,7 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
   ailleurs : 85-6b2, dont les lignes 64, 100 et 255 citent encore `etatsDeLUe` et dont la ligne 98 nomme la constante
   `ETATS_DE_L_UE` « miroir » (vingt-sept États et Monaco). Statut `drafted` laissé (un MEDIUM trouvé : une passe de plus
   est due).
-- 2026-12-16 — **Validation P6 (ciblée sur la P5)** ; passe ciblée, modèle Sonnet ; une seule lentille, contexte frais,
+- 2026-12-16 — **Validation P6 (ciblée sur la P5)** ; passe ciblée, modèle B ; une seule lentille, contexte frais,
   lecture seule. Décompte avant remédiation : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW**. Les trois remédiations de la P5
   relues : manuel AC-15 (« le territoire TVA de l'Union, sans en faire un pays de l'Union »), ligne de tête de l'histoire
   (« dans l'UE (ou à Monaco, Q-6b1-1) ») et exclusion de l'île de Man (Q-6b1-1) sont justes, cohérentes entre elles et
