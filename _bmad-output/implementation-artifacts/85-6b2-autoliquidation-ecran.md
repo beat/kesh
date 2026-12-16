@@ -423,7 +423,7 @@ Sans objet : la dérogation demandée par la fiche d'origine n'a pas été reten
   (`[id]/edit/+page.svelte:19`). Le défaut de garde de la création est **antérieur à cette story** (tout le formulaire
   de création), la story y ajoute un contrôle de plus. Option retenue : aucune garde de route ici ; la story 101-2 de
   l'Epic 101 (#1986) pose exactement cette garde (`invoices/new` et `invoices/[id]/edit` renvoient à la liste pour le
-  rôle Consultation) et entre dans `main` avant l'Epic 85. À la reprise de `main` avec la story 101-2 : ajouter le test
+  rôle Consultation) et doit entrer dans `main` avant l'Epic 85 (prévision : release du 20.12). À la reprise de `main` avec la story 101-2 : ajouter le test
   qui prouve que la case d'autoliquidation n'est jamais montrée au rôle Consultation, en création comme en
   modification, sur la garde de 101-2, et corriger la garde si elle ne couvre pas l'un des deux chemins. Propriétaire :
   l'orchestrateur de l'Epic 85, en fin d'epic. Alternative écartée : une garde propre à cette branche (conflit certain
@@ -674,8 +674,8 @@ Captures (thème clair) : `kesh-gate-logs/epic-tva/epic-85/85-6b2/captures/`.
 - 2026-12-16 — **Revue de code P1** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW. Prémisses lues
   au code. **M1** (rôle Consultation et case sur `/invoices/new`, prémisse vraie : `new/+page.svelte` sans garde de
   rôle, `[id]/edit/+page.svelte:19` gardé) : défaut de garde de la création **antérieur à la story** ; renvoyé, sur
-  décision du coordinateur, à la story 101-2 de l'Epic 101 (#1986), qui pose la garde des deux routes et entre dans
-  `main` avant l'Epic 85 : le test « la case n'est jamais montrée au rôle Consultation », en création et en
+  décision du coordinateur, à la story 101-2 de l'Epic 101 (#1986), qui pose la garde des deux routes et doit entrer dans
+  `main` avant l'Epic 85 (prévision) : le test « la case n'est jamais montrée au rôle Consultation », en création et en
   modification, s'ajoute à la reprise de `main`, propriétaire l'orchestrateur de l'Epic 85 en fin d'epic (C-6b2-15).
   Aucune garde de route ajoutée ici. **L1** (contact périmé pendant la relecture d'un conflit, prémisse vraie :
   `reloadFromServer` ne remet `selectedContact` à `null` qu'en échec ou sans contact) : la fiche est alignée sur le code
@@ -694,3 +694,5 @@ Captures (thème clair) : `kesh-gate-logs/epic-tva/epic-85/85-6b2/captures/`.
   manuel, la fiche). Gates : `cargo fmt --check` vert ; clippy workspace `-D warnings` vert ; Vitest ciblé 17/17 ;
   `front.sh` vert (check, lint-i18n-ownership, 527 fichiers et 9319 tests, build). Ni nextest (aucun fichier Rust
   touché) ni E2E (écran inchangé).
+- 2026-12-16 — **Revue de code P2** (passe ciblée sur `dae963ac3`, modèle C) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW**, remédiés par l'orchestrateur, hors production :
+  M1 — `facturation.tex` (deux sites) écrivait « hors du territoire TVA de l'Union européenne (Monaco compris) », qui se lit « Monaco hors du territoire » ; devenu « (dont Monaco fait partie) » ; valeur grepée (`Monaco compris`) : seul reste le titre d'un test qui dit la composition de la liste, juste. L1 — le titre du test « changer de client » annonçait une mutation jamais jouée : mention retirée. L2 — l'entrée de la 101-2 dans `main` avant l'Epic 85 est une prévision : écrite comme telle (C-6b2-15 et Change Log). Gate : Vitest ciblé `InvoiceForm.reverse-charge.test.ts` 17/17 (journal `e856b2/vitest-p2b.log`). Une passe ciblée P3 suit.

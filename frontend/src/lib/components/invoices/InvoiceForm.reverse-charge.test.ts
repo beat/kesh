@@ -225,7 +225,7 @@ describe('InvoiceForm — case d’autoliquidation (AC-1)', () => {
 		expect(lien(container)).not.toBeNull();
 	});
 
-	it('revue P1, L2 — changer de client après le montage : la case, la note et le lien suivent (mutation : figer la proposition au montage)', async () => {
+	it('revue P1, L2 — changer de client après le montage : la case, la note et le lien suivent', async () => {
 		const SUISSE = { ...CLIENT_CH, id: 2 };
 		const ALLEMAND = { ...CLIENT_DE, id: 3 };
 		getContactMock.mockResolvedValue(SUISSE);
