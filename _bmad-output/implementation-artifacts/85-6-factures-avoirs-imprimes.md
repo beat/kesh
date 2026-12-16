@@ -1,6 +1,6 @@
 # Story 85-6 : Factures et avoirs imprimés — pied et mentions
 
-Status: review
+Status: done
 
 Epic 85 « Les documents codés » (TVA-5). Aucune migration. Le PDF de la facture et de l'avoir montre le pied décidé et
 les mentions de TVA que le code de chaque ligne appelle.
@@ -442,7 +442,7 @@ prestation, sans que je l'écrive à la main**.
   règle aussi l'axe 2 (les conditions ne chevauchent plus le total, pour toute pièce). Table des places au manuel et à
   `docs/api-external.md`, tenue par le test `la_table_des_places_du_manuel`. **Un rendu ne refuse jamais une pièce déjà
   validée à cause de ses conditions** (revue P2, décision du coordinateur) : si les lignes ne tiennent pas avec les
-  conditions sur plusieurs lignes mais tiennent avec une seule, le rendu les réduit à une ligne terminée par « ... »
+  conditions sur plusieurs lignes mais tiennent avec une seule, le rendu les réduit à une ligne terminée par « … »
   (`raccourcir_a`) ; la validation garde la réserve complète.
 - **C-6-23** (revue de code P2, décision du coordinateur, 2026-12-16) — *« Total » sans taux positif* : le libellé du
   total d'un pied sans taux positif (facture toute à 0 %, société non assujettie) est `invoice-pdf-total` (« Total »),
@@ -610,6 +610,14 @@ prestation, sans que je l'écrive à la main**.
     `sha256sum -c` : 18 OK.
   - Gates : fmt ; clippy `-D warnings` vert (`clippy-p3.log`) ; nextest complète (dev4) **9011/9011**, 31 ignorés
     (`review-p3.log`) ; E2E partiel (port 3859, `e2e-review-p3/`) 35/35 ; `front.sh` non rejoué (frontend non touché).
+- 2026-12-16 — **Revue de code P4** (passe ciblée sur `c108eeee5`, modèle B) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW du
+  périmètre, sans portée sur la production (rapport `85-6-review-p4.md`). Corrigés par l'orchestrateur : L-1 (C-6-22
+  ci-dessus : « … » au lieu de « ... ») et L-2 (deux commentaires de `pdf.rs`, l. 848 et 7574, même symptôme ; les
+  `sources.sha256` des références `apres-85-6/` mis à jour pour `pdf.rs`, `sha256sum -c` vert, empreintes inchangées) ;
+  L-3 (test de la réduction depuis le texte source non probant, déjà écrit ci-dessus) : rien. Les entrées P2 datées
+  gardent « ... ». **Boucle close.** Tendance : P1 0/0/4/6 (modèle A) → P2 0/0/1/3 (modèle B, complète) → P3 0/0/1/5
+  (modèle A, complète) → P4 0/0/0/3 (modèle B, ciblée). Le rappel (C-6-22 appliqué au bloc du rappel) est porté en 85-8.
+  Statut `done` après fusion (orchestrateur).
 
 ## Dev Agent Record
 

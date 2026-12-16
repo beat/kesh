@@ -845,7 +845,7 @@ fn draw_invoice_section(
     // Revue P2, M-1 (décision du coordinateur, C-6-22) : **un rendu ne refuse jamais une
     // pièce déjà validée à cause de ses conditions**. Si les lignes demandées ne tiennent
     // pas avec les conditions sur plusieurs lignes, mais tiendraient avec une seule, les
-    // conditions se réduisent à une ligne terminée par « ... » (`raccourcir_a`). La
+    // conditions se réduisent à une ligne terminée par « … » (`raccourcir_a`). La
     // validation, elle, garde la réserve complète (`controler_les_lignes`) : une pièce neuve
     // n'arrive jamais ici ; une pièce validée avant la 85-6 garde sa place d'alors.
     if conditions.len() > 1 {
@@ -7571,7 +7571,7 @@ mod tests {
     /// **Revue P2, M-1 (C-6-22)** — un rendu ne refuse jamais une pièce déjà validée à cause
     /// de ses conditions : une facture sans code à l'ancienne place exacte (huit lignes sans
     /// TVA), aux conditions de 200 caractères, se rend ; ses conditions tiennent sur une ligne
-    /// terminée par « ... », sur la ligne du total, sans le chevaucher. Le contrôle de la
+    /// terminée par « … », sur la ligne du total, sans le chevaucher. Le contrôle de la
     /// validation, lui, la refuse (une pièce neuve n'arrive pas là).
     #[test]
     fn un_rendu_ne_refuse_jamais_une_piece_validee_pour_ses_conditions() {
