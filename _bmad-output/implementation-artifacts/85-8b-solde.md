@@ -5,7 +5,7 @@ Status: drafted
 *Epic 85 « Les documents codés » (TVA-5). Story découpée de la fiche cadre `85-8-solde.md` (décision du coordinateur,
 2026-12-16, règle de splitting préventif) : la cadre porte tout le solde ; la **85-8a**, elle-même découpée (`split`)
 en **85-8a1** (code d'achat sur une vente : avertissement, et avoir et solde qui ne recopient plus un code d'achat ou d'acquisition) et
-**85-8a2** (rappel jamais refusé au rendu, `offert_a_la_methode` sans genre), prend les correctifs de code décidés en
+**85-8a2** (rappel jamais refusé au rendu par la garde de géométrie quand sa facture se rend, `offert_a_la_methode` sans genre), prend les correctifs de code décidés en
 cours d'epic, hors plafond de dette (la concordance M-2 n'est plus un correctif : une issue, 85-8a1 AC-12) ;
 **cette fiche garde le solde proprement dit** : les trois entrées de dette du plafond, le manuel
 d'administration, le manuel utilisateur et `docs/api-external.md` relus d'un tenant, les notes de version assemblées,
@@ -324,7 +324,7 @@ Deux **corrections** de la cadre, relevées au code du worktree (étape de conte
    **Aucun code retiré ou renommé en cours d'epic ne reste décrit** ; réciproquement chaque code de l'epic existe dans le
    code (liste des écarts au Change Log). **Champs** : `vatCodeId`, `priceType`, `vatNumber`, `supplyCountry`,
    `customerVatNumber`, `vatRounding`, `footer`, `defaultProductPriceType`, `pricesIncludeVat`, `declaredBaseAmount`,
-   `vatShares`, `warnings`, `cancellable`, `cancelBlockedBy`, `cancelBlockedLabel`, `reverseCharge`, `reverseChargeProposed`, colonne `reverse_charge` des exports CSV `invoices` et
+   `vatShares`, `warnings`, valeur neuve `cancelBlockedBy = "VAT_PERIOD_FILED"` (les champs `cancellable`, `cancelBlockedBy`, `cancelBlockedLabel` existaient avant l'epic : seule la valeur est neuve), `reverseCharge`, `reverseChargeProposed`, colonne `reverse_charge` des exports CSV `invoices` et
    `vat_codes`. **Comportements de 85-8a2** : `GET /vat-codes/proposal` (sans contexte) et `POST /journal-entries/vat-assistant` rendent
    `null` au lieu du code « sans impôt préalable » dans une année en dette fiscale nette ou au taux forfaitaire (jamais
    hors inscription ; les autres chemins de proposition — rapprochement, frais de prestataire, recodage — ne le proposent
@@ -332,7 +332,8 @@ Deux **corrections** de la cadre, relevées au code du worktree (étape de conte
    `400 INVOICE_TOO_MANY_LINES_FOR_PDF` (85-8a2 AC-1 et AC-10 : le refus faute de place disparaît pour un tel rappel ;
    **il reste rendu, sous ce code, pour le rappel d'une pièce de plus de neuf lignes** — pré-filtre
    `depasse_le_prefiltre`, `invoice_pdf_service.rs`, appliqué à la facture comme au rappel — **et pour une pièce validée
-   avant la release de 85-6 ou modifiée entre le contrôle et la validation** ; `INVOICE_PDF_HEADER_OVERFLOW` vaut encore
+   avant la v0.20.0 (contrôle `INVOICE_LINES_DO_NOT_FIT_PDF`, borne de 85-8a2 AC-10) ou modifiée entre le contrôle et la
+   validation** ; `INVOICE_PDF_HEADER_OVERFLOW` vaut encore
    pour le rappel ; la phrase de `docs/api-external.md` l. 1119 et la ligne de ce code au tableau des erreurs, l. 3577,
    se relisent contre ce texte, tel que 85-8a2 l'écrit : **jamais « le rappel n'est plus jamais refusé »**). **Routes et rôles** contre
    `crates/kesh-api/src/lib.rs`. Le texte du refus de rôle (l. ~3483 du tableau des
@@ -355,7 +356,7 @@ Deux **corrections** de la cadre, relevées au code du worktree (étape de conte
    neuves arrondis par taux, lignes de TVA par code dans l'écriture, `SALE_VAT_NOT_FOUND` et fin du refus de TVA due du
    solde, **proposition `null` du code sans impôt préalable en dette fiscale nette et au taux forfaitaire** de 85-8a2,
    **rappel qui ne rend plus `INVOICE_TOO_MANY_LINES_FOR_PDF` faute de place** de 85-8a2 (nuancé : le refus subsiste au-delà de
-   neuf lignes et pour une pièce ancienne, § Dev Notes, point 13), **avoir et solde qui replient** au lieu de
+   neuf lignes, pour une pièce validée avant la v0.20.0 ou modifiée entre le contrôle et la validation, § Dev Notes, point 13), **avoir et solde qui replient** au lieu de
    recopier un code d'achat ou d'acquisition de 85-8a1, avec l'avertissement `VAT_DOCUMENT_NOT_CODED` de raison neuve
    `purchase_code_on_sale`) ; (3) **limites** : documents des années en TDFN, taux forfaitaire ou contre-prestations reçues non
    codés (Epics 86, 87) ; prix TTC non servis (Epic 88, story 8.3) ; textes « à confirmer » (AC-9 de la cadre).
@@ -511,17 +512,24 @@ avertissement `VAT_PURCHASE_CODE_ON_REVENUE` (écritures, assistant, recodage, `
 de recopier un code d'achat ou d'acquisition (`VAT_DOCUMENT_NOT_CODED`, raison `purchase_code_on_sale`) ; (12) **85-8a2** :
 `GET /vat-codes/proposal` et assistant TVA rendent `null` pour le code sans impôt préalable en dette fiscale nette et au
 taux forfaitaire ; (13) **85-8a2** : le rappel d'une facture validée dont la facture se rend ne rend plus `400 INVOICE_TOO_MANY_LINES_FOR_PDF`
-faute de place ; **le refus subsiste** au-delà de neuf lignes (pré-filtre), pour une pièce validée avant 85-6 ou modifiée entre
+faute de place ; **le refus subsiste** au-delà de neuf lignes (pré-filtre), pour une pièce validée avant la v0.20.0 ou modifiée entre
 le contrôle et la validation, et `INVOICE_PDF_HEADER_OVERFLOW` vaut encore (85-8a2 AC-10) ; (14) **85-5** : `409
 VAT_PERIOD_FILED` à l'**annulation** d'une écriture codée dont la date tombe dans une période déposée (règlement ou solde
-d'une facture client, dé-rapprochement, annulation d'une facture fournisseur) ; les lectures portent `cancellable`,
-`cancelBlockedBy`, `cancelBlockedLabel` (ajout) ; (15) **85-4a** : un `PUT` de brouillon ou d'article qui ne change que le
+d'une facture client, dé-rapprochement, annulation d'un paiement ou d'une facture fournisseur) ; les lectures l'annoncent par
+les champs existants (`cancellable = false`, **valeur neuve** `cancelBlockedBy = "VAT_PERIOD_FILED"`, la période en
+`cancelBlockedLabel`) — aucun champ neuf (`docs/api-external.md` l. 3600) ; (15) **85-4a** : un `PUT` de brouillon ou d'article qui ne change que le
 code ou le type de prix est désormais enregistré (il rendait `200` sans rien écrire) ; refus neufs `400
 INVOICE_LINE_PRODUCT_NOT_FOUND` (`productId` inconnu), `400 CONTACT_VAT_NUMBER_INVALID` (85-4a) et `400
 SUPPLIER_LINE_VAT_NOT_ALLOWED` (85-7a), sur des champs ou des cas neufs ; (16) **85-6** : la capacité du PDF d'une facture
 codée est plus étroite (pied complet, mentions, conditions sur la ligne du total) : `400 INVOICE_LINES_DO_NOT_FIT_PDF` à la
 validation d'une facture codée que l'ancienne mise en page aurait acceptée (relu à `docs/api-external.md` l. 1119, places
-par cas). Cette liste est **close** : un changement trouvé ailleurs lors de la relecture s'y ajoute avec sa source.
+par cas) ; (17) **85-4a** : à la validation d'une facture codée qui porte de la TVA, le compte de TVA due désigné doit
+porter le rôle `VatPayable` — sinon `400 DESIGNATED_ACCOUNT_WRONG_TYPE`, champs facultatifs neufs `expectedRole`,
+`actualRole` (refus neuf sur une validation qui réussissait ; `docs/api-external.md` l. 3483, Q-4a-3) ; `VAT_CODE_NOT_FOUND`
+et `VAT_CODE_INACTIVE` rendus aussi par `POST`/`PUT /invoices`, `POST /invoices/{id}/validate` et `POST`/`PUT /products`
+(l. 3526, 3527) ; `409 VAT_CODE_IN_USE` aussi pour un code posé sur un article ou une ligne de facture, d'avoir ou de
+facture fournisseur (l. 3504) ; (18) **85-7a** : refus neufs `400 SUPPLIER_LINE_VAT_NOT_BELOW_GROSS` et `400
+SUPPLIER_LINE_VAT_CODE_KIND` sur les lignes codées d'une facture fournisseur (l. 1003, 1042). Cette liste est **close** : un changement trouvé ailleurs lors de la relecture s'y ajoute avec sa source.
 
 ### Sécurité, RBAC, multi-société, audit
 
@@ -780,3 +788,26 @@ rang « Corrigé ».)*
   déjà écrite au fichier d'issues (« à vérifier ») ; ligne de `controler_le_role_de_la_tva_due` 691 → 688. Valeurs grepées
   après patch (`se réimprime toujours`, `se rend toujours`, `ne rend plus`, `code d'achat` isolé, `l. 691`, `exactement`).
   Statut laissé `drafted` (findings au-dessus de LOW : une passe de plus).
+- 2026-12-16 — **Validation P5 (ciblée sur la P4)** (passe ciblée, modèle A ; contexte frais ; une lentille : la
+  remédiation de `bc7026daf`) : **0 CRITICAL, 0 HIGH, 3 MEDIUM, 2 LOW** avant remédiation. Lu au code et aux fiches :
+  `85-8a2-rappel-et-methode.md` l. 26, 60-64 (AC-1), 116, 216-219 (AC-10) ; `invoice_pdf_service.rs` l. 181
+  (`MAX_LINES_PER_PDF = 9`), 198, 277, 432 ; `docs/api-external.md` l. 1119, 1363, 3483, 3504, 3526, 3527, 3576-3579, 3600,
+  1003, 1042 ; `grep -nF "juger_gel_version_codee" diminutions_tva.rs` (l. 223, 278, 290 ; l'appel du repli neuf est à
+  85-8a1, `ready-for-dev`) ; `controler_le_role_de_la_tva_due` l. 688 ; `SupplierLineVatNotAllowed` (`kesh-db/src/errors.rs`
+  l. 1600, 1661) ; `origin/main` : `cancelBlockedLabel` déjà présent dans `invoices.rs`, `reconciliation.rs`,
+  `supplier_invoices.rs` ; Notes de version de 85-4a, 85-5, 85-6, 85-7a ; 85-8a1 AC-1, AC-2. **Remédié** : M1 — le point 14
+  et l'AC-7 (champs) donnaient `cancellable`, `cancelBlockedBy`, `cancelBlockedLabel` pour des champs ajoutés par l'epic :
+  ils existent avant lui (l. 1363, `origin/main`) ; seule la valeur `cancelBlockedBy = "VAT_PERIOD_FILED"` est neuve
+  (85-5 Notes de version, l. 3600) ; le paiement fournisseur annulé ajouté à la liste des annulations ; M2 — la liste
+  close n'était pas close au regard de `docs/api-external.md` : refus de rôle de la TVA due à la validation
+  (`DESIGNATED_ACCOUNT_WRONG_TYPE`, `expectedRole`, `actualRole`, l. 3483), `VAT_CODE_NOT_FOUND` et `VAT_CODE_INACTIVE` sur
+  les factures et articles (l. 3526-3527), `VAT_CODE_IN_USE` étendu (l. 3504), `SUPPLIER_LINE_VAT_NOT_BELOW_GROSS` et
+  `SUPPLIER_LINE_VAT_CODE_KIND` (l. 1003, 1042) → points 17 et 18 ; M3 — la nuance du rappel bornait la pièce ancienne à
+  « avant la release de 85-6 » (AC-7, AC-9 (2), point 13) : la borne de 85-8a2 AC-10 et de `docs/api-external.md` l. 3577
+  est la v0.20.0 (contrôle `INVOICE_LINES_DO_NOT_FIT_PDF`) → corrigé aux trois sites. LOW remédié : en-tête, « rappel
+  jamais refusé au rendu » précisé (garde de géométrie, facture qui se rend). LOW non remédié : 85-8a1 AC-2 (c) dit
+  « exactement la forme », 85-8b AC-1 b « contient l'objet » — compatibles (l'objet est fixe, la liste peut en porter
+  d'autres). Remédiations P4 justes : nuance du pré-filtre et de `INVOICE_PDF_HEADER_OVERFLOW` (85-8a2 AC-1, AC-10),
+  gel C-8a1-11 en AC-4 (d) et D-2, AC-1 b (écriture entièrement non codée), ligne 688, « ou d'acquisition ». Valeurs
+  grepées après patch (`INVOICE_TOO_MANY_LINES_FOR_PDF`, `avant 85-6`, `release de 85-6`, `pièce ancienne`, `(ajout)`,
+  `cancellable`). Statut laissé `drafted` (findings au-dessus de LOW : une passe de plus).
