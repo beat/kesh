@@ -1,6 +1,6 @@
 # Story 85-8a2 : Le rappel se rend toujours, et la règle de méthode vaut pour toute proposition
 
-Status: ready-for-dev
+Status: drafted
 
 *Epic 85 « Les documents codés » (TVA-5). Story **née du découpage de 85-8a** (décision du coordinateur du
 2026-12-16 : 85-8a → 85-8a1 + 85-8a2) ; elle reprend les **parties A et B** de 85-8a — le repli du rappel et
@@ -210,6 +210,19 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
    La somme « montant de la QR = reste dû + frais » est posée par `kesh-api` (`invoice_pdf_service.rs:638-647`) : un
    test de `kesh-api` qui l'affirme déjà est cité au Change Log à l'étape 0, sinon il est écrit. Le manuel le dit
    (AC-5).
+9-bis. **AC-9-bis — Aucune pièce dont le rappel se rendait avant l'epic n'est refusée après** (ajout du coordinateur
+   du 2026-12-16 : des livres réels sont en production). La version de référence est la **dernière publiée avant
+   l'epic** (tag relu à l'étape 0, `git tag --sort=-v:refname | head`). Étape 0, écrite au Change Log : pour chaque
+   cause de refus d'un rappel qui reste après cette story (pré-filtre à neuf lignes, lignes qui ne tiennent plus,
+   `INVOICE_PDF_HEADER_OVERFLOW`), établir au code du tag de référence (`git show <tag>:<fichier>`) si la **même
+   pièce** était déjà refusée : (i) **oui** → antérieur à l'epic : une issue au registre `issues-a-ouvrir.md`, avec le
+   motif, suffit ; (ii) **non**, une pièce qui passait au tag est refusée après l'epic (pied plus haut, mentions,
+   conditions, format codé) → **régression de l'epic, corrigée dans cette story** — par exemple en rendant le rappel
+   d'une pièce validée avant l'epic dans le format compact d'avant, comme la facture. **Un test le prouve**
+   (`le_rappel_d_une_piece_d_avant_l_epic_se_rend`) : une pièce de la forme du tag de référence (sans code, ancien
+   récapitulatif), pleine à la limite d'alors (le nombre de lignes maximal que le tag acceptait au rappel, relevé au
+   code du tag et écrit au test), dans les quatre langues : son rappel se rend ; mutation : le format d'avant retiré
+   pour ces pièces → rouge (si le cas (ii) se présente).
 
 ### Documentation, contrat
 
@@ -591,3 +604,4 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
   rendu ») ne portait pas la nuance → précisé (garde de géométrie ; pré-filtre inchangé). LOW-2 : AC-10, ligne 1119,
   listait « validée avant la v0.20.0 » comme cause en soi → reformulé (lignes qui ne tiennent plus). Aucun nom de
   personne ni de modèle. Décompte : 0/0/0/2 ; passe ciblée, modèle B. Statut `ready-for-dev`.
+- 2026-12-16 — **Ajout du coordinateur** (orchestrateur) : AC-9-bis, non-régression du rappel d'une pièce d'avant l'epic (livres réels en production) ; statut ramené à `drafted` pour une passe ciblée.
