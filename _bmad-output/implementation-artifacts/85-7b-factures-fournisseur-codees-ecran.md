@@ -814,7 +814,7 @@ Lead.
   Gates : `cargo fmt` et `clippy -D warnings` verts ; nextest complète (profil ci, `review-p3-nextest`) **8971 passés**,
   29 ignorés ; `front.sh review-p3` vert (523 fichiers, **9244 tests**, check, lint, build) ; E2E partiel
   `e2e-review-p3` (4 specs) **27 passés**.
-- 2026-12-14 — **Revue de code P4** (passe ciblée sur `3be637b0a`, Sonnet) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW
+- 2026-12-14 — **Revue de code P4** (passe ciblée sur `3be637b0a`, modèle B) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW
   (rapport `85-7b-review-p4.md`). Tous les appelants de `proposer_code` relus : seul le genre Achat est touché, aucun
   genre ne perd de proposition légitime. **LOW-1** (périmètre, texte) corrigé par l'orchestrateur, sans code de
   production : `rapports-comptables.tex` dit l'exception (une facture fournisseur ne propose pas SANSIP dans une année
@@ -822,7 +822,7 @@ Lead.
   **LOW-2** (hors périmètre) : les chemins sans genre (route de proposition sans contexte, écriture manuelle,
   assistant, fournisseur de paiement) proposent encore SANSIP en TDFN et au forfait côté serveur, le sélecteur commun
   ne l'offrant pas ; aucun effet comptable établi — porté à 85-8 par l'orchestrateur. **Boucle close.** Tendance :
-  P1 0/0/6/7 (Opus) → P2 0/0/0/5 (Sonnet, complète) → P3 0/0/1/1 (Haiku, ciblée, axe TDFN) → P4 0/0/0/2 (Sonnet,
+  P1 0/0/6/7 (modèle A) → P2 0/0/0/5 (modèle B, complète) → P3 0/0/1/1 (modèle C, ciblée, axe TDFN) → P4 0/0/0/2 (modèle B,
   ciblée). Gates au dernier commit de code `3be637b0a` : nextest complète 8971, front 9244, E2E partiel 27. Statut
   `done` après fusion (orchestrateur).
 

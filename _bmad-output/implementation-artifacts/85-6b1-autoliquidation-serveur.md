@@ -662,7 +662,7 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
   l'orchestrateur (règle de splitting préventif). Aucune règle ni aucun critère ajouté ou retiré ; AC renumérotés (ancien
   numéro entre parenthèses) ; AC-16 (i18n), AC-18 (manuel) et AC-21 (tests) partagés entre les deux fiches. Statut
   `drafted`.
-- 2026-12-16 — **Validation P1** (passe complète, modèle Opus). Décompte avant remédiation : **0 CRITICAL, 0 HIGH,
+- 2026-12-16 — **Validation P1** (passe complète, modèle A). Décompte avant remédiation : **0 CRITICAL, 0 HIGH,
   7 MEDIUM, 9 LOW**. MEDIUM remédiés : export CSV en `true`/`false` (`fmt_bool`, `fmt_opt_bool`) et non `0`/`1`
   (AC-1, AC-4) ; conversion unique `From<&CodeLu> for CodeDeMention` dans `kesh-core`, `code_de_mention` de
   `kesh-api` étant hors d'atteinte de `kesh-db` (AC-1, AC-7) ; format des vecteurs fixé avec `genre`, `chiffre`,
@@ -677,7 +677,7 @@ borne de huit à dix des consignes : décision de l'orchestrateur, écrite au fi
   sans attribut (précédent `SANSIP`) ; `update_in_tx` ; lignes des constructions `Invoice` relevées ; Q-6b-4 :
   issue P3, ouverte par l'orchestrateur ; epic à douze stories signalé ; chemin de `pied_tests.rs`. Statut laissé
   `drafted` (MEDIUM trouvés : une passe de plus est due).
-- 2026-12-16 — **Validation P2** (passe complète, modèle Sonnet). Décompte avant remédiation : **0 CRITICAL, 0 HIGH,
+- 2026-12-16 — **Validation P2** (passe complète, modèle B). Décompte avant remédiation : **0 CRITICAL, 0 HIGH,
   2 MEDIUM, 4 LOW**. MEDIUM remédiés : lecture du corps d'un code (absent ≠ `null`, attribut effectif connu après lecture
   du code au `PUT`, règle et désactivation seule sur cette valeur, chaînes d'aide de l'extracteur) ; inventaire des
   constructions de `NewInvoice` (116) et `InvoiceUpdate` (18), absentes de T1 et d'AC-4. LOW remédiés : signatures de

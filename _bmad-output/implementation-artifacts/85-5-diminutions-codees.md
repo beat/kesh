@@ -952,7 +952,7 @@ Iteration Rule). Avant toute ligne de code, relire au code et aux fiches, et cit
     **nextest complète `review-p4` : 9015/9015 passés, 29 ignorés** ; **E2E partiel `e2e-review-p4`**
     (invoices-settlement-cancel, reconciliation-cancel, reconciliation-link-entry, diminutions-codees) :
     **12 passés, 0 échec**. Frontend non touché : pas de `front.sh`.
-- 2026-12-16 — **Revue de code P5** (passe ciblée sur `449db2445`, Haiku) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW
+- 2026-12-16 — **Revue de code P5** (passe ciblée sur `449db2445`, modèle C) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW
   (rapport `85-5-review-p5.md`). Constat de l'orchestrateur sur M1 : le mtime 06:51:54 des deux fichiers de test est
   celui de **tous** les `.rs` du worktree (`kesh-core/src/lib.rs` compris) — le `touch` de `cible_propre`
   (`fraicheur`, C-0-16) au démarrage de l'E2E, non une édition ; le coordinateur demande néanmoins le gate complet

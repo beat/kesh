@@ -805,7 +805,7 @@ Journaux sous `kesh-gate-logs/epic-tva/epic-85/e853/` ; serveur dev4, scripts de
   E2E partiel `invoice-pied-par-taux` (`e2e-rp1`) 1/1. Frontend non rejoué (seule la spec Playwright a changé).
   Note : un commentaire de `pied_generateur.rs` a été retouché par `sed -i` au lieu de l'outil d'édition (doc
   seule, contrôlé au diff).
-- **Revue de code P2** (2026-12-11, passe ciblée sur 8963aa391, Sonnet) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW
+- **Revue de code P2** (2026-12-11, passe ciblée sur 8963aa391, modèle B) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW
   (rapport `85-3-review-p2.md`). Fusion par (compte, code) juste aux trois sites de `pied.rs`, aucun autre
   consommateur de `par_code` ; les 38 vecteurs recalculés par un oracle indépendant, identiques ; assertion QR et
   garde d'AC-9 discriminantes. **P2-L1** (périmètre) : la note de la remédiation P1 ci-dessus est inexacte — le

@@ -885,15 +885,15 @@ CLAUDE.md, § *Review Iteration Rule*). À l'étape 0, le développement relit e
   Vitest **508 fichiers, 8930 tests**, build ; E2E partiel (port 3857, `e2e-p4` : `vat-codes`, `supplier-invoices`,
   `supplier-invoice-draft-cycle`, `provider-vat-review`) **23 passés**. Fichiers de production touchés : oui
   (`supplier_documents_vat.rs`, `+page.svelte` mise en forme, doc de `vat-codes.rules.ts`). Statut `review`.
-- 2026-12-14 — **Revue de code P5** (passe ciblée sur `7aacaf155`, Opus) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW du
+- 2026-12-14 — **Revue de code P5** (passe ciblée sur `7aacaf155`, modèle A) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW du
   périmètre, tous deux de texte (rapport `85-7a-review-p5.md`). Corrigés par l'orchestrateur, sans code de
   production : LOW-1 — G31 juge un modèle Rust de la table des règles de l'écran, non le corps de `hasDeductible` ni
   de `chiffreOublie` (couverts par Vitest) : doc de `hasDeductible` et ligne G31 de la table d'en-tête reformulées
   (*annotation* : l'entrée P4 ci-dessus, « `chiffreOublie` de l'écran contre `valider_code` », en disait plus, et ne
   se réécrit pas) ; LOW-2 — `GET /vat-codes/proposal?context=purchase_document` ne connaît pas la TVA de la ligne et
   peut rendre le code sans impôt préalable : `docs/api-external.md` le dit ; transmis à 85-7b (l'écran ne l'applique
-  pas à une ligne qui porte une TVA). **Boucle close.** Tendance : P1 0/0/3/7 (Opus) → P2 0/0/0/3 (Sonnet, complète) →
-  P3 0/1/1/4 (Opus, complète : SANSIP, décision M3 du décideur TVA) → P4 0/0/1/4 (Sonnet, complète) → P5 0/0/0/2 (Opus,
+  pas à une ligne qui porte une TVA). **Boucle close.** Tendance : P1 0/0/3/7 (modèle A) → P2 0/0/0/3 (modèle B, complète) →
+  P3 0/1/1/4 (modèle A, complète : SANSIP, décision M3 du décideur TVA) → P4 0/0/1/4 (modèle B, complète) → P5 0/0/0/2 (modèle A,
   ciblée). Gates au dernier commit de code `7aacaf155` : nextest complète 8969/8969 (29 ignorés), front 8930, E2E
   partiel 23 (fournisseur, 88 au lot P3) ; textes reformulés vérifiés par une nextest ciblée (`textes_coherents`,
   `reports_e2e`). Statut `done` après fusion (orchestrateur).
