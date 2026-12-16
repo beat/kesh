@@ -1724,3 +1724,41 @@ async fn interblocage_rejoue(pool: MySqlPool) {
     assert_eq!(reponse["accepted"].as_array().unwrap().len(), 2);
     capture.exiger_un_rejeu("vat_recoding::apply_pairings");
 }
+
+/// Story 85-8a2 (AC-7 (f′)) — l'appariement, chemin distinct du recodage : une écriture
+/// d'achat d'une année en TDFN ou au forfait, dont le compte de charge a pour défaut le code
+/// d'achat « sans impôt préalable » et qui porte une ligne d'impôt préalable sans code, est
+/// rendue « à rattacher » pour la méthode (`NET_RATE_VAT_LINE`), sans paire. **Effet
+/// observable relu à l'étape 0 et figé ici** : `apparier` écarte toute écriture à ligne de
+/// TVA en TDFN ou au forfait **avant** de lire les propositions des bases
+/// (`raison_d_ecriture`, `kesh-core/src/accounting/vat_recoding.rs`), si bien que la
+/// proposition de ce code n'y a aucun effet visible, avant comme après la story.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_code_sans_impot_prealable_hors_effective_reste_a_rattacher(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    inscrire(
+        &pool,
+        &c,
+        d(2021, 1, 1),
+        &[
+            (2024, VatMethod::NetTaxRate, VatConsideration::Agreed),
+            (2025, VatMethod::FlatRate, VatConsideration::Agreed),
+        ],
+    )
+    .await;
+    let sansip = code(&pool, &c, "SIP", "purchase", None, (true, true, true)).await;
+    poser_defaut(&pool, c.compte("4000"), Some(sansip)).await;
+    for date in ["2024-03-04", "2025-03-04"] {
+        let (id, _, l) = achat(&c, date, "100.00", "8.10").await;
+        let p = page(&c, date, date).await;
+        assert_eq!(
+            ecriture(&p, id)["pairing"],
+            json!({
+                "reason": "NET_RATE_VAT_LINE",
+                "pairs": [],
+                "toAttach": [{ "lineId": l[1], "reason": "NET_RATE_VAT_LINE" }]
+            }),
+            "{date}"
+        );
+    }
+}

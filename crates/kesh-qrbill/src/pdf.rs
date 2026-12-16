@@ -3744,48 +3744,9 @@ mod tests {
         );
     }
 
-    /// Story 25-4-b2 (AC 10) — ⛔ la hauteur du bloc est RÉSERVÉE : il existe un
-    /// nombre de lignes que la facture tient et que le rappel complet (trois
-    /// lignes et la mention) refuse en `TooManyLines`, au lieu de se tasser sur
-    /// la zone de paiement. Et un rappel ne tient jamais là où la facture ne
-    /// tient pas.
-    #[test]
-    fn reminder_block_is_reserved_in_the_capacity_guard() {
-        let (data, base, i18n) = invoice_fixture();
-        let with_lines = |n: usize, r: Option<ReminderPdf>| InvoicePdfData {
-            lines: (0..n)
-                .map(|i| InvoiceLinePdf {
-                    kind: LinePdfKind::Priced,
-                    description: format!("Ligne {i}"),
-                    quantity: dec!(1),
-                    unit_price: dec!(100.00),
-                    vat_rate: dec!(7.70),
-                    line_total: dec!(100.00),
-                })
-                .collect(),
-            reminder: r,
-            ..base.clone()
-        };
-        let full = || Some(reminder(dec!(100.00), dec!(50.00), dec!(20.00)));
-        let mut discriminated = false;
-        for n in 1..=12 {
-            let facture_ok = generate_qr_bill_pdf(&data, &with_lines(n, None), &i18n).is_ok();
-            let rappel = generate_qr_bill_pdf(&data, &with_lines(n, full()), &i18n);
-            if rappel.is_ok() {
-                assert!(
-                    facture_ok,
-                    "{n} lignes : le rappel tient là où la facture ne tient pas"
-                );
-            } else {
-                assert!(matches!(rappel, Err(QrBillError::TooManyLines(m)) if m == n));
-                discriminated |= facture_ok;
-            }
-        }
-        assert!(
-            discriminated,
-            "aucun nombre de lignes ne sépare facture et rappel : la réserve ne sert à rien"
-        );
-    }
+    // Story 85-8a2 (AC-1) : `reminder_block_is_reserved_in_the_capacity_guard` exigeait
+    // qu'un rappel soit refusé là où sa facture tient ; il est remplacé par
+    // `un_rappel_se_rend_des_que_sa_facture_se_rend`, qui affirme l'inverse.
 
     /// Story 25-4-b2 (AC 8) — la mention de repli tient dans sa largeur. Les
     /// traductions sont bornées côté API, sur les 4 locales.
@@ -7839,6 +7800,741 @@ mod tests {
                     imprime,
                     "{langue} {pays:?}"
                 );
+            }
+        }
+    }
+
+    // ----- Story 85-8a2 — le rappel se rend dès que sa facture se rend (AC-1 à AC-4, AC-9,
+    // AC-9-bis) -----
+
+    /// Des conditions de paiement de plus de 200 caractères (celles de la C-6-22).
+    const LONGUES_200: &str = "Payable dans les trente jours, net, par virement sur le compte \
+         indiqué ci-dessous ; passé ce délai, un intérêt moratoire de cinq pour cent l'an est dû, \
+         ainsi que les frais de rappel prévus par nos conditions générales.";
+
+    /// Le bloc complet de l'AC-2 : réglé 1000.00, reste 286.20, frais 20.00.
+    fn bloc_complet() -> ReminderPdf {
+        reminder(dec!(1000.00), dec!(286.20), dec!(20.00))
+    }
+
+    /// Les quatre blocs d'un rappel : réglé et frais, réglé seul, frais seuls, rien.
+    fn quatre_blocs() -> [ReminderPdf; 4] {
+        [
+            bloc_complet(),
+            reminder(dec!(1000.00), dec!(286.20), dec!(0)),
+            reminder(dec!(0), dec!(286.20), dec!(20.00)),
+            reminder(dec!(0), dec!(286.20), dec!(0)),
+        ]
+    }
+
+    /// Le PDF d'une pièce (facture, ou rappel si `inv.reminder`), avec des lignes de note
+    /// données, dans une langue ; la QR porte `montant`.
+    fn rendre_avec(
+        inv: &InvoicePdfData,
+        i18n: &QrBillI18n,
+        notes: &[String],
+        montant: Decimal,
+    ) -> Result<Vec<u8>, QrBillError> {
+        let (mut data, _, _) = invoice_fixture();
+        data.amount = Some(montant);
+        rendre_qr_facture(&data, inv, i18n, fixed_date(), Filigrane::Aucun, notes)
+    }
+
+    /// Les textes dessinés d'un PDF avec leur taille en points (opérateur `Tf`), positions en mm.
+    fn textes_et_tailles(bytes: &[u8]) -> Vec<(f32, f32, String, f32)> {
+        let mm_par_point = 25.4 / 72.0;
+        let mut out = Vec::new();
+        let mut position = (0.0, 0.0);
+        let mut taille = 0.0;
+        for op in operations_du_pdf(bytes) {
+            match op.operator.as_str() {
+                "Tf" => taille = nombre(&op.operands[1]),
+                "Td" => {
+                    position = (
+                        nombre(&op.operands[0]) * mm_par_point,
+                        nombre(&op.operands[1]) * mm_par_point,
+                    );
+                }
+                "Tj" => out.push((position.0, position.1, texte_du_tj(&op), taille)),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// **Oracle du test** (Story 85-8a2) : la place du tableau pour une réserve donnée, le
+    /// plancher écrit ici dans l'ordre des sommes de [`plancher_des_lignes`] (sans note) —
+    /// non par la fonction du repli, que les tests jugent.
+    fn place_oracle(pied: usize, mentions: usize, conditions: usize, bloc: usize) -> usize {
+        let pied = if pied == 0 {
+            0.0
+        } else {
+            PIED_PAS * pied as f32 + 1.0
+        };
+        place_des_lignes(
+            SEP_Y
+                + RESERVE_DU_TOTAL
+                + pied
+                + MENTION_PAS * mentions as f32
+                + CONDITIONS_PAS * conditions.saturating_sub(1) as f32
+                + REMINDER_LINE_STEP * bloc as f32,
+        )
+    }
+
+    /// Ce qu'une pièce réserve sous le tableau, lu comme le rendu le lit : lignes du pied (au
+    /// format de sa facture), mentions, lignes des conditions complètes, abscisse du pied.
+    fn reserve_de(inv: &InvoicePdfData, i18n: &QrBillI18n) -> (usize, usize, usize, f32) {
+        let mentions = lignes_de_mentions(&inv.mentions, i18n).len();
+        let format = format_du_pied(
+            &inv.lines,
+            &inv.pied,
+            mentions,
+            inv.payment_terms.as_deref(),
+            i18n,
+            SEP_Y,
+        );
+        let pied = lignes_du_pied(&inv.pied, "CHF", i18n, format).len();
+        let x = x_du_pied(format, pied > 0);
+        let conditions = lignes_des_conditions(
+            inv.payment_terms.as_deref(),
+            i18n,
+            largeur_des_conditions(x),
+        )
+        .len();
+        (pied, mentions, conditions, x)
+    }
+
+    /// **Oracle du test** (AC-2) : la première étape du repli qui loge les lignes d'un rappel
+    /// (0 à 4), écrite ici à partir des seuls comptes de lignes — étape 1 si réglé, 2 si
+    /// frais, 3 si les conditions dépassent une ligne, 4 si le bloc a une ligne —, ou `None`
+    /// si même la dernière ne loge pas.
+    fn etape_attendue(inv: &InvoicePdfData, i18n: &QrBillI18n) -> Option<u8> {
+        let r = inv.reminder.as_ref().expect("un rappel");
+        let besoin: usize = inv.lines.iter().map(lignes_imprimees).sum();
+        let (pied, mentions, conditions, _) = reserve_de(inv, i18n);
+        let regle = r.amount_settled > Decimal::ZERO;
+        let frais = r.fees > Decimal::ZERO;
+        let mut bloc = 2 * usize::from(regle) + 2 * usize::from(frais);
+        let mut candidates = vec![(0u8, conditions, bloc)];
+        if regle {
+            bloc -= 1;
+            candidates.push((1, conditions, bloc));
+        }
+        if frais {
+            bloc -= 1;
+            candidates.push((2, conditions, bloc));
+        }
+        if conditions > 1 {
+            candidates.push((3, 1, bloc));
+        }
+        if regle || frais {
+            candidates.push((4, 0, 0));
+        }
+        candidates
+            .into_iter()
+            .find(|(_, c, b)| besoin <= place_oracle(pied, mentions, *c, *b))
+            .map(|(e, _, _)| e)
+    }
+
+    /// L'ordonnée du libellé du total, dessiné à `x`.
+    fn y_du_total(
+        textes: &[(f32, f32, String, f32)],
+        inv: &InvoicePdfData,
+        i18n: &QrBillI18n,
+        x: f32,
+    ) -> f32 {
+        let libelle = i18n.get(cle_du_total(&inv.pied));
+        textes
+            .iter()
+            .find(|(tx, _, t, _)| (tx - x).abs() < 0.01 && t == libelle)
+            .unwrap_or_else(|| panic!("total « {libelle} » absent à x = {x} : {textes:?}"))
+            .1
+    }
+
+    /// Le texte d'un libellé à l'abscisse `x` (premier trouvé), avec son ordonnée.
+    fn libelle_a(textes: &[(f32, f32, String, f32)], x: f32, libelle: &str) -> Option<f32> {
+        textes
+            .iter()
+            .find(|(tx, _, t, _)| (tx - x).abs() < 0.01 && t == libelle)
+            .map(|(_, y, _, _)| *y)
+    }
+
+    /// Les textes posés à la colonne de la description (x = 20 mm), à l'ordonnée `y`.
+    fn a_gauche(textes: &[(f32, f32, String, f32)], y: f32) -> Vec<(String, f32)> {
+        textes
+            .iter()
+            .filter(|(x, ty, _, _)| (x - 20.0).abs() < 0.01 && (ty - y).abs() < 0.01)
+            .map(|(_, _, t, taille)| (t.clone(), *taille))
+            .collect()
+    }
+
+    /// Un texte posé à gauche finit avant `borne` (mm), mesuré à sa taille.
+    fn finit_avant(texte: &str, taille: f32, borne: f32) -> bool {
+        20.0 + largeur_mm(texte, taille, false) <= borne + 0.001
+    }
+
+    /// **AC-1** (remplace `reminder_block_is_reserved_in_the_capacity_guard`, qui exigeait
+    /// l'inverse) — pour toute pièce dont la facture se rend, le rappel de la même pièce se
+    /// rend aussi : `n` de 1 à 12, sans pied ou codée à deux taux avec une mention, conditions
+    /// courtes ou de 200 caractères, sans ou avec une ligne de note, et les quatre blocs. Il
+    /// existe au moins un `n` où la facture est pleine à la ligne près et où le rappel complet
+    /// se rend (refusé avant la story).
+    #[test]
+    fn un_rappel_se_rend_des_que_sa_facture_se_rend() {
+        let i18n = QrBillI18n::default();
+        let note = vec!["Montants des lignes convertis pour l'affichage".to_string()];
+        let mut pleine_et_rendue = false;
+        for codee in [false, true] {
+            for conditions in [COURTES, LONGUES_200] {
+                for notes in [&[][..], &note[..]] {
+                    for n in 1..=12 {
+                        let mut inv = if codee {
+                            piece_codee_engendree(
+                                chiffrees(n),
+                                &[dec!(8.10), dec!(2.60)],
+                                Decimal::ZERO,
+                                vec![MentionTva::Exoneree],
+                            )
+                        } else {
+                            piece(chiffrees(n))
+                        };
+                        inv.payment_terms = Some(conditions.into());
+                        let facture_ok = rendre_avec(&inv, &i18n, notes, dec!(10)).is_ok();
+                        for r in quatre_blocs() {
+                            let rappel = InvoicePdfData {
+                                reminder: Some(r.clone()),
+                                ..inv.clone()
+                            };
+                            let rendu = rendre_avec(&rappel, &i18n, notes, dec!(10));
+                            if facture_ok {
+                                assert!(
+                                    rendu.is_ok(),
+                                    "codée {codee}, {n} lignes, notes {}, {r:?} : {:?}",
+                                    notes.len(),
+                                    rendu.err()
+                                );
+                            }
+                        }
+                        let complet = InvoicePdfData {
+                            reminder: Some(bloc_complet()),
+                            ..inv.clone()
+                        };
+                        if notes.is_empty()
+                            && controle_de(&inv).is_ok()
+                            && controle_de(&InvoicePdfData {
+                                lines: chiffrees(n + 1),
+                                ..inv.clone()
+                            })
+                            .is_err()
+                            && rendre_avec(&complet, &i18n, notes, dec!(10)).is_ok()
+                        {
+                            pleine_et_rendue = true;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            pleine_et_rendue,
+            "aucune facture pleine à la ligne près dont le rappel complet se rende"
+        );
+    }
+
+    /// **AC-1, AC-2 (étape 4)** — une facture codée (pied complet, une mention) aux lignes de
+    /// la place exacte du contrôle, conditions longues, bloc complet : le rappel se rend ;
+    /// aucun texte du rappel sous le total ; à gauche du total, une ligne qui commence par
+    /// « Amount due CHF 286.20 », segments entiers, avant le libellé du total ; aucune ligne
+    /// de conditions.
+    #[test]
+    fn rappel_complet_sur_une_facture_pleine_a_la_ligne_pres() {
+        let i18n = QrBillI18n::default();
+        let codee = |n: usize| {
+            let mut inv = piece_codee_engendree(
+                chiffrees(n),
+                &[dec!(8.10)],
+                Decimal::ZERO,
+                vec![MentionTva::Exoneree],
+            );
+            inv.payment_terms = Some(LONGUES.into());
+            inv
+        };
+        let place = (1..20)
+            .take_while(|n| controle_de(&codee(*n)).is_ok())
+            .last()
+            .expect("une ligne tient");
+        let inv = InvoicePdfData {
+            reminder: Some(bloc_complet()),
+            ..codee(place)
+        };
+        let textes = textes_et_tailles(
+            &rendre_avec(&inv, &i18n, &[], dec!(306.20)).expect("le rappel se rend"),
+        );
+        let (_, _, _, x_pied) = reserve_de(&inv, &i18n);
+        assert!((x_pied - 110.0).abs() < 0.01, "pied complet imprimé");
+        for libelle in ["Already paid", "Amount due", "Reminder fees"] {
+            assert!(
+                libelle_a(&textes, 130.0, libelle).is_none(),
+                "{libelle} sous le total"
+            );
+        }
+        assert!(
+            !textes
+                .iter()
+                .any(|(_, _, t, _)| t.starts_with("Payment terms")),
+            "aucune ligne de conditions"
+        );
+        let y_total = y_du_total(&textes, &inv, &i18n, x_pied);
+        let gauche = a_gauche(&textes, y_total);
+        assert_eq!(gauche.len(), 1, "{gauche:?}");
+        let (ligne, taille) = &gauche[0];
+        assert!(ligne.starts_with("Amount due CHF 286.20"), "{ligne}");
+        assert!(!ligne.contains('…'), "segments entiers : {ligne}");
+        assert!(
+            finit_avant(ligne, *taille, x_pied - CONDITIONS_ECART),
+            "{ligne}"
+        );
+    }
+
+    /// Cherche, pour chaque étape 0 à 4, une pièce codée (pied complet) au bloc complet dont
+    /// c'est la première étape qui loge (oracle [`etape_attendue`]), dans la langue `i18n`.
+    fn pieces_par_etape(i18n: &QrBillI18n) -> [InvoicePdfData; 5] {
+        let mut trouvees: [Option<InvoicePdfData>; 5] = Default::default();
+        let taux: [&[Decimal]; 2] = [&[dec!(8.10)], &[dec!(8.10), dec!(2.60)]];
+        for t in taux {
+            for arrondi in [Decimal::ZERO, dec!(0.02)] {
+                for m in 0..=2 {
+                    for conditions in [LONGUES, LONGUES_200] {
+                        for n in 1..=10 {
+                            let mut inv = piece_codee_engendree(
+                                chiffrees(n),
+                                t,
+                                arrondi,
+                                [MentionTva::Exoneree, MentionTva::ALetranger][..m].to_vec(),
+                            );
+                            inv.payment_terms = Some(conditions.into());
+                            inv.reminder = Some(bloc_complet());
+                            if let Some(e) = etape_attendue(&inv, i18n) {
+                                let place = &mut trouvees[usize::from(e)];
+                                if place.is_none() {
+                                    *place = Some(inv);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        trouvees.map(|p| p.expect("chaque étape a sa pièce"))
+    }
+
+    /// **AC-2** — le repli s'arrête à la première étape qui suffit, et chaque étape garde les
+    /// précédentes : étape 0, le bloc complet ; 1, « Already paid » et son montant sur la
+    /// ligne du reste à payer, à `col_desc`, avant `col_unit − CONDITIONS_ECART` ; 2, la note
+    /// des frais sur la ligne des frais, réduite par « … » s'il le faut ; 3, les conditions à
+    /// une ligne « … » et le bloc à deux lignes ; 4, la ligne condensée.
+    #[test]
+    fn le_repli_s_arrete_a_la_premiere_etape_qui_suffit() {
+        let i18n = QrBillI18n::default();
+        let fin_gauche = 130.0 - CONDITIONS_ECART;
+        for (etape, inv) in pieces_par_etape(&i18n).into_iter().enumerate() {
+            let textes = textes_et_tailles(
+                &rendre_avec(&inv, &i18n, &[], dec!(306.20))
+                    .unwrap_or_else(|e| panic!("étape {etape} : {e:?}")),
+            );
+            let (_, _, conditions, _) = reserve_de(&inv, &i18n);
+            assert!(
+                conditions > 1,
+                "étape {etape} : conditions sur plusieurs lignes"
+            );
+            // La première ligne des conditions (les suivantes ne portent pas le libellé) :
+            // entière tant que l'étape 3 n'est pas jouée, réduite par « … » ensuite.
+            let lignes_de_conditions: Vec<&String> = textes
+                .iter()
+                .filter(|(_, _, t, _)| t.starts_with("Payment terms"))
+                .map(|(_, _, t, _)| t)
+                .collect();
+            let y_reste = libelle_a(&textes, 130.0, "Amount due");
+            let y_frais = libelle_a(&textes, 130.0, "Reminder fees");
+            let y_regle = libelle_a(&textes, 130.0, "Already paid");
+            let note = i18n.get("invoice-pdf-reminder-fees-note");
+            match etape {
+                0 => {
+                    assert!(y_regle.is_some() && y_reste.is_some() && y_frais.is_some());
+                    assert!(
+                        textes
+                            .iter()
+                            .any(|(x, _, t, _)| (x - 20.0).abs() < 0.01 && t == note)
+                    );
+                    assert!(
+                        !lignes_de_conditions[0].ends_with('…'),
+                        "étape 0 : conditions entières"
+                    );
+                }
+                1 => {
+                    assert!(
+                        y_regle.is_none(),
+                        "étape 1 : « déjà réglé » quitte sa ligne"
+                    );
+                    let gauche = a_gauche(&textes, y_reste.expect("reste à payer"));
+                    assert_eq!(gauche.len(), 1, "{gauche:?}");
+                    let (t, taille) = &gauche[0];
+                    assert!(
+                        t.starts_with("Already paid") && t.ends_with("-CHF 1'000.00"),
+                        "{t}"
+                    );
+                    assert!((*taille - CONDITIONS_TAILLE).abs() < 0.01);
+                    assert!(finit_avant(t, *taille, fin_gauche), "{t}");
+                    // La note garde sa ligne, les conditions leur texte entier (étape 3 non jouée).
+                    assert!(a_gauche(&textes, y_frais.expect("frais")).is_empty());
+                    assert!(
+                        !lignes_de_conditions[0].ends_with('…'),
+                        "étape 1 : conditions entières"
+                    );
+                }
+                2 => {
+                    assert!(y_regle.is_none());
+                    assert!(
+                        !a_gauche(&textes, y_reste.expect("reste")).is_empty(),
+                        "étape 1 gardée"
+                    );
+                    let gauche = a_gauche(&textes, y_frais.expect("frais"));
+                    assert_eq!(gauche.len(), 1, "{gauche:?}");
+                    let (t, taille) = &gauche[0];
+                    assert!(note.starts_with(t.trim_end_matches('…')), "{t}");
+                    assert!((*taille - MENTION_TAILLE).abs() < 0.01);
+                    assert!(finit_avant(t, *taille, fin_gauche), "{t}");
+                    assert!(
+                        !lignes_de_conditions[0].ends_with('…'),
+                        "étape 2 : conditions entières"
+                    );
+                }
+                3 => {
+                    assert_eq!(lignes_de_conditions.len(), 1, "{lignes_de_conditions:?}");
+                    assert!(
+                        lignes_de_conditions[0].ends_with('…'),
+                        "{lignes_de_conditions:?}"
+                    );
+                    assert!(y_regle.is_none() && y_reste.is_some() && y_frais.is_some());
+                    assert!(
+                        !a_gauche(&textes, y_frais.unwrap()).is_empty(),
+                        "étape 2 gardée"
+                    );
+                }
+                4 => {
+                    assert!(y_regle.is_none() && y_reste.is_none() && y_frais.is_none());
+                    assert!(lignes_de_conditions.is_empty(), "{lignes_de_conditions:?}");
+                    let (_, _, _, x_pied) = reserve_de(&inv, &i18n);
+                    let y_total = y_du_total(&textes, &inv, &i18n, x_pied);
+                    let gauche = a_gauche(&textes, y_total);
+                    assert!(
+                        gauche
+                            .iter()
+                            .any(|(t, _)| t.starts_with("Amount due CHF 286.20")),
+                        "{gauche:?}"
+                    );
+                }
+                _ => unreachable!("cinq étapes"),
+            }
+        }
+    }
+
+    /// **AC-3** — à l'étape 4, le reste à payer et les frais s'impriment entiers, avec leur
+    /// montant, dans les quatre langues et les trois configurations du pied (complet imprimé,
+    /// compact, sans pied), pour un reste de 99'999'999.99 et des frais de 99'999.99 ; « déjà
+    /// réglé » est entier ou omis ; aucun texte ne passe `x_du_pied − CONDITIONS_ECART`. En
+    /// italien au pied complet, aux montants ordinaires, les frais sont sur la dernière ligne
+    /// du pied.
+    #[test]
+    fn la_ligne_condensee_garde_le_reste_a_payer_dans_les_quatre_langues() {
+        let grand = reminder(dec!(99999999.99), dec!(99999999.99), dec!(99999.99));
+        for (langue, _) in LANGUES {
+            let i18n = i18n_de(langue);
+            // (nom, pièce à `n` lignes, format attendu : x du pied)
+            let configurations: [(&str, Box<dyn Fn(usize) -> InvoicePdfData>, f32); 3] = [
+                (
+                    "complet",
+                    Box::new(|n| {
+                        piece_codee_engendree(
+                            chiffrees(n),
+                            &[dec!(8.10)],
+                            Decimal::ZERO,
+                            Vec::new(),
+                        )
+                    }),
+                    110.0,
+                ),
+                (
+                    "compact",
+                    Box::new(|n| piece_engendree(chiffrees(n), &[dec!(8.10)], Decimal::ZERO)),
+                    130.0,
+                ),
+                ("sans pied", Box::new(|n| piece(chiffrees(n))), 130.0),
+            ];
+            for (nom, fabrique, x_attendu) in &configurations {
+                let avec_conditions = |n: usize| InvoicePdfData {
+                    payment_terms: Some(COURTES.into()),
+                    ..fabrique(n)
+                };
+                // La plus grande pièce dont la facture se rend, au format attendu.
+                let n = (1..20)
+                    .filter(|n| {
+                        let inv = avec_conditions(*n);
+                        rendre_avec(&inv, &i18n, &[], dec!(10)).is_ok()
+                            && (reserve_de(&inv, &i18n).3 - x_attendu).abs() < 0.01
+                    })
+                    .last()
+                    .unwrap_or_else(|| panic!("{langue} {nom} : aucune pièce"));
+                for (r, montants_ordinaires) in [(grand.clone(), false), (bloc_complet(), true)] {
+                    let inv = InvoicePdfData {
+                        reminder: Some(r.clone()),
+                        ..avec_conditions(n)
+                    };
+                    if !montants_ordinaires {
+                        assert_eq!(etape_attendue(&inv, &i18n), Some(4), "{langue} {nom}");
+                    }
+                    let textes = textes_et_tailles(
+                        &rendre_avec(&inv, &i18n, &[], dec!(10))
+                            .unwrap_or_else(|e| panic!("{langue} {nom} : {e:?}")),
+                    );
+                    let y_total = y_du_total(&textes, &inv, &i18n, *x_attendu);
+                    let gauche: Vec<(f32, String, f32)> = textes
+                        .iter()
+                        .filter(|(x, y, _, _)| {
+                            (x - 20.0).abs() < 0.01 && *y >= y_total - 0.01 && *y < y_total + 30.0
+                        })
+                        .filter(|(_, _, t, _)| !t.starts_with("Prestation"))
+                        .map(|(_, y, t, taille)| (*y, t.clone(), *taille))
+                        .collect();
+                    let money = |d: Decimal| format!("CHF {}", format_ch(d, 2));
+                    let reste = format!(
+                        "{} {}",
+                        i18n.get("invoice-pdf-amount-due"),
+                        money(r.amount_due)
+                    );
+                    let frais = format!(
+                        "{} {}",
+                        i18n.get("invoice-pdf-reminder-fees"),
+                        money(r.fees)
+                    );
+                    let regle = format!(
+                        "{} -{}",
+                        i18n.get("invoice-pdf-settled"),
+                        money(r.amount_settled)
+                    );
+                    if montants_ordinaires && etape_attendue(&inv, &i18n) != Some(4) {
+                        continue;
+                    }
+                    let tout = gauche
+                        .iter()
+                        .map(|(_, t, _)| t.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" | ");
+                    assert!(
+                        tout.contains(&reste),
+                        "{langue} {nom} : reste absent — {tout}"
+                    );
+                    assert!(
+                        tout.contains(&frais),
+                        "{langue} {nom} : frais absents — {tout}"
+                    );
+                    let regle_coupe = i18n.get("invoice-pdf-settled");
+                    if tout.contains(regle_coupe) {
+                        assert!(
+                            tout.contains(&regle),
+                            "{langue} {nom} : réglé coupé — {tout}"
+                        );
+                    }
+                    for (_, t, taille) in &gauche {
+                        let mut car = t.chars().rev();
+                        let fin = car.next();
+                        let avant = car.next();
+                        assert!(
+                            !(fin == Some('…') && avant.is_some_and(|c| c.is_ascii_digit())),
+                            "{langue} {nom} : montant coupé — {t}"
+                        );
+                        assert!(
+                            finit_avant(t, *taille, x_attendu - CONDITIONS_ECART),
+                            "{langue} {nom} : {t} déborde"
+                        );
+                    }
+                    if langue == "it" && *nom == "complet" && montants_ordinaires {
+                        // La dernière ligne du pied : la plus basse au-dessus du total, à x = 110.
+                        let y_pied = textes
+                            .iter()
+                            .filter(|(x, y, _, _)| (x - 110.0).abs() < 0.01 && *y > y_total + 0.01)
+                            .map(|(_, y, _, _)| *y)
+                            .fold(f32::MAX, f32::min);
+                        assert!(
+                            a_gauche(&textes, y_pied)
+                                .iter()
+                                .any(|(t, _)| t.starts_with("Spese di sollecito")),
+                            "italien : frais sur la dernière ligne du pied — {tout}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **AC-9** — pour chacune des étapes 0 à 4, dans les quatre langues, pied complet : le
+    /// texte du PDF porte le montant dû, l'échéance de l'en-tête et le montant des frais ; la
+    /// section de paiement porte le montant de la QR (dû plus frais) ; les conditions de
+    /// paiement manquent à l'étape 4 seulement.
+    #[test]
+    fn un_rappel_garde_ce_qui_ne_disparait_jamais() {
+        for (langue, _) in LANGUES {
+            let i18n = i18n_de(langue);
+            for (etape, inv) in pieces_par_etape(&i18n).into_iter().enumerate() {
+                let r = inv.reminder.clone().unwrap();
+                let qr = r.amount_due + r.fees;
+                let textes = textes_du_pdf(
+                    &rendre_avec(&inv, &i18n, &[], qr)
+                        .unwrap_or_else(|e| panic!("{langue} étape {etape} : {e:?}")),
+                );
+                let contient = |s: &str| textes.iter().any(|(_, _, t)| t.contains(s));
+                let quoi = format!("{langue} étape {etape}");
+                assert!(
+                    contient(&format!("CHF {}", format_ch(r.amount_due, 2))),
+                    "{quoi} : montant dû"
+                );
+                assert!(
+                    contient(&format!("CHF {}", format_ch(r.fees, 2))),
+                    "{quoi} : frais"
+                );
+                let echeance = format_date_ch(inv.due_date.expect("une échéance"));
+                assert!(contient(&echeance), "{quoi} : échéance");
+                assert!(
+                    textes
+                        .iter()
+                        .any(|(_, y, t)| *y < SEP_Y && t == &format_ch(qr, 2)),
+                    "{quoi} : montant de la QR"
+                );
+                let conditions = contient(i18n.get("invoice-pdf-payment-terms"));
+                assert_eq!(conditions, etape != 4, "{quoi} : conditions");
+            }
+        }
+    }
+
+    /// **AC-9-bis** — aucune pièce dont le rappel se rendait au tag `v0.26.1` (le dernier
+    /// publié avant l'epic) n'est refusée après : pièces **non codées** pleines à la limite
+    /// du rappel au tag, pour {aucun pied ; un taux ; deux taux ; un taux et un arrondi ; un
+    /// arrondi seul ; un taux positif et un taux à 0 % ; un taux à 0 % seul} × les trois blocs
+    /// non vides × conditions courtes et de 200 caractères × les quatre langues : le rappel se
+    /// rend, avec le pied imprimé de sa facture (C-6-14).
+    ///
+    /// La place du rappel au tag, `n`, se calcule ici **par la formule du tag écrite en
+    /// clair** : première ligne à 159 mm, pas de 5 mm, plancher `SEP_Y + 15 + (4,5 × r + 1 si
+    /// r > 0) + 4,5 × lignes du bloc`, où `r` compte les lignes de l'ancien récapitulatif —
+    /// `1 + k + a` (sous-total, un par taux **positif**, arrondi) s'il y a un taux positif ou
+    /// un arrondi, 0 sinon. Au tag, le taux à 0 % n'y entrait pas : `vat_lines_pdf` passait
+    /// par `vat_breakdown_by_rate`, qui saute tout taux nul
+    /// (`v0.26.1:crates/kesh-core/src/accounting/vat.rs:132`). Les conditions n'étaient pas
+    /// réservées au tag.
+    #[test]
+    fn le_rappel_d_une_piece_d_avant_l_epic_se_rend() {
+        let place_au_tag = |recap: usize, bloc: usize| -> usize {
+            let recap = if recap == 0 {
+                0.0
+            } else {
+                4.5 * recap as f32 + 1.0
+            };
+            let plancher = SEP_Y + 15.0 + recap + 4.5 * bloc as f32;
+            let mut ty: f32 = 159.0;
+            let mut place = 0;
+            while ty >= plancher {
+                place += 1;
+                ty -= 5.0;
+            }
+            place
+        };
+        // L'exemple compté de la fiche : un taux positif, sans arrondi, bloc complet → 3.
+        assert_eq!(place_au_tag(2, 4), 3);
+        let configurations: [(&[Decimal], Decimal); 7] = [
+            (&[], Decimal::ZERO),
+            (&[dec!(8.10)], Decimal::ZERO),
+            (&[dec!(8.10), dec!(2.60)], Decimal::ZERO),
+            (&[dec!(8.10)], dec!(0.02)),
+            (&[], dec!(0.05)),
+            (&[dec!(8.10), Decimal::ZERO], Decimal::ZERO),
+            (&[Decimal::ZERO], Decimal::ZERO),
+        ];
+        let blocs = [
+            bloc_complet(),
+            reminder(dec!(1000.00), dec!(286.20), dec!(0)),
+            reminder(dec!(0), dec!(286.20), dec!(20.00)),
+        ];
+        for (taux, arrondi) in configurations {
+            let k = taux.iter().filter(|t| **t > Decimal::ZERO).count();
+            let a = usize::from(!arrondi.is_zero());
+            let recap = if k == 0 && a == 0 { 0 } else { 1 + k + a };
+            let par_taux: Vec<(Decimal, Decimal, Decimal)> = taux
+                .iter()
+                .map(|t| {
+                    (
+                        *t,
+                        dec!(1.00),
+                        if t.is_zero() { dec!(0) } else { dec!(1.00) },
+                    )
+                })
+                .collect();
+            for r in &blocs {
+                let bloc = reminder_lines(r, &QrBillI18n::default(), "CHF").len();
+                let n = place_au_tag(recap, bloc);
+                assert!(n > 0, "{taux:?} {arrondi}");
+                for conditions in [COURTES, LONGUES_200] {
+                    for (langue, _) in LANGUES {
+                        let i18n = i18n_de(langue);
+                        let facture = InvoicePdfData {
+                            pied: pied_fait(dec!(10.00), &par_taux, arrondi),
+                            payment_terms: Some(conditions.into()),
+                            ..piece(chiffrees(n))
+                        };
+                        assert!(
+                            !piece_codee(&facture.pied),
+                            "pièce d'avant l'epic : non codée"
+                        );
+                        let rappel = InvoicePdfData {
+                            reminder: Some(r.clone()),
+                            ..facture.clone()
+                        };
+                        let quoi =
+                            format!("{taux:?} arrondi {arrondi}, {r:?}, {langue}, {n} lignes");
+                        let tf = textes_du_pdf(
+                            &rendre_avec(&facture, &i18n, &[], dec!(10))
+                                .unwrap_or_else(|e| panic!("{quoi} : facture {e:?}")),
+                        );
+                        let tr = textes_du_pdf(
+                            &rendre_avec(&rappel, &i18n, &[], dec!(10))
+                                .unwrap_or_else(|e| panic!("{quoi} : rappel {e:?}")),
+                        );
+                        // Le pied imprimé : les textes aux abscisses du pied (110, 130) entre
+                        // le total et la dernière ligne du tableau.
+                        let pied_de = |t: &[(f32, f32, String)]| -> Vec<(f32, f32, String)> {
+                            let derniere = t
+                                .iter()
+                                .filter(|(_, _, s)| s.starts_with("Prestation"))
+                                .map(|(_, y, _)| *y)
+                                .fold(f32::MAX, f32::min);
+                            let total = i18n.get(cle_du_total(&facture.pied));
+                            let y_total = t
+                                .iter()
+                                .find(|(x, _, s)| *x < 179.0 && *x > 100.0 && s == total)
+                                .map(|(_, y, _)| *y)
+                                .expect("le total");
+                            t.iter()
+                                .filter(|(x, y, _)| {
+                                    ((x - 110.0).abs() < 0.01
+                                        || (x - 130.0).abs() < 0.01
+                                        || (x - 180.0).abs() < 0.01)
+                                        && *y > y_total + 0.01
+                                        && *y < derniere - 0.01
+                                })
+                                .cloned()
+                                .collect()
+                        };
+                        assert_eq!(pied_de(&tr), pied_de(&tf), "{quoi} : le pied de la facture");
+                    }
+                }
             }
         }
     }

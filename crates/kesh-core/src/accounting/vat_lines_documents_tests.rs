@@ -839,11 +839,13 @@ fn l_achat_sans_impot_prealable() {
     );
     assert!(GenreDeDocument::Achat.admet(&sansip));
     // Story 85-7b (revue de code P3, MEDIUM-1) : proposé en méthode effective
-    // seulement ; un code d'impôt préalable l'est en toutes méthodes.
-    assert!(GenreDeDocument::Achat.admet_a_la_methode(&sansip, VatMethod::Effective));
-    assert!(!GenreDeDocument::Achat.admet_a_la_methode(&sansip, VatMethod::NetTaxRate));
-    assert!(!GenreDeDocument::Achat.admet_a_la_methode(&sansip, VatMethod::FlatRate));
-    assert!(GenreDeDocument::Achat.admet_a_la_methode(&ipm, VatMethod::NetTaxRate));
+    // seulement ; un code d'impôt préalable l'est en toutes méthodes. Story 85-8a2
+    // (AC-6) : la règle se lit sur `offert_a_la_methode`, que `proposer_code`
+    // applique à toute proposition à une date assujettie.
+    assert!(offert_a_la_methode(&sansip, VatMethod::Effective));
+    assert!(!offert_a_la_methode(&sansip, VatMethod::NetTaxRate));
+    assert!(!offert_a_la_methode(&sansip, VatMethod::FlatRate));
+    assert!(offert_a_la_methode(&ipm, VatMethod::NetTaxRate));
     assert!(!offert_a_la_methode(&sansip, VatMethod::FlatRate));
     assert!(offert_a_la_methode(&hors, VatMethod::FlatRate));
     assert!(!sansip.exige_l_assujettissement());
@@ -853,4 +855,91 @@ fn l_achat_sans_impot_prealable() {
     assert!(!avertir_fournisseur_etranger(&sansip, Some("LI")));
     assert!(!avertir_fournisseur_etranger(&sansip, None));
     assert!(!avertir_fournisseur_etranger(&ipm, Some("DE")));
+}
+
+/// Story 85-8a2 (AC-6, AC-7 (g), C-8a2-2, C-8a2-3) — **la règle de méthode vaut
+/// pour toute proposition à une date assujettie** : quel que soit le genre du
+/// document (`None`, `Vente`, `Achat`), le défaut « sans impôt préalable »
+/// (reconnu par ses attributs) n'est proposé qu'en méthode effective ; en TDFN
+/// et au forfait, son équivalent pour la méthode l'est s'il existe (source
+/// `equivalence`) ; hors assujettissement, il reste proposé, sauf au genre
+/// `Vente`, où ce code n'est jamais admis. Un défaut d'impôt préalable ordinaire
+/// est proposé en toutes méthodes (hors vente). Fixtures fictives.
+#[test]
+fn la_regle_de_methode_vaut_pour_toute_proposition() {
+    let sansip = code(VatCodeKind::Purchase, None, MethodSet::ALL, true, None);
+    let ordinaire = achat();
+    assert!(est_sans_impot_prealable(&sansip));
+    assert!(!est_sans_impot_prealable(&ordinaire));
+    // L'équivalent pour la TDFN (et lui seul) : un impôt préalable ordinaire.
+    let equivalent = code(VatCodeKind::Purchase, Some("normal"), TDFN, true, Some(400));
+    let eqs = [(VatMethod::NetTaxRate, 9, equivalent)];
+    let forfait = statut(VatMethod::FlatRate, VatConsideration::Agreed);
+    let statuts: [(&str, StatutTva); 4] = [
+        ("effective", effective()),
+        ("tdfn", tdfn()),
+        ("forfait", forfait),
+        ("non assujettie", non_assujetti()),
+    ];
+    for genre in [
+        None,
+        Some(GenreDeDocument::Vente),
+        Some(GenreDeDocument::Achat),
+    ] {
+        for (nom, st) in &statuts {
+            let propose = |defaut: &CodeLu, eqs: &[(VatMethod, i64, CodeLu)]| {
+                proposer(
+                    &Cas {
+                        article: None,
+                        eqs_article: &[],
+                        defaut: Some((1, defaut)),
+                        eqs,
+                        genre,
+                    },
+                    st,
+                )
+            };
+            let vente = genre == Some(GenreDeDocument::Vente);
+            // Le défaut « sans impôt préalable », sans équivalence.
+            let attendu = match (*nom, vente) {
+                (_, true) => Proposition::AUCUNE,
+                ("tdfn" | "forfait", false) => Proposition::AUCUNE,
+                _ => p(1, SourceProposition::Compte),
+            };
+            assert_eq!(
+                propose(&sansip, &[]),
+                attendu,
+                "{genre:?}, {nom} : défaut sans impôt préalable"
+            );
+            // Le même, avec un équivalent pour la TDFN : proposé en TDFN seulement.
+            let attendu = match (*nom, vente) {
+                (_, true) => Proposition::AUCUNE,
+                ("tdfn", false) => p(9, SourceProposition::Equivalence),
+                ("forfait", false) => Proposition::AUCUNE,
+                _ => p(1, SourceProposition::Compte),
+            };
+            assert_eq!(
+                propose(&sansip, &eqs).code_id,
+                attendu.code_id,
+                "{genre:?}, {nom} : équivalent pour la méthode"
+            );
+            assert_eq!(
+                propose(&sansip, &eqs).source,
+                attendu.source,
+                "{genre:?}, {nom}"
+            );
+            // Un défaut d'impôt préalable ordinaire, valable en toutes méthodes :
+            // inchangé (proposé, sauf en vente ; hors assujettissement, il exige
+            // l'assujettissement et n'est pas proposé).
+            let attendu = match (*nom, vente) {
+                (_, true) | ("non assujettie", _) => None,
+                _ => Some(1),
+            };
+            assert_eq!(
+                propose(&ordinaire, &[]).code_id,
+                attendu,
+                "{genre:?}, {nom} : défaut d'impôt préalable ordinaire"
+            );
+        }
+    }
 }
