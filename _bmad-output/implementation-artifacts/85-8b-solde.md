@@ -1,0 +1,520 @@
+# Story 85-8b : Solde de l'Epic 85
+
+Status: drafted
+
+*Epic 85 « Les documents codés » (TVA-5). Story découpée de la fiche cadre `85-8-solde.md` (décision du coordinateur,
+2026-12-17, règle de splitting préventif) : la cadre porte tout le solde ; la **85-8a** prend les trois correctifs de
+code décidés en cours d'epic (rappel jamais refusé au rendu, `offert_a_la_methode` sans genre, concordance M-2), hors
+plafond de dette ; **cette fiche garde le solde proprement dit** : les trois entrées de dette du plafond, le manuel
+d'administration, le manuel utilisateur et `docs/api-external.md` relus d'un tenant, les notes de version assemblées,
+registre, statuts et clôture de l'epic. Elle est écrite à la fin de l'epic, sur le contenu réel (la cadre l'annonçait :
+« se complète quand 85-1 à 85-7b sont terminées »).*
+
+## Story
+
+En tant que **mainteneur de Kesh**,
+je veux **solder les trois entrées de dette que les stories de l'Epic 85 laissent dans leur périmètre, et relire d'un
+tenant le manuel d'administration, le manuel utilisateur, le contrat de l'API et les notes de version de l'epic**,
+afin que **l'epic entre dans `main` sans dette connue dans son périmètre, avec une documentation d'une seule voix qui
+dit, en tête, les deux migrations et la sauvegarde complète exigée, et passe `ready-for-release`**.
+
+## Contexte
+
+### Ce que cette fiche reprend de la cadre, et ce qu'elle en écarte
+
+La fiche cadre `85-8-solde.md` (validée P1 à P4, statut `ready-for-dev`) reste le **texte de référence des contrôles
+d'un tenant** ; cette fiche en **reprend** sans les réécrire : AC-2 (recoupements Epics 70 et 101), AC-3 (interface avec
+la story 8.3 de l'Epic 88), AC-8 (règles transversales a à g), AC-9 (questions à confirmer) et AC-10 (gates et statut),
+avec leurs tâches T2, T3 et T6 — le développeur les lit **là**, à l'état de `main` au jour du développement, et en
+inscrit les résultats au Change Log de **cette** fiche. Elle **réécrit** (parce que le contenu a changé depuis le
+kickoff) : AC-1 (les trois entrées sont connues, AC-1 à AC-3 ci-dessous), AC-4 (manuel, ci-dessous AC-5 à AC-7), AC-5
+(contrat de l'API, AC-8 ci-dessous, **recompte corrigé**), AC-6 (notes de version, AC-9 ci-dessous : douze fiches et non
+neuf, deux migrations et non une) et AC-7 (registre, statuts, compteurs, AC-10 ci-dessous).
+
+Deux **corrections** de la cadre, relevées au code du worktree (étape de contexte de cette fiche) :
+
+1. **Le recompte des codes de refus ne se fait pas dans `crates/kesh-api/src/errors.rs`** : les codes de l'epic
+   (`VAT_CODE_REQUIRED`, `PRICE_TYPE_NOT_SERVED`, `VAT_SALE_CODE_EXPECTED`, `CONTACT_VAT_NUMBER_INVALID`,
+   `INVOICE_LINE_PRODUCT_NOT_FOUND`, `SUPPLIER_LINE_VAT_NOT_ALLOWED`, `VAT_ACQUISITION_RATE_MISSING`…) sont définis par
+   `error_code()` de `crates/kesh-db/src/errors.rs` (seul `SALE_VAT_NOT_FOUND` figure aussi dans le fichier de l'API) ;
+   les **avertissements** (`VAT_AMOUNT_DEVIATION`, `VAT_CODE_COUNTRY_MISMATCH`, `VAT_DOCUMENT_NOT_CODED`,
+   `VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX`) sont des chaînes de
+   `kesh-core/src/accounting/vat_lines.rs` et de `kesh-db/src/repositories/{sale_documents_vat,supplier_documents_vat,
+   diminutions_tva}.rs`, absentes des deux fichiers d'erreurs. La commande du recompte vise donc ces fichiers (AC-8).
+2. **Le jeu suisse compte trente et un codes**, non trente : la note de version de 85-7a écrit « trente » (avant
+   l'ajout de `PSETRUE` par 85-6b1) ; le manuel (`rapports-comptables.tex` l. 843) et `docs/api-external.md` l. 2504
+   disent déjà « trente et un ». Les notes assemblées disent trente et un, avec `SANSIP` et `PSETRUE`.
+
+### Règles qui gouvernent la fiche
+
+- Fichier d'epic, § « Story de solde — plafond » : **3 issues** de dette des stories de l'epic ; le reste s'ouvre en
+  issue (« on trace toujours »). Les trois entrées de ce plafond sont : (a) le test « `SANSIP` jamais hérité par un avoir
+  ou un solde » (revue d'intégration de 85-7a, L2 ; Q-5-3 de 85-5) ; (b) « type » → « rôle » dans le texte du refus de
+  rôle de `DESIGNATED_ACCOUNT_WRONG_TYPE` (rôle `VatPayable`, 85-4a, arbitrage du coordinateur du 2026-12-12) ; (c) les
+  guillemets `«~…~»` (espaces insécables) des manuels FR qui y ont encore `« … »` (`facturation.tex`,
+  `rapports-comptables.tex`, antérieurs à l'epic, revue d'intégration de 85-6, L-1).
+- Un P1 n'attend jamais la fin d'un epic (il part par une release dédiée, il ne se solde pas ici) ; aucune des trois
+  entrées n'est un P1. Choix et ordre : C-8b-1.
+- `CLAUDE.md` : § *Priorités des défauts* (« tarir la source, puis solder » ; l'étiquette `bug` décrit un comportement
+  faux visible) ; § *Travailler à plusieurs développeurs* (CHANGELOG assemblé à la release depuis les notes des fiches,
+  PDF des manuels non commités, « Ordre des releases » : un epic est terminé quand ses stories sont closes et que le
+  gate complet et l'E2E complet sont verts sur la tête poussée) ; § *Versions de l'API* (⚠️ en tête des notes) ;
+  § *Migration breaking policy* (P1 : toute migration rend le retour dépendant de la sauvegarde d'avant la mise à jour).
+- **Modèle** : la 84-7 (`84-7-solde.md`) : contenu retenu en tête, tests d'abord, mutations relevées, relecture du
+  manuel et du contrat d'un tenant, notes assemblées dans le fichier d'epic, gates au dernier commit de code.
+- **Ce que la story ne fait pas** : aucune migration (les deux de l'epic sont celles de 85-2 et de 85-6b1) ; aucun PDF
+  de manuel commité ; pas de `CHANGELOG.md` ; pas de tag, de bump de version ni de recette de montée (release) ; pas de
+  revue du code d'intégration avec `main` (PR de release) ; pas d'édition des fiches des Epics 70, 86, 87, 88 et 101 ;
+  **pas de remplacement de la formule « depuis la release de l'Epic 85 »** par un numéro de version (liste de contrôle
+  de la release, au tag : quinze occurrences dans `docs/api-external.md`, une dans `mise-a-jour-de-kesh.tex`) ; **pas
+  les trois correctifs de la 85-8a** (rappel, `offert_a_la_methode`, concordance), dont elle écrit le manuel, l'API et
+  la note de version ; pas la reprise des issues déjà décidées « au-delà du plafond » (AC-11).
+
+### État relevé au code (worktree de l'epic, tête `669a40528`)
+
+- `ls crates/kesh-db/migrations/*.sql | wc -l` = **109** ; les deux migrations de l'epic sont
+  `20261214000001_vat_documents.sql` (85-2, dix-sept colonnes, DDL seul) et `20261217000001_invoice_reverse_charge.sql`
+  (85-6b1, deux colonnes), toutes deux **non breaking**, `kesh_version_min_required` inchangé (`0.17.6`), lignes
+  `tracked-by-sqlx` à `docs/migrations-idempotence-audit.md` (l. 130 et 131). La branche porte aussi
+  `20261211000001_vat_returns.sql` (Epic 84, `ready-for-release`).
+- Stories : 85-1 à 85-5, 85-6, 85-6b1, 85-7a, 85-7b `done` (85-3 porte `Status: review` dans son en-tête de fiche mais
+  `done` au registre d'avancement : écart à relever au développement) ; **85-6b2 `ready-for-dev`**, 85-8a en cours de
+  rédaction, 85-8b = cette fiche.
+- `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex`, section `sec:maj-epic-85` (l. 79-82) : **un seul
+  paragraphe**, « Pour les intégrations » (85-1) ; ni les migrations, ni la sauvegarde exigée, ni le contrat des
+  stories suivantes (P-2 de la revue d'intégration de 85-4a, jamais traité).
+- Refus de rôle : `error-designated-account-wrong-role` (`crates/kesh-api/src/errors.rs` l. 3934, catalogues fr-CH
+  l. 6325 et leurs trois voisins) est correct (« ne porte pas le rôle de TVA due ») ; c'est la **phrase d'action**
+  `error-designated-account-wrong-type-action` (`errors.rs` l. 3955 ; fr-CH l. 417), jointe à toute liste de refus, qui
+  dit « désigner un compte du **bon type**, ou rendre au compte son **type** d'origine » — un conseil faux pour un compte
+  de passif qui manque seulement de son rôle. Le refus de rôle vient de
+  `controler_le_role_de_la_tva_due` (`crates/kesh-db/src/repositories/sale_documents_vat.rs` l. 691) : une liste d'**un**
+  compte, `role: Some(RoleRefuse)` (`crates/kesh-db/src/errors.rs` l. 1313).
+- Aucun test ne nomme `SANSIP` côté vente : `grep -nE "SANSIP" crates/kesh-api/tests/*.rs` ne rend que `vat_codes_e2e.rs`
+  (l. 347, inventaire du jeu) ; `supplier_invoice_vat_codes_e2e.rs` l. 2241 monte un code d'achat « sans chiffre ni
+  catégorie » (`("SI","CH")`, genre `purchase`). `crates/kesh-db/src/repositories/diminutions_tva.rs` décide le codage
+  d'une diminution (`decider_codage_diminution`, l. 258) : étapes pures, puis `controler_sans_ecrire` (l. 321) →
+  repli `code_unusable` pour un refus de rang 2 à 8.
+- Guillemets : `grep -cE '« | »' facturation.tex rapports-comptables.tex` = 30 lignes à relever (4 et 26 environ), à
+  recompter ; la convention du dépôt est `«~…~»` (cinquante-quatre `«~` dans `facturation.tex`).
+
+## Acceptance Criteria
+
+### A. Dette retenue (plafond : trois entrées)
+
+1. **AC-1 — `SANSIP` jamais hérité par une facture client, un avoir ou un solde** (entrée 1 ; priorité P3, étiquette
+   `technical-debt` si elle avait été ouverte en issue ; origine : revue d'intégration de 85-7a L2, Q-5-3 de 85-5,
+   `issues-a-ouvrir.md` « 85-5 … (4) »). Critère de fin testable : **trois tests** de `crates/kesh-api/tests/`, sur le
+   montage de `diminutions_codees_e2e.rs` (société assujettie en méthode effective, 2023-2026) auquel on ajoute le code
+   `SANSIP` par `code(&pool, cid, ("SANSIP","CH"), "purchase", None, None)` (`common/tva.rs` l. 201) :
+   a. **Facture client** : la création **et** la validation d'une ligne de facture portant `vatCodeId = SANSIP` rendent
+      `400 VAT_SALE_CODE_EXPECTED` (genre `purchase` sur une vente), et rien n'est écrit (aucun numéro consommé, aucune
+      écriture).
+   b. **Avoir** : sur une facture codée valide (deux codes, `VN` et `VR`), dont l'écriture de vente est **retouchée** pour
+      qu'une de ses lignes de base porte `SANSIP` (`UPDATE journal_entry_lines SET vat_code_id = <SANSIP> …`, comme le
+      fait `une_vente_retouchee_refuse_l_avoir`), l'avoir créé après n'a **aucune ligne** (écriture, miroir, lignes
+      d'avoir) dont `vat_code_id` vaille `SANSIP`. Le comportement attendu est celui que fixe le code à l'étape 0 :
+      soit repli `201` avec l'avertissement `VAT_DOCUMENT_NOT_CODED` (`reason: code_unusable`), soit refus nommé ; le
+      test **épingle le comportement réel**, jamais un comportement supposé (C-8b-2).
+   c. **Solde** (escompte, puis perte) sur la même facture retouchée : même constat, toutes les lignes de l'écriture du
+      solde et toutes les parts de `write_off_vat` (`vatShares`) sans `SANSIP`.
+   **Si le test b ou c rougit sur le code actuel** (l'avoir ou le solde recopie `SANSIP`), c'est un défaut **de l'epic**
+   (85-5), non de la dette : le correctif minimal se fait **dans cette entrée** — l'étape 4 de la décision
+   (`controler_sans_ecrire`) ou une étape pure de `ETAPES` replie en `code_unusable` un code dont le genre n'est pas
+   `sale` — à condition qu'il tienne en **une trentaine de lignes** et ne touche ni `controler_lignes` ni un contrôle de
+   l'Epic 81 ; sinon le développeur **s'arrête**, rend le test rouge tel quel en `#[ignore]` motivé, et prévient
+   l'orchestrateur (issue P2 `bug`). Un correctif touchant la production se relit par une passe ciblée (§ *Review
+   Iteration Rule*).
+2. **AC-2 — « rôle » au lieu de « type » dans le refus de rôle** (entrée 2 ; P4, `bug` cosmétique : texte faux visible ;
+   origine : LOW de la reprise de main, arbitrage du coordinateur du 2026-12-12). Critère de fin : quand **toutes** les
+   entrées de `details.rejected` sont des refus de rôle (`role: Some`), la dernière phrase du `message` de
+   `DESIGNATED_ACCOUNT_WRONG_TYPE` est la **phrase d'action de rôle** (clé neuve
+   `error-designated-account-wrong-role-action`, quatre locales, texte au § Dev Notes) et ne contient plus « type » ;
+   dans tous les autres cas (refus de type seul, ou liste mêlée — non atteignable aujourd'hui, C-8b-3), la phrase
+   existante `error-designated-account-wrong-type-action` est inchangée. **Le code d'erreur, le statut `400` et
+   `details` ne changent pas** (contrat inchangé : `DESIGNATED_ACCOUNT_WRONG_TYPE`, `expectedRole`, `actualRole`).
+   Tests d'abord : (i) test d'intégration `un_compte_de_tva_due_sans_le_role_est_refuse_en_le_nommant`
+   (`invoice_vat_codes_e2e.rs`) étendu : pour chaque cas (sans rôle, `ForeignVatPayable`) le `message` contient le mot
+   « rôle » dans sa **dernière phrase** et ne contient ni « bon type » ni « type d’origine » ; (ii) test d'intégration
+   `designated_account_type_e2e.rs` (refus de type) : le `message` garde la phrase de type, **sans** « rôle » ; (iii)
+   test unitaire de `designated_account_wrong_type_response` (module `tests` de `crates/kesh-api/src/errors.rs`) sur les
+   trois entrées : rôle seul → phrase de rôle ; type seul → phrase de type ; mêlée → phrase de type (cas verrouillé par
+   C-8b-3). **Garde G9** (`crates/kesh-api/tests/textes_coherents.rs`, l. 1108) : ajouter la clé neuve avec son nombre de
+   sites (1) et, pour mémoire, `error-designated-account-wrong-role` (jamais inscrite) avec `{ $account }` et
+   `{ $setting }`.
+3. **AC-3 — Guillemets `«~…~»` des deux manuels** (entrée 3 ; P4, `documentation`; origine : revue d'intégration de
+   85-6, L-1). Critère de fin : dans `docs/manual/fr/chapitres/utilisateur/facturation.tex` et
+   `rapports-comptables.tex`, **aucune** ouverture `«` n'est suivie d'une espace ordinaire et **aucune** fermeture `»`
+   n'est précédée d'une espace ordinaire, y compris sur une fin ou un début de ligne :
+   `grep -nP '«(?!~)' <fichier>` et `grep -nP '(?<!~)»' <fichier>` ne rendent **rien** (hors environnements verbatim ou
+   `lstlisting`, vérifiés à la main, listés au Change Log). Chaque remplacement garde le texte : `« 3 factures »` →
+   `«~3 factures~»`. **Inventaire des sites non résolus** (§ Dev Notes) : liste close des lignes avant et après,
+   recomptée à la source ; les autres fichiers du manuel (même défaut, hors plafond) sont tracés en issue (AC-11), non
+   corrigés ici. Pas de PDF commité ; le PDF se régénère **localement** (`make fr`) pour constater que la compilation
+   passe, sans le commiter.
+
+### B. Documentation d'un tenant
+
+4. **AC-4 — Recontrôles repris de la cadre** : AC-2 (recoupements Epics 70 et 101), AC-3 (interface 8.3), AC-8
+   (règles transversales a à g, une ligne de Change Log par règle avec la commande lancée et son résultat) et AC-9
+   (questions « à confirmer ») de `85-8-solde.md`, à l'**état de `main` et des branches distantes au jour du
+   développement**. Compléments propres à cette fiche : (a) AC-8 (b), **l'inventaire fermé des chemins d'écriture** inclut
+   désormais la **case d'autoliquidation** de 85-6b1 (route de la facture, validation, avoir) ; (b) AC-8 (c), aucun nom de
+   code du jeu suisse en dur : la liste des noms recherchés comprend **`SANSIP` et `PSETRUE`**, hors tests et hors
+   données du jeu ; (c) AC-8 (e), règle d'interface : si 85-6b2 est fusionnée à ce moment, la case et le dialogue du code
+   s'y relisent ; sinon le Change Log le dit (D-1). Les écarts ne se corrigent pas ici s'ils touchent le code d'une
+   story : ils sont une entrée de dette **du plafond déjà plein** (donc une issue, AC-11) ou, pour un P1, un signal à
+   l'orchestrateur.
+5. **AC-5 — Manuel d'administration** (`docs/manual/fr/chapitres/administration/`, `.tex` seulement) :
+   a. **`mise-a-jour-de-kesh.tex`, section `sec:maj-epic-85`** (titre « Passer à la release de l'Epic 85 », formule
+      remplacée au tag) : réécrite sur le modèle de `sec:maj-0-27-0` (l. 85-92). Elle dit **en tête** : (1) « Prenez avant
+      la mise à jour la sauvegarde complète — la base, un `.keshbackup` et le dossier des documents » ; la sauvegarde
+      que Kesh écrit seul dans `backup/pre-upgrade/` (`sec:sauvegarde-avant-maj`) ne la remplace pas ; (2) la release
+      porte **deux migrations de l'epic**, de structure seule, **non breaking** : `20261214000001_vat_documents` (colonnes
+      neuves sur articles, lignes de facture, d'avoir et de facture fournisseur, factures, avoirs, contacts, réglages de
+      facturation ; aucune ligne réécrite) et `20261217000001_invoice_reverse_charge` (la case d'autoliquidation d'une
+      facture et l'attribut d'un code) ; `kesh_version_min_required` **reste à `0.17.6`** ; (3) le retour à la version
+      précédente passe **par la sauvegarde** (l'image précédente ne démarre pas sur une base migrée, § `sec:revenir-version-precedente`),
+      et tout ce qui a été saisi depuis la mise à jour est alors perdu ; (4) dans l'autre sens, une sauvegarde d'avant la
+      mise à jour s'importe : chaque colonne neuve reprend son défaut (type de prix `net`, règle d'arrondi `per_line`,
+      case non cochée) — le comportement des pièces existantes ; (5) **« Ce qu'il faut faire »** : un administrateur
+      relance l'installation du jeu suisse (*Paramètres → Codes TVA → Installer le jeu suisse*) pour recevoir `SANSIP` et
+      `PSETRUE` ; (6) le paragraphe « Pour les intégrations » existant est **complété**, une phrase par changement de contrat
+      de l'epic, renvoyant à `docs/api-external.md` (liste au § Dev Notes). Les nombres (« 109 au total », « deux
+      migrations de l'epic ») sont **recomptés à la source** et déclarés avec leur périmètre ; si la release porte aussi la
+      migration de l'Epic 84 (`20261211000001_vat_returns`), la section **le dit** (Q-8b-1) sans la décrire plus que son
+      propre épic ne l'a fait.
+   b. **`sauvegarde-et-restauration.tex`** : la liste des colonnes du `.keshbackup` n'est pas réécrite, mais la phrase de
+      compatibilité dit qu'une sauvegarde d'avant les deux migrations s'importe (colonnes absentes admises, liste close
+      `kesh-db::backup`) et qu'une version antérieure refuse une sauvegarde qui les porte
+      (`INVALID_BACKUP_STRUCTURE`) ; les dix-sept colonnes de 85-2 et les deux de 85-6b1 sont **recomptées** contre
+      `crates/kesh-db/src/backup.rs` avant d'être citées.
+   c. **`conformite-legale-suisse.tex`** : les mentions de l'art. 26 LTVA imprimées (exportation, prestation à l'étranger,
+      exclusion, procédure de déclaration, autoliquidation) et le numéro TVA du client et de la société ; marquées
+      **« à confirmer »** là où l'AC-9 de la cadre le veut (langue des mentions, texte d'autoliquidation).
+   d. Une seule voix : mêmes noms d'écrans et de boutons que les catalogues fr-CH, mêmes codes que `errors.rs` ; aucune
+      phrase contredite par une autre.
+6. **AC-6 — Manuel utilisateur relu d'un tenant** (`docs/manual/fr/chapitres/utilisateur/`) : `facturation.tex`
+   (factures, avoirs, soldes, pied, code de ligne, type de prix, case d'autoliquidation, mise en page), `carnet-d-adresses.tex`
+   (numéro TVA du contact), `factures-fournisseurs-et-paiements.tex` (code par ligne, TVA facturée, convention HT ou
+   TTC, TVA d'importation, `SANSIP`), `rapports-comptables.tex` (« les trente et un codes », attribut d'autoliquidation,
+   ce qui reste à coder). **Contrôles** : (a) aucune phrase ne dit qu'une mention d'autoliquidation « n'est pas encore
+   imprimée d'office » (formule de 85-6, périmée par 85-6b1 : `facturation.tex` l. 706-717 la décrit déjà ; chercher les
+   restes avec `grep -nE "pas encore|à ajouter par une ligne de commentaire" facturation.tex`) ; (b) les points « à
+   confirmer » (AC-9 de la cadre) y sont marqués tels ; (c) les noms d'écrans, de boutons, de champs sont ceux des
+   catalogues ; (d) **ce que la 85-8a réécrit** (rappel, ligne l. ~332 de `facturation.tex` « le rappel … peut être
+   refusé ») est relu **après** sa fusion et n'est pas écrit ici (D-2) ; (e) **ce que la 85-6b2 réécrit** (case à
+   l'écran, dialogue du code) est relu après sa fusion, sinon marqué au Change Log. Le PDF de chaque manuel touché se
+   **régénère localement** (`make fr` sous `docs/manual/`), s'aplatit (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`)
+   et se grep pour chaque phrase neuve ; **aucun PDF n'est commité**. Chaque écart corrigé est listé au Change Log
+   (fichier, phrase avant et après, en une ligne). Périmètre : les sections écrites ou changées par l'Epic 85 ; le
+   chapitre TVA entier et le guide de l'API de la TVA relèvent de la story 8.4 de l'Epic 88 (#1692).
+7. **AC-7 — `docs/api-external.md` relu d'un tenant** : chaque champ, refus et avertissement neuf de l'epic (fichier
+   d'epic, § Contrat de l'API et § Noms partagés) est décrit **une fois**, au bon endroit (sections « Les factures client
+   codées », « Les factures fournisseur codées », « Le pied d'une facture ou d'un avoir », « Solder le reste d'une
+   facture », « Émettre un avoir », tableau des erreurs § 10), ⚠️ pour chaque changement de contrat. Recompte contre le code,
+   en **deux listes closes** que la fiche signe :
+   a. **Codes de refus** — pour chacun : présent dans `crates/kesh-db/src/errors.rs` (`error_code()`) ou
+      `crates/kesh-api/src/errors.rs`, **et** au document ; liste de départ : `VAT_CODE_REQUIRED`,
+      `PRICE_TYPE_NOT_SERVED`, `SALE_VAT_NOT_FOUND`, `VAT_SALE_CODE_EXPECTED`, `CONTACT_VAT_NUMBER_INVALID`,
+      `INVOICE_LINE_PRODUCT_NOT_FOUND`, `SUPPLIER_LINE_VAT_NOT_ALLOWED`, `VAT_ACQUISITION_RATE_MISSING`,
+      `VAT_PERIOD_FILED` (annulations), `DESIGNATED_ACCOUNT_WRONG_TYPE` (refus de rôle), et ceux que les fiches ont ajoutés
+      depuis (relevé : `git diff` des fichiers d'erreurs depuis la tête de l'Epic 84, déclaré).
+   b. **Avertissements** (`warnings[].code`) — chacun dans le code (`"CODE"` entre guillemets : `grep -rn '"VAT_…"' crates
+      --include=*.rs` hors tests) et au document : `VAT_AMOUNT_DEVIATION`, `VAT_CODE_COUNTRY_MISMATCH`,
+      `VAT_DOCUMENT_NOT_CODED` (et ses raisons), `VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`,
+      `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX`, et les trois avertissements de la case d'autoliquidation (noms lus au code de
+      85-6b1, non supposés).
+   **Aucun code retiré ou renommé en cours d'epic ne reste décrit** ; réciproquement chaque code de l'epic existe dans le
+   code (liste des écarts au Change Log). **Champs** : `vatCodeId`, `priceType`, `vatNumber`, `supplyCountry`,
+   `customerVatNumber`, `vatRounding`, `footer`, `defaultProductPriceType`, `pricesIncludeVat`, `declaredBaseAmount`,
+   `vatShares`, `warnings`, `reverseCharge`, `reverseChargeProposed`, colonne `reverse_charge` des exports CSV `invoices` et
+   `vat_codes`. **Routes et rôles** contre `crates/kesh-api/src/lib.rs`. Le texte du refus de rôle (l. ~3483 du tableau des
+   erreurs) dit, **après** AC-2, que la phrase d'action de ce refus nomme le rôle. Le contrat **ne change pas** du fait de
+   cette fiche (AC-2 : texte seul).
+8. **AC-8 — Recompte unique des codes de l'epic** : cet AC regroupe la commande de recompte de l'AC-7 et fixe qu'elle est
+   **rejouée au dernier commit de doc** ; son résultat (deux listes, effectifs, écarts) est écrit au Change Log avec son
+   périmètre (commit de départ, fichiers). [Fusionné avec AC-7 a et b : un seul recompte, deux listes.]
+9. **AC-9 — Notes de version assemblées** au fichier d'epic (`epic-85-documents-codes.md`, § « Notes de version »,
+   remplacer le texte « À assembler à la release »), depuis les sections « Notes de version » des fiches **85-1, 85-2,
+   85-3, 85-4a, 85-4b, 85-5, 85-6, 85-6b1, 85-6b2, 85-7a, 85-7b, 85-8a** et de cette fiche, **dédoublonnées, en une seule
+   voix**, rangées *Ajouté / Modifié / Corrigé / Sécurité* ; **en tête, dans cet ordre** : (1) ⚠️ **sauvegarde complète
+   avant la mise à jour** (base, `.keshbackup`, dossier des documents), **deux migrations** de l'epic
+   (`20261214000001_vat_documents` et `20261217000001_invoice_reverse_charge`), DDL seul, non breaking,
+   `kesh_version_min_required` inchangé, retour par la sauvegarde ; (2) ⚠️ **changements de contrat de l'API**, chacun classé
+   selon § *Versions de l'API* (**ajout** : champ ou code neuf ; **rupture ou correction d'un comportement contraire au
+   contrat** : refus neuf sur une validation qui réussissait, `PUT /products` sans `vatCodeId` qui efface le code, totaux
+   des pièces neuves arrondis par taux, lignes de TVA par code dans l'écriture, `SALE_VAT_NOT_FOUND` et fin du refus de
+   TVA due du solde) ; (3) **limites** : documents des années en TDFN, taux forfaitaire ou contre-prestations reçues non
+   codés (Epics 86, 87) ; prix TTC non servis (Epic 88, story 8.3) ; textes « à confirmer » (AC-9 de la cadre).
+   **Contradictions à résoudre dans l'assemblage** (relevées à la lecture des douze notes) : (i) 85-6 dit la mention
+   d'autoliquidation « pas encore imprimée d'office » — **remplacée** par 85-6b1 (imprimée quand la case est cochée) ;
+   (ii) 85-7a dit « trente codes » — **trente et un** avec `PSETRUE` ; (iii) 85-6b1 dit la case « visible à l'écran avec
+   85-6b2 » — dire qu'elle l'est, 85-6b2 étant de la même release ; (iv) la formule « 85-6 : pièce ancienne qui ne
+   tiendrait pas … conditions réduites à une ligne » se combine avec la règle de repli du **rappel** (85-8a) : une seule
+   phrase « une facture validée se réimprime toujours », en l'écrivant telle que la fiche 85-8a la dit ; (v) la limite
+   « `PRICE_TYPE_NOT_SERVED` » de 85-4a et « prix saisis hors taxe » de 85-4b : une seule phrase. Les issues que la PR de
+   release ferme (#525, #1198, #396) se disent à la PR par `closes`, jamais dans un message de commit ; #391 est citée
+   par `refs`. **Le `CHANGELOG.md` n'est pas écrit.** La note d'**85-6b2** (fiche `ready-for-dev` au moment de cette
+   rédaction) est assemblée **telle qu'elle est écrite** et **relue à la fusion** de 85-6b2 : si cette story n'est pas
+   close à la fin de l'assemblage, le Change Log le dit et la ligne reste marquée « provisoire ».
+10. **AC-10 — Registre, statuts, compteurs** : (a) registre `epic-85-choix-autonomes.md` complet **par union** : toutes les
+    entrées `C-` et `Q-` des fiches (`grep -ohE '^- \*\*[CQ]-[0-9a-z]+-[0-9]+' _bmad-output/implementation-artifacts/85-*.md
+    | sort | uniq -d` ne rend aucun doublon ; les entrées de 85-8b et de 85-8a y sont reportées **par l'orchestrateur**,
+    cette story vérifie seulement qu'elles y sont) ; (b) fiches des stories `done`, ligne `epic-85` de
+    `sprint-status.yaml` à jour (`ready-for-release` quand l'AC-12 est tenu) ; (c) **compteurs recomptés à la source**,
+    jamais incrémentés : `sitesTotal` de `frontend/src/lib/shared/i18n-keys.test.ts` (relevé par la garde ; la clé neuve
+    de l'AC-2 est une clé de **catalogue serveur**, elle ne le fait pas bouger : à constater, non à supposer),
+    `ls crates/kesh-db/migrations/*.sql | wc -l` et `grep -c '^| `20' docs/migrations-idempotence-audit.md` contre les
+    **deux sites du total** et les **trois compteurs de partition** de l'audit (P5), `migrations.sha384`.
+11. **AC-11 — Issues à ouvrir (au-delà du plafond)** : la fiche **vérifie** que chacune est écrite au fichier d'issues
+    de l'epic (`kesh-gate-logs/epic-tva/epic-85/issues-a-ouvrir.md`, hors dépôt) avec priorité et étiquette, une issue par
+    problème, **et n'en reprend aucune** : recodage partiel à deux codes de même taux (P3 `bug`) ; solde replié d'une vente
+    à deux comptes de TVA (P3 `bug`) ; avoir sans contrôle de capacité du PDF à sa création (P3 `bug`) ; deux codes de
+    refus pour le même compte de TVA due mal désigné, client et fournisseur (P4 `bug`) ; trois constructeurs du JSON
+    d'année non servie et « chiffre 200 » et « chiffre 235 » en dur (P4 `technical-debt`) ; manuel fournisseur
+    (rapprochement absent de la liste d'annulation, puce du repassage, phrase de ~35 mots ; P4 `documentation`). **À ajouter
+    par cette fiche** (une issue chacune) : (i) *Guillemets `« … »` à espace ordinaire dans les autres chapitres du manuel
+    FR* (P4 `documentation` ; comptage par fichier de `grep -cE '« | »'`, chapitres hors `facturation.tex` et
+    `rapports-comptables.tex`) ; (ii) tout écart de l'AC-4 qui n'est pas un P1 et ne tient pas dans le plafond.
+12. **AC-12 — Epic terminé** : repris de l'AC-10 de la cadre. Après le dernier commit de **code** de l'epic (celui de
+    cette fiche pour AC-1 et AC-2, ou celui de 85-8a / 85-6b2 s'ils sont plus tardifs), le **gate complet**
+    (`scripts/gate-ci.sh`, nextest comprise) et l'**E2E complet** (`fr_CH`) sont verts sur la tête de la branche, poussée ;
+    chiffres déclarés **tels qu'ils ont tourné** (périmètre et commit nommés) ; les sept échecs attendus de la KF-029 jugés
+    fichier par fichier (`docs/testing.md`) ; **les deux régressions de l'epic déjà connues** sont vérifiées : `journal-entry-line-attributes.spec.ts`
+    (corrigée par 85-4b P2) et les specs `vat-concordance` et `vat-recoding` (« validate failed: 400 » relevé à 85-4b P2) —
+    toute autre spec qui valide une facture non codée après une inscription à la TVA est relevée. Puis `epic-85` passe
+    `ready-for-release`. Un commit qui ne porte que des comptes rendus ou de la documentation après l'E2E ne l'oblige pas à
+    repasser ; un commit de code, si. Les modifications de cette fiche (production : AC-2, et AC-1 si son correctif tient
+    dans le plafond de trente lignes) sont du code : le gate complet et l'E2E complet passent **après** elles.
+
+## Tâches
+
+- [ ] T0 — Étape 0 (§ Dépendances) : lire au code l'état des douze stories, des Epics 70, 101, 88 ; relever pour chacun
+      des trois items le texte exact à corriger (AC-3 : inventaire des sites) ; recontrôler le § « Recontrôle à l'étape 0 ».
+- [ ] T1 — **Tests d'abord** : (AC-1) les trois tests `SANSIP` ; (AC-2) les trois tests du refus de rôle. Les voir rougir
+      (AC-2) ou passer (AC-1, sauf défaut découvert) **avant** tout correctif ; inscrire leur résultat au Change Log.
+- [ ] T2 — AC-2 : clé `error-designated-account-wrong-role-action` ×4 locales ; branchement dans
+      `designated_account_wrong_type_response` ; garde G9 ; `docs/api-external.md` (tableau des erreurs).
+- [ ] T3 — AC-3 : guillemets des deux manuels, inventaire avant et après, compilation locale des deux manuels.
+- [ ] T4 — Recontrôles de la cadre : AC-2, AC-3, AC-8, AC-9 (§ Contexte), résultats au Change Log.
+- [ ] T5 — AC-5, AC-6, AC-7 : manuel d'administration, manuel utilisateur, `docs/api-external.md`.
+- [ ] T6 — AC-9 : notes de version assemblées au fichier d'epic.
+- [ ] T7 — AC-10, AC-11 : registre, statuts, compteurs, issues vérifiées.
+- [ ] T8 — Mutations (§ Mutations prescrites), puis gates (AC-12) et statut `ready-for-release`.
+
+## Tests prescrits (écrits avant le code ; chacun rougit sans lui)
+
+| # | Test | Fichier | Rougit sans… |
+|---|---|---|---|
+| T-1 | `sansip_refuse_sur_une_ligne_de_facture_client` (création, validation) | `crates/kesh-api/tests/diminutions_codees_e2e.rs` | le refus `VAT_SALE_CODE_EXPECTED` (genre `purchase`) |
+| T-2 | `sansip_jamais_herite_par_un_avoir` | idem | le repli ou refus de l'étape 4 (ou son correctif, AC-1) |
+| T-3 | `sansip_jamais_herite_par_un_solde` (escompte puis perte, parts `vatShares` comprises) | idem | idem |
+| T-4 | `un_compte_de_tva_due_sans_le_role_est_refuse_en_le_nommant` (étendu : dernière phrase du `message`) | `crates/kesh-api/tests/invoice_vat_codes_e2e.rs` | la phrase d'action de rôle |
+| T-5 | `le_refus_de_type_garde_sa_phrase` (pas de « rôle ») | `crates/kesh-api/tests/designated_account_type_e2e.rs` | la sélection de la phrase par le rôle |
+| T-6 | trois cas unitaires de `designated_account_wrong_type_response` (rôle seul, type seul, mêlé) | `crates/kesh-api/src/errors.rs` (`mod tests`) | idem, et verrouille C-8b-3 |
+| T-7 | garde G9 étendue (clés `…-wrong-role-action`, `…-wrong-role`) | `crates/kesh-api/tests/textes_coherents.rs` | une clé sans site ou sans littéral de repli |
+| T-8 | parité des quatre catalogues (garde existante `i18n`) | `crates/kesh-i18n` | une locale oubliée |
+
+Les contrôles de **documentation** n'ont pas de test automatisé (la convention du manuel est vérifiée par des `grep`
+écrits au Change Log) ; une garde sur **tous** les chapitres du manuel est écartée (C-8b-5).
+
+## Mutations prescrites (relevées au Change Log : le test nommé rougit, puis la mutation est rétablie)
+
+- **M1** (AC-2) : faire choisir toujours `error-designated-account-wrong-type-action` → T-4 et T-6 rougissent.
+- **M2** (AC-2) : faire choisir toujours la phrase de rôle → T-5 et T-6 rougissent.
+- **M3** (AC-1) : dans `decider_codage_diminution`, remplacer le repli sur refus repliable par `Coder(lignes)` (ou sauter
+  `controler_sans_ecrire`) → T-2 et T-3 rougissent **si** le repli est ce qui écarte `SANSIP` ; sinon, la mutation
+  pertinente (celle qui laisse passer `SANSIP`) est celle du correctif de l'AC-1, nommée au Change Log.
+- **M4** (AC-1) : retirer le contrôle de genre `VAT_SALE_CODE_EXPECTED` de `sale_documents_vat.rs` (l. 606) → T-1 rougit.
+
+## Dev Notes
+
+### Texte de la phrase d'action de rôle (AC-2), quatre locales
+
+Une clé neuve **`error-designated-account-wrong-role-action`**, après `error-designated-account-wrong-type-action`
+(catalogues fr-CH, de-CH, it-CH, en-CH, `crates/kesh-i18n/locales/*/messages.ftl`, l. 417 et leur place voisine) ; propositions,
+à confronter aux libellés du catalogue du *Plan comptable* avant écriture (le mot « Rôle » de la fiche d'un compte) :
+
+- fr-CH : « Rien n’a été enregistré. Un administrateur doit corriger le réglage concerné — désigner un compte de passif
+  qui porte le rôle de TVA due, ou rendre ce rôle au compte, au plan comptable —, puis l’opération pourra être relancée
+  telle quelle. »
+- de-CH : « Es wurde nichts gespeichert. Eine Administratorin oder ein Administrator muss die betreffende Einstellung
+  korrigieren – ein Passivkonto mit der Rolle «geschuldete MWST» festlegen oder dem Konto diese Rolle im Kontenplan
+  zurückgeben –, danach kann der Vorgang unverändert erneut ausgeführt werden. »
+- it-CH : « Nulla è stato registrato. Un amministratore deve correggere l’impostazione interessata — designare un conto del
+  passivo che abbia il ruolo di IVA dovuta, oppure restituire al conto questo ruolo nel piano dei conti —, poi l’operazione
+  potrà essere rilanciata così com’è. »
+- en-CH : « Nothing has been saved. An administrator must correct the setting concerned — designate a liability account
+  that carries the VAT payable role, or give the account that role back in the chart of accounts — and the operation can
+  then be run again as it is. »
+
+Site unique : `designated_account_wrong_type_response` (`crates/kesh-api/src/errors.rs` l. 3914-3965), qui pousse la phrase
+d'action : `phrases.push(t("error-designated-account-wrong-type-action", …))`. Le branchement : `let tous_role =
+accounts.iter().all(|a| a.role.is_some());` puis le choix de la clé et de son **littéral de repli entier** (la garde G9
+ne compare que des littéraux, comme le rappelle le commentaire de `designated_setting_label`). Le nom du **code
+d'erreur** (`…_WRONG_TYPE`) et le contrat de `details` ne changent pas (C-8b-4).
+
+### Inventaire des sites non résolus (AC-3, guillemets), à compléter et signer à T3
+
+Liste close, recomptée au développement : `grep -nE '« | »|«$|^ *»' docs/manual/fr/chapitres/utilisateur/facturation.tex`
+et `…/rapports-comptables.tex`. Relevé de départ (étape de contexte) : `facturation.tex` l. 47, 48, 52, 640 ;
+`rapports-comptables.tex` : trente lignes environ au total pour les deux fichiers dont vingt-six pour ce dernier (dont l. 74,
+143-144, 176-182, 260-262, 313, 326-327, 380-388, 397, 430 à recompter). Pour chaque ligne : *traitée* (`«~…~»`),
+*verbatim ou `lstlisting` laissé tel quel* (justifié), ou *guillemet imbriqué* (`«~…~«…~»…~»` : cas de `facturation.tex`
+l. 640, rendu tel que l. 640 le fait déjà). Un guillemet fermant en **début de ligne** (césure) se traite avec son
+ouvrant. Rien d'autre que ces deux fichiers (C-8b-5).
+
+### Contenu à écrire à la section `sec:maj-epic-85` — changements de contrat (AC-5 a, point 6)
+
+Une phrase chacune, dans l'ordre de leur gravité pour un client de l'API (les formulations exactes viennent de
+`docs/api-external.md`, relue AC-7) : (1) `400 VAT_CODE_REQUIRED` à la validation d'une ligne sans code (année assujettie en
+méthode effective) ; (2) `400 VAT_SALE_CODE_EXPECTED` ; `400 PRICE_TYPE_NOT_SERVED` (`gross`) ; (3) taux d'une ligne codée
+recalculé depuis le code (`VAT_RATE_FROM_CODE`) ; (4) `PUT /products` sans `vatCodeId` **efface** le code ; (5) totaux
+des pièces neuves arrondis par taux (`vatRounding`, `footer`) ; (6) écritures : **une ligne de TVA par code** ; (7) avoir et
+solde : TVA corrigée sur le compte de la vente (`409 SALE_VAT_NOT_FOUND`, fin du refus du compte de TVA due au solde,
+déjà écrite) ; (8) avoir et solde codés comptent au décompte, `409 VAT_PERIOD_FILED` sur période déposée ; (9) facture
+fournisseur : `VAT_RATE_NOT_VALID_AT_DATE` à la saisie, à la complétion et à la validation d'un brouillon, `lineTotal` selon
+`pricesIncludeVat`, `VAT_ACQUISITION_RATE_MISSING`, `POST /vat-codes` admet un code `purchase` sans `formBox` ; (10) factures :
+`reverseCharge` et `reverseChargeProposed`, colonne `reverse_charge` des exports CSV `invoices` et `vat_codes`. Cette liste est
+**close** : un changement trouvé ailleurs lors de la relecture s'y ajoute avec sa source.
+
+### Sécurité, RBAC, multi-société, audit
+
+Aucune route neuve. AC-2 ne change qu'un texte renvoyé à l'administrateur par un refus déjà existant : mêmes rôles (validation
+d'une facture : Comptable ou Administrateur, ou clé d'API d'écriture), même société de la session, rien n'est écrit au refus,
+**aucune entrée d'audit** (le refus n'écrit pas). Les tests d'AC-1 s'exécutent sur la société du jeton ; **aucune donnée
+d'une autre société** n'est lue. Aucun texte ne nomme une personne ni une entreprise : les jeux d'essai sont fictifs.
+
+### Pas de dérogation à la règle de splitting
+
+Modules touchés : `kesh-api` (réponse d'erreur, tests, garde), `kesh-i18n` (catalogues), manuels FR (`.tex`),
+`docs/api-external.md`, fichier d'epic et `_bmad-output/` ; **`kesh-db` n'est touché que si AC-1 découvre un défaut**
+(entrée de trente lignes au plus, sinon arrêt). Cinq modules ou moins en régime normal ; la fiche est large en
+**documentation**, non en code. Signal de splitting (rapport) : aucun ; si AC-1 découvre un défaut qui dépasse trente lignes,
+c'est une sortie en issue, non un découpage.
+
+### Project Structure Notes
+
+Aucune migration, aucun PDF, aucun `CHANGELOG.md`. Les captures, rapports de passe et fichiers d'issues vivent hors du dépôt
+(`kesh-gate-logs/`). **Captures d'écran** : **aucun contrôle visible n'est ajouté ni modifié** (le texte d'un refus
+s'affiche dans un bandeau existant) ; si le développement constate que le texte du refus de rôle est montré à l'écran de
+validation de la fiche d'une facture (`invoice-validate-error`), **une capture** du bandeau (thème clair, base de démonstration)
+est prise, hors dépôt, sous `kesh-gate-logs/epic-tva/epic-85/`.
+
+### Recontrôle à l'étape 0 du développement
+
+- **AC-8 (d) de la cadre, écriture des taux** : relire le § « Écriture des taux » du fichier d'epic et les AC des fiches (85-4a
+  AC-6, 85-4b AC-18, 85-6 AC-2, 85-7a AC-14) avant de contrôler l'epic contre eux ; citer la ligne lue au Change Log.
+- **Statut de 85-3** (en-tête `review`, registre `done`) : relever l'écart, ne pas le corriger sans l'orchestrateur.
+- **Annonce de la 85-8a** : lire sa fiche (`85-8a-correctifs-code.md`) avant d'écrire la note de version, le manuel et l'API
+  des trois correctifs ; ne rien prescrire que la fiche 85-8a ne dise.
+- **Épic 84** : vérifier si le manuel d'administration y a ajouté sa section (`grep -n "Epic 84\|vat_returns"
+  docs/manual/fr/chapitres/administration/*.tex`) ; l'absence est l'état de la branche à la rédaction de cette fiche.
+
+### References
+
+- Fichier d'epic `epic-85-documents-codes.md` (§ Stories, Interface avec l'Epic 88, Règles transversales, Contrat de
+  l'API, Story de solde — plafond, Recoupements, Notes de version) ; registre `epic-85-choix-autonomes.md` ; fiche cadre
+  `85-8-solde.md` ; modèle `84-7-solde.md` ; Q-5-3 de `85-5-diminutions-codees.md` ; `docs/ci.md` ; `docs/testing.md`.
+- `CLAUDE.md` § Priorités des défauts, § Travailler à plusieurs développeurs, § Versions de l'API, § Migration breaking
+  policy (P1, P5, P8), § Review Iteration Rule.
+
+## Dépendances (à recontrôler à la validation et à l'étape 0)
+
+| Réf. | De | Ce que cette story attend exactement |
+|---|---|---|
+| **D-1** | 85-1 à 85-7b, 85-6b1 | `done`, fusionnées dans la branche de l'epic, chacune avec son Dev Agent Record, ses Notes de version et ses choix reportés au registre. **85-6b2** (`ready-for-dev` à la rédaction) : fusionnée avant la clôture de cette story, sinon l'AC-6 (e), l'AC-9 (ligne provisoire) et l'AC-12 le disent ; l'epic n'est pas `ready-for-release` tant qu'elle manque. |
+| **D-2** | **85-8a** | La fiche `85-8a-correctifs-code.md`, fusionnée avant l'AC-6 (d), l'AC-7 et l'AC-9 : (i) la règle de repli du rappel et la phrase du manuel qui la dit (ligne ~332 de `facturation.tex`, remplace « peut être refusé ») ; (ii) `offert_a_la_methode` appliqué aux chemins sans genre, **exception** du fournisseur de paiement d'une société non inscrite, un test par chemin ; (iii) la concordance qui relève une base codée manquante, **ou** « ne tient pas : issue P2 `bug` » ; (iv) une section « Notes de version » dans sa fiche ; (v) les sites du manuel et de `docs/api-external.md` qu'elle touche, listés à son Change Log pour que cette story ne les réécrive pas. |
+| **D-3** | 85-3, 85-4b | Signature de la fonction du pied et de la branche `gross` au Dev Agent Record de 85-3 et au fichier d'epic (l. « Signature livrée par 85-3 ») ; constante `TYPES_DE_PRIX_SERVIS` (85-4b, AC-12), sous ces noms (AC-4, contrôle de l'interface 8.3). |
+| **D-4** | 85-4a, 85-5, 85-7a | Le prédicat unique « année servie en documents codés » (`service_documents_codes`) sous un nom unique, et leurs inventaires des chemins d'écriture au Dev Agent Record (AC-4 (a)). |
+| **D-5** | 85-4a, 85-6, 85-7a, 85-6b1 | Les questions « à confirmer » sous leurs numéros de registre (C-0-9, Q-4a-2, Q-6-1, Q-6-2, Q-7a-1, **Q-6b-1 à Q-6b-4**) ; la liste unique des questions à confirmer (AC-9 de la cadre) y ajoute celles de 85-6b1 et de 85-6b2. |
+| **D-6** | 85-4a | Le refus de rôle de la TVA due (`DESIGNATED_ACCOUNT_WRONG_TYPE` avec `expectedRole`, `actualRole`, Q-4a-3) **tel qu'il est au code** : `controler_le_role_de_la_tva_due` (`sale_documents_vat.rs` l. 691) pose `role: Some(RoleRefuse)` et une liste d'un seul compte ; l'AC-2 repose sur ce fait. Si 85-4a l'a changé, l'AC-2 se recontrôle. |
+| **D-7** | 85-5, 85-7a | Q-5-3 (« `SANSIP` non atteignable par une facture client ; test direct renvoyé à 85-8 ») et le refus `VAT_SALE_CODE_EXPECTED` à la création et à la validation d'une ligne de facture ; `controler_sans_ecrire` rendant un repli `code_unusable` pour un refus de rang 2 à 8 (AC-1). |
+| **D-8** | Epics 70, 101, 88 | État relevé à T0 (AC-2 et AC-3 de la cadre) : entrés ou non dans `main`, fiches 101-4 à 101-6 et 8.3 présentes ou non, story 8.4 présente ou non. Aucune n'est un prérequis : l'absence se traite par la branche « non entrés » de l'AC-2 de la cadre et par son AC-3. |
+| **D-9** | Epic 84 | `ready-for-release`, repris par la branche (gel `VAT_PERIOD_FILED`, migration `20261211000001_vat_returns`) ; son manuel d'administration (section de mise à jour) est tenu **par lui-même** : cette story ne le réécrit pas (Q-8b-1). |
+
+## Notes de version
+
+*(Cette fiche n'ajoute aucune ligne propre aux notes assemblées de l'epic, hors la ligne suivante, qui y entre au
+rang « Corrigé ».)*
+
+- Le refus d'un compte de TVA due qui ne porte pas le rôle « TVA due » conseille désormais, en quatre langues, de désigner
+  un compte de passif qui porte ce rôle ou de lui rendre ce rôle, au lieu de parler de « type ». Le code `400
+  DESIGNATED_ACCOUNT_WRONG_TYPE` et son détail ne changent pas.
+
+## Choix autonomes et questions produit
+
+### Choix
+
+- **C-8b-1** — **Les trois entrées du plafond et leur ordre** : AC-1 (`SANSIP`, test de dette), AC-2 (« rôle », P4 `bug`
+  cosmétique), AC-3 (guillemets, P4 `documentation`). Contexte : le plafond du fichier d'epic est 3 ; la décision du
+  coordinateur (2026-12-17) nomme ces trois. Option retenue : les prendre telles quelles, aucune autre entrée, quelle que
+  soit la dette relevée ensuite (elle s'ouvre en issue, AC-11). Alternatives : prendre « recodage partiel » ou « solde replié »
+  (P3, plus gros, plus risqué, décidés « au-delà du plafond ») ; prendre les LOW de l'intégration de 85-5. Réversible tant que la
+  fiche n'est pas développée.
+- **C-8b-2** — **Le test `SANSIP` épingle le comportement réel** du repli ou du refus, relevé à l'étape 0, et ne le prescrit
+  pas d'avance. Contexte : la fiche 85-5 (Q-5-3) dit « non atteignable » ; `controler_lignes` ne refuse pas par genre une
+  ligne de base à crédit d'un compte de produit portant un code `purchase` (aucun rang 1 à 8 ne vise ce cas) : si le test rougit,
+  c'est un défaut de l'epic, traité dans les limites de l'AC-1. Alternative : prescrire d'emblée un refus ; écartée (comportement
+  non lu).
+- **C-8b-3** — **Phrase de rôle seulement quand tous les refus sont des refus de rôle**, sinon la phrase de type. Contexte : le
+  refus de rôle est jugé seul (une liste d'un compte) et avant les refus de type ; une liste mêlée n'existe pas aujourd'hui.
+  Alternatives : phrase mêlée composée (deux phrases d'action) ; une phrase neutre pour les deux (« corriger le réglage ou le
+  compte »). Écartées : la neutre perd l'information que le mot « rôle » apporte. Réversible (une clé, un test).
+- **C-8b-4** — **Le code d'erreur `DESIGNATED_ACCOUNT_WRONG_TYPE` ne change pas de nom** pour un refus de rôle. Contexte : le
+  nom est un contrat de l'API publié (v0.17.7) ; le refus de rôle y est une extension déjà documentée (`expectedRole`). Option :
+  texte seul. Alternative : un code neuf `DESIGNATED_ACCOUNT_WRONG_ROLE` ; écartée (rupture de contrat pour un libellé).
+- **C-8b-5** — **Guillemets : deux fichiers, pas de garde générale.** Contexte : la convention `«~…~»` est suivie par
+  cinquante-quatre sites de `facturation.tex` et dans la plupart des chapitres, mais une trentaine de chapitres ont des sites
+  non conformes ; une garde sur tout le manuel échouerait sur des centaines de lignes hors plafond. Option : corriger les deux
+  fichiers nommés, tracer le reste (AC-11 (i)). Alternative : garde sur les deux fichiers seulement (rend la dette des autres
+  invisible, donne une fausse impression de couverture) ; écartée.
+- **C-8b-6** — **Formule « depuis la release de l'Epic 85 » conservée** dans les manuels et `docs/api-external.md` : son
+  remplacement par le numéro de version est un geste de la release (liste de contrôle, F3), le numéro n'étant acquis qu'au
+  tag. Contexte : décision du coordinateur (REPRISE). Réversible au tag.
+- **C-8b-7** — **Le recompte des codes de refus se fait dans `kesh-db/src/errors.rs`** et non dans le fichier de l'API (§
+  Contexte, correction 1), et celui des avertissements dans le code qui les construit. Corrige l'AC-5 de la cadre.
+- **C-8b-8** — **La note de 85-6b2 est assemblée telle qu'écrite** (fiche `ready-for-dev`), relue à sa fusion ; une ligne
+  provisoire vaut mieux qu'une note omise (la note de version est l'entrée de la release). Alternative : attendre la fusion
+  pour tout assembler ; écartée (bloque l'AC-9 sur une story d'écran).
+- **C-8b-9** — **La fiche cadre n'est pas réécrite** : elle reste le texte des contrôles d'un tenant (AC-2, AC-3, AC-8, AC-9,
+  AC-10) que cette fiche reprend ; la fiche 85-8-solde passe `superseded` **en partie** — son statut (`ready-for-dev`) devient
+  `split` au registre d'avancement (geste de l'orchestrateur, pas de cette story). Motif : DRY, et la cadre a subi
+  quatre passes de validation. Alternative : recopier ; écartée.
+
+### Questions produit
+
+- **Q-8b-1** — La section du manuel d'administration « Passer à la release de l'Epic 85 » doit-elle dire aussi la migration de
+  l'Epic 84 (`20261211000001_vat_returns`, sauvegarde exigée, import d'une sauvegarde antérieure qui vide les décomptes
+  déposés), si les deux epics partent dans **une même release** ? Choix provisoire : **oui, une phrase de renvoi** à la
+  section de l'Epic 84 si elle existe à ce moment ; à défaut, la section de l'Epic 85 écrit les **deux** sans en décrire plus que
+  la note de l'Epic 84 (fichier d'epic 84, § Notes de version). Réversible (le manuel ne se publie qu'à la release). À
+  trancher par le coordinateur au moment de la préparation de la release.
+- **Q-8b-2** — La phrase de rôle (AC-2) doit-elle aussi dire **où** se pose le rôle (« au plan comptable ») ? Choix provisoire :
+  oui, par la formule « au plan comptable » (déjà employée par le refus de rôle lui-même) ; sans lien ni nom de bouton, qui
+  changeraient avec la charte d'interface. Réversible.
+- **Q-8b-3** — Faut-il que la section « Passer à la release de l'Epic 85 » nomme les **conséquences pour les années non
+  servies** (documents des années en TDFN, en taux forfaitaire, en reçu non codés) pour un administrateur qui change de
+  méthode ? Choix provisoire : oui, deux phrases, renvoyant aux limites de la note de version (Epics 86 et 87). Réversible.
+
+## Dev Agent Record
+
+### Agent Model Used
+
+### Completion Notes List
+
+### File List
+
+## Change Log
+
+- 2026-12-17 — **Fiche créée** (agent de fiche, mode non interactif ; statut `drafted`). Reprend ce qui vaut de
+  `85-8-solde.md` (AC-2, AC-3, AC-8, AC-9, AC-10 de la cadre, par renvoi) et réécrit AC-1 (trois entrées connues), AC-4 à
+  AC-7 (contenu réel : douze fiches, deux migrations, manuel d'administration à compléter). Contexte lu au code (`grep -nF`,
+  `sed -n`) : migrations (109 fichiers, lignes d'audit 130 et 131), section `sec:maj-epic-85` (un paragraphe),
+  `errors.rs` l. 3869-3965 et catalogues (`error-designated-account-*`), `sale_documents_vat.rs` l. 691, `diminutions_tva.rs`
+  l. 258-321, `common/tva.rs` l. 201, `diminutions_codees_e2e.rs`, `invoice_vat_codes_e2e.rs` l. 1319-1390, `textes_coherents.rs`
+  l. 1108, `facturation.tex` et `rapports-comptables.tex` (guillemets), les douze sections « Notes de version ». Constats de
+  la rédaction : recompte de l'AC-5 de la cadre mal ciblé (C-8b-7) ; « trente » codes à lire « trente et un » ; la double
+  notification de `VAT_CODE_REQUIRED` est déjà corrigée (85-4b P1, L6) ; contradictions de notes à résoudre (AC-9).
+  Aucune écriture au registre (l'orchestrateur reporte C-8b-1 à C-8b-9 et Q-8b-1 à Q-8b-3).
