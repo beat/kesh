@@ -16,7 +16,7 @@ Mission :
 2. Classe CRITICAL/HIGH/MEDIUM/LOW, preuve à l'appui. Rapport :
    `<gate-logs>/epic-tva/epic-85/85-6b1-validate-p6.md`, axes exercés et non exercés.
 3. Remédie dans la fiche (et seulement elle ; une incohérence d'une autre fiche se signale au rapport). Change Log :
-   « Validation P6 (ciblée sur la P5) », décompte, « passe ciblée, modèle Sonnet ». Si 0 finding au-dessus de LOW :
+   « Validation P6 (ciblée sur la P5) », décompte, « passe ciblée, modèle B ». Si 0 finding au-dessus de LOW :
    statut `ready-for-dev` ; sinon `drafted`.
 4. Versionne ce prompt dans `_bmad-output/implementation-artifacts/85-6b1-validation-prompt-p6-ciblee.md` Commit : `docs(85-6b1) : validation P6 ciblée`
    (fiche et prompt, chemins exacts ; si `index.lock`, attends 10 s). Pas de Co-Authored-By, aucun push, jamais de `git commit --amend`.
