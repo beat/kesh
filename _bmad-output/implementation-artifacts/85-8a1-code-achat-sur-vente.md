@@ -66,7 +66,9 @@ Un point de départ vérifié au code (relevé de 85-8a, partie C, tête `669a40
 **Décision Q-8a-3 (coordinateur, 2026-12-16), reportée ici comme Q-8a1-1 : avertir, ne pas refuser** (principe 8 de
 l'epic : signaler, ne bloquer que sur une certitude). Pour **suffire au chiffre 200**, l'avertissement doit : (a)
 s'afficher **à la saisie, à l'écran**, être retenu à l'audit et repris dans la **liste des avertissements du décompte**
-(AC-4 à AC-7) ; (b) **dire l'effet en clair** — « cette vente ne sera pas comptée au chiffre 200 » —, en quatre
+(AC-4 à AC-7) ; (b) **dire l'effet en clair** — « cette vente ne sera pas comptée au chiffre 200 » *(devenu, revue
+de code P1, décision du coordinateur : « Ce montant ne sera pas pris en compte au chiffre 200 … », neutre au débit
+comme au crédit)* —, en quatre
 locales (AC-8) ; (c) le **décompte** en signale la présence sur sa période, pour qu'on le voie avant de déposer
 (AC-6). Chaque condition est un critère testable ci-dessous.
 
@@ -484,7 +486,8 @@ aucun sixième module attendu. Si l'étape 0 trouve un `match` exhaustif ou une 
   **Tranchée par le coordinateur (2026-12-16) : avertir, ne pas refuser** (principe 8 : signaler, ne bloquer que sur
   une certitude), à trois conditions, chacune un critère de cette fiche : (a) affichage à la saisie à l'écran, retenue à
   l'audit, reprise dans la liste des avertissements du décompte (AC-4, AC-5, AC-6, AC-7) ; (b) effet dit en clair
-  « cette vente ne sera pas comptée au chiffre 200 », quatre locales (AC-8) ; (c) le décompte en signale la présence
+  « cette vente ne sera pas comptée au chiffre 200 » (texte devenu neutre à la revue de code P1 : « Ce montant ne
+  sera pas pris en compte au chiffre 200 … »), quatre locales (AC-8) ; (c) le décompte en signale la présence
   sur sa période (AC-6). Si un refus était un jour voulu : rang 8 bis `VAT_PURCHASE_CODE_ON_REVENUE` repliable par les
   diminutions, sans changer les tests de chemin.
 - **Q-8a1-2** (ex-Q-8a-2) — *Faut-il, dans l'issue M-2, trancher la liste des mouvements légitimes d'un compte de
