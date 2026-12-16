@@ -1465,3 +1465,37 @@ fn les_messages_de_ligne_de_l_assistant_n_ont_pas_de_rang() {
         }
     }
 }
+
+/// Story 85-8a1 (AC-4, AC-7 b) — l'assistant avec un code d'achat sur un
+/// compte de produit : l'aperçu porte `VAT_PURCHASE_CODE_ON_REVENUE` (la ligne
+/// de base), l'écriture postée aussi ; jamais un refus. Le même achat sur une
+/// charge n'avertit pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s8a1_un_code_d_achat_sur_un_produit_est_signale(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    assujettir(&pool, c.cid(), &[annee(2026, VatMethod::Effective, false)]).await;
+    let a = code_achat(&pool, c.cid()).await;
+    let sur_produit = avec(
+        avec(
+            achat(&c, "2026-03-10", "100"),
+            "accountId",
+            json!(c.compte("3000")),
+        ),
+        "vatCodeId",
+        json!(a),
+    );
+    let p = propose(&c, sur_produit).await;
+    assert_eq!(
+        p["warnings"],
+        json!([{ "code": "VAT_PURCHASE_CODE_ON_REVENUE", "line": 1, "group": 1 }]),
+        "{p}"
+    );
+    let e = poster(&c, "2026-03-10", &p, "achat sur un produit").await;
+    assert_eq!(e["warnings"], p["warnings"], "{e}");
+    let p = propose(
+        &c,
+        avec(achat(&c, "2026-03-10", "100"), "vatCodeId", json!(a)),
+    )
+    .await;
+    assert!(p.get("warnings").is_none(), "charge : {p}");
+}
