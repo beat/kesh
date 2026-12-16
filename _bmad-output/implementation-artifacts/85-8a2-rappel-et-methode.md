@@ -216,13 +216,33 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
    cause de refus d'un rappel qui reste après cette story (pré-filtre à neuf lignes, lignes qui ne tiennent plus,
    `INVOICE_PDF_HEADER_OVERFLOW`), établir au code du tag de référence (`git show <tag>:<fichier>`) si la **même
    pièce** était déjà refusée : (i) **oui** → antérieur à l'epic : une issue au registre `issues-a-ouvrir.md`, avec le
-   motif, suffit ; (ii) **non**, une pièce qui passait au tag est refusée après l'epic (pied plus haut, mentions,
-   conditions, format codé) → **régression de l'epic, corrigée dans cette story** — par exemple en rendant le rappel
-   d'une pièce validée avant l'epic dans le format compact d'avant, comme la facture. **Un test le prouve**
-   (`le_rappel_d_une_piece_d_avant_l_epic_se_rend`) : une pièce de la forme du tag de référence (sans code, ancien
-   récapitulatif), pleine à la limite d'alors (le nombre de lignes maximal que le tag acceptait au rappel, relevé au
-   code du tag et écrit au test), dans les quatre langues : son rappel se rend ; mutation : le format d'avant retiré
-   pour ces pièces → rouge (si le cas (ii) se présente).
+   motif, suffit (sauf limite déjà tracée : le pré-filtre à neuf lignes l'est par #1374, renvoi écrit au Change Log) ; (ii) **non**, une pièce qui passait au tag est refusée après l'epic (pied plus haut, mentions,
+   conditions, format codé) → **régression de l'epic, corrigée dans cette story**.
+   **Relevé de la validation P7 (tag `v0.26.1`, le dernier publié ; `pdf.rs` et `invoice_pdf_service.rs` identiques à
+   `v0.26.0` hors `Cargo.toml`) — le cas (ii) existe à la tête de l'epic, avant cette story** : au tag, le rappel
+   réservait l'ancien récapitulatif plus le bloc (`v0.26.1:crates/kesh-qrbill/src/pdf.rs:913-924`,
+   `plancher_des_lignes(content_floor, recap.len(), inv.reminder.as_ref())`, l. 752), les conditions n'étaient pas
+   réservées (l. 864-872, ordonnée bornée) ; à la tête, une pièce **non codée** prend le pied **complet** dès qu'il loge
+   la facture, décidé **sans** le bloc de rappel (`format_du_pied`, `pdf.rs:1311-1348`, C-6-14), et son rappel réserve
+   ce pied complet — une ligne de plus que l'ancien récapitulatif (*Brut*, `lignes_du_pied`, l. 1421-1426). Exemple
+   compté : un taux positif, sans arrondi, bloc complet (réglé et frais, quatre lignes) — au tag, place du rappel
+   **3** lignes (plancher 148 mm), de la facture 6 ; à la tête, facture au format complet (place 5), rappel **2**
+   (plancher 152,5 mm) : une pièce de 3 lignes dont le rappel se rendait au tag est refusée (`TooManyLines`). Les
+   deux autres causes ne régressent pas : le pré-filtre est le même (9, `v0.26.1:…/invoice_pdf_service.rs:80`) ; la
+   colonne gauche de l'en-tête garde son nombre de lignes (le N° TVA prend la place de l'IDE, sinon va à droite,
+   `pdf.rs:645-654`) ; une pièce d'avant l'epic n'a ni code (aucune mention), ni case d'autoliquidation (`NULL` :
+   décochée), ni note. **Le correctif est l'AC-1/AC-2 lui-même**, non un format propre au rappel : le pied complet
+   coûte une ligne de 4,5 mm de plus que l'ancien, et tout bloc non vide a une étape qui en libère exactement une
+   (étape 1 s'il y a un règlement, étape 2 s'il y a des frais ; un bloc vide ne coûte rien) ; le rappel garde le pied
+   de sa facture (C-6-14 — rendre le rappel au format compact quand sa facture est au format complet le
+   contredirait). **Un test le prouve** (`le_rappel_d_une_piece_d_avant_l_epic_se_rend`, `pdf.rs`, module `tests`) :
+   pièces non codées (aucun `code_id` au pied), pour {aucun pied ; un taux positif ; deux taux ; un taux et un
+   arrondi} × les trois blocs non vides {réglé et frais ; réglé seul ; frais seuls}, chacune pleine à la limite du
+   tag — `n` = place du rappel au tag, calculée au test par la formule du tag écrite en clair (première ligne
+   159 mm, pas 5 mm, plancher `SEP_Y + 15 + (4,5 × lignes de l'ancien récapitulatif + 1) + 4,5 × lignes du bloc`)
+   et vérifiée sur l'exemple ci-dessus (3) —, conditions courtes et de 200 caractères, dans les quatre langues : le
+   rappel se rend, et le pied imprimé est celui de la facture de la même pièce. Mutation **M-A6** (section
+   *Mutations*).
 
 ### Documentation, contrat
 
@@ -257,8 +277,9 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
   relever si 85-8a1 est fusionnée (elle touche `vat_lines.rs` et `rapports-comptables.tex` : le second arrivé garde
   les deux intentions) ; relever le montage du test de la revue PayPal et des propositions de
   rapprochement (AC-7 (d′), `contrepartie_tva_e2e.rs`) et l'effet observable de l'appariement (AC-7 (f′)) ; citer le test de `kesh-api` qui
-  affirme « QR = reste dû + frais » d'un rappel (AC-9).
-- [ ] **T1 — Tests d'abord, partie A** (AC-1 à AC-3, AC-9) : écrire les tests rouges (section *Tests prescrits*) ;
+  affirme « QR = reste dû + frais » d'un rappel (AC-9) ; reprendre au tag publié le plus récent le relevé de l'AC-9-bis
+  (si un tag plus récent que `v0.26.1` existe, refaire le décompte) et l'écrire au Change Log.
+- [ ] **T1 — Tests d'abord, partie A** (AC-1 à AC-3, AC-9, AC-9-bis) : écrire les tests rouges (section *Tests prescrits*) ;
   inverser `reminder_block_is_reserved_in_the_capacity_guard`.
 - [ ] **T2 — Repli du rappel** (AC-2, AC-4) : fonction pure de disposition, `Reserve.rappel` en lignes, dessin des
   textes à gauche (étapes 1, 2) et de la ligne condensée (étape 4), conditions de C-6-22 rebranchées ; doc de
@@ -317,6 +338,9 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
   et en français : montant dû, échéance de l'en-tête, montant des frais présents dans le texte extrait ; section de
   paiement présente, montant de la QR égal au dû augmenté des frais ; conditions de paiement absentes à l'étape 4
   seulement.
+- `le_rappel_d_une_piece_d_avant_l_epic_se_rend` (AC-9-bis) : pièces non codées pleines à la limite du rappel au tag
+  `v0.26.1` (formule du tag écrite au test, exemple 3 lignes vérifié) ; le rappel se rend, avec le pied de sa facture.
+  Rouge sur la tête de l'epic (cas (ii) relevé à la P7).
 
 **kesh-core** : AC-7 (g) — table `proposer_code` × {genre `None`, `Vente`, `Achat`} × {`Effective`, `NetTaxRate`,
 `FlatRate`, non assujetti} × {défaut = code sans impôt préalable, défaut = impôt préalable ordinaire} ; en TDFN avec
@@ -343,6 +367,10 @@ catégorie et méthodes : `code_du_jeu`, ou un code propre `code_propre` aux att
 - **M-A4** : l'étape 4 qui omet le segment du reste à payer → `un_rappel_garde_ce_qui_ne_disparait_jamais` rouge ;
   et, séparément, l'échéance de l'en-tête retirée quand la pièce porte un rappel (`pdf.rs:516-523`) → le même test
   rouge (l'en-tête n'est pas dessiné par l'étape 4 : la mutation se joue à l'en-tête).
+- **M-A6** (AC-9-bis) : le repli réduit à l'étape 0 pour une pièce non codée (état de la tête de l'epic) →
+  `le_rappel_d_une_piece_d_avant_l_epic_se_rend` rouge (`TooManyLines`) ; et, séparément, le format du pied du rappel
+  forcé au compact quand la facture est au format complet → le même test rouge (pied différent de celui de la
+  facture, C-6-14).
 
 
 ## Dev Notes
@@ -605,3 +633,18 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
   listait « validée avant la v0.20.0 » comme cause en soi → reformulé (lignes qui ne tiennent plus). Aucun nom de
   personne ni de modèle. Décompte : 0/0/0/2 ; passe ciblée, modèle B. Statut `ready-for-dev`.
 - 2026-12-16 — **Ajout du coordinateur** (orchestrateur) : AC-9-bis, non-régression du rappel d'une pièce d'avant l'epic (livres réels en production) ; statut ramené à `drafted` pour une passe ciblée.
+- 2026-12-16 — **Validation P7 (ciblée sur la P6)**, passe ciblée, modèle A. Lentille : les deux LOW de la P6 (relus,
+  justes : Contexte point 1 et AC-10 l. 1119 conformes à `invoice_pdf_service.rs:432-433` et `docs/api-external.md:1119`,
+  `3577`) et l'ajout de l'AC-9-bis (`4de130033`), relu au code du tag `v0.26.1`. Avant remédiation : 0 CRITICAL, 0 HIGH,
+  2 MEDIUM, 2 LOW. MEDIUM-1 : l'AC-9-bis laissait le cas (ii) hypothétique ; il **existe** à la tête de l'epic (pièce
+  non codée au pied complet, décidé sans le bloc de rappel, C-6-14 : une ligne de plus que l'ancien récapitulatif ;
+  exemple compté, un taux, bloc complet : place du rappel 3 au tag, 2 à la tête) → relevé écrit à l'AC-9-bis ; le
+  correctif est l'AC-1/AC-2 (étape 1 ou 2 libère la ligne). MEDIUM-2 : le remède proposé (« rappel au format compact
+  d'avant, comme la facture ») reposait sur une prémisse fausse (la facture d'une pièce non codée prend le pied complet
+  dès qu'il loge, `format_du_pied`, `pdf.rs:1311-1348`) et contredisait C-6-14 ; la mutation conditionnelle visait ce
+  remède → remède retiré, test précisé (configurations, formule du tag écrite au test, pied identique à la facture),
+  mutation M-A6 écrite, test ajouté aux *Tests prescrits*, T0 et T1 mis à jour. LOW-1 : le pré-filtre à neuf lignes
+  est déjà tracé (#1374) → renvoi au lieu d'une issue neuve. LOW-2 : tag de référence nommé (`v0.26.1`, identique à
+  `v0.26.0` pour le rendu), décompte à refaire à T0 si un tag plus récent paraît. En-tête et pré-filtre sans
+  régression (relevé à l'AC-9-bis). Aucun nom de personne ni de modèle. Décompte : 0/0/2/2 ; passe ciblée, modèle A.
+  Statut `drafted` (deux MEDIUM ; passe P8 ciblée requise).
