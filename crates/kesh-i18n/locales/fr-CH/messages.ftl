@@ -6457,3 +6457,21 @@ invoices-warning-amount-deviation-group = Écriture d’achat, code TVA { $group
 invoices-warning-rate-missing-at-date-group = Écriture d’achat, code TVA { $group } : la catégorie de taux { $category } du code n’a aucun taux à cette date ; le taux saisi est gardé.
 invoices-uncounted-acquisition = Ligne { $line } (acquisition) : écrite comme une charge ordinaire, sans impôt sur les acquisitions ni déduction.
 invoices-uncounted-vat-only = Ligne { $line } (TVA d’importation) : écrite comme une charge ordinaire, sans impôt sur les acquisitions ni déduction.
+
+# Story 85-6b2 — la case « autoliquidation par le preneur » à l'écran : formulaire de facture,
+# fiche, dialogue et liste des codes TVA, avertissements.
+invoice-field-reverse-charge = Autoliquidation par le preneur
+invoice-field-reverse-charge-proposed = Proposée d’après le code et le client.
+invoice-field-reverse-charge-reset = Revenir à la proposition
+invoice-detail-reverse-charge = Autoliquidation par le preneur
+invoice-detail-reverse-charge-yes = oui
+invoice-detail-reverse-charge-yes-proposed = oui (proposée)
+invoice-detail-reverse-charge-no = non
+vat-codes-reverse-charge = Autoliquidation par le preneur
+vat-codes-reverse-charge-field = Autoliquidation par le preneur
+vat-codes-reverse-charge-hint = Réservée aux ventes sans taux aux chiffres 220 et 221.
+invoices-warning-reverse-charge-country-unknown = La case « autoliquidation par le preneur » est cochée, mais le pays du client est inconnu. Vérifiez l’adresse du client, ou décochez la case.
+invoices-warning-reverse-charge-country-not-eu = La case « autoliquidation par le preneur » est cochée pour un client établi hors de l’Union européenne. Vérifiez le client, ou décochez la case.
+invoices-warning-reverse-charge-no-vat-number = La case « autoliquidation par le preneur » est cochée, mais le client n’a pas de numéro TVA. Vérifiez le client, ou décochez la case.
+invoices-warning-reverse-charge-code-unchecked = Le code TVA de certaines lignes (lignes : { $lines }) appelle l’autoliquidation par le preneur, mais la case n’est pas cochée. Vérifiez le client ou le code de ces lignes.
+invoices-warning-reverse-charge-with-swiss-vat = La case « autoliquidation par le preneur » est cochée, mais des lignes portent une TVA suisse (lignes : { $lines }). Vérifiez le code de ces lignes, ou décochez la case.

@@ -95,7 +95,11 @@ describe('client API des codes TVA', () => {
 			deductiblePct: '100.00',
 			active: true,
 			equivalences: [{ method: 'flat_rate', equivalentCodeId: 12 }],
+			// Story 85-6b2 (AC-3) : absent de la réponse simulée, recopié `false`.
+			reverseCharge: false,
 		});
+		// Story 85-6b2 (AC-3, M12) : l'attribut reçu est recopié tel quel.
+		expect(payloadOf({ ...TVA, formBox: 221, rateCategory: null, reverseCharge: true }).reverseCharge).toBe(true);
 	});
 
 	it('désactiver : PUT plein, label brut (jamais traduit), équivalences et version reçues', async () => {
@@ -111,6 +115,7 @@ describe('client API des codes TVA', () => {
 			deductiblePct: '100.00',
 			active: false,
 			equivalences: [{ method: 'flat_rate', equivalentCodeId: 12 }],
+			reverseCharge: false,
 			version: 3,
 		});
 	});

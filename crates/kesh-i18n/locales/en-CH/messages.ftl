@@ -6363,3 +6363,20 @@ invoices-warning-amount-deviation-group = Purchase entry, VAT code { $group }: t
 invoices-warning-rate-missing-at-date-group = Purchase entry, VAT code { $group }: the rate category { $category } of the code has no rate at this date; the entered rate is kept.
 invoices-uncounted-acquisition = Line { $line } (reverse charge): booked as an ordinary expense, without reverse-charge tax or deduction.
 invoices-uncounted-vat-only = Line { $line } (import VAT): booked as an ordinary expense, without reverse-charge tax or deduction.
+
+# Story 85-6b2 — the "reverse charge" box on screen.
+invoice-field-reverse-charge = Reverse charge (VAT due by the customer)
+invoice-field-reverse-charge-proposed = Proposed from the code and the customer.
+invoice-field-reverse-charge-reset = Return to the proposal
+invoice-detail-reverse-charge = Reverse charge (VAT due by the customer)
+invoice-detail-reverse-charge-yes = yes
+invoice-detail-reverse-charge-yes-proposed = yes (proposed)
+invoice-detail-reverse-charge-no = no
+vat-codes-reverse-charge = Reverse charge (VAT due by the customer)
+vat-codes-reverse-charge-field = Reverse charge (VAT due by the customer)
+vat-codes-reverse-charge-hint = Only for sales without a rate in boxes 220 and 221.
+invoices-warning-reverse-charge-country-unknown = The "reverse charge" box is ticked, but the customer's country is unknown. Check the customer's address, or untick the box.
+invoices-warning-reverse-charge-country-not-eu = The "reverse charge" box is ticked for a customer established outside the European Union. Check the customer, or untick the box.
+invoices-warning-reverse-charge-no-vat-number = The "reverse charge" box is ticked, but the customer has no VAT number. Check the customer, or untick the box.
+invoices-warning-reverse-charge-code-unchecked = The VAT code of some lines (lines: { $lines }) calls for the reverse charge, but the box is not ticked. Check the customer or the code of these lines.
+invoices-warning-reverse-charge-with-swiss-vat = The "reverse charge" box is ticked, but some lines carry Swiss VAT (lines: { $lines }). Check the code of these lines, or untick the box.

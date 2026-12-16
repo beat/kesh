@@ -74,6 +74,11 @@ export const INVOICE_WARNING_LABELS: Record<string, [string, string]> = {
 	'VAT_AMOUNT_DEVIATION/group': ['amount-deviation-group', 'Écriture d’achat, code TVA { $group } : la TVA ({ $found }) s’écarte de la base × le taux ({ $expected }).'],
 	'VAT_RATE_MISSING_AT_DATE/group': ['rate-missing-at-date-group', 'Écriture d’achat, code TVA { $group } : la catégorie de taux { $category } du code n’a aucun taux à cette date ; le taux saisi est gardé.'],
 	VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX: ['foreign-supplier-no-input-tax', 'Ligne { $line } : code sans impôt préalable chez un fournisseur établi hors de Suisse et du Liechtenstein ; l’impôt sur les acquisitions est peut-être dû. Vérifiez le code de la ligne.'],
+	'REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT/country_unknown': ['reverse-charge-country-unknown', 'La case « autoliquidation par le preneur » est cochée, mais le pays du client est inconnu. Vérifiez l’adresse du client, ou décochez la case.'],
+	'REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT/country_not_eu': ['reverse-charge-country-not-eu', 'La case « autoliquidation par le preneur » est cochée pour un client établi hors de l’Union européenne. Vérifiez le client, ou décochez la case.'],
+	'REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT/no_vat_number': ['reverse-charge-no-vat-number', 'La case « autoliquidation par le preneur » est cochée, mais le client n’a pas de numéro TVA. Vérifiez le client, ou décochez la case.'],
+	REVERSE_CHARGE_CODE_UNCHECKED: ['reverse-charge-code-unchecked', 'Le code TVA de certaines lignes (lignes : { $lines }) appelle l’autoliquidation par le preneur, mais la case n’est pas cochée. Vérifiez le client ou le code de ces lignes.'],
+	REVERSE_CHARGE_WITH_SWISS_VAT: ['reverse-charge-with-swiss-vat', 'La case « autoliquidation par le preneur » est cochée, mais des lignes portent une TVA suisse (lignes : { $lines }). Vérifiez le code de ces lignes, ou décochez la case.'],
 };
 
 /**
@@ -158,7 +163,8 @@ function entreeDe(w: DocumentWarning, ctx: ContexteDAvertissement): string {
 	}
 	if (w.code === 'VAT_CODE_PROPOSAL_NOT_APPLIED' && (d.codeRate === null || d.codeRate === undefined)) {
 		entree = `${w.code}/no_rate`;
-	} else if (w.code === 'VAT_CODE_COUNTRY_MISMATCH') {
+	} else if (w.code === 'VAT_CODE_COUNTRY_MISMATCH' || w.code === 'REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT') {
+		// Story 85-6b2 (AC-1) : le cas du client de la case d'autoliquidation, comme celui du pays.
 		entree = `${w.code}/${String(d.case)}`;
 	}
 	const sansLigne = `${entree}/no_line`;
@@ -221,5 +227,8 @@ export function texteDAvertissement(w: DocumentWarning, ctx: ContexteDAvertissem
 		expected: String(w.expected ?? d.expected ?? ''),
 		// Story 85-7b (revue P2 L3) : le groupe nommé par son code (fiche), sinon « #N ».
 		group: typeof w.group === 'number' && ctx.groupes?.[w.group] ? ctx.groupes[w.group] : `#${String(w.group ?? '')}`,
+		// Story 85-6b2 (AC-1) : les positions des lignes d'un avertissement de la case
+		// d'autoliquidation (`details.lines`), jointes par « , ».
+		lines: Array.isArray(d.lines) ? d.lines.map(String).join(', ') : '',
 	});
 }

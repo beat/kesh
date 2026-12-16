@@ -99,6 +99,8 @@ export function payloadOf(c: VatCodeResponse): VatCodePayload {
 		deductiblePct: c.deductiblePct,
 		active: c.active,
 		equivalences: c.equivalences.map((e) => ({ ...e })),
+		// Story 85-6b2 (AC-3) : l'attribut reçu, recopié — le corps reste plein.
+		reverseCharge: c.reverseCharge ?? false,
 	};
 }
 

@@ -55,9 +55,15 @@ const JEU: [string, VatCodeKind, number | null, string | null, VatMethod[]][] = 
 	// Story 85-6b1 (AC-2) — les services à un assujetti de l'UE (autoliquidation) : vente, 221,
 	// sans catégorie. Placé au jeu suisse après `PSETR` ; écrit ici **en dernier** (précédent
 	// `SANSIP`) pour que les trente codes d'avant gardent leurs identifiants (1 à 30) : il reçoit
-	// le 31. Sans `reverseCharge` : le type `VatCodeResponse` de l'écran ne le porte qu'en 85-6b2.
+	// le 31. Son attribut d'autoliquidation est posé par `AVEC_AUTOLIQUIDATION` (Story 85-6b2).
 	['PSETRUE', 'sale', 221, null, TOUTES],
 ];
+
+/**
+ * Story 85-6b2 (AC-3) — les codes du jeu qui portent l'attribut d'autoliquidation
+ * (`reverseCharge`), lus par `jeuSuisse()` : le quintuplet de `JEU` n'a pas de place pour lui.
+ */
+const AVEC_AUTOLIQUIDATION: ReadonlySet<string> = new Set(['PSETRUE']);
 
 /** Un code de fixture ; `over` remplace des champs. */
 export function codeDeFixture(over: Partial<VatCodeResponse> & { id: number; code: string }): VatCodeResponse {
@@ -73,6 +79,8 @@ export function codeDeFixture(over: Partial<VatCodeResponse> & { id: number; cod
 		inUse: false,
 		equivalences: [],
 		jurisdiction: 'CH',
+		// Story 85-6b2 (AC-3) : sans attribut d'autoliquidation par défaut.
+		reverseCharge: false,
 		...over,
 	};
 }
@@ -83,7 +91,15 @@ export function codeDeFixture(over: Partial<VatCodeResponse> & { id: number; cod
  */
 export function jeuSuisse(): VatCodeResponse[] {
 	const codes = JEU.map(([code, kind, formBox, rateCategory, methods], i) =>
-		codeDeFixture({ id: i + 1, code, kind, formBox, rateCategory, methods: [...methods] }),
+		codeDeFixture({
+			id: i + 1,
+			code,
+			kind,
+			formBox,
+			rateCategory,
+			methods: [...methods],
+			reverseCharge: AVEC_AUTOLIQUIDATION.has(code),
+		}),
 	);
 	const rang = (k: VatCodeKind) => VAT_CODE_KINDS.indexOf(k);
 	return codes.sort((a, b) => rang(a.kind) - rang(b.kind) || a.code.localeCompare(b.code));

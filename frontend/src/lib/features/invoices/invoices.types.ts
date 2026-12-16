@@ -199,6 +199,19 @@ export interface InvoiceResponse {
 	/** Story 85-4a (AC-12) — le numéro TVA du client figé à la validation. */
 	customerVatNumber?: string | null;
 	/**
+	 * Story 85-6b1 / 85-6b2 (AC-1, AC-2) — la case « autoliquidation par le preneur » : au
+	 * brouillon, `null` = suivre la proposition, `true`/`false` = choix de l'utilisateur ; après la
+	 * validation, la valeur figée (`null` pour une facture validée avant 85-6b1). Facultative ici
+	 * pour les réponses simulées antérieures.
+	 */
+	reverseCharge?: boolean | null;
+	/**
+	 * Story 85-6b1 (AC-6) — la proposition du serveur, rendue **seulement** par les `POST`, `PUT`
+	 * et `GET` d'un brouillon : **absente** ailleurs (facture validée, dévalidation), jamais `null`.
+	 * L'absence se lit : l'écran n'affirme pas une proposition qu'il n'a pas reçue.
+	 */
+	reverseChargeProposed?: boolean;
+	/**
 	 * Story 85-4a (AC-6) — les avertissements d'une **écriture** (`POST`, `PUT`, `validate`) ;
 	 * jamais rendus par un `GET`.
 	 */
@@ -528,6 +541,12 @@ export interface CreateInvoiceRequest {
 	/** Projet analytique optionnel (Epic 19, Story 19-4). */
 	projectId?: number | null;
 	lines: CreateInvoiceLineRequest[];
+	/**
+	 * Story 85-6b2 (AC-1, C-6b-1) — la case « autoliquidation par le preneur » : `null` tant que
+	 * l'utilisateur ne l'a pas touchée (suivre la proposition), `true` ou `false` ensuite ; envoyée
+	 * à la création comme à chaque modification (remplacement complet, C-6b-7).
+	 */
+	reverseCharge: boolean | null;
 }
 
 export interface UpdateInvoiceRequest extends CreateInvoiceRequest {

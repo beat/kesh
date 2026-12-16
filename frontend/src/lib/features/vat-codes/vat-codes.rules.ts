@@ -60,6 +60,14 @@ export const VAT_CODE_RULES: readonly VatCodeRule[] = [
 /** Les genres qui portent une part déductible autre que 100 (`valider_code`). */
 export const GENRES_A_PART_DEDUCTIBLE: readonly VatCodeKind[] = ['purchase', 'acquisition'];
 
+/**
+ * Story 85-6b2 (AC-3, C-6b2-5) — l'attribut d'autoliquidation (`reverseCharge`, 85-6b1 AC-1) :
+ * admis sur un code d'un de ces genres, à un de ces chiffres, sans catégorie de taux
+ * (`autoliquidationAdmise`). Listes sur une ligne, égalées à `valider_code` par G31.
+ */
+export const GENRES_A_AUTOLIQUIDATION: readonly VatCodeKind[] = ['sale'];
+export const CHIFFRES_A_AUTOLIQUIDATION: readonly number[] = [220, 221];
+
 /** La règle d'un couple genre-chiffre, ou `undefined` s'il n'est pas admis. */
 export function ruleOf(kind: VatCodeKind, formBox: number | null): VatCodeRule | undefined {
 	return VAT_CODE_RULES.find((r) => r.kind === kind && r.formBox === formBox);
@@ -93,4 +101,19 @@ export function proposedFormBoxes(kind: VatCodeKind, current?: number | null): (
 export function hasDeductible(kind: VatCodeKind | '', formBox?: number | null): boolean {
 	if (kind === '' || !GENRES_A_PART_DEDUCTIBLE.includes(kind)) return false;
 	return formBox === undefined || categoryRule(kind, formBox) !== 'forbidden';
+}
+
+/**
+ * Story 85-6b2 (AC-3) — l'attribut d'autoliquidation est-il admis pour ce genre et ce chiffre ?
+ * Genre et chiffre des listes, et catégorie de taux interdite (une vente sans TVA suisse) :
+ * le miroir de la condition de `valider_code`, que G31 contrôle par les deux listes.
+ */
+export function autoliquidationAdmise(kind: VatCodeKind | '', formBox: number | null): boolean {
+	return (
+		kind !== '' &&
+		GENRES_A_AUTOLIQUIDATION.includes(kind) &&
+		formBox !== null &&
+		CHIFFRES_A_AUTOLIQUIDATION.includes(formBox) &&
+		categoryRule(kind, formBox) === 'forbidden'
+	);
 }

@@ -114,6 +114,7 @@ vi.mock("$lib/features/vat-codes/vat-codes.api", () => ({
 import Page from "./+page.svelte";
 import { pinClock } from "$lib/shared/utils/pin-clock.test-helper";
 import { clePiece, retenir } from "$lib/features/invoices/invoice-warnings.svelte";
+import { unvalidateInvoice } from "$lib/features/invoices/invoices.api";
 
 function invoice(partial: Partial<InvoiceResponse> = {}): InvoiceResponse {
   return {
@@ -617,5 +618,81 @@ describe("fiche facture — documents codés (85-4b)", () => {
     const r2 = render(Page);
     await r2.findByTestId("invoices-footer-total");
     expect(r2.queryByTestId("invoice-warnings")).toBeNull();
+  });
+});
+
+// Story 85-6b2 (AC-2, C-6b2-8, C-6b2-9, C-6b2-11) — la ligne « Autoliquidation par le preneur » de
+// la fiche : facture validée « oui » seulement ; brouillon « oui », « oui (proposée) », « non »
+// seulement si une proposition positive a été écartée ; aucune ligne sans proposition reçue ;
+// relecture après la dévalidation.
+describe("fiche facture — autoliquidation par le preneur (85-6b2)", () => {
+  const ligneRc = (r: ReturnType<typeof render>) => r.queryByTestId("invoice-detail-reverse-charge");
+  async function monter(partiel: Partial<InvoiceResponse>) {
+    getInvoiceMock.mockResolvedValue(invoice(partiel));
+    const r = render(Page);
+    await r.findByTestId("invoice-detail-date");
+    return r;
+  }
+
+  it("facture validée, case figée cochée : « oui »", async () => {
+    const r = await monter({ status: "validated", reverseCharge: true });
+    expect(ligneRc(r)?.textContent).toContain("Autoliquidation par le preneur");
+    expect(ligneRc(r)?.textContent).toContain("oui");
+    expect(ligneRc(r)?.textContent).not.toContain("proposée");
+  });
+
+  it("facture validée, case `false` ou `NULL` : aucune ligne", async () => {
+    let r = await monter({ status: "validated", reverseCharge: false });
+    expect(ligneRc(r)).toBeNull();
+    cleanup();
+    r = await monter({ status: "validated", reverseCharge: null });
+    expect(ligneRc(r)).toBeNull();
+  });
+
+  it("brouillon proposé : « oui (proposée) » ; proposition fausse ou absente : aucune ligne", async () => {
+    let r = await monter({ status: "draft", reverseCharge: null, reverseChargeProposed: true });
+    expect(ligneRc(r)?.textContent).toContain("oui (proposée)");
+    cleanup();
+    r = await monter({ status: "draft", reverseCharge: null, reverseChargeProposed: false });
+    expect(ligneRc(r)).toBeNull();
+    cleanup();
+    r = await monter({ status: "draft", reverseCharge: null });
+    expect(ligneRc(r)).toBeNull();
+  });
+
+  it("brouillon à choix `false` : « non » seulement si `reverseChargeProposed` est vrai (M18)", async () => {
+    let r = await monter({ status: "draft", reverseCharge: false, reverseChargeProposed: true });
+    expect(ligneRc(r)?.textContent).toContain("non");
+    cleanup();
+    // Brouillon dévalidé sans proposition : aucune ligne.
+    r = await monter({ status: "draft", reverseCharge: false, reverseChargeProposed: false });
+    expect(ligneRc(r)).toBeNull();
+    cleanup();
+    r = await monter({ status: "draft", reverseCharge: true, reverseChargeProposed: false });
+    expect(ligneRc(r)?.textContent).toContain("oui");
+    expect(ligneRc(r)?.textContent).not.toContain("proposée");
+  });
+
+  it("après une dévalidation : la fiche relit la facture et montre la proposition reçue", async () => {
+    const r = await monter({ status: "validated", reverseCharge: null });
+    expect(ligneRc(r)).toBeNull();
+    // La réponse de la dévalidation ne porte pas `reverseChargeProposed` ; la relecture, si.
+    vi.mocked(unvalidateInvoice).mockResolvedValue(invoice({ status: "draft", reverseCharge: null, invoiceNumber: "F-2026-005" }));
+    getInvoiceMock.mockResolvedValue(invoice({ status: "draft", reverseCharge: null, reverseChargeProposed: true }));
+    getInvoiceMock.mockClear();
+    await fireEvent.click(r.getByTestId("invoice-unvalidate-button"));
+    await fireEvent.click(await r.findByTestId("invoice-unvalidate-confirm"));
+    await waitFor(() => expect(getInvoiceMock).toHaveBeenCalledWith(5));
+    await waitFor(() => expect(ligneRc(r)?.textContent).toContain("oui (proposée)"));
+  });
+
+  it("après une dévalidation, relecture en échec : la réponse de la dévalidation reste affichée", async () => {
+    const r = await monter({ status: "validated", reverseCharge: true });
+    vi.mocked(unvalidateInvoice).mockResolvedValue(invoice({ status: "draft", reverseCharge: true }));
+    getInvoiceMock.mockRejectedValue(new Error("réseau"));
+    await fireEvent.click(r.getByTestId("invoice-unvalidate-button"));
+    await fireEvent.click(await r.findByTestId("invoice-unvalidate-confirm"));
+    await waitFor(() => expect(r.queryByTestId("invoice-unvalidate-dialog")).toBeNull());
+    expect(ligneRc(r)?.textContent).toContain("oui");
   });
 });
