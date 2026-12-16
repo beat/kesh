@@ -453,10 +453,15 @@ prestation, sans que je l'écrive à la main**.
 
 - La facture et l'avoir imprimés montrent le net, la TVA par taux avec sa base et le brut, la mention d'exonération,
   de prestation à l'étranger, d'exclusion ou de procédure de déclaration qu'appelle le code d'une ligne (pour une société
-  assujettie à la date), l'autoliquidation d'un client de l'UE qui a un numéro TVA (texte à confirmer), le numéro TVA du
-  client (et son pays s'il est étranger) et celui de la société ; les taux s'écrivent comme à l'écran (`8,1 %` en français, `8.1 %` en allemand, `8.1%` en italien et en anglais). Les PDF
-  figés ne changent pas ; une facture validée mais jamais téléchargée, un rappel et
-  un avoir prennent le format neuf ; ⚠️ une pièce ancienne qui ne tiendrait pas se rend avec l'ancien récapitulatif.
+  assujettie à la date), en petit corps sous le total, le numéro TVA du client (et son pays s'il est étranger) et celui
+  de la société ; les taux s'écrivent comme à l'écran (`8,1 %` en français, `8.1 %` en allemand, `8.1%` en italien et
+  en anglais). Les conditions de paiement s'impriment sur la ligne du total, à sa gauche ; le total d'une pièce sans
+  taux de TVA positif s'intitule « Total » et non plus « Total TTC ». La mention d'**autoliquidation** n'est **pas**
+  encore imprimée d'office : à ajouter par une ligne de commentaire de la facture si elle s'applique (manuel ; suite
+  prévue par les stories 85-6b1 et 85-6b2). Les PDF figés ne changent pas ; une facture validée mais jamais
+  téléchargée, un rappel et un avoir prennent le format neuf ; ⚠️ une pièce ancienne qui ne tiendrait pas se rend avec
+  l'ancien récapitulatif, et des conditions de paiement qui ne tiendraient plus s'y réduisent à une ligne terminée par
+  « … » : une facture validée se réimprime toujours.
 
 ## Change Log
 
@@ -580,6 +585,31 @@ prestation, sans que je l'écrive à la main**.
     (`review-p2b.log` ; un run précédent, `review-p2.log`, 9009/9010 : la garde `lexique_sondes` sur
     `largeur_valeur`, corrigée) ; `front.sh` (`review-p2/`) : check, lint, Vitest 9244/9244, build verts ; E2E partiel
     (port 3859, `e2e-review-p2/`) 35/35 ; captures refaites.
+- 2026-12-16 — **Revue de code P3** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW.
+  - **M-1** (Notes de version : autoliquidation annoncée, P2 tue) — confirmée (l. 456) ; **corrigé** : autoliquidation
+    « pas encore imprimée d'office », renvoi au manuel (ligne de commentaire) et à 85-6b1/85-6b2 ; « Total » sans taux
+    positif ; conditions sur la ligne du total, réduites à une ligne « … » au rendu d'une pièce déjà validée.
+  - **L-1** — **corrigé** (décision du coordinateur) : « … » (U+2026, WinAnsi 0x85, imprimé : empreinte S7) pour les
+    conditions réduites, constante `POINTS_DE_SUSPENSION_DU_CORPS`, suffixe en paramètre de `raccourcir_a` ; « ... »
+    reste à la section de paiement (SIX § 3.5.4). Tests ajustés, manuel R473 (`\ldots`).
+  - **L-2** — **corrigé** : la réduction part du texte source (`texte_des_conditions`, seule écriture de « libellé:
+    texte »), non des lignes recollées ; test `la_reduction_des_conditions_part_du_texte_source`. Constat : à largeur
+    égale pour la coupe et la réduction, l'espace qu'un recollage insérait tombait au-delà de la ligne réduite ; le
+    test tient la propriété mais ne rougissait pas sur l'ancien code.
+  - **L-3** — rien (une ligne, conforme à la décision du coordinateur).
+  - **L-4** — **corrigé** : capture et PDF `85-6-conditions-reduites-fr` (8 lignes sans TVA, conditions longues réduites
+    à « … » sur la ligne du total) ; `49-1b-temoin-chiffre.png` refaite.
+  - **L-5** — **corrigé** : `largeur_valeur` après les `use` de `mod tests`.
+  - **Le rappel (demande du coordinateur)** — **non fait ici, renvoyé à 85-8** : un rappel d'une facture pleine à la
+    ligne près est refusé faute de place parce que son bloc (déjà réglé, reste à payer, frais, note des frais : jusqu'à
+    quatre lignes de 4,5 mm) s'ajoute sous le total. La réduction des conditions (déjà appliquée au rappel, même
+    fonction, même réserve) ne libère au plus qu'une ligne ; rien d'autre n'est désigné réductible dans le code (les
+    montants du bloc sont exigés ; seule la note des frais serait candidate), et garantir le rendu demande une règle
+    de repli propre au bloc du rappel, au-delà de quelques lignes. Limite R059 du manuel inchangée.
+  - Références `apres-85-6/` recapturées : seuls les deux `sources.sha256` changent (empreintes identiques) ;
+    `sha256sum -c` : 18 OK.
+  - Gates : fmt ; clippy `-D warnings` vert (`clippy-p3.log`) ; nextest complète (dev4) **9011/9011**, 31 ignorés
+    (`review-p3.log`) ; E2E partiel (port 3859, `e2e-review-p3/`) 35/35 ; `front.sh` non rejoué (frontend non touché).
 
 ## Dev Agent Record
 

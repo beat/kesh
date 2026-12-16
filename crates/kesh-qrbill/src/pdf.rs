@@ -863,10 +863,15 @@ fn draw_invoice_section(
             ))
         };
         if besoin > place(conditions.len()) && besoin <= place(1) {
+            // Réduit le texte source (revue P3, L-2), non les lignes recollées : un mot
+            // coupé au caractère par la coupe ne reçoit pas d'espace. Points de suspension
+            // « … » du corps de la facture (comme `truncate_display`), non les « ... » de la
+            // section de paiement (SIX § 3.5.4) — revue P3, L-1.
             conditions = vec![raccourcir_a(
-                &conditions.join(" "),
+                &texte_des_conditions(inv.payment_terms.as_deref().unwrap_or_default(), i18n),
                 largeur_conditions,
                 CONDITIONS_TAILLE,
+                POINTS_DE_SUSPENSION_DU_CORPS,
             )];
         }
     }
@@ -1141,13 +1146,25 @@ fn largeur_des_conditions(x_du_pied: f32) -> f32 {
 fn lignes_des_conditions(conditions: Option<&str>, i18n: &QrBillI18n, largeur: f32) -> Vec<String> {
     match conditions {
         Some(terms) => couper_ligne_a(
-            &format!("{}: {}", i18n.get("invoice-pdf-payment-terms"), terms),
+            &texte_des_conditions(terms, i18n),
             largeur,
             CONDITIONS_TAILLE,
         ),
         None => Vec::new(),
     }
 }
+
+/// Le texte des conditions de paiement tel qu'il s'imprime, avant toute coupe : « libellé:
+/// texte ». Seule écriture : la coupe ([`lignes_des_conditions`]) et la réduction à une ligne
+/// (C-6-22) partent de lui.
+fn texte_des_conditions(terms: &str, i18n: &QrBillI18n) -> String {
+    format!("{}: {}", i18n.get("invoice-pdf-payment-terms"), terms)
+}
+
+/// Les points de suspension du corps de la facture, « … » (U+2026, WinAnsi 0x85) : ceux de
+/// `truncate_display` et des conditions réduites (revue P3, L-1). La section de paiement garde
+/// [`POINTS_DE_SUSPENSION`] (« ... », SIX § 3.5.4).
+const POINTS_DE_SUSPENSION_DU_CORPS: &str = "…";
 
 /// Le nombre de lignes qu'une ligne de la pièce **imprime** : une pour une ligne chiffrée (sa
 /// désignation tient sur une ligne, réduite par `truncate_display`) ; pour un commentaire ou un
@@ -1903,13 +1920,14 @@ fn couper_ligne_a(ligne: &str, largeur: f32, taille: f32) -> Vec<String> {
 /// sans espace de fin, suivi d'eux (§ 3.5.4 ; paliers R4 et P3, Story 44-1a, D3 et D4). Les
 /// espaces multiples intérieures se réduisent à une, comme dans [`couper_ligne`].
 fn raccourcir(ligne: &str, largeur: f32) -> String {
-    raccourcir_a(ligne, largeur, VALEUR_TAILLE)
+    raccourcir_a(ligne, largeur, VALEUR_TAILLE, POINTS_DE_SUSPENSION)
 }
 
-/// [`raccourcir`] à la taille `taille` (pt) : la même réduction, mesurée à une autre taille.
-/// Sert aussi aux conditions de paiement d'une pièce déjà validée qui ne tiendraient pas sur
-/// plusieurs lignes (Story 85-6, revue P2, C-6-22). Une seule réduction : DRY.
-fn raccourcir_a(ligne: &str, largeur: f32, taille: f32) -> String {
+/// [`raccourcir`] à la taille `taille` (pt) et aux points de suspension `suffixe` : la même
+/// réduction. Sert aussi aux conditions de paiement d'une pièce déjà validée qui ne
+/// tiendraient pas sur plusieurs lignes (Story 85-6, revues P2 et P3, C-6-22 : « … » du corps
+/// de la facture). Une seule réduction : DRY.
+fn raccourcir_a(ligne: &str, largeur: f32, taille: f32, suffixe: &str) -> String {
     let mesure = |texte: &str| largeur_mm(texte, taille, false);
     let ligne = ligne
         .split(' ')
@@ -1921,12 +1939,12 @@ fn raccourcir_a(ligne: &str, largeur: f32, taille: f32) -> String {
     }
     let mut garde = String::new();
     for c in ligne.chars() {
-        if mesure(&format!("{garde}{c}{POINTS_DE_SUSPENSION}")) > largeur {
+        if mesure(&format!("{garde}{c}{suffixe}")) > largeur {
             break;
         }
         garde.push(c);
     }
-    format!("{}{POINTS_DE_SUSPENSION}", garde.trim_end())
+    format!("{}{suffixe}", garde.trim_end())
 }
 
 // ----- La mise en page de la section de paiement : une fonction pure, puis le dessin -----
@@ -2638,15 +2656,15 @@ fn truncate_display(s: &str, max_chars: usize) -> String {
 mod tests {
     use super::*;
     use crate::fixtures::{piece_de_test, pied_code, pied_par_ligne};
+    use crate::types::{Address, AddressType, Currency, InvoiceLinePdf, LangueTaux, QrBillData};
+    use kesh_core::accounting::pied::ArrondiPied;
+    use rust_decimal_macros::dec;
 
     /// La largeur d'une valeur imprimée (8 pt, Helvetica), en mm — lue par les tests seuls
     /// depuis que [`raccourcir_a`] mesure à toute taille (Story 85-6, revue P2).
     fn largeur_valeur(texte: &str) -> f32 {
         largeur_mm(texte, VALEUR_TAILLE, false)
     }
-    use crate::types::{Address, AddressType, Currency, InvoiceLinePdf, LangueTaux, QrBillData};
-    use kesh_core::accounting::pied::ArrondiPied;
-    use rust_decimal_macros::dec;
 
     fn invoice_fixture() -> (QrBillData, InvoicePdfData, QrBillI18n) {
         let creditor = Address {
@@ -6819,7 +6837,8 @@ mod tests {
                 (Err(_), Ok(pdf))
                     if inv.payment_terms.as_deref() == Some(LONGUES)
                         && textes_du_pdf(&pdf).iter().any(|(_, _, t)| {
-                            t.starts_with("Payment terms:") && t.ends_with(POINTS_DE_SUSPENSION)
+                            t.starts_with("Payment terms:")
+                                && t.ends_with(POINTS_DE_SUSPENSION_DU_CORPS)
                         }) =>
                 {
                     raccourcies += 1;
@@ -7583,7 +7602,12 @@ mod tests {
             .collect();
         assert_eq!(conditions.len(), 1, "{conditions:?}");
         let (x, y, t) = conditions[0];
-        assert!(t.ends_with(POINTS_DE_SUSPENSION), "{t}");
+        // Revue P3, L-1 : les points de suspension du corps, « … » (U+2026, imprimé).
+        assert!(t.ends_with('…'), "{t}");
+        assert!(!t.ends_with("..."), "{t}");
+        // Revue P3, L-2 : la ligne réduite est un début du texte source.
+        let source = texte_des_conditions(longues, &i18n);
+        assert!(source.starts_with(t.trim_end_matches('…')), "{t}");
         let (x_total, y_total, _) = textes
             .iter()
             .find(|(x, _, t)| t == "Total" && *x < 179.0)
@@ -7594,6 +7618,41 @@ mod tests {
         // pièce serait refusée : la place à une ligne de conditions est exactement la sienne.
         assert!(
             lignes_des_conditions(Some(longues), &i18n, largeur_des_conditions(130.0)).len() > 1
+        );
+    }
+
+    /// **Revue P3, L-2** — un « mot » plus large que la largeur libre (une adresse collée)
+    /// est coupé au caractère par la coupe ; la réduction part du texte source : la ligne
+    /// réduite en est un début. (Avec la même largeur pour la coupe et la réduction, l'espace
+    /// qu'un recollage insérerait tombe au-delà de la ligne réduite : ce test tient la
+    /// propriété, il ne rougissait pas sur l'ancien recollage — écrit au Change Log.)
+    #[test]
+    fn la_reduction_des_conditions_part_du_texte_source() {
+        let (data, _, i18n) = invoice_fixture();
+        let mot =
+            "https://exemple.ch/conditions-generales-de-vente-et-de-livraison-de-l-annee-2026";
+        let conditions = format!("Voir {mot} ; payable à trente jours, net, sans escompte aucun");
+        assert!(
+            lignes_des_conditions(Some(&conditions), &i18n, largeur_des_conditions(130.0)).len()
+                > 1
+        );
+        let inv = InvoicePdfData {
+            payment_terms: Some(conditions.clone()),
+            ..piece(chiffrees(8))
+        };
+        let textes = textes_du_pdf(
+            &generate_qr_bill_pdf_with_date(&data, &inv, &i18n, fixed_date())
+                .expect("rendu sans refus"),
+        );
+        let ligne = textes
+            .iter()
+            .find(|(_, _, t)| t.starts_with("Payment terms:"))
+            .map(|(_, _, t)| t.clone())
+            .expect("conditions");
+        let source = texte_des_conditions(&conditions, &i18n);
+        assert!(
+            source.starts_with(ligne.trim_end_matches('…')),
+            "« {ligne} » n'est pas un début de « {source} »"
         );
     }
 

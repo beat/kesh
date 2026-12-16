@@ -288,6 +288,22 @@ fn pieces_85_6() -> Vec<(&'static str, &'static str, bool, InvoicePdfData)> {
             )
         })
         .collect();
+    // Revue P3, L-4 — une pièce sans code pleine à la ligne près (huit lignes sans TVA),
+    // aux conditions longues : au rendu, elles se réduisent à une ligne terminée par « … ».
+    let huit: Vec<InvoiceLinePdf> = (1..=8)
+        .map(|i| ligne_85(&format!("Prestation {i}"), 5_000, 0))
+        .collect();
+    let reduites = InvoicePdfData {
+        invoice_number: "F-2026-0206".into(),
+        pied: pied_par_ligne(&huit, Decimal::ZERO),
+        lines: huit,
+        payment_terms: Some(
+            "Payable dans les trente jours, net, par virement sur le compte indiqué ci-dessous ; \
+             passé ce délai, un intérêt moratoire de cinq pour cent l'an est dû."
+                .into(),
+        ),
+        ..facture()
+    };
     let mut sans_ide = codee("F-2026-0205", deux_taux.clone(), vec![]);
     sans_ide.creditor_ide = None;
     vec![
@@ -317,6 +333,7 @@ fn pieces_85_6() -> Vec<(&'static str, &'static str, bool, InvoicePdfData)> {
             facture_49("F-2026-0204", anciennes),
         ),
         ("85-6-sans-ide-fr", "fr", false, sans_ide),
+        ("85-6-conditions-reduites-fr", "fr", false, reduites),
     ]
 }
 
