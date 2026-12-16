@@ -289,7 +289,7 @@ porte 85-8b hors ses tests de l'avoir et du solde.
     neuf entre dans `vatWarnings` des entrées d'audit existantes (écriture, recodage), testé sur une au moins ; les
     routes touchées gardent leur RBAC et leur filtre de société. Lectures neuves, toutes filtrées par la société de
     l'appelant : le type de compte du décompte (AC-6, colonne ajoutée à la requête existante) et les codes de la
-    version codée d'une diminution (AC-1, `vat_codes::find_by_id_for_company`).
+    version codée d'une diminution (AC-1, `vat_lines::code_lu_de_la_societe`).
 
 ## Tâches
 
