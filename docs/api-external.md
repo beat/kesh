@@ -950,6 +950,8 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
   /invoices/{id}` : `reverseCharge` facultatif, `true`, `false` ou `null` (« suivre la proposition »). Au `POST`,
   absent = `null`. **Au `PUT`, absent = la valeur enregistrée gardée** (comme l'attribut d'un code TVA : un client qui
   ignore le champ n'efface pas un choix) ; seul un `null` explicite remet la case à la proposition.
+  *(Story 85-6b2 : l'écran de Kesh envoie toujours le champ, au `POST` comme à chaque `PUT` — `null` tant que la case
+  n'est pas touchée ; un client tiers qui l'omet au `PUT` garde le choix enregistré. Aucun changement de contrat.)*
   Toute réponse qui rend une facture porte `reverseCharge` (la valeur enregistrée : `null`, `true`, `false`) ; les
   réponses `POST`, `PUT` et `GET` d'un **brouillon** portent en plus `reverseChargeProposed` (booléen), la proposition
   calculée sur les codes des lignes et le contact du moment (son pays d'adresse `addressCountry` et `vatNumber`) : vraie **si et seulement
@@ -2463,7 +2465,9 @@ aux chiffres **220 ou 221** ; ailleurs, `400 VALIDATION_ERROR` qui nomme
 valeur effective (un `PUT` qui change le genre ou le chiffre d'un code à
 l'attribut sans envoyer `reverseCharge: false` est refusé). Une désactivation
 seule compare aussi l'attribut. L'attribut se change même sur un code employé
-(il ne sert qu'à la proposition d'un brouillon). L'instantané d'audit
+(il ne sert qu'à la proposition d'un brouillon). *(Story 85-6b2 : l'écran des codes
+TVA envoie toujours `reverseCharge`, au dialogue comme au `PUT` plein d'une
+activation ou d'une désactivation, qui recopie la valeur reçue.)* L'instantané d'audit
 (`vat_code.*`) porte `reverse_charge`. `formBox` est, pour **tout** code quelle que soit sa juridiction, le
 **chiffre du décompte suisse** ; la liste fermée des chiffres (205 à 910) ne
 s'élargit jamais. **Le chiffre à une date** (*Story 81-1c*) : `?date=AAAA-MM-JJ`
