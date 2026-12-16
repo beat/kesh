@@ -1,6 +1,6 @@
 # Story 85-8b : Solde de l'Epic 85
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 85 « Les documents codés » (TVA-5). Story découpée de la fiche cadre `85-8-solde.md` (décision du coordinateur,
 2026-12-16, règle de splitting préventif) : la cadre porte tout le solde ; la **85-8a**, elle-même découpée (`split`)
@@ -374,10 +374,10 @@ Deux **corrections** de la cadre, relevées au code du worktree (étape de conte
    d'acquisition : repli signalé) — une phrase ; (vii) toute phrase de 85-7a ou 85-7b qui dit le code « sans impôt
    préalable » proposé sans réserve de méthode est **corrigée** par 85-8a2 (non proposé en dette fiscale nette ni au taux
    forfaitaire ; resté proposé hors inscription) ; (viii) les notes de 85-4a et de 85-7a, qui n'énoncent pas tous leurs refus
-   neufs, sont **complétées** par les points 17 et 18 du § Dev Notes, tels que `docs/api-external.md` les écrit : refus de rôle
+   neufs, sont **complétées** par les points 15, 17 et 18 du § Dev Notes, tels que `docs/api-external.md` les écrit : refus de rôle
    de la TVA due (`expectedRole`, `actualRole`), `CONTACT_VAT_NUMBER_INVALID`, `VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE` et
    `VAT_CODE_IN_USE` étendus aux factures et articles, `SUPPLIER_LINE_VAT_NOT_ALLOWED`, `SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`,
-   `SUPPLIER_LINE_VAT_CODE_KIND` (l'assemblage lit la liste close du point 14 à 18, non les seules notes). Les issues que la PR de
+   `SUPPLIER_LINE_VAT_CODE_KIND` (l'assemblage lit la liste close des points 15, 17 et 18, non les seules notes). Les issues que la PR de
    release ferme (#525, #1198, #396) se disent à la PR par `closes`, jamais dans un message de commit ; #391 est citée
    par `refs`. **Le `CHANGELOG.md` n'est pas écrit.** La note d'**85-6b2** (fiche `ready-for-dev` au moment de cette
    rédaction) est assemblée **telle qu'elle est écrite** et **relue à la fusion** de 85-6b2 : si cette story n'est pas
@@ -829,3 +829,18 @@ rang « Corrigé ».)*
   leurs refus ; ajout de (viii) à l'AC-9, du refus de rôle à l'AC-9 (2), et de `expectedRole`, `actualRole` à la liste des
   champs de l'AC-7. Valeurs grepées après patch (`expectedRole`, `actualRole`, `(viii)`, `v0.20.0`, `avant 85-6`). Statut laissé
   `drafted` (un MEDIUM : une passe de plus).
+- 2026-12-16 — **Validation P7 (ciblée sur la P6)** (passe ciblée, modèle C ; contexte frais ; une lentille : la remédiation de
+  `8190b59e4`) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW** avant remédiation. Lu au code : `crates/kesh-db/src/errors.rs` l. 1308-1321
+  (`RoleRefuse`, champ `role`, « Story 85-4a (Q-4a-3) ») ; `crates/kesh-api/src/errors.rs` l. 3929 (phrase de rôle), l. 3960
+  (`DESIGNATED_ACCOUNT_WRONG_TYPE`) ; `docs/api-external.md` l. 925, 3483 (`expectedRole`, `actualRole`, facultatifs, refus de rôle
+  seul), l. 1003, 1042, 3504, 3526 (`VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE`, étendus aux factures et articles, « depuis la release
+  de l'Epic 85 »), 3527. Les `expectedRole`/`actualRole` ne sont pas dans `kesh-api/src` mais dans `kesh-db/src/errors.rs`, mappés
+  par `kesh-api` via `details()` : l'AC-7 et l'AC-9 (2) restent justes. Notes de version de 85-4a (l. 756-773) : sans
+  `expectedRole`, `CONTACT_VAT_NUMBER_INVALID`, `VAT_CODE_NOT_FOUND` ; de 85-7a (l. 631-648) : sans `SUPPLIER_LINE_VAT_NOT_ALLOWED`,
+  `SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`, `SUPPLIER_LINE_VAT_CODE_KIND` : le (viii) est fondé et testable. Points 17 et 18 de la liste
+  close (`§ Dev Notes`, « Contenu à écrire ») exacts aux lignes citées. Aucun nom de personne ni de modèle, aucun chemin de station.
+  - L1 (LOW) : le (viii) disait « par les points 17 et 18 » tout en énumérant `CONTACT_VAT_NUMBER_INVALID` et
+    `SUPPLIER_LINE_VAT_NOT_ALLOWED`, qui sont au point 15, et sa parenthèse disait « points 14 à 18 » : **remédié** en « points 15,
+    17 et 18 » aux deux endroits. Valeurs grepées après patch (`points 15, 17 et 18`, `points 17 et 18`, `14 à 18`).
+  - Statut passé à `ready-for-dev` (0 finding au-dessus de LOW). Axes exercés : code (`grep -nF`), `docs/api-external.md`,
+    notes sœurs, liste close. Non exercés : compilation, tests, origine/main (déjà relevé en P6).
