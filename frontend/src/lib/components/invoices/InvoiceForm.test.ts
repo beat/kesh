@@ -14,8 +14,11 @@ import { render, fireEvent } from '@testing-library/svelte';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { InvoiceResponse } from '$lib/features/invoices/invoices.types';
 
+// Story 85-9 (#2053) : la locale se change par test (taux dans les quatre langues) ; fr-CH sinon.
+const localeTest = vi.hoisted(() => ({ value: 'fr-CH' }));
+
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nLocale: () => 'fr-CH',
+	i18nLocale: () => localeTest.value,
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
 		args
 			? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_m, k: string) => String(args[k] ?? ''))
@@ -164,6 +167,7 @@ async function settle() {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	localeTest.value = 'fr-CH';
 	fetchAccountsMock.mockResolvedValue(ALL_ACCOUNTS);
 	getInvoiceSettingsMock.mockResolvedValue({
 		defaultReceivableAccountId: 1100,
@@ -965,6 +969,22 @@ describe('InvoiceForm — taux de TVA désactivé (v0172, #882)', () => {
 		const s = selects(container).at(-1)!;
 		expect(s.value).toBe('7.70');
 		expect(optionLabels(s)).toContain('7,7 % (non valide au 15.06.2026)');
+	});
+
+	// Story 85-9 (#2053) : les options du taux de la ligne s'écrivent avec une espace avant
+	// « % » dans les quatre langues (le `{v}%` d'origine collait le signe). Rouge si le signe est
+	// recollé dans le formateur unique (`libelleTaux`).
+	it.each([
+		['fr-CH', ['8,1 %', '2,6 %', '0 %']],
+		['de-CH', ['8.1 %', '2.6 %', '0 %']],
+		['it-CH', ['8.1 %', '2.6 %', '0 %']],
+		['en-CH', ['8.1 %', '2.6 %', '0 %']],
+	])('85-9 — options du taux en %s : une espace avant « % »', async (locale, attendu) => {
+		localeTest.value = locale;
+		const { container } = render(InvoiceForm, { invoice: brouillonAuTaux('2.60') });
+		await settle();
+		const [s] = selects(container);
+		expect(optionLabels(s)).toEqual(attendu);
 	});
 
 	it('AC-B8 — une ligne à taux actif : aucune option « (désactivé) »', async () => {
