@@ -277,6 +277,32 @@ puis code, `None` en dernier ; `pied` fusionne les deux sous-groupes d'un taux s
   `INVOICE_PDF_HEADER_OVERFLOW` inchangé) ;
 - **85-8b** — aucun changement de contrat (la phrase d'action du refus de rôle, neuf dans l'epic, est décrite à 85-4a).
 
+*Complété à la revue d'intégration de 85-8b (inventaire mécanique des codes, routes et champs neufs ou étendus depuis
+le kickoff) :*
+
+- ⚠️ **85-4a, 85-7a** — à la **validation** d'une facture et d'une facture fournisseur, les codes des lignes se
+  contrôlent comme ceux d'une écriture, sur les positions (`details.line`) : `400 VAT_CODE_NOT_REGISTERED`, `400
+  VAT_CODE_NOT_VALID_FOR_METHOD` et `400 VAT_BASE_LINE_ON_VAT_ACCOUNT` (ligne de base sur un compte de TVA) y sont
+  neufs ; `VAT_CODE_NOT_FOUND` (dès l'enregistrement) et `VAT_CODE_INACTIVE` (à la validation) valent aussi pour les
+  factures fournisseur ;
+- ⚠️ **85-7a** — `400 SUPPLIER_VAT_ACCOUNT_INVALID` à la validation d'une facture fournisseur codée : le compte
+  d'impôt préalable (ou de TVA due, pour une acquisition) que l'écriture écrira n'a pas le rôle attendu (`details {
+  role, setting, reason: "wrong_role" }`), avant l'exercice ; l'**absence** du compte de TVA due pour une acquisition
+  rend `400 CONFIGURATION_REQUIRED` (`default_vat_payable_account_id`), chemin neuf ;
+- ⚠️ **85-4a, 85-7a** — `400 VALIDATION_ERROR`, `details { line, field }`, pour un champ de codage (`vatCodeId`,
+  `productId`) sur une ligne de facture non chiffrée, et pour un champ de ligne de facture fournisseur hors de sa forme
+  (`vatAmount`, `declaredBaseAmount`, `vatRate`, `quantity` d'une ligne de TVA seule) ;
+- **85-4a, 85-7a** — avertissements des documents (`warnings`, `vatWarnings` à l'audit) : `VAT_RATE_MISSING_AT_DATE`
+  (`{ code, line, category }` : catégorie du code sans taux à la date, le taux envoyé reste) sur les factures, les
+  articles et les factures fournisseur, et `VAT_AMOUNT_DEVIATION` (existant pour les écritures ; TVA facturée d'une
+  ligne fournisseur, `details { expected, found }`, et avertissements de groupe de l'écriture codée) ;
+- **85-4a, 85-7a** — champs neufs rendus : `vatCodeSource` par ligne (réponses de `POST`, `PUT` et de la complétion
+  des factures et des factures fournisseur ; absent de `GET`), `acquisitionCodeId` par ligne de facture fournisseur
+  (rendu, jamais posé), `lineNet`, `lineVat`, `lineGross`, `deductibleVat`, `nonDeductibleVat`, `acquisitionTax` par
+  ligne et `supplierVatNumber` (lu à la lecture) sur la facture fournisseur ;
+- ⚠️ **85-1** (suite) — le solde ne rend plus `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` (`role: vat_payable`) ; un
+  compte de TVA de la vente archivé ou introuvable y rend `400 INACTIVE_OR_INVALID_ACCOUNTS`.
+
 `docs/api-external.md` suit chaque story qui change le contrat.
 
 ## Story de solde — plafond
@@ -385,12 +411,15 @@ La formule « la release de l'Epic 85 » se remplace au tag par son numéro.*
   - *Ajouts* : `vatCodeId` sur les lignes de facture, d'avoir, de facture fournisseur et sur l'article ; `priceType`,
     `vatNumber` (contact), `supplyCountry`, `customerVatNumber`, `vatRounding`, `footer`, `defaultProductPriceType`,
     `pricesIncludeVat`, `vatAmount`, `declaredBaseAmount`, `vatShares`, `warnings` (factures, avoirs, soldes),
-    `reverseCharge` et `reverseChargeProposed` (factures), `reverseCharge` (codes TVA) ; clé `vatCodeId` dans la colonne
+    `reverseCharge` et `reverseChargeProposed` (factures), `reverseCharge` (codes TVA), `vatCodeSource` par ligne
+    (factures, factures fournisseur), `acquisitionCodeId`, `lineNet`, `lineVat`, `lineGross`, `deductibleVat`,
+    `nonDeductibleVat`, `acquisitionTax` par ligne et `supplierVatNumber` (factures fournisseur) ; clé `vatCodeId` dans la colonne
     `write_off_vat` et colonne `reverse_charge` des exports CSV `invoices` et `vat_codes` ; `GET /vat-codes/proposal`
     accepte `context=sale_document`, `context=purchase_document` et `productId` ; `POST /vat-codes` admet un code `purchase` sans `formBox` ;
     avertissements `VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, `VAT_CODE_COUNTRY_MISMATCH`,
     `VAT_AMOUNT_DEVIATION` (existant pour les écritures, désormais aussi sur les documents codés),
-    `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX`, `REVERSE_CHARGE_CODE_UNCHECKED`,
+    `VAT_RATE_MISSING_AT_DATE` (existant pour les écritures, désormais aussi sur les factures, les articles et les
+    factures fournisseur), `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX`, `REVERSE_CHARGE_CODE_UNCHECKED`,
     `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT`, `REVERSE_CHARGE_WITH_SWISS_VAT`, `VAT_PURCHASE_CODE_ON_REVENUE` (écritures,
     `vatWarnings` à l'audit) et `VAT_FORM_PURCHASE_CODE_ON_REVENUE` (formulaire), `VAT_DOCUMENT_NOT_CODED` et ses
     raisons ; champs facultatifs `expectedRole` et `actualRole` de `details.rejected` ; valeur neuve
@@ -401,11 +430,18 @@ La formule « la release de l'Epic 85 » se remplace au tag par son numéro.*
     `PUT /products` sans `vatCodeId` efface le code, et un `PUT` de brouillon ou d'article qui ne change que le code ou le
     type de prix est désormais enregistré (il rendait `200` sans rien écrire) ; refus neufs `400
     INVOICE_LINE_PRODUCT_NOT_FOUND`, `400 CONTACT_VAT_NUMBER_INVALID`, `400 SUPPLIER_LINE_VAT_NOT_ALLOWED`, `400
-    SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`, `400 SUPPLIER_LINE_VAT_CODE_KIND`, `400 VAT_ACQUISITION_RATE_MISSING` ;
-    `VAT_CODE_NOT_FOUND` et `VAT_CODE_INACTIVE` aussi sur les factures et les articles, `409 VAT_CODE_IN_USE` aussi pour
+    SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`, `400 SUPPLIER_LINE_VAT_CODE_KIND`, `400 VAT_ACQUISITION_RATE_MISSING`, `400
+    SUPPLIER_VAT_ACCOUNT_INVALID` (compte d'impôt préalable, ou de TVA due pour une acquisition, sans le rôle attendu,
+    à la validation d'une facture fournisseur ; son absence pour une acquisition rend `400 CONFIGURATION_REQUIRED`) ;
+    à la validation d'une facture et d'une facture fournisseur, `400 VAT_CODE_NOT_REGISTERED`, `400
+    VAT_CODE_NOT_VALID_FOR_METHOD` et `400 VAT_BASE_LINE_ON_VAT_ACCOUNT` sur les lignes codées ; `400
+    VALIDATION_ERROR` (`details { line, field }`) pour un champ de codage sur une ligne non chiffrée ou un champ de
+    ligne fournisseur hors de sa forme ;
+    `VAT_CODE_NOT_FOUND` et `VAT_CODE_INACTIVE` aussi sur les factures, les articles et les factures fournisseur, `409 VAT_CODE_IN_USE` aussi pour
     un code posé sur un article ou une ligne de facture, d'avoir ou de facture fournisseur ; facture fournisseur : taux
     contrôlé à la date (`400 VAT_RATE_NOT_VALID_AT_DATE`) à la saisie, à la complétion d'une pièce importée et à la
-    validation d'un brouillon, `lineTotal` net ou brut selon `pricesIncludeVat` ; à la validation d'une facture codée
+    validation d'un brouillon, `lineTotal` net ou brut selon `pricesIncludeVat`, `AMOUNT_MISMATCH` de la complétion
+    jugé sur le brut des lignes résolues ; à la validation d'une facture codée
     qui porte de la TVA, `400 DESIGNATED_ACCOUNT_WRONG_TYPE` si le compte de TVA due ne porte pas le rôle `VatPayable`
     (`expectedRole`, `actualRole` ; le message conseille de désigner un compte de passif qui porte ce rôle ou de lui
     rendre ce rôle), et `400 INVOICE_LINES_DO_NOT_FIT_PDF` pour une facture codée que l'ancienne mise en
@@ -475,7 +511,8 @@ La formule « la release de l'Epic 85 » se remplace au tag par son numéro.*
 - Le **rappel** d'une facture validée se rend dès que la facture se rend, même quand elle remplit sa page ; faute de
   place, Kesh resserre le bloc du rappel (déjà réglé, note des frais, conditions à une ligne, puis reste à payer et
   frais à gauche du total) ; le montant dû, l'échéance, les frais et la section de paiement restent toujours. Une pièce
-  validée avant la v0.20.0 qui ne tient plus reste refusée, facture comme rappel.
+  validée avant la v0.20.0, ou modifiée entre le contrôle et la validation, qui ne tient plus reste refusée, facture
+  comme rappel ; le refus vaut aussi au-delà de neuf lignes.
 - Le code « sans impôt préalable » n'est plus proposé dans une année au taux de la dette fiscale nette ou au taux
   forfaitaire (saisie, assistant TVA, rapprochement, frais de prestataire, recodage) ; hors inscription, il reste
   proposé.
