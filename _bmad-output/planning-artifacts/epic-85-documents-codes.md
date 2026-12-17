@@ -246,8 +246,11 @@ puis code, `None` en dernier ; `pied` fusionne les deux sous-groupes d'un taux s
   **sans `vatCodeId` efface le code** (remplacement complet) ; un `PUT` de brouillon qui ne change que le code ou le
   type de prix d'une ligne est désormais **enregistré** (il rendait `200` sans rien écrire) ; `GET /vat-codes/proposal`
   accepte `context=sale_document` et `productId` (85-4a), ainsi que `context=purchase_document` (85-7a : proposition
-  d'une ligne de facture fournisseur, `vatCodeId: null` quand rien n'est proposé) (`productId` sans `context`, ou `context` inconnu : `400
-  VALIDATION_ERROR` ; sans `context`, la route rend ce qu'elle rendait) ; `warnings` des factures (création,
+  d'une ligne de facture fournisseur, `vatCodeId: null` quand rien n'est proposé) ; `400
+  VALIDATION_ERROR` pour un `context` inconnu, pour un `productId` hors de `context=sale_document` (sans `context` ou
+  avec `context=purchase_document`), et pour un `accountId` absent avec `context=purchase_document` (requis, comme il l'était déjà sans `context`) ;
+  sans `context`,
+  la route rend ce qu'elle rendait ; `warnings` des factures (création,
   modification, validation ; `vatWarnings` à l'audit) : `VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`
   (`details { proposedVatCodeId, source, sent, codeRate }`), `VAT_CODE_COUNTRY_MISMATCH` (`details.case` :
   `domestic_customer`, `foreign_customer_with_vat_number`), `VAT_DOCUMENT_NOT_CODED` (`details.reason` :
