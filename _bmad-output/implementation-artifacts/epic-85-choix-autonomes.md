@@ -152,6 +152,9 @@ réponse éventuelle.
   au chiffre 200 », quatre locales) ; (c) est signalé par le décompte sur sa période. Chaque condition est un critère
   testable de 85-8a1. **Conséquence (C-8a1-3)** : l'avoir et le solde ne recopient plus un code d'achat, ils replient
   avec un avertissement signalé — le choix C-8a-8 de 85-8a (héritage avec transmission de l'avertissement) est remplacé.
+  *Annotation du 2026-12-16 (revue de code P1 de 85-8a1, L1, décision du coordinateur, option b)* : le texte de (b)
+  devient neutre, au débit comme au crédit — « ce montant ne sera pas pris en compte au chiffre 200 ; un code
+  d'acquisition modifie en outre la base des acquisitions (chiffres 382/383) » (C-8a1-13, annotation du même jour).
 - **Q-8a-1 — tranchée par le coordinateur le 2026-12-16 : oui, avec une garde**, reportée comme Q-8a2-1. En dernier
   recours, les conditions de paiement de la facture d'origine peuvent disparaître d'un rappel ; le montant dû, le
   nouveau délai du rappel, les frais et la section de paiement ne disparaissent jamais ; un test le prouve (AC-9 de

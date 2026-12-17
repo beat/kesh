@@ -263,3 +263,182 @@ async fn une_vente_non_codee_ne_construit_rien(pool: MySqlPool) {
         "{dec:?}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Story 85-8a1 (AC-1, AC-2 b, AC-3) — une version codée qui porte un code
+// d'achat ou d'acquisition se replie, signalée, après le jugement du gel.
+// ---------------------------------------------------------------------------
+
+/// Inscrit la société dès 2024, 2025 réglée en méthode effective (le statut
+/// que `controler_tva_in_tx` relit en base).
+async fn assujettir_2025(pool: &MySqlPool, company_id: i64) {
+    use kesh_db::entities::VatRegistrationFields;
+    use kesh_db::repositories::vat_settings;
+    let mut tx = pool.begin().await.unwrap();
+    vat_settings::create_registration_in_tx(
+        &mut tx,
+        company_id,
+        &VatRegistrationFields {
+            registered_from: d(2024, 1, 1),
+            registered_to: None,
+            vat_number: "CHE123456789".into(),
+        },
+    )
+    .await
+    .unwrap();
+    let StatutTva::Assujetti { reglage, .. } = servi() else {
+        unreachable!("servi() est assujetti")
+    };
+    vat_settings::create_year_in_tx(&mut tx, company_id, &reglage)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// Un code fictif de la société, du genre donné (aucun nom du jeu suisse).
+async fn code_du_genre(pool: &MySqlPool, company_id: i64, nom: &str, kind: &str) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, jurisdiction, code, label, kind, form_box, \
+         rate_category, valid_effective, valid_net_tax_rate, valid_flat_rate) \
+         VALUES (?, 'CH', ?, 'Libellé fictif', ?, NULL, NULL, TRUE, TRUE, TRUE) RETURNING id",
+    )
+    .bind(company_id)
+    .bind(nom)
+    .bind(kind)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// La version codée d'un avoir : une ligne de base au débit de `compte`, codée
+/// `code`, et sa contrepartie non codée.
+fn version_codee(compte: i64, contrepartie: i64, code: i64) -> Vec<NewJournalEntryLine> {
+    vec![
+        NewJournalEntryLine {
+            account_id: compte,
+            debit: dec!(100),
+            credit: dec!(0),
+            project_id: None,
+            foreign: None,
+            vat: Some(LineVat {
+                code_id: code,
+                role: VatLineRole::Base,
+                group: 1,
+                base_amount: None,
+            }),
+        },
+        NewJournalEntryLine {
+            account_id: contrepartie,
+            debit: dec!(0),
+            credit: dec!(100),
+            project_id: None,
+            foreign: None,
+            vat: None,
+        },
+    ]
+}
+
+/// La forme fixée du repli (C-8a1-7), relue par 85-8b.
+fn repli_code_d_achat() -> serde_json::Value {
+    serde_json::json!({ "code": "VAT_DOCUMENT_NOT_CODED",
+        "details": { "reason": "purchase_code_on_sale" } })
+}
+
+async fn decider(
+    pool: &MySqlPool,
+    company_id: i64,
+    date: NaiveDate,
+    lignes: Vec<NewJournalEntryLine>,
+) -> Result<DecisionDiminution, DbError> {
+    let statut = servi();
+    let vente = vente();
+    let ctx = ContexteDecision {
+        lignes_vente: &vente,
+        document_code: true,
+        statut: &statut,
+    };
+    let mut tx = pool.begin().await.unwrap();
+    decider_codage_diminution(&mut tx, company_id, date, &ctx, &ETAPES, || Ok(lignes)).await
+}
+
+/// AC-2 b — un code d'achat ou d'acquisition sur la version codée replie,
+/// signalé, sur un compte de produit **et** sur un compte d'actif (le genre se
+/// lit sur le code, jamais sur le type du compte : M-S2) ; la même version d'un
+/// code de vente se code.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s8a1_un_code_d_achat_replie_la_diminution(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    assujettir_2025(&pool, s.company_id).await;
+    let vente_code = code_du_genre(&pool, s.company_id, "VF", "sale").await;
+    let achat = code_du_genre(&pool, s.company_id, "AF", "purchase").await;
+    let acquisition = code_du_genre(&pool, s.company_id, "QF", "acquisition").await;
+    let date = d(2025, 4, 10);
+    for (quoi, compte) in [("produit", "3000"), ("actif", "1100")] {
+        for code in [achat, acquisition] {
+            let dec = decider(
+                &pool,
+                s.company_id,
+                date,
+                version_codee(s.accounts[compte], s.accounts["2000"], code),
+            )
+            .await
+            .unwrap();
+            assert!(
+                matches!(&dec, DecisionDiminution::ReplierSignale(a) if *a == repli_code_d_achat()),
+                "{quoi}, code {code} : {dec:?}"
+            );
+        }
+    }
+    let dec = decider(
+        &pool,
+        s.company_id,
+        date,
+        version_codee(s.accounts["3000"], s.accounts["2000"], vente_code),
+    )
+    .await
+    .unwrap();
+    assert!(matches!(dec, DecisionDiminution::Coder(_)), "{dec:?}");
+}
+
+/// AC-2 b, AC-3, C-8a1-11 — le repli d'un code d'achat juge le gel : une version
+/// codée datée d'une période déposée est refusée `VAT_PERIOD_FILED` (M-S3).
+#[sqlx::test(migrations = "./test-schema")]
+async fn s8a1_le_repli_d_un_code_d_achat_juge_le_gel(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    assujettir_2025(&pool, s.company_id).await;
+    let achat = code_du_genre(&pool, s.company_id, "AF", "purchase").await;
+    sqlx::query(
+        "INSERT INTO vat_returns (company_id, year, period, period_start, period_end, kind, \
+         revision, status, method, periodicity, consideration, figures, rounding_5ct, \
+         filed_at, filed_by, created_by) \
+         VALUES (?, 2025, 2, '2025-04-01', '2025-06-30', 'initial', 1, 'filed', 'effective', \
+         'quarterly', 'agreed', '{}', FALSE, NOW(3), ?, ?)",
+    )
+    .bind(s.company_id)
+    .bind(s.admin_user_id)
+    .bind(s.admin_user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let r = decider(
+        &pool,
+        s.company_id,
+        d(2025, 5, 15),
+        version_codee(s.accounts["3000"], s.accounts["2000"], achat),
+    )
+    .await;
+    assert!(matches!(r, Err(DbError::VatPeriodFiled { .. })), "{r:?}");
+    // Hors de la période déposée : le repli.
+    let dec = decider(
+        &pool,
+        s.company_id,
+        d(2025, 7, 1),
+        version_codee(s.accounts["3000"], s.accounts["2000"], achat),
+    )
+    .await
+    .unwrap();
+    assert!(
+        matches!(&dec, DecisionDiminution::ReplierSignale(a) if *a == repli_code_d_achat()),
+        "{dec:?}"
+    );
+}

@@ -576,3 +576,4 @@ produit, est routé en issue (AC-9).
 - 2026-12-16 — **Découpée** en 85-8a1 (partie C et correctif SANSIP de l'avoir et du solde, priorité) et 85-8a2 (parties
   A et B), sur décision du coordinateur : Q-8a-3 tranchée (avertir, ne pas refuser, trois conditions), Q-8a-1 tranchée
   (oui, avec une garde), M-2 renvoyé à l'issue P2, dérogation au découpage supprimée. Statut `split`.
+- 2026-12-16 — Annotation (revue de code P2 de 85-8a1) : les textes d'avertissement cités ici (« cette vente n'entre pas / n'est pas comptée au chiffre 200 ») sont périmés ; le texte retenu, neutre au débit comme au crédit, est celui de 85-8a1 (« Ce montant ne sera pas pris en compte au chiffre 200 … », décision du coordinateur). Fiche `split`, non réécrite.

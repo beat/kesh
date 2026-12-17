@@ -1879,7 +1879,8 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	// méthodes de décompte (réglages et codes), gardé par G32 ; remplace `vat-codes-method-`.
 	'vat-method-': ['effective', 'net-tax-rate', 'flat-rate'],
 	// Story 81-5a (AC-6) — `lib/features/journal-entries/vat-entry-warnings.ts`.
-	'journal-entries-vat-warning-': ['amount-deviation', 'rate-missing-at-date'],
+	// Story 85-8a1 (AC-5) : le code d'achat sur un compte de produit.
+	'journal-entries-vat-warning-': ['amount-deviation', 'rate-missing-at-date', 'purchase-code-on-revenue'],
 	// Story 85-4b (AC-8) — `lib/features/invoices/invoice-warnings.ts`, deux tables closes : les
 	// avertissements d'une écriture de document (variantes de pays et de taux comprises), et les
 	// raisons de `VAT_DOCUMENT_NOT_CODED` (86-4b y ajoute les siennes, 87-1b en retire `received`).
@@ -1902,6 +1903,8 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'flat-rate',
 		'received',
 		'origin-not-coded',
+		// Story 85-8a1 (AC-1) : le repli d'une vente codée d'un code d'achat.
+		'purchase-code-on-sale',
 		'code-unusable-code',
 		'code-unusable-expense',
 		'code-unusable-account',
@@ -1968,7 +1971,9 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	'vat-form-warning-': [
 		'foreign-line-ignored', 'declared-base-ignored', 'box-unresolved', 'rate-missing-at-date',
 		'tax-on-untaxed-code', 'line-outside-registration', 'non-deductible-not-split',
-		'correction-negative', 'rate-of-other-period'
+		'correction-negative', 'rate-of-other-period',
+		// Story 85-8a1 (AC-6) : le dixième code.
+		'purchase-code-on-revenue'
 	],
 	'vat-form-unavailable-': ['year-not-set', 'not-registered', 'method-not-served', 'consideration-not-served'],
 	'vat-form-period-': ['monthly', 'quarterly', 'half-yearly', 'yearly'],

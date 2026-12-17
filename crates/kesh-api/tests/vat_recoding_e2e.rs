@@ -1858,3 +1858,41 @@ async fn le_code_sans_impot_prealable_n_est_propose_qu_en_methode_effective(pool
         sansip
     );
 }
+
+/// Story 85-8a1 (AC-4, AC-7 c) — un code d'achat proposé (défaut du compte) ou
+/// choisi pour la ligne d'un produit : la vérification à blanc (`check`) et
+/// l'application rendent `VAT_PURCHASE_CODE_ON_REVENUE`, l'audit du geste le
+/// retient ; jamais un refus (à côté du rang 8, `controles_a_blanc`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s8a1_un_code_d_achat_sur_un_produit_est_signale(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    assujettie_2024(&pool, &c, VatMethod::Effective).await;
+    let achat = code(&pool, &c, "AF", "purchase", None, (true, true, true)).await;
+    poser_defaut(&pool, c.compte("3000"), achat).await;
+    let (a, av, la) = vente_simple(&c, "2024-03-02").await;
+    let page = lire_2024(&c).await;
+    let attendu = json!([{ "code": "VAT_PURCHASE_CODE_ON_REVENUE", "line": 2, "group": 1 }]);
+    assert_eq!(
+        ecriture(&page, a)["check"],
+        json!({ "warnings": attendu }),
+        "{page}"
+    );
+    let (s, r) = appliquer(
+        &c,
+        &json!({ "entries": [element(a, av, &[(la[1], achat)])] }),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["accepted"][0]["warnings"], attendu, "{r}");
+    let details: String = sqlx::query_scalar(
+        "SELECT CAST(details_json AS CHAR) FROM audit_log \
+         WHERE action = 'journal_entry.line_attributes_changed' AND entity_id = ? \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let details: Value = serde_json::from_str(&details).unwrap();
+    assert_eq!(details["vatWarnings"], attendu, "{details}");
+}

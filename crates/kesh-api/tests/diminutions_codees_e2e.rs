@@ -1622,3 +1622,88 @@ async fn m3_le_de_rapprochement_d_une_ecriture_codee_en_periode_deposee(pool: My
     let (s, b) = post(&m.c, &format!("{}/cancel", vue(ouverte)), json!({})).await;
     assert_eq!(s, 200, "{b}");
 }
+
+// ---------------------------------------------------------------------------
+// Story 85-8a1 (AC-1, AC-2 c, AC-7 d et f) — un code d'achat sur la vente
+// ---------------------------------------------------------------------------
+
+/// La forme fixée du repli d'un code d'achat (C-8a1-7), que 85-8b relit.
+fn repli_code_d_achat() -> Value {
+    json!([{ "code": "VAT_DOCUMENT_NOT_CODED",
+        "details": { "reason": "purchase_code_on_sale" } }])
+}
+
+/// Montage de 85-8b (validation P2) : facture `VN` + `EX` ; **seule la ligne de
+/// base `EX`** de l'écriture de vente est recodée d'un code d'achat (sans impôt
+/// préalable : aucun avertissement base × taux), par le geste « attributs de
+/// ligne » de l'Epic 82 — le chemin de l'API qui expose l'avoir. Le geste
+/// avertit `VAT_PURCHASE_CODE_ON_REVENUE` (AC-7 f, écriture de facture) ;
+/// l'avoir ne recopie pas le code : il se replie, signalé en réponse et à
+/// l'audit (AC-1, AC-7 d) ; ni `SALE_VAT_NOT_FOUND` ni `500`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s8a1_l_avoir_ne_recopie_pas_un_code_d_achat(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    let achat = code(&pool, cid, ("AF", "CH"), "purchase", None, None).await;
+    let (id, v) = facture(
+        &m,
+        "2025-03-10",
+        vec![
+            ligne(m.codes.normal, "100", "8.1"),
+            ligne(m.codes.export, "50", "0"),
+        ],
+    )
+    .await;
+    let je_vente = je(&v);
+    let (s, e) = get(&m.c, &format!("/api/v1/journal-entries/{je_vente}")).await;
+    assert_eq!(s, 200, "{e}");
+    let l_ex = e["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["vat"]["codeId"] == json!(m.codes.export) && l["vat"]["role"] == "base")
+        .unwrap_or_else(|| panic!("montage : base EX absente de {e}"))
+        .clone();
+    let (s, r) = envoyer(
+        &m.c,
+        reqwest::Method::PATCH,
+        &format!("/api/v1/journal-entries/{je_vente}/line-attributes"),
+        json!({ "version": e["version"], "lines": [{ "lineId": l_ex["id"],
+            "vat": { "codeId": achat, "role": "base", "group": l_ex["vat"]["group"] } }] }),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+    let rang = l_ex["lineOrder"].as_i64().unwrap_or_else(|| {
+        // rang = position dans l'écriture (1-based)
+        e["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|l| l["id"] == l_ex["id"])
+            .unwrap() as i64
+            + 1
+    });
+    assert_eq!(
+        r["warnings"],
+        json!([{ "code": "VAT_PURCHASE_CODE_ON_REVENUE", "line": rang,
+            "group": l_ex["vat"]["group"] }]),
+        "AC-7 f : {r}"
+    );
+    let audit = trace(&pool, "journal_entry.line_attributes_changed", je_vente).await;
+    assert_eq!(audit["vatWarnings"], r["warnings"], "{audit}");
+
+    let (s, cn) = avoir(&m, id, "2025-08-20").await;
+    assert_eq!(s, 201, "ni SALE_VAT_NOT_FOUND ni 500 : {cn}");
+    assert_eq!(cn["warnings"], repli_code_d_achat(), "{cn}");
+    let audit = trace(&pool, "credit_note.created", cn["id"].as_i64().unwrap()).await;
+    assert_eq!(audit["vatWarnings"], repli_code_d_achat(), "{audit}");
+    let ecriture = lignes(&pool, je(&cn)).await;
+    assert!(
+        ecriture.iter().all(|l| l.3.is_none()),
+        "repli : aucune ligne codée, aucun code d'achat recopié : {ecriture:?}"
+    );
+    let (_, g) = get(&m.c, &format!("/api/v1/credit-notes/{}", cn["id"])).await;
+    for l in g["lines"].as_array().unwrap() {
+        assert_ne!(l["vatCodeId"], json!(achat), "ligne d'avoir : {g}");
+    }
+}
