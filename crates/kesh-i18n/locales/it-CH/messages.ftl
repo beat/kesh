@@ -683,12 +683,12 @@ product-form-price = Prezzo unitario
 product-form-vat-rate = Aliquota IVA
 product-form-vat-help = Aliquote svizzere in vigore dal 01.01.2024
 product-form-vat-choose = Scegliere un’aliquota
-product-form-vat-disabled-help = L’aliquota di questo articolo ({ $rate }%) è stata disattivata: sceglietene un’altra.
+product-form-vat-disabled-help = L’aliquota di questo articolo ({ $rate } %) è stata disattivata: sceglietene un’altra.
 product-list-vat-disabled-badge = Aliquota disattivata
-product-vat-exempt = { $rate }% — Esente
-product-vat-reduced = { $rate }% — Aliquota ridotta
-product-vat-special = { $rate }% — Alloggio
-product-vat-normal = { $rate }% — Aliquota normale
+product-vat-exempt = { $rate } % — Esente
+product-vat-reduced = { $rate } % — Aliquota ridotta
+product-vat-special = { $rate } % — Alloggio
+product-vat-normal = { $rate } % — Aliquota normale
 product-list-new = Nuovo prodotto
 product-list-edit = Modifica
 product-list-archive = Archivia
@@ -5037,9 +5037,9 @@ vat-code-std-subv = Sussidi e tasse di soggiorno
 vat-code-std-subv-description = Sussidi, tasse di soggiorno e simili (art. 18 cpv. 2 lett. a–c LIVA)
 vat-code-std-dons = Doni, dividendi, risarcimenti
 vat-code-std-dons-description = Doni, dividendi, risarcimenti e altro (art. 18 cpv. 2 lett. d–l LIVA)
-product-vat-normal-2018 = { $rate }% — Aliquota normale (2018-2023)
-product-vat-special-2018 = { $rate }% — Alloggio (2018-2023)
-product-vat-reduced-2018 = { $rate }% — Aliquota ridotta (2018-2023)
+product-vat-normal-2018 = { $rate } % — Aliquota normale (2018-2023)
+product-vat-special-2018 = { $rate } % — Alloggio (2018-2023)
+product-vat-reduced-2018 = { $rate } % — Aliquota ridotta (2018-2023)
 audit-log-entity-vat-code = Codice IVA
 audit-log-action-vat-code-created = Codice IVA creato
 audit-log-action-vat-code-updated = Codice IVA modificato
@@ -5165,11 +5165,11 @@ vat-codes-inactive-mark = (inattivo)
 ## Story 81-1d (Epic 81, #394) — il selettore del codice IVA: etichetta di un'opzione
 ## (nome, aliquota e cifra alla data; giurisdizione di un codice estero), «Nessuna», testo
 ## del campo chiuso, «Altri codici…», ricerca. I codici non si traducono.
-vat-codes-select-option = { $name }, { $rate }% ({ $code } · { $box })
-vat-codes-select-option-no-box = { $name }, { $rate }% ({ $code })
+vat-codes-select-option = { $name }, { $rate } % ({ $code } · { $box })
+vat-codes-select-option-no-box = { $name }, { $rate } % ({ $code })
 vat-codes-select-option-no-rate = { $name } ({ $code } · { $box })
 vat-codes-select-option-no-rate-no-box = { $name } ({ $code })
-vat-codes-select-option-foreign = { $name }, { $rate }% ({ $code } · { $jurisdiction })
+vat-codes-select-option-foreign = { $name }, { $rate } % ({ $code } · { $jurisdiction })
 vat-codes-select-option-foreign-no-rate = { $name } ({ $code } · { $jurisdiction })
 vat-codes-select-none = Nessuna
 vat-codes-select-by-account = Secondo il conto: { $label }
@@ -5230,8 +5230,8 @@ reminders-error-pdf-with-message = { $label }: { $message }
 ## Story tva1-2b (Epic TVA-1, #395) — aliquota alla data, schermi: rifiuto di una riga
 ## di fattura, etichetta di un’aliquota fuori data, assistente senza aliquota alla data,
 ## aliquota d’articolo non più in vigore.
-invoice-line-vat-rate-not-valid-at-date-error = Riga { $line }: l’aliquota IVA { $rate }% non è in vigore al { $date }. Scegliete un’aliquota valida a questa data.
-common-vat-rate-option-not-valid-at-date = { $rate }% (non valida al { $date })
+invoice-line-vat-rate-not-valid-at-date-error = Riga { $line }: l’aliquota IVA { $rate } % non è in vigore al { $date }. Scegliete un’aliquota valida a questa data.
+common-vat-rate-option-not-valid-at-date = { $rate } % (non valida al { $date })
 common-vat-rates-none-at-date = Nessuna aliquota IVA in vigore al { $date }. Per una data dal 2018 al 2023, l’amministratore installa il set svizzero (Impostazioni → Codici IVA); altrimenti registra l’aliquota datata (Impostazioni → Aliquote IVA).
 
 ## Story tva1-3 (Epic TVA-1) — Parametri IVA: iscrizioni, impostazioni per anno,
@@ -6240,13 +6240,13 @@ error-supplier-vat-account-invalid-payable = Il conto { $account }, designato co
 error-supplier-amount-mismatch = Il totale delle righe ({ $actual }) non corrisponde all’importo del QR ({ $expected }).
 
 ## Story 85-4b (Epic 85) — articoli, fatture cliente e contatti codificati: lo schermo. L'aliquota
-## di un modello è scritta da `formatSwissRate`; il « % » è posto qui (« 8.1% »).
-common-vat-rate = { $rate }%
+## di un modello è scritta da `formatSwissRate`; il « % » è posto qui, dopo uno spazio (« 8.1 % »).
+common-vat-rate = { $rate } %
 vat-codes-select-by-article = Secondo l’articolo: { $label }
 products-price-type-net = IVA esclusa
 products-price-type-net-only = Prezzi registrati IVA esclusa
 invoices-footer-net = Netto
-invoices-footer-vat = IVA { $rate }%
+invoices-footer-vat = IVA { $rate } %
 invoices-footer-gross = Lordo
 invoices-footer-rounding = Arrotondamento
 invoices-footer-rounding-estimated = Arrotondamento (stimato)
@@ -6254,13 +6254,13 @@ invoices-footer-total = Totale da pagare
 invoices-footer-total-estimated = Totale da pagare (stimato)
 invoices-footer-total-simple = Totale
 invoices-warnings-title = Da verificare
-invoices-warning-rate-from-code = Riga { $line }: l’aliquota { $sent }% è stata sostituita da { $applied }%, quella del suo codice IVA alla data.
+invoices-warning-rate-from-code = Riga { $line }: l’aliquota { $sent } % è stata sostituita da { $applied } %, quella del suo codice IVA alla data.
 invoices-warning-rate-missing-at-date = Riga { $line }: la categoria di aliquota { $category } del suo codice non ha alcuna aliquota a questa data; l’aliquota registrata è mantenuta.
-invoices-warning-rate-from-code-no-line = L’aliquota { $sent }% è stata sostituita da { $applied }%, quella del codice IVA alla data.
+invoices-warning-rate-from-code-no-line = L’aliquota { $sent } % è stata sostituita da { $applied } %, quella del codice IVA alla data.
 invoices-warning-rate-missing-at-date-no-line = La categoria di aliquota { $category } del codice non ha alcuna aliquota a questa data; l’aliquota registrata è mantenuta.
 invoices-warning-amount-deviation = Riga { $line }: l’IVA ({ $found }) si scosta dalla base × l’aliquota ({ $expected }).
-invoices-warning-proposal-not-applied = Riga { $line }: il codice proposto { $label } ({ $rate }%) non è stato posto, perché l’aliquota della riga ({ $sent }%) è diversa. La riga è rimasta senza codice: codificatela prima della validazione.
-invoices-warning-proposal-not-applied-no-rate = Riga { $line }: il codice proposto { $label } non è stato posto, perché l’aliquota della riga ({ $sent }%) è diversa. La riga è rimasta senza codice: codificatela prima della validazione.
+invoices-warning-proposal-not-applied = Riga { $line }: il codice proposto { $label } ({ $rate } %) non è stato posto, perché l’aliquota della riga ({ $sent } %) è diversa. La riga è rimasta senza codice: codificatela prima della validazione.
+invoices-warning-proposal-not-applied-no-rate = Riga { $line }: il codice proposto { $label } non è stato posto, perché l’aliquota della riga ({ $sent } %) è diversa. La riga è rimasta senza codice: codificatela prima della validazione.
 invoices-warning-country-domestic = Riga { $line }: codice di esportazione o di prestazione all’estero per un cliente in { $country }. Verificate il codice della riga.
 invoices-warning-country-foreign-vat-number = Riga { $line }: riga imponibile in Svizzera per un cliente in { $country } con un numero IVA. Verificate il codice della riga.
 invoices-warning-unknown = { $code } { $details }
@@ -6290,7 +6290,7 @@ contact-form-vat-number = Numero IVA (facoltativo)
 contact-form-vat-number-help = Numero di un altro paese, o numero IVA svizzero completo (CHE-123.456.789 IVA).
 invoice-line-col-vat-code = Codice IVA
 invoice-line-vat-code-label = Codice IVA, riga { $n }
-invoice-line-vat-proposal-not-applied = Proposto: { $label } ({ $rate }%) — non applicato: l’aliquota della riga è diversa
+invoice-line-vat-proposal-not-applied = Proposto: { $label } ({ $rate } %) — non applicato: l’aliquota della riga è diversa
 invoice-line-vat-proposal-apply = Applicare
 invoice-detail-col-vat-code = Codice IVA
 invoice-detail-supply-country = Paese del cliente
@@ -6331,7 +6331,7 @@ supplier-invoices-line-vat-expected = attesa: { $amount }
 supplier-invoices-line-account-label = Conto di costo
 supplier-invoices-line-account-aria = Conto di costo, riga { $n }
 supplier-invoices-line-remove = Eliminare la riga { $n }
-supplier-invoices-line-vat-proposal-not-applied = Proposto: { $label } ({ $rate }%) — non applicato: l’aliquota della riga è diversa
+supplier-invoices-line-vat-proposal-not-applied = Proposto: { $label } ({ $rate } %) — non applicato: l’aliquota della riga è diversa
 supplier-invoices-line-vat-proposal-apply = Applicare
 supplier-invoices-line-vat-not-below-gross = L’IVA fatturata deve essere inferiore all’importo IVA inclusa della riga.
 supplier-invoices-line-vat-deviation = IVA inserita { $found }, attesa { $expected }: corretta se il documento riporta questa IVA, altrimenti correggere.

@@ -1,8 +1,8 @@
 /**
  * Story 85-5 (AC-11 b, C-5-14) — le détail d'un solde : les parts de `vatShares` (code, taux,
  * TVA corrigée), le taux écrit par `formatSwissRate` et le gabarit `common-vat-rate` de chaque
- * locale : « 8,1 % » en français, « 8.1 % » en allemand (espace ordinaire), « 8.1% » en
- * italien et en anglais.
+ * locale : « 8,1 % » en français, « 8.1 % » en allemand, en italien et en anglais (espace
+ * ordinaire avant « % » dans les quatre langues, Story 85-9, #2053).
  *
  * ⚠️ Chaque test nomme la MUTATION qu'il attrape.
  */
@@ -13,8 +13,8 @@ const etat = vi.hoisted(() => ({ locale: 'fr-CH' }));
 const GABARITS: Record<string, string> = {
 	'fr-CH': '{ $rate } %',
 	'de-CH': '{ $rate } %',
-	'it-CH': '{ $rate }%',
-	'en-CH': '{ $rate }%',
+	'it-CH': '{ $rate } %',
+	'en-CH': '{ $rate } %',
 };
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
@@ -54,8 +54,8 @@ describe('InvoiceSettlements — parts de TVA d’un solde (85-5)', () => {
 		for (const [locale, attendu] of [
 			['fr-CH', '8,1 %'],
 			['de-CH', '8.1 %'],
-			['it-CH', '8.1%'],
-			['en-CH', '8.1%'],
+			['it-CH', '8.1 %'],
+			['en-CH', '8.1 %'],
 		] as const) {
 			etat.locale = locale;
 			const r = render(InvoiceSettlements, { settlements: [parTaux], canManage: true, onCancel: vi.fn() });

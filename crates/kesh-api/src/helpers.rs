@@ -163,8 +163,8 @@ mod tests {
         for (locale, langue, attendu) in [
             (Locale::FrCh, LangueTaux::Fr, "8,1 %"),
             (Locale::DeCh, LangueTaux::De, "8.1 %"),
-            (Locale::ItCh, LangueTaux::It, "8.1%"),
-            (Locale::EnCh, LangueTaux::En, "8.1%"),
+            (Locale::ItCh, LangueTaux::It, "8.1 %"),
+            (Locale::EnCh, LangueTaux::En, "8.1 %"),
         ] {
             assert_eq!(langue_taux(locale), langue);
             assert_eq!(format_vat_rate(&taux, langue_taux(locale)), attendu);

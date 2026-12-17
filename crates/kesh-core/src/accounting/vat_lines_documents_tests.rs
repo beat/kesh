@@ -540,13 +540,13 @@ fn format_vat_rate_rend_les_chaines_de_l_ecran() {
     let cas: [(&str, LangueTaux, &str); 11] = [
         ("8.10", Fr, "8,1 %"),
         ("8.10", De, "8.1 %"),
-        ("2.60", It, "2.6%"),
-        ("8.10", En, "8.1%"),
+        ("2.60", It, "2.6 %"),
+        ("8.10", En, "8.1 %"),
         ("3.75", Fr, "3,75 %"),
         ("0.00", Fr, "0 %"),
         ("100.00", De, "100 %"),
-        ("8", It, "8%"),
-        ("0", En, "0%"),
+        ("8", It, "8 %"),
+        ("0", En, "0 %"),
         ("2.6", De, "2.6 %"),
         ("8.1000", Fr, "8,1 %"),
     ];
@@ -556,6 +556,28 @@ fn format_vat_rate_rend_les_chaines_de_l_ecran() {
         assert_eq!(s, attendu, "{taux} {langue:?}");
         // Aucune espace insécable.
         assert!(!s.contains('\u{a0}') && !s.contains('\u{202f}'), "{s:?}");
+    }
+}
+
+/// Story 85-9 (#2053) — une espace ordinaire avant « % » dans **chacune** des
+/// quatre langues : le test rougit si elle disparaît dans l'une d'elles.
+#[test]
+fn format_vat_rate_met_une_espace_avant_le_signe_dans_les_quatre_langues() {
+    use LangueTaux::*;
+    for langue in [Fr, De, It, En] {
+        for taux in ["8.10", "0", "100.00", "2.6"] {
+            let d: Decimal = taux.parse().unwrap();
+            let s = format_vat_rate(&d, langue);
+            assert!(s.ends_with(" %"), "{langue:?} {taux} : {s:?}");
+            assert_eq!(s.matches('%').count(), 1, "{s:?}");
+            let nombre = &s[..s.len() - 2];
+            assert!(
+                nombre
+                    .chars()
+                    .all(|c| c.is_ascii_digit() || c == '.' || c == ','),
+                "{langue:?} {taux} : {s:?}"
+            );
+        }
     }
 }
 

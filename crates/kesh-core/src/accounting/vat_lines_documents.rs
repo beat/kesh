@@ -233,15 +233,16 @@ pub enum LangueTaux {
 
 /// Un taux écrit pour un message (AC-6, C-4a-23) : **les chaînes de l'écran**
 /// pour la même locale — le nombre comme `formatSwissRate` (zéros de fin
-/// retirés, virgule en français, point ailleurs), suivi du « % » des gabarits :
-/// `8,1 %` (fr), `8.1 %` (de, espace ordinaire), `8.1%` (it, en). Aucune espace
-/// insécable n'est produite. **Seule** fonction serveur d'écriture d'un taux.
+/// retirés, virgule en français, point ailleurs), suivi d'une espace ordinaire
+/// et du « % » des gabarits, **dans les quatre langues** (décision du
+/// mainteneur sur #2053, Story 85-9) : `8,1 %` (fr), `8.1 %` (de, it, en).
+/// Aucune espace insécable n'est produite. **Seule** fonction serveur
+/// d'écriture d'un taux.
 pub fn format_vat_rate(rate: &Decimal, langue: LangueTaux) -> String {
     let nombre = rate.normalize().to_string();
     match langue {
         LangueTaux::Fr => format!("{} %", nombre.replace('.', ",")),
-        LangueTaux::De => format!("{nombre} %"),
-        LangueTaux::It | LangueTaux::En => format!("{nombre}%"),
+        LangueTaux::De | LangueTaux::It | LangueTaux::En => format!("{nombre} %"),
     }
 }
 

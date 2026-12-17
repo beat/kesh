@@ -913,7 +913,7 @@ fn draw_invoice_section(
             helv,
         );
         // Story 85-6 (AC-2, C-6-12) — le taux par la seule fonction d'écriture des taux,
-        // dans la langue du document : « 8,1 % », « 8.1 % », « 8.1% ».
+        // dans la langue du document : « 8,1 % » en français, « 8.1 % » ailleurs (85-9).
         layer.use_text(
             format_vat_rate(&line.vat_rate, i18n.langue_taux),
             9.0,
@@ -7239,7 +7239,7 @@ mod tests {
             dec!(0.01),
         );
         let lignes = lignes_du_pied(&pied, "CHF", &i18n, FormatDuPied::Complet);
-        assert_eq!(lignes[1].label, "VAT 8.1% on CHF 1'000.00");
+        assert_eq!(lignes[1].label, "VAT 8.1 % on CHF 1'000.00");
         assert_eq!(lignes[1].amount, "CHF 80.99");
         assert_eq!(lignes[2].amount, "CHF 1'080.99");
         let inv = InvoicePdfData {
@@ -7251,7 +7251,7 @@ mod tests {
             &generate_qr_bill_pdf_with_date(&data, &inv, &i18n, fixed_date()).unwrap(),
         );
         assert_eq!(
-            montant_a(&textes, y_de(&textes, "VAT 8.1% on CHF 1'000.00")),
+            montant_a(&textes, y_de(&textes, "VAT 8.1 % on CHF 1'000.00")),
             "CHF 80.99"
         );
         assert_eq!(
@@ -7267,8 +7267,8 @@ mod tests {
         let attendus = [
             ("fr", "8,1 %", "8 %", "TVA", "sur"),
             ("de", "8.1 %", "8 %", "MWST", "auf"),
-            ("it", "8.1%", "8%", "IVA", "su"),
-            ("en", "8.1%", "8%", "VAT", "on"),
+            ("it", "8.1 %", "8 %", "IVA", "su"),
+            ("en", "8.1 %", "8 %", "VAT", "on"),
         ];
         for (langue, huit_un, huit, tva, sur) in attendus {
             let i18n = i18n_de(langue);
@@ -7304,12 +7304,49 @@ mod tests {
                 .skip(1)
                 .map(|(_, t)| t)
                 .collect();
-            let zero = if langue == "fr" || langue == "de" {
-                "0 %"
-            } else {
-                "0%"
+            assert_eq!(colonne, [huit_un, huit, "0 %"], "{langue}");
+        }
+    }
+
+    /// **Story 85-9 (#2053)** — lecture de l'**octet brut** des opérandes `Tj` : dans les
+    /// quatre langues, entre le nombre et « % », l'octet est 0x20 (l'espace ordinaire, comme le
+    /// formulaire de TVA de l'Epic 104) — ni rien, ni 0xA0. Rougit si l'espace disparaît dans
+    /// l'une des quatre langues, au pied comme dans la colonne.
+    #[test]
+    fn l_espace_avant_le_signe_est_l_octet_0x20_dans_les_quatre_langues() {
+        for (langue, nombre) in [("fr", "8,1"), ("de", "8.1"), ("it", "8.1"), ("en", "8.1")] {
+            let i18n = i18n_de(langue);
+            let (data, _, _) = invoice_fixture();
+            let inv = InvoicePdfData {
+                pied: pied_fait(
+                    dec!(10.00),
+                    &[(dec!(8.10), dec!(10.00), dec!(0.81))],
+                    Decimal::ZERO,
+                ),
+                ..piece(vec![ligne_taux("A", dec!(10.00), dec!(8.10))])
             };
-            assert_eq!(colonne, [huit_un, huit, zero], "{langue}");
+            let pdf = generate_qr_bill_pdf_with_date(&data, &inv, &i18n, fixed_date()).unwrap();
+            let octets: Vec<Vec<u8>> = operations_du_pdf(&pdf)
+                .into_iter()
+                .filter(|op| op.operator == "Tj")
+                .filter_map(|op| match op.operands.first() {
+                    Some(printpdf::lopdf::Object::String(o, _)) => Some(o.clone()),
+                    _ => None,
+                })
+                .collect();
+            let contient = |motif: &[u8]| {
+                octets
+                    .iter()
+                    .filter(|o| o.windows(motif.len()).any(|w| w == motif))
+                    .count()
+            };
+            let espace = [nombre.as_bytes(), b" %"].concat();
+            let colle = [nombre.as_bytes(), b"%"].concat();
+            let insecable = [nombre.as_bytes(), &[0xA0], b"%"].concat();
+            // La colonne et le libellé du pied.
+            assert!(contient(&espace) >= 2, "{langue} : octet 0x20 absent");
+            assert_eq!(contient(&colle), 0, "{langue} : espace supprimée");
+            assert_eq!(contient(&insecable), 0, "{langue} : octet 0xA0 imprimé");
         }
     }
 
@@ -7797,7 +7834,7 @@ mod tests {
                 .expect("une pièce ancienne à la limite se rend"),
         );
         assert!(textes.iter().any(|(_, _, t)| t == "Subtotal"));
-        assert!(textes.iter().any(|(_, _, t)| t == "VAT 8.1%"));
+        assert!(textes.iter().any(|(_, _, t)| t == "VAT 8.1 %"));
         assert!(!textes.iter().any(|(_, _, t)| t == "Net" || t == "Gross"));
         assert_eq!(controle_de(&ancienne), Ok(()));
         // Codée, la même pièce se contrôle au format complet : refusée.
@@ -8007,7 +8044,7 @@ mod tests {
         for attendu in [
             "Reminder",
             "Net",
-            "VAT 8.1% on CHF 1'000.00",
+            "VAT 8.1 % on CHF 1'000.00",
             "Gross",
             i18n.get("invoice-pdf-mention-excluded"),
         ] {

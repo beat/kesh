@@ -4012,7 +4012,7 @@ fn vat_rate_not_valid_at_date_response(
     let ecrits: Vec<String> = rates.iter().map(kesh_db::errors::taux_affiche).collect();
     // Story 85-4b (revue P1, M1) : le message écrit chaque taux, « % » compris, par
     // la seule fonction serveur d'écriture d'un taux (`format_vat_rate`), dans la
-    // langue du message — « 8,1 % » (fr), « 8.1 % » (de), « 8.1% » (it, en), comme
+    // langue du message — « 8,1 % » (fr), « 8.1 % » (de, it, en ; 85-9), comme
     // l'écran ; les gabarits ne portent plus de « % ». `details.rates` garde la forme
     // normalisée de l'API (`taux_affiche`, « 8.10 »). Sans catalogue chargé, le
     // repli est français.
@@ -10059,8 +10059,8 @@ mod tests {
         for (locale, attendu) in [
             (Locale::FrCh, "7,7 % ; 3,7 %"),
             (Locale::DeCh, "7.7 %, 3.7 %"),
-            (Locale::ItCh, "7.7%, 3.7%"),
-            (Locale::EnCh, "7.7%, 3.7%"),
+            (Locale::ItCh, "7.7 %, 3.7 %"),
+            (Locale::EnCh, "7.7 %, 3.7 %"),
         ] {
             assert_eq!(taux_d_un_message(&taux, locale), attendu, "{locale:?}");
         }

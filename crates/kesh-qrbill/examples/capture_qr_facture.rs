@@ -21,6 +21,8 @@
 //! client de l'UE (mention 221, N° TVA du client, pays), avoir, pièce ancienne au format
 //! compact, émetteur assujetti sans IDE (N° TVA dans le bloc de droite).
 //!
+//! Story 85-9 : `85-9-deux-taux-en.pdf`, la facture à deux taux en anglais (espace avant « % »).
+//!
 //! Story 85-8a2 (T7) : les rappels `85-8a2-rappel-*.pdf`, en français — une facture codée de
 //! une à sept lignes, bloc complet : les étapes 0 à 4 du repli du bloc du rappel.
 
@@ -317,6 +319,13 @@ fn pieces_85_6() -> Vec<(&'static str, &'static str, bool, InvoicePdfData)> {
             codee("F-2026-0201", deux_taux.clone(), vec![]),
         ),
         ("85-6-deux-taux-de", "de", false, allemand),
+        // Story 85-9 (#2053) — la même facture en anglais : une espace avant « % ».
+        (
+            "85-9-deux-taux-en",
+            "en",
+            false,
+            codee("F-2026-0207", deux_taux.clone(), vec![]),
+        ),
         (
             "85-6-exportation-fr",
             "fr",

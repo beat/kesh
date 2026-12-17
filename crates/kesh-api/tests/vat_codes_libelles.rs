@@ -92,17 +92,13 @@ fn les_cles_du_jeu_sont_celles_du_jeu_definitif() {
 /// seulement). Le défaut que ce test gardait — un taux de 7.70 affiché
 /// « 8,10 % » par une clé de 2024 réutilisée — ne peut plus venir du texte : on
 /// exige donc que chaque clé de taux commence par le gabarit « % » de sa locale
-/// (`{ $rate } %` en fr et de, `{ $rate }%` en it et en) et ne porte **aucun**
-/// taux écrit en dur.
+/// (`{ $rate } %` dans les quatre langues, espace ordinaire : Story 85-9, #2053)
+/// et ne porte **aucun** taux écrit en dur.
 #[test]
 fn chaque_cle_de_taux_porte_son_taux_dans_la_graphie_de_sa_locale() {
     for (locale, _) in LOCALES {
         let cat = catalogue(locale);
-        let gabarit = if matches!(locale, "fr-CH" | "de-CH") {
-            "{ $rate } %"
-        } else {
-            "{ $rate }%"
-        };
+        let gabarit = "{ $rate } %";
         for t in TAUX_SUISSES_2018_2023 {
             let texte = &cat[t.label_key];
             assert!(
