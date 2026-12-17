@@ -1,0 +1,117 @@
+# Story 85-9 : Une espace avant « % » dans les taux
+
+Status: review
+
+*Epic 85 « Les documents codés » (TVA-5). Correction de fin d'epic, relevée par l'Epic 87 à sa reprise de l'Epic 85
+(refs #2053).*
+
+## Contexte
+
+Le formateur unique des taux de 85-4a/85-4b (`format_vat_rate` au serveur et au PDF, `formatSwissRate` plus le gabarit
+`common-vat-rate` à l'écran) collait « % » au nombre en italien et en anglais (« 8.1% »). Le mainteneur a décidé sur
+#2053 qu'une espace précède « % » dans les quatre langues : « 8,1 % » en fr-CH, « 8.1 % » en de-CH, it-CH et en-CH.
+L'Epic 104 (branche `pr/tva-104`, commits `192f4801b`, `14ec8fe74`, `270e3cd44`, `c61c5d126`, `54a399657`) applique
+déjà cette règle aux taux qu'elle touche ; cette story l'applique aux taux de l'Epic 85, sous la **même forme**, pour
+que la reprise de `main` ne produise ni deux règles ni deux constantes.
+
+**Hors périmètre** : tout taux qui n'est pas de l'Epic 85 (il vient de `main` et passera avec la reprise) — dont le
+formulaire de TVA (`kesh-report/src/pdf/vat_form.rs`, Epic 83, traité par 104), l'`<option>{v}%</option>` de
+`InvoiceForm.svelte` et le `TVA {p.vatRate}%` de `ProductPicker.svelte` (code antérieur à l'Epic 85).
+
+## Critères d'acceptation
+
+- **AC-1** — `format_vat_rate` rend `{nombre} %` (espace ordinaire U+0020) dans les quatre langues, la virgule en
+  français ; aucune espace insécable.
+- **AC-2** — Les 19 clés de l'inventaire de 85-4b (AC-18), plus les deux autres clés de l'Epic 85 qui écrivent un taux
+  suivi de « % » (`invoices-warning-rate-from-code-no-line`, 85-4b revue P1 ; `supplier-invoices-line-vat-proposal-not-applied`,
+  85-7b), portent `{ $var } %` dans les quatre catalogues ; aucun gabarit d'aucun catalogue ne colle une variable à « % ».
+- **AC-3** — Le PDF (colonne *TVA*, pied complet et compact, ancien récapitulatif, rappel) imprime l'octet 0x20 entre
+  le nombre et « % », dans les quatre langues ; ni 0xA0, ni rien.
+- **AC-4** — Les tests qui figeaient l'ancien rendu passent au nouveau ; un test rougit si l'espace disparaît dans l'une
+  des quatre langues (Rust et Vitest) ; une mutation le montre.
+- **AC-5** — Références de rendu `kesh-qrbill/tests/fixtures/apres-85-6/` recapturées (empreintes et `sources.sha256`),
+  seuls les taux changeant.
+- **AC-6** — Manuel FR (`facturation.tex`, R475) à la nouvelle règle ; `docs/api-external.md` sans copie du symptôme.
+- **AC-7** — Captures en thème clair : un écran de saisie avec un taux, le PDF d'une facture codée en anglais.
+
+## Forme retenue et alignement sur l'Epic 104
+
+- **Caractère** : l'espace **ordinaire** partout, comme 104 : ses catalogues écrivent `{ $rate } %` (U+0020, vérifié à
+  l'octet sur `192f4801b`), et son PDF imprime l'octet 0x20 (test `l_espace_entre_le_taux_et_son_signe_est_l_octet_0x20_du_flux`).
+- **Pas de constante `INSECABLE` dans `kesh-qrbill`.** Chez 104, U+00A0 n'est qu'un **marqueur interne** de la coupe des
+  lignes du formulaire de TVA (`couper_en_lignes`), rendu en 0x20 avant tout rendu, parce que ce formulaire coupe un
+  texte qui contient des taux. Le PDF de facture de l'Epic 85 ne coupe jamais un texte qui porte un taux : la colonne
+  *TVA* est une cellule, les libellés du pied se tronquent (`truncate_display`, borne `PIED_LIBELLE_MAX_CHARS`, le plus long
+  libellé tient : `la_base_du_pied_n_est_jamais_tronquee`), les mentions (seules lignes coupées, `couper_ligne_a`) ne
+  portent aucun taux. Un marqueur n'y aurait rien à lier ; U+00A0 imprimé serait retiré par `lopdf` (pas d'octet
+  imprimable en WinAnsi) et collerait le signe. Le flux imprimé est donc **identique** à celui de 104 (0x20), sans
+  seconde constante ni seconde exemption de la garde cp1252 (`EXEMPTIONS_CP1252` reste propre à `pdf/vat_form.rs` de
+  104). La garde existante `l_ecriture_des_taux_ne_porte_ni_insecable_ni_hors_winansi` le tient.
+- **Fusion avec `main`** : les clés communes avec 104 (`vat-codes-select-option*`, `common-vat-rate-option-not-valid-at-date`,
+  `invoice-line-vat-rate-not-valid-at-date-error`) prennent ici le même texte que chez 104 ; les `product-vat-*-2018`, que
+  104 garde écrites en dur (« 7.70 % »), sont des gabarits depuis 85-4b : le conflit se résout en gardant le gabarit
+  (`{ $rate } %`), même espace. Aucune règle concurrente.
+
+## Sites touchés (recomptés depuis le diff)
+
+- `crates/kesh-core/src/accounting/vat_lines_documents.rs` (`format_vat_rate`) et ses tests (table + test neuf) ;
+- catalogues `it-CH` et `en-CH` : 21 clés chacun (42 lignes) et le commentaire d'en-tête du bloc 85-4b (2 lignes) ;
+  fr-CH et de-CH déjà conformes ;
+- `kesh-api` : `helpers.rs` (test), `errors.rs` (commentaire, test), `tests/vat_codes_libelles.rs` (gabarit unique) ;
+- `kesh-qrbill` : `src/pdf.rs` (commentaire, 6 attentes, test neuf), `tests/rendu_avant_apres.rs` (motif de la
+  recapture), `tests/fixtures/apres-85-6/` (9 empreintes + `sources.sha256`), `examples/capture_qr_facture.rs` (pièce
+  anglaise de la recette) ;
+- frontend : `ecriture-des-taux.test.ts`, `InvoiceSettlements.vat-shares.test.ts`, commentaire de
+  `vat-rates-at-date.svelte.ts` ; `tests/e2e/vat-rate-at-date.spec.ts` (attente périmée depuis 85-4b, voir Change Log) ;
+- manuel `docs/manual/fr/chapitres/utilisateur/facturation.tex` (R475).
+
+`docs/api-external.md` : aucune copie du symptôme (grep `[0-9]%` et `}%` : seules des formes « 8,1 % » en prose).
+`sitesTotal` : inchangé (aucun appel `i18nMsg` ajouté ni retiré).
+
+## Tests
+
+- Rust : `format_vat_rate_rend_les_chaines_de_l_ecran` (table it/en à la nouvelle forme),
+  `format_vat_rate_met_une_espace_avant_le_signe_dans_les_quatre_langues` (neuf),
+  `l_espace_avant_le_signe_est_l_octet_0x20_dans_les_quatre_langues` (neuf, octets bruts des opérandes `Tj`),
+  `les_taux_s_ecrivent_par_locale_au_pied_au_compact_et_en_colonne`, `langue_taux_des_quatre_locales`,
+  `taux_d_un_message_comme_a_l_ecran_dans_les_quatre_langues`, `chaque_cle_de_taux_porte_son_taux_dans_la_graphie_de_sa_locale`,
+  `neuf_pieces_chiffrees_se_rendent_comme_a_la_85_6`.
+- Vitest : `ecriture-des-taux.test.ts` (inventaire + deux clés, règle unique ; « une espace avant « % » dans chacune des
+  quatre langues » : chaîne complète et aucun gabarit collé, par locale), `InvoiceSettlements.vat-shares.test.ts`.
+- **Mutations** (journaux sous `kesh-gate-logs/epic-tva/epic-85/e859/`) :
+  - `format_vat_rate` en anglais remis à `{nombre}%` : `mutation-en-colle.log`, **5 rouges sur 5** (les deux tests de
+    `kesh-core`, l'octet brut, l'écriture par locale, les références de rendu) ; rétablie.
+  - `common-vat-rate` d'it-CH remis à `{ $rate }%` : `mutation-it-vitest.log`, **5 rouges** (gabarit it-CH, deux cas de la
+    table, chaîne complète it-CH, aucun gabarit collé it-CH) ; rétablie, `vitest-cible.log` 177/177.
+
+## Captures (thème clair)
+
+`kesh-gate-logs/epic-tva/epic-85/85-9/captures/` : `01-saisie-facture-taux-fr.png` (saisie d'une facture codée, taux
+« 0 % », « 8,1 % », pied « TVA 8,1 % », run E2E de la story) ; `02-facture-codee-en.pdf` et `02-facture-codee-en-1.png`
+(facture codée en anglais : colonne « 8.1 % », « 2.6 % », pied « VAT 8.1 % on CHF 1'000.00 »).
+
+## Notes de version
+
+- Les taux s'écrivent avec une espace avant « % » dans les quatre langues : « 8,1 % » en français, « 8.1 % » en
+  allemand, en italien et en anglais — à l'écran, dans les messages et sur le PDF des factures, avoirs et rappels. Un
+  PDF figé n'est pas réécrit.
+
+## Change Log
+
+- 2026-12-17 — Développement (refs #2053). Forme alignée sur l'Epic 104 : espace ordinaire, octet 0x20 au flux ;
+  pas de constante `INSECABLE` dans `kesh-qrbill` (motif ci-dessus). Références `apres-85-6/` effacées puis recapturées
+  par `capturer_references_apres_85_6` ; diff des textes avant/après : seuls les taux (`8.1%` → `8.1 %`, `0%` → `0 %`,
+  libellés du pied). Le premier E2E partiel a rougi sur `vat-rate-at-date.spec.ts:87` en fr-CH (« 7.70% » attendu,
+  « 7,7 % » reçu) : attente périmée depuis 85-4b (`07ff2c3d5`, `ef08c88bb`), sans rapport avec it/en ; corrigée dans la
+  story (même règle d'écriture des taux), E2E rejoué.
+
+## Dev Agent Record
+
+- Gates : `cargo fmt --check` vert ; clippy workspace `-D warnings` vert (`e859/clippy.log`) ; au commit de code
+  `1a5e903ff` : nextest complet **9118 passés, 31 ignorés** (`e859/final.log`, dev2), front **check, lint-i18n-ownership,
+  test:unit 9338 tests (527 fichiers), build** verts (`e859/final/`) ; E2E partiel (invoice-vat-codes, vat-rate-at-date,
+  products, port 3860) : 17 passés, 1 échec (l'attente périmée ci-dessus) (`e859/e2e-final/`) ; au dernier commit de
+  code `c78bf1adc` (correctif de la seule chaîne attendue du spec E2E) : E2E partiel des mêmes trois specs **18 passés,
+  0 échec** (`e859/e2e-final-2/`). Nextest et front n'ont pas été rejoués à `c78bf1adc`, qui ne touche qu'une chaîne
+  d'un spec Playwright, hors de leur périmètre.
+- Aucune migration, aucune route touchée.
