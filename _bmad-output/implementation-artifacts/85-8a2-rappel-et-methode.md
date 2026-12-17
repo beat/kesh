@@ -862,3 +862,23 @@ complète), `final/` (gate frontend), `e2e-final*` (E2E partiel), `capture.log`.
   ciblé (`kesh-qrbill`, `kesh-core`, `vat_pairing_e2e`, `vat_recoding_e2e`) 1205/1205 (4 ignorés) ; nextest
   complète 9099/9099 (31 ignorés). Aucun `.ts` ni écran touché : ni front ni E2E. Statut `review`.
 - 2026-12-17 — **Revue de code P2** (passe ciblée sur `952aba7b5`, modèle B, avec mutations décidées par le coordinateur) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW**. Mutations rougies puis rétablies : réciproque LOW-4 (`e858a2/mut-p2-1.log`), libellé des frais LOW-5 (`e858a2/mut-p2-2.log`). **Boucle close** : P1 0/0/0/6 (six LOW corrigés en un lot, `952aba7b5`) → P2c 0/0/0/0. Statut `done`.
+- 2026-12-17 — **Reprise de l'epic (85-8a1)** : fusion de `epic/tva-5-documents` (85-8a1 fusionnée, `ee45441d6`) dans
+  la branche de la story, commit de fusion `d99a7f8a5`. Trois conflits, de même forme : chaque story ajoutait un
+  test en fin de fichier, les deux partageant l'accolade fermante — `journal_entries_vat_assistant_e2e.rs`
+  (`tdfn_le_code_sans_impot_prealable_n_est_pas_propose` et `s8a1_un_code_d_achat_sur_un_produit_est_signale`),
+  `journal_entries_vat_e2e.rs` (`la_proposition_sans_contexte_suit_la_regle_de_methode` et le bloc 85-8a1 :
+  `vente_codee_sans_tva`, `s8a1_un_code_d_achat_sur_un_produit_est_signale`), `vat_recoding_e2e.rs`
+  (`le_code_sans_impot_prealable_n_est_propose_qu_en_methode_effective` et
+  `s8a1_un_code_d_achat_sur_un_produit_est_signale`). Résolution : les deux tests gardés, celui de 85-8a2 d'abord ;
+  aucun nom en double (fonctions recomptées par fichier), aucun renommage. Fusionnés sans conflit et relus :
+  `vat_lines.rs` (cœur), `vat_recoding.rs`, `diminutions_tva.rs`, `repositories/vat_lines.rs`,
+  `api-external.md`, `ecritures-comptables.tex`, `rapports-comptables.tex`, `facturation.tex`. Aucune
+  contradiction entre la règle de méthode (`offert_a_la_methode`, le code sans impôt préalable non proposé hors
+  méthode effective) et l'avertissement `VAT_PURCHASE_CODE_ON_REVENUE` / le repli `purchase_code_on_sale` :
+  l'une règle ce qui est **proposé**, l'autre signale ce qui est **porté** par une ligne de produit, quelle que
+  soit la méthode ; le test de recodage de 85-8a1 pose un code d'achat sans catégorie en défaut d'un produit dans
+  une année en méthode effective, où la règle de 85-8a2 le laisse proposé — il reste valide ; les autres tests de
+  85-8a1 passent des codes explicites. Gates : `cargo fmt --check` vert ; clippy `--workspace --all-targets -D
+  warnings` vert (`e858a2/clippy-res.log`) ; nextest ciblé (`journal_entries_vat_assistant_e2e`,
+  `journal_entries_vat_e2e`, `vat_recoding_e2e`, `kesh-core`, `kesh-qrbill`) 1227/1227, 4 ignorés
+  (`e858a2/res.log`). Gate complet à l'intégration.
