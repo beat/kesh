@@ -59,6 +59,19 @@ périmètre par décision du coordinateur — voir le Change Log, « Complément
   perdu rougit `les_refus_de_taux_hors_vigueur_portent_un_seul_pourcent` (serveur) et
   `taux-hors-date-quatre-langues.test.ts` (écran). Aucune règle concurrente.
 
+## Fusion
+
+- **Taux du manuel : la forme de 104 l'emporte, manuel et `forme_latex` ensemble** (revue de code P2, M1) : virgule
+  décimale et insécable LaTeX, « 8,1~\% », comme l'écran fr-CH (« 8,1 % »). Les cinq sites de cette story
+  (`carnet-d-adresses.tex`, ligne *Taux TVA* ; `ecritures-comptables.tex:101` ; `rapports-comptables.tex`, ligne
+  *TVA due*, paragraphe *Part non déductible* et bloc `taux-2018-2023`) et `forme_latex` (garde G1,
+  `crates/kesh-db/src/repositories/vat_rates.rs`, module de tests) sont des copies au caractère près de `pr/tva-104`.
+  À la fusion, un conflit sur ces lignes se résout en prenant **les deux** du côté de 104 : manuel seul ou
+  `forme_latex` seul ferait rougir G1 (`le_manuel_cite_les_taux_poses_par_kesh`).
+- Le paragraphe *Part non déductible* diffère encore de 104 par les guillemets de « taux inconnu à la date » (`«~…~»`
+  ici, posés par 85-8b, `ea82e6dc9`) : écart antérieur à cette story, sans rapport avec les taux ; le conflit, s'il
+  survient, garde la forme `«~…~»` du manuel.
+
 ## Sites touchés (recomptés depuis le diff)
 
 - `crates/kesh-core/src/accounting/vat_lines_documents.rs` (`format_vat_rate`) et ses tests (table + test neuf) ;
@@ -181,6 +194,32 @@ en-CH : options « 8.1 % », « 2.6 % », pied « VAT 8.1 % », « VAT 2.6 % »)
     `front.sh 9 final-p1` : check, lint-i18n-ownership, test:unit **9350 tests (529 fichiers)**, build, verts ;
     E2E partiel (vat-rate-at-date, products, invoice-vat-codes — ce motif prend aussi supplier-invoice-vat-codes —,
     port 3860) **26 passés, 0 échec**, plus le spec de capture (`e859/e2e-p1/`, place 2 obtenue par `place.sh`).
+
+- 2026-12-18 — **Revue de code P2** (passe ciblée sur `72e3b54b5`) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW (refs #2053).
+  - **M1 corrigé** (décision du coordinateur) : la forme de l'Epic 104, « 8,1~\% » (virgule, comme l'écran fr-CH),
+    reprise telle quelle au manuel FR et dans `forme_latex`. Note : `forme_latex` se trouve dans le module de tests de
+    `crates/kesh-db/src/repositories/vat_rates.rs` (garde G1), et non dans `textes_coherents.rs`. Copie au caractère
+    près de `pr/tva-104` : `carnet-d-adresses.tex` (ligne *Taux TVA*), `ecritures-comptables.tex:101`,
+    `rapports-comptables.tex` (ligne *TVA due* et bloc `taux-2018-2023`), et `forme_latex` avec son commentaire de
+    doc. Le paragraphe *Part non déductible* (`:550`) n'avait que `100~\%`, déjà identique à 104. Contrôle (dans le
+    worktree) :
+    `diff <(grep -F '<repère>' <f>) <(git show pr/tva-104:<f> | grep -F '<repère>')` pour les trois lignes repères
+    (`Taux TVA} : le sélecteur`, `Vente d'une marchandise à crédit`, `TVA due} : la TVA facturée`),
+    `diff <(sed -n '/taux-2018-2023:debut/,/taux-2018-2023:fin/p' …) <(git show pr/tva-104:… | sed -n …)` pour le bloc,
+    et la même chose sur `fn forme_latex` et son commentaire de doc : **les cinq `diff` sont vides**. Écart restant à
+    la ligne 550 : les guillemets `«~…~»` posés par 85-8b (`ea82e6dc9`), sans rapport avec les taux (voir § Fusion).
+    `grep -rnE '[0-9]\.[0-9]~\\%' docs/manual/fr` ne rend plus que `facturation.tex:703`, qui cite la forme allemande ;
+    `grep -rnoE '[0-9]\\%' docs/manual/fr` ne rend rien. Le § Fusion dit que la forme de 104 l'emporte, manuel et
+    `forme_latex` ensemble.
+  - **PDF** : `user-manual` régénéré hors du dépôt (`tmp/manuel-m1-859/`, `make user`, stable en trois passes), texte
+    aplati (`pdftotext | tr '\n' ' ' | tr -s ' '`) : « TVA 8,1 % », « (0 %, 2,6 %, 3,8 %, 8,1 %) »,
+    « (8,1 %, 3,8 %, 2,6 % », « 7,7 % (taux normal), 3,7 % (hébergement) et 2,5 % », une occurrence chacun ;
+    aucun `[0-9]%` collé. Seul « 8.1 % » restant : la forme allemande citée par `facturation.tex:703`. Aucun PDF commité.
+  - **L1, L2, L3** : aucune action. L2 est déjà proposé en issue.
+  - **Gates** : `cargo fmt --check` vert ; clippy workspace `-D warnings` vert (`e859/clippy-p2.log`) ; nextest ciblé
+    `binary(textes_coherents) | test(le_manuel_cite_les_taux_poses_par_kesh)` : **70/70 passés**, G1 comprise
+    (`e859/p2.log`, lancé par `place.sh 1`, journal : serveur dev4). Aucun Rust de production touché (`forme_latex`
+    est dans `mod tests`) : le nextest ciblé suffit, pas de nextest complet.
 
 ## Dev Agent Record
 
