@@ -78,6 +78,19 @@ réponse éventuelle.
   C-7a-18 dans leur forme antérieure. Le message de `VAT_RATE_NOT_VALID_AT_DATE` reste celui de la release (statu quo,
   issue à ouvrir). 85-3 : P9 accordée par dérogation au plafond de huit (HIGH de la P8) ; MEDIUM corrigé, recontrôle à
   l'étape 0.
+  *(Annoté le 2026-12-17, story 85-9, refs #2053.)* **Décision du mainteneur sur #2053** : une espace précède « % »
+  dans les quatre langues — « 8,1 % » en fr-CH, « 8.1 % » en de-CH, it-CH et en-CH ; la forme ci-dessus, reprise de
+  la release, collait le signe en italien et en anglais (« 8.1% »). **Forme retenue par 85-9** : l'espace
+  **ordinaire** (U+0020) partout — gabarits des catalogues `{ $rate } %`, `format_vat_rate`, octet 0x20 au flux du PDF.
+  Pas d'espace insécable : le PDF de facture ne coupe jamais un texte qui porte un taux (cellule de colonne, libellés
+  du pied tronqués, mentions sans taux), un U+00A0 imprimé serait retiré par `lopdf` et collerait le signe ; l'insécable
+  n'a de rôle que comme marqueur interne de la coupe des lignes du formulaire de TVA, propre à l'Epic 104. Aucune
+  constante `INSECABLE` ni exemption cp1252 de plus dans `kesh-qrbill`. **Alignement sur l'Epic 104** : même caractère
+  et même flux que ses catalogues et son PDF ; les clés communes portent le même texte. Les deux sites de `main` qui
+  collaient encore le signe (`<option>{v}%</option>` d'`InvoiceForm.svelte`, déjà remplacé par `libelleTaux` en 85-4b ;
+  `TVA {p.vatRate}%` de `ProductPicker.svelte`) passent par le formateur unique (complément de 85-9, décision du
+  coordinateur). **Règle de fusion** : à la reprise de `main`, pour les clés `product-vat-*-2018`, que l'Epic 104
+  garde écrites en dur (« 7.70 % »), le gabarit de 85-4b (`{ $rate } %`) l'emporte.
 
 - **C-0-15** (orchestrateur, sur instruction du coordinateur, 2026-12-10 ; E86-21) — **L'équivalence de méthode
   s'applique aussi au rang « article »** de `proposer_code` (85-4a C-4a-9 révisé) : un article au code réduit ne doit

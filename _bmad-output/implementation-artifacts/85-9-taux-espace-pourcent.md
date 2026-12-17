@@ -15,8 +15,9 @@ déjà cette règle aux taux qu'elle touche ; cette story l'applique aux taux de
 que la reprise de `main` ne produise ni deux règles ni deux constantes.
 
 **Hors périmètre** : tout taux qui n'est pas de l'Epic 85 (il vient de `main` et passera avec la reprise) — dont le
-formulaire de TVA (`kesh-report/src/pdf/vat_form.rs`, Epic 83, traité par 104), l'`<option>{v}%</option>` de
-`InvoiceForm.svelte` et le `TVA {p.vatRate}%` de `ProductPicker.svelte` (code antérieur à l'Epic 85).
+formulaire de TVA (`kesh-report/src/pdf/vat_form.rs`, Epic 83, traité par 104). *(Annoté le 2026-12-17 : l'`<option>{v}%</option>`
+d'`InvoiceForm.svelte` et le `TVA {p.vatRate}%` de `ProductPicker.svelte`, code de `main`, sont entrés dans le
+périmètre par décision du coordinateur — voir le Change Log, « Complément ».)*
 
 ## Critères d'acceptation
 
@@ -104,6 +105,34 @@ formulaire de TVA (`kesh-report/src/pdf/vat_form.rs`, Epic 83, traité par 104),
   libellés du pied). Le premier E2E partiel a rougi sur `vat-rate-at-date.spec.ts:87` en fr-CH (« 7.70% » attendu,
   « 7,7 % » reçu) : attente périmée depuis 85-4b (`07ff2c3d5`, `ef08c88bb`), sans rapport avec it/en ; corrigée dans la
   story (même règle d'écriture des taux), E2E rejoué.
+
+- 2026-12-17 — **Complément (décision du coordinateur)** (refs #2053). #2053 vaut pour tout le produit : les deux sites
+  de `main` qui collaient le signe entrent dans le périmètre.
+  - **Sites** : `ProductPicker.svelte` — `TVA {p.vatRate}%` remplacé par `TVA {libelleTaux(p.vatRate, i18nLocale())}`
+    (formateur unique ; « TVA 8,1 % », « TVA 8.1 % » hors du français) ; `InvoiceForm.svelte` — l'`<option>{v}%</option>`
+    n'existe plus sur la branche : 85-4b l'a remplacé par `libelleTaux(v, i18nLocale())` (`07ff2c3d5`) ; aucun
+    changement de code, un test le tient désormais dans les quatre langues. Deux commentaires remis à la forme espacée
+    (`invoices.types.ts` « TVA {taux} % », `SupplierInvoiceForm.svelte` « option fixe `0 %` »).
+  - **Tests** : `ProductPicker.test.ts` (neuf, 4 cas : fr-CH « TVA 8,1 % », de/it/en-CH « TVA 8.1 % », aucun chiffre
+    collé à « % ») ; `InvoiceForm.test.ts` — locale du mock rendue réglable (`vi.hoisted`, remise à fr-CH avant chaque
+    test), 4 cas « 85-9 — options du taux en … » (`8,1 % / 2,6 % / 0 %`, `8.1 % / 2.6 % / 0 %`). Ciblé : 139/139
+    (`e859/compl-vitest.log`).
+  - **Mutations** (`e859/mutation-sites-main.log`, jouées ensemble, fichiers de test indépendants) : `ProductPicker`
+    remis à `{p.vatRate}%` → 4 rouges sur 4 ; option d'`InvoiceForm` remise à `{v}%` → 8 rouges (les 4 cas neufs,
+    `AC-B8 — une ligne à taux actif`, 3 tests du taux à la date) ; 12 rouges, 127 verts ; rétablies.
+  - **Grep du symptôme** dans `frontend/src` (`[0-9}]%`, `}%<`), sites restants : styles CSS (`color-mix(… 22%, …)`,
+    largeurs `w-[30%]`, `translate-y-[calc(-50%…)]`) — pas des taux affichés ; `ProjectReturnView.svelte:17`
+    (rendement d'un projet, `44.44%`) et `ScoreBadge.svelte:32` (score de rapprochement) — pourcentages qui ne sont pas
+    des taux de TVA, code de `main` hors de l'Epic 85, avec en plus un séparateur décimal non localisé pour le premier :
+    non traités ici, à tracer en issue par le coordinateur.
+  - **Gates** au commit de code `dfd05b2b5` : `cargo fmt --check` vert (aucun Rust touché, pas de nextest) ;
+    `front.sh 9 final-compl` : check, lint-i18n-ownership, test:unit **9346 tests (528 fichiers)**, build, verts ;
+    E2E partiel (port 3860 : invoices, invoice-vat-codes, vat-rate-at-date, products, product-revenue-account,
+    invoice-pied-par-taux, invoice-comment-lines, invoice-line-reorder) **59 passés, 1 échec** (`e859/e2e-compl/`) :
+    `invoice-comment-lines.spec.ts:176` attend `colspan="6"` sur la ligne de commentaire de l'avoir, l'écran rend 7
+    depuis la colonne ajoutée par 85-5 (`fc86dc015`) — attente périmée, sans rapport avec cette story, à tracer.
+  - Fichier d'epic (l. 187-189 et 485) mis à la forme de #2053 ; l. 191, citation de l'ancienne forme de préparation,
+    laissée telle quelle (historique). Registre : C-0-14 annoté.
 
 ## Dev Agent Record
 
