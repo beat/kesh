@@ -119,7 +119,7 @@ d'audit neuve n'est attendue, sauf si une fiche en motive une.
 | 85-7a — Factures fournisseur codées : serveur | code par ligne, TVA facturée saisie (`vatAmount`, écart averti), convention de prix de la pièce (`pricesIncludeVat`, recopiée de l'année), taux contrôlé à la date (aussi pour la complétion d'une pièce importée), part non déductible (scission de l'Epic 81), impôt sur les acquisitions (codes `acquisition` : dette et impôt préalable, art. 45 LTVA), ligne de TVA seule à base déclarée (TVA d'importation) ; `docs/api-external.md` | closes #396 | non | 85-2, 85-3, 85-4a |
 | 85-7b — Factures fournisseur codées : l'écran | formulaire de la facture fournisseur et complétion d'une pièce importée : code par ligne, convention HT ou TTC, TVA facturée, écart averti, part non déductible montrée, ligne de TVA d'importation ; manuel ; captures ; E2E | — | non | 85-7a |
 | 85-8a1 — Un code d'achat sur une vente (**priorité**, découpée de 85-8 le 2026-12-16) | avertissement `VAT_PURCHASE_CODE_ON_REVENUE` d'une ligne de produit codée d'achat, à la saisie, à l'audit et au décompte, avec son effet dit en clair (« cette vente ne sera pas comptée au chiffre 200 » ; *texte rendu neutre le 2026-12-16, revue de code P1 de 85-8a1 : « ce montant ne sera pas pris en compte au chiffre 200 », au débit comme au crédit*) ; l'avoir et le solde ne recopient plus un code d'achat (repli signalé) ; M-2 renvoyé à une issue | — | non | 85-5, 85-7a |
-| 85-8a2 — Le rappel et la règle de méthode (découpée de 85-8 le 2026-12-16) | le rappel d'une facture validée ne se refuse jamais (repli ordonné du bloc, garde de ce qui ne disparaît jamais) ; `offert_a_la_methode` pour toute proposition à une date assujettie ; sans écran | — | non | 85-6, 85-7b |
+| 85-8a2 — Le rappel et la règle de méthode (découpée de 85-8 le 2026-12-16) | le rappel d'une facture validée ne se refuse jamais faute de place quand sa facture se rend (repli ordonné du bloc, garde de ce qui ne disparaît jamais ; *précisé par 85-8b : le refus reste au-delà de neuf lignes et pour une pièce validée avant la v0.20.0*) ; `offert_a_la_methode` pour toute proposition à une date assujettie ; sans écran | — | non | 85-6, 85-7b |
 | 85-8b — Solde (découpée de 85-8 le 2026-12-16) | dette des stories de l'epic (plafond ci-dessous) ; tests de l'avoir et du solde (SANSIP) ; manuel et `docs/api-external.md` relus d'un tenant ; notes de version assemblées | — | non | toutes, dont 85-8a1 et 85-8a2 |
 
 **Dix stories** au kickoff, solde compris (borne du `CLAUDE.md` : huit à dix) ; **douze** depuis le 2026-12-16, avec
@@ -223,6 +223,34 @@ puis code, `None` en dernier ; `pied` fusionne les deux sous-groupes d'un taux s
   `supplyCountry`, `customerVatNumber`, `vatRounding`, `footer`, `defaultProductPriceType`, `pricesIncludeVat`,
   `declaredBaseAmount` : ajouts.
 
+*Complété par la story 85-8b (relecture d'un tenant, à l'état du code de la fin de l'epic) :*
+
+- ⚠️ **85-5** — `409 VAT_PERIOD_FILED` pour un avoir ou un solde codé daté d'une période de TVA déposée, et pour
+  l'**annulation** d'une écriture codée qui y tombe (règlement ou solde d'une facture client, dé-rapprochement,
+  paiement ou facture fournisseur) ; les lectures l'annoncent par la valeur neuve `cancelBlockedBy = "VAT_PERIOD_FILED"`
+  (champs `cancellable`, `cancelBlockedBy`, `cancelBlockedLabel` existants) ;
+- ⚠️ **85-6** — capacité du PDF d'une facture codée plus étroite (pied complet, mentions, conditions sur la ligne du
+  total) : `400 INVOICE_LINES_DO_NOT_FIT_PDF` à la validation d'une facture codée que l'ancienne mise en page aurait
+  acceptée ;
+- ⚠️ **85-4a, 85-7a** — refus neufs `INVOICE_LINE_PRODUCT_NOT_FOUND`, `CONTACT_VAT_NUMBER_INVALID`,
+  `SUPPLIER_LINE_VAT_NOT_ALLOWED`, `SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`, `SUPPLIER_LINE_VAT_CODE_KIND`,
+  `VAT_ACQUISITION_RATE_MISSING` ; `VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE` et `VAT_CODE_IN_USE` étendus aux factures et
+  articles (et lignes d'avoir et de facture fournisseur pour le dernier) ; à la validation d'une facture codée qui porte
+  de la TVA, `400 DESIGNATED_ACCOUNT_WRONG_TYPE` si le compte de TVA due ne porte pas le rôle `VatPayable`
+  (`expectedRole`, `actualRole`, facultatifs) ;
+- ⚠️ **85-6b1** — `reverseCharge` et `reverseChargeProposed` sur les factures, `reverseCharge` sur les codes TVA (refus
+  d'un code imposable), colonne `reverse_charge` des exports CSV `invoices` et `vat_codes` ; trois avertissements
+  `REVERSE_CHARGE_CODE_UNCHECKED`, `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT`, `REVERSE_CHARGE_WITH_SWISS_VAT` ;
+- ⚠️ **85-8a1** — avertissements `VAT_PURCHASE_CODE_ON_REVENUE` (écritures, `vatWarnings` à l'audit) et
+  `VAT_FORM_PURCHASE_CODE_ON_REVENUE` (formulaire) ; l'avoir et le solde ne recopient plus un code d'achat ou
+  d'acquisition (`VAT_DOCUMENT_NOT_CODED`, raison neuve `purchase_code_on_sale`) ;
+- ⚠️ **85-8a2** — `GET /vat-codes/proposal` (sans contexte) et `POST /journal-entries/vat-assistant` rendent `null` au
+  lieu du code sans impôt préalable au taux de la dette fiscale nette et au taux forfaitaire ; le rappel d'une facture
+  validée dont la facture se rend ne rend plus `400 INVOICE_TOO_MANY_LINES_FOR_PDF` faute de place (refus gardé au-delà
+  de neuf lignes, pour une pièce validée avant la v0.20.0 ou modifiée entre le contrôle et la validation ;
+  `INVOICE_PDF_HEADER_OVERFLOW` inchangé) ;
+- **85-8b** — texte seul : la dernière phrase du refus de rôle de la TVA due parle du rôle, non du type.
+
 `docs/api-external.md` suit chaque story qui change le contrat.
 
 ## Story de solde — plafond
@@ -271,6 +299,19 @@ factures fournisseur.
   `backup.rs`. Pas de conflit de logique attendu ; le second arrivé résout et garde les deux intentions.
 - **#1854 (89-7, taux d'un article inactif)** : le code de l'article remplace à terme son taux comme source ; la
   fiche 85-4a lit l'état de la 89-7 au code avant de prescrire.
+- **État à la fin de l'epic (85-8b, `date +%F` = 2026-12-17)** : ni l'Epic 70 ni l'Epic 101 ne sont dans `main`
+  (`origin/main` = `9d8340f3d`, aucune migration `product_prices` ; `git merge-base --is-ancestor origin/main HEAD`
+  faux : la branche n'a pas repris `main` depuis la 85-4a). **Le second arrivé contrôle** : (a) la proposition « exclu »
+  du type de produit devenue proposition d'un code (genre et chiffre, jamais un nom, Q-4a-1) ; (b) le type de prix
+  valant pour tous les prix datés d'un article, et le prix retenu à la date de la facture copié avec le type de
+  l'article (`products.price_type`, 85-2) ; (c) les dialogues de la fiche d'une facture (101-4, #1990) qui effacent leur
+  message à l'ouverture avec les champs de code et la case d'autoliquidation (`routes/(app)/invoices/[id]/+page.svelte`) ;
+  (d) l'acteur des clés d'API (101-6, #431) sur les sites d'écriture neufs de l'epic (`audit_acteur_garde.rs`,
+  `audit_label_registry.rs`) ; (e) 101-5 (#1964) et les dix-neuf colonnes du `.keshbackup` (`backup.rs`,
+  `AbsenceAdmise` de 85-2 et 85-6b1) ; (f) #1854 (89-7) et le code de l'article comme source du taux ; (g) la table
+  `product_prices` de l'Epic 70 ajoutée à la liste des tables de `backup.rs` sans contredire `products.vat_code_id` et
+  `products.price_type` ; et, à la reprise de `main`, le test « Consultation » de la case d'autoliquidation (101-2,
+  REPRISE § Fin d'epic).
 
 ## Reprises pour l'epic d'écran (charte d'interface, PR #2081 de main)
 
@@ -300,9 +341,125 @@ factures fournisseur.
 
 ## Notes de version
 
-*À assembler à la release depuis les « Notes de version » des fiches.* En tête : ⚠️ sauvegarde complète avant la mise à
-jour (deux migrations : `20261214000001_vat_documents` et `20261217000001_invoice_reverse_charge`) ; ⚠️ changements de contrat de l'API (ci-dessus) ; les documents des années en TDFN, en taux
-forfaitaire ou en contre-prestations reçues ne sont pas encore codés (Epics 86 et 87).
+*Assemblées par la story 85-8b depuis les « Notes de version » des quatorze fiches (85-1, 85-2, 85-3, 85-4a, 85-4b, 85-5,
+85-6, 85-6b1, 85-6b2, 85-7a, 85-7b, 85-8a1, 85-8a2, 85-8b), dédoublonnées ; le `CHANGELOG.md` s'en écrit à la release.
+La formule « la release de l'Epic 85 » se remplace au tag par son numéro.*
+
+**⚠️ Avant la mise à jour**
+
+- ⚠️ **Sauvegarde complète avant la mise à jour** — la base, un `.keshbackup` et le dossier des documents. La release
+  porte **deux migrations**, de structure seule, non breaking : `20261214000001_vat_documents` (dix-sept colonnes :
+  codes et types de prix des articles et des lignes, arrondi, pays et numéro TVA du client des factures, convention de
+  prix et TVA facturée des factures fournisseur, numéro TVA des contacts, réglages de facturation) et
+  `20261217000001_invoice_reverse_charge` (case d'autoliquidation des factures, attribut des codes) ; aucune ligne
+  réécrite ; `kesh_version_min_required` inchangé (`0.17.6`). L'image précédente ne démarre pas sur une base migrée : le
+  retour passe par cette sauvegarde. Une sauvegarde d'avant la mise à jour s'importe, chaque colonne neuve à son défaut.
+  Relancer *Installer le jeu suisse* (*Codes TVA*) pour recevoir `SANSIP` et `PSETRUE`.
+- ⚠️ **Changements de contrat de l'API** (sous `/api/v1`, sans nouvelle version ; détail dans `docs/api-external.md`) :
+  - *Ajouts* : `vatCodeId` sur les lignes de facture, d'avoir, de facture fournisseur et sur l'article ; `priceType`,
+    `vatNumber` (contact), `supplyCountry`, `customerVatNumber`, `vatRounding`, `footer`, `defaultProductPriceType`,
+    `pricesIncludeVat`, `vatAmount`, `declaredBaseAmount`, `vatShares`, `warnings` (factures, avoirs, soldes),
+    `reverseCharge` et `reverseChargeProposed` (factures), `reverseCharge` (codes TVA) ; clé `vatCodeId` dans la colonne
+    `write_off_vat` et colonne `reverse_charge` des exports CSV `invoices` et `vat_codes` ; `GET /vat-codes/proposal`
+    accepte `context=sale_document` et `productId` ; `POST /vat-codes` admet un code `purchase` sans `formBox` ;
+    avertissements `VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, `VAT_CODE_COUNTRY_MISMATCH`,
+    `VAT_AMOUNT_DEVIATION` (existant pour les écritures, désormais aussi sur les documents codés),
+    `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX`, `REVERSE_CHARGE_CODE_UNCHECKED`,
+    `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT`, `REVERSE_CHARGE_WITH_SWISS_VAT`, `VAT_PURCHASE_CODE_ON_REVENUE` (écritures,
+    `vatWarnings` à l'audit) et `VAT_FORM_PURCHASE_CODE_ON_REVENUE` (formulaire), `VAT_DOCUMENT_NOT_CODED` et ses
+    raisons ; champs facultatifs `expectedRole` et `actualRole` de `details.rejected` ; valeur neuve
+    `cancelBlockedBy = "VAT_PERIOD_FILED"` (les champs `cancellable`, `cancelBlockedBy`, `cancelBlockedLabel` existaient).
+  - *Ruptures, ou corrections d'un comportement contraire au contrat* : `400 VAT_CODE_REQUIRED` à la validation d'une
+    ligne sans code (année assujettie en méthode effective ; factures et factures fournisseur) ; `400
+    VAT_SALE_CODE_EXPECTED` ; `400 PRICE_TYPE_NOT_SERVED` (`gross`) ; taux d'une ligne codée recalculé depuis le code ;
+    `PUT /products` sans `vatCodeId` efface le code, et un `PUT` de brouillon ou d'article qui ne change que le code ou le
+    type de prix est désormais enregistré (il rendait `200` sans rien écrire) ; refus neufs `400
+    INVOICE_LINE_PRODUCT_NOT_FOUND`, `400 CONTACT_VAT_NUMBER_INVALID`, `400 SUPPLIER_LINE_VAT_NOT_ALLOWED`, `400
+    SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`, `400 SUPPLIER_LINE_VAT_CODE_KIND`, `400 VAT_ACQUISITION_RATE_MISSING` ;
+    `VAT_CODE_NOT_FOUND` et `VAT_CODE_INACTIVE` aussi sur les factures et les articles, `409 VAT_CODE_IN_USE` aussi pour
+    un code posé sur un article ou une ligne de facture, d'avoir ou de facture fournisseur ; facture fournisseur : taux
+    contrôlé à la date (`400 VAT_RATE_NOT_VALID_AT_DATE`) à la saisie, à la complétion d'une pièce importée et à la
+    validation d'un brouillon, `lineTotal` net ou brut selon `pricesIncludeVat` ; à la validation d'une facture codée
+    qui porte de la TVA, `400 DESIGNATED_ACCOUNT_WRONG_TYPE` si le compte de TVA due ne porte pas le rôle `VatPayable`
+    (`expectedRole`, `actualRole`), et `400 INVOICE_LINES_DO_NOT_FIT_PDF` pour une facture codée que l'ancienne mise en
+    page aurait acceptée (pied complet, mentions) ; totaux des pièces neuves arrondis par taux (un centime d'écart
+    possible) ; une ligne de TVA par code dans l'écriture ; avoir et solde : TVA corrigée sur le compte de la vente
+    (`409 SALE_VAT_NOT_FOUND`), le solde ne rend plus `DESIGNATED_ACCOUNT_WRONG_TYPE`, `CONFIGURATION_REQUIRED` pour la
+    TVA due ni `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` (`role: vat_payable`), un compte de TVA de la vente archivé y
+    rend `INACTIVE_OR_INVALID_ACCOUNTS`, l'avoir n'exige plus de réglage *TVA due* ; `409 VAT_PERIOD_FILED` pour un avoir
+    ou un solde codé d'une période déposée et pour l'annulation d'une écriture codée qui y tombe (règlement ou solde
+    d'une facture client, dé-rapprochement, paiement ou facture fournisseur) ; l'avoir et le solde d'une vente portant
+    un code d'achat ou d'acquisition ne le recopient plus et s'écrivent sans code (`VAT_DOCUMENT_NOT_CODED`, raison
+    `purchase_code_on_sale`) ; `GET /vat-codes/proposal` (sans contexte) et `POST /journal-entries/vat-assistant`
+    rendent `null` au lieu du code sans impôt préalable au taux de la dette fiscale nette et au taux forfaitaire ; le
+    rappel d'une facture validée dont la facture se rend ne rend plus `400 INVOICE_TOO_MANY_LINES_FOR_PDF` faute de
+    place — ce refus reste rendu au-delà de neuf lignes, pour une pièce validée avant la v0.20.0 ou modifiée entre le
+    contrôle et la validation, et `INVOICE_PDF_HEADER_OVERFLOW` vaut encore pour le rappel.
+- **Limites** : les documents des années au taux de la dette fiscale nette, au taux forfaitaire ou aux contre-prestations
+  reçues ne sont pas encore codés (Epics 86 et 87) : ils s'écrivent comme avant ; les prix se saisissent hors taxe, les
+  prix TTC (`gross`) viendront (Epic 88, story 8.3) ; à confirmer : le texte et la langue des mentions de TVA du PDF,
+  le Liechtenstein compté comme la Suisse pour l'avertissement du pays, le chiffre 38x des acquisitions.
+
+**Ajouté**
+
+- Les **articles et les lignes de facture** portent un code TVA, proposé par l'article ou le compte, jamais imposé
+  (une proposition incompatible avec le taux saisi n'est pas posée) ; la validation écrit des lignes codées que le
+  décompte compte directement (#396). Le contact porte un numéro TVA ; la facture fige le pays et le numéro TVA du
+  client. À l'écran, le code se choisit sur l'article et sur chaque ligne ; une société non assujettie ne voit pas le
+  champ.
+- Le **pied** d'une facture ou d'un avoir — au formulaire, à la fiche et au PDF — montre le net, la TVA par taux avec
+  sa base et le brut ; les pièces neuves arrondissent la TVA au centime par taux, puis aux 5 centimes.
+- Les **avoirs et les soldes** (escompte, perte) d'une facture codée écrivent des lignes codées qui héritent du code et
+  du taux de la vente — jamais d'un code d'achat ou d'acquisition — et comptent au décompte de leur période (235, ou le
+  chiffre de la vente pour une exportation : 200 et 220). Quand le code ne peut plus être posé (année non servie, code
+  désactivé, vente d'avant le codage, code d'achat retouché sur la vente), l'avoir ou le solde s'écrit sans code et
+  Kesh le signale. Limite : le solde d'une part sans TVA sur un compte de nature de charge n'est pas reporté
+  (avertissement `untaxed_part`).
+- Le **PDF** d'une facture et d'un avoir imprime la mention d'exonération, de prestation à l'étranger, d'exclusion ou
+  de procédure de déclaration qu'appelle le code d'une ligne (société assujettie à la date), en petit corps sous le
+  total, le numéro TVA du client (et son pays s'il est étranger) et celui de la société ; les taux s'écrivent comme à
+  l'écran (`8,1 %`, `8.1 %`, `8.1%`) ; les conditions de paiement s'impriment sur la ligne du total ; une pièce sans
+  taux de TVA positif titre son total « Total ». Les PDF figés ne changent pas ; une facture validée jamais
+  téléchargée, un rappel et un avoir prennent le format neuf ; une pièce ancienne qui ne tiendrait pas se rend avec
+  l'ancien récapitulatif.
+- **Autoliquidation par le preneur** : un code `PSETRUE` (services à un assujetti de l'UE, chiffre 221) et une case
+  sur chaque facture, toujours présente, même pour une société non inscrite, à côté des conditions de paiement. Kesh
+  la propose cochée (note « proposée d'après le code et le client ») quand une ligne porte ce code et que le client est
+  dans l'Union européenne (ou à Monaco) avec un numéro TVA ; vous la cochez ou la décochez, « Revenir à la proposition »
+  la rétablit. Elle est figée à la validation, gardée à la dévalidation, reprise par l'avoir ; cochée, la facture, le
+  rappel et l'avoir imprimés portent la mention dans la langue du document. Trois avertissements signalent une case
+  cochée pour un client hors de l'UE ou sans numéro, une case décochée malgré le code, une case cochée sur une ligne à
+  TVA suisse. Le dialogue d'un code TVA porte l'attribut, actif seulement pour un code de vente sans taux aux chiffres
+  220 ou 221.
+- Les **factures fournisseur** portent, par ligne, un code TVA et la TVA facturée (écart averti) ; leur convention HT ou
+  TTC suit celle de l'année, modifiable sur la pièce ; la validation écrit l'impôt préalable codé, la part non
+  déductible, l'impôt sur les acquisitions et la TVA d'importation (#396). La fiche montre net, TVA et brut par ligne et
+  le numéro TVA du fournisseur.
+- Le jeu suisse compte **trente et un** codes, dont `SANSIP` (achat sans impôt préalable : ni ligne de TVA ni chiffre du
+  décompte ; avertissement chez un fournisseur établi hors de Suisse et du Liechtenstein) et `PSETRUE`.
+- Un **code d'achat ou d'acquisition sur un compte de produit** est signalé, jamais refusé, à la saisie (écriture,
+  assistant, attributs de ligne, recodage, rapprochement), à l'audit et au décompte : ce montant ne sera pas pris en
+  compte au chiffre 200, et un code d'acquisition modifie en outre la base des acquisitions (chiffres 382/383).
+
+**Modifié**
+
+- La TVA d'un avoir, d'un escompte ou d'une perte sur débiteur se corrige sur le compte de TVA de **la facture**, même
+  si le réglage a changé depuis (#525, #1198).
+- Le **rappel** d'une facture validée se rend dès que la facture se rend, même quand elle remplit sa page ; faute de
+  place, Kesh resserre le bloc du rappel (déjà réglé, note des frais, conditions à une ligne, puis reste à payer et
+  frais à gauche du total) ; le montant dû, l'échéance, les frais et la section de paiement restent toujours. Une pièce
+  validée avant la v0.20.0 qui ne tient plus reste refusée, facture comme rappel.
+- Le code « sans impôt préalable » n'est plus proposé dans une année au taux de la dette fiscale nette ou au taux
+  forfaitaire (saisie, assistant TVA, rapprochement, frais de prestataire, recodage) ; hors inscription, il reste
+  proposé.
+
+**Corrigé**
+
+- Le refus d'un compte de TVA due qui ne porte pas le rôle « TVA due » conseille désormais, en quatre langues, de
+  désigner un compte de passif qui porte ce rôle ou de lui rendre ce rôle, au lieu de parler de « type ». Le code `400
+  DESIGNATED_ACCOUNT_WRONG_TYPE` et son détail ne changent pas.
+
+**Sécurité** — aucun changement.
 
 ## Décisions du décideur TVA et du mainteneur (rappel, à ne pas reposer)
 
