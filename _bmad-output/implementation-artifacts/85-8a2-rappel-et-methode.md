@@ -1,6 +1,6 @@
 # Story 85-8a2 : Le rappel se rend toujours, et la règle de méthode vaut pour toute proposition
 
-Status: ready-for-dev
+Status: done
 
 *Epic 85 « Les documents codés » (TVA-5). Story **née du découpage de 85-8a** (décision du coordinateur du
 2026-12-16 : 85-8a → 85-8a1 + 85-8a2) ; elle reprend les **parties A et B** de 85-8a — le repli du rappel et
@@ -187,6 +187,12 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
    Le correctif étant dans `proposer_code` (cœur), **aucun appelant ne le contourne** ; un appelant neuf qui écrirait
    sa propre proposition hors de `proposer_code` serait le seul site non résolu — aucun au relevé. Côté écran, le
    miroir `codeOffertALaMethode` (`vat-code-select.ts:140`) reste la règle du sélecteur, inchangée.
+   *(Annoté le 2026-12-17, revue de code P1, LOW-2 : la ligne « appariement → AC-7 (f′) » ne désigne pas une
+   couverture du correctif. En TDFN et au forfait, ce chemin n'a **aucun effet observable** de la proposition :
+   `raison_d_ecriture` rend `NET_RATE_VAT_LINE` avant toute proposition (`kesh-core/src/accounting/vat_recoding.rs:186-189`),
+   et une écriture sans ligne de TVA n'est pas listée. Le test (f′), renommé
+   `l_appariement_ecarte_toute_ecriture_tdfn_avant_la_proposition` (`vat_pairing_e2e.rs`), est une **garde de
+   l'ordre** de ce retour anticipé ; il ne rougit pas sans le correctif. Le site reste résolu par `proposer_code`.)*
 
 
 ### Partie A (suite) — ce qui ne disparaît jamais d'un rappel
@@ -257,6 +263,12 @@ solde, M-2) et **85-8b** (« type » → « rôle », guillemets du manuel, manu
    et vérifiée sur l'exemple ci-dessus (3) —, conditions courtes et de 200 caractères, dans les quatre langues : le
    rappel se rend, et le pied imprimé est celui de la facture de la même pièce. Mutation **M-A6** (section
    *Mutations*).
+   *(Annoté le 2026-12-17, revue de code P1, LOW-3 : la formule de l'ancien récapitulatif écrite ci-dessus,
+   `1 + k + z + r`, est fausse ; l'ancien récapitulatif ne comptait jamais les taux nuls
+   (`v0.26.1:crates/kesh-qrbill/src/vat.rs:132`, `if vat_rate <= Decimal::ZERO { continue; }`) et comptait donc
+   **`1 + k + r`** lignes. L'écart au pied complet `2 + k + r` est d'une ligne pour toute pièce à pied non vide, quel
+   que soit `z` ; la conclusion (l'étape 1 ou 2 libère cette ligne, aucune configuration ne reste refusée) est
+   inchangée. Relevé à l'étape 0 du développement (Dev Agent Record), texte d'origine laissé tel quel.)*
 
 ### Documentation, contrat
 
@@ -566,11 +578,144 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
 
 ### Agent Model Used
 
+Agent de développement (modèle A), mode non interactif.
+
 ### Debug Log References
+
+Journaux sous `kesh-gate-logs/epic-tva/epic-85/e858a2/` : `rouge.log` (tests rouges), `vert1.log`,
+`vert-api.log`, `qrbill.log`, `check.log`, `clippy.log`, `mut-*.log` (mutations), `final.log` (nextest
+complète), `final/` (gate frontend), `e2e-final*` (E2E partiel), `capture.log`. Captures :
+`kesh-gate-logs/epic-tva/epic-85/85-8a2/captures/` (hors dépôt).
+
+### Étape 0 — recontrôles (lignes lues)
+
+- **Clôture au plafond de huit passes — recontrôle de la P8** : `pdf.rs:1383` (tête `9fef3d5e2`) lu :
+  `if pied.taux_positifs().next().is_none() && rounding.is_zero() {` (pied vide sans taux positif ni
+  arrondi) ; `git show v0.26.1:crates/kesh-qrbill/src/pdf.rs` l. 2159 lu :
+  `if inv.vat_lines.is_empty() && rounding.is_zero() {`. **Écart à la fiche relevé** : au tag, `vat_lines`
+  ne contenait **jamais** de taux nul — `vat_lines_pdf` passait par `vat_breakdown_by_rate`, qui saute
+  tout taux ≤ 0 (`v0.26.1:crates/kesh-core/src/accounting/vat.rs:132`, `if vat_rate <= Decimal::ZERO {
+  continue; }`). L'ancien récapitulatif comptait donc `1 + k + r` lignes (0 sans taux positif ni
+  arrondi), non `1 + k + z + r` ; l'écart du pied complet est d'**une** ligne dès que le pied s'imprime,
+  `z` n'y change rien (la fiche disait « `z ≥ 1` : ne coûte pas plus »). La conclusion tient, plus
+  nettement : l'étape 1 ou 2 libère cette ligne. La formule du tag écrite au test est la vraie (`1 + k +
+  a`), avec ce renvoi en commentaire. **Second écart relevé par M-A6a** : au tag les conditions de paiement
+  n'étaient pas réservées ; à la tête, leurs lignes au-delà de la première le sont — une pièce sans pied,
+  bloc complet, conditions de 200 caractères, pleine à la place du tag (5 lignes), est refusée par l'état de
+  la tête sans repli ; l'étape 3 la loge. Couvert par la matrice.
+- **Matrice de l'AC-9-bis** (`le_rappel_d_une_piece_d_avant_l_epic_se_rend`) : {aucun pied ; un taux ; deux
+  taux ; un taux et un arrondi ; un arrondi seul ; un taux et un taux à 0 % ; un taux à 0 % seul} × {réglé
+  et frais ; réglé seul ; frais seuls} × {conditions courtes, 200 caractères} × {fr, de, it, en} : 168 cas,
+  pièces non codées pleines à la place du tag (exemple de la fiche vérifié : 3) — **toutes se rendent**, avec
+  le pied imprimé de leur facture. Rouge sur la tête (`rouge.log` : « [8.10] … 3 lignes : rappel
+  TooManyLines(3) »).
+- **Aucune régression restante** : aucune configuration ne reste refusée. Refus antérieurs à l'epic : le
+  pré-filtre à neuf lignes (`v0.26.1:…/invoice_pdf_service.rs:80`, identique) → renvoi à **#1374**, pas
+  d'issue neuve ; `INVOICE_PDF_HEADER_OVERFLOW` : relevé de la P7 relu (même nombre de lignes à gauche), non
+  refait. Tag de référence : `git tag --sort=-v:refname | head -1` = `v0.26.1` (aucun plus récent).
+- **85-8a1** : non fusionnée dans `epic/tva-5-documents` (son commit `f9a53f5e7` est sur sa seule branche) ;
+  recoupements dans `vat_lines.rs` (fonctions distinctes) et `rapports-comptables.tex` (passages
+  distincts) : au second arrivé.
+- **`sources.sha256`** de `tests/fixtures/apres-85-6/` : écrit seulement à la capture
+  (`KESH_REFERENCES=ecrire`, `rendu_avant_apres.rs:417-428`) ; la relecture compare les empreintes. L'étape
+  0 ne change pas `S5-rappel` : `neuf_pieces_chiffrees_se_rendent_comme_a_la_85_6` et
+  `aucun_montant_ne_change(_par_le_http)` verts → **pas de recapture**.
+- **`banque_non_assujettie`** (comportement actuel) : un défaut ne demandant pas l'assujettissement est
+  proposé et écrit en base seule ; figé pour le code sans impôt préalable par
+  `banque_non_inscrite_sans_impot_prealable_propose`, vert sur la tête et après.
+- **Échéance du rappel** (AC-9 (b)) : `build_meta_lines`, `pdf.rs:516-523`, `inv.due_date` (celle de la
+  facture), hors du bloc que le repli touche.
+- **« QR = reste dû + frais »** (AC-9) : test existant cité —
+  `invoice_pdf_service.rs:2037`, `reminder_qr_carries_the_amount_due_and_keeps_the_reference` (201.00 =
+  181.00 + 20.00) ; aucun test neuf.
+- **Revue PayPal et propositions de rapprochement** (AC-7 (d′)) : `monter_paypal` (année 2020 effective)
+  décliné en `monter_paypal_a(pool, méthode)` ; `Banque::candidat` lit `GET /reconciliation/proposals`.
+- **Appariement** (AC-7 (f′)) : effet observable relu — `apparier` rend `NET_RATE_VAT_LINE` pour toute
+  écriture à ligne de TVA en TDFN ou au forfait **avant** de lire les propositions des bases
+  (`kesh-core/src/accounting/vat_recoding.rs:186-189` et `577-579`), et une écriture sans ligne de TVA n'est
+  pas listée : la proposition de ce code n'a **aucun effet visible** sur l'appariement. Le test le fige
+  (vert avant et après) — **écart à la fiche** : il ne peut pas rougir sans le correctif.
+- **Registre `issues-a-ouvrir.md`** : l. 89 (« Pour 85-8 (85-7b P4 LOW-2) … `offert_a_la_methode` aux chemins
+  sans genre … seule exception le fournisseur de paiement d'une société non inscrite ») → partie B ;
+  l. 139 (« Pour 85-8 (rappel, C-6-22) … règle de repli propre au bloc … manuel R059 ») → partie A. Fichier
+  d'epic : noms partagés relus, aucun touché ; registre C-0-17 respecté (exception non inscrite).
+- **AC-8 — recompte** (`grep -rn "proposer_code(\|proposer_code_du_defaut(" crates --include=*.rs`, hors
+  tests et définitions) : `kesh-api/src/routes/journal_entries.rs:1546` (assistant, `None` → AC-7 (c)) ;
+  `kesh-api/src/routes/contrepartie_tva.rs:281` (`None` → (d), (d′), (e)) ; `kesh-api/src/routes/vat_codes.rs:716`
+  (route sans contexte, `None` → (a)) ; `kesh-db/src/repositories/vat_lines.rs:231` (`None` → (a), (c)) et
+  `:538` (l'appel du cœur dans `proposer_code_du_defaut`, genre transmis) ;
+  `kesh-db/src/repositories/supplier_documents_vat.rs:60` (`Some(Achat)`, inchangé) ;
+  `kesh-db/src/repositories/sale_documents_vat.rs:82` (`Some(Vente)` → (g)) ;
+  `kesh-db/src/repositories/vat_recoding.rs:773` (recodage, `None` → (f)) et `:1026` (appariement, `None` →
+  (f′)). Tous passent par `proposer_code` du cœur : aucun site non résolu.
+- **(b) écriture manuelle** : `grep defaultVatCodeId frontend/src/lib/features` → seulement des
+  `accountDefault=` de sélecteurs et `vat-default.ts` (champ du compte) : aucune proposition locale — pas
+  de test d'écran ; couvert côté serveur par (a).
+- **Manuel** : `grep -c "sans impôt préalable" docs/manual/fr` → 3 dans `rapports-comptables.tex`, 3 dans
+  `factures-fournisseurs-et-paiements.tex` (six, comme relevé) ; `factures-fournisseurs-et-paiements.tex:198`
+  relu, juste, non touché.
 
 ### Completion Notes List
 
+- **Partie A** : `disposition_sous_le_total` (fonction pure unique, AC-4) — la réduction des conditions de
+  C-6-22 devient l'étape 3 ; étapes 1 (« déjà réglé » à gauche du reste, 9 pt, libellé réduit s'il le
+  fallait), 2 (note des frais à gauche des frais, 7,5 pt, `raccourcir_a`), 4 (`ligne_condensee` : reste et
+  frais obligatoires, frais sur la dernière ligne du pied s'ils ne tiennent pas, corps des mentions sans
+  pied, « déjà réglé » entier ou omis ; séparateur « · »). `Reserve.rappel` compte des lignes ;
+  `reminder_block_height` retirée ; `montant_du_rappel` extrait (DRY, bloc et ligne condensée) ;
+  `ReminderLine.sorte` ajoutée. Le dessin lit la disposition ; à l'étape 0 l'ordre des opérations est
+  inchangé (empreintes de la 85-6 égales). Doc de `controler_les_lignes` et commentaires de
+  `invoice_pdf_service.rs` (l. 194, 238) réécrits.
+- **Partie B** : `proposer_code`, branche assujettie : `genre.is_none_or(|g| g.admet(c)) &&
+  offert_a_la_methode(c, méthode)` ; `GenreDeDocument::admet_a_la_methode` retirée (aucun appelant restant ;
+  ses quatre assertions passent sur `offert_a_la_methode`). Docs de `offert_a_la_methode`,
+  `EntreeProposition::genre_de_document`, `proposer_code` ; deux commentaires de `vat-code-select.ts`.
+- **AC-12** : en TDFN, plus d'ombre `override_none` pour ce code (testé :
+  `banque_tdfn_sans_impot_prealable_non_propose`, trace sans `vat`).
+- **Test existant adapté** : `a_la_place_exacte_aucun_texte_ne_se_superpose` (85-6) cherchait toujours les
+  conditions sur la ligne du total ; à la place exacte de sa facture, un rappel arrive désormais à l'étape 4,
+  où la ligne condensée les remplace (AC-9) : l'assertion accepte l'une ou l'autre. Test
+  `reminder_block_is_reserved_in_the_capacity_guard` retiré (il affirmait l'inverse de l'AC-1), remplacé par
+  `un_rappel_se_rend_des_que_sa_facture_se_rend`.
+- **Mutations** (journal `e858a2/mut-*.log`), chacune rouge puis rétablie : M-A1 (étape 4 retirée) → 5
+  rouges dont `rappel_complet…` et `un_rappel_se_rend…` ; M-A2 (étape 3 jouée avant l'étape 1) →
+  `le_repli_s_arrete…` ; M-A3 (« déjà réglé » coupé au lieu d'omis) → `la_ligne_condensee…` et
+  `rappel_complet…` ; M-A5 (frais omis hors ligne du total) → `la_ligne_condensee…` (« fr complet : frais
+  absents ») et `un_rappel_garde…` (« it étape 4 : frais ») ; M-A4 (reste omis de la ligne condensée) →
+  `un_rappel_garde…` (« fr étape 4 : montant dû ») ; M-A4 bis (échéance retirée de l'en-tête d'un rappel)
+  → `un_rappel_garde…` (« fr étape 0 : échéance ») ; M-A6a (repli à l'étape 0 pour une pièce non codée) →
+  `le_rappel_d_une_piece…` (TooManyLines) ; M-A6b (pied compact forcé au rappel) → `le_rappel_d_une_piece…`
+  (pied différent) ; M-B2 (règle de méthode hors assujettissement) → la ligne « non assujettie » du cœur,
+  (e) et (a, 2023). **M-B1** (règle à la seule branche `Achat`) est l'état de la tête : sa preuve est le
+  journal `rouge.log` (cœur, (a), (c), (d), (d′), (f) rouges) ; (f′) n'y rougit pas (voir étape 0).
+- **Gates réellement exécutés** (au commit de code `4c6d8cf4f`, dernier commit de code) :
+  `cargo fmt --all -- --check` vert ; `lourd.sh 8a2 clippy cargo clippy --workspace --all-targets -- -D
+  warnings` vert (sur `8252319f2`), puis `leger.sh 8a2 clippy-final cargo clippy -p kesh-qrbill --all-targets
+  -- -D warnings` vert au commit `4c6d8cf4f` (l'exemple compris) ; nextest
+  complète `place.sh 2 nextest.sh 8a2 final` : **9099 exécutés, 9099 passés, 31 ignorés** ; `front.sh 8a2
+  final` : check, lint-i18n-ownership, build verts, Vitest **9319 tests, 527 fichiers** ; E2E partiel
+  `place.sh 2 e2e.sh 8a2 e2e-final 3859` (fr_CH) sur `reminders`, `dunning-roundtrip`, `reminder-fees`,
+  `reminder-batch-refus-pdf`, `provider-vat-review`, `vat-assistant` : **33 passés**, 0 échec.
+- **Captures** (thème clair, PDF et PNG, `85-8a2/captures/`) : étape 0 `85-8a2-rappel-etape-0`, étape 1
+  `…-0m-1l`, étape 2 `…-0m-2l`, étape 3 `…-0m-3l` et `…-0m-4l`, étape 4 `…-0m-5l`, `…-1m-4l`, `…-1m-5l` ;
+  extraits recadrés `crop-*.png`.
+- **Écarts à la consigne d'outillage** : deux éditions de source hors de l'outil d'édition — le prédicat de
+  `proposer_code` (script d'une ligne, contenu identique à celui que l'outil aurait écrit) et l'import
+  `ReminderPdf` de l'exemple (`sed`). Signalés ; aucun effet sur le contenu.
+
 ### File List
+
+- `crates/kesh-qrbill/src/pdf.rs` (code + tests)
+- `crates/kesh-qrbill/examples/capture_qr_facture.rs` (captures)
+- `crates/kesh-core/src/accounting/vat_lines.rs`, `vat_lines_documents.rs`, `vat_lines_documents_tests.rs`
+- `crates/kesh-api/src/routes/invoice_pdf_service.rs` (commentaires seuls)
+- `crates/kesh-api/tests/common/tva_contrepartie.rs`, `contrepartie_tva_e2e.rs`,
+  `journal_entries_vat_e2e.rs`, `journal_entries_vat_assistant_e2e.rs`, `vat_recoding_e2e.rs`,
+  `vat_pairing_e2e.rs`
+- `frontend/src/lib/features/vat-codes/vat-code-select.ts` (commentaires seuls)
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex` (R059, l. 335), `rapports-comptables.tex`
+  (l. 954-957), `docs/api-external.md` (l. 1026-1041 « Achat sans impôt préalable », l. 1121 rappel, l. 3581
+  table des erreurs) — sites listés pour que 85-8b ne les réécrive pas.
 
 ## Change Log
 
@@ -684,3 +829,56 @@ Aucune dérogation à la règle de splitting (celle de 85-8a disparaît avec le 
   (`v0.26.1:crates/kesh-qrbill/src/pdf.rs:2159`, `if inv.vat_lines.is_empty() && rounding.is_zero()`), citer les lignes lues
   au Change Log. Statut `drafted`.
 - 2026-12-16 — **Validation close au plafond de huit passes** (orchestrateur ; règle de clôture au plafond) : la P8 a corrigé un MEDIUM (matrice du test `le_rappel_d_une_piece_d_avant_l_epic_se_rend` : arrondi seul, taux à 0 %) sans passe de plus ; **recontrôle obligatoire à l'étape 0 du développement**, ligne lue citée au Change Log (`pdf.rs:1383`, `v0.26.1:pdf.rs:2159`, et la matrice de l'AC-9-bis). Statut `ready-for-dev`.
+- 2026-12-17 — **Développement** (modèle A). Tests d'abord : `c2e016fa6` (12 rouges, 10 verts attendus,
+  `rouge.log`) ; code `8252319f2` ; documentation et captures `4c6d8cf4f` (dernier commit de code : l'exemple
+  des captures). Étape 0 et écarts au Dev Agent Record : recontrôle de la clôture au plafond (`pdf.rs:1383`,
+  `v0.26.1:pdf.rs:2159` cités ; l'ancien récapitulatif ne comptait jamais les taux nuls,
+  `v0.26.1:…/vat.rs:132` — formule `1 + k + r`, non `1 + k + z + r`, conclusion inchangée) ; matrice de
+  l'AC-9-bis jouée (168 cas, tous rendus) ; aucune régression restante, pré-filtre renvoyé à #1374 ; (f′)
+  figé sans pouvoir rougir (appariement aveugle à la proposition en TDFN et au forfait). Mutations M-A1 à
+  M-A6, M-B2 jouées rouges puis rétablies ; M-B1 = état de la tête (`rouge.log`). Gates : nextest complète
+  9099/9099 (31 ignorés), front vert (Vitest 9319), E2E partiel 33/33, clippy et fmt verts. Statut `review`.
+- 2026-12-17 — **Revue de code P1**, passe complète, modèle A. Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW, tous
+  du périmètre, prémisses relues au code et justes ; corrigés en un lot (règle : un LOW de la story se corrige dans
+  la story). LOW-1 : `DEFAULT_NOT_VALID` et la proposition disent aussi « non offert à la méthode » (le code sans
+  impôt préalable hors méthode effective) — `docs/api-external.md` (table et phrase de la proposition du recodage,
+  `GET /vat-codes/proposal`, `vatCodeId` de l'assistant), doc de `RaisonSansProposition::DefaultNotValid` et de
+  `classer_candidate`, doc de `get_vat_code_proposal`, manuel `ecritures-comptables.tex` (« défaut non valide pour
+  la méthode de l'année ») ; valeur grepée (`actif et valide pour la méthode`, `inactif ou non valide`,
+  `valide pour la méthode, sinon`) : les cinq sites traités, la clé i18n `vat-recoding-reason-default-not-valid`
+  laissée (son conseil reste juste). LOW-2 : test (f′) renommé
+  `l_appariement_ecarte_toute_ecriture_tdfn_avant_la_proposition`, doc précisant qu'il garde l'ordre du retour
+  anticipé `NET_RATE_VAT_LINE` et ne rougit pas sans le correctif ; AC-8 annoté. LOW-3 : annotation datée sous
+  l'AC-9-bis, formule corrigée `1 + k + r` (`v0.26.1:…/vat.rs:132`), texte d'origine laissé. LOW-4 :
+  `un_rappel_se_rend_des_que_sa_facture_se_rend` réassère la réciproque (facture refusée ⇒ rappel refusé).
+  LOW-5 : `un_rappel_garde_ce_qui_ne_disparait_jamais` exige le libellé des frais avec leur montant, quatre
+  langues, cinq étapes (libellé seul et montant sur la même ligne aux étapes 0 à 3, segment « libellé montant » à
+  l'étape 4 ; la note des frais, qui commence par le libellé en anglais, ne le satisfait pas). LOW-6 : constantes
+  `TABLEAU_GAUCHE`, `COL_QTY_X`, `COL_UNIT_X` (`pdf.rs`), employées par `draw_invoice_section`, `x_du_pied`,
+  `disposition_sous_le_total` et deux tests de largeur des conditions ; valeurs inchangées (20, 110, 130 mm) ; les
+  abscisses lues dans le PDF par les tests restent en clair (oracle indépendant). Rien rejeté, rien renvoyé en
+  issue. Production touchée : `pdf.rs` (constantes, sans changement de valeur) et commentaires de doc. Gates : fmt
+  vert ; clippy `--workspace --all-targets -D warnings` vert (sur l'état du lot, donc après 8252319f2) ; nextest
+  ciblé (`kesh-qrbill`, `kesh-core`, `vat_pairing_e2e`, `vat_recoding_e2e`) 1205/1205 (4 ignorés) ; nextest
+  complète 9099/9099 (31 ignorés). Aucun `.ts` ni écran touché : ni front ni E2E. Statut `review`.
+- 2026-12-17 — **Revue de code P2** (passe ciblée sur `952aba7b5`, modèle B, avec mutations décidées par le coordinateur) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW**. Mutations rougies puis rétablies : réciproque LOW-4 (`e858a2/mut-p2-1.log`), libellé des frais LOW-5 (`e858a2/mut-p2-2.log`). **Boucle close** : P1 0/0/0/6 (six LOW corrigés en un lot, `952aba7b5`) → P2c 0/0/0/0. Statut `done`.
+- 2026-12-17 — **Reprise de l'epic (85-8a1)** : fusion de `epic/tva-5-documents` (85-8a1 fusionnée, `ee45441d6`) dans
+  la branche de la story, commit de fusion `d99a7f8a5`. Trois conflits, de même forme : chaque story ajoutait un
+  test en fin de fichier, les deux partageant l'accolade fermante — `journal_entries_vat_assistant_e2e.rs`
+  (`tdfn_le_code_sans_impot_prealable_n_est_pas_propose` et `s8a1_un_code_d_achat_sur_un_produit_est_signale`),
+  `journal_entries_vat_e2e.rs` (`la_proposition_sans_contexte_suit_la_regle_de_methode` et le bloc 85-8a1 :
+  `vente_codee_sans_tva`, `s8a1_un_code_d_achat_sur_un_produit_est_signale`), `vat_recoding_e2e.rs`
+  (`le_code_sans_impot_prealable_n_est_propose_qu_en_methode_effective` et
+  `s8a1_un_code_d_achat_sur_un_produit_est_signale`). Résolution : les deux tests gardés, celui de 85-8a2 d'abord ;
+  aucun nom en double (fonctions recomptées par fichier), aucun renommage. Fusionnés sans conflit et relus :
+  `vat_lines.rs` (cœur), `vat_recoding.rs`, `diminutions_tva.rs`, `repositories/vat_lines.rs`,
+  `api-external.md`, `ecritures-comptables.tex`, `rapports-comptables.tex`, `facturation.tex`. Aucune
+  contradiction entre la règle de méthode (`offert_a_la_methode`, le code sans impôt préalable non proposé hors
+  méthode effective) et l'avertissement `VAT_PURCHASE_CODE_ON_REVENUE` / le repli `purchase_code_on_sale` :
+  l'une règle ce qui est **proposé**, l'autre signale ce qui est **porté** par une ligne de produit, quelle que
+  soit la méthode ; le test de recodage de 85-8a1 pose un code d'achat sans catégorie en défaut d'un produit dans
+  une année en méthode effective, où la règle de 85-8a2 le laisse proposé — il reste valide ; les autres tests de
+  85-8a1 passent des codes explicites. Gates : `cargo fmt --check` vert ; clippy `--workspace --all-targets -D
+  warnings` vert (`e858a2/clippy-res.log`) ; nextest ciblé (`journal_entries_vat_assistant_e2e`,
+  `journal_entries_vat_e2e`, `vat_recoding_e2e`, `kesh-core`, `kesh-qrbill`) 1227/1227, 4 ignorés
+  (`e858a2/res.log`). Gate complet à l'intégration.

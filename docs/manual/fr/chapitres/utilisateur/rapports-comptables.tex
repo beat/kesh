@@ -953,8 +953,10 @@ bancaires, facture d'un fournisseur non assujetti --- porte, elle aussi, un code
 sans ligne de TVA, et la ligne n'entre dans aucun chiffre du décompte. Une telle ligne ne porte jamais de
 TVA~: une TVA facturée saisie, ou une ligne de TVA seule sous ce code, est refusée --- une TVA à déduire
 appelle un code d'impôt préalable. Posé comme code par défaut d'un compte de charge, il est proposé à la
-saisie comme tout autre code, sauf sur une ligne qui porte une TVA. Une facture fournisseur ne le propose
-pas dans une année au taux de la dette fiscale nette ou au taux forfaitaire. Si le fournisseur est établi hors
+saisie comme tout autre code, sauf sur une ligne qui porte une TVA. Dans une année au taux de la dette
+fiscale nette ou au taux forfaitaire, Kesh ne le propose nulle part (saisie d'une écriture, assistant TVA,
+rapprochement bancaire, frais d'un prestataire de paiement, recodage, facture fournisseur)~; hors
+inscription, il reste proposé. Si le fournisseur est établi hors
 de Suisse et du Liechtenstein (pays de son adresse), Kesh le \textbf{signale}, sans refuser~: une
 prestation acquise à l'étranger relève peut-être de l'impôt sur les acquisitions, et se saisit alors
 avec un code d'acquisition.

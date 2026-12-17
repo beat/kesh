@@ -1820,6 +1820,45 @@ async fn mesure_d_un_lot_plein(pool: MySqlPool) {
     );
 }
 
+/// Story 85-8a2 (AC-6, AC-7 (f), C-8a2-5) — le recodage suit la règle de méthode : une
+/// ligne de charge d'une année en TDFN dont le compte a pour défaut le code d'achat « sans
+/// impôt préalable » (genre `purchase`, ni catégorie ni chiffre, valable en toutes
+/// méthodes) n'est plus proposée à ce code (`DEFAULT_NOT_VALID`) ; dans une année en
+/// méthode effective, elle l'est.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_code_sans_impot_prealable_n_est_propose_qu_en_methode_effective(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    inscrire(
+        &pool,
+        &c,
+        d(2021, 1, 1),
+        &[
+            (2024, VatMethod::NetTaxRate, VatConsideration::Agreed),
+            (2025, VatMethod::Effective, VatConsideration::Agreed),
+        ],
+    )
+    .await;
+    let sansip = code(&pool, &c, "SIP", "purchase", None, (true, true, true)).await;
+    poser_defaut(&pool, c.compte("4000"), sansip).await;
+    let lignes = [
+        (c.compte("4000"), "10.00", "0"),
+        (c.compte("1000"), "0", "10.00"),
+    ];
+    let (tdfn, _, lt) = ecrire(&c, "2024-03-02", &lignes).await;
+    let page = lire_2024(&c).await;
+    assert_eq!(
+        ligne(ecriture(&page, tdfn), lt[0])["proposal"],
+        json!({ "vatCodeId": null, "reason": "DEFAULT_NOT_VALID" })
+    );
+    let (eff, _, le) = ecrire(&c, "2025-03-02", &lignes).await;
+    let (s, page) = lire(&c, "from=2025-01-01&to=2025-12-31").await;
+    assert_eq!(s, 200, "{page}");
+    assert_eq!(
+        ligne(ecriture(&page, eff), le[0])["proposal"]["vatCodeId"],
+        sansip
+    );
+}
+
 /// Story 85-8a1 (AC-4, AC-7 c) — un code d'achat proposé (défaut du compte) ou
 /// choisi pour la ligne d'un produit : la vérification à blanc (`check`) et
 /// l'application rendent `VAT_PURCHASE_CODE_ON_REVENUE`, l'audit du geste le

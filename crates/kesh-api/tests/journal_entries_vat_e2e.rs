@@ -1368,6 +1368,63 @@ async fn la_proposition_refuse_les_parametres_mal_formes(pool: MySqlPool) {
     assert_eq!(s, 404);
 }
 
+/// Story 85-8a2 (AC-6, AC-7 (a) et (b), C-8a2-2, C-8a2-3) — la proposition **sans
+/// contexte** (`GET /vat-codes/proposal?accountId=…&date=…`, l'appel de la saisie d'une
+/// écriture) suit la règle de méthode du code d'achat « sans impôt préalable » (genre
+/// `purchase`, suisse, ni catégorie ni chiffre ; valable en toutes méthodes) posé en
+/// défaut d'un compte de charge : proposé en méthode effective, **non proposé** en TDFN ni
+/// au taux forfaitaire (`vatCodeId: null`), proposé hors assujettissement (il ne demande
+/// pas l'assujettissement).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_proposition_sans_contexte_suit_la_regle_de_methode(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let cid = c.seeded.company_id;
+    assujettir(
+        &pool,
+        cid,
+        d(2024, 1, 1),
+        &[
+            (2024, VatMethod::Effective),
+            (2025, VatMethod::NetTaxRate),
+            (2026, VatMethod::FlatRate),
+        ],
+    )
+    .await;
+    let sansip: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, form_box, \
+         valid_effective, valid_net_tax_rate, valid_flat_rate, deductible_pct) \
+         VALUES (?, 'SIP', 'Libellé', 'purchase', NULL, NULL, TRUE, TRUE, TRUE, 0) RETURNING id",
+    )
+    .bind(cid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let compte = c.seeded.accounts["4000"];
+    defaut(&pool, compte, sansip).await;
+    let url = |date: &str| format!("/api/v1/vat-codes/proposal?accountId={compte}&date={date}");
+    for (date, attendu) in [
+        (
+            "2024-03-02",
+            json!({ "vatCodeId": sansip, "source": "account", "method": "effective", "acquisitionCodeId": null }),
+        ),
+        (
+            "2025-03-02",
+            json!({ "vatCodeId": null, "source": null, "method": "net_tax_rate", "acquisitionCodeId": null }),
+        ),
+        (
+            "2026-03-02",
+            json!({ "vatCodeId": null, "source": null, "method": "flat_rate", "acquisitionCodeId": null }),
+        ),
+        (
+            "2023-03-02",
+            json!({ "vatCodeId": sansip, "source": "account", "method": null, "acquisitionCodeId": null }),
+        ),
+    ] {
+        let (s, b) = get(&c, &url(date)).await;
+        assert_eq!((s, b), (200, attendu), "{date}");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Story 85-8a1 (AC-4, AC-7 a) — un code d'achat sur un compte de produit
 // ---------------------------------------------------------------------------

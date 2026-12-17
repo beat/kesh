@@ -20,6 +20,9 @@
 //! français et en allemand), exportation (mention, sans pied), prestation à l'étranger à un
 //! client de l'UE (mention 221, N° TVA du client, pays), avoir, pièce ancienne au format
 //! compact, émetteur assujetti sans IDE (N° TVA dans le bloc de droite).
+//!
+//! Story 85-8a2 (T7) : les rappels `85-8a2-rappel-*.pdf`, en français — une facture codée de
+//! une à sept lignes, bloc complet : les étapes 0 à 4 du repli du bloc du rappel.
 
 use std::path::PathBuf;
 
@@ -28,7 +31,7 @@ use kesh_qrbill::fixtures::{piece_de_test, pied_code, pied_par_ligne};
 use kesh_qrbill::validation::build_qrr;
 use kesh_qrbill::{
     Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LangueTaux, LinePdfKind,
-    MentionTva, QrBillData, QrBillI18n, Reference, generate_credit_note_pdf_with_date,
+    MentionTva, QrBillData, QrBillI18n, Reference, ReminderPdf, generate_credit_note_pdf_with_date,
     generate_qr_bill_pdf_with_date,
 };
 use printpdf::OffsetDateTime;
@@ -425,6 +428,46 @@ fn pieces_49_1b() -> Vec<(&'static str, bool, InvoicePdfData)> {
     ]
 }
 
+/// Story 85-8a2 (T7) — les rappels de la recette du repli : une facture codée à un taux, avec
+/// ou sans mention, conditions de paiement longues, bloc complet (réglé 1000.00, reste 286.20,
+/// frais 20.00), de une à sept lignes : selon la place, le rendu passe par les étapes 0 à 4 du
+/// repli. Nom : `85-8a2-rappel-<mentions>m-<lignes>l`.
+fn pieces_85_8a2() -> Vec<(String, InvoicePdfData)> {
+    let mut out = Vec::new();
+    for mentions in [0usize, 1] {
+        for n in 1..=7 {
+            let lignes: Vec<InvoiceLinePdf> = (1..=n)
+                .map(|i| ligne_85(&format!("Prestation {i}"), 10_000, 810))
+                .collect();
+            out.push((
+                format!("85-8a2-rappel-{mentions}m-{n}l"),
+                InvoicePdfData {
+                    invoice_number: format!("F-2026-02{n:02}"),
+                    pied: pied_code(&lignes, Decimal::ZERO, 1),
+                    lines: lignes,
+                    mentions: [MentionTva::ALetranger][..mentions].to_vec(),
+                    payment_terms: Some(
+                        "Payable dans les trente jours, net, par virement sur le compte \
+                         indiqué ci-dessous, sans escompte"
+                            .into(),
+                    ),
+                    reminder: Some(ReminderPdf {
+                        amount_settled: Decimal::new(100_000, 2),
+                        amount_due: Decimal::new(28_620, 2),
+                        fees: Decimal::new(2_000, 2),
+                    }),
+                    ..facture()
+                },
+            ));
+        }
+    }
+    // L'étape 0 : une ligne, conditions courtes — le bloc complet sous le total.
+    let mut etape_0 = out[0].1.clone();
+    etape_0.payment_terms = Some("30 jours net".into());
+    out.push(("85-8a2-rappel-etape-0".into(), etape_0));
+    out
+}
+
 fn main() {
     let dossier: PathBuf = std::env::args_os()
         .nth(1)
@@ -483,6 +526,22 @@ fn main() {
             generate_qr_bill_pdf_with_date(&donnees, &corps, &i18n, date)
         }
         .expect("PDF 85-6 rendu");
+        let chemin = dossier.join(format!("{nom}.pdf"));
+        std::fs::write(&chemin, pdf).expect("PDF écrit");
+        println!("{}", chemin.display());
+    }
+    // Story 85-8a2 — les rappels du repli ; une pièce dont la facture ne loge plus est sautée.
+    let fr_taux = QrBillI18n::depuis_ftl(LANGUES[0].1).avec_langue_taux(LangueTaux::Fr);
+    for (nom, corps) in pieces_85_8a2() {
+        let r = corps.reminder.clone().expect("un rappel");
+        let donnees = QrBillData {
+            amount: Some(r.amount_due + r.fees),
+            unstructured_message: Some(format!("Rappel 1 de la facture {}", corps.invoice_number)),
+            ..base.clone()
+        };
+        let Ok(pdf) = generate_qr_bill_pdf_with_date(&donnees, &corps, &fr_taux, date) else {
+            continue;
+        };
         let chemin = dossier.join(format!("{nom}.pdf"));
         std::fs::write(&chemin, pdf).expect("PDF écrit");
         println!("{}", chemin.display());
