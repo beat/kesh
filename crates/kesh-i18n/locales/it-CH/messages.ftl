@@ -6226,6 +6226,8 @@ error-invoice-unpriced-line-vat-field = Riga { $line }: una riga di commento o d
 error-contact-vat-number-invalid-swiss = Numero IVA svizzero non valido: si scrive CHE seguito da nove cifre (CHE-123.456.789), con una cifra di controllo corretta.
 error-contact-vat-number-invalid-foreign = Numero IVA non valido: conta da 2 a 20 lettere o cifre, spazi, punti e trattini esclusi.
 error-designated-account-wrong-role = Il conto { $account }, designato come { $setting } in Amministrazione → Fatturazione, non ha il ruolo di IVA dovuta nel piano dei conti; una fattura codificata vi registra la sua IVA.
+# Story 85-8b (AC-2) — frase d’azione del rifiuto per ruolo (non per tipo)
+error-designated-account-wrong-role-action = Nulla è stato registrato. Un amministratore deve correggere l’impostazione interessata — designare un conto del passivo che abbia il ruolo di IVA dovuta, oppure restituire al conto questo ruolo nel piano dei conti —, poi l’operazione potrà essere rilanciata così com’è.
 # Story 85-7a — fatture fornitore codificate
 error-supplier-line-vat-not-below-gross = Riga { $line }: l’IVA fatturata deve essere inferiore all’importo IVA inclusa della riga.
 error-supplier-line-vat-not-allowed = Riga { $line }: una riga d’acquisto di prestazioni o di sola IVA non porta IVA fatturata.

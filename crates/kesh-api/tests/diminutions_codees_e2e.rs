@@ -1640,11 +1640,16 @@ fn repli_code_d_achat() -> Value {
 /// avertit `VAT_PURCHASE_CODE_ON_REVENUE` (AC-7 f, écriture de facture) ;
 /// l'avoir ne recopie pas le code : il se replie, signalé en réponse et à
 /// l'audit (AC-1, AC-7 d) ; ni `SALE_VAT_NOT_FOUND` ni `500`.
+///
+/// Story 85-8b (AC-1 b, T-2, C-8b-11) — le test HTTP de 85-8a1 (son AC-2 c),
+/// repris sous ce nom et complété : le code d'achat est `SANSIP` (genre
+/// `purchase`, sans chiffre ni catégorie), et aucune ligne — écriture de l'avoir,
+/// lignes de l'avoir — ne le porte.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn s8a1_l_avoir_ne_recopie_pas_un_code_d_achat(pool: MySqlPool) {
+async fn sansip_jamais_herite_par_un_avoir(pool: MySqlPool) {
     let m = monter(&pool).await;
     let cid = m.c.seeded.company_id;
-    let achat = code(&pool, cid, ("AF", "CH"), "purchase", None, None).await;
+    let achat = code(&pool, cid, ("SANSIP", "CH"), "purchase", None, None).await;
     let (id, v) = facture(
         &m,
         "2025-03-10",
@@ -1705,5 +1710,180 @@ async fn s8a1_l_avoir_ne_recopie_pas_un_code_d_achat(pool: MySqlPool) {
     let (_, g) = get(&m.c, &format!("/api/v1/credit-notes/{}", cn["id"])).await;
     for l in g["lines"].as_array().unwrap() {
         assert_ne!(l["vatCodeId"], json!(achat), "ligne d'avoir : {g}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Story 85-8b (AC-1) — `SANSIP` jamais sur une vente, ni hérité par un solde
+// ---------------------------------------------------------------------------
+
+/// Le code « sans impôt préalable » du montage : genre `purchase`, sans chiffre
+/// ni catégorie (le geste de `common/tva.rs`, jamais un nom en dur côté production).
+async fn code_sansip(m: &M) -> i64 {
+    code(
+        &m.c.pool,
+        m.c.seeded.company_id,
+        ("SANSIP", "CH"),
+        "purchase",
+        None,
+        None,
+    )
+    .await
+}
+
+/// Story 85-8b (AC-1 a, T-1) — un code d'achat (`SANSIP`) sur une ligne de
+/// facture client est refusé `400 VAT_SALE_CODE_EXPECTED` à la création, à la
+/// modification et à la validation (ligne retouchée en base : l'API ne permet
+/// pas de la poser) ; rien n'est écrit, aucun numéro consommé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn sansip_refuse_sur_une_ligne_de_facture_client(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let sansip = code_sansip(&m).await;
+    let corps = |code: i64| {
+        json!({ "contactId": m.client, "date": "2025-03-10",
+            "lines": [ligne(code, "100", "8.1")] })
+    };
+    let nombre = || async {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM invoices WHERE company_id = ?")
+            .bind(m.c.seeded.company_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+
+    // Création.
+    let avant = nombre().await;
+    let (s, e) = post(&m.c, "/api/v1/invoices", corps(sansip)).await;
+    assert_eq!((s, code_erreur(&e)), (400, "VAT_SALE_CODE_EXPECTED"), "{e}");
+    assert_eq!(nombre().await, avant, "aucune facture créée");
+
+    // Modification d'un brouillon valide.
+    let (s, b) = post(&m.c, "/api/v1/invoices", corps(m.codes.normal)).await;
+    assert_eq!(s, 201, "{b}");
+    let id = b["id"].as_i64().unwrap();
+    let v0 = version(&m, id).await;
+    let mut modif = corps(sansip);
+    modif["version"] = v0.clone();
+    let (s, e) = envoyer(
+        &m.c,
+        reqwest::Method::PUT,
+        &format!("/api/v1/invoices/{id}"),
+        modif,
+    )
+    .await;
+    assert_eq!((s, code_erreur(&e)), (400, "VAT_SALE_CODE_EXPECTED"), "{e}");
+    let (_, g) = get(&m.c, &format!("/api/v1/invoices/{id}")).await;
+    assert_eq!(g["version"], v0, "{g}");
+    assert_eq!(g["lines"][0]["vatCodeId"], json!(m.codes.normal), "{g}");
+
+    // Validation d'un brouillon dont la ligne est retouchée en base.
+    sqlx::query("UPDATE invoice_lines SET vat_code_id = ? WHERE invoice_id = ?")
+        .bind(sansip)
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let ecritures = || async {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM journal_entries WHERE company_id = ?")
+            .bind(m.c.seeded.company_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let avant = ecritures().await;
+    let (s, e) = post(&m.c, &format!("/api/v1/invoices/{id}/validate"), json!({})).await;
+    assert_eq!((s, code_erreur(&e)), (400, "VAT_SALE_CODE_EXPECTED"), "{e}");
+    assert_eq!(ecritures().await, avant, "aucune écriture");
+    let (_, g) = get(&m.c, &format!("/api/v1/invoices/{id}")).await;
+    assert_eq!(g["status"], "draft", "{g}");
+    assert!(
+        g["invoiceNumber"].is_null() && g["journalEntryId"].is_null(),
+        "aucun numéro consommé : {g}"
+    );
+    assert_eq!(g["version"], v0, "{g}");
+}
+
+/// Story 85-8b (AC-1 c, T-3, C-8b-12) — un solde ne recopie jamais `SANSIP`.
+/// La version codée d'un solde se bâtit sur les lignes de la **facture** : la
+/// ligne `EX` est retouchée dans `invoice_lines` **et** dans l'écriture de vente
+/// (sans changer montant ni taux) ; la nature est un compte de **produit**
+/// (`nature_de_produit`), sans quoi la base de la part sans TVA ne s'écrirait pas
+/// codée et le test serait vide. Deux factures : escompte, puis perte. Ni `409`
+/// ni `500` ; repli signalé (réponse et audit) ; aucun `untaxed_part` ; aucune
+/// ligne ni part `vatShares` ne porte `SANSIP`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn sansip_jamais_herite_par_un_solde(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let sansip = code_sansip(&m).await;
+    nature_de_produit(&m).await;
+    for (nature, regle) in [("discount", "140"), ("bad_debt", "100")] {
+        let (id, v) = facture(
+            &m,
+            "2025-03-10",
+            vec![
+                ligne(m.codes.normal, "100", "8.1"),
+                ligne(m.codes.export, "50", "0"),
+            ],
+        )
+        .await;
+        let n = sqlx::query(
+            "UPDATE invoice_lines SET vat_code_id = ? WHERE invoice_id = ? AND vat_code_id = ?",
+        )
+        .bind(sansip)
+        .bind(id)
+        .bind(m.codes.export)
+        .execute(&pool)
+        .await
+        .unwrap()
+        .rows_affected();
+        assert_eq!(n, 1, "montage : ligne EX de la facture");
+        let n = sqlx::query(
+            "UPDATE journal_entry_lines SET vat_code_id = ? WHERE entry_id = ? \
+             AND vat_code_id = ? AND vat_role = 'base'",
+        )
+        .bind(sansip)
+        .bind(je(&v))
+        .bind(m.codes.export)
+        .execute(&pool)
+        .await
+        .unwrap()
+        .rows_affected();
+        assert_eq!(n, 1, "montage : base EX de l'écriture de vente");
+        regler(&m, id, regle, "2025-04-15").await;
+        let (s, w) = solder(&m, id, nature, "2025-04-16").await;
+        assert!(
+            s != 500 && code_erreur(&w) != "SALE_VAT_NOT_FOUND",
+            "{nature} : montage à reprendre : {w}"
+        );
+        assert_eq!(s, 200, "{nature} : {w}");
+        let avertissements = w["warnings"].as_array().unwrap();
+        assert!(
+            avertissements.contains(&repli_code_d_achat()[0]),
+            "{nature} : repli signalé : {w}"
+        );
+        assert!(
+            !avertissements
+                .iter()
+                .any(|a| a["details"]["reason"] == "untaxed_part"),
+            "{nature} : la base de la part EX a été construite, puis repliée : {w}"
+        );
+        let audit = trace(&pool, "invoice.written_off", id).await;
+        assert!(
+            audit["vatWarnings"]
+                .as_array()
+                .is_some_and(|a| a.contains(&repli_code_d_achat()[0])),
+            "{nature} : {audit}"
+        );
+        let l = lignes(&pool, je(&w)).await;
+        assert!(
+            l.iter().all(|x| x.3 != Some(sansip)),
+            "{nature} : aucune ligne SANSIP : {l:?}"
+        );
+        let (_, liste) = get(&m.c, &format!("/api/v1/invoices/{id}/settlements")).await;
+        for r in liste.as_array().unwrap() {
+            for p in r["vatShares"].as_array().into_iter().flatten() {
+                assert_ne!(p["vatCodeId"], json!(sansip), "{nature} : {liste}");
+            }
+        }
     }
 }

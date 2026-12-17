@@ -6231,6 +6231,8 @@ error-invoice-unpriced-line-vat-field = Line { $line }: a comment or heading lin
 error-contact-vat-number-invalid-swiss = Invalid Swiss VAT number: it is written CHE followed by nine digits (CHE-123.456.789), with a correct check digit.
 error-contact-vat-number-invalid-foreign = Invalid VAT number: it has 2 to 20 letters or digits, spaces, dots and hyphens not counted.
 error-designated-account-wrong-role = Account { $account }, designated as { $setting } in Administration → Invoicing, does not carry the VAT payable role in the chart of accounts; a coded invoice posts its VAT to it.
+# Story 85-8b (AC-2) — action sentence of the role refusal (not the type)
+error-designated-account-wrong-role-action = Nothing has been saved. An administrator must correct the setting concerned — designate a liability account that carries the VAT payable role, or give the account that role back in the chart of accounts — and the operation can then be run again as it is.
 # Story 85-7a — coded supplier invoices
 error-supplier-line-vat-not-below-gross = Line { $line }: the invoiced VAT must be lower than the line amount including VAT.
 error-supplier-line-vat-not-allowed = Line { $line }: an acquisition line or a VAT-only line carries no invoiced VAT.

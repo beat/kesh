@@ -3951,10 +3951,21 @@ fn designated_account_wrong_type_response(
             t_args("error-designated-account-wrong-type", &fallback, &args)
         })
         .collect();
-    phrases.push(t(
-        "error-designated-account-wrong-type-action",
-        "Rien n’a été enregistré. Un administrateur doit corriger le réglage concerné — désigner un compte du bon type, ou rendre au compte son type d’origine —, puis l’opération pourra être relancée telle quelle.",
-    ));
+    // Story 85-8b (AC-2, C-8b-3) — la phrase d'action parle du rôle quand tous
+    // les comptes refusés le sont pour leur rôle ; sinon (type seul, ou liste
+    // mêlée) celle du type. Un littéral de repli entier par clé (garde G9).
+    let action = if accounts.iter().all(|a| a.role.is_some()) {
+        t(
+            "error-designated-account-wrong-role-action",
+            "Rien n’a été enregistré. Un administrateur doit corriger le réglage concerné — désigner un compte de passif qui porte le rôle de TVA due, ou rendre ce rôle au compte, au plan comptable —, puis l’opération pourra être relancée telle quelle.",
+        )
+    } else {
+        t(
+            "error-designated-account-wrong-type-action",
+            "Rien n’a été enregistré. Un administrateur doit corriger le réglage concerné — désigner un compte du bon type, ou rendre au compte son type d’origine —, puis l’opération pourra être relancée telle quelle.",
+        )
+    };
+    phrases.push(action);
     let body = serde_json::json!({
         "error": {
             "code": "DESIGNATED_ACCOUNT_WRONG_TYPE",
@@ -11671,6 +11682,63 @@ mod tests {
                     attendu,
                     "repli de {key} et {{position}}"
                 );
+            }
+        }
+    }
+
+    /// Story 85-8b (AC-2, T-6, C-8b-3) — la phrase d'action du refus
+    /// `DESIGNATED_ACCOUNT_WRONG_TYPE` : celle du **rôle** quand tous les comptes
+    /// refusés le sont pour leur rôle ; celle du **type** sinon (type seul, ou
+    /// liste mêlée, non atteignable aujourd'hui) ; code et `details` inchangés.
+    #[tokio::test]
+    async fn la_phrase_d_action_suit_la_nature_des_refus() {
+        use kesh_db::entities::AccountType;
+        use kesh_db::errors::{
+            DesignatedSetting, RoleRefuse, WrongTypeDesignatedAccount, WrongTypeDesignatedAccounts,
+        };
+        let role = WrongTypeDesignatedAccount {
+            account_id: 1,
+            account_number: "2200".into(),
+            setting: DesignatedSetting::VatPayable,
+            expected_type: AccountType::Liability,
+            actual_type: AccountType::Liability,
+            role: Some(RoleRefuse {
+                expected: "VatPayable",
+                actual: None,
+            }),
+        };
+        let type_seul = WrongTypeDesignatedAccount {
+            account_id: 2,
+            account_number: "1100".into(),
+            setting: DesignatedSetting::Receivable,
+            expected_type: AccountType::Asset,
+            actual_type: AccountType::Liability,
+            role: None,
+        };
+        let phrase_de_type =
+            "désigner un compte du bon type, ou rendre au compte son type d’origine";
+        let phrase_de_role = "qui porte le rôle de TVA due, ou rendre ce rôle au compte";
+        for (cas, comptes, de_role) in [
+            ("rôle seul", vec![role.clone()], true),
+            ("type seul", vec![type_seul.clone()], false),
+            ("mêlé", vec![role, type_seul], false),
+        ] {
+            let resp =
+                designated_account_wrong_type_response(&WrongTypeDesignatedAccounts::new(comptes));
+            let (status, body) = response_body(resp).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{cas}");
+            assert_eq!(
+                body["error"]["code"], "DESIGNATED_ACCOUNT_WRONG_TYPE",
+                "{cas}"
+            );
+            let message = body["error"]["message"].as_str().unwrap();
+            let action = &message[message.rfind("Rien n’a été enregistré").expect(cas)..];
+            if de_role {
+                assert!(action.contains(phrase_de_role), "{cas} : {message}");
+                assert!(!action.contains("type"), "{cas} : {message}");
+            } else {
+                assert!(action.contains(phrase_de_type), "{cas} : {message}");
+                assert!(!action.contains("rôle"), "{cas} : {message}");
             }
         }
     }

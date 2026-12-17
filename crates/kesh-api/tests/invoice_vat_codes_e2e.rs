@@ -1360,9 +1360,19 @@ async fn un_compte_de_tva_due_sans_le_role_est_refuse_en_le_nommant(pool: MySqlP
             Some(&attendu),
             "{e}"
         );
+        let message = e["error"]["message"].as_str().unwrap();
+        assert!(message.contains("2200"), "le message nomme le compte : {e}");
+        // Story 85-8b (AC-2) — la phrase d'action d'un refus de rôle parle du
+        // rôle, jamais du « type » : dernière phrase (celle qui commence par
+        // « Rien n’a été enregistré »).
+        let action = message
+            .rfind("Rien n’a été enregistré")
+            .map(|i| &message[i..])
+            .unwrap_or_else(|| panic!("phrase d'action absente : {e}"));
+        assert!(action.contains("rôle"), "phrase d'action de rôle : {e}");
         assert!(
-            e["error"]["message"].as_str().unwrap().contains("2200"),
-            "le message nomme le compte : {e}"
+            !message.contains("bon type") && !message.contains("type d’origine"),
+            "aucun conseil de type pour un refus de rôle : {e}"
         );
         // Rien n'est écrit, aucun numéro consommé.
         let (_, g) = get(&m.c, &format!("/api/v1/invoices/{id}")).await;

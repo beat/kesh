@@ -6325,6 +6325,8 @@ error-invoice-unpriced-line-vat-field = Ligne { $line } : une ligne de commentai
 error-contact-vat-number-invalid-swiss = Numéro TVA suisse invalide : il s’écrit CHE suivi de neuf chiffres (CHE-123.456.789), avec un chiffre de contrôle juste.
 error-contact-vat-number-invalid-foreign = Numéro TVA invalide : il compte de 2 à 20 lettres ou chiffres, espaces, points et tirets non comptés.
 error-designated-account-wrong-role = Le compte { $account }, désigné comme { $setting } dans Administration → Facturation, ne porte pas le rôle de TVA due au plan comptable ; une facture codée y écrit sa TVA.
+# Story 85-8b (AC-2) — phrase d'action du refus de rôle (et non de type)
+error-designated-account-wrong-role-action = Rien n’a été enregistré. Un administrateur doit corriger le réglage concerné — désigner un compte de passif qui porte le rôle de TVA due, ou rendre ce rôle au compte, au plan comptable —, puis l’opération pourra être relancée telle quelle.
 # Story 85-7a — factures fournisseur codées
 error-supplier-line-vat-not-below-gross = Ligne { $line } : la TVA facturée doit être inférieure au montant TVA comprise de la ligne.
 error-supplier-line-vat-not-allowed = Ligne { $line } : une ligne d’acquisition ou de TVA seule ne porte pas de TVA facturée.

@@ -1145,7 +1145,7 @@ async fn une_ecriture_scindee_se_recode(pool: MySqlPool) {
 /// Story 85-8a1 (AC-4, AC-7 f) — le geste code la ligne de base d'un produit
 /// d'un code d'achat : `200`, `warnings` porte `VAT_PURCHASE_CODE_ON_REVENUE`,
 /// l'audit le retient. (L'écriture d'une facture : `diminutions_codees_e2e`,
-/// `s8a1_l_avoir_ne_recopie_pas_un_code_d_achat`.)
+/// `sansip_jamais_herite_par_un_avoir`, nom que lui a donné la Story 85-8b.)
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn s8a1_un_code_d_achat_sur_un_produit_est_signale(pool: MySqlPool) {
     let c = setup(&pool).await;
