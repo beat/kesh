@@ -212,7 +212,7 @@ puis code, `None` en dernier ; `pied` fusionne les deux sous-groupes d'un taux s
 - ⚠️ facture fournisseur : taux contrôlé contre la liste datée (`400 VAT_RATE_NOT_VALID_AT_DATE`, neuf sur cette
   route et sur la complétion d'une pièce importée, #396 a) ; `vatAmount` facultatif ;
 - ⚠️ l'avoir et le solde d'une facture contre-passent la TVA sur le compte de la vente : un refus neuf si elle est
-  introuvable (85-1) ; le solde ne rend plus `DESIGNATED_ACCOUNT_WRONG_TYPE` ni `CONFIGURATION_REQUIRED` pour la TVA
+  introuvable, `409 SALE_VAT_NOT_FOUND` (85-1) ; le solde ne rend plus `DESIGNATED_ACCOUNT_WRONG_TYPE` ni `CONFIGURATION_REQUIRED` pour la TVA
   due, et l'avoir n'exige plus de réglage de TVA due ;
 - ⚠️ les écritures des documents validés portent des lignes codées (attributs `vat` des lignes, une ligne de TVA par
   code au lieu d'une par taux) ;
@@ -245,7 +245,8 @@ puis code, `None` en dernier ; `pied` fusionne les deux sous-groupes d'un taux s
   depuis le code (avertissement `VAT_RATE_FROM_CODE`, `details { sent, applied, vatCodeId }`) ; `PUT /products/{id}`
   **sans `vatCodeId` efface le code** (remplacement complet) ; un `PUT` de brouillon qui ne change que le code ou le
   type de prix d'une ligne est désormais **enregistré** (il rendait `200` sans rien écrire) ; `GET /vat-codes/proposal`
-  accepte `context=sale_document` et `productId` (`productId` sans `context`, ou `context` inconnu : `400
+  accepte `context=sale_document` et `productId` (85-4a), ainsi que `context=purchase_document` (85-7a : proposition
+  d'une ligne de facture fournisseur, `vatCodeId: null` quand rien n'est proposé) (`productId` sans `context`, ou `context` inconnu : `400
   VALIDATION_ERROR` ; sans `context`, la route rend ce qu'elle rendait) ; `warnings` des factures (création,
   modification, validation ; `vatWarnings` à l'audit) : `VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`
   (`details { proposedVatCodeId, source, sent, codeRate }`), `VAT_CODE_COUNTRY_MISMATCH` (`details.case` :
@@ -383,7 +384,7 @@ La formule « la release de l'Epic 85 » se remplace au tag par son numéro.*
     `pricesIncludeVat`, `vatAmount`, `declaredBaseAmount`, `vatShares`, `warnings` (factures, avoirs, soldes),
     `reverseCharge` et `reverseChargeProposed` (factures), `reverseCharge` (codes TVA) ; clé `vatCodeId` dans la colonne
     `write_off_vat` et colonne `reverse_charge` des exports CSV `invoices` et `vat_codes` ; `GET /vat-codes/proposal`
-    accepte `context=sale_document` et `productId` ; `POST /vat-codes` admet un code `purchase` sans `formBox` ;
+    accepte `context=sale_document`, `context=purchase_document` et `productId` ; `POST /vat-codes` admet un code `purchase` sans `formBox` ;
     avertissements `VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, `VAT_CODE_COUNTRY_MISMATCH`,
     `VAT_AMOUNT_DEVIATION` (existant pour les écritures, désormais aussi sur les documents codés),
     `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX`, `REVERSE_CHARGE_CODE_UNCHECKED`,
