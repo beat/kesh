@@ -216,3 +216,20 @@ compte pas). Chacune sous sa fiche d'origine, qui fait foi pour son texte ; aucu
 Recompte (`LC_ALL=C`, 2026-12-17) : entrées déclarées par les fiches `85-*.md` (`grep -ohE '^- \*\*[CQ]-[0-9a-z]+-[0-9]+'`,
 uniques) : 310 ; toutes nommées au registre après report (`comm -12` : 310 ; `comm -23`, fiches moins registre : 0) ;
 report : 5 + 14 + 12 + 6 + 6 + 8 + 10 + 8 + 7 + 9 + 6 + 15 = 106 entrées, sans doublon dans cette section.
+
+## Décisions de l'orchestrateur sur le correctif #2167 (2026-12-17) — à appliquer à la reprise de `main`
+
+Le correctif #2167 (0.27.1, sans migration) code l'escompte et la perte d'un solde d'après l'écriture de vente
+**recodée**, taux par taux (ligne de TVA au débit, base déclarée, même forme que 85-5). Il entre dans `main` avant
+la reprise de l'Epic 85.
+
+- **Q-2167-1 — tranchée (orchestrateur)** : la reprise **garde** le codage de #2167 pour une vente recodée **sans**
+  lignes de document codées. **C-5-2 de 85-5 est amendée dans ce sens** (le repli « sans ligne de base codée » de
+  85-5 ne reprend pas la main sur une vente recodée par l'Epic 82) : sinon #2167 reviendrait pour toutes les factures
+  émises avant les documents codés. Les tests T1, T3, T6 et T8 de #2167 doivent passer dans la suite de l'Epic 85
+  après la fusion.
+- **Q-2167-2 — tranchée (orchestrateur)** : un solde daté d'une période déposée ne gagne **aucun refus neuf** dans
+  85-5 ; il se replie comme #2167 (écriture non codée, solde réussi), en attendant l'Epic 109, où les refus des
+  périodes déposées deviennent des avertissements.
+
+Aucun code n'est changé avant la reprise ; la résolution se fait à la fusion avec `main`.
