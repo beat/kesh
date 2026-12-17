@@ -1,6 +1,6 @@
 # Story 85-8a2 : Le rappel se rend toujours, et la règle de méthode vaut pour toute proposition
 
-Status: review
+Status: done
 
 *Epic 85 « Les documents codés » (TVA-5). Story **née du découpage de 85-8a** (décision du coordinateur du
 2026-12-16 : 85-8a → 85-8a1 + 85-8a2) ; elle reprend les **parties A et B** de 85-8a — le repli du rappel et
@@ -861,3 +861,4 @@ complète), `final/` (gate frontend), `e2e-final*` (E2E partiel), `capture.log`.
   vert ; clippy `--workspace --all-targets -D warnings` vert (sur l'état du lot, donc après 8252319f2) ; nextest
   ciblé (`kesh-qrbill`, `kesh-core`, `vat_pairing_e2e`, `vat_recoding_e2e`) 1205/1205 (4 ignorés) ; nextest
   complète 9099/9099 (31 ignorés). Aucun `.ts` ni écran touché : ni front ni E2E. Statut `review`.
+- 2026-12-17 — **Revue de code P2** (passe ciblée sur `952aba7b5`, modèle B, avec mutations décidées par le coordinateur) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW**. Mutations rougies puis rétablies : réciproque LOW-4 (`e858a2/mut-p2-1.log`), libellé des frais LOW-5 (`e858a2/mut-p2-2.log`). **Boucle close** : P1 0/0/0/6 (six LOW corrigés en un lot, `952aba7b5`) → P2c 0/0/0/0. Statut `done`.
