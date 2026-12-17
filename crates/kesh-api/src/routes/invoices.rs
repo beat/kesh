@@ -347,7 +347,7 @@ pub struct InvoiceResponse {
     /// brouillon, `footer.gross` (l'aperçu d'arrondi n'y entre pas, C-3-17).
     pub total_ttc: Decimal,
     /// Récapitulatif TVA par taux (#151), pour l'affichage « Sous-total HT →
-    /// TVA {taux}% → Total TTC ». Vide si aucune ligne taxée (0 % / hors champ).
+    /// TVA {taux} % → Total TTC ». Vide si aucune ligne taxée (0 % / hors champ).
     /// Story 85-3 : tiré du pied (`footer.vatByRate`), jamais d'un second calcul.
     pub vat_breakdown: Vec<VatBreakdownResponse>,
     /// Story 85-3 (AC-10) — la règle d'arrondi de la TVA, figée sur la pièce

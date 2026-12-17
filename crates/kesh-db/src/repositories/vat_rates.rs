@@ -1020,15 +1020,16 @@ mod tests {
         assert_eq!(PorteeTaux::Historique(d).jour(), d);
     }
 
-    /// Forme LaTeX d'un taux en centièmes de pour-cent : `810` → `8.1\%`, `0` → `0\%`.
+    /// Forme LaTeX d'un taux en centièmes de pour-cent : `810` → `8.1~\%`, `0` → `0~\%`
+    /// — une espace insécable avant « % » (Story 85-9, #2053, comme l'Epic 104).
     fn forme_latex(centiemes: i64) -> String {
         let entier = centiemes / 100;
         let decimales = format!("{:02}", centiemes % 100);
         let decimales = decimales.trim_end_matches('0');
         if decimales.is_empty() {
-            format!("{entier}\\%")
+            format!("{entier}~\\%")
         } else {
-            format!("{entier}.{decimales}\\%")
+            format!("{entier}.{decimales}~\\%")
         }
     }
 

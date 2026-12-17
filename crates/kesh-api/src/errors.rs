@@ -95,19 +95,11 @@ pub(crate) fn t(key: &str, default: &str) -> String {
 /// catalogue chargé : elle choisit aussi le séparateur décimal d'un taux écrit dans
 /// un message (`kesh_core::accounting::vat::taux_court`).
 pub(crate) fn locale_de_l_installation() -> &'static str {
-    locale_des_messages().dir_name()
-}
-
-/// La [`Locale`] des messages de l'installation (celle de [`t_args`]),
-/// `FrCh` sans catalogue chargé — pour écrire un taux d'un message par
-/// [`kesh_core::accounting::vat_lines::format_vat_rate`] et
-/// [`crate::helpers::langue_taux`] (Story 85-4b, revue P1, M1).
-pub(crate) fn locale_des_messages() -> Locale {
     I18N.read()
         .expect("I18N read lock")
         .as_ref()
-        .map(|(_, l)| *l)
-        .unwrap_or(Locale::FrCh)
+        .map(|(_, l)| l.dir_name())
+        .unwrap_or("fr-CH")
 }
 
 pub(crate) fn t_args(key: &str, default: &str, args: &FluentArgs<'_>) -> String {
@@ -3981,19 +3973,6 @@ fn designated_account_wrong_type_response(
     (StatusCode::BAD_REQUEST, Json(body)).into_response()
 }
 
-/// Les taux d'un message, écrits chacun par
-/// [`kesh_core::accounting::vat_lines::format_vat_rate`] dans la langue du
-/// message, « % » compris, et joints par « ; » en français (la virgule y est
-/// décimale), par « , » ailleurs (Story 85-4b, revue P1, M1).
-fn taux_d_un_message(rates: &[rust_decimal::Decimal], locale: Locale) -> String {
-    let langue = crate::helpers::langue_taux(locale);
-    rates
-        .iter()
-        .map(|r| kesh_core::accounting::vat_lines::format_vat_rate(r, langue))
-        .collect::<Vec<_>>()
-        .join(if locale == Locale::FrCh { " ; " } else { ", " })
-}
-
 /// Réponse **400 `VAT_RATE_NOT_VALID_AT_DATE`** (Story tva1-2a, #395) : un ou
 /// plusieurs taux de TVA hors vigueur à la date qui les juge. `details { date,
 /// rates, basis }` — la date en ISO, les taux normalisés
@@ -4010,13 +3989,21 @@ fn vat_rate_not_valid_at_date_response(
 ) -> Response {
     use kesh_db::errors::VatRateBasis as B;
     let ecrits: Vec<String> = rates.iter().map(kesh_db::errors::taux_affiche).collect();
-    // Story 85-4b (revue P1, M1) : le message écrit chaque taux, « % » compris, par
-    // la seule fonction serveur d'écriture d'un taux (`format_vat_rate`), dans la
-    // langue du message — « 8,1 % » (fr), « 8.1 % » (de, it, en ; 85-9), comme
-    // l'écran ; les gabarits ne portent plus de « % ». `details.rates` garde la forme
-    // normalisée de l'API (`taux_affiche`, « 8.10 »). Sans catalogue chargé, le
-    // repli est français.
-    let rates = taux_d_un_message(rates, locale_des_messages());
+    // Le message écrit chaque taux au séparateur de la langue de l'instance (« 8,1 »
+    // en français, « 8.1 » ailleurs, sans zéro final : `taux_court`) ; `details.rates`
+    // garde la forme normalisée de l'API (`taux_affiche`, « 8.10 »). Sans catalogue
+    // chargé, le repli est français.
+    let locale = locale_de_l_installation();
+    let rates = rates
+        .iter()
+        .map(|r| kesh_core::accounting::vat::taux_court(*r, locale))
+        .collect::<Vec<_>>()
+        // En français, la virgule décimale demande un autre séparateur de liste.
+        .join(if locale.starts_with("fr") {
+            " ; "
+        } else {
+            ", "
+        });
     let date_suisse = kesh_i18n::format_date(&date);
     let mut args = FluentArgs::new();
     args.set("rates", rates.clone());
@@ -4027,21 +4014,21 @@ fn vat_rate_not_valid_at_date_response(
             B::DocumentDate => t_args(
                 "error-vat-rate-not-valid-at-date",
                 &format!(
-                    "Taux de TVA hors vigueur au {date} : {rates}. Choisissez un taux valide à cette date ; pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; sinon (dont une date d’avant 2018, que le jeu ne couvre pas) il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas."
+                    "Taux de TVA hors vigueur au {date} : {rates} %. Choisissez un taux valide à cette date ; pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; sinon (dont une date d’avant 2018, que le jeu ne couvre pas) il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas."
                 ),
                 &args,
             ),
             B::InvoiceDate => t_args(
                 "error-vat-rate-not-valid-at-invoice-date",
                 &format!(
-                    "L’avoir reprend les taux de la facture du {date}. Taux refusés : {rates} (non en vigueur à cette date, ou désactivés depuis). Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; pour une date d’avant 2018 ou un taux jamais défini, il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas ; un taux désactivé ne se réactive pas depuis l’écran : seule une requête d’Administrateur en session à l’API le rétablit (PUT sur /api/v1/vat-rates/ suivi de l’identifiant du taux, actif à vrai, en renvoyant son libellé, sa fin de validité et sa version actuels)."
+                    "L’avoir reprend les taux de la facture du {date}. Taux refusés : {rates} % (non en vigueur à cette date, ou désactivés depuis). Pour une date de 2018 à 2023, l’administrateur installe le jeu suisse de codes TVA (Paramètres → Codes TVA → Installer le jeu suisse), qui en pose les taux ; pour une date d’avant 2018 ou un taux jamais défini, il saisit le taux daté (Paramètres → Taux de TVA), sous une catégorie que ce taux ne chevauche pas ; un taux désactivé ne se réactive pas depuis l’écran : seule une requête d’Administrateur en session à l’API le rétablit (PUT sur /api/v1/vat-rates/ suivi de l’identifiant du taux, actif à vrai, en renvoyant son libellé, sa fin de validité et sa version actuels)."
                 ),
                 &args,
             ),
             B::Today => t_args(
                 "error-vat-rate-not-valid-today",
                 &format!(
-                    "Taux de TVA non valable : {rates} (échu, désactivé ou inconnu de la société). Un article ne peut porter qu’un taux valide aujourd’hui ou plus tard ; choisissez un taux en vigueur."
+                    "Taux de TVA non valable : {rates} % (échu, désactivé ou inconnu de la société). Un article ne peut porter qu’un taux valide aujourd’hui ou plus tard ; choisissez un taux en vigueur."
                 ),
                 &args,
             ),
@@ -10048,22 +10035,6 @@ mod tests {
         assert_eq!(t("100"), "100.00");
         assert_eq!(t("0"), "0.00");
         assert_eq!(t("12.500"), "12.50");
-    }
-
-    /// Story 85-4b (revue P1, M1) — les taux de `VAT_RATE_NOT_VALID_AT_DATE`
-    /// s'écrivent comme à l'écran, « % » compris, pour chacun des taux.
-    #[test]
-    fn taux_d_un_message_comme_a_l_ecran_dans_les_quatre_langues() {
-        let taux: Vec<rust_decimal::Decimal> =
-            vec!["7.70".parse().unwrap(), "3.70".parse().unwrap()];
-        for (locale, attendu) in [
-            (Locale::FrCh, "7,7 % ; 3,7 %"),
-            (Locale::DeCh, "7.7 %, 3.7 %"),
-            (Locale::ItCh, "7.7 %, 3.7 %"),
-            (Locale::EnCh, "7.7 %, 3.7 %"),
-        ] {
-            assert_eq!(taux_d_un_message(&taux, locale), attendu, "{locale:?}");
-        }
     }
 
     async fn response_body(resp: Response) -> (StatusCode, serde_json::Value) {

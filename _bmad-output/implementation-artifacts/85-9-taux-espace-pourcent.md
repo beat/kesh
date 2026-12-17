@@ -49,9 +49,15 @@ périmètre par décision du coordinateur — voir le Change Log, « Complément
   seconde constante ni seconde exemption de la garde cp1252 (`EXEMPTIONS_CP1252` reste propre à `pdf/vat_form.rs` de
   104). La garde existante `l_ecriture_des_taux_ne_porte_ni_insecable_ni_hors_winansi` le tient.
 - **Fusion avec `main`** : les clés communes avec 104 (`vat-codes-select-option*`, `common-vat-rate-option-not-valid-at-date`,
-  `invoice-line-vat-rate-not-valid-at-date-error`) prennent ici le même texte que chez 104 ; les `product-vat-*-2018`, que
-  104 garde écrites en dur (« 7.70 % »), sont des gabarits depuis 85-4b : le conflit se résout en gardant le gabarit
-  (`{ $rate } %`), même espace. Aucune règle concurrente.
+  `invoice-line-vat-rate-not-valid-at-date-error`, et depuis la revue de code P1 les trois `error-vat-rate-not-valid-*`)
+  prennent ici le même texte que chez 104 ; les `product-vat-*-2018`, que 104 garde écrites en dur (« 7.70 % »), sont
+  des gabarits depuis 85-4b : le conflit se résout en gardant le gabarit (`{ $rate } %`), même espace. **Place du
+  « % »** (revue P1, M1) : une seule règle des deux côtés, le gabarit le pose et le code n'écrit que le nombre — au
+  serveur, `vat_rate_not_valid_at_date_response` reprend le texte de 104 (`taux_court`, `locale_de_l_installation`,
+  repli `{rates} %`), d'où une seule copie à la fusion ; à l'écran, `libelleTauxHorsDate` garde la version de 85-4b
+  (nombre par `formatSwissRate`, pendant frontend de `taux_court` ; « % » par le gabarit commun). Un « % » doublé ou
+  perdu rougit `les_refus_de_taux_hors_vigueur_portent_un_seul_pourcent` (serveur) et
+  `taux-hors-date-quatre-langues.test.ts` (écran). Aucune règle concurrente.
 
 ## Sites touchés (recomptés depuis le diff)
 
@@ -75,10 +81,14 @@ périmètre par décision du coordinateur — voir le Change Log, « Complément
   `format_vat_rate_met_une_espace_avant_le_signe_dans_les_quatre_langues` (neuf),
   `l_espace_avant_le_signe_est_l_octet_0x20_dans_les_quatre_langues` (neuf, octets bruts des opérandes `Tj`),
   `les_taux_s_ecrivent_par_locale_au_pied_au_compact_et_en_colonne`, `langue_taux_des_quatre_locales`,
-  `taux_d_un_message_comme_a_l_ecran_dans_les_quatre_langues`, `chaque_cle_de_taux_porte_son_taux_dans_la_graphie_de_sa_locale`,
+  `les_refus_de_taux_hors_vigueur_portent_un_seul_pourcent` (revue P1 ; remplace `taux_d_un_message_comme_a_l_ecran_dans_les_quatre_langues`), `chaque_cle_de_taux_porte_son_taux_dans_la_graphie_de_sa_locale`,
   `neuf_pieces_chiffrees_se_rendent_comme_a_la_85_6`.
 - Vitest : `ecriture-des-taux.test.ts` (inventaire + deux clés, règle unique ; « une espace avant « % » dans chacune des
   quatre langues » : chaîne complète et aucun gabarit collé, par locale), `InvoiceSettlements.vat-shares.test.ts`.
+  `taux-hors-date-quatre-langues.test.ts` (revue P1 : `libelleTauxHorsDate` et `libelleTaux` rendus par les quatre
+  catalogues, un seul « % »). Les tests neufs d'`InvoiceForm` et de `ProductPicker` passent par le texte de repli du
+  mock `i18nMsg` (`'{ $rate } %'`) : ils tiennent le site et `formatSwissRate`, non les catalogues, que tiennent
+  `ecriture-des-taux.test.ts` et `taux-hors-date-quatre-langues.test.ts`.
 - **Mutations** (journaux sous `kesh-gate-logs/epic-tva/epic-85/e859/`) :
   - `format_vat_rate` en anglais remis à `{nombre}%` : `mutation-en-colle.log`, **5 rouges sur 5** (les deux tests de
     `kesh-core`, l'octet brut, l'écriture par locale, les références de rendu) ; rétablie.
@@ -89,7 +99,10 @@ périmètre par décision du coordinateur — voir le Change Log, « Complément
 
 `kesh-gate-logs/epic-tva/epic-85/85-9/captures/` : `01-saisie-facture-taux-fr.png` (saisie d'une facture codée, taux
 « 0 % », « 8,1 % », pied « TVA 8,1 % », run E2E de la story) ; `02-facture-codee-en.pdf` et `02-facture-codee-en-1.png`
-(facture codée en anglais : colonne « 8.1 % », « 2.6 % », pied « VAT 8.1 % on CHF 1'000.00 »).
+(facture codée en anglais : colonne « 8.1 % », « 2.6 % », pied « VAT 8.1 % on CHF 1'000.00 »). Revue P1 (M2) :
+`03-selecteur-article-fr.png` et `03-selecteur-article-en.png` (sélecteur d'article : « TVA 8,1 % » en fr-CH, « TVA
+8.1 % » en en-CH, là où l'écran écrivait « TVA 8.10% »), `04-saisie-facture-taux-en.png` (saisie d'une facture en
+en-CH : options « 8.1 % », « 2.6 % », pied « VAT 8.1 % », « VAT 2.6 % ») et `04-saisie-facture-taux-fr.png`.
 
 ## Notes de version
 
@@ -133,6 +146,41 @@ périmètre par décision du coordinateur — voir le Change Log, « Complément
     depuis la colonne ajoutée par 85-5 (`fc86dc015`) — attente périmée, sans rapport avec cette story, à tracer.
   - Fichier d'epic (l. 187-189 et 485) mis à la forme de #2053 ; l. 191, citation de l'ancienne forme de préparation,
     laissée telle quelle (historique). Registre : C-0-14 annoté.
+
+- 2026-12-17 — **Revue de code P1** (passe complète, modèle A) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW (refs #2053).
+  - **M1 corrigé** (prémisse vérifiée : `errors.rs` écrivait « % » par `format_vat_rate`, gabarits `{ $rates }` sans
+    signe ; `pr/tva-104` : `{ $rates } %` et `taux_court`, `errors.rs:3808` de 104). Décision de l'orchestrateur :
+    une seule règle, celle de 104. Les trois `error-vat-rate-not-valid-*` des quatre catalogues portent `{ $rates } %`
+    (texte identique à 104, comparé ligne à ligne) ; `vat_rate_not_valid_at_date_response` et
+    `locale_de_l_installation` reprennent le texte de 104 mot pour mot (`taux_court`, replis `{rates} %`) ;
+    `taux_d_un_message` et `locale_des_messages` (85-4b) retirés, leur test unitaire avec. Écran : `libelleTauxHorsDate`
+    garde la forme de 85-4b (nombre par `formatSwissRate`, pendant de `taux_court` ; « % » par le gabarit commun aux
+    deux branches) : revenir au taux brut de 104 aurait rendu « 8.10 % » en français, contre AC-18 de 85-4b ; aucun
+    « % » de plus d'un côté ni de l'autre. Tests neufs : `les_refus_de_taux_hors_vigueur_portent_un_seul_pourcent`
+    (`vat_codes_libelles.rs`, remplace `les_refus_de_taux_hors_vigueur_n_ajoutent_pas_de_pourcent` : message rendu
+    par le serveur dans les quatre langues, trois bases, un et deux taux, un seul « % ») et
+    `taux-hors-date-quatre-langues.test.ts` (écran, quatre catalogues). Commentaire de `vat_rate_at_date_e2e.rs`
+    remis à `taux_court`. Fiche (§ Fusion) et registre (C-0-14) disent la règle et les tests.
+  - **Mutations** (`e859/`) : serveur écrivant « % » en plus → `mutation-m1-serveur-double.log`, 1 rouge
+    (« 7,7 % ; 3,7 % % ») ; `error-vat-rate-not-valid-today` d'it-CH sans « % » → `mutation-m1-serveur-sans.log`,
+    1 rouge ; écran passant `libelleTaux` au gabarit → `vitest-m1-mut1.log`, 4 rouges sur 4 (« 8,1 % % ») ;
+    `common-vat-rate-option-not-valid-at-date` d'en-CH sans « % » → `vitest-m1-mut2.log`, 1 rouge. Toutes rétablies.
+  - **M2 corrigé** : captures du sélecteur d'article (fr-CH, en-CH) et de la saisie d'une facture en en-CH (§ Captures),
+    prises par un spec temporaire non versionné (KESH_LANG=en pour la seconde instance).
+  - **LOW du périmètre, corrigés** : L1 `invoices.rs:350` « TVA {taux} % » ; L2 — la recapture de `apres-85-6/` a
+    aussi rafraîchi l'empreinte de `types.rs` dans `sources.sha256`, périmée depuis 85-6b1 (`21809046f`) — seuls les
+    taux changent dans les textes ; L3 — manuel : `carnet-d-adresses.tex:95`, `ecritures-comptables.tex:101`,
+    `rapports-comptables.tex:538`, `:550` (même ligne que 104, `14ec8fe74`) et `:899` à l'insécable LaTeX `~\%` ;
+    la garde G1 de `kesh-db` (`forme_latex`, `vat_rates.rs`) cherche désormais `8.1~\%` ; grep `[0-9]\\%` sans `~` sur
+    `docs/manual` : vide ; L6 — portée des tests d'`InvoiceForm` et de `ProductPicker` écrite au § Tests.
+  - **LOW hors périmètre** (L4 rendements de `kesh-report` collés, L5 « TVA »/« CHF » en dur de `ProductPicker`) :
+    déjà au registre des issues à ouvrir, non touchés.
+  - **Gates** : `cargo fmt --check` vert ; clippy workspace `-D warnings` vert (`e859/clippy-p1.log`) ; nextest ciblé
+    (`vat_codes_libelles`, `vat_rate_at_date_e2e`, tests `errors::` de `kesh-api`, `vat_rates::` de `kesh-db`)
+    73/73 (`e859/cible-p1.log`) ; nextest complet **9117 passés, 31 ignorés** (`e859/final-p1.log`, dev2) ;
+    `front.sh 9 final-p1` : check, lint-i18n-ownership, test:unit **9350 tests (529 fichiers)**, build, verts ;
+    E2E partiel (vat-rate-at-date, products, invoice-vat-codes — ce motif prend aussi supplier-invoice-vat-codes —,
+    port 3860) **26 passés, 0 échec**, plus le spec de capture (`e859/e2e-p1/`, place 2 obtenue par `place.sh`).
 
 ## Dev Agent Record
 
