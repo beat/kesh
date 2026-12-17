@@ -325,7 +325,7 @@ l'epic est l'AC-6.*
   « Clôture d'epic » (l.290) n'est plus cité que dans l'entrée historique de la P2 ; (2) M-P3-1 : la phrase de
   `CLAUDE.md` (l.284, « Un LOW se corrige dans la story, non en issue ») est désormais citée sans « peut », la
   condition de périmètre étant énoncée au Contexte ; (3) L-P3-1 : aucun nom propre dans la fiche, le registre ni le
-  fichier d'epic (`grep -nE "Guy|Beat|gcorbaz|/home/"`) ; `issues-a-ouvrir.md` présent ; point (g) conforme à la
+  fichier d'epic (grep des noms de personne, des identifiants de compte et des chemins de station) ; `issues-a-ouvrir.md` présent ; point (g) conforme à la
   ligne 222 du fichier d'epic 85 et au fichier d'epic 101 de la branche distante (l.79). LOW : (L-P4-1) la remédiation
   M-P3-1 faisait dire à `CLAUDE.md` que la règle vaut « sans réserve », alors que sa l.284 la conditionne au périmètre
   de la story et renvoie le reste en issue → formule remplacée par le renvoi exact à la l.284. Remédié par texte,
