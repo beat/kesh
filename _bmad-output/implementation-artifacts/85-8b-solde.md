@@ -597,12 +597,9 @@ est prise, hors dépôt, sous `kesh-gate-logs/epic-tva/epic-85/`.
 
 ## Notes de version
 
-*(Cette fiche n'ajoute aucune ligne propre aux notes assemblées de l'epic, hors la ligne suivante, qui y entre au
-rang « Corrigé ».)*
-
-- Le refus d'un compte de TVA due qui ne porte pas le rôle « TVA due » conseille désormais, en quatre langues, de désigner
-  un compte de passif qui porte ce rôle ou de lui rendre ce rôle, au lieu de parler de « type ». Le code `400
-  DESIGNATED_ACCOUNT_WRONG_TYPE` et son détail ne changent pas.
+*(Cette fiche n'ajoute aucune ligne propre aux notes assemblées de l'epic. Revue de code P1, L-1 (2026-12-17) : la
+phrase d'action du refus de rôle de la TVA due, d'abord écrite ici au rang « Corrigé », est fondue dans la ligne du
+refus de rôle (85-4a, *Ruptures*) : ce refus est neuf dans l'epic, aucune version publiée n'a porté l'ancienne phrase.)*
 
 ## Choix autonomes et questions produit
 
@@ -1002,3 +999,37 @@ Agent de développement (mode non interactif), 2026-12-17.
   - **Gates au dernier commit de code** (`656ecbcba`) : voir Dev Agent Record (nextest complète, front). E2E partiel :
     **aucune spec touchée ni neuve** (aucun changement d'écran), non lancé. `scripts/gate-ci.sh` et E2E complet : fin
     d'epic, orchestrateur.
+- 2026-12-17 — **Revue de code P1** (passe complète, modèle A ; périmètre `9b7e0b4c8...ea82e6dc9`) : **0 CRITICAL,
+  0 HIGH, 1 MEDIUM, 7 LOW**. Prémisses lues au code avant correctif. **Corrigé** : M-1 — § *Contrat de l'API* du
+  fichier d'epic complété en liste close (entrées « 85-4a (suite) », « 85-5 (suite) », « 85-7a (suite) » :
+  `VAT_SALE_CODE_EXPECTED`, `VAT_RATE_FROM_CODE`, `PUT /products` sans `vatCodeId`, `PUT` qui ne change que le code ou
+  le type de prix, `context=sale_document`/`productId`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, `VAT_CODE_COUNTRY_MISMATCH`,
+  `VAT_DOCUMENT_NOT_CODED` et ses raisons, `lineTotal`, `AMOUNT_MISMATCH`, code `purchase` sans `formBox`,
+  `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX`), chacune recoupée à `docs/api-external.md` (l. 862-873, 884-914, 940-947,
+  984-990, 1040-1050, 1241, 1288, 2496-2505, 3509) et au code (`errors.rs` de kesh-db l. 1654,
+  `sale_documents_vat.rs` l. 120, 141, 154, 159, `supplier_documents_vat.rs` l. 109, `diminutions_tva.rs` l. 76-101,
+  `routes/vat_codes.rs` l. 626, `kesh-core/.../vat_codes.rs` l. 1201) ; L-1 — refus de rôle présenté comme neuf :
+  rubrique *Corrigé* des notes vidée (« aucune correction d'un comportement publié »), phrase d'action fondue dans la
+  ligne du refus de rôle (*Ruptures* et § Contrat, 85-4a), « et non plus de corriger un « type » » retiré de
+  `api-external.md` (ligne `DESIGNATED_ACCOUNT_WRONG_TYPE`), § Notes de version de cette fiche annoté ; L-2 —
+  `sec:maj-epic-85` : « convention de prix des factures fournisseur et affichage des prix hors taxe »
+  (`prices_include_vat = 0`, `price_display = 'net'`, migration `20261214000001` l. 55 et 79 hors commentaires) ; L-3 —
+  le refus de `VAT_SALE_CODE_EXPECTED` vaut à la création, à la modification et à la validation d'une facture, et à la
+  création et à la modification d'un article ; L-4 — « une pièce ancienne qui ne tiendrait pas **au format neuf** » ;
+  L-5 — la phrase de rôle se choisit sur `RoleRefuse.expected == AccountRole::VatPayable.as_str()` (et non plus
+  `role.is_some()`), cas « autre rôle » ajouté à `la_phrase_d_action_suit_la_nature_des_refus` ; L-6 — mutations de
+  T-3, une par assertion, rétablies par l'outil d'édition : (a) repli qui écrit la version codée
+  (`invoice_settlements_write.rs`, bras `ReplierSignale`) → T-3 rouge à « aucune ligne SANSIP » seule
+  (`diminutions_codees_e2e.rs:1878`, après le repli signalé ; `e858b/remed-p1-mut-L6a-L5.log`), et, au même run, la
+  condition de L-5 ramenée à `role.is_some()` → test unitaire rouge au cas « autre rôle » (`errors.rs:11755`) ; (b)
+  repli qui porte `parts_codees` → **vert** (`remed-p1-mut-L6b.log` : les parts codées n'ont pas de part à 0 %, mutation
+  sans effet sur cette assertion) ; (b') repli dont les parts reçoivent les parts sans TVA codées → T-3 rouge à
+  `vatShares` seule (`diminutions_codees_e2e.rs:1885` ; `remed-p1-mut-L6b2.log`). Code rétabli (`git diff` de kesh-db
+  vide). **Hors périmètre** : L-7 — rien ici ; la section d'administration de l'Epic 84 arrive avec la reprise de `main`
+  (`ec1949a46`). **Imposé par le coordinateur** : registre `epic-85-choix-autonomes.md` complété par union (section
+  « Report de la revue de code P1 de 85-8b ») des 106 entrées absentes, chacune sous sa fiche d'origine, aucune entrée
+  existante réécrite ; recompte `LC_ALL=C` : 310 entrées déclarées par les fiches, `comm -23` 0, `comm -12` 310 ;
+  en-tête de la fiche 85-3 passé à `done` (annotation datée). Aucune issue. **Gates** : `cargo fmt --check` vert ;
+  clippy workspace `-D warnings` vert (`e858b/clippy-p1.log`) ; nextest ciblée (SANSIP, phrase d'action,
+  `designated_account_type_e2e`, `textes_coherents`) **81/81** (`remed-p1-vert.log`) ; nextest complète (place 2)
+  **9116/9116**, 31 ignorés (`remed-p1-final.log`). Front non lancé : aucun `.ts` ni catalogue touché.

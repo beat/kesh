@@ -237,7 +237,29 @@ puis code, `None` en dernier ; `pied` fusionne les deux sous-groupes d'un taux s
   `VAT_ACQUISITION_RATE_MISSING` ; `VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE` et `VAT_CODE_IN_USE` étendus aux factures et
   articles (et lignes d'avoir et de facture fournisseur pour le dernier) ; à la validation d'une facture codée qui porte
   de la TVA, `400 DESIGNATED_ACCOUNT_WRONG_TYPE` si le compte de TVA due ne porte pas le rôle `VatPayable`
-  (`expectedRole`, `actualRole`, facultatifs) ;
+  (`expectedRole`, `actualRole`, facultatifs), dont le message conseille de désigner un compte de passif qui porte ce
+  rôle ;
+- ⚠️ **85-4a** (suite, revue de code P1 de 85-8b) — `400 VAT_SALE_CODE_EXPECTED` à la création, à la modification et à
+  la validation d'une facture et à la création et à la modification d'un article : le code n'est pas un code de vente ou
+  hors champ suisse (`details { line?, vatCodeId }`) ; le **taux** d'une ligne codée et d'un article codé est recalculé
+  depuis le code (avertissement `VAT_RATE_FROM_CODE`, `details { sent, applied, vatCodeId }`) ; `PUT /products/{id}`
+  **sans `vatCodeId` efface le code** (remplacement complet) ; un `PUT` de brouillon qui ne change que le code ou le
+  type de prix d'une ligne est désormais **enregistré** (il rendait `200` sans rien écrire) ; `GET /vat-codes/proposal`
+  accepte `context=sale_document` et `productId` (`productId` sans `context`, ou `context` inconnu : `400
+  VALIDATION_ERROR` ; sans `context`, la route rend ce qu'elle rendait) ; `warnings` des factures (création,
+  modification, validation ; `vatWarnings` à l'audit) : `VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`
+  (`details { proposedVatCodeId, source, sent, codeRate }`), `VAT_CODE_COUNTRY_MISMATCH` (`details.case` :
+  `domestic_customer`, `foreign_customer_with_vat_number`), `VAT_DOCUMENT_NOT_CODED` (`details.reason` :
+  `net_tax_rate`, `flat_rate`, `received`) ;
+- ⚠️ **85-5** (suite) — l'avoir et le solde codés rendent `VAT_DOCUMENT_NOT_CODED` quand ils se replient, raisons
+  `origin_not_coded`, `net_tax_rate`, `flat_rate`, `received`, `code_unusable` (`details.refusal`) et, pour le solde
+  seulement, `untaxed_part` (`details.codeIds`) ;
+- ⚠️ **85-7a** (suite) — `lineTotal` d'une ligne de facture fournisseur est le **montant saisi** : net quand
+  `pricesIncludeVat` vaut `false` (comme avant), brut quand il vaut `true` ; `AMOUNT_MISMATCH` de la complétion se juge
+  sur le total des lignes résolues ; `POST /vat-codes` et `PUT /vat-codes/{id}` admettent un code `purchase` **sans `formBox`** (achat sans impôt
+  préalable, catégorie alors interdite) ; `warnings` des factures fournisseur (`vatWarnings` à l'audit de la
+  validation) : `VAT_RATE_FROM_CODE`, `VAT_CODE_PROPOSAL_NOT_APPLIED`, `VAT_FOREIGN_SUPPLIER_NO_INPUT_TAX` (`line`,
+  sans `details`), `VAT_DOCUMENT_NOT_CODED` (`details.reason`, `details.uncountedLines`) ;
 - ⚠️ **85-6b1** — `reverseCharge` et `reverseChargeProposed` sur les factures, `reverseCharge` sur les codes TVA (refus
   d'un code imposable), colonne `reverse_charge` des exports CSV `invoices` et `vat_codes` ; trois avertissements
   `REVERSE_CHARGE_CODE_UNCHECKED`, `REVERSE_CHARGE_CUSTOMER_NOT_EU_VAT`, `REVERSE_CHARGE_WITH_SWISS_VAT` ;
@@ -249,7 +271,7 @@ puis code, `None` en dernier ; `pied` fusionne les deux sous-groupes d'un taux s
   validée dont la facture se rend ne rend plus `400 INVOICE_TOO_MANY_LINES_FOR_PDF` faute de place (refus gardé au-delà
   de neuf lignes, pour une pièce validée avant la v0.20.0 ou modifiée entre le contrôle et la validation ;
   `INVOICE_PDF_HEADER_OVERFLOW` inchangé) ;
-- **85-8b** — texte seul : la dernière phrase du refus de rôle de la TVA due parle du rôle, non du type.
+- **85-8b** — aucun changement de contrat (la phrase d'action du refus de rôle, neuf dans l'epic, est décrite à 85-4a).
 
 `docs/api-external.md` suit chaque story qui change le contrat.
 
@@ -381,7 +403,8 @@ La formule « la release de l'Epic 85 » se remplace au tag par son numéro.*
     contrôlé à la date (`400 VAT_RATE_NOT_VALID_AT_DATE`) à la saisie, à la complétion d'une pièce importée et à la
     validation d'un brouillon, `lineTotal` net ou brut selon `pricesIncludeVat` ; à la validation d'une facture codée
     qui porte de la TVA, `400 DESIGNATED_ACCOUNT_WRONG_TYPE` si le compte de TVA due ne porte pas le rôle `VatPayable`
-    (`expectedRole`, `actualRole`), et `400 INVOICE_LINES_DO_NOT_FIT_PDF` pour une facture codée que l'ancienne mise en
+    (`expectedRole`, `actualRole` ; le message conseille de désigner un compte de passif qui porte ce rôle ou de lui
+    rendre ce rôle), et `400 INVOICE_LINES_DO_NOT_FIT_PDF` pour une facture codée que l'ancienne mise en
     page aurait acceptée (pied complet, mentions) ; totaux des pièces neuves arrondis par taux (un centime d'écart
     possible) ; une ligne de TVA par code dans l'écriture ; avoir et solde : TVA corrigée sur le compte de la vente
     (`409 SALE_VAT_NOT_FOUND`), le solde ne rend plus `DESIGNATED_ACCOUNT_WRONG_TYPE`, `CONFIGURATION_REQUIRED` pour la
@@ -420,8 +443,8 @@ La formule « la release de l'Epic 85 » se remplace au tag par son numéro.*
   total, le numéro TVA du client (et son pays s'il est étranger) et celui de la société ; les taux s'écrivent comme à
   l'écran (`8,1 %`, `8.1 %`, `8.1%`) ; les conditions de paiement s'impriment sur la ligne du total ; une pièce sans
   taux de TVA positif titre son total « Total ». Les PDF figés ne changent pas ; une facture validée jamais
-  téléchargée, un rappel et un avoir prennent le format neuf ; une pièce ancienne qui ne tiendrait pas se rend avec
-  l'ancien récapitulatif.
+  téléchargée, un rappel et un avoir prennent le format neuf ; une pièce ancienne qui ne tiendrait pas au format neuf
+  se rend avec l'ancien récapitulatif.
 - **Autoliquidation par le preneur** : un code `PSETRUE` (services à un assujetti de l'UE, chiffre 221) et une case
   sur chaque facture, toujours présente, même pour une société non inscrite, à côté des conditions de paiement. Kesh
   la propose cochée (note « proposée d'après le code et le client ») quand une ligne porte ce code et que le client est
@@ -453,11 +476,8 @@ La formule « la release de l'Epic 85 » se remplace au tag par son numéro.*
   forfaitaire (saisie, assistant TVA, rapprochement, frais de prestataire, recodage) ; hors inscription, il reste
   proposé.
 
-**Corrigé**
-
-- Le refus d'un compte de TVA due qui ne porte pas le rôle « TVA due » conseille désormais, en quatre langues, de
-  désigner un compte de passif qui porte ce rôle ou de lui rendre ce rôle, au lieu de parler de « type ». Le code `400
-  DESIGNATED_ACCOUNT_WRONG_TYPE` et son détail ne changent pas.
+**Corrigé** — aucune correction d'un comportement publié (le refus d'un compte de TVA due sans le rôle « TVA due »,
+neuf dans l'epic, est aux *Ruptures* ci-dessus).
 
 **Sécurité** — aucun changement.
 

@@ -3951,10 +3951,15 @@ fn designated_account_wrong_type_response(
             t_args("error-designated-account-wrong-type", &fallback, &args)
         })
         .collect();
-    // Story 85-8b (AC-2, C-8b-3) — la phrase d'action parle du rôle quand tous
-    // les comptes refusés le sont pour leur rôle ; sinon (type seul, ou liste
-    // mêlée) celle du type. Un littéral de repli entier par clé (garde G9).
-    let action = if accounts.iter().all(|a| a.role.is_some()) {
+    // Story 85-8b (AC-2, C-8b-3) — la phrase d'action parle du rôle de TVA due
+    // quand tous les comptes refusés le sont pour **ce** rôle (`expected` lu, la
+    // phrase le nomme) ; sinon (type seul, autre rôle, ou liste mêlée) celle du
+    // type. Un littéral de repli entier par clé (garde G9).
+    let action = if accounts.iter().all(|a| {
+        a.role
+            .as_ref()
+            .is_some_and(|r| r.expected == kesh_db::entities::AccountRole::VatPayable.as_str())
+    }) {
         t(
             "error-designated-account-wrong-role-action",
             "Rien n’a été enregistré. Un administrateur doit corriger le réglage concerné — désigner un compte de passif qui porte le rôle de TVA due, ou rendre ce rôle au compte, au plan comptable —, puis l’opération pourra être relancée telle quelle.",
@@ -11715,12 +11720,26 @@ mod tests {
             actual_type: AccountType::Liability,
             role: None,
         };
+        // Revue de code P1 (L-5) : un refus de rôle **autre** que la TVA due
+        // (non atteignable aujourd'hui) ne reçoit pas la phrase qui la nomme.
+        let autre_role = WrongTypeDesignatedAccount {
+            account_id: 3,
+            account_number: "1170".into(),
+            setting: DesignatedSetting::VatRecoverable,
+            expected_type: AccountType::Asset,
+            actual_type: AccountType::Asset,
+            role: Some(RoleRefuse {
+                expected: "VatRecoverable",
+                actual: None,
+            }),
+        };
         let phrase_de_type =
             "désigner un compte du bon type, ou rendre au compte son type d’origine";
         let phrase_de_role = "qui porte le rôle de TVA due, ou rendre ce rôle au compte";
         for (cas, comptes, de_role) in [
             ("rôle seul", vec![role.clone()], true),
             ("type seul", vec![type_seul.clone()], false),
+            ("autre rôle", vec![autre_role], false),
             ("mêlé", vec![role, type_seul], false),
         ] {
             let resp =

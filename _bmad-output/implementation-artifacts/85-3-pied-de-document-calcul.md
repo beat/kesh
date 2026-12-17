@@ -1,6 +1,8 @@
 # Story 85-3 : Le pied de document — calcul
 
-Status: review
+Status: done
+
+*(Annoté le 2026-12-17, remédiation de la revue de code P1 de 85-8b, sur demande du coordinateur : en-tête passé de `review` à `done`, aligné sur `sprint-status.yaml` (l. 1674).)*
 
 *(Annoté le 2026-12-16, validation P1 de 85-8b : l'en-tête dit `review` ; la story est **`done`** au registre `sprint-status.yaml` (fusionnée, revue d'intégration passée) ; l'en-tête n'a pas été remis à jour à la clôture.)*
 
