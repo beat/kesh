@@ -1106,6 +1106,14 @@ fn les_replis_rust_suivent_le_catalogue() {
                     ],
                 ),
                 ("error-designated-account-wrong-type-action", 1, &[]),
+                // Story 85-8b (AC-2) — le refus de rôle de la TVA due (85-4a) et
+                // sa phrase d'action propre, qui parle du rôle et non du type.
+                (
+                    "error-designated-account-wrong-role",
+                    1,
+                    &[("{ $account }", "{compte}"), ("{ $setting }", "{reglage}")],
+                ),
+                ("error-designated-account-wrong-role-action", 1, &[]),
                 // Story tva1-2a (#395, AC-9) — les trois refus du taux de TVA
                 // hors vigueur, un seul site chacun :
                 // `vat_rate_not_valid_at_date_response`.

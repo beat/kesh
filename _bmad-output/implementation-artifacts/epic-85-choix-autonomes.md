@@ -193,3 +193,26 @@ fiches ajoutent les leurs, numérotées `Q-<story>-<k>`.)*
 - `85-8a-correctifs-code.md` (`split`, 2026-12-16) : C-8a-1 à C-8a-9, Q-8a-1 à Q-8a-3 — repris dans 85-8a1 et 85-8a2 (concordance en tête de la fiche mère)
 - `85-8a1-code-achat-sur-vente.md` : C-8a1-1 à C-8a1-6, Q-8a1-1 (ex-Q-8a-3, tranchée : avertir), Q-8a1-2
 - `85-8a2-rappel-et-methode.md` : C-8a2-1 à C-8a2-6, Q-8a2-1 (ex-Q-8a-1, tranchée : oui, avec une garde)
+
+## Report de la revue de code P1 de 85-8b (2026-12-17) — entrées des fiches absentes du registre
+
+Par union : les entrées `C-` et `Q-` déclarées par les fiches (`^- **C-…**`, `^- **Q-…**`) que le registre ne nommait
+pas une à une (106, relevées au développement de 85-8b, AC-10 ; une plage « C-x-1 à C-x-n » de l'index ci-dessus ne
+compte pas). Chacune sous sa fiche d'origine, qui fait foi pour son texte ; aucune entrée existante réécrite.
+
+- `85-2-documents-codes-schema.md` : C-2-10, C-2-11, C-2-12, C-2-13, C-2-14 (rappelée par 85-4a)
+- `85-3-pied-de-document-calcul.md` : C-3-15, C-3-17, C-3-18, C-3-19, C-3-20, C-3-21, C-3-22, C-3-23, C-3-24, C-3-25, C-3-26, C-3-27 (rappelée par 85-4a), C-3-28, C-3-29 (rappelée par 85-4a)
+- `85-4b-articles-factures-codes-ecran.md` : C-4b-18, C-4b-19, C-4b-20, C-4b-21, C-4b-22, C-4b-23, C-4b-24, C-4b-25, C-4b-26, C-4b-27, C-4b-28, C-4b-29
+- `85-5-diminutions-codees.md` : C-5-16, C-5-17, C-5-18, C-5-19, C-5-20, Q-5-3
+- `85-6-factures-avoirs-imprimes.md` : C-6-16, C-6-17, C-6-18, C-6-19, C-6-20, C-6-21
+- `85-6b1-autoliquidation-serveur.md` : C-6b-2 (commune avec 85-6b2), C-6b-3, C-6b-4, C-6b-5, C-6b-7, C-6b-9, C-6b-11, C-6b1-2
+- `85-6b2-autoliquidation-ecran.md` : C-6b2-2, C-6b2-3, C-6b2-4, C-6b2-5, C-6b2-6, C-6b2-7, C-6b2-8, C-6b2-9, C-6b2-10, C-6b2-15
+- `85-7b-factures-fournisseur-codees-ecran.md` : C-7b-14, C-7b-15, C-7b-16, C-7b-17, C-7b-18, C-7b-19, C-7b-20, Q-7b-3
+- `85-8a-correctifs-code.md` (`split`) : C-8a-2, C-8a-3, C-8a-4, C-8a-5, C-8a-6, C-8a-7, Q-8a-2
+- `85-8a1-code-achat-sur-vente.md` : C-8a1-2, C-8a1-4, C-8a1-5, C-8a1-7, C-8a1-8, C-8a1-9, C-8a1-10, C-8a1-11, C-8a1-12
+- `85-8a2-rappel-et-methode.md` : C-8a2-2, C-8a2-3, C-8a2-4, C-8a2-5, C-8a2-7, Q-8a2-2
+- `85-8b-solde.md` : C-8b-1, C-8b-2, C-8b-3, C-8b-4, C-8b-5, C-8b-6, C-8b-7, C-8b-8, C-8b-9, C-8b-10, C-8b-11, C-8b-12, Q-8b-1, Q-8b-2, Q-8b-3
+
+Recompte (`LC_ALL=C`, 2026-12-17) : entrées déclarées par les fiches `85-*.md` (`grep -ohE '^- \*\*[CQ]-[0-9a-z]+-[0-9]+'`,
+uniques) : 310 ; toutes nommées au registre après report (`comm -12` : 310 ; `comm -23`, fiches moins registre : 0) ;
+report : 5 + 14 + 12 + 6 + 6 + 8 + 10 + 8 + 7 + 9 + 6 + 15 = 106 entrées, sans doublon dans cette section.

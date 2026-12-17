@@ -6225,6 +6225,8 @@ error-invoice-unpriced-line-vat-field = Zeile { $line }: Eine Kommentar- oder Ti
 error-contact-vat-number-invalid-swiss = Ungültige schweizerische MWST-Nummer: Sie besteht aus CHE und neun Ziffern (CHE-123.456.789), mit richtiger Prüfziffer.
 error-contact-vat-number-invalid-foreign = Ungültige MWST-Nummer: Sie hat 2 bis 20 Buchstaben oder Ziffern; Leerzeichen, Punkte und Bindestriche zählen nicht.
 error-designated-account-wrong-role = Das Konto { $account }, unter Administration → Fakturierung als { $setting } bestimmt, trägt im Kontenplan nicht die Rolle geschuldete MWST; eine codierte Rechnung bucht ihre MWST darauf.
+# Story 85-8b (AC-2) — Handlungssatz der Ablehnung wegen der Rolle (nicht des Typs)
+error-designated-account-wrong-role-action = Es wurde nichts gespeichert. Eine Administratorin oder ein Administrator muss die betreffende Einstellung korrigieren – ein Passivkonto mit der Rolle geschuldete MWST festlegen oder dem Konto diese Rolle im Kontenplan zurückgeben –, danach kann der Vorgang unverändert erneut ausgeführt werden.
 # Story 85-7a — codierte Lieferantenrechnungen
 error-supplier-line-vat-not-below-gross = Zeile { $line }: Die fakturierte MWST muss kleiner sein als der Betrag inklusive MWST der Zeile.
 error-supplier-line-vat-not-allowed = Zeile { $line }: Eine Bezugsteuerzeile oder eine reine MWST-Zeile trägt keine fakturierte MWST.

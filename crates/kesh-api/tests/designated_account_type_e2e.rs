@@ -287,6 +287,32 @@ async fn ac7_sale_validation_names_the_retyped_receivable(pool: MySqlPool) {
     assert_eq!(inv["status"], "draft", "la facture reste brouillon");
 }
 
+/// Story 85-8b (AC-2, T-5) — un refus de **type** garde sa phrase d'action de
+/// type : la phrase de rôle (refus de rôle de la TVA due, 85-4a) ne la remplace
+/// que quand tous les comptes refusés le sont pour leur rôle.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_refus_de_type_garde_sa_phrase(pool: MySqlPool) {
+    let (app, seeded, contact) = setup(&pool).await;
+    let id = draft_invoice(&app, contact).await;
+    app.retype(seeded.accounts["1100"], AccountType::Liability)
+        .await;
+    let (status, body) = app
+        .send(
+            reqwest::Method::POST,
+            &format!("/api/v1/invoices/{id}/validate"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, 400, "{body}");
+    assert_eq!(body["error"]["code"], "DESIGNATED_ACCOUNT_WRONG_TYPE");
+    let message = body["error"]["message"].as_str().unwrap();
+    assert!(
+        message.ends_with(ACTION),
+        "phrase d'action de type : {body}"
+    );
+    assert!(!message.contains("rôle"), "aucune phrase de rôle : {body}");
+}
+
 /// AC7 — deux comptes aux types attendus différents (créance en passif, TVA due
 /// en actif) : deux phrases justes, par numéro, une seule phrase d'action.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
