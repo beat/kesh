@@ -1,6 +1,6 @@
 # Story 85-9 : Une espace avant « % » dans les taux
 
-Status: review
+Status: done
 
 *Epic 85 « Les documents codés » (TVA-5). Correction de fin d'epic, relevée par l'Epic 87 à sa reprise de l'Epic 85
 (refs #2053).*
@@ -231,3 +231,4 @@ en-CH : options « 8.1 % », « 2.6 % », pied « VAT 8.1 % », « VAT 2.6 % »)
   0 échec** (`e859/e2e-final-2/`). Nextest et front n'ont pas été rejoués à `c78bf1adc`, qui ne touche qu'une chaîne
   d'un spec Playwright, hors de leur périmètre.
 - Aucune migration, aucune route touchée.
+- 2026-12-18 — **Revue de code P3** (passe ciblée sur `48adb926c`, modèle A) : **0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW**. Les cinq `diff` contre `pr/tva-104` rejoués : vides. Seconde mutation de G1 (taux collé hors des lignes repères) : G1 ne rougit pas — L2 de la P2 confirmé, issue P3 déjà proposée (portée de G1). **Correction du décompte du PDF** (L2 de cette passe ; l'entrée P2 reste telle quelle, relevé daté) : dans le manuel utilisateur régénéré, « TVA 8,1 % » figure **4 fois**, non une ; les trois autres formes citées par l'entrée P2 y figurent une fois chacune. L1 déjà proposé en issue. **Boucle close** : P1 0/0/2/6 → P2c 0/0/1/3 → P3c 0/0/0/2. Statut `done`.
