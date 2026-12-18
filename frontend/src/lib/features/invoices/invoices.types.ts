@@ -133,7 +133,7 @@ export interface InvoiceResponse {
 	totalTtc: string;
 	/**
 	 * Récapitulatif TVA par taux (#151), pour l'affichage « Sous-total HT →
-	 * TVA {taux}% → Total TTC ». Vide si aucune ligne taxée. Montants string
+	 * TVA {taux} % → Total TTC ». Vide si aucune ligne taxée. Montants string
 	 * décimale (jamais Number).
 	 */
 	vatBreakdown: VatBreakdownLine[];

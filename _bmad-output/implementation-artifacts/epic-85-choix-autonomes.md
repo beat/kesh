@@ -78,6 +78,31 @@ réponse éventuelle.
   C-7a-18 dans leur forme antérieure. Le message de `VAT_RATE_NOT_VALID_AT_DATE` reste celui de la release (statu quo,
   issue à ouvrir). 85-3 : P9 accordée par dérogation au plafond de huit (HIGH de la P8) ; MEDIUM corrigé, recontrôle à
   l'étape 0.
+  *(Annoté le 2026-12-17, story 85-9, refs #2053.)* **Décision du mainteneur sur #2053** : une espace précède « % »
+  dans les quatre langues — « 8,1 % » en fr-CH, « 8.1 % » en de-CH, it-CH et en-CH ; la forme ci-dessus, reprise de
+  la release, collait le signe en italien et en anglais (« 8.1% »). **Forme retenue par 85-9** : l'espace
+  **ordinaire** (U+0020) partout — gabarits des catalogues `{ $rate } %`, `format_vat_rate`, octet 0x20 au flux du PDF.
+  Pas d'espace insécable : le PDF de facture ne coupe jamais un texte qui porte un taux (cellule de colonne, libellés
+  du pied tronqués, mentions sans taux), un U+00A0 imprimé serait retiré par `lopdf` et collerait le signe ; l'insécable
+  n'a de rôle que comme marqueur interne de la coupe des lignes du formulaire de TVA, propre à l'Epic 104. Aucune
+  constante `INSECABLE` ni exemption cp1252 de plus dans `kesh-qrbill`. **Alignement sur l'Epic 104** : même caractère
+  et même flux que ses catalogues et son PDF ; les clés communes portent le même texte, les trois
+  `error-vat-rate-not-valid-*` comprises depuis la revue de code P1 de 85-9 : le gabarit porte `{ $rates } %` et le
+  serveur n'écrit que le nombre (`taux_court` dans `vat_rate_not_valid_at_date_response`, `locale_de_l_installation`,
+  texte de 104 repris tel quel) — de 85-4b à cette revue, le serveur écrivait « % » par `format_vat_rate` et ces
+  gabarits n'en portaient pas, ce qui aurait rendu « 8,1 % % » ou « 8,1 » à une fusion qui mêle les deux côtés. Tests
+  qui rougissent sur l'un et l'autre : `les_refus_de_taux_hors_vigueur_portent_un_seul_pourcent`
+  (`kesh-api/tests/vat_codes_libelles.rs`, message rendu dans les quatre langues) et
+  `taux-hors-date-quatre-langues.test.ts` (écran). Au manuel, l'espace avant `\%` est l'insécable LaTeX `~`, comme chez
+  104 (`14ec8fe74`). Les deux sites de `main` qui
+  collaient encore le signe (`<option>{v}%</option>` d'`InvoiceForm.svelte`, déjà remplacé par `libelleTaux` en 85-4b ;
+  `TVA {p.vatRate}%` de `ProductPicker.svelte`) passent par le formateur unique (complément de 85-9, décision du
+  coordinateur). **Règle de fusion** : à la reprise de `main`, pour les clés `product-vat-*-2018`, que l'Epic 104
+  garde écrites en dur (« 7.70 % »), le gabarit de 85-4b (`{ $rate } %`) l'emporte ; pour `errors.rs` et les trois
+  `error-vat-rate-not-valid-*`, les deux côtés sont identiques (une seule copie) ; pour `vat-rates-at-date.svelte.ts`,
+  la version de 85-4b l'emporte (`libelleTauxHorsDate(taux, dateIso, locale)` : le nombre par `formatSwissRate`, pendant
+  frontend de `taux_court`, le « % » par le gabarit, commun aux deux branches) — 104 y passe le taux brut du
+  formulaire, sans « % » de plus.
 
 - **C-0-15** (orchestrateur, sur instruction du coordinateur, 2026-12-10 ; E86-21) — **L'équivalence de méthode
   s'applique aussi au rang « article »** de `proposer_code` (85-4a C-4a-9 révisé) : un article au code réduit ne doit

@@ -111,8 +111,8 @@ export class TauxALaDate {
 /**
  * Story 85-4b (AC-18) — **le taux seul**, tel que l'écran l'écrit : le nombre par
  * `formatSwissRate` (sans zéro final, virgule en français, point ailleurs), le « % » posé par le
- * gabarit de la locale (`common-vat-rate` : « 8,1 % » en français, « 8.1 % » en allemand,
- * « 8.1% » en italien et en anglais). Ce n'est pas un second formateur : le nombre reste celui de
+ * gabarit de la locale (`common-vat-rate` : « 8,1 % » en français, « 8.1 % » dans les trois
+ * autres langues, Story 85-9). Ce n'est pas un second formateur : le nombre reste celui de
  * `formatSwissRate`, ce libellé n'y ajoute que le gabarit. `taux` est une chaîne décimale lue du
  * serveur ; illisible, `formatSwissRate` lève, comme `new Big`.
  */

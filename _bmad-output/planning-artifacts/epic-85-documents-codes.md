@@ -184,8 +184,9 @@ puis code, `None` en dernier ; `pied` fusionne les deux sous-groupes d'un taux s
   `a7f177a2f` de `release/tva-81-83`) : le **nombre** s'écrit par la fonction suisse commune du frontend
   `formatSwissRate(rate, locale)` (`frontend/src/lib/shared/utils/amount-format.ts`) — sans zéro final, virgule en
   fr-CH, point en de-CH, it-CH et en-CH ; le **« % » est posé par le gabarit** de chaque locale, tel que la release
-  l'écrit (`vat-codes-select-option*`) : `8,1 %` en français et `8.1 %` en allemand (espace ordinaire), `8.1%` en
-  italien et en anglais. **Aucun `formatVatRate` frontend** : les fiches réemploient `formatSwissRate` (DRY). Au
+  l'écrit (`vat-codes-select-option*`) : `8,1 %` en français, `8.1 %` en allemand, en italien et en anglais (espace
+  ordinaire avant « % » dans les quatre langues : décision du mainteneur sur #2053, appliquée par la story 85-9 le
+  2026-12-17 ; la forme d'origine collait le signe en italien et en anglais, `8.1%`). **Aucun `formatVatRate` frontend** : les fiches réemploient `formatSwissRate` (DRY). Au
   serveur et au PDF, `kesh_core::accounting::vat_lines::format_vat_rate` (85-4a) rend **les mêmes chaînes** que le
   frontend pour une même locale (nombre et gabarit), table de cas commune. Ce qui précède remplace la forme
   « espace insécable, 8.1% partout hors français » écrite pendant la préparation (Q-4b-2), non alignée sur la release.
@@ -481,7 +482,7 @@ La formule « la release de l'Epic 85 » se remplace au tag par son numéro.*
 - Le **PDF** d'une facture et d'un avoir imprime la mention d'exonération, de prestation à l'étranger, d'exclusion ou
   de procédure de déclaration qu'appelle le code d'une ligne (société assujettie à la date), en petit corps sous le
   total, le numéro TVA du client (et son pays s'il est étranger) et celui de la société ; les taux s'écrivent comme à
-  l'écran (`8,1 %`, `8.1 %`, `8.1%`) ; les conditions de paiement s'impriment sur la ligne du total ; une pièce sans
+  l'écran (`8,1 %` en français, `8.1 %` dans les trois autres langues, #2053, 85-9) ; les conditions de paiement s'impriment sur la ligne du total ; une pièce sans
   taux de TVA positif titre son total « Total ». Les PDF figés ne changent pas ; une facture validée jamais
   téléchargée, un rappel et un avoir prennent le format neuf ; une pièce ancienne qui ne tiendrait pas au format neuf
   se rend avec l'ancien récapitulatif.

@@ -337,7 +337,7 @@
 	 * l'envoi les emploient. tva1-2b (validation P2, M-2) : **dérivés** des lignes COURANTES
 	 * et de la liste COURANTE — après un rechargement à une autre date, une ligne dont le
 	 * taux n'est plus dans la liste (8,10 quand la date passe en 2023) reste proposée,
-	 * marquée « (non valide au …) ». Le taux `'0'` est porté par l'option fixe `0%`, jamais
+	 * marquée « (non valide au …) ». Le taux `'0'` est porté par l'option fixe `0 %`, jamais
 	 * par une option marquée (validation P8, L-3).
 	 */
 	const extraRates = $derived(

@@ -683,12 +683,12 @@ product-form-price = Unit price
 product-form-vat-rate = VAT rate
 product-form-vat-help = Swiss VAT rates effective from 01.01.2024
 product-form-vat-choose = Choose a rate
-product-form-vat-disabled-help = This item's rate ({ $rate }%) has been deactivated: choose another one.
+product-form-vat-disabled-help = This item's rate ({ $rate } %) has been deactivated: choose another one.
 product-list-vat-disabled-badge = Rate deactivated
-product-vat-exempt = { $rate }% — Exempt
-product-vat-reduced = { $rate }% — Reduced rate
-product-vat-special = { $rate }% — Accommodation
-product-vat-normal = { $rate }% — Standard rate
+product-vat-exempt = { $rate } % — Exempt
+product-vat-reduced = { $rate } % — Reduced rate
+product-vat-special = { $rate } % — Accommodation
+product-vat-normal = { $rate } % — Standard rate
 product-list-new = New product
 product-list-edit = Edit
 product-list-archive = Archive
@@ -5042,9 +5042,9 @@ vat-code-std-subv = Subsidies and tourist taxes
 vat-code-std-subv-description = Subsidies, tourist taxes and similar (art. 18 para. 2 let. a to c VAT Act)
 vat-code-std-dons = Donations, dividends, compensation
 vat-code-std-dons-description = Donations, dividends, compensation and other (art. 18 para. 2 let. d to l VAT Act)
-product-vat-normal-2018 = { $rate }% — Standard rate (2018-2023)
-product-vat-special-2018 = { $rate }% — Accommodation (2018-2023)
-product-vat-reduced-2018 = { $rate }% — Reduced rate (2018-2023)
+product-vat-normal-2018 = { $rate } % — Standard rate (2018-2023)
+product-vat-special-2018 = { $rate } % — Accommodation (2018-2023)
+product-vat-reduced-2018 = { $rate } % — Reduced rate (2018-2023)
 audit-log-entity-vat-code = VAT code
 audit-log-action-vat-code-created = VAT code created
 audit-log-action-vat-code-updated = VAT code updated
@@ -5170,11 +5170,11 @@ vat-codes-inactive-mark = (inactive)
 ## Story 81-1d (Epic 81, #394) — the VAT code selector: label of an option (name, rate
 ## and box at the date; jurisdiction of a foreign code), “None”, text of the closed field,
 ## “Other codes…”, search. Codes are not translated.
-vat-codes-select-option = { $name }, { $rate }% ({ $code } · { $box })
-vat-codes-select-option-no-box = { $name }, { $rate }% ({ $code })
+vat-codes-select-option = { $name }, { $rate } % ({ $code } · { $box })
+vat-codes-select-option-no-box = { $name }, { $rate } % ({ $code })
 vat-codes-select-option-no-rate = { $name } ({ $code } · { $box })
 vat-codes-select-option-no-rate-no-box = { $name } ({ $code })
-vat-codes-select-option-foreign = { $name }, { $rate }% ({ $code } · { $jurisdiction })
+vat-codes-select-option-foreign = { $name }, { $rate } % ({ $code } · { $jurisdiction })
 vat-codes-select-option-foreign-no-rate = { $name } ({ $code } · { $jurisdiction })
 vat-codes-select-none = None
 vat-codes-select-by-account = From account: { $label }
@@ -5226,17 +5226,17 @@ vat-codes-box-910 = Donations, dividends, compensation
 
 ## Story tva1-2a (Epic TVA-1, #395) — VAT rate checked at the date: the three
 ## `VAT_RATE_NOT_VALID_AT_DATE` refusals (document, credit note, product).
-error-vat-rate-not-valid-at-date = VAT rate not in force on { $date }: { $rates }. Choose a rate valid on that date; for a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes (Settings → VAT codes → Install the Swiss set), which sets their rates; otherwise (including a date before 2018, which the set does not cover) they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap.
-error-vat-rate-not-valid-at-invoice-date = The credit note takes over the rates of the invoice of { $date }. Rates refused: { $rates } (not in force on that date, or deactivated since). For a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes (Settings → VAT codes → Install the Swiss set), which sets their rates; for a date before 2018 or a rate never defined, they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap; a deactivated rate cannot be reactivated from the screen: only a request from an administrator signed in to the API restores it (PUT on /api/v1/vat-rates/ followed by the rate identifier, active set to true, sending back its current label, end of validity and version).
-error-vat-rate-not-valid-today = VAT rate not valid: { $rates } (expired, deactivated or unknown to the company). A product can only carry a rate valid today or later; choose a rate in force.
+error-vat-rate-not-valid-at-date = VAT rate not in force on { $date }: { $rates } %. Choose a rate valid on that date; for a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes (Settings → VAT codes → Install the Swiss set), which sets their rates; otherwise (including a date before 2018, which the set does not cover) they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap.
+error-vat-rate-not-valid-at-invoice-date = The credit note takes over the rates of the invoice of { $date }. Rates refused: { $rates } % (not in force on that date, or deactivated since). For a date from 2018 to 2023, the administrator installs the Swiss set of VAT codes (Settings → VAT codes → Install the Swiss set), which sets their rates; for a date before 2018 or a rate never defined, they enter the dated rate (Settings → VAT rates), under a category this rate does not overlap; a deactivated rate cannot be reactivated from the screen: only a request from an administrator signed in to the API restores it (PUT on /api/v1/vat-rates/ followed by the rate identifier, active set to true, sending back its current label, end of validity and version).
+error-vat-rate-not-valid-today = VAT rate not valid: { $rates } % (expired, deactivated or unknown to the company). A product can only carry a rate valid today or later; choose a rate in force.
 
 reminders-error-pdf-with-message = { $label }: { $message }
 
 ## Story tva1-2b (Epic TVA-1, #395) — VAT rate at the date, screens: refusal of an
 ## invoice line, label of a rate outside the date, purchase assistant without a rate at
 ## the date, product rate no longer in force.
-invoice-line-vat-rate-not-valid-at-date-error = Line { $line }: the VAT rate { $rate }% is not in force on { $date }. Choose a rate valid on that date.
-common-vat-rate-option-not-valid-at-date = { $rate }% (not valid on { $date })
+invoice-line-vat-rate-not-valid-at-date-error = Line { $line }: the VAT rate { $rate } % is not in force on { $date }. Choose a rate valid on that date.
+common-vat-rate-option-not-valid-at-date = { $rate } % (not valid on { $date })
 common-vat-rates-none-at-date = No VAT rate in force on { $date }. For a date from 2018 to 2023, the administrator installs the Swiss set (Settings → VAT codes); otherwise they enter the dated rate (Settings → VAT rates).
 
 ## Story tva1-3 (Epic TVA-1) — VAT settings: registrations, settings per year,
@@ -6245,13 +6245,13 @@ error-supplier-vat-account-invalid-payable = Account { $account }, designated as
 error-supplier-amount-mismatch = The total of the lines ({ $actual }) does not match the QR amount ({ $expected }).
 
 ## Story 85-4b (Epic 85) — coded products, customer invoices and contacts: the screen. A template's
-## rate is written by `formatSwissRate`; the « % » is set here (« 8.1% »).
-common-vat-rate = { $rate }%
+## rate is written by `formatSwissRate`; the « % » is set here, after a space (« 8.1 % »).
+common-vat-rate = { $rate } %
 vat-codes-select-by-article = From the product: { $label }
 products-price-type-net = excl. VAT
 products-price-type-net-only = Prices entered excluding VAT
 invoices-footer-net = Net
-invoices-footer-vat = VAT { $rate }%
+invoices-footer-vat = VAT { $rate } %
 invoices-footer-gross = Gross
 invoices-footer-rounding = Rounding
 invoices-footer-rounding-estimated = Rounding (estimated)
@@ -6259,13 +6259,13 @@ invoices-footer-total = Total due
 invoices-footer-total-estimated = Total due (estimated)
 invoices-footer-total-simple = Total
 invoices-warnings-title = To check
-invoices-warning-rate-from-code = Line { $line }: the rate { $sent }% was replaced by { $applied }%, the rate of its VAT code on the date.
+invoices-warning-rate-from-code = Line { $line }: the rate { $sent } % was replaced by { $applied } %, the rate of its VAT code on the date.
 invoices-warning-rate-missing-at-date = Line { $line }: the rate category { $category } of its code has no rate on that date; the rate entered is kept.
-invoices-warning-rate-from-code-no-line = The rate { $sent }% was replaced by { $applied }%, the rate of the VAT code on the date.
+invoices-warning-rate-from-code-no-line = The rate { $sent } % was replaced by { $applied } %, the rate of the VAT code on the date.
 invoices-warning-rate-missing-at-date-no-line = The rate category { $category } of the code has no rate on that date; the rate entered is kept.
 invoices-warning-amount-deviation = Line { $line }: the VAT ({ $found }) differs from base × rate ({ $expected }).
-invoices-warning-proposal-not-applied = Line { $line }: the proposed code { $label } ({ $rate }%) was not set, as the line's rate ({ $sent }%) differs. The line was left without a code: code it before validating.
-invoices-warning-proposal-not-applied-no-rate = Line { $line }: the proposed code { $label } was not set, as the line's rate ({ $sent }%) differs. The line was left without a code: code it before validating.
+invoices-warning-proposal-not-applied = Line { $line }: the proposed code { $label } ({ $rate } %) was not set, as the line's rate ({ $sent } %) differs. The line was left without a code: code it before validating.
+invoices-warning-proposal-not-applied-no-rate = Line { $line }: the proposed code { $label } was not set, as the line's rate ({ $sent } %) differs. The line was left without a code: code it before validating.
 invoices-warning-country-domestic = Line { $line }: export or foreign-service code for a customer in { $country }. Check the line's code.
 invoices-warning-country-foreign-vat-number = Line { $line }: line taxable in Switzerland for a customer in { $country } who has a VAT number. Check the line's code.
 invoices-warning-unknown = { $code } { $details }
@@ -6295,7 +6295,7 @@ contact-form-vat-number = VAT number (optional)
 contact-form-vat-number-help = Number from another country, or full Swiss VAT number (CHE-123.456.789 VAT).
 invoice-line-col-vat-code = VAT code
 invoice-line-vat-code-label = VAT code, line { $n }
-invoice-line-vat-proposal-not-applied = Proposed: { $label } ({ $rate }%) — not applied: the line's rate differs
+invoice-line-vat-proposal-not-applied = Proposed: { $label } ({ $rate } %) — not applied: the line's rate differs
 invoice-line-vat-proposal-apply = Apply
 invoice-detail-col-vat-code = VAT code
 invoice-detail-supply-country = Customer's country
@@ -6336,7 +6336,7 @@ supplier-invoices-line-vat-expected = expected: { $amount }
 supplier-invoices-line-account-label = Expense account
 supplier-invoices-line-account-aria = Expense account, line { $n }
 supplier-invoices-line-remove = Delete line { $n }
-supplier-invoices-line-vat-proposal-not-applied = Proposed: { $label } ({ $rate }%) — not applied: the line’s rate differs
+supplier-invoices-line-vat-proposal-not-applied = Proposed: { $label } ({ $rate } %) — not applied: the line’s rate differs
 supplier-invoices-line-vat-proposal-apply = Apply
 supplier-invoices-line-vat-not-below-gross = The invoiced VAT must be less than the line’s amount including VAT.
 supplier-invoices-line-vat-deviation = VAT entered { $found }, expected { $expected }: correct if the document shows this VAT, otherwise fix it.

@@ -92,17 +92,13 @@ fn les_cles_du_jeu_sont_celles_du_jeu_definitif() {
 /// seulement). Le défaut que ce test gardait — un taux de 7.70 affiché
 /// « 8,10 % » par une clé de 2024 réutilisée — ne peut plus venir du texte : on
 /// exige donc que chaque clé de taux commence par le gabarit « % » de sa locale
-/// (`{ $rate } %` en fr et de, `{ $rate }%` en it et en) et ne porte **aucun**
-/// taux écrit en dur.
+/// (`{ $rate } %` dans les quatre langues, espace ordinaire : Story 85-9, #2053)
+/// et ne porte **aucun** taux écrit en dur.
 #[test]
 fn chaque_cle_de_taux_porte_son_taux_dans_la_graphie_de_sa_locale() {
     for (locale, _) in LOCALES {
         let cat = catalogue(locale);
-        let gabarit = if matches!(locale, "fr-CH" | "de-CH") {
-            "{ $rate } %"
-        } else {
-            "{ $rate }%"
-        };
+        let gabarit = "{ $rate } %";
         for t in TAUX_SUISSES_2018_2023 {
             let texte = &cat[t.label_key];
             assert!(
@@ -136,29 +132,66 @@ fn les_cles_de_taux_2018_ne_sont_pas_celles_de_2024() {
     }
 }
 
-/// Story 85-4b (revue P1, M1) — les trois refus `VAT_RATE_NOT_VALID_AT_DATE` :
-/// le serveur écrit chaque taux « % » compris (`format_vat_rate`), le gabarit
-/// n'ajoute donc aucun « % » après `{ $rates }`, dans aucune locale.
-#[test]
-fn les_refus_de_taux_hors_vigueur_n_ajoutent_pas_de_pourcent() {
-    for (locale, _) in LOCALES {
-        let cat = catalogue(locale);
-        for cle in [
-            "error-vat-rate-not-valid-at-date",
-            "error-vat-rate-not-valid-at-invoice-date",
-            "error-vat-rate-not-valid-today",
+/// Story 85-9 (revue P1, M1) — les trois refus `VAT_RATE_NOT_VALID_AT_DATE`,
+/// rendus en entier par le serveur dans chacune des quatre langues : le serveur
+/// n'écrit que le nombre (`taux_court`), le gabarit pose « % » après
+/// `{ $rates }` (forme de l'Epic 104). Le message porte donc **un seul** « % »,
+/// précédé d'une espace : rougit sur « % % » (le serveur et le gabarit le
+/// posent tous deux) comme sur un taux sans « % » (ni l'un ni l'autre).
+///
+/// Seul test de ce binaire à poser le catalogue global des messages
+/// d'erreur : les autres ne lisent que les fichiers.
+#[tokio::test]
+async fn les_refus_de_taux_hors_vigueur_portent_un_seul_pourcent() {
+    use axum::response::IntoResponse;
+    use http_body_util::BodyExt;
+    use kesh_db::errors::{DbError, VatRateBasis};
+    use kesh_i18n::Locale;
+
+    let bundle = std::sync::Arc::new(
+        kesh_i18n::I18nBundle::load(
+            &PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .unwrap()
+                .join("kesh-i18n/locales"),
+        )
+        .expect("catalogues"),
+    );
+    let deux: Vec<rust_decimal::Decimal> = vec!["7.70".parse().unwrap(), "3.70".parse().unwrap()];
+    let un: Vec<rust_decimal::Decimal> = vec!["8.10".parse().unwrap()];
+    let date = chrono::NaiveDate::from_ymd_opt(2023, 5, 10).unwrap();
+    for (locale, attendu_deux, attendu_un) in [
+        (Locale::FrCh, "7,7 ; 3,7 %", "8,1 %"),
+        (Locale::DeCh, "7.7, 3.7 %", "8.1 %"),
+        (Locale::ItCh, "7.7, 3.7 %", "8.1 %"),
+        (Locale::EnCh, "7.7, 3.7 %", "8.1 %"),
+    ] {
+        kesh_api::errors::init_error_i18n(bundle.clone(), locale);
+        for basis in [
+            VatRateBasis::DocumentDate,
+            VatRateBasis::InvoiceDate,
+            VatRateBasis::Today,
         ] {
-            let texte = cat
-                .get(cle)
-                .unwrap_or_else(|| panic!("{locale} : clé {cle} absente"));
-            let apres = texte
-                .split_once("{ $rates }")
-                .unwrap_or_else(|| panic!("{locale} : {cle} sans {{ $rates }}"))
-                .1;
-            assert!(
-                !apres.trim_start().starts_with('%'),
-                "{locale} : {cle} ajoute un « % » au taux déjà écrit"
-            );
+            for (rates, attendu) in [(&deux, attendu_deux), (&un, attendu_un)] {
+                let resp = kesh_api::errors::AppError::Database(DbError::VatRatesNotValidAtDate {
+                    date,
+                    rates: rates.clone(),
+                    basis,
+                })
+                .into_response();
+                let corps = resp.into_body().collect().await.unwrap().to_bytes();
+                let json: serde_json::Value = serde_json::from_slice(&corps).unwrap();
+                let message = json["error"]["message"].as_str().unwrap();
+                assert!(
+                    message.contains(attendu),
+                    "{locale:?} {basis:?} : « {attendu} » attendu dans « {message} »"
+                );
+                assert_eq!(
+                    message.matches('%').count(),
+                    1,
+                    "{locale:?} {basis:?} : un seul « % » attendu dans « {message} »"
+                );
+            }
         }
     }
 }

@@ -37,6 +37,11 @@
 //! se compare **aux références gelées** : les montants (AC-3, `aucun_montant_ne_change`) et,
 //! pour une pièce sans TVA ni arrondi, tout le texte une fois chaque taux remplacé par un
 //! même jeton (`sans_tva_le_texte_ne_change_qu_aux_taux`).
+//!
+//! **Story 85-9 — seconde capture de `apres-85-6/`, et son motif.** Une espace ordinaire
+//! précède désormais « % » dans les quatre langues (#2053) : en anglais, langue de ces
+//! scénarios, `8.1 %` et `0 %` au lieu de `8.1%` et `0%`. Seuls les taux changent ; les
+//! références ont été effacées puis recapturées par la même commande.
 
 use std::path::{Path, PathBuf};
 

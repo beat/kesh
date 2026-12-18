@@ -1,7 +1,7 @@
 # empreinte du rendu d'un PDF — kesh-qrbill, format 1
 pages	1
 media-box	1 [0 0 595.27563 841.88983]
-condensat-operations	fb2b61c4a4dc12f52b1f9aeb914e96a53860bb3527c2f2ba5ef0a61efd9eb16b
+condensat-operations	6d9725de288953e41e0d5a8bd17c1769dc27036abded1641a72221a2cf687313
 nombre-operations	3834
 police	1 /Helvetica <</BaseFont /Helvetica /Encoding /WinAnsiEncoding /Subtype /Type1 /Type /Font>>
 police	1 /Helvetica-Bold <</BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Subtype /Type1 /Type /Font>>
@@ -26,16 +26,16 @@ texte	180.00002	167.00003	Total
 texte	20.000002	159.00002	Entretien annuel de la chaudière et des radi…
 texte	110.000015	159.00002	1.00
 texte	130.00002	159.00002	480.00
-texte	160.00002	159.00002	8.1%
+texte	160.00002	159.00002	8.1 %
 texte	180.00002	159.00002	480.00
 texte	20.000002	154.00002	Déplacement
 texte	110.000015	154.00002	1.00
 texte	130.00002	154.00002	60.00
-texte	160.00002	154.00002	8.1%
+texte	160.00002	154.00002	8.1 %
 texte	180.00002	154.00002	60.00
 texte	110.000015	142.00002	Net
 texte	180.00002	142.00002	CHF 540.00
-texte	110.000015	137.50002	VAT 8.1% on CHF 540.00
+texte	110.000015	137.50002	VAT 8.1 % on CHF 540.00
 texte	180.00002	137.50002	CHF 43.74
 texte	110.000015	133.00002	Gross
 texte	180.00002	133.00002	CHF 583.74

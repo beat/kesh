@@ -1,7 +1,7 @@
 # empreinte du rendu d'un PDF — kesh-qrbill, format 1
 pages	1
 media-box	1 [0 0 595.27563 841.88983]
-condensat-operations	8079a3f1e63253239a2851b0d9372e8e932d6b2510235204477caeb59bc86d69
+condensat-operations	b94f4b297d42068006ad9fad5da693bf33d77ae672b2ff8f48c6c8b9448a209f
 nombre-operations	6033
 police	1 /Helvetica <</BaseFont /Helvetica /Encoding /WinAnsiEncoding /Subtype /Type1 /Type /Font>>
 police	1 /Helvetica-Bold <</BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Subtype /Type1 /Type /Font>>
@@ -26,11 +26,11 @@ texte	180.00002	167.00003	Total
 texte	20.000002	159.00002	Location de salle
 texte	110.000015	159.00002	2.00
 texte	130.00002	159.00002	150.00
-texte	160.00002	159.00002	8.1%
+texte	160.00002	159.00002	8.1 %
 texte	180.00002	159.00002	300.00
 texte	110.000015	147.00002	Net
 texte	180.00002	147.00002	CHF 300.00
-texte	110.000015	142.50002	VAT 8.1% on CHF 300.00
+texte	110.000015	142.50002	VAT 8.1 % on CHF 300.00
 texte	180.00002	142.50002	CHF 24.30
 texte	110.000015	138.00002	Gross
 texte	180.00002	138.00002	CHF 324.30

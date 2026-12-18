@@ -4,8 +4,8 @@
  * sur le code :
  *
  * - le nombre s'écrit par `formatSwissRate` (virgule en français, point ailleurs, sans zéro
- *   final), le « % » est posé par le **gabarit** de chaque locale : `{ $rate } %` en français et en
- *   allemand (espace ordinaire), `{ $rate }%` en italien et en anglais ;
+ *   final), le « % » est posé par le **gabarit** de chaque locale : `{ $rate } %`, espace
+ *   ordinaire, dans les **quatre** langues (décision du mainteneur sur #2053, Story 85-9) ;
  * - la chaîne complète (`common-vat-rate`) égale celle du serveur (`format_vat_rate`, 85-4a AC-6) :
  *   mêmes vecteurs que `vat_lines_documents_tests.rs::format_vat_rate_rend_les_chaines_de_l_ecran` ;
  * - aucune clé de l'inventaire n'écrit un taux en dur ;
@@ -60,24 +60,25 @@ const INVENTAIRE: Record<string, string[]> = {
 	'invoice-line-vat-proposal-not-applied': ['rate'],
 };
 
-const AVEC_ESPACE: readonly Locale[] = ['fr-CH', 'de-CH'];
+/**
+ * Story 85-9 — deux clés de l'Epic 85 hors de l'inventaire de l'AC-18, qui écrivent aussi un
+ * taux suivi de « % » : la même règle les garde.
+ */
+const HORS_INVENTAIRE_85: Record<string, string[]> = {
+	'invoices-warning-rate-from-code-no-line': ['sent', 'applied'],
+	'supplier-invoices-line-vat-proposal-not-applied': ['rate'],
+};
 
 describe('écriture des taux — gabarits des quatre catalogues (AC-18)', () => {
-	for (const [cle, variables] of Object.entries(INVENTAIRE)) {
+	for (const [cle, variables] of Object.entries({ ...INVENTAIRE, ...HORS_INVENTAIRE_85 })) {
 		for (const locale of LOCALES) {
 			it(`${cle} (${locale}) : « % » du gabarit, aucun taux en dur`, () => {
 				const g = CATALOGUES[locale].get(cle);
 				expect(g, `${cle} absente de ${locale}`).toBeDefined();
 				for (const v of variables) {
-					const espace = `{ $${v} } %`;
-					const colle = `{ $${v} }%`;
-					if (AVEC_ESPACE.includes(locale)) {
-						expect(g).toContain(espace);
-						expect(g).not.toContain(colle);
-					} else {
-						expect(g).toContain(colle);
-						expect(g).not.toContain(espace);
-					}
+					// Story 85-9 (#2053) : une espace ordinaire avant « % » dans les quatre langues.
+					expect(g).toContain(`{ $${v} } %`);
+					expect(g).not.toContain(`{ $${v} }%`);
 				}
 				expect(g).not.toMatch(/\d+[.,]\d+\s?%/);
 				for (const c of INSECABLES) expect(g).not.toContain(c);
@@ -91,19 +92,33 @@ describe('écriture des taux — la chaîne complète, par locale (table commune
 	const CAS: [string, Locale, string][] = [
 		['8.10', 'fr-CH', '8,1 %'],
 		['8.10', 'de-CH', '8.1 %'],
-		['2.60', 'it-CH', '2.6%'],
-		['8.10', 'en-CH', '8.1%'],
+		['2.60', 'it-CH', '2.6 %'],
+		['8.10', 'en-CH', '8.1 %'],
 		['3.75', 'fr-CH', '3,75 %'],
 		['0.00', 'fr-CH', '0 %'],
 		['100.00', 'de-CH', '100 %'],
-		['8', 'it-CH', '8%'],
-		['0', 'en-CH', '0%'],
+		['8', 'it-CH', '8 %'],
+		['0', 'en-CH', '0 %'],
 		['2.6', 'de-CH', '2.6 %'],
 		['8.1000', 'fr-CH', '8,1 %'],
 	];
 	it.each(CAS)('%s en %s → « %s »', (taux, locale, attendu) => {
 		const gabarit = CATALOGUES[locale].get('common-vat-rate') as string;
 		expect(gabarit.replace('{ $rate }', formatSwissRate(taux, locale))).toBe(attendu);
+	});
+});
+
+describe('écriture des taux — une espace avant « % » dans chacune des quatre langues (85-9, #2053)', () => {
+	// Rougit si l'espace disparaît dans l'une des quatre langues, sur la chaîne complète comme
+	// sur n'importe quel gabarit des catalogues (une variable collée à « % »).
+	it.each(LOCALES)('%s : « 8.1 » suivi d’une espace ordinaire et de « % »', (locale) => {
+		const gabarit = CATALOGUES[locale].get('common-vat-rate') as string;
+		const ecrit = gabarit.replace('{ $rate }', formatSwissRate('8.10', locale));
+		expect(ecrit).toMatch(/^8[.,]1 %$/);
+	});
+	it.each(LOCALES)('%s : aucun gabarit ne colle une variable à « % »', (locale) => {
+		const colles = [...CATALOGUES[locale].entries()].filter(([, v]) => /\}%/.test(v)).map(([k]) => k);
+		expect(colles).toEqual([]);
 	});
 });
 
