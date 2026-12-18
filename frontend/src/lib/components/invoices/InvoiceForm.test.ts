@@ -887,7 +887,7 @@ describe('InvoiceForm — taux de TVA désactivé (v0172, #882)', () => {
 		vi.mocked(getVatRates).mockImplementation(async () => [{ rate: '8.10' }, { rate: '2.60' }] as never);
 	});
 
-	it('AC-B7 — un brouillon à 7.70 s’ouvre sur `7.70% (désactivé)` ; Enregistrer refuse en le disant (rouge avant correctif)', async () => {
+	it('AC-B7 — un brouillon à 7.70 s’ouvre sur `7,7 % (non valide au …)` ; Enregistrer refuse en le disant (rouge avant correctif)', async () => {
 		const { container, getByTestId } = render(InvoiceForm, { invoice: brouillonAuTaux('7.70') });
 		await settle();
 		const [s] = selects(container);
@@ -937,7 +937,7 @@ describe('InvoiceForm — taux de TVA désactivé (v0172, #882)', () => {
 		expect(optionLabels(s)).toContain('7,7 % (non valide au 15.06.2026)');
 	});
 
-	it('AC-B7 — une ligne ajoutée depuis un article à 7.70 propose `7.70% (désactivé)` (MB4)', async () => {
+	it('AC-B7 — une ligne ajoutée depuis un article à 7.70 propose `7,7 % (non valide au …)` (MB4)', async () => {
 		listProductsMock.mockResolvedValue({
 			items: [
 				{

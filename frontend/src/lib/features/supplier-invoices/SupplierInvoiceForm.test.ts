@@ -902,7 +902,7 @@ describe('SupplierInvoiceForm — revue de code P1 (B-8, B-9 = E-5, E-6, E-7)', 
 	});
 
 	// Revue P2 (L2-4) : deux taux actifs de même valeur ne donnent qu'une option.
-	it('deux taux actifs de même valeur : une seule option « 8.10% » (L2-4)', () => {
+	it('deux taux actifs de même valeur : une seule option « 8,1 % » (L2-4)', () => {
 		const { getByTestId } = renderForm({
 			document: null,
 			vatRates: [

@@ -258,3 +258,10 @@ la reprise de l'Epic 85.
   périodes déposées deviennent des avertissements.
 
 Aucun code n'est changé avant la reprise ; la résolution se fait à la fusion avec `main`.
+
+## Décision de l'orchestrateur sur l'espace avant « % » dans les PDF (2026-12-18)
+
+- **C-9-ORCH-1 — option (a) : une seule règle (#2053, espace avant « % »), deux octets selon le PDF.** Le PDF de
+  facture de l'Epic 85 (`kesh-qrbill`) écrit une espace ordinaire (0x20, fixée par un test) : il ne coupe jamais un
+  texte qui porte un taux, et lopdf retirerait U+00A0 ; 0x20 y est juste. Le formulaire de TVA (`kesh-report`, Epic
+  104) garde sa constante `INSECABLE` (U+00A0). L'unification éventuelle est proposée en issue P4.

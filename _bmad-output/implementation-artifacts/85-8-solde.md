@@ -147,7 +147,7 @@ passe `ready-for-release`**.
    **écriture des taux** (fichier d'epic, § « Écriture des taux », alignée sur la release des Epics 81 à 83) : à l'écran
    (85-4b, 85-5, 85-7b) le nombre par `formatSwissRate` et le « % » du gabarit de la locale (clé `common-vat-rate`), au
    serveur et au PDF (85-4a, 85-6, 85-7a) `kesh_core::accounting::vat_lines::format_vat_rate`, mêmes chaînes —
-   `8,1 %` en français, `8.1 %` en allemand (espace ordinaire), `8.1%` en italien et en anglais ; aucun `formatVatRate`
+   `8,1 %` en français, `8.1 %` en allemand (espace ordinaire), `8.1%` en italien et en anglais *(périmé : depuis 85-9, #2053, `8.1 %` dans les trois langues hors français)* ; aucun `formatVatRate`
    frontend ; un PDF figé garde sa forme ; le message de `VAT_RATE_NOT_VALID_AT_DATE` (release, `taux_affiche`) n'est
    pas réécrit par l'epic (85-4b AC-18, 85-7a AC-14) ; (e) **règle d'interface du 2026-12-10** (formulaire de quatre champs ou plus dans un panneau, fiche à
    historique en page entière) aux écrans de l'epic ; (f) **RBAC, multi-société, audit** : chaque route touchée garde
