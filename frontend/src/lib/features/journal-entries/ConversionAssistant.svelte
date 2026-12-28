@@ -109,6 +109,8 @@
 		credit: {}
 	});
 	let globalError = $state<string | null>(null);
+	/** Solde 1E (#1314) : l'attente d'un cours a rendu la saisie non passable, rien n'est parti. */
+	let changedWhileWaiting = $state(false);
 	/**
 	 * Solde 1E (#1312) — le refus de cours d'une colonne, et ses gestes, comme au formulaire
 	 * d'écriture : `not-afc` (reprendre le cours attendu, s'il y en a un, ou garder le sien),
@@ -342,6 +344,13 @@
 		}
 	}
 
+	function changedWhileWaitingText(): string {
+		return i18nMsg(
+			'journal-entries-conversion-changed-while-waiting',
+			'Conversion non passée : un cours lu entre-temps a changé la saisie. Vérifiez-la, puis passez les écritures de nouveau.'
+		);
+	}
+
 	async function submit() {
 		// L'envoi ordinaire ne part que de K1 et K7 ; la garde est synchrone (K2a
 		// dès le premier événement), un second événement d'envoi ne part pas.
@@ -357,9 +366,12 @@
 			if (plan.kind !== 'ready') {
 				phase = 'J1';
 				submitting = false;
+				changedWhileWaiting = true;
+				toast.error(changedWhileWaitingText());
 				return;
 			}
 		}
+		changedWhileWaiting = false;
 		const sentPlan = plan;
 		columnError = { debit: null, credit: null };
 		feeErrors = { debit: {}, credit: {} };
@@ -596,7 +608,7 @@
 				</button>
 			</div>
 			{#if feeErrors[side][k]}
-				<p class="text-xs text-destructive">{feeErrors[side][k]}</p>
+				<p class="text-xs text-destructive" data-testid="conversion-{side}-fee-error-{k}">{feeErrors[side][k]}</p>
 			{/if}
 		{/each}
 		<Button type="button" size="sm" variant="outline" onclick={() => addFee(side)}>
@@ -655,6 +667,11 @@
 
 	<section class="space-y-3 rounded-md border border-border p-4" data-testid="conversion-preview">
 		<h2 class="font-semibold">{i18nMsg('journal-entries-conversion-preview', 'Aperçu')}</h2>
+		{#if changedWhileWaiting && plan.kind !== 'ready'}
+			<p class="text-sm text-destructive" role="alert" data-testid="conversion-changed-while-waiting">
+				{changedWhileWaitingText()}
+			</p>
+		{/if}
 		{#if globalError}
 			<p class="text-sm text-destructive" data-testid="conversion-global-error">{globalError}</p>
 		{/if}

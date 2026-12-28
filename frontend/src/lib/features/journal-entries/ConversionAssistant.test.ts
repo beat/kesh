@@ -347,6 +347,38 @@ describe('ConversionAssistant', () => {
 		await waitFor(() => expect(fields().disabled).toBe(false));
 		expect(conversionMock).not.toHaveBeenCalled();
 		expect(screen.getByTestId('conversion-submit')).toBeTruthy();
+		// #1314 : l'abandon se dit, et le message part quand la saisie redevient passable.
+		expect(screen.getByRole('alert').textContent).toContain('Conversion non passée');
+		await fireEvent.input(screen.getByTestId('conversion-credit-rate'), { target: { value: '0.89' } });
+		await waitFor(() => expect(screen.queryByTestId('conversion-changed-while-waiting')).toBeNull());
+	});
+
+	it('#1324 : un frais refusé après un frais vide porte le message, pas le frais vide', async () => {
+		await fill();
+		const colonne = screen.getByTestId('conversion-column-credit');
+		const ajouter = within(colonne).getByRole('button', { name: 'Ajouter des frais' });
+		await fireEvent.click(ajouter);
+		await fireEvent.click(ajouter);
+		const compte = within(screen.getByTestId('conversion-credit-fee-1')).getByRole('textbox', {
+			name: 'Compte du frais'
+		});
+		await fireEvent.focus(compte);
+		const option = screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes('6940'));
+		await fireEvent.mouseDown(option!);
+		await fireEvent.blur(compte);
+		await fireEvent.input(
+			within(screen.getByTestId('conversion-credit-fee-1')).getByRole('textbox', { name: 'Montant du frais' }),
+			{ target: { value: '2.00' } }
+		);
+		conversionMock.mockRejectedValueOnce({
+			code: 'FX_ACCOUNT_IN_CHF',
+			status: 400,
+			message: 'serveur',
+			details: { entry: 2, line: 2 }
+		});
+		await fireEvent.click(screen.getByTestId('conversion-submit'));
+		expect((await screen.findByTestId('conversion-credit-fee-error-1')).textContent).toContain('Rechargez la page');
+		expect(screen.queryByTestId('conversion-credit-fee-error-0')).toBeNull();
 	});
 
 	// ----- Solde 1E (#1312) : un refus de cours offre ses gestes, comme au formulaire -----

@@ -132,6 +132,61 @@ async function usdLine(credit: string) {
 	await fireEvent.input(montants[montants.length - 1], { target: { value: credit } });
 }
 
+/** L'écriture USD relue, au cours 0.95 alors que la société tient 0.8846. */
+function mountEdit(rateLookup: ReturnType<typeof cache>) {
+	return render(JournalEntryForm, {
+		props: {
+			accounts: ACCOUNTS,
+			accountsLoadError: false,
+			onRetryAccounts: () => {},
+			multiCurrency: true,
+			companyFx: { fxGainAccountId: 31, fxLossAccountId: 32 },
+			rateLookup,
+			initialEntry: {
+				id: 42,
+				companyId: 1,
+				fiscalYearId: 7,
+				entryNumber: 3,
+				entryDate: '2026-03-10',
+				journal: 'OD',
+				description: 'Écriture USD relue',
+				version: 1,
+				reversesEntryId: null,
+				lines: [
+					{
+						id: 1,
+						accountId: 10,
+						lineOrder: 1,
+						debit: '95.0000',
+						credit: '0.0000',
+						projectId: null,
+						letteringKey: null,
+						letteringCode: null,
+						letteringOrigin: null,
+						foreign: { currency: 'USD', amount: '100', rate: '0.95', rateSource: 'afc' }
+					},
+					{
+						id: 2,
+						accountId: 1,
+						lineOrder: 2,
+						debit: '0.0000',
+						credit: '95.0000',
+						projectId: null,
+						letteringKey: null,
+						letteringCode: null,
+						letteringOrigin: null
+					}
+				],
+				createdAt: '2026-03-10T10:00:00',
+				updatedAt: '2026-03-10T10:00:00'
+			} as never,
+			entryFiscalYear: { startDate: '2026-01-01', endDate: '2026-12-31' },
+			onSuccess: vi.fn(),
+			onCancel: vi.fn()
+		}
+	});
+}
+
 describe('JournalEntryForm — multi-devises', () => {
 	beforeEach(() => {
 		createMock.mockReset();
@@ -406,57 +461,7 @@ describe('JournalEntryForm — édition, même compte repris (37-3b-CR-P2-4)', (
 	it('reprendre le compte d’une ligne relue ne change ni cours, ni CHF, ni provenance, sans lookup', async () => {
 		updateMock.mockReset();
 		const lk = cache('0.8846', 'afc');
-		render(JournalEntryForm, {
-			props: {
-				accounts: ACCOUNTS,
-				accountsLoadError: false,
-				onRetryAccounts: () => {},
-				multiCurrency: true,
-				companyFx: { fxGainAccountId: 31, fxLossAccountId: 32 },
-				rateLookup: lk,
-				initialEntry: {
-					id: 42,
-					companyId: 1,
-					fiscalYearId: 7,
-					entryNumber: 3,
-					entryDate: '2026-03-10',
-					journal: 'OD',
-					description: 'Écriture USD relue',
-					version: 1,
-					reversesEntryId: null,
-					lines: [
-						{
-							id: 1,
-							accountId: 10,
-							lineOrder: 1,
-							debit: '95.0000',
-							credit: '0.0000',
-							projectId: null,
-							letteringKey: null,
-							letteringCode: null,
-							letteringOrigin: null,
-							foreign: { currency: 'USD', amount: '100', rate: '0.95', rateSource: 'afc' }
-						},
-						{
-							id: 2,
-							accountId: 1,
-							lineOrder: 2,
-							debit: '0.0000',
-							credit: '95.0000',
-							projectId: null,
-							letteringKey: null,
-							letteringCode: null,
-							letteringOrigin: null
-						}
-					],
-					createdAt: '2026-03-10T10:00:00',
-					updatedAt: '2026-03-10T10:00:00'
-				} as never,
-				entryFiscalYear: { startDate: '2026-01-01', endDate: '2026-12-31' },
-				onSuccess: vi.fn(),
-				onCancel: vi.fn()
-			}
-		});
+		mountEdit(lk);
 		expect(val('journal-entry-line-fx-rate-0')).toBe('0.95');
 		// Le même compte repris dans la liste (frappe, puis choix).
 		const input = screen.getAllByRole('textbox', { name: 'Compte' })[0];
@@ -478,5 +483,37 @@ describe('JournalEntryForm — édition, même compte repris (37-3b-CR-P2-4)', (
 		// La provenance relue (`afc`, cours 0.95 ≠ cours actuel 0.8846) est gardée.
 		expect(body.lines[0].foreign).toEqual({ currency: 'USD', amount: '100', rate: '0.95', rateSource: 'afc' });
 		expect(Number(body.lines[0].debit)).toBe(95);
+	});
+
+	it('#1324 : en édition, le cours lu pour une ligne ajoutée ne remplace pas celui d’une ligne relue', async () => {
+		mountEdit(cache());
+		await fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une ligne' }));
+		await pick(2, '1022');
+		await waitFor(() => expect(val('journal-entry-line-fx-rate-2')).toBe('0.8846'));
+		expect(val('journal-entry-line-fx-rate-0')).toBe('0.95');
+		expect(Number(val('journal-entry-line-fx-chf-0'))).toBe(95);
+	});
+
+	it('#1324 : retirer une ligne au-dessus déplace le message de refus avec sa ligne', async () => {
+		mount();
+		await fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une ligne' }));
+		await fireEvent.input(document.getElementById('entry-description')!, { target: { value: 'Écriture USD' } });
+		await pick(1, '1022');
+		await waitFor(() => expect(val('journal-entry-line-fx-rate-1')).toBe('0.8846'));
+		await fireEvent.input(screen.getByTestId('journal-entry-line-fx-debit-1'), { target: { value: '100' } });
+		await pick(2, '1000');
+		const montants = screen.getAllByPlaceholderText('0.00');
+		await fireEvent.input(montants[montants.length - 1], { target: { value: '88.46' } });
+		createMock.mockRejectedValueOnce({
+			code: 'FX_CURRENCY_MISMATCH',
+			status: 400,
+			message: 'serveur',
+			details: { line: 1, expected: 'EUR', provided: 'USD' }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Valider' }));
+		await screen.findByTestId('journal-entry-line-refusal-1');
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Retirer cette ligne' })[0]);
+		expect(screen.getByTestId('journal-entry-line-refusal-0').textContent).toContain('Rechargez la page');
+		expect(screen.queryByTestId('journal-entry-line-refusal-1')).toBeNull();
 	});
 });
