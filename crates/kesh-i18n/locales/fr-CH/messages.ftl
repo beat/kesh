@@ -2513,6 +2513,7 @@ reconciliation-rules-actions-archive = Archiver
 reconciliation-rules-actions-deactivate = Désactiver
 reconciliation-rules-actions-reactivate = Réactiver
 reconciliation-rules-confirm-delete = Archiver cette règle ? Les écritures déjà appliquées sont préservées.
+reconciliation-rules-archived-reread-failed = La règle est archivée, mais la liste n’a pas pu être relue : rechargez la page.
 reconciliation-rules-error-label-required = Libellé requis
 reconciliation-rules-error-match-value-required = Valeur requise
 reconciliation-rules-error-counterparty-required = Compte de contrepartie requis

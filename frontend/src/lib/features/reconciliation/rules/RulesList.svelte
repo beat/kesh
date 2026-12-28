@@ -18,11 +18,13 @@
 		accounts: AccountResponse[];
 		onEdit: (rule: ReconciliationRule) => void;
 		onRefresh: () => void;
+		/** La règle vient d'être archivée : la montrer telle, puis relire. Ne rejette pas. */
+		onArchived: (rule: ReconciliationRule) => Promise<void>;
 		/** #2111 : rôle Comptable+ ; sans lui, ni boutons ni colonne d'actions (le 403 du serveur fait foi). */
 		canWrite: boolean;
 	}
 
-	let { rules, accounts, onEdit, onRefresh, canWrite }: Props = $props();
+	let { rules, accounts, onEdit, onRefresh, onArchived, canWrite }: Props = $props();
 
 	let busyId = $state<number | null>(null);
 	let errorMsg = $state<string | null>(null);
@@ -116,7 +118,7 @@
 		errorMsg = null;
 		try {
 			await deleteRule(rule.id);
-			onRefresh();
+			await onArchived(rule);
 		} catch (e: unknown) {
 			errorMsg = errorMessageOf(e);
 		} finally {

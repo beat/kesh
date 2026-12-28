@@ -2415,6 +2415,7 @@ reconciliation-rules-actions-archive = Archivieren
 reconciliation-rules-actions-deactivate = Deaktivieren
 reconciliation-rules-actions-reactivate = Reaktivieren
 reconciliation-rules-confirm-delete = Diese Regel archivieren? Bereits angewendete Buchungen bleiben erhalten.
+reconciliation-rules-archived-reread-failed = Die Regel ist archiviert, aber die Liste konnte nicht neu gelesen werden: Laden Sie die Seite neu.
 reconciliation-rules-error-label-required = Bezeichnung erforderlich
 reconciliation-rules-error-match-value-required = Wert erforderlich
 reconciliation-rules-error-counterparty-required = Gegenkonto erforderlich

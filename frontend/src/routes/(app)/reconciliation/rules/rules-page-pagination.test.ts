@@ -11,11 +11,12 @@ vi.mock('$lib/app/stores/auth.svelte', () => ({
 }));
 const listRulesMock = vi.hoisted(() => vi.fn());
 const updateRuleMock = vi.hoisted(() => vi.fn());
+const deleteRuleMock = vi.hoisted(() => vi.fn());
 vi.mock('$lib/features/reconciliation/rules/rules.api', () => ({
 	listRules: (...a: unknown[]) => listRulesMock(...a),
 	createRule: vi.fn(),
 	updateRule: (...a: unknown[]) => updateRuleMock(...a),
-	deleteRule: vi.fn(),
+	deleteRule: (...a: unknown[]) => deleteRuleMock(...a),
 }));
 vi.mock('$lib/features/accounts/accounts.api', () => ({ fetchAccounts: async () => [] }));
 vi.mock('$lib/features/fiscal-years/fiscal-years.api', async (orig) => ({
@@ -36,8 +37,14 @@ const tid = (id: string) => document.querySelector<HTMLButtonElement>(`[data-tes
 beforeEach(() => {
 	listRulesMock.mockReset();
 	updateRuleMock.mockReset().mockResolvedValue({});
+	deleteRuleMock.mockReset().mockResolvedValue(undefined);
+	// jsdom n'implémente pas `window.confirm`.
+	vi.stubGlobal('confirm', () => true);
 });
-afterEach(() => cleanup());
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+});
 
 describe('règles d’affectation — pages (#2327)', () => {
 	it('dit le total et passe à la page suivante', async () => {
@@ -83,6 +90,46 @@ describe('règles d’affectation — pages (#2327)', () => {
 		await findByTestId('rule-row-51');
 		refuser({ code: 'X', status: 500, message: 'Refus.' });
 		await new Promise((r) => setTimeout(r, 0));
+		expect(tid('rules-page-error')).toBeNull();
+	});
+});
+
+describe('règles d’affectation — archiver', () => {
+	it('relecture refusée : la règle est montrée archivée, et le message dit qu’elle l’est (mutations : motif brut, règle laissée active)', async () => {
+		listRulesMock.mockResolvedValueOnce(page(1)).mockRejectedValueOnce({ code: 'X', status: 500, message: 'Refus.' });
+		const { findByTestId } = render(Page);
+		await findByTestId('rule-row-1');
+		await fireEvent.click(tid('delete-button-1')!);
+		const message = (await findByTestId('rules-page-error')).textContent;
+		expect(message).toContain('La règle est archivée');
+		expect(message).not.toContain('Refus.');
+		expect(tid('rule-row-1')?.textContent).toContain('Archivée');
+		expect(tid('delete-button-1')).toBeNull();
+		// *Réactiver* part à la version que l'archivage a posée.
+		await fireEvent.click(tid('toggle-active-button-1')!);
+		expect(updateRuleMock).toHaveBeenCalledWith(1, { expectedVersion: 2, active: true });
+	});
+
+	it('archivage refusé : le motif du serveur, la règle reste active, sans relecture', async () => {
+		listRulesMock.mockResolvedValueOnce(page(1));
+		deleteRuleMock.mockRejectedValueOnce({ code: 'X', status: 404, message: 'Règle introuvable.' });
+		const { findByTestId } = render(Page);
+		await findByTestId('rule-row-1');
+		await fireEvent.click(tid('delete-button-1')!);
+		expect((await findByTestId('rules-list-error')).textContent).toBe('Règle introuvable.');
+		expect(tid('delete-button-1')).not.toBeNull();
+		expect(listRulesMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('page deux : la même page se relit, la règle archivée reste à l’écran', async () => {
+		listRulesMock.mockResolvedValueOnce(page(1)).mockResolvedValue(page(51));
+		const { findByTestId } = render(Page);
+		await findByTestId('rule-row-1');
+		await fireEvent.click(tid('rules-next')!);
+		await findByTestId('rule-row-51');
+		await fireEvent.click(tid('delete-button-51')!);
+		await vi.waitFor(() => expect(listRulesMock).toHaveBeenCalledTimes(3));
+		expect(listRulesMock).toHaveBeenLastCalledWith(2, 50);
 		expect(tid('rules-page-error')).toBeNull();
 	});
 });

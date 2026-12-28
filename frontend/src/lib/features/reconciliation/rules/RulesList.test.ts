@@ -93,6 +93,7 @@ describe('RulesList — refus du serveur lisibles (Story 15-5b, AC14)', () => {
 			accounts,
 			onEdit: () => {},
 			onRefresh: () => {},
+			onArchived: async () => {},
 			canWrite: true,
 		});
 		await fireEvent.click(getByTestId('toggle-active-button-1'));
@@ -113,6 +114,7 @@ describe('RulesList — refus du serveur lisibles (Story 15-5b, AC14)', () => {
 			accounts,
 			onEdit: () => {},
 			onRefresh: () => {},
+			onArchived: async () => {},
 			canWrite: true,
 		});
 		await fireEvent.click(getByTestId('delete-button-1'));
@@ -134,7 +136,7 @@ describe('RulesList — la contrepartie ouvre le grand livre (Story 56-3, AC-4)'
 	afterEach(() => authState.clearSession({ broadcast: false }));
 
 	function monter(r: ReconciliationRule) {
-		return render(RulesList, { rules: [r], accounts, onEdit: () => {}, onRefresh: () => {}, canWrite: true });
+		return render(RulesList, { rules: [r], accounts, onEdit: () => {}, onRefresh: () => {}, onArchived: async () => {}, canWrite: true });
 	}
 
 	it('href sur l’exercice en cours, le libellé d’aujourd’hui (mutation : lien absent)', async () => {
@@ -162,6 +164,7 @@ describe('RulesList — canWrite (Story 108-3, #2111)', () => {
 			accounts,
 			onEdit: () => {},
 			onRefresh: () => {},
+			onArchived: async () => {},
 			canWrite,
 		});
 	const n = (c: HTMLElement, t: string) => c.querySelectorAll(`[data-testid="${t}"]`).length;

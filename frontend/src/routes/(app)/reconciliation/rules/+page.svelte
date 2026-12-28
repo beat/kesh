@@ -65,6 +65,23 @@
 		}
 	}
 
+	/**
+	 * La règle est archivée : elle se montre archivée tout de suite, que la relecture réussisse ou non.
+	 * La version est celle que l'archivage pose ; relue ensuite.
+	 */
+	async function handleArchived(rule: ReconciliationRule): Promise<void> {
+		rules = rules.map((r) => (r.id === rule.id ? { ...r, active: false, version: r.version + 1 } : r));
+		loadError = null;
+		try {
+			await readPage(offset);
+		} catch {
+			loadError = i18nMsg(
+				'reconciliation-rules-archived-reread-failed',
+				'La règle est archivée, mais la liste n’a pas pu être relue : rechargez la page.',
+			);
+		}
+	}
+
 	async function loadAll() {
 		loading = true;
 		loadError = null;
@@ -143,7 +160,7 @@
 			{i18nMsg('reconciliation-rules-loading', 'Chargement…')}
 		</p>
 	{:else}
-		<RulesList {rules} {accounts} {canWrite} onEdit={handleEdit} onRefresh={loadAll} />
+		<RulesList {rules} {accounts} {canWrite} onEdit={handleEdit} onRefresh={loadAll} onArchived={handleArchived} />
 		{#if rules.length > 0}
 			<Pagination
 				{total}
