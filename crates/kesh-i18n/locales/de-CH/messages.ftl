@@ -2184,6 +2184,7 @@ error-provider-ledger-required = Das Konto eines Zahlungsdienstleisters verlangt
 error-provider-currency-duplicate = Das Konto « { $account } » hat bereits ein Bankkonto in { $currency }: nur ein Bankkonto pro Währung.
 error-provider-fee-account-invalid = Das Gebührenkonto muss ein aktives, bebuchbares Aufwandkonto in CHF oder in der Währung des Saldos sein.
 error-provider-account-in-use = Dieses Konto hat bereits Transaktionen: Dienstleisterkonto und Konto im Kontenplan lassen sich nicht mehr ändern (das Gebührenkonto schon).
+error-ordinary-account-in-use = Dieses Bankkonto hat bereits eine Transaktion oder einen Zahlungsstapel: Es kann kein PayPal-, Stripe- oder Wise-Konto werden. Erstellen Sie ein neues Bankkonto für diesen Zahlungsdienstleister.
 error-provider-account-not-found = Kein Bankkonto ist der Saldo des Kontos « { $account } »: Erstellen Sie eines pro Währung unter den Bankkonten.
 error-provider-currency-account-missing = Die Datei enthält Bewegungen in { $currencies } ohne Bankkonto dieses Kontos für diese Währungen: Erstellen Sie sie und importieren Sie erneut. Nichts wurde importiert.
 error-provider-account-length = Der Name des Dienstleisterkontos ist obligatorisch und umfasst höchstens 120 Zeichen.

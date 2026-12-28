@@ -2184,6 +2184,7 @@ error-provider-ledger-required = Il conto di un prestatore di pagamento richiede
 error-provider-currency-duplicate = Il conto « { $account } » ha già un conto bancario in { $currency }: un solo conto bancario per valuta.
 error-provider-fee-account-invalid = Il conto delle spese deve essere un conto di costo attivo e imputabile, in CHF o nella valuta del saldo.
 error-provider-account-in-use = Questo conto ha già delle transazioni: il conto del prestatore e il conto del piano non si cambiano più (il conto delle spese sì).
+error-ordinary-account-in-use = Questo conto bancario ha già una transazione o un lotto di pagamento: non può diventare un conto PayPal, Stripe o Wise. Creare un nuovo conto bancario per questo prestatore.
 error-provider-account-not-found = Nessun conto bancario è il saldo del conto « { $account } »: ne crei uno per valuta nei conti bancari.
 error-provider-currency-account-missing = Il file contiene movimenti in { $currencies }, senza conto bancario di questo conto per queste valute: li crei, poi importi di nuovo. Nulla è stato importato.
 error-provider-account-length = Il nome del conto del prestatore è obbligatorio e conta al massimo 120 caratteri.

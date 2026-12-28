@@ -40,6 +40,7 @@ Répétez ces étapes pour chaque devise~:
     \item L'IBAN est facultatif. Un tel compte n'a pas de QR-IBAN et n'est jamais le compte principal. % R011
     \item Le solde d'ouverture se saisit ici pour un compte lié en CHF. En devise, passez-le par une écriture (\S\ref{sec:ecritures-devise}). % R012
     \item La liste des comptes bancaires montre une ligne comme «~PayPal · PayPal boutique · EUR~». % R013
+    \item Un compte bancaire ordinaire qui a déjà une transaction ou un lot de paiement, même annulé, ne peut pas devenir un compte de prestataire. Créez un nouveau compte bancaire. % R1476
     \item Dès la première transaction, le prestataire, le libellé et le compte lié ne changent plus. Avant, ils se changent par \emph{Modifier}. Les majuscules et les accents du libellé se corrigent toujours. % R014
     \item Gardez le compte lié d'un solde, même si vous supprimez tous ses relevés. Sur un autre compte, Kesh ne reconnaîtrait plus les écritures déjà passées. Il proposerait de nouveau leurs transactions. % R2290
     \item Le compte de frais et le compte de versement restent modifiables. % R015
@@ -54,7 +55,7 @@ Répétez ces étapes pour chaque devise~:
     \item Ils manquent à l'import bancaire, à la saisie d'un relevé et à la réconciliation bancaire. Tout passe par la page du prestataire. Une conversion ou un frais ne s'écrit ainsi pas deux fois. % R018
     \item Ils manquent aussi au règlement d'une facture client, au paiement d'une facture fournisseur et aux lots de paiement. % R019
     \item Une facture client ou fournisseur payée par un prestataire se règle en deux temps (\S\ref{sec:prestataire-une-fois}). % R020
-    \item Un compte déjà rapproché à la réconciliation bancaire, puis déclaré compte de prestataire, garde ses rapprochements. % R021
+    \item Un compte déclaré compte de prestataire avec une version antérieure de Kesh, après avoir servi à la réconciliation bancaire, garde ses rapprochements. % R021
 \end{itemize}
 
 %%── 2 ──
@@ -382,6 +383,7 @@ Kesh peut lire les transactions chez PayPal, sans passer par un fichier. Un admi
     PayPal refuse les identifiants ou le droit de lecture & Kesh n'a pas accès aux données & demandez à l'administrateur de les corriger \\ % R104
     PayPal ne répond pas après six essais & le service est indisponible ou limite les demandes & relancez plus tard \\ % R105
     la réponse du prestataire est illisible, ou les transactions d'un versement Stripe n'en font pas le montant & Kesh importerait faux & relancez plus tard. Le message donne, s'il y a lieu, la période en cause \\ % R106
+    un identifiant PayPal revient dans la période avec un autre montant, d'autres frais ou une autre devise & Kesh ne sait pas quelle ligne garder. Il n'importe rien de la période & importez le fichier CSV de la période (\S\ref{sec:paypal-importer}), qui garde la première ligne. Contrôlez ensuite cette transaction \\ % R1480
     une devise n'a pas de compte bancaire & ses transactions n'iraient nulle part & créez le compte (\S\ref{sec:prestataire-declarer}) \\ % R107
 \end{keshrefus}
 }

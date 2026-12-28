@@ -984,8 +984,8 @@ const ENSURE_OPEN_UNARCHIVED_SQL: &str =
 /// `bank_account_closed_inventory.rs`) ; les acceptations de propositions, le
 /// rejet, le rapprochement manuel et ventilé (même raison, I1). ⚠️ Cet
 /// invariant est celui de la **clôture** : il ne vaut pas pour un compte de
-/// prestataire, qu'un `PUT` peut poser sur un compte mouvementé (#1476) — d'où
-/// le rejugement sous verrou de ces routes,
+/// prestataire, qu'un `PUT` pouvait poser sur un compte mouvementé (refusé
+/// depuis #1476) — d'où le rejugement sous verrou de ces routes,
 /// [`recheck_not_provider_locked_in_tx`] (Story 74-1, #1468). Sans fenêtre
 /// **par verrou** : le règlement et le paiement fournisseur par virement, qui
 /// lisent le compte sous `FOR UPDATE`. Les états qu'a pu laisser la fenêtre
@@ -1307,15 +1307,19 @@ pub const RECHECK_NOT_PROVIDER_LOCKED_SQL: &str =
 /// rapprochement manuel, éclatement, rattachement à un règlement) refusent un
 /// compte de prestataire dès leur pré-vol, sur le pool. Le pré-vol ne suffit
 /// pas : un `PUT /bank-accounts/{id}` qui pose `provider` sur un compte
-/// ordinaire (#1476) peut se commettre entre lui et le commit de l'écriture.
+/// ordinaire peut se commettre entre lui et le commit de l'écriture. Depuis
+/// #1476, le `PUT` refuse un compte qui porte une transaction ou un lot : la
+/// course reste ouverte à la **création** d'un relevé ou d'un lot, qui appellent
+/// ce rejugement après leur `INSERT` à clé étrangère (partagé déjà tenu) ; pour
+/// les routes de la réconciliation, c'est une seconde garde.
 /// La lecture **verrouillante** lit le dernier état commité, et son partagé
 /// entre en conflit avec l'exclusif que le `PUT` tient sur la ligne
 /// (`update_for_company`, `FOR UPDATE`) : ou bien le `PUT` est commité et le
 /// rejugement le voit — l'appelant refuse, tout est défait ; ou bien le
 /// rejugement passe d'abord et le `PUT` attend le commit du rapprochement.
 /// **Aucun rapprochement générique n'est commité après qu'un compte est devenu
-/// compte de prestataire.** Ce qu'il ne garantit pas (angle mort de #1476) :
-/// un compte rapproché **avant** sa conversion garde ses rapprochements.
+/// compte de prestataire.** Ce qu'il ne garantit pas : un compte rapproché puis
+/// converti **avant** #1476 garde ses rapprochements.
 ///
 /// # Position — la règle de [`recheck_open_locked_in_tx`]
 ///
@@ -1352,8 +1356,8 @@ pub const RECHECK_NOT_PROVIDER_LOCKED_SQL: &str =
 ///   l'écriture), et le second `PUT` attend alors sur elle, sans cycle. Les
 ///   deux côtés sont rejoués (`retry_app_on_deadlock`) ; le pré-vol de la
 ///   route est hors de la tentative rejouée, si bien que le rattachement rejoué
-///   est refusé par ce rejugement : sans dommage. Le même cycle s'ouvrira contre le
-///   premier `PUT` si la correction de #1476 le fait compter.
+///   est refusé par ce rejugement : sans dommage. Le même cycle existe contre le
+///   premier `PUT`, qui compte aussi depuis #1476.
 pub async fn recheck_not_provider_locked_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
@@ -1693,6 +1697,27 @@ pub async fn count_transactions_locked(
 ) -> Result<i64, DbError> {
     let row: (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM bank_transactions WHERE bank_account_id = ? AND company_id = ? \
+         LOCK IN SHARE MODE",
+    )
+    .bind(bank_account_id)
+    .bind(company_id)
+    .fetch_one(conn)
+    .await
+    .map_err(map_db_error)?;
+    Ok(row.0)
+}
+
+/// #1476 — nombre de lots de paiement du compte, **dans tout statut** (généré,
+/// confirmé, annulé), en lecture verrouillante. Même contrat que
+/// [`count_transactions_locked`] : jugé après le `FOR UPDATE` de la ligne du
+/// compte, que l'`INSERT` d'un lot attend par sa clé étrangère.
+pub async fn count_payment_batches_locked(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    bank_account_id: i64,
+) -> Result<i64, DbError> {
+    let row: (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM payment_batches WHERE bank_account_id = ? AND company_id = ? \
          LOCK IN SHARE MODE",
     )
     .bind(bank_account_id)

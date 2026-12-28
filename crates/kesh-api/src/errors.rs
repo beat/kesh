@@ -1428,6 +1428,13 @@ pub enum AppError {
     #[error("Le compte bancaire {bank_account_id} porte déjà des transactions")]
     ProviderAccountInUse { bank_account_id: i64 },
 
+    /// #1476 — déclarer chez un prestataire un compte bancaire **ordinaire** qui
+    /// porte une transaction ou un lot de paiement → même code `409
+    /// PROVIDER_ACCOUNT_IN_USE`, mêmes `details: { bankAccountId }`, mais un
+    /// message qui dit quoi faire : créer un nouveau compte.
+    #[error("Le compte bancaire {bank_account_id} a déjà servi : il ne devient pas un prestataire")]
+    OrdinaryAccountInUse { bank_account_id: i64 },
+
     /// Story tva1-1a (AC-11) — code TVA déjà pris dans la société (à la casse et
     /// au remplissage près) → `409 VAT_CODE_DUPLICATE`, `details: { code }`.
     #[error("Le code TVA {code} existe déjà")]
@@ -6627,6 +6634,19 @@ impl IntoResponse for AppError {
                         "message": t(
                             "error-provider-account-in-use",
                             "Ce compte porte déjà des transactions : son compte de prestataire et son compte du plan ne se changent plus (le compte de frais, si).",
+                        ),
+                        "details": { "bankAccountId": bank_account_id }
+                    }
+                });
+                (StatusCode::CONFLICT, Json(body)).into_response()
+            }
+            AppError::OrdinaryAccountInUse { bank_account_id } => {
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "PROVIDER_ACCOUNT_IN_USE",
+                        "message": t(
+                            "error-ordinary-account-in-use",
+                            "Ce compte bancaire porte déjà une transaction ou un lot de paiement : il ne peut pas devenir un compte PayPal, Stripe ou Wise. Créez un nouveau compte bancaire pour ce prestataire.",
                         ),
                         "details": { "bankAccountId": bank_account_id }
                     }

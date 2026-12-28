@@ -2184,6 +2184,7 @@ error-provider-ledger-required = A payment provider's account requires a linked 
 error-provider-currency-duplicate = The account « { $account } » already has a bank account in { $currency }: one bank account per currency.
 error-provider-fee-account-invalid = The fee account must be an active, postable expense account, in CHF or in the balance's currency.
 error-provider-account-in-use = This account already has transactions: its provider account and its ledger account can no longer change (its fee account can).
+error-ordinary-account-in-use = This bank account already has a transaction or a payment batch: it cannot become a PayPal, Stripe or Wise account. Create a new bank account for this provider.
 error-provider-account-not-found = No bank account is the balance of the account « { $account } »: create one per currency under bank accounts.
 error-provider-currency-account-missing = The file has movements in { $currencies } without a bank account of this account for these currencies: create them, then import again. Nothing was imported.
 error-provider-account-length = The provider account name is required and has at most 120 characters.
