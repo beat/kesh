@@ -2,7 +2,7 @@
 
 Status: review
 
-*Fiche du 2026-12-28, base `f173cc39c`, branche `story/solde-2b`. Treize issues P3 et P4 triées sur le code de la base. Aucune migration, aucune route, aucun champ d'API ni code d'erreur neufs ; deux refus neufs (#2019, #2260), décidés par le mainteneur. Aucune règle de TVA, aucun montant et aucune case de formulaire ne changent.*
+*Fiche du 2026-12-28, base `f173cc39c`, branche `story/solde-2b`. Treize issues P3 et P4 triées sur le code de la base. Aucune migration, aucune route, aucun champ d'API ni code d'erreur neufs ; deux refus neufs (#2019, #2260), décidés par le mainteneur, sauf deux extensions à confirmer par le Project Lead (« Décisions du mainteneur »). Aucune règle de TVA, aucun montant et aucune case de formulaire ne changent.*
 
 ## Issues et verdicts
 
@@ -25,8 +25,8 @@ Status: review
 ## Décisions du mainteneur (2026-12-28)
 
 - **#2263 accordée telle qu'écrite.** Le critère AC-15 de la fiche 87-5a est annoté.
-- **#2019 accordée.** Refus en `400 VALIDATION_ERROR`, message « paramètre « x » inconnu ».
-- **#2260** : un refus net remplace le repli sans code du commit `8f6ed7357`. Condition : base arrondie de la part à 0.00 et TVA arrondie non nulle. Une base de 0.01 sous une TVA de 0.02 garde son code.
+- **#2019 accordée.** Refus en `400 VALIDATION_ERROR`, message « paramètre « x » inconnu ». Accordée pour les routes de TVA en `/vat-…`. `GET /accounts/vat-defaults/proposals`, `POST /accounts/vat-defaults` et `POST /journal-entries/vat-assistant` : étendu au développement, à confirmer par le Project Lead.
+- **#2260** : un refus net remplace le repli sans code du commit `8f6ed7357`. Condition : base arrondie de la part à 0.00 et TVA arrondie non nulle. Une base de 0.01 sous une TVA de 0.02 garde son code. Le cas où toutes les bases tombent à zéro : étendu au développement, à confirmer par le Project Lead.
 
 ## #2019 : les routes
 
