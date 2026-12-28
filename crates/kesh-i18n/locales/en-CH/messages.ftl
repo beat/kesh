@@ -4071,7 +4071,7 @@ onboarding-fiscal-year-end-not-after-start = The end date must come after the st
 onboarding-fiscal-year-invalid-date = Enter a valid start date and end date.
 # Story 36-17 (#1187) — la fin de l'assistant : un écran pour chaque état.
 onboarding-state-load-error = The setup status could not be read.
-onboarding-input-not-saved = Your input was not saved. Check these details once the setup is complete.
+onboarding-input-not-saved = This last submission was not saved: the step already was. Check these details once the setup is complete.
 onboarding-retry = Try again
 onboarding-finalizing = Setup in progress…
 onboarding-finalizing-desc = Kesh is setting up the invoicing settings, the VAT rates and the first financial year. Do not close this page.

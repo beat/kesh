@@ -4065,7 +4065,7 @@ onboarding-fiscal-year-end-not-after-start = Das Enddatum muss nach dem Anfangsd
 onboarding-fiscal-year-invalid-date = Geben Sie ein gültiges Anfangs- und Enddatum ein.
 # Story 36-17 (#1187) — la fin de l'assistant : un écran pour chaque état.
 onboarding-state-load-error = Der Stand der Einrichtung konnte nicht gelesen werden.
-onboarding-input-not-saved = Ihre Eingaben wurden nicht gespeichert. Prüfen Sie diese Daten, sobald die Einrichtung abgeschlossen ist.
+onboarding-input-not-saved = Diese letzte Übermittlung wurde nicht gespeichert: Der Schritt war es bereits. Prüfen Sie diese Daten, sobald die Einrichtung abgeschlossen ist.
 onboarding-retry = Erneut versuchen
 onboarding-finalizing = Einrichtung läuft…
 onboarding-finalizing-desc = Kesh richtet die Fakturierungseinstellungen, die MWST-Sätze und das erste Geschäftsjahr ein. Lassen Sie diese Seite geöffnet.
@@ -7557,7 +7557,7 @@ journal-entries-vat-warning-line-not-served-by-method = Zeile { $line }: { $deta
 journal-entries-vat-net-rate-path = Einstellungen → MWST → Tätigkeiten
 journal-entries-vat-net-rate-unknown-activity = dieses Codes
 vat-activities-warning-share-above-threshold = Die Tätigkeit { $activity } hat in { $periods } aufeinanderfolgenden Kalenderjahren ({ $first } bis { $last }) { $threshold } % Ihres Umsatzes überschritten, ohne eigenen Saldosteuersatz: Sie müssen diesen Satz ab 1.1.{ $from } in Ihrer Abrechnung beantragen (Art. 86 Abs. 1 MWSTV; MWST-Info 12, Ziff. 15.4).
-vat-activities-warning-net-rate-lapsed = Die Tätigkeit { $activity } hat in { $periods } aufeinanderfolgenden Kalenderjahren ({ $first } bis { $last }) { $threshold } % Ihres Umsatzes nicht überschritten: Ihr eigener Saldosteuersatz ist ab 1.1.{ $from } nicht mehr bewilligt (Art. 86 Abs. 4 MWSTV). Sie müssen dies der ESTV melden; Kesh ändert Ihre Sätze nicht.
+vat-activities-warning-net-rate-lapsed = Die Tätigkeit { $activity } hat in { $periods } aufeinanderfolgenden Kalenderjahren ({ $first } bis { $last }) { $threshold } % Ihres Umsatzes nicht überschritten: Der eigene Saldosteuersatz der Tätigkeit ist ab 1.1.{ $from } nicht mehr bewilligt (Art. 86 Abs. 4 MWSTV). Sie müssen dies der ESTV melden; Kesh ändert Ihre Sätze nicht.
 vat-activities-shares-title = Anteile der Tätigkeiten
 vat-activities-shares-year = Jahr
 vat-activities-shares-provisional = Provisorisch

@@ -147,6 +147,8 @@
 			entries = [];
 			loadError = errorMessageOf(err);
 			noteStale(err);
+			// Les lectures ne cherchent que la transaction : introuvable, elle a disparu (import supprimé).
+			if (isApiError(err) && err.code === 'NOT_FOUND') stale = true;
 		} finally {
 			if (myGen === loadGen) loading = false;
 		}

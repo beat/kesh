@@ -275,12 +275,12 @@ describe('assistant — l’étape déjà franchie : l’écran suit l’état r
 				expect(onboardingState.stepCompleted).toBe(site.etape === 5 ? 4 : 5)
 			);
 			expect(vi.mocked(api.fetchState).mock.calls.length).toBe(lectures + 1);
-			// Un formulaire rempli disparaît sans être enregistré : l'écran le dit.
+			// Le dernier envoi d'un formulaire rempli est refusé : l'écran le dit.
 			const saisie = site.appel === 'setCoordinates' || site.appel === 'setBankAccount';
 			expect(toastError.mock.calls.map((c) => c[0])).toEqual([
 				'MOTIF-DEJA',
 				...(saisie
-					? ["Votre saisie n'a pas été enregistrée. Contrôlez ces données une fois l'installation terminée."]
+					? ["Ce dernier envoi n'a pas été enregistré : l'étape l'était déjà. Contrôlez ces données une fois l'installation terminée."]
 					: [])
 			]);
 			unmount();

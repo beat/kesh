@@ -1990,7 +1990,7 @@ describe('page Paramètres — numéro IDE de la société (Story 96-6)', () => 
 		fetchCompanyCurrentMock.mockResolvedValue(societe({ ideNumber: null }));
 		updateCompanyIdeMock.mockRejectedValueOnce({
 			code: 'VALIDATION_ERROR',
-			message: 'Numéro IDE invalide : checksum invalide',
+			message: 'Numéro IDE invalide : le chiffre de contrôle ne correspond pas (attendu 1, trouvé 2)',
 			status: 400,
 		});
 		const { findByTestId, getByTestId } = render(Page);
@@ -1998,7 +1998,7 @@ describe('page Paramètres — numéro IDE de la société (Story 96-6)', () => 
 		await saisir(getByTestId, 'settings-company-ide-input', 'CHE-123.456.789');
 		await fireEvent.click(getByTestId('settings-company-ide-save'));
 		expect((await findByTestId('settings-company-ide-error')).textContent).toBe(
-			'Numéro IDE invalide : checksum invalide',
+			'Numéro IDE invalide : le chiffre de contrôle ne correspond pas (attendu 1, trouvé 2)',
 		);
 		expect((getByTestId('settings-company-ide-input') as HTMLInputElement).value).toBe('CHE-123.456.789');
 		expect(notifySuccessMock).not.toHaveBeenCalled();

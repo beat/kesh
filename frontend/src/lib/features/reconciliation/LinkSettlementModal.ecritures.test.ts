@@ -202,6 +202,31 @@ describe('LinkSettlementModal — les écritures (#839)', () => {
 		expect(v.onStale).toHaveBeenCalledTimes(1);
 	});
 
+	it('ouverture refusée, la transaction n’existe plus : la liste du parent est relue à la fermeture', async () => {
+		mockApi.getEntryCandidates.mockRejectedValue({
+			code: 'NOT_FOUND',
+			status: 404,
+			message: 'Ressource introuvable.',
+		});
+		const v = mount();
+		await v.findByText('Ressource introuvable.');
+		await fireEvent.click(v.getByTestId('link-cancel'));
+		expect(v.onStale).toHaveBeenCalledTimes(1);
+	});
+
+	it('NOT_FOUND à l’envoi, la transaction attend toujours : le parent ne relit rien', async () => {
+		mockApi.linkEntry.mockRejectedValue({ code: 'NOT_FOUND', status: 404, message: 'Écriture introuvable.' });
+		const v = mount();
+		await fireEvent.click(await v.findByTestId('entry-candidate-radio'));
+		await fireEvent.click(v.getByTestId('link-submit'));
+		await v.findByText('Écriture introuvable.');
+		await waitFor(() =>
+			expect((v.getByTestId('link-cancel') as HTMLButtonElement).disabled).toBe(false),
+		);
+		await fireEvent.click(v.getByTestId('link-cancel'));
+		expect(v.onStale).not.toHaveBeenCalled();
+	});
+
 	it('lecture en panne : le parent ne relit rien', async () => {
 		mockApi.getEntryCandidates.mockRejectedValue({ code: 'PANNE', status: 500, message: 'En panne.' });
 		const v = mount();

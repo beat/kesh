@@ -103,13 +103,14 @@
 	 * L'étape a déjà été franchie, dans un autre onglet par exemple (#833, E3) : après le motif
 	 * affiché, l'état est relu, et l'écran passe à l'étape réelle au lieu de rester sur un
 	 * formulaire que le serveur refusera toujours. Les autres refus ne relisent rien.
-	 * `saisie` : l'étape portait un formulaire rempli, qui disparaît sans être enregistré ; l'écran le dit.
+	 * `saisie` : l'étape portait un formulaire rempli ; l'écran dit que ce dernier envoi n'est pas enregistré. Un
+	 * envoi précédent, dont la réponse s'est perdue, peut l'être.
 	 */
 	async function relireSiEtapeFranchie(refus: unknown, saisie = false) {
 		if (!isApiError(refus) || refus.code !== 'ONBOARDING_STEP_ALREADY_COMPLETED') return;
 		if (saisie) {
 			toast.error(
-				msg('onboarding-input-not-saved', "Votre saisie n'a pas été enregistrée. Contrôlez ces données une fois l'installation terminée.")
+				msg('onboarding-input-not-saved', "Ce dernier envoi n'a pas été enregistré : l'étape l'était déjà. Contrôlez ces données une fois l'installation terminée.")
 			);
 		}
 		try {

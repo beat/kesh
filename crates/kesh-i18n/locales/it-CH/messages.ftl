@@ -4066,7 +4066,7 @@ onboarding-fiscal-year-end-not-after-start = La data di fine deve seguire la dat
 onboarding-fiscal-year-invalid-date = Inserire una data di inizio e una data di fine valide.
 # Story 36-17 (#1187) — la fin de l'assistant : un écran pour chaque état.
 onboarding-state-load-error = Non è stato possibile leggere lo stato della configurazione.
-onboarding-input-not-saved = I dati inseriti non sono stati salvati. Li controlli una volta terminata la configurazione.
+onboarding-input-not-saved = Quest'ultimo invio non è stato salvato: il passaggio lo era già. Controlli questi dati una volta terminata la configurazione.
 onboarding-retry = Riprova
 onboarding-finalizing = Configurazione in corso…
 onboarding-finalizing-desc = Kesh imposta i parametri di fatturazione, le aliquote IVA e il primo esercizio. Non chiudete questa pagina.
