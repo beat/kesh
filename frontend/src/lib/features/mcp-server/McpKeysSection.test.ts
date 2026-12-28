@@ -269,8 +269,8 @@ describe('créer une clé (AC-9, AC-10)', () => {
 		// témoin : la saisie a bien pris (sans quoi le cas passerait à vide, champ vide)
 		expect((vue.getByTestId('mcp-server-form-expires') as HTMLInputElement).value).toBe('10000-01-01');
 		await fireEvent.click(vue.getByTestId('mcp-server-form-submit'));
-		expect(vue.getByTestId('mcp-server-form-error').textContent).toContain('Date d’expiration invalide');
 		expect(mockApi.createMcpKey).not.toHaveBeenCalled();
+		expect(vue.getByTestId('mcp-server-form-error').textContent).toContain('Date d’expiration invalide');
 	});
 
 	it('le 31.12.9999 sous un fuseau négatif (au-delà de 9999 en UTC) est refusé à l’écran (revue P2, P2-1)', async () => {
@@ -285,8 +285,8 @@ describe('créer une clé (AC-9, AC-10)', () => {
 			await fireEvent.input(vue.getByTestId('mcp-server-form-expires'), { target: { value: '9999-12-31' } });
 			expect((vue.getByTestId('mcp-server-form-expires') as HTMLInputElement).value).toBe('9999-12-31');
 			await fireEvent.click(vue.getByTestId('mcp-server-form-submit'));
-			expect(vue.getByTestId('mcp-server-form-error').textContent).toContain('Date d’expiration invalide');
 			expect(mockApi.createMcpKey).not.toHaveBeenCalled();
+			expect(vue.getByTestId('mcp-server-form-error').textContent).toContain('Date d’expiration invalide');
 		} finally {
 			if (tzAvant === undefined) delete process.env.TZ;
 			else process.env.TZ = tzAvant;
@@ -320,6 +320,22 @@ describe('créer une clé (AC-9, AC-10)', () => {
 	});
 });
 
+describe('lectures croisées de la liste (#801, 3)', () => {
+	it('une lecture ancienne, arrivée après une plus récente, ne la remplace pas', async () => {
+		let ancienne!: (c: McpKey[]) => void;
+		mockApi.listMcpKeys.mockImplementationOnce(() => new Promise((r) => (ancienne = r)));
+		const vue = render(McpKeysSection);
+		await ouvrirEtRemplir(vue);
+		mockApi.createMcpKey.mockResolvedValueOnce({ cle: cle(9), secret: SECRET });
+		mockApi.listMcpKeys.mockResolvedValueOnce([cle(9)]);
+		await fireEvent.click(vue.getByTestId('mcp-server-form-submit'));
+		await vue.findByTestId('mcp-server-key-row-9');
+		ancienne([]);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(vue.getByTestId('mcp-server-key-row-9')).toBeTruthy();
+	});
+});
+
 describe('le secret, une seule fois (AC-11)', () => {
 	it('(i) le DOM : un seul nœud texte, aucun attribut ; plus rien après Fermer', async () => {
 		const vue = await monter([]);
@@ -328,7 +344,12 @@ describe('le secret, une seule fois (AC-11)', () => {
 		mockApi.listMcpKeys.mockResolvedValue([cle(9, { name: 'agent' })]);
 		await fireEvent.click(vue.getByTestId('mcp-server-form-submit'));
 		const notice = await vue.findByTestId('mcp-server-secret-notice');
-		expect(notice.getAttribute('role')).toBe('alert');
+		// #801 (3) : l'annonce ne lit pas le secret, et aucun traducteur ne le change.
+		const annonce = notice.querySelector('[role="alert"]');
+		expect(annonce?.textContent).toContain('Copiez-la maintenant');
+		expect(annonce?.textContent).not.toContain(SECRET);
+		expect(notice.getAttribute('role')).toBeNull();
+		expect(vue.getByTestId('mcp-server-secret-value').getAttribute('translate')).toBe('no');
 		expect(notice.textContent).toContain('Clé « agent » créée');
 		expect(notice.textContent).toContain('Copiez-la maintenant : elle ne sera plus jamais affichée');
 		expect(notice.textContent).toContain('jamais dans un .mcp.json versionné');

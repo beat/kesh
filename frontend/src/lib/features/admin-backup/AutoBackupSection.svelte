@@ -51,7 +51,7 @@
 		type ServerBackups,
 	} from './backup-schedule.api';
 	import { formatBackupDate, formatBackupSize } from './backup-format';
-	import { setBackupScheduleState } from './backup-schedule.svelte';
+	import { setBackupScheduleState, startBackupScheduleRead } from './backup-schedule.svelte';
 
 	let schedule = $state<BackupSchedule | null>(null);
 	let loadError = $state<string | null>(null);
@@ -95,40 +95,59 @@
 	}
 
 	/**
-	 * Vrai si la saisie égale encore sa base. Les champs liés au `<select>` et à
+	 * Vrai si la saisie porte les réglages de `value`. Les champs liés au `<select>` et à
 	 * l'`<input type="number">` peuvent être des chaînes : comparés en nombres.
 	 */
-	function formUnchanged(): boolean {
+	function formEquals(value: BackupSchedule | null): boolean {
 		return (
-			formBase !== null &&
-			enabled === formBase.enabled &&
-			Number(intervalHours) === formBase.intervalHours &&
-			integerOf(retentionCount) === formBase.retentionCount
+			value !== null &&
+			enabled === value.enabled &&
+			Number(intervalHours) === value.intervalHours &&
+			integerOf(retentionCount) === value.retentionCount
 		);
 	}
 
-	/** Réglage lu ou enregistré : état, état partagé, formulaire et sa base. */
-	function apply(value: BackupSchedule): void {
-		schedule = value;
-		resetForm(value);
+	/** Pose l'état partagé et rend l'état à montrer ; une lecture passe `startBackupScheduleRead`. */
+	type Partager = (value: BackupSchedule) => BackupSchedule;
+
+	/** Réponse d'une écriture : elle est toujours la plus récente. */
+	function partagerEcrit(value: BackupSchedule): BackupSchedule {
 		setBackupScheduleState(value);
+		return value;
+	}
+
+	/**
+	 * L'état reçu du serveur, gardé ici et partagé. Lève sur une réponse qui n'est
+	 * pas un objet (un 200 au corps illisible, que le client rend `undefined`)
+	 * **avant** de toucher l'état : le panneau garde le précédent. Rend l'état
+	 * montré, qui n'est pas `value` si un plus récent est arrivé entre-temps.
+	 */
+	function receive(value: BackupSchedule, partager: Partager): BackupSchedule {
+		if (typeof value !== 'object' || value === null) {
+			throw new TypeError('Réponse illisible du serveur.');
+		}
+		const recent = partager(value);
+		schedule = recent;
+		loadError = null;
+		return recent;
+	}
+
+	/** Réglage lu ou enregistré : état, état partagé, formulaire et sa base. */
+	function apply(value: BackupSchedule, partager: Partager = partagerEcrit): void {
+		resetForm(receive(value, partager));
 	}
 
 	/**
 	 * Story 32-1b (#711 E-6) — état rendu par un run ou une relecture : l'état
 	 * et l'état partagé suivent ; le formulaire ne suit que s'il n'a pas été
-	 * modifié — une saisie en cours est gardée, avec sa base (donc sa version).
-	 * Lève sur une réponse qui n'est pas un objet (un 200 au corps illisible, que
-	 * le client rend `undefined`) **avant** de toucher l'état.
+	 * modifié — une saisie en cours est gardée, avec sa base (donc sa version) —,
+	 * ou s'il porte déjà les réglages reçus (un enregistrement dont la réponse
+	 * s'est perdue) : sa version suit, sans rien écraser.
 	 */
-	function applyState(value: BackupSchedule): void {
-		if (typeof value !== 'object' || value === null) {
-			throw new TypeError('Réponse illisible du serveur.');
-		}
-		const unchanged = formUnchanged();
-		schedule = value;
-		setBackupScheduleState(value);
-		if (unchanged) resetForm(value);
+	function applyState(value: BackupSchedule, partager: Partager = partagerEcrit): void {
+		const unchanged = formEquals(formBase);
+		const recent = receive(value, partager);
+		if (unchanged || formEquals(recent)) resetForm(recent);
 	}
 
 	function loadErrorText(err: unknown): string {
@@ -141,12 +160,14 @@
 		);
 	}
 
+	/** Un échec garde le conflit affiché : la base de la saisie est restée la même. */
 	async function loadSchedule(): Promise<void> {
 		loadError = null;
-		conflict = false;
-		saveError = null;
+		const partager = startBackupScheduleRead();
 		try {
-			apply(await fetchBackupSchedule());
+			apply(await fetchBackupSchedule(), partager);
+			conflict = false;
+			saveError = null;
 		} catch (err) {
 			loadError = loadErrorText(err);
 		}
@@ -204,6 +225,12 @@
 		} catch (err) {
 			if (isApiError(err) && err.status === 409 && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
 				conflict = true;
+			} else if (isUnknownOutcomeOrUnreadable(err)) {
+				saveError = i18nMsg(
+					'admin-backup-auto-save-unknown',
+					"La réponse du serveur n'est pas parvenue : le réglage a peut-être été enregistré. Enregistrez-le de nouveau pour en être sûr.",
+				);
+				await reread();
 			} else {
 				saveError = errorText(
 					err,
@@ -222,8 +249,9 @@
 	 * précédent ; celui de la liste pose `listError` (`loadBackups`).
 	 */
 	async function reread(): Promise<void> {
+		const partager = startBackupScheduleRead();
 		try {
-			applyState(await fetchBackupSchedule());
+			applyState(await fetchBackupSchedule(), partager);
 		} catch (err) {
 			loadError = loadErrorText(err);
 		}

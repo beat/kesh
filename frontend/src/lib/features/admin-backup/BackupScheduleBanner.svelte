@@ -22,7 +22,11 @@
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { bannerKind } from './backup-schedule.api';
 	import { formatBackupDate } from './backup-format';
-	import { backupScheduleState, refreshBackupScheduleState } from './backup-schedule.svelte';
+	import {
+		backupScheduleState,
+		refreshBackupScheduleState,
+		setBackupScheduleState,
+	} from './backup-schedule.svelte';
 
 	const REFRESH_MS = 30 * 60_000;
 
@@ -32,7 +36,11 @@
 		if (!isAdmin) return;
 		void refreshBackupScheduleState();
 		const timer = setInterval(() => void refreshBackupScheduleState(), REFRESH_MS);
-		return () => clearInterval(timer);
+		return () => {
+			clearInterval(timer);
+			// #740 : la connexion suivante ne part pas de l'état d'une session finie.
+			setBackupScheduleState(null);
+		};
 	});
 
 	let kind = $derived(isAdmin ? bannerKind(backupScheduleState.value) : null);

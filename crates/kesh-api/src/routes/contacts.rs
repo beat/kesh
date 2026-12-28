@@ -245,8 +245,11 @@ pub struct ContactResponse {
 
 impl From<Contact> for ContactResponse {
     fn from(c: Contact) -> Self {
-        let address_country_known = c.structured_address().is_none()
-            || crate::address_input::is_known_country(c.address_country.as_deref());
+        // La colonne telle quelle, comme `companies.rs` et comme le PDF, qui refuse
+        // `ch` : l'avis de l'écran dit ce que la QR-facture fera (#923).
+        let address_country_known = c.structured_address().is_none_or(|a| {
+            a.country.trim().is_empty() || kesh_qrbill::is_iso_3166_alpha2(&a.country)
+        });
         Self {
             address_country_known,
             id: c.id,

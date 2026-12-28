@@ -1196,6 +1196,10 @@ pub async fn restore_tables_in_tx(
 /// Sert au test d'aller-retour de la sauvegarde avant mise à jour, qui restaure
 /// dans une base au schéma d'une version antérieure (inventaire plus court).
 /// La production passe par [`restore_tables_in_tx`], inventaire du binaire.
+///
+/// ⚠️ Un nom d'`inventaire` absent de [`TABLES_TO_TRUNCATE`] est ignoré sans
+/// erreur : la table n'est ni vidée ni restaurée. À l'appelant de ne passer que
+/// des noms de cette liste.
 pub async fn restore_tables_in_tx_avec_inventaire(
     tx: &mut Transaction<'_, MySql>,
     tables: &BTreeMap<String, TableRestore>,

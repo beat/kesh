@@ -8,7 +8,9 @@
 use std::time::{Duration, Instant};
 
 use kesh_reconciliation::errors::ReconciliationError;
-use kesh_reconciliation::mutex::with_account_lock;
+use kesh_reconciliation::mutex::{
+    with_account_lock, with_account_locks, with_account_locks_past_commit,
+};
 use sqlx::MySqlPool;
 use sqlx::mysql::MySqlPoolOptions;
 
@@ -118,4 +120,96 @@ async fn without_the_hook_the_account_stays_locked_842(pool: MySqlPool) {
         "témoin : sans crochet, le verrou survit à la requête"
     );
     p.close().await;
+}
+
+// ---------------------------------------------------------------------------
+// #914 (AC-2.12) — `RELEASE_LOCK` en échec. La fermeture rend elle-même les
+// verrous de la session : le `RELEASE_LOCK` qui suit ne rend plus 1.
+// ---------------------------------------------------------------------------
+
+async fn lose_the_locks(conn: &mut sqlx::MySqlConnection) {
+    let lost: u32 = sqlx::query_scalar("SELECT RELEASE_ALL_LOCKS()")
+        .fetch_one(conn)
+        .await
+        .unwrap();
+    assert!(lost > 0, "témoin : la session tenait un verrou");
+}
+
+fn release_failed_on(r: Result<(), ReconciliationError>, account: i64) {
+    match r {
+        Err(ReconciliationError::LockReleaseFailed {
+            bank_account_id, ..
+        }) => assert_eq!(bank_account_id, account),
+        other => panic!("LockReleaseFailed attendu, obtenu {other:?}"),
+    }
+}
+
+/// Un geste réussi dont le verrou ne se rend pas : l'appelant reçoit l'erreur
+/// et abandonne sa transaction. L'erreur du geste, elle, reste prioritaire.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_lost_lock_is_reported_but_never_hides_the_business_error_914(pool: MySqlPool) {
+    let mut tx = pool.begin().await.unwrap();
+    let r = with_account_lock(&mut tx, COMPANY, ACCOUNT, 0, async |tx| {
+        lose_the_locks(tx).await;
+        Ok(())
+    })
+    .await;
+    release_failed_on(r, ACCOUNT);
+
+    let r: Result<(), _> = with_account_lock(&mut tx, COMPANY, ACCOUNT, 0, async |tx| {
+        lose_the_locks(tx).await;
+        Err(ReconciliationError::Database(sqlx::Error::RowNotFound))
+    })
+    .await;
+    assert!(
+        matches!(
+            r,
+            Err(ReconciliationError::Database(sqlx::Error::RowNotFound))
+        ),
+        "{r:?}"
+    );
+
+    // Plusieurs comptes : rendus en ordre inverse, le premier échec est nommé.
+    let r = with_account_locks(&mut tx, COMPANY, &[ACCOUNT, 9], 0, async |tx| {
+        lose_the_locks(tx).await;
+        Ok(())
+    })
+    .await;
+    release_failed_on(r, 9);
+}
+
+/// Verrous rendus après le commit : l'échec ne change pas l'issue, l'écriture
+/// est en base.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_lost_lock_after_the_commit_does_not_change_the_outcome_914(pool: MySqlPool) {
+    sqlx::query("CREATE TABLE temoin_914 (n INT NOT NULL)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    let r = with_account_locks_past_commit(&mut conn, COMPANY, &[ACCOUNT], 0, async |tx| {
+        sqlx::query("INSERT INTO temoin_914 VALUES (1)")
+            .execute(&mut **tx)
+            .await?;
+        lose_the_locks(tx).await;
+        Ok(Some(5))
+    })
+    .await;
+    assert_eq!(r.unwrap(), Some(5));
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM temoin_914")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+}
+
+/// #914 (MB-842-b) — le pool du serveur porte le crochet : `main.rs` ne nomme
+/// `MySqlPoolOptions::new()` que passé à `avec_remise_a_zero_de_session`.
+#[test]
+fn the_server_pool_carries_the_reset_hook_914() {
+    let main: String = include_str!("../src/main.rs").split_whitespace().collect();
+    let hooked = "avec_remise_a_zero_de_session(MySqlPoolOptions::new())";
+    assert_eq!(main.matches(hooked).count(), 1);
+    assert_eq!(main.matches("MySqlPoolOptions::new()").count(), 1);
+    assert_eq!(main.matches("Pool::connect").count(), 0);
 }

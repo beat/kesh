@@ -46,15 +46,20 @@
 	let aDispenser = $state<number | null>(null);
 	let actionEnCours = $state(false);
 
+	/** Rang de la dernière lecture lancée : une réponse plus ancienne est ignorée (#801). */
+	let lecture = 0;
+
 	async function charger() {
+		const rang = ++lecture;
 		chargement = true;
 		erreurChargement = null;
 		try {
-			cles = await listMcpKeys();
+			const lues = await listMcpKeys();
+			if (rang === lecture) cles = lues;
 		} catch (err) {
-			erreurChargement = errorMessageOf(err);
+			if (rang === lecture) erreurChargement = errorMessageOf(err);
 		} finally {
-			chargement = false;
+			if (rang === lecture) chargement = false;
 		}
 	}
 
@@ -87,7 +92,7 @@
 			case 'documents:read':
 				return i18nMsg(
 					'mcp-server-scope-documents',
-					'Le nom du fichier, le type, la taille, l’état et la facture fournisseur liée de chaque pièce importée, sans son contenu.',
+					'Le nom du fichier, le type, la taille, l’état, la date de l’import, la présence d’un QR-code lu et la facture fournisseur liée de chaque pièce importée, sans son contenu.',
 				);
 			case 'prompts:write':
 				return i18nMsg(
@@ -101,6 +106,16 @@
 		return v === 'exempt'
 			? i18nMsg('mcp-server-policy-exempt', 'Dispensée')
 			: i18nMsg('mcp-server-policy-required', 'Requise');
+	}
+
+	/** Ce que fait une politique : au formulaire et sous la liste. */
+	function aidePolitique(v: McpSendValidation): string {
+		return v === 'exempt'
+			? i18nMsg('mcp-server-policy-exempt-help', 'Les données partent sans validation ; chaque appel reste journalisé.')
+			: i18nMsg(
+					'mcp-server-policy-required-help',
+					'Chaque réponse d’outil qui porte des données attend votre validation dans Envois du serveur MCP avant de partir ; un envoi non décidé en 24 heures échoit, et une clé compte au plus 20 envois en attente. Une réponse sans données — introuvable, trop volumineuse, erreur — part sans validation.',
+				);
 	}
 
 	function ouvrir() {
@@ -283,21 +298,18 @@
 				<label class="flex items-start gap-2">
 					<input type="radio" name="mcp-politique" value="required" bind:group={politique} data-testid="mcp-server-form-policy-required" />
 					<span>
-						{i18nMsg('mcp-server-policy-required', 'Requise')}
+						{libellePolitique('required')}
 						<span class="block text-text-muted" data-testid="mcp-server-form-policy-help-required">
-							{i18nMsg(
-								'mcp-server-policy-required-help',
-								'Chaque réponse d’outil qui porte des données attend votre validation dans Envois du serveur MCP avant de partir ; un envoi non décidé en 24 heures échoit, et une clé compte au plus 20 envois en attente. Une réponse sans données — introuvable, trop volumineuse, erreur — part sans validation.',
-							)}
+							{aidePolitique('required')}
 						</span>
 					</span>
 				</label>
 				<label class="flex items-start gap-2">
 					<input type="radio" name="mcp-politique" value="exempt" bind:group={politique} data-testid="mcp-server-form-policy-exempt" />
 					<span>
-						{i18nMsg('mcp-server-policy-exempt', 'Dispensée')}
+						{libellePolitique('exempt')}
 						<span class="block text-text-muted" data-testid="mcp-server-form-policy-help-exempt">
-							{i18nMsg('mcp-server-policy-exempt-help', 'Les données partent sans validation ; chaque appel reste journalisé.')}
+							{aidePolitique('exempt')}
 						</span>
 					</span>
 				</label>
@@ -494,15 +506,12 @@
 		</p>
 		<div data-testid="mcp-server-keys-policy-note">
 			<p>
-				<span class="font-medium">{i18nMsg('mcp-server-policy-required', 'Requise')}</span> —
-				{i18nMsg(
-					'mcp-server-policy-required-help',
-					'Chaque réponse d’outil qui porte des données attend votre validation dans Envois du serveur MCP avant de partir ; un envoi non décidé en 24 heures échoit, et une clé compte au plus 20 envois en attente. Une réponse sans données — introuvable, trop volumineuse, erreur — part sans validation.',
-				)}
+				<span class="font-medium">{libellePolitique('required')}</span> —
+				{aidePolitique('required')}
 			</p>
 			<p>
-				<span class="font-medium">{i18nMsg('mcp-server-policy-exempt', 'Dispensée')}</span> —
-				{i18nMsg('mcp-server-policy-exempt-help', 'Les données partent sans validation ; chaque appel reste journalisé.')}
+				<span class="font-medium">{libellePolitique('exempt')}</span> —
+				{aidePolitique('exempt')}
 			</p>
 		</div>
 		<p>

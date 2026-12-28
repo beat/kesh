@@ -1699,11 +1699,17 @@
 					</div>
 					<div>
 						<label for="form-country" class="text-xs text-muted-foreground">{i18nMsg('field-country', 'Pays')}</label>
-						<Input id="form-country" type="text" bind:value={formCountry} placeholder="CH" />
+						<Input
+							id="form-country"
+							type="text"
+							bind:value={formCountry}
+							placeholder="CH"
+							aria-describedby={countryUnknownNotice ? 'form-country-unknown' : undefined}
+						/>
 						{@render conflictLine('country')}
 					</div>
 					{#if countryUnknownNotice}
-						<p class="col-span-3 text-xs text-warning" data-testid="contact-country-unknown">
+						<p id="form-country-unknown" class="col-span-3 text-xs text-warning" data-testid="contact-country-unknown">
 							{i18nMsg(
 								'contacts-country-unknown',
 								'Le code pays « { $code } » n’est pas un code ISO connu : la QR-facture de ce contact ne pourra pas être produite. Corrigez-le (CH, FR, DE…) ; les autres champs s’enregistrent sans y toucher.',

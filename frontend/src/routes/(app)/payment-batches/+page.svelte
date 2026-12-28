@@ -334,6 +334,12 @@
 		if (!blockedByCreditorName(created)) fSelected = new Set();
 		try {
 			await load(0);
+		} catch {
+			// #923 : le lot est créé, c'est la liste qui manque ; l'avis de page le dit, avec *Réessayer*.
+			pageErrorOffset = 0;
+			pageError = rereadErrorText();
+		}
+		try {
 			// Recharger les factures validées (celles incluses sont maintenant verrouillées).
 			await loadOpenInvoices();
 			// #2297 : la sélection gardée perd les factures payées ou prises par un autre lot entre-temps,

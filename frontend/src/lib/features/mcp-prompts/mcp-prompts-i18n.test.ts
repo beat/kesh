@@ -49,8 +49,9 @@ const HTML_BRUT = '{' + '@html';
  * viderait et un catalogue vidé du préfixe resteraient égaux). Recompté à la main :
  * `grep -c '^mcp-prompts-' crates/kesh-i18n/locales/fr-CH/messages.ftl`.
  * 91 → 94 à la remédiation de la revue de code P1 (`-error-reread`, `-retry`, `-created-open`).
+ * 94 → 96 à la relecture de la story 125-9 (`-reuse-dialog-title`, `-body`).
  */
-const NOMBRE_DE_CLES = 94;
+const NOMBRE_DE_CLES = 96;
 
 describe('écran des prompts — replis égaux au catalogue (AC-15, #758)', () => {
 	const fr = catalogueDe(RACINE_FTL, 'fr-CH');

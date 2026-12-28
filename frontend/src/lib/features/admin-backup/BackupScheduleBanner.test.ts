@@ -23,7 +23,12 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 
 import * as api from './backup-schedule.api';
 import type { BackupSchedule } from './backup-schedule.api';
-import { refreshBackupScheduleState, setBackupScheduleState } from './backup-schedule.svelte';
+import {
+	backupScheduleState,
+	refreshBackupScheduleState,
+	setBackupScheduleState,
+	startBackupScheduleRead,
+} from './backup-schedule.svelte';
 import BackupScheduleBanner from './BackupScheduleBanner.svelte';
 
 const fetchMock = vi.mocked(api.fetchBackupSchedule);
@@ -176,5 +181,56 @@ describe('BackupScheduleBanner — Story 32-1b (#711 E-8, L-B5)', () => {
 		const bandeau = await screen.findByTestId('backup-schedule-banner');
 		expect(bandeau.textContent).toContain('Aucune sauvegarde automatique réussie depuis le');
 		expect(bandeau.textContent).not.toContain('horloge');
+	});
+});
+
+describe('État partagé de la sauvegarde automatique — #740', () => {
+	beforeEach(() => {
+		vi.resetAllMocks();
+		auth.currentUser = { role: 'Admin' };
+		setBackupScheduleState(null);
+	});
+
+	it('E4 : deux sondages croisés, le second échoue : la réussite du premier est gardée', async () => {
+		let rendre!: (s: BackupSchedule) => void;
+		fetchMock.mockImplementationOnce(() => new Promise((r) => (rendre = r)));
+		fetchMock.mockRejectedValueOnce(new Error('réseau'));
+		const premier = refreshBackupScheduleState();
+		await refreshBackupScheduleState();
+		rendre(schedule({ version: 5 }));
+		await premier;
+		expect(backupScheduleState.value?.version).toBe(5);
+	});
+
+	it('E4 : le premier sondage, arrivé après le second, ne le remplace pas', async () => {
+		let rendre!: (s: BackupSchedule) => void;
+		fetchMock.mockImplementationOnce(() => new Promise((r) => (rendre = r)));
+		fetchMock.mockResolvedValueOnce(schedule({ version: 6 }));
+		const premier = refreshBackupScheduleState();
+		await refreshBackupScheduleState();
+		rendre(schedule({ version: 5 }));
+		await premier;
+		expect(backupScheduleState.value?.version).toBe(6);
+	});
+
+	it('E4 : une lecture du panneau partie avant un sondage ne remplace pas ce qu’il a lu', async () => {
+		const poser = startBackupScheduleRead();
+		fetchMock.mockResolvedValueOnce(schedule({ version: 6 }));
+		await refreshBackupScheduleState();
+		poser(schedule({ version: 5 }));
+		expect(backupScheduleState.value?.version).toBe(6);
+	});
+
+	it('E5 : le bandeau retiré (déconnexion) oublie l’état, réponse en vol comprise', async () => {
+		const r = await afficher(schedule({ lastStatus: 'failed' }));
+		await screen.findByTestId('backup-schedule-banner');
+		let rendre!: (s: BackupSchedule) => void;
+		fetchMock.mockImplementationOnce(() => new Promise((res) => (rendre = res)));
+		const enVol = refreshBackupScheduleState();
+		r.unmount();
+		expect(backupScheduleState.value).toBeNull();
+		rendre(schedule());
+		await enVol;
+		expect(backupScheduleState.value).toBeNull();
 	});
 });

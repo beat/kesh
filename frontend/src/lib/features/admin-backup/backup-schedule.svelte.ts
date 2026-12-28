@@ -6,8 +6,9 @@
 // Story 32-1b (#711 E-8) : un échec de lecture GARDE le dernier état lu (un
 // sondage manqué n'éteint plus un bandeau d'échec), et une réponse tardive —
 // arrivée après un état plus récent, posé par le panneau ou par une lecture
-// lancée ensuite — est ignorée (compteur de séquence, motif de `fiscal-years`,
-// C-29-1-37). Tant qu'aucune lecture n'a réussi, l'état reste `null`.
+// lancée ensuite — est ignorée. #740 : seule une lecture RÉUSSIE en périme une
+// autre, et les lectures du panneau prennent leur rang comme les sondages.
+// Tant qu'aucune lecture n'a réussi, l'état reste `null`.
 //
 // Pattern objet avec getter (l'export direct d'un `$state` n'est pas
 // réassignable depuis un importeur — cf. `auth.svelte.ts`).
@@ -16,12 +17,10 @@ import { fetchBackupSchedule, type BackupSchedule } from './backup-schedule.api'
 
 let _value = $state<BackupSchedule | null>(null);
 
-/**
- * Numéro de la dernière écriture demandée : incrémenté par chaque
- * `setBackupScheduleState` et au départ de chaque lecture. Une lecture dont le
- * numéro n'est plus le dernier à son retour est ignorée. Non réactif.
- */
+/** Rang du dernier départ (lecture) ou de la dernière écriture. Non réactif. */
 let _sequence = 0;
+/** Rang de l'état affiché : une lecture partie avant lui est ignorée. */
+let _posee = 0;
 
 export const backupScheduleState = {
 	/**
@@ -36,7 +35,24 @@ export const backupScheduleState = {
 /** Pose l'état rendu par une action du panneau ; toute lecture en vol est périmée. */
 export function setBackupScheduleState(value: BackupSchedule | null): void {
 	_sequence += 1;
+	_posee = _sequence;
 	_value = value;
+}
+
+/**
+ * Prend rang au départ d'une lecture, et rend de quoi poser ce qu'elle a lu :
+ * sans effet si un état plus récent a été posé entre-temps. La fonction rend
+ * l'état à montrer : le plus récent des deux.
+ */
+export function startBackupScheduleRead(): (value: BackupSchedule) => BackupSchedule {
+	_sequence += 1;
+	const rang = _sequence;
+	return (value) => {
+		if (rang < _posee) return _value ?? value;
+		_posee = rang;
+		_value = value;
+		return value;
+	};
 }
 
 /**
@@ -47,11 +63,9 @@ export function setBackupScheduleState(value: BackupSchedule | null): void {
  * ignorée.
  */
 export async function refreshBackupScheduleState(): Promise<void> {
-	_sequence += 1;
-	const sequence = _sequence;
+	const poser = startBackupScheduleRead();
 	try {
-		const value = await fetchBackupSchedule();
-		if (sequence === _sequence) _value = value;
+		poser(await fetchBackupSchedule());
 	} catch {
 		// Le dernier état lu reste affiché (Story 32-1b, #711 E-8).
 	}

@@ -2014,6 +2014,32 @@ async fn login_stores_only_the_token_digest(pool: MySqlPool) {
     assert_only_digest_stored(&pool, user_id, &c3, "changement de mot de passe").await;
 }
 
+/// #919 (S-E1) : la valeur lue en base n'ouvre rien. Présentée comme jeton, par
+/// le corps ou par le cookie, elle est refusée ; le vrai jeton ouvre encore.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn the_stored_digest_is_not_a_token(pool: MySqlPool) {
+    create_user(&pool, "digest2", "password123!", true).await;
+    let app = spawn_app(pool.clone()).await;
+    let (_at, rt) = login_and_get_tokens(&app, "digest2", "password123!").await;
+    let stored: String = sqlx::query_scalar("SELECT token FROM refresh_tokens")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_ne!(stored, rt, "témoin : la base porte l'empreinte");
+
+    let url = app.url("/api/v1/auth/refresh");
+    let par_le_corps = app.client.post(&url).json(&json!({"refreshToken": stored}));
+    let par_le_cookie = app
+        .client
+        .post(&url)
+        .header("Cookie", format!("kesh_refresh_token={stored}"));
+    for (voie, requete) in [("corps", par_le_corps), ("cookie", par_le_cookie)] {
+        assert_eq!(requete.send().await.unwrap().status(), 401, "{voie}");
+    }
+    let vrai = app.client.post(&url).json(&json!({"refreshToken": rt}));
+    assert_eq!(vrai.send().await.unwrap().status(), 200, "témoin");
+}
+
 /// AC-3 : une ligne forme 0.17.3 (UUID v4 clair, active, échéance future)
 /// n'ouvre rien — renouvellement 401, battement 401, déconnexion 204 sans la
 /// révoquer.

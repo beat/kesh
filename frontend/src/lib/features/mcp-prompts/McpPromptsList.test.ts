@@ -243,5 +243,8 @@ describe('McpPromptsList — remédiation de la revue de code P1', () => {
 		expect(r.queryByTestId('mcp-prompts-create-error')).toBeNull();
 		await r.findByTestId('mcp-prompts-row-42');
 		expect(mockApi.listMcpPrompts).toHaveBeenCalledTimes(2);
+		// Rouvert, le formulaire est vide : renvoyer le même nom serait refusé (#799, 8).
+		await fireEvent.click(r.getByTestId('mcp-prompts-new'));
+		expect((r.getByTestId('mcp-prompts-create-name') as HTMLInputElement).value).toBe('');
 	});
 });

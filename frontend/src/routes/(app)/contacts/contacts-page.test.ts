@@ -953,6 +953,10 @@ describe('#817 — le pays d’une adresse', () => {
 		await ouvrirEdition();
 		expect(avis()?.textContent).toContain('« SU »');
 		expect(avis()?.textContent).toContain('QR-facture');
+		// #923 : l'avis se lit avec le champ qu'il concerne.
+		const champ = document.getElementById('form-country');
+		expect(champ?.getAttribute('aria-describedby')).toBe(avis()?.id);
+		expect(avis()?.id).toBeTruthy();
 		// Revue P1 (E-1) : retapé en minuscules, c'est le même pays inconnu (le serveur le
 		// tolère et le garde) : l'avis reste.
 		await saisir('form-country', 'su', 20);
@@ -960,6 +964,7 @@ describe('#817 — le pays d’une adresse', () => {
 		// Le champ changé : le serveur juge la nouvelle valeur, l'avis disparaît.
 		await saisir('form-country', 'CH', 20);
 		expect(avis()).toBeNull();
+		expect(champ?.hasAttribute('aria-describedby')).toBe(false);
 	});
 
 	it('AC-3.14 : un pays connu n’affiche aucun avis', async () => {

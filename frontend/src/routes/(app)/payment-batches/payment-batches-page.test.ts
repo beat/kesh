@@ -444,6 +444,11 @@ describe('page des lots de virements — réponse perdue (Story 73-1b, #1356)', 
 		await new Promise((r) => setTimeout(r, 0));
 		expect(queryByTestId('payment-batch-unknown-outcome')).toBeNull();
 		expect((form.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(false);
+		// #923 : la liste est périmée, et c'est elle que l'écran nomme ; le lot, lui, est créé.
+		expect((await findByTestId('payment-batches-page-error')).textContent).toContain(
+			'La liste des lots n’a pas pu être relue',
+		);
+		expect(queryByTestId('payment-batch-form-error')).toBeNull();
 	});
 
 	it('figé, relecture en échec : avis gardé, aucun rejet non géré', async () => {
