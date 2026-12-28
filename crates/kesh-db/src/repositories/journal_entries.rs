@@ -5,9 +5,9 @@
 //!
 //! # Numérotation — ce que la contrainte garantit, et ce qu'elle ne garantit pas
 //!
-//! `SELECT MAX(entry_number) FOR UPDATE` + `UNIQUE (company_id,
-//! fiscal_year_id, entry_number)` garantissent qu'**à un instant donné**, deux
-//! écritures d'un même exercice ne portent jamais le même numéro.
+//! Le compteur `journal_entry_number_sequences`, verrouillé, et l'`UNIQUE
+//! (company_id, fiscal_year_id, entry_number)` garantissent qu'**à un instant
+//! donné**, deux écritures d'un même exercice ne portent jamais le même numéro.
 //!
 //! ⚠️ **Ils ne garantissent NI la continuité, NI l'univocité dans le temps** :
 //!
@@ -198,9 +198,6 @@ async fn has_revaluation_line(
 /// lignes en devise (P6).
 ///
 /// Une ligne en devise sans provenance est un invariant violé.
-///
-/// Une fois les lignes insérées, leurs codes TVA sont revérifiés (#2021,
-/// `vat_codes::verifier_codes_inchanges_in_tx`).
 async fn insert_lines(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     entry_id: i64,
@@ -274,7 +271,25 @@ async fn insert_lines(
             }
         }
     }
-    // #2021 — un code changé depuis qu'il a été jugé : l'écriture est refusée.
+    Ok(())
+}
+
+/// #2021 — revérifie les codes TVA des lignes **qui viennent d'être insérées** :
+/// un code changé depuis qu'il a été jugé fait rejouer la transaction
+/// (`vat_codes::verifier_codes_inchanges_in_tx`). Même porte que le contrôle de
+/// fond : une contre-passation recopie ses codes sans les juger, elle n'est pas
+/// revérifiée non plus.
+async fn reverifier_codes(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    lines: &[NewJournalEntryLine],
+    contre_passation: bool,
+) -> Result<(), DbError> {
+    if !kesh_core::accounting::vat_lines::controle_tva_requis(
+        lines.iter().map(|l| l.vat.as_ref()),
+        contre_passation,
+    ) {
+        return Ok(());
+    }
     let codes = lines
         .iter()
         .filter_map(|l| l.vat.as_ref().map(|v| v.code_id))
@@ -1063,6 +1078,7 @@ async fn create_in_tx_inner(
     // les deux à la fois. Les lignes en devise écrivent leurs trois colonnes
     // (Story 37-3a).
     insert_lines(tx, entry_id, &new.lines, new.project_id).await?;
+    reverifier_codes(tx, &new.lines, reverses_entry_id.is_some()).await?;
 
     // Étape 6 : double-check balance applicative (defense in depth).
     let row = sqlx::query(
@@ -3101,6 +3117,7 @@ async fn update_in_tx(
     .await
     .map_err(map_db_error)?;
     insert_lines(tx, id, &updated.lines, updated.project_id).await?;
+    reverifier_codes(tx, &updated.lines, false).await?;
 
     // Étape 10 — recontrôle de l'équilibre (défense en profondeur).
     let row = sqlx::query(

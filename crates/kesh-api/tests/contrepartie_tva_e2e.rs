@@ -1502,3 +1502,93 @@ async fn paypal_tdfn_code_au_235_sans_activite_averti(pool: MySqlPool) {
         "{b}"
     );
 }
+
+// ------------------------------------------------------------
+// #2021 — le code change pendant un lot : le lot entier est rejoué
+// ------------------------------------------------------------
+
+/// Ajoute au code une méthode que la société n'emploie pas : un champ
+/// structurant change, et le code reste valable.
+const UNE_METHODE_DE_PLUS: &str =
+    "UPDATE vat_codes SET valid_flat_rate = NOT valid_flat_rate WHERE id = ?";
+
+/// #2021 — un tiers change le code `code_id` par `sql` sans valider ; `geste`
+/// a jugé l'ancien état et attend à l'insertion de ses lignes ; le tiers valide.
+/// Rend la réponse du geste, que le serveur a rejoué.
+async fn pendant_un_changement_du_code(
+    pool: &MySqlPool,
+    sql: &str,
+    code_id: i64,
+    geste: impl Future<Output = (u16, Value)>,
+) -> (u16, Value) {
+    let mut tiers = pool.begin().await.unwrap();
+    sqlx::query(sql)
+        .bind(code_id)
+        .execute(&mut *tiers)
+        .await
+        .unwrap();
+    let valider = async {
+        let vu = kesh_db::test_fixtures::attendre_des_requetes_en_cours_depuis(
+            pool,
+            &["INSERT INTO journal_entry_lines"],
+            1,
+            100,
+            || false,
+        )
+        .await;
+        tiers.commit().await.unwrap();
+        vu
+    };
+    let (reponse, vu) = tokio::join!(geste, valider);
+    assert!(vu, "le geste attend le code : {reponse:?}");
+    reponse
+}
+
+/// Rapprochement bancaire : la proposition déjà traitée avant celle qui rejoue
+/// n'est ni perdue ni écrite deux fois, et rien ne sort en `failed[]`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn banque_un_code_change_pendant_le_lot_le_fait_rejouer(pool: MySqlPool) {
+    let b = monter_banque(&pool).await;
+    assujettir(&pool, b.cid(), 2021, &[(2024, VatMethod::Effective)]).await;
+    let vente = b.vente_code().await;
+    let (t1, t2) = (b.achat().await, b.vente().await);
+    let (s, r) = pendant_un_changement_du_code(
+        &pool,
+        UNE_METHODE_DE_PLUS,
+        vente,
+        b.accepter(vec![
+            b.proposition(t1, b.regle_achat, b.charge, Some(Value::Null)),
+            b.proposition(t2, b.regle_vente, b.produit, Some(json!(vente))),
+        ]),
+    )
+    .await;
+    assert_eq!((s, r["failed"].clone()), (200, json!([])), "{r}");
+    assert_eq!(r["accepted"].as_array().unwrap().len(), 2, "{r}");
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE company_id = ?")
+        .bind(b.cid())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 2, "chaque transaction une seule fois");
+}
+
+/// Prestataire : même rejeu, par l'interblocage que son lot reconnaît.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn paypal_un_code_change_pendant_le_lot_le_fait_rejouer(pool: MySqlPool) {
+    let p = monter_paypal(&pool).await;
+    let achat = code_du_jeu(&pool, p.cid(), "purchase", Some("normal"), true, false).await;
+    let t = p.tx("0TEST00000000003C").await;
+    let (s, r) = pendant_un_changement_du_code(
+        &pool,
+        UNE_METHODE_DE_PLUS,
+        achat,
+        p.accepter(vec![json!({
+            "type": "rule", "bankTransactionId": t, "ruleId": p.regle,
+            "counterpartyAccountId": p.charge, "vatCodeId": achat,
+        })]),
+    )
+    .await;
+    assert_eq!((s, r["failed"].clone()), (200, json!([])), "{r}");
+    let e = r["accepted"][0]["journalEntryIds"][0].as_i64().unwrap();
+    assert_eq!(lignes_codees(&pool, e).await.len(), 3);
+}

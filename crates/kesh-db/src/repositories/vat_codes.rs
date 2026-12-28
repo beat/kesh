@@ -454,7 +454,9 @@ pub async fn lock_for_company_in_tx(
 /// Vérifie que les codes `ids`, que la transaction vient de poser sur des
 /// lignes, ont gardé leurs champs structurants (genre, chiffre, catégorie,
 /// méthodes, activité) depuis l'instantané où ils ont été jugés — #2021. Un
-/// `PUT` du code validé entre-temps rend [`DbError::OptimisticLockConflict`].
+/// `PUT` du code validé entre-temps fait **rejouer** la transaction entière
+/// ([`crate::retry::abandonner_pour_rejeu`]) : au second passage, le code est
+/// jugé dans son état neuf, et l'écriture passe ou reçoit son refus `VAT_*`.
 ///
 /// ⚠️ **À appeler après l'insertion des lignes** : leur clé étrangère tient déjà
 /// chaque code en partage, si bien que la lecture verrouillante n'ajoute aucun
@@ -487,7 +489,7 @@ pub(crate) async fn verifier_codes_inchanges_in_tx(
             .await
             .map_err(map_db_error)?;
         if juge.as_ref().map(structure) != present.as_ref().map(structure) {
-            return Err(DbError::OptimisticLockConflict);
+            return Err(crate::retry::abandonner_pour_rejeu(tx).await);
         }
     }
     Ok(())

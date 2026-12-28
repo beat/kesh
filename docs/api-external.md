@@ -3428,8 +3428,8 @@ nomme `lines[].vat.codeId` ou `defaultVatCodeId`.
 *(depuis la prochaine release planifiée)* Un `PUT /vat-codes/{id}` attend une écriture en
 cours qui pose le code, puis la compte : `409 VAT_CODE_IN_USE` s'il change le genre, le
 chiffre, la catégorie, les méthodes ou l'activité. Dans l'ordre inverse, une écriture dont le
-code change pendant son enregistrement est refusée, rien n'est écrit :
-`409 OPTIMISTIC_LOCK_CONFLICT`, à renvoyer telle quelle. Un seul geste à la fois : rien ne change.
+code change pendant son enregistrement est rejouée par le serveur avec le code à jour : elle
+est enregistrée, ou refusée par le code `VAT_*` habituel.
 **Le code proposé** *(depuis la v0.27.0, [#396](https://github.com/guycorbaz/kesh/issues/396))* :
 `GET /vat-codes/proposal?accountId=…&date=AAAA-MM-JJ` (tout rôle, clés d'API
 comprises) rend `{ "vatCodeId", "source", "method", "acquisitionCodeId" }` — le code par défaut du
@@ -3538,7 +3538,8 @@ chemin hors de 1000 à 9999 rend `400 VALIDATION_ERROR` nommant `year` ; un
 `DELETE …/net-rates/{year}` sans taux pour l'année rend `404 NOT_FOUND`. Une
 activité **inactive** reste lisible, ses taux modifiables, mais elle ne se pose sur
 aucun code qui ne la portait pas. Une activité **employée** — par un code TVA, ou par une ligne d'écriture d'exportation de la société (`vat.activityId`) — se
-désactive, mais ne se supprime pas et ne change pas de numéro (`409 VAT_ACTIVITY_IN_USE`). Le `DELETE`
+désactive, mais ne se supprime pas et ne change pas de numéro (`409 VAT_ACTIVITY_IN_USE`). *(depuis la prochaine release
+planifiée)* Un `PUT` attend un emploi en cours d'enregistrement, puis le compte. Le `DELETE`
 d'une activité vérifie d'abord qu'elle appartient à la société courante, puis la
 version, puis ses emplois dans la société.
 

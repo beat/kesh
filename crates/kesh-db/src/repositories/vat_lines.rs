@@ -16,7 +16,7 @@
 //! **Course d'un changement de réglage — limite écrite** (C-4b-p2-1) : le
 //! réglage se lit sans verrou, dans l'instantané `REPEATABLE READ` de la
 //! transaction ; un réglage validé après cet instantané n'est pas vu. Un **code**
-//! changé après cet instantané, lui, fait refuser l'écriture (#2021 :
+//! changé après cet instantané, lui, fait rejouer l'écriture (#2021 :
 //! `vat_codes::verifier_codes_inchanges_in_tx`).
 
 use std::collections::{BTreeSet, HashMap, HashSet};

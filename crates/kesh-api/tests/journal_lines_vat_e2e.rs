@@ -607,3 +607,100 @@ async fn un_code_porte_par_une_ligne_ou_un_defaut_est_employe(pool: MySqlPool) {
         assert_eq!((s, code_erreur(&b)), (409, "VAT_CODE_IN_USE"), "{b}");
     }
 }
+
+// ---------------------------------------------------------------------------
+// #2021 — le code change pendant l'enregistrement : le serveur rejoue
+// ---------------------------------------------------------------------------
+
+/// #2021 — un tiers change le code `code_id` par `sql` sans valider ; `geste`
+/// a jugé l'ancien état et attend à l'insertion de ses lignes ; le tiers valide.
+/// Rend la réponse du geste, que le serveur a rejoué.
+async fn pendant_un_changement_du_code(
+    pool: &MySqlPool,
+    sql: &str,
+    code_id: i64,
+    geste: impl Future<Output = (u16, Value)>,
+) -> (u16, Value) {
+    let mut tiers = pool.begin().await.unwrap();
+    sqlx::query(sql)
+        .bind(code_id)
+        .execute(&mut *tiers)
+        .await
+        .unwrap();
+    let valider = async {
+        let vu = kesh_db::test_fixtures::attendre_des_requetes_en_cours_depuis(
+            pool,
+            &["INSERT INTO journal_entry_lines"],
+            1,
+            100,
+            || false,
+        )
+        .await;
+        tiers.commit().await.unwrap();
+        vu
+    };
+    let (reponse, vu) = tokio::join!(geste, valider);
+    assert!(vu, "le geste attend le code : {reponse:?}");
+    reponse
+}
+
+/// Création et modification passent au second passage, sans `409` ; un code que
+/// le changement a aussi désactivé rend le refus habituel, et rien n'est écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_code_change_pendant_la_saisie_fait_rejouer_l_ecriture(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let codee = |description: &str, x: i64| {
+        ecriture(
+            &c,
+            description,
+            json!({ "codeId": x, "role": "base", "group": 1 }),
+            json!({ "codeId": x, "role": "tax", "group": 1, "baseAmount": "100" }),
+        )
+    };
+    const CHIFFRE: &str = "UPDATE vat_codes SET form_box = 910 WHERE id = ?";
+
+    let x = code_tva(&pool, c.seeded.company_id, "X").await;
+    let (s, e) = pendant_un_changement_du_code(
+        &pool,
+        CHIFFRE,
+        x,
+        post(&c, "/api/v1/journal-entries", codee("création", x)),
+    )
+    .await;
+    assert_eq!(s, 201, "{e}");
+    assert_eq!(e["lines"][0]["vat"]["codeId"], x);
+
+    let y = code_tva(&pool, c.seeded.company_id, "Y").await;
+    let id = e["id"].as_i64().unwrap();
+    let mut corps = codee("modification", y);
+    corps["version"] = e["version"].clone();
+    let (s, m) = pendant_un_changement_du_code(
+        &pool,
+        CHIFFRE,
+        y,
+        put(&c, &format!("/api/v1/journal-entries/{id}"), corps),
+    )
+    .await;
+    assert_eq!(s, 200, "{m}");
+    assert_eq!(m["lines"][0]["vat"]["codeId"], y);
+    assert_eq!(
+        m["version"].as_i64().unwrap(),
+        e["version"].as_i64().unwrap() + 1,
+        "une seule modification"
+    );
+
+    let z = code_tva(&pool, c.seeded.company_id, "Z").await;
+    let (s, r) = pendant_un_changement_du_code(
+        &pool,
+        "UPDATE vat_codes SET form_box = 910, active = FALSE WHERE id = ?",
+        z,
+        post(&c, "/api/v1/journal-entries", codee("refusée", z)),
+    )
+    .await;
+    assert_eq!((s, code_erreur(&r)), (400, "VAT_CODE_INACTIVE"), "{r}");
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1, "chaque écriture une seule fois");
+}
