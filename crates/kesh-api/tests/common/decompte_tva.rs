@@ -4,7 +4,8 @@
 //! compte de décompte (`VatSettlement`) ; dépôt, comptabilisation et annulation
 //! par l'API (`POST /vat-returns`, `…/file`, `POST|DELETE …/settlement`).
 //!
-//! Employé par `vat_concordance_e2e.rs` (la concordance) et
+//! Employé par `vat_return_settlement_e2e.rs` (la comptabilisation, #2145),
+//! `vat_concordance_e2e.rs` (la concordance) et
 //! `journal_entry_documents_e2e.rs` (les justificatifs). Les codes se créent
 //! par genre, chiffre, catégorie et juridiction — aucun nom du jeu suisse.
 //! Fixtures fictives.
@@ -29,9 +30,9 @@ pub struct Montage {
     pub decompte: i64,
 }
 
-/// Complète le contexte `c` : inscription et année 2025, identifiant valide,
-/// codes, compte de décompte.
-pub async fn monter_sur(pool: &MySqlPool, c: Ctx) -> Montage {
+/// Complète le contexte `c` : inscription et année 2025, identifiant valide et
+/// codes ; rend le code de vente et le code d'achat. **Sans** compte de décompte.
+pub async fn monter_sans_decompte(pool: &MySqlPool, c: &Ctx) -> (i64, i64) {
     let cid = c.seeded.company_id;
     inscrire(pool, cid, d(2020, 1, 1), &[effective_trimestrielle(2025)]).await;
     super::xml_tva::uid_valide(pool, cid).await;
@@ -45,7 +46,20 @@ pub async fn monter_sur(pool: &MySqlPool, c: Ctx) -> Montage {
         Some("normal"),
     )
     .await;
-    let decompte = compte(pool, cid, "2201", "Liability", "VatSettlement").await;
+    (normal, achat)
+}
+
+/// [`monter_sans_decompte`], plus le compte de décompte (`2201`).
+pub async fn monter_sur(pool: &MySqlPool, c: Ctx) -> Montage {
+    let (normal, achat) = monter_sans_decompte(pool, &c).await;
+    let decompte = compte(
+        pool,
+        c.seeded.company_id,
+        "2201",
+        "Liability",
+        "VatSettlement",
+    )
+    .await;
     Montage {
         c,
         normal,
@@ -67,13 +81,15 @@ pub async fn vente_et_achat(m: &Montage, (vente, achat_le): (&str, &str)) {
 /// Le décompte initial d'une période de 2025, créé puis déposé ; rend son
 /// identifiant.
 pub async fn deposer_initial(c: &Ctx, period: u32) -> i64 {
-    let (s, b) = envoyer(
-        c,
-        reqwest::Method::POST,
-        "/api/v1/vat-returns",
-        json!({ "year": 2025, "period": period }),
-    )
-    .await;
+    creer_et_deposer(c, json!({ "year": 2025, "period": period }))
+        .await
+        .0
+}
+
+/// Crée un décompte initial du corps `corps`, puis le dépose ; rend
+/// `(identifiant, version après le dépôt)`.
+pub async fn creer_et_deposer(c: &Ctx, corps: Value) -> (i64, i64) {
+    let (s, b) = envoyer(c, reqwest::Method::POST, "/api/v1/vat-returns", corps).await;
     assert_eq!(s, 201, "création : {b}");
     let id = b["id"].as_i64().unwrap();
     let (s, b) = envoyer(
@@ -84,7 +100,7 @@ pub async fn deposer_initial(c: &Ctx, period: u32) -> i64 {
     )
     .await;
     assert_eq!(s, 200, "dépôt : {b}");
-    id
+    (id, b["vatReturn"]["version"].as_i64().unwrap())
 }
 
 /// La version courante d'un décompte.
@@ -94,32 +110,39 @@ pub async fn version(c: &Ctx, id: i64) -> i64 {
     b["version"].as_i64().unwrap()
 }
 
+/// Demande la comptabilisation du décompte `id` ; rend `(statut, corps)`.
+pub async fn essayer_comptabiliser(c: &Ctx, id: i64, corps: Value) -> (u16, Value) {
+    let chemin = format!("/api/v1/vat-returns/{id}/settlement");
+    envoyer(c, reqwest::Method::POST, &chemin, corps).await
+}
+
 /// Comptabilise le décompte `id` à la date `date` (`200` exigé) ; rend
 /// l'identifiant de l'écriture de décompte.
 pub async fn comptabiliser(c: &Ctx, id: i64, date: &str) -> i64 {
     let v = version(c, id).await;
-    let (s, b) = envoyer(
-        c,
-        reqwest::Method::POST,
-        &format!("/api/v1/vat-returns/{id}/settlement"),
-        json!({ "version": v, "date": date }),
-    )
-    .await;
+    let (s, b) = essayer_comptabiliser(c, id, json!({ "version": v, "date": date })).await;
     assert_eq!(s, 200, "comptabilisation : {b}");
     b["entry"]["id"].as_i64().unwrap()
+}
+
+/// Demande l'annulation de la comptabilisation du décompte `id`, à la version
+/// `version` ; rend `(statut, corps)`.
+pub async fn essayer_annuler(c: &Ctx, id: i64, version: i64) -> (u16, Value) {
+    let chemin = format!("/api/v1/vat-returns/{id}/settlement");
+    envoyer(
+        c,
+        reqwest::Method::DELETE,
+        &chemin,
+        json!({ "version": version }),
+    )
+    .await
 }
 
 /// Annule la comptabilisation du décompte `id` (`200` exigé) ; rend
 /// l'identifiant de la contre-passation.
 pub async fn annuler(c: &Ctx, id: i64) -> i64 {
     let v = version(c, id).await;
-    let (s, b) = envoyer(
-        c,
-        reqwest::Method::DELETE,
-        &format!("/api/v1/vat-returns/{id}/settlement"),
-        json!({ "version": v }),
-    )
-    .await;
+    let (s, b) = essayer_annuler(c, id, v).await;
     assert_eq!(s, 200, "annulation : {b}");
     b["reversalEntry"]["id"].as_i64().unwrap()
 }

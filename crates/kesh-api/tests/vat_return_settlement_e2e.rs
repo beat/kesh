@@ -12,7 +12,7 @@
 //!   recodage refusé et sa sortie de la page du recodage ;
 //! - TDFN refusé ; la sauvegarde aller-retour ; l'outil MCP des postes ouverts.
 //!
-//! Montage : `common::tva` et `common::xml_tva`. Les codes se créent par genre,
+//! Montage : `common::decompte_tva`, sur `common::tva`. Les codes se créent par genre,
 //! chiffre, catégorie et juridiction — aucun nom du jeu suisse. Horloge arrêtée
 //! (l'année 2025 terminée). Fixtures fictives. Pré-requis : MariaDB démarré.
 
@@ -26,20 +26,26 @@ use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
 use common::audit_traces::create_key_via_http;
+use common::decompte_tva::{
+    self, INSTANT, creer_et_deposer, essayer_annuler as annuler,
+    essayer_comptabiliser as comptabiliser, version,
+};
 use common::tva::*;
 use common::xml_tva::achat;
 
-/// L'année 2025 est terminée : ses périodes se déposent.
-const INSTANT: &str = "2026-03-15T10:00:00Z";
-
+/// Le montage commun, plus un compte d'arrondi.
 struct Montage {
-    c: Ctx,
-    normal: i64,
-    achat: i64,
-    /// Compte de décompte TVA (`VatSettlement`).
-    decompte: i64,
+    commun: decompte_tva::Montage,
     /// Compte d'arrondi (charge, sans rôle).
     arrondi: i64,
+}
+
+impl std::ops::Deref for Montage {
+    type Target = decompte_tva::Montage;
+
+    fn deref(&self) -> &Self::Target {
+        &self.commun
+    }
 }
 
 /// Un compte sans rôle ; rend son identifiant.
@@ -58,44 +64,20 @@ async fn compte_libre(pool: &MySqlPool, cid: i64, numero: &str, typ: &str) -> i6
 
 async fn monter_sans_decompte(pool: &MySqlPool) -> (Ctx, i64, i64) {
     let c = setup_a(pool, Some(instant(INSTANT))).await;
-    let cid = c.seeded.company_id;
-    inscrire(pool, cid, d(2020, 1, 1), &[effective_trimestrielle(2025)]).await;
-    common::xml_tva::uid_valide(pool, cid).await;
-    let normal = code(pool, cid, ("V", "CH"), "sale", None, Some("normal")).await;
-    let ach = code(
-        pool,
-        cid,
-        ("ACH", "CH"),
-        "purchase",
-        Some(400),
-        Some("normal"),
-    )
-    .await;
-    (c, normal, ach)
+    let (normal, achat) = decompte_tva::monter_sans_decompte(pool, &c).await;
+    (c, normal, achat)
 }
 
 async fn monter(pool: &MySqlPool) -> Montage {
-    let (c, normal, achat) = monter_sans_decompte(pool).await;
-    let cid = c.seeded.company_id;
-    let decompte = compte(pool, cid, "2201", "Liability", "VatSettlement").await;
-    let arrondi = compte_libre(pool, cid, "6999", "Expense").await;
-    Montage {
-        c,
-        normal,
-        achat,
-        decompte,
-        arrondi,
-    }
+    let c = setup_a(pool, Some(instant(INSTANT))).await;
+    let commun = decompte_tva::monter_sur(pool, c).await;
+    let arrondi = compte_libre(pool, commun.c.seeded.company_id, "6999", "Expense").await;
+    Montage { commun, arrondi }
 }
 
 /// Une vente de 1000 + 81 et un achat de 200 + 16.20 au premier trimestre.
 async fn ecritures_t1(m: &Montage) {
-    saisir(
-        &m.c,
-        vente(&m.c, "2025-02-03", m.normal, "1000.00", "81.00"),
-    )
-    .await;
-    saisir(&m.c, achat(&m.c, "2025-02-05", m.achat, "200.00", "16.20")).await;
+    decompte_tva::vente_et_achat(m, ("2025-02-03", "2025-02-05")).await;
 }
 
 async fn req(
@@ -147,22 +129,11 @@ async fn post(c: &Ctx, chemin: &str, corps: Value) -> (u16, Value) {
 /// Le décompte initial d'une période de 2025, créé puis déposé ; rend `(id,
 /// version)`.
 async fn deposer_initial(c: &Ctx, period: u32, arrondi_5ct: bool) -> (i64, i64) {
-    let (s, b) = post(
+    creer_et_deposer(
         c,
-        "/api/v1/vat-returns",
         json!({ "year": 2025, "period": period, "roundPayableTo5ct": arrondi_5ct }),
     )
-    .await;
-    assert_eq!(s, 201, "création : {b}");
-    let id = b["id"].as_i64().unwrap();
-    let (s, b) = post(
-        c,
-        &format!("/api/v1/vat-returns/{id}/file"),
-        json!({ "version": b["version"], "acknowledgeStale": true }),
-    )
-    .await;
-    assert_eq!(s, 200, "dépôt : {b}");
-    (id, b["vatReturn"]["version"].as_i64().unwrap())
+    .await
 }
 
 fn chemin(id: i64) -> String {
@@ -173,10 +144,6 @@ async fn proposition(c: &Ctx, id: i64) -> Value {
     let (s, b) = get(c, &chemin(id)).await;
     assert_eq!(s, 200, "{b}");
     b
-}
-
-async fn comptabiliser(c: &Ctx, id: i64, corps: Value) -> (u16, Value) {
-    post(c, &chemin(id), corps).await
 }
 
 /// Comptabilise à la proposition courante (`200` exigé) ; rend la réponse.
@@ -190,22 +157,6 @@ async fn comptabiliser_ok(c: &Ctx, id: i64) -> Value {
     .await;
     assert_eq!(s, 200, "comptabilisation : {b}");
     b
-}
-
-async fn annuler(c: &Ctx, id: i64, version: i64) -> (u16, Value) {
-    envoyer(
-        c,
-        reqwest::Method::DELETE,
-        &chemin(id),
-        json!({ "version": version }),
-    )
-    .await
-}
-
-async fn version(c: &Ctx, id: i64) -> i64 {
-    let (s, b) = get(c, &format!("/api/v1/vat-returns/{id}")).await;
-    assert_eq!(s, 200, "{b}");
-    b["version"].as_i64().unwrap()
 }
 
 /// Le solde créditeur d'un compte (crédit − débit), toutes écritures.
