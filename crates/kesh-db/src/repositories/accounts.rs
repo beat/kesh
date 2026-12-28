@@ -908,22 +908,22 @@ pub async fn fee_account_facts_in_share_mode(
     .map_err(map_db_error)
 }
 
-/// Le premier compte bancaire **non archivé** lié au compte `account_id` dont le
-/// type n'admet pas `new_type`, par `id` — `(id, nom d'affichage)` — Story
-/// 34-11a2 (#972, C-e341-31). Lecture `LOCK IN SHARE MODE` : elle voit la
+/// Le premier compte bancaire lié au compte `account_id` dont le type n'admet pas
+/// `new_type`, par `id` — `(id, nom d'affichage, archivé)` — Story 34-11a2 (#972,
+/// C-e341-31). Lecture `LOCK IN SHARE MODE` : elle voit la
 /// dernière version commitée (un lien posé pendant que le retypage attendait la
-/// ligne `accounts`). Un compte bancaire **archivé** ne compte pas : il ne se
-/// modifie plus et ne sert plus. Un compte **clos** compte : il se rouvre.
+/// ligne `accounts`). Un compte bancaire **clos ou archivé** compte : ses
+/// écritures restent, comme pour [`refuse_bank_linked_parent_in_tx`] (#1695).
 async fn first_linked_bank_account_refusing(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     account_id: i64,
     new_type: AccountType,
-) -> Result<Option<(i64, String)>, DbError> {
+) -> Result<Option<(i64, String, bool)>, DbError> {
     use crate::entities::{BankAccountKind, bank_account::bank_account_display_name};
-    let rows: Vec<(i64, BankAccountKind, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, account_kind, bank_name, description FROM bank_accounts \
-         WHERE company_id = ? AND journal_account_id = ? AND archived = FALSE \
+    let rows: Vec<(i64, BankAccountKind, String, Option<String>, bool)> = sqlx::query_as(
+        "SELECT id, account_kind, bank_name, description, archived FROM bank_accounts \
+         WHERE company_id = ? AND journal_account_id = ? \
          ORDER BY id LOCK IN SHARE MODE",
     )
     .bind(company_id)
@@ -933,11 +933,12 @@ async fn first_linked_bank_account_refusing(
     .map_err(map_db_error)?;
     Ok(rows
         .into_iter()
-        .find(|(_, kind, _, _)| !kind.admits_ledger_type(new_type))
-        .map(|(id, _, bank_name, description)| {
+        .find(|(_, kind, ..)| !kind.admits_ledger_type(new_type))
+        .map(|(id, _, bank_name, description, archived)| {
             (
                 id,
                 bank_account_display_name(&bank_name, description.as_deref()),
+                archived,
             )
         }))
 }
@@ -1488,7 +1489,7 @@ async fn guard_parent_change_in_tx(
 /// Story 34-11a2 (#972, C-e341-31, C-e341-40) — la ligne `accounts` est prise
 /// **`FOR UPDATE` en tête** (elle était lue sans verrou), puis un changement de
 /// type est refusé par [`DbError::AccountLinkedToBankAccount`] si un compte
-/// bancaire **non archivé** lié à ce compte n'admet plus le nouveau type (carte :
+/// bancaire lié à ce compte, même clos ou archivé, n'admet plus le nouveau type (carte :
 /// passif seulement ; compte bancaire : actif ou passif), avant la garde des
 /// écritures. La création, le `PUT` et le `PATCH` d'un compte bancaire relisent
 /// le type du compte lié `LOCK IN SHARE MODE` dans leur transaction
@@ -1751,16 +1752,17 @@ async fn update_in_tx_selon(
     // différence pour qui relira le journal.
     let mut retype_trace: Option<(i64, Vec<String>)> = None;
     if before.account_type != changes.account_type {
-        // Story 34-11a2 (C-e341-31) — un compte bancaire non archivé lié à ce
-        // compte doit admettre le nouveau type ; sinon refus, qu'aucune
+        // Story 34-11a2 (C-e341-31) — un compte bancaire lié à ce
+        // compte, même archivé (#1695), doit admettre le nouveau type ; sinon refus, qu'aucune
         // confirmation ne lève. Avant la garde des écritures.
-        if let Some((bank_account_id, bank_account_name)) =
+        if let Some((bank_account_id, bank_account_name, bank_account_archived)) =
             first_linked_bank_account_refusing(tx, before.company_id, id, changes.account_type)
                 .await?
         {
             return Err(DbError::AccountLinkedToBankAccount {
                 bank_account_id,
                 bank_account_name,
+                bank_account_archived,
             });
         }
         let (entry_count, closed_fiscal_years) =

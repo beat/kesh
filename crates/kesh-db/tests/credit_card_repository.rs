@@ -1,6 +1,6 @@
 //! Story 34-11a2 (#972) — la carte de crédit au dépôt : `PUT` d'une carte
 //! (`update_for_company`, IBAN `NULL`, quatre chiffres écrits puis effacés),
-//! retypage refusé d'un compte lié à un compte bancaire non archivé
+//! retypage refusé d'un compte lié à un compte bancaire, même archivé
 //! (`accounts::update`, C-e341-31), et sérialisation du retypage contre la
 //! création d'une carte (C-e341-40).
 //!
@@ -269,10 +269,11 @@ async fn retypage_de_l_actif_d_un_compte_bancaire(pool: MySqlPool) {
         .expect("actif ou passif : admis");
 }
 
-/// AC-5 (M5b) — un compte lié à une carte **archivée** se retype ; un compte
-/// non lié se retype comme avant.
+/// #1695 — un compte lié à une carte **archivée** ne se retype pas plus qu'un
+/// compte lié à une carte ouverte : ses écritures restent. Un compte non lié se
+/// retype.
 #[sqlx::test(migrations = "./test-schema")]
-async fn retypage_permis_si_le_lien_est_archive_ou_absent(pool: MySqlPool) {
+async fn retypage_refuse_si_le_lien_est_archive_permis_s_il_est_absent(pool: MySqlPool) {
     let company_id = company(&pool).await;
     let user_id = user(&pool, company_id).await;
     let passif = account(&pool, company_id, "2050", AccountType::Liability).await;
@@ -282,9 +283,17 @@ async fn retypage_permis_si_le_lien_est_archive_ou_absent(pool: MySqlPool) {
         .execute(&pool)
         .await
         .unwrap();
-    retype(&pool, passif, user_id, AccountType::Expense)
-        .await
-        .expect("lien archivé : retypage permis");
+    match retype(&pool, passif, user_id, AccountType::Expense).await {
+        Err(DbError::AccountLinkedToBankAccount {
+            bank_account_id,
+            bank_account_archived,
+            ..
+        }) => {
+            assert_eq!(bank_account_id, carte);
+            assert!(bank_account_archived, "le message dit l'archivage");
+        }
+        autre => panic!("attendu AccountLinkedToBankAccount, obtenu {autre:?}"),
+    }
 
     let libre = account(&pool, company_id, "2060", AccountType::Liability).await;
     retype(&pool, libre, user_id, AccountType::Expense)
@@ -318,7 +327,9 @@ async fn retypage_carte_close_et_lien_partage(pool: MySqlPool) {
         Err(DbError::AccountLinkedToBankAccount {
             bank_account_id,
             bank_account_name,
+            bank_account_archived,
         }) => {
+            assert!(!bank_account_archived);
             assert_eq!(bank_account_id, carte2, "la carte, non le compte bancaire");
             assert_eq!(bank_account_name, "Visa");
         }

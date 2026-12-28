@@ -8807,12 +8807,25 @@ impl IntoResponse for AppError {
                     bank_account_id,
                     bank_account_name,
                 } => {
-                    let fallback = format!(
-                        "Ce compte est lié au compte bancaire « {bank_account_name} », qui n'admet pas ce type. Changez d'abord le compte lié de « {bank_account_name} »."
-                    );
+                    // #1695 — archivé, son compte lié ne se change plus.
+                    let (key, fallback) = if bank_account_archived {
+                        (
+                            "error-account-linked-to-bank-account-archived",
+                            format!(
+                                "Ce compte est lié au compte bancaire archivé « {bank_account_name} », qui n'admet pas ce type. Ce lien ne change plus : gardez le type de ce compte, ou créez un autre compte."
+                            ),
+                        )
+                    } else {
+                        (
+                            "error-account-linked-to-bank-account",
+                            format!(
+                                "Ce compte est lié au compte bancaire « {bank_account_name} », qui n'admet pas ce type. Changez d'abord le compte lié de « {bank_account_name} »."
+                            ),
+                        )
+                    };
                     let mut args = FluentArgs::new();
                     args.set("name", bank_account_name.clone());
-                    let msg = t_args("error-account-linked-to-bank-account", &fallback, &args);
+                    let msg = t_args(key, &fallback, &args);
                     let body = serde_json::json!({
                         "error": {
                             "code": "ACCOUNT_LINKED_TO_BANK_ACCOUNT",
@@ -8833,6 +8846,7 @@ impl IntoResponse for AppError {
                             "code": "BANK_ACCOUNT_IS_PROVIDER",
                             "message": t(
                                 "error-bank-account-is-provider",
+                    bank_account_archived,
                                 "Ce compte est le solde d'un prestataire de paiement : il ne reçoit ni relevé bancaire ni règlement de facture. Importez son relevé par sa route, et réglez la facture par un compte interne ou une écriture, puis rattachez la transaction.",
                             ),
                             "details": { "bankAccountId": bank_account_id }

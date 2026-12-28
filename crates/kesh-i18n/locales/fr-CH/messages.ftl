@@ -2264,6 +2264,7 @@ bank-accounts-errors-bank-account-field-not-allowed = Les quatre derniers chiffr
 error-account-linked-to-bank-account = Ce compte est lié au compte bancaire « { $name } », qui n'admet pas ce type. Changez d'abord le compte lié de « { $name } ».
 error-settlement-account-is-credit-card = Un règlement client n'entre pas sur une carte de crédit : choisissez un compte bancaire.
 # Story 38-11b (Epic 38) — le compte d'un prestataire de paiement (PayPal)
+error-account-linked-to-bank-account-archived = Ce compte est lié au compte bancaire archivé « { $name } », qui n'admet pas ce type. Ce lien ne change plus : gardez le type de ce compte, ou créez un autre compte.
 bank-accounts-errors-provider-field-not-allowed = Le compte d'un prestataire de paiement n'a pas de QR-IBAN et n'est jamais le compte principal.
 bank-accounts-errors-provider-link-by-put = Le compte du plan d'un compte de prestataire se change par la modification du compte, non par ce lien.
 error-provider-ledger-required = Le compte d'un prestataire de paiement exige un compte du plan lié : sa devise est celle du solde.
