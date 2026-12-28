@@ -21,8 +21,9 @@
 //!   rouverte ([`super::journal_entries::refuser_si_periode_tva_deposee`]) —
 //!   sinon repli `periode_deposee`.
 //!
-//! Le repli n'est **jamais** un refus : le contrat de `POST …/write-off` ne
-//! change pas. Il est tracé (`tracing::info!`), sans contrat.
+//! Un repli n'est **jamais** un refus ; il est tracé (`tracing::info!`), sans
+//! contrat. Un seul refus est propre au codage (#2260) : une part qui garde une
+//! TVA sur une base arrondie à zéro ([`refuser_une_part_sans_base`]).
 //!
 //! **Verrous** : aucun verrou exclusif. Les codes se lisent sans verrou
 //! ([`super::vat_codes::find_by_id_for_company`]) ; les comptes de l'écriture,
@@ -317,6 +318,18 @@ fn tracer_repli(company_id: i64, invoice_id: i64, motif: &str) {
         motif,
         "solde d'une facture : écriture non codée (repli)"
     );
+}
+
+/// La vente est-elle codée taux par taux ([`apparier`]), sans rien décider de plus
+/// (#2260) ?
+pub(crate) async fn vente_recodee_taux_par_taux(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    sale_entry_id: i64,
+    attendus: &[(Decimal, Decimal)],
+) -> Result<bool, DbError> {
+    let lignes = lignes_de_tva_de_vente(tx, company_id, sale_entry_id).await?;
+    Ok(apparier(attendus, &lignes).is_some())
 }
 
 /// **La décision** d'AC-1, dans la transaction du solde, après les verrous du

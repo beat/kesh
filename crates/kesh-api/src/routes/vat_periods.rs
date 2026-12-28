@@ -58,6 +58,7 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::errors::AppError;
+use crate::extractors::SansRequete;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::reports::{
     BornesDuFichier, attendu, build_export_response_with_locale, load_pdf_context, mesurer,
@@ -77,6 +78,7 @@ use crate::services::vat_xml::{self, DemandeXml, NOM_EN_TETE_DU_COMPTE_RENDU, Xm
 pub async fn get_vat_periods(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(year): Path<String>,
 ) -> Result<Json<PeriodesDeLAnnee>, AppError> {
     let year = annee_du_chemin(&year)?;
@@ -91,6 +93,7 @@ pub async fn get_vat_periods(
 pub async fn get_vat_period_form(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path((year, period)): Path<(String, String)>,
 ) -> Result<Json<FormulaireAffiche>, AppError> {
     let year = annee_du_chemin(&year)?;
@@ -114,6 +117,7 @@ pub async fn get_vat_period_form(
 pub async fn get_vat_period_concordance(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path((year, period)): Path<(String, String)>,
 ) -> Result<Json<ConcordanceTva>, AppError> {
     let year = annee_du_chemin(&year)?;

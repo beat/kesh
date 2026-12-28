@@ -32,6 +32,7 @@ use kesh_db::repositories::{audit_log, bank_accounts, onboarding, vat_rates};
 use crate::AppState;
 use crate::dates_recues::{borner, borner_opt};
 use crate::errors::AppError;
+use crate::extractors::SansRequete;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::limits::scale_within;
 use crate::services::parametres::parametre_inconnu;
@@ -315,6 +316,7 @@ fn validate_dates(valid_from: NaiveDate, valid_to: Option<NaiveDate>) -> Result<
 pub async fn create_vat_rate(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Json(body): Json<CreateVatRateBody>,
 ) -> Result<(StatusCode, Json<VatRateResponse>), AppError> {
     borner(body.valid_from, "validFrom")?;
@@ -394,6 +396,7 @@ pub async fn create_vat_rate(
 pub async fn update_vat_rate(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     Json(body): Json<UpdateVatRateBody>,
 ) -> Result<Json<VatRateResponse>, AppError> {
@@ -480,6 +483,7 @@ pub async fn update_vat_rate(
 pub async fn deactivate_vat_rate(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     Json(body): Json<DeactivateVatRateBody>,
 ) -> Result<Json<VatRateResponse>, AppError> {

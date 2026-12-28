@@ -52,7 +52,7 @@ use kesh_db::repositories::{
 use crate::AppState;
 use crate::dates_recues::borner;
 use crate::errors::AppError;
-use crate::extractors::impl_validation_extractor;
+use crate::extractors::{SansRequete, impl_validation_extractor};
 use crate::middleware::auth::CurrentUser;
 use crate::routes::limits::scale_within;
 use crate::routes::vat::{assert_onboarding_complete, requete};
@@ -995,6 +995,7 @@ pub async fn list_vat_codes(
 pub async fn create_vat_code(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     CreateVatCodeExtractor(body): CreateVatCodeExtractor,
 ) -> Result<(StatusCode, Json<VatCodeResponse>), AppError> {
     let a = analyser_creation(&body)?;
@@ -1069,6 +1070,7 @@ pub(crate) async fn creer_code_in_tx(
 pub async fn update_vat_code(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     UpdateVatCodeExtractor(body): UpdateVatCodeExtractor,
 ) -> Result<Json<VatCodeResponse>, AppError> {
@@ -1167,6 +1169,7 @@ pub async fn update_vat_code(
 pub async fn delete_vat_code(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     DeleteVatCodeExtractor(body): DeleteVatCodeExtractor,
 ) -> Result<StatusCode, AppError> {
@@ -1243,6 +1246,7 @@ fn delete_fk_to_in_use(err: AppError, id: i64) -> AppError {
 pub async fn install_swiss_set(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
 ) -> Result<Json<serde_json::Value>, AppError> {
     assert_onboarding_complete(&state.pool).await?;
     let mut tx = begin(&state).await?;

@@ -42,6 +42,7 @@ use kesh_db::repositories::{
 use crate::AppState;
 use crate::dates_recues::borner;
 use crate::errors::{AppError, FxChfConflict};
+use crate::extractors::SansRequete;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
@@ -1527,6 +1528,7 @@ fn taux_texte(taux: Decimal) -> String {
 pub async fn vat_assistant(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Json(body): Json<VatAssistantRequest>,
 ) -> Result<Json<VatAssistantResponse>, AppError> {
     use kesh_core::accounting::vat_assistant::{

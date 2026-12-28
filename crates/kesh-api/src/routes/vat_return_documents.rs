@@ -55,6 +55,7 @@ use crate::document_storage::{
     self, ContentKind, ReadDocumentError, detect_content_kind, nom_de_la_piece,
 };
 use crate::errors::{AppError, t};
+use crate::extractors::SansRequete;
 use crate::middleware::auth::CurrentUser;
 use crate::retry::retry_app_on_deadlock;
 use crate::services::acces::ContexteAcces;
@@ -390,6 +391,7 @@ async fn ajouter(
 pub async fn post_document(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     multipart: Multipart,
 ) -> Result<Response, AppError> {
@@ -447,6 +449,7 @@ pub async fn post_document(
 pub async fn list_documents(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
 ) -> Result<Json<Vec<PieceDuDepot>>, AppError> {
     let acces = ContexteAcces::depuis_api(&current_user);
@@ -461,6 +464,7 @@ pub async fn list_documents(
 pub async fn get_document(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path((id, document_id)): Path<(i64, i64)>,
 ) -> Result<Response, AppError> {
     let acces = ContexteAcces::depuis_api(&current_user);

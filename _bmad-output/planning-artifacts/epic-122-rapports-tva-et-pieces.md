@@ -8,8 +8,8 @@
 
 Accepté par le Project Lead le 2026-12-28, à mettre en tête des notes de version :
 
-- **#2019** : les vingt routes de TVA qui lisent une requête refusent un paramètre inconnu et le nomment (`400 VALIDATION_ERROR`) ; rien n'est écrit. Il était ignoré : un `dryrun=true` mal écrit enregistrait pour de bon.
-- **#2260** : `POST /invoices/{id}/write-off` refuse (`400 INVALID_INPUT`) le solde codé dont la base d'une part s'arrondit à 0.00 alors que sa TVA arrondie n'est pas 0.00. Il rendait une erreur 500 ou un `409 SALE_VAT_NOT_FOUND`. Rien n'est écrit. Le reste s'encaisse toujours ; un avoir demande d'annuler d'abord les règlements de la facture, sinon il est refusé (`409 CREDIT_NOTE_INVOICE_SETTLED`).
+- **#2019** : les soixante-cinq routes de TVA, lectures et écritures, refusent un paramètre de requête inconnu et le nomment (`400 VALIDATION_ERROR`) ; rien n'est écrit. Ce sont les routes en `/vat-…`, et `GET /accounts/vat-defaults/proposals`, `POST /accounts/vat-defaults`, `POST /journal-entries/vat-assistant`. Il était ignoré : un `?dryRun=true` sur une route sans essai à blanc enregistrait pour de bon.
+- **#2260** : `POST /invoices/{id}/write-off` refuse (`400 INVALID_INPUT`) le solde codé dont la base d'une part s'arrondit à 0.00 alors que sa TVA arrondie n'est pas 0.00, même quand toutes les bases y tombent. Il rendait une erreur 500 ou un `409 SALE_VAT_NOT_FOUND`, ou, toutes les bases à zéro, passait sans code ni avertissement. Rien n'est écrit. Le reste s'encaisse toujours ; un avoir demande d'annuler d'abord les règlements de la facture, sinon il est refusé (`409 CREDIT_NOTE_INVOICE_SETTLED`). Un règlement d'un exercice clos ne s'annule plus : il reste l'encaissement, ou la réouverture de l'exercice. Les autres issues et la divergence au taux net sont dans la fiche 122-2, « À dire au mainteneur ».
 - **#2263** : `GET /vat-calendar`, sous `instalments.source = "recorded"`, garde dans `items` les acomptes légaux pas encore saisis, `amount` et `instalmentId` à `null`.
 
 ## But
@@ -49,7 +49,7 @@ Soit **45 issues corrigées**.
 ## À relire en premier
 
 - **Refus du solde sans base** (`solde_tva.rs`, 122-2). Il ne vaut que pour l'écriture codée ; un solde non codé au même arrondi passe toujours.
-- **Paramètres refusés** (`routes/vat*.rs`, 122-2). Les requêtes des écrans de TVA, ceux de la 122-3 compris, ont été relues à la réunion : toutes n'envoient que des paramètres lus.
+- **Paramètres refusés** (`SansRequete`, 122-2). Les appels des écrans, des E2E, des tests et des scripts, ceux des quatre autres stories compris, ont été relus à la réunion : tous n'envoient que des paramètres lus.
 - **Identifiants Wise** (`wise_ids_in`, 122-4). Ce qui est lu dans un libellé décide si une transaction est déjà comptabilisée, donc si une seconde écriture est possible.
 - **Acceptation des prestataires** (`provider_accept.rs`). La fin commune des écritures (122-4) passe sous les verrous rendus après le commit (121-2).
 - **Adresse des rapports** (`reports/+page.svelte`, 122-1). L'écriture de l'adresse attend la fin d'une navigation, et le lien *Rapports* est annulé quand le Bilan est affiché.

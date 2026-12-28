@@ -45,7 +45,7 @@ use kesh_db::repositories::{audit_log, bank_accounts, vat_settings};
 use crate::AppState;
 use crate::dates_recues::{borner, borner_opt};
 use crate::errors::AppError;
-use crate::extractors::impl_validation_extractor;
+use crate::extractors::{SansRequete, impl_validation_extractor};
 use crate::middleware::auth::CurrentUser;
 use crate::routes::vat::{assert_onboarding_complete, requete};
 
@@ -634,6 +634,7 @@ fn annee_response(y: &VatYear, inscriptions: &[Inscription]) -> Result<YearRespo
 pub async fn get_vat_settings(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
 ) -> Result<Json<VatSettingsResponse>, AppError> {
     let company_id = current_user.company_id;
     let (registrations, years) = vat_settings::load_for_company(&state.pool, company_id).await?;

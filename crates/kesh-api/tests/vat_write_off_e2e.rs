@@ -868,20 +868,9 @@ async fn t7_sexies_annee_du_solde_en_tdfn_recue_non_servie_repli(pool: MySqlPool
     assert_eq!(lignes_de(&e), repli_t1(&m));
 }
 
-/// Reprise de la v0.29.0 (règle a du solde) — solde **sans ventilation** : aucune
-/// base non nulle au prorata, mais une TVA non nulle, ce qu'admet un taux de la
-/// société de plus de 50 % sur des bases de moins d'un centime. L'année du solde
-/// n'est pas servie (TDFN selon les contre-prestations reçues, la méthode
-/// effective en reçu l'étant depuis 87-1a) : le repli reste sans code, même si
-/// l'écriture de vente est recodée. À la main : 0.0056 à 90 %
-/// et 0.0056 à 95 % (TVA 0.01 à chaque taux), TTC 0.0312 ; réglé 0.01, reste
-/// 0.0212 ; à chaque taux, base 0.0056 × 0.0212 / 0.0312 = 0.0038 → 0.00 et TVA
-/// 0.01 × 0.0212 / 0.0312 = 0.0068 → 0.01 ; fraction de centime 0.0012.
-/// Le recodage de #2167 ne se décide qu'avec une ventilation : recoder ce repli
-/// rendait un `500` avant la jonction des Epics 86 et 87.
-#[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn solde_sans_ventilation_jamais_recode_en_annee_non_servie(pool: MySqlPool) {
-    let m = monter(&pool).await;
+/// Une facture non codée de deux lignes de 0.0056, à 90 % et à 95 % ; rend
+/// `(facture, écriture de vente)`.
+async fn facture_de_deux_petites_parts(m: &M) -> (i64, i64) {
     for (categorie, taux) in [("fictif-a", "90.00"), ("fictif-b", "95.00")] {
         let (s, b) = envoyer(
             &m.c,
@@ -894,7 +883,7 @@ async fn solde_sans_ventilation_jamais_recode_en_annee_non_servie(pool: MySqlPoo
     }
     let ventes = m.compte("3000");
     let (id, vente) = facture(
-        &m,
+        m,
         "2025-02-10",
         &[
             ("0.0056", "90.00", ventes),
@@ -902,6 +891,13 @@ async fn solde_sans_ventilation_jamais_recode_en_annee_non_servie(pool: MySqlPoo
         ],
     )
     .await;
+    (id, vente)
+}
+
+/// La même, vente recodée en entier.
+async fn facture_recodee_a_deux_petites_parts(m: &M) -> i64 {
+    let (id, vente) = facture_de_deux_petites_parts(m).await;
+    let ventes = m.compte("3000");
     // Les deux lignes de TVA ont le même crédit : elles se désignent par leur
     // rang, non par `recoder` (compte et montant).
     let e = ecriture_lue(&m.c, vente).await;
@@ -927,6 +923,24 @@ async fn solde_sans_ventilation_jamais_recode_en_annee_non_servie(pool: MySqlPoo
     )
     .await;
     assert_eq!(s, 200, "recodage : {b}");
+    id
+}
+
+/// Reprise de la v0.29.0 (règle a du solde) — solde **sans ventilation** : aucune
+/// base non nulle au prorata, mais une TVA non nulle, ce qu'admet un taux de la
+/// société de plus de 50 % sur des bases de moins d'un centime. L'année du solde
+/// n'est pas servie (TDFN selon les contre-prestations reçues, la méthode
+/// effective en reçu l'étant depuis 87-1a) : le repli reste sans code, même si
+/// l'écriture de vente est recodée. À la main : 0.0056 à 90 %
+/// et 0.0056 à 95 % (TVA 0.01 à chaque taux), TTC 0.0312 ; réglé 0.01, reste
+/// 0.0212 ; à chaque taux, base 0.0056 × 0.0212 / 0.0312 = 0.0038 → 0.00 et TVA
+/// 0.01 × 0.0212 / 0.0312 = 0.0068 → 0.01 ; fraction de centime 0.0012.
+/// Le recodage de #2167 ne se décide qu'avec une ventilation : recoder ce repli
+/// rendait un `500` avant la jonction des Epics 86 et 87.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn solde_sans_ventilation_jamais_recode_en_annee_non_servie(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = facture_recodee_a_deux_petites_parts(&m).await;
     sqlx::query(
         "UPDATE vat_years SET method = 'net_tax_rate', periodicity = 'half_yearly', \
          consideration = 'received', received_authorized_on = ?, \
@@ -1019,6 +1033,27 @@ async fn refus_d_une_part_sans_base(m: &M, id: i64) {
     assert_eq!(etat_des_livres(&m.c.pool, id).await, avant, "rien d'écrit");
 }
 
+/// Encaisse au centime le reste de 75.6856 : la facture est payée.
+async fn encaisser_le_reste(m: &M, id: i64) {
+    regler(m, id, "75.69", "2025-05-12").await;
+    let (_, f) = get(&m.c, &format!("/api/v1/invoices/{id}")).await;
+    assert!(!f["paidAt"].is_null(), "facture payée : {f}");
+}
+
+/// L'avoir d'une facture réglée en partie : refusé, puis passé une fois le règlement
+/// annulé.
+async fn avoir_apres_annulation(m: &M, id: i64) {
+    let avoir = json!({ "invoiceId": id, "date": "2025-05-12" });
+    let (s, b) = envoyer(&m.c, Method::POST, "/api/v1/credit-notes", avoir.clone()).await;
+    assert_eq!(s, 409, "avoir d'une facture réglée en partie : {b}");
+    assert_eq!(b["error"]["code"], "CREDIT_NOTE_INVOICE_SETTLED", "{b}");
+    let sid = dernier_reglement(&m.c, id).await;
+    let (s, b) = annuler(&m.c, id, sid).await;
+    assert_eq!(s, 200, "annulation du règlement : {b}");
+    let (s, b) = envoyer(&m.c, Method::POST, "/api/v1/credit-notes", avoir).await;
+    assert_eq!(s, 201, "avoir : {b}");
+}
+
 /// #2260 — vente recodée en entier, année **servie**, dont une part a une base
 /// de moins d'un centime : au prorata du reste (75.6856 sur 108.1156), sa base
 /// 0.0056 tombe à 0.00 et sa TVA reste à 0.01. Le solde est refusé sans rien
@@ -1031,16 +1066,7 @@ async fn solde_d_une_part_sans_base_refuse_puis_avoir(pool: MySqlPool) {
     let id = facture_recodee_a_deux_parts(&m, ("0.0056", "95.00", "0.01")).await;
     regler(&m, id, "32.43", "2025-03-01").await;
     refus_d_une_part_sans_base(&m, id).await;
-
-    let avoir = json!({ "invoiceId": id, "date": "2025-05-12" });
-    let (s, b) = envoyer(&m.c, Method::POST, "/api/v1/credit-notes", avoir.clone()).await;
-    assert_eq!(s, 409, "avoir d'une facture réglée en partie : {b}");
-    assert_eq!(b["error"]["code"], "CREDIT_NOTE_INVOICE_SETTLED", "{b}");
-    let sid = dernier_reglement(&m.c, id).await;
-    let (s, b) = annuler(&m.c, id, sid).await;
-    assert_eq!(s, 200, "annulation du règlement : {b}");
-    let (s, b) = envoyer(&m.c, Method::POST, "/api/v1/credit-notes", avoir).await;
-    assert_eq!(s, 201, "avoir : {b}");
+    avoir_apres_annulation(&m, id).await;
 }
 
 /// #2260 — la même facture se solde par l'encaissement du reste.
@@ -1051,51 +1077,220 @@ async fn solde_d_une_part_sans_base_refuse_puis_encaissement(pool: MySqlPool) {
     let id = facture_recodee_a_deux_parts(&m, ("0.0056", "95.00", "0.01")).await;
     regler(&m, id, "32.43", "2025-03-01").await;
     refus_d_une_part_sans_base(&m, id).await;
-    // Le reste, 75.6856, s'encaisse au centime.
-    regler(&m, id, "75.69", "2025-05-12").await;
-    let (_, f) = get(&m.c, &format!("/api/v1/invoices/{id}")).await;
-    assert!(!f["paidAt"].is_null(), "facture payée : {f}");
+    encaisser_le_reste(&m, id).await;
 }
 
-/// #2260 — la facture qui porte elle-même ses codes : le même refus, non
-/// `SALE_VAT_NOT_FOUND`.
-#[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn solde_d_une_part_sans_base_refuse_sur_une_facture_codee(pool: MySqlPool) {
-    let m = monter(&pool).await;
-    taux_propre(&m, "95.00").await;
-    let propre = code(
-        &pool,
-        m.c.seeded.company_id,
-        ("FB", "CH"),
-        "sale",
-        None,
-        Some("fictif-b"),
-    )
-    .await;
-    let ligne = |prix: &str, taux: &str, code: i64| {
-        json!({ "description": "Prestation fictive", "quantity": "1", "unitPrice": prix,
-            "vatRate": taux, "revenueAccountId": m.compte("3000"), "vatCodeId": code })
-    };
+/// Une facture qui porte elle-même ses codes, validée : lignes `(prix, taux, code)`.
+async fn facture_codee(m: &M, lignes: &[(&str, &str, i64)]) -> i64 {
+    let lignes: Vec<Value> = lignes
+        .iter()
+        .map(|(prix, taux, code)| {
+            json!({ "description": "Prestation fictive", "quantity": "1", "unitPrice": prix,
+                "vatRate": taux, "revenueAccountId": m.compte("3000"), "vatCodeId": code })
+        })
+        .collect();
     let (s, f) = envoyer(
         &m.c,
         Method::POST,
         "/api/v1/invoices",
         json!({ "contactId": m.client, "date": "2025-02-10", "paymentTerms": null,
-            "lines": [ligne("100.00", "8.10", m.normal), ligne("0.0056", "95.00", propre)] }),
+            "lines": lignes }),
     )
     .await;
     assert_eq!(s, 201, "facture : {f}");
     let id = f["id"].as_i64().unwrap();
+    let chemin = format!("/api/v1/invoices/{id}/validate");
+    let (s, b) = envoyer(&m.c, Method::POST, &chemin, json!({})).await;
+    assert_eq!(s, 200, "validation : {b}");
+    id
+}
+
+/// Un code de vente suisse de la catégorie `categorie`.
+async fn code_propre(m: &M, nom: &str, categorie: &str) -> i64 {
+    code(
+        &m.c.pool,
+        m.c.seeded.company_id,
+        (nom, "CH"),
+        "sale",
+        None,
+        Some(categorie),
+    )
+    .await
+}
+
+/// #2260 — la facture qui porte elle-même ses codes : le même refus, non
+/// `SALE_VAT_NOT_FOUND`, puis les deux mêmes issues.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn solde_d_une_part_sans_base_refuse_sur_une_facture_codee(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    taux_propre(&m, "95.00").await;
+    let propre = code_propre(&m, "FB", "fictif-b").await;
+    let lignes = [("100.00", "8.10", m.normal), ("0.0056", "95.00", propre)];
+    let encaissee = facture_codee(&m, &lignes).await;
+    regler(&m, encaissee, "32.43", "2025-03-01").await;
+    refus_d_une_part_sans_base(&m, encaissee).await;
+    encaisser_le_reste(&m, encaissee).await;
+
+    let creditee = facture_codee(&m, &lignes).await;
+    regler(&m, creditee, "32.43", "2025-03-01").await;
+    refus_d_une_part_sans_base(&m, creditee).await;
+    avoir_apres_annulation(&m, creditee).await;
+}
+
+/// #2260 — **toutes** les bases à zéro (deux lignes de 0.0056, à 90 % et à 95 %) :
+/// aucune ventilation, et pourtant le même refus en année servie, sur une facture
+/// codée comme sur une vente recodée. L'année non servie garde son solde sans code
+/// (`solde_sans_ventilation_jamais_recode_en_annee_non_servie`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn solde_sans_aucune_base_refuse_en_annee_servie(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    // Pose les taux 90 et 95 %.
+    let recodee = facture_recodee_a_deux_petites_parts(&m).await;
+    regler(&m, recodee, "0.01", "2025-03-01").await;
+    refus_d_une_part_sans_base(&m, recodee).await;
+
+    let a = code_propre(&m, "FA", "fictif-a").await;
+    let b = code_propre(&m, "FB", "fictif-b").await;
+    let codee = facture_codee(&m, &[("0.0056", "90.00", a), ("0.0056", "95.00", b)]).await;
+    regler(&m, codee, "0.01", "2025-03-01").await;
+    refus_d_une_part_sans_base(&m, codee).await;
+}
+
+/// #2260 — le même arrondi sur une vente **non codée**, en année servie : le solde
+/// s'écrit sans code, comme avant.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn solde_sans_base_d_une_vente_non_codee_inchange(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (id, _) = facture_de_deux_petites_parts(&m).await;
+    regler(&m, id, "0.01", "2025-03-01").await;
+    let e = solder_ok(&m, id, "discount", "2025-05-12").await;
+    assert_eq!(
+        tva_du_solde(&m, &e),
+        vec![sans_code(m.c.tva_due, dec!(0.01), Decimal::ZERO); 2],
+        "{e}"
+    );
+}
+
+/// #2260 — la limite connue : règlement partiel dans un exercice **clos**, perte
+/// l'année suivante. Le solde est refusé, et l'avoir aussi, parce que le règlement
+/// ne s'annule plus. Restent l'encaissement, ou la réouverture de l'exercice puis
+/// l'annulation du règlement et l'avoir.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn solde_d_une_part_sans_base_apres_un_exercice_clos(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    taux_propre(&m, "95.00").await;
+    let encaissee = facture_recodee_a_deux_parts(&m, ("0.0056", "95.00", "0.01")).await;
+    regler(&m, encaissee, "32.43", "2025-03-01").await;
+    let id = facture_recodee_a_deux_parts(&m, ("0.0056", "95.00", "0.01")).await;
+    regler(&m, id, "32.43", "2025-03-01").await;
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::vat_settings::create_year_in_tx(
+        &mut tx,
+        m.c.seeded.company_id,
+        &kesh_core::accounting::vat_settings::ReglageAnnee {
+            year: 2026,
+            method: kesh_core::accounting::vat_codes::VatMethod::Effective,
+            periodicity: kesh_core::accounting::vat_settings::VatPeriodicity::Quarterly,
+            consideration: kesh_core::accounting::vat_settings::VatConsideration::Agreed,
+            received_authorized_on: None,
+            afc_reference: None,
+            prices_include_vat: false,
+            round_payable_to_5ct: false,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    // 2025 se clôt, 2026 s'ouvre (le montage n'a qu'un exercice, de 2020 à 2030).
+    for sql in [
+        "UPDATE fiscal_years SET end_date = '2025-12-31', status = 'Closed'",
+        "INSERT INTO fiscal_years (company_id, name, start_date, end_date, status) \
+         SELECT company_id, 'Exercice fictif 2026', '2026-01-01', '2026-12-31', 'Open' \
+         FROM fiscal_years",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+
+    for facture in [encaissee, id] {
+        let (s, b) = solder(&m, facture, "bad_debt", "2026-02-10").await;
+        assert_eq!(
+            (s, b["error"]["code"].as_str()),
+            (400, Some("INVALID_INPUT")),
+            "{b}"
+        );
+    }
+    let sid = dernier_reglement(&m.c, id).await;
+    let (s, b) = annuler(&m.c, id, sid).await;
+    assert_eq!(b["error"]["code"], "FISCAL_YEAR_CLOSED", "{s} {b}");
+    let avoir = json!({ "invoiceId": id, "date": "2026-02-10" });
+    let (s, b) = envoyer(&m.c, Method::POST, "/api/v1/credit-notes", avoir.clone()).await;
+    assert_eq!(s, 409, "{b}");
+    assert_eq!(b["error"]["code"], "CREDIT_NOTE_INVOICE_SETTLED", "{b}");
+
+    // Première issue : le reste s'encaisse en 2026, 2025 toujours clos.
+    regler(&m, encaissee, "75.69", "2026-02-10").await;
+    let (_, f) = get(&m.c, &format!("/api/v1/invoices/{encaissee}")).await;
+    assert!(!f["paidAt"].is_null(), "facture payée : {f}");
+
+    // Seconde issue : 2025 rouvert, le règlement s'annule et l'avoir passe.
+    let clos: i64 = sqlx::query_scalar("SELECT id FROM fiscal_years WHERE status = 'Closed'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     let (s, b) = envoyer(
         &m.c,
         Method::POST,
-        &format!("/api/v1/invoices/{id}/validate"),
-        json!({}),
+        &format!("/api/v1/fiscal-years/{clos}/reopen"),
+        json!({ "motif": "Annuler un règlement fictif" }),
     )
     .await;
-    assert_eq!(s, 200, "validation : {b}");
-    regler(&m, id, "32.43", "2025-03-01").await;
-    refus_d_une_part_sans_base(&m, id).await;
+    assert_eq!(s, 200, "réouverture : {b}");
+    let (s, b) = annuler(&m.c, id, sid).await;
+    assert_eq!(s, 200, "annulation du règlement : {b}");
+    let (s, b) = envoyer(&m.c, Method::POST, "/api/v1/credit-notes", avoir).await;
+    assert_eq!(s, 201, "avoir : {b}");
+}
+
+/// #2260 — les deux autres issues, hors du message : la vente dont on retire les
+/// codes TVA (période ouverte, non déclarée) se solde sans code ; un reste de moins
+/// de 5 centimes se solde en reste d'arrondi, sans toucher à la TVA.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn solde_d_une_part_sans_base_les_deux_autres_issues(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    // Pose les taux 90 et 95 %.
+    let petite = facture_recodee_a_deux_petites_parts(&m).await;
+    regler(&m, petite, "0.01", "2025-03-01").await;
+    refus_d_une_part_sans_base(&m, petite).await;
+    let e = solder_ok(&m, petite, "rounding", "2025-05-12").await;
+    assert!(tva_du_solde(&m, &e).is_empty(), "TVA non corrigée : {e}");
+
+    let propre = code_propre(&m, "FB", "fictif-b").await;
+    let recodee = facture_recodee_a_deux_parts(&m, ("0.0056", "95.00", "0.01")).await;
+    let lignes = [("100.00", "8.10", m.normal), ("0.0056", "95.00", propre)];
+    let codee = facture_codee(&m, &lignes).await;
+    for id in [recodee, codee] {
+        regler(&m, id, "32.43", "2025-03-01").await;
+        refus_d_une_part_sans_base(&m, id).await;
+        let (_, f) = get(&m.c, &format!("/api/v1/invoices/{id}")).await;
+        let vente = f["journalEntryId"].as_i64().unwrap();
+        let e = ecriture_lue(&m.c, vente).await;
+        let sans: Vec<Value> = ids_des_lignes(&e)
+            .into_iter()
+            .map(|l| json!({ "lineId": l, "vat": null }))
+            .collect();
+        let (s, b) = envoyer(
+            &m.c,
+            Method::PATCH,
+            &format!("/api/v1/journal-entries/{vente}/line-attributes"),
+            json!({ "version": e["version"], "lines": sans }),
+        )
+        .await;
+        assert_eq!(s, 200, "codes retirés : {b}");
+        let e = solder_ok(&m, id, "bad_debt", "2025-05-12").await;
+        let tva = tva_du_solde(&m, &e);
+        assert_eq!(tva.len(), 2, "une correction par taux : {e}");
+        assert!(tva.iter().all(|l| l.3.is_none()), "sans code : {e}");
+    }
 }
 
 /// #2260 — le refus tient à une base **nulle**, non à une TVA supérieure à la
