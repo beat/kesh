@@ -661,6 +661,27 @@ describe("fiche facture — D35 : les autres sites de relecture", () => {
     await fireEvent.click(await r.findByTestId("stub-reconciliation-success"));
     await detailRelu(r);
   });
+
+  it("#644 — rapprochement annulé, relecture en échec : un avis, et la fiche reste affichée (mutations : `errorMsg` posé, erreur imprévue tue)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    api.listInvoiceSettlements.mockResolvedValue([
+      reglement({
+        cancellable: false,
+        cancelBlockedBy: "MATCHED_BANK_TRANSACTION",
+        cancelBlockedDocumentId: 33,
+      }),
+    ]);
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("invoice-settlement-cancel-reconciliation"));
+    api.getInvoice.mockRejectedValue(new Error("boom"));
+    await fireEvent.click(await r.findByTestId("stub-reconciliation-success"));
+    await waitFor(() =>
+      expect(notify.notifyError).toHaveBeenCalledWith(
+        "La facture n’a pas pu être relue : rechargez la page.",
+      ),
+    );
+    expect(r.getByTestId("invoice-download-pdf")).toBeTruthy();
+  });
 });
 
 describe("fiche facture — annuler un rappel (D30)", () => {

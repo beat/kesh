@@ -363,3 +363,10 @@ describe('fiche d’un avoir — Total HT puis Total TTC au pied (90-1, #1874)',
 		expect(libelles).toEqual(['Total HT', 'Total TTC']);
 	});
 });
+
+it('#644 — lecture de l’avoir en erreur imprévue : un message, jamais une page muette (mutation : seule l’ApiError traitée)', async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	getMock.mockRejectedValue(new Error('boom'));
+	const { findByText } = render(Page);
+	expect(await findByText('Erreur inattendue.')).toBeTruthy();
+});

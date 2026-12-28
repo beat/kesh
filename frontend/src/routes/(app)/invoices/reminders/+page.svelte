@@ -270,7 +270,7 @@
 			if (batchSending || sendingUnit || savingManual || loading) return;
 			sendOpen = true;
 		} catch (err) {
-			if (isApiError(err)) notifyError(err.message);
+			notifyError(errorMessageOf(err));
 		} finally {
 			previewLoading = false;
 		}
@@ -293,7 +293,7 @@
 			sendPreview = p;
 		} catch (err) {
 			if (seq !== previewSeq) return;
-			if (isApiError(err)) notifyError(err.message);
+			notifyError(errorMessageOf(err));
 		} finally {
 			if (seq === previewSeq) previewLoading = false;
 		}

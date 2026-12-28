@@ -350,7 +350,7 @@
 			fSelected = new Set([...fSelected].filter((id) => reglables.has(id)));
 		} catch (err) {
 			// Le lot est créé et affiché : l'échec d'une relecture ne fige rien.
-			if (isApiError(err)) formError = err.message;
+			formError = errorMessageOf(err);
 		} finally {
 			etat = 'saisie';
 		}

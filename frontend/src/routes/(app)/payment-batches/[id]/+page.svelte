@@ -44,6 +44,7 @@
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import AttestationDialog from '$lib/shared/components/AttestationDialog.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { todayLocal } from '$lib/shared/utils/local-date';
 	import { formatSwissDateTime } from '$lib/shared/utils/swiss-date';
@@ -72,7 +73,7 @@
 		try {
 			batch = await getPaymentBatch(id);
 		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+			errorMsg = errorMessageOf(err);
 		} finally {
 			loading = false;
 		}

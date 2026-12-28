@@ -3337,6 +3337,7 @@ invoice-pdf-refreeze-restore-first = Restaurez d'abord le fichier depuis la sauv
 invoice-pdf-refreeze-done = Document refigé.
 invoice-pdf-refreeze-error = Le document n’a pas pu être refigé.
 invoice-pdf-refreeze-reload-failed = Document refigé, mais la fiche n’a pas pu être relue : rechargez la page.
+invoice-reread-failed = La facture n’a pas pu être relue : rechargez la page.
 contact-form-language = Langue de correspondance
 contact-form-language-inherited = Héritée (langue de l'instance)
 contact-form-salutation = Civilité

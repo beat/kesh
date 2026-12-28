@@ -95,3 +95,10 @@ describe('fiche d’un lot — la date du jour et l’instant à l’heure suiss
 		);
 	});
 });
+
+it('#644 — lecture du lot en erreur imprévue : un message, jamais une page muette (mutation : seule l’ApiError traitée)', async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	getMock.mockRejectedValue(new Error('boom'));
+	const { findByText } = render(Page);
+	expect(await findByText('Erreur inattendue.')).toBeTruthy();
+});

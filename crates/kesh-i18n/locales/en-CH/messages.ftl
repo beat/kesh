@@ -3188,6 +3188,7 @@ invoice-pdf-refreeze-restore-first = First restore the file from the backup of t
 invoice-pdf-refreeze-done = Document refrozen.
 invoice-pdf-refreeze-error = The document could not be refrozen.
 invoice-pdf-refreeze-reload-failed = Document refrozen, but the invoice could not be reloaded: please reload the page.
+invoice-reread-failed = The invoice could not be reloaded: please reload the page.
 contact-form-language = Correspondence language
 contact-form-language-inherited = Inherited (instance language)
 contact-form-salutation = Salutation

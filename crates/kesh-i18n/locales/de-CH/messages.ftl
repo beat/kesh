@@ -3188,6 +3188,7 @@ invoice-pdf-refreeze-restore-first = Stellen Sie die Datei zuerst aus der Sicher
 invoice-pdf-refreeze-done = Dokument neu festgeschrieben.
 invoice-pdf-refreeze-error = Das Dokument konnte nicht neu festgeschrieben werden.
 invoice-pdf-refreeze-reload-failed = Dokument neu festgeschrieben, aber die Rechnung konnte nicht neu geladen werden: Laden Sie die Seite neu.
+invoice-reread-failed = Die Rechnung konnte nicht neu geladen werden: Laden Sie die Seite neu.
 contact-form-language = Korrespondenzsprache
 contact-form-language-inherited = Geerbt (Sprache der Instanz)
 contact-form-salutation = Anrede

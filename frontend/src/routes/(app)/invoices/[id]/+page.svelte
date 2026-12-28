@@ -33,6 +33,7 @@
 		fetchInvoicePdf,
 	} from '$lib/features/invoices/invoices.api';
 	import { pdfErrorMessage } from '$lib/shared/utils/pdf-error';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	// fx-filtre-comptes : exempté — libellés des lignes ; les comptes du règlement
@@ -569,8 +570,9 @@
 		try {
 			const relue = await rereadInvoiceAndReminders();
 			if (relue.version !== versionAvant) clearSettleNotice();
-		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+		} catch {
+			// #644 : un avis, non `errorMsg`, qui remplacerait toute la fiche.
+			notifyError(i18nMsg('invoice-reread-failed', 'La facture n’a pas pu être relue : rechargez la page.'));
 		}
 		await loadSettlements();
 	}
@@ -663,7 +665,7 @@
 		try {
 			invoice = await getInvoice(id);
 		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+			errorMsg = errorMessageOf(err);
 		} finally {
 			loading = false;
 		}
@@ -1139,8 +1141,9 @@
 		try {
 			// Story 67-1b (D35) : la facture avec l'historique des rappels.
 			await rereadInvoiceAndReminders();
-		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+		} catch {
+			// #644 : un avis, non `errorMsg`, qui remplacerait toute la fiche.
+			notifyError(i18nMsg('invoice-reread-failed', 'La facture n’a pas pu être relue : rechargez la page.'));
 		}
 		await loadSettlements();
 	}
@@ -2629,10 +2632,10 @@
 			<Dialog.Footer>
 				<Button
 					variant="outline"
+					disabled={refreezeSubmitting}
 					data-testid="invoice-pdf-refreeze-cancel"
 					onclick={() => (refreezeOpen = false)}
 				>
-					disabled={refreezeSubmitting}
 					{i18nMsg('common-cancel', 'Annuler')}
 				</Button>
 				<Button
@@ -3144,10 +3147,10 @@
 						creditNoteOpen = false;
 						creditNoteError = '';
 					}}
+					disabled={creditNoteSubmitting}
 					data-testid="invoice-credit-note-close"
 				>
 					{creditNoteBlockedBySettlement
-					disabled={creditNoteSubmitting}
 						? i18nMsg('common-back', 'Retour')
 						: i18nMsg('common-cancel', 'Annuler')}
 				</Button>
