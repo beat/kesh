@@ -118,6 +118,23 @@ describe('la liste (AC1, AC2)', () => {
 		expect(tid('entry-pieces')!.textContent).not.toContain('#12');
 	});
 
+	it('un règlement groupé : un lien vers chaque facture fournisseur, aucun pour les autres genres (#1730)', async () => {
+		await monter([
+			facture(),
+			{ kind: 'supplierDocument', id: 44, number: 'FF-2026-044', fileName: 'a.pdf' },
+			{ kind: 'supplierDocument', id: 45, number: null, fileName: 'b.pdf' },
+			piece(1),
+		]);
+		const liens = [...tid('entry-pieces-list')!.querySelectorAll('a')].map((a) => [
+			a.getAttribute('href'),
+			a.textContent?.trim(),
+		]);
+		expect(liens).toEqual([
+			['/supplier-invoices/44', 'Facture fournisseur FF-2026-044'],
+			['/supplier-invoices/45', 'Facture fournisseur #45'],
+		]);
+	});
+
 	it('vide : « Aucune pièce justificative. »', async () => {
 		await monter([]);
 		expect(tid('entry-pieces-none')!.textContent).toContain('Aucune pièce justificative.');
