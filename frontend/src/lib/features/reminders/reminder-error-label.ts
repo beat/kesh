@@ -25,7 +25,11 @@ const LABELS: Record<string, [string, string]> = {
 	RATE_LIMITED: ['rate-limited', "Limite d'envoi atteinte"],
 	DATABASE_ERROR: ['database-error', 'Erreur technique'],
 	// Codes « e-mail parti » : le message dit explicitement qu'il a été envoyé.
-	SMTP_SEND_FAILED: ['smtp-failed', "Échec de l'envoi e-mail"],
+	// #2275 : le lot ne dit pas si le serveur d'envoi a refusé ou tardé ; le message vaut pour les deux.
+	SMTP_SEND_FAILED: [
+		'smtp-failed',
+		'Échec de l’envoi e-mail. Si le serveur d’envoi a tardé à répondre, le message a pu partir : vérifiez avant de renvoyer.',
+	],
 	REMINDER_SENT_BUT_INVOICE_GONE: [
 		'sent-but-gone',
 		'E-mail envoyé, mais la facture a disparu entre-temps (non enregistré)',
@@ -61,6 +65,9 @@ export function reminderErrorLabel(code: string): string {
  * Story 118-8 (#2272) : un rappel pas encore dû (`REMINDER_NOT_DUE_YET`) dit la première date
  * admise (`details.dueOn`, jour de Zurich). Sans date — aucune ne se calcule, cas rare que la
  * liste ne montre jamais —, le code brut.
+ *
+ * #2275 : une facture que le lot n'a pas tentée (`SMTP_SEND_FAILED`, `details.skipped`) le dit : rien
+ * n'est parti pour elle.
  */
 export function reminderFailureText(
 	failed: Pick<FailedReminder, 'errorCode' | 'details'>,
@@ -71,6 +78,12 @@ export function reminderFailureText(
 			'reminders-error-not-due-yet',
 			'Trop tôt pour ce rappel : possible dès le { $date }',
 			{ date: formatSwissDate(dueOn) },
+		);
+	}
+	if (failed.errorCode === 'SMTP_SEND_FAILED' && failed.details?.skipped === true) {
+		return i18nMsg(
+			'reminders-error-not-attempted',
+			'Non envoyé : le lot s’est arrêté avant cette facture. Renvoyez-la.',
 		);
 	}
 	const libelle = reminderErrorLabel(failed.errorCode);

@@ -130,3 +130,25 @@ describe('reminderFailureText — rappel pas encore dû (118-8)', () => {
 		).toBe('Dernier niveau atteint');
 	});
 });
+
+// #2275 — un envoi du lot en échec : le message a pu partir ; une facture non tentée le dit.
+describe('reminderFailureText — envoi en échec, facture non tentée (#2275)', () => {
+	const errorCode = 'SMTP_SEND_FAILED';
+
+	it('envoi en échec : dit que le message a pu partir (mutation : ancien libellé)', () => {
+		const texte = reminderFailureText({ errorCode, details: null });
+		expect(texte).toContain('le message a pu partir');
+		expect(texte).toContain('vérifiez avant de renvoyer');
+	});
+
+	it('`skipped` : non envoyé, à renvoyer, sans « a pu partir » (mutation : `skipped` ignoré)', () => {
+		const texte = reminderFailureText({ errorCode, details: { skipped: true } });
+		expect(texte).toContain('Non envoyé');
+		expect(texte).not.toContain('a pu partir');
+	});
+
+	it('`skipped` d’un autre code, ou qui ne vaut pas `true`, n’est pas lu', () => {
+		expect(reminderFailureText({ errorCode: 'DATABASE_ERROR', details: { skipped: true } })).toBe('Erreur technique');
+		expect(reminderFailureText({ errorCode, details: { skipped: 'non' } })).toContain('a pu partir');
+	});
+});
