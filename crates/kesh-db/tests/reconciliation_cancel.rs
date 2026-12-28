@@ -1194,25 +1194,42 @@ async fn a_supplier_unreconciliation_waits_for_a_concurrent_close(pool: MySqlPoo
     assert_supplier_link_intact(&pool, &seeded, r, ecritures).await;
 }
 
-/// #838 — **deux dé-rapprochements croisés et deux clôtures en file ne forment
-/// aucun cycle**. Deux comptes bancaires partagent le compte `1100` : le
+/// Les noms des deux exercices du montage de [`derapprochements_croises`].
+#[derive(Clone, Copy, PartialEq)]
+enum Noms {
+    /// Dans l'ordre des dates : la seconde annulation attend sur les exercices.
+    OrdreDesDates,
+    /// Dans l'ordre inverse : les deux annulations tiennent chacune un compte.
+    OrdreInverse,
+}
+
+/// #838 — **deux dé-rapprochements croisés et deux clôtures en file finissent
+/// tous**. Deux comptes bancaires partagent le compte `1100` : le
 /// règlement payé par le second est rapproché d'une transaction du premier, et
 /// l'inverse. Chaque annulation revérifie donc **deux** comptes, en verrou
 /// partagé, dans l'ordre inverse de l'autre ; une clôture en file sur chacun fait
 /// attendre toute demande neuve. Le cycle à quatre exigerait que les deux
 /// annulations tiennent chacune un compte **en même temps**.
 ///
-/// Elles ne le peuvent pas, même sur deux exercices : la contre-passation
-/// cherche l'exercice ouvert de sa date par une lecture `FOR UPDATE` qui verrouille
-/// aussi les exercices parcourus avant lui. La seconde annulation attend donc sur
-/// les exercices, avant tout compte bancaire, que la première soit finie.
+/// - [`Noms::OrdreDesDates`] : elles ne le font pas. La contre-passation cherche
+///   l'exercice ouvert de sa date par une lecture `FOR UPDATE`, qui verrouille
+///   aussi les exercices parcourus avant lui : la seconde attend là. Aucun rejeu.
+/// - [`Noms::OrdreInverse`] : elles le font (la lecture passe par l'index des
+///   noms). Le cycle se forme, InnoDB le rompt, la victime est rejouée.
+///
+/// ⚠️ Règlements **fournisseur** seulement, et départ décalé : le règlement client,
+/// qui prend ses comptes dans le même ordre, et deux départs au même instant ne
+/// sont pas joués ici. Le rejeu par la route l'est dans `rejeu_interblocage_e2e.rs`.
 ///
 /// Montage : deux transactions tiennent les deux comptes en exclusif, le temps
 /// que la première annulation soit vue en attente d'un compte, la seconde d'un
-/// exercice, puis les deux clôtures en file.
-async fn derapprochements_croises(pool: MySqlPool, premier_exercice_d_abord: bool) {
+/// exercice (ou d'un compte, noms inversés), puis les deux clôtures en file.
+async fn derapprochements_croises(pool: MySqlPool, premier_exercice_d_abord: bool, noms: Noms) {
     use kesh_db::repositories::bank_accounts;
+    use kesh_db::retry::retry_on_deadlock_with;
     use kesh_db::test_fixtures::attendre_des_requetes_en_cours_depuis;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
 
     // Sept connexions à la fois : le pool de test par défaut n'y suffit pas.
     let pool = sqlx::mysql::MySqlPoolOptions::new()
@@ -1221,7 +1238,15 @@ async fn derapprochements_croises(pool: MySqlPool, premier_exercice_d_abord: boo
         .await
         .unwrap();
     let seeded = seed_accounting_company(&pool).await.unwrap();
-    exercice_2019(&pool, seeded.company_id).await;
+    let ancien = exercice_2019(&pool, seeded.company_id).await;
+    if noms == Noms::OrdreInverse {
+        // Après « Exercice CI 2020-2030 » dans l'ordre alphabétique.
+        sqlx::query("UPDATE fiscal_years SET name = 'Premier exercice' WHERE id = ?")
+            .bind(ancien)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
     let premier = preparer(&pool, &seeded).await;
     let second_id = sqlx::query(
         "INSERT INTO bank_accounts (company_id, bank_name, iban, is_primary, journal_account_id) \
@@ -1238,6 +1263,18 @@ async fn derapprochements_croises(pool: MySqlPool, premier_exercice_d_abord: boo
         ..premier
     };
     assert!(premier.bank_account_id < second.bank_account_id);
+
+    // Un premier groupe lettré, étranger aux deux gestes : sans lui, l'intervalle où
+    // entrent les lignes non lettrées est celui du groupe que défait la première.
+    fournisseur_rapproche::facture_payee(
+        &pool,
+        &seeded,
+        premier,
+        "FF-838-0",
+        jour(2019, 6, 3),
+        dec!(10),
+    )
+    .await;
 
     // (payé par, rapproché sur, jour)
     let mut transactions = Vec::new();
@@ -1298,10 +1335,17 @@ async fn derapprochements_croises(pool: MySqlPool, premier_exercice_d_abord: boo
     }
 
     let (c, u) = (seeded.company_id, seeded.admin_user_id);
+    // Un seul essai dans l'ordre des dates : aucun interblocage n'y est admis.
+    let tentatives = if noms == Noms::OrdreInverse { 3 } else { 1 };
+    let essais = Arc::new(AtomicU32::new(0));
     let annuler = |bt: i64| {
-        let p = pool.clone();
+        let (p, essais) = (pool.clone(), essais.clone());
         tokio::spawn(async move {
-            reconciliation_cancel::cancel(&p, c, bt, Acteur::utilisateur(u)).await
+            retry_on_deadlock_with("s123_5::annulation", tentatives, || {
+                essais.fetch_add(1, Ordering::SeqCst);
+                reconciliation_cancel::cancel(&p, c, bt, Acteur::utilisateur(u))
+            })
+            .await
         })
     };
     if !premier_exercice_d_abord {
@@ -1318,34 +1362,39 @@ async fn derapprochements_croises(pool: MySqlPool, premier_exercice_d_abord: boo
     .await;
     assert!(vue, "la première annulation devait attendre un compte");
     let seconde = annuler(transactions[1]);
-    let vue = attendre_des_requetes_en_cours_depuis(
-        &pool,
-        &["fiscal_years", "FOR UPDATE"],
-        1,
-        100,
-        || seconde.is_finished(),
-    )
+    let (motifs, combien): (&[&str], i64) = match noms {
+        Noms::OrdreDesDates => (&["fiscal_years", "FOR UPDATE"], 1),
+        Noms::OrdreInverse => (&["FROM bank_accounts", "LOCK IN SHARE MODE"], 2),
+    };
+    let vue = attendre_des_requetes_en_cours_depuis(&pool, motifs, combien, 100, || {
+        seconde.is_finished()
+    })
     .await;
-    assert!(vue, "la seconde annulation devait attendre un exercice");
+    assert!(vue, "la seconde annulation devait attendre : {motifs:?}");
     let annulations = [premiere, seconde];
 
     let clotures: Vec<_> = comptes
         .into_iter()
         .map(|compte| {
-            let p = pool.clone();
+            let (p, essais) = (pool.clone(), essais.clone());
             tokio::spawn(async move {
-                let mut tx = p.begin().await.unwrap();
-                let version: i32 =
-                    sqlx::query_scalar("SELECT version FROM bank_accounts WHERE id = ?")
-                        .bind(compte)
-                        .fetch_one(&p)
-                        .await
-                        .unwrap();
-                let r = bank_accounts::close_in_tx(&mut tx, c, compte, version, jour(2026, 6, 30))
-                    .await;
-                // Le compte reste ouvert : seule la file d'attente est éprouvée.
-                tx.rollback().await.unwrap();
-                r.map(|_| ())
+                retry_on_deadlock_with("s123_5::cloture", tentatives, || async {
+                    essais.fetch_add(1, Ordering::SeqCst);
+                    let version: i32 =
+                        sqlx::query_scalar("SELECT version FROM bank_accounts WHERE id = ?")
+                            .bind(compte)
+                            .fetch_one(&p)
+                            .await
+                            .unwrap();
+                    let mut tx = p.begin().await.unwrap();
+                    let r =
+                        bank_accounts::close_in_tx(&mut tx, c, compte, version, jour(2026, 6, 30))
+                            .await;
+                    // Le compte reste ouvert : seule la file d'attente est éprouvée.
+                    tx.rollback().await.unwrap();
+                    r.map(|_| ())
+                })
+                .await
             })
         })
         .collect();
@@ -1379,18 +1428,42 @@ async fn derapprochements_croises(pool: MySqlPool, premier_exercice_d_abord: boo
     }
     assert!(
         issues.iter().all(Result::is_ok),
-        "aucun interblocage : {issues:?}"
+        "tout devait finir : {issues:?}"
+    );
+    let essais = essais.load(Ordering::SeqCst);
+    match noms {
+        Noms::OrdreDesDates => assert_eq!(essais, 4, "aucun rejeu"),
+        Noms::OrdreInverse => assert!(essais > 4, "le cycle ne s'est pas formé"),
+    }
+    let (en_attente, inverses): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM bank_transactions WHERE company_id = ? AND status = 'pending'), \
+                (SELECT COUNT(*) FROM journal_entries WHERE company_id = ? AND reverses_entry_id IS NOT NULL)",
+    )
+    .bind(c)
+    .bind(c)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(en_attente, 2, "les deux transactions sont en attente");
+    assert_eq!(
+        inverses, 4,
+        "deux écartements et une seule inverse par geste"
     );
 }
 
 #[sqlx::test(migrations = "./test-schema")]
 async fn s123_5_derapprochements_croises_exercice_ancien_d_abord(pool: MySqlPool) {
-    derapprochements_croises(pool, true).await;
+    derapprochements_croises(pool, true, Noms::OrdreDesDates).await;
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn s123_5_derapprochements_croises_noms_inverses_cycle_rejoue(pool: MySqlPool) {
+    derapprochements_croises(pool, true, Noms::OrdreInverse).await;
 }
 
 #[sqlx::test(migrations = "./test-schema")]
 async fn s123_5_derapprochements_croises_exercice_recent_d_abord(pool: MySqlPool) {
-    derapprochements_croises(pool, false).await;
+    derapprochements_croises(pool, false, Noms::OrdreDesDates).await;
 }
 
 /// #1256 — **le plan de la lecture verrouillante des membres fournisseur**
