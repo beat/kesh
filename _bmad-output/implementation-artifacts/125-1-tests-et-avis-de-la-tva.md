@@ -13,11 +13,13 @@ Status: review
 | #2146 | corrigée | Un PDF de portail fictif, joint puis lu par le vrai serveur ; sans pdfium, la spec contrôle l'avis d'une pièce illisible. | `vat-return-settlement.spec.ts`, `t17b_la_piece_de_portail_des_e2e_se_lit` |
 | #2147 | corrigée | La réponse simulée prend son texte au catalogue fr-CH. | `vat-return-settlement.spec.ts` |
 | #2149 | corrigée | L'annulation ordinaire contre un geste de décompte : une seule victime, rejouée, une seule contre-passation. Les deux commentaires « sans test » suivent. | `t34e_le_cycle_de_l_annulation_ordinaire_est_rejoue` |
-| #2150 | sort du lot | Change la valeur rendue par l'API : question ci-dessous. | — |
+| #2150 | traitée par le texte | Le guide de l'API dit que `settlementPending` ne dit pas s'il y a quelque chose à comptabiliser, et que `nothingToPost` le dit. Logiciel inchangé, choix (b) ci-dessous. | — |
 | #2151 | corrigée | Le détecteur d'écrivains s'arrête à la fin du statement ; un statement écrit en plusieurs littéraux reste lu en entier. | `t10_sonde_bornes_du_statement` |
 | #2154 | corrigée | Chaque exemption cp1252 sert une fois ; une exemption sans objet fait rougir la garde. | `la_garde_cp1252_n_exempte_que_la_constante_nommee`, `le_code_de_production_de_pdf_ne_contient_que_du_cp1252` |
 
-## #2150 : question
+## #2150 : choix (b), à fermer avec cette explication
+
+**Retenu le 2026-12-28 : (b)**, la phrase au guide de l'API (`docs/api-external.md`, deux passages). Ni règle ni contrat ne changent, la question n'est donc pas posée au mainteneur.
 
 **Le constat.** Un décompte de TVA déposé peut n'avoir rien à comptabiliser : un trimestre sans mouvement, un rectificatif aux mêmes chiffres que la version déjà comptabilisée, une concordance annuelle sans écart. L'API dit pourtant qu'il attend sa comptabilisation (`settlementPending: true`).
 
@@ -28,7 +30,7 @@ Status: review
 **Les choix.**
 
 - (a) `settlementPending` devient faux quand il n'y a rien à comptabiliser. L'avis disparaît des deux écrans. La valeur rendue par l'API change dans ce cas, deux passages du guide sont à récrire, et chaque lecture du champ demande un calcul de plus. La phrase « pas encore comptabilisé » de la page du décompte reste.
-- (b) **recommandé** : ne rien changer au logiciel, et ajouter une phrase au guide de l'API : le champ ne dit pas s'il y a quelque chose à comptabiliser, `nothingToPost` le dit.
+- (b) **retenu** : ne rien changer au logiciel, et ajouter une phrase au guide de l'API : le champ ne dit pas s'il y a quelque chose à comptabiliser, `nothingToPost` le dit.
 - (c) ne rien changer du tout.
 
 **Pourquoi (b).** L'effet à l'écran est rare et sans conséquence sur les livres, et un programme a déjà la réponse sous la main ; un changement de l'API coûterait plus qu'il ne rapporte. *(La première version de cette question recommandait (a), sur un effet surestimé.)*
