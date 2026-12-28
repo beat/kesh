@@ -20,6 +20,7 @@ mod common;
 
 use kesh_db::entities::{NewUser, Role};
 use kesh_db::repositories::users;
+use kesh_db::test_fixtures::attendre_une_requete_en_cours;
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use serde_json::{Value, json};
@@ -528,6 +529,60 @@ async fn refus_dans_l_ordre(pool: MySqlPool) {
         b["warnings"][0]["code"], "VAT_SETTLEMENT_DATE_OUTSIDE_PERIOD",
         "{b}"
     );
+}
+
+/// #2143 — un verrou de période posé **entre** le calcul de la date (hors
+/// transaction) et les verrous : la date proposée a changé, `409
+/// VAT_SETTLEMENT_PROPOSAL_CHANGED` avec la proposition neuve, rien d'écrit. Une
+/// connexion du test tient la société, que le geste verrouille en premier après
+/// avoir calculé sa date.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_verrou_de_periode_pendant_la_comptabilisation(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    ecritures_t1(&m).await;
+    let (id, v) = deposer_initial(&m.c, 1, false).await;
+    assert_eq!(
+        proposition(&m.c, id).await["proposal"]["date"],
+        "2025-03-31"
+    );
+
+    let mut tiers = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM companies WHERE id = ? FOR UPDATE")
+        .bind(cid)
+        .fetch_all(&mut *tiers)
+        .await
+        .unwrap();
+    // Ni date ni empreinte : seule la date recalculée peut refuser.
+    let geste = comptabiliser(&m.c, id, json!({ "version": v }));
+    let pose_le_verrou = async {
+        assert!(
+            attendre_une_requete_en_cours(&pool, &["companies", "FOR UPDATE"], || false).await,
+            "la comptabilisation attend la société, sa date calculée"
+        );
+        sqlx::query("UPDATE companies SET books_locked_through = '2025-03-31' WHERE id = ?")
+            .bind(cid)
+            .execute(&mut *tiers)
+            .await
+            .unwrap();
+        tiers.commit().await.unwrap();
+    };
+    let ((s, b), ()) = tokio::join!(geste, pose_le_verrou);
+    assert_eq!(
+        (s, code_erreur(&b)),
+        (409, "VAT_SETTLEMENT_PROPOSAL_CHANGED"),
+        "{b}"
+    );
+    assert_eq!(
+        b["error"]["details"]["proposal"]["date"], "2025-04-01",
+        "{b}"
+    );
+    let vue = proposition(&m.c, id).await;
+    assert_eq!(
+        (&vue["state"], &vue["version"]),
+        (&json!("proposed"), &json!(v))
+    );
+    assert!(traces(&pool, "vat_return.settled").await.is_empty());
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
