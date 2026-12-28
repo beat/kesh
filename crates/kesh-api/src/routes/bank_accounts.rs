@@ -1031,7 +1031,9 @@ fn payout_is_unchanged(
 /// les réglages, **changer de prestataire**, changer le libellé ou le compte du
 /// plan d'un compte de prestataire qui porte déjà une transaction → `409
 /// PROVIDER_ACCOUNT_IN_USE` ; changer le compte de frais, **ou le compte de
-/// versement** (il n'agit que sur les écritures à venir), reste admis.
+/// versement** (il n'agit que sur les écritures à venir), reste admis, comme
+/// écrire **le même libellé** autrement (casse, accents : la collation de
+/// l'unicité, #1475).
 /// `before` est l'état d'avant (le `PUT` le lit sous le `FOR UPDATE` de la
 /// ligne, le pré-vol sur le pool) ; le décompte est une lecture verrouillante.
 /// Sans objet pour un compte qui n'était pas d'un prestataire servi.
@@ -1050,8 +1052,13 @@ async fn refuse_provider_change_in_use(
         // Libellé comparé rogné : le pré-vol le reçoit avant la normalisation.
         Some(next) => {
             next.provider != previous.provider
-                || next.account.trim() != previous.account
                 || journal_account_id != before.journal_account_id
+                || !bank_accounts::same_provider_account(
+                    conn,
+                    next.account.trim(),
+                    &previous.account,
+                )
+                .await?
         }
     };
     if changes && bank_accounts::count_transactions_locked(conn, company_id, before.id).await? > 0 {

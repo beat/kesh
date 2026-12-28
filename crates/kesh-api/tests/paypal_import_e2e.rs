@@ -1090,6 +1090,28 @@ async fn modifier_un_solde_paypal(pool: MySqlPool) {
     .unwrap();
     assert_eq!(trace["after"]["fee_account_id"], ctx.frais_eur);
     assert_eq!(trace["before"]["fee_account_id"], Value::Null);
+
+    // #1475 — le même libellé, écrit autrement (la collation de l'unicité), se
+    // corrige sur un compte mouvementé.
+    let (s, r) = ctx
+        .put(&chemin, json!({ "bankName": "PayPal EUR", "journalAccountId": ctx.eur,
+            "paypal": { "account": "paypal WWW", "feeAccountId": ctx.frais_eur }, "version": version(&r) }))
+        .await;
+    assert_eq!(s, 200, "même libellé, autre casse : {r}");
+    assert_eq!(r["paypal"]["account"], "paypal WWW");
+    // #1475 — un champ mal orthographié est refusé, sans rien retirer.
+    let (s, refus) = ctx
+        .put(&chemin, json!({ "bankName": "PayPal EUR", "journalAccountId": ctx.eur,
+            "paypal": { "account": "paypal WWW", "feeAccountid": ctx.frais_eur }, "version": version(&r) }))
+        .await;
+    assert!((400..500).contains(&s), "{s} {refus}");
+    let frais: Option<i64> =
+        sqlx::query_scalar("SELECT fee_account_id FROM bank_accounts WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(frais, Some(ctx.frais_eur), "le compte de frais reste");
 }
 
 // ============================================================

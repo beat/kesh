@@ -1981,6 +1981,26 @@ impl PayoutDestination {
     }
 }
 
+/// Deux libellés désignent-ils le **même** compte de prestataire (#1475) ? La
+/// base en juge, par la collation de `bank_accounts.provider_account` (sans
+/// casse ni accents), celle de l'unicité d'une devise par compte : aucun repli
+/// en Rust ne l'égale tout à fait. Ne lit aucune table (pas d'instantané).
+pub async fn same_provider_account(
+    conn: &mut sqlx::MySqlConnection,
+    a: &str,
+    b: &str,
+) -> Result<bool, DbError> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT CONVERT(? USING utf8mb4) COLLATE utf8mb4_unicode_ci \
+              = CONVERT(? USING utf8mb4) COLLATE utf8mb4_unicode_ci",
+    )
+    .bind(a)
+    .bind(b)
+    .fetch_one(conn)
+    .await
+    .map_err(map_db_error)
+}
+
 /// Lit, **sous verrou partagé**, les faits du compte bancaire `id` de la
 /// société, pour juger une destination de versement Stripe — Story 40-7b
 /// (AC-2). `None` si le compte n'existe pas ou appartient à une autre société.
