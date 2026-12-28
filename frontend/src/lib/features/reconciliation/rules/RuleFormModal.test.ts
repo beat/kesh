@@ -397,6 +397,22 @@ describe('RuleFormModal — priorité vidée ou non entière (Story 111-10, #219
 		expect(queryByTestId('rule-form-priority-error')).toBeNull();
 	});
 
+	// #1373 — la fenêtre garde la version ouverte : le message dit comment en sortir.
+	it('règle modifiée entre-temps (409) : la marche à suivre, la saisie gardée (mutation : message du serveur)', async () => {
+		vi.mocked(updateRule).mockRejectedValueOnce({
+			code: 'OPTIMISTIC_LOCK_CONFLICT',
+			status: 409,
+			message: 'Conflit de version.',
+		});
+		const { findByTestId } = await monterModification();
+		await fireEvent.input(await findByTestId('rule-form-label'), { target: { value: 'Autre libellé' } });
+		await fireEvent.submit(await findByTestId('rule-form-modal'));
+		const erreur = (await findByTestId('rule-form-error')).textContent;
+		expect(erreur).toContain('Notez votre saisie');
+		expect(erreur).toContain('« Annuler »');
+		expect(((await findByTestId('rule-form-label')) as HTMLInputElement).value).toBe('Autre libellé');
+	});
+
 	// M3 : le refus du serveur ne pose pas aria-invalid sur la priorité
 	it('refus du serveur : priorité sans aria-invalid', async () => {
 		vi.mocked(updateRule).mockRejectedValueOnce({

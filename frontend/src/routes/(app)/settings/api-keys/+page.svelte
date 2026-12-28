@@ -14,6 +14,7 @@
 	import { instantDuServeur } from '$lib/shared/utils/swiss-date';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { todayLocal } from '$lib/shared/utils/local-date';
 	import { addDaysIso } from '$lib/features/invoices/invoice-helpers';
 	import { copyToClipboard } from '$lib/shared/utils/clipboard';
@@ -137,6 +138,9 @@
 		return i18nMsg('api-keys-labels-status-active', 'Active');
 	}
 
+	/** #1360 — création sans réponse : au-dessus de la liste, l'avis survit à une relecture en échec. */
+	let avisCreation = $state<string | null>(null);
+
 	function resetForm() {
 		formName = '';
 		formScope = 'read';
@@ -146,6 +150,7 @@
 
 	function openCreate() {
 		resetForm();
+		avisCreation = null;
 		formMinDate = computeMinDate();
 		mode = { kind: 'create' };
 	}
@@ -187,7 +192,18 @@
 			await reload();
 			closeForm();
 		} catch (err) {
-			formError = errorMessageOf(err);
+			// #1360 : sans réponse, la clé existe peut-être. L'écran avertit, relit, et ferme le
+			// formulaire, qui masque *Révoquer*.
+			if (isSettlementOutcomeUnknown(err)) {
+				avisCreation = i18nMsg(
+					'common-key-create-unknown-outcome',
+					'Kesh n’a pas confirmé la création : la clé existe peut-être, et son secret ne se réaffiche pas. Attendez une minute et rechargez la page ; si la clé est dans la liste, révoquez-la avant d’en créer une autre.',
+				);
+				closeForm();
+				void reload();
+			} else {
+				formError = errorMessageOf(err);
+			}
 		} finally {
 			submitting = false;
 		}
@@ -291,6 +307,12 @@
 			</Button>
 		</div>
 	</div>
+{/if}
+
+{#if avisCreation}
+	<p class="mt-6 text-sm text-red-600" role="alert" data-testid="api-keys-unknown-outcome">
+		{avisCreation}
+	</p>
 {/if}
 
 <div class="mt-6">

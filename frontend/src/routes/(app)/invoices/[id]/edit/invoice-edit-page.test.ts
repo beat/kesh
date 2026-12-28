@@ -76,4 +76,12 @@ describe('page de modification d’une facture client (64-1)', () => {
 		expect((await r.findByText('Facture introuvable')).textContent).toBe('Facture introuvable');
 		expect(r.queryByTestId('invoice-form-stub')).toBeNull();
 	});
+
+	it('#644 — une erreur imprévue dit quelque chose, sans le message technique (mutation : seule l’ApiError traitée)', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		getMock.mockRejectedValue(new Error('boom'));
+		const r = render(Page);
+		expect(await r.findByText('Erreur inattendue.')).toBeTruthy();
+		expect(document.body.textContent).not.toContain('boom');
+	});
 });

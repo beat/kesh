@@ -5,6 +5,7 @@
 	import favicon from '$lib/assets/favicon.svg';
 	import { modeState } from '$lib/app/stores/mode.svelte';
 	import DegradedBanner from '$lib/shared/components/DegradedBanner.svelte';
+	import LogoutScreen from '$lib/shared/components/LogoutScreen.svelte';
 	import SessionIdleWarning from '$lib/shared/components/SessionIdleWarning.svelte';
 	import { apiHealth } from '$lib/shared/utils/api-health.svelte';
 	import { appVersion } from '$lib/shared/utils/app-version.svelte';
@@ -43,7 +44,8 @@
 	// `/me`) ; il redémarre si elle repasse à faux. La marque est lue HORS
 	// `untrack` (sinon un basculement n'arrêterait rien) ; un booléen inchangé ne
 	// relance pas l'effet, si bien qu'un renouvellement ne redémarre rien.
-	const sessionUserId = $derived(authState.currentUser?.userId ?? null);
+	// Story 123-1 (#2321) : l'onglet qui se déconnecte ne prolonge plus la session.
+	const sessionUserId = $derived(authState.leaving ? null : (authState.currentUser?.userId ?? null));
 	const sessionRemembered = $derived(authState.rememberDevice);
 	$effect(() => {
 		if (sessionUserId === null || sessionRemembered) return;
@@ -128,6 +130,10 @@
 
 <DegradedBanner />
 
+<!-- Story 123-1 (#2321) — l'onglet quitte Kesh : plus rien de la page, messages compris. -->
+{#if authState.leaving}
+	<LogoutScreen />
+{:else}
 <!-- Story v0174-session-2 (#895, C-v0174s-20) : l'avertissement avant la
      fermeture pour inactivité, rendu seulement si le temps restant est un
      nombre (un simulacre du module sans le champ ne rend rien). -->
@@ -152,3 +158,4 @@
 		<span class="sr-only">{i18nMsg('common-error-label', 'Erreur :')}</span>
 	{/snippet}
 </Toaster>
+{/if}

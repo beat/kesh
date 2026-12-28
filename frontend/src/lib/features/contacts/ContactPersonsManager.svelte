@@ -7,6 +7,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import {
 		listContactPersons,
 		createContactPerson,
@@ -30,13 +31,15 @@
 	let addPhone = $state('');
 	let adding = $state(false);
 
-	async function load() {
+	/** `avis` (#1372) : gardé à l'écran pendant et après la relecture, même si elle échoue. */
+	async function load(avis = '') {
 		loading = true;
-		error = '';
+		error = avis;
 		try {
 			persons = await listContactPersons(contactId);
 		} catch {
-			error = i18nMsg('contact-persons-load-error', 'Impossible de charger les personnes de contact');
+			const echec = i18nMsg('contact-persons-load-error', 'Impossible de charger les personnes de contact');
+			error = avis === '' ? echec : `${avis} ${echec}`;
 		} finally {
 			loading = false;
 		}
@@ -47,6 +50,7 @@
 	});
 
 	async function addPerson() {
+		if (adding) return; // #1372 : deux clics avant que le bouton ne se désactive
 		if (!addFirstName.trim() || !addLastName.trim()) {
 			error = i18nMsg('contact-persons-name-required', 'Prénom et nom obligatoires');
 			return;
@@ -68,6 +72,16 @@
 			addPhone = '';
 			await load();
 		} catch (err) {
+			// #1372 : sans réponse, la personne existe peut-être, et le serveur l'ajouterait deux fois.
+			if (isSettlementOutcomeUnknown(err)) {
+				await load(
+					i18nMsg(
+						'common-create-unknown-outcome',
+						'Kesh n’a pas confirmé l’enregistrement : il a peut-être abouti. Attendez une minute, rechargez la page et vérifiez la liste avant de recommencer.',
+					),
+				);
+				return;
+			}
 			// #1343 (0.20.0) — le motif du serveur (un prénom fait de caractères invisibles, par
 			// exemple) s'affiche ; le repli ne sert qu'à une erreur qui n'en porte pas de lisible
 			// (`errorMessageOf` : message blanc écarté, erreur hors API journalisée).

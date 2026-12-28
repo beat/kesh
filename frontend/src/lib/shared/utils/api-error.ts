@@ -35,3 +35,10 @@ export function isApiError(err: unknown): err is ApiError {
  * Il ne vient jamais du serveur.
  */
 export const SESSION_RENEWAL_TIMEOUT = 'SESSION_RENEWAL_TIMEOUT';
+
+/**
+ * Story 123-1 (#1246) — code posé par le client quand l'écran a lui-même annulé la requête
+ * (`CallOptions.signal`, `status: 0`). Distinct de `TIMEOUT` : ce n'est pas une panne, il n'y a rien
+ * à dire à l'utilisateur. Il ne vient jamais du serveur.
+ */
+export const REQUEST_ABORTED = 'REQUEST_ABORTED';

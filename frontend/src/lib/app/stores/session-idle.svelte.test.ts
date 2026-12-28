@@ -18,11 +18,21 @@ const clearSessionMock = vi.fn();
 const restoreHoldState = { value: false };
 /** Story 120-5b — le drapeau de fermeture pour inactivité, posé et levé par le module. */
 const idleClosingState = { value: false };
+/** Story 123-1 — la page remplacée par l'écran de départ. */
+const leaveMock = vi.fn();
+const leaveUrlState = { value: '' };
 vi.mock('$lib/app/stores/auth.svelte', () => ({
 	authState: {
 		clearSession: (...a: unknown[]) => clearSessionMock(...a),
 		get restoreHold() {
 			return restoreHoldState.value;
+		},
+		beginIdleLeave: (minutes: number | null) => {
+			leaveMock(minutes);
+			leaveUrlState.value = `/login?reason=idle&minutes=${minutes ?? ''}`;
+		},
+		get leaveUrl() {
+			return leaveUrlState.value;
 		},
 		get idleClosing() {
 			return idleClosingState.value;
@@ -75,6 +85,7 @@ beforeEach(() => {
 	postMock.mockReset().mockResolvedValue({ idleTimeoutMinutes: N, idleExpiresIn: N * 60 });
 	getMock.mockReset();
 	clearSessionMock.mockReset();
+	leaveMock.mockReset();
 	restoreHoldState.value = false;
 	idleClosingState.value = false;
 	replaceMock = vi.fn();
@@ -635,6 +646,107 @@ describe('session-idle — localStorage refusé en cours de session (14 bis)', (
 		expect(envoyes).toBeLessThanOrEqual(Math.ceil((Date.now() - debut) / 15_000) + 1);
 		expect(fetchMock).not.toHaveBeenCalled();
 		expect(replaceMock).not.toHaveBeenCalled();
+	});
+});
+
+// Story 123-1 (#904) — un onglet privé de stockage dit son activité aux autres.
+describe('session-idle — activité d’un onglet sans localStorage (#904)', () => {
+	type Recepteur = (e: { data: unknown }) => void;
+	const envois: unknown[] = [];
+	let recepteurs: Recepteur[] = [];
+	class FauxCanal {
+		addEventListener(_type: string, l: Recepteur) {
+			recepteurs.push(l);
+		}
+		postMessage(data: unknown) {
+			envois.push(data);
+		}
+		close() {
+			recepteurs = [];
+		}
+	}
+	const recevoir = (data: unknown) => recepteurs.forEach((l) => l({ data }));
+
+	beforeEach(() => {
+		envois.length = 0;
+		recepteurs = [];
+		vi.stubGlobal('BroadcastChannel', FauxCanal);
+	});
+
+	it('stockage refusé en cours de session : chaque activité est dite aux autres onglets', async () => {
+		startAtLogin();
+		await advance(10_000);
+		fire('keydown');
+		expect(envois, 'avec le stockage, rien à dire').toEqual([]);
+		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+			throw new Error('QuotaExceeded');
+		});
+		await advance(10_000);
+		fire('keydown');
+		expect(envois).toEqual([{ activityAt: 20_000 }]);
+		await advance(5_000);
+		sessionIdle.stayActive();
+		expect(envois).toEqual([{ activityAt: 20_000 }, { activityAt: 25_000 }]);
+	});
+
+	it('l’onglet inactif qui la reçoit ne ferme pas la session ; muette, elle se ferme', async () => {
+		startAtLogin();
+		await advance(W - 10_000);
+		recevoir({ activityAt: Date.now() });
+		await advance(60_000);
+		expect(fetchMock).not.toHaveBeenCalled();
+		await advance(W);
+		expect(replaceMock).toHaveBeenCalledWith(`/login?reason=idle&minutes=${N}`);
+	});
+
+	it('onglet gelé : une activité née avant l’échéance compte, même reçue après', async () => {
+		startAtLogin();
+		await advance(10_000);
+		// Le navigateur gèle l'onglet ; au réveil, le message arrive avant tout tic.
+		vi.setSystemTime(W + 50_000);
+		recevoir({ activityAt: W - 5_000 });
+		await advance(1_000);
+		expect(replaceMock).not.toHaveBeenCalled();
+		expect(key(KEY_LAST_ACTIVITY)).toBe(W - 5_000);
+	});
+
+	// Story 123-1 — plus aucun chiffre à l'écran, même si le serveur ne répond pas.
+	it('à l’échéance, la page disparaît avant toute réponse du serveur', async () => {
+		fetchMock.mockReturnValue(new Promise(() => {}));
+		startAtLogin();
+		await advance(W);
+		expect(leaveMock).toHaveBeenCalledExactlyOnceWith(N);
+		expect(replaceMock).not.toHaveBeenCalled();
+		await advance(2_000);
+		expect(replaceMock).toHaveBeenCalledWith(`/login?reason=idle&minutes=${N}`);
+	});
+
+	it.each([
+		['une touche', () => fire('keydown')],
+		['« Continuer ma session »', () => sessionIdle.stayActive()],
+	])('échéance passée entre deux tics, onglet jamais gelé : %s ferme aussitôt', async (_nom, geste) => {
+		startAtLogin();
+		await advance(W - 1_000);
+		vi.setSystemTime(W + 400); // le tic de l'échéance n'est pas encore passé
+		geste();
+		expect(leaveMock).toHaveBeenCalledExactlyOnceWith(N);
+	});
+
+	it('ni valeur illisible, ni passé, ni futur, ni session échue ranimée', async () => {
+		startAtLogin();
+		await advance(30_000);
+		fire('keydown');
+		for (const data of [null, {}, { activityAt: 'x' }, { activityAt: Number.NaN }, { activityAt: 5 }]) {
+			recevoir(data);
+			expect(key(KEY_LAST_ACTIVITY)).toBe(30_000);
+		}
+		await advance(1_000);
+		recevoir({ activityAt: 9_999_999 });
+		expect(key(KEY_LAST_ACTIVITY), 'borné à maintenant').toBe(31_000);
+		// L'échéance est passée, le tic n'a pas encore eu lieu.
+		vi.setSystemTime(31_000 + W);
+		recevoir({ activityAt: 31_000 + W });
+		expect(key(KEY_LAST_ACTIVITY)).toBe(31_000);
 	});
 });
 

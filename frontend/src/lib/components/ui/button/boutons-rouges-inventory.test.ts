@@ -340,7 +340,7 @@ describe('AC6 — inventaire clos des boutons rouges posés à la main', () => {
 		}
 		const attendu = Object.fromEntries(Object.entries(ATTENDU).map(([k, v]) => [k, v.jetons]));
 		expect(releve).toEqual(attendu);
-	});
+	}, 60_000); // lit toutes les sources : plus de 5 s sur une station chargée
 
 	// Story 37-3b : quatorze → quinze (le retrait d'un frais de l'assistant Conversion).
 	// Story 89-1 : quinze → dix-sept (l'annulation d'un lot téléchargé, la libération d'une facture).

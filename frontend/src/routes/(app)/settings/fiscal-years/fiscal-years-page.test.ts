@@ -48,13 +48,15 @@ vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({
 	reopenFiscalYear: (id: number, req: { motif: string }) => reopenFiscalYearMock(id, req),
 	closeFiscalYear: (id: number) => closeFiscalYearMock(id),
 	createFiscalYear: (req: unknown) => createFiscalYearMock(req),
-	updateFiscalYear: vi.fn(),
+	updateFiscalYear: (...a: unknown[]) => updateFiscalYearMock(...a),
 	getClosingChecks: (id: number) => getClosingChecksMock(id),
 	// Story 37-5 — l'écran et l'avis de la réévaluation.
 	previewRevaluation: (id: number, req: unknown) => previewRevaluationMock(id, req),
-	postRevaluation: vi.fn(),
+	postRevaluation: (...a: unknown[]) => postRevaluationMock(...a),
 }));
 const previewRevaluationMock = vi.fn();
+const postRevaluationMock = vi.fn();
+const updateFiscalYearMock = vi.fn();
 
 // Story 41-5 (#235) — les pièces à rattacher, comptées à l'ouverture du dialogue de clôture.
 const unattachedMock = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
@@ -63,8 +65,10 @@ vi.mock('$lib/features/journal-entries/entry-pieces.api', () => ({
 }));
 
 import Page from './+page.svelte';
+import { croix, oublierCouches, verifierRetenue } from '$lib/features/reconciliation/close-gestures.test-helper';
 import { notifyError } from '$lib/shared/utils/notify';
 import type { ClosingChecksResponse } from '$lib/features/fiscal-years/fiscal-years.types';
+import { preview } from '$lib/features/fiscal-years/revaluation.test-fixtures';
 import { closingChecks } from '$lib/features/fiscal-years/closing-checks.test-fixtures';
 
 function fy(overrides: Partial<FiscalYearResponse>): FiscalYearResponse {
@@ -772,6 +776,96 @@ describe('réévaluation des devises (37-5)', () => {
 		expect(screen.queryByTestId('fiscal-year-revaluation-1')).toBeNull();
 	});
 
+	// #2328 — l'envoi vit dans le panneau, la fenêtre sur la page : le refus se lit dans le panneau.
+	it.each([
+		['Réévaluer les devises', 'fiscal-year-revaluation-1', 'fiscal-year-revaluation-dialog', 'fiscal-year-revaluation-close'],
+		['Préparer la clôture', 'fiscal-year-checks-1', 'fiscal-year-checks-dialog', 'fiscal-year-checks-close'],
+	])('%s : rien ne ferme la fenêtre pendant la passation ; le refus s’y lit, puis elle se ferme (mutation : état non remonté)', async (_nom, ouvreur, dialogue, fermer) => {
+		await oublierCouches();
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		listFiscalYearsMock.mockResolvedValue([fy({ id: 1, status: 'Open', multiCurrency: true })]);
+		getClosingChecksMock.mockResolvedValue(k9());
+		previewRevaluationMock.mockResolvedValue(preview());
+		let refuser: (e: unknown) => void = () => {};
+		postRevaluationMock.mockReturnValueOnce(new Promise((_, rej) => (refuser = rej)));
+		render(Page);
+		await fireEvent.click(await screen.findByTestId(ouvreur));
+		const envoyer = (await screen.findByTestId('revaluation-submit')) as HTMLButtonElement;
+		await waitFor(() => expect(envoyer.disabled).toBe(false));
+		await fireEvent.click(envoyer);
+		await waitFor(() => expect(postRevaluationMock).toHaveBeenCalled());
+		await verifierRetenue(() => screen.queryByTestId(dialogue), screen.getByTestId(fermer));
+		refuser({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus du serveur.' });
+		expect((await screen.findByTestId('revaluation-post-error')).textContent).toContain('Refus du serveur.');
+		await waitFor(() => expect((screen.getByTestId(fermer) as HTMLButtonElement).disabled).toBe(false));
+		await fireEvent.keyDown(screen.getByTestId(dialogue), { key: 'Escape' });
+		await waitFor(() => expect(screen.queryByTestId(dialogue)).toBeNull());
+	});
+
+	it('Préparer la clôture : après une passation réussie, la fenêtre se ferme de nouveau (mutation : fin d’envoi non signalée)', async () => {
+		await oublierCouches();
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		listFiscalYearsMock.mockResolvedValue([fy({ id: 1, status: 'Open', multiCurrency: true })]);
+		getClosingChecksMock.mockResolvedValue(k9());
+		previewRevaluationMock.mockResolvedValue(preview());
+		postRevaluationMock.mockResolvedValueOnce({ entryIds: [77] });
+		render(Page);
+		await fireEvent.click(await screen.findByTestId('fiscal-year-checks-1'));
+		const envoyer = (await screen.findByTestId('revaluation-submit')) as HTMLButtonElement;
+		await waitFor(() => expect(envoyer.disabled).toBe(false));
+		await fireEvent.click(envoyer);
+		await waitFor(() => expect(getClosingChecksMock).toHaveBeenCalledTimes(2));
+		await waitFor(() =>
+			expect((screen.getByTestId('fiscal-year-checks-close') as HTMLButtonElement).disabled).toBe(false),
+		);
+	});
+
+	it('Réévaluer les devises : la réponse arrivée, la fenêtre se ferme sans attendre la relecture de l’aperçu (mutation : fin signalée après la relecture)', async () => {
+		await oublierCouches();
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		listFiscalYearsMock.mockResolvedValue([fy({ id: 1, status: 'Open', multiCurrency: true })]);
+		previewRevaluationMock.mockResolvedValueOnce(preview()).mockReturnValue(new Promise(() => {}));
+		postRevaluationMock.mockResolvedValueOnce({ entryIds: [77] });
+		render(Page);
+		await fireEvent.click(await screen.findByTestId('fiscal-year-revaluation-1'));
+		const envoyer = (await screen.findByTestId('revaluation-submit')) as HTMLButtonElement;
+		await waitFor(() => expect(envoyer.disabled).toBe(false));
+		await fireEvent.click(envoyer);
+		await screen.findByTestId('revaluation-posted');
+		await waitFor(() =>
+			expect((screen.getByTestId('fiscal-year-revaluation-close') as HTMLButtonElement).disabled).toBe(false),
+		);
+		expect(envoyer.disabled).toBe(true);
+	});
+
+	it('Préparer la clôture : « Créer l’exercice suivant » est grisé pendant la passation (mutation : lien laissé actif)', async () => {
+		await oublierCouches();
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		listFiscalYearsMock.mockResolvedValue([fy({ id: 1, status: 'Open', multiCurrency: true })]);
+		const controles = k9();
+		const suivant = closingChecks({
+			NEXT_FISCAL_YEAR: { status: 'attention', count: 1, details: { fiscalYear: null } },
+		}).checks.find((c) => c.code === 'NEXT_FISCAL_YEAR')!;
+		getClosingChecksMock.mockResolvedValue({
+			...controles,
+			checks: controles.checks.map((c) => (c.code === 'NEXT_FISCAL_YEAR' ? suivant : c)),
+		});
+		previewRevaluationMock.mockResolvedValue(preview());
+		let refuser: (e: unknown) => void = () => {};
+		postRevaluationMock.mockReturnValueOnce(new Promise((_, rej) => (refuser = rej)));
+		render(Page);
+		await fireEvent.click(await screen.findByTestId('fiscal-year-checks-1'));
+		const lien = (await screen.findByTestId('fiscal-year-checks-link-NEXT_FISCAL_YEAR')) as HTMLButtonElement;
+		const envoyer = (await screen.findByTestId('revaluation-submit')) as HTMLButtonElement;
+		await waitFor(() => expect(envoyer.disabled).toBe(false));
+		expect(lien.disabled).toBe(false);
+		await fireEvent.click(envoyer);
+		await waitFor(() => expect(postRevaluationMock).toHaveBeenCalled());
+		expect(lien.disabled).toBe(true);
+		refuser({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus du serveur.' });
+		await waitFor(() => expect(lien.disabled).toBe(false));
+	});
+
 	it('dialogue de clôture : « Clôturer » désactivé sous K9 en attention', async () => {
 		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
 		listFiscalYearsMock.mockResolvedValue([fy({ id: 1, status: 'Open', multiCurrency: true })]);
@@ -883,5 +977,87 @@ describe('modal de réouverture — le motif trop long (#1340)', () => {
 		await fireEvent.input(champ, { target: { value: 'a'.repeat(499) + '😀' } });
 		expect(screen.queryByTestId('fiscal-year-reopen-motif-error')).toBeNull();
 		await waitFor(() => expect(bouton.disabled).toBe(false));
+	});
+});
+
+// #2328 — un geste en vol retient sa fenêtre : le refus s'y lit, le motif reste.
+describe('exercices — la fenêtre pendant l’envoi (#2328)', () => {
+	it.each([
+		['Clôturer', 'Open', 'close', closeFiscalYearMock],
+		['Rouvrir', 'Closed', 'reopen', reopenFiscalYearMock],
+	] as const)('%s : rien ne la ferme avant la réponse ; le refus s’y lit (mutation : une propriété retirée)', async (_nom, status, geste, mock) => {
+		await oublierCouches();
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		listFiscalYearsMock.mockResolvedValue([fy({ id: 7, status })]);
+		let refuser: (e: unknown) => void = () => {};
+		mock.mockReturnValueOnce(new Promise((_, rej) => (refuser = rej)));
+		render(Page);
+		await fireEvent.click(await screen.findByTestId(`fiscal-year-${geste}-7`));
+		const fenetre = await screen.findByRole('dialog');
+		if (geste === 'reopen')
+			await fireEvent.input(screen.getByTestId('fiscal-year-reopen-motif'), { target: { value: 'Oubli' } });
+		const annuler = [...fenetre.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Annuler').at(-1);
+		await fireEvent.click(screen.getByTestId(`fiscal-year-${geste}-confirm`));
+		await waitFor(() => expect(mock).toHaveBeenCalledTimes(1));
+		await verifierRetenue(() => screen.queryByRole('dialog'), annuler as HTMLElement);
+		refuser({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus du serveur.' });
+		await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('Refus du serveur.'));
+	});
+
+	it.each([
+		['Créer', createFiscalYearMock],
+		['Renommer', updateFiscalYearMock],
+	])('%s : rien ne la ferme avant la réponse ; le refus s’y lit (mutation : une propriété retirée)', async (nom, mock) => {
+		await oublierCouches();
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		listFiscalYearsMock.mockResolvedValue([fy({ id: 7, status: 'Open' })]);
+		let refuser: (e: unknown) => void = () => {};
+		mock.mockReturnValueOnce(new Promise((_, rej) => (refuser = rej)));
+		render(Page);
+		await screen.findByTestId('fiscal-year-row-7');
+		await fireEvent.click(
+			nom === 'Créer'
+				? screen.getByTestId('fiscal-year-create-button')
+				: screen.getByLabelText('Renommer Exercice 2026'),
+		);
+		const fenetre = await screen.findByRole('dialog');
+		const annuler = [...fenetre.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Annuler').at(-1);
+		await fireEvent.submit(fenetre.querySelector('form') as HTMLFormElement);
+		await waitFor(() => expect(mock).toHaveBeenCalled());
+		await verifierRetenue(() => screen.queryByRole('dialog'), annuler as HTMLElement);
+		refuser({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus du serveur.' });
+		await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('Refus du serveur.'));
+	});
+
+	it('Clôturer : le lien vers « Préparer la clôture » est grisé pendant l’envoi (mutation : lien laissé actif)', async () => {
+		await oublierCouches();
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		listFiscalYearsMock.mockResolvedValue([fy({ id: 1, status: 'Open' })]);
+		getClosingChecksMock.mockResolvedValue(
+			closingChecks({ DRAFT_INVOICES: { status: 'attention', count: 1 } } as never),
+		);
+		closeFiscalYearMock.mockReturnValueOnce(new Promise(() => {}));
+		render(Page);
+		await fireEvent.click(await screen.findByTestId('fiscal-year-close-1'));
+		const lien = (await screen.findByTestId('fiscal-year-close-checks-open-panel')) as HTMLButtonElement;
+		expect(lien.disabled).toBe(false);
+		await fireEvent.click(screen.getByTestId('fiscal-year-close-confirm'));
+		await waitFor(() => expect(closeFiscalYearMock).toHaveBeenCalled());
+		expect(lien.disabled).toBe(true);
+	});
+
+	it('Créer : rouverte pendant la relecture de la liste, la fenêtre n’est pas retenue (mutation : indicateur levé après la relecture)', async () => {
+		await oublierCouches();
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		listFiscalYearsMock.mockResolvedValueOnce([fy({ id: 7, status: 'Open' })]).mockReturnValue(new Promise(() => {}));
+		createFiscalYearMock.mockResolvedValueOnce(fy({ id: 8 }));
+		render(Page);
+		await screen.findByTestId('fiscal-year-row-7');
+		await fireEvent.click(screen.getByTestId('fiscal-year-create-button'));
+		await fireEvent.submit((await screen.findByRole('dialog')).querySelector('form') as HTMLFormElement);
+		await waitFor(() => expect(listFiscalYearsMock).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await fireEvent.click(screen.getByTestId('fiscal-year-create-button'));
+		expect(croix(await screen.findByRole('dialog'))).not.toBeNull();
 	});
 });

@@ -12,7 +12,7 @@
 	import type { CreditNoteResponse } from '$lib/features/credit-notes/credit-notes.types';
 	import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
 	import { estLigneDeTexte } from '$lib/features/invoices/invoice-line-type';
-	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { triggerDownload } from '$lib/shared/utils/download';
 	import { notifyError } from '$lib/shared/utils/notify';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -67,7 +67,7 @@
 		try {
 			creditNote = await getCreditNote(id);
 		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+			errorMsg = errorMessageOf(err);
 		} finally {
 			loading = false;
 		}

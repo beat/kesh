@@ -18,7 +18,7 @@ import { apiHealth } from '$lib/shared/utils/api-health.svelte';
 // `apiClient`. Aucun des deux modules n'utilise l'autre au niveau supérieur,
 // seulement à l'appel — l'ordre d'évaluation est donc sans effet.
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-import { SESSION_RENEWAL_TIMEOUT } from './api-error';
+import { REQUEST_ABORTED, SESSION_RENEWAL_TIMEOUT } from './api-error';
 
 // Le garde-type vit dans un module sans dépendance (Story 28-2, C-28-2-2) ;
 // il est réexporté ici pour ses importeurs existants. Le texte d'une erreur
@@ -65,7 +65,8 @@ export const EMAIL_SEND_BATCH_TIMEOUT_MS = 120_000;
 /**
  * Délai des opérations longues (Story 31-1b, AC18b, C-31-1-25) : une heure.
  *
- * Le délai du client court **jusqu'à l'arrivée des en-têtes**. Or l'export d'une
+ * Ce délai court jusqu'à l'arrivée des en-têtes ; ensuite, 30 s au plus entre deux
+ * morceaux du corps (Story 123-1, #2322). Or l'export d'une
  * sauvegarde complète n'envoie les siens qu'après avoir assemblé toute l'archive,
  * et l'import ne répond qu'après la restauration : avec les pièces, des minutes.
  * Les appels qui l'emploient passent aussi `retry: false` — rejouer un export de
@@ -91,9 +92,27 @@ export interface CallOptions {
 	 * coupure du client allument toujours le bandeau (le serveur, lui, ne répond pas).
 	 */
 	degradedOn503?: boolean;
+	/**
+	 * Story 123-1 (#1246) — annule la requête quand l'écran n'en veut plus (recherche
+	 * dépassée, fenêtre fermée). L'appel jette alors `REQUEST_ABORTED`, sans rejeu ni
+	 * bandeau. ⚠️ Pour une **lecture** : une écriture annulée a pu aboutir au serveur.
+	 */
+	signal?: AbortSignal;
 }
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** Attend `ms`, ou moins si `signal` annule la requête. */
+const sleep = (ms: number, signal?: AbortSignal) =>
+	new Promise<void>((resolve) => {
+		const timer = setTimeout(resolve, ms);
+		signal?.addEventListener(
+			'abort',
+			() => {
+				clearTimeout(timer);
+				resolve();
+			},
+			{ once: true },
+		);
+	});
 
 /** Promise partagée pour le mutex de refresh. */
 let refreshPromise: Promise<boolean> | null = null;
@@ -116,8 +135,9 @@ let refreshPromise: Promise<boolean> | null = null;
  *   toucher à `_currentUser` (qui reste inchangé, même utilisateur, juste
  *   nouveau JWT refreshed côté cookie).
  *
- * ⚠️ Story 120-5b (#2288) — ces deux `fetch` n'ont **ni échéance ni `signal`**, à
- * dessein : c'est l'attente des appelants qui est bornée (`waitForRenewal`). Le
+ * ⚠️ Story 120-5b (#2288) — le `fetch` du renouvellement n'a **ni échéance ni `signal`**, à
+ * dessein ; la relecture de `/me`, simple lecture, est abandonnée à 30 s, corps compris
+ * (Story 123-1, #2322). Pour le renouvellement : c'est l'attente des appelants qui est bornée (`waitForRenewal`). Le
  * serveur change le jeton à chaque renouvellement ; en abandonner un qu'il a
  * traité laisserait l'ancien jeton au navigateur, et le présenter de nouveau plus
  * de 30 secondes après ferait fermer **toutes** les sessions du compte
@@ -171,8 +191,13 @@ async function doRefresh(): Promise<boolean> {
 		//   pour au moins bumper le timer avec la valeur du refresh body
 		//   (l'ancien `updateExpiresIn` immédiat post-refresh était dead code,
 		//   écrasé systématiquement par `login()` du success path).
+		const controller = new AbortController();
+		const deadline = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 		try {
-			const meRes = await fetch('/api/v1/auth/me', { credentials: 'include' });
+			const meRes = await fetch('/api/v1/auth/me', {
+				credentials: 'include',
+				signal: controller.signal,
+			});
 			if (meRes.ok) {
 				const meBody = (await meRes.json()) as {
 					userId: number;
@@ -217,6 +242,8 @@ async function doRefresh(): Promise<boolean> {
 				error instanceof Error ? error.message : String(error),
 			);
 			authState.updateExpiresIn(data.expiresIn);
+		} finally {
+			clearTimeout(deadline);
 		}
 		// Story 120-5b (#903) — `/me` refusé ou coupé pendant que la fermeture commençait.
 		return !authState.idleClosing;
@@ -429,24 +456,96 @@ function isIdempotentMethod(method: string | undefined): boolean {
 	return method === undefined || method === 'GET' || method === 'HEAD';
 }
 
+/** Sursis avant d'abandonner un corps muet (ms). */
+const BODY_GRACE_MS = 1_000;
+
+/** Les réponses dont le corps s'est interrompu en route, avec l'erreur de lecture (#2322). */
+const lostBodies = new WeakMap<Response, unknown>();
+
+/**
+ * Story 123-1 (#2322) — la réponse, dont la lecture du corps s'arrête si rien n'arrive
+ * pendant `timeoutMs`. Le délai court par morceau attendu, et non sur le corps entier :
+ * un long téléchargement qui avance n'est pas coupé, et une réponse que personne ne lit
+ * n'arme rien. Les morceaux passent par la page sans y rester : le `Blob` d'un téléchargement
+ * est gardé au même endroit que sans ce flux (mesuré dans Chromium, 600 Mo et 1,2 Go). L'échec est noté dans `lostBodies` : les navigateurs ne rendent pas tous
+ * l'erreur du flux telle quelle à `json()` ou à `blob()`.
+ *
+ * À l'échéance, un sursis (`BODY_GRACE_MS`) : au réveil d'une veille, la minuterie échue peut
+ * passer avant un morceau déjà reçu.
+ */
+function withBodyDeadline(res: Response, controller: AbortController, timeoutMs: number): Response {
+	if (!(res.body instanceof ReadableStream)) return res;
+	const reader = (res.body as ReadableStream<Uint8Array<ArrayBuffer>>).getReader();
+	const body = new ReadableStream<Uint8Array<ArrayBuffer>>(
+		{
+			async pull(out) {
+				let timer: ReturnType<typeof setTimeout> | undefined;
+				const stalled = new Promise<never>((_, reject) => {
+					const giveUp = () => {
+						reject(new DOMException('Response body stalled', 'AbortError'));
+						controller.abort();
+					};
+					timer = setTimeout(() => {
+						timer = setTimeout(giveUp, BODY_GRACE_MS);
+					}, timeoutMs);
+				});
+				try {
+					const { done, value } = await Promise.race([reader.read(), stalled]);
+					if (done) out.close();
+					else out.enqueue(value);
+				} catch (err) {
+					lostBodies.set(bounded, err);
+					out.error(err);
+				} finally {
+					clearTimeout(timer);
+				}
+			},
+			cancel: (reason) => reader.cancel(reason),
+		},
+		{ highWaterMark: 0 },
+	);
+	const bounded = new Response(body, {
+		status: res.status,
+		statusText: res.statusText,
+		headers: res.headers,
+	});
+	return bounded;
+}
+
+/**
+ * L'erreur d'une réponse dont le corps s'est interrompu, ou `null` si la lecture a échoué
+ * pour une autre raison (corps vide ou non JSON). Même code qu'une requête sans réponse :
+ * le serveur a pu aller au bout du geste.
+ */
+function lostBodyError(res: Response, call: CallOptions): ApiError | null {
+	if (!lostBodies.has(res)) return null;
+	if (call.signal?.aborted) return abortedError();
+	apiHealth.setDegraded();
+	return toFetchApiError(lostBodies.get(res));
+}
+
+/** L'erreur d'une requête annulée par l'écran (#1246) ; sans texte : elle ne s'affiche pas. */
+function abortedError(): ApiError {
+	return { code: REQUEST_ABORTED, message: '', status: 0 };
+}
+
 /**
  * Un fetch unique avec timeout. Throw en cas de NETWORK_ERROR / TIMEOUT.
+ * Le délai court jusqu'aux en-têtes, puis reprend pour chaque morceau du corps
+ * (`withBodyDeadline`, #2322), 30 s au plus alors : une opération longue est finie quand
+ * son corps commence.
  *
- * **⚠️ Pass 3 M2** : si `init.signal` est passé par le caller, il est
- * **silencieusement overridé** par `controller.signal` (spread ordre :
- * `{ ...init, signal: controller.signal }` → l'override gagne). Aucun caller
- * du `apiClient.*` actuel ne passe `signal`, donc OK aujourd'hui. Si un futur
- * caller a besoin d'une cancellation externe (e.g. "abort upload on route
- * change") il faudra composer les signaux via `AbortSignal.any([init.signal,
- * controller.signal])` (API stable Chrome 116+ / Safari 17.4+) plutôt que
- * d'écraser.
+ * `signal` (#1246) : l'annulation demandée par l'écran, en plus du délai ; l'appelant
+ * distingue les deux par `signal.aborted`. `init.signal`, lui, n'est pas lu.
  */
 async function fetchWithTimeout(
 	url: string,
 	init: RequestInit,
 	timeoutMs: number = REQUEST_TIMEOUT_MS,
+	signal?: AbortSignal,
 ): Promise<Response> {
 	const controller = new AbortController();
+	signal?.addEventListener('abort', () => controller.abort(), { once: true });
 	const timeout = setTimeout(() => controller.abort(), timeoutMs);
 	try {
 		// Story 10-5 (T7.1) : `credentials: 'include'` pour permettre l'envoi
@@ -454,7 +553,8 @@ async function fetchWithTimeout(
 		// Le cookie n'est pas envoyé par défaut sur cross-origin, et Vite
 		// dev `:5173` vs API `:80` (Docker) est same-site mais credentials default
 		// 'same-origin' peut bloquer selon le browser — `'include'` explicite.
-		return await fetch(url, { ...init, credentials: 'include', signal: controller.signal });
+		const res = await fetch(url, { ...init, credentials: 'include', signal: controller.signal });
+		return withBodyDeadline(res, controller, Math.min(timeoutMs, REQUEST_TIMEOUT_MS));
 	} finally {
 		clearTimeout(timeout);
 	}
@@ -515,6 +615,8 @@ function getRetryDelays(): readonly number[] {
  *   que soit la méthode ; **`call.timeoutMs`** remplace le délai de 30 s.
  * - **`call.degradedOn503 === false`** (Story 37-2, AC-5) : un 503 n'allume pas le
  *   bandeau ; la branche `catch` (TIMEOUT, coupure) l'allume toujours.
+ * - **`call.signal`** (Story 123-1, #1246) : annulée, la requête jette `REQUEST_ABORTED`,
+ *   sans rejeu ni bandeau.
  */
 async function fetchWithRetry(
 	url: string,
@@ -526,8 +628,9 @@ async function fetchWithRetry(
 	const maxAttempts = idempotent && call.retry !== false ? delays.length + 1 : 1;
 
 	for (let attempt = 0; attempt < maxAttempts; attempt++) {
+		if (call.signal?.aborted) throw abortedError();
 		try {
-			const res = await fetchWithTimeout(url, init, call.timeoutMs);
+			const res = await fetchWithTimeout(url, init, call.timeoutMs, call.signal);
 			if (res.status === 503) {
 				if (call.degradedOn503 !== false) apiHealth.setDegraded();
 				if (attempt < maxAttempts - 1) {
@@ -538,7 +641,7 @@ async function fetchWithRetry(
 					await res.body?.cancel().catch(() => {
 						// body déjà consommé ou pas de body — no-op
 					});
-					await sleep(delays[attempt]);
+					await sleep(delays[attempt], call.signal);
 					continue;
 				}
 				// Give-up : retourne la 503 → caller la traitera via parseErrorResponse
@@ -557,9 +660,10 @@ async function fetchWithRetry(
 			}
 			return res;
 		} catch (err) {
+			if (call.signal?.aborted) throw abortedError();
 			apiHealth.setDegraded();
 			if (attempt < maxAttempts - 1) {
-				await sleep(delays[attempt]);
+				await sleep(delays[attempt], call.signal);
 				continue;
 			}
 			throw toFetchApiError(err);
@@ -643,6 +747,9 @@ async function request<T>(
 	try {
 		return (await res.json()) as T;
 	} catch {
+		// #2322 — corps interrompu : une réponse perdue, non un succès sans corps.
+		const lost = lostBodyError(res, call);
+		if (lost !== null) throw lost;
 		return undefined as T;
 	}
 }
@@ -682,7 +789,8 @@ function handle423Redirect(res: Response, url: string): boolean {
  * Utilisée pour télécharger des blobs (PDF, exports CSV) : applique la même
  * logique JWT + refresh 401 + retry exponentiel + parsing erreurs 4xx/5xx en
  * `ApiError`, mais ne parse pas le body en JSON. Le caller appelle `.blob()`
- * / `.arrayBuffer()`.
+ * / `.arrayBuffer()`. Le corps est lu ici en entier (Story 123-1, #2322) : interrompu, il
+ * jette la même `ApiError` qu'une réponse perdue, que l'écran sait dire.
  *
  * @throws {ApiError} En cas d'erreur HTTP ou réseau.
  */
@@ -730,7 +838,17 @@ async function requestRaw(
 		throw await parseErrorResponse(res);
 	}
 
-	return res;
+	if (!(res.body instanceof ReadableStream)) return res;
+	try {
+		const content = await res.blob();
+		return new Response(content, {
+			status: res.status,
+			statusText: res.statusText,
+			headers: res.headers,
+		});
+	} catch (err) {
+		throw lostBodyError(res, call) ?? toFetchApiError(err);
+	}
 }
 
 export const apiClient = {

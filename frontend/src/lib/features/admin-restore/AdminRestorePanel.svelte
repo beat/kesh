@@ -55,6 +55,8 @@
 	/** Story 31-1b (AC18b) — le dernier import a fini sans réponse : « Se reconnecter » est proposé. */
 	let unknownOutcome = $state(false);
 
+	/** Story 123-1 (#1193) — le panneau ne lève que le maintien qu'il a posé. */
+	const holdOwner = Symbol('admin-restore');
 	/** Story 36-5 — le panneau a quitté l'écran : une réponse tardive n'arme plus rien. */
 	let destroyed = false;
 	/** Story 36-5 — minuterie de fin de lecture du compte rendu (B), armée au succès seul. */
@@ -71,10 +73,20 @@
 		return (sessionIdle.minutes ?? 60) * 60_000;
 	}
 
-	/** Story 36-5 — fin de session comme le chemin 401 ordinaire, maintien levé d'abord. */
+	/**
+	 * Story 36-5 — fin de session comme le chemin 401 ordinaire, maintien levé d'abord.
+	 *
+	 * Story 123-1 (#1182) — le maintien levé par un autre : une session neuve, ouverte dans un
+	 * autre onglet, vaut pour celui-ci. Elle ne se termine pas ; son suivi d'inactivité, arrêté
+	 * à la fin de l'import, reprend. Une déconnexion en cours, elle, mène déjà à la connexion.
+	 */
 	function endSession(): void {
-		authState.releaseRestoreHold();
-		expireSession();
+		if (authState.leaving) return;
+		if (authState.releaseRestoreHold(holdOwner) || !authState.isAuthenticated) {
+			expireSession();
+		} else if (!authState.rememberDevice) {
+			sessionIdle.start({ idleTimeoutMinutes: authState.idleTimeoutMinutes });
+		}
 	}
 
 	/**
@@ -87,7 +99,7 @@
 		if (destroyed || disarmGesture !== null) return;
 		const onGesture = () => {
 			disarmGesture?.();
-			authState.releaseRestoreHold();
+			authState.releaseRestoreHold(holdOwner);
 		};
 		const options = { capture: true };
 		window.addEventListener('pointerdown', onGesture, options);
@@ -110,8 +122,8 @@
 			clearTimeout(readingTimer);
 			readingTimer = null;
 		}
-		authState.releaseRestoreHold();
-		if (reading && !reconnecting) expireSession();
+		if (reading && !reconnecting) endSession();
+		else authState.releaseRestoreHold(holdOwner);
 	});
 
 	/**
@@ -232,7 +244,7 @@
 		unknownOutcome = false;
 		// Story 36-5 — le maintien AVANT l'envoi, avant tout `await`.
 		const b = readingMs();
-		authState.holdForRestore(importHoldMs(b));
+		authState.holdForRestore(importHoldMs(b), { owner: holdOwner });
 		/** Vrai quand le maintien ne doit pas être levé au premier geste (succès, 401). */
 		let keepHold = false;
 
@@ -256,7 +268,7 @@
 				readingTimer = null;
 				endSession();
 			}, reading);
-			authState.holdForRestore(reading);
+			authState.holdForRestore(reading, { owner: holdOwner, reading: true });
 			sessionIdle.stop();
 		} catch (err) {
 			if (destroyed) return;
@@ -279,7 +291,7 @@
 				// Story 36-5 — échec certain ou issue inconnue (aussi si le `catch` a jeté) :
 				// l'échéance est ramenée à au plus B à partir de maintenant, jamais allongée
 				// (revue P1, E1-2), et le maintien est levé au premier geste.
-				authState.shortenRestoreHold(readingMs());
+				authState.shortenRestoreHold(readingMs(), holdOwner);
 				armReleaseOnNextGesture();
 			}
 		}
@@ -288,21 +300,14 @@
 	/**
 	 * Story 31-1b (AC19) — clic « Se reconnecter », après tout import réussi.
 	 *
-	 * DC-D4 : la session est invalidée (refresh_tokens remplacés). logout
-	 * best-effort PUIS redirection **garantie** vers /login — même si `logout()`
-	 * jetait, on redirige quand même (review P1 : ne pas laisser une exception
-	 * logout masquer la redirection après un import réussi, ce qui afficherait
-	 * une fausse erreur sur une installation déjà remplacée).
+	 * DC-D4 : la session est invalidée (refresh_tokens remplacés). Même geste que « Se
+	 * déconnecter » (Story 123-1, #2321) : après une issue inconnue, la session a pu
+	 * survivre, et l'écran le dit si le serveur ne confirme pas.
 	 */
 	async function relogin() {
 		if (reconnecting) return;
 		reconnecting = true;
-		try {
-			await authState.logout();
-		} catch {
-			// best-effort — le cookie est déjà invalide côté serveur.
-		}
-		window.location.replace('/login');
+		await authState.logoutAndLeave();
 	}
 </script>
 
