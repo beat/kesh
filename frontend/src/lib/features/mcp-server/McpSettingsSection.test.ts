@@ -354,6 +354,13 @@ describe('McpSettingsSection — ce que le filtre ne garantit pas (AC-6)', () =>
 			target: { value: '::ffff:192.168.0.0/112\n2001:db8::/96\n::ffff:192.168.1.10' },
 		});
 		expect(vue.queryAllByTestId('mcp-server-warning-network-any')).toHaveLength(0);
+		// #801 (5) : majuscules lues ; un octet à zéro de tête ne se lit pas, comme au serveur.
+		await fireEvent.input(zone(vue, 'mcp-server-settings-networks'), {
+			target: { value: '::FFFF:0:0/96\n::ffff:00.0.0.0/96' },
+		});
+		const lus = vue.getAllByTestId('mcp-server-warning-network-any').map((e) => e.textContent ?? '');
+		expect(lus).toHaveLength(1);
+		expect(lus[0]).toContain('::FFFF:0:0/96');
 	});
 });
 

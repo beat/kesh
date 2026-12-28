@@ -27,7 +27,8 @@ function groupesIpv6(adresse: string): number[] | null {
 	const queue = /(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(texte);
 	if (queue) {
 		const o = queue.slice(1).map(Number);
-		if (o.some((x) => x > 255)) return null;
+		// Un octet à zéro de tête (`01`) est refusé, comme au serveur (#801).
+		if (o.some((x, i) => x > 255 || String(x) !== queue[i + 1])) return null;
 		texte = `${texte.slice(0, queue.index)}${((o[0] << 8) | o[1]).toString(16)}:${((o[2] << 8) | o[3]).toString(16)}`;
 	}
 	const moities = texte.split('::');
