@@ -91,6 +91,7 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use sqlx::MySqlPool;
 
+use kesh_core::accounting::balance::somme_bornee;
 use kesh_core::accounting::{self, JournalEntryDraft, JournalEntryLineDraft};
 use kesh_core::errors::CoreError;
 use kesh_core::types::Money;
@@ -266,13 +267,17 @@ impl From<DbError> for ConversionErrorKind {
 }
 
 /// Le solde net (débit − crédit) des lignes de `entry` sur `account_id`.
-fn net_on(entry: &NewJournalEntry, account_id: i64) -> Decimal {
-    entry
-        .lines
-        .iter()
-        .filter(|l| l.account_id == account_id)
-        .map(|l| l.debit - l.credit)
-        .sum()
+///
+/// Somme bornée : les montants viennent de la requête et sont lus ici avant
+/// `accounting::validate` (#1310).
+fn net_on(entry: &NewJournalEntry, account_id: i64) -> Result<Decimal, CoreError> {
+    somme_bornee(
+        entry
+            .lines
+            .iter()
+            .filter(|l| l.account_id == account_id)
+            .flat_map(|l| [l.debit, -l.credit]),
+    )
 }
 
 /// `accounting::validate` d'une écriture analysée (le brouillon de
@@ -459,7 +464,11 @@ async fn create_conversion_in_tx(
     .map_err(conv)?;
 
     // --- 2. Le compte de conversion revient à zéro. -----------------------
-    let nets = [net_on(&entries[0], transit), net_on(&entries[1], transit)];
+    let net = |idx: usize| {
+        net_on(&entries[idx], transit)
+            .map_err(|e| ConversionError::entry(idx, ConversionErrorKind::Core(e)))
+    };
+    let nets = [net(0)?, net(1)?];
     let balanced = !nets[0].is_zero() && nets[0] == -nets[1];
     if !balanced {
         return Err(ConversionError::conversion(
@@ -845,9 +854,11 @@ async fn complete_entry(
         .filter(|(_, l)| designated(l.account_id))
         .map(|(i, _)| i + 1)
         .collect();
-    let total_debit: Decimal = entry.lines.iter().map(|l| l.debit).sum();
-    let total_credit: Decimal = entry.lines.iter().map(|l| l.credit).sum();
-    let unbalanced = total_debit != total_credit;
+    // Débits moins crédits, en somme bornée : `validate` ne juge cette écriture
+    // qu'une fois complétée (#1310).
+    let gap = somme_bornee(entry.lines.iter().flat_map(|l| [l.debit, -l.credit]))
+        .map_err(ConversionErrorKind::Core)?;
+    let unbalanced = !gap.is_zero();
 
     // A31 : la ligne calculée et une ligne portée, jamais les deux.
     if complete_difference && let Some(&line) = difference_lines.first() {
@@ -912,7 +923,7 @@ async fn complete_entry(
         return Ok(());
     };
     // Complétée seulement si le compte en devise est au débit net.
-    let holder_at_debit = net_on(entry, holder) > Decimal::ZERO;
+    let holder_at_debit = net_on(entry, holder).map_err(ConversionErrorKind::Core)? > Decimal::ZERO;
     if difference_lines.is_empty() && !holder_at_debit {
         return Ok(());
     }
@@ -968,7 +979,6 @@ async fn complete_entry(
     // La ligne calculée, en dernière ligne : |Σ débit − Σ crédit| (frais
     // compris), au crédit du compte de gains si les débits l'emportent, au
     // débit du compte de pertes sinon.
-    let gap = total_debit - total_credit;
     // Au-delà de DECIMAL(19,4) l'INSERT échouerait en 500 : refusé ici en 400
     // (revue de code P2, 37-3b-CR-P2-2, ex CR-P1-21).
     // Même borne que le CHF d'une ligne en devise (`> FX_CHF_MAX`, 37-3a).

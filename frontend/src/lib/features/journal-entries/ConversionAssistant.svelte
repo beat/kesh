@@ -51,7 +51,6 @@
 		foreignLineProblem,
 		monthOf,
 		newForeign,
-		rateIndicator,
 		syncDerivedChf,
 		takeExpectedAfcRate,
 		type LineForeign
@@ -59,7 +58,7 @@
 	import { conversionField, planConversion, type ConversionBlocker, type ConversionColumn } from './conversion';
 	import { foreignProblemMessage, fxRefusalMessage, isFxRefusalCode, refusalEntry, refusalLine } from './fx-refusals';
 	import type { LookupResult, RateLookupCache } from './rate-lookup';
-	import { formatForeignAmount, formatRate } from './fx-display';
+	import { formatForeignAmount, formatRate, rateIndicatorLabel } from './fx-display';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 
 	interface Props {
@@ -257,17 +256,6 @@
 		if (f.chfEntry !== null) return f.chfEntry;
 		const line = syncDerivedChf({ accountId: 0, debit: '', credit: '', foreign: f });
 		return line.debit !== '' ? line.debit : line.credit;
-	}
-
-	function indicator(f: LineForeign): string {
-		const ind = rateIndicator(f);
-		if (ind.kind === 'afc') return i18nMsg('journal-entries-fx-indicator-afc', 'AFC');
-		if (ind.kind === 'saisi') {
-			return ind.source === null
-				? i18nMsg('journal-entries-fx-indicator-saisi', 'cours saisi')
-				: i18nMsg('journal-entries-fx-indicator-saisi-source', 'cours saisi ({ $source })', { source: ind.source });
-		}
-		return i18nMsg('journal-entries-fx-indicator-manual', 'manuel');
 	}
 
 	function addFee(side: 'debit' | 'credit') {
@@ -569,7 +557,7 @@
 							}))}
 					/>
 				</label>
-				<span class="pb-2 text-xs text-text-muted" data-testid="conversion-{side}-indicator">{indicator(f)}</span>
+				<span class="pb-2 text-xs text-text-muted" data-testid="conversion-{side}-indicator">{rateIndicatorLabel(f)}</span>
 			</div>
 			<label class="block text-sm">
 				CHF

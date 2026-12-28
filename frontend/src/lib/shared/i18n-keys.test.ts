@@ -2101,7 +2101,8 @@ const ATTENDU = {
 	// **6812**, relevé par la garde après la dernière fusion (« expected 6812 to be 6790 »).
 	// + 1 = **6813** — règle archivée, liste non relue.
 	// Story 125-3 : + 5, les avis de période d'un relevé et la date d'une facture après son import.
-	sitesTotal: 6818,
+	// Lot 5D de l'epic de solde : − 4 (#1322, l'indicateur du cours écrit une seule fois) = **6765**, relevé par la garde.
+	sitesTotal: 6814,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

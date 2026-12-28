@@ -8,6 +8,8 @@
 import Big from 'big.js';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { formatSwissAmount } from './balance';
+import { decimals } from './fx';
+import { rateIndicator, type LineForeign } from './fx-lines';
 import type { ForeignLineResponse, JournalEntryResponse } from './journal-entries.types';
 
 /** La provenance d'un cours, traduite. */
@@ -22,12 +24,23 @@ export function rateSourceLabel(source: ForeignLineResponse['rateSource']): stri
 	}
 }
 
+/** L'indicateur du cours d'une ligne saisie : « AFC », « cours saisi (source) » ou « manuel ». */
+export function rateIndicatorLabel(f: LineForeign): string {
+	const ind = rateIndicator(f);
+	if (ind.kind === 'afc') return i18nMsg('journal-entries-fx-indicator-afc', 'AFC');
+	if (ind.kind === 'saisi') {
+		return ind.source === null
+			? i18nMsg('journal-entries-fx-indicator-saisi', 'cours saisi')
+			: i18nMsg('journal-entries-fx-indicator-saisi-source', 'cours saisi ({ $source })', { source: ind.source });
+	}
+	return i18nMsg('journal-entries-fx-indicator-manual', 'manuel');
+}
+
 /** Le montant en devise : deux décimales, quatre s'il en porte plus. */
 export function formatForeignAmount(amount: string): string {
 	try {
 		const b = new Big(amount);
-		const decimals = Math.max(0, b.c.length - b.e - 1) > 2 ? 4 : 2;
-		return formatSwissAmount(b, decimals);
+		return formatSwissAmount(b, decimals(b) > 2 ? 4 : 2);
 	} catch {
 		return amount;
 	}

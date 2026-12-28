@@ -1134,3 +1134,76 @@ async fn reglage_motif_et_echeance_sur_la_ligne_lue(pool: MySqlPool) {
     let cle: Option<String> = sqlx::Row::try_get(&plan[0], "key").unwrap();
     assert_eq!(cle.as_deref(), Some("PRIMARY"));
 }
+
+/// #1287 — un battement d'activité qui croise un import d'installation attend
+/// la fin de l'import, sans interblocage : ni l'un ni l'autre n'est défait.
+///
+/// L'import vide `refresh_tokens` puis y remet les sessions de la sauvegarde,
+/// dans une transaction. Une écriture du battement qui chercherait la session
+/// par son jeton attendrait sur l'index des jetons et bloquerait l'insertion
+/// d'une session voisine : MariaDB défaisait alors l'une des deux (1213). Par
+/// la clé primaire (`SET_IDLE_DEADLINE_SQL`), rien ne barre l'insertion.
+#[sqlx::test(migrations = "./test-schema")]
+async fn battement_pendant_un_import_attend_sans_interblocage(pool: MySqlPool) {
+    use kesh_db::test_fixtures::attendre_une_requete_en_cours;
+    let company_id = create_test_company(&pool).await;
+    let user_id = create_test_user(&pool, "tina", company_id).await;
+    let now = Utc::now().naive_utc();
+    let echeance = (Utc::now() + ChronoDuration::hours(1)).naive_utc();
+    let session = refresh_tokens::create(
+        &pool,
+        NewRefreshToken {
+            user_id,
+            token: make_token_uuid(),
+            expires_at: echeance,
+            remember_device: false,
+        },
+    )
+    .await
+    .unwrap();
+
+    let mut import = pool.begin().await.unwrap();
+    sqlx::query("DELETE FROM refresh_tokens")
+        .execute(&mut *import)
+        .await
+        .unwrap();
+
+    let (pool_b, s) = (pool.clone(), session.clone());
+    let battement = tokio::spawn(async move {
+        refresh_tokens::set_idle_deadline(&pool_b, &s, echeance + ChronoDuration::hours(1), now)
+            .await
+    });
+    assert!(
+        attendre_une_requete_en_cours(&pool, &["UPDATE refresh_tokens"], || {
+            battement.is_finished()
+        })
+        .await,
+        "le battement doit attendre l'import"
+    );
+
+    // Les sessions de la sauvegarde, dont une empreinte plus petite et une plus
+    // grande que celle de la session effacée.
+    for (id, empreinte) in [
+        (1000_i64, "00000000-0000-0000-0000-000000000000"),
+        (1001, "ffffffff-ffff-ffff-ffff-ffffffffffff"),
+    ] {
+        sqlx::query(
+            "INSERT INTO refresh_tokens (id, user_id, token, expires_at) VALUES (?, ?, ?, ?)",
+        )
+        .bind(id)
+        .bind(user_id)
+        .bind(empreinte)
+        .bind(echeance)
+        .execute(&mut *import)
+        .await
+        .expect("l'import n'est pas défait");
+    }
+    import.commit().await.expect("l'import se termine");
+
+    let ecrite = tokio::time::timeout(std::time::Duration::from_secs(20), battement)
+        .await
+        .unwrap()
+        .unwrap()
+        .expect("le battement n'est pas défait");
+    assert!(!ecrite, "la session n'existe plus : 401, et non 500");
+}

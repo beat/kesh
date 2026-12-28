@@ -51,7 +51,7 @@ BigDiv.DP = 30;
 BigDiv.RM = Big.roundHalfUp;
 
 /** Nombre de décimales d'un `Big` normalisé (zéros terminaux ignorés). */
-function decimals(b: Big): number {
+export function decimals(b: Big): number {
 	// `c` : chiffres sans zéros terminaux ; `e` : exposant décimal du premier.
 	return Math.max(0, b.c.length - b.e - 1);
 }

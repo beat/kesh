@@ -4,7 +4,7 @@
  *
  * Contrat des lignes : celui du formulaire d'écriture — le montant en devise et
  * le sens vivent dans `foreign`, `debit`/`credit` ne portent que le CHF dérivé
- * (`round(montant × cours, 2)`, {@link syncRow}). Une ligne en devise dont le
+ * (`round(montant × cours, 2)`, {@link syncDerivedChf}). Une ligne en devise dont le
  * montant est saisi sans CHF calculable est **incomplète** : jamais retirée en
  * silence du corps, elle désactive l'envoi.
  *
@@ -24,6 +24,7 @@ import {
 	commitChfEntry,
 	foreignChf,
 	foreignLineProblem,
+	syncDerivedChf,
 	type LineForeign,
 	type LookupOutcome,
 } from '$lib/features/journal-entries/fx-lines';
@@ -34,17 +35,6 @@ export interface FxGridRow {
 	debit: string;
 	credit: string;
 	foreign?: LineForeign;
-}
-
-/** Pose sur la ligne le CHF dérivé de sa partie en devise (sans effet sur une ligne CHF). */
-export function syncRow<T extends FxGridRow>(row: T): T {
-	const f = row.foreign;
-	if (!f) return row;
-	const r = foreignChf(f);
-	const chf = r !== null && r.ok ? r.value.toFixed(2) : '';
-	row.debit = f.side === 'debit' ? chf : '';
-	row.credit = f.side === 'credit' ? chf : '';
-	return row;
 }
 
 /** Une ligne en devise saisie (montant ou CHF) mais sans CHF calculable : incomplète. */
@@ -79,14 +69,14 @@ export function rowForeignPayload(row: FxGridRow): ForeignLineRequest | null {
 export function setRowAmount<T extends FxGridRow>(row: T, side: 'debit' | 'credit', value: string): T {
 	if (!row.foreign) return row;
 	row.foreign = { ...row.foreign, side, amount: value, chfEntry: null, chfError: null };
-	return syncRow(row);
+	return syncDerivedChf(row);
 }
 
 /** Le cours saisi. */
 export function setRowRate<T extends FxGridRow>(row: T, value: string): T {
 	if (!row.foreign) return row;
 	row.foreign = { ...row.foreign, rate: value, rateProposed: false, touched: true, chfEntry: null, chfError: null };
-	return syncRow(row);
+	return syncDerivedChf(row);
 }
 
 /** Le CHF saisi (cours OU CHF) : le cours s'en déduit (`rateFromChf`). */
@@ -94,14 +84,14 @@ export function setRowChf<T extends FxGridRow>(row: T, value: string): T {
 	if (!row.foreign) return row;
 	// Les grilles envoient toujours `manual` : aucun cours `afc` n'est repris (A32 ne s'applique pas).
 	row.foreign = applyChfEntry({ ...row.foreign, afcRate: null, afcMonth: null }, value, '');
-	return syncRow(row);
+	return syncDerivedChf(row);
 }
 
 /** Le champ CHF quitte le focus (`commitChfEntry`). */
 export function commitRowChf<T extends FxGridRow>(row: T): T {
 	if (!row.foreign) return row;
 	row.foreign = commitChfEntry(row.foreign);
-	return syncRow(row);
+	return syncDerivedChf(row);
 }
 
 /** La valeur affichée dans le champ CHF d'une ligne en devise. */
@@ -159,7 +149,7 @@ export function applyOpeningLookup<T extends FxGridRow>(row: T, proposal: Openin
 			rate: f.rateProposed ? new Big(outcome.rate.rate).toFixed() : f.rate,
 		};
 	}
-	return syncRow(row);
+	return syncDerivedChf(row);
 }
 
 /**
