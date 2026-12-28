@@ -475,7 +475,8 @@ pub async fn list_by_company_paginated(
     items_qb.push(query.sort_by.as_sql_column());
     items_qb.push(" ");
     items_qb.push(query.sort_direction.as_sql_keyword());
-    items_qb.push(" LIMIT ");
+    // Deux homonymes gardent leur ordre d'une page à l'autre.
+    items_qb.push(", id LIMIT ");
     items_qb.push_bind(query.limit);
     items_qb.push(" OFFSET ");
     items_qb.push_bind(query.offset);

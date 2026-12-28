@@ -3,6 +3,7 @@
 -->
 <script lang="ts">
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { Pagination } from '$lib/components/ui/pagination';
 	import { onMount } from 'svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { authState } from '$lib/app/stores/auth.svelte';
@@ -27,15 +28,41 @@
 	let showForm = $state(false);
 	let editingRule = $state<ReconciliationRule | null>(null);
 
+	/** La taille d'une page (#2327) : la liste s'arrêtait à la deux centième règle sans le dire. */
+	const PAGE_SIZE = 50;
+	let total = $state(0);
+	let offset = $state(0);
+	// Jeton : seule la dernière lecture demandée pose son résultat.
+	let seq = 0;
+
+	/** Lit la page de rang `off`, qui ne remplace la page affichée qu'une fois lue. */
+	async function readPage(off: number): Promise<void> {
+		const mySeq = ++seq;
+		const res = await listRules(off / PAGE_SIZE + 1, PAGE_SIZE);
+		if (mySeq !== seq) return;
+		// La page demandée n'existe plus : lire la dernière qui reste.
+		const last = Math.floor((res.total - 1) / PAGE_SIZE) * PAGE_SIZE;
+		if (res.items.length === 0 && res.total > 0 && last < off) return readPage(last);
+		rules = res.items;
+		total = res.total;
+		offset = off;
+	}
+
+	/** Change de page, la liste restant affichée ; un refus se dit au-dessus d'elle. */
+	async function goTo(off: number): Promise<void> {
+		loadError = null;
+		try {
+			await readPage(off);
+		} catch (e: unknown) {
+			loadError = errorMessageOf(e);
+		}
+	}
+
 	async function loadAll() {
 		loading = true;
 		loadError = null;
 		try {
-			const [rulesResp, accountsResp] = await Promise.all([
-				listRules(1, 200),
-				fetchAccounts(),
-			]);
-			rules = rulesResp.items;
+			const [, accountsResp] = await Promise.all([readPage(offset), fetchAccounts()]);
 			accounts = accountsResp;
 		} catch (e: unknown) {
 			loadError = errorMessageOf(e);
@@ -110,5 +137,17 @@
 		</p>
 	{:else}
 		<RulesList {rules} {accounts} {canWrite} onEdit={handleEdit} onRefresh={loadAll} />
+		{#if rules.length > 0}
+			<Pagination
+				{total}
+				{offset}
+				limit={PAGE_SIZE}
+				count={total > 1
+					? i18nMsg('reconciliation-rules-count-other', '{ $count } règles', { count: total })
+					: i18nMsg('reconciliation-rules-count-one', '{ $count } règle', { count: total })}
+				onoffset={(o) => void goTo(o)}
+				data-testid="rules"
+			/>
+		{/if}
 	{/if}
 </div>

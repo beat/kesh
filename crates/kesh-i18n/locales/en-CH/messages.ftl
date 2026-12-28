@@ -1839,6 +1839,8 @@ bank-import-profile-labels-delete = Delete
 bank-import-profile-labels-confirm-delete = Delete this profile?
 bank-import-profile-labels-new-profile = New profile
 bank-import-profile-labels-no-profiles = No bank profile configured.
+bank-import-profile-list-count-one = { $count } profile
+bank-import-profile-list-count-other = { $count } profiles
 # Story 114-4 (#1776, #2210) — séparateurs, encodage et légendes des colonnes du profil CSV.
 bank-import-profile-labels-field-separator-semicolon = ; (semicolon)
 bank-import-profile-labels-field-separator-comma = , (comma)
@@ -2357,6 +2359,8 @@ bank-accounts-toast-opening-success = Opening entry no. { $number } of { $date }
 reconciliation-rules-page-title = Reconciliation rules
 reconciliation-rules-loading = Loading…
 reconciliation-rules-labels-empty = No rule configured.
+reconciliation-rules-count-one = { $count } rule
+reconciliation-rules-count-other = { $count } rules
 reconciliation-rules-labels-label = Label
 reconciliation-rules-labels-match-type = Type
 reconciliation-rules-labels-match-value = Value

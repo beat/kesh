@@ -49,6 +49,7 @@
 	import DocumentPreview from '$lib/features/imported-supplier-invoices/DocumentPreview.svelte';
 	import { listContacts } from '$lib/features/contacts/contacts.api';
 	import type { ContactResponse } from '$lib/features/contacts/contacts.types';
+	import { readAllPages } from '$lib/shared/utils/read-all-pages';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	// fx-filtre-comptes : exempté — passe les comptes à `SupplierInvoiceForm`, qui
 	// filtre à son entrée.
@@ -136,14 +137,14 @@
 								if (estIntrouvable(e)) return 'gone' as const;
 								throw e;
 							});
-			const [contactsRes, accountsRes, ratesRes, projectsRes, lu] = await Promise.all([
-				listContacts({ isSupplier: true, limit: 200 }),
+			const [allSuppliers, accountsRes, ratesRes, projectsRes, lu] = await Promise.all([
+				readAllPages((offset, limit) => listContacts({ isSupplier: true, limit, offset })),
 				fetchAccounts(),
 				getVatRates(todayLocal()),
 				listProjects(), // actifs uniquement (includeArchived=false)
 				lectureDocument,
 			]);
-			suppliers = contactsRes.items;
+			suppliers = allSuppliers;
 			expenseAccounts = accountsRes.filter(
 				(a) => a.accountType === 'Expense' && a.active && a.postable,
 			); // 14-3b : compte de charge posté à la validation de facture fournisseur

@@ -31,6 +31,7 @@
 	} from './bank-import.types';
 	import type { BankProfile } from './bank-profile.types';
 	import { listBankProfiles } from './bank-profile.api';
+	import { readAllPages } from '$lib/shared/utils/read-all-pages';
 	import BankProfileSelector from './BankProfileSelector.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -137,10 +138,13 @@
 	async function loadProfiles(): Promise<void> {
 		const mySeq = ++profilesSeq;
 		try {
-			const list = await listBankProfiles(1, 50);
+			// Tous les profils (#2326) : au-delà d'une page, un profil manquait au choix sans que rien le dise.
+			const list = await readAllPages((offset, limit) =>
+				listBankProfiles(Math.floor(offset / limit) + 1, limit),
+			);
 			if (mySeq !== profilesSeq) return;
-			availableProfiles = list.items;
-			if (bankProfileId !== null && !list.items.some((p) => p.id === bankProfileId)) {
+			availableProfiles = list;
+			if (bankProfileId !== null && !list.some((p) => p.id === bankProfileId)) {
 				bankProfileId = null;
 			}
 		} catch {

@@ -54,6 +54,7 @@
 	} from '$lib/features/supplier-invoices/supplier-invoice-form';
 	import { getContact, listContacts } from '$lib/features/contacts/contacts.api';
 	import type { ContactResponse } from '$lib/features/contacts/contacts.types';
+	import { readAllPages } from '$lib/shared/utils/read-all-pages';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	// fx-filtre-comptes : exempté — passe les comptes à `SupplierInvoiceForm`, qui
 	// filtre à son entrée.
@@ -109,9 +110,9 @@
 			// les taux se chargent APRÈS elle, par la même promesse (une seule lecture de la
 			// facture), les autres lectures restant parallèles.
 			const factureP = getSupplierInvoice(id);
-			const [inv, contactsRes, accountsRes, ratesRes, projectsRes] = await Promise.all([
+			const [inv, allSuppliers, accountsRes, ratesRes, projectsRes] = await Promise.all([
 				factureP,
-				listContacts({ isSupplier: true, limit: 200 }),
+				readAllPages((offset, limit) => listContacts({ isSupplier: true, limit, offset })),
 				fetchAccounts(),
 				factureP.then((f) => getVatRates(f.invoiceDate)),
 				listProjects(true), // archivés compris : le projet d'un brouillon reste lisible
@@ -126,7 +127,7 @@
 				await goto(`/supplier-invoices/${id}`);
 				return;
 			}
-			let list = contactsRes.items;
+			let list = allSuppliers;
 			// Le fournisseur du brouillon reste sélectionnable, même hors de la liste.
 			if (!list.some((c) => c.id === inv.contactId)) {
 				try {
