@@ -50,8 +50,6 @@
 	import { listContacts } from '$lib/features/contacts/contacts.api';
 	import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
-	// fx-filtre-comptes : exempté — passe les comptes à `SupplierInvoiceForm`, qui
-	// filtre à son entrée.
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	// Story tva1-2b (#395, AC-3, C-2-9, C-2-12) : la liste des taux de la date initiale du
 	// formulaire (le jour même, pièce importée comprise : elle ne porte aucune date), par le
@@ -88,6 +86,8 @@
 	let doc = $state<ImportedSupplierInvoice | null>(null);
 
 	let suppliers = $state<ContactResponse[]>([]);
+	// fx-filtre-comptes : exempté — passe les comptes à `SupplierInvoiceForm`, qui
+	// filtre à son entrée.
 	let expenseAccounts = $state<AccountResponse[]>([]);
 	let vatRates = $state<VatRateResponse[]>([]);
 	let projects = $state<ProjectResponse[]>([]);

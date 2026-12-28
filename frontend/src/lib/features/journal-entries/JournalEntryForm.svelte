@@ -119,6 +119,10 @@
 	import { freezeCauseLabel } from './edit-permission-messages';
 
 	interface Props {
+		// fx-filtre-comptes : exempté — le formulaire d'écriture saisit en devise : son
+		// sélecteur offre les comptes en devise si la société est multi-devises
+		// (`excludeForeignCurrency={!multiCurrency}`), restreints
+		// à une devise par écriture (R7, `allowedCurrencies`).
 		accounts: AccountResponse[];
 		accountsLoadError: boolean;
 		/** Story 89-8 (D3-bis) : relance le seul chargement des comptes (« Réessayer »). Obligatoire : un relais oublié ne se compile pas. */
@@ -197,10 +201,6 @@
 		rateLookup = undefined,
 		vatCodes = []
 	}: Props = $props();
-	// fx-filtre-comptes : exempté — le formulaire d'écriture saisit en devise : son
-	// sélecteur offre les comptes en devise si la société est multi-devises
-	// (`excludeForeignCurrency={!multiCurrency}`), restreints
-	// à une devise par écriture (R7, `allowedCurrencies`).
 
 	const isEdit = $derived(initialEntry !== null);
 

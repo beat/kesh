@@ -67,7 +67,6 @@
 	import ProjectReturnView from '$lib/features/reports/ProjectReturnView.svelte';
 	import { listProjects } from '$lib/features/projects/projects.api';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
-	// fx-filtre-comptes : exempté — rapports (consultation, comptes en devise compris).
 	import { letterableAccountIds as letterableIdsOf } from '$lib/features/open-items/open-items';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import type { ProjectResponse } from '$lib/features/projects/projects.types';
@@ -153,6 +152,7 @@
 	 * clé de requête ; tout geste qui écrit une adresse sans `entryId` la retire (`writeUrl`).
 	 */
 	let ledgerTarget = $state<{ key: string; entryId: number } | null>(null);
+	// fx-filtre-comptes : exempté — rapports (consultation, comptes en devise compris).
 	let accounts = $state<AccountResponse[]>([]);
 	// Export CSV réservé Comptable+ (D24) — inutile d'afficher un bouton qui prendra 403.
 	const canManage = $derived(

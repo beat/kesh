@@ -60,6 +60,9 @@
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 
 	interface Props {
+		// fx-filtre-comptes : exempté — l'assistant choisit ses comptes en devise par
+		// devise (37-3b, AC-2 bis) : `excludeForeignCurrency={false}` ; les frais n'offrent
+		// que le CHF et la devise de leur colonne.
 		accounts: AccountResponse[];
 		accountsLoadError?: boolean;
 		/** Story 89-8 (D3-bis) : relance le seul chargement des comptes (« Réessayer »). Obligatoire : un relais oublié ne se compile pas. */
@@ -79,9 +82,6 @@
 		cache,
 		onDone
 	}: Props = $props();
-	// fx-filtre-comptes : exempté — l'assistant choisit ses comptes en devise par
-	// devise (37-3b, AC-2 bis) : `excludeForeignCurrency={false}` ; les frais n'offrent
-	// que le CHF et la devise de leur colonne.
 
 	const today = todayLocal();
 	let debitCol = $state<ConversionColumn>({ date: today, accountId: null, foreign: null, fees: [] });

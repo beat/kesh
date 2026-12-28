@@ -133,8 +133,6 @@
 	} from './already-booked';
 	import { formatAmountString } from '$lib/features/open-items/open-items-labels';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
-	// fx-filtre-comptes : exempté — passe les comptes aux modales de rapprochement,
-	// filtrées par `counterpartyAccounts`.
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { listBankAccounts } from '$lib/features/bank-accounts/bank-accounts.api';
 	// Story 82-5b (AC-3, AC-4) — le code TVA d'un candidat de règle : le composant partagé de la
@@ -194,6 +192,8 @@
 	// Story 43-3 (#823) — modale du règlement groupé.
 	let groupOpen = $state(false);
 	let groupProposal = $state<ReconciliationProposal | null>(null);
+	// fx-filtre-comptes : exempté — passe les comptes aux modales de rapprochement,
+	// filtrées par `counterpartyAccounts`.
 	let accounts = $state<AccountResponse[]>([]);
 	// γ refactor BS1 — checkbox tx-level top-1 only : selected = Set<txId>
 	// (l'invoiceId top-1 est ré-extrait au moment du submit).

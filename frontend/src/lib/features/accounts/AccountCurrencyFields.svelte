@@ -19,8 +19,6 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { withCurrentAccount } from './account-options';
 	import type { AccountResponse } from './accounts.types';
-	// fx-filtre-comptes : exempté — propose les comptes de différence de change par
-	// `fxDifferenceAccountOptions`, qui ne garde que des comptes en CHF (37-1).
 	import {
 		fxAccountsFor,
 		fxDifferenceAccountOptions,
@@ -30,6 +28,8 @@
 
 	interface Props {
 		form: AccountCurrencyForm;
+		// fx-filtre-comptes : exempté — propose les comptes de différence de change par
+		// `fxDifferenceAccountOptions`, qui ne garde que des comptes en CHF (37-1).
 		accounts: AccountResponse[];
 		company: Pick<CompanyJson, 'fxGainAccountId' | 'fxLossAccountId'>;
 		/** Préfixe des `id` et `data-testid` (`account-create` / `account-edit`). */

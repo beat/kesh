@@ -11,8 +11,6 @@
   couple de la section). La liste des comptes (numéros de l'avis des comptes désignés) ne dépend
   pas de la période : lue au plus une fois par montage, et seulement si l'avis s'affiche.
 
-  fx-filtre-comptes : exempté — simple recherche des numéros des comptes désignés de l'avis (lecture seule), ce n'est pas un sélecteur de compte : aucune saisie ne s'y fait.
-
   Aucun calcul hors du pied de la liste (somme décimale exacte, `sumAmounts`) ; la différence est
   celle de la réponse, jamais recalculée.
 
@@ -129,6 +127,8 @@
 	$effect(() => {
 		if (!data || avisAffiches.length === 0 || comptesDemandes) return;
 		comptesDemandes = true;
+		// fx-filtre-comptes : exempté — simple recherche des numéros des comptes désignés de l'avis
+		// (lecture seule) : aucun compte ne s'y choisit.
 		fetchAccounts(true).then(
 			(comptes) => {
 				numeros = new Map(comptes.map((c) => [c.id, c.number]));

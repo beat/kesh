@@ -6,8 +6,6 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { notifySuccess } from '$lib/shared/utils/notify';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
-	// fx-filtre-comptes : exempté — les soldes d'ouverture se saisissent aussi sur les
-	// comptes en devise (C-37-5, 37-3b AC-1).
 	import { accountRoleKey, type AccountResponse } from '$lib/features/accounts/accounts.types';
 	import {
 		completeOpeningBalances,
@@ -71,6 +69,8 @@
 	let loading = $state(true);
 	let statusError = $state(false);
 	let status = $state<OpeningBalancesStatus | null>(null);
+	// fx-filtre-comptes : exempté — les soldes d'ouverture se saisissent aussi sur les
+	// comptes en devise (C-37-5, 37-3b AC-1).
 	let accounts = $state<AccountResponse[]>([]);
 
 	// Grille : une ligne par compte de bilan, montants en string décimale.

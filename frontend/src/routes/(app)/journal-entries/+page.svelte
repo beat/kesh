@@ -13,8 +13,6 @@
 	import Big from 'big.js';
 	import { i18nMsg } from '$lib/features/onboarding/onboarding.svelte';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
-	// fx-filtre-comptes : exempté — liste des écritures (libellés, filtre par compte)
-	// et formulaire d'écriture, qui saisit en devise (37-3b, AC-4).
 	import { listProjects } from '$lib/features/projects/projects.api';
 	import type { ProjectResponse } from '$lib/features/projects/projects.types';
 	// Story 81-5a (AC-1) — les codes TVA de la société (liste sans date, inactifs compris).
@@ -62,6 +60,8 @@
 
 	let mode = $state<Mode>('list');
 	let entries = $state<JournalEntryResponse[]>([]);
+	// fx-filtre-comptes : exempté — liste des écritures (libellés, filtre par compte)
+	// et formulaire d'écriture, qui saisit en devise (37-3b, AC-4).
 	let accounts = $state<AccountResponse[]>([]);
 	let accountsLoadError = $state(false);
 	// Comptes analytiques actifs pour le tag par-ligne (Epic 19, Story 19-2).

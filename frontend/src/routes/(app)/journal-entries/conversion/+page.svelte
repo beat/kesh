@@ -12,8 +12,6 @@
 	import { todayLocal } from '$lib/shared/utils/local-date';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
-	// fx-filtre-comptes : exempté — passe les comptes à l'assistant Conversion, qui
-	// choisit ses comptes en devise par devise (37-3b, AC-2 bis).
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { fetchCompanyCurrent } from '$lib/features/settings/settings.api';
 	import type { CompanyJson } from '$lib/features/settings/settings.types';
@@ -23,6 +21,8 @@
 	import { createRateLookupCache } from '$lib/features/journal-entries/rate-lookup';
 	import ConversionAssistant from '$lib/features/journal-entries/ConversionAssistant.svelte';
 
+	// fx-filtre-comptes : exempté — passe les comptes à l'assistant Conversion, qui
+	// choisit ses comptes en devise par devise (37-3b, AC-2 bis).
 	let accounts = $state<AccountResponse[]>([]);
 	let accountsLoadError = $state(false);
 	let company = $state<CompanyJson | null>(null);
