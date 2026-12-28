@@ -128,7 +128,7 @@ describe('RulesList — la contrepartie ouvre le grand livre (Story 56-3, AC-4)'
 		vi.clearAllMocks();
 		resetLinkPeriodCache();
 		authState.login({ userId: '1', username: 'a', role: 'Admin', expiresIn: 900 }, { broadcast: false });
-		// Un seul exercice : `{ today }` le rend, qu'il contienne le jour ou non (le plus récent).
+		// Un seul exercice : `{ today }` le rend, qu'il contienne le jour ou non.
 		vi.mocked(listFiscalYears).mockResolvedValue([
 			{ id: 1, name: '2026', startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open' } as FiscalYearResponse,
 		]);

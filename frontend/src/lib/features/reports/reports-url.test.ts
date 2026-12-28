@@ -24,6 +24,8 @@ describe('reports-url — lecture (D5)', () => {
 	it('chaque paramètre valide est lu', () => {
 		expect(lire('tab=balance-sheet&fy=2&from=2026-01-01&to=2026-03-31')).toEqual({
 			tab: 'balance-sheet',
+			project: null,
+			mode: null,
 			fy: 2,
 			from: '2026-01-01',
 			to: '2026-03-31',
@@ -34,6 +36,8 @@ describe('reports-url — lecture (D5)', () => {
 		});
 		expect(lire('tab=general-ledger&accountId=17&from=2026-01-01&to=2026-12-31&includeZero=1')).toEqual({
 			tab: 'general-ledger',
+			project: null,
+			mode: null,
 			fy: null,
 			from: '2026-01-01',
 			to: '2026-12-31',
@@ -91,9 +95,26 @@ describe('reports-url — écriture canonique', () => {
 		'tab=general-ledger&from=2026-01-01&to=2026-12-31',
 		'tab=aged-receivables',
 		'tab=project-expenses',
+		'tab=project-expenses&project=5&mode=fiscal_year&fy=2&from=2026-01-01&to=2026-12-31',
+		'tab=project-return&project=5&mode=cumulative',
+		'tab=project-return&project=5',
 	])('aller-retour : build(parse(%s)) est l’URL elle-même', (s) => {
 		const p = lire(s);
 		expect(buildReportSearch({ ...p, tab: p.tab! })).toBe(s);
+	});
+
+	it('#1729 — compte analytique et mode : jugés seuls, propres à leurs deux onglets', () => {
+		expect(lire('tab=project-expenses&project=5&mode=fiscal_year&fy=2&from=2026-01-01&to=2026-12-31')).toMatchObject({
+			project: 5, mode: 'fiscal_year', fy: 2, from: '2026-01-01', to: '2026-12-31',
+		});
+		// le mode cumulé n'a pas de période
+		expect(lire('tab=project-return&project=5&mode=cumulative&from=2026-01-01&to=2026-12-31')).toMatchObject({
+			project: 5, mode: 'cumulative', from: null, to: null,
+		});
+		expect(lire('tab=project-expenses&project=-5&mode=cumulative')).toMatchObject({ project: null, mode: null });
+		expect(lire('tab=project-expenses&project=5&mode=xyz')).toMatchObject({ project: 5, mode: null, from: null });
+		expect(lire('tab=balance-sheet&project=5&mode=cumulative')).toMatchObject({ project: null, mode: null });
+		expect(buildReportSearch({ tab: 'balance-sheet', project: 5, mode: 'cumulative' })).toBe('tab=balance-sheet');
 	});
 
 	it('ledgerHref rend la même chaîne qu’avant (AC-6, trois cas)', () => {

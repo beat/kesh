@@ -5,6 +5,7 @@
 // saisie (`input`). Les définitions sont celles de la fiche, § Conception.
 
 import { describe, it, expect } from 'vitest';
+import trimCases from './company-trim-cases.json';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -501,5 +502,27 @@ describe('les accents composés du serveur (NFC)', () => {
 	it('nom de la société : saisie décomposée, relu composé → already-saved', () => {
 		const r = companyEditConflict({ name: 'Ancien' }, { name: compose }, { name: decompose }, ['name'], NAME_NORMALIZERS);
 		expect(r.kind).toBe('already-saved');
+	});
+});
+
+// #992 — `trim()` et `str::trim` ne retirent pas les mêmes blancs (U+FEFF, U+0085) : la table est aussi
+// lue par le serveur (`helpers.rs`).
+describe('#992 — les blancs de bord de l’écran et du serveur', () => {
+	it.each(trimCases.cases.map((c) => [JSON.stringify(c.raw), c] as const))(
+		'%s : la forme de l’écran, égale à celle de la valeur rangée',
+		(_label, c) => {
+			expect(normalizeCompanyValue(c.raw)).toBe(c.screen);
+			expect(normalizeCompanyValue(c.server)).toBe(c.screen);
+		},
+	);
+
+	it('une saisie bordée de U+0085 ou de U+FEFF, déjà enregistrée : already-saved, non un conflit', () => {
+		for (const c of trimCases.cases.filter((x) => x.screen === 'Atelier' && x.raw !== 'Atelier')) {
+			const r = companyEditConflict({ name: 'Ancien' }, { name: c.server }, { name: c.raw }, ['name'], NAME_NORMALIZERS);
+			expect(r.kind, JSON.stringify(c.raw)).toBe('already-saved');
+			// la page envoie la forme rognée : c'est elle qui revient
+			const envoyee = companyEditConflict({ name: 'Ancien' }, { name: c.screen }, { name: c.raw }, ['name'], NAME_NORMALIZERS);
+			expect(envoyee.kind, JSON.stringify(c.raw)).toBe('already-saved');
+		}
 	});
 });

@@ -46,7 +46,7 @@ describe('fiscalYearBoundsFor (pure)', () => {
 		expect(fiscalYearBoundsFor(FYS, { date: '2025-07-01' })).toEqual({ from: '2025-07-01', to: '2026-06-30' });
 		expect(fiscalYearBoundsFor(FYS, { date: '2027-01-01' })).toBeNull();
 	});
-	it('{ today } : l’exercice courant, sinon le plus récent ; `null` pour une liste vide', () => {
+	it('{ today } : l’exercice courant, sinon le dernier terminé ; `null` pour une liste vide', () => {
 		expect(fiscalYearBoundsFor(FYS, { today: '2025-01-15' })?.from).toBe('2024-07-01');
 		expect(fiscalYearBoundsFor(FYS, { today: '2030-01-01' })?.from).toBe('2025-07-01');
 		expect(fiscalYearBoundsFor([], { today: '2025-01-15' })).toBeNull();

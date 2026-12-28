@@ -1,0 +1,17 @@
+{
+	"_doc": "#992 — les blancs de bord d'une valeur de la société, écrits une seule fois. Lue par company-conflict.test.ts et par le test du serveur (crates/kesh-api/src/helpers.rs). raw : la saisie ; server : ce que le serveur range (str::trim) ; screen : la forme que l'écran compare et envoie, que le serveur range telle quelle.",
+	"cases": [
+		{ "raw": "Atelier", "server": "Atelier", "screen": "Atelier" },
+		{ "raw": " \t\nAtelier du Lac\r\n ", "server": "Atelier du Lac", "screen": "Atelier du Lac" },
+		{ "raw": "\u00a0Atelier\u202f", "server": "Atelier", "screen": "Atelier" },
+		{ "raw": "\u1680\u2003Atelier\u2028\u2029\u205f\u3000", "server": "Atelier", "screen": "Atelier" },
+		{ "raw": "\u0085Atelier\u0085", "server": "Atelier", "screen": "Atelier" },
+		{ "raw": "\ufeffAtelier\ufeff", "server": "\ufeffAtelier\ufeff", "screen": "Atelier" },
+		{ "raw": " \ufeff\u0085 Atelier", "server": "\ufeff\u0085 Atelier", "screen": "Atelier" },
+		{ "raw": "\u0085", "server": "", "screen": "" },
+		{ "raw": "\ufeff", "server": "\ufeff", "screen": "" },
+		{ "raw": "\u200bAtelier", "server": "\u200bAtelier", "screen": "\u200bAtelier" },
+		{ "raw": "Ate\u0085lier\ufeffSA", "server": "Ate\u0085lier\ufeffSA", "screen": "Ate\u0085lier\ufeffSA" },
+		{ "raw": "", "server": "", "screen": "" }
+	]
+}

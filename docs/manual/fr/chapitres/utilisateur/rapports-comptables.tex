@@ -25,8 +25,8 @@ rapport précédent reste à l'écran, grisé, jusqu'à la réponse. Une périod
 écriture sur cette période.~» Si vous changez de nouveau la période avant la réponse, seule la dernière demande
 s'affiche. Seuls le \textbf{grand livre de tous les comptes} et les deux \textbf{rapports par compte
 analytique} gardent un bouton \emph{Générer}~; la balance âgée, arrêtée à ce jour, se charge à l'arrivée sur
-son onglet. Si un chargement échoue, le message d'erreur s'affiche~; pour le relancer, rechoisissez l'exercice,
-quittez de nouveau les dates, ou revenez sur l'onglet. Chaque rapport chargé est inscrit au journal d'audit, y
+son onglet. À l'ouverture de la page, l'exercice proposé est celui du jour, sinon le dernier terminé. Si un
+chargement échoue, le message d'erreur s'affiche avec \emph{Réessayer}, qui refait la même demande. Chaque rapport chargé est inscrit au journal d'audit, y
 compris ceux que vous quittez avant leur réponse~: un changement d'onglet ou de période en inscrit un de plus.
 
 L'en-tête du rapport dit la \textbf{période réelle} du rapport affiché~: «~Exercice 2025 --- du 01.01.2025 au
@@ -1300,8 +1300,9 @@ retrouvent~: chaque clic sur un onglet est une étape de l'historique (les flèc
 pas), et un rapport déjà affiché revient sans être rechargé --- sauf, au grand livre, si l'écriture désignée n'est pas parmi
 ses lignes chargées et n'y a pas déjà été cherchée~: il est alors redemandé autour d'elle. L'adresse se copie~: ouverte par un utilisateur
 connecté, ou rechargée, elle rouvre le même rapport avec ses réglages, sans autre geste. Elle retient le dernier
-rapport chargé, non des dates tapées et pas encore confirmées~; les rapports par compte analytique n'y portent
-que leur onglet. Arriver par le retour arrière ou par un lien pendant le chargement d'un autre rapport~: si le
+rapport chargé, non des dates tapées et pas encore confirmées~; pour un rapport par compte analytique, elle porte
+le compte, le mode et, en mode \emph{Exercice}, la période, dès que vous cliquez \emph{Générer}. Arriver par le retour arrière ou
+par un lien pendant le chargement d'un autre rapport~: si le
 rapport de l'adresse n'est pas déjà affiché, il se charge et l'autre chargement est abandonné~; revenir sur
 l'onglet abandonné le recharge. Le lien \emph{Rapports}
 du menu ramène au bilan.

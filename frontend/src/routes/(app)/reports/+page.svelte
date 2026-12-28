@@ -12,6 +12,10 @@
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { notifyError } from '$lib/shared/utils/notify';
 	import { estDateStockable } from '$lib/shared/utils/date-filtre';
+	import { todayInZurich } from '$lib/shared/utils/local-date';
+	import { Button } from '$lib/components/ui/button';
+	import { Notice } from '$lib/components/ui/notice';
+	import { defaultFiscalYearId } from '$lib/features/fiscal-years/fiscal-years.helpers';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import ReportSelector from '$lib/features/reports/ReportSelector.svelte';
 	import BalanceSheetView from '$lib/features/reports/BalanceSheetView.svelte';
@@ -52,6 +56,7 @@
 		buildReportSearch,
 		isClassicTab,
 		isGroupedReport,
+		isProjectReport,
 		parseReportUrl,
 		REPORT_TABS,
 		reportPart,
@@ -106,10 +111,14 @@
 	}
 	let { data }: { data: PageData } = $props();
 
-	// Story 55-1a (D15, AC-15) — les dates sont toujours remplies : à l'ouverture, les bornes du premier
-	// exercice ; l'exercice (`selectedFiscalYearId`) est DÉDUIT des dates (`etatDuMenu`), et garde sa
-	// dernière valeur quand elles sortent d'un exercice (« Plusieurs », « Hors exercice »).
-	const premierExercice = untrack(() => data.fiscalYears[0] ?? null);
+	// Story 55-1a (D15, AC-15) — les dates sont toujours remplies : à l'ouverture, les bornes de l'exercice
+	// en cours, sinon du dernier terminé (#995, la règle des liens de compte, 56-1) ; l'exercice
+	// (`selectedFiscalYearId`) est DÉDUIT des dates (`etatDuMenu`), et garde sa dernière valeur quand
+	// elles sortent d'un exercice (« Plusieurs », « Hors exercice »).
+	const premierExercice = untrack(() => {
+		const id = defaultFiscalYearId(data.fiscalYears, todayInZurich());
+		return data.fiscalYears.find((f) => f.id === id) ?? null;
+	});
 	let selectedFiscalYearId = $state<number | null>(premierExercice?.id ?? null);
 	let periodStart = $state(premierExercice?.startDate ?? '');
 	let periodEnd = $state(premierExercice?.endDate ?? '');
@@ -121,6 +130,8 @@
 	let activeTab = $state<TabId>('balance-sheet');
 	let loading = $state(false);
 	let errorMsg = $state<string | null>(null);
+	/** #1728 — ce que relance *Réessayer* : la demande en échec ; `null` si le message vient d'un autre geste. */
+	let retryLoad = $state<(() => void) | null>(null);
 
 	// Story 19-6a — état du rapport « Dépenses par projet ».
 	let projects = $state<ProjectResponse[]>([]);
@@ -157,6 +168,10 @@
 	let ledgerTarget = $state<{ key: string; entryId: number } | null>(null);
 	// fx-filtre-comptes : exempté — rapports (consultation, comptes en devise compris).
 	let accounts = $state<AccountResponse[]>([]);
+	/** Le libellé d'un compte analytique dans le menu, « (archivé) » s'il l'est, comme au grand livre. */
+	function projectLabel(p: ProjectResponse): string {
+		return `${p.code} — ${p.name}${p.archived ? ` (${i18nMsg('reports-ledger-archived', 'archivé')})` : ''}`;
+	}
 	// Export CSV réservé Comptable+ (D24) — inutile d'afficher un bouton qui prendra 403.
 	const canManage = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
@@ -166,7 +181,8 @@
 		activeTab === 'project-return' ? projectReturn !== null : projectExpenses !== null,
 	);
 	$effect(() => {
-		listProjects()
+		// Archivés compris (#1729) : une adresse peut en désigner un, et son historique reste lisible.
+		listProjects(true)
 			.then((p) => (projects = p))
 			.catch(() => (projects = []));
 	});
@@ -201,7 +217,7 @@
 
 	// Story 55-1a (AC-13, point 4) — les clés d'un onglet : la clé AFFICHÉE est la recherche canonique
 	// de la réponse qu'il affiche ; la clé EN VOL, celle de la demande partie. Une clé affichée égale
-	// à la clé des champs : rien à demander. Les rapports par compte analytique n'en ont pas (C-55-1-7).
+	// à la clé des champs : rien à demander.
 	let displayedKeys = $state<Partial<Record<TabId, string>>>({});
 	let inFlightKey: string | null = null;
 	// La requête de la réponse affichée de chaque rapport : l'export la reprend (AC-25), la règle de la
@@ -297,9 +313,20 @@
 	 * encore l'onglet actif (Story 55-1a1, revue de code P1-1, AC-10) — un *Retour* ou un clic vers un
 	 * rapport déjà affiché ne périme pas la demande d'un autre onglet, dont l'échec ne doit pas paraître
 	 * au-dessus du rapport atteint. Revenu sur l'onglet, son rapport, absent de la mémoire, est redemandé.
+	 *
+	 * @param retry — #1728 : la même demande, pour *Réessayer*.
 	 */
-	function failureIfCurrent(mySeq: number, myTab: TabId, e: unknown): void {
-		if (mySeq === genSeq && activeTab === myTab) errorMsg = formatError(e);
+	function failureIfCurrent(mySeq: number, myTab: TabId, e: unknown, retry: () => void): void {
+		if (mySeq !== genSeq || activeTab !== myTab) return;
+		errorMsg = formatError(e);
+		retryLoad = retry;
+	}
+
+	/** #1728 — *Réessayer* : le bouton disparaît avec le message, le focus va à l'onglet affiché. */
+	function retryFailedLoad(): void {
+		const retry = retryLoad;
+		document.getElementById(`reports-tab-${activeTab}`)?.focus();
+		retry?.();
 	}
 
 	// Story 46-2 — vue groupée du bilan et du compte de résultat (AC-1 à AC-6, AC-10) ;
@@ -451,15 +478,48 @@
 	// Story 55-1a (D15, R-8, R-11) — P17 (l'effet qui vidait dates et rapports au changement d'exercice)
 	// est RETIRÉ : choisir un exercice se fait dans le gestionnaire du menu (`selectFiscalYear`), et
 	// l'exercice suit les dates. Quand il change, seuls les rapports par compte analytique, qui lisent le
-	// même exercice et n'ont pas de clé, sont vidés ; les rapports classiques restent (chacun sa clé).
+	// même exercice, sont vidés ; les rapports classiques restent (chacun sa clé).
 
-	/** L'exercice a changé (menu, adresse, date saisie) : rapports par compte analytique vidés. */
-	function fiscalYearChanged(): void {
+	/**
+	 * L'exercice, le compte analytique ou le mode a changé : les deux rapports par compte analytique sont
+	 * vidés, et leur demande en vol périmée (19-6a : la réponse du compte A ne s'affiche pas sous B).
+	 */
+	function clearProjectReports(): void {
 		projectExpenses = null;
 		projectReturn = null;
 		displayedProject = {};
 		projectExpensesPeriod = null;
-		if (inFlightTab === 'project-expenses' || inFlightTab === 'project-return') invalidateInFlight();
+		delete displayedKeys['project-expenses'];
+		delete displayedKeys['project-return'];
+		if (inFlightTab !== null && isProjectReport(inFlightTab)) invalidateInFlight();
+	}
+
+	/** Pose le compte analytique et le mode ; ce qui était affiché pour d'autres est vidé. */
+	function setProjectSelection(id: number | null, mode: ProjectReportMode): void {
+		if (id === selectedProjectId && mode === projectMode) return;
+		selectedProjectId = id;
+		projectMode = mode;
+		clearProjectReports();
+	}
+
+	/** Choix du compte analytique ou du mode à l'écran : rien n'est demandé avant *Générer*. */
+	function chooseProject(id: number | null, mode: ProjectReportMode): void {
+		setProjectSelection(id, mode);
+		errorMsg = null;
+		dropProjectUrl();
+	}
+
+	/**
+	 * #1729 — l'adresse d'un rapport par compte analytique vidé (autre compte, mode ou exercice) redevient
+	 * celle de l'onglet seul ; un rapport encore affiché ou demandé garde la sienne. Le message d'une
+	 * demande en échec que les champs ne désignent plus s'efface avec son adresse.
+	 */
+	function dropProjectUrl(): void {
+		if (!isProjectReport(activeTab) || lastHandledKey === fieldsKey(activeTab)) return;
+		const key = urlForTab(activeTab);
+		if (key === lastHandledKey) return;
+		errorMsg = null;
+		writeUrl(key, true);
 	}
 
 	/** Remet l'état du menu d'accord avec les dates ; l'exercice suit (AC-15). */
@@ -467,7 +527,7 @@
 		menu = etatDuMenu(periodStart, periodEnd, data.fiscalYears, menu);
 		if (menu.kind === 'fy' && menu.id !== selectedFiscalYearId) {
 			selectedFiscalYearId = menu.id;
-			fiscalYearChanged();
+			clearProjectReports();
 		}
 	}
 
@@ -483,28 +543,6 @@
 	function periodValid(): boolean {
 		return estDateStockable(periodStart) && estDateStockable(periodEnd) && periodStart <= periodEnd;
 	}
-
-	// Story 19-6a code-review Pass 1 (MEDIUM) + Pass 2 (race) — invalide le rapport
-	// projet affiché dès que le projet ou le mode change (sinon la vue montre le
-	// projet A tandis que l'export rebâtit la requête sur la sélection courante B →
-	// mismatch). `genSeq++` invalide AUSSI toute génération en vol : si l'utilisateur
-	// change de projet pendant qu'une requête est en cours, son résultat (mySeq ≠
-	// genSeq) ne re-peuplera pas `projectExpenses` (Pass 2 Haiku race — un résultat
-	// du projet A ne doit pas s'afficher alors que B est sélectionné).
-	let lastProjectSel: string | null = null;
-	$effect(() => {
-		const key = `${selectedProjectId}:${projectMode}`;
-		if (key !== lastProjectSel) {
-			if (lastProjectSel !== null) {
-				projectExpenses = null;
-				projectExpensesPeriod = null;
-				projectReturn = null;
-				errorMsg = null;
-				invalidateInFlight();
-			}
-			lastProjectSel = key;
-		}
-	});
 
 	// P5 — error handler : ApiError structured fields + Fluent interpolation.
 	function formatError(err: unknown): string {
@@ -591,9 +629,21 @@
 		});
 	}
 
+	/** #1729 — la clé d'un rapport par compte analytique pour une requête. */
+	function projectKey(tab: ProjectReportType, q: ProjectReportQuery): string {
+		return buildReportSearch({
+			tab,
+			project: q.projectId,
+			mode: q.mode,
+			fy: q.fiscalYearId,
+			from: q.periodStart,
+			to: q.periodEnd,
+		});
+	}
+
 	/**
 	 * La clé du rapport que les champs d'un onglet demandent, `null` s'il n'est pas demandable
-	 * (période invalide ou hors d'un exercice, grand livre sans dates, rapports par compte analytique).
+	 * (période invalide ou hors d'un exercice, grand livre sans dates, aucun compte analytique choisi).
 	 */
 	function fieldsKey(tab: TabId): string | null {
 		if (isClassicTab(tab)) {
@@ -604,14 +654,18 @@
 			const q = ledgerQuery();
 			return q ? ledgerKey(q) : null;
 		}
-		if (tab === 'aged-receivables') return buildReportSearch({ tab });
-		return null;
+		if (isProjectReport(tab)) {
+			const q = projectQuery();
+			return q ? projectKey(tab, q) : null;
+		}
+		return buildReportSearch({ tab });
 	}
 
 	/**
 	 * L'adresse qu'un geste sur un onglet écrit : la clé des champs ; à défaut, l'onglet et ses dates
 	 * (« Plusieurs », « Hors exercice »). Le grand livre (55-2) : filtré et demandable, la clé de ses champs
 	 * (il se charge seul) ; sinon la clé de son rapport affiché, ou son onglet seul (*Générer* l'écrira).
+	 * Les rapports par compte analytique (#1729) : le rapport en vol, sinon l'affiché, sinon l'onglet seul.
 	 *
 	 * @param options.byClick — au clic sur un onglet groupé, la clé AFFICHÉE même si une redemande de sa
 	 *   présentation est en vol (#1723) : l'entrée empilée désigne la vue montrée, la réponse la remplace.
@@ -620,6 +674,10 @@
 		if (tab === 'general-ledger') {
 			const key = ledgerLoadsItself() ? fieldsKey(tab) : null;
 			return key ?? displayedKeys[tab] ?? buildReportSearch({ tab });
+		}
+		if (isProjectReport(tab)) {
+			const pending = inFlightTab === tab ? inFlightKey : null;
+			return pending ?? displayedKeys[tab] ?? buildReportSearch({ tab });
 		}
 		const key = fieldsKey(tab);
 		if (key === null) return buildReportSearch({ tab, from: periodStart, to: periodEnd });
@@ -676,14 +734,15 @@
 	 * @param options.keepDisplay — Story 46-2 : l'affichage précédent reste jusqu'à la réponse, grisé
 	 *   (AC-3 ; 55-1a AC-24). Par défaut : vrai si l'onglet affiche déjà un rapport.
 	 * @param options.classicQuery — Story 55-1a : la requête d'un rapport classique ; par défaut, les champs.
+	 * @param options.ledgerQuery — #1728 : celle du grand livre, pour *Réessayer* ; par défaut, les champs.
 	 */
 	async function generate(
-		options: { keepDisplay?: boolean; classicQuery?: ReportQuery } = {},
+		options: { keepDisplay?: boolean; classicQuery?: ReportQuery; ledgerQuery?: LedgerQuery } = {},
 	): Promise<void> {
 		const myTab = activeTab;
 		// Story 24-1 — grand livre : période libre, sans exercice.
 		if (isLedgerTab) {
-			const base = ledgerQuery();
+			const base = options.ledgerQuery ?? ledgerQuery();
 			if (!base) return;
 			// Story 56-1 (AC-11) — la fenêtre autour de l'écriture de l'adresse (grand livre d'un compte).
 			const focus = ledgerFocusFor(ledgerKey(base));
@@ -704,7 +763,7 @@
 					displayedKeys[myTab] = ledgerKey(q);
 				}
 			} catch (e) {
-				failureIfCurrent(mySeq, myTab, e);
+				failureIfCurrent(mySeq, myTab, e, () => void generate({ ledgerQuery: base }));
 			} finally {
 				if (mySeq === genSeq) {
 					loading = false;
@@ -731,7 +790,7 @@
 					displayedKeys[myTab] = buildReportSearch({ tab: myTab });
 				}
 			} catch (e) {
-				failureIfCurrent(mySeq, myTab, e);
+				failureIfCurrent(mySeq, myTab, e, () => void generate());
 			} finally {
 				if (mySeq === genSeq) {
 					loading = false;
@@ -744,15 +803,16 @@
 			return;
 		}
 		// Story 19-6a/b — branche projet (query différente des rapports classiques).
-		if (isProjectTab) {
+		if (isProjectReport(myTab)) {
 			const q = projectQuery();
 			if (!q) return;
 			const mySeq = invalidateInFlight();
 			inFlightTab = myTab;
+			inFlightKey = projectKey(myTab, q);
 			markBusy(myTab);
 			errorMsg = null;
 			try {
-				if (activeTab === 'project-expenses') {
+				if (myTab === 'project-expenses') {
 					const result = await getProjectExpenses(q);
 					if (mySeq === genSeq) {
 						projectExpenses = result;
@@ -767,13 +827,15 @@
 						displayedProject['project-return'] = q;
 					}
 				}
+				if (mySeq === genSeq) displayedKeys[myTab] = projectKey(myTab, q);
 			} catch (e) {
-				failureIfCurrent(mySeq, myTab, e);
+				failureIfCurrent(mySeq, myTab, e, generateProject);
 			} finally {
 				if (mySeq === genSeq) {
 					loading = false;
 					refreshing = false;
 					inFlightTab = null;
+					inFlightKey = null;
 					afterGeneration(myTab);
 				}
 			}
@@ -850,7 +912,7 @@
 				}
 			}
 		} catch (e) {
-			failureIfCurrent(mySeq, myTab, e);
+			failureIfCurrent(mySeq, myTab, e, () => void generate({ classicQuery: query }));
 		} finally {
 			if (mySeq === genSeq) {
 				loading = false;
@@ -962,6 +1024,10 @@
 			data.fiscalYears.length > 0 &&
 			menu.kind !== 'fy',
 	);
+	// #1728 — *Réessayer* : seulement après un chargement en échec, et si l'onglet peut encore s'afficher.
+	const canRetry = $derived(
+		retryLoad !== null && !hiddenByMenu && (!isProjectTab || projectQuery() !== null),
+	);
 	// Story 55-1b — la présentation n'y entre pas : l'export reprend celle de la réponse affichée
 	// (`displayedGrouping`, 46-2 AC-6), même quand les contrôles en demandent une autre (redemande en erreur).
 	let canExport = $derived.by(() => {
@@ -993,6 +1059,7 @@
 					);
 		if (activeTab === tab) {
 			errorMsg = message;
+			retryLoad = null;
 			return;
 		}
 		const origin = tabs.find((t) => t.id === tab);
@@ -1182,7 +1249,8 @@
 	 * Applique une adresse que la page n'a pas écrite : l'onglet ; les champs de cet onglet (une URL
 	 * incomplète n'en modifie aucun) ; puis le rapport des champs, repris de la mémoire ou demandé
 	 * (`loadActiveIfNeeded`) ; enfin, l'adresse normalisée (D5 : valeurs invalides retirées, sans entrée
-	 * d'historique). Les rapports par compte analytique ne sont jamais touchés (C-55-1-7).
+	 * d'historique). Un rapport par compte analytique suit la règle du grand livre de tous les comptes
+	 * (#1729) : l'adresse écrite par *Générer* le rouvre, une adresse incomplète ne touche à rien.
 	 */
 	function applyUrl(sp: URLSearchParams): void {
 		const p = parseReportUrl(
@@ -1202,6 +1270,8 @@
 					}
 				: null;
 		let requested = false;
+		/** #1729 — l'adresse désignait un rapport par compte analytique, posé dans les champs. */
+		let projectApplied = false;
 		if (isClassicTab(tab)) {
 			const r = resolveClassicPeriod(p, data.fiscalYears);
 			if (r) setPeriod(r.from, r.to);
@@ -1224,16 +1294,22 @@
 				prefillLedgerIfEmpty();
 				requested = ledgerLoadsItself() && loadActiveIfNeeded();
 			}
-		} else if (tab === 'aged-receivables') {
+		} else if (isProjectReport(tab)) {
+			const r = resolveClassicPeriod(p, data.fiscalYears);
+			if (p.project !== null && (p.mode === 'cumulative' || (p.mode === 'fiscal_year' && r))) {
+				setProjectSelection(p.project, p.mode);
+				if (r) setPeriod(r.from, r.to);
+				requested = loadActiveIfNeeded();
+				projectApplied = true;
+			}
+		} else {
 			requested = loadActiveIfNeeded();
 		}
-		const ledgerFields = fieldsKey(tab);
+		const fields = fieldsKey(tab);
 		const canonical =
-			tab === 'general-ledger'
-				? (p.from && p.to) || requested
-					? ledgerFields !== null
-						? withEntry(ledgerFields)
-						: buildReportSearch({ ...p, tab })
+			tab === 'general-ledger' || isProjectReport(tab)
+				? ((p.from && p.to) || requested || projectApplied) && fields !== null
+					? withEntry(fields)
 					: buildReportSearch({ ...p, tab })
 				: // #1716 — sans présentation dans l'adresse, la clé affichée : une redemande en vol l'écrira.
 					urlForTab(tab, { byClick: p.presentation === null });
@@ -1286,6 +1362,7 @@
 			// resterait au-dessus du rapport neuf, ou d'un autre rapport.
 			if (mySeq === genSeq && generalLedger === shown && !refreshing && activeTab === 'general-ledger') {
 				errorMsg = formatError(e);
+				retryLoad = null;
 			}
 		}
 	}
@@ -1409,6 +1486,7 @@
 	/** Un geste sur la période (menu, sortie des dates, Entrée, « Exercice entier ») : charger si demandable. */
 	function commitPeriod(): void {
 		updatePeriodInvalid();
+		if (isProjectTab) dropProjectUrl();
 		if (!isClassicTab(activeTab)) return;
 		loadAndWriteUrl();
 	}
@@ -1532,6 +1610,14 @@
 			return;
 		}
 		commitPeriod();
+	}
+
+	/** Rapport par compte analytique — *Générer* : la demande, puis l'URL de ses champs, remplacée (#1729). */
+	function generateProject(): void {
+		const key = fieldsKey(activeTab);
+		if (!isProjectTab || key === null) return;
+		void generate();
+		writeUrl(key, true);
 	}
 
 	/** Grand livre (24-1) — *Générer* (tous les comptes) : la demande, puis l'URL de ses champs, remplacée. */
@@ -1791,14 +1877,14 @@
 						{i18nMsg('reports-project-selector-label', 'Compte analytique')}
 						<select
 							class="mt-1 block w-full rounded border border-border px-2 py-1 text-sm"
-							bind:value={selectedProjectId}
+							bind:value={() => selectedProjectId, (id) => chooseProject(id, projectMode)}
 							data-testid="project-report-project"
 						>
 							<option value={null}>{i18nMsg('reports-project-selector-placeholder', '— Choisir un compte analytique')}</option>
 							{#each projects.filter((p) => p.parentId === null) as root (root.id)}
-								<option value={root.id}>{root.code} — {root.name}</option>
+								<option value={root.id}>{projectLabel(root)}</option>
 								{#each projects.filter((c) => c.parentId === root.id) as child (child.id)}
-									<option value={child.id}>&nbsp;&nbsp;↳ {child.code} — {child.name}</option>
+									<option value={child.id}>&nbsp;&nbsp;↳ {projectLabel(child)}</option>
 								{/each}
 							{/each}
 						</select>
@@ -1808,7 +1894,7 @@
 						{i18nMsg('reports-project-mode-label', 'Période')}
 						<select
 							class="mt-1 block rounded border border-border px-2 py-1 text-sm"
-							bind:value={projectMode}
+							bind:value={() => projectMode, (mode) => chooseProject(selectedProjectId, mode)}
 							data-testid="project-report-mode"
 						>
 							<option value="fiscal_year">{i18nMsg('reports-project-mode-fiscal-year', 'Exercice')}</option>
@@ -1820,7 +1906,7 @@
 					<button
 						type="button"
 						class="rounded bg-primary px-3 py-1 text-sm text-white disabled:opacity-50"
-						onclick={() => generate()}
+						onclick={generateProject}
 						disabled={projectQuery() === null}
 						data-testid="project-report-generate"
 					>
@@ -1896,7 +1982,12 @@
 	</div>
 
 	{#if errorMsg}
-		<p class="rounded bg-red-50 p-3 text-sm text-red-900" role="alert">{errorMsg}</p>
+		{#snippet retryAction()}
+			<Button variant="outline" size="sm" onclick={retryFailedLoad} data-testid="reports-retry">
+				{i18nMsg('reports-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+		<Notice tone="erreur" action={canRetry ? retryAction : undefined} data-testid="reports-error">{errorMsg}</Notice>
 	{/if}
 
 	<div

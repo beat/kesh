@@ -259,6 +259,11 @@ export type OpeningAmountReading =
  * Story 35-6 (D1) — séparateurs de groupe : apostrophes droite et typographique et
  * tout blanc Unicode (`\s` : espace, U+00A0, U+202F, U+2009, tabulation…), ceux que
  * l'écran retirait déjà. Permis dans la partie entière seulement.
+ *
+ * #1070 — `\s` compte aussi le saut de ligne et U+FEFF : « 1\n234 » se lit 1234, tous ses
+ * chiffres gardés, et l'aperçu montre 1’234.00 avant l'envoi. Un champ d'une ligne retire de
+ * toute façon les sauts de ligne collés. U+0085 n'en est pas : la saisie est illisible. Ces cas
+ * sont dans la table.
  */
 const GROUP_SEPARATOR = "['’\\s]";
 /** Séparateurs de groupe et apostrophes de tête et de queue (L1). */

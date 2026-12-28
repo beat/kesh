@@ -4,7 +4,7 @@
 //
 // Le nom du fichier n'est pas `+page.test.ts` : SvelteKit réserve le préfixe `+`.
 
-import { onTestFinished, beforeEach, describe, expect, it, vi } from 'vitest';
+import { onTestFinished, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import type {
@@ -32,6 +32,7 @@ const m = vi.hoisted(() => ({
 	getGeneralLedger: vi.fn(),
 	getAgedReceivables: vi.fn(),
 	getProjectExpenses: vi.fn(),
+	getProjectReturn: vi.fn(),
 	downloadReport: vi.fn(async () => {}),
 	downloadProjectReport: vi.fn(async () => {}),
 	downloadGeneralLedger: vi.fn(async () => {}),
@@ -77,6 +78,7 @@ vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
 		getGeneralLedger: m.getGeneralLedger,
 		getAgedReceivables: m.getAgedReceivables,
 		getProjectExpenses: m.getProjectExpenses,
+		getProjectReturn: m.getProjectReturn,
 		downloadReport: m.downloadReport,
 		downloadProjectReport: m.downloadProjectReport,
 		downloadGeneralLedger: m.downloadGeneralLedger,
@@ -90,7 +92,7 @@ import Page from './+page.svelte';
 
 const FY25 = { id: 1, companyId: 7, name: 'Exercice 2025', startDate: '2025-01-01', endDate: '2025-12-31', status: 'Open', multiCurrency: false };
 const FY26 = { id: 2, companyId: 7, name: 'Exercice 2026', startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open', multiCurrency: false };
-// `data.fiscalYears[0]` est l'exercice par défaut : 2026 en tête, comme l'API (le plus récent d'abord).
+// L'ordre de l'API : le plus récent d'abord. L'exercice proposé est celui du jour (`defaultFiscalYearId`).
 const data = { fiscalYears: [FY26, FY25], companyName: 'Test SA', companyId: 7 } as never;
 
 const URL_BILAN_26 = 'tab=balance-sheet&fy=2&from=2026-01-01&to=2026-12-31';
@@ -1916,7 +1918,7 @@ describe('Story 119-5 (#1717) — l’échec d’un export ne s’affiche pas au
 		const echouer = await exporter(r, b);
 		echouer();
 		await pause();
-		expect(r.getByRole('alert').textContent).toBe(GENERIQUE);
+		expect(r.getByRole('alert').textContent?.trim()).toBe(GENERIQUE);
 		expect(m.notifyError).not.toHaveBeenCalled();
 	});
 });
@@ -2457,5 +2459,329 @@ describe('dates changées puis remises : l’adresse suit le rapport affiché', 
 		expect(rechercheCourante()).toBe(adresse);
 		expect(appels(m.getGeneralLedger)).toBe(echec ? 2 : 1);
 		expect(r.queryByRole('alert')).toBeNull();
+	});
+});
+
+describe('#995 — l’exercice en cours à l’ouverture', () => {
+	const FY27 = { ...FY26, id: 3, name: 'Exercice 2027', startDate: '2027-01-01', endDate: '2027-12-31' };
+	async function ouvrir(jour: string, fiscalYears: unknown[], href = '/reports') {
+		vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${jour}T12:00:00Z`) });
+		onTestFinished(() => void vi.useRealTimers());
+		arriverSur(href);
+		const r = render(Page, { data: { fiscalYears, companyName: 'Test SA', companyId: 7 } as never });
+		await tick();
+		await pause();
+		return r;
+	}
+
+	it.each([
+		['un exercice futur déjà créé : celui du jour', '2026-06-15', [FY27, FY26, FY25], '2026-01-01', '2026-12-31'],
+		['le jour entre deux exercices : le dernier terminé, non le suivant', '2026-06-15', [FY27, FY25], '2025-01-01', '2025-12-31'],
+		['aucun exercice commencé : le prochain', '2024-06-15', [FY27, FY26], '2026-01-01', '2026-12-31'],
+		['tous terminés : le dernier', '2028-02-01', [FY27, FY26, FY25], '2027-01-01', '2027-12-31'],
+	])('%s', async (_nom, jour, exercices, debut, fin) => {
+		const r = await ouvrir(jour, exercices);
+		expect(m.getBalanceSheet.mock.calls[0][0]).toMatchObject({ periodStart: debut, periodEnd: fin });
+		expect(du(r).value).toBe(debut);
+		expect(au(r).value).toBe(fin);
+	});
+
+	it('le grand livre et ses dates vides : le même exercice', async () => {
+		const r = await ouvrir('2026-06-15', [FY27, FY26, FY25], '/reports?tab=general-ledger');
+		expect((r.getByTestId('ledger-from') as HTMLInputElement).value).toBe('2026-01-01');
+		expect((r.getByTestId('ledger-to') as HTMLInputElement).value).toBe('2026-12-31');
+	});
+
+	it('sans exercice : aucune demande, aucune erreur', async () => {
+		const r = await ouvrir('2026-06-15', []);
+		expect(appels(m.getBalanceSheet)).toBe(0);
+		expect(r.queryByTestId('reports-error')).toBeNull();
+	});
+});
+
+describe('#1728 — *Réessayer* après un chargement en échec', () => {
+	const bouton = (r: R) => r.queryByTestId('reports-retry');
+	const echec = () => Promise.reject(new Error('réseau'));
+
+	it('Bilan : la même demande, le message et le bouton partent, l’adresse et l’historique restent', async () => {
+		m.getBalanceSheet.mockImplementationOnce(echec);
+		const r = await monter('/reports');
+		expect(r.getByRole('alert')).toBeTruthy();
+		await fireEvent.click(bouton(r)!);
+		await pause();
+		expect(m.getBalanceSheet.mock.calls[1]).toEqual(m.getBalanceSheet.mock.calls[0]);
+		expect(r.queryByRole('alert')).toBeNull();
+		expect(bouton(r)).toBeNull();
+		expect(r.getByTestId('report-period-heading')).toBeTruthy();
+		expect(rechercheCourante()).toBe(URL_BILAN_26_P);
+		expect(historique.entrees).toHaveLength(1);
+		expect(document.activeElement).toBe(onglet(r, 'Bilan'));
+	});
+
+	it('un second échec garde le bouton', async () => {
+		m.getBalanceSheet.mockImplementationOnce(echec).mockImplementationOnce(echec);
+		const r = await monter('/reports');
+		await fireEvent.click(bouton(r)!);
+		await pause();
+		expect(bouton(r)).not.toBeNull();
+	});
+
+	it('nouvelle période en échec sur un rapport affiché : c’est elle qui est relancée', async () => {
+		const r = await monter('/reports');
+		m.getBalanceSheet.mockImplementationOnce(echec);
+		await fireEvent.change(r.getByRole('combobox', { name: 'Exercice' }), { target: { value: '1' } });
+		await pause();
+		await fireEvent.click(bouton(r)!);
+		await pause();
+		expect(m.getBalanceSheet.mock.calls.at(-1)![0]).toMatchObject({ fiscalYearId: 1 });
+		expect(r.getByTestId('report-period-heading').textContent).toContain('Exercice 2025');
+	});
+
+	it('grand livre de tous les comptes, dates retapées sans *Générer* : la demande en échec, non les champs', async () => {
+		const r = await monter('/reports?tab=general-ledger');
+		m.getGeneralLedger.mockImplementationOnce(echec);
+		await fireEvent.click(r.getByTestId('ledger-generate'));
+		await pause();
+		await fireEvent.input(r.getByTestId('ledger-to'), { target: { value: '2026-06-30' } });
+		await fireEvent.click(bouton(r)!);
+		await pause();
+		expect(m.getGeneralLedger.mock.calls.at(-1)![0]).toMatchObject({ from: '2026-01-01', to: '2026-12-31' });
+		expect(rechercheCourante()).toBe('tab=general-ledger&from=2026-01-01&to=2026-12-31');
+	});
+
+	it('balance âgée : relancée', async () => {
+		m.getAgedReceivables.mockImplementationOnce(echec);
+		const r = await monter('/reports?tab=aged-receivables');
+		await fireEvent.click(bouton(r)!);
+		await pause();
+		expect(appels(m.getAgedReceivables)).toBe(2);
+		expect(r.queryByRole('alert')).toBeNull();
+	});
+
+	it('dates portées sur deux exercices après l’échec : plus de bouton, rien ne pourrait s’afficher', async () => {
+		m.getBalanceSheet.mockImplementationOnce(echec);
+		const r = await monter('/reports');
+		await fireEvent.input(du(r), { target: { value: '2025-06-01' } });
+		await tick();
+		expect(bouton(r)).toBeNull();
+	});
+
+	it('un export en échec, même après un chargement en échec : le message, sans bouton', async () => {
+		m.getBalanceSheet.mockImplementationOnce(echec);
+		const r = await monter('/reports');
+		await fireEvent.click(bouton(r)!);
+		await pause();
+		m.downloadReport.mockImplementationOnce(echec);
+		await fireEvent.click(r.getByRole('button', { name: 'Export CSV' }));
+		await pause();
+		expect(r.getByRole('alert')).toBeTruthy();
+		expect(bouton(r)).toBeNull();
+	});
+});
+
+describe('#1729 — le rapport par compte analytique dans l’adresse', () => {
+	const K5 = 'project=5&mode=fiscal_year&fy=2&from=2026-01-01&to=2026-12-31';
+	beforeEach(() => {
+		m.listProjects.mockResolvedValue([
+			{ id: 5, code: 'P5', name: 'Projet 5', parentId: null },
+			{ id: 6, code: 'P6', name: 'Projet 6', parentId: null },
+		]);
+		m.getProjectExpenses.mockImplementation(async (q: { projectId: number; mode: string }) => ({
+			reportType: 'project-expenses',
+			project: { id: q.projectId, code: `P${q.projectId}`, name: 'Projet' },
+			mode: q.mode,
+			periodLabel: '2026',
+			sections: [],
+			grandTotal: '0',
+		}));
+		m.getProjectReturn.mockImplementation(async () => {
+			throw new Error('non servi');
+		});
+	});
+	afterEach(() => void m.listProjects.mockResolvedValue([]));
+	const compte = (r: R) => r.getByTestId('project-report-project') as HTMLSelectElement;
+	const mode = (r: R) => r.getByTestId('project-report-mode') as HTMLSelectElement;
+	const choisir = (r: R, id: string) => fireEvent.change(compte(r), { target: { value: id } });
+	const generer = async (r: R) => {
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await pause();
+	};
+
+	it('*Générer* écrit compte, mode et période, sans entrée ; un choix seul n’écrit rien', async () => {
+		const r = await monter('/reports?tab=project-expenses');
+		await choisir(r, '5');
+		expect(rechercheCourante()).toBe('tab=project-expenses');
+		await generer(r);
+		expect(rechercheCourante()).toBe(`tab=project-expenses&${K5}`);
+		expect(historique.entrees).toHaveLength(1);
+		expect(appels(m.getProjectExpenses)).toBe(1);
+	});
+
+	it('adresse copiée ou rechargée : le compte, le mode, la période et le rapport, sans clic', async () => {
+		const r = await monter('/reports?tab=project-expenses&project=6&mode=fiscal_year&fy=1&from=2025-02-01&to=2025-03-31');
+		expect(m.getProjectExpenses.mock.calls).toHaveLength(1);
+		expect(m.getProjectExpenses.mock.calls[0][0]).toEqual({
+			projectId: 6, mode: 'fiscal_year', fiscalYearId: 1, periodStart: '2025-02-01', periodEnd: '2025-03-31',
+		});
+		expect(compte(r).value).toBe('6');
+		expect(mode(r).value).toBe('fiscal_year');
+		expect(du(r).value).toBe('2025-02-01');
+		expect(r.getByTestId('project-expenses-view')).toBeTruthy();
+		expect(m.goto).not.toHaveBeenCalled();
+	});
+
+	it('mode cumulé : aucune période dans l’adresse, celle des champs reste', async () => {
+		const r = await monter('/reports?tab=project-expenses&project=5&mode=cumulative');
+		expect(m.getProjectExpenses.mock.calls[0][0]).toMatchObject({ projectId: 5, mode: 'cumulative' });
+		expect(mode(r).value).toBe('cumulative');
+		expect(rechercheCourante()).toBe('tab=project-expenses&project=5&mode=cumulative');
+		await fireEvent.click(onglet(r, 'Bilan'));
+		await pause();
+		expect(m.getBalanceSheet.mock.calls[0][0]).toMatchObject({ periodStart: '2026-01-01', periodEnd: '2026-12-31' });
+	});
+
+	it('*Retour* vers le rapport affiché : sans requête ; après un autre compte : redemandé', async () => {
+		const r = await monter('/reports?tab=project-expenses');
+		await choisir(r, '5');
+		await generer(r);
+		await fireEvent.click(onglet(r, 'Bilan'));
+		await pause();
+		retour();
+		await pause();
+		expect(appels(m.getProjectExpenses)).toBe(1);
+		expect(r.getByTestId('project-expenses-view')).toBeTruthy();
+		// une adresse d'un autre compte, puis Retour
+		naviguer('/reports?tab=project-expenses&project=6&mode=cumulative');
+		await pause();
+		expect(compte(r).value).toBe('6');
+		retour();
+		await pause();
+		expect(compte(r).value).toBe('5');
+		expect(mode(r).value).toBe('fiscal_year');
+		expect(m.getProjectExpenses.mock.calls.map((c) => (c[0] as { projectId: number }).projectId)).toEqual([5, 6, 5]);
+	});
+
+	it('un autre compte, un autre mode ou un autre exercice : le rapport part, l’adresse redevient celle de l’onglet', async () => {
+		const r = await monter('/reports?tab=project-expenses');
+		for (const geste of [
+			() => choisir(r, '6'),
+			() => fireEvent.change(mode(r), { target: { value: 'cumulative' } }),
+			() => fireEvent.change(r.getByRole('combobox', { name: 'Exercice' }), { target: { value: '1' } }),
+		]) {
+			await fireEvent.change(mode(r), { target: { value: 'fiscal_year' } });
+			await choisir(r, '5');
+			await generer(r);
+			expect(rechercheCourante()).toContain('&project=5&mode=fiscal_year');
+			await geste();
+			await tick();
+			expect(r.queryByTestId('project-expenses-view')).toBeNull();
+			expect(rechercheCourante()).toBe('tab=project-expenses');
+		}
+		expect(historique.entrees).toHaveLength(1);
+	});
+
+	it('d’autres dates du même exercice, sans *Générer* : le rapport et son adresse restent', async () => {
+		const r = await monter(`/reports?tab=project-expenses&${K5}`);
+		await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
+		await fireEvent.keyDown(au(r), { key: 'Enter' });
+		await pause();
+		expect(r.getByTestId('project-expenses-view')).toBeTruthy();
+		expect(rechercheCourante()).toBe(`tab=project-expenses&${K5}`);
+		expect(appels(m.getProjectExpenses)).toBe(1);
+		await generer(r);
+		expect(rechercheCourante()).toContain('&to=2026-06-30');
+	});
+
+	it('dates en échec, puis celles du rapport affiché, Entrée : message et bouton effacés', async () => {
+		const r = await monter(`/reports?tab=project-expenses&${K5}`);
+		m.getProjectExpenses.mockImplementationOnce(() => Promise.reject(new Error('réseau')));
+		await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
+		await generer(r);
+		expect(r.getByTestId('reports-retry')).toBeTruthy();
+		await fireEvent.input(au(r), { target: { value: '2026-12-31' } });
+		await fireEvent.keyDown(au(r), { key: 'Enter' });
+		await pause();
+		expect(r.queryByTestId('reports-error')).toBeNull();
+		expect(r.getByTestId('project-expenses-view')).toBeTruthy();
+		expect(rechercheCourante()).toBe(`tab=project-expenses&${K5}`);
+	});
+
+	it('échec, puis un autre exercice : le message part avec la demande', async () => {
+		m.getProjectExpenses.mockImplementationOnce(() => Promise.reject(new Error('réseau')));
+		const r = await monter(`/reports?tab=project-expenses&${K5}`);
+		expect(r.getByTestId('reports-error')).toBeTruthy();
+		await fireEvent.change(r.getByRole('combobox', { name: 'Exercice' }), { target: { value: '1' } });
+		await pause();
+		expect(r.queryByTestId('reports-error')).toBeNull();
+		expect(rechercheCourante()).toBe('tab=project-expenses');
+	});
+
+	it('compte archivé : lu, marqué, choisi par son adresse', async () => {
+		m.listProjects.mockImplementation(async (archives?: boolean) => [
+			{ id: 5, code: 'P5', name: 'Projet 5', parentId: null, archived: false },
+			...(archives ? [{ id: 8, code: 'P8', name: 'Ancien', parentId: 5, archived: true }] : []),
+		]);
+		const r = await monter('/reports?tab=project-expenses&project=8&mode=cumulative');
+		expect(compte(r).value).toBe('8');
+		expect(compte(r).selectedOptions[0].textContent).toContain('P8 — Ancien (archivé)');
+		expect([...compte(r).options].filter((o) => o.textContent?.includes('archivé'))).toHaveLength(1);
+		expect(r.getByTestId('project-expenses-view')).toBeTruthy();
+	});
+
+	it('la réponse d’un compte quitté ne s’affiche pas sous le suivant (19-6a)', async () => {
+		const repondre = suspendre(m.getProjectExpenses, () => ({
+			reportType: 'project-expenses', project: { id: 5, code: 'P5', name: 'Projet' }, mode: 'fiscal_year',
+			periodLabel: '2026', sections: [], grandTotal: '0',
+		}));
+		const r = await monter('/reports?tab=project-expenses');
+		await choisir(r, '5');
+		await generer(r);
+		await choisir(r, '6');
+		repondre();
+		await pause();
+		expect(r.queryByTestId('project-expenses-view')).toBeNull();
+		expect(r.queryByTestId('report-loading')).toBeNull();
+		expect(rechercheCourante()).toBe('tab=project-expenses');
+	});
+
+	it('parti sur un autre onglet pendant la demande, puis revenu : l’adresse du rapport en vol', async () => {
+		const r = await monter('/reports');
+		await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
+		await choisir(r, '5');
+		const repondre = suspendre(m.getProjectExpenses, () => ({
+			reportType: 'project-expenses', project: { id: 5, code: 'P5', name: 'Projet' }, mode: 'fiscal_year',
+			periodLabel: '2026', sections: [], grandTotal: '0',
+		}));
+		await generer(r);
+		await fireEvent.click(onglet(r, 'Bilan'));
+		await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
+		repondre();
+		await pause();
+		expect(r.getByTestId('project-expenses-view')).toBeTruthy();
+		expect(rechercheCourante()).toBe(`tab=project-expenses&${K5}`);
+	});
+
+	it.each([
+		'tab=project-expenses&project=5',
+		'tab=project-expenses&project=5&mode=fiscal_year',
+	])('adresse incomplète (%s) : aucun champ touché, aucune requête', async (s) => {
+		const r = await monter(`/reports?${s}`);
+		expect(appels(m.getProjectExpenses)).toBe(0);
+		expect(compte(r).selectedIndex).toBe(0);
+		expect(rechercheCourante()).toBe(s);
+	});
+
+	it('en échec : l’adresse garde la demande, *Réessayer* la relance ; l’autre onglet a son propre rapport', async () => {
+		m.getProjectExpenses.mockImplementationOnce(() => Promise.reject(new Error('réseau')));
+		const r = await monter(`/reports?tab=project-expenses&${K5}`);
+		expect(rechercheCourante()).toBe(`tab=project-expenses&${K5}`);
+		await fireEvent.click(r.getByTestId('reports-retry'));
+		await pause();
+		expect(r.getByTestId('project-expenses-view')).toBeTruthy();
+		await fireEvent.click(onglet(r, 'Rendement par compte analytique'));
+		await pause();
+		expect(rechercheCourante()).toBe('tab=project-return');
+		expect(compte(r).value).toBe('5');
+		expect(appels(m.getProjectReturn)).toBe(0);
 	});
 });

@@ -157,7 +157,7 @@ function VAT_CODE(id: number, active = true) {
 	};
 }
 
-/** L'exercice que résout `{ today: true }` (celui du jour, sinon le plus récent). */
+/** L'exercice que résout `{ today: true }` (celui du jour, sinon le dernier terminé). */
 const EXERCICE = { id: 1, name: '2026', startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open' };
 
 beforeEach(() => {

@@ -79,6 +79,11 @@ async function capture(page: Page, nom: string): Promise<void> {
 	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/55-1a-${nom}.png`, fullPage: true });
 }
 
+async function capture5g(page: Page, nom: string): Promise<void> {
+	if (!process.env.KESH_CAPTURES_DIR) return;
+	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/125-7-${nom}.png`, fullPage: true });
+}
+
 const ongletActif = (page: Page, id: string) =>
 	expect(page.locator(`#reports-tab-${id}`)).toHaveAttribute('aria-selected', 'true');
 
@@ -248,6 +253,60 @@ test('AC-5 — valeurs invalides : ignorées, adresse normalisée sans entrée, 
 	await expect(page).toHaveURL(new RegExp(`tab=general-ledger&to=${ANNEE}-12-31$`));
 	await capture(page, '5-adresse-normalisee');
 	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('#1728 — chargement en échec : *Réessayer* refait la demande, l’adresse reste', async ({ page }) => {
+	await login(page);
+	// Un 500, non une coupure : le client rejoue seul un GET coupé, l'erreur ne paraîtrait qu'après ses délais.
+	await page.route(
+		'**/api/v1/reports/balance-sheet?**',
+		(r) => r.fulfill({ status: 500, json: { error: { code: 'INTERNAL_ERROR', message: 'Erreur interne' } } }),
+		{ times: 1 },
+	);
+	await page.goto('/reports');
+	const reessayer = page.getByTestId('reports-retry');
+	await expect(reessayer).toBeVisible();
+	await capture5g(page, 'erreur-reessayer');
+	const adresse = page.url();
+	await reessayer.click();
+	await expect(page.getByTestId('report-period-heading')).toBeVisible();
+	await expect(page.getByTestId('reports-error')).toHaveCount(0);
+	expect(page.url()).toBe(adresse);
+	await expect(page.locator('#reports-tab-balance-sheet')).toBeFocused();
+});
+
+test('#1729 — rapport par compte analytique : adresse écrite par *Générer*, rouverte au rechargement et par Retour', async ({ page }) => {
+	await login(page);
+	const ctx = await authedApiContext(page);
+	let id: number;
+	try {
+		const code = `NAV${String(Date.now()).slice(-7)}`;
+		const res = await ctx.post('/api/v1/projects', { data: { parentId: null, code, name: 'Compte analytique de navigation', description: null, startDate: null, endDate: null } });
+		expect(res.ok(), `compte analytique : ${res.status()}`).toBeTruthy();
+		id = (await res.json()).id;
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+	await page.goto('/reports?tab=project-expenses');
+	await page.getByTestId('project-report-project').selectOption(String(id));
+	await expect(page).toHaveURL(/\?tab=project-expenses$/);
+	await page.getByTestId('project-report-generate').click();
+	await expect(page).toHaveURL(new RegExp(`tab=project-expenses&project=${id}&mode=fiscal_year&fy=\\d+&from=`));
+	await expect(page.getByTestId('project-expenses-view')).toBeVisible();
+
+	const adresse = page.url();
+	await page.reload();
+	await expect(page.getByTestId('project-expenses-view')).toBeVisible();
+	await expect(page.getByTestId('project-report-project')).toHaveValue(String(id));
+	expect(page.url()).toBe(adresse);
+
+	await page.locator('#reports-tab-balance-sheet').click();
+	await expect(page.getByTestId('report-period-heading')).toBeVisible();
+	const requetes = compter(page);
+	await page.goBack();
+	await expect(page).toHaveURL(adresse);
+	await expect(page.getByTestId('project-expenses-view')).toBeVisible();
+	expect(requetes['project-expenses'] ?? 0).toBe(0);
 });
 
 test('AC-10 — un clic d’onglet garde le défilement ; axe à zéro violation', async ({ page }) => {

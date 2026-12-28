@@ -52,10 +52,13 @@ const retrait: PaypalProposal = {
 };
 
 describe('paypal-review', () => {
-	it('exercice par défaut : celui du jour, sinon le plus récent, sinon null', () => {
+	it('exercice par défaut : celui du jour, sinon le dernier terminé, sinon le prochain, sinon null', () => {
 		const years = [year(1, '2019-01-01', '2019-12-31'), year(2, '2020-01-01', '2020-12-31')];
 		expect(defaultFiscalYearId(years, '2019-06-01')).toBe(1);
 		expect(defaultFiscalYearId(years, '2026-06-01')).toBe(2);
+		const avecLeSuivant = [...years, year(3, '2027-01-01', '2027-12-31'), year(4, '2028-01-01', '2028-12-31')];
+		expect(defaultFiscalYearId(avecLeSuivant, '2026-06-01')).toBe(2);
+		expect(defaultFiscalYearId(avecLeSuivant.slice(2), '2026-06-01')).toBe(3);
 		expect(defaultFiscalYearId([], '2026-06-01')).toBeNull();
 	});
 

@@ -862,7 +862,7 @@
 	 * écrites telles quelles ; `LINK_CLASS` est importée, non recopiée.
 	 */
 	const ACCOUNT_LINK_CLASS = `flex items-center gap-3 min-w-0 ${LINK_CLASS}`;
-	/** Le grand livre de l'exercice en cours, sinon du plus récent (C-56-4-1). */
+	/** Le grand livre de l'exercice en cours, sinon du dernier terminé, sinon du prochain (C-56-4-1). */
 	const LEDGER_TODAY = { today: true } as const;
 </script>
 

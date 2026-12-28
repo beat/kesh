@@ -43,7 +43,16 @@
 //! - une lettre collée à un bord (`VISA4111111111111111`, `4111111111111111perso`) ;
 //! - un groupement que la liste n'a pas (American Express par quatre, 4-4-4-3 ;
 //!   Visa 13 groupé) ; Diners en seize chiffres ;
-//! - un numéro coupé entre le nom et la description : chaque champ est contrôlé seul.
+//! - un numéro coupé entre le nom et la description : chaque champ est contrôlé seul ;
+//! - un numéro précédé de deux lettres quand le **début** de la suite forme un IBAN
+//!   valide (#1035), environ une fois sur 97 pour un pays donné. Deux cas :
+//!   - l'IBAN couvre tout le numéro (`DK 3530 1113 3330 0000` ; DK, FI, FO, GL, NL
+//!     pour seize chiffres) : rien ne le distingue d'un vrai IBAN, le refuser
+//!     refuserait aussi de vrais IBAN danois ;
+//!   - l'IBAN est plus court que le numéro (Norvège, quinze caractères ; Belgique,
+//!     seize) : il est masqué et les chiffres restants ne sont plus une carte. « no »,
+//!     pour « numéro », est le code de la Norvège, casse ignorée :
+//!     `carte no 4111 1111 1116 7006` passe, `carte n 4111 1111 1116 7006` non.
 
 /// Vrai si `c` sépare deux groupes de chiffres d'une suite candidate.
 fn is_separator(c: char) -> bool {
@@ -320,6 +329,43 @@ mod tests {
         assert!(looks_like_card_number(
             "CH 4826751125328704655 et 4111 1111 1111 1111"
         ));
+    }
+
+    /// #1035, limite assumée — le code d'un pays devant un numéro de carte forme
+    /// parfois un IBAN valide : le texte passe, comme tout IBAN valide. Avec une
+    /// autre clé, ou sans les deux lettres, le même numéro est refusé.
+    #[test]
+    fn limite_un_numero_de_carte_qui_forme_un_iban_valide_passe() {
+        for (pays, carte) in [
+            ("DK", "3530111333300000"),
+            ("DK", "4111110000000146"),
+            ("NO", "4111110000032"),
+        ] {
+            let iban = format!("{pays}{carte}");
+            assert!(crate::types::Iban::new(&iban).is_ok(), "{iban}");
+            assert!(looks_like_card_number(carte), "témoin : {carte} seul");
+            assert!(!looks_like_card_number(&format!("{pays} {carte}")));
+            assert!(
+                looks_like_card_number(&format!("SE {carte}")),
+                "SE {carte} n'est pas un IBAN valide : la garde reprend la main"
+            );
+        }
+        assert!(!looks_like_card_number("DK 3530 1113 3330 0000"));
+        // L'IBAN formé est plus court que le numéro : « no » vaut Norvège.
+        for texte in [
+            "carte no 4111 1111 1116 7006",
+            "Visa no 4111111111167006",
+            "be 4111 1111 1111 2408",
+        ] {
+            assert!(!looks_like_card_number(texte), "limite : {texte}");
+        }
+        for texte in [
+            "carte n 4111 1111 1116 7006",
+            "carte no 4111 1111 1111 1111",
+            "4111 1111 1111 2408",
+        ] {
+            assert!(looks_like_card_number(texte), "témoin : {texte}");
+        }
     }
 
     /// Une suite Luhn-fausse à la forme d'un Visa n'est pas un numéro de carte.

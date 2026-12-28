@@ -36,7 +36,8 @@
 //! `READ COMMITTED`, connexion rendue hors transaction, session inchangée) sont
 //! ceux qui diraient qu'un comportement a changé.
 //!
-//! Employé aussi par l'export global CSV (Story 110-5, #465).
+//! Employé aussi par l'export global CSV (Story 110-5, #465) et la synthèse de l'accueil
+//! (Story 125-7, #937).
 
 use sqlx::pool::PoolConnection;
 use sqlx::{MySql, MySqlConnection, MySqlPool, Transaction};

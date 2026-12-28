@@ -4,7 +4,6 @@
  * propositions à accepter, date d'un écart. Reprises de la page PayPal
  * (38-11d), dont `paypal-review.ts` réexporte les noms.
  */
-import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 import { formatSwissDate } from '$lib/features/reports/reports.api';
 import type { ProviderFinding, ProviderProposalBase } from './provider-review.types';
 import { isApiError } from '$lib/shared/utils/api-error';
@@ -31,17 +30,6 @@ export function importErrorCode(err: unknown): string | null {
 /** Story 40-9 — le refus d'import de code `code` appelle-t-il le lien « Comptes bancaires » ? */
 export function importErrorConcernsAccounts(code: string | null): boolean {
 	return code !== null && IMPORT_ERRORS_CONCERNING_ACCOUNTS.includes(code);
-}
-
-/**
- * L'exercice proposé par défaut : celui qui contient `today` (`AAAA-MM-JJ`),
- * sinon le plus récent ; `null` sans exercice.
- */
-export function defaultFiscalYearId(years: readonly FiscalYearResponse[], today: string): number | null {
-	const current = years.find((y) => y.startDate <= today && today <= y.endDate);
-	if (current) return current.id;
-	const sorted = [...years].sort((a, b) => b.startDate.localeCompare(a.startDate));
-	return sorted[0]?.id ?? null;
 }
 
 /**
