@@ -323,6 +323,26 @@ describe('VatCalendarScreen', () => {
 		expect(screen.getByTestId('vat-calendar-instalments-link').textContent).toBe('Voir les acomptes');
 	});
 
+	it('liste mêlée : le lien « Saisir les acomptes » reste, tant qu’un acompte légal n’est pas saisi (#2263)', async () => {
+		servir(
+			echeancier({
+				instalments: {
+					source: 'recorded',
+					items: [
+						{ sequence: 1, dueDate: '2027-05-30', share: null, amount: '1500.00', instalmentId: 7, status: 'paid', interestFrom: null },
+						{ sequence: 2, dueDate: '2027-08-30', share: '0.25', amount: null, instalmentId: null, status: 'expected', interestFrom: null },
+					],
+				},
+			}),
+		);
+		render(VatCalendarScreen, { isAdmin: false, canWriteInstalments: true });
+		const lien = await screen.findByTestId('vat-calendar-instalments-link');
+		expect(lien.textContent).toBe('Saisir les acomptes');
+		expect(screen.getAllByTestId('vat-calendar-instalment').map((l) => l.dataset.status)).toEqual(['paid', 'expected']);
+		// La ligne saisie mène à son acompte ; la ligne légale n'a pas de lien.
+		expect(screen.getAllByTestId('vat-calendar-instalment-link')).toHaveLength(1);
+	});
+
 	it('source recorded : chaque ligne mène à l’acompte mis en évidence', async () => {
 		const c = echeancier({
 			instalments: {

@@ -5070,7 +5070,8 @@ paramètre inconnu est ignoré.
   "recorded"` et les acomptes saisis (`instalmentId`, `amount`, `share: null`,
   `status` `open`, `paid` ou `overdue` et `interestFrom` jugés sur leur échéance), chacun à la
   place de l'acompte légal de même `sequence` ; les acomptes légaux non saisis restent dans
-  `items`, sous leur forme ci-dessus *(depuis la prochaine release planifiée ; auparavant, ils
+  `items`, sous leur forme ci-dessus *(⚠️ depuis la prochaine release planifiée, la liste est donc
+  mêlée : un client qui additionne `amount` ignore les `null` ; auparavant, ces acomptes
   en disparaissaient)* ; le paiement
   de la version initiale retenue d'une année annuelle suit le reste à payer (§ « Le décompte
   annuel avec acomptes »).
