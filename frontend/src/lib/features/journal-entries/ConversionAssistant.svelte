@@ -46,16 +46,18 @@
 		applyChfEntry,
 		applyLookup,
 		commitChfEntry,
+		expectedRateOf,
 		foreignLineProblem,
 		monthOf,
 		newForeign,
 		rateIndicator,
 		syncDerivedChf,
+		takeExpectedAfcRate,
 		type LineForeign
 	} from './fx-lines';
 	import { conversionField, planConversion, type ConversionBlocker, type ConversionColumn } from './conversion';
 	import { foreignProblemMessage, fxRefusalMessage, isFxRefusalCode, refusalEntry, refusalLine } from './fx-refusals';
-	import type { RateLookupCache } from './rate-lookup';
+	import type { LookupResult, RateLookupCache } from './rate-lookup';
 	import { formatForeignAmount, formatRate } from './fx-display';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 
@@ -107,6 +109,16 @@
 		credit: {}
 	});
 	let globalError = $state<string | null>(null);
+	/**
+	 * Solde 1E (#1312) — le refus de cours d'une colonne, et ses gestes, comme au formulaire
+	 * d'écriture : `not-afc` (reprendre le cours attendu, s'il y en a un, ou garder le sien),
+	 * `unavailable` (récupérer le mois, ou garder le sien). Effacé à toute retouche de la colonne.
+	 */
+	type RateRefusal = { kind: 'not-afc'; expected: string | null } | { kind: 'unavailable' };
+	let rateRefusal = $state<{ debit: RateRefusal | null; credit: RateRefusal | null }>({
+		debit: null,
+		credit: null
+	});
 
 	const foreignAccounts = $derived(accounts.filter((a) => accountCurrency(a) !== null));
 	const fromCurrency = $derived(columnCurrency(debitCol));
@@ -137,6 +149,7 @@
 		if (side === 'debit') debitCol = col;
 		else creditCol = col;
 		columnError = { ...columnError, [side]: null };
+		rateRefusal = { ...rateRefusal, [side]: null };
 		globalError = null;
 	}
 
@@ -148,10 +161,12 @@
 		const col = getCol(side);
 		const f = col.foreign;
 		if (!f || !/^\d{4}-\d{2}-\d{2}$/.test(col.date)) return;
-		const date = col.date;
-		const currency = f.currency;
-		const done: Promise<void> = cache
-			.get(currency, date)
+		trackRate(side, f.currency, col.date, cache.get(f.currency, col.date));
+	}
+
+	/** Applique le résultat d'un `lookup` à la colonne, si elle porte toujours cette devise et cette date. */
+	function trackRate(side: 'debit' | 'credit', currency: string, date: string, lookup: Promise<LookupResult>) {
+		const done: Promise<void> = lookup
 			.then((r) => {
 				// Une recherche résolue **après** la formation du corps (K2b et au-delà) ne
 				// doit plus écrire la saisie : l'écran divergerait de ce qui a été envoyé.
@@ -165,6 +180,35 @@
 			})
 			.finally(() => inflight.delete(done));
 		inflight.add(done);
+		return done;
+	}
+
+	/** Un geste sur le cours refusé : le message du refus s'efface, sur un frais aussi. */
+	function answerRateRefusal(side: 'debit' | 'credit', patch: (f: LineForeign) => LineForeign) {
+		feeErrors = { ...feeErrors, [side]: {} };
+		updateForeign(side, patch);
+	}
+
+	/**
+	 * « Récupérer le mois ». ⚠️ Rien n'est renvoyé d'office, à la différence du formulaire : un
+	 * autre cours change la différence de change, que l'utilisateur relit dans l'aperçu.
+	 */
+	async function fetchMonth(side: 'debit' | 'credit') {
+		const col = getCol(side);
+		const f = col.foreign;
+		if (!f || !canWriteEntry(phase)) return;
+		feeErrors = { ...feeErrors, [side]: {} };
+		rateRefusal = { ...rateRefusal, [side]: null };
+		const lookup = cache.refresh(f.currency, col.date);
+		await trackRate(side, f.currency, col.date, lookup);
+		if ((await lookup).note !== 'manual-required' || getCol(side).foreign?.rate.trim() !== '') return;
+		columnError = {
+			...columnError,
+			[side]: i18nMsg(
+				'journal-entries-fx-manual-required',
+				'Aucun cours n’est disponible pour ce mois : saisissez le cours ou le montant CHF.'
+			)
+		};
 	}
 
 	function selectAccount(side: 'debit' | 'credit', id: number | null) {
@@ -319,6 +363,7 @@
 		const sentPlan = plan;
 		columnError = { debit: null, credit: null };
 		feeErrors = { debit: {}, credit: {} };
+		rateRefusal = { debit: null, credit: null };
 		globalError = null;
 		// K2b : requête en vol, le corps est formé et **gardé**.
 		const body: CreateConversionRequest = { entries: sentPlan.entries };
@@ -403,6 +448,14 @@
 					feeErrors = { ...feeErrors, [side]: { [sentFees[field.index]]: message } };
 				} else if (field?.kind === 'difference') globalError = message;
 				else columnError = { ...columnError, [side]: message };
+				if (err.code === 'FX_RATE_NOT_AFC') {
+					rateRefusal = {
+						...rateRefusal,
+						[side]: { kind: 'not-afc', expected: expectedRateOf(err.details) }
+					};
+				} else if (err.code === 'RATE_UNAVAILABLE') {
+					rateRefusal = { ...rateRefusal, [side]: { kind: 'unavailable' } };
+				}
 			}
 			toast.error(message);
 		} finally {
@@ -480,6 +533,7 @@
 								rate: (e.currentTarget as HTMLInputElement).value,
 								rateProposed: false,
 								touched: true,
+								forceManual: false,
 								chfEntry: null,
 								chfError: null
 							}))}
@@ -544,7 +598,35 @@
 			{i18nMsg('journal-entries-conversion-add-fee', 'Ajouter des frais')}
 		</Button>
 		{#if columnError[side]}
-			<p class="text-sm text-destructive" data-testid="conversion-{side}-error">{columnError[side]}</p>
+			<p class="text-sm text-destructive" role="alert" data-testid="conversion-{side}-error">{columnError[side]}</p>
+		{/if}
+		{#if rateRefusal[side]}
+			{@const refusal = rateRefusal[side]}
+			<div class="flex flex-wrap gap-2" data-testid="conversion-{side}-rate-refusal">
+				{#if refusal.kind === 'unavailable'}
+					<Button type="button" size="sm" variant="outline" onclick={() => fetchMonth(side)}>
+						{i18nMsg('journal-entries-fx-fetch-month', 'Récupérer le mois')}
+					</Button>
+				{:else if refusal.expected !== null}
+					{@const expected = refusal.expected}
+					<Button
+						type="button"
+						size="sm"
+						variant="outline"
+						onclick={() => answerRateRefusal(side, (x) => takeExpectedAfcRate(x, expected, col.date))}
+					>
+						{i18nMsg('journal-entries-fx-take-expected', 'Reprendre le cours attendu')}
+					</Button>
+				{/if}
+				<Button
+					type="button"
+					size="sm"
+					variant="outline"
+					onclick={() => answerRateRefusal(side, (x) => ({ ...x, forceManual: true }))}
+				>
+					{i18nMsg('journal-entries-fx-keep-rate', 'Garder mon cours')}
+				</Button>
+			</div>
 		{/if}
 	</section>
 {/snippet}

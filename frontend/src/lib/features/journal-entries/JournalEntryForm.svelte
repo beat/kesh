@@ -62,6 +62,7 @@
 		commitChfEntry,
 		applyLookup,
 		companyRateHint,
+		expectedRateOf,
 		foreignLineProblem,
 		formIndexOfServerLine,
 		lineCurrencies,
@@ -70,6 +71,7 @@
 		planDifferenceLine,
 		rateIndicator,
 		syncDerivedChf,
+		takeExpectedAfcRate,
 		type CompanyRate,
 		type LineForeign
 	} from './fx-lines';
@@ -892,20 +894,9 @@
 		const f = lines[index].foreign;
 		const expected = rateNotAfc[index];
 		if (!f || !expected) return;
-		const month = monthOf(entryDate);
 		lines[index] = syncDerivedChf({
 			...lines[index],
-			foreign: {
-				...f,
-				rate: new Big(expected).toFixed(),
-				afcRate: expected,
-				afcMonth: month,
-				touched: true,
-				forceManual: false,
-				rateProposed: false,
-				chfEntry: null,
-				chfError: null
-			}
+			foreign: takeExpectedAfcRate(f, expected, entryDate)
 		});
 		clearLineRefusal(index);
 	}
@@ -1307,16 +1298,7 @@
 					if (index !== null) {
 						lineRefusals = { ...lineRefusals, [index]: message };
 						if (code === 'FX_RATE_NOT_AFC') {
-							const expected = err.details?.expectedRate;
-							rateNotAfc = {
-								...rateNotAfc,
-								[index]:
-									typeof expected === 'string' && expected !== ''
-										? expected
-										: typeof expected === 'number'
-											? String(expected)
-											: null
-							};
+							rateNotAfc = { ...rateNotAfc, [index]: expectedRateOf(err.details) };
 						}
 					} else {
 						formRefusal = message;
