@@ -2693,3 +2693,106 @@ async fn s2302_l_ecriture_d_un_frais_ne_retient_pas_son_versement(pool: MySqlPoo
     let (s, b) = ctx.accepter(vec![v]).await;
     assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
 }
+
+// ============================================================
+// #1541 — la destination du versement change pendant l'acceptation
+// ============================================================
+
+/// Le compte de versement devient un compte PayPal (`PUT /bank-accounts/{id}`)
+/// pendant que l'acceptation, qui l'a déjà lu, attend l'exercice : le versement
+/// n'est pas écrit vers ce compte. Un changement sans effet sur le versement
+/// (le nom de la banque) ne le refuse pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1541_destination_changee_pendant_l_acceptation(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let po = ctx.tx("po_TEST0002").await;
+    let avant = ctx.ecritures().await;
+    for (corps, ecrit) in [
+        (
+            json!({
+                "bankName": "Destination",
+                "journalAccountId": ctx.wise_eur_ledger,
+                "wise": null,
+                "paypal": { "account": "PayPal fictif" },
+            }),
+            false,
+        ),
+        (
+            json!({ "bankName": "Autre nom", "journalAccountId": ctx.wise_eur_ledger }),
+            true,
+        ),
+    ] {
+        if ecrit {
+            // Revenue un compte Wise.
+            sqlx::query("UPDATE bank_accounts SET provider = 'wise' WHERE id = ?")
+                .bind(ctx.ba_wise)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let mut corps = corps;
+        corps["version"] = json!(
+            ctx.count(&format!(
+                "SELECT CAST(version AS SIGNED) FROM bank_accounts WHERE id = {}",
+                ctx.ba_wise
+            ))
+            .await
+        );
+        let mut tenue = pool.begin().await.unwrap();
+        sqlx::query("SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE")
+            .bind(ctx.seeded.fiscal_year_id)
+            .fetch_all(&mut *tenue)
+            .await
+            .unwrap();
+        let app = ctx.app.clone();
+        let jwt = ctx.jwt.clone();
+        let route = tokio::spawn(async move {
+            let resp = app
+                .client
+                .post(format!("{}/api/v1/stripe/accept", app.base_url))
+                .bearer_auth(jwt)
+                .json(&json!({ "account": STRIPE, "proposals": [{ "type": "payout", "bankTransactionId": po }] }))
+                .send()
+                .await
+                .unwrap();
+            let status = resp.status().as_u16();
+            (status, resp.json::<Value>().await.unwrap_or(Value::Null))
+        });
+        assert!(
+            attendre_une_requete_en_cours(&pool, &["fiscal_years", "FOR UPDATE"], || route
+                .is_finished())
+            .await,
+            "l'acceptation devait attendre l'exercice"
+        );
+        let (s, b) = ctx
+            .req(
+                reqwest::Method::PUT,
+                &format!("/api/v1/bank-accounts/{}", ctx.ba_wise),
+                Some(corps),
+                &ctx.jwt,
+            )
+            .await;
+        assert_eq!(s, 200, "changement de la destination : {b}");
+        tenue.commit().await.unwrap();
+        let (s, b) = route.await.unwrap();
+        assert_eq!(s, 200, "{b}");
+        if ecrit {
+            assert_eq!(b["failed"], json!([]), "{b}");
+            assert_eq!(ctx.ecritures().await, avant + 1, "une seule écriture");
+            assert_eq!(ctx.etat(po).await.0, "reconciled");
+        } else {
+            assert_eq!(
+                b["accepted"],
+                json!([]),
+                "⛔ écrit vers un compte PayPal : {b}"
+            );
+            assert_eq!(
+                b["failed"][0]["errorCode"], "STRIPE_PAYOUT_ACCOUNT_INVALID",
+                "{b}"
+            );
+            assert_eq!(b["failed"][0]["details"]["reason"], "paypal", "{b}");
+            assert_eq!(ctx.ecritures().await, avant, "rien d'écrit");
+            assert_eq!(ctx.etat(po).await, ("pending".into(), None));
+        }
+    }
+}

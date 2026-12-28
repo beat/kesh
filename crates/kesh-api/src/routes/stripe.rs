@@ -405,11 +405,10 @@ impl EngineProposal for StripeProposal {
 /// ligne ne lui est rattachée (seule l'écriture touche son compte du plan).
 /// Le lot en tient le verrou nommé (`with_account_locks` : il exclut un
 /// import, une acceptation ou un rattachement concurrents sur ce compte), mais
-/// la relecture (`find_by_id_in_tx`) est cohérente et **non verrouillante** :
-/// les routes de clôture, d'archivage et de réglage du compte ne prennent pas
-/// ce verrou, et l'une d'elles peut passer entre la lecture et la validation.
-/// L'écriture ne touche que le compte du plan : l'inventaire des comptes
-/// clos reste juste.
+/// les routes de clôture, d'archivage et de réglage du compte ne le prennent
+/// pas : la lecture d'ici (`find_by_id_in_tx`), non verrouillante, est
+/// revérifiée sous verrou partagé en fin de lot, et le lot se rejoue si le
+/// compte a changé (#1541, en-tête de `routes::provider_accept`).
 async fn accept_payout(
     tx: &mut sqlx::Transaction<'_, MySql>,
     ctx: &AcceptContext<'_>,

@@ -35,11 +35,18 @@
 //!    [`EngineProposal::entries_to_lock`]) : la vue de la transaction naît
 //!    après l'attente d'une contre-passation, d'une modification ou d'un
 //!    rattachement concurrent de ces écritures, que l'étape 4.4 de
-//!    `link_entry_in_tx` voit donc (revue P1 de la 38-11c2, H1) ; relecture des
-//!    réglages du prestataire sous les verrous, puis un **point de
+//!    `link_entry_in_tx` voit donc (revue P1 de la 38-11c2, H1) ; lecture
+//!    ordinaire des réglages du prestataire, puis un **point de
 //!    sauvegarde par proposition** ; chaque proposition **rejuge** son
 //!    classement sous les verrous (sinon `failed[]`
-//!    [`PROVIDER_PROPOSAL_STALE`]) et écrit. Commit, verrous rendus.
+//!    [`PROVIDER_PROPOSAL_STALE`]) et écrit. En **dernier acte**, les comptes
+//!    bancaires du lot sont relus sous verrou partagé
+//!    ([`accounts_changed`], #1493, #1541) : les verrous nommés n'excluent pas
+//!    `PUT /bank-accounts/{id}`, une clôture ni un archivage. Changés depuis
+//!    la lecture du début, tout le lot est annulé et **rejoué** sur leur
+//!    nouvel état : chaque proposition y est rejugée, aucune n'est refusée
+//!    sans raison. Inchangés, ils le restent jusqu'au commit. Commit, verrous
+//!    rendus.
 //! 3. Le gestionnaire du prestataire enveloppe la tentative dans
 //!    `crate::retry::retry_app_on_deadlock` (jamais `retry_with`, réservée à
 //!    `reconciliation::post_accept`).
@@ -91,7 +98,7 @@ use kesh_core::exchange_rates::{RateKind, first_of_month};
 use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
 use kesh_db::entities::bank_transaction::BankTransaction;
 use kesh_db::entities::{
-    ForeignAmount, Journal, NewJournalEntry, NewJournalEntryLine, RateProvenance,
+    BankAccount, ForeignAmount, Journal, NewJournalEntry, NewJournalEntryLine, RateProvenance,
 };
 use kesh_db::errors::{DbError, FxAccountField, FxAccountReason};
 use kesh_db::repositories::bank_accounts::{self, BASE_CURRENCY, ProviderBalance};
@@ -139,6 +146,10 @@ use crate::middleware::auth::CurrentUser;
 /// ou paire, règle qui ne correspond plus, réglages du prestataire changés).
 /// Servi tel quel à Wise et Stripe (Q-39-10).
 pub const PROVIDER_PROPOSAL_STALE: &str = "PROVIDER_PROPOSAL_STALE";
+
+/// Tentatives d'un lot dont un compte bancaire change pendant l'acceptation
+/// ([`accounts_changed`]) ; au-delà, `409 OPTIMISTIC_LOCK_CONFLICT`.
+const MAX_SETTINGS_ATTEMPTS: u32 = 3;
 
 /// Délai d'attente du verrou nommé de chaque compte, en secondes (celui de la
 /// réconciliation).
@@ -1246,8 +1257,9 @@ pub struct AcceptContext<'a> {
     pub acteur: Acteur,
     /// Libellé du compte du prestataire.
     pub account: &'a str,
-    /// Les comptes bancaires du compte de prestataire, **relus sous les
-    /// verrous**, par identifiant.
+    /// Les comptes bancaires du compte de prestataire, lus une fois les verrous
+    /// nommés pris, par identifiant ; revérifiés en fin de lot
+    /// ([`accounts_changed`]).
     pub balances: HashMap<i64, ProviderBalance>,
     /// Les écritures prises `FOR UPDATE` au début du lot, avant toute lecture
     /// ordinaire ([`EngineProposal::entries_to_lock`]) : seules celles-ci se
@@ -1263,12 +1275,33 @@ pub struct AcceptContext<'a> {
 /// **Une tentative** de l'acceptation (voir l'en-tête du module), rejouée sur
 /// interblocage par le gestionnaire du prestataire. Une erreur sqlx sort en
 /// `AppError::Database(DbError::Sqlx(_))`, que reconnaît
-/// `crate::retry::is_app_deadlock`.
+/// `crate::retry::is_app_deadlock`. Un compte bancaire du lot changé pendant la
+/// tentative ([`accounts_changed`]) l'annule et la rejoue ici, dans une
+/// transaction neuve, [`MAX_SETTINGS_ATTEMPTS`] fois au plus.
 pub async fn accept_once<P: EngineProposal>(
     pool: &sqlx::MySqlPool,
     spec: &ProviderSpec,
     prepared: &PreparedAccept<P>,
 ) -> Result<BatchOutcome, AppError> {
+    for _ in 0..MAX_SETTINGS_ATTEMPTS {
+        if let Some(outcome) = accept_attempt(pool, spec, prepared).await? {
+            return Ok(outcome);
+        }
+        tracing::info!(
+            company_id = prepared.company_id,
+            "acceptation d'un prestataire : compte bancaire changé, lot rejoué"
+        );
+    }
+    Err(AppError::Database(DbError::OptimisticLockConflict))
+}
+
+/// Une transaction du lot. `None` : un compte bancaire du lot a changé, rien
+/// n'est écrit.
+async fn accept_attempt<P: EngineProposal>(
+    pool: &sqlx::MySqlPool,
+    spec: &ProviderSpec,
+    prepared: &PreparedAccept<P>,
+) -> Result<Option<BatchOutcome>, AppError> {
     let mut tx = pool
         .begin()
         .await
@@ -1282,11 +1315,17 @@ pub async fn accept_once<P: EngineProposal>(
     )
     .await;
     match locked {
-        Ok(outcome) => {
+        Ok(Some(outcome)) => {
             tx.commit()
                 .await
                 .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
-            Ok(outcome)
+            Ok(Some(outcome))
+        }
+        Ok(None) => {
+            tx.rollback()
+                .await
+                .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
+            Ok(None)
         }
         Err(e) => {
             drop(tx);
@@ -1319,15 +1358,16 @@ fn lock_error(e: ReconciliationError) -> AppError {
 }
 
 /// Le lot, sous les verrous : les écritures à rattacher prises `FOR UPDATE`
-/// **en premier acte** (avant toute lecture ordinaire, H1), relecture des
+/// **en premier acte** (avant toute lecture ordinaire, H1), lecture des
 /// réglages, puis un point de sauvegarde par proposition. Un
 /// [`Refusal::Abort`] remonte aussitôt, sans `ROLLBACK TO SAVEPOINT` (voir
-/// l'en-tête du module).
+/// l'en-tête du module). `None` : le lot a écrit, mais un de ses comptes
+/// bancaires a changé pendant ce temps ([`accounts_changed`]).
 async fn run_batch<P: EngineProposal>(
     tx: &mut sqlx::Transaction<'_, MySql>,
     spec: &ProviderSpec,
     prepared: &PreparedAccept<P>,
-) -> Result<BatchOutcome, ReconciliationError> {
+) -> Result<Option<BatchOutcome>, ReconciliationError> {
     // ⛔ Premier acte de la transaction, avant toute lecture ordinaire : la
     // vue naît après l'attente de ces verrous (corollaire de
     // `link_entry_in_tx`). Une lecture ordinaire placée avant rouvre le
@@ -1417,7 +1457,56 @@ async fn run_batch<P: EngineProposal>(
             }
         }
     }
-    Ok(outcome)
+    // ⛔ Dernier verrou du lot, une fois toutes les écritures faites. Un lot qui
+    // n'écrit rien n'a rien à protéger.
+    if !outcome.accepted.is_empty()
+        && accounts_changed(tx, prepared.company_id, &prepared.lock_ids)
+            .await
+            .map_err(ReconciliationError::Db)?
+    {
+        return Ok(None);
+    }
+    Ok(Some(outcome))
+}
+
+/// Un des comptes bancaires `ids` a-t-il changé depuis la vue de la transaction
+/// (#1493, #1541) ? Pour chacun, la lecture ordinaire (ce que le lot a lu) est
+/// comparée à la lecture **verrouillante partagée** (l'état commité), sur ce
+/// que l'acceptation emploie : réglages de prestataire, compte du plan, type,
+/// archivage, clôture. Un changement de nom ne compte pas.
+///
+/// ⛔ **Ordre des verrous** : la ligne du compte bancaire se prend en dernier,
+/// en partagé, comme dans les autres écrivains
+/// (`bank_accounts::recheck_open_locked_in_tx`) ; la prendre avant une écriture
+/// l'inverserait par rapport aux routes de gestion, qui tiennent la société
+/// avant elle. Identifiants croissants (`PreparedAccept::lock_ids`).
+async fn accounts_changed(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    company_id: i64,
+    ids: &[i64],
+) -> Result<bool, DbError> {
+    let used = |a: BankAccount| {
+        (
+            a.provider_settings,
+            a.journal_account_id,
+            a.account_kind,
+            a.archived,
+            a.closed_on,
+        )
+    };
+    let mut changed = false;
+    for id in ids {
+        let read = match bank_accounts::find_by_id_in_tx(tx, company_id, *id).await {
+            Ok(a) => Some(used(a)),
+            Err(DbError::NotFound) => None,
+            Err(e) => return Err(e),
+        };
+        let current = bank_accounts::find_by_id_locked_shared_in_tx(tx, company_id, *id)
+            .await?
+            .map(used);
+        changed |= read != current;
+    }
+    Ok(changed)
 }
 
 /// La trace `provider.proposal_accepted` d'une proposition acceptée, sous
