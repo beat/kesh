@@ -9,7 +9,7 @@
 #     [--rendus-changes]
 #
 # Phases, chacune vérifiée, chacune son code de sortie :
-#   1 Avant   (11) : l'image précédente sur une base neuve, peuplement (huit factures client,
+#   1 Avant   (11) : l'image précédente sur une base neuve, peuplement (huit factures client, un rappel,
 #                    un avoir, un règlement groupé, quatre PDF figés, Story 49-1d), empreinte,
 #                    `.keshbackup`, dump ; le dossier des documents de l'image copié par
 #                    `docker cp`, puis le fichier d'une facture figée retiré (le regel).
@@ -18,10 +18,12 @@
 #                    diffèrent, et seulement par ajout (projection sur l'avant identique).
 #                    Puis le crochet `--apres`, pour ce qui est propre à la release (il
 #                    dispose de `SQL`, `api`, `L`, `PHASE_APRES`). Puis les PDF : figés servis à l'octet,
-#                    regel du fichier retiré, rendus gardés pour la phase 6.
+#                    regel du fichier retiré, rendus gardés pour la phase 6. Enfin les gestes :
+#                    valider un brouillon d'avant, émettre un avoir, encaisser (#1445).
 #   3 Refus   (13) : si N > 0, l'image précédente refuse la base migrée.
 #   4 Retour  (14) : dump restauré, image relancée, empreinte identique à celle d'avant ;
-#                    puis les rendus de référence de l'image précédente.
+#                    puis les rendus de référence de l'image précédente, et les mêmes gestes,
+#                    dont les écritures doivent égaler celles du binaire neuf.
 #   5 Import  (15) : option `--import` : le `.keshbackup` dans le binaire neuf, base neuve,
 #                    dossier des documents neuf : les PDF figés viennent de l'archive ;
 #                    le crochet `--apres` y est rejoué.
@@ -431,24 +433,24 @@ lancer_binaire() { # $1 = suffixe du journal, $2 = port de la base, $3 = dossier
 
 # --- L'empreinte -------------------------------------------------------------------------
 # Ce qu'elle couvre est dit à `docs/testing.md` : y tenir la liste à jour.
-TABLES="journal_entries journal_entry_lines invoices invoice_lines invoice_settlements supplier_invoices supplier_invoice_lines bank_imports bank_transactions bank_accounts contacts accounts companies fiscal_years company_invoice_settings credit_notes credit_note_lines vat_returns vat_return_settlement_cancellations vat_years vat_registrations vat_codes vat_rates vat_return_lines invoice_number_sequences credit_note_number_sequences journal_entry_number_sequences journal_entry_documents"
-# Story 87-6a1 (AC-6) — les tables du schéma (CREATE TABLE du squash `crates/kesh-db/test-schema/`)
-# absentes de `TABLES`, chacune avec sa raison. Une table de `TABLES` doit être peuplée à l'empreinte
-# d'avant (sinon elle se comparerait à vide, code 11) : n'y entre qu'une table que le peuplement
-# ci-dessous écrit à coup sûr (inscription, année, jeu de codes, vente codée et décompte déposé,
-# numérotations des factures, de l'avoir et des écritures).
-#   comparées à part : users (sans condensat ni dates), audit_log (entrées d'avant), _kesh_version
-#     (min_required) ;
-#   état de l'installation, réécrit au démarrage, au login ou par une tâche : _kesh_backup_schedule,
-#     _kesh_exchange_rate_fetch, _kesh_fetched_exchange_rates, _kesh_installation_settings,
-#     refresh_tokens, password_reset_tokens, onboarding_state ;
-#   non peuplées par la recette (comparées à vide) : api_keys, mcp_keys, mcp_prompts,
-#     mcp_prompt_versions, mcp_sends, mcp_server_settings, bank_profiles, contact_persons,
-#     exchange_rates, imported_supplier_invoices, invoice_reminders, payment_batches,
-#     payment_batch_items, products, projects, reconciliation_rules, vat_return_documents,
-#     vat_instalments (acomptes de TVA, Epic 87 : aucun acompte au peuplement) ;
-#   peuplement non garanti (valeurs par défaut selon la version de départ) : company_dunning_settings,
-#     dunning_levels, email_templates, vat_code_equivalences.
+TABLES="journal_entries journal_entry_lines invoices invoice_lines invoice_settlements supplier_invoices supplier_invoice_lines bank_imports bank_transactions bank_accounts contacts accounts companies fiscal_years company_invoice_settings credit_notes credit_note_lines vat_returns vat_return_settlement_cancellations vat_years vat_registrations vat_codes vat_rates vat_return_lines invoice_number_sequences credit_note_number_sequences journal_entry_number_sequences journal_entry_documents invoice_reminders company_dunning_settings dunning_levels"
+# Une table de `TABLES` doit être peuplée à l'empreinte d'avant (sinon elle se comparerait à vide,
+# code 11) : n'y entre qu'une table que le peuplement ci-dessous écrit à coup sûr (Story 87-6a1).
+# Toute autre table du schéma se nomme ici, sous sa raison (#1506) : le test du script exige que
+# les deux listes couvrent ensemble, sans doublon, les tables du schéma de test.
+#   Comparées à part : `users` (sans condensat ni dates), `audit_log` (entrées d'avant),
+#   `_kesh_version` (min_required).
+HORS_TABLES="users audit_log _kesh_version"
+#   État de l'installation, réécrit au démarrage, à la connexion ou par une tâche.
+HORS_TABLES="$HORS_TABLES _kesh_backup_schedule _kesh_exchange_rate_fetch _kesh_fetched_exchange_rates _kesh_installation_settings refresh_tokens password_reset_tokens onboarding_state"
+#   Non peuplées par la recette : elles se compareraient à vide.
+HORS_TABLES="$HORS_TABLES api_keys mcp_keys mcp_prompts mcp_prompt_versions mcp_sends mcp_server_settings bank_profiles contact_persons exchange_rates imported_supplier_invoices payment_batches payment_batch_items products projects reconciliation_rules vat_activities vat_net_rates vat_return_documents vat_instalments"
+#   Peuplement non garanti : valeurs par défaut selon la version de départ.
+HORS_TABLES="$HORS_TABLES email_templates vat_code_equivalences"
+# Une table nommée deux fois serait à la fois comparée et exclue : la recette refuse de partir.
+for t in $HORS_TABLES; do
+  case " $TABLES " in *" $t "*) refus "table $t à la fois dans TABLES et dans HORS_TABLES" ;; esac
+done
 AUDIT_N=0
 AUDIT_DECALAGE=0
 # Les colonnes d'une table, relevées à l'empreinte `avant`, dans l'ordre de `SELECT *`, chaque nom
@@ -636,6 +638,54 @@ pdf_fige_identique() {
     || echec "$1" "PDF archivé de $2 : SHA-256 différent de pdf_sha256 en base"
 }
 
+# --- Les gestes d'après (#1445) ----------------------------------------------------------
+# Les trois gestes courants, sur les pièces d'avant : valider le brouillon F3, émettre un avoir sur
+# F4, encaisser F1. Joués à l'identique par le binaire neuf sur la base migrée (fin de la phase 2) et
+# par l'image précédente sur la même base restaurée (fin de la phase 4). Ce qu'ils écrivent doit
+# être égal, tables entières, identifiants et numéros compris, sur les colonnes d'avant.
+TABLES_GESTES="journal_entries journal_entry_lines invoices invoice_lines invoice_settlements credit_notes credit_note_lines invoice_number_sequences credit_note_number_sequences journal_entry_number_sequences"
+# Les colonnes d'avant, moins les instants et les PDF figés (deux rendus n'ont pas les mêmes octets).
+# Relevées à la phase 1 : une colonne d'avant disparue fait échouer la lecture.
+relever_colonnes_gestes() {
+  local t
+  mkdir -p "$L/colonnes-gestes"
+  for t in $TABLES_GESTES; do
+    SQL "SET SESSION group_concat_max_len = 65535; SELECT GROUP_CONCAT(CONCAT(CHAR(96), COLUMN_NAME, CHAR(96)) ORDER BY ORDINAL_POSITION) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$t' AND DATA_TYPE NOT IN ('datetime', 'timestamp') AND COLUMN_NAME NOT LIKE 'pdf%'" > "$L/colonnes-gestes/$t" || return 1
+    [ -s "$L/colonnes-gestes/$t" ] && [ "$(cat "$L/colonnes-gestes/$t")" != NULL ] || return 1
+  done
+}
+jouer_gestes() { # $1 = phase, $2 = étiquette
+  local o=$L/gestes-$2 r v du t filtre
+  mkdir -p "$o"
+  r=$(api POST "/api/v1/invoices/$(id_piece F3)/validate") \
+    || echec "$1" "gestes : validation de F3 refusée : $(printf '%s' "$r" | head -c 300)"
+  r=$(api POST /api/v1/credit-notes -d "{\"invoiceId\":$(id_piece F4),\"date\":\"$JOUR\"}") \
+    || echec "$1" "gestes : avoir de F4 refusé : $(printf '%s' "$r" | head -c 300)"
+  r=$(api GET "/api/v1/invoices/$(id_piece F1)") || echec "$1" "gestes : F1 illisible"
+  du=$(printf '%s' "$r" | jq -r '.remainingAmount // .amountDue // .totalTtc // empty')
+  v=$(printf '%s' "$r" | jq -r '.version // empty')
+  r=$(api POST "/api/v1/invoices/$(id_piece F1)/settlements" -d "{\"settlementType\":\"internal_account\",\"accountId\":$CAISSE,\"amount\":\"$du\",\"settledOn\":\"$JOUR\",\"version\":$v}") \
+    || echec "$1" "gestes : encaissement de F1 refusé : $(printf '%s' "$r" | head -c 300)"
+  # Relu en base : sans ce contrôle, deux serveurs qui n'écriraient rien seraient égaux.
+  r=$(SQL "SELECT CONCAT((SELECT status FROM invoices WHERE id = $(id_piece F3)), ':', (SELECT status FROM invoices WHERE id = $(id_piece F4)), ':', (SELECT COUNT(*) FROM credit_notes), ':', (SELECT COUNT(*) FROM invoice_settlements WHERE invoice_id = $(id_piece F1)))")
+  [ "$r" = "validated:cancelled:2:1" ] || echec "$1" "gestes : état inattendu « $r » au lieu de « validated:cancelled:2:1 »"
+  for t in $TABLES_GESTES; do
+    # F8, refigée en phase 2 seulement, n'a pas la même version des deux côtés.
+    filtre=""
+    [ "$t" != invoices ] || filtre=" WHERE id <> $(id_piece F8)"
+    SQL "SELECT $(cat "$L/colonnes-gestes/$t") FROM $t$filtre ORDER BY 1" > "$o/$t" || echec "$1" "gestes : lecture de $t"
+    [ -s "$o/$t" ] || echec "$1" "gestes : $t vide, sa comparaison serait à vide"
+  done
+}
+comparer_gestes() { # $1 = phase ; l'image précédente contre le binaire neuf
+  local t faute=""
+  for t in $TABLES_GESTES; do
+    diff -- "$L/gestes-avant/$t" "$L/gestes-apres/$t" > "$L/diff-gestes-$t.txt" || faute="$faute $t"
+  done
+  [ -z "$faute" ] || echec "$1" "gestes : le binaire neuf n'écrit pas ce qu'écrivait l'image précédente :$faute ($L/diff-gestes-*.txt)"
+  echo "  gestes : valider, avoir, encaisser : mêmes écritures des deux versions"
+}
+
 # Ce que la recette joue, identifié au journal (revue P3, E-P3-4) : l'identifiant et les digests de l'image — une image
 # locale homonyme n'a pas le digest de la publiée — et l'empreinte du binaire neuf. Un relevé, non un contrôle.
 # L'empreinte du binaire est relevée d'abord, et son échec arrête la recette (passe ciblée de la revue P3, LOW-2).
@@ -752,6 +802,12 @@ peupler "règlement de la facture 2" POST "/api/v1/invoices/$F2/settlements" -d 
 # Les PDF figés par l'image de départ (D1) : F1, F5, F7 — avant son avoir, F7 se fige validée — et F8, dont le
 # fichier sera retiré de la copie des documents.
 for f in F1 F5 F7 F8; do pdf_exige 1 "$f" "$P/avant-$f.pdf"; done
+# Un rappel papier sur F8, au dernier niveau (#1444). Lire les réglages de rappel les crée, niveaux compris.
+peupler "réglages de rappel" GET /api/v1/company/dunning-settings >/dev/null || exit $?
+R=$(peupler "niveaux de rappel" GET /api/v1/dunning-levels) || exit $?
+NIVEAU=$(printf '%s' "$R" | jq -r '[.[].levelNumber] | max // empty')
+[[ "$NIVEAU" =~ ^[1-9][0-9]*$ ]] || echec 1 "aucun niveau de rappel : $(printf '%s' "$R" | head -c 300)"
+peupler "rappel de F8" POST "/api/v1/invoices/$F8/reminders/manual" -d "{\"levelNumber\":$NIVEAU,\"sentAt\":\"${JOUR}T00:00:00\",\"note\":\"Rappel de recette\"}" >/dev/null || exit $?
 R=$(peupler "avoir de F7" POST /api/v1/credit-notes -d "{\"invoiceId\":$F7,\"date\":\"$JOUR\"}") || exit $?
 A1=$(id_de 1 "avoir de F7" "$R") || exit $?
 printf '%s\n' "$A1" > "$L/ids-avoirs"
@@ -809,6 +865,7 @@ SQL "SELECT GROUP_CONCAT(status ORDER BY id) FROM invoices" > "$L/statuts-client
 [ "$(SQL 'SELECT COUNT(*) FROM invoice_settlements WHERE journal_entry_line_id IS NOT NULL')" = 2 ] \
   || echec 1 "règlement groupé : 2 règlements à ligne d'écriture désignée attendus"
 [ "$(SQL 'SELECT COUNT(*) FROM credit_notes')" = 1 ] || echec 1 "avoir absent"
+[ "$(SQL "SELECT COUNT(*) FROM invoice_reminders WHERE invoice_id = $F8")" = 1 ] || echec 1 "rappel de F8 absent"
 [ "$(SQL 'SELECT GROUP_CONCAT(id ORDER BY id) FROM invoices WHERE pdf_sha256 IS NOT NULL')" = "$F1,$F5,$F7,$F8" ] \
   || echec 1 "factures figées : F1, F5, F7, F8 attendues"
 [ "$(SQL "SELECT CONCAT(COUNT(*), ':', COUNT(DISTINCT vat_rate), ':', SUM(vat_rate = 0)) FROM invoice_lines WHERE invoice_id = $F4")" = "3:3:1" ] \
@@ -892,6 +949,7 @@ for t in $TABLES; do
   if absente_avant "$t"; then echo "  table $t absente avant la montée : son apparition sera exigée"; continue; fi
   [ -s "$L/empreinte-avant/$t" ] || echec 1 "table $t vide à l'empreinte d'avant : sa comparaison serait à vide"
 done
+relever_colonnes_gestes || echec 1 "colonnes des tables des gestes illisibles"
 C -f --max-time 600 -o "$D/avant.keshbackup" "$URL/api/v1/admin/full-export" -H "Authorization: Bearer $TOKEN" \
   || echec 1 "export .keshbackup en échec"
 [ -s "$D/avant.keshbackup" ] || echec 1 ".keshbackup vide"
@@ -981,6 +1039,8 @@ pdf_exige 2 F8 "$P/apres-F8-regel.pdf"
 [ "$(empreinte_sha "$P/apres-F8-regel.pdf")" = "$(SQL "SELECT pdf_sha256 FROM invoices WHERE id = $(id_piece F8)")" ] \
   || echec 2 "PDF du regel de F8 : SHA-256 différent du nouveau pdf_sha256"
 for f in F2 F4 F6 A1; do pdf_rendu "$f" "$P/apres-$f.pdf"; done
+# En dernier : ils écrivent dans la base, que la phase 4 restaure.
+jouer_gestes 2 apres
 # Lu en dernier : ce qu'empreinte et crochet ont fait écrire au binaire compte aussi.
 journal_sans_erreur 2 "$L/binaire-montee.log"
 arreter_binaire
@@ -1026,6 +1086,8 @@ empreinte retour || echec 4 "empreinte retour"
 # base d'avant restaurée — après son empreinte, avant la lecture de son journal et son arrêt. Son
 # dossier des documents est vide : aucune pièce figée n'y est demandée.
 for f in F2 F4 F6 A1; do pdf_rendu "$f" "$P/retour-$f.pdf"; done
+jouer_gestes 4 avant
+comparer_gestes 4
 journal_sans_erreur 4 "$L/image-retour.log"
 arreter_image
 

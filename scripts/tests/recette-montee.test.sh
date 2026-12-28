@@ -142,6 +142,9 @@ case "${1:-}" in
       "SELECT MIN(id) FROM journal_entries") echo "${ECRITURE_PIECE:-1}" ;;
       "SELECT COUNT(*) FROM journal_entry_documents WHERE journal_entry_id IS NOT NULL") echo "${NB_PIECES:-1}" ;;
       "SELECT COUNT(*) FROM credit_notes") echo "${NB_AVOIRS:-1}" ;;
+      "SELECT COUNT(*) FROM invoice_reminders WHERE invoice_id = 8") echo "${NB_RAPPELS:-1}" ;;
+      # Les gestes d'après (#1445) : l'état relu en base.
+      "SELECT CONCAT((SELECT status FROM invoices"*) echo "${ETAT_GESTES:-validated:cancelled:2:1}" ;;
       # Revue P1 (B3) : « un seul principal » et « lié au 1020 » se règlent séparément.
       *"FROM bank_accounts WHERE is_primary"*"journal_account_id ="*) echo "${LIEN_1020:-1}" ;;
       *"FROM bank_accounts WHERE is_primary"*) echo "${PRINCIPAL:-1}" ;;
@@ -165,9 +168,9 @@ case "${1:-}" in
         # PDF_FIGE_ALTERE, l'empreinte suit le corps altéré (seuls les octets diffèrent de la phase 1) ;
         # avec PDF_SHA_ALTERE, l'empreinte en base diffère (seule la comparaison au SHA-256 rougit).
         n=${sql##* }; c=$(corps_pdf "/api/v1/invoices/$n/pdf" "FAC-$n")
-        if [ "$migre" = oui ] && [ "$n" = 1 ] && ! binaire_import; then
-          [ "${PDF_FIGE_ALTERE:-non}" != oui ] || c="$c altéré"
-          [ "${PDF_SHA_ALTERE:-non}" != oui ] || c="$c autre empreinte"
+        if [ "$migre" = oui ] && ! binaire_import; then
+          [ "${PDF_FIGE_ALTERE:-non}" != "FAC-$n" ] || c="$c altéré"
+          [ "${PDF_SHA_ALTERE:-non}" != "FAC-$n" ] || c="$c autre empreinte"
         fi
         # Revue P2 (E-P2-4) : après le regel de F8, une empreinte en base qui n'est pas celle du PDF servi.
         if [ "$n" = 8 ] && [ -f "$FX/regel-fait" ] && [ "${REGEL_SHA_ALTERE:-non}" = oui ]; then c="$c autre empreinte"; fi
@@ -198,6 +201,8 @@ case "${1:-}" in
         t=${sql#SELECT \`id\`,\`x\` FROM }; t=${t%% *}
         if [ "${TABLE_VIDE:-}" = "$t" ]; then :
         elif [ "$migre" = oui ] && binaire_import && [ "${ECART_IMPORT:-}" = "$t" ]; then echo "$t ancienne modifiée à l'import"
+        # ECART_GESTES (#1445) : les gestes rejoués par l'image de départ, seule à lire ainsi une base non migrée.
+        elif [ "$migre" != oui ] && [ "${ECART_GESTES:-}" = "$t" ]; then echo "$t écrite autrement"
         elif [ "$migre" = oui ] && [ "${ECART_ANCIEN:-}" = "$t" ]; then echo "$t ancienne modifiée"; else echo "$t"; fi ;;
       *) echo factice ;;
     esac
@@ -256,9 +261,9 @@ case "$methode /$chemin" in
       code=410; reponse="{\"error\":{\"code\":\"${CODE_410:-INVOICE_PDF_GONE}\"}}"
     elif [ "${PAIRES_EN_MOINS:-0}" = 1 ] && [ "$num" = AV-1 ] && [ -f "$FX/up-binaire" ]; then
       code=500; reponse='{"error":{"code":"INTERNAL_ERROR"}}'
-    elif [ "${PDF_FIGE_ALTERE:-non}" = oui ] && [ -f "$FX/up-binaire" ] && ! binaire_import && [ "$num" = FAC-1 ]; then
+    elif [ "${PDF_FIGE_ALTERE:-non}" = "$num" ] && [ -f "$FX/up-binaire" ] && ! binaire_import; then
       reponse="$reponse altéré"
-    elif [ "${PDF_IMPORT_ALTERE:-non}" = oui ] && binaire_import && [ "$num" = FAC-5 ]; then
+    elif [ "${PDF_IMPORT_ALTERE:-non}" = "$num" ] && binaire_import; then
       reponse="$reponse altéré"
     fi ;;
   "POST /api/v1/invoices/"[0-9]*/pdf/refreeze)
@@ -284,7 +289,11 @@ case "$methode /$chemin" in
     fi ;;
   "GET /api/v1/credit-notes/"[0-9]*)
     n=${chemin##*/}
-    reponse="{\"id\":$n,\"creditNoteNumber\":\"AV-$n\",\"lines\":[{\"description\":\"Conseil\"}]}" ;;
+    reponse="{\"id\":$n,\"creditNoteNumber\":\"AV-$n\",\"lines\":[{\"description\":\"Conseil\"}]}"
+    [ "$migre" != oui ] || [ "${ECART_ANCIEN_PIECE:-}" != avoir ] || reponse=$(printf '%s' "$reponse" | jq -c '.creditNoteNumber = "AUTRE"') ;;
+  "GET /api/v1/supplier-invoices/"[0-9]*)
+    [ "$migre" != oui ] || [ "${ECART_ANCIEN_PIECE:-}" != fournisseur ] || reponse=$(printf '%s' "$reponse" | jq -c '.status = "y"') ;;
+  "GET /api/v1/dunning-levels") reponse=${NIVEAUX:-'[{"id":1,"levelNumber":1},{"id":2,"levelNumber":2}]'} ;;
   "POST /api/v1/bank-imports/manual") : > "$FX/releve-saisi"; reponse='{"id":2}' ;;
   "POST /api/v1/reconciliation/accept") reponse='{"accepted":[{"id":1}],"failed":[]}' ;;
   "GET /api/v1/vat-codes") reponse='[{"id":7,"code":"EXPORT"},{"id":8,"code":"TVA"}]' ;;
@@ -304,6 +313,12 @@ esac
 if [ -n "${API_ECHEC:-}" ]; then
   case "/$chemin" in
     *"$API_ECHEC"*) printf '{"error":{"code":"REFUS_FACTICE"}}'; exit 22 ;;
+  esac
+fi
+# Le même refus, mais aux seuls gestes d'après (#1445) : après le regel, dernier appel qui les précède.
+if [ -n "${API_ECHEC_GESTES:-}" ] && [ -f "$FX/regel-fait" ]; then
+  case "/$chemin" in
+    *"$API_ECHEC_GESTES") printf '{"error":{"code":"REFUS_FACTICE"}}'; exit 22 ;;
   esac
 fi
 # Une réponse sans identifiant, sur un chemin choisi.
@@ -881,6 +896,43 @@ scenario "S22a jonction refusée par l'API" 11 "pièce jointe : refus de l'API" 
 scenario "S22b jonction sans pièce en base" 11 "pièce jointe : une pièce attendue en base" NB_PIECES=0 -- "${BASE_ARGS[@]}"
 scenario "S22c aucune écriture" 11 "aucune écriture à laquelle la joindre" ECRITURE_PIECE=NULL -- "${BASE_ARGS[@]}"
 scenario "S22d image sans la table : rien n'est joint" 0 "table journal_entry_documents absente avant la montée" TABLE_ABSENTE_AVANT=journal_entry_documents API_ECHEC=/documents -- "${BASE_ARGS[@]}"
+
+echo "  S24 : ce que la recette compare, et rien de moins (#1506)"
+# Toute table du schéma est comparée, ou nommée hors de la comparaison avec sa raison.
+SCHEMA="$SCRIPTS_DIR/../crates/kesh-db/test-schema/0001_schema_squash.sql"
+# Les affectations sont lues dans le script, jouées seules : ses deux listes, telles que la recette les a.
+listes=$(/usr/bin/grep -E '^(TABLES|HORS_TABLES)="[^"]*"$' "$SCRIPT_SRC")
+tables_du_schema() { /usr/bin/grep -oE '^CREATE TABLE `[a-z0-9_]+`' "$1" | cut -d'`' -f2 | LC_ALL=C sort; }
+tables_du_script() { bash -c "$1"'; printf "%s\n" $TABLES $HORS_TABLES' | LC_ALL=C sort; }
+tables_du_schema "$SCHEMA" > "$WORK/tables-schema"
+tables_du_script "$listes" > "$WORK/tables-script"
+[ "$(wc -l < "$WORK/tables-schema")" -ge 60 ] && ok "S24a schéma lu : $(wc -l < "$WORK/tables-schema") tables" || fail "S24a schéma mal lu"
+if diff "$WORK/tables-schema" "$WORK/tables-script" > "$WORK/tables-diff"; then ok "S24a TABLES et HORS_TABLES couvrent le schéma, sans doublon"
+else fail "S24a tables du schéma (<) contre listes du script (>) : $(/usr/bin/grep '^[<>]' "$WORK/tables-diff" | tr '\n' ' ')"; fi
+# Les pièces ne quittent pas la comparaison, même nommées ailleurs.
+comparees=$(bash -c "$listes"'; echo " $TABLES "')
+for t in journal_entries journal_entry_lines invoices invoice_lines invoice_settlements invoice_reminders credit_notes credit_note_lines \
+  supplier_invoices supplier_invoice_lines bank_imports bank_transactions vat_returns vat_return_lines journal_entry_documents; do
+  case "$comparees" in *" $t "*) ok "S24b $t comparée" ;; *) fail "S24b $t n'est plus comparée" ;; esac
+done
+scenario "S24c avoir changé dans api, nommée" 12 "api (valeurs d'avant changées" ECART_ANCIEN_PIECE=avoir -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
+scenario "S24d facture fournisseur changée dans api, nommée" 12 "api (valeurs d'avant changées" ECART_ANCIEN_PIECE=fournisseur -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
+for n in 5 7; do scenario "S24e F$n figée servie autrement après la montée" 12 "PDF archivé de F$n : octets différents" "PDF_FIGE_ALTERE=FAC-$n" -- "${BASE_ARGS[@]}"; done
+for n in 1 7 8; do scenario "S24f F$n figée servie autrement après l'import" 15 "PDF archivé de F$n : octets différents" "PDF_IMPORT_ALTERE=FAC-$n" -- "${BASE_ARGS[@]}" --import; done
+echo "  S25 : le rappel du peuplement (#1444)"
+scenario "S25a aucun niveau de rappel" 11 "aucun niveau de rappel" "NIVEAUX='[]'" -- "${BASE_ARGS[@]}"
+scenario "S25b rappel refusé par l'API" 11 "rappel de F8 : refus de l'API" API_ECHEC=/reminders/manual -- "${BASE_ARGS[@]}"
+scenario "S25c rappel absent de la base" 11 "rappel de F8 absent" NB_RAPPELS=0 -- "${BASE_ARGS[@]}"
+scenario "S25d rappel changé par la montée" 12 "(avant → apres) : invoice_reminders" ECART=invoice_reminders -- "${BASE_ARGS[@]}"
+echo "  S26 : les gestes d'après, des deux versions (#1445)"
+for t in journal_entry_lines credit_notes invoice_number_sequences; do
+  scenario "S26a $t écrite autrement" 14 "ce qu'écrivait l'image précédente : $t (" "ECART_GESTES=$t" -- "${BASE_ARGS[@]}"
+done
+for g in "/invoices/3/validate:validation de F3" "/credit-notes:avoir de F4" "/invoices/1/settlements:encaissement de F1"; do
+  scenario "S26b ${g#*:} : refus du binaire neuf" 12 "gestes : ${g#*:} refusé" "API_ECHEC_GESTES=${g%%:*}" -- "${BASE_ARGS[@]}"
+done
+scenario "S26c gestes sans effet en base" 12 "gestes : état inattendu" ETAT_GESTES=draft:validated:1:0 -- "${BASE_ARGS[@]}"
+scenario "S26d témoin : mêmes écritures" 0 "gestes : valider, avoir, encaisser : mêmes écritures" -- "${BASE_ARGS[@]}"
 fi # partie 1, suite
 
 # === Partie 2 : les données, avant et après ===========================================
@@ -899,8 +951,8 @@ scenario "S3g document de plus dans api, nommée" 12 "api (valeurs d'avant chang
 scenario "S3h table vide avant et après" 11 "table credit_note_lines vide à l'empreinte d'avant" TABLE_VIDE=credit_note_lines -- "${BASE_ARGS[@]}" "${RELEASE[@]}"
 scenario "S4 credit_note_lines changée, non nommée" 12 credit_note_lines ECART_ANCIEN=credit_note_lines -- "${BASE_ARGS[@]}"
 echo "  S5, S8 : PDF archivés et regel (D4 a)"
-scenario "S5 PDF figé servi autrement (empreinte en base concordante)" 12 "PDF archivé de F1 : octets différents" PDF_FIGE_ALTERE=oui -- "${BASE_ARGS[@]}"
-scenario "S5b PDF figé aux octets de la phase 1, empreinte en base différente" 12 "PDF archivé de F1 : SHA-256 différent" PDF_SHA_ALTERE=oui -- "${BASE_ARGS[@]}"
+scenario "S5 PDF figé servi autrement (empreinte en base concordante)" 12 "PDF archivé de F1 : octets différents" PDF_FIGE_ALTERE=FAC-1 -- "${BASE_ARGS[@]}"
+scenario "S5b PDF figé aux octets de la phase 1, empreinte en base différente" 12 "PDF archivé de F1 : SHA-256 différent" PDF_SHA_ALTERE=FAC-1 -- "${BASE_ARGS[@]}"
 scenario "S8 regel refusé" 12 "regel de F8" REGEL_ECHEC=oui -- "${BASE_ARGS[@]}"
 scenario "S8b 410 d'une autre cause que le fichier manquant" 12 "au lieu d'INVOICE_PDF_GONE" CODE_410=AUTRE_CHOSE -- "${BASE_ARGS[@]}"
 scenario "S8c PDF du regel à une autre empreinte que pdf_sha256" 12 "SHA-256 différent du nouveau pdf_sha256" REGEL_SHA_ALTERE=oui -- "${BASE_ARGS[@]}"
@@ -986,7 +1038,7 @@ KESH_DOCKER="$FX/docker" KESH_CURL="$FX/curl" KESH_MUTOOL="$WORK/dehors/mutool-a
 [ "$RC" -eq 5 ] && sortie_dit "outil manquant : $WORK/dehors/mutool-absent" && [ ! -s "$FX/docker.log" ] \
   && ok "S11 mutool introuvable : code 5, zéro appel docker" || fail "S11 : code $RC, $(wc -l < "$FX/docker.log") appels docker"
 echo "  S12 : import dans un dossier des documents neuf (D6)"
-scenario "S12 PDF figé de l'archive servi autrement" 15 "PDF archivé de F5" PDF_IMPORT_ALTERE=oui -- "${BASE_ARGS[@]}" --import
+scenario "S12 PDF figé de l'archive servi autrement" 15 "PDF archivé de F5" PDF_IMPORT_ALTERE=FAC-5 -- "${BASE_ARGS[@]}" --import
 
 echo "  journal du binaire"
 preparer "N_REEL=1" "ERREUR_JOURNAL=oui"
