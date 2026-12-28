@@ -294,3 +294,36 @@ impl Trace {
         &self.0
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/common/capture_trace.rs"]
+#[allow(dead_code)] // partagé avec les binaires de test, qui en emploient d'autres fonctions
+mod capture_trace;
+
+#[cfg(test)]
+mod tests {
+    use super::capture_trace::CaptureTrace;
+    use super::*;
+
+    /// #768, point 3 — les trois issues d'une relecture après un `COMMIT` en
+    /// erreur, et ce que le journal du serveur en dit.
+    #[test]
+    fn commit_rattrape_rend_l_issue_et_la_trace() {
+        let essai = |relu| {
+            let capture = CaptureTrace::installer();
+            let rendu = commit_rattrape("essai", &sqlx::Error::PoolTimedOut, relu);
+            (rendu, capture)
+        };
+        let (rendu, capture) = essai(Ok(true));
+        assert!(rendu);
+        capture.exiger_ensemble(&["WARN", "essai", "l'écriture est enregistrée"]);
+
+        let (rendu, capture) = essai(Ok(false));
+        assert!(!rendu);
+        assert!(capture.evenements().is_empty());
+
+        let (rendu, capture) = essai(Err(DbError::Invariant("relecture".into())));
+        assert!(!rendu);
+        capture.exiger_ensemble(&["ERROR", "essai", "issue inconnue"]);
+    }
+}

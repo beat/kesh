@@ -183,8 +183,8 @@ async fn create_with_transactions_rolls_back_on_constraint_violation(pool: MySql
 }
 
 #[sqlx::test(migrations = "./test-schema")]
-async fn find_by_company_id_only_returns_own_imports(pool: MySqlPool) {
-    // AC #11 multi-tenant scoping : 2 companies, find_by_company_id(A)
+async fn list_by_company_paginated_only_returns_own_imports(pool: MySqlPool) {
+    // AC #11 multi-tenant scoping : 2 companies, list_by_company_paginated(A)
     // ne retourne pas les imports de B.
     let company_a = create_test_company(&pool, "CompanyA").await;
     let company_b = create_test_company(&pool, "CompanyB").await;
@@ -208,9 +208,11 @@ async fn find_by_company_id_only_returns_own_imports(pool: MySqlPool) {
         tx.commit().await.unwrap();
     }
 
-    let imports_a = bank_imports::find_by_company_id(&pool, company_a, None, 100, 0)
-        .await
-        .unwrap();
+    let (imports_a, total_a) =
+        bank_imports::list_by_company_paginated(&pool, company_a, None, 100, 0)
+            .await
+            .unwrap();
+    assert_eq!(total_a, 1);
     assert_eq!(imports_a.len(), 1);
     assert_eq!(imports_a[0].company_id, company_a);
     assert_eq!(imports_a[0].file_hash, HASH_A);

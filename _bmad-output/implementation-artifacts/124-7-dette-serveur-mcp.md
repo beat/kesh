@@ -49,7 +49,8 @@ Puis ceux d'après la relecture P1, textes du point 5 de #773 compris :
 
 - **Rust** : 152 tests, 151 verts. Le seul rouge était le montage du test neuf `total_et_page_d_une_seule_vue_hors_mcp` (IBAN absent, puis format d'import mal écrit) ; corrigé et rejoué avec son voisin, 2 sur 2.
 - **Front** : 173 tests, 171 verts. Les deux rouges venaient du nombre de clés de l'écran des envois, resté à 50 pour 55 (cinq clés ajoutées) ; relevé, et le fichier rejoué est vert. La garde `sitesTotal` est verte à 6765 (cinq appels ajoutés à 6760). `npm run check` : 0 erreur. `npm run lint-i18n-ownership` : vert.
-- **Non vu rouge** : les tests ajoutés après la relecture n'ont pas été joués sans leur correctif.
+- **Après la passe ciblée** : serveur 96 sur 96 ; écrans des envois verts. Filtres de société et de clé de `depot_enregistre` retirés par mutation : les deux cas rougissent.
+- **Non vu rouge** : les autres tests ajoutés après la relecture et la passe ciblée n'ont pas été joués sans leur correctif.
 - **Non joués** : clippy, le gate complet, la suite E2E, la génération des PDF.
 
 À jouer à l'intégration : `frontend/tests/e2e/mcp-sends.spec.ts` (modifiée). À capturer : le détail d'un envoi pendant un rechargement, boutons inactifs ; puis après *Rétablir*, sans message.
@@ -58,5 +59,5 @@ Puis ceux d'après la relecture P1, textes du point 5 de #773 compris :
 
 - Serveur MCP : quand la connexion à la base se coupe au moment d'enregistrer un envoi ou une proposition de prompt, Kesh vérifie dans la base si l'écriture a eu lieu, et l'agent reçoit alors le vrai résultat. Si la base reste injoignable, l'agent reçoit une erreur et le journal du serveur dit que l'issue est inconnue.
 - Listes : le total affiché et les lignes de la page viennent du même instant, sauf pour une recherche par mots.
-- Écran des envois : les boutons sont inactifs pendant un rechargement, et *Rétablir* retire le message d'erreur du texte modifié.
-- Écran des envois : un envoi validé puis échu le dit, et « Contenu effacé » ne s'affiche plus que pour un envoi refusé.
+- Écran des envois : les boutons sont inactifs et le texte est verrouillé pendant un rechargement, et *Rétablir* retire le message d'erreur du texte modifié.
+- Écran des envois : un envoi validé puis échu le dit, et « Contenu effacé » ne s'affiche plus que pour un envoi refusé. Pour un envoi refusé ou échu, l'écran dit que Kesh n'en montre plus le résumé.

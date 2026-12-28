@@ -799,10 +799,14 @@ async fn proposition_dont_la_reponse_du_commit_se_perd(pool: MySqlPool) {
             journal(&pool, "mcp.tool_called").await.len(),
         );
         let r = relais(&pool, &["INSERT INTO mcp_prompt_versions", "COMMIT"], geste).await;
+        let capture = CaptureTrace::installer();
         let rendu = banc(&r.pool)
             .proposer(&e.jeton, args(nom, "Description.", "Texte."))
             .await;
         assert!(r.joue(), "{geste:?} : témoin");
+        if enregistrees == 1 {
+            capture.exiger("COMMIT en erreur, mais l'écriture est enregistrée");
+        }
         assert_eq!(versions(&pool).await - avant.0, enregistrees, "{geste:?}");
         let lignes = journal(&pool, "mcp.tool_called").await;
         assert_eq!(lignes.len(), avant.1 + 1, "{geste:?} : {lignes:?}");

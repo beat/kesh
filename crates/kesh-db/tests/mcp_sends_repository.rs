@@ -849,7 +849,8 @@ async fn lire_pour_cle_ecarte_une_ligne_incoherente(pool: MySqlPool) {
 }
 
 /// #768, point 3 — un numéro repris par un autre dépôt de la même clé n'est pas
-/// « le dépôt enregistré » : l'outil et le contenu se comparent.
+/// « le dépôt enregistré » : l'outil et le contenu se comparent. Celui d'une autre
+/// clé ou d'une autre société ne l'est pas non plus.
 #[sqlx::test(migrations = "./test-schema")]
 async fn depot_enregistre_compare_outil_et_contenu(pool: MySqlPool) {
     let m = montage(&pool, "A").await;
@@ -859,15 +860,56 @@ async fn depot_enregistre_compare_outil_et_contenu(pool: MySqlPool) {
         tool_name: "autre".into(),
         ..envoi(&m, "contenu")
     };
-    for (cherche, attendu) in [
-        (&e, true),
-        (&envoi(&m, "Contenu"), false),
-        (&autre_outil, false),
+    let autre_cle = NouvelEnvoi {
+        mcp_key_id: key(&pool, m.c, m.u, "seconde").await,
+        ..envoi(&m, "contenu")
+    };
+    let autre_societe = NouvelEnvoi {
+        company_id: company(&pool, "B").await,
+        ..envoi(&m, "contenu")
+    };
+    let mut echecs = Vec::new();
+    for (cas, cherche, attendu) in [
+        ("même dépôt", &e, true),
+        ("autre contenu", &envoi(&m, "Contenu"), false),
+        ("autre outil", &autre_outil, false),
+        ("autre clé", &autre_cle, false),
+        ("autre société", &autre_societe, false),
     ] {
         let r = mcp_sends::depot_enregistre(&pool, cherche, id)
             .await
             .unwrap();
-        assert_eq!(r, attendu, "{cherche:?}");
+        if r != attendu {
+            echecs.push(format!("{cas} : rendu {r}"));
+        }
+    }
+    assert!(echecs.is_empty(), "{}", echecs.join("\n"));
+}
+
+/// #768, point 3 — un dépôt décidé avant la relecture reste enregistré : la
+/// décision a remplacé ou effacé son contenu. L'outil se compare toujours.
+#[sqlx::test(migrations = "./test-schema")]
+async fn depot_enregistre_apres_une_decision(pool: MySqlPool) {
+    let m = montage(&pool, "A").await;
+    let e = envoi(&m, "contenu");
+    for decision in [
+        Decision::Valider {
+            contenu: Some("modifié".into()),
+        },
+        Decision::Refuser,
+    ] {
+        let id = deposer(&pool, &e, 20).await.unwrap();
+        decider(&pool, &m, id, 1, decision).await.expect("décision");
+        assert!(mcp_sends::depot_enregistre(&pool, &e, id).await.unwrap());
+        let autre_outil = NouvelEnvoi {
+            tool_name: "autre".into(),
+            ..envoi(&m, "contenu")
+        };
+        assert!(
+            !mcp_sends::depot_enregistre(&pool, &autre_outil, id)
+                .await
+                .unwrap()
+        );
     }
 }
 

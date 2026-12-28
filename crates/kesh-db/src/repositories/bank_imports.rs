@@ -203,7 +203,7 @@ pub async fn create_with_transactions(
 ///
 /// Tri par `imported_at DESC` (les plus récents d'abord). Pagination
 /// offset/limit cohérente avec `MAX_LIST_LIMIT` (cf. `super::MAX_LIST_LIMIT`).
-pub async fn find_by_company_id<'e, E>(
+async fn find_by_company_id<'e, E>(
     executor: E,
     company_id: i64,
     bank_account_id: Option<i64>,
@@ -248,7 +248,7 @@ where
 /// Story 9-2b T3.2.6 — Liste **tous** les imports bancaires d'une company sans
 /// pagination ni filtre `bank_account_id`, pour l'export global ZIP.
 ///
-/// Distincte de [`find_by_company_id`] (paginée + filtrée). Tri stable `id ASC`
+/// Distincte de [`list_by_company_paginated`] (paginée + filtrée). Tri stable `id ASC`
 /// (les `imported_at` peuvent être identiques sur des imports batch).
 pub async fn list_all_by_company<'e, E>(
     executor: E,
@@ -272,7 +272,7 @@ where
 /// (review code Pass 1 H5 : `total: 0` hardcoded était un contrat
 /// JSON menteur — `BankImportListResponse.total` doit refléter la
 /// réalité pour qu'une UI cliente puisse paginer correctement).
-pub async fn count_by_company_id<'e, E>(
+async fn count_by_company_id<'e, E>(
     executor: E,
     company_id: i64,
     bank_account_id: Option<i64>,

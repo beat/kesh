@@ -580,6 +580,50 @@ async fn get_imports_lists_only_own_company(pool: MySqlPool) {
     assert_eq!(items.len(), 1);
 }
 
+/// #749 — filtrée par compte, la liste compte les imports du seul compte, page
+/// partielle comprise.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn get_imports_filtres_par_compte_total_du_compte(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let autre = create_bank_account(&pool, s.company_id, "CH9300762011623852957").await;
+    for (compte, hash) in [
+        (s.bank_account_id, "a"),
+        (s.bank_account_id, "b"),
+        (autre, "c"),
+    ] {
+        sqlx::query(
+            "INSERT INTO bank_imports (company_id, bank_account_id, filename, file_hash, \
+             source_format, period_from, period_to, imported_by_user_id) \
+             VALUES (?, ?, 'f', REPEAT(?, 64), 'CSV', '2026-06-01', '2026-06-02', ?)",
+        )
+        .bind(s.company_id)
+        .bind(compte)
+        .bind(hash)
+        .bind(s.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let app = spawn_app(pool).await;
+    for (filtre, total) in [
+        (format!("bankAccountId={}&", s.bank_account_id), 2),
+        (format!("bankAccountId={autre}&"), 1),
+        (String::new(), 3),
+    ] {
+        let resp = app
+            .client
+            .get(app.url(&format!("/api/v1/bank-imports?{filtre}limit=1")))
+            .bearer_auth(&s.jwt)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        let body: Value = resp.json().await.unwrap();
+        assert_eq!(body["total"], total, "{filtre}");
+        assert_eq!(body["items"].as_array().unwrap().len(), 1, "{filtre}");
+    }
+}
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn get_import_returns_404_for_other_company_id(pool: MySqlPool) {
     // AC #10 — IDOR cross-tenant 404 (KF-002)

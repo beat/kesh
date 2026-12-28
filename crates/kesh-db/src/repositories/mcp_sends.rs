@@ -41,8 +41,8 @@ pub const LISTE_MAX: u32 = 200;
 ///
 /// Le plafond est **souple** (C-32-8-13) : le compte n'étant pas verrouillé,
 /// des dépôts simultanés d'une même clé peuvent le dépasser, au plus de leur
-/// nombre moins un. Le compte est celui de la **société** : une ligne incohérente,
-/// qu'aucun écran ne montre, ne bloque pas la clé.
+/// nombre moins un. Le compte est celui de la clé **dans sa société** : une ligne
+/// incohérente, qu'aucun écran ne montre, ne bloque pas la clé.
 pub async fn deposer_in_tx(
     tx: &mut Transaction<'_, MySql>,
     envoi: &NouvelEnvoi,
@@ -93,14 +93,15 @@ pub async fn deposer_in_tx(
 /// Lecture **verrouillante** : elle attend la fin d'une transaction encore en
 /// cours sur la ligne, au lieu de la dire absente. L'outil et le contenu se
 /// comparent aussi, en octets : après un arrêt brutal de la base, le numéro a pu
-/// être repris par un autre dépôt de la même clé.
+/// être repris par un autre dépôt de la même clé. Le contenu ne se compare que
+/// sur un envoi encore `pending` : une décision le remplace ou l'efface.
 pub async fn depot_enregistre(
     pool: &MySqlPool,
     envoi: &NouvelEnvoi,
     id: i64,
 ) -> Result<bool, DbError> {
-    let ligne: Option<(String, Option<String>)> = sqlx::query_as(
-        "SELECT s.tool_name, s.content FROM mcp_sends s \
+    let ligne: Option<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT s.tool_name, s.state, s.content FROM mcp_sends s \
          WHERE s.id = ? AND s.company_id = ? AND s.mcp_key_id = ? FOR UPDATE",
     )
     .bind(id)
@@ -109,8 +110,10 @@ pub async fn depot_enregistre(
     .fetch_optional(pool)
     .await
     .map_err(map_db_error)?;
-    Ok(ligne
-        .is_some_and(|(outil, c)| outil == envoi.tool_name && c.as_deref() == Some(&envoi.content)))
+    Ok(ligne.is_some_and(|(outil, etat, contenu)| {
+        outil == envoi.tool_name
+            && (etat != "pending" || contenu.as_deref() == Some(&envoi.content))
+    }))
 }
 
 /// Efface contenu et résumé des envois **échus** de la société qui en portent

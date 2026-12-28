@@ -199,7 +199,7 @@ Depuis la 0.16.0, une clé du serveur MCP porte une \textbf{politique de validat
     \item \textbf{Refuser}, après confirmation : rien ne part, et le contenu et le résumé de l'envoi sont \textbf{effacés}. Un refus ne s'annule pas.
     \item \keshAttention\ Une erreur rendue par le serveur à la décision (\emph{500}) dit qu'elle est annulée, à une exception près : une panne à l'instant même de la validation de l'écriture, où l'issue n'est pas connue. Avant de refaire le geste, rechargez la page : l'état de l'envoi dit ce qui a été enregistré.
 \end{itemize}
-Un envoi validé montre son texte en lecture seule, avec « Envoyé tel quel » ou « Modifié avant l'envoi » ; un envoi refusé, « Contenu effacé » ; un envoi échu dit que l'échéance est passée : Kesh n'en montre plus le contenu, même s'il n'est pas encore effacé de la base. Chaque décision s'inscrit au journal d'audit (\emph{Envoi du serveur MCP validé} ou \emph{refusé}), avec le numéro de l'envoi, la clé, l'outil et l'indication « modifié » --- \textbf{jamais le contenu}.
+Un envoi validé montre son texte en lecture seule, avec « Envoyé tel quel » ou « Modifié avant l'envoi » ; un envoi refusé, « Contenu effacé » ; un envoi échu dit que l'échéance est passée : Kesh n'en montre plus ni le contenu ni le résumé, même s'ils ne sont pas encore effacés de la base. Chaque décision s'inscrit au journal d'audit (\emph{Envoi du serveur MCP validé} ou \emph{refusé}), avec le numéro de l'envoi, la clé, l'outil et l'indication « modifié » --- \textbf{jamais le contenu}.
 
 \paragraph{L'échéance et les limites.}
 \begin{itemize}
