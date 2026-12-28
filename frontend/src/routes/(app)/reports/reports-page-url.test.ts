@@ -2188,6 +2188,20 @@ describe('#1720, #1722 — un appui sur un onglet pendant la saisie des dates', 
 		expect(appels(m.getIncomeStatement)).toBe(0);
 	});
 
+	it('#1732 — un *Retour* en cours à la fin du délai : ni requête ni adresse', async () => {
+		const r = await monter('/reports');
+		await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
+		await fireEvent.pointerDown(onglet(r, 'Compte de résultat'));
+		await fireEvent.focusOut(au(r), { relatedTarget: null });
+		await fireEvent.pointerUp(document.body);
+		m.goto.mockClear();
+		navigatingState.to = { url: new URL('/journal-entries', pageState.url) };
+		navigatingState.type = 'popstate';
+		await apresLeDelai();
+		expect(appels(m.getBalanceSheet)).toBe(1);
+		expect(m.goto).not.toHaveBeenCalled();
+	});
+
 	it('page quittée pendant le délai : aucune requête, aucune adresse écrite', async () => {
 		const r = await monter('/reports');
 		await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
@@ -2292,6 +2306,29 @@ describe('#1723, #1732 — l’adresse et la redemande de présentation', () => 
 		expect(rechercheCourante()).toBe(URL_BILAN_26_P);
 	});
 
+	it.each(['échoue', 'réussit'] as const)(
+		'#1723 — dates changées puis remises pendant la redemande : la clé affichée, tant que la dernière demande n’a pas réussi (%s)',
+		async (issue) => {
+			const { r } = await redemandeEnVol();
+			suspendre(m.getBalanceSheet, bilan); // la demande du 30 juin, périmée par la suivante
+			await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
+			await fireEvent.focusOut(au(r), { relatedTarget: null });
+			let finir!: () => void;
+			m.getBalanceSheet.mockImplementationOnce(
+				(q: ReportQuery) =>
+					new Promise((res, rej) => {
+						finir = () => (issue === 'réussit' ? res(bilan(q)) : rej(new Error('réseau')));
+					}),
+			);
+			await fireEvent.input(au(r), { target: { value: '2026-12-31' } });
+			await fireEvent.focusOut(au(r), { relatedTarget: null });
+			expect(rechercheCourante()).toBe(URL_BILAN_26_P);
+			finir();
+			await pause();
+			expect(rechercheCourante()).toBe(issue === 'réussit' ? URL_BILAN_26 + PIED : URL_BILAN_26_P);
+		},
+	);
+
 	it('#1732 — réponse reçue après avoir quitté la page : aucun `goto` sur la page suivante', async () => {
 		const { r, finir } = await redemandeEnVol();
 		m.goto.mockClear();
@@ -2343,11 +2380,11 @@ describe('#1732 — *Retour*, une date tapée encore au focus', () => {
 	});
 });
 
-describe('dates changées puis remises pendant la demande', () => {
+describe('dates changées puis remises : l’adresse suit le rapport affiché', () => {
 	it.each([
 		['Bilan', '/reports', 'report-to', m.getBalanceSheet, bilan],
 		['grand livre', '/reports?tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31', 'ledger-to', m.getGeneralLedger, livre],
-	] as const)('%s : l’adresse revient au rapport affiché', async (_nom, href, champ, api, faire) => {
+	] as const)('%s, pendant la demande : l’adresse revient au rapport affiché', async (_nom, href, champ, api, faire) => {
 		const r = await monter(href);
 		const adresse = rechercheCourante();
 		const finir = suspendre(api, faire as (q: never) => unknown);
@@ -2361,5 +2398,45 @@ describe('dates changées puis remises pendant la demande', () => {
 		await pause();
 		expect(rechercheCourante()).toBe(adresse);
 		expect(appels(api)).toBe(2);
+	});
+
+	it.each([
+		['Bilan', '/reports', 'report-to', m.getBalanceSheet],
+		['grand livre', '/reports?tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31', 'ledger-to', m.getGeneralLedger],
+	] as const)('%s, après une demande en échec : l’adresse et le message suivent', async (_nom, href, champ, api) => {
+		const r = await monter(href);
+		const adresse = rechercheCourante();
+		api.mockImplementationOnce(async () => {
+			throw new Error('réseau');
+		});
+		await fireEvent.input(r.getByTestId(champ), { target: { value: '2026-06-30' } });
+		await fireEvent.focusOut(r.getByTestId(champ), { relatedTarget: null });
+		await r.findByRole('alert');
+		expect(rechercheCourante()).toContain('to=2026-06-30');
+		await fireEvent.input(r.getByTestId(champ), { target: { value: '2026-12-31' } });
+		await fireEvent.focusOut(r.getByTestId(champ), { relatedTarget: null });
+		await pause();
+		expect(rechercheCourante()).toBe(adresse);
+		expect(r.queryByRole('alert')).toBeNull();
+		expect(appels(api)).toBe(2);
+		expect(historique.entrees).toHaveLength(1);
+	});
+
+	it.each([
+		['affiché : aucune requête', false],
+		['en échec : redemandé', true],
+	])('grand livre d’une écriture, dates quittées sans changement, rapport %s ; `entryId` reste', async (_nom, echec) => {
+		if (echec) {
+			m.getGeneralLedger.mockImplementationOnce(async () => {
+				throw new Error('réseau');
+			});
+		}
+		const adresse = 'tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31&entryId=2';
+		const r = await monter(`/reports?${adresse}`);
+		await fireEvent.focusOut(r.getByTestId('ledger-to'), { relatedTarget: null });
+		await pause();
+		expect(rechercheCourante()).toBe(adresse);
+		expect(appels(m.getGeneralLedger)).toBe(echec ? 2 : 1);
+		expect(r.queryByRole('alert')).toBeNull();
 	});
 });
