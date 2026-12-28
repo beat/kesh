@@ -737,8 +737,8 @@ async fn import_refus_de_tete_roles_et_cles(pool: MySqlPool) {
 
 /// AC-2 — création d'un solde Stripe : compte de versement admis (banque
 /// ordinaire, compte Wise) et facultatif ; chaque refus de la garde du compte
-/// de versement (`not_found`, `archived`, `closed`, `stripe`, `paypal`,
-/// `currency`) ; `payoutBankAccountId` refusé pour PayPal ; `paypal` et
+/// de versement (`not_found`, `archived`, `closed`, `credit_card`,
+/// `stripe`, `paypal`, `currency`) ; `payoutBankAccountId` refusé pour PayPal ; `paypal` et
 /// `stripe` ensemble refusés. Aucun compte créé par un refus.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn creer_un_solde_stripe_et_ses_refus(pool: MySqlPool) {

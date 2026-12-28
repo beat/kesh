@@ -1104,7 +1104,7 @@ async fn modifier_un_solde_paypal(pool: MySqlPool) {
         .put(&chemin, json!({ "bankName": "PayPal EUR", "journalAccountId": ctx.eur,
             "paypal": { "account": "paypal WWW", "feeAccountid": ctx.frais_eur }, "version": version(&r) }))
         .await;
-    assert!((400..500).contains(&s), "{s} {refus}");
+    assert_eq!((s, code(&refus)), (400, "VALIDATION_ERROR"), "{refus}");
     let frais: Option<i64> =
         sqlx::query_scalar("SELECT fee_account_id FROM bank_accounts WHERE id = ?")
             .bind(id)

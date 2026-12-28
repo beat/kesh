@@ -98,7 +98,7 @@ fn destination_label(a: &BankAccount) -> String {
 /// Pourquoi le compte de versement `a` (faits `facts`) n'est **pas
 /// utilisable** pour le versement d'un solde Stripe en `currency` — `None` s'il
 /// l'est. La règle des destinations ([`DestinationFacts::refusal`], la même
-/// qu'au réglage du compte Stripe : ni archivé, ni clos, ni Stripe, ni PayPal,
+/// qu'au réglage du compte Stripe : ni archivé, ni clos, ni carte, ni Stripe, ni PayPal,
 /// dans la devise du solde), **rejugée** ici parce que le compte désigné peut
 /// avoir changé de prestataire ou d'état depuis le réglage (revue
 /// d'intégration de l'Epic 39, M2) ; puis le lien à un compte du plan

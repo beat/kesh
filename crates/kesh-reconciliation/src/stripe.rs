@@ -80,8 +80,8 @@ pub const REVIEW_PAYOUT_NOT_NEGATIVE: &str = "payout_not_negative";
 /// À examiner : aucun compte de versement réglé, ou un compte de versement
 /// inutilisable (`details: { payoutId, reason }`, `reason` ∈
 /// [`PAYOUT_ACCOUNT_NOT_SET`], [`PAYOUT_ACCOUNT_NOT_CONFIGURED`], ou un motif
-/// de la règle des destinations — `not_found`, `archived`, `closed`, `stripe`,
-/// `paypal`, `currency`, que la route lit de
+/// de la règle des destinations — `not_found`, `archived`, `closed`,
+/// `credit_card`, `stripe`, `paypal`, `currency`, que la route lit de
 /// `kesh_db::repositories::bank_accounts::PayoutDestination::refusal`).
 pub const REVIEW_PAYOUT_ACCOUNT_MISSING: &str = "payout_account_missing";
 /// Motif d'un `payout_account_missing` : le compte Stripe n'a pas de compte de
@@ -400,7 +400,7 @@ pub enum StripeReviewProposal {
 }
 
 /// Le compte de versement d'un compte bancaire Stripe, **utilisable** :
-/// réglé, non archivé, ouvert, ni Stripe ni PayPal, lié à un compte du plan de
+/// réglé, non archivé, ouvert, ni carte, ni Stripe, ni PayPal, lié à un compte du plan de
 /// la devise du solde (la règle du réglage, rejugée par la route).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PayoutDestination {
