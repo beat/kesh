@@ -8806,6 +8806,7 @@ impl IntoResponse for AppError {
                 DbError::AccountLinkedToBankAccount {
                     bank_account_id,
                     bank_account_name,
+                    bank_account_archived,
                 } => {
                     // #1695 — archivé, son compte lié ne se change plus.
                     let (key, fallback) = if bank_account_archived {
@@ -8846,7 +8847,6 @@ impl IntoResponse for AppError {
                             "code": "BANK_ACCOUNT_IS_PROVIDER",
                             "message": t(
                                 "error-bank-account-is-provider",
-                    bank_account_archived,
                                 "Ce compte est le solde d'un prestataire de paiement : il ne reçoit ni relevé bancaire ni règlement de facture. Importez son relevé par sa route, et réglez la facture par un compte interne ou une écriture, puis rattachez la transaction.",
                             ),
                             "details": { "bankAccountId": bank_account_id }

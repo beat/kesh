@@ -2171,9 +2171,9 @@ bank-accounts-errors-kind-immutable = Der Typ eines Kontos lässt sich nicht än
 bank-accounts-errors-credit-card-field-not-allowed = Eine Kreditkarte hat weder IBAN noch QR-IBAN und ist nie das Hauptkonto.
 bank-accounts-errors-bank-account-field-not-allowed = Die letzten vier Ziffern betreffen nur eine Kreditkarte.
 error-account-linked-to-bank-account = Dieses Konto ist mit dem Bankkonto «{ $name }» verknüpft, das diesen Typ nicht zulässt. Ändern Sie zuerst das verknüpfte Konto von «{ $name }».
+error-account-linked-to-bank-account-archived = Dieses Konto ist mit dem archivierten Bankkonto «{ $name }» verknüpft, das diesen Typ nicht zulässt. Diese Verknüpfung lässt sich nicht mehr ändern: Behalten Sie den Typ dieses Kontos bei, oder erstellen Sie ein anderes Konto.
 error-settlement-account-is-credit-card = Eine Kundenzahlung geht nicht auf eine Kreditkarte ein: Wählen Sie ein Bankkonto.
 # Story 38-11b (Epic 38) — le compte d'un prestataire de paiement (PayPal)
-error-account-linked-to-bank-account-archived = Dieses Konto ist mit dem archivierten Bankkonto «{ $name }» verknüpft, das diesen Typ nicht zulässt. Diese Verknüpfung lässt sich nicht mehr ändern: Behalten Sie den Typ dieses Kontos bei, oder erstellen Sie ein anderes Konto.
 bank-accounts-errors-provider-field-not-allowed = Das Konto eines Zahlungsdienstleisters hat keine QR-IBAN und ist nie das Hauptkonto.
 bank-accounts-errors-provider-link-by-put = Das Konto im Kontenplan eines Dienstleisterkontos wird über die Bearbeitung des Kontos geändert, nicht über diese Verknüpfung.
 error-provider-ledger-required = Das Konto eines Zahlungsdienstleisters verlangt ein verknüpftes Konto im Kontenplan: dessen Währung ist die des Saldos.

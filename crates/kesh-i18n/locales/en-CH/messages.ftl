@@ -2171,9 +2171,9 @@ bank-accounts-errors-kind-immutable = An account's type cannot be changed: creat
 bank-accounts-errors-credit-card-field-not-allowed = A credit card has no IBAN, no QR-IBAN, and is never the primary account.
 bank-accounts-errors-bank-account-field-not-allowed = The last four digits only apply to a credit card.
 error-account-linked-to-bank-account = This account is linked to the bank account “{ $name }”, which does not accept this type. First change the linked account of “{ $name }”.
+error-account-linked-to-bank-account-archived = This account is linked to the archived bank account “{ $name }”, which does not accept this type. This link can no longer change: keep the type of this account, or create another account.
 error-settlement-account-is-credit-card = A customer payment cannot be received on a credit card: choose a bank account.
 # Story 38-11b (Epic 38) — le compte d'un prestataire de paiement (PayPal)
-error-account-linked-to-bank-account-archived = This account is linked to the archived bank account “{ $name }”, which does not accept this type. This link can no longer change: keep the type of this account, or create another account.
 bank-accounts-errors-provider-field-not-allowed = A payment provider's account has no QR-IBAN and is never the primary account.
 bank-accounts-errors-provider-link-by-put = The ledger account of a provider account is changed by editing the account, not through this link.
 error-provider-ledger-required = A payment provider's account requires a linked ledger account: its currency is the balance's currency.

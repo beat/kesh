@@ -2171,9 +2171,9 @@ bank-accounts-errors-kind-immutable = Il tipo di un conto non si cambia: crei un
 bank-accounts-errors-credit-card-field-not-allowed = Una carta di credito non ha né IBAN né QR-IBAN e non è mai il conto principale.
 bank-accounts-errors-bank-account-field-not-allowed = Le ultime quattro cifre riguardano solo una carta di credito.
 error-account-linked-to-bank-account = Questo conto è collegato al conto bancario « { $name } », che non ammette questo tipo. Cambi prima il conto collegato di « { $name } ».
+error-account-linked-to-bank-account-archived = Questo conto è collegato al conto bancario archiviato « { $name } », che non ammette questo tipo. Questo collegamento non cambia più: mantenga il tipo di questo conto, o crei un altro conto.
 error-settlement-account-is-credit-card = Un pagamento di un cliente non entra su una carta di credito: scelga un conto bancario.
 # Story 38-11b (Epic 38) — le compte d'un prestataire de paiement (PayPal)
-error-account-linked-to-bank-account-archived = Questo conto è collegato al conto bancario archiviato « { $name } », che non ammette questo tipo. Questo collegamento non cambia più: mantenga il tipo di questo conto, o crei un altro conto.
 bank-accounts-errors-provider-field-not-allowed = Il conto di un prestatore di pagamento non ha QR-IBAN e non è mai il conto principale.
 bank-accounts-errors-provider-link-by-put = Il conto del piano di un conto di prestatore si cambia modificando il conto, non con questo collegamento.
 error-provider-ledger-required = Il conto di un prestatore di pagamento richiede un conto del piano collegato: la sua valuta è quella del saldo.
