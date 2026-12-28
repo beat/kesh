@@ -4364,9 +4364,9 @@ fn le_vocabulaire_analytique_est_compte_analytique() {
 }
 
 /// Les lignes (1-basé) où une source dit « projet(s) analytique(s) », même coupé par un
-/// retour à la ligne et sa marque de commentaire.
+/// retour à la ligne et sa marque de commentaire, ou la barre d'un littéral continué.
 fn projets_analytiques(source: &str) -> Vec<usize> {
-    Regex::new(r"(?i)\bprojets?(?:\s|//[/!]?|\*)+analytiques?\b")
+    Regex::new(r"(?i)\bprojets?(?:\s|//[/!]?|\*|\\)+analytiques?\b")
         .unwrap()
         .find_iter(source)
         .map(|m| source[..m.start()].matches('\n').count() + 1)
@@ -4386,6 +4386,7 @@ fn g25_les_sources_disent_compte_analytique() {
         ("/**\n * les projets\n * analytiques\n */", 2),
         ("//! projet\n//! analytique", 1),
         ("\"le projet analytique est archivé\"", 1),
+        ("\"le projet \\\n     analytique est archivé\"", 1),
     ] {
         assert_eq!(projets_analytiques(source), vec![ligne], "{source}");
     }

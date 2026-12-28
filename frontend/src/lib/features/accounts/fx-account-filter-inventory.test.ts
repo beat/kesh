@@ -14,8 +14,9 @@
  *
  * L'exemption vaut pour **une** liste, non pour le fichier (#2012) : le commentaire
  * est collé à la déclaration qu'il exempte, sans ligne vide. Une déclaration est un
- * état, une variable ou une prop de type `AccountResponse[]` ; dans un fichier qui
- * n'en a pas, l'appel de `fetchAccounts`. Une seconde liste ajoutée à un fichier
+ * état, une variable ou une prop de type `AccountResponse[]`, ou une variable qui
+ * reçoit `fetchAccounts(…)` ; dans un fichier qui n'en a pas, l'appel de
+ * `fetchAccounts`. Une seconde liste ajoutée à un fichier
  * exempté demande donc sa marque ou sa propre exemption, et une exemption qui ne
  * touche aucune déclaration est une faute.
  *
@@ -23,8 +24,10 @@
  * `={!…}`) doit porter l'exemption. Le test lit le source : il ne se fie pas à la
  * liste du Change Log.
  *
- * Limite : la marque se cherche dans le code du fichier entier (commentaires ôtés) ;
- * elle ne dit pas laquelle de ses listes elle filtre.
+ * Limites : la marque se cherche dans le code du fichier entier (commentaires ôtés) ;
+ * elle ne dit pas laquelle de ses listes elle filtre. Les déclarations se lisent ligne
+ * par ligne : une liste reçue autrement sans type écrit (`Promise.all`, `.then`) ne
+ * compte pas à côté d'une liste typée.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -44,11 +47,13 @@ const MARKS = [
 ];
 const DISABLED_RE = /excludeForeignCurrency=\{\s*(false|!)/;
 const EXEMPT_RE = /fx-filtre-comptes : exempté — \S/;
-/** Une liste de comptes : état, variable (hors `$derived`, qui part d'une autre liste) ou prop. */
+/** Une liste de comptes : état, variable (hors `$derived`, qui part d'une autre liste), prop ou lecture. */
 const LIST_RES = [
 	/^\s*let\s+\w+\s*=\s*\$state(\.raw)?<\s*(readonly\s+)?AccountResponse\[\]/,
 	/^\s*(let|const)\s+\w+\s*:\s*(readonly\s+)?AccountResponse\[\][^=]*=(?!\s*\$derived)/,
 	/^\s*\w+\??\s*:\s*(readonly\s+)?AccountResponse\[\](\s*\|\s*(null|undefined))?\s*;/,
+	/\{[^}]*\b\w+\??\s*:\s*(readonly\s+)?AccountResponse\[\][^}]*\}\s*=\s*\$props\(/,
+	/^\s*(const|let)\s+\w+\s*=\s*(await\s+)?fetchAccounts\(/,
 ];
 const FETCH_CALL_RE = /\bfetchAccounts\(/;
 
@@ -202,6 +207,8 @@ describe('garde des sélecteurs de comptes en devise (AC-4)', () => {
 			'let choix = $state<AccountResponse[] | null>(null);',
 			'let choix: AccountResponse[] = [];',
 			'choix?: readonly AccountResponse[];',
+			'let { choix }: { choix: AccountResponse[] } = $props();',
+			'const choix = await fetchAccounts();',
 		]) {
 			expect(verdict(exemptee + seconde), seconde).toBe('unmarked');
 			expect(verdict(exemptee + seconde + '\nconst c = withoutForeignCurrency(choix);'), seconde).toBeNull();

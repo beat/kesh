@@ -25,11 +25,11 @@ La pièce d'un décompte de TVA passe par `ecrire_le_fichier`, comme les autres 
 
 Le téléchargement et l'envoi par e-mail rendent `409 INVOICE_PDF_INTEGRITY`, le code du refigeage, au lieu de `500`. Le message nomme le fichier et dit le remède, selon trois cas : facture validée (restaurer, ou écarter le fichier puis refiger), facture annulée (restaurer), PDF d'origine (restaurer ou joindre de nouveau). Rien n'est servi, comme avant. À l'écran, *Joindre de nouveau le PDF d'origine* paraît aussi pour un original altéré.
 
-**Tests.** `un_fichier_fige_altere_dit_comment_le_reparer_sans_rien_servir`, `sans_figer_un_fichier_perdu_ou_altere`, `un_original_perdu_ne_se_refige_pas` ; `pdf-error.test.ts` et `invoice-original-pdf-page.test.ts`.
+**Tests.** `un_fichier_fige_altere_dit_comment_le_reparer_sans_rien_servir`, `sans_figer_un_fichier_perdu_ou_altere`, `un_original_perdu_ne_se_refige_pas`, `envoyer_un_fichier_altere_est_refuse_sans_rien_envoyer` ; `pdf-error.test.ts` et `invoice-original-pdf-page.test.ts`.
 
 ## #1695 : un compte bancaire archivé reste lié
 
-Décision du mainteneur, écrite dans l'issue le 2026-11-26. Deux gardes comptent désormais les comptes archivés : le changement de type d'un compte lié, et la désignation comme compte débiteurs ou créanciers (réglages et fin de l'assistant). Le lien d'un compte archivé ne se change plus : le refus du changement de type et celui de l'assistant le disent.
+Décision du mainteneur, écrite dans l'issue le 2026-11-26. Deux gardes comptent désormais les comptes archivés : le changement de type d'un compte lié, et la désignation comme compte débiteurs ou créanciers (réglages et fin de l'assistant). Le lien d'un compte archivé ne se change plus : le refus du changement de type et celui de l'assistant le disent. *Administration → Facturation* ne propose plus un compte lié à un compte bancaire archivé (revue P1) ; aucun autre écran n'offre de choisir ces deux comptes.
 
 `count_other_active_for_company` garde son filtre, avec la raison en commentaire : un compte archivé ne devient jamais principal, et le compter interdirait d'archiver le dernier compte.
 
@@ -41,7 +41,7 @@ Décision du mainteneur, écrite dans l'issue le 2026-11-26. Deux gardes compten
 
 L'exemption `fx-filtre-comptes` vaut pour la seule liste de comptes que son commentaire touche. Une seconde liste, une exemption détachée ou une marque citée en commentaire font rougir la garde ; trois cas le prouvent. Vingt-cinq commentaires ont rejoint leur déclaration, sans changer de code.
 
-**Limite.** La marque de filtre se cherche encore dans tout le code du fichier : la garde ne dit pas quelle liste elle filtre.
+**Limite.** La marque de filtre se cherche encore dans tout le code du fichier : la garde ne dit pas quelle liste elle filtre. À côté d'une liste typée, une liste reçue par `Promise.all` ou `.then` sans type écrit lui échappe.
 
 ## #2041 : le nom de l'exercice entre parenthèses
 
@@ -51,7 +51,7 @@ Les deux textes du genre de cours citent l'exercice entre guillemets, dans les q
 
 L'expression devient « compte analytique » dans les sources Rust et du frontend, tests compris. Le rapprochement reconnaissait un compte analytique archivé au mot « projet » du message : il le reconnaît à « compte analytique » (`other_errors_keep_their_mapping`, `accept_with_rule_fails_proposal_when_default_project_archived`).
 
-La garde G25 lit désormais ces sources, même quand l'expression est coupée par un retour à la ligne ; cinq cas la font rougir. Restent tels quels : les migrations, qui ne se modifient plus, le glossaire et l'audit des migrations, qui racontent l'histoire du terme.
+La garde G25 lit désormais ces sources, même quand l'expression est coupée par un retour à la ligne ; six cas la font rougir. Restent tels quels : les migrations, qui ne se modifient plus, le glossaire et l'audit des migrations, qui racontent l'histoire du terme.
 
 ## Essais
 
@@ -64,6 +64,18 @@ Lancés sur l'arbre avant le découpage en commits ; le contenu final est le mê
 - Non lancés : clippy, la suite complète et l'E2E. Quatre specs E2E ne changent que des titres et des commentaires.
 
 Le premier commit de #1695 ne compile pas seul : une ligne y était mal placée, le commit suivant la remet.
+
+## Revue P1
+
+0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW : les sept vérifiés au code et corrigés en un lot.
+
+- M1 : l'écran *Facturation* lit aussi les comptes bancaires archivés ; son test, qui affirmait l'inverse, est retourné.
+- L1, L2, L3 : guide de l'API, deux chapitres du manuel, un commentaire.
+- L4 : essai de l'envoi par e-mail d'un PDF altéré, `409`, rien d'envoyé.
+- L5 : G25 voit l'expression coupée dans un littéral continué.
+- L6 : la garde des comptes en devise lit aussi `const x = await fetchAccounts(…)` et une prop écrite sur une ligne.
+
+Essais après ce lot : Rust 91 sur 91 verts (`textes_coherents` entière et trois essais du PDF altéré) ; Vitest 365 sur 365 verts dans 16 fichiers ; `npm run check` vert. Seule la garde des comptes en devise prouve ses cas rouges dans son propre essai, comme G25 ; les autres corrections n'ont pas été revues rouges.
 
 ## Notes de version
 

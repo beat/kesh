@@ -305,6 +305,7 @@
 		const seq = ++loadSeq;
 		loading = true;
 		try {
+			// fx-filtre-comptes : exempté — le plan comptable, relu : même liste qu'`accounts`.
 			const result = await fetchAccounts(showArchived);
 			if (seq !== loadSeq) return; // une lecture plus récente est partie : celle-ci est périmée
 			accounts = result;

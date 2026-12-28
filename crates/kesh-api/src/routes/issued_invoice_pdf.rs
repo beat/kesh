@@ -98,8 +98,10 @@ pub enum Usage {
 /// - les erreurs de rendu inchangées (`InvoiceNotValidated` pour un brouillon
 ///   ou une facture annulée **jamais** figée, préconditions du PDF, …) ;
 /// - [`AppError::InvoicePdfGone`] (410) si le fichier figé manque ;
-/// - `Internal` (500) si son empreinte ne correspond plus, ou si le fichier
-///   ne peut pas être écrit — jamais un rendu non figé présenté comme émis ;
+/// - [`AppError::InvoicePdfIntegrity`] (409) si son empreinte ne correspond
+///   plus ;
+/// - `Internal` (500) si le fichier ne peut pas être écrit — jamais un rendu
+///   non figé présenté comme émis ;
 /// - [`AppError::InvoiceChanged`] (409) si la facture change deux fois de
 ///   suite pendant le rendu ; [`AppError::InvoiceCancelled`] si un avoir
 ///   l'annule pendant le rendu ;
