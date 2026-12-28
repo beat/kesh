@@ -45,24 +45,29 @@ pub(crate) struct RawRecords {
 
 /// Découpe un texte CSV (virgule, guillemets doubles) en en-tête et
 /// enregistrements : lignes entièrement vides sautées, numéro de ligne celui
-/// du fichier (⚠️ un enregistrement qui suit une ligne vide au milieu du
-/// fichier reçoit le numéro de cette ligne vide : le crate `csv` date un
-/// enregistrement avant de sauter les lignes vides qui le précèdent).
-/// `flexible(true)` : la largeur se contrôle ici, ce qui permet de sauter une
-/// ligne vide (fin de fichier) avant de la compter fausse.
+/// du fichier. `flexible(true)` : la largeur se contrôle ici, ce qui permet de
+/// sauter une ligne vide (fin de fichier) avant de la compter fausse.
 pub(crate) fn read_records(text: &str) -> RawRecords {
+    read_records_bytes(text.as_bytes())
+}
+
+/// [`read_records`] sur des octets. Un enregistrement que le crate `csv` ne
+/// sait pas rendre (octets hors UTF-8 : impossible depuis un texte décodé) est
+/// écarté avec les lignes de mauvaise largeur, et la lecture continue.
+fn read_records_bytes(bytes: &[u8]) -> RawRecords {
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(false)
         .flexible(true)
-        .from_reader(text.as_bytes());
+        .from_reader(bytes);
+    let mut lines = LineCounter::new(bytes);
     let mut raw = RawRecords::default();
     for result in reader.records() {
         match result {
             Ok(record) => {
+                let line = lines.line_of(record.position());
                 if record.iter().all(|c| c.trim().is_empty()) {
                     continue;
                 }
-                let line = record.position().map_or(0, |p| p.line() as usize);
                 match &raw.header {
                     None => raw.header = Some(record),
                     Some(h) if record.len() != h.len() => {
@@ -72,12 +77,54 @@ pub(crate) fn read_records(text: &str) -> RawRecords {
                 }
             }
             Err(e) => {
-                let line = e.position().map_or(0, |p| p.line() as usize);
+                let line = lines.line_of(e.position());
                 raw.malformed.push((line, e.to_string()));
             }
         }
     }
     raw
+}
+
+/// Numéro de ligne d'un enregistrement dans le fichier (#1611).
+///
+/// `Position::line` ne le donne pas : le crate `csv` pose la position d'un
+/// enregistrement **avant** de sauter les fins de ligne qui le précèdent
+/// (lignes vides, `\n` d'un `\r\n`). On part de son octet, on saute ces fins de
+/// ligne, et l'on compte les `\n` jusque-là, en un seul passage sur le fichier.
+struct LineCounter<'a> {
+    bytes: &'a [u8],
+    /// Octet jusqu'où les `\n` sont comptés.
+    at: usize,
+    /// Ligne de cet octet (1 = la première).
+    line: usize,
+}
+
+impl<'a> LineCounter<'a> {
+    fn new(bytes: &'a [u8]) -> Self {
+        Self {
+            bytes,
+            at: 0,
+            line: 1,
+        }
+    }
+
+    /// La ligne où commence l'enregistrement posé en `position` ; les
+    /// positions se demandent dans l'ordre du fichier.
+    fn line_of(&mut self, position: Option<&csv::Position>) -> usize {
+        let from = position.map_or(self.at, |p| p.byte() as usize);
+        let from = from.clamp(self.at, self.bytes.len());
+        let breaks = self.bytes[from..]
+            .iter()
+            .take_while(|b| matches!(b, b'\r' | b'\n'))
+            .count();
+        let start = from + breaks;
+        self.line += self.bytes[self.at..start]
+            .iter()
+            .filter(|b| **b == b'\n')
+            .count();
+        self.at = start;
+        self.line
+    }
 }
 
 /// Forme comparable d'un nom de colonne : `trim`, puis minuscules.

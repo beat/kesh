@@ -418,3 +418,49 @@ fn extreme_amount_is_refused_without_panicking() {
     assert!(errors.iter().all(|e| e.line == 4));
     assert_eq!(errors[0].code, PaypalLineErrorCode::Amount);
 }
+
+/// Un fichier aux seules requises, une ligne par date, fins de ligne `eol`.
+fn with_dates(dates: &[&str], eol: &str) -> String {
+    let mut text = REQUIRED_COLUMNS.join(",");
+    for (i, d) in dates.iter().enumerate() {
+        text.push_str(eol);
+        if !d.is_empty() {
+            text.push_str(&format!(
+                "{d},Nom,Website Payment,Completed,EUR,10.00,-0.50,9.50,,,0TEST{i},,Credit"
+            ));
+        }
+    }
+    text
+}
+
+fn lines_of(text: &str) -> Vec<(usize, PaypalLineErrorCode)> {
+    match parse_paypal_csv(text.as_bytes()) {
+        Err(PaypalCsvError::Lines(l)) => l.iter().map(|e| (e.line, e.code)).collect(),
+        other => panic!("Lines attendu, obtenu {other:?}"),
+    }
+}
+
+/// #1611 — la ligne citée est celle du fichier, après une ligne vide et avec
+/// des fins de ligne Windows.
+#[test]
+fn a_cited_line_is_the_one_of_the_file() {
+    for eol in ["\n", "\r\n"] {
+        let text = with_dates(&["15/01/2020", "", "", "x"], eol);
+        assert_eq!(
+            lines_of(&text),
+            vec![(5, PaypalLineErrorCode::Date)],
+            "{eol:?}"
+        );
+        // De même pour une ligne de mauvaise largeur, et pour une ligne lue.
+        let text = format!("{}{eol}{eol}a,b", with_dates(&["15/01/2020"], eol));
+        assert_eq!(
+            lines_of(&text),
+            vec![(4, PaypalLineErrorCode::FieldCount)],
+            "{eol:?}"
+        );
+        let out = parse_paypal_csv(with_dates(&["15/01/2020", "", "16/01/2020"], eol).as_bytes())
+            .unwrap();
+        let lines: Vec<usize> = out.rows.iter().map(|r| r.line).collect();
+        assert_eq!(lines, [2, 4], "{eol:?}");
+    }
+}

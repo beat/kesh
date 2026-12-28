@@ -1028,3 +1028,19 @@ fn fee_line_numbers_are_capped_but_counted() {
     assert_eq!(lines.len(), kesh_import::MAX_CSV_LINE_ERRORS);
     assert_eq!(lines[..3], [2, 3, 4]);
 }
+
+/// #1611 — la ligne citée est celle du fichier, après une ligne vide et avec
+/// des fins de ligne Windows.
+#[test]
+fn a_cited_line_is_the_one_of_the_file() {
+    for eol in ["\n", "\r\n"] {
+        let bad = String::from_utf8(set(CHF, 2, "Date", "x")).unwrap();
+        let mut lines: Vec<&str> = bad.lines().collect();
+        lines.insert(2, "");
+        assert_eq!(
+            line_codes(parse_wise_csv(lines.join(eol).as_bytes()).unwrap_err()),
+            vec![(5, WiseLineErrorCode::Date)],
+            "{eol:?}"
+        );
+    }
+}
