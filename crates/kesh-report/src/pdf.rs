@@ -1369,6 +1369,10 @@ struct Gabarit {
     /// au bilan et au compte de résultat, non à la balance, dont la devise est
     /// sur la seconde ligne.
     code_de_devise: bool,
+    /// La ligne « solde propre » n'est bornée que par sa largeur mesurée, non en
+    /// caractères (#1644) : à la balance, la borne de 22 caractères, suffixe
+    /// compris, ne laissait que 6 ou 4 caractères au nom.
+    propre_a_la_largeur: bool,
 }
 
 impl Gabarit {
@@ -1392,6 +1396,7 @@ impl Gabarit {
                 AMOUNT_RIGHT_MM
             },
             code_de_devise: en_devise,
+            propre_a_la_largeur: false,
         }
     }
 
@@ -1406,6 +1411,7 @@ impl Gabarit {
         nom_max_sans_numero: TB_NAME_MAX_CHARS_SANS_NUMERO,
         bord_mm: TB_AMOUNT_RIGHT_MM[0],
         code_de_devise: false,
+        propre_a_la_largeur: true,
     };
 
     /// Le plus long libellé qu'une ligne de profondeur `depth`, avec ou sans
@@ -1448,8 +1454,9 @@ pub fn limite_nom_groupe(depth: u32, en_devise: bool) -> usize {
 /// [`limite_nom_groupe`] pour la balance (Story 46-6b) : [`TB_NAME_MAX_CHARS`]
 /// pour une ligne qui porte un numéro (`avec_numero`), sinon — le sous-total
 /// « Total <nom> » — [`TB_NAME_MAX_CHARS_SANS_NUMERO`], moins un caractère par
-/// 2,5 mm de retrait. Publique pour le test de fidélité de la balance, qui en
-/// tronque ses libellés attendus.
+/// 2,5 mm de retrait. La ligne « solde propre » n'a pas cette borne : elle
+/// s'abrège à sa largeur mesurée (#1644). Publique pour le test de fidélité de la
+/// balance, qui en tronque ses libellés attendus.
 pub fn limite_nom_groupe_balance(depth: u32, avec_numero: bool) -> usize {
     Gabarit::BALANCE.limite(depth, avec_numero)
 }
@@ -1517,7 +1524,8 @@ impl LibelleGroupe {
     /// propre) ».
     ///
     /// Le texte est tronqué à la limite du `gabarit` ([`Gabarit::limite`]), et
-    /// plus tôt s'il touchait le montant ([`nom_qui_tient`], #1637) ;
+    /// plus tôt s'il touchait le montant ([`nom_qui_tient`], #1637) ; à la
+    /// balance, une ligne « solde propre » ne suit que cette largeur (#1644) ;
     /// une ligne sans numéro — un sous-total, ou un numéro vide — prend le
     /// départ et la longueur des lignes sans numéro du gabarit.
     fn de(
@@ -1554,10 +1562,15 @@ impl LibelleGroupe {
         let retrait_mm = retrait_groupe_mm(depth);
         let x_nom_mm = gabarit.x(avec_numero);
         let devise = l.devise().filter(|_| gabarit.code_de_devise);
+        let max = if gabarit.propre_a_la_largeur && l.genre() == GenreLigne::Propre {
+            None
+        } else {
+            Some(gabarit.limite(depth, avec_numero))
+        };
         let texte = nom_qui_tient(
             &texte,
             suffixe,
-            Some(gabarit.limite(depth, avec_numero)),
+            max,
             gras,
             PlaceDuNom {
                 x_mm: MARGIN_LEFT_MM + x_nom_mm + retrait_mm,
@@ -3352,8 +3365,8 @@ mod tests {
     }
 
     /// Story 46-7 — au rendu, une ligne « solde propre » à nom long garde son
-    /// suffixe entier, au bilan comme à la balance, à tout retrait, dans la
-    /// limite du gabarit ; une ligne de compte au même nom reste tronquée comme
+    /// suffixe entier au bilan, à tout retrait, dans la limite du gabarit (la
+    /// balance : `a_la_balance_un_solde_propre_garde_un_nom_lisible`) ; une ligne de compte au même nom reste tronquée comme
     /// un tout.
     #[test]
     fn ligne_solde_propre_a_nom_long_garde_son_suffixe() {
@@ -3374,11 +3387,7 @@ mod tests {
             role: None,
             mirror_of: Vec::new(),
         };
-        for gabarit in [
-            Gabarit::bilan(false),
-            Gabarit::bilan(true),
-            Gabarit::BALANCE,
-        ] {
+        for gabarit in [Gabarit::bilan(false), Gabarit::bilan(true)] {
             for depth in 1..=6 {
                 let limite = gabarit.limite(depth, true);
                 let propre = LibelleGroupe::de(
@@ -3389,17 +3398,11 @@ mod tests {
                     false,
                 );
                 assert_eq!(propre.texte.chars().count(), limite, "{}", propre.texte);
-                if limite > "(solde propre)".len() + 1 {
-                    assert!(
-                        propre.texte.ends_with("… (solde propre)"),
-                        "profondeur {depth} : {}",
-                        propre.texte
-                    );
-                } else {
-                    // Colonne plus étroite que le suffixe (balance, retrait maximal).
-                    let complet = format!("{nom} (solde propre)");
-                    assert_eq!(propre.texte, truncate_with_ellipsis(&complet, limite));
-                }
+                assert!(
+                    propre.texte.ends_with("… (solde propre)"),
+                    "profondeur {depth} : {}",
+                    propre.texte
+                );
                 let compte = LibelleGroupe::de(
                     &ligne(GenreLigne::Compte, depth),
                     PositionSousTotal::Titre,
@@ -6166,17 +6169,50 @@ mod tests {
             let bytes = render_grouped_trial_balance_pdf(&env, &ctx).unwrap();
             let site = format!("balance par groupes, {position:?}");
             let noms = assert_noms_avant_le_montant(&site, &bytes, None, TB_AMOUNT_RIGHT_MM[0]);
-            // Le suffixe reste entier là où la limite en caractères le laisse entier : jusqu'au
-            // cinquième niveau. La ligne de solde propre est un niveau sous son groupe : quatre
-            // lignes, aux niveaux 2 à 5.
-            for depth in 1..=5 {
-                assert!(limite_nom_groupe_balance(depth, true) > "(solde propre)".len() + 1);
-            }
+            // Le suffixe reste entier à tous les niveaux : la ligne de solde propre n'est bornée
+            // que par sa largeur (#1644).
             let propres = pdf_poses(&bytes)
                 .iter()
                 .filter(|p| relu_winansi(&p.text).ends_with("… (solde propre)"))
                 .count();
-            assert_eq!(propres, 4, "{site} : {noms:?}");
+            assert_eq!(propres, 7, "{site} : {noms:?}");
+        }
+    }
+
+    /// #1644 — à la balance par groupes, la ligne « solde propre » suit sa largeur mesurée : un nom
+    /// ordinaire s'y lit entier aux niveaux 2 et 3, là où 22 caractères, suffixe compris, n'en
+    /// laissaient que 6 et 4 ; au retrait maximal, il en reste assez pour le reconnaître.
+    #[test]
+    fn a_la_balance_un_solde_propre_garde_un_nom_lisible() {
+        use crate::essai_groupes::tb_ligne;
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let nom = "Actifs circulants";
+        let arbre = chaine_large(nom);
+        let m = [dec!(1), dec!(0), dec!(0), dec!(1)];
+        let tb = balance(
+            (1..=8)
+                .map(|i| tb_ligne(i, nom, AccountType::Asset, m))
+                .collect(),
+        );
+        let o = options(NiveauDetail::Tous, PositionSousTotal::Titre, &[], &[]);
+        let env = AvecGroupes::balance(tb, &arbre, &o);
+        let bytes = render_grouped_trial_balance_pdf(&env, &ctx).unwrap();
+        let propres: Vec<String> = crate::texte_pdf::lignes(&bytes)
+            .into_iter()
+            .filter(|l| l.contains("(solde propre)"))
+            .collect();
+        assert_eq!(propres.len(), 7, "{propres:?}");
+        // Le groupe `i`, de profondeur `i`, a sa ligne de solde propre au niveau `i + 1`.
+        assert_eq!(
+            propres[0],
+            "1 Actifs circulants (solde propre) 1.00 0.00 0.00 1.00"
+        );
+        assert_eq!(
+            propres[1],
+            "2 Actifs circulants (solde propre) 1.00 0.00 0.00 1.00"
+        );
+        for l in &propres[2..] {
+            assert!(l.contains(" Actif"), "{propres:?}");
         }
     }
 
