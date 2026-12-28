@@ -291,6 +291,7 @@ const EXCEPTIONS: &[(&str, &str, &str, Motif)] = &[
     ("routes/vat.rs", "CreateVatRateBody", "valid_from", ClasseB),
     ("routes/vat.rs", "CreateVatRateBody", "valid_to", ClasseB),
     ("routes/vat.rs", "UpdateVatRateBody", "valid_to", ClasseB),
+    ("routes/vat.rs", "ChangeVatRateBody", "valid_from", ClasseB),
     // Story tva1-3 (AC-12) — les réglages TVA : `borner` dans le handler, 400 JSON.
     (
         "routes/vat_settings.rs",
@@ -616,8 +617,9 @@ fn l_inventaire_n_est_pas_vide() {
 /// par la garde ; 92 depuis la Story 87-5a (`CreateVatInstalmentBody::due_date`
 /// et `UpdateVatInstalmentBody::due_date`, bornées par `dates_recues::date`),
 /// relevé par la garde ; 93 à la jonction des Epics 86 et 87, avec la Story 86-1b
-/// (`PutNetRateBody::granted_on`, corps, bornée par `dates_recues::date_opt`).
-const COMPTE_CHAMPS: usize = 93;
+/// (`PutNetRateBody::granted_on`, corps, bornée par `dates_recues::date_opt`) ; 94
+/// avec #1763 (`ChangeVatRateBody::valid_from`, bornée par `borner`).
+const COMPTE_CHAMPS: usize = 94;
 
 // ---------------------------------------------------------------------------
 // Les sondes : un contrôle vide se prouve par une sonde
