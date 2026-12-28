@@ -9,6 +9,10 @@
   ou par une flèche). Règle reprise d'`AccountAutocomplete` (Story 36-1), avec
   ses différences : liste servie par le serveur (anti-rebond, réponse attendue
   avant qu'*Entrée* ne désigne), pas d'effacement (la facture exige un client).
+
+  #2300 : la liste s'ouvre à la frappe, au clic ou à la flèche, non au seul focus.
+  Le focus posé sur le premier champ en erreur laisse ainsi lire les erreurs
+  suivantes. Exception : un brouillon gardé (D4) rouvre ses propositions.
 -->
 <script lang="ts">
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -21,6 +25,8 @@
 		CLASSE_DESIGNEE,
 		CLASSE_SURVOL
 	} from '$lib/features/journal-entries/account-autocomplete-classes';
+	import { entreeDeComposition } from '$lib/shared/utils/composition';
+	import { apresFleche, type Fleche } from '$lib/shared/utils/designation';
 	import { onMount, untrack } from 'svelte';
 
 	type Props = {
@@ -47,6 +53,13 @@
 		 * parent le désigne. Distinct des ids ARIA internes (`$props.id()` ci-dessous).
 		 */
 		id?: string;
+		/**
+		 * Les clés que `FormField` donne à son contrôle (#2245), à étaler telles quelles :
+		 * `<ContactPicker {...control} …/>`. Absentes : aucun attribut.
+		 */
+		'aria-describedby'?: string;
+		'aria-invalid'?: 'true';
+		'aria-required'?: 'true';
 	};
 	let {
 		selected,
@@ -54,7 +67,10 @@
 		placeholder = undefined,
 		keepDraftOnBlur = false,
 		onDraftChange = undefined,
-		id = undefined
+		id = undefined,
+		'aria-describedby': ariaDescribedby = undefined,
+		'aria-invalid': ariaInvalid = undefined,
+		'aria-required': ariaRequired = undefined
 	}: Props = $props();
 
 	// ID unique par instance pour le pattern combobox ARIA (les IDs doivent
@@ -94,9 +110,25 @@
 	let inputEl: HTMLInputElement | null = $state(null);
 	let debounceHandle: ReturnType<typeof setTimeout> | null = null;
 	let searchSeq = 0;
+	/**
+	 * Flèches frappées avant la réponse de la recherche attendue : rejouées à son arrivée,
+	 * comme si elle avait été immédiate. Une frappe, *Échap* ou un abandon les oublie.
+	 */
+	let fleches: Fleche[] = [];
+	/**
+	 * *Échap* a annulé la désignation par la saisie : la réponse attendue ne désigne plus le
+	 * premier d'elle-même. Levé par une frappe, *Entrée*, un abandon ou une recherche neuve.
+	 */
+	let saisieAnnulee = false;
 
 	/** Une recherche pour la saisie affichée est encore attendue. */
 	const searching = $derived(pending || loading);
+	/** Ce que dit la liste ouverte quand elle n'a rien à montrer : à l'écran et au lecteur d'écran. */
+	const etat = $derived.by(() => {
+		if (!open) return '';
+		if (searching) return i18nMsg('common-loading', 'Chargement…');
+		return results.length === 0 ? i18nMsg('invoice-contact-picker-empty', 'Aucun contact') : '';
+	});
 
 	// #1238 — l'option désignée reste visible dans la liste bornée (`max-h-64`).
 	// Rien quand rien n'est désigné. `?.` sur la méthode : jsdom n'a pas
@@ -121,6 +153,8 @@
 			debounceHandle = null;
 		}
 		searchSeq++;
+		fleches = [];
+		saisieAnnulee = false;
 		pending = false;
 		loading = false;
 		results = [];
@@ -165,11 +199,10 @@
 	});
 
 	/**
-	 * Recherche. `fleche` : relance par une flèche sur une liste vide (D3, P6-1)
-	 * — la direction appartient à CETTE recherche, capturée avec `seq` ; une
-	 * recherche abandonnée l'emporte avec elle.
+	 * Recherche. `parFleche` : relance par une flèche sur une liste vide (D3, P6-1) ;
+	 * les `fleches` partent alors de « rien de désigné », même sous un brouillon.
 	 */
-	async function runSearch(q: string, fleche?: 'down' | 'up') {
+	async function runSearch(q: string, parFleche = false) {
 		const seq = ++searchSeq;
 		loading = true;
 		let items: ContactResponse[];
@@ -191,12 +224,12 @@
 		// Une réponse arrivée liste fermée (*Échap*) ne désigne rien (P6-4, P7-1).
 		let h = -1;
 		if (open && items.length > 0) {
-			if (fleche === 'down') h = 0;
-			else if (fleche === 'up') h = items.length - 1;
 			// Désignation par la saisie, sur le brouillon COURANT (V2-4) ; la
 			// recherche du focus (aucun brouillon) ne désigne rien (P5-2).
-			else if (draft !== null && draft.trim() !== '') h = 0;
+			if (!parFleche && !saisieAnnulee && draft !== null && draft.trim() !== '') h = 0;
+			for (const f of fleches) h = apresFleche(h, f, items.length);
 		}
+		fleches = [];
 		highlighted = h;
 	}
 
@@ -206,6 +239,8 @@
 		// Toute frappe invalide la recherche en vol et la désignation (V1-1, V2-2) :
 		// *Entrée* n'agit qu'une fois arrivée la réponse pour le texte affiché.
 		searchSeq++;
+		fleches = [];
+		saisieAnnulee = false;
 		pending = true;
 		highlighted = -1;
 		if (debounceHandle) clearTimeout(debounceHandle);
@@ -221,12 +256,14 @@
 		onSelect(c);
 	}
 
-	function onArrow(e: KeyboardEvent, direction: 'down' | 'up') {
+	function onArrow(e: KeyboardEvent, direction: Fleche) {
 		e.preventDefault();
 		open = true;
-		// Pendant la recherche, la flèche ouvre sans rien désigner (V2-2).
+		// Pendant la recherche, la flèche ouvre sans rien désigner (V2-2) ; elle est rejouée
+		// à la réponse, sauf une répétition de la touche maintenue.
 		if (searching) {
 			highlighted = -1;
+			if (!e.repeat) fleches.push(direction);
 			return;
 		}
 		if (results.length === 0) {
@@ -234,27 +271,26 @@
 			// par répétition ; seul l'appui simple relance.
 			if (e.repeat) return;
 			// Relance avec le texte de la frappe, non `''` d'office (P4-2).
-			runSearch((draft ?? '').trim(), direction);
+			fleches = [direction];
+			runSearch((draft ?? '').trim(), true);
 			return;
 		}
-		// Depuis « rien de désigné » : le premier (bas) ou le dernier (haut).
-		if (direction === 'down') {
-			highlighted = highlighted < 0 ? 0 : Math.min(highlighted + 1, results.length - 1);
-		} else {
-			highlighted = highlighted < 0 ? results.length - 1 : Math.max(highlighted - 1, 0);
-		}
+		highlighted = apresFleche(highlighted, direction, results.length);
 	}
 
 	/**
 	 * *Entrée* (D2) : (1) option désignée, liste ouverte, recherche terminée →
 	 * elle est choisie ; (2) un brouillon est affiché → jamais d'envoi : blanc, il
 	 * est jeté ; sinon la liste s'ouvre et, recherche terminée, le premier est
-	 * désigné ; (3) champ non touché → le formulaire part avec le client affiché.
+	 * désigné ; (3) champ non touché, mais liste ouverte sur une recherche en cours →
+	 * rien : l'utilisateur choisissait. *Échap* ferme et rend *Entrée* à l'envoi. Liste
+	 * ouverte et vide (aucun contact, ou recherche en échec) → elle se ferme, l'*Entrée*
+	 * suivante envoie ; (4) sinon le formulaire part avec le client affiché.
 	 */
 	function onEnter(e: KeyboardEvent) {
 		// Composition IME : cette Entrée valide le mot composé, pas le champ
-		// (`keyCode === 229` : WebKit, cf. `AccountAutocomplete`).
-		if (e.isComposing || e.keyCode === 229) return;
+		// (`keyCode === 229` : WebKit et claviers virtuels, #1239).
+		if (entreeDeComposition(e, draft !== null || (open && (searching || highlighted >= 0)))) return;
 		// Touche maintenue : un seul geste.
 		if (e.repeat) {
 			e.preventDefault();
@@ -266,7 +302,12 @@
 			pick(designe);
 			return;
 		}
-		if (draft === null) return;
+		if (draft === null) {
+			if (!open || (!searching && results.length > 0)) return;
+			e.preventDefault();
+			if (!searching) open = false;
+			return;
+		}
 
 		e.preventDefault();
 		if (draft.trim() === '') {
@@ -275,7 +316,20 @@
 			return;
 		}
 		open = true;
+		saisieAnnulee = false;
 		if (!searching && results.length > 0) highlighted = 0;
+	}
+
+	/**
+	 * Ouvre la liste sans rien désigner (#1165), et la charge si elle est vide : avec le
+	 * brouillon gardé (D4), dont la réponse désigne le premier comme une frappe, `''` sinon.
+	 */
+	function ouvrir() {
+		open = true;
+		highlighted = -1;
+		if (results.length > 0 || searching) return;
+		saisieAnnulee = false;
+		runSearch((draft ?? '').trim());
 	}
 
 	function onKeydown(e: KeyboardEvent) {
@@ -292,6 +346,8 @@
 			// s'applique, liste fermée, sans rien désigner.
 			open = false;
 			highlighted = -1;
+			fleches = [];
+			saisieAnnulee = true;
 			// Retour de focus sur l'input pour que l'utilisateur puisse continuer à taper
 			// sans avoir à cliquer — pattern ARIA combobox standard.
 			inputEl?.focus();
@@ -330,14 +386,11 @@
 		value={query}
 		oninput={onInput}
 		onfocus={() => {
-			open = true;
-			// Ouvrir n'est pas désigner (#1165).
-			highlighted = -1;
-			// `!searching` : défense en profondeur, sans cas atteignable (un focus suit
-			// un `blur`, qui abandonne la recherche ; revue P1, A5). Le texte cherché
-			// est le brouillon gardé (D4), `''` sinon : la recherche d'un brouillon
-			// désigne le premier à son arrivée, comme une frappe.
-			if (results.length === 0 && !searching) runSearch((draft ?? '').trim());
+			// #2300 : le focus seul n'ouvre pas, sauf sur un brouillon gardé (D4).
+			if (draft !== null) ouvrir();
+		}}
+		onclick={() => {
+			if (!open) ouvrir();
 		}}
 		onblur={onBlur}
 		onkeydown={onKeydown}
@@ -349,8 +402,13 @@
 			? optionId(results[highlighted].id)
 			: undefined}
 		role="combobox"
+		aria-describedby={ariaDescribedby}
+		aria-invalid={ariaInvalid}
+		aria-required={ariaRequired}
 		autocomplete="off"
 	/>
+	<!-- Toujours présente, vide sinon : un lecteur d'écran n'annonce qu'un changement de contenu. -->
+	<span class="sr-only" role="status" data-testid="contact-picker-status">{etat}</span>
 	{#if open}
 		<!-- `preventDefault` au `mousedown` (V2-7) : le champ garde le focus, même
 		     au clic sur la barre de défilement de la liste. -->
@@ -360,10 +418,8 @@
 			class="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border bg-surface shadow"
 			onmousedown={(e) => e.preventDefault()}
 		>
-			{#if searching}
-				<li class="px-3 py-2 text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</li>
-			{:else if results.length === 0}
-				<li class="px-3 py-2 text-sm text-text-muted">{i18nMsg('invoice-contact-picker-empty', 'Aucun contact')}</li>
+			{#if etat}
+				<li class="px-3 py-2 text-sm text-text-muted">{etat}</li>
 			{:else}
 				{#each results as c, i (c.id)}
 					<li

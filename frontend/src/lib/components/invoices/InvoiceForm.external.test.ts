@@ -95,7 +95,7 @@ async function fillLine(i: number, price: string) {
 async function mount({ external = true } = {}) {
 	const r = render(InvoiceForm);
 	await settle();
-	await fireEvent.focus(get('input[role="combobox"]'));
+	await fireEvent.click(get('input[role="combobox"]'));
 	await settle();
 	await fireEvent.mouseDown(get('[role="option"]'));
 	await fillLine(0, '10.10');

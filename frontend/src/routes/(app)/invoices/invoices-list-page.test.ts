@@ -361,7 +361,7 @@ describe('liste des factures — Réinitialiser vide le champ client (v0190-corr
 		await findByTestId('invoice-row-date');
 		const champ = getByPlaceholderText('Tous les contacts') as HTMLInputElement;
 
-		await fireEvent.focus(champ);
+		await fireEvent.click(champ);
 		await fireEvent.mouseDown(await findByRole('option', { name: /Client Démo SA/ }));
 		await waitFor(() => expect(champ.value).toBe('Client Démo SA'));
 
@@ -1220,7 +1220,7 @@ describe('liste des factures — filtre dont le contact ne se lit pas (119-3, #2
 			limit: 50,
 		} as never);
 		const r = render(Page);
-		await fireEvent.focus(r.getByLabelText('Contact'));
+		await fireEvent.click(r.getByLabelText('Contact'));
 		await fireEvent.mouseDown(await r.findByRole('option', { name: 'Autre SA' }));
 		echouer({ code: 'INTERNAL_ERROR', status: 500, message: 'x' });
 		await waitFor(() =>

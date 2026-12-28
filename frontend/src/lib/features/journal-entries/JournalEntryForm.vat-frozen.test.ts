@@ -264,7 +264,7 @@ describe('JournalEntryForm — gel des attributs de TVA (84-3b, AC-11)', () => {
 		await settle();
 		await fireEvent.click(screen.getByRole('button', { name: /Ajouter une ligne/ }));
 		await settle();
-		const input = screen.getAllByRole('textbox', { name: 'Compte' })[2];
+		const input = screen.getAllByRole('combobox', { name: 'Compte' })[2];
 		await fireEvent.focus(input);
 		await fireEvent.input(input, { target: { value: '3200' } });
 		const option = screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes('3200'));

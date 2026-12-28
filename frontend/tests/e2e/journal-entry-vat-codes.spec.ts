@@ -87,7 +87,7 @@ async function nouvelleEcriture(page: Page) {
  * de code TVA (combobox) — sans libellé traduit (garde KF-043).
  */
 const champsCompte = (page: Page) =>
-	page.getByTestId('journal-entry-fields').locator('table input[aria-autocomplete="list"]:not([role="combobox"])');
+	page.getByTestId('journal-entry-fields').locator('table input[data-testid="account-autocomplete"]');
 
 /** Choisit le compte `number` à la ligne `i`. */
 async function compte(page: Page, i: number, number: string) {
@@ -367,7 +367,7 @@ test('ligne codée TVA : proposition, bouton, scission, écart, fiche, modificat
 	await nouvelleEcriture(page);
 	const panel = page.getByTestId('vat-assistant');
 	await panel.getByRole('button', { name: /Assistant TVA/ }).click();
-	const champsAssistant = panel.locator('input[aria-autocomplete="list"]:not([role="combobox"])');
+	const champsAssistant = panel.locator('input[data-testid="account-autocomplete"]');
 	await champsAssistant.nth(0).fill(charge.number);
 	await page.getByRole('listbox').getByRole('option', { name: new RegExp(`^${charge.number}`) }).first().click();
 	await panel.getByTestId('vat-assistant-vat-code').fill('400');

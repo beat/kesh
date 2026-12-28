@@ -193,7 +193,7 @@ async function ouvrir(page: Page) {
 
 /** Les deux champs de compte de l'assistant (le sélecteur de code est un combobox). */
 const comptes = (panel: ReturnType<Page['getByTestId']>) =>
-	panel.locator('input[aria-autocomplete="list"]:not([role="combobox"])');
+	panel.locator('input[data-testid="account-autocomplete"]');
 
 async function compte(page: Page, panel: ReturnType<Page['getByTestId']>, i: number, number: string) {
 	await comptes(panel).nth(i).fill(number);

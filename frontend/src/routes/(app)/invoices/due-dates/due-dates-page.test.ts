@@ -948,7 +948,7 @@ describe("échéancier — filtre dont le contact ne se lit pas (119-3, #2137)",
     vi.mocked(listContacts).mockResolvedValueOnce({ items: [{ id: 9, name: "Autre SA" }], total: 1, offset: 0, limit: 50 } as never);
     listDueDatesMock.mockResolvedValue(response([item()]));
     const r = render(Page);
-    await fireEvent.focus(r.getByLabelText("Contact"));
+    await fireEvent.click(r.getByLabelText("Contact"));
     await fireEvent.mouseDown(await r.findByRole("option", { name: "Autre SA" }));
     echouer({ code: "INTERNAL_ERROR", status: 500, message: "x" });
     await waitFor(() =>

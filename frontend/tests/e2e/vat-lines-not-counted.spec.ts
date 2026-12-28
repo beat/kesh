@@ -146,7 +146,7 @@ test('une ligne non comptée : avertie à la saisie, geste au formulaire, confir
 	await page.fill('#entry-date', `${annee}-05-15`);
 	const champs = page
 		.getByTestId('journal-entry-fields')
-		.locator('table input[aria-autocomplete="list"]:not([role="combobox"])');
+		.locator('table input[data-testid="account-autocomplete"]');
 	await champs.nth(0).fill(produit);
 	await page.getByRole('listbox').getByRole('option', { name: new RegExp(`^${produit}`) }).first().click();
 	await page.getByTestId('journal-entry-line-debit-0').fill('54.05');

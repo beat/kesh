@@ -82,7 +82,7 @@ const pause = async () => {
 
 /** Choisit le compte `number` dans le sélecteur d'indice `index`. */
 async function pick(index: number, number: string) {
-	const input = screen.getAllByRole('textbox', { name: 'Compte' })[index];
+	const input = screen.getAllByRole('combobox', { name: 'Compte' })[index];
 	await fireEvent.focus(input);
 	const option = screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes(number));
 	if (!option) throw new Error(`option ${number} introuvable`);
@@ -122,7 +122,7 @@ describe('JournalEntryForm — bulle « i » (74-4b, AC-1)', () => {
 		expect(screen.queryByTestId('journal-entry-line-account-info-0-content')).toBeNull();
 		expect((document.getElementById('entry-description') as HTMLInputElement).value).toBe('Loyer de mars');
 		expect((screen.getAllByPlaceholderText('0.00')[0] as HTMLInputElement).value).toBe('250.00');
-		expect(screen.getAllByRole('textbox', { name: 'Compte' })[0]).toHaveProperty('value', '1000 — Compte 1000');
+		expect(screen.getAllByRole('combobox', { name: 'Compte' })[0]).toHaveProperty('value', '1000 — Compte 1000');
 
 		// Date effacée : le jour (aucune date envoyée).
 		await fireEvent.input(document.getElementById('entry-date')!, { target: { value: '' } });

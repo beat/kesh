@@ -198,13 +198,12 @@
 			>
 				{#snippet children(control)}
 					<AccountAutocomplete
-						id={control.id}
+						{...control}
 						accounts={offered}
 						value={accountId}
 						onSelect={(id) => (choice = selectAccount(id))}
 						allowClear={true}
 						excludeForeignCurrency={true}
-						describedBy={control['aria-describedby']}
 					/>
 				{/snippet}
 			</FormField>

@@ -94,6 +94,12 @@ async function focus(el: HTMLInputElement) {
 	await tick();
 }
 
+/** Un clic réel : le focus, puis `click`. */
+async function cliquer(el: HTMLInputElement) {
+	await focus(el);
+	await fireEvent.click(el);
+}
+
 async function quitter(el: HTMLInputElement) {
 	el.blur();
 	await tick();
@@ -139,10 +145,10 @@ function option(container: HTMLElement, nom: string): HTMLElement {
 	return o;
 }
 
-/** Monte, prend le focus et laisse arriver la recherche du focus. */
+/** Monte, clique dans le champ (focus, puis ouverture, #2300) et laisse arriver la recherche. */
 async function focusPose(selected: ContactResponse | null = DUPONT) {
 	const m = monter(selected);
-	await focus(m.input);
+	await cliquer(m.input);
 	await laisser();
 	return m;
 }
@@ -254,7 +260,7 @@ describe('ContactPicker — Entrée (D2)', () => {
 		await taper(input, 'Ma');
 		await quitter(input);
 		await laisser(ANTI_REBOND);
-		await focus(input);
+		await cliquer(input);
 		await laisser(); // réponse de la recherche du focus
 		await bas(input);
 		expect(await entree(input)).toBe(false);
@@ -284,7 +290,7 @@ describe('ContactPicker — Entrée (D2)', () => {
 		await quitter(input);
 		m.tenir([MARTIN]);
 		await laisser();
-		await focus(input);
+		await cliquer(input);
 		await laisser();
 		expect(designees(container)).toEqual([]);
 		await entree(input);
@@ -314,7 +320,7 @@ describe('ContactPicker — Entrée (D2)', () => {
 		await saisir(input, 'Ma'); // en vol
 		await taper(input, 'Mar');
 		await quitter(input);
-		await focus(input);
+		await cliquer(input);
 		expect(listContactsMock).toHaveBeenLastCalledWith(expect.objectContaining({ search: '' }));
 		await laisser();
 		expect(liste(container)?.textContent).not.toContain('Chargement…');
@@ -359,8 +365,14 @@ describe('ContactPicker — Entrée (D2)', () => {
 		const { input, onSelect } = await focusPose(DUPONT);
 		await saisir(input, 'Ma');
 		expect(await entree(input, { isComposing: true })).toBe(true);
-		expect(await entree(input, { keyCode: 229 } as KeyboardEventInit)).toBe(true);
+		// #1239 : 229 hors composition, un brouillon affiché ne laisse pas partir le formulaire.
+		expect(await entree(input, { keyCode: 229 } as KeyboardEventInit)).toBe(false);
 		expect(onSelect).not.toHaveBeenCalled();
+	});
+
+	it('h-bis. (#1239) keyCode 229 sur un champ non touché : Entrée non interceptée', async () => {
+		const { input } = await focusPose(DUPONT);
+		expect(await entree(input, { keyCode: 229 } as KeyboardEventInit)).toBe(true);
 	});
 
 	it('h. touche maintenue (repeat) : Entrée empêchée, rien choisi', async () => {
@@ -400,7 +412,7 @@ describe('ContactPicker — la désignation (D3)', () => {
 		await quitter(input);
 		m.tenir([DUPONT, MARTIN]);
 		await laisser();
-		await focus(input);
+		await cliquer(input);
 		await laisser();
 		expect(options(container).length).toBeGreaterThan(0);
 		expect(designees(container)).toEqual([]);
@@ -699,5 +711,184 @@ describe('ContactPicker — flèche maintenue sur une liste vide (#1240)', () =>
 		await bas(input);
 		await laisser();
 		expect(listContactsMock.mock.calls.length).toBe(avant + 1);
+	});
+});
+
+// ── #2300, #2245 ───────────────────────────────────────────────────────────
+
+describe('ContactPicker — la liste ne s’ouvre pas au seul focus (#2300)', () => {
+	it('focus seul : liste fermée, aucune recherche ; Entrée laisse partir', async () => {
+		const { input, container } = monter(null);
+		await focus(input);
+		await laisser();
+		expect(liste(container)).toBeNull();
+		expect(input.getAttribute('aria-expanded')).toBe('false');
+		expect(listContactsMock).not.toHaveBeenCalled();
+		expect(await entree(input)).toBe(true);
+	});
+
+	it('au clic, à la flèche et à la frappe, elle s’ouvre', async () => {
+		const a = monter(null);
+		await cliquer(a.input);
+		await laisser();
+		expect(options(a.container)).toHaveLength(3);
+		expect(designees(a.container)).toEqual([]);
+		cleanup();
+
+		const b = monter(null);
+		await focus(b.input);
+		await bas(b.input);
+		await laisser();
+		expect(designees(b.container)).toEqual(['Dupont SA']);
+		expect(await entree(b.input)).toBe(false);
+		expect(b.onSelect).toHaveBeenCalledWith(DUPONT);
+		cleanup();
+
+		const c = monter(null);
+		await focus(c.input);
+		await saisir(c.input, 'Mar');
+		expect(designees(c.container)).toEqual(['Martin Sàrl']);
+	});
+
+	it('un clic dans le champ ouvert garde l’option désignée ; fermé par Échap, il rouvre', async () => {
+		const { input, container } = await focusPose(DUPONT);
+		await bas(input);
+		await fireEvent.click(input);
+		expect(designees(container)).toEqual(['Dupont SA']);
+		await echap(input);
+		expect(liste(container)).toBeNull();
+		await fireEvent.click(input);
+		expect(liste(container)).not.toBeNull();
+		expect(designees(container)).toEqual([]);
+	});
+});
+
+describe('ContactPicker — les clés de FormField (#2245)', () => {
+	it('étalées, elles atteignent le champ ; absentes, aucun attribut', () => {
+		const cles = { 'aria-describedby': 'x-error', 'aria-invalid': 'true', 'aria-required': 'true' } as const;
+		const a = render(ContactPicker, { selected: null, onSelect: vi.fn(), id: 'x', ...cles });
+		for (const [k, v] of Object.entries(cles)) expect(a.getByRole('combobox').getAttribute(k)).toBe(v);
+		cleanup();
+		const b = render(ContactPicker, { selected: null, onSelect: vi.fn() });
+		for (const k of Object.keys(cles)) expect(b.getByRole('combobox').hasAttribute(k)).toBe(false);
+	});
+});
+
+// ── Entrée et flèches pendant la recherche (relecture P1, M1) ───────────────
+
+describe('ContactPicker — la réponse n’est pas encore là (M1)', () => {
+	it('focus, flèche, Entrée : rien ne part, rien n’est choisi ; la réponse arrivée, Entrée choisit', async () => {
+		const { input, container, onSelect } = monter(MARTIN);
+		await focus(input);
+		const m = enVol();
+		await bas(input);
+		expect(await entree(input)).toBe(false);
+		expect(onSelect).not.toHaveBeenCalled();
+		m.tenir([DUPONT, MARTIN, MARCEL]);
+		await laisser();
+		expect(designees(container)).toEqual(['Dupont SA']);
+		expect(await entree(input)).toBe(false);
+		expect(onSelect).toHaveBeenCalledWith(DUPONT);
+	});
+
+	it('aucune flèche perdue : deux vers le bas désignent le deuxième ; après une frappe, une flèche avance du premier', async () => {
+		const a = monter(null);
+		await focus(a.input);
+		const m = enVol();
+		await bas(a.input);
+		await bas(a.input);
+		m.tenir([DUPONT, MARTIN, MARCEL]);
+		await laisser();
+		expect(designees(a.container)).toEqual(['Martin Sàrl']);
+		cleanup();
+
+		const b = monter(null);
+		await focus(b.input);
+		await taper(b.input, 'Mar');
+		await bas(b.input);
+		await laisser(ANTI_REBOND);
+		expect(designees(b.container)).toEqual(['Marcel et Cie']);
+	});
+
+	it('une touche maintenue pendant l’attente ne s’accumule pas', async () => {
+		const { input, container } = monter(null);
+		await focus(input);
+		const m = enVol();
+		await bas(input);
+		await touche(input, 'ArrowDown', { repeat: true });
+		m.tenir([DUPONT, MARTIN]);
+		await laisser();
+		expect(designees(container)).toEqual(['Dupont SA']);
+	});
+
+	it('recherche en échec : une Entrée ferme la liste, la suivante envoie ; une flèche relance', async () => {
+		const { input, container, onSelect } = monter(MARTIN);
+		await focus(input);
+		const m = enVol();
+		await bas(input);
+		m.rompre();
+		await laisser();
+		expect(liste(container)?.textContent).toContain('Aucun contact');
+		expect(await entree(input)).toBe(false);
+		expect(liste(container)).toBeNull();
+		expect(await entree(input)).toBe(true);
+		expect(onSelect).not.toHaveBeenCalled();
+		await bas(input);
+		await laisser();
+		expect(designees(container)).toEqual(['Dupont SA']);
+	});
+
+	it('recherche qui ne répond pas : Échap ferme la liste et rend Entrée au formulaire', async () => {
+		const { input } = monter(MARTIN);
+		await focus(input);
+		enVol();
+		await bas(input);
+		expect(await entree(input)).toBe(false);
+		await echap(input);
+		expect(await entree(input)).toBe(true);
+	});
+
+	it('(L1) keyCode 229 sur une option désignée à la flèche : le formulaire ne part pas', async () => {
+		const { input, onSelect } = await focusPose(MARTIN);
+		await bas(input);
+		expect(await entree(input, { keyCode: 229 } as KeyboardEventInit)).toBe(false);
+		expect(onSelect).not.toHaveBeenCalled();
+	});
+
+	it('« Mar », Échap avant la réponse, flèche : le premier est désigné, comme réponse arrivée', async () => {
+		const { input, container } = monter(null);
+		await focus(input);
+		await taper(input, 'Mar');
+		await echap(input);
+		await bas(input);
+		await laisser(ANTI_REBOND);
+		expect(designees(container)).toEqual(['Martin Sàrl']);
+	});
+
+	it('« Mar », Échap, Entrée avant la réponse : la réponse désigne le premier', async () => {
+		const { input, container } = monter(null);
+		await focus(input);
+		await taper(input, 'Mar');
+		await echap(input);
+		expect(await entree(input)).toBe(false);
+		await laisser(ANTI_REBOND);
+		expect(designees(container)).toEqual(['Martin Sàrl']);
+	});
+
+	it('le lecteur d’écran entend l’attente puis « Aucun contact », dans une région toujours présente', async () => {
+		const { input, getByTestId } = monter(null);
+		const region = getByTestId('contact-picker-status');
+		expect(region.getAttribute('role')).toBe('status');
+		expect(region.textContent).toBe('');
+		await focus(input);
+		const m = enVol();
+		await bas(input);
+		expect(region.textContent).toBe('Chargement…');
+		m.tenir([]);
+		await laisser();
+		expect(region.textContent).toBe('Aucun contact');
+		await echap(input);
+		expect(region.textContent).toBe('');
+		expect(getByTestId('contact-picker-status')).toBe(region);
 	});
 });

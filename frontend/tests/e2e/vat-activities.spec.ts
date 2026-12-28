@@ -365,7 +365,7 @@ test('activités : création, codes proposés, taux, avertissement, désactivati
 	// Le compte de produit de la ligne : champ de compte (non le sélecteur de code, combobox).
 	const champCompte = page
 		.getByTestId('journal-entry-fields')
-		.locator('table input[aria-autocomplete="list"]:not([role="combobox"])')
+		.locator('table input[data-testid="account-autocomplete"]')
 		.first();
 	await champCompte.fill(produit);
 	await page.getByRole('listbox').getByRole('option', { name: new RegExp(`^${produit}`) }).first().click();

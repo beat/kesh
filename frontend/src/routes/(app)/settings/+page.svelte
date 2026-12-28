@@ -1032,6 +1032,12 @@
 							</Button>
 						{/if}
 					</dd>
+					<!-- #952 : le texte de l'adresse ne porte pas le pays, enregistré à part. -->
+					{#if data.company.addressStructured?.country}
+						<dd data-testid="settings-company-address-country">
+							{msg('settings-company-address-country', 'Pays : { $code }', { code: data.company.addressStructured.country })}
+						</dd>
+					{/if}
 					{#if addressEditing}
 						<dd class="mt-2 max-w-md space-y-2">
 							<!-- Story 48-13 (#1243, D4) : aucun `maxlength` sur les champs de l'adresse.

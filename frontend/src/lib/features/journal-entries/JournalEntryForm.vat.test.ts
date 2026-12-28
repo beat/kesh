@@ -148,7 +148,7 @@ function mount(props: Record<string, unknown> = {}) {
 }
 
 async function pick(index: number, number: string) {
-	const input = screen.getAllByRole('textbox', { name: 'Compte' })[index];
+	const input = screen.getAllByRole('combobox', { name: 'Compte' })[index];
 	await fireEvent.focus(input);
 	await fireEvent.input(input, { target: { value: number } });
 	const option = screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes(number));
@@ -353,11 +353,11 @@ describe('ligne de TVA ajoutée sur un bouton', () => {
 		await pick(1, '1020');
 		await saisir(debit(1), '108.10');
 		await settle();
-		expect(screen.getAllByRole('textbox', { name: 'Compte' })).toHaveLength(2);
+		expect(screen.getAllByRole('combobox', { name: 'Compte' })).toHaveLength(2);
 		expect(screen.getByTestId('journal-entries-vat-missing-0').textContent).toContain('TVA attendue 8.10');
 		await fireEvent.click(screen.getByTestId('journal-entries-vat-add-tax-line-0'));
 		await settle();
-		expect(screen.getAllByRole('textbox', { name: 'Compte' })).toHaveLength(3);
+		expect(screen.getAllByRole('combobox', { name: 'Compte' })).toHaveLength(3);
 		expect(credit(1).value).toBe('8.10');
 		expect(screen.queryByTestId('journal-entries-vat-add-tax-line-0')).toBeNull();
 		// Base modifiée après le clic : montant inchangé, écart averti.
@@ -1041,7 +1041,7 @@ describe('revue de code P1', () => {
 		await settle();
 		lente({ vatCodeId: id('TVA'), source: 'account', method: 'effective' });
 		await settle();
-		expect(screen.getAllByRole('textbox', { name: 'Compte' })).toHaveLength(2);
+		expect(screen.getAllByRole('combobox', { name: 'Compte' })).toHaveLength(2);
 		expect(champCode(0).value).toBe('Aucune');
 		expect(champCode(1).value).toBe('Aucune');
 	});

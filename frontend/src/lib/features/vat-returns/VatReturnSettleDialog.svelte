@@ -239,10 +239,12 @@
 						disabled={submitting}
 						ariaLabel={i18nMsg('vat-returns-settlement-rounding-account', 'Compte d’arrondi')}
 						placeholder={i18nMsg('vat-returns-settlement-rounding-account', 'Compte d’arrondi')}
+						aria-describedby={roundingError !== null ? 'vat-return-settle-rounding-error' : undefined}
+						aria-invalid={roundingError !== null ? 'true' : undefined}
 						onSelect={(id) => onRoundingChange(id)}
 					/>
 					{#if roundingError !== null}
-						<p class="text-xs text-destructive" role="alert" data-testid="vat-return-settle-rounding-error">{roundingError}</p>
+						<p id="vat-return-settle-rounding-error" class="text-xs text-destructive" role="alert" data-testid="vat-return-settle-rounding-error">{roundingError}</p>
 					{/if}
 				</div>
 			{/if}

@@ -3478,6 +3478,7 @@ settings-company-conflict-will-replace = Versionskonflikt: Die Gesellschaft wurd
 settings-company-conflict-merged-notice = Versionskonflikt: Die Felder, die Sie nicht geändert hatten, haben den inzwischen gespeicherten Wert übernommen. Prüfen Sie und speichern Sie erneut.
 settings-company-conflict-already-saved = Diese Werte waren bereits gespeichert.
 settings-company-conflict-empty = (leer)
+settings-company-address-country = Land: { $code }
 settings-company-address-country-unknown = Der Ländercode « { $code } » der Gesellschaft ist kein bekannter ISO-Code: Ihre QR-Rechnungen können nicht erstellt werden. Ein Administrator kann die Adresse hier korrigieren (CH, FR, DE…).
 settings-company-address-help = Adresse des Ausstellers und Zahlungsempfängers auf Ihren Rechnungen und QR-Rechnungen. PLZ und Ort sind Pflichtfelder; Land als zweistelliger ISO-Code. Ein bereits fixiertes PDF ändert sich nicht.
 error-company-phone-too-long = Die Telefonnummer der Firma ist zu lang (höchstens 50 Zeichen).

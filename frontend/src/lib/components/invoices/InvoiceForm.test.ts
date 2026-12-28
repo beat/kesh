@@ -1284,6 +1284,28 @@ describe('InvoiceForm — le client affiché est celui qui part (v0190-correctio
 		expect(updateInvoiceMock).not.toHaveBeenCalled();
 		expect(container.textContent).toContain('Choisissez le client dans la liste');
 		expect(champ.value).toBe('zzz');
+		// #2245 : le champ annonce ce refus ; corrigé, il ne l'annonce plus.
+		expect(champ.getAttribute('aria-invalid')).toBe('true');
+		const refus = document.getElementById(champ.getAttribute('aria-describedby') ?? '');
+		expect(refus).toBe(getByTestId('invoice-form-error'));
+		await fireEvent.input(champ, { target: { value: '' } });
+		await fireEvent.blur(champ);
+		await settle();
+		expect(champ.hasAttribute('aria-invalid')).toBe(false);
+		expect(champ.hasAttribute('aria-describedby')).toBe(false);
+	});
+
+	it('client absent : le refus est relié au champ client (#2245)', async () => {
+		const { container, getByTestId } = render(InvoiceForm);
+		await settle();
+		const champ = container.querySelector('#invoice-contact') as HTMLInputElement;
+		expect(champ.hasAttribute('aria-invalid')).toBe(false);
+		champ.form!.requestSubmit();
+		await settle();
+		const refus = getByTestId('invoice-form-error');
+		expect(refus.textContent).toContain('Veuillez sélectionner un contact');
+		expect(champ.getAttribute('aria-invalid')).toBe('true');
+		expect(document.getElementById(champ.getAttribute('aria-describedby') ?? '')).toBe(refus);
 	});
 
 	it('AC7 — même refus par la soumission implicite (Entrée dans un autre champ du formulaire)', async () => {
@@ -1788,7 +1810,7 @@ describe('InvoiceForm — le client choisi n’est plus écrasé par un chargeme
 	/** Choix SANS frappe : focus du champ (recherche vide), puis clic sur l'option. */
 	async function choisirSansTaper(container: HTMLElement, champ: HTMLInputElement) {
 		listContactsMock.mockResolvedValueOnce({ items: [CHOISI], total: 1, offset: 0, limit: 50 });
-		await fireEvent.focus(champ);
+		await fireEvent.click(champ);
 		await settle();
 		const option = container.querySelector('[role="option"]') as HTMLElement | null;
 		expect(option, 'la liste doit proposer le client').toBeTruthy();
@@ -2606,7 +2628,7 @@ describe('InvoiceForm — création : une réponse perdue (75-2, #1354)', () => 
 	async function choisir(container: HTMLElement, c: ContactResponse) {
 		const champ = container.querySelector('input[role="combobox"]') as HTMLInputElement;
 		listContactsMock.mockResolvedValueOnce({ items: [c], total: 1, offset: 0, limit: 50 });
-		await fireEvent.focus(champ);
+		await fireEvent.click(champ);
 		await settle();
 		const option = container.querySelector('[role="option"]') as HTMLElement | null;
 		expect(option, 'la liste doit proposer le client').toBeTruthy();

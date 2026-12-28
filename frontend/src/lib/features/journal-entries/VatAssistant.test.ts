@@ -139,7 +139,7 @@ async function ouvrir() {
 }
 
 async function pick(name: string, number: string) {
-	const input = screen.getByRole('textbox', { name });
+	const input = screen.getByRole('combobox', { name });
 	await fireEvent.focus(input);
 	await fireEvent.input(input, { target: { value: number } });
 	const option = screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes(number));
@@ -199,9 +199,9 @@ describe('panneau et libellé du montant (AC-1, AC-2)', () => {
 		const groupe = screen.getByRole('radiogroup', { name: 'Assistant TVA' });
 		expect(groupe).toBeTruthy();
 		expect((screen.getByRole('radio', { name: 'Achat' }) as HTMLInputElement).checked).toBe(true);
-		expect(screen.getByRole('textbox', { name: 'Compte de charge' })).toBeTruthy();
+		expect(screen.getByRole('combobox', { name: 'Compte de charge' })).toBeTruthy();
 		await fireEvent.click(screen.getByRole('radio', { name: 'Vente' }));
-		expect(screen.getByRole('textbox', { name: 'Compte de produit' })).toBeTruthy();
+		expect(screen.getByRole('combobox', { name: 'Compte de produit' })).toBeTruthy();
 	});
 
 	it.each([
@@ -914,7 +914,7 @@ describe('devise (AC-5)', () => {
 		mount({ multiCurrency: true, lookupRate });
 		await ouvrir();
 		await pick('Compte de charge', '1022');
-		const input = screen.getByRole('textbox', { name: 'Compte de contrepartie' });
+		const input = screen.getByRole('combobox', { name: 'Compte de contrepartie' });
 		await fireEvent.focus(input);
 		const opts = screen.queryAllByRole('option').map((o) => o.textContent ?? '');
 		expect(opts.some((o) => o.includes('1021'))).toBe(false);

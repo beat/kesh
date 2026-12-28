@@ -40,6 +40,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Notice } from '$lib/components/ui/notice';
 	import { isApiError } from '$lib/shared/utils/api-error';
+	import { entreeDeComposition } from '$lib/shared/utils/composition';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatSwissDateTime } from '$lib/shared/utils/swiss-date';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
@@ -153,7 +154,7 @@
 	 * cours n'est pas une validation.
 	 */
 	function onPanelKeydown(e: KeyboardEvent) {
-		if (e.key !== 'Enter' || e.isComposing) return;
+		if (e.key !== 'Enter' || entreeDeComposition(e, true)) return;
 		if (!(e.target instanceof HTMLInputElement)) return;
 		e.preventDefault();
 		if (!saving) void create();

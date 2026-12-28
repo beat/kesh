@@ -24,6 +24,7 @@
 		CLASSE_LISTE,
 		CLASSE_SURVOL,
 	} from '$lib/features/journal-entries/account-autocomplete-classes';
+	import { entreeDeComposition } from '$lib/shared/utils/composition';
 	import type { AccountType } from '$lib/features/accounts/accounts.types';
 	import { kindLabel } from './vat-codes-labels';
 	import {
@@ -261,7 +262,7 @@
 			open = true;
 			highlight = n === 0 ? -1 : highlight < 0 ? n - 1 : Math.max(highlight - 1, 0);
 		} else if (e.key === 'Enter') {
-			if (e.isComposing || e.keyCode === 229) return;
+			if (entreeDeComposition(e, draft !== null || designe !== undefined)) return;
 			e.preventDefault();
 			if (designe) activer(designe);
 			else open = true;

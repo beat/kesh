@@ -71,7 +71,7 @@ describe('AccountAutocomplete — filtre postable (Story 14-3b)', () => {
 		});
 
 		// Focus → ouverture du dropdown (filtered = active.slice(0, 20)).
-		await fireEvent.focus(getByRole('textbox'));
+		await fireEvent.focus(getByRole('combobox'));
 
 		const options = getAllByRole('option');
 		expect(options).toHaveLength(1);
@@ -86,7 +86,7 @@ describe('AccountAutocomplete — Échap (Story 85-4b, revue P1, L3)', () => {
 
 	it('liste ouverte : Échap la ferme et est consommé (le panneau de page ne se ferme pas) ; liste fermée : laissé passer', async () => {
 		const { getByRole, queryAllByRole } = render(AccountAutocomplete, { accounts, value: null, onSelect: () => {} });
-		const champ = getByRole('textbox');
+		const champ = getByRole('combobox');
 		await fireEvent.focus(champ);
 		expect(queryAllByRole('option')).toHaveLength(1);
 		const ouvert = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
@@ -103,7 +103,7 @@ describe('AccountAutocomplete — Échap (Story 85-4b, revue P1, L3)', () => {
 	// ouverte, Échap ne doit pas y parvenir. Liste fermée, il y parvient.
 	it('liste ouverte : Échap ne remonte pas jusqu’au document ; liste fermée : il y remonte', async () => {
 		const { getByRole } = render(AccountAutocomplete, { accounts, value: null, onSelect: () => {} });
-		const champ = getByRole('textbox');
+		const champ = getByRole('combobox');
 		const recus: string[] = [];
 		const ecouteur = (e: KeyboardEvent) => recus.push(e.key);
 		document.addEventListener('keydown', ecouteur);
@@ -138,7 +138,7 @@ describe('AccountAutocomplete — Échap sans liste affichée (#2230)', () => {
 
 	it('champ qui porte un compte, intact : le premier Échap passe', async () => {
 		const { getByRole, queryAllByRole } = render(AccountAutocomplete, { accounts, value: 1, onSelect: () => {} });
-		const champ = getByRole('textbox');
+		const champ = getByRole('combobox');
 		await fireEvent.focus(champ);
 		expect(queryAllByRole('option')).toHaveLength(0);
 		expect(await echap(champ)).toEqual({ absorbe: false, atteint: true });
@@ -146,7 +146,7 @@ describe('AccountAutocomplete — Échap sans liste affichée (#2230)', () => {
 
 	it('texte en cours sans correspondance : le premier Échap est absorbé, le second passe', async () => {
 		const { getByRole, queryAllByRole } = render(AccountAutocomplete, { accounts, value: 1, onSelect: () => {} });
-		const champ = getByRole('textbox');
+		const champ = getByRole('combobox');
 		await fireEvent.focus(champ);
 		await fireEvent.input(champ, { target: { value: 'zzz' } });
 		expect(queryAllByRole('option')).toHaveLength(0);
@@ -176,22 +176,22 @@ describe('AccountAutocomplete — consommateurs stricts (Story 16-1b, AC13 ; Sto
 	// Revue de code P2 de la 81-5a, M-2 : un libellé coupé par la largeur de la colonne se relit au survol.
 	it('le champ porte le libellé complet du compte en `title`, et aucun `title` sans compte', () => {
 		const avec = render(AccountAutocomplete, { accounts, value: 1, onSelect: () => {} });
-		expect((avec.getByRole('textbox') as HTMLInputElement).title).toBe('1000 — Caisse');
+		expect((avec.getByRole('combobox') as HTMLInputElement).title).toBe('1000 — Caisse');
 		avec.unmount();
 		const sans = render(AccountAutocomplete, { accounts, value: null, onSelect: () => {} });
-		expect((sans.getByRole('textbox') as HTMLInputElement).hasAttribute('title')).toBe(false);
+		expect((sans.getByRole('combobox') as HTMLInputElement).hasAttribute('title')).toBe(false);
 	});
 
 	// Revue de code P3 de la 81-5a, L-3 : le `title` suit le compte choisi, non la frappe.
 	it('pendant la frappe, le `title` reste le libellé du compte choisi ; sans compte, rien', async () => {
 		const avec = render(AccountAutocomplete, { accounts, value: 1, onSelect: () => {} });
-		const champ = avec.getByRole('textbox') as HTMLInputElement;
+		const champ = avec.getByRole('combobox') as HTMLInputElement;
 		await fireEvent.focus(champ);
 		await fireEvent.input(champ, { target: { value: '44' } });
 		expect(champ.title).toBe('1000 — Caisse');
 		avec.unmount();
 		const sans = render(AccountAutocomplete, { accounts, value: null, onSelect: () => {} });
-		const vide = sans.getByRole('textbox') as HTMLInputElement;
+		const vide = sans.getByRole('combobox') as HTMLInputElement;
 		await fireEvent.focus(vide);
 		await fireEvent.input(vide, { target: { value: '10' } });
 		expect(vide.hasAttribute('title')).toBe(false);
@@ -201,7 +201,7 @@ describe('AccountAutocomplete — consommateurs stricts (Story 16-1b, AC13 ; Sto
 		const onSelect = vi.fn();
 		const { getByRole } = render(AccountAutocomplete, { accounts, value: 1, onSelect });
 
-		const input = getByRole('textbox') as HTMLInputElement;
+		const input = getByRole('combobox') as HTMLInputElement;
 		await fireEvent.input(input, { target: { value: '' } });
 		await fireEvent.blur(input);
 		await afterBlurDelay();
@@ -215,7 +215,7 @@ describe('AccountAutocomplete — consommateurs stricts (Story 16-1b, AC13 ; Sto
 		const onSelect = vi.fn();
 		const { getByRole } = render(AccountAutocomplete, { accounts, value: 1, onSelect });
 
-		const input = getByRole('textbox') as HTMLInputElement;
+		const input = getByRole('combobox') as HTMLInputElement;
 		await fireEvent.input(input, { target: { value: 'zzz' } });
 		await fireEvent.blur(input);
 
@@ -236,7 +236,7 @@ describe('AccountAutocomplete — consommateurs stricts (Story 16-1b, AC13 ; Sto
 			onSelect,
 		});
 
-		const input = getByRole('textbox') as HTMLInputElement;
+		const input = getByRole('combobox') as HTMLInputElement;
 		await fireEvent.focus(input);
 		await fireEvent.input(input, { target: { value: '6900' } });
 		// Prémisse : la liste est ouverte et propose le compte, désigné par la saisie.
@@ -256,7 +256,7 @@ describe('AccountAutocomplete — consommateurs stricts (Story 16-1b, AC13 ; Sto
 		const onSelect = vi.fn();
 		const { getByRole } = render(AccountAutocomplete, { accounts, value: null, onSelect });
 
-		const input = getByRole('textbox') as HTMLInputElement;
+		const input = getByRole('combobox') as HTMLInputElement;
 		await fireEvent.input(input, { target: { value: 'zzz' } });
 		await fireEvent.blur(input);
 
@@ -275,7 +275,7 @@ describe('AccountAutocomplete — consommateurs stricts (Story 16-1b, AC13 ; Sto
 			onSelect,
 		});
 
-		const input = getByRole('textbox') as HTMLInputElement;
+		const input = getByRole('combobox') as HTMLInputElement;
 		await fireEvent.input(input, { target: { value: '7' } });
 		await fireEvent.blur(input);
 
@@ -320,7 +320,7 @@ describe('AccountAutocomplete — `allowClear` (Story 16-1b, AC1 / AC1-bis)', ()
 			onSelect,
 		});
 
-		const input = getByRole('textbox');
+		const input = getByRole('combobox');
 		await fireEvent.input(input, { target: { value: '' } });
 		await fireEvent.blur(input);
 		await afterBlurDelay();
@@ -342,7 +342,7 @@ describe('AccountAutocomplete — `allowClear` (Story 16-1b, AC1 / AC1-bis)', ()
 			onSelect,
 		});
 
-		const input = getByRole('textbox') as HTMLInputElement;
+		const input = getByRole('combobox') as HTMLInputElement;
 		await fireEvent.input(input, { target: { value: 'zzz introuvable' } });
 		await fireEvent.click(getByLabelText(/Effacer le compte/));
 
@@ -365,7 +365,7 @@ describe('AccountAutocomplete — `allowClear` (Story 16-1b, AC1 / AC1-bis)', ()
 			onSelect,
 		});
 
-		const input = getByRole('textbox') as HTMLInputElement;
+		const input = getByRole('combobox') as HTMLInputElement;
 		expect(input.value).toBe('3000 — Ventes');
 
 		await fireEvent.focus(input);
@@ -390,7 +390,7 @@ describe('AccountAutocomplete — `allowClear` (Story 16-1b, AC1 / AC1-bis)', ()
 			onSelect,
 		});
 
-		const input = getByRole('textbox');
+		const input = getByRole('combobox');
 		await fireEvent.focus(input);
 		await fireEvent.blur(input);
 		await afterBlurDelay();
@@ -407,7 +407,7 @@ describe('AccountAutocomplete — `allowClear` (Story 16-1b, AC1 / AC1-bis)', ()
 			onSelect,
 		});
 
-		const input = getByRole('textbox');
+		const input = getByRole('combobox');
 		// L'utilisateur « efface » un champ qui était déjà vide à l'écran : ce
 		// n'est pas une intention d'effacer un compte qu'il ne voit pas.
 		await fireEvent.input(input, { target: { value: '' } });
@@ -426,7 +426,7 @@ describe('AccountAutocomplete — `allowClear` (Story 16-1b, AC1 / AC1-bis)', ()
 			onSelect,
 		});
 
-		const input = getByRole('textbox') as HTMLInputElement;
+		const input = getByRole('combobox') as HTMLInputElement;
 		await fireEvent.input(input, { target: { value: 'zzz introuvable' } });
 		await fireEvent.blur(input);
 		await afterBlurDelay();
@@ -453,7 +453,7 @@ describe('AccountAutocomplete — place du × (Story 58-5, #1184)', () => {
 			onSelect: () => {},
 		});
 		expect(queryByLabelText(/Effacer le compte/)).not.toBeNull();
-		expect(getByRole('textbox').classList.contains('pr-9')).toBe(true);
+		expect(getByRole('combobox').classList.contains('pr-9')).toBe(true);
 	});
 
 	it('sans `allowClear` : ni ×, ni pr-9', () => {
@@ -463,7 +463,7 @@ describe('AccountAutocomplete — place du × (Story 58-5, #1184)', () => {
 			onSelect: () => {},
 		});
 		expect(queryByLabelText(/Effacer le compte/)).toBeNull();
-		expect(getByRole('textbox').classList.contains('pr-9')).toBe(false);
+		expect(getByRole('combobox').classList.contains('pr-9')).toBe(false);
 	});
 
 	it('`allowClear`, valeur vide : ni ×, ni pr-9', () => {
@@ -474,7 +474,7 @@ describe('AccountAutocomplete — place du × (Story 58-5, #1184)', () => {
 			onSelect: () => {},
 		});
 		expect(queryByLabelText(/Effacer le compte/)).toBeNull();
-		expect(getByRole('textbox').classList.contains('pr-9')).toBe(false);
+		expect(getByRole('combobox').classList.contains('pr-9')).toBe(false);
 	});
 
 	it('`allowClear`, champ désactivé : ni ×, ni pr-9', () => {
@@ -486,7 +486,7 @@ describe('AccountAutocomplete — place du × (Story 58-5, #1184)', () => {
 			onSelect: () => {},
 		});
 		expect(queryByLabelText(/Effacer le compte/)).toBeNull();
-		expect(getByRole('textbox').classList.contains('pr-9')).toBe(false);
+		expect(getByRole('combobox').classList.contains('pr-9')).toBe(false);
 	});
 });
 
@@ -502,7 +502,7 @@ describe('AccountAutocomplete — `requiredAccountType` filtre le dropdown (pass
 			value: null,
 			onSelect: () => {},
 		});
-		await fireEvent.focus(getByRole('textbox'));
+		await fireEvent.focus(getByRole('combobox'));
 		// Comportement des consommateurs existants : inchangé.
 		expect(queryByText('Achats')).not.toBeNull();
 	});
@@ -517,7 +517,7 @@ describe('AccountAutocomplete — `requiredAccountType` filtre le dropdown (pass
 			requiredAccountType: 'Revenue',
 			onSelect: () => {},
 		});
-		await fireEvent.focus(getByRole('textbox'));
+		await fireEvent.focus(getByRole('combobox'));
 		expect(queryByText('Ventes')).not.toBeNull();
 		expect(queryByText('Achats')).toBeNull();
 	});
@@ -551,7 +551,7 @@ describe('AccountAutocomplete — `markInvalid` (Story 16-1b, AC2)', () => {
 		});
 
 		// Le libellé est résolu sur la liste COMPLÈTE (D11) : il s'affiche.
-		expect((getByRole('textbox') as HTMLInputElement).value).toBe('3900 — Ventes closes');
+		expect((getByRole('combobox') as HTMLInputElement).value).toBe('3900 — Ventes closes');
 		expect(queryByText(MARKER)).not.toBeNull();
 	});
 
@@ -567,7 +567,7 @@ describe('AccountAutocomplete — `markInvalid` (Story 16-1b, AC2)', () => {
 			onSelect: () => {},
 		});
 
-		const input = getByRole('textbox');
+		const input = getByRole('combobox');
 		const describedBy = input.getAttribute('aria-describedby');
 		expect(input.getAttribute('aria-invalid')).toBe('true');
 		expect(describedBy).toBeTruthy();
@@ -583,7 +583,7 @@ describe('AccountAutocomplete — `markInvalid` (Story 16-1b, AC2)', () => {
 			postableExemptAccountId: 8,
 			onSelect: () => {},
 		});
-		expect(getByRole('textbox').getAttribute('aria-describedby')).toBeNull();
+		expect(getByRole('combobox').getAttribute('aria-describedby')).toBeNull();
 	});
 
 	it("un compte du mauvais type reçoit le marqueur", () => {
@@ -673,7 +673,7 @@ describe('AccountAutocomplete — Entrée (Story 36-1, #1095, #1165)', () => {
 			},
 		});
 		reinjecter = r.rerender;
-		const input = r.getByRole('textbox') as HTMLInputElement;
+		const input = r.getByRole('combobox') as HTMLInputElement;
 		return { ...r, input, onSelect };
 	}
 
@@ -846,12 +846,17 @@ describe('AccountAutocomplete — Entrée (Story 36-1, #1095, #1165)', () => {
 		expect(queryByText(NO_MATCH)).toBeNull();
 	});
 
-	it('j-bis. (revue P1, B3/E3) Entrée de fin de composition sous WebKit (keyCode 229) : non interceptée', async () => {
+	it('j-bis. (revue P1, B3/E3 ; #1239) Entrée en keyCode 229 hors composition : rien choisi, et le brouillon ne laisse pas partir le formulaire', async () => {
 		const { input, onSelect, queryByText } = monter({ value: null, allowClear: true });
 		await taper(input, '300'); // désigne 3000 : sans la garde, E1 le choisirait
-		expect(await entree(input, { keyCode: 229 } as KeyboardEventInit)).toBe(true);
+		expect(await entree(input, { keyCode: 229 } as KeyboardEventInit)).toBe(false);
 		expect(onSelect).not.toHaveBeenCalled();
 		expect(queryByText(NO_MATCH)).toBeNull();
+	});
+
+	it('j-ter. (#1239) keyCode 229 sur un champ non touché : le formulaire part, comme une Entrée simple', async () => {
+		const { input } = monter({ value: 1, allowClear: true });
+		expect(await entree(input, { keyCode: 229 } as KeyboardEventInit)).toBe(true);
 	});
 
 	it('k. sans saisie, la première flèche bas désigne le PREMIER compte', async () => {
@@ -1165,7 +1170,7 @@ describe('AccountAutocomplete — mode dégradé (Story 89-8, #1938)', () => {
 			},
 		});
 		reinjecter = r.rerender;
-		const input = r.getByRole('textbox') as HTMLInputElement;
+		const input = r.getByRole('combobox') as HTMLInputElement;
 		return { ...r, input, onSelect };
 	}
 
@@ -1287,13 +1292,13 @@ describe('AccountAutocomplete — listes de choix (Story 114-5)', () => {
 			...props,
 			onSelect: () => {},
 		});
-		const input = r.getByRole('textbox') as HTMLInputElement;
+		const input = r.getByRole('combobox') as HTMLInputElement;
 		return { ...r, input };
 	}
 	const taper = (input: HTMLElement, v: string) => fireEvent.input(input, { target: { value: v } });
 	const touche = (input: HTMLElement, key: string) => fireEvent.keyDown(input, { key });
 
-	describe('T2 (#1168) — aria-controls et aria-activedescendant sur le textbox', () => {
+	describe('T2 (#1168) — aria-controls et aria-activedescendant sur le champ', () => {
 		it('saisie puis flèche : les deux attributs désignent la liste et l’option présentes', async () => {
 			const { input, getByRole, container } = monter();
 			await fireEvent.focus(input);
@@ -1311,8 +1316,9 @@ describe('AccountAutocomplete — listes de choix (Story 114-5)', () => {
 			expect(input.getAttribute('aria-activedescendant')).toBe(designee!.id);
 			expect(document.getElementById(designee!.id)).toBe(designee);
 			expect(listbox.contains(designee)).toBe(true);
-			// Le rôle n'est pas posé (D3) : le champ reste un textbox.
-			expect(input.hasAttribute('role')).toBe(false);
+			// #1935 : `aria-expanded` exige le rôle, et suit la liste rendue.
+			expect(input.getAttribute('role')).toBe('combobox');
+			expect(input.getAttribute('aria-expanded')).toBe('true');
 
 			await touche(input, 'Escape');
 			expect(container.querySelector('[role="listbox"]')).toBeNull();
@@ -1327,7 +1333,7 @@ describe('AccountAutocomplete — listes de choix (Story 114-5)', () => {
 			await fireEvent.focus(input);
 			await taper(input, 'zzzz-aucun-compte');
 			await touche(input, 'ArrowDown');
-			expect(input.getAttribute('aria-expanded')).toBe('true');
+			expect(input.getAttribute('aria-expanded')).toBe('false');
 			expect(container.querySelector('[role="listbox"]')).toBeNull();
 			expect(input.hasAttribute('aria-controls')).toBe(false);
 			expect(input.hasAttribute('aria-activedescendant')).toBe(false);
@@ -1403,5 +1409,104 @@ describe('AccountAutocomplete — listes de choix (Story 114-5)', () => {
 			const { input } = monter({ value: 1, accounts: [], loadError: true });
 			expect(input.placeholder).toBe('Liste des comptes indisponible');
 		});
+	});
+});
+
+// #2247 — les clés de `FormField`, étalées sur le champ, et le nom donné par le `<label for>`.
+describe('AccountAutocomplete — sous FormField (#2247)', () => {
+	const COMPTES = [acc({ id: 1, number: '1000', name: 'Caisse', active: true, postable: true })];
+	const commun = { accounts: COMPTES, onSelect: () => {} };
+
+	it('erreur, aide et caractère obligatoire sont reliés au champ', () => {
+		const { getByRole } = render(AccountAutocomplete, {
+			...commun,
+			value: null,
+			id: 'c',
+			'aria-describedby': 'c-help c-error',
+			'aria-invalid': 'true',
+			'aria-required': 'true',
+		});
+		const input = getByRole('combobox');
+		expect(input.getAttribute('aria-describedby')).toBe('c-help c-error');
+		expect(input.getAttribute('aria-invalid')).toBe('true');
+		expect(input.getAttribute('aria-required')).toBe('true');
+	});
+
+	it('se composent avec `describedBy` et le marqueur de compte inutilisable', () => {
+		const { getByRole, getByText } = render(AccountAutocomplete, {
+			...commun,
+			accounts: [acc({ id: 1, number: '1000', name: 'Caisse', active: false, postable: true })],
+			value: 1,
+			markInvalid: true,
+			describedBy: 'aide',
+			'aria-describedby': 'c-error',
+		});
+		const input = getByRole('combobox');
+		expect(input.getAttribute('aria-describedby')).toBe(`aide c-error ${getByText(MARKER).id}`);
+		expect(input.getAttribute('aria-invalid')).toBe('true');
+	});
+
+	it('sans ces clés : aucun attribut', () => {
+		const { getByRole } = render(AccountAutocomplete, { ...commun, value: null });
+		for (const a of ['aria-describedby', 'aria-invalid', 'aria-required']) {
+			expect(getByRole('combobox').hasAttribute(a)).toBe(false);
+		}
+	});
+
+	it('avec un `id`, le libellé de l’écran nomme le champ ; sans `id`, « Compte »', () => {
+		const label = document.createElement('label');
+		label.htmlFor = 'form-compte';
+		label.textContent = 'Compte de produit';
+		document.body.append(label);
+		try {
+			const a = render(AccountAutocomplete, { ...commun, value: null, id: 'form-compte' });
+			expect(a.getByRole('combobox', { name: 'Compte de produit' })).toBeTruthy();
+			a.unmount();
+			const b = render(AccountAutocomplete, { ...commun, value: null });
+			expect(b.getByRole('combobox', { name: 'Compte' })).toBeTruthy();
+		} finally {
+			label.remove();
+		}
+	});
+});
+
+// Relecture P1 du lot 4C (M1, L1).
+describe('AccountAutocomplete — flèche et Entrée avant l’arrivée des comptes', () => {
+	const COMPTES = [
+		acc({ id: 1, number: '1000', name: 'Caisse', active: true, postable: true }),
+		acc({ id: 2, number: '1020', name: 'Banque', active: true, postable: true }),
+	];
+	async function monter(accounts: AccountResponse[]) {
+		const onSelect = vi.fn();
+		const r = render(AccountAutocomplete, { accounts, value: null, onSelect });
+		const input = r.getByRole('combobox');
+		await fireEvent.focus(input);
+		return { ...r, input, onSelect };
+	}
+
+	it('une Entrée ferme sans envoyer, la suivante envoie : personne n’est bloqué', async () => {
+		const { input, onSelect } = await monter([]);
+		await fireEvent.keyDown(input, { key: 'ArrowDown' });
+		expect(await fireEvent.keyDown(input, { key: 'Enter' })).toBe(false);
+		expect(onSelect).not.toHaveBeenCalled();
+		expect(await fireEvent.keyDown(input, { key: 'Enter' })).toBe(true);
+	});
+
+	it('les flèches frappées avant la liste comptent à son arrivée', async () => {
+		const { input, container, rerender, onSelect } = await monter([]);
+		await fireEvent.keyDown(input, { key: 'ArrowDown' });
+		await fireEvent.keyDown(input, { key: 'ArrowDown' });
+		await rerender({ accounts: COMPTES });
+		await tick();
+		expect(container.querySelector('[aria-selected="true"]')?.textContent).toContain('1020');
+		expect(await fireEvent.keyDown(input, { key: 'Enter' })).toBe(false);
+		expect(onSelect).toHaveBeenCalledWith(2);
+	});
+
+	it('(L1) keyCode 229 sur un compte désigné à la flèche : le formulaire ne part pas', async () => {
+		const { input, onSelect } = await monter(COMPTES);
+		await fireEvent.keyDown(input, { key: 'ArrowDown' });
+		expect(await fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })).toBe(false);
+		expect(onSelect).not.toHaveBeenCalled();
 	});
 });

@@ -363,7 +363,7 @@ describe('ConversionAssistant', () => {
 		const ajouter = within(colonne).getByRole('button', { name: 'Ajouter des frais' });
 		await fireEvent.click(ajouter);
 		await fireEvent.click(ajouter);
-		const compte = within(screen.getByTestId('conversion-credit-fee-1')).getByRole('textbox', {
+		const compte = within(screen.getByTestId('conversion-credit-fee-1')).getByRole('combobox', {
 			name: 'Compte du frais'
 		});
 		await fireEvent.focus(compte);
@@ -468,7 +468,7 @@ describe('ConversionAssistant', () => {
 		// Le cours de l'autre devise n'arrive pas : le champ reste vide.
 		vi.spyOn(rateLookup, 'get').mockReturnValue(new Promise(() => {}));
 		await fireEvent.click(gesture('credit', 'Récupérer le mois')!);
-		const compte = within(screen.getByTestId('conversion-column-credit')).getByRole('textbox', { name: 'Compte' });
+		const compte = within(screen.getByTestId('conversion-column-credit')).getByRole('combobox', { name: 'Compte' });
 		await fireEvent.focus(compte);
 		await fireEvent.input(compte, { target: { value: '1023' } });
 		await fireEvent.mouseDown(screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes('1023'))!);

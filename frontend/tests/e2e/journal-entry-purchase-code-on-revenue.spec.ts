@@ -55,7 +55,7 @@ async function creerCompte(ctx: APIRequestContext, data: Record<string, unknown>
 }
 
 const champsCompte = (page: Page) =>
-	page.getByTestId('journal-entry-fields').locator('table input[aria-autocomplete="list"]:not([role="combobox"])');
+	page.getByTestId('journal-entry-fields').locator('table input[data-testid="account-autocomplete"]');
 
 async function compte(page: Page, i: number, number: string) {
 	const champ = champsCompte(page).nth(i);
