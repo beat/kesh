@@ -950,6 +950,69 @@ async fn solde_sans_ventilation_jamais_recode_en_annee_non_servie(pool: MySqlPoo
     );
 }
 
+/// #2260 — vente recodée en entier, année **servie**, dont une part a une base
+/// de moins d'un centime : au prorata du reste, sa base tombe à 0.00 et sa TVA
+/// reste à 0.01. Le code ne se pose pas sur une base nulle : le solde passe
+/// sans code, avec l'avertissement du repli, au lieu d'un `500`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn solde_d_une_part_sans_base_repli_en_annee_servie(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (s, b) = envoyer(
+        &m.c,
+        Method::POST,
+        "/api/v1/vat-rates",
+        json!({ "category": "fictif-b", "rate": "95.00", "validFrom": "2020-01-01" }),
+    )
+    .await;
+    assert_eq!(s, 201, "taux : {b}");
+    let ventes = m.compte("3000");
+    let (id, vente) = facture(
+        &m,
+        "2025-02-10",
+        &[
+            ("100.00", "8.10", ventes),
+            ("0.0056", "95.00", m.produit_reduit),
+        ],
+    )
+    .await;
+    let e = ecriture_lue(&m.c, vente).await;
+    let (s, b) = envoyer(
+        &m.c,
+        Method::PATCH,
+        &format!("/api/v1/journal-entries/{vente}/line-attributes"),
+        json!({ "version": e["version"], "lines": [
+            { "lineId": ligne_au_credit(&e, ventes, "100.00"), "vat": vat(m.normal, "base", 1) },
+            { "lineId": ligne_au_credit(&e, m.c.tva_due, "8.10"), "vat": vat(m.normal, "tax", 1) },
+            { "lineId": ligne_au_credit(&e, m.produit_reduit, "0.0056"),
+              "vat": vat(m.reduit, "base", 2) },
+            { "lineId": ligne_au_credit(&e, m.c.tva_due, "0.01"), "vat": vat(m.reduit, "tax", 2) },
+        ] }),
+    )
+    .await;
+    assert_eq!(s, 200, "recodage : {b}");
+    regler(&m, id, "32.43", "2025-03-01").await;
+    let (s, b) = solder(&m, id, "discount", "2025-05-12").await;
+    assert_eq!(s, 200, "solde : {b}");
+    assert_eq!(b["warnings"][0]["code"], "VAT_DOCUMENT_NOT_CODED", "{b}");
+    assert_eq!(
+        b["warnings"][0]["details"]["reason"], "origin_not_coded",
+        "{b}"
+    );
+    let e = ecriture_lue(&m.c, b["journalEntryId"].as_i64().unwrap()).await;
+    let tva: Vec<LigneLue> = lignes_de(&e)
+        .into_iter()
+        .filter(|l| l.0 == m.c.tva_due)
+        .collect();
+    assert_eq!(
+        tva,
+        vec![
+            sans_code(m.c.tva_due, dec!(0.01), Decimal::ZERO),
+            sans_code(m.c.tva_due, dec!(5.67), Decimal::ZERO),
+        ],
+        "TVA corrigée : {e}"
+    );
+}
+
 /// T7 quinquies (Story 86-9, R-9a : passe ciblée du correctif M1 de la reprise
 /// de la 0.28.0, LOW-1) — vente de 2025 **à TVA séparée** sur une facture non
 /// codée, recodée taux par taux, puis l'année 2026 réglée en **TDFN** ;
