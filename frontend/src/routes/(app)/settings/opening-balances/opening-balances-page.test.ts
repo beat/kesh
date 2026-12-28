@@ -1147,7 +1147,7 @@ describe('37-3b — soldes en devise (AC-1)', () => {
 
 		getStatusMock.mockResolvedValue(
 			completableStatus({
-				completableAccounts: [{ id: 20, number: '1022', name: 'Banque CHF', accountType: 'Asset', currency: null }],
+				completableAccounts: [{ id: 20, number: '1022', name: 'Banque CHF', accountType: 'Asset' }],
 			}),
 		);
 		vi.spyOn(window, 'confirm').mockReturnValue(true);
