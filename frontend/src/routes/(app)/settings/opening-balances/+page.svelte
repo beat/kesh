@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { formatExact } from '$lib/shared/utils/amount-format';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { notifySuccess } from '$lib/shared/utils/notify';
@@ -545,10 +546,6 @@
 	const formatNumber = formatSwissAmount;
 	/** La grille désignée par le préfixe des `data-testid` des deux extraits de ligne en devise. */
 	const gridOf = (prefix: string): 'grid' | 'complement' => (prefix === '' ? 'grid' : 'complement');
-	/** Deux décimales, ou quatre si le montant en porte davantage (saisie jusqu'à 4). */
-	function formatExact(amount: Big): string {
-		return formatSwissAmount(amount, amount.round(2).eq(amount) ? 2 : 4);
-	}
 </script>
 
 <svelte:head>

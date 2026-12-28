@@ -6,7 +6,7 @@
  */
 
 import Big from 'big.js';
-import { formatAmountOr } from '$lib/shared/utils/amount-format';
+import { exactDecimals, formatAmountOr } from '$lib/shared/utils/amount-format';
 import type { InvoiceLineType } from './invoices.types';
 import { estChiffree } from './invoice-line-type';
 
@@ -78,7 +78,7 @@ export function dueToCentime(raw: string): Big {
 export function hasSubCentime(raw: string | null | undefined): boolean {
 	if (!raw) return false;
 	try {
-		return !new Big(raw).eq(dueToCentime(raw));
+		return exactDecimals(raw) === 4;
 	} catch {
 		return false;
 	}
@@ -92,7 +92,7 @@ export function hasSubCentime(raw: string | null | undefined): boolean {
 export function formatExactAmount(raw: string): string {
 	// Une valeur illisible rend une chaîne vide (repli `''`, écrit ici) plutôt que de
 	// faire échouer le rendu de toute une liste.
-	return formatAmountOr(raw, '', (r) => (hasSubCentime(r) ? 4 : 2));
+	return formatAmountOr(raw, '', exactDecimals);
 }
 
 /**

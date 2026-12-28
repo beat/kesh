@@ -7,8 +7,21 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Big from 'big.js';
 import { describe, it, expect } from 'vitest';
-import { formatAmountOr, formatSwissAmount, formatSwissRate } from './amount-format';
+import { exactDecimals, formatAmountOr, formatExact, formatSwissAmount, formatSwissRate } from './amount-format';
 import * as balance from '$lib/features/journal-entries/balance';
+
+describe('exactDecimals et formatExact (#1519)', () => {
+	it.each([
+		['0.0040', 4, '0.0040'],
+		['-0.0050', 4, '-0.0050'],
+		['68.1000', 2, '68.10'],
+		['1234.5', 2, '1’234.50'],
+		['0', 2, '0.00'],
+	])('%s : %d décimales', (raw, decimales, texte) => {
+		expect(exactDecimals(raw)).toBe(decimales);
+		expect(formatExact(new Big(raw))).toBe(texte);
+	});
+});
 
 describe('formatAmountOr', () => {
 	it('un montant lisible : notation suisse, deux décimales (mutation : repli rendu à tort)', () => {
@@ -33,11 +46,10 @@ describe('formatAmountOr', () => {
 	});
 
 	it('décimales : une fonction de la valeur est évaluée dans le `try` (mutation : évaluée hors enveloppe, elle lèverait)', () => {
-		const deuxOuQuatre = (r: string) => (new Big(r).eq(new Big(r).round(2)) ? 2 : 4);
-		expect(formatAmountOr('0.0040', '', deuxOuQuatre)).toBe('0.0040');
-		expect(formatAmountOr('12.50', '', deuxOuQuatre)).toBe('12.50');
+		expect(formatAmountOr('0.0040', '', exactDecimals)).toBe('0.0040');
+		expect(formatAmountOr('12.50', '', exactDecimals)).toBe('12.50');
 		// illisible : `new Big` lève DANS la fonction de décimales ; le repli s'applique.
-		expect(formatAmountOr('abc', 'repli', deuxOuQuatre)).toBe('repli');
+		expect(formatAmountOr('abc', 'repli', exactDecimals)).toBe('repli');
 	});
 });
 

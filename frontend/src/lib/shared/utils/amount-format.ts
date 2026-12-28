@@ -37,6 +37,20 @@ export function formatSwissAmount(big: Big, decimals = 2): string {
 }
 
 /**
+ * Deux décimales, ou quatre si le montant porte une fraction de centime : un reste de 0.0040 ne se
+ * lit pas « 0.00 ». La seule écriture de cette règle (#1519) ; se passe à `formatAmountOr`.
+ */
+export function exactDecimals(amount: Big | string): 2 | 4 {
+	const v = new Big(amount);
+	return v.eq(v.round(2)) ? 2 : 4;
+}
+
+/** Un montant en notation suisse, à deux ou quatre décimales selon {@link exactDecimals}. */
+export function formatExact(amount: Big): string {
+	return formatSwissAmount(amount, exactDecimals(amount));
+}
+
+/**
  * Formate un montant reçu en chaîne (un `DECIMAL` du serveur) en notation suisse ; une
  * valeur illisible rend `fallback`.
  *
@@ -47,7 +61,7 @@ export function formatSwissAmount(big: Big, decimals = 2): string {
  *   (la colonne est un `DECIMAL`) : la divergence n'a pas d'effet visible, et n'est pas
  *   tranchée ici.
  * - `decimals` : un nombre (défaut 2), **ou une fonction de la chaîne**, évaluée dans le
- *   `try` — une règle qui lit la chaîne (`hasSubCentime`) ne lève donc pas hors de
+ *   `try` — une règle qui lit la chaîne (`exactDecimals`) ne lève donc pas hors de
  *   l'enveloppe.
  */
 export function formatAmountOr(
