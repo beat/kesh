@@ -168,6 +168,33 @@ pub fn langue_taux(locale: kesh_i18n::Locale) -> kesh_core::accounting::vat_line
 mod tests {
     use super::*;
 
+    /// #992 — la table des blancs de bord que l'écran *Paramètres → Société* lit aussi
+    /// (`company-conflict.test.ts`), lue à l'exécution : ce que le serveur range, et la forme que
+    /// l'écran envoie, rangée telle quelle.
+    #[test]
+    fn blancs_de_bord_parite_ecran_serveur() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../frontend/src/lib/features/settings/company-trim-cases.json");
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("table {} illisible : {e}", path.display()));
+        let doc: serde_json::Value = serde_json::from_str(&text).expect("table JSON");
+        let cases = doc["cases"].as_array().expect("tableau « cases »");
+        for case in cases {
+            let champ = |nom: &str| {
+                case[nom]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("{nom} : {case}"))
+            };
+            assert_eq!(rogner_et_composer(champ("raw")), champ("server"), "{case}");
+            assert_eq!(
+                rogner_et_composer(champ("screen")),
+                champ("screen"),
+                "{case}"
+            );
+        }
+        assert_eq!(cases.len(), 12, "lignes exercées");
+    }
+
     /// Story 85-4a (AC-6) — quatre `Locale`, quatre `LangueTaux`, et la chaîne
     /// de l'écran pour chacune.
     #[test]

@@ -26,6 +26,7 @@
 		visibleNotice,
 		conflictNotice,
 		IDE_NORMALIZERS,
+		normalizeCompanyValue,
 		PENDING_FIELD_CLASS,
 		sameBlockValues,
 		type CompanyConflictNoticeState,
@@ -315,7 +316,7 @@
 
 	async function saveEmail() {
 		if (!data) return;
-		const trimmed = emailValue.trim();
+		const trimmed = normalizeCompanyValue(emailValue);
 		if (trimmed && !isPlausibleEmail(trimmed)) {
 			emailError = msg('settings-company-email-invalid', 'Adresse e-mail invalide.');
 			return;
@@ -423,7 +424,7 @@
 
 	async function saveName() {
 		if (!data) return;
-		const trimmed = nameValue.trim();
+		const trimmed = normalizeCompanyValue(nameValue);
 		if (!trimmed) {
 			nameError = msg('settings-company-name-required', 'Le nom de la société est obligatoire.');
 			return;
@@ -529,7 +530,7 @@
 		const seq = nextSeq();
 		try {
 			// Champ vidé = effacement : la ligne IDE disparaît des documents produits ensuite.
-			const updated = await updateCompanyIde({ ideNumber: ideValue.trim() || null, version: ideVersion });
+			const updated = await updateCompanyIde({ ideNumber: normalizeCompanyValue(ideValue) || null, version: ideVersion });
 			closeIdeEdit();
 			adoptCompany(updated, seq);
 			notifySuccess(msg('settings-company-ide-saved', 'Numéro IDE de la société enregistré'));
@@ -617,8 +618,8 @@
 		try {
 			// Champ vidé = effacement : la ligne disparaît du PDF (D2).
 			const updated = await updateCompanyContactDetails({
-				phone: phoneValue.trim() || null,
-				website: websiteValue.trim() || null,
+				phone: normalizeCompanyValue(phoneValue) || null,
+				website: normalizeCompanyValue(websiteValue) || null,
 				version: contactVersion,
 			});
 			closeContactEdit();

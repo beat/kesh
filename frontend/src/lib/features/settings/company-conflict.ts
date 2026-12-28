@@ -26,7 +26,7 @@
  *   rien enregistré) ;
  * - `unchanged` si `changed = ∅` hors `already-saved` ; `changed` sinon.
  *
- * Les comparaisons portent sur les valeurs telles que le serveur les range : `trim()`, et
+ * Les comparaisons portent sur les valeurs rognées ({@link normalizeCompanyValue}), et
  * chaîne vide ⇔ `null`. Le nom et l'adresse se comparent en NFC, comme le serveur les range
  * ({@link normalizeComposed}), et le pays de l'adresse se normalise en plus comme
  * `normalized_country` (`crates/kesh-api/src/address_input.rs`).
@@ -52,13 +52,21 @@ export interface CompanyEditConflict<K extends string> {
 	input: Record<K, string>;
 }
 
-/** `trim()`, et l'absence de valeur vaut la chaîne vide. */
+/** Les blancs de bord que `trim()` (JavaScript) retire, et U+0085, que seul `str::trim` (Rust) retire. */
+const EDGE_BLANKS = /^[\s\u0085]+|[\s\u0085]+$/g;
+
+/**
+ * Rogne une valeur, l'absence valant la chaîne vide. Les deux langages ne retirent pas les mêmes
+ * blancs (#992) : U+0085 pour le serveur seul, U+FEFF pour l'écran seul. Les retirer tous rend la
+ * saisie et la valeur rangée égales ; envoyée ainsi, la saisie n'est plus rognée par le serveur.
+ * Cas partagés avec le test du serveur (`helpers.rs`) : `company-trim-cases.json`.
+ */
 export function normalizeCompanyValue(value: CompanyFieldValue): string {
-	return (value ?? '').trim();
+	return (value ?? '').replace(EDGE_BLANKS, '');
 }
 
 /**
- * Le pays comme le serveur le range : `trim()`, ASCII en majuscules (et lui seul, comme
+ * Le pays comme le serveur le range : rogné, ASCII en majuscules (et lui seul, comme
  * `to_ascii_uppercase`), vide ou absent valant `CH`.
  */
 export function normalizeCountry(value: CompanyFieldValue): string {
