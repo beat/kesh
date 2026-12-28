@@ -36,6 +36,7 @@
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { readAllPages } from '$lib/shared/utils/read-all-pages';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { DATE_MIN, DATE_MAX } from '$lib/shared/utils/date-filtre';
@@ -199,17 +200,10 @@
 	 * pages n'évite.
 	 */
 	async function fetchOpenInvoices() {
-		const PAGE = 200;
-		const byId = new Map<number, SupplierInvoiceListItemResponse>();
-		let offset = 0;
-		for (;;) {
-			const res = await listSupplierInvoices({ limit: PAGE, offset, status: ['open'] });
-			for (const inv of res.items) if (!byId.has(inv.id)) byId.set(inv.id, inv);
-			offset += res.items.length;
-			// `!(offset < total)` plutôt que `offset >= total` : un `total` absent arrête aussi.
-			if (res.items.length === 0 || !(offset < res.total)) break;
-		}
-		return [...byId.values()].filter((i) => i.status === 'open');
+		const all = await readAllPages<SupplierInvoiceListItemResponse>((offset, limit) =>
+			listSupplierInvoices({ limit, offset, status: ['open'] }),
+		);
+		return all.filter((i) => i.status === 'open');
 	}
 
 	async function loadOpenInvoices() {

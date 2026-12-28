@@ -6,6 +6,7 @@
 	import { LINK_UNDERLINE_CLASS } from '$lib/shared/navigation/link-class';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { notifyError } from '$lib/shared/utils/notify';
+	import { Pagination } from '$lib/components/ui/pagination';
 	import { listBankProfiles, deleteBankProfile } from './bank-profile.api';
 	import type { BankProfile } from './bank-profile.types';
 
@@ -20,11 +21,46 @@
 	let isLoading = $state(true);
 	let errorMessage = $state<string | null>(null);
 
+	/** La taille d'une page (#2326) : la liste s'arrêtait au cinquantième profil sans le dire. */
+	const PAGE_SIZE = 50;
+	let total = $state(0);
+	let offset = $state(0);
+	// Jeton : seule la dernière lecture demandée pose son résultat.
+	let seq = 0;
+
+	/** Lit la page de rang `off`, qui ne remplace la page affichée qu'une fois lue. */
+	async function readPage(off: number): Promise<void> {
+		const mySeq = ++seq;
+		let res;
+		try {
+			res = await listBankProfiles(off / PAGE_SIZE + 1, PAGE_SIZE);
+		} catch (err) {
+			// L'échec d'une lecture dépassée ne dit rien de la liste affichée.
+			if (mySeq !== seq) return;
+			throw err;
+		}
+		if (mySeq !== seq) return;
+		// Des profils supprimés ont vidé la page : lire la dernière qui reste.
+		const last = Math.floor((res.total - 1) / PAGE_SIZE) * PAGE_SIZE;
+		if (res.items.length === 0 && res.total > 0 && last < off) return readPage(last);
+		profiles = res.items;
+		total = res.total;
+		offset = off;
+	}
+
+	/** Change de page ; un refus se notifie et la page affichée reste. */
+	async function goTo(off: number): Promise<void> {
+		try {
+			await readPage(off);
+		} catch (err) {
+			notifyError(errorMessageOf(err));
+		}
+	}
+
 	async function load(): Promise<void> {
 		isLoading = true;
 		try {
-			const res = await listBankProfiles();
-			profiles = res.items;
+			await readPage(0);
 		} catch (err) {
 			// Story 28-2 (#520) : le message du refus se suffit — un préfixe
 			// en dur n'était ni traduit, ni exact pour une panne réseau.
@@ -43,9 +79,22 @@
 		// `errorMessage`, qui remplacerait toute la liste pour un refus ponctuel.
 		try {
 			await deleteBankProfile(id);
-			await load();
 		} catch (err) {
 			notifyError(errorMessageOf(err));
+			return;
+		}
+		// Le profil est supprimé : sa ligne part tout de suite, que la relecture réussisse ou non.
+		profiles = profiles.filter((p) => p.id !== id);
+		total -= 1;
+		try {
+			await readPage(offset);
+		} catch {
+			notifyError(
+				i18nMsg(
+					'bank-import-profile-list-deleted-reread-failed',
+					'Le profil est supprimé, mais la liste n’a pas pu être relue : rechargez la page.',
+				),
+			);
 		}
 	}
 
@@ -56,10 +105,10 @@
 
 <section data-testid="bank-import-profile-list">
 	{#if isLoading}
-		<p class="text-text-muted">Chargement…</p>
+		<p class="text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 	{:else if errorMessage}
 		<p class="text-error">{errorMessage}</p>
-	{:else if profiles.length === 0}
+	{:else if profiles.length === 0 && total === 0}
 		<p class="text-text-muted">
 			{i18nMsg('bank-import-profile-labels-no-profiles', 'Aucun profil bancaire configuré.')}
 		</p>
@@ -112,5 +161,15 @@
 				{/each}
 			</tbody>
 		</table>
+		<Pagination
+			{total}
+			{offset}
+			limit={PAGE_SIZE}
+			count={total > 1
+				? i18nMsg('bank-import-profile-list-count-other', '{ $count } profils', { count: total })
+				: i18nMsg('bank-import-profile-list-count-one', '{ $count } profil', { count: total })}
+			onoffset={(o) => void goTo(o)}
+			data-testid="bank-profiles"
+		/>
 	{/if}
 </section>

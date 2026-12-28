@@ -2094,7 +2094,12 @@ const ATTENDU = {
 	// Story 124-7 : + 5, les états, le contenu et le résumé d'un envoi échu (#773) = **6765**, compté sur le changement.
 	// Story 124-6 : + 4 = **6764** — l'avis des groupes à corriger (3, #1706), la marque d'un article au compte
 	// inutilisable (1, #286).
-	sitesTotal: 6790,
+	// Story 124-2 : + 5 = **6765** — le nombre de profils et de règles (+ 4, #2326, #2327), « Chargement… » des profils (+ 1, clé existante).
+	// Story 124-2 : + 1 = **6766**, relevé par la garde (« expected 6766 to be 6760 ») — l'avis d'une liste coupée (#998).
+	// Story 124-2, passe ciblée : + 1 = **6767** — profil supprimé, liste non relue.
+	// Réunion de l'Epic 124 (lots a, b, c, e, f, g, j) : les comptes des lots ci-dessus sont ceux de leur branche ;
+	// **6812**, relevé par la garde après la dernière fusion (« expected 6812 to be 6790 »).
+	sitesTotal: 6812,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

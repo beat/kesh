@@ -144,7 +144,7 @@ pub async fn list_by_company(
 ) -> Result<(Vec<BankProfile>, i64), DbError> {
     let query = format!(
         "SELECT {} FROM bank_profiles WHERE company_id = ? \
-         ORDER BY updated_at DESC LIMIT ? OFFSET ?",
+         ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?",
         COLUMNS
     );
     let profiles = sqlx::query_as::<_, BankProfile>(&query)
@@ -507,6 +507,33 @@ mod tests {
         let (profiles_b, count_b) = list_by_company(&pool, company_b, 100, 0).await.unwrap();
         assert_eq!(count_b, 1);
         assert_eq!(profiles_b[0].bank_name, "PostFinance");
+    }
+
+    /// #2326 : à dates de modification égales, chaque profil paraît sur une page et une seule.
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn list_by_company_pages_stables_a_dates_egales(pool: MySqlPool) {
+        let company = seed_company(&pool).await;
+        let acteur = crate::entities::Acteur::utilisateur(seed_user(&pool, company).await);
+        let mut tx = pool.begin().await.unwrap();
+        let mut attendus = Vec::new();
+        for nom in ["A", "B", "C", "D"] {
+            let p = create(&mut tx, company, &make_new_profile(nom), acteur)
+                .await
+                .unwrap();
+            attendus.insert(0, p.id);
+        }
+        sqlx::query("UPDATE bank_profiles SET updated_at = '2026-01-01 00:00:00'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+
+        let mut lus = Vec::new();
+        for offset in 0..4 {
+            let (page, _) = list_by_company(&pool, company, 1, offset).await.unwrap();
+            lus.push(page[0].id);
+        }
+        assert_eq!(lus, attendus);
     }
 
     #[sqlx::test(migrations = "./test-schema")]

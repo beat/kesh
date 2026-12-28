@@ -13,7 +13,8 @@
 	import { apresFleche, type Fleche } from '$lib/shared/utils/designation';
 	import { untrack } from 'svelte';
 	import { isAccountUnusable } from '$lib/features/accounts/account-validity';
-	import { CLASSE_DESIGNEE, CLASSE_LISTE, CLASSE_SURVOL } from './account-autocomplete-classes';
+	import TruncatedListNotice from '$lib/shared/components/TruncatedListNotice.svelte';
+	import { CLASSE_CADRE, CLASSE_DESIGNEE, CLASSE_SURVOL } from './account-autocomplete-classes';
 
 	interface Props {
 		accounts: AccountResponse[];
@@ -171,6 +172,8 @@
 	const loadFailedMsgId = `account-load-failed-${uid}`;
 	/** Liste des propositions et ses options, désignées par `aria-controls` et `aria-activedescendant` (#1168). */
 	const listboxId = `account-listbox-${uid}`;
+	/** Phrase « liste coupée », sous la liste (#998). */
+	const truncatedMsgId = `account-truncated-${uid}`;
 	const optionId = (accountId: number) => `account-opt-${uid}-${accountId}`;
 
 	// ── LE TEXTE AFFICHÉ EST DÉRIVÉ DE LA VALEUR, PLUS UN ÉTAT MUTABLE ────────
@@ -331,24 +334,29 @@
 		});
 	});
 
-	const filtered = $derived.by(() => {
+	/** Au plus ce nombre de comptes sous le champ ; au-delà, la liste le dit (#998). */
+	const MAX_SHOWN = 20;
+
+	/** Les comptes qui répondent à la saisie, tous. */
+	const matching = $derived.by(() => {
 		if (loadError) return [];
 		const q = query.trim().toLowerCase();
-		if (q === '') return active.slice(0, 20);
-		return active
-			.filter(
-				(a) =>
-					a.number.toLowerCase().startsWith(q) ||
-					a.name.toLowerCase().includes(q) ||
-					// Story 36-1 (revue P1, E1) : un BROUILLON qui reprend le début du
-					// libellé affiché (« 3200 — Honoraires » retapé, « 3200 — Hon »)
-					// désigne ce compte, au lieu d'un faux « aucun compte ne
-					// correspond ». Sans brouillon, `query` est le libellé affiché :
-					// le champ non touché garde sa liste vide (C-36-1-10).
-					(draft !== null && labelOf(a).toLowerCase().startsWith(q))
-			)
-			.slice(0, 20);
+		if (q === '') return active;
+		return active.filter(
+			(a) =>
+				a.number.toLowerCase().startsWith(q) ||
+				a.name.toLowerCase().includes(q) ||
+				// Story 36-1 (revue P1, E1) : un BROUILLON qui reprend le début du
+				// libellé affiché (« 3200 — Honoraires » retapé, « 3200 — Hon »)
+				// désigne ce compte, au lieu d'un faux « aucun compte ne
+				// correspond ». Sans brouillon, `query` est le libellé affiché :
+				// le champ non touché garde sa liste vide (C-36-1-10).
+				(draft !== null && labelOf(a).toLowerCase().startsWith(q))
+		);
 	});
+
+	/** Les comptes montrés : les premiers de `matching`. */
+	const filtered = $derived(matching.slice(0, MAX_SHOWN));
 
 	// ── LA DÉSIGNATION (Story 36-1, #1165, D1 principe ii) ───────────────────
 	//
@@ -698,7 +706,8 @@
 				ariaDescribedby,
 				isInvalid ? invalidMsgId : undefined,
 				showNoMatch ? noMatchMsgId : undefined,
-				loadError ? loadFailedMsgId : undefined
+				loadError ? loadFailedMsgId : undefined,
+				listeVisible && matching.length > filtered.length ? truncatedMsgId : undefined
 			]
 				.filter(Boolean)
 				.join(' ') || undefined}
@@ -801,31 +810,36 @@
 	{/if}
 
 	{#if listeVisible}
-		<ul
-			id={listboxId}
-			class={CLASSE_LISTE}
-			role="listbox"
-		>
-			{#each filtered as acc, i (acc.id)}
-				<!--
-					36-1 (#1165) : la désignation se voit (fond `primary` plein), le
-					survol est distinct et ne vaut pas choix ; jetons du thème, cf.
-					`account-autocomplete-classes.ts`.
-				-->
-				<li
-					class={['cursor-pointer px-3 py-2 text-sm', i === highlightIndex ? CLASSE_DESIGNEE : CLASSE_SURVOL]}
-					onmousedown={(e) => {
-						e.preventDefault();
-						handleSelect(acc);
-					}}
-					id={optionId(acc.id)}
-					role="option"
-					aria-selected={i === highlightIndex}
-				>
-					<span class="font-mono text-xs mr-2">{acc.number}</span>
-					<span>{acc.name}</span>
-				</li>
-			{/each}
-		</ul>
+		<!-- `preventDefault` au `mousedown` : un clic sur l'avis ou sur la barre de défilement garde le
+		     focus et la saisie. L'avis est sous la liste, hors d'elle : visible sans défiler (#998). -->
+		<div class={CLASSE_CADRE} role="presentation" onmousedown={(e) => e.preventDefault()}>
+			<ul
+				id={listboxId}
+				class="max-h-60 overflow-auto"
+				role="listbox"
+			>
+				{#each filtered as acc, i (acc.id)}
+					<!--
+						36-1 (#1165) : la désignation se voit (fond `primary` plein), le
+						survol est distinct et ne vaut pas choix ; jetons du thème, cf.
+						`account-autocomplete-classes.ts`.
+					-->
+					<li
+						class={['cursor-pointer px-3 py-2 text-sm', i === highlightIndex ? CLASSE_DESIGNEE : CLASSE_SURVOL]}
+						onmousedown={(e) => {
+							e.preventDefault();
+							handleSelect(acc);
+						}}
+						id={optionId(acc.id)}
+						role="option"
+						aria-selected={i === highlightIndex}
+					>
+						<span class="font-mono text-xs mr-2">{acc.number}</span>
+						<span>{acc.name}</span>
+					</li>
+				{/each}
+			</ul>
+			<TruncatedListNotice id={truncatedMsgId} shown={filtered.length} total={matching.length} />
+		</div>
 	{/if}
 </div>

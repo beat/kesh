@@ -54,6 +54,7 @@
 	} from '$lib/features/supplier-invoices/supplier-invoice-form';
 	import { getContact, listContacts } from '$lib/features/contacts/contacts.api';
 	import type { ContactResponse } from '$lib/features/contacts/contacts.types';
+	import { readAllPages } from '$lib/shared/utils/read-all-pages';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	// Story tva1-2b (#395, AC-3, C-2-9, C-2-12) : la liste des taux de la date de la facture,
@@ -109,9 +110,9 @@
 			// les taux se chargent APRÈS elle, par la même promesse (une seule lecture de la
 			// facture), les autres lectures restant parallèles.
 			const factureP = getSupplierInvoice(id);
-			const [inv, contactsRes, accountsRes, ratesRes, projectsRes] = await Promise.all([
+			const [inv, allSuppliers, accountsRes, ratesRes, projectsRes] = await Promise.all([
 				factureP,
-				listContacts({ isSupplier: true, limit: 200 }),
+				readAllPages((offset, limit) => listContacts({ isSupplier: true, limit, offset })),
 				fetchAccounts(),
 				factureP.then((f) => getVatRates(f.invoiceDate)),
 				listProjects(true), // archivés compris : le projet d'un brouillon reste lisible
@@ -126,7 +127,7 @@
 				await goto(`/supplier-invoices/${id}`);
 				return;
 			}
-			let list = contactsRes.items;
+			let list = allSuppliers;
 			// Le fournisseur du brouillon reste sélectionnable, même hors de la liste.
 			if (!list.some((c) => c.id === inv.contactId)) {
 				try {

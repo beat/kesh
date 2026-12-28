@@ -612,6 +612,19 @@ describe('BankImportUpload — refus 409 BANK_IMPORT_PREVIEW_STALE (Story 27-3, 
 		expect(select.value, 'A présent dans la liste relue : choix gardé').toBe(String(A));
 	});
 
+	it('au-delà d’une page de profils, le choix les propose tous (#2326)', async () => {
+		const tous = Array.from({ length: 201 }, (_, i) => profile(1000 + i, `Profil n° ${i}`));
+		mockProfileApi.listBankProfiles.mockImplementation((async (page = 1, perPage = 50) => ({
+			items: tous.slice((page - 1) * perPage, page * perPage),
+			total: 201,
+			page,
+			perPage,
+		})) as never);
+		const { c } = await mount();
+		await vi.waitFor(() => expect(c.querySelector('option[value="1200"]')).not.toBeNull());
+		expect(mockProfileApi.listBankProfiles.mock.calls).toEqual([[1, 200], [2, 200]]);
+	});
+
 	it('V6-ter (variante) — la relecture échoue : la liste en place est gardée', async () => {
 		const { c } = await mount();
 		mockProfileApi.listBankProfiles.mockRejectedValueOnce(apiError('INTERNAL_ERROR', 500));

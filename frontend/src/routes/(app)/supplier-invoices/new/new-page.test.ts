@@ -167,6 +167,19 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("page /supplier-invoices/new", () => {
+  it("au-delà de cent fournisseurs, le plafond du serveur, le choix les propose tous (même défaut que #2326)", async () => {
+    const tous = Array.from({ length: 201 }, (_, i) => ({ id: i + 1, name: `Fournisseur ${i + 1}`, isSupplier: true }));
+    listContactsMock.mockImplementation(async (q: { limit: number; offset?: number }) => ({
+      items: tous.slice(q.offset ?? 0, (q.offset ?? 0) + Math.min(q.limit, 100)),
+      total: 201,
+      limit: Math.min(q.limit, 100),
+      offset: q.offset ?? 0,
+    }));
+    const { findByTestId } = render(Page);
+    const formulaire = await findByTestId("supplier-invoice-form");
+    for (const n of [101, 150, 201]) expect(formulaire.textContent).toContain(`Fournisseur ${n}`);
+  });
+
   // Story tva1-2b (#395, AC-3) : les taux de la date initiale (le jour même), par le store ;
   // le formulaire, au montage, les relit à sa date — servis par le cache : un seul appel.
   it("taux chargés à la date initiale du formulaire, une seule fois (cache du store)", async () => {

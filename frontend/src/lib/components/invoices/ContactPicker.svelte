@@ -28,6 +28,7 @@
 	import { entreeDeComposition } from '$lib/shared/utils/composition';
 	import { apresFleche, type Fleche } from '$lib/shared/utils/designation';
 	import { onMount, untrack } from 'svelte';
+	import TruncatedListNotice from '$lib/shared/components/TruncatedListNotice.svelte';
 
 	type Props = {
 		selected: ContactResponse | null;
@@ -82,6 +83,8 @@
 	// crashe au rendu toute page consommant ce composant (#145).
 	const instanceId = $props.id();
 	const listboxId = `contact-picker-list-${instanceId}`;
+	/** Phrase « liste coupée », sous la liste (#998). */
+	const truncatedMsgId = `contact-picker-truncated-${instanceId}`;
 	const optionId = (contactId: number) => `contact-picker-opt-${instanceId}-${contactId}`;
 
 	/**
@@ -100,6 +103,8 @@
 	 */
 	let pending = $state(false);
 	let results = $state<ContactResponse[]>([]);
+	/** Le nombre de contacts qui répondent à la recherche ; la liste n'en lit que cinquante. */
+	let resultsTotal = $state<number | undefined>();
 	/**
 	 * Option désignée ; `-1` = aucune (D3). Invariant : `≥ 0` seulement si une
 	 * option a été désignée — par la saisie (brouillon non blanc, à l'arrivée de
@@ -123,6 +128,17 @@
 
 	/** Une recherche pour la saisie affichée est encore attendue. */
 	const searching = $derived(pending || loading);
+	/** Ce qui décrit le champ : l'erreur ou l'aide de `FormField` (#2245), et l'avis de liste coupée (#998). */
+	const descriptions = $derived(
+		[
+			ariaDescribedby,
+			open && !searching && resultsTotal !== undefined && resultsTotal > results.length
+				? truncatedMsgId
+				: undefined
+		]
+			.filter(Boolean)
+			.join(' ') || undefined
+	);
 	/** Ce que dit la liste ouverte quand elle n'a rien à montrer : à l'écran et au lecteur d'écran. */
 	const etat = $derived.by(() => {
 		if (!open) return '';
@@ -206,10 +222,12 @@
 		const seq = ++searchSeq;
 		loading = true;
 		let items: ContactResponse[];
+		let total: number | undefined;
 		try {
 			const r = await listContacts({ search: q, limit: 50, includeArchived: false });
 			if (seq !== searchSeq) return;
 			items = r.items;
+			total = r.total;
 		} catch {
 			if (seq !== searchSeq) return;
 			// Un échec vaut réponse (V2-4) : « Aucun contact », sans attente fantôme.
@@ -221,6 +239,7 @@
 			}
 		}
 		results = items;
+		resultsTotal = total;
 		// Une réponse arrivée liste fermée (*Échap*) ne désigne rien (P6-4, P7-1).
 		let h = -1;
 		if (open && items.length > 0) {
@@ -402,7 +421,7 @@
 			? optionId(results[highlighted].id)
 			: undefined}
 		role="combobox"
-		aria-describedby={ariaDescribedby}
+		aria-describedby={descriptions}
 		aria-invalid={ariaInvalid}
 		aria-required={ariaRequired}
 		autocomplete="off"
@@ -412,46 +431,54 @@
 	{#if open}
 		<!-- `preventDefault` au `mousedown` (V2-7) : le champ garde le focus, même
 		     au clic sur la barre de défilement de la liste. -->
-		<ul
-			id={listboxId}
-			role="listbox"
-			class="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border bg-surface shadow"
+		<div
+			class="absolute z-20 mt-1 w-full rounded-md border border-border bg-surface shadow"
+			role="presentation"
 			onmousedown={(e) => e.preventDefault()}
 		>
-			{#if etat}
-				<li class="px-3 py-2 text-sm text-text-muted">{etat}</li>
-			{:else}
-				{#each results as c, i (c.id)}
-					<li
-						id={optionId(c.id)}
-						role="option"
-						aria-selected={i === highlighted}
-						class={[
-							'group cursor-pointer px-3 py-2 text-sm',
-							i === highlighted ? CLASSE_DESIGNEE : CLASSE_SURVOL
-						]}
-						onmousedown={(e) => {
-							e.preventDefault();
-							// Seul le bouton principal choisit (revue P1, E3).
-							if (e.button !== 0) return;
-							pick(c);
-						}}
-					>
-						<div class="font-medium">{c.name}</div>
-						{#if c.ideNumber}
-							<!-- Lisible dans les deux états (V2-6, P3-5) ; aucune variante
-							     de survol sur l'option désignée (P4-1). -->
-							<div
-								class={i === highlighted
-									? 'text-xs text-primary-foreground'
-									: 'text-xs text-text-muted group-hover:text-text'}
-							>
-								{c.ideNumber}
-							</div>
-						{/if}
-					</li>
-				{/each}
+			<ul
+				id={listboxId}
+				role="listbox"
+				class="max-h-64 overflow-auto"
+			>
+				{#if etat}
+					<li class="px-3 py-2 text-sm text-text-muted">{etat}</li>
+				{:else}
+					{#each results as c, i (c.id)}
+						<li
+							id={optionId(c.id)}
+							role="option"
+							aria-selected={i === highlighted}
+							class={[
+								'group cursor-pointer px-3 py-2 text-sm',
+								i === highlighted ? CLASSE_DESIGNEE : CLASSE_SURVOL
+							]}
+							onmousedown={(e) => {
+								e.preventDefault();
+								// Seul le bouton principal choisit (revue P1, E3).
+								if (e.button !== 0) return;
+								pick(c);
+							}}
+						>
+							<div class="font-medium">{c.name}</div>
+							{#if c.ideNumber}
+								<!-- Lisible dans les deux états (V2-6, P3-5) ; aucune variante
+								     de survol sur l'option désignée (P4-1). -->
+								<div
+									class={i === highlighted
+										? 'text-xs text-primary-foreground'
+										: 'text-xs text-text-muted group-hover:text-text'}
+								>
+									{c.ideNumber}
+								</div>
+							{/if}
+						</li>
+					{/each}
+				{/if}
+			</ul>
+			{#if !searching}
+				<TruncatedListNotice id={truncatedMsgId} shown={results.length} total={resultsTotal} />
 			{/if}
-		</ul>
+		</div>
 	{/if}
 </div>

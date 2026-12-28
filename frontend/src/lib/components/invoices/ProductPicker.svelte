@@ -32,6 +32,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { notifyError } from '$lib/shared/utils/notify';
 	import { onMount } from 'svelte';
+	import TruncatedListNotice from '$lib/shared/components/TruncatedListNotice.svelte';
 
 	type Props = {
 		open: boolean;
@@ -40,8 +41,14 @@
 	};
 	let { open, onOpenChange, onSelect }: Props = $props();
 
+	const uid = $props.id();
+	/** Phrase « liste coupée », sous la liste (#998). */
+	const truncatedMsgId = `product-picker-truncated-${uid}`;
+
 	let search = $state('');
 	let items = $state<ProductResponse[]>([]);
+	/** Le nombre de produits qui répondent à la recherche ; la liste n'en lit que cinquante. */
+	let total = $state<number | undefined>();
 	let loading = $state(false);
 	let debounceHandle: ReturnType<typeof setTimeout> | null = null;
 	let seq = 0;
@@ -53,9 +60,11 @@
 			const r = await listProducts({ search: q, includeArchived: false, limit: 50 });
 			if (s !== seq) return;
 			items = r.items;
+			total = r.total;
 		} catch (err) {
 			if (s !== seq) return;
 			items = [];
+			total = undefined;
 			if (isApiError(err)) notifyError(err.message);
 			else notifyError(i18nMsg('product-list-load-error', "Les produits n'ont pas pu être chargés."));
 		} finally {
@@ -98,29 +107,35 @@
 			placeholder={i18nMsg('invoice-product-picker-search', 'Rechercher un produit…')}
 			value={search}
 			oninput={onSearchInput}
+			aria-describedby={!loading && total !== undefined && total > items.length ? truncatedMsgId : undefined}
 		/>
-		<div class="mt-3 max-h-80 overflow-auto rounded-md border border-border">
-			{#if loading}
-				<div class="px-3 py-2 text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</div>
-			{:else if items.length === 0}
-				<div class="px-3 py-2 text-sm text-text-muted">{i18nMsg('invoice-product-picker-empty', 'Aucun produit')}</div>
-			{:else}
-				<ul>
-					{#each items as p (p.id)}
-						<li>
-							<button
-								type="button"
-								class="w-full cursor-pointer border-b border-border px-3 py-2 text-left text-sm hover:bg-muted last:border-b-0"
-								onclick={() => pick(p)}
-							>
-								<div class="font-medium">{p.name}</div>
-								<div class="text-xs text-text-muted">
-									{formatExactAmount(p.unitPrice)} CHF · {i18nMsg('invoice-vat-short', 'TVA')} {libelleTaux(p.vatRate, i18nLocale())}
-								</div>
-							</button>
-						</li>
-					{/each}
-				</ul>
+		<div class="mt-3 rounded-md border border-border">
+			<div class="max-h-80 overflow-auto">
+				{#if loading}
+					<div class="px-3 py-2 text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</div>
+				{:else if items.length === 0}
+					<div class="px-3 py-2 text-sm text-text-muted">{i18nMsg('invoice-product-picker-empty', 'Aucun produit')}</div>
+				{:else}
+					<ul>
+						{#each items as p (p.id)}
+							<li>
+								<button
+									type="button"
+									class="w-full cursor-pointer border-b border-border px-3 py-2 text-left text-sm hover:bg-muted last:border-b-0"
+									onclick={() => pick(p)}
+								>
+									<div class="font-medium">{p.name}</div>
+									<div class="text-xs text-text-muted">
+										{formatExactAmount(p.unitPrice)} CHF · {i18nMsg('invoice-vat-short', 'TVA')} {libelleTaux(p.vatRate, i18nLocale())}
+									</div>
+								</button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+			{#if !loading}
+				<TruncatedListNotice id={truncatedMsgId} shown={items.length} {total} />
 			{/if}
 		</div>
 		<Dialog.Footer>

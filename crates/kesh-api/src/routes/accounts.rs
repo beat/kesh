@@ -16,8 +16,9 @@ use kesh_core::accounting::vat_defaults::{
 use kesh_db::entities::Acteur;
 use kesh_db::entities::account::{
     Account, AccountRole, AccountType, AccountUpdate, CurrencyChange, DefaultVatCodeChange,
-    FreezeTarget, GroupKind, GroupMember, GroupProposal, MAX_VAT_DEFAULTS_PER_REQUEST,
-    MirrorChange, NewAccount, OwnFxAccounts, OwnFxAccountsChange, ParentChange,
+    FreezeTarget, GroupKind, GroupMember, GroupProposal, MAX_GROUP_PROPOSALS,
+    MAX_VAT_DEFAULTS_PER_REQUEST, MirrorChange, NewAccount, OwnFxAccounts, OwnFxAccountsChange,
+    ParentChange,
 };
 use kesh_db::errors::{DbError, FxAccountField, FxAccountReason, GroupStepError, map_db_error};
 use kesh_db::repositories::{accounts, letterings};
@@ -868,7 +869,8 @@ async fn apply_groups_checked(
         account_id: None,
         error: Box::new(error),
     };
-    let mut groups = Vec::with_capacity(req.groups.len());
+    // La réserve est bornée (#1901) ; le refus au-delà vient de `check_groups_shape`.
+    let mut groups = Vec::with_capacity(req.groups.len().min(MAX_GROUP_PROPOSALS + 1));
     for g in req.groups {
         let (kind, members) = match g {
             GroupRequest::Create {
