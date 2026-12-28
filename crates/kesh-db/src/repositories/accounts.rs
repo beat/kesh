@@ -2355,6 +2355,9 @@ pub async fn archive(
 /// sérialisent sur la ligne des réglages, et `company_invoice_settings::update` relit
 /// sous verrou que le compte choisi est encore actif.
 ///
+/// **Compte déjà archivé** (#954) : rendu tel quel, sans hausse de version ni seconde
+/// trace d'audit ; à une version périmée, `OptimisticLockConflict`.
+///
 /// # Compte de différence de change (Story 37-1, AC-4, AC-4 bis)
 ///
 /// Un compte désigné gains, pertes ou conversion — par la société, ou comme
@@ -2384,15 +2387,24 @@ pub async fn archive_guarded(
     let state = lock_company_currency_in_tx(&mut tx, company_id, CompanyLock::Share).await?;
     lock_invoice_settings_share_in_tx(&mut tx, company_id).await?;
 
-    let locked_company: Option<i64> =
-        sqlx::query_scalar("SELECT company_id FROM accounts WHERE id = ? FOR UPDATE")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(map_db_error)?;
-    if locked_company != Some(company_id) {
+    let locked = sqlx::query_as::<_, Account>(FIND_BY_ID_FOR_UPDATE_SQL)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+    let Some(locked) = locked.filter(|a| a.company_id == company_id) else {
         tx.rollback().await.map_err(map_db_error)?;
         return Err(DbError::NotFound);
+    };
+    // Déjà archivé (#954) : rien à écrire ni à tracer une seconde fois, comme
+    // [`reactivate`] sur un compte actif ; la version d'abord, de même.
+    if !locked.active {
+        tx.rollback().await.map_err(map_db_error)?;
+        return if locked.version == version {
+            Ok(locked)
+        } else {
+            Err(DbError::OptimisticLockConflict)
+        };
     }
 
     // Vérifier que le compte n'a pas d'enfants actifs
