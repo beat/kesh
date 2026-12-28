@@ -1261,6 +1261,7 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::MirrorAccountInvalid { .. }
         | DbError::AccountIsMirror { .. }
         | DbError::FxMultipleCurrencies { .. }
+        | DbError::FxLine(_)
         | DbError::AccountRequiresCurrency { .. }
         | DbError::FxAccountInChf { .. }
         | DbError::FxCurrencyMismatch { .. }
