@@ -2074,8 +2074,9 @@ const ATTENDU = {
 	// Réunion des Stories 121-3 et 121-5 : les deux côtés gardés, recompté par la garde.
 	// Reprise de la 0.32.0 dans l'Epic 121 : les deux côtés gardés ; **6759**, relevé par la garde (« expected 6759 to be 1 »), soit 6734 + 25.
 	// + 1, le conflit de version à l'acceptation d'une revue (#1541) = **6760**.
-	// Story 124-6 : + 3 = **6763** — l'avis des groupes à corriger (#1706).
-	sitesTotal: 6763,
+	// Story 124-6 : + 4 = **6764** — l'avis des groupes à corriger (3, #1706), la marque d'un article au compte
+	// inutilisable (1, #286).
+	sitesTotal: 6764,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

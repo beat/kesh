@@ -762,6 +762,7 @@ product-form-vat-help = In der Schweiz seit 01.01.2024 gültige Sätze
 product-form-vat-choose = Satz wählen
 product-form-vat-disabled-help = Der MWST-Satz dieses Artikels ({ $rate } %) wurde deaktiviert: Wählen Sie einen anderen.
 product-list-vat-disabled-badge = MWST-Satz deaktiviert
+product-list-account-unusable-badge = Konto { $number } nicht verwendbar
 product-vat-exempt = { $rate } % — Befreit
 product-vat-reduced = { $rate } % — Reduzierter Satz
 product-vat-special = { $rate } % — Beherbergung

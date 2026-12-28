@@ -762,6 +762,7 @@ product-form-vat-help = Aliquote svizzere in vigore dal 01.01.2024
 product-form-vat-choose = Scegliere un’aliquota
 product-form-vat-disabled-help = L’aliquota di questo articolo ({ $rate } %) è stata disattivata: sceglietene un’altra.
 product-list-vat-disabled-badge = Aliquota disattivata
+product-list-account-unusable-badge = Conto { $number } inutilizzabile
 product-vat-exempt = { $rate } % — Esente
 product-vat-reduced = { $rate } % — Aliquota ridotta
 product-vat-special = { $rate } % — Alloggio

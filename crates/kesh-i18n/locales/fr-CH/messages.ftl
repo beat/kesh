@@ -756,6 +756,7 @@ product-form-vat-help = Taux suisses en vigueur depuis le 01.01.2024
 product-form-vat-choose = Choisir un taux
 product-form-vat-disabled-help = Le taux de cet article ({ $rate } %) a été désactivé : choisissez-en un.
 product-list-vat-disabled-badge = Taux désactivé
+product-list-account-unusable-badge = Compte { $number } inutilisable
 product-vat-exempt = { $rate } % — Exonéré
 product-vat-reduced = { $rate } % — Taux réduit
 product-vat-special = { $rate } % — Hébergement

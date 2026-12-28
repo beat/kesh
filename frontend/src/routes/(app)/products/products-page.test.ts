@@ -1185,3 +1185,62 @@ describe('fiche produit — la description trop longue (#1340)', () => {
 		expect(description().form!.textContent).toContain(TROP_LONGUE);
 	});
 });
+
+describe('liste des produits — compte de produit devenu inutilisable (#286)', () => {
+	const article = (id: number, compte: number | null, active = true) =>
+		({
+			id,
+			companyId: 1,
+			name: `Article ${id}`,
+			description: null,
+			unitPrice: '100.0000',
+			vatRate: '8.10',
+			defaultRevenueAccountId: compte,
+			vatCodeId: null,
+			priceType: 'net',
+			active,
+			version: 1,
+			createdAt: '',
+			updatedAt: '',
+		}) as ProductResponse;
+	const FERME = acc({ id: 3100, number: '3100', postable: false });
+	const RETYPE = acc({ id: 3300, number: '3300', accountType: 'Liability' });
+
+	/** `Article n : marque`, pour chaque ligne marquée. */
+	async function marques(items: ProductResponse[]): Promise<string[]> {
+		fetchAccountsMock.mockResolvedValue([SALES, ARCHIVED, FERME, RETYPE]);
+		listProductsMock.mockResolvedValue({ items, total: items.length, limit: 20, offset: 0 });
+		render(Page);
+		await settle();
+		return [...document.querySelectorAll('[data-testid="product-list-account-unusable-badge"]')].map(
+			(m) => `${m.closest('tr')?.textContent?.match(/Article \d/)?.[0]} : ${m.textContent?.trim()}`
+		);
+	}
+
+	it('marque un compte archivé, non postable ou retypé, sur un article actif seulement', async () => {
+		getInvoiceSettingsMock.mockResolvedValue({ defaultRevenueAccountId: 3000 });
+		const vues = await marques([
+			article(1, 3000),
+			article(2, 3900),
+			article(3, 3100),
+			article(4, 3300),
+			article(5, null),
+			article(6, 3900, false),
+		]);
+		expect(vues).toEqual([
+			'Article 2 : Compte 3900 inutilisable',
+			'Article 3 : Compte 3100 inutilisable',
+			'Article 4 : Compte 3300 inutilisable',
+		]);
+	});
+
+	it('ne marque pas le compte par défaut de la société devenu non postable : la facture l’accepte', async () => {
+		getInvoiceSettingsMock.mockResolvedValue({ defaultRevenueAccountId: 3100 });
+		expect(await marques([article(1, 3100)])).toEqual([]);
+	});
+
+	it('réglages non lus : seul le compte non postable n’est pas marqué', async () => {
+		getInvoiceSettingsMock.mockRejectedValue(new Error('réseau'));
+		expect(await marques([article(1, 3100), article(2, 3900)])).toEqual(['Article 2 : Compte 3900 inutilisable']);
+	});
+});

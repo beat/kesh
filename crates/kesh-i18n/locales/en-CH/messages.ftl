@@ -762,6 +762,7 @@ product-form-vat-help = Swiss VAT rates effective from 01.01.2024
 product-form-vat-choose = Choose a rate
 product-form-vat-disabled-help = This item's rate ({ $rate } %) has been deactivated: choose another one.
 product-list-vat-disabled-badge = Rate deactivated
+product-list-account-unusable-badge = Account { $number } unusable
 product-vat-exempt = { $rate } % — Exempt
 product-vat-reduced = { $rate } % — Reduced rate
 product-vat-special = { $rate } % — Accommodation

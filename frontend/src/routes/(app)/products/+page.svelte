@@ -30,6 +30,7 @@
 	import { tauxDuCodeDeLArticle, vatCodeIdAEnvoyer } from '$lib/features/products/product-vat-code';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
+	import { isAccountUnusable } from '$lib/features/accounts/account-validity';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { Plus, Pencil, Archive, Search } from '@lucide/svelte';
 	import { onMount, untrack } from 'svelte';
@@ -180,9 +181,13 @@
 	 * l'est pas). Lecture en échec : `null`, le premier type servi part.
 	 */
 	let typeDePrixParDefaut = $state<TypeDePrix | null>(null);
+	/** #286 — le compte de produit par défaut de la société ; `undefined` tant que les réglages ne sont pas lus. */
+	let compteParDefaut = $state<number | null | undefined>(undefined);
 	async function loadPriceTypeDefault() {
 		try {
-			typeDePrixParDefaut = (await getInvoiceSettings()).defaultProductPriceType ?? null;
+			const reglages = await getInvoiceSettings();
+			typeDePrixParDefaut = reglages.defaultProductPriceType ?? null;
+			compteParDefaut = reglages.defaultRevenueAccountId ?? null;
 		} catch {
 			typeDePrixParDefaut = null;
 		}
@@ -480,6 +485,20 @@
 	/** Marque de la liste (AC7) : article ACTIF (un archivé ne se modifie plus) à taux désactivé. */
 	function rowVatRateDisabled(p: ProductResponse): boolean {
 		return p.active && vatLoadState === 'ready' && notAnActiveRate(p.vatRate);
+	}
+
+	/**
+	 * #286 — le compte de produit de l'article ACTIF, s'il ferait refuser une ligne de facture : le
+	 * jugement de `InvoiceForm`, exemption du compte par défaut comprise. Réglages non lus : un
+	 * compte non postable n'est pas marqué, il est peut-être ce compte par défaut.
+	 */
+	function rowUnusableAccount(p: ProductResponse): AccountResponse | undefined {
+		const compte = accounts.find((a) => a.id === p.defaultRevenueAccountId);
+		const inutilisable = isAccountUnusable(compte, {
+			requiredAccountType: 'Revenue',
+			postableExemptAccountId: compteParDefaut === undefined ? compte?.id : compteParDefaut
+		});
+		return p.active && inutilisable ? compte : undefined;
 	}
 
 	// Story 48-10 (#1173, D1) — le refus du prix, affiché SOUS LE CHAMP (D3 de la 36-18a) : un
@@ -870,7 +889,19 @@
 				{:else}
 					{#each products as p (p.id)}
 						<tr class="border-t" class:opacity-60={!p.active}>
-							<td class="px-3 py-2">{p.name}</td>
+							<td class="px-3 py-2">
+								{p.name}
+								{#if rowUnusableAccount(p)}
+									<span
+										class="ml-2 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900"
+										data-testid="product-list-account-unusable-badge"
+									>
+										{i18nMsg('product-list-account-unusable-badge', 'Compte { $number } inutilisable', {
+											number: rowUnusableAccount(p)?.number ?? ''
+										})}
+									</span>
+								{/if}
+							</td>
 							<td class="px-3 py-2 text-muted-foreground">{p.description ?? ''}</td>
 							<td class="px-3 py-2 text-right font-mono">{formatPrice(p.unitPrice)}</td>
 							<td class="px-3 py-2 text-right font-mono" data-testid="product-list-vat-rate">
