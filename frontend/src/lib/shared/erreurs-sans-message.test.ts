@@ -208,5 +208,5 @@ describe('aucun échec muet : un `catch` ne traite pas les seules ApiError (#644
 		// Plancher : un lecteur qui ne verrait plus les composants rendrait une liste vide.
 		expect(lus).toBeGreaterThan(300);
 		expect(sites, 'passer par `errorMessageOf` (`$lib/shared/utils/error-message`)').toEqual([]);
-	});
+	}, 60_000); // lit toutes les sources : plus de 5 s sur une station chargée
 });
