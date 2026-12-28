@@ -85,6 +85,10 @@ pub fn somme_en_devise(alias: &str, cote: Cote, condition: Option<&str>) -> Stri
 /// sans devise. **Sens débit brut**, sans signe par type de compte.
 pub type SoldeALaDate = (i64, Decimal, Option<Decimal>);
 
+/// Nombre d'identifiants au-delà duquel [`balances_as_of`] ne les lie plus un à
+/// un : MariaDB refuse une requête préparée de plus de 65 535 paramètres (#1308).
+const MAX_IDS_LIES: usize = 10_000;
+
 /// Soldes cumulés à `as_of` (inclus), pour la réévaluation de fin d'exercice
 /// (Story 37-5) — AC-1 quater de la 37-4.
 ///
@@ -102,6 +106,9 @@ pub type SoldeALaDate = (i64, Decimal, Option<Decimal>);
 ///   demandés (revue de code P1).
 /// - `Some(&[])` rend un vecteur vide **sans requête** (un `IN ()` serait une
 ///   erreur de syntaxe ; une liste vide ne vaut pas `None`).
+/// - Une liste de plus de [`MAX_IDS_LIES`] identifiants distincts n'est pas liée
+///   à la requête : tous les comptes de la société sont lus, puis filtrés ici —
+///   même résultat, même ordre, une seule lecture (#1308).
 /// - Lecture ordinaire, **non verrouillante**, dans la connexion fournie :
 ///   c'est le verrou d'exercice de l'appelant qui la stabilise.
 ///
@@ -125,6 +132,7 @@ pub async fn balances_as_of(
     });
     let account_ids = account_ids.as_deref();
     let filtre = match account_ids {
+        Some(ids) if ids.len() > MAX_IDS_LIES => "TRUE".to_string(),
         Some(ids) => format!(
             "a.id IN ({})",
             std::iter::repeat_n("?", ids.len())
@@ -155,10 +163,19 @@ pub async fn balances_as_of(
         .bind(company_id)
         .bind(as_of)
         .bind(company_id);
-    if let Some(ids) = account_ids {
+    if let Some(ids) = account_ids
+        && ids.len() <= MAX_IDS_LIES
+    {
         for id in ids {
             q = q.bind(id);
         }
     }
-    q.fetch_all(&mut *conn).await.map_err(map_db_error)
+    let mut soldes = q.fetch_all(&mut *conn).await.map_err(map_db_error)?;
+    if let Some(ids) = account_ids
+        && ids.len() > MAX_IDS_LIES
+    {
+        // `ids` est trié plus haut.
+        soldes.retain(|(id, _, _)| ids.binary_search(id).is_ok());
+    }
+    Ok(soldes)
 }

@@ -343,3 +343,20 @@ async fn la_lecture_se_fait_dans_la_transaction_fournie(pool: MySqlPool) {
         vec![(dec.usd_vide, Decimal::ZERO, Some(Decimal::ZERO))]
     );
 }
+
+/// #1308 — une liste plus longue que la limite de MariaDB (65 535 paramètres)
+/// rend ce que rend la liste courte, dans le même ordre, sans les comptes non
+/// demandés.
+#[sqlx::test(migrations = "./test-schema")]
+async fn une_tres_longue_liste_rend_les_memes_soldes(pool: MySqlPool) {
+    let dec = jeu(&pool).await;
+    let au = d(2026, 12, 31);
+    let courte = [dec.eur_passif, dec.usd];
+    let attendu = appel(&pool, dec.s.company_id, au, Some(&courte)).await;
+    assert_eq!(attendu.len(), 2);
+    // Identifiants inconnus, loin au-delà de ceux du plan.
+    let mut longue: Vec<i64> = (1_000_000_000..1_000_070_000).collect();
+    longue.extend(courte);
+    let r = appel(&pool, dec.s.company_id, au, Some(&longue)).await;
+    assert_eq!(r, attendu, "le compte USD vide n'était pas demandé");
+}
