@@ -47,8 +47,8 @@
 //! - La requête lit **tout l'historique** de la société jusqu'à la fin de la
 //!   période — le prix d'une ouverture cumulée depuis l'origine, comme au bilan.
 //!   Mesure (#1304) : 200 000 lignes, 200 comptes, base de test locale, requête
-//!   recopiée et simplifiée, comptes en CHF seuls — 1,8 s, dont 0,3 s (20 %) pour
-//!   les sommes en devise, gardées pour n'avoir qu'une forme de la requête.
+//!   recopiée et simplifiée, comptes en CHF seuls — 1,8 s, contre 1,5 s sans
+//!   les sommes en devise (20 % de plus), gardées pour n'avoir qu'une forme de la requête.
 //!   À surveiller si l'historique grossit.
 
 use kesh_db::entities::AccountType;
