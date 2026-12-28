@@ -13,7 +13,7 @@
 //!
 //! La réaffectation analytique d'une facture (Story 36-16a,
 //! [`super::project_reassignment`]) : sentinelle de société, écritures puis
-//! lignes `FOR UPDATE` par `id` croissant, exercices `FOR UPDATE` par
+//! lignes `FOR UPDATE`, exercices `FOR UPDATE` par
 //! `start_date`, refus de l'exposition, puis seulement les `UPDATE`.
 //!
 //! # Ordre des verrous et des refus (AC-3)
@@ -21,8 +21,8 @@
 //! 1. sentinelle `companies … FOR UPDATE`, qui rend `books_locked_through` lue
 //!    sous ce verrou — prise par l'**appelant** ([`apply_one`] pour la route,
 //!    la route de lot du recodage pour elle) et passée dans [`Ctx`] ;
-//! 2. en-têtes puis lignes des écritures de l'appel `FOR UPDATE`, par `id`
-//!    croissant (lignes **sans jointure** : une jointure sur `accounts`
+//! 2. en-têtes `FOR UPDATE` par `id` croissant, puis lignes des écritures de
+//!    l'appel `FOR UPDATE`, par écriture puis par rang (lignes **sans jointure** : une jointure sur `accounts`
 //!    verrouillerait les comptes) ; écriture absente ou d'une autre société →
 //!    `404` ; **`version`** périmée → `409 OPTIMISTIC_LOCK_CONFLICT` ; `lineId`
 //!    qui n'est pas une ligne de l'écriture →
@@ -361,7 +361,8 @@ fn placeholders(n: usize) -> String {
 }
 
 /// Les en-têtes des écritures `ids` (triés) et leurs lignes, **`FOR UPDATE`**,
-/// par `id` croissant ; les lignes sans jointure (leur devise de compte est lue
+/// rendus par `id` croissant (les verrous des lignes se prennent par écriture,
+/// puis par rang) ; les lignes sans jointure (leur devise de compte est lue
 /// à part, ordinairement : un compte qui porte des lignes a sa devise
 /// verrouillée, Story 37-1). Une écriture absente (inconnue ou d'une autre
 /// société) → `Err(id)`.
