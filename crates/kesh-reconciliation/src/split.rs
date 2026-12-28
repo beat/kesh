@@ -169,11 +169,17 @@ pub fn build_split_journal_entry(
 ///
 /// Retourne `Err(SplitImbalance)` si mismatch, mappé en
 /// [`ReconciliationError::SplitImbalance`] via [`From`] (cf. helper).
+///
+/// La somme **sature** au plus grand `Decimal` au lieu de paniquer : les montants
+/// viennent de la requête, sans borne haute (#1310). Une somme saturée n'égale
+/// aucune transaction : le refus reste le déséquilibre.
 pub fn validate_split_balance(
     tx_amount: Decimal,
     splits: &[Decimal],
 ) -> Result<(), SplitImbalance> {
-    let sum: Decimal = splits.iter().sum();
+    let sum = splits
+        .iter()
+        .fold(Decimal::ZERO, |acc, m| acc.saturating_add(*m));
     let expected = tx_amount.abs();
     if sum != expected {
         return Err(SplitImbalance {
@@ -382,6 +388,15 @@ mod tests {
         assert_eq!(je.lines[1].project_id, Some(11));
         assert_eq!(je.lines[2].project_id, Some(22));
         assert_eq!(je.lines[3].project_id, None);
+    }
+
+    /// #1310 — deux montants au bord de l'intervalle de `Decimal` : un
+    /// déséquilibre, jamais une panique.
+    #[test]
+    fn validate_split_balance_somme_qui_deborde_est_un_desequilibre() {
+        let err = validate_split_balance(dec!(100.00), &[Decimal::MAX, Decimal::MAX]).unwrap_err();
+        assert_eq!(err.expected, dec!(100.00));
+        assert_eq!(err.actual, Decimal::MAX);
     }
 
     /// AC #93 — `validate_split_balance` retourne `Ok(())` quand
