@@ -3409,6 +3409,8 @@ login-session-idle-one = Session fermée après 1 minute d'inactivité.
 login-logout-unconfirmed = Le serveur n'a pas confirmé la déconnexion : votre session peut être encore ouverte dans ce navigateur. Reconnectez-vous, puis déconnectez-vous de nouveau.
 # Story 123-1 (#2321) — l'écran affiché dès « Se déconnecter ».
 logout-in-progress = Déconnexion en cours…
+logout-retrying = Kesh essaie encore de fermer la session. Laissez cette page ouverte.
+logout-session-closed = Votre session est fermée.
 logout-open-login = Ouvrir la page de connexion
 # Story 2067b (#2073) — la case de l'écran de connexion (affichée en repli français tant que /login ne charge pas les messages).
 login-remember-device = Rester connecté sur cet appareil

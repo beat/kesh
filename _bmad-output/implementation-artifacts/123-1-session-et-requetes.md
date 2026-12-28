@@ -27,13 +27,19 @@ afin de toujours savoir où j'en suis.
 
 Dès le clic, `LogoutScreen` remplace toute la page (« Déconnexion en cours… ») : plus de donnée comptable, plus de saisie, un second clic sans effet. `logout()` attend dix secondes au plus et rend `true` si le serveur a confirmé. Sinon (silence, coupure ou refus), la session de l'onglet se ferme et l'avis s'affiche **dans la page déjà chargée** : la session peut être encore ouverte dans ce navigateur.
 
-La page de connexion est ensuite essayée, dix secondes au plus. Elle répond : Kesh y va (`/login?reason=logout_unconfirmed`, même avis). Elle ne répond pas : l'avis reste, avec un bouton pour l'ouvrir plus tard. « Se reconnecter », après une restauration, suit le même chemin.
+La déconnexion reste tentée tant que l'avis est affiché : la première requête n'est pas coupée, et une nouvelle part toutes les cinq secondes (30 s au plus chacune, 120 au plus). Confirmée, Kesh va à `/login` et le dit aux autres onglets. Sinon, il ne quitte l'avis que par le bouton (`/login?reason=logout_unconfirmed`, même avis). « Se reconnecter », après une restauration, suit le même chemin.
 
-**Sûreté.** Les cookies ne s'effacent pas depuis la page. L'écran ne prétend donc pas que la session est fermée. Sur cette page, `hydrate()` n'envoie rien, comme après une fermeture pour inactivité : sans cela, `/me` rendrait aussitôt la session quittée. Une coupure du réseau, muette jusqu'ici, est dite aussi. L'onglet qui affiche l'avis ne renouvelle plus la session, n'envoie plus d'activité et ne reprend pas l'identité d'un autre onglet.
+**Session neuve dans un autre onglet.** Un nouvel essai porte les cookies du moment : il fermerait cette session. La connexion s'annonce aux autres onglets (`auth-change`) ; l'onglet qui se déconnecte arrête alors tout, requête en vol comprise, car sa réponse effacerait les cookies neufs. Sans `BroadcastChannel`, aucun nouvel essai ne part.
 
-**Limite.** La fermeture pour inactivité, elle, quitte toujours la page par un simple chargement : si le serveur est entièrement muet, l'écran reste affiché. Existait avant, hors de l'issue.
+**Limite.** Entre la réponse de cette connexion et son annonce, quelques millisecondes, un essai peut encore fermer la session neuve. C'est le côté sûr : il faut se reconnecter.
 
-*Tests* : `auth.svelte.test.ts` (silence, coupure, 500, 502, second clic, aucun renouvellement, aucune requête sur la page), `root-layout-session.test.ts` (plus rien de la page), `login-page.test.ts`, E2E `auth.spec.ts` (route de déconnexion muette, puis toutes les routes muettes).
+**Sûreté.** Les cookies ne s'effacent pas depuis la page. L'écran ne prétend donc pas que la session est fermée. Sur `/login?reason=logout_unconfirmed`, `hydrate()` n'envoie rien, comme après une fermeture pour inactivité : sans cela, `/me` rendrait aussitôt la session quittée. Une coupure du réseau, muette jusqu'ici, est dite aussi. L'onglet qui part ne renouvelle plus la session, n'envoie plus d'activité et ne reprend pas l'identité d'un autre onglet.
+
+**Fermeture pour inactivité.** Le même écran remplace la page à l'échéance, avant toute réponse du serveur. Un serveur muet ne laisse donc plus les chiffres affichés.
+
+**Les autres onglets.** À l'annonce d'une déconnexion ou d'une session expirée, un onglet relit `/me`. Refusé, il quitte aussi sa page. Il reste si la session vit encore, si une session neuve s'annonce entre-temps, ou s'il lit le compte rendu d'une restauration. Si `/me` ne répond pas, il garde sa page : rien ne prouve que la session est morte.
+
+*Tests* : `auth.svelte.test.ts`, `session-idle.svelte.test.ts`, `root-layout-session.test.ts`, `login-page.test.ts`, E2E `auth.spec.ts`.
 
 ## § 2 — #2322 : le corps d'une réponse qui s'interrompt
 
@@ -43,7 +49,7 @@ Le délai reprend pour chaque morceau du corps attendu, et non sur le corps enti
 
 **Vérifié dans Chromium** (serveur d'essai, corps muet puis coupé, `json()` et `blob()`) : le navigateur remplace l'erreur du flux par « TypeError: Failed to fetch ». L'erreur se note donc à part (`lostBodies`).
 
-**Opérations longues.** L'heure d'une sauvegarde complète ne vaut que jusqu'aux en-têtes : l'archive est alors assemblée. Ensuite, 30 secondes au plus entre deux morceaux.
+**Opérations longues.** L'heure d'une sauvegarde complète ne vaut que jusqu'aux en-têtes : l'archive est alors assemblée. Ensuite, 30 secondes au plus entre deux morceaux, plus une de sursis : au réveil d'une veille, la minuterie échue peut passer avant un morceau déjà reçu.
 
 **Renouvellement de la session.** La relecture de `/me` est abandonnée à 30 secondes, corps compris. Le renouvellement lui-même reste sans échéance, à dessein (Story 120-5b).
 
@@ -55,7 +61,7 @@ Le délai reprend pour chaque morceau du corps attendu, et non sur le corps enti
 
 Un onglet privé de `localStorage` dit chaque activité aux autres par un `BroadcastChannel` (`kesh:session`). L'onglet qui la reçoit la note comme la sienne. Elle ne ranime pas une session échue, ne recule rien, n'est jamais dans le futur : la session ne vit pas plus longtemps que l'activité réelle, que le serveur connaît déjà par le battement. C'est l'heure de l'activité qui compte, non celle de la réception : un onglet gelé reçoit ses messages au réveil.
 
-**Limite.** Si, au réveil, la minuterie passe avant les messages, l'onglet gelé ferme encore la session.
+Si la minuterie passe avant les messages, la fermeture attend un tic (une seconde). Une relecture de `/me` à l'échéance ferait plus, mais demanderait un serveur qui répond avant de cacher la page.
 
 *Tests* : `session-idle.svelte.test.ts`.
 
@@ -98,11 +104,19 @@ Après la relecture P1 (0 CRITICAL, 0 HIGH, 1 MEDIUM, 8 LOW, tous vérifiés au 
 - **Vert**, 61 fichiers ciblés : 1088 passés sur 1089. L'échec venait d'un test resté sur l'ancien appel ; corrigé, les deux fichiers retouchés rejoués : 119 sur 119.
 - `npm run check` : 0 erreur, 32 avertissements, fichiers non touchés. `lint-i18n-ownership` : vert. `sitesTotal` : 6764.
 - **E2E** `auth.spec.ts` : 12 sur 12, déconnexion muette et serveur entièrement muet compris. Capture de l'avis relue.
+
+Après la passe ciblée (3 MEDIUM, 6 LOW, tous vérifiés au code et corrigés en un lot) :
+
+- **Rouge**, production d'avant ce lot : 25 tests en échec sur 212.
+- **Vert**, 60 fichiers ciblés : 1001 passés sur 1015. Les 14 échecs, dans `session-idle.svelte.test.ts`, venaient du sursis au réveil : 13 anciens tests attendaient une fermeture immédiate, un nouveau était mal minuté. Adaptés, les quatre fichiers des magasins rejoués : 183 sur 183.
+- `npm run check` : 0 erreur (avant la retouche de ce seul fichier de tests). `lint-i18n-ownership` : vert. `sitesTotal` : 6768.
+- **E2E** `auth.spec.ts` : 14 sur 14. Capture de l'avis relue.
 - **Non joués** : la suite E2E complète, le gate complet et les PDF, à faire sur l'arbre fusionné.
 
 ## Notes de version
 
-- *Se déconnecter* retire aussitôt la page de l'écran et n'attend plus sans fin un serveur qui ne répond pas. Après dix secondes, Kesh dit que la déconnexion n'est pas confirmée (#2321).
+- *Se déconnecter* retire aussitôt la page de l'écran et n'attend plus sans fin un serveur qui ne répond pas. Après dix secondes, Kesh dit que la déconnexion n'est pas confirmée et continue d'essayer (#2321).
+- Après une déconnexion, les autres onglets de Kesh du même navigateur quittent aussi leur page. À la fermeture pour inactivité, la page disparaît même si le serveur ne répond pas.
 - Une réponse du serveur qui s'interrompt en route ne bloque plus l'écran, et ne passe plus pour un succès : Kesh dit que l'issue du geste n'est pas connue (#2322).
 - Un onglet resté inactif ne ferme plus la session d'un onglet où l'on travaille, même si le navigateur refuse le stockage local à ce dernier (#904).
 - Le compte rendu d'une restauration garde son menu quand la session expire dans un autre onglet (#1180).

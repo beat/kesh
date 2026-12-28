@@ -1,18 +1,16 @@
 <!--
-  Story 123-1 (#2321) — l'écran de « Se déconnecter ». Le layout racine le met à la place de
-  toute la page dès le clic : plus aucune donnée comptable, plus aucune saisie possible. Il
-  attend la réponse du serveur, puis dit si elle n'est pas venue. Il ne charge rien : il doit
-  s'afficher même si le serveur est entièrement muet.
+  Story 123-1 (#2321) — l'écran d'un onglet qui quitte Kesh : « Se déconnecter », session fermée
+  pour inactivité, ou fermée depuis un autre onglet. Le layout racine le met à la place de toute
+  la page : plus aucune donnée comptable, plus aucune saisie possible. Il ne charge rien : il
+  doit s'afficher même si le serveur est entièrement muet.
 
   `pointer-events-auto` : un menu ou un dialogue fermé avec la page peut laisser
   `pointer-events: none` sur `<body>` un instant.
 -->
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
-	import { LOGOUT_UNCONFIRMED_URL } from '$lib/app/stores/auth.svelte';
+	import { authState } from '$lib/app/stores/auth.svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-
-	let { unconfirmed }: { unconfirmed: boolean } = $props();
 </script>
 
 <svelte:head>
@@ -23,23 +21,42 @@
 <main
 	class="pointer-events-auto flex min-h-screen flex-col items-center justify-center gap-4 p-8 text-center"
 	data-testid="logout-screen"
+	data-state={authState.leaving}
 >
-	<p class="max-w-md" role="status">
-		{#if unconfirmed}
-			<span data-testid="logout-screen-unconfirmed">
+	<div class="flex max-w-md flex-col gap-2" role="status">
+		{#if authState.leaving === 'unconfirmed'}
+			<p data-testid="logout-screen-unconfirmed">
 				{i18nMsg(
 					'login-logout-unconfirmed',
 					"Le serveur n'a pas confirmé la déconnexion : votre session peut être encore ouverte dans ce navigateur. Reconnectez-vous, puis déconnectez-vous de nouveau.",
 				)}
-			</span>
+			</p>
+			{#if authState.logoutRetrying}
+				<p data-testid="logout-screen-retrying">
+					{i18nMsg(
+						'logout-retrying',
+						'Kesh essaie encore de fermer la session. Laissez cette page ouverte.',
+					)}
+				</p>
+			{/if}
+		{:else if authState.leaving === 'idle' && authState.idleMinutes === 1}
+			<p>{i18nMsg('login-session-idle-one', "Session fermée après 1 minute d'inactivité.")}</p>
+		{:else if authState.leaving === 'idle' && authState.idleMinutes !== null}
+			<p>
+				{i18nMsg('login-session-idle', "Session fermée après { $minutes } minutes d'inactivité.", {
+					minutes: authState.idleMinutes,
+				})}
+			</p>
+		{:else if authState.leaving === 'waiting'}
+			<p>{i18nMsg('logout-in-progress', 'Déconnexion en cours…')}</p>
 		{:else}
-			{i18nMsg('logout-in-progress', 'Déconnexion en cours…')}
+			<p>{i18nMsg('logout-session-closed', 'Votre session est fermée.')}</p>
 		{/if}
-	</p>
-	{#if unconfirmed}
+	</div>
+	{#if authState.leaving !== 'waiting'}
 		<Button
 			variant="outline"
-			onclick={() => window.location.replace(LOGOUT_UNCONFIRMED_URL)}
+			onclick={() => window.location.replace(authState.leaveUrl)}
 			data-testid="logout-screen-login"
 		>
 			{i18nMsg('logout-open-login', 'Ouvrir la page de connexion')}

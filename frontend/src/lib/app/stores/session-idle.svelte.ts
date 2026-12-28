@@ -11,8 +11,8 @@
  * - `kesh:session:heartbeatAt` — l'instant du dernier battement envoyé.
  *
  * Une minuterie d'une seconde par onglet : (a) à `max(lastActivity) + N`, la
- * session est fermée — déconnexion au serveur (attendue jusqu'à 2 s), puis
- * `/login?reason=idle&minutes=N` ; (b) sinon, une activité non rapportée part
+ * session est fermée — la page disparaît (`LogoutScreen`), déconnexion au serveur
+ * (attendue jusqu'à 2 s), puis `/login?reason=idle&minutes=N` ; (b) sinon, une activité non rapportée part
  * au serveur par le battement `POST /api/v1/auth/activity` (au plus toutes les
  * 15 s, tous onglets réunis), qui porte l'**âge** de la dernière activité —
  * le serveur place son échéance à `réception − âge + N`.
@@ -77,6 +77,8 @@ export const ACTIVITY_CHANNEL = 'kesh:session';
 
 /** Pas de la minuterie (ms). */
 export const TICK_MS = 1_000;
+/** Silence de la minuterie au-delà duquel l'onglet a été gelé (ms). */
+const WAKE_GAP_MS = 5_000;
 /** Écart minimal entre deux battements, tous onglets réunis (ms). */
 export const HEARTBEAT_MIN_INTERVAL_MS = 15_000;
 /** Délai laissé à la déconnexion au serveur avant la redirection (ms). */
@@ -200,6 +202,12 @@ let heartbeatInFlight = false;
 let memLast: number | null = null;
 /** Instant de la dernière écriture d'activité par cet onglet (régulation). */
 let lastWriteAt = -Infinity;
+/** Instant du dernier tic. */
+let lastTickAt = 0;
+/** La dernière activité connue quand la fermeture a été remise d'un tic (`wakingUp`). */
+let postponedFor: number | null = null;
+/** Jusqu'à quand elle l'est. */
+let postponedUntil = 0;
 /** Dernières coordonnées d'écran d'un `pointermove`. */
 let lastPointer: { x: number; y: number } | null = null;
 
@@ -226,6 +234,19 @@ function deadlineReached(now: number): boolean {
 	const w = windowMs();
 	if (w === null || !shared) return false;
 	return now >= currentLast(now) + w;
+}
+
+/**
+ * Story 123-1 (#904) — l'onglet sort d'un gel (aucun tic depuis plus de `WAKE_GAP_MS`) : les
+ * messages d'activité des autres onglets peuvent attendre encore. La fermeture est remise au
+ * tic suivant, une seule fois pour une même activité connue.
+ */
+function wakingUp(now: number): boolean {
+	if (postponedFor === memLast) return now < postponedUntil;
+	if (now - lastTickAt <= WAKE_GAP_MS) return false;
+	postponedFor = memLast;
+	postponedUntil = now + TICK_MS;
+	return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -294,7 +315,7 @@ function recordActivity(): void {
 	// D'abord l'échéance : une activité au-delà ne ranime pas la session. Sous
 	// maintien de restauration (Story 36-5), elle ne la ferme pas non plus.
 	if (deadlineReached(now)) {
-		if (!authState.restoreHold) void closeSession();
+		if (!authState.restoreHold && !wakingUp(now)) void closeSession();
 		return;
 	}
 	if (now - lastWriteAt < ACTIVITY_WRITE_THROTTLE_MS) return;
@@ -372,14 +393,17 @@ function tick(): void {
 	const now = Date.now();
 	const last = currentLast(now);
 	const w = windowMs();
-	if (w !== null && shared && now >= last + w) {
+	const due = w !== null && shared && now >= last + w;
+	const waking = due && !authState.restoreHold && wakingUp(now);
+	lastTickAt = now;
+	if (due) {
 		// Story 36-5 — sous maintien de restauration, la fermeture attend la levée ;
 		// la session est close au serveur, il n'y a rien à annoncer ni à prolonger.
 		if (authState.restoreHold) {
 			warningRemainingMs = null;
 			return;
 		}
-		void closeSession();
+		if (!waking) void closeSession();
 		return;
 	}
 	// #895 — l'avertissement, calculé ici, AVANT les sorties du battement : un
@@ -434,6 +458,8 @@ async function closeSession(): Promise<void> {
 	// reçu pendant l'attente ci-dessous mènerait sinon à « session expirée ».
 	authState.idleClosing = true;
 	const n = minutes;
+	// Story 123-1 — plus aucun chiffre à l'écran, même si le serveur ne répond pas.
+	authState.beginIdleLeave(n);
 	sessionIdle.stop();
 	const controller = new AbortController();
 	let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -458,7 +484,7 @@ async function closeSession(): Promise<void> {
 		clearTimeout(timeout);
 	}
 	authState.clearSession({ broadcast: false });
-	window.location.replace(`/login?reason=idle&minutes=${n ?? ''}`);
+	window.location.replace(authState.leaveUrl);
 	closing = false;
 }
 
@@ -500,6 +526,8 @@ export const sessionIdle = {
 		lastPointer = null;
 		lastWriteAt = -Infinity;
 		memLast = null;
+		lastTickAt = Date.now();
+		postponedFor = null;
 		minutes = isValidMinutes(init.idleTimeoutMinutes) ? init.idleTimeoutMinutes : null;
 		// Sans N, la conciliation se fait sans calcul sur `idleExpiresIn` (branche
 		// « jeton sans échéance ») ; `/me` la refait avec les valeurs du serveur.
@@ -528,7 +556,7 @@ export const sessionIdle = {
 		const now = Date.now();
 		if (deadlineReached(now)) {
 			// Story 36-5 — sous maintien de restauration : ni fermeture, ni écriture.
-			if (!authState.restoreHold) void closeSession();
+			if (!authState.restoreHold && !wakingUp(now)) void closeSession();
 			return;
 		}
 		noteActivity(now);

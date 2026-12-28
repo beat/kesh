@@ -3265,6 +3265,8 @@ login-session-idle-one = Session closed after 1 minute of inactivity.
 login-logout-unconfirmed = The server did not confirm that you were logged out: your session may still be open in this browser. Sign in again, then log out.
 # Story 123-1 (#2321) — the screen shown once “Log out” is clicked.
 logout-in-progress = Logging out…
+logout-retrying = Kesh is still trying to close the session. Leave this page open.
+logout-session-closed = Your session is closed.
 logout-open-login = Open the sign-in page
 # Story 2067b (#2073) — the sign-in page checkbox.
 login-remember-device = Stay signed in on this device

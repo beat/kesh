@@ -101,7 +101,7 @@ export interface CallOptions {
 }
 
 /** Attend `ms`, ou moins si `signal` annule la requête. */
-const sleep = (ms: number, signal?: AbortSignal) =>
+export const sleep = (ms: number, signal?: AbortSignal) =>
 	new Promise<void>((resolve) => {
 		const timer = setTimeout(resolve, ms);
 		signal?.addEventListener(
@@ -456,6 +456,9 @@ function isIdempotentMethod(method: string | undefined): boolean {
 	return method === undefined || method === 'GET' || method === 'HEAD';
 }
 
+/** Sursis avant d'abandonner un corps muet (ms). */
+const BODY_GRACE_MS = 1_000;
+
 /** Les réponses dont le corps s'est interrompu en route, avec l'erreur de lecture (#2322). */
 const lostBodies = new WeakMap<Response, unknown>();
 
@@ -466,6 +469,9 @@ const lostBodies = new WeakMap<Response, unknown>();
  * n'arme rien. Les morceaux passent par la page sans y rester : le `Blob` d'un téléchargement
  * est gardé au même endroit que sans ce flux (mesuré dans Chromium, 600 Mo et 1,2 Go). L'échec est noté dans `lostBodies` : les navigateurs ne rendent pas tous
  * l'erreur du flux telle quelle à `json()` ou à `blob()`.
+ *
+ * À l'échéance, un sursis (`BODY_GRACE_MS`) : au réveil d'une veille, la minuterie échue peut
+ * passer avant un morceau déjà reçu.
  */
 function withBodyDeadline(res: Response, controller: AbortController, timeoutMs: number): Response {
 	if (!(res.body instanceof ReadableStream)) return res;
@@ -475,9 +481,12 @@ function withBodyDeadline(res: Response, controller: AbortController, timeoutMs:
 			async pull(out) {
 				let timer: ReturnType<typeof setTimeout> | undefined;
 				const stalled = new Promise<never>((_, reject) => {
-					timer = setTimeout(() => {
+					const giveUp = () => {
 						reject(new DOMException('Response body stalled', 'AbortError'));
 						controller.abort();
+					};
+					timer = setTimeout(() => {
+						timer = setTimeout(giveUp, BODY_GRACE_MS);
 					}, timeoutMs);
 				});
 				try {

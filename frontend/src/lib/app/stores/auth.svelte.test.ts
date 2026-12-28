@@ -762,6 +762,77 @@ describe('authState — message du canal (Story 2067b)', () => {
 		});
 	});
 
+	// Story 123-1 — la session fermée ailleurs : la page ne garde pas ses chiffres à l'écran.
+	describe('session fermée dans un autre onglet', () => {
+		const refus = { ok: false, status: 401, json: () => Promise.resolve({}) };
+		async function onglet(connecte: boolean) {
+			vi.stubGlobal('BroadcastChannel', FakeChannel);
+			const replace = vi.fn();
+			vi.stubGlobal('location', { ...window.location, replace });
+			const fetchMock = vi.fn().mockResolvedValueOnce(connecte ? meBody(false) : refus).mockResolvedValue(refus);
+			vi.stubGlobal('fetch', fetchMock);
+			vi.resetModules();
+			FakeChannel.fakes = [];
+			const { authState: neuf } = await import('$lib/app/stores/auth.svelte');
+			await neuf.hydrate();
+			const recevoir = (cause?: string) => {
+				for (const c of FakeChannel.fakes.filter((f) => f.name === 'kesh:auth'))
+					for (const l of c.listeners) l({ data: { type: 'auth-change', cause } });
+			};
+			const repos = () => new Promise((r) => setTimeout(r, 0));
+			return { neuf, replace, fetchMock, recevoir, repos };
+		}
+
+		it.each([
+			['logout', '/login'],
+			['expired', '/login?reason=session_expired'],
+			[undefined, '/login'],
+		])('cause %s, `/me` refusé ⇒ la page est quittée', async (cause, url) => {
+			const { neuf, replace, recevoir } = await onglet(true);
+			recevoir(cause);
+			await vi.waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith(url));
+			expect(neuf.leaving).toBe('confirmed');
+		});
+
+		it('la session vit encore ⇒ rien ne bouge', async () => {
+			const { neuf, replace, fetchMock, recevoir, repos } = await onglet(true);
+			fetchMock.mockResolvedValue(meBody(false));
+			recevoir('logout');
+			await repos();
+			expect(neuf.currentUser?.username).toBe('bob');
+			expect(replace).not.toHaveBeenCalled();
+		});
+
+		it('page déjà sans identité (connexion) ⇒ aucun départ, donc aucune boucle', async () => {
+			const { replace, recevoir, repos } = await onglet(false);
+			recevoir('logout');
+			await repos();
+			expect(replace).not.toHaveBeenCalled();
+		});
+
+		it('session neuve annoncée pendant la relecture ⇒ elle est gardée', async () => {
+			const { neuf, replace, fetchMock, recevoir, repos } = await onglet(true);
+			let repondre: (r: unknown) => void = () => {};
+			fetchMock.mockReturnValueOnce(new Promise((r) => (repondre = r)));
+			recevoir('logout');
+			fetchMock.mockResolvedValue(meBody(false));
+			recevoir('login');
+			repondre({ ok: false, status: 423, json: () => Promise.resolve({}) });
+			await repos();
+			expect(replace).not.toHaveBeenCalled();
+			expect(neuf.leaving).toBeNull();
+		});
+
+		it('sous maintien de restauration ⇒ le compte rendu reste', async () => {
+			const { neuf, replace, recevoir, repos } = await onglet(true);
+			neuf.holdForRestore(60_000);
+			recevoir('logout');
+			await repos();
+			expect(neuf.currentUser).toBeNull();
+			expect(replace).not.toHaveBeenCalled();
+		});
+	});
+
 	// Story 123-1 (#2321) — l'avis reste à l'écran : une connexion ailleurs n'y ramène personne.
 	it('onglet qui se déconnecte : aucune identité reprise d’un autre onglet', async () => {
 		vi.stubGlobal('BroadcastChannel', FakeChannel);
@@ -771,15 +842,18 @@ describe('authState — message du canal (Story 2067b)', () => {
 		vi.resetModules();
 		FakeChannel.fakes = [];
 		const { authState: neuf } = await import('$lib/app/stores/auth.svelte');
-		await neuf.logoutAndLeave();
+		const depart = neuf.logoutAndLeave();
+		await vi.waitFor(() => expect(neuf.leaving).toBe('unconfirmed'));
 		const avant = fetchMock.mock.calls.length;
 		fetchMock.mockResolvedValue(meBody(false));
 		const canal = FakeChannel.fakes.find((c) => c.name === 'kesh:auth');
 		expect(canal?.listeners.length).toBeGreaterThan(0);
 		for (const l of canal?.listeners ?? []) l({ data: { type: 'auth-change', cause: 'login' } });
-		await new Promise((r) => setTimeout(r, 0));
-		expect(fetchMock).toHaveBeenCalledTimes(avant);
+		await depart;
+		expect(fetchMock, 'ni `/me`, ni nouvel essai').toHaveBeenCalledTimes(avant);
 		expect(neuf.currentUser).toBeNull();
+		expect(neuf.leaving).toBe('unconfirmed');
+		expect(neuf.logoutRetrying).toBe(false);
 	});
 
 	// Story 120-5b (#903, revue P1, LOW-1) — un onglet qui se ferme suit une session ordinaire : une
@@ -948,19 +1022,39 @@ describe('authState.logoutAndLeave (113-1)', () => {
 			init.signal?.addEventListener('abort', () => rejeter(new DOMException('', 'AbortError'))),
 		);
 
-	/** Un onglet connecté ; `logout` et `page` disent ce que répond le serveur. */
-	async function onglet(logout: Reponse, page: Reponse = () => Promise.resolve({ ok: true })) {
+	/** Le canal `kesh:auth` : ce que l'onglet dit, et de quoi lui parler. */
+	class Canal {
+		static dits: unknown[] = [];
+		static ecouteurs: Array<(e: { data: unknown }) => void> = [];
+		constructor(public name: string) {}
+		addEventListener(_t: string, l: (e: { data: unknown }) => void) {
+			if (this.name === 'kesh:auth') Canal.ecouteurs.push(l);
+		}
+		postMessage(data: unknown) {
+			Canal.dits.push(data);
+		}
+		close() {}
+	}
+	const recevoir = (cause: string) =>
+		Canal.ecouteurs.forEach((l) => l({ data: { type: 'auth-change', cause } }));
+
+	/** Un onglet connecté ; `logout` dit ce que répond le serveur à la déconnexion. */
+	async function onglet(logout: Reponse) {
 		const fetchMock = vi.fn((url: string, init: RequestInit) =>
-			url === LOGOUT ? logout(url, init) : page(url, init),
+			url === LOGOUT ? logout(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve({}) }),
 		);
 		vi.stubGlobal('fetch', fetchMock);
+		vi.stubGlobal('BroadcastChannel', Canal);
 		const replace = vi.fn();
 		vi.stubGlobal('location', { ...window.location, replace });
 		vi.resetModules();
-		const { authState: neuf } = await import('$lib/app/stores/auth.svelte');
-		neuf.login({ userId: '7', username: 'c', role: 'Comptable', expiresIn: 900 });
+		Canal.dits = [];
+		Canal.ecouteurs = [];
+		const module = await import('$lib/app/stores/auth.svelte');
+		const neuf = module.authState;
+		neuf.login({ userId: '7', username: 'c', role: 'Comptable', expiresIn: 900 }, { broadcast: false });
 		const appels = (url: string) => fetchMock.mock.calls.filter(([u]) => u === url);
-		return { neuf, replace, appels };
+		return { neuf, module, replace, appels };
 	}
 
 	beforeEach(() => {
@@ -976,52 +1070,124 @@ describe('authState.logoutAndLeave (113-1)', () => {
 		await neuf.logoutAndLeave();
 		expect(appels(LOGOUT)[0][1]).toMatchObject({ method: 'POST' });
 		expect(neuf.currentUser).toBeNull();
+		expect(neuf.leaving).toBe('confirmed');
 		expect(replace.mock.calls).toEqual([['/login']]);
 	});
 
-	// Story 123-1 (#2321) — un serveur muet ne retient plus l'écran. Mutation : retirer le `signal`.
-	it('déconnexion muette : à 10 s l’avis, puis la page de connexion, qui répond', async () => {
-		const { neuf, replace } = await onglet(muet);
+	// Story 123-1 (#2321) — un serveur muet ne retient plus l'écran.
+	it('serveur lent : à 10 s l’avis, sans couper la requête ; confirmée à 14 s, départ pour /login', async () => {
+		let repondre: (r: unknown) => void = () => {};
+		const { neuf, replace, appels } = await onglet(() => new Promise((r) => (repondre = r)));
 		void neuf.logoutAndLeave();
 		await vi.advanceTimersByTimeAsync(9_999);
 		expect(neuf.leaving).toBe('waiting');
-		expect(replace).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(1);
 		expect(neuf.leaving).toBe('unconfirmed');
+		expect(neuf.logoutRetrying).toBe(true);
+		expect(neuf.leaveUrl).toBe(NON_CONFIRMEE);
 		expect(neuf.currentUser).toBeNull();
-		expect(replace.mock.calls).toEqual([[NON_CONFIRMEE]]);
+		expect((appels(LOGOUT)[0][1] as RequestInit).signal?.aborted).toBe(false);
+		await vi.advanceTimersByTimeAsync(4_000);
+		expect(replace).not.toHaveBeenCalled();
+		Canal.dits = [];
+		repondre({ ok: true });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(replace.mock.calls).toEqual([['/login']]);
+		expect(appels(LOGOUT)).toHaveLength(1);
+		// Les autres onglets l'apprennent maintenant.
+		expect(Canal.dits).toEqual([{ type: 'auth-change', cause: 'logout' }]);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('premier appel muet : un nouvel essai toutes les 5 s, le premier confirmé mène à /login', async () => {
+		let n = 0;
+		const { neuf, replace, appels } = await onglet((url, init) => {
+			n += 1;
+			if (n === 1) return muet(url, init);
+			return n === 2 ? Promise.resolve({ ok: false, status: 502 }) : Promise.resolve({ ok: true });
+		});
+		void neuf.logoutAndLeave();
+		await vi.advanceTimersByTimeAsync(14_999);
+		expect(appels(LOGOUT)).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(appels(LOGOUT)).toHaveLength(2);
+		expect(replace).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(replace.mock.calls).toEqual([['/login']]);
+		expect(vi.getTimerCount()).toBe(0);
 	});
 
 	it.each<[string, Reponse]>([
-		['muet', muet],
 		['injoignable', () => Promise.reject(new TypeError('Failed to fetch'))],
-		['derrière un proxy qui rend 502', () => Promise.resolve({ ok: false, status: 502 })],
-	])('serveur entièrement %s : l’avis reste, la page n’est pas quittée', async (_nom, reponse) => {
-		const { neuf, replace, appels } = await onglet(reponse, reponse);
+		['en erreur (500)', () => Promise.resolve({ ok: false, status: 500 })],
+	])('serveur %s : l’avis aussitôt, la page n’est pas quittée ; essais bornés', async (_nom, reponse) => {
+		const { neuf, module, replace, appels } = await onglet(reponse);
 		void neuf.logoutAndLeave();
-		await vi.advanceTimersByTimeAsync(60_000);
+		await vi.advanceTimersByTimeAsync(0);
 		expect(neuf.leaving).toBe('unconfirmed');
-		expect(appels(NON_CONFIRMEE)).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync((module.LOGOUT_MAX_RETRIES + 5) * module.LOGOUT_RETRY_MS);
+		expect(appels(LOGOUT)).toHaveLength(1 + module.LOGOUT_MAX_RETRIES);
+		expect(neuf.leaving).toBe('unconfirmed');
+		expect(neuf.logoutRetrying).toBe(false);
 		expect(replace).not.toHaveBeenCalled();
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
-	it('refus du serveur (500) : la déconnexion est dite non confirmée', async () => {
-		const { neuf, replace } = await onglet(() => Promise.resolve({ ok: false, status: 500 }));
-		await neuf.logoutAndLeave();
-		expect(replace).toHaveBeenCalledWith(NON_CONFIRMEE);
+	// Un essai de plus porterait les cookies de la session neuve ; une réponse tardive les effacerait.
+	it('connexion dans un autre onglet : plus aucun essai, requête en vol coupée', async () => {
+		const { neuf, replace, appels } = await onglet(muet);
+		void neuf.logoutAndLeave();
+		await vi.advanceTimersByTimeAsync(16_000);
+		expect(appels(LOGOUT)).toHaveLength(2);
+		recevoir('login');
+		await vi.advanceTimersByTimeAsync(120_000);
+		expect(appels(LOGOUT)).toHaveLength(2);
+		for (const [, init] of appels(LOGOUT)) expect((init as RequestInit).signal?.aborted).toBe(true);
+		expect(neuf.leaving).toBe('unconfirmed');
+		expect(replace).not.toHaveBeenCalled();
+	});
+
+	it('sans BroadcastChannel, rien ne dirait une session neuve : aucun nouvel essai', async () => {
+		const { appels } = await onglet(muet);
+		vi.stubGlobal('BroadcastChannel', undefined);
+		vi.resetModules();
+		const { authState: neuf } = await import('$lib/app/stores/auth.svelte');
+		void neuf.logoutAndLeave();
+		await vi.advanceTimersByTimeAsync(120_000);
+		expect(appels(LOGOUT)).toHaveLength(1);
+		expect(neuf.leaving).toBe('unconfirmed');
+	});
+
+	it('une exception pendant la déconnexion vaut « non confirmée »', async () => {
+		const { neuf } = await onglet(() => Promise.resolve({ ok: false, status: 500 }));
+		vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+			throw new Error('SecurityError');
+		});
+		void neuf.logoutAndLeave().catch(() => {});
+		await vi.advanceTimersByTimeAsync(0);
+		vi.restoreAllMocks();
+		expect(neuf.leaving).toBe('unconfirmed');
 	});
 
 	it('second clic : sans effet', async () => {
-		const { neuf, appels } = await onglet(muet, muet);
+		const { neuf, appels } = await onglet(muet);
 		void neuf.logoutAndLeave();
 		await neuf.logoutAndLeave();
 		expect(appels(LOGOUT)).toHaveLength(1);
 	});
 
+	it('le drapeau de fermeture ne retombe pas pendant le départ', async () => {
+		const { neuf } = await onglet(muet);
+		void neuf.logoutAndLeave();
+		// Une relecture de `/me` déjà en vol au clic, qui rend une session « rester connecté ».
+		neuf.idleClosing = false;
+		expect(neuf.idleClosing).toBe(true);
+	});
+
 	// La page reste ouverte : elle ne doit plus garder en vie la session que l'utilisateur quitte.
 	it('dès le clic, plus aucun renouvellement', async () => {
-		const { neuf, appels } = await onglet(muet, muet);
+		const { neuf, appels } = await onglet(muet);
 		const { tryRefresh } = await import('$lib/shared/utils/api-client');
 		void neuf.logoutAndLeave();
 		expect(await tryRefresh()).toBe(false);

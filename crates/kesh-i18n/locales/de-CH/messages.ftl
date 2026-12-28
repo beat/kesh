@@ -3260,6 +3260,8 @@ login-session-idle-one = Sitzung nach 1 Minute Inaktivität beendet.
 login-logout-unconfirmed = Der Server hat die Abmeldung nicht bestätigt: Ihre Sitzung ist in diesem Browser möglicherweise noch offen. Melden Sie sich wieder an und dann erneut ab.
 # Story 123-1 (#2321) — die Anzeige ab dem Klick auf «Abmelden».
 logout-in-progress = Abmeldung läuft…
+logout-retrying = Kesh versucht weiter, die Sitzung zu schliessen. Lassen Sie diese Seite offen.
+logout-session-closed = Ihre Sitzung ist geschlossen.
 logout-open-login = Anmeldeseite öffnen
 # Story 2067b (#2073) — das Kontrollkästchen der Anmeldeseite.
 login-remember-device = Auf diesem Gerät angemeldet bleiben

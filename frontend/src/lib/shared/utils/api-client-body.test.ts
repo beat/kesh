@@ -63,10 +63,10 @@ describe('corps de la réponse interrompu (#2322)', () => {
 	it.each([
 		['post', () => apiClient.post(URL_TEST, {})],
 		['getBlob', () => apiClient.getBlob(URL_TEST)],
-	])('%s : en-têtes reçus, puis plus rien ⇒ TIMEOUT à 30 s, issue inconnue, bandeau', async (_nom, appeler) => {
+	])('%s : en-têtes reçus, puis plus rien ⇒ TIMEOUT à 31 s, issue inconnue, bandeau', async (_nom, appeler) => {
 		mockFetch.mockResolvedValue(reponseAFlux().res);
 		const suivi = suivre(appeler());
-		await avancer(29_999);
+		await avancer(30_999);
 		expect(suivi.etat).toBe('en attente');
 		await avancer(1);
 		expect(suivi).toMatchObject({ etat: 'rejeté', valeur: { code: 'TIMEOUT', status: 0 } });
@@ -103,10 +103,22 @@ describe('corps de la réponse interrompu (#2322)', () => {
 		repondre(r.res);
 		await avancer(20_000);
 		r.envoyer('PK');
-		await avancer(29_999);
+		await avancer(30_999);
 		expect(suivi.etat).toBe('en attente');
 		await avancer(1);
 		expect(suivi).toMatchObject({ etat: 'rejeté', valeur: { code: 'TIMEOUT' } });
+	});
+
+	it('réveil : la minuterie échue passe avant le morceau déjà reçu ⇒ rien n’est coupé', async () => {
+		const r = reponseAFlux();
+		mockFetch.mockResolvedValue(r.res);
+		const suivi = suivre(apiClient.get(URL_TEST));
+		await avancer(30_000);
+		r.envoyer('{"a":1}');
+		r.finir();
+		await avancer(0);
+		expect(suivi).toEqual({ etat: 'rendu', valeur: { a: 1 } });
+		expect(vi.getTimerCount()).toBe(0);
 	});
 
 	it('un corps lent mais qui avance n’est pas coupé, même au-delà de 30 s', async () => {
@@ -151,7 +163,7 @@ describe('corps de la réponse interrompu (#2322)', () => {
 	it('refus dont le corps s’interrompt : le statut reçu fait foi', async () => {
 		mockFetch.mockResolvedValue(reponseAFlux(409).res);
 		const suivi = suivre(apiClient.post(URL_TEST, {}));
-		await avancer(30_000);
+		await avancer(31_000);
 		expect(suivi).toMatchObject({ etat: 'rejeté', valeur: { status: 409 } });
 	});
 });

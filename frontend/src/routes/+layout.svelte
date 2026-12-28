@@ -130,9 +130,9 @@
 
 <DegradedBanner />
 
-<!-- Story 123-1 (#2321) — « Se déconnecter » : plus rien de la page, messages compris. -->
+<!-- Story 123-1 (#2321) — l'onglet quitte Kesh : plus rien de la page, messages compris. -->
 {#if authState.leaving}
-	<LogoutScreen unconfirmed={authState.leaving === 'unconfirmed'} />
+	<LogoutScreen />
 {:else}
 <!-- Story v0174-session-2 (#895, C-v0174s-20) : l'avertissement avant la
      fermeture pour inactivité, rendu seulement si le temps restant est un
