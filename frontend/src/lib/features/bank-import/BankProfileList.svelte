@@ -79,10 +79,22 @@
 		// `errorMessage`, qui remplacerait toute la liste pour un refus ponctuel.
 		try {
 			await deleteBankProfile(id);
-			// Une relecture refusée se notifie : la liste et sa pagination restent.
-			await goTo(offset);
 		} catch (err) {
 			notifyError(errorMessageOf(err));
+			return;
+		}
+		// Le profil est supprimé : sa ligne part tout de suite, que la relecture réussisse ou non.
+		profiles = profiles.filter((p) => p.id !== id);
+		total -= 1;
+		try {
+			await readPage(offset);
+		} catch {
+			notifyError(
+				i18nMsg(
+					'bank-import-profile-list-deleted-reread-failed',
+					'Le profil est supprimé, mais la liste n’a pas pu être relue : rechargez la page.',
+				),
+			);
 		}
 	}
 
@@ -96,7 +108,7 @@
 		<p class="text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 	{:else if errorMessage}
 		<p class="text-error">{errorMessage}</p>
-	{:else if profiles.length === 0}
+	{:else if profiles.length === 0 && total === 0}
 		<p class="text-text-muted">
 			{i18nMsg('bank-import-profile-labels-no-profiles', 'Aucun profil bancaire configuré.')}
 		</p>

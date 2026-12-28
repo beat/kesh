@@ -139,10 +139,7 @@
 		const mySeq = ++profilesSeq;
 		try {
 			// Tous les profils (#2326) : au-delà d'une page, un profil manquait au choix sans que rien le dise.
-			// La route compte en pages, et en sert deux cents : le rang est un multiple exact de `limit`.
-			const list = await readAllPages((offset, limit) =>
-				listBankProfiles(Math.floor(offset / limit) + 1, limit),
-			);
+			const list = await readAllPages((_offset, limit, page) => listBankProfiles(page, limit));
 			if (mySeq !== profilesSeq) return;
 			availableProfiles = list;
 			if (bankProfileId !== null && !list.some((p) => p.id === bankProfileId)) {

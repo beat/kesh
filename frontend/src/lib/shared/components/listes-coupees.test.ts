@@ -77,4 +77,16 @@ describe('contacts et produits', () => {
 		expect(getByRole('searchbox').getAttribute('aria-describedby')).toBe(avis()?.id ?? null);
 		expect(avis()?.closest('.overflow-auto') ?? null).toBeNull();
 	});
+
+	it('produits : une recherche refusée après une liste coupée n’a plus d’avis', async () => {
+		listProducts.mockResolvedValueOnce({ items: [{ id: 1, name: 'Article A', unitPrice: '1.0000', vatRate: '8.10' }], total: 51 });
+		listProducts.mockRejectedValueOnce(new Error('panne'));
+		const { findByText, getByRole } = render(ProductPicker, { open: true, onOpenChange: () => {}, onSelect: () => {} });
+		await findByText('Article A');
+		expect(avis()).not.toBeNull();
+		await fireEvent.input(getByRole('searchbox'), { target: { value: 'x' } });
+		await findByText('Aucun produit');
+		expect(avis()).toBeNull();
+		expect(getByRole('searchbox').getAttribute('aria-describedby')).toBeNull();
+	});
 });

@@ -64,6 +64,7 @@
 		} catch (err) {
 			if (s !== seq) return;
 			items = [];
+			total = undefined;
 			if (isApiError(err)) notifyError(err.message);
 			else notifyError(i18nMsg('product-list-load-error', "Les produits n'ont pas pu être chargés."));
 		} finally {

@@ -10,11 +10,10 @@ import { listRules } from '$lib/features/reconciliation/rules/rules.api';
 
 /**
  * Toutes les règles, page par page : leur identifiant et leur libellé. Un refus
- * du serveur se propage (l'appelant lit au mieux). La route compte en pages, et en
- * sert deux cents : le rang est un multiple exact de `limit`.
+ * du serveur se propage (l'appelant lit au mieux). La route compte en pages.
  */
 export async function listAllRules(): Promise<{ id: number; label: string }[]> {
-	return readAllPages((offset, limit) => listRules(Math.floor(offset / limit) + 1, limit));
+	return readAllPages((_offset, limit, page) => listRules(page, limit));
 }
 
 /** Les libellés des règles par identifiant, lus au mieux : une carte vide si la lecture échoue. */

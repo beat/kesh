@@ -137,14 +137,33 @@ describe('BankProfileList — pages (#2326)', () => {
 		expect(listMock.mock.calls.map((c) => c[0])).toEqual([1, 2, 2, 1]);
 	});
 
-	it('relecture refusée après une suppression : notifiée, la liste et sa pagination restent', async () => {
-		listMock.mockResolvedValueOnce(page(1, 51)).mockRejectedValueOnce({ code: 'X', message: 'Refus.', status: 500 });
-		const { findByText } = render(BankProfileList, { canWrite: true });
+	it('relecture refusée après une suppression : la ligne part, le reste demeure, et l’avis dit que le profil est supprimé', async () => {
+		const deux = { items: [page(1, 51).items[0], page(2, 51).items[0]], total: 51 };
+		listMock.mockResolvedValueOnce(deux).mockRejectedValueOnce({ code: 'X', message: 'Refus.', status: 500 });
+		const { findByText, queryByText } = render(BankProfileList, { canWrite: true });
 		await findByText('Banque 1');
 		await fireEvent.click(tid('bank-import-profile-delete-button')!);
-		await vi.waitFor(() => expect(notifyErrorMock).toHaveBeenCalledWith('Refus.'));
+		await vi.waitFor(() => expect(notifyErrorMock).toHaveBeenCalledTimes(1));
+		expect(notifyErrorMock.mock.calls[0][0]).toContain('Le profil est supprimé');
+		await findByText('Banque 2');
+		expect(queryByText('Banque 1')).toBeNull();
+		expect(tid('bank-profiles-count')?.textContent).toContain('50');
+	});
+
+	it('dernière page vidée et relecture refusée : la pagination reste, pas « aucun profil »', async () => {
+		listMock
+			.mockResolvedValueOnce(page(1, 51))
+			.mockResolvedValueOnce(page(51, 51))
+			.mockRejectedValueOnce({ code: 'X', message: 'Refus.', status: 500 });
+		const { findByText, queryByText } = render(BankProfileList, { canWrite: true });
 		await findByText('Banque 1');
-		expect(tid('bank-profiles-next')).not.toBeNull();
+		await fireEvent.click(tid('bank-profiles-next')!);
+		await findByText('Banque 51');
+		await fireEvent.click(tid('bank-import-profile-delete-button')!);
+		await vi.waitFor(() => expect(notifyErrorMock).toHaveBeenCalledTimes(1));
+		expect(queryByText('Banque 51')).toBeNull();
+		expect(queryByText('Aucun profil bancaire configuré.')).toBeNull();
+		expect(tid('bank-profiles-prev')!.disabled).toBe(false);
 	});
 
 	it('l’échec d’une lecture dépassée ne se dit pas', async () => {

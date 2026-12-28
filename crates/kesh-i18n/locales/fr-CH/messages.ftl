@@ -1931,6 +1931,7 @@ bank-import-profile-labels-new-profile = Nouveau profil
 bank-import-profile-labels-no-profiles = Aucun profil bancaire configuré.
 bank-import-profile-list-count-one = { $count } profil
 bank-import-profile-list-count-other = { $count } profils
+bank-import-profile-list-deleted-reread-failed = Le profil est supprimé, mais la liste n’a pas pu être relue : rechargez la page.
 # Story 114-4 (#1776, #2210) — séparateurs, encodage et légendes des colonnes du profil CSV.
 bank-import-profile-labels-field-separator-semicolon = ; (point-virgule)
 bank-import-profile-labels-field-separator-comma = , (virgule)
