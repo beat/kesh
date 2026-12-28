@@ -2172,3 +2172,81 @@ describe('#1720, #1722 — un appui sur un onglet pendant la saisie des dates', 
 		expect(m.goto).not.toHaveBeenCalled();
 	});
 });
+
+describe('#1723, #1732 — l’adresse et la redemande de présentation', () => {
+	const PIED = '&view=grouped&level=all&subtotals=footer';
+	/** Un Bilan et un Compte de résultat affichés ; les sous-totaux en pied du Bilan sont demandés, la réponse suspendue. */
+	async function redemandeEnVol() {
+		const r = await monter('/reports');
+		await fireEvent.click(onglet(r, 'Compte de résultat'));
+		await pause();
+		await fireEvent.click(onglet(r, 'Bilan'));
+		await pause();
+		let finir!: () => void;
+		let echouer!: () => void;
+		m.getBalanceSheet.mockImplementationOnce(
+			(q: ReportQuery) =>
+				new Promise((res, rej) => {
+					finir = () => res(bilan(q));
+					echouer = () => rej(new Error('réseau'));
+				}),
+		);
+		await fireEvent.change(r.getByTestId('grouping-position'), { target: { value: 'footer' } });
+		await tick();
+		return { r, finir: () => finir(), echouer: () => echouer() };
+	}
+
+	it('#1723 — aller-retour par un onglet pendant la redemande : le clic empile la clé AFFICHÉE ; échec : elle reste', async () => {
+		const { r, echouer } = await redemandeEnVol();
+		await fireEvent.click(onglet(r, 'Compte de résultat')); // en mémoire : la redemande reste en vol
+		await fireEvent.click(onglet(r, 'Bilan'));
+		await pause();
+		expect(rechercheCourante()).toBe(URL_BILAN_26_P);
+		echouer();
+		await pause();
+		expect(rechercheCourante()).toBe(URL_BILAN_26_P);
+		expect(historique.entrees.some((e) => e.includes('subtotals=footer'))).toBe(false);
+	});
+
+	it('#1723 — la redemande réussit : l’entrée du clic est remplacée par sa clé, sans requête de plus', async () => {
+		const { r, finir } = await redemandeEnVol();
+		await fireEvent.click(onglet(r, 'Compte de résultat'));
+		await fireEvent.click(onglet(r, 'Bilan'));
+		await pause();
+		const longueur = historique.entrees.length;
+		const avant = appels(m.getBalanceSheet);
+		finir();
+		await pause();
+		expect(rechercheCourante()).toBe(URL_BILAN_26 + PIED);
+		expect(historique.entrees).toHaveLength(longueur);
+		expect(appels(m.getBalanceSheet)).toBe(avant);
+	});
+
+	it('#1732 — réponse reçue pendant une navigation : aucun `goto` avant sa fin, puis l’adresse', async () => {
+		const { finir } = await redemandeEnVol();
+		m.goto.mockClear();
+		navigatingState.type = 'link';
+		await tick();
+		finir();
+		await pause();
+		expect(m.goto).not.toHaveBeenCalled();
+		navigatingState.type = null; // navigation abandonnée : la page est restée là
+		await tick();
+		expect(m.goto).toHaveBeenCalledTimes(1);
+		expect(rechercheCourante()).toBe(URL_BILAN_26 + PIED);
+	});
+
+	it('#1732 — la navigation mène à un autre rapport : son adresse n’est pas réécrite', async () => {
+		const { r, finir } = await redemandeEnVol();
+		navigatingState.type = 'popstate';
+		await tick();
+		finir();
+		await pause();
+		naviguer('/reports?tab=aged-receivables');
+		navigatingState.type = null;
+		await tick();
+		await pause();
+		expect(rechercheCourante()).toBe('tab=aged-receivables');
+		expect(onglet(r, 'Balance âgée').getAttribute('aria-selected')).toBe('true');
+	});
+});

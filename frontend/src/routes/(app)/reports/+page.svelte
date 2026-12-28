@@ -51,10 +51,10 @@
 	import {
 		buildReportSearch,
 		isClassicTab,
-		parseReportUrl,
 		isGroupedReport,
-		reportPart,
+		parseReportUrl,
 		REPORT_TABS,
+		reportPart,
 		resolveClassicPeriod,
 		type ClassicTab,
 		type Presentation,
@@ -612,8 +612,11 @@
 	 * L'adresse qu'un geste sur un onglet écrit : la clé des champs ; à défaut, l'onglet et ses dates
 	 * (« Plusieurs », « Hors exercice »). Le grand livre (55-2) : filtré et demandable, la clé de ses champs
 	 * (il se charge seul) ; sinon la clé de son rapport affiché, ou son onglet seul (*Générer* l'écrira).
+	 *
+	 * @param options.byClick — au clic sur un onglet groupé, la clé AFFICHÉE même si une redemande de sa
+	 *   présentation est en vol (#1723) : l'entrée empilée désigne la vue montrée, la réponse la remplace.
 	 */
-	function urlForTab(tab: TabId): string {
+	function urlForTab(tab: TabId, options: { byClick?: boolean } = {}): string {
 		if (tab === 'general-ledger') {
 			const key = ledgerLoadsItself() ? fieldsKey(tab) : null;
 			return key ?? displayedKeys[tab] ?? buildReportSearch({ tab });
@@ -624,7 +627,7 @@
 		// affiche ce rapport (mêmes paramètres) et que la demande en vol n'est pas celle des champs, l'URL
 		// est la clé AFFICHÉE ; la réponse d'une redemande l'écrira.
 		const shown = displayedKeys[tab];
-		const champsEnVol = inFlightTab === tab && inFlightKey === key;
+		const champsEnVol = !options.byClick && inFlightTab === tab && inFlightKey === key;
 		if (isGroupedReport(tab) && !champsEnVol && shown !== undefined && reportPart(shown) === reportPart(key)) {
 			return shown;
 		}
@@ -638,13 +641,23 @@
 	 * Une navigation entre-temps vers un autre onglet, d'autres dates ou d'autres paramètres a changé
 	 * cette adresse : elle n'est pas réécrite. ⚠️ Comparer à `lastHandledKey` et non à `page.url` relevée
 	 * au départ : un geste lance sa demande avant d'écrire son adresse (`selectTab`, `commitPeriod`).
+	 *
+	 * Pendant une navigation (#1732), rien n'est écrit : un `goto` l'interromprait. L'écriture attend sa
+	 * fin, où les mêmes conditions sont rejugées.
 	 */
 	function writeUrlAtResponse(tab: TabId, requestKey: string): void {
+		if (navigating.type !== null) {
+			urlAfterNavigation = { tab, requestKey };
+			return;
+		}
 		const shown = displayedKeys[tab];
 		if (tab !== activeTab || shown === undefined || lastHandledKey === null) return;
 		if (reportPart(lastHandledKey) !== reportPart(requestKey)) return;
 		writeUrl(shown, true);
 	}
+
+	/** L'écriture d'adresse qui attend la fin de la navigation en cours (#1732), `null` sinon. */
+	let urlAfterNavigation: { tab: TabId; requestKey: string } | null = null;
 
 	/**
 	 * Une demande pour l'onglet actif. La dernière demande l'emporte (AC-21) : elle périme celle qui
@@ -1307,19 +1320,6 @@
 		});
 	});
 
-	// P6 — ARIA tabs : keyboard navigation (ArrowLeft/Right/Home/End).
-	function handleTabKeydown(event: KeyboardEvent, index: number): void {
-		let nextIndex: number | null = null;
-		if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
-		else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
-		else if (event.key === 'Home') nextIndex = 0;
-		else if (event.key === 'End') nextIndex = tabs.length - 1;
-		if (nextIndex !== null) {
-			event.preventDefault();
-			// Story 55-1a (C-55-1-5) — les flèches REMPLACENT l'entrée : une par flèche rendrait Retour inutilisable.
-			selectTab(tabs[nextIndex].id, true);
-			const btn = document.getElementById(`reports-tab-${tabs[nextIndex].id}`);
-			btn?.focus();
 	// #1732 — après l'effet de l'adresse, qui applique d'abord celle où la navigation a mené.
 	$effect(() => {
 		if (navigating.type !== null) return;
@@ -1343,6 +1343,19 @@
 		queueMicrotask(() => applyUrl(new URLSearchParams()));
 	});
 
+	// P6 — ARIA tabs : keyboard navigation (ArrowLeft/Right/Home/End).
+	function handleTabKeydown(event: KeyboardEvent, index: number): void {
+		let nextIndex: number | null = null;
+		if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
+		else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
+		else if (event.key === 'Home') nextIndex = 0;
+		else if (event.key === 'End') nextIndex = tabs.length - 1;
+		if (nextIndex !== null) {
+			event.preventDefault();
+			// Story 55-1a (C-55-1-5) — les flèches REMPLACENT l'entrée : une par flèche rendrait Retour inutilisable.
+			selectTab(tabs[nextIndex].id, true);
+			const btn = document.getElementById(`reports-tab-${tabs[nextIndex].id}`);
+			btn?.focus();
 		}
 	}
 
@@ -1354,6 +1367,7 @@
 	 * l'utilisateur), remplacée pour les flèches.
 	 */
 	function selectTab(next: TabId, replace = false): void {
+		clearPointer();
 		if (activeTab === next) return;
 		activeTab = next;
 		errorMsg = null;
@@ -1367,10 +1381,9 @@
 		const requested =
 			((isClassicTab(next) || next === 'aged-receivables') && loadActiveIfNeeded({ byClick: true })) ||
 			(next === 'general-ledger' && ledgerLoadsItself() && loadActiveIfNeeded());
-		clearPointer();
 		// Story 55-1b — l'adresse est calculée AVANT la règle de la 46-2 : une redemande de présentation
 		// n'entre dans l'URL que par sa réponse (le clic empile la clé affichée).
-		const url = urlForTab(next);
+		const url = urlForTab(next, { byClick: true });
 		// Story 46-2, revue P1 M2 (b) — retour sur un rapport groupé dont la redemande a été jetée :
 		// l'écran est remis d'accord avec ses contrôles (ou, si une génération est en vol, à sa fin).
 		if (!requested) resyncActiveGroupedTab();
@@ -1417,19 +1430,6 @@
 	// onglet arrive alors avec un `relatedTarget` nul. Le drapeau, posé au `pointerdown` sur un onglet,
 	// dit QUEL onglet le clic vise ; un AUTRE onglet chargera lui-même avec les dates tapées.
 	let pointerTab: TabId | null = null;
-	let tablistEl = $state<HTMLElement | null>(null);
-
-	/** L'onglet qui reçoit le focus (`relatedTarget` dans la liste des onglets), ou `null`. */
-	function tabOfFocus(next?: EventTarget | null): TabId | null {
-		if (!(next instanceof Element) || !(tablistEl?.contains(next) ?? false)) return null;
-		const id = next.closest('[role="tab"]')?.id.replace(/^reports-tab-/, '');
-		return tabs.find((t) => t.id === id)?.id ?? null;
-	}
-
-	/**
-	 * La sortie des dates va-t-elle à un AUTRE onglet (pointeur posé sur lui, R-19, ou focus reçu par lui) ?
-	 * Story 55-1a2, revue de code P1-1 et P1-2 : vers l'onglet ACTIF — Tab au clavier, qui y mène depuis
-	 * « Au » quand les exports sont désactivés, ou clic sur lui —, la période est validée ici, car
 	/** #1720 — la validation d'une sortie laissée à l'onglet visé ; reprise si aucun clic ne le choisit. */
 	let skippedCommit: (() => void) | null = null;
 	let pointerTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1464,6 +1464,19 @@
 	}
 	$effect(() => clearPointer); // page quittée pendant le délai : rien ne part
 
+	let tablistEl = $state<HTMLElement | null>(null);
+
+	/** L'onglet qui reçoit le focus (`relatedTarget` dans la liste des onglets), ou `null`. */
+	function tabOfFocus(next?: EventTarget | null): TabId | null {
+		if (!(next instanceof Element) || !(tablistEl?.contains(next) ?? false)) return null;
+		const id = next.closest('[role="tab"]')?.id.replace(/^reports-tab-/, '');
+		return tabs.find((t) => t.id === id)?.id ?? null;
+	}
+
+	/**
+	 * La sortie des dates va-t-elle à un AUTRE onglet (pointeur posé sur lui, R-19, ou focus reçu par lui) ?
+	 * Story 55-1a2, revue de code P1-1 et P1-2 : vers l'onglet ACTIF — Tab au clavier, qui y mène depuis
+	 * « Au » quand les exports sont désactivés, ou clic sur lui —, la période est validée ici, car
 	 * `selectTab` ne fait rien pour l'onglet déjà actif.
 	 */
 	function leavesToTablist(via: 'leave' | 'enter', next?: EventTarget | null): boolean {
