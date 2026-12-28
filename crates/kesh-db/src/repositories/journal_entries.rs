@@ -5809,6 +5809,15 @@ mod tests {
             .await
             .expect("need at least one company in DB for tests (run seed-demo)");
 
+        // KF-039 (#310) : une facture qu'un test en échec laisse liée à son écriture
+        // ferait échouer l'effacement ci-dessous, et tous les tests de ce module. La
+        // société du décor n'a pas de facture ; ses lignes et règlements suivent (CASCADE).
+        sqlx::query("DELETE FROM invoices WHERE company_id = ? AND journal_entry_id IS NOT NULL")
+            .bind(company_id)
+            .execute(pool)
+            .await
+            .expect("factures liées laissées par un autre test");
+
         // Nettoyer les écritures existantes pour éviter les interférences.
         delete_all_by_company(pool, company_id).await.unwrap();
 
@@ -6047,6 +6056,78 @@ mod tests {
         assert_eq!(created.lines[1].line_order, 2);
         assert_eq!(created.lines[0].debit, dec!(100));
         assert_eq!(created.lines[1].credit, dec!(100));
+    }
+
+    /// KF-039 (#310) : le montage passe sur une facture validée qu'un autre test a laissée.
+    #[tokio::test]
+    async fn le_montage_efface_une_facture_liee_laissee_par_un_autre_test() {
+        let pool = test_pool().await;
+        let (company_id, fy_id, admin_user_id, today) = setup(&pool).await;
+        let (a1, a2) = two_accounts(&pool, company_id).await;
+        let ligne = |account_id, debit, credit| NewJournalEntryLine {
+            account_id,
+            debit,
+            credit,
+            project_id: None,
+            foreign: None,
+            vat: None,
+        };
+        let je = create(
+            &pool,
+            fy_id,
+            Acteur::utilisateur(admin_user_id),
+            mk_entry(
+                company_id,
+                today,
+                vec![ligne(a1, dec!(10), dec!(0)), ligne(a2, dec!(0), dec!(10))],
+            ),
+        )
+        .await
+        .unwrap()
+        .entry
+        .id;
+        let contact_id = sqlx::query(
+            "INSERT INTO contacts (company_id, contact_type, name) VALUES (?, 'Entreprise', 'KF-039')",
+        )
+        .bind(company_id)
+        .execute(&pool)
+        .await
+        .unwrap()
+        .last_insert_id();
+        let invoice_id = sqlx::query(
+            "INSERT INTO invoices (company_id, contact_id, status, date, journal_entry_id) \
+             VALUES (?, ?, 'validated', ?, ?)",
+        )
+        .bind(company_id)
+        .bind(contact_id)
+        .bind(today)
+        .bind(je)
+        .execute(&pool)
+        .await
+        .unwrap()
+        .last_insert_id();
+
+        let montage = tokio::spawn({
+            let pool = pool.clone();
+            async move { setup(&pool).await }
+        })
+        .await;
+
+        // Le ménage d'abord : ce test ne doit pas laisser le résidu qu'il pose.
+        let restait = sqlx::query("DELETE FROM invoices WHERE id = ?")
+            .bind(invoice_id)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .rows_affected();
+        sqlx::query("DELETE FROM contacts WHERE id = ?")
+            .bind(contact_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        delete_all_by_company(&pool, company_id).await.unwrap();
+        assert!(montage.is_ok(), "le montage échoue sur une facture liée");
+        assert_eq!(restait, 0, "le montage a effacé la facture liée");
     }
 
     #[tokio::test]
