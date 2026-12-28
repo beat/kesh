@@ -1119,9 +1119,7 @@ mod tests {
     #[test]
     fn identifiants_d_un_libelle() {
         assert_eq!(
-            wise_ids_in(
-                "Wise Pro · TRANSFER · TRANSFER-70000001 · Atelier (FEE-CARD-9, conversion_order-12)"
-            ),
+            wise_ids_in("Virement · TRANSFER-70000001 · Atelier (FEE-CARD-9, conversion_order-12)"),
             ["TRANSFER-70000001", "FEE-CARD-9", "CONVERSION_ORDER-12"]
         );
         // Dates, références numériques, IBAN, mots sans tiret avant le
