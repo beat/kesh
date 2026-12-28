@@ -1246,6 +1246,7 @@ common-cancel = Cancel
 common-back = Back
 common-error = Unexpected error
 common-optional = (optional)
+common-motif-too-long = The reason is too long (500 characters at most).
 
 invoice-pdf-error-not-found = Invoice not found.
 invoice-pdf-error-generic = Error downloading the PDF.

@@ -1246,6 +1246,7 @@ common-cancel = Abbrechen
 common-back = Zurück
 common-error = Unerwarteter Fehler
 common-optional = (optional)
+common-motif-too-long = Der Grund ist zu lang (höchstens 500 Zeichen).
 
 invoice-pdf-error-not-found = Rechnung nicht gefunden.
 invoice-pdf-error-generic = Fehler beim Herunterladen des PDFs.
