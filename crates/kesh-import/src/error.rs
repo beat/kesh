@@ -56,7 +56,7 @@ pub const MAX_CSV_LINE_ERROR_VALUE_CHARS: usize = 100;
 
 /// Tronque une valeur fautive à [`MAX_CSV_LINE_ERROR_VALUE_CHARS`] caractères
 /// (suffixe `…`), pour les erreurs de ligne des lecteurs par noms (PayPal,
-/// Wise).
+/// Wise, Stripe).
 pub(crate) fn truncate_line_error_value(v: &str) -> String {
     if v.chars().count() <= MAX_CSV_LINE_ERROR_VALUE_CHARS {
         v.to_string()
