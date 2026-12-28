@@ -18,6 +18,7 @@ const bank = (bankName: string, o: object = {}) => ({
 	bankName,
 	description: null,
 	journalAccountId: null,
+	closedOn: null,
 	paypal: null,
 	wise: null,
 	stripe: null,
@@ -37,6 +38,7 @@ describe('loadAccountUsages', () => {
 			bank('Banque A', { journalAccountId: 7 }),
 			bank('PayPal', { paypal: { account: 'x', feeAccountId: 7 } }),
 			bank('Banque B', { journalAccountId: 8 }),
+			bank('Banque C', { journalAccountId: 7, closedOn: '2026-09-30' }),
 		]);
 		api.rules.mockResolvedValue({
 			items: [
@@ -54,6 +56,7 @@ describe('loadAccountUsages', () => {
 		});
 		expect(await loadAccountUsages(compte)).toEqual({
 			bankAccounts: ['Banque A', 'PayPal'],
+			closedBankAccounts: ['Banque C'],
 			rules: ['Loyer'],
 			products: ['Conseil'],
 			incomplete: false,
@@ -77,6 +80,7 @@ describe('loadAccountUsages', () => {
 		api.rules.mockRejectedValue(new Error('réseau'));
 		expect(await loadAccountUsages(compte)).toEqual({
 			bankAccounts: ['Banque A'],
+			closedBankAccounts: [],
 			rules: [],
 			products: [],
 			incomplete: true,

@@ -264,6 +264,8 @@
 	// illisibles : seuls restent les avis qui se jugent sur le format lui-même, et l'écran le dit.
 	let fiscalYears = $state<FiscalYearResponse[]>([]);
 	let fiscalYearsFailed = $state(false);
+	/** Les exercices ne sont jugés que si l'un des deux formats emploie l'année ou l'exercice. */
+	let formatsUseYears = $derived(/\{(YEAR|FY)\}/.test(`${format} ${creditNoteFormat}`));
 	let formatWarnings = $derived(
 		formatBlocked ? [] : numberFormatWarnings(format, fiscalYears, { qr: true }),
 	);
@@ -574,11 +576,11 @@
 						{formatValidation.error}
 					</p>
 				{/if}
-				{#if fiscalYearsFailed}
+				{#if fiscalYearsFailed && formatsUseYears}
 					<p class="mt-1 text-sm text-text-muted" role="status" data-testid="settings-format-years-unknown">
 						{i18nMsg(
 							'settings-invoicing-format-years-unknown',
-							"Kesh n'a pas pu lire les exercices : il n'a pas vérifié que leurs noms et leurs dates conviennent aux formats des factures et des avoirs.",
+							"Kesh n'a pas pu lire les exercices : il n'a pas vérifié que leurs noms et leurs dates conviennent aux formats des factures et des avoirs. Rechargez la page.",
 						)}
 					</p>
 				{/if}

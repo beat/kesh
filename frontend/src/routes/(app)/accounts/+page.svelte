@@ -43,6 +43,9 @@
 	} from '$lib/features/accounts/accounts.types';
 	import AccountCurrencyFields from '$lib/features/accounts/AccountCurrencyFields.svelte';
 	import AccountArchiveUsages from '$lib/features/accounts/AccountArchiveUsages.svelte';
+	import { loadAccountUsages, type AccountUsages } from '$lib/features/accounts/account-usages';
+	import { usagesText } from '$lib/features/accounts/account-usage-lines';
+	import { notifyWarning } from '$lib/shared/utils/notify';
 	import AccountRetypeNotice from '$lib/features/accounts/AccountRetypeNotice.svelte';
 	import AccountMirrorField from '$lib/features/accounts/AccountMirrorField.svelte';
 	import {
@@ -174,6 +177,10 @@
 	let archiveOpen = $state(false);
 	let archiveTarget = $state<AccountResponse | null>(null);
 	let archiveSubmitting = $state(false);
+	/** Une par ouverture : une réponse tardive ne s'affiche pas dans la fenêtre suivante. */
+	let archiveOpening = 0;
+	/** Ce qui emploie le compte (#939), cherché à l'ouverture ; `done` : la fenêtre l'a montré. */
+	let archiveSearch = $state.raw<{ usages: Promise<AccountUsages>; done: boolean } | null>(null);
 	// Story 33-8 (#486) — les réglages qui désignent le compte, rendus par le 409 :
 	// `null` tant que le serveur n'a rien signalé.
 	let archiveDesignated = $state<string[] | null>(null);
@@ -548,7 +555,11 @@
 
 	// --- Archive ---
 	function openArchive(account: AccountResponse) {
+		archiveOpening += 1;
 		archiveTarget = account;
+		const search = { usages: loadAccountUsages(account), done: false };
+		void search.usages.then(() => (search.done = true));
+		archiveSearch = search;
 		archiveDesignated = null;
 		archiveMirrorMessage = '';
 		archiveErrorMessage = '';
@@ -585,21 +596,38 @@
 		}
 	}
 
+	/** L'archivage est parti avant la fin de la recherche : ce qu'elle a trouvé se dit après. */
+	function announceUsages(number: string, usages: AccountUsages) {
+		const text = usagesText(usages);
+		if (text === '') return;
+		notifyWarning(
+			i18nMsg('accounts-archive-usages-late', 'Le compte { $number }, archivé, est peut-être encore employé', { number }),
+			text,
+		);
+	}
+
 	async function submitArchive(confirmDesignated = false) {
 		if (!archiveTarget) return;
+		// *Annuler* reste actif pendant l'envoi : la fenêtre peut s'être rouverte sur un autre compte.
+		const target = archiveTarget;
+		const opening = archiveOpening;
+		const unseen = archiveSearch && !archiveSearch.done ? archiveSearch.usages : null;
 		archiveSubmitting = true;
 		archiveErrorMessage = '';
 		try {
-			await archiveAccount(archiveTarget.id, {
-				version: archiveTarget.version,
+			await archiveAccount(target.id, {
+				version: target.version,
 				...(confirmDesignated ? { confirmDesignated: true } : {}),
 			});
 			toast.success(
-				i18nMsg('accounts-archived', 'Compte { $number } archivé', { number: archiveTarget.number })
+				i18nMsg('accounts-archived', 'Compte { $number } archivé', { number: target.number })
 			);
-			archiveOpen = false;
+			void unseen?.then((usages) => announceUsages(target.number, usages));
+			if (archiveTarget?.id === target.id) archiveOpen = false;
 			await loadAccounts();
 		} catch (err) {
+			// La réponse d'une fenêtre refermée : rien n'est archivé, rien à dire dans celle d'un autre.
+			if (opening !== archiveOpening) return;
 			if (isApiError(err)) {
 				if (err.code === 'ACCOUNT_DESIGNATED_IN_SETTINGS') {
 					// Une question à poser, non une erreur : le dialogue reste ouvert. `details`
@@ -1297,8 +1325,8 @@
 				{i18nMsg('accounts-archive-confirm', 'Le compte ne sera plus disponible dans les sélections futures, mais restera visible dans les écritures existantes.')}
 			</Dialog.Description>
 		</Dialog.Header>
-		{#if archiveTarget}
-			<AccountArchiveUsages account={archiveTarget} />
+		{#if archiveSearch}
+			<AccountArchiveUsages search={archiveSearch.usages} />
 		{/if}
 		{#if archiveDesignated}
 			<!-- Story 33-8 (#486) : le réglage est réservé à l'Administrateur, l'archivage

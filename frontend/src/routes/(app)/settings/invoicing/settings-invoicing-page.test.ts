@@ -1087,6 +1087,11 @@ describe('Administration → Facturation — l’icône « Grand livre » des co
 
 // #1058, #1121 — un format admis mais qui répétera un numéro : l'avis paraît, l'enregistrement reste permis.
 describe('avis d’un format de numérotation', () => {
+	beforeEach(() => {
+		fy.years = [];
+		fy.failed = false;
+	});
+
 	it('sans année ni exercice : avis aux factures et aux avoirs, et l’enregistrement part', async () => {
 		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
 		const s = settings({ invoiceNumberFormat: 'FACT{SEQ}', creditNoteNumberFormat: 'AV{SEQ}' });
@@ -1108,8 +1113,19 @@ describe('avis d’un format de numérotation', () => {
 		fetchAccountsMock.mockResolvedValue([]);
 		listBankAccountsMock.mockResolvedValue([]);
 		const { findByTestId } = render(Page);
-		expect(await findByTestId('settings-format-years-unknown')).toBeTruthy();
-		fy.failed = false;
+		expect((await findByTestId('settings-format-years-unknown')).textContent).toContain('Rechargez la page');
+	});
+
+	it('exercices illisibles, mais aucun format ne les emploie : rien', async () => {
+		fy.failed = true;
+		getInvoiceSettingsMock.mockResolvedValue(
+			settings({ invoiceNumberFormat: 'FACT{SEQ}', creditNoteNumberFormat: 'AV{SEQ}' }),
+		);
+		fetchAccountsMock.mockResolvedValue([]);
+		listBankAccountsMock.mockResolvedValue([]);
+		const { findByTestId, queryByTestId } = render(Page);
+		await findByTestId('settings-format-warning');
+		expect(queryByTestId('settings-format-years-unknown')).toBeNull();
 	});
 
 	it('{FY} et un exercice au nom trop long : l’exercice est nommé', async () => {
@@ -1121,7 +1137,6 @@ describe('avis d’un format de numérotation', () => {
 		listBankAccountsMock.mockResolvedValue([]);
 		const { findByTestId } = render(Page);
 		expect((await findByTestId('settings-format-warning')).textContent).toContain(nom);
-		fy.years = [];
 	});
 });
 

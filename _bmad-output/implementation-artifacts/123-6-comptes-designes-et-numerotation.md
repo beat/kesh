@@ -61,9 +61,22 @@ Essais de la relecture, écran seul (le Rust n'a changé que d'un commentaire) :
 - **Rouge** : les cinq tests neufs ou modifiés échouent sans les correctifs. Un sixième tombe à la suite de l'un d'eux, qui laisse son réglage au suivant.
 - **Vert** : passage sur 115 fichiers, 1791 verts et 17 rouges, tous dans `accounts-page.test.ts`, dont le mock ne rendait rien hors de son bloc. Mock corrigé, ce fichier seul rejoué : 64 verts sur 64. `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert.
 
+## Passe ciblée
+
+Sur `fb3e0b29a` : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW, vérifiés au code et corrigés.
+
+- **C1** : un compte bancaire clos est en lecture seule. Il est nommé à part, « (clos) », avec sa propre phrase, sans le conseil d'y choisir un autre compte.
+- **C6** : *Annuler* reste actif pendant l'envoi. La réponse tardive d'un premier compte ne change plus rien à la fenêtre ouverte sur un second : ni question, ni erreur, ni fermeture. Avant, *Archiver quand même* aurait archivé le second d'après la question du premier.
+- **C2** : si l'archivage part avant la fin de la recherche, un message dit ensuite ce qu'elle a trouvé, ou qu'elle est incomplète. La recherche est lancée par la page à l'ouverture de la fenêtre.
+- **C3** : l'avis d'exercices illisibles demande de recharger la page, et ne paraît que si un des deux formats emploie `{YEAR}` ou `{FY}`.
+- **C4, C5** : tests resserrés (fin de recherche attendue, compte transmis vérifié, réglages remis avant chaque test).
+
+Essais : **rouge** sans les correctifs, 8 échecs sur 157, les tests neufs ou modifiés. **Vert** : 735 sur 736 (51 fichiers) ; le dernier était le compteur des clés (6776 → 6778), mis à jour puis rejoué seul : 11 verts sur 11. `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert.
+
 ## Notes de version
 
-- Plan comptable : avant d'archiver un compte, Kesh nomme les comptes bancaires, les règles d'affectation et les articles qui l'emploient encore.
+- Plan comptable : avant d'archiver un compte, Kesh nomme les comptes bancaires, les règles d'affectation et les articles qui l'emploient encore ; si l'archivage part avant la fin de la recherche, un message le dit ensuite. Un compte bancaire clos est signalé à part.
+- Plan comptable : après *Annuler*, la réponse tardive d'un archivage ne touche plus la fenêtre ouverte pour un autre compte.
 - Plan comptable : quand un changement de type ne convient plus à un réglage qui désigne le compte, Kesh l'annonce avant l'enregistrement.
 - Plan comptable : quand l'archivage demande une confirmation, une seconde frappe sur Entrée ou un double clic n'archive plus le compte.
 - Plan comptable et API : archiver un compte déjà archivé n'écrit plus rien, ni version ni trace au journal d'audit. *(Sous réserve de l'accord sur les commits serveur.)*

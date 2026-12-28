@@ -11,7 +11,10 @@ import { listRules } from '$lib/features/reconciliation/rules/rules.api';
 import type { AccountResponse } from './accounts.types';
 
 export interface AccountUsages {
+	/** Ouverts. */
 	bankAccounts: string[];
+	/** Clos : en lecture seule, mais ils se rouvrent. */
+	closedBankAccounts: string[];
 	rules: string[];
 	products: string[];
 	/** Une des lectures a échoué : les listes sont peut-être incomplètes. */
@@ -22,18 +25,19 @@ export interface AccountUsages {
 const PRODUCTS_PAGE = 100;
 const RULES_PAGE = 200;
 
-async function bankAccountsUsing(id: number): Promise<string[]> {
-	// Les comptes clos aussi : un compte clos se rouvre.
-	return (await listBankAccounts(false, true))
-		.filter((b) =>
-			[
-				b.journalAccountId,
-				b.paypal?.feeAccountId,
-				b.wise?.feeAccountId,
-				b.stripe?.feeAccountId,
-			].includes(id),
-		)
-		.map(bankAccountName);
+async function bankAccountsUsing(id: number): Promise<{ open: string[]; closed: string[] }> {
+	const using = (await listBankAccounts(false, true)).filter((b) =>
+		[
+			b.journalAccountId,
+			b.paypal?.feeAccountId,
+			b.wise?.feeAccountId,
+			b.stripe?.feeAccountId,
+		].includes(id),
+	);
+	return {
+		open: using.filter((b) => !b.closedOn).map(bankAccountName),
+		closed: using.filter((b) => b.closedOn).map(bankAccountName),
+	};
 }
 
 async function rulesUsing(id: number): Promise<string[]> {
@@ -66,7 +70,8 @@ export async function loadAccountUsages(
 	]);
 	const names = (r: PromiseSettledResult<string[]>) => (r.status === 'fulfilled' ? r.value : []);
 	return {
-		bankAccounts: names(bankAccounts),
+		bankAccounts: bankAccounts.status === 'fulfilled' ? bankAccounts.value.open : [],
+		closedBankAccounts: bankAccounts.status === 'fulfilled' ? bankAccounts.value.closed : [],
 		rules: names(rules),
 		products: names(products),
 		incomplete: [bankAccounts, rules, products].some((r) => r.status === 'rejected'),
