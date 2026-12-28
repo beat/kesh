@@ -316,16 +316,18 @@
 				i18nMsg('users-toast-password-reset', 'Mot de passe de « { $username } » réinitialisé.', { username: resetUser.username }),
 			);
 			resetOpen = false;
-			await loadUsers();
 		} catch (err) {
 			if (isApiError(err)) {
 				resetError = err.message;
 			} else {
 				resetError = i18nMsg('error-unexpected', 'Erreur inattendue.');
 			}
+			return;
 		} finally {
 			resetSubmitting = false;
 		}
+		// Hors du `try`, comme à la création.
+		await loadUsers();
 	}
 
 	// --- Helpers ---
