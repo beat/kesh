@@ -3913,3 +3913,59 @@ async fn s1477_second_partenaire_apres_la_revue_perime_la_conversion(pool: MySql
     let (s, b) = ctx.accepter(vec![v]).await;
     assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
 }
+
+/// #1570 — compte de 120 caractères et type de 64 : l'identifiant survit entier
+/// au plafond du libellé, et l'écriture passée est toujours reconnue après
+/// l'annulation du rapprochement (jamais de seconde écriture).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1570_libelle_au_plafond_l_ecriture_reste_reconnue(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    ctx.regle_2302(ctx.banque).await;
+    let long = "c".repeat(120);
+    sqlx::query("UPDATE bank_accounts SET provider_account = ? WHERE provider = 'paypal'")
+        .bind(&long)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let id = "0TEST000000001570A";
+    let t = ctx
+        .transaction_sur(
+            ctx.ba_chf,
+            "-157.00",
+            "2020-03-05",
+            Some(&"T".repeat(64)),
+            Some(id),
+        )
+        .await;
+    let v = proposition(&ctx.revue_de(&long).await, t);
+    assert_eq!(v["type"], "rule", "{v}");
+    let corps = json!({ "account": long, "proposals": [v] });
+    let (s, b) = ctx.post("/api/v1/paypal/accept", corps.clone()).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let ecriture = ctx.etat(t).await.1.unwrap();
+    let libelle: String =
+        sqlx::query_scalar("SELECT description FROM journal_entries WHERE id = ?")
+            .bind(ecriture)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(libelle.chars().count(), 200, "{libelle}");
+    assert!(libelle.ends_with(&format!("… · TXN {id}")), "{libelle}");
+
+    // L'autre côté tient l'écriture ; le côté PayPal est détaché.
+    let depot = ctx
+        .autre_cote(ctx.ba_banque().await, "157.00", "2020-03-05")
+        .await;
+    ctx.rattachee(depot, ecriture).await;
+    let (s, b) = ctx.annuler(t).await;
+    assert_eq!(s, 200, "{b}");
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.post("/api/v1/paypal/accept", corps).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(
+        b["failed"][0]["errorCode"], "PROVIDER_TRANSACTION_ALREADY_POSTED",
+        "⛔ seconde écriture : {b}"
+    );
+    assert_eq!(b["failed"][0]["details"]["journalEntryId"], ecriture, "{b}");
+    assert_eq!(ctx.ecritures().await, avant);
+}

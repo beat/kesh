@@ -38,7 +38,7 @@ use crate::paypal::PAYPAL_FEE_SUFFIX;
 use crate::provider_review::{
     ENTRY_DESCRIPTION_MAX_CHARS, EntryKind, Placement, Proposal, ProviderKind, ProviderSpec,
     REVIEW_CONVERSION_UNPAIRED, Review, ReviewFinding, ReviewProposal, TransactionSummary,
-    no_extra_kind,
+    label_keeping_tail, no_extra_kind,
 };
 
 /// Valeur de `bank_accounts.provider` d'un compte Stripe.
@@ -241,19 +241,10 @@ fn no_conversion(_: &BankTransaction, _: &BankTransaction) -> bool {
 /// (la description) cède, remplacé par `…`. Sans ce repère, ou si la fin seule
 /// dépasse, le libellé est coupé à `max`.
 pub fn bounded_label(label: &str, max: usize) -> String {
-    let total = label.chars().count();
-    if total <= max {
-        return label.to_string();
+    match label.rfind(") - ") {
+        Some(pos) => label_keeping_tail(&label[..pos], &label[pos..], max),
+        None => label.chars().take(max).collect(),
     }
-    if let Some(pos) = label.rfind(") - ") {
-        let tail = &label[pos..];
-        let tail_chars = tail.chars().count();
-        if tail_chars < max {
-            let head: String = label.chars().take(max - 1 - tail_chars).collect();
-            return format!("{head}…{tail}");
-        }
-    }
-    label.chars().take(max).collect()
 }
 
 /// Libellé d'une écriture Stripe (frais, versement) — amendement du 21.11 de la
