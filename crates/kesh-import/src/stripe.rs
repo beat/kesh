@@ -236,7 +236,8 @@ pub enum StripeCsvError {
     /// `created_utc` ensemble.
     #[error("colonne Stripe en double : {0}")]
     DuplicateColumn(String),
-    /// Erreurs de ligne, au plus [`crate::error::MAX_CSV_LINE_ERRORS`].
+    /// Erreurs de ligne, au plus [`crate::error::MAX_CSV_LINE_ERRORS`] : les
+    /// premières du fichier.
     #[error("{} ligne(s) Stripe en erreur", .0.len())]
     Lines(Vec<StripeLineError>),
 }

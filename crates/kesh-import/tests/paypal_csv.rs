@@ -6,7 +6,9 @@
 
 use chrono::NaiveDate;
 use kesh_import::paypal::{REQUIRED_COLUMNS, parse_paypal_csv};
-use kesh_import::{BalanceImpact, DateOrder, PaypalCsvError, PaypalLineErrorCode};
+use kesh_import::{
+    BalanceImpact, DateOrder, MAX_CSV_LINE_ERRORS, PaypalCsvError, PaypalLineErrorCode,
+};
 use rust_decimal_macros::dec;
 
 const FIXTURE: &[u8] = include_bytes!("fixtures/paypal-balance-affecting-fictif.csv");
@@ -463,4 +465,19 @@ fn a_cited_line_is_the_one_of_the_file() {
         let lines: Vec<usize> = out.rows.iter().map(|r| r.line).collect();
         assert_eq!(lines, [2, 4], "{eol:?}");
     }
+}
+
+/// #1612 — au-delà du plafond, les erreurs rendues sont celles des premières
+/// lignes du fichier, quel que soit leur genre.
+#[test]
+fn beyond_the_cap_the_first_lines_are_reported() {
+    let mut text = with_dates(&["15/01/2020", "x", "x"], "\n");
+    for _ in 0..MAX_CSV_LINE_ERRORS + 10 {
+        text.push_str("\na,b");
+    }
+    let got = lines_of(&text);
+    let lines: Vec<usize> = got.iter().map(|(l, _)| *l).collect();
+    assert_eq!(lines, (3..3 + MAX_CSV_LINE_ERRORS).collect::<Vec<_>>());
+    assert_eq!(got[0].1, PaypalLineErrorCode::Date);
+    assert_eq!(got[2].1, PaypalLineErrorCode::FieldCount);
 }

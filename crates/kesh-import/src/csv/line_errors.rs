@@ -14,7 +14,12 @@ pub(crate) trait LineError {
     fn field_count(line: usize, value: &str) -> Self;
 }
 
-/// Les erreurs de ligne collectées, au plus [`MAX_CSV_LINE_ERRORS`].
+/// Les erreurs de ligne des premières lignes fautives du fichier, au plus
+/// [`MAX_CSV_LINE_ERRORS`] rendues (#1612).
+///
+/// Les lignes de mauvaise largeur se collectent avant les erreurs de contenu :
+/// refuser une erreur au plafond écarterait celles des premières lignes. La
+/// collecte garde donc jusqu'au double, puis ne retient que les premières.
 pub(crate) struct LineErrors<E>(Vec<E>);
 
 impl<E: LineError> LineErrors<E> {
@@ -28,11 +33,19 @@ impl<E: LineError> LineErrors<E> {
         errors
     }
 
-    /// Ajoute une erreur, sauf au plafond.
+    /// Ajoute une erreur ; la mémoire reste bornée au double du plafond.
     pub(crate) fn push(&mut self, error: E) {
-        if self.0.len() < MAX_CSV_LINE_ERRORS {
-            self.0.push(error);
+        self.0.push(error);
+        if self.0.len() >= 2 * MAX_CSV_LINE_ERRORS {
+            self.keep_first();
         }
+    }
+
+    /// Range par ligne (tri stable : à ligne égale, l'ordre de la collecte) et
+    /// ne garde que les [`MAX_CSV_LINE_ERRORS`] premières.
+    fn keep_first(&mut self) {
+        self.0.sort_by_key(E::line);
+        self.0.truncate(MAX_CSV_LINE_ERRORS);
     }
 
     /// Aucune erreur collectée.
@@ -40,10 +53,10 @@ impl<E: LineError> LineErrors<E> {
         self.0.is_empty()
     }
 
-    /// Les erreurs, dans l'ordre des lignes du fichier (à ligne égale, dans
+    /// Les premières erreurs, dans l'ordre des lignes du fichier (à ligne égale, dans
     /// l'ordre de leur collecte).
     pub(crate) fn into_sorted(mut self) -> Vec<E> {
-        self.0.sort_by_key(E::line);
+        self.keep_first();
         self.0
     }
 }

@@ -293,8 +293,8 @@ pub enum PaypalCsvError {
     /// date dans PayPal.
     #[error("ordre jour/mois des dates du fichier PayPal indécidable")]
     DateOrderAmbiguous,
-    /// Erreurs de ligne, au plus [`crate::error::MAX_CSV_LINE_ERRORS`] (la collecte s'arrête
-    /// au plafond).
+    /// Erreurs de ligne, au plus [`crate::error::MAX_CSV_LINE_ERRORS`] : les
+    /// premières du fichier.
     #[error("{} ligne(s) PayPal en erreur", .0.len())]
     Lines(Vec<PaypalLineError>),
 }

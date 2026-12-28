@@ -320,8 +320,8 @@ pub enum WiseCsvError {
         /// Solde écrit.
         found: Decimal,
     },
-    /// Erreurs de ligne, au plus [`MAX_CSV_LINE_ERRORS`] (la collecte s'arrête
-    /// au plafond).
+    /// Erreurs de ligne, au plus [`MAX_CSV_LINE_ERRORS`] : les
+    /// premières du fichier.
     #[error("{} ligne(s) Wise en erreur", .0.len())]
     Lines(Vec<WiseLineError>),
     /// Le relevé a été exporté sans l'option « frais indiqués séparément » :

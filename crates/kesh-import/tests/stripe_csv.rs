@@ -418,3 +418,15 @@ fn a_cited_line_is_the_one_of_the_file() {
         );
     }
 }
+
+/// #1612 — au-delà du plafond, les erreurs rendues sont celles des premières
+/// lignes du fichier, quel que soit leur genre.
+#[test]
+fn beyond_the_cap_the_first_lines_are_reported() {
+    let mut text = format!("{HEADER}\n{}\n", line_with(8, "96.81"));
+    text.push_str(&"a,b\n".repeat(MAX_CSV_LINE_ERRORS + 10));
+    let l = lines_err(&text);
+    let lines: Vec<usize> = l.iter().map(|e| e.line).collect();
+    assert_eq!(lines, (2..2 + MAX_CSV_LINE_ERRORS).collect::<Vec<_>>());
+    assert_eq!(l[0].code, StripeLineErrorCode::NetMismatch);
+}

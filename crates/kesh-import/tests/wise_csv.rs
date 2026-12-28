@@ -1044,3 +1044,18 @@ fn a_cited_line_is_the_one_of_the_file() {
         );
     }
 }
+
+/// #1612 — au-delà du plafond, les erreurs rendues sont celles des premières
+/// lignes du fichier, quel que soit leur genre.
+#[test]
+fn beyond_the_cap_the_first_lines_are_reported() {
+    let cap = kesh_import::MAX_CSV_LINE_ERRORS;
+    let mut text = String::from_utf8(set(CHF, 0, "Date", "x")).unwrap();
+    let data = text.lines().count();
+    text.push_str(&"a,b\n".repeat(cap + 10));
+    let got = line_codes(parse_wise_csv(text.as_bytes()).unwrap_err());
+    assert_eq!(got.len(), cap);
+    assert_eq!(got[0], (2, WiseLineErrorCode::Date));
+    assert_eq!(got[1], (data + 1, WiseLineErrorCode::FieldCount));
+    assert_eq!(got[cap - 1].0, data + cap - 1);
+}
