@@ -11,7 +11,7 @@
 //! plus. Un fichier absent fait échouer la garde (`expect` à la lecture).
 //!
 //! La source passe par `common/source_assainie.rs` (« pas de parseur neuf ») :
-//! commentaires de ligne et doc-comments retirés, blocs `#[cfg(test)]`
+//! commentaires et doc-comments retirés, blocs `#[cfg(test)]`
 //! masqués par appariement d'accolades — les assertions des tests unitaires
 //! (`assert_eq!(f.error_code, "DATABASE_ERROR")`) ne comptent donc pas.
 //!
@@ -24,10 +24,6 @@
 //!   rend `"DATABASE_ERROR"` pour `DbError::Sqlx`, ou une constante d'alias) ;
 //! - un fichier hors des six (`invoice_email.rs`, autre lot, porte son propre
 //!   `"DATABASE_ERROR"` sans texte) ;
-//! - un `//` **dans une chaîne** placée avant le littéral sur la même ligne
-//!   (limite de `strip_line_comments`) ;
-//! - un `#[cfg(test)]` qui ne serait pas seul sur sa ligne (`source_assainie`
-//!   ne masque que l'attribut exact) ;
 //! - la recopie d'une erreur sous un **autre** code : les refus de conversion
 //!   des prestataires (`FX_RATE_INVALID`, `conversion_refused`) rendent un
 //!   `message` constant, et le code de production de cinq fichiers n'a aucun

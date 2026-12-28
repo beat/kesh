@@ -1480,10 +1480,12 @@
 						toast.error(err.message);
 						break;
 					case 'RESOURCE_CONFLICT':
-						// Race sur uq_journal_entries_number (création).
+						// Le serveur rend ce code pour toute unicité sans code propre ; à
+						// l'enregistrement d'une écriture, il ne reste que celle du numéro
+						// (`uq_journal_entries_number`), filet du compteur verrouillé.
 						toast.error(
 							i18nMsg(
-								'error-conflict',
+								'journal-entries-number-conflict',
 								'Conflit de numérotation — veuillez réessayer'
 							)
 						);

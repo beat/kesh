@@ -1687,7 +1687,7 @@
 			)}
 		>
 			<Printer class="h-4 w-4" aria-hidden="true" />
-			{i18nMsg('invoices-download-pdf', 'Imprimer / Télécharger PDF')}
+			{i18nMsg('invoices-download-pdf', 'Télécharger PDF')}
 		</Button>
 		<!-- Une facture ANNULÉE ne se refige pas (le rendu la refuse) : seule la
 		     restauration du fichier la répare. Un PDF D'ORIGINE non plus : il se joint

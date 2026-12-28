@@ -785,7 +785,7 @@
 	<form class="flex flex-col gap-4" onsubmit={(e) => { e.preventDefault(); submitCoordinates(); }}>
 		<div>
 			<label for="coord-name" class="mb-1 block text-sm font-medium">
-				{msg('onboarding-field-name', 'Raison sociale')}
+				{msg('onboarding-field-name', 'Nom / Raison sociale')}
 				<span class="font-normal text-text-muted"> ({msg('onboarding-field-name-hint', 'entreprise — sinon remplir prénom + nom')})</span>
 			</label>
 			<Input

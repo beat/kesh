@@ -31,9 +31,8 @@
 //!    non datée de toute la table par juridiction) n'a que les appelants de sa
 //!    liste close.
 //!
-//! Les sources sont lues **hors du module de test de fin de fichier** (coupées au
-//! premier `#[cfg(test)]\nmod x {` en ligne ; une déclaration `mod x;` ne coupe
-//! pas) et **sans leurs commentaires** (`//`, `///`,
+//! Les sources sont lues **hors des items `#[cfg(test)]`** (balayeur commun,
+//! `kesh-db/tests/lexique/mod.rs`, #727) et **sans leurs commentaires** (`//`, `///`,
 //! `//!`, `/* … */`), puis les continuations de chaîne (`\` en fin de ligne) et
 //! les blancs sont repliés, si bien qu'une requête coupée sur plusieurs lignes est
 //! vue.
@@ -51,6 +50,9 @@
 //! `vat_rates::list_all_by_company`.
 //!
 //! Chaque assertion a ses sondes : sans elles, la garde pourrait passer à vide.
+
+#[path = "../../kesh-db/tests/lexique/mod.rs"]
+mod lexique;
 
 use std::path::{Path, PathBuf};
 
@@ -125,114 +127,10 @@ fn sources(sous: &str) -> Vec<(String, String)> {
     sortie
 }
 
-/// Le source sans ses commentaires, chaînes et caractères gardés tels quels.
-fn sans_commentaires(source: &str) -> String {
-    let c: Vec<char> = source.chars().collect();
-    let mut out = String::with_capacity(source.len());
-    let mut i = 0;
-    while i < c.len() {
-        // Commentaire de ligne.
-        if c[i] == '/' && c.get(i + 1) == Some(&'/') {
-            while i < c.len() && c[i] != '\n' {
-                i += 1;
-            }
-            continue;
-        }
-        // Commentaire de bloc, imbriqué.
-        if c[i] == '/' && c.get(i + 1) == Some(&'*') {
-            let mut prof = 0;
-            while i < c.len() {
-                if c[i] == '/' && c.get(i + 1) == Some(&'*') {
-                    prof += 1;
-                    i += 2;
-                } else if c[i] == '*' && c.get(i + 1) == Some(&'/') {
-                    prof -= 1;
-                    i += 2;
-                    if prof == 0 {
-                        break;
-                    }
-                } else {
-                    i += 1;
-                }
-            }
-            out.push(' ');
-            continue;
-        }
-        // Chaîne brute r"…", r#"…"#.
-        if c[i] == 'r'
-            && (i == 0 || !(c[i - 1].is_alphanumeric() || c[i - 1] == '_'))
-            && matches!(c.get(i + 1), Some('"') | Some('#'))
-        {
-            let mut j = i + 1;
-            let mut dieses = 0;
-            while c.get(j) == Some(&'#') {
-                dieses += 1;
-                j += 1;
-            }
-            if c.get(j) == Some(&'"') {
-                let fin: String = std::iter::once('"')
-                    .chain(std::iter::repeat_n('#', dieses))
-                    .collect();
-                let reste: String = c[j + 1..].iter().collect();
-                let n = reste.find(&fin).map_or(reste.len(), |k| k + fin.len());
-                out.extend(c[i..j + 1].iter());
-                out.push_str(&reste[..n]);
-                i = j + 1 + reste[..n].chars().count();
-                continue;
-            }
-        }
-        // Chaîne ordinaire.
-        if c[i] == '"' {
-            out.push('"');
-            i += 1;
-            while i < c.len() {
-                out.push(c[i]);
-                if c[i] == '\\' && i + 1 < c.len() {
-                    out.push(c[i + 1]);
-                    i += 2;
-                    continue;
-                }
-                i += 1;
-                if c[i - 1] == '"' {
-                    break;
-                }
-            }
-            continue;
-        }
-        // Caractère littéral ('x', '\n', '"') — non une durée de vie.
-        if c[i] == '\'' {
-            if c.get(i + 1) == Some(&'\\') {
-                let mut j = i + 2;
-                while j < c.len() && c[j] != '\'' {
-                    j += 1;
-                }
-                out.extend(c[i..=j.min(c.len() - 1)].iter());
-                i = j + 1;
-                continue;
-            }
-            if c.get(i + 2) == Some(&'\'') {
-                out.extend(c[i..i + 3].iter());
-                i += 3;
-                continue;
-            }
-        }
-        out.push(c[i]);
-        i += 1;
-    }
-    out
-}
-
-/// Le source de production : coupé au module de test, sans commentaires,
-/// continuations et blancs repliés.
+/// Le source de production, lu par le balayeur commun (#727) : ni tests ni
+/// commentaires ; continuations et blancs repliés.
 fn normalise(source: &str) -> String {
-    // Coupe au premier module de test EN LIGNE (`mod x {`) : une déclaration
-    // `#[cfg(test)]\nmod x;` posée en tête de fichier ne masque pas le reste.
-    let module_de_test = Regex::new(r"#\[cfg\(test\)\]\r?\nmod \w+ \{").unwrap();
-    let source = match module_de_test.find(source) {
-        Some(m) => &source[..m.start()],
-        None => source,
-    };
-    let texte = sans_commentaires(source);
+    let texte = lexique::code_de_production(source);
     let continuation = Regex::new(r"\\\r?\n\s*").unwrap();
     let texte = continuation.replace_all(&texte, " ");
     let blancs = Regex::new(r"\s+").unwrap();

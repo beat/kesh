@@ -118,7 +118,7 @@ impl CheNumber {
 
         if remainder == 1 {
             return Err(CoreError::InvalidCheNumber(
-                "numéro invalide (check digit serait 10)".into(),
+                "numéro invalide (chiffre de contrôle serait 10)".into(),
             ));
         }
 
@@ -126,7 +126,7 @@ impl CheNumber {
 
         if digits[8] != expected_check {
             return Err(CoreError::InvalidCheNumber(format!(
-                "checksum invalide (attendu {expected_check}, trouvé {})",
+                "chiffre de contrôle invalide (attendu {expected_check}, trouvé {})",
                 digits[8]
             )));
         }
@@ -264,7 +264,7 @@ mod tests {
 
     #[test]
     fn invalid_check_digit_10() {
-        // Besoin d'un cas où remainder=1 → check digit serait 10 → invalide
+        // Besoin d'un cas où remainder=1 → chiffre de contrôle serait 10 → invalide
         // Recherche : digits tels que sum % 11 == 1
         // Ex: 1*5+0*4+0*3+0*2+0*7+0*6+0*5+1*4 = 9 → 9%11=9, check=2 → pas bon
         // Essayons: 2*5+0*4+0*3+0*2+0*7+0*6+0*5+2*4 = 18 → 18%11=7, check=4 → non
@@ -275,7 +275,7 @@ mod tests {
         let result = CheNumber::new("CHE-100.010.000"); // any last digit is invalid
         assert!(result.is_err());
         let err = result.unwrap_err();
-        assert!(err.to_string().contains("check digit serait 10"));
+        assert!(err.to_string().contains("chiffre de contrôle serait 10"));
     }
 
     #[test]

@@ -182,7 +182,9 @@ impl Iban {
 
         // Vérifier checksum MOD-97
         if !Self::validate_mod97(&normalized) {
-            return Err(CoreError::InvalidIban("checksum MOD-97 invalide".into()));
+            return Err(CoreError::InvalidIban(
+                "chiffres de contrôle invalides (MOD-97)".into(),
+            ));
         }
 
         Ok(Self(normalized))

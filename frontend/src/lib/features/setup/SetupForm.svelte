@@ -215,7 +215,7 @@
 			<span id="setup-email-hint" class="text-xs text-muted-foreground">
 				{i18nMsg(
 					'setup-email-hint',
-					'Permet la réinitialisation du mot de passe par email en cas d’oubli.',
+					"Permet la réinitialisation du mot de passe par email en cas d'oubli.",
 				)}
 			</span>
 			{#if email.trim().length > 0 && !emailValid}

@@ -12,7 +12,14 @@
 #[path = "lexique/mod.rs"]
 mod lexique;
 
-use lexique::{FormeItem, blocs_de_test, decouper, item_de_test, racine_crates, sources};
+use lexique::sql::{
+    colonnes_du_set, ecritures_du_texte, est_ecriture, premier_mot_cle,
+    retirer_commentaires_de_bloc, tables_nommees,
+};
+use lexique::{
+    FormeItem, blocs_de_test, code_de_production, code_sans_chaines, decouper, item_de_test,
+    racine_crates, sources,
+};
 
 /// La source dont les items `#[cfg(test)]` sont remplacés par des espaces (masque, comme
 /// pour les gardes lexicales).
@@ -117,6 +124,56 @@ fn une_chaine_brute_d_octets_est_lue_comme_brute() {
     // Un identifiant qui finit par `b` n'ouvre pas une chaîne brute.
     let (litteraux, _) = decouper("fn f() { let ab = 1; let _ = ab; let r = 2; }\n");
     assert!(litteraux.is_empty());
+}
+
+/// #727 — les commentaires de bloc s'imbriquent, comme en Rust.
+#[test]
+fn un_commentaire_de_bloc_imbrique_se_ferme_au_bon_endroit() {
+    let (_, masque) = decouper("/* a /* b */ DEDANS(1) */ fn f() { DEHORS(1) }\n");
+    assert!(!masque.contains("DEDANS"), "{masque}");
+    assert!(masque.contains("DEHORS(1)"), "{masque}");
+    // Un bloc non fermé court jusqu'à la fin, sans panique.
+    let (_, masque) = decouper("fn f() {} /* a /* b */ DEDANS(1)");
+    assert!(!masque.contains("DEDANS"), "{masque}");
+}
+
+/// #727 — la quote échappée ne ferme pas son propre caractère ; une durée de vie n'en
+/// ouvre pas.
+#[test]
+fn un_caractere_quote_echappee_ne_decale_pas_la_lecture() {
+    let (litteraux, masque) = decouper(
+        r#"fn f<'a>(x: &'a str) { g(['\'','{','\\','"','\u{7d}']); X(1) } fn h() { "s" }"#,
+    );
+    assert!(masque.contains("X(1)"), "{masque}");
+    assert_eq!(masque.matches('{').count(), 2, "{masque}");
+    assert_eq!(masque.matches('}').count(), 2, "{masque}");
+    assert_eq!(litteraux.len(), 1, "{masque}");
+}
+
+/// #727 — les cas de montage du balayeur commun : ce que chaque garde lit, et ce qu'elle
+/// ne lit pas.
+#[test]
+fn le_code_de_production_est_lu_et_lui_seul() {
+    let source = "//! doc CITE(1)\n\
+                  fn a() { g(\"/* // \\\" #[cfg(test)]\"); PROD(1); } // CITE(2)\n\
+                  /* CITE(3)\n   /* CITE(4) */ CITE(5) */ fn b() { PROD(2); g(r#\"*/ \"/*\"#); }\n\
+                  #[cfg(test)] mod t { fn t() { CITE(6); } }\n\
+                  fn c() { PROD(3); }\n";
+    for lu in [code_de_production(source), code_sans_chaines(source)] {
+        assert_eq!(lu.matches("PROD(").count(), 3, "{lu}");
+        assert!(!lu.contains("CITE"), "{lu}");
+        // Les numéros de ligne sont conservés, sans blanc laissé en fin de ligne.
+        assert_eq!(lu.lines().count(), source.lines().count(), "{lu}");
+        assert_eq!(lu.lines().position(|l| l.contains("PROD(3)")), Some(5));
+        assert!(lu.lines().all(|l| l == l.trim_end()), "{lu}");
+    }
+    assert!(code_de_production(source).contains("\"/* // \\\" #[cfg(test)]\""));
+    assert!(code_sans_chaines(source).lines().all(|l| !l.contains("/*")));
+    // Un fichier qui est lui-même un module de test n'a pas de code de production.
+    assert_eq!(
+        code_de_production("//! doc\n#![cfg(test)]\nfn t() { X(1); }\n").trim(),
+        ""
+    );
 }
 
 /// La tête d'un item de test, sans numéro de ligne : après les attributs et la visibilité, le
@@ -355,7 +412,13 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "mod to_new_supplier_invoice_tests",
             FormeItem::ModAvecCorps,
         ),
-        ("kesh-api/src/util.rs", "fn code", FormeItem::Fonction),
+        // #727 : le balayeur commun, chargé par les tests unitaires des deux crates.
+        (
+            "kesh-api/src/lib.rs",
+            "mod lexique",
+            FormeItem::ModSansCorps,
+        ),
+        ("kesh-db/src/lib.rs", "mod lexique", FormeItem::ModSansCorps),
         (
             "kesh-core/src/bank_imports/manual.rs",
             "mod tests",
@@ -645,4 +708,122 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             .any(|(f, _, forme)| f == "kesh-qrbill/src/pdf.rs" && *forme == FormeItem::Fonction),
         "kesh-qrbill/src/pdf.rs : `fn lignes_adresse` sous #[cfg(test)]"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Le classeur SQL (`lexique/sql.rs`)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn premier_mot_et_ecriture() {
+    assert_eq!(
+        premier_mot_cle("  insert ignore into t values (1)"),
+        "INSERT"
+    );
+    for e in [
+        "INSERT INTO t VALUES (1)",
+        "insert low_priority into t values (1)",
+        "REPLACE t (a) VALUES (1)",
+        "UPDATE t SET a = 1",
+        "DELETE QUICK FROM t",
+        "TRUNCATE TABLE t",
+        "LOAD DATA INFILE 'x' INTO TABLE t",
+        "WITH c AS (SELECT 1) UPDATE t SET a = 1",
+        "WITH c AS (SELECT 1), d AS (SELECT 2) DELETE FROM t",
+    ] {
+        assert!(est_ecriture(e), "{e}");
+    }
+    for l in [
+        "SELECT 1",
+        "WITH pieces AS (SELECT 1) SELECT * FROM pieces",
+        "CREATE TABLE t (a INT, FOREIGN KEY (a) REFERENCES u(id) ON DELETE RESTRICT)",
+        "CREATE TABLE t (d DATETIME ON UPDATE CURRENT_TIMESTAMP(3))",
+        "CALL p()",
+        "last_insert_id invalide après INSERT companies",
+    ] {
+        assert!(!est_ecriture(l), "{l}");
+    }
+}
+
+#[test]
+fn tables() {
+    let cas: &[(&str, &[&str])] = &[
+        ("INSERT INTO prompts_x (a, b) VALUES (?, ?)", &["prompts_x"]),
+        ("INSERT prompts_x (a) VALUES (1)", &["prompts_x"]),
+        (
+            "INSERT LOW_PRIORITY INTO `prompts_x` VALUES (1)",
+            &["prompts_x"],
+        ),
+        ("REPLACE INTO kesh.versions_x SELECT 1", &["versions_x"]),
+        (
+            "UPDATE prompts_x p JOIN versions_x v ON v.prompt_id = p.id SET v.body = ?",
+            &["prompts_x", "versions_x"],
+        ),
+        ("UPDATE users t SET t.company_id = ?", &["users"]),
+        (
+            "DELETE v FROM versions_x v WHERE v.id = 1",
+            &["v", "versions_x"],
+        ),
+        ("TRUNCATE TABLE {table}", &["{table}"]),
+        ("UPDATE a, b AS bb SET a.x = 1", &["a", "b"]),
+        (
+            "UPDATE journal_entry_lines jel JOIN journal_entries je ON je.id = jel.entry_id SET jel.k = 1",
+            &["journal_entry_lines", "journal_entries"],
+        ),
+    ];
+    for (sql, attendu) in cas {
+        assert_eq!(tables_nommees(sql), *attendu, "{sql}");
+    }
+}
+
+#[test]
+fn set() {
+    assert_eq!(
+        colonnes_du_set(
+            "UPDATE cles_x SET revoked_at = NOW(3), version = version + 1 WHERE id = ?"
+        ),
+        Some(vec!["revoked_at".into(), "version".into()])
+    );
+    assert_eq!(
+        colonnes_du_set("UPDATE users t SET t.company_id = ? WHERE t.company_id = ?"),
+        Some(vec!["company_id".into()])
+    );
+    assert_eq!(
+        colonnes_du_set("UPDATE x SET a = COALESCE(b, c), d = 1"),
+        Some(vec!["a".into(), "d".into()])
+    );
+    assert_eq!(colonnes_du_set("INSERT INTO t VALUES (1)"), None);
+}
+
+#[test]
+fn ecritures_d_un_texte() {
+    const T: [&str; 2] = ["lots_x", "comptes_x"];
+    for (sql, attendu) in [
+        ("INSERT lots_x (a) VALUES (1)", &[("INSERT", "lots_x")][..]),
+        (
+            "DELETE l FROM lots_x l WHERE l.id = 1",
+            &[("DELETE", "lots_x")],
+        ),
+        (
+            "UPDATE autres_x a JOIN lots_x l ON l.id = a.id SET l.k = 1",
+            &[("UPDATE", "lots_x")],
+        ),
+        ("TRUNCATE TABLE `lots_x`", &[("TRUNCATE", "lots_x")]),
+        (
+            "prose, puis update low_priority COMPTES_X set a = 1",
+            &[("UPDATE", "comptes_x")],
+        ),
+        ("SELECT a FROM lots_x FOR UPDATE", &[]),
+        ("INSERT INTO autres_x SELECT a FROM lots_x", &[]),
+        ("INSERT INTO lots_x_archive VALUES (1)", &[]),
+    ] {
+        assert_eq!(ecritures_du_texte(sql, &T), attendu, "{sql}");
+    }
+}
+
+#[test]
+fn blocs() {
+    assert_eq!(retirer_commentaires_de_bloc("a /* b; */ c"), "a   c");
+    assert_eq!(retirer_commentaires_de_bloc("a /* b"), "a  ");
+    assert_eq!(retirer_commentaires_de_bloc("abc"), "abc");
 }

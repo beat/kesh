@@ -237,7 +237,7 @@
 			} else {
 				// `400 DUNNING_FEE_ACCOUNT_INVALID` ou `DUNNING_FEE_ACCOUNT_REQUIRED` (Story 90-3) :
 				// le message du serveur ; rien n'est enregistré, le sélecteur revient au compte enregistré.
-				feeAccountError = isApiError(e) ? e.message : i18nMsg('dunning-form-error', 'Échec de l’enregistrement.');
+				feeAccountError = isApiError(e) ? e.message : i18nMsg('dunning-form-error', "Échec de l'enregistrement.");
 				feeAccountChoice = feeAccountId === null ? '' : String(feeAccountId);
 			}
 		} finally {
@@ -299,7 +299,7 @@
 				await load();
 				mode = { kind: 'none' };
 			} else {
-				formError = isApiError(e) ? e.message : i18nMsg('dunning-form-error', 'Échec de l’enregistrement.');
+				formError = isApiError(e) ? e.message : i18nMsg('dunning-form-error', "Échec de l'enregistrement.");
 			}
 		} finally {
 			submitting = false;
@@ -358,7 +358,7 @@
 				toast.error(i18nMsg('dunning-settings-conflict', 'Les réglages ont changé entre-temps, rechargés.'));
 				await load();
 			} else {
-				graceError = isApiError(e) ? e.message : i18nMsg('dunning-form-error', 'Échec de l’enregistrement.');
+				graceError = isApiError(e) ? e.message : i18nMsg('dunning-form-error', "Échec de l'enregistrement.");
 			}
 		} finally {
 			graceSaving = false;
@@ -387,7 +387,7 @@
 		<section class="rounded-lg border border-border bg-white p-6 shadow-sm">
 			<h2 class="text-lg font-semibold">{i18nMsg('dunning-grace-heading', 'Période de grâce')}</h2>
 			<p class="mt-1 text-sm text-text-muted">
-				{i18nMsg('dunning-grace-help', 'Jours après l’échéance avant que le 1er rappel ne devienne éligible.')}
+				{i18nMsg('dunning-grace-help', "Jours après l'échéance avant que le 1er rappel ne devienne éligible.")}
 			</p>
 			<div class="mt-3 flex items-end gap-3">
 				<div>
@@ -497,7 +497,7 @@
 					<p class="font-medium">{i18nMsg('dunning-example-heading', 'Échéancier prévisionnel')}</p>
 					<ul class="mt-1 list-disc pl-5">
 						{#each example as ex (ex.level)}
-							<li>{i18nMsg('dunning-example-line', '{$level}. rappel proposé {$days} j après l’échéance', { level: ex.level, days: ex.days })}</li>
+							<li>{i18nMsg('dunning-example-line', "{$level}. rappel proposé {$days} j après l'échéance", { level: ex.level, days: ex.days })}</li>
 						{/each}
 					</ul>
 				</div>
@@ -505,7 +505,7 @@
 
 			<!-- Avertissement CGV (D13) -->
 			<p class="mt-4 rounded border border-warning/30 bg-warning/5 p-3 text-xs text-text-muted" data-testid="dunning-cgv-hint">
-				{i18nMsg('dunning-cgv-hint', 'Les frais de rappel ne sont exigibles qu’avec une base contractuelle (CGV). Ils sont compris dans le QR du rappel joint.')}
+				{i18nMsg('dunning-cgv-hint', "Les frais de rappel ne sont exigibles qu'avec une base contractuelle (CGV). Ils sont compris dans le QR du rappel joint.")}
 			</p>
 		</section>
 
@@ -518,7 +518,7 @@
 				<div class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
 					<div>
 						<label class="text-sm font-medium" for="{uid}-delay">{i18nMsg('dunning-delay-label', 'Délai (jours)')}</label>
-						<p class="text-xs text-text-muted">{i18nMsg('dunning-delay-help', 'Jours depuis l’étape précédente (échéance + grâce pour le 1er).')}</p>
+						<p class="text-xs text-text-muted">{i18nMsg('dunning-delay-help', "Jours depuis l'étape précédente (échéance + grâce pour le 1er).")}</p>
 						<Input id="{uid}-delay" type="number" min="0" step="1" bind:value={fDelay} data-testid="dunning-form-delay" class="w-32" />
 					</div>
 					<div>

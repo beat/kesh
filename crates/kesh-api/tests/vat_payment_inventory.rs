@@ -40,15 +40,12 @@
 //! tables non littéraux) et la remise à zéro de la démo (`kesh-seed`) — angles
 //! morts assumés : elles remplacent tout l'état par un état cohérent.
 
-#[path = "../../kesh-db/tests/lexique/mod.rs"]
-mod lexique;
-
 #[path = "common/source_assainie.rs"]
 mod assainissement;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use lexique::{
+use assainissement::lexique::{
     blocs_de_test, decouper, fonction_englobante, fonctions, neutraliser_echappements,
     racine_crates, sources,
 };

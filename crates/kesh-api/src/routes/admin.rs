@@ -1416,8 +1416,7 @@ mod tests {
     /// (`full_import`, `run_backup_and_restore`, et depuis la Story 31-1a
     /// `write_pre_import_backup`, qui porte l'appel de la sauvegarde
     /// pré-import), et PAS à celui de l'export (`full_export`). Lit ce
-    /// fichier, tronqué à la première ligne `#[cfg(test)]`, commentaires `//`
-    /// écartés ; une instruction court jusqu'au `;` suivant (rustfmt peut la
+    /// fichier par [`code_de_production`] ; une instruction court jusqu'au `;` suivant (rustfmt peut la
     /// couper) — d'où les fermetures `remplir` nommées **avant** l'appel.
     /// Assertion de montage : un appel de `check_schema_compat`, deux de
     /// `build_keshbackup`.
@@ -1476,16 +1475,25 @@ mod tests {
         }
     }
 
-    /// Code de production de ce fichier (avant la première ligne
-    /// `#[cfg(test)]`), lignes de commentaire `//` écartées — base des gardes
-    /// lexicales ci-dessous et du test 20.
+    /// Code de production de ce fichier, lu par le balayeur commun
+    /// (`crate::lexique`, #727) — base des gardes lexicales ci-dessous et du
+    /// test 20.
     fn code_de_production() -> String {
-        include_str!("admin.rs")
-            .lines()
-            .take_while(|l| l.trim() != "#[cfg(test)]")
-            .filter(|l| !l.trim_start().starts_with("//"))
-            .collect::<Vec<_>>()
-            .join("\n")
+        crate::lexique::code_de_production(include_str!("admin.rs"))
+    }
+
+    /// Le balayeur lit bien ce fichier (#727) : ni commentaire ni module de test,
+    /// les chaînes gardées, le code qui suit une chaîne `/*` compris.
+    #[test]
+    fn code_de_production_lit_le_code_et_lui_seul() {
+        let code = code_de_production();
+        assert!(code.contains("pub async fn full_export("));
+        assert!(!code.contains("fn code_de_production_lit_le_code_et_lui_seul"));
+        assert!(!code.lines().any(|l| l.trim_start().starts_with("//")));
+        let lu =
+            crate::lexique::code_de_production("fn f() { g(\"/*\"); a()?; /* b()? */ } // c()?\n");
+        assert_eq!(lu.matches('?').count(), 1, "{lu}");
+        assert!(lu.contains("\"/*\""), "{lu}");
     }
 
     /// Corps de la fonction `signature` (de sa ligne à la première ligne

@@ -181,7 +181,7 @@ const SITES_INDIRECTS: &[(&str, &str, &[&str])] = &[
 ];
 
 // Le parcours des fichiers de production, l'assainissement de la source
-// (`strip_line_comments`, `source_assainie`, `accolades_hors_chaines`) et le
+// (`source_assainie`, `accolades_hors_chaines`) et le
 // découpage des arguments (`args_de`) vivent dans `common/source_assainie.rs`
 // depuis la Story 35-8a1 (#431, D2), qui les partage avec la garde des acteurs
 // (`audit_acteur_garde.rs`). Leurs doc-comments, et les limites qu'ils
@@ -542,9 +542,7 @@ fn aucune_route_ne_derive_une_cle_de_code_hors_du_module_source_unique() {
     // ⚠️ **Ce que cette garde NE ferme PAS, et il faut le dire plutôt que de le
     // laisser croire** : elle est TEXTUELLE. Un alias d'import
     // (`use …::message_key as mk;`) ou une dérivation réécrite à la main
-    // (`format!("audit-log-action-{}", …)`) lui échappent, de même qu'un `//`
-    // placé dans une chaîne AVANT l'appel, qui tronque la ligne au masquage des
-    // commentaires. Elle attrape l'oubli et la reprise distraite — la forme la
+    // (`format!("audit-log-action-{}", …)`) lui échappent. Elle attrape l'oubli et la reprise distraite — la forme la
     // plus probable —, pas la contorsion délibérée.
 
     // ⚠️ `traduire_ou_replier` reste légitime : elle sert les en-têtes de colonne
@@ -663,6 +661,13 @@ pub fn production_apres_methode() -> i32 {
             "production_apres_mod_declare",
         ),
         ("bloc ordinaire", BLOC_ORDINAIRE, "production_apres_bloc"),
+        // #727 — ce que la lecture ligne à ligne ne voyait pas.
+        (
+            "chaîne qui porte `//` puis `/*` avant la production",
+            "#[cfg(test)] mod t { fn a() {} }\nconst U: &str = \"http://{h}\"; const V: &str = \"/*\"; \
+             fn production_apres_chaines() {}\n",
+            "production_apres_chaines",
+        ),
         (
             "bloc piégé par une accolade de chaîne ET un littéral de caractère",
             BLOC_AVEC_ACCOLADE_LITTERALE,
@@ -687,6 +692,13 @@ pub fn production_apres_methode() -> i32 {
              Source assainie :\n{assainie}"
         );
     }
+
+    // #727 — un site écrit dans un commentaire de bloc, imbriqué ou non, n'est pas lu.
+    assert!(
+        !source_assainie("fn f() {} /* a /* b */ NewAuditLogEntry::user( */\n")
+            .contains("NewAuditLogEntry"),
+        "⛔ un commentaire de bloc est lu comme de la production"
+    );
 
     // Et le contenu du bloc, lui, doit bien avoir disparu.
     assert!(
@@ -749,27 +761,6 @@ fn l_inventaire_compte_ce_que_le_fichier_annonce() {
          annonce « elles sont N » est lui-même un décompte, et il se périme comme \
          les autres — c'est arrivé."
     );
-}
-
-#[test]
-fn aucun_code_ne_contient_de_slash_qui_tromperait_le_masquage_des_commentaires() {
-    // ⚠️ `strip_line_comments` coupe à `//`. Un code qui en contiendrait serait
-    // tronqué **avant** l'extraction, et le site deviendrait invisible. Aucun
-    // code n'en porte aujourd'hui ; cette assertion empêche le premier d'arriver
-    // sans qu'on s'en aperçoive.
-    for (nom, liste) in [
-        ("ACTIONS", ACTIONS),
-        ("ENTITY_TYPES", ENTITY_TYPES),
-        ("ACTOR_TYPES", ACTOR_TYPES),
-    ] {
-        for code in liste {
-            assert!(
-                !code.contains('/'),
-                "⛔ « {code} » de {nom} contient « / » : le masquage des commentaires \
-                 tronquerait son site d'écriture, qui disparaîtrait de l'extraction."
-            );
-        }
-    }
 }
 
 #[test]

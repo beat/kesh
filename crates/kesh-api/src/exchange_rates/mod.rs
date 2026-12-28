@@ -432,7 +432,7 @@ fn reserver_le_tour_de_connexion(state: &AppState) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::util::code;
+    use crate::lexique::code_sans_chaines as code;
 
     fn d(y: i32, m: u32, j: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, j).unwrap()

@@ -201,7 +201,7 @@ settings-field-accounting-language = Accounting language
 layout-footer-disclaimer = Kesh v{ $version } — Free software (EUPL 1.2). The data does not replace a fiduciary.
 
 # Misc i18n (Story 2.4 review)
-loading = Loading...
+loading = Loading…
 settings-edit = Edit
 settings-edit-coming-soon = Editing coming soon
 settings-manage = Manage
@@ -622,6 +622,7 @@ journal-entries-reverse-settled-remedy = First undo everything done since, start
 journal-entries-reverse-settled-remedy-credit-note = An issued credit note cannot be cancelled: have this point checked before reversing.
 journal-entries-delete-blocked-reversed = This entry has been reversed: it can no longer be modified or deleted.
 journal-entries-edit-conflict = This entry was modified in the meantime: the page has been reloaded.
+journal-entries-number-conflict = Numbering conflict — please try again
 journal-entries-line-account-unusable = Account archived or not postable — replace it
 journal-entries-modify-blocked-fiscal-year-closed = The fiscal year of this entry is closed: its amounts stay fixed. Correct them with a reversal.
 journal-entries-modify-blocked-later-fiscal-year-closed = The later fiscal year "{ $name }" is closed (the nearest), and its balance sheet includes this entry: its amounts stay fixed while that year is closed. Correct them with a reversal; otherwise, an administrator reopens the later closed fiscal years, starting with the most recent.
@@ -730,7 +731,7 @@ contact-error-name-required = Name is required
 contact-error-name-too-long = The name has { $count } characters; 70 at most, the limit of the QR-bill and the bank.
 contact-error-person-name-too-long = First and last name have { $count } characters together, including the space; 70 at most, the limit of the QR-bill and the bank.
 contact-error-email-invalid = Invalid email format
-contact-error-ide-invalid = Invalid Swiss UID number (format or checksum)
+contact-error-ide-invalid = Invalid Swiss UID number (format or check digit)
 contact-error-payment-terms-days-range = The payment terms must be a whole number between 0 and 365 days
 contact-error-ide-duplicate = A contact with this UID number already exists
 contact-error-client-number-duplicate = A contact with this client number already exists

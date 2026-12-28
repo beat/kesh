@@ -1,9 +1,8 @@
 //! Story 85-3 (AC-9) — garde de source : toute facture **créée** par du code de
 //! production prend la règle des pièces neuves, `VatRounding::POUR_UNE_PIECE_NEUVE`.
 //!
-//! Lit chaque fichier `crates/*/src/**/*.rs` **jusqu'au premier `#[cfg(test)]` en
-//! colonne 0** (sans `trim()` : un `#[cfg(test)]` indenté, méthode d'aide d'un
-//! `impl`, couperait la lecture avant du code de production) ; ignore `tests/`.
+//! Lit le code de production de chaque fichier `crates/*/src/**/*.rs` (balayeur commun,
+//! `lexique/mod.rs`, #727 : ni commentaires, ni items `#[cfg(test)]`) ; ignore `tests/`.
 //! Chaque construction `NewInvoice {` (motif `NewInvoice\s*\{`, saut de ligne et
 //! absence d'espace compris) y doit porter, **dans son propre bloc** (accolades
 //! comptées jusqu'à la fermante), un champ `vat_rounding:` égal à la constante — un
@@ -14,6 +13,9 @@
 //! balayeur lui-même est éprouvé sur des formes écrites à la main.
 //!
 //! Sans base de données.
+
+#[path = "lexique/mod.rs"]
+mod lexique;
 
 use std::path::{Path, PathBuf};
 
@@ -28,16 +30,6 @@ fn fichiers_rs(dir: &Path, out: &mut Vec<PathBuf>) {
             out.push(p);
         }
     }
-}
-
-/// Le code de production d'un fichier : jusqu'au premier `#[cfg(test)]` en
-/// colonne 0.
-fn production(source: &str) -> String {
-    source
-        .lines()
-        .take_while(|l| !l.starts_with("#[cfg(test)]"))
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 /// Le verdict d'une construction `NewInvoice { … }`.
@@ -132,6 +124,17 @@ fn le_balayeur_reconnait_les_formes() {
     );
 }
 
+/// #727 — une construction qui suit un item de test (`lib.rs` en porte un en tête) est lue.
+#[test]
+fn la_production_qui_suit_un_item_de_test_est_lue() {
+    let source = "#[cfg(test)]\nmod lexique;\nfn f() { NewInvoice { lines: vec![] }; }\n\
+                  #[cfg(test)]\nmod tests { fn t() { NewInvoice { lines: vec![] }; } }\n";
+    assert_eq!(
+        constructions(&lexique::code_de_production(source)),
+        vec![(3, Verdict::Absent)]
+    );
+}
+
 #[test]
 fn toute_facture_creee_en_production_arrondit_par_taux() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -148,7 +151,7 @@ fn toute_facture_creee_en_production_arrondit_par_taux() {
     let mut appelants: Vec<String> = Vec::new();
     for f in &fichiers {
         let source = std::fs::read_to_string(f).expect("source lisible");
-        for (ligne, verdict) in constructions(&production(&source)) {
+        for (ligne, verdict) in constructions(&lexique::code_de_production(&source)) {
             let lieu = format!("{}:{ligne}", f.display());
             match verdict {
                 Verdict::PieceNeuve => appelants.push(lieu),

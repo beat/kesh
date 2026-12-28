@@ -71,7 +71,7 @@ export function providerFailedLabel(code: string, details?: unknown): string {
 			const d = details && typeof details === 'object' ? (details as Record<string, unknown>) : {};
 			return i18nMsg(
 				'provider-failed-counterparty-currency-mismatch',
-				'Cette règle désigne un compte tenu en { $accountCurrency } : elle ne s’applique qu’aux transactions en { $accountCurrency }, et celle-ci est en { $transactionCurrency }. Choisissez un compte en CHF ou dans la devise de la transaction.',
+				"Cette règle désigne un compte tenu en { $accountCurrency } : elle ne s'applique qu'aux transactions en { $accountCurrency }, et celle-ci est en { $transactionCurrency }. Choisissez un compte en CHF ou dans la devise de la transaction.",
 				{
 					accountCurrency: typeof d.accountCurrency === 'string' ? d.accountCurrency : '',
 					transactionCurrency: typeof d.transactionCurrency === 'string' ? d.transactionCurrency : '',
@@ -83,7 +83,7 @@ export function providerFailedLabel(code: string, details?: unknown): string {
 		case 'PROVIDER_TRANSACTION_ALREADY_POSTED':
 			return i18nMsg(
 				'provider-failed-already-posted',
-				'La transaction est déjà comptabilisée par une écriture existante : rien n’a été écrit. Rechargez la page et rattachez-la à cette écriture.',
+				"La transaction est déjà comptabilisée par une écriture existante : rien n'a été écrit. Rechargez la page et rattachez-la à cette écriture.",
 			);
 		// Story 39-11d2 (AC-4) — le cours mensuel retenu manque (frais ou règle sur un solde en
 		// devise, conversion entre deux devises étrangères, part en devise d'un paiement groupé) :
@@ -123,7 +123,7 @@ export function providerToReviewLabel(code: string): string | null {
 		case 'already_posted':
 			return i18nMsg(
 				'provider-review-already-posted',
-				'Déjà comptabilisée : une écriture porte déjà cette transaction. Rattachez la transaction à cette écriture, ne l’écrivez pas une seconde fois.',
+				"Déjà comptabilisée : une écriture porte déjà cette transaction. Rattachez la transaction à cette écriture, ne l'écrivez pas une seconde fois.",
 			);
 		default:
 			return null;

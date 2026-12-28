@@ -365,7 +365,7 @@ fn validate_optional_ide(raw: Option<String>) -> Result<Option<String>, AppError
         return Ok(None);
     }
     let che = CheNumber::new(trimmed).map_err(|_| {
-        AppError::Validation("Numéro IDE suisse invalide (format ou checksum)".into())
+        AppError::Validation("Numéro IDE suisse invalide (format ou chiffre de contrôle)".into())
     })?;
     Ok(Some(che.as_str().to_string()))
 }

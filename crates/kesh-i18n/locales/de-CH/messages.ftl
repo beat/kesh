@@ -201,7 +201,7 @@ settings-field-accounting-language = Buchhaltungssprache
 layout-footer-disclaimer = Kesh v{ $version } — Freie Software (EUPL 1.2). Die Daten ersetzen keine Treuhänderin oder keinen Treuhänder.
 
 # Misc i18n (Story 2.4 review)
-loading = Laden...
+loading = Laden…
 settings-edit = Bearbeiten
 settings-edit-coming-soon = Bearbeitung bald verfügbar
 settings-manage = Verwalten
@@ -622,6 +622,7 @@ journal-entries-reverse-settled-remedy = Machen Sie zuerst alles rückgängig, w
 journal-entries-reverse-settled-remedy-credit-note = Eine ausgestellte Gutschrift lässt sich nicht annullieren: Lassen Sie diesen Punkt prüfen, bevor Sie stornieren.
 journal-entries-delete-blocked-reversed = Diese Buchung wurde storniert: Sie kann weder geändert noch gelöscht werden.
 journal-entries-edit-conflict = Diese Buchung wurde inzwischen geändert: Die Detailansicht wurde neu geladen.
+journal-entries-number-conflict = Nummerierungskonflikt — bitte versuchen Sie es erneut
 journal-entries-line-account-unusable = Konto archiviert oder nicht bebuchbar — bitte ersetzen
 journal-entries-modify-blocked-fiscal-year-closed = Das Geschäftsjahr dieser Buchung ist abgeschlossen: Ihre Beträge bleiben fixiert. Korrigieren Sie sie durch eine Stornobuchung.
 journal-entries-modify-blocked-later-fiscal-year-closed = Das spätere Geschäftsjahr „{ $name }“ ist abgeschlossen (das nächstgelegene), und seine Bilanz enthält diese Buchung: Ihre Beträge bleiben fixiert, solange es abgeschlossen ist. Korrigieren Sie sie durch eine Stornobuchung; andernfalls eröffnet eine Administratorin oder ein Administrator die späteren abgeschlossenen Geschäftsjahre wieder, beginnend mit dem neuesten.
@@ -730,7 +731,7 @@ contact-error-name-required = Der Name ist erforderlich
 contact-error-name-too-long = Der Name hat { $count } Zeichen; höchstens 70, die Grenze der QR-Rechnung und der Bank.
 contact-error-person-name-too-long = Vor- und Nachname haben zusammen { $count } Zeichen, Leerzeichen inbegriffen; höchstens 70, die Grenze der QR-Rechnung und der Bank.
 contact-error-email-invalid = Ungültiges E-Mail-Format
-contact-error-ide-invalid = Ungültige schweizerische UID-Nummer (Format oder Prüfsumme)
+contact-error-ide-invalid = Ungültige schweizerische UID-Nummer (Format oder Prüfziffer)
 contact-error-payment-terms-days-range = Die Zahlungsfrist muss eine ganze Zahl zwischen 0 und 365 Tagen sein
 contact-error-ide-duplicate = Ein Kontakt mit dieser UID-Nummer existiert bereits
 contact-error-client-number-duplicate = Ein Kontakt mit dieser Kundennummer existiert bereits

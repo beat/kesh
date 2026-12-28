@@ -1417,7 +1417,7 @@ describe('v0200 — un bouton grisé dit pourquoi, un pays seul est refusé', ()
 
 	it('AC8 : entreprise sans raison sociale → le motif s’affiche dès l’ouverture (M9)', async () => {
 		await ouvrirEn('Entreprise');
-		grisePour('La raison sociale est obligatoire');
+		grisePour('Le nom est obligatoire');
 	});
 
 	it('AC8 : adresse partielle → le motif s’affiche près du bouton (M9)', async () => {
@@ -1439,7 +1439,7 @@ describe('v0200 — un bouton grisé dit pourquoi, un pays seul est refusé', ()
 		await ouvrirEn('Entreprise');
 		await saisir('form-name', 'Démo SA', 20);
 		await saisir('form-ide', 'CHE-12', 20);
-		grisePour('Numéro IDE suisse invalide');
+		grisePour('Numéro IDE suisse invalide (format ou chiffre de contrôle)');
 	});
 
 	it('AC8 : raison sociale de 71 → motif sous le champ seulement, jamais deux fois (M10)', async () => {

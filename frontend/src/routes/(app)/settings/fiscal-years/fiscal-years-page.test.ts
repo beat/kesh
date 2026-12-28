@@ -349,8 +349,8 @@ describe('clôture dans l’ordre (Story 15-12a, #543)', () => {
 		await fireEvent.click(await screen.findByTestId('fiscal-year-create-button'));
 		const nom = (await screen.findByLabelText('Nom')) as HTMLInputElement;
 		await fireEvent.input(nom, { target: { value: 'Exercice 2025' } });
-		await fireEvent.input(screen.getByLabelText('Début'), { target: { value: '2025-01-01' } });
-		await fireEvent.input(screen.getByLabelText('Fin'), { target: { value: '2025-12-31' } });
+		await fireEvent.input(screen.getByLabelText('Date de début'), { target: { value: '2025-01-01' } });
+		await fireEvent.input(screen.getByLabelText('Date de fin'), { target: { value: '2025-12-31' } });
 		await fireEvent.submit(nom.closest('form') as HTMLFormElement);
 
 		const alerte = await screen.findByRole('alert');
@@ -387,7 +387,7 @@ describe('clôture dans l’ordre (Story 15-12a, #543)', () => {
 		await fireEvent.click(await screen.findByTestId('fiscal-year-close-confirm'));
 
 		await waitFor(() => expect(vi.mocked(notifyError)).toHaveBeenCalledWith(serveur));
-		expect(vi.mocked(notifyError)).not.toHaveBeenCalledWith('Cet exercice est déjà clôturé');
+		expect(vi.mocked(notifyError)).not.toHaveBeenCalledWith('Cet exercice est déjà clôturé.');
 		expect(closeFiscalYearMock).toHaveBeenCalledWith(2);
 		// La liste se recharge.
 		await waitFor(() => expect(listFiscalYearsMock).toHaveBeenCalledTimes(2));
@@ -729,8 +729,8 @@ describe('exercices — dates en forme suisse (v0172, #880)', () => {
 		expect(row.textContent).toContain('31.12.2026');
 		expect(row.textContent).not.toContain('2026-01-01');
 		await fireEvent.click(screen.getByRole('button', { name: 'Renommer Exercice 2026' }));
-		await waitFor(() => expect(document.body.textContent).toMatch(/Début\s*01\.01\.2026/));
-		expect(document.body.textContent).toMatch(/Fin\s*31\.12\.2026/);
+		await waitFor(() => expect(document.body.textContent).toMatch(/Date de début\s*01\.01\.2026/));
+		expect(document.body.textContent).toMatch(/Date de fin\s*31\.12\.2026/);
 		expect(document.body.textContent).not.toContain('2026-12-31');
 	});
 });
@@ -796,7 +796,7 @@ describe('réévaluation des devises (37-5)', () => {
 		expect(bouton.disabled).toBe(false);
 		await fireEvent.click(bouton);
 		await waitFor(() => expect(vi.mocked(notifyError)).toHaveBeenCalledWith(serveur));
-		expect(vi.mocked(notifyError)).not.toHaveBeenCalledWith('Cet exercice est déjà clôturé');
+		expect(vi.mocked(notifyError)).not.toHaveBeenCalledWith('Cet exercice est déjà clôturé.');
 	});
 });
 

@@ -141,7 +141,7 @@ describe('page Créer des groupes', () => {
 		await fireEvent.click(screen.getByTestId('account-groups-confirm'));
 		const alert = await screen.findByTestId('account-groups-refusal');
 		expect(screen.getByTestId('account-groups-refusal-message').textContent).toContain(
-			'Les données ont été modifiées',
+			"La page n'est plus à jour.",
 		);
 		expect(screen.getByTestId('account-groups-refusal-step')).toBeTruthy();
 		expect(alert.textContent).toContain('compte');

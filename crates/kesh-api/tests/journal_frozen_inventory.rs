@@ -269,48 +269,10 @@ const APPELANTS_ATTRIBUTS: &[(&str, &str, &str)] = &[(
     "edit_permission au pas 8, sur les gestes en jeu, avant les contrôles de TVA et toute écriture",
 )];
 
-/// Les verbes d'écriture cherchés, **où qu'ils soient** dans le littéral (un
-/// littéral peut porter son verbe après un fragment).
-const VERBES: [&str; 5] = ["INSERT", "REPLACE", "UPDATE", "DELETE", "TRUNCATE"];
-
-/// Les `(verbe, table)` d'écriture qu'un texte porte sur l'une des [`TABLES`] —
-/// insensible à la casse, blancs et échappements compris.
-///
-/// Revue de code P1 (M2) : la reconnaissance de la forme est celle du dépôt,
-/// `kesh_db::sql_lexical` (`est_ecriture`, `tables_nommees`), et non une copie
-/// plus étroite : pour chaque verbe d'écriture du texte, au mot entier, la
-/// suite du texte depuis ce verbe est jugée comme un statement. Ainsi `INSERT`
-/// sans `INTO`, `DELETE alias FROM`, `UPDATE … JOIN journal_entries`, les
-/// modificateurs (`IGNORE`, `LOW_PRIORITY`, …) et `TRUNCATE` sont vus.
+/// Les `(verbe, table)` d'écriture qu'un texte porte sur l'une des [`TABLES`]
+/// (classeur du dépôt, `lexique/sql.rs`, revue de code P1, M2).
 fn ecritures_du_texte(texte: &str) -> Vec<(&'static str, &'static str)> {
-    use kesh_db::sql_lexical::{est_ecriture, tables_nommees};
-    let octets = texte.as_bytes();
-    let est_mot = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < octets.len() {
-        if !est_mot(octets[i]) || (i > 0 && est_mot(octets[i - 1])) {
-            i += 1;
-            continue;
-        }
-        let mut fin = i;
-        while fin < octets.len() && est_mot(octets[fin]) {
-            fin += 1;
-        }
-        let mot = &texte[i..fin];
-        if let Some(verbe) = VERBES.iter().find(|v| mot.eq_ignore_ascii_case(v)) {
-            let suite = &texte[i..];
-            if est_ecriture(suite) {
-                for nom in tables_nommees(suite) {
-                    if let Some(table) = TABLES.iter().find(|t| nom.eq_ignore_ascii_case(t)) {
-                        out.push((*verbe, *table));
-                    }
-                }
-            }
-        }
-        i = fin;
-    }
-    out
+    lexique::sql::ecritures_du_texte(texte, &TABLES)
 }
 
 /// Un site d'écriture : `(fichier, fonction, extrait)`.

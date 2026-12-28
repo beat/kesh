@@ -20,6 +20,9 @@
 //! chaque constante doit être trouvée (un comptage nul échoue). Mutation M20 : réécrire à
 //! un des sites le littéral au lieu de `OPEN_BATCH_LINE_SQL`.
 
+#[path = "lexique/mod.rs"]
+mod lexique;
+
 use std::path::{Path, PathBuf};
 
 /// Les sites de niveau lot admis pour `status = 'generated'` sans `pb.` :
@@ -57,14 +60,6 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
         {
             out.push(chemin);
         }
-    }
-}
-
-/// Le texte de production d'une source : coupé au premier module de test.
-fn production(texte: &str) -> &str {
-    match texte.find("#[cfg(test)]") {
-        Some(p) => &texte[..p],
-        None => texte,
     }
 }
 
@@ -129,11 +124,10 @@ fn occurrences() -> Vec<(String, usize, String, &'static str)> {
             .expect("sous crates/")
             .display()
             .to_string();
-        let lignes: Vec<&str> = production(&texte).lines().collect();
+        // Balayeur commun (#727) : sans commentaires ni tests, lignes conservées.
+        let code = lexique::code_de_production(&texte);
+        let lignes: Vec<&str> = code.lines().collect();
         for (n, ligne) in lignes.iter().enumerate() {
-            if ligne.trim_start().starts_with("//") {
-                continue;
-            }
             let norm = normaliser(ligne);
             let decl = || declaration_englobante(&lignes, n);
             if norm.contains("pb.status = 'generated'") {

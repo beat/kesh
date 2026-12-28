@@ -29,6 +29,10 @@ pub mod helpers;
 pub mod horloge;
 pub mod http_client;
 pub mod inbox_import;
+// Le balayeur commun des gardes lexicales (#727), partagé avec `tests/`.
+#[cfg(test)]
+#[path = "../../kesh-db/tests/lexique/mod.rs"]
+pub(crate) mod lexique;
 pub mod logging;
 pub mod mail;
 pub mod mcp;

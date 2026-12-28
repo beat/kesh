@@ -206,7 +206,7 @@
 	/** Le message d'un code existant, tel que le donne l'écran du plan ; sinon celui du serveur. */
 	function refusalMessage(code: string, message: string): string {
 		if (code === 'OPTIMISTIC_LOCK_CONFLICT') {
-			return i18nMsg('accounts-error-stale', 'Les données ont été modifiées. Rechargez la page.');
+			return i18nMsg('accounts-error-stale', "La page n'est plus à jour. Rechargez-la avant de réessayer.");
 		}
 		if (code === 'RESOURCE_CONFLICT') {
 			return i18nMsg('accounts-error-number-exists', 'Ce numéro de compte existe déjà.');

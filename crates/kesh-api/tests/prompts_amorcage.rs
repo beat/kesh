@@ -9,23 +9,15 @@
 //! d'exécution (`onboarding_audit_e2e.rs`, `test_endpoints_e2e.rs`). Patron
 //! de `auto_backup::tests::lancement_par_main_seulement`.
 //!
-//! ⚠️ **Limite assumée** de [`code`] : lecture ligne à ligne ; seules les
-//! lignes entières commençant par `//` sont écartées, et la lecture s'arrête à
-//! la première ligne `#[cfg(test)]` — `main.rs` n'en porte aucune (assertion
-//! ci-dessous), la troncature y est donc sans effet.
+//! [`code`] est le balayeur commun (`lexique::code_sans_chaines`, #727) : ni
+//! commentaires, ni tests, ni contenu des chaînes.
+
+#[path = "../../kesh-db/tests/lexique/mod.rs"]
+mod lexique;
+
+use lexique::code_sans_chaines as code;
 
 const MAIN: &str = include_str!("../src/main.rs");
-
-/// Lignes de code d'un fichier, commentaires `//` écartés, tronqué au premier
-/// `#[cfg(test)]`.
-fn code(source: &str) -> String {
-    source
-        .lines()
-        .take_while(|l| l.trim() != "#[cfg(test)]")
-        .filter(|l| !l.trim_start().starts_with("//"))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
 
 /// La position de l'unique occurrence de `jeton` dans `texte`, ou un échec
 /// qui dit combien il y en a.
@@ -93,7 +85,13 @@ fn amorcage_au_demarrage_temoins() {
         "amorcer_standards(",
         "build_router("
     ));
-    // Témoin de la troncature des commentaires, factice dit tel.
+    // Témoins du retrait des commentaires et des chaînes, factices dits tels.
+    assert_eq!(
+        code("fn f() { g(\"/*\"); amorcer_standards(p); /* amorcer_standards(p) */ }")
+            .matches("amorcer_standards(")
+            .count(),
+        1
+    );
     assert_eq!(
         code("// amorcer_standards(&pool, STANDARDS)\nfn f() {}")
             .matches("amorcer_standards(")

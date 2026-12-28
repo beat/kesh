@@ -56,7 +56,7 @@ const SERVER_RESOLVED_CODES = new Set([
  */
 export function pdfErrorMessage(err: unknown, generic?: string): string {
 	if (!isApiError(err)) {
-		return generic ?? i18nMsg('invoice-pdf-error-generic', 'Erreur lors du téléchargement du PDF');
+		return generic ?? i18nMsg('invoice-pdf-error-generic', 'Erreur lors du téléchargement du PDF.');
 	}
 	if (SERVER_RESOLVED_CODES.has(err.code)) return err.message;
 	// Story 35-2a (#955, D1) — le refus « pas prête » est résolu par le serveur,

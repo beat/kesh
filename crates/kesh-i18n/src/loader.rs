@@ -828,7 +828,8 @@ mod tests {
     /// (`crates/kesh-api/tests/textes_coherents.rs`).
     ///
     /// Les manques s'accumulent ; le test n'échoue qu'une fois, avec leur décompte. La
-    /// garde générale (toute clé appelée par le code existe au catalogue) est #1406.
+    /// garde générale (toute clé appelée par le code existe au catalogue) est
+    /// `crates/kesh-api/tests/i18n_cles_au_catalogue.rs` (#1406).
     #[test]
     fn cles_de_1348_traduites_dans_les_quatre_locales() {
         const CLES_1348: [&str; 21] = [

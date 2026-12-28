@@ -201,7 +201,7 @@ settings-field-accounting-language = Lingua contabile
 layout-footer-disclaimer = Kesh v{ $version } — Software libero (EUPL 1.2). I dati non sostituiscono una fiduciaria.
 
 # Misc i18n (Story 2.4 review)
-loading = Caricamento...
+loading = Caricamento…
 settings-edit = Modificare
 settings-edit-coming-soon = Modifica presto disponibile
 settings-manage = Gestire
@@ -622,6 +622,7 @@ journal-entries-reverse-settled-remedy = Annullate prima tutto ciò che è stato
 journal-entries-reverse-settled-remedy-credit-note = Una nota di credito emessa non si annulla: fate verificare questo punto prima di stornare.
 journal-entries-delete-blocked-reversed = Questa scrittura è stata stornata: non può più essere modificata né eliminata.
 journal-entries-edit-conflict = Questa scrittura è stata modificata nel frattempo: la scheda è stata ricaricata.
+journal-entries-number-conflict = Conflitto di numerazione — si prega di riprovare
 journal-entries-line-account-unusable = Conto archiviato o non imputabile — da sostituire
 journal-entries-modify-blocked-fiscal-year-closed = L’esercizio di questa scrittura è chiuso: i suoi importi restano bloccati. Correggeteli con uno storno.
 journal-entries-modify-blocked-later-fiscal-year-closed = L’esercizio successivo « { $name } » è chiuso (il più vicino), e il suo bilancio riprende questa scrittura: i suoi importi restano bloccati finché lo è. Correggeteli con uno storno; altrimenti, un amministratore riapre gli esercizi successivi chiusi, cominciando dal più recente.
@@ -730,7 +731,7 @@ contact-error-name-required = Il nome è obbligatorio
 contact-error-name-too-long = Il nome ha { $count } caratteri; al massimo 70, il limite della QR-fattura e della banca.
 contact-error-person-name-too-long = Nome e cognome hanno insieme { $count } caratteri, spazio compreso; al massimo 70, il limite della QR-fattura e della banca.
 contact-error-email-invalid = Formato e-mail non valido
-contact-error-ide-invalid = Numero IDI svizzero non valido (formato o checksum)
+contact-error-ide-invalid = Numero IDI svizzero non valido (formato o cifra di controllo)
 contact-error-payment-terms-days-range = Il termine di pagamento deve essere un numero intero tra 0 e 365 giorni
 contact-error-ide-duplicate = Esiste già un contatto con questo numero IDI
 contact-error-client-number-duplicate = Esiste già un contatto con questo numero cliente

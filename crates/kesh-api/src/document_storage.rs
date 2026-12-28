@@ -802,6 +802,7 @@ pub(crate) fn restore_document(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lexique::code_sans_chaines;
 
     /// Un répertoire temporaire propre au test (#1111) : unique par exécution,
     /// effacé à la chute du [`tempfile::TempDir`]. Le sous-chemin `docs`
@@ -1314,9 +1315,40 @@ mod tests {
         )));
     }
 
+    /// Le code de production de `texte` appelle-t-il `appel`, hors de sa définition ?
+    fn appelle_hors_definition(appel: &regex::Regex, texte: &str) -> bool {
+        let code = code_sans_chaines(texte);
+        appel
+            .find_iter(&code)
+            .any(|m| !code[..m.start()].ends_with("fn "))
+    }
+
+    /// Assertion de montage (#727) : l'appel qui suit une chaîne `/*` ou un item de
+    /// test est vu ; un commentaire de bloc, une chaîne et un test ne comptent pas.
+    #[test]
+    fn appelle_hors_definition_lit_le_code_et_lui_seul() {
+        let appel = regex::Regex::new(r"\bstore_document\(").unwrap();
+        for (texte, attendu) in [
+            ("fn f() { g(\"/*\"); store_document(d); }\n", true),
+            (
+                "#[cfg(test)]\nuse a::b;\nfn f() { store_document(d); }\n",
+                true,
+            ),
+            ("/* a\nstore_document(d) */\nfn f() {}\n", false),
+            ("fn f() { g(\"store_document(d)\"); }\n", false),
+            (
+                "#[cfg(test)]\nmod t { fn f() { store_document(d); } }\n",
+                false,
+            ),
+            ("pub fn store_document(d: D) {}\n", false),
+        ] {
+            assert_eq!(appelle_hors_definition(&appel, texte), attendu, "{texte}");
+        }
+    }
+
     /// AC2 — inventaire clos des **écrivains** du dossier des documents : dans
-    /// le code de production de tous les crates (`src/`, avant la première
-    /// ligne `#[cfg(test)]`, lignes `//` écartées), les appelants de
+    /// le code de production de tous les crates (`src/`, lu par le balayeur
+    /// commun, `crate::lexique`, #727), les appelants de
     /// `store_document(` (ou `store_document_synchronise(`), ou de `ecrire_le_fichier(` qui l'enveloppe pour les pièces
     /// d'une écriture et le PDF d'origine d'une facture, sont exactement `inbox_import.rs`, depuis la Story 115-1
     /// `routes/invoice_original_pdf.rs`, `routes/issued_invoice_pdf.rs`, depuis la Story 84-6a
@@ -1344,12 +1376,7 @@ mod tests {
         let mut appelants: Vec<String> = Vec::new();
         for f in fichiers {
             let texte = std::fs::read_to_string(&f).unwrap();
-            let appelle = texte
-                .lines()
-                .take_while(|l| l.trim() != "#[cfg(test)]")
-                .filter(|l| !l.trim_start().starts_with("//"))
-                .any(|l| appel.is_match(l) && !l.contains("fn "));
-            if appelle {
+            if appelle_hors_definition(&appel, &texte) {
                 let rel = f
                     .strip_prefix(crates)
                     .unwrap()
@@ -1395,12 +1422,7 @@ mod tests {
         let mut vus: Vec<(String, bool)> = Vec::new();
         for f in fichiers {
             let texte = std::fs::read_to_string(&f).unwrap();
-            let production: String = texte
-                .lines()
-                .take_while(|l| l.trim() != "#[cfg(test)]")
-                .filter(|l| !l.trim_start().starts_with("//"))
-                .map(|l| format!("{l}\n"))
-                .collect();
+            let production = code_sans_chaines(&texte);
             for m in appel.find_iter(&production) {
                 let avant = &production[..m.start()];
                 if avant.ends_with("fn ") {
