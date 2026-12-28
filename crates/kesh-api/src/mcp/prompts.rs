@@ -24,7 +24,6 @@ use std::time::Instant;
 
 use crate::mcp::EtatMcp;
 use crate::mcp::textes;
-use crate::services::acces::Portee;
 use crate::services::cles_mcp::CleMcpAuthentifiee;
 use crate::services::prompts_mcp::{
     self, AccuseServi, ErreurPrompts, PromptServi, RefusProposition,
@@ -36,20 +35,13 @@ mod scelle {
 }
 
 /// Un prompt servi par `prompts/get` — amendé en connaissance de cause par la
-/// 32-10a-ii (C-32-6-23) : des textes lus en base, à travers le service.
+/// 32-10a-ii (C-32-6-23) : des textes lus en base, à travers le service, qui exige
+/// la portée (`prompts_mcp::EXIGENCE_PROMPTS`).
 pub trait McpPrompt: scelle::Scelle + Send + Sync + 'static {
     /// Nom unique dans la société.
     fn nom(&self) -> &str;
     /// Description servie à `prompts/list` et `prompts/get`.
     fn description(&self) -> &str;
-    /// Les arguments déclarés : aucun en 0.16.0 (C-32-10a-10).
-    fn arguments(&self) -> &'static [&'static str] {
-        &[]
-    }
-    /// La portée exigée pour lister ou obtenir le prompt (C-32-10a-16).
-    fn portee(&self) -> Portee {
-        Portee::BooksRead
-    }
     /// Le texte du prompt, premier message de `prompts/get` — sans argument.
     fn rendre(&self) -> &str;
 }
@@ -117,7 +109,8 @@ impl ListePrompts {
                 serde_json::json!({
                     "name": p.nom(),
                     "description": p.description(),
-                    "arguments": p.arguments(),
+                    // Aucun argument déclaré (C-32-10a-10).
+                    "arguments": [],
                 })
             })
             .collect();
