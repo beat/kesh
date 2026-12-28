@@ -31,10 +31,11 @@ use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::journal_entry::Journal;
 use kesh_db::entities::{JournalEntryWithLines, NewJournalEntry, NewJournalEntryLine};
 use kesh_db::errors::{DbError, map_db_error};
-use kesh_db::repositories::journal_entries;
+use kesh_db::repositories::{fiscal_years, journal_entries, project_reassignment};
 use kesh_db::retry::is_deadlock_error;
 use kesh_db::test_fixtures::{
-    SeededCompany, attendre_une_requete_en_cours, seed_accounting_company,
+    SeededCompany, attendre_des_requetes_en_cours_depuis, attendre_une_requete_en_cours,
+    seed_accounting_company,
 };
 use rust_decimal_macros::dec;
 use sqlx::MySqlPool;
@@ -604,6 +605,81 @@ async fn update_waits_for_a_concurrent_close_of_a_later_year_then_refuses(pool: 
         description_de(&pool, e.entry.id).await,
         ("origine".to_string(), e.entry.version)
     );
+}
+
+/// Story 124-5 (#1218) — une pièce a des écritures dans A et C, un exercice
+/// ouvert B les sépare, D est clos. Une modification d'écriture tient B, puis
+/// demande les postérieurs (C, D) : ses deux requêtes, jouées ici à la main,
+/// dans leur ordre. Le changement de compte analytique, lancé entre les deux,
+/// attend B **sans tenir C** : chacun finit, aucun interblocage.
+///
+/// ⛔ **Tue** l'ordre A, C, B, D : le geste tiendrait C en attendant B, la
+/// modification tiendrait B en demandant C, et l'une des deux rendrait 1213.
+#[sqlx::test(migrations = "./test-schema")]
+async fn reassignment_locks_an_intermediate_open_year_in_date_order(pool: MySqlPool) {
+    let s = societe(&pool).await;
+    let n = annee();
+    let b = exercice(&pool, &s, "Exercice B", n + 1, "Open").await;
+    let c = exercice(&pool, &s, "Exercice C", n + 2, "Open").await;
+    let en_a = ecriture(&pool, &s, s.fiscal_year_id, passe(3, 1)).await;
+    let en_c = ecriture(&pool, &s, c, d(n + 2, 3, 1)).await;
+    exercice(&pool, &s, "Exercice D", n + 3, "Closed").await;
+    let ensemble: Vec<project_reassignment::LockedEntry> = [&en_a, &en_c]
+        .into_iter()
+        .map(|e| project_reassignment::LockedEntry {
+            id: e.entry.id,
+            fiscal_year_id: e.entry.fiscal_year_id,
+            entry_date: e.entry.entry_date,
+        })
+        .collect();
+
+    // La modification, première requête : l'exercice de son écriture.
+    let mut modification = pool.begin().await.unwrap();
+    let debut_b: NaiveDate = sqlx::query_scalar(
+        "SELECT start_date FROM fiscal_years WHERE id = ? AND company_id = ? FOR UPDATE",
+    )
+    .bind(b)
+    .bind(s.company_id)
+    .fetch_one(&mut *modification)
+    .await
+    .unwrap();
+
+    let geste = {
+        let pool = pool.clone();
+        let cid = s.company_id;
+        tokio::spawn(async move {
+            let mut tx = pool.begin().await.map_err(map_db_error)?;
+            let exposition =
+                project_reassignment::period_exposure_in_tx(&mut tx, cid, &ensemble, None).await?;
+            tx.commit().await.map_err(map_db_error)?;
+            Ok::<_, DbError>(exposition)
+        })
+    };
+    assert!(
+        attendre_des_requetes_en_cours_depuis(
+            &pool,
+            &["fiscal_years", "FOR UPDATE"],
+            1,
+            100,
+            || geste.is_finished()
+        )
+        .await,
+        "le geste doit attendre l'exercice B"
+    );
+
+    // La modification, seconde requête : les exercices postérieurs.
+    let posterieur =
+        fiscal_years::find_later_closed_in_tx(&mut modification, s.company_id, debut_b).await;
+    // Son verrou rendu, le geste finit : son issue se lit dans les deux cas.
+    modification.rollback().await.unwrap();
+    let exposition = geste.await.unwrap();
+
+    let posterieur =
+        posterieur.expect("la modification ne doit pas être victime d'un interblocage");
+    assert_eq!(posterieur.expect("D est clos").name, "Exercice D");
+    let exposition = exposition.expect("le geste ne doit pas être victime d'un interblocage");
+    assert_eq!(exposition.entry_count, 2);
+    assert_eq!(exposition.fiscal_years, vec!["Exercice D".to_string()]);
 }
 
 /// Story 15-8b (#532), AC 5 — le pendant `DELETE` : une contre-passation **en

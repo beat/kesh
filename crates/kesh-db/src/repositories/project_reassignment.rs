@@ -35,8 +35,9 @@
 //! 5. le compte visé (`projects::validate_taggable_in_tx`), **seulement s'il
 //!    diffère** du compte actuel de la pièce ;
 //! 6. les exercices des écritures qui changeraient, **tous** `FOR UPDATE` par
-//!    `start_date` croissant, leur statut lu sous ce verrou ; **puis**, pour
-//!    chacun resté ouvert, l'exercice postérieur clos, verrouillé
+//!    `start_date` croissant, leur statut lu sous ce verrou, avec, à leur date,
+//!    les exercices ouverts qui les séparent du postérieur clos (#1218) ;
+//!    **puis**, pour chacun resté ouvert, ce postérieur clos
 //!    ([`fiscal_years::find_later_closed_in_tx`]) ;
 //!    6 bis. (Story 88-1b, AC-8) une écriture qui changerait, **gelée
 //!    complètement** à sa date → `409 ACCOUNT_FROZEN` ([`refuse_if_frozen`],
@@ -420,8 +421,10 @@ pub struct EntryGelFacts {
 /// **La** lecture des faits de gel d'un ensemble d'écritures (Story 82-2a,
 /// AC-4), sous les verrous du patron, **dans cet ordre** :
 ///
-/// 1. (a) les exercices de **toutes** les écritures, `FOR UPDATE` par
-///    `start_date` croissant, leur statut et leur nom lus sous ce verrou ;
+/// 1. (a) les exercices de **toutes** les écritures, `FOR UPDATE` un par un par
+///    `start_date` croissant, leur statut et leur nom lus sous ce verrou ; dans
+///    la même suite, à leur date, les exercices que (b) examinera (Story 124-5,
+///    #1218 : un exercice ouvert entre deux exercices de l'ensemble compris) ;
 /// 2. (b) pour chaque exercice resté ouvert, le plus proche exercice postérieur
 ///    clos ([`fiscal_years::find_later_closed_in_tx`], verrouillante) ;
 /// 3. les bornes de gel des comptes de **toutes** les lignes `lines`
@@ -434,11 +437,6 @@ pub struct EntryGelFacts {
 /// `books_locked_through` est la borne lue sous la sentinelle par l'appelant.
 /// Une écriture dont l'exercice est clos ne cherche pas d'exercice postérieur
 /// (le sien est la cause).
-///
-/// ⚠️ Réserve héritée (revue P2 de la 36-16a, P2-1, #1218) : un exercice
-/// intermédiaire, sans écriture de l'ensemble, n'est verrouillé qu'en (b), par
-/// le balayage de `find_later_closed_in_tx` ; un cycle avec un `PUT` y est
-/// possible, détecté par InnoDB et rejoué par la route.
 ///
 /// 4. (Story 84-2, AC-5, C-2-18) les faits des décomptes de TVA de toutes les
 ///    écritures et de leurs dates, par la lecture unique
@@ -459,37 +457,40 @@ pub async fn entry_gel_facts_in_tx(
     fy_ids.sort_unstable();
     fy_ids.dedup();
 
-    // L'ordre des verrous se lit sur `start_date`, par une lecture ordinaire :
-    // la date de début d'un exercice qui porte des écritures ne change pas.
-    let mut ordered: Vec<(i64, NaiveDate)> = Vec::new();
+    // Les exercices de la société depuis le premier de l'ensemble, dans l'ordre
+    // des verrous : une lecture ordinaire (la date de début d'un exercice qui
+    // porte des écritures ne change pas), qui dit l'ordre, jamais un statut.
+    let mut candidats: Vec<i64> = Vec::new();
     if !fy_ids.is_empty() {
         let sql = format!(
-            "SELECT id, start_date FROM fiscal_years WHERE company_id = ? AND id IN ({})",
+            "SELECT id FROM fiscal_years WHERE company_id = ? AND start_date >= \
+             (SELECT MIN(start_date) FROM fiscal_years WHERE company_id = ? AND id IN ({})) \
+             ORDER BY start_date, id",
             placeholders(fy_ids.len())
         );
-        let mut q = sqlx::query_as::<_, (i64, NaiveDate)>(&sql).bind(company_id);
+        let mut q = sqlx::query_scalar::<_, i64>(&sql)
+            .bind(company_id)
+            .bind(company_id);
         for id in &fy_ids {
             q = q.bind(id);
         }
-        ordered = q.fetch_all(&mut **tx).await.map_err(map_db_error)?;
-        ordered.sort_by_key(|(id, start)| (*start, *id));
+        candidats = q.fetch_all(&mut **tx).await.map_err(map_db_error)?;
     }
 
-    // (a) Tous les exercices de l'ensemble, verrouillés par `start_date`
-    //     croissant, leur statut lu sous ce verrou — avant toute recherche
-    //     d'exercice postérieur, pour que l'ordre des verrous reste celui de la
-    //     clôture (revue P1, A-5).
-    //     ⚠️ Réserve (revue P2, P2-1, #1218) : l'ordre est croissant sur les
-    //     exercices de l'ENSEMBLE, non sur les exercices intermédiaires. Un
-    //     exercice ouvert situé entre deux exercices de l'ensemble, sans écriture
-    //     de la pièce, n'est verrouillé qu'en (b), par le balayage de
-    //     `find_later_closed_in_tx` — après l'exercice suivant de l'ensemble. Un
-    //     `PUT` d'écriture dans cet exercice intermédiaire peut alors former un
-    //     cycle avec le geste ; InnoDB le détecte, et la route le rejoue
-    //     (`retry_on_deadlock`, `Rejouee`) : un rejeu, jamais une écriture
-    //     fausse.
+    // (a) Un par un, par `start_date` croissant : les exercices de l'ensemble,
+    //     leur statut lu sous ce verrou, ET ceux que la recherche (b) examinera
+    //     — après un exercice de l'ensemble resté ouvert, tous jusqu'au premier
+    //     clos compris (Story 124-5, #1218). Le parcours de (b) ne trouve donc
+    //     que des lignes déjà tenues : l'ordre reste celui de la clôture et de la
+    //     modification d'une écriture, exercice intermédiaire compris. Rien de
+    //     plus n'est verrouillé qu'avant : seul l'ordre change.
     let mut locked_years: Vec<(i64, String, NaiveDate, bool)> = Vec::new();
-    for (fy_id, _) in &ordered {
+    let mut cherche_un_clos = false;
+    for fy_id in candidats {
+        let de_l_ensemble = fy_ids.binary_search(&fy_id).is_ok();
+        if !de_l_ensemble && !cherche_un_clos {
+            continue;
+        }
         let (name, start_date, status): (String, NaiveDate, String) = sqlx::query_as(
             "SELECT name, start_date, status FROM fiscal_years \
              WHERE id = ? AND company_id = ? FOR UPDATE",
@@ -500,12 +501,16 @@ pub async fn entry_gel_facts_in_tx(
         .await
         .map_err(map_db_error)?
         .ok_or_else(|| DbError::Invariant(format!("exercice {fy_id} introuvable")))?;
-        locked_years.push((*fy_id, name, start_date, status == "Closed"));
+        let clos = status == "Closed";
+        cherche_un_clos = !clos && (cherche_un_clos || de_l_ensemble);
+        if de_l_ensemble {
+            locked_years.push((fy_id, name, start_date, clos));
+        }
     }
 
     // (b) Pour chaque exercice resté ouvert, le plus proche exercice postérieur
-    //     clos (lecture verrouillante). L'exercice exposé est nommé par
-    //     l'exercice **clos en cause** — le sien, ou ce postérieur —, comme le
+    //     clos (lecture verrouillante, qui tient aussi les intervalles).
+    //     L'exercice exposé est nommé par l'exercice **clos en cause** — le sien, ou ce postérieur —, comme le
     //     garde de la modification d'une écriture (`journal_entries.rs`,
     //     `LaterFiscalYearClosed { fiscal_year_name: later.name }`).
     //     Résultat par exercice : `(id, nom, début, clos, postérieur clos)`.
