@@ -4345,6 +4345,144 @@ async fn compte_miroir_s_applique_sur_une_base_0_20_0(pool: MySqlPool) {
         .expect("second démarrage");
 }
 
+/// Version de la migration du compte de versement Stripe (Story 40-7b).
+const STRIPE_VERSION: i64 = 20261120000003;
+
+/// La définition d'une table, contraintes et index compris.
+async fn definition_de(pool: &MySqlPool, table: &str) -> String {
+    sqlx::query_as::<_, (String, String)>(&format!("SHOW CREATE TABLE {table}"))
+        .fetch_one(pool)
+        .await
+        .unwrap()
+        .1
+}
+
+/// #1557 — une base qui porte déjà un compte **PayPal** (migration
+/// `20261120000001`) monte avec `20261120000003_stripe_import` : chaque compte
+/// bancaire garde ses colonnes, aucun compte de versement n'est posé. Le même
+/// fichier, **rejoué hors sqlx**, ne change ni la table ni les lignes : c'est la
+/// preuve rejouable du verdict `yes` de `docs/migrations-idempotence-audit.md`.
+/// Montage résolu par version (P6), assertion de montage sur la colonne absente.
+#[sqlx::test(migrations = false)]
+async fn stripe_la_montee_garde_les_comptes_paypal_et_se_rejoue(pool: MySqlPool) {
+    let avant_stripe = common::migrations_before(STRIPE_VERSION, "stripe_import");
+    apply_migrations_up_to(&pool, avant_stripe)
+        .await
+        .expect("apply_migrations_up_to(avant stripe_import) failed");
+    let colonnes = colonnes_de(&pool, "bank_accounts").await;
+    assert!(
+        colonnes.iter().any(|c| c == "provider")
+            && !colonnes.iter().any(|c| c == "payout_bank_account_id"),
+        "assertion de montage : PayPal posé, Stripe non : {colonnes:?}"
+    );
+
+    let company_id: i64 = sqlx::query_scalar(
+        "INSERT INTO companies (name, address, org_type, accounting_language, instance_language) \
+         VALUES ('Essai SA', 'Rue 1, 1000 Lausanne', 'Pme', 'FR', 'FR') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let compte = |numero: &'static str, genre: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "INSERT INTO accounts (company_id, number, name, account_type, postable) \
+                 VALUES (?, ?, 'Compte d''essai', ?, TRUE) RETURNING id",
+            )
+            .bind(company_id)
+            .bind(numero)
+            .bind(genre)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let banque = compte("1020", "Asset").await;
+    let paypal = compte("1060", "Asset").await;
+    let frais = compte("6940", "Expense").await;
+    let banque_id: i64 = sqlx::query_scalar(
+        "INSERT INTO bank_accounts (company_id, bank_name, iban, is_primary, journal_account_id) \
+         VALUES (?, 'Banque', 'CH9300762011623852957', TRUE, ?) RETURNING id",
+    )
+    .bind(company_id)
+    .bind(banque)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let paypal_id: i64 = sqlx::query_scalar(
+        "INSERT INTO bank_accounts (company_id, bank_name, is_primary, journal_account_id, \
+         provider, provider_account, fee_account_id) \
+         VALUES (?, 'PayPal', FALSE, ?, 'paypal', 'PayPal essai', ?) RETURNING id",
+    )
+    .bind(company_id)
+    .bind(paypal)
+    .bind(frais)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let avant = empreinte(&pool, "bank_accounts", &colonnes).await;
+    assert_eq!(avant.len(), 2);
+
+    apply_migrations_up_to(&pool, avant_stripe + 1)
+        .await
+        .expect("montée de stripe_import");
+    assert_eq!(empreinte(&pool, "bank_accounts", &colonnes).await, avant);
+    let poses = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM bank_accounts WHERE payout_bank_account_id IS NOT NULL",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(poses().await, 0, "aucun compte de versement posé");
+
+    // La contrainte neuve est active : un compte PayPal ne la porte pas.
+    let refus = sqlx::query("UPDATE bank_accounts SET payout_bank_account_id = ? WHERE id = ?")
+        .bind(banque_id)
+        .bind(paypal_id)
+        .execute(&pool)
+        .await
+        .expect_err("un compte PayPal n'a pas de compte de versement");
+    assert!(
+        refus
+            .to_string()
+            .contains("chk_bank_accounts_payout_stripe"),
+        "{refus}"
+    );
+
+    // Le fichier rejoué tel quel, avec un compte Stripe qui porte la colonne.
+    sqlx::query(
+        "INSERT INTO bank_accounts (company_id, bank_name, is_primary, journal_account_id, \
+         provider, provider_account, payout_bank_account_id) \
+         VALUES (?, 'Stripe', FALSE, ?, 'stripe', 'Stripe essai', ?)",
+    )
+    .bind(company_id)
+    .bind(paypal)
+    .bind(banque_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let toutes = colonnes_de(&pool, "bank_accounts").await;
+    let (table, lignes) = (
+        definition_de(&pool, "bank_accounts").await,
+        empreinte(&pool, "bank_accounts", &toutes).await,
+    );
+    let migration = &kesh_db::MIGRATOR.migrations[avant_stripe];
+    assert_eq!(migration.version, STRIPE_VERSION);
+    sqlx::raw_sql(migration.sql.as_ref())
+        .execute(&pool)
+        .await
+        .expect("le fichier se rejoue");
+    assert_eq!(definition_de(&pool, "bank_accounts").await, table);
+    assert_eq!(empreinte(&pool, "bank_accounts", &toutes).await, lignes);
+
+    // Et la montée se poursuit jusqu'à la dernière migration.
+    kesh_db::MIGRATOR.run(&pool).await.expect("montée complète");
+    assert_eq!(poses().await, 1, "le compte Stripe garde sa destination");
+}
+
 // ---------------------------------------------------------------------------
 // Story 85-2 (AC-2, AC-11) — `20261216000001_vat_documents`, sur une base
 // peuplée par les migrations précédentes.
