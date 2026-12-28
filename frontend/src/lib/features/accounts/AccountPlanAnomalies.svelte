@@ -13,6 +13,7 @@ n'empêche rien. Les comptes bancaires se lisent ici, clos et archivés compris 
 	import { bankLinkedAccounts, type BankLinks } from './group-proposals';
 	import { planAnomalies } from './plan-anomalies';
 
+	// fx-filtre-comptes : exempté — aucun choix de compte ici : l'avis nomme des groupes du plan.
 	let { accounts }: { accounts: AccountResponse[] } = $props();
 
 	let links = $state.raw<BankLinks>(new Map());

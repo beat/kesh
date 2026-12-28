@@ -387,7 +387,8 @@ describe('les replis frontend à site unique suivent le catalogue fr-CH (G13)', 
 const PREFIXES_REPLI_EGAL_AU_CATALOGUE: Readonly<Record<string, number>> = {
 	// 95 → 97 à la remédiation de la revue de code P1 de la 32-7 (`-settings-retry`, `-form-expires-invalid`).
 	'mcp-server-': 99,
-	'mcp-sends-': 50,
+	// 50 → 55 à la réunion de l'Epic 124, recompté au catalogue.
+	'mcp-sends-': 55,
 	'mcp-prompts-': 94,
 };
 

@@ -71,6 +71,8 @@ const EMPLOIS: Record<string, number> = {
 	// Story 123-6 (#939, #1047) : les emplois d'un compte à archiver, le type qui ne convient plus à un réglage.
 	'lib/features/accounts/AccountArchiveUsages.svelte': 1,
 	'lib/features/accounts/AccountRetypeNotice.svelte': 1,
+	// Story 124-6 (#1706) : les groupes du plan comptable à corriger.
+	'lib/features/accounts/AccountPlanAnomalies.svelte': 1,
 };
 
 function fichiersSvelte(dir: string): string[] {

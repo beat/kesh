@@ -124,7 +124,7 @@
 			const name = remplacees.join(', ');
 			return i18nMsg(
 				'projects-reassign-conflict-other-account',
-				`La pièce a changé entre-temps. Son compte analytique est maintenant « ${name} ». Enregistrez de nouveau pour le remplacer par votre choix.`,
+				'La pièce a changé entre-temps. Son compte analytique est maintenant « { $name } ». Enregistrez de nouveau pour le remplacer par votre choix.',
 				{ name },
 			);
 		}
