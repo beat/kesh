@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Select from '$lib/components/ui/select';
 	import { Button } from '$lib/components/ui/button';
@@ -605,6 +606,10 @@
 					// illisible : la même question sans liste, le Comptable n'étant jamais enfermé.
 					archiveDesignated = readDesignatedSettings(err.details) ?? [];
 					archiveDesignatedMessage = err.message;
+					// #954 : le bouton cliqué a disparu ; le focus va à *Annuler*, pour qu'une seconde
+					// frappe réflexe n'archive pas avant la lecture de l'avis.
+					await tick();
+					document.getElementById('account-archive-cancel')?.focus();
 				} else if (err.code === 'ACCOUNT_IS_MIRROR') {
 					// Story 47-2 (AC-3) : un refus, non une question — dans le dialogue,
 					// sans toast ; le message du serveur nomme les sources et le remède.
@@ -1347,7 +1352,7 @@
 		{/if}
 		<Dialog.Footer class="mt-4">
 			<Dialog.Close>
-				<Button variant="outline" type="button" autofocus data-testid="account-archive-dialog-cancel">{i18nMsg('common-cancel', 'Annuler')}</Button>
+				<Button id="account-archive-cancel" variant="outline" type="button" autofocus data-testid="account-archive-dialog-cancel">{i18nMsg('common-cancel', 'Annuler')}</Button>
 			</Dialog.Close>
 			{#if archiveMirrorMessage}
 				<!-- Story 47-2 (AC-3) : rien à confirmer, ni « Archiver quand même » ni « Archiver ». -->

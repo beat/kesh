@@ -1073,4 +1073,22 @@ describe('archivage — emplois du compte hors des paramètres', () => {
 		await open();
 		expect(await screen.findByTestId('account-archive-usages-incomplete')).toBeTruthy();
 	});
+
+	// #954 — une seconde frappe réflexe ne confirme plus : le focus va à « Annuler ».
+	it('l’avertissement de désignation donne le focus à « Annuler »', async () => {
+		archiveAccountMock.mockRejectedValueOnce({
+			code: 'ACCOUNT_DESIGNATED_IN_SETTINGS',
+			message: 'Ce compte est désigné.',
+			status: 409,
+			details: { settings: ['discount'] },
+		});
+		await open();
+		const archiver = await screen.findByTestId('account-archive-dialog-confirm');
+		archiver.focus();
+		await fireEvent.click(archiver);
+		await screen.findByTestId('account-archive-dialog-anyway');
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByTestId('account-archive-dialog-cancel')),
+		);
+	});
 });
