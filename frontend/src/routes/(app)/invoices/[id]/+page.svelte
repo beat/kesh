@@ -2593,7 +2593,12 @@
 			if (!o) refreezeError = '';
 		}}
 	>
-		<Dialog.Content>
+		<!-- #2328 : pendant l'envoi, rien ne ferme : le refus ne se lit qu'ici. -->
+		<Dialog.Content
+			escapeKeydownBehavior={refreezeSubmitting ? 'ignore' : 'close'}
+			interactOutsideBehavior={refreezeSubmitting ? 'ignore' : 'close'}
+			showCloseButton={!refreezeSubmitting}
+		>
 			<Dialog.Header>
 				<Dialog.Title>
 					{i18nMsg('invoice-pdf-refreeze-title', 'Refiger le document ?')}
@@ -2627,6 +2632,7 @@
 					data-testid="invoice-pdf-refreeze-cancel"
 					onclick={() => (refreezeOpen = false)}
 				>
+					disabled={refreezeSubmitting}
 					{i18nMsg('common-cancel', 'Annuler')}
 				</Button>
 				<Button
@@ -3076,7 +3082,12 @@
 			if (!o) creditNoteError = '';
 		}}
 	>
-		<Dialog.Content>
+		<!-- #2328 : comme *Refiger*, la fenêtre attend la réponse. -->
+		<Dialog.Content
+			escapeKeydownBehavior={creditNoteSubmitting ? 'ignore' : 'close'}
+			interactOutsideBehavior={creditNoteSubmitting ? 'ignore' : 'close'}
+			showCloseButton={!creditNoteSubmitting}
+		>
 			<Dialog.Header>
 				<Dialog.Title>{i18nMsg('credit-notes-create-button', 'Créer un avoir')}</Dialog.Title>
 			</Dialog.Header>
@@ -3136,6 +3147,7 @@
 					data-testid="invoice-credit-note-close"
 				>
 					{creditNoteBlockedBySettlement
+					disabled={creditNoteSubmitting}
 						? i18nMsg('common-back', 'Retour')
 						: i18nMsg('common-cancel', 'Annuler')}
 				</Button>
