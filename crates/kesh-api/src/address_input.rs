@@ -34,13 +34,18 @@ pub struct StructuredAddressInput {
     pub country: Option<String>,
 }
 
+/// Le code d'un pays, blancs rognés et en majuscules ; `None` s'il est vide ou
+/// absent. ASCII seulement : `to_uppercase` changerait `ß` en `SS`, un code connu.
+fn normalize_country(country: Option<&str>) -> Option<String> {
+    country
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+        .map(str::to_ascii_uppercase)
+}
+
 impl StructuredAddressInput {
     fn normalized_country(&self) -> String {
-        match self.country.as_deref().map(str::trim) {
-            // ASCII seulement : `to_uppercase` changerait `ß` en `SS`, un code connu.
-            Some(c) if !c.is_empty() => c.to_ascii_uppercase(),
-            _ => "CH".to_string(),
-        }
+        normalize_country(self.country.as_deref()).unwrap_or_else(|| "CH".to_string())
     }
 
     /// `true` si aucun composant significatif n'est renseigné (adresse absente).
@@ -81,7 +86,7 @@ impl StructuredAddressInput {
                 "adresse : le pays doit être un code ISO à 2 lettres (ex. CH)".into(),
             ));
         }
-        let unchanged = stored_country.is_some_and(|s| s.trim().to_uppercase() == country);
+        let unchanged = normalize_country(stored_country).as_ref() == Some(&country);
         if !unchanged && !kesh_qrbill::is_iso_3166_alpha2(&country) {
             return Err(AppError::Validation(format!(
                 "adresse : le pays « {country} » n'est pas un code ISO 3166-1 alpha-2 connu (ex. CH, FR, DE)"
@@ -190,10 +195,7 @@ impl StructuredAddressInput {
 /// (le défaut est `CH`). Sert au champ `addressCountryKnown` des réponses de
 /// contact (#817) : l'écran signale un code inconnu sans recopier la liste ISO.
 pub fn is_known_country(country: Option<&str>) -> bool {
-    match country.map(str::trim) {
-        Some(c) if !c.is_empty() => kesh_qrbill::is_iso_3166_alpha2(&c.to_uppercase()),
-        _ => true,
-    }
+    normalize_country(country).is_none_or(|c| kesh_qrbill::is_iso_3166_alpha2(&c))
 }
 
 impl From<&StructuredAddress> for StructuredAddressInput {
@@ -282,6 +284,8 @@ mod tests {
         assert!(is_known_country(None));
         assert!(is_known_country(Some("")));
         assert!(!is_known_country(Some("SU")));
+        // #923 : `ß` en majuscules Unicode donnerait « SS », un code connu.
+        assert!(!is_known_country(Some("ß")));
     }
 
     /// AC-2.4 — la forme (deux lettres ASCII) garde son message d'aujourd'hui.

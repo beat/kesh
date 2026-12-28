@@ -371,7 +371,8 @@ pub(crate) fn parse_with_version<R: std::io::BufRead>(
                 }
             }
             // Référence d'entité ou de caractère, émise à part depuis
-            // quick-xml 0.39 (#819) : résolue, elle rejoint le texte.
+            // quick-xml 0.39 (#819) : résolue, elle rejoint le texte. Inconnue, elle
+            // refuse tout le fichier, même dans un élément que Kesh ne lit pas (#923).
             Event::GeneralRef(r) if mode == TextMode::Joined => {
                 match r
                     .resolve_char_ref()
