@@ -1181,10 +1181,12 @@ async fn bank_ledger_of(
 /// ⛔ **Sous le verrou nommé du compte**, après la relecture de `t` et avant
 /// toute écriture : le verrou sérialise le geste avec l'acceptation d'un
 /// versement Stripe vers ce compte et avec le rattachement ; la vue de la
-/// transaction est prise après son acquisition. Lectures ordinaires, non
-/// verrouillantes. Angles morts (fiche 74-2, D3) : la fenêtre du commit d'un
-/// versement Stripe (verrou rendu avant le commit), et l'acceptation PayPal ou
-/// Wise, qui ne prend pas le verrou du compte de la banque.
+/// transaction est prise après son acquisition. L'acceptation d'un prestataire
+/// prend aussi le verrou du compte de sa contrepartie (#1851) et ne le rend
+/// qu'après son commit : passée la première, elle est vue ici. Lectures
+/// ordinaires, non verrouillantes. Angle mort (fiche 74-2, D3) : la route
+/// appelante, passée la première, rend son verrou **avant** son commit ;
+/// l'acceptation qui attendait peut ne pas voir son écriture.
 pub async fn refuse_if_posted_by_provider(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
@@ -2029,7 +2031,7 @@ pub async fn lock_entries_for_update(
 /// l'acceptation d'un prestataire (Story 38-11c2, `routes::provider_accept`),
 /// qui écrit des transactions de **plusieurs** comptes bancaires (les deux
 /// moitiés d'une conversion) : elle tient alors le verrou nommé de **chacun**
-/// (`with_account_locks`, pris avant toute écriture), si bien qu'elle s'exclut
+/// (`with_account_locks_past_commit`, pris avant toute écriture), si bien qu'elle s'exclut
 /// avec ce geste sur chacun des comptes qu'elle écrit. Elle prend aussi `je`
 /// **avant** `t` ([`lock_entries_for_update`], au début de son lot) : sans
 /// cycle pour la même raison — tout geste de rapprochement qui tient une

@@ -305,7 +305,7 @@ export function stripeToReviewLabel(f: ProviderFinding): string {
 		case 'payout_account_missing':
 			return i18nMsg(
 				'stripe-review-payout-account-missing',
-				'Versement sans compte de versement utilisable : réglez le compte de versement du compte Stripe (ni archivé, ni clos, ni un compte Stripe ou PayPal, lié à un compte du plan dans la devise du solde).',
+				'Versement sans compte de versement utilisable : réglez le compte de versement du compte Stripe (ni archivé, ni clos, ni une carte de crédit, ni un compte Stripe ou PayPal, lié à un compte du plan dans la devise du solde).',
 			);
 		default:
 			return f.code;
@@ -321,7 +321,7 @@ export function stripeFailedLabel(code: string, details?: unknown): string {
 	if (code === 'STRIPE_PAYOUT_ACCOUNT_INVALID') {
 		return i18nMsg(
 			'error-stripe-payout-account-invalid',
-			'Le compte de versement doit être un compte bancaire de la société, ouvert, sans prestataire Stripe ni PayPal, dans la même devise que le solde Stripe.',
+			'Le compte de versement doit être un compte bancaire de la société, ouvert, ni une carte de crédit, ni un compte Stripe ou PayPal, dans la même devise que le solde Stripe.',
 		);
 	}
 	return providerFailedLabel(code, details);

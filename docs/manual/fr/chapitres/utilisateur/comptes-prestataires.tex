@@ -40,7 +40,7 @@ Répétez ces étapes pour chaque devise~:
     \item L'IBAN est facultatif. Un tel compte n'a pas de QR-IBAN et n'est jamais le compte principal. % R011
     \item Le solde d'ouverture se saisit ici pour un compte lié en CHF. En devise, passez-le par une écriture (\S\ref{sec:ecritures-devise}). % R012
     \item La liste des comptes bancaires montre une ligne comme «~PayPal · PayPal boutique · EUR~». % R013
-    \item Dès la première transaction, le prestataire, le libellé et le compte lié ne changent plus. Avant, ils se changent par \emph{Modifier}. % R014
+    \item Dès la première transaction, le prestataire, le libellé et le compte lié ne changent plus. Avant, ils se changent par \emph{Modifier}. Les majuscules et les accents du libellé se corrigent toujours. % R014
     \item Le compte de frais et le compte de versement restent modifiables. % R015
     \item Avant de traiter une conversion entre deux devises étrangères, réglez le compte de conversion (\S\ref{sec:multi-devises-comptes}). % R016
     \item Sur un compte bancaire clos, Kesh refuse l'import et l'acceptation. Rouvrez-le d'abord (\S\ref{sec:clore-compte-bancaire}). % R017
@@ -502,7 +502,7 @@ Le compte du plan d'un solde Stripe est un \textbf{compte de transit}. Vos vente
 \noindent\textbf{Le compte de versement}
 
 \begin{itemize}
-    \item C'est le compte où Stripe verse le solde~: une banque ou un compte Wise, dans la devise du solde. Ce n'est jamais un compte Stripe ou PayPal. % R143
+    \item C'est le compte où Stripe verse le solde~: une banque ou un compte Wise, dans la devise du solde. Ce n'est jamais une carte de crédit, ni un compte Stripe ou PayPal. % R143
     \item Sans lui, les versements vont \emph{À examiner}. % R144
     \item Kesh le contrôle à chaque revue et à chaque acceptation. S'il est archivé, clos ou passé à une autre devise, le versement va \emph{À examiner}. % R145
     \item Dans \emph{Modifier}, un compte de versement archivé ou clos reste affiché et marqué. Un compte de versement qui n'est plus admis, ou que Kesh ne trouve plus, reste proposé lui aussi. Si vous changez le compte lié, un compte de versement qui ne convient plus se vide~; remettez le compte lié d'avant, il revient. Si le compte de versement que vous venez de choisir n'est plus admis, il reste affiché et marqué~; choisissez-en un autre. % R146

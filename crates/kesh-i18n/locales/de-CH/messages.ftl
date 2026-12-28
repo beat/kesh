@@ -2135,7 +2135,7 @@ error-wise-csv-fees-not-separated = Der Auszug « { $filename } » wurde ohne di
 error-wise-duplicate-currency-file = Mehrere Dateien enthalten den Auszug in { $currency }: nur eine Datei pro Währung. Nichts wurde importiert.
 error-stripe-csv-invalid = Diese Datei ist kein lesbarer Stripe-Bericht « Itemized payout reconciliation ». Nichts wurde importiert.
 error-stripe-csv-linked-object-hint = Fügen Sie in Stripe unter Berichte → Auszahlungsabstimmung → Detailliert die Spalte source_id (oder charge_id) hinzu und exportieren Sie erneut.
-error-stripe-payout-account-invalid = Das Auszahlungskonto muss ein offenes Bankkonto der Gesellschaft sein, ohne Stripe- oder PayPal-Dienstleister, in derselben Währung wie der Stripe-Saldo.
+error-stripe-payout-account-invalid = Das Auszahlungskonto muss ein offenes Bankkonto der Gesellschaft sein, weder eine Kreditkarte noch ein Stripe- oder PayPal-Konto, in derselben Währung wie der Stripe-Saldo.
 # Story 38-12a — Download über die API eines Zahlungsdienstleisters (gemeinsamer Sockel)
 error-provider-period-invalid = Zeitraum abgelehnt: Der Anfang muss vor dem Ende liegen, darf nicht in der Zukunft liegen und nicht weiter zurückreichen als die Historie des Anbieters.
 error-provider-api-not-configured = Der Download ist für dieses Konto nicht eingerichtet: Die Administratorin oder der Administrator hinterlegt die Zugangsdaten in der Umgebung des Servers. Der Import der Datei bleibt möglich.
@@ -2164,7 +2164,7 @@ stripe-review-refund-currency = Rückerstattung: Erfassen Sie die Buchung von Ha
 stripe-review-other-category = Zu prüfende Stripe-Kategorie ({ $category }): Erfassen Sie die Buchung von Hand und verknüpfen Sie dann die Transaktion.
 stripe-review-payout-reversal = Auszahlung mit einer Auszahlungsrückbuchung: Erfassen Sie die Buchung von Hand und verknüpfen Sie dann die Transaktion.
 stripe-review-payout-not-negative = Auszahlung mit positivem oder Nullbetrag: Erfassen Sie die Buchung von Hand und verknüpfen Sie dann die Transaktion.
-stripe-review-payout-account-missing = Auszahlung ohne verwendbares Auszahlungskonto: Legen Sie das Auszahlungskonto des Stripe-Kontos fest (weder archiviert noch aufgelöst, kein Stripe- oder PayPal-Konto, mit einem Konto des Kontenplans in der Währung des Saldos verknüpft).
+stripe-review-payout-account-missing = Auszahlung ohne verwendbares Auszahlungskonto: Legen Sie das Auszahlungskonto des Stripe-Kontos fest (weder archiviert noch aufgelöst, keine Kreditkarte, kein Stripe- oder PayPal-Konto, mit einem Konto des Kontenplans in der Währung des Saldos verknüpft).
 stripe-gap-payout-total-mismatch = Unvollständige Auszahlung: Ihre importierten Zeilen ergeben { $found } für eine Auszahlung von { $expected }. Importieren Sie den vollständigen Bericht der Auszahlung.
 stripe-gap-payout-without-receipt = Auszahlung ohne Eingang: Keine Transaktion der Bank oder von Wise ist mit ihrer Buchung verknüpft. Importieren Sie den Kontoauszug des Eingangs und verknüpfen Sie ihn dann.
 error-bank-account-is-provider = Dieses Konto ist der Saldo eines Zahlungsdienstleisters: Es erhält weder Bankauszug noch Rechnungszahlung. Importieren Sie seinen Auszug über seine Route und begleichen Sie die Rechnung über ein internes Konto oder eine Buchung; verknüpfen Sie danach die Transaktion.
