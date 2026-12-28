@@ -939,8 +939,9 @@ pub async fn refresh(
         return Err(AppError::InvalidRefreshToken("token revoked".into()));
     }
 
-    // Step 5 : vérifier expiration — `<=`, aligné sur le middleware
+    // Step 5 : vérifier expiration — `<=`, comme le middleware
     // (`now >= idle_exp` refuse) : l'échéance elle-même est passée (#898, S-E6).
+    // Lui compare en secondes entières, ici en millisecondes (#919).
     let now = Utc::now().naive_utc();
     if token.expires_at <= now {
         return Err(AppError::InvalidRefreshToken("token expired".into()));
