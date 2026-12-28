@@ -1,4 +1,4 @@
-# Lot de solde 2C : écrans TVA
+# Story 122-3 : TVA, écrans (lot 2C)
 
 Status: review
 

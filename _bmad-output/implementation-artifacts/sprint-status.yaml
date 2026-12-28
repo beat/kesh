@@ -2084,6 +2084,16 @@ development_status:
   119-6-reglages-et-roles: done  # 2026-12-27 close, gate-ci 9983/0 et E2E 887 + 7 KF-029 sur 348b1294c ; 2026-12-27 développée (Opus 5.6), sept issues faites, aucune sortie, revue terminée, gate et E2E communs avec la 119-1 ; 2026-12-27 validation terminée (P1 0/0/0/2, corrigée) ; #2091, #2096, #2135, #1931, #2177, #2181, #940
   epic-119-retrospective: optional
 
+  # Epic 122 — Nos défauts P3 et P4, vague 2 : rapports, TVA, revues des prestataires et pièces ; sans migration ;
+  # une release après l'Epic 121, sur lequel il est posé ; fichier epic-122-rapports-tva-et-pieces.md
+  epic-122: in-progress  # 32 issues corrigées sans la 122-2, pas encore réunie ; gate et E2E complets à jouer
+  122-1-rapports-et-pdf: review
+  122-2-tva-serveur: in-progress
+  122-3-tva-ecrans: review
+  122-4-prestataires-revues: review
+  122-5-pieces-gardes-et-textes: review
+  epic-122-retrospective: optional
+
   # Epic 121 — Nos défauts P3 et P4, vague 1 : prestataires et multi-devises (accord de Guy du 2026-12-28) ; sans migration ;
   # première release où il est prêt après la 0.32.0 ; fichier epic-121-prestataires-et-devises.md
   epic-121: in-progress  # 46 issues corrigées, #1476 comprise (un refus d'API neuf) ; sur décision, #1480 gardée et #1482 fermée sans changement ; gate et E2E complets à jouer

@@ -1,4 +1,4 @@
-# Lot 2E de l'epic de solde : pièces, PDF d'origine, gardes et textes
+# Story 122-5 : pièces, PDF d'origine, gardes et textes (lot 2E)
 
 Status: review
 

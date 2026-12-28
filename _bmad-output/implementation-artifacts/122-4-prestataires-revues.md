@@ -1,4 +1,4 @@
-# Epic de solde, lot 2D : prestataires, revue Wise et Stripe, tests
+# Story 122-4 : prestataires, revues Wise et Stripe, tests (lot 2D)
 
 Status: review
 
