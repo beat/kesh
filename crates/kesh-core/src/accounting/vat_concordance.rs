@@ -670,6 +670,11 @@ fn classer(
                         Some(MotifNonCompte::AvertissementDuFormulaire),
                         Some(code),
                     ));
+                } else if tva.jurisdiction.is_none() {
+                    // Le code ne se lit pas dans la société (#1999) : pour elle,
+                    // la ligne n'a pas de code. Elle est nommée ainsi, jamais
+                    // une erreur ; `vat_code_id` désigne le code posé.
+                    return Ok((G::LigneSansCode, None, None));
                 } else {
                     return Err(inclassable());
                 };

@@ -4150,7 +4150,8 @@ invariant rompu est une erreur `500`, jamais un écart. Les écarts sont dans
 l'ordre des écritures (date, numéro, écriture, rang de la ligne) ; une ligne peut
 en porter deux (un écart de mouvement, puis un écart de base × taux). `kind`
 (liste fermée) : `UNCODED_LINE_ON_VAT_ACCOUNT` (ligne sans code sur un compte de
-TVA ; effet : son mouvement entier), `CODED_LINE_NOT_COUNTED` (ligne codée sur un
+TVA — ou, *depuis la prochaine release planifiée*, dont le code ne se lit pas dans la
+société, au lieu d'une erreur `500` ; effet : son mouvement entier), `CODED_LINE_NOT_COUNTED` (ligne codée sur un
 compte de TVA que le formulaire ne compte pas en impôt ; effet : son mouvement
 entier ; `reason`, liste fermée : `foreign_code` — code d'une autre juridiction,
 `deferred_role` — rôle `base_deferred` ou `tax_deferred`, `base_role` — rôle `base`
