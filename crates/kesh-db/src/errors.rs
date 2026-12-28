@@ -996,7 +996,7 @@ pub enum DuplicateGesture {
 /// garde le 400 qui **nomme** les comptes archivés, et celui qui dit la borne.
 /// ⚠️ Les **dé-rapprochements groupés** (`grouped_settlements::cancel_in_tx`,
 /// Story 43-1a ; `supplier_cancel_in_tx`, 43-1b) refusent eux-mêmes **tous**
-/// les rangs, en [`DbError::ReconciliationNotCancellable`] (409, sans
+/// les rangs — sauf `AccountFrozen`, laissé au socle et à ses `details` —, en [`DbError::ReconciliationNotCancellable`] (409, sans
 /// `details`) : rangs 4, `PeriodLocked` et 5 compris (Story 53-6a, D5).
 ///
 /// ⚠️ **L'annulation d'une FACTURE fournisseur** (Story 25-3-c, #454) emprunte
@@ -1121,6 +1121,18 @@ pub enum SettlementCancelBlocker {
     /// celui de [`DbError::VatPeriodFiled`] — même état du monde. Refusé au clic
     /// par le socle (409), annoncé par la lecture.
     VatPeriodFiled,
+    /// #2016 — l'écriture examinée touche un compte **gelé** à la date de sa
+    /// contre-passation (celle de l'écriture sous `OriginDate`), gel complet ou
+    /// gel des montants : le socle refuserait la contre-passation
+    /// (`create_in_tx`, étapes 1-ter et 1-quater). Jugé par la fonction même du
+    /// refus (`journal_entries::refuser_si_date_ou_compte_gele`), en lecture
+    /// `Conseil`. Le numéro du compte voyage en étiquette.
+    ///
+    /// **Place** : celle du socle — le gel complet avant le verrou de période, le
+    /// gel des montants après. **Code réemployé** : `ACCOUNT_FROZEN`, celui de
+    /// [`DbError::AccountFrozen`]. Refusé au clic par le socle (409, avec ses
+    /// `details`), dé-rapprochements groupés compris ; annoncé par la lecture.
+    AccountFrozen,
     /// Aucun exercice **ouvert** ne couvre le jour, où la contre-passation
     /// serait datée — sous la datation `Today` seulement ; inatteignable sous
     /// `OriginDate`. ⚠️ **Inatteignable en production depuis la Story 63-1**
@@ -1181,6 +1193,7 @@ impl SettlementCancelBlocker {
             Self::AccountArchived => "ACCOUNT_ARCHIVED",
             Self::PeriodLocked => "PERIOD_LOCKED",
             Self::VatPeriodFiled => "VAT_PERIOD_FILED",
+            Self::AccountFrozen => "ACCOUNT_FROZEN",
             Self::NoOpenFiscalYearToday => "FISCAL_YEAR_INVALID",
             Self::SupplierInvoiceInPaymentBatch => "SUPPLIER_INVOICE_IN_PAYMENT_BATCH",
             Self::SupplierInvoicePaidWithVatTransfer => "SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER",

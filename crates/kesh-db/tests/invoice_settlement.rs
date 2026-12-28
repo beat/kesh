@@ -1434,6 +1434,10 @@ fn ecriture_attendue(motif: SettlementCancelBlocker, err: &DbError, origine: boo
         SettlementCancelBlocker::VatPeriodFiled => {
             matches!(err, DbError::VatPeriodFiled { .. })
         }
+        // #2016 — le socle refuse la contre-passation datée sous un gel de compte.
+        SettlementCancelBlocker::AccountFrozen => {
+            origine && matches!(err, DbError::AccountFrozen { .. })
+        }
         SettlementCancelBlocker::NoOpenFiscalYearToday if origine => false,
         SettlementCancelBlocker::InvoiceCredited
         | SettlementCancelBlocker::WriteOffExists

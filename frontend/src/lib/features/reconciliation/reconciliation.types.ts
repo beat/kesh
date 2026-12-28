@@ -426,6 +426,7 @@ export type ReconciliationCancelCode =
 	// Story 85-5 (revue de code P3, M1) : l'écriture porte de la TVA codée dans une période de
 	// TVA déposée — la contre-passation, qui la recopie, serait refusée.
 	| 'VAT_PERIOD_FILED'
+	| 'ACCOUNT_FROZEN'
 	// Inatteignable pour le dé-rapprochement depuis la Story 53-6a (datée de l'écriture),
 	// gardé : le type reste celui des codes que le serveur peut rendre.
 	| 'FISCAL_YEAR_INVALID';
