@@ -2833,26 +2833,17 @@ mod tests {
         );
     }
 
-    /// Corps de production d'une fonction de `source` : code avant la première
-    /// ligne `#[cfg(test)]`, lignes `//` (donc `///`) écartées, de la ligne qui
-    /// commence par `entete` jusqu'à la première ligne réduite à `}`.
+    /// Corps d'une fonction du code de production de `source`, de `entete` à
+    /// l'accolade qui la ferme : commentaires, tests et contenu des chaînes retirés
+    /// par le balayeur commun (`crate::lexique`, #727).
     fn corps_de_production(source: &str, entete: &str) -> String {
-        let prod: Vec<&str> = source
-            .lines()
-            .take_while(|l| l.trim() != "#[cfg(test)]")
-            .filter(|l| !l.trim_start().starts_with("//"))
-            .collect();
+        let prod = crate::lexique::code_sans_chaines(source);
         let debut = prod
-            .iter()
-            .position(|l| l.starts_with(entete))
+            .find(entete)
             .unwrap_or_else(|| panic!("assertion de montage : `{entete}` introuvable"));
-        let fin = debut
-            + prod[debut..]
-                .iter()
-                .position(|l| *l == "}")
-                .expect("assertion de montage : fin de fonction introuvable");
-        assert!(fin > debut + 1, "assertion de montage : corps vide");
-        prod[debut..=fin].join("\n")
+        let (_, fin) = crate::lexique::bloc_apres(&prod, debut)
+            .expect("assertion de montage : fin de fonction introuvable");
+        prod[debut..=fin].to_string()
     }
 
     /// AC5 (g)(i) — garde lexicale : `export_installation` ne nomme le pool que

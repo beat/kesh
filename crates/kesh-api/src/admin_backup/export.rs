@@ -442,30 +442,49 @@ fn copier_piece<W: Write + Seek>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lexique::{bloc_apres, code_sans_chaines};
 
-    /// Corps de production de `build_keshbackup` : code avant la première ligne
-    /// `#[cfg(test)]`, lignes `//` (donc `///`) écartées, de la ligne
-    /// `pub async fn build_keshbackup` (générique depuis la Story 31-1a : le
-    /// motif ne porte plus la parenthèse — R3 de la validation P5) à la
-    /// première ligne réduite à `}`. Même découpe que
-    /// `routes::admin::tests::code_de_production`.
-    fn corps_de_build_keshbackup() -> String {
-        let prod: Vec<&str> = include_str!("export.rs")
-            .lines()
-            .take_while(|l| l.trim() != "#[cfg(test)]")
-            .filter(|l| !l.trim_start().starts_with("//"))
-            .collect();
+    /// Le corps d'une fonction du code de production de `source`, de sa ligne
+    /// `entete` à l'accolade qui la ferme, commentaires, tests et contenu des
+    /// chaînes retirés (`crate::lexique`, #727).
+    fn corps_de(source: &str, entete: &str) -> String {
+        let prod = code_sans_chaines(source);
         let debut = prod
-            .iter()
-            .position(|l| l.starts_with("pub async fn build_keshbackup"))
-            .expect("assertion de montage : `pub async fn build_keshbackup` introuvable");
-        let fin = debut
-            + prod[debut..]
-                .iter()
-                .position(|l| *l == "}")
-                .expect("assertion de montage : fin de fonction introuvable");
-        assert!(fin > debut + 1, "assertion de montage : corps vide");
-        prod[debut..=fin].join("\n")
+            .find(entete)
+            .unwrap_or_else(|| panic!("assertion de montage : `{entete}` introuvable"));
+        let (_, fin) =
+            bloc_apres(&prod, debut).expect("assertion de montage : fin de fonction introuvable");
+        prod[debut..=fin].to_string()
+    }
+
+    /// Corps de production de `build_keshbackup` (générique depuis la Story 31-1a :
+    /// le motif ne porte pas la parenthèse).
+    fn corps_de_build_keshbackup() -> String {
+        corps_de(include_str!("export.rs"), "pub async fn build_keshbackup")
+    }
+
+    /// Combien de fois un corps nomme le pool.
+    fn mentions_du_pool(corps: &str) -> usize {
+        regex::Regex::new(r"\bpool\b")
+            .expect("regex")
+            .find_iter(corps)
+            .count()
+    }
+
+    /// Assertion de montage (#727) : une relecture sur le pool est vue, même après
+    /// une chaîne `/*` ; un commentaire de bloc et une chaîne ne comptent pas.
+    #[test]
+    fn mentions_du_pool_lit_le_code_et_lui_seul() {
+        let essai = |corps: &str| {
+            mentions_du_pool(&corps_de(
+                &format!("async fn f(pool: &P) {{\n{corps}\n}}\nfn g(pool: P) {{}}\n"),
+                "async fn f(",
+            ))
+        };
+        assert_eq!(essai("lire(pool); // pool"), 2);
+        assert_eq!(essai("lire(pool); /* relire(pool) /* pool */ pool */"), 2);
+        assert_eq!(essai("lire(pool); dire(\"\n}\n pool\");"), 2);
+        assert_eq!(essai("lire(pool); dire(\"/*\"); relire(pool);"), 3);
     }
 
     /// Story 28-3 (#633), AC5 (g)(ii) — garde lexicale : `build_keshbackup` ne
@@ -477,10 +496,7 @@ mod tests {
     #[test]
     fn build_keshbackup_ne_lit_la_base_qu_une_fois() {
         let corps = corps_de_build_keshbackup();
-        let n = regex::Regex::new(r"\bpool\b")
-            .expect("regex")
-            .find_iter(&corps)
-            .count();
+        let n = mentions_du_pool(&corps);
         assert_eq!(
             n, 2,
             "`pool` doit apparaître exactement deux fois (paramètre, lire_installation) :\n{corps}"
@@ -506,33 +522,12 @@ mod tests {
         }
     }
 
-    /// Les lignes de code de **production** d'un fichier : vide s'il commence
-    /// par `#![cfg(test)]` (fichier de tests, tel
-    /// `pre_upgrade_backup/tests.rs` — V5-5 de la story v0174-mise-a-jour),
-    /// sinon tout ce qui précède sa première ligne `#[cfg(test)]`, lignes `//`
-    /// écartées.
-    fn lignes_de_production(texte: &str) -> Vec<&str> {
-        if texte
-            .lines()
-            .map(str::trim)
-            .find(|l| !l.is_empty() && !l.starts_with("//"))
-            == Some("#![cfg(test)]")
-        {
-            return Vec::new();
-        }
-        texte
-            .lines()
-            .take_while(|l| l.trim() != "#[cfg(test)]")
-            .filter(|l| !l.trim_start().starts_with("//"))
-            .collect()
-    }
-
     /// Story 31-1a (AC4, C-31-1-56), récrite à la story v0174-mise-a-jour
     /// (#847) — **chacune des deux fonctions de lecture n'a qu'un appelant,
     /// `lire_installation`**, et celle-ci n'en a qu'un, `build_keshbackup` :
     ///
     /// - dans le code de production de `kesh-api` (tous les `.rs` de `src/`,
-    ///   [`lignes_de_production`]), `lire_installation(` n'apparaît qu'une fois,
+    ///   [`code_sans_chaines`]), `lire_installation(` n'apparaît qu'une fois,
     ///   dans `admin_backup/export.rs`, et ni `export_installation(` ni
     ///   `export_installation_schema_present(` n'apparaissent ;
     /// - dans le code de production de `kesh-db/src/backup.rs`, chacune des
@@ -550,7 +545,7 @@ mod tests {
         for f in &fichiers {
             let texte = std::fs::read_to_string(f).unwrap();
             let relatif = f.strip_prefix(&src).unwrap().to_string_lossy().to_string();
-            for l in lignes_de_production(&texte) {
+            for l in code_sans_chaines(&texte).lines() {
                 for _ in l.matches("lire_installation(") {
                     sites.push(relatif.clone());
                 }
@@ -582,33 +577,19 @@ mod tests {
         // Côté `kesh-db` : les deux lectures ne sont appelées que par
         // `lire_installation`.
         let backup = include_str!("../../../kesh-db/src/backup.rs");
-        let prod = lignes_de_production(backup);
-        let debut = prod
-            .iter()
-            .position(|l| l.starts_with("pub async fn lire_installation("))
-            .expect("assertion de montage : `lire_installation` introuvable");
-        let fin = debut
-            + prod[debut..]
-                .iter()
-                .position(|l| *l == "}")
-                .expect("assertion de montage : fin de `lire_installation`");
+        let prod = code_sans_chaines(backup);
+        let lecture = corps_de(backup, "pub async fn lire_installation(");
         for motif in [
             "export_installation(pool)",
             "export_installation_schema_present(pool)",
         ] {
-            let appels: Vec<usize> = prod
-                .iter()
-                .enumerate()
-                .filter(|(_, l)| l.contains(motif) && !l.trim_start().starts_with("pub async fn"))
-                .map(|(i, _)| i)
-                .collect();
             assert_eq!(
-                appels.len(),
+                prod.matches(motif).count(),
                 1,
                 "`{motif}` doit être appelée exactement une fois dans kesh-db/src/backup.rs"
             );
             assert!(
-                (debut..=fin).contains(&appels[0]),
+                lecture.contains(motif),
                 "`{motif}` doit être appelée par `lire_installation` seulement"
             );
         }

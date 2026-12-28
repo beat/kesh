@@ -11,8 +11,14 @@
 //!
 //! **Items `#[cfg(test)]`** (Story 94-5, #1760) : définis par leur forme, voir
 //! [`item_de_test`] (un item sans accolades ne masque rien) ; les chaînes brutes
-//! d'octets (`br"…"`) sont lues. Angles morts assumés : `/* */` imbriqués et `'\''`.
+//! d'octets (`br"…"`) sont lues, ainsi que les `/* */` imbriqués et `'\''` (#727).
 //! Sondes : `kesh-db/tests/lexique_sondes.rs`.
+//!
+//! **Le balayeur commun des gardes lexicales** (#727) : une garde qui lit du code Rust
+//! part de [`code_de_production`] (commentaires et tests retirés, chaînes gardées) ou de
+//! [`code_sans_chaines`] (chaînes et caractères vidés en plus), jamais d'un tri des
+//! lignes qui commencent par `//`. Les tests unitaires de `kesh-api` et de `kesh-db`
+//! l'emploient par `crate::lexique`, ceux de `tests/` par `#[path]`.
 
 #![allow(dead_code)]
 
@@ -38,9 +44,17 @@ fn debut_de_brute(b: &[u8], i: usize) -> bool {
 /// commentaires est remplacé par des espaces — de quoi compter les accolades
 /// sans être trompé par un `"{ids}"`.
 pub fn decouper(source: &str) -> (Vec<Litteral>, String) {
+    let (litteraux, masque, _) = balayer(source);
+    (litteraux, masque)
+}
+
+/// Le balayage lui-même : les littéraux, la copie masquée (voir [`decouper`]) et les
+/// intervalles `[début, fin[` des commentaires.
+fn balayer(source: &str) -> (Vec<Litteral>, String, Vec<(usize, usize)>) {
     let b = source.as_bytes();
     let mut masque = b.to_vec();
     let mut litteraux = Vec::new();
+    let mut commentaires = Vec::new();
     let mut i = 0;
     let effacer = |m: &mut Vec<u8>, de: usize, a: usize| {
         for x in m.iter_mut().take(a).skip(de) {
@@ -54,13 +68,13 @@ pub fn decouper(source: &str) -> (Vec<Litteral>, String) {
             b'/' if b.get(i + 1) == Some(&b'/') => {
                 let fin = source[i..].find('\n').map_or(b.len(), |n| i + n);
                 effacer(&mut masque, i, fin);
+                commentaires.push((i, fin));
                 i = fin;
             }
             b'/' if b.get(i + 1) == Some(&b'*') => {
-                let fin = source[i + 2..]
-                    .find("*/")
-                    .map_or(b.len(), |n| i + 2 + n + 2);
+                let fin = fin_de_bloc_de_commentaire(b, i);
                 effacer(&mut masque, i, fin);
+                commentaires.push((i, fin));
                 i = fin;
             }
             b'r' if matches!(b.get(i + 1), Some(b'"') | Some(b'#')) && debut_de_brute(b, i) => {
@@ -106,7 +120,13 @@ pub fn decouper(source: &str) -> (Vec<Litteral>, String) {
             b'\'' => {
                 // Caractère (`'"'`, `'\''`, `'{'`) ou durée de vie (`'a`).
                 if b.get(i + 1) == Some(&b'\\') {
-                    let fin = source[i + 2..].find('\'').map_or(b.len(), |n| i + 2 + n);
+                    // La quote fermante se cherche après le caractère échappé, qui peut
+                    // être une quote lui-même (`'\''`).
+                    let fin = b
+                        .iter()
+                        .skip(i + 3)
+                        .position(|c| *c == b'\'')
+                        .map_or(b.len(), |n| i + 3 + n);
                     effacer(&mut masque, i + 1, fin);
                     i = fin + 1;
                 } else if let Some(c) = source[i + 1..].chars().next() {
@@ -124,7 +144,89 @@ pub fn decouper(source: &str) -> (Vec<Litteral>, String) {
             _ => i += 1,
         }
     }
-    (litteraux, String::from_utf8(masque).expect("utf8"))
+    let masque = String::from_utf8(masque).expect("utf8");
+    (litteraux, masque, commentaires)
+}
+
+/// La fin (exclue) du commentaire de bloc ouvert en `i`, blocs imbriqués appariés
+/// comme le fait Rust ; la fin de la source s'il n'est pas fermé.
+fn fin_de_bloc_de_commentaire(b: &[u8], mut i: usize) -> usize {
+    let mut profondeur = 0usize;
+    while i + 1 < b.len() {
+        match (b[i], b[i + 1]) {
+            (b'/', b'*') => {
+                profondeur += 1;
+                i += 2;
+            }
+            (b'*', b'/') => {
+                profondeur -= 1;
+                i += 2;
+                if profondeur == 0 {
+                    return i;
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    b.len()
+}
+
+/// Le code de production d'une source, **chaînes gardées** : commentaires et items
+/// `#[cfg(test)]` retirés. Vide si le fichier entier est un module de test
+/// (`#![cfg(test)]`).
+///
+/// Les numéros de ligne sont conservés : une ligne retirée devient une ligne vide, et
+/// les blancs qui précédaient un commentaire de fin de ligne partent avec lui.
+pub fn code_de_production(source: &str) -> String {
+    let (_, masque, commentaires) = balayer(source);
+    production(source, &masque, &commentaires)
+}
+
+/// Comme [`code_de_production`], le contenu des chaînes et des caractères remplacé en
+/// plus par des espaces : pour une garde qui cherche un **appel** ou qui compte des
+/// parenthèses, un jeton écrit dans une chaîne n'est pas du code.
+pub fn code_sans_chaines(source: &str) -> String {
+    let (_, masque, commentaires) = balayer(source);
+    production(&masque, &masque, &commentaires)
+}
+
+/// `texte` (la source ou son masque, de même longueur) sans les commentaires ni les
+/// items de test repérés dans le masque.
+fn production(texte: &str, masque: &str, commentaires: &[(usize, usize)]) -> String {
+    if masque.contains("#![cfg(test)]") {
+        return "\n".repeat(texte.matches('\n').count());
+    }
+    let mut retire = vec![false; masque.len()];
+    let tests = blocs_de_test(masque).into_iter().map(|(de, a)| (de, a + 1));
+    for (de, a) in commentaires.iter().copied().chain(tests) {
+        retire[de..a].fill(true);
+    }
+    let mut sortie = String::with_capacity(texte.len());
+    let mut position = 0;
+    for ligne in texte.split_inclusive('\n') {
+        let mut gardee = String::with_capacity(ligne.len());
+        let mut coupee = false;
+        for (n, c) in ligne.char_indices() {
+            if c == '\n' {
+                break;
+            }
+            if retire[position + n] {
+                // Un commentaire sépare deux jetons, comme une espace.
+                if !coupee || !gardee.ends_with(' ') {
+                    gardee.push(' ');
+                }
+                coupee = true;
+            } else {
+                gardee.push(c);
+            }
+        }
+        sortie.push_str(if coupee { gardee.trim_end() } else { &gardee });
+        if ligne.ends_with('\n') {
+            sortie.push('\n');
+        }
+        position += ligne.len();
+    }
+    sortie
 }
 
 /// Rend l'intervalle `[ouvrante, fermante]` du premier bloc `{ … }` qui suit
@@ -185,11 +287,8 @@ fn sauter_blancs(b: &[u8], mut i: usize) -> usize {
 /// le bloc finit à son accolade fermante. **`use a::{b, c};` fait exception** : ses
 /// accolades sont les siennes, on va jusqu'au `;`.
 ///
-/// **Angles mort assumés** (cas rares, sans effet sur les comptes ni les données ;
-/// décision du 2026-12-04) : les commentaires `/* */` imbriqués (`decouper` s'arrête au
-/// premier `*/` ; aucun ne s'imbrique dans `crates/*/src`) et le `'\''` (`decouper`
-/// cherche la quote fermante depuis `i + 2` et s'arrête sur la quote échappée :
-/// `['\'','{']` laisse `{` hors masque). Tous deux reviennent à la story de #727.
+/// Les commentaires `/* */` imbriqués et le `'\''`, angles morts jusqu'à #727, sont lus
+/// par `decouper`.
 pub fn item_de_test(masque: &str, depuis: usize) -> Option<(FormeItem, usize)> {
     let b = masque.as_bytes();
     let mut i = sauter_blancs(b, depuis);

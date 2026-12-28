@@ -9,6 +9,10 @@ pub mod backfill;
 pub mod backup;
 pub mod entities;
 pub mod errors;
+// Le balayeur commun des gardes lexicales (#727), partagé avec `tests/`.
+#[cfg(test)]
+#[path = "../tests/lexique/mod.rs"]
+pub(crate) mod lexique;
 pub mod pool;
 pub mod post_restore;
 pub mod repositories;

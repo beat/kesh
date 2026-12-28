@@ -1086,19 +1086,7 @@ mod tests {
     //! seulement ; les fonctions de dépôt externes sont un angle mort assumé
     //! (doc du module).
 
-    /// Le source du module **hors tests** : tout ce qui précède le premier
-    /// `#[cfg(test)]`.
-    fn hors_tests(src: &str) -> &str {
-        src.split("#[cfg(test)]").next().unwrap_or(src)
-    }
-
-    /// Les lignes dont le premier non-blanc est `//` (donc `///`, `//!`) retirées.
-    fn decommente(src: &str) -> String {
-        src.lines()
-            .filter(|l| !l.trim_start().starts_with("//"))
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
+    use crate::lexique::code_de_production;
 
     fn est_ident(c: char) -> bool {
         c.is_ascii_alphanumeric() || c == '_'
@@ -1235,7 +1223,7 @@ mod tests {
     #[test]
     fn t_a2_aucune_requete_hors_all_sql_et_aucun_verrou() {
         let src = include_str!("closing_checks.rs");
-        let code = decommente(hors_tests(src));
+        let code = code_de_production(src);
         let noms = noms_de_all_sql(&code);
         assert!(!noms.is_empty(), "ALL_SQL est vide");
         let nr = non_resolus(&code, &noms);
@@ -1275,7 +1263,19 @@ mod tests {
         assert!(nr[1].starts_with("query(&format!"), "{nr:#?}");
         assert_eq!(mots_de_verrou(synthetique), vec!["FOR UPDATE"]);
         // Un commentaire qui cite le mot de verrou ne fait pas rougir.
-        assert!(mots_de_verrou(&decommente("/// aucun FOR UPDATE ici\nlet x = 1;")).is_empty());
+        assert!(
+            mots_de_verrou(&code_de_production(
+                "/// aucun FOR UPDATE ici\n/* ni FOR SHARE */ let x = 1; // ni FOR UPDATE"
+            ))
+            .is_empty()
+        );
+        // Le SQL d'une chaîne, lui, reste lu, même après un `/*` écrit dans une chaîne.
+        assert_eq!(
+            mots_de_verrou(&code_de_production(
+                "f(\"/*\"); g(\"SELECT 1 FOR UPDATE\");"
+            )),
+            vec!["FOR UPDATE"]
+        );
         assert_eq!(nb_constantes_sql(synthetique), 1);
     }
 }

@@ -345,21 +345,15 @@ mod tests {
     /// C-32-4a-7). Le compilateur garde `modification_state` (il exige une
     /// `Transaction`) mais ne voit pas une connexion acquise à côté :
     /// `reversal_blocker` et `reversed_by` prennent une connexion, que
-    /// `lecture.pool().acquire()` fournirait aussi. Lit ce fichier, tronqué à
-    /// la première ligne `#[cfg(test)]`, commentaires `//` écartés (patron
-    /// `admin.rs`, test 20) ; le corps va de la signature à la fonction
+    /// `lecture.pool().acquire()` fournirait aussi. Lit ce fichier par le
+    /// balayeur commun (`crate::lexique`, #727) ; le corps va de la signature à la fonction
     /// suivante ; une instruction court jusqu'au `;` (rustfmt peut la couper).
     /// La transaction se compte sur le corps débarrassé de ses blancs
     /// (`lecture\n.pool()\n.begin()` reste une ouverture). Écart assumé :
     /// `find_by_id` reste sur `lecture.pool()`, hors transaction.
     #[test]
     fn get_journal_entry_reads_in_one_transaction() {
-        let code: String = include_str!("ecritures.rs")
-            .lines()
-            .take_while(|l| l.trim() != "#[cfg(test)]")
-            .filter(|l| !l.trim_start().starts_with("//"))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let code = crate::lexique::code_sans_chaines(include_str!("ecritures.rs"));
         let debut = code
             .find("pub async fn detail(")
             .expect("detail introuvable");

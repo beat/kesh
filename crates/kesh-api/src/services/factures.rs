@@ -714,19 +714,14 @@ mod tests {
     /// Le compilateur ne voit pas une connexion acquise à côté de la
     /// transaction : `list_for_invoice` prend un exécuteur, que
     /// `lecture.pool()` fournirait aussi, et `settlement_cancel_blocker` une
-    /// connexion, que `lecture.pool().acquire()` fournirait. Lit ce fichier,
-    /// tronqué à la première ligne `#[cfg(test)]`, commentaires `//` écartés ;
+    /// connexion, que `lecture.pool().acquire()` fournirait. Lit ce fichier
+    /// par le balayeur commun (`crate::lexique`, #727) ;
     /// le corps va de la signature de `reglements` à l'élément `pub` suivant ;
     /// une instruction court jusqu'au `;` (rustfmt peut la couper). Le corps se
     /// compte débarrassé de ses blancs (`&mut tx` → `&muttx`).
     #[test]
     fn reglements_lisent_dans_une_transaction() {
-        let code: String = include_str!("factures.rs")
-            .lines()
-            .take_while(|l| l.trim() != "#[cfg(test)]")
-            .filter(|l| !l.trim_start().starts_with("//"))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let code = crate::lexique::code_sans_chaines(include_str!("factures.rs"));
         let debut = code
             .find("pub async fn reglements(")
             .expect("reglements introuvable");

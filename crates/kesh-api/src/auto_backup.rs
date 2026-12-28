@@ -1224,14 +1224,11 @@ mod tests {
 
     // --- gardes lexicales ----------------------------------------------------
 
-    // L'aide `code()` des gardes lexicales vit dans `crate::util` depuis la
-    // Story 37-2 (partagée avec `exchange_rates::tests`) ; ses limites y sont
-    // écrites.
-    use crate::util::code;
+    // Le balayeur commun (#727) : commentaires, tests et contenu des chaînes retirés.
+    use crate::lexique::{bloc_apres, code_sans_chaines as code};
 
     /// AC26 (M-c21) — `auto_backup::spawn(` apparaît exactement une fois dans
-    /// `main.rs` (lignes `//` écartées : un appel mis en commentaire ne compte
-    /// pas) et aucune dans `lib.rs`, où il se déclencherait dans chaque test
+    /// `main.rs` (un appel mis en commentaire ou dans une chaîne ne compte pas) et aucune dans `lib.rs`, où il se déclencherait dans chaque test
     /// monté par `build_router`.
     #[test]
     fn lancement_par_main_seulement() {
@@ -1247,23 +1244,25 @@ mod tests {
             0,
             "lib.rs ne doit pas lancer la tâche (elle tournerait dans les tests)"
         );
-        // Assertion de montage : la troncature écarte bien les commentaires.
-        assert_eq!(
-            code("// auto_backup::spawn(x)\nfn f() {}")
-                .matches("auto_backup::spawn(")
-                .count(),
-            0
-        );
+        // Assertion de montage : ni un commentaire ni une chaîne ne comptent ; un
+        // appel qui suit un `/*` écrit dans une chaîne compte (#727).
+        for (source, attendu) in [
+            ("// auto_backup::spawn(x)\nfn f() {}", 0),
+            ("/* a /* b */ auto_backup::spawn(x) */ fn f() {}", 0),
+            ("fn f() { g(\"auto_backup::spawn(x)\"); }", 0),
+            ("fn f() { g(\"/*\"); auto_backup::spawn(x); }", 1),
+        ] {
+            assert_eq!(
+                code(source).matches("auto_backup::spawn(").count(),
+                attendu,
+                "{source}"
+            );
+        }
     }
 
     /// Extrait l'argument parenthésé qui suit la première occurrence de
-    /// `appel` dans `texte` (parenthèses appariées).
-    ///
-    /// ⚠️ **Limite assumée** (Story 32-1a, #711 E-9 (3)) : les parenthèses sont
-    /// comptées sur le texte brut, y compris celles écrites dans une chaîne ou un
-    /// littéral de caractère (`')'`) — l'argument rendu peut alors être tronqué ou
-    /// déborder, et une garde qui y cherche un jeton exigé peut le trouver à tort
-    /// hors de l'argument réel. Correction suivie par #727.
+    /// `appel` dans `texte` (parenthèses appariées). `texte` vient de [`code`] :
+    /// celles des chaînes et des caractères n'y sont plus (#727).
     fn argument_de(texte: &str, appel: &str) -> String {
         let debut = texte
             .find(appel)
@@ -1286,20 +1285,13 @@ mod tests {
         panic!("parenthèse fermante de {appel} introuvable")
     }
 
-    /// Corps de la fonction `signature` (jusqu'à la première ligne `}`).
-    ///
-    /// ⚠️ **Limite assumée** (Story 32-1a, #711 E-9 (3)) : la fin est le premier
-    /// `\n}` du texte après la signature, **chaîne comprise** — une chaîne
-    /// multiligne dont une ligne commence par `}` couperait le corps. La coupe
-    /// repose sur `rustfmt`, qui ferme un item de tête par `}` en colonne 0. Un
-    /// corps trop court fait manquer un jeton exigé (bruyant) ; un corps trop long
-    /// pourrait en trouver un hors de la fonction (muet). Correction suivie par
-    /// #727.
+    /// Corps de la fonction `signature`, de la signature à l'accolade qui le ferme
+    /// (accolades appariées sur le texte de [`code`], #727).
     fn corps(texte: &str, signature: &str) -> String {
         let debut = texte
             .find(signature)
             .unwrap_or_else(|| panic!("{signature} introuvable"));
-        let fin = debut + texte[debut..].find("\n}").expect("fin de fonction");
+        let (_, fin) = bloc_apres(texte, debut).expect("fin de fonction");
         texte[debut..fin].to_string()
     }
 
@@ -1320,10 +1312,16 @@ mod tests {
     /// l'assemblage **même si le client part** — ne s'observe qu'au départ du
     /// client pendant l'assemblage. Aucun test comportemental ne la tient : il
     /// faudrait un crochet de synchronisation dans `build_keshbackup`. Cette garde
-    /// lexicale (M-c24) est le seul filet, avec les limites de `code()`,
-    /// `argument_de` et `corps()` écrites à leurs doc-comments.
+    /// lexicale (M-c24) est le seul filet.
     #[test]
     fn gardes_possedes() {
+        // Assertion de montage (#727) : ni `')'`, ni une ligne `}` dans une chaîne ne
+        // coupent l'argument ou le corps.
+        let piege = code("fn f() {\n    g(')', \"a\n}\", h());\n    k();\n}\nfn z() { y(); }\n");
+        assert!(argument_de(&piege, "g(").contains("h()"), "{piege}");
+        let lu = corps(&piege, "fn f(");
+        assert!(lu.contains("k()") && !lu.contains("y()"), "{lu}");
+
         let admin = code(include_str!("routes/admin.rs"));
         let planif = code(include_str!("routes/backup_schedule.rs"));
         let ici = code(include_str!("auto_backup.rs"));

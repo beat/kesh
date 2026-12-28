@@ -921,13 +921,9 @@ mod tests {
     /// routeur, sans quoi l'écran montrerait un bouton qui mène à un `404`.
     #[test]
     fn chaque_prestataire_lu_a_sa_route_de_telechargement() {
-        // Les lignes commentées ne comptent pas : une route en commentaire
+        // Les commentaires ne comptent pas : une route en commentaire
         // n'est pas dans le routeur.
-        let lib: String = include_str!("lib.rs")
-            .lines()
-            .filter(|l| !l.trim_start().starts_with("//"))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let lib = crate::lexique::code_de_production(include_str!("lib.rs"));
         for spec in ALL_PROVIDERS {
             let route = format!("\"/api/v1/{}-downloads\"", spec.provider);
             assert!(

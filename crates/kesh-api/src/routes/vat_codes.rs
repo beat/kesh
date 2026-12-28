@@ -1262,17 +1262,11 @@ pub async fn install_swiss_set(
 mod tests {
     use super::*;
 
-    /// Code de production de ce fichier (avant la première ligne
-    /// `#[cfg(test)]`), lignes de commentaire `//` écartées (patron
-    /// `code_de_production` de `routes/admin.rs`) : les sondes ci-dessous, qui
+    /// Code de production de ce fichier, lu par le balayeur commun
+    /// (`crate::lexique`, #727) : les sondes ci-dessous, qui
     /// portent les mêmes chaînes, ne sont pas lues comme le corps réel.
     fn code_de_production() -> String {
-        include_str!("vat_codes.rs")
-            .lines()
-            .take_while(|l| l.trim() != "#[cfg(test)]")
-            .filter(|l| !l.trim_start().starts_with("//"))
-            .collect::<Vec<_>>()
-            .join("\n")
+        crate::lexique::code_de_production(include_str!("vat_codes.rs"))
     }
 
     /// Contrôle pur (Story tva1-4a, AC-7, C-4a-p6-1) : dans le code `code`, le

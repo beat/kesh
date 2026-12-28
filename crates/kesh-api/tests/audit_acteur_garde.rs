@@ -91,19 +91,14 @@
 //!    `kesh-api/src/qr_decode_synthetique.rs`) est lu comme de la production :
 //!    aucun site aujourd'hui, mais un site futur y serait compté (faux rouge, non
 //!    faux vert).
-//! 3. Les limites de `source_assainie` (`common/source_assainie.rs`, écrites à son
-//!    doc-comment) : un `//` dans une chaîne tronque la ligne — et l'accolade
-//!    perdue fausse la profondeur, donc l'attribution, **de toute la suite du
-//!    fichier** (`mcp/reseau.rs` : `"://"`, `"http://{hote}"`, aucun site
-//!    aujourd'hui) ; les commentaires de bloc ne sont pas retirés ; les chaînes
-//!    brutes ne sont pas comprises ; un `#[cfg(test)]` posé sur un **champ** ou un
-//!    **bras** (item sans accolade ni `;`) masque jusqu'à la première ligne qui
-//!    ouvre une accolade après la fermeture (faux vert possible ; aucun cas en
-//!    production, revue P1, E4).
+//! 3. La limite de `source_assainie` (`common/source_assainie.rs`) : un
+//!    `#[cfg(test)]` posé sur un **champ** ou un **bras** n'est pas masqué (faux
+//!    rouge ; aucun cas en production). L'attribution à une fonction, elle, compte
+//!    les accolades ligne à ligne : celles d'une chaîne brute ou d'une chaîne qui
+//!    court sur plusieurs lignes peuvent la fausser.
 //! 4. Le motif 4 ne voit pas un premier argument qui porte une parenthèse ou une
 //!    virgule (`for_actor(u.id(), None, …)`).
-//! 5. Un `#[cfg(test)]` qui n'est pas seul sur sa ligne n'est pas masqué : le site
-//!    qu'il garde est compté (faux rouge).
+//! 5. *(Levé par #727 : un `#[cfg(test)]` est masqué où qu'il soit sur sa ligne.)*
 //! 6. **Les formes non qualifiées ou renommées** : `Self::user(` et
 //!    `Self::for_actor(…, None, …)` dans `impl NewAuditLogEntry`
 //!    (`entities/audit_log.rs` : le corps de `for_actor` ; une réécriture de `par`
