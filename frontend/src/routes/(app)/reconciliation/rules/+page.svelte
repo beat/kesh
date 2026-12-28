@@ -25,7 +25,15 @@
 	// tous (la devise se juge à l'application de la règle), et à `RulesList` (libellés).
 	let accounts = $state<AccountResponse[]>([]);
 	let loading = $state(true);
+	/** Le dernier refus de lecture des règles. */
 	let loadError = $state<string | null>(null);
+	/** L'échec de lecture des comptes, effacé seulement par leur lecture réussie : une page de règles ne les relit pas. */
+	let accountsError = $state<string | null>(null);
+	/**
+	 * La page affichée est peut-être périmée : une relecture a été demandée, et aucune page n'est lue
+	 * depuis. Une page suivante refusée n'y change rien.
+	 */
+	let rulesStale = $state(true);
 	let showForm = $state(false);
 	let editingRule = $state<ReconciliationRule | null>(null);
 
@@ -54,6 +62,7 @@
 		rules = res.items;
 		total = res.total;
 		offset = off;
+		rulesStale = false;
 	}
 
 	/** Change de page, la liste restant affichée ; un refus se dit au-dessus d'elle. */
@@ -72,6 +81,7 @@
 	 */
 	async function handleActiveChanged(rule: ReconciliationRule, active: boolean): Promise<void> {
 		rules = rules.map((r) => (r.id === rule.id ? { ...r, active, version: r.version + 1 } : r));
+		rulesStale = true;
 		loadError = null;
 		try {
 			await readPage(offset);
@@ -90,14 +100,17 @@
 
 	async function loadAll() {
 		loading = true;
-		loadError = null;
+		rulesStale = true;
+		await Promise.all([goTo(offset), loadAccounts()]);
+		loading = false;
+	}
+
+	async function loadAccounts(): Promise<void> {
 		try {
-			const [, accountsResp] = await Promise.all([readPage(offset), fetchAccounts()]);
-			accounts = accountsResp;
+			accounts = await fetchAccounts();
+			accountsError = null;
 		} catch (e: unknown) {
-			loadError = errorMessageOf(e);
-		} finally {
-			loading = false;
+			accountsError = errorMessageOf(e);
 		}
 	}
 
@@ -151,9 +164,9 @@
 		{/if}
 	</header>
 
-	{#if loadError}
+	{#if loadError ?? accountsError}
 		<div class="flex items-center gap-3">
-			<p class="text-error" data-testid="rules-page-error">{loadError}</p>
+			<p class="text-error" data-testid="rules-page-error">{loadError ?? accountsError}</p>
 			<Button variant="outline" size="sm" onclick={loadAll} data-testid="rules-retry">
 				{i18nMsg('reconciliation-retry', 'Réessayer')}
 			</Button>
@@ -175,7 +188,7 @@
 			{i18nMsg('reconciliation-rules-loading', 'Chargement…')}
 		</p>
 	{:else}
-		<RulesList {rules} {accounts} {canWrite} stale={loading || loadError !== null} onEdit={handleEdit} onRefresh={loadAll} onActiveChanged={handleActiveChanged} />
+		<RulesList {rules} {accounts} {canWrite} stale={loading || rulesStale || accountsError !== null} onEdit={handleEdit} onRefresh={loadAll} onActiveChanged={handleActiveChanged} />
 		{#if rules.length > 0}
 			<Pagination
 				{total}
