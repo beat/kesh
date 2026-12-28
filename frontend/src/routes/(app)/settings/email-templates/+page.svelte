@@ -116,6 +116,16 @@
 		restoreError = '';
 	}
 
+	/** Flèches gauche et droite : la langue voisine, avec le focus ; les autres onglets sont hors de la tabulation. */
+	function clavierLangues(e: KeyboardEvent): void {
+		if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+		e.preventDefault();
+		const n = EMAIL_TEMPLATE_LANGUAGES.length;
+		const i = EMAIL_TEMPLATE_LANGUAGES.indexOf(activeLang);
+		selectLang(EMAIL_TEMPLATE_LANGUAGES[(i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n]);
+		document.getElementById(`${uid}-tab-${activeLang}`)?.focus();
+	}
+
 	onMount(async () => {
 		try {
 			const all = await listEmailTemplates();
@@ -385,6 +395,7 @@
 					class:bg-primary={activeLang === lang}
 					class:text-primary-foreground={activeLang === lang}
 					onclick={() => selectLang(lang)}
+					onkeydown={clavierLangues}
 				>
 					{lang}
 				</button>

@@ -435,3 +435,46 @@ describe("Changer d'onglet pendant un envoi : le brouillon affiché reste", () =
     expect(notifyError).not.toHaveBeenCalled();
   });
 });
+
+// #1532 — les langues non choisies portent `tabindex="-1"` : sans flèches, le clavier ne les atteint pas.
+describe("Onglets de langue au clavier (#1532)", () => {
+  beforeEach(() => {
+    const langues = (["FR", "DE", "IT", "EN"] as const).map((language) => tpl({ levelNumber: 1, language }));
+    listMock.mockResolvedValue([ENVOI, GENERIC, ...langues, R2_DEFAUT, R3_PROPRE]);
+  });
+
+  const onglet = (r: Awaited<ReturnType<typeof ouvrir>>, l: string) =>
+    r.getByTestId(`email-template-lang-tab-${l}`);
+
+  // MUTATIONS : retirer `onkeydown` ; ne pas boucler aux bouts ; laisser le focus sur l'ancien onglet.
+  it.each([
+    ["ArrowRight", "FR", "DE"],
+    ["ArrowRight", "EN", "FR"],
+    ["ArrowLeft", "FR", "EN"],
+    ["ArrowLeft", "IT", "DE"],
+  ])("%s depuis %s : %s choisi, avec le focus", async (key, depart, attendu) => {
+    const r = await ouvrir(1);
+    await fireEvent.click(onglet(r, depart));
+    onglet(r, depart).focus();
+    await fireEvent.keyDown(onglet(r, depart), { key });
+    expect(onglet(r, attendu).getAttribute("aria-selected")).toBe("true");
+    expect(onglet(r, attendu).getAttribute("tabindex")).toBe("0");
+    expect(onglet(r, depart).getAttribute("tabindex")).toBe("-1");
+    expect(document.activeElement).toBe(onglet(r, attendu));
+  });
+
+  it("une autre touche ne change rien", async () => {
+    const r = await ouvrir(1);
+    await fireEvent.keyDown(onglet(r, "FR"), { key: "a" });
+    expect(onglet(r, "FR").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("le brouillon d'une langue quittée aux flèches est gardé", async () => {
+    const r = await ouvrir(1);
+    await fireEvent.input(r.getByTestId("email-template-body"), { target: { value: "Brouillon" } });
+    await fireEvent.keyDown(onglet(r, "FR"), { key: "ArrowRight" });
+    expect((r.getByTestId("email-template-body") as HTMLTextAreaElement).value).not.toBe("Brouillon");
+    await fireEvent.keyDown(onglet(r, "DE"), { key: "ArrowLeft" });
+    expect((r.getByTestId("email-template-body") as HTMLTextAreaElement).value).toBe("Brouillon");
+  });
+});
