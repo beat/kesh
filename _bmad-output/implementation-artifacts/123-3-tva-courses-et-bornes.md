@@ -55,6 +55,8 @@ Chaque course se prouve à deux connexions : l'une tient un verrou, l'autre est 
 2. **Mutations**, correctifs en place : rangs 3 et 4 inversés dans `verrouiller_rangs_2_a_4`, appariement des lignes neutralisé dans `journal_entry_fx.rs`. 91 tests, 89 verts, 2 rouges : `lock_for_settlement_l_exercice_avant_les_versions` et `sous_gel_des_montants_le_libelle_d_une_ecriture_en_devise_passe`.
 3. **Vert** : à `b176baf8e`, sans les mutations : les mêmes 91 tests, 91 verts.
 4. **Après la relecture P1** : à `329b2de0d`, essai élargi aux lots, au registre des routes et au guide de l’API : 263 tests, 263 verts. Un premier lancement n’avait pas compilé. Les tests de ce tour n’ont pas été joués sur l’ancien code ni sur une mutation.
+5. **Mutation de la passe ciblée** : `reverifier_codes` retiré d'`update_in_tx`, `un_code_change_pendant_la_saisie_fait_rejouer_l_ecriture` rouge (200 au lieu de 400), puis remis.
+6. **Après la passe ciblée**, à `f12806cee` : 264 tests, 264 verts.
 
 N'ont pas tourné : la suite entière, `clippy`, l'E2E, la mutation M13.
 
@@ -79,3 +81,13 @@ N'ont pas tourné : la suite entière, `clippy`, l'E2E, la mutation M13.
 | L-3 | les deux limites de la numérotation sont écrites au commentaire |
 | L-4 | tests ajoutés : cinq champs, modification, réponse HTTP, deux lots, contre-passation |
 | L-5, L-6 | textes corrigés |
+
+## Passe ciblée
+
+Rien au-dessus de bas, 3 bas, corrigés.
+
+| Constat | Suite |
+|---|---|
+| C-1 | la modification et un lot bancaire dont le code est désactivé rendent `VAT_CODE_INACTIVE` au second passage ; la première proposition du lot est écrite une seule fois |
+| C-2 | la vraie cause est tracée avec l'identifiant du code ; le texte du lot ne parle plus d'interblocage |
+| C-3 | les numéros se suivent après un rejeu, à la saisie et dans les lots bancaires |
