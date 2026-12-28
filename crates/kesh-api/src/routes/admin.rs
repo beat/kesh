@@ -759,6 +759,41 @@ async fn run_backup_and_restore(
             .await
             .map_err(|e| AppError::AdminFullImportFailed(format!("contrôle des pièces : {e}")))?;
 
+    // Story 123-8 (#1291, #1380) — cohérence des données multi-devises, que le
+    // schéma ne tient pas. SIGNALER seulement : ni refus ni correction, et un
+    // contrôle illisible n'annule pas la restauration.
+    let incoherences_de_devise = match kesh_db::coherence_devises::incoherences(&mut tx).await {
+        Ok(liste) => {
+            for i in &liste {
+                tracing::warn!(
+                    code = i.code,
+                    table = i.table,
+                    nombre = i.nombre,
+                    premiers_ids = ?i.ids,
+                    "restauration : données multi-devises incohérentes dans la sauvegarde, \
+                     restaurées telles quelles"
+                );
+            }
+            serde_json::json!(
+                liste
+                    .iter()
+                    .map(|i| {
+                        serde_json::json!({
+                            "code": i.code,
+                            "table": i.table,
+                            "count": i.nombre,
+                            "ids": i.ids,
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            )
+        }
+        Err(e) => {
+            tracing::warn!("restauration : contrôle des données multi-devises en échec : {e}");
+            serde_json::Value::Null
+        }
+    };
+
     let details = serde_json::json!({
         "source_kesh_version": parsed.manifest.kesh_version,
         "source_instance_id": parsed.manifest.instance_id,
@@ -773,6 +808,9 @@ async fn run_backup_and_restore(
         "audit_entries_already_present": audit_entries_already_present,
         "files_restored": files_restored,
         "files_missing": files_missing,
+        // Story 123-8 — codes stables ; liste vide : rien à signaler ; `null` : le
+        // contrôle n'a pas pu se faire.
+        "currency_inconsistencies": incoherences_de_devise,
         // Story 16-1c — rapport de rejeu. Cette information de diagnostic vit
         // dans l'audit et le journal serveur, que l'exploitant d'un restore
         // consulte de toute façon depuis la machine.
