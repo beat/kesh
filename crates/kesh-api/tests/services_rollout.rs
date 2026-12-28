@@ -50,7 +50,8 @@ use kesh_db::entities::{
 use kesh_db::errors::DbError;
 use kesh_db::repositories::invoices::PaymentStatusFilter;
 use kesh_db::repositories::{
-    companies, invoice_settlements_write, invoices, journal_entries, supplier_invoices,
+    audit_log, bank_imports, companies, credit_notes, invoice_settlements_write, invoices,
+    journal_entries, payment_batches, products, reconciliation_rules, supplier_invoices,
 };
 use kesh_db::test_fixtures::{SeededCompany, seed_accounting_company};
 use rust_decimal::Decimal;
@@ -1580,6 +1581,126 @@ async fn total_et_page_d_une_seule_vue(pool: MySqlPool) {
         match rendu {
             Ok((total, lignes)) if total > 0 && total == lignes as i64 => {}
             autre => echecs.push(format!("{liste} : (total, lignes) = {autre:?}")),
+        }
+    }
+    assert!(echecs.is_empty(), "{}", echecs.join("\n"));
+}
+
+/// La même vue unique, pour les six listes que le serveur MCP ne sert pas. Le
+/// dernier contrôle, sans relais, prouve que l'écriture intercalée vide bien la
+/// liste : lue hors transaction, elle aurait séparé le total de la page.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn total_et_page_d_une_seule_vue_hors_mcp(pool: MySqlPool) {
+    let livres = poser_livres(&pool).await;
+    let (c, u) = (livres.s.company_id, livres.s.admin_user_id);
+    for sql in [
+        format!(
+            "INSERT INTO products (company_id, name, unit_price, vat_rate) \
+             VALUES ({c}, 'Article synthétique', 10, 8.10)"
+        ),
+        format!(
+            "INSERT INTO reconciliation_rules \
+             (company_id, label, match_type, match_value, counterparty_account_id) \
+             VALUES ({c}, 'Règle', 'counterparty_exact', 'X', {})",
+            livres.compte("1000")
+        ),
+        format!(
+            "INSERT INTO credit_notes (company_id, contact_id, invoice_id, status, date) \
+             VALUES ({c}, {}, {}, 'draft', '2026-06-01')",
+            livres.contact_id, livres.brouillon_id
+        ),
+        format!(
+            "INSERT INTO bank_accounts (company_id, bank_name, iban) \
+             VALUES ({c}, 'Banque 749', 'CH9300762011623852957')"
+        ),
+        format!(
+            "INSERT INTO payment_batches \
+             (company_id, bank_account_id, requested_execution_date, msg_id, payment_info_id) \
+             SELECT {c}, id, '2026-06-01', 'M', 'P' FROM bank_accounts \
+             WHERE bank_name = 'Banque 749'"
+        ),
+        format!(
+            "INSERT INTO bank_imports (company_id, bank_account_id, filename, file_hash, \
+             source_format, period_from, period_to, imported_by_user_id) \
+             SELECT {c}, id, 'f', REPEAT('a', 64), 'CSV', '2026-06-01', '2026-06-02', {u} \
+             FROM bank_accounts WHERE bank_name = 'Banque 749'"
+        ),
+    ] {
+        sqlx::query(&sql).execute(&pool).await.expect("montage");
+    }
+    const TOTAL_PUIS_PAGE: &[&str] = &["SELECT COUNT(*)", "ORDER BY"];
+    // Les règles lisent la page d'abord.
+    const PAGE_PUIS_TOTAL: &[&str] = &["ORDER BY", "SELECT COUNT(*)"];
+    let mut echecs = Vec::new();
+    for (liste, marqueurs, sql) in [
+        (
+            "produits",
+            TOTAL_PUIS_PAGE,
+            "UPDATE products SET active = FALSE",
+        ),
+        (
+            "règles",
+            PAGE_PUIS_TOTAL,
+            "UPDATE reconciliation_rules SET active = FALSE",
+        ),
+        ("avoirs", TOTAL_PUIS_PAGE, "DELETE FROM credit_notes"),
+        ("lots", TOTAL_PUIS_PAGE, "DELETE FROM payment_batches"),
+        ("imports", TOTAL_PUIS_PAGE, "DELETE FROM bank_imports"),
+        (
+            "audit",
+            TOTAL_PUIS_PAGE,
+            "UPDATE audit_log SET company_id = NULL",
+        ),
+    ] {
+        let lire = |p: MySqlPool| async move {
+            let r = match liste {
+                "produits" => products::list_by_company_paginated(&p, c, Default::default())
+                    .await
+                    .map(|r| (r.total, r.items.len())),
+                "règles" => {
+                    reconciliation_rules::list_by_company_paginated(&p, c, Some(true), 1, 50)
+                        .await
+                        .map(|(l, n)| (n, l.len()))
+                }
+                "avoirs" => credit_notes::list(&p, c, 50, 0)
+                    .await
+                    .map(|(l, n)| (n, l.len())),
+                "lots" => payment_batches::list(&p, c, 50, 0)
+                    .await
+                    .map(|(l, n)| (n, l.len())),
+                "imports" => bank_imports::list_by_company_paginated(&p, c, None, 50, 0)
+                    .await
+                    .map(|(l, n)| (n, l.len())),
+                _ => {
+                    let q = audit_log::AuditLogListQuery {
+                        date_from: None,
+                        date_to: None,
+                        entity_type: None,
+                        entity_id: None,
+                        action: None,
+                        limit: 500,
+                        offset: 0,
+                    };
+                    audit_log::list_by_company_paginated(&p, c, q)
+                        .await
+                        .map(|r| (r.total, r.items.len()))
+                }
+            };
+            r.expect("lecture de la liste")
+        };
+        let r = relais(&pool, marqueurs, Geste::Intercaler(sql)).await;
+        let (total, lignes) = lire(r.pool.clone()).await;
+        if !r.joue() {
+            echecs.push(format!("{liste} : montage, rien d'intercalé"));
+        }
+        if total == 0 || total != lignes as i64 {
+            echecs.push(format!("{liste} : total {total}, {lignes} ligne(s)"));
+        }
+        let apres = lire(pool.clone()).await;
+        if apres != (0, 0) {
+            echecs.push(format!(
+                "{liste} : témoin, encore {apres:?} après l'écriture"
+            ));
         }
     }
     assert!(echecs.is_empty(), "{}", echecs.join("\n"));

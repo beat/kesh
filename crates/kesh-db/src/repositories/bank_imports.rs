@@ -203,13 +203,16 @@ pub async fn create_with_transactions(
 ///
 /// Tri par `imported_at DESC` (les plus récents d'abord). Pagination
 /// offset/limit cohérente avec `MAX_LIST_LIMIT` (cf. `super::MAX_LIST_LIMIT`).
-pub async fn find_by_company_id(
-    pool: &MySqlPool,
+pub async fn find_by_company_id<'e, E>(
+    executor: E,
     company_id: i64,
     bank_account_id: Option<i64>,
     limit: i64,
     offset: i64,
-) -> Result<Vec<BankImport>, DbError> {
+) -> Result<Vec<BankImport>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
     let limit = limit.clamp(1, super::MAX_LIST_LIMIT);
     let offset = offset.max(0);
 
@@ -224,7 +227,7 @@ pub async fn find_by_company_id(
         .bind(bank_id)
         .bind(limit)
         .bind(offset)
-        .fetch_all(pool)
+        .fetch_all(executor)
         .await
         .map_err(map_db_error),
         None => sqlx::query_as::<_, BankImport>(&format!(
@@ -236,7 +239,7 @@ pub async fn find_by_company_id(
         .bind(company_id)
         .bind(limit)
         .bind(offset)
-        .fetch_all(pool)
+        .fetch_all(executor)
         .await
         .map_err(map_db_error),
     }
@@ -269,11 +272,14 @@ where
 /// (review code Pass 1 H5 : `total: 0` hardcoded était un contrat
 /// JSON menteur — `BankImportListResponse.total` doit refléter la
 /// réalité pour qu'une UI cliente puisse paginer correctement).
-pub async fn count_by_company_id(
-    pool: &MySqlPool,
+pub async fn count_by_company_id<'e, E>(
+    executor: E,
     company_id: i64,
     bank_account_id: Option<i64>,
-) -> Result<i64, DbError> {
+) -> Result<i64, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
     match bank_account_id {
         Some(bank_id) => sqlx::query_scalar::<_, i64>(
             "SELECT COUNT(*) FROM bank_imports \
@@ -281,17 +287,33 @@ pub async fn count_by_company_id(
         )
         .bind(company_id)
         .bind(bank_id)
-        .fetch_one(pool)
+        .fetch_one(executor)
         .await
         .map_err(map_db_error),
         None => {
             sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM bank_imports WHERE company_id = ?")
                 .bind(company_id)
-                .fetch_one(pool)
+                .fetch_one(executor)
                 .await
                 .map_err(map_db_error)
         }
     }
+}
+
+/// La page d'imports et leur total, lus dans une transaction : une seule vue des
+/// livres (#749).
+pub async fn list_by_company_paginated(
+    pool: &MySqlPool,
+    company_id: i64,
+    bank_account_id: Option<i64>,
+    limit: i64,
+    offset: i64,
+) -> Result<(Vec<BankImport>, i64), DbError> {
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
+    let total = count_by_company_id(&mut *tx, company_id, bank_account_id).await?;
+    let imports = find_by_company_id(&mut *tx, company_id, bank_account_id, limit, offset).await?;
+    tx.commit().await.map_err(map_db_error)?;
+    Ok((imports, total))
 }
 
 /// Cherche un import existant par `(company_id, file_hash)`. Renvoie
