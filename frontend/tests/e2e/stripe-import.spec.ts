@@ -9,32 +9,29 @@
  *
  * 1. Avant tout compte Stripe, la page le dit. Le compte Stripe CHF se crée **par
  *    l'écran** (case « Compte Stripe », compte de frais, compte de versement) ;
- *    EUR (sans compte de versement) et USD (sans compte de frais) par l'API, même
- *    libellé.
+ *    EUR (versé sur un compte Wise EUR, #1536) et USD (sans compte de frais ni de
+ *    versement) par l'API, même libellé.
  * 2. Écritures de vente par l'API (patron du script des boutiques, identifiant
  *    `ch_…` au libellé) : trois justes (CHF, CHF, EUR, USD), une sans charge.
  * 3. Le rapport sans `source_id` est refusé avec sa marche à suivre ; la fixture
  *    fictive de 40-7a (lue par chemin, ni copie ni seconde fixture) s'importe
- *    **par l'écran** : compte rendu par devise et versements lus.
- * 4. Revue : rattachements aux ventes, frais, versement ; écarts « Charge sans
+ *    **par l'écran** : nombres exacts par devise et versements lus.
+ * 4. Revue : rattachements aux ventes, frais, versements CHF et EUR ; écarts « Charge sans
  *    vente » et « Vente sans charge » ; lignes « à examiner ». « Tout cocher »,
  *    « Accepter la sélection » par l'écran : aucun refus.
- * 5. L'écart « Versement sans réception » paraît ; la réception, saisie par un
- *    relevé à la main sur la banque CHF, est rattachée à l'écriture du versement
- *    par `POST …/link-entry` (le geste à l'écran est celui de la réconciliation) ;
- *    la revue relue, l'écart a disparu.
- *
- * Écart à la fiche (AC-5) : la réception devait être celle d'un compte Wise EUR,
- * importée par la route Wise (39-11b) ; cette route n'est pas dans la branche de
- * l'Epic 40, et un relevé en devise ne se saisit pas hors prestataire. La
- * réception est donc celle du versement CHF, sur une banque, par un relevé saisi
- * à la main — même geste de rattachement, même écart levé.
+ * 5. L'écart « Versement sans réception » paraît pour chaque versement. La
+ *    réception CHF, saisie par un relevé à la main sur la banque, est rattachée à
+ *    l'écriture du versement par `POST …/link-entry` ; la réception EUR arrive par
+ *    un relevé Wise importé à l'écran, et sa proposition s'accepte à l'écran.
+ *    Aucun des deux rattachements ne passe d'écriture (nombre d'écritures relu),
+ *    et les écarts disparaissent.
  *
  * L'activation du multi-devises est irréversible : la spec reseede `with-company`
  * en fin de parcours. Captures d'écran (thème clair) dans `KESH_CAPTURES_DIR`.
  */
 
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 
@@ -45,6 +42,7 @@ const FIXTURES = join(process.cwd(), '../crates/kesh-import/tests/fixtures');
 const FIXTURE = join(FIXTURES, 'stripe-itemized-payout-fictif.csv');
 const FIXTURE_SANS_SOURCE = join(FIXTURES, 'stripe-itemized-payout-sans-source-fictif.csv');
 const STRIPE = 'Stripe boutique';
+const WISE = 'Wise essai';
 
 async function capture(page: Page, name: string): Promise<void> {
 	if (CAPTURES) await page.screenshot({ path: join(CAPTURES, `${name}.png`), fullPage: true });
@@ -68,6 +66,20 @@ async function api<T>(ctx: APIRequestContext, method: 'get' | 'post' | 'put', pa
 	return (await res.json()) as T;
 }
 
+/** Le nombre d'écritures de la société. */
+async function nombreEcritures(ctx: APIRequestContext): Promise<number> {
+	return (await api<{ total: number }>(ctx, 'get', '/api/v1/journal-entries?limit=1')).total;
+}
+
+/** Le relevé Wise EUR de la réception du versement, à l'en-tête de la fixture de l'import. */
+function releveWiseEur(): Buffer {
+	const entete = readFileSync(join(FIXTURES, 'wise-releve-eur-fictif.csv'), 'utf8').split('\n')[0];
+	return Buffer.from(
+		`${entete}\nBALANCE-90000050,11-02-2020,11-02-2020 08:00:00.000,270.30,EUR,Argent reçu de Stripe,,270.30,,,,Stripe Fictif SA,,,,,,,,,,CREDIT,DEPOSIT\n`,
+		'utf8',
+	);
+}
+
 interface Ids {
 	chf: number;
 	eur: number;
@@ -76,6 +88,7 @@ interface Ids {
 	revenue: number;
 	bankLedger: number;
 	bank: number;
+	wise: number;
 }
 let ids: Ids;
 
@@ -130,7 +143,15 @@ test('1 — préparation ; compte Stripe CHF par l’écran, avec son compte de 
 			'/api/v1/accounts',
 		);
 		const revenue = accounts.find((a) => a.accountType === 'Revenue' && a.postable && a.active && !a.currency && a.id !== gain)!.id;
-		ids = { chf, eur, usd, fee, revenue, bankLedger, bank };
+		const wiseLedger = await create('1072', 'Wise EUR', 'Asset', { currency: 'EUR' });
+		const wise = (
+			await api<{ id: number }>(ctx, 'post', '/api/v1/bank-accounts', {
+				bankName: 'Wise EUR',
+				journalAccountId: wiseLedger,
+				wise: { account: WISE, feeAccountId: null },
+			})
+		).id;
+		ids = { chf, eur, usd, fee, revenue, bankLedger, bank, wise };
 		for (let month = 1; month <= 4; month++) {
 			await api(ctx, 'post', '/api/v1/exchange-rates/fetch', { year: 2020, month });
 		}
@@ -154,13 +175,13 @@ test('1 — préparation ; compte Stripe CHF par l’écran, avec son compte de 
 	await expect(page.getByTestId('create-bank-account-form')).toHaveCount(0);
 	await expect(page.locator('[data-testid^="bank-account-stripe-"]').filter({ hasText: `${STRIPE} · CHF` })).toHaveCount(1);
 
-	// EUR (sans compte de versement) et USD (sans compte de frais) par l'API, même libellé.
+	// EUR (versé sur Wise EUR) et USD (sans compte de frais ni de versement) par l'API, même libellé.
 	const ctx2 = await authedApiContext(page);
 	try {
 		await api(ctx2, 'post', '/api/v1/bank-accounts', {
 			bankName: 'Stripe EUR',
 			journalAccountId: ids.eur,
-			stripe: { account: STRIPE, feeAccountId: ids.fee, payoutBankAccountId: null },
+			stripe: { account: STRIPE, feeAccountId: ids.fee, payoutBankAccountId: ids.wise },
 		});
 		await api(ctx2, 'post', '/api/v1/bank-accounts', {
 			bankName: 'Stripe USD',
@@ -218,10 +239,11 @@ test('2 — ventes des boutiques ; rapport sans source_id refusé ; import par l
 	await page.getByTestId('stripe-file-input').setInputFiles(FIXTURE);
 	await expect(page.getByTestId('stripe-import-report')).toBeVisible();
 	await expect(page.getByTestId('stripe-import-error')).toHaveCount(0);
-	await expect(page.getByTestId('stripe-import-report-CHF')).toContainText('insérée');
-	await expect(page.getByTestId('stripe-import-report-EUR')).toContainText('insérée');
-	await expect(page.getByTestId('stripe-import-report-USD')).toContainText('insérée');
+	await expect(page.getByTestId('stripe-import-report-CHF')).toHaveText('CHF : 8 transaction(s) insérée(s), 0 doublon(s)');
+	await expect(page.getByTestId('stripe-import-report-EUR')).toHaveText('EUR : 7 transaction(s) insérée(s), 0 doublon(s)');
+	await expect(page.getByTestId('stripe-import-report-USD')).toHaveText('USD : 5 transaction(s) insérée(s), 0 doublon(s)');
 	await expect(page.getByTestId('stripe-import-report-payout-po_TEST0001')).toContainText('4 ligne(s), net 125.15 CHF');
+	await expect(page.getByTestId('stripe-import-report-payout-po_TEST0002')).toContainText('3 ligne(s), net 270.30 EUR');
 	await capture(page, '04-compte-rendu-import');
 });
 
@@ -233,7 +255,8 @@ test('3 — revue : propositions, écarts, à examiner ; tout accepter', async (
 	await expect(proposals).toContainText('Rattachement à la vente n°');
 	await expect(proposals).toContainText('Frais');
 	await expect(proposals).toContainText('Versement vers Banque des versements');
-	await expect(proposals.locator('tbody tr').filter({ hasText: 'Versement vers' })).toHaveCount(1);
+	await expect(proposals).toContainText('Versement vers Wise EUR');
+	await expect(proposals.locator('tbody tr').filter({ hasText: 'Versement vers' })).toHaveCount(2);
 	await capture(page, '05-propositions');
 	const gaps = page.getByTestId('stripe-gaps-table');
 	await expect(gaps).toContainText('Charge sans vente');
@@ -255,25 +278,38 @@ test('3 — revue : propositions, écarts, à examiner ; tout accepter', async (
 	await capture(page, '08-compte-rendu-acceptation');
 });
 
-test('4 — versement sans réception : rattaché à sa réception, l’écart disparaît', async ({ page }) => {
+test('4 — versements sans réception : rattachés à leur réception, les écarts disparaissent', async ({ page }) => {
 	await login(page);
 	await page.goto('/reconciliation/stripe');
-	const gap = page.getByTestId('stripe-gap-payout_without_receipt');
-	await expect(gap).toHaveCount(1);
-	await expect(gap).toContainText('Versement sans réception');
-	await expect(gap.getByTestId('stripe-gap-receipt-links').locator('a').last()).toHaveAttribute('href', '/reconciliation');
+	const gaps = page.getByTestId('stripe-gap-payout_without_receipt');
+	await expect(gaps).toHaveCount(2);
+	await expect(gaps.first()).toContainText('Versement sans réception');
+	// Le versement EUR mène à l'import du relevé Wise, le versement CHF à la réconciliation.
+	const versWise = page.getByTestId('stripe-gap-receipt-import');
+	const gapEur = gaps.filter({ has: versWise });
+	const gapChf = gaps.filter({ hasNot: versWise });
+	await expect(gapEur).toHaveCount(1);
+	await expect(gapEur.getByTestId('stripe-gap-receipt-import')).toHaveAttribute('href', '/reconciliation/wise');
+	await expect(gapChf.getByTestId('stripe-gap-receipt-links').locator('a').last()).toHaveAttribute('href', '/reconciliation');
 	await captureOf(page, 'stripe-gaps', '09-versement-sans-reception');
 
 	const ctx = await authedApiContext(page);
+	let year: number;
+	let versementEur: number;
+	let ecritures: number;
 	try {
+		ecritures = await nombreEcritures(ctx);
 		const years = await api<Array<{ id: number; startDate: string; endDate: string }>>(ctx, 'get', '/api/v1/fiscal-years');
-		const year = years.find((y) => y.startDate <= '2020-02-03' && '2020-02-03' <= y.endDate)!.id;
-		const review = await api<{ gaps: Array<{ code: string; details?: { journalEntryId?: number } }> }>(
+		year = years.find((y) => y.startDate <= '2020-02-03' && '2020-02-03' <= y.endDate)!.id;
+		const review = await api<{ gaps: Array<{ code: string; details?: { payoutId?: string; journalEntryId?: number } }> }>(
 			ctx,
 			'get',
 			`/api/v1/stripe/review?account=${encodeURIComponent(STRIPE)}&fiscalYearId=${year}`,
 		);
-		const entryId = review.gaps.find((g) => g.code === 'payout_without_receipt')!.details!.journalEntryId!;
+		const versement = (payoutId: string) =>
+			review.gaps.find((g) => g.code === 'payout_without_receipt' && g.details?.payoutId === payoutId)!.details!.journalEntryId!;
+		const entryId = versement('po_TEST0001');
+		versementEur = versement('po_TEST0002');
 		// La réception du versement CHF, saisie à la main sur la banque des versements.
 		const imported = await api<{ id: number }>(ctx, 'post', '/api/v1/bank-imports/manual', {
 			bankAccountId: ids.bank,
@@ -301,11 +337,40 @@ test('4 — versement sans réception : rattaché à sa réception, l’écart d
 		await api(ctx, 'post', `/api/v1/reconciliation/transactions/${detail.transactions[0].id}/link-entry`, {
 			journalEntryId: entryId,
 		});
+		expect(await nombreEcritures(ctx), 'le rattachement ne passe aucune écriture').toBe(ecritures);
 	} finally {
 		await disposeContextSafe(ctx);
 	}
 	await page.reload();
+	await expect(gaps).toHaveCount(1);
+	await expect(gapEur).toHaveCount(1);
+
+	// La réception EUR : le relevé Wise importé à l'écran, sa proposition acceptée à l'écran.
+	await page.goto('/reconciliation/wise');
+	await expect(page.getByTestId('wise-account')).toHaveValue(WISE);
+	await page.getByTestId('wise-fiscal-year').selectOption(String(year));
+	await page.getByTestId('wise-file-input').setInputFiles({ name: 'wise-eur.csv', mimeType: 'text/csv', buffer: releveWiseEur() });
+	await expect(page.getByTestId('wise-import-report-file-EUR')).toContainText('EUR : 1 transaction(s) insérée(s), 0 doublon(s)');
+	const ctx2 = await authedApiContext(page);
+	try {
+		const wise = await api<{ proposals: Array<{ type: string; journalEntryId?: number; transaction: { id: number } }> }>(
+			ctx2,
+			'get',
+			`/api/v1/wise/review?account=${encodeURIComponent(WISE)}&fiscalYearId=${year}`,
+		);
+		expect(wise.proposals).toHaveLength(1);
+		expect(wise.proposals[0]).toMatchObject({ type: 'link_entry', journalEntryId: versementEur });
+		const reception = wise.proposals[0].transaction.id;
+		await page.getByTestId(`wise-check-${reception}`).check();
+		await capture(page, '10-reception-wise-eur');
+		await page.getByTestId('wise-accept').click();
+		await expect(page.getByTestId('wise-accept-report')).toHaveText('1 proposition(s) acceptée(s), 0 refusée(s).');
+		expect(await nombreEcritures(ctx2), 'le rattachement ne passe aucune écriture').toBe(ecritures);
+	} finally {
+		await disposeContextSafe(ctx2);
+	}
+	await page.goto('/reconciliation/stripe');
 	await expect(page.getByTestId('stripe-gaps')).toBeVisible();
-	await expect(page.getByTestId('stripe-gap-payout_without_receipt')).toHaveCount(0);
-	await capture(page, '10-apres-reception');
+	await expect(gaps).toHaveCount(0);
+	await capture(page, '11-apres-receptions');
 });
