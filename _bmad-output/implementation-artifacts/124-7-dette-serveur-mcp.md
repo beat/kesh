@@ -21,7 +21,7 @@ Trois règles inchangées : le serveur MCP n'écrit rien dans les livres, un env
 
 **#768.** Si la réponse du `COMMIT` d'un dépôt se perd, Kesh relit la base : l'envoi enregistré rend son numéro, au lieu d'une erreur et d'une seconde entrée au journal. La proposition d'un prompt avait le même défaut. Tests : `depot_enregistre_dont_la_reponse_se_perd`, `depot_non_enregistre_rend_une_erreur`, `proposition_dont_la_reponse_du_commit_se_perd`, par un relais TCP devant MariaDB (`tests/common/relais.rs`). Aussi : `"content": null` vaut « tel quel », et une purge en échec n'empêche pas le dépôt.
 
-**#749.** Le total et la page se lisent dans une transaction, pour les neuf listes qui avaient le défaut : factures fournisseur, factures, contacts, écritures, produits, journal d'audit, règles de réconciliation, avoirs, lots de paiement. Test : `total_et_page_d_une_seule_vue`, sur les quatre premières. **Limite** : la recherche par mots échappe à cette vue, l'index plein texte ne la suivant pas. Restent hors : les imports bancaires, et l'échéancier, qui lit page et résumé en parallèle (choix écrit). S'ajoutent des tests de l'ordre des refus et du résumé filtré.
+**#749.** Le total et la page se lisent dans une transaction, pour les dix listes qui avaient le défaut : factures fournisseur, factures, contacts, écritures, produits, journal d'audit, règles de réconciliation, avoirs, lots de paiement, imports bancaires. Tests : `total_et_page_d_une_seule_vue` (les quatre premières) et `total_et_page_d_une_seule_vue_hors_mcp` (les autres). **Limite** : la recherche par mots échappe à cette vue, l'index plein texte ne la suivant pas. Reste hors : l'échéancier, qui lit page et résumé en parallèle (choix écrit). S'ajoutent des tests de l'ordre des refus et du résumé filtré.
 
 **#765, #783 (point 4).** Les jointures vers la clé et l'utilisateur vérifient la société : une ligne incohérente ne montre plus un nom d'une autre société. Tests : `liste_et_detail_sans_nom_d_une_autre_societe`, `historique_sans_nom_d_une_autre_societe`.
 
@@ -34,23 +34,29 @@ Trois règles inchangées : le serveur MCP n'écrit rien dans les livres, un env
 ## Décisions (2026-12-28)
 
 1. **#773, point 5 : textes corrigés, sans champ d'API.** Un envoi validé puis échu s'affiche « Validé, échu » (ou « Validé — modifié, échu ») : sa date de décision le prouve, un envoi refusé restant « Refusé ». Un envoi échu ne dit plus « Contenu effacé », que l'API ne permet pas d'affirmer, mais que l'échéance est passée. Le titre « Ce que l'agent peut relire » ne coiffe plus que les envois validés en cours.
-2. **#781, point 1 : gardé.** La consultation reste tracée même si la réponse, trop grande, est refusée : le journal en dit trop, jamais trop peu.
-3. **#786, point 4 : gardé.** Outils, envois et prompts partagent trois connexions de lecture ; aucune attente n'a été constatée.
+2. **#781, point 1 : gardé.** La consultation reste tracée même si la réponse, trop grande, est refusée : le journal en dit un peu trop, et l'appel lui-même est toujours journalisé, avec son refus.
+3. **#786, point 4 : gardé.** Outils, envois et prompts partagent trois connexions de lecture ; l'attente n'est pas mesurée, et le manuel dit déjà la limite (#759).
 
 ## Essais
 
-Joués dans l'arbre de travail, avant les commits. **Les textes du point 5 de #773 sont venus après : non essayés à ce jour.**
+Joués dans l'arbre de travail, avant les commits. D'abord ceux d'avant la relecture :
 
 - **Rust, sans le correctif de comportement** : 36 tests, 5 rouges, les cinq attendus (dépôt, proposition, vue unique, deux jointures) ; 31 verts, dont les tests qui figent un comportement déjà juste.
 - **Rust, avec le correctif** : 81 tests, 80 verts. Le seul rouge, sur les écritures filtrées par mots, a montré la limite de l'index plein texte. Le test filtre depuis par date : rejoué avec deux voisins, 3 sur 3. Sa variante par date n'a pas été vue rouge pour les écritures.
 - **Front** : 3 rouges sur 49 sans le correctif, puis 49 sur 49. Avec les autres écrans du serveur MCP et une garde de clés : 91 sur 91. `npm run check` : 0 erreur. `npm run lint-i18n-ownership` : vert.
-- **Non joués** : clippy, le gate complet, la suite E2E, la génération des PDF, la garde `sitesTotal` (portée de 6760 à 6764 : quatre appels ajoutés).
+
+Puis ceux d'après la relecture P1, textes du point 5 de #773 compris :
+
+- **Rust** : 152 tests, 151 verts. Le seul rouge était le montage du test neuf `total_et_page_d_une_seule_vue_hors_mcp` (IBAN absent, puis format d'import mal écrit) ; corrigé et rejoué avec son voisin, 2 sur 2.
+- **Front** : 173 tests, 171 verts. Les deux rouges venaient du nombre de clés de l'écran des envois, resté à 50 pour 55 (cinq clés ajoutées) ; relevé, et le fichier rejoué est vert. La garde `sitesTotal` est verte à 6765 (cinq appels ajoutés à 6760). `npm run check` : 0 erreur. `npm run lint-i18n-ownership` : vert.
+- **Non vu rouge** : les tests ajoutés après la relecture n'ont pas été joués sans leur correctif.
+- **Non joués** : clippy, le gate complet, la suite E2E, la génération des PDF.
 
 À jouer à l'intégration : `frontend/tests/e2e/mcp-sends.spec.ts` (modifiée). À capturer : le détail d'un envoi pendant un rechargement, boutons inactifs ; puis après *Rétablir*, sans message.
 
 ## Notes de version
 
-- Serveur MCP : quand la connexion à la base se coupe au moment d'enregistrer un envoi ou une proposition de prompt, l'agent reçoit le vrai résultat, et le journal d'audit ne porte plus deux entrées pour un même appel.
+- Serveur MCP : quand la connexion à la base se coupe au moment d'enregistrer un envoi ou une proposition de prompt, Kesh vérifie dans la base si l'écriture a eu lieu, et l'agent reçoit alors le vrai résultat. Si la base reste injoignable, l'agent reçoit une erreur et le journal du serveur dit que l'issue est inconnue.
 - Listes : le total affiché et les lignes de la page viennent du même instant, sauf pour une recherche par mots.
 - Écran des envois : les boutons sont inactifs pendant un rechargement, et *Rétablir* retire le message d'erreur du texte modifié.
 - Écran des envois : un envoi validé puis échu le dit, et « Contenu effacé » ne s'affiche plus que pour un envoi refusé.
