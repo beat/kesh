@@ -3369,7 +3369,8 @@ error-reminder-nothing-due = Su questa fattura non resta nulla da esigere: nessu
 error-reminder-amounts-changed = L'importo dovuto è cambiato dall'anteprima (è arrivato un pagamento): riaprire l'anteprima prima di inviare.
 reminders-error-rate-limited = Limite di invio raggiunto
 reminders-error-database-error = Errore tecnico
-reminders-error-smtp-failed = Invio e-mail non riuscito
+reminders-error-smtp-failed = Invio e-mail non riuscito. Se il server di invio ha tardato a rispondere, il messaggio potrebbe essere partito: verificate prima di inviare di nuovo.
+reminders-error-not-attempted = Non inviato: l’invio in blocco si è fermato prima di questa fattura. Inviatela di nuovo.
 reminders-error-sent-but-gone = E-mail inviata, ma la fattura è scomparsa nel frattempo (non registrato)
 reminders-error-sent-not-recorded = E-mail inviata, ma non registrata (errore tecnico)
 # Story 118-8 (#2272) : lot de rappels, facture dont le rappel n'est pas encore dû.
@@ -5240,9 +5241,9 @@ common-unsaved-changes-leave-unknown = Lasciare la pagina
 common-contact-create-unknown = Kesh non ha confermato la creazione: questo contatto potrebbe essere stato creato. Attendere un minuto, poi fare clic su «Rileggere» prima di crearlo di nuovo.
 common-contact-create-unknown-found = Kesh non ha confermato la creazione. Un contatto «{ $name }» è registrato (creato il { $date }): verificare se è il proprio prima di crearne un altro.
 common-contact-create-unknown-elsewhere = Kesh non ha confermato la creazione di «{ $name }»: questo contatto potrebbe essere stato creato. Attendere un minuto, poi verificare nella rubrica prima di crearlo di nuovo.
-
 common-key-create-unknown-outcome = Kesh non ha confermato la creazione: la chiave potrebbe esistere, e il suo segreto non viene mostrato di nuovo. Verificate l’elenco; se vi figura, revocatela prima di crearne un’altra.
 common-create-unknown-outcome = Kesh non ha confermato la registrazione: potrebbe essere riuscita. Verificate l’elenco prima di ricominciare.
+
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = numero di celle diverso dall’intestazione
 wise-csv-line-date = data illeggibile o fuori formato (atteso GG-MM-AAAA o AAAA-MM-GG)

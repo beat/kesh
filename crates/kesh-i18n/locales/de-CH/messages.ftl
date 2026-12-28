@@ -3371,7 +3371,8 @@ error-reminder-nothing-due = Auf dieser Rechnung ist nichts mehr offen: keine Ma
 error-reminder-amounts-changed = Der offene Betrag hat sich seit der Vorschau geändert (eine Zahlung ist eingegangen): Öffnen Sie die Vorschau erneut, bevor Sie senden.
 reminders-error-rate-limited = Sendelimit erreicht
 reminders-error-database-error = Technischer Fehler
-reminders-error-smtp-failed = E-Mail-Versand fehlgeschlagen
+reminders-error-smtp-failed = E-Mail-Versand fehlgeschlagen. Hat der Versandserver zu langsam geantwortet, ist die Nachricht möglicherweise trotzdem versandt worden: Prüfen Sie dies, bevor Sie erneut senden.
+reminders-error-not-attempted = Nicht versandt: Der Sammelversand wurde vor dieser Rechnung angehalten. Senden Sie sie erneut.
 reminders-error-sent-but-gone = E-Mail gesendet, aber die Rechnung ist zwischenzeitlich verschwunden (nicht erfasst)
 reminders-error-sent-not-recorded = E-Mail gesendet, aber nicht erfasst (technischer Fehler)
 # Story 118-8 (#2272) : lot de rappels, facture dont le rappel n'est pas encore dû.
@@ -5239,9 +5240,9 @@ common-unsaved-changes-leave-unknown = Seite verlassen
 common-contact-create-unknown = Kesh hat die Erstellung nicht bestätigt: Dieser Kontakt wurde möglicherweise erstellt. Warten Sie eine Minute und klicken Sie dann auf «Neu lesen», bevor Sie ihn erneut erstellen.
 common-contact-create-unknown-found = Kesh hat die Erstellung nicht bestätigt. Ein Kontakt «{ $name }» ist erfasst (erstellt am { $date }): Prüfen Sie, ob es Ihrer ist, bevor Sie einen weiteren erstellen.
 common-contact-create-unknown-elsewhere = Kesh hat die Erstellung von «{ $name }» nicht bestätigt: Dieser Kontakt wurde möglicherweise erstellt. Warten Sie eine Minute und prüfen Sie dann im Adressbuch, bevor Sie ihn erneut erstellen.
-
 common-key-create-unknown-outcome = Kesh hat die Erstellung nicht bestätigt: Der Schlüssel existiert möglicherweise, und sein Geheimnis wird nicht erneut angezeigt. Prüfen Sie die Liste; steht er dort, widerrufen Sie ihn, bevor Sie einen neuen erstellen.
 common-create-unknown-outcome = Kesh hat die Speicherung nicht bestätigt: Sie ist möglicherweise erfolgt. Prüfen Sie die Liste, bevor Sie es erneut versuchen.
+
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = Zellenzahl weicht von der Kopfzeile ab
 wise-csv-line-date = Datum unlesbar oder im falschen Format (TT-MM-JJJJ oder JJJJ-MM-TT erwartet)

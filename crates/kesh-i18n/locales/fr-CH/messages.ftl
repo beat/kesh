@@ -3524,7 +3524,8 @@ error-reminder-nothing-due = Il ne reste rien à réclamer sur cette facture : a
 error-reminder-amounts-changed = Le montant dû a changé depuis l'aperçu (un règlement est arrivé) : rouvrez l'aperçu avant d'envoyer.
 reminders-error-rate-limited = Limite d'envoi atteinte
 reminders-error-database-error = Erreur technique
-reminders-error-smtp-failed = Échec de l'envoi e-mail
+reminders-error-smtp-failed = Échec de l’envoi e-mail. Si le serveur d’envoi a tardé à répondre, le message a pu partir : vérifiez avant de renvoyer.
+reminders-error-not-attempted = Non envoyé : le lot s’est arrêté avant cette facture. Renvoyez-la.
 reminders-error-sent-but-gone = E-mail envoyé, mais la facture a disparu entre-temps (non enregistré)
 reminders-error-sent-not-recorded = E-mail envoyé, mais non enregistré (erreur technique)
 # Story 118-8 (#2272) : lot de rappels, facture dont le rappel n'est pas encore dû.
@@ -5327,9 +5328,9 @@ common-unsaved-changes-leave-unknown = Quitter la page
 common-contact-create-unknown = Kesh n’a pas confirmé la création : ce contact a peut-être été créé. Attendez une minute, puis cliquez sur « Relire » avant de le créer de nouveau.
 common-contact-create-unknown-found = Kesh n’a pas confirmé la création. Un contact « { $name } » est enregistré (créé le { $date }) : vérifiez s’il s’agit du vôtre avant d’en créer un autre.
 common-contact-create-unknown-elsewhere = Kesh n’a pas confirmé la création de « { $name } » : ce contact a peut-être été créé. Attendez une minute, puis vérifiez dans le carnet d’adresses avant de le créer de nouveau.
-
 common-key-create-unknown-outcome = Kesh n’a pas confirmé la création : la clé existe peut-être, et son secret ne se réaffiche pas. Vérifiez la liste ; si elle y figure, révoquez-la avant d’en créer une autre.
 common-create-unknown-outcome = Kesh n’a pas confirmé l’enregistrement : il a peut-être abouti. Vérifiez la liste avant de recommencer.
+
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = nombre de cellules différent de l’en-tête
 wise-csv-line-date = date illisible ou hors format (JJ-MM-AAAA ou AAAA-MM-JJ attendu)

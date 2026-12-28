@@ -3376,7 +3376,8 @@ error-reminder-nothing-due = Nothing is left to claim on this invoice: no remind
 error-reminder-amounts-changed = The amount due has changed since the preview (a payment came in): reopen the preview before sending.
 reminders-error-rate-limited = Send limit reached
 reminders-error-database-error = Technical error
-reminders-error-smtp-failed = E-mail sending failed
+reminders-error-smtp-failed = E-mail sending failed. If the mail server was slow to answer, the message may have been sent: check before sending again.
+reminders-error-not-attempted = Not sent: the batch stopped before this invoice. Send it again.
 reminders-error-sent-but-gone = E-mail sent, but the invoice vanished in the meantime (not recorded)
 reminders-error-sent-not-recorded = E-mail sent, but not recorded (technical error)
 # Story 118-8 (#2272) : lot de rappels, facture dont le rappel n'est pas encore dû.
@@ -5245,9 +5246,9 @@ common-unsaved-changes-leave-unknown = Leave this page
 common-contact-create-unknown = Kesh did not confirm the creation: this contact may have been created. Wait one minute, then click “Read again” before creating it again.
 common-contact-create-unknown-found = Kesh did not confirm the creation. A contact “{ $name }” is recorded (created on { $date }): check whether it is yours before creating another one.
 common-contact-create-unknown-elsewhere = Kesh did not confirm the creation of “{ $name }”: this contact may have been created. Wait one minute, then check in the address book before creating it again.
-
 common-key-create-unknown-outcome = Kesh did not confirm the creation: the key may exist, and its secret is not shown again. Check the list; if it is there, revoke it before creating another one.
 common-create-unknown-outcome = Kesh did not confirm the save: it may have succeeded. Check the list before trying again.
+
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = number of cells differs from the header
 wise-csv-line-date = unreadable or malformed date (DD-MM-YYYY or YYYY-MM-DD expected)

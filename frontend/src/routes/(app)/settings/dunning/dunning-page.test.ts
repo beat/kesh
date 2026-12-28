@@ -342,3 +342,38 @@ describe('niveaux de rappel — frais sans compte des frais (Story 90-3, #1876)'
 		expect(frais().value).toBe('15.00');
 	});
 });
+
+// #1372 — ajout sans réponse : le numéro suit le dernier niveau, un second clic en ajoute donc un autre.
+describe('niveaux de rappel — ajout sans réponse (#1372)', () => {
+	it.each([
+		['délai dépassé', { code: 'TIMEOUT', status: 0, message: 'délai' }],
+		['503', { code: 'SERVICE_UNAVAILABLE', status: 503, message: 'panne' }],
+	])('%s : l’avis, le formulaire ouvert, la liste relue (mutations : avis retiré, relecture retirée)', async (_nom, rejet) => {
+		await ouvrir('create');
+		createMock.mockRejectedValueOnce(rejet);
+		listMock.mockResolvedValueOnce([NIVEAU, { ...NIVEAU, id: 9, levelNumber: 2 }]);
+		await enregistrer();
+		await waitFor(() => expect(blocCommun()?.textContent).toContain('Vérifiez la liste avant de recommencer'));
+		await waitFor(() =>
+			expect(document.querySelectorAll('[data-testid="dunning-level-row"]')).toHaveLength(2),
+		);
+		expect(frais()).not.toBeNull();
+	});
+
+	it('refus certain (400) : le message du serveur, sans relecture', async () => {
+		await ouvrir('create');
+		createMock.mockRejectedValueOnce({ code: 'VALIDATION_ERROR', status: 400, message: 'Frais refusés.' });
+		await enregistrer();
+		await waitFor(() => expect(blocCommun()?.textContent).toBe('Frais refusés.'));
+		expect(listMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('deux clics dans la même image : un seul envoi (mutation : garde synchrone retirée)', async () => {
+		await ouvrir('create');
+		createMock.mockReturnValueOnce(new Promise(() => {}));
+		const bouton = document.querySelector<HTMLElement>('[data-testid="dunning-form-submit"]')!;
+		bouton.click();
+		bouton.click();
+		expect(createMock).toHaveBeenCalledTimes(1);
+	});
+});
