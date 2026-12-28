@@ -41,12 +41,11 @@ Soit **31 issues corrigées**, 4 en partie, 4 sans correctif, 17 sorties : 56 is
 
 - #1239 : *Entrée* sur un clavier virtuel n'a pas été vérifiée sur un appareil Android ;
 - #749 : le total et la page viennent du même instant, sauf pour une recherche par mots ;
-- #1211 : un rapport cumulé sans date de début garde un nom de fichier sans période ;
-- #2327 : après un changement de page refusé, *Modifier* reste grisé jusqu'à *Réessayer*, alors que la page affichée est juste.
+- #1211 : un rapport cumulé sans date de début garde un nom de fichier sans période.
 
 ## Raccords de la réunion
 
-- Page des règles d'affectation : une règle archivée, désactivée ou réactivée montre son état neuf même si la relecture échoue, et le message le dit (même remède que la liste des profils bancaires, 124-2).
+- Page des règles d'affectation : une règle archivée, désactivée ou réactivée montre son état neuf même si la relecture échoue, et le message le dit (même remède que la liste des profils bancaires, 124-2). Un échec de lecture des comptes reste dit d'une page à l'autre, et *Modifier* reste grisé tant que la page affichée n'est pas relue.
 - Champ de contact : la description du champ porte à la fois son erreur (124-3) et l'avis de liste coupée (124-2).
 - Capture des traces des tests de l'API (124-7) : déclarée une seule fois, le même fichier chargé deux fois étant refusé par clippy.
 - Gardes et inventaires relevés après la dernière fusion.
