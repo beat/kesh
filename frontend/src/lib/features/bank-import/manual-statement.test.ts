@@ -397,6 +397,26 @@ describe('rangs du serveur → lignes de l’écran (AC-20, M25)', () => {
 		expect(d).toEqual({ kind: 'cell', row: 2, field: 'details', reason: 'required' });
 	});
 
+	// #845 (P2-P6) : le rang inconnu se dit à la console, comme pour une liste de rangs.
+	it('un rang hors de la table : le champ sans ligne, et la console le dit', () => {
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const refus = (line: number | null) =>
+			describeManualError(
+				{
+					status: 400,
+					code: 'BANK_STATEMENT_INVALID',
+					message: 'refus',
+					details: { line, field: 'details', reason: 'required' },
+				},
+				rowMap,
+			);
+		expect(refus(9)).toEqual({ kind: 'field', field: 'details', reason: 'required' });
+		expect(err).toHaveBeenCalledTimes(1);
+		expect(refus(null)).toEqual({ kind: 'field', field: 'details', reason: 'required' });
+		expect(err).toHaveBeenCalledTimes(1);
+		err.mockRestore();
+	});
+
 	it('un doublon sur la ligne qui suit une ligne vide désigne CETTE ligne', () => {
 		const d = describeManualError(
 			{

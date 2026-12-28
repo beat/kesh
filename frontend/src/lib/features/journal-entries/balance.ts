@@ -47,10 +47,15 @@ const AMOUNT_FORMAT_DEFAULTS: Required<AmountFormatOptions> = {
  *
  * P8 : exige au moins 1 chiffre après le séparateur pour rejeter les
  * formes ambigües comme `"100,"` (ni entier ni décimal complet).
+ *
+ * #845 : une borne à zéro est un format, non une erreur — zéro décimale n'admet aucun
+ * séparateur, zéro chiffre entier n'admet que le `0` de tête (« 0.5 »).
  */
 function amountRegExp(o: Required<AmountFormatOptions>): RegExp {
 	const sign = o.allowNegative ? '-?' : '';
-	return new RegExp(`^${sign}\\d{1,${o.maxIntegerDigits}}([.,]\\d{1,${o.maxDecimals}})?$`);
+	const entier = o.maxIntegerDigits > 0 ? `\\d{1,${o.maxIntegerDigits}}` : '0';
+	const decimales = o.maxDecimals > 0 ? `([.,]\\d{1,${o.maxDecimals}})?` : '';
+	return new RegExp(`^${sign}${entier}${decimales}$`);
 }
 
 const AMOUNT_RE = amountRegExp(AMOUNT_FORMAT_DEFAULTS);

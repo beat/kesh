@@ -4,6 +4,7 @@
 // test Rust croisé (`crates/kesh-api/tests/textes_coherents.rs`), qui l'égale à
 // `ManualStatementReason::ALL` dans les deux sens.
 import { describe, expect, it, vi } from 'vitest';
+import { catalogueDe } from '$lib/shared/i18n-repli-catalogue';
 
 // i18nMsg rend la clé demandée : le test vérifie la clé, pas le repli.
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
@@ -36,5 +37,14 @@ describe('manualStatementReasonLabel', () => {
 
 	it('rend le code brut pour un `reason` inconnu', () => {
 		expect(manualStatementReasonLabel('something_new')).toBe('something_new');
+	});
+
+	// #845 (P1-E5) : la table porte les replis hors de portée des gardes par site d'appel.
+	it('chaque repli est la valeur du catalogue français', () => {
+		const fr = catalogueDe('../crates/kesh-i18n/locales', 'fr-CH');
+		expect(Object.keys(MANUAL_STATEMENT_REASON_LABELS).length).toBeGreaterThan(0);
+		for (const [suffixe, repli] of Object.values(MANUAL_STATEMENT_REASON_LABELS)) {
+			expect(repli, suffixe).toBe(fr.get(`bank-import-manual-reason-${suffixe}`));
+		}
 	});
 });

@@ -48,6 +48,18 @@ describe('isValidAmount', () => {
 		expect(isValidAmount('100,')).toBe(false);
 		expect(isValidAmount('100.')).toBe(false);
 	});
+
+	// #845 (P1-E7) : `\d{1,0}` est une expression invalide, qui levait au premier appel.
+	it('zéro décimale : un entier, aucun séparateur', () => {
+		expect(isValidAmount('12', { maxDecimals: 0 })).toBe(true);
+		expect(isValidAmount('12.5', { maxDecimals: 0 })).toBe(false);
+		expect(isValidAmount('12.', { maxDecimals: 0 })).toBe(false);
+	});
+
+	it('zéro chiffre entier : le 0 de tête seul', () => {
+		expect(isValidAmount('0.25', { maxIntegerDigits: 0 })).toBe(true);
+		expect(isValidAmount('1.25', { maxIntegerDigits: 0 })).toBe(false);
+	});
 });
 
 describe('formatSwissAmount (P9)', () => {
