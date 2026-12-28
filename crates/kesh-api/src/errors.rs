@@ -6436,7 +6436,7 @@ impl IntoResponse for AppError {
                         "code": "STRIPE_PAYOUT_ACCOUNT_INVALID",
                         "message": t(
                             "error-stripe-payout-account-invalid",
-                            "Le compte de versement doit être un compte bancaire de la société, ouvert, sans prestataire Stripe ni PayPal, dans la même devise que le solde Stripe.",
+                            "Le compte de versement doit être un compte bancaire de la société, ouvert, ni une carte de crédit, ni un compte Stripe ou PayPal, dans la même devise que le solde Stripe.",
                         ),
                         "details": { "bankAccountId": bank_account_id, "reason": reason }
                     }

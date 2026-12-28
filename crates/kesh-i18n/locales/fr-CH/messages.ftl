@@ -2221,7 +2221,7 @@ error-wise-csv-fees-not-separated = Le relevé « { $filename } » a été expor
 error-wise-duplicate-currency-file = Plusieurs fichiers portent le relevé en { $currency } : un seul fichier par devise. Rien n'a été importé.
 error-stripe-csv-invalid = Ce fichier n'est pas un rapport Stripe « Itemized payout reconciliation » lisible. Rien n'a été importé.
 error-stripe-csv-linked-object-hint = Dans Stripe, Rapports → Rapprochement des versements → Détaillé, ajoutez la colonne source_id (ou charge_id), puis exportez de nouveau.
-error-stripe-payout-account-invalid = Le compte de versement doit être un compte bancaire de la société, ouvert, sans prestataire Stripe ni PayPal, dans la même devise que le solde Stripe.
+error-stripe-payout-account-invalid = Le compte de versement doit être un compte bancaire de la société, ouvert, ni une carte de crédit, ni un compte Stripe ou PayPal, dans la même devise que le solde Stripe.
 # Story 38-12a — téléchargement par l'API d'un prestataire (socle commun)
 error-provider-period-invalid = Période refusée : le début doit précéder la fin, ne pas être dans le futur, et ne pas remonter plus loin que l'historique du prestataire.
 error-provider-api-not-configured = Le téléchargement n'est pas configuré pour ce compte : l'administrateur pose ses identifiants dans l'environnement du serveur. L'import du fichier reste possible.
@@ -2249,7 +2249,7 @@ stripe-review-refund = Remboursement : passez l'écriture à la main (en devise)
 stripe-review-other-category = Catégorie Stripe à examiner ({ $category }) : passez l'écriture à la main, puis rattachez la transaction.
 stripe-review-payout-reversal = Versement qui porte un retour de versement : passez l'écriture à la main, puis rattachez la transaction.
 stripe-review-payout-not-negative = Versement de montant positif ou nul : passez l'écriture à la main, puis rattachez la transaction.
-stripe-review-payout-account-missing = Versement sans compte de versement utilisable : réglez le compte de versement du compte Stripe (ni archivé, ni clos, ni un compte Stripe ou PayPal, lié à un compte du plan dans la devise du solde).
+stripe-review-payout-account-missing = Versement sans compte de versement utilisable : réglez le compte de versement du compte Stripe (ni archivé, ni clos, ni une carte de crédit, ni un compte Stripe ou PayPal, lié à un compte du plan dans la devise du solde).
 stripe-gap-payout-total-mismatch = Versement incomplet : ses lignes importées font { $found }, pour un versement de { $expected }. Importez le rapport complet du versement.
 stripe-gap-payout-without-receipt = Versement sans réception : aucune transaction de la banque ou de Wise n'est rattachée à son écriture. Importez le relevé de réception, puis rattachez-la.
 error-bank-account-is-provider = Ce compte est le solde d'un prestataire de paiement : il ne reçoit ni relevé bancaire ni règlement de facture. Importez son relevé par sa route, et réglez la facture par un compte interne ou une écriture, puis rattachez la transaction.

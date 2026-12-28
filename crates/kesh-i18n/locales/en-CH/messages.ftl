@@ -2130,7 +2130,7 @@ error-wise-csv-fees-not-separated = The statement « { $filename } » was export
 error-wise-duplicate-currency-file = Several files carry the { $currency } statement: one file per currency. Nothing was imported.
 error-stripe-csv-invalid = This file is not a readable Stripe « Itemized payout reconciliation » report. Nothing was imported.
 error-stripe-csv-linked-object-hint = In Stripe, Reports → Payout reconciliation → Itemized, add the source_id (or charge_id) column, then export again.
-error-stripe-payout-account-invalid = The payout account must be an open bank account of the company, without a Stripe or PayPal provider, in the same currency as the Stripe balance.
+error-stripe-payout-account-invalid = The payout account must be an open bank account of the company, not a credit card, not a Stripe or PayPal account, in the same currency as the Stripe balance.
 # Story 38-12a — download through a provider's API (common base)
 error-provider-period-invalid = Period refused: the start must precede the end, not be in the future, and not go back further than the provider's history.
 error-provider-api-not-configured = Download is not configured for this account: the administrator sets its credentials in the server's environment. Importing the file remains possible.
@@ -2158,7 +2158,7 @@ stripe-review-refund = Refund: post the entry by hand (in the foreign currency),
 stripe-review-other-category = Stripe category to review ({ $category }): post the entry by hand, then link the transaction.
 stripe-review-payout-reversal = Payout carrying a payout reversal: post the entry by hand, then link the transaction.
 stripe-review-payout-not-negative = Payout with a positive or zero amount: post the entry by hand, then link the transaction.
-stripe-review-payout-account-missing = Payout without a usable payout account: set the Stripe account's payout account (neither archived nor closed, not a Stripe or PayPal account, linked to a ledger account in the balance's currency).
+stripe-review-payout-account-missing = Payout without a usable payout account: set the Stripe account's payout account (neither archived nor closed, not a credit card, not a Stripe or PayPal account, linked to a ledger account in the balance's currency).
 stripe-gap-payout-total-mismatch = Incomplete payout: its imported lines add up to { $found }, for a payout of { $expected }. Import the payout's full report.
 stripe-gap-payout-without-receipt = Payout without receipt: no bank or Wise transaction is linked to its entry. Import the receiving statement, then link it.
 error-bank-account-is-provider = This account is a payment provider's balance: it receives neither bank statements nor invoice payments. Import its statement through its own route, and settle the invoice through an internal account or an entry, then link the transaction.
