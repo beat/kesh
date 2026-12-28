@@ -1159,10 +1159,37 @@ pub fn names_another(
         && ids.iter().any(|id| (spec.same_key_kind)(t, id))
 }
 
+/// Des transactions rapprochées, rangées **une fois** par écriture
+/// (`matched_entry_id`), dans leur ordre de lecture (#1571) : une page de 500
+/// paiements du même montant relisait toute la liste pour chaque couple
+/// paiement-écriture.
+#[derive(Debug, Default)]
+pub struct LinkedByEntry<'a> {
+    by_entry: HashMap<i64, Vec<&'a BankTransaction>>,
+}
+
+impl<'a> LinkedByEntry<'a> {
+    /// Range `linked` par écriture ; une transaction sans écriture est ignorée.
+    pub fn new(linked: impl IntoIterator<Item = &'a BankTransaction>) -> Self {
+        let mut by_entry: HashMap<i64, Vec<&'a BankTransaction>> = HashMap::new();
+        for p in linked {
+            if let Some(entry_id) = p.matched_entry_id {
+                by_entry.entry(entry_id).or_default().push(p);
+            }
+        }
+        Self { by_entry }
+    }
+
+    /// Les transactions rapprochées de l'écriture `entry_id`.
+    pub fn on(&self, entry_id: i64) -> &[&'a BankTransaction] {
+        self.by_entry.get(&entry_id).map_or(&[], Vec::as_slice)
+    }
+}
+
 /// L'écriture déjà passée de `t` parmi les `candidates` (déjà triées : la plus
 /// proche par date, puis la plus ancienne), ou `None`. `linked` : les
-/// transactions rapprochées de ces écritures, toutes ensemble (chacune porte
-/// son `matched_entry_id`). Trois rangs :
+/// transactions rapprochées de ces écritures, rangées par écriture ; il peut en
+/// porter d'autres. Trois rangs :
 ///
 /// 1. la première candidate qui **nomme** `t` ([`entry_names`]) — une écriture
 ///    qui nomme `t` passe toujours avant une écriture sans identifiant, même
@@ -1188,19 +1215,13 @@ pub fn first_naming_entry<'a>(
     spec: &ProviderSpec,
     t: &BankTransaction,
     candidates: impl IntoIterator<Item = (i64, &'a str)>,
-    linked: &[BankTransaction],
+    linked: &LinkedByEntry<'_>,
     own_keys: &[String],
     free_named: Option<i64>,
 ) -> Option<i64> {
-    let candidates: Vec<(i64, &str, Vec<&BankTransaction>)> = candidates
+    let candidates: Vec<(i64, &str, &[&BankTransaction])> = candidates
         .into_iter()
-        .map(|(entry_id, description)| {
-            let on_entry = linked
-                .iter()
-                .filter(|p| p.matched_entry_id == Some(entry_id))
-                .collect();
-            (entry_id, description, on_entry)
-        })
+        .map(|(entry_id, description)| (entry_id, description, linked.on(entry_id)))
         .collect();
     let pass = |keep: &dyn Fn(&str, &[&BankTransaction]) -> bool| {
         candidates
@@ -1832,11 +1853,11 @@ mod tests {
         // La plus proche (901) nomme A ; la suivante (902) nomme B.
         let candidates = [(901, "Retrait IDA"), (902, "Retrait IDB")];
         assert_eq!(
-            first_naming_entry(&SPEC, &a, candidates, &[], &[], None),
+            first_naming_entry(&SPEC, &a, candidates, &LinkedByEntry::default(), &[], None),
             Some(901)
         );
         assert_eq!(
-            first_naming_entry(&SPEC, &b, candidates, &[], &[], None),
+            first_naming_entry(&SPEC, &b, candidates, &LinkedByEntry::default(), &[], None),
             Some(902)
         );
         // Une écriture qui ne nomme personne (saisie à la main), côté
@@ -1845,15 +1866,22 @@ mod tests {
         // avant elle.
         let sans_nom = (903, "Retrait sans identifiant");
         assert_eq!(
-            first_naming_entry(&SPEC, &a, [sans_nom], &[], &[], None),
+            first_naming_entry(&SPEC, &a, [sans_nom], &LinkedByEntry::default(), &[], None),
             Some(903)
         );
         assert_eq!(
-            first_naming_entry(&SPEC, &b, [sans_nom], &[], &[], None),
+            first_naming_entry(&SPEC, &b, [sans_nom], &LinkedByEntry::default(), &[], None),
             Some(903)
         );
         assert_eq!(
-            first_naming_entry(&SPEC, &a, [sans_nom, (901, "Retrait IDA")], &[], &[], None),
+            first_naming_entry(
+                &SPEC,
+                &a,
+                [sans_nom, (901, "Retrait IDA")],
+                &LinkedByEntry::default(),
+                &[],
+                None
+            ),
             Some(901),
             "l'écriture qui nomme passe avant la plus proche sans nom"
         );
@@ -1862,21 +1890,175 @@ mod tests {
         let mut portee = typed(tx(9, 10, "-50.00", "CHF"), "wd", "IDZ");
         portee.matched_entry_id = Some(903);
         assert_eq!(
-            first_naming_entry(&SPEC, &a, [sans_nom], &[portee.clone()], &[], None),
+            first_naming_entry(
+                &SPEC,
+                &a,
+                [sans_nom],
+                &LinkedByEntry::new(&[portee.clone()]),
+                &[],
+                None
+            ),
             None
         );
         // Une transaction d'un autre compte (l'autre côté) ne l'occupe pas.
         let mut autre_cote = tx(10, 99, "50.00", "CHF");
         autre_cote.matched_entry_id = Some(903);
         assert_eq!(
-            first_naming_entry(&SPEC, &a, [sans_nom], &[autre_cote], &[], None),
+            first_naming_entry(
+                &SPEC,
+                &a,
+                [sans_nom],
+                &LinkedByEntry::new(&[autre_cote]),
+                &[],
+                None
+            ),
             Some(903)
         );
         let c = typed(tx(3, 10, "-50.00", "CHF"), "wd", "IDC");
         assert_eq!(
-            first_naming_entry(&SPEC, &c, candidates, &[], &[], None),
+            first_naming_entry(&SPEC, &c, candidates, &LinkedByEntry::default(), &[], None),
             None
         );
+    }
+
+    /// La lecture d'avant #1571, gardée comme référence : toute la liste relue
+    /// pour chaque candidate.
+    fn ancienne_lecture<'a>(
+        spec: &ProviderSpec,
+        t: &BankTransaction,
+        candidates: impl IntoIterator<Item = (i64, &'a str)>,
+        linked: &[BankTransaction],
+        own_keys: &[String],
+        free_named: Option<i64>,
+    ) -> Option<i64> {
+        let candidates: Vec<(i64, &str, Vec<&BankTransaction>)> = candidates
+            .into_iter()
+            .map(|(entry_id, description)| {
+                let on_entry = linked
+                    .iter()
+                    .filter(|p| p.matched_entry_id == Some(entry_id))
+                    .collect();
+                (entry_id, description, on_entry)
+            })
+            .collect();
+        let pass = |keep: &dyn Fn(&str, &[&BankTransaction]) -> bool| {
+            candidates
+                .iter()
+                .find(|(_, d, on)| keep(d, on))
+                .map(|(id, _, _)| *id)
+        };
+        pass(&|d, on| entry_names(spec, t, d, on))
+            .or(free_named)
+            .or_else(|| pass(&|d, on| unnamed_and_free(spec, t, d, on, own_keys)))
+    }
+
+    /// #1571 — ranger les transactions liées par écriture ne change aucune
+    /// réponse : même écriture que la lecture d'avant, pour chaque transaction,
+    /// chaque suite de candidates, avec ou sans écriture libre et clés propres.
+    #[test]
+    fn s1571_meme_ecriture_que_la_lecture_d_avant() {
+        fn tout(_: ProviderKind) -> bool {
+            true
+        }
+        let conv = |mut t: BankTransaction, reference: &str| {
+            t.end_to_end_id = Some(reference.into());
+            t
+        };
+        let sur = |mut t: BankTransaction, entry_id: i64| {
+            t.matched_entry_id = Some(entry_id);
+            t
+        };
+        let paiements = [
+            typed(tx(1, 10, "-50.00", "CHF"), "wd", "IDA"),
+            typed(tx(2, 10, "-50.00", "CHF"), "wd", "IDB"),
+            tx(3, 10, "-50.00", "CHF"),
+            typed(tx(4, 11, "-50.00", "USD"), "sale", "IDC"),
+            conv(typed(tx(5, 10, "50.00", "USD"), "conv", "IDD"), "REF1"),
+            conv(typed(tx(6, 10, "50.00", "USD"), "conv", "IDE"), "REF2"),
+        ];
+        let liees = [
+            sur(typed(tx(20, 99, "50.00", "CHF"), "wd", "IDB"), 903),
+            sur(typed(tx(21, 10, "-50.00", "CHF"), "wd", "IDZ"), 904),
+            sur(
+                conv(typed(tx(22, 11, "-45.00", "CHF"), "conv", "IDF"), "REF1"),
+                905,
+            ),
+            sur(tx(23, 99, "50.00", "CHF"), 902),
+            // Deux sur une même écriture, une d'une écriture hors candidates.
+            sur(tx(24, 11, "-50.00", "USD"), 902),
+            sur(tx(25, 10, "-50.00", "CHF"), 999),
+            tx(26, 10, "-50.00", "CHF"),
+        ];
+        let ecritures = [
+            (901, "Retrait IDA"),
+            (902, "Saisie à la main"),
+            (903, "Virement IDB"),
+            (904, "Saisie à la main"),
+            (905, "Conversion IDF"),
+            (906, "Vente IDC IDA"),
+        ];
+        let genres = [
+            SPEC,
+            ProviderSpec {
+                linkable: tout,
+                ..SPEC
+            },
+        ];
+        let par_ecriture = LinkedByEntry::new(&liees);
+        let propres = ["IDB".to_string()];
+        let mut reponses = std::collections::BTreeSet::new();
+        for spec in &genres {
+            for t in &paiements {
+                // Chaque sous-ensemble des écritures, dans chaque rotation.
+                for choix in 0..1usize << ecritures.len() {
+                    let mut suite: Vec<(i64, &str)> = (0..ecritures.len())
+                        .filter(|i| choix & (1 << i) != 0)
+                        .map(|i| ecritures[i])
+                        .collect();
+                    for _ in 0..suite.len().max(1) {
+                        for own in [&[][..], &propres[..]] {
+                            for libre in [None, Some(950)] {
+                                let attendue = ancienne_lecture(
+                                    spec,
+                                    t,
+                                    suite.iter().copied(),
+                                    &liees,
+                                    own,
+                                    libre,
+                                );
+                                let lue = first_naming_entry(
+                                    spec,
+                                    t,
+                                    suite.iter().copied(),
+                                    &par_ecriture,
+                                    own,
+                                    libre,
+                                );
+                                assert_eq!(lue, attendue, "{} {suite:?} {own:?}", t.id);
+                                reponses.insert(lue);
+                            }
+                        }
+                        if !suite.is_empty() {
+                            suite.rotate_left(1);
+                        }
+                    }
+                }
+            }
+        }
+        // Le jeu exerce les trois rangs et l'absence de réponse ; seule 904,
+        // dont le côté prestataire est pris, n'est retenue que pour un autre
+        // compte.
+        for r in [
+            None,
+            Some(901),
+            Some(902),
+            Some(903),
+            Some(905),
+            Some(906),
+            Some(950),
+        ] {
+            assert!(reponses.contains(&r), "{r:?}");
+        }
     }
 
     /// Les exemples de libellés que donnent les notes de version et le manuel
@@ -1940,17 +2122,24 @@ mod tests {
         let libre = noms.nearest(&SPEC, &a);
         let sans_nom = (903, "Retrait sans identifiant");
         assert_eq!(
-            first_naming_entry(&SPEC, &a, [sans_nom, (901, "Retrait IDA")], &[], &[], libre),
+            first_naming_entry(
+                &SPEC,
+                &a,
+                [sans_nom, (901, "Retrait IDA")],
+                &LinkedByEntry::default(),
+                &[],
+                libre
+            ),
             Some(901),
             "l'autre côté qui nomme d'abord"
         );
         assert_eq!(
-            first_naming_entry(&SPEC, &a, [sans_nom], &[], &[], libre),
+            first_naming_entry(&SPEC, &a, [sans_nom], &LinkedByEntry::default(), &[], libre),
             Some(954),
             "un nom avant une supposition"
         );
         assert_eq!(
-            first_naming_entry(&SPEC, &a, [sans_nom], &[], &[], None),
+            first_naming_entry(&SPEC, &a, [sans_nom], &LinkedByEntry::default(), &[], None),
             Some(903)
         );
         // La date de paiement (`value_date`), et non la date comptable.
@@ -1976,14 +2165,21 @@ mod tests {
                 &SPEC,
                 &credit,
                 [(901, "Conversion IDD")],
-                &linked,
+                &LinkedByEntry::new(&linked),
                 &[],
                 None
             ),
             Some(901)
         );
         assert_eq!(
-            first_naming_entry(&SPEC, &autre, [(901, "Conversion IDD")], &linked, &[], None),
+            first_naming_entry(
+                &SPEC,
+                &autre,
+                [(901, "Conversion IDD")],
+                &LinkedByEntry::new(&linked),
+                &[],
+                None
+            ),
             None,
             "une autre conversion de même montant"
         );
@@ -1993,7 +2189,7 @@ mod tests {
                 &SPEC,
                 &credit,
                 [(902, "Conversion IDD")],
-                &linked,
+                &LinkedByEntry::new(&linked),
                 &[],
                 None
             ),
@@ -2007,7 +2203,7 @@ mod tests {
                 &SPEC,
                 &retrait,
                 [(901, "Conversion IDD")],
-                &linked,
+                &LinkedByEntry::new(&linked),
                 &[],
                 None
             ),

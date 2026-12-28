@@ -804,7 +804,7 @@ mod tests {
     /// porte qu'une charge ou un paiement tombe dans le repli prudent (#1539).
     #[test]
     fn libelle_stripe_nomme_le_seul_versement_ecrit() {
-        use crate::provider_review::{entry_names, first_naming_entry};
+        use crate::provider_review::{LinkedByEntry, entry_names, first_naming_entry};
         let mut versement = payout(1, "-96.80", "po_1");
         versement.details = "Versement Stripe po_1 96.80 CHF".into();
         let autre = payout(2, "-96.80", "po_2");
@@ -833,15 +833,36 @@ mod tests {
             (902, "Versement Stripe po_2 96.80 CHF"),
         ];
         assert_eq!(
-            first_naming_entry(&SPEC, &versement, candidats, &[], &[], None),
+            first_naming_entry(
+                &SPEC,
+                &versement,
+                candidats,
+                &LinkedByEntry::default(),
+                &[],
+                None
+            ),
             Some(901)
         );
         assert_eq!(
-            first_naming_entry(&SPEC, &autre, candidats, &[], &[], None),
+            first_naming_entry(
+                &SPEC,
+                &autre,
+                candidats,
+                &LinkedByEntry::default(),
+                &[],
+                None
+            ),
             Some(902)
         );
         assert_eq!(
-            first_naming_entry(&SPEC, &nu, [candidats[0]], &[], &[], None),
+            first_naming_entry(
+                &SPEC,
+                &nu,
+                [candidats[0]],
+                &LinkedByEntry::default(),
+                &[],
+                None
+            ),
             None
         );
         // #1539 : un libellé qui ne porte qu'une charge ou un paiement, sans le
@@ -854,7 +875,14 @@ mod tests {
             for v in [&versement, &autre] {
                 assert!(!entry_names(&SPEC, v, &seul, &[]), "{seul}");
                 assert_eq!(
-                    first_naming_entry(&SPEC, v, [(904, seul.as_str())], &[], &[], None),
+                    first_naming_entry(
+                        &SPEC,
+                        v,
+                        [(904, seul.as_str())],
+                        &LinkedByEntry::default(),
+                        &[],
+                        None
+                    ),
                     Some(904),
                     "{seul}"
                 );
@@ -866,7 +894,7 @@ mod tests {
                     &SPEC,
                     &versement,
                     [(904, seul.as_str())],
-                    &[porte],
+                    &LinkedByEntry::new(&[porte]),
                     &[],
                     None
                 ),
@@ -880,7 +908,7 @@ mod tests {
                     &SPEC,
                     &versement,
                     [(905, autre_po.as_str())],
-                    &[],
+                    &LinkedByEntry::default(),
                     &[],
                     None
                 ),
@@ -904,7 +932,7 @@ mod tests {
                 &SPEC,
                 &frais_egaux,
                 [(906, du_versement.as_str())],
-                &[],
+                &LinkedByEntry::default(),
                 &[],
                 None
             ),
@@ -917,7 +945,7 @@ mod tests {
                 &SPEC,
                 &frais_egaux,
                 [(907, "Saisie à la main")],
-                &[],
+                &LinkedByEntry::default(),
                 &[],
                 None
             ),
@@ -931,12 +959,26 @@ mod tests {
         for jeton in ["ch_TEST0002", "py_TEST0003"] {
             let mixte = format!("Versement Stripe po_1 96.80 CHF {jeton}");
             assert_eq!(
-                first_naming_entry(&SPEC, &versement, [(903, mixte.as_str())], &[], &[], None),
+                first_naming_entry(
+                    &SPEC,
+                    &versement,
+                    [(903, mixte.as_str())],
+                    &LinkedByEntry::default(),
+                    &[],
+                    None
+                ),
                 Some(903),
                 "{mixte}"
             );
             assert_eq!(
-                first_naming_entry(&SPEC, &autre, [(903, mixte.as_str())], &[], &[], None),
+                first_naming_entry(
+                    &SPEC,
+                    &autre,
+                    [(903, mixte.as_str())],
+                    &LinkedByEntry::default(),
+                    &[],
+                    None
+                ),
                 None,
                 "{mixte}"
             );

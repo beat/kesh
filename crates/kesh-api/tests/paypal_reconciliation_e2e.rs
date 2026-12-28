@@ -2303,6 +2303,19 @@ async fn rejeu(
     motifs: &[&str],
     fermeture: (&str, i64),
 ) -> Value {
+    rejeu_du_lot(ctx, vec![proposition], tenue, motifs, fermeture).await
+}
+
+/// [`rejeu`] d'un lot de plusieurs propositions : le verrou qui ferme le cycle
+/// peut être pris par une proposition d'avant celle qui attend.
+async fn rejeu_du_lot(
+    ctx: &Ctx,
+    propositions: Vec<Value>,
+    tenue: (&str, i64),
+    motifs: &[&str],
+    fermeture: (&str, i64),
+) -> Value {
+    let attendues = propositions.len();
     let capture = CaptureRejeu::installer();
     let mut lourde = transaction_lourde(&ctx.pool).await;
     sqlx::query(tenue.0)
@@ -2317,7 +2330,7 @@ async fn rejeu(
             .client
             .post(format!("{}/api/v1/paypal/accept", app.base_url))
             .bearer_auth(jwt)
-            .json(&json!({ "account": PAYPAL, "proposals": [proposition] }))
+            .json(&json!({ "account": PAYPAL, "proposals": propositions }))
             .send()
             .await
             .unwrap();
@@ -2341,7 +2354,11 @@ async fn rejeu(
         json!([]),
         "jamais un interblocage dans failed[] : {corps}"
     );
-    assert_eq!(corps["accepted"].as_array().unwrap().len(), 1, "{corps}");
+    assert_eq!(
+        corps["accepted"].as_array().unwrap().len(),
+        attendues,
+        "{corps}"
+    );
     capture.exiger_un_rejeu("paypal::accept");
     corps
 }
@@ -2481,6 +2498,302 @@ async fn interblocage_rejoue_rattachement(pool: MySqlPool) {
         ctx.etat(id).await,
         ("reconciled".into(), Some(ventes["1A"]))
     );
+}
+
+// ------------------------------------------------------------
+// #1478 — les autres sites qui attendent un verrou de ligne : l'exercice, le
+// numéro d'écriture, la société (compte analytique, conversion entre devises).
+// Le rejugement et les réglages se lisent sans verrou : aucun cycle n'y passe.
+// ------------------------------------------------------------
+
+const TENIR_EXERCICE: &str = "SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE";
+const TENIR_SOCIETE: &str = "SELECT id FROM companies WHERE id = ? FOR UPDATE";
+const TENIR_ECRITURE: &str = "SELECT id FROM journal_entries WHERE id = ? FOR UPDATE";
+const TENIR_COMPTEUR: &str = "SELECT next_number FROM journal_entry_number_sequences \
+     WHERE fiscal_year_id = ? FOR UPDATE";
+
+impl Ctx {
+    /// Le rattachement de la vente 1A (l'écriture que le lot verrouille en
+    /// premier acte), et cette écriture.
+    async fn lien_1a(&self) -> (Value, i64) {
+        let ecriture = self.ventes().await["1A"];
+        let id = self.tx("0TEST00000000001A").await;
+        (
+            json!({ "type": "link_entry", "bankTransactionId": id, "journalEntryId": ecriture }),
+            ecriture,
+        )
+    }
+
+    /// `proposition`, victime d'un interblocage au tirage du numéro d'écriture :
+    /// elle tient l'exercice et attend le compteur que tient le test.
+    async fn rejeu_au_numero(&self, proposition: Value, ecritures: i64) {
+        let exercice = self.seeded.fiscal_year_id;
+        // Le compteur naît à la première écriture de l'exercice : posé ici, pour
+        // que le test tienne une ligne, non un intervalle.
+        sqlx::query(
+            "INSERT IGNORE INTO journal_entry_number_sequences \
+             (company_id, fiscal_year_id, next_number) VALUES (?, ?, 1)",
+        )
+        .bind(self.seeded.company_id)
+        .bind(exercice)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        let avant = self.ecritures().await;
+        rejeu(
+            self,
+            proposition,
+            (TENIR_COMPTEUR, exercice),
+            &["FROM journal_entry_number_sequences", "FOR UPDATE"],
+            (TENIR_EXERCICE, exercice),
+        )
+        .await;
+        assert_eq!(
+            self.ecritures().await,
+            avant + ecritures,
+            "écrites une fois"
+        );
+    }
+}
+
+/// L'exercice (`post_provider_entry`) : le rattachement du lot tient l'écriture
+/// de vente, le frais attend l'exercice.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1478_interblocage_rejoue_a_l_exercice(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (lien, ecriture) = ctx.lien_1a().await;
+    let frais = ctx.tx("0TEST00000000001A:FEE").await;
+    let avant = ctx.ecritures().await;
+    rejeu_du_lot(
+        &ctx,
+        vec![
+            lien,
+            json!({ "type": "fee", "bankTransactionId": frais, "feeAccountId": ctx.frais_eur }),
+        ],
+        (TENIR_EXERCICE, ctx.seeded.fiscal_year_id),
+        &["FROM fiscal_years", "FOR UPDATE"],
+        (TENIR_ECRITURE, ecriture),
+    )
+    .await;
+    assert_eq!(ctx.ecritures().await, avant + 1, "le frais, une fois");
+}
+
+/// Le numéro d'écriture (`create_in_tx`, `entry_refusal`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1478_interblocage_rejoue_au_numero_du_frais(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let id = ctx.tx("0TEST00000000001A:FEE").await;
+    ctx.rejeu_au_numero(
+        json!({ "type": "fee", "bankTransactionId": id, "feeAccountId": ctx.frais_eur }),
+        1,
+    )
+    .await;
+}
+
+/// Le numéro d'écriture d'une conversion (`ConversionErrorKind::Db`), à deux
+/// puis à une écriture.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1478_interblocage_rejoue_au_numero_de_la_conversion(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let conversion = |debit: i64, credit: i64| json!({ "type": "conversion", "debitTransactionId": debit, "creditTransactionId": credit });
+    let (debit, credit) = (
+        ctx.tx("0TEST00000000004D").await,
+        ctx.tx("0TEST00000000005E").await,
+    );
+    ctx.rejeu_au_numero(conversion(debit, credit), 2).await;
+    let (s, b) = ctx.importer(&fichier_conversion_chf()).await;
+    assert_eq!(s, 201, "{b}");
+    let (debit, credit) = (
+        ctx.tx("0TESTCONVCHF00001").await,
+        ctx.tx("0TESTCONVEUR00001").await,
+    );
+    ctx.rejeu_au_numero(conversion(debit, credit), 1).await;
+}
+
+/// La société : une règle à compte analytique (`validate_taggable_in_tx`) la
+/// demande après que le rattachement du lot a pris l'écriture de vente.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1478_interblocage_rejoue_au_compte_analytique_de_la_regle(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let projet =
+        sqlx::query("INSERT INTO projects (company_id, code, name) VALUES (?, 'ESSAI', 'Essai')")
+            .bind(ctx.seeded.company_id)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .last_insert_id() as i64;
+    sqlx::query("UPDATE reconciliation_rules SET default_project_id = ?")
+        .bind(projet)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (lien, ecriture) = ctx.lien_1a().await;
+    let id = ctx.tx("0TEST00000000003C").await;
+    let rule_id = ctx.count("SELECT id FROM reconciliation_rules").await;
+    rejeu_du_lot(
+        &ctx,
+        vec![
+            lien,
+            json!({ "type": "rule", "bankTransactionId": id, "ruleId": rule_id, "counterpartyAccountId": ctx.charge }),
+        ],
+        (TENIR_SOCIETE, ctx.seeded.company_id),
+        &["FROM companies", "FOR UPDATE"],
+        (TENIR_ECRITURE, ecriture),
+    )
+    .await;
+    assert_eq!(
+        ctx.count("SELECT applied_count FROM reconciliation_rules")
+            .await,
+        1,
+        "compteur incrémenté une fois"
+    );
+}
+
+/// La société, en partage : une conversion entre deux devises la lit avant
+/// l'exercice.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1478_interblocage_rejoue_a_la_societe_de_la_conversion(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (lien, ecriture) = ctx.lien_1a().await;
+    let debit = ctx.tx("0TEST00000000004D").await;
+    let credit = ctx.tx("0TEST00000000005E").await;
+    let avant = ctx.ecritures().await;
+    rejeu_du_lot(
+        &ctx,
+        vec![
+            lien,
+            json!({ "type": "conversion", "debitTransactionId": debit, "creditTransactionId": credit }),
+        ],
+        (TENIR_SOCIETE, ctx.seeded.company_id),
+        &["FROM companies", "LOCK IN SHARE MODE"],
+        (TENIR_ECRITURE, ecriture),
+    )
+    .await;
+    assert_eq!(ctx.ecritures().await, avant + 2, "deux écritures, une fois");
+}
+
+// ------------------------------------------------------------
+// #1479 — motifs de péremption qu'aucun test n'exerçait
+// ------------------------------------------------------------
+
+/// Le seul refus d'une réponse : périmé, pour ce motif.
+fn perimee(corps: &Value, motif: &str) {
+    assert_eq!(corps["accepted"], json!([]), "{corps}");
+    assert_eq!(corps["failed"].as_array().unwrap().len(), 1, "{corps}");
+    assert_eq!(
+        (
+            corps["failed"][0]["errorCode"].as_str(),
+            corps["failed"][0]["details"]["reason"].as_str()
+        ),
+        (Some("PROVIDER_PROPOSAL_STALE"), Some(motif)),
+        "{corps}"
+    );
+}
+
+/// Le compte de frais réglé autrement depuis la revue : `provider_settings_changed`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1479_compte_de_frais_change_apres_la_revue(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let id = ctx.tx("0TEST00000000001A:FEE").await;
+    let v = proposition(&ctx.revue().await, id);
+    assert_eq!(v["type"], "fee", "{v}");
+    sqlx::query("UPDATE bank_accounts SET fee_account_id = ? WHERE id = ?")
+        .bind(ctx.frais_chf)
+        .bind(ctx.ba_eur)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!(s, 200, "{b}");
+    perimee(&b, "provider_settings_changed");
+    assert_eq!(ctx.ecritures().await, avant);
+    assert_eq!(ctx.etat(id).await, ("pending".into(), None));
+}
+
+/// Le compte bancaire retiré du prestataire **entre** le pré-vol et les verrous :
+/// `provider_settings_changed`, rien d'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1479_compte_retire_du_prestataire_apres_le_prevol(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let id = ctx.tx("0TEST00000000001A:FEE").await;
+    let prepared = provider_accept::prepare_accept(
+        &ctx.pool,
+        &utilisateur(&ctx),
+        &paypal::SPEC,
+        provider_accept::AcceptBody {
+            account: PAYPAL.to_string(),
+            proposals: vec![Proposal::Fee {
+                bank_transaction_id: id,
+                fee_account_id: ctx.frais_eur,
+                vat_code_id: None,
+            }],
+        },
+        &[],
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE bank_accounts SET provider_account = 'PayPal essai' WHERE id = ?")
+        .bind(ctx.ba_eur)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let avant = ctx.ecritures().await;
+    let outcome = provider_accept::accept_once(&ctx.pool, &paypal::SPEC, &prepared)
+        .await
+        .unwrap();
+    let b = serde_json::to_value(prepared.finish(outcome)).unwrap();
+    perimee(&b, "provider_settings_changed");
+    assert_eq!(ctx.ecritures().await, avant);
+    assert_eq!(ctx.etat(id).await, ("pending".into(), None));
+}
+
+/// Un retrait d'un solde en devise ne se passe pas ici :
+/// `withdrawal_foreign_currency`, rien d'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1479_retrait_d_un_solde_en_devise(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let id = ctx.tx("0TEST00000000007G").await;
+    sqlx::query("UPDATE bank_transactions SET bank_account_id = ?, currency = 'EUR' WHERE id = ?")
+        .bind(ctx.ba_eur)
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx
+        .accepter(vec![
+            json!({ "type": "withdrawal", "bankTransactionId": id, "counterpartyAccountId": ctx.banque }),
+        ])
+        .await;
+    assert_eq!(s, 200, "{b}");
+    perimee(&b, "withdrawal_foreign_currency");
+    assert_eq!(ctx.ecritures().await, avant);
+    assert_eq!(ctx.etat(id).await, ("pending".into(), None));
+}
+
+/// Deux conversions qui ne sont pas les moitiés l'une de l'autre :
+/// `conversion_pair_changed` (la paire devenue ambiguë est éprouvée par
+/// `s1477_second_partenaire_apres_la_revue_perime_la_conversion`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1479_conversion_dont_les_moities_ne_se_repondent_plus(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let debit = ctx.tx("0TEST00000000004D").await;
+    let v = proposition(&ctx.revue().await, debit);
+    assert_eq!(v["type"], "conversion", "{v}");
+    sqlx::query(
+        "UPDATE bank_transactions SET transaction_id = CONCAT('0AUTRE', id), \
+         end_to_end_id = NULL WHERE id = ?",
+    )
+    .bind(ctx.tx("0TEST00000000005E").await)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!(s, 200, "{b}");
+    perimee(&b, "conversion_pair_changed");
+    assert_eq!(ctx.ecritures().await, avant);
 }
 
 // ============================================================
@@ -3685,6 +3998,299 @@ async fn s2302_cout_de_la_revue_600_ventes_non_rattachees(pool: MySqlPool) {
         assert!(deja_comptabilisee(&revue, t).is_some(), "{t}");
     }
     assert!(duree < std::time::Duration::from_secs(10), "{duree:?}");
+}
+
+/// #1571 — 500 paiements en attente face à `ecritures` écritures au compte du
+/// plan, dont la moitié est rapprochée d'une transaction du solde en CHF, de
+/// signe opposé : l'autre côté. Rend la durée de la lecture en base seule, puis
+/// celle de la revue. Les 500 doivent ressortir déjà comptabilisés : c'est le
+/// témoin que les écritures rapprochées ont été lues. `montant` et `du` : le
+/// montant de l'écriture `e` et celui du paiement `seq`.
+async fn mesurer_1571(
+    ctx: &Ctx,
+    ecritures: usize,
+    montant: &str,
+    du: &str,
+) -> (std::time::Duration, std::time::Duration) {
+    let c = ctx.seeded.company_id;
+    sqlx::query(&format!(
+        "INSERT INTO bank_transactions (company_id, import_id, bank_account_id, booking_date, \
+         amount, currency, details, transaction_id, provider_type, counterparty_name) \
+         SELECT ?, (SELECT MIN(id) FROM bank_imports WHERE bank_account_id = ?), ?, '2020-03-01', \
+         {du}, 'EUR', '', CONCAT('0ATTENTE', LPAD(seq, 8, '0')), 'General Payment', 'Essai' \
+         FROM seq_1_to_500"
+    ))
+    .bind(c)
+    .bind(ctx.ba_eur)
+    .bind(ctx.ba_eur)
+    .execute(&ctx.pool)
+    .await
+    .unwrap();
+    sqlx::query(&format!(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) SELECT ?, ?, 100000 + seq, '2020-03-01', 'Ventes', \
+         CONCAT('Vente mesure ', seq) FROM seq_1_to_{ecritures}"
+    ))
+    .bind(c)
+    .bind(ctx.seeded.fiscal_year_id)
+    .execute(&ctx.pool)
+    .await
+    .unwrap();
+    sqlx::query(&format!(
+        "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit, \
+         amount_currency, exchange_rate, rate_source) \
+         SELECT e.id, ?, 1, {montant}, 0, {montant}, 1, 'manual' FROM journal_entries e \
+         WHERE e.description LIKE 'Vente mesure %' UNION ALL \
+         SELECT e.id, ?, 2, 0, {montant}, NULL, NULL, NULL FROM journal_entries e \
+         WHERE e.description LIKE 'Vente mesure %'"
+    ))
+    .bind(ctx.eur)
+    .bind(ctx.produit)
+    .execute(&ctx.pool)
+    .await
+    .unwrap();
+    sqlx::query(&format!(
+        "INSERT INTO bank_transactions (company_id, import_id, bank_account_id, booking_date, \
+         amount, currency, details, transaction_id, provider_type, status, matched_entry_id) \
+         SELECT ?, (SELECT MIN(id) FROM bank_imports WHERE bank_account_id = ?), ?, '2020-03-01', \
+         -{montant}, 'CHF', '', CONCAT('0PASSEE', e.id), 'General Payment', 'reconciled', e.id \
+         FROM journal_entries e WHERE e.description LIKE 'Vente mesure %' \
+         AND e.entry_number <= 100000 + {}",
+        ecritures / 2
+    ))
+    .bind(c)
+    .bind(ctx.ba_chf)
+    .bind(ctx.ba_chf)
+    .execute(&ctx.pool)
+    .await
+    .unwrap();
+
+    let page: Vec<kesh_db::entities::BankTransaction> = sqlx::query_as(
+        "SELECT * FROM bank_transactions WHERE transaction_id LIKE '0ATTENTE%' ORDER BY id",
+    )
+    .fetch_all(&ctx.pool)
+    .await
+    .unwrap();
+    assert_eq!(page.len(), 500);
+    let debut = std::time::Instant::now();
+    kesh_db::repositories::reconciliation_link::posted_elsewhere_for_page(
+        &ctx.pool, c, ctx.ba_eur, ctx.eur, "EUR", &page,
+    )
+    .await
+    .unwrap();
+    let lecture = debut.elapsed();
+    let debut = std::time::Instant::now();
+    let revue = ctx.revue().await;
+    let duree = debut.elapsed();
+    let passees = page
+        .iter()
+        .filter(|t| deja_comptabilisee(&revue, t.id).is_some())
+        .count();
+    assert_eq!(passees, 500, "les 500 paiements sont déjà comptabilisés");
+    (lecture, duree)
+}
+
+/// #1571 — 5000 écritures de 500 montants distincts, dix par paiement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1571_cout_de_la_revue_500_montants_distincts(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let montant = "(1 + MOD(e.entry_number, 500))";
+    let (lecture, duree) = mesurer_1571(&ctx, 5000, montant, "seq").await;
+    eprintln!("#1571, montants distincts, 5000 écritures : lecture {lecture:?}, revue {duree:?}");
+    assert!(duree < std::time::Duration::from_secs(10), "{duree:?}");
+}
+
+/// #1571 — le cas le plus lourd : tout au même montant (un abonnement). Avant
+/// le rangement des transactions liées par écriture : 61 à 69 s ; après : 8 s.
+/// La borne laisse de la marge à une machine chargée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1571_cout_de_la_revue_500_paiements_du_meme_montant(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (lecture, duree) = mesurer_1571(&ctx, 5000, "7", "7").await;
+    eprintln!("#1571, même montant, 5000 écritures : lecture {lecture:?}, revue {duree:?}");
+    assert!(duree < std::time::Duration::from_secs(30), "{duree:?}");
+}
+
+/// Le grand livre, la contrepartie, le signe et le montant d'une écriture de
+/// [`Ctx::ecriture_1571`].
+struct Ecriture1571 {
+    libelle: &'static str,
+    date: &'static str,
+    eur: bool,
+    montant: &'static str,
+}
+
+impl Ctx {
+    /// Une écriture qui débite le solde EUR ou CHF, rapprochée de chaque
+    /// transaction de `liees` : (compte bancaire, montant, devise).
+    async fn ecriture_1571(&self, e: Ecriture1571, liees: &[(i64, &str, &str)]) -> i64 {
+        let ledger = if e.eur { self.eur } else { self.chf };
+        let n = self
+            .count("SELECT COALESCE(MAX(entry_number), 0) + 1 FROM journal_entries")
+            .await;
+        let id = sqlx::query(
+            "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+             journal, description) VALUES (?, ?, ?, ?, 'Ventes', ?)",
+        )
+        .bind(self.seeded.company_id)
+        .bind(self.seeded.fiscal_year_id)
+        .bind(n)
+        .bind(e.date)
+        .bind(e.libelle)
+        .execute(&self.pool)
+        .await
+        .unwrap()
+        .last_insert_id() as i64;
+        sqlx::query(
+            "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit, \
+             amount_currency, exchange_rate, rate_source) VALUES \
+             (?, ?, 1, ?, 0, IF(?, ?, NULL), IF(?, 1, NULL), IF(?, 'manual', NULL)), \
+             (?, ?, 2, 0, ?, NULL, NULL, NULL)",
+        )
+        .bind(id)
+        .bind(ledger)
+        .bind(e.montant)
+        .bind(e.eur)
+        .bind(e.montant)
+        .bind(e.eur)
+        .bind(e.eur)
+        .bind(id)
+        .bind(self.produit)
+        .bind(e.montant)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        for (i, (bank, montant, devise)) in liees.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO bank_transactions (company_id, import_id, bank_account_id, \
+                 booking_date, amount, currency, details, transaction_id, provider_type, status, \
+                 matched_entry_id) SELECT ?, MIN(id), ?, ?, ?, ?, '', ?, 'General Payment', \
+                 'reconciled', ? FROM bank_imports",
+            )
+            .bind(self.seeded.company_id)
+            .bind(bank)
+            .bind(e.date)
+            .bind(montant)
+            .bind(devise)
+            .bind(format!("0LIEE{id}X{i}"))
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        }
+        id
+    }
+}
+
+/// #1571 — quelle écriture la revue retient, cas par cas : le rangement des
+/// transactions liées ne change aucune réponse. Joué d'abord sur le code
+/// d'avant, dont il fixe les réponses.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1571_l_ecriture_retenue_reste_la_meme(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let e = |libelle, date, eur, montant| Ecriture1571 {
+        libelle,
+        date,
+        eur,
+        montant,
+    };
+    let ailleurs_10 = [(ctx.ba_chf, "-9.50", "CHF")];
+    // 10 EUR : sans nom à quatre jours, puis à cinq ; nommée, mais lointaine.
+    let proche = ctx
+        .ecriture_1571(
+            e("Vente sans nom", "2020-03-05", true, "10.00"),
+            &ailleurs_10,
+        )
+        .await;
+    ctx.ecriture_1571(
+        e("Vente sans nom", "2020-02-25", true, "10.00"),
+        &ailleurs_10,
+    )
+    .await;
+    let nommee = ctx
+        .ecriture_1571(
+            e("Vente TXN 0TESTEQUIV000002X", "2020-06-01", true, "10.00"),
+            &ailleurs_10,
+        )
+        .await;
+    // Le même jour, jamais retenues : l'une nomme une autre transaction, une
+    // autre a encore son côté PayPal, la dernière n'est liée à rien.
+    ctx.ecriture_1571(
+        e("Vente TXN 0TESTEQUIV000099X", "2020-03-01", true, "10.00"),
+        &ailleurs_10,
+    )
+    .await;
+    ctx.ecriture_1571(
+        e("Vente sans nom", "2020-03-01", true, "10.00"),
+        &[ailleurs_10[0], (ctx.ba_eur, "10.00", "EUR")],
+    )
+    .await;
+    ctx.ecriture_1571(e("Vente sans nom", "2020-03-01", true, "10.00"), &[])
+        .await;
+    // 20 EUR : deux dates à deux jours, la plus ancienne écriture l'emporte.
+    let ailleurs_20 = [(ctx.ba_chf, "-19.00", "CHF")];
+    let egalite = ctx
+        .ecriture_1571(
+            e("Vente sans nom", "2020-03-03", true, "20.00"),
+            &ailleurs_20,
+        )
+        .await;
+    ctx.ecriture_1571(
+        e("Vente sans nom", "2020-02-28", true, "20.00"),
+        &ailleurs_20,
+    )
+    .await;
+    // 30 EUR : liée ailleurs dans le même sens, ce n'est pas l'autre côté.
+    ctx.ecriture_1571(
+        e("Vente sans nom", "2020-03-01", true, "30.00"),
+        &[(ctx.ba_chf, "28.50", "CHF")],
+    )
+    .await;
+    // 10 CHF : même nombre, autre devise, autre solde.
+    let en_chf = ctx
+        .ecriture_1571(
+            e("Vente sans nom", "2020-03-02", false, "10.00"),
+            &[(ctx.ba_banque().await, "-10.00", "CHF")],
+        )
+        .await;
+
+    let mut attendus = Vec::new();
+    for (n, (devise, montant, attendue)) in [
+        ("EUR", "10.00", Some(proche)),
+        ("EUR", "10.00", Some(nommee)),
+        ("EUR", "20.00", Some(egalite)),
+        ("EUR", "30.00", None),
+        ("CHF", "10.00", Some(en_chf)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let bank = if devise == "EUR" {
+            ctx.ba_eur
+        } else {
+            ctx.ba_chf
+        };
+        let id = format!("0TESTEQUIV{:06}X", n + 1);
+        let t = ctx
+            .transaction_en(
+                devise,
+                bank,
+                montant,
+                "2020-03-01",
+                GENERAL,
+                Some(id.as_str()),
+            )
+            .await;
+        attendus.push((t, id, attendue));
+    }
+    let revue = ctx.revue().await;
+    for (t, id, attendue) in &attendus {
+        assert_eq!(
+            deja_comptabilisee(&revue, *t),
+            attendue.map(|e| json!(e)),
+            "{id}"
+        );
+    }
 }
 
 /// AC-14 — l'acceptation d'un lot de 500 règles du même montant, face à 600

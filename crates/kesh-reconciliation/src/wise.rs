@@ -1195,7 +1195,9 @@ mod tests {
     /// **à tiret**, qui reste au repli prudent.
     #[test]
     fn s1632_identifiants_sans_tiret_avant_le_chiffre() {
-        use crate::provider_review::{entry_names, first_naming_entry, names_another};
+        use crate::provider_review::{
+            LinkedByEntry, entry_names, first_naming_entry, names_another,
+        };
         for id in ["TRANSFER123", "CARD_123", "BALANCE7", "CONVERSION_ORDER_9"] {
             let t = tx(1, 1, id, "-120.00", "CHF");
             let label = entry_label(EntryKind::Rule, "Pro", &t);
@@ -1212,7 +1214,14 @@ mod tests {
         let label = "Wise Pro · TRANSFER · TRANSFER123";
         assert!(names_another(&SPEC, &autre, label, &[], &[]));
         assert_eq!(
-            first_naming_entry(&SPEC, &autre, [(901, label)], &[], &[], None),
+            first_naming_entry(
+                &SPEC,
+                &autre,
+                [(901, label)],
+                &LinkedByEntry::default(),
+                &[],
+                None
+            ),
             None
         );
         // Un virement à tiret : le mot « Transfer2 » n'en nomme pas un autre.
@@ -1220,7 +1229,14 @@ mod tests {
         let main = "Transfer2 vers la banque";
         assert!(!names_another(&SPEC, &tiret, main, &[], &[]));
         assert_eq!(
-            first_naming_entry(&SPEC, &tiret, [(902, main)], &[], &[], None),
+            first_naming_entry(
+                &SPEC,
+                &tiret,
+                [(902, main)],
+                &LinkedByEntry::default(),
+                &[],
+                None
+            ),
             Some(902)
         );
         // Ni un virement sans tiret : la forme sans tiret ne se lit qu'en
@@ -1228,7 +1244,14 @@ mod tests {
         let sans_tiret = tx(4, 1, "TRANSFER123", "-120.00", "CHF");
         assert!(!names_another(&SPEC, &sans_tiret, main, &[], &[]));
         assert_eq!(
-            first_naming_entry(&SPEC, &sans_tiret, [(902, main)], &[], &[], None),
+            first_naming_entry(
+                &SPEC,
+                &sans_tiret,
+                [(902, main)],
+                &LinkedByEntry::default(),
+                &[],
+                None
+            ),
             Some(902)
         );
         // Un genre inconnu sans tiret n'est pas lu, ni un mot en minuscules.
@@ -1241,7 +1264,7 @@ mod tests {
     /// main reste lu en entier.
     #[test]
     fn s1633_un_nom_de_contrepartie_n_est_pas_un_identifiant() {
-        use crate::provider_review::{entry_names, first_naming_entry};
+        use crate::provider_review::{LinkedByEntry, entry_names, first_naming_entry};
         let un = named(tx(1, 1, "TRANSFER-1", "-120.00", "CHF"), "Transfer-2 GmbH");
         let deux = tx(2, 1, "TRANSFER-2", "-120.00", "CHF");
         let label = entry_label(EntryKind::Rule, "Pro", &un);
@@ -1249,7 +1272,14 @@ mod tests {
         assert!(entry_names(&SPEC, &un, &label, &[]));
         assert!(!entry_names(&SPEC, &deux, &label, &[]));
         assert_eq!(
-            first_naming_entry(&SPEC, &deux, [(901, label.as_str())], &[], &[], None),
+            first_naming_entry(
+                &SPEC,
+                &deux,
+                [(901, label.as_str())],
+                &LinkedByEntry::default(),
+                &[],
+                None
+            ),
             None
         );
         assert_eq!(
@@ -1262,7 +1292,14 @@ mod tests {
         let neuf = tx(9, 1, "TRANSFER-9", "-120.00", "CHF");
         assert_eq!(wise_ids_in(&ajoute), ["TRANSFER-1", "TRANSFER-9"]);
         assert_eq!(
-            first_naming_entry(&SPEC, &neuf, [(901, ajoute.as_str())], &[], &[], None),
+            first_naming_entry(
+                &SPEC,
+                &neuf,
+                [(901, ajoute.as_str())],
+                &LinkedByEntry::default(),
+                &[],
+                None
+            ),
             Some(901)
         );
         assert_eq!(
@@ -1277,7 +1314,9 @@ mod tests {
     /// libellé d'un virement laisse l'écriture au repli prudent.
     #[test]
     fn genre_de_cle_et_repli_prudent() {
-        use crate::provider_review::{first_naming_entry, names_another, unnamed_and_free};
+        use crate::provider_review::{
+            LinkedByEntry, first_naming_entry, names_another, unnamed_and_free,
+        };
         let virement = tx(1, 1, "TRANSFER-70000001", "-120.00", "CHF");
         assert!((SPEC.same_key_kind)(&virement, "TRANSFER-70000077"));
         assert!(!(SPEC.same_key_kind)(&virement, "CARD-70000001"));
@@ -1293,14 +1332,28 @@ mod tests {
         let carte = "Virement vers la banque CARD-70000009";
         assert!(unnamed_and_free(&SPEC, &virement, carte, &[], &[]));
         assert_eq!(
-            first_naming_entry(&SPEC, &virement, [(901, carte)], &[], &[], None),
+            first_naming_entry(
+                &SPEC,
+                &virement,
+                [(901, carte)],
+                &LinkedByEntry::default(),
+                &[],
+                None
+            ),
             Some(901)
         );
         // Un autre virement nommé : jamais retenue, ni candidate au rattachement.
         let autre = "Wise Pro · TRANSFER · TRANSFER-70000077";
         assert!(names_another(&SPEC, &virement, autre, &[], &[]));
         assert_eq!(
-            first_naming_entry(&SPEC, &virement, [(902, autre)], &[], &[], None),
+            first_naming_entry(
+                &SPEC,
+                &virement,
+                [(902, autre)],
+                &LinkedByEntry::default(),
+                &[],
+                None
+            ),
             None
         );
         // Le sien, même si le libellé du compte cite un autre virement : il ne
@@ -1320,7 +1373,7 @@ mod tests {
                 &SPEC,
                 &virement,
                 [(903, carte), (904, sien)],
-                &[],
+                &LinkedByEntry::default(),
                 &[],
                 None
             ),
@@ -1331,7 +1384,14 @@ mod tests {
         let mut porte = tx(5, 1, "TRANSFER-70000002", "-120.00", "CHF");
         porte.matched_entry_id = Some(901);
         assert_eq!(
-            first_naming_entry(&SPEC, &virement, [(901, carte)], &[porte], &[], None),
+            first_naming_entry(
+                &SPEC,
+                &virement,
+                [(901, carte)],
+                &LinkedByEntry::new(&[porte]),
+                &[],
+                None
+            ),
             None
         );
     }
@@ -1378,7 +1438,7 @@ mod tests {
     #[test]
     fn s1660_le_nom_de_l_autre_cote_n_est_pas_celui_d_un_autre_virement() {
         use crate::provider_review::{
-            first_naming_entry, ids_on_side, names_another, unnamed_and_free,
+            LinkedByEntry, first_naming_entry, ids_on_side, names_another, unnamed_and_free,
         };
         let label = "Wise Pro · TRANSFER · TRANSFER-74000001 · Wise Perso Fictif";
         let mut envoi = tx(1, 1, "TRANSFER-74000001", "-300.00", "CHF");
@@ -1389,13 +1449,27 @@ mod tests {
         assert!(!names_another(&SPEC, &recu, label, &lie, &[]));
         assert!(unnamed_and_free(&SPEC, &recu, label, &lie, &[]));
         assert_eq!(
-            first_naming_entry(&SPEC, &recu, [(901, label)], &[envoi.clone()], &[], None),
+            first_naming_entry(
+                &SPEC,
+                &recu,
+                [(901, label)],
+                &LinkedByEntry::new(&[envoi.clone()]),
+                &[],
+                None
+            ),
             Some(901)
         );
         // Sans le lien de l'envoi : l'écriture nomme un autre virement.
         assert!(names_another(&SPEC, &recu, label, &[], &[]));
         assert_eq!(
-            first_naming_entry(&SPEC, &recu, [(901, label)], &[], &[], None),
+            first_naming_entry(
+                &SPEC,
+                &recu,
+                [(901, label)],
+                &LinkedByEntry::default(),
+                &[],
+                None
+            ),
             None
         );
         // Le compte de la réception porte la clé citée : l'écriture est
@@ -1407,7 +1481,7 @@ mod tests {
                 &SPEC,
                 &recu,
                 [(901, label)],
-                &[envoi.clone()],
+                &LinkedByEntry::new(&[envoi.clone()]),
                 &propre,
                 None
             ),

@@ -594,6 +594,72 @@ async fn le_controle_ne_masque_ni_le_409_ni_le_404(pool: MySqlPool) {
     assert_ne!(body["error"]["code"], "INVOICE_LINES_DO_NOT_FIT_PDF");
 }
 
+/// #1494 — le brouillon s'allonge pendant que sa validation attend le verrou de la
+/// facture : les lignes contrôlées sont celles qui seraient validées. Refusée, rien
+/// d'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1494_un_brouillon_allonge_pendant_l_attente_est_controle(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ids = seed(&pool).await;
+    let company_id = ids.1;
+    let token = login(&app).await;
+    let id = brouillon(&pool, ids, sans_recap(1)).await;
+    let (ecritures_avant, compteur_avant) =
+        (ecritures(&pool).await, compteur(&pool, company_id).await);
+
+    // Un autre appelant tient la facture et allonge sa ligne, sans avoir fini.
+    let mut autre = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM invoices WHERE id = ? FOR UPDATE")
+        .bind(id)
+        .fetch_one(&mut *autre)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE invoice_lines SET description = ? WHERE invoice_id = ?")
+        .bind(commentaire_haut(PLACE + 1).description)
+        .bind(id)
+        .execute(&mut *autre)
+        .await
+        .unwrap();
+
+    let (client, url, jeton) = (
+        app.client.clone(),
+        app.url(&format!("/api/v1/invoices/{id}/validate")),
+        token.clone(),
+    );
+    let tache = tokio::spawn(async move {
+        let r = client.post(url).bearer_auth(jeton).send().await.unwrap();
+        (
+            r.status().as_u16(),
+            r.json::<serde_json::Value>().await.unwrap(),
+        )
+    });
+    assert!(
+        kesh_db::test_fixtures::attendre_une_requete_en_cours(
+            &pool,
+            &["FROM invoices", "FOR UPDATE"],
+            || tache.is_finished(),
+        )
+        .await,
+        "la validation doit attendre la facture"
+    );
+    autre.commit().await.unwrap();
+    let (statut, corps) = tache.await.unwrap();
+    assert_eq!(
+        (statut, corps["error"]["code"].as_str()),
+        (400, Some("INVOICE_LINES_DO_NOT_FIT_PDF")),
+        "{corps}"
+    );
+    assert_eq!(corps["error"]["details"]["line"], 1, "{corps}");
+    let (statut, numero, _, ecriture) = etat(&pool, id).await;
+    assert_eq!(
+        (statut.as_str(), numero, ecriture),
+        ("draft", None, None),
+        "la facture reste un brouillon"
+    );
+    assert_eq!(ecritures(&pool).await, ecritures_avant);
+    assert_eq!(compteur(&pool, company_id).await, compteur_avant);
+}
+
 /// Une ligne chiffrée de désignation donnée.
 fn chiffree_designee(designation: &str) -> NewInvoiceLine {
     NewInvoiceLine {
