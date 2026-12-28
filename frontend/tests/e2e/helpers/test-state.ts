@@ -180,14 +180,16 @@ export async function authedApiContext(page: Page): Promise<APIRequestContext> {
  * `page.goto('/login')` qui suit. Quitter la page annule ces requêtes.
  *
  * La page est ensuite vide : l'appelant navigue (`login(page)`, `page.goto`).
- * Un échec (page déjà fermée) est écrit à la console, sans faire échouer le test.
+ * Page déjà fermée : écrit à la console, sans faire échouer le test. Page encore
+ * ouverte qui ne se quitte pas : l'erreur remonte, et les cookies restent.
  */
 export async function clearAuthStorage(page: Page): Promise<void> {
 	try {
 		await page.goto('about:blank');
 	} catch (error) {
+		if (!page.isClosed()) throw error;
 		console.warn(
-			"[test] clearAuthStorage : l'application n'a pas été quittée :",
+			'[test] clearAuthStorage : page déjà fermée :',
 			error instanceof Error ? error.message : String(error),
 		);
 	}

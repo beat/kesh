@@ -139,12 +139,13 @@ describe('authedApiContext (Story 10-5 storageState clone)', () => {
 
 describe('clearAuthStorage (KF-077, #2225)', () => {
 	/** Une page factice qui note, dans l'ordre, ce qu'on lui demande. */
-	function pageQuiNote(ordre: string[], goto: () => Promise<void> = async () => {}) {
+	function pageQuiNote(ordre: string[], goto: () => Promise<void> = async () => {}, fermee = false) {
 		return {
 			goto: vi.fn(async (url: string) => {
 				ordre.push(`goto ${url}`);
 				await goto();
 			}),
+			isClosed: () => fermee,
 			evaluate: vi.fn(async () => {
 				ordre.push('evaluate');
 			}),
@@ -165,12 +166,25 @@ describe('clearAuthStorage (KF-077, #2225)', () => {
 	it('page déjà fermée : les cookies sont effacés quand même, sans exception', async () => {
 		const avis = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const ordre: string[] = [];
-		const page = pageQuiNote(ordre, async () => {
-			throw new Error('Target page has been closed');
-		});
+		const page = pageQuiNote(
+			ordre,
+			async () => {
+				throw new Error('Target page has been closed');
+			},
+			true,
+		);
 		await clearAuthStorage(page as never);
 		expect(ordre).toEqual(['goto about:blank', 'clearCookies']);
 		expect(avis).toHaveBeenCalledTimes(1);
 		avis.mockRestore();
+	});
+
+	it("page ouverte qui ne se quitte pas : l'erreur remonte, les cookies restent", async () => {
+		const ordre: string[] = [];
+		const page = pageQuiNote(ordre, async () => {
+			throw new Error('navigation interrompue');
+		});
+		await expect(clearAuthStorage(page as never)).rejects.toThrow('navigation interrompue');
+		expect(ordre).toEqual(['goto about:blank']);
 	});
 });

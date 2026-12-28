@@ -574,9 +574,10 @@ Le `page.goto('/login')` d'une spec était par moments interrompu par une naviga
 `/login?reason=session_expired` (ou rendait `net::ERR_ABORTED`). **La cause** : `clearAuthStorage`
 effaçait les cookies pendant que l'application était encore ouverte. Sa requête suivante rendait
 401, le renouvellement échouait, et l'application menait d'elle-même à la connexion, en même temps
-que le test. Vue dans quatre specs, toutes connectées de nouveau dans leur `afterEach`. **Le
+que le test. Vue dans cinq specs, chaque fois au `login` qui suit `clearAuthStorage`, dans l'`afterEach`
+ou dans le corps du test (`vat-activities.spec.ts`). **Le
 correctif** : l'aide quitte l'application (`about:blank`) avant d'effacer les cookies. Le mécanisme
-est rejoué sur une page réduite : 12 navigations interrompues sur 20 avant, aucune sur 20 après.
+est rejoué sur une page réduite, non dans Kesh : 12 navigations interrompues sur 20 avant, aucune sur 20 après.
 Ce message n'est donc **plus attendu** : s'il revient, il se cherche.
 
 ⏰ **Note historique — la KF-068 (#1867), corrigée le même jour.** `reports-balance-groupes.spec.ts:62`

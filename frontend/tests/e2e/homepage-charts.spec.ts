@@ -455,6 +455,8 @@ test.describe.serial('Choix de l’exercice affiché (95-5, #1950, #1951)', () =
 		await clearAuthStorage(page);
 		await login(page, username, 'MotDePasse12345');
 		await expect(page.getByTestId('homepage-card-monthly-bars')).toBeVisible();
+		// La liste des exercices a sa propre requête, et `allInnerTexts` n'attend rien.
+		await expect(page.getByTestId('homepage-fiscal-year-select')).toBeVisible();
 		const options = await page.getByTestId('homepage-fiscal-year-select').locator('option').allInnerTexts();
 		expect(options.map((o) => o.trim())).toEqual([`${year}`, `${previous} (Clôturé)`]);
 	});
