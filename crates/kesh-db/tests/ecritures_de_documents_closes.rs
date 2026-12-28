@@ -196,13 +196,6 @@ const INVENTAIRE: &[Site] = &[
         "écritures de prestataires (déjà en TDFN : codées, sans ligne de TVA)",
     ),
     (
-        "kesh-api/src/routes/wise.rs",
-        "create_in_tx",
-        1,
-        Classe::HorsDocument,
-        "écritures de prestataires",
-    ),
-    (
         "kesh-api/src/routes/reconciliation_vat.rs",
         "create_in_tx",
         1,

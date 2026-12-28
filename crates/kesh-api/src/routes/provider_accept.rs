@@ -2028,10 +2028,6 @@ pub async fn write_provider_entry(
         foreign,
         vat: None,
     };
-    let description: String = (ctx.spec.entry_label)(entry.kind, ctx.account, t)
-        .chars()
-        .take(DESCRIPTION_MAX_CHARS)
-        .collect();
     let mut lines = vec![
         line(entry.ledger_account_id, incoming, foreign),
         line(
@@ -2045,29 +2041,54 @@ pub async fn write_provider_entry(
     if let Some(c) = codage.as_deref_mut() {
         appliquer_codage(&mut lines, 1, c, 1).map_err(|r| refus_de_codage(id, r))?;
     }
+    post_provider_entry(tx, ctx, id, entry.kind, t, entry.project_id, lines, codage).await
+}
+
+/// Passe une écriture de prestataire et rend son identifiant — la fin commune
+/// de [`write_provider_entry`] et du paiement par carte groupé de Wise (#1619) :
+/// date et libellé (borné) de la transaction `t`, journal de banque, exercice
+/// ouvert à cette date (sinon `RECONCILIATION_FISCAL_YEAR_CLOSED`) ; les
+/// avertissements du codage TVA s'inscrivent dans `codage`. Un refus porte sur
+/// `bank_transaction_id`. Les comptes de `lines` ont été contrôlés par
+/// l'appelant : flux de rapprochement, garde de postabilité désactivée (14-3b,
+/// D-A0).
+#[allow(clippy::too_many_arguments)]
+pub async fn post_provider_entry(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    ctx: &AcceptContext<'_>,
+    bank_transaction_id: i64,
+    kind: EntryKind,
+    t: &BankTransaction,
+    project_id: Option<i64>,
+    lines: Vec<NewJournalEntryLine>,
+    codage: Option<&mut Codage>,
+) -> Result<i64, Refusal> {
+    let date = payment_date(t);
+    let description: String = (ctx.spec.entry_label)(kind, ctx.account, t)
+        .chars()
+        .take(DESCRIPTION_MAX_CHARS)
+        .collect();
     let new = NewJournalEntry {
         company_id: ctx.company_id,
         entry_date: date,
         journal: Journal::Banque,
         description,
-        project_id: entry.project_id,
+        project_id,
         lines,
     };
     let fiscal_year = fiscal_years::find_open_covering_date(tx, ctx.company_id, date)
         .await
-        .map_err(|e| db_refusal(id, e))?;
+        .map_err(|e| db_refusal(bank_transaction_id, e))?;
     let Some(fiscal_year) = fiscal_year else {
         return Err(failed(
-            id,
+            bank_transaction_id,
             "RECONCILIATION_FISCAL_YEAR_CLOSED",
             serde_json::json!({ "entryDate": date.to_string() }),
         ));
     };
-    // Flux de rapprochement : garde de postabilité désactivée (14-3b, D-A0),
-    // la contrepartie est contrôlée avant.
     let ecrite = journal_entries::create_in_tx(tx, fiscal_year.id, ctx.acteur, new, false)
         .await
-        .map_err(|e| entry_refusal(id, e))?;
+        .map_err(|e| entry_refusal(bank_transaction_id, e))?;
     if let Some(c) = codage {
         c.avertissements = ecrite.vat_warnings.iter().map(avertissement_json).collect();
     }

@@ -69,22 +69,19 @@ use std::pin::Pin;
 use axum::extract::{Query, State};
 use axum::{Extension, Json};
 use kesh_db::entities::bank_transaction::BankTransaction;
-use kesh_db::entities::{
-    ForeignAmount, Journal, NewJournalEntry, NewJournalEntryLine, ReconciliationRule,
-};
+use kesh_db::entities::{ForeignAmount, NewJournalEntryLine, ReconciliationRule};
 use kesh_db::errors::{DbError, FxAccountField, FxAccountReason};
 use kesh_db::repositories::bank_accounts::BASE_CURRENCY;
 use kesh_db::repositories::bank_imports::DateCoverage;
 use kesh_db::repositories::reconciliation::MAX_IN_CLAUSE_IDS;
 use kesh_db::repositories::reconciliation_link::{EntryCandidate, find_matched_elsewhere};
 use kesh_db::repositories::{
-    bank_imports, fiscal_years, journal_entries, projects, provider_review as reads,
-    reconciliation_rules,
+    bank_imports, projects, provider_review as reads, reconciliation_rules,
 };
 use kesh_reconciliation::provider_review::{
-    ENTRY_DESCRIPTION_MAX_CHARS, EntryKind, EntrySummary, Proposal, ProviderKind,
-    REVIEW_FEE_ACCOUNT_MISSING, REVIEW_NO_RULE, Review, ReviewFinding, ReviewProposal,
-    TransactionSummary, matching_rule, names_another, payment_date,
+    EntryKind, EntrySummary, Proposal, ProviderKind, REVIEW_FEE_ACCOUNT_MISSING, REVIEW_NO_RULE,
+    Review, ReviewFinding, ReviewProposal, TransactionSummary, matching_rule, names_another,
+    payment_date,
 };
 use kesh_reconciliation::rule_matches;
 use kesh_reconciliation::wise::{
@@ -103,7 +100,7 @@ use super::provider_accept::{
     FX_RATE_INVALID_MESSAGE, PROVIDER_PROPOSAL_STALE, ProviderAcceptResponse, ProviderAccepted,
     Refusal, ReviewQuery, ReviewResponse, SameAmountReceivedView, check_counterparty,
     check_counterparty_account, db_refusal, entry_refusal, failed, mark_reconciled, month_rate,
-    record_rule_applied, rejudge_writing, stale,
+    post_provider_entry, record_rule_applied, rejudge_writing, stale,
 };
 use super::reconciliation::{
     counterparty_is_bank_ledger_failed_proposal, project_error_to_failed_proposal,
@@ -111,11 +108,6 @@ use super::reconciliation::{
 use crate::AppState;
 use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
-use kesh_db::repositories::vat_lines::avertissement_json;
-
-/// Borne du libellé d'une écriture, en caractères : celle du moteur commun
-/// (revue d'intégration de l'Epic 39, L1 : une seule définition).
-const DESCRIPTION_MAX_CHARS: usize = ENTRY_DESCRIPTION_MAX_CHARS;
 
 // ---------------------------------------------------------------------------
 // Revue
@@ -1251,35 +1243,17 @@ async fn accept_card_group(
         provider_accept::codage_de_contrepartie(tx, ctx, primary, &compte, date, choix).await?;
     appliquer_codage(&mut entry_lines, 0, &mut codage, 1)
         .map_err(|r| provider_accept::refus_de_codage(primary, r))?;
-    let description: String = (ctx.spec.entry_label)(EntryKind::Rule, ctx.account, principal)
-        .chars()
-        .take(DESCRIPTION_MAX_CHARS)
-        .collect();
-    let new = NewJournalEntry {
-        company_id: ctx.company_id,
-        entry_date: date,
-        journal: Journal::Banque,
-        description,
-        project_id: rule.default_project_id,
-        lines: entry_lines,
-    };
-    let fiscal_year = fiscal_years::find_open_covering_date(tx, ctx.company_id, date)
-        .await
-        .map_err(|e| db_refusal(primary, e))?;
-    let Some(fiscal_year) = fiscal_year else {
-        return Err(failed(
-            primary,
-            "RECONCILIATION_FISCAL_YEAR_CLOSED",
-            serde_json::json!({ "entryDate": date.to_string() }),
-        ));
-    };
-    // Flux de rapprochement : garde de postabilité désactivée (14-3b, D-A0),
-    // la contrepartie est contrôlée avant.
-    let ecrite = journal_entries::create_in_tx(tx, fiscal_year.id, ctx.acteur, new, false)
-        .await
-        .map_err(|e| entry_refusal(primary, e))?;
-    let entry_id = ecrite.entry.id;
-    codage.avertissements = ecrite.vat_warnings.iter().map(avertissement_json).collect();
+    let entry_id = post_provider_entry(
+        tx,
+        ctx,
+        primary,
+        EntryKind::Rule,
+        principal,
+        rule.default_project_id,
+        entry_lines,
+        Some(&mut codage),
+    )
+    .await?;
     for t in &group.lines {
         mark_reconciled(tx, ctx, t, entry_id)
             .await
