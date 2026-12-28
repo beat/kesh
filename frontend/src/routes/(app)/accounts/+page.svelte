@@ -41,6 +41,7 @@
 		type RetypeImpact,
 	} from '$lib/features/accounts/accounts.types';
 	import AccountCurrencyFields from '$lib/features/accounts/AccountCurrencyFields.svelte';
+	import AccountArchiveUsages from '$lib/features/accounts/AccountArchiveUsages.svelte';
 	import AccountMirrorField from '$lib/features/accounts/AccountMirrorField.svelte';
 	import {
 		mirrorFieldErrorOf,
@@ -1282,6 +1283,9 @@
 				{i18nMsg('accounts-archive-confirm', 'Le compte ne sera plus disponible dans les sélections futures, mais restera visible dans les écritures existantes.')}
 			</Dialog.Description>
 		</Dialog.Header>
+		{#if archiveTarget}
+			<AccountArchiveUsages account={archiveTarget} />
+		{/if}
 		{#if archiveDesignated}
 			<!-- Story 33-8 (#486) : le réglage est réservé à l'Administrateur, l'archivage
 			     ouvert au Comptable : le lien ne s'affiche qu'à qui peut le suivre. -->

@@ -70,6 +70,11 @@ const vat = vi.hoisted(() => ({ codes: vi.fn(), settings: vi.fn() }));
 vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: (date?: string) => vat.codes(date) }));
 vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({ getVatSettings: () => vat.settings() }));
 
+// #939, #1047 — les emplois du compte à l'archivage, les réglages au changement de type.
+const emplois = vi.hoisted(() => ({ load: vi.fn(), settings: vi.fn() }));
+vi.mock('$lib/features/accounts/account-usages', () => ({ loadAccountUsages: (a: unknown) => emplois.load(a) }));
+vi.mock('$lib/features/invoices/invoices.api', () => ({ getInvoiceSettings: () => emplois.settings() }));
+
 import Page from './+page.svelte';
 import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
 
@@ -1021,5 +1026,51 @@ describe('impression et export du plan', () => {
 			expect((screen.getByTestId('account-print-pdf-button') as HTMLButtonElement).disabled).toBe(false),
 		);
 		expect(screen.getByTestId('account-row-6500')).toBeTruthy();
+	});
+});
+
+// #939 — l'archivage nomme ce qui emploie encore le compte, sans rien bloquer.
+describe('archivage — emplois du compte hors des paramètres', () => {
+	const aucun = { bankAccounts: [], rules: [], products: [], incomplete: false };
+
+	beforeEach(() => {
+		archiveAccountMock.mockReset();
+		emplois.load.mockReset().mockResolvedValue(aucun);
+	});
+
+	async function open() {
+		render(Page);
+		await fireEvent.click(await screen.findByTestId('account-row-6500-archive-button'));
+	}
+
+	it('règles, articles et comptes bancaires nommés ; au-delà de cinq, le nombre ; « Archiver » reste', async () => {
+		emplois.load.mockResolvedValue({
+			...aucun,
+			bankAccounts: ['Banque A'],
+			rules: ['Loyer'],
+			products: ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'],
+		});
+		archiveAccountMock.mockResolvedValueOnce(account({ active: false }));
+		await open();
+		const avis = await screen.findByTestId('account-archive-usages');
+		expect(avis.textContent).toContain('Comptes bancaires : Banque A');
+		expect(avis.textContent).toContain("Règles d'affectation : Loyer");
+		expect(avis.textContent).toContain('Articles : A1, A2, A3, A4, A5 et 2 de plus');
+		await fireEvent.click(screen.getByTestId('account-archive-dialog-confirm'));
+		await waitFor(() => expect(archiveAccountMock).toHaveBeenCalledWith(42, { version: 1 }));
+	});
+
+	it('aucun emploi : aucun avis ; lecture incomplète : dite', async () => {
+		await open();
+		await screen.findByTestId('account-archive-dialog-confirm');
+		await waitFor(() => expect(emplois.load).toHaveBeenCalled());
+		expect(screen.queryByTestId('account-archive-usages')).toBeNull();
+		expect(screen.queryByTestId('account-archive-usages-incomplete')).toBeNull();
+	});
+
+	it('une lecture en échec se dit', async () => {
+		emplois.load.mockResolvedValue({ ...aucun, incomplete: true });
+		await open();
+		expect(await screen.findByTestId('account-archive-usages-incomplete')).toBeTruthy();
 	});
 });

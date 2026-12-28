@@ -1,0 +1,83 @@
+// #939 — les emplois d'un compte hors des paramètres de facturation.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const api = vi.hoisted(() => ({ banks: vi.fn(), rules: vi.fn(), products: vi.fn() }));
+vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({ listBankAccounts: () => api.banks() }));
+vi.mock('$lib/features/reconciliation/rules/rules.api', () => ({
+	listRules: (page: number, perPage: number, active: boolean) => api.rules(page, perPage, active),
+}));
+vi.mock('$lib/features/products/products.api', () => ({
+	listProducts: (q: { limit: number; offset: number }) => api.products(q),
+}));
+
+import { loadAccountUsages } from './account-usages';
+
+const bank = (bankName: string, o: object = {}) => ({
+	bankName,
+	description: null,
+	journalAccountId: null,
+	paypal: null,
+	wise: null,
+	stripe: null,
+	...o,
+});
+const revenue = { id: 7, accountType: 'Revenue' } as const;
+
+beforeEach(() => {
+	api.banks.mockReset().mockResolvedValue([]);
+	api.rules.mockReset().mockResolvedValue({ items: [], total: 0 });
+	api.products.mockReset().mockResolvedValue({ items: [], total: 0 });
+});
+
+describe('loadAccountUsages', () => {
+	it('le compte lié, le compte de frais d’un prestataire, une règle et un article', async () => {
+		api.banks.mockResolvedValue([
+			bank('Banque A', { journalAccountId: 7 }),
+			bank('PayPal', { paypal: { account: 'x', feeAccountId: 7 } }),
+			bank('Banque B', { journalAccountId: 8 }),
+		]);
+		api.rules.mockResolvedValue({
+			items: [
+				{ label: 'Loyer', counterpartyAccountId: 7 },
+				{ label: 'Autre', counterpartyAccountId: 8 },
+			],
+			total: 2,
+		});
+		api.products.mockResolvedValue({
+			items: [
+				{ name: 'Conseil', defaultRevenueAccountId: 7 },
+				{ name: 'Sans compte', defaultRevenueAccountId: null },
+			],
+			total: 2,
+		});
+		expect(await loadAccountUsages(revenue)).toEqual({
+			bankAccounts: ['Banque A', 'PayPal'],
+			rules: ['Loyer'],
+			products: ['Conseil'],
+			incomplete: false,
+		});
+		expect(api.rules).toHaveBeenCalledWith(1, 200, true);
+	});
+
+	it('le catalogue se lit page par page, et seulement pour un compte de produit', async () => {
+		api.products.mockImplementation(async ({ offset }: { offset: number }) => ({
+			items: [{ name: `P${offset}`, defaultRevenueAccountId: 7 }],
+			total: 150,
+		}));
+		expect((await loadAccountUsages(revenue)).products).toEqual(['P0', 'P100']);
+		api.products.mockClear();
+		await loadAccountUsages({ id: 7, accountType: 'Expense' });
+		expect(api.products).not.toHaveBeenCalled();
+	});
+
+	it('une lecture en échec : les autres restent, et la liste se dit incomplète', async () => {
+		api.banks.mockResolvedValue([bank('Banque A', { journalAccountId: 7 })]);
+		api.rules.mockRejectedValue(new Error('réseau'));
+		expect(await loadAccountUsages(revenue)).toEqual({
+			bankAccounts: ['Banque A'],
+			rules: [],
+			products: [],
+			incomplete: true,
+		});
+	});
+});
