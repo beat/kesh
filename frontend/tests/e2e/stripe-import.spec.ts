@@ -97,6 +97,9 @@ test('1 — préparation ; compte Stripe CHF par l’écran, avec son compte de 
 	await expect(page.getByTestId('stripe-no-account')).toBeVisible();
 	await expect(page.getByTestId('stripe-no-account-link')).toHaveAttribute('href', '/bank-accounts');
 	await capture(page, '00-aucun-compte-stripe');
+	// #1888 — sans compte Stripe, le menu n'a pas l'entrée : il paraît avec le premier compte créé.
+	await expect(page.getByTestId('nav-link-reconciliation')).toBeVisible();
+	await expect(page.getByTestId('nav-link-reconciliation-stripe')).toHaveCount(0);
 	const ctx = await authedApiContext(page);
 	try {
 		const create = async (number: string, name: string, accountType: string, extra: object = {}) =>
@@ -153,6 +156,8 @@ test('1 — préparation ; compte Stripe CHF par l’écran, avec son compte de 
 	await page.getByTestId('form-submit').click();
 	await expect(page.getByTestId('create-bank-account-form')).toHaveCount(0);
 	await expect(page.locator('[data-testid^="bank-account-stripe-"]').filter({ hasText: `${STRIPE} · CHF` })).toHaveCount(1);
+	await expect(page.getByTestId('nav-link-reconciliation-stripe')).toHaveCount(1);
+	await expect(page.getByTestId('nav-link-reconciliation-paypal')).toHaveCount(0);
 
 	// EUR (sans compte de versement) et USD (sans compte de frais) par l'API, même libellé.
 	const ctx2 = await authedApiContext(page);

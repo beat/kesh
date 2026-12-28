@@ -86,6 +86,7 @@
 		providerSummaryLine,
 		type ConfigurableProvider,
 	} from '$lib/features/bank-accounts/provider';
+	import { providerMenu } from '$lib/app/stores/provider-menu.svelte';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { todayLocal } from '$lib/features/open-items/open-items';
 	import {
@@ -374,6 +375,8 @@
 	 * Relit la liste des comptes et ses lectures voisines. Rend vrai si **la liste des comptes** a
 	 * été relue (le booléen ne dépend que d'elle).
 	 *
+			// #1888 — le menu suit : un prestataire neuf y paraît, le dernier archivé ou clos en sort.
+			providerMenu.set(baResult.value);
 	 * Story 73-1a (#984, F-10) — avec `{ silent: true }`, un échec ne pose pas `loadError` (qui
 	 * remplacerait tout l'écran, formulaire et saisie compris) et chaque lecture qui échoue garde
 	 * sa valeur précédente : la liste des comptes, les comptes du plan (`accounts`), les
