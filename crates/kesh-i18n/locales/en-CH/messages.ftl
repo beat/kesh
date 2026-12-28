@@ -5101,6 +5101,7 @@ reports-ledger-print-loaded-only = The browser's print contains only the loaded 
 common-unsaved-changes-title = You have unsaved changes
 common-unsaved-changes-stay = Stay on this page
 common-unsaved-changes-leave = Leave without saving
+common-unsaved-changes-leave-unknown = Leave this page
 
 # Story 118-3 (#1358) : la réponse d'une création de contact s'est perdue (carnet, panneau « Nouveau fournisseur ») ; « Relire » = invoice-settle-unknown-reread.
 common-contact-create-unknown = Kesh did not confirm the creation: this contact may have been created. Wait one minute, then click “Read again” before creating it again.

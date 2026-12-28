@@ -342,6 +342,19 @@ test('4 bis — #1317 : quitter une écriture en cours par le lien Conversion de
 	await page.getByTestId('journal-entry-conversion-link').click();
 	await page.getByTestId('unsaved-changes-leave').click();
 	await expect(page).toHaveURL(/\/journal-entries\/conversion$/);
+
+	// Même route : le menu *Écritures* rend la liste, Ctrl+N un formulaire vierge.
+	const libelle = page.locator('#entry-description');
+	await openNewEntry(page, '2026-03-17', 'Saisie à perdre');
+	await page.getByTestId('nav-link-journal-entries').dispatchEvent('click');
+	await page.getByTestId('unsaved-changes-leave').click();
+	await expect(libelle).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /Nouvelle écriture/ })).toBeVisible();
+	await openNewEntry(page, '2026-03-17', 'Saisie à perdre');
+	await page.keyboard.press('Control+n');
+	await page.getByTestId('unsaved-changes-leave').click();
+	await expect(libelle).toHaveValue('');
+	await expect(page).toHaveURL((url) => !url.searchParams.has('new'));
 });
 
 test('5 — achat USD avec TVA 8,1 % par l’assistant, centime soldé par le bouton d’écart', async ({ page }) => {

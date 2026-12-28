@@ -2,7 +2,7 @@
 // « Conversion », menu, *Retour*) demande confirmation, par la garde partagée.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 
 const h = vi.hoisted(() => ({
 	before: [] as Array<(n: unknown) => void>,
@@ -24,7 +24,7 @@ vi.mock('svelte-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), war
 
 import JournalEntryForm from './JournalEntryForm.svelte';
 import { authState } from '$lib/app/stores/auth.svelte';
-import { resetUnsavedChangesForTests, unsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
+import { resetUnsavedChangesForTests, stayOnPage, unsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { JournalEntryResponse } from './journal-entries.types';
 
@@ -150,5 +150,88 @@ describe('JournalEntryForm — saisie non enregistrée (#1317)', () => {
 		await fireEvent.click(screen.getByTestId('journal-entry-submit'));
 		await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
 		expect(leave()).toBe(false);
+	});
+
+	/** Une écriture de 10 CHF, prête à partir. */
+	async function complete() {
+		await describeEntry('Écriture');
+		for (const [i, number] of [
+			[0, '1000'],
+			[1, '1020']
+		] as const) {
+			const input = screen.getAllByRole('textbox', { name: 'Compte' })[i];
+			await fireEvent.focus(input);
+			await fireEvent.mouseDown(screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes(number))!);
+			await fireEvent.blur(input);
+		}
+		const amounts = screen.getAllByPlaceholderText('0.00');
+		await fireEvent.input(amounts[0], { target: { value: '10' } });
+		await fireEvent.input(amounts[amounts.length - 1], { target: { value: '10' } });
+	}
+
+	it('relecture L1 : requête partie, le dialogue parle d’une issue inconnue ; enregistrée, il se ferme', async () => {
+		let answer: (v: unknown) => void = () => {};
+		h.create.mockReturnValue(new Promise((r) => (answer = r)));
+		const { onSuccess, unmount } = mount();
+		await complete();
+		expect(leave()).toBe(true);
+		expect(unsavedChanges.unknownOutcome).toBeNull();
+		stayOnPage();
+		await fireEvent.click(screen.getByTestId('journal-entry-submit'));
+		expect(leave()).toBe(true);
+		expect(unsavedChanges.unknownOutcome).toContain('a peut-être abouti');
+		answer({ warnings: [] });
+		await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+		unmount(); // ce que fait la page à la réussite
+		expect(unsavedChanges.pending).toBeNull();
+	});
+
+	it('relecture L1 : réponse perdue, à la création comme à la modification', async () => {
+		h.create.mockRejectedValue({ code: 'INTERNAL_ERROR', status: 500, message: 'x' });
+		const created = mount();
+		await complete();
+		await fireEvent.click(screen.getByTestId('journal-entry-submit'));
+		await screen.findByTestId('journal-entry-unknown-outcome');
+		expect(leave()).toBe(true);
+		expect(unsavedChanges.unknownOutcome).toContain('a peut-être abouti');
+		created.unmount();
+
+		h.before.length = 0;
+		h.update.mockRejectedValue({ code: 'INTERNAL_ERROR', status: 500, message: 'x' });
+		mount(entry());
+		await describeEntry('Autre libellé');
+		await fireEvent.click(screen.getByTestId('journal-entry-submit'));
+		await waitFor(() => expect(h.update).toHaveBeenCalledTimes(1));
+		await waitFor(() => {
+			leave();
+			expect(unsavedChanges.unknownOutcome).toContain('a peut-être été enregistrée');
+		});
+	});
+
+	it('relecture L2 : Ctrl+S n’envoie rien sous le dialogue de sortie', async () => {
+		h.create.mockResolvedValue({ warnings: [] });
+		mount();
+		await complete();
+		expect(leave()).toBe(true);
+		await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+		expect(h.create).not.toHaveBeenCalled();
+		stayOnPage();
+		await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+		await waitFor(() => expect(h.create).toHaveBeenCalledTimes(1));
+	});
+
+	it('relecture L3 : une ligne vide ajoutée ne retient rien', async () => {
+		mount();
+		await fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une ligne' }));
+		expect(leave()).toBe(false);
+	});
+
+	it('relecture L3 : un montant saisi dans l’Assistant TVA, non inséré, retient', async () => {
+		mount();
+		await fireEvent.click(within(screen.getByTestId('vat-assistant')).getAllByRole('button')[0]);
+		await fireEvent.input(screen.getByTestId('vat-assistant').querySelector('input[inputmode="decimal"]')!, {
+			target: { value: '100' }
+		});
+		expect(leave()).toBe(true);
 	});
 });

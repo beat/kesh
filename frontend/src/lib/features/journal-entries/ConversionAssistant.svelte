@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	/**
 	 * Story 37-3b (AC-2 bis, R7) — l'assistant *Conversion* : deux colonnes (le
 	 * compte débité au relevé, le compte crédité au relevé), cours proposés et
@@ -109,8 +110,15 @@
 		credit: {}
 	});
 	let globalError = $state<string | null>(null);
+	let destroyed = false;
+	onDestroy(() => {
+		destroyed = true;
+	});
 	/** Solde 1E (#1314) : l'attente d'un cours a rendu la saisie non passable, rien n'est parti. */
 	let changedWhileWaiting = $state(false);
+	$effect(() => {
+		if (plan.kind === 'ready') changedWhileWaiting = false;
+	});
 	/**
 	 * Solde 1E (#1312) — le refus de cours d'une colonne, et ses gestes, comme au formulaire
 	 * d'écriture : `not-afc` (reprendre le cours attendu, s'il y en a un, ou garder le sien),
@@ -203,7 +211,10 @@
 		rateRefusal = { ...rateRefusal, [side]: null };
 		const lookup = cache.refresh(f.currency, col.date);
 		await trackRate(side, f.currency, col.date, lookup);
-		if ((await lookup).note !== 'manual-required' || getCol(side).foreign?.rate.trim() !== '') return;
+		if ((await lookup).note !== 'manual-required') return;
+		// La colonne a pu changer de compte ou de date pendant l'attente.
+		const now = getCol(side);
+		if (now.date !== col.date || now.foreign?.currency !== f.currency || now.foreign.rate.trim() !== '') return;
 		columnError = {
 			...columnError,
 			[side]: i18nMsg(
@@ -363,6 +374,8 @@
 		// date, provenance), comme le formulaire ; le plan est relu ensuite.
 		if (inflight.size > 0) {
 			await Promise.all([...inflight]);
+			// L'écran quitté pendant l'attente : rien ne part.
+			if (destroyed) return;
 			if (plan.kind !== 'ready') {
 				phase = 'J1';
 				submitting = false;
@@ -371,7 +384,6 @@
 				return;
 			}
 		}
-		changedWhileWaiting = false;
 		const sentPlan = plan;
 		columnError = { debit: null, credit: null };
 		feeErrors = { debit: {}, credit: {} };
@@ -667,7 +679,7 @@
 
 	<section class="space-y-3 rounded-md border border-border p-4" data-testid="conversion-preview">
 		<h2 class="font-semibold">{i18nMsg('journal-entries-conversion-preview', 'Aperçu')}</h2>
-		{#if changedWhileWaiting && plan.kind !== 'ready'}
+		{#if changedWhileWaiting}
 			<p class="text-sm text-destructive" role="alert" data-testid="conversion-changed-while-waiting">
 				{changedWhileWaitingText()}
 			</p>

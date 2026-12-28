@@ -476,3 +476,29 @@ describe('liste du journal — liste des comptes en échec (Story 89-8, AC4b)', 
 		await authState.logout();
 	});
 });
+
+describe('journal — Ctrl+N pendant une saisie (relecture du lot 1E, M1)', () => {
+	afterEach(() => {
+		adresse.url = new URL('http://localhost/journal-entries');
+	});
+
+	it('en création, Ctrl+N passe par une navigation, que la garde peut retenir', async () => {
+		const { container } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		await fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
+		await waitFor(() => expect(container.querySelector('#entry-description')).toBeTruthy());
+		gotoMock.mockClear();
+		await fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
+		expect(gotoMock).toHaveBeenCalledWith('/journal-entries?new=1');
+	});
+
+	it('`?new=1` ouvre un formulaire vierge et quitte l’adresse', async () => {
+		adresse.url = new URL('http://localhost/journal-entries?new=1');
+		const { container } = render(Page);
+		await waitFor(() => expect(container.querySelector('#entry-description')).toBeTruthy());
+		expect((container.querySelector('#entry-description') as HTMLInputElement).value).toBe('');
+		const adresses = gotoMock.mock.calls.map(([u]) => String(u));
+		expect(adresses.length).toBeGreaterThan(0);
+		expect(adresses.every((u) => !u.includes('new'))).toBe(true);
+	});
+});

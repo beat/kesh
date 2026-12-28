@@ -30,11 +30,18 @@ vi.mock('svelte-sonner', () => ({
 vi.mock('$lib/shared/utils/notify', () => ({
 	notifyMissingFiscalYearOrFallback: vi.fn(() => false)
 }));
+const beforeNav = vi.hoisted(() => [] as Array<(n: unknown) => void>);
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(),
+	beforeNavigate: (cb: (n: unknown) => void) => beforeNav.push(cb)
+}));
 vi.mock('$lib/shared/utils/local-date', () => ({ todayLocal: () => '2026-03-15' }));
 
 import JournalEntryForm from './JournalEntryForm.svelte';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import { createRateLookupCache } from './rate-lookup';
+import { authState } from '$lib/app/stores/auth.svelte';
+import { resetUnsavedChangesForTests } from '$lib/shared/navigation/unsaved-changes.svelte';
 
 function account(id: number, number: string, extra: Partial<AccountResponse> = {}): AccountResponse {
 	return {
@@ -284,6 +291,59 @@ describe('JournalEntryForm — multi-devises', () => {
 		await waitFor(() => expect(screen.queryByTestId('journal-entry-form-refusal')).toBeNull());
 	});
 
+	/** Écriture USD équilibrée, envoyée pendant que le cours de sa nouvelle date est retenu. */
+	async function sentWhileWaiting() {
+		const held = heldCache('2026-02', '0.8846');
+		const view = mount(held.rateLookup);
+		await usdLine('88.46');
+		await fireEvent.input(document.getElementById('entry-date')!, { target: { value: '2026-02-10' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Valider' }));
+		await tick();
+		expect(createMock).not.toHaveBeenCalled();
+		return { ...held, view };
+	}
+
+	it('relecture M3 : formulaire quitté pendant l’attente du cours → rien ne part ensuite', async () => {
+		const { release, view } = await sentWhileWaiting();
+		view.unmount();
+		release();
+		await tick();
+		await tick();
+		expect(createMock).not.toHaveBeenCalled();
+		expect(toastError).not.toHaveBeenCalled();
+	});
+
+	it('relecture M2 : « Récupérer le mois » puis « Valider » → un seul envoi, aucun « non enregistrée »', async () => {
+		const rateLookup = cache();
+		mount(rateLookup);
+		await usdLine('88.46');
+		createMock.mockRejectedValueOnce({
+			code: 'RATE_UNAVAILABLE',
+			status: 409,
+			message: 'serveur',
+			details: { currency: 'USD', month: '2026-03-01' }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Valider' }));
+		await screen.findByTestId('journal-entry-rate-unavailable');
+		toastError.mockReset();
+		createMock.mockResolvedValueOnce({});
+		let release = () => {};
+		vi.spyOn(rateLookup, 'refresh').mockReturnValue(
+			new Promise((r) => {
+				release = () =>
+					r({ outcome: { kind: 'rate', rate: { rate: '0.8846', source: 'afc', month: '2026-03-01' } }, note: null });
+			})
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Récupérer le mois' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Valider' }));
+		release();
+		await waitFor(() => expect(createMock).toHaveBeenCalledTimes(2));
+		await tick();
+		expect(createMock).toHaveBeenCalledTimes(2);
+		expect(toastError).not.toHaveBeenCalled();
+		expect(screen.queryByTestId('journal-entry-form-refusal')).toBeNull();
+	});
+
 	it('#1324 : une date changée juste avant l’envoi part au cours de son mois (`flush`)', async () => {
 		const { rateLookup, release } = heldCache('2026-02', '0.8846');
 		mount(rateLookup);
@@ -515,5 +575,21 @@ describe('JournalEntryForm — édition, même compte repris (37-3b-CR-P2-4)', (
 		await fireEvent.click(screen.getAllByRole('button', { name: 'Retirer cette ligne' })[0]);
 		expect(screen.getByTestId('journal-entry-line-refusal-0').textContent).toContain('Rechargez la page');
 		expect(screen.queryByTestId('journal-entry-line-refusal-1')).toBeNull();
+	});
+
+	it('relecture L3 : en modification, un CHF dont aucun cours ne se déduit est une saisie', async () => {
+		beforeNav.length = 0;
+		authState.login({ userId: '1', username: 'c', role: 'Comptable', expiresIn: 3600 });
+		resetUnsavedChangesForTests();
+		mountEdit(cache());
+		const leave = () => {
+			const cancel = vi.fn();
+			for (const cb of beforeNav) cb({ type: 'link', to: { url: new URL('/accounts', location.origin) }, cancel });
+			return cancel.mock.calls.length > 0;
+		};
+		expect(leave()).toBe(false);
+		await fireEvent.input(screen.getByTestId('journal-entry-line-fx-chf-0'), { target: { value: '99999999999999' } });
+		expect(val('journal-entry-line-fx-rate-0')).toBe('0.95');
+		expect(leave()).toBe(true);
 	});
 });

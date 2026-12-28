@@ -1924,7 +1924,8 @@ const ATTENDU = {
 	// Release du 29.12 : Epic 118 réunie, les deux côtés gardés ; recompté par la garde.
 	// 5884 (solde 1E, 2026-12-28 : relevé par la garde après les corrections des écrans en devise ;
 	// le dialogue de correction retiré, #1930, en ôte 7).
-	sitesTotal: 5884,
+	// Relecture P1 du lot 1E : **5887**, relevé par la garde — le dialogue de sortie quand l'issue est inconnue.
+	sitesTotal: 5887,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

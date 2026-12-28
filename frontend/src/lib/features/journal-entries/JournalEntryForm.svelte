@@ -45,7 +45,7 @@
 	import type { VatAssistantResult } from './vat-assistant';
 	import AccountingTooltip from '$lib/shared/components/AccountingTooltip.svelte';
 	// Story 37-3b (AC-2) — lignes en devise.
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import Big from 'big.js';
 	import { authState } from '$lib/app/stores/auth.svelte';
@@ -114,7 +114,7 @@
 	import { isVatCodeReferenceRefusal, isVatRefusalCode } from './vat-refusals';
 	import { vatWarningText } from './vat-entry-warnings';
 	import { freezeCauseLabel } from './edit-permission-messages';
-	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
+	import { guardUnsavedChanges, leaveDecision, unsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 
 	interface Props {
 		accounts: AccountResponse[];
@@ -290,20 +290,60 @@
 			entryDate,
 			journal,
 			description,
-			lines.map((l) => [
-				l.accountId,
-				l.projectId,
-				l.foreign ? [l.foreign.side, l.foreign.amount, l.foreign.rate] : [l.debit, l.credit],
-				l.vat?.codeId ?? null,
-				l.vat?.baseAmount ?? null
-			])
+			// Une ligne vide n'est pas une saisie.
+			lines
+				.filter((l) => l.accountId !== null || l.projectId !== null || l.debit !== '' || l.credit !== '')
+				.map((l) => [
+					l.accountId,
+					l.projectId,
+					l.foreign
+						? [l.foreign.side, l.foreign.amount, l.foreign.rate, l.foreign.chfError && l.foreign.chfEntry]
+						: [l.debit, l.credit],
+					l.vat?.codeId ?? null,
+					l.vat?.baseAmount ?? null
+				])
 		]);
 	}
 	/* svelte-ignore state_referenced_locally */
 	const loadedForm = formValues();
 	// Solde 1E (#1317) — quitter la page (lien « Conversion », menu, *Retour*) avec une saisie
 	// en cours demande confirmation. Une écriture enregistrée (J3) ne retient plus rien.
-	guardUnsavedChanges({ isDirty: () => phase !== 'J3' && formValues() !== loadedForm });
+	guardUnsavedChanges({
+		isDirty: () => phase !== 'J3' && (assistantHasInput || formValues() !== loadedForm),
+		unknownOutcome: () => {
+			if (isEdit) {
+				return requestSent || editOutcomeUnknown
+					? i18nMsg(
+							'journal-entries-unknown-outcome-update',
+							'La modification a peut-être été enregistrée : rechargez l’écriture avant de la modifier encore.'
+						)
+					: null;
+			}
+			return requestSent || phase === 'J6'
+				? i18nMsg(
+						'journal-entries-unknown-outcome',
+						'L’enregistrement a peut-être abouti. Vérifiez dans le journal si l’écriture existe avant de la saisir de nouveau.'
+					)
+				: null;
+		}
+	});
+	/** L'Assistant TVA porte une saisie. */
+	let assistantHasInput = $state(false);
+	/** Une requête d'enregistrement est partie, sa réponse n'est pas là. */
+	let requestSent = $state(false);
+	/** Modification : la dernière réponse s'est perdue. */
+	let editOutcomeUnknown = $state(false);
+	let destroyed = false;
+	onDestroy(() => {
+		destroyed = true;
+	});
+
+	/** Après l'attente d'un cours : vrai si l'utilisateur a quitté le formulaire, rien ne doit plus partir. */
+	async function leftWhileWaiting(): Promise<boolean> {
+		if (destroyed) return true;
+		if (unsavedChanges.pending === null) return false;
+		return (await leaveDecision()) || destroyed;
+	}
 
 	// Colonne projet affichée si des projets actifs existent — sans projet
 	// défini, le formulaire reste identique à avant (zéro friction). En
@@ -919,6 +959,8 @@
 		const month = monthOf(missing.month);
 		track(cache.refresh(missing.currency, month), missing.currency, month);
 		await Promise.all([...inflight]);
+		// *Valider* cliqué pendant l'attente : cet envoi-là continue, rien à dire ici.
+		if (submitting || (await leftWhileWaiting()) || submitting) return;
 		if (!canSubmit) {
 			reportChangedWhileWaiting();
 			return;
@@ -1140,7 +1182,12 @@
 			if (!isEdit) phase = 'J2a';
 			submitting = true;
 			await Promise.all([...inflight]);
+			const left = await leftWhileWaiting();
 			submitting = false;
+			if (left) {
+				if (!isEdit) phase = 'J1';
+				return;
+			}
 			if (!canSubmit) {
 				if (!isEdit) phase = 'J1';
 				reportChangedWhileWaiting();
@@ -1225,6 +1272,8 @@
 		sentIndexes: number[],
 		confirm: boolean
 	) {
+		requestSent = true;
+		editOutcomeUnknown = false;
 		try {
 			let saved: JournalEntryResponse | undefined;
 			if (isEdit && initialEntry) {
@@ -1243,6 +1292,7 @@
 			// pour un échec ; le formulaire reste actif (le second envoi rend
 			// `OPTIMISTIC_LOCK_CONFLICT`).
 			if (isEdit && isSettlementOutcomeUnknown(err)) {
+				editOutcomeUnknown = true;
 				toast.error(
 					i18nMsg(
 						'journal-entries-unknown-outcome-update',
@@ -1361,6 +1411,7 @@
 			}
 		} finally {
 			submitting = false;
+			requestSent = false;
 		}
 	}
 
@@ -1372,6 +1423,8 @@
 			// Story 78-3 (#1787, D4) : cette garde précède le `blur()`, qui jetterait le
 			// brouillon d'un champ de compte resté actif.
 			if (pendingAssistant !== null) return;
+			// De même sous le dialogue « modifications non enregistrées ».
+			if (unsavedChanges.pending !== null) return;
 			// Story 35-7, revue P1 (E1, #1000) : le raccourci soumet sans quitter le
 			// champ. Rendre le focus fait passer un brouillon de compte par le `blur`
 			// d'`AccountAutocomplete`, qui le jette : le champ montre le compte qui part.
@@ -1498,6 +1551,7 @@
 			lookupRate={(currency, date) => cache.get(currency, date)}
 			vatCodes={selectCodes}
 			vatStatus={vat.statusState === 'ok' ? vat.status : null}
+			bind:hasInput={assistantHasInput}
 		/>
 	{/if}
 

@@ -47,6 +47,7 @@ function account(id: number, number: string, extra: Partial<AccountResponse> = {
 const ACCOUNTS = [
 	account(21, '1021', { currency: 'EUR' }),
 	account(22, '1022', { currency: 'USD' }),
+	account(23, '1023', { currency: 'GBP' }),
 	account(30, '1090'),
 	account(31, '6840', { accountType: 'Revenue' }),
 	account(32, '6940', { accountType: 'Expense' })
@@ -351,6 +352,9 @@ describe('ConversionAssistant', () => {
 		expect(screen.getByRole('alert').textContent).toContain('Conversion non passée');
 		await fireEvent.input(screen.getByTestId('conversion-credit-rate'), { target: { value: '0.89' } });
 		await waitFor(() => expect(screen.queryByTestId('conversion-changed-while-waiting')).toBeNull());
+		// Relecture L4 : le message ne revient pas quand la saisie redevient incomplète pour une autre raison.
+		await fireEvent.input(screen.getByTestId('conversion-credit-amount'), { target: { value: '' } });
+		expect(screen.queryByTestId('conversion-changed-while-waiting')).toBeNull();
 	});
 
 	it('#1324 : un frais refusé après un frais vide porte le message, pas le frais vide', async () => {
@@ -451,6 +455,40 @@ describe('ConversionAssistant', () => {
 			expect(screen.getByTestId('conversion-credit-error').textContent).toContain('Aucun cours n’est disponible')
 		);
 		expect(rate('credit')).toBe('');
+	});
+
+	it('relecture L5 : compte changé pendant « Récupérer le mois » → aucun message pour l’autre devise', async () => {
+		const rateLookup = cache();
+		await fill(rateLookup);
+		await refused({ entry: 2, line: 1, currency: 'USD', month: '2026-03-01' }, 'RATE_UNAVAILABLE');
+		let release = () => {};
+		vi.spyOn(rateLookup, 'refresh').mockReturnValue(
+			new Promise((r) => (release = () => r({ outcome: { kind: 'none' }, note: 'manual-required' } as never)))
+		);
+		// Le cours de l'autre devise n'arrive pas : le champ reste vide.
+		vi.spyOn(rateLookup, 'get').mockReturnValue(new Promise(() => {}));
+		await fireEvent.click(gesture('credit', 'Récupérer le mois')!);
+		const compte = within(screen.getByTestId('conversion-column-credit')).getByRole('textbox', { name: 'Compte' });
+		await fireEvent.focus(compte);
+		await fireEvent.input(compte, { target: { value: '1023' } });
+		await fireEvent.mouseDown(screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes('1023'))!);
+		await fireEvent.blur(compte);
+		expect(rate('credit')).toBe('');
+		release();
+		await new Promise((r) => setTimeout(r, 0));
+		expect(screen.queryByTestId('conversion-credit-error')).toBeNull();
+	});
+
+	it('relecture M3 : assistant quitté pendant l’attente du cours → rien ne part', async () => {
+		const { unmount } = await fill();
+		held = { date: '2026-04-10', settle: () => {} };
+		await fireEvent.input(screen.getByTestId('conversion-credit-date'), { target: { value: '2026-04-10' } });
+		await fireEvent.click(screen.getByTestId('conversion-submit'));
+		await new Promise((r) => setTimeout(r, 20));
+		unmount();
+		held.settle('rate');
+		await new Promise((r) => setTimeout(r, 20));
+		expect(conversionMock).not.toHaveBeenCalled();
 	});
 
 	it('#1312 : un cours retapé après « Garder mon cours », égal au cours AFC, repart en afc', async () => {

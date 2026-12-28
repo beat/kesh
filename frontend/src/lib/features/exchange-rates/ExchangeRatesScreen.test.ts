@@ -1,6 +1,6 @@
 // Story 37-2 (AC-6) — écran Cours de change : mentions et ↑ par cas, valeur égale →
 // reset (jamais PUT), version et valeur affichée envoyées, 409, genres et dialogue
-// U4, condition U3 à false et à true, Consultation, exercice clos, JPY par unité,
+// U4, Consultation, exercice clos, JPY par unité,
 // « Récupérer » qui poursuit après un échec avec un seul POST par colonne, en-têtes
 // des exercices (1er janvier, 1er juillet, 1er avril, 15.03, six et dix-huit mois)
 // et liaisons des colonnes.
