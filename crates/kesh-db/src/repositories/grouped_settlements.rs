@@ -38,7 +38,9 @@ use crate::entities::bank_account::BankAccountKind;
 use crate::entities::{
     Invoice, NewInvoiceSettlement, NewJournalEntry, NewJournalEntryLine, SupplierInvoice,
 };
-use crate::errors::{ClaimSide, DbError, SettlementAccountRole, map_db_error};
+use crate::errors::{
+    ClaimSide, DbError, SettlementAccountRole, SettlementCancelBlocker, map_db_error,
+};
 use crate::repositories::invoice_settlements::amount_due_to_centime;
 
 // Le nombre minimal de factures d'un groupe (C-43-7, Story 101-9b) : **une** ;
@@ -2251,10 +2253,13 @@ pub async fn cancel_in_tx(
     if expect_unlink_only == Some(true) {
         return Err(DbError::ReconciliationCancelChanged { unlink_only: false });
     }
-    // ⛔ Sans filtre : tout motif de la queue est refusé ici, `PeriodLocked`
-    // compris (409 sans `details`) — Story 53-6a, D5.
+    // ⛔ Tout motif de la queue est refusé ici, `PeriodLocked` compris (409 sans
+    // `details`) — Story 53-6a, D5. Un seul fait exception (#2016) : le compte
+    // gelé, que la contre-passation refuse plus bas avec les `details` du
+    // contrat (409 `ACCOUNT_FROZEN`) ; la transaction est alors annulée.
     if let Some(((blocker, _, _), _)) =
         group_cancel_blocker(tx, company_id, entry_id, bt.id).await?
+        && blocker != SettlementCancelBlocker::AccountFrozen
     {
         return Err(DbError::ReconciliationNotCancellable { blocker });
     }
@@ -2460,9 +2465,10 @@ async fn supplier_cancel_in_tx(
     if expect_unlink_only == Some(true) {
         return Err(DbError::ReconciliationCancelChanged { unlink_only: false });
     }
-    // ⛔ Sans filtre, comme le bras client (Story 53-6a, D5).
+    // ⛔ Comme le bras client (Story 53-6a, D5), compte gelé excepté (#2016).
     if let Some(((blocker, _, _), _)) =
         supplier_group_cancel_blocker(tx, company_id, entry_id, bt.id).await?
+        && blocker != SettlementCancelBlocker::AccountFrozen
     {
         return Err(DbError::ReconciliationNotCancellable { blocker });
     }

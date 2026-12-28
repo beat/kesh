@@ -512,6 +512,94 @@ async fn apercu_blockers_sur_la_selection(pool: MySqlPool) {
     assert_eq!(codes, vec!["EARLIER_FISCAL_YEAR_OPEN", "PERIOD_LOCKED"]);
 }
 
+/// #2017 — l'aperçu annonce **chaque** compte gelé que la passation écrirait (le
+/// compte réévalué et sa contrepartie), jamais celui dont l'écart est nul ; la
+/// passation refuse la même chose.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn apercu_annonce_les_comptes_geles(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let c = ctx.s.company_id;
+    cours(&pool, c, "USD", "day", "2024-12-31", "0.92", "afc").await;
+    cours(&pool, c, "EUR", "day", "2024-12-31", "0.95", "afc").await;
+    let geler = |colonne: &'static str, compte: i64| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(&format!(
+                "UPDATE accounts SET {colonne} = '2024-12-31' WHERE id = ?"
+            ))
+            .bind(compte)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    geler("frozen_amounts_through", ctx.usd).await;
+    geler("frozen_full_through", ctx.gain).await;
+    geler("frozen_full_through", ctx.eur).await;
+    let (st, v) = apercu(&ctx, &json!({})).await;
+    assert_eq!(st, 200, "{v}");
+    let mut geles: Vec<(&str, &str, &str)> = v["blockers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| {
+            assert!(!b["message"].as_str().unwrap().is_empty());
+            assert_eq!(b["details"]["attempted"], "2024-12-31", "{v}");
+            (
+                b["code"].as_str().unwrap(),
+                b["details"]["accountNumber"].as_str().unwrap(),
+                b["details"]["level"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    geles.sort_unstable();
+    assert_eq!(
+        geles,
+        vec![
+            ("ACCOUNT_FROZEN", "1020", "amounts"),
+            ("ACCOUNT_FROZEN", "6950", "full"),
+        ],
+        "{v}"
+    );
+    let (_, v) = apercu(&ctx, &json!({ "accountIds": [ctx.eur] })).await;
+    assert_eq!(v["blockers"], json!([]), "écart nul : rien à écrire");
+    let (st, e) = passer(&ctx, &json!({ "accountIds": [ctx.usd] })).await;
+    assert_eq!(
+        (st, e["error"]["code"].as_str()),
+        (409, Some("ACCOUNT_FROZEN")),
+        "{e}"
+    );
+    // Livres verrouillés en plus : l'aperçu suit l'ordre du refus (gel complet,
+    // verrou de période, gel des montants).
+    sqlx::query("UPDATE companies SET books_locked_through = '2024-12-31' WHERE id = ?")
+        .bind(c)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, v) = apercu(&ctx, &json!({ "accountIds": [ctx.usd] })).await;
+    let ordre: Vec<(&str, Option<&str>)> = v["blockers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| (b["code"].as_str().unwrap(), b["details"]["level"].as_str()))
+        .collect();
+    assert_eq!(
+        ordre,
+        vec![
+            ("ACCOUNT_FROZEN", Some("full")),
+            ("PERIOD_LOCKED", None),
+            ("ACCOUNT_FROZEN", Some("amounts")),
+        ],
+        "{v}"
+    );
+    let (st, e) = passer(&ctx, &json!({ "accountIds": [ctx.usd] })).await;
+    assert_eq!(
+        (st, e["error"]["details"]["level"].as_str()),
+        (409, Some("full")),
+        "{e}"
+    );
+}
+
 /// 499 comptes admissibles : l'aperçu en présélectionne 498 et le signale ;
 /// la passation accepte 498 comptes et refuse 499 (`tooMany`).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

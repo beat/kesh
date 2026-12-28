@@ -56,6 +56,11 @@ pub const JURIDICTION_DE_LA_CONCORDANCE: Juridiction = Juridiction::CH;
 /// à `au` (bornes incluses), triées par date, numéro d'écriture, écriture et
 /// rang (deux exercices peuvent partager une période).
 ///
+/// Une ligne codée posée sur le compte d'une **autre** société (reprise de
+/// données : aucun écrivain ne l'accepte) est lue sans rôle de compte (#1999) :
+/// le formulaire la compte (`vat_form::lignes_codees`), la concordance doit donc
+/// la voir, comme un impôt hors des comptes de TVA de la société.
+///
 /// Une valeur illisible (journal, type ou rôle de compte, juridiction, rôle de
 /// ligne ; groupe ou rôle absent d'une ligne codée) est un
 /// [`DbError::Invariant`], jamais une ligne ignorée.
@@ -71,7 +76,8 @@ where
     let rows = sqlx::query_as::<_, LigneBrute>(
         "SELECT l.id AS line_id, l.entry_id, e.entry_number, e.entry_date, e.journal, \
                 e.description, l.line_order, l.account_id, a.number AS account_number, \
-                a.name AS account_name, a.account_type, a.role AS account_role, \
+                a.name AS account_name, a.account_type, \
+                IF(a.company_id = e.company_id, a.role, NULL) AS account_role, \
                 l.debit, l.credit, l.vat_code_id, c.code AS vat_code, \
                 c.jurisdiction AS vat_jurisdiction, l.vat_role, l.vat_group, l.vat_base_amount, \
                 CAST(l.vat_group IS NOT NULL AND EXISTS (SELECT 1 FROM journal_entry_lines d \
@@ -80,10 +86,10 @@ where
                     AS SIGNED) AS groupe_de_transfert \
          FROM journal_entry_lines l \
          JOIN journal_entries e ON e.id = l.entry_id \
-         JOIN accounts a ON a.id = l.account_id AND a.company_id = e.company_id \
+         JOIN accounts a ON a.id = l.account_id \
          LEFT JOIN vat_codes c ON c.id = l.vat_code_id AND c.company_id = e.company_id \
          WHERE e.company_id = ? AND e.entry_date BETWEEN ? AND ? \
-           AND (a.role IN (?, ?) \
+           AND ((a.company_id = e.company_id AND a.role IN (?, ?)) \
                 OR (l.vat_code_id IS NOT NULL AND c.jurisdiction = ? AND l.vat_role IN (?, ?))) \
          ORDER BY e.entry_date, e.entry_number, l.entry_id, l.line_order",
     )

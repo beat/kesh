@@ -242,6 +242,31 @@ async fn archive_lu_autre_societe_non_lue_bornes_incluses(pool: MySqlPool) {
     assert_eq!(lire(&pool, &s, du, au).await, [a, b]);
 }
 
+/// #1999 — une ligne d'une écriture de la société posée sur le compte d'une
+/// **autre** société (que l'API refuse, mais qu'une base peut porter) : codée
+/// d'un code `CH` de la société, elle est lue, sans rôle de compte ; sans code,
+/// le rôle du compte d'autrui ne la fait pas lire.
+#[sqlx::test(migrations = "./test-schema")]
+async fn ligne_sur_le_compte_d_une_autre_societe(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let cid = s.company_id;
+    let (autre, _) = autre_societe(&pool).await;
+    let sien = compte(&pool, autre, "2200", Some("VatPayable"), true).await;
+    let ch = code(&pool, cid, "V", "CH").await;
+    let e = ecriture(&pool, cid, s.fiscal_year_id, 1, d(2025, 5, 10)).await;
+    let codee = ligne(&pool, e, 1, sien, dec!(8.10), Some((ch, "tax", 1))).await;
+    ligne(&pool, e, 2, sien, dec!(5), None).await;
+    let (du, au) = mai();
+    let lignes = vat_concordance::lignes_de_concordance(&pool, cid, du, au)
+        .await
+        .unwrap();
+    assert_eq!(
+        lignes.iter().map(|l| l.line_id).collect::<Vec<_>>(),
+        [codee]
+    );
+    assert_eq!(lignes[0].account_role, None);
+}
+
 /// Ordre : date, numéro d'écriture, écriture, rang — deux exercices partagent
 /// la période.
 #[sqlx::test(migrations = "./test-schema")]

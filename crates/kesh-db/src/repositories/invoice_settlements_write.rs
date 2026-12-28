@@ -1115,6 +1115,7 @@ pub async fn write_off_invoice(
         .await?
         .ok_or(DbError::FiscalYearInvalid)?;
 
+    let label = invoice_number.unwrap_or_else(|| invoice_id.to_string());
     // (6 bis) Story 85-5 (AC-1) — la DÉCISION de codage, à la position de
     //         l'étape 4 : après l'exercice, juste avant l'écriture. Seulement
     //         dans la portée (escompte, perte, base non nulle) ; sinon
@@ -1184,6 +1185,8 @@ pub async fn write_off_invoice(
                         // Story 86-4a (AC-14) : la nature par code, TVA comprise.
                         lignes(Vec::new(), &v.bases_tdfn)
                     } else {
+                        // #2260 : une part sans base n'est pas une TVA introuvable.
+                        solde_tva::refuser_une_part_sans_base(&v.parts_codees, &label)?;
                         lignes(codees.map_err(|()| not_found())?, &bases_codees)
                     }
                 },
@@ -1232,6 +1235,7 @@ pub async fn write_off_invoice(
                                 &mut tx,
                                 company_id,
                                 invoice_id,
+                                &label,
                                 sale_entry_id,
                                 settled_on,
                                 &attendus,
@@ -1318,7 +1322,6 @@ pub async fn write_off_invoice(
         }
     };
 
-    let label = invoice_number.unwrap_or_else(|| invoice_id.to_string());
     let code_du_groupe = crate::repositories::sale_documents_vat::code_du_groupe(&entry_lines);
     let je = journal_entries::create_in_tx(
         &mut tx,

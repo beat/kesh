@@ -431,8 +431,8 @@ mod tests {
     ///
     /// `vat-xml-finding-kesh-amount-not-in-cents` (Story 83-5b, revue P1 M2) l'est par
     /// `rendre_kesh` de `kesh-api/src/services/vat_xml.rs`, via `traduire_par_l_installation`
-    /// (`t_args`) avec `box`, `element`, `rate` et `value` : le sélecteur lit `box` (`none`
-    /// pour une ligne par taux). L'écran affiche le `message` rendu par le serveur et ne lit
+    /// (`t_args`) avec `box`, `element`, `rate` et `value` : le sélecteur lit `rate` (`none`
+    /// pour un chiffre sans taux, #2004). L'écran affiche le `message` rendu par le serveur et ne lit
     /// jamais cette clé dans son dictionnaire.
     ///
     /// `error-vat-activity-invalid` et `error-vat-net-rate-invalid` (Story 86-1b) le

@@ -7090,6 +7090,43 @@ fn g33_les_tables_de_la_concordance_egalent_les_listes_fermees_du_serveur() {
 // G34 — les messages du fichier XML du décompte (Story 83-5b, AC-9)
 // ---------------------------------------------------------------------------
 
+/// Les couples (code, règle) d'un source de `kesh-vat` : chaque
+/// `.with("rule", "…")` avec le dernier `FindingCode::…` écrit avant lui, celui
+/// de la constatation qu'il complète.
+fn couples_du_source(source: &str) -> BTreeSet<(String, String)> {
+    let motif = regex::Regex::new(
+        r#"FindingCode::([A-Za-z0-9]+)|\.with\(\s*"rule",\s*"([A-Za-z0-9_]+)"\s*\)"#,
+    )
+    .unwrap();
+    let mut code = String::new();
+    let mut couples = BTreeSet::new();
+    for c in motif.captures_iter(source) {
+        if let Some(nom) = c.get(1) {
+            code = nom.as_str().to_string();
+        } else {
+            couples.insert((code.clone(), c[2].to_string()));
+        }
+    }
+    couples
+}
+
+/// G34 (c), sonde : une règle déjà relevée, émise sous un **autre** code, change
+/// les couples lus du source (#2003 : la comparaison des seules règles ne le
+/// voyait pas).
+#[test]
+fn g34_une_regle_connue_sous_un_autre_code_se_voit() {
+    let source = |code: &str| {
+        format!("Finding::new(FindingCode::{code}, \"…\").with(\n \"rule\", \"length\",\n)")
+            .replace(",\n)", ")")
+    };
+    let couple = |c: &str| BTreeSet::from([(c.to_string(), "length".to_string())]);
+    assert_eq!(couples_du_source(&source("Form")), couple("Form"));
+    assert_eq!(
+        couples_du_source(&source("ActivityId")),
+        couple("ActivityId")
+    );
+}
+
 /// **G34** — voir le tableau d'en-tête. Les constatations de la crate sont
 /// **provoquées** (`common/constats_xml.rs`), non recopiées : la garde lit leurs
 /// valeurs rendues. Assertion positive adossée : inventaire clos des codes et
@@ -7136,28 +7173,28 @@ fn g34_les_messages_du_fichier_xml_dans_les_quatre_catalogues() {
         couples, releve,
         "G34 (c) : couples (code, règle) provoqués = relevé"
     );
-    // Le relevé n'est pas recopié de confiance (revue P1 83-5b, L2) : les valeurs de
-    // `rule` écrites au source de la crate — `.with("rule", "…")` — sont, une à une,
-    // celles du relevé. Une règle ajoutée à la crate rougit ici, sans qu'aucun
-    // côté de l'égalité ci-dessus ne l'ait vue.
-    let mut du_source: BTreeSet<String> = BTreeSet::new();
-    let motif = regex::Regex::new(r#"\.with\(\s*"rule",\s*"([A-Za-z0-9_]+)"\s*\)"#).unwrap();
+    // Le relevé n'est pas recopié de confiance (revue P1 83-5b, L2) : les couples
+    // écrits au source de la crate sont, un à un, ceux du relevé (#2003 : la règle
+    // **et** son code). Un couple ajouté à la crate rougit ici, sans qu'aucun côté
+    // de l'égalité ci-dessus ne l'ait vu.
+    let mut du_source: BTreeSet<(String, String)> = BTreeSet::new();
     let dossier = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../kesh-vat/src");
     for entree in std::fs::read_dir(&dossier).expect("sources de kesh-vat") {
         let chemin = entree.unwrap().path();
         if chemin.extension().is_some_and(|e| e == "rs") {
-            let source = std::fs::read_to_string(&chemin).unwrap();
-            du_source.extend(motif.captures_iter(&source).map(|c| c[1].to_string()));
+            du_source.extend(couples_du_source(
+                &std::fs::read_to_string(&chemin).unwrap(),
+            ));
         }
     }
-    let regles_du_releve: BTreeSet<String> = constats_xml::COUPLES_DE_LA_CRATE
+    let couples_du_releve: BTreeSet<(String, String)> = constats_xml::COUPLES_DE_LA_CRATE
         .iter()
-        .map(|(_, r)| (*r).to_string())
+        .map(|(c, r)| (format!("{c:?}"), (*r).to_string()))
         .collect();
     assert!(!du_source.is_empty(), "G34 (c) : montage, aucune règle lue");
     assert_eq!(
-        du_source, regles_du_releve,
-        "G34 (c) : règles du source de la crate = relevé"
+        du_source, couples_du_releve,
+        "G34 (c) : couples du source de la crate = relevé"
     );
 
     // Les valeurs communes de chaque code, sur toutes ses constatations provoquées.

@@ -1168,6 +1168,7 @@ invoice-error-settled-on-required = Zahlungsdatum erforderlich
 invoice-error-settled-on-before-invoice-date = Das Zahlungsdatum darf nicht vor dem Rechnungsdatum liegen
 invoice-error-nothing-to-write-off = Auf dieser Rechnung ist nichts mehr auszubuchen.
 invoice-error-write-off-rounding-too-large = Ein Rundungsrest übersteigt 5 Rappen nicht: Wählen Sie eine andere Art, um diesen Rest auszubuchen.
+invoice-error-write-off-share-without-base = Der Rest der Rechnung { $invoice } kann nicht ausgebucht werden: Für diesen Betrag wird die Bemessungsgrundlage ihrer Zeile zu { $rate } % auf null gerundet, die MWST aber nicht. Es wurde nichts gebucht. Prüfen Sie den Satz dieser Zeile. Stimmt er, kassieren Sie den Rest ein, oder stornieren Sie die Zahlungen der Rechnung und stellen Sie dann eine Gutschrift aus.
 invoice-error-already-paid = Diese Rechnung ist bereits bezahlt: Es gibt nichts auszubuchen.
 invoice-error-amount-positive = Der Betrag muss grösser als null sein
 invoice-error-amount-over-due = Der Betrag übersteigt den offenen Saldo dieser Rechnung
@@ -4569,6 +4570,7 @@ open-items-state-paid-without-settlement = vor v0.12.0 als bezahlt markiert, ohn
 open-items-state-nothing-due = Beleg beglichen, Ausgleich nicht gesetzt: abgeschlossene Periode oder übernommene Gutschrift — hier nichts zu tun
 open-items-no-checkbox-lettered = bereits ausgeglichen (Code { $code })
 open-items-no-checkbox-document = ihr Ausgleich folgt ihrem Beleg und seinen Zahlungen
+open-items-no-checkbox-frozen = ein Konto der Buchung ist an ihrem Datum vollständig gesperrt
 open-items-letter-too-few = Wählen Sie mindestens zwei Zeilen.
 open-items-letter-too-many = Höchstens { $max } Zeilen.
 open-items-letter-unbalanced = Die Auswahl gleicht sich nicht aus: Differenz { $difference }.
@@ -6503,9 +6505,9 @@ vat-xml-finding-duplicate-rate = Zwei Zeilen zum Satz von { $rate } %: Sie sind 
 vat-xml-finding-portal-383-mixed-rates = Das Portal erhält nur eine Zeile der Bezugsteuer: Die Sätze { $rates } werden in einer Zeile zu { $rate } % mit Basis { $turnover } zusammengefasst; Steuerdifferenz { $difference } Franken.
 vat-xml-finding-portal-500-510-false-difference = Das ESTV-Portal kann beim Import dieser Datei eine Differenzwarnung zu Ziffer 500 oder 510 anzeigen. Diese Warnung ist bekannt und falsch: Der Betrag der Datei entspricht der nach der Norm eCH-0217 berechneten Summe der Ziffern.
 vat-xml-finding-calculation-overflow = Die Steuerberechnung übersteigt die darstellbaren Zahlen.
-vat-xml-finding-kesh-amount-not-in-cents = { $box ->
-        [none] Zeile zum Satz von { $rate } % ({ $element })
-       *[other] Ziffer { $box } ({ $element })
+vat-xml-finding-kesh-amount-not-in-cents = { $rate ->
+        [none] Ziffer { $box } ({ $element })
+       *[other] Ziffer { $box }, Zeile zum Satz von { $rate } % ({ $element })
     }: Der Betrag { $value } enthält Rappenbruchteile, die die Datei nicht schreiben kann. Die Zeilen mit vier Dezimalstellen sind in der Abrechnungsansicht ersichtlich.
 vat-xml-finding-kesh-rate-not-in-hundredths = Der Satz von { $rate } % ist keine Zahl von Hundertstelprozent.
 vat-xml-finding-kesh-uid-format = Die MWST-Nummer « { $value } » hat nicht die Form einer UID (CHE gefolgt von neun Ziffern).
@@ -7102,7 +7104,7 @@ invoices-warning-country-foreign-vat-number = Zeile { $line }: In der Schweiz st
 invoices-warning-unknown = { $code } { $details }
 invoices-not-coded-received = Dieses Jahr wird nach Saldosteuersatz oder Pauschalsteuersatz nach vereinnahmten Entgelten abgerechnet, die diese Abrechnung noch nicht erfasst: Die Rechnung wird ohne MWST-Code gebucht.
 invoices-not-coded-unknown-reason = VAT_DOCUMENT_NOT_CODED ({ $reason }) { $details }
-invoices-not-coded-origin-not-coded = Die ursprüngliche Rechnung ist nicht codiert: Die Entgeltsminderung wird ohne MWST-Code gebucht und geht nicht in Ziffer 235 der Abrechnung ein. Codieren Sie den Verkauf und seine Minderung gemeinsam.
+invoices-not-coded-origin-not-coded = Die ursprüngliche Rechnung ist nicht codiert, oder die Codes ihres Verkaufs können nicht übernommen werden: Die Entgeltsminderung wird ohne MWST-Code gebucht und geht nicht in Ziffer 235 der Abrechnung ein. Prüfen Sie die Codes des Verkaufs und seiner Minderung gemeinsam.
 invoices-not-coded-purchase-code-on-sale = Eine Zeile des Verkaufs trägt einen Einkaufs- oder Bezugsteuercode: Die Entgeltsminderung wird ohne MWST-Code gebucht und geht nicht in Ziffer 235 der Abrechnung ein. Codieren Sie den Verkauf mit einem Verkaufscode und buchen Sie die Minderung neu.
 invoices-not-coded-code-unusable-code = Ein MWST-Code des Verkaufs ist am Datum der Entgeltsminderung nicht mehr verwendbar (deaktiviert oder für die Steuerpflicht oder die Methode dieses Jahres nicht gültig): Die Entgeltsminderung wird ohne MWST-Code gebucht. Bitten Sie einen Administrator, den Code zu prüfen, und codieren Sie die Buchung danach.
 invoices-not-coded-code-unusable-expense = Das Ertragskonto des Verkaufs ist zu einem Aufwandkonto geworden: Die Entgeltsminderung wird ohne MWST-Code gebucht. Bitten Sie einen Administrator, die Kontoart wiederherzustellen, und codieren Sie die Buchung danach.
@@ -7112,6 +7114,9 @@ settlement-cancel-blocked-vat-period-filed = Diese Buchung trägt codierte MWST 
 settlement-cancel-blocked-vat-period-filed-period = Eingereichte Periode: vom { $from } bis { $till }.
 reconciliation-cancel-blocked-vat-period-filed = Die Buchung dieses Abgleichs trägt codierte MWST in einer eingereichten MWST-Periode: Er lässt sich nicht stornieren. Korrigieren Sie mit einer Buchung in einer offenen Periode, oder bitten Sie einen Administrator, die Abrechnung wieder zu öffnen.
 supplier-invoices-cancel-blocked-vat-period-filed = Die Einkaufsbuchung dieser Rechnung trägt codierte MWST in einer eingereichten MWST-Periode: Sie lässt sich nicht stornieren. Korrigieren Sie mit einer Buchung in einer offenen Periode, oder bitten Sie einen Administrator, die Abrechnung wieder zu öffnen.
+settlement-cancel-blocked-account-frozen = Ein Konto dieser Buchung ist an ihrem Datum gesperrt: Um sie stornieren zu können, muss ein Administrator diese Sperre aufheben oder vor dieses Datum zurückverlegen.
+reconciliation-cancel-blocked-account-frozen = Ein Konto der Buchung dieses Abgleichs ist an ihrem Datum gesperrt: Um ihn aufheben zu können, muss ein Administrator diese Sperre aufheben oder vor dieses Datum zurückverlegen.
+supplier-invoices-cancel-blocked-account-frozen = Ein Konto der Einkaufsbuchung dieser Rechnung ist an ihrem Datum gesperrt: Um die Rechnung stornieren zu können, muss ein Administrator diese Sperre aufheben oder vor dieses Datum zurückverlegen.
 invoices-write-off-vat-note = Die korrigierte MWST übernimmt den MWST-Code jeder Rechnungszeile; wenn das nicht möglich ist, wird die Ausbuchung ohne Code gebucht, und Kesh weist nach dem Speichern darauf hin, wenn etwas zu prüfen ist.
 invoices-settlements-vat-share = Korrigierte MWST
 credit-notes-col-vat-code = MWST-Code

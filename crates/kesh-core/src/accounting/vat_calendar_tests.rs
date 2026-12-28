@@ -329,7 +329,7 @@ fn t7_aucun_saisi_les_legaux() {
 }
 
 #[test]
-fn t7_un_saisi_remplace_les_legaux() {
+fn t7_un_saisi_remplace_le_legal_de_son_numero() {
     let r = reglage(2027, VatMethod::Effective, VatPeriodicity::Yearly);
     let attendus = acomptes_attendus(&r, &toujours());
     let (source, items) = acomptes_de_l_echeancier(
@@ -339,7 +339,16 @@ fn t7_un_saisi_remplace_les_legaux() {
     )
     .unwrap();
     assert_eq!(source, SourceDesAcomptes::Recorded);
-    assert_eq!(items.len(), 1);
+    // #2263 — les deux autres acomptes légaux restent annoncés, à leur date.
+    assert_eq!(items.len(), 3);
+    for (rang, legal) in [(1, &attendus[1]), (2, &attendus[2])] {
+        assert_eq!(items[rang].instalment_id, None);
+        assert_eq!(items[rang].amount, None);
+        assert_eq!(items[rang].share, Some(dec!(0.25)));
+        assert_eq!(items[rang].sequence, legal.sequence);
+        assert_eq!(items[rang].due_date, legal.due_date);
+        assert_eq!(items[rang].statut.status, StatutAcompte::Expected);
+    }
     assert_eq!(items[0].instalment_id, Some(7));
     assert_eq!(items[0].amount, Some(dec!(1500)));
     assert_eq!(items[0].share, None);

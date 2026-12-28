@@ -103,7 +103,7 @@ export function formatAmountString(v: string): string {
 
 /**
  * Pourquoi une ligne n'a **pas** de case (AC4) — par cause, dans l'ordre de la
- * fiche ; `''` si aucune des trois causes ne s'applique.
+ * fiche ; `''` si aucune des quatre causes ne s'applique.
  */
 export function noCheckboxLabel(item: OpenItem): string {
 	if (item.reason === 'letteredAfterAsOf') {
@@ -118,6 +118,13 @@ export function noCheckboxLabel(item: OpenItem): string {
 		return i18nMsg(
 			'open-items-no-checkbox-document',
 			'son lettrage suit sa pièce et ses règlements',
+		);
+	}
+	// #2018 — ni lettrée, ni ligne de pièce, et pourtant refusée : un gel complet.
+	if (!item.manuallyLetterable) {
+		return i18nMsg(
+			'open-items-no-checkbox-frozen',
+			"un compte de l'écriture est gelé complètement à sa date",
 		);
 	}
 	return '';

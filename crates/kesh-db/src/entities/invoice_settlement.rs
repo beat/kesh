@@ -48,7 +48,7 @@ pub struct InvoiceSettlement {
     pub write_off_nature: Option<String>,
     /// Ventilation figée de la TVA corrigée par taux — `[{ratePercent, baseHt,
     /// vatAmount}]`, `[]` sans TVA —, renseignée ssi `settlement_type =
-    /// 'write_off'` (Story 25-4-d2a ; lue par le rapport TVA, d2c).
+    /// 'write_off'` (Story 25-4-d2a ; lue au détail d'une facture).
     pub write_off_vat: Option<serde_json::Value>,
     /// La ligne de **créance** de l'écriture qui porte CE règlement, quand
     /// l'écriture en règle plusieurs (règlement groupé, Story 43-1a, #823) ;

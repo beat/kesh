@@ -39,6 +39,8 @@ export type SettlementCancelTailCode =
   // Story 85-5 (revue de code P3, M1) — l'écriture porte de la TVA codée dans une période de
   // TVA déposée : la contre-passation, qui la recopie, serait refusée.
   | "VAT_PERIOD_FILED"
+  // #2016 — l'écriture touche un compte gelé à sa date ; numéro du compte en étiquette.
+  | "ACCOUNT_FROZEN"
   // Inatteignable depuis la fiche depuis la Story 63-1 ; gardé (issue #1759).
   | "FISCAL_YEAR_INVALID";
 
@@ -96,7 +98,7 @@ export function cancelRefusalMessage(
 
 /**
  * Le texte d'un motif de la queue commune. `label` porte le **numéro du
- * compte** archivé — sans lui, « réactivez-le » ne dirait pas lequel —, ou la
+ * compte** archivé ou gelé — sans lui, « réactivez-le » ne dirait pas lequel —, ou la
  * **borne** du verrou de période (`PERIOD_LOCKED`), ajoutée en date suisse.
  */
 export function settlementCancelTailMessage(
@@ -136,6 +138,13 @@ export function settlementCancelTailMessage(
         ),
         label,
       );
+    case "ACCOUNT_FROZEN": {
+      const base = i18nMsg(
+        "settlement-cancel-blocked-account-frozen",
+        "Un compte de cette écriture est gelé à sa date : pour pouvoir l'annuler, un administrateur doit lever ce gel ou le faire reculer avant cette date.",
+      );
+      return label ? `${base} (${label})` : base;
+    }
     case "VAT_PERIOD_FILED":
       return vatPeriodFiledPeriod(
         i18nMsg(

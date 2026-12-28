@@ -436,7 +436,8 @@
 				{@const inst = d.instalments}
 				<section class="space-y-2" data-testid="vat-calendar-instalments" data-source={inst.source}>
 					<h2 class="text-lg font-semibold">{i18nMsg('vat-calendar-instalments-title', 'Acomptes')}</h2>
-					{#if inst.source === 'legal'}
+					<!-- #2263 : tant qu'un acompte légal n'est pas saisi, liste mêlée comprise. -->
+					{#if inst.items.some((a) => a.instalmentId === null)}
 						<p class="text-sm" data-testid="vat-calendar-instalments-legal">
 							{i18nMsg(
 								'vat-calendar-instalments-legal',

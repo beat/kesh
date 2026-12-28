@@ -1168,6 +1168,7 @@ invoice-error-settled-on-required = Data del pagamento obbligatoria
 invoice-error-settled-on-before-invoice-date = La data del pagamento non può precedere la data della fattura
 invoice-error-nothing-to-write-off = Su questa fattura non resta nulla da saldare.
 invoice-error-write-off-rounding-too-large = Un residuo di arrotondamento non supera 5 centesimi: scegliete un'altra natura per saldare questo residuo.
+invoice-error-write-off-share-without-base = Il residuo della fattura { $invoice } non può essere saldato: per questo importo, la base della sua riga al { $rate } % si arrotonda a zero, ma non la sua IVA. Non è stato scritto nulla. Verificate l’aliquota di questa riga. Se è corretta, incassate il residuo, oppure annullate i pagamenti della fattura e poi emettete una nota di credito.
 invoice-error-already-paid = Questa fattura è già pagata: non c'è nulla da saldare.
 invoice-error-amount-positive = L'importo deve essere superiore a zero
 invoice-error-amount-over-due = L'importo supera il saldo dovuto su questa fattura
@@ -4570,6 +4571,7 @@ open-items-state-paid-without-settlement = segnata pagata prima della v0.12.0, s
 open-items-state-nothing-due = documento saldato, abbinamento non posto: periodo chiuso o nota di credito ereditata — niente da fare qui
 open-items-no-checkbox-lettered = già abbinata (codice { $code })
 open-items-no-checkbox-document = il suo abbinamento segue il suo documento e i suoi pagamenti
+open-items-no-checkbox-frozen = un conto della scrittura è completamente bloccato alla sua data
 open-items-letter-too-few = Selezionate almeno due righe.
 open-items-letter-too-many = Al massimo { $max } righe.
 open-items-letter-unbalanced = La selezione non si pareggia: differenza { $difference }.
@@ -6504,9 +6506,9 @@ vat-xml-finding-duplicate-rate = Due righe all'aliquota del { $rate } %: devono 
 vat-xml-finding-portal-383-mixed-rates = Il portale riceve una sola riga d'imposta sugli acquisti: le aliquote { $rates } sono riunite in una riga al { $rate } %, di base { $turnover }; differenza d'imposta { $difference } franchi.
 vat-xml-finding-portal-500-510-false-difference = Il portale dell'AFC può mostrare un avviso di differenza sulla cifra 500 o 510 all'importazione di questo file. Questo avviso è noto e falso: l'importo del file è uguale alla somma delle cifre, calcolata secondo la norma eCH-0217.
 vat-xml-finding-calculation-overflow = Il calcolo dell'imposta supera i numeri rappresentabili.
-vat-xml-finding-kesh-amount-not-in-cents = { $box ->
-        [none] Riga all'aliquota del { $rate } % ({ $element })
-       *[other] Cifra { $box } ({ $element })
+vat-xml-finding-kesh-amount-not-in-cents = { $rate ->
+        [none] Cifra { $box } ({ $element })
+       *[other] Cifra { $box }, riga all'aliquota del { $rate } % ({ $element })
     }: l'importo { $value } porta frazioni di centesimo, che il file non può scrivere. Le righe a quattro decimali si leggono nel dettaglio della schermata del rendiconto.
 vat-xml-finding-kesh-rate-not-in-hundredths = L'aliquota del { $rate } % non è un numero di centesimi di per cento.
 vat-xml-finding-kesh-uid-format = Il numero IVA « { $value } » non ha la forma di un IDI (CHE seguito da nove cifre).
@@ -7103,7 +7105,7 @@ invoices-warning-country-foreign-vat-number = Riga { $line }: riga imponibile in
 invoices-warning-unknown = { $code } { $details }
 invoices-not-coded-received = Quest’anno è conteggiato con l’aliquota saldo o con l’aliquota forfettaria secondo le controprestazioni ricevute, che questo rendiconto non conteggia ancora: la fattura si registra senza codice IVA.
 invoices-not-coded-unknown-reason = VAT_DOCUMENT_NOT_CODED ({ $reason }) { $details }
-invoices-not-coded-origin-not-coded = La fattura d’origine non è codificata: la diminuzione si registra senza codice IVA e non entra nella cifra 235 del rendiconto. Codificate insieme la vendita e la sua diminuzione.
+invoices-not-coded-origin-not-coded = La fattura d’origine non è codificata, o i codici della sua vendita non possono essere ripresi: la diminuzione si registra senza codice IVA e non entra nella cifra 235 del rendiconto. Verificate insieme i codici della vendita e della sua diminuzione.
 invoices-not-coded-purchase-code-on-sale = Una riga della vendita porta un codice d’acquisto o d’acquisizione: la diminuzione si registra senza codice IVA e non entra nella cifra 235 del rendiconto. Ricodificate la vendita con un codice di vendita, poi rifate la diminuzione.
 invoices-not-coded-code-unusable-code = Un codice IVA della vendita non è più utilizzabile alla data della diminuzione (disattivato, o non valido per l’assoggettamento o il metodo di quest’anno): si registra senza codice IVA. Chiedete a un amministratore di verificare il codice, poi codificate la scrittura.
 invoices-not-coded-code-unusable-expense = Il conto di ricavo della vendita è diventato un conto di costo: la diminuzione si registra senza codice IVA. Chiedete a un amministratore di ripristinare il tipo del conto, poi codificate la scrittura.
@@ -7113,6 +7115,9 @@ settlement-cancel-blocked-vat-period-filed = Questa scrittura porta IVA codifica
 settlement-cancel-blocked-vat-period-filed-period = Periodo depositato: dal { $from } al { $till }.
 reconciliation-cancel-blocked-vat-period-filed = La scrittura di questa riconciliazione porta IVA codificata in un periodo IVA depositato: non si annulla. Correggete con una scrittura datata in un periodo aperto, oppure chiedete a un amministratore di riaprire il rendiconto.
 supplier-invoices-cancel-blocked-vat-period-filed = La scrittura d'acquisto di questa fattura porta IVA codificata in un periodo IVA depositato: non si annulla. Correggete con una scrittura datata in un periodo aperto, oppure chiedete a un amministratore di riaprire il rendiconto.
+settlement-cancel-blocked-account-frozen = Un conto di questa scrittura è bloccato alla sua data: per poterla annullare, un amministratore deve revocare questo blocco o spostarlo prima di questa data.
+reconciliation-cancel-blocked-account-frozen = Un conto della scrittura di questa riconciliazione è bloccato alla sua data: per poterla annullare, un amministratore deve revocare questo blocco o spostarlo prima di questa data.
+supplier-invoices-cancel-blocked-account-frozen = Un conto della scrittura d'acquisto di questa fattura è bloccato alla sua data: per poter annullare la fattura, un amministratore deve revocare questo blocco o spostarlo prima di questa data.
 invoices-write-off-vat-note = L’IVA corretta riprende il codice IVA di ogni riga della fattura; quando non è possibile, il saldo si registra senza codice e Kesh lo segnala dopo la registrazione se c’è da verificare.
 invoices-settlements-vat-share = IVA corretta
 credit-notes-col-vat-code = Codice IVA

@@ -14,7 +14,7 @@ Base : `f173cc39c`. Écrans et catalogues seulement : ni Rust, ni migration, ni 
 | #2246 | P3 | corrigée pour le composant ; les écrans de baux ne sont pas dans cet arbre |
 | #2153 | P4 | déjà corrigée par l'Epic 87 ; commentaire du type mis à jour |
 | #2187 | P2 | en partie : blocage annoncé (`3d809959e`) ; le lien vers les décomptes manque |
-| #2007, #2145 | P3, P4 | sortent du lot : tests du serveur, réservés au lot 2B |
+| #2007, #2145 | P3, P4 | corrigées à la réunion des lots, tests seulement : `vat_form_export_e2e.rs` importe `common::tva` ; `vat_return_settlement_e2e.rs` emploie `common::decompte_tva` |
 | #2026 | P4 | sort du lot : calcul du serveur, bases de développement seulement |
 
 ## Geste et test par issue

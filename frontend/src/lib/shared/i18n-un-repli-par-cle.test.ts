@@ -386,7 +386,9 @@ const PREFIXES = [
 // Réunion de la v0.31.0 (612) et des Epics 41, 86, 87 et 115 (620) : les deux côtés gardés ; **628**, relevé par la
 // garde (« expected 628 to be +0 »).
 // Réunion de l'Epic 120 : **634**, relevé par la garde (« expected 634 to be 628 »).
-const CLES_RELEVEES = 634;
+// Lot 2B de l'epic de solde (#2016, #2018) : **636**, relevé par la garde (« expected 636 to be 634 ») —
+// `supplier-invoices-cancel-blocked-account-frozen` et `open-items-no-checkbox-frozen`.
+const CLES_RELEVEES = 636;
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
 function replisParCle(): Map<string, Map<string, string[]>> {

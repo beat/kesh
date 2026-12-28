@@ -36,6 +36,13 @@ pub fn escape(s: &str) -> String {
     o
 }
 
+/// Caractère admis dans un texte XML 1.0 (production `Char`). Un appelant qui compose un texte
+/// retire par cette règle ce que les contrôles de forme refuseraient (`FORM`, règle `xml_char`).
+pub fn xml_char(c: char) -> bool {
+    let u = c as u32;
+    u == 0x9 || u == 0xA || u == 0xD || (u >= 0x20 && u != 0xFFFE && u != 0xFFFF)
+}
+
 /// Réduit un texte comme `xs:token` : blancs XML (espace, tabulation, retours) réduits à une
 /// espace, bords coupés.
 pub fn token(s: &str) -> String {

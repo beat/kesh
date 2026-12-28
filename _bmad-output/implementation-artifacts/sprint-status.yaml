@@ -2086,9 +2086,9 @@ development_status:
 
   # Epic 122 — Nos défauts P3 et P4, vague 2 : rapports, TVA, revues des prestataires et pièces ; sans migration ;
   # une release après l'Epic 121, sur lequel il est posé ; fichier epic-122-rapports-tva-et-pieces.md
-  epic-122: in-progress  # 32 issues corrigées sans la 122-2, pas encore réunie ; gate et E2E complets à jouer
+  epic-122: in-progress  # 45 issues corrigées, les cinq stories réunies ; trois changements d'API (#2019, #2260, #2263) ; gate et E2E complets à jouer
   122-1-rapports-et-pdf: review
-  122-2-tva-serveur: in-progress
+  122-2-tva-serveur: review
   122-3-tva-ecrans: review
   122-4-prestataires-revues: review
   122-5-pieces-gardes-et-textes: review

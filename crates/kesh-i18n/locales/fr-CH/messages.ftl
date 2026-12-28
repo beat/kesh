@@ -1240,6 +1240,7 @@ invoice-error-settled-on-required = Date de règlement obligatoire
 invoice-error-settled-on-before-invoice-date = La date de règlement ne peut être antérieure à la date de facture
 invoice-error-nothing-to-write-off = Il ne reste rien à solder sur cette facture.
 invoice-error-write-off-rounding-too-large = Un reste d'arrondi ne dépasse pas 5 centimes : choisissez une autre nature pour solder ce reste.
+invoice-error-write-off-share-without-base = Le reste de la facture { $invoice } ne peut pas être soldé : pour ce montant, la base de sa ligne à { $rate } % s’arrondit à zéro, mais pas sa TVA. Rien n’a été écrit. Vérifiez le taux de cette ligne. S’il est juste, encaissez le reste, ou annulez les règlements de la facture puis faites un avoir.
 invoice-error-already-paid = Cette facture est déjà payée : il n'y a rien à solder.
 invoice-error-amount-positive = Le montant doit être supérieur à zéro
 invoice-error-amount-over-due = Le montant dépasse ce qui reste dû sur cette facture
@@ -4655,6 +4656,7 @@ open-items-state-paid-without-settlement = marquée payée avant la v0.12.0, san
 open-items-state-nothing-due = pièce soldée, lettrage non posé : période close ou avoir hérité — rien à faire ici
 open-items-no-checkbox-lettered = déjà lettrée (code { $code })
 open-items-no-checkbox-document = son lettrage suit sa pièce et ses règlements
+open-items-no-checkbox-frozen = un compte de l'écriture est gelé complètement à sa date
 open-items-letter-too-few = Sélectionnez au moins deux lignes.
 open-items-letter-too-many = { $max } lignes au plus.
 open-items-letter-unbalanced = La sélection ne s'équilibre pas : écart { $difference }.
@@ -6605,9 +6607,9 @@ vat-xml-finding-duplicate-rate = Deux lignes au taux de { $rate } % : elles doiv
 vat-xml-finding-portal-383-mixed-rates = Le portail ne reçoit qu’une ligne d’impôt sur les acquisitions : les taux { $rates } sont réunis en une ligne à { $rate } %, de base { $turnover } ; écart d’impôt { $difference } franc.
 vat-xml-finding-portal-500-510-false-difference = Le portail de l’AFC peut afficher un avertissement d’écart sur le chiffre 500 ou 510 à l’import de ce fichier. Cet avertissement est connu et faux : le montant du fichier est égal à la somme des chiffres, calculée selon la norme eCH-0217.
 vat-xml-finding-calculation-overflow = Le calcul de l’impôt dépasse les nombres représentables.
-vat-xml-finding-kesh-amount-not-in-cents = { $box ->
-        [none] Ligne au taux de { $rate } % ({ $element })
-       *[other] Chiffre { $box } ({ $element })
+vat-xml-finding-kesh-amount-not-in-cents = { $rate ->
+        [none] Chiffre { $box } ({ $element })
+       *[other] Chiffre { $box }, ligne au taux de { $rate } % ({ $element })
     } : le montant { $value } porte des fractions de centime, que le fichier ne peut pas écrire. Les lignes à quatre décimales se lisent au détail de l’écran du décompte.
 vat-xml-finding-kesh-rate-not-in-hundredths = Le taux de { $rate } % n’est pas un nombre de centièmes de pour cent.
 vat-xml-finding-kesh-uid-format = Le numéro TVA « { $value } » n’a pas la forme d’un numéro IDE (CHE suivi de neuf chiffres).
@@ -7205,7 +7207,7 @@ invoices-warning-country-foreign-vat-number = Ligne { $line } : ligne imposable 
 invoices-warning-unknown = { $code } { $details }
 invoices-not-coded-received = Cette année est décomptée au taux de la dette fiscale nette ou au taux forfaitaire selon les contre-prestations reçues, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.
 invoices-not-coded-unknown-reason = VAT_DOCUMENT_NOT_CODED ({ $reason }) { $details }
-invoices-not-coded-origin-not-coded = La facture d’origine n’est pas codée : la diminution s’écrit sans code TVA et n’entre pas au chiffre 235 du décompte. Recodez la vente et sa diminution ensemble.
+invoices-not-coded-origin-not-coded = La facture d’origine n’est pas codée, ou les codes de sa vente ne peuvent pas être repris : la diminution s’écrit sans code TVA et n’entre pas au chiffre 235 du décompte. Vérifiez ensemble les codes de la vente et de sa diminution.
 invoices-not-coded-purchase-code-on-sale = Une ligne de la vente porte un code d’achat ou d’acquisition : la diminution s’écrit sans code TVA et n’entre pas au chiffre 235 du décompte. Recodez la vente avec un code de vente, puis refaites la diminution.
 invoices-not-coded-code-unusable-code = Un code TVA de la vente n’est plus utilisable à la date de la diminution (désactivé, ou non valable pour l’assujettissement ou la méthode de cette année) : elle s’écrit sans code TVA. Demandez à un administrateur de vérifier le code, puis recodez l’écriture.
 invoices-not-coded-code-unusable-expense = Le compte de produit de la vente est devenu un compte de charge : la diminution s’écrit sans code TVA. Demandez à un administrateur de rétablir le type du compte, puis recodez l’écriture.
@@ -7215,6 +7217,9 @@ settlement-cancel-blocked-vat-period-filed = Cette écriture porte de la TVA cod
 settlement-cancel-blocked-vat-period-filed-period = Période déposée : du { $from } au { $till }.
 reconciliation-cancel-blocked-vat-period-filed = L'écriture de ce rapprochement porte de la TVA codée dans une période de TVA déposée : il ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.
 supplier-invoices-cancel-blocked-vat-period-filed = L'écriture d'achat de cette facture porte de la TVA codée dans une période de TVA déposée : elle ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.
+settlement-cancel-blocked-account-frozen = Un compte de cette écriture est gelé à sa date : pour pouvoir l'annuler, un administrateur doit lever ce gel ou le faire reculer avant cette date.
+reconciliation-cancel-blocked-account-frozen = Un compte de l'écriture de ce rapprochement est gelé à sa date : pour pouvoir l'annuler, un administrateur doit lever ce gel ou le faire reculer avant cette date.
+supplier-invoices-cancel-blocked-account-frozen = Un compte de l'écriture d'achat de cette facture est gelé à sa date : pour pouvoir annuler la facture, un administrateur doit lever ce gel ou le faire reculer avant cette date.
 invoices-write-off-vat-note = La TVA corrigée reprend le code TVA de chaque ligne de la facture ; quand ce n’est pas possible, le solde s’écrit sans code et Kesh le signale après l’enregistrement si c’est à vérifier.
 invoices-settlements-vat-share = TVA corrigée
 credit-notes-col-vat-code = Code TVA

@@ -4,8 +4,8 @@
  * ⛔ **Pas la famille `settlement-cancel-blocked-*`**, qui dit « ce règlement » :
  * une écriture d'éclatement, de règle ou de rapprochement manuel n'est pas un
  * règlement. Le dialogue traduit toujours le **code** reçu — par la lecture
- * (`GET …/transactions/{id}`) comme par le refus au clic —, pour les dix motifs
- * (`VAT_PERIOD_FILED` depuis la Story 85-5),
+ * (`GET …/transactions/{id}`) comme par le refus au clic —, pour les onze motifs
+ * (`VAT_PERIOD_FILED` depuis la Story 85-5, `ACCOUNT_FROZEN` depuis #2016),
  * `INVOICE_CREDITED` compris, et `PERIOD_LOCKED` depuis la Story 53-6a (#1674 : la
  * contre-passation est datée de l'écriture, que la borne du verrou peut couvrir).
  *
@@ -32,11 +32,12 @@ const MOTIFS: readonly ReconciliationCancelCode[] = [
 	'MATCHED_BANK_TRANSACTION',
 	'ACCOUNT_ARCHIVED',
 	'VAT_PERIOD_FILED',
+	'ACCOUNT_FROZEN',
 	'PERIOD_LOCKED',
 	'FISCAL_YEAR_INVALID',
 ];
 
-/** Le code est-il l'un des dix motifs du dé-rapprochement ? */
+/** Le code est-il l'un des onze motifs du dé-rapprochement ? */
 export function isReconciliationCancelCode(code: string): code is ReconciliationCancelCode {
 	return (MOTIFS as readonly string[]).includes(code);
 }
@@ -105,6 +106,14 @@ export function reconciliationCancelMessage(
 			);
 			return `${base} ${through}`;
 		}
+		// #2016 — l'écriture touche un compte gelé à sa date.
+		case 'ACCOUNT_FROZEN': {
+			const base = i18nMsg(
+				'reconciliation-cancel-blocked-account-frozen',
+				"Un compte de l'écriture de ce rapprochement est gelé à sa date : pour pouvoir l'annuler, un administrateur doit lever ce gel ou le faire reculer avant cette date.",
+			);
+			return label ? `${base} (${label})` : base;
+		}
 		// Story 85-5 (revue de code P3, M1) — écriture codée dans une période de TVA déposée.
 		case 'VAT_PERIOD_FILED':
 			return vatPeriodFiledPeriod(
@@ -122,7 +131,7 @@ export function reconciliationCancelMessage(
 			);
 		default: {
 			// ⛔ C'est l'affectation à `never` qui fait rougir le type-check si un
-			// onzième motif s'ajoute au type sans s'ajouter ici.
+			// douzième motif s'ajoute au type sans s'ajouter ici.
 			const exhaustive: never = code;
 			return exhaustive;
 		}
@@ -202,16 +211,17 @@ export function groupedCancelBlockedMessage(
 }
 
 /**
- * Le texte d'un refus **au clic**. Un motif des neuf → son texte (le 400
+ * Le texte d'un refus **au clic**. Un motif de la liste → son texte (le 400
  * `ACCOUNT_ARCHIVED` nomme le compte dans `details.rejected[]` ; le 400
  * `PERIOD_LOCKED` du socle porte la borne dans `details.lockedThrough`, que le
  * 409 d'un règlement groupé n'a pas — le texte est alors rendu sans elle).
- * ⛔ **Tout autre code** — `LATER_FISCAL_YEAR_CLOSED`, `OPTIMISTIC_LOCK_CONFLICT`,
+ * ⛔ **Tout autre code** — et `ACCOUNT_FROZEN` —, `LATER_FISCAL_YEAR_CLOSED`, `OPTIMISTIC_LOCK_CONFLICT`,
  * `RECONCILIATION_ACCOUNT_LOCKED`, `NOT_FOUND`… — affiche le **message du
  * serveur**, déjà traduit et propre à chacun : jamais un texte générique.
  */
 export function reconciliationCancelErrorMessage(err: ApiError): string {
-	if (!isReconciliationCancelCode(err.code)) return err.message;
+	// #2016 — le compte gelé garde aussi le message du serveur : il nomme le compte et sa borne.
+	if (!isReconciliationCancelCode(err.code) || err.code === 'ACCOUNT_FROZEN') return err.message;
 	let label: string | null = null;
 	const rejected = err.details?.rejected;
 	if (err.code === 'ACCOUNT_ARCHIVED' && Array.isArray(rejected)) {

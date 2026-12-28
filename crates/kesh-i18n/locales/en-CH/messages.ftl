@@ -1168,6 +1168,7 @@ invoice-error-settled-on-required = Settlement date required
 invoice-error-settled-on-before-invoice-date = The settlement date cannot precede the invoice date
 invoice-error-nothing-to-write-off = Nothing remains to be written off on this invoice.
 invoice-error-write-off-rounding-too-large = A rounding remainder does not exceed 5 centimes: choose another kind to write off this remainder.
+invoice-error-write-off-share-without-base = The remainder of invoice { $invoice } cannot be written off: for this amount, the base of its line at { $rate } % rounds to zero, but its VAT does not. Nothing has been posted. Check the rate of this line. If it is right, collect the remainder, or cancel the invoice’s payments and then issue a credit note.
 invoice-error-already-paid = This invoice is already paid: there is nothing to write off.
 invoice-error-amount-positive = The amount must be greater than zero
 invoice-error-amount-over-due = The amount exceeds what remains due on this invoice
@@ -4575,6 +4576,7 @@ open-items-state-paid-without-settlement = marked paid before v0.12.0, without a
 open-items-state-nothing-due = document settled, matching not set: closed period or inherited credit note — nothing to do here
 open-items-no-checkbox-lettered = already matched (code { $code })
 open-items-no-checkbox-document = its matching follows its document and its settlements
+open-items-no-checkbox-frozen = an account of the entry is fully frozen at its date
 open-items-letter-too-few = Select at least two lines.
 open-items-letter-too-many = { $max } lines at most.
 open-items-letter-unbalanced = The selection does not balance: difference { $difference }.
@@ -6509,9 +6511,9 @@ vat-xml-finding-duplicate-rate = Two lines at the rate of { $rate } %: they must
 vat-xml-finding-portal-383-mixed-rates = The portal receives a single acquisition tax line: the rates { $rates } are merged into one line at { $rate } %, base { $turnover }; tax difference { $difference } francs.
 vat-xml-finding-portal-500-510-false-difference = The FTA portal may show a difference warning on box 500 or 510 when this file is imported. This warning is known and false: the amount of the file equals the sum of the boxes, calculated according to the eCH-0217 standard.
 vat-xml-finding-calculation-overflow = The tax calculation exceeds the numbers that can be represented.
-vat-xml-finding-kesh-amount-not-in-cents = { $box ->
-        [none] Line at the rate of { $rate } % ({ $element })
-       *[other] Box { $box } ({ $element })
+vat-xml-finding-kesh-amount-not-in-cents = { $rate ->
+        [none] Box { $box } ({ $element })
+       *[other] Box { $box }, line at the rate of { $rate } % ({ $element })
     }: the amount { $value } has fractions of a cent, which the file cannot write. The lines with four decimals are shown in the detail of the VAT return screen.
 vat-xml-finding-kesh-rate-not-in-hundredths = The rate of { $rate } % is not a whole number of hundredths of a percent.
 vat-xml-finding-kesh-uid-format = The VAT number « { $value } » is not a UID (CHE followed by nine digits).
@@ -7108,7 +7110,7 @@ invoices-warning-country-foreign-vat-number = Line { $line }: line taxable in Sw
 invoices-warning-unknown = { $code } { $details }
 invoices-not-coded-received = This year is reported at the net tax rate or the flat rate on received consideration, which this return does not count yet: the invoice is posted without a VAT code.
 invoices-not-coded-unknown-reason = VAT_DOCUMENT_NOT_CODED ({ $reason }) { $details }
-invoices-not-coded-origin-not-coded = The original invoice is not coded: the reduction is posted without a VAT code and does not enter box 235 of the return. Code the sale and its reduction together.
+invoices-not-coded-origin-not-coded = The original invoice is not coded, or the codes of its sale cannot be carried over: the reduction is posted without a VAT code and does not enter box 235 of the return. Check the codes of the sale and of its reduction together.
 invoices-not-coded-purchase-code-on-sale = A line of the sale carries a purchase or acquisition code: the reduction is posted without a VAT code and does not enter box 235 of the return. Recode the sale with a sales code, then redo the reduction.
 invoices-not-coded-code-unusable-code = A VAT code of the sale can no longer be used at the date of the reduction (deactivated, or not valid for the registration or the method of that year): the reduction is posted without a VAT code. Ask an administrator to check the code, then code the entry.
 invoices-not-coded-code-unusable-expense = The revenue account of the sale has become an expense account: the reduction is posted without a VAT code. Ask an administrator to restore the account type, then code the entry.
@@ -7118,6 +7120,9 @@ settlement-cancel-blocked-vat-period-filed = This entry carries coded VAT in a f
 settlement-cancel-blocked-vat-period-filed-period = Filed period: from { $from } to { $till }.
 reconciliation-cancel-blocked-vat-period-filed = The entry of this reconciliation carries coded VAT in a filed VAT period: it cannot be cancelled. Correct it with an entry dated in an open period, or ask an administrator to reopen the return.
 supplier-invoices-cancel-blocked-vat-period-filed = The purchase entry of this invoice carries coded VAT in a filed VAT period: it cannot be cancelled. Correct it with an entry dated in an open period, or ask an administrator to reopen the return.
+settlement-cancel-blocked-account-frozen = An account of this entry is frozen at its date: before it can be cancelled, an administrator must lift this freeze or move it back before that date.
+reconciliation-cancel-blocked-account-frozen = An account of the entry of this reconciliation is frozen at its date: before it can be cancelled, an administrator must lift this freeze or move it back before that date.
+supplier-invoices-cancel-blocked-account-frozen = An account of this invoice's purchase entry is frozen at its date: before the invoice can be cancelled, an administrator must lift this freeze or move it back before that date.
 invoices-write-off-vat-note = The corrected VAT takes the VAT code of each invoice line; when that is not possible, the write-off is posted without a code and Kesh flags it after saving if it needs checking.
 invoices-settlements-vat-share = Corrected VAT
 credit-notes-col-vat-code = VAT code

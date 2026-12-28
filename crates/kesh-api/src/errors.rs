@@ -10430,6 +10430,12 @@ impl IntoResponse for AppError {
                             "settlement-cancel-blocked-vat-period-filed",
                             "Cette écriture porte de la TVA codée dans une période de TVA déposée : elle ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
                         ),
+                        // #2016 — même statut : le socle refuse au clic (`409 ACCOUNT_FROZEN`,
+                        // avec ses `details`), la lecture l'annonce avec ce texte.
+                        SettlementCancelBlocker::AccountFrozen => (
+                            "settlement-cancel-blocked-account-frozen",
+                            "Un compte de cette écriture est gelé à sa date : pour pouvoir l'annuler, un administrateur doit lever ce gel ou le faire reculer avant cette date.",
+                        ),
                         // Tête du dé-rapprochement : jamais produite par
                         // l'annulation d'un règlement ; son texte est celui
                         // du dé-rapprochement.
@@ -11201,6 +11207,29 @@ impl IntoResponse for AppError {
                         ),
                     )
                 }
+                // #2260 — le solde codé d'une part sans base : le refus nomme la
+                // facture et le taux.
+                DbError::WriteOffShareWithoutBase {
+                    invoice,
+                    rate_percent,
+                } => {
+                    tracing::warn!("write-off refused: share without base at {rate_percent}");
+                    let taux = taux_d_un_message(&[rate_percent], locale_des_messages());
+                    let mut args = FluentArgs::new();
+                    args.set("invoice", invoice.clone());
+                    args.set("rate", taux.clone());
+                    build_response(
+                        StatusCode::BAD_REQUEST,
+                        "INVALID_INPUT",
+                        &t_args(
+                            "invoice-error-write-off-share-without-base",
+                            &format!(
+                                "Le reste de la facture {invoice} ne peut pas être soldé : pour ce montant, la base de sa ligne à {taux} % s’arrondit à zéro, mais pas sa TVA. Rien n’a été écrit. Vérifiez le taux de cette ligne. S’il est juste, encaissez le reste, ou annulez les règlements de la facture puis faites un avoir."
+                            ),
+                            &args,
+                        ),
+                    )
+                }
                 DbError::InvalidInput(code) => {
                     tracing::warn!("invalid input: {code}");
                     // Dispatch vers une clé FTL dédiée selon le code métier.
@@ -11395,6 +11424,12 @@ fn reconciliation_cancel_blocked_text(
             "reconciliation-cancel-blocked-vat-period-filed",
             "L'écriture de ce rapprochement porte de la TVA codée dans une période de TVA déposée : il ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
         ),
+        // #2016 — même statut : le socle refuse au clic (`409 ACCOUNT_FROZEN`,
+        // avec ses `details`), la lecture l'annonce avec ce texte.
+        SettlementCancelBlocker::AccountFrozen => (
+            "reconciliation-cancel-blocked-account-frozen",
+            "Un compte de l'écriture de ce rapprochement est gelé à sa date : pour pouvoir l'annuler, un administrateur doit lever ce gel ou le faire reculer avant cette date.",
+        ),
         // Inatteignable pour le dé-rapprochement depuis la Story 53-6a : la
         // contre-passation est datée de l'écriture, dont l'exercice, ouvert,
         // couvre la date. Clé et repli conservés, le `match` reste exhaustif
@@ -11581,6 +11616,12 @@ fn supplier_invoice_cancel_blocked_text(
         SettlementCancelBlocker::VatPeriodFiled => (
             "supplier-invoices-cancel-blocked-vat-period-filed",
             "L'écriture d'achat de cette facture porte de la TVA codée dans une période de TVA déposée : elle ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
+        ),
+        // #2016 — même statut : le socle refuse au clic (`409 ACCOUNT_FROZEN`,
+        // avec ses `details`), la lecture l'annonce avec ce texte.
+        SettlementCancelBlocker::AccountFrozen => (
+            "supplier-invoices-cancel-blocked-account-frozen",
+            "Un compte de l'écriture d'achat de cette facture est gelé à sa date : pour pouvoir annuler la facture, un administrateur doit lever ce gel ou le faire reculer avant cette date.",
         ),
         SettlementCancelBlocker::SupplierInvoiceInPaymentBatch => (
             "supplier-invoices-cancel-blocked-in-payment-batch",

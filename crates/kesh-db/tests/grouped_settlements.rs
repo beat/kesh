@@ -1950,6 +1950,37 @@ async fn s536a_group_unreconciliation_refuses_an_entry_under_the_period_lock(poo
     );
 }
 
+/// #2016 — un groupe dont l'écriture touche un compte **gelé** : la vue
+/// l'annonce avec le numéro du compte ; le geste laisse le socle refuser, pour
+/// que le refus garde ses `details` (compte, niveau, borne), et n'écrit rien.
+#[sqlx::test(migrations = "./test-schema")]
+async fn group_unreconciliation_announces_a_frozen_account(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (_, _, bt, _) = groupe_regle(&pool, &m, "G").await;
+    let compte = m.s.accounts["1100"];
+    sqlx::query("UPDATE accounts SET frozen_amounts_through = ? WHERE id = ?")
+        .bind(jour(6, 15))
+        .bind(compte)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let vue = reconciliation_cancel::get_view(&pool, m.s.company_id, bt)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        vue.cancel_blocker.map(|(b, _, l)| (b.code(), l)),
+        Some(("ACCOUNT_FROZEN", Some("1100".to_string())))
+    );
+    let avant = empreinte(&pool).await;
+    let refus = reconciliation_cancel::cancel(&pool, m.s.company_id, bt, acteur(&m)).await;
+    assert!(
+        matches!(&refus, Err(DbError::AccountFrozen { account_id, .. }) if *account_id == compte),
+        "{refus:?}"
+    );
+    assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
+}
+
 /// Story 53-6a (#1674, AC-7, R4) — **un groupe dont l'écriture est dans un
 /// exercice antérieur encore ouvert** (2019), le jour dans l'exercice du seed :
 /// l'inverse est datée de l'écriture (15 juin 2019), dans 2019 ; rien n'est
