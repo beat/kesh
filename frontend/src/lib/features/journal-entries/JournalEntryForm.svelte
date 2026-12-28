@@ -906,7 +906,7 @@
 		if (canSubmit) changedWhileWaiting = null;
 	});
 
-	/** Dit que rien n'est parti, au pied du formulaire et en toast (#1314). */
+	/** Dit que rien n'est parti, au pied du formulaire et par un toast, #1314. */
 	function reportChangedWhileWaiting() {
 		formRefusal = null;
 		changedWhileWaiting = i18nMsg(
