@@ -2672,6 +2672,130 @@ async fn s1478_interblocage_rejoue_a_la_societe_de_la_conversion(pool: MySqlPool
     assert_eq!(ctx.ecritures().await, avant + 2, "deux écritures, une fois");
 }
 
+// ------------------------------------------------------------
+// #1479 — motifs de péremption qu'aucun test n'exerçait
+// ------------------------------------------------------------
+
+/// Le seul refus d'une réponse : périmé, pour ce motif.
+fn perimee(corps: &Value, motif: &str) {
+    assert_eq!(corps["accepted"], json!([]), "{corps}");
+    assert_eq!(corps["failed"].as_array().unwrap().len(), 1, "{corps}");
+    assert_eq!(
+        (
+            corps["failed"][0]["errorCode"].as_str(),
+            corps["failed"][0]["details"]["reason"].as_str()
+        ),
+        (Some("PROVIDER_PROPOSAL_STALE"), Some(motif)),
+        "{corps}"
+    );
+}
+
+/// Le compte de frais réglé autrement depuis la revue : `provider_settings_changed`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1479_compte_de_frais_change_apres_la_revue(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let id = ctx.tx("0TEST00000000001A:FEE").await;
+    let v = proposition(&ctx.revue().await, id);
+    assert_eq!(v["type"], "fee", "{v}");
+    sqlx::query("UPDATE bank_accounts SET fee_account_id = ? WHERE id = ?")
+        .bind(ctx.frais_chf)
+        .bind(ctx.ba_eur)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!(s, 200, "{b}");
+    perimee(&b, "provider_settings_changed");
+    assert_eq!(ctx.ecritures().await, avant);
+    assert_eq!(ctx.etat(id).await, ("pending".into(), None));
+}
+
+/// Le compte bancaire retiré du prestataire **entre** le pré-vol et les verrous :
+/// `provider_settings_changed`, rien d'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1479_compte_retire_du_prestataire_apres_le_prevol(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let id = ctx.tx("0TEST00000000001A:FEE").await;
+    let prepared = provider_accept::prepare_accept(
+        &ctx.pool,
+        &utilisateur(&ctx),
+        &paypal::SPEC,
+        provider_accept::AcceptBody {
+            account: PAYPAL.to_string(),
+            proposals: vec![Proposal::Fee {
+                bank_transaction_id: id,
+                fee_account_id: ctx.frais_eur,
+                vat_code_id: None,
+            }],
+        },
+        &[],
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE bank_accounts SET provider_account = 'PayPal essai' WHERE id = ?")
+        .bind(ctx.ba_eur)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let avant = ctx.ecritures().await;
+    let outcome = provider_accept::accept_once(&ctx.pool, &paypal::SPEC, &prepared)
+        .await
+        .unwrap();
+    let b = serde_json::to_value(prepared.finish(outcome)).unwrap();
+    perimee(&b, "provider_settings_changed");
+    assert_eq!(ctx.ecritures().await, avant);
+    assert_eq!(ctx.etat(id).await, ("pending".into(), None));
+}
+
+/// Un retrait d'un solde en devise ne se passe pas ici :
+/// `withdrawal_foreign_currency`, rien d'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1479_retrait_d_un_solde_en_devise(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let id = ctx.tx("0TEST00000000007G").await;
+    sqlx::query("UPDATE bank_transactions SET bank_account_id = ?, currency = 'EUR' WHERE id = ?")
+        .bind(ctx.ba_eur)
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx
+        .accepter(vec![
+            json!({ "type": "withdrawal", "bankTransactionId": id, "counterpartyAccountId": ctx.banque }),
+        ])
+        .await;
+    assert_eq!(s, 200, "{b}");
+    perimee(&b, "withdrawal_foreign_currency");
+    assert_eq!(ctx.ecritures().await, avant);
+    assert_eq!(ctx.etat(id).await, ("pending".into(), None));
+}
+
+/// Deux conversions qui ne sont pas les moitiés l'une de l'autre :
+/// `conversion_pair_changed` (la paire devenue ambiguë est éprouvée par
+/// `s1477_second_partenaire_apres_la_revue_perime_la_conversion`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1479_conversion_dont_les_moities_ne_se_repondent_plus(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let debit = ctx.tx("0TEST00000000004D").await;
+    let v = proposition(&ctx.revue().await, debit);
+    assert_eq!(v["type"], "conversion", "{v}");
+    sqlx::query(
+        "UPDATE bank_transactions SET transaction_id = CONCAT('0AUTRE', id), \
+         end_to_end_id = NULL WHERE id = ?",
+    )
+    .bind(ctx.tx("0TEST00000000005E").await)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!(s, 200, "{b}");
+    perimee(&b, "conversion_pair_changed");
+    assert_eq!(ctx.ecritures().await, avant);
+}
+
 // ============================================================
 // Revue P1 — M2, M4, L3, L7 : le moteur au paramétrage d'un autre prestataire
 // ============================================================
