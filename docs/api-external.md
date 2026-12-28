@@ -3424,13 +3424,12 @@ rencontre un emploi posé entre son décompte et la suppression rend aussi
 `409 VAT_CODE_IN_USE` (`details.id`) ; un interblocage avec une écriture qui le
 modifie est rejoué par le serveur. Une ligne ou un compte qui vise un code
 inexistant ou supprimé entre-temps rend `400 VALIDATION_ERROR`, dont le message
-nomme `lines[].vat.codeId` ou `defaultVatCodeId`. ⚠️ **Limite** : les champs
-structurants d'un code employé sont gelés **sans verrou** — un `PUT /vat-codes/{id}`
-qui change le genre, le chiffre, la catégorie ou les méthodes d'un code pendant
-qu'une écriture le pose pour la première fois peut passer (son décompte ne voit
-pas la ligne pas encore enregistrée) ; la fenêtre est celle de la transaction
-d'écriture, sur un geste d'administration. Défaut tracé :
-[#2021](https://github.com/guycorbaz/kesh/issues/2021).
+nomme `lines[].vat.codeId` ou `defaultVatCodeId`.
+*(depuis la prochaine release planifiée)* Un `PUT /vat-codes/{id}` attend une écriture en
+cours qui pose le code, puis la compte : `409 VAT_CODE_IN_USE` s'il change le genre, le
+chiffre, la catégorie, les méthodes ou l'activité. Dans l'ordre inverse, une écriture dont le
+code change pendant son enregistrement est refusée, rien n'est écrit :
+`409 OPTIMISTIC_LOCK_CONFLICT`, à renvoyer telle quelle. Un seul geste à la fois : rien ne change.
 **Le code proposé** *(depuis la v0.27.0, [#396](https://github.com/guycorbaz/kesh/issues/396))* :
 `GET /vat-codes/proposal?accountId=…&date=AAAA-MM-JJ` (tout rôle, clés d'API
 comprises) rend `{ "vatCodeId", "source", "method", "acquisitionCodeId" }` — le code par défaut du

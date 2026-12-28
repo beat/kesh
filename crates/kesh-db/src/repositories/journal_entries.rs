@@ -198,6 +198,9 @@ async fn has_revaluation_line(
 /// lignes en devise (P6).
 ///
 /// Une ligne en devise sans provenance est un invariant violé.
+///
+/// Une fois les lignes insérées, leurs codes TVA sont revérifiés (#2021,
+/// `vat_codes::verifier_codes_inchanges_in_tx`).
 async fn insert_lines(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     entry_id: i64,
@@ -271,7 +274,12 @@ async fn insert_lines(
             }
         }
     }
-    Ok(())
+    // #2021 — un code changé depuis qu'il a été jugé : l'écriture est refusée.
+    let codes = lines
+        .iter()
+        .filter_map(|l| l.vat.as_ref().map(|v| v.code_id))
+        .collect();
+    super::vat_codes::verifier_codes_inchanges_in_tx(tx, &codes).await
 }
 
 /// Valide que chaque compte référencé par les lignes d'une écriture existe,
@@ -963,7 +971,8 @@ async fn create_in_tx_inner(
     //
     // ⚠️ **La sérialisation change de nature, pas d'existence** : le `MAX + 1`
     // s'appuyait sur un *gap lock* de l'index ; c'est désormais le verrou de
-    // ligne du compteur qui l'assure. L'`UNIQUE` reste le filet.
+    // ligne du compteur qui l'assure. L'`UNIQUE` reste le filet. Aucune ligne
+    // d'écriture n'est verrouillée ici (#2148).
     let next_number =
         super::journal_entry_number_sequences::next_number_for(tx, new.company_id, fiscal_year_id)
             .await?;

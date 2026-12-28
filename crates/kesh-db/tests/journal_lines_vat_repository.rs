@@ -24,7 +24,9 @@ use kesh_db::entities::{
 };
 use kesh_db::errors::{DbError, VatCodeReferenceReason};
 use kesh_db::repositories::{accounts, journal_entries, vat_codes};
-use kesh_db::test_fixtures::{SeededCompany, seed_accounting_company};
+use kesh_db::test_fixtures::{
+    SeededCompany, attendre_une_requete_en_cours, seed_accounting_company,
+};
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use sqlx::MySqlPool;
@@ -770,4 +772,98 @@ async fn les_messages_1451_et_1452_portent_prefixe_et_contrainte(pool: MySqlPool
             && m.contains("fk_accounts_default_vat_code"),
         "{m}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// #2021 — le code change pendant la création de l'écriture
+// ---------------------------------------------------------------------------
+
+/// Une création qui a **jugé** ses codes attend le compteur des numéros, tenu
+/// par un tiers ; pendant ce temps, `pendant` est validé ; puis le tiers rend
+/// le compteur. Rend l'issue de la création.
+async fn creer_pendant(
+    pool: &MySqlPool,
+    s: &SeededCompany,
+    corps: NewJournalEntry,
+    pendant: &str,
+    code_id: i64,
+) -> Result<(), DbError> {
+    let mut tiers = pool.begin().await.unwrap();
+    let tenus: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM journal_entry_number_sequences WHERE company_id = ? FOR UPDATE",
+    )
+    .bind(s.company_id)
+    .fetch_all(&mut *tiers)
+    .await
+    .unwrap();
+    assert_eq!(tenus.len(), 1, "le compteur existe");
+    let (p, fy, u) = (pool.clone(), s.fiscal_year_id, s.admin_user_id);
+    let creation = tokio::spawn(async move {
+        journal_entries::create(&p, fy, Acteur::utilisateur(u), corps)
+            .await
+            .map(|_| ())
+    });
+    assert!(
+        attendre_une_requete_en_cours(
+            pool,
+            &["journal_entry_number_sequences", "FOR UPDATE"],
+            || creation.is_finished()
+        )
+        .await,
+        "la création attend le compteur"
+    );
+    sqlx::query(pendant)
+        .bind(code_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    tiers.rollback().await.unwrap();
+    creation.await.unwrap()
+}
+
+/// #2021 — un code dont un champ structurant (ici le chiffre) change entre le
+/// contrôle de l'écriture et l'insertion de ses lignes : la création est refusée
+/// (« modifié entre-temps »), rien n'est écrit. Un changement sans effet sur les
+/// contrôles (le libellé) laisse passer.
+#[sqlx::test(migrations = "./test-schema")]
+async fn un_code_change_pendant_la_creation_la_refuse(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let x = code(&pool, s.company_id, "X", true).await;
+    let z = code(&pool, s.company_id, "Z", true).await;
+    // Le compteur des numéros naît avec une première écriture.
+    journal_entries::create(
+        &pool,
+        s.fiscal_year_id,
+        Acteur::utilisateur(s.admin_user_id),
+        corps_code(&s, z, "Première"),
+    )
+    .await
+    .unwrap();
+
+    creer_pendant(
+        &pool,
+        &s,
+        corps_code(&s, x, "Libellé changé"),
+        "UPDATE vat_codes SET label = 'Autre', version = version + 1 WHERE id = ?",
+        x,
+    )
+    .await
+    .expect("le libellé d'un code ne change rien aux contrôles");
+
+    let y = code(&pool, s.company_id, "Y", true).await;
+    let r = creer_pendant(
+        &pool,
+        &s,
+        corps_code(&s, y, "Chiffre changé"),
+        "UPDATE vat_codes SET form_box = 910, version = version + 1 WHERE id = ?",
+        y,
+    )
+    .await;
+    assert!(matches!(r, Err(DbError::OptimisticLockConflict)), "{r:?}");
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE company_id = ?")
+        .bind(s.company_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 2, "rien n'est écrit");
 }

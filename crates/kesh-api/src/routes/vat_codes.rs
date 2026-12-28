@@ -1072,12 +1072,31 @@ pub async fn update_vat_code(
     Path(id): Path<i64>,
     UpdateVatCodeExtractor(body): UpdateVatCodeExtractor,
 ) -> Result<Json<VatCodeResponse>, AppError> {
-    let (mut a, _regle_sans_attribut_lu) = analyser(&body.fields, Regles::Differees)?;
+    // La forme du corps se contrôle avant toute lecture.
+    analyser(&body.fields, Regles::Differees)?;
     assert_onboarding_complete(&state.pool).await?;
+    crate::retry::retry_app_on_deadlock("vat_codes::update", || {
+        modifier_code(&state, &current_user, id, &body)
+    })
+    .await
+}
+
+/// Corps transactionnel de [`update_vat_code`], rejoué sur interblocage.
+///
+/// **Ordre des verrous** (#2021) : la société, puis le code, avant toute lecture
+/// ordinaire. Un geste qui a posé ce code et n'a pas encore validé est attendu,
+/// puis son emploi est compté.
+async fn modifier_code(
+    state: &AppState,
+    current_user: &CurrentUser,
+    id: i64,
+    body: &UpdateVatCodeBody,
+) -> Result<Json<VatCodeResponse>, AppError> {
+    let (mut a, _regle_sans_attribut_lu) = analyser(&body.fields, Regles::Differees)?;
     let company_id = current_user.company_id;
-    let mut tx = begin(&state).await?;
+    let mut tx = begin(state).await?;
     bank_accounts::acquire_company_sentinel_lock(&mut tx, company_id).await?;
-    let before = vat_codes::find_by_id_for_company(&mut tx, company_id, id)
+    let before = vat_codes::lock_for_company_in_tx(&mut tx, company_id, id)
         .await?
         .ok_or(AppError::Database(DbError::NotFound))?;
     if before.version != body.version {
