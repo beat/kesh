@@ -237,20 +237,26 @@ pub struct LetteringGroup {
 }
 
 /// Acte 1 de la création : lignes **et** en-têtes, par la clé primaire des
-/// lignes. `{ids}` est remplacé par autant de `?` que d'identifiants.
+/// lignes. `{ids}` est remplacé par autant de `?` que d'identifiants. ⛔ Parcours
+/// **forcé**, comme [`SYNC_DOCUMENT_LINES_SQL`] (C-15-1a2-i-2, #602) : avec une à
+/// quatre écritures en base, l'optimiseur partait des en-têtes de la société, ou
+/// lisait les deux tables en entier, et le `FOR UPDATE` les verrouillait tous.
 const LOCK_LINES_BY_ID_SQL: &str = "SELECT jel.id, jel.entry_id, jel.account_id, jel.debit, \
      jel.credit, jel.lettering_key, jel.lettering_origin, je.fiscal_year_id, je.entry_date, \
      je.entry_number \
-     FROM journal_entry_lines jel JOIN journal_entries je ON je.id = jel.entry_id \
+     FROM journal_entry_lines jel FORCE INDEX (PRIMARY) \
+     STRAIGHT_JOIN journal_entries je FORCE INDEX (PRIMARY) ON je.id = jel.entry_id \
      WHERE jel.id IN ({ids}) AND je.company_id = ? ORDER BY jel.id FOR UPDATE";
 
 /// Acte 1 de la dissolution : lignes **et** en-têtes d'un groupe, par
 /// `idx_jel_lettering` (le verrou de clé suivante empêche aussi une
-/// reformation concurrente sous la même clé).
+/// reformation concurrente sous la même clé). ⛔ Parcours **forcé**, même motif
+/// que [`LOCK_LINES_BY_ID_SQL`] (#602).
 const LOCK_LINES_BY_KEY_SQL: &str = "SELECT jel.id, jel.entry_id, jel.account_id, jel.debit, \
      jel.credit, jel.lettering_key, jel.lettering_origin, je.fiscal_year_id, je.entry_date, \
      je.entry_number \
-     FROM journal_entry_lines jel JOIN journal_entries je ON je.id = jel.entry_id \
+     FROM journal_entry_lines jel FORCE INDEX (idx_jel_lettering) \
+     STRAIGHT_JOIN journal_entries je FORCE INDEX (PRIMARY) ON je.id = jel.entry_id \
      WHERE jel.lettering_key = ? AND je.company_id = ? ORDER BY jel.id FOR UPDATE";
 
 /// Lecture d'un groupe **sans verrou** ([`find_group`] ; le `GET` lit
