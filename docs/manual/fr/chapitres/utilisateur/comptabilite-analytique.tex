@@ -223,7 +223,7 @@ Une facture client déjà validée peut changer de compte analytique, même pay�
 \begin{keshrefus}
     de changer une période close pour un \emph{Comptable} ou une clé API, même celle d'un \emph{Administrateur}, par un message qui commence par «~Seul un Administrateur connecté à l'interface web~» & les rapports d'une période close changeraient & demandez le changement à un \emph{Administrateur} \\
     une facture réglée par un règlement groupé (avec d'autres factures, ou seule avec un écart), par «~Cette facture est réglée par un règlement groupé : son compte analytique ne se change pas. Annulez d'abord le rapprochement de ce règlement.~» & l'écriture du règlement porte aussi la banque, l'écart éventuel et les autres factures & annulez le rapprochement (\S\ref{sec:annuler-rapprochement}), puis changez le compte \\ % R031
-    une facture modifiée entre-temps, par «~Conflit de version — la ressource a été modifiée~» & le changement écraserait celui d'une autre personne & rechargez la page, puis recommencez \\
+    une facture modifiée entre-temps, par un message qui commence par «~La pièce a changé entre-temps~» & le changement écraserait celui d'une autre personne & Kesh a relu la facture. Vérifiez votre choix, puis cliquez de nouveau sur \emph{Enregistrer}. Si le message dit que la facture porte déjà le compte choisi, il n'y a rien à faire. S'il dit qu'elle n'a pas pu être relue, rechargez la page \\
 \end{keshrefus}
 
 \begin{itemize}

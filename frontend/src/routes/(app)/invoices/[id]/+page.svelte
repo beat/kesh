@@ -811,7 +811,15 @@
 	 * facture n'a pas pu être lue.
 	 */
 	async function rereadForReassign() {
-		await rereadInvoiceAndReminders();
+		const relue = await rereadInvoiceAndReminders();
+		// Un compte créé depuis l'ouverture de la page manque à la liste : la relire, pour le nommer.
+		if (relue.projectId && !projects.some((p) => p.id === relue.projectId)) {
+			try {
+				projects = await listProjects(true);
+			} catch {
+				// La fenêtre montre « #id », comme la fiche.
+			}
+		}
 		await loadSettlements();
 	}
 

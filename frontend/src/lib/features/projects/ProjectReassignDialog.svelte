@@ -11,7 +11,8 @@
     REPREND l'objet rendu (version comprise) ; il rejette avec l'erreur de l'API ;
   - `reread()` : au conflit de version (`409 OPTIMISTIC_LOCK_CONFLICT`, Story 124-5, #1215),
     la page relit la pièce et met `rows` à jour ; elle rejette si la lecture échoue. Le
-    dialogue reste ouvert, garde le choix et redemande l'accusé d'une période close ;
+    dialogue reste ouvert, garde le choix, redemande l'accusé d'une période close et dit
+    l'état relu : le choix est déjà enregistré, ou un autre compte a été mis, ou ni l'un ni l'autre ;
   - `onDone()` : le dialogue est fini — enregistré ou abandonné. La page le monte
     à l'ouverture et le démonte ici.
 
@@ -68,6 +69,13 @@
 			: name;
 	}
 
+	/** Le compte d'une rangée, en toutes lettres ; `#id` si la liste ne le connaît pas. */
+	function accountName(id: number | null): string {
+		if (id === null) return i18nMsg('projects-reassign-none', '— Aucun');
+		const p = projects.find((x) => x.id === id);
+		return p ? label(p) : `#${id}`;
+	}
+
 	function readWarning(details: Record<string, unknown> | undefined): Warning {
 		return {
 			entryCount: Number(details?.entryCount ?? 0),
@@ -87,12 +95,35 @@
 				'La pièce a changé entre-temps, et elle n’a pas pu être relue : rechargez la page.',
 			);
 		}
-		// Une rangée que l'utilisateur n'a pas touchée suit la valeur relue.
+		// Une rangée que l'utilisateur n'a pas touchée suit la valeur relue ; une rangée
+		// touchée dont le compte a changé ailleurs est nommée.
+		const remplacees: string[] = [];
 		for (const r of rows) {
 			const ancienne = avant.find((a) => a.id === r.id);
 			if (!ancienne || choices[r.id] === ancienne.currentProjectId) {
 				choices[r.id] = r.currentProjectId;
+			} else if (
+				r.currentProjectId !== ancienne.currentProjectId &&
+				r.currentProjectId !== choices[r.id]
+			) {
+				const nom = accountName(r.currentProjectId);
+				remplacees.push(rows.length > 1 ? `${r.label} : ${nom}` : nom);
 			}
+		}
+		// `changed` est faux : le choix est déjà enregistré (réponse perdue, ou même choix ailleurs).
+		if (!changed) {
+			return i18nMsg(
+				'projects-reassign-conflict-already-saved',
+				'La pièce a changé entre-temps. Elle porte déjà le compte choisi : il n’y a rien à enregistrer.',
+			);
+		}
+		if (remplacees.length > 0) {
+			const name = remplacees.join(', ');
+			return i18nMsg(
+				'projects-reassign-conflict-other-account',
+				`La pièce a changé entre-temps. Son compte analytique est maintenant « ${name} ». Enregistrez de nouveau pour le remplacer par votre choix.`,
+				{ name },
+			);
 		}
 		return i18nMsg(
 			'projects-reassign-conflict-reread',

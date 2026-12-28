@@ -450,6 +450,28 @@ describe("fiche facture — bouton « Changer le compte analytique » (36-16a)",
     ]);
   });
 
+  it("conflit de version, compte créé entre-temps : la liste est relue pour le nommer (mutation : « #4 »)", async () => {
+    const compte4 = { ...COMPTE_3, id: 4, code: "N", name: "Compte neuf" };
+    listProjectsMock.mockResolvedValueOnce([COMPTE_3]).mockResolvedValue([COMPTE_3, compte4]);
+    getInvoiceMock.mockResolvedValueOnce(invoice({ version: 3 }));
+    const r = render(Page);
+    await ficheReglee(r);
+    getInvoiceMock.mockResolvedValue(invoice({ version: 4, projectId: 4 }));
+    reassignMock.mockRejectedValueOnce({
+      code: "OPTIMISTIC_LOCK_CONFLICT",
+      status: 409,
+      message: "Conflit",
+    });
+    await fireEvent.click(r.getByTestId(bouton));
+    await fireEvent.change(await r.findByTestId("project-reassign-select-5"), {
+      target: { value: "3" },
+    });
+    await fireEvent.click(r.getByTestId("project-reassign-save"));
+    await waitFor(() =>
+      expect(r.getByTestId("project-reassign-error").textContent).toContain("N — Compte neuf"),
+    );
+  });
+
   it("brouillon : pas de bouton", async () => {
     getInvoiceMock.mockResolvedValue(invoice({ status: "draft", journalEntryId: null }));
     const r = render(Page);
