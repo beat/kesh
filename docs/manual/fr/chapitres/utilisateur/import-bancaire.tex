@@ -402,7 +402,8 @@ N'employez cette voie que sans fichier. Si vous saisissez les soldes, ils sont c
     \item Une ligne saisie n'est reconnue dans un fichier CAMT.053 que si sa date, son montant et sa référence égalent ceux d'une ligne du fichier. Or une ligne CAMT porte presque toujours un autre identifiant~: la ligne saisie entre alors deux fois. % R098
     \item Importez donc les fichiers à partir du lendemain de la dernière période saisie. À défaut, supprimez le relevé saisi avant d'importer la même période. % R098
     \item Un CSV sans colonne d'identifiant reconnaît une ligne saisie sans référence. % R098
-    \item L'import ne signale pas une période déjà saisie à la main. % R098
+    \item L'aperçu d'un fichier signale une période déjà saisie à la main sur le même compte, en tout ou en partie, et mène au relevé saisi. L'import reste possible. % R098
+    \item L'aperçu et la vérification signalent un relevé dont la période sort des exercices de la société. C'est souvent une année mal saisie. L'enregistrement reste possible.
     \item Les montants se saisissent en francs suisses. Un compte bancaire se lie à un compte comptable en francs suisses (\S\ref{sec:multi-devises}), sauf un compte PayPal, Stripe ou Wise. % R099
     \item Kesh compare le solde de départ au relevé précédent qui porte un solde et finit avant la période. Un relevé sans soldes est sauté. % R099
     \item Sans solde de départ saisi, Kesh ne compare rien. % R099
