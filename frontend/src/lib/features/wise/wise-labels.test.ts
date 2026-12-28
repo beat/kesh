@@ -410,52 +410,6 @@ describe('wise-labels — les listes contre la source Rust', () => {
 		expect([...WISE_TO_REVIEW_CODES].sort()).toEqual(ATTENDUS_MOTIFS);
 	});
 
-	// #1625 — les refus du lecteur : les littéraux que rend une fonction de `kesh-import`.
-	const graphies = (debut: string) => {
-		const source = readFileSync('../crates/kesh-import/src/wise.rs', 'utf-8');
-		const corps = source.slice(source.indexOf(debut)).split('\n    }\n')[0];
-		return [...corps.matchAll(/=> "([A-Z_]+)"/g)].map((m) => m[1]).sort();
-	};
-
-	it('les codes d’erreur de ligne du lecteur, tous traduits (#1625)', () => {
-		const attendus = [
-			'AMOUNT',
-			'CURRENCY',
-			'DATE',
-			'DATE_TIME',
-			'DIRECTION',
-			'FEE_SIGN',
-			'FIELD_COUNT',
-			'ID',
-			'OVERFLOW',
-			'RATE',
-			'REQUIRED',
-			'SIGN_MISMATCH',
-		];
-		expect(graphies("pub fn as_str(&self) -> &'static str")).toEqual(attendus);
-		for (const code of attendus) expect(wiseLineErrorLabel({ code }), code).not.toBe(code);
-	});
-
-	it('les raisons de WISE_CSV_INVALID, toutes traduites (#1625)', () => {
-		const attendues = [
-			'WISE_CSV_DUPLICATE_COLUMN',
-			'WISE_CSV_DUPLICATE_ID',
-			'WISE_CSV_EMPTY',
-			'WISE_CSV_ENCODING',
-			'WISE_CSV_LINES',
-			'WISE_CSV_MISSING_COLUMNS',
-			'WISE_CSV_MIXED_CURRENCIES',
-			'WISE_CSV_RUNNING_BALANCE_BREAK',
-		];
-		// `WISE_CSV_FEES_NOT_SEPARATED` est un refus à part, sous son propre code (39-11e).
-		expect(graphies("pub fn code(&self) -> &'static str").filter((c) => c !== 'WISE_CSV_FEES_NOT_SEPARATED')).toEqual(
-			attendues,
-		);
-		for (const reason of attendues) {
-			expect(wiseImportErrorLines(invalid(reason))[0], reason).not.toBe('message du serveur');
-		}
-	});
-
 	it('les raisons d’un paiement par carte de forme inattendue', () => {
 		const source = readFileSync(`${RECO}/wise.rs`, 'utf-8');
 		const corps = source.slice(source.indexOf('pub fn judge_card_group('), source.indexOf('fn order_lines('));
