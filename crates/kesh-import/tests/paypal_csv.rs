@@ -442,6 +442,35 @@ fn lines_of(text: &str) -> Vec<(usize, PaypalLineErrorCode)> {
     }
 }
 
+/// #1470 — une date à barre oblique absente du calendrier dans les deux ordres
+/// (`02/31`) est une erreur de date sur sa ligne ; elle ne dit rien de l'ordre
+/// du fichier.
+#[test]
+fn a_date_in_no_calendar_is_a_line_error_not_an_order_conflict() {
+    let date_error = |line| vec![(line, PaypalLineErrorCode::Date)];
+    // Le reste du fichier dit « jour en tête ».
+    assert_eq!(
+        lines_of(&with_dates(&["15/01/2020", "02/31/2020"], "\n")),
+        date_error(3)
+    );
+    // Rien d'autre ne dit l'ordre : la ligne fautive est seule nommée.
+    for impossible in ["02/31/2020", "31/02/2020", "13/13/2020", "00/10/2020"] {
+        assert_eq!(
+            lines_of(&with_dates(&["03/01/2020", impossible], "\n")),
+            date_error(3),
+            "{impossible}"
+        );
+    }
+    // Deux dates impossibles, une dans chaque ordre : deux erreurs de date.
+    assert_eq!(
+        lines_of(&with_dates(&["02/31/2020", "31/02/2020"], "\n")),
+        vec![
+            (2, PaypalLineErrorCode::Date),
+            (3, PaypalLineErrorCode::Date)
+        ]
+    );
+}
+
 /// #1611 — la ligne citée est celle du fichier, après une ligne vide et avec
 /// des fins de ligne Windows.
 #[test]

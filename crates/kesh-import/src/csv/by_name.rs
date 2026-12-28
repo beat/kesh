@@ -238,6 +238,18 @@ mod tests {
         assert!(read_records("").header.is_none());
     }
 
+    /// #1470 — la branche `Err` du crate `csv` : l'enregistrement illisible est
+    /// écarté à sa ligne, la lecture continue.
+    #[test]
+    fn an_unreadable_record_is_malformed_at_its_line_and_reading_goes_on() {
+        let raw = read_records_bytes(b"a,b\r\n\r\n\xFF,2\r\n3,4\r\n");
+        assert_eq!(raw.malformed.len(), 1);
+        assert_eq!(raw.malformed[0].0, 3);
+        assert!(raw.malformed[0].1.contains("UTF-8"), "{:?}", raw.malformed);
+        let lines: Vec<usize> = raw.records.iter().map(|(l, _)| *l).collect();
+        assert_eq!(lines, [4]);
+    }
+
     fn rec(cells: &[&str]) -> csv::StringRecord {
         csv::StringRecord::from(cells.to_vec())
     }

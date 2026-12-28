@@ -378,19 +378,26 @@ fn date_shape(raw: &str) -> Option<DateShape> {
     None
 }
 
-/// Une forme `a/b` porte-t-elle un indice d'ordre ? Ne compte que si les deux
-/// nombres sont dans `1..=31` et qu'au moins l'un est ≤ 12 (sinon la date est
-/// fausse, non indicative).
-fn slash_hint(a: u32, b: u32) -> Option<DateOrder> {
-    let plausible = (1..=31).contains(&a) && (1..=31).contains(&b) && (a <= 12 || b <= 12);
-    if !plausible {
-        None
-    } else if a > 12 {
-        Some(DateOrder::DayFirst)
-    } else if b > 12 {
-        Some(DateOrder::MonthFirst)
-    } else {
-        None
+/// Ce qu'une date à barre oblique dit de l'ordre jour/mois.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SlashHint {
+    /// Elle n'existe au calendrier que dans cet ordre.
+    Only(DateOrder),
+    /// Elle existe dans les deux ordres : aucun indice.
+    Either,
+    /// Elle n'existe dans aucun (`02/31`, `13/13`) : date fausse, dont l'erreur
+    /// se dit sur sa ligne, et non un indice (#1470).
+    Neither,
+}
+
+/// Lit `a/b/y` au calendrier dans les deux ordres.
+fn slash_hint(a: u32, b: u32, y: i32) -> SlashHint {
+    let exists = |day, month| NaiveDate::from_ymd_opt(y, month, day).is_some();
+    match (exists(a, b), exists(b, a)) {
+        (true, true) => SlashHint::Either,
+        (true, false) => SlashHint::Only(DateOrder::DayFirst),
+        (false, true) => SlashHint::Only(DateOrder::MonthFirst),
+        (false, false) => SlashHint::Neither,
     }
 }
 
@@ -411,7 +418,9 @@ fn shape_to_date(shape: DateShape, order: DateOrder) -> Option<NaiveDate> {
 ///
 /// Le format (barre oblique, point, ISO) est celui de la première date de forme
 /// reconnue ; pour la barre oblique, l'ordre jour/mois se décide sur toutes les
-/// dates à barre oblique du fichier. `Ok(None)` : aucune date reconnaissable
+/// dates à barre oblique du fichier. Si aucune ne le dit et que l'une n'existe
+/// dans aucun ordre, le fichier est de toute façon refusé pour elle : l'ordre
+/// rendu est alors indifférent. `Ok(None)` : aucune date reconnaissable
 /// (chaque ligne sera en erreur `DATE`).
 fn decide_date_order(shapes: &[Option<DateShape>]) -> Result<Option<DateOrder>, PaypalCsvError> {
     let Some(first) = shapes.iter().flatten().next() else {
@@ -421,20 +430,23 @@ fn decide_date_order(shapes: &[Option<DateShape>]) -> Result<Option<DateOrder>, 
         DateShape::Dotted(..) => Ok(Some(DateOrder::Dotted)),
         DateShape::Iso(..) => Ok(Some(DateOrder::Iso)),
         DateShape::Slash(..) => {
-            let (mut day_first, mut month_first) = (false, false);
-            for shape in shapes.iter().flatten() {
-                if let DateShape::Slash(a, b, _) = shape {
-                    match slash_hint(*a, *b) {
-                        Some(DateOrder::DayFirst) => day_first = true,
-                        Some(DateOrder::MonthFirst) => month_first = true,
-                        _ => {}
-                    }
-                }
-            }
+            let hints: Vec<SlashHint> = shapes
+                .iter()
+                .flatten()
+                .filter_map(|shape| match shape {
+                    DateShape::Slash(a, b, y) => Some(slash_hint(*a, *b, *y)),
+                    _ => None,
+                })
+                .collect();
+            let day_first = hints.contains(&SlashHint::Only(DateOrder::DayFirst));
+            let month_first = hints.contains(&SlashHint::Only(DateOrder::MonthFirst));
             match (day_first, month_first) {
                 (true, true) => Err(PaypalCsvError::DateOrderConflict),
                 (true, false) => Ok(Some(DateOrder::DayFirst)),
                 (false, true) => Ok(Some(DateOrder::MonthFirst)),
+                (false, false) if hints.contains(&SlashHint::Neither) => {
+                    Ok(Some(DateOrder::DayFirst))
+                }
                 (false, false) => Err(PaypalCsvError::DateOrderAmbiguous),
             }
         }
