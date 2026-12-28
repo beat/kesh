@@ -240,7 +240,7 @@ describe('InvoiceForm — case d’autoliquidation (AC-1)', () => {
 			listContactsMock.mockResolvedValueOnce({ items: [contact], total: 1, offset: 0, limit: 50 });
 			// Choix sans frappe (patron d'`InvoiceForm.test.ts`) : blur, focus (recherche vide), option.
 			await fireEvent.blur(champ);
-			await fireEvent.focus(champ);
+			await fireEvent.click(champ);
 			await settle();
 			const option = container.querySelector('[role="option"]') as HTMLElement | null;
 			expect(option, 'la liste doit proposer le client').toBeTruthy();
@@ -368,7 +368,7 @@ describe('InvoiceForm — case d’autoliquidation, création (AC-1)', () => {
 		// Choisir un client (sans frappe : focus, puis option).
 		const champ = container.querySelector('input[role="combobox"]') as HTMLInputElement;
 		listContactsMock.mockResolvedValueOnce({ items: [CLIENT_CH], total: 1, offset: 0, limit: 50 });
-		await fireEvent.focus(champ);
+		await fireEvent.click(champ);
 		await settle();
 		await fireEvent.mouseDown(container.querySelector('[role="option"]')!);
 		await settle();

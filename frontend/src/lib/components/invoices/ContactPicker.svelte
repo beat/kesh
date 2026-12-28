@@ -9,6 +9,10 @@
   ou par une flèche). Règle reprise d'`AccountAutocomplete` (Story 36-1), avec
   ses différences : liste servie par le serveur (anti-rebond, réponse attendue
   avant qu'*Entrée* ne désigne), pas d'effacement (la facture exige un client).
+
+  #2300 : la liste s'ouvre à la frappe, au clic ou à la flèche, non au seul focus.
+  Le focus posé sur le premier champ en erreur laisse ainsi lire les erreurs
+  suivantes. Exception : un brouillon gardé (D4) rouvre ses propositions.
 -->
 <script lang="ts">
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -21,6 +25,7 @@
 		CLASSE_DESIGNEE,
 		CLASSE_SURVOL
 	} from '$lib/features/journal-entries/account-autocomplete-classes';
+	import { entreeDeComposition } from '$lib/shared/utils/composition';
 	import { onMount, untrack } from 'svelte';
 
 	type Props = {
@@ -47,6 +52,13 @@
 		 * parent le désigne. Distinct des ids ARIA internes (`$props.id()` ci-dessous).
 		 */
 		id?: string;
+		/**
+		 * Les clés que `FormField` donne à son contrôle (#2245), à étaler telles quelles :
+		 * `<ContactPicker {...control} …/>`. Absentes : aucun attribut.
+		 */
+		'aria-describedby'?: string;
+		'aria-invalid'?: 'true';
+		'aria-required'?: 'true';
 	};
 	let {
 		selected,
@@ -54,7 +66,10 @@
 		placeholder = undefined,
 		keepDraftOnBlur = false,
 		onDraftChange = undefined,
-		id = undefined
+		id = undefined,
+		'aria-describedby': ariaDescribedby = undefined,
+		'aria-invalid': ariaInvalid = undefined,
+		'aria-required': ariaRequired = undefined
 	}: Props = $props();
 
 	// ID unique par instance pour le pattern combobox ARIA (les IDs doivent
@@ -253,8 +268,8 @@
 	 */
 	function onEnter(e: KeyboardEvent) {
 		// Composition IME : cette Entrée valide le mot composé, pas le champ
-		// (`keyCode === 229` : WebKit, cf. `AccountAutocomplete`).
-		if (e.isComposing || e.keyCode === 229) return;
+		// (`keyCode === 229` : WebKit et claviers virtuels, #1239).
+		if (entreeDeComposition(e, draft !== null)) return;
 		// Touche maintenue : un seul geste.
 		if (e.repeat) {
 			e.preventDefault();
@@ -276,6 +291,16 @@
 		}
 		open = true;
 		if (!searching && results.length > 0) highlighted = 0;
+	}
+
+	/**
+	 * Ouvre la liste sans rien désigner (#1165), et la charge si elle est vide : avec le
+	 * brouillon gardé (D4), dont la réponse désigne le premier comme une frappe, `''` sinon.
+	 */
+	function ouvrir() {
+		open = true;
+		highlighted = -1;
+		if (results.length === 0 && !searching) runSearch((draft ?? '').trim());
 	}
 
 	function onKeydown(e: KeyboardEvent) {
@@ -330,14 +355,11 @@
 		value={query}
 		oninput={onInput}
 		onfocus={() => {
-			open = true;
-			// Ouvrir n'est pas désigner (#1165).
-			highlighted = -1;
-			// `!searching` : défense en profondeur, sans cas atteignable (un focus suit
-			// un `blur`, qui abandonne la recherche ; revue P1, A5). Le texte cherché
-			// est le brouillon gardé (D4), `''` sinon : la recherche d'un brouillon
-			// désigne le premier à son arrivée, comme une frappe.
-			if (results.length === 0 && !searching) runSearch((draft ?? '').trim());
+			// #2300 : le focus seul n'ouvre pas, sauf sur un brouillon gardé (D4).
+			if (draft !== null) ouvrir();
+		}}
+		onclick={() => {
+			if (!open) ouvrir();
 		}}
 		onblur={onBlur}
 		onkeydown={onKeydown}
@@ -349,6 +371,9 @@
 			? optionId(results[highlighted].id)
 			: undefined}
 		role="combobox"
+		aria-describedby={ariaDescribedby}
+		aria-invalid={ariaInvalid}
+		aria-required={ariaRequired}
 		autocomplete="off"
 	/>
 	{#if open}

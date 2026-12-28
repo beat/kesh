@@ -1788,7 +1788,7 @@ describe('InvoiceForm — le client choisi n’est plus écrasé par un chargeme
 	/** Choix SANS frappe : focus du champ (recherche vide), puis clic sur l'option. */
 	async function choisirSansTaper(container: HTMLElement, champ: HTMLInputElement) {
 		listContactsMock.mockResolvedValueOnce({ items: [CHOISI], total: 1, offset: 0, limit: 50 });
-		await fireEvent.focus(champ);
+		await fireEvent.click(champ);
 		await settle();
 		const option = container.querySelector('[role="option"]') as HTMLElement | null;
 		expect(option, 'la liste doit proposer le client').toBeTruthy();
@@ -2606,7 +2606,7 @@ describe('InvoiceForm — création : une réponse perdue (75-2, #1354)', () => 
 	async function choisir(container: HTMLElement, c: ContactResponse) {
 		const champ = container.querySelector('input[role="combobox"]') as HTMLInputElement;
 		listContactsMock.mockResolvedValueOnce({ items: [c], total: 1, offset: 0, limit: 50 });
-		await fireEvent.focus(champ);
+		await fireEvent.click(champ);
 		await settle();
 		const option = container.querySelector('[role="option"]') as HTMLElement | null;
 		expect(option, 'la liste doit proposer le client').toBeTruthy();

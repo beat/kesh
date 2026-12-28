@@ -424,3 +424,14 @@ describe('Story 86-2 — code d’activité au sélecteur', () => {
 		expect(activitesApi.listVatActivities).not.toHaveBeenCalled();
 	});
 });
+
+// #1239 — *Entrée* en keyCode 229 hors composition (clavier virtuel).
+describe('VatCodeSelect — Entrée en keyCode 229 (#1239)', () => {
+	it('une recherche affichée ne laisse pas partir le formulaire, et rien n’est choisi', async () => {
+		render(Harness, { codes: JEU });
+		await fireEvent.click(champ());
+		await fireEvent.input(champ(), { target: { value: 'normal' } });
+		expect(await fireEvent.keyDown(champ(), { key: 'Enter', keyCode: 229 })).toBe(false);
+		expect(choix()).toEqual([]);
+	});
+});

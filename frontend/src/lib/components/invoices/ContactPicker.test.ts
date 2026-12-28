@@ -94,6 +94,12 @@ async function focus(el: HTMLInputElement) {
 	await tick();
 }
 
+/** Un clic réel : le focus, puis `click`. */
+async function cliquer(el: HTMLInputElement) {
+	await focus(el);
+	await fireEvent.click(el);
+}
+
 async function quitter(el: HTMLInputElement) {
 	el.blur();
 	await tick();
@@ -139,10 +145,10 @@ function option(container: HTMLElement, nom: string): HTMLElement {
 	return o;
 }
 
-/** Monte, prend le focus et laisse arriver la recherche du focus. */
+/** Monte, clique dans le champ (focus, puis ouverture, #2300) et laisse arriver la recherche. */
 async function focusPose(selected: ContactResponse | null = DUPONT) {
 	const m = monter(selected);
-	await focus(m.input);
+	await cliquer(m.input);
 	await laisser();
 	return m;
 }
@@ -254,7 +260,7 @@ describe('ContactPicker — Entrée (D2)', () => {
 		await taper(input, 'Ma');
 		await quitter(input);
 		await laisser(ANTI_REBOND);
-		await focus(input);
+		await cliquer(input);
 		await laisser(); // réponse de la recherche du focus
 		await bas(input);
 		expect(await entree(input)).toBe(false);
@@ -284,7 +290,7 @@ describe('ContactPicker — Entrée (D2)', () => {
 		await quitter(input);
 		m.tenir([MARTIN]);
 		await laisser();
-		await focus(input);
+		await cliquer(input);
 		await laisser();
 		expect(designees(container)).toEqual([]);
 		await entree(input);
@@ -314,7 +320,7 @@ describe('ContactPicker — Entrée (D2)', () => {
 		await saisir(input, 'Ma'); // en vol
 		await taper(input, 'Mar');
 		await quitter(input);
-		await focus(input);
+		await cliquer(input);
 		expect(listContactsMock).toHaveBeenLastCalledWith(expect.objectContaining({ search: '' }));
 		await laisser();
 		expect(liste(container)?.textContent).not.toContain('Chargement…');
@@ -359,8 +365,14 @@ describe('ContactPicker — Entrée (D2)', () => {
 		const { input, onSelect } = await focusPose(DUPONT);
 		await saisir(input, 'Ma');
 		expect(await entree(input, { isComposing: true })).toBe(true);
-		expect(await entree(input, { keyCode: 229 } as KeyboardEventInit)).toBe(true);
+		// #1239 : 229 hors composition, un brouillon affiché ne laisse pas partir le formulaire.
+		expect(await entree(input, { keyCode: 229 } as KeyboardEventInit)).toBe(false);
 		expect(onSelect).not.toHaveBeenCalled();
+	});
+
+	it('h-bis. (#1239) keyCode 229 sur un champ non touché : Entrée non interceptée', async () => {
+		const { input } = await focusPose(DUPONT);
+		expect(await entree(input, { keyCode: 229 } as KeyboardEventInit)).toBe(true);
 	});
 
 	it('h. touche maintenue (repeat) : Entrée empêchée, rien choisi', async () => {
@@ -400,7 +412,7 @@ describe('ContactPicker — la désignation (D3)', () => {
 		await quitter(input);
 		m.tenir([DUPONT, MARTIN]);
 		await laisser();
-		await focus(input);
+		await cliquer(input);
 		await laisser();
 		expect(options(container).length).toBeGreaterThan(0);
 		expect(designees(container)).toEqual([]);
@@ -699,5 +711,65 @@ describe('ContactPicker — flèche maintenue sur une liste vide (#1240)', () =>
 		await bas(input);
 		await laisser();
 		expect(listContactsMock.mock.calls.length).toBe(avant + 1);
+	});
+});
+
+// ── #2300, #2245 ───────────────────────────────────────────────────────────
+
+describe('ContactPicker — la liste ne s’ouvre pas au seul focus (#2300)', () => {
+	it('focus seul : liste fermée, aucune recherche ; Entrée laisse partir', async () => {
+		const { input, container } = monter(null);
+		await focus(input);
+		await laisser();
+		expect(liste(container)).toBeNull();
+		expect(input.getAttribute('aria-expanded')).toBe('false');
+		expect(listContactsMock).not.toHaveBeenCalled();
+		expect(await entree(input)).toBe(true);
+	});
+
+	it('au clic, à la flèche et à la frappe, elle s’ouvre', async () => {
+		const a = monter(null);
+		await cliquer(a.input);
+		await laisser();
+		expect(options(a.container)).toHaveLength(3);
+		expect(designees(a.container)).toEqual([]);
+		cleanup();
+
+		const b = monter(null);
+		await focus(b.input);
+		await bas(b.input);
+		await laisser();
+		expect(designees(b.container)).toEqual(['Dupont SA']);
+		expect(await entree(b.input)).toBe(false);
+		expect(b.onSelect).toHaveBeenCalledWith(DUPONT);
+		cleanup();
+
+		const c = monter(null);
+		await focus(c.input);
+		await saisir(c.input, 'Mar');
+		expect(designees(c.container)).toEqual(['Martin Sàrl']);
+	});
+
+	it('un clic dans le champ ouvert garde l’option désignée ; fermé par Échap, il rouvre', async () => {
+		const { input, container } = await focusPose(DUPONT);
+		await bas(input);
+		await fireEvent.click(input);
+		expect(designees(container)).toEqual(['Dupont SA']);
+		await echap(input);
+		expect(liste(container)).toBeNull();
+		await fireEvent.click(input);
+		expect(liste(container)).not.toBeNull();
+		expect(designees(container)).toEqual([]);
+	});
+});
+
+describe('ContactPicker — les clés de FormField (#2245)', () => {
+	it('étalées, elles atteignent le champ ; absentes, aucun attribut', () => {
+		const cles = { 'aria-describedby': 'x-error', 'aria-invalid': 'true', 'aria-required': 'true' } as const;
+		const a = render(ContactPicker, { selected: null, onSelect: vi.fn(), id: 'x', ...cles });
+		for (const [k, v] of Object.entries(cles)) expect(a.getByRole('combobox').getAttribute(k)).toBe(v);
+		cleanup();
+		const b = render(ContactPicker, { selected: null, onSelect: vi.fn() });
+		for (const k of Object.keys(cles)) expect(b.getByRole('combobox').hasAttribute(k)).toBe(false);
 	});
 });
