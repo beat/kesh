@@ -3470,7 +3470,7 @@ pub(crate) async fn delete_in_tx(
     // Étape 3-quater (Story 25-2-b-zero, #443) : LIRE la borne du VERROU DE
     // PÉRIODE. Une écriture datée d'une période verrouillée ne disparaît pas —
     // sans quoi les totaux d'un trimestre déjà déclaré changeraient en silence,
-    // le rapport TVA se recalculant à la volée.
+    // le décompte de TVA d'une période non déposée se recalculant à la volée.
     //
     // ⚠️ Lecture NON verrouillante, pour la raison écrite à l'étape 0-bis de
     // `create_in_tx_inner`. Seuil INCLUSIF, le même qu'à la création.
