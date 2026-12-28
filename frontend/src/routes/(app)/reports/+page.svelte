@@ -23,6 +23,7 @@
 	import GroupingControls from '$lib/features/reports/GroupingControls.svelte';
 	import {
 		groupingParamsOf,
+		isNilRow,
 		readGroupingView,
 		sameGroupingParams,
 		toggleGroup,
@@ -415,7 +416,9 @@
 
 	function onToggleGroup(row: GroupedRowBase): void {
 		if (!activeGroupingView) return;
-		changeGrouping(toggleGroup(activeGroupingView, row.accountId, row.open === true, row.depth));
+		changeGrouping(
+			toggleGroup(activeGroupingView, row.accountId, row.open === true, row.depth, isNilRow(row)),
+		);
 	}
 
 	/**
