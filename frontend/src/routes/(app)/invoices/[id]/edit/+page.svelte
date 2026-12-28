@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { getInvoice } from '$lib/features/invoices/invoices.api';
 	import type { InvoiceResponse } from '$lib/features/invoices/invoices.types';
-	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { LINK_UNDERLINE_CLASS } from '$lib/shared/navigation/link-class';
 
@@ -22,7 +22,7 @@
 		try {
 			invoice = await getInvoice(id);
 		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+			errorMsg = errorMessageOf(err);
 		} finally {
 			loading = false;
 		}

@@ -48,6 +48,8 @@
 		canRevalue?: boolean;
 		/** Relire les contrôles (après une réévaluation ou une récupération de cours). */
 		onChecksChanged?: () => void;
+		/** La réévaluation de l'avis de K9 part, ou sa réponse est arrivée. */
+		onPostingChange?: (posting: boolean) => void;
 	}
 	let {
 		loadState,
@@ -55,8 +57,12 @@
 		onCreateFiscalYear,
 		canAct = false,
 		canRevalue = false,
-		onChecksChanged
+		onChecksChanged,
+		onPostingChange
 	}: Props = $props();
+
+	/** La réévaluation part : quitter le panneau perdrait son refus. */
+	let posting = $state(false);
 
 	function severityClass(c: ClosingCheck): string {
 		if (c.status === 'ok') return 'text-success';
@@ -336,7 +342,8 @@
 									{#if onCreateFiscalYear}
 										<button
 											type="button"
-											class="text-xs text-primary underline"
+											class="text-xs text-primary underline disabled:opacity-50"
+											disabled={posting}
 											data-testid="fiscal-year-checks-link-{check.code}"
 											onclick={onCreateFiscalYear}
 										>
@@ -409,6 +416,10 @@
 											mode="notice"
 											onPosted={() => onChecksChanged?.()}
 											onRatesFetched={() => onChecksChanged?.()}
+											onPostingChange={(v) => {
+												posting = v;
+												onPostingChange?.(v);
+											}}
 										/>
 									</div>
 								{/if}

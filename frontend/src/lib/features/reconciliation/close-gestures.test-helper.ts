@@ -37,3 +37,34 @@ export const GESTES_DE_FERMETURE: [string, (fenetre: HTMLElement) => Promise<voi
 	['Échap', echap],
 	['clic à côté', clicACote],
 ];
+
+/**
+ * Oublie les couches des fenêtres que les tests précédents du fichier ont démontées, une fois passé le
+ * minuteur qui les inscrit. À appeler avant de monter la page.
+ */
+export async function oublierCouches(): Promise<void> {
+	await new Promise((r) => setTimeout(r, 50));
+	(globalThis as unknown as { bitsDismissableLayers?: Map<unknown, unknown> }).bitsDismissableLayers?.clear();
+}
+
+/** La croix, ou un *Annuler* posé par `Dialog.Close`, s'il est actif. */
+export const croix = (fenetre: HTMLElement) =>
+	fenetre.querySelector<HTMLElement>('[data-slot="dialog-close"]:not([disabled])');
+
+/**
+ * #2328 — pendant l'envoi, ni Échap, ni un clic à côté, ni la croix, ni *Annuler* ne ferment la
+ * fenêtre. À appeler l'envoi en vol ; `annuler` est le bouton de renoncement de la fenêtre.
+ */
+export async function verifierRetenue(
+	fenetre: () => HTMLElement | null,
+	annuler: HTMLElement,
+): Promise<void> {
+	await waitFor(() => expect((annuler as HTMLButtonElement).disabled).toBe(true));
+	for (const [nom, geste] of GESTES_DE_FERMETURE) {
+		const ouverte = fenetre();
+		expect(ouverte, `la fenêtre est ouverte avant : ${nom}`).not.toBeNull();
+		await geste(ouverte as HTMLElement);
+		expect(fenetre(), `${nom} ne ferme pas pendant l'envoi`).not.toBeNull();
+	}
+	expect(croix(fenetre() as HTMLElement), 'pas de croix pendant l’envoi').toBeNull();
+}

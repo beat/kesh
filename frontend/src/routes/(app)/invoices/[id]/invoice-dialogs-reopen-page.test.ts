@@ -58,6 +58,7 @@ const validateMock = vi.fn();
 const deleteMock = vi.fn();
 const unvalidateMock = vi.fn();
 const refreezeMock = vi.fn();
+const createCreditNoteMock = vi.fn();
 vi.mock("$lib/features/invoices/invoices.api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$lib/features/invoices/invoices.api")>()),
   getInvoice: (id: number) => getInvoiceMock(id),
@@ -88,7 +89,7 @@ vi.mock("$lib/features/projects/projects.api", () => ({
   listProjects: vi.fn(async () => []),
 }));
 vi.mock("$lib/features/credit-notes/credit-notes.api", () => ({
-  createCreditNote: vi.fn(),
+  createCreditNote: (req: unknown) => createCreditNoteMock(req),
 }));
 
 import Page from "./+page.svelte";
@@ -151,6 +152,8 @@ interface Dialogue {
   confirm: string;
   cancel: string;
   erreur: string;
+  /** #2328 — pendant l'envoi, rien ne ferme cette fenêtre (cas à part, en fin de fichier). */
+  retenue?: true;
 }
 
 const dialogues: Dialogue[] = [
@@ -190,6 +193,7 @@ const dialogues: Dialogue[] = [
     confirm: "invoice-pdf-refreeze-confirm",
     cancel: "invoice-pdf-refreeze-cancel",
     erreur: "invoice-pdf-refreeze-error",
+    retenue: true,
   },
 ];
 
@@ -247,7 +251,7 @@ for (const d of dialogues) {
       expect(r.queryByTestId(d.erreur)).toBeNull();
     });
 
-    it("confirmer, Échap pendant l'envoi, refus reçu dialogue fermé, réouverture : plus de message (mutations : effacement dans Annuler ou à la fermeture seulement, au lieu de l'ouvreur)", async () => {
+    it.skipIf(d.retenue)("confirmer, Échap pendant l'envoi, refus reçu dialogue fermé, réouverture : plus de message (mutations : effacement dans Annuler ou à la fermeture seulement, au lieu de l'ouvreur)", async () => {
       let reject: (e: unknown) => void = () => {};
       d.mock.mockReturnValue(new Promise((_, rej) => (reject = rej)));
       const r = render(Page);
@@ -570,6 +574,62 @@ describe("fiche facture — annuler un rappel, un règlement : la fenêtre atten
       expect((r.getByTestId(c.confirm) as HTMLButtonElement).disabled).toBe(true);
       await fermerParEchap(r, c.confirm);
       expect(c.mock).toHaveBeenCalledTimes(1);
+    });
+  }
+});
+
+// #2328 — « Refiger » et « Créer un avoir » n'écrivent un refus que dans leur fenêtre : elle attend la
+// réponse. Le clic au dehors, que jsdom rend mal, n'est pas prouvé ici.
+describe("fiche facture — refiger, créer un avoir : la fenêtre attend la réponse (#2328)", () => {
+  const refiger = dialogues.find((d) => d.retenue) as Dialogue;
+  const fenetres: Dialogue[] = [
+    refiger,
+    {
+      nom: "Créer un avoir",
+      role: "Comptable",
+      statut: "validated",
+      mock: createCreditNoteMock,
+      prepare: async () => {},
+      ouvreur: "invoice-credit-note-button",
+      confirm: "invoice-credit-note-confirm",
+      cancel: "invoice-credit-note-close",
+      erreur: "invoice-credit-note-error",
+    },
+  ];
+  const croix = (r: Rendered, confirm: string) =>
+    r
+      .getByTestId(confirm)
+      .closest('[data-slot="dialog-content"]')
+      ?.querySelector('[data-slot="dialog-close"]') ?? null;
+
+  for (const d of fenetres) {
+    it(`${d.nom} : ni Échap, ni croix, ni *Annuler* pendant l'envoi ; le refus se lit ; Échap ferme ensuite et le bouton rouvre sans message (mutations : Échap non retenu, croix laissée, *Annuler* actif)`, async () => {
+      auth.currentUser = { role: d.role, username: "u", userId: "1" };
+      getInvoiceMock.mockResolvedValue(invoice(d.statut));
+      let refuser: (e: unknown) => void = () => {};
+      d.mock.mockReturnValueOnce(new Promise((_, rej) => (refuser = rej)));
+      const r = render(Page);
+      await d.prepare(r);
+      await ouvrir(r, d);
+      expect(croix(r, d.confirm)).not.toBeNull();
+      await fireEvent.click(r.getByTestId(d.confirm));
+      await waitFor(() =>
+        expect((r.getByTestId(d.confirm) as HTMLButtonElement).disabled).toBe(true),
+      );
+      await fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      await new Promise((done) => setTimeout(done, 30));
+      expect(r.queryByTestId(d.confirm)).not.toBeNull();
+      expect(croix(r, d.confirm)).toBeNull();
+      expect((r.getByTestId(d.cancel) as HTMLButtonElement).disabled).toBe(true);
+
+      refuser({ code: "VALIDATION_ERROR", status: 400, message: REFUS });
+      expect((await r.findByTestId(d.erreur)).textContent).toContain(REFUS);
+      await waitFor(() => expect(croix(r, d.confirm)).not.toBeNull());
+
+      await fermerParEchap(r, d.confirm);
+      await ouvrir(r, d);
+      expect(r.queryByTestId(d.erreur)).toBeNull();
+      expect(d.mock).toHaveBeenCalledTimes(1);
     });
   }
 });

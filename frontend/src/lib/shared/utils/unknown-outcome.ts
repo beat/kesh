@@ -107,6 +107,11 @@ export function isUnknownOutcomeOrUnreadable(err: unknown): boolean {
  * base que le serveur accepte deux fois (même niveau, même jour), et un 5xx peut suivre le
  * `COMMIT`. La fenêtre se ferme et l'avis renvoie à l'historique de la fiche. L'**envoi** d'un
  * rappel par e-mail, lui, garde la règle étroite ({@link isUnknownOutcomeOrUnreadable}) : ne pas les unifier.
+ *
+ * Story 123-7 (#1360, #1372) — les créations sans clé unique au paramétrage : clé d'API, clé MCP,
+ * personne de contact, niveau de rappel. Un avis renvoie à la liste relue ; le formulaire reste
+ * ouvert, sauf celui de la clé d'API, qui masquerait *Révoquer*. *Régler des factures* l'emploie
+ * aussi : la fenêtre reste ouverte, et sa fermeture fait relire la liste.
  */
 export function isSettlementOutcomeUnknown(err: unknown): boolean {
 	if (!isApiError(err)) return true;

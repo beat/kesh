@@ -2088,7 +2088,12 @@ const ATTENDU = {
 	// Relecture P1 de la Story 123-6 : la recherche en cours, les exercices illisibles = **6776**.
 	// Passe ciblée de la même story : les comptes clos, le message d'après l'archivage = **6778**, puis le titre affirmatif de ce message = **6779**.
 	// Réunion du lot 3F dans l'Epic 123 : les deux côtés gardés, 6771 + 19 = **6790**.
-	sitesTotal: 6790,
+	// Story 123-7 : + 7 = **6767**, relevé par la garde — facture non relue (× 2, #644), rappel non tenté (#2275), clé
+	// créée sans réponse (× 2, #1360, #1372), enregistrement sans réponse (× 2, #1372).
+	// Relecture P1 de la 123-7 : + 1, la marche à suivre d'une règle périmée (#1373) = **6768**.
+	// Passe finale de la 123-7 : + 2, *Réessayer* des règles, et l'issue inconnue d'une réévaluation = **6770**.
+	// Réunion du lot 3G dans l'Epic 123 : les deux côtés gardés, 6790 + 10 = **6800**.
+	sitesTotal: 6800,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -2434,9 +2439,10 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
  * `:64` → `:65` le 2026-12-07, fusion de la v0.25.0 : l'import unique de la 89-7 (#1933), par
  * `$lib/features/vat-rates`, garde le commentaire de la tva1-2b, une ligne de plus ; `:65` →
  * `:70` le 2026-12-13, Story 85-4b (AC-18) : import de `formatSwissRate` et commentaire du taux
- * passé au gabarit `product-vat-*`, relevé par la garde.)
+ * passé au gabarit `product-vat-*`, relevé par la garde ; `:70` → `:71` le 2026-12-28, Story 123-7 :
+ * import d'`errorMessageOf`.)
  */
-const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:70';
+const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:71';
 
 /**
  * ⚠️ **QUATRIÈME ensemble ouvert, de la même sorte que le troisième** (Story tva1-1b, #394) :

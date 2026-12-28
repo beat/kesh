@@ -7,6 +7,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { toast } from 'svelte-sonner';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { integerOf, type NumberInputValue } from '$lib/shared/utils/number-input';
 	import {
@@ -263,6 +264,7 @@
 	}
 
 	async function submitForm() {
+		if (submitting) return; // #1372 : deux clics avant que le bouton ne se désactive
 		formError = '';
 		// Un champ vidé est `null` : `Number(null)` vaudrait 0 et s'enregistrerait (#1761).
 		const delay = integerOf(fDelay);
@@ -298,6 +300,13 @@
 				toast.error(i18nMsg('dunning-conflict', 'Le niveau a été modifié entre-temps, rechargé.'));
 				await load();
 				mode = { kind: 'none' };
+			} else if (mode.kind === 'create' && isSettlementOutcomeUnknown(e)) {
+				// #1372 : le numéro suit le dernier niveau ; un second clic en ajouterait un autre.
+				formError = i18nMsg(
+					'common-create-unknown-outcome',
+					'Kesh n’a pas confirmé l’enregistrement : il a peut-être abouti. Attendez une minute, rechargez la page et vérifiez la liste avant de recommencer.',
+				);
+				await load();
 			} else {
 				formError = isApiError(e) ? e.message : i18nMsg('dunning-form-error', 'Échec de l’enregistrement.');
 			}
@@ -381,6 +390,10 @@
 	{#if loading}
 		<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 	{:else if loadError}
+		<!-- #1372 : l'avis d'un ajout sans réponse survit à une relecture en échec. -->
+		{#if formError}
+			<p class="text-sm text-error" data-testid="dunning-form-error" role="alert">{formError}</p>
+		{/if}
 		<p class="text-sm text-error" data-testid="dunning-load-error" role="alert">{loadError}</p>
 	{:else}
 		<!-- Période de grâce -->

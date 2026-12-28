@@ -33,6 +33,7 @@
 		fetchInvoicePdf,
 	} from '$lib/features/invoices/invoices.api';
 	import { pdfErrorMessage } from '$lib/shared/utils/pdf-error';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
@@ -567,8 +568,9 @@
 		try {
 			const relue = await rereadInvoiceAndReminders();
 			if (relue.version !== versionAvant) clearSettleNotice();
-		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+		} catch {
+			// #644 : un avis, non `errorMsg`, qui remplacerait toute la fiche.
+			notifyError(i18nMsg('invoice-reread-failed', 'La facture n’a pas pu être relue : rechargez la page.'));
 		}
 		await loadSettlements();
 	}
@@ -661,7 +663,7 @@
 		try {
 			invoice = await getInvoice(id);
 		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+			errorMsg = errorMessageOf(err);
 		} finally {
 			loading = false;
 		}
@@ -1138,8 +1140,9 @@
 		try {
 			// Story 67-1b (D35) : la facture avec l'historique des rappels.
 			await rereadInvoiceAndReminders();
-		} catch (err) {
-			if (isApiError(err)) errorMsg = err.message;
+		} catch {
+			// #644 : un avis, non `errorMsg`, qui remplacerait toute la fiche.
+			notifyError(i18nMsg('invoice-reread-failed', 'La facture n’a pas pu être relue : rechargez la page.'));
 		}
 		await loadSettlements();
 	}
@@ -2597,7 +2600,12 @@
 			if (!o) refreezeError = '';
 		}}
 	>
-		<Dialog.Content>
+		<!-- #2328 : pendant l'envoi, rien ne ferme : le refus ne se lit qu'ici. -->
+		<Dialog.Content
+			escapeKeydownBehavior={refreezeSubmitting ? 'ignore' : 'close'}
+			interactOutsideBehavior={refreezeSubmitting ? 'ignore' : 'close'}
+			showCloseButton={!refreezeSubmitting}
+		>
 			<Dialog.Header>
 				<Dialog.Title>
 					{i18nMsg('invoice-pdf-refreeze-title', 'Refiger le document ?')}
@@ -2628,6 +2636,7 @@
 			<Dialog.Footer>
 				<Button
 					variant="outline"
+					disabled={refreezeSubmitting}
 					data-testid="invoice-pdf-refreeze-cancel"
 					onclick={() => (refreezeOpen = false)}
 				>
@@ -3080,7 +3089,12 @@
 			if (!o) creditNoteError = '';
 		}}
 	>
-		<Dialog.Content>
+		<!-- #2328 : comme *Refiger*, la fenêtre attend la réponse. -->
+		<Dialog.Content
+			escapeKeydownBehavior={creditNoteSubmitting ? 'ignore' : 'close'}
+			interactOutsideBehavior={creditNoteSubmitting ? 'ignore' : 'close'}
+			showCloseButton={!creditNoteSubmitting}
+		>
 			<Dialog.Header>
 				<Dialog.Title>{i18nMsg('credit-notes-create-button', 'Créer un avoir')}</Dialog.Title>
 			</Dialog.Header>
@@ -3137,6 +3151,7 @@
 						creditNoteOpen = false;
 						creditNoteError = '';
 					}}
+					disabled={creditNoteSubmitting}
 					data-testid="invoice-credit-note-close"
 				>
 					{creditNoteBlockedBySettlement
