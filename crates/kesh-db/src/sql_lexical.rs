@@ -295,6 +295,42 @@ pub fn tables_nommees(statement: &str) -> Vec<String> {
     tables
 }
 
+/// Les `(verbe, table)` d'écriture qu'un texte porte sur l'une des `tables`, le verbe
+/// **où qu'il soit** (un littéral peut le porter après un fragment) : pour chaque verbe
+/// d'écriture, au mot entier, la suite du texte est jugée comme un statement par
+/// [`est_ecriture`] et [`tables_nommees`]. Sont donc vus `INSERT` sans `INTO`,
+/// `DELETE alias FROM`, `UPDATE … JOIN`, les modificateurs (`IGNORE`, `LOW_PRIORITY`…)
+/// et `TRUNCATE`. Employé par les inventaires des écrivains de `kesh-api` (#2015).
+pub fn ecritures_du_texte<'t>(texte: &str, tables: &[&'t str]) -> Vec<(&'static str, &'t str)> {
+    let octets = texte.as_bytes();
+    let est_mot = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < octets.len() {
+        if !est_mot(octets[i]) || (i > 0 && est_mot(octets[i - 1])) {
+            i += 1;
+            continue;
+        }
+        let mut fin = i;
+        while fin < octets.len() && est_mot(octets[fin]) {
+            fin += 1;
+        }
+        let mot = &texte[i..fin];
+        let suite = &texte[i..];
+        if let Some(verbe) = VERBES_ECRITURE.iter().find(|v| mot.eq_ignore_ascii_case(v))
+            && est_ecriture(suite)
+        {
+            for nom in tables_nommees(suite) {
+                if let Some(table) = tables.iter().find(|t| nom.eq_ignore_ascii_case(t)) {
+                    out.push((*verbe, *table));
+                }
+            }
+        }
+        i = fin;
+    }
+    out
+}
+
 /// Les colonnes affectées par le premier `SET` d'un statement (hors
 /// parenthèses), alias retirés et en minuscules ; `None` sans `SET`. Les
 /// virgules à l'intérieur de parenthèses (`COALESCE(a, b)`) ne séparent pas
@@ -423,6 +459,32 @@ mod tests {
             Some(vec!["a".into(), "d".into()])
         );
         assert_eq!(colonnes_du_set("INSERT INTO t VALUES (1)"), None);
+    }
+
+    #[test]
+    fn ecritures_d_un_texte() {
+        const T: [&str; 2] = ["lots_x", "comptes_x"];
+        for (sql, attendu) in [
+            ("INSERT lots_x (a) VALUES (1)", &[("INSERT", "lots_x")][..]),
+            (
+                "DELETE l FROM lots_x l WHERE l.id = 1",
+                &[("DELETE", "lots_x")],
+            ),
+            (
+                "UPDATE autres_x a JOIN lots_x l ON l.id = a.id SET l.k = 1",
+                &[("UPDATE", "lots_x")],
+            ),
+            ("TRUNCATE TABLE `lots_x`", &[("TRUNCATE", "lots_x")]),
+            (
+                "prose, puis update low_priority COMPTES_X set a = 1",
+                &[("UPDATE", "comptes_x")],
+            ),
+            ("SELECT a FROM lots_x FOR UPDATE", &[]),
+            ("INSERT INTO autres_x SELECT a FROM lots_x", &[]),
+            ("INSERT INTO lots_x_archive VALUES (1)", &[]),
+        ] {
+            assert_eq!(ecritures_du_texte(sql, &T), attendu, "{sql}");
+        }
     }
 
     #[test]

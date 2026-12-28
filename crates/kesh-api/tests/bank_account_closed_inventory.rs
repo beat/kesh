@@ -6,9 +6,9 @@
 //! d'étranglement du dépôt ; ce test tient l'**inventaire clos** de ces
 //! points. Il lit les sources de production de `crates/kesh-db/src/` et
 //! `crates/kesh-api/src/` — **hors** blocs `#[cfg(test)]` et **hors**
-//! commentaires —, extrait tout littéral qui porte une instruction `INSERT
-//! [IGNORE] INTO`, `REPLACE INTO`, `UPDATE` ou `DELETE FROM` visant l'une des
-//! sept tables (`bank_imports`, `bank_transactions`, `payment_batches`,
+//! commentaires —, extrait tout littéral qui porte une instruction d'écriture
+//! (`INSERT`, `REPLACE`, `UPDATE`, `DELETE`, `TRUNCATE`, toutes formes :
+//! `kesh_db::sql_lexical`) visant l'une des sept tables (`bank_imports`, `bank_transactions`, `payment_batches`,
 //! `payment_batch_items`, `invoice_settlements`, `supplier_invoices`,
 //! `bank_accounts`), la rattache à sa fonction englobante, et exige que chaque
 //! couple `(fichier, fonction)` figure au [`REGISTRE`] avec un statut. Diff
@@ -477,54 +477,11 @@ const APPELANTS_REGLEMENT: &[(&str, &str, Statut)] = &[
     ),
 ];
 
-/// Modificateurs qui peuvent séparer le verbe de `INTO` / `FROM` ou de la
-/// table (`INSERT IGNORE INTO`, `UPDATE LOW_PRIORITY t`, `DELETE QUICK FROM`).
-const MODIFICATEURS: [&str; 5] = [
-    "IGNORE",
-    "LOW_PRIORITY",
-    "HIGH_PRIORITY",
-    "DELAYED",
-    "QUICK",
-];
-
-/// Les `(verbe, table)` d'écriture qu'un texte porte, sur l'une des
-/// [`TABLES`] — insensible à la casse, blancs et échappements compris.
+/// Les `(verbe, table)` d'écriture qu'un texte porte sur l'une des [`TABLES`]
+/// (classeur du dépôt, `kesh_db::sql_lexical`, #2015 : `INSERT` sans `INTO`,
+/// `DELETE alias FROM`, `UPDATE … JOIN` et `TRUNCATE` compris).
 fn ecritures_du_texte(texte: &str) -> Vec<(&'static str, &'static str)> {
-    let mots: Vec<String> = texte
-        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-        .filter(|m| !m.is_empty())
-        .map(|m| m.to_ascii_uppercase())
-        .collect();
-    let mut out = Vec::new();
-    for (n, mot) in mots.iter().enumerate() {
-        let (verbe, liaison): (&'static str, Option<&str>) = match mot.as_str() {
-            "INSERT" => ("INSERT", Some("INTO")),
-            "REPLACE" => ("REPLACE", Some("INTO")),
-            "DELETE" => ("DELETE", Some("FROM")),
-            "UPDATE" => ("UPDATE", None),
-            _ => continue,
-        };
-        let mut i = n + 1;
-        while mots
-            .get(i)
-            .is_some_and(|m| MODIFICATEURS.contains(&m.as_str()))
-        {
-            i += 1;
-        }
-        if let Some(l) = liaison {
-            if mots.get(i).map(String::as_str) != Some(l) {
-                continue;
-            }
-            i += 1;
-        }
-        if let Some(table) = mots
-            .get(i)
-            .and_then(|m| TABLES.iter().find(|t| m.eq_ignore_ascii_case(t)))
-        {
-            out.push((verbe, *table));
-        }
-    }
-    out
+    kesh_db::sql_lexical::ecritures_du_texte(texte, &TABLES)
 }
 
 /// Un site d'écriture : `(fichier, fonction, extrait)`.
@@ -692,7 +649,10 @@ fn every_bank_account_writer_is_classified() {
     // Story 87-3a (revue P1, M-1) : 49 → 50 — l'`UPDATE supplier_invoices` de
     // `vat_mode_transitions::incrementer_la_version_in` (sortie d'`ecrire_in_tx` à la
     // Story 87-7a), qui n'incrémente que la version.
-    assert_eq!(sites.len(), 50, "sites vus :\n{}", detail.join("\n"));
+    // #2015 : 50 → 52 — le classeur commun voit `INSERT` sans `INTO`, donc aussi les deux
+    // messages d'invariant « … après INSERT bank_accounts » et « … après INSERT
+    // bank_imports », dans des fonctions déjà classées ; aucun écrivain neuf.
+    assert_eq!(sites.len(), 52, "sites vus :\n{}", detail.join("\n"));
 }
 
 /// Second inventaire (AC8, C-28-4-22) — chaque appelant du créateur de
@@ -996,6 +956,28 @@ fn the_diff_reports_both_directions_on_a_built_case() {
         "{sites:?}"
     );
     assert!(sites.iter().all(|(_, n, _)| n == "ecrit"));
+    // #2015 — les formes que le détecteur recopié ne voyait pas.
+    let formes = r#"
+        fn a() { let _ = "INSERT bank_imports (a) VALUES (?)"; }
+        fn b() { let _ = "DELETE t FROM bank_transactions t WHERE t.id = ?"; }
+        fn c() { let _ = "UPDATE autre o JOIN payment_batches b ON b.id = o.b SET b.x = 1"; }
+        fn d() { let _ = "TRUNCATE TABLE `bank_accounts`"; }
+    "#;
+    let vus: Vec<(String, String)> = sites_d_ecriture("x.rs", formes)
+        .into_iter()
+        .map(|(_, n, e)| (n, e))
+        .collect();
+    let attendus = [
+        ("a", "INSERT bank_imports"),
+        ("b", "DELETE bank_transactions"),
+        ("c", "UPDATE payment_batches"),
+        ("d", "TRUNCATE bank_accounts"),
+    ];
+    assert_eq!(
+        vus,
+        attendus.map(|(n, e)| (n.to_string(), e.to_string())),
+        "formes d'écriture de #2015"
+    );
     let couples: BTreeSet<(String, String)> = sites
         .iter()
         .map(|(f, n, _)| (f.clone(), n.clone()))
