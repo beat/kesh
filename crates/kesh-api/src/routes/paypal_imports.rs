@@ -121,6 +121,34 @@ pub struct SkippedLines {
     pub neutral_pairs: usize,
 }
 
+/// Nombre de lignes non terminées détaillées à la trace d'audit (#1473).
+const AUDIT_NOT_COMPLETED_MAX: usize = 100;
+
+impl SkippedLines {
+    /// Ces lignes pour la **trace d'audit** d'un import ou d'un téléchargement
+    /// (#1473) : au plus [`AUDIT_NOT_COMPLETED_MAX`] lignes non terminées, leurs
+    /// textes coupés, et leur nombre total (`notCompletedTotal`). La taille de
+    /// la trace ne dépend plus du fichier ; la réponse, elle, les rend toutes.
+    pub fn audit_details(&self) -> serde_json::Value {
+        let listed: Vec<NotCompletedLine> = self
+            .not_completed
+            .iter()
+            .take(AUDIT_NOT_COMPLETED_MAX)
+            .map(|l| NotCompletedLine {
+                transaction_id: truncate_chars(&l.transaction_id, TXID_COLUMN_MAX_CHARS),
+                kind: truncate_chars(&l.kind, PROVIDER_TYPE_MAX_CHARS),
+                status: truncate_chars(&l.status, PROVIDER_TYPE_MAX_CHARS),
+            })
+            .collect();
+        serde_json::json!({
+            "notCompleted": listed,
+            "notCompletedTotal": self.not_completed.len(),
+            "memo": self.memo,
+            "neutralPairs": self.neutral_pairs,
+        })
+    }
+}
+
 /// Réponse `201` de l'import (AC-6).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -395,7 +423,7 @@ pub async fn create(
     audit_details.insert("provider".into(), serde_json::json!(PROVIDER_PAYPAL));
     audit_details.insert("provider_account".into(), serde_json::json!(form.account));
     audit_details.insert("filename".into(), serde_json::json!(form.filename));
-    audit_details.insert("skipped".into(), serde_json::json!(ventilation.skipped));
+    audit_details.insert("skipped".into(), ventilation.skipped.audit_details());
     let request = ImportRequest {
         provider: PROVIDER_PAYPAL,
         account: &form.account,
