@@ -811,8 +811,8 @@ const ATTENDU = {
 	// fichiers touchés par la branche — `routes/onboarding/+page.svelte` 59 → 60 (+1 S1,
 	// `onboarding-language-error` au lieu du littéral ; +1 indication du pays,
 	// `onboarding-field-country-hint` ; −1 `onboarding-finalize-error`, écrit une fois au lieu
-	// de deux dans `reportFinalizeError`) ; `shared/utils/error-message.ts` 1 → 1. Que des
-	// littéraux : les autres compteurs inchangés.
+	// de deux dans `reportFinalizeError`) ; `shared/utils/error-message.ts` 1 → 2
+	// (écrit « 1 → 1 » jusqu'au 2026-12-28, #833). Que des littéraux : les autres compteurs inchangés.
 	// Story v017-3b (#687, 2026-10-30) : **2619 → 2623** (+4), recompté par le même `grep` aux
 	// deux bornes (`899f564a` → HEAD de la branche), périmètre : les fichiers touchés —
 	// `supplier-invoice-form.ts` 16 → 17 (`-errors-line-not-in-centimes`),

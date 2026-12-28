@@ -99,12 +99,30 @@
 	// réseau, message vide). La garde `onboarding-catch-guard.test.ts` interdit le
 	// retour d'un `catch` sans liaison dans ce fichier.
 
+	/**
+	 * L'étape a déjà été franchie, dans un autre onglet par exemple (#833, E3) : après le motif
+	 * affiché, l'état est relu, et l'écran passe à l'étape réelle au lieu de rester sur un
+	 * formulaire que le serveur refusera toujours. Les autres refus ne relisent rien.
+	 */
+	async function relireSiEtapeFranchie(refus: unknown) {
+		if (!isApiError(refus) || refus.code !== 'ONBOARDING_STEP_ALREADY_COMPLETED') return;
+		try {
+			await onboardingState.fetchState();
+			if (onboardingState.stepCompleted >= 1) await loadI18nMessages();
+		} catch (err) {
+			toast.error(
+				errorMessageOf(err, msg('onboarding-state-load-error', "L'état de la configuration n'a pas pu être lu."))
+			);
+		}
+	}
+
 	async function chooseLanguage(lang: string) {
 		try {
 			await onboardingState.setLanguage(lang);
 			await loadI18nMessages();
 		} catch (err) {
 			toast.error(errorMessageOf(err, msg('onboarding-language-error', 'Erreur lors du choix de langue')));
+			await relireSiEtapeFranchie(err);
 		}
 	}
 
@@ -114,6 +132,7 @@
 			modeState.value = mode;
 		} catch (err) {
 			toast.error(errorMessageOf(err, msg('onboarding-mode-error', 'Erreur lors du choix de mode')));
+			await relireSiEtapeFranchie(err);
 		}
 	}
 
@@ -128,6 +147,7 @@
 			toast.error(
 				errorMessageOf(err, msg('onboarding-demo-load-error', 'Erreur lors du chargement des données de démo'))
 			);
+			await relireSiEtapeFranchie(err);
 			return;
 		} finally {
 			demoLoading = false;
@@ -162,6 +182,7 @@
 			toast.error(
 				errorMessageOf(err, msg('onboarding-setup-start-error', 'Erreur lors du démarrage de la configuration'))
 			);
+			await relireSiEtapeFranchie(err);
 		}
 	}
 
@@ -170,6 +191,7 @@
 			await onboardingState.setOrgType(orgType);
 		} catch (err) {
 			toast.error(errorMessageOf(err, msg('onboarding-org-type-error', 'Erreur lors du choix du type')));
+			await relireSiEtapeFranchie(err);
 		}
 	}
 
@@ -180,6 +202,7 @@
 			toast.error(
 				errorMessageOf(err, msg('onboarding-accounting-lang-error', 'Erreur lors du choix de la langue comptable'))
 			);
+			await relireSiEtapeFranchie(err);
 		}
 	}
 
@@ -235,6 +258,7 @@
 			toast.error(
 				errorMessageOf(err, msg('onboarding-address-save-error', 'Erreur lors de la sauvegarde des coordonnées'))
 			);
+			await relireSiEtapeFranchie(err);
 		}
 	}
 
@@ -584,6 +608,7 @@
 			toast.error(
 				errorMessageOf(err, msg('onboarding-bank-save-error', 'Erreur lors de la sauvegarde du compte bancaire'))
 			);
+			await relireSiEtapeFranchie(err);
 			return;
 		}
 		await finalizeAfterBankStep();
@@ -604,6 +629,7 @@
 			toast.error(
 				errorMessageOf(err, msg('onboarding-bank-skip-error', 'Erreur lors du saut du compte bancaire'))
 			);
+			await relireSiEtapeFranchie(err);
 			return;
 		}
 		await finalizeAfterBankStep();

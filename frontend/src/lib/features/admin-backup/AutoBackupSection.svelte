@@ -31,6 +31,7 @@
 	import { toast } from 'svelte-sonner';
 	import { Button } from '$lib/components/ui/button';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { integerOf, type NumberInputValue } from '$lib/shared/utils/number-input';
 	import { isUnknownOutcomeOrUnreadable } from '$lib/shared/utils/unknown-outcome';
@@ -82,10 +83,6 @@
 
 	const locale = $derived(i18nLocale());
 
-	function errorText(err: unknown, fallback: string): string {
-		return isApiError(err) && err.message ? err.message : fallback;
-	}
-
 	/** Remet le formulaire au réglage `value`, qui devient sa base. */
 	function resetForm(value: BackupSchedule): void {
 		enabled = value.enabled;
@@ -132,7 +129,7 @@
 	}
 
 	function loadErrorText(err: unknown): string {
-		return errorText(
+		return errorMessageOf(
 			err,
 			i18nMsg(
 				'admin-backup-auto-load-error',
@@ -157,7 +154,7 @@
 		try {
 			backups = await fetchServerBackups();
 		} catch (err) {
-			listError = errorText(
+			listError = errorMessageOf(
 				err,
 				i18nMsg(
 					'admin-backup-server-error',
@@ -205,7 +202,7 @@
 			if (isApiError(err) && err.status === 409 && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
 				conflict = true;
 			} else {
-				saveError = errorText(
+				saveError = errorMessageOf(
 					err,
 					i18nMsg('admin-backup-auto-save-error', "Le réglage n'a pas pu être enregistré."),
 				);
@@ -248,7 +245,7 @@
 				);
 				await reread();
 			} else {
-				runError = errorText(
+				runError = errorMessageOf(
 					err,
 					i18nMsg('admin-backup-auto-run-error', "La sauvegarde n'a pas pu être lancée."),
 				);
@@ -268,7 +265,7 @@
 			await downloadServerBackup(backup);
 		} catch (err) {
 			toast.error(
-				errorText(
+				errorMessageOf(
 					err,
 					i18nMsg('admin-backup-server-download-error', 'Le téléchargement a échoué.'),
 				),
