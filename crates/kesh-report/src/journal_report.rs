@@ -133,74 +133,49 @@ pub async fn generate(
     journal_filter: Option<Journal>,
     with_documents: bool,
 ) -> Result<JournalReport, ReportError> {
-    let (sql, has_filter) = if journal_filter.is_some() {
-        (
-            "SELECT
-                je.id AS entry_id,
-                je.entry_number,
-                je.entry_date,
-                je.journal,
-                je.description,
-                jel.account_id AS line_account_id,
-                a.number AS line_account_number,
-                a.name AS line_account_name,
-                jel.debit AS line_debit,
-                jel.credit AS line_credit,
-                jel.line_order,
-                a.currency AS line_account_currency,
-                jel.amount_currency AS line_amount_currency,
-                jel.exchange_rate AS line_exchange_rate,
-                jel.rate_source AS line_rate_source,
-                vc.code AS line_vat_code
-            FROM journal_entries je
-            INNER JOIN journal_entry_lines jel ON jel.entry_id = je.id
-            INNER JOIN accounts a ON a.id = jel.account_id
-            LEFT JOIN vat_codes vc ON vc.id = jel.vat_code_id AND vc.company_id = je.company_id
-            WHERE je.company_id = ?
-              AND je.fiscal_year_id = ?
-              AND je.entry_date BETWEEN ? AND ?
-              AND je.journal = ?
-            ORDER BY je.journal, je.entry_date ASC, je.entry_number ASC, jel.line_order ASC",
-            true,
-        )
+    // La clause du journal n'est écrite que demandée : pas de `? IS NULL OR …`,
+    // qui changerait le plan de la requête.
+    let filtre = if journal_filter.is_some() {
+        "AND je.journal = ?"
     } else {
-        (
-            "SELECT
-                je.id AS entry_id,
-                je.entry_number,
-                je.entry_date,
-                je.journal,
-                je.description,
-                jel.account_id AS line_account_id,
-                a.number AS line_account_number,
-                a.name AS line_account_name,
-                jel.debit AS line_debit,
-                jel.credit AS line_credit,
-                jel.line_order,
-                a.currency AS line_account_currency,
-                jel.amount_currency AS line_amount_currency,
-                jel.exchange_rate AS line_exchange_rate,
-                jel.rate_source AS line_rate_source,
-                vc.code AS line_vat_code
-            FROM journal_entries je
-            INNER JOIN journal_entry_lines jel ON jel.entry_id = je.id
-            INNER JOIN accounts a ON a.id = jel.account_id
-            LEFT JOIN vat_codes vc ON vc.id = jel.vat_code_id AND vc.company_id = je.company_id
-            WHERE je.company_id = ?
-              AND je.fiscal_year_id = ?
-              AND je.entry_date BETWEEN ? AND ?
-            ORDER BY je.journal, je.entry_date ASC, je.entry_number ASC, jel.line_order ASC",
-            false,
-        )
+        ""
     };
+    let sql = format!(
+        "SELECT
+            je.id AS entry_id,
+            je.entry_number,
+            je.entry_date,
+            je.journal,
+            je.description,
+            jel.account_id AS line_account_id,
+            a.number AS line_account_number,
+            a.name AS line_account_name,
+            jel.debit AS line_debit,
+            jel.credit AS line_credit,
+            jel.line_order,
+            a.currency AS line_account_currency,
+            jel.amount_currency AS line_amount_currency,
+            jel.exchange_rate AS line_exchange_rate,
+            jel.rate_source AS line_rate_source,
+            vc.code AS line_vat_code
+        FROM journal_entries je
+        INNER JOIN journal_entry_lines jel ON jel.entry_id = je.id
+        INNER JOIN accounts a ON a.id = jel.account_id
+        LEFT JOIN vat_codes vc ON vc.id = jel.vat_code_id AND vc.company_id = je.company_id
+        WHERE je.company_id = ?
+          AND je.fiscal_year_id = ?
+          AND je.entry_date BETWEEN ? AND ?
+          {filtre}
+        ORDER BY je.journal, je.entry_date ASC, je.entry_number ASC, jel.line_order ASC"
+    );
 
-    let mut query = sqlx::query_as::<_, RawJoinedRow>(sql)
+    let mut query = sqlx::query_as::<_, RawJoinedRow>(&sql)
         .bind(company_id)
         .bind(period.fiscal_year_id)
         .bind(period.start_date)
         .bind(period.end_date);
 
-    if has_filter && let Some(j) = &journal_filter {
+    if let Some(j) = &journal_filter {
         query = query.bind(j.as_str());
     }
 
