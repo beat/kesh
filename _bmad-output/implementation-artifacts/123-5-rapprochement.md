@@ -8,7 +8,7 @@ Status: review
 
 | Issue | Prio | Verdict |
 |---|---|---|
-| #838 | P3 | **risque accepté et documenté**, rejeu éprouvé ; l'issue peut se fermer |
+| #838 | P3 | **risque accepté et documenté**, rejeu éprouvé ; l'issue peut se fermer comme risque accepté |
 | #1038 | P3 | corrigée en partie : l'avertissement dit sa réserve |
 | #1235 | P3 | faite ; prémisse en partie fausse |
 | #568 | P3 | défaut confirmé ; à décider (contrat de l'API) |
@@ -35,9 +35,13 @@ Status: review
 - `crates/kesh-db/tests/reconciliation_cancel.rs` : `s123_5_derapprochements_croises_exercice_ancien_d_abord`, `…_exercice_recent_d_abord` (la seconde attend, aucun rejeu), `…_noms_inverses_cycle_rejoue` (le cycle se forme, tout finit).
 - `crates/kesh-api/tests/rejeu_interblocage_e2e.rs` : `s123_5_reconciliation_cancel_is_replayed_when_it_is_the_deadlock_victim` (la route, victime, est rejouée ; une seule contre-passation, une seule trace).
 
-**Limites des tests.** Règlements fournisseur seulement : le règlement client prend ses comptes dans le même ordre, lu au code. Deux départs au même instant ne sont pas joués ; un `1213` a été vu une fois ainsi au premier montage, avant tout compte bancaire, sur une paire de verrous non établie. Quand un des deux gestes défait le premier groupe lettré de la base, l'autre attend dès l'écriture de ses lignes, et le cycle ne se forme pas non plus ; le test écarte ce cas. Un délai d'attente dépassé (`1205`) n'est pas rejoué.
+**Limites des tests.** Règlements fournisseur seulement : le règlement client prend ses comptes dans le même ordre, lu au code. Deux départs au même instant ne sont pas joués ; un `1213` a été vu une fois ainsi au premier montage, avant tout compte bancaire, sur une paire de verrous non établie. Quand un des deux gestes défait le premier groupe lettré de la base, l'autre attend dès l'écriture de ses lignes, et le cycle ne se forme pas non plus ; le test écarte ce cas.
 
-**L'issue** peut se fermer : risque documenté, rejeu éprouvé.
+**Limite du rejeu.** Trois essais au plus. Après trois interblocages de suite, ou un délai d'attente dépassé (`1205`, jamais rejoué), l'utilisateur voit une erreur interne (500). Rien n'est écrit ; il refait le geste.
+
+**Texte de fermeture proposé.**
+
+> Risque accepté, non corrigé. Un test de course montre que le cycle peut se former : deux annulations de rapprochement croisées sur deux comptes bancaires, deux clôtures de compte en attente, et des exercices dont les noms ne suivent pas l'ordre des dates. La base le rompt et Kesh rejoue le geste ; rien n'est écrit deux fois. Après trois essais, l'utilisateur verrait une erreur interne, sans rien d'écrit, et referait le geste. Changer l'ordre des verrous toucherait toutes les contre-passations : le remède coûterait plus que le risque.
 
 ## #1038 : deux comptes bancaires au même compte du grand livre
 
@@ -45,26 +49,57 @@ Status: review
 
 **Tests.** `already-booked.test.ts`, `already-booked-i18n.test.ts`, `ReconciliationProposals.test.ts`, `LinkSettlementModal.test.ts`.
 
-**Reste à décider.** Départager vraiment les deux comptes : (a) n'annoncer que si les dates sont proches, (b) ne plus conseiller le rattachement dans ce cas. Lire le compte bancaire de l'écriture ne suffit pas : elle n'en porte pas. Recommandé : en rester à l'avertissement.
+Le reste est une question, ci-dessous.
 
 ## #1235 : gardes communes
 
 La fenêtre « Rattacher » avait déjà ses gardes contre une réponse tardive, et n'a pas de champ de recherche : rien à retarder. Elle emploie maintenant `createSessionGuard`, comme la fenêtre des règlements groupés. Couverte par les tests existants de la fenêtre.
 
-## Issues à décider
+## Questions pour Guy
 
-- **#568.** Un règlement qu'un exercice postérieur clos empêche d'annuler est annoncé annulable ; le refus ne vient qu'au clic. (a) L'annoncer, (b) en rester là. Recommandé : (a). Test vu rouge, ébauche gardée hors du dépôt. Portée de (a) :
-  - API : valeur neuve `LATER_FISCAL_YEAR_CLOSED` dans `cancelBlockedBy` (rapprochement, règlement client, règlement fournisseur) et dans `settlementCancelBlockedBy` ; `cancellable` passe de vrai à faux dans ce cas ;
-  - guide de l'API : l'« angle mort assumé » est à retirer ;
-  - écran : types fermés, textes dans quatre langues, et la phrase de la fenêtre « Rattacher » qui dit « sans que Kesh le voie » ;
-  - tests `predicateur_muet_*` de `filet_bilan_clos.rs`, à inverser.
-- **#827.** Un règlement passé sur l'ancien compte du grand livre d'un compte bancaire, ou saisi sur un autre compte bancaire, n'est pas proposé à sa transaction. (a) Lire aussi l'ancien compte, (b) offrir un geste de correction, (c) avertir au changement du compte lié. Recommandé : (c) d'abord, sur les deux écrans qui changent ce lien (`PATCH` et `PUT`). Cela prévient les cas neufs, sans réparer les règlements déjà passés ; pour eux, le manuel dit déjà quoi faire.
-- **#1842.** Un règlement ou un solde daté de la veille de la facture : le serveur l'accepte (un jour de tolérance), les deux fenêtres de l'écran le refusent ; le manuel décrit l'écart. (a) Un jour de tolérance partout, (b) aucune. Recommandé : (a), sans effet sur l'API ; le message « ne peut être antérieure à la date de facture » serait à récrire en quatre langues, et le manuel à accorder.
-- **#1034.** Une écriture déjà rapprochée de ses deux côtés n'est plus signalée à une troisième transaction du même montant. (a) Un compteur additif `fullyMatchedCount`, hors d'`entryCount`, et un simple avertissement, **borné à 7 jours** entre la transaction et l'écriture ; (b) en rester là. Sans borne, un virement mensuel du même montant serait signalé chaque mois. Recommandé : (a) avec la borne, sinon (b).
+**1. Annoncer d'avance une annulation impossible (#568, P3).** Quand un exercice postérieur est déjà clos, un règlement ne peut plus être annulé. Kesh l'annonce pourtant comme annulable, et ne refuse qu'au clic. Le cas ne vient que de données d'avant la v0.13.0.
+
+- (a) L'annoncer d'avance, avec le nom de l'exercice.
+- (b) En rester au refus au clic.
+- Recommandé : (a). Le refus au clic est déjà exact : si ces données anciennes n'existent plus, (b) suffit.
+
+**2. Un règlement passé sur un autre compte (#827, P3).** La transaction du relevé ne retrouve pas son règlement dans deux cas : le compte bancaire a été relié entre-temps à un autre compte du grand livre, ou le règlement a été saisi sur un autre compte bancaire.
+
+- (a) Chercher aussi sur l'ancien compte du grand livre. Kesh ne le conserve pas aujourd'hui : il faudrait un historique.
+- (b) Offrir un geste de correction.
+- (c) Avertir au moment de relier le compte bancaire à un autre compte.
+- Recommandé : (c), qui prévient le premier cas. Pour le second, et pour les règlements déjà passés, annuler et ressaisir, comme le dit le manuel.
+
+**3. Un règlement daté de la veille de la facture (#1842, P3).** L'écran le refuse ; l'API et le rapprochement bancaire l'acceptent, avec un jour de tolérance.
+
+- (a) Un jour de tolérance partout.
+- (b) Aucune tolérance ; l'API et le rapprochement refuseraient alors ce qu'ils acceptent.
+- Recommandé : (a).
+
+**4. Un virement déjà rapproché des deux côtés (#1034, P4).** Une troisième transaction du même montant arrive, et rien ne signale l'écriture de ce virement.
+
+- (a) Avertir, si la transaction est à 5 jours au plus de l'écriture : le délai déjà décidé le 2026-12-08 pour un montant identique déjà comptabilisé. Sans délai, un virement mensuel serait signalé chaque mois.
+- (b) En rester là.
+- Recommandé : (a).
+
+**5. Deux comptes bancaires reliés au même compte du grand livre (#1038, P3).** Kesh ne sait pas duquel des deux vient un virement. L'avertissement le dit maintenant et demande de vérifier la date et le libellé.
+
+- (a) S'en tenir à cet avertissement.
+- (b) Ne conseiller le rattachement que si les dates sont proches.
+- (c) Ne plus le conseiller dans ce cas.
+- Recommandé : (a).
+
+**Noms techniques, pour le développement**
+
+- #568 (a) : valeur neuve `LATER_FISCAL_YEAR_CLOSED` dans `cancelBlockedBy` (rapprochement, règlements client et fournisseur) et `settlementCancelBlockedBy` ; `cancellable` passe de vrai à faux ; « angle mort assumé » à retirer du guide de l'API ; types et textes de l'écran en quatre langues, phrase « sans que Kesh le voie » de la fenêtre « Rattacher » ; tests `predicteur_muet_*` de `filet_bilan_clos.rs` à inverser. Test vu rouge, ébauche hors du dépôt.
+- #827 (c) : le lien change par `PATCH` et par `PUT /bank-accounts/{id}`, donc sur deux écrans. (a) : `bank_accounts.journal_account_id` ne garde que le compte actuel ; un historique demande une migration.
+- #1842 (a) : aucun effet sur l'API ; deux messages à récrire en quatre langues (`invoice-error-settled-on-before-invoice-date`, `invoices-write-off-error-date-before-invoice`) et deux passages de `facturation.tex`.
+- #1034 (a) : champ additif `fullyMatchedCount`, hors d'`entryCount` ; délai `SAME_AMOUNT_WINDOW_DAYS`.
 
 ## Essais joués
 
 - #838 : `s123_5_` dans `reconciliation_cancel` et `rejeu_interblocage_e2e` : 4 passés, 0 échec. Le cycle s'y forme avec les noms d'exercice inversés : plus de quatre essais comptés pour quatre gestes.
+- #838, stabilité : les trois tests de `reconciliation_cancel`, dix fois de suite : 30 passés, 0 échec. L'index choisi par la base est contrôlé en tête du test du cycle.
 - #568 (ébauche non commitée) : test rouge, le motif `LATER_FISCAL_YEAR_CLOSED` n'est pas annoncé.
 - #1038 : correctif de l'écran retiré, 1 échec sur 3 ; rétabli, tout passe.
 - Écran, dossiers `reconciliation` et `shared/i18n` : 44 fichiers, 1198 passés, 0 échec.

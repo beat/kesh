@@ -1246,6 +1246,29 @@ async fn derapprochements_croises(pool: MySqlPool, premier_exercice_d_abord: boo
             .execute(&pool)
             .await
             .unwrap();
+        // Le cycle dépend de l'index que la base choisit pour
+        // `fiscal_years::find_open_covering_date` : le contrôler d'abord.
+        for (jour, attendu) in [
+            ("2019-06-03", "uq_fiscal_years_company_start_date"),
+            ("2026-06-03", "uq_fiscal_years_company_name"),
+        ] {
+            use sqlx::Row;
+            let plan = sqlx::query(&format!(
+                "EXPLAIN SELECT id, name FROM fiscal_years \
+                 WHERE company_id = {} AND start_date <= '{jour}' AND end_date >= '{jour}' \
+                 AND status = 'Open' LIMIT 1 FOR UPDATE",
+                seeded.company_id
+            ))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                plan.get::<Option<String>, _>("key").as_deref(),
+                Some(attendu),
+                "index de l'exercice du {jour} : sans lui, le cycle ne se forme pas ; \
+                 c'est le montage qui est à revoir, non le rejeu"
+            );
+        }
     }
     let premier = preparer(&pool, &seeded).await;
     let second_id = sqlx::query(
@@ -1335,8 +1358,8 @@ async fn derapprochements_croises(pool: MySqlPool, premier_exercice_d_abord: boo
     }
 
     let (c, u) = (seeded.company_id, seeded.admin_user_id);
-    // Un seul essai dans l'ordre des dates : aucun interblocage n'y est admis.
-    let tentatives = if noms == Noms::OrdreInverse { 3 } else { 1 };
+    // Trois essais au plus, comme les routes ; leur compte dit s'il y a eu un rejeu.
+    let tentatives = 3;
     let essais = Arc::new(AtomicU32::new(0));
     let annuler = |bt: i64| {
         let (p, essais) = (pool.clone(), essais.clone());
