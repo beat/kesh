@@ -2,6 +2,8 @@
 // chaque liste, le nom du journal, et la liste du parent relue à la fermeture.
 // Montage repris de `LinkSettlementModal.test.ts`.
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/svelte';
 import type {
@@ -103,6 +105,15 @@ function mount(p: ReconciliationProposal = proposal()) {
 	};
 }
 
+/** Un plafond du serveur, lu dans le dépôt des candidates : l'écran en recopie la valeur. */
+function plafondServeur(nom: string): number {
+	const src = readFileSync(
+		resolve(process.cwd(), '../crates/kesh-db/src/repositories/reconciliation_link.rs'),
+		'utf-8',
+	);
+	return Number(new RegExp(`pub const ${nom}: i64 = (\\d+);`).exec(src)?.[1]);
+}
+
 const PRISE = {
 	code: 'RECONCILIATION_TRANSACTION_NOT_PENDING',
 	status: 404,
@@ -163,6 +174,42 @@ describe('LinkSettlementModal — les écritures (#839)', () => {
 		expect(v.onStale).toHaveBeenCalledTimes(1);
 	});
 
+	it('ouverture refusée, la transaction est rapprochée ailleurs : la liste du parent est relue à la fermeture', async () => {
+		mockApi.getLinkCandidates.mockRejectedValue(PRISE);
+		mockApi.getEntryCandidates.mockRejectedValue(PRISE);
+		const v = mount();
+		await v.findByText(PRISE.message);
+		expect(v.onStale).not.toHaveBeenCalled();
+		await fireEvent.click(v.getByTestId('link-cancel'));
+		expect(v.onStale).toHaveBeenCalledTimes(1);
+	});
+
+	it('écriture prise, puis relecture qui trouve la transaction rapprochée : la liste du parent est relue', async () => {
+		mockApi.linkEntry.mockRejectedValue({
+			code: 'RECONCILIATION_ENTRY_NOT_LINKABLE',
+			status: 409,
+			message: 'Écriture déjà rattachée.',
+		});
+		const v = mount();
+		await fireEvent.click(await v.findByTestId('entry-candidate-radio'));
+		mockApi.getEntryCandidates.mockRejectedValue(PRISE);
+		await fireEvent.click(v.getByTestId('link-submit'));
+		await v.findByText(PRISE.message);
+		await waitFor(() =>
+			expect((v.getByTestId('link-cancel') as HTMLButtonElement).disabled).toBe(false),
+		);
+		await fireEvent.click(v.getByTestId('link-cancel'));
+		expect(v.onStale).toHaveBeenCalledTimes(1);
+	});
+
+	it('lecture en panne : le parent ne relit rien', async () => {
+		mockApi.getEntryCandidates.mockRejectedValue({ code: 'PANNE', status: 500, message: 'En panne.' });
+		const v = mount();
+		await v.findByText('En panne.');
+		await fireEvent.click(v.getByTestId('link-cancel'));
+		expect(v.onStale).not.toHaveBeenCalled();
+	});
+
 	it('fermée sans refus : le parent ne relit rien', async () => {
 		const v = mount();
 		await v.findByTestId('entry-candidate-radio');
@@ -171,18 +218,39 @@ describe('LinkSettlementModal — les écritures (#839)', () => {
 		expect(v.onStale).not.toHaveBeenCalled();
 	});
 
-	it('une liste de 50 lignes dit qu’il peut en exister d’autres ; 49, non', async () => {
+	// Le nombre de lignes vient du serveur : un plafond changé là-bas seulement fait rougir ici.
+	it('une liste au plafond du serveur dit qu’il peut en exister d’autres ; une ligne de moins, non', async () => {
+		const reglements = plafondServeur('LINK_CANDIDATES_LIMIT');
+		const ecritures = plafondServeur('ENTRY_CANDIDATES_LIMIT');
+		expect(reglements).toBeGreaterThan(1);
 		mockApi.getLinkCandidates.mockResolvedValue({
 			bankTransactionId: 42,
-			candidates: Array.from({ length: 49 }, (_, i) => candidate(i + 1, '0.00')),
+			candidates: Array.from({ length: reglements - 1 }, (_, i) => candidate(i + 1, '0.00')),
 		});
 		mockApi.getEntryCandidates.mockResolvedValue({
 			bankTransactionId: 42,
-			candidates: Array.from({ length: 50 }, (_, i) => entry(i + 1)),
+			candidates: Array.from({ length: ecritures }, (_, i) => entry(i + 1)),
 		});
 		const v = mount();
-		expect((await v.findByTestId('link-entries-capped')).textContent).toContain('au plus 50 lignes');
+		expect((await v.findByTestId('link-entries-capped')).textContent).toContain(
+			`au plus ${ecritures} lignes`,
+		);
 		expect(v.queryByTestId('link-settlements-capped')).toBeNull();
+		v.unmount();
+
+		mockApi.getLinkCandidates.mockResolvedValue({
+			bankTransactionId: 42,
+			candidates: Array.from({ length: reglements }, (_, i) => candidate(i + 1, '0.00')),
+		});
+		mockApi.getEntryCandidates.mockResolvedValue({
+			bankTransactionId: 42,
+			candidates: Array.from({ length: ecritures - 1 }, (_, i) => entry(i + 1)),
+		});
+		const w = mount();
+		expect((await w.findByTestId('link-settlements-capped')).textContent).toContain(
+			`au plus ${reglements} lignes`,
+		);
+		expect(w.queryByTestId('link-entries-capped')).toBeNull();
 	});
 
 	it('le journal s’affiche par son nom traduit', async () => {

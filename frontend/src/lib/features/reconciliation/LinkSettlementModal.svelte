@@ -96,6 +96,11 @@
 	// démonterait la modale et son message.
 	let stale = false;
 
+	/** À l'envoi comme à la lecture : la transaction n'attend plus, la ligne du parent est périmée. */
+	function noteStale(err: unknown) {
+		if (isApiError(err) && err.code === 'RECONCILIATION_TRANSACTION_NOT_PENDING') stale = true;
+	}
+
 	function changeOpen(v: boolean) {
 		onOpenChange(v);
 		if (!v && stale) onStale?.();
@@ -141,6 +146,7 @@
 			candidates = [];
 			entries = [];
 			loadError = errorMessageOf(err);
+			noteStale(err);
 		} finally {
 			if (myGen === loadGen) loading = false;
 		}
@@ -204,7 +210,7 @@
 		} catch (e) {
 			if (mySession !== session) return;
 			errorMsg = errorMessageOf(e);
-			if (isApiError(e) && e.code === 'RECONCILIATION_TRANSACTION_NOT_PENDING') stale = true;
+			noteStale(e);
 			if (isApiError(e) && RELIRE_SUR.has(e.code)) {
 				await loadCandidates(txId, credit);
 			}

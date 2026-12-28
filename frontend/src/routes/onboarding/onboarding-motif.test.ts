@@ -247,6 +247,16 @@ describe('assistant — le motif du refus (#809, AC-2, AC-3)', () => {
 	});
 });
 
+// #862 : les étapes suivantes ont toutes un titre. C'est la langue des documents qui se règle ici.
+it('assistant — le premier écran a son titre, « Langue des documents » (#862)', async () => {
+	await atStep(0);
+	const { unmount } = render(Page);
+	const ecran = screen.getByTestId('onboarding-screen-0');
+	expect(ecran.querySelector('h2')?.textContent?.trim()).toBe('Langue des documents');
+	expect(i18nMsgMock).toHaveBeenCalledWith('settings-field-instance-language', 'Langue des documents');
+	unmount();
+});
+
 // #833 (E3) : l'étape franchie dans un autre onglet. L'écran restait sur un formulaire que le
 // serveur refusait à chaque clic.
 describe('assistant — l’étape déjà franchie : l’écran suit l’état réel (#833)', () => {
@@ -265,8 +275,14 @@ describe('assistant — l’étape déjà franchie : l’écran suit l’état r
 				expect(onboardingState.stepCompleted).toBe(site.etape === 5 ? 4 : 5)
 			);
 			expect(vi.mocked(api.fetchState).mock.calls.length).toBe(lectures + 1);
-			expect(toastError).toHaveBeenCalledTimes(1);
-			expect(toastError).toHaveBeenCalledWith('MOTIF-DEJA');
+			// Un formulaire rempli disparaît sans être enregistré : l'écran le dit.
+			const saisie = site.appel === 'setCoordinates' || site.appel === 'setBankAccount';
+			expect(toastError.mock.calls.map((c) => c[0])).toEqual([
+				'MOTIF-DEJA',
+				...(saisie
+					? ["Votre saisie n'a pas été enregistrée. Contrôlez ces données une fois l'installation terminée."]
+					: [])
+			]);
 			unmount();
 		}
 	);

@@ -118,7 +118,7 @@ impl CheNumber {
 
         if remainder == 1 {
             return Err(CoreError::InvalidCheNumber(
-                "numéro invalide (check digit serait 10)".into(),
+                "aucun chiffre de contrôle ne convient à ces chiffres".into(),
             ));
         }
 
@@ -126,7 +126,7 @@ impl CheNumber {
 
         if digits[8] != expected_check {
             return Err(CoreError::InvalidCheNumber(format!(
-                "checksum invalide (attendu {expected_check}, trouvé {})",
+                "le chiffre de contrôle ne correspond pas (attendu {expected_check}, trouvé {})",
                 digits[8]
             )));
         }
@@ -258,8 +258,13 @@ mod tests {
     #[test]
     fn invalid_checksum() {
         let result = CheNumber::new("CHE-109.322.552"); // check digit 2 au lieu de 1
-        assert!(result.is_err());
-        assert_eq!(result.unwrap_err().error_code(), "INVALID_CHE_NUMBER");
+        let err = result.unwrap_err();
+        assert_eq!(err.error_code(), "INVALID_CHE_NUMBER");
+        // Le message dit « invalide » une fois (#862).
+        assert_eq!(
+            err.to_string(),
+            "Numéro IDE invalide : le chiffre de contrôle ne correspond pas (attendu 1, trouvé 2)"
+        );
     }
 
     #[test]
@@ -275,7 +280,10 @@ mod tests {
         let result = CheNumber::new("CHE-100.010.000"); // any last digit is invalid
         assert!(result.is_err());
         let err = result.unwrap_err();
-        assert!(err.to_string().contains("check digit serait 10"));
+        assert_eq!(
+            err.to_string(),
+            "Numéro IDE invalide : aucun chiffre de contrôle ne convient à ces chiffres"
+        );
     }
 
     #[test]

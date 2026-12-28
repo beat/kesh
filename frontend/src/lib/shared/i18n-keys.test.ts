@@ -2082,8 +2082,9 @@ const ATTENDU = {
 	// **6738**, relevé par la garde (« expected 6738 to be 6734 »).
 	// Reprise du lot 2B dans l'Epic 122 : les deux côtés gardés, 6765 + 4 = **6769**.
 	// Lot de solde 5H : + 2 (#833, l'échec de la relecture de l'assistant ; #839, une liste coupée à 50 lignes) ;
-	// **6771**, relevé par la garde (« expected 6771 to be 6769 »).
-	sitesTotal: 6771,
+	// **6771**, relevé par la garde (« expected 6771 to be 6769 »). Relecture P1 : + 2 (#862, le titre du
+	// premier écran ; #833, la saisie non enregistrée) ; **6773**, relevé par la garde.
+	sitesTotal: 6773,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

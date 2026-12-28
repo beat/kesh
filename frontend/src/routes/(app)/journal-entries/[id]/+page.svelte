@@ -87,6 +87,7 @@
 	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
 	// Story 41-5 (#235) — les pièces justificatives, sous le tableau des lignes.
 	import EntryPieces from '$lib/features/journal-entries/EntryPieces.svelte';
+	import { journalLabel } from '$lib/shared/utils/journal-label';
 
 	let entry = $state<JournalEntryDetailResponse | null>(null);
 	/** Story tva4b-6 (AC-11) — le dialogue des justificatifs, monté une fois sur la fiche. */
@@ -1015,7 +1016,7 @@
 		</div>
 		<div class="flex justify-between border-b border-border py-1">
 			<dt class="text-text-muted">{i18nMsg('journal-entries-col-journal', 'Journal')}</dt>
-			<dd class="font-medium">{entry.journal}</dd>
+			<dd class="font-medium">{journalLabel(entry.journal)}</dd>
 		</div>
 		<div class="flex justify-between border-b border-border py-1 sm:col-span-2">
 			<dt class="text-text-muted">{i18nMsg('journal-entries-col-description', 'Libellé')}</dt>

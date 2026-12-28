@@ -505,6 +505,11 @@
 	async function onGroupStale() {
 		groupOpen = false;
 		groupProposal = null;
+		await reloadStale();
+	}
+
+	/** Une modale s'est fermée sur une ligne périmée (règlement groupé, rattachement) : la liste est relue. */
+	async function reloadStale() {
 		// Story 48-14 (revue P1, B4) : la relecture comptera un règlement abouti en arrière-plan ;
 		// elle ouvre alors un nouveau bilan, plutôt que d'ajouter au bilan d'un geste ancien.
 		if (settledInBackground > 0) clearBatchReport();
@@ -1568,7 +1573,7 @@
 			}}
 			proposal={linkProposal}
 			onSuccess={onLinkSuccess}
-			onStale={() => void load()}
+			onStale={() => void reloadStale()}
 		/>
 
 		<GroupSettlementModal

@@ -14,6 +14,7 @@
 	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { journalLabel } from '$lib/shared/utils/journal-label';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import { formatSwissAmount } from '$lib/features/journal-entries/balance';
 	import { texteDeValeur } from '$lib/features/vat-codes/vat-code-select';
@@ -129,7 +130,7 @@
 			newTab
 			testId="vat-recoding-pairing-entry-link-{e.entryId}"
 		/>
-		<span>{e.journal}</span>
+		<span>{journalLabel(e.journal)}</span>
 		<span class="font-medium">{e.description}</span>
 	</header>
 

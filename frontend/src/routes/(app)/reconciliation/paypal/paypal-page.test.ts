@@ -300,6 +300,20 @@ describe('page PayPal (Story 38-11d)', () => {
 		expect(reconciliationApi.getLinkCandidates).not.toHaveBeenCalled();
 		expect((await r.findByTestId('link-settlement-modal')).textContent).toContain('EUR');
 	});
+
+	it('à examiner : transaction rapprochée ailleurs, la revue est relue à la fermeture (#839)', async () => {
+		vi.mocked(reconciliationApi.getEntryCandidates).mockRejectedValueOnce({
+			code: 'RECONCILIATION_TRANSACTION_NOT_PENDING',
+			status: 404,
+			message: 'Transaction déjà réconciliée.',
+		});
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('paypal-link-5'));
+		await r.findByText('Transaction déjà réconciliée.');
+		const lectures = reviewMock.mock.calls.length;
+		await fireEvent.click(r.getByTestId('link-cancel'));
+		await waitFor(() => expect(reviewMock).toHaveBeenCalledTimes(lectures + 1));
+	});
 });
 
 // Revue P1 (L1, L2) — changement de compte, garde de génération, erreur au paquet 2,

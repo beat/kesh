@@ -1324,8 +1324,9 @@ async fn create_camt_under_lock(
     // duplicate file pour que le check + INSERT vivent dans la même tx
     // (le UNIQUE a été retiré par migration, donc le check est notre
     // seule barrière). La course « L11 race acceptée » (deux lecteurs sous
-    // REPEATABLE READ) est fermée depuis la 0.17.2 par le verrou du compte,
-    // pris par l'appelant (#840).
+    // REPEATABLE READ) est fermée depuis la 0.17.2, sur un même compte, par le
+    // verrou du compte pris par l'appelant (#840) ; deux comptes ne s'attendent
+    // pas (#893).
     //
     // M1 (Pass 1 review) — `find_by_company_and_hash` ET
     // `find_in_dedup_window` sont exécutés via `&mut *tx`

@@ -103,9 +103,15 @@
 	 * L'étape a déjà été franchie, dans un autre onglet par exemple (#833, E3) : après le motif
 	 * affiché, l'état est relu, et l'écran passe à l'étape réelle au lieu de rester sur un
 	 * formulaire que le serveur refusera toujours. Les autres refus ne relisent rien.
+	 * `saisie` : l'étape portait un formulaire rempli, qui disparaît sans être enregistré ; l'écran le dit.
 	 */
-	async function relireSiEtapeFranchie(refus: unknown) {
+	async function relireSiEtapeFranchie(refus: unknown, saisie = false) {
 		if (!isApiError(refus) || refus.code !== 'ONBOARDING_STEP_ALREADY_COMPLETED') return;
+		if (saisie) {
+			toast.error(
+				msg('onboarding-input-not-saved', "Votre saisie n'a pas été enregistrée. Contrôlez ces données une fois l'installation terminée.")
+			);
+		}
 		try {
 			await onboardingState.fetchState();
 			if (onboardingState.stepCompleted >= 1) await loadI18nMessages();
@@ -258,7 +264,7 @@
 			toast.error(
 				errorMessageOf(err, msg('onboarding-address-save-error', 'Erreur lors de la sauvegarde des coordonnées'))
 			);
-			await relireSiEtapeFranchie(err);
+			await relireSiEtapeFranchie(err, true);
 		}
 	}
 
@@ -608,7 +614,7 @@
 			toast.error(
 				errorMessageOf(err, msg('onboarding-bank-save-error', 'Erreur lors de la sauvegarde du compte bancaire'))
 			);
-			await relireSiEtapeFranchie(err);
+			await relireSiEtapeFranchie(err, true);
 			return;
 		}
 		await finalizeAfterBankStep();
@@ -715,7 +721,11 @@
 
 {:else if screen === '0'}
 	<!-- Step 1 : Langue -->
+	<!-- La langue réglée ici est celle des documents ; celle de l'écran vient de l'installation. -->
 	<div data-testid="onboarding-screen-0">
+	<h2 class="mb-6 text-center text-xl font-semibold">
+		{msg('settings-field-instance-language', 'Langue des documents')}
+	</h2>
 	<div class="grid grid-cols-2 gap-4">
 		{#each ONBOARDING_LANGUAGES as [code, label]}
 			<button class={cardClass + " text-center text-lg font-medium"} onclick={() => chooseLanguage(code)} disabled={onboardingState.loading} data-testid={`onboarding-language-${code}`}>

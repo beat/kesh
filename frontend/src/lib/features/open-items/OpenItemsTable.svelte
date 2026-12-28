@@ -6,6 +6,7 @@
 	// `manuallyLetterable` — jamais `document != null` : une ligne seulement
 	// rapprochée d'une transaction bancaire en a une.
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { journalLabel } from '$lib/shared/utils/journal-label';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import LetteringCodeLink from './LetteringCodeLink.svelte';
 	import DocumentCell from './DocumentCell.svelte';
@@ -126,7 +127,7 @@
 								linkClass="text-primary underline"
 							/>
 						</td>
-						<td class="px-2 py-1">{item.journal}</td>
+						<td class="px-2 py-1">{journalLabel(item.journal)}</td>
 						<td class="px-2 py-1">{item.description}</td>
 						<td class="px-2 py-1"><DocumentCell document={item.document} /></td>
 						<td class="px-2 py-1 text-right font-mono whitespace-nowrap">

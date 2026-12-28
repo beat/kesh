@@ -10,6 +10,7 @@
 	import { navigating, page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { journalLabel } from '$lib/shared/utils/journal-label';
 	import { HIGHLIGHT_CLASSES, afterFirstPaint } from '$lib/shared/navigation/highlight';
 	import EntryLink, { entryHref } from '$lib/shared/navigation/EntryLink.svelte';
 	import LetteringCodeLink from '$lib/features/open-items/LetteringCodeLink.svelte';
@@ -570,7 +571,7 @@
 									onclick={(e) => onPieceClick(e, l)}
 								/></td
 							>
-							<td class="px-2 py-1">{l.journal}</td>
+							<td class="px-2 py-1">{journalLabel(l.journal)}</td>
 							<td class="px-2 py-1">{l.description}</td>
 							{#if hasDocuments}
 								<!-- Story 55-3b (AC-6) — la même icône que le Journal, le même dialogue. -->
