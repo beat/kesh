@@ -256,7 +256,8 @@ Le type décide du rapport où le compte paraît. Un actif ou un passif va au bi
 \keshregles
 
 \begin{itemize}
-    \item Le type d'un compte sans écriture change sans avertissement. % R047
+    \item Le type d'un compte sans écriture change sans confirmation. % R047
+    \item Si les paramètres de facturation désignent le compte et n'admettent pas le nouveau type, un avis les nomme dans la fenêtre. Il n'empêche pas d'enregistrer. % 123-6 (#1047)
     \item Avec des écritures, le journal d'audit inscrit le changement sous une action à part. % R048
     \item Pour corriger un compte mal typé dont l'historique compte, préférez un compte neuf du bon type. % R049
 \end{itemize}

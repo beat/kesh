@@ -323,9 +323,15 @@ accounts-archive-usages-products = Articoli: { $names }
 accounts-archive-usages-more = { $names } e altri { $count }
 accounts-archive-usages-effect = Scegliervi un altro conto: ogni registrazione su un conto archiviato è rifiutata.
 accounts-archive-usages-incomplete = Kesh non ha potuto leggere tutti gli articoli, le regole di assegnazione e i conti bancari: questo conto vi è forse ancora utilizzato.
+accounts-retype-designated = Le impostazioni di fatturazione designano questo conto: { $settings }. Con questo tipo, Kesh può rifiutare i documenti e i pagamenti che lo usano. Designarvi un altro conto, o mantenere il tipo.
+accounts-retype-unknown = Kesh non ha potuto leggere le impostazioni di fatturazione: forse designano questo conto.
 accounts-archive-anyway = Archiviare comunque
 accounts-archiving = Archiviazione…
 accounts-updating = Modifica…
+accounts-retype-title = Cambiare il tipo del conto { $number }?
+accounts-retype-warning = Questo conto presenta { $count } registrazione/i. Cambiarne il tipo riclassifica l’intera cronologia: gli importi passano dal conto economico al bilancio, o viceversa.
+accounts-retype-closed-years = Esercizi chiusi interessati: { $years }. Il loro risultato cambierà senza che alcuna registrazione lo spieghi.
+accounts-retype-confirm = Cambia comunque il tipo
 account-field-parent-optional = Conto padre (facoltativo)
 accounts-parent-none = Nessuno
 # Story 47-2 — compte miroir au dialogue d'un compte

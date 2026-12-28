@@ -42,6 +42,7 @@
 	} from '$lib/features/accounts/accounts.types';
 	import AccountCurrencyFields from '$lib/features/accounts/AccountCurrencyFields.svelte';
 	import AccountArchiveUsages from '$lib/features/accounts/AccountArchiveUsages.svelte';
+	import AccountRetypeNotice from '$lib/features/accounts/AccountRetypeNotice.svelte';
 	import AccountMirrorField from '$lib/features/accounts/AccountMirrorField.svelte';
 	import {
 		mirrorFieldErrorOf,
@@ -1140,6 +1141,9 @@
 					</Select.Content>
 				</Select.Root>
 			</div>
+			{#if editAccount}
+				<AccountRetypeNotice account={editAccount} type={editType} settingLabel={designatedSettingLabel} />
+			{/if}
 			<div>
 				<label for="edit-parent" class="text-sm font-medium text-text">{i18nMsg('account-field-parent-optional', 'Compte parent (optionnel)')}</label>
 				<Select.Root type="single" bind:value={editParentId}>

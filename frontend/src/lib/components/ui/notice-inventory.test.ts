@@ -68,8 +68,9 @@ const EMPLOIS: Record<string, number> = {
 	'lib/features/invoices/ExternalInvoiceDraft.svelte': 1,
 	// Story 120-3 (#2138) : les comptes de la contrepartie n'ont pas pu être lus.
 	'lib/features/invoices/SettleInvoiceDialog.svelte': 1,
-	// Story 123-6 (#939) : les emplois d'un compte à archiver.
+	// Story 123-6 (#939, #1047) : les emplois d'un compte à archiver, le type qui ne convient plus à un réglage.
 	'lib/features/accounts/AccountArchiveUsages.svelte': 1,
+	'lib/features/accounts/AccountRetypeNotice.svelte': 1,
 };
 
 function fichiersSvelte(dir: string): string[] {
