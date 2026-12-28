@@ -8,7 +8,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { getMock, getBlobMock } = vi.hoisted(() => ({
 	getMock: vi.fn(async (_url: string) => ({})),
-	getBlobMock: vi.fn(async (_url: string) => ({ blob: async () => new Blob(['x']) })),
+	getBlobMock: vi.fn(async (_url: string) => ({
+		headers: new Headers(),
+		blob: async () => new Blob(['x']),
+	})),
 }));
 vi.mock('$lib/shared/utils/api-client', () => ({
 	apiClient: { get: getMock, getBlob: getBlobMock },

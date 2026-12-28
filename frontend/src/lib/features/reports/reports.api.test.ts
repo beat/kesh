@@ -5,6 +5,8 @@ import { authState } from '$lib/app/stores/auth.svelte';
 import {
 	formatCurrencyAmount,
 	buildExportFilename,
+	downloadGeneralLedger,
+	downloadProjectReport,
 	downloadReport,
 	getProjectReportExportUrl,
 	getReportExportUrl,
@@ -273,6 +275,69 @@ describe('reports.api — Story 9-2a', () => {
 					'kesh-bilan-test-2026-01-01_2026-12-31.pdf',
 				),
 			).rejects.toThrow();
+		});
+	});
+
+	// Story 124-5 (#1211) — un seul nom de fichier : celui du serveur.
+	describe('nom du fichier exporté', () => {
+		let noms: string[];
+
+		beforeEach(() => {
+			authState.clearSession();
+			authState.login({ userId: '1', username: 'test', role: 'Admin', expiresIn: 900 });
+			vi.stubGlobal('URL', {
+				createObjectURL: vi.fn().mockReturnValue('blob:http://localhost/x'),
+				revokeObjectURL: vi.fn(),
+			});
+			noms = [];
+			vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+				this: HTMLAnchorElement,
+			) {
+				noms.push(this.download);
+			});
+		});
+		afterEach(() => {
+			vi.restoreAllMocks();
+			vi.unstubAllGlobals();
+			authState.clearSession();
+		});
+
+		const projet = { projectId: 1, fiscalYearId: 1 } as unknown as Parameters<
+			typeof downloadProjectReport
+		>[1];
+		const exports: [string, () => Promise<void>][] = [
+			['analytique', () => downloadProjectReport('project-expenses', projet, 'csv', 'repli.csv')],
+			[
+				'grand livre',
+				() =>
+					downloadGeneralLedger({ from: '2026-01-01', to: '2026-12-31' }, 'csv', 'repli.csv'),
+			],
+			['classique', () => downloadReport('balance-sheet', { fiscalYearId: 1 }, 'csv', 'repli.csv')],
+		];
+		const repondre = (headers: Record<string, string>) =>
+			vi.stubGlobal(
+				'fetch',
+				vi.fn().mockResolvedValue({
+					ok: true,
+					status: 200,
+					blob: () => Promise.resolve(new Blob(['a'])),
+					headers: new Headers(headers),
+				} as unknown as Response),
+			);
+
+		it.each(exports)('%s : le nom du Content-Disposition (mutation : en-tête ignoré)', async (_n, lancer) => {
+			repondre({
+				'content-disposition':
+					"attachment; filename=\"kesh-servi-2026.csv\"; filename*=UTF-8'fr-CH'kesh-servi-2026.csv",
+			});
+			await lancer();
+			expect(noms).toEqual(['kesh-servi-2026.csv']);
+		});
+
+		it.each(exports)('%s : sans en-tête, le nom de repli', async (_n, lancer) => {
+			repondre({});
+			await lancer();
+			expect(noms).toEqual(['repli.csv']);
 		});
 	});
 
