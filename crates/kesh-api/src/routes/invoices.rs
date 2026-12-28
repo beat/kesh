@@ -1461,8 +1461,8 @@ pub async fn delete_invoice(
 ///
 /// **Capacité du PDF** (Story 49-4a, #1364 ; fix-1374, #1374) : le PDF se rend sur
 /// autant de pages qu'il en faut ; un brouillon dont une ligne est plus haute qu'une
-/// page entière est refusé **avant** la transaction (`400 INVOICE_LINES_DO_NOT_FIT_PDF`),
-/// sans rien écrire — ni statut, ni numéro, ni écriture, ni version, ni compteur. Une
+/// page entière est refusé dans la transaction, avant toute écriture
+/// (`400 INVOICE_LINES_DO_NOT_FIT_PDF`), sans rien écrire — ni statut, ni numéro, ni écriture, ni version, ni compteur. Une
 /// pièce absente ou qui n'est pas un brouillon laisse parler `validate_invoice` (404,
 /// 409).
 ///
