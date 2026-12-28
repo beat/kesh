@@ -1858,9 +1858,10 @@ pub async fn create_conversion(
     use axum::response::IntoResponse;
     let result: Result<ConversionResponse, AppError> = async {
         if req.entries.len() != 2 {
-            return Err(AppError::Validation(
-                "une conversion porte exactement deux écritures (entries)".into(),
-            ));
+            return Err(AppError::Validation(crate::errors::t(
+                "error-conversion-two-entries",
+                "Une conversion porte exactement deux écritures (entries).",
+            )));
         }
         let company = get_company_for(&current_user, &state.pool).await?;
         let mut news: Vec<NewJournalEntry> = Vec::with_capacity(2);

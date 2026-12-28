@@ -341,3 +341,40 @@ async fn creation_sans_devise_avec_comptes_propres_le_message_parle_du_compte(po
     assert_eq!(b["error"]["details"], attendus);
     assert!(message(&b).contains("mode multi-devises"), "{b}");
 }
+
+/// #1323 — le refus d'une conversion qui n'a pas deux écritures vient du
+/// catalogue.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn conversion_sans_deux_ecritures_message_du_catalogue(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (st, b) = envoyer(
+        &ctx,
+        "/api/v1/journal-entries/conversions",
+        &json!({ "entries": [] }),
+    )
+    .await;
+    assert_eq!((st, code(&b)), (400, "VALIDATION_ERROR"), "{b}");
+    let attendu = catalogues().format(&Locale::FrCh, "error-conversion-two-entries", None);
+    assert_eq!(message(&b), attendu);
+}
+
+/// Les messages du lot existent dans les quatre langues, chacun distinct.
+#[test]
+fn messages_dans_les_quatre_langues() {
+    let bundle = catalogues();
+    for cle in [
+        "error-conversion-two-entries",
+        "error-fx-account-unexpected-create",
+        "error-fx-chf-differs-from-debit-credit",
+        "error-fx-chf-no-exact-rate",
+    ] {
+        let mut textes: Vec<String> = Locale::ALL
+            .iter()
+            .map(|l| bundle.format(l, cle, None))
+            .collect();
+        assert!(textes.iter().all(|t| t != cle), "{cle} : {textes:?}");
+        textes.sort();
+        textes.dedup();
+        assert_eq!(textes.len(), 4, "{cle} : {textes:?}");
+    }
+}
