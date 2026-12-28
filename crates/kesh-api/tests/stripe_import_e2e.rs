@@ -537,6 +537,37 @@ async fn import_ventile_par_devise_puis_doublons(pool: MySqlPool) {
     assert_eq!(ctx.ecrit().await, (3, 20, 4));
 }
 
+/// #1473 — la trace d'audit ne liste que les cent premiers versements et en
+/// donne le total ; la réponse les rend tous.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_trace_borne_les_versements(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    ctx.trois_soldes().await;
+    let mut fichier = String::from_utf8(FIXTURE.to_vec()).unwrap();
+    let modele = fichier.lines().nth(1).unwrap().to_string();
+    for i in 0..120 {
+        let ligne = modele
+            .replace("po_TEST0001", &format!("po_TESTB{i:03}"))
+            .replace("txn_TEST0001", &format!("txn_TESTB{i:03}"));
+        fichier.push_str(&ligne);
+        fichier.push('\n');
+    }
+    let (s, b) = ctx.importer(fichier.as_bytes()).await;
+    assert_eq!(s, 201, "{b}");
+    // Les 120, plus les quatre de la fixture.
+    let rendus = b["payouts"].as_array().unwrap();
+    assert_eq!(rendus.len(), 124);
+
+    let details: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE action = 'stripe_import.created'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(details["payouts"], json!(rendus[..100]));
+    assert_eq!(details["payouts_total"], 124);
+}
+
 /// AC-6 — un rapport par devise, puis le rapport toutes devises de la même
 /// période : chaque transaction connue est ignorée et comptée, aucune n'est
 /// doublée.

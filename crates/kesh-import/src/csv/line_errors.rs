@@ -60,3 +60,30 @@ impl<E: LineError> LineErrors<E> {
         self.0
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    impl LineError for usize {
+        fn line(&self) -> usize {
+            *self
+        }
+        fn field_count(line: usize, _value: &str) -> Self {
+            line
+        }
+    }
+
+    /// #1612 — au-delà du double du plafond, la coupe en cours de collecte
+    /// garde les premières lignes du fichier, non les premières collectées.
+    #[test]
+    fn trimming_while_collecting_keeps_the_first_lines() {
+        let malformed: Vec<_> = (1000..1250).map(|line| (line, String::new())).collect();
+        let mut errors = LineErrors::<usize>::of_malformed(&malformed);
+        for line in 2..152 {
+            errors.push(line);
+            assert!(errors.0.len() < 2 * MAX_CSV_LINE_ERRORS);
+        }
+        assert_eq!(errors.into_sorted(), (2..102).collect::<Vec<_>>());
+    }
+}

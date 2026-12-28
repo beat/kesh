@@ -19,6 +19,8 @@
 //!
 //! Aucun I/O, aucune dépendance interne.
 
+use crate::error::MAX_CSV_LINE_ERRORS;
+
 /// Refus d'un en-tête lu par noms.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeaderByNameError {
@@ -39,8 +41,18 @@ pub(crate) struct RawRecords {
     /// de même largeur que l'en-tête ; 1 = l'en-tête.
     pub records: Vec<(usize, csv::StringRecord)>,
     /// Les lignes de largeur différente de l'en-tête ou illisibles
-    /// `(numéro de ligne, valeur à citer)`, dans l'ordre du fichier.
+    /// `(numéro de ligne, valeur à citer)`, dans l'ordre du fichier : les
+    /// [`MAX_CSV_LINE_ERRORS`] premières, les seules qu'un refus puisse citer.
     pub malformed: Vec<(usize, String)>,
+}
+
+impl RawRecords {
+    /// Garde une ligne écartée, jusqu'au plafond.
+    fn push_malformed(&mut self, line: usize, value: String) {
+        if self.malformed.len() < MAX_CSV_LINE_ERRORS {
+            self.malformed.push((line, value));
+        }
+    }
 }
 
 /// Découpe un texte CSV (virgule, guillemets doubles) en en-tête et
@@ -71,14 +83,14 @@ fn read_records_bytes(bytes: &[u8]) -> RawRecords {
                 match &raw.header {
                     None => raw.header = Some(record),
                     Some(h) if record.len() != h.len() => {
-                        raw.malformed.push((line, record.len().to_string()));
+                        raw.push_malformed(line, record.len().to_string());
                     }
                     Some(_) => raw.records.push((line, record)),
                 }
             }
             Err(e) => {
                 let line = lines.line_of(e.position());
-                raw.malformed.push((line, e.to_string()));
+                raw.push_malformed(line, e.to_string());
             }
         }
     }
@@ -249,6 +261,18 @@ mod tests {
         assert!(raw.malformed[0].1.contains("UTF-8"), "{:?}", raw.malformed);
         let lines: Vec<usize> = raw.records.iter().map(|(l, _)| *l).collect();
         assert_eq!(lines, [4]);
+    }
+
+    /// #1612 — les lignes de mauvaise largeur gardées sont plafonnées à la
+    /// lecture ; la lecture, elle, va au bout.
+    #[test]
+    fn malformed_lines_are_capped_while_reading() {
+        let text = format!("a,b\n{}1,2\n", "x\n".repeat(150));
+        let raw = read_records(&text);
+        let lines: Vec<usize> = raw.malformed.iter().map(|(l, _)| *l).collect();
+        assert_eq!(lines, (2..102).collect::<Vec<_>>());
+        assert_eq!(raw.records.len(), 1);
+        assert_eq!(raw.records[0].0, 152);
     }
 
     fn rec(cells: &[&str]) -> csv::StringRecord {

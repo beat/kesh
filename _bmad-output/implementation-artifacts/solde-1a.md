@@ -37,11 +37,24 @@ Status: review
 
 Le lecteur du CSV **bancaire** (`csv/parser.rs`) avait le même décalage après une ligne vide, pour les erreurs de ligne et pour la transaction avalée par les lignes à ignorer. Il compte maintenant par la même fonction (`LineCounter`). Le numéro ne sert qu'à l'affichage : ni clé de doublon, ni tri. Tests : `a_cited_line_is_the_one_of_the_file` (fins de ligne Unix et Windows ; 0, 1 et 3 lignes à ignorer) et `ubs_fixture_header_8_reports_title_row_at_its_line`, qui figeait la limite de la story 26-1 (ligne 9) et attend maintenant la ligne 10. La phrase du manuel utilisateur sur ce numéro est corrigée (`.tex` seul).
 
+## Relecture P1
+
+Passe sur `2e3df367f...8fcb36ef0` (avant le commit du CSV bancaire, non relu par elle) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW, 1 observation. Les quatre LOW, vérifiés au code, sont corrigés en un lot.
+
+- **L1** : la coupe en cours de collecte (à 200 erreurs) a son test, `trimming_while_collecting_keeps_the_first_lines` ; il rougit si l'on coupe sans trier.
+- **L2** : `read_records` ne garde que les 100 premières lignes de mauvaise largeur. Elles arrivent dans l'ordre du fichier : le refus rendu est le même, la mémoire est bornée. Test `malformed_lines_are_capped_while_reading`.
+- **L3** : `docs/api-external.md` dit la borne aussi pour le téléchargement PayPal, et que les textes longs sont coupés.
+- **L4** : fiches 40-7a et 39-11a annotées, limites levées.
+- **Observation, traitée** : les traces `stripe_import.created` et `stripe_download.created` bornent leurs listes par la même fonction que PayPal (`provider_imports::audit_list`) : au plus 100 versements (`payouts`) et 100 versements manuels (`manual_payouts`), totaux dans `payouts_total` et `manual_payouts_total`. Seule différence avec #1473 : aucun texte à couper, ces éléments sont des identifiants et des montants. La réponse les rend toujours tous. Tests `la_trace_borne_les_versements` et `la_trace_borne_les_versements_manuels`.
+
+Laissée telle quelle : la trace Wise liste les entrées ignorées des zips, au plus 64 par archive ; le nombre d'archives n'est borné que par la taille de l'envoi.
+
 ## Essais
 
 - **Rouge** : arbre de #1613 (commité ensuite en `f16e033ad`) avec les tests neufs, sans les autres correctifs. 286 exécutés, 278 verts, 8 rouges : les huit tests neufs de #1611, #1612, #1470 (date) et #1473. Les tests existants des lecteurs y passent : ils couvrent #1613.
 - **Vert**, au commit `25d50fccb`, tests ciblés seulement : 109 verts sur 109 côté `kesh-import` (trois lecteurs et boucle commune) ; 3 verts sur 3 côté `kesh-api` (trace bornée, import et téléchargement PayPal).
 - **CSV bancaire** : les deux tests ci-dessus rouges sur `8fcb36ef0` ; après correctif, 68 verts sur 68 (`csv::parser`).
+- **Relecture P1** : quatre tests neufs rouges avant correctif (L1 : tri retiré de la coupe, puis rétabli) ; après, 44 verts sur 44 côté `kesh-import`, 6 sur 6 côté `kesh-api` (traces bornées PayPal et Stripe, import et téléchargement).
 - **Front** : Vitest 269 verts (12 fichiers : Wise, PayPal, réglages, garde des clés i18n) ; `npm run check` 0 erreur ; `lint-i18n-ownership` vert.
 - **Non joués ici** : clippy, gate complet, E2E (`wise-import.spec.ts` adaptée), captures. Ils se jouent sur la fusion des lots.
 
@@ -52,3 +65,4 @@ Le lecteur du CSV **bancaire** (`csv/parser.rs`) avait le même décalage après
 - Import PayPal : une date impossible (par exemple 02/31) est signalée sur sa ligne, au lieu d'un message sur l'ordre du jour et du mois.
 - Import Wise : quand un relevé a déjà été importé, le message précise qu'il nomme le premier trouvé.
 - Journal d'audit : la trace d'un import PayPal ne grossit plus avec le nombre de lignes non terminées ; elle en donne le total.
+- Journal d'audit : de même pour les versements d'un import ou d'un téléchargement Stripe.

@@ -55,8 +55,8 @@ use crate::middleware::auth::CurrentUser;
 pub use crate::routes::provider_imports::CurrencyReport;
 use crate::routes::provider_imports::{
     DETAILS_MAX_CHARS, ImportRequest, ImportSource, NAME_MAX_CHARS, PROVIDER_TYPE_MAX_CHARS,
-    ProviderGroup, ProviderLine, TXID_COLUMN_MAX_CHARS, bounded, import_lines, load_balances,
-    parse_form, truncate_chars,
+    ProviderGroup, ProviderLine, TXID_COLUMN_MAX_CHARS, audit_list, bounded, import_lines,
+    load_balances, parse_form, truncate_chars,
 };
 
 /// Suffixe de l'identifiant de la transaction des **frais** d'une ligne
@@ -121,19 +121,14 @@ pub struct SkippedLines {
     pub neutral_pairs: usize,
 }
 
-/// Nombre de lignes non terminées détaillées à la trace d'audit (#1473).
-const AUDIT_NOT_COMPLETED_MAX: usize = 100;
-
 impl SkippedLines {
     /// Ces lignes pour la **trace d'audit** d'un import ou d'un téléchargement
-    /// (#1473) : au plus [`AUDIT_NOT_COMPLETED_MAX`] lignes non terminées, leurs
+    /// (#1473) : au plus [`provider_imports::AUDIT_LIST_MAX`](crate::routes::provider_imports::AUDIT_LIST_MAX) lignes non terminées, leurs
     /// textes coupés, et leur nombre total (`notCompletedTotal`). La taille de
     /// la trace ne dépend plus du fichier ; la réponse, elle, les rend toutes.
     pub fn audit_details(&self) -> serde_json::Value {
-        let listed: Vec<NotCompletedLine> = self
-            .not_completed
+        let listed: Vec<NotCompletedLine> = audit_list(&self.not_completed)
             .iter()
-            .take(AUDIT_NOT_COMPLETED_MAX)
             .map(|l| NotCompletedLine {
                 transaction_id: truncate_chars(&l.transaction_id, TXID_COLUMN_MAX_CHARS),
                 kind: truncate_chars(&l.kind, PROVIDER_TYPE_MAX_CHARS),
