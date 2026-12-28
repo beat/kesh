@@ -89,7 +89,13 @@ vi.mock('$lib/features/invoices/invoices.api', () => ({ getInvoiceSettings: () =
 // #1706 — l'avis des groupes à corriger lit les comptes bancaires.
 vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({ listBankAccounts: () => Promise.resolve([]) }));
 
+// #1774 — l'adresse d'un lien vers un compte (`/accounts?account=<numéro>`).
+vi.mock('$app/state', async () => ({
+	page: (await import('$lib/features/accounts/page-url.test-helper.svelte')).pageState,
+}));
+
 import Page from './+page.svelte';
+import { pageState } from '$lib/features/accounts/page-url.test-helper.svelte';
 import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
 
 function account(overrides: Partial<AccountResponse> = {}): AccountResponse {
@@ -1237,5 +1243,78 @@ describe('groupes à corriger (#1706)', () => {
 		]);
 		render(Page);
 		expect((await screen.findByTestId('accounts-plan-anomalies')).textContent).toContain('65 Administration est resté postable');
+	});
+});
+
+describe('ouverture sur un compte (`?account=`, #1774)', () => {
+	const scroll = vi.fn();
+	const avant = Element.prototype.scrollIntoView;
+	beforeEach(() => {
+		scroll.mockReset();
+		Element.prototype.scrollIntoView = scroll;
+		fetchAccountsMock.mockImplementation(async (archives) =>
+			archives ? [account({ active: false }), account({ id: 43, number: '6600' })] : [account({ id: 43, number: '6600' })],
+		);
+	});
+	afterEach(() => {
+		pageState.url = new URL('http://localhost/accounts');
+		Element.prototype.scrollIntoView = avant;
+	});
+
+	it('le compte archivé nommé se voit : archivés affichés, une seule lecture, ligne amenée à l’écran et marquée', async () => {
+		pageState.url = new URL('http://localhost/accounts?account=6500');
+		render(Page);
+		const ligne = await screen.findByTestId('account-row-6500');
+		expect(fetchAccountsMock).toHaveBeenCalledTimes(1);
+		expect((screen.getByTestId('account-show-archived-toggle') as HTMLInputElement).checked).toBe(true);
+		expect(ligne.getAttribute('aria-current')).toBe('true');
+		expect(screen.getByTestId('account-row-6600').getAttribute('aria-current')).toBeNull();
+		expect(scroll).toHaveBeenCalledTimes(1);
+		expect(scroll.mock.instances[0]).toBe(ligne);
+	});
+
+	it('sans paramètre : archivés masqués, aucune ligne marquée ni amenée', async () => {
+		render(Page);
+		const ligne = await screen.findByTestId('account-row-6600');
+		expect(screen.queryByTestId('account-row-6500')).toBeNull();
+		expect(ligne.getAttribute('aria-current')).toBeNull();
+		expect((screen.getByTestId('account-show-archived-toggle') as HTMLInputElement).checked).toBe(false);
+		expect(scroll).not.toHaveBeenCalled();
+	});
+
+	it('le compte visé, archivé, n’est pas estompé avec son contour : seul son contenu l’est', async () => {
+		pageState.url = new URL('http://localhost/accounts?account=6500');
+		render(Page);
+		const classes = (await screen.findByTestId('account-row-6500')).className.split(' ');
+		expect(classes).toContain('outline-primary');
+		expect(classes).toContain('*:opacity-50');
+		expect(classes).not.toContain('opacity-50');
+	});
+
+	it('l’adresse perd le paramètre sans que la page se remonte : ni marque, ni archivés', async () => {
+		pageState.url = new URL('http://localhost/accounts?account=6500');
+		render(Page);
+		await screen.findByTestId('account-row-6500');
+		pageState.url = new URL('http://localhost/accounts');
+		await waitFor(() => expect(screen.queryByTestId('account-row-6500')).toBeNull());
+		expect((screen.getByTestId('account-show-archived-toggle') as HTMLInputElement).checked).toBe(false);
+		expect(fetchAccountsMock).toHaveBeenLastCalledWith(false);
+	});
+
+	it('la case décochée à la main le reste, et le compte visé archivé n’est pas dit absent', async () => {
+		pageState.url = new URL('http://localhost/accounts?account=6500');
+		render(Page);
+		await screen.findByTestId('account-row-6500');
+		await fireEvent.click(screen.getByTestId('account-show-archived-toggle'));
+		await waitFor(() => expect(screen.queryByTestId('account-row-6500')).toBeNull());
+		expect(screen.queryByTestId('accounts-target-missing')).toBeNull();
+	});
+
+	it('un compte absent du plan comptable se dit, une fois la liste lue', async () => {
+		pageState.url = new URL('http://localhost/accounts?account=9999');
+		render(Page);
+		expect(screen.queryByTestId('accounts-target-missing')).toBeNull();
+		const avis = await screen.findByTestId('accounts-target-missing');
+		expect(avis.textContent?.trim()).toBe('Compte 9999 introuvable dans le plan comptable.');
 	});
 });

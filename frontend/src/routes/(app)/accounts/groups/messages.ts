@@ -107,13 +107,13 @@ export function proposalMessageText(m: ProposalMessage): string {
 		case 'numberBankLinked':
 			return i18nMsg(
 				'accounts-groups-msg-number-bank-linked',
-				'Le compte { $number } « { $name } » est le compte du compte bancaire « { $bank } » : il reçoit des écritures automatiques et ne peut pas devenir un groupe. Saisissez un autre numéro.',
+				'Le compte { $number } « { $name } » est le compte du compte bancaire « { $bank } » : il reçoit des écritures automatiques et ne peut pas servir de groupe. Saisissez un autre numéro.',
 				{ number: p.number, name: p.name, bank: p.bank },
 			);
 		case 'parentBankLinked':
 			return i18nMsg(
 				'accounts-groups-msg-parent-bank-linked',
-				'Le parent { $number } « { $name } » est le compte du compte bancaire « { $bank } » : il ne peut pas devenir un groupe. Choisissez un autre parent.',
+				'Le parent { $number } « { $name } » est le compte du compte bancaire « { $bank } » : il ne peut pas servir de groupe. Choisissez un autre parent.',
 				{ number: p.number, name: p.name, bank: p.bank },
 			);
 		case 'numberIsMirror':

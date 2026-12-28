@@ -1246,9 +1246,9 @@ describe('SupplierInvoiceForm — date proposée et échéance qui suit (v0172, 
 // ---------------------------------------------------------------------------
 
 const AMBIGU =
-	"Montant ambigu : un point ou une virgule suivis de trois chiffres peuvent séparer les milliers. Écrivez 1'250 pour mille deux cent cinquante, ou 1.25 pour un franc vingt-cinq.";
+	"Montant ambigu : un point ou une virgule suivis de trois chiffres peuvent séparer les milliers. Écrivez 1'250 pour mille deux cent cinquante, ou 1.25 pour un franc vingt-cinq ; pour trois décimales, ajoutez un zéro : 1.2340.";
 const ILLISIBLE_4 =
-	"Montant illisible : chiffres, apostrophe des milliers (1'250), point ou virgule décimale, 4 décimales au plus.";
+	"Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1'250), point ou virgule décimale, 4 décimales au plus.";
 
 describe('SupplierInvoiceForm — le prix unitaire « 1.250 » (Story 36-18a, #1159)', () => {
 	it('« 1.250 » : message sous la ligne, total sans la ligne, « Ligne 1 : prix unitaire ambigu », rien ne part (M9)', async () => {
@@ -1265,7 +1265,7 @@ describe('SupplierInvoiceForm — le prix unitaire « 1.250 » (Story 36-18a, #1
 		await fireEvent.click(getByTestId('supplier-invoice-submit'));
 		await tick();
 		expect(getByTestId('supplier-invoice-form-error').textContent?.trim()).toBe(
-			"Ligne 1 : prix unitaire ambigu — écrivez 1'250 pour mille deux cent cinquante francs, ou 1.25 pour un franc vingt-cinq.",
+			"Ligne 1 : prix unitaire ambigu — écrivez 1'250 pour mille deux cent cinquante francs, ou 1.25 pour un franc vingt-cinq ; pour trois décimales, ajoutez un zéro : 1.2340.",
 		);
 		expect(onSubmit).not.toHaveBeenCalled();
 	});
@@ -1280,7 +1280,7 @@ describe('SupplierInvoiceForm — le prix unitaire « 1.250 » (Story 36-18a, #1
 		await fireEvent.click(getByTestId('supplier-invoice-submit'));
 		await tick();
 		expect(getByTestId('supplier-invoice-form-error').textContent?.trim()).toBe(
-			"Ligne 1 : prix unitaire illisible — chiffres, apostrophe des milliers (1'250), point ou virgule décimale, quatre décimales au plus.",
+			"Ligne 1 : prix unitaire illisible — chiffres sans espace entre eux, apostrophe des milliers (1'250), point ou virgule décimale, quatre décimales au plus.",
 		);
 		expect(onSubmit).not.toHaveBeenCalled();
 	});
@@ -1357,7 +1357,7 @@ describe('SupplierInvoiceForm — le prix unitaire, revue P1 (E5, A1)', () => {
 		await fireEvent.click(getByTestId('supplier-invoice-submit'));
 		await tick();
 		expect(getByTestId('supplier-invoice-form-error').textContent?.trim()).toBe(
-			"Ligne 2 : prix unitaire ambigu — écrivez 1'250 pour mille deux cent cinquante francs, ou 1.25 pour un franc vingt-cinq.",
+			"Ligne 2 : prix unitaire ambigu — écrivez 1'250 pour mille deux cent cinquante francs, ou 1.25 pour un franc vingt-cinq ; pour trois décimales, ajoutez un zéro : 1.2340.",
 		);
 		expect(onSubmit).not.toHaveBeenCalled();
 	});

@@ -217,10 +217,10 @@ describe("fiche facture fournisseur — annuler le règlement", () => {
       }),
     );
     const { findByTestId, queryByTestId } = render(Page);
-    expect(
-      (await findByTestId("supplier-invoice-settlement-cancel-blocked"))
-        .textContent,
-    ).toContain("(1000)");
+    const motif = await findByTestId("supplier-invoice-settlement-cancel-blocked");
+    expect(motif.textContent).toContain("(1000)");
+    // #1774 : le compte à réactiver s'ouvre au plan comptable.
+    expect(motif.querySelector("a")?.getAttribute("href")).toBe("/accounts?account=1000");
     expect(queryByTestId("supplier-invoice-settlement-cancel")).toBeNull();
   });
 
@@ -372,7 +372,8 @@ describe("fiche facture fournisseur — annuler la facture (Story 25-3-c)", () =
     const { findByTestId, queryByTestId } = render(Page);
     const motif = await findByTestId("supplier-invoice-cancel-blocked");
     expect(motif.textContent).toContain("archivé");
-    expect(motif.textContent).toContain("4000");
+    expect(motif.textContent).toContain("(4000)");
+    expect(motif.querySelector("a")?.getAttribute("href")).toBe("/accounts?account=4000");
     expect(queryByTestId("supplier-invoice-cancel")).toBeNull();
   });
 

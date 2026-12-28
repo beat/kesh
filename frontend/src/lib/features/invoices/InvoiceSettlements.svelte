@@ -24,6 +24,7 @@
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatExactAmount } from './invoice-helpers';
 	import { invoiceSettlementCancelMessage } from './settlement-cancel';
+	import CancelBlockedMotive from '$lib/shared/components/CancelBlockedMotive.svelte';
 	import { writeOffNatureLabel } from './write-off';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import type { InvoiceSettlementResponse } from './invoices.types';
@@ -136,7 +137,11 @@
 									class="text-xs text-text-muted"
 									data-testid="invoice-settlement-cancel-blocked"
 								>
-									{invoiceSettlementCancelMessage(s.cancelBlockedBy, s.cancelBlockedLabel)}
+									<CancelBlockedMotive
+										code={s.cancelBlockedBy}
+										label={s.cancelBlockedLabel}
+										message={invoiceSettlementCancelMessage}
+									/>
 								</span>
 								{#if s.cancelBlockedBy === 'MATCHED_BANK_TRANSACTION' && s.cancelBlockedDocumentId !== null && canManage && onCancelReconciliation}
 									{@const bankTransactionId = s.cancelBlockedDocumentId}

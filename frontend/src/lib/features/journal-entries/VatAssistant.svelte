@@ -17,6 +17,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { amountEntryMessage } from './amount-entry-message';
 	import { isApiError } from '$lib/shared/utils/api-error';
 	import { estDateStockable } from '$lib/shared/utils/date-filtre';
 	import { accountCurrency, type AccountResponse } from '$lib/features/accounts/accounts.types';
@@ -538,19 +539,14 @@
 							<span class="text-sm" data-testid="vat-assistant-amount-currency">{fxCurrency}</span>
 						{/if}
 					</div>
+					<!-- L'assistant arrondit au centime : « 1.2340 » n'y garderait pas ses trois décimales, d'où le texte à 2. -->
 					{#if amountIssue === 'ambiguous'}
 						<p id="{uid}-amount-issue" role="alert" class="mt-1 text-xs text-destructive" data-testid="vat-assistant-amount-ambiguous">
-							{i18nMsg(
-								'journal-entry-form-amount-ambiguous',
-								'Montant ambigu : un point ou une virgule suivis de trois chiffres peuvent séparer les milliers. Écrivez 1\'234 pour mille deux cent trente-quatre, ou 1.2340 pour un franc vingt-trois et quatre dixièmes de centime.'
-							)}
+							{amountEntryMessage('ambiguous', 2)}
 						</p>
 					{:else if amountIssue === 'unreadable'}
 						<p id="{uid}-amount-issue" role="alert" class="mt-1 text-xs text-destructive" data-testid="vat-assistant-amount-unreadable">
-							{i18nMsg(
-								'journal-entry-form-amount-unreadable',
-								'Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
-							)}
+							{amountEntryMessage('unreadable', 4)}
 						</p>
 					{:else if amountIssue === 'too-large'}
 						<p id="{uid}-amount-issue" role="alert" class="mt-1 text-xs text-destructive" data-testid="vat-assistant-amount-too-large">
@@ -589,17 +585,11 @@
 						</div>
 						{#if invoicedIssue === 'ambiguous'}
 							<p id="{uid}-invoiced-issue" role="alert" class="mt-1 text-xs text-destructive" data-testid="vat-assistant-invoiced-vat-ambiguous">
-								{i18nMsg(
-									'journal-entry-form-amount-ambiguous',
-									'Montant ambigu : un point ou une virgule suivis de trois chiffres peuvent séparer les milliers. Écrivez 1\'234 pour mille deux cent trente-quatre, ou 1.2340 pour un franc vingt-trois et quatre dixièmes de centime.'
-								)}
+								{amountEntryMessage('ambiguous', 2)}
 							</p>
 						{:else if invoicedIssue === 'unreadable'}
 							<p id="{uid}-invoiced-issue" role="alert" class="mt-1 text-xs text-destructive" data-testid="vat-assistant-invoiced-vat-unreadable">
-								{i18nMsg(
-									'journal-entry-form-amount-unreadable',
-									'Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
-								)}
+								{amountEntryMessage('unreadable', 4)}
 							</p>
 						{:else if invoicedIssue === 'too-large'}
 							<p id="{uid}-invoiced-issue" role="alert" class="mt-1 text-xs text-destructive" data-testid="vat-assistant-invoiced-vat-too-large">

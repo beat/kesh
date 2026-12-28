@@ -99,10 +99,10 @@
 		type SupplierInvoiceFormInitial,
 	} from './supplier-invoice-form';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
-	import SupplierInvoiceNotice from './SupplierInvoiceNotice.svelte';
+	import WarningNotice from '$lib/shared/components/WarningNotice.svelte';
 	import { amountEntryPayload, amountEntryProblem } from '$lib/features/journal-entries/balance';
 	import Big from 'big.js';
-	import { amountEntryMessage } from '$lib/features/journal-entries/amount-entry-message';
+	import { amountEntryMessage, unitPriceLineMessage } from '$lib/features/journal-entries/amount-entry-message';
 	import { addDaysIso, hasSubCentime } from '$lib/features/invoices/invoice-helpers';
 	import { todayLocal } from '$lib/features/open-items/open-items';
 	import { distinctVatRates } from '$lib/features/vat-rates/vat-rates.distinct';
@@ -860,18 +860,7 @@
 		const priceProblem = firstLineUnitPriceProblem(fLines);
 		if (priceProblem !== null) {
 			amountErrorOwner = fLines[priceProblem.index]._uid;
-			amountError =
-				priceProblem.problem === 'ambiguous'
-					? i18nMsg(
-							'supplier-invoices-err-line-unit-price-ambiguous',
-							"Ligne { $line } : prix unitaire ambigu — écrivez 1'250 pour mille deux cent cinquante francs, ou 1.25 pour un franc vingt-cinq.",
-							{ line: priceProblem.index + 1 },
-						)
-					: i18nMsg(
-							'supplier-invoices-err-line-unit-price-unreadable',
-							"Ligne { $line } : prix unitaire illisible — chiffres, apostrophe des milliers (1'250), point ou virgule décimale, quatre décimales au plus.",
-							{ line: priceProblem.index + 1 },
-						);
+			amountError = unitPriceLineMessage(priceProblem.problem, priceProblem.index + 1);
 			return;
 		}
 		if (linesInvalid(fLines)) {
@@ -1727,7 +1716,7 @@
 	<!-- Story 48-12b — les avis, hors du `<fieldset>` : leurs liens et boutons restent
 	     actifs quand la saisie est figée. -->
 	{#if duplicate !== null && (effectiveState === 'E4' || effectiveState === 'E5')}
-		<SupplierInvoiceNotice
+		<WarningNotice
 			testid={effectiveState === 'E5' ? 'supplier-invoice-probable-duplicate' : 'supplier-invoice-duplicate'}
 			text={duplicateRefusalText(duplicate.code, 'entry')}
 			link={{
@@ -1755,10 +1744,10 @@
 					{i18nMsg('supplier-invoices-modify-entry', 'Modifier la saisie')}
 				</button>
 			{/if}
-		</SupplierInvoiceNotice>
+		</WarningNotice>
 	{/if}
 	{#if effectiveState === 'E6'}
-		<SupplierInvoiceNotice
+		<WarningNotice
 			testid="supplier-invoice-unknown-outcome"
 			text={editing
 				? i18nMsg(
@@ -1800,13 +1789,13 @@
 							'J’ai vérifié, elle n’existe pas — reprendre la saisie',
 						)}
 			</button>
-		</SupplierInvoiceNotice>
+		</WarningNotice>
 	{/if}
 	<!-- E9 : l'avis qui fige le formulaire, son texte et son lien choisis par `kind`
 	     (Story 73-1c) ; le texte de la complétion ne s'emploie jamais en édition. -->
 	{#if effectiveState === 'E9' && frozenNotice !== null}
 		{#if frozenNotice.kind === 'already-saved'}
-			<SupplierInvoiceNotice
+			<WarningNotice
 				testid="supplier-invoice-edit-already-saved"
 				text={i18nMsg(
 					'supplier-invoices-edit-already-saved',
@@ -1819,7 +1808,7 @@
 				}}
 			/>
 		{:else if frozenNotice.kind === 'not-draft'}
-			<SupplierInvoiceNotice
+			<WarningNotice
 				testid="supplier-invoice-edit-not-draft"
 				text={i18nMsg(
 					'supplier-invoices-edit-not-draft-notice',
@@ -1832,7 +1821,7 @@
 				}}
 			/>
 		{:else}
-			<SupplierInvoiceNotice
+			<WarningNotice
 				testid="supplier-invoice-already-completed"
 				text={i18nMsg(
 					'supplier-invoices-already-completed',
@@ -1850,7 +1839,7 @@
 	     lit avant le lien et la liste ; il nomme les champs, jamais leurs valeurs ; le lien
 	     ouvre la facture enregistrée dans un nouvel onglet, la saisie reste à l'écran. -->
 	{#if effectiveState === 'E7' && changedFields !== null && invoiceId !== null}
-		<SupplierInvoiceNotice
+		<WarningNotice
 			testid="supplier-invoice-edit-changed"
 			text={i18nMsg(
 				'supplier-invoices-edit-changed',
@@ -1870,7 +1859,7 @@
 					{/each}
 				</ul>
 			</div>
-		</SupplierInvoiceNotice>
+		</WarningNotice>
 	{/if}
 
 	{#if effectiveState !== 'E5'}

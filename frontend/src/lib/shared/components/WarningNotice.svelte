@@ -1,4 +1,7 @@
 <!--
+  #1829 — l'encadré d'avertissement commun aux formulaires (factures fournisseur et client, écritures,
+  conversion, relevé bancaire saisi à la main). Son histoire :
+
   Story 48-12b (#975, #985) — l'avis d'un refus de doublon (E4, E5, F4), d'une issue
   inconnue (E6) ou d'une pièce déjà enregistrée (E9) ; Story 73-1c (#986) — et, à
   l'édition d'un brouillon, d'une facture qui porte déjà la saisie ou n'est plus un

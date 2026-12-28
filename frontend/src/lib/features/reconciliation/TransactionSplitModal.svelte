@@ -262,8 +262,8 @@
 			}
 			if (lecture.kind === 'ambiguous') {
 				return i18nMsg(
-					'reconciliation-split-error-amount-ambiguous',
-					"Ligne { $line } : montant ambigu — un point ou une virgule suivis de trois chiffres peuvent séparer les milliers ; écrivez 1'234 pour mille deux cent trente-quatre francs.",
+					'common-line-amount-ambiguous',
+					"Ligne { $line } : montant ambigu — écrivez 1'250 pour mille deux cent cinquante, ou 1.25 pour un franc vingt-cinq.",
 					{ line: i + 1 },
 				);
 			}

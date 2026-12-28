@@ -84,9 +84,6 @@ const KNOWN_VIOLATIONS = new Set([
   'src/lib/features/journal-entries/JournalEntryForm.svelte:journal-entry-form-remove-line',
   'src/lib/features/journal-entries/JournalEntryForm.svelte:journal-entry-form-incomplete-line',
   'src/lib/features/journal-entries/JournalEntryForm.svelte:journal-entry-form-add-line',
-  // Story 36-3 (#1051) — remplacent l'ancien message unique « quatre décimales au plus », retiré.
-  'src/lib/features/journal-entries/JournalEntryForm.svelte:journal-entry-form-amount-ambiguous',
-  'src/lib/features/journal-entries/JournalEntryForm.svelte:journal-entry-form-amount-unreadable',
   'src/lib/features/journal-entries/JournalEntryForm.svelte:journal-entry-form-total-debit',
   'src/lib/features/journal-entries/JournalEntryForm.svelte:journal-entry-form-total-credit',
   'src/lib/features/journal-entries/JournalEntryForm.svelte:journal-entry-form-diff',
@@ -101,11 +98,7 @@ const KNOWN_VIOLATIONS = new Set([
   'src/lib/features/journal-entries/JournalEntryForm.svelte:journal-entry-project-archived',
   // Story 18-1c, puis 82-1b — l'Assistant TVA (`VatAssistant`, qui remplace l'assistant
   // d'achat de la 18-1c) : ses clés propres sont `journal-entries-vat-assistant-*`, dans
-  // l'espace de la feature ; il réemploie les deux messages de lecture du montant de
-  // l'écriture manuelle (Story 36-3, #1051, D5 ; revue P1 B3, E3), sous le montant et sous
-  // la TVA facturée. Même situation #30 (dossier `journal-entries` pluriel).
-  'src/lib/features/journal-entries/VatAssistant.svelte:journal-entry-form-amount-ambiguous',
-  'src/lib/features/journal-entries/VatAssistant.svelte:journal-entry-form-amount-unreadable',
+  // l'espace de la feature.
   // Les trois clés de la modale de remplacement gardent leur nom (C-82-1b-2).
   'src/lib/features/journal-entries/JournalEntryForm.svelte:vat-purchase-replace-title',
   'src/lib/features/journal-entries/JournalEntryForm.svelte:vat-purchase-replace-message',

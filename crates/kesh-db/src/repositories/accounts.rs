@@ -2573,9 +2573,9 @@ fn role_conflict(role: AccountRole, holder: Account) -> DbError {
 ///   d'intégration de la PR de l'Epic 46, H1), désigné par la facturation
 ///   ([`DbError::AccountParentDesignated`], #1431), de bilan en devise
 ///   mouvementé ([`DbError::AccountForeignParentHasEntries`]), mouvementé en
-///   toute devise ([`DbError::AccountParentHasEntries`], #1431). Les trois
-///   variantes qui le portent reçoivent `reactivated_number` (le message nomme
-///   le sous-compte, qui reste archivé).
+///   toute devise ([`DbError::AccountParentHasEntries`], #1431). Les quatre
+///   reçoivent `reactivated_number` (le message nomme le sous-compte, qui reste
+///   archivé).
 /// - **Parent désigné compte de gains, de pertes ou de conversion** (Story 37-1,
 ///   revue de code P2, 37-1-CR-P2-7) → [`DbError::AccountIsFxDifferenceAccount`] :
 ///   un compte désigné ne reçoit pas de sous-compte (AC-4), et réactiver un
@@ -3896,6 +3896,7 @@ async fn refuse_foreign_parent_with_entries_in_tx(
             parent_account_id: parent_id,
             parent_number,
             currency,
+            reactivated_number: None,
         });
     }
     Ok(())

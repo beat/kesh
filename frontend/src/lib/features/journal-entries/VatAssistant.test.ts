@@ -307,6 +307,9 @@ describe('insertion (AC-3)', () => {
 		mount();
 		await achat('1.234');
 		const msg = screen.getByTestId('vat-assistant-amount-ambiguous');
+		expect(msg.textContent).toContain('ou 1.25 pour un franc vingt-cinq');
+		// L'assistant arrondit au centime : il ne conseille pas trois décimales.
+		expect(msg.textContent).not.toContain('1.2340');
 		expect(montant().getAttribute('aria-invalid')).toBe('true');
 		expect(montant().getAttribute('aria-describedby')).toContain(msg.id);
 		expect(insert().disabled).toBe(true);
@@ -602,6 +605,8 @@ describe('TVA facturée (AC-1, AC-2)', () => {
 		await achat();
 		await fireEvent.input(screen.getByTestId('vat-assistant-invoiced-vat'), { target: { value: '1.234' } });
 		const msg = screen.getByTestId('vat-assistant-invoiced-vat-ambiguous');
+		expect(msg.textContent).toContain('ou 1.25 pour un franc vingt-cinq');
+		expect(msg.textContent).not.toContain('1.2340');
 		expect(insert().disabled).toBe(true);
 		// Revue de code P1 (M-1) : le motif du bouton désactivé lui est relié.
 		expect(insert().getAttribute('aria-describedby')?.split(' ')).toContain(msg.id);

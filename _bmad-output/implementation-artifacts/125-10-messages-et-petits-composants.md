@@ -1,0 +1,108 @@
+# Story 125-10 : messages et petits composants (lot de 8 issues)
+
+Status: review
+
+*Lot 5J de l'Epic 125, parti de `af9bd05d3`. Ni migration, ni route, ni code d'erreur, ni champ d'API neuf. Les textes changent dans les quatre langues ensemble.*
+
+| § | Issue | Verdict |
+|---|---|---|
+| 1 | #1871 | à fermer sans changement |
+| 2 | #1774 | corrigée (compte archivé, et compte gelé, même geste) |
+| 3 | #1768 | corrigée |
+| 4 | #1790 | corrigée |
+| 5 | #1829 | corrigée |
+| 6 | #1202 | corrigée ; deux textes propres restent, voulus |
+| 7 | #1704 | corrigée par le texte ; la règle ne change pas |
+| 8 | #1707 | corrigée |
+
+## § 1 — #1871 : à fermer sans changement
+
+L'issue dit que la relecture des réglages avant l'envoi d'une facture ne protège plus rien, parce que le serveur contrôle les comptes. C'est vrai des comptes, non du code TVA.
+
+**Le scénario que ce contrôle arrête :**
+1. Le compte de produit par défaut est 3000. Une ligne sans compte reçoit le code TVA proposé pour 3000.
+2. Pendant la saisie, un administrateur change le défaut pour 3200.
+3. Sans le contrôle, le brouillon part. `validate_invoice` impute la ligne à 3200 (`l.revenue_account_id.unwrap_or(default_revenue_account_id)`) et garde le code enregistré (`l.vat_code_id`). Aucun de ses avertissements ne compare le code au compte.
+
+Avec lui, l'envoi s'arrête : « Les paramètres de facturation ont changé. Rechargez la page et réessayez. » Le contrôle, retiré au début du lot, est rétabli tel quel, avec ses messages et ses essais ; seul son commentaire change et dit ce qu'il protège.
+
+## § 2 — #1774 : ouvrir le compte archivé que nomme un refus
+
+**Geste.** Le motif affiché à la place de *Annuler* donne le numéro du compte : ce numéro devient un lien vers `/accounts?account=<numéro>`. Le plan comptable s'ouvre archivés affichés, amène la ligne à l'écran et la marque. Trois endroits, un composant (`shared/components/CancelBlockedMotive.svelte`) : règlement d'une facture client, règlement et annulation d'une facture fournisseur. Un compte **gelé** a le même lien.
+
+L'issue supposait un identifiant de compte dans la réponse. Il n'est pas nécessaire : le numéro est unique par société (`uq_accounts_company_number`). L'API ne change pas. **À dire dans la PR** : c'est un écart à la lettre de l'issue.
+
+La marque et les archivés affichés suivent l'adresse : *Plan comptable*, au menu, les retire sans remonter la page. Un numéro absent du plan comptable se dit (`accounts-target-missing`). La ligne d'un compte archivé visé garde un contour net : seul son contenu est estompé. Le manuel (`facturation.tex`, `factures-fournisseurs-et-paiements.tex`) dit que le numéro ouvre le plan comptable ; PDF à la release.
+
+**Captures à prendre** : le motif et son lien (facture client, facture fournisseur) ; la ligne visée, active, puis archivée ; l'avis « introuvable ».
+
+**Tests** : `InvoiceSettlements.test.ts` (lien pour les deux motifs, aucun pour les autres), `supplier-settlement-page.test.ts` (les deux motifs), `accounts-page.test.ts` (ouverture sur le compte, une seule lecture ; sans paramètre, rien ne change ; adresse vidée, case décochée, compte introuvable, contour).
+
+## § 3 — #1768 : « TVA comprise » sur un solde sans TVA
+
+**Geste** (`invoices/[id]/+page.svelte`). Un escompte ou une perte dont les parts de TVA sont lues et vides a sa confirmation : l'écriture ne porte pas de montant de TVA, mais les totaux de la période changent. L'avis sur une période déjà déclarée **reste** : au taux de la dette fiscale nette, les parts sont vides et le chiffre d'affaires déclaré change quand même. Parts absentes de la réponse : le texte « TVA comprise », par prudence.
+
+**Test** : `invoice-write-off-page.test.ts`, escompte et perte.
+
+## § 4 — #1790 : une phrase pour l'envoi d'e-mails non configuré
+
+La fiche d'une facture prend `tooltip-smtp-not-configured`, comme les autres écrans ; `invoice-send-email-smtp-tooltip` est retirée. Texte français identique.
+
+## § 5 — #1829 : l'encadré d'avertissement commun
+
+`features/supplier-invoices/SupplierInvoiceNotice.svelte` devient `shared/components/WarningNotice.svelte`. Six écrans, aucun changement de rendu.
+
+## § 6 — #1202 : un seul texte par refus de montant
+
+- L'écriture manuelle, l'assistant TVA, la cellule du prix d'une facture client et le solde de départ d'un compte bancaire prennent `common-amount-ambiguous` et `common-amount-unreadable`. Au solde de départ, seul le cas ambigu change.
+- Un champ à quatre décimales prend `common-amount-ambiguous-four` : le texte commun, et « pour trois décimales, ajoutez un zéro : 1.2340 ». Sans cela, un vrai prix à trois décimales (« 1.855 ») était refusé sans dire comment l'écrire. Les champs au centime gardent `common-amount-ambiguous`, et l'assistant TVA aussi, qui arrondit au centime.
+- Le texte commun « illisible » reprend « chiffres sans espace entre eux », que l'écriture manuelle était seule à dire.
+- Le prix d'une ligne, client et fournisseur : `common-line-unit-price-ambiguous` et `-unreadable`, au lieu de deux paires ; mêmes conseils, « 1.2340 » et « sans espace entre eux ».
+- L'éclatement : le montant ambigu a sa phrase, qui nomme la ligne (`common-line-amount-ambiguous`).
+
+**Restent voulus** : `reconciliation-split-error-amount-unreadable`, qui dit « sans signe ni espace », règle de ce seul écran ; `bank-accounts-opening-error-amount-unreadable`, au solde de départ d'un compte bancaire.
+
+**Tests** : `JournalEntryForm.a11y`, `VatAssistant`, `InvoiceForm`, `bank-accounts-page`, `TransactionSplitModal`, `split-i18n`, `i18n-entrees-a-variables`.
+
+## § 7 — #1704 : « ne peut pas devenir un compte de groupe », dit d'un groupe
+
+La garde refuse aussi un compte déjà groupe, et c'est voulu : un compte lié à un compte bancaire reçoit des écritures automatiques. Le texte dit maintenant « ne peut pas servir de compte de groupe », vrai dans les deux cas : à la création, au changement de parent, à la réactivation, et dans l'aide aux groupes.
+
+**Tests** : `account_groups_e2e`, deux refus.
+
+## § 8 — #1707 : réactiver sous un parent en devise
+
+Le refus conseillait « Créez plutôt un compte voisin » pour un sous-compte qui existe déjà. Il nomme maintenant le sous-compte, dit qu'il reste archivé et renvoie au manuel, comme ses trois voisins (`reactivated_number`). Code et `details` inchangés ; `docs/api-external.md` le dit.
+
+**Test** : `account_currency_e2e` (message exact, `details`, sous-compte resté archivé).
+
+## Essais joués
+
+- **Rouge**, sans les correctifs : écran, 12 échecs sur 332 (sept fichiers) ; Rust, 3 échecs sur 3. Le conseil du solde de départ (`bank-accounts-page`), ajouté ensuite, n'a pas été vu rouge.
+- **Vert** : Rust, 98 sur 98 (les refus de compte et `textes_coherents`) ; écran, 6526 sur 6526 (288 fichiers).
+- `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert. `sitesTotal` 6769 → 6757, clés du domaine fournisseur 636 → 634.
+- **Relecture P1** (1 MEDIUM, 7 LOW) : rouge, 24 échecs sur 1105 (30 fichiers d'écran) avant les correctifs. Vert : la suite d'écran entière, 13036 sur 13039, les trois échecs venant de gardes à recompter ou d'une fonction refaite ; puis les dossiers touchés et les gardes, tous verts. `npm run check` : 0 erreur. `sitesTotal` 6757 → 6759. Rust : `textes_coherents`, 89 sur 89.
+- **Passe ciblée** (1 MEDIUM, 5 LOW) : le compte gardé à l'envoi, ajouté à la relecture P1, est retiré, avec ses essais ; il changeait la règle du manuel. Vert : écran, 2790 sur 2790 (factures, écritures et assistant TVA, gardes) ; Rust, `textes_coherents`, 89 sur 89 ; `check` et lint verts. `sitesTotal` inchangé, 6759.
+- **Dernier commit** : contrôle de #1871 rétabli. Vert : écran, 2230 sur 2230 (factures, gardes et compteurs) ; Rust, catalogues et `textes_coherents`, 134 sur 134 ; `check` et lint verts. `sitesTotal` 6759 → 6761.
+- **Non joués** : E2E (une attente de `reconciliation-split.spec.ts` adaptée), clippy, gate complet.
+
+## Notes de version (à reprendre au CHANGELOG)
+
+- Annulations refusées pour un compte archivé ou gelé : le numéro du compte ouvre le plan comptable sur sa ligne.
+- Factures : la confirmation d'annulation d'un solde sans TVA ne dit plus « TVA comprise ».
+- Montants refusés : le même texte sur tous les écrans, avec l'exemple 1.25 ; un champ à quatre décimales dit aussi comment écrire trois décimales (1.2340).
+- Plan comptable : le refus d'un groupe lié à un compte bancaire et le refus d'une réactivation sous un compte en devise disent ce qui est refusé.
+
+## Angles morts
+
+- Le dialogue d'annulation d'un rapprochement nomme aussi un compte archivé, sans lien : hors des trois endroits de l'issue.
+- Compte de produit par défaut changé **après l'enregistrement** d'un brouillon : une ligne sans compte va au nouveau compte.
+  Elle garde le code TVA enregistré, proposé peut-être pour l'ancien, et rien ne le dit.
+  Ce cas existait avant ce lot, qui n'y change rien.
+
+## Question au mainteneur
+
+Quand le compte de produit par défaut change après l'enregistrement d'un brouillon et avant sa validation, le code TVA d'une ligne sans compte ne correspond plus forcément à son compte. Que fait Kesh ?
+
+- (a) Il avertit à la validation **[recommandé]**.
+- (b) Rien ne change, et le manuel le dit.

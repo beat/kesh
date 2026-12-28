@@ -9282,7 +9282,7 @@ impl IntoResponse for AppError {
                             t_args(
                                 "error-account-reactivate-parent-bank-linked",
                                 &format!(
-                                    "Le compte {child} ne peut pas être réactivé : son compte parent {parent_number} est désigné par le compte bancaire « {bank_name} » et reçoit des écritures automatiques ; il ne peut pas redevenir un compte de groupe. Le compte {child} reste archivé."
+                                    "Le compte {child} ne peut pas être réactivé : son compte parent {parent_number} est désigné par le compte bancaire « {bank_name} » et reçoit des écritures automatiques ; il ne peut pas servir de compte de groupe. Le compte {child} reste archivé."
                                 ),
                                 &args,
                             )
@@ -9290,7 +9290,7 @@ impl IntoResponse for AppError {
                         None => t_args(
                             "error-account-parent-bank-linked",
                             &format!(
-                                "Le compte {parent_number} est désigné par le compte bancaire « {bank_name} » : il reçoit des écritures automatiques et ne peut pas devenir un compte de groupe. Choisissez un autre compte de groupe."
+                                "Le compte {parent_number} est désigné par le compte bancaire « {bank_name} » : il reçoit des écritures automatiques et ne peut pas servir de compte de groupe. Choisissez un autre compte de groupe."
                             ),
                             &args,
                         ),
@@ -9766,20 +9766,36 @@ impl IntoResponse for AppError {
                     parent_account_id,
                     parent_number,
                     currency,
+                    reactivated_number,
                 } => {
                     let mut args = FluentArgs::new();
                     args.set("number", parent_number.clone());
                     args.set("currency", currency.clone());
-                    coded_response(
-                        StatusCode::CONFLICT,
-                        "ACCOUNT_FOREIGN_PARENT_HAS_ENTRIES",
-                        t_args(
+                    // #1707 : à la réactivation, le sous-compte existe déjà — le
+                    // message ne conseille pas d'en créer un ; mêmes code et `details`.
+                    let message = match reactivated_number {
+                        Some(child) => {
+                            args.set("child", child.clone());
+                            t_args(
+                                "error-account-reactivate-foreign-parent-has-entries",
+                                &format!(
+                                    "Le compte {child} ne peut pas être réactivé : son compte parent {parent_number} est tenu en {currency} et porte des écritures ; un compte de groupe n'est pas imputable, et la réévaluation de fin d'exercice ne pourrait plus corriger ce solde. Le compte {child} reste archivé. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable »."
+                                ),
+                                &args,
+                            )
+                        }
+                        None => t_args(
                             "error-account-foreign-parent-has-entries",
                             &format!(
                                 "Le compte {parent_number} est tenu en {currency} et porte des écritures : il ne reçoit pas de sous-compte, car un compte de groupe n’est pas imputable et la réévaluation de fin d’exercice ne pourrait plus corriger ce solde. Créez plutôt un compte voisin."
                             ),
                             &args,
                         ),
+                    };
+                    coded_response(
+                        StatusCode::CONFLICT,
+                        "ACCOUNT_FOREIGN_PARENT_HAS_ENTRIES",
+                        message,
                         serde_json::json!({
                             "parentAccountId": parent_account_id,
                             "parentNumber": parent_number,

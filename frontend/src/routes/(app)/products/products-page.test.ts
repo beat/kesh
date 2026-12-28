@@ -352,6 +352,7 @@ describe('fiche produit — prix ambigu (Story 48-10)', () => {
 		await ouvrirCreation();
 		await taper('1.250');
 		expect(messageSousLeChamp()?.textContent).toContain(AMBIGU);
+		expect(messageSousLeChamp()?.textContent).toContain('pour trois décimales, ajoutez un zéro : 1.2340');
 		expect(soumettre().disabled).toBe(true);
 		await entree();
 		expect(createProductMock).not.toHaveBeenCalled();

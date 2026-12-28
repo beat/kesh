@@ -1443,6 +1443,8 @@ describe('InvoiceForm — prix unitaire ambigu (36-3b, #1171)', () => {
 			await settle();
 			await taper(prix(container), '1.250');
 			const cell = getByTestId('invoice-line-unit-price-ambiguous') as HTMLTableCellElement;
+			// #1202 : le conseil des autres montants.
+			expect(cell.textContent).toContain('ou 1.25 pour un franc vingt-cinq ; pour trois décimales, ajoutez un zéro : 1.2340');
 			expect(cell.tagName).toBe('TD');
 			expect(cell.colSpan).toBe(7);
 			const enTetes = container.querySelectorAll('[data-testid="invoice-lines-table"] thead th');
@@ -1719,6 +1721,7 @@ describe('InvoiceForm — prix unitaire ambigu (36-3b, #1171)', () => {
 			await settle();
 			expect(updateInvoiceMock).not.toHaveBeenCalled();
 			expect(container.textContent).toContain(AMBIGU);
+			expect(getByTestId('invoice-form-error').textContent).toContain('pour trois décimales, ajoutez un zéro : 1.2340');
 			expect(isDisabled(getByTestId('create-invoice-button'))).toBe(false);
 		});
 

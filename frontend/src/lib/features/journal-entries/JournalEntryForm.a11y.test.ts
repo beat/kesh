@@ -189,6 +189,8 @@ describe('JournalEntryForm — montant refusé annoncé (#1892)', () => {
 		await saisir('journal-entry-line-debit-0', '1.234');
 		await waitFor(() => expect(debit.getAttribute('aria-invalid')).toBe('true'));
 		const message = screen.getByTestId('journal-entry-line-amount-ambiguous');
+		// #1202 : le conseil commun, et le zéro à ajouter à un vrai montant à trois décimales.
+		expect(message.textContent).toContain('ou 1.25 pour un franc vingt-cinq ; pour trois décimales, ajoutez un zéro : 1.2340');
 		expect(message.id).toBe('journal-entry-line-amount-problem-0');
 		expect(debit.getAttribute('aria-describedby')).toBe(message.id);
 		expect(document.getElementById(debit.getAttribute('aria-describedby')!)).toBe(message);

@@ -2111,7 +2111,11 @@ const ATTENDU = {
 	// Lot de solde 5H : + 2 (#833, l'échec de la relecture de l'assistant ; #839, une liste coupée à 50 lignes) ;
 	// **6771**, relevé par la garde (« expected 6771 to be 6769 »). Relecture P1 : + 2 (#862, le titre du
 	// premier écran ; #833, la saisie non enregistrée) ; **6773**, relevé par la garde.
-	sitesTotal: 6820,
+	// Lot 5J de l'epic de solde : − 12 (#1202, textes de montant réunis ; #1871, relecture des réglages retirée ;
+	// #1768, + 1) = **6757**, relevé par la garde (« expected 6757 to be 6769 »).
+	// Relecture du même lot : + 2 (conseil des champs à quatre décimales, compte introuvable) = **6759**.
+	// Relecture des réglages rétablie dans le même lot (#1871) : + 2 = **6761**.
+	sitesTotal: 6812,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

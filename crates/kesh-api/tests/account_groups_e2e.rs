@@ -613,6 +613,11 @@ async fn compte_d_un_compte_bancaire_refuse_en_groupe(pool: MySqlPool) {
         message.contains("102") && message.contains("Banque Test — Courant"),
         "{message}"
     );
+    // #1704 : vrai aussi quand le compte est déjà un groupe.
+    assert!(
+        message.contains("ne peut pas servir de compte de groupe"),
+        "{message}"
+    );
     assert_eq!(nombre_de_comptes(&pool, c.company_id).await, avant);
     let relu = accounts::find_by_id(&pool, lie).await.unwrap().unwrap();
     assert!(relu.postable, "rien n'est écrit");
@@ -681,7 +686,9 @@ async fn reactivation_sous_un_compte_bancaire_refusee(pool: MySqlPool) {
         message.contains("1021")
             && message.contains("102")
             && message.contains("Banque Test — Courant")
-            && message.contains("reste archivé"),
+            && message.contains("reste archivé")
+            // #1704 : vrai aussi quand le parent est déjà un groupe.
+            && message.contains("ne peut pas servir de compte de groupe"),
         "{message}"
     );
     let relu = accounts::find_by_id(&pool, enfant).await.unwrap().unwrap();

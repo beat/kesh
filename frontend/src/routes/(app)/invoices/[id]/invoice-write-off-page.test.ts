@@ -371,6 +371,25 @@ describe("fiche facture — annuler un solde", () => {
     },
   );
 
+  it.each([["discount"], ["bad_debt"]] as const)(
+    "un solde en %s sans TVA corrigée ne dit pas « TVA comprise », et protège toujours la déclaration (#1768)",
+    async (nature) => {
+      getInvoiceMock.mockResolvedValue(
+        invoice({ paidAt: "2026-03-10T00:00:00", amountSettled: "100.0000", amountDue: "0.0000" }),
+      );
+      listSettlementsMock.mockResolvedValue([
+        settlement({ id: 8, amount: "100.0000", settlementType: "write_off", writeOffNature: nature, vatShares: [] }),
+      ]);
+      const r = render(Page);
+      await fireEvent.click(await r.findByTestId("invoice-settlement-cancel"));
+      const texte = (await r.findByText(/Annuler ce solde \?/)).textContent ?? "";
+      expect(texte).not.toContain("TVA comprise");
+      expect(texte).toContain("L'écriture de ce solde ne porte pas de montant de TVA");
+      // Au taux de la dette fiscale nette, le chiffre d'affaires déclaré change quand même.
+      expect(texte).toContain("ce qui protège la déclaration");
+    },
+  );
+
   it.each([["bank_fees"], ["rounding"]] as const)(
     "la confirmation d'un solde en %s ne parle d'aucun changement de TVA ni de déclaration à protéger",
     async (nature) => {

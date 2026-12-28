@@ -733,6 +733,9 @@ async fn reactivation_refusee(
         DbError::AccountParentBankLinked {
             reactivated_number, ..
         }
+        | DbError::AccountForeignParentHasEntries {
+            reactivated_number, ..
+        }
         | DbError::AccountParentDesignated {
             reactivated_number, ..
         } => assert_eq!(reactivated_number.as_deref(), Some(numero.as_str())),

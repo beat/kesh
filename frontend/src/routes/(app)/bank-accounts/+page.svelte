@@ -18,6 +18,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import Big from 'big.js';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { amountEntryMessage } from '$lib/features/journal-entries/amount-entry-message';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { isApiError } from '$lib/shared/utils/api-error';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
@@ -571,10 +572,7 @@
 	function openingAmountRefusal(kind: OpeningAmountKind): string | null {
 		switch (kind) {
 			case 'ambiguous':
-				return i18nMsg(
-					'bank-accounts-opening-error-amount-ambiguous',
-					"Montant ambigu : un point ou une virgule suivis de trois chiffres peuvent séparer les milliers. Écrivez 1'234 pour mille deux cent trente-quatre, ou 1.2340 pour un franc vingt-trois et quatre dixièmes de centime.",
-				);
+				return amountEntryMessage('ambiguous', 4);
 			case 'unreadable':
 				return i18nMsg(
 					'bank-accounts-opening-error-amount-unreadable',

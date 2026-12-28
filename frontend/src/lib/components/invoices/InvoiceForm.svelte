@@ -64,12 +64,13 @@
 	import { todayLocal } from '$lib/shared/utils/local-date';
 	import { getContact } from '$lib/features/contacts/contacts.api';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { amountEntryMessage, unitPriceLineMessage } from '$lib/features/journal-entries/amount-entry-message';
 	import { formatSwissRate } from '$lib/shared/utils/amount-format';
 	import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
 
 	// Story 75-2 (#1354) — l'avis d'issue inconnue : le composant de la facture fournisseur,
 	// réemployé tel quel (texte, lien dans un nouvel onglet, boutons passés par l'appelant).
-	import SupplierInvoiceNotice from '$lib/features/supplier-invoices/SupplierInvoiceNotice.svelte';
+	import WarningNotice from '$lib/shared/components/WarningNotice.svelte';
 	import ContactPicker from './ContactPicker.svelte';
 	import ProductPicker from './ProductPicker.svelte';
 	// Story tva1-2b (#395, AC-1) : le chargeur daté et le libellé d'option, par leur fichier
@@ -1033,21 +1034,13 @@
 		if (lecture.kind === 'ambiguous') {
 			return {
 				ok: false,
-				message: i18nMsg(
-					'invoice-line-unit-price-ambiguous-error',
-					"Ligne { $line } : prix unitaire ambigu — écrivez 1'250 pour mille deux cent cinquante francs, ou 1.2500 pour un franc vingt-cinq.",
-					{ line: i + 1 },
-				),
+				message: unitPriceLineMessage('ambiguous', i + 1),
 			};
 		}
 		if (lecture.kind === 'unreadable') {
 			return {
 				ok: false,
-				message: i18nMsg(
-					'invoice-line-unit-price-unreadable-error',
-					"Ligne { $line } : prix unitaire illisible — chiffres, apostrophe des milliers (1'250), point ou virgule décimale, quatre décimales au plus.",
-					{ line: i + 1 },
-				),
+				message: unitPriceLineMessage('unreadable', i + 1),
 			};
 		}
 		return { ok: false, message: lineValuesError(i) };
@@ -1198,8 +1191,10 @@
 			return;
 		}
 
-		// F5 HIGH FIX: Revalidate settings before submit to catch stale data.
-		// If settings were modified since mount, re-fetch to ensure account IDs still exist.
+		// Les réglages se relisent avant l'envoi : une ligne sans compte suit le compte de produit par défaut, et
+		// son code TVA a été proposé pour celui que l'écran montrait. Le compte et le code vont ensemble : si le
+		// défaut a changé, l'envoi s'arrête, sinon la ligne irait au nouveau compte avec le code de l'ancien, et
+		// la validation, au serveur, ne le dirait pas (#1871).
 		try {
 			const freshSettings = await getInvoiceSettings();
 			// Only check account IDs (the two fields that gate invoice creation).
@@ -2088,10 +2083,7 @@
 								class="text-xs text-destructive pb-2"
 								data-testid="invoice-line-unit-price-ambiguous"
 							>
-								{i18nMsg(
-									'journal-entry-form-amount-ambiguous',
-									'Montant ambigu : un point ou une virgule suivis de trois chiffres peuvent séparer les milliers. Écrivez 1\'234 pour mille deux cent trente-quatre, ou 1.2340 pour un franc vingt-trois et quatre dixièmes de centime.'
-								)}
+								{amountEntryMessage('ambiguous', 4)}
 							</td>
 						</tr>
 					{:else if unitPriceProblem(line.unitPrice) === 'unreadable'}
@@ -2101,10 +2093,7 @@
 								class="text-xs text-destructive pb-2"
 								data-testid="invoice-line-unit-price-unreadable"
 							>
-								{i18nMsg(
-									'journal-entry-form-amount-unreadable',
-									'Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
-								)}
+								{amountEntryMessage('unreadable', 4)}
 							</td>
 						</tr>
 					{/if}
@@ -2148,7 +2137,7 @@
 	</fieldset>
 
 	{#if unknownOutcome && lostExternal}
-		<SupplierInvoiceNotice
+		<WarningNotice
 			testid="invoice-external-unknown-outcome"
 			text={i18nMsg(
 				'invoices-external-unknown-outcome',
@@ -2167,9 +2156,9 @@
 			>
 				{externalPhase === null ? i18nMsg('invoices-external-retry', 'Réessayer') : submitLabel}
 			</Button>
-		</SupplierInvoiceNotice>
+		</WarningNotice>
 	{:else if unknownOutcome}
-		<SupplierInvoiceNotice
+		<WarningNotice
 			testid="invoice-unknown-outcome"
 			text={i18nMsg(
 				'invoice-form-unknown-outcome',
@@ -2192,7 +2181,7 @@
 					'J’ai vérifié, elle n’existe pas — reprendre la saisie',
 				)}
 			</button>
-		</SupplierInvoiceNotice>
+		</WarningNotice>
 	{/if}
 
 	<div class="flex justify-end gap-2">

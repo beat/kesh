@@ -955,6 +955,8 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 		expect(r.queryByTestId('form-opening-preview')).toBeNull();
 		await fireEvent.click(r.getByTestId('form-submit'));
 		expect((await r.findByTestId('form-error')).textContent).toContain('Montant ambigu');
+		// #1202 : le conseil des autres montants.
+		expect(r.getByTestId('form-error').textContent).toContain('ou 1.25 pour un franc vingt-cinq ; pour trois décimales, ajoutez un zéro : 1.2340');
 		expect(createBankAccountMock).not.toHaveBeenCalled();
 	});
 

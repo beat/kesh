@@ -407,9 +407,10 @@ pub enum ParentDesignation {
 }
 
 impl DbError {
-    /// Le refus d'un parent rendu par une **réactivation** (#1431) : les trois
-    /// variantes qui nomment le sous-compte dans leur message
+    /// Le refus d'un parent rendu par une **réactivation** (#1431, #1707) :
+    /// les quatre variantes qui nomment le sous-compte dans leur message
     /// ([`DbError::AccountParentBankLinked`], [`DbError::AccountParentDesignated`],
+    /// [`DbError::AccountForeignParentHasEntries`],
     /// [`DbError::AccountParentHasEntries`]) reçoivent `reactivated_number` ;
     /// toute autre erreur est rendue telle quelle. Les `details` ne changent pas.
     pub fn with_reactivated_number(self, number: &str) -> Self {
@@ -445,6 +446,17 @@ impl DbError {
             } => Self::AccountParentHasEntries {
                 parent_account_id,
                 parent_number,
+                reactivated_number: Some(number.to_string()),
+            },
+            Self::AccountForeignParentHasEntries {
+                parent_account_id,
+                parent_number,
+                currency,
+                ..
+            } => Self::AccountForeignParentHasEntries {
+                parent_account_id,
+                parent_number,
+                currency,
                 reactivated_number: Some(number.to_string()),
             },
             other => other,
@@ -2054,6 +2066,10 @@ pub enum DbError {
         parent_number: String,
         /// Sa devise.
         currency: String,
+        /// Numéro du sous-compte que `PUT /accounts/{id}/reactivate` a refusé
+        /// (#1707) : il ne sert qu'au texte ; `None` à la création et au
+        /// changement de parent.
+        reactivated_number: Option<String>,
     },
 
     /// Une devise posée sur un compte que les chemins automatiques débitent en

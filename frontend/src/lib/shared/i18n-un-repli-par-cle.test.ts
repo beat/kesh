@@ -390,7 +390,10 @@ const PREFIXES = [
 // `supplier-invoices-cancel-blocked-account-frozen` et `open-items-no-checkbox-frozen`.
 // Lot 5H (#833) : + `onboarding-input-not-saved` = **637**, relevé par la garde (« expected 637 to be 636 »).
 // Réunion de l'Epic 125 (5C, 5H) : les deux côtés gardés = **638**.
-const CLES_RELEVEES = 638;
+// Lot 5J de l'epic de solde (#1202) : **634**, relevé par la garde (« expected 634 to be 636 ») — le prix
+// d'une ligne ambigu ou illisible prend les clés communes.
+// Réunion de l'Epic 125 (5J) : 638 − 2 = **636**.
+const CLES_RELEVEES = 636;
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
 function replisParCle(): Map<string, Map<string, string[]>> {
