@@ -4,7 +4,7 @@
 
 **Release** : après celle de l'Epic 122, jamais avec lui ; relu et testé en entier à part. **Aucune migration.** Aucun montant ni aucune règle comptable ne change. Ni CHANGELOG ni PDF dans les stories.
 
-**État de la réunion** : cinq stories sur huit sont réunies (123-3, 123-4, 123-5, 123-6, 123-8). Les 123-1, 123-2 et 123-7 suivent ; leurs lignes se complètent à leur fusion.
+**État de la réunion** : six stories sur huit sont réunies (123-3 à 123-8). Les 123-1 et 123-2 suivent ; leurs lignes se complètent à leur fusion.
 
 ## ⚠️ Changement de l'API
 
@@ -38,9 +38,10 @@ Solder des défauts anciens, de toute origine : courses entre deux gestes, trace
 | 123-4 Audit et serveur MCP | #1057, #1130, #1132 | #759 (point 3 mesuré) | #1126 | #1347, #1840, #1841 |
 | 123-5 Rapprochement | #1235 | #1038 | #838 (risque accepté) | #568, #827, #1034, #1842 |
 | 123-6 Comptes désignés et numérotation | #939, #954, #1046, #1047, #1058, #1121 | — | — | #987, #1116 |
+| 123-7 Réponses perdues et messages | #644, #1360, #1372, #1373, #2328 | #2275 | — | #1834 |
 | 123-8 Sauvegarde et base | #725, #1291, #1380 | #669, #911 | — | #538, #546, #934 |
 
-Soit **16 issues corrigées**, 4 en partie, 5 à fermer sur preuve ou comme risque accepté, 14 sorties : 39 issues.
+Soit **21 issues corrigées**, 5 en partie, 5 à fermer sur preuve ou comme risque accepté, 15 sorties : 46 issues.
 
 La 123-3 réunissait aussi les montages de test de #2145 et #2007. L'Epic 122 les corrige déjà ; ses montages sont gardés, et ces deux issues comptent chez lui.
 
@@ -49,6 +50,7 @@ La 123-3 réunissait aussi les montages de test de #2145 et #2007. L'Epic 122 le
 - #669 : Kesh avertit au démarrage, il n'impose aucun réglage au serveur de base de données ;
 - #759 : journaliser un appel jamais commencé, partager les connexions entre clés ;
 - #1038 : l'avertissement dit que deux comptes bancaires partagent le même compte du grand livre ; Kesh ne sait toujours pas duquel vient le virement ;
+- #2275 : le compte rendu d'un lot ne dit pas quelle facture a dépassé le délai, ce qui demande un champ d'API ;
 - #911 : le texte de toutes les tables reste en mémoire jusqu'à l'écriture de l'archive.
 
 **Corrigées avec une limite** (123-6) :
@@ -58,7 +60,7 @@ La 123-3 réunissait aussi les montages de test de #2145 et #2007. L'Epic 122 le
 - #954 : pendant l'enregistrement des réglages, seul l'archivage du compte est relu ; un compte devenu non imputable ou changé de type passe encore ;
 - #1046, #1058, #1121 : un avis sous le format de numérotation, jamais un refus.
 
-**Sorties, la raison** : #987 (refus ou avis neuf), #1116 (code rendu), #1347, #1840, #1841 (contrat du serveur MCP), #2020 et #2212 (refus neufs), #538 (conception), #546 (effacement de données), #934 (limite admise), #568 et #1034 (contrat de l'API), #827 (règle de candidature), #1842 (borne de date).
+**Sorties, la raison** : #1834 (prix datés, absents de cet arbre), #987 (refus ou avis neuf), #1116 (code rendu), #1347, #1840, #1841 (contrat du serveur MCP), #2020 et #2212 (refus neufs), #538 (conception), #546 (effacement de données), #934 (limite admise), #568 et #1034 (contrat de l'API), #827 (règle de candidature), #1842 (borne de date).
 
 **#838, fermée comme risque accepté.** Texte de fermeture :
 
@@ -70,7 +72,6 @@ La 123-3 réunissait aussi les montages de test de #2145 et #2007. L'Epic 122 le
 |---|---|
 | 123-1 Session et requêtes | #904, #912, #1180, #1182, #1193, #1246, #2321, #2322 |
 | 123-2 TVA, transitions et changements de méthode | #1763, #2186, #2254, #2256, #2257, #2262 |
-| 123-7 Réponses perdues et messages | #644, #1360, #1372, #1373, #1834, #2275, #2328 |
 
 ## Questions en attente du Project Lead
 
@@ -94,6 +95,7 @@ Stories réunies :
 - **#1034** : avertir pour un virement déjà rapproché des deux côtés, à 5 jours au plus (champ d'API additif). Recommandé.
 - **#1038** : s'en tenir à l'avertissement. Recommandé.
 - **#954** : les deux changements de l'API ci-dessus. Écrits, retirables séparément.
+- **#2275** : rendre `details: { "timeout": true }` pour une facture du lot dont l'envoi a dépassé le délai (champ d'API additif). À décider.
 - **#987** : un avis à l'écran quand un rôle est posé sur un compte lié à une banque. Recommandé, plutôt qu'un refus.
 - **#1116** : juger la version avant le format, ce qui rend `409 OPTIMISTIC_LOCK_CONFLICT` au lieu de `400`. Recommandé.
 - **#1058** : garder l'avis, sans exiger `{YEAR}` ou `{FY}` ni compteur par société. Recommandé.
@@ -102,7 +104,6 @@ Stories attendues :
 
 - **123-1** : #912, garder les limites de l'avertissement de session et fermer.
 - **123-2** : #1763 est accordée ; #2186, #2254, #2256, #2257 et #2262 sont des questions de TVA.
-- **123-7** : #2275, le délai dépassé dans le compte rendu du lot.
 
 ## À relire en premier
 
@@ -110,6 +111,7 @@ Stories attendues :
 - **Numérotation des écritures** (`journal_entry_number_sequences.rs`, 123-3) : la dernière écriture n'est plus verrouillée ; deux limites, sans doublon, sont écrites au commentaire.
 - **Sauvegarde automatique abandonnée** (`auto_backup.rs`, 123-8) : verrou rendu, archive tardive gardée si elle est lisible.
 - **Archivage d'un compte** (`accounts.rs`, `archive_guarded`, et `accounts/+page.svelte`, 123-6) : version jugée d'abord sur un compte déjà archivé ; la réponse tardive d'un premier compte ne touche plus la fenêtre d'un second.
+- **Fenêtres retenues pendant l'envoi** (123-7) : *Paramètres TVA*, *Régler des factures*, la réévaluation et la page des comptes attendent la réponse de Kesh. Tant que la 123-1 n'est pas réunie, une réponse dont le corps n'arrive jamais laisse la fenêtre sans autre sortie que recharger la page.
 - **Acteur passé entier** (123-4) : 53 fichiers touchés, sans autre effet que l'auteur des traces.
 
 ## Dépendances
