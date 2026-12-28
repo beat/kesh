@@ -33,6 +33,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isApiError } from '$lib/shared/utils/api-error';
 	import { notifySuccess } from '$lib/shared/utils/notify';
 	import {
 		addMcpPromptVersion,
@@ -69,6 +70,8 @@
 	let detail = $state<McpPromptDetail | null>(null);
 	let chargement = $state(true);
 	let erreurDeChargement = $state<string | null>(null);
+	/** Faux si le prompt n'existe pas : *Réessayer* n'y changerait rien (#799). */
+	let reessayable = $state(true);
 
 	let envoiEnCours = $state(false);
 	let gesteEnCours = $state<Geste | null>(null);
@@ -108,7 +111,9 @@
 	/** Pré-remplit l'éditeur avec le texte ENREGISTRÉ d'une version (jamais le texte servi). */
 	function preRemplir(v: Version | null) {
 		if (v !== null && v.nature === 'text' && v.description !== null && v.texte !== null) {
-			editeurDescription = v.description.exact;
+			// Un champ d'une ligne cache les retours à la ligne (texte écrit hors de Kesh), que le
+			// serveur refuse : ils deviennent des espaces, et ce qui part est ce qui se lit (#799).
+			editeurDescription = v.description.exact.replace(/[\r\n]+/g, ' ');
 			editeurTexte = v.texte.exact;
 			editeurOrigine = v.origine;
 		} else {
@@ -116,6 +121,16 @@
 			editeurTexte = '';
 			editeurOrigine = null;
 		}
+	}
+
+	let editeur = $state<McpPromptEditor | null>(null);
+
+	/** *Reprendre cette version* : son texte remplace la saisie, et l'éditeur vient sous les yeux. */
+	async function reprendre(v: Version) {
+		preRemplir(v);
+		saisieConservee = false;
+		await tick();
+		editeur?.montrer();
 	}
 
 	/** Pose un détail lu : l'éditeur est remis sur la version en vigueur, sauf saisie à conserver. */
@@ -138,6 +153,7 @@
 		erreur = null;
 		if (!Number.isSafeInteger(id) || id < 1) {
 			detail = null;
+			reessayable = false;
 			erreurDeChargement = i18nMsg('mcp-prompts-error-not-found', 'Prompt introuvable.');
 			chargement = false;
 			return;
@@ -150,8 +166,10 @@
 			const e = erreurDeGeste(err);
 			if (detail === null) {
 				erreurDeChargement = e.message;
+				reessayable = !(isApiError(err) && err.status === 404);
 			} else {
-				void afficherErreur({ message: e.message, recharger: true }, garderSaisie);
+				// À la place de l'erreur précédente, celle dont l'utilisateur a pressé *Recharger*.
+				void afficherErreur({ message: e.message, recharger: true }, erreurPresDeLEditeur);
 			}
 		} finally {
 			chargement = false;
@@ -223,7 +241,8 @@
 			saisieAConserver = false;
 			try {
 				poser(await getMcpPrompt(id), false);
-			} catch {
+			} catch (err) {
+				console.error('[mcp-prompts] relecture en échec', err);
 				void afficherErreur(
 					{
 						message: i18nMsg(
@@ -319,9 +338,11 @@
 			role="alert"
 		>
 			<p data-testid="mcp-prompt-load-error">{erreurDeChargement}</p>
-			<Button variant="outline" onclick={() => charger()} disabled={chargement} data-testid="mcp-prompt-load-retry">
-				{i18nMsg('mcp-prompts-retry', 'Réessayer')}
-			</Button>
+			{#if reessayable}
+				<Button variant="outline" onclick={() => charger()} disabled={chargement} data-testid="mcp-prompt-load-retry">
+					{i18nMsg('mcp-prompts-retry', 'Réessayer')}
+				</Button>
+			{/if}
 		</div>
 	{:else if detail}
 		<div class="flex flex-wrap items-center gap-2">
@@ -521,7 +542,7 @@
 										<Button
 											variant="outline"
 											size="sm"
-											onclick={() => preRemplir(v)}
+											onclick={() => reprendre(v)}
 											disabled={occupe}
 											data-testid="mcp-prompt-history-reuse-{v.numero}"
 										>
@@ -571,6 +592,7 @@
 			{/if}
 
 			<McpPromptEditor
+				bind:this={editeur}
 				bind:description={editeurDescription}
 				bind:texte={editeurTexte}
 				origine={editeurOrigine}

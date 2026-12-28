@@ -685,7 +685,11 @@ describe('McpPromptDetail — un seul envoi à la fois (AC-7, C-32-10b-18)', () 
 			await fireEvent.click(bouton);
 			await fireEvent.click(bouton);
 			expect(c.appel()).toHaveBeenCalledTimes(1);
+			// La relecture a sa réponse : sans elle, son échec restait muet (#799, 6).
+			mockApi.getMcpPrompt.mockResolvedValueOnce(STANDARD_PERSO());
 			attente.liberer({ ...ECRITE });
+			await waitFor(() => expect(gestes(r).some((b) => !b.disabled)).toBe(true));
+			expect(r.queryByTestId('mcp-prompt-error')).toBeNull();
 		});
 	}
 });
@@ -817,6 +821,64 @@ describe('McpPromptDetail — remédiation de la revue de code P1', () => {
 		await fireEvent.keyDown(document.activeElement ?? dialogue, { key: 'Escape' });
 		await new Promise((res) => setTimeout(res, 20));
 		expect(r.getByTestId('mcp-prompt-refuse-dialog')).toBeTruthy();
+		mockApi.getMcpPrompt.mockResolvedValueOnce(detail([v(1), agent(2, { etat: 'refused' })]));
 		attente.liberer({ ...ECRITE });
+		await waitFor(() => expect(r.queryByTestId('mcp-prompt-refuse-dialog')).toBeNull());
+		expect(r.queryByTestId('mcp-prompt-error')).toBeNull();
+	});
+});
+
+describe('McpPromptDetail — petits constats (#799)', () => {
+	const PANNE = { status: 500, code: 'INTERNAL_ERROR', message: 'Panne du serveur.' };
+	const CONFLIT = { status: 409, code: 'OPTIMISTIC_LOCK_CONFLICT', message: 'x' };
+
+	it('Reprendre après une saisie conservée retire l’avis, et l’éditeur prend le focus (1, 3)', async () => {
+		const r = await monter(detail([v(1), v(2)], { numeroEnVigueur: 2 }));
+		mockApi.addMcpPromptVersion.mockRejectedValueOnce(CONFLIT);
+		await fireEvent.click(r.getByTestId('mcp-prompt-editor-save'));
+		mockApi.getMcpPrompt.mockResolvedValueOnce(detail([v(1), v(2)], { numeroEnVigueur: 2, version: 8 }));
+		await fireEvent.click(await r.findByTestId('mcp-prompt-reload'));
+		await r.findByTestId('mcp-prompt-editor-kept');
+		await fireEvent.click(r.getByTestId('mcp-prompt-history-reuse-1'));
+		expect(r.queryByTestId('mcp-prompt-editor-kept')).toBeNull();
+		const description = r.getByTestId('mcp-prompt-editor-description') as HTMLInputElement;
+		expect(description.value).toBe('description 1');
+		await waitFor(() => expect(document.activeElement).toBe(description));
+	});
+
+	it('une description à plusieurs lignes se lit sur une ligne, et part telle qu’elle se lit (2)', async () => {
+		const r = await monter(detail([v(1, { description: tr('première\r\nseconde') })]));
+		expect((r.getByTestId('mcp-prompt-editor-description') as HTMLInputElement).value).toBe('première seconde');
+		mockApi.addMcpPromptVersion.mockResolvedValueOnce({ ...ECRITE });
+		mockApi.getMcpPrompt.mockResolvedValueOnce(detail([v(1)]));
+		await fireEvent.click(r.getByTestId('mcp-prompt-editor-save'));
+		await waitFor(() => expect(mockApi.addMcpPromptVersion).toHaveBeenCalled());
+		expect(mockApi.addMcpPromptVersion.mock.calls[0][1]).toMatchObject({ description: 'première seconde' });
+	});
+
+	it('Réessayer n’est pas offert pour un prompt introuvable (4)', async () => {
+		mockApi.getMcpPrompt.mockRejectedValueOnce({ status: 404, code: 'NOT_FOUND', message: 'x' });
+		const r = render(McpPromptDetail, { id: 4 });
+		await r.findByTestId('mcp-prompt-load-error');
+		expect(r.queryByTestId('mcp-prompt-load-retry')).toBeNull();
+		cleanup();
+		const r2 = render(McpPromptDetail, { id: Number.NaN });
+		await r2.findByTestId('mcp-prompt-load-error');
+		expect(r2.queryByTestId('mcp-prompt-load-retry')).toBeNull();
+	});
+
+	it('relecture puis rechargement en échec : l’alerte reste près de l’éditeur (5), la cause au journal (6)', async () => {
+		const journal = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const r = await monter(detail([v(1)]));
+		mockApi.addMcpPromptVersion.mockResolvedValueOnce({ ...ECRITE });
+		mockApi.getMcpPrompt.mockRejectedValueOnce(PANNE);
+		await fireEvent.click(r.getByTestId('mcp-prompt-editor-save'));
+		await r.findByTestId('mcp-prompt-reload');
+		expect(journal).toHaveBeenCalledWith(expect.any(String), PANNE);
+		mockApi.getMcpPrompt.mockRejectedValueOnce(PANNE);
+		await fireEvent.click(r.getByTestId('mcp-prompt-reload'));
+		await waitFor(() => expect(r.getByTestId('mcp-prompt-error').textContent).toContain('Panne du serveur.'));
+		expect(r.getByTestId('mcp-prompt-editor-zone').contains(r.getByTestId('mcp-prompt-error'))).toBe(true);
+		journal.mockRestore();
 	});
 });

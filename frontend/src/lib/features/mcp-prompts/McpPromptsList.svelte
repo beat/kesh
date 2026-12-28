@@ -75,6 +75,10 @@
 		} catch {
 			creeSansNavigation = ecrite.promptId;
 			formulaireOuvert = false;
+			// Le prompt existe : renvoyer la même saisie serait refusé, nom déjà pris (#799).
+			nom = '';
+			description = '';
+			texte = '';
 			void charger();
 		} finally {
 			envoiEnCours = false;

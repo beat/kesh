@@ -42,13 +42,22 @@
 		onEnregistrer,
 	}: Props = $props();
 
+	let section = $state<HTMLElement | null>(null);
+	let champDescription = $state<HTMLInputElement | null>(null);
+
+	/** Amène l'éditeur sous les yeux et y porte le focus. */
+	export function montrer() {
+		section?.scrollIntoView?.({ block: 'start' });
+		champDescription?.focus({ preventScroll: true });
+	}
+
 	function enregistrer() {
 		if (envoiEnCours) return;
 		onEnregistrer(description, texte);
 	}
 </script>
 
-<section class="space-y-3 rounded-md border border-border p-4" data-testid="mcp-prompt-editor">
+<section bind:this={section} class="scroll-mt-20 space-y-3 rounded-md border border-border p-4" data-testid="mcp-prompt-editor">
 	<h2 class="text-lg font-semibold">{i18nMsg('mcp-prompts-editor-title', 'Écrire une nouvelle version')}</h2>
 
 	{#if origine === 'agent'}
@@ -70,6 +79,7 @@
 			class="w-full rounded-md border border-border bg-surface px-3 py-2"
 			dir="ltr"
 			spellcheck="false"
+			bind:this={champDescription}
 			bind:value={description}
 			data-testid="mcp-prompt-editor-description"
 		/>
