@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect, type APIRequestContext, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { seedTestState, authedApiContext, disposeContextSafe } from './helpers/test-state';
@@ -21,11 +22,12 @@ import {
  * Mise en place par l'API (préréglage `with-company`) : jeu suisse, inscription, année précédente
  * en méthode effective, trimestrielle, convenue ; comptes de rôle (TVA due, impôt préalable,
  * décompte TVA) ; au 4e trimestre de l'année précédente, une vente et un achat codés ; dépôt par
- * `fileVatReturnViaApi`. *Proposer depuis le PDF du portail* n'est pas joué contre une pièce : aucune
- * pièce de fixture lisible n'est livrée (D-2 (d)) ; Vitest le couvre. Deux états que le parcours
- * n'atteint pas sont rendus pour leur seule capture (AC-18, (4) et (11)) par une réponse du serveur
- * modifiée dans le test (`page.route`), le reste de la page étant réel : un écart d'arrondi sans
- * compte, et une proposition trouvée dans le PDF ; rien n'y est enregistré.
+ * `fileVatReturnViaApi`. *Proposer depuis le PDF du portail* se joue contre une pièce fictive
+ * (`fixtures/portail-tva-fictif.pdf`, #2146) : lue si le serveur trouve pdfium (l'image Docker, ou
+ * `LD_LIBRARY_PATH`), dite illisible sinon ; `KESH_E2E_PDFIUM=1` exige la lecture. Deux états que le
+ * parcours n'atteint pas toujours sont rendus pour leur seule capture (AC-18, (4) et (11)) par une
+ * réponse du serveur modifiée dans le test (`page.route`), le reste de la page étant réel : un écart
+ * d'arrondi sans compte, et une proposition trouvée dans le PDF ; rien n'y est enregistré.
  *
  * Un seul test séquentiel, état partagé ; aucun nettoyage (un décompte déposé fige l'année).
  * Captures (thème clair) dans `KESH_E2E_CAPTURES_DIR` s'il est posé, sinon dans le dossier de
@@ -37,6 +39,16 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
 	await seedTestState('with-company');
 });
+
+const PIECE_DU_PORTAIL = path.join(process.cwd(), 'tests/e2e/fixtures/portail-tva-fictif.pdf');
+
+/** Un message du catalogue fr-CH, lu sur disque : une réponse simulée dit ce que le serveur dirait (#2147). */
+function messageFr(cle: string): string {
+	const ftl = readFileSync(path.join(process.cwd(), '..', 'crates/kesh-i18n/locales/fr-CH/messages.ftl'), 'utf-8');
+	const ligne = ftl.split('\n').find((l) => l.startsWith(`${cle} = `));
+	expect(ligne, `${cle} absent du catalogue fr-CH`).toBeTruthy();
+	return ligne!.slice(cle.length + 3).trim();
+}
 
 function capturePath(testInfo: TestInfo, name: string): string {
 	const dossier = process.env.KESH_E2E_CAPTURES_DIR;
@@ -167,6 +179,7 @@ test('comptabiliser et payer un décompte TVA : aperçu, écriture, annulation, 
 
 	// (4) Compte d'arrondi manquant, pour sa seule capture : la proposition servie, à laquelle le
 	// test ajoute un écart d'arrondi sans compte et son blocage (message du catalogue fr-CH).
+	const arrondiManquant = messageFr('error-vat-settlement-rounding-account-missing');
 	const routeDuDecompte = `**/api/v1/vat-returns/${returnId}/settlement*`;
 	await page.route(routeDuDecompte, async (route) => {
 		if (route.request().method() !== 'GET') return route.fallback();
@@ -183,15 +196,14 @@ test('comptabiliser et payer un décompte TVA : aperçu, écriture, annulation, 
 			{
 				code: 'VAT_SETTLEMENT_ROUNDING_ACCOUNT_MISSING',
 				params: {},
-				message:
-					'L’arrondi aux 5 centimes laisse un écart : choisissez le compte où le passer, ou demandez à un administrateur de désigner le compte de différences d’arrondi dans Administration → Facturation.',
+				message: arrondiManquant,
 			},
 		];
 		await route.fulfill({ response: reponse, json: vue });
 	});
 	await page.getByTestId('vat-return-settle').click();
 	await expect(dialogue.getByTestId('vat-return-settle-rounding')).toBeVisible();
-	await expect(dialogue.getByTestId('vat-return-settle-blockers')).toContainText('L’arrondi aux 5 centimes laisse un écart');
+	await expect(dialogue.getByTestId('vat-return-settle-blockers')).toContainText(arrondiManquant);
 	await expect(dialogue.getByTestId('vat-return-settle-confirm')).toBeDisabled();
 	await dialogue.screenshot({ path: capturePath(testInfo, '04-arrondi-manquant') });
 	await dialogue.getByTestId('vat-return-settle-close').click();
@@ -265,6 +277,37 @@ test('comptabiliser et payer un décompte TVA : aperçu, écriture, annulation, 
 	} finally {
 		await disposeContextSafe(ctx);
 	}
+
+	// Proposition du PDF du portail, par le vrai serveur : la pièce jointe, lue et proposée si pdfium
+	// est là, dite illisible sinon (#2146).
+	ctx = await authedApiContext(page);
+	try {
+		const joint = await ctx.post(`/api/v1/vat-returns/${returnId}/documents`, {
+			multipart: {
+				kind: 'portal_pdf',
+				file: { name: 'portail-tva-fictif.pdf', mimeType: 'application/pdf', buffer: readFileSync(PIECE_DU_PORTAIL) },
+			},
+		});
+		expect(joint.ok(), `pièce du portail : ${joint.status()} ${await joint.text()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+	await paiement.getByTestId('vat-return-payment-edit').click();
+	const reponseReelle = page.waitForResponse((r) => r.url().endsWith(`/vat-returns/${returnId}/payment/proposal`));
+	await paiement.getByTestId('vat-return-payment-propose').click();
+	const { documents } = (await (await reponseReelle).json()) as { documents: { read: boolean; reason: string | null }[] };
+	expect(documents).toHaveLength(1);
+	if (process.env.KESH_E2E_PDFIUM === '1') expect(documents[0].read, 'pdfium exigé : pièce lue').toBe(true);
+	if (documents[0].read) {
+		await expect(paiement.getByTestId('vat-return-payment-proposed')).toBeVisible();
+		await expect(paiement.getByTestId('vat-return-payment-rf')).toHaveValue('RF18539007547034');
+		await expect(paiement.getByTestId('vat-return-payment-amount')).toHaveValue('64.80');
+	} else {
+		expect(documents[0].reason).toBe('pdf_unreadable');
+		await expect(paiement.locator('[data-testid="vat-return-payment-proposal-notice"][data-code="VAT_PAYMENT_DOCUMENT_UNREADABLE"]')).toBeVisible();
+	}
+	await paiement.getByTestId('vat-return-payment-cancel').click();
+	await expect(paiement.getByTestId('vat-return-payment-rf-value')).toContainText('non saisie');
 
 	// (11) Proposition du PDF du portail, pour sa seule capture : la réponse servie, à laquelle le
 	// test ajoute une référence et un montant trouvés ; Annuler referme sans rien enregistrer.

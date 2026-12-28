@@ -468,6 +468,10 @@ Pour surcharger l'URL backend (ex: tests contre un kesh-api distant) :
 KESH_BACKEND_URL=http://localhost:3001 npm run test:e2e
 ```
 
+### Lire un PDF avec pdfium — `vat-return-settlement.spec.ts` (#2146)
+
+*Proposer depuis le PDF du portail* se joue contre une pièce fictive, `frontend/tests/e2e/fixtures/portail-tva-fictif.pdf`. Sans `libpdfium.so`, le serveur la dit illisible, et la spec contrôle cet avis. Pour contrôler la lecture : `LD_LIBRARY_PATH=<dossier de libpdfium.so>` au backend, `KESH_E2E_PDFIUM=1` à Playwright, qui fait alors échouer la spec si la pièce n'est pas lue. La bibliothèque est celle du `Dockerfile`.
+
 ### Le serveur de prestataire simulé — `paypal-download.spec.ts` (Story 38-12b)
 
 Le téléchargement par l'API d'un prestataire se joue contre un **serveur simulé commun**
