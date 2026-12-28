@@ -350,9 +350,15 @@ async fn validate_lines_accounts_in_tx(
         .join(",");
     // Ni `active` ni `postable` dans le `WHERE` : la raison d'un refus se
     // décide ci-dessous, en Rust (Story 15-5a).
+    // `FORCE INDEX (PRIMARY)` et `ORDER BY id` (#1591) : le verrou ne porte que
+    // sur les comptes des lignes, dans un ordre stable, comme
+    // `accounts::lock_types_by_ids_in_tx`. Laissé libre, l'optimiseur lit toute
+    // la table quand l'écriture touche presque tous les comptes (petit plan) ou
+    // que les statistiques sont périmées, et verrouille tout le plan comptable.
     let accounts_sql = format!(
         "SELECT id, number, active, postable, currency, role, account_type FROM accounts \
-         WHERE company_id = ? AND id IN ({placeholders}) LOCK IN SHARE MODE"
+         FORCE INDEX (PRIMARY) \
+         WHERE company_id = ? AND id IN ({placeholders}) ORDER BY id LOCK IN SHARE MODE"
     );
 
     type Row = (

@@ -788,3 +788,59 @@ async fn update_and_a_reversal_of_the_same_year_can_deadlock(pool: MySqlPool) {
         "un interblocage était attendu ; A = {a_result:?}, B = {b_result:?}"
     );
 }
+
+/// **#1591** — une écriture ne verrouille que les comptes de ses lignes. Quatre des
+/// cinq comptes de la société, statistiques fraîches : laissé libre, l'optimiseur
+/// lisait toute la table (`EXPLAIN` : `ALL`) et tenait aussi le cinquième, dont le
+/// retypage attendait la fin de l'écriture.
+#[sqlx::test(migrations = "./test-schema")]
+async fn une_ecriture_ne_verrouille_que_les_comptes_de_ses_lignes(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let ligne = |compte: &str, debit, credit| NewJournalEntryLine {
+        account_id: s.accounts[compte],
+        debit,
+        credit,
+        project_id: None,
+        foreign: None,
+        vat: None,
+    };
+    let new = NewJournalEntry {
+        company_id: s.company_id,
+        entry_date: jour::aujourd_hui_test(),
+        journal: Journal::OD,
+        description: "quatre comptes sur cinq".into(),
+        project_id: None,
+        lines: vec![
+            ligne("1000", dec!(10.00), dec!(0)),
+            ligne("1100", dec!(10.00), dec!(0)),
+            ligne("2000", dec!(0), dec!(10.00)),
+            ligne("3000", dec!(0), dec!(10.00)),
+        ],
+    };
+    sqlx::query("ANALYZE TABLE accounts")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+
+    let mut tx = pool.begin().await.unwrap();
+    journal_entries::create_in_tx(
+        &mut tx,
+        s.fiscal_year_id,
+        Acteur::utilisateur(s.admin_user_id),
+        new,
+        true,
+    )
+    .await
+    .expect("écriture passée");
+
+    let mut autre = pool.begin().await.unwrap();
+    for (compte, libre) in [("1000", false), ("4000", true)] {
+        let r = sqlx::query("SELECT id FROM accounts WHERE id = ? FOR UPDATE NOWAIT")
+            .bind(s.accounts[compte])
+            .fetch_one(&mut *autre)
+            .await;
+        assert_eq!(r.is_ok(), libre, "compte {compte} : {r:?}");
+    }
+    autre.rollback().await.unwrap();
+    tx.rollback().await.unwrap();
+}
