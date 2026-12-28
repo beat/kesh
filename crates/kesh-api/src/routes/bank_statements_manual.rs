@@ -252,8 +252,10 @@ pub const MANUAL_STATEMENT_LOCK_TIMEOUT_SECS: u32 = 5;
 /// Limite de corps **propre** aux deux routes de saisie (revue de code P1,
 /// E1), indépendante de `KESH_BANK_IMPORT_MAX_MB` : 500 lignes pleines — un
 /// libellé de 500 caractères, une contrepartie et une référence de 255, tous
-/// de quatre octets — pèsent environ 2,1 Mo avec les clés JSON ; 3 Mio laissent
-/// la marge. Au-delà, l'extracteur partagé rend `400 VALIDATION_ERROR`.
+/// de quatre octets écrits tels quels — pèsent environ 2,1 Mo avec les clés
+/// JSON ; 3 Mio laissent la marge. Écrits en séquences `\uXXXX`, les mêmes
+/// textes pèsent trois fois plus et la dépassent (#843). Au-delà,
+/// l'extracteur partagé rend `400 VALIDATION_ERROR`.
 pub const MANUAL_STATEMENT_BODY_LIMIT_BYTES: usize = 3 * 1024 * 1024;
 
 /// La création proprement dite, sous le verrou du compte : sa propre

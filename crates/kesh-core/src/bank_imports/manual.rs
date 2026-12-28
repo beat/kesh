@@ -382,8 +382,9 @@ impl ManualStatementError {
 ///
 /// Refuse, dans l'ordre de l'entête puis des lignes : une chaîne requise
 /// absente ou vide (`required`), une date qui n'est pas `AAAA-MM-JJ`
-/// (`invalid_date`), un nombre illisible (`invalid_number`), un sens inconnu
-/// (`unknown_direction`), et plus de 500 lignes (`too_many_lines`, avant
+/// (`invalid_date`), un nombre illisible (`invalid_number`), un nombre à plus de
+/// deux décimales (`too_many_decimals`) ou de treize chiffres entiers
+/// (`too_many_digits`), un sens inconnu (`unknown_direction`), et plus de 500 lignes (`too_many_lines`, avant
 /// l'analyse des lignes). Un solde absent, vide ou fait de blancs vaut « sans
 /// solde » ; un solde **mal formé** est refusé comme avant (`invalid_number`,
 /// …) ; un solde seul est refusé (`balances_incomplete`, le solde manquant en
