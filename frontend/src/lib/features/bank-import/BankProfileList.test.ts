@@ -147,7 +147,7 @@ describe('BankProfileList — pages (#2326)', () => {
 		expect(notifyErrorMock.mock.calls[0][0]).toContain('Le profil est supprimé');
 		await findByText('Banque 2');
 		expect(queryByText('Banque 1')).toBeNull();
-		expect(tid('bank-profiles-count')?.textContent).toContain('50');
+		expect(tid('bank-profiles-count')?.textContent).toMatch(/^50 /);
 	});
 
 	it('dernière page vidée et relecture refusée : la pagination reste, pas « aucun profil »', async () => {
