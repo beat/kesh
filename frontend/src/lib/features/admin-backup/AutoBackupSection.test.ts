@@ -196,6 +196,33 @@ describe('AutoBackupSection — enregistrer (AC33)', () => {
 			'Réglage hors domaine',
 		);
 	});
+
+	it('#740 E2 : un 200 illisible garde le panneau, et l’échec se lit', async () => {
+		await monter(schedule());
+		mock.saveBackupSchedule.mockResolvedValue(undefined as unknown as BackupSchedule);
+		await fireEvent.click(screen.getByTestId('auto-backup-save'));
+		expect(await screen.findByTestId('auto-backup-save-error')).toBeTruthy();
+		expect(screen.getByTestId('auto-backup-state')).toBeTruthy();
+	});
+
+	it('#740 E3 : « Recharger » en échec garde le conflit et son bouton', async () => {
+		await monter(schedule());
+		mock.saveBackupSchedule.mockRejectedValue({
+			code: 'OPTIMISTIC_LOCK_CONFLICT',
+			status: 409,
+			message: 'conflit',
+		});
+		await fireEvent.click(screen.getByTestId('auto-backup-save'));
+		await screen.findByTestId('auto-backup-conflict');
+		mock.fetchBackupSchedule.mockRejectedValueOnce({ code: 'X', status: 500, message: 'Panne' });
+		await fireEvent.click(screen.getByTestId('auto-backup-reload'));
+		expect((await screen.findByTestId('auto-backup-load-error')).textContent).toContain('Panne');
+		expect(screen.getByTestId('auto-backup-conflict')).toBeTruthy();
+		// L'erreur de lecture tombe dès qu'un état est relu.
+		await fireEvent.click(screen.getByTestId('auto-backup-reload'));
+		await waitFor(() => expect(screen.queryByTestId('auto-backup-conflict')).toBeNull());
+		expect(screen.queryByTestId('auto-backup-load-error')).toBeNull();
+	});
 });
 
 describe('AutoBackupSection — « Sauvegarder maintenant » (AC33)', () => {
@@ -437,6 +464,17 @@ describe('AutoBackupSection — réponse manquante ou en erreur (Story 32-1b, #7
 		await lancer();
 		expect(screen.queryByTestId('auto-backup-load-error')).toBeNull();
 		expect(screen.queryByTestId('auto-backup-run-error')).toBeNull();
+	});
+
+	it('#740 B3 : un enregistrement réussi efface aussi l’alerte de lecture', async () => {
+		await monter(schedule());
+		mock.runBackupNow.mockRejectedValueOnce({ code: 'TIMEOUT', status: 0, message: 'délai' });
+		mock.fetchBackupSchedule.mockRejectedValueOnce({ code: 'X', status: 500, message: 'Panne' });
+		await lancer();
+		expect(screen.getByTestId('auto-backup-load-error')).toBeTruthy();
+		mock.saveBackupSchedule.mockResolvedValue(schedule({ version: 4 }));
+		await fireEvent.click(screen.getByTestId('auto-backup-save'));
+		await waitFor(() => expect(screen.queryByTestId('auto-backup-load-error')).toBeNull());
 	});
 });
 
