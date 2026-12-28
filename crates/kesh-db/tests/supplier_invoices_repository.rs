@@ -1053,7 +1053,7 @@ async fn pay_with_date_outside_fiscal_year_rejected(pool: MySqlPool) {
     assert!(matches!(err, DbError::FiscalYearInvalid));
 }
 
-/// Helper Story 19-3 : insère un projet analytique et retourne son id.
+/// Helper Story 19-3 : insère un compte analytique et retourne son id.
 async fn make_project(pool: &MySqlPool, company_id: i64, code: &str, archived: bool) -> i64 {
     sqlx::query(
         "INSERT INTO projects (company_id, code, name, archived, version) VALUES (?, ?, ?, ?, 0)",

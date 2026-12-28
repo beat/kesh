@@ -64,7 +64,7 @@
 	let entries = $state<JournalEntryResponse[]>([]);
 	let accounts = $state<AccountResponse[]>([]);
 	let accountsLoadError = $state(false);
-	// Projets analytiques actifs pour le tag par-ligne (Epic 19, Story 19-2).
+	// Comptes analytiques actifs pour le tag par-ligne (Epic 19, Story 19-2).
 	// Échec de chargement toléré : colonne masquée, saisie identique à avant.
 	let projects = $state<ProjectResponse[]>([]);
 	let vatCodes = $state<VatCodeResponse[]>([]);

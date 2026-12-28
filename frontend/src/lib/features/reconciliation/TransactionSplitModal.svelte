@@ -94,7 +94,7 @@
 	let errorMsg = $state<string>('');
 	let bankNotConfigured = $state(false);
 
-	// Story 19-5 — projets analytiques pour le tag par ligne de ventilation.
+	// Story 19-5 — comptes analytiques pour le tag par ligne de ventilation.
 	let projects = $state<ProjectResponse[]>([]);
 	$effect(() => {
 		listProjects()

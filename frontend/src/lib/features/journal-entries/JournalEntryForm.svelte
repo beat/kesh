@@ -123,7 +123,7 @@
 		accountsLoadError: boolean;
 		/** Story 89-8 (D3-bis) : relance le seul chargement des comptes (« Réessayer »). Obligatoire : un relais oublié ne se compile pas. */
 		onRetryAccounts: () => void;
-		/** Projets analytiques actifs (Epic 19, Story 19-2). Vide = colonne masquée. */
+		/** Comptes analytiques actifs (Epic 19, Story 19-2). Vide = colonne masquée. */
 		projects?: ProjectResponse[];
 		/**
 		 * Borne du verrou de période (Story 24-4c, #380) — `null` = aucun verrou.

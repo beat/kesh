@@ -18,9 +18,9 @@ pub enum ReportError {
     #[error("fiscal_year introuvable (fiscal_year_id={fiscal_year_id})")]
     FiscalYearNotFound { fiscal_year_id: i64 },
 
-    /// Le projet analytique demandé n'existe pas pour cette company (Story 19-6a).
+    /// Le compte analytique demandé n'existe pas pour cette company (Story 19-6a).
     /// Mappé 404 côté handler (`AppError`).
-    #[error("projet analytique introuvable (project_id={project_id})")]
+    #[error("compte analytique introuvable (project_id={project_id})")]
     ProjectNotFound { project_id: i64 },
 
     /// Une donnée persistée a une forme impossible à relire — p. ex. la

@@ -3028,7 +3028,7 @@ async fn exchange_rate_put_is_replayed_when_it_is_the_deadlock_victim(pool: MySq
 // fournisseur de la règle anti-doublon
 // ============================================================
 
-/// Un projet analytique de la société, posé par SQL.
+/// Un compte analytique de la société, posé par SQL.
 async fn projet(pool: &MySqlPool, ctx: &Contexte, code: &str) -> i64 {
     sqlx::query("INSERT INTO projects (company_id, code, name) VALUES (?, ?, ?)")
         .bind(ctx.company_id())

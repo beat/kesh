@@ -229,7 +229,7 @@ async fn archive_account(pool: &MySqlPool, account_id: i64, user_id: i64) {
         .expect("archive account");
 }
 
-/// Crée un projet analytique (Story 19-5) et retourne son id.
+/// Crée un compte analytique (Story 19-5) et retourne son id.
 async fn create_project(pool: &MySqlPool, company_id: i64, code: &str, archived: bool) -> i64 {
     let result = sqlx::query(
         "INSERT INTO projects (company_id, parent_id, code, name, archived) \

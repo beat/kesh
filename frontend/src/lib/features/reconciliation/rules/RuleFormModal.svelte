@@ -48,7 +48,7 @@
 	let counterpartyEmail = $state(rule?.counterpartyEmail ?? '');
 	let direction = $state<'' | RuleDirection>(rule?.direction ?? '');
 
-	// Story 19-5 — projets analytiques pour le sélecteur « projet par défaut ».
+	// Story 19-5 — comptes analytiques pour le sélecteur « projet par défaut ».
 	// Chargement best-effort : un échec ne bloque pas l'édition de la règle.
 	let projects = $state<ProjectResponse[]>([]);
 	$effect(() => {

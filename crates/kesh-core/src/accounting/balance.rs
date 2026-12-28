@@ -95,7 +95,7 @@ pub struct JournalEntryLineDraft {
     /// Montant au crédit. `Money::zero()` si cette ligne est une ligne
     /// au débit.
     pub credit: Money,
-    /// Projet analytique de la ligne (Epic 19, Story 19-2). Dimension
+    /// Compte analytique de la ligne (Epic 19, Story 19-2). Dimension
     /// **opaque** pour la validation comptable : [`validate`] ne la lit
     /// ni ne la modifie — elle traverse la validation verbatim. La
     /// validation métier (projet existant, même company, non archivé)

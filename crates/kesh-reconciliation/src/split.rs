@@ -31,7 +31,7 @@ pub struct SplitDetail {
     pub account_id: i64,
     pub amount: Decimal,
     pub description: String,
-    /// Projet analytique de cette ligne de ventilation (Story 19-5). Un
+    /// Compte analytique de cette ligne de ventilation (Story 19-5). Un
     /// split éclate une transaction en plusieurs finalités → chaque ligne
     /// peut porter son propre projet. `None` = ligne non taguée. Validé
     /// automatiquement par `journal_entries::create_in_tx` (validation
@@ -238,7 +238,7 @@ mod tests {
         }
     }
 
-    /// Comme [`split`] mais avec un projet analytique (Story 19-5).
+    /// Comme [`split`] mais avec un compte analytique (Story 19-5).
     fn split_with_project(
         account_id: i64,
         amount: Decimal,

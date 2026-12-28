@@ -1,4 +1,4 @@
-//! Projet analytique (Epic 19, Story 19-1) — dimension de comptabilité analytique.
+//! Compte analytique (Epic 19, Story 19-1) — dimension de comptabilité analytique.
 //!
 //! Un projet regroupe des dépenses/revenus pour les analyser isolément (rénovation
 //! déductible, investissement à rendement). Hiérarchie à **2 niveaux** : un projet
@@ -7,7 +7,7 @@
 
 use chrono::{NaiveDate, NaiveDateTime};
 
-/// Projet analytique persisté, scopé `company_id`.
+/// Compte analytique persisté, scopé `company_id`.
 ///
 /// **Pas de dérivation `Serialize`** (cf. `VatRate`) : toute exposition REST passe
 /// par la projection `routes/projects::ProjectResponse` pour ne pas fuiter

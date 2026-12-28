@@ -147,7 +147,7 @@ pub struct CreateInvoiceRequest {
     pub due_date: Option<NaiveDate>,
     #[serde(default)]
     pub payment_terms: Option<String>,
-    /// Projet analytique document-level (Epic 19, Story 19-4). Optionnel —
+    /// Compte analytique document-level (Epic 19, Story 19-4). Optionnel —
     /// validé côté repo (projet de la company, non archivé) : inconnu → 404,
     /// archivé → 409.
     #[serde(default)]
@@ -174,7 +174,7 @@ pub struct UpdateInvoiceRequest {
     pub due_date: Option<NaiveDate>,
     #[serde(default)]
     pub payment_terms: Option<String>,
-    /// Projet analytique (Story 19-4) — validé seulement si la valeur change
+    /// Compte analytique (Story 19-4) — validé seulement si la valeur change
     /// (grandfathering du tag inchangé côté repo).
     #[serde(default)]
     pub project_id: Option<i64>,
@@ -398,7 +398,7 @@ pub struct InvoiceResponse {
     /// destinataire snapshoté. Le renvoi écrase ces valeurs.
     pub emailed_at: Option<NaiveDateTime>,
     pub emailed_to: Option<String>,
-    /// Projet analytique document-level (Epic 19). `null` = non taguée.
+    /// Compte analytique document-level (Epic 19). `null` = non taguée.
     pub project_id: Option<i64>,
     /// Story 21-6a (D10) — suspension des rappels. `null` = rappels actifs.
     /// Posé/levé par `PUT /invoices/{id}/dunning-pause|dunning-resume` (21-5a) ;

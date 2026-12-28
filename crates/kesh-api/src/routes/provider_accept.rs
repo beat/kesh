@@ -1910,7 +1910,7 @@ pub struct ProviderEntry<'a> {
     pub counterparty_currency: Option<&'a str>,
     /// Le genre, pour le libellé.
     pub kind: EntryKind,
-    /// Projet analytique (règle).
+    /// Compte analytique (règle).
     pub project_id: Option<i64>,
     /// Le **CHF connu** de la transaction, quand le prestataire le donne :
     /// la ligne du compte de prestataire en devise porte alors ce CHF, au

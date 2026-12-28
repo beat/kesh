@@ -982,7 +982,7 @@ async fn check_draft_input_in_tx(
             None => return Err(DbError::NotFound),
             Some(true) => {
                 return Err(DbError::IllegalStateTransition(
-                    "le projet analytique est archivé".into(),
+                    "le compte analytique est archivé".into(),
                 ));
             }
             Some(false) => {}
@@ -2425,7 +2425,7 @@ async fn matched_transaction_locked(
 /// (Story 15-5e1, AC5), numéroté comme les étapes du code :
 ///
 /// ```text
-/// (0)    projects / companies   projet analytique : sentinelle companies puis
+/// (0)    projects / companies   compte analytique : sentinelle companies puis
 ///                               projet FOR UPDATE (validate_taggable_in_tx),
 ///                               seulement si un projet est renseigné
 /// (1)    contacts               fournisseur, lu SANS verrou
@@ -2579,7 +2579,7 @@ pub async fn validate_in_tx_avec_avertissements(
         ));
     }
 
-    // (0) Projet analytique optionnel (Story 19-3) : s'il est renseigné, il doit
+    // (0) Compte analytique optionnel (Story 19-3) : s'il est renseigné, il doit
     // exister, appartenir à la même company et ne pas être archivé (sinon la dépense
     // serait taguée sur un projet clos). Le helper prend le sentinel `companies`
     // AVANT le `FOR UPDATE` projets (Pattern 5, anti-deadlock ABBA avec
@@ -2618,7 +2618,7 @@ pub async fn validate_in_tx_avec_avertissements(
     // Story v017-3b (#687, D9) — la passe de forme est la fonction pure
     // `purchase_lines_form` (positivité → centime → TVA), que la complétion
     // d'une pièce importée appelle aussi. Elle ne prend aucun verrou ; ⚠️ l'étape
-    // (0) du projet analytique, plus haut, en a déjà pris un (sentinelle
+    // (0) du compte analytique, plus haut, en a déjà pris un (sentinelle
     // `companies`, projet `FOR UPDATE`) : un refus de forme n'en prend pas de
     // NOUVEAU, il ne les précède pas tous.
     purchase_lines_form(&lines, inv.prices_include_vat)?;

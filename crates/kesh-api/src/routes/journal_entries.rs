@@ -88,7 +88,7 @@ pub struct CreateJournalEntryLineRequest {
     /// Montant au crédit (CHF), format string décimal. Voir `debit`.
     #[serde(default)]
     pub credit: Option<String>,
-    /// Projet analytique de la ligne (Epic 19, Story 19-2). Optionnel —
+    /// Compte analytique de la ligne (Epic 19, Story 19-2). Optionnel —
     /// absent ou `null` = ligne non taguée. Validé côté repo (projet de
     /// la company, non archivé) : inconnu/cross-company → 404, archivé → 409.
     #[serde(default)]
@@ -223,7 +223,7 @@ pub struct JournalEntryLineResponse {
     /// ne supporte que les f64).
     pub debit: String,
     pub credit: String,
-    /// Projet analytique de la ligne (Epic 19). `null` = non taguée.
+    /// Compte analytique de la ligne (Epic 19). `null` = non taguée.
     pub project_id: Option<i64>,
     /// Clé du groupe de lettrage (Story 15-1a-i, #518) ; `null` si la ligne
     /// est ouverte. ⚠️ Toujours présents, nuls ou non : un champ du contrat.
@@ -2632,7 +2632,7 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND);
 
         let resp = AppError::from(kesh_db::errors::DbError::IllegalStateTransition(
-            "le projet analytique est archivé".into(),
+            "le compte analytique est archivé".into(),
         ))
         .into_response();
         let (status, body) = body_json(resp).await;
