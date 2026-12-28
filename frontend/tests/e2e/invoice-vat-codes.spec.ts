@@ -170,7 +170,7 @@ async function remplirLigne(page: Page, i: number, description: string, prix: st
 
 /** Choisit le compte de produit de la ligne `i` (champ à liste qui n'est pas le sélecteur de code). */
 async function compteDeLigne(page: Page, i: number, compte: Compte) {
-	const champ = rangee(page, i).locator('input[aria-autocomplete="list"]:not([role="combobox"])');
+	const champ = rangee(page, i).locator('input[data-testid="account-autocomplete"]');
 	await champ.click();
 	await champ.fill(compte.number);
 	await page.getByRole('option').filter({ hasText: compte.number }).first().click();

@@ -218,7 +218,7 @@ test('saisie en TDFN et parts des activités (Story 86-3)', async ({ page }, tes
 	await page.fill('#entry-date', `${ANNEE}-02-15`);
 	const champs = page
 		.getByTestId('journal-entry-fields')
-		.locator('table input[aria-autocomplete="list"]:not([role="combobox"])');
+		.locator('table input[data-testid="account-autocomplete"]');
 	await champs.nth(0).fill(m.produit.number);
 	await page.getByRole('listbox').getByRole('option', { name: new RegExp(`^${m.produit.number}`) }).first().click();
 	await page.getByTestId('journal-entry-line-credit-0').fill('108.10');
@@ -341,7 +341,7 @@ test('activité d’une exportation : saisie, parts, rattachement après coup (S
 		await expect(page.getByTestId('journal-entries-vat-notice-net-tax-rate')).toBeVisible();
 		const champs = page
 			.getByTestId('journal-entry-fields')
-			.locator('table input[aria-autocomplete="list"]:not([role="combobox"])');
+			.locator('table input[data-testid="account-autocomplete"]');
 		await champs.nth(0).fill(m.produit.number);
 		await page.getByRole('listbox').getByRole('option', { name: new RegExp(`^${m.produit.number}`) }).first().click();
 		await page.getByTestId('journal-entry-line-credit-0').fill('100.00');

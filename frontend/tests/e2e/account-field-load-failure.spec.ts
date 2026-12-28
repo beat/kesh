@@ -75,11 +75,6 @@ test.describe('Champ de compte — liste des comptes en échec', () => {
 			.include('input[aria-autocomplete="list"]')
 			.include('[data-testid="account-load-failed"]')
 			.include('[data-testid="account-retry"]')
-			// Défaut PRÉEXISTANT du composant, étranger à la story : `aria-expanded` posé sur un
-			// `<input type="text">` sans rôle `combobox` (`aria-allowed-attr`), dans tous les états du
-			// champ. Le corriger changerait le rôle de tous les champs de compte (des centaines de
-			// tests le visent par `textbox`) : hors périmètre, tracé : #1935 (l'exclusion se retire à sa fermeture).
-			.disableRules(['aria-allowed-attr'])
 			.analyze();
 		expect(axe.violations).toEqual([]);
 

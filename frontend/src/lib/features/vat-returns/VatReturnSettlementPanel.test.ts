@@ -267,7 +267,7 @@ describe('AC-4 — date, compte d’arrondi, delta, confirmation', () => {
 		m.settle.mockResolvedValue({ vatReturn: {}, entry: { id: 501, number: 42, date: '2025-06-30' }, warnings: [] });
 		rendre();
 		await ouvrirLeDialogue();
-		const champ = await screen.findByRole('textbox', { name: 'Compte d’arrondi' });
+		const champ = await screen.findByRole('combobox', { name: 'Compte d’arrondi' });
 		await waitFor(() => expect((champ as HTMLInputElement).value).toContain('6940'));
 		m.getSettlement.mockResolvedValue(avecArrondi(32, 'fp-r2'));
 		await fireEvent.input(champ, { target: { value: '6941' } });
@@ -602,7 +602,7 @@ describe('AC-7 — refus et courses', () => {
 		m.getSettlement.mockResolvedValue(vueProposee({ rounding: { amount: '0.01', accountId: 31, proposedAccountId: 31 }, fingerprint: 'fp-r1' }));
 		rendre();
 		await ouvrirLeDialogue();
-		const champ = await screen.findByRole('textbox', { name: 'Compte d’arrondi' });
+		const champ = await screen.findByRole('combobox', { name: 'Compte d’arrondi' });
 		await waitFor(() => expect((champ as HTMLInputElement).value).toContain('6940'));
 		m.getSettlement.mockRejectedValue(erreur(400, 'VALIDATION_ERROR', {}, 'paramètre « roundingAccountId » invalide'));
 		await fireEvent.input(champ, { target: { value: '6941' } });
@@ -611,6 +611,9 @@ describe('AC-7 — refus et courses', () => {
 		await waitFor(() =>
 			expect(screen.getByTestId('vat-return-settle-rounding-error').textContent).toContain('paramètre « roundingAccountId » invalide'),
 		);
+		// #2247 : l'erreur est reliée au champ.
+		expect(champ.getAttribute('aria-invalid')).toBe('true');
+		expect(champ.getAttribute('aria-describedby')?.split(' ')).toContain('vat-return-settle-rounding-error');
 		expect(screen.queryByTestId('vat-return-settle-date-error')).toBeNull();
 		expect(screen.getByTestId('vat-return-settle-date').getAttribute('aria-invalid')).toBe('false');
 		expect(confirmer().disabled).toBe(true);

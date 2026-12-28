@@ -299,7 +299,7 @@ describe('ManualMatchModal — la liste des contreparties (Story 15-6d, Story 34
 			bankLedgerAccountId,
 			onSuccess: () => {},
 		});
-		await fireEvent.focus(getByRole('textbox', { name: 'Compte de contrepartie' }));
+		await fireEvent.focus(getByRole('combobox', { name: 'Compte de contrepartie' }));
 		const options = await findAllByRole('option');
 		const numbers = options.map((o) => o.querySelector('.font-mono')?.textContent?.trim() ?? '');
 		unmount();
@@ -518,7 +518,7 @@ describe('ManualMatchModal — libellé relié au champ (Story 94-1, #1812)', ()
 		});
 		const libelle = (await r.findByText('Compte de contrepartie')) as HTMLLabelElement;
 		expect(libelle.getAttribute('for')).toBe('manual-match-counterparty');
-		const champ = r.getByRole('textbox', { name: 'Compte de contrepartie' });
+		const champ = r.getByRole('combobox', { name: 'Compte de contrepartie' });
 		expect(champ.id).toBe('manual-match-counterparty');
 		// jsdom ne déplace pas le focus au clic d'un libellé (le navigateur le fait) : il résout le
 		// contrôle associé, ce qui prouve la liaison `for` → `id`.

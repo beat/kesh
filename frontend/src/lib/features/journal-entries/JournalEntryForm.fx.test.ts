@@ -93,7 +93,7 @@ function cache(rate = '0.8846', source = 'afc') {
 }
 
 async function pick(index: number, number: string) {
-	const input = screen.getAllByRole('textbox', { name: 'Compte' })[index];
+	const input = screen.getAllByRole('combobox', { name: 'Compte' })[index];
 	await fireEvent.focus(input);
 	const option = screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes(number));
 	if (!option) throw new Error(`option ${number} introuvable`);
@@ -102,7 +102,7 @@ async function pick(index: number, number: string) {
 }
 
 function optionsOf(index: number): string[] {
-	const input = screen.getAllByRole('textbox', { name: 'Compte' })[index];
+	const input = screen.getAllByRole('combobox', { name: 'Compte' })[index];
 	void fireEvent.focus(input);
 	return screen.queryAllByRole('option').map((o) => o.textContent ?? '');
 }
@@ -389,12 +389,12 @@ describe('JournalEntryForm — multi-devises', () => {
 	it('bouton d’écart : un clic ajoute exactement une ligne, aucun appel réseau', async () => {
 		mount();
 		await usdLine('88.40');
-		const before = screen.getAllByRole('textbox', { name: 'Compte' }).length;
+		const before = screen.getAllByRole('combobox', { name: 'Compte' }).length;
 		const calls = lookup.mock.calls.length;
 		// Story 120-8 (#1321) — 0.06 CHF n'est pas un arrondi : l'avis le dit.
 		expect(screen.getByTestId('journal-entry-fx-difference-note').textContent).toContain('pas un arrondi');
 		await fireEvent.click(screen.getByTestId('journal-entry-add-fx-difference'));
-		expect(screen.getAllByRole('textbox', { name: 'Compte' })).toHaveLength(before + 1);
+		expect(screen.getAllByRole('combobox', { name: 'Compte' })).toHaveLength(before + 1);
 		expect(createMock).not.toHaveBeenCalled();
 		expect(lookup.mock.calls.length).toBe(calls);
 		// La ligne ajoutée équilibre : gain 0.06 au crédit.
@@ -526,7 +526,7 @@ describe('JournalEntryForm — édition, même compte repris (37-3b-CR-P2-4)', (
 		mountEdit(lk);
 		expect(val('journal-entry-line-fx-rate-0')).toBe('0.95');
 		// Le même compte repris dans la liste (frappe, puis choix).
-		const input = screen.getAllByRole('textbox', { name: 'Compte' })[0];
+		const input = screen.getAllByRole('combobox', { name: 'Compte' })[0];
 		await fireEvent.focus(input);
 		await fireEvent.input(input, { target: { value: '1022' } });
 		const option = screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes('1022'));

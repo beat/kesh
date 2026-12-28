@@ -402,7 +402,7 @@ test('5 — achat USD avec TVA 8,1 % par l’assistant, centime soldé par le bo
 	await openNewEntry(page, '2026-03-18', '');
 	await page.getByRole('button', { name: /Assistant TVA/ }).click();
 	const panel = page.getByTestId('vat-assistant');
-	const comptesAssistant = panel.locator('input[aria-autocomplete="list"]:not([role="combobox"])');
+	const comptesAssistant = panel.locator('input[data-testid="account-autocomplete"]');
 	await comptesAssistant.nth(0).fill('4000');
 	await page.getByRole('listbox').getByRole('option').filter({ hasText: '4000' }).first().click();
 	await comptesAssistant.nth(1).fill('1025');

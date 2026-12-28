@@ -53,7 +53,7 @@ function account(id: number, number: string): AccountResponse {
 
 /** Choisit le compte `number` dans le sélecteur d'indice `index`. */
 async function pick(index: number, number: string) {
-	const input = screen.getAllByRole('textbox', { name: 'Compte' })[index];
+	const input = screen.getAllByRole('combobox', { name: 'Compte' })[index];
 	await fireEvent.focus(input);
 	const option = screen
 		.getAllByRole('option')

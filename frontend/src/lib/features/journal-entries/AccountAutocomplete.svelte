@@ -9,6 +9,7 @@
 		type AccountResponse,
 		type AccountType
 	} from '$lib/features/accounts/accounts.types';
+	import { entreeDeComposition } from '$lib/shared/utils/composition';
 	import { isAccountUnusable } from '$lib/features/accounts/account-validity';
 	import { CLASSE_DESIGNEE, CLASSE_LISTE, CLASSE_SURVOL } from './account-autocomplete-classes';
 
@@ -79,6 +80,9 @@
 		 * `placeholder` — lequel vaut ici « … (défaut société) » sur **toutes** les
 		 * lignes : les 200 champs d'une facture s'annonçaient tous du même nom, y
 		 * compris ceux portant un compte explicite différent. (Passe 2 de revue.)
+		 *
+		 * Absent, avec un `id` : aucun `aria-label`, le `<label for>` de l'écran nomme le
+		 * champ (#2247) ; un `aria-label` l'emporterait sur lui. Sans `id` : « Compte ».
 		 */
 		ariaLabel?: string;
 		/**
@@ -116,6 +120,14 @@
 		 */
 		describedBy?: string;
 		/**
+		 * Les clés que `FormField` donne à son contrôle (#2247), à étaler telles quelles :
+		 * `<AccountAutocomplete {...control} …/>`. Elles s'ajoutent à ce que le champ dit
+		 * déjà (`describedBy`, compte inutilisable, liste en échec). Absentes : rien ne change.
+		 */
+		'aria-describedby'?: string;
+		'aria-invalid'?: 'true';
+		'aria-required'?: 'true';
+		/**
 		 * Story 37-3b (AC-4) — retire les comptes en devise des propositions et
 		 * marque une valeur persistée en devise comme inutilisable. **Défaut
 		 * `true`** : les pièces, produits et rapprochements ne les acceptent pas.
@@ -128,6 +140,9 @@
 	let {
 		id = undefined,
 		describedBy = undefined,
+		'aria-describedby': ariaDescribedby = undefined,
+		'aria-invalid': ariaInvalid = undefined,
+		'aria-required': ariaRequired = undefined,
 		accounts,
 		value,
 		loadError = false,
@@ -501,7 +516,8 @@
 		// `keyCode === 229` (revue P1, B3/E3) : sous WebKit, l'Entrée qui clôt la
 		// composition arrive après `compositionend`, `isComposing` déjà faux.
 		// (Le mode dégradé, l'autre cas E0, est écarté par `handleKeydown`.)
-		if (e.isComposing || e.keyCode === 229) return;
+		// Le 229 d'un clavier virtuel, hors composition, ne laisse pas partir un brouillon (#1239).
+		if (entreeDeComposition(e, draft !== null)) return;
 		// E0-bis — touche maintenue : un seul geste ; les répétitions n'envoient
 		// pas un formulaire dont l'utilisateur n'a pas vu l'état.
 		if (e.repeat) {
@@ -615,15 +631,18 @@
 	-->
 	<div class="relative">
 		<!--
-			Story 114-5 (#1168) : le champ reste un `textbox` (aucun `role` posé : les
-			tests de la TVA le visent comme tel). `aria-controls` le lie à la liste, qui
-			lui est voisine (hors de ce conteneur), et `aria-activedescendant` nomme
-			l'option désignée au clavier ; tous deux gardés par `listeVisible`.
+			#1935 : `role="combobox"` (motif ARIA 1.2), sans lequel `aria-expanded` n'est pas
+			permis. Story 114-5 (#1168) : `aria-controls` lie le champ à la liste, qui lui est
+			voisine (hors de ce conteneur), et `aria-activedescendant` nomme l'option désignée
+			au clavier. Tous trois suivent `listeVisible` : jamais « déplié » sans liste.
+			`data-testid` distingue ce champ du sélecteur de code TVA, combobox lui aussi.
 		-->
 		<Input
 			{id}
 			bind:ref={inputEl}
 			type="text"
+			role="combobox"
+			data-testid="account-autocomplete"
 			readonly={loadError}
 			class={showClear ? 'pr-9' : undefined}
 			value={query}
@@ -642,14 +661,16 @@
 				: chargement
 					? i18nMsg('common-loading', 'Chargement…')
 					: (placeholder ?? i18nMsg('journal-entry-form-col-account', 'Compte'))}
-			aria-label={ariaLabel ?? i18nMsg('journal-entry-form-col-account', 'Compte')}
+			aria-label={ariaLabel ?? (id ? undefined : i18nMsg('journal-entry-form-col-account', 'Compte'))}
 			aria-autocomplete="list"
-			aria-expanded={open}
+			aria-expanded={listeVisible}
 			aria-controls={listeVisible ? listboxId : undefined}
 			aria-activedescendant={optionDesignee ? optionId(optionDesignee.id) : undefined}
-			aria-invalid={isInvalid ? 'true' : undefined}
+			aria-invalid={isInvalid ? 'true' : ariaInvalid}
+			aria-required={ariaRequired}
 			aria-describedby={[
 				describedBy,
+				ariaDescribedby,
 				isInvalid ? invalidMsgId : undefined,
 				showNoMatch ? noMatchMsgId : undefined,
 				loadError ? loadFailedMsgId : undefined

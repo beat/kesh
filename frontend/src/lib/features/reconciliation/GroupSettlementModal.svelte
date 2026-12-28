@@ -1260,7 +1260,10 @@
 							allowClear={true}
 							excludeForeignCurrency={true}
 							disabled={submitting || locked}
-							describedBy={accountHint ? 'group-account-hint' : undefined}
+							describedBy={[accountHint && 'group-account-hint', accountError && 'group-account-error']
+								.filter(Boolean)
+								.join(' ') || undefined}
+							aria-invalid={accountError ? 'true' : undefined}
 						/>
 						{#if accountHint}
 							<p
@@ -1275,6 +1278,7 @@
 							<p
 								class="mt-1 text-sm text-destructive"
 								role="alert"
+								id="group-account-error"
 								data-testid="group-account-error"
 							>
 								{accountError}

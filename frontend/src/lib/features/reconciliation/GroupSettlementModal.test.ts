@@ -831,6 +831,10 @@ describe('GroupSettlementModal — refus (D5, AC4)', () => {
 		await fireEvent.click(submit(r));
 		await r.findByTestId('group-account-error');
 		expect(texte(r, 'group-account-error')).toBe(phrase);
+		// #2247 : le refus est relié au champ, nommé par son libellé.
+		const champ = r.getByRole('combobox', { name: 'Compte de l’écart' });
+		expect(champ.getAttribute('aria-invalid')).toBe('true');
+		expect(champ.getAttribute('aria-describedby')?.split(' ')).toContain('group-account-error');
 		expect(r.queryByTestId('group-refusals')).toBeNull();
 		expect(r.getByTestId('group-account-section')).toBeTruthy();
 		expect(cb.onOpenChange).not.toHaveBeenCalled();
