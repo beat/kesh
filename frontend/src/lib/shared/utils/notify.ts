@@ -212,11 +212,11 @@ export function notifyMissingFiscalYearOrFallback(err: ApiError): boolean {
 	const message = isClosed
 		? i18nMsg(
 				'error-fiscal-year-closed-for-date',
-				"L'exercice qui couvre cette date est clôturé. Vérifiez la date saisie ou consultez vos exercices."
+				'L’exercice qui couvre cette date est clôturé. Vérifiez la date saisie ou consultez vos exercices.'
 			)
 		: i18nMsg(
 				'error-fiscal-year-missing',
-				"Créez d'abord un exercice comptable dans Paramètres → Exercices comptables"
+				'Créez d’abord un exercice comptable dans Paramètres → Exercices comptables.'
 			);
 
 	toast.error(message, {

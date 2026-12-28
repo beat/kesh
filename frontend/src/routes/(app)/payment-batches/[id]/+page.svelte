@@ -323,7 +323,7 @@
 		</dd>
 		<dt class="text-text-muted">{i18nMsg('payment-batches-col-total', 'Total')}</dt>
 		<dd>{formatBatchTotal(batch.totalAmount)}</dd>
-		<dt class="text-text-muted">{i18nMsg('payment-batches-msg-id', 'Référence message')}</dt>
+		<dt class="text-text-muted">{i18nMsg('payment-batches-msg-id', 'MsgId')}</dt>
 		<dd class="font-mono">{batch.msgId}</dd>
 		{#if batch.confirmedAt}
 			<dt class="text-text-muted">{i18nMsg('payment-batches-confirmed-at', 'Confirmé le')}</dt>

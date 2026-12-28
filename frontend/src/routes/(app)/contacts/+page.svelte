@@ -631,7 +631,7 @@
 			if (!formFirstName.trim() || !formLastName.trim())
 				return i18nMsg('contact-error-person-name', 'Prénom et nom obligatoires pour une personne');
 		} else if (!formName.trim()) {
-			return i18nMsg('contact-error-name-required', 'La raison sociale est obligatoire');
+			return i18nMsg('contact-error-name-required', 'Le nom est obligatoire');
 		}
 		if (nameTooLongMsg) return nameTooLongMsg;
 		if (addressPartial)
@@ -642,7 +642,7 @@
 				'Un pays seul ne fait pas une adresse : saisissez le NPA et la localité, ou videz le pays.'
 			);
 		if (formIde.trim() && !validateIdeFormat(formIde.trim())) {
-			return i18nMsg('contact-error-ide-invalid', 'Numéro IDE suisse invalide');
+			return i18nMsg('contact-error-ide-invalid', 'Numéro IDE suisse invalide (format ou checksum)');
 		}
 		if (paymentTermsDaysMsg) return paymentTermsDaysMsg;
 		return '';
@@ -1042,7 +1042,7 @@
 				} else if (err.code === 'ILLEGAL_STATE_TRANSITION') {
 					archiveOpen = false;
 					archiveTarget = null;
-					notifyError(i18nMsg('contact-error-archived-no-modify', 'Contact archivé — modification interdite'));
+					notifyError(i18nMsg('contact-error-archived-no-modify', 'Contact archivé — modification ou archivage supplémentaire interdit'));
 					await loadContacts();
 				} else {
 					notifyError(err.message);
@@ -1477,7 +1477,7 @@
 				</div>
 			{:else}
 				<div>
-					<label for="form-name">{i18nMsg('contact-form-name', 'Raison sociale')} *</label>
+					<label for="form-name">{i18nMsg('contact-form-name', 'Nom / Raison sociale')} *</label>
 					<Input
 						id="form-name"
 						type="text"

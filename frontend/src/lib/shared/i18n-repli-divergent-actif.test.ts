@@ -32,7 +32,14 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { findCallSites, readFallback, masquerCommentaires } from './i18n-literal-reader.js';
 import { dansLePerimetreDeFichier } from './i18n-harvest.js';
-import { catalogueDe, ecartsAuCatalogue, releveDesReplis, sourcesDesDossiers } from './i18n-repli-catalogue';
+import {
+	catalogueDe,
+	ecartsAuCatalogue,
+	ecartsDesReplis,
+	releveDesReplis,
+	REPLI_NON_LITTERAL,
+	sourcesDesDossiers,
+} from './i18n-repli-catalogue';
 
 const RACINE = 'src';
 const RACINE_FTL = '../crates/kesh-i18n/locales';
@@ -176,31 +183,9 @@ describe('le catalogue fr-CH ne ment sur aucun site', () => {
 	});
 });
 
-/**
- * Valeur `fr-CH` d'une clé, **lignes de continuation comprises**. Règle commune aux trois
- * analyseurs de catalogue — celui-ci, `catalogue_fr` (`crates/kesh-api/tests/textes_coherents.rs`)
- * et `valeurs_brutes` (`kesh-i18n`), alignés en revue de code P2 (B2-4, E2-4, A-4) : tête
- * `^([a-zA-Z][\w-]*) = ?(.*)$` ; une ligne qui commence par un blanc prolonge la valeur, jointe
- * par une espace sauf à une valeur encore vide (forme bloc) ; toute autre ligne — tête,
- * commentaire, ligne vide, `}` de sélecteur en colonne 0 — la clôt sans s'y ajouter. Sans elle,
- * une clé passée sur plusieurs lignes serait lue tronquée et G13 rougirait sans régression.
- * `undefined` si la clé n'y figure pas. Anti-test-muet : le premier `it` de G13.
- */
+/** Valeur `fr-CH` d'une clé, lignes de continuation comprises (`valeursDuCatalogue`). */
 function valeurDuCatalogueFr(cle: string): string | undefined {
-	const texte = readFileSync(join(RACINE_FTL, 'fr-CH', 'messages.ftl'), 'utf-8');
-	let valeur: string | undefined;
-	for (const ligne of texte.split('\n')) {
-		const m = /^([a-zA-Z][\w-]*) = ?(.*)$/.exec(ligne);
-		if (m) {
-			if (valeur !== undefined) return valeur;
-			if (m[1] === cle) valeur = m[2];
-		} else if (valeur !== undefined) {
-			if (/^[ \t]/.test(ligne) && ligne.trim() !== '') {
-				valeur += (valeur === '' ? '' : ' ') + ligne.trim();
-			} else return valeur;
-		}
-	}
-	return valeur;
+	return catalogueDe(RACINE_FTL, 'fr-CH').get(cle);
 }
 
 /**
@@ -438,4 +423,62 @@ describe('G13 par préfixe — les replis suivent le catalogue fr-CH (Story 32-7
 			expect([...releve.keys()].filter((c) => c.startsWith(prefixe))).toHaveLength(nombre);
 		});
 	}
+});
+
+/**
+ * **La garde générale (#758)** — toute clé demandée par un site littéral de `src/` a pour
+ * replis sa valeur fr-CH, quel que soit son préfixe. Deux exceptions, closes :
+ * - `TOLEREES`, dont les deux replis diffèrent (motif de chacune ci-dessus) ;
+ * - `REPLIS_NON_LITTERAUX`, dont le repli est un gabarit JS ou une constante, que le
+ *   lecteur ne compare pas.
+ * Une exception qui n'a plus d'écart rougit : le relevé ne peut pas se vider en silence.
+ *
+ * Angles morts : une clé composée ou passée par une variable (`i18n-keys.test.ts` tient ces
+ * familles) ; un repli porté par un objet (`i18n-replis-objets.test.ts`).
+ */
+const REPLIS_NON_LITTERAUX: readonly string[] = [
+	'common-err-date-format',
+	'fiscal-year-close-blocked-earlier-open',
+	'fiscal-year-close-confirmation-body',
+	'fiscal-year-reopen-blocked-later-closed',
+	'fiscal-year-reopen-confirmation-body',
+	'invoices-download-pdf-aria-label',
+	'projects-reassign-archived',
+	'projects-reassign-warning-entries-other',
+	'projects-reassign-warning-fiscal-years',
+	'projects-reassign-warning-locked',
+	'reports-error-period-out-of-fiscal-year',
+	'reports-ledger-load-next',
+	'reports-ledger-load-previous',
+	'reports-ledger-window-range',
+];
+
+describe('tout repli suit le catalogue fr-CH (#758)', () => {
+	const exemptees = [...TOLEREES.map((t) => t.cle), ...REPLIS_NON_LITTERAUX];
+
+	it('ecartsDesReplis : témoins', () => {
+		const valeurs = new Map([
+			['a', 'A { $n } {"{"}SEQ{"}"}'],
+			['b', 'B'],
+		]);
+		const releve = (k: string, ...r: string[]) => new Map([[k, new Set(r)]]);
+		expect(ecartsDesReplis(releve('a', 'A {$n} {SEQ}'), valeurs, [])).toEqual([]);
+		expect(ecartsDesReplis(releve('b', 'C'), valeurs, [])).toEqual(['b : repli ["C"] ≠ "B"']);
+		expect(ecartsDesReplis(releve('b', 'B', 'C'), valeurs, [])).toHaveLength(1);
+		expect(ecartsDesReplis(releve('b', REPLI_NON_LITTERAL), valeurs, [])).toHaveLength(1);
+		expect(ecartsDesReplis(releve('z', 'Z'), valeurs, [])).toEqual(['z : absente du catalogue']);
+		expect(ecartsDesReplis(releve('b', 'C'), valeurs, ['b'])).toEqual([]);
+		expect(ecartsDesReplis(releve('b', 'B'), valeurs, ['b'])).toEqual(['b : exemptée sans écart']);
+		expect(ecartsDesReplis(new Map(), valeurs, ['b'])).toEqual(['b : exemptée sans écart']);
+	});
+
+	it('aucun repli littéral ne s’écarte du catalogue, hors exceptions closes', () => {
+		const releve = releveDesReplis(sourcesDesDossiers([RACINE]));
+		expect(ecartsDesReplis(releve, catalogueDe(RACINE_FTL, 'fr-CH'), exemptees)).toEqual([]);
+	});
+
+	it('chaque repli non littéral exempté l’est encore', () => {
+		const releve = releveDesReplis(sourcesDesDossiers([RACINE]));
+		expect(REPLIS_NON_LITTERAUX.filter((c) => !releve.get(c)?.has(REPLI_NON_LITTERAL))).toEqual([]);
+	});
 });

@@ -102,7 +102,7 @@
 		<p class="mb-6 text-center text-sm text-muted-foreground">
 			{i18nMsg(
 				'auth-recovery-forgot-intro',
-				'Saisissez votre nom d’utilisateur ou votre adresse email. Si un compte correspond, vous recevrez un lien de réinitialisation.',
+				"Saisissez votre nom d'utilisateur ou votre adresse email. Si un compte correspond, vous recevrez un lien de réinitialisation.",
 			)}
 		</p>
 

@@ -450,7 +450,7 @@
 			<p class="mb-3">
 				{i18nMsg(
 					'vat-rates-deactivate-confirm',
-					'Désactiver ce taux ? Il ne sera plus proposé à la saisie mais restera dans l’historique.',
+					"Désactiver ce taux ? Il ne sera plus proposé à la saisie mais restera dans l'historique.",
 				)}
 				<strong>{rateLabel(mode.rate)} — {mode.rate.rate} %</strong>
 			</p>

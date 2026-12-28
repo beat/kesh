@@ -70,8 +70,8 @@ async function creer() {
 	await fireEvent.click(await screen.findByTestId('fiscal-year-create-button'));
 	const nom = (await screen.findByLabelText('Nom')) as HTMLInputElement;
 	await fireEvent.input(nom, { target: { value: 'Exercice 2027' } });
-	await fireEvent.input(screen.getByLabelText('Début'), { target: { value: '2027-01-01' } });
-	await fireEvent.input(screen.getByLabelText('Fin'), { target: { value: '2027-12-31' } });
+	await fireEvent.input(screen.getByLabelText('Date de début'), { target: { value: '2027-01-01' } });
+	await fireEvent.input(screen.getByLabelText('Date de fin'), { target: { value: '2027-12-31' } });
 	await fireEvent.submit(nom.closest('form') as HTMLFormElement);
 }
 

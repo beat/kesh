@@ -608,6 +608,7 @@ journal-entries-reverse-settled-remedy = First undo everything done since, start
 journal-entries-reverse-settled-remedy-credit-note = An issued credit note cannot be cancelled: have this point checked before reversing.
 journal-entries-delete-blocked-reversed = This entry has been reversed: it can no longer be modified or deleted.
 journal-entries-edit-conflict = This entry was modified in the meantime: the page has been reloaded.
+journal-entries-number-conflict = Numbering conflict — please try again
 journal-entries-line-account-unusable = Account archived or not postable — replace it
 journal-entries-modify-blocked-fiscal-year-closed = The fiscal year of this entry is closed: its amounts stay fixed. Correct them with a reversal.
 journal-entries-modify-blocked-later-fiscal-year-closed = The later fiscal year "{ $name }" is closed (the nearest), and its balance sheet includes this entry: its amounts stay fixed while that year is closed. Correct them with a reversal; otherwise, an administrator reopens the later closed fiscal years, starting with the most recent.

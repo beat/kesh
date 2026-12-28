@@ -476,7 +476,7 @@
 				<p class="mb-3 text-xs text-text-muted">
 					{msg(
 						'email-templates-variables-hint',
-						'Insérez ces variables dans l’objet ou le corps ; elles seront remplacées à l’envoi.',
+						"Insérez ces variables dans l'objet ou le corps ; elles seront remplacées à l'envoi.",
 					)}
 				</p>
 				<ul class="space-y-1" data-testid="email-template-variables">

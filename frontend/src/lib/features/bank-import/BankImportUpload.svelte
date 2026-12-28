@@ -716,7 +716,7 @@
 						{preview.warnings.invalidLines.totalErrors}
 						{i18nMsg(
 							'bank-import-warnings-invalid-lines-summary',
-							'lignes invalides détectées',
+							'lignes invalides détectées dans le CSV.',
 						)}
 					</p>
 					{#if preview.warnings.invalidLines.truncated}

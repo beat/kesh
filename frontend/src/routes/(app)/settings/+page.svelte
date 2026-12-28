@@ -1015,7 +1015,7 @@
 					{/if}
 				</div>
 				<div>
-					<dt class="font-medium text-text-muted">{msg('settings-field-org-type', 'Type')}</dt>
+					<dt class="font-medium text-text-muted">{msg('settings-field-org-type', "Type d'organisation")}</dt>
 					<dd>{orgTypeLabel(data.company.orgType)}</dd>
 				</div>
 				<div class="col-span-2">
@@ -1146,7 +1146,7 @@
 					<dd class="mt-1 text-xs text-text-muted">
 						{msg(
 							'settings-company-ide-help',
-							'Facultatif. S’imprime sur vos documents. Vide = pas de numéro imprimé. Un PDF déjà figé ne change pas.',
+							"Facultatif. S'imprime sur vos documents. Vide = pas de numéro imprimé. Un PDF déjà figé ne change pas.",
 						)}
 					</dd>
 				</div>
@@ -1569,7 +1569,7 @@
 				<Button variant="outline" size="sm" href="/settings/dunning" data-testid="settings-dunning-manage-link">{msg('settings-manage', 'Gérer')}</Button>
 			</div>
 			<p class="mt-2 text-sm text-text-muted">
-				{msg('settings-dunning-link', 'Configurez les niveaux de rappel (délais et frais), la période de grâce, et personnalisez les textes d’e-mail de rappel par niveau.')}
+				{msg('settings-dunning-link', "Configurez les niveaux de rappel (délais et frais), la période de grâce, et personnalisez les textes d'e-mail de rappel par niveau.")}
 			</p>
 		</section>
 	</div>

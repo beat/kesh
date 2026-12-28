@@ -602,6 +602,7 @@ journal-entries-reverse-settled-remedy = Défaites d'abord tout ce qui a été f
 journal-entries-reverse-settled-remedy-credit-note = Un avoir émis ne s'annule pas : faites vérifier ce point avant de contre-passer.
 journal-entries-delete-blocked-reversed = Cette écriture a été contre-passée : elle ne peut plus être modifiée ni supprimée.
 journal-entries-edit-conflict = Cette écriture a été modifiée entre-temps : la fiche a été rechargée.
+journal-entries-number-conflict = Conflit de numérotation — veuillez réessayer
 journal-entries-line-account-unusable = Compte archivé ou non imputable — à remplacer
 journal-entries-modify-blocked-fiscal-year-closed = L’exercice de cette écriture est clôturé : ses montants restent figés. Corrigez-les par une contre-passation.
 journal-entries-modify-blocked-later-fiscal-year-closed = « { $name } », postérieur, est clôturé (le plus proche), et son bilan reprend cette écriture : ses montants restent figés tant qu’il l’est. Corrigez-les par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.

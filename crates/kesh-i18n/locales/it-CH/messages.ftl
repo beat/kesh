@@ -608,6 +608,7 @@ journal-entries-reverse-settled-remedy = Annullate prima tutto ciò che è stato
 journal-entries-reverse-settled-remedy-credit-note = Una nota di credito emessa non si annulla: fate verificare questo punto prima di stornare.
 journal-entries-delete-blocked-reversed = Questa scrittura è stata stornata: non può più essere modificata né eliminata.
 journal-entries-edit-conflict = Questa scrittura è stata modificata nel frattempo: la scheda è stata ricaricata.
+journal-entries-number-conflict = Conflitto di numerazione — si prega di riprovare
 journal-entries-line-account-unusable = Conto archiviato o non imputabile — da sostituire
 journal-entries-modify-blocked-fiscal-year-closed = L’esercizio di questa scrittura è chiuso: i suoi importi restano bloccati. Correggeteli con uno storno.
 journal-entries-modify-blocked-later-fiscal-year-closed = L’esercizio successivo « { $name } » è chiuso (il più vicino), e il suo bilancio riprende questa scrittura: i suoi importi restano bloccati finché lo è. Correggeteli con uno storno; altrimenti, un amministratore riapre gli esercizi successivi chiusi, cominciando dal più recente.

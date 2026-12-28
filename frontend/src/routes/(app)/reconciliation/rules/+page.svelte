@@ -70,14 +70,14 @@
 
 <svelte:head>
 	<title
-		>{i18nMsg('reconciliation-rules-page-title', 'Règles d’affectation')} — Kesh</title
+		>{i18nMsg('reconciliation-rules-page-title', "Règles d'affectation")} — Kesh</title
 	>
 </svelte:head>
 
 <div class="space-y-4 p-6">
 	<header class="flex items-center justify-between">
 		<h1 class="text-xl font-bold">
-			{i18nMsg('reconciliation-rules-page-title', 'Règles d’affectation')}
+			{i18nMsg('reconciliation-rules-page-title', "Règles d'affectation")}
 		</h1>
 		{#if canWrite && !showForm}
 			<button

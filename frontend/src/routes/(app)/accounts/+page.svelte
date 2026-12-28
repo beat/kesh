@@ -491,7 +491,7 @@
 				editMirrorError = mirrorError;
 			} else if (isApiError(err)) {
 				if (err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
-					editError = i18nMsg('accounts-error-stale', 'Les données ont été modifiées. Rechargez la page.');
+					editError = i18nMsg('accounts-error-stale', "La page n'est plus à jour. Rechargez-la avant de réessayer.");
 				} else if (err.code === 'ACCOUNT_HAS_ENTRIES') {
 					// Ce n'est pas une erreur à afficher : c'est une question à poser.
 					// ⚠️ La boîte d'édition RESTE ouverte derrière l'avertissement —
@@ -611,7 +611,7 @@
 				} else if (err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
 					archiveErrorMessage = i18nMsg(
 						'accounts-error-stale',
-						'Les données ont été modifiées. Rechargez la page.'
+						"La page n'est plus à jour. Rechargez-la avant de réessayer."
 					);
 				} else {
 					archiveErrorMessage = err.message;
@@ -638,7 +638,7 @@
 		} catch (err) {
 			if (isApiError(err)) {
 				if (err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
-					toast.error(i18nMsg('accounts-error-stale', 'Les données ont été modifiées. Rechargez la page.'));
+					toast.error(i18nMsg('accounts-error-stale', "La page n'est plus à jour. Rechargez-la avant de réessayer."));
 				} else if (err.code === 'ACCOUNT_ROLE_ALREADY_ASSIGNED' && !clearRole) {
 					// Le rôle a été repris pendant l'archivage. Plutôt que de laisser
 					// l'utilisateur devant un cul-de-sac (l'édition d'un compte archivé
@@ -939,7 +939,7 @@
 					{#if !account.postable}
 						<span
 							class="inline-flex items-center rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400 whitespace-nowrap"
-							title={i18nMsg('account-postable-hint', 'Un compte non postable n’accepte pas de saisie d’écriture manuelle')}
+							title={i18nMsg('account-postable-hint', "Un compte non postable n'accepte pas de saisie d'écriture manuelle")}
 							data-testid="account-row-{account.number}-postable-badge"
 						>
 							{i18nMsg('account-postable-no', 'Non postable')}
@@ -1065,7 +1065,7 @@
 					{i18nMsg('account-field-postable', 'Postable')}
 				</label>
 				<p class="mt-1 text-xs text-text-muted">
-					{i18nMsg('account-postable-hint', 'Un compte non postable n’accepte pas de saisie d’écriture manuelle')}
+					{i18nMsg('account-postable-hint', "Un compte non postable n'accepte pas de saisie d'écriture manuelle")}
 				</p>
 			</div>
 			{#if multiCurrency && company}
@@ -1178,7 +1178,7 @@
 					{i18nMsg('account-field-postable', 'Postable')}
 				</label>
 				<p class="mt-1 text-xs text-text-muted">
-					{i18nMsg('account-postable-hint', 'Un compte non postable n’accepte pas de saisie d’écriture manuelle')}
+					{i18nMsg('account-postable-hint', "Un compte non postable n'accepte pas de saisie d'écriture manuelle")}
 				</p>
 			</div>
 			{#if multiCurrency && company}

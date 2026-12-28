@@ -364,7 +364,7 @@ describe('archivage d’un compte désigné — avertissement, puis confirmation
 		// Story 98-7 (#1893, AC11) : l'erreur s'affiche DANS le dialogue resté ouvert, sans toast.
 		const alerte = await screen.findByTestId('account-archive-error');
 		expect(alerte.getAttribute('role')).toBe('alert');
-		expect(alerte.textContent).toContain('Les données ont été modifiées. Rechargez la page.');
+		expect(alerte.textContent).toContain("La page n'est plus à jour. Rechargez-la avant de réessayer.");
 		expect(toast.error).not.toHaveBeenCalled();
 		expect(screen.queryByTestId('account-archive-designated')).toBeNull();
 		expect(screen.queryByTestId('account-archive-dialog-anyway')).toBeNull();

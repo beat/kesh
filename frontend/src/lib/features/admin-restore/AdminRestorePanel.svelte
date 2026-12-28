@@ -320,7 +320,7 @@
 		<p class="text-sm text-text-muted">
 			{i18nMsg(
 				'admin-restore-page-description',
-				"Téléverse un fichier .keshbackup pour remplacer l'intégralité de l'installation actuelle (migration ou restauration). Opération destructrice : une sauvegarde de l'état actuel est créée côté serveur avant l'import.",
+				"Téléversez un fichier .keshbackup pour remplacer l'intégralité de l'installation actuelle (migration ou restauration). Opération destructrice : une sauvegarde de l'état actuel est créée côté serveur avant l'import.",
 			)}
 		</p>
 	</header>

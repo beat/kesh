@@ -1481,7 +1481,7 @@
 						// Race sur uq_journal_entries_number (création).
 						toast.error(
 							i18nMsg(
-								'error-conflict',
+								'journal-entries-number-conflict',
 								'Conflit de numérotation — veuillez réessayer'
 							)
 						);

@@ -235,7 +235,7 @@
 				startDate: createForm.startDate,
 				endDate: createForm.endDate
 			});
-			notifySuccess(msg('fiscal-year-created', 'Exercice créé'));
+			notifySuccess(msg('fiscal-year-created', 'Exercice créé avec succès.'));
 			createOpen = false;
 			await loadFiscalYears();
 		} catch (err) {
@@ -267,7 +267,7 @@
 		if (!renameName.trim()) {
 			renameError = msg(
 				'error-fiscal-year-name-empty',
-				"Le nom de l'exercice est obligatoire"
+				'Le nom de l’exercice est obligatoire.'
 			);
 			return;
 		}
@@ -275,7 +275,7 @@
 		renameError = '';
 		try {
 			await updateFiscalYear(renameTarget.id, { name: renameName.trim() });
-			notifySuccess(msg('fiscal-year-renamed', 'Exercice renommé'));
+			notifySuccess(msg('fiscal-year-renamed', 'Exercice renommé.'));
 			renameOpen = false;
 			renameTarget = null;
 			await loadFiscalYears();
@@ -383,7 +383,7 @@
 		closeError = '';
 		try {
 			await closeFiscalYear(closeTarget.id);
-			notifySuccess(msg('fiscal-year-closed', 'Exercice clôturé'));
+			notifySuccess(msg('fiscal-year-closed', 'Exercice clôturé.'));
 			closeOpen = false;
 			closeTarget = null;
 		} catch (err) {
@@ -405,7 +405,7 @@
 					// vers la clé i18n spécifique « déjà clôturé ».
 					closeError = msg(
 						'error-fiscal-year-already-closed',
-						'Cet exercice est déjà clôturé'
+						'Cet exercice est déjà clôturé.'
 					);
 					notifyError(closeError);
 					closeOpen = false;
@@ -523,8 +523,8 @@
 		<Table.Header>
 			<Table.Row>
 				<Table.Head>{msg('fiscal-year-name-label', 'Nom')}</Table.Head>
-				<Table.Head>{msg('fiscal-year-start-date-label', 'Début')}</Table.Head>
-				<Table.Head>{msg('fiscal-year-end-date-label', 'Fin')}</Table.Head>
+				<Table.Head>{msg('fiscal-year-start-date-label', 'Date de début')}</Table.Head>
+				<Table.Head>{msg('fiscal-year-end-date-label', 'Date de fin')}</Table.Head>
 				<Table.Head>{msg('fiscal-year-status-label', 'Statut')}</Table.Head>
 				<!-- Story 29-1a (AC5) : la colonne est rendue pour TOUS les rôles —
 				     « Préparer la clôture » est une lecture ; les gestes gardent leurs
@@ -671,13 +671,13 @@
 			</div>
 			<div>
 				<label for="fy-create-start" class="text-sm font-medium text-text">
-					{msg('fiscal-year-start-date-label', 'Début')}
+					{msg('fiscal-year-start-date-label', 'Date de début')}
 				</label>
 				<Input id="fy-create-start" type="date" bind:value={createForm.startDate} />
 			</div>
 			<div>
 				<label for="fy-create-end" class="text-sm font-medium text-text">
-					{msg('fiscal-year-end-date-label', 'Fin')}
+					{msg('fiscal-year-end-date-label', 'Date de fin')}
 				</label>
 				<Input id="fy-create-end" type="date" bind:value={createForm.endDate} />
 			</div>
@@ -725,13 +725,13 @@
 				<div class="grid grid-cols-2 gap-3 text-sm text-text-muted">
 					<div>
 						<dt class="font-medium">
-							{msg('fiscal-year-start-date-label', 'Début')}
+							{msg('fiscal-year-start-date-label', 'Date de début')}
 						</dt>
 						<dd>{formatSwissDate(renameTarget.startDate)}</dd>
 					</div>
 					<div>
 						<dt class="font-medium">
-							{msg('fiscal-year-end-date-label', 'Fin')}
+							{msg('fiscal-year-end-date-label', 'Date de fin')}
 						</dt>
 						<dd>{formatSwissDate(renameTarget.endDate)}</dd>
 					</div>
@@ -761,7 +761,7 @@
 	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>
-				{msg('fiscal-year-close-confirmation-title', "Clôturer l'exercice ?")}
+				{msg('fiscal-year-close-confirmation-title', 'Clôturer cet exercice ?')}
 			</Dialog.Title>
 			<!-- Story 29-1a (AC6) — le rappel des contrôles préalables. Le bouton
 			     « Clôturer » reste actif pendant le chargement et après un échec (le
@@ -981,7 +981,7 @@
 				>
 					{reopenSubmitting
 						? msg('common-saving', 'Enregistrement…')
-						: msg('fiscal-year-reopen-confirmation-action', "Rouvrir l'exercice")}
+						: msg('fiscal-year-reopen-confirmation-action', 'Rouvrir l’exercice')}
 				</Button>
 			</Dialog.Footer>
 		</form>
