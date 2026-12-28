@@ -6,7 +6,7 @@ Status: review
 
 | § | Issue | Verdict |
 |---|---|---|
-| 1 | #1871 | corrigée |
+| 1 | #1871 | à fermer sans changement |
 | 2 | #1774 | corrigée (compte archivé, et compte gelé, même geste) |
 | 3 | #1768 | corrigée |
 | 4 | #1790 | corrigée |
@@ -15,20 +15,16 @@ Status: review
 | 7 | #1704 | corrigée par le texte ; la règle ne change pas |
 | 8 | #1707 | corrigée |
 
-## § 1 — #1871 : un brouillon s'enregistre sans relire les réglages
+## § 1 — #1871 : à fermer sans changement
 
-**Défaut.** *Enregistrer* relisait les paramètres de facturation et refusait si le compte débiteurs ou le compte de produit par défaut avait changé depuis l'ouverture, ou si la lecture échouait.
+L'issue dit que la relecture des réglages avant l'envoi d'une facture ne protège plus rien, parce que le serveur contrôle les comptes. C'est vrai des comptes, non du code TVA.
 
-**Preuve que le serveur garde le contrôle, dans tous les cas** (`crates/kesh-db/src/repositories/invoices.rs`) :
-- la création, la modification et l'enregistrement d'une facture émise ailleurs (`create_external`, par `inserer_un_brouillon`) n'écrivent qu'un **brouillon** : aucune écriture au journal, aucun compte par défaut retenu ;
-- le compte de produit choisi sur une ligne est contrôlé à ces trois gestes (`validate_line_revenue_accounts_in_tx`) ;
-- `validate_invoice` relit les réglages dans sa transaction : comptes absents refusés (`ConfigurationRequired`), comptes désignés verrouillés et contrôlés (`lock_designated_accounts_in_tx`), compte de produit par défaut contrôlé de nouveau.
+**Le scénario que ce contrôle arrête :**
+1. Le compte de produit par défaut est 3000. Une ligne sans compte reçoit le code TVA proposé pour 3000.
+2. Pendant la saisie, un administrateur change le défaut pour 3200.
+3. Sans le contrôle, le brouillon part. `validate_invoice` impute la ligne à 3200 (`l.revenue_account_id.unwrap_or(default_revenue_account_id)`) et garde le code enregistré (`l.vat_code_id`). Aucun de ses avertissements ne compare le code au compte.
 
-Un compte par défaut changé pour un autre compte valide est suivi à la validation, comme le manuel le dit d'une ligne sans compte. Son code TVA, lui, ne suit pas : voir la question au mainteneur, en fin de fiche.
-
-**Geste** (`InvoiceForm.svelte`). Le contrôle et ses deux messages sont retirés. Rien ne se relit à l'envoi. L'attente des lectures de TVA en cours reste, et précède maintenant le contrôle du client : un client, un prix ou un fichier changé pendant cette attente est toujours contrôlé.
-
-**Tests** (`InvoiceForm.test.ts`). Réglages illisibles ou changés : le brouillon part. Les cinq cas « tapé pendant l'attente » portent sur l'attente de la TVA.
+Avec lui, l'envoi s'arrête : « Les paramètres de facturation ont changé. Rechargez la page et réessayez. » Le contrôle, retiré au début du lot, est rétabli tel quel, avec ses messages et ses essais ; seul son commentaire change et dit ce qu'il protège.
 
 ## § 2 — #1774 : ouvrir le compte archivé que nomme un refus
 
@@ -87,11 +83,11 @@ Le refus conseillait « Créez plutôt un compte voisin » pour un sous-compte q
 - `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert. `sitesTotal` 6769 → 6757, clés du domaine fournisseur 636 → 634.
 - **Relecture P1** (1 MEDIUM, 7 LOW) : rouge, 24 échecs sur 1105 (30 fichiers d'écran) avant les correctifs. Vert : la suite d'écran entière, 13036 sur 13039, les trois échecs venant de gardes à recompter ou d'une fonction refaite ; puis les dossiers touchés et les gardes, tous verts. `npm run check` : 0 erreur. `sitesTotal` 6757 → 6759. Rust : `textes_coherents`, 89 sur 89.
 - **Passe ciblée** (1 MEDIUM, 5 LOW) : le compte gardé à l'envoi, ajouté à la relecture P1, est retiré, avec ses essais ; il changeait la règle du manuel. Vert : écran, 2790 sur 2790 (factures, écritures et assistant TVA, gardes) ; Rust, `textes_coherents`, 89 sur 89 ; `check` et lint verts. `sitesTotal` inchangé, 6759.
+- **Dernier commit** : contrôle de #1871 rétabli. Vert : écran, 2230 sur 2230 (factures, gardes et compteurs) ; Rust, catalogues et `textes_coherents`, 134 sur 134 ; `check` et lint verts. `sitesTotal` 6759 → 6761.
 - **Non joués** : E2E (une attente de `reconciliation-split.spec.ts` adaptée), clippy, gate complet.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
-- Factures : un brouillon s'enregistre même si les paramètres de facturation ont changé depuis l'ouverture du formulaire, ou ne se lisent pas ; Kesh les contrôle à la validation.
 - Annulations refusées pour un compte archivé ou gelé : le numéro du compte ouvre le plan comptable sur sa ligne.
 - Factures : la confirmation d'annulation d'un solde sans TVA ne dit plus « TVA comprise ».
 - Montants refusés : le même texte sur tous les écrans, avec l'exemple 1.25 ; un champ à quatre décimales dit aussi comment écrire trois décimales (1.2340).
@@ -100,14 +96,13 @@ Le refus conseillait « Créez plutôt un compte voisin » pour un sous-compte q
 ## Angles morts
 
 - Le dialogue d'annulation d'un rapprochement nomme aussi un compte archivé, sans lien : hors des trois endroits de l'issue.
-- Compte de produit par défaut changé entre la saisie et la validation : une ligne sans compte va au nouveau compte.
+- Compte de produit par défaut changé **après l'enregistrement** d'un brouillon : une ligne sans compte va au nouveau compte.
   Elle garde le code TVA enregistré, proposé peut-être pour l'ancien, et rien ne le dit.
-  C'était déjà le cas d'un brouillon enregistré avant le changement ; depuis #1871, c'est aussi celui d'un changement pendant la saisie.
-- Le texte « (défaut société) » et l'arrondi aux cinq centimes affichés restent ceux de l'ouverture du formulaire.
+  Ce cas existait avant ce lot, qui n'y change rien.
 
 ## Question au mainteneur
 
-Quand le compte de produit par défaut change entre la saisie et la validation, le code TVA d'une ligne sans compte ne correspond plus forcément à son compte. Que fait Kesh ?
+Quand le compte de produit par défaut change après l'enregistrement d'un brouillon et avant sa validation, le code TVA d'une ligne sans compte ne correspond plus forcément à son compte. Que fait Kesh ?
 
 - (a) Il avertit à la validation **[recommandé]**.
 - (b) Rien ne change, et le manuel le dit.
