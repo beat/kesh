@@ -37,7 +37,7 @@ n'empêche rien. Les comptes bancaires se lisent ici, clos et archivés compris 
 					{#if a.kind === 'bank'}
 						{i18nMsg(
 							'accounts-anomalies-bank',
-							'{ $number } { $name } est lié au compte bancaire « { $bank } ». Déplacez ses sous-comptes, ou liez le compte bancaire à un autre compte.',
+							'{ $number } { $name } est employé par le compte bancaire « { $bank } », comme compte lié ou compte de frais. Déplacez ses sous-comptes sous un autre compte.',
 							{ number: a.number, name: a.name, bank: a.bank }
 						)}
 					{:else}

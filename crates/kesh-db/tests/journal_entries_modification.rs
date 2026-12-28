@@ -792,7 +792,7 @@ async fn update_and_a_reversal_of_the_same_year_can_deadlock(pool: MySqlPool) {
 /// **#1591** — une écriture ne verrouille que les comptes de ses lignes. Quatre des
 /// cinq comptes de la société, statistiques fraîches : laissé libre, l'optimiseur
 /// lisait toute la table (`EXPLAIN` : `ALL`) et tenait aussi le cinquième, dont le
-/// retypage attendait la fin de l'écriture.
+/// retypage attendait la fin de l'écriture. La création, puis la modification.
 #[sqlx::test(migrations = "./test-schema")]
 async fn une_ecriture_ne_verrouille_que_les_comptes_de_ses_lignes(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
@@ -823,11 +823,11 @@ async fn une_ecriture_ne_verrouille_que_les_comptes_de_ses_lignes(pool: MySqlPoo
         .unwrap();
 
     let mut tx = pool.begin().await.unwrap();
-    journal_entries::create_in_tx(
+    let creee = journal_entries::create_in_tx(
         &mut tx,
         s.fiscal_year_id,
         Acteur::utilisateur(s.admin_user_id),
-        new,
+        new.clone(),
         true,
     )
     .await
@@ -842,5 +842,32 @@ async fn une_ecriture_ne_verrouille_que_les_comptes_de_ses_lignes(pool: MySqlPoo
         assert_eq!(r.is_ok(), libre, "compte {compte} : {r:?}");
     }
     autre.rollback().await.unwrap();
-    tx.rollback().await.unwrap();
+    tx.commit().await.unwrap();
+
+    // La modification passe pendant qu'un autre geste tient le cinquième compte.
+    let mut tiers = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM accounts WHERE id = ? FOR UPDATE")
+        .bind(s.accounts["4000"])
+        .execute(&mut *tiers)
+        .await
+        .unwrap();
+    let modifiee = NewJournalEntry {
+        description: "toujours quatre comptes sur cinq".into(),
+        ..new
+    };
+    tokio::time::timeout(
+        std::time::Duration::from_secs(15),
+        journal_entries::update(
+            &pool,
+            s.company_id,
+            creee.entry.id,
+            creee.entry.version,
+            Acteur::utilisateur(s.admin_user_id),
+            modifiee,
+        ),
+    )
+    .await
+    .expect("la modification n'attend pas le compte 4000")
+    .expect("écriture modifiée");
+    tiers.rollback().await.unwrap();
 }

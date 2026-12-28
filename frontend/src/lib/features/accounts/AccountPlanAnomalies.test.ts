@@ -39,8 +39,14 @@ describe('avis des groupes à corriger (#1706)', () => {
 		banks.list.mockResolvedValue([lien(1)]);
 		render(AccountPlanAnomalies, { accounts: SAIN });
 		const avis = await screen.findByTestId('accounts-plan-anomalies');
-		expect(avis.textContent).toContain('10 Compte 10 est lié au compte bancaire « Banque X »');
+		expect(avis.textContent).toContain('10 Compte 10 est employé par le compte bancaire « Banque X », comme compte lié ou compte de frais. Déplacez ses sous-comptes');
 		expect(screen.getAllByTestId('accounts-plan-anomaly')).toHaveLength(1);
+	});
+
+	it('nomme de même le groupe employé comme compte de frais', async () => {
+		banks.list.mockResolvedValue([{ ...lien(2), stripe: { feeAccountId: 1 } }]);
+		render(AccountPlanAnomalies, { accounts: SAIN });
+		expect((await screen.findByTestId('accounts-plan-anomaly')).textContent).toContain('compte lié ou compte de frais');
 	});
 
 	it('nomme le groupe resté postable, même si les comptes bancaires ne se lisent pas', async () => {

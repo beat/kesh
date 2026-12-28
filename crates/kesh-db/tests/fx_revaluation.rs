@@ -1249,6 +1249,48 @@ async fn designation_concurrente_attend_la_passation(pool: MySqlPool) {
     exclusif.await.unwrap();
 }
 
+/// **#1591** — la passation ne verrouille que ses comptes. Quatre comptes
+/// sélectionnés sur onze : laissé libre, l'optimiseur lisait toute la table
+/// (`EXPLAIN` : `ALL`), et la passation attendait un compte sans rapport.
+#[sqlx::test(migrations = "./test-schema")]
+async fn la_passation_n_attend_pas_un_compte_sans_rapport(pool: MySqlPool) {
+    let dec = jeu(&pool).await;
+    let gbp = compte(&pool, dec.s.company_id, "1040", "Asset", Some("GBP")).await;
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM accounts")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 11, "montage : le plan mesuré");
+    sqlx::query("ANALYZE TABLE accounts")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    let mut tiers = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM accounts WHERE id = ? FOR UPDATE")
+        .bind(dec.s.accounts["4000"])
+        .execute(&mut *tiers)
+        .await
+        .unwrap();
+    let req = demande(
+        dec.fy,
+        &[
+            ("USD", dec!(0.92)),
+            ("EUR", dec!(0.94)),
+            ("GBP", dec!(1.10)),
+        ],
+        &[dec.usd, dec.usd_passif, dec.eur, gbp],
+    );
+    let passees = tokio::time::timeout(
+        std::time::Duration::from_secs(15),
+        passer(&pool, &dec, &req),
+    )
+    .await
+    .expect("la passation n'attend pas le compte 4000")
+    .expect("réévaluation passée");
+    assert_eq!(passees.len(), 3, "GBP sans solde : aucune écriture");
+    tiers.rollback().await.unwrap();
+}
+
 // ---------------------------------------------------------------------------
 // K9 (AC-9)
 // ---------------------------------------------------------------------------

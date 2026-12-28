@@ -366,6 +366,11 @@ fn placeholders(n: usize) -> String {
 /// verrouillée, Story 37-1). Une écriture absente (inconnue ou d'une autre
 /// société) → `Err(id)`.
 ///
+/// `FORCE INDEX` sur les lignes, comme `project_reassignment::lock_entries_and_lines_in_tx`
+/// (#602) : quand ces écritures portent une grande part des lignes de la table,
+/// `ORDER BY id` fait parcourir toute la clé primaire, et le `FOR UPDATE` prend
+/// aussi les lignes des autres écritures.
+///
 /// Visible du crate (Story 82-3b, AC-4 pas 1) : le recodage lit sous ce même
 /// verrou l'état sur lequel il attribue les groupes, avant d'appeler
 /// [`apply_in_tx`], qui reprend ces verrous déjà tenus.
@@ -390,7 +395,8 @@ pub(crate) async fn lock_full_in_tx(
 
     let sql = format!(
         "SELECT {LINE_OWN_COLUMNS}, CAST(NULL AS CHAR(3)) AS account_currency \
-         FROM journal_entry_lines jel WHERE jel.entry_id IN ({}) ORDER BY jel.id FOR UPDATE",
+         FROM journal_entry_lines jel FORCE INDEX (uq_jel_entry_order) \
+         WHERE jel.entry_id IN ({}) ORDER BY jel.id FOR UPDATE",
         placeholders(ids.len())
     );
     let mut q = sqlx::query_as::<_, JournalEntryLine>(&sql);

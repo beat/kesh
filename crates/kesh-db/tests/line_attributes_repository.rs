@@ -1268,3 +1268,51 @@ async fn une_ligne_d_un_compte_archive_depuis_se_recode(pool: MySqlPool) {
         "le PUT reste refusé sur le compte archivé : {put:?}"
     );
 }
+
+/// **#602** — le geste ne verrouille que les lignes de ses écritures. Deux
+/// écritures sur trois : laissé libre, l'optimiseur parcourait toute la clé
+/// primaire (`EXPLAIN` : `index`) et tenait aussi les lignes de la troisième.
+#[sqlx::test(migrations = "./test-schema")]
+async fn le_geste_ne_verrouille_que_les_lignes_de_ses_ecritures(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let a = creer(&pool, &s, "4000", "1000").await;
+    let b = creer(&pool, &s, "4000", "2000").await;
+    let c = creer(&pool, &s, "1100", "3000").await;
+    let changes = vec![
+        demande(&pool, &s, a, Some("Autre"), vec![]).await,
+        demande(&pool, &s, b, Some("Autre"), vec![]).await,
+    ];
+    let (ligne_a, ligne_c) = (etat(&pool, &s, a).await.1[0], etat(&pool, &s, c).await.1[0]);
+    sqlx::query("ANALYZE TABLE journal_entry_lines")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+
+    let mut tx = pool.begin().await.unwrap();
+    let ctx = Ctx {
+        company_id: s.company_id,
+        acteur: admin(&s),
+        may_acknowledge: true,
+        acknowledge: false,
+        books_locked_through: project_reassignment::lock_company_sentinel_in_tx(
+            &mut tx,
+            s.company_id,
+        )
+        .await
+        .unwrap(),
+    };
+    line_attributes::apply_in_tx(&mut tx, &ctx, &changes)
+        .await
+        .expect("libellés changés");
+
+    let mut autre = pool.begin().await.unwrap();
+    for (ligne, libre) in [(ligne_a, false), (ligne_c, true)] {
+        let r = sqlx::query("SELECT id FROM journal_entry_lines WHERE id = ? FOR UPDATE NOWAIT")
+            .bind(ligne)
+            .fetch_one(&mut *autre)
+            .await;
+        assert_eq!(r.is_ok(), libre, "ligne {ligne} : {r:?}");
+    }
+    autre.rollback().await.unwrap();
+    tx.rollback().await.unwrap();
+}
