@@ -29,11 +29,33 @@ Status: review
 - Rust : `textes_coherents` : 81 sur 82 à `52e95964f` ; le rouge, un numéro de compte cité dans un commentaire, corrigé, ce test rejoué seul est vert.
 - E2E et captures : non joués par lot ; ils se jouent sur la réunion des lots.
 
+## Relecture P1
+
+Trois MEDIUM et six LOW, tous confirmés au code et corrigés.
+
+- **M1** : SvelteKit garde le composant quand la navigation reste sur la même route. Le défaut touchait toutes les pages qui emploient la garde ; il est corrigé dans la garde partagée. *Quitter sans enregistrer* remonte la page, puis rejoue la navigation. Sur la page des écritures, Ctrl+N pendant une saisie passe par `?new=1`, retiré aussitôt de l'adresse.
+- **M2** : *Valider* pendant *Récupérer le mois* : un seul envoi, aucun message d'abandon.
+- **M3** : formulaire ou assistant Conversion quitté pendant l'attente d'un cours : rien ne part. Dialogue ouvert, l'envoi attend le choix.
+- **L1** : requête partie ou réponse perdue, le dialogue reprend la phrase de l'issue inconnue et le bouton dit *Quitter la page*. Une saisie enregistrée entre-temps ferme le dialogue.
+- **L2** : Ctrl+S sans effet sous le dialogue.
+- **L3** : une ligne vide ne compte plus ; l'Assistant TVA non inséré et un CHF sans cours comptent.
+- **L4**, **L5** : le message d'abandon ne revient plus ; « Aucun cours n'est disponible » ne vise que la devise et la date demandées.
+- **L6** : figure notée ci-dessous.
+
+Essais au commit `4d4bc39e1`, essais ciblés seulement :
+
+- Les fichiers de test de la relecture : 310 sur 310.
+- Preuve rouge : le code de `2a181baf7` sous les mêmes tests rend 17 échecs sur 212, au moins un par défaut. Celui de « l'envoi attend le choix » (M3) rougit parce que la fonction manque, non sur un comportement.
+- Les suites des pages qui emploient la garde et de la saisie : 2172 sur 2172 (93 fichiers).
+- `npm run check` : 0 erreur, 32 avertissements ; `lint-i18n-ownership` vert ; `textes_coherents` 82 sur 82 ; `kesh-i18n` 46 sur 46.
+- Aucun E2E ni capture : à jouer sur la réunion (« 4 bis » de `fx-entries`, `journal-entries`, `mode-expert`, `account-links-k9`).
+
 ## À jouer sur la réunion des lots
 
-- `fx-entries.spec.ts` : test « 4 bis » neuf (#1317, #1316).
+- `fx-entries.spec.ts` : test « 4 bis » neuf (#1317, #1316) ; il couvre aussi le menu *Écritures* et Ctrl+N pendant une saisie.
 - `exchange-rates.spec.ts` : mention sur une ligne et date dessous (#1286).
-- Captures : saisie en devise (message au pied, dialogue de sortie) ; Conversion (refus de cours et ses boutons, conversion abandonnée) ; Cours de change (case corrigée) ; règle d'affectation (liste des comptes) ; grand livre d'un compte en devise.
+- Captures : saisie en devise (message au pied, dialogue de sortie) ; Conversion (refus de cours et ses boutons, conversion abandonnée) ; Cours de change (case corrigée) ; règle d'affectation (liste des comptes) ; grand livre d'un compte en devise ; dialogue de sortie pendant une issue inconnue.
+- Figure du manuel à refaire : `docs/manual/fr/screenshots/md-afc-corrige.png` montre l'ancienne mention sur trois lignes (#1286).
 
 ## Limites
 
@@ -43,7 +65,8 @@ Status: review
 ## Notes de version
 
 - Une écriture ou une conversion que Kesh n'enregistre pas, parce qu'un cours a changé entre-temps, le dit.
-- Quitter une écriture en cours de saisie demande confirmation.
+- Quitter une écriture en cours de saisie demande confirmation. Le menu *Écritures* rend alors la liste, et Ctrl+N un formulaire vierge.
+- *Quitter sans enregistrer* vers la page où l'on est déjà (Paramètres, Comptes bancaires, Exercices, Facturation) oublie vraiment la saisie.
 - L'assistant Conversion propose quoi faire quand un cours est refusé, et n'est plus ouvert au rôle Consultation.
 - Le refus d'un solde de départ s'efface quand vous corrigez sa ligne.
 - La mention d'un cours corrigé par l'AFC tient sur une ligne.
