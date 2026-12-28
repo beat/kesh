@@ -508,7 +508,8 @@ const MENSUEL = [
 	// Story 83-2b (AC-1) — le décompte TVA, tous rôles (relevé à l'intégration de fin d'epic de
 	// l'Epic 83 : l'entrée n'avait pas été portée ici, la spec n'étant pas au partiel de la story).
 	'nav-link-vat',
-	// Comptable+ (réservés au Comptable) : PayPal, Wise, Stripe.
+	// Comptable+ (réservés au Comptable) : PayPal, Wise, Stripe, si un tel compte existe
+	// (#1888) : `showProviderAccounts` les simule.
 	'nav-link-reconciliation-paypal',
 	'nav-link-reconciliation-wise',
 	'nav-link-reconciliation-stripe',
@@ -614,6 +615,33 @@ async function resetGroups(page: Page): Promise<void> {
 	expect(minHeight, 'montage : mode guidé (liens de 44 px)').toBe('44px');
 }
 
+/** Un compte bancaire par prestataire (réponse de l'API simulée) : le menu montre leurs trois pages. */
+async function showProviderAccounts(page: Page): Promise<void> {
+	await page.route(/\/api\/v1\/bank-accounts(\?.*)?$/, (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify(
+				['paypal', 'wise', 'stripe'].map((provider, i) => ({
+					id: 9001 + i,
+					bankName: provider,
+					iban: null,
+					qrIban: null,
+					accountKind: 'bank',
+					provider,
+					[provider]: { account: provider, feeAccountId: null },
+					isPrimary: false,
+					journalAccountId: null,
+					version: 1,
+					archived: false,
+					closedOn: null,
+					lastTransactionDate: null,
+				})),
+			),
+		}),
+	);
+}
+
 /** Affiche le bandeau de sauvegarde automatique (réponse de l'API simulée). */
 async function showBackupBanner(page: Page): Promise<void> {
 	await page.route('**/api/v1/admin/backup-schedule', (route) =>
@@ -658,6 +686,7 @@ async function scenario851(
 	testInfo: TestInfo,
 	variant: 'sans-bandeau' | 'avec-bandeau',
 ): Promise<Releve[]> {
+	await showProviderAccounts(page);
 	if (variant === 'avec-bandeau') await showBackupBanner(page);
 	await loginAsAdmin(page);
 	await resetGroups(page);

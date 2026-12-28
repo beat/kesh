@@ -540,6 +540,33 @@ describe('page PayPal — téléchargement par l’API (Story 38-12b, AC-1 à AC
 		await waitFor(() => expect(reviewMock).toHaveBeenCalledTimes(2));
 	});
 
+	it('un téléchargement réussi efface le compte rendu de l’import de fichier (#1546)', async () => {
+		await as('Comptable');
+		listBankAccountsMock.mockResolvedValue([configured('live')]);
+		const rapport = (importId: number) => ({
+			account: 'PayPal www',
+			currencies: [{ currency: 'CHF', bankAccountId: 1, importId, inserted: 5, duplicates: 0 }],
+			skipped: { notCompleted: [], memo: 0, neutralPairs: 0 },
+		});
+		importMock.mockResolvedValue(rapport(3));
+		startDownloadMock.mockResolvedValue({ jobId: 8 });
+		getDownloadMock.mockResolvedValue({
+			state: 'done',
+			steps: { done: 1, total: 1 },
+			pausedUntilSeconds: null,
+			result: { ...rapport(4), lastRefreshed: '2020-12-31T06:00:00+00:00' },
+			error: null,
+		});
+		const r = render(Page);
+		const input = (await r.findByTestId('paypal-file-input')) as HTMLInputElement;
+		await fireEvent.change(input, { target: { files: [new File(['x'], 'p.csv', { type: 'text/csv' })] } });
+		expect(await r.findByTestId('paypal-import-report-CHF')).toBeTruthy();
+		await fireEvent.click(r.getByTestId('paypal-download-button'));
+		await fireEvent.click(await r.findByTestId('provider-download-start'));
+		expect(await r.findByTestId('paypal-download-report-CHF')).toBeTruthy();
+		await waitFor(() => expect(r.queryByTestId('paypal-import-report-CHF')).toBeNull());
+	});
+
 	it('bac à sable : la mention', async () => {
 		await as('Comptable');
 		listBankAccountsMock.mockResolvedValue([configured('sandbox')]);
