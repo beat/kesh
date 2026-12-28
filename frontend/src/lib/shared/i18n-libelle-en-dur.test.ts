@@ -759,7 +759,9 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // Reprise de la 0.32.0 dans l'Epic 121 : les deux côtés gardés ; 313 + 5 = **318**, `conforme` **290**, `ecartee` **28**, relevés par la garde.
 // Story 123-6 : `usagesText` (`account-usage-lines.ts`, assemble des phrases rendues par `i18nMsg`) :
 // **319**, `conforme` **291**, relevés par la garde (« expected 319 to be 318 »).
-const CANDIDATES_ATTENDUES = 319;
+// Réunion du lot 3G (Story 123-7) : `unconfirmedText` (`GroupSettlementModal.svelte`, par `i18nMsg`) :
+// **320**, `conforme` **292**, relevés par la garde (« expected 320 to be 319 »).
+const CANDIDATES_ATTENDUES = 320;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1276,7 +1278,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 28, conforme: 291 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 28, conforme: 292 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

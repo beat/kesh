@@ -87,7 +87,8 @@ Classement de la relecture P1, chaque fenêtre lue :
 | Effet d'une fermeture pendant l'envoi | Fenêtres |
 |---|---|
 | refus perdu : corrigé ensuite, la fenêtre attend la réponse | *Réévaluer les devises*, `VatReturnDeleteDialog`, exercices (créer, renommer), modèles d'e-mail (rétablir), utilisateurs (créer, réinitialiser le mot de passe) |
-| refus perdu, non traité ici | comptes : *Archiver* a sa règle au lot 3F (sans réponse sûre, la liste se relit) ; *Modifier* reste, la page étant changée par ce lot |
+| refus perdu : corrigé à la réunion de l'epic | comptes : *Créer*, *Modifier* et la confirmation d'un changement de type |
+| a sa propre règle | comptes : *Archiver*, à la story 123-6 (sans réponse sûre, la liste se relit) |
 | refus dit hors de la fenêtre : rien à faire | `SettleInvoiceDialog`, codes TVA, `ExchangeRatesScreen`, articles, contacts, utilisateurs (modifier, désactiver) |
 | retiennent déjà, ou n'envoient rien | `DeletePieceDialog`, `AttachPieceDialog`, `VatReturnFileDialog`, `EntryDocuments` |
 
@@ -132,7 +133,7 @@ Pas d'E2E ni de Rust joués. La spec `invoice-dialog-reopen.spec.ts` ferme *Refi
 - *Paramètres TVA* : fermer la fenêtre pendant l'enregistrement ne peut plus annoncer un enregistrement qui n'a pas eu lieu, ni toucher une autre ligne. Les champs sont grisés pendant l'envoi.
 - *Régler des factures* : sans réponse sûre, Kesh le dit, et relit la liste à la fermeture.
 - *Régler des factures*, les gestes d'une facture fournisseur, la clôture et la réouverture d'un exercice attendent aussi la réponse de Kesh.
-- La réévaluation des devises, la création et le renommage d'un exercice, la suppression d'un brouillon de décompte TVA, la restauration d'un modèle d'e-mail, la création d'un utilisateur et la réinitialisation de son mot de passe attendent aussi la réponse de Kesh.
+- La réévaluation des devises, la création et le renommage d'un exercice, la suppression d'un brouillon de décompte TVA, la restauration d'un modèle d'e-mail, la création d'un utilisateur, la réinitialisation de son mot de passe, la création et la modification d'un compte du plan comptable attendent aussi la réponse de Kesh.
 - Désactiver un taux de TVA modifié entre-temps relit la liste au lieu d'être refusé en boucle.
 
 ## Change Log

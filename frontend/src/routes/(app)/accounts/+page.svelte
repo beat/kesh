@@ -384,7 +384,6 @@
 				i18nMsg('accounts-created', 'Compte { $number } créé', { number: createNumber.trim() })
 			);
 			createOpen = false;
-			await loadAccounts();
 		} catch (err) {
 			const fxErrors = fxFieldErrorOf(err);
 			const mirrorError = mirrorFieldErrorOf(err);
@@ -403,9 +402,12 @@
 			} else {
 				createError = i18nMsg('error-unexpected', 'Erreur inattendue.');
 			}
+			return;
 		} finally {
 			createSubmitting = false;
 		}
+		// Hors du `try` : la fenêtre rouverte pendant cette relecture n'est pas retenue (#2328).
+		await loadAccounts();
 	}
 
 	// --- Edit ---
@@ -492,7 +494,6 @@
 		try {
 			await putAccount(false);
 			editSucceeded();
-			await loadAccounts();
 		} catch (err) {
 			const fxErrors = fxFieldErrorOf(err);
 			const mirrorError = mirrorFieldErrorOf(err);
@@ -520,9 +521,12 @@
 			} else {
 				editError = i18nMsg('error-unexpected', 'Erreur inattendue.');
 			}
+			return;
 		} finally {
 			editSubmitting = false;
 		}
+		// Hors du `try`, comme à la création.
+		await loadAccounts();
 	}
 
 	/** L'utilisateur a lu l'ampleur et confirme : on rejoue avec le drapeau. */
@@ -531,7 +535,6 @@
 		try {
 			await putAccount(true);
 			editSucceeded();
-			await loadAccounts();
 		} catch (err) {
 			retypeWarnOpen = false;
 			const fxErrors = fxFieldErrorOf(err);
@@ -549,9 +552,12 @@
 					? err.message
 					: i18nMsg('error-unexpected', 'Erreur inattendue.');
 			}
+			return;
 		} finally {
 			editSubmitting = false;
 		}
+		// Hors du `try`, comme à la création.
+		await loadAccounts();
 	}
 
 	// --- Archive ---
@@ -1050,7 +1056,12 @@
 
 <!-- Dialog : Créer un compte -->
 <Dialog.Root bind:open={createOpen}>
-	<Dialog.Content class="max-h-[90vh] overflow-y-auto">
+	<Dialog.Content
+		class="max-h-[90vh] overflow-y-auto"
+		escapeKeydownBehavior={createSubmitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={createSubmitting ? 'ignore' : 'close'}
+		showCloseButton={!createSubmitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{i18nMsg('accounts-add', 'Nouveau compte')}</Dialog.Title>
 			<Dialog.Description>{i18nMsg('accounts-create-description', 'Ajoutez un compte au plan comptable.')}</Dialog.Description>
@@ -1150,8 +1161,8 @@
 				<p class="text-sm text-red-600" role="alert">{createError}</p>
 			{/if}
 			<Dialog.Footer>
-				<Dialog.Close>
-					<Button variant="outline" type="button" data-testid="account-create-dialog-cancel">{i18nMsg('common-cancel', 'Annuler')}</Button>
+				<Dialog.Close disabled={createSubmitting}>
+					<Button variant="outline" type="button" disabled={createSubmitting} data-testid="account-create-dialog-cancel">{i18nMsg('common-cancel', 'Annuler')}</Button>
 				</Dialog.Close>
 				<Button type="submit" disabled={createSubmitting} data-testid="account-create-dialog-submit">
 					{createSubmitting ? i18nMsg('common-creating', 'Création…') : i18nMsg('common-create', 'Créer')}
@@ -1163,7 +1174,12 @@
 
 <!-- Dialog : Modifier un compte -->
 <Dialog.Root bind:open={editOpen}>
-	<Dialog.Content class="max-h-[90vh] overflow-y-auto">
+	<Dialog.Content
+		class="max-h-[90vh] overflow-y-auto"
+		escapeKeydownBehavior={editSubmitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={editSubmitting ? 'ignore' : 'close'}
+		showCloseButton={!editSubmitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{i18nMsg('accounts-edit-title', 'Modifier le compte { $number }', { number: editAccount?.number ?? '' })}</Dialog.Title>
 			<Dialog.Description>{i18nMsg('accounts-edit-description', "Le numéro n'est pas modifiable après création.")}</Dialog.Description>
@@ -1268,8 +1284,8 @@
 				<p class="text-sm text-red-600" role="alert">{editError}</p>
 			{/if}
 			<Dialog.Footer>
-				<Dialog.Close>
-					<Button variant="outline" type="button" data-testid="account-edit-dialog-cancel">{i18nMsg('common-cancel', 'Annuler')}</Button>
+				<Dialog.Close disabled={editSubmitting}>
+					<Button variant="outline" type="button" disabled={editSubmitting} data-testid="account-edit-dialog-cancel">{i18nMsg('common-cancel', 'Annuler')}</Button>
 				</Dialog.Close>
 				<Button type="submit" disabled={editSubmitting} data-testid="account-edit-dialog-submit">
 					{editSubmitting ? i18nMsg('common-saving', 'Enregistrement…') : i18nMsg('common-save', 'Enregistrer')}
@@ -1284,7 +1300,11 @@
      compte mouvementé. Il NOMME l'ampleur : un refus qui ne dit pas ce qu'il
      protège ne sert qu'à être contourné. -->
 <Dialog.Root bind:open={retypeWarnOpen}>
-	<Dialog.Content>
+	<Dialog.Content
+		escapeKeydownBehavior={editSubmitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={editSubmitting ? 'ignore' : 'close'}
+		showCloseButton={!editSubmitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{i18nMsg('accounts-retype-title', 'Changer le type du compte { $number } ?', {
@@ -1309,8 +1329,8 @@
 			</p>
 		{/if}
 		<Dialog.Footer class="mt-4">
-			<Dialog.Close>
-				<Button variant="outline" type="button" autofocus data-testid="account-retype-dialog-cancel">
+			<Dialog.Close disabled={editSubmitting}>
+				<Button variant="outline" type="button" disabled={editSubmitting} autofocus data-testid="account-retype-dialog-cancel">
 					{i18nMsg('common-cancel', 'Annuler')}
 				</Button>
 			</Dialog.Close>
