@@ -879,16 +879,9 @@ pub fn reference_du_depot(du: NaiveDate, au: NaiveDate, type_de_depot: Submissio
     )
 }
 
-/// Caractère admis dans un texte XML 1.0 (production `Char`) : la règle
-/// `xml_char` de la crate, privée chez elle.
-fn caractere_xml(c: char) -> bool {
-    let u = c as u32;
-    u == 0x9 || u == 0xA || u == 0xD || (u >= 0x20 && u != 0xFFFE && u != 0xFFFF)
-}
-
 /// Le texte du chiffre 280 (C-5b-11) : les libellés distincts des codes des
 /// lignes qui y contribuent, triés, joints par `; `, les caractères que XML
-/// n'admet pas retirés, les blancs réduits comme `xs:token`, puis bornés à
+/// n'admet pas ([`kesh_vat::xml::xml_char`]) retirés, les blancs réduits comme `xs:token`, puis bornés à
 /// 50 caractères (49 et `…` si le texte dépasse). Vide si le 280 est nul.
 pub fn texte_du_280(f: &FormulaireTva, codes: &HashMap<i64, CodeDuFormulaire>) -> String {
     if f.chiffre(CHIFFRE_DIVERS).unwrap_or(Decimal::ZERO).is_zero() {
@@ -901,7 +894,10 @@ pub fn texte_du_280(f: &FormulaireTva, codes: &HashMap<i64, CodeDuFormulaire>) -
         .filter_map(|l| codes.get(&l.vat_code_id).map(|c| c.label.as_str()))
         .collect();
     let joint = libelles.into_iter().collect::<Vec<_>>().join("; ");
-    let propre: String = joint.chars().filter(|c| caractere_xml(*c)).collect();
+    let propre: String = joint
+        .chars()
+        .filter(|c| kesh_vat::xml::xml_char(*c))
+        .collect();
     let texte = kesh_vat::xml::token(&propre);
     if texte.chars().count() <= LONGUEUR_MAX_TEXTE_280 {
         return texte;
