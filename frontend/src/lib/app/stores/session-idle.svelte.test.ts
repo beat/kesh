@@ -688,6 +688,17 @@ describe('session-idle — activité d’un onglet sans localStorage (#904)', ()
 		expect(replaceMock).toHaveBeenCalledWith(`/login?reason=idle&minutes=${N}`);
 	});
 
+	it('onglet gelé : une activité née avant l’échéance compte, même reçue après', async () => {
+		startAtLogin();
+		await advance(10_000);
+		// Le navigateur gèle l'onglet ; au réveil, le message arrive avant tout tic.
+		vi.setSystemTime(W + 50_000);
+		recevoir({ activityAt: W - 5_000 });
+		await advance(1_000);
+		expect(replaceMock).not.toHaveBeenCalled();
+		expect(key(KEY_LAST_ACTIVITY)).toBe(W - 5_000);
+	});
+
 	it('ni valeur illisible, ni passé, ni futur, ni session échue ranimée', async () => {
 		startAtLogin();
 		await advance(30_000);

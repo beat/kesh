@@ -275,14 +275,16 @@ function noteActivity(now: number): void {
 
 /**
  * L'activité d'un onglet privé de stockage (#904), notée comme la sienne. Elle ne ranime pas
- * une session échue, ne recule jamais l'activité connue et n'est jamais dans le futur.
+ * une session échue, ne recule jamais l'activité connue et n'est jamais dans le futur. C'est
+ * l'heure de l'activité qui compte, non celle de la réception : un onglet gelé par le
+ * navigateur reçoit ses messages au réveil.
  */
 function onPeerActivity(e: MessageEvent): void {
 	const at = (e.data as { activityAt?: unknown } | null)?.activityAt;
 	const now = Date.now();
-	if (!running || !shared || !isFiniteNumber(at) || deadlineReached(now)) return;
+	if (!running || !shared || !isFiniteNumber(at)) return;
 	const seen = Math.min(at, now);
-	if (seen <= currentLast(now)) return;
+	if (seen <= currentLast(now) || deadlineReached(seen)) return;
 	writeKey(KEY_LAST_ACTIVITY, seen);
 	memLast = seen;
 }

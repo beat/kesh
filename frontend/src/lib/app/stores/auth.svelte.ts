@@ -27,13 +27,29 @@ import { REQUEST_TIMEOUT_MS, tryRefresh } from '$lib/shared/utils/api-client';
 
 /**
  * Story 123-1 (#2321) — attente de la réponse du serveur à « Se déconnecter ». Au-delà,
- * la session de l'onglet se ferme quand même, et la page de connexion dit que la
- * déconnexion n'est pas confirmée.
+ * la session de l'onglet se ferme quand même, et l'écran dit que la déconnexion n'est pas
+ * confirmée. Même délai pour essayer ensuite la page de connexion.
  */
 export const LOGOUT_CONFIRM_TIMEOUT_MS = 10_000;
 
 /** La page de connexion après une déconnexion que le serveur n'a pas confirmée (#2321). */
 export const LOGOUT_UNCONFIRMED_URL = '/login?reason=logout_unconfirmed';
+
+/**
+ * La page de connexion se charge-t-elle encore ? Un serveur muet ou injoignable ferait sinon
+ * quitter l'avis pour une page d'erreur du navigateur (#2321).
+ */
+async function loginPageAnswers(): Promise<boolean> {
+	const controller = new AbortController();
+	const deadline = setTimeout(() => controller.abort(), LOGOUT_CONFIRM_TIMEOUT_MS);
+	try {
+		return (await fetch(LOGOUT_UNCONFIRMED_URL, { cache: 'no-store', signal: controller.signal })).ok;
+	} catch {
+		return false;
+	} finally {
+		clearTimeout(deadline);
+	}
+}
 
 /**
  * Story 123-1 (#1180, #1182) — pourquoi un onglet a émis `auth-change`. Lu seulement par un
@@ -91,6 +107,14 @@ export interface CurrentUser {
 let _expiresIn = $state<number | null>(null);
 let _currentUser = $state<CurrentUser | null>(null);
 let _hydrated = false;
+
+/**
+ * Story 123-1 (#2321) — « Se déconnecter » a été cliqué : `waiting` jusqu'à la réponse du
+ * serveur, `unconfirmed` s'il n'a pas confirmé. Le layout racine remplace alors toute la page
+ * par `LogoutScreen`. Jamais remis à `null` : l'onglet ne revient à l'application que par un
+ * chargement complet.
+ */
+let _leaving = $state<'waiting' | 'unconfirmed' | null>(null);
 
 /**
  * Story v0172-session (0.17.3, C-v0172s-50) — **transit** des champs
@@ -215,6 +239,11 @@ export const authState = {
 		return _rememberDevice;
 	},
 
+	/** Story 123-1 (#2321) — où en est « Se déconnecter » ; `null` tant qu'il n'a pas été cliqué. */
+	get leaving(): 'waiting' | 'unconfirmed' | null {
+		return _leaving;
+	},
+
 	/** Story 36-5 (#931) — vrai tant que le maintien de restauration n'est ni levé ni échu. */
 	get restoreHold(): boolean {
 		return _restoreHold !== null && Date.now() < _restoreHold.until;
@@ -240,9 +269,14 @@ export const authState = {
 		if (_restoreHold === null || _restoreHold.owner !== owner) return;
 		_restoreHold.until = Math.min(_restoreHold.until, Date.now() + durationMs);
 	},
-	/** Story 36-5 (#931) — lève le maintien que `owner` a posé (#1193). Idempotente. */
-	releaseRestoreHold(owner?: symbol): void {
-		if (_restoreHold?.owner === owner) _restoreHold = null;
+	/**
+	 * Story 36-5 (#931) — lève le maintien que `owner` a posé (#1193). Idempotente. Rend `true`
+	 * s'il était encore posé, échu ou non : `false` dit qu'un autre l'a levé (#1182).
+	 */
+	releaseRestoreHold(owner?: symbol): boolean {
+		if (_restoreHold === null || _restoreHold.owner !== owner) return false;
+		_restoreHold = null;
+		return true;
 	},
 
 	/** Story 120-5b (#903) — vrai pendant la fermeture pour inactivité de cet onglet. */
@@ -380,12 +414,24 @@ export const authState = {
 	 * chargement complet (`location.replace` : la page quittée ne reste pas dans
 	 * l'historique, et aucun état de la session ne survit dans la SPA). Geste du
 	 * bouton « Se déconnecter » du menu de l'application et de l'écran neutre de
-	 * l'assistant (Story 113-1, #2072). Déconnexion non confirmée : la page de connexion le
-	 * dit (Story 123-1, #2321).
+	 * l'assistant (Story 113-1, #2072), et de « Se reconnecter » après une restauration.
+	 *
+	 * Story 123-1 (#2321) — dès le clic, la page fait place à `LogoutScreen` (`leaving`) ; un
+	 * second appel est sans effet. Déconnexion non confirmée : l'avis s'affiche d'abord dans la
+	 * page déjà chargée, puis la page de connexion est essayée. Si elle ne répond pas, l'avis
+	 * reste, avec son bouton. `idleClosing` est posé dès le clic : une page qui reste ouverte
+	 * ne doit plus renouveler la session que l'utilisateur quitte.
 	 */
 	async logoutAndLeave() {
-		const confirmed = await authState.logout();
-		window.location.replace(confirmed ? '/login' : LOGOUT_UNCONFIRMED_URL);
+		if (_leaving !== null) return;
+		_leaving = 'waiting';
+		_idleClosing = true;
+		if (await authState.logout()) {
+			window.location.replace('/login');
+			return;
+		}
+		_leaving = 'unconfirmed';
+		if (await loginPageAnswers()) window.location.replace(LOGOUT_UNCONFIRMED_URL);
 	},
 
 	/**
@@ -586,6 +632,8 @@ authBroadcast?.addEventListener('message', (event) => {
 		// Story 86-2 (C-2-4, #2166) : l'identité a pu changer dans l'autre onglet — `hydrate()` lit
 		// `/me` sans passer par `clearSession()` ni `login()`, d'où la remise à zéro ici.
 		viderCachesDeSociete();
+		// #2321 — cet onglet quitte Kesh : il ne reprend aucune identité.
+		if (_leaving !== null) return;
 		// Story 123-1 — l'onglet lit le compte rendu d'une restauration (ou l'attend). Sa session
 		// est morte au serveur : la dire expirée ailleurs n'apprend rien, et relire `/me`
 		// effacerait l'identité autour du compte rendu (#1180). Une **déconnexion** voulue, elle,

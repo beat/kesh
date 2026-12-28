@@ -201,3 +201,60 @@ describe('layout racine — abonnement du suivi d’activité (Story v0172-sessi
 		});
 	});
 });
+
+// Story 123-1 (#2321) — « Se déconnecter » remplace toute la page, sans attendre le serveur. En
+// dernier : `leaving` ne revient pas à `null` dans ce module.
+describe('layout racine — l’écran de « Se déconnecter »', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('serveur entièrement muet : attente, puis avis ; plus rien de la page ni du suivi', async () => {
+		vi.clearAllMocks();
+		vi.useFakeTimers();
+		try {
+			vi.stubGlobal(
+				'matchMedia',
+				vi.fn().mockReturnValue({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
+			);
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(
+					(_url: string, init?: RequestInit) =>
+						new Promise((_, rejeter) =>
+							init?.signal?.addEventListener('abort', () => rejeter(new DOMException('', 'AbortError'))),
+						),
+				),
+			);
+			const replace = vi.fn();
+			vi.stubGlobal('location', { ...window.location, replace });
+			document.title = 'Facture F-2027-001 – Kesh';
+			idleMock.warning = 42_000;
+			const { queryByText, queryByTestId, getByTestId } = render(Layout, { props: { children } });
+			authState.login(P('1'), { broadcast: false });
+			flushSync();
+			expect(queryByText('contenu')).not.toBeNull();
+
+			void authState.logoutAndLeave();
+			flushSync();
+			expect(getByTestId('logout-screen').textContent).toContain('Déconnexion en cours…');
+			expect(queryByText('contenu')).toBeNull();
+			expect(queryByTestId('session-idle-warning')).toBeNull();
+			expect(document.title).toBe('Kesh');
+			expect(stopMock).toHaveBeenCalledTimes(1);
+			expect(queryByTestId('logout-screen-login')).toBeNull();
+
+			await vi.advanceTimersByTimeAsync(20_000);
+			flushSync();
+			expect(getByTestId('logout-screen-unconfirmed').textContent).toContain(
+				"Le serveur n'a pas confirmé la déconnexion",
+			);
+			expect(replace).not.toHaveBeenCalled();
+			getByTestId('logout-screen-login').click();
+			expect(replace).toHaveBeenCalledWith('/login?reason=logout_unconfirmed');
+		} finally {
+			idleMock.warning = undefined;
+			vi.useRealTimers();
+		}
+	});
+});

@@ -9,7 +9,7 @@ vi.mock('$lib/shared/utils/api-health.svelte', () => ({
 	HEALTH_POLL_INTERVAL_MS: 5000,
 }));
 
-import { apiClient } from './api-client';
+import { apiClient, LONG_OPERATION_TIMEOUT_MS } from './api-client';
 import { isUnknownOutcome } from './unknown-outcome';
 
 const URL_TEST = '/api/v1/supplier-invoices/5/pay';
@@ -89,6 +89,24 @@ describe('corps de la réponse interrompu (#2322)', () => {
 		r.couper();
 		await avancer(10);
 		expect(suivi).toMatchObject({ etat: 'rejeté', valeur: { code: 'NETWORK_ERROR', status: 0 } });
+	});
+
+	it('opération longue : une heure pour les en-têtes, 30 s entre deux morceaux du corps', async () => {
+		const r = reponseAFlux();
+		let repondre!: (res: Response) => void;
+		mockFetch.mockReturnValue(new Promise<Response>((ok) => (repondre = ok)));
+		const suivi = suivre(
+			apiClient.getBlob(URL_TEST, { timeoutMs: LONG_OPERATION_TIMEOUT_MS, retry: false }),
+		);
+		await avancer(LONG_OPERATION_TIMEOUT_MS - 1);
+		expect(suivi.etat).toBe('en attente');
+		repondre(r.res);
+		await avancer(20_000);
+		r.envoyer('PK');
+		await avancer(29_999);
+		expect(suivi.etat).toBe('en attente');
+		await avancer(1);
+		expect(suivi).toMatchObject({ etat: 'rejeté', valeur: { code: 'TIMEOUT' } });
 	});
 
 	it('un corps lent mais qui avance n’est pas coupé, même au-delà de 30 s', async () => {

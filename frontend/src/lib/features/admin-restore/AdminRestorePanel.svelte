@@ -73,10 +73,20 @@
 		return (sessionIdle.minutes ?? 60) * 60_000;
 	}
 
-	/** Story 36-5 — fin de session comme le chemin 401 ordinaire, maintien levé d'abord. */
+	/**
+	 * Story 36-5 — fin de session comme le chemin 401 ordinaire, maintien levé d'abord.
+	 *
+	 * Story 123-1 (#1182) — le maintien levé par un autre : une session neuve, ouverte dans un
+	 * autre onglet, vaut pour celui-ci. Elle ne se termine pas ; son suivi d'inactivité, arrêté
+	 * à la fin de l'import, reprend. Une déconnexion en cours, elle, mène déjà à la connexion.
+	 */
 	function endSession(): void {
-		authState.releaseRestoreHold(holdOwner);
-		expireSession();
+		if (authState.leaving) return;
+		if (authState.releaseRestoreHold(holdOwner) || !authState.isAuthenticated) {
+			expireSession();
+		} else if (!authState.rememberDevice) {
+			sessionIdle.start({ idleTimeoutMinutes: authState.idleTimeoutMinutes });
+		}
 	}
 
 	/**
@@ -112,8 +122,8 @@
 			clearTimeout(readingTimer);
 			readingTimer = null;
 		}
-		authState.releaseRestoreHold(holdOwner);
-		if (reading && !reconnecting) expireSession();
+		if (reading && !reconnecting) endSession();
+		else authState.releaseRestoreHold(holdOwner);
 	});
 
 	/**
@@ -290,21 +300,14 @@
 	/**
 	 * Story 31-1b (AC19) — clic « Se reconnecter », après tout import réussi.
 	 *
-	 * DC-D4 : la session est invalidée (refresh_tokens remplacés). logout
-	 * best-effort PUIS redirection **garantie** vers /login — même si `logout()`
-	 * jetait, on redirige quand même (review P1 : ne pas laisser une exception
-	 * logout masquer la redirection après un import réussi, ce qui afficherait
-	 * une fausse erreur sur une installation déjà remplacée).
+	 * DC-D4 : la session est invalidée (refresh_tokens remplacés). Même geste que « Se
+	 * déconnecter » (Story 123-1, #2321) : après une issue inconnue, la session a pu
+	 * survivre, et l'écran le dit si le serveur ne confirme pas.
 	 */
 	async function relogin() {
 		if (reconnecting) return;
 		reconnecting = true;
-		try {
-			await authState.logout();
-		} catch {
-			// best-effort — le cookie est déjà invalide côté serveur.
-		}
-		window.location.replace('/login');
+		await authState.logoutAndLeave();
 	}
 </script>
 

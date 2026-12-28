@@ -24,9 +24,11 @@ vi.mock('$lib/shared/utils/api-client', async (orig) => ({
  */
 const shared = vi.hoisted(() => ({
 	minutes: null as number | null,
+	leaving: null as null | 'waiting',
+	remembered: false,
 	realAuth: null as null | {
 		holdForRestore(ms: number, options?: { owner?: symbol; reading?: boolean }): void;
-		releaseRestoreHold(owner?: symbol): void;
+		releaseRestoreHold(owner?: symbol): boolean;
 		shortenRestoreHold(ms: number, owner?: symbol): void;
 		readonly restoreHold: boolean;
 	},
@@ -34,6 +36,7 @@ const shared = vi.hoisted(() => ({
 
 vi.mock('$lib/app/stores/session-idle.svelte', () => ({
 	sessionIdle: {
+		start: vi.fn(),
 		stop: vi.fn(),
 		get minutes() {
 			return shared.minutes;
@@ -51,16 +54,24 @@ vi.mock('svelte-sonner', () => ({
 	toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-// Mock du store auth : on vérifie que logout() est appelé au succès (DC-D4).
+// Mock du store auth : on vérifie que « Se reconnecter » appelle logoutAndLeave() (DC-D4).
 vi.mock('$lib/app/stores/auth.svelte', () => ({
 	authState: {
-		logout: vi.fn().mockResolvedValue(undefined),
+		logoutAndLeave: vi.fn().mockResolvedValue(undefined),
 		currentUser: { role: 'Admin' },
+		isAuthenticated: true,
+		idleTimeoutMinutes: 45,
+		get leaving() {
+			return shared.leaving;
+		},
+		get rememberDevice() {
+			return shared.remembered;
+		},
 		// Story 36-5 — espions qui délèguent au vrai maintien.
 		holdForRestore: vi.fn((ms: number, options?: { owner?: symbol; reading?: boolean }) =>
 			shared.realAuth?.holdForRestore(ms, options),
 		),
-		releaseRestoreHold: vi.fn((owner?: symbol) => shared.realAuth?.releaseRestoreHold(owner)),
+		releaseRestoreHold: vi.fn((owner?: symbol) => shared.realAuth?.releaseRestoreHold(owner) ?? false),
 		shortenRestoreHold: vi.fn((ms: number, owner?: symbol) => shared.realAuth?.shortenRestoreHold(ms, owner)),
 		get restoreHold() {
 			return shared.realAuth?.restoreHold ?? false;
@@ -151,7 +162,7 @@ describe('AdminRestorePanel — Story 17-3d', () => {
 		expect(await findByTestId('admin-restore-confirm')).toBeTruthy();
 	});
 
-	it('AC19 : « Confirmer » déclenche uploadFullImport ; succès → « Se reconnecter » → logout + redirect /login', async () => {
+	it('AC19 : « Confirmer » déclenche uploadFullImport ; succès → « Se reconnecter » → déconnexion et départ', async () => {
 		// Story 31-1b (AC19, C-31-1-39) : la déconnexion attend désormais le clic
 		// « Se reconnecter » — elle n'est plus immédiate.
 		mockApi.uploadFullImport.mockResolvedValue(succes(0, 0));
@@ -160,16 +171,12 @@ describe('AdminRestorePanel — Story 17-3d', () => {
 
 		const relogin = await findByTestId('admin-restore-relogin');
 		expect(mockApi.uploadFullImport).toHaveBeenCalledTimes(1);
-		expect(mockAuth.logout).not.toHaveBeenCalled();
+		expect(mockAuth.logoutAndLeave).not.toHaveBeenCalled();
 		expect(replaceMock).not.toHaveBeenCalled();
 
 		await fireEvent.click(relogin);
-		// Chaîne async (logout → replace) : attendre sa complétion.
-		await vi.waitFor(() => {
-			// Succès → déconnexion (DC-D4) + redirection /login.
-			expect(mockAuth.logout).toHaveBeenCalledTimes(1);
-			expect(replaceMock).toHaveBeenCalledWith('/login');
-		});
+		// Le départ pour la connexion, et l'avis si le serveur ne confirme pas, sont à `logoutAndLeave` (#2321).
+		expect(mockAuth.logoutAndLeave).toHaveBeenCalledTimes(1);
 	});
 
 	it('AC20 : erreur d’import affiche un encart + toast.error, pas de redirect', async () => {
@@ -184,7 +191,7 @@ describe('AdminRestorePanel — Story 17-3d', () => {
 		expect(await findByTestId('admin-restore-error')).toBeTruthy();
 		await vi.waitFor(() => {
 			expect(replaceMock).not.toHaveBeenCalled();
-			expect(mockAuth.logout).not.toHaveBeenCalled();
+			expect(mockAuth.logoutAndLeave).not.toHaveBeenCalled();
 		});
 	});
 
@@ -233,7 +240,7 @@ describe('AdminRestorePanel — Story 31-1b', () => {
 		expect(queryByTestId('admin-restore-files-missing')).toBeNull();
 		expect(getByTestId('admin-restore-relogin')).toBeTruthy();
 		// Aucune redirection avant le clic (C-31-1-39), et plus de toast « vous allez être déconnecté ».
-		expect(mockAuth.logout).not.toHaveBeenCalled();
+		expect(mockAuth.logoutAndLeave).not.toHaveBeenCalled();
 		expect(replaceMock).not.toHaveBeenCalled();
 		expect(mockToast.success).not.toHaveBeenCalled();
 	});
@@ -247,23 +254,12 @@ describe('AdminRestorePanel — Story 31-1b', () => {
 		expect(avertissement.textContent).toMatch(/\b3\b/);
 		expect(avertissement.textContent).toContain('depuis une autre sauvegarde');
 		expect(getByTestId('admin-restore-relogin')).toBeTruthy();
-		expect(mockAuth.logout).not.toHaveBeenCalled();
+		expect(mockAuth.logoutAndLeave).not.toHaveBeenCalled();
 		expect(replaceMock).not.toHaveBeenCalled();
 
 		await fireEvent.click(getByTestId('admin-restore-relogin'));
-		await vi.waitFor(() => {
-			expect(mockAuth.logout).toHaveBeenCalledTimes(1);
-			expect(replaceMock).toHaveBeenCalledWith('/login');
-		});
-	});
-
-	it('AC19 : « Se reconnecter » redirige même si logout() échoue', async () => {
-		mockApi.uploadFullImport.mockResolvedValue(succes(0, 0));
-		mockAuth.logout.mockRejectedValueOnce(new Error('réseau'));
-		const { getByTestId, findByTestId } = render(AdminRestorePanel);
-		await importer(getByTestId, findByTestId);
-		await fireEvent.click(await findByTestId('admin-restore-relogin'));
-		await vi.waitFor(() => expect(replaceMock).toHaveBeenCalledWith('/login'));
+		await fireEvent.click(getByTestId('admin-restore-relogin'));
+		expect(mockAuth.logoutAndLeave, 'un second clic est sans effet').toHaveBeenCalledTimes(1);
 	});
 
 	it('AC19 : après un import réussi, un second import n’est plus proposé', async () => {
@@ -415,6 +411,67 @@ describe('AdminRestorePanel — Story 36-5 (maintien de session)', () => {
 		expect(authState.restoreHold).toBe(true);
 		shared.realAuth?.releaseRestoreHold(autre);
 		expect(authState.restoreHold).toBe(false);
+	});
+
+	// Story 123-1 (#1182) — une connexion dans un autre onglet lève le maintien (`auth.svelte.ts`).
+	describe('session neuve ouverte dans un autre onglet pendant la lecture', () => {
+		afterEach(() => {
+			shared.leaving = null;
+			shared.remembered = false;
+		});
+		async function compteRenduLu() {
+			mockApi.uploadFullImport.mockResolvedValue(succes(0, 0));
+			const rendu = render(AdminRestorePanel);
+			await importer(rendu.getByTestId, rendu.findByTestId);
+			await rendu.findByTestId('admin-restore-success');
+			return rendu;
+		}
+		/** Comme la réception d'`auth-change` : le maintien du panneau n'est plus. */
+		function leverAilleurs() {
+			shared.realAuth?.holdForRestore(0);
+			shared.realAuth?.releaseRestoreHold();
+		}
+
+		it('quitter l’écran ne la termine pas, et son suivi d’inactivité reprend', async () => {
+			const { unmount } = await compteRenduLu();
+			leverAilleurs();
+			unmount();
+			expect(mockExpire).not.toHaveBeenCalled();
+			expect(sessionIdle.start).toHaveBeenCalledExactlyOnceWith({ idleTimeoutMinutes: 45 });
+		});
+
+		it('la fin de la lecture ne la termine pas non plus', async () => {
+			shared.minutes = 1;
+			horlogeSimulee();
+			await compteRenduLu();
+			leverAilleurs();
+			await vi.advanceTimersByTimeAsync(60_000);
+			expect(mockExpire).not.toHaveBeenCalled();
+			expect(sessionIdle.start).toHaveBeenCalledTimes(1);
+		});
+
+		it('« rester connecté » : aucun suivi d’inactivité', async () => {
+			shared.remembered = true;
+			const { unmount } = await compteRenduLu();
+			leverAilleurs();
+			unmount();
+			expect(mockExpire).not.toHaveBeenCalled();
+			expect(sessionIdle.start).not.toHaveBeenCalled();
+		});
+
+		it('témoin : sans elle, quitter l’écran termine la session', async () => {
+			const { unmount } = await compteRenduLu();
+			unmount();
+			expect(mockExpire).toHaveBeenCalledTimes(1);
+		});
+
+		it('« Se déconnecter » en cours : le panneau ne s’en mêle pas', async () => {
+			const { unmount } = await compteRenduLu();
+			shared.leaving = 'waiting';
+			unmount();
+			expect(mockExpire).not.toHaveBeenCalled();
+			expect(sessionIdle.start).not.toHaveBeenCalled();
+		});
 	});
 
 	it('AC5 bis (c) : B = 5 min ⇒ la confirmation pose la borne de la phase 1, le succès B', async () => {
@@ -572,7 +629,7 @@ describe('AdminRestorePanel — Story 36-5 (maintien de session)', () => {
 		const { getByTestId, findByTestId, unmount } = render(AdminRestorePanel);
 		await importer(getByTestId, findByTestId);
 		await fireEvent.click(await findByTestId('admin-restore-relogin'));
-		await vi.waitFor(() => expect(replaceMock).toHaveBeenCalledWith('/login'));
+		await vi.waitFor(() => expect(mockAuth.logoutAndLeave).toHaveBeenCalledTimes(1));
 		unmount();
 		expect(mockExpire).not.toHaveBeenCalled();
 	});

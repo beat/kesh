@@ -762,6 +762,26 @@ describe('authState — message du canal (Story 2067b)', () => {
 		});
 	});
 
+	// Story 123-1 (#2321) — l'avis reste à l'écran : une connexion ailleurs n'y ramène personne.
+	it('onglet qui se déconnecte : aucune identité reprise d’un autre onglet', async () => {
+		vi.stubGlobal('BroadcastChannel', FakeChannel);
+		vi.stubGlobal('location', { ...window.location, replace: vi.fn() });
+		const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 502 });
+		vi.stubGlobal('fetch', fetchMock);
+		vi.resetModules();
+		FakeChannel.fakes = [];
+		const { authState: neuf } = await import('$lib/app/stores/auth.svelte');
+		await neuf.logoutAndLeave();
+		const avant = fetchMock.mock.calls.length;
+		fetchMock.mockResolvedValue(meBody(false));
+		const canal = FakeChannel.fakes.find((c) => c.name === 'kesh:auth');
+		expect(canal?.listeners.length).toBeGreaterThan(0);
+		for (const l of canal?.listeners ?? []) l({ data: { type: 'auth-change', cause: 'login' } });
+		await new Promise((r) => setTimeout(r, 0));
+		expect(fetchMock).toHaveBeenCalledTimes(avant);
+		expect(neuf.currentUser).toBeNull();
+	});
+
 	// Story 120-5b (#903, revue P1, LOW-1) — un onglet qui se ferme suit une session ordinaire : une
 	// réponse « rester connecté » désigne donc une autre session, et `sessionIdle.start()`, qui ne
 	// démarre pas pour elle, ne lèverait pas le drapeau. Mutations : retirer la levée ; la faire à la
@@ -916,70 +936,102 @@ describe('hydrate() devant un serveur muet (120-5b, #2288)', () => {
 
 /**
  * Story 113-1 (#2072) — `logoutAndLeave` déconnecte puis quitte pour /login. Mutation :
- * retirer le `location.replace` fait rougir ce test.
+ * retirer le `location.replace` fait rougir ce test. Un module neuf par test : `leaving` ne
+ * revient jamais à `null`.
  */
 describe('authState.logoutAndLeave (113-1)', () => {
+	const NON_CONFIRMEE = '/login?reason=logout_unconfirmed';
+	const LOGOUT = '/api/v1/auth/logout';
+	type Reponse = (url: string, init: RequestInit) => Promise<unknown>;
+	const muet: Reponse = (_url, init) =>
+		new Promise((_, rejeter) =>
+			init.signal?.addEventListener('abort', () => rejeter(new DOMException('', 'AbortError'))),
+		);
+
+	/** Un onglet connecté ; `logout` et `page` disent ce que répond le serveur. */
+	async function onglet(logout: Reponse, page: Reponse = () => Promise.resolve({ ok: true })) {
+		const fetchMock = vi.fn((url: string, init: RequestInit) =>
+			url === LOGOUT ? logout(url, init) : page(url, init),
+		);
+		vi.stubGlobal('fetch', fetchMock);
+		const replace = vi.fn();
+		vi.stubGlobal('location', { ...window.location, replace });
+		vi.resetModules();
+		const { authState: neuf } = await import('$lib/app/stores/auth.svelte');
+		neuf.login({ userId: '7', username: 'c', role: 'Comptable', expiresIn: 900 });
+		const appels = (url: string) => fetchMock.mock.calls.filter(([u]) => u === url);
+		return { neuf, replace, appels };
+	}
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
 	afterEach(() => {
+		vi.useRealTimers();
 		vi.unstubAllGlobals();
 	});
 
 	it('appelle la déconnexion du serveur, vide la session, puis remplace la page par /login', async () => {
-		const fetchMock = vi.fn().mockResolvedValue({ ok: true });
-		vi.stubGlobal('fetch', fetchMock);
-		const replace = vi.fn();
-		vi.stubGlobal('location', { ...window.location, replace });
-		authState.login({ userId: '7', username: 'c', role: 'Comptable', expiresIn: 900 });
-
-		await authState.logoutAndLeave();
-
-		expect(fetchMock).toHaveBeenCalledWith('/api/v1/auth/logout', expect.objectContaining({ method: 'POST' }));
-		expect(authState.currentUser).toBeNull();
-		expect(replace).toHaveBeenCalledWith('/login');
+		const { neuf, replace, appels } = await onglet(() => Promise.resolve({ ok: true }));
+		await neuf.logoutAndLeave();
+		expect(appels(LOGOUT)[0][1]).toMatchObject({ method: 'POST' });
+		expect(neuf.currentUser).toBeNull();
+		expect(replace.mock.calls).toEqual([['/login']]);
 	});
 
 	// Story 123-1 (#2321) — un serveur muet ne retient plus l'écran. Mutation : retirer le `signal`.
-	it('serveur muet : à 10 s la session de l’onglet se ferme, et la page de connexion le dit', async () => {
-		vi.useFakeTimers();
-		try {
-			vi.stubGlobal(
-				'fetch',
-				vi.fn(
-					(_url: string, init: RequestInit) =>
-						new Promise((_, rejeter) =>
-							init.signal?.addEventListener('abort', () => rejeter(new DOMException('', 'AbortError'))),
-						),
-				),
-			);
-			const replace = vi.fn();
-			vi.stubGlobal('location', { ...window.location, replace });
-			authState.login({ userId: '7', username: 'c', role: 'Comptable', expiresIn: 900 });
-
-			void authState.logoutAndLeave();
-			await vi.advanceTimersByTimeAsync(9_999);
-			expect(replace).not.toHaveBeenCalled();
-			await vi.advanceTimersByTimeAsync(1);
-			expect(replace).toHaveBeenCalledWith('/login?reason=logout_unconfirmed');
-			expect(authState.currentUser).toBeNull();
-		} finally {
-			vi.useRealTimers();
-		}
+	it('déconnexion muette : à 10 s l’avis, puis la page de connexion, qui répond', async () => {
+		const { neuf, replace } = await onglet(muet);
+		void neuf.logoutAndLeave();
+		await vi.advanceTimersByTimeAsync(9_999);
+		expect(neuf.leaving).toBe('waiting');
+		expect(replace).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(neuf.leaving).toBe('unconfirmed');
+		expect(neuf.currentUser).toBeNull();
+		expect(replace.mock.calls).toEqual([[NON_CONFIRMEE]]);
 	});
 
-	it.each([
-		['serveur injoignable', () => Promise.reject(new TypeError('Failed to fetch'))],
-		['refus du serveur (500)', () => Promise.resolve({ ok: false, status: 500 })],
-	])('%s : la déconnexion est dite non confirmée', async (_nom, reponse) => {
-		vi.stubGlobal('fetch', vi.fn(reponse));
-		const replace = vi.fn();
-		vi.stubGlobal('location', { ...window.location, replace });
-		await authState.logoutAndLeave();
-		expect(replace).toHaveBeenCalledWith('/login?reason=logout_unconfirmed');
+	it.each<[string, Reponse]>([
+		['muet', muet],
+		['injoignable', () => Promise.reject(new TypeError('Failed to fetch'))],
+		['derrière un proxy qui rend 502', () => Promise.resolve({ ok: false, status: 502 })],
+	])('serveur entièrement %s : l’avis reste, la page n’est pas quittée', async (_nom, reponse) => {
+		const { neuf, replace, appels } = await onglet(reponse, reponse);
+		void neuf.logoutAndLeave();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(neuf.leaving).toBe('unconfirmed');
+		expect(appels(NON_CONFIRMEE)).toHaveLength(1);
+		expect(replace).not.toHaveBeenCalled();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('refus du serveur (500) : la déconnexion est dite non confirmée', async () => {
+		const { neuf, replace } = await onglet(() => Promise.resolve({ ok: false, status: 500 }));
+		await neuf.logoutAndLeave();
+		expect(replace).toHaveBeenCalledWith(NON_CONFIRMEE);
+	});
+
+	it('second clic : sans effet', async () => {
+		const { neuf, appels } = await onglet(muet, muet);
+		void neuf.logoutAndLeave();
+		await neuf.logoutAndLeave();
+		expect(appels(LOGOUT)).toHaveLength(1);
+	});
+
+	// La page reste ouverte : elle ne doit plus garder en vie la session que l'utilisateur quitte.
+	it('dès le clic, plus aucun renouvellement', async () => {
+		const { neuf, appels } = await onglet(muet, muet);
+		const { tryRefresh } = await import('$lib/shared/utils/api-client');
+		void neuf.logoutAndLeave();
+		expect(await tryRefresh()).toBe(false);
+		expect(appels('/api/v1/auth/refresh')).toHaveLength(0);
 	});
 
 	// La session peut vivre encore : `/me` la rendrait à l'écran que l'utilisateur vient de quitter.
 	it('page « déconnexion non confirmée » : aucune requête, aucune identité rétablie', async () => {
-		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
-		await authState.logout();
+		const { neuf } = await onglet(() => Promise.resolve({ ok: true }));
+		await neuf.logout();
 		const fetchMock = vi.fn();
 		vi.stubGlobal('fetch', fetchMock);
 		vi.stubGlobal('location', {
@@ -987,8 +1039,8 @@ describe('authState.logoutAndLeave (113-1)', () => {
 			pathname: '/login',
 			search: '?reason=logout_unconfirmed',
 		});
-		await authState.hydrate();
+		await neuf.hydrate();
 		expect(fetchMock).not.toHaveBeenCalled();
-		expect(authState.currentUser).toBeNull();
+		expect(neuf.currentUser).toBeNull();
 	});
 });

@@ -184,6 +184,21 @@ describe('reconciliation.api', () => {
 		expect(init.method).toBe('GET');
 	});
 
+	// Story 123-1 (#1246) — l'annulation de l'écran atteint la requête elle-même.
+	it('getGroupCandidates : le signal reçu annule la requête', async () => {
+		const ecran = new AbortController();
+		mockFetch.mockImplementationOnce(
+			(_url: string, init: RequestInit) =>
+				new Promise((_, rejeter) =>
+					init.signal?.addEventListener('abort', () => rejeter(new DOMException('', 'AbortError'))),
+				),
+		);
+		const appel = getGroupCandidates(41, {}, ecran.signal);
+		ecran.abort();
+		await expect(appel).rejects.toMatchObject({ code: 'REQUEST_ABORTED' });
+		expect((mockFetch.mock.calls[0][1] as RequestInit).signal?.aborted).toBe(true);
+	});
+
 	it('getGroupCandidates : sans terme ni exclusion, aucun paramètre ; limit passé tel quel', async () => {
 		await getGroupCandidates(41);
 		expect(mockFetch.mock.calls[0][0]).toBe('/api/v1/reconciliation/transactions/41/group-candidates');

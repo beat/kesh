@@ -65,8 +65,8 @@ export const EMAIL_SEND_BATCH_TIMEOUT_MS = 120_000;
 /**
  * Délai des opérations longues (Story 31-1b, AC18b, C-31-1-25) : une heure.
  *
- * Le délai du client court jusqu'à l'arrivée des en-têtes, puis entre deux morceaux du
- * corps (Story 123-1, #2322). Or l'export d'une
+ * Ce délai court jusqu'à l'arrivée des en-têtes ; ensuite, 30 s au plus entre deux
+ * morceaux du corps (Story 123-1, #2322). Or l'export d'une
  * sauvegarde complète n'envoie les siens qu'après avoir assemblé toute l'archive,
  * et l'import ne répond qu'après la restauration : avec les pièces, des minutes.
  * Les appels qui l'emploient passent aussi `retry: false` — rejouer un export de
@@ -135,8 +135,9 @@ let refreshPromise: Promise<boolean> | null = null;
  *   toucher à `_currentUser` (qui reste inchangé, même utilisateur, juste
  *   nouveau JWT refreshed côté cookie).
  *
- * ⚠️ Story 120-5b (#2288) — ces deux `fetch` n'ont **ni échéance ni `signal`**, à
- * dessein : c'est l'attente des appelants qui est bornée (`waitForRenewal`). Le
+ * ⚠️ Story 120-5b (#2288) — le `fetch` du renouvellement n'a **ni échéance ni `signal`**, à
+ * dessein ; la relecture de `/me`, simple lecture, est abandonnée à 30 s, corps compris
+ * (Story 123-1, #2322). Pour le renouvellement : c'est l'attente des appelants qui est bornée (`waitForRenewal`). Le
  * serveur change le jeton à chaque renouvellement ; en abandonner un qu'il a
  * traité laisserait l'ancien jeton au navigateur, et le présenter de nouveau plus
  * de 30 secondes après ferait fermer **toutes** les sessions du compte
@@ -190,8 +191,13 @@ async function doRefresh(): Promise<boolean> {
 		//   pour au moins bumper le timer avec la valeur du refresh body
 		//   (l'ancien `updateExpiresIn` immédiat post-refresh était dead code,
 		//   écrasé systématiquement par `login()` du success path).
+		const controller = new AbortController();
+		const deadline = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 		try {
-			const meRes = await fetch('/api/v1/auth/me', { credentials: 'include' });
+			const meRes = await fetch('/api/v1/auth/me', {
+				credentials: 'include',
+				signal: controller.signal,
+			});
 			if (meRes.ok) {
 				const meBody = (await meRes.json()) as {
 					userId: number;
@@ -236,6 +242,8 @@ async function doRefresh(): Promise<boolean> {
 				error instanceof Error ? error.message : String(error),
 			);
 			authState.updateExpiresIn(data.expiresIn);
+		} finally {
+			clearTimeout(deadline);
 		}
 		// Story 120-5b (#903) — `/me` refusé ou coupé pendant que la fermeture commençait.
 		return !authState.idleClosing;
@@ -455,7 +463,8 @@ const lostBodies = new WeakMap<Response, unknown>();
  * Story 123-1 (#2322) — la réponse, dont la lecture du corps s'arrête si rien n'arrive
  * pendant `timeoutMs`. Le délai court par morceau attendu, et non sur le corps entier :
  * un long téléchargement qui avance n'est pas coupé, et une réponse que personne ne lit
- * n'arme rien. L'échec est noté dans `lostBodies` : les navigateurs ne rendent pas tous
+ * n'arme rien. Les morceaux passent par la page sans y rester : le `Blob` d'un téléchargement
+ * est gardé au même endroit que sans ce flux (mesuré dans Chromium, 600 Mo et 1,2 Go). L'échec est noté dans `lostBodies` : les navigateurs ne rendent pas tous
  * l'erreur du flux telle quelle à `json()` ou à `blob()`.
  */
 function withBodyDeadline(res: Response, controller: AbortController, timeoutMs: number): Response {
@@ -514,7 +523,8 @@ function abortedError(): ApiError {
 /**
  * Un fetch unique avec timeout. Throw en cas de NETWORK_ERROR / TIMEOUT.
  * Le délai court jusqu'aux en-têtes, puis reprend pour chaque morceau du corps
- * (`withBodyDeadline`, #2322).
+ * (`withBodyDeadline`, #2322), 30 s au plus alors : une opération longue est finie quand
+ * son corps commence.
  *
  * `signal` (#1246) : l'annulation demandée par l'écran, en plus du délai ; l'appelant
  * distingue les deux par `signal.aborted`. `init.signal`, lui, n'est pas lu.
@@ -535,7 +545,7 @@ async function fetchWithTimeout(
 		// dev `:5173` vs API `:80` (Docker) est same-site mais credentials default
 		// 'same-origin' peut bloquer selon le browser — `'include'` explicite.
 		const res = await fetch(url, { ...init, credentials: 'include', signal: controller.signal });
-		return withBodyDeadline(res, controller, timeoutMs);
+		return withBodyDeadline(res, controller, Math.min(timeoutMs, REQUEST_TIMEOUT_MS));
 	} finally {
 		clearTimeout(timeout);
 	}
