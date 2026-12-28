@@ -315,6 +315,15 @@ impl EngineProposal for StripeProposal {
         }
     }
 
+    fn counterparty_ledgers(&self) -> Vec<i64> {
+        match self {
+            Self::Common(p) => EngineProposal::counterparty_ledgers(p),
+            // Le compte de versement est un compte bancaire, verrouillé par
+            // `payout_destinations`.
+            Self::Own(_) => Vec::new(),
+        }
+    }
+
     fn check_shape(&self) -> Result<(), String> {
         match self {
             Self::Common(p @ (Proposal::LinkEntry { .. } | Proposal::Fee { .. })) => {

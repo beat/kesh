@@ -21,8 +21,12 @@
 //!    mal formé ; `404 PROVIDER_ACCOUNT_NOT_FOUND`. Les transactions inconnues,
 //!    d'une autre société ou hors du compte de prestataire vont en `failed[]`
 //!    (`BANK_TRANSACTION_NOT_FOUND`). Les comptes bancaires à verrouiller sont
-//!    ceux des transactions restantes, plus les comptes supplémentaires que
-//!    déclare le prestataire.
+//!    ceux des transactions restantes, ceux que lie le compte du plan d'une
+//!    contrepartie ([`EngineProposal::counterparty_ledgers`], #1851 : le compte
+//!    bancaire où arrive un retrait), et les comptes supplémentaires que
+//!    déclare le prestataire. Un compte lié à la contrepartie **après** le
+//!    pré-vol n'est pas verrouillé : la proposition est périmée sous les
+//!    verrous (`provider_settings_changed`).
 //! 2. **Une tentative** ([`accept_once`]) : une transaction de base,
 //!    `with_account_locks` **sur cette transaction** (identifiants croissants),
 //!    puis, **avant toute lecture ordinaire**, les écritures que désignent les
@@ -943,6 +947,12 @@ pub trait EngineProposal: Clone + Send + Sync {
     /// sinon [`accept_link_entry`] refuse le rattachement (`DATABASE_ERROR`,
     /// invariant), plutôt que de le poser sur une vue née trop tôt.
     fn entries_to_lock(&self) -> Vec<i64>;
+    /// Les comptes du plan de la contrepartie que la proposition **écrit**
+    /// (#1851) : les comptes bancaires qu'ils lient sont verrouillés avec ceux
+    /// des transactions, pour qu'un geste sur l'autre côté (l'écriture de la
+    /// réception d'un retrait) ne passe pas en même temps que la proposition :
+    /// chacun des deux rejuge sous le verrou ce que l'autre a écrit.
+    fn counterparty_ledgers(&self) -> Vec<i64>;
     /// Contrôle de forme du pré-vol (`Err` : message du `400` global).
     fn check_shape(&self) -> Result<(), String>;
     /// Acceptation sous les verrous, dans le point de sauvegarde du lot.
@@ -970,6 +980,24 @@ impl EngineProposal for Proposal {
                 journal_entry_id, ..
             } => vec![*journal_entry_id],
             _ => Vec::new(),
+        }
+    }
+
+    fn counterparty_ledgers(&self) -> Vec<i64> {
+        match self {
+            Proposal::Rule {
+                counterparty_account_id,
+                ..
+            } => vec![*counterparty_account_id],
+            Proposal::Withdrawal {
+                counterparty_account_id,
+                ..
+            } => counterparty_account_id.iter().copied().collect(),
+            // Un compte de charge, aucune contrepartie, ou deux soldes du même
+            // compte de prestataire.
+            Proposal::Fee { .. } | Proposal::LinkEntry { .. } | Proposal::Conversion { .. } => {
+                Vec::new()
+            }
         }
     }
 
@@ -1168,6 +1196,9 @@ pub async fn prepare_accept<P: EngineProposal>(
             }
         }
     }
+    lock_ids.extend(
+        reads::bank_accounts_on_ledgers(pool, company_id, &counterparty_ledgers(&eligible)).await?,
+    );
     lock_ids.sort_unstable();
     lock_ids.dedup();
     let wanted: Vec<i64> = eligible
@@ -1187,6 +1218,18 @@ pub async fn prepare_accept<P: EngineProposal>(
         order,
         preflight_failed,
     })
+}
+
+/// Les comptes du plan des contreparties de `proposals`
+/// ([`EngineProposal::counterparty_ledgers`]), sans doublon.
+fn counterparty_ledgers<P: EngineProposal>(proposals: &[P]) -> Vec<i64> {
+    let mut ledgers: Vec<i64> = proposals
+        .iter()
+        .flat_map(EngineProposal::counterparty_ledgers)
+        .collect();
+    ledgers.sort_unstable();
+    ledgers.dedup();
+    ledgers
 }
 
 // ---------------------------------------------------------------------------
@@ -1304,6 +1347,25 @@ async fn run_batch<P: EngineProposal>(
     )
     .await
     .map_err(ReconciliationError::Db)?;
+    // #1851 — un compte bancaire lié à une contrepartie depuis le pré-vol :
+    // personne n'en tient le verrou. Cas normal : une lecture, aucun.
+    let mut unlocked_ledgers: HashSet<i64> = HashSet::new();
+    let ledgers = counterparty_ledgers(&prepared.eligible);
+    let locked = |ids: &[i64]| ids.iter().all(|id| prepared.lock_ids.contains(id));
+    if !locked(
+        &reads::bank_accounts_on_ledgers(&mut **tx, prepared.company_id, &ledgers)
+            .await
+            .map_err(ReconciliationError::Db)?,
+    ) {
+        for ledger in ledgers {
+            let linked = reads::bank_accounts_on_ledgers(&mut **tx, prepared.company_id, &[ledger])
+                .await
+                .map_err(ReconciliationError::Db)?;
+            if !locked(&linked) {
+                unlocked_ledgers.insert(ledger);
+            }
+        }
+    }
     let ctx = AcceptContext {
         spec,
         company_id: prepared.company_id,
@@ -1316,6 +1378,15 @@ async fn run_batch<P: EngineProposal>(
     let mut outcome = BatchOutcome::default();
     for p in &prepared.eligible {
         let primary = p.primary_transaction_id();
+        if p.counterparty_ledgers()
+            .iter()
+            .any(|l| unlocked_ledgers.contains(l))
+        {
+            if let Refusal::Failed(f) = stale(primary, "provider_settings_changed") {
+                outcome.failed.push(f);
+            }
+            continue;
+        }
         let savepoint = format!("sp_{primary}");
         sqlx::query(&format!("SAVEPOINT {savepoint}"))
             .execute(&mut **tx)
@@ -1513,9 +1584,11 @@ pub async fn rejudge<'a>(
 /// (`details: { journalEntryId }`), sans rien écrire. Lecture non
 /// verrouillante des écritures : le verrou nommé du compte de la transaction,
 /// que le lot tient, exclut une acceptation, un rattachement ou une annulation
-/// concurrents sur ce compte ; l'autre côté (la réception) peut se rattacher
-/// en même temps depuis son propre compte — sens sûr pour la règle seulement
-/// s'il est visible, angle mort assumé sinon (fenêtre d'une transaction). De
+/// concurrents sur ce compte ; un geste sur l'autre côté (la réception)
+/// attend aussi, si son compte est lié à la contrepartie que la proposition écrit
+/// (#1851, [`EngineProposal::counterparty_ledgers`]). Restent la fenêtre du
+/// commit (verrou rendu, écriture pas encore visible) et une réception sur un
+/// compte qui n'est pas celui de la contrepartie : angles morts assumés. De
 /// même pour la paire d'une conversion (autre solde, verrou non tenu par le
 /// lot) : un rattachement ou une annulation concurrents de la paire entre la
 /// présélection et la lecture de ses liens peut changer le nom de l'autre
