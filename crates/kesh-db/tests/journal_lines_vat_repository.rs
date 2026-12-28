@@ -24,7 +24,9 @@ use kesh_db::entities::{
 };
 use kesh_db::errors::{DbError, VatCodeReferenceReason};
 use kesh_db::repositories::{accounts, journal_entries, vat_codes};
-use kesh_db::test_fixtures::{SeededCompany, seed_accounting_company};
+use kesh_db::test_fixtures::{
+    SeededCompany, attendre_une_requete_en_cours, seed_accounting_company,
+};
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use sqlx::MySqlPool;
@@ -770,4 +772,156 @@ async fn les_messages_1451_et_1452_portent_prefixe_et_contrainte(pool: MySqlPool
             && m.contains("fk_accounts_default_vat_code"),
         "{m}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// #2021 — le code change pendant la création de l'écriture
+// ---------------------------------------------------------------------------
+
+/// `geste` a **jugé** ses codes et attend le compteur des numéros, tenu par un
+/// tiers ; pendant ce temps, `pendant` est validé ; puis le tiers rend le
+/// compteur. Rend l'issue du geste, un seul passage (aucun rejeu ici).
+async fn pendant_l_attente_du_compteur(
+    pool: &MySqlPool,
+    company_id: i64,
+    geste: impl Future<Output = Result<(), DbError>> + Send + 'static,
+    pendant: &str,
+    code_id: i64,
+) -> Result<(), DbError> {
+    let mut tiers = pool.begin().await.unwrap();
+    let tenus: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM journal_entry_number_sequences WHERE company_id = ? FOR UPDATE",
+    )
+    .bind(company_id)
+    .fetch_all(&mut *tiers)
+    .await
+    .unwrap();
+    assert_eq!(tenus.len(), 1, "le compteur existe");
+    let geste = tokio::spawn(geste);
+    assert!(
+        attendre_une_requete_en_cours(
+            pool,
+            &["journal_entry_number_sequences", "FOR UPDATE"],
+            || geste.is_finished()
+        )
+        .await,
+        "le geste attend le compteur"
+    );
+    sqlx::query(pendant)
+        .bind(code_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    tiers.rollback().await.unwrap();
+    geste.await.unwrap()
+}
+
+async fn nombre_d_ecritures(pool: &MySqlPool, company_id: i64) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE company_id = ?")
+        .bind(company_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// #2021 — un code dont un champ structurant change entre le contrôle de
+/// l'écriture et l'insertion de ses lignes : la transaction est abandonnée sur
+/// une erreur que les enveloppes de rejeu reconnaissent, et rien n'est écrit.
+/// Un changement sans effet sur les contrôles (le libellé) laisse passer.
+#[sqlx::test(migrations = "./test-schema")]
+async fn un_code_change_pendant_la_creation_la_fait_rejouer(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let (fy, acteur) = (s.fiscal_year_id, Acteur::utilisateur(s.admin_user_id));
+    let z = code(&pool, s.company_id, "Z", true).await;
+    // Le compteur des numéros naît avec une première écriture.
+    journal_entries::create(&pool, fy, acteur, corps_code(&s, z, "Première"))
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO vat_activities (company_id, activity_number, label) VALUES (?, '12345', 'A')",
+    )
+    .bind(s.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let creer = |corps: NewJournalEntry| {
+        let p = pool.clone();
+        async move {
+            journal_entries::create(&p, fy, acteur, corps)
+                .await
+                .map(|_| ())
+        }
+    };
+    let x = code(&pool, s.company_id, "X", true).await;
+    pendant_l_attente_du_compteur(
+        &pool,
+        s.company_id,
+        creer(corps_code(&s, x, "Libellé changé")),
+        "UPDATE vat_codes SET label = 'Autre', version = version + 1 WHERE id = ?",
+        x,
+    )
+    .await
+    .expect("le libellé d'un code ne change rien aux contrôles");
+
+    for (nom, sql) in [
+        ("KIND", "UPDATE vat_codes SET kind = 'sale' WHERE id = ?"),
+        ("BOX", "UPDATE vat_codes SET form_box = 910 WHERE id = ?"),
+        (
+            "CAT",
+            "UPDATE vat_codes SET rate_category = 'normal' WHERE id = ?",
+        ),
+        (
+            "METH",
+            "UPDATE vat_codes SET valid_flat_rate = FALSE WHERE id = ?",
+        ),
+        (
+            "ACT",
+            "UPDATE vat_codes SET activity_id = (SELECT MIN(id) FROM vat_activities) WHERE id = ?",
+        ),
+    ] {
+        let y = code(&pool, s.company_id, nom, true).await;
+        let e = pendant_l_attente_du_compteur(
+            &pool,
+            s.company_id,
+            creer(corps_code(&s, y, nom)),
+            sql,
+            y,
+        )
+        .await
+        .expect_err(nom);
+        assert!(kesh_db::retry::is_deadlock_error(&e), "{nom} : {e:?}");
+    }
+    assert_eq!(
+        nombre_d_ecritures(&pool, s.company_id).await,
+        2,
+        "rien n'est écrit"
+    );
+}
+
+/// #2021 — une contre-passation recopie ses codes sans les juger : un code
+/// changé pendant elle ne l'arrête pas.
+#[sqlx::test(migrations = "./test-schema")]
+async fn un_code_change_n_arrete_pas_une_contre_passation(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let acteur = Acteur::utilisateur(s.admin_user_id);
+    let x = code(&pool, s.company_id, "X", true).await;
+    let e = journal_entries::create(&pool, s.fiscal_year_id, acteur, corps_code(&s, x, "cp"))
+        .await
+        .unwrap();
+    let (p, company_id, id) = (pool.clone(), s.company_id, e.entry.id);
+    pendant_l_attente_du_compteur(
+        &pool,
+        company_id,
+        async move {
+            journal_entries::reverse(&p, company_id, id, acteur, d(2026, 6, 1))
+                .await
+                .map(|_| ())
+        },
+        "UPDATE vat_codes SET form_box = 910 WHERE id = ?",
+        x,
+    )
+    .await
+    .expect("la contre-passation passe");
+    assert_eq!(nombre_d_ecritures(&pool, company_id).await, 2);
 }

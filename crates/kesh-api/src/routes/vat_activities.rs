@@ -850,14 +850,32 @@ pub async fn update_vat_activity(
 ) -> Result<Json<ActivityResponse>, AppError> {
     let f = champs_activite(&body.activity_number, &body.label, body.active);
     assert_onboarding_complete(&state.pool).await?;
+    crate::retry::retry_app_on_deadlock("vat_activities::update", || {
+        modifier_activite(&state, &current_user, id, &f, body.version)
+    })
+    .await
+}
+
+/// Corps transactionnel de [`update_vat_activity`], rejoué sur interblocage.
+/// L'activité se verrouille **avant** le décompte de ses emplois (#2021) : un
+/// emploi en cours d'enregistrement est attendu, puis compté.
+async fn modifier_activite(
+    state: &AppState,
+    current_user: &CurrentUser,
+    id: i64,
+    f: &VatActivityFields,
+    version: i32,
+) -> Result<Json<ActivityResponse>, AppError> {
     let company_id = current_user.company_id;
-    let mut tx = begin(&state).await?;
+    let mut tx = begin(state).await?;
     bank_accounts::acquire_company_sentinel_lock(&mut tx, company_id).await?;
-    let before = activite_ou_404(&mut *tx, company_id, id).await?;
-    if before.version != body.version {
+    let before = vat_activities::lock_for_company_in_tx(&mut tx, company_id, id)
+        .await
+        .map_err(activite_introuvable)?;
+    if before.version != version {
         return Err(AppError::Database(DbError::OptimisticLockConflict));
     }
-    regles_activite(&f)?;
+    regles_activite(f)?;
     let numero_change = f.activity_number.as_bytes() != before.activity_number.as_bytes();
     if numero_change {
         // Un numéro technique porte le taux de la norme : chaque taux existant
@@ -878,7 +896,7 @@ pub async fn update_vat_activity(
             .await?
         {
             return Err(AppError::VatActivityDuplicate {
-                activity_number: f.activity_number,
+                activity_number: f.activity_number.clone(),
             });
         }
     }
@@ -886,7 +904,7 @@ pub async fn update_vat_activity(
     if numero_change && in_use {
         return Err(AppError::VatActivityInUse { id });
     }
-    let updated = vat_activities::update_in_tx(&mut tx, company_id, id, &f, body.version)
+    let updated = vat_activities::update_in_tx(&mut tx, company_id, id, f, version)
         .await
         .map_err(|e| doublon_numero(e, &f.activity_number))?;
     audit_log::insert_in_tx(

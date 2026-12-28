@@ -1663,3 +1663,62 @@ async fn la_suppression_bornee_a_la_societe(pool: MySqlPool) {
     .await;
     assert_eq!((st, erreur(&r).0), (409, "OPTIMISTIC_LOCK_CONFLICT"), "{r}");
 }
+
+/// #2021 — **le premier emploi posé pendant le `PUT`** d'une activité : le
+/// changement de numéro attend l'emploi pas encore validé, puis le compte :
+/// `409 VAT_ACTIVITY_IN_USE`, numéro inchangé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_put_voit_l_emploi_pose_pendant_lui(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let id = creer(&app, &s.jwt, "12345", "Conseil").await["activity"]["id"]
+        .as_i64()
+        .unwrap();
+    let code: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, valid_effective, \
+         valid_net_tax_rate) VALUES (?, 'COURSE', 'Ventes', 'sale', 'normal', FALSE, TRUE) \
+         RETURNING id",
+    )
+    .bind(s.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let mut emploi = pool.begin().await.unwrap();
+    sqlx::query("UPDATE vat_codes SET activity_id = ? WHERE id = ?")
+        .bind(id)
+        .bind(code)
+        .execute(&mut *emploi)
+        .await
+        .unwrap();
+    let jwt = s.jwt.clone();
+    let geste = tokio::spawn(async move {
+        put(
+            &app,
+            &format!("/api/v1/vat-activities/{id}"),
+            &jwt,
+            json!({ "activityNumber": "54321", "label": "Conseil", "active": true, "version": 0 }),
+        )
+        .await
+    });
+    assert!(
+        kesh_db::test_fixtures::attendre_des_requetes_en_cours_depuis(
+            &pool,
+            &["vat_activities"],
+            1,
+            200,
+            || geste.is_finished()
+        )
+        .await,
+        "le `PUT` attend l'emploi en cours"
+    );
+    emploi.commit().await.unwrap();
+    let (st, r) = geste.await.unwrap();
+    assert_eq!((st, erreur(&r).0), (409, "VAT_ACTIVITY_IN_USE"), "{r}");
+    let numero: String =
+        sqlx::query_scalar("SELECT activity_number FROM vat_activities WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(numero, "12345");
+}

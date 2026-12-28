@@ -2604,9 +2604,10 @@ async fn accept_once(
     match lock_result {
         Ok(response) => Ok(response),
         // Story 25-4-c2 — la transaction du lot a été annulée sous lui par
-        // InnoDB (interblocage) : rejouable, cf. `post_accept`.
+        // InnoDB (interblocage), ou abandonnée pour un code TVA changé
+        // entre-temps (#2021, tracé à sa source) : rejouable, cf. `post_accept`.
         Err(ReconciliationError::TransactionAborted { source }) => {
-            tracing::warn!(error = %source, "reconciliation accept: transaction aborted underneath (deadlock), retrying");
+            tracing::warn!(error = %source, "reconciliation accept: transaction aborted underneath, to be replayed");
             Err(AppError::ReconciliationTransactionAborted)
         }
         Err(ReconciliationError::AccountLocked {

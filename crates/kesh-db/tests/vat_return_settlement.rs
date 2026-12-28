@@ -23,7 +23,7 @@ use kesh_db::repositories::journal_entries::{
 };
 use kesh_db::repositories::vat_returns as vr;
 use kesh_db::test_fixtures::{
-    SeededCompany, attendre_une_requete_en_cours, seed_accounting_company,
+    SeededCompany, attendre_une_requete_en_cours, seed_accounting_company, sonde_verrou_nowait,
 };
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
@@ -613,4 +613,55 @@ async fn lock_for_settlement_ordre_des_verrous(pool: MySqlPool) {
         vr::lock_for_settlement_in_tx(&mut tx, s.company_id + 1000, v.id, None).await,
         Err(DbError::NotFound)
     ));
+}
+
+/// #2142 — **avec une date**, l'exercice est verrouillé (rang 3), et il l'est
+/// **avant** les versions du décompte (rang 4) : tant qu'un tiers tient
+/// l'exercice, le geste attend sans tenir la version en exclusif. La sonde de la
+/// version est **partagée** : la localisation du décompte tient déjà sa ligne en
+/// partage, avant le rang 3. Inverser les rangs 3 et 4 fait rougir ce test.
+#[sqlx::test(migrations = "./test-schema")]
+async fn lock_for_settlement_l_exercice_avant_les_versions(pool: MySqlPool) {
+    const EXERCICE: &str = "SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE NOWAIT";
+    const VERSION: &str = "SELECT id FROM vat_returns WHERE id = ? FOR UPDATE NOWAIT";
+    const VERSION_PARTAGEE: &str =
+        "SELECT id FROM vat_returns WHERE id = ? LOCK IN SHARE MODE NOWAIT";
+    let s = monter(&pool).await;
+    let v = decompte_depose(&pool, &s, 1).await;
+
+    // Avec une date : l'exercice et la version sont tenus.
+    let mut tx = pool.begin().await.unwrap();
+    vr::lock_for_settlement_in_tx(&mut tx, s.company_id, v.id, Some(d(2026, 3, 31)))
+        .await
+        .unwrap();
+    assert!(!sonde_verrou_nowait(&pool, EXERCICE, s.fiscal_year_id).await);
+    assert!(!sonde_verrou_nowait(&pool, VERSION, v.id).await);
+    tx.rollback().await.unwrap();
+
+    // Un tiers tient l'exercice : le geste l'attend, la version reste libre.
+    let mut tiers = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE")
+        .bind(s.fiscal_year_id)
+        .fetch_all(&mut *tiers)
+        .await
+        .unwrap();
+    let (p, company_id, id) = (pool.clone(), s.company_id, v.id);
+    let geste = tokio::spawn(async move {
+        let mut tx = p.begin().await.unwrap();
+        vr::lock_for_settlement_in_tx(&mut tx, company_id, id, Some(d(2026, 3, 31)))
+            .await
+            .map(|_| ())
+    });
+    assert!(
+        attendre_une_requete_en_cours(&pool, &["fiscal_years", "FOR UPDATE"], || geste
+            .is_finished())
+        .await,
+        "le geste attend l'exercice"
+    );
+    assert!(
+        sonde_verrou_nowait(&pool, VERSION_PARTAGEE, v.id).await,
+        "la version du décompte se verrouille après l'exercice"
+    );
+    tiers.rollback().await.unwrap();
+    geste.await.unwrap().unwrap();
 }

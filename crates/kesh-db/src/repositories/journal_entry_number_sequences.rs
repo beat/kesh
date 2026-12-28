@@ -119,28 +119,63 @@ pub async fn next_number_for(
     //
     // C'est exactement ce que fait la migration à l'amorçage — ici en continu.
     //
-    // ⛔ **La lecture est VERROUILLANTE, et c'est ce qui la rend juste.** Sous
-    // `REPEATABLE READ`, un `SELECT` ordinaire lit l'instantané pris à la
-    // première lecture de la transaction — dans `create_in_tx`, bien avant
-    // d'arriver ici. Il ignorerait une écriture validée entre-temps, rendrait
-    // son numéro, et l'`UNIQUE` refuserait l'insertion : le rattrapage raterait
-    // exactement le cas pour lequel il existe. `FOR UPDATE` lit le dernier état
-    // validé. Le verrou d'intervalle qu'il pose sur
-    // `(company_id, fiscal_year_id, entry_number)` est celui que posait déjà le
-    // `MAX + 1` d'avant cette story ; il est pris APRÈS le verrou du compteur,
-    // que toute création prend en premier — pas de cycle entre créations.
-    // Prouvé par `le_plancher_voit_une_ecriture_validee_pendant_la_transaction`.
+    // ⛔ **Aucune ligne d'écriture n'est verrouillée dans le cas courant** (#2148).
+    // Un `MAX … FOR UPDATE` tenait la ligne de la dernière écriture, alors que
+    // la création tient déjà l'exercice : l'annulation, la contre-passation, la
+    // modification et la suppression prennent l'écriture **puis** l'exercice, et
+    // le cycle se fermait sur la dernière écriture. Deux temps, donc :
+    //
+    // 1. le plus grand numéro se lit sans verrou, dans l'instantané ;
+    // 2. le **candidat** se vérifie par une lecture verrouillante d'égalité, qui
+    //    lit le dernier état validé. Absent (le cas courant), elle ne pose qu'un
+    //    verrou d'intervalle : aucune ligne tenue.
+    //
+    // Le candidat n'est pris que si une écriture arrivée hors du compteur a été
+    // validée après la naissance de l'instantané. Le plancher se relit alors en
+    // verrouillant, comme avant : `le_plancher_voit_une_ecriture_validee_pendant_la_transaction`.
+    //
+    // ⚠️ **Deux limites, sans doublon.** Seul le candidat se lit à l'état courant :
+    // - une écriture arrivée hors du compteur après l'instantané, à un numéro
+    //   **non contigu**, n'est pas vue : compteur à 11, écriture n° 50, la
+    //   création prend 11, la suivante 51 ;
+    // - une restauration **en vol** (angle mort écrit au module `fiscal_years`)
+    //   laisse lire l'ancien plus grand numéro : la numérotation peut sauter.
+    // ⛔ Ne pas remplacer l'égalité par `entry_number >= ? … FOR UPDATE` : le
+    // parcours verrouillerait aussi la première écriture de l'exercice voisin.
     let plancher: i64 = sqlx::query_scalar(
         "SELECT COALESCE(MAX(entry_number), 0) + 1 FROM journal_entries \
-         WHERE company_id = ? AND fiscal_year_id = ? FOR UPDATE",
+         WHERE company_id = ? AND fiscal_year_id = ?",
     )
     .bind(company_id)
     .bind(fiscal_year_id)
     .fetch_one(&mut **tx)
     .await
     .map_err(map_db_error)?;
-
-    let next_number = next_number.max(plancher);
+    let candidat = next_number.max(plancher);
+    let pris: Option<i64> = sqlx::query_scalar(
+        "SELECT entry_number FROM journal_entries \
+         WHERE company_id = ? AND fiscal_year_id = ? AND entry_number = ? FOR UPDATE",
+    )
+    .bind(company_id)
+    .bind(fiscal_year_id)
+    .bind(candidat)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    let next_number = if pris.is_none() {
+        candidat
+    } else {
+        let plancher: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(MAX(entry_number), 0) + 1 FROM journal_entries \
+             WHERE company_id = ? AND fiscal_year_id = ? FOR UPDATE",
+        )
+        .bind(company_id)
+        .bind(fiscal_year_id)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+        candidat.max(plancher)
+    };
 
     // Étape 3 : consommer le numéro retenu.
     let rows = sqlx::query(
