@@ -3704,8 +3704,7 @@ pub async fn refuse_foreign_currency_accounts_in_tx(
 /// fait d'en devenir le parent est refusé. Lecture verrouillante (`LOCK IN
 /// SHARE MODE`), comme les autres lectures de `bank_accounts` du dépôt : une
 /// liaison concurrente est vue, ou s'interbloque avec ce changement, que la
-/// route rejoue — sauf `PUT /accounts/{id}/reactivate`, qui ne rejoue pas :
-/// l'interblocage y rend un `500` transitoire, sans rien écrire.
+/// route rejoue (`PUT /accounts/{id}/reactivate` aussi, depuis #1280).
 async fn refuse_bank_linked_parent_in_tx(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,

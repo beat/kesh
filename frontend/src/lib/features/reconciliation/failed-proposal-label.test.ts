@@ -117,6 +117,10 @@ const EXPECTED_KEYS: Record<string, string> = {
 	FX_ACCOUNT_IN_CHF: 'error-fx-screen-account-in-chf',
 	FX_CURRENCY_MISMATCH: 'error-fx-screen-currency-mismatch',
 	FX_RATE_NOT_AFC: 'error-fx-screen-rate-not-afc-manual',
+	// #1294 — la partie en devise d'une ligne, rejugée par le dépôt (`DbError::FxLine`).
+	FX_LINE_ROUNDS_TO_ZERO: 'journal-entries-fx-rounds-to-zero',
+	FX_VALUE_OUT_OF_RANGE: 'journal-entries-fx-value-out-of-range',
+	FX_AMOUNT_MISMATCH: 'journal-entries-fx-chf-no-rate',
 	// Story 88-1b (AC-9, AC-13) — le gel de compte, posé par `DbError::error_code()` (forme
 	// non littérale) dans les quatre voies du lot et par le refus de groupe ; sans `details`, la
 	// forme générique.
@@ -166,8 +170,8 @@ describe('failedProposalLabel', () => {
 		calls.length = 0;
 	});
 
-	it('couvre les 76 codes à libellé sans `details` (41 littéraux `error_code: "…"` de `reconciliation.rs`, recomptés le 2026-12-21 depuis la source, tous présents ici ; les 35 autres viennent d’ailleurs : les huit de `fx_failed_proposal`, Story 37-3b, le gel de compte, Story 88-1b, les treize de la TVA, Story 82-5b, les sept de `reconciliation_vat.rs`, Story tva4b-6, et le reste du règlement groupé et des codes sans littéral) ; `CONFIGURATION_REQUIRED`, 77ᵉ code, ne se libelle qu’avec ses `details`', () => {
-		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(76);
+	it('couvre les 79 codes à libellé sans `details` (41 littéraux `error_code: "…"` de `reconciliation.rs`, recomptés le 2026-12-21 depuis la source, tous présents ici ; les 38 autres viennent d’ailleurs : les huit de `fx_failed_proposal`, Story 37-3b, et les trois de #1294, le gel de compte, Story 88-1b, les treize de la TVA, Story 82-5b, les sept de `reconciliation_vat.rs`, Story tva4b-6, et le reste du règlement groupé et des codes sans littéral) ; `CONFIGURATION_REQUIRED`, 80ᵉ code, ne se libelle qu’avec ses `details`', () => {
+		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(79);
 	});
 
 	// Story tva4b-6 (AC-5) — les refus d'une proposition `vat_liability`, lus sur leurs `details`.

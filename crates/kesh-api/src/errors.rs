@@ -8635,9 +8635,14 @@ impl IntoResponse for AppError {
                 | DbError::FxCurrencyMismatch { .. }
                 | DbError::FxRateNotAfc { .. }
                 | DbError::EntryIsFxRevaluation) => {
-                    let (status, code, message, details) =
-                        fx_db_refusal(&e).expect("fx_db_refusal couvre les variantes de ce bras");
-                    coded_response(status, code, message, details)
+                    match fx_db_refusal(&e) {
+                        Some((status, code, message, details)) => {
+                            coded_response(status, code, message, details)
+                        }
+                        // `DbError::FxLine` admet par son type une erreur non FX.
+                        None => AppError::Internal(format!("refus de devise sans réponse : {e}"))
+                            .into_response(),
+                    }
                 }
                 // Story tva1-4b (AC-4) — les dix refus de fond d'une écriture
                 // codée : une table, `vat_line_db_refusal`.
@@ -11491,6 +11496,27 @@ mod tests {
         let (status, body) = response_body(resp).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body["error"]["code"], "NOT_FOUND");
+    }
+
+    /// #1294 — `DbError::FxLine` : le refus de la ligne en 400 ; une erreur de
+    /// `kesh-core` sans rapport avec les devises rend 500, sans paniquer.
+    #[tokio::test]
+    async fn db_fx_line_rend_le_refus_ou_500() {
+        use kesh_core::errors::CoreError;
+        for (core, attendu) in [
+            (
+                CoreError::FxLineRoundsToZero { line: 2 },
+                (StatusCode::BAD_REQUEST, "FX_LINE_ROUNDS_TO_ZERO"),
+            ),
+            (
+                CoreError::InvalidIban("x".into()),
+                (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR"),
+            ),
+        ] {
+            let resp = AppError::Database(DbError::FxLine(core)).into_response();
+            let (status, body) = response_body(resp).await;
+            assert_eq!((status, body["error"]["code"].as_str().unwrap()), attendu);
+        }
     }
 
     /// #908 — `PERIOD_LOCKED` : le message dit les dates au format suisse

@@ -2,7 +2,7 @@
 
 Status: review
 
-*Lot de l'epic de solde, code lu à `2e3df367f` (`main`, version 0.31.0). Douze issues, toutes retenues. Ni migration, ni route, ni champ, ni code d'erreur d'API nouveau.*
+*Lot de l'epic de solde, code lu à `2e3df367f` (`main`, version 0.31.0). Douze issues, toutes retenues. Ni migration, ni route, ni champ, ni code d'erreur nouveau ; `POST /paypal/accept` et `POST /wise/accept` peuvent rendre un code qu'ils ne rendaient pas (Relecture P1, L3).*
 
 ## Issues et verdicts
 
@@ -47,6 +47,18 @@ Règle du lot : seuls les tests des corrections. Le gate complet et l'E2E comple
 
 **N'a pas tourné** : l'exemple `compile_fail` de #1303 (`nextest` ne lance pas les exemples de documentation) ; les tests de cohérence des textes et du manuel (`textes_coherents`, `mcp_matrice_manuel`) ; les commits intermédiaires un à un. Le test de #1302 n'a pas été vu rouge : les textes d'avant contiennent « CHF ».
 
+## Relecture P1
+
+0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW, corrigés en un lot sur `47d743617`.
+
+- **L1** (#1280) — Le commentaire d'`accounts.rs`, le guide et l'inventaire d'`audit_route_registry.rs` disent la réactivation rejouée. L'archivage, absent des deux listes, y entre aussi : quarante-deux routes.
+- **L2** (#1294) — Un `DbError::FxLine` porteur d'une erreur sans rapport avec les devises rend 500 au lieu de paniquer. Cas hors d'atteinte aujourd'hui. Test : `db_fx_line_rend_le_refus_ou_500`, non vu rouge.
+- **L3** (#1294) — Une transaction de prestataire qui s'arrondit à 0.00 CHF était déjà refusée, sous `DATABASE_ERROR` ; elle l'est maintenant sous `FX_LINE_ROUNDS_TO_ZERO`. Ce code, `FX_VALUE_OUT_OF_RANGE` et `FX_AMOUNT_MISMATCH` ont leur libellé dans les lots, par les textes existants de l'écran des écritures (quatre langues, aucune clé neuve). La garde de `provider-labels.test.ts` les lit maintenant à la source. Guide complété.
+- **L4** (#1311) — Le guide date le changement sous sa forme « prochaine release planifiée ». Il dit aussi qu'une ligne à colonnes 0 avec `side`, sans cours ni `chf`, rend `VALIDATION_ERROR` et non plus `FX_VALUE_OUT_OF_RANGE`.
+- **L5** (#1294) — « rangs 2 à 5 » dans `create_in_tx_inner`.
+
+Essais : Vitest, libellés retirés, 7 rouges sur 232 ; corrigés, avec les deux gardes i18n, 284 verts sur 284 (`sitesTotal` inchangé). `npm run check` : 0 erreur ; `lint-i18n-ownership` vert. Rust : le test neuf et le binaire `audit_route_registry`, 15 verts sur 15, avant le commit, même code.
+
 ## Notes de version
 
 - Réactiver un compte ne rend plus une erreur interne quand une écriture se passe au même moment.
@@ -54,3 +66,5 @@ Règle du lot : seuls les tests des corrections. Le gate complet et l'E2E comple
 - Créer un compte sans devise avec des comptes de change propres : le message demande de donner une devise au compte.
 - API : une ligne en devise envoyée avec `side` et des colonnes `debit` et `credit` à 0 est acceptée, le montant CHF est calculé (écritures, soldes d'ouverture et complément).
 - API : le refus d'une conversion qui n'a pas deux écritures s'affiche dans la langue de l'installation.
+- Accepter une transaction PayPal ou Wise trop petite pour faire un centime en CHF : le refus dit que le montant s'arrondit à zéro, au lieu d'une erreur de base de données.
+- API : une ligne à colonnes 0 avec `side`, sans cours ni montant CHF, est refusée sous `VALIDATION_ERROR` et non plus `FX_VALUE_OUT_OF_RANGE`.
