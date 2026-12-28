@@ -201,11 +201,15 @@ pub async fn historique(
                 CASE WHEN k.id IS NULL THEN NULL \
                      WHEN k.revoked_at IS NULL THEN 0 ELSE 1 END AS cle_revoquee \
          FROM mcp_prompt_versions v \
-         LEFT JOIN users au ON au.id = v.author_user_id \
-         LEFT JOIN users de ON de.id = v.decided_by_user_id \
-         LEFT JOIN mcp_keys k ON k.id = v.author_mcp_key_id \
+         LEFT JOIN users au ON au.id = v.author_user_id AND au.company_id = ? \
+         LEFT JOIN users de ON de.id = v.decided_by_user_id AND de.company_id = ? \
+         LEFT JOIN mcp_keys k ON k.id = v.author_mcp_key_id AND k.company_id = ? \
          WHERE v.prompt_id = ? ORDER BY v.number"
     ))
+    // Aucun nom d'une autre société, même sur une ligne incohérente (#783, point 4).
+    .bind(company_id)
+    .bind(company_id)
+    .bind(company_id)
     .bind(prompt.id)
     .fetch_all(pool)
     .await
@@ -673,10 +677,6 @@ pub async fn proposer_version_agent_in_tx(
     ))
 }
 
-/// Décide une proposition d'agent (C-32-10a-20). Ordre des contrôles :
-/// prompt de la société, `version` attendue, version existante, origine
-/// `agent`, état `pending` (les états décidés sont **terminaux**), et — pour
-/// l'approbation seulement — version **dernière** du prompt.
 /// La proposition `ecrite` de la clé est-elle enregistrée ? À demander quand le
 /// `COMMIT` d'une proposition a rendu une erreur (#768, point 3).
 ///
@@ -706,6 +706,10 @@ pub async fn proposition_enregistree(
     )
 }
 
+/// Décide une proposition d'agent (C-32-10a-20). Ordre des contrôles :
+/// prompt de la société, `version` attendue, version existante, origine
+/// `agent`, état `pending` (les états décidés sont **terminaux**), et — pour
+/// l'approbation seulement — version **dernière** du prompt.
 async fn decider(
     tx: &mut Tx<'_>,
     company_id: i64,

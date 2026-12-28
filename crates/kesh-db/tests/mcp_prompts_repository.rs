@@ -275,6 +275,13 @@ async fn brut_version(
     }
 }
 
+/// Le refus vient de la contrainte (ou de la colonne) `attendue`, nommée par
+/// MariaDB.
+fn exiger_refus(r: Result<(), String>, attendue: &str, cas: &str) {
+    let message = r.expect_err(&format!("accepté : {cas}"));
+    assert!(message.contains(attendue), "{cas} : {message}");
+}
+
 #[sqlx::test(migrations = "./test-schema")]
 async fn mcp_prompts_contraintes(pool: MySqlPool) {
     let m = montage(&pool, "contraintes").await;
@@ -287,30 +294,54 @@ async fn mcp_prompts_contraintes(pool: MySqlPool) {
 
     // Les prompts : chaque cas refusé.
     let soixante_cinq = "a".repeat(65);
-    let refus_prompts: &[(&str, bool, &str)] = &[
-        ("Valide", false, "majuscule"),
-        ("valide\n", false, "saut de ligne final (R7)"),
-        ("valide ", false, "blanc final"),
-        ("", false, "vide"),
-        (&soixante_cinq, false, "65 caractères"),
-        ("kesh-x", false, "préfixe réservé, non standard"),
-        ("keshx", false, "kesh sans tiret, non standard"),
-        ("kesh_x", false, "kesh souligné, non standard"),
-        ("autre", true, "standard sans préfixe"),
-        ("libre", false, "doublon (company, name)"),
+    let refus_prompts: &[(&str, bool, &str, &str)] = &[
+        ("Valide", false, "majuscule", "chk_mcp_prompts_name"),
+        (
+            "valide\n",
+            false,
+            "saut de ligne final (R7)",
+            "chk_mcp_prompts_name",
+        ),
+        ("valide ", false, "blanc final", "chk_mcp_prompts_name"),
+        ("", false, "vide", "chk_mcp_prompts_name"),
+        (&soixante_cinq, false, "65 caractères", "'name'"),
+        (
+            "kesh-x",
+            false,
+            "préfixe réservé, non standard",
+            "chk_mcp_prompts_reserved",
+        ),
+        (
+            "keshx",
+            false,
+            "kesh sans tiret, non standard",
+            "chk_mcp_prompts_reserved",
+        ),
+        (
+            "kesh_x",
+            false,
+            "kesh souligné, non standard",
+            "chk_mcp_prompts_reserved",
+        ),
+        (
+            "autre",
+            true,
+            "standard sans préfixe",
+            "chk_mcp_prompts_reserved",
+        ),
+        (
+            "libre",
+            false,
+            "doublon (company, name)",
+            "uq_mcp_prompts_company_name",
+        ),
     ];
-    for (nom, std, cas) in refus_prompts {
-        assert!(
-            brut_prompt(&pool, m.c, nom, *std).await.is_err(),
-            "accepté : {cas}"
-        );
+    for (nom, std, cas, contrainte) in refus_prompts {
+        let r = brut_prompt(&pool, m.c, nom, *std).await.map(drop);
+        exiger_refus(r, contrainte, cas);
     }
-    assert!(
-        brut_prompt(&pool, 999_999, "orphelin", false)
-            .await
-            .is_err(),
-        "accepté : société inexistante"
-    );
+    let r = brut_prompt(&pool, 999_999, "orphelin", false).await;
+    exiger_refus(r.map(drop), "fk_mcp_prompts_company", "société inexistante");
 
     // Les versions : chaque cas refusé. Numéros distincts, pour qu'aucun cas ne
     // soit refusé par l'unicité à la place de la contrainte visée.
@@ -633,15 +664,30 @@ async fn mcp_prompts_contraintes(pool: MySqlPool) {
             "description > 500",
         ),
     ];
+    // La contrainte qui doit refuser chaque cas, dans l'ordre de la liste (#783,
+    // point 7) : un cas refusé par une autre ne prouverait rien de la sienne.
+    let contraintes: Vec<&str> = [
+        ("chk_mcp_prompt_versions_origin", 1),
+        ("chk_mcp_prompt_versions_state", 1),
+        ("chk_mcp_prompt_versions_nature", 1),
+        ("chk_mcp_prompt_versions_standard", 3),
+        ("chk_mcp_prompt_versions_admin", 4),
+        ("chk_mcp_prompt_versions_agent", 7),
+        ("chk_mcp_prompt_versions_content", 6),
+        ("chk_mcp_prompt_versions_body_length", 1),
+        ("'description'", 1),
+    ]
+    .into_iter()
+    .flat_map(|(c, n)| std::iter::repeat_n(c, n))
+    .collect();
+    assert_eq!(contraintes.len(), refus_versions.len());
     let mut numero = 100;
-    for (o, st, n, de, bo, au, ke, dec, at, cas) in &refus_versions {
+    for ((o, st, n, de, bo, au, ke, dec, at, cas), contrainte) in
+        refus_versions.iter().zip(contraintes)
+    {
         numero += 1;
-        assert!(
-            brut_version(&pool, p, numero, o, st, n, *de, *bo, *au, *ke, *dec, *at)
-                .await
-                .is_err(),
-            "accepté : {cas}"
-        );
+        let r = brut_version(&pool, p, numero, o, st, n, *de, *bo, *au, *ke, *dec, *at).await;
+        exiger_refus(r, contrainte, cas);
     }
     // Unicité, numéro positif, clés étrangères.
     brut_version(
@@ -656,6 +702,7 @@ async fn mcp_prompts_contraintes(pool: MySqlPool) {
             )
             .await,
             "doublon (prompt_id, number)",
+            "uq_mcp_prompt_versions_number",
         ),
         (
             brut_version(
@@ -663,6 +710,7 @@ async fn mcp_prompts_contraintes(pool: MySqlPool) {
             )
             .await,
             "numéro 0",
+            "chk_mcp_prompt_versions_number",
         ),
         (
             brut_version(
@@ -670,6 +718,7 @@ async fn mcp_prompts_contraintes(pool: MySqlPool) {
             )
             .await,
             "prompt inexistant",
+            "fk_mcp_prompt_versions_prompt",
         ),
         (
             brut_version(
@@ -688,6 +737,7 @@ async fn mcp_prompts_contraintes(pool: MySqlPool) {
             )
             .await,
             "auteur inexistant",
+            "fk_mcp_prompt_versions_author",
         ),
         (
             brut_version(
@@ -706,14 +756,16 @@ async fn mcp_prompts_contraintes(pool: MySqlPool) {
             )
             .await,
             "clé inexistante",
+            "fk_mcp_prompt_versions_key",
         ),
     ];
-    for (r, cas) in &structurels {
-        assert!(r.is_err(), "accepté : {cas}");
+    let nb_structurels = structurels.len();
+    for (r, cas, contrainte) in structurels {
+        exiger_refus(r, contrainte, cas);
     }
     // La liste est comptée : un cas retiré par mégarde se voit.
     assert_eq!(
-        refus_prompts.len() + 1 + refus_versions.len() + structurels.len(),
+        refus_prompts.len() + 1 + refus_versions.len() + nb_structurels,
         10 + 1 + 25 + 5
     );
 
@@ -1266,6 +1318,55 @@ async fn refus_avant_le_verrou(pool: MySqlPool) {
     tient.rollback().await.unwrap();
 }
 
+/// Deux écritures simultanées de la même société se suivent sous son verrou (#783,
+/// point 2) : la seconde voit ce que la première a écrit, et se fait refuser en
+/// clair — jamais par une contrainte de la base. Le test tient le verrou jusqu'à ce
+/// que les deux l'attendent.
+#[sqlx::test(migrations = "./test-schema")]
+async fn ecritures_simultanees_sous_le_verrou_de_societe(pool: MySqlPool) {
+    let m = montage(&pool, "simultane").await;
+    let ajoute = creer_admin(&pool, &m, "ajoute").await;
+    for geste in ["creer", "ajouter", "amorcer"] {
+        let essai = || async {
+            if geste == "amorcer" {
+                let r = depot::amorcer_standards(&pool, &[S1, S2]).await.unwrap();
+                return if r.creations == 2 { "écrit" } else { "vu" };
+            }
+            let mut tx = pool.begin().await.unwrap();
+            let r = if geste == "creer" {
+                depot::creer_prompt_admin_in_tx(&mut tx, m.c, m.u, "double", "D.", "T.").await
+            } else {
+                let contenu = texte("D.", "Neuf.");
+                depot::ajouter_version_admin_in_tx(&mut tx, m.c, ajoute, 1, m.u, &contenu).await
+            };
+            match r {
+                Ok(_) => {
+                    tx.commit().await.unwrap();
+                    "écrit"
+                }
+                Err(ErreurEcriturePrompt::NomDejaPris | ErreurEcriturePrompt::VersionPerimee) => {
+                    "vu"
+                }
+                Err(e) => panic!("{geste} : {e:?}"),
+            }
+        };
+        let mut tient = pool.begin().await.unwrap();
+        sqlx::query_scalar::<_, i64>("SELECT id FROM companies WHERE id = ? FOR UPDATE")
+            .bind(m.c)
+            .fetch_one(&mut *tient)
+            .await
+            .unwrap();
+        let lacher = async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            tient.rollback().await.unwrap();
+        };
+        let (a, b, ()) = tokio::join!(essai(), essai(), lacher);
+        let mut issues = [a, b];
+        issues.sort_unstable();
+        assert_eq!(issues, ["vu", "écrit"], "{geste}");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // AC-i10 — l'amorçage
 // ---------------------------------------------------------------------------
@@ -1291,6 +1392,8 @@ async fn amorcage_premiere_et_deuxieme_execution(pool: MySqlPool) {
             )]
         );
         assert_eq!(version_du_prompt(&pool, p).await, 1);
+        let servi = depot::en_vigueur_par_nom(&pool, m.c, s.nom).await.unwrap();
+        assert_eq!(servi.unwrap().description, s.description);
     }
     let avant = nb_versions(&pool).await;
     let r = depot::amorcer_standards(&pool, &[S1, S2]).await.unwrap();
@@ -1713,4 +1816,52 @@ async fn historique_nomme_le_decideur_et_la_cle_revoquee(pool: MySqlPool) {
     assert_eq!(v.decideur_nom.as_deref(), Some("admin-decideur"));
     assert_eq!(v.cle_revoquee, Some(true));
     assert!(v.version.decided_at.is_some());
+}
+
+/// #783, point 4 — sur une ligne incohérente (clé, auteur et décideur d'une autre
+/// société), l'historique ne montre aucun nom de cette société.
+#[sqlx::test(migrations = "./test-schema")]
+async fn historique_sans_nom_d_une_autre_societe(pool: MySqlPool) {
+    let a = montage(&pool, "ici").await;
+    let b = montage(&pool, "ailleurs").await;
+    let p = brut_prompt(&pool, a.c, "aide", false).await.unwrap();
+    let (d, t) = (Some("D."), Some("T."));
+    brut_version(
+        &pool,
+        p,
+        1,
+        "admin",
+        "approved",
+        "text",
+        d,
+        t,
+        Some(b.u),
+        None,
+        None,
+        false,
+    )
+    .await
+    .expect("montage : auteur d'une autre société");
+    brut_version(
+        &pool,
+        p,
+        2,
+        "agent",
+        "approved",
+        "text",
+        d,
+        t,
+        None,
+        Some(b.k),
+        Some(b.u),
+        true,
+    )
+    .await
+    .expect("montage : clé et décideur d'une autre société");
+    let (_, versions) = depot::historique(&pool, a.c, p).await.unwrap().unwrap();
+    let noms: Vec<_> = versions
+        .iter()
+        .map(|v| (&v.auteur_nom, &v.decideur_nom, &v.cle_nom))
+        .collect();
+    assert_eq!(noms, [(&None, &None, &None); 2]);
 }
