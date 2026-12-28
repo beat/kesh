@@ -81,9 +81,10 @@
 //! 1. Le `None` positionnel passé à une fonction qui prendrait la clé à part ne
 //!    serait pas vu des cinq premiers motifs. Ce qui le tient : **aucune fonction
 //!    de production ne prend plus la clé à part** (#1130), sauf `for_actor`
-//!    (motif 4) — inventaire clos [`CLES_A_PART`]. Un
-//!    paramètre d'un autre nom que `*api_key_id`, ou d'un alias d'`Option<i64>`,
-//!    lui échapperait.
+//!    (motif 4) — inventaire clos [`CLES_A_PART`]. Lui
+//!    échapperaient un paramètre d'un autre nom que `*api_key_id`, ou d'un alias
+//!    d'`Option<i64>`, et un couple écrit sans alias (`acteur: (i64, Option<i64>)`) :
+//!    le chercher donnerait de faux rouges sur les lignes SQL.
 //! 2. Un fichier de `src` **entièrement** sous `#[cfg(test)]` par un `mod x;` ou
 //!    un `#[path]` de son parent (`pre_upgrade_backup/tests.rs`,
 //!    `kesh-core/src/bank_imports/manual_tests.rs`,

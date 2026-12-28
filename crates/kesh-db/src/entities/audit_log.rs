@@ -232,10 +232,9 @@ impl NewAuditLogEntry {
         }
     }
 
-    /// Constructeur « threadé » pour les call-sites *helper* (catégorie (ii),
-    /// F-OPUS-1) qui ne disposent pas d'un `&CurrentUser` mais reçoivent
-    /// `user_id: i64` + un `actor_api_key_id: Option<i64>` propagé depuis le
-    /// handler appelant. `Some(id)` → [`Self::api_key`], `None` → [`Self::user`].
+    /// L'entrée d'un utilisateur et de sa clé éventuelle, donnés à part. Une
+    /// fonction qui reçoit l'[`Acteur`] écrit par [`Self::par`], la forme à
+    /// préférer : aucune ne prend plus la clé à part (#1130). `Some(id)` → [`Self::api_key`], `None` → [`Self::user`].
     pub fn for_actor(
         user_id: i64,
         actor_api_key_id: Option<i64>,
