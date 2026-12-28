@@ -61,7 +61,15 @@ export class CodesALaDate {
 	charger(date: string | null | undefined): Promise<void> | null {
 		if (!estDateStockable(date)) return null;
 		return untrack(() => {
-			const dejaLa = this.#enVol !== null ? this.#enVol === date : this.etat === 'loaded' && this.date === date;
+			const affichee = this.etat === 'loaded' && this.date === date;
+			const relireAffichee = this.dernierEchec && this.#dateEchouee === date;
+			if (affichee && this.#enVol !== null && this.#enVol !== date && !relireAffichee) {
+				// Retour à la date affichée pendant la lecture d'une autre : la liste est juste, l'autre
+				// réponse est périmée.
+				this.#seq++;
+				this.#enVol = null;
+			}
+			const dejaLa = this.#enVol !== null ? this.#enVol === date : affichee;
 			if (!dejaLa) return this.#lancer(date);
 			// Retour à la date affichée après l'échec d'une autre : la liste est juste, rien n'a échoué.
 			if (this.#enVol === null && this.#dateEchouee !== date) this.dernierEchec = false;

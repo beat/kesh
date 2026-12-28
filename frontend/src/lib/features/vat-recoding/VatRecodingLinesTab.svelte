@@ -170,6 +170,8 @@
 			limit = filtre.limit;
 			refusBorne = null;
 		} catch (err) {
+			// Échec reçu après l'application de l'autre onglet : périmé, comme la page tardive.
+			if (remise !== depart) return;
 			if (isApiError(err) && err.code === 'VAT_RECODING_BEFORE_FIRST_YEAR') {
 				const y = err.details?.firstAssessedYear;
 				refusBorne = typeof y === 'number' && Number.isInteger(y) ? y : null;
@@ -181,7 +183,7 @@
 			} else {
 				erreur = errorMessageOf(err);
 			}
-			if (remise === depart && !page?.firstAssessedYear) ctx.sansResultat('lignes');
+			if (!page?.firstAssessedYear) ctx.sansResultat('lignes');
 		} finally {
 			chargement = false;
 		}

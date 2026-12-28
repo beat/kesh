@@ -752,7 +752,8 @@
 		if (!v || v.codeId === null || (v.activityId ?? null) === null) return false;
 		// Passe ciblée P3 (L2), P4 (L-1) : la liste des codes **de la date** — après un rechargement
 		// échoué, `CodesALaDate` garde `loaded` avec la liste d'une autre date ; `codes.date` ne change
-		// qu'à une réception, il suffit (`dernierEchec` masquerait un signal juste au retour à cette date).
+		// qu'à une réception, il suffit (`dernierEchec` masquerait un signal juste après une relecture
+		// échouée à cette même date).
 		if (statusNow === null || vat.codes.etat !== 'loaded') return false;
 		if (vat.codes.date !== entryDate) return false;
 		if (!vat.codes.liste.some((c) => c.id === v.codeId)) return false;

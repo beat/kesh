@@ -121,6 +121,26 @@ describe('CodesALaDate (81-1d, AC-2)', () => {
 		expect(listMock).toHaveBeenCalledTimes(2);
 	});
 
+	it('retour à la date affichée pendant la lecture d’une autre : rien n’est relu, la réponse tardive est ignorée (#2261)', async () => {
+		const d2 = differe<unknown>();
+		listMock.mockResolvedValueOnce([C(1, '2024-03-01')]).mockReturnValueOnce(d2.promesse).mockRejectedValue(new Error('réseau'));
+		const c = new CodesALaDate();
+		c.charger('2024-03-01');
+		await attendre();
+		c.charger('2023-03-01');
+		expect(c.charger('2024-03-01')).toBeNull();
+		await attendre();
+		expect(listMock).toHaveBeenCalledTimes(2);
+		expect(c.dernierEchec).toBe(false);
+		d2.resoudre([C(2, '2023-03-01')]);
+		await attendre();
+		expect(c.date).toBe('2024-03-01');
+		expect(c.liste.map((x) => x.id)).toEqual([1]);
+		// Rien ne reste en vol : l'autre date se relit.
+		c.charger('2023-03-01');
+		expect(listMock).toHaveBeenCalledTimes(3);
+	});
+
 	it('échec d’une relecture à la date affichée : la redemander garde `dernierEchec`', async () => {
 		listMock.mockResolvedValueOnce([C(1, '2024-03-01')]).mockRejectedValueOnce(new Error('réseau'));
 		const c = new CodesALaDate();

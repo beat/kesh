@@ -22,7 +22,7 @@
 	import { accountCurrency, type AccountResponse } from '$lib/features/accounts/accounts.types';
 	import VatCodeSelect from '$lib/features/vat-codes/VatCodeSelect.svelte';
 	import { proposeVatCode } from '$lib/features/vat-codes/vat-codes.api';
-	import { texteDeValeur } from '$lib/features/vat-codes/vat-code-select';
+	import { codesPourLaDate, texteDeValeur } from '$lib/features/vat-codes/vat-code-select';
 	import type { VatCodeProposal, VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 	import type { VatStatusResponse } from '$lib/features/vat-settings/vat-settings.types';
 	import { accountsForCurrencies, applyLookup, monthOf, newForeign, type LineForeign } from './fx-lines';
@@ -504,7 +504,7 @@
 							idPrefix="vat-assistant"
 							label={i18nMsg('journal-entries-vat-assistant-code', 'Code TVA')}
 							bind:value={() => selectValue, () => {}}
-							codes={reduced}
+							codes={codesPourLaDate(reduced, entryDate)}
 							{kind}
 							{method}
 							jurisdiction={ASSISTANT_JURISDICTION}
