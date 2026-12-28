@@ -57,7 +57,7 @@ use crate::services::acces::{ContexteAcces, Exigence};
 use crate::services::concordance_annuelle::delais_de_l_annee_sur;
 use crate::services::depots_tva::{self, Notice, PeriodeEtDepot, notice};
 use crate::services::paiement_tva::{self, ComparaisonRendue};
-use crate::services::parametres::annee_unique;
+use crate::services::parametres::{annee_unique, refuser_les_inconnus};
 use crate::services::poignees::Lecture;
 
 /// Lire l'échéancier : tous rôles (comme les décomptes déposés) ; jamais servi
@@ -168,6 +168,7 @@ pub async fn echeancier(
     paires: &[(String, String)],
 ) -> Result<Echeancier, AppError> {
     acces.exiger(EXIGENCE_LIRE_ECHEANCIER)?;
+    refuser_les_inconnus(paires, &["year"])?;
     let year = annee_unique(paires)?;
     let aujourd_hui = lecture.aujourd_hui();
     let company_id = acces.company_id();

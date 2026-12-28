@@ -730,9 +730,127 @@ async fn t25_parametres_comme_vat_returns(pool: MySqlPool) {
     let (s, b) = get(&m.c, "/api/v1/vat-calendar").await;
     assert_eq!(s, 400);
     assert_eq!(b["error"]["message"], "year : paramètre requis");
-    // Un paramètre inconnu est ignoré.
-    let (s, _) = get(&m.c, "/api/v1/vat-calendar?year=2027&inconnu=1").await;
-    assert_eq!(s, 200);
+    // Un paramètre inconnu est refusé et nommé, avant `year` (#2019).
+    for q in ["year=2027&inconnu=1", "inconnu=1"] {
+        let (s, b) = get(&m.c, &format!("/api/v1/vat-calendar?{q}")).await;
+        assert_eq!(s, 400, "{q}");
+        assert_eq!(b["error"]["message"], "paramètre « inconnu » inconnu");
+    }
+}
+
+/// #2019 — **toute** route de TVA qui lit une requête refuse un paramètre
+/// inconnu en `400 VALIDATION_ERROR` JSON, le nomme, et n'écrit rien. La
+/// lecture sans ce paramètre n'est pas un `400` : c'est bien lui qui est refusé.
+/// La table se compare au code : une route neuve qui lit une requête la fait
+/// rougir tant qu'elle n'y est pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_routes_de_tva_refusent_un_parametre_inconnu(pool: MySqlPool) {
+    use reqwest::Method;
+    let m = monter(
+        &pool,
+        "2027-09-01T08:00:00Z",
+        &[effective_trimestrielle(2027)],
+    )
+    .await;
+    let compte = m.c.tva_due;
+    let lectures = [
+        "vat-rates?date=2027-01-15".to_string(),
+        "vat-codes?date=2027-01-15".to_string(),
+        format!("vat-codes/proposal?accountId={compte}&date=2027-01-15"),
+        "vat-activities?includeInactive=true".to_string(),
+        "vat-activities/shares?year=2027".to_string(),
+        "vat-settings/status?date=2027-01-15".to_string(),
+        "vat-periods/2027/1/form/export?format=csv".to_string(),
+        "vat-periods/2027/1/xml?submissionType=1".to_string(),
+        "vat-returns?year=2027&period=1".to_string(),
+        "vat-returns/annual-reconciliation?year=2027".to_string(),
+        "vat-returns/999999/settlement?date=2027-01-15".to_string(),
+        "vat-calendar?year=2027".to_string(),
+        "vat-instalments?year=2027".to_string(),
+        "vat-recoding/lines?from=2027-01-01&to=2027-01-31".to_string(),
+        "vat-recoding/pairings?from=2027-01-01&to=2027-01-31".to_string(),
+    ];
+    let inscription = json!({ "registeredFrom": "2030-01-01", "vatNumber": "CHE109322551" });
+    let mut inscription_versionnee = inscription.clone();
+    inscription_versionnee["version"] = json!(0);
+    let annee = json!({ "method": "effective", "periodicity": "quarterly",
+        "consideration": "agreed" });
+    let id: i64 = sqlx::query_scalar("SELECT MIN(id) FROM vat_registrations")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let gestes = [
+        (
+            Method::POST,
+            "vat-settings/registrations".to_string(),
+            inscription,
+        ),
+        (
+            Method::PUT,
+            format!("vat-settings/registrations/{id}"),
+            inscription_versionnee,
+        ),
+        (
+            Method::DELETE,
+            format!("vat-settings/registrations/{id}"),
+            json!({ "version": 0 }),
+        ),
+        (Method::PUT, "vat-settings/years/2028".to_string(), annee),
+        (
+            Method::DELETE,
+            "vat-settings/years/2027".to_string(),
+            json!({ "version": 0 }),
+        ),
+    ];
+    // La table couvre tout le code : un site `Query<…>` par handler.
+    let dossier = concat!(env!("CARGO_MANIFEST_DIR"), "/src/routes");
+    let sites: usize = std::fs::read_dir(dossier)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            let nom = p.file_name().unwrap().to_str().unwrap();
+            nom.starts_with("vat") && nom.ends_with(".rs")
+        })
+        .map(|p| {
+            std::fs::read_to_string(p)
+                .unwrap()
+                .lines()
+                .map(str::trim_start)
+                .filter(|l| l.starts_with("query: Result<Query<") || l.starts_with("Query("))
+                .count()
+        })
+        .sum();
+    assert_eq!(
+        sites,
+        lectures.len() + gestes.len(),
+        "une route de TVA lit une requête sans être dans cette table"
+    );
+
+    for chemin in &lectures {
+        let (s, b) = get(&m.c, &format!("/api/v1/{chemin}")).await;
+        assert_ne!(s, 400, "témoin {chemin} : {b}");
+    }
+    let traces = "SELECT COUNT(*) FROM audit_log";
+    let avant: i64 = sqlx::query_scalar(traces).fetch_one(&pool).await.unwrap();
+    let mut appels: Vec<(Method, String, Value)> = lectures
+        .iter()
+        .map(|c| (Method::GET, format!("{c}&zzz=1"), json!({})))
+        .collect();
+    appels.extend(
+        gestes
+            .into_iter()
+            .map(|(v, c, corps)| (v, format!("{c}?zzz=1"), corps)),
+    );
+    for (verbe, chemin, corps) in appels {
+        let (s, b) = envoyer(&m.c, verbe.clone(), &format!("/api/v1/{chemin}"), corps).await;
+        assert_eq!(
+            (s, code_erreur(&b), b["error"]["message"].as_str()),
+            (400, "VALIDATION_ERROR", Some("paramètre « zzz » inconnu")),
+            "{verbe} {chemin} : {b}"
+        );
+    }
+    let apres: i64 = sqlx::query_scalar(traces).fetch_one(&pool).await.unwrap();
+    assert_eq!(apres, avant, "un refus n'écrit rien, pas même une trace");
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

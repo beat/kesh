@@ -126,6 +126,8 @@ Toutes les requêtes sont **automatiquement restreintes à la company de la clé
 
 Une expiration de clé se lit en UTC et a la même borne haute (`9999-12-31T23:59:59-05:00` est refusée). Un relevé importé dont une date sort de la plage est refusé comme une date invalide de son format.
 
+⚠️ **Un paramètre de requête inconnu est refusé par les routes de TVA** *(depuis la prochaine release planifiée ; ignoré en silence auparavant)* : `400` JSON `VALIDATION_ERROR`, message « paramètre « x » inconnu », rien n'est écrit. Sont concernées celles qui lisent une requête : `GET /vat-rates`, `/vat-codes`, `/vat-codes/proposal`, `/vat-activities`, `/vat-activities/shares`, `/vat-settings/status`, `/vat-periods/{year}/{period}/form/export` et `…/xml`, `/vat-returns`, `/vat-returns/annual-reconciliation`, `/vat-returns/{id}/settlement`, `/vat-calendar`, `/vat-instalments`, `/vat-recoding/lines` et `/vat-recoding/pairings`, et les créations, modifications et suppressions de `/vat-settings/registrations` et `/vat-settings/years/{year}` (un `dryrun=true` mal écrit y enregistrait pour de bon). Les autres routes ignorent toujours un paramètre qu'elles ne lisent pas.
+
 ---
 
 ## 6. Exemples
@@ -4988,7 +4990,7 @@ refuse rien et n'écrit rien.
 **Paramètres** : `year`, requis, une seule fois, de 1000 à 9999 ; sinon `400 VALIDATION_ERROR`
 avec les messages de `GET /vat-returns` (« year : paramètre requis », « year : le paramètre ne
 peut être donné qu'une fois », « year : « abc » n'est pas une année de 1000 à 9999 »). Un
-paramètre inconnu est ignoré.
+paramètre inconnu est refusé (§ 5, *depuis la prochaine release planifiée* ; ignoré auparavant).
 
 **Réponse** (`200`, montants en chaînes au centime, dates `AAAA-MM-JJ`) :
 

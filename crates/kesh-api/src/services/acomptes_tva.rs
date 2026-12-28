@@ -44,7 +44,7 @@ use crate::errors::AppError;
 use crate::services::acces::{ContexteAcces, Exigence};
 use crate::services::depots_tva::{self, Notice, notice};
 use crate::services::paiement_tva;
-use crate::services::parametres::annee_unique;
+use crate::services::parametres::{annee_unique, refuser_les_inconnus};
 use crate::services::poignees::Lecture;
 
 /// Lire les acomptes : tous rôles (comme les décomptes déposés) ; jamais servi
@@ -416,6 +416,7 @@ pub async fn acomptes_de_l_annee(
     paires: &[(String, String)],
 ) -> Result<AcomptesDeLAnnee, AppError> {
     acces.exiger(EXIGENCE_LIRE_ACOMPTES)?;
+    refuser_les_inconnus(paires, &["year"])?;
     let year = annee_unique(paires)?;
     let aujourd_hui = lecture.aujourd_hui();
     let company_id = acces.company_id();

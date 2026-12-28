@@ -275,9 +275,9 @@ async fn list_vat_rates_consultation_role_returns_200(pool: MySqlPool) {
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn list_vat_rates_query_param_companyid_ignored(pool: MySqlPool) {
-    // Défense en profondeur : si quelqu'un ajoute par erreur un `Query<...>`
-    // au handler plus tard, ce test détectera la régression de scoping.
+async fn list_vat_rates_query_param_companyid_refused(pool: MySqlPool) {
+    // Défense en profondeur : la société vient de la session, jamais d'un
+    // paramètre ; depuis #2019 il est refusé, non ignoré.
     let app = spawn_app(pool.clone()).await;
     let company_a = create_company(&pool, "CompA").await;
     let company_b = create_company(&pool, "CompB").await;
@@ -292,14 +292,9 @@ async fn list_vat_rates_query_param_companyid_ignored(pool: MySqlPool) {
         .send()
         .await
         .expect("send");
-    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.status(), 400);
     let body: Value = resp.json().await.unwrap();
-    let arr = body.as_array().unwrap();
-    assert_eq!(
-        arr.len(),
-        4,
-        "query param companyId should be ignored — scope reste celui du JWT (CompA)"
-    );
+    assert_eq!(body["error"]["message"], "paramètre « companyId » inconnu");
 }
 
 // ---------------------------------------------------------------------------

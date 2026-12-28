@@ -66,7 +66,7 @@ const CODE_MAX_LEN: usize = 16;
 
 /// Query params de `GET /api/v1/vat-codes`.
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ListVatCodesQuery {
     /// `true` : codes actifs et inactifs ; `false` ou absent : actifs seuls.
     /// Reçu en chaîne pour qu'une autre valeur rende `400 VALIDATION_ERROR`
@@ -737,7 +737,7 @@ pub(crate) async fn response_in_tx(
 /// Query params de `GET /api/v1/vat-codes/proposal`, reçus en chaînes et
 /// analysés à la main pour que le refus nomme le paramètre.
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProposalQuery {
     #[serde(default)]
     pub account_id: Option<String>,
