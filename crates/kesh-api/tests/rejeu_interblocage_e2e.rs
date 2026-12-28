@@ -1112,8 +1112,8 @@ async fn transaction_bancaire_en_attente(
 
 /// ⛔ **Le seul test dynamique de la famille `AppError` avec verrou nommé**
 /// (Story 15-5e2, finding F6-1) : 1213 levé sous le verrou nommé du compte
-/// bancaire, converti par le `match` de `post_manual_once`, `RELEASE_LOCK`
-/// par `with_account_lock`, `rollback`, nouvelle tentative.
+/// bancaire, `rollback` puis `RELEASE_LOCK` par `with_account_lock_past_commit`,
+/// converti par le `match` de `post_manual_once`, nouvelle tentative.
 ///
 /// Montage **avec projet** : la route prend l'exercice `FOR UPDATE` (étape 6)
 /// **puis** la sentinelle `companies` (étape 6bis, `validate_taggable_in_tx`).

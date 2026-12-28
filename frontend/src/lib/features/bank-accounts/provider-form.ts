@@ -1,5 +1,5 @@
 /**
- * Epic de solde, lot 1C (#1535, #1540, #1543, #1544) — l'état des champs de prestataire du
+ * Story 121-3 (#1535, #1540, #1543, #1544) — l'état des champs de prestataire du
  * formulaire des comptes bancaires, **un seul modèle** hors du composant.
  *
  * Le formulaire ne garde que deux choses : ce que le compte modifié **porte** (valeur enregistrée)

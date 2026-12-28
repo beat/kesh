@@ -1,8 +1,15 @@
 //! Advisory lock per bank account (Story 8-4 §mutex-account).
 //!
-//! Helper [`with_account_lock`] acquiert un advisory lock MariaDB
-//! `GET_LOCK('reconcile:{base}:{company_id}:{bank_account_id}', timeout_secs)`
-//! pour serializer les flows accept/reject sur le même compte bancaire.
+//! Un verrou nommé MariaDB,
+//! `GET_LOCK('reconcile:{base}:{company_id}:{bank_account_id}', timeout_secs)`,
+//! met en file les gestes sur le même compte bancaire.
+//!
+//! **Quelle fonction prendre** : un geste qui écrit prend
+//! [`with_account_lock_past_commit`] (ou [`with_account_locks_past_commit`]
+//! pour plusieurs comptes), qui rend le verrou **après** le commit.
+//! [`with_account_lock`] le rend avant : celui qui attendait peut lire avant le
+//! commit de l'appelant. Elle ne convient que si la transaction d'écriture est
+//! conclue dans la fermeture (`bank_imports.rs`).
 //!
 //! ⚠️ **Le nom de la base fait partie de la clé, et il n'y est pas par
 //! esthétique — c'est la cause racine de la KF-038 (#228).**
@@ -39,23 +46,9 @@
 //! `RELEASE_LOCK` raté. Avant, la connexion revenait au pool en le tenant, et le
 //! compte restait bloqué jusqu'à la fermeture de cette connexion.
 //!
-//! **HP3-1 + HP4-1 + HP5-1 — caller pattern** : sur
-//! `Err(LockReleaseFailed)`, le handler **DOIT** :
-//!
-//! ```ignore
-//! match with_account_lock(&mut tx_outer, ...).await {
-//!     Ok(result) => result,
-//!     Err(ReconciliationError::LockReleaseFailed { bank_account_id, .. }) => {
-//!         drop(tx_outer); // Drop impl rollback + retour pool
-//!         return Err(AppError::ReconciliationLockReleaseFailed { bank_account_id });
-//!     }
-//!     Err(e) => return Err(map_reconciliation_error(e)),
-//! }
-//! ```
-//!
-//! **Anti-patterns** : `pool.close().await` (ferme TOUT le pool, outage),
-//! `connection.detach()` (méthode sur PoolConnection inaccessible via
-//! `&mut Transaction`), `tx_outer.rollback().await` (redondant avec Drop).
+//! Sur `Err(LockReleaseFailed)`, que seules [`with_account_lock`] et
+//! [`with_account_locks`] rendent, l'appelant abandonne sa transaction (`drop`
+//! suffit). Ne pas appeler `pool.close()`, qui ferme tout le pool.
 
 use sqlx::Connection;
 
@@ -299,6 +292,38 @@ where
     // Échec journalisé par `release_all`.
     let _ = release_all(conn, &held).await;
     result
+}
+
+/// [`with_account_locks_past_commit`] pour **un** compte et un geste qui commite
+/// dès qu'il réussit : les gestes de la réconciliation. Un geste qui attendait
+/// le verrou voit ce que `f` a écrit ; avec [`with_account_lock`], il pouvait
+/// lire avant le commit de l'appelant et passer une seconde écriture.
+///
+/// Un commit refusé sort en [`ReconciliationError::Database`].
+pub async fn with_account_lock_past_commit<F, T>(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    bank_account_id: i64,
+    timeout_secs: u32,
+    f: F,
+) -> Result<T, ReconciliationError>
+where
+    F: AsyncFnOnce(&mut sqlx::Transaction<'_, sqlx::MySql>) -> Result<T, ReconciliationError>,
+{
+    let done = with_account_locks_past_commit(
+        conn,
+        company_id,
+        &[bank_account_id],
+        timeout_secs,
+        async move |tx| f(tx).await.map(Some),
+    )
+    .await?;
+    // `f` réussie rend toujours `Some` : `None` ne vient que d'un défaut d'ici.
+    done.ok_or_else(|| {
+        ReconciliationError::Database(sqlx::Error::Protocol(
+            "geste réussi sans résultat sous le verrou du compte".to_string(),
+        ))
+    })
 }
 
 /// `f` dans une transaction ouverte sur `conn` et conclue ici : commit sur

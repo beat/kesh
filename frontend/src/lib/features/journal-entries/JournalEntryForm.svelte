@@ -305,13 +305,14 @@
 						? [l.foreign.side, l.foreign.amount, l.foreign.rate, l.foreign.chfError && l.foreign.chfEntry]
 						: [l.debit, l.credit],
 					l.vat?.codeId ?? null,
-					l.vat?.baseAmount ?? null
+					l.vat?.baseAmount ?? null,
+					l.vat?.activityId ?? null
 				])
 		]);
 	}
 	/* svelte-ignore state_referenced_locally */
 	const loadedForm = formValues();
-	// Solde 1E (#1317) — quitter la page (lien « Conversion », menu, *Retour*) avec une saisie
+	// Story 121-5 (#1317) — quitter la page (lien « Conversion », menu, *Retour*) avec une saisie
 	// en cours demande confirmation. Une écriture enregistrée (J3) ne retient plus rien.
 	guardUnsavedChanges({
 		isDirty: () => phase !== 'J3' && (assistantHasInput || formValues() !== loadedForm),
@@ -949,7 +950,7 @@
 	/** Refus FX sans ligne (exercice mono-devise, deux devises…), affiché au pied. */
 	let formRefusal = $state<string | null>(null);
 	/**
-	 * Solde 1E (#1314) — l'envoi abandonné parce que la réponse attendue (cours,
+	 * Story 121-5 (#1314) — l'envoi abandonné parce que la réponse attendue (cours,
 	 * code TVA) a rendu l'écriture incomplète ou déséquilibrée. Effacé dès que
 	 * l'écriture peut repartir.
 	 */
@@ -1164,7 +1165,7 @@
 	/** Story 107-2 : intitulés de colonne, réemployés par le nom accessible des champs en devise. */
 	const colDebitLabel = $derived(i18nMsg('journal-entry-form-col-debit', 'Débit'));
 	const colCreditLabel = $derived(i18nMsg('journal-entry-form-col-credit', 'Crédit'));
-	/** Solde 1E (#1316) : « Cours, ligne 2 (compte) », un nom distinct pour chaque champ d'une ligne. */
+	/** Story 121-5 (#1316) : « Cours, ligne 2 (compte) », un nom distinct pour chaque champ d'une ligne. */
 	function lineFieldLabel(field: string, i: number): string {
 		const a = accounts.find((x) => x.id === lines[i].accountId);
 		return i18nMsg('journal-entries-line-field-label', '{ $field }, ligne { $line } ({ $account })', {

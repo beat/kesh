@@ -2459,6 +2459,7 @@ provider-select-all = Select all
 provider-select-none = Deselect all
 provider-accept = Accept the selection
 provider-accept-progress = Batch { $current } of { $total }
+provider-accept-conflict = A bank account changed during acceptance: no proposal in this batch was saved. Check the review again, then accept once more.
 provider-review-same-amount-badge = Identical amount
 provider-review-same-amount-received = An identical amount ({ $amount }) dated { $date } is already booked on { $account } (entry no. { $entry }). Check that it is not this transaction before accepting it.
 provider-col-date = Date

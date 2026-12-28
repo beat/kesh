@@ -385,7 +385,7 @@ describe('ConversionAssistant', () => {
 		expect(screen.queryByTestId('conversion-credit-fee-error-0')).toBeNull();
 	});
 
-	// ----- Solde 1E (#1312) : un refus de cours offre ses gestes, comme au formulaire -----
+	// ----- Story 121-5 (#1312) : un refus de cours offre ses gestes, comme au formulaire -----
 
 	const rate = (side: 'debit' | 'credit') =>
 		(screen.getByTestId(`conversion-${side}-rate`) as HTMLInputElement).value;

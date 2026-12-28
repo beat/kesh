@@ -2459,6 +2459,7 @@ provider-select-all = Alle ankreuzen
 provider-select-none = Alle abwählen
 provider-accept = Auswahl akzeptieren
 provider-accept-progress = Paket { $current } von { $total }
+provider-accept-conflict = Ein Bankkonto hat sich während der Annahme geändert: Kein Vorschlag dieses Pakets wurde gespeichert. Prüfen Sie die Liste erneut und akzeptieren Sie dann noch einmal.
 provider-review-same-amount-badge = Gleicher Betrag
 provider-review-same-amount-received = Ein gleicher Betrag ({ $amount }) vom { $date } ist bereits auf { $account } verbucht (Buchung Nr. { $entry }). Prüfen Sie vor dem Akzeptieren, dass es sich nicht um diesen Vorgang handelt.
 provider-col-date = Datum

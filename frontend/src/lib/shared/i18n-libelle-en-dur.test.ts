@@ -752,11 +752,11 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // Réunion de la v0.31.0 (264) et des Epics 41, 86, 87 et 115 (308) : les deux côtés gardés ; **311**, `conforme` **284**,
 // `ecartee` **27**, relevés par la garde (« expected 311 to be +0 »).
 // Relecture de l'Epic 115 : + `tooLongText` et `sendingText` = **310** sur sa branche ; **313**, `conforme` **286** ici, relevés par la garde.
-// Epic de solde, lot 1C : 264 + 2 = **266** — `stripeCategoryLabel` (`stripe-labels.ts`, rend `''` sans catégorie :
+// Story 121-3 : 264 + 2 = **266** — `stripeCategoryLabel` (`stripe-labels.ts`, rend `''` sans catégorie :
 // `ecartee` **27**) et `bankAccountsLinkLabel` (`provider-labels.ts`, par `i18nMsg` : `conforme` **239**).
-// Solde 1E (2026-12-28, écrans en devise) : **267**, `conforme` **241**, relevés par la garde (« expected 267 to be 264 »).
-// Réunion des lots 1C et 1E : les deux côtés gardés, relevé par la garde.
-// Reprise de la 0.32.0 dans l'epic de solde : les deux côtés gardés ; 313 + 5 = **318**, `conforme` **290**, `ecartee` **28**, relevés par la garde.
+// Story 121-5 (2026-12-28, écrans en devise) : **267**, `conforme` **241**, relevés par la garde (« expected 267 to be 264 »).
+// Réunion des Stories 121-3 et 121-5 : les deux côtés gardés, relevé par la garde.
+// Reprise de la 0.32.0 dans l'Epic 121 : les deux côtés gardés ; 313 + 5 = **318**, `conforme` **290**, `ecartee` **28**, relevés par la garde.
 const CANDIDATES_ATTENDUES = 318;
 
 /** Les trois délimiteurs de littéral en JS/TS. */

@@ -1,4 +1,4 @@
-// Solde 1E (#1317) — quitter le formulaire d'écriture avec une saisie en cours (lien
+// Story 121-5 (#1317) — quitter le formulaire d'écriture avec une saisie en cours (lien
 // « Conversion », menu, *Retour*) demande confirmation, par la garde partagée.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';

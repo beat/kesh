@@ -4,7 +4,7 @@ import { authState } from '$lib/app/stores/auth.svelte';
 
 export const ssr = false;
 
-// Solde 1E (#1318) — l'assistant Conversion passe des écritures : il est réservé à
+// Story 121-5 (#1318) — l'assistant Conversion passe des écritures : il est réservé à
 // l'Administrateur et au Comptable ; la Consultation retourne à la liste des écritures. Le serveur
 // refuse aussi en `403`.
 export function load() {

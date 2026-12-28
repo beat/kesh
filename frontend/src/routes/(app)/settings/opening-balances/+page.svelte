@@ -207,7 +207,7 @@
 	let completeError = $state<string | null>(null);
 
 	/**
-	 * Solde 1E (#1315) — la ligne refusée est retouchée : son refus, et le même message
+	 * Story 121-5 (#1315) — la ligne refusée est retouchée : son refus, et le même message
 	 * répété au pied, ne valent plus. Une autre ligne retouchée ne l'efface pas.
 	 */
 	function clearRefusal(grid: 'grid' | 'complement', accountId: number) {

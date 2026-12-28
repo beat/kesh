@@ -151,7 +151,7 @@ describe('coque (app) — rôle, menu utilisateur et barre latérale traduits (#
 	});
 });
 
-describe('coque (app) — *Quitter sans enregistrer* vers la même route (relecture du lot 1E, M1)', () => {
+describe('coque (app) — *Quitter sans enregistrer* vers la même route (relecture de la Story 121-5, M1)', () => {
 	it('la page est remontée : la saisie ne survit pas', async () => {
 		document.body.innerHTML = '';
 		resetUnsavedChangesForTests();

@@ -403,7 +403,7 @@ impl EngineProposal for StripeProposal {
 ///
 /// Le compte de versement n'est pas gardé par `ensure_open_in_tx` : aucune
 /// ligne ne lui est rattachée (seule l'écriture touche son compte du plan).
-/// Le lot en tient le verrou nommé (`with_account_locks` : il exclut un
+/// Le lot en tient le verrou nommé (`with_account_locks_past_commit` : il exclut un
 /// import, une acceptation ou un rattachement concurrents sur ce compte), mais
 /// les routes de clôture, d'archivage et de réglage du compte ne le prennent
 /// pas : la lecture d'ici (`find_by_id_in_tx`), non verrouillante, est

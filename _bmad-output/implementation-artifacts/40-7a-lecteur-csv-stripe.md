@@ -236,7 +236,7 @@ P2 ciblée (Haiku) sur `3bcaf532` : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 2 LOW (`kesh-g
 
 ## Limite connue : numéro de ligne après une ligne vide
 
-*(Annoté le 2026-12-28, story `solde-1a` : les deux limites de cette section sont levées. #1611 : le numéro cité est celui du fichier, lignes vides comprises ; le test `line_after_a_blank_line_takes_the_blank_line_number` est remplacé par `a_cited_line_is_the_one_of_the_file`. #1612 : au-delà de cent, les erreurs rendues sont celles des premières lignes fautives du fichier. Le texte qui suit vaut pour le 2026-11-20.)*
+*(Annoté le 2026-12-28, story `121-1` : les deux limites de cette section sont levées. #1611 : le numéro cité est celui du fichier, lignes vides comprises ; le test `line_after_a_blank_line_takes_the_blank_line_number` est remplacé par `a_cited_line_is_the_one_of_the_file`. #1612 : au-delà de cent, les erreurs rendues sont celles des premières lignes fautives du fichier. Le texte qui suit vaut pour le 2026-11-20.)*
 
 Le crate `csv` donne à un enregistrement qui suit une ligne vide au milieu du fichier le numéro de cette ligne vide : l'erreur est rapportée une ligne trop tôt par ligne vide précédente. Limite partagée avec PayPal et Wise (documentée dans `read_records`, `csv/by_name.rs`, branche `epic/39-wise`) ; le lecteur ne la contourne pas, sur décision du coordinateur. Tenue par le test ci-dessus ; les lignes vides de fin de fichier ne comptent pas. Issue à ouvrir avec l'accord du responsable de l'epic (même liste que la dette ci-dessous), commune aux trois lecteurs ; le test `line_after_a_blank_line_takes_the_blank_line_number` fige ce comportement pour qu'une correction future se voie.
 

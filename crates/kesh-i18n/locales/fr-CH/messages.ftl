@@ -2551,6 +2551,7 @@ provider-select-all = Tout cocher
 provider-select-none = Tout décocher
 provider-accept = Accepter la sélection
 provider-accept-progress = Lot { $current } sur { $total }
+provider-accept-conflict = Un compte bancaire a changé pendant l’acceptation : aucune proposition de ce lot n’a été enregistrée. Relisez la revue, puis acceptez de nouveau.
 provider-review-same-amount-badge = Montant identique
 provider-review-same-amount-received = Un montant identique ({ $amount }), du { $date }, est déjà comptabilisé sur { $account } (écriture n° { $entry }). Vérifiez qu’il ne s’agit pas de cette opération avant de l’accepter.
 provider-col-date = Date

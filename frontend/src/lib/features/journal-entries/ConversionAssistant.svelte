@@ -114,13 +114,13 @@
 	onDestroy(() => {
 		destroyed = true;
 	});
-	/** Solde 1E (#1314) : l'attente d'un cours a rendu la saisie non passable, rien n'est parti. */
+	/** Story 121-5 (#1314) : l'attente d'un cours a rendu la saisie non passable, rien n'est parti. */
 	let changedWhileWaiting = $state(false);
 	$effect(() => {
 		if (plan.kind === 'ready') changedWhileWaiting = false;
 	});
 	/**
-	 * Solde 1E (#1312) — le refus de cours d'une colonne, et ses gestes, comme au formulaire
+	 * Story 121-5 (#1312) — le refus de cours d'une colonne, et ses gestes, comme au formulaire
 	 * d'écriture : `not-afc` (reprendre le cours attendu, s'il y en a un, ou garder le sien),
 	 * `unavailable` (récupérer le mois, ou garder le sien). Effacé à toute retouche de la colonne.
 	 */

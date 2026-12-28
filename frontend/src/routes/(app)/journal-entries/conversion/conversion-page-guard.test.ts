@@ -1,4 +1,4 @@
-// Solde 1E (#1318) — l'adresse `/journal-entries/conversion` renvoie un rôle sans droit d'écriture à la
+// Story 121-5 (#1318) — l'adresse `/journal-entries/conversion` renvoie un rôle sans droit d'écriture à la
 // liste des écritures, sans message. Modèle : `supplier-invoices/new/new-page-guard.test.ts`.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 

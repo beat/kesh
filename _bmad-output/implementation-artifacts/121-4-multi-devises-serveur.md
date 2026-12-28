@@ -1,8 +1,8 @@
-# Solde, lot 1D : multi-devises, côté serveur
+# Story 121-4 : multi-devises, côté serveur
 
 Status: review
 
-*Lot de l'epic de solde, code lu à `2e3df367f` (`main`, version 0.31.0). Douze issues : onze corrigées, une retirée (traitée dans un autre epic). Ni migration, ni route, ni champ, ni code d'erreur nouveau ; `POST /paypal/accept` et `POST /wise/accept` peuvent rendre un code qu'ils ne rendaient pas (Relecture P1, L3).*
+*Lot de l'Epic 121, code lu à `2e3df367f` (`main`, version 0.31.0). Douze issues : onze corrigées, une retirée (traitée dans un autre epic). Ni migration, ni route, ni champ, ni code d'erreur nouveau ; `POST /paypal/accept` et `POST /wise/accept` peuvent rendre un code qu'ils ne rendaient pas (Relecture P1, L3).*
 
 ## Issues et verdicts
 

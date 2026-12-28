@@ -1717,10 +1717,10 @@ pub async fn rejudge<'a>(
 /// concurrents sur ce compte ; un geste sur l'autre côté (la réception)
 /// attend aussi, si son compte est lié à la contrepartie que la proposition écrit
 /// (#1851, [`EngineProposal::counterparty_ledgers`]), et voit l'écriture : le
-/// lot ne rend ses verrous qu'après son commit. Restent un geste de la
-/// réconciliation générique passé **le premier** (il rend le sien avant son
-/// commit, `with_account_lock`) et une réception sur un compte qui n'est pas
-/// celui de la contrepartie : angles morts assumés. De
+/// lot ne rend ses verrous qu'après son commit, et les gestes de la
+/// réconciliation générique de même (`with_account_lock_past_commit`). Reste
+/// une réception sur un compte qui n'est pas celui de la contrepartie : angle
+/// mort assumé. De
 /// même pour la paire d'une conversion (autre solde, verrou non tenu par le
 /// lot) : un rattachement ou une annulation concurrents de la paire entre la
 /// présélection et la lecture de ses liens peut changer le nom de l'autre

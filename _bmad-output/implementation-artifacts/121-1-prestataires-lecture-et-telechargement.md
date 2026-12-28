@@ -1,8 +1,8 @@
-# Solde, lot 1A : prestataires, lecture des fichiers et téléchargement
+# Story 121-1 : prestataires, lecture des fichiers et téléchargement
 
 Status: review
 
-*Lot de l'epic de solde (défauts P3 et P4 de nos epics), parti de `main` `2e3df367f` (v0.31.0). Neuf issues lues au code avant toute correction : six corrigées, une retirée (traitée dans un autre epic), deux sorties du lot. Ni migration, ni route, ni champ de réponse, ni code d'erreur neufs.*
+*Lot de l'Epic 121 (défauts P3 et P4 de nos epics), parti de `main` `2e3df367f` (v0.31.0). Neuf issues lues au code avant toute correction : six corrigées, une retirée (traitée dans un autre epic), deux sorties du lot. Ni migration, ni route, ni champ de réponse, ni code d'erreur neufs.*
 
 ## Issues
 

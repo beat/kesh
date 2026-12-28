@@ -1,4 +1,4 @@
-# Solde, lot 1E : multi-devises, écrans
+# Story 121-5 : multi-devises, écrans
 
 Status: review
 
@@ -56,6 +56,13 @@ Essais au commit `4d4bc39e1`, essais ciblés seulement :
 - `exchange-rates.spec.ts` : mention sur une ligne et date dessous (#1286).
 - Captures : saisie en devise (message au pied, dialogue de sortie) ; Conversion (refus de cours et ses boutons, conversion abandonnée) ; Cours de change (case corrigée) ; règle d'affectation (liste des comptes) ; grand livre d'un compte en devise ; dialogue de sortie pendant une issue inconnue.
 - Figure du manuel à refaire : `docs/manual/fr/screenshots/md-afc-corrige.png` montre l'ancienne mention sur trois lignes (#1286).
+
+## Après la reprise de la 0.32.0
+
+Relecture des interactions avec l'Epic 120 et les epics 41, 86, 87 et 115 (0/0/1/2) :
+
+- **M1, corrigée** : la garde de #1317 ne relevait pas l'activité d'une ligne d'exportation, ajoutée par la 86-3b. Cette seule modification se perdait à la sortie de la page, sans dialogue. Test « en modification, l'activité seule changée retient la sortie de la page » (`JournalEntryForm.vat.test.ts`), rouge sans la correction, vert avec.
+- Les deux LOW portent sur les commentaires des verrous (121-2), corrigés.
 
 ## Limites
 

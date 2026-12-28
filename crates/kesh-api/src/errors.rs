@@ -2282,7 +2282,7 @@ pub enum AppError {
     /// avec code `FISCAL_YEAR_CLOSED`). Le variant reconciliation
     /// utilise `entry_date: NaiveDate` (pas String) cohérent avec
     /// `ReconciliationError::FiscalYearClosed { entry_date }` qui
-    /// remonte directement depuis la closure `with_account_lock`.
+    /// remonte directement depuis la closure `with_account_lock_past_commit`.
     #[error("Exercice fiscal clos pour la date {entry_date}")]
     ReconciliationFiscalYearClosed { entry_date: chrono::NaiveDate },
 

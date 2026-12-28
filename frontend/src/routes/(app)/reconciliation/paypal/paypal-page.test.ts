@@ -250,6 +250,16 @@ describe('page PayPal (Story 38-11d)', () => {
 		expect((await r.findByTestId('paypal-accept-report')).textContent).toContain('1 proposition(s) acceptée(s), 0 refusée(s)');
 	});
 
+	it('un compte bancaire a changé pendant l’acceptation : le message dit que rien n’est enregistré (#1541)', async () => {
+		acceptMock.mockRejectedValue({ code: 'OPTIMISTIC_LOCK_CONFLICT', status: 409, message: 'Conflit de version' });
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('paypal-check-1'));
+		await fireEvent.click(r.getByTestId('paypal-accept'));
+		const texte = (await r.findByTestId('paypal-accept-error')).textContent;
+		expect(texte).toContain('aucune proposition de ce lot n’a été enregistrée');
+		expect(texte).not.toContain('Conflit de version');
+	});
+
 	it('refus de l’acceptation : chacun avec son message', async () => {
 		acceptMock.mockResolvedValue({
 			accepted: [],

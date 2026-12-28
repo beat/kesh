@@ -3741,6 +3741,34 @@ impl Ctx {
         })
     }
 
+    /// `POST /reconciliation/manual` de la transaction `tx` du compte bancaire
+    /// `ba`, en tâche.
+    fn lancer_manuel(
+        &self,
+        ba: i64,
+        tx: i64,
+        contrepartie: i64,
+    ) -> tokio::task::JoinHandle<(u16, Value)> {
+        let (app, jwt) = (self.app.clone(), self.jwt.clone());
+        let corps = json!({
+            "bankAccountId": ba,
+            "bankTransactionId": tx,
+            "counterpartyAccountId": contrepartie,
+        });
+        tokio::spawn(async move {
+            let resp = app
+                .client
+                .post(format!("{}/api/v1/reconciliation/manual", app.base_url))
+                .bearer_auth(jwt)
+                .json(&corps)
+                .send()
+                .await
+                .unwrap();
+            let status = resp.status().as_u16();
+            (status, resp.json::<Value>().await.unwrap_or(Value::Null))
+        })
+    }
+
     /// Un geste générique sur la réception de la banque pendant que l'acceptation
     /// de `v` (transaction `t`) attend : il tient le verrou nommé du compte de la
     /// banque, rattache la réception `depot` à `ecriture`, **commite**, puis rend
@@ -4104,25 +4132,7 @@ async fn m1_acceptation_d_abord_le_rapprochement_manuel_voit_l_ecriture(pool: My
             .await,
             "l'acceptation devait attendre la ligne de la banque"
         );
-        let app = ctx.app.clone();
-        let jwt = ctx.jwt.clone();
-        let corps = json!({
-            "bankAccountId": banque,
-            "bankTransactionId": depot,
-            "counterpartyAccountId": ctx.produit,
-        });
-        let manuel = tokio::spawn(async move {
-            let resp = app
-                .client
-                .post(format!("{}/api/v1/reconciliation/manual", app.base_url))
-                .bearer_auth(jwt)
-                .json(&corps)
-                .send()
-                .await
-                .unwrap();
-            let status = resp.status().as_u16();
-            (status, resp.json::<Value>().await.unwrap_or(Value::Null))
-        });
+        let manuel = ctx.lancer_manuel(banque, depot, ctx.produit);
         assert!(
             attendre_une_requete_en_cours(&pool, &["GET_LOCK"], || manuel.is_finished()).await,
             "le rapprochement manuel devait attendre le verrou du compte"
@@ -4138,6 +4148,68 @@ async fn m1_acceptation_d_abord_le_rapprochement_manuel_voit_l_ecriture(pool: My
                 (sm, m["error"]["code"].as_str()),
                 (409, Some("RECONCILIATION_ALREADY_POSTED_BY_PROVIDER")),
                 "{m}"
+            );
+        }
+    }
+    assert!(
+        secondes.is_empty(),
+        "⛔ {} seconde(s) écriture(s) sur 6 : {secondes:?}",
+        secondes.len()
+    );
+}
+
+/// L'autre sens : `POST /reconciliation/manual` sur la réception passe **le
+/// premier** ; l'acceptation, vue en attente du verrou du compte de la banque,
+/// doit voir l'écriture commitée et refuser. Le geste manuel est retenu par la
+/// ligne de l'exercice, qu'il demande en écrivant.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn m1_rapprochement_manuel_d_abord_l_acceptation_voit_l_ecriture(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let banque = ctx.ba_banque().await;
+    ctx.regle_2302(ctx.banque).await;
+    let mut secondes = Vec::new();
+    for i in 0..6 {
+        let montant = format!("{}.00", 500 + i);
+        let t = ctx
+            .transaction_sur(
+                ctx.ba_chf,
+                &format!("-{montant}"),
+                "2020-03-05",
+                GENERAL,
+                Some(&format!("0TESTINVERSE0000{i}")),
+            )
+            .await;
+        let v = proposition(&ctx.revue().await, t);
+        assert_eq!(v["counterpartyAccountId"], ctx.banque, "{v}");
+        let depot = ctx.autre_cote(banque, &montant, "2020-03-05").await;
+
+        let mut tenue = pool.begin().await.unwrap();
+        sqlx::query("SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE")
+            .bind(ctx.seeded.fiscal_year_id)
+            .fetch_all(&mut *tenue)
+            .await
+            .unwrap();
+        let manuel = ctx.lancer_manuel(banque, depot, ctx.chf);
+        assert!(
+            attendre_une_requete_en_cours(&pool, &["fiscal_years"], || manuel.is_finished()).await,
+            "le rapprochement manuel devait attendre l'exercice"
+        );
+        let acceptation = ctx.lancer(vec![v]);
+        assert!(
+            attendre_une_requete_en_cours(&pool, &["GET_LOCK"], || acceptation.is_finished()).await,
+            "l'acceptation devait attendre le verrou du compte"
+        );
+        tenue.commit().await.unwrap();
+        let (sm, m) = manuel.await.unwrap();
+        assert_eq!(sm, 200, "{m}");
+        let (sa, a) = acceptation.await.unwrap();
+        assert_eq!(sa, 200, "{a}");
+        if a["accepted"] != json!([]) {
+            secondes.push((i, a, m));
+        } else {
+            assert_eq!(
+                a["failed"][0]["errorCode"], "PROVIDER_TRANSACTION_ALREADY_POSTED",
+                "{a}"
             );
         }
     }

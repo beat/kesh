@@ -50,6 +50,7 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import { Button } from '$lib/components/ui/button';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isApiError } from '$lib/shared/utils/api-error';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { todayInZurich } from '$lib/shared/utils/local-date';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
@@ -479,7 +480,11 @@
 				}
 			}
 		} catch (err) {
-			acceptError = errorMessageOf(err);
+			// Le serveur a rejoué le lot trois fois, un compte bancaire changeant à chaque fois : rien n'est écrit (#1541).
+			acceptError =
+				isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT'
+					? i18nMsg('provider-accept-conflict', 'Un compte bancaire a changé pendant l’acceptation : aucune proposition de ce lot n’a été enregistrée. Relisez la revue, puis acceptez de nouveau.')
+					: errorMessageOf(err);
 		} finally {
 			acceptReport = report;
 			batchProgress = null;

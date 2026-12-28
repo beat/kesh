@@ -224,7 +224,7 @@
 	// Story 39-11d (AC-1) — le compte Wise, de même forme que PayPal.
 	let formProvider = $state<ConfigurableProvider | null>(null);
 	/**
-	 * Epic de solde, lot 1C (#1535, #1540, #1543, #1544) — un seul modèle (`provider-form.ts`) : un
+	 * Story 121-3 (#1535, #1540, #1543, #1544) — un seul modèle (`provider-form.ts`) : un
 	 * libellé par prestataire, et pour le compte de frais et le compte de versement, ce que le compte
 	 * modifié porte (`formStored`) et ce que l'utilisateur a choisi. Les valeurs affichées et envoyées
 	 * en sont déduites.
@@ -1578,7 +1578,7 @@
 					data-testid="{prefix}-payout-account"
 				>
 					<option value={null}>{i18nMsg('bank-accounts-labels-not-configured', 'Non configuré')}</option>
-					<!-- Story 40-9 (revue P4 de la 40-7d, L1), lot 1C (#1543, #1544) — les destinations hors de
+					<!-- Story 40-9 (revue P4 de la 40-7d, L1), Story 121-3 (#1543, #1544) — les destinations hors de
 					     la liste : absentes des comptes lus (« introuvable ») ou lues et écartées (nommées,
 					     « non admise »). L'enregistrée reste offerte après un autre choix ; un choix devenu
 					     inadmissible reste affiché. -->

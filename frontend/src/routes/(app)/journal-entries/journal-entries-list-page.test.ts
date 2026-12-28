@@ -485,7 +485,7 @@ describe('liste du journal — liste des comptes en échec (Story 89-8, AC4b)', 
 	});
 });
 
-describe('journal — Ctrl+N pendant une saisie (relecture du lot 1E, M1)', () => {
+describe('journal — Ctrl+N pendant une saisie (relecture de la Story 121-5, M1)', () => {
 	afterEach(() => {
 		adresse.url = new URL('http://localhost/journal-entries');
 	});

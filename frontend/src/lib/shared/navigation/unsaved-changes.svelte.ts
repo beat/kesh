@@ -33,7 +33,7 @@
  * `popstate`. La première navigation qui suit est exemptée, pour toutes les gardes. Les options d'un `goto`
  * d'origine (`replaceState`, `noScroll`…) ne sont pas rejouées.
  *
- * # Même route (relecture P1 du lot 1E, M1)
+ * # Même route (relecture P1 de la Story 121-5, M1)
  *
  * SvelteKit garde le composant quand la navigation reste sur la même route (menu *Écritures* depuis une
  * écriture en création, *Paramètres* depuis *Paramètres*) : la saisie survivrait à *Quitter sans

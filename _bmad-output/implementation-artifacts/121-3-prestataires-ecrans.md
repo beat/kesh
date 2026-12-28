@@ -1,4 +1,4 @@
-# Epic de solde, lot 1C : prestataires et comptes bancaires, écrans
+# Story 121-3 : prestataires et comptes bancaires, écrans
 
 Status: review
 

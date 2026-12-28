@@ -399,7 +399,7 @@ describe('page des comptes bancaires — le compte Stripe (Story 40-7d, AC-1)', 
 		expect(r.queryByTestId('edit-payout-missing')).toBeNull();
 	});
 
-	// Epic de solde, lot 1C — un seul modèle pour le libellé et les deux comptes (`provider-form.ts`).
+	// Story 121-3 — un seul modèle pour le libellé et les deux comptes (`provider-form.ts`).
 	const valeur = (el: HTMLElement) => (el as HTMLInputElement | HTMLSelectElement).value;
 
 	it('le libellé ne passe pas d’un prestataire à l’autre, et revient avec le sien (#1535)', async () => {

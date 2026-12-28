@@ -1,4 +1,4 @@
-# Epic de solde, lot 1B : prestataires, réglages, acceptation et verrous
+# Story 121-2 : prestataires, réglages, acceptation et verrous
 
 Status: review
 
@@ -34,7 +34,7 @@ Les verrous nommés de l'acceptation sont pris sur la connexion avant la transac
 
 ## Gestes et tests
 
-- **#1851.** Un retrait, une règle ou un paiement par carte vers une banque prend aussi le verrou des comptes bancaires de sa contrepartie. La réception de la banque et la proposition ne passent plus en même temps. Un compte lié à la contrepartie après la lecture préalable périme la proposition. Tests : `s1851_*` (trois, dont deux courses), `contreparties_declarees_au_moteur`. Relecture, M1 : le verrou est maintenant rendu après le commit ; la route qui attendait voit l'écriture. Tests : `m1_acceptation_d_abord_…` (deux routes réelles), `verrous_rendus_apres_le_commit`. *Reste* : l'autre sens, voir « À faire après la reprise de main ».
+- **#1851.** Un retrait, une règle ou un paiement par carte vers une banque prend aussi le verrou des comptes bancaires de sa contrepartie. La réception de la banque et la proposition ne passent plus en même temps. Un compte lié à la contrepartie après la lecture préalable périme la proposition. Tests : `s1851_*` (trois, dont deux courses), `contreparties_declarees_au_moteur`. Relecture, M1 : le verrou est maintenant rendu après le commit ; la route qui attendait voit l'écriture. Tests : `m1_acceptation_d_abord_…` (deux routes réelles), `verrous_rendus_apres_le_commit`. L'autre sens : voir « Après la reprise de la 0.32.0 ».
 - **#1541.** Après la dernière écriture, le lot relit sous verrou ses comptes bancaires autres que ceux du prestataire : la destination d'un versement, la banque d'un retrait. Prestataire, compte du plan, type, archivage ou clôture changés : tout est annulé et rejoué sur leur nouvel état, trois fois au plus, puis `409 OPTIMISTIC_LOCK_CONFLICT`. Un changement de nom ne compte pas : rien n'est refusé à tort. Test : `s1541_destination_changee_pendant_l_acceptation`. *Les réglages du compte de prestataire lui-même (compte de frais) sont l'objet de #1493, traitée ailleurs.*
 - **#1477.** À l'acceptation, la vente doit être la seule de l'exercice à porter l'identifiant, et les deux moitiés d'une conversion doivent être seules possibles : la règle que la revue applique déjà. Motifs existants (`entry_changed`, `conversion_pair_changed`). Une vente contre-passée ou une transaction hors de l'exercice ne compte pas. Un cas ambigu se rattache à la main, comme avant. Les ventes se lisent une fois par lot, au début. Tests : `s1477_*` (quatre).
 - **#1542.** Une carte de crédit n'est plus admise comme compte de versement : `reason: credit_card`, sous le code existant. L'acceptation l'a toujours refusée. Un réglage déjà posé ne se rejuge pas au `PUT` qui ne le change pas. Tests : `creer_un_solde_stripe_et_ses_refus`, `destination_devenue_inutilisable_…`, test unitaire de `destination_refusal`.
@@ -42,19 +42,11 @@ Les verrous nommés de l'acceptation sont pris sur la connexion avant la transac
 - **#1570, #1661.** Un libellé trop long abrège son début ; l'identifiant reste entier (`label_keeping_tail`). Un libellé de 200 caractères ou moins ne change pas, et la lecture des identifiants dans les écritures déjà passées n'est pas touchée. Tests : `libelle_au_plafond_garde_l_identifiant` (PayPal, Wise), `s1570_libelle_au_plafond_l_ecriture_reste_reconnue`.
 - **#1614.** Une coupe dans un séparateur n'en laisse pas de reste ; les deux devises d'une conversion, texte libre du fichier, sont bornées à 64 caractères. Le doublon se juge sur l'identifiant et le sens, non sur ce texte. Tests : trois tests unitaires de `wise_imports`.
 
-## À faire après la reprise de main
+## Après la reprise de la 0.32.0 : l'autre sens
 
-Quand la route générique passe **la première**, elle rend son verrou avant son commit : l'acceptation qui attendait peut ne pas voir son écriture et en passer une seconde. Un autre epic récrit `routes/reconciliation.rs` ; il n'est pas touché ici. À passer à `with_account_locks_past_commit` (un seul compte), avec un test de course dans ce sens :
+Les sept gestes de `routes/reconciliation.rs` sous le verrou d'un compte (rapprochement manuel, éclatement, acceptation, rejet, annulation d'un rejet, dé-rapprochement, rattachements) rendent maintenant leur verrou **après** leur commit (`with_account_lock_past_commit`). Une acceptation PayPal, Wise ou Stripe qui attendait voit donc leur écriture. Les imports et la saisie d'un relevé le faisaient déjà (`create_under_account_lock`).
 
-| Route | Fonction | Garde |
-|---|---|---|
-| `POST /reconciliation/manual` | `post_manual_once` | `refuse_if_posted_by_provider` |
-| `POST /reconciliation/split` | `post_split_once` | `refuse_if_posted_by_provider` |
-| `POST /reconciliation/accept` | `accept_once` | `find_posted_by_provider_for_lot` |
-
-À passer aussi, sans cette garde mais avec le même verrou rendu avant le commit : `POST /reconciliation/transactions/{id}/link-entry` (`link_entry_once`, par `locked_link_attempt`, que partage `…/link`). Le rattachement qu'il pose est l'un des faits par lesquels l'acceptation reconnaît une transaction déjà comptabilisée.
-
-Au même moment : retirer l'angle mort écrit à `refuse_if_posted_by_provider` et à `rejudge_writing`, et étendre la note de version aux deux sens.
+Test : `m1_rapprochement_manuel_d_abord_l_acceptation_voit_l_ecriture`. **Il était déjà vert sans le correctif** (6 manches) : au réveil, l'acceptation fait plusieurs requêtes avant sa première lecture utile, et le commit passait devant. La fenêtre était étroite ; le test tient le comportement, il ne prouve pas la course.
 
 ## Essais
 
@@ -71,7 +63,7 @@ Règle du lot : seulement les tests ajoutés ou modifiés, et ceux qui couvrent 
 
 ## Notes de version
 
-- Si vous acceptez une proposition PayPal, Wise ou Stripe et qu'un autre utilisateur traite aussitôt l'autre côté du même virement à la banque, Kesh voit l'écriture déjà passée et n'en crée pas une seconde. Dans l'ordre inverse, à la même seconde, une double écriture reste possible.
+- Si vous acceptez une proposition PayPal, Wise ou Stripe et qu'un autre utilisateur traite aussitôt l'autre côté du même virement à la banque, Kesh voit l'écriture déjà passée et n'en crée pas une seconde. Il en va de même dans l'ordre inverse.
 - Changer, clore ou archiver le compte de versement pendant l'acceptation d'un versement Stripe ne laisse plus passer d'écriture vers l'ancien réglage.
 - Une vente ou une conversion devenue ambiguë depuis la revue n'est plus acceptée : relisez la revue.
 - Une carte de crédit ne peut plus être le compte de versement d'un compte Stripe.

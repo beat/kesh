@@ -1,4 +1,4 @@
-// Epic de solde, lot 1C (#1535, #1540, #1543, #1544) — le modèle des champs de prestataire du
+// Story 121-3 (#1535, #1540, #1543, #1544) — le modèle des champs de prestataire du
 // formulaire des comptes bancaires, seul.
 import { describe, expect, it } from 'vitest';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
