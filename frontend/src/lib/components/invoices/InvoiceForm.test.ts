@@ -82,6 +82,7 @@ import { goto } from '$app/navigation';
 import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 import { pinClock } from '$lib/shared/utils/pin-clock.test-helper';
 import * as contactsApi from '$lib/features/contacts/contacts.api';
+import * as vatSettingsApi from '$lib/features/vat-settings/vat-settings.api';
 import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 
 const MARKER = /Compte invalide/;
@@ -163,6 +164,25 @@ function isDisabled(el: HTMLElement): boolean {
 /** Laisse passer les `$effect` asynchrones (comptes, réglages, TVA, projets). */
 async function settle() {
 	await new Promise((r) => setTimeout(r, 50));
+}
+
+/**
+ * Tient la lecture du statut TVA de la date, que l'envoi attend : la date change, la réponse
+ * ne vient qu'à l'appel de la fonction rendue.
+ */
+async function tenirLaTva(container: HTMLElement): Promise<() => void> {
+	let repondre!: () => void;
+	vi.mocked(vatSettingsApi.getVatStatus).mockImplementationOnce(
+		() =>
+			new Promise((res) => {
+				repondre = () => res({ subject: false, reason: 'not_registered', setting: null } as never);
+			}),
+	);
+	await fireEvent.input(container.querySelector('#invoice-date') as HTMLInputElement, {
+		target: { value: '2026-06-16' },
+	});
+	await settle();
+	return repondre;
 }
 
 beforeEach(() => {
@@ -504,26 +524,19 @@ describe('InvoiceForm — réglages indisponibles (Story 16-1b, passe 1 de revue
 		expect(isDisabled(getByTestId('create-invoice-button'))).toBe(false);
 	});
 
-	it("après un échec de réglages, un clic sur Enregistrer ABOUTIT", async () => {
-		// La garde de la passe 1 débloquait le bouton mais l'enfermement survivait
-		// dans `onSubmit` : `freshSettings.X !== invoiceSettings?.X` avec
-		// `invoiceSettings` à `null` compare à `undefined`, donc TOUJOURS vrai —
-		// tout submit retournait « Rechargez la page ». Le test de la passe 1
-		// s'arrêtait au bouton cliquable, sans jamais vérifier qu'un clic aboutit.
+	it("après un échec de réglages, un clic sur Enregistrer ABOUTIT, sans les relire (#1871)", async () => {
+		// Le brouillon n'écrit rien au journal : le serveur relit les réglages à la
+		// validation. L'écran ne retient donc pas l'envoi pour eux.
 		getInvoiceSettingsMock.mockRejectedValue(new Error('réseau'));
 		updateInvoiceMock.mockResolvedValue({ id: 7 });
 		const { getByTestId } = render(InvoiceForm, { invoice: invoiceWith([null]) });
 		await settle();
 
-		// Le rafraîchissement des réglages dans `onSubmit` réussit cette fois.
-		getInvoiceSettingsMock.mockResolvedValue({
-			defaultReceivableAccountId: 1100,
-			defaultRevenueAccountId: DEFAULT_REVENUE.id,
-		});
 		await fireEvent.click(getByTestId('create-invoice-button'));
 		await settle();
 
-		expect(updateInvoiceMock).toHaveBeenCalled();
+		expect(updateInvoiceMock).toHaveBeenCalledTimes(1);
+		expect(getInvoiceSettingsMock).toHaveBeenCalledTimes(1);
 	});
 });
 
@@ -1324,17 +1337,14 @@ describe('InvoiceForm — le client affiché est celui qui part (v0190-correctio
 		expect(queryByTestId('invoice-form-error')).toBeNull();
 	});
 
-	it('F2 — un texte tapé pendant l’attente des réglages arrête l’envoi', async () => {
-		const { champ, getByTestId } = await monterFacture();
-		let tenir!: (v: unknown) => void;
-		getInvoiceSettingsMock.mockImplementationOnce(
-			() => new Promise((res) => (tenir = res)),
-		);
+	it('F2 — un texte tapé pendant l’attente de la TVA arrête l’envoi', async () => {
+		const { champ, container, getByTestId } = await monterFacture();
+		const repondre = await tenirLaTva(container);
 		await fireEvent.click(getByTestId('create-invoice-button'));
-		// L'envoi attend les réglages ; le champ client est encore éditable.
+		// L'envoi attend la TVA ; le champ client est encore éditable.
 		await fireEvent.input(champ, { target: { value: 'zzz' } });
 		await settle();
-		tenir({ defaultReceivableAccountId: 1100, defaultRevenueAccountId: DEFAULT_REVENUE.id });
+		repondre();
 		await settle();
 
 		expect(updateInvoiceMock).not.toHaveBeenCalled();
@@ -1676,14 +1686,16 @@ describe('InvoiceForm — prix unitaire ambigu (36-3b, #1171)', () => {
 		});
 	});
 
-	describe('AC5 — un prix retapé pendant l’attente des réglages', () => {
-		/** Le second appel (celui de l'envoi) retape le prix avant de résoudre. */
-		function retaperPendantLAttente(container: HTMLElement, valeur: string) {
-			const reglages = { defaultReceivableAccountId: 1100, defaultRevenueAccountId: DEFAULT_REVENUE.id };
-			getInvoiceSettingsMock.mockImplementationOnce(async () => {
-				await fireEvent.input(prix(container), { target: { value: valeur } });
-				return reglages;
-			});
+	describe('AC5 — un prix retapé pendant l’attente de la TVA', () => {
+		/** *Enregistrer*, puis le prix retapé pendant que l'envoi attend la TVA de la date. */
+		async function enregistrerEtRetaper(container: HTMLElement, bouton: HTMLElement, valeur: string) {
+			const repondre = await tenirLaTva(container);
+			await fireEvent.click(bouton);
+			await fireEvent.input(prix(container), { target: { value: valeur } });
+			await settle();
+			expect(updateInvoiceMock, 'l’envoi attend').not.toHaveBeenCalled();
+			repondre();
+			await settle();
 		}
 
 		it('« 1.250 » tapé pendant l’attente : aucune requête, bandeau « prix unitaire ambigu », bouton de nouveau actif', async () => {
@@ -1692,9 +1704,7 @@ describe('InvoiceForm — prix unitaire ambigu (36-3b, #1171)', () => {
 				invoice: brouillonAuxPrix([ligneAuPrix(1, '100.0000')]),
 			});
 			await settle();
-			retaperPendantLAttente(container, '1.250');
-			await fireEvent.click(getByTestId('create-invoice-button'));
-			await settle();
+			await enregistrerEtRetaper(container, getByTestId('create-invoice-button'), '1.250');
 			expect(updateInvoiceMock).not.toHaveBeenCalled();
 			expect(container.textContent).toContain(AMBIGU);
 			expect(isDisabled(getByTestId('create-invoice-button'))).toBe(false);
@@ -1706,9 +1716,7 @@ describe('InvoiceForm — prix unitaire ambigu (36-3b, #1171)', () => {
 				invoice: brouillonAuxPrix([ligneAuPrix(1, '100.0000')]),
 			});
 			await settle();
-			retaperPendantLAttente(container, '');
-			await fireEvent.click(getByTestId('create-invoice-button'));
-			await settle();
+			await enregistrerEtRetaper(container, getByTestId('create-invoice-button'), '');
 			expect(updateInvoiceMock).not.toHaveBeenCalled();
 			expect(container.textContent).toContain('Ligne 1 : valeurs numériques invalides');
 			expect(isDisabled(getByTestId('create-invoice-button'))).toBe(false);
@@ -1722,9 +1730,7 @@ describe('InvoiceForm — prix unitaire ambigu (36-3b, #1171)', () => {
 				invoice: brouillonAuxPrix([ligneAuPrix(1, '100.0000')]),
 			});
 			await settle();
-			retaperPendantLAttente(container, "12'34");
-			await fireEvent.click(getByTestId('create-invoice-button'));
-			await settle();
+			await enregistrerEtRetaper(container, getByTestId('create-invoice-button'), "12'34");
 			expect(updateInvoiceMock).not.toHaveBeenCalled();
 			expect(container.textContent).toContain(ILLISIBLE);
 			expect(isDisabled(getByTestId('create-invoice-button'))).toBe(false);
@@ -1736,9 +1742,7 @@ describe('InvoiceForm — prix unitaire ambigu (36-3b, #1171)', () => {
 				invoice: brouillonAuxPrix([ligneAuPrix(1, '100.0000')]),
 			});
 			await settle();
-			retaperPendantLAttente(container, "1'250");
-			await fireEvent.click(getByTestId('create-invoice-button'));
-			await settle();
+			await enregistrerEtRetaper(container, getByTestId('create-invoice-button'), "1'250");
 			expect(updateInvoiceMock).toHaveBeenCalledTimes(1);
 			expect(prixEnvoyes()).toEqual(['1250']);
 		});
@@ -2546,21 +2550,32 @@ describe('InvoiceForm — bandeau d’erreur recalculé (71-4, #1191)', () => {
 		expect(getByTestId('invoice-form-error').textContent).not.toContain('Ligne 1');
 	});
 
-	it('refus du serveur (réglages changés) : le bandeau reste à la frappe', async () => {
+	it('refus du serveur : le bandeau reste à la frappe', async () => {
 		const { container, getByTestId } = render(InvoiceForm, {
 			invoice: brouillon(['100.0000']),
 		});
 		await settle();
-		getInvoiceSettingsMock.mockResolvedValueOnce({
+		updateInvoiceMock.mockRejectedValueOnce({ code: 'VALIDATION_ERROR', message: 'Refus du serveur', status: 400 });
+		await fireEvent.click(getByTestId('create-invoice-button'));
+		await settle();
+		expect(getByTestId('invoice-form-error').textContent).toContain('Refus du serveur');
+
+		await taper(champsPrix(container)[0], '125');
+		expect(getByTestId('invoice-form-error').textContent).toContain('Refus du serveur');
+	});
+
+	it('réglages de facturation changés depuis l’ouverture : le brouillon part (#1871)', async () => {
+		updateInvoiceMock.mockResolvedValue({ id: 7 });
+		const { getByTestId, queryByTestId } = render(InvoiceForm, { invoice: brouillon(['100.0000']) });
+		await settle();
+		getInvoiceSettingsMock.mockResolvedValue({
 			defaultReceivableAccountId: 9999,
 			defaultRevenueAccountId: DEFAULT_REVENUE.id,
 		});
 		await fireEvent.click(getByTestId('create-invoice-button'));
 		await settle();
-		expect(getByTestId('invoice-form-error').textContent).toContain('Les paramètres de facturation ont changé');
-
-		await taper(champsPrix(container)[0], '125');
-		expect(getByTestId('invoice-form-error').textContent).toContain('Les paramètres de facturation ont changé');
+		expect(updateInvoiceMock).toHaveBeenCalledTimes(1);
+		expect(queryByTestId('invoice-form-error')).toBeNull();
 	});
 });
 

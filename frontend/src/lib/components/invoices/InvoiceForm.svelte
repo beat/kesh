@@ -496,8 +496,7 @@
 		// `invoiceSettings`. Tant qu'il vaut `null` — chargement en cours, ou fetch
 		// échoué — l'exemption est absente : une ligne désignant explicitement un
 		// défaut société non-postable serait marquée invalide, le bouton
-		// désactivé… et `onSubmit`, qui est le seul chemin rafraîchissant les
-		// réglages, ne peut plus s'exécuter. L'utilisateur est ENFERMÉ sans
+		// désactivé, et rien ne relit les réglages : l'utilisateur est ENFERMÉ sans
 		// message, jusqu'à rechargement de la page.
 		//
 		// Régression introduite par la passe d'implémentation et attrapée en
@@ -567,7 +566,6 @@
 
 	// Story 2.6: Load invoice settings on mount to check if accounts are configured
 	// F3+F4 MEDIUM FIX: Sequence counter with effect cleanup.
-	// F5 HIGH FIX: Revalidate settings before submit to prevent stale data.
 	// P10 FIX: Set loadingSettings=true synchronously at effect entry (not inside
 	// the async IIFE). The previous code left a microtask window where a stale
 	// loadingSettings=false from the prior run could let the user click Submit
@@ -1018,7 +1016,7 @@
 	 * Story 36-3b (D1, D3) — le prix de la ligne `i` (0-based), lu comme le montant d'une
 	 * écriture : la charge d'une saisie claire, ou le refus qui nomme la ligne (ambigu,
 	 * illisible ; le vide garde son message d'avant la story). Partagé par
-	 * `validateClient` et par la construction de la charge après l'attente des réglages
+	 * `validateClient` et par la construction de la charge après l'attente des lectures TVA
 	 * (D5), qui nomme ainsi la ligne en cause sans repli inatteignable (revue P1, B2).
 	 */
 	function readLineUnitPrice(
@@ -1192,37 +1190,13 @@
 			return;
 		}
 
-		// F5 HIGH FIX: Revalidate settings before submit to catch stale data.
-		// If settings were modified since mount, re-fetch to ensure account IDs still exist.
-		try {
-			const freshSettings = await getInvoiceSettings();
-			// Only check account IDs (the two fields that gate invoice creation).
-			// String fields (format, journal, template) can be normalized server-side without affecting functionality.
-			// Si les réglages n'ont jamais pu être chargés, il n'y a rien à comparer :
-			// `invoiceSettings?.X` vaut `undefined`, et `number !== undefined` est
-			// TOUJOURS vrai — tout submit retournait donc « Rechargez la page »,
-			// quel que soit le contenu réel. L'enfermement que la passe 1 croyait
-			// avoir levé survivait ici, simplement plus bruyant.
-			// (Passe 2 de revue, Acceptance Auditor.)
-			if (invoiceSettings !== null &&
-			   (freshSettings.defaultReceivableAccountId !== invoiceSettings.defaultReceivableAccountId ||
-			    freshSettings.defaultRevenueAccountId !== invoiceSettings.defaultRevenueAccountId)) {
-				errorMsg = i18nMsg('invoice-form-error-settings-changed', 'Les paramètres de facturation ont changé. Rechargez la page et réessayez.');
-				submitting = false;
-				return;
-			}
-			// Settings validated successfully — update to fresh values for use in invoice creation.
-			invoiceSettings = freshSettings;
-		} catch (err) {
-			errorMsg = withReason(
-				i18nMsg('invoice-form-error-settings-check', 'Impossible de valider les paramètres de facturation'),
-				err,
-			);
-			submitting = false;
-			return;
-		}
+		// #1871 — les réglages de facturation ne se relisent pas ici : un brouillon n'écrit rien au
+		// journal, et la validation les relit et les contrôle, au serveur, dans sa transaction.
+		// Story 85-4b (AC-4) : l'envoi attend les propositions en vol (patron de l'écran d'écriture) —
+		// le code affiché est celui qui part (C-4b-10).
+		if (inflight.size > 0) await Promise.all([...inflight]);
 		// v0190-correction, D4 (revue P2, F2) — le champ client est resté éditable pendant
-		// l'attente des réglages : un texte tapé alors arrête l'envoi, comme le prix
+		// l'attente des lectures TVA : un texte tapé alors arrête l'envoi, comme le prix
 		// retapé ci-dessous (36-3b).
 		if (contactUnresolved) {
 			showClientError(contactUnresolvedMessage());
@@ -1230,16 +1204,13 @@
 			return;
 		}
 		// Story 36-3b (D5, C-36-3b-7) — la charge porte le prix normalisé (« 1'250 » →
-		// `1250`), relu APRÈS l'attente des réglages : un prix retapé pendant cette
+		// `1250`), relu APRÈS l'attente des lectures TVA : un prix retapé pendant cette
 		// attente, ambigu, illisible ou vide, arrête l'envoi au lieu de partir brut (ou
 		// `null`). Une boucle à sortie anticipée, pour que chaque ligne envoyée porte un
 		// `unitPrice: string` (validation P1, V1-6) ; le bandeau nomme la ligne dont le
 		// prix est en cause (revue P1, B2). La quantité et la description retapées
 		// pendant l'attente ne sont pas revalidées ici (hors périmètre, #1190 ; le
 		// serveur les juge).
-		// Story 85-4b (AC-4) : l'envoi attend les propositions en vol (patron de l'écran d'écriture) —
-		// le code affiché est celui qui part (C-4b-10).
-		if (inflight.size > 0) await Promise.all([...inflight]);
 		// Story 115-4 (AC2) : un fichier choisi pendant l'attente vient d'être contrôlé, un champ a pu changer.
 		const problem = externalProblem();
 		if (problem) {
