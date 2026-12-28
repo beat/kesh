@@ -337,6 +337,8 @@ describe('fiche — repasser en brouillon une payée ou une annulée (v0172-annu
 		expect(err.textContent?.trim()).toBe(
 			'Cette facture a été annulée alors qu\'elle était payée : son paiement (écriture n° 12 du 18.06.2026) reste au grand livre. Si ce paiement n\'a pas eu lieu, contre-passez-le d\'abord depuis sa fiche, puis repassez la facture en brouillon.',
 		);
+		// La fiche se relit (`isStaleState`, #892).
+		await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
 	});
 });
 
