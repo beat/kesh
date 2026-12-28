@@ -69,7 +69,7 @@
 	import type { VatEntryWarning } from '$lib/features/journal-entries/journal-entries.types';
 	import { choiceOf, counterpartyAccountOf, isVatCodable } from './vat-proposal';
 	import { chunkProposals } from './provider-review.api';
-	import { alreadyPostedEntryId } from './provider-labels';
+	import { alreadyPostedEntryId, bankAccountsLinkLabel } from './provider-labels';
 	import {
 		defaultFiscalYearId,
 		findingDate,
@@ -488,7 +488,7 @@
 	<p class="mt-6 text-text-muted" data-testid="{testId}-no-account">
 		{texts.noAccount}
 		<a href="/bank-accounts" class="ml-1 text-primary underline" data-testid="{testId}-no-account-link">
-			{i18nMsg('provider-bank-accounts-link', 'Comptes bancaires')}
+			{bankAccountsLinkLabel()}
 		</a>
 	</p>
 {:else}
@@ -558,7 +558,7 @@
 			{/each}
 			{#if importErrorConcernsAccounts(importErrorCodeValue)}
 				<a href="/bank-accounts" class="text-primary underline" data-testid="{testId}-import-error-accounts-link">
-					{i18nMsg('provider-bank-accounts-link', 'Comptes bancaires')}
+					{bankAccountsLinkLabel()}
 				</a>
 			{/if}
 		</div>
