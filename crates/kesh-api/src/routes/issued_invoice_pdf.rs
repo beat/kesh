@@ -31,7 +31,7 @@
 
 use std::path::{Path, PathBuf};
 
-use kesh_db::entities::{Company, Invoice, Language, PdfOrigin};
+use kesh_db::entities::{Acteur, Company, Invoice, Language, PdfOrigin};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::{contacts, invoices};
 use sha2::{Digest, Sha256};
@@ -51,8 +51,7 @@ pub struct PdfContext<'a> {
     /// Société **déjà autorisée** pour l'acteur (`get_company_for`) : le
     /// service ne re-vérifie pas ce droit, il scope chaque lecture par elle.
     pub company: &'a Company,
-    pub user_id: i64,
-    pub actor_api_key_id: Option<i64>,
+    pub acteur: Acteur,
 }
 
 /// Le PDF émis d'une facture.
@@ -218,8 +217,7 @@ pub async fn pose(
         invoice_id,
         rendered_version,
         &frozen,
-        ctx.user_id,
-        ctx.actor_api_key_id,
+        ctx.acteur,
     )
     .await?;
     if applied {
@@ -302,8 +300,7 @@ pub async fn refreeze(ctx: &PdfContext<'_>, invoice_id: i64) -> Result<IssuedPdf
         invoice_id,
         &old_sha256,
         &frozen,
-        ctx.user_id,
-        ctx.actor_api_key_id,
+        ctx.acteur,
     )
     .await?;
     if applied {

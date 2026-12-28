@@ -67,8 +67,7 @@ pub async fn get_invoice_pdf(
         i18n: &state.i18n,
         documents_dir: std::path::Path::new(state.config.documents_dir.as_str()),
         company: &company,
-        user_id: current_user.user_id,
-        actor_api_key_id: current_user.api_key_id,
+        acteur: current_user.acteur(),
     };
     let rendered = issued_invoice_pdf::get_or_freeze(&ctx, id, usage).await?;
 
@@ -109,8 +108,7 @@ pub async fn refreeze_invoice_pdf(
         i18n: &state.i18n,
         documents_dir: std::path::Path::new(state.config.documents_dir.as_str()),
         company: &company,
-        user_id: current_user.user_id,
-        actor_api_key_id: current_user.api_key_id,
+        acteur: current_user.acteur(),
     };
     issued_invoice_pdf::refreeze(&ctx, id).await?;
     let (invoice, lines) =

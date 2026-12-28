@@ -2415,8 +2415,7 @@ pub async fn accept_link_entry(
         journal_entry_id,
         bank_ledger_account_id: r.ledger_account_id,
         bank_ledger_currency: r.balance.currency(),
-        user_id: ctx.acteur.user_id,
-        actor_api_key_id: ctx.acteur.api_key_id,
+        acteur: ctx.acteur,
     };
     let linked = match link_entry_in_tx(tx, req).await {
         Ok(Ok(l)) => l,

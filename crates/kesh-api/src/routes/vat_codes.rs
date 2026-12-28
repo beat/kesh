@@ -1247,13 +1247,7 @@ pub async fn install_swiss_set(
     assert_onboarding_complete(&state.pool).await?;
     let mut tx = begin(&state).await?;
     let report = vat_codes::install_swiss_set_in_tx(&mut tx, current_user.company_id).await?;
-    vat_codes::trace_swiss_set_in_tx(
-        &mut tx,
-        current_user.user_id,
-        current_user.api_key_id,
-        &report,
-    )
-    .await?;
+    vat_codes::trace_swiss_set_in_tx(&mut tx, current_user.acteur(), &report).await?;
     commit(tx).await?;
     Ok(Json(report.to_json(true)))
 }

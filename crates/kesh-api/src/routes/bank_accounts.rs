@@ -36,7 +36,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use kesh_db::entities::JournalEntryWithLines;
 use kesh_db::entities::account::AccountType;
-use kesh_db::entities::audit_log::NewAuditLogEntry;
+use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
 use kesh_db::entities::bank_account::{
     BANK_ACCOUNT_BANK_NAME_MAX_CHARS, BANK_ACCOUNT_DESCRIPTION_MAX_CHARS, BankAccount,
     BankAccountKind, NewBankAccount, PROVIDER_ACCOUNT_MAX_CHARS, PROVIDER_STRIPE, PROVIDER_WISE,
@@ -1307,8 +1307,7 @@ async fn post_opening_entry_in_tx(
 /// d'arithmétique sur `version` (cf. doc-comment `flip_primary_off_for_company`).
 async fn audit_primary_transition(
     tx: &mut Transaction<'_, MySql>,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     updated: &BankAccount,
     before: &BankAccount,
     new_primary_id: i64,
@@ -1320,13 +1319,10 @@ async fn audit_primary_transition(
         "before": { "is_primary": before.is_primary, "version": before.version },
         "after": { "is_primary": updated.is_primary, "version": updated.version },
     });
-    // Story 17-2a (DC5 cat ii) — `actor_api_key_id` threadé depuis le handler
-    // appelant (current_user.api_key_id) : attribue la mutation au PAT le cas échéant.
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "bank_account.updated",
             "bank_account",
             updated.id,
@@ -1685,8 +1681,7 @@ async fn create_once(
         if let Some((updated_old, before_old)) = demoted_primary.as_ref() {
             audit_primary_transition(
                 &mut tx,
-                current_user.user_id,
-                current_user.api_key_id,
+                current_user.acteur(),
                 updated_old,
                 before_old,
                 new_id,
@@ -2130,15 +2125,8 @@ async fn update_once(
         .await?;
 
         if let Some((updated_old, before_old)) = demoted_primary.as_ref() {
-            audit_primary_transition(
-                &mut tx,
-                current_user.user_id,
-                current_user.api_key_id,
-                updated_old,
-                before_old,
-                id,
-            )
-            .await?;
+            audit_primary_transition(&mut tx, current_user.acteur(), updated_old, before_old, id)
+                .await?;
         }
 
         let details = serde_json::json!({

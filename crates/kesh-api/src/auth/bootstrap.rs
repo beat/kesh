@@ -1410,9 +1410,14 @@ mod tests {
             .unwrap();
         // Story 35-5b (D3, D9) : une date fixe — le test ne lit aucune horloge.
         let jour = chrono::NaiveDate::from_ymd_opt(2026, 6, 15).unwrap();
-        kesh_seed::seed_demo(&pool, &config.locale, (admin, None), jour)
-            .await
-            .expect("seed_demo ne rend plus 500 sur plusieurs sociétés provisoires");
+        kesh_seed::seed_demo(
+            &pool,
+            &config.locale,
+            kesh_db::entities::Acteur::utilisateur(admin),
+            jour,
+        )
+        .await
+        .expect("seed_demo ne rend plus 500 sur plusieurs sociétés provisoires");
     }
 
     /// Test 4 (ii) — une société provisoire désignée par une clé d'API n'est

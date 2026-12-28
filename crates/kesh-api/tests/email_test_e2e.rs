@@ -960,8 +960,7 @@ async fn ac9_l_essai_n_ecrit_que_sa_ligne_d_audit(pool: MySqlPool) {
         i18n: &i18n,
         documents_dir: documents.path(),
         company: &company,
-        user_id: admin_id,
-        actor_api_key_id: None,
+        acteur: Acteur::utilisateur(admin_id),
     };
     kesh_api::routes::issued_invoice_pdf::get_or_freeze(
         &ctx,

@@ -915,8 +915,7 @@ async fn envoyer_une_facture(
         i18n: &state.i18n,
         documents_dir: std::path::Path::new(state.config.documents_dir.as_str()),
         company: &company,
-        user_id: current_user.user_id,
-        actor_api_key_id: current_user.api_key_id,
+        acteur: current_user.acteur(),
     };
     let rendered =
         issued_invoice_pdf::get_or_freeze(&ctx, id, issued_invoice_pdf::Usage::Send).await?;
@@ -949,8 +948,7 @@ async fn envoyer_une_facture(
         id,
         &to,
         &subject,
-        current_user.user_id,
-        current_user.api_key_id,
+        current_user.acteur(),
     )
     .await
     {

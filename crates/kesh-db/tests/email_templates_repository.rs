@@ -111,8 +111,7 @@ async fn upsert_override_creates_row_with_version_one(pool: MySqlPool) {
         Language::Fr,
         0,
         None,
-        admin_user_id,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin_user_id),
         "Sujet perso {invoiceNumber}".to_string(),
         "Corps perso {amount}".to_string(),
     )
@@ -155,8 +154,7 @@ async fn upsert_override_create_conflicts_when_row_already_exists(pool: MySqlPoo
         Language::Fr,
         0,
         None,
-        admin_user_id,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin_user_id),
         "Sujet 1".to_string(),
         "Corps 1".to_string(),
     )
@@ -170,8 +168,7 @@ async fn upsert_override_create_conflicts_when_row_already_exists(pool: MySqlPoo
         Language::Fr,
         0,
         None,
-        admin_user_id,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin_user_id),
         "Sujet 2".to_string(),
         "Corps 2".to_string(),
     )
@@ -193,8 +190,7 @@ async fn upsert_override_updates_at_correct_version(pool: MySqlPool) {
         Language::Fr,
         0,
         None,
-        admin_user_id,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin_user_id),
         "Sujet initial".to_string(),
         "Corps initial".to_string(),
     )
@@ -208,8 +204,7 @@ async fn upsert_override_updates_at_correct_version(pool: MySqlPool) {
         Language::Fr,
         0,
         Some(created.version),
-        admin_user_id,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin_user_id),
         "Sujet modifié".to_string(),
         "Corps modifié".to_string(),
     )
@@ -237,8 +232,7 @@ async fn upsert_override_stale_version_conflicts(pool: MySqlPool) {
         Language::Fr,
         0,
         None,
-        admin_user_id,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin_user_id),
         "Sujet".to_string(),
         "Corps".to_string(),
     )
@@ -253,8 +247,7 @@ async fn upsert_override_stale_version_conflicts(pool: MySqlPool) {
         Language::Fr,
         0,
         Some(created.version),
-        admin_user_id,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin_user_id),
         "Sujet v2".to_string(),
         "Corps v2".to_string(),
     )
@@ -269,8 +262,7 @@ async fn upsert_override_stale_version_conflicts(pool: MySqlPool) {
         Language::Fr,
         0,
         Some(created.version),
-        admin_user_id,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin_user_id),
         "Sujet v1-stale".to_string(),
         "Corps v1-stale".to_string(),
     )
@@ -293,8 +285,7 @@ async fn upsert_override_no_op_does_not_bump_version_or_audit(pool: MySqlPool) {
         Language::Fr,
         0,
         None,
-        admin_user_id,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin_user_id),
         "Sujet stable".to_string(),
         "Corps stable".to_string(),
     )
@@ -312,8 +303,7 @@ async fn upsert_override_no_op_does_not_bump_version_or_audit(pool: MySqlPool) {
         Language::Fr,
         0,
         Some(created.version),
-        admin_user_id,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin_user_id),
         "Sujet stable".to_string(),
         "Corps stable".to_string(),
     )
@@ -342,8 +332,7 @@ async fn restore_default_deletes_override_and_falls_back(pool: MySqlPool) {
         Language::Fr,
         0,
         None,
-        admin_user_id,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin_user_id),
         "Sujet override".to_string(),
         "Corps override".to_string(),
     )
@@ -356,8 +345,7 @@ async fn restore_default_deletes_override_and_falls_back(pool: MySqlPool) {
         EmailTemplateType::InvoiceSend,
         Language::Fr,
         0,
-        admin_user_id,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin_user_id),
     )
     .await
     .unwrap();
@@ -392,8 +380,7 @@ async fn restore_default_is_idempotent_when_no_override(pool: MySqlPool) {
         EmailTemplateType::InvoiceSend,
         Language::Fr,
         0,
-        admin_user_id,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin_user_id),
     )
     .await;
     assert!(result.is_ok());
@@ -449,8 +436,7 @@ async fn cross_tenant_overrides_are_independent(pool: MySqlPool) {
         Language::Fr,
         0,
         None,
-        user_a,
-        None,
+        kesh_db::entities::Acteur::utilisateur(user_a),
         "Sujet A".to_string(),
         "Corps A".to_string(),
     )
@@ -497,8 +483,10 @@ async fn upsert_override_threads_actor_api_key_id_into_audit(pool: MySqlPool) {
         Language::Fr,
         0,
         None,
-        admin_user_id,
-        Some(fake_api_key_id),
+        kesh_db::entities::Acteur {
+            user_id: admin_user_id,
+            api_key_id: Some(fake_api_key_id),
+        },
         "Sujet PAT".to_string(),
         "Corps PAT".to_string(),
     )
@@ -541,8 +529,7 @@ async fn upsert_override_true_concurrent_create_yields_exactly_one_conflict(pool
                 Language::Fr,
                 0,
                 None,
-                admin_user_id,
-                None,
+                kesh_db::entities::Acteur::utilisateur(admin_user_id),
                 "Sujet concurrent A".to_string(),
                 "Corps concurrent A".to_string(),
             )
@@ -556,8 +543,7 @@ async fn upsert_override_true_concurrent_create_yields_exactly_one_conflict(pool
                 Language::Fr,
                 0,
                 None,
-                admin_user_id,
-                None,
+                kesh_db::entities::Acteur::utilisateur(admin_user_id),
                 "Sujet concurrent B".to_string(),
                 "Corps concurrent B".to_string(),
             )
@@ -617,8 +603,7 @@ async fn reminder_level_override_beats_generic_override(pool: MySqlPool) {
         Language::Fr,
         0,
         None,
-        admin,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin),
         "Générique {invoiceNumber}".to_string(),
         "Corps générique {totalDue}".to_string(),
     )
@@ -653,8 +638,7 @@ async fn reminder_level_override_beats_generic_override(pool: MySqlPool) {
         Language::Fr,
         2,
         None,
-        admin,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin),
         "Spécial niveau 2 {invoiceNumber}".to_string(),
         "Corps niveau 2 {totalDue}".to_string(),
     )
@@ -694,8 +678,7 @@ async fn inherited_level_has_no_version_only_own_row_does(pool: MySqlPool) {
         Language::Fr,
         0,
         None,
-        admin,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin),
         "Générique {invoiceNumber}".to_string(),
         "Corps générique {totalDue}".to_string(),
     )
@@ -741,8 +724,7 @@ async fn inherited_level_has_no_version_only_own_row_does(pool: MySqlPool) {
         Language::Fr,
         0,
         Some(1),
-        admin,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin),
         "Générique bis {invoiceNumber}".to_string(),
         "Corps générique bis {totalDue}".to_string(),
     )
@@ -755,8 +737,7 @@ async fn inherited_level_has_no_version_only_own_row_does(pool: MySqlPool) {
         Language::Fr,
         2,
         None,
-        admin,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin),
         "Spécial niveau 2 {invoiceNumber}".to_string(),
         "Corps niveau 2 {totalDue}".to_string(),
     )
@@ -802,8 +783,7 @@ async fn list_effective_exposes_configured_level_above_3(pool: MySqlPool) {
         Language::Fr,
         4,
         None,
-        admin,
-        None,
+        kesh_db::entities::Acteur::utilisateur(admin),
         "Niveau 4 {invoiceNumber}".to_string(),
         "Corps niveau 4 {totalDue}".to_string(),
     )

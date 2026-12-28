@@ -71,7 +71,7 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use sqlx::{MySql, Transaction};
 
-use crate::entities::audit_log::NewAuditLogEntry;
+use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::entities::bank_transaction::BankTransaction;
 use crate::entities::journal_entry::Journal;
 use crate::errors::{DbError, map_db_error};
@@ -270,8 +270,7 @@ pub struct LinkRequest {
     /// `post_manual`, C-29-8-31).
     pub bank_ledger_account_id: i64,
     pub amount_tolerance: Decimal,
-    pub user_id: i64,
-    pub actor_api_key_id: Option<i64>,
+    pub acteur: Acteur,
 }
 
 /// Un refus du rattachement — à un règlement ([`link_in_tx`]) ou à une
@@ -457,9 +456,8 @@ pub async fn link_in_tx(
     amount.rescale(2);
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            req.user_id,
-            req.actor_api_key_id,
+        NewAuditLogEntry::par(
+            req.acteur,
             "reconciliation.linked",
             "bank_transaction",
             req.bank_transaction_id,
@@ -1908,8 +1906,7 @@ pub struct LinkEntryRequest<'a> {
     /// sans devise), lue au pré-vol avec lui, sur le pool — jamais dans le
     /// geste, qui ne prend pas `accounts` (Story 38-11c1, AC-1).
     pub bank_ledger_currency: &'a str,
-    pub user_id: i64,
-    pub actor_api_key_id: Option<i64>,
+    pub acteur: Acteur,
 }
 
 /// Ce qu'a produit un rattachement à une écriture.
@@ -2137,9 +2134,8 @@ pub async fn link_entry_in_tx(
     amount.rescale(2);
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            req.user_id,
-            req.actor_api_key_id,
+        NewAuditLogEntry::par(
+            req.acteur,
             "reconciliation.entry_linked",
             "bank_transaction",
             req.bank_transaction_id,

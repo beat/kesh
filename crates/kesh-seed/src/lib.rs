@@ -13,7 +13,7 @@ pub mod pieges;
 
 use chrono::Datelike;
 use kesh_db::backup::reset_cleared_tables;
-use kesh_db::entities::audit_log::{AUDIT_ENTITY_ID_NONE, NewAuditLogEntry};
+use kesh_db::entities::audit_log::{AUDIT_ENTITY_ID_NONE, Acteur, NewAuditLogEntry};
 use kesh_db::entities::onboarding::UiMode;
 use kesh_db::entities::{Language, NewFiscalYear, OrgType};
 use kesh_db::errors::{DbError, map_db_error};
@@ -96,10 +96,9 @@ pub fn is_seed_retryable(e: &SeedAttemptError) -> bool {
     matches!(e, SeedAttemptError::Db(d) if is_deadlock_error(d))
 }
 
-/// L'auteur d'un chargement de démonstration : `(user_id, api_key_id)`,
-/// threadé depuis le `CurrentUser` du handler — `seed-demo` est atteignable
-/// par un jeton d'API (Story 15-7b1, AC 7).
-pub type SeedActor = (i64, Option<i64>);
+/// L'auteur d'un chargement de démonstration : l'[`Acteur`] du `CurrentUser`
+/// du handler — `seed-demo` est atteignable par un jeton d'API (Story 15-7b1, AC 7).
+pub type SeedActor = Acteur;
 
 /// Convertit un `Locale` (kesh-i18n) en `Language` (kesh-db).
 ///
@@ -152,8 +151,8 @@ fn demo_address(locale: &Locale) -> kesh_db::entities::address::StructuredAddres
 /// (`is_demo = true`) et écrit `installation.demo_seeded` puis
 /// `installation.step_completed` (Story 15-7b1, AC 1).
 ///
-/// `actor` = `(user_id, api_key_id)` : l'entrée est attribuée au jeton d'API
-/// quand la route en a été atteinte (`for_actor`, jamais `::user` — #431).
+/// `actor` : l'entrée est attribuée au jeton d'API
+/// quand la route en a été atteinte ([`NewAuditLogEntry::par`], jamais `::user` — #431).
 /// La version et le mode d'affichage de l'onboarding sont **relus sous
 /// verrou** dans la dernière transaction : ils ne sont plus des paramètres.
 ///
@@ -439,13 +438,12 @@ async fn final_body(
     onboarding::update_step_in_tx(tx, 3, true, Some(ui_mode), state.version).await?;
 
     // 5. La synthèse, puis l'étape — en dernier.
-    let (user_id, api_key_id) = facts.actor;
-    vat_codes::trace_swiss_set_in_tx(tx, user_id, api_key_id, &swiss_set).await?;
+    let acteur = facts.actor;
+    vat_codes::trace_swiss_set_in_tx(tx, acteur, &swiss_set).await?;
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "installation.demo_seeded",
             "installation",
             AUDIT_ENTITY_ID_NONE,
@@ -464,7 +462,7 @@ async fn final_body(
         ),
     )
     .await?;
-    onboarding::record_step_completed_in_tx(tx, user_id, api_key_id, 2, 3, "seed_demo").await?;
+    onboarding::record_step_completed_in_tx(tx, acteur, 2, 3, "seed_demo").await?;
     Ok(())
 }
 
@@ -655,12 +653,10 @@ async fn reset_body(
     onboarding::reset_state_in_tx(tx).await?;
 
     // 7. L'entrée, en dernier ; les contrôles FK rétablis avant le commit.
-    let (user_id, api_key_id) = actor;
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            api_key_id,
+        NewAuditLogEntry::par(
+            actor,
             "installation.reset",
             "installation",
             AUDIT_ENTITY_ID_NONE,

@@ -1376,8 +1376,7 @@ pub async fn cancel_in_tx(
         audit_log::insert_in_tx(
             tx,
             target.payment_cancelled_audit_entry(
-                acteur.user_id,
-                acteur.api_key_id,
+                acteur,
                 serde_json::json!({
                     "bank_transaction_id": bank_transaction_id,
                     "payment_entry_id": entry_id,

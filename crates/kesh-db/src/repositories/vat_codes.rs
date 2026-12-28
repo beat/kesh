@@ -31,7 +31,8 @@ use sqlx::{MySql, Transaction};
 
 use super::{audit_log, bank_accounts, vat_rates};
 use crate::entities::{
-    AUDIT_ENTITY_ID_NONE, NewAuditLogEntry, NewVatRate, VatCode, VatCodeEquivalence, VatCodeFields,
+    AUDIT_ENTITY_ID_NONE, Acteur, NewAuditLogEntry, NewVatRate, VatCode, VatCodeEquivalence,
+    VatCodeFields,
 };
 use crate::errors::{DbError, map_db_error};
 
@@ -796,12 +797,11 @@ pub async fn install_swiss_set_in_tx(
 /// **Le seul écrivain** de l'entrée `vat_code.swiss_set_installed` (AC-9) :
 /// appelé par `finalize`, `seed_demo` et `POST /vat-codes/swiss-set`. N'écrit
 /// rien si le compte rendu n'installe rien (choix C-1-19). Composée par
-/// `NewAuditLogEntry::for_actor` : attribuée à la clé d'API quand elle agit
+/// `NewAuditLogEntry::par` : attribuée à la clé d'API quand elle agit
 /// (#431). Détail en `snake_case`.
 pub async fn trace_swiss_set_in_tx(
     tx: &mut Transaction<'_, MySql>,
-    user_id: i64,
-    api_key_id: Option<i64>,
+    acteur: Acteur,
     report: &SwissSetReport,
 ) -> Result<(), DbError> {
     if !report.installed_anything() {
@@ -809,9 +809,8 @@ pub async fn trace_swiss_set_in_tx(
     }
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "vat_code.swiss_set_installed",
             "vat_code",
             AUDIT_ENTITY_ID_NONE,

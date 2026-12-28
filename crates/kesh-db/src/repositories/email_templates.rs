@@ -30,12 +30,12 @@
 //! classique (verrou de ligne existante, pas de gap lock — pas le même
 //! risque de deadlock) + `restore_default`.
 //!
-//! **Audit** : `NewAuditLogEntry::for_actor(user_id, actor_api_key_id, ...)`
-//! — thread le PAT (Story 17-2a DC5) conformément à l'AC #11 de la spec.
+//! **Audit** : `NewAuditLogEntry::par(acteur, ...)` — l'entrée porte la clé
+//! d'API qui agit (AC #11 de la spec).
 
 use sqlx::mysql::MySqlPool;
 
-use crate::entities::audit_log::NewAuditLogEntry;
+use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::entities::{EffectiveEmailTemplate, EmailTemplate, EmailTemplateType, Language};
 use crate::errors::{DbError, map_db_error};
 use crate::repositories::audit_log;
@@ -204,8 +204,7 @@ fn is_no_op_change(before: &EmailTemplate, subject: &str, body: &str) -> bool {
 /// chemins création/modification de [`upsert_override`].
 async fn audit_update_and_commit(
     mut tx: sqlx::Transaction<'_, sqlx::MySql>,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     before_json: serde_json::Value,
     row_after: EmailTemplate,
 ) -> Result<EmailTemplate, DbError> {
@@ -215,9 +214,8 @@ async fn audit_update_and_commit(
     });
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "email_template.updated".to_string(),
             "email_template".to_string(),
             row_after.id,
@@ -260,8 +258,7 @@ pub async fn upsert_override(
     language: Language,
     level_number: i16,
     expected_version: Option<i32>,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     subject: String,
     body: String,
 ) -> Result<EmailTemplate, DbError> {
@@ -306,14 +303,7 @@ pub async fn upsert_override(
             .await
             .map_err(map_db_error)?;
 
-            audit_update_and_commit(
-                tx,
-                user_id,
-                actor_api_key_id,
-                serde_json::Value::Null,
-                created,
-            )
-            .await
+            audit_update_and_commit(tx, acteur, serde_json::Value::Null, created).await
         }
         Some(v) => {
             let mut tx = pool.begin().await.map_err(map_db_error)?;
@@ -374,7 +364,7 @@ pub async fn upsert_override(
             .await
             .map_err(map_db_error)?;
 
-            audit_update_and_commit(tx, user_id, actor_api_key_id, before_json, updated).await
+            audit_update_and_commit(tx, acteur, before_json, updated).await
         }
     }
 }
@@ -389,8 +379,7 @@ pub async fn restore_default(
     template_type: EmailTemplateType,
     language: Language,
     level_number: i16,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
 ) -> Result<(), DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
@@ -420,9 +409,8 @@ pub async fn restore_default(
     let audit_details = serde_json::json!({ "before": template_snapshot_json(&row) });
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "email_template.restored_default".to_string(),
             "email_template".to_string(),
             row.id,

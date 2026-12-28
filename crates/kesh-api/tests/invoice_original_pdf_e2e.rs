@@ -1430,8 +1430,7 @@ async fn l_original_gagne_contre_un_rendu_en_cours(pool: MySqlPool) {
         i18n: &i18n,
         documents_dir: a.docs.path(),
         company: &company,
-        user_id: a.c.seeded.admin_user_id,
-        actor_api_key_id: None,
+        acteur: Acteur::utilisateur(a.c.seeded.admin_user_id),
     };
     let version = a.facture(id).await.version;
     a.joint(id, ORIGINAL).await;

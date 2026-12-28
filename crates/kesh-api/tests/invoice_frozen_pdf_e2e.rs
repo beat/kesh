@@ -776,8 +776,7 @@ async fn la_pose_perdante_sert_le_document_de_l_autre(pool: MySqlPool) {
         i18n: &i18n,
         documents_dir: &documents,
         company: &company,
-        user_id: s.admin_id,
-        actor_api_key_id: None,
+        acteur: Acteur::utilisateur(s.admin_id),
     };
     let version = invoice(&pool, &s, id).await.version;
 
@@ -811,8 +810,7 @@ async fn un_rendu_perime_est_refuse_puis_refait(pool: MySqlPool) {
         i18n: &i18n,
         documents_dir: &documents,
         company: &company,
-        user_id: s.admin_id,
-        actor_api_key_id: None,
+        acteur: Acteur::utilisateur(s.admin_id),
     };
     let v_rendu = invoice(&pool, &s, id).await.version;
     invoices::unvalidate(
@@ -857,8 +855,7 @@ async fn une_devalidation_intercalee_ne_laisse_rien_de_fige(pool: MySqlPool) {
         i18n: &i18n,
         documents_dir: &documents,
         company: &company,
-        user_id: s.admin_id,
-        actor_api_key_id: None,
+        acteur: Acteur::utilisateur(s.admin_id),
     };
     let v = invoice(&pool, &s, id).await.version;
     invoices::unvalidate(&pool, s.company_id, id, Acteur::utilisateur(s.admin_id), v)
@@ -886,8 +883,7 @@ async fn un_pdf_fige_d_une_autre_societe_n_est_jamais_servi(pool: MySqlPool) {
         i18n: &i18n,
         documents_dir: &documents,
         company: &company,
-        user_id: s.admin_id,
-        actor_api_key_id: None,
+        acteur: Acteur::utilisateur(s.admin_id),
     };
     issued_invoice_pdf::get_or_freeze(&ctx, id, Usage::Download)
         .await
@@ -1106,8 +1102,7 @@ async fn le_service_refuse_l_envoi_d_une_facture_annulee_figee(pool: MySqlPool) 
         i18n: &i18n,
         documents_dir: &documents,
         company: &company,
-        user_id: s.admin_id,
-        actor_api_key_id: None,
+        acteur: Acteur::utilisateur(s.admin_id),
     };
     issued_invoice_pdf::get_or_freeze(&ctx, id, Usage::Download)
         .await
@@ -1183,8 +1178,7 @@ async fn un_envoi_n_adopte_pas_le_gel_d_une_facture_annulee_entre_temps(pool: My
         i18n: &i18n,
         documents_dir: &documents,
         company: &company,
-        user_id: s.admin_id,
-        actor_api_key_id: None,
+        acteur: Acteur::utilisateur(s.admin_id),
     };
     let version = invoice(&pool, &s, id).await.version;
     // Un rendu concurrent fige, puis un avoir annule.

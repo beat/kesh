@@ -3880,8 +3880,7 @@ pub async fn mark_emailed(
     id: i64,
     to: &str,
     subject: &str,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
 ) -> Result<Invoice, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
@@ -3919,9 +3918,8 @@ pub async fn mark_emailed(
 
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::for_actor(
-                user_id,
-                actor_api_key_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "invoice.emailed".to_string(),
                 "invoice".to_string(),
                 id,
@@ -3986,8 +3984,7 @@ pub async fn freeze_pdf(
     invoice_id: i64,
     expected_version: i32,
     pdf: &FrozenPdf,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
 ) -> Result<bool, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
@@ -4014,9 +4011,8 @@ pub async fn freeze_pdf(
 
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::for_actor(
-                user_id,
-                actor_api_key_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "invoice.pdf_frozen",
                 "invoice",
                 invoice_id,
@@ -4093,8 +4089,7 @@ pub async fn refreeze_pdf(
     invoice_id: i64,
     old_sha256: &str,
     pdf: &FrozenPdf,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
 ) -> Result<bool, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
@@ -4121,9 +4116,8 @@ pub async fn refreeze_pdf(
 
         audit_log::insert_in_tx(
             &mut tx,
-            NewAuditLogEntry::for_actor(
-                user_id,
-                actor_api_key_id,
+            NewAuditLogEntry::par(
+                acteur,
                 "invoice.pdf_refrozen",
                 "invoice",
                 invoice_id,

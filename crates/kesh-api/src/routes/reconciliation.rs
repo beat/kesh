@@ -7886,8 +7886,7 @@ pub async fn post_link_transaction(
         settlement_id,
         bank_ledger_account_id,
         amount_tolerance: link_amount_tolerance(),
-        user_id: current_user.user_id,
-        actor_api_key_id: current_user.api_key_id,
+        acteur: current_user.acteur(),
     };
     crate::retry::retry_app_on_deadlock("reconciliation::link", || link_once(&state.pool, req))
         .await
@@ -8199,8 +8198,7 @@ pub async fn post_link_entry(
         journal_entry_id,
         bank_ledger_account_id,
         bank_ledger_currency: &bank_ledger_currency,
-        user_id: current_user.user_id,
-        actor_api_key_id: current_user.api_key_id,
+        acteur: current_user.acteur(),
     };
     crate::retry::retry_app_on_deadlock("reconciliation::link_entry", || {
         link_entry_once(&state.pool, req)
