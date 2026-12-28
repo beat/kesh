@@ -760,6 +760,7 @@ Dans \emph{Administration} → \emph{Facturation}, saisissez le format des factu
     \item L'aperçu du format prend l'année du jour, à l'heure de Zurich. Les numéros émis portent l'année de début de l'exercice~; les deux peuvent différer. % R1840
     \item Le compteur repart à 1 à chaque exercice. % R152
     \item Un numéro sert une fois dans la société, et Kesh n'impose que le compteur. Distinguez donc les exercices par \texttt{\{FY\}}, ou par \texttt{\{YEAR\}} s'ils ne commencent jamais la même année. % R153
+    \item La page avertit, sans empêcher d'enregistrer, d'un format qui fera refuser une pièce~: ni \texttt{\{YEAR\}} ni \texttt{\{FY\}}, \texttt{\{YEAR\}} seul alors que deux exercices commencent la même année, ou \texttt{\{FY\}} avec un nom d'exercice trop long. Pour les factures, elle signale aussi une tabulation ou un signe que la QR-facture refuse. % 123-6 (#1046, #1058, #1121)
     \item Une facture émise ailleurs (\S\ref{sec:facture-emise-ailleurs}) garde son numéro. Kesh refuse un numéro que son format attribuerait à une prochaine facture. Deux remèdes~: un préfixe propre aux factures de l'autre outil, ou un autre format dans Kesh. % R1927
     \item Kesh refuse un numéro impossible~: plus de 64 octets, une accolade dans le nom de l'exercice, ou déjà attribué --- le message dit alors lequel. Aucun numéro n'est consommé~; la facture reste brouillon. % R154 % R155
     \item Pour les 64 octets, une lettre accentuée compte deux octets, «~€~» trois, un émoji quatre. % R156

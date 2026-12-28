@@ -21,6 +21,9 @@
 		validateDescriptionTemplate,
 		validateFormatTemplate,
 	} from '$lib/features/invoices/invoice-number-format';
+	import { numberFormatWarnings } from '$lib/features/invoices/number-format-warnings';
+	import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
+	import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 	import { groupMaxChanged, readGroupMax } from '$lib/features/invoices/group-settlement-max';
 	import {
 		ROUNDING_THRESHOLD_CEILING,
@@ -257,6 +260,12 @@
 	let formatPreview = $derived(
 		formatBlocked ? '' : previewInvoiceNumber(format, previewYear, String(previewYear), 1),
 	);
+	// #1046, #1058, #1121 — les avis d'un format admis, qui n'empêchent pas d'enregistrer. Exercices
+	// illisibles : liste vide, seuls restent les avis qui se jugent sur le format lui-même.
+	let fiscalYears = $state<FiscalYearResponse[]>([]);
+	let formatWarnings = $derived(
+		formatBlocked ? [] : numberFormatWarnings(format, fiscalYears, { qr: true }),
+	);
 	let creditNoteFormatValidation = $derived(validateFormatTemplate(creditNoteFormat));
 	let creditNoteFormatBlocked = $derived(
 		formatBlocks(
@@ -270,6 +279,9 @@
 	);
 	let creditNoteFormatPreview = $derived(
 		creditNoteFormatBlocked ? '' : previewInvoiceNumber(creditNoteFormat, previewYear, String(previewYear), 1),
+	);
+	let creditNoteFormatWarnings = $derived(
+		creditNoteFormatBlocked ? [] : numberFormatWarnings(creditNoteFormat, fiscalYears, { qr: false }),
 	);
 	// Story 33-1b (#926) — le numéro interne a une forme fixe (`validate_numbering_template`).
 	let supplierFormatValidation = $derived(
@@ -319,6 +331,10 @@
 	guardUnsavedChanges({ isDirty: () => loadedForm !== null && formValues() !== loadedForm });
 
 	onMount(async () => {
+		void listFiscalYears().then(
+			(years) => (fiscalYears = years),
+			() => {},
+		);
 		try {
 			// Story 15-6c (AC8) : lancée avec les deux autres, mais son échec n'est
 			// pas une erreur de chargement — il laisse simplement les menus non filtrés.
@@ -549,6 +565,9 @@
 							{formatValidation.error}
 						</p>
 					{/if}
+					{#each formatWarnings as warning (warning)}
+						<p class="mt-1 text-sm text-amber-800" data-testid="settings-format-warning">{warning}</p>
+					{/each}
 				{:else}
 					<p class="mt-1 text-sm text-destructive" data-testid="settings-format-error">
 						{formatValidation.error}
@@ -585,6 +604,11 @@
 							{creditNoteFormatValidation.error}
 						</p>
 					{/if}
+					{#each creditNoteFormatWarnings as warning (warning)}
+						<p class="mt-1 text-sm text-amber-800" data-testid="settings-credit-note-format-warning">
+							{warning}
+						</p>
+					{/each}
 				{:else}
 					<p class="mt-1 text-sm text-destructive" data-testid="settings-credit-note-format-error">
 						{creditNoteFormatValidation.error}

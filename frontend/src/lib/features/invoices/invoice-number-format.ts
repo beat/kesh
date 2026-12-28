@@ -27,7 +27,7 @@ export const MAX_SEQ_PADDING = 10;
  * Aucun de ces écarts ne laisse passer à l'écran ce que le serveur refuse.
  */
 const ALLOWED_CHAR_RE = /^[A-Za-z0-9\-_/.#: \t{}]+$/;
-const utf8Length = (s: string): number => new TextEncoder().encode(s).length;
+export const utf8Length = (s: string): number => new TextEncoder().encode(s).length;
 const KNOWN_PLACEHOLDERS = new Set(['YEAR', 'FY', 'SEQ']);
 
 export interface FormatValidationResult {
@@ -42,7 +42,7 @@ export interface FormatValidationResult {
 }
 
 /** Un compteur, `{SEQ}` ou `{SEQ:NN}` — cherché après les autres règles, qui en valident la forme. */
-const SEQ_RE = /\{SEQ(:\d+)?\}/;
+export const SEQ_RE = /\{SEQ(:\d+)?\}/;
 
 /**
  * Rend un template avec des valeurs concrètes (pour preview UI).

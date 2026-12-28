@@ -1080,6 +1080,35 @@ describe('Administration → Facturation — l’icône « Grand livre » des co
 	});
 });
 
+// #1058, #1121 — un format admis mais qui répétera un numéro : l'avis paraît, l'enregistrement reste permis.
+describe('avis d’un format de numérotation', () => {
+	it('sans année ni exercice : avis aux factures et aux avoirs, et l’enregistrement part', async () => {
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		const s = settings({ invoiceNumberFormat: 'FACT{SEQ}', creditNoteNumberFormat: 'AV{SEQ}' });
+		getInvoiceSettingsMock.mockResolvedValue(s);
+		fetchAccountsMock.mockResolvedValue([]);
+		listBankAccountsMock.mockResolvedValue([]);
+		updateInvoiceSettingsMock.mockReset().mockResolvedValue(s);
+		const { findByTestId, container } = render(Page);
+		expect((await findByTestId('settings-format-warning')).textContent).toContain('à chaque exercice');
+		expect((await findByTestId('settings-credit-note-format-warning')).textContent).toContain('à chaque exercice');
+		await fireEvent.submit(container.querySelector('form')!);
+		await waitFor(() => expect(updateInvoiceSettingsMock).toHaveBeenCalledTimes(1));
+	});
+
+	it('{FY} et un exercice au nom trop long : l’exercice est nommé', async () => {
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		const nom = 'é'.repeat(40);
+		fy.years = [{ id: 1, name: nom, startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open' }];
+		getInvoiceSettingsMock.mockResolvedValue(settings({ invoiceNumberFormat: 'F-{FY}-{SEQ:04}' }));
+		fetchAccountsMock.mockResolvedValue([]);
+		listBankAccountsMock.mockResolvedValue([]);
+		const { findByTestId } = render(Page);
+		expect((await findByTestId('settings-format-warning')).textContent).toContain(nom);
+		fy.years = [];
+	});
+});
+
 // Revue P1 de la 71-2a (M1, #1108) — le « : » après « Aperçu » est celui de la langue : il vit
 // dans le gabarit `settings-invoicing-format-preview-label` (U+00A0 en fr-CH seulement), non dans
 // la page.
