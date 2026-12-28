@@ -137,7 +137,7 @@ export const UNCOUNTED_LINE_LABELS: Record<string, [string, string]> = {
  */
 export const NOT_CODED_REASON_LABELS: Record<string, [string, string]> = {
 	received: ['received', 'Cette année est décomptée au taux de la dette fiscale nette ou au taux forfaitaire selon les contre-prestations reçues, que ce décompte ne compte pas encore : la facture s’écrit sans code TVA.'],
-	origin_not_coded: ['origin-not-coded', 'La facture d’origine n’est pas codée, ou les codes de sa vente ne peuvent pas être repris : la diminution s’écrit sans code TVA et n’entre pas au chiffre 235 du décompte. Vérifiez ensemble les codes de la vente et de sa diminution.'],
+	origin_not_coded: ['origin-not-coded', 'La facture d’origine n’est pas codée, ou les codes de sa vente ne peuvent pas être repris : la diminution s’écrit sans code TVA et n’entre pas au chiffre 235 du décompte. Codez ou vérifiez ensemble la vente et sa diminution.'],
 	'code_unusable/code': ['code-unusable-code', 'Un code TVA de la vente n’est plus utilisable à la date de la diminution (désactivé, ou non valable pour l’assujettissement ou la méthode de cette année) : elle s’écrit sans code TVA. Demandez à un administrateur de vérifier le code, puis recodez l’écriture.'],
 	'code_unusable/expense': ['code-unusable-expense', 'Le compte de produit de la vente est devenu un compte de charge : la diminution s’écrit sans code TVA. Demandez à un administrateur de rétablir le type du compte, puis recodez l’écriture.'],
 	'code_unusable/account': ['code-unusable-account', 'Un compte de l’écriture ne peut plus porter le code TVA de la vente : la diminution s’écrit sans code TVA. Demandez à un administrateur de vérifier le plan comptable et les comptes désignés pour la facturation, puis recodez l’écriture.'],
