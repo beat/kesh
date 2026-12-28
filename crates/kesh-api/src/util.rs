@@ -307,6 +307,7 @@ pub(crate) fn refus_qr_iban(e: kesh_core::errors::CoreError) -> AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lexique::code_sans_chaines as code;
 
     // `csv_sanitize` : tests dans `kesh_core::csv` (Story 37-5).
 
