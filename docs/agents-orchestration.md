@@ -51,7 +51,7 @@ Sauf autorisation écrite dans le prompt de l'agent :
 - créer le conteneur de dev ailleurs que **depuis le dépôt principal** (l'orchestrateur seul le
   recrée, ci-dessous) : son montage `./scripts/mariadb-init` est relatif au répertoire de
   lancement, et un worktree supprimé laisse un montage vide (cf. `docs/testing.md` § *Base de dev
-  jetable*, point 1 ; prévention : #699) ;
+  jetable*, point 1 ; le compose refuse désormais un dossier disparu) ;
 - **toute recréation du conteneur par un agent** — `docker compose … up -d --force-recreate
   mariadb` compris, même depuis le dépôt principal : elle efface les bases de tous les agents ;
   seul l'orchestrateur la fait, hors gate ;
