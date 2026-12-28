@@ -6148,6 +6148,7 @@ vat-form-detail-activity-summary = Taux net { $rate } — chiffre d’affaires T
 vat-form-detail-activity-summary-no-rate = Taux net manquant — chiffre d’affaires TVA comprise { $base } — impôt non calculé
 vat-form-detail-empty = Aucune ligne ne contribue à ce chiffre.
 vat-form-detail-total = Total
+vat-form-detail-carry = Le chiffre 235 s’arrête à zéro : l’excédent de { $carry } s’ajoute aux chiffres 200 et 235. Chiffre du décompte : { $amount }.
 vat-form-detail-close = Fermer le détail
 vat-form-uncounted-title = Lignes codées non comptées
 vat-form-uncounted-not-declared = Ne se déclare pas : base d’un achat ou d’une correction — l’impôt préalable se lit sur sa ligne de TVA —, ou ligne datée hors des jours d’inscription.

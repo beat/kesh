@@ -6052,6 +6052,7 @@ vat-form-detail-activity-summary = Saldosteuersatz { $rate } — Umsatz inkl. MW
 vat-form-detail-activity-summary-no-rate = Saldosteuersatz fehlt — Umsatz inkl. MWST { $base } — Steuer nicht berechnet
 vat-form-detail-empty = Keine Zeile trägt zu dieser Ziffer bei.
 vat-form-detail-total = Total
+vat-form-detail-carry = Die Ziffer 235 endet bei null: Der Überschuss von { $carry } wird zu den Ziffern 200 und 235 addiert. Betrag der Abrechnung: { $amount }.
 vat-form-detail-close = Detail schliessen
 vat-form-uncounted-title = Codierte, nicht gezählte Zeilen
 vat-form-uncounted-not-declared = Wird nicht deklariert: Basis eines Einkaufs oder einer Korrektur — die Vorsteuer steht auf ihrer MWST-Zeile —, oder Zeile ausserhalb der eingetragenen Tage datiert.

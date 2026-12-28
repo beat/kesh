@@ -6053,6 +6053,7 @@ vat-form-detail-activity-summary = Aliquota saldo { $rate } — cifra d’affari
 vat-form-detail-activity-summary-no-rate = Aliquota saldo mancante — cifra d’affari IVA inclusa { $base } — imposta non calcolata
 vat-form-detail-empty = Nessuna riga contribuisce a questa cifra.
 vat-form-detail-total = Totale
+vat-form-detail-carry = La cifra 235 si ferma a zero: l’eccedenza di { $carry } si aggiunge alle cifre 200 e 235. Importo del rendiconto: { $amount }.
 vat-form-detail-close = Chiudi il dettaglio
 vat-form-uncounted-title = Righe codificate non contate
 vat-form-uncounted-not-declared = Non si dichiara: base di un acquisto o di una correzione — l’imposta precedente si legge sulla sua riga IVA —, oppure riga datata fuori dai giorni d’iscrizione.

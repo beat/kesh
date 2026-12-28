@@ -6058,6 +6058,7 @@ vat-form-detail-activity-summary = Net tax rate { $rate } — turnover incl. VAT
 vat-form-detail-activity-summary-no-rate = Net tax rate missing — turnover incl. VAT { $base } — tax not calculated
 vat-form-detail-empty = No line contributes to this box.
 vat-form-detail-total = Total
+vat-form-detail-carry = Box 235 stops at zero: the excess of { $carry } is added to boxes 200 and 235. Amount in the return: { $amount }.
 vat-form-detail-close = Close the detail
 vat-form-uncounted-title = Coded lines not counted
 vat-form-uncounted-not-declared = Not declared: base of a purchase or of a correction — the input tax is read on its VAT line —, or line dated outside the registered days.

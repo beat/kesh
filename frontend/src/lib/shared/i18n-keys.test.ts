@@ -2065,7 +2065,8 @@ const ATTENDU = {
 	// Story 120-6a : + 3 = **6690** — *Réessayer* des propositions de réconciliation (#2279, clé existante), l'avis
 	// d'un rappel manuel sans réponse et son *Relire* (#2274, clé existante).
 	// Réunion des quatorze stories de l'Epic 120 : 6687 + 47 = **6734**, relevé par la garde ; les appels du code montent d'autant.
-	sitesTotal: 6734,
+	// Lot de solde 2C : + 4 (excédent du chiffre 235, montant trop grand ×2, motif trop long) = **6738**, relevé par la garde.
+	sitesTotal: 6738,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
