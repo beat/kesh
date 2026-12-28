@@ -36,7 +36,7 @@ Depuis la relecture P1, retiennent aussi leur fermeture : *Régler des factures*
 
 **Régler des factures** : sans réponse sûre, la fenêtre dit que Kesh ne peut pas confirmer ce qui a été enregistré, et sa fermeture fait relire la liste.
 
-**Limite de la retenue** : dans cet arbre, le délai de 30 secondes s'arrête à l'arrivée des en-têtes. Une réponse dont le corps n'arrive jamais laisse la fenêtre sans autre sortie que recharger la page. Le lot 3A (story 123-1, #2322) étend ce délai au corps, dans `api-client.ts` : la limite tombe à la réunion des deux lots. Reste : *Régler des factures* est aussi retenue pendant la relecture qui suit certains refus, jusqu'à environ 164 secondes, réseau coupé.
+**Limite de la retenue** : dans la branche de ce lot, le délai de 30 secondes s'arrêtait à l'arrivée des en-têtes. La story 123-1 (#2322), réunie depuis, l'étend au corps de la réponse, dans `api-client.ts` : cette limite est levée. Reste : *Régler des factures* est aussi retenue pendant la relecture qui suit certains refus, jusqu'à environ 164 secondes, réseau coupé.
 
 Les fenêtres *Valider*, *Dévalider* et *Supprimer* émettent aussi une notification : leur refus ne se perd pas, elles restent telles quelles.
 
@@ -142,4 +142,4 @@ Pas d'E2E ni de Rust joués. La spec `invoice-dialog-reopen.spec.ts` ferme *Refi
 - Autres fenêtres du même symptôme, dans un commit à part.
 - Passe ciblée sur la relecture P1 : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 7 LOW. Sept points corrigés, avec leurs tests ; la limite du délai (L5) est écrite ci-dessus, le lot 3A la lève.
 - Passe finale : 0 CRITICAL, 0 HIGH, 1 MEDIUM (une consigne du manuel), 6 LOW, corrigés en un commit avec leurs tests.
-- À revoir à la réunion avec le lot 3A : « n'est pas bornée à 30 s », au manuel de la réconciliation (*La perte sur débiteur*).
+- Revu à la réunion avec le lot 3A : le manuel de la réconciliation (*La perte sur débiteur*) dit qu'une réponse interrompue est abandonnée après 30 s environ.

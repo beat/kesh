@@ -354,8 +354,8 @@
 	 * #1018 — **un seul geste à la fois** : tant qu'un geste qui écrit, ou la relecture qui le
 	 * suit, est en vol, les boutons des autres sont désactivés et un second appel ne part pas.
 	 * Aucune réponse ne peut ainsi en croiser une autre. La navigation et la lecture du document
-	 * restent libres ; les requêtes ont le délai du client API, qui libère la fiche. Angle mort :
-	 * ce délai cesse aux en-têtes, un corps de réponse qui ne finit pas garde la fiche occupée.
+	 * restent libres ; les requêtes ont le délai du client API, qui libère la fiche, même si
+	 * la réponse s'interrompt en route (#2322).
 	 */
 	let gesteEnVol = $state(false);
 
