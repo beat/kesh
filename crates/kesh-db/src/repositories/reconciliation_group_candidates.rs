@@ -135,9 +135,9 @@ pub struct GroupCandidates {
 /// Sinon la recherche du nom passe par `LIKE` (`docs/search-patterns.md`
 /// § 3.1) — y compris quand le terme échappé est vide.
 ///
-/// Le découpage est celui de l'index : tout ce qui n'est ni lettre, ni chiffre,
-/// ni `_` sépare (`docs/search-patterns.md` § 3.2). « A.G. » n'a donc que des
-/// jetons d'une lettre, absents de l'index (Story 124-5, #1259).
+/// Le découpage est celui de l'index : la ponctuation sépare, `_` non
+/// (`docs/search-patterns.md` § 3.2). « A.G. » n'a donc que des jetons d'une
+/// lettre, absents de l'index (Story 124-5, #1259).
 fn has_fulltext_token(escaped: &str) -> bool {
     escaped
         .split(|c: char| !(c.is_alphanumeric() || c == '_'))

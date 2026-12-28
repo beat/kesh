@@ -35,7 +35,8 @@ Migration SQL : `crates/kesh-db/migrations/20260430000001_kf005_fulltext_indexes
 2. **Tokenization sur whitespace + ponctuation**. `« INV-2026-00042 »`
    tokenize en `INV`, `2026`, `00042` → recherche `« INV-2026 »` ne donne
    pas le résultat attendu. **C'est pourquoi `invoice_number` reste en
-   LIKE**.
+   LIKE**. **`_` ne sépare pas** : `« a_b »` est un seul jeton de trois
+   caractères (essai `an_underscore_belongs_to_the_word`).
 3. **Pas de joker en tête de mot ni de recherche au milieu d'un mot**. `MATCH AGAINST 'mar*'`
    matche les mots COMMENÇANT par `mar` ; `*mar` ou `*mar*` ne sont PAS
    supportés en MariaDB InnoDB FULLTEXT. **Régression UX v0.1 acceptée** :
@@ -73,7 +74,7 @@ même erreur (`unexpected $end`). Leur présence seule fait échouer la requête
 
 **Caractères PRÉSERVÉS** :
 
-- `_` (silencieusement ignoré par le tokenizer InnoDB FULLTEXT).
+- `_` (partie du mot pour le tokenizer InnoDB FULLTEXT, § 3).
 - `$ ^ [ ] | .` (caractères regex — non-opérateurs FULLTEXT).
 - Accents UTF-8 (`utf8mb4_unicode_ci` tokenize correctement).
 
