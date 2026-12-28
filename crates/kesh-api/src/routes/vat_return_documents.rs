@@ -21,8 +21,8 @@
 //!
 //! **Type contrôlé par le contenu** (AC-3), jamais par le nom ni par le
 //! `Content-Type` du client (`document_storage::detect_content_kind`). Le
-//! fichier est écrit sous `{sha256}.{ext}` par `document_storage::store_document`
-//! (le nom d'origine ne sert qu'à l'affichage), **avant** la transaction (angle
+//! fichier est écrit sous `{sha256}.{ext}` par `ecrire_le_fichier`, hors du fil
+//! asynchrone (le nom d'origine ne sert qu'à l'affichage), **avant** la transaction (angle
 //! mort écrit, C-6a-8 : un refus tardif laisse un fichier sans ligne,
 //! inoffensif).
 //!
@@ -61,6 +61,7 @@ use crate::services::depots_tva::{
     self, EXIGENCE_DEPOSER, GenreDePiece, PieceDuDepot, concordance_avec_l_instantane,
 };
 
+use super::journal_entry_documents::ecrire_le_fichier;
 use super::tx::{begin, commit};
 
 /// Taille maximale d'une pièce, en octets (AC-2, C-6a-2) : **la seule**
@@ -424,17 +425,9 @@ pub async fn post_document(
         .ok_or(AppError::VatReturnNotFound { vat_return_id: id })?;
     exiger_un_depot(&v)?;
     // (3) Le fichier, nommé par son contenu (idempotent).
-    let documents_dir = std::path::Path::new(state.config.documents_dir.as_str());
-    let meta = document_storage::store_document(
-        documents_dir,
-        &formulaire.octets,
-        ext,
-        &nom,
-        contenu.mime(),
-    )
-    .map_err(|e| AppError::Internal(format!("écriture de la pièce : {e}")))?;
-    // (4) La transaction : verrous, statut relu, doublon, insertion, audit.
     let kind = formulaire.kind;
+    let meta = ecrire_le_fichier(&state, formulaire.octets, ext, nom).await?;
+    // (4) La transaction : verrous, statut relu, doublon, insertion, audit.
     let enregistree = retry_app_on_deadlock("vat_return_documents::add", || {
         ajouter(&state, &current_user, id, kind, &meta)
     })
@@ -446,7 +439,7 @@ pub async fn post_document(
         enregistree.xml_sha256.as_deref(),
     )
     .await?;
-    let warnings = avertissements(&document, enregistree.doublon, formulaire.kind);
+    let warnings = avertissements(&document, enregistree.doublon, kind);
     let statut = if enregistree.doublon {
         StatusCode::OK
     } else {
