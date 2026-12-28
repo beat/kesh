@@ -4000,43 +4000,42 @@ async fn s2302_cout_de_la_revue_600_ventes_non_rattachees(pool: MySqlPool) {
     assert!(duree < std::time::Duration::from_secs(10), "{duree:?}");
 }
 
-/// #1571 — la revue de 500 paiements en attente face à 5000 écritures au compte
-/// du plan, dont 2500 déjà rapprochées sur un autre compte bancaire : la lecture
-/// n'a pas de plafond, son coût se mesure ici.
-#[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn s1571_cout_de_la_revue_500_en_attente_5000_ecritures(pool: MySqlPool) {
-    let ctx = monter(&pool).await;
+/// #1571 — 500 paiements en attente face à `ecritures` écritures au compte du
+/// plan, dont la moitié est rapprochée d'une transaction du solde en CHF, de
+/// signe opposé : l'autre côté. Rend la durée de la lecture en base seule, puis
+/// celle de la revue. Les 500 doivent ressortir déjà comptabilisés : c'est le
+/// témoin que les écritures rapprochées ont été lues. `montant` et `du` : le
+/// montant de l'écriture `e` et celui du paiement `seq`.
+async fn mesurer_1571(
+    ctx: &Ctx,
+    ecritures: usize,
+    montant: &str,
+    du: &str,
+) -> (std::time::Duration, std::time::Duration) {
     let c = ctx.seeded.company_id;
-    let import = ctx
-        .count(&format!(
-            "SELECT MIN(id) FROM bank_imports WHERE bank_account_id = {}",
-            ctx.ba_eur
-        ))
-        .await;
-    // Montants de 1.00 à 500.00 EUR : dix écritures par montant en attente.
-    sqlx::query(
+    sqlx::query(&format!(
         "INSERT INTO bank_transactions (company_id, import_id, bank_account_id, booking_date, \
          amount, currency, details, transaction_id, provider_type, counterparty_name) \
-         SELECT ?, ?, ?, '2020-03-01', seq, 'EUR', '', CONCAT('0ATTENTE', LPAD(seq, 8, '0')), \
-         'General Payment', 'Essai' FROM seq_1_to_500",
-    )
+         SELECT ?, (SELECT MIN(id) FROM bank_imports WHERE bank_account_id = ?), ?, '2020-03-01', \
+         {du}, 'EUR', '', CONCAT('0ATTENTE', LPAD(seq, 8, '0')), 'General Payment', 'Essai' \
+         FROM seq_1_to_500"
+    ))
     .bind(c)
-    .bind(import)
     .bind(ctx.ba_eur)
-    .execute(&pool)
+    .bind(ctx.ba_eur)
+    .execute(&ctx.pool)
     .await
     .unwrap();
-    sqlx::query(
+    sqlx::query(&format!(
         "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
          journal, description) SELECT ?, ?, 100000 + seq, '2020-03-01', 'Ventes', \
-         CONCAT('Vente mesure ', seq) FROM seq_1_to_5000",
-    )
+         CONCAT('Vente mesure ', seq) FROM seq_1_to_{ecritures}"
+    ))
     .bind(c)
     .bind(ctx.seeded.fiscal_year_id)
-    .execute(&pool)
+    .execute(&ctx.pool)
     .await
     .unwrap();
-    let montant = "(1 + MOD(e.entry_number, 500))";
     sqlx::query(&format!(
         "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit, \
          amount_currency, exchange_rate, rate_source) \
@@ -4047,32 +4046,70 @@ async fn s1571_cout_de_la_revue_500_en_attente_5000_ecritures(pool: MySqlPool) {
     ))
     .bind(ctx.eur)
     .bind(ctx.produit)
-    .execute(&pool)
+    .execute(&ctx.pool)
     .await
     .unwrap();
-    // La moitié est déjà rapprochée d'une transaction du solde en CHF.
     sqlx::query(&format!(
         "INSERT INTO bank_transactions (company_id, import_id, bank_account_id, booking_date, \
          amount, currency, details, transaction_id, provider_type, status, matched_entry_id) \
          SELECT ?, (SELECT MIN(id) FROM bank_imports WHERE bank_account_id = ?), ?, '2020-03-01', \
-         {montant}, 'CHF', '', CONCAT('0PASSEE', e.id), 'General Payment', 'reconciled', e.id \
-         FROM journal_entries e WHERE e.description LIKE 'Vente mesure %' AND e.entry_number <= 102500"
+         -{montant}, 'CHF', '', CONCAT('0PASSEE', e.id), 'General Payment', 'reconciled', e.id \
+         FROM journal_entries e WHERE e.description LIKE 'Vente mesure %' \
+         AND e.entry_number <= 100000 + {}",
+        ecritures / 2
     ))
     .bind(c)
     .bind(ctx.ba_chf)
     .bind(ctx.ba_chf)
-    .execute(&pool)
+    .execute(&ctx.pool)
     .await
     .unwrap();
+
+    let page: Vec<kesh_db::entities::BankTransaction> = sqlx::query_as(
+        "SELECT * FROM bank_transactions WHERE transaction_id LIKE '0ATTENTE%' ORDER BY id",
+    )
+    .fetch_all(&ctx.pool)
+    .await
+    .unwrap();
+    assert_eq!(page.len(), 500);
+    let debut = std::time::Instant::now();
+    kesh_db::repositories::reconciliation_link::posted_elsewhere_for_page(
+        &ctx.pool, c, ctx.ba_eur, ctx.eur, "EUR", &page,
+    )
+    .await
+    .unwrap();
+    let lecture = debut.elapsed();
     let debut = std::time::Instant::now();
     let revue = ctx.revue().await;
     let duree = debut.elapsed();
-    eprintln!("#1571, revue de 500 paiements face à 5000 écritures : {duree:?}");
-    assert!(
-        revue["toReview"].as_array().unwrap().len() >= 500,
-        "les 500 paiements sont revus"
-    );
+    let passees = page
+        .iter()
+        .filter(|t| deja_comptabilisee(&revue, t.id).is_some())
+        .count();
+    assert_eq!(passees, 500, "les 500 paiements sont déjà comptabilisés");
+    (lecture, duree)
+}
+
+/// #1571 — 5000 écritures de 500 montants distincts, dix par paiement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1571_cout_de_la_revue_500_montants_distincts(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let montant = "(1 + MOD(e.entry_number, 500))";
+    let (lecture, duree) = mesurer_1571(&ctx, 5000, montant, "seq").await;
+    eprintln!("#1571, montants distincts, 5000 écritures : lecture {lecture:?}, revue {duree:?}");
     assert!(duree < std::time::Duration::from_secs(10), "{duree:?}");
+}
+
+/// #1571 — le cas le plus lourd : tout au même montant (un abonnement). Mesuré :
+/// 68,5 s, dont 0,9 s en base. Hors de la suite courante tant que le tri en
+/// mémoire de `already_posted_in_review` n'est pas allégé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+#[ignore = "mesure de plus d'une minute (#1571)"]
+async fn s1571_cout_de_la_revue_500_paiements_du_meme_montant(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (lecture, duree) = mesurer_1571(&ctx, 5000, "7", "7").await;
+    eprintln!("#1571, même montant, 5000 écritures : lecture {lecture:?}, revue {duree:?}");
+    assert!(duree < std::time::Duration::from_secs(300), "{duree:?}");
 }
 
 /// AC-14 — l'acceptation d'un lot de 500 règles du même montant, face à 600
