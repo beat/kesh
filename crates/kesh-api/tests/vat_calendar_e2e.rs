@@ -887,6 +887,29 @@ async fn les_routes_de_tva_refusent_un_parametre_inconnu(pool: MySqlPool) {
     assert_eq!(apres, avant, "un refus n'écrit rien, pas même une trace");
 }
 
+/// #2019 — les droits passent avant le paramètre : sur une écriture à paramètre
+/// inconnu, un anonyme reçoit `401`, la Consultation `403`, l'Administrateur `400`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_parametre_inconnu_ne_passe_pas_avant_les_droits(pool: MySqlPool) {
+    let m = monter(&pool, "2027-09-01T08:00:00Z", &[]).await;
+    let cid = m.c.seeded.company_id;
+    let lecteur = un_utilisateur(&pool, cid, "lecteur", Role::Consultation).await;
+    let jwt = forge_jwt(lecteur, "Consultation", cid);
+    let demande = || {
+        m.c.client
+            .post(format!("{}/api/v1/vat-rates?zzz=1", m.c.base_url))
+            .json(&json!({}))
+    };
+    for (qui, requete, attendu) in [
+        ("anonyme", demande(), 401),
+        ("Consultation", demande().bearer_auth(&jwt), 403),
+        ("Administrateur", demande().bearer_auth(&m.c.admin), 400),
+    ] {
+        let s = requete.send().await.unwrap().status().as_u16();
+        assert_eq!(s, attendu, "{qui}");
+    }
+}
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn t26_roles_et_cles(pool: MySqlPool) {
     let m = monter(

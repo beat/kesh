@@ -10,7 +10,7 @@ Status: review
 |---|---|---|---|
 | #1999 | corrigée | Concordance : une ligne d'impôt dont le code ne se lit pas dans la société est nommée « sans code » au lieu d'une erreur 500 ; la ligne posée sur le compte d'une autre société est lue si son code est de la société. | `une_ligne_au_code_d_une_autre_societe_est_sans_code`, `ligne_sur_le_compte_d_une_autre_societe` |
 | #2263 | corrigée | Échéancier : un acompte saisi remplace l'acompte légal de même numéro, non tous ; le lien « Saisir les acomptes » reste tant qu'il en manque un. | un test de `VatCalendarScreen.test.ts`, `t7_un_saisi_remplace_le_legal_de_son_numero`, `t26_trop_verse_et_rectificatif` |
-| #2260 | corrigée | Le solde codé d'une facture client dont une part garde une TVA sur une base arrondie à 0.00 est refusé sans rien écrire, au lieu d'une erreur 500 (vente recodée) ou d'un `SALE_VAT_NOT_FOUND` trompeur (facture codée). | cinq tests : trois `solde_d_une_part_sans_base_refuse…`, deux `solde_code_d_une_…` de `vat_write_off_e2e.rs`, `le_code_d_une_part_est_celui_de_son_taux` |
+| #2260 | corrigée | Le solde codé d'une facture client dont une part garde une TVA sur une base arrondie à 0.00 est refusé sans rien écrire, au lieu d'une erreur 500 (vente recodée) ou d'un `SALE_VAT_NOT_FOUND` trompeur (facture codée). | neuf tests de `vat_write_off_e2e.rs` : trois `solde_d_une_part_sans_base_refuse…`, `solde_sans_aucune_base_refuse_en_annee_servie`, `solde_sans_base_d_une_vente_non_codee_inchange`, `solde_d_une_part_sans_base_apres_un_exercice_clos`, `solde_d_une_part_sans_base_les_deux_autres_issues`, deux `solde_code_d_une_…` ; et `le_code_d_une_part_est_celui_de_son_taux` |
 | #2016 | corrigée | `cancellable` et `cancelBlockedBy` annoncent `ACCOUNT_FROZEN` et le numéro du compte, dans l'ordre du refus. | `un_compte_gele_est_annonce_dans_l_ordre_du_socle`, `group_unreconciliation_announces_a_frozen_account`, `reverse_permis_annulation_depuis_la_fiche_refusee`, trois fichiers Vitest |
 | #2017 | corrigée | L'aperçu de la réévaluation annonce chaque compte gelé que la passation écrirait. | `apercu_annonce_les_comptes_geles` |
 | #2018 | corrigée | Postes ouverts : une écriture gelée complètement n'est ni lettrable à la main, ni proposée ; l'écran dit pourquoi. | `a_fully_frozen_entry_is_neither_letterable_nor_proposed`, `open-items-labels.test.ts` |
@@ -20,7 +20,7 @@ Status: review
 | #2005 | corrigée | Quatre commentaires nommaient encore l'ancien rapport de TVA. Le reste de l'issue était déjà fait : `parse_write_off_vat` a de nouveau un appelant (`routes/invoices.rs`). | — |
 | #2001 | sort du lot | Attend la police incorporée (#943), décision du mainteneur. | — |
 | #2002 | sort du lot | Demande un champ d'API neuf, jusque dans les décomptes déposés ; elle se ferme sans geste, décision du mainteneur. | — |
-| #2019 | corrigée | Les soixante-cinq routes de TVA, lectures et écritures, refusent un paramètre inconnu et le nomment. | `les_routes_de_tva_refusent_un_parametre_inconnu`, `t25_parametres_comme_vat_returns`, `list_vat_rates_query_param_companyid_refused` |
+| #2019 | corrigée | Les soixante-cinq routes de TVA, lectures et écritures, refusent un paramètre inconnu et le nomment. | `les_routes_de_tva_refusent_un_parametre_inconnu`, `un_parametre_inconnu_ne_passe_pas_avant_les_droits`, `sans_requete_refuse_et_nomme_le_premier_parametre`, `t25_parametres_comme_vat_returns`, `list_vat_rates_query_param_companyid_refused` |
 
 ## Décisions du mainteneur (2026-12-28)
 
@@ -60,7 +60,23 @@ L'export du formulaire rendait un `400` en texte pour `format` répété ; il es
 - **Où** : là où le solde s'écrirait codé (`solde_tva::refuser_une_part_sans_base`), pour une vente recodée et pour une facture codée, même quand toutes les bases s'arrondissent à zéro. Un solde qui passait, avec ou sans code, passe de même : une vente non codée au même arrondi s'écrit toujours sans code.
 - **Code** : `400 INVALID_INPUT`, celui des autres refus de valeur du solde (rien à solder, reste d'arrondi trop grand). Le message nomme la facture et le taux ; aucun champ neuf.
 - **Ensuite** : l'encaissement du reste passe. L'avoir est refusé tant qu'un règlement existe (`409 CREDIT_NOTE_INVOICE_SETTLED`), et le cas suppose toujours un règlement partiel, car la base d'un solde entier ne tombe pas à zéro quand sa TVA ne l'est pas. Il faut donc d'abord annuler les règlements ; l'avoir passe alors. Le message le dit.
-- **Cas limite** : le règlement partiel est dans un exercice clos. Il ne s'annule plus (`FISCAL_YEAR_CLOSED`), l'avoir reste donc refusé. Une perte ne se passe alors qu'en rouvrant l'exercice ; sinon, il reste l'encaissement. Test `solde_d_une_part_sans_base_apres_un_exercice_clos`.
+- **Cas limite** : le règlement partiel est dans un exercice clos. Il ne s'annule plus (`FISCAL_YEAR_CLOSED`), l'avoir reste donc refusé. Il reste l'encaissement, ou la réouverture de l'exercice, l'annulation du règlement puis l'avoir. Test `solde_d_une_part_sans_base_apres_un_exercice_clos`, qui joue les deux.
+- **Divergence connue, année au taux net** (TDFN, contre-prestations convenues) : le solde s'y écrit sans code, mais les deux chemins ne jugent pas pareil une vente à TVA séparée.
+  - Facture codée, une part sans base parmi d'autres : `400`. Avant, c'était déjà un refus (`409 SALE_VAT_NOT_FOUND`) : le gel se juge sur la version codée du solde, qui ne peut pas s'écrire.
+  - Toutes les bases à zéro : `200`, sans code ni avertissement, comme avant.
+  - Vente seulement recodée : `200`, sans code, comme avant.
+
+  Déduit du code, sans test. Le code ne change pas.
+
+### À dire au mainteneur
+
+1. « Il existe un cas où l'avoir n'est pas possible : si le règlement partiel est dans un exercice clos, il ne s'annule plus, et l'avoir reste refusé tant qu'il existe. Il reste alors à encaisser le solde, ou à rouvrir l'exercice, annuler le règlement et faire l'avoir. Cet avoir annule toute la facture : l'argent déjà reçu doit ensuite être enregistré à nouveau. »
+2. Même hors exercice clos, l'avoir ne convient donc pas à une vraie perte : il annule toute la vente. Deux autres issues existent, que le message ne dit pas :
+   - **Retirer les codes TVA de l'écriture de vente**, puis solder. Le solde s'écrit alors sans code. Ce n'est pas possible si l'exercice de la vente, ou un exercice suivant, est clos, si la période est verrouillée, si la TVA de la période est déposée, ou si un compte de l'écriture est sous gel complet. La vente et le solde n'ont alors plus de code : le décompte de TVA ne les compte pas tant qu'ils ne sont pas codés à nouveau.
+   - **Solder en reste d'arrondi**, si le reste est de moins de 5 centimes. La TVA n'est pas corrigée.
+
+   Test `solde_d_une_part_sans_base_les_deux_autres_issues`, qui joue les deux.
+3. Le message ne change pas. À lui de dire s'il doit nommer ces deux issues.
 
 ## Passe ciblée du 2026-12-28 : 2 MEDIUM, 5 LOW
 
@@ -73,6 +89,19 @@ L'export du formulaire rendait un `400` en texte pour `format` répété ; il es
 | L3, conseil de `origin_not_coded` | « Codez ou vérifiez ensemble la vente et sa diminution. » Quatre langues. |
 | L4, en-tête de `solde_tva.rs` | Dit le refus. |
 | L5, phrase au-dessus de la liste mêlée (#2263) | « Acomptes non saisis : seule leur échéance légale est connue… » Quatre langues. |
+
+## Seconde passe ciblée du 2026-12-28 : 0 au-dessus de LOW, 6 LOW
+
+| Constat | Geste |
+|---|---|
+| L1, année au taux net : deux jugements (#2260) | Écrit ci-dessus ; le code ne change pas. |
+| L2, l'avoir ne convient pas à une vraie perte (#2260) | « À dire au mainteneur », ci-dessus ; les deux autres issues sont jouées par un test. |
+| L3, ordre des droits et formes de requête sans test (#2019) | Anonyme `401`, Consultation `403`, Administrateur `400` ; test unitaire de `SansRequete`. |
+| L4, guide : où existe l'essai à blanc (#2019) | Les deux chemins sont nommés. |
+| L5, exercice clos : issues non jouées (#2260) | Encaissement, puis réouverture, annulation et avoir joués. |
+| L6, tableau et notes de version | Tests nommés ; les trois routes hors `/vat-…` nommées. |
+
+Aucune ligne de production ne change.
 
 ## Verrous
 
@@ -112,6 +141,10 @@ Essais ciblés, sans gate complet ni E2E : ils se jouent sur la réunion des lot
 - **Vert** (`run/passe-vert.log`) : 180 tests, 179 passés ; l'échec est ce comptage. Rejoué après correction, avec tout le binaire `vat_calendar_e2e` (`run/passe-vert-2019.log`) : 13 sur 13. Entre les deux, seule la visibilité de `SansRequete` a changé (45 avertissements du compilateur en moins)
 - **Vitest** (`run/passe-vitest.log`) : 129 tests, 129 passés. `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert. Clippy, E2E et gate complet non joués.
 
+### Après la seconde passe ciblée
+
+- **Vert** (`run/passe2-vert.log`) : 4 tests, 4 passés, ceux de L2, L3 et L5. Le reste des binaires, Clippy, E2E et gate complet non joués.
+
 ## Captures à prendre
 
 - Fiche d'une facture client et d'une facture fournisseur, règlement dont un compte est gelé : l'avis à la place du bouton d'annulation.
@@ -124,7 +157,7 @@ Essais ciblés, sans gate complet ni E2E : ils se jouent sur la réunion des lot
 
 ⚠️ **Changement de l'API**
 
-- Toutes les routes de TVA, lectures et écritures, refusent un paramètre de requête inconnu (`400 VALIDATION_ERROR`, qui le nomme) au lieu de l'ignorer. Un `?dryRun=true` sur une route qui n'a pas d'essai à blanc n'enregistre plus rien (#2019).
+- Toutes les routes de TVA, lectures et écritures, refusent un paramètre de requête inconnu (`400 VALIDATION_ERROR`, qui le nomme) au lieu de l'ignorer : les routes en `/vat-…`, et `GET /accounts/vat-defaults/proposals`, `POST /accounts/vat-defaults`, `POST /journal-entries/vat-assistant`. Un `?dryRun=true` sur une route qui n'a pas d'essai à blanc n'enregistre plus rien (#2019).
 - `GET /vat-calendar` : sous `instalments.source = "recorded"`, `items` garde les acomptes légaux non saisis, avec `amount` et `instalmentId` à `null`. La liste est donc mêlée (#2263).
 - `POST /invoices/{id}/write-off` refuse (`400 INVALID_INPUT`) l'escompte ou la perte codé dont la base d'une part s'arrondit à zéro alors que sa TVA ne l'est pas, au lieu d'une erreur 500 ou d'un `409 SALE_VAT_NOT_FOUND`. Il y faut une ligne de moins d'un centime, à un taux propre à la société (#2260).
 

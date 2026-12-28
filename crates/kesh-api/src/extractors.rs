@@ -163,6 +163,36 @@ mod tests {
         b.body(Body::from(corps)).unwrap()
     }
 
+    /// #2019 — le message du refus d'une route sans paramètre, `None` si elle passe.
+    async fn sans_requete(uri: &str) -> Option<String> {
+        let (mut parts, ()) = axum::http::Request::builder()
+            .uri(uri)
+            .body(())
+            .unwrap()
+            .into_parts();
+        match SansRequete::from_request_parts(&mut parts, &()).await {
+            Ok(_) => None,
+            Err(AppError::Validation(m)) => Some(m),
+            Err(e) => panic!("{uri} : {e:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn sans_requete_refuse_et_nomme_le_premier_parametre() {
+        for uri in ["/x", "/x?"] {
+            assert_eq!(sans_requete(uri).await, None, "{uri}");
+        }
+        for (uri, nom) in [
+            ("/x?zzz", "zzz"),
+            ("/x?zzz=1", "zzz"),
+            ("/x?a=1&a=2", "a"),
+            ("/x?ann%C3%A9e=1", "année"),
+        ] {
+            let attendu = format!("paramètre « {nom} » inconnu");
+            assert_eq!(sans_requete(uri).await, Some(attendu), "{uri}");
+        }
+    }
+
     /// #829 — bras « corps illisible » : syntaxe JSON fausse, puis champ requis absent.
     #[tokio::test]
     async fn message_de_rejet_corps_illisible_rend_le_message_du_corps() {
