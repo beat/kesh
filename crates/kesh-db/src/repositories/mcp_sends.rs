@@ -41,7 +41,8 @@ pub const LISTE_MAX: u32 = 200;
 ///
 /// Le plafond est **souple** (C-32-8-13) : le compte n'étant pas verrouillé,
 /// des dépôts simultanés d'une même clé peuvent le dépasser, au plus de leur
-/// nombre moins un.
+/// nombre moins un. Le compte est celui de la **société** : une ligne incohérente,
+/// qu'aucun écran ne montre, ne bloque pas la clé.
 pub async fn deposer_in_tx(
     tx: &mut Transaction<'_, MySql>,
     envoi: &NouvelEnvoi,
@@ -50,8 +51,9 @@ pub async fn deposer_in_tx(
 ) -> Result<i64, ErreurDepot> {
     let en_attente: i64 = sqlx::query_scalar(&format!(
         "SELECT COUNT(*) FROM mcp_sends s \
-         WHERE s.mcp_key_id = ? AND ({ETAT_DERIVE_SQL}) = 'pending'"
+         WHERE s.company_id = ? AND s.mcp_key_id = ? AND ({ETAT_DERIVE_SQL}) = 'pending'"
     ))
+    .bind(envoi.company_id)
     .bind(envoi.mcp_key_id)
     .fetch_one(&mut **tx)
     .await
@@ -89,14 +91,16 @@ pub async fn deposer_in_tx(
 /// (#768, point 3).
 ///
 /// Lecture **verrouillante** : elle attend la fin d'une transaction encore en
-/// cours sur la ligne, au lieu de la dire absente.
+/// cours sur la ligne, au lieu de la dire absente. L'outil et le contenu se
+/// comparent aussi, en octets : après un arrêt brutal de la base, le numéro a pu
+/// être repris par un autre dépôt de la même clé.
 pub async fn depot_enregistre(
     pool: &MySqlPool,
     envoi: &NouvelEnvoi,
     id: i64,
 ) -> Result<bool, DbError> {
-    Ok(sqlx::query_scalar::<_, i64>(
-        "SELECT s.id FROM mcp_sends s \
+    let ligne: Option<(String, Option<String>)> = sqlx::query_as(
+        "SELECT s.tool_name, s.content FROM mcp_sends s \
          WHERE s.id = ? AND s.company_id = ? AND s.mcp_key_id = ? FOR UPDATE",
     )
     .bind(id)
@@ -104,8 +108,9 @@ pub async fn depot_enregistre(
     .bind(envoi.mcp_key_id)
     .fetch_optional(pool)
     .await
-    .map_err(map_db_error)?
-    .is_some())
+    .map_err(map_db_error)?;
+    Ok(ligne
+        .is_some_and(|(outil, c)| outil == envoi.tool_name && c.as_deref() == Some(&envoi.content)))
 }
 
 /// Efface contenu et résumé des envois **échus** de la société qui en portent

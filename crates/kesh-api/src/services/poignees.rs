@@ -164,8 +164,8 @@ impl EcritureEnvois {
         let id = mcp_sends::deposer_in_tx(&mut tx, envoi, duree_s, plafond).await?;
         audit_log::insert_in_tx(&mut tx, entree(id)).await?;
         if let Err(e) = tx.commit().await {
-            let enregistre = mcp_sends::depot_enregistre(&self.0, envoi, id).await;
-            if !matches!(enregistre, Ok(true)) {
+            let relu = mcp_sends::depot_enregistre(&self.0, envoi, id).await;
+            if !commit_rattrape("dépôt d'un envoi MCP", &e, relu) {
                 return Err(map_db_error(e).into());
             }
         }
@@ -176,6 +176,27 @@ impl EcritureEnvois {
     /// (`mcp_sends::purger_echus`).
     pub(in crate::services) async fn purger_echus(&self, company_id: i64) -> Result<u64, DbError> {
         mcp_sends::purger_echus(&self.0, company_id).await
+    }
+}
+
+/// Après un `COMMIT` en erreur : l'écriture a-t-elle pris effet, selon la
+/// relecture `relu` ? Le journal du serveur dit les deux cas que l'erreur seule
+/// tairait — écriture enregistrée malgré elle, ou issue **inconnue** quand la
+/// relecture échoue aussi. Aucun contenu n'y va (#768, point 3).
+fn commit_rattrape(quoi: &str, erreur: &sqlx::Error, relu: Result<bool, DbError>) -> bool {
+    match relu {
+        Ok(true) => {
+            tracing::warn!("{quoi} : COMMIT en erreur, mais l'écriture est enregistrée : {erreur}");
+            true
+        }
+        Ok(false) => false,
+        Err(relecture) => {
+            tracing::error!(
+                "{quoi} : issue inconnue, COMMIT en erreur ({erreur}) puis relecture en échec \
+                 ({relecture}) ; l'écriture a pu être enregistrée"
+            );
+            false
+        }
     }
 }
 
@@ -240,10 +261,10 @@ impl EcriturePrompts {
         .await?;
         audit_log::insert_in_tx(&mut tx, entree(&ecrite)).await?;
         if let Err(e) = tx.commit().await {
-            let enregistree =
+            let relu =
                 mcp_prompts::proposition_enregistree(&self.0, cle_id, &ecrite, description, texte)
                     .await;
-            if !matches!(enregistree, Ok(true)) {
+            if !commit_rattrape("proposition d'un prompt MCP", &e, relu) {
                 return Err(map_db_error(e).into());
             }
         }

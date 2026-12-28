@@ -170,7 +170,8 @@ pub enum EnvoiLu {
     },
 }
 
-/// Le refus ou l'échec d'un dépôt ; **rien n'a été écrit**.
+/// Le refus ou l'échec d'un dépôt ; **rien n'a été écrit**, sauf peut-être pour
+/// [`RefusDepot::Interne`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefusDepot {
     /// Le texte ou le résumé, rendus visibles, dépassent leur taille.
@@ -178,7 +179,8 @@ pub enum RefusDepot {
     /// La clé a déjà [`MCP_ENVOIS_EN_ATTENTE_MAX`] envois en attente.
     TropNombreux,
     /// Toute autre erreur (base) ; le détail ne va qu'au journal du serveur,
-    /// sans le contenu.
+    /// sans le contenu. L'issue est **inconnue** quand le `COMMIT` puis sa
+    /// relecture échouent : le journal du serveur le dit.
     Interne,
 }
 
@@ -237,7 +239,7 @@ pub async fn deposer(
         Err(ErreurDepot::Db(e)) => {
             tracing::error!(
                 mcp_key_id = cle.cle_id,
-                "envois MCP : dépôt non écrit, rien ne part : {e}"
+                "envois MCP : dépôt en échec, rien ne part : {e}"
             );
             Err(RefusDepot::Interne)
         }

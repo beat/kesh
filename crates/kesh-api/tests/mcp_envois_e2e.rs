@@ -377,8 +377,10 @@ async fn depot_enregistre_dont_la_reponse_se_perd(pool: MySqlPool) {
     )
     .await;
     let b = banc(&r.pool, Registre::vide().avec(Box::new(compteur)));
+    let capture = CaptureTrace::installer();
     let n = b.deposer(&l.requise.1, "compteur").await;
     assert!(r.joue(), "témoin : la réponse du COMMIT s'est perdue");
+    capture.exiger("COMMIT en erreur, mais l'écriture est enregistrée");
     assert_eq!(envois_en_base(&pool).await, 1);
     let journal = appels_journalises(&pool).await;
     assert_eq!(journal.len(), 1, "une seule entrée : {journal:?}");

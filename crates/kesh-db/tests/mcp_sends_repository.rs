@@ -848,6 +848,59 @@ async fn lire_pour_cle_ecarte_une_ligne_incoherente(pool: MySqlPool) {
     );
 }
 
+/// #768, point 3 — un numéro repris par un autre dépôt de la même clé n'est pas
+/// « le dépôt enregistré » : l'outil et le contenu se comparent.
+#[sqlx::test(migrations = "./test-schema")]
+async fn depot_enregistre_compare_outil_et_contenu(pool: MySqlPool) {
+    let m = montage(&pool, "A").await;
+    let e = envoi(&m, "contenu");
+    let id = deposer(&pool, &e, 20).await.unwrap();
+    let autre_outil = NouvelEnvoi {
+        tool_name: "autre".into(),
+        ..envoi(&m, "contenu")
+    };
+    for (cherche, attendu) in [
+        (&e, true),
+        (&envoi(&m, "Contenu"), false),
+        (&autre_outil, false),
+    ] {
+        let r = mcp_sends::depot_enregistre(&pool, cherche, id)
+            .await
+            .unwrap();
+        assert_eq!(r, attendu, "{cherche:?}");
+    }
+}
+
+/// #765 — une ligne incohérente (la clé de A dans la société B), qu'aucun écran ne
+/// montre, ne compte pas au plafond de la clé.
+#[sqlx::test(migrations = "./test-schema")]
+async fn plafond_sans_les_lignes_d_une_autre_societe(pool: MySqlPool) {
+    let a = montage(&pool, "A").await;
+    let b = montage(&pool, "B").await;
+    brut(
+        &pool,
+        b.c,
+        a.k,
+        "outil",
+        "pending",
+        None,
+        Some("c"),
+        false,
+        3600,
+        None,
+    )
+    .await
+    .expect("montage : ligne incohérente");
+    deposer(&pool, &envoi(&a, "un"), 1)
+        .await
+        .expect("la ligne incohérente ne compte pas");
+    // Témoin : une ligne cohérente compte.
+    assert!(matches!(
+        deposer(&pool, &envoi(&a, "deux"), 1).await,
+        Err(ErreurDepot::TropNombreux)
+    ));
+}
+
 /// #765, point 2 — sur une ligne incohérente, ni la liste ni le détail ne
 /// montrent un nom d'une autre société : un envoi dont la clé est d'ailleurs est
 /// introuvable, un décideur d'ailleurs n'est pas nommé.

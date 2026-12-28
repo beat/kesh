@@ -523,8 +523,8 @@ pub enum RefusProposition {
     NomReserve,
     /// La société a déjà [`PLAFOND_A_VALIDER`] propositions à valider.
     PlafondAtteint,
-    /// Erreur de la base ; le détail est au journal du serveur, la
-    /// transaction est annulée.
+    /// Erreur de la base ; le détail est au journal du serveur. La transaction
+    /// est annulée, ou d'issue inconnue si le `COMMIT` puis sa relecture échouent.
     Interne,
 }
 
@@ -613,7 +613,7 @@ pub async fn proposer(
             // nomme une contrainte, non une valeur).
             tracing::error!(
                 mcp_key_id = cle.cle_id,
-                "proposer_prompt : proposition non écrite, transaction annulée : {e}"
+                "proposer_prompt : proposition en échec : {e}"
             );
             Err(RefusProposition::Interne)
         }
