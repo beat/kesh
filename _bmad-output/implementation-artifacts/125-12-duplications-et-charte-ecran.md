@@ -68,7 +68,7 @@ Les deux tableaux et le champ de recherche sont les composants communs. Le compt
 
 ## Essais
 
-- Vitest, dossiers des écrans touchés et composants communs, avant les commits : un premier passage de 5287 tests, dix échecs. Cinq venaient de la story (inventaires, compteur de textes, espacement et erreurs de la fenêtre) et ont été adaptés ; les fichiers concernés ont repassé (94 fichiers, 1940 tests), puis ceux des montants.
+- Vitest, dossiers des écrans touchés et composants communs, avant les commits : un premier passage de 5287 tests, dix échecs. Six venaient de la story (inventaires, compteur de textes, espacement et erreurs de la fenêtre) et ont été adaptés ; les fichiers concernés ont repassé (94 fichiers, 1940 tests), puis ceux des montants.
 - **Trois gardes échouent déjà à `79385de6c`**, vérifié sur une copie de ce commit, et ne sont pas touchées ici : `gardes-assertions` (`BankProfileList.test.ts` cherche un nombre nu), `i18n-libelle-en-dur` (320 au lieu de 319, deux tests), `i18n-repli-divergent-actif` (96 textes `mcp-prompts` au lieu de 94).
 - `npm run check` : 0 erreur. `npm run lint-i18n-ownership` : passé.
 - Playwright, parcours touchés seulement, à `c92812602` : 136 passés, aucun échec. Depuis, un seul changement : la taille d'un libellé du règlement groupé, avec les tests de cette fenêtre rejoués.
