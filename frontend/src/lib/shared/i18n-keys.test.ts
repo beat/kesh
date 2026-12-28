@@ -2093,7 +2093,10 @@ const ATTENDU = {
 	// Relecture P1 de la 123-7 : + 1, la marche à suivre d'une règle périmée (#1373) = **6768**.
 	// Passe finale de la 123-7 : + 2, *Réessayer* des règles, et l'issue inconnue d'une réévaluation = **6770**.
 	// Réunion du lot 3G dans l'Epic 123 : les deux côtés gardés, 6790 + 10 = **6800**.
-	sitesTotal: 6800,
+	// Story 123-1 : + 1, la déconnexion non confirmée à la page de connexion (#2321) = **6761** ; + 7, l'écran d'un onglet qui quitte
+	// Kesh (`LogoutScreen`) = **6768**, relevé par la garde.
+	// Réunion du lot 3A dans l'Epic 123 : les deux côtés gardés, 6800 + 8 = **6808**.
+	sitesTotal: 6808,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

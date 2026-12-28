@@ -477,7 +477,7 @@
 		const exclude = imputed.map((c) => c.id);
 		const mySession = session.current();
 		latest.run(
-			() => getGroupCandidates(txId, { q, exclude }),
+			(signal) => getGroupCandidates(txId, { q, exclude }, signal),
 			{
 				onStart: () => {
 					if (session.isCurrent(mySession)) searching = true;

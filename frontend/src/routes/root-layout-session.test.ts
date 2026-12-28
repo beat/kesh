@@ -85,7 +85,7 @@ describe('layout racine — abonnement du suivi d’activité (Story v0172-sessi
 		render(Layout, { props: { children } });
 		authState.login(P('1'), { broadcast: false });
 		flushSync();
-		authState.login(P('2'), { broadcast: false });
+		authState.login(P('2')); // une connexion ; sans annonce, ce serait un renouvellement
 		flushSync();
 		expect(stopMock).toHaveBeenCalledTimes(1);
 		expect(startMock).toHaveBeenCalledTimes(2);
@@ -199,5 +199,108 @@ describe('layout racine — abonnement du suivi d’activité (Story v0172-sessi
 			getByTestId('session-idle-warning-stay').click();
 			expect(stayActiveMock).toHaveBeenCalledTimes(1);
 		});
+	});
+});
+
+// Story 123-1 (#2321) — l'écran d'un onglet qui quitte Kesh remplace toute la page. Modules neufs à
+// chaque cas : `leaving` ne revient jamais à `null`.
+describe('layout racine — l’écran de départ', () => {
+	async function page() {
+		vi.stubGlobal(
+			'matchMedia',
+			vi.fn().mockReturnValue({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
+		);
+		const replace = vi.fn();
+		vi.stubGlobal('location', { ...window.location, replace });
+		vi.resetModules();
+		const { authState: neuf } = await import('$lib/app/stores/auth.svelte');
+		const { default: LayoutNeuf } = await import('./+layout.svelte');
+		const { render: rendre } = await import('@testing-library/svelte');
+		const svelte = await import('svelte');
+		const contenu = svelte.createRawSnippet(() => ({ render: () => '<p>contenu</p>' }));
+		document.title = 'Facture F-2027-001 – Kesh';
+		idleMock.warning = 42_000;
+		const rendu = rendre(LayoutNeuf, { props: { children: contenu } });
+		neuf.login(P('1'), { broadcast: false });
+		svelte.flushSync();
+		expect(rendu.queryByText('contenu')).not.toBeNull();
+		const partie = () => {
+			expect(rendu.queryByText('contenu')).toBeNull();
+			expect(rendu.queryByTestId('session-idle-warning')).toBeNull();
+			expect(document.title).toBe('Kesh');
+			expect(stopMock).toHaveBeenCalledTimes(1);
+		};
+		return { ...rendu, neuf, replace, flush: svelte.flushSync, partie };
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		idleMock.warning = undefined;
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+		document.body.innerHTML = '';
+		window.history.replaceState(null, '', '/');
+	});
+
+	it('serveur entièrement muet : attente, puis avis ; plus rien de la page ni du suivi', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(
+				(_url: string, init?: RequestInit) =>
+					new Promise((_, rejeter) =>
+						init?.signal?.addEventListener('abort', () => rejeter(new DOMException('', 'AbortError'))),
+					),
+			),
+		);
+		const { neuf, replace, flush, partie, getByTestId, queryByTestId } = await page();
+		void neuf.logoutAndLeave();
+		flush();
+		expect(getByTestId('logout-screen').textContent).toContain('Déconnexion en cours…');
+		partie();
+		expect(queryByTestId('logout-screen-login')).toBeNull();
+
+		await vi.advanceTimersByTimeAsync(20_000);
+		flush();
+		expect(getByTestId('logout-screen-unconfirmed').textContent).toContain(
+			"Le serveur n'a pas confirmé la déconnexion",
+		);
+		expect(replace).not.toHaveBeenCalled();
+		getByTestId('logout-screen-retry').click();
+		flush();
+		expect(getByTestId('logout-screen').textContent).toContain('Déconnexion en cours…');
+		await vi.advanceTimersByTimeAsync(20_000);
+		flush();
+		expect(getByTestId('logout-screen-retry').textContent).toContain('Réessayer');
+		getByTestId('logout-screen-login').click();
+		expect(replace).toHaveBeenCalledWith('/login?reason=logout_unconfirmed');
+	});
+
+	it('confirmée, mais la page de connexion ne vient pas : la session est dite fermée, avec le bouton', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ db: true }) }));
+		const { neuf, replace, flush, partie, getByTestId } = await page();
+		await neuf.logoutAndLeave();
+		flush();
+		partie();
+		expect(getByTestId('logout-screen').textContent).toContain('Votre session est fermée.');
+		getByTestId('logout-screen-login').click();
+		expect(replace.mock.calls).toEqual([['/login'], ['/login']]);
+	});
+
+	it.each([
+		[15, "Session fermée après 15 minutes d'inactivité."],
+		[1, "Session fermée après 1 minute d'inactivité."],
+		[null, 'Déconnexion en cours…'],
+	])('inactivité (%s) : la page disparaît, l’écran le dit', async (minutes, texte) => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ db: true }) }));
+		const { neuf, replace, flush, partie, getByTestId } = await page();
+		neuf.beginIdleLeave(minutes);
+		flush();
+		partie();
+		expect(getByTestId('logout-screen').textContent).toContain(texte);
+		getByTestId('logout-screen-login').click();
+		expect(replace).toHaveBeenCalledWith(`/login?reason=idle&minutes=${minutes ?? ''}`);
 	});
 });
