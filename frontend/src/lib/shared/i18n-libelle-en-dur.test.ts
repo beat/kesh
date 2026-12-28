@@ -711,7 +711,9 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // Fusion de la 119-2 dans la réunion du lot 2 de l’Epic 119 : les deux côtés gardés ; **264**, `conforme` **238**, confirmés par la garde.
 // Epic de solde, lot 1C : 264 + 2 = **266** — `stripeCategoryLabel` (`stripe-labels.ts`, rend `''` sans catégorie :
 // `ecartee` **27**) et `bankAccountsLinkLabel` (`provider-labels.ts`, par `i18nMsg` : `conforme` **239**).
-const CANDIDATES_ATTENDUES = 266;
+// Solde 1E (2026-12-28, écrans en devise) : **267**, `conforme` **241**, relevés par la garde (« expected 267 to be 264 »).
+// Réunion des lots 1C et 1E : les deux côtés gardés, relevé par la garde.
+const CANDIDATES_ATTENDUES = 269;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1228,7 +1230,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 239 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 242 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
