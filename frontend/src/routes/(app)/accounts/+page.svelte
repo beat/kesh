@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Select from '$lib/components/ui/select';
 	import { Button } from '$lib/components/ui/button';
@@ -41,6 +42,11 @@
 		type RetypeImpact,
 	} from '$lib/features/accounts/accounts.types';
 	import AccountCurrencyFields from '$lib/features/accounts/AccountCurrencyFields.svelte';
+	import AccountArchiveUsages from '$lib/features/accounts/AccountArchiveUsages.svelte';
+	import { loadAccountUsages, type AccountUsages } from '$lib/features/accounts/account-usages';
+	import { activeUsageLines, closedBankLine, usagesText } from '$lib/features/accounts/account-usage-lines';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
+	import AccountRetypeNotice from '$lib/features/accounts/AccountRetypeNotice.svelte';
 	import AccountMirrorField from '$lib/features/accounts/AccountMirrorField.svelte';
 	import {
 		mirrorFieldErrorOf,
@@ -171,6 +177,10 @@
 	let archiveOpen = $state(false);
 	let archiveTarget = $state<AccountResponse | null>(null);
 	let archiveSubmitting = $state(false);
+	/** Une par ouverture : une réponse tardive ne s'affiche pas dans la fenêtre suivante. */
+	let archiveOpening = 0;
+	/** Ce qui emploie le compte (#939), cherché à l'ouverture ; `done` : la fenêtre l'a montré. */
+	let archiveSearch = $state.raw<{ usages: Promise<AccountUsages>; done: boolean } | null>(null);
 	// Story 33-8 (#486) — les réglages qui désignent le compte, rendus par le 409 :
 	// `null` tant que le serveur n'a rien signalé.
 	let archiveDesignated = $state<string[] | null>(null);
@@ -546,7 +556,11 @@
 
 	// --- Archive ---
 	function openArchive(account: AccountResponse) {
+		archiveOpening += 1;
 		archiveTarget = account;
+		const search = { usages: loadAccountUsages(account), done: false };
+		void search.usages.then(() => (search.done = true));
+		archiveSearch = search;
 		archiveDesignated = null;
 		archiveMirrorMessage = '';
 		archiveErrorMessage = '';
@@ -583,27 +597,58 @@
 		}
 	}
 
+	/**
+	 * L'archivage est parti avant la fin de la recherche : ce qu'elle a trouvé se dit après. Le message
+	 * reste jusqu'à sa fermeture : la fenêtre d'un compte archivé ne se rouvre pas.
+	 */
+	function announceUsages(number: string, usages: AccountUsages) {
+		const text = usagesText(usages);
+		if (text === '') return;
+		const found = activeUsageLines(usages).length > 0 || closedBankLine(usages) !== null;
+		toast.warning(
+			found
+				? i18nMsg('accounts-archive-usages-late-found', 'Le compte { $number }, archivé, est encore employé', { number })
+				: i18nMsg('accounts-archive-usages-late', 'Le compte { $number }, archivé, est peut-être encore employé', { number }),
+			{ description: text, duration: Number.POSITIVE_INFINITY, closeButton: true },
+		);
+	}
+
 	async function submitArchive(confirmDesignated = false) {
 		if (!archiveTarget) return;
+		// *Annuler* reste actif pendant l'envoi : la fenêtre peut s'être rouverte sur un autre compte.
+		const target = archiveTarget;
+		const opening = archiveOpening;
+		const unseen = archiveSearch && !archiveSearch.done ? archiveSearch.usages : null;
 		archiveSubmitting = true;
 		archiveErrorMessage = '';
 		try {
-			await archiveAccount(archiveTarget.id, {
-				version: archiveTarget.version,
+			await archiveAccount(target.id, {
+				version: target.version,
 				...(confirmDesignated ? { confirmDesignated: true } : {}),
 			});
 			toast.success(
-				i18nMsg('accounts-archived', 'Compte { $number } archivé', { number: archiveTarget.number })
+				i18nMsg('accounts-archived', 'Compte { $number } archivé', { number: target.number })
 			);
-			archiveOpen = false;
+			void unseen?.then((usages) => announceUsages(target.number, usages));
+			if (archiveTarget?.id === target.id) archiveOpen = false;
 			await loadAccounts();
 		} catch (err) {
+			// La fenêtre est refermée, ou rouverte pour un autre compte : rien à y dire. Un refus n'a rien
+			// archivé ; sans réponse sûre, le compte l'est peut-être : la liste relue le montre.
+			if (opening !== archiveOpening || !archiveOpen) {
+				if (isSettlementOutcomeUnknown(err)) await loadAccounts();
+				return;
+			}
 			if (isApiError(err)) {
 				if (err.code === 'ACCOUNT_DESIGNATED_IN_SETTINGS') {
 					// Une question à poser, non une erreur : le dialogue reste ouvert. `details`
 					// illisible : la même question sans liste, le Comptable n'étant jamais enfermé.
 					archiveDesignated = readDesignatedSettings(err.details) ?? [];
 					archiveDesignatedMessage = err.message;
+					// #954 : le bouton cliqué a disparu ; le focus va à *Annuler*, pour qu'une seconde
+					// frappe réflexe n'archive pas avant la lecture de l'avis.
+					await tick();
+					document.getElementById('account-archive-cancel')?.focus();
 				} else if (err.code === 'ACCOUNT_IS_MIRROR') {
 					// Story 47-2 (AC-3) : un refus, non une question — dans le dialogue,
 					// sans toast ; le message du serveur nomme les sources et le remède.
@@ -623,6 +668,11 @@
 		} finally {
 			archiveSubmitting = false;
 		}
+	}
+
+	/** #954 — ce bouton prend la place d'*Archiver* : le second clic d'un double clic (`detail` > 1) ne confirme pas. */
+	function confirmArchive(e: MouseEvent) {
+		if (e.detail <= 1) void submitArchive(true);
 	}
 
 	// --- Réactivation (Story 14-3a, #269) ---
@@ -1140,6 +1190,9 @@
 					</Select.Content>
 				</Select.Root>
 			</div>
+			{#if editAccount}
+				<AccountRetypeNotice account={editAccount} type={editType} settingLabel={designatedSettingLabel} />
+			{/if}
 			<div>
 				<label for="edit-parent" class="text-sm font-medium text-text">{i18nMsg('account-field-parent-optional', 'Compte parent (optionnel)')}</label>
 				<Select.Root type="single" bind:value={editParentId}>
@@ -1283,6 +1336,9 @@
 				{i18nMsg('accounts-archive-confirm', 'Le compte ne sera plus disponible dans les sélections futures, mais restera visible dans les écritures existantes.')}
 			</Dialog.Description>
 		</Dialog.Header>
+		{#if archiveSearch}
+			<AccountArchiveUsages search={archiveSearch.usages} />
+		{/if}
 		{#if archiveDesignated}
 			<!-- Story 33-8 (#486) : le réglage est réservé à l'Administrateur, l'archivage
 			     ouvert au Comptable : le lien ne s'affiche qu'à qui peut le suivre. -->
@@ -1340,12 +1396,12 @@
 		{/if}
 		<Dialog.Footer class="mt-4">
 			<Dialog.Close>
-				<Button variant="outline" type="button" autofocus data-testid="account-archive-dialog-cancel">{i18nMsg('common-cancel', 'Annuler')}</Button>
+				<Button id="account-archive-cancel" variant="outline" type="button" autofocus data-testid="account-archive-dialog-cancel">{i18nMsg('common-cancel', 'Annuler')}</Button>
 			</Dialog.Close>
 			{#if archiveMirrorMessage}
 				<!-- Story 47-2 (AC-3) : rien à confirmer, ni « Archiver quand même » ni « Archiver ». -->
 			{:else if archiveDesignated}
-				<Button variant="destructive" disabled={archiveSubmitting} onclick={() => submitArchive(true)} data-testid="account-archive-dialog-anyway">
+				<Button variant="destructive" disabled={archiveSubmitting} onclick={confirmArchive} data-testid="account-archive-dialog-anyway">
 					{archiveSubmitting ? i18nMsg('accounts-archiving', 'Archivage…') : i18nMsg('accounts-archive-anyway', 'Archiver quand même')}
 				</Button>
 			{:else}

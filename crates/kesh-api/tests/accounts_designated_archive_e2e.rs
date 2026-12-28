@@ -944,6 +944,47 @@ async fn an_undesignated_account_archives_as_before(pool: MySqlPool) {
     );
 }
 
+/// #954 — réarchiver un compte archivé n'écrit rien : même version, une seule trace,
+/// désigné ou non ; à une version périmée, le conflit de version.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn archiving_twice_writes_nothing_more(pool: MySqlPool) {
+    let (app, seeded) = setup(&pool).await;
+    let id = new_account(&pool, seeded.company_id, "9501", "Expense").await;
+    designate(&pool, seeded.company_id, "default_discount_account_id", id).await;
+    assert_eq!(
+        app.archive(id, json!({ "version": 1, "confirmDesignated": true }))
+            .await
+            .status(),
+        200
+    );
+
+    for body in [
+        json!({ "version": 2 }),
+        json!({ "version": 2, "confirmDesignated": true }),
+    ] {
+        let resp = app.archive(id, body).await;
+        assert_eq!(resp.status(), 200);
+        let rendu: Value = resp.json().await.unwrap();
+        assert_eq!(rendu["active"], json!(false));
+        assert_eq!(rendu["version"], json!(2));
+    }
+    assert_eq!(account_state(&pool, id).await, (false, 2));
+    let traces: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_log \
+         WHERE entity_type = 'account' AND entity_id = ? AND action = 'account.archived'",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(traces, 1);
+
+    let resp = app.archive(id, json!({ "version": 1 })).await;
+    assert_eq!(resp.status(), 409);
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "OPTIMISTIC_LOCK_CONFLICT");
+}
+
 /// AC-4 — un sous-compte actif prime sur la désignation.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn active_children_are_refused_first(pool: MySqlPool) {

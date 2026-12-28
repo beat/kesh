@@ -515,8 +515,10 @@ fn designated_changes(
 /// `DbError::OptimisticLockConflict` (version périmée, jugée contre `before`
 /// lu en `FOR UPDATE`) → `DbError::ClaimAccountLinkedToBankAccount` (compte
 /// débiteurs, puis compte créanciers, **changé** vers un compte lié à un compte
-/// bancaire, même archivé) → court-circuit no-op. Le 409 d'abord : l'exemption
-/// « inchangé » se calcule contre `before`, que le client doit avoir vu.
+/// bancaire, même archivé) → `DbError::InactiveOrInvalidAccounts` (compte **changé**
+/// vers un compte archivé entre le contrôle de la route et ce verrou, #954) →
+/// court-circuit no-op. Le 409 d'abord : l'exemption « inchangé » se calcule contre
+/// `before`, que le client doit avoir vu.
 pub async fn update(
     pool: &MySqlPool,
     company_id: i64,
@@ -595,6 +597,20 @@ pub async fn update(
         };
         if requested == current {
             continue;
+        }
+        // #954 : la route a lu le compte actif avant ce verrou ; un archivage a pu
+        // passer entre les deux.
+        let active: Option<bool> = sqlx::query_scalar(
+            "SELECT active FROM accounts WHERE id = ? AND company_id = ? LOCK IN SHARE MODE",
+        )
+        .bind(account_id)
+        .bind(company_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+        if active == Some(false) {
+            tx.rollback().await.map_err(map_db_error)?;
+            return Err(DbError::InactiveOrInvalidAccounts);
         }
         accounts::refuse_designation_in_tx(
             &mut tx,

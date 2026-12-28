@@ -34,7 +34,7 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 }));
 
 vi.mock('svelte-sonner', () => ({
-	toast: { success: vi.fn(), error: vi.fn() },
+	toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
 
 const fetchAccountsMock = vi.fn<(includeArchived?: boolean) => Promise<AccountResponse[]>>();
@@ -69,6 +69,22 @@ vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears:
 const vat = vi.hoisted(() => ({ codes: vi.fn(), settings: vi.fn() }));
 vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: (date?: string) => vat.codes(date) }));
 vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({ getVatSettings: () => vat.settings() }));
+
+// #939, #1047 — les emplois du compte à l'archivage, les réglages au changement de type.
+const emplois = vi.hoisted(() => ({
+	load: vi.fn(
+		async (_a: { id: number }): Promise<unknown> => ({
+			bankAccounts: [],
+			closedBankAccounts: [],
+			rules: [],
+			products: [],
+			incomplete: false,
+		}),
+	),
+	settings: vi.fn(),
+}));
+vi.mock('$lib/features/accounts/account-usages', () => ({ loadAccountUsages: (a: { id: number }) => emplois.load(a) }));
+vi.mock('$lib/features/invoices/invoices.api', () => ({ getInvoiceSettings: () => emplois.settings() }));
 
 import Page from './+page.svelte';
 import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
@@ -1021,5 +1037,191 @@ describe('impression et export du plan', () => {
 			expect((screen.getByTestId('account-print-pdf-button') as HTMLButtonElement).disabled).toBe(false),
 		);
 		expect(screen.getByTestId('account-row-6500')).toBeTruthy();
+	});
+});
+
+// #939 — l'archivage nomme ce qui emploie encore le compte, sans rien bloquer.
+describe('archivage — emplois du compte hors des paramètres', () => {
+	const aucun = { bankAccounts: [], closedBankAccounts: [], rules: [], products: [], incomplete: false };
+
+	beforeEach(() => {
+		archiveAccountMock.mockReset();
+		emplois.load.mockReset().mockResolvedValue(aucun);
+	});
+
+	async function open() {
+		render(Page);
+		await fireEvent.click(await screen.findByTestId('account-row-6500-archive-button'));
+	}
+
+	it('règles, articles et comptes bancaires nommés ; au-delà de cinq, le nombre ; « Archiver » reste', async () => {
+		emplois.load.mockResolvedValue({
+			...aucun,
+			bankAccounts: ['Banque A'],
+			rules: ['Loyer'],
+			products: ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'],
+		});
+		archiveAccountMock.mockResolvedValueOnce(account({ active: false }));
+		await open();
+		const avis = await screen.findByTestId('account-archive-usages');
+		expect(emplois.load).toHaveBeenCalledWith(expect.objectContaining({ id: 42 }));
+		expect(avis.textContent).toContain('Comptes bancaires : Banque A');
+		expect(screen.queryByTestId('account-archive-usages-closed-banks')).toBeNull();
+		expect(avis.textContent).toContain("Règles d'affectation : Loyer");
+		expect(avis.textContent).toContain('Articles : A1, A2, A3, A4, A5 et 2 de plus');
+		await fireEvent.click(screen.getByTestId('account-archive-dialog-confirm'));
+		await waitFor(() => expect(archiveAccountMock).toHaveBeenCalledWith(42, { version: 1 }));
+	});
+
+	it('un compte bancaire clos : marqué, avec sa phrase, sans « Choisissez-y un autre compte »', async () => {
+		emplois.load.mockResolvedValue({ ...aucun, closedBankAccounts: ['Banque C'] });
+		await open();
+		const avis = await screen.findByTestId('account-archive-usages');
+		expect(avis.textContent).toContain('Comptes bancaires (clos) : Banque C. Si vous en rouvrez un');
+		expect(avis.textContent).not.toContain('Ce compte sert encore');
+		expect(screen.queryByTestId('account-archive-usages-effect')).toBeNull();
+	});
+
+	it('aucun emploi : aucun avis', async () => {
+		await open();
+		await screen.findByTestId('account-archive-dialog-confirm');
+		await waitFor(() => expect(screen.queryByTestId('account-archive-usages-loading')).toBeNull());
+		expect(screen.queryByTestId('account-archive-usages')).toBeNull();
+		expect(screen.queryByTestId('account-archive-usages-incomplete')).toBeNull();
+	});
+
+	it('pendant la recherche, une ligne le dit ; elle part avec la réponse', async () => {
+		let finir: (u: typeof aucun) => void = () => {};
+		emplois.load.mockReturnValue(new Promise((r) => (finir = r)));
+		await open();
+		expect(await screen.findByTestId('account-archive-usages-loading')).toBeTruthy();
+		finir(aucun);
+		await waitFor(() => expect(screen.queryByTestId('account-archive-usages-loading')).toBeNull());
+	});
+
+	it('archivé avant la fin de la recherche : ce qu’elle trouve se dit après ; rien de trouvé, rien', async () => {
+		vi.mocked(toast.warning).mockClear();
+		for (const [trouve, appels] of [
+			[aucun, 0],
+			[{ ...aucun, rules: ['Loyer'] }, 1],
+		] as const) {
+			let finir: (u: unknown) => void = () => {};
+			emplois.load.mockReturnValue(new Promise((r) => (finir = r)));
+			archiveAccountMock.mockReset().mockResolvedValueOnce(account({ active: false }));
+			const { unmount } = render(Page);
+			await fireEvent.click(await screen.findByTestId('account-row-6500-archive-button'));
+			await fireEvent.click(await screen.findByTestId('account-archive-dialog-confirm'));
+			await waitFor(() => expect(screen.queryByTestId('account-archive-dialog-confirm')).toBeNull());
+			finir(trouve);
+			await new Promise((r) => setTimeout(r, 0));
+			expect(toast.warning).toHaveBeenCalledTimes(appels);
+			unmount();
+		}
+		expect(vi.mocked(toast.warning).mock.calls[0][0]).toContain('6500');
+		expect(vi.mocked(toast.warning).mock.calls[0][0]).toContain('est encore employé');
+		const options = vi.mocked(toast.warning).mock.calls[0][1];
+		expect(options?.description).toContain("Règles d'affectation : Loyer. Choisissez-y un autre compte");
+		expect(options).toMatchObject({ duration: Number.POSITIVE_INFINITY, closeButton: true });
+	});
+
+	it('refusé pendant la recherche : aucun message d’emplois ; recherche incomplète : « peut-être »', async () => {
+		vi.mocked(toast.warning).mockClear();
+		let finir: (u: unknown) => void = () => {};
+		emplois.load.mockReturnValue(new Promise((r) => (finir = r)));
+		archiveAccountMock.mockRejectedValueOnce({ code: 'INTERNAL', message: 'Panne', status: 500 });
+		await open();
+		await fireEvent.click(await screen.findByTestId('account-archive-dialog-confirm'));
+		await screen.findByTestId('account-archive-error');
+		// La seconde tentative réussit, la recherche court toujours : un seul message, celui du succès.
+		archiveAccountMock.mockResolvedValueOnce(account({ active: false }));
+		await fireEvent.click(screen.getByTestId('account-archive-dialog-confirm'));
+		await waitFor(() => expect(screen.queryByTestId('account-archive-dialog-confirm')).toBeNull());
+		finir({ ...aucun, incomplete: true });
+		await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(toast.warning).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(toast.warning).mock.calls[0][0]).toContain('est peut-être encore employé');
+	});
+
+	// Annuler reste actif pendant l'envoi : la réponse de 6500 ne doit rien changer à la fenêtre de 6510.
+	describe('réponse tardive, la fenêtre rouverte sur un autre compte', () => {
+		async function versAutreCompte() {
+			let repondre: { ok: (v: unknown) => void; non: (e: unknown) => void } = { ok: () => {}, non: () => {} };
+			archiveAccountMock.mockReturnValueOnce(new Promise((ok, non) => (repondre = { ok, non })));
+			fetchAccountsMock.mockResolvedValue([account(), account({ id: 43, number: '6510', name: 'Autre frais' })]);
+			await open();
+			await fireEvent.click(await screen.findByTestId('account-archive-dialog-confirm'));
+			await fireEvent.click(screen.getByTestId('account-archive-dialog-cancel'));
+			await waitFor(() => expect(screen.queryByTestId('account-archive-dialog-confirm')).toBeNull());
+			await fireEvent.click(await screen.findByTestId('account-row-6510-archive-button'));
+			await screen.findByTestId('account-archive-dialog-confirm');
+			return repondre;
+		}
+		const actif = () =>
+			waitFor(() =>
+				expect((screen.getByTestId('account-archive-dialog-confirm') as HTMLButtonElement).disabled).toBe(false),
+			);
+
+		it('la question de désignation du premier ne paraît pas, et ne confirme pas le second', async () => {
+			const { non } = await versAutreCompte();
+			non({ code: 'ACCOUNT_DESIGNATED_IN_SETTINGS', message: 'x', status: 409, details: { settings: ['discount'] } });
+			await actif();
+			expect(screen.queryByTestId('account-archive-designated')).toBeNull();
+			expect(screen.queryByTestId('account-archive-dialog-anyway')).toBeNull();
+			archiveAccountMock.mockResolvedValueOnce(account({ id: 43, active: false }));
+			await fireEvent.click(screen.getByTestId('account-archive-dialog-confirm'));
+			await waitFor(() => expect(archiveAccountMock).toHaveBeenLastCalledWith(43, { version: 1 }));
+		});
+
+		it.each([
+			['compte miroir', { code: 'ACCOUNT_IS_MIRROR', message: 'x', status: 409 }, 0],
+			['version', { code: 'OPTIMISTIC_LOCK_CONFLICT', message: 'x', status: 409 }, 0],
+			['délai dépassé : la liste relue', { code: 'TIMEOUT', message: 'x', status: 0 }, 1],
+		])('refus ou silence du premier (%s) : rien dans la fenêtre du second', async (_cas, err, relectures) => {
+			const { non } = await versAutreCompte();
+			const avant = fetchAccountsMock.mock.calls.length;
+			non(err);
+			await actif();
+			expect(screen.queryByTestId('account-archive-error')).toBeNull();
+			expect(screen.queryByText('x')).toBeNull();
+			expect(fetchAccountsMock.mock.calls.length - avant).toBe(relectures);
+		});
+
+		it('le succès du premier ne ferme pas la fenêtre du second', async () => {
+			const { ok } = await versAutreCompte();
+			ok(account({ active: false }));
+			await actif();
+			expect(screen.getByRole('dialog').textContent).toContain('6510');
+		});
+	});
+
+	it('une lecture en échec se dit', async () => {
+		emplois.load.mockResolvedValue({ ...aucun, incomplete: true });
+		await open();
+		expect(await screen.findByTestId('account-archive-usages-incomplete')).toBeTruthy();
+	});
+
+	// #954 — une seconde frappe réflexe ne confirme plus : le focus va à « Annuler ».
+	it('l’avertissement de désignation donne le focus à « Annuler »', async () => {
+		archiveAccountMock.mockRejectedValueOnce({
+			code: 'ACCOUNT_DESIGNATED_IN_SETTINGS',
+			message: 'Ce compte est désigné.',
+			status: 409,
+			details: { settings: ['discount'] },
+		});
+		await open();
+		const archiver = await screen.findByTestId('account-archive-dialog-confirm');
+		archiver.focus();
+		await fireEvent.click(archiver);
+		await screen.findByTestId('account-archive-dialog-anyway');
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByTestId('account-archive-dialog-cancel')),
+		);
+		// Le second clic d'un double clic tombe sur le bouton qui a pris la place d'*Archiver*.
+		archiveAccountMock.mockResolvedValueOnce(account({ active: false }));
+		await fireEvent.click(screen.getByTestId('account-archive-dialog-anyway'), { detail: 2 });
+		expect(archiveAccountMock).toHaveBeenCalledTimes(1);
+		await fireEvent.click(screen.getByTestId('account-archive-dialog-anyway'), { detail: 1 });
+		await waitFor(() => expect(archiveAccountMock).toHaveBeenCalledTimes(2));
 	});
 });
