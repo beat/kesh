@@ -96,7 +96,11 @@ const MAX_IDS_LIES: usize = 10_000;
 ///   basse : une réévaluation déjà passée au même jour est comptée (en devise
 ///   principale ; elle n'ajoute rien en devise), ce qui rend exact le rejeu de
 ///   la réévaluation (seul le résidu reste à passer).
-/// - `account_ids = None` : tous les comptes **en devise** de la société ;
+/// - `account_ids = None` : tous les comptes **en devise** de la société,
+///   **archivés compris** (#1307) — un compte archivé garde ses écritures, et
+///   son solde compte toujours au bilan ; l'appelant qui n'en veut pas les
+///   écarte. La réévaluation passe par `Some(ids)`, sur les comptes qu'elle a
+///   choisis ;
 ///   `Some(ids)` : exactement ces comptes, bornés à la société — un identifiant
 ///   étranger à la société est **ignoré**, sans erreur (KF-002 ; l'appelant
 ///   compare le nombre de lignes rendues à celui demandé) —, chacun rendu même
