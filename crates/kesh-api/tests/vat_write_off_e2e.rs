@@ -20,7 +20,12 @@
 //! - T10 : une seule part, codée au code **de son taux** ;
 //! - U6 (#2168, AC-14, AC-16) : la contre-passation d'une diminution seule
 //!   dans sa période, au formulaire (235 à zéro, excédent au 200) et au fichier
-//!   XML.
+//!   XML ;
+//! - B1 à B6 : une facture d'avant les documents codés, à **deux taux sur un seul
+//!   compte de produit** (une ligne de produit, une ligne de TVA par taux), se
+//!   déclare en codant ses seules lignes de TVA, chacune avec sa base déclarée ;
+//!   de même son avoir et son escompte ; codée d'un seul code, ou dans une
+//!   période déposée, voici ce que Kesh dit et comment en sortir.
 
 mod common;
 
@@ -36,7 +41,7 @@ use sqlx::MySqlPool;
 
 use common::decompte_tva::{INSTANT, deposer_initial};
 use common::tva::*;
-use common::xml_tva::{chemin_xml, requete, uid_valide, valeur};
+use common::xml_tva::{chemin_xml, lignes_de_taux, requete, uid_valide, valeur};
 
 // ---------------------------------------------------------------------------
 // Montage
@@ -1523,4 +1528,387 @@ async fn u6_contre_passation_d_une_diminution_seule_au_formulaire_et_au_xml(pool
     let r = requete(&m.c, &chemin_xml(2025, 2, "")).await;
     assert_eq!(r.status, 200, "{}", r.corps);
     assert_eq!(valeur(&r.corps, "reductionOfConsideration"), None);
+}
+
+// ---------------------------------------------------------------------------
+// B1 à B6 — deux taux sur un seul compte de produit, écriture d'avant les codes
+// ---------------------------------------------------------------------------
+
+/// 1000.00 à 8,1 % et 500.00 à 2,6 %, tous deux au produit `3000`, du 10 février
+/// 2025, validée par l'ancien générateur : une seule ligne de produit de
+/// 1500.00, deux lignes de TVA (13.00 et 81.00), aucun code. TTC 1594.00.
+async fn facture_ancienne_a_deux_taux(m: &M) -> (i64, i64) {
+    let produit = m.compte("3000");
+    let (id, vente) = facture(
+        m,
+        "2025-02-10",
+        &[("1000.00", "8.10", produit), ("500.00", "2.60", produit)],
+    )
+    .await;
+    let mut lues = lignes_de(&ecriture_lue(&m.c, vente).await);
+    lues.sort();
+    let mut attendues = vec![
+        sans_code(m.compte("1100"), dec!(1594), dec!(0)),
+        sans_code(produit, dec!(0), dec!(1500)),
+        sans_code(m.c.tva_due, dec!(0), dec!(13)),
+        sans_code(m.c.tva_due, dec!(0), dec!(81)),
+    ];
+    attendues.sort();
+    assert_eq!(lues, attendues, "montage : l'écriture d'avant les codes");
+    (id, vente)
+}
+
+/// Code les seules lignes de TVA de l'écriture `id`, au débit ou au crédit :
+/// `(montant, code, base déclarée)`, un groupe par ligne. Les autres lignes
+/// restent sans code.
+async fn coder_les_tva(m: &M, id: i64, cote: &str, tva: &[(Decimal, i64, &str)]) {
+    let e = ecriture_lue(&m.c, id).await;
+    let lignes: Vec<Value> = tva
+        .iter()
+        .zip(1..)
+        .map(|((montant, code, base), groupe)| {
+            let ligne = e["lines"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|l| {
+                    l["accountId"] == json!(m.c.tva_due) && dec_de(&l[cote]) == montant.normalize()
+                })
+                .unwrap_or_else(|| panic!("TVA de {montant} ({cote}) absente : {e}"));
+            json!({ "lineId": ligne["id"], "vat": { "codeId": code, "role": "tax",
+                "group": groupe, "baseAmount": base } })
+        })
+        .collect();
+    let (s, b) = envoyer(
+        &m.c,
+        Method::PATCH,
+        &format!("/api/v1/journal-entries/{id}/line-attributes"),
+        json!({ "version": e["version"], "lines": lignes }),
+    )
+    .await;
+    assert_eq!(s, 200, "codage des TVA : {b}");
+}
+
+/// Le geste sur la facture : 81.00 sur 1000.00 et 13.00 sur 500.00.
+async fn declarer_la_facture(m: &M, vente: i64) {
+    let tva = [
+        (dec!(81), m.normal, "1000.00"),
+        (dec!(13), m.reduit, "500.00"),
+    ];
+    coder_les_tva(m, vente, "credit", &tva).await;
+}
+
+/// Deux lignes par taux attendues : `(base, impôt)` au taux normal, puis réduit.
+fn deux_taux(
+    normal: (Decimal, Decimal),
+    reduit: (Decimal, Decimal),
+) -> Vec<(u64, Decimal, Decimal, Decimal)> {
+    let mut v = vec![
+        (chiffre_de_vente("normal"), dec!(8.1), normal.0, normal.1),
+        (chiffre_de_vente("reduced"), dec!(2.6), reduit.0, reduit.1),
+    ];
+    v.sort();
+    v
+}
+
+/// Le formulaire, la concordance et le fichier XML d'une période disent le même
+/// impôt `impot`, sans aucun avertissement ni écart.
+async fn les_trois_concordent(m: &M, period: u32, impot: &str) {
+    let f = formulaire(&m.c, period).await;
+    let attendu: Decimal = impot.parse().unwrap();
+    assert_eq!(dec_de(&f["totals"]["taxDue"]), attendu.normalize(), "{f}");
+    let b = concordance(&m.c, period).await;
+    assert_eq!(b["discrepancies"], json!([]), "{b}");
+    assert_eq!(dec_de(&b["difference"]["taxDue"]), dec!(0), "{b}");
+    let r = requete(&m.c, &chemin_xml(2025, period, "")).await;
+    assert_eq!(r.status, 200, "{}", r.corps);
+    let cr = r.compte_rendu();
+    assert_eq!(cr["warnings"], json!([]), "{cr}");
+    assert_eq!(cr["ledgerPayable"], impot, "{cr}");
+    assert_eq!(cr["payableTax"], impot, "{cr}");
+}
+
+/// B1 — la facture, **déjà réglée** : ses deux lignes de TVA codées, chacune avec
+/// sa base déclarée, la ligne de produit laissée sans code. À la main :
+/// 1000 × 8,1 % + 500 × 2,6 % = 81 + 13 = 94.00, chiffre 200 à 1500.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn b1_deux_taux_un_produit_se_declarent_par_les_lignes_de_tva(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (id, vente) = facture_ancienne_a_deux_taux(&m).await;
+    regler(&m, id, "1594.00", "2025-03-01").await;
+    declarer_la_facture(&m, vente).await;
+    let f = formulaire(&m.c, 1).await;
+    assert_eq!(chiffre(&f, 200), dec!(1500));
+    assert_eq!(chiffre(&f, 299), dec!(1500));
+    assert_eq!(
+        ventes_par_taux(&f),
+        deux_taux((dec!(1000), dec!(81)), (dec!(500), dec!(13)))
+    );
+    les_trois_concordent(&m, 1, "94.00").await;
+    let r = requete(&m.c, &chemin_xml(2025, 1, "")).await;
+    let mut taux: Vec<(Decimal, Decimal)> = lignes_de_taux(&r.corps, "suppliesPerTaxRate")
+        .iter()
+        .map(|(t, b)| (t.parse().unwrap(), b.parse().unwrap()))
+        .collect();
+    taux.sort();
+    assert_eq!(taux, vec![(dec!(2.6), dec!(500)), (dec!(8.1), dec!(1000))]);
+}
+
+/// Des ventes codées du T2, pour que la période porte un impôt positif : 3000.00
+/// à 8,1 % (243.00) et 1000.00 à 2,6 % (26.00), soit 269.00.
+async fn ventes_du_t2(m: &M) {
+    saisir(
+        &m.c,
+        vente(&m.c, "2025-05-03", m.normal, "3000.00", "243.00"),
+    )
+    .await;
+    saisir(
+        &m.c,
+        vente(&m.c, "2025-05-04", m.reduit, "1000.00", "26.00"),
+    )
+    .await;
+}
+
+/// B2 — l'avoir écrit **avant** tout codage (miroir de la vente, sans code) se
+/// déclare du même geste, au débit. T2 à la main : 200 = 4000, 235 = 1500 ;
+/// bases 2000 et 500, impôt 162 + 13 = 175.00.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn b2_l_avoir_ancien_se_declare_par_ses_lignes_de_tva(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (id, vente) = facture_ancienne_a_deux_taux(&m).await;
+    let (s, avoir) = envoyer(
+        &m.c,
+        Method::POST,
+        "/api/v1/credit-notes",
+        json!({ "invoiceId": id, "date": "2025-05-12" }),
+    )
+    .await;
+    assert_eq!(s, 201, "avoir : {avoir}");
+    let ecriture_avoir = avoir["journalEntryId"].as_i64().unwrap();
+    let mut lues = lignes_de(&ecriture_lue(&m.c, ecriture_avoir).await);
+    lues.sort();
+    let mut attendues = vec![
+        sans_code(m.compte("1100"), dec!(0), dec!(1594)),
+        sans_code(m.compte("3000"), dec!(1500), dec!(0)),
+        sans_code(m.c.tva_due, dec!(13), dec!(0)),
+        sans_code(m.c.tva_due, dec!(81), dec!(0)),
+    ];
+    attendues.sort();
+    assert_eq!(lues, attendues, "montage : l'avoir sans code");
+    ventes_du_t2(&m).await;
+
+    declarer_la_facture(&m, vente).await;
+    let tva = [
+        (dec!(81), m.normal, "1000.00"),
+        (dec!(13), m.reduit, "500.00"),
+    ];
+    coder_les_tva(&m, ecriture_avoir, "debit", &tva).await;
+    les_trois_concordent(&m, 1, "94.00").await;
+    let f = formulaire(&m.c, 2).await;
+    assert_eq!(chiffre(&f, 200), dec!(4000));
+    assert_eq!(chiffre(&f, 235), dec!(1500));
+    assert_eq!(
+        ventes_par_taux(&f),
+        deux_taux((dec!(2000), dec!(162)), (dec!(500), dec!(13)))
+    );
+    les_trois_concordent(&m, 2, "175.00").await;
+}
+
+/// B3 — l'escompte écrit **avant** tout codage : 159.40, 10 % du TTC. À la main :
+/// TVA 8.10 (base 100.00) et 1.30 (base 50.00), nature 150.00. T2 : 235 = 150,
+/// bases 2900 et 950, impôt 234.90 + 24.70 = 259.60.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn b3_l_escompte_ancien_se_declare_par_ses_lignes_de_tva(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (id, vente) = facture_ancienne_a_deux_taux(&m).await;
+    regler(&m, id, "1434.60", "2025-03-01").await;
+    let e = solder_ok(&m, id, "discount", "2025-05-12").await;
+    let mut lues = lignes_de(&e);
+    lues.sort();
+    let mut attendues = vec![
+        sans_code(m.compte("4000"), dec!(150), dec!(0)),
+        sans_code(m.c.tva_due, dec!(8.10), dec!(0)),
+        sans_code(m.c.tva_due, dec!(1.30), dec!(0)),
+        sans_code(m.compte("1100"), dec!(0), dec!(159.40)),
+    ];
+    attendues.sort();
+    assert_eq!(lues, attendues, "montage : l'escompte sans code");
+    ventes_du_t2(&m).await;
+
+    declarer_la_facture(&m, vente).await;
+    let tva = [
+        (dec!(8.10), m.normal, "100.00"),
+        (dec!(1.30), m.reduit, "50.00"),
+    ];
+    coder_les_tva(&m, e["id"].as_i64().unwrap(), "debit", &tva).await;
+    les_trois_concordent(&m, 1, "94.00").await;
+    let f = formulaire(&m.c, 2).await;
+    assert_eq!(chiffre(&f, 200), dec!(4000));
+    assert_eq!(chiffre(&f, 235), dec!(150));
+    assert_eq!(
+        ventes_par_taux(&f),
+        deux_taux((dec!(2900), dec!(234.90)), (dec!(950), dec!(24.70)))
+    );
+    les_trois_concordent(&m, 2, "259.60").await;
+}
+
+/// B4 — l'escompte passé **après** le geste sur la facture reprend de lui-même
+/// le code et la base de chaque taux.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn b4_l_escompte_passe_apres_le_geste_se_code_taux_par_taux(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (id, vente) = facture_ancienne_a_deux_taux(&m).await;
+    declarer_la_facture(&m, vente).await;
+    regler(&m, id, "1434.60", "2025-03-01").await;
+    let e = solder_ok(&m, id, "discount", "2025-05-12").await;
+    assert_eq!(
+        lignes_de(&e),
+        vec![
+            sans_code(m.compte("4000"), dec!(150), dec!(0)),
+            tva_codee(&m.c, dec!(8.10), m.normal, 1, dec!(100)),
+            tva_codee(&m.c, dec!(1.30), m.reduit, 2, dec!(50)),
+            sans_code(m.compte("1100"), dec!(0), dec!(159.40)),
+        ]
+    );
+    ventes_du_t2(&m).await;
+    les_trois_concordent(&m, 2, "259.60").await;
+}
+
+/// B5 — la même facture codée **d'un seul code** : la ligne de produit et les
+/// deux TVA à 8,1 %. Le grand livre porte 94.00, l'AFC recalculerait 1500 × 8,1 %
+/// = 121.50, soit 27.50 de trop : la concordance et le compte rendu du fichier le
+/// signalent. Le geste de B1, passé ensuite en un seul enregistrement, répare.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn b5_deux_taux_sous_un_seul_code_sont_signales_puis_repares(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (_, vente) = facture_ancienne_a_deux_taux(&m).await;
+    let produit = m.compte("3000");
+    recoder(
+        &m.c,
+        vente,
+        &[
+            (produit, "1500.00", vat(m.normal, "base", 1)),
+            (m.c.tva_due, "81.00", vat(m.normal, "tax", 1)),
+            (m.c.tva_due, "13.00", vat(m.normal, "tax", 1)),
+        ],
+    )
+    .await;
+    let f = formulaire(&m.c, 1).await;
+    assert_eq!(dec_de(&f["totals"]["taxDue"]), dec!(94));
+    let b = concordance(&m.c, 1).await;
+    let ecarts = b["discrepancies"].as_array().unwrap();
+    assert_eq!(ecarts.len(), 1, "{b}");
+    assert_eq!(ecarts[0]["kind"], "TAX_AMOUNT_DEVIATION", "{b}");
+    assert_eq!(dec_de(&ecarts[0]["expected"]), dec!(121.5), "{b}");
+    assert_eq!(dec_de(&ecarts[0]["found"]), dec!(94), "{b}");
+    let r = requete(&m.c, &chemin_xml(2025, 1, "")).await;
+    assert_eq!(r.status, 200, "{}", r.corps);
+    let cr = r.compte_rendu();
+    assert_eq!(cr["ledgerPayable"], "94.00", "{cr}");
+    assert_eq!(cr["payableTax"], "121.50", "{cr}");
+    assert_eq!(
+        r.avertissements(),
+        vec!["VAT_XML_PAYABLE_DIFFERS_FROM_LEDGER"]
+    );
+    assert_eq!(cr["warnings"][0]["params"]["difference"], "27.50", "{cr}");
+
+    // En un seul enregistrement : retirer d'abord le code du produit laisserait
+    // des lignes de TVA sans base, ce que Kesh refuse.
+    let declaree = |code: i64, groupe: i64, base: &str| json!({ "codeId": code, "role": "tax", "group": groupe, "baseAmount": base });
+    recoder(
+        &m.c,
+        vente,
+        &[
+            (produit, "1500.00", Value::Null),
+            (m.c.tva_due, "81.00", declaree(m.normal, 1, "1000.00")),
+            (m.c.tva_due, "13.00", declaree(m.reduit, 2, "500.00")),
+        ],
+    )
+    .await;
+    les_trois_concordent(&m, 1, "94.00").await;
+}
+
+/// `POST /invoices/{id}/<geste>` ; rend `(statut, corps)`.
+async fn geste(m: &M, id: i64, geste: &str, corps: Value) -> (u16, Value) {
+    let chemin = format!("/api/v1/invoices/{id}/{geste}");
+    envoyer(&m.c, Method::POST, &chemin, corps).await
+}
+
+/// B6 — la période est déposée quand on découvre la facture sans code. Le geste
+/// de B1 est refusé ; le retour en brouillon passe (l'écriture n'a pas de code),
+/// mais la validation est refusée à la date de la facture : elle reste en
+/// brouillon, numéro gardé. La réouverture du décompte en sort : la facture se
+/// valide au même numéro et au même jour, codée taux par taux.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn b6_periode_deposee_la_reouverture_debloque_la_facture(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let produit = m.compte("3000");
+    let (id, vente) = facture_ancienne_a_deux_taux(&m).await;
+    let decompte = deposer_initial(&m.c, 1).await;
+
+    let e = ecriture_lue(&m.c, vente).await;
+    let (s, b) = envoyer(
+        &m.c,
+        Method::PATCH,
+        &format!("/api/v1/journal-entries/{vente}/line-attributes"),
+        json!({ "version": e["version"], "lines": [{
+            "lineId": ligne_au_credit(&e, m.c.tva_due, "81.00"),
+            "vat": { "codeId": m.normal, "role": "tax", "group": 1, "baseAmount": "1000.00" } }] }),
+    )
+    .await;
+    assert_eq!((s, code_erreur(&b)), (409, "VAT_PERIOD_FILED"), "{b}");
+
+    let (_, avant) = get(&m.c, &format!("/api/v1/invoices/{id}")).await;
+    let version = json!({ "version": avant["version"] });
+    let (s, f) = geste(&m, id, "unvalidate", version).await;
+    assert_eq!(s, 200, "retour en brouillon : {f}");
+    let (s, b) = geste(&m, id, "validate", json!({})).await;
+    assert_eq!((s, code_erreur(&b)), (400, "VAT_CODE_REQUIRED"), "{b}");
+    let ligne = |prix: &str, taux: &str, code: i64| {
+        json!({ "description": "Prestation fictive", "quantity": "1", "unitPrice": prix,
+            "vatRate": taux, "vatCodeId": code, "revenueAccountId": produit })
+    };
+    let (s, f) = envoyer(
+        &m.c,
+        Method::PUT,
+        &format!("/api/v1/invoices/{id}"),
+        json!({ "contactId": m.client, "date": "2025-02-10", "version": f["version"],
+            "lines": [ligne("1000.00", "8.10", m.normal), ligne("500.00", "2.60", m.reduit)] }),
+    )
+    .await;
+    assert_eq!(s, 200, "codes posés : {f}");
+    let (s, b) = geste(&m, id, "validate", json!({})).await;
+    assert_eq!((s, code_erreur(&b)), (409, "VAT_PERIOD_FILED"), "{b}");
+    let (_, f) = get(&m.c, &format!("/api/v1/invoices/{id}")).await;
+    assert_eq!(f["status"], "draft");
+    assert_eq!(f["invoiceNumber"], avant["invoiceNumber"], "numéro gardé");
+
+    let version = common::decompte_tva::version(&m.c, decompte).await;
+    let (s, b) = envoyer(
+        &m.c,
+        Method::POST,
+        &format!("/api/v1/vat-returns/{decompte}/reopen"),
+        json!({ "version": version, "motif": "Facture ancienne sans code" }),
+    )
+    .await;
+    assert_eq!(s, 200, "réouverture : {b}");
+    let (s, f) = geste(&m, id, "validate", json!({})).await;
+    assert_eq!(s, 200, "validation après la réouverture : {f}");
+    assert_eq!(f["invoiceNumber"], avant["invoiceNumber"]);
+    assert_eq!(f["date"], avant["date"]);
+    let e = ecriture_lue(&m.c, f["journalEntryId"].as_i64().unwrap()).await;
+    let mut codees: Vec<(i64, Decimal, String)> = lignes_de(&e)
+        .into_iter()
+        .filter_map(|(_, _, credit, vat)| vat.map(|v| (v.0, credit, v.1)))
+        .collect();
+    codees.sort();
+    let mut attendues = vec![
+        (m.normal, dec!(1000), "base".to_string()),
+        (m.normal, dec!(81), "tax".to_string()),
+        (m.reduit, dec!(500), "base".to_string()),
+        (m.reduit, dec!(13), "tax".to_string()),
+    ];
+    attendues.sort();
+    assert_eq!(codees, attendues);
+    les_trois_concordent(&m, 1, "94.00").await;
 }

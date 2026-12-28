@@ -1079,7 +1079,7 @@ async fn t34b_un_paiement_de_tva_passe_avant_une_saisie_arrivee_apres(pool: MySq
 
 /// (c) **Le cycle qui reste, et son rejeu.** Il vaut pour tout geste qui tient
 /// la sentinelle puis demande l'exercice, contre tout créateur qui tient
-/// l'exercice puis insère (l'annulation ordinaire en est un, sans test ici). La
+/// l'exercice puis insère (l'annulation ordinaire en est un : (e)). La
 /// création attend l'exercice la première ; l'annulation d'un paiement de TVA
 /// prend la sentinelle puis attend l'exercice derrière elle. À la libération,
 /// la création prend l'exercice et insère : son contrôle de clé étrangère
@@ -1167,6 +1167,83 @@ async fn t34c_le_cycle_restant_du_paiement_de_tva_est_rejoue(pool: MySqlPool) {
     .await
     .unwrap();
     assert_eq!(saisies, saisies_avant + 1, "une seule saisie");
+}
+
+/// (e) **Le même cycle pour l'annulation ordinaire, et son rejeu** (#2149).
+/// L'annulation d'une écriture propre qui ne paie aucun décompte attend
+/// l'exercice la première, sans la sentinelle ; un geste de décompte prend la
+/// sentinelle puis attend l'exercice derrière elle. À la libération,
+/// l'annulation prend l'exercice et insère la contre-passation, dont le contrôle
+/// de clé étrangère demande la ligne `companies` que le geste tient — cycle,
+/// 1213. Le test exige une seule victime, la rejoue comme le font les routes, et
+/// exige les deux issues.
+#[sqlx::test(migrations = "./test-schema")]
+async fn t34e_le_cycle_de_l_annulation_ordinaire_est_rejoue(pool: MySqlPool) {
+    let s = monter(&pool).await;
+    let v = decompte(&pool, s.company_id, s.admin_user_id, 1, true).await;
+    let (entry, tx_id) = paiement_rapproche(&pool, &s, v.id).await;
+    sqlx::query("UPDATE vat_returns SET payment_entry_id = NULL WHERE id = ?")
+        .bind(v.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (c, u) = (s.company_id, s.admin_user_id);
+
+    let tiers = tiers_tient_l_exercice(&pool, s.fiscal_year_id).await;
+    let p = pool.clone();
+    let annulation = tokio::spawn(async move {
+        reconciliation_cancel::cancel(&p, c, tx_id, Acteur::utilisateur(u)).await
+    });
+    assert!(
+        attendre_une_requete_en_cours(&pool, &["JOIN fiscal_years", "FOR UPDATE"], || {
+            annulation.is_finished()
+        })
+        .await,
+        "l'annulation attend l'exercice, sans la sentinelle"
+    );
+    let geste = geste_de_decompte(&pool, c, v.id);
+    assert!(
+        attendre_des_requetes_en_cours(&pool, &["fiscal_years", "FOR UPDATE"], 2, || {
+            annulation.is_finished() || geste.is_finished()
+        })
+        .await,
+        "le geste attend l'exercice derrière l'annulation, sentinelle tenue"
+    );
+    tiers.commit().await.unwrap();
+    let fait = annulation.await.unwrap();
+    let decompte = geste.await.unwrap();
+    let interbloque = |e: &DbError| kesh_db::retry::is_deadlock_error(e);
+    let victimes = usize::from(fait.as_ref().is_err_and(interbloque))
+        + usize::from(decompte.as_ref().is_err_and(interbloque));
+    assert_eq!(
+        victimes,
+        1,
+        "le cycle déclaré : une victime 1213 — annulation {:?}, geste {decompte:?}",
+        fait.as_ref().map(|f| f.kind)
+    );
+    // Le rejeu de la victime, comme les routes.
+    let fait = match fait {
+        Err(e) if interbloque(&e) => {
+            reconciliation_cancel::cancel(&pool, c, tx_id, Acteur::utilisateur(u)).await
+        }
+        autre => autre,
+    };
+    let decompte = match decompte {
+        Err(e) if interbloque(&e) => geste_de_decompte(&pool, c, v.id).await.unwrap(),
+        autre => autre,
+    };
+    assert!(decompte.is_ok(), "geste rejoué : {decompte:?}");
+    assert_eq!(
+        fait.expect("annulation rejouée").kind,
+        reconciliation_cancel::ReconciliationKind::Entry
+    );
+    let liees: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE reverses_entry_id = ?")
+            .bind(entry)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(liees, 1, "une seule contre-passation");
 }
 
 /// (d) **La lecture hors transaction revue sous verrou.** Deux gardes, une

@@ -1,0 +1,51 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 7 0 R >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 147 >>
+stream
+BT /F1 11 Tf 57 737 Td 28 TL
+(Portail fictif - decompte TVA d'essai) Tj T*
+(Chiffre 200 Total 1'000.00) Tj T*
+(Chiffre 400 Montant 16.20) Tj T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 120 >>
+stream
+BT /F1 11 Tf 57 737 Td 28 TL
+(Partie paiement) Tj T*
+(Reference RF18 5390 0754 7034) Tj T*
+(Montant CHF 64.80) Tj T*
+ET
+endstream
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000247 00000 n 
+0000000444 00000 n 
+0000000570 00000 n 
+0000000740 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+837
+%%EOF

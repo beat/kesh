@@ -291,6 +291,35 @@ fn fonction_suivante(reste: &str) -> usize {
         .unwrap_or(reste.len())
 }
 
+/// La fin du statement SQL ouvert avant `reste` (#2151) : la fonction suivante, ou
+/// le statement suivant s'il vient avant. Un statement suivant se reconnaît à un
+/// littéral qui s'ouvre sur un verbe SQL, dans l'appel d'un constructeur de requête
+/// (`query("SELECT …`, `QueryBuilder::new("UPDATE …`). Un littéral **ajouté** au
+/// statement en cours (`qb.push(…)`, `concat!`) n'en est pas un : dans le doute,
+/// le statement continue, un faux positif valant mieux qu'un écrivain manqué.
+///
+/// ⚠️ Angle mort : une clause poussée dans un `QueryBuilder` (`qb.push("amount_due = ")`)
+/// **après** l'ouverture d'une autre requête dans la même fonction n'est plus vue. Aucun
+/// code n'a cette forme.
+fn fin_du_statement(reste: &str) -> usize {
+    let fin = fonction_suivante(reste);
+    ["select ", "insert ", "update ", "delete ", "replace "]
+        .iter()
+        .flat_map(|verbe| reste[..fin].match_indices(verbe).map(|(i, _)| i))
+        .filter(|&i| {
+            let Some(avant) = reste[..i].trim_end().strip_suffix('"') else {
+                return false;
+            };
+            ["query", "raw_sql"]
+                .iter()
+                .filter_map(|c| avant.rfind(c))
+                .max()
+                .is_some_and(|c| !avant[c..].contains([';', '"']) && !avant[c..].contains("push"))
+        })
+        .min()
+        .unwrap_or(fin)
+}
+
 /// Les sites qui **affectent** `rf_reference` ou `amount_due` de la table
 /// `vat_returns` : `(fichier relatif, fonction englobante)`.
 fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
@@ -326,7 +355,9 @@ fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
                 if !bas[depuis..].starts_with([' ', '(', '\n', '\\']) {
                     continue;
                 }
+                // #2151 : rien ne se lit au-delà du statement.
                 let reste = &bas[depuis..];
+                let reste = &reste[..fin_du_statement(reste)];
                 let fin = ["where", "values", "select"]
                     .iter()
                     .filter_map(|m| reste.find(m))
@@ -335,12 +366,11 @@ fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
                 let mut clause = reste[..fin].to_string();
                 // Story tva4b-7 (solde, entrée 11) : la clause `ON DUPLICATE KEY
                 // UPDATE` peut s'écrire dans un littéral suivant (`qb.push(…)`) ;
-                // elle se cherche donc jusqu'à la fonction suivante, non jusqu'au
+                // elle se cherche donc jusqu'à la fin du statement, non jusqu'au
                 // premier guillemet.
-                let statement = &reste[..fonction_suivante(reste)];
-                if let Some(d) = statement.find("on duplicate key update") {
+                if let Some(d) = reste.find("on duplicate key update") {
                     clause.push(' ');
-                    clause.push_str(&statement[d..]);
+                    clause.push_str(&reste[d..]);
                 }
                 trouves.push((debut, clause));
             }
@@ -359,11 +389,11 @@ fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
             // Revue de code P3, M2 : ni la cible ni la clause ne s'arrêtent au
             // premier `"` — un `QueryBuilder` ou un `concat!` écrit le statement
             // sur plusieurs littéraux (`"UPDATE vat_returns "` puis `"SET …"`).
-            // Les cibles se cherchent avant ` set `, jusqu'à la fonction
-            // suivante (Story tva4b-7, solde, entrée 11 : une fenêtre fixe de
+            // Les cibles se cherchent avant ` set `, jusqu'à la fin du
+            // statement (Story tva4b-7, solde, entrée 11 : une fenêtre fixe de
             // 240 octets laissait échapper un `UPDATE … JOIN` long) ; un faux
             // positif rougit l'inventaire, un faux négatif le laisserait muet.
-            let borne = fonction_suivante(reste);
+            let borne = fin_du_statement(reste);
             // Le mot `set`, ni précédé ni suivi d'un caractère de mot (il peut
             // ouvrir un littéral : `"SET amount_due = ?"`).
             let Some(set) = reste[..borne]
@@ -384,7 +414,7 @@ fn ecrivains(fichiers: &[(PathBuf, String)]) -> Vec<(String, String)> {
             {
                 continue;
             }
-            let apres = &reste[set..];
+            let apres = &reste[set..borne];
             let fin = apres.find("where").unwrap_or(apres.len());
             trouves.push((debut, apres[..fin].to_string()));
         }
@@ -474,6 +504,34 @@ fn t10_sonde_negative_blancs_et_accents_graves() {
             "deux_espaces",
             "saut",
             "tabulation"
+        ]
+    );
+}
+
+/// #2151 : un statement qui n'écrit pas ces colonnes n'est pas accusé de ce que lit
+/// ou écrit le statement **suivant** de sa fonction, ou la fonction suivante ; un
+/// statement écrit en plusieurs littéraux reste lu jusqu'au bout.
+#[test]
+fn t10_sonde_bornes_du_statement() {
+    let factice = (
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/factice.rs"),
+        "fn doublon_voisin() { sqlx::query(\"INSERT INTO vat_returns (id) VALUES (?)\").execute(c); sqlx::query(\"INSERT INTO invoices (id) VALUES (?) ON DUPLICATE KEY UPDATE amount_due = 1\") }\n\
+         fn update_sans_where() { sqlx::query(\"UPDATE vat_returns SET status = ?\").execute(c); sqlx::query_scalar::<_, i64>(\"SELECT amount_due FROM invoices\") }\n\
+         fn update_sans_where_puis_fonction() { sqlx::query(\"UPDATE vat_returns SET status = ?\") }\n\
+         fn insert_set() { sqlx::query(\"INSERT INTO vat_returns SET status = ?\") }\n\
+         fn lit() { sqlx::query(\"SELECT rf_reference FROM vat_returns\") }\n\
+         fn ecrit_doublon_pousse() { let mut qb = QueryBuilder::new(\"INSERT INTO vat_returns (id) \"); qb.push(\"SELECT id FROM x\"); qb.push(\" ON DUPLICATE KEY UPDATE amount_due = 1\"); }\n\
+         fn ecrit_doublon_concat() { sqlx::query(concat!(\"INSERT INTO vat_returns (id) \", \"SELECT id FROM x ON DUPLICATE KEY UPDATE rf_reference = 1\")) }\n\
+         fn ecrit_en_second() { sqlx::query(\"UPDATE vat_returns SET status = ?\").execute(c); sqlx::query(\"UPDATE vat_returns SET amount_due = ?\") }"
+            .to_string(),
+    );
+    let fonctions: Vec<String> = ecrivains(&[factice]).into_iter().map(|(_, f)| f).collect();
+    assert_eq!(
+        fonctions,
+        vec![
+            "ecrit_doublon_concat",
+            "ecrit_doublon_pousse",
+            "ecrit_en_second"
         ]
     );
 }
