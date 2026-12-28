@@ -1383,7 +1383,7 @@ mod tests {
         // Story 84-3b : la phrase « comment corriger » du dialogue de dépôt ; Story 84-4b :
         // l'écran de la réouverture d'un DÉCOMPTE DE TVA et son remède ; Story 84-5 :
         // rouvrir une période après la concordance annuelle, même objet).
-        const EXEMPTEES: [&str; 49] = [
+        const EXEMPTEES: [&str; 50] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1452,6 +1452,8 @@ mod tests {
             // celle d'une transition à confirmer de nouveau.
             "vat-mode-transition-blocker-regularization-period-filed",
             "invoices-warning-transition-to-reconfirm",
+            // Story 123-6 : rouvrir un COMPTE BANCAIRE clos, non un exercice.
+            "accounts-archive-usages-closed-banks",
         ];
         // Les six clés de #569 (anti-test-muet : nommées, elles doivent être au domaine).
         const CLES_569: [&str; 6] = [
@@ -1551,7 +1553,7 @@ mod tests {
             "fiscal-year-out-of-order-warning",
         ];
         // Même domaine et mêmes exemptions que G8 (`les_prescriptions_de_reouverture_disent_l_ordre`).
-        const EXEMPTEES: [&str; 49] = [
+        const EXEMPTEES: [&str; 50] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1616,6 +1618,8 @@ mod tests {
             // celle d'une transition à confirmer de nouveau.
             "vat-mode-transition-blocker-regularization-period-filed",
             "invoices-warning-transition-to-reconfirm",
+            // Story 123-6 : rouvrir un COMPTE BANCAIRE clos, non un exercice.
+            "accounts-archive-usages-closed-banks",
         ];
         let verbe = regex::Regex::new(r"[Rr]ouvr|[Rr]éouv").unwrap();
         let catalogues: HashMap<&str, HashMap<String, String>> =
