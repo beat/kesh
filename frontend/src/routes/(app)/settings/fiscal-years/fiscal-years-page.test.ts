@@ -982,4 +982,21 @@ describe('exercices — la fenêtre pendant l’envoi (#2328)', () => {
 		refuser({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus du serveur.' });
 		await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('Refus du serveur.'));
 	});
+
+	it('Clôturer : le lien vers « Préparer la clôture » est grisé pendant l’envoi (mutation : lien laissé actif)', async () => {
+		await oublierCouches();
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		listFiscalYearsMock.mockResolvedValue([fy({ id: 1, status: 'Open' })]);
+		getClosingChecksMock.mockResolvedValue(
+			closingChecks({ DRAFT_INVOICES: { status: 'attention', count: 1 } } as never),
+		);
+		closeFiscalYearMock.mockReturnValueOnce(new Promise(() => {}));
+		render(Page);
+		await fireEvent.click(await screen.findByTestId('fiscal-year-close-1'));
+		const lien = (await screen.findByTestId('fiscal-year-close-checks-open-panel')) as HTMLButtonElement;
+		expect(lien.disabled).toBe(false);
+		await fireEvent.click(screen.getByTestId('fiscal-year-close-confirm'));
+		await waitFor(() => expect(closeFiscalYearMock).toHaveBeenCalled());
+		expect(lien.disabled).toBe(true);
+	});
 });

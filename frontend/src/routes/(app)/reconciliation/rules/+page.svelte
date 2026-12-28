@@ -113,6 +113,6 @@
 			{i18nMsg('reconciliation-rules-loading', 'Chargement…')}
 		</p>
 	{:else}
-		<RulesList {rules} {accounts} {canWrite} onEdit={handleEdit} onRefresh={loadAll} />
+		<RulesList {rules} {accounts} {canWrite} stale={loading || loadError !== null} onEdit={handleEdit} onRefresh={loadAll} />
 	{/if}
 </div>

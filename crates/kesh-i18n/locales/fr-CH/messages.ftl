@@ -3257,7 +3257,6 @@ vat-rates-change-error-closed = L'ancien taux a été clôturé à la date de ba
 vat-rates-change-error-closed-reason = L'ancien taux a été clôturé à la date de bascule, mais le nouveau taux n'a pas été créé : { $reason } Une fois la cause levée, refaites « Changer le taux » à la même date.
 vat-rates-change-error-closed-unknown = L'ancien taux a été clôturé à la date de bascule ; le nouveau taux n'a peut-être pas été créé. Vérifiez la liste : s'il manque, refaites « Changer le taux » à la même date.
 vat-rates-deactivated = Taux désactivé.
-vat-rates-deactivate-error = La désactivation a échoué.
 vat-rates-deactivate-confirm = Désactiver ce taux ? Il ne sera plus proposé à la saisie mais restera dans l'historique.
 vat-rates-change-hint = L'ancien taux sera clôturé à la date de bascule, et le nouveau taux prendra effet à cette date.
 vat-rates-col-rate = Taux

@@ -810,7 +810,8 @@
 					</ul>
 					<button
 						type="button"
-						class="mt-1 text-xs text-primary underline"
+						class="mt-1 text-xs text-primary underline disabled:opacity-50"
+						disabled={closeSubmitting}
 						data-testid="fiscal-year-close-checks-open-panel"
 						onclick={openChecksFromClose}
 					>

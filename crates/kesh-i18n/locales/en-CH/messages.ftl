@@ -3568,7 +3568,6 @@ vat-rates-create-error = Creation failed.
 vat-rates-created = VAT rate created.
 vat-rates-deactivate = Deactivate
 vat-rates-deactivate-confirm = Deactivate this rate? It will no longer be offered for entry but will remain in the history.
-vat-rates-deactivate-error = Deactivation failed.
 vat-rates-deactivated = Rate deactivated.
 vat-rates-empty = No rate configured.
 vat-rates-field-category = Category

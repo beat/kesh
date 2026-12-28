@@ -18,7 +18,11 @@
  * - un `catch {}` sans liaison : il dit déjà qu'il ignore l'erreur ;
  * - une fonction importée d'un autre fichier, ou passée par son nom (`.catch(traiter)`) ;
  * - une chaîne muette suivie ou précédée d'un geste sans rapport (`enCours = false;`) ;
+ * - un `console.…` seul, ou suivi d'un `return` (`if (!isApiError(e)) { console.warn(e); return; }`) ;
+ * - un ternaire dont le repli est vide (`m = isApiError(e) ? e.message : ''`) ;
  * - une chaîne dont le `else` final ne dit rien, ou un message posé là où l'écran ne l'affiche pas.
+ *
+ * **Faux positif possible** — deux fonctions du même nom dans un fichier : la dernière est lue.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -106,21 +110,20 @@ function blocMuet(
 	for (const s of bloc.statements) {
 		if (sortieMuette(s, nom)) return true;
 		if (sortieAnticipee(s) || s.getText().startsWith('console.')) continue;
-		if (!chaineSansSuite(s, nom) && !appelMuet(s, nom, fonctions, vues)) return false;
+		if (!chaineSansSuite(s, nom) && !(ts.isExpressionStatement(s) && appelMuet(s.expression, nom, fonctions, vues)))
+			return false;
 		muet = true;
 	}
 	return muet;
 }
 
-/** `f(…, x, …);`, `await` ou `void` compris, où `f` est du même fichier et se tait pour `x`. */
+/** `f(…, x, …)`, `await` ou `void` compris, où `f` est du même fichier et se tait pour `x`. */
 function appelMuet(
-	s: ts.Statement,
+	e: ts.Node,
 	nom: string,
 	fonctions: Map<string, Fonction>,
 	vues: ReadonlySet<string>,
 ): boolean {
-	if (!ts.isExpressionStatement(s)) return false;
-	let e = s.expression;
 	if (ts.isAwaitExpression(e) || ts.isVoidExpression(e)) e = e.expression;
 	if (!ts.isCallExpression(e) || !ts.isIdentifier(e.expression)) return false;
 	const appelee = e.expression.text;
@@ -157,7 +160,10 @@ function lire(chemin: string, source: string): { muets: number[]; lus: number } 
 		}
 		if (nom !== null && corps !== null) {
 			lus += 1;
-			if (ts.isBlock(corps) && blocMuet(corps, nom, fonctions))
+			const muet = ts.isBlock(corps)
+				? blocMuet(corps, nom, fonctions)
+				: appelMuet(corps, nom, fonctions, new Set());
+			if (muet)
 				muets.push(sf.getLineAndCharacterOfPosition(n.getStart()).line + 1);
 		}
 		ts.forEachChild(n, visiter);
@@ -177,6 +183,8 @@ describe('aucun échec muet : un `catch` ne traite pas les seules ApiError (#644
 		['avec `else`', 'try { f(); } catch (e) { if (isApiError(e)) m = e.message; else m = repli; }', 0],
 		['fonction appelée, muette', 'async function dire(x) { if (isApiError(x)) m = x.message; } try { f(); } catch (e) { await dire(e); }', 1],
 		['fonction appelée, avec suite', 'const dire = (x) => { if (isApiError(x)) g(); m = errorMessageOf(x); }; try { f(); } catch (e) { dire(e); }', 0],
+		['rappel sans accolades, vers une fonction muette', 'const dire = (x) => { if (isApiError(x)) m = x.message; }; p.catch((e) => dire(e));', 1],
+		['rappel sans accolades, avec suite', 'const dire = (x) => { m = errorMessageOf(x); }; p.catch((e) => void dire(e));', 0],
 		['fonction qui s’appelle elle-même', 'function dire(x) { dire(x); } try { f(); } catch (e) { dire(e); }', 0],
 		['sortie de tout le reste', 'try { f(); } catch (e) { if (!isApiError(e)) return; m = e.message; }', 1],
 		['sortie du reste, après son traitement', 'try { f(); } catch (e) { m = repli; if (!isApiError(e)) return; m = e.message; }', 0],

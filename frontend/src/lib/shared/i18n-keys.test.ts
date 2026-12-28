@@ -2423,9 +2423,10 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
  * `:64` → `:65` le 2026-12-07, fusion de la v0.25.0 : l'import unique de la 89-7 (#1933), par
  * `$lib/features/vat-rates`, garde le commentaire de la tva1-2b, une ligne de plus ; `:65` →
  * `:70` le 2026-12-13, Story 85-4b (AC-18) : import de `formatSwissRate` et commentaire du taux
- * passé au gabarit `product-vat-*`, relevé par la garde.)
+ * passé au gabarit `product-vat-*`, relevé par la garde ; `:70` → `:71` le 2026-12-28, Story 123-7 :
+ * import d'`errorMessageOf`.)
  */
-const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:70';
+const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:71';
 
 /**
  * ⚠️ **QUATRIÈME ensemble ouvert, de la même sorte que le troisième** (Story tva1-1b, #394) :

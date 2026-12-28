@@ -118,4 +118,27 @@ describe('page des règles — règle changée entre-temps, réponse perdue (#13
 		await waitFor(() => expect(updateRuleMock).toHaveBeenCalledTimes(2));
 		expect(updateRuleMock.mock.calls[1][1]).toMatchObject({ expectedVersion: 4 });
 	});
+
+	it.each(['aboutit', 'échoue'])('modifier : *Modifier* reste grisé jusqu’à la version relue ; la relecture %s (mutation : bouton laissé actif)', async (issue) => {
+		let finir: (v: unknown) => void = () => {};
+		let echouer: (e: unknown) => void = () => {};
+		listRulesMock.mockReset();
+		listRulesMock
+			.mockResolvedValueOnce({ items: [regle(3)] })
+			.mockReturnValueOnce(new Promise((ok, ko) => ((finir = ok), (echouer = ko))));
+		const r = render(Page);
+		const bouton = () => r.getByTestId('edit-button-1') as HTMLButtonElement;
+		await fireEvent.click(await r.findByTestId('edit-button-1'));
+		await fireEvent.click(await r.findByTestId('rule-form-cancel'));
+		await waitFor(() => expect(listRulesMock).toHaveBeenCalledTimes(2));
+		expect(bouton().disabled).toBe(true);
+		if (issue === 'aboutit') {
+			finir({ items: [regle(4)] });
+			await waitFor(() => expect(bouton().disabled).toBe(false));
+		} else {
+			echouer(perdue);
+			expect((await r.findByTestId('rules-page-error')).textContent).toBe('Connexion perdue.');
+			expect(bouton().disabled).toBe(true);
+		}
+	});
 });

@@ -3561,7 +3561,6 @@ vat-rates-create-error = Die Erstellung ist fehlgeschlagen.
 vat-rates-created = MWST-Satz erstellt.
 vat-rates-deactivate = Deaktivieren
 vat-rates-deactivate-confirm = Diesen Satz deaktivieren? Er wird bei der Erfassung nicht mehr angeboten, bleibt aber im Verlauf erhalten.
-vat-rates-deactivate-error = Die Deaktivierung ist fehlgeschlagen.
 vat-rates-deactivated = Satz deaktiviert.
 vat-rates-empty = Kein Satz konfiguriert.
 vat-rates-field-category = Kategorie

@@ -12,6 +12,7 @@
 	// v0172-correctifs (#880, § 24 bis) : dates de validité en forme suisse.
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { isUnknownOutcome, isUnknownOutcomeOrUnreadable } from '$lib/shared/utils/unknown-outcome';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -264,9 +265,12 @@
 			await load();
 		} catch (e) {
 			toast.error(
-				isApiError(e)
-					? e.message
-					: i18nMsg('vat-rates-deactivate-error', 'La désactivation a échoué.'),
+				isUnknownOutcomeOrUnreadable(e)
+					? i18nMsg(
+							'common-create-unknown-outcome',
+							'Kesh n’a pas confirmé l’enregistrement : il a peut-être abouti. Attendez une minute, rechargez la page et vérifiez la liste avant de recommencer.',
+						)
+					: errorMessageOf(e),
 			);
 			// #1373 : la version affichée est peut-être périmée ; sans relecture, le refus se répéterait.
 			if (isUnknownOutcomeOrUnreadable(e) || (isApiError(e) && e.code === 'OPTIMISTIC_LOCK_CONFLICT')) {

@@ -91,15 +91,39 @@ describe('Paramètres TVA — pendant l’envoi (#2328)', () => {
 		expect(api.updateRegistration.mock.calls.map((c) => c[2])).toEqual([true, false]);
 	});
 
-	it('Échap pendant la simulation ne fait jamais dire « enregistrés » sans enregistrement', async () => {
+	it.each(['simulation', 'appel réel'])('année, %s : Échap dans un champ ne ferme pas le panneau ; champs et boutons grisés, le refus s’y lit (mutations : garde d’Échap, `fieldset`)', async (appel) => {
+		let refuser: (e: unknown) => void = () => {};
+		const enVol = new Promise((_, rej) => (refuser = rej));
+		if (appel === 'appel réel') api.putYear.mockResolvedValueOnce({ warnings: [] });
+		api.putYear.mockReturnValueOnce(enVol);
+		render(VatSettingsScreen);
+		await fireEvent.click((await screen.findAllByTestId('vat-settings-year-edit'))[0]);
+		const champ = screen.getByTestId('vat-settings-year-periodicity-select');
+		await fireEvent.click(screen.getByTestId('vat-settings-submit'));
+		await waitFor(() => expect(api.putYear).toHaveBeenCalledTimes(appel === 'simulation' ? 1 : 2));
+		await fireEvent.keyDown(champ, { key: 'Escape' });
+		const panneau = screen.getByTestId('vat-settings-year-panel');
+		expect(champ.matches(':disabled')).toBe(true);
+		for (const b of screen.getAllByTestId('vat-settings-year-delete'))
+			expect((b as HTMLButtonElement).disabled).toBe(true);
+		refuser({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus du serveur.' });
+		await waitFor(() => expect(panneau.textContent).toContain('Refus du serveur.'));
+		expect(champ.matches(':disabled')).toBe(false);
+		await fireEvent.keyDown(champ, { key: 'Escape' });
+		expect(screen.queryByTestId('vat-settings-year-panel')).toBeNull();
+		expect(toast.success).not.toHaveBeenCalled();
+	});
+
+	it('inscription : les champs sont grisés pendant l’envoi (mutation : `fieldset` retiré)', async () => {
 		const repondre = simulationEnVol(api.updateRegistration);
 		render(VatSettingsScreen);
 		await fireEvent.click(await screen.findByTestId('vat-settings-registration-edit'));
+		const champ = screen.getByTestId('vat-settings-registration-number');
+		expect(champ.matches(':disabled')).toBe(false);
 		await fireEvent.click(screen.getByTestId('vat-settings-submit'));
-		await fireEvent.keyDown(screen.getByTestId('vat-settings-dialog'), { key: 'Escape' });
+		expect(champ.matches(':disabled')).toBe(true);
 		repondre();
-		await waitFor(() => expect(toast.success).toHaveBeenCalled());
-		expect(api.updateRegistration).toHaveBeenCalledTimes(2);
+		await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
 	});
 
 	it('année : *Supprimer* une autre ligne est grisé pendant la simulation, l’année s’enregistre (mutation : boutons laissés actifs)', async () => {

@@ -44,7 +44,7 @@ const candidate = (id: number, amount: string) => ({
 
 afterEach(() => cleanup());
 
-it('rien ne ferme la fenêtre pendant l’envoi ; le refus s’y lit, puis la croix revient (mutation : une propriété retirée)', async () => {
+async function ouvrirEtEnvoyer() {
 	mockApi.getGroupCandidates.mockImplementation(async (_tx, q = {}) => ({
 		direction: 'client',
 		transactionAmount: '800.00',
@@ -53,6 +53,8 @@ it('rien ne ferme la fenêtre pendant l’envoi ; le refus s’y lit, puis la cr
 		hasMore: false,
 	}));
 	const onOpenChange = vi.fn();
+	const onStale = vi.fn();
+	const onSuccess = vi.fn();
 	const r = render(GroupSettlementModal, {
 		open: true,
 		onOpenChange,
@@ -72,8 +74,8 @@ it('rien ne ferme la fenêtre pendant l’envoi ; le refus s’y lit, puis la cr
 		},
 		accounts: [],
 		bankLedgerAccountId: 1020,
-		onSuccess: vi.fn(),
-		onStale: vi.fn(),
+		onSuccess,
+		onStale,
 		onSettledInBackground: vi.fn(),
 	});
 	for (const n of [1, 2]) {
@@ -86,10 +88,41 @@ it('rien ne ferme la fenêtre pendant l’envoi ; le refus s’y lit, puis la cr
 	let refuser!: (e: unknown) => void;
 	mockApi.acceptProposals.mockImplementation(() => new Promise((_, rej) => (refuser = rej)));
 	await fireEvent.click(envoyer);
+	return { r, onOpenChange, onStale, onSuccess, refuser: (e: unknown) => refuser(e) };
+}
+
+it('rien ne ferme la fenêtre pendant l’envoi ; le refus s’y lit, puis la croix revient (mutation : une propriété retirée)', async () => {
+	const { r, onOpenChange, refuser } = await ouvrirEtEnvoyer();
 	await verifierRetenue(() => r.queryByTestId('group-settlement-modal'), r.getByTestId('group-cancel'));
 	expect(onOpenChange).not.toHaveBeenCalled();
 	refuser({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus du serveur.' });
 	const fenetre = r.getByTestId('group-settlement-modal');
 	await waitFor(() => expect(fenetre.textContent).toContain('Refus du serveur.'));
 	await waitFor(() => expect(croix(fenetre)).not.toBeNull());
+});
+
+it.each([
+	['délai dépassé', { code: 'TIMEOUT', status: 0, message: 'Le serveur ne répond pas. Réessayez.' }],
+	['erreur du serveur', { code: 'INTERNAL_ERROR', status: 500, message: 'Erreur interne.' }],
+])('%s : la fenêtre dit que le règlement a pu passer, et sa fermeture fait relire la liste (mutations : message du serveur, relecture retirée)', async (_nom, rejet) => {
+	const { r, onOpenChange, onStale, onSuccess, refuser } = await ouvrirEtEnvoyer();
+	refuser(rejet);
+	await waitFor(() =>
+		expect(r.getByTestId('group-settlement-modal').textContent).toContain('Kesh ne peut pas confirmer ce qui a été enregistré'),
+	);
+	expect(r.getByTestId('group-settlement-modal').textContent).not.toContain(rejet.message);
+	expect(onStale).not.toHaveBeenCalled();
+	await waitFor(() => expect((r.getByTestId('group-cancel') as HTMLButtonElement).disabled).toBe(false));
+	await fireEvent.click(r.getByTestId('group-cancel'));
+	expect(onStale).toHaveBeenCalledTimes(1);
+	expect(onSuccess).not.toHaveBeenCalled();
+	expect(onOpenChange).toHaveBeenCalledWith(false);
+});
+
+it('refus certain (400) : la fermeture ne fait rien relire', async () => {
+	const { r, onStale, refuser } = await ouvrirEtEnvoyer();
+	refuser({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus du serveur.' });
+	await waitFor(() => expect((r.getByTestId('group-cancel') as HTMLButtonElement).disabled).toBe(false));
+	await fireEvent.click(r.getByTestId('group-cancel'));
+	expect(onStale).not.toHaveBeenCalled();
 });

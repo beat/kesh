@@ -23,9 +23,11 @@
 		onRefresh: () => void | Promise<void>;
 		/** #2111 : rôle Comptable+ ; sans lui, ni boutons ni colonne d'actions (le 403 du serveur fait foi). */
 		canWrite: boolean;
+		/** La liste se relit, ou n'a pas pu être relue : *Modifier* rouvrirait une version périmée (#1373). */
+		stale?: boolean;
 	}
 
-	let { rules, accounts, onEdit, onRefresh, canWrite }: Props = $props();
+	let { rules, accounts, onEdit, onRefresh, canWrite, stale = false }: Props = $props();
 
 	let busyId = $state<number | null>(null);
 	let errorMsg = $state<string | null>(null);
@@ -221,7 +223,7 @@
 							type="button"
 							class="rounded border border-border px-2 py-1 text-xs"
 							onclick={() => onEdit(r)}
-							disabled={busyId === r.id}
+							disabled={stale || busyId === r.id}
 							data-testid="edit-button-{r.id}"
 						>
 							{i18nMsg('reconciliation-rules-actions-edit', 'Modifier')}

@@ -205,8 +205,6 @@
 
 	/** Le panneau d'année est ouvert. */
 	const panneauAnnee = $derived(dialogue.kind === 'year');
-	/** L'année part : le panneau laisse la page accessible, aucune autre saisie ne s'ouvre. */
-	const panneauEnvoi = $derived(submitting && panneauAnnee);
 	/**
 	 * Une année dont Kesh écrit la TVA en attente aux comptes différés : en reçu **et** en méthode
 	 * effective. En TDFN et au taux forfaitaire, ses pièces s'écrivent sans TVA : aucun compte n'est lu.
@@ -473,7 +471,7 @@
 				<h2 class="text-lg font-semibold">
 					{i18nMsg('vat-settings-registrations-title', 'Inscriptions au registre de la TVA')}
 				</h2>
-				<Button size="sm" onclick={() => openRegistration(null)} disabled={panneauEnvoi} data-testid="vat-settings-registration-new">
+				<Button size="sm" onclick={() => openRegistration(null)} disabled={submitting} data-testid="vat-settings-registration-new">
 					{i18nMsg('vat-settings-registration-new', 'Nouvelle inscription')}
 				</Button>
 			</div>
@@ -505,14 +503,14 @@
 								</td>
 								<td class="py-2 pr-3">{vatNumberDisplay(r.vatNumberFormatted)}</td>
 								<td class="py-2 text-right">
-									<Button variant="outline" size="sm" onclick={() => openRegistration(r)} disabled={panneauEnvoi} data-testid="vat-settings-registration-edit">
+									<Button variant="outline" size="sm" onclick={() => openRegistration(r)} disabled={submitting} data-testid="vat-settings-registration-edit">
 										{i18nMsg('common-edit', 'Modifier')}
 									</Button>
 									<Button
 										variant="ghost"
 										size="sm"
 										onclick={() => ouvrir({ kind: 'delete-registration', target: r })}
-										disabled={panneauEnvoi}
+										disabled={submitting}
 										data-testid="vat-settings-registration-delete"
 									>
 										{i18nMsg('vat-settings-delete', 'Supprimer')}
@@ -529,12 +527,15 @@
 		     section des années, le tableau restant visible dessous (charte TE5). Hors de la section :
 		     le titre `<h2>` du panneau est au niveau de celui des sections, non imbriqué. -->
 		{#if panneauAnnee}
-			<PagePanel title={titreDialogue(dialogue)} testid="vat-settings-year-panel" onclose={fermer}>
-				{#if warnings === null}
-					{@render champsAnnee()}
-				{:else}
-					{@render etapeAvertissements()}
-				{/if}
+			<PagePanel title={titreDialogue(dialogue)} testid="vat-settings-year-panel" onclose={() => !submitting && fermer()}>
+				<!-- #2328 : une saisie changée pendant l'envoi serait perdue. -->
+				<fieldset class="contents" disabled={submitting}>
+					{#if warnings === null}
+						{@render champsAnnee()}
+					{:else}
+						{@render etapeAvertissements()}
+					{/if}
+				</fieldset>
 				{@render erreurEtPied()}
 			</PagePanel>
 		{/if}
@@ -542,7 +543,7 @@
 		<section class="rounded-lg border p-4">
 			<div class="mb-3 flex items-center justify-between">
 				<h2 class="text-lg font-semibold">{i18nMsg('vat-settings-years-title', 'Années')}</h2>
-				<Button size="sm" onclick={() => openYear(null)} disabled={panneauEnvoi} data-testid="vat-settings-year-new">
+				<Button size="sm" onclick={() => openYear(null)} disabled={submitting} data-testid="vat-settings-year-new">
 					{i18nMsg('vat-settings-year-new', 'Régler une année')}
 				</Button>
 			</div>
@@ -589,7 +590,7 @@
 								<td class="py-2 pr-3">{coverageLabel(y.registration)}</td>
 								<!-- Revue P1 (L-7) : les gestes de la ligne sur une seule ligne. -->
 								<td class="py-2 text-right whitespace-nowrap">
-									<Button variant="outline" size="sm" onclick={() => openYear(y)} disabled={panneauEnvoi} data-testid="vat-settings-year-edit">
+									<Button variant="outline" size="sm" onclick={() => openYear(y)} disabled={submitting} data-testid="vat-settings-year-edit">
 										{i18nMsg('common-edit', 'Modifier')}
 									</Button>
 									{#if modeChange(y.year)}
@@ -607,7 +608,7 @@
 										variant="ghost"
 										size="sm"
 										onclick={() => ouvrir({ kind: 'delete-year', target: y })}
-										disabled={panneauEnvoi}
+										disabled={submitting}
 										data-testid="vat-settings-year-delete"
 									>
 										{i18nMsg('vat-settings-delete', 'Supprimer')}
@@ -810,35 +811,37 @@
 			<Dialog.Title>{titreDialogue(dialogue)}</Dialog.Title>
 		</Dialog.Header>
 
-		{#if warnings === null}
-			{#if dialogue.kind === 'registration'}
-				<div class="grid gap-3">
-					<label class="grid gap-1">
-						<span class="text-sm">{i18nMsg('vat-settings-field-from', 'Premier jour assujetti')}</span>
-						<Input type="date" bind:value={rFrom} data-testid="vat-settings-registration-from" />
-					</label>
-					<label class="grid gap-1">
-						<span class="text-sm">
-							{i18nMsg('vat-settings-field-to', 'Dernier jour assujetti (vide : en cours)')}
-						</span>
-						<Input type="date" bind:value={rTo} data-testid="vat-settings-registration-to" />
-					</label>
-					<label class="grid gap-1">
-						<span class="text-sm">{i18nMsg('vat-settings-field-number', 'Numéro TVA')}</span>
-						<Input bind:value={rNumber} placeholder="CHE-109.322.551" data-testid="vat-settings-registration-number" />
-					</label>
-				</div>
-			{:else if dialogue.kind === 'delete-registration' || dialogue.kind === 'delete-year'}
-				<p class="text-sm">
-					{i18nMsg(
-						'vat-settings-delete-confirm',
-						'Supprimer ce réglage ? Les dates qu’il couvrait deviennent non assujetties.',
-					)}
-				</p>
+		<fieldset class="contents" disabled={submitting}>
+			{#if warnings === null}
+				{#if dialogue.kind === 'registration'}
+					<div class="grid gap-3">
+						<label class="grid gap-1">
+							<span class="text-sm">{i18nMsg('vat-settings-field-from', 'Premier jour assujetti')}</span>
+							<Input type="date" bind:value={rFrom} data-testid="vat-settings-registration-from" />
+						</label>
+						<label class="grid gap-1">
+							<span class="text-sm">
+								{i18nMsg('vat-settings-field-to', 'Dernier jour assujetti (vide : en cours)')}
+							</span>
+							<Input type="date" bind:value={rTo} data-testid="vat-settings-registration-to" />
+						</label>
+						<label class="grid gap-1">
+							<span class="text-sm">{i18nMsg('vat-settings-field-number', 'Numéro TVA')}</span>
+							<Input bind:value={rNumber} placeholder="CHE-109.322.551" data-testid="vat-settings-registration-number" />
+						</label>
+					</div>
+				{:else if dialogue.kind === 'delete-registration' || dialogue.kind === 'delete-year'}
+					<p class="text-sm">
+						{i18nMsg(
+							'vat-settings-delete-confirm',
+							'Supprimer ce réglage ? Les dates qu’il couvrait deviennent non assujetties.',
+						)}
+					</p>
+				{/if}
+			{:else}
+				{@render etapeAvertissements()}
 			{/if}
-		{:else}
-			{@render etapeAvertissements()}
-		{/if}
+		</fieldset>
 		{@render erreurEtPied()}
 	</Dialog.Content>
 </Dialog.Root>

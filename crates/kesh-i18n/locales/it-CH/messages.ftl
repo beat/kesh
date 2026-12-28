@@ -3562,7 +3562,6 @@ vat-rates-create-error = La creazione non è riuscita.
 vat-rates-created = Aliquota IVA creata.
 vat-rates-deactivate = Disattiva
 vat-rates-deactivate-confirm = Disattivare questa aliquota? Non sarà più proposta durante l'inserimento ma resterà nello storico.
-vat-rates-deactivate-error = La disattivazione non è riuscita.
 vat-rates-deactivated = Aliquota disattivata.
 vat-rates-empty = Nessuna aliquota configurata.
 vat-rates-field-category = Categoria
