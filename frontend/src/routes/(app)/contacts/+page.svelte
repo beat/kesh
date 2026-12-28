@@ -936,7 +936,7 @@
 					: src.paymentTerms.trim(),
 			language:
 				src.language === ''
-					? i18nMsg('contact-form-language-inherited', "Héritée (langue de l'instance)")
+					? i18nMsg('contact-form-language-inherited', 'Héritée (langue des documents)')
 					: src.language,
 			salutation:
 				src.salutation === 'Monsieur'
@@ -1662,7 +1662,7 @@
 					class="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
 				>
 					<option value="">
-						{i18nMsg('contact-form-language-inherited', "Héritée (langue de l'instance)")}
+						{i18nMsg('contact-form-language-inherited', 'Héritée (langue des documents)')}
 					</option>
 					<option value="FR">FR</option>
 					<option value="DE">DE</option>
