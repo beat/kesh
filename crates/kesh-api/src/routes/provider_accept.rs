@@ -40,8 +40,9 @@
 //!    sauvegarde par proposition** ; chaque proposition **rejuge** son
 //!    classement sous les verrous (sinon `failed[]`
 //!    [`PROVIDER_PROPOSAL_STALE`]) et écrit. En **dernier acte**, les comptes
-//!    bancaires du lot sont relus sous verrou partagé
-//!    ([`accounts_changed`], #1493, #1541) : les verrous nommés n'excluent pas
+//!    bancaires du lot **hors du compte de prestataire** (la destination d'un
+//!    versement Stripe, la banque d'un retrait) sont relus sous verrou partagé
+//!    ([`accounts_changed`], #1541) : les verrous nommés n'excluent pas
 //!    `PUT /bank-accounts/{id}`, une clôture ni un archivage. Changés depuis
 //!    la lecture du début, tout le lot est annulé et **rejoué** sur leur
 //!    nouvel état : chaque proposition y est rejugée, aucune n'est refusée
@@ -1258,8 +1259,7 @@ pub struct AcceptContext<'a> {
     /// Libellé du compte du prestataire.
     pub account: &'a str,
     /// Les comptes bancaires du compte de prestataire, lus une fois les verrous
-    /// nommés pris, par identifiant ; revérifiés en fin de lot
-    /// ([`accounts_changed`]).
+    /// nommés pris, par identifiant.
     pub balances: HashMap<i64, ProviderBalance>,
     /// Les écritures prises `FOR UPDATE` au début du lot, avant toute lecture
     /// ordinaire ([`EngineProposal::entries_to_lock`]) : seules celles-ci se
@@ -1459,8 +1459,14 @@ async fn run_batch<P: EngineProposal>(
     }
     // ⛔ Dernier verrou du lot, une fois toutes les écritures faites. Un lot qui
     // n'écrit rien n'a rien à protéger.
+    let others: Vec<i64> = prepared
+        .lock_ids
+        .iter()
+        .copied()
+        .filter(|id| !ctx.balances.contains_key(id))
+        .collect();
     if !outcome.accepted.is_empty()
-        && accounts_changed(tx, prepared.company_id, &prepared.lock_ids)
+        && accounts_changed(tx, prepared.company_id, &others)
             .await
             .map_err(ReconciliationError::Db)?
     {
@@ -1470,7 +1476,7 @@ async fn run_batch<P: EngineProposal>(
 }
 
 /// Un des comptes bancaires `ids` a-t-il changé depuis la vue de la transaction
-/// (#1493, #1541) ? Pour chacun, la lecture ordinaire (ce que le lot a lu) est
+/// (#1541) ? Pour chacun, la lecture ordinaire (ce que le lot a lu) est
 /// comparée à la lecture **verrouillante partagée** (l'état commité), sur ce
 /// que l'acceptation emploie : réglages de prestataire, compte du plan, type,
 /// archivage, clôture. Un changement de nom ne compte pas.

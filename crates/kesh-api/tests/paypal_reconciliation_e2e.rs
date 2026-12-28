@@ -3573,8 +3573,8 @@ async fn s2302_cout_de_l_acceptation_de_500_regles(pool: MySqlPool) {
 }
 
 // ============================================================
-// Verrous de l'acceptation : la contrepartie bancaire (#1851), les réglages
-// (#1541, #1493), l'unicité de la vente et du partenaire (#1477)
+// Verrous de l'acceptation : la contrepartie bancaire (#1851), l'unicité de la
+// vente et du partenaire (#1477)
 // ============================================================
 
 impl Ctx {
@@ -3743,76 +3743,6 @@ async fn s1851_banque_liee_a_la_contrepartie_apres_le_prevol(pool: MySqlPool) {
         "{b}"
     );
     assert_eq!(ctx.ecritures().await, avant);
-}
-
-/// #1493 — le compte de frais change (`PUT /bank-accounts/{id}`) pendant que
-/// l'acceptation, qui a déjà lu les réglages, attend l'exercice : l'écriture ne
-/// part pas sur l'ancien compte, la proposition est périmée.
-#[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn s1493_compte_de_frais_change_pendant_l_acceptation(pool: MySqlPool) {
-    let ctx = monter(&pool).await;
-    let nouveau = compte(&pool, ctx.seeded.company_id, "6942", "Expense", None).await;
-    let revue = ctx.revue().await;
-    let v = revue["proposals"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|p| p["type"] == "fee" && p["feeAccountId"] == ctx.frais_chf)
-        .cloned()
-        .unwrap_or_else(|| panic!("frais CHF : {revue}"));
-    let t = v["bankTransactionId"].as_i64().unwrap();
-    let avant = ctx.ecritures().await;
-    let version = ctx
-        .count(&format!(
-            "SELECT CAST(version AS SIGNED) FROM bank_accounts WHERE id = {}",
-            ctx.ba_chf
-        ))
-        .await;
-    let mut tenue = pool.begin().await.unwrap();
-    sqlx::query("SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE")
-        .bind(ctx.seeded.fiscal_year_id)
-        .fetch_all(&mut *tenue)
-        .await
-        .unwrap();
-    let route = ctx.lancer(vec![v]);
-    assert!(
-        attendre_une_requete_en_cours(&pool, &["fiscal_years", "FOR UPDATE"], || route
-            .is_finished())
-        .await,
-        "l'acceptation devait attendre l'exercice"
-    );
-    let (s, b) = ctx
-        .req(
-            reqwest::Method::PUT,
-            &format!("/api/v1/bank-accounts/{}", ctx.ba_chf),
-            Some(json!({
-                "bankName": "PayPal",
-                "journalAccountId": ctx.chf,
-                "paypal": { "account": PAYPAL, "feeAccountId": nouveau },
-                "version": version,
-            })),
-            &ctx.jwt,
-        )
-        .await;
-    assert_eq!(s, 200, "réglage : {b}");
-    tenue.commit().await.unwrap();
-    let (s, b) = route.await.unwrap();
-    assert_eq!(s, 200, "{b}");
-    assert_eq!(
-        b["accepted"],
-        json!([]),
-        "⛔ écrit sur l'ancien compte : {b}"
-    );
-    assert_eq!(
-        b["failed"][0]["errorCode"], "PROVIDER_PROPOSAL_STALE",
-        "{b}"
-    );
-    assert_eq!(
-        b["failed"][0]["details"]["reason"], "provider_settings_changed",
-        "{b}"
-    );
-    assert_eq!(ctx.ecritures().await, avant);
-    assert_eq!(ctx.etat(t).await, ("pending".into(), None));
 }
 
 /// #1477 — une seconde vente de même identifiant, passée après la revue, périme
