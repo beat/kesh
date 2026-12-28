@@ -149,12 +149,19 @@ export function assistantMethod(known: VatStatusResponse | null): VatMethod | nu
 // Lecture des montants (AC-2, règles de la 36-3)
 // ---------------------------------------------------------------------------
 
+/** Le montant le plus grand que la route accepte (`MAX_LINE_TOTAL` du serveur), borne comprise. */
+const MONTANT_MAX = new Big('1000000000000');
+
+function tropGrand(payload: string | null): boolean {
+	return payload !== null && new Big(payload).gt(MONTANT_MAX);
+}
+
 /** La lecture d'un montant de l'assistant. */
 export interface AssistantAmountReading {
 	kind: JournalAmountKind;
 	/** Montant normalisé (point décimal, sans apostrophe) d'une saisie claire ; `null` sinon. */
 	payload: string | null;
-	/** Claire et `> 0` une fois arrondie au centime. */
+	/** Claire, `> 0` une fois arrondie au centime, et au plus `MONTANT_MAX`. */
 	usable: boolean;
 }
 
@@ -166,12 +173,13 @@ export interface AssistantAmountReading {
 export function readAssistantAmount(raw: string): AssistantAmountReading {
 	const r = readJournalAmount(raw);
 	if (r.kind !== 'clear') return { kind: r.kind, payload: null, usable: false };
-	return { kind: 'clear', payload: r.payload, usable: r.value.round(2, Big.roundHalfUp).gt(0) };
+	return { kind: 'clear', payload: r.payload, usable: r.value.round(2, Big.roundHalfUp).gt(0) && !tropGrand(r.payload) };
 }
 
 /** Le refus à afficher sous le montant, ou `null` (vide ou utilisable). */
-export function amountProblem(r: AssistantAmountReading): 'ambiguous' | 'unreadable' | 'below-centime' | null {
+export function amountProblem(r: AssistantAmountReading): 'ambiguous' | 'unreadable' | 'too-large' | 'below-centime' | null {
 	if (r.kind === 'ambiguous' || r.kind === 'unreadable') return r.kind;
+	if (tropGrand(r.payload)) return 'too-large';
 	if (r.kind === 'clear' && !r.usable) return 'below-centime';
 	return null;
 }
@@ -183,8 +191,11 @@ export function readInvoicedVat(raw: string): { kind: JournalAmountKind; payload
 }
 
 /** Le refus à afficher sous la TVA facturée, ou `null`. */
-export function invoicedVatProblem(kind: JournalAmountKind): 'ambiguous' | 'unreadable' | null {
-	return kind === 'ambiguous' || kind === 'unreadable' ? kind : null;
+export function invoicedVatProblem(
+	r: Pick<AssistantAmountReading, 'kind' | 'payload'>
+): 'ambiguous' | 'unreadable' | 'too-large' | null {
+	if (r.kind === 'ambiguous' || r.kind === 'unreadable') return r.kind;
+	return tropGrand(r.payload) ? 'too-large' : null;
 }
 
 // ---------------------------------------------------------------------------

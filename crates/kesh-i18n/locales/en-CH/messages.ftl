@@ -519,6 +519,7 @@ journal-entries-vat-assistant-mode-changed = The year's price convention has cha
 journal-entries-vat-assistant-network-error = The assistant's calculation did not complete: try again
 journal-entries-vat-assistant-same-account = The account and the counterparty must be different.
 journal-entries-vat-assistant-amount-below-centime = The amount rounds to 0.00 at the centime: the line would be zero.
+journal-entries-vat-assistant-amount-too-large = Amount too large: 1’000’000’000’000.00 at most.
 journal-entries-vat-assistant-amount-read = Amount read as: { $label }
 journal-entries-vat-assistant-incomplete = Choose the account and the counterparty, then enter the amount.
 journal-entries-vat-assistant-date-invalid = Enter a valid entry date.

@@ -519,6 +519,7 @@ journal-entries-vat-assistant-mode-changed = Die Preiskonvention des Jahres hat 
 journal-entries-vat-assistant-network-error = Die Berechnung des Assistenten ist fehlgeschlagen: Versuchen Sie es erneut
 journal-entries-vat-assistant-same-account = Konto und Gegenkonto müssen unterschiedlich sein.
 journal-entries-vat-assistant-amount-below-centime = Der Betrag rundet auf den Rappen zu 0.00: Die Zeile wäre null.
+journal-entries-vat-assistant-amount-too-large = Betrag zu gross: höchstens 1’000’000’000’000.00.
 journal-entries-vat-assistant-amount-read = Betrag gelesen als: { $label }
 journal-entries-vat-assistant-incomplete = Wählen Sie Konto und Gegenkonto und erfassen Sie den Betrag.
 journal-entries-vat-assistant-date-invalid = Erfassen Sie ein gültiges Buchungsdatum.

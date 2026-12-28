@@ -307,6 +307,20 @@ describe('insertion (AC-3)', () => {
 		expect(insert().getAttribute('aria-describedby')).toBeNull();
 	});
 
+	it('montant ou TVA facturée au-delà de la borne du serveur : refus sous le champ, aucun appel (#2027)', async () => {
+		mount();
+		await achat('1000000000001');
+		const refus = screen.getByTestId('vat-assistant-amount-too-large');
+		expect(montant().getAttribute('aria-describedby')).toContain(refus.id);
+		expect(insert().disabled).toBe(true);
+		await fireEvent.input(montant(), { target: { value: '100' } });
+		expect(insert().disabled).toBe(false);
+		await fireEvent.input(screen.getByTestId('vat-assistant-invoiced-vat'), { target: { value: '1000000000001' } });
+		expect(screen.getByTestId('vat-assistant-invoiced-vat-too-large')).toBeTruthy();
+		expect(insert().disabled).toBe(true);
+		expect(postMock).not.toHaveBeenCalled();
+	});
+
 	it('aria-busy pendant l’appel', async () => {
 		let resoudre!: (r: VatAssistantResponse) => void;
 		postMock.mockReturnValue(new Promise((r) => (resoudre = r)));

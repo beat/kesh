@@ -519,6 +519,7 @@ journal-entries-vat-assistant-mode-changed = La convention de prix de l’année
 journal-entries-vat-assistant-network-error = Le calcul de l’assistant n’a pas abouti : réessayez
 journal-entries-vat-assistant-same-account = Le compte et la contrepartie doivent être différents.
 journal-entries-vat-assistant-amount-below-centime = Le montant s’arrondit à 0.00 au centime : la ligne serait nulle.
+journal-entries-vat-assistant-amount-too-large = Montant trop grand : 1’000’000’000’000.00 au plus.
 journal-entries-vat-assistant-amount-read = Montant lu comme : { $label }
 journal-entries-vat-assistant-incomplete = Choisissez le compte et la contrepartie, puis saisissez le montant.
 journal-entries-vat-assistant-date-invalid = Saisissez une date d’écriture valide.

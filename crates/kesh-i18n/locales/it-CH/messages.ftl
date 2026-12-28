@@ -519,6 +519,7 @@ journal-entries-vat-assistant-mode-changed = La convenzione dei prezzi dell'anno
 journal-entries-vat-assistant-network-error = Il calcolo dell'assistente non è riuscito: riprovare
 journal-entries-vat-assistant-same-account = Il conto e la contropartita devono essere diversi.
 journal-entries-vat-assistant-amount-below-centime = L'importo arrotondato al centesimo vale 0.00: la riga sarebbe nulla.
+journal-entries-vat-assistant-amount-too-large = Importo troppo grande: al massimo 1’000’000’000’000.00.
 journal-entries-vat-assistant-amount-read = Importo letto come: { $label }
 journal-entries-vat-assistant-incomplete = Scegliere il conto e la contropartita, poi inserire l'importo.
 journal-entries-vat-assistant-date-invalid = Inserire una data di registrazione valida.
