@@ -39,7 +39,7 @@ const POSITIVE = 'Le montant doit être supérieur à zéro';
 const AMBIGU =
 	"Montant ambigu : un point ou une virgule suivis de trois chiffres peuvent séparer les milliers. Écrivez 1'250 pour mille deux cent cinquante, ou 1.25 pour un franc vingt-cinq.";
 const ILLISIBLE_2 =
-	"Montant illisible : chiffres, apostrophe des milliers (1'250), point ou virgule décimale, 2 décimales au plus.";
+	"Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1'250), point ou virgule décimale, 2 décimales au plus.";
 
 afterEach(() => cleanup());
 

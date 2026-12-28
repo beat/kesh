@@ -1226,7 +1226,7 @@ describe('Story 36-18a — les soldes de départ « 1.250 » (#1050)', () => {
 	const AMBIGU =
 		"Montant ambigu : un point ou une virgule suivis de trois chiffres peuvent séparer les milliers. Écrivez 1'250 pour mille deux cent cinquante, ou 1.25 pour un franc vingt-cinq.";
 	const ILLISIBLE_4 =
-		"Montant illisible : chiffres, apostrophe des milliers (1'250), point ou virgule décimale, 4 décimales au plus.";
+		"Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1'250), point ou virgule décimale, 4 décimales au plus.";
 	async function renderReadyGrid() {
 		getStatusMock.mockResolvedValue(readyStatus());
 		render(Page);

@@ -26,6 +26,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { amountEntryMessage } from '$lib/features/journal-entries/amount-entry-message';
 	// v0172-correctifs (#880) : date de la transaction en forme suisse.
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { formatAmountString } from '$lib/features/open-items/open-items-labels';
@@ -261,11 +262,10 @@
 				);
 			}
 			if (lecture.kind === 'ambiguous') {
-				return i18nMsg(
-					'reconciliation-split-error-amount-ambiguous',
-					"Ligne { $line } : montant ambigu — un point ou une virgule suivis de trois chiffres peuvent séparer les milliers ; écrivez 1'234 pour mille deux cent trente-quatre francs.",
-					{ line: i + 1 },
-				);
+				return i18nMsg('common-amount-line', 'Ligne { $line } : { $message }', {
+					line: i + 1,
+					message: amountEntryMessage('ambiguous', 2),
+				});
 			}
 			if (lecture.kind === 'cents') {
 				return i18nMsg(

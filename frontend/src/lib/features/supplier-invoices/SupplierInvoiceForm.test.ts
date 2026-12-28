@@ -1226,7 +1226,7 @@ describe('SupplierInvoiceForm — date proposée et échéance qui suit (v0172, 
 const AMBIGU =
 	"Montant ambigu : un point ou une virgule suivis de trois chiffres peuvent séparer les milliers. Écrivez 1'250 pour mille deux cent cinquante, ou 1.25 pour un franc vingt-cinq.";
 const ILLISIBLE_4 =
-	"Montant illisible : chiffres, apostrophe des milliers (1'250), point ou virgule décimale, 4 décimales au plus.";
+	"Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1'250), point ou virgule décimale, 4 décimales au plus.";
 
 describe('SupplierInvoiceForm — le prix unitaire « 1.250 » (Story 36-18a, #1159)', () => {
 	it('« 1.250 » : message sous la ligne, total sans la ligne, « Ligne 1 : prix unitaire ambigu », rien ne part (M9)', async () => {

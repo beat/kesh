@@ -307,6 +307,7 @@ describe('insertion (AC-3)', () => {
 		mount();
 		await achat('1.234');
 		const msg = screen.getByTestId('vat-assistant-amount-ambiguous');
+		expect(msg.textContent).toContain('ou 1.25 pour un franc vingt-cinq');
 		expect(montant().getAttribute('aria-invalid')).toBe('true');
 		expect(montant().getAttribute('aria-describedby')).toContain(msg.id);
 		expect(insert().disabled).toBe(true);

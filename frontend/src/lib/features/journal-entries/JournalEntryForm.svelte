@@ -6,6 +6,7 @@
 	import { toast } from 'svelte-sonner';
 	import { X, Plus } from '@lucide/svelte';
 	import { i18nMsg } from '$lib/features/onboarding/onboarding.svelte';
+	import { amountEntryMessage } from './amount-entry-message';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
@@ -2049,10 +2050,7 @@
 							class="text-xs text-destructive pb-2"
 							data-testid="journal-entry-line-amount-ambiguous"
 						>
-							{i18nMsg(
-								'journal-entry-form-amount-ambiguous',
-								'Montant ambigu : un point ou une virgule suivis de trois chiffres peuvent séparer les milliers. Écrivez 1\'234 pour mille deux cent trente-quatre, ou 1.2340 pour un franc vingt-trois et quatre dixièmes de centime.'
-							)}
+							{amountEntryMessage('ambiguous', 4)}
 						</td>
 					</tr>
 				{:else if lineProblems[i] === 'unreadable'}
@@ -2063,10 +2061,7 @@
 							class="text-xs text-destructive pb-2"
 							data-testid="journal-entry-line-amount-unreadable"
 						>
-							{i18nMsg(
-								'journal-entry-form-amount-unreadable',
-								'Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
-							)}
+							{amountEntryMessage('unreadable', 4)}
 						</td>
 					</tr>
 				{/if}

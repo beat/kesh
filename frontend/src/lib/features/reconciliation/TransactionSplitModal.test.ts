@@ -789,7 +789,7 @@ describe('TransactionSplitModal — Éclater, montants et messages (Story 36-2)'
 		['0,00', 'Ligne 1 : montant > 0 requis'],
 		['-70.00', 'Ligne 1 : montant illisible'],
 		['7O', 'Ligne 1 : montant illisible'],
-		['1.234', 'Ligne 1 : montant ambigu'],
+		['1.234', 'Ligne 1 : Montant ambigu'],
 		['0.005', 'Ligne 1 : deux décimales au plus'],
 		['30.0050', 'Ligne 1 : deux décimales au plus'],
 		// Une espace entre les chiffres rend la saisie illisible, et le message dit « sans signe ni

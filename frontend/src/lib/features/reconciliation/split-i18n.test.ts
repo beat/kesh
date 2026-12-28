@@ -33,7 +33,6 @@ const CLES: Array<[string, string[]]> = [
 	['reconciliation-split-balance-incomplete', ['expected']],
 	['reconciliation-split-error-imbalance-detail', ['expected', 'diff']],
 	['reconciliation-split-error-amount-unreadable', ['line']],
-	['reconciliation-split-error-amount-ambiguous', ['line']],
 	['reconciliation-split-error-amount-cents', ['line']],
 ];
 

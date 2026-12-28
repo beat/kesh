@@ -100,7 +100,7 @@
 	import WarningNotice from '$lib/shared/components/WarningNotice.svelte';
 	import { amountEntryPayload, amountEntryProblem } from '$lib/features/journal-entries/balance';
 	import Big from 'big.js';
-	import { amountEntryMessage } from '$lib/features/journal-entries/amount-entry-message';
+	import { amountEntryMessage, unitPriceLineMessage } from '$lib/features/journal-entries/amount-entry-message';
 	import { addDaysIso, hasSubCentime } from '$lib/features/invoices/invoice-helpers';
 	import { todayLocal } from '$lib/features/open-items/open-items';
 	import { distinctVatRates } from '$lib/features/vat-rates/vat-rates.distinct';
@@ -850,18 +850,7 @@
 		const priceProblem = firstLineUnitPriceProblem(fLines);
 		if (priceProblem !== null) {
 			amountErrorOwner = fLines[priceProblem.index]._uid;
-			amountError =
-				priceProblem.problem === 'ambiguous'
-					? i18nMsg(
-							'supplier-invoices-err-line-unit-price-ambiguous',
-							"Ligne { $line } : prix unitaire ambigu — écrivez 1'250 pour mille deux cent cinquante francs, ou 1.25 pour un franc vingt-cinq.",
-							{ line: priceProblem.index + 1 },
-						)
-					: i18nMsg(
-							'supplier-invoices-err-line-unit-price-unreadable',
-							"Ligne { $line } : prix unitaire illisible — chiffres, apostrophe des milliers (1'250), point ou virgule décimale, quatre décimales au plus.",
-							{ line: priceProblem.index + 1 },
-						);
+			amountError = unitPriceLineMessage(priceProblem.problem, priceProblem.index + 1);
 			return;
 		}
 		if (linesInvalid(fLines)) {
