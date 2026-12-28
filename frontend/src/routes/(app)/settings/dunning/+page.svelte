@@ -24,9 +24,6 @@
 	} from '$lib/features/journal-entries/amount-entry-centimes';
 	import { amountEntryMessage } from '$lib/features/journal-entries/amount-entry-message';
 	import Big from 'big.js';
-	// fx-filtre-comptes : exempté — le sélecteur du compte des frais n'offre que
-	// `eligibleFeeIncomeAccounts` (`features/dunning`), qui écarte les comptes en devise
-	// par `withoutForeignCurrency` ; les comptes lus ici servent aussi au libellé `#id`.
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import {
@@ -146,6 +143,9 @@
 	let feeSaving = $state(false);
 	let feeAccountError = $state('');
 	/** Les comptes de la société ; `null` = non lus (aucun jugement « hors liste »). */
+	// fx-filtre-comptes : exempté — le sélecteur du compte des frais n'offre que
+	// `eligibleFeeIncomeAccounts` (`features/dunning`), qui écarte les comptes en devise
+	// par `withoutForeignCurrency` ; les comptes lus ici servent aussi au libellé `#id`.
 	let accounts = $state<AccountResponse[] | null>(null);
 	let eligibleAccounts = $derived(accounts === null ? null : eligibleFeeIncomeAccounts(accounts));
 

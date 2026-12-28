@@ -82,6 +82,8 @@ describe('reconciliationCancelMessage', () => {
 			['PERIOD_LOCKED', 'période verrouillée'],
 			// Story 85-5 (revue de code P3, M1) — le dixième motif.
 			['VAT_PERIOD_FILED', 'période de TVA déposée'],
+			// #2016 — le onzième motif.
+			['ACCOUNT_FROZEN', 'est gelé à sa date'],
 			['FISCAL_YEAR_INVALID', 'Aucun exercice ouvert'],
 		];
 		for (const [code, extrait] of cas) {
@@ -100,6 +102,19 @@ describe('reconciliationCancelMessage', () => {
 
 	it('le compte archivé est NOMMÉ (mutation : `label` ignoré)', () => {
 		expect(reconciliationCancelMessage('ACCOUNT_ARCHIVED', '1020')).toContain('(1020)');
+	});
+
+	it('#2016 — un compte gelé : le numéro à la fiche ; au clic, le message du serveur, qui nomme la borne', () => {
+		expect(isReconciliationCancelCode('ACCOUNT_FROZEN')).toBe(true);
+		expect(reconciliationCancelMessage('ACCOUNT_FROZEN', '1020')).toContain('(1020)');
+		expect(
+			reconciliationCancelErrorMessage({
+				code: 'ACCOUNT_FROZEN',
+				message: 'texte serveur',
+				status: 409,
+				details: { accountNumber: '1020', frozenThrough: '2026-06-15' },
+			}),
+		).toBe('texte serveur');
 	});
 
 	it('Story 53-6a — la BORNE du verrou est ajoutée en date suisse (mutation : `label` ignoré)', () => {

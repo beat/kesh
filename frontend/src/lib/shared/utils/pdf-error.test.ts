@@ -36,6 +36,12 @@ describe('pdfErrorMessage', () => {
 		expect(msg).toBe('Le fichier abc.pdf manque.');
 	});
 
+	it('#2313 : fichier altéré, le message du serveur, qui dit le remède', () => {
+		const serveur = 'Le PDF émis a été altéré : le fichier abc.pdf… Un administrateur peut le restaurer.';
+		expect(pdfErrorMessage(err('INVOICE_PDF_INTEGRITY', serveur))).toBe(serveur);
+		expect(pdfErrorMessage(err('INVOICE_PDF_INTEGRITY', serveur), 'Repli.')).toBe(serveur);
+	});
+
 	it('un code sans variable : la clé du catalogue', () => {
 		expect(pdfErrorMessage(err('INVOICE_NOT_VALIDATED', 'serveur'))).toBe(
 			'Facture non validée.',

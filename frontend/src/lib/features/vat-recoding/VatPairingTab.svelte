@@ -85,6 +85,8 @@
 			page = null;
 			pile = [];
 			filtreAffiche = null;
+			// Le refus de borne d'une période d'avant : à relire avec l'affichage.
+			refusBorne = null;
 			coches.clear();
 		}
 	});
@@ -100,8 +102,12 @@
 		if (chargement) return;
 		chargement = true;
 		erreur = null;
+		const depart = remise;
 		try {
 			const p = await listVatPairings({ from: filtre.from, to: filtre.to, cursor: curseur, limit: filtre.limit });
+			// Vidé par la coque pendant la lecture (application dans l'autre onglet) : cette page date
+			// d'avant elle, l'onglet reste vide et la phrase « relancez l'affichage » reste juste.
+			if (remise !== depart) return;
 			// Les codes de chaque date : chargés à la première demande ; un chargeur resté en échec
 			// est relancé à chaque affichage (sans quoi `#id` et la phrase resteraient).
 			for (const date of new Set(p.entries.map((e) => e.entryDate))) {
@@ -114,6 +120,8 @@
 			limit = filtre.limit;
 			refusBorne = null;
 		} catch (err) {
+			// Échec reçu après l'application de l'autre onglet : périmé, comme la page tardive.
+			if (remise !== depart) return;
 			if (isApiError(err) && err.code === 'VAT_RECODING_BEFORE_FIRST_YEAR') {
 				const y = err.details?.firstAssessedYear;
 				refusBorne = typeof y === 'number' && Number.isInteger(y) ? y : null;
@@ -125,6 +133,7 @@
 			} else {
 				erreur = errorMessageOf(err);
 			}
+			if (!page?.firstAssessedYear) ctx.sansResultat('appariement');
 		} finally {
 			chargement = false;
 		}

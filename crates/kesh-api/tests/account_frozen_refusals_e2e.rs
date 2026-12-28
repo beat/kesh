@@ -343,6 +343,25 @@ async fn reverse_permis_annulation_depuis_la_fiche_refusee(pool: MySqlPool) {
         .await;
     assert_eq!(s, 201, "la contre-passation du jour passe : {b}");
 
+    // #2016 — la fiche l'annonce avant le clic, avec le numéro du compte.
+    let (s, b) = ctx
+        .req(
+            &ctx.admin,
+            reqwest::Method::GET,
+            &format!("/api/v1/invoices/{inv}/settlements"),
+            None,
+        )
+        .await;
+    assert_eq!(s, 200, "{b}");
+    let r = b
+        .as_array()
+        .or_else(|| b["items"].as_array())
+        .and_then(|a| a.iter().find(|r| r["id"] == sid))
+        .unwrap_or_else(|| panic!("règlement {sid} absent : {b}"));
+    assert_eq!(r["cancellable"], false, "{b}");
+    assert_eq!(r["cancelBlockedBy"], "ACCOUNT_FROZEN", "{b}");
+    assert_eq!(r["cancelBlockedLabel"], "1000", "{b}");
+
     let (s, b) = ctx
         .req(
             &ctx.admin,

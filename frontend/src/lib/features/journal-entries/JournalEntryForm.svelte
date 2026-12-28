@@ -93,6 +93,7 @@
 	} from './entry-submit-state';
 	// Story 81-5a — la ligne d'écriture codée TVA.
 	import VatCodeSelect from '$lib/features/vat-codes/VatCodeSelect.svelte';
+	import { codesPourLaDate } from '$lib/features/vat-codes/vat-code-select';
 	import type { VatCodeProposal, VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
 	import { VatEntry } from './vat-entry.svelte';
@@ -122,11 +123,15 @@
 	import { guardUnsavedChanges, leaveDecision, unsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 
 	interface Props {
+		// fx-filtre-comptes : exempté — le formulaire d'écriture saisit en devise : son
+		// sélecteur offre les comptes en devise si la société est multi-devises
+		// (`excludeForeignCurrency={!multiCurrency}`), restreints
+		// à une devise par écriture (R7, `allowedCurrencies`).
 		accounts: AccountResponse[];
 		accountsLoadError: boolean;
 		/** Story 89-8 (D3-bis) : relance le seul chargement des comptes (« Réessayer »). Obligatoire : un relais oublié ne se compile pas. */
 		onRetryAccounts: () => void;
-		/** Projets analytiques actifs (Epic 19, Story 19-2). Vide = colonne masquée. */
+		/** Comptes analytiques actifs (Epic 19, Story 19-2). Vide = colonne masquée. */
 		projects?: ProjectResponse[];
 		/**
 		 * Borne du verrou de période (Story 24-4c, #380) — `null` = aucun verrou.
@@ -200,10 +205,6 @@
 		rateLookup = undefined,
 		vatCodes = []
 	}: Props = $props();
-	// fx-filtre-comptes : exempté — le formulaire d'écriture saisit en devise : son
-	// sélecteur offre les comptes en devise si la société est multi-devises
-	// (`excludeForeignCurrency={!multiCurrency}`), restreints
-	// à une devise par écriture (R7, `allowedCurrencies`).
 
 	const isEdit = $derived(initialEntry !== null);
 
@@ -816,7 +817,8 @@
 		if (!v || v.codeId === null || (v.activityId ?? null) === null) return false;
 		// Passe ciblée P3 (L2), P4 (L-1) : la liste des codes **de la date** — après un rechargement
 		// échoué, `CodesALaDate` garde `loaded` avec la liste d'une autre date ; `codes.date` ne change
-		// qu'à une réception, il suffit (`dernierEchec` masquerait un signal juste au retour à cette date).
+		// qu'à une réception, il suffit (`dernierEchec` masquerait un signal juste après une relecture
+		// échouée à cette même date).
 		if (statusNow === null || vat.codes.etat !== 'loaded') return false;
 		if (vat.codes.date !== entryDate) return false;
 		if (!vat.codes.liste.some((c) => c.id === v.codeId)) return false;
@@ -1825,7 +1827,7 @@
 							<VatCodeSelect
 								idPrefix="journal-entry-line-{i}"
 								value={line.vat?.codeId ?? null}
-								codes={selectCodes}
+								codes={codesPourLaDate(selectCodes, entryDate)}
 								accountType={isVatTaxRole(accountRole) ? null : (lineAccount?.accountType ?? null)}
 								method={vatMethod}
 								provenance={line.vat?.source === 'proposed' ? line.vat.provenance : null}

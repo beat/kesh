@@ -917,22 +917,22 @@ pub async fn fee_account_facts_in_share_mode(
     .map_err(map_db_error)
 }
 
-/// Le premier compte bancaire **non archivé** lié au compte `account_id` dont le
-/// type n'admet pas `new_type`, par `id` — `(id, nom d'affichage)` — Story
-/// 34-11a2 (#972, C-e341-31). Lecture `LOCK IN SHARE MODE` : elle voit la
+/// Le premier compte bancaire lié au compte `account_id` dont le type n'admet pas
+/// `new_type`, par `id` — `(id, nom d'affichage, archivé)` — Story 34-11a2 (#972,
+/// C-e341-31). Lecture `LOCK IN SHARE MODE` : elle voit la
 /// dernière version commitée (un lien posé pendant que le retypage attendait la
-/// ligne `accounts`). Un compte bancaire **archivé** ne compte pas : il ne se
-/// modifie plus et ne sert plus. Un compte **clos** compte : il se rouvre.
+/// ligne `accounts`). Un compte bancaire **clos ou archivé** compte : ses
+/// écritures restent, comme pour [`refuse_bank_linked_parent_in_tx`] (#1695).
 async fn first_linked_bank_account_refusing(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     account_id: i64,
     new_type: AccountType,
-) -> Result<Option<(i64, String)>, DbError> {
+) -> Result<Option<(i64, String, bool)>, DbError> {
     use crate::entities::{BankAccountKind, bank_account::bank_account_display_name};
-    let rows: Vec<(i64, BankAccountKind, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, account_kind, bank_name, description FROM bank_accounts \
-         WHERE company_id = ? AND journal_account_id = ? AND archived = FALSE \
+    let rows: Vec<(i64, BankAccountKind, String, Option<String>, bool)> = sqlx::query_as(
+        "SELECT id, account_kind, bank_name, description, archived FROM bank_accounts \
+         WHERE company_id = ? AND journal_account_id = ? \
          ORDER BY id LOCK IN SHARE MODE",
     )
     .bind(company_id)
@@ -942,11 +942,12 @@ async fn first_linked_bank_account_refusing(
     .map_err(map_db_error)?;
     Ok(rows
         .into_iter()
-        .find(|(_, kind, _, _)| !kind.admits_ledger_type(new_type))
-        .map(|(id, _, bank_name, description)| {
+        .find(|(_, kind, ..)| !kind.admits_ledger_type(new_type))
+        .map(|(id, _, bank_name, description, archived)| {
             (
                 id,
                 bank_account_display_name(&bank_name, description.as_deref()),
+                archived,
             )
         }))
 }
@@ -1497,7 +1498,7 @@ async fn guard_parent_change_in_tx(
 /// Story 34-11a2 (#972, C-e341-31, C-e341-40) — la ligne `accounts` est prise
 /// **`FOR UPDATE` en tête** (elle était lue sans verrou), puis un changement de
 /// type est refusé par [`DbError::AccountLinkedToBankAccount`] si un compte
-/// bancaire **non archivé** lié à ce compte n'admet plus le nouveau type (carte :
+/// bancaire lié à ce compte, même clos ou archivé, n'admet plus le nouveau type (carte :
 /// passif seulement ; compte bancaire : actif ou passif), avant la garde des
 /// écritures. La création, le `PUT` et le `PATCH` d'un compte bancaire relisent
 /// le type du compte lié `LOCK IN SHARE MODE` dans leur transaction
@@ -1760,16 +1761,17 @@ async fn update_in_tx_selon(
     // différence pour qui relira le journal.
     let mut retype_trace: Option<(i64, Vec<String>)> = None;
     if before.account_type != changes.account_type {
-        // Story 34-11a2 (C-e341-31) — un compte bancaire non archivé lié à ce
-        // compte doit admettre le nouveau type ; sinon refus, qu'aucune
+        // Story 34-11a2 (C-e341-31) — un compte bancaire lié à ce
+        // compte, même archivé (#1695), doit admettre le nouveau type ; sinon refus, qu'aucune
         // confirmation ne lève. Avant la garde des écritures.
-        if let Some((bank_account_id, bank_account_name)) =
+        if let Some((bank_account_id, bank_account_name, bank_account_archived)) =
             first_linked_bank_account_refusing(tx, before.company_id, id, changes.account_type)
                 .await?
         {
             return Err(DbError::AccountLinkedToBankAccount {
                 bank_account_id,
                 bank_account_name,
+                bank_account_archived,
             });
         }
         let (entry_count, closed_fiscal_years) =
@@ -4820,11 +4822,11 @@ pub(crate) fn freeze_refusal(by: FrozenBy, attempted: NaiveDate) -> DbError {
     }
 }
 
-/// La première écriture **gelée complètement** d'un ensemble (Story 88-1b,
-/// AC-7, AC-8) : `entries` = `(écriture, date, comptes de toutes ses lignes)`,
-/// dans l'ordre où l'appelant veut le refus. Lit les bornes de l'union des
+/// Les écritures **gelées complètement** d'un ensemble (Story 88-1b, AC-7,
+/// AC-8 ; toutes depuis #2018) : `entries` = `(écriture, date, comptes de toutes ses lignes)`,
+/// rendues dans l'ordre reçu, avec leur identifiant. Lit les bornes de l'union des
 /// comptes en **un** appel à [`freeze_bounds_in_tx`] ; rend le gel et la date
-/// de l'écriture gelée.
+/// de chaque écriture gelée.
 ///
 /// Story 88-2 (AC-4) — la décision est celle d'`edit_permission`, sur le geste
 /// `OtherAttributes` (la réaffectation analytique et le lettrage sont des
@@ -4833,12 +4835,12 @@ pub(crate) fn freeze_refusal(by: FrozenBy, attempted: NaiveDate) -> DbError {
 /// gestes ont leur propre régime d'accusé ou leur règle de période) ; seul un
 /// verdict `Refused` refuse — c'est-à-dire le gel complet. Le gel des montants
 /// (`Allowed`) n'empêche ni le lettrage manuel ni la réaffectation.
-pub(crate) async fn first_full_freeze_in_tx(
+pub(crate) async fn full_freezes_in_tx(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
     entries: &[(i64, NaiveDate, Vec<i64>)],
     lecture: Lecture,
-) -> Result<Option<(FrozenBy, NaiveDate)>, DbError> {
+) -> Result<Vec<(i64, FrozenBy, NaiveDate)>, DbError> {
     let union: Vec<i64> = entries
         .iter()
         .flat_map(|(_, _, comptes)| comptes.iter().copied())
@@ -4847,20 +4849,38 @@ pub(crate) async fn first_full_freeze_in_tx(
         accounts: freeze_bounds_in_tx(conn, company_id, &union, lecture).await?,
         ..freezes::GelFacts::default()
     };
-    Ok(entries.iter().find_map(|(_, date, comptes)| {
-        let gels = freezes::gels_from_facts(
-            &faits,
-            freezes::EtatEcriture {
-                date: *date,
-                account_ids: comptes,
-                coded: false,
-            },
-        );
-        match freezes::edit_permission(&gels).other_attributes {
-            freezes::Verdict::Refused(gel) => gel.frozen_by().map(|by| (by, *date)),
-            _ => None,
-        }
-    }))
+    Ok(entries
+        .iter()
+        .filter_map(|(id, date, comptes)| {
+            let gels = freezes::gels_from_facts(
+                &faits,
+                freezes::EtatEcriture {
+                    date: *date,
+                    account_ids: comptes,
+                    coded: false,
+                },
+            );
+            match freezes::edit_permission(&gels).other_attributes {
+                freezes::Verdict::Refused(gel) => gel.frozen_by().map(|by| (*id, by, *date)),
+                _ => None,
+            }
+        })
+        .collect())
+}
+
+/// La **première** des écritures gelées complètement ([`full_freezes_in_tx`]),
+/// dans l'ordre reçu : celle que nomme le refus d'un geste.
+pub(crate) async fn first_full_freeze_in_tx(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    entries: &[(i64, NaiveDate, Vec<i64>)],
+    lecture: Lecture,
+) -> Result<Option<(FrozenBy, NaiveDate)>, DbError> {
+    Ok(full_freezes_in_tx(conn, company_id, entries, lecture)
+        .await?
+        .into_iter()
+        .next()
+        .map(|(_, by, date)| (by, date)))
 }
 
 /// Story 47-1 — les fonctions pures du compte miroir, sans base.

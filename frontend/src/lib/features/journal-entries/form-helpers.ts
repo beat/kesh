@@ -24,7 +24,7 @@ export interface LineDraft {
 	 */
 	debit: string;
 	credit: string;
-	/** Projet analytique de la ligne (Epic 19). `null` = non taguée. */
+	/** Compte analytique de la ligne (Epic 19). `null` = non taguée. */
 	projectId: number | null;
 	/**
 	 * Story 37-3b (AC-2) — partie en devise ; absente = ligne CHF. Sa devise est

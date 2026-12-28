@@ -48,8 +48,6 @@
 		type SettlementPayload,
 	} from '$lib/features/invoices/SettleInvoiceDialog.svelte';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
-	// fx-filtre-comptes : exempté — les comptes du règlement sont filtrés à l'entrée
-	// de `SettleInvoiceDialog`.
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import {
 		listBankAccounts,
@@ -199,6 +197,8 @@
 	}
 	// Chargés une fois : le dialogue de règlement en a besoin pour proposer une
 	// contrepartie (Story 24-3, #372).
+	// fx-filtre-comptes : exempté — les comptes du règlement sont filtrés à l'entrée
+	// de `SettleInvoiceDialog`.
 	let settleAccounts = $state<AccountResponse[]>([]);
 	let settleBankAccounts = $state<BankAccountSummary[]>([]);
 	/** Story 120-3 (#2138) — une des deux listes n'a pas pu être lue : le dialogue le dit. */

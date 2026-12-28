@@ -422,7 +422,8 @@ pub struct AcompteSaisiLu {
 pub enum SourceDesAcomptes {
     /// Les acomptes légaux attendus (aucun saisi).
     Legal,
-    /// Les acomptes saisis (Story 87-5a).
+    /// Un acompte au moins est saisi (Story 87-5a) ; les acomptes légaux non
+    /// saisis restent à la liste.
     Recorded,
 }
 
@@ -448,11 +449,12 @@ pub struct AcompteDeLEcheancier {
     pub statut: StatutDAcompte,
 }
 
-/// Les acomptes de l'échéancier (Story 87-5a, AC-15) : dès qu'un acompte est
-/// saisi pour l'année, les **seuls** acomptes saisis (`recorded`), quelle que
-/// soit la périodicité (un acompte admis ne disparaît pas de l'échéancier,
-/// Q-5a-4) ; sinon les acomptes légaux attendus (`legal`) ; `None` s'il n'y a
-/// ni l'un ni l'autre. Le statut d'un acompte saisi est celui de
+/// Les acomptes de l'échéancier (Story 87-5a, AC-15 ; #2263) : chaque acompte
+/// saisi, quelle que soit la périodicité (un acompte admis ne disparaît pas de
+/// l'échéancier, Q-5a-4), **remplace** l'acompte légal de même numéro ; les
+/// autres acomptes légaux attendus restent, triés par numéro. La source est
+/// `recorded` dès qu'un acompte est saisi, `legal` sinon ; `None` s'il n'y a ni
+/// l'un ni l'autre. Le statut d'un acompte saisi est celui de
 /// [`statut_d_acompte`] avec `saisi = Some((rapproche, amount))` — jamais
 /// `nothing_due`, le montant étant positif.
 pub fn acomptes_de_l_echeancier(
@@ -460,28 +462,26 @@ pub fn acomptes_de_l_echeancier(
     saisis: &[AcompteSaisiLu],
     aujourd_hui: NaiveDate,
 ) -> Option<(SourceDesAcomptes, Vec<AcompteDeLEcheancier>)> {
-    if !saisis.is_empty() {
-        let mut items: Vec<AcompteDeLEcheancier> = saisis
-            .iter()
-            .map(|s| AcompteDeLEcheancier {
-                sequence: s.sequence,
-                due_date: s.due_date,
-                share: None,
-                amount: Some(s.amount),
-                instalment_id: Some(s.id),
-                statut: statut_d_acompte(s.due_date, Some((s.rapproche, s.amount)), aujourd_hui),
-            })
-            .collect();
-        items.sort_by_key(|a| a.sequence);
-        return Some((SourceDesAcomptes::Recorded, items));
-    }
-    if attendus.is_empty() {
-        return None;
-    }
-    Some((
-        SourceDesAcomptes::Legal,
+    let source = if saisis.is_empty() {
+        SourceDesAcomptes::Legal
+    } else {
+        SourceDesAcomptes::Recorded
+    };
+    let mut items: Vec<AcompteDeLEcheancier> = saisis
+        .iter()
+        .map(|s| AcompteDeLEcheancier {
+            sequence: s.sequence,
+            due_date: s.due_date,
+            share: None,
+            amount: Some(s.amount),
+            instalment_id: Some(s.id),
+            statut: statut_d_acompte(s.due_date, Some((s.rapproche, s.amount)), aujourd_hui),
+        })
+        .collect();
+    items.extend(
         attendus
             .iter()
+            .filter(|a| saisis.iter().all(|s| s.sequence != a.sequence))
             .map(|a| AcompteDeLEcheancier {
                 sequence: a.sequence,
                 due_date: a.due_date,
@@ -489,9 +489,13 @@ pub fn acomptes_de_l_echeancier(
                 amount: None,
                 instalment_id: None,
                 statut: statut_d_acompte(a.due_date, None, aujourd_hui),
-            })
-            .collect(),
-    ))
+            }),
+    );
+    if items.is_empty() {
+        return None;
+    }
+    items.sort_by_key(|a| a.sequence);
+    Some((source, items))
 }
 
 // ---------------------------------------------------------------------------

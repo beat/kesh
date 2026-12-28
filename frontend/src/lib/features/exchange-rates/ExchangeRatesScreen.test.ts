@@ -375,7 +375,9 @@ describe('ExchangeRatesScreen — genres d’ouverture et de clôture (R6, U4)',
 		const caseSuivant = (await screen.findByTestId('exchange-rates-kinds-apply-next')) as HTMLInputElement;
 		expect(caseSuivant.checked).toBe(true);
 		expect(caseSuivant.disabled).toBe(false);
-		expect(screen.getByTestId('exchange-rates-kinds-dialog').textContent).toContain('2025/26');
+		expect(screen.getByTestId('exchange-rates-kinds-dialog').textContent).toContain(
+			'l’exercice suivant « 2025/26 »',
+		);
 		expect(api.putRateKinds).not.toHaveBeenCalled();
 		await fireEvent.click(screen.getByTestId('exchange-rates-kinds-save'));
 		await waitFor(() =>
@@ -425,7 +427,7 @@ describe('ExchangeRatesScreen — genres d’ouverture et de clôture (R6, U4)',
 		await fireEvent.click(screen.getByTestId('exchange-rates-closing-month'));
 		await fireEvent.click(await screen.findByTestId('exchange-rates-kinds-save'));
 		expect((await screen.findByTestId('exchange-rates-message')).textContent).toContain(
-			'L’exercice suivant (2025/26) est clos',
+			'L’exercice suivant « 2025/26 » est clos',
 		);
 	});
 });

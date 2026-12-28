@@ -96,7 +96,7 @@
 	import { readJournalAmount } from '$lib/features/journal-entries/balance';
 	// Story 85-4b (AC-3 à AC-8) — la colonne *Code*, la proposition, le pied, les avertissements.
 	import VatCodeSelect from '$lib/features/vat-codes/VatCodeSelect.svelte';
-	import { codesDeVente, JURIDICTION_SUISSE } from '$lib/features/vat-codes/vat-code-select';
+	import { codesDeVente, codesPourLaDate, JURIDICTION_SUISSE } from '$lib/features/vat-codes/vat-code-select';
 	import { codeLabel } from '$lib/features/vat-codes/vat-codes-labels';
 	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
 	import type { VatCodeProposal } from '$lib/features/vat-codes/vat-codes.types';
@@ -257,7 +257,7 @@
 	 * la dévalidation, C-6b-6). Envoyé tel quel ; la case affichée est `choix ?? proposee`.
 	 */
 	let choixAutoliquidation = $state<boolean | null>(initialInvoice?.reverseCharge ?? null);
-	// Projet analytique document-level (Epic 19, Story 19-4).
+	// Compte analytique document-level (Epic 19, Story 19-4).
 	let projectId = $state<number | null>(initialInvoice?.projectId ?? null);
 	// Projets actifs pour le sélecteur — échec de chargement toléré (sélecteur
 	// masqué, création identique à avant). Pattern identique au fetch VAT rates.
@@ -1924,7 +1924,7 @@
 									idPrefix="invoice-line-{i}"
 									value={line.vatCodeId}
 									stored={line._codeSource === 'read' ? line.vatCodeId : null}
-									codes={codesDeLaVente}
+									codes={codesPourLaDate(codesDeLaVente, date)}
 									accountType="Revenue"
 									method={vatMethod}
 									jurisdiction={JURIDICTION_SUISSE}

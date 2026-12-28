@@ -26,7 +26,7 @@ pub(crate) fn annee_du_chemin(brut: &str) -> Result<i32, AppError> {
 /// Le paramètre de requête `year`, requis et unique, borné par
 /// [`annee_du_chemin`] : absent → `400` « year : paramètre requis » ; répété →
 /// « year : le paramètre ne peut être donné qu'une fois ». Les autres
-/// paramètres sont ignorés.
+/// paramètres se jugent par [`refuser_les_inconnus`].
 pub(crate) fn annee_unique(paires: &[(String, String)]) -> Result<i32, AppError> {
     let mut annees = paires.iter().filter(|(n, _)| n == "year");
     match (annees.next(), annees.next()) {
@@ -35,6 +35,26 @@ pub(crate) fn annee_unique(paires: &[(String, String)]) -> Result<i32, AppError>
         (Some(_), Some(_)) => Err(AppError::Validation(
             "year : le paramètre ne peut être donné qu'une fois".to_string(),
         )),
+    }
+}
+
+/// Le message du refus d'un paramètre de requête que la route ne lit pas
+/// (#2019), le même pour les requêtes typées (`routes::vat::requete`) et pour les
+/// paires brutes.
+pub(crate) fn parametre_inconnu(nom: &str) -> String {
+    format!("paramètre « {nom} » inconnu")
+}
+
+/// Refuse en `400 VALIDATION_ERROR` le premier paramètre qui n'est pas de
+/// `connus`, et le nomme (#2019) : un paramètre mal écrit ne passe plus en
+/// silence.
+pub(crate) fn refuser_les_inconnus(
+    paires: &[(String, String)],
+    connus: &[&str],
+) -> Result<(), AppError> {
+    match paires.iter().find(|(n, _)| !connus.contains(&n.as_str())) {
+        Some((nom, _)) => Err(AppError::Validation(parametre_inconnu(nom))),
+        None => Ok(()),
     }
 }
 

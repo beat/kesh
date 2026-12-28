@@ -61,6 +61,16 @@ describe('VatCodeSelect — ouverture, ARIA', () => {
 		expect(listbox()).toBeNull();
 	});
 
+	it('dans un `FormField` : libellé, erreur et obligation reliés au champ (#2246)', () => {
+		render(Harness, { codes: JEU, hint: 'Aide', erreur: 'Code refusé.' });
+		const c = champ();
+		expect(document.querySelector(`label[for="${c.id}"]`)?.textContent).toContain('Code TVA');
+		expect(c.getAttribute('aria-invalid')).toBe('true');
+		expect(c.getAttribute('aria-required')).toBe('true');
+		const decrits = (c.getAttribute('aria-describedby') ?? '').split(' ').map((i) => document.getElementById(i)?.textContent?.trim());
+		expect(decrits).toEqual(['Code refusé.', 'Aide']);
+	});
+
 	it('Flèche bas depuis le champ fermé : ouvre et désigne la PREMIÈRE option (« Aucune »)', async () => {
 		render(Harness, { codes: JEU, accountType: 'Expense' });
 		await touche('ArrowDown');

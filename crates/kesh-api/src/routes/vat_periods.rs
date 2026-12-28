@@ -33,6 +33,7 @@
 use std::collections::BTreeMap;
 
 use axum::body::Body;
+use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::Response;
@@ -62,11 +63,13 @@ use crate::routes::reports::{
     BornesDuFichier, attendu, build_export_response_with_locale, load_pdf_context, mesurer,
     render_csv_to_vec, validate_format,
 };
+use crate::routes::vat::requete;
 use crate::routes::vat_settings::annee_du_chemin;
 use crate::services::acces::ContexteAcces;
 use crate::services::formulaire_tva::{
     self, FormulaireAffiche, PeriodesDeLAnnee, cle_du_titre_d_avertissement, numero_tva_a_la_date,
 };
+use crate::services::parametres::parametre_inconnu;
 use crate::services::rapports::{self, Affichage, Export, FormatExport};
 use crate::services::vat_xml::{self, DemandeXml, NOM_EN_TETE_DU_COMPTE_RENDU, XmlTva};
 
@@ -123,6 +126,7 @@ pub async fn get_vat_period_concordance(
 
 /// Paramètres de l'export du formulaire : le format seul.
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ExportFormulaireQuery {
     /// `pdf` ou `csv` (minuscules strictes).
     pub format: Option<String>,
@@ -131,7 +135,7 @@ pub struct ExportFormulaireQuery {
 /// GET /api/v1/vat-periods/{year}/{period}/form/export?format=pdf|csv
 /// (Story 83-2a, AC-1).
 ///
-/// Ordre des contrôles : `format` (`validate_format`), puis `year`
+/// Ordre des contrôles : les paramètres inconnus, `format` (`validate_format`), puis `year`
 /// (`annee_du_chemin`), puis **exactement** les refus du formulaire, par le
 /// service tracé de 83-1b en `Export(format)` ; puis les lectures propres à
 /// l'export (identité de la société, inscriptions suisses) — un échec de l'une
@@ -143,8 +147,9 @@ pub async fn export_vat_period_form(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path((year, period)): Path<(String, String)>,
-    Query(query): Query<ExportFormulaireQuery>,
+    query: Result<Query<ExportFormulaireQuery>, QueryRejection>,
 ) -> Result<Response, AppError> {
+    let query = requete(query)?;
     let format = validate_format(&query.format)?;
     let year = annee_du_chemin(&year)?;
 
@@ -208,8 +213,8 @@ pub struct XmlTvaQuery {
 }
 
 impl XmlTvaQuery {
-    /// Lit les paires brutes de la requête ; un paramètre connu répété est
-    /// refusé (`400` au corps de l'API), un paramètre inconnu est ignoré.
+    /// Lit les paires brutes de la requête ; un paramètre répété ou
+    /// inconnu (#2019) est refusé (`400` au corps de l'API).
     fn lire(paires: Vec<(String, String)>) -> Result<Self, AppError> {
         let mut lu = Self::default();
         for (nom, valeur) in paires {
@@ -217,7 +222,7 @@ impl XmlTvaQuery {
                 "submissionType" => &mut lu.submission_type,
                 "rounding" => &mut lu.rounding,
                 "acknowledgeLinesNotCounted" => &mut lu.acknowledge_lines_not_counted,
-                _ => continue,
+                _ => return Err(AppError::Validation(parametre_inconnu(&nom))),
             };
             if place.replace(valeur).is_some() {
                 return Err(AppError::Validation(format!(

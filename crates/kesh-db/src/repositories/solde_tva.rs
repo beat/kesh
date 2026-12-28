@@ -117,7 +117,8 @@ pub fn apparier(
 ///
 /// Une part dont le taux manque à la table, ou dont la base n'est pas
 /// strictement positive, est un [`DbError::Invariant`] (inatteignable : chaque
-/// part vient d'un taux attendu, et sa base dépasse sa TVA).
+/// part vient d'un taux attendu, et l'appelant refuse d'abord une part sans base,
+/// [`refuser_une_part_sans_base`]).
 pub fn attributs_des_parts(
     shares: &[VatRateShare],
     table: &CodesDesTaux,
@@ -149,6 +150,25 @@ pub fn attributs_des_parts(
             })
         })
         .collect()
+}
+
+/// #2260 — refuse un solde **codé** dont une part garde une TVA alors que sa base
+/// s'arrondit à zéro ([`DbError::WriteOffShareWithoutBase`], qui nomme la facture
+/// `facture` et le taux) : une ligne de TVA codée déclare une base positive. Il y
+/// faut une ligne de moins d'un centime à un taux propre à la société, et un
+/// règlement partiel. Une base d'un centime passe, même sous sa TVA. `shares` ne
+/// porte que des parts à TVA non nulle (`vat::write_off_vat_shares`).
+pub(crate) fn refuser_une_part_sans_base(
+    shares: &[VatRateShare],
+    facture: &str,
+) -> Result<(), DbError> {
+    match shares.iter().find(|p| p.base_ht <= Decimal::ZERO) {
+        Some(p) => Err(DbError::WriteOffShareWithoutBase {
+            invoice: facture.to_string(),
+            rate_percent: p.rate_percent,
+        }),
+        None => Ok(()),
+    }
 }
 
 /// Les parts du repli portant les attributs TVA de [`attributs_des_parts`], une
@@ -312,13 +332,15 @@ fn tracer_repli(company_id: i64, invoice_id: i64, motif: &str) {
 /// (année servie, document non codé dont la vente est recodée) ; cette fonction
 /// ne juge que l'appariement, les contrôles de fond et le gel.
 ///
-/// Ordre : (a) appariement, (b) contrôles de fond, (c) gel de la période de TVA.
+/// Ordre : (a) appariement, puis refus d'une part sans base (#2260, `facture` =
+/// le numéro que le message nomme), (b) contrôles de fond, (c) gel de la période de TVA.
 /// Le gel est **lu**, jamais opposé : `VAT_PERIOD_FILED` replie (AC-5).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn decider_codage_du_solde<F>(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     invoice_id: i64,
+    facture: &str,
     sale_entry_id: i64,
     settled_on: NaiveDate,
     attendus: &[(Decimal, Decimal)],
@@ -334,6 +356,7 @@ where
         tracer_repli(company_id, invoice_id, "origine_non_codee");
         return Ok(None);
     };
+    refuser_une_part_sans_base(shares, facture)?;
     let attributs = attributs_des_parts(shares, &table)?;
     let lignes = version_codee(&attributs)?;
     // (b) Les contrôles de fond, à la date du solde.

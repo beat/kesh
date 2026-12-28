@@ -301,8 +301,8 @@ pub fn rates_of_priced_lines(lines: &[InvoiceLine]) -> Vec<Decimal> {
 /// Prédicat daté de [`PorteeTaux::ALaDate`]. **Déterministe** (au plus une
 /// ligne) grâce à l'invariant de non-chevauchement par catégorie (cf.
 /// [`has_overlap_in_category`]). Destinée à l'assistant de saisie de facture
-/// (résolution catégorie→taux à une date). Le rapport TVA (Story 11-2) groupe par
-/// `vat_rate` snapshoté sur la ligne et n'en a pas besoin.
+/// (résolution catégorie→taux à une date). Le décompte de TVA lit le taux de
+/// ses lignes d'écriture par une requête à lui et n'appelle pas cette fonction.
 ///
 /// **Générique sur l'exécuteur** (Story tva1-4b, AC-5) : un pool, ou la
 /// transaction d'une écriture (`&mut **tx`) — les avertissements base × taux
@@ -1059,7 +1059,7 @@ mod tests {
 
     /// **G1** (Story 15-14a, #539, C-15-14-13) — le manuel utilisateur cite les
     /// taux que Kesh pose à la création de la société, sur les **deux** lignes qui
-    /// les énumèrent (la fiche article, `\textbf{Taux TVA}`, et le rapport TVA,
+    /// les énumèrent (la fiche article, `\textbf{Taux TVA}`, et le décompte de TVA,
     /// `\textbf{TVA due}` — revue de code P1, A-3), et aucun des taux d'avant 2024
     /// (2,5 %, 3,7 %, 7,7 %) ne survit dans un manuel, **quelle que soit sa
     /// graphie** : point ou virgule, zéro final, espace ou `\%` (revue de code

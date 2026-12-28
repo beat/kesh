@@ -11,6 +11,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { erreurMotifTropLong } from '$lib/shared/utils/motif';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import {
 		buildUnfreezeRequest,
@@ -83,8 +84,11 @@
 		return dateOutOfRange(choice.date, undefined, moveBackMax(row.current, today));
 	}
 
+	let motifTropLong = $derived(erreurMotifTropLong(motif));
+
 	let ready = $derived(
 		motif.trim() !== '' &&
+			motifTropLong === null &&
 			!outOfRange('full') &&
 			!outOfRange('amounts') &&
 			(full.mode !== 'keep' || amounts.mode !== 'keep') &&
@@ -199,8 +203,15 @@
 					bind:value={motif}
 					disabled={submitting}
 					autocomplete="off"
+					aria-invalid={motifTropLong !== null ? 'true' : undefined}
+					aria-describedby={motifTropLong !== null ? 'account-unfreeze-motif-error' : undefined}
 					data-testid="account-unfreeze-motif"
 				/>
+				{#if motifTropLong !== null}
+					<p id="account-unfreeze-motif-error" role="alert" class="text-xs text-destructive" data-testid="account-unfreeze-motif-error">
+						{motifTropLong}
+					</p>
+				{/if}
 			</div>
 		</div>
 

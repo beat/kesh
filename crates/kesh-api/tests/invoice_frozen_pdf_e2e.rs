@@ -650,7 +650,7 @@ async fn un_fichier_fige_supprime_repond_410(pool: MySqlPool) {
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn un_fichier_fige_altere_repond_500_sans_rien_servir(pool: MySqlPool) {
+async fn un_fichier_fige_altere_dit_comment_le_reparer_sans_rien_servir(pool: MySqlPool) {
     let s = seed(&pool, None).await;
     let id = seed_invoice(&pool, &s, 1).await;
     let app = spawn_app(pool.clone(), MockMailer::new(), unique_dir("documents")).await;
@@ -659,9 +659,28 @@ async fn un_fichier_fige_altere_repond_500_sans_rien_servir(pool: MySqlPool) {
     let inv = invoice(&pool, &s, id).await;
     std::fs::write(frozen_file(&app, &inv), b"%PDF-1.7 altered").unwrap();
 
-    let resp = get_pdf(&app, &token, id).await;
-    assert_eq!(resp.status(), 500);
-    assert!(!resp.bytes().await.unwrap().starts_with(b"%PDF"));
+    // #2313 — validée : restaurer, ou écarter puis refiger ; annulée : restaurer.
+    for (annulee, present, absent) in [
+        (false, "l’écarter de ce répertoire, puis refiger", "annulée"),
+        (true, "Seule sa restauration", "refiger"),
+    ] {
+        if annulee {
+            sqlx::query("UPDATE invoices SET status = 'cancelled' WHERE id = ?")
+                .bind(id)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let resp = get_pdf(&app, &token, id).await;
+        assert_eq!(resp.status(), 409);
+        let body: serde_json::Value = resp.json().await.unwrap();
+        assert_eq!(body["error"]["code"], "INVOICE_PDF_INTEGRITY");
+        let message = body["error"]["message"].as_str().unwrap();
+        let fichier = format!("{}.pdf", inv.pdf_sha256.as_deref().unwrap());
+        assert!(message.contains(&fichier), "{message}");
+        assert!(message.contains(present), "{message}");
+        assert!(!message.contains(absent), "{message}");
+    }
 }
 
 // ============================================================
@@ -976,6 +995,34 @@ async fn refiger_un_fichier_present_repond_409(pool: MySqlPool) {
     assert_eq!(resp.status(), 409);
     assert_eq!(error_code(resp).await, "INVOICE_PDF_PRESENT");
     assert_eq!(invoice(&pool, &s, id).await.pdf_sha256, avant);
+}
+
+/// #2313 — l'envoi par e-mail d'un fichier altéré : même refus que le
+/// téléchargement, avant tout envoi.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn envoyer_un_fichier_altere_est_refuse_sans_rien_envoyer(pool: MySqlPool) {
+    let s = seed(&pool, None).await;
+    let id = seed_invoice(&pool, &s, 1).await;
+    let mailer = MockMailer::new();
+    let app = spawn_app(pool.clone(), mailer.clone(), unique_dir("documents")).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    pdf_bytes(&app, &token, id).await;
+    let inv = invoice(&pool, &s, id).await;
+    std::fs::write(frozen_file(&app, &inv), b"%PDF-1.7 altered").unwrap();
+
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/invoices/{id}/send-email")))
+        .header("Authorization", format!("Bearer {token}"))
+        .json(&json!({ "subject": "Facture", "body": "Bonjour" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 409);
+    assert_eq!(error_code(resp).await, "INVOICE_PDF_INTEGRITY");
+    assert!(mailer.sent_emails().is_empty(), "rien n'est parti");
+    let inv = invoice(&pool, &s, id).await;
+    assert!(inv.emailed_at.is_none(), "non marquée envoyée");
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -1508,7 +1555,7 @@ async fn sans_figer_un_fichier_perdu_ou_altere(pool: MySqlPool) {
     let fichier = frozen_file(&app, &invoice(&pool, &s, id).await);
 
     std::fs::remove_file(&fichier).unwrap();
-    for (statut, code) in [(410, "INVOICE_PDF_GONE"), (500, "INTERNAL_ERROR")] {
+    for (statut, code) in [(410, "INVOICE_PDF_GONE"), (409, "INVOICE_PDF_INTEGRITY")] {
         let avant = empreinte(&pool, &app, &s, id).await;
         let r = lire_pdf(&app, &token, "GET", id, "?freeze=false").await;
         assert_eq!(r.status(), statut);

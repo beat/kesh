@@ -59,7 +59,7 @@ export interface SupplierInvoiceResponse {
 	creditorQrIban: string | null;
 	paymentReference: string | null;
 	expectedPaymentAmount: string | null;
-	/** Projet analytique affecté (Epic 19, Story 19-3), ou `null`. */
+	/** Compte analytique affecté (Epic 19, Story 19-3), ou `null`. */
 	projectId: number | null;
 	/** L'écriture d'achat ; `null` pour un brouillon (Story v017-4a, AC-4). */
 	purchaseJournalEntryId: number | null;
@@ -224,7 +224,7 @@ export interface CreateSupplierInvoiceRequest {
 	creditorQrIban?: string | null;
 	paymentReference?: string | null;
 	expectedPaymentAmount?: string | null;
-	/** Projet analytique (Epic 19, Story 19-3) — document-level, optionnel. */
+	/** Compte analytique (Epic 19, Story 19-3) — document-level, optionnel. */
 	projectId?: number | null;
 	/**
 	 * Story 85-7b (AC-1, C-7b-4) — la convention de la pièce, **toujours envoyée** (création,

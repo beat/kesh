@@ -17,9 +17,6 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
 	import AccountLink from '$lib/features/reports/AccountLink.svelte';
-	// fx-filtre-comptes : exempté — la liste ne sert qu'à afficher le numéro et le nom des
-	// comptes que le serveur a retenus (ou trouvés en double) pour un rôle : ce sont déjà des
-	// comptes en CHF (le serveur n'en retient pas d'autres), et aucun choix n'est offert.
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	import { accountRoleKey, type AccountRole } from '$lib/features/accounts/accounts.types';
 	import type { DeferredAccountState, DeferredAccountsState } from './vat-settings.types';
@@ -52,6 +49,9 @@
 	$effect(() => {
 		if (!nommeUnCompte) return;
 		let vivant = true;
+		// fx-filtre-comptes : exempté — la liste ne sert qu'à afficher le numéro et le nom des
+		// comptes que le serveur a retenus (ou trouvés en double) pour un rôle : ce sont déjà des
+		// comptes en CHF (le serveur n'en retient pas d'autres), et aucun choix n'est offert.
 		fetchAccounts(true).then(
 			(liste) => {
 				if (vivant) comptes = new Map(liste.map((a) => [a.id, { number: a.number, name: a.name }]));

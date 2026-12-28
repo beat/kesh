@@ -597,7 +597,7 @@ async fn validation_refuses_a_designated_receivable_made_non_postable(pool: MySq
 }
 
 // ---------------------------------------------------------------------------
-// Story 15-6c (#474) — un compte lié à un compte bancaire non archivé ne se
+// Story 15-6c (#474) — un compte lié à un compte bancaire ne se
 // désigne ni comme compte débiteurs ni comme compte créanciers :
 // 400 `CLAIM_ACCOUNT_LINKED_TO_BANK_ACCOUNT`, contrôlé dans la transaction du
 // dépôt, après le 409, seulement si la valeur change.
@@ -657,8 +657,7 @@ async fn assert_linked_refusal(
 }
 
 /// Test 6 (AC5) — compte débiteurs déplacé vers un compte lié à un compte
-/// bancaire → 400 nommant ce compte bancaire ; le même compte lié à un compte
-/// bancaire **archivé** → accepté ; valeur **inchangée** alors qu'un lien
+/// bancaire → 400 nommant ce compte bancaire, **archivé** ou non (#1695) ; valeur **inchangée** alors qu'un lien
 /// fautif existe → accepté (patron C4 de la 15-5b).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn receivable_linked_to_a_bank_account_is_refused_when_it_changes(pool: MySqlPool) {
@@ -680,26 +679,26 @@ async fn receivable_linked_to_a_bank_account_is_refused_when_it_changes(pool: My
     let resp = put(&app, &ctx, &body).await;
     assert_linked_refusal(resp, target, "1101", "receivable", bank, "UBS courant").await;
 
-    // Archivé : le serveur ne refuse que le lien à un compte bancaire actif.
+    // Archivé : ses écritures restent sur ce compte, le refus aussi (#1695).
     sqlx::query("UPDATE bank_accounts SET archived = TRUE WHERE id = ?")
         .bind(bank)
         .execute(&pool)
         .await
         .unwrap();
     let resp = put(&app, &ctx, &body).await;
-    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_linked_refusal(resp, target, "1101", "receivable", bank, "UBS courant").await;
 
     // Inchangé : un lien fautif (antérieur) sur la valeur en place ne bloque
     // pas l'enregistrement des autres réglages.
-    bank_linked_to(
-        &pool,
-        ctx.company_id,
-        "PostFinance",
-        "CH3908704016075473007",
-        target,
-        false,
+    sqlx::query(
+        "UPDATE company_invoice_settings SET default_receivable_account_id = ? \
+         WHERE company_id = ?",
     )
-    .await;
+    .bind(target)
+    .bind(ctx.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
     let mut body = current_body(&app, &ctx).await;
     assert_eq!(body["defaultReceivableAccountId"], json!(target));
     body["journalEntryDescriptionTemplate"] = json!("{YEAR}-{INVOICE_NUMBER}");
@@ -707,7 +706,7 @@ async fn receivable_linked_to_a_bank_account_is_refused_when_it_changes(pool: My
     assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
 }
 
-/// Test 7 (AC2) — **deux** comptes bancaires non archivés liés au même compte :
+/// Test 7 (AC2) — **deux** comptes bancaires liés au même compte :
 /// le refus nomme le **premier par `id`**.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn claim_refusal_names_the_first_linked_bank_account_by_id(pool: MySqlPool) {

@@ -18,7 +18,6 @@
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { pdfErrorMessage } from '$lib/shared/utils/pdf-error';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
-	// fx-filtre-comptes : exempté — les comptes n'y servent qu'aux libellés des lignes.
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { creditNoteRevenueAccountLabel } from '$lib/features/accounts/account-label';
 	// Story 56-2 (F2, AC-3) — le compte de produit ouvre son grand livre, l'écriture surlignée.
@@ -105,6 +104,7 @@
 		}
 	});
 
+	// fx-filtre-comptes : exempté — les comptes n'y servent qu'aux libellés des lignes.
 	let accounts = $state<AccountResponse[]>([]);
 
 	/**

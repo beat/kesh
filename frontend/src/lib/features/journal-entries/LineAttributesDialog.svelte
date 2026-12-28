@@ -305,9 +305,8 @@
 		const v = line.vat;
 		if (!v || v.codeId === null || (v.activityId ?? null) === null) return false;
 		if (statusRead.state !== 'ok' || codes.etat !== 'loaded') return false;
-		// Passe ciblée P3 (L2), rétablie en P5 (M-1) : la liste de la date de l'écriture, jamais celle
-		// d'un rechargement échoué — et « Réessayer », depuis l'état `error`, relit la liste du **jour**
-		// (`recharger` : date en vol, sinon affichée, sinon Zurich), non celle de `initial.entryDate`.
+		// Passe ciblée P3 (L2), rétablie en P5 (M-1) : la liste de la date de l'écriture, jamais une
+		// autre (« Réessayer » relit la même date).
 		if (codes.dernierEchec || codes.date !== initial.entryDate) return false;
 		if (!codes.liste.some((c) => c.id === v.codeId)) return false;
 		return !offresActivite(line);
@@ -587,7 +586,7 @@
 					<Button
 						variant="outline"
 						size="sm"
-						onclick={() => codes.recharger()}
+						onclick={() => void codes.charger(initial.entryDate)}
 						data-testid="line-attributes-codes-retry"
 					>
 						{i18nMsg('journal-entries-line-attributes-retry', 'Réessayer')}

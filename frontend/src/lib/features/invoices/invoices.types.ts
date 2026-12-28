@@ -154,7 +154,7 @@ export interface InvoiceResponse {
 	emailedAt: string | null;
 	/** Destinataire du dernier envoi (snapshot `contacts.email` à l'envoi). */
 	emailedTo: string | null;
-	/** Projet analytique document-level (Epic 19). `null` = non taguée. */
+	/** Compte analytique document-level (Epic 19). `null` = non taguée. */
 	projectId: number | null;
 	/** Story 21-6a (D10) — rappels suspendus. `null` = rappels actifs. */
 	dunningPausedAt: string | null;
@@ -608,7 +608,7 @@ export interface CreateInvoiceRequest {
 	date: string;
 	dueDate?: string | null;
 	paymentTerms?: string | null;
-	/** Projet analytique optionnel (Epic 19, Story 19-4). */
+	/** Compte analytique optionnel (Epic 19, Story 19-4). */
 	projectId?: number | null;
 	lines: CreateInvoiceLineRequest[];
 	/**

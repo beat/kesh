@@ -2065,6 +2065,7 @@ const ATTENDU = {
 	// Story 120-6a : + 3 = **6690** — *Réessayer* des propositions de réconciliation (#2279, clé existante), l'avis
 	// d'un rappel manuel sans réponse et son *Relire* (#2274, clé existante).
 	// Réunion des quatorze stories de l'Epic 120 : 6687 + 47 = **6734**, relevé par la garde ; les appels du code montent d'autant.
+	// Story 120-1 : + 1 = **6735** — le texte explicatif sous l'avis d'une facture désignée par la référence QR.
 	// Story 121-3 : 5879 + 17 = **5896** — destination non admise, enregistrée ou choisie (+ 2, #1543), quatorze catégories Stripe et
 	// le remboursement en devise (+ 15, #1537), lignes d'un paiement par carte Wise (+ 1, #1624), le lien « Comptes
 	// bancaires » réuni en une fonction (− 1, #1545).
@@ -2074,7 +2075,13 @@ const ATTENDU = {
 	// Réunion des Stories 121-3 et 121-5 : les deux côtés gardés, recompté par la garde.
 	// Reprise de la 0.32.0 dans l'Epic 121 : les deux côtés gardés ; **6759**, relevé par la garde (« expected 6759 to be 1 »), soit 6734 + 25.
 	// + 1, le conflit de version à l'acceptation d'une revue (#1541) = **6760**.
-	sitesTotal: 6760,
+	// Reprise de la 120-10 dans l'Epic 121 : les deux côtés gardés, 6760 + 1 = **6761**, relevé par la garde.
+	// Lot de solde 2C : + 4 (excédent du chiffre 235, montant trop grand ×2, motif trop long) = **6738**, relevé par la garde.
+	// Réunion de l'Epic 122 au-dessus de l'Epic 121 : 6761 + 4 = **6765**, relevé par la garde.
+	// Lot 2B de l'epic de solde : + 4 (#2016, trois motifs « compte gelé » ; #2018, la ligne sans case) ;
+	// **6738**, relevé par la garde (« expected 6738 to be 6734 »).
+	// Reprise du lot 2B dans l'Epic 122 : les deux côtés gardés, 6765 + 4 = **6769**.
+	sitesTotal: 6769,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -2557,7 +2564,7 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 		// Story 83-2b (AC-1) — l'écran Mensuel → Décompte TVA.
 		'vat-form'
 	],
-	// routes/(app)/reports/+page.svelte:628 — table `labelKey` des onglets (Story 83-6 :
+	// routes/(app)/reports/+page.svelte, `TAB_LABELS` — table `labelKey` des onglets (Story 83-6 :
 	// l'onglet TVA retiré, sa clé de libellé avec lui)
 	'reports-': [
 		'balance-sheet', 'income-statement', 'trial-balance', 'journals',

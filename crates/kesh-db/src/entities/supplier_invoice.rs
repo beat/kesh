@@ -39,7 +39,7 @@ pub struct SupplierInvoice {
     pub creditor_qr_iban: Option<String>,
     pub payment_reference: Option<String>,
     pub expected_payment_amount: Option<Decimal>,
-    /// Projet analytique (Epic 19, Story 19-3) — document-level.
+    /// Compte analytique (Epic 19, Story 19-3) — document-level.
     pub project_id: Option<i64>,
     /// Écriture d'achat : `None` pour un brouillon, posée à la validation,
     /// retirée à la dévalidation (Story v017-4a, #849). La contrainte
@@ -107,7 +107,7 @@ pub struct NewSupplierInvoice {
     pub creditor_qr_iban: Option<String>,
     pub payment_reference: Option<String>,
     pub expected_payment_amount: Option<Decimal>,
-    /// Projet analytique (Epic 19, Story 19-3) — document-level, propagé sur les lignes
+    /// Compte analytique (Epic 19, Story 19-3) — document-level, propagé sur les lignes
     /// de l'écriture d'achat. `None` = pas de projet.
     pub project_id: Option<i64>,
     /// Convention de saisie des prix (Story 85-2) : écrite par l'`INSERT` et

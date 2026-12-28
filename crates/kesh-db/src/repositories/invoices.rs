@@ -1098,7 +1098,7 @@ async fn inserer_un_brouillon(
     let total = compute_total(&new.lines);
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
-    // Projet analytique optionnel (Story 19-4) : existe, même company, non
+    // Compte analytique optionnel (Story 19-4) : existe, même company, non
     // archivé. Sentinel `companies` puis FOR UPDATE projets (Pattern 5).
     if let Some(pid) = new.project_id
         && let Err(e) =
@@ -1778,7 +1778,7 @@ pub async fn update_avec_avertissements(
 
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
-    // Projet analytique (Story 19-4) : validé UNIQUEMENT si la valeur change
+    // Compte analytique (Story 19-4) : validé UNIQUEMENT si la valeur change
     // (grandfathering du tag inchangé — un projet archivé après la pose du tag
     // ne bloque pas l'édition des autres champs du brouillon, leçon 19-2).
     // Pré-lecture NON verrouillée scopée company, AVANT le FOR UPDATE facture,
@@ -3017,7 +3017,7 @@ pub async fn validate_invoice_confirmed(
 
         let mut lines_before = fetch_lines(&mut tx, invoice_id).await?;
 
-        // (1 bis) Story 19-4 — re-validation du projet analytique AU POSTING :
+        // (1 bis) Story 19-4 — re-validation du compte analytique AU POSTING :
         // le projet peut avoir été archivé entre le brouillon et la validation,
         // et toute nouvelle entrée au grand livre doit être sur projet actif
         // (équivalence avec 19-3 où création fournisseur = posting immédiat).
@@ -3039,7 +3039,7 @@ pub async fn validate_invoice_confirmed(
                 None => return Err(DbError::NotFound),
                 Some(true) => {
                     return Err(DbError::IllegalStateTransition(
-                        "le projet analytique est archivé".into(),
+                        "le compte analytique est archivé".into(),
                     ));
                 }
                 Some(false) => {}
@@ -3192,7 +3192,7 @@ pub async fn validate_invoice_confirmed(
         // `SELECT` **sans `FOR UPDATE`**, volontairement : on détient déjà la
         // ligne facture (FOR UPDATE en (1)) — prendre le sentinel `companies`
         // ici créerait l'inversion ABBA que documente la re-validation du
-        // projet analytique ci-dessus. La race d'archivage résiduelle (fenêtre
+        // compte analytique ci-dessus. La race d'archivage résiduelle (fenêtre
         // ms) est la même dette LOW acceptée qu'en 19-3 / 19-4.
         //
         // `settings` est déjà chargé : on le réutilise, on ne relit pas.

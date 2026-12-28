@@ -12,9 +12,22 @@
  * - ou une **exemption justifiée** : un commentaire `fx-filtre-comptes : exempté —`
  *   suivi de sa raison.
  *
+ * L'exemption vaut pour **une** liste, non pour le fichier (#2012) : le commentaire
+ * est collé à la déclaration qu'il exempte, sans ligne vide. Une déclaration est un
+ * état, une variable ou une prop de type `AccountResponse[]`, ou une variable qui
+ * reçoit `fetchAccounts(…)` ; dans un fichier qui n'en a pas, l'appel de
+ * `fetchAccounts`. Une seconde liste ajoutée à un fichier
+ * exempté demande donc sa marque ou sa propre exemption, et une exemption qui ne
+ * touche aucune déclaration est une faute.
+ *
  * Un fichier qui **désactive** le filtre (`excludeForeignCurrency={false}` ou
  * `={!…}`) doit porter l'exemption. Le test lit le source : il ne se fie pas à la
  * liste du Change Log.
+ *
+ * Limites : la marque se cherche dans le code du fichier entier (commentaires ôtés) ;
+ * elle ne dit pas laquelle de ses listes elle filtre. Les déclarations se lisent ligne
+ * par ligne : une liste reçue autrement sans type écrit (`Promise.all`, `.then`) ne
+ * compte pas à côté d'une liste typée.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -24,6 +37,8 @@ const ROOT = join(process.cwd(), 'src');
 
 const IMPORT_RE = /import\s[^;]*\b(fetchAccounts|AccountAutocomplete|linkableLedgerAccounts)\b[^;]*from\s/;
 const PROP_RE = /^\s*\w+\??\s*:\s*(readonly\s+)?AccountResponse\[\]\s*;/m;
+/** La même prop écrite sur une ligne : `let { a }: { a: AccountResponse[] } = $props()`. */
+const INLINE_PROP_RE = /\{[^}]*\b\w+\??\s*:\s*(readonly\s+)?AccountResponse\[\][^}]*\}\s*=\s*\$props\(/;
 const MARKS = [
 	'withoutForeignCurrency',
 	'isForeignCurrencyAccount',
@@ -34,6 +49,15 @@ const MARKS = [
 ];
 const DISABLED_RE = /excludeForeignCurrency=\{\s*(false|!)/;
 const EXEMPT_RE = /fx-filtre-comptes : exempté — \S/;
+/** Une liste de comptes : état, variable (hors `$derived`, qui part d'une autre liste), prop ou lecture. */
+const LIST_RES = [
+	/^\s*let\s+\w+\s*=\s*\$state(\.raw)?<\s*(readonly\s+)?AccountResponse\[\]/,
+	/^\s*(let|const)\s+\w+\s*:\s*(readonly\s+)?AccountResponse\[\][^=]*=(?!\s*\$derived)/,
+	/^\s*\w+\??\s*:\s*(readonly\s+)?AccountResponse\[\](\s*\|\s*(null|undefined))?\s*;/,
+	INLINE_PROP_RE,
+	/^\s*(const|let)\s+\w+\s*=\s*(await\s+)?fetchAccounts\(/,
+];
+const FETCH_CALL_RE = /\bfetchAccounts\(/;
 
 /** Fichier de test (exclu de la garde). */
 export function isTestFile(path: string): boolean {
@@ -49,15 +73,52 @@ export function isTestFile(path: string): boolean {
 export function isCandidate(path: string, source: string): boolean {
 	if (isTestFile(path)) return false;
 	if (!/\.(svelte|ts)$/.test(path)) return false;
-	return IMPORT_RE.test(source) || (path.endsWith('.svelte') && PROP_RE.test(source));
+	return IMPORT_RE.test(source) || (path.endsWith('.svelte') && (PROP_RE.test(source) || INLINE_PROP_RE.test(source)));
+}
+
+type Verdict = 'unmarked' | 'disabled-without-exemption' | 'orphan-exemption' | null;
+
+/** Pour chaque ligne : est-elle entièrement un commentaire (`//`, bloc ou HTML) ? */
+function commentLines(lines: readonly string[]): boolean[] {
+	let end: string | null = null;
+	return lines.map((line) => {
+		const text = line.trim();
+		if (end === null) {
+			if (text.startsWith('//')) return true;
+			end = text.startsWith('/*') ? '*/' : text.startsWith('<!--') ? '-->' : null;
+			if (end === null) return false;
+		}
+		if (text.includes(end)) end = null;
+		return true;
+	});
 }
 
 /** Le verdict de la garde pour un fichier candidat : `null` s'il est en règle. */
-export function verdict(source: string): 'unmarked' | 'disabled-without-exemption' | null {
-	const exempt = EXEMPT_RE.test(source);
-	if (DISABLED_RE.test(source) && !exempt) return 'disabled-without-exemption';
-	if (exempt) return null;
-	return MARKS.some((m) => source.includes(m)) ? null : 'unmarked';
+export function verdict(source: string): Verdict {
+	const lines = source.split('\n');
+	const comment = commentLines(lines);
+	const matching = (res: RegExp[]) =>
+		lines.flatMap((line, i) => (!comment[i] && res.some((re) => re.test(line)) ? [i] : []));
+	const lists = matching(LIST_RES);
+	const declarations = lists.length > 0 ? lists : matching([FETCH_CALL_RE]);
+
+	const used = new Set<number>();
+	const bare = declarations.filter((declaration) => {
+		let exempt = false;
+		for (let i = declaration - 1; i >= 0 && comment[i]; i--) {
+			if (EXEMPT_RE.test(lines[i])) {
+				used.add(i);
+				exempt = true;
+			}
+		}
+		return !exempt;
+	});
+	if (lines.some((line, i) => EXEMPT_RE.test(line) && !used.has(i))) return 'orphan-exemption';
+
+	const code = lines.filter((_, i) => !comment[i]).join('\n');
+	if (DISABLED_RE.test(code) && used.size === 0) return 'disabled-without-exemption';
+	if (declarations.length > 0 && bare.length === 0) return null;
+	return MARKS.some((m) => code.includes(m)) ? null : 'unmarked';
 }
 
 function walk(dir: string, out: string[]): string[] {
@@ -103,6 +164,10 @@ describe('garde des sélecteurs de comptes en devise (AC-4)', () => {
 		expect(isCandidate('src/x/A.svelte', 'let { accounts }: Props;\n\taccounts: readonly AccountResponse[];')).toBe(
 			true,
 		);
+		// La prop écrite sur une ligne fait relever le fichier de la garde (#2012).
+		const surUneLigne = '\tlet { accounts }: { accounts: AccountResponse[] } = $props();\n<select></select>';
+		expect(isCandidate('src/x/B.svelte', surUneLigne)).toBe(true);
+		expect(verdict(surUneLigne)).toBe('unmarked');
 		expect(isCandidate('src/x/Host.test.svelte', "import AccountAutocomplete from './A.svelte';")).toBe(false);
 		expect(isCandidate('src/x/a.test.ts', "import { fetchAccounts } from './api';")).toBe(false);
 		// Une aide `.ts` qui PREND un `AccountResponse[]` en paramètre ne déclare pas de prop.
@@ -131,7 +196,38 @@ describe('garde des sélecteurs de comptes en devise (AC-4)', () => {
 			'disabled-without-exemption',
 		);
 		expect(
-			verdict('// fx-filtre-comptes : exempté — saisie en devise\n<AccountAutocomplete excludeForeignCurrency={false} />'),
+			verdict(
+				'// fx-filtre-comptes : exempté — saisie en devise\naccounts: AccountResponse[];\n<AccountAutocomplete excludeForeignCurrency={false} />',
+			),
 		).toBeNull();
+		// Une marque citée en commentaire ne filtre rien.
+		expect(verdict('// voir withoutForeignCurrency\nfetchAccounts()')).toBe('unmarked');
+	});
+
+	it('#2012 : l’exemption ne couvre que la liste qui la suit', () => {
+		const exemptee =
+			"// fx-filtre-comptes : exempté — libellés,\n// comptes en devise compris.\nlet accounts = $state<AccountResponse[]>([]);\n";
+		expect(verdict(exemptee)).toBeNull();
+		for (const seconde of [
+			'let choix = $state<AccountResponse[]>([]);',
+			'let choix = $state<AccountResponse[] | null>(null);',
+			'let choix: AccountResponse[] = [];',
+			'choix?: readonly AccountResponse[];',
+			'let { choix }: { choix: AccountResponse[] } = $props();',
+			'const choix = await fetchAccounts();',
+		]) {
+			expect(verdict(exemptee + seconde), seconde).toBe('unmarked');
+			expect(verdict(exemptee + seconde + '\nconst c = withoutForeignCurrency(choix);'), seconde).toBeNull();
+		}
+		// Une liste dérivée part d'une liste déjà jugée.
+		expect(verdict(exemptee + 'let tries: AccountResponse[] = $derived(sort(accounts));')).toBeNull();
+	});
+
+	it('#2012 : une exemption sans déclaration collée est une faute', () => {
+		const exemption = '// fx-filtre-comptes : exempté — libellés.\n';
+		expect(verdict(exemption + '\nlet accounts = $state<AccountResponse[]>([]);')).toBe('orphan-exemption');
+		expect(verdict(exemption + 'let id = 0;\nlet accounts: AccountResponse[] = [];')).toBe('orphan-exemption');
+		// Sans liste déclarée, elle se colle à l'appel.
+		expect(verdict(exemption + 'const accounts = await fetchAccounts(true);')).toBeNull();
 	});
 });

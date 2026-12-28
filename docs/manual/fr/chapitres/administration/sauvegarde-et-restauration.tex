@@ -39,7 +39,7 @@ Depuis la v0.12.1, le PDF d'une facture est \textbf{figé} au premier téléchar
 \end{itemize}
 
 \begin{keshwarning}
-\textbf{Un PDF de facture altéré} (empreinte différente de celle enregistrée) n'est \textbf{jamais servi} : le téléchargement répond une erreur serveur et la journalise. Le refigeage le refuse aussi (\texttt{409 INVOICE\_PDF\_INTEGRITY}) : un fichier altéré se \textbf{diagnostique}, il ne se recouvre pas. Restaurer \texttt{\{empreinte\}.pdf} depuis la sauvegarde ; à défaut, \textbf{écarter} le fichier altéré (le déplacer hors du répertoire), ce qui ramène au cas du fichier manquant, puis refiger. Pour un \textbf{PDF d'origine} altéré, joindre de nouveau le même fichier suffit : Kesh le rétablit.
+\textbf{Un PDF de facture altéré} (empreinte différente de celle enregistrée) n'est \textbf{jamais servi} : le téléchargement, l'envoi par e-mail et le refigeage le refusent (\texttt{409 INVOICE\_PDF\_INTEGRITY}). Le message nomme le fichier et dit comment le réparer ; le téléchargement et l'envoi l'inscrivent aussi au journal du serveur. Un fichier altéré se \textbf{diagnostique}, il ne se recouvre pas. Restaurer \texttt{\{empreinte\}.pdf} depuis la sauvegarde ; à défaut, \textbf{écarter} le fichier altéré (le déplacer hors du répertoire), ce qui ramène au cas du fichier manquant, puis refiger. Pour un \textbf{PDF d'origine} altéré, joindre de nouveau le même fichier suffit : Kesh le rétablit.
 \end{keshwarning}
 
 \subsection{Script de sauvegarde mariadb-dump}\label{sec:script-sauvegarde}

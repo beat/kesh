@@ -367,7 +367,7 @@ impl_validation_extractor!(
 
 /// Query params de `GET /vat-activities`.
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ListActivitiesQuery {
     /// `true` : actives et inactives ; `false` ou absent : actives seules.
     #[serde(default)]
@@ -701,6 +701,7 @@ pub async fn list_vat_activities(
 /// Story 86-3 (AC-11) — la requête de `GET /api/v1/vat-activities/shares` :
 /// `year`, lu en chaîne puis par `annee_du_chemin` (le refus nomme `year`).
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SharesQuery {
     pub year: Option<String>,
 }

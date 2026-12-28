@@ -562,14 +562,14 @@ describe('Administration → Facturation — comptes liés à un compte bancaire
 		expect(optionValues(vatPayable)).toContain('11');
 	});
 
-	// Story 28-4b (#642, AC12, T-b10, C-28-4-7) — le serveur compte un compte bancaire
-	// CLOS comme lié à son compte comptable (`first_active_bank_account_linked_to`) :
-	// l'écran demande donc aussi les clos (second paramètre), sans les archivés.
-	it('demande les comptes bancaires clos, non les archivés (includeClosed = true)', async () => {
+	// Story 28-4b (#642), puis #1695 — le serveur compte un compte bancaire clos ou
+	// archivé comme lié à son compte comptable (`first_active_bank_account_linked_to`) :
+	// l'écran les demande donc tous.
+	it('demande aussi les comptes bancaires archivés et clos', async () => {
 		const { findByTestId } = render(Page);
 		await findByTestId('settings-payable-account');
 		expect(listBankAccountsMock).toHaveBeenCalledTimes(1);
-		expect(listBankAccountsMock).toHaveBeenCalledWith(false, true);
+		expect(listBankAccountsMock).toHaveBeenCalledWith(true, true);
 	});
 
 	it('comptes bancaires illisibles : pas de filtre, page affichée', async () => {

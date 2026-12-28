@@ -32,9 +32,11 @@ gabarit de la locale, C-3-24), le texte d'un avertissement par `vatActivityWarni
 	interface Props {
 		/** Les années réglées de la société (86-2). */
 		years: VatYear[];
+		/** Change quand un taux ou une activité vient d'être enregistré : le tableau se relit. */
+		revision?: number;
 	}
 
-	let { years }: Props = $props();
+	let { years, revision = 0 }: Props = $props();
 
 	/** Les années offertes au sélecteur, de la plus récente à la plus ancienne. */
 	const annees = $derived([...new Set(years.map((y) => y.year))].sort((a, b) => b - a));
@@ -76,6 +78,8 @@ gabarit de la locale, C-3-24), le texte d'un avertissement par `vatActivityWarni
 	}
 
 	$effect(() => {
+		// `revision` : la section a enregistré ou supprimé un taux ou une activité, le tableau se relit.
+		void revision;
 		if (annee !== null) void charger(annee);
 	});
 

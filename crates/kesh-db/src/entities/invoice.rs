@@ -86,7 +86,7 @@ pub struct Invoice {
     /// Destinataire du dernier envoi (snapshot de `contacts.email` au moment
     /// de l'envoi, Story 20-3b1).
     pub emailed_to: Option<String>,
-    /// Projet analytique document-level (Epic 19, Story 19-4). Propagé sur
+    /// Compte analytique document-level (Epic 19, Story 19-4). Propagé sur
     /// toutes les lignes de l'écriture de vente à la validation, hérité par
     /// la contre-passation d'avoir. `None` = pas de projet.
     pub project_id: Option<i64>,
@@ -242,7 +242,7 @@ pub struct NewInvoice {
     pub date: NaiveDate,
     pub due_date: Option<NaiveDate>,
     pub payment_terms: Option<String>,
-    /// Projet analytique document-level (Epic 19, Story 19-4). Validé à la
+    /// Compte analytique document-level (Epic 19, Story 19-4). Validé à la
     /// création (projet de la company, non archivé).
     #[serde(default)]
     pub project_id: Option<i64>,
@@ -278,7 +278,7 @@ pub struct InvoiceUpdate {
     pub date: NaiveDate,
     pub due_date: Option<NaiveDate>,
     pub payment_terms: Option<String>,
-    /// Projet analytique (Story 19-4). Validé seulement si la valeur change
+    /// Compte analytique (Story 19-4). Validé seulement si la valeur change
     /// (grandfathering du tag inchangé — un projet archivé après la pose du
     /// tag ne bloque pas l'édition des autres champs du brouillon).
     #[serde(default)]

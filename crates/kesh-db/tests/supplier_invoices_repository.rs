@@ -1053,7 +1053,7 @@ async fn pay_with_date_outside_fiscal_year_rejected(pool: MySqlPool) {
     assert!(matches!(err, DbError::FiscalYearInvalid));
 }
 
-/// Helper Story 19-3 : insère un projet analytique et retourne son id.
+/// Helper Story 19-3 : insère un compte analytique et retourne son id.
 async fn make_project(pool: &MySqlPool, company_id: i64, code: &str, archived: bool) -> i64 {
     sqlx::query(
         "INSERT INTO projects (company_id, code, name, archived, version) VALUES (?, ?, ?, ?, 0)",
@@ -2275,6 +2275,56 @@ async fn invoice_cancel_motives_and_their_precedence(pool: MySqlPool) {
         };
         assert!(ok, "écriture, motifs {motifs:?} : reçu {err:?}");
     }
+}
+
+/// #2016 — le gel d'un compte, levé entre l'instantané de l'annulation et la
+/// relecture verrouillante du socle, masquait le lot de paiement : la facture
+/// s'annulait dans son lot. L'instantané est figé ici à la main.
+#[sqlx::test(migrations = "./test-schema")]
+async fn a_lifted_freeze_never_hides_the_payment_batch(pool: MySqlPool) {
+    let motifs = [SettlementCancelBlocker::SupplierInvoiceInPaymentBatch];
+    let (ctx, id) = monter_achat(&pool, &motifs, false).await;
+    let geler = "UPDATE accounts SET frozen_amounts_through = ? WHERE id = ?";
+    let charge = ctx.seeded.accounts["4000"];
+    sqlx::query(geler)
+        .bind(crate::jour::aujourd_hui_test())
+        .bind(charge)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let hit =
+        supplier_invoices::supplier_invoice_cancel_blocker(&mut tx, ctx.seeded.company_id, id)
+            .await
+            .unwrap();
+    assert_eq!(
+        hit.map(|h| h.0),
+        Some(SettlementCancelBlocker::AccountFrozen),
+        "le gel masque le lot"
+    );
+    sqlx::query(geler)
+        .bind(None::<NaiveDate>)
+        .bind(charge)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let refus = supplier_invoices::cancel_in_tx(
+        &mut tx,
+        ctx.seeded.company_id,
+        id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await;
+    assert!(
+        matches!(
+            refus,
+            Err(DbError::SupplierInvoiceNotCancellable {
+                blocker: SettlementCancelBlocker::SupplierInvoiceInPaymentBatch
+            })
+        ),
+        "{:?}",
+        refus.map(|f| f.invoice.status)
+    );
 }
 
 /// Rang 1 : une facture déjà annulée — la seconde annulation.

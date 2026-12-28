@@ -15,8 +15,8 @@ Status: review
 | #1473 | P3 | corrigé |
 | #1627 | P4 | corrigé |
 | #1630 | P4 | retirée : traitée dans un autre epic |
-| #1480 | P3 | sorti : règle à décider |
-| #1482 | P4 | sorti : même décision que #1480 |
+| #1480 | P3 | comportement gardé, sur décision du 2026-12-28 |
+| #1482 | P4 | sans changement, sur décision du 2026-12-28 |
 
 ## Gestes et tests
 
@@ -30,8 +30,8 @@ Status: review
 
 ## Issues sorties du lot
 
-- **#1480** : pour un identifiant répété à montants différents, faut-il garder la première ligne (comme le CSV) ou celle qui affecte le solde ? Aucun cas réel ne le dit, et se tromper fausserait le solde en silence. Aujourd'hui Kesh refuse la période et nomme l'identifiant.
-- **#1482** : le constat est juste, le remède proposé se discute. Si la première ligne est à zéro et la seconde porte un montant, le remède écarterait la seconde, comptée en doublon ; le code d'aujourd'hui l'importe. À décider avec #1480.
+- **#1480** : pour un identifiant répété à montants différents, faut-il garder la première ligne (comme le CSV) ou celle qui affecte le solde ? Aucun cas réel ne le dit, et se tromper fausserait le solde en silence. Aujourd'hui Kesh refuse la période et nomme l'identifiant. *Décision du 2026-12-28 : le refus reste ; le manuel le dit.*
+- **#1482** : le constat est juste, le remède proposé se discute. Si la première ligne est à zéro et la seconde porte un montant, le remède écarterait la seconde, comptée en doublon ; le code d'aujourd'hui l'importe. *Décision du 2026-12-28 : sans changement.*
 
 ## Ajout : le CSV bancaire (#1611)
 

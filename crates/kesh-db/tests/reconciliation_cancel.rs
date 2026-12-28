@@ -843,6 +843,88 @@ async fn s536a_a_supplier_settlement_under_the_period_lock_is_refused_by_the_cor
     assert_eq!(date, jour(2026, 6, 15));
 }
 
+/// #2016 — **un compte gelé à la date de l'écriture** : la vue l'annonce avec le
+/// numéro du compte, dans l'ordre même du refus — le gel complet avant le verrou
+/// de période, le gel des montants après —, et le clic rend la même chose. Même
+/// montage de repli que ci-dessus (lettrage retiré en SQL).
+#[sqlx::test(migrations = "./test-schema")]
+async fn un_compte_gele_est_annonce_dans_l_ordre_du_socle(pool: MySqlPool) {
+    let (seeded, r) = monter_fournisseur(&pool).await;
+    let c = seeded.company_id;
+    sqlx::query(
+        "UPDATE journal_entry_lines SET lettering_key = NULL, lettering_origin = NULL \
+         WHERE entry_id IN (?, ?)",
+    )
+    .bind(r.purchase_entry_id)
+    .bind(r.settlement_entry_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (compte, numero): (i64, String) = sqlx::query_as(
+        "SELECT a.id, a.number FROM journal_entry_lines l JOIN accounts a ON a.id = l.account_id \
+         WHERE l.entry_id = ? ORDER BY l.line_order DESC LIMIT 1",
+    )
+    .bind(r.settlement_entry_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let j = jour(2026, 6, 15);
+    // (gel complet, gel des montants, verrou) → code et étiquette annoncés.
+    let gele = Some(("ACCOUNT_FROZEN", Some(numero.clone())));
+    let cas = [
+        (Some(j), None, None, gele.clone()),
+        (None, Some(j), None, gele.clone()),
+        (Some(j), None, Some(j), gele),
+        (
+            None,
+            Some(j),
+            Some(j),
+            Some(("PERIOD_LOCKED", Some("2026-06-15".to_string()))),
+        ),
+        (None, Some(jour(2026, 6, 14)), None, None),
+    ];
+    for (complet, montants, verrou, attendu) in cas {
+        sqlx::query(
+            "UPDATE accounts SET frozen_full_through = ?, frozen_amounts_through = ? WHERE id = ?",
+        )
+        .bind(complet)
+        .bind(montants)
+        .bind(compte)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE companies SET books_locked_through = ? WHERE id = ?")
+            .bind(verrou)
+            .bind(c)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let view = reconciliation_cancel::get_view(&pool, c, r.bank_transaction_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            view.cancel_blocker.map(|(b, _, l)| (b.code(), l)),
+            attendu,
+            "vue : {complet:?} {montants:?} {verrou:?}"
+        );
+        let clic = reconciliation_cancel::cancel(
+            &pool,
+            c,
+            r.bank_transaction_id,
+            Acteur::utilisateur(seeded.admin_user_id),
+        )
+        .await;
+        let recu = match &clic {
+            Ok(_) => None,
+            Err(DbError::AccountFrozen { .. }) => Some("ACCOUNT_FROZEN"),
+            Err(DbError::PeriodLocked { .. }) => Some("PERIOD_LOCKED"),
+            Err(e) => panic!("refus inattendu : {e:?}"),
+        };
+        assert_eq!(recu, attendu.map(|a| a.0), "clic : {clic:?}");
+    }
+}
+
 /// La date d'une écriture.
 async fn compter_date(pool: &MySqlPool, entry: i64) -> NaiveDate {
     sqlx::query_scalar("SELECT entry_date FROM journal_entries WHERE id = ?")

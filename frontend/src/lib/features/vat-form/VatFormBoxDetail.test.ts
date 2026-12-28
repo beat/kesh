@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { parseUnits } from '$lib/features/reconciliation/group-settlement';
 import VatFormBoxDetail, { detailTarget } from './VatFormBoxDetail.svelte';
-import { formulaire, ligne } from './vat-form.test-helper';
+import { chiffres, formulaire, ligne } from './vat-form.test-helper';
 
 /** La valeur exacte d'un total (attribut `data-value`), comparée par valeur. */
 function valeur(testid: string): bigint | null {
@@ -102,6 +102,31 @@ describe('VatFormBoxDetail', () => {
 		expect(texte).toContain('12.30');
 		expect(texte).not.toContain('12.3000');
 		expect(screen.getByTestId('vat-form-detail-total').textContent).toContain('100.0050');
+	});
+
+	it('235 arrêté à zéro : le report et le chiffre se lisent au détail des chiffres 200 et 235 (#2188)', () => {
+		const lines = [
+			ligne({ lineId: 1, entryId: 5, contributions: [{ box: 200, rate: null, part: 'base', amount: '1000.00' }] }),
+			ligne({ lineId: 2, entryId: 6, contributions: [{ box: 235, rate: null, part: 'base', amount: '-300.00' }] }),
+		];
+		const reporte = formulaire({ figures: chiffres({ 200: '1300.00', 235: '0.00' }), lines });
+		for (const [box, chiffre] of [
+			[200, '1’300.00'],
+			[235, '0.00'],
+		] as const) {
+			const { unmount } = render(VatFormBoxDetail, { form: reporte, box, rate: null, onClose: vi.fn() });
+			expect(valeur('vat-form-detail-carry')).toBe(parseUnits('300.00'));
+			expect(screen.getByTestId('vat-form-detail-carry').textContent).toContain(`Chiffre du décompte : ${chiffre}.`);
+			unmount();
+		}
+		// Un autre chiffre, ou un 235 sans report : rien.
+		render(VatFormBoxDetail, { form: reporte, box: 220, rate: null, onClose: vi.fn() }).unmount();
+		const sansReport = formulaire({
+			figures: chiffres({ 200: '1000.00', 235: '300.00' }),
+			lines: [lines[0], ligne({ lineId: 2, entryId: 6, contributions: [{ box: 235, rate: null, part: 'base', amount: '300.00' }] })],
+		});
+		render(VatFormBoxDetail, { form: sansReport, box: 235, rate: null, onClose: vi.fn() });
+		expect(screen.queryByTestId('vat-form-detail-carry')).toBeNull();
 	});
 
 	it('valeur illisible → tiret au pied, sans plantage', () => {

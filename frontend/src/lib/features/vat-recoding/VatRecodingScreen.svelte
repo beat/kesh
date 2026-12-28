@@ -9,8 +9,9 @@
   Après toute application, la coque **vide les résultats des autres onglets** (page et compte
   rendu) : un onglet ne montre jamais des lignes que l'autre vient de changer. Story 82-4b
   (AC-1) : un onglet ainsi vidé alors qu'il montrait des résultats l'indique — la coque rend
-  elle-même la phrase « relancez l'affichage » au-dessus du panneau, jusqu'à la prochaine
-  demande d'affichage de l'onglet (envoi de son formulaire de filtres).
+  elle-même la phrase « relancez l'affichage » de l'onglet actif, dans une région vivante
+  au-dessus des panneaux, jusqu'à la prochaine demande d'affichage de l'onglet (envoi de son
+  formulaire de filtres).
 -->
 <script lang="ts">
 	import { PageHeader } from '$lib/components/ui/page-header';
@@ -168,6 +169,11 @@
 		perimes[onglet] = false;
 	}
 
+	/** L'affichage demandé n'a rien rendu : l'onglet n'a rien à périmer. */
+	function sansResultat(onglet: string) {
+		affiches.delete(onglet);
+	}
+
 	/**
 	 * Envoie `lots` et pose le compte rendu ; `cumul` (rejeu) : le compte rendu de l'envoi que
 	 * le rejeu complète et les écritures rejouées — le résultat s'y cumule (C-82-3c-27).
@@ -247,6 +253,7 @@
 			return envoiEnCours;
 		},
 		appliquer,
+		sansResultat,
 	};
 
 	const montrerBarre = $derived(onglets.length >= 2);
@@ -280,6 +287,16 @@
 		</div>
 	{/if}
 
+	<!-- Région vivante toujours montée, hors des panneaux (cachés quand ils sont inactifs) : la
+	     phrase est annoncée quand on ouvre l'onglet périmé. -->
+	<div role="status" data-testid="vat-recoding-stale-live">
+		{#if perimes[actif.id]}
+			<p class="text-sm" data-testid="vat-recoding-stale-{actif.id}">
+				{i18nMsg('vat-recoding-stale', 'Des écritures ont été modifiées dans l’autre onglet : relancez l’affichage.')}
+			</p>
+		{/if}
+	</div>
+
 	<!-- Chaque onglet reste monté (sa page et sa sélection survivent au changement d'onglet) ;
 	     seul l'actif est visible. -->
 	{#each onglets as o (o.id)}
@@ -291,11 +308,6 @@
 			data-testid="vat-recoding-panel-{o.id}"
 			onsubmit={() => affichageDemande(o.id)}
 		>
-			{#if perimes[o.id]}
-				<p class="mb-4 text-sm" role="status" data-testid="vat-recoding-stale-{o.id}">
-					{i18nMsg('vat-recoding-stale', 'Des écritures ont été modifiées dans l’autre onglet : relancez l’affichage.')}
-				</p>
-			{/if}
 			<o.composant {ctx} remise={remises[o.id] ?? 0} />
 		</div>
 	{/each}

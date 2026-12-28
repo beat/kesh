@@ -49,12 +49,13 @@ describe("motifs d’annulation d’un règlement", () => {
           "MATCHED_BANK_TRANSACTION",
           "ACCOUNT_ARCHIVED",
           "VAT_PERIOD_FILED",
+          "ACCOUNT_FROZEN",
           "PERIOD_LOCKED",
           "FISCAL_YEAR_INVALID",
         ] as const
       ).map((c) => settlementCancelTailMessage(c, null)),
     );
-    expect(textes.size).toBe(7);
+    expect(textes.size).toBe(8);
   });
 
   // Story 85-5 (revue de code P3, M1) — une écriture codée dans une période de TVA déposée.
@@ -131,6 +132,14 @@ describe("motifs d’annulation d’un règlement", () => {
     expect(settlementCancelTailMessage("ACCOUNT_ARCHIVED", null)).not.toContain(
       "(",
     );
+  });
+
+  it("compte gelé (#2016) : le texte, puis le NUMÉRO du compte (mutation : libellé ignoré)", () => {
+    const base =
+      "Un compte de cette écriture est gelé à sa date : pour pouvoir l'annuler, un administrateur doit lever ce gel ou le faire reculer avant cette date.";
+    expect(settlementCancelTailMessage("ACCOUNT_FROZEN", null)).toBe(base);
+    expect(settlementCancelTailMessage("ACCOUNT_FROZEN", "1000")).toBe(`${base} (1000)`);
+    expect(supplierSettlementCancelMessage("ACCOUNT_FROZEN", "1000")).toBe(`${base} (1000)`);
   });
 
   it("la tête client : facture créditée ⇒ règlement resté ouvert (mutation : renvoi à la queue)", () => {

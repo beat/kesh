@@ -287,6 +287,22 @@ describe('page Paramètres — erreurs du verrou de période (Story 28-2, A1/A2)
 		return erreur;
 	}
 
+	it('motif de déverrouillage de plus de 500 caractères : refus sous le champ, aucun appel (#2030)', async () => {
+		fetchCompanyCurrentMock.mockResolvedValue(verrouillee());
+		const { findByTestId, queryByTestId, container } = render(Page);
+		await fireEvent.click(await findByTestId('books-lock-release-toggle'));
+		const motif = container.querySelector('#books-unlock-motif') as HTMLInputElement;
+		await fireEvent.input(motif, { target: { value: 'x'.repeat(501) } });
+		expect(motif.getAttribute('aria-describedby')).toBe((await findByTestId('books-unlock-motif-error')).id);
+		const envoyer = (await findByTestId('books-lock-release-submit')) as HTMLButtonElement;
+		expect(envoyer.disabled).toBe(true);
+		await fireEvent.click(envoyer);
+		expect(releaseBooksLockMock).not.toHaveBeenCalled();
+		await fireEvent.input(motif, { target: { value: 'x'.repeat(500) } });
+		expect(queryByTestId('books-unlock-motif-error')).toBeNull();
+		expect(envoyer.disabled).toBe(false);
+	});
+
 	it('A1 — verrouillage refusé par une ApiError → son message', async () => {
 		const erreur = await verrouiller(REFUS);
 		expect(erreur.textContent).toBe(REFUS.message);

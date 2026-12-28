@@ -41,6 +41,8 @@ export type SupplierInvoiceCancelCode =
   | "PERIOD_LOCKED"
   // Story 85-5 (revue de code P3, M1) — écriture d'achat codée dans une période de TVA déposée.
   | "VAT_PERIOD_FILED"
+  // #2016 — l'écriture d'achat touche un compte gelé à sa date.
+  | "ACCOUNT_FROZEN"
   // Inatteignable depuis la Story 63-1 ; gardé (issue #1759).
   | "FISCAL_YEAR_INVALID"
   | "SUPPLIER_INVOICE_IN_PAYMENT_BATCH"
@@ -50,7 +52,7 @@ export type SupplierInvoiceCancelCode =
 
 /**
  * Le texte affiché à la place du bouton « Annuler la facture ». `label`
- * porte le **numéro du compte** archivé, ou la **borne** du verrou de période
+ * porte le **numéro du compte** archivé ou gelé, ou la **borne** du verrou de période
  * (`PERIOD_LOCKED`), ajoutée en date suisse.
  */
 export function supplierInvoiceCancelMessage(
@@ -105,6 +107,13 @@ export function supplierInvoiceCancelMessage(
         ),
         label,
       );
+    case "ACCOUNT_FROZEN": {
+      const base = i18nMsg(
+        "supplier-invoices-cancel-blocked-account-frozen",
+        "Un compte de l'écriture d'achat de cette facture est gelé à sa date : pour pouvoir annuler la facture, un administrateur doit lever ce gel ou le faire reculer avant cette date.",
+      );
+      return label ? `${base} (${label})` : base;
+    }
     case "VAT_PERIOD_FILED":
       return vatPeriodFiledPeriod(
         i18nMsg(

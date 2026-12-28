@@ -27,7 +27,7 @@
 //! | G22 | #503 | la sauvegarde automatique : le manuel dit la reprise au bout d'une heure et le bandeau à partir d'au moins deux intervalles ; le rappel de l'écran dit le volume (nombre conservé plus une, une par import jamais purgée) dans les quatre langues |
 //! | G23 | #723 | le serveur MCP : le manuel liste exactement les plages admises par défaut et les cinq portées (dans l'ordre), nomme `100.64.0.0/10` hors des défauts ; l'écran le nomme, ainsi que Traefik et Docker, dans les quatre langues |
 //! | G24 | #816 | la table des libellés de `reason` de l'écran de saisie d'un relevé (`manual-statement-reason-label.ts`) a exactement les clés de `ManualStatementReason::ALL`, dans les deux sens |
-//! | G25 | #1161 | l'axe analytique s'appelle « compte analytique » : ni « projet » ni sa traduction dans la valeur des quatre catalogues, les manuels français, `api-external.md`, le README et les littéraux de `routes/projects.rs` et `kesh-report/src/pdf.rs` (hors liste fermée d'exceptions au sens courant) |
+//! | G25 | #1161 | l'axe analytique s'appelle « compte analytique » : ni « projet » ni sa traduction dans la valeur des quatre catalogues, les manuels français, `api-external.md`, le README et les littéraux de `routes/projects.rs` et `kesh-report/src/pdf.rs` (hors liste fermée d'exceptions au sens courant) ; ni « projet analytique », commentaires compris, dans les sources Rust et du frontend (#1868) |
 //! | G26 | #1802 | aucun nom de logiciel ou d'entreprise tiers dans un fichier public (contenu et chemin), contrôlé par des empreintes qui ne nomment personne |
 //! | G27 | Epic 47 (NFR-47-4) | l'exemple chiffré des comptes miroirs : chaque montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, entre `// exemple-presentation:debut` et `:fin`) figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel utilisateur |
 //! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (d ter) le `\section` d'un chapitre porte un `\label{sec:…}` sur sa ligne ou la suivante (#1920) ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
@@ -4253,8 +4253,11 @@ fn lignes_ou<'a>(texte: &'a str, motif: &Regex) -> Vec<(usize, &'a str)> {
 /// - dans les trois manuels français (sans leurs commentaires LaTeX), `api-external.md`
 ///   et `README.md`, hors la liste fermée [`G25_EXCEPTIONS`] ;
 /// - dans les **seuls littéraux de chaîne** de `routes/projects.rs` et
-///   `kesh-report/src/pdf.rs`, hors modules de test ; les commentaires restent hors de la
-///   garde (D6). Aucune exception.
+///   `kesh-report/src/pdf.rs`, hors modules de test ; aucune exception.
+///
+/// Dans les commentaires et les autres sources, « projet » seul reste permis (D6) ;
+/// l'expression « projet analytique », elle, ne l'est nulle part (#1868) : voir
+/// [`g25_les_sources_disent_compte_analytique`].
 ///
 /// Les en-têtes CSV `Projet;SousProjet` (`kesh-report/src/csv.rs`) et les textes internes
 /// (`DbError`, `kesh-report/src/errors.rs`) ne sont pas lus (D5, D6).
@@ -4346,6 +4349,64 @@ fn le_vocabulaire_analytique_est_compte_analytique() {
         ecarts.is_empty(),
         "G25 — {} occurrence(s) de l'ancien mot :\n  - {}",
         ecarts.len(),
+        ecarts.join("\n  - ")
+    );
+}
+
+/// Les lignes (1-basé) où une source dit « projet(s) analytique(s) », même coupé par un
+/// retour à la ligne et sa marque de commentaire, ou la barre d'un littéral continué.
+fn projets_analytiques(source: &str) -> Vec<usize> {
+    Regex::new(r"(?i)\bprojets?(?:\s|//[/!]?|\*|\\)+analytiques?\b")
+        .unwrap()
+        .find_iter(source)
+        .map(|m| source[..m.start()].matches('\n').count() + 1)
+        .collect()
+}
+
+/// **G25, sources** (#1868) — « projet analytique » n'est écrit dans aucune source Rust ni
+/// du frontend, tests et commentaires compris : l'expression s'y recopiait d'un commentaire
+/// à un message. Les migrations, qui ne se modifient plus, ne sont pas lues ; ce fichier
+/// non plus, qui nomme l'expression pour l'interdire.
+#[test]
+fn g25_les_sources_disent_compte_analytique() {
+    // La garde rougit : sur une ligne, coupé en doc-comment, en bloc, au pluriel.
+    for (source, ligne) in [
+        ("// Projet analytique de la ligne\n", 1),
+        ("x\n/// validation du projet\n/// analytique\n", 2),
+        ("/**\n * les projets\n * analytiques\n */", 2),
+        ("//! projet\n//! analytique", 1),
+        ("\"le projet analytique est archivé\"", 1),
+        ("\"le projet \\\n     analytique est archivé\"", 1),
+    ] {
+        assert_eq!(projets_analytiques(source), vec![ligne], "{source}");
+    }
+    assert!(projets_analytiques("// le projet ; compte analytique, projectId").is_empty());
+
+    let source = |nom: &str| {
+        nom != "textes_coherents.rs" && [".rs", ".ts", ".svelte"].iter().any(|e| nom.ends_with(e))
+    };
+    let mut ecarts = Vec::new();
+    for (dossier, plancher) in [
+        ("crates", 300),
+        ("frontend/src", 300),
+        ("frontend/tests", 30),
+    ] {
+        let fichiers = fichiers_sous(dossier, &source);
+        assert!(
+            fichiers.len() > plancher,
+            "G25 — {dossier} lu à vide : {} fichiers",
+            fichiers.len()
+        );
+        for chemin in fichiers {
+            let texte = std::fs::read_to_string(&chemin).unwrap();
+            for n in projets_analytiques(&texte) {
+                ecarts.push(format!("{}:{n}", chemin.display()));
+            }
+        }
+    }
+    assert!(
+        ecarts.is_empty(),
+        "G25 — « projet analytique », à écrire « compte analytique » :\n  - {}",
         ecarts.join("\n  - ")
     );
 }
@@ -7029,6 +7090,43 @@ fn g33_les_tables_de_la_concordance_egalent_les_listes_fermees_du_serveur() {
 // G34 — les messages du fichier XML du décompte (Story 83-5b, AC-9)
 // ---------------------------------------------------------------------------
 
+/// Les couples (code, règle) d'un source de `kesh-vat` : chaque
+/// `.with("rule", "…")` avec le dernier `FindingCode::…` écrit avant lui, celui
+/// de la constatation qu'il complète.
+fn couples_du_source(source: &str) -> BTreeSet<(String, String)> {
+    let motif = regex::Regex::new(
+        r#"FindingCode::([A-Za-z0-9]+)|\.with\(\s*"rule",\s*"([A-Za-z0-9_]+)"\s*\)"#,
+    )
+    .unwrap();
+    let mut code = String::new();
+    let mut couples = BTreeSet::new();
+    for c in motif.captures_iter(source) {
+        if let Some(nom) = c.get(1) {
+            code = nom.as_str().to_string();
+        } else {
+            couples.insert((code.clone(), c[2].to_string()));
+        }
+    }
+    couples
+}
+
+/// G34 (c), sonde : une règle déjà relevée, émise sous un **autre** code, change
+/// les couples lus du source (#2003 : la comparaison des seules règles ne le
+/// voyait pas).
+#[test]
+fn g34_une_regle_connue_sous_un_autre_code_se_voit() {
+    let source = |code: &str| {
+        format!("Finding::new(FindingCode::{code}, \"…\").with(\n \"rule\", \"length\",\n)")
+            .replace(",\n)", ")")
+    };
+    let couple = |c: &str| BTreeSet::from([(c.to_string(), "length".to_string())]);
+    assert_eq!(couples_du_source(&source("Form")), couple("Form"));
+    assert_eq!(
+        couples_du_source(&source("ActivityId")),
+        couple("ActivityId")
+    );
+}
+
 /// **G34** — voir le tableau d'en-tête. Les constatations de la crate sont
 /// **provoquées** (`common/constats_xml.rs`), non recopiées : la garde lit leurs
 /// valeurs rendues. Assertion positive adossée : inventaire clos des codes et
@@ -7075,28 +7173,28 @@ fn g34_les_messages_du_fichier_xml_dans_les_quatre_catalogues() {
         couples, releve,
         "G34 (c) : couples (code, règle) provoqués = relevé"
     );
-    // Le relevé n'est pas recopié de confiance (revue P1 83-5b, L2) : les valeurs de
-    // `rule` écrites au source de la crate — `.with("rule", "…")` — sont, une à une,
-    // celles du relevé. Une règle ajoutée à la crate rougit ici, sans qu'aucun
-    // côté de l'égalité ci-dessus ne l'ait vue.
-    let mut du_source: BTreeSet<String> = BTreeSet::new();
-    let motif = regex::Regex::new(r#"\.with\(\s*"rule",\s*"([A-Za-z0-9_]+)"\s*\)"#).unwrap();
+    // Le relevé n'est pas recopié de confiance (revue P1 83-5b, L2) : les couples
+    // écrits au source de la crate sont, un à un, ceux du relevé (#2003 : la règle
+    // **et** son code). Un couple ajouté à la crate rougit ici, sans qu'aucun côté
+    // de l'égalité ci-dessus ne l'ait vu.
+    let mut du_source: BTreeSet<(String, String)> = BTreeSet::new();
     let dossier = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../kesh-vat/src");
     for entree in std::fs::read_dir(&dossier).expect("sources de kesh-vat") {
         let chemin = entree.unwrap().path();
         if chemin.extension().is_some_and(|e| e == "rs") {
-            let source = std::fs::read_to_string(&chemin).unwrap();
-            du_source.extend(motif.captures_iter(&source).map(|c| c[1].to_string()));
+            du_source.extend(couples_du_source(
+                &std::fs::read_to_string(&chemin).unwrap(),
+            ));
         }
     }
-    let regles_du_releve: BTreeSet<String> = constats_xml::COUPLES_DE_LA_CRATE
+    let couples_du_releve: BTreeSet<(String, String)> = constats_xml::COUPLES_DE_LA_CRATE
         .iter()
-        .map(|(_, r)| (*r).to_string())
+        .map(|(c, r)| (format!("{c:?}"), (*r).to_string()))
         .collect();
     assert!(!du_source.is_empty(), "G34 (c) : montage, aucune règle lue");
     assert_eq!(
-        du_source, regles_du_releve,
-        "G34 (c) : règles du source de la crate = relevé"
+        du_source, couples_du_releve,
+        "G34 (c) : couples du source de la crate = relevé"
     );
 
     // Les valeurs communes de chaque code, sur toutes ses constatations provoquées.

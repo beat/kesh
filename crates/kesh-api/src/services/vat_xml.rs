@@ -338,8 +338,8 @@ impl CodeKesh {
     }
 }
 
-/// La valeur d'un paramètre sans objet pour la constatation (p. ex. `box` d'une
-/// ligne par taux) : les messages la reconnaissent par un sélecteur.
+/// La valeur d'un paramètre sans objet pour la constatation (le `rate` d'un
+/// chiffre sans taux) : les messages la reconnaissent par un sélecteur.
 pub const SANS_VALEUR: &str = "none";
 
 /// Où se lit un montant refusé : un chiffre du formulaire, ou une ligne par taux.
@@ -347,8 +347,10 @@ pub const SANS_VALEUR: &str = "none";
 enum Siege<'a> {
     /// Le numéro du chiffre du formulaire.
     Chiffre(u16),
-    /// Le taux de la ligne, tel qu'écrit à l'écran du décompte.
-    LigneAuTaux(&'a str),
+    /// Le ou les chiffres de la ligne par taux (#2004 : plusieurs, séparés par
+    /// « , », si le fichier cumule leurs bases), et son taux, tel qu'écrit à
+    /// l'écran du décompte.
+    LigneAuTaux(&'a str, &'a str),
 }
 
 /// Une constatation de Kesh : code, valeurs nommées, message de repli français.
@@ -371,8 +373,8 @@ impl ConstatKesh {
     }
 
     /// Un montant à fractions de centime : soit un chiffre du formulaire
-    /// (`Siege::Chiffre`), soit une ligne par taux (`Siege::LigneAuTaux`). Le
-    /// paramètre absent vaut [`SANS_VALEUR`] (le sélecteur des messages).
+    /// (`Siege::Chiffre`, dont le `rate` vaut [`SANS_VALEUR`], le sélecteur des
+    /// messages), soit une ligne par taux d'un chiffre (`Siege::LigneAuTaux`).
     fn montant_hors_centimes(siege: Siege<'_>, element: &str, valeur: Decimal) -> Self {
         let (chiffre, taux, etiquette) = match siege {
             Siege::Chiffre(c) => (
@@ -380,10 +382,10 @@ impl ConstatKesh {
                 SANS_VALEUR.to_string(),
                 format!("chiffre {c} ({element})"),
             ),
-            Siege::LigneAuTaux(t) => (
-                SANS_VALEUR.to_string(),
+            Siege::LigneAuTaux(c, t) => (
+                c.to_string(),
                 t.to_string(),
-                format!("ligne au taux de {t} % ({element})"),
+                format!("chiffre {c}, ligne au taux de {t} % ({element})"),
             ),
         };
         Self::de(
@@ -695,15 +697,16 @@ pub fn vers_vat_return(f: &FormulaireTva, e: &Entete) -> Result<VatReturn, Echec
 
     // Lignes de vente : cumulées par taux (C-5b-12), taux décroissant ; le refus
     // se juge sur la base cumulée.
-    let mut par_taux: BTreeMap<u32, (Decimal, Decimal)> = BTreeMap::new();
+    let mut par_taux: BTreeMap<u32, (Decimal, Decimal, BTreeSet<u16>)> = BTreeMap::new();
     let mut taux_refuses: BTreeSet<Decimal> = BTreeSet::new();
     for l in &f.supplies_per_rate {
         match en_centiemes(l.rate) {
             Some(t) => {
                 let e = par_taux
                     .entry(t.hundredths())
-                    .or_insert((l.rate, Decimal::ZERO));
+                    .or_insert_with(|| (l.rate, Decimal::ZERO, BTreeSet::new()));
                 e.1 += l.base;
+                e.2.insert(l.chiffre);
             }
             None => {
                 taux_refuses.insert(l.rate.normalize());
@@ -711,14 +714,21 @@ pub fn vers_vat_return(f: &FormulaireTva, e: &Entete) -> Result<VatReturn, Echec
         }
     }
     let mut ventes = Vec::new();
-    for (h, (taux, base)) in par_taux.iter().rev() {
+    for (h, (taux, base, sieges)) in par_taux.iter().rev() {
         match en_centimes(*base) {
             Some(turnover) => ventes.push(RatedTurnover {
                 tax_rate: TaxRate::from_hundredths(*h).expect("taux déjà borné"),
                 turnover,
             }),
             None => refus.push(ConstatKesh::montant_hors_centimes(
-                Siege::LigneAuTaux(&taux.normalize().to_string()),
+                Siege::LigneAuTaux(
+                    &sieges
+                        .iter()
+                        .map(u16::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    &taux.normalize().to_string(),
+                ),
                 ELEMENT_LIGNE_DE_VENTE,
                 *base,
             )),
@@ -735,7 +745,7 @@ pub fn vers_vat_return(f: &FormulaireTva, e: &Entete) -> Result<VatReturn, Echec
         let base = en_centimes(l.base);
         if base.is_none() {
             refus.push(ConstatKesh::montant_hors_centimes(
-                Siege::LigneAuTaux(&l.rate.normalize().to_string()),
+                Siege::LigneAuTaux(&l.chiffre.to_string(), &l.rate.normalize().to_string()),
                 ELEMENT_LIGNE_D_ACQUISITION,
                 l.base,
             ));
@@ -764,7 +774,7 @@ pub fn vers_vat_return(f: &FormulaireTva, e: &Entete) -> Result<VatReturn, Echec
         let base = en_centimes(a.base);
         if base.is_none() {
             refus.push(ConstatKesh::montant_hors_centimes(
-                Siege::LigneAuTaux(&rate.normalize().to_string()),
+                Siege::LigneAuTaux(&a.chiffre.to_string(), &rate.normalize().to_string()),
                 ELEMENT_LIGNE_DE_VENTE,
                 a.base,
             ));
@@ -869,16 +879,9 @@ pub fn reference_du_depot(du: NaiveDate, au: NaiveDate, type_de_depot: Submissio
     )
 }
 
-/// Caractère admis dans un texte XML 1.0 (production `Char`) : la règle
-/// `xml_char` de la crate, privée chez elle.
-fn caractere_xml(c: char) -> bool {
-    let u = c as u32;
-    u == 0x9 || u == 0xA || u == 0xD || (u >= 0x20 && u != 0xFFFE && u != 0xFFFF)
-}
-
 /// Le texte du chiffre 280 (C-5b-11) : les libellés distincts des codes des
 /// lignes qui y contribuent, triés, joints par `; `, les caractères que XML
-/// n'admet pas retirés, les blancs réduits comme `xs:token`, puis bornés à
+/// n'admet pas ([`kesh_vat::xml::xml_char`]) retirés, les blancs réduits comme `xs:token`, puis bornés à
 /// 50 caractères (49 et `…` si le texte dépasse). Vide si le 280 est nul.
 pub fn texte_du_280(f: &FormulaireTva, codes: &HashMap<i64, CodeDuFormulaire>) -> String {
     if f.chiffre(CHIFFRE_DIVERS).unwrap_or(Decimal::ZERO).is_zero() {
@@ -891,7 +894,10 @@ pub fn texte_du_280(f: &FormulaireTva, codes: &HashMap<i64, CodeDuFormulaire>) -
         .filter_map(|l| codes.get(&l.vat_code_id).map(|c| c.label.as_str()))
         .collect();
     let joint = libelles.into_iter().collect::<Vec<_>>().join("; ");
-    let propre: String = joint.chars().filter(|c| caractere_xml(*c)).collect();
+    let propre: String = joint
+        .chars()
+        .filter(|c| kesh_vat::xml::xml_char(*c))
+        .collect();
     let texte = kesh_vat::xml::token(&propre);
     if texte.chars().count() <= LONGUEUR_MAX_TEXTE_280 {
         return texte;

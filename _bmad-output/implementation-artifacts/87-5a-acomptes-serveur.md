@@ -604,6 +604,11 @@ s'ajoute à ses lectures) ; aucune route neuve. Le paiement des périodes, servi
 `comparaison_de` (AC-10) : cette story met à jour le test T-28 de 87-4 (reste nul → `nothing_due`, reste négatif →
 `direction: refund`).
 
+*(Annoté le 2026-12-28, lot 2B de l'epic de solde, #2263, décision du mainteneur du même jour : un acompte saisi ne
+remplace plus que l'acompte légal **de même `sequence`** ; les acomptes légaux non saisis restent dans `items`
+(`amount: null`, `instalmentId: null`, `status: "expected"`), sous `source: "recorded"`. « À la place des acomptes
+légaux », ci-dessus, valait jusque-là. Hors `yearly`, rien ne change : les seuls acomptes saisis.)*
+
 ### G. Transverses
 
 **AC-16 — Multi-société.** Toute lecture et toute écriture porte `company_id` ; un acompte d'une autre société est

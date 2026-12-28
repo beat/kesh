@@ -190,7 +190,7 @@ pub async fn create_in_tx(
     acteur: Acteur,
     new_rule: &NewReconciliationRule,
 ) -> Result<ReconciliationRule, DbError> {
-    // Story 19-5 — valide le projet analytique par défaut (s'il est fourni)
+    // Story 19-5 — valide le compte analytique par défaut (s'il est fourni)
     // AVANT l'INSERT : projet existant, de la company, non archivé. Prend le
     // sentinel companies puis `FOR UPDATE` sur le projet (Pattern 5, anti-ABBA
     // avec l'archivage d'un projet).

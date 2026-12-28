@@ -9,6 +9,8 @@
  * ⚠️ Module de test : il n'est importé que par `reports-page-url.test.ts`.
  */
 
+import { tick } from 'svelte';
+
 /** L'état réactif lu par la page à la place de `page` de `$app/state`. */
 export const pageState = $state({ url: new URL('http://localhost/reports') });
 
@@ -16,7 +18,7 @@ export const pageState = $state({ url: new URL('http://localhost/reports') });
  * Story 56-1 (AC-5) — `navigating` de `$app/state`, réactif : la vue du grand livre attend que son `type`
  * soit nul avant de centrer la ligne surlignée.
  */
-export const navigatingState = $state<{ type: string | null }>({ type: null });
+export const navigatingState = $state<{ type: string | null; to?: { url: URL } | null }>({ type: null });
 
 /** L'historique du navigateur simulé : les entrées et la position courante. */
 export const historique = { entrees: [] as string[], position: 0 };
@@ -57,4 +59,32 @@ export function suivant(): void {
 /** La recherche courante, sans le `?`. */
 export function rechercheCourante(): string {
 	return pageState.url.search.replace(/^\?/, '');
+}
+
+/**
+ * Une navigation dans l'ordre de SvelteKit (`client.js`, `navigate`) : `navigating` est posé, le focus est
+ * retiré de la page encore affichée, puis `page.url` change — ou la page est démontée (`quitter`) —, et
+ * `navigating` redevient nul. Au *Retour*, le navigateur a déjà changé d'entrée avant tout cela.
+ */
+export async function naviguerCommeSvelteKit(
+	type: 'popstate' | 'link',
+	href: string,
+	quitter?: () => void,
+): Promise<void> {
+	const url = new URL(href, pageState.url);
+	if (type === 'popstate') historique.position -= 1;
+	navigatingState.to = { url };
+	navigatingState.type = type;
+	await tick();
+	(document.activeElement as HTMLElement | null)?.blur();
+	if (type === 'link') {
+		historique.entrees = [...historique.entrees.slice(0, historique.position + 1), url.href];
+		historique.position += 1;
+	}
+	if (quitter) quitter();
+	else pageState.url = url;
+	await tick();
+	navigatingState.type = null;
+	navigatingState.to = null;
+	await tick();
 }

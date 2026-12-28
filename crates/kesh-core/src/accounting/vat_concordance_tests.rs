@@ -387,6 +387,29 @@ fn une_ligne_sans_code_sur_un_compte_de_tva() {
     }
 }
 
+/// #1999 — une ligne dont le code ne se lit pas dans la société (ni code, ni
+/// juridiction) sur un compte de TVA : le formulaire ne la voit pas, la
+/// concordance la nomme « sans code » et ne tombe pas en erreur.
+#[test]
+fn une_ligne_au_code_d_une_autre_societe_est_sans_code() {
+    let mut entree = entree_de(
+        &[l(1, 1, PAYABLE, None, Decimal::ZERO, dec!(19))],
+        toujours(),
+    );
+    // La ligne telle que le dépôt la lit : codée, code et juridiction non lus.
+    let mut lue = du_grand_livre(
+        &l(1, 1, PAYABLE, tax(VENTE), Decimal::ZERO, dec!(19)),
+        &codes(),
+    );
+    let tva = lue.vat.as_mut().unwrap();
+    tva.code = None;
+    tva.jurisdiction = None;
+    entree.grand_livre = vec![lue];
+    let c = concorder(&entree).expect("aucun invariant rompu");
+    invariant(&c);
+    assert_eq!(genres(&c), vec![(1, GenreEcartConcordance::LigneSansCode)]);
+}
+
 #[test]
 fn une_ligne_codee_non_comptee_et_ses_motifs() {
     let deferred = Some((VENTE, VatLineRole::TaxDeferred, 1));

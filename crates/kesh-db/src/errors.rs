@@ -1003,7 +1003,7 @@ pub enum DuplicateGesture {
 /// garde le 400 qui **nomme** les comptes archivés, et celui qui dit la borne.
 /// ⚠️ Les **dé-rapprochements groupés** (`grouped_settlements::cancel_in_tx`,
 /// Story 43-1a ; `supplier_cancel_in_tx`, 43-1b) refusent eux-mêmes **tous**
-/// les rangs, en [`DbError::ReconciliationNotCancellable`] (409, sans
+/// les rangs — sauf `AccountFrozen`, laissé au socle et à ses `details` —, en [`DbError::ReconciliationNotCancellable`] (409, sans
 /// `details`) : rangs 4, `PeriodLocked` et 5 compris (Story 53-6a, D5).
 ///
 /// ⚠️ **L'annulation d'une FACTURE fournisseur** (Story 25-3-c, #454) emprunte
@@ -1128,6 +1128,18 @@ pub enum SettlementCancelBlocker {
     /// celui de [`DbError::VatPeriodFiled`] — même état du monde. Refusé au clic
     /// par le socle (409), annoncé par la lecture.
     VatPeriodFiled,
+    /// #2016 — l'écriture examinée touche un compte **gelé** à la date de sa
+    /// contre-passation (celle de l'écriture sous `OriginDate`), gel complet ou
+    /// gel des montants : le socle refuserait la contre-passation
+    /// (`create_in_tx`, étapes 1-ter et 1-quater). Jugé par la fonction même du
+    /// refus (`journal_entries::refuser_si_date_ou_compte_gele`), en lecture
+    /// `Conseil`. Le numéro du compte voyage en étiquette.
+    ///
+    /// **Place** : celle du socle — le gel complet avant le verrou de période, le
+    /// gel des montants après. **Code réemployé** : `ACCOUNT_FROZEN`, celui de
+    /// [`DbError::AccountFrozen`]. Refusé au clic par le socle (409, avec ses
+    /// `details`), dé-rapprochements groupés compris ; annoncé par la lecture.
+    AccountFrozen,
     /// Aucun exercice **ouvert** ne couvre le jour, où la contre-passation
     /// serait datée — sous la datation `Today` seulement ; inatteignable sous
     /// `OriginDate`. ⚠️ **Inatteignable en production depuis la Story 63-1**
@@ -1188,6 +1200,7 @@ impl SettlementCancelBlocker {
             Self::AccountArchived => "ACCOUNT_ARCHIVED",
             Self::PeriodLocked => "PERIOD_LOCKED",
             Self::VatPeriodFiled => "VAT_PERIOD_FILED",
+            Self::AccountFrozen => "ACCOUNT_FROZEN",
             Self::NoOpenFiscalYearToday => "FISCAL_YEAR_INVALID",
             Self::SupplierInvoiceInPaymentBatch => "SUPPLIER_INVOICE_IN_PAYMENT_BATCH",
             Self::SupplierInvoicePaidWithVatTransfer => "SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER",
@@ -2539,8 +2552,8 @@ pub enum DbError {
         settings: Vec<&'static str>,
     },
 
-    /// Retypage refusé d'un compte du plan **lié à un compte bancaire non
-    /// archivé**, vers un type que ce lien n'admet plus — Story 34-11a2 (#972,
+    /// Retypage refusé d'un compte du plan **lié à un compte bancaire**, même
+    /// clos ou archivé (#1695), vers un type que ce lien n'admet plus — Story 34-11a2 (#972,
     /// C-e341-31) : hors passif pour une carte de crédit, hors actif ou passif
     /// pour un compte bancaire
     /// ([`BankAccountKind::admits_ledger_type`](crate::entities::BankAccountKind::admits_ledger_type)).
@@ -2556,6 +2569,8 @@ pub enum DbError {
         bank_account_id: i64,
         /// Son nom d'affichage (`bank_account_display_name`).
         bank_account_name: String,
+        /// Archivé, son compte lié ne se change plus : le message le dit.
+        bank_account_archived: bool,
     },
 
     /// Règlement d'une facture **client** par virement sur un compte de type
@@ -2821,6 +2836,19 @@ pub enum DbError {
         sale_entry_id: i64,
         /// La TVA attendue : `(taux en pourcent, montant)`, par taux croissant.
         expected: Vec<(rust_decimal::Decimal, rust_decimal::Decimal)>,
+    },
+
+    /// #2260 — au **solde codé** d'une facture client, une part garde une TVA
+    /// alors que sa base s'arrondit à zéro : aucun code ne se pose sur une base
+    /// nulle. Refus de valeur, comme les autres refus du solde → HTTP **400
+    /// `INVALID_INPUT`**, message qui nomme la facture et le taux ; rien n'est
+    /// écrit.
+    #[error("solde de la facture {invoice} : part au taux {rate_percent} sans base")]
+    WriteOffShareWithoutBase {
+        /// Le numéro de la facture (à défaut, son identifiant).
+        invoice: String,
+        /// Le taux de la part, en pour-cent.
+        rate_percent: rust_decimal::Decimal,
     },
 
     /// Story 87-1a (AC-4, AC-12, registre C-0-3) — une pièce d'une année en
@@ -3237,7 +3265,7 @@ pub enum DbError {
         account_number: Option<String>,
         /// Le réglage visé : compte débiteurs ou compte créanciers.
         claim: ClaimSide,
-        /// Le premier compte bancaire non archivé lié à ce compte, par `id`.
+        /// Le premier compte bancaire lié à ce compte, par `id`, même clos ou archivé.
         bank_account_id: i64,
         /// Son **nom d'affichage** (`bank_account_display_name` : « UBS — Personnel »,
         /// ou la banque seule sans description), tel que le rend
@@ -3757,7 +3785,7 @@ pub enum DefaultInvoiceAccountCause {
     /// (un sous-compte a été créé sous lui).
     RoleAccountNotPostable { account_number: String },
     /// Le réglage est vide et le compte qui porte le rôle est le compte du grand
-    /// livre d'un compte bancaire non archivé (Story 15-6c ; refs #987) — compte
+    /// livre d'un compte bancaire, même archivé (Story 15-6c ; refs #987) — compte
     /// débiteurs seulement.
     RoleAccountLinkedToBankAccount {
         account_number: String,
@@ -4132,7 +4160,7 @@ impl DbError {
             Self::PaymentBatchCreditorNameTooLong { .. } => "PAYMENT_BATCH_CREDITOR_NAME_TOO_LONG",
             Self::PaymentBatchItemNotReleasable { .. } => "PAYMENT_BATCH_ITEM_NOT_RELEASABLE",
             Self::ConnectionUnavailable(_) => "CONNECTION_UNAVAILABLE",
-            Self::InvalidInput(_) => "INVALID_INPUT",
+            Self::InvalidInput(_) | Self::WriteOffShareWithoutBase { .. } => "INVALID_INPUT",
             Self::Invariant(_) => "INVARIANT_VIOLATION",
             Self::DataLengthOrRange(_) => "DATA_LENGTH_OR_RANGE",
             Self::Sqlx(_) => "DATABASE_ERROR",

@@ -63,6 +63,11 @@
 		hint?: string;
 		/** Préfixe des `id` et `data-testid`, unique sur la page. */
 		idPrefix: string;
+		/** Attributs reçus de `FormField` (`{...control}`) : identifiant, description et erreur. */
+		id?: string;
+		'aria-describedby'?: string;
+		'aria-invalid'?: 'true';
+		'aria-required'?: 'true';
 		/** Nom accessible du champ. */
 		label: string;
 		/** Appelé quand l'utilisateur choisit une option ou « Aucune ». */
@@ -84,6 +89,10 @@
 		disabled = false,
 		hint = undefined,
 		idPrefix,
+		id = undefined,
+		'aria-describedby': decritPar = undefined,
+		'aria-invalid': invalide = undefined,
+		'aria-required': requis = undefined,
 		label,
 		onchoose = undefined,
 	}: Props = $props();
@@ -276,7 +285,7 @@
 	);
 
 	const describedBy = $derived(
-		[hint ? hintId : undefined, aucunResultat ? noMatchId : undefined, activitesNonChargees ? unloadedId : undefined]
+		[decritPar, hint ? hintId : undefined, aucunResultat ? noMatchId : undefined, activitesNonChargees ? unloadedId : undefined]
 			.filter(Boolean)
 			.join(' ') || undefined,
 	);
@@ -314,7 +323,7 @@
 
 <div class="relative">
 	<Input
-		id={champId}
+		id={id ?? champId}
 		type="text"
 		role="combobox"
 		autocomplete="off"
@@ -335,6 +344,8 @@
 		aria-controls={listeId}
 		aria-activedescendant={designe?.domId}
 		aria-describedby={describedBy}
+		aria-invalid={invalide}
+		aria-required={requis}
 		data-testid={champId}
 	/>
 

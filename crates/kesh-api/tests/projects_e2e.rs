@@ -1,4 +1,4 @@
-//! Story 19-1 — tests d'intégration CRUD des projets analytiques.
+//! Story 19-1 — tests d'intégration CRUD des comptes analytiques.
 //!
 //! Couvre la pile complète (route → repo → DB) : CRUD, arbre 2 niveaux + garde de
 //! hiérarchie, unicité `code`, verrou optimiste, archivage + filtre, auth.

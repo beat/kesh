@@ -4,7 +4,7 @@ import { authState } from '$lib/app/stores/auth.svelte';
 
 export const ssr = false;
 
-// Story 19-1 — gestion des projets analytiques réservée à Comptable+ (mutations
+// Story 19-1 — gestion des comptes analytiques réservée à Comptable+ (mutations
 // gardées `require_comptable_role` côté backend). Défense en profondeur client.
 export function load() {
 	const role = authState.currentUser?.role;

@@ -263,7 +263,7 @@ fn avertissements_json(v: &[Avertissement]) -> serde_json::Value {
 
 /// `?dryRun=` de toute mutation, lu en chaîne (AC-11).
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MutationQuery {
     #[serde(default)]
     pub dry_run: Option<String>,
@@ -284,6 +284,7 @@ impl MutationQuery {
 
 /// `?date=` de `GET /status`, lu en chaîne et analysé à la main (AC-12).
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct StatusQuery {
     #[serde(default)]
     pub date: Option<String>,

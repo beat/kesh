@@ -356,6 +356,8 @@ MCP, quelles que soient les portées, `Forbidden` avant toute lecture, société
 Contexte) : absent → `400 VALIDATION_ERROR` « year : paramètre requis » ; répété → « year : le paramètre ne peut être
 donné qu'une fois » ; hors bornes ou non numérique → le refus de `annee_du_chemin`. Aucun autre paramètre lu (un
 paramètre inconnu est ignoré, comme sur `GET /vat-returns`).
+*(Annoté le 2026-12-28, lot 2B de l'epic de solde, #2019, décision du mainteneur : les routes de TVA refusent désormais
+un paramètre inconnu, `400 VALIDATION_ERROR` qui le nomme.)*
 
 **AC-10 — La réponse.** `200`, `camelCase`, montants en chaînes au centime (`normalize`), dates `AAAA-MM-JJ` :
 

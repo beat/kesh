@@ -7,6 +7,7 @@
 	import AccountMirrorField from './AccountMirrorField.svelte';
 	import type { AccountResponse, AccountType } from './accounts.types';
 
+	// fx-filtre-comptes : exempté — banc de test, la liste passe telle quelle au champ.
 	let { accounts }: { accounts: AccountResponse[] } = $props();
 	let value = $state('');
 	let accountType = $state<AccountType>('Asset');

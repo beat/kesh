@@ -22,7 +22,7 @@
 	import { accountCurrency, type AccountResponse } from '$lib/features/accounts/accounts.types';
 	import VatCodeSelect from '$lib/features/vat-codes/VatCodeSelect.svelte';
 	import { proposeVatCode } from '$lib/features/vat-codes/vat-codes.api';
-	import { texteDeValeur } from '$lib/features/vat-codes/vat-code-select';
+	import { codesPourLaDate, texteDeValeur } from '$lib/features/vat-codes/vat-code-select';
 	import type { VatCodeProposal, VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 	import type { VatStatusResponse } from '$lib/features/vat-settings/vat-settings.types';
 	import { accountsForCurrencies, applyLookup, monthOf, newForeign, type LineForeign } from './fx-lines';
@@ -59,6 +59,9 @@
 	import AccountAutocomplete from './AccountAutocomplete.svelte';
 
 	interface Props {
+		// fx-filtre-comptes : exempté — en multi-devises, ses deux sélecteurs offrent les
+		// comptes en devise (`excludeForeignCurrency = false`) et l'assistant restreint
+		// lui-même à CHF plus une devise (37-3b, S5) ; en mono-devise, le défaut filtre.
 		accounts: AccountResponse[];
 		accountsLoadError: boolean;
 		/** Story 89-8 (D3-bis) : relance le seul chargement des comptes (« Réessayer »). Obligatoire : un relais oublié ne se compile pas. */
@@ -90,9 +93,6 @@
 		vatStatus = null,
 		hasInput = $bindable(false)
 	}: Props = $props();
-	// fx-filtre-comptes : exempté — en multi-devises, ses deux sélecteurs offrent les
-	// comptes en devise (`excludeForeignCurrency = false`) et l'assistant restreint
-	// lui-même à CHF plus une devise (37-3b, S5) ; en mono-devise, le défaut filtre.
 
 	const uid = $props.id();
 
@@ -214,7 +214,7 @@
 		invoicedHiddenCause !== null && invoicedVat.trim() !== '' ? invoicedHiddenCause : null
 	);
 	const invoicedReading = $derived(readInvoicedVat(invoicedVat));
-	const invoicedIssue = $derived(invoicedShown ? invoicedVatProblem(invoicedReading.kind) : null);
+	const invoicedIssue = $derived(invoicedShown ? invoicedVatProblem(invoicedReading) : null);
 
 	// --- Devise (AC-5, 37-3b) ---------------------------------------------------
 	function currencyOf(id: number | null): string | null {
@@ -511,7 +511,7 @@
 							idPrefix="vat-assistant"
 							label={i18nMsg('journal-entries-vat-assistant-code', 'Code TVA')}
 							bind:value={() => selectValue, () => {}}
-							codes={reduced}
+							codes={codesPourLaDate(reduced, entryDate)}
 							{kind}
 							{method}
 							jurisdiction={ASSISTANT_JURISDICTION}
@@ -551,6 +551,10 @@
 								'journal-entry-form-amount-unreadable',
 								'Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
 							)}
+						</p>
+					{:else if amountIssue === 'too-large'}
+						<p id="{uid}-amount-issue" role="alert" class="mt-1 text-xs text-destructive" data-testid="vat-assistant-amount-too-large">
+							{i18nMsg('journal-entries-vat-assistant-amount-too-large', 'Montant trop grand : 1’000’000’000’000.00 au plus.')}
 						</p>
 					{:else if amountIssue === 'below-centime'}
 						<p id="{uid}-amount-issue" role="alert" class="mt-1 text-xs text-destructive" data-testid="vat-assistant-amount-below-centime">
@@ -596,6 +600,10 @@
 									'journal-entry-form-amount-unreadable',
 									'Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
 								)}
+							</p>
+						{:else if invoicedIssue === 'too-large'}
+							<p id="{uid}-invoiced-issue" role="alert" class="mt-1 text-xs text-destructive" data-testid="vat-assistant-invoiced-vat-too-large">
+								{i18nMsg('journal-entries-vat-assistant-amount-too-large', 'Montant trop grand : 1’000’000’000’000.00 au plus.')}
 							</p>
 						{:else}
 							<p id="{uid}-invoiced-hint" class="mt-1 text-xs text-text-muted">

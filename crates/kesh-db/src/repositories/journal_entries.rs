@@ -670,7 +670,7 @@ async fn create_in_tx_inner(
 ) -> Result<JournalEntryWithLines, DbError> {
     let mut new = new;
 
-    // Étape 0 : validation des projets analytiques par-ligne (Story 19-2).
+    // Étape 0 : validation des comptes analytiques par-ligne (Story 19-2).
     // Elle précède l'étape 1 (le re-verrou de l'exercice) : sentinelle et
     // projets avant l'exercice, la convention de Pattern 5 (« Global Lock
     // Order »), qui RÉDUIT LA FRÉQUENCE des interblocages sans les exclure.
@@ -2040,6 +2040,74 @@ pub(crate) async fn refuser_si_periode_tva_deposee(
     )
 }
 
+/// Le **jugement du verrou de période et des gels de compte** d'une écriture à
+/// créer, tel que les étapes 1-ter à 1-quater de [`create_in_tx`] le font
+/// (#2016) : `ACCOUNT_FROZEN` pour un gel complet, puis `PERIOD_LOCKED`, puis
+/// `ACCOUNT_FROZEN` pour un gel des montants. L'exercice et les décomptes de TVA
+/// ne sont pas jugés ici.
+///
+/// Lue par la queue commune des annulations
+/// ([`super::settlement_cancellation::settlement_entry_cancel_blocker`]), en
+/// `Conseil` : aucun verrou de plus, l'écran conseille et le geste tranche.
+pub(crate) async fn refuser_si_date_ou_compte_gele(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    date: NaiveDate,
+    account_ids: &[i64],
+    books_locked_through: Option<NaiveDate>,
+    lecture: Lecture,
+) -> Result<(), DbError> {
+    let faits = GelFacts {
+        books_locked_through,
+        accounts: super::accounts::freeze_bounds_in_tx(conn, company_id, account_ids, lecture)
+            .await?,
+        ..GelFacts::default()
+    };
+    refuse_frozen(
+        &faits,
+        &[EtatEcriture {
+            date,
+            account_ids,
+            coded: false,
+        }],
+        Gesture::Amounts,
+    )
+}
+
+/// Les refus de gel qu'une écriture datée de `date` recevrait, **un par compte**
+/// gelé de `account_ids` (#2017, l'aperçu de la réévaluation), par identifiant de
+/// compte. Lecture `Conseil`, une seule requête ; vide si aucun n'est gelé.
+pub async fn refus_des_comptes_geles(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    date: NaiveDate,
+    account_ids: &[i64],
+) -> Result<Vec<DbError>, DbError> {
+    let bornes =
+        super::accounts::freeze_bounds_in_tx(conn, company_id, account_ids, Lecture::Conseil)
+            .await?;
+    Ok(bornes
+        .into_iter()
+        .filter_map(|borne| {
+            let compte = [borne.0];
+            let faits = GelFacts {
+                accounts: vec![borne],
+                ..GelFacts::default()
+            };
+            refuse_frozen(
+                &faits,
+                &[EtatEcriture {
+                    date,
+                    account_ids: &compte,
+                    coded: false,
+                }],
+                Gesture::Amounts,
+            )
+            .err()
+        })
+        .collect())
+}
+
 /// La **lecture** des faits de gel de TVA d'une écriture à créer, partagée par
 /// l'étape 1-tva de [`create_in_tx`] et par [`refuser_si_periode_tva_deposee`] :
 /// sans ligne codée (`codee` faux), rien n'est lu (aucun gel de TVA ne refuse
@@ -3402,7 +3470,7 @@ pub(crate) async fn delete_in_tx(
     // Étape 3-quater (Story 25-2-b-zero, #443) : LIRE la borne du VERROU DE
     // PÉRIODE. Une écriture datée d'une période verrouillée ne disparaît pas —
     // sans quoi les totaux d'un trimestre déjà déclaré changeraient en silence,
-    // le rapport TVA se recalculant à la volée.
+    // le décompte de TVA d'une période non déposée se recalculant à la volée.
     //
     // ⚠️ Lecture NON verrouillante, pour la raison écrite à l'étape 0-bis de
     // `create_in_tx_inner`. Seuil INCLUSIF, le même qu'à la création.
@@ -8033,7 +8101,7 @@ mod tests {
     // Story 19-2 — tag analytique par-ligne (écritures manuelles)
     // -----------------------------------------------------------------------
 
-    /// Insère un projet analytique et retourne son id (calque le helper 19-3
+    /// Insère un compte analytique et retourne son id (calque le helper 19-3
     /// de `tests/supplier_invoices_repository.rs`).
     ///
     /// Idempotent inter-runs : la DB de test est partagée et `setup()` ne purge

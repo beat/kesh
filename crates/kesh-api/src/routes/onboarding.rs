@@ -1436,14 +1436,15 @@ fn finalize_refusal_phrase(item: &UnavailableDefaultInvoiceAccount) -> String {
         ),
         // Revue P1, E4 : la garde retient aussi les comptes bancaires clos
         // (`first_active_bank_account_linked_to`, Story 28-4a), dont le lien ne
-        // se change pas (`409 BANK_ACCOUNT_CLOSED`) tant qu'ils ne sont pas rouverts.
+        // se change pas (`409 BANK_ACCOUNT_CLOSED`) tant qu'ils ne sont pas rouverts,
+        // et les archivés (#1695), dont le lien ne change plus.
         DefaultInvoiceAccountCause::RoleAccountLinkedToBankAccount {
             account_number,
             bank_label,
         } => format!(
             "{setting} : le compte {account_number}, qui porte le rôle « {role} », est le compte \
              du compte bancaire « {bank_label} » — déliez ce compte bancaire dans Administration → \
-             Comptes bancaires (s'il est clos, rouvrez-le d'abord), ou désignez un autre {} dans \
+             Comptes bancaires (s'il est clos, rouvrez-le d'abord ; s'il est archivé, son lien ne change plus), ou désignez un autre {} dans \
              Administration → Facturation.",
             setting.to_lowercase()
         ),
@@ -2049,7 +2050,7 @@ mod tests {
                 }
             )]),
             entoure(
-                "Compte débiteurs : le compte 1100, qui porte le rôle « Créances clients », est le compte du compte bancaire « UBS — Courant » — déliez ce compte bancaire dans Administration → Comptes bancaires (s'il est clos, rouvrez-le d'abord), ou désignez un autre compte débiteurs dans Administration → Facturation."
+                "Compte débiteurs : le compte 1100, qui porte le rôle « Créances clients », est le compte du compte bancaire « UBS — Courant » — déliez ce compte bancaire dans Administration → Comptes bancaires (s'il est clos, rouvrez-le d'abord ; s'il est archivé, son lien ne change plus), ou désignez un autre compte débiteurs dans Administration → Facturation."
             )
         );
         // Intégration de la v0.18.0 dans l'Epic 37 (Story 37-1, AC-4) : compte de

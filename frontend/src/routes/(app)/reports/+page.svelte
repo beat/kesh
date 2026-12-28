@@ -5,8 +5,8 @@
 	// P17 (reset dates on FY change), P19 (loading indicator), P20 (race guard).
 
 	import { untrack } from 'svelte';
-	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { navigating, page } from '$app/state';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
@@ -23,6 +23,7 @@
 	import GroupingControls from '$lib/features/reports/GroupingControls.svelte';
 	import {
 		groupingParamsOf,
+		isNilRow,
 		readGroupingView,
 		sameGroupingParams,
 		toggleGroup,
@@ -50,7 +51,9 @@
 	import {
 		buildReportSearch,
 		isClassicTab,
+		isGroupedReport,
 		parseReportUrl,
+		REPORT_TABS,
 		reportPart,
 		resolveClassicPeriod,
 		type ClassicTab,
@@ -67,7 +70,6 @@
 	import ProjectReturnView from '$lib/features/reports/ProjectReturnView.svelte';
 	import { listProjects } from '$lib/features/projects/projects.api';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
-	// fx-filtre-comptes : exempté — rapports (consultation, comptes en devise compris).
 	import { letterableAccountIds as letterableIdsOf } from '$lib/features/open-items/open-items';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import type { ProjectResponse } from '$lib/features/projects/projects.types';
@@ -153,6 +155,7 @@
 	 * clé de requête ; tout geste qui écrit une adresse sans `entryId` la retire (`writeUrl`).
 	 */
 	let ledgerTarget = $state<{ key: string; entryId: number } | null>(null);
+	// fx-filtre-comptes : exempté — rapports (consultation, comptes en devise compris).
 	let accounts = $state<AccountResponse[]>([]);
 	// Export CSV réservé Comptable+ (D24) — inutile d'afficher un bouton qui prendra 403.
 	const canManage = $derived(
@@ -319,10 +322,6 @@
 	// Redemande après un changement de présentation : l'écran garde l'affichage
 	// précédent (sans clignotement), marqué `aria-busy` (AC-3).
 	let refreshing = $state(false);
-	/** L'onglet est-il un rapport qui a une vue groupée ? */
-	function isGroupedReport(tab: TabId): tab is GroupedReport {
-		return tab === 'balance-sheet' || tab === 'income-statement' || tab === 'trial-balance';
-	}
 	const isGroupedTab = $derived(isGroupedReport(activeTab));
 	const activeGroupingView = $derived(
 		isGroupedTab ? groupingViews[activeTab as GroupedReport] : null,
@@ -417,7 +416,9 @@
 
 	function onToggleGroup(row: GroupedRowBase): void {
 		if (!activeGroupingView) return;
-		changeGrouping(toggleGroup(activeGroupingView, row.accountId, row.open === true, row.depth));
+		changeGrouping(
+			toggleGroup(activeGroupingView, row.accountId, row.open === true, row.depth, isNilRow(row)),
+		);
 	}
 
 	/**
@@ -611,8 +612,11 @@
 	 * L'adresse qu'un geste sur un onglet écrit : la clé des champs ; à défaut, l'onglet et ses dates
 	 * (« Plusieurs », « Hors exercice »). Le grand livre (55-2) : filtré et demandable, la clé de ses champs
 	 * (il se charge seul) ; sinon la clé de son rapport affiché, ou son onglet seul (*Générer* l'écrira).
+	 *
+	 * @param options.byClick — au clic sur un onglet groupé, la clé AFFICHÉE même si une redemande de sa
+	 *   présentation est en vol (#1723) : l'entrée empilée désigne la vue montrée, la réponse la remplace.
 	 */
-	function urlForTab(tab: TabId): string {
+	function urlForTab(tab: TabId, options: { byClick?: boolean } = {}): string {
 		if (tab === 'general-ledger') {
 			const key = ledgerLoadsItself() ? fieldsKey(tab) : null;
 			return key ?? displayedKeys[tab] ?? buildReportSearch({ tab });
@@ -623,7 +627,7 @@
 		// affiche ce rapport (mêmes paramètres) et que la demande en vol n'est pas celle des champs, l'URL
 		// est la clé AFFICHÉE ; la réponse d'une redemande l'écrira.
 		const shown = displayedKeys[tab];
-		const champsEnVol = inFlightTab === tab && inFlightKey === key;
+		const champsEnVol = !options.byClick && inFlightTab === tab && inFlightKey === key;
 		if (isGroupedReport(tab) && !champsEnVol && shown !== undefined && reportPart(shown) === reportPart(key)) {
 			return shown;
 		}
@@ -637,13 +641,32 @@
 	 * Une navigation entre-temps vers un autre onglet, d'autres dates ou d'autres paramètres a changé
 	 * cette adresse : elle n'est pas réécrite. ⚠️ Comparer à `lastHandledKey` et non à `page.url` relevée
 	 * au départ : un geste lance sa demande avant d'écrire son adresse (`selectTab`, `commitPeriod`).
+	 *
+	 * Pendant une navigation (#1732), rien n'est écrit : un `goto` l'interromprait. L'écriture attend sa
+	 * fin, où les mêmes conditions sont rejugées.
 	 */
 	function writeUrlAtResponse(tab: TabId, requestKey: string): void {
+		if (navigating.type !== null) {
+			urlAfterNavigation = { tab, requestKey };
+			return;
+		}
 		const shown = displayedKeys[tab];
 		if (tab !== activeTab || shown === undefined || lastHandledKey === null) return;
 		if (reportPart(lastHandledKey) !== reportPart(requestKey)) return;
 		writeUrl(shown, true);
 	}
+
+	/**
+	 * Une navigation que la page n'a pas demandée est-elle en cours (*Retour*, lien, autre page) ? L'écriture
+	 * de sa propre adresse (`writeUrl`) n'en est pas une.
+	 */
+	function navigationElsewhere(): boolean {
+		if (navigating.type === null) return false;
+		return navigating.type !== 'goto' || navigating.to?.url.search !== `?${lastHandledKey}`;
+	}
+
+	/** L'écriture d'adresse qui attend la fin de la navigation en cours (#1732), `null` sinon. */
+	let urlAfterNavigation: { tab: TabId; requestKey: string } | null = null;
 
 	/**
 	 * Une demande pour l'onglet actif. La dernière demande l'emporte (AC-21) : elle périme celle qui
@@ -1105,24 +1128,24 @@
 		}
 	}
 
-	const tabs: { id: TabId; labelKey: string; fallback: string }[] = [
-		{ id: 'balance-sheet', labelKey: 'reports-balance-sheet', fallback: 'Bilan' },
-		{ id: 'income-statement', labelKey: 'reports-income-statement', fallback: 'Compte de résultat' },
-		{ id: 'trial-balance', labelKey: 'reports-trial-balance', fallback: 'Balance des comptes' },
-		{ id: 'journals', labelKey: 'reports-journals', fallback: 'Journaux' },
-		{
-			id: 'project-expenses',
+	/** Le libellé de chaque onglet ; la liste et l'ordre des onglets sont ceux de `REPORT_TABS` (#1734). */
+	const TAB_LABELS: Record<TabId, { labelKey: string; fallback: string }> = {
+		'balance-sheet': { labelKey: 'reports-balance-sheet', fallback: 'Bilan' },
+		'income-statement': { labelKey: 'reports-income-statement', fallback: 'Compte de résultat' },
+		'trial-balance': { labelKey: 'reports-trial-balance', fallback: 'Balance des comptes' },
+		journals: { labelKey: 'reports-journals', fallback: 'Journaux' },
+		'project-expenses': {
 			labelKey: 'reports-project-expenses',
 			fallback: 'Dépenses par compte analytique',
 		},
-		{
-			id: 'project-return',
+		'project-return': {
 			labelKey: 'reports-project-return',
 			fallback: 'Rendement par compte analytique',
 		},
-		{ id: 'aged-receivables', labelKey: 'reports-aged-balance', fallback: 'Balance âgée' },
-		{ id: 'general-ledger', labelKey: 'reports-ledger-tab', fallback: 'Grand livre' },
-	];
+		'aged-receivables': { labelKey: 'reports-aged-balance', fallback: 'Balance âgée' },
+		'general-ledger': { labelKey: 'reports-ledger-tab', fallback: 'Grand livre' },
+	};
+	const tabs = REPORT_TABS.map((id) => ({ id, ...TAB_LABELS[id] }));
 
 	/** Le nom d'un onglet, tel qu'il s'affiche. */
 	function tabLabel(tab: (typeof tabs)[number]): string {
@@ -1212,7 +1235,8 @@
 						? withEntry(ledgerFields)
 						: buildReportSearch({ ...p, tab })
 					: buildReportSearch({ ...p, tab })
-				: urlForTab(tab);
+				: // #1716 — sans présentation dans l'adresse, la clé affichée : une redemande en vol l'écrira.
+					urlForTab(tab, { byClick: p.presentation === null });
 		// Règle de la 46-2 (V8-1) : un rapport groupé repris de la mémoire est remis d'accord.
 		if (!requested) resyncActiveGroupedTab();
 		writeUrl(canonical, true);
@@ -1306,6 +1330,29 @@
 		});
 	});
 
+	// #1732 — après l'effet de l'adresse, qui applique d'abord celle où la navigation a mené.
+	$effect(() => {
+		if (navigating.type !== null) return;
+		untrack(() => {
+			const waiting = urlAfterNavigation;
+			urlAfterNavigation = null;
+			if (waiting) writeUrlAtResponse(waiting.tab, waiting.requestKey);
+		});
+	});
+
+	// #1716 — *Rapports* du menu (`/reports`, sans recherche), le Bilan de cette adresse déjà affiché : le lien
+	// empilerait une entrée que la page rendrait aussitôt égale à la précédente, et le premier *Retour* ne
+	// quitterait pas la page. Il est annulé, et l'adresse nue appliquée sur place, comme à une arrivée ; dans
+	// une micro-tâche, la navigation annulée une fois rendue.
+	beforeNavigate((navigation) => {
+		const to = navigation.to?.url;
+		if (navigation.type !== 'link' || !to || to.pathname !== page.url.pathname) return;
+		if (to.search !== '' || to.hash !== '') return;
+		if (activeTab !== 'balance-sheet' || page.url.search !== `?${urlForTab('balance-sheet', { byClick: true })}`) return;
+		navigation.cancel();
+		queueMicrotask(() => applyUrl(new URLSearchParams()));
+	});
+
 	// P6 — ARIA tabs : keyboard navigation (ArrowLeft/Right/Home/End).
 	function handleTabKeydown(event: KeyboardEvent, index: number): void {
 		let nextIndex: number | null = null;
@@ -1330,7 +1377,12 @@
 	 * l'utilisateur), remplacée pour les flèches.
 	 */
 	function selectTab(next: TabId, replace = false): void {
-		if (activeTab === next) return;
+		const commit = skippedCommit;
+		clearPointer();
+		if (activeTab === next) {
+			commit?.(); // des dates laissées à un autre onglet, l'onglet actif finalement cliqué
+			return;
+		}
 		activeTab = next;
 		errorMsg = null;
 		// Story 55-1a2, revue de code P1-5 — des dates quittées vers cet onglet n'ont pas été validées par
@@ -1345,7 +1397,7 @@
 			(next === 'general-ledger' && ledgerLoadsItself() && loadActiveIfNeeded());
 		// Story 55-1b — l'adresse est calculée AVANT la règle de la 46-2 : une redemande de présentation
 		// n'entre dans l'URL que par sa réponse (le clic empile la clé affichée).
-		const url = urlForTab(next);
+		const url = urlForTab(next, { byClick: true });
 		// Story 46-2, revue P1 M2 (b) — retour sur un rapport groupé dont la redemande a été jetée :
 		// l'écran est remis d'accord avec ses contrôles (ou, si une génération est en vol, à sa fin).
 		if (!requested) resyncActiveGroupedTab();
@@ -1358,7 +1410,16 @@
 	function commitPeriod(): void {
 		updatePeriodInvalid();
 		if (!isClassicTab(activeTab)) return;
-		if (loadActiveIfNeeded()) writeUrl(urlForTab(activeTab), true);
+		loadAndWriteUrl();
+	}
+
+	/**
+	 * Montre le rapport des champs et remplace l'adresse : si une requête part, ou si celle en vol est
+	 * périmée parce que les champs reviennent au rapport affiché (l'adresse désignait la requête périmée).
+	 */
+	function loadAndWriteUrl(): void {
+		const before = genSeq;
+		if (loadActiveIfNeeded() || genSeq !== before) writeUrl(urlForTab(activeTab), true);
 	}
 
 	/** Signale une date de début postérieure à la date de fin (AC-20), sous les dates. */
@@ -1392,6 +1453,46 @@
 	// onglet arrive alors avec un `relatedTarget` nul. Le drapeau, posé au `pointerdown` sur un onglet,
 	// dit QUEL onglet le clic vise ; un AUTRE onglet chargera lui-même avec les dates tapées.
 	let pointerTab: TabId | null = null;
+	/** #1720 — la validation d'une sortie laissée à l'onglet visé ; reprise si aucun clic ne le choisit. */
+	let skippedCommit: (() => void) | null = null;
+	let pointerTimer: ReturnType<typeof setTimeout> | undefined;
+	/**
+	 * Ce que le geste a pour finir après le relâchement, en millisecondes : sur un écran tactile, la sortie
+	 * des dates et le clic n'arrivent qu'APRÈS lui (#1722).
+	 */
+	const CLICK_DELAY_MS = 300;
+
+	/** Un onglet est choisi, ou le délai est passé : le geste est clos. */
+	function clearPointer(): void {
+		clearTimeout(pointerTimer);
+		pointerTab = null;
+		skippedCommit = null;
+	}
+
+	/** Appui sur un onglet ; une validation laissée par l'appui précédent reste à faire. */
+	function onTabPointerDown(tab: TabId): void {
+		clearTimeout(pointerTimer);
+		pointerTab = tab;
+	}
+
+	/** Relâchement, où que ce soit : sans clic dans le délai, la période quittée est validée (#1720). */
+	function onPointerEnd(): void {
+		if (pointerTab === null) return;
+		clearTimeout(pointerTimer);
+		pointerTimer = setTimeout(() => {
+			const commit = skippedCommit;
+			clearPointer();
+			if (!navigationElsewhere()) commit?.();
+		}, CLICK_DELAY_MS);
+	}
+
+	// Page quittée : la validation en attente ne part pas, et la demande en vol est périmée. Sa réponse
+	// écrirait sinon l'adresse des Rapports sur la page suivante (`goto` relatif).
+	$effect(() => () => {
+		clearPointer();
+		invalidateInFlight();
+	});
+
 	let tablistEl = $state<HTMLElement | null>(null);
 
 	/** L'onglet qui reçoit le focus (`relatedTarget` dans la liste des onglets), ou `null`. */
@@ -1413,9 +1514,17 @@
 		return target !== null && target !== activeTab;
 	}
 
-	/** Sortie du groupe des dates, ou Entrée. Vers un autre onglet : rien, l'onglet visé se charge (AC-22). */
+	/**
+	 * Sortie du groupe des dates, ou Entrée. Vers un autre onglet : rien, l'onglet visé se charge (AC-22).
+	 * Pendant une navigation, rien non plus : SvelteKit retire le focus avant de changer la page, et valider
+	 * ici déferait le *Retour* de l'utilisateur.
+	 */
 	function onPeriodCommit(via: 'leave' | 'enter', next?: EventTarget | null): void {
-		if (leavesToTablist(via, next)) return;
+		if (via === 'leave' && navigationElsewhere()) return;
+		if (leavesToTablist(via, next)) {
+			skippedCommit = commitPeriod;
+			return;
+		}
 		commitPeriod();
 	}
 
@@ -1482,7 +1591,7 @@
 	function commitLedger(): void {
 		updateLedgerPeriodInvalid();
 		if (!isLedgerTab || !ledgerLoadsItself()) return;
-		if (loadActiveIfNeeded()) writeUrl(urlForTab('general-ledger'), true);
+		loadAndWriteUrl();
 	}
 
 	/** Choix d'un exercice dans le menu du grand livre : ses bornes (raccourci de période), puis le geste. */
@@ -1511,7 +1620,11 @@
 
 	/** Sortie du groupe des dates du grand livre, ou Entrée (même règle que les autres onglets, R-19). */
 	function onLedgerPeriodCommit(via: 'leave' | 'enter', next?: EventTarget | null): void {
-		if (leavesToTablist(via, next)) return;
+		if (via === 'leave' && navigationElsewhere()) return;
+		if (leavesToTablist(via, next)) {
+			skippedCommit = commitLedger;
+			return;
+		}
 		commitLedger();
 	}
 
@@ -1528,11 +1641,8 @@
 	}
 </script>
 
-<!-- R-19 : le drapeau du `pointerdown` sur un onglet (`pointerTab`) tombe au relâchement, voir `leavesToTablist`. -->
-<svelte:window
-	onpointerup={() => (pointerTab = null)}
-	onpointercancel={() => (pointerTab = null)}
-/>
+<!-- R-19 : le drapeau du `pointerdown` sur un onglet (`pointerTab`) tombe au clic, ou peu après le relâchement. -->
+<svelte:window onpointerup={onPointerEnd} onpointercancel={onPointerEnd} />
 
 <svelte:head>
 	<title>Kesh — Rapports</title>
@@ -1770,7 +1880,7 @@
 				class="border-b-2 px-4 py-2 text-sm font-medium {activeTab === tab.id
 					? 'border-indigo-600 text-indigo-700'
 					: 'border-transparent text-gray-600 hover:text-gray-900'}"
-				onpointerdown={() => (pointerTab = tab.id)}
+				onpointerdown={() => onTabPointerDown(tab.id)}
 				onclick={() => selectTab(tab.id)}
 				onkeydown={(e) => handleTabKeydown(e, idx)}
 			>
