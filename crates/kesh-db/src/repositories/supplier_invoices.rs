@@ -3980,6 +3980,17 @@ pub async fn cancel_in_tx(
     )
     .await?;
 
+    // (3 bis) Le lot de paiement, dernier rang de (2), relu seul (#2016) : un gel
+    //     ou un verrou annoncé avant lui le masque, et s'il est levé avant la
+    //     relecture verrouillante du socle, la facture s'annulerait dans son lot.
+    //     Après le socle, dont le refus garde ainsi son rang ; la facture,
+    //     verrouillée en (1), n'entre dans aucun lot entre-temps.
+    if in_generated_batch(tx, company_id, id).await?.is_some() {
+        return Err(DbError::SupplierInvoiceNotCancellable {
+            blocker: SettlementCancelBlocker::SupplierInvoiceInPaymentBatch,
+        });
+    }
+
     // (4) `cancelled`, règlement DÉTACHÉ (colonnes à NULL — déjà NULL pour une
     //     facture validée). ⛔ L'écriture de règlement n'est PAS contre-passée.
     //     Story 43-1a (M2) : la ligne de règlement avec l'écriture, par le
