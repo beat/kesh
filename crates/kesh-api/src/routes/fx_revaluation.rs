@@ -49,7 +49,7 @@ use kesh_db::repositories::fx_revaluation::{
     self as depot, DefaultRate, LineOutcome, MAX_ACCOUNTS, MAX_CURRENCIES, PostRequest,
     RetainedRate, RevaluationAccountReason, RevaluationLine,
 };
-use kesh_db::repositories::{companies, fiscal_years};
+use kesh_db::repositories::{companies, fiscal_years, journal_entries};
 
 use crate::AppState;
 use crate::errors::AppError;
@@ -615,6 +615,20 @@ pub async fn preview_revaluation(
             }))
             .await,
         );
+    }
+    // #2017 — les comptes que la passation écrirait (compte réévalué et sa
+    // contrepartie) gelés à la date de clôture : un blocker par compte. Lecture
+    // sans verrou : la passation tranche.
+    let ecrits: Vec<i64> = out_lines
+        .iter()
+        .filter(|l| l.selected && l.delta.is_some_and(|d| !d.is_zero()))
+        .flat_map(|l| [Some(l.account_id), l.counterpart_account_id])
+        .flatten()
+        .collect();
+    for e in journal_entries::refus_des_comptes_geles(&mut conn, company_id, fy.end_date, &ecrits)
+        .await?
+    {
+        blockers.push(blocker_de(AppError::Database(e)).await);
     }
     // Un compte sélectionné (par `accountIds`) dont la devise n'a pas de
     // cours : la passation rendrait 404 `RATE_UNAVAILABLE` — une fois par
