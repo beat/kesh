@@ -138,7 +138,7 @@ test.describe('Déconnexion', () => {
 		['déconnexion muette', '**/api/v1/auth/logout'],
 		['serveur entièrement muet', '**/*'],
 	]) {
-		test(`${nom} → avis sur place, sans aucune donnée ; le serveur revenu, la session est fermée`, async ({
+		test(`${nom} → avis sur place, sans aucune donnée ; le serveur répond enfin, départ pour la connexion`, async ({
 			page,
 		}) => {
 			test.setTimeout(60_000);
@@ -146,7 +146,12 @@ test.describe('Déconnexion', () => {
 			await page.goto('/accounts');
 			await expect(page.getByTestId('account-table')).toBeVisible();
 
-			await page.route(motif, () => {});
+			let repondre = () => {};
+			const muet = new Promise<void>((r) => (repondre = r));
+			await page.route(motif, async (route) => {
+				await muet;
+				await route.continue().catch(() => {});
+			});
 			await seDeconnecter(page);
 
 			// Dès le clic, l'écran d'attente remplace la page.
@@ -155,21 +160,42 @@ test.describe('Déconnexion', () => {
 			await expect(page.getByTestId('user-menu-trigger')).toHaveCount(0);
 
 			await expect(page.getByTestId('logout-screen-unconfirmed')).toBeVisible({ timeout: 15_000 });
-			await expect(page.getByTestId('logout-screen-retrying')).toBeVisible();
+			await expect(page).toHaveURL('/login?reason=logout_unconfirmed');
 			if (process.env.KESH_CAPTURES_DIR) {
 				await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/deconnexion-non-confirmee.png` });
 			}
-			// Un essai muet de plus : l'avis reste.
-			await page.waitForTimeout(6_000);
-			await expect(page.getByTestId('logout-screen-unconfirmed')).toBeVisible();
 
-			// Le serveur revient : un nouvel essai aboutit seul.
-			await page.unrouteAll({ behavior: 'ignoreErrors' });
-			await expect(page).toHaveURL('/login', { timeout: 40_000 });
+			// La requête gardée en vol aboutit : Kesh va seul à la connexion, session fermée.
+			repondre();
+			await expect(page).toHaveURL('/login');
 			await page.goto('/accounts');
 			await expect(page).toHaveURL(/\/login\?next=/);
 		});
 	}
+
+	test('serveur en échec, puis revenu : « Réessayer » ferme la session', async ({ page }) => {
+		await connexion(page);
+		await page.route('**/api/v1/auth/logout', (route) => route.abort());
+		await seDeconnecter(page);
+		await expect(page.getByTestId('logout-screen-unconfirmed')).toBeVisible();
+		await page.unrouteAll({ behavior: 'wait' });
+		await page.getByTestId('logout-screen-retry').click();
+		await expect(page).toHaveURL('/login');
+		await page.goto('/accounts');
+		await expect(page).toHaveURL(/\/login\?next=/);
+	});
+
+	test('recharger l’avis le garde, sans ramener les comptes', async ({ page }) => {
+		await connexion(page);
+		await page.goto('/accounts');
+		await page.route('**/api/v1/auth/logout', (route) => route.abort());
+		await seDeconnecter(page);
+		await expect(page.getByTestId('logout-screen-unconfirmed')).toBeVisible();
+		await page.reload();
+		await expect(page).toHaveURL('/login?reason=logout_unconfirmed');
+		await expect(page.getByTestId('login-logout-unconfirmed')).toBeVisible();
+		await expect(page.getByTestId('account-table')).toHaveCount(0);
+	});
 
 	test('l’autre onglet quitte aussi ses données', async ({ page, context }) => {
 		await connexion(page);
@@ -182,7 +208,7 @@ test.describe('Déconnexion', () => {
 		await expect(autre.getByTestId('account-table')).toHaveCount(0);
 	});
 
-	test('connexion dans un autre onglet pendant les essais → la session neuve reste', async ({
+	test('connexion dans un autre onglet pendant l’avis → la session neuve reste', async ({
 		page,
 		context,
 	}) => {
@@ -198,10 +224,9 @@ test.describe('Déconnexion', () => {
 		await autre.fill('#password', 'admin123');
 		await autre.click('button[type="submit"]');
 		await expect(autre).toHaveURL('/');
-		await expect(page.getByTestId('logout-screen-retrying')).toHaveCount(0);
+		await expect(page.getByTestId('logout-screen-retry')).toHaveCount(0);
 
 		await page.unrouteAll({ behavior: 'ignoreErrors' });
-		await page.waitForTimeout(7_000);
 		await autre.goto('/accounts');
 		await expect(autre.getByTestId('account-table')).toBeVisible();
 	});

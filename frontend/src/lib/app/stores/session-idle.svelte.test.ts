@@ -72,17 +72,6 @@ function key(k: string): number | null {
 async function advance(ms: number) {
 	await vi.advanceTimersByTimeAsync(ms);
 }
-/**
- * L'onglet se réveille à `t`, minuterie arrêtée : la fermeture attend une seconde les messages des
- * autres onglets (Story 123-1). Rend la main une fois ce sursis passé.
- */
-function reveilSansMinuterie(t: number) {
-	vi.clearAllTimers();
-	vi.setSystemTime(t);
-	window.dispatchEvent(new FocusEvent('focus'));
-	expect(fetchMock).not.toHaveBeenCalled();
-	vi.setSystemTime(t + 1_000);
-}
 function startAtLogin() {
 	sessionIdle.start({ idleTimeoutMinutes: N, idleExpiresIn: N * 60 });
 }
@@ -227,7 +216,8 @@ describe('session-idle — l’échéance (3, 3 bis, 4)', () => {
 		const avant = key(KEY_LAST_ACTIVITY);
 		// Minuterie arrêtée (onglet en arrière-plan, veille) : seul l'événement
 		// observe l'échéance ; les écouteurs restent posés.
-		reveilSansMinuterie(W + 500);
+		vi.clearAllTimers();
+		vi.setSystemTime(W + 500);
 		fire('keydown');
 		await advance(0);
 		expect(key(KEY_LAST_ACTIVITY)).toBe(avant);
@@ -585,7 +575,7 @@ describe('session-idle — stop() retire chacun des onze écouteurs (10)', () =>
 	for (const [nom, geste] of gestes) {
 		it(`${nom} : témoin sans stop() ⇒ fermeture`, async () => {
 			startAtLogin();
-			reveilSansMinuterie(W + 5_000);
+			vi.setSystemTime(W + 5_000);
 			geste();
 			await advance(0);
 			expect(fetchMock).toHaveBeenCalledWith('/api/v1/auth/logout', expect.anything());
@@ -720,33 +710,6 @@ describe('session-idle — activité d’un onglet sans localStorage (#904)', ()
 		expect(key(KEY_LAST_ACTIVITY)).toBe(W - 5_000);
 	});
 
-	it.each([
-		['par la minuterie', false, 1_000],
-		['par le retour sur l’onglet', true, 500],
-	])('onglet gelé, réveillé %s avant le message : la fermeture attend', async (_nom, retour, attente) => {
-		startAtLogin();
-		await advance(10_000);
-		vi.setSystemTime(W + 50_000);
-		if (retour) window.dispatchEvent(new FocusEvent('focus'));
-		await advance(attente);
-		expect(leaveMock).not.toHaveBeenCalled();
-		recevoir({ activityAt: W - 5_000 });
-		await advance(2_000);
-		expect(leaveMock).not.toHaveBeenCalled();
-		expect(key(KEY_LAST_ACTIVITY)).toBe(W - 5_000);
-	});
-
-	it('onglet gelé, aucun message : fermé au tic suivant, un geste n’y change rien', async () => {
-		startAtLogin();
-		await advance(10_000);
-		vi.setSystemTime(W + 50_000);
-		await advance(1_000);
-		fire('keydown');
-		expect(leaveMock).not.toHaveBeenCalled();
-		await advance(1_000);
-		expect(leaveMock).toHaveBeenCalledExactlyOnceWith(N);
-	});
-
 	// Story 123-1 — plus aucun chiffre à l'écran, même si le serveur ne répond pas.
 	it('à l’échéance, la page disparaît avant toute réponse du serveur', async () => {
 		fetchMock.mockReturnValue(new Promise(() => {}));
@@ -756,6 +719,17 @@ describe('session-idle — activité d’un onglet sans localStorage (#904)', ()
 		expect(replaceMock).not.toHaveBeenCalled();
 		await advance(2_000);
 		expect(replaceMock).toHaveBeenCalledWith(`/login?reason=idle&minutes=${N}`);
+	});
+
+	it.each([
+		['une touche', () => fire('keydown')],
+		['« Continuer ma session »', () => sessionIdle.stayActive()],
+	])('échéance passée entre deux tics, onglet jamais gelé : %s ferme aussitôt', async (_nom, geste) => {
+		startAtLogin();
+		await advance(W - 1_000);
+		vi.setSystemTime(W + 400); // le tic de l'échéance n'est pas encore passé
+		geste();
+		expect(leaveMock).toHaveBeenCalledExactlyOnceWith(N);
 	});
 
 	it('ni valeur illisible, ni passé, ni futur, ni session échue ranimée', async () => {
@@ -889,7 +863,8 @@ describe('session-idle — toute activité, et « Continuer ma session », l’e
 		vi.setSystemTime(T0);
 		startAtLogin();
 		const avant = key(KEY_LAST_ACTIVITY);
-		reveilSansMinuterie(T0 + W + 500);
+		vi.clearAllTimers();
+		vi.setSystemTime(T0 + W + 500);
 		sessionIdle.stayActive();
 		await advance(0);
 		expect(key(KEY_LAST_ACTIVITY)).toBe(avant);

@@ -31,14 +31,6 @@
 					"Le serveur n'a pas confirmé la déconnexion : votre session peut être encore ouverte dans ce navigateur. Reconnectez-vous, puis déconnectez-vous de nouveau.",
 				)}
 			</p>
-			{#if authState.logoutRetrying}
-				<p data-testid="logout-screen-retrying">
-					{i18nMsg(
-						'logout-retrying',
-						'Kesh essaie encore de fermer la session. Laissez cette page ouverte.',
-					)}
-				</p>
-			{/if}
 		{:else if authState.leaving === 'idle' && authState.idleMinutes === 1}
 			<p>{i18nMsg('login-session-idle-one', "Session fermée après 1 minute d'inactivité.")}</p>
 		{:else if authState.leaving === 'idle' && authState.idleMinutes !== null}
@@ -47,19 +39,27 @@
 					minutes: authState.idleMinutes,
 				})}
 			</p>
-		{:else if authState.leaving === 'waiting'}
-			<p>{i18nMsg('logout-in-progress', 'Déconnexion en cours…')}</p>
-		{:else}
+		{:else if authState.leaving === 'confirmed'}
 			<p>{i18nMsg('logout-session-closed', 'Votre session est fermée.')}</p>
+		{:else}
+			<!-- Rien ne prouve encore que la session est fermée. -->
+			<p>{i18nMsg('logout-in-progress', 'Déconnexion en cours…')}</p>
 		{/if}
 	</div>
 	{#if authState.leaving !== 'waiting'}
-		<Button
-			variant="outline"
-			onclick={() => window.location.replace(authState.leaveUrl)}
-			data-testid="logout-screen-login"
-		>
-			{i18nMsg('logout-open-login', 'Ouvrir la page de connexion')}
-		</Button>
+		<div class="flex flex-wrap justify-center gap-2">
+			{#if authState.canRetryLogout}
+				<Button onclick={() => authState.logoutAndLeave()} data-testid="logout-screen-retry">
+					{i18nMsg('logout-retry', 'Réessayer')}
+				</Button>
+			{/if}
+			<Button
+				variant="outline"
+				onclick={() => window.location.replace(authState.leaveUrl)}
+				data-testid="logout-screen-login"
+			>
+				{i18nMsg('logout-open-login', 'Ouvrir la page de connexion')}
+			</Button>
+		</div>
 	{/if}
 </main>

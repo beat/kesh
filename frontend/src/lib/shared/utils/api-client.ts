@@ -101,7 +101,7 @@ export interface CallOptions {
 }
 
 /** Attend `ms`, ou moins si `signal` annule la requête. */
-export const sleep = (ms: number, signal?: AbortSignal) =>
+const sleep = (ms: number, signal?: AbortSignal) =>
 	new Promise<void>((resolve) => {
 		const timer = setTimeout(resolve, ms);
 		signal?.addEventListener(

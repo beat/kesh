@@ -3258,7 +3258,7 @@ login-session-idle-one = Sessione chiusa dopo 1 minuto di inattività.
 login-logout-unconfirmed = Il server non ha confermato la disconnessione: la sessione potrebbe essere ancora aperta in questo browser. Accedete di nuovo, poi uscite.
 # Story 123-1 (#2321) — la schermata mostrata dopo «Esci».
 logout-in-progress = Disconnessione in corso…
-logout-retrying = Kesh tenta ancora di chiudere la sessione. Lasciate aperta questa pagina.
+logout-retry = Riprova
 logout-session-closed = La vostra sessione è chiusa.
 logout-open-login = Apri la pagina di accesso
 # Story 2067b (#2073) — la casella della pagina di accesso.

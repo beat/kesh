@@ -23,7 +23,7 @@ import { apiHealth } from '$lib/shared/utils/api-health.svelte';
 // déjà ; aucun des modules n'emploie l'autre au niveau supérieur. Story 86-2 : le
 // magasin des activités (`vat-activities.api` → `api-client.ts`) entre dans le même cycle,
 // sans emploi au niveau supérieur non plus.
-import { REQUEST_TIMEOUT_MS, sleep, tryRefresh } from '$lib/shared/utils/api-client';
+import { REQUEST_TIMEOUT_MS, tryRefresh } from '$lib/shared/utils/api-client';
 
 /**
  * Story 123-1 (#2321) — attente de la réponse du serveur à « Se déconnecter ». Au-delà,
@@ -34,11 +34,6 @@ export const LOGOUT_CONFIRM_TIMEOUT_MS = 10_000;
 
 /** La page de connexion après une déconnexion que le serveur n'a pas confirmée (#2321). */
 export const LOGOUT_UNCONFIRMED_URL = '/login?reason=logout_unconfirmed';
-
-/** Pause entre deux essais de déconnexion, une fois l'avis affiché (#2321). */
-export const LOGOUT_RETRY_MS = 5_000;
-/** Essais de déconnexion au plus après l'avis ; au-delà, seul le bouton reste. */
-export const LOGOUT_MAX_RETRIES = 120;
 
 /** `POST /api/v1/auth/logout` (cookies joints par le navigateur) : `true` si le serveur confirme. */
 function sendLogout(signal: AbortSignal): Promise<boolean> {
@@ -56,9 +51,10 @@ function sendLogout(signal: AbortSignal): Promise<boolean> {
 
 /**
  * L'écran qui remplace la page quand cet onglet quitte Kesh : attente du serveur, déconnexion
- * confirmée ou non, session fermée pour inactivité.
+ * confirmée ou non, session fermée pour inactivité, ou page quittée après l'annonce d'un autre
+ * onglet. Seul `confirmed` dit que la session est fermée : le serveur l'a répondu à cet onglet.
  */
-export type Leaving = 'waiting' | 'unconfirmed' | 'confirmed' | 'idle';
+export type Leaving = 'waiting' | 'unconfirmed' | 'confirmed' | 'idle' | 'elsewhere';
 
 /**
  * Story 123-1 (#1180, #1182) — pourquoi un onglet a émis `auth-change`. Lu seulement par un
@@ -125,12 +121,17 @@ let _hydrated = false;
 let _leaving = $state<Leaving | null>(null);
 /** La page de connexion où mène ce départ. */
 let _leaveUrl = $state('/login');
-/** Vrai tant que la déconnexion non confirmée est encore tentée. */
-let _logoutRetrying = $state(false);
+/** Vrai quand l'avis peut proposer « Réessayer ». */
+let _canRetryLogout = $state(false);
 /** La durée d'inactivité à dire (minutes), `null` si elle est inconnue. */
 let _idleMinutes = $state<number | null>(null);
-/** La déconnexion en cours : sa première requête, et de quoi arrêter toute tentative. */
+/** La dernière déconnexion demandée : sa réponse, et de quoi la couper. */
 let _logout: { answer: Promise<boolean>; stop: AbortController } | null = null;
+/**
+ * Vrai dès qu'une identité a été posée ; `hydrate()` ne le remet jamais à faux. L'identité du
+ * moment ne suffit pas : elle est déjà nulle pendant que le renouvellement s'attend.
+ */
+let _pageOpen = false;
 /** Compte les messages `auth-change` reçus : seul le dernier peut faire quitter la page. */
 let _authMessages = 0;
 
@@ -139,40 +140,6 @@ function leaveTo(state: Leaving, url: string): void {
 	_leaving = state;
 	_leaveUrl = url;
 	window.location.replace(url);
-}
-
-/**
- * Story 123-1 (#2321) — la déconnexion non confirmée à temps, tentée jusqu'au bout : la
- * première requête reste en vol, et une nouvelle part toutes les `LOGOUT_RETRY_MS`. Rend
- * `true` dès que le serveur confirme, `false` quand il n'y a plus rien à tenter.
- *
- * ⚠️ Un nouvel essai porte les cookies **du moment**. Une connexion faite dans un autre onglet
- * arrête donc tout (`auth-change`), réponse en vol comprise, qui effacerait les cookies neufs ;
- * sans `BroadcastChannel`, qui la dirait, aucun nouvel essai ne part. Reste l'instant entre la
- * réponse de cette connexion et son annonce : un essai parti là fermerait la session neuve.
- * Le côté sûr : il faut se reconnecter.
- */
-function insistOnLogout({ answer, stop }: NonNullable<typeof _logout>): Promise<boolean> {
-	return new Promise((resolve) => {
-		void answer.then((ok) => {
-			if (ok) resolve(!stop.signal.aborted);
-		});
-		void (async () => {
-			for (let i = 0; authBroadcast !== null && i < LOGOUT_MAX_RETRIES; i++) {
-				await sleep(LOGOUT_RETRY_MS, stop.signal);
-				if (stop.signal.aborted) return resolve(false);
-				const attempt = new AbortController();
-				const cut = () => attempt.abort();
-				stop.signal.addEventListener('abort', cut, { once: true });
-				const deadline = setTimeout(cut, REQUEST_TIMEOUT_MS);
-				const ok = await sendLogout(attempt.signal);
-				clearTimeout(deadline);
-				stop.signal.removeEventListener('abort', cut);
-				if (ok) return resolve(!stop.signal.aborted);
-			}
-			resolve((await answer) && !stop.signal.aborted);
-		})();
-	});
 }
 
 /**
@@ -306,9 +273,9 @@ export const authState = {
 	get leaveUrl(): string {
 		return _leaveUrl;
 	},
-	/** Vrai tant que la déconnexion non confirmée est encore tentée. */
-	get logoutRetrying(): boolean {
-		return _logoutRetrying;
+	/** Vrai quand l'avis peut proposer « Réessayer » : aucune session neuve ouverte ailleurs. */
+	get canRetryLogout(): boolean {
+		return _canRetryLogout;
 	},
 	/** Minutes d'inactivité à dire dans l'état `idle` ; `null` si elles sont inconnues. */
 	get idleMinutes(): number | null {
@@ -395,6 +362,7 @@ export const authState = {
 			username: payload.username,
 			role: payload.role,
 		};
+		_pageOpen = true;
 		_expiresIn = payload.expiresIn;
 		_idleTimeoutMinutes = payload.idleTimeoutMinutes;
 		_idleExpiresIn = payload.idleExpiresIn;
@@ -431,6 +399,7 @@ export const authState = {
 		_restoreHold = null; // Story 36-5
 		_expiresIn = null;
 		_currentUser = null;
+		_pageOpen = false;
 		_idleTimeoutMinutes = undefined;
 		_idleExpiresIn = undefined;
 		_rememberDevice = false; // Story 2067b
@@ -459,6 +428,7 @@ export const authState = {
 		// Story 36-5 — le maintien est levé AVANT la requête : une déconnexion lente ou en
 		// échec ne doit pas le laisser posé.
 		_restoreHold = null;
+		_logout?.stop.abort(); // « Réessayer » : une seule requête à la fois.
 		const stop = new AbortController();
 		const answer = sendLogout(stop.signal);
 		_logout = { answer, stop };
@@ -470,6 +440,7 @@ export const authState = {
 		clearTimeout(deadline);
 		_expiresIn = null;
 		_currentUser = null;
+		_pageOpen = false;
 		_idleTimeoutMinutes = undefined;
 		_idleExpiresIn = undefined;
 		_rememberDevice = false; // Story 2067b
@@ -495,24 +466,26 @@ export const authState = {
 	 * l'assistant (Story 113-1, #2072), et de « Se reconnecter » après une restauration.
 	 *
 	 * Story 123-1 (#2321) — dès le clic, la page fait place à `LogoutScreen` (`leaving`) ; un
-	 * second appel est sans effet. Déconnexion non confirmée : l'avis s'affiche dans la page
-	 * déjà chargée, et la déconnexion reste tentée (`insistOnLogout`). Kesh ne quitte cet écran
-	 * de lui-même que confirmé ; sinon, par le bouton. Une exception vaut « non confirmée ».
+	 * second appel est sans effet, sauf depuis « Réessayer ». Déconnexion non confirmée (une
+	 * exception en est une) : l'avis s'affiche dans la page déjà chargée, et l'adresse devient
+	 * celle de l'avis, sans charger : recharger ne ramène pas les comptes. La requête reste en
+	 * vol ; confirmée même tard, elle mène à `/login`.
 	 */
 	async logoutAndLeave() {
-		if (_leaving !== null) return;
+		if (_leaving !== null && !_canRetryLogout) return;
 		_leaving = 'waiting';
+		_canRetryLogout = false;
 		if (!(await authState.logout().catch(() => false))) {
 			_leaveUrl = LOGOUT_UNCONFIRMED_URL;
 			_leaving = 'unconfirmed';
-			_logoutRetrying = true;
-			const confirmed = _logout !== null && (await insistOnLogout(_logout));
-			_logoutRetrying = false;
-			if (!confirmed) return;
+			window.history.replaceState(window.history.state, '', LOGOUT_UNCONFIRMED_URL);
+			const last = _logout;
+			_canRetryLogout = !last?.stop.signal.aborted;
+			if (!(await last?.answer) || last?.stop.signal.aborted) return;
 			// Les autres onglets ont lu `/me` trop tôt : ils quittent maintenant.
 			broadcastAuthChange('logout');
 		}
-		_logout?.stop.abort();
+		_canRetryLogout = false;
 		leaveTo('confirmed', '/login');
 	},
 
@@ -612,6 +585,7 @@ export const authState = {
 						username: body.username,
 						role: body.role,
 					};
+					_pageOpen = true;
 					_expiresIn = body.expiresIn;
 					// Story v0172-session — affectation directe, sans `login()` :
 					// les champs d'inactivité transitent aussi.
@@ -720,9 +694,13 @@ authBroadcast?.addEventListener('message', (event) => {
 		// s'applique ici comme partout.
 		const cause: unknown = event.data.cause;
 		// #2321 — cet onglet quitte Kesh : il ne reprend aucune identité. Une session neuve, ouverte
-		// ailleurs, arrête ses essais de déconnexion ; un message sans cause peut en être une.
+		// ailleurs, coupe sa déconnexion en vol, dont la réponse effacerait les cookies neufs, et
+		// retire « Réessayer », qui la fermerait ; un message sans cause peut en être une.
 		if (_leaving !== null) {
-			if (cause !== 'logout' && cause !== 'expired') _logout?.stop.abort();
+			if (cause !== 'logout' && cause !== 'expired') {
+				_logout?.stop.abort();
+				_canRetryLogout = false;
+			}
 			return;
 		}
 		if (cause === 'expired' && authState.restoreHold) return;
@@ -730,16 +708,15 @@ authBroadcast?.addEventListener('message', (event) => {
 		// il reste : cette session-là s'éteindra avec la restauration.
 		if (cause === 'login' && _restoreHold?.reading) _restoreHold = null;
 		_hydrated = false;
-		const wasOpen = _currentUser !== null;
 		const message = ++_authMessages;
 		void authState.hydrate().then(() => {
 			// Story 123-1 — la session est morte au serveur : la page ne garde pas ses chiffres à
 			// l'écran. Non : si elle vit encore, si `/me` n'a pas répondu (l'identité reste), si un
 			// message plus récent est arrivé (session neuve), ni sous maintien de restauration (le
-			// compte rendu se lit). La page de connexion n'a pas d'identité : elle ne part jamais.
-			if (!wasOpen || _currentUser !== null || message !== _authMessages) return;
+			// compte rendu se lit). Une page qui n'a jamais eu d'identité (connexion) ne part pas.
+			if (!_pageOpen || _currentUser !== null || message !== _authMessages) return;
 			if (_leaving !== null || authState.restoreHold) return;
-			leaveTo('confirmed', cause === 'expired' ? '/login?reason=session_expired' : '/login');
+			leaveTo('elsewhere', cause === 'expired' ? '/login?reason=session_expired' : '/login');
 		});
 	}
 });

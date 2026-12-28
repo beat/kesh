@@ -242,6 +242,7 @@ describe('layout racine — l’écran de départ', () => {
 		vi.useRealTimers();
 		vi.unstubAllGlobals();
 		document.body.innerHTML = '';
+		window.history.replaceState(null, '', '/');
 	});
 
 	it('serveur entièrement muet : attente, puis avis ; plus rien de la page ni du suivi', async () => {
@@ -266,8 +267,13 @@ describe('layout racine — l’écran de départ', () => {
 		expect(getByTestId('logout-screen-unconfirmed').textContent).toContain(
 			"Le serveur n'a pas confirmé la déconnexion",
 		);
-		expect(getByTestId('logout-screen-retrying').textContent).toContain('Laissez cette page ouverte');
 		expect(replace).not.toHaveBeenCalled();
+		getByTestId('logout-screen-retry').click();
+		flush();
+		expect(getByTestId('logout-screen').textContent).toContain('Déconnexion en cours…');
+		await vi.advanceTimersByTimeAsync(20_000);
+		flush();
+		expect(getByTestId('logout-screen-retry').textContent).toContain('Réessayer');
 		getByTestId('logout-screen-login').click();
 		expect(replace).toHaveBeenCalledWith('/login?reason=logout_unconfirmed');
 	});
@@ -286,7 +292,7 @@ describe('layout racine — l’écran de départ', () => {
 	it.each([
 		[15, "Session fermée après 15 minutes d'inactivité."],
 		[1, "Session fermée après 1 minute d'inactivité."],
-		[null, 'Votre session est fermée.'],
+		[null, 'Déconnexion en cours…'],
 	])('inactivité (%s) : la page disparaît, l’écran le dit', async (minutes, texte) => {
 		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ db: true }) }));
 		const { neuf, replace, flush, partie, getByTestId } = await page();
