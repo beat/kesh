@@ -70,12 +70,12 @@
 		lineToPayload,
 		monthOf,
 		planDifferenceLine,
-		rateIndicator,
 		syncDerivedChf,
 		takeExpectedAfcRate,
 		type CompanyRate,
 		type LineForeign
 	} from './fx-lines';
+	import { rateIndicatorLabel } from './fx-display';
 	import { foreignProblemMessage, fxRefusalMessage, isFxRefusalCode, refusalLine } from './fx-refusals';
 	import { createRateLookupCache, type LookupResult, type RateLookupCache } from './rate-lookup';
 	import { debounce } from './debounce';
@@ -903,17 +903,7 @@
 	/** Le libellé de l'indicateur du cours d'une ligne. */
 	function indicatorLabel(index: number): string {
 		const f = lines[index].foreign;
-		if (!f) return '';
-		const ind = rateIndicator(f);
-		if (ind.kind === 'afc') return i18nMsg('journal-entries-fx-indicator-afc', 'AFC');
-		if (ind.kind === 'saisi') {
-			return ind.source === null
-				? i18nMsg('journal-entries-fx-indicator-saisi', 'cours saisi')
-				: i18nMsg('journal-entries-fx-indicator-saisi-source', 'cours saisi ({ $source })', {
-						source: ind.source
-					});
-		}
-		return i18nMsg('journal-entries-fx-indicator-manual', 'manuel');
+		return f ? rateIndicatorLabel(f) : '';
 	}
 
 	/** La mention du cours de la société sous le champ, et son ↑ (D9, U1). */

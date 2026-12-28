@@ -128,9 +128,10 @@ export function foreignChf(f: LineForeign): { ok: true; value: Big } | { ok: fal
 /**
  * Pose sur `line` le CHF dérivé de sa partie en devise : `debit` ou `credit`
  * (selon `side`) au centime, l'autre vide ; les deux vides si le CHF n'est pas
- * calculable. Sans effet sur une ligne CHF.
+ * calculable. Sans effet sur une ligne CHF. Partagée par la grille d'écriture,
+ * l'assistant de conversion et les grilles des soldes d'ouverture.
  */
-export function syncDerivedChf<T extends FxLineLike>(line: T): T {
+export function syncDerivedChf<T extends Pick<FxLineLike, 'debit' | 'credit' | 'foreign'>>(line: T): T {
 	const f = line.foreign;
 	if (!f) return line;
 	const r = foreignChf(f);
@@ -458,7 +459,7 @@ export type DifferenceLinePlan =
 	  };
 
 /** Un compte de différence de change utilisable (actif, imputable, charge ou produit, en CHF). */
-function usableFxAccount(accounts: AccountResponse[], id: number): boolean {
+export function usableFxAccount(accounts: AccountResponse[], id: number): boolean {
 	const a = accounts.find((x) => x.id === id);
 	return (
 		a !== undefined &&

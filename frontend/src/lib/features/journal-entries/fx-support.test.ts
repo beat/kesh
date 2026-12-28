@@ -19,7 +19,7 @@ import { fxRefusalMessage, refusalEntry, refusalLine } from './fx-refusals';
 import { canDeleteEntry, editRefusalOutcome } from './form-helpers';
 import { newForeign } from './fx-lines';
 import { conversionField, planConversion, type ConversionColumn } from './conversion';
-import { foreignLineLabel } from './fx-display';
+import { foreignLineLabel, rateIndicatorLabel } from './fx-display';
 import type { EditPermission } from './journal-entries.types';
 
 function acc(o: Partial<AccountResponse>): AccountResponse {
@@ -380,5 +380,17 @@ describe('affichage (AC-3)', () => {
 		);
 		expect(foreignLineLabel({ currency: 'EUR', amount: '0', rate: '0.95', rateSource: 'revaluation' })).toContain('réévaluation');
 		expect(foreignLineLabel({ currency: 'EUR', amount: '1.2345', rate: '1', rateSource: 'manual' })).toBe('EUR 1.2345 × 1 · manuel');
+	});
+	it('indicateur du cours, le même dans le formulaire et dans l’assistant Conversion (#1322)', () => {
+		const ligne = (source: string | null, rate = '0.9') => ({
+			...newForeign('USD', 'debit'),
+			rate,
+			company: source === null ? null : { rate: '0.90', source, month: '2026-03-01' },
+		});
+		expect(rateIndicatorLabel(ligne('afc'))).toBe('AFC');
+		expect(rateIndicatorLabel(ligne('manual'))).toBe('cours saisi');
+		expect(rateIndicatorLabel(ligne('ecb'))).toBe('cours saisi (ecb)');
+		expect(rateIndicatorLabel(ligne('afc', '0.91'))).toBe('manuel');
+		expect(rateIndicatorLabel(ligne(null))).toBe('manuel');
 	});
 });

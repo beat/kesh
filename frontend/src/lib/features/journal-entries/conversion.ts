@@ -23,7 +23,7 @@ import { accountCurrency, type AccountResponse } from '$lib/features/accounts/ac
 import { fxAccountsFor, type FxAccountsOrigin } from '$lib/features/accounts/fx-accounts';
 import type { CompanyJson } from '$lib/features/settings/settings.types';
 import { computeChf, readForeignAmount, readRate } from './fx';
-import { foreignChf, rateSourceToSend, type LineForeign } from './fx-lines';
+import { foreignChf, rateSourceToSend, usableFxAccount, type LineForeign } from './fx-lines';
 import { journalAmountReader } from './balance';
 import type { CreateJournalEntryLineRequest, CreateJournalEntryRequest } from './journal-entries.types';
 
@@ -105,18 +105,6 @@ function accountOf(ctx: ConversionContext, id: number | null): AccountResponse |
 	return id === null ? undefined : ctx.accounts.find((a) => a.id === id);
 }
 
-/** Un compte de différence de change utilisable (comme le bouton d'écart). */
-function usableFxAccount(ctx: ConversionContext, id: number): boolean {
-	const a = accountOf(ctx, id);
-	return (
-		a !== undefined &&
-		a.active &&
-		a.postable &&
-		(a.accountType === 'Expense' || a.accountType === 'Revenue') &&
-		accountCurrency(a) === null
-	);
-}
-
 /** La date tombe dans un exercice ouvert. */
 function inOpenFiscalYear(ctx: ConversionContext, date: string): boolean {
 	return ctx.openFiscalYears.some((fy) => fy.startDate <= date && date <= fy.endDate);
@@ -192,7 +180,7 @@ export function planConversion(
 			blockers.push('pair-invalid');
 		} else {
 			pairOrigin = pair.origin;
-			if (!usableFxAccount(ctx, pair.gain) || !usableFxAccount(ctx, pair.loss)) blockers.push('pair-invalid');
+			if (!usableFxAccount(ctx.accounts, pair.gain) || !usableFxAccount(ctx.accounts, pair.loss)) blockers.push('pair-invalid');
 		}
 	}
 

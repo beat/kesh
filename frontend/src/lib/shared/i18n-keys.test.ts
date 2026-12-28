@@ -2081,7 +2081,8 @@ const ATTENDU = {
 	// Lot 2B de l'epic de solde : + 4 (#2016, trois motifs « compte gelé » ; #2018, la ligne sans case) ;
 	// **6738**, relevé par la garde (« expected 6738 to be 6734 »).
 	// Reprise du lot 2B dans l'Epic 122 : les deux côtés gardés, 6765 + 4 = **6769**.
-	sitesTotal: 6769,
+	// Lot 5D de l'epic de solde : − 4 (#1322, l'indicateur du cours écrit une seule fois) = **6765**, relevé par la garde.
+	sitesTotal: 6765,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
