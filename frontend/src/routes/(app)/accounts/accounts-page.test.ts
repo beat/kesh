@@ -70,6 +70,9 @@ const vat = vi.hoisted(() => ({ codes: vi.fn(), settings: vi.fn() }));
 vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: (date?: string) => vat.codes(date) }));
 vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({ getVatSettings: () => vat.settings() }));
 
+// #1706 — l'avis des groupes à corriger lit les comptes bancaires.
+vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({ listBankAccounts: () => Promise.resolve([]) }));
+
 import Page from './+page.svelte';
 import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
 
@@ -1021,5 +1024,16 @@ describe('impression et export du plan', () => {
 			expect((screen.getByTestId('account-print-pdf-button') as HTMLButtonElement).disabled).toBe(false),
 		);
 		expect(screen.getByTestId('account-row-6500')).toBeTruthy();
+	});
+});
+
+describe('groupes à corriger (#1706)', () => {
+	it('un groupe resté postable est nommé au-dessus du plan', async () => {
+		fetchAccountsMock.mockResolvedValue([
+			account({ id: 1, number: '65', name: 'Administration' }),
+			account({ id: 2, number: '6500', parentId: 1 }),
+		]);
+		render(Page);
+		expect((await screen.findByTestId('accounts-plan-anomalies')).textContent).toContain('65 Administration est resté postable');
 	});
 });
