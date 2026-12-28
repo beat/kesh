@@ -1575,10 +1575,12 @@ pub async fn list(
     limit: i64,
     offset: i64,
 ) -> Result<(Vec<PaymentBatch>, i64), DbError> {
+    // Le total et la page se lisent dans une transaction : une seule vue des livres (#749).
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
     let total: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM payment_batches WHERE company_id = ?")
             .bind(company_id)
-            .fetch_one(pool)
+            .fetch_one(&mut *tx)
             .await
             .map_err(map_db_error)?;
     let items = sqlx::query_as::<_, PaymentBatch>(&format!(
@@ -1588,9 +1590,10 @@ pub async fn list(
     .bind(company_id)
     .bind(limit)
     .bind(offset)
-    .fetch_all(pool)
+    .fetch_all(&mut *tx)
     .await
     .map_err(map_db_error)?;
+    tx.commit().await.map_err(map_db_error)?;
     Ok((items, total))
 }
 

@@ -435,7 +435,9 @@ pub async fn list_filtered(
     if let Some(m) = &motif {
         count = count.bind(m).bind(m).bind(m);
     }
-    let total: i64 = count.fetch_one(pool).await.map_err(map_db_error)?;
+    // Le total et la page se lisent dans une transaction : une seule vue des livres (#749).
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
+    let total: i64 = count.fetch_one(&mut *tx).await.map_err(map_db_error)?;
 
     // Story 96-9 (#1879) — le lot d'une ligne non libérée (`OPEN_BATCH_LINE_SQL`, écrit
     // une seule fois), en sous-requête corrélée de la liste SELECT ; même forme que
@@ -459,9 +461,10 @@ pub async fn list_filtered(
     let items = q
         .bind(limit)
         .bind(offset)
-        .fetch_all(pool)
+        .fetch_all(&mut *tx)
         .await
         .map_err(map_db_error)?;
+    tx.commit().await.map_err(map_db_error)?;
 
     Ok((items, total))
 }

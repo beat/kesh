@@ -276,9 +276,11 @@ pub async fn list_by_company_paginated(
     let mut count_qb: QueryBuilder<sqlx::MySql> =
         QueryBuilder::new("SELECT COUNT(*) FROM products");
     push_where_clauses(&mut count_qb, company_id, &query);
+    // Le total et la page se lisent dans une transaction : une seule vue des livres (#749).
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
     let total: i64 = count_qb
         .build_query_scalar()
-        .fetch_one(pool)
+        .fetch_one(&mut *tx)
         .await
         .map_err(map_db_error)?;
 
@@ -299,9 +301,10 @@ pub async fn list_by_company_paginated(
 
     let items: Vec<Product> = items_qb
         .build_query_as()
-        .fetch_all(pool)
+        .fetch_all(&mut *tx)
         .await
         .map_err(map_db_error)?;
+    tx.commit().await.map_err(map_db_error)?;
 
     Ok(ProductListResult {
         items,

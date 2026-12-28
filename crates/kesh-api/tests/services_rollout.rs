@@ -59,6 +59,7 @@ use serde_json::Value;
 use sqlx::MySqlPool;
 
 use common::lecture_seule::{lecture_seule, pool_lecture_seule};
+use common::relais::{Geste, relais};
 
 const TEST_JWT_SECRET: &[u8] = b"test-secret-32-bytes-minimum-test-secret-padding";
 const TEST_ADMIN_PASSWORD: &str = "e2e-test-admin-password";
@@ -1484,10 +1485,14 @@ async fn ac11_b_aucune_lecture_d_une_autre_societe(pool: MySqlPool) {
         ..Default::default()
     };
     match factures::echeances(&acces, &lecture, demande).await {
-        Ok(e) if e.page.total == 0 && e.page.items.is_empty() => {}
+        Ok(e)
+            if e.page.total == 0
+                && e.page.items.is_empty()
+                && (e.resume.unpaid_count, e.resume.overdue_count) == (0, 0)
+                && (e.resume.unpaid_total + e.resume.overdue_total).is_zero() => {}
         autre => echecs.push(format!(
             "AC12 (b) factures::echeances : {:?}",
-            autre.map(|e| e.page.total)
+            autre.map(|e| (e.page.total, e.resume))
         )),
     }
     match factures_fournisseur::lister(&acces, &lecture, DemandeListeFacturesFournisseur::default())
@@ -1498,6 +1503,84 @@ async fn ac11_b_aucune_lecture_d_une_autre_societe(pool: MySqlPool) {
             "AC12 (b) factures_fournisseur::lister : {:?}",
             autre.map(|p| p.total)
         )),
+    }
+    assert!(echecs.is_empty(), "{}", echecs.join("\n"));
+}
+
+/// #749, O1 — le total et la page d'une liste sortent d'**une** vue des livres :
+/// une écriture validée entre les deux lectures ne les fait pas diverger. Le
+/// relais l'intercale juste avant la lecture de la page (`ORDER BY`) ; elle sort
+/// la ligne du filtre, si bien qu'une lecture hors transaction rend un total de 1
+/// et une page vide.
+///
+/// Limite : la recherche par mots (`MATCH … AGAINST`) n'est pas couverte. L'index
+/// plein texte ne suit pas la vue de la transaction : un libellé changé entre les
+/// deux lectures sort encore de la page (constaté sur les écritures).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn total_et_page_d_une_seule_vue(pool: MySqlPool) {
+    const MARQUEURS: &[&str] = &["SELECT COUNT(*)", "ORDER BY"];
+    let livres = poser_livres(&pool).await;
+    let acces = mcp_societe(livres.s.company_id, livres.s.admin_user_id, &TOUTES);
+    let mut echecs = Vec::new();
+    for (liste, sql) in [
+        (
+            "ecritures",
+            "UPDATE journal_entries SET entry_date = '2020-01-01'",
+        ),
+        ("contacts", "UPDATE contacts SET is_client = FALSE"),
+        ("factures", "UPDATE invoices SET date = '2020-01-01'"),
+        (
+            "fournisseur",
+            "UPDATE supplier_invoices SET supplier_invoice_number = 'XX'",
+        ),
+    ] {
+        let r = relais(&pool, MARQUEURS, Geste::Intercaler(sql)).await;
+        let lecture = Lecture::new(r.pool.clone(), kesh_api::horloge::horloge_de_test());
+        let rendu = match liste {
+            "ecritures" => {
+                let d = DemandeListeEcritures {
+                    date_from: Some("2026-01-01".into()),
+                    ..Default::default()
+                };
+                ecritures::lister(&acces, &lecture, d)
+                    .await
+                    .map(|p| (p.total, p.items.len()))
+            }
+            "contacts" => {
+                let d = DemandeListeContacts {
+                    is_client: Some(true),
+                    ..Default::default()
+                };
+                carnet::lister(&acces, &lecture, d)
+                    .await
+                    .map(|p| (p.page.total, p.page.items.len()))
+            }
+            "factures" => {
+                let d = DemandeListeFactures {
+                    date_from: NaiveDate::from_ymd_opt(2026, 1, 1),
+                    ..Default::default()
+                };
+                factures::lister(&acces, &lecture, d)
+                    .await
+                    .map(|l| (l.page.total, l.page.items.len()))
+            }
+            _ => {
+                let d = DemandeListeFacturesFournisseur {
+                    recherche: Some("FF-1".into()),
+                    ..Default::default()
+                };
+                factures_fournisseur::lister(&acces, &lecture, d)
+                    .await
+                    .map(|p| (p.total, p.items.len()))
+            }
+        };
+        if !r.joue() {
+            echecs.push(format!("{liste} : montage, rien d'intercalé"));
+        }
+        match rendu {
+            Ok((total, lignes)) if total > 0 && total == lignes as i64 => {}
+            autre => echecs.push(format!("{liste} : (total, lignes) = {autre:?}")),
+        }
     }
     assert!(echecs.is_empty(), "{}", echecs.join("\n"));
 }
@@ -2330,6 +2413,27 @@ async fn ac324b_d_e_f_l_echeancier_par_la_route(pool: MySqlPool) {
             sans["summary"], payees["summary"]
         ));
     }
+    // #749, B2 — le résumé suit les filtres de la page, sauf `paymentStatus`.
+    for (filtre, ouvertes, reste, echues) in [
+        ("search=Delta".to_string(), 1, dec!(324.30), 1),
+        (format!("contactId={}", f.clients[0]), 1, dec!(166.20), 1),
+        ("dateFrom=2021-02-10".into(), 2, dec!(756.70), 1),
+        ("dateTo=2021-02-10".into(), 2, dec!(598.60), 1),
+        ("dueBefore=2021-05-31".into(), 2, dec!(490.50), 2),
+    ] {
+        let chemin = format!("/api/v1/invoices/due-dates?{filtre}");
+        let (_, corps) = get_json(&app, &jwt, &chemin).await;
+        let resume = &corps["summary"];
+        let total: Option<Decimal> = resume["unpaidTotal"].as_str().and_then(|t| t.parse().ok());
+        if resume["unpaidCount"] != ouvertes
+            || resume["overdueCount"] != echues
+            || total != Some(reste)
+        {
+            echecs.push(format!(
+                "résumé {chemin} : attendu {ouvertes} pour {reste}, {echues} échue(s) ; rendu {resume}"
+            ));
+        }
+    }
     // T1 (ii) — au service, demande vide, contexte MCP `InvoicesRead` : le tri
     // par défaut (`DueDate`, `Asc`) sur les impayées.
     let lecture = Lecture::new(pool.clone(), kesh_api::horloge::horloge_de_test());
@@ -2586,6 +2690,24 @@ async fn ac324b_a_les_refus_de_la_liste_et_de_l_echeancier(pool: MySqlPool) {
             Some(LIMIT),
         ),
         (
+            "ordre limit avant search",
+            DemandeListeFactures {
+                limit: Some(0),
+                search: a_fois(101),
+                ..l()
+            },
+            Some(LIMIT),
+        ),
+        (
+            "ordre offset avant search",
+            DemandeListeFactures {
+                offset: Some(-1),
+                search: a_fois(101),
+                ..l()
+            },
+            Some(OFFSET),
+        ),
+        (
             "ordre offset avant status",
             DemandeListeFactures {
                 offset: Some(-1),
@@ -2833,6 +2955,53 @@ async fn ac324b_a_les_refus_de_la_liste_et_de_l_echeancier(pool: MySqlPool) {
                 ..e()
             },
             Some(DB_TO),
+        ),
+        (
+            "ordre limit avant offset",
+            DemandeEcheances {
+                limit: Some(0),
+                offset: Some(-1),
+                ..e()
+            },
+            Some(LIMIT),
+        ),
+        (
+            "ordre limit avant search",
+            DemandeEcheances {
+                limit: Some(0),
+                search: a_fois(101),
+                ..e()
+            },
+            Some(LIMIT),
+        ),
+        (
+            "ordre offset négatif avant search",
+            DemandeEcheances {
+                offset: Some(-1),
+                search: a_fois(101),
+                ..e()
+            },
+            Some(OFFSET),
+        ),
+        (
+            "ordre search avant dates",
+            DemandeEcheances {
+                search: a_fois(101),
+                date_from: jour(2021, 2, 2),
+                date_to: jour(2021, 2, 1),
+                ..e()
+            },
+            Some(SEARCH),
+        ),
+        (
+            "ordre plafond avant dates",
+            DemandeEcheances {
+                offset: Some(1_000_001),
+                date_from: jour(2021, 2, 2),
+                date_to: jour(2021, 2, 1),
+                ..e()
+            },
+            Some(PLAFOND),
         ),
         (
             "ordre plafond avant search",
