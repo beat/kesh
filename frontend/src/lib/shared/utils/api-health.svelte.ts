@@ -36,6 +36,35 @@ let _epoch = 0;
 /** Intervalle entre 2 pings `/health` pendant l'état dégradé (5 secondes). */
 export const HEALTH_POLL_INTERVAL_MS = 5000;
 
+/** Le corps de `/health`, lu sans confiance : chaque réglage juge sa valeur. */
+interface HealthBody {
+	db?: unknown;
+	version?: unknown;
+	forgotPasswordEnabled?: unknown;
+	smtpConfigured?: unknown;
+	rememberDeviceEnabled?: unknown;
+	passwordMinLength?: unknown;
+}
+
+/**
+ * Applique ce que `/health` dit du serveur (#1513) : la lecture du démarrage
+ * (`+layout.svelte`) et le ping de l'état dégradé posent les mêmes réglages. Le
+ * ping les rafraîchit exprès : un serveur redéployé avec d'autres réglages passe
+ * par un épisode dégradé, et l'écran suit sans rechargement.
+ */
+export function applyHealthBody(body: HealthBody): void {
+	// #159 : la version du binaire qui tourne.
+	appVersion.set(body.version);
+	// Story 2067b (#2073) : la case « Rester connecté sur cet appareil ».
+	featureFlags.setRememberDeviceEnabled(body.rememberDeviceEnabled);
+	// #2069 : longueur minimale des mots de passe.
+	passwordPolicy.setPasswordMinLength(body.passwordMinLength);
+	// Story 17-4d (DD-1/DC9) : le lien « Mot de passe oublié ? » de la connexion.
+	featureFlags.setForgotPasswordEnabled(body.forgotPasswordEnabled);
+	// Story 20-3b2 : l'envoi de factures par e-mail.
+	featureFlags.setSmtpConfigured(body.smtpConfigured);
+}
+
 /**
  * Ping `/health` non-récursif (fetch natif, **pas** `apiClient.get`) pour
  * éviter le retry-during-degraded. Wrappé dans try/catch : toute erreur
@@ -58,29 +87,8 @@ async function pollHealth(capturedEpoch: number): Promise<void> {
 	try {
 		const res = await fetch('/health', { signal: AbortSignal.timeout(2000) });
 		if (!res.ok) return;
-		const body = (await res.json()) as {
-			db?: unknown;
-			version?: unknown;
-			forgotPasswordEnabled?: unknown;
-			smtpConfigured?: unknown;
-			rememberDeviceEnabled?: unknown;
-			passwordMinLength?: unknown;
-		};
-		// #159 : capter la version du binaire backend depuis le même ping
-		// `/health` (DRY — pas d'endpoint ni de fetch dédié).
-		appVersion.set(body.version);
-		// Story 2067b (#2073, S29) : la case « Rester connecté sur cet appareil »
-		// apparaît ou disparaît sans rechargement après un épisode dégradé.
-		featureFlags.setRememberDeviceEnabled(body.rememberDeviceEnabled);
-		// Story 17-4d (DD-1) : même DRY pour le flag recovery (DC9). Le refresh
-		// ici est INTENTIONNEL (Pass 1 BH#9) : après un redéploiement backend qui
-		// change KESH_FEATURE_FORGOT_PASSWORD (et passe par un épisode dégradé),
-		// le lien login se met à jour sans reload.
-		featureFlags.setForgotPasswordEnabled(body.forgotPasswordEnabled);
-		// Story 20-3b2 : même refresh intentionnel pour le flag SMTP.
-		featureFlags.setSmtpConfigured(body.smtpConfigured);
-		// #2069 : même refresh pour la longueur minimale des mots de passe.
-		passwordPolicy.setPasswordMinLength(body.passwordMinLength);
+		const body = (await res.json()) as HealthBody;
+		applyHealthBody(body);
 		if (body.db !== true) return;
 		// Stale check Pass 3 H2 : si l'epoch courant diffère de celui capturé
 		// au scheduling, c'est qu'un cycle clearDegraded→setDegraded s'est
