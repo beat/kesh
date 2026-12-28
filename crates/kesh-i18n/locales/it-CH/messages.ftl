@@ -1101,6 +1101,7 @@ invoices-write-off-button = Saldare il residuo
 invoices-write-off-cancel-button = Annullare il saldo
 invoices-write-off-cancel-confirm = Annullare questo saldo? Una registrazione inversa con la data del saldo sarà registrata nel libro mastro nel suo esercizio, IVA compresa, e l'importo tornerà dovuto. I totali del periodo del saldo cambiano, IVA compresa: se è già stato dichiarato, fate prima bloccare il periodo — l'annullamento sarà allora rifiutato, il che protegge la dichiarazione.
 invoices-write-off-no-vat-cancel-confirm = Annullare questo saldo? Una registrazione inversa con la data del saldo sarà registrata nel libro mastro nel suo esercizio, e l'importo tornerà dovuto. I saldi del periodo del saldo cambiano, l'IVA no: spese bancarie o un resto di arrotondamento non la correggono. Se questo periodo è bloccato, l'annullamento sarà rifiutato: un amministratore deve prima riportare indietro il blocco.
+invoices-write-off-zero-vat-cancel-confirm = Annullare questo saldo? Una registrazione inversa con la data del saldo sarà registrata nel libro mastro nel suo esercizio, e l'importo tornerà dovuto. La registrazione di questo saldo non contiene alcun importo IVA, ma i totali del periodo del saldo cambiano: se è già stato dichiarato, fate prima bloccare il periodo — l'annullamento sarà allora rifiutato, il che protegge la dichiarazione.
 invoices-write-off-cancelled = Saldo annullato: la registrazione inversa è stata registrata.
 invoices-write-off-confirm = Saldare il residuo
 invoices-write-off-date-label = Data del saldo

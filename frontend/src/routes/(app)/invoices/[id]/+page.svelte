@@ -520,6 +520,12 @@
 	 * `cancelIsWriteOff`. Nature absente : le texte avec TVA, par prudence.
 	 */
 	let cancelWriteOffWithoutVat = $state(false);
+	/**
+	 * #1768 — un escompte ou une perte dont l'écriture ne porte aucun montant de TVA (vente au taux
+	 * zéro, taux de la dette fiscale nette) : ses parts sont lues et vides. Parts absentes : le texte
+	 * avec TVA, par prudence. FIGÉ à l'ouverture, comme les deux états ci-dessus.
+	 */
+	let cancelWriteOffZeroVat = $state(false);
 	let cancelSubmitting = $state(false);
 	/** Story 120-3 — vrai pendant le seul envoi : il retient la fenêtre, les relectures non. */
 	let cancelSending = $state(false);
@@ -2461,6 +2467,7 @@
 				cancelIsWriteOff = s.settlementType === 'write_off';
 				cancelWriteOffWithoutVat =
 					s.writeOffNature === 'bank_fees' || s.writeOffNature === 'rounding';
+				cancelWriteOffZeroVat = s.vatShares?.length === 0;
 				cancelTarget = s;
 			}}
 			onCancelReconciliation={(txId) => (reconciliationTxId = txId)}
@@ -3037,6 +3044,11 @@
 						? i18nMsg(
 								'invoices-write-off-no-vat-cancel-confirm',
 								"Annuler ce solde ? Une écriture inverse, datée du solde, sera passée au grand livre dans son exercice, et le montant redeviendra dû. Les soldes de la période du solde changent, la TVA non : des frais bancaires ou un reste d'arrondi n'en corrigent pas. Si cette période est verrouillée, l'annulation sera refusée : un administrateur doit d'abord faire reculer le verrou.",
+							)
+						: cancelIsWriteOff && cancelWriteOffZeroVat
+						? i18nMsg(
+								'invoices-write-off-zero-vat-cancel-confirm',
+								"Annuler ce solde ? Une écriture inverse, datée du solde, sera passée au grand livre dans son exercice, et le montant redeviendra dû. L'écriture de ce solde ne porte pas de montant de TVA, mais les totaux de la période du solde changent : si elle a déjà été déclarée, faites d'abord verrouiller la période — l'annulation sera alors refusée, ce qui protège la déclaration.",
 							)
 						: cancelIsWriteOff
 						? i18nMsg(
