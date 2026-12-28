@@ -603,7 +603,8 @@ async fn process_one_file(
 
     // Lecture du contenu (taille déjà bornée).
     let bytes = match std::fs::read(path) {
-        Ok(b) => b,
+        // Partageable sans copie avec le fil qui écrit le document.
+        Ok(b) => axum::body::Bytes::from(b),
         Err(_) => {
             return dispose_failed(
                 path,
@@ -650,14 +651,29 @@ async fn process_one_file(
             // leur empreinte qui a trouvé la ligne. `restore_document`, non
             // `store_document`, qui nommerait le fichier d'après l'extension
             // reçue (`.jpeg` redéposé en `.jpg`).
-            let en_panne = match document_storage::restore_document(
-                documents_root,
-                &existing.storage_path,
-                &bytes[..],
-                bytes.len() as u64,
-                &file_hash,
-            ) {
-                Ok(outcome) => {
+            //
+            // Le disque s'attend hors du fil asynchrone.
+            let retabli = {
+                let (dossier, chemin) =
+                    (documents_root.to_path_buf(), existing.storage_path.clone());
+                let (octets, empreinte) = (bytes.clone(), file_hash.clone());
+                tokio::task::spawn_blocking(move || {
+                    document_storage::restore_document(
+                        &dossier,
+                        &chemin,
+                        &octets[..],
+                        octets.len() as u64,
+                        &empreinte,
+                    )
+                    // Même « intacte », la copie a pu être rétablie par un passage
+                    // dont la synchronisation avait échoué.
+                    .map(|issue| (issue, document_storage::sync_documents_dir(&dossier)))
+                })
+                .await
+                .map_err(|e| AppError::Internal(format!("inbox import: copie archivée : {e}")))?
+            };
+            let en_panne = match retabli {
+                Ok((outcome, synchronisation)) => {
                     if outcome != RestoreOutcome::AlreadyIntact {
                         tracing::warn!(
                             document_id = existing.id,
@@ -666,9 +682,7 @@ async fn process_one_file(
                              fichier redéposé"
                         );
                     }
-                    // Même « intacte », la copie a pu être rétablie par un passage
-                    // dont la synchronisation avait échoué.
-                    synchronisation_en_panne(document_storage::sync_documents_dir(documents_root))
+                    synchronisation_en_panne(synchronisation)
                 }
                 Err(e) => {
                     // Rien n'est réactivé et l'original est gardé dans `failed/`.
@@ -826,25 +840,33 @@ async fn process_one_file(
     let mime = mime_for_ext(&ext);
     // Story 120-7c — le résultat de la synchronisation décide, à la fin, du sort
     // du fichier déposé.
-    let (doc, synchronisation) =
-        match document_storage::store_document_synchronise(documents_root, &bytes, &ext, nom, mime)
-        {
-            Ok(resultat) => resultat,
-            Err(e) => {
-                tracing::error!(
-                    "inbox import: document impossible à enregistrer (le fichier déposé est gardé \
+    let ecrit = {
+        let (dossier, octets) = (documents_root.to_path_buf(), bytes.clone());
+        let (ext, nom) = (ext.clone(), nom.to_string());
+        // Hors du fil asynchrone : l'écriture attend le disque (`fsync`).
+        tokio::task::spawn_blocking(move || {
+            document_storage::store_document_synchronise(&dossier, &octets, &ext, &nom, mime)
+        })
+        .await
+        .map_err(|e| AppError::Internal(format!("inbox import: écriture du document : {e}")))?
+    };
+    let (doc, synchronisation) = match ecrit {
+        Ok(resultat) => resultat,
+        Err(e) => {
+            tracing::error!(
+                "inbox import: document impossible à enregistrer (le fichier déposé est gardé \
                  dans failed/) : {e}"
-                );
-                return dispose_failed(
-                    path,
-                    failed_dir,
-                    file_name,
-                    &disambig,
-                    ERR_FILE_READ_ERROR,
-                    None,
-                );
-            }
-        };
+            );
+            return dispose_failed(
+                path,
+                failed_dir,
+                file_name,
+                &disambig,
+                ERR_FILE_READ_ERROR,
+                None,
+            );
+        }
+    };
     let en_panne = synchronisation_en_panne(synchronisation);
 
     // (8) Staging : INSERT imported_supplier_invoices (status='to_complete'),

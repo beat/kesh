@@ -7,8 +7,6 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
-	// fx-filtre-comptes : exempté — passe les comptes à `RuleFormModal`, qui les propose
-	// tous (la devise se juge à l'application de la règle), et à `RulesList` (libellés).
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import RulesList from '$lib/features/reconciliation/rules/RulesList.svelte';
 	import RuleFormModal from '$lib/features/reconciliation/rules/RuleFormModal.svelte';
@@ -21,6 +19,8 @@
 	);
 
 	let rules = $state<ReconciliationRule[]>([]);
+	// fx-filtre-comptes : exempté — passe les comptes à `RuleFormModal`, qui les propose
+	// tous (la devise se juge à l'application de la règle), et à `RulesList` (libellés).
 	let accounts = $state<AccountResponse[]>([]);
 	let loading = $state(true);
 	let loadError = $state<string | null>(null);

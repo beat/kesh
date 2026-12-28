@@ -502,7 +502,7 @@ pub struct CreateSupplierInvoiceRequest {
     pub creditor_qr_iban: Option<String>,
     pub payment_reference: Option<String>,
     pub expected_payment_amount: Option<Decimal>,
-    /// Projet analytique (Epic 19, Story 19-3) — document-level, optionnel.
+    /// Compte analytique (Epic 19, Story 19-3) — document-level, optionnel.
     pub project_id: Option<i64>,
     pub lines: Vec<CreateSupplierInvoiceLineRequest>,
     /// Story 48-12a (#975, D5) — `confirmNotDuplicate`, facultatif : `true` lève

@@ -2539,8 +2539,8 @@ pub enum DbError {
         settings: Vec<&'static str>,
     },
 
-    /// Retypage refusé d'un compte du plan **lié à un compte bancaire non
-    /// archivé**, vers un type que ce lien n'admet plus — Story 34-11a2 (#972,
+    /// Retypage refusé d'un compte du plan **lié à un compte bancaire**, même
+    /// clos ou archivé (#1695), vers un type que ce lien n'admet plus — Story 34-11a2 (#972,
     /// C-e341-31) : hors passif pour une carte de crédit, hors actif ou passif
     /// pour un compte bancaire
     /// ([`BankAccountKind::admits_ledger_type`](crate::entities::BankAccountKind::admits_ledger_type)).
@@ -2556,6 +2556,8 @@ pub enum DbError {
         bank_account_id: i64,
         /// Son nom d'affichage (`bank_account_display_name`).
         bank_account_name: String,
+        /// Archivé, son compte lié ne se change plus : le message le dit.
+        bank_account_archived: bool,
     },
 
     /// Règlement d'une facture **client** par virement sur un compte de type
@@ -3237,7 +3239,7 @@ pub enum DbError {
         account_number: Option<String>,
         /// Le réglage visé : compte débiteurs ou compte créanciers.
         claim: ClaimSide,
-        /// Le premier compte bancaire non archivé lié à ce compte, par `id`.
+        /// Le premier compte bancaire lié à ce compte, par `id`, même clos ou archivé.
         bank_account_id: i64,
         /// Son **nom d'affichage** (`bank_account_display_name` : « UBS — Personnel »,
         /// ou la banque seule sans description), tel que le rend
@@ -3757,7 +3759,7 @@ pub enum DefaultInvoiceAccountCause {
     /// (un sous-compte a été créé sous lui).
     RoleAccountNotPostable { account_number: String },
     /// Le réglage est vide et le compte qui porte le rôle est le compte du grand
-    /// livre d'un compte bancaire non archivé (Story 15-6c ; refs #987) — compte
+    /// livre d'un compte bancaire, même archivé (Story 15-6c ; refs #987) — compte
     /// débiteurs seulement.
     RoleAccountLinkedToBankAccount {
         account_number: String,

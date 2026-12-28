@@ -157,7 +157,7 @@ pub struct JournalEntryLine {
     pub line_order: i32,
     pub debit: Decimal,
     pub credit: Decimal,
-    /// Projet analytique de la ligne (Epic 19). `None` = ligne non taguée.
+    /// Compte analytique de la ligne (Epic 19). `None` = ligne non taguée.
     pub project_id: Option<i64>,
     /// Clé du groupe de lettrage (Story 15-1a-i, #518) — le plus petit `id` de
     /// ligne du groupe ; `None` = ligne **ouverte** (non lettrée).
@@ -274,7 +274,7 @@ pub struct NewJournalEntry {
     pub entry_date: NaiveDate,
     pub journal: Journal,
     pub description: String,
-    /// Projet analytique (Epic 19, Story 19-3) : stampé sur **toutes** les lignes de
+    /// Compte analytique (Epic 19, Story 19-3) : stampé sur **toutes** les lignes de
     /// l'écriture à l'insertion (propagation document-level depuis facture fournisseur /
     /// vente / banque). `None` = pas de projet. Le tag par-ligne (écritures manuelles,
     /// 19-2) sera porté séparément par `NewJournalEntryLine`.
@@ -288,7 +288,7 @@ pub struct NewJournalEntryLine {
     pub account_id: i64,
     pub debit: Decimal,
     pub credit: Decimal,
-    /// Projet analytique par-ligne (Epic 19, Story 19-2 — écritures manuelles).
+    /// Compte analytique par-ligne (Epic 19, Story 19-2 — écritures manuelles).
     /// Prime sur `NewJournalEntry::project_id` (fallback document-level 19-3)
     /// à l'insertion : `line.project_id.or(new.project_id)`.
     pub project_id: Option<i64>,

@@ -670,7 +670,7 @@ async fn create_in_tx_inner(
 ) -> Result<JournalEntryWithLines, DbError> {
     let mut new = new;
 
-    // Étape 0 : validation des projets analytiques par-ligne (Story 19-2).
+    // Étape 0 : validation des comptes analytiques par-ligne (Story 19-2).
     // Elle précède l'étape 1 (le re-verrou de l'exercice) : sentinelle et
     // projets avant l'exercice, la convention de Pattern 5 (« Global Lock
     // Order »), qui RÉDUIT LA FRÉQUENCE des interblocages sans les exclure.
@@ -8033,7 +8033,7 @@ mod tests {
     // Story 19-2 — tag analytique par-ligne (écritures manuelles)
     // -----------------------------------------------------------------------
 
-    /// Insère un projet analytique et retourne son id (calque le helper 19-3
+    /// Insère un compte analytique et retourne son id (calque le helper 19-3
     /// de `tests/supplier_invoices_repository.rs`).
     ///
     /// Idempotent inter-runs : la DB de test est partagée et `setup()` ne purge

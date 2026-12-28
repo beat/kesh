@@ -1161,7 +1161,7 @@ async fn get_proposals_skips_inactive_rule(pool: MySqlPool) {
 // Helpers pour tests accept-with-rule
 // ============================================================
 
-/// Crée un projet analytique (Story 19-5) et retourne son id.
+/// Crée un compte analytique (Story 19-5) et retourne son id.
 async fn create_project(pool: &MySqlPool, company_id: i64, code: &str, archived: bool) -> i64 {
     let result = sqlx::query(
         "INSERT INTO projects (company_id, parent_id, code, name, archived) \
@@ -1680,7 +1680,7 @@ async fn accept_with_rule_emits_audit_with_null_value_date_when_tx_value_date_is
 }
 
 // ============================================================
-// Story 19-5 — projet analytique par défaut sur une règle
+// Story 19-5 — compte analytique par défaut sur une règle
 // ============================================================
 
 /// AC #21a — accept `type=rule` d'une règle portant `defaultProjectId` :

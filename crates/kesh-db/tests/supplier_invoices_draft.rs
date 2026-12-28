@@ -545,7 +545,7 @@ async fn validation_refusals_write_nothing(pool: MySqlPool) {
     assert_eq!(etat(&pool, d.invoice.id).await, ("draft".into(), None, 1));
 }
 
-/// Insère un projet analytique (non archivé) et rend son id.
+/// Insère un compte analytique (non archivé) et rend son id.
 async fn projet(pool: &MySqlPool, company_id: i64, code: &str) -> i64 {
     sqlx::query(
         "INSERT INTO projects (company_id, code, name, archived, version) VALUES (?, ?, ?, FALSE, 0)",

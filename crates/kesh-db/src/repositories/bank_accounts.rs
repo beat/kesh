@@ -2121,6 +2121,10 @@ pub async fn primary_flag_locked_in_tx(
 /// assumée : quand tous les autres comptes sont clos, le principal s'archive
 /// et la société reste **sans principal** (QR-facture sans IBAN) ; le remède
 /// est de rouvrir un compte clos, puis de le désigner principal.
+///
+/// Les archivés restent exclus, à la différence des gardes qui jugent un compte
+/// **lié** (#1695) : un compte archivé ne devient jamais principal, et le compter
+/// interdirait pour toujours d'archiver le dernier compte.
 pub async fn count_other_active_for_company(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
@@ -2138,7 +2142,7 @@ pub async fn count_other_active_for_company(
     Ok(row.0)
 }
 
-/// Le **premier compte bancaire non archivé** (par `id`) lié au compte du grand
+/// Le **premier compte bancaire** (par `id`), archivé compris, lié au compte du grand
 /// livre `account_id`, lu **sous verrou partagé** — `(id, nom d'affichage)`, ou
 /// `None` (Story 15-6c, AC2 ; choix C-15-6-13, C-15-6-21, C-15-6-27). Story 26-2b
 /// (#622, C-26-2-9) : le nom est celui de [`bank_account_display_name`]
@@ -2170,7 +2174,9 @@ pub async fn count_other_active_for_company(
 ///
 /// Story 28-4a (#642, C-28-4-7) — **garde les comptes clos** : le compte
 /// comptable d'un compte clos reste « lié à une banque » (le compte se
-/// rouvre), et ne peut donc pas être désigné compte de créance.
+/// rouvre), et ne peut donc pas être désigné compte de créance. **Et les comptes
+/// archivés** (#1695, malgré le nom de la fonction) : leurs écritures restent sur
+/// ce compte, comme pour `ACCOUNT_PARENT_BANK_LINKED`.
 ///
 /// ⚠️ `LOCK IN SHARE MODE`, pas `FOR SHARE` (erreur de syntaxe sur MariaDB
 /// 10.11). Le test de sérialisation côté réglages attend sur le texte
@@ -2181,7 +2187,7 @@ pub async fn first_active_bank_account_linked_to(
     account_id: i64,
 ) -> Result<Option<(i64, String)>, DbError> {
     let row: Option<(i64, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, bank_name, description FROM bank_accounts WHERE company_id = ? AND journal_account_id = ? AND archived = FALSE ORDER BY id LIMIT 1 LOCK IN SHARE MODE",
+        "SELECT id, bank_name, description FROM bank_accounts WHERE company_id = ? AND journal_account_id = ? ORDER BY id LIMIT 1 LOCK IN SHARE MODE",
     )
     .bind(company_id)
     .bind(account_id)

@@ -27,7 +27,7 @@
 //! | G22 | #503 | la sauvegarde automatique : le manuel dit la reprise au bout d'une heure et le bandeau à partir d'au moins deux intervalles ; le rappel de l'écran dit le volume (nombre conservé plus une, une par import jamais purgée) dans les quatre langues |
 //! | G23 | #723 | le serveur MCP : le manuel liste exactement les plages admises par défaut et les cinq portées (dans l'ordre), nomme `100.64.0.0/10` hors des défauts ; l'écran le nomme, ainsi que Traefik et Docker, dans les quatre langues |
 //! | G24 | #816 | la table des libellés de `reason` de l'écran de saisie d'un relevé (`manual-statement-reason-label.ts`) a exactement les clés de `ManualStatementReason::ALL`, dans les deux sens |
-//! | G25 | #1161 | l'axe analytique s'appelle « compte analytique » : ni « projet » ni sa traduction dans la valeur des quatre catalogues, les manuels français, `api-external.md`, le README et les littéraux de `routes/projects.rs` et `kesh-report/src/pdf.rs` (hors liste fermée d'exceptions au sens courant) |
+//! | G25 | #1161 | l'axe analytique s'appelle « compte analytique » : ni « projet » ni sa traduction dans la valeur des quatre catalogues, les manuels français, `api-external.md`, le README et les littéraux de `routes/projects.rs` et `kesh-report/src/pdf.rs` (hors liste fermée d'exceptions au sens courant) ; ni « projet analytique », commentaires compris, dans les sources Rust et du frontend (#1868) |
 //! | G26 | #1802 | aucun nom de logiciel ou d'entreprise tiers dans un fichier public (contenu et chemin), contrôlé par des empreintes qui ne nomment personne |
 //! | G27 | Epic 47 (NFR-47-4) | l'exemple chiffré des comptes miroirs : chaque montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, entre `// exemple-presentation:debut` et `:fin`) figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel utilisateur |
 //! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (d ter) le `\section` d'un chapitre porte un `\label{sec:…}` sur sa ligne ou la suivante (#1920) ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
@@ -4253,8 +4253,11 @@ fn lignes_ou<'a>(texte: &'a str, motif: &Regex) -> Vec<(usize, &'a str)> {
 /// - dans les trois manuels français (sans leurs commentaires LaTeX), `api-external.md`
 ///   et `README.md`, hors la liste fermée [`G25_EXCEPTIONS`] ;
 /// - dans les **seuls littéraux de chaîne** de `routes/projects.rs` et
-///   `kesh-report/src/pdf.rs`, hors modules de test ; les commentaires restent hors de la
-///   garde (D6). Aucune exception.
+///   `kesh-report/src/pdf.rs`, hors modules de test ; aucune exception.
+///
+/// Dans les commentaires et les autres sources, « projet » seul reste permis (D6) ;
+/// l'expression « projet analytique », elle, ne l'est nulle part (#1868) : voir
+/// [`g25_les_sources_disent_compte_analytique`].
 ///
 /// Les en-têtes CSV `Projet;SousProjet` (`kesh-report/src/csv.rs`) et les textes internes
 /// (`DbError`, `kesh-report/src/errors.rs`) ne sont pas lus (D5, D6).
@@ -4346,6 +4349,64 @@ fn le_vocabulaire_analytique_est_compte_analytique() {
         ecarts.is_empty(),
         "G25 — {} occurrence(s) de l'ancien mot :\n  - {}",
         ecarts.len(),
+        ecarts.join("\n  - ")
+    );
+}
+
+/// Les lignes (1-basé) où une source dit « projet(s) analytique(s) », même coupé par un
+/// retour à la ligne et sa marque de commentaire, ou la barre d'un littéral continué.
+fn projets_analytiques(source: &str) -> Vec<usize> {
+    Regex::new(r"(?i)\bprojets?(?:\s|//[/!]?|\*|\\)+analytiques?\b")
+        .unwrap()
+        .find_iter(source)
+        .map(|m| source[..m.start()].matches('\n').count() + 1)
+        .collect()
+}
+
+/// **G25, sources** (#1868) — « projet analytique » n'est écrit dans aucune source Rust ni
+/// du frontend, tests et commentaires compris : l'expression s'y recopiait d'un commentaire
+/// à un message. Les migrations, qui ne se modifient plus, ne sont pas lues ; ce fichier
+/// non plus, qui nomme l'expression pour l'interdire.
+#[test]
+fn g25_les_sources_disent_compte_analytique() {
+    // La garde rougit : sur une ligne, coupé en doc-comment, en bloc, au pluriel.
+    for (source, ligne) in [
+        ("// Projet analytique de la ligne\n", 1),
+        ("x\n/// validation du projet\n/// analytique\n", 2),
+        ("/**\n * les projets\n * analytiques\n */", 2),
+        ("//! projet\n//! analytique", 1),
+        ("\"le projet analytique est archivé\"", 1),
+        ("\"le projet \\\n     analytique est archivé\"", 1),
+    ] {
+        assert_eq!(projets_analytiques(source), vec![ligne], "{source}");
+    }
+    assert!(projets_analytiques("// le projet ; compte analytique, projectId").is_empty());
+
+    let source = |nom: &str| {
+        nom != "textes_coherents.rs" && [".rs", ".ts", ".svelte"].iter().any(|e| nom.ends_with(e))
+    };
+    let mut ecarts = Vec::new();
+    for (dossier, plancher) in [
+        ("crates", 300),
+        ("frontend/src", 300),
+        ("frontend/tests", 30),
+    ] {
+        let fichiers = fichiers_sous(dossier, &source);
+        assert!(
+            fichiers.len() > plancher,
+            "G25 — {dossier} lu à vide : {} fichiers",
+            fichiers.len()
+        );
+        for chemin in fichiers {
+            let texte = std::fs::read_to_string(&chemin).unwrap();
+            for n in projets_analytiques(&texte) {
+                ecarts.push(format!("{}:{n}", chemin.display()));
+            }
+        }
+    }
+    assert!(
+        ecarts.is_empty(),
+        "G25 — « projet analytique », à écrire « compte analytique » :\n  - {}",
         ecarts.join("\n  - ")
     );
 }

@@ -26,6 +26,10 @@
 
 	interface Props {
 		rule?: ReconciliationRule | null;
+		// fx-filtre-comptes : exempté — la contrepartie d'une règle peut être un compte en devise
+		// (38-11c2, décision du responsable de l'epic du 2026-11-21) : une règle vers un compte en
+		// USD ne s'applique qu'aux transactions en USD, une règle vers un compte en CHF à toute
+		// transaction ; le serveur contrôle la devise à la revue et à l'acceptation.
 		accounts: AccountResponse[];
 		onSuccess: () => void;
 		onCancel: () => void;
@@ -48,7 +52,7 @@
 	let counterpartyEmail = $state(rule?.counterpartyEmail ?? '');
 	let direction = $state<'' | RuleDirection>(rule?.direction ?? '');
 
-	// Story 19-5 — projets analytiques pour le sélecteur « projet par défaut ».
+	// Story 19-5 — comptes analytiques pour le sélecteur « projet par défaut ».
 	// Chargement best-effort : un échec ne bloque pas l'édition de la règle.
 	let projects = $state<ProjectResponse[]>([]);
 	$effect(() => {
@@ -60,10 +64,6 @@
 	let submitting = $state(false);
 	let errorMsg = $state<string | null>(null);
 
-	// fx-filtre-comptes : exempté — la contrepartie d'une règle peut être un compte en devise
-	// (38-11c2, décision du responsable de l'epic du 2026-11-21) : une règle vers un compte en
-	// USD ne s'applique qu'aux transactions en USD, une règle vers un compte en CHF à toute
-	// transaction ; le serveur contrôle la devise à la revue et à l'acceptation.
 	const eligibleAccounts = $derived(
 		accounts.filter(
 			(a) =>

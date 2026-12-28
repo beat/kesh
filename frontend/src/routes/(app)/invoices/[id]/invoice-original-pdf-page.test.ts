@@ -139,6 +139,7 @@ const FIGE = "2026-03-02T09:00:00";
 const ENVOYEE = { emailedAt: "2026-03-03T09:00:00", emailedTo: "client@example.ch" };
 const erreur = (code: string, status = 409) => ({ code, status, message: `message du serveur ${code}` });
 const PERDU = erreur("INVOICE_PDF_GONE", 410);
+const ALTERE = erreur("INVOICE_PDF_INTEGRITY");
 const reponse = (p = {}) => ({ invoiceId: 5, sha256: "a", sizeBytes: 5, duplicate: false, replaced: false, replacedDocumentId: null, ...p });
 const pdf = (taille = 5, nom = "facture.pdf") => new File([new Uint8Array(taille)], nom, { type: "application/pdf" });
 
@@ -257,6 +258,19 @@ describe("après un téléchargement", () => {
     await telecharger(r);
     expect(gestes(r)).toEqual(attendu);
     expect(!!r.queryByTestId("invoice-pdf-refreeze-button")).toBe(refiger);
+  });
+
+  it.each([
+    ["original altéré", { pdfOrigin: "external" }, ["replace", "reattach"]],
+    ["original altéré, envoyée", { pdfOrigin: "external", ...ENVOYEE }, ["reattach"]],
+    ["PDF de Kesh altéré : « Refiger » serait refusé", {}, ["replace"]],
+  ] as const)("#2313 : %s — le message du serveur, et le geste qui répare", async (_cas, p, attendu) => {
+    getBlobMock.mockRejectedValue(ALTERE);
+    const r = await fiche({ pdfFrozenAt: FIGE, ...p });
+    await telecharger(r);
+    expect(notifyErrorMock).toHaveBeenCalledWith(ALTERE.message);
+    expect(gestes(r)).toEqual(attendu);
+    expect(r.queryByTestId("invoice-pdf-refreeze-button")).toBeNull();
   });
 
   it("410 sur un brouillon : le message, ni geste ni « est gardé » (mutation : bouton sans condition de statut)", async () => {

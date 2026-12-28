@@ -269,7 +269,7 @@ export interface SplitProposalLine {
 	counterpartyAccountId: number;
 	amount: string;
 	description: string;
-	/** Projet analytique de cette ligne de ventilation (Story 19-5). */
+	/** Compte analytique de cette ligne de ventilation (Story 19-5). */
 	projectId?: number | null;
 }
 

@@ -299,7 +299,7 @@
 					kind: 'info',
 					text: i18nMsg(
 						'exchange-rates-kinds-next-not-applied',
-						'L’exercice suivant ({ $name }) est clos : son cours d’ouverture n’a pas été changé.',
+						'L’exercice suivant « { $name } » est clos : son cours d’ouverture n’a pas été changé.',
 						{ name },
 					),
 				};
@@ -690,7 +690,7 @@
 				/>
 				{i18nMsg(
 					'exchange-rates-kinds-apply-next',
-					'Appliquer aussi au cours d’ouverture de l’exercice suivant ({ $name })',
+					'Appliquer aussi au cours d’ouverture de l’exercice suivant « { $name } »',
 					{ name: nextFy.name },
 				)}
 			</label>

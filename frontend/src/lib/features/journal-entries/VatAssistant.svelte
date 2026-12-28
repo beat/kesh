@@ -59,6 +59,9 @@
 	import AccountAutocomplete from './AccountAutocomplete.svelte';
 
 	interface Props {
+		// fx-filtre-comptes : exempté — en multi-devises, ses deux sélecteurs offrent les
+		// comptes en devise (`excludeForeignCurrency = false`) et l'assistant restreint
+		// lui-même à CHF plus une devise (37-3b, S5) ; en mono-devise, le défaut filtre.
 		accounts: AccountResponse[];
 		accountsLoadError: boolean;
 		/** Story 89-8 (D3-bis) : relance le seul chargement des comptes (« Réessayer »). Obligatoire : un relais oublié ne se compile pas. */
@@ -90,9 +93,6 @@
 		vatStatus = null,
 		hasInput = $bindable(false)
 	}: Props = $props();
-	// fx-filtre-comptes : exempté — en multi-devises, ses deux sélecteurs offrent les
-	// comptes en devise (`excludeForeignCurrency = false`) et l'assistant restreint
-	// lui-même à CHF plus une devise (37-3b, S5) ; en mono-devise, le défaut filtre.
 
 	const uid = $props.id();
 

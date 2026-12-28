@@ -257,7 +257,7 @@
 	 * la dévalidation, C-6b-6). Envoyé tel quel ; la case affichée est `choix ?? proposee`.
 	 */
 	let choixAutoliquidation = $state<boolean | null>(initialInvoice?.reverseCharge ?? null);
-	// Projet analytique document-level (Epic 19, Story 19-4).
+	// Compte analytique document-level (Epic 19, Story 19-4).
 	let projectId = $state<number | null>(initialInvoice?.projectId ?? null);
 	// Projets actifs pour le sélecteur — échec de chargement toléré (sélecteur
 	// masqué, création identique à avant). Pattern identique au fetch VAT rates.

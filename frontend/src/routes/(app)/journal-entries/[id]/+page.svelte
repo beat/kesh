@@ -58,8 +58,6 @@
 	import { supplierInvoiceShortLabel } from '$lib/features/supplier-invoices/supplier-invoice-label';
 	import { toast } from 'svelte-sonner';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
-	// fx-filtre-comptes : exempté — fiche d'une écriture (libellés) et formulaire
-	// d'écriture, qui saisit en devise (37-3b, AC-4).
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { listProjects } from '$lib/features/projects/projects.api';
 	import type { ProjectResponse } from '$lib/features/projects/projects.types';
@@ -124,6 +122,8 @@
 	/** Story 15-8b (#532) — suppression, dans le cadre de la modification. */
 	let showDeleteConfirm = $state(false);
 	let deleting = $state(false);
+	// fx-filtre-comptes : exempté — fiche d'une écriture (libellés) et formulaire
+	// d'écriture, qui saisit en devise (37-3b, AC-4).
 	let accounts = $state<AccountResponse[]>([]);
 	let accountsLoadError = $state(false);
 	let accountsById = $derived(new Map(accounts.map((a) => [a.id, a])));

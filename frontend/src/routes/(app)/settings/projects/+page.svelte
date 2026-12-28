@@ -1,5 +1,5 @@
 <!--
-  Story 19-1 (Epic 19) — Gestion des projets analytiques `/settings/projects` (Comptable+).
+  Story 19-1 (Epic 19) — Gestion des comptes analytiques `/settings/projects` (Comptable+).
   Arbre à 2 niveaux (projet → sous-projets). Création, édition, archivage/désarchivage,
   filtre « afficher archivés ». Calque l'UI CRUD vat-rates. Pas d'API secure-context-only.
 -->

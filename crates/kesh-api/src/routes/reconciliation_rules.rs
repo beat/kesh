@@ -80,7 +80,7 @@ pub struct ReconciliationRuleResponse {
     pub counterparty_account_id: i64,
     pub priority: i32,
     pub active: bool,
-    /// Projet analytique par défaut (Story 19-5) — `null` si aucun.
+    /// Compte analytique par défaut (Story 19-5) — `null` si aucun.
     pub default_project_id: Option<i64>,
     /// Story 38-11c1 — filtre facultatif : type chez le prestataire.
     pub provider_type: Option<String>,
@@ -127,7 +127,7 @@ pub struct CreateRuleRequest {
     pub counterparty_account_id: i64,
     #[serde(default = "default_priority")]
     pub priority: i32,
-    /// Projet analytique par défaut (Story 19-5) — optionnel.
+    /// Compte analytique par défaut (Story 19-5) — optionnel.
     #[serde(default)]
     pub default_project_id: Option<i64>,
     /// Story 38-11c1 — filtres facultatifs (voir l'en-tête du module).
@@ -154,7 +154,7 @@ pub struct UpdateRuleRequest {
     pub counterparty_account_id: Option<i64>,
     pub priority: Option<i32>,
     pub active: Option<bool>,
-    /// Projet analytique par défaut (Story 19-5) — sémantique deux niveaux :
+    /// Compte analytique par défaut (Story 19-5) — sémantique deux niveaux :
     /// absent = inchangé ; `null` = effacer ; `<id>` = affecter. Mappé sur
     /// `UpdateReconciliationRule.default_project_id: Option<Option<i64>>`.
     /// `deserialize_with = "crate::helpers::double_option"` est **obligatoire** pour que

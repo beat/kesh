@@ -87,7 +87,7 @@ describe('lineResponseToDraft', () => {
 		expect(draft.credit).toBe('');
 	});
 
-	it('hydrate le projet analytique de la ligne (Epic 19, Story 19-2)', () => {
+	it('hydrate le compte analytique de la ligne (Epic 19, Story 19-2)', () => {
 		const draft = lineResponseToDraft({
 			id: 4,
 			accountId: 42,

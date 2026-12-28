@@ -123,11 +123,15 @@
 	import { guardUnsavedChanges, leaveDecision, unsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 
 	interface Props {
+		// fx-filtre-comptes : exempté — le formulaire d'écriture saisit en devise : son
+		// sélecteur offre les comptes en devise si la société est multi-devises
+		// (`excludeForeignCurrency={!multiCurrency}`), restreints
+		// à une devise par écriture (R7, `allowedCurrencies`).
 		accounts: AccountResponse[];
 		accountsLoadError: boolean;
 		/** Story 89-8 (D3-bis) : relance le seul chargement des comptes (« Réessayer »). Obligatoire : un relais oublié ne se compile pas. */
 		onRetryAccounts: () => void;
-		/** Projets analytiques actifs (Epic 19, Story 19-2). Vide = colonne masquée. */
+		/** Comptes analytiques actifs (Epic 19, Story 19-2). Vide = colonne masquée. */
 		projects?: ProjectResponse[];
 		/**
 		 * Borne du verrou de période (Story 24-4c, #380) — `null` = aucun verrou.
@@ -201,10 +205,6 @@
 		rateLookup = undefined,
 		vatCodes = []
 	}: Props = $props();
-	// fx-filtre-comptes : exempté — le formulaire d'écriture saisit en devise : son
-	// sélecteur offre les comptes en devise si la société est multi-devises
-	// (`excludeForeignCurrency={!multiCurrency}`), restreints
-	// à une devise par écriture (R7, `allowedCurrencies`).
 
 	const isEdit = $derived(initialEntry !== null);
 

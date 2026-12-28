@@ -21,7 +21,7 @@ export interface ReconciliationRule {
 	counterpartyAccountId: number;
 	priority: number;
 	active: boolean;
-	/** Projet analytique par défaut (Story 19-5) — `null` si aucun. */
+	/** Compte analytique par défaut (Story 19-5) — `null` si aucun. */
 	defaultProjectId: number | null;
 	/**
 	 * Story 38-11d (AC-2) — filtres facultatifs de 38-11c1 (AC-2, AC-3),
@@ -45,7 +45,7 @@ export interface CreateRuleRequest {
 	matchValue: string;
 	counterpartyAccountId: number;
 	priority?: number;
-	/** Projet analytique par défaut (Story 19-5). */
+	/** Compte analytique par défaut (Story 19-5). */
 	defaultProjectId?: number | null;
 	/** Story 38-11d (AC-2) — filtres facultatifs ; absents ou `null` = aucun. */
 	providerType?: string | null;
@@ -61,7 +61,7 @@ export interface UpdateRuleRequest {
 	priority?: number;
 	active?: boolean;
 	/**
-	 * Projet analytique par défaut (Story 19-5) — sémantique deux niveaux :
+	 * Compte analytique par défaut (Story 19-5) — sémantique deux niveaux :
 	 * champ absent = inchangé ; `null` = effacer ; `<id>` = affecter.
 	 */
 	defaultProjectId?: number | null;

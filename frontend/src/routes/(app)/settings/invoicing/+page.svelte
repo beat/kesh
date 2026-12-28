@@ -62,10 +62,8 @@
 	let settings = $state<InvoiceSettingsResponse | null>(null);
 	let accounts = $state<AccountResponse[]>([]);
 	// Story 15-6c (#474, AC8) : les comptes du grand livre liés à un compte
-	// bancaire non archivé (`listBankAccounts` exclut les archivés). Story 28-4b
-	// (#642, AC12, C-28-4-7) : CLOS compris — le serveur compte un compte bancaire
-	// clos comme lié à son compte comptable (`first_active_bank_account_linked_to`),
-	// d'où le second paramètre `includeClosed = true`. Ensemble vide si la liste
+	// bancaire, CLOS (28-4b, #642) et ARCHIVÉS (#1695) compris : le serveur les compte
+	// tous (`first_active_bank_account_linked_to`). Ensemble vide si la liste
 	// n'a pas pu être lue : pas de filtre, le refus serveur reste le filet.
 	let bankLinkedAccountIds = $state<Set<number>>(new Set());
 	let loading = $state(true);
@@ -322,7 +320,7 @@
 		try {
 			// Story 15-6c (AC8) : lancée avec les deux autres, mais son échec n'est
 			// pas une erreur de chargement — il laisse simplement les menus non filtrés.
-			const banks = listBankAccounts(false, true).catch(() => []);
+			const banks = listBankAccounts(true, true).catch(() => []);
 			// Story 33-8 (#486) : archivés compris, pour que `withCurrentAccount` résolve un
 			// compte désigné puis archivé ; les filtres ci-dessus ne le proposent à personne.
 			const [s, a] = await Promise.all([getInvoiceSettings(), fetchAccounts(true)]);

@@ -2157,7 +2157,8 @@ mod compte_clos {
     }
 
     /// T-a9 (AC2, C-28-4-7) — le compte comptable d'un compte clos reste « lié
-    /// à une banque » : `first_active_bank_account_linked_to` le voit.
+    /// à une banque » : `first_active_bank_account_linked_to` le voit. Archivé
+    /// ensuite, il le reste (#1695).
     #[sqlx::test(migrations = "./test-schema")]
     async fn le_compte_lie_d_un_compte_clos_reste_lie(pool: MySqlPool) {
         let company_id = create_test_company(&pool).await;
@@ -2184,6 +2185,18 @@ mod compte_clos {
             .await
             .unwrap();
         assert_eq!(lie.map(|(id, _)| id), Some(clos));
+        tx.commit().await.unwrap();
+
+        sqlx::query("UPDATE bank_accounts SET archived = TRUE WHERE id = ?")
+            .bind(clos)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        let lie = bank_accounts::first_active_bank_account_linked_to(&mut tx, company_id, ledger)
+            .await
+            .unwrap();
+        assert_eq!(lie.map(|(id, _)| id), Some(clos), "archivé");
     }
 
     /// Clôture et réouverture au dépôt : l'ordre des refus, et l'effet (rien

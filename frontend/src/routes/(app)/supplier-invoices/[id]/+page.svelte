@@ -212,7 +212,7 @@
 	let noEligibleBankAccount = $state(false);
 	let projects = $state<ProjectResponse[]>([]);
 
-	/** Libellé du projet analytique affecté (Story 19-3), ou `null`. */
+	/** Libellé du compte analytique affecté (Story 19-3), ou `null`. */
 	const projectLabel = $derived.by(() => {
 		const pid = invoice?.projectId;
 		if (pid == null) return null;

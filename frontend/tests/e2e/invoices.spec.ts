@@ -765,7 +765,7 @@ test.describe('Factures — création brouillon', () => {
 		// ne tire jamais.
 	});
 
-	test('crée une facture avec projet analytique (Story 19-4)', async ({ page }) => {
+	test('crée une facture avec compte analytique (Story 19-4)', async ({ page }) => {
 		await login(page);
 		const contactName = uniq('Client Projet');
 		await createContactViaApi(page, contactName);

@@ -16,9 +16,6 @@
 	import { isApiError } from '$lib/shared/utils/api-error';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { authState } from '$lib/app/stores/auth.svelte';
-	// fx-filtre-comptes : exempté — le recodage porte sur des écritures passées : les lignes d'un
-	// compte en devise se recodent comme les autres, et le type d'un compte (sélecteur de code) se
-	// lit dans la liste entière.
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { isVatAccountRole } from '$lib/features/journal-entries/vat-lines';
@@ -44,6 +41,9 @@
 	const role: RoleRecodage = authState.currentUser?.role === 'Admin' ? 'Admin' : 'Comptable';
 
 	// ── Comptes ────────────────────────────────────────────────────────────────────────
+	// fx-filtre-comptes : exempté — le recodage porte sur des écritures passées : les lignes d'un
+	// compte en devise se recodent comme les autres, et le type d'un compte (sélecteur de code) se
+	// lit dans la liste entière.
 	let tousLesComptes = $state<AccountResponse[]>([]);
 	let comptesEnEchec = $state(false);
 	let recherche = $state('');
