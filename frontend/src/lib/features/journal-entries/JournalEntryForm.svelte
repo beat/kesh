@@ -1070,7 +1070,7 @@
 	/** Story 107-2 : intitulés de colonne, réemployés par le nom accessible des champs en devise. */
 	const colDebitLabel = $derived(i18nMsg('journal-entry-form-col-debit', 'Débit'));
 	const colCreditLabel = $derived(i18nMsg('journal-entry-form-col-credit', 'Crédit'));
-	/** Solde 1E (#1316) : « Cours, ligne 2 (1022 Banque USD) », un nom distinct pour chaque champ d'une ligne. */
+	/** Solde 1E (#1316) : « Cours, ligne 2 (compte) », un nom distinct pour chaque champ d'une ligne. */
 	function lineFieldLabel(field: string, i: number): string {
 		const a = accounts.find((x) => x.id === lines[i].accountId);
 		return i18nMsg('journal-entries-line-field-label', '{ $field }, ligne { $line } ({ $account })', {
