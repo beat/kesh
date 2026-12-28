@@ -7863,14 +7863,10 @@ mod tests {
         controler_les_lignes(&inv.lines)
     }
 
-    /// Un commentaire de `k` lignes imprimées.
-    fn commentaire_de(k: usize) -> InvoiceLinePdf {
-        commentaire(
-            &(1..=k)
-                .map(|i| format!("note {i}"))
-                .collect::<Vec<_>>()
-                .join("\n"),
-        )
+    /// Un commentaire ou un titre de `k` lignes imprimées.
+    fn texte_de(kind: LinePdfKind, k: usize) -> InvoiceLinePdf {
+        let texte: Vec<String> = (1..=k).map(|i| format!("note {i}")).collect();
+        non_chiffree(kind, &texte.join("\n"))
     }
 
     /// **fix-1374 (#1374, D3) ; Story 85-11 (AC-8)** — `hauteurs_du_bloc_de_fin`, seule source
@@ -8195,11 +8191,12 @@ mod tests {
     /// (`generate_qr_bill_pdf_with_date`) rend `Ok` ; quand il refuse, le rendu refuse en
     /// `LigneHorsPage` avec la même ligne, le même besoin et la même place. L'oracle est le
     /// rendu entier (pages, report, bloc de fin, section), non le seul plan du contrôle.
-    /// Famille : le seuil exact (44 lignes tiennent, 45 non, écrit à la main) sous chaque
-    /// taille de récapitulatif, puis 600 pièces engendrées (graine fixe) — 0 à 80 lignes
-    /// chiffrées, commentaires vides, faits de blancs, sans rien d'imprimable, à paragraphes,
-    /// longs, ou de 0 à 60 lignes ; zéro à trois taux ; arrondi nul, non nul, ou nul au
-    /// centime : récapitulatif de 0 à 5 lignes.
+    /// Famille : le seuil exact (44 lignes tiennent, 45 non, écrit à la main) d'un commentaire
+    /// et d'un titre, sous chaque taille de récapitulatif, puis 600 pièces engendrées (graine
+    /// fixe) — 0 à 80 lignes chiffrées, commentaires et titres vides, faits de blancs, sans rien
+    /// d'imprimable, à paragraphes, longs, ou de 0 à 60 lignes ; zéro à sept taux ; arrondi nul,
+    /// non nul, ou nul au centime (#1497). Une pièce à trente-deux taux de plus : son bloc de
+    /// fin ne tient pas au-dessus de la section de paiement (cas (C′)).
     ///
     /// **Limite assumée (revue P1, L5)** : le contrôle et le rendu passent tous deux par
     /// [`paginer`], et le refus (`hauteur > place de suite`) ne dépend d'aucune entrée qu'ils
@@ -8220,8 +8217,11 @@ mod tests {
         let t1 = [dec!(8.10)];
         let t2 = [dec!(8.10), dec!(2.60)];
         let t3 = [dec!(8.10), dec!(2.60), dec!(3.80)];
-        // Récapitulatif de 0, 2, 2, 3, 3, 4, 4 et 5 lignes : la place d'une ligne n'en dépend pas.
-        let recapitulatifs: [(&[Decimal], Decimal); 8] = [
+        let t4 = [dec!(8.10), dec!(2.60), dec!(3.80), dec!(7.70)];
+        let t7: Vec<Decimal> = (1..=7).map(|k| Decimal::new(k * 10 + 1, 1)).collect();
+        let t32: Vec<Decimal> = (1..=32).map(|k| Decimal::new(k * 10 + 1, 1)).collect();
+        // De zéro à sept taux : la place d'une ligne n'en dépend pas.
+        let recapitulatifs: [(&[Decimal], Decimal); 11] = [
             (&[], Decimal::ZERO),
             (&t1, Decimal::ZERO),
             (&[], dec!(0.02)),
@@ -8230,12 +8230,25 @@ mod tests {
             (&t3, Decimal::ZERO),
             (&t2, dec!(0.02)),
             (&t3, dec!(0.02)),
+            (&t4, Decimal::ZERO),
+            (&t4, dec!(0.02)),
+            (&t7, dec!(-0.03)),
         ];
-        let mut famille = Vec::new();
+        // (#1497) — sous trente-deux taux, trois lignes laissent le bloc de fin seul sur sa page,
+        // la section de paiement sur la suivante.
+        let c_prime = piece_engendree(chiffrees(3), &t32, Decimal::ZERO);
+        let plan = plan_des_pages(&c_prime, &QrBillI18n::default(), &[], true).unwrap();
+        assert_eq!(cas_du_plan(&plan), CasDuPlan::CPrime);
+        let mut famille = vec![c_prime];
         for (taux, arrondi) in recapitulatifs {
-            for k in [44, 45] {
+            for (kind, k) in [
+                (LinePdfKind::Comment, 44),
+                (LinePdfKind::Comment, 45),
+                (LinePdfKind::Heading, 44),
+                (LinePdfKind::Heading, 45),
+            ] {
                 let mut lignes = chiffrees(3);
-                lignes.insert(1, commentaire_de(k));
+                lignes.insert(1, texte_de(kind, k));
                 let inv = piece_engendree(lignes, taux, arrondi);
                 let attendu = if k == 44 {
                     Ok(())
@@ -8249,7 +8262,7 @@ mod tests {
                 assert_eq!(
                     controle_de(&inv),
                     attendu,
-                    "{k} lignes, {taux:?}, arrondi {arrondi}"
+                    "{kind:?} de {k} lignes, {taux:?}, arrondi {arrondi}"
                 );
                 famille.push(inv);
             }
@@ -8270,7 +8283,6 @@ mod tests {
             &long[..200],
             &long,
         ];
-        let taux_possibles = [dec!(8.10), dec!(2.60), dec!(3.80)];
         let arrondis = [
             Decimal::ZERO,
             dec!(0.02),
@@ -8290,14 +8302,15 @@ mod tests {
             }
             for _ in 0..graine.tirer(4) {
                 let position = graine.tirer(lignes.len() + 1);
+                let kind = [LinePdfKind::Comment, LinePdfKind::Heading][graine.tirer(2)];
                 let note = if graine.tirer(2) == 0 {
-                    commentaire(textes[graine.tirer(textes.len())])
+                    non_chiffree(kind, textes[graine.tirer(textes.len())])
                 } else {
-                    commentaire_de(graine.tirer(61))
+                    texte_de(kind, graine.tirer(61))
                 };
                 lignes.insert(position, note);
             }
-            let taux = &taux_possibles[..graine.tirer(4)];
+            let taux = &t7[..graine.tirer(8)];
             let arrondi = arrondis[graine.tirer(arrondis.len())];
             famille.push(piece_engendree(lignes, taux, arrondi));
         }
