@@ -11055,6 +11055,29 @@ impl IntoResponse for AppError {
                         ),
                     )
                 }
+                // #2260 — le solde codé d'une part sans base : le refus nomme la
+                // facture et le taux.
+                DbError::WriteOffShareWithoutBase {
+                    invoice,
+                    rate_percent,
+                } => {
+                    tracing::warn!("write-off refused: share without base at {rate_percent}");
+                    let taux = taux_d_un_message(&[rate_percent], locale_des_messages());
+                    let mut args = FluentArgs::new();
+                    args.set("invoice", invoice.clone());
+                    args.set("rate", taux.clone());
+                    build_response(
+                        StatusCode::BAD_REQUEST,
+                        "INVALID_INPUT",
+                        &t_args(
+                            "invoice-error-write-off-share-without-base",
+                            &format!(
+                                "Le reste de la facture {invoice} ne peut pas être soldé : pour ce montant, la base de sa ligne à {taux} % s’arrondit à zéro, mais pas sa TVA. Rien n’a été écrit. Vérifiez le taux de cette ligne. S’il est juste, encaissez le reste, ou annulez les règlements de la facture puis faites un avoir."
+                            ),
+                            &args,
+                        ),
+                    )
+                }
                 DbError::InvalidInput(code) => {
                     tracing::warn!("invalid input: {code}");
                     // Dispatch vers une clé FTL dédiée selon le code métier.

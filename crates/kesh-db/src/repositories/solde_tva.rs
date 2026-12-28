@@ -115,19 +115,14 @@ pub fn apparier(
 /// décroissant et omettent un taux dont la TVA s'arrondit à zéro), groupe = rang
 /// de la part (1, 2…, C-2167-2), base déclarée = `base_ht` de la part.
 ///
-/// `None` si la base d'une part s'arrondit à zéro (#2260 : une ligne de moins
-/// d'un centime à un taux de plus de 50 %, admis pour un taux propre à la
-/// société) : une ligne de TVA codée déclare une base positive, la part ne peut
-/// donc pas l'être, et l'appelant replie. Une part dont le taux manque à la
-/// table est un [`DbError::Invariant`] (inatteignable : chaque part vient d'un
-/// taux attendu).
+/// Une part dont le taux manque à la table, ou dont la base n'est pas
+/// strictement positive, est un [`DbError::Invariant`] (inatteignable : chaque
+/// part vient d'un taux attendu, et l'appelant refuse d'abord une part sans base,
+/// [`refuser_une_part_sans_base`]).
 pub fn attributs_des_parts(
     shares: &[VatRateShare],
     table: &CodesDesTaux,
-) -> Result<Option<Vec<LineVat>>, DbError> {
-    if shares.iter().any(|p| p.base_ht <= Decimal::ZERO) {
-        return Ok(None);
-    }
+) -> Result<Vec<LineVat>, DbError> {
     shares
         .iter()
         .enumerate()
@@ -138,6 +133,12 @@ pub fn attributs_des_parts(
                     part.rate_percent
                 ))
             })?;
+            if part.base_ht <= Decimal::ZERO {
+                return Err(DbError::Invariant(format!(
+                    "solde codé : base de la part au taux {} non positive ({})",
+                    part.rate_percent, part.base_ht
+                )));
+            }
             let group = i16::try_from(i + 1)
                 .map_err(|_| DbError::Invariant("solde codé : trop de parts".into()))?;
             Ok(LineVat {
@@ -148,8 +149,26 @@ pub fn attributs_des_parts(
                 activity_id: None,
             })
         })
-        .collect::<Result<Vec<_>, _>>()
-        .map(Some)
+        .collect()
+}
+
+/// #2260 — refuse un solde **codé** dont une part garde une TVA alors que sa base
+/// s'arrondit à zéro ([`DbError::WriteOffShareWithoutBase`], qui nomme la facture
+/// `facture` et le taux) : une ligne de TVA codée déclare une base positive. Il y
+/// faut une ligne de moins d'un centime à un taux propre à la société, et un
+/// règlement partiel. Une base d'un centime passe, même sous sa TVA. `shares` ne
+/// porte que des parts à TVA non nulle (`vat::write_off_vat_shares`).
+pub(crate) fn refuser_une_part_sans_base(
+    shares: &[VatRateShare],
+    facture: &str,
+) -> Result<(), DbError> {
+    match shares.iter().find(|p| p.base_ht <= Decimal::ZERO) {
+        Some(p) => Err(DbError::WriteOffShareWithoutBase {
+            invoice: facture.to_string(),
+            rate_percent: p.rate_percent,
+        }),
+        None => Ok(()),
+    }
 }
 
 /// Les parts du repli portant les attributs TVA de [`attributs_des_parts`], une
@@ -313,13 +332,15 @@ fn tracer_repli(company_id: i64, invoice_id: i64, motif: &str) {
 /// (année servie, document non codé dont la vente est recodée) ; cette fonction
 /// ne juge que l'appariement, les contrôles de fond et le gel.
 ///
-/// Ordre : (a) appariement, (b) contrôles de fond, (c) gel de la période de TVA.
+/// Ordre : (a) appariement, puis refus d'une part sans base (#2260, `facture` =
+/// le numéro que le message nomme), (b) contrôles de fond, (c) gel de la période de TVA.
 /// Le gel est **lu**, jamais opposé : `VAT_PERIOD_FILED` replie (AC-5).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn decider_codage_du_solde<F>(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     invoice_id: i64,
+    facture: &str,
     sale_entry_id: i64,
     settled_on: NaiveDate,
     attendus: &[(Decimal, Decimal)],
@@ -335,10 +356,8 @@ where
         tracer_repli(company_id, invoice_id, "origine_non_codee");
         return Ok(None);
     };
-    let Some(attributs) = attributs_des_parts(shares, &table)? else {
-        tracer_repli(company_id, invoice_id, "part_sans_base");
-        return Ok(None);
-    };
+    refuser_une_part_sans_base(shares, facture)?;
+    let attributs = attributs_des_parts(shares, &table)?;
     let lignes = version_codee(&attributs)?;
     // (b) Les contrôles de fond, à la date du solde.
     if let Some(code) = controler_sans_ecrire(tx, company_id, settled_on, &lignes).await? {
@@ -487,7 +506,7 @@ mod tests {
             part(dec!(8.10), dec!(9.26), dec!(0.75)),
             part(dec!(2.60), dec!(4.63), dec!(0.12)),
         ];
-        let attrs = attributs_des_parts(&parts, &table).unwrap().unwrap();
+        let attrs = attributs_des_parts(&parts, &table).unwrap();
         assert_eq!(
             attrs,
             vec![
@@ -508,19 +527,17 @@ mod tests {
             ]
         );
         // Une seule part, au taux réduit : le code du taux réduit, groupe 1.
-        let attrs = attributs_des_parts(&[part(dec!(2.6), dec!(1.00), dec!(0.03))], &table)
-            .unwrap()
-            .unwrap();
+        let attrs =
+            attributs_des_parts(&[part(dec!(2.6), dec!(1.00), dec!(0.03))], &table).unwrap();
         assert_eq!((attrs[0].code_id, attrs[0].group), (11, 1));
-        // Taux absent de la table : invariant.
+        // Taux absent de la table, base nulle : invariant.
         assert!(matches!(
             attributs_des_parts(&[part(dec!(3.80), dec!(1), dec!(0.04))], &table),
             Err(DbError::Invariant(_))
         ));
-        // #2260 — base arrondie à zéro : non codable, l'appelant replie.
         assert!(matches!(
             attributs_des_parts(&[part(dec!(8.10), dec!(0), dec!(0.04))], &table),
-            Ok(None)
+            Err(DbError::Invariant(_))
         ));
     }
 
