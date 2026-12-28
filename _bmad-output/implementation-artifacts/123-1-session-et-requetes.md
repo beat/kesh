@@ -31,15 +31,22 @@ La requête n'est pas coupée par ce délai : confirmée même tard, Kesh va à 
 
 **Session neuve dans un autre onglet.** La connexion s'annonce aux autres onglets (`auth-change`). L'onglet qui se déconnecte coupe alors sa requête, dont la réponse effacerait les cookies neufs, et retire « Réessayer », qui fermerait cette session.
 
-**Ce qu'on perd, à dessein.** Rien ne repart seul. Si le serveur est en panne et que l'utilisateur s'en va sans lire l'avis, la session vit jusqu'à sa durée d'inactivité, tenue par le serveur. Une session « Rester connecté » n'en a pas : elle vit jusqu'à sa durée maximale (30 jours par défaut). Une boucle d'essais fermait ce cas, mais mettait elle-même en danger une session neuve : retirée.
+**Ce qu'on perd, à dessein.** Rien ne repart seul. Si le serveur est en panne et que l'utilisateur s'en va sans lire l'avis, ou choisit « Ouvrir la page de connexion », qui abandonne la requête, la session vit jusqu'à sa durée d'inactivité, tenue par le serveur. Jusque-là, la personne suivante sur ce navigateur ouvre la session en tapant l'adresse, et son travail la prolonge. Une session « Rester connecté » n'a pas de durée d'inactivité : elle vit jusqu'à sa durée maximale (30 jours par défaut). Une boucle d'essais fermait ce cas, mais mettait elle-même en danger une session neuve : retirée.
 
-**Limites.** Recharger pendant les dix premières secondes, avant l'avis, abandonne la requête : la page revient si la session vit encore. Sans `BroadcastChannel`, une connexion faite ailleurs ne retire pas « Réessayer ».
+**Limites.**
+
+- Recharger pendant les dix premières secondes, avant l'avis, abandonne la requête : la page revient si la session vit encore.
+- *Retour* pendant l'avis remet l'adresse de la page d'avant, l'écran restant celui de l'avis : recharger alors ramène les comptes si la session vit.
+- Sans `BroadcastChannel`, une connexion faite ailleurs ne retire pas « Réessayer » et ne coupe pas la requête en vol, dont la réponse tardive efface les cookies de la session neuve. Avec lui, la même fenêtre dure quelques millisecondes, entre la réponse de la connexion et son annonce. Il faut alors se reconnecter.
+- Après une connexion faite ailleurs, l'avis garde son texte, qui propose encore de se reconnecter puis de se déconnecter : le suivre ferme la session neuve. Accepté, sans danger pour les données.
 
 **Sûreté.** Les cookies ne s'effacent pas depuis la page. L'écran ne prétend donc pas que la session est fermée. Sur `/login?reason=logout_unconfirmed`, `hydrate()` n'envoie rien, comme après une fermeture pour inactivité : sans cela, `/me` rendrait aussitôt la session quittée. Une coupure du réseau, muette jusqu'ici, est dite aussi. L'onglet qui part ne renouvelle plus la session, n'envoie plus d'activité et ne reprend pas l'identité d'un autre onglet.
 
 **Fermeture pour inactivité.** Le même écran remplace la page à l'échéance, avant toute réponse du serveur. Un serveur muet ne laisse donc plus les chiffres affichés.
 
-**Les autres onglets.** À l'annonce d'une déconnexion ou d'une session expirée, un onglet relit `/me`. L'identité perdue, il quitte aussi sa page, même si une seconde annonce arrive pendant le renouvellement. Il reste si la session vit encore, si une session neuve s'annonce entre-temps, ou s'il lit le compte rendu d'une restauration. Si `/me` ne répond pas, il garde sa page : rien ne prouve que la session est morte.
+**Les autres onglets.** À l'annonce d'une déconnexion ou d'une session expirée, un onglet relit `/me`. L'identité perdue, il quitte aussi sa page, même si une seconde annonce arrive pendant le renouvellement. Il reste si la session vit encore, si une session neuve du même utilisateur s'annonce entre-temps, ou s'il lit le compte rendu d'une restauration. Si `/me` ne répond pas, il garde sa page : rien ne prouve que la session est morte.
+
+**Un autre utilisateur prend la place** (poste partagé). Une page montre les données d'un utilisateur et d'un seul. Si `/me` ou un renouvellement rend un autre nom, l'onglet la quitte pour l'accueil du nouveau venu, et la requête en cours n'est pas rejouée. Le même utilisateur qui se reconnecte ailleurs garde sa page et sa saisie. Exception : l'import d'une restauration en cours. Pendant la lecture du compte rendu, une connexion lève déjà le maintien (§ 5) : sous un autre nom, l'onglet quitte donc aussi le compte rendu. *Limite* : avant l'annonce, ou sans `BroadcastChannel`, l'onglet ne l'apprend qu'au renouvellement suivant ; d'ici là, une requête part avec les cookies du moment.
 
 **« Votre session est fermée »** ne s'affiche que si le serveur l'a confirmé à cet onglet. Un onglet qui part sur l'annonce d'un autre montre « Déconnexion en cours… ».
 
@@ -122,12 +129,18 @@ Après la deuxième passe ciblée (2 MEDIUM, 4 LOW ; version simple : la boucle 
 - **Vert**, 79 fichiers ciblés : 1465 passés sur 1466. L'échec, un sélecteur E2E figé sur un libellé français, est corrigé et sa garde rejouée : 3 sur 3.
 - `npm run check` : 0 erreur. `lint-i18n-ownership` : vert. `sitesTotal` : 6768, inchangé.
 - **E2E** `auth.spec.ts` et `session-idle-warning.spec.ts` : 17 sur 19 au premier passage. Un test supposait que la requête en vol ne reviendrait pas ; il est scindé. L'autre échec, une connexion de 4,8 s sur une station chargée, ne s'est pas reproduit. Second passage : 20 sur 20. Capture de l'avis relue.
+
+Après la dernière passe ciblée (1 MEDIUM antérieur au lot, 4 LOW de textes) :
+
+- **Rouge**, production d'avant ce commit : 2 tests, un autre utilisateur annoncé et un autre utilisateur rendu par un renouvellement.
+- **Vert**, 83 fichiers ciblés : 1502 sur 1502, au troisième passage. Le premier a montré un défaut du correctif (deux annonces rapprochées : l'onglet qui partait reprenait une identité), corrigé. Trois anciens tests simulaient un autre utilisateur sans connexion : adaptés.
+- `npm run check` : 0 erreur. **E2E** `auth.spec.ts` et `session-idle-warning.spec.ts` : 20 sur 20. Le changement d'utilisateur n'a pas d'E2E.
 - **Non joués** : la suite E2E complète, le gate complet et les PDF, à faire sur l'arbre fusionné.
 
 ## Notes de version
 
 - *Se déconnecter* retire aussitôt la page de l'écran et n'attend plus sans fin un serveur qui ne répond pas. Après dix secondes, Kesh dit que la déconnexion n'est pas confirmée et propose de réessayer (#2321).
-- Après une déconnexion, les autres onglets de Kesh du même navigateur quittent aussi leur page. À la fermeture pour inactivité, la page disparaît même si le serveur ne répond pas.
+- Après une déconnexion, les autres onglets de Kesh du même navigateur quittent aussi leur page ; si quelqu'un d'autre s'y connecte, ils passent à son accueil. À la fermeture pour inactivité, la page disparaît même si le serveur ne répond pas.
 - Une réponse du serveur qui s'interrompt en route ne bloque plus l'écran, et ne passe plus pour un succès : Kesh dit que l'issue du geste n'est pas connue (#2322).
 - Un onglet resté inactif ne ferme plus la session d'un onglet où l'on travaille, même si le navigateur refuse le stockage local à ce dernier (#904).
 - Le compte rendu d'une restauration garde son menu quand la session expire dans un autre onglet (#1180).

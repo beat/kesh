@@ -594,7 +594,7 @@ describe('authState — caches de société (Story 86-2)', () => {
 	});
 
 	it('login() d’un autre utilisateur : caches vidés', async () => {
-		authState.login(second, { broadcast: false });
+		authState.login(second); // une connexion ; sans annonce, ce serait un renouvellement
 		expect(await lireLesCaches()).toEqual([1, 1]);
 	});
 
@@ -614,7 +614,7 @@ describe('authState — caches de société (Story 86-2)', () => {
 			vi.fn().mockResolvedValue({
 				ok: true,
 				status: 200,
-				json: async () => ({ userId: 2, username: 'bob', role: 'Admin', expiresIn: 900 }),
+				json: async () => ({ userId: 1, username: 'alice', role: 'Admin', expiresIn: 900 }),
 			}),
 		);
 		const autreOnglet = new BroadcastChannel('kesh:auth');
@@ -833,6 +833,71 @@ describe('authState — message du canal (Story 2067b)', () => {
 			recevoir('logout');
 			await repos();
 			expect(neuf.currentUser?.username).toBe('bob');
+			expect(replace).not.toHaveBeenCalled();
+		});
+
+		const autreUtilisateur = {
+			ok: true,
+			status: 200,
+			json: () => Promise.resolve({ userId: 8, username: 'eve', role: 'Admin', expiresIn: 900 }),
+		};
+
+		// Poste partagé : B se connecte dans l'onglet voisin, la page de A ne reste pas sous son nom.
+		it('un autre utilisateur prend la place ⇒ la page est quittée pour son accueil, une fois', async () => {
+			const { neuf, replace, fetchMock, recevoir, repos } = await onglet(true);
+			fetchMock.mockResolvedValue(autreUtilisateur);
+			recevoir('logout');
+			recevoir('login');
+			await repos();
+			expect(replace).toHaveBeenCalledExactlyOnceWith('/');
+			expect(neuf.leaving).toBe('elsewhere');
+			expect(neuf.currentUser).toBeNull();
+		});
+
+		it('le même utilisateur se reconnecte ailleurs ⇒ sa page et sa saisie restent', async () => {
+			const { neuf, replace, fetchMock, recevoir, repos } = await onglet(true);
+			fetchMock.mockResolvedValue(meBody(false));
+			recevoir('expired');
+			recevoir('login');
+			await repos();
+			expect(neuf.currentUser?.username).toBe('bob');
+			expect(neuf.leaving).toBeNull();
+			expect(replace).not.toHaveBeenCalled();
+		});
+
+		// Sans annonce reçue (pas de `BroadcastChannel`, message en attente).
+		it('un renouvellement qui rend un autre utilisateur ⇒ page quittée, requête non rejouée', async () => {
+			const { neuf, replace, fetchMock } = await onglet(true);
+			const { apiClient } = await import('$lib/shared/utils/api-client');
+			fetchMock.mockImplementation((url: string) =>
+				Promise.resolve(
+					url === '/api/v1/auth/refresh'
+						? { ok: true, status: 200, json: () => Promise.resolve({ expiresIn: 900 }) }
+						: url === '/api/v1/auth/me'
+							? autreUtilisateur
+							: new Response('{}', { status: 401 }),
+				),
+			);
+			await expect(apiClient.post('/api/v1/contacts', {})).rejects.toBeTruthy();
+			expect(fetchMock.mock.calls.filter(([u]) => u === '/api/v1/contacts')).toHaveLength(1);
+			expect(replace).toHaveBeenCalledExactlyOnceWith('/');
+			expect(neuf.currentUser).toBeNull();
+		});
+
+		it('un autre utilisateur, sous maintien de restauration ⇒ le compte rendu reste', async () => {
+			const { neuf, replace, fetchMock, recevoir, repos } = await onglet(true);
+			neuf.holdForRestore(60_000);
+			fetchMock.mockResolvedValue(autreUtilisateur);
+			recevoir('login');
+			await repos();
+			expect(neuf.leaving).toBeNull();
+			expect(replace).not.toHaveBeenCalled();
+		});
+
+		it('une connexion faite dans cet onglet, sous un autre nom ⇒ aucun départ', async () => {
+			const { neuf, replace } = await onglet(true);
+			neuf.login({ userId: '8', username: 'eve', role: 'Admin', expiresIn: 900 });
+			expect(neuf.currentUser?.username).toBe('eve');
 			expect(replace).not.toHaveBeenCalled();
 		});
 

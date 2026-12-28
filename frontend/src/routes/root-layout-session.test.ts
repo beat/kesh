@@ -85,7 +85,7 @@ describe('layout racine — abonnement du suivi d’activité (Story v0172-sessi
 		render(Layout, { props: { children } });
 		authState.login(P('1'), { broadcast: false });
 		flushSync();
-		authState.login(P('2'), { broadcast: false });
+		authState.login(P('2')); // une connexion ; sans annonce, ce serait un renouvellement
 		flushSync();
 		expect(stopMock).toHaveBeenCalledTimes(1);
 		expect(startMock).toHaveBeenCalledTimes(2);

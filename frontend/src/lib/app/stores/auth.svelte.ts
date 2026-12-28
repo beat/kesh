@@ -128,10 +128,11 @@ let _idleMinutes = $state<number | null>(null);
 /** La dernière déconnexion demandée : sa réponse, et de quoi la couper. */
 let _logout: { answer: Promise<boolean>; stop: AbortController } | null = null;
 /**
- * Vrai dès qu'une identité a été posée ; `hydrate()` ne le remet jamais à faux. L'identité du
- * moment ne suffit pas : elle est déjà nulle pendant que le renouvellement s'attend.
+ * L'utilisateur dont cette page montre les données (`userId`), `null` s'il n'y en a pas eu.
+ * `hydrate()` ne le vide jamais : l'identité du moment, elle, est déjà nulle pendant que le
+ * renouvellement s'attend.
  */
-let _pageOpen = false;
+let _pageUserId: string | null = null;
 /** Compte les messages `auth-change` reçus : seul le dernier peut faire quitter la page. */
 let _authMessages = 0;
 
@@ -140,6 +141,21 @@ function leaveTo(state: Leaving, url: string): void {
 	_leaving = state;
 	_leaveUrl = url;
 	window.location.replace(url);
+}
+
+/**
+ * Story 123-1 — une identité relue du serveur (`/me`, renouvellement) est-elle celle d'un autre
+ * que l'utilisateur de cette page ? Oui : les cookies ont changé de main dans un autre onglet, et
+ * la page est quittée pour l'accueil du nouveau venu. Non sous maintien de restauration (le
+ * compte rendu se lit). Rend `true` si l'appelant ne doit pas poser l'identité ; de même dans un
+ * onglet qui part déjà. Pas de boucle : `leaveTo` n'annonce rien, la page chargée repart de zéro.
+ */
+function leaveIfAnotherUser(userId: string): boolean {
+	if (_leaving !== null) return true;
+	if (_pageUserId === null || _pageUserId === userId || authState.restoreHold) return false;
+	_currentUser = null; // la garde de saisie ne retient pas ce départ
+	leaveTo('elsewhere', '/');
+	return true;
 }
 
 /**
@@ -352,6 +368,8 @@ export const authState = {
 	 * autres tabs resync via `hydrate()`.
 	 */
 	login(payload: LoginPayload, options?: { broadcast?: boolean }) {
+		// Story 123-1 — sans annonce, c'est un renouvellement (`doRefresh`), non une connexion.
+		if (options?.broadcast === false && leaveIfAnotherUser(payload.userId)) return;
 		// Story 86-2 (C-2-4, #2166) : une autre identité (ou aucune avant) vide les caches de
 		// société ; le renouvellement silencieux (même utilisateur) les garde.
 		if (_currentUser?.userId !== payload.userId) viderCachesDeSociete();
@@ -362,7 +380,7 @@ export const authState = {
 			username: payload.username,
 			role: payload.role,
 		};
-		_pageOpen = true;
+		_pageUserId = payload.userId;
 		_expiresIn = payload.expiresIn;
 		_idleTimeoutMinutes = payload.idleTimeoutMinutes;
 		_idleExpiresIn = payload.idleExpiresIn;
@@ -399,7 +417,7 @@ export const authState = {
 		_restoreHold = null; // Story 36-5
 		_expiresIn = null;
 		_currentUser = null;
-		_pageOpen = false;
+		_pageUserId = null;
 		_idleTimeoutMinutes = undefined;
 		_idleExpiresIn = undefined;
 		_rememberDevice = false; // Story 2067b
@@ -440,7 +458,7 @@ export const authState = {
 		clearTimeout(deadline);
 		_expiresIn = null;
 		_currentUser = null;
-		_pageOpen = false;
+		_pageUserId = null;
 		_idleTimeoutMinutes = undefined;
 		_idleExpiresIn = undefined;
 		_rememberDevice = false; // Story 2067b
@@ -579,13 +597,13 @@ export const authState = {
 					_currentUser = null;
 					_expiresIn = null;
 					_rememberDevice = false; // Story 2067b
-				} else {
+				} else if (!leaveIfAnotherUser(String(body.userId))) {
 					_currentUser = {
 						userId: String(body.userId),
 						username: body.username,
 						role: body.role,
 					};
-					_pageOpen = true;
+					_pageUserId ??= String(body.userId);
 					_expiresIn = body.expiresIn;
 					// Story v0172-session — affectation directe, sans `login()` :
 					// les champs d'inactivité transitent aussi.
@@ -711,10 +729,10 @@ authBroadcast?.addEventListener('message', (event) => {
 		const message = ++_authMessages;
 		void authState.hydrate().then(() => {
 			// Story 123-1 — la session est morte au serveur : la page ne garde pas ses chiffres à
-			// l'écran. Non : si elle vit encore, si `/me` n'a pas répondu (l'identité reste), si un
-			// message plus récent est arrivé (session neuve), ni sous maintien de restauration (le
-			// compte rendu se lit). Une page qui n'a jamais eu d'identité (connexion) ne part pas.
-			if (!_pageOpen || _currentUser !== null || message !== _authMessages) return;
+			// l'écran. Non : si elle vit encore (celle d'un autre : `leaveIfAnotherUser`), si `/me`
+			// n'a pas répondu (l'identité reste), si un message plus récent est arrivé (session
+			// neuve), ni sous maintien de restauration (le compte rendu se lit). Une page qui n'a jamais eu d'identité (connexion) ne part pas.
+			if (_pageUserId === null || _currentUser !== null || message !== _authMessages) return;
 			if (_leaving !== null || authState.restoreHold) return;
 			leaveTo('elsewhere', cause === 'expired' ? '/login?reason=session_expired' : '/login');
 		});
