@@ -65,16 +65,20 @@ vise que les sociétés non inscrites, qui n'ont pas de vente codée.
 registre (Q-0-3), non confirmée par le décideur TVA. La loi va dans ce sens (art. 10 al. 2bis LTVA).
 
 - (a) Compter le montant hors TVA que cette ligne déclare. Ne changer ni le choix entre « ventes codées » et « comptes de
-  produits », ni les escomptes et les pertes, qui restent hors du calcul comme aujourd'hui.
+  produits », ni le traitement des escomptes et des pertes : leur part à 0 % baisse déjà le chiffre, leur part soumise à la TVA non.
 - (b) Garder le calcul, avec la limite écrite au manuel.
 
-*Recommandation : (a).* Le chiffre devient juste dans l'exemple. Laisser les escomptes à part garde le même chiffre dans les deux
-modes ; les compter le baisserait selon les factures émises, mais pas selon les paiements reçus. Une année où une telle vente
+*Recommandation : (a).* Le chiffre devient juste dans l'exemple. La part soumise à la TVA d'un escompte est écrite, elle aussi, par
+une seule ligne de TVA : la laisser de côté garde un chiffre un peu trop haut, qui retient l'avis « sous le seuil » au lieu de le
+donner à tort. Je n'ai trouvé aucun texte qui dise si un escompte réduit ce chiffre. Une année où une telle vente
 serait la seule codée garde le chiffre de ses comptes de produits.
 *À confirmer en même temps.* Pour **sortir** de l'assujettissement, l'AFC calcule le chiffre selon le mode choisi par
-l'assujetti, factures ou paiements (Info TVA 02, ch. 6.2) ; Kesh le calcule toujours selon les factures. Exemple : 98 000
+l'assujetti, factures ou paiements (Info TVA 02, ch. 6.2) ; Kesh le calcule toujours selon les factures. Exemple, hors TVA : 98 000
 facturés et 103 000 encaissés, mode « paiements reçus » : Kesh annonce une baisse sous le seuil, le calcul de l'AFC non. Je
 recommande de garder le calcul de la loi et d'ajouter cette réserve au texte de l'avis.
+*Même question en TDFN.* Les ventes s'y écrivent TVA comprise, et Kesh n'en retire pas la TVA : 107 000 facturés s'affichent 107 000,
+pour 98 982 hors TVA à 8,1 %. La loi veut le chiffre hors TVA. Kesh ne connaît pas toujours le taux de chaque vente : je recommande de
+le dire à côté du chiffre et au manuel, sans recalculer.
 
 **Q2 — Que faire quand les produits sont virés au bilan le 31 décembre ? (#2262)**
 
@@ -122,19 +126,23 @@ restée ouverte, et ne corrige pas les pièces de l'ancienne méthode.
 |---|---|---|
 | Facture de 1081.00 de décembre 2027, paiements reçus dans les deux méthodes ; TDFN dès 2028 ; payée en janvier 2028 | paiement refusé ; le manuel fait régler la facture au 31.12, ce qui déclare 81.00 | aucune correction au passage : le paiement se déclare en 2028 au taux de la dette fiscale nette (à 6,2 % : 67.02) |
 | Facture fournisseur de 1081.00 ouverte au même passage, payée en 2028 | paiement refusé ; le geste du manuel déduit 81.00 en 2027 | aucune déduction pour une facture payée après le passage |
-| Même passage, le mode changeant aussi (factures ↔ paiements) | non traité | correction des factures ouvertes dans la dernière période de l'ancienne méthode |
+| Mêmes factures, mais la société passe aussi des paiements reçus aux factures émises | paiement refusé ; le geste du manuel déclare et déduit 81.00 en 2027 | **le geste est juste** : TVA des factures client ouvertes déclarée au taux légal, impôt des factures fournisseur ouvertes déduit, dans la dernière période effective |
+| La société passe à l'inverse des factures émises aux paiements reçus | non traité | la TVA déclarée et l'impôt déduit des factures ouvertes s'annulent dans la dernière période effective |
 | Machines et stocks encore présents au passage | écriture à la main | impôt déduit à rendre sur la valeur restante : chiffre 415, dernière période effective ; au retour : chiffre 410, première période effective |
 | Achat de 1081.00 de 2025, annulé en 2026 en TDFN | 81.00 non repris ; Kesh le dit au dépôt et demande de confirmer | à corriger quand l'annulation est comptabilisée ; chiffre du formulaire TDFN non trouvé |
 | Avoir en TDFN sur une vente de l'ancienne méthode | diminution non déclarée ; Kesh avertit | chiffre 235 ; taux à appliquer non trouvé |
 
-**Point à regarder d'abord** : le geste du manuel pour les factures ouvertes (deux premières lignes) ne suit pas la pratique
-publiée de l'AFC (Info TVA 12, ch. 2.2.4).
+**Point à regarder d'abord.** Le geste du manuel (régler au 31 décembre par un compte interne) est faux si la société reste aux
+paiements reçus, juste si elle passe aux factures émises (art. 79 al. 4 let. b OTVA ; Info TVA 12, ch. 2.2.4). Kesh le conseille sans
+distinguer, au manuel mais aussi dans son message de refus (quatre langues), au guide de l'API et au manuel d'administration. Les
+textes corrigés sont prêts, dans un commit à part, qui attend votre réponse.
 
-- (a) Ouvrir l'epic sans attendre, factures ouvertes d'abord, et corriger dès maintenant le texte du manuel.
-- (b) Le garder pour plus tard, et corriger seulement le manuel.
+- (a) Ouvrir l'epic sans attendre, factures ouvertes d'abord, et corriger dès maintenant tous ces textes.
+- (b) Le garder pour plus tard, et corriger seulement ces textes.
 
-*Recommandation : (a) si une société doit changer de méthode au 1er janvier prochain, (b) sinon.* Dans les deux cas, corriger le
-manuel : une société qui le suit déclare 81.00 au lieu de 67.02, et déduit un impôt qu'elle ne peut pas déduire. L'epic doit aussi
+*Recommandation : (a) si une société doit changer de méthode au 1er janvier prochain, (b) sinon.* Dans les deux cas, corriger les
+textes : une société qui reste aux paiements reçus et suit le conseil déclare 81.00 au lieu de 67.02, et déduit un impôt qu'elle ne
+peut pas déduire. L'epic doit aussi
 fournir le décompte TDFN selon les paiements reçus, que Kesh ne sait pas encore faire. Un avis dès l'annulation d'un achat de
 l'ancienne méthode avancerait seulement ce que Kesh dit déjà au dépôt : à voir dans l'epic. Les deux « non trouvé » sont à demander
 à l'AFC.
@@ -148,16 +156,19 @@ jour-là, Kesh refuse le paiement.
 (2) Si une telle facture n'est ensuite jamais payée, la correction est due en principe, mais aucune période de Kesh ne peut la
 porter (Q-6a1-2, réponse provisoire).
 *Ce que disent les textes.* En TDFN, (1) est écrit en toutes lettres (art. 82 al. 1 OTVA). En méthode effective, je n'ai trouvé
-aucun texte pour la fin de l'assujettissement ; l'AFC applique la même solution à la faillite (Info TVA 26, ch. 4.2). Rien trouvé
-sur l'impôt préalable des factures fournisseur ouvertes, ni sur (2).
+aucun texte pour la fin de l'assujettissement ; l'AFC applique la même solution à la faillite (Info TVA concernant le secteur 26,
+ch. 4.2). Pour les **factures fournisseur** ouvertes, aucun texte trouvé ne donne la déduction de l'impôt préalable, que la loi lie au
+paiement (art. 40 al. 2 LTVA) ; or le manuel fait aussi régler ces factures, ce qui déduit cet impôt. Rien trouvé sur (2).
 
 - (a) Kesh propose, au dernier jour assujetti, l'écriture qui déclare la TVA des factures client ouvertes (81.00 ; en TDFN à
   6,2 % : 67.02). Leur paiement s'enregistre ensuite sans TVA.
-- (b) Garder le geste du manuel : régler ces factures par un compte interne avant le dernier décompte. Même résultat, à la main.
+- (b) Garder le geste du manuel pour les factures client : les régler par un compte interne avant le dernier décompte. En méthode
+  effective, même résultat, à la main. En TDFN selon les paiements reçus, le geste ne déclare rien : Kesh n'a pas ce décompte.
 - (c) Accepter le paiement après la fin, sans TVA, avec un avis : les 81.00 ne seraient jamais déclarés.
 
-*Recommandation : confirmer (1), faire (a) dans l'epic de Q4, garder (b) d'ici là, écarter (c).* Pour les factures fournisseur et
-pour (2), poser la question à l'AFC et garder la limite du manuel.
+*Recommandation : confirmer (1), faire (a) dans l'epic de Q4, garder (b) d'ici là, écarter (c).* Pour les factures fournisseur,
+ne plus conseiller le geste : le manuel dirait « à faire vérifier » (texte prêt, même commit que Q4). Poser cette question et (2) à
+l'AFC.
 
 **Q6 — Faut-il un avis de plus quand une facture est validée après le changement de mode ? (#2257)**
 
@@ -168,18 +179,20 @@ passage confirmé sans aucune facture, puis un encaissement annulé : la concord
 la TVA à la bonne période.
 *Exemple 1, passage aux factures émises en 2028.* Facture de 1081.00 de 2027 validée après : les 81.00 sont déclarés au paiement, et
 non à la première période de 2028 (art. 106 al. 1 OTVA). Kesh avertit déjà si le passage a écrit quelque chose, et le manuel donne
-le remède : annuler le passage et le confirmer de nouveau.
+le remède : annuler le passage et le confirmer de nouveau, possible seulement si aucune facture reprise n'est réglée, soldée ou annulée
+depuis ; sinon, « faites vérifier ».
 *Exemple 2, passage aux paiements reçus en 2028.* Même facture : les 81.00 sont déclarés en 2027, et ne sont pas retirés à la première
 période de 2028 pour être déclarés au paiement (art. 106 al. 2 OTVA). La TVA est payée trop tôt, une seule fois. Kesh ne dit rien.
 
-- (a) Ajouter l'avis à l'exemple 2, avec le même remède.
+- (a) Ajouter l'avis à l'exemple 2, avec le même remède et la même limite.
 - (b) Ne rien ajouter, et compléter le manuel.
 
 *Recommandation : (a).* L'exemple 1 avertit déjà pour un écart de même nature. L'avis ne change aucun montant. Le reste demeure.
 
 ## Textes consultés
 
-Relus le 2026-12-28. LTVA (RS 641.20) : version du 1.1.2025, la plus récente que j'aie pu ouvrir. OTVA (RS 641.201) : versions du
+Relus le 2026-12-28. LTVA (RS 641.20) : versions du 1.1.2025 et du 31.3.2025, la plus récente que j'aie pu ouvrir,
+identiques pour les art. 10, 14, 40 et 41. OTVA (RS 641.201) : versions du
 1.1.2025 et du 1.1.2027, identiques pour les art. 79, 81, 82, 106 et 107, à un renvoi corrigé près. Publications de l'AFC : version
 allemande en ligne (« Stand ab » entre parenthèses) ; les phrases françaises en sont une traduction.
 
@@ -192,6 +205,7 @@ allemande en ligne (« Stand ab » entre parenthèses) ; les phrases françaises
 | LTVA 41 al. 2 | « l'impôt préalable déduit doit être adapté au moment de la comptabilisation ou du règlement effectif de la contre-prestation corrigée » |
 | OTVA 79 al. 3 | l'impôt préalable « doit être remboursé à l'AFC à concurrence de leur valeur résiduelle » ; déclaration « au cours de la période de décompte précédant le changement » |
 | OTVA 79 al. 4, 81 al. 5 | débiteurs et créanciers ne se corrigent que si le mode change « en même temps » que la méthode |
+| OTVA 79 al. 4 let. b | effective → TDFN, reçu → convenu, « dans la période de décompte précédant le changement » : « déclarer l'impôt, au taux légal, sur les postes débiteurs » et « déduire à titre d'impôt préalable l'impôt grevant les postes créanciers » |
 | OTVA 81 al. 4 | déduction « dans la période de décompte suivant le changement à concurrence de leur valeur résiduelle » |
 | OTVA 82 al. 1 | fin de l'assujettissement en TDFN : « en cas de décompte selon les contre-prestations reçues également les postes débiteurs, doivent être décomptés aux taux de la dette fiscale nette autorisés » |
 | OTVA 106 al. 1 let. a | reçu → convenu : « décompter l'impôt sur les postes débiteurs existant au moment de ce passage », dans la période suivante |
@@ -201,9 +215,9 @@ allemande en ligne (« Stand ab » entre parenthèses) ; les phrases françaises
 | Info TVA 02, ch. 6.2 (1.1.2025) | pour la sortie : « anhand der von der steuerpflichtigen Person gewählten Abrechnungsart (vereinnahmt oder vereinbart) » |
 | Info TVA 12, ch. 2.2.3 et 3.2.3 (1.1.2025) | valeur restante : chiffre 415 au dernier décompte effectif ; chiffre 410 au premier décompte effectif au retour |
 | Info TVA 12, ch. 2.2.4 (1.1.2025) | effective → TDFN, reçu → reçu : « Keine Korrekturen. Alle nach dem Umstellungsdatum vereinnahmten Entgelte sind mit den bewilligten SSS abzurechnen » ; pas de déduction pour une facture payée après ; convenu → convenu : aucune correction non plus |
-| Info TVA 12, ch. 18.1.3 (11.5.2026) et 18.1.4 (1.1.2025) | 235 : diminutions de contre-prestations déclarées « dans ce décompte ou un décompte antérieur » ; les cas du 415 n'incluent pas un achat annulé |
+| Info TVA 12, ch. 18.1.3 (11.5.2026) et 18.1.4 (1.1.2025) | 235 : diminutions de contre-prestations qui doivent avoir été comprises au chiffre 200 « in dieser oder einer früheren Abrechnung » ; les cas du 415 n'incluent pas un achat annulé |
 | Info TVA 15, ch. 1.3 (11.5.2026) | 220 : montants compris dans le 200 ; 235 : diminutions des prestations imposables |
-| Info TVA 26, ch. 4.2 (28.12.2017) | faillite en reçu : passage au convenu, les débiteurs ouverts se déclarent |
+| Info TVA concernant le secteur 26 (offices des poursuites et des faillites), ch. 4.2 (28.12.2017) | faillite en reçu : passage au convenu, les débiteurs ouverts se déclarent ; pas de déduction pour les créanciers non payés, à cause de l'insolvabilité |
 
 **Non trouvé** : si un escompte ou une perte réduit le chiffre d'affaires du seuil ; le sort des factures client et fournisseur ouvertes
 à la fin de l'assujettissement en méthode effective et contre-prestations reçues ; la perte constatée après cette fin ; le chiffre
@@ -220,6 +234,8 @@ facture de l'ancienne année écrite après le passage (l'art. 106 ne vise que l
   1233 essais sur 1234, le dernier (un sélecteur de l'E2E neuf, figé sur un texte) corrigé puis rejoué avec la page et la
   garde des textes, 40 sur 40.
 - **Après la relecture P1.** `vat_rates_e2e` et `textes_coherents` en entier : 110 essais sur 110. Le code de production n'a pas changé.
+- **Textes de Q4 et Q5, commit à part.** Serveur : `textes_coherents` et les essais du passage à la TDFN et de la fin de
+  l'assujettissement, 94 sur 94. Écran : `src/lib/shared` et `reconciliation`, `npm run check` et la garde des textes, réussis.
 - **Non joués** : la suite complète, `clippy`, les essais de bout en bout. Aucune capture prise.
 
 ## Notes de version
