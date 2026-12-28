@@ -244,49 +244,57 @@
 		if (data) yPeriodicity = keepPeriodicity(data.rules, m, yPeriodicity);
 	}
 
-	/** L'appel de la mutation ouverte, en simulation ou réel. */
-	function appel(dryRun: boolean, motif: string | undefined): Promise<unknown> {
-		const d = dialogue;
+	type Envoi = (dryRun: boolean, motif: string | undefined) => Promise<unknown>;
+
+	/**
+	 * L'envoi de la mutation ouverte, sa saisie figée : l'enregistrement réel porte ce qui a été
+	 * simulé, même si l'écran a changé entre les deux appels (#2328).
+	 */
+	function preparerEnvoi(d: Dialogue): Envoi {
 		switch (d.kind) {
 			case 'registration': {
 				const body = {
 					registeredFrom: rFrom,
 					registeredTo: rTo ? rTo : null,
 					vatNumber: rNumber,
-					reason: motif,
 				};
-				return d.edit
-					? updateRegistration(d.edit.id, { ...body, version: d.edit.version }, dryRun)
-					: createRegistration(body, dryRun);
+				const edit = d.edit;
+				return (dryRun, reason) =>
+					edit
+						? updateRegistration(edit.id, { ...body, reason, version: edit.version }, dryRun)
+						: createRegistration({ ...body, reason }, dryRun);
 			}
 			case 'year': {
 				// Garde défensive : `enregistrer()` a déjà refusé une année vidée ou non entière.
 				const annee = integerOf(yYear);
-				if (annee === null) return Promise.reject(new Error('Année civile invalide'));
-				return putYear(
-					annee,
-					yearPayload({
-						method: yMethod,
-						periodicity: yPeriodicity,
-						consideration: yConsideration,
-						receivedAuthorizedOn: yAuthorizedOn || null,
-						afcReference: yReference || null,
-						pricesIncludeVat: yPricesInclude,
-						roundPayableTo5ct: yRound,
-						version: d.edit?.version,
-						reason: motif,
-					}),
-					dryRun,
-				);
+				if (annee === null) return () => Promise.reject(new Error('Année civile invalide'));
+				const saisie = {
+					method: yMethod,
+					periodicity: yPeriodicity,
+					consideration: yConsideration,
+					receivedAuthorizedOn: yAuthorizedOn || null,
+					afcReference: yReference || null,
+					pricesIncludeVat: yPricesInclude,
+					roundPayableTo5ct: yRound,
+					version: d.edit?.version,
+				};
+				return (dryRun, reason) => putYear(annee, yearPayload({ ...saisie, reason }), dryRun);
 			}
-			case 'delete-registration':
-				return deleteRegistration(d.target.id, { version: d.target.version, reason: motif }, dryRun);
-			case 'delete-year':
-				return deleteYear(d.target.year, { version: d.target.version, reason: motif }, dryRun);
+			case 'delete-registration': {
+				const { id, version } = d.target;
+				return (dryRun, reason) => deleteRegistration(id, { version, reason }, dryRun);
+			}
+			case 'delete-year': {
+				const { year, version } = d.target;
+				return (dryRun, reason) => deleteYear(year, { version, reason }, dryRun);
+			}
 			case 'none':
-				return Promise.resolve();
+				return () => Promise.reject(new Error('Aucune saisie ouverte'));
 		}
 	}
+
+	/** L'envoi simulé, gardé pour l'étape des avertissements : *Confirmer* enregistre celui-là. */
+	let envoiSimule: Envoi | null = null;
 
 	/**
 	 * Enregistre : la simulation d'abord ; si elle avertit, l'étape des
@@ -305,20 +313,26 @@
 			formError = i18nMsg('vat-settings-reason-required', 'Saisissez le motif de cet écart.');
 			return;
 		}
+		const ouvert = dialogue;
+		const anneeSaisie = ouvert.kind === 'year' ? integerOf(yYear) : null;
+		const envoi = warnings !== null && envoiSimule ? envoiSimule : preparerEnvoi(ouvert);
+		envoiSimule = envoi;
 		submitting = true;
 		try {
 			if (warnings === null) {
-				const simulation = (await appel(true, undefined)) as { warnings?: VatWarning[] };
+				const simulation = (await envoi(true, undefined)) as { warnings?: VatWarning[] };
+				// La saisie simulée n'est plus celle de l'écran : rien n'est enregistré.
+				if (dialogue !== ouvert) return;
 				const rendus = simulation?.warnings ?? [];
 				if (rendus.length > 0) {
 					warnings = rendus;
 					return;
 				}
 			}
-			await appel(false, motif === '' ? undefined : motif);
+			await envoi(false, motif === '' ? undefined : motif);
 			toast.success(i18nMsg('vat-settings-saved', 'Paramètres TVA enregistrés.'));
 			// Story 87-3b (AC-5, site 2) — l'année enregistrée pour de bon, non simulée.
-			const anneeEnregistree = dialogue.kind === 'year' ? integerOf(yYear) : null;
+			const anneeEnregistree = anneeSaisie;
 			fermer();
 			await load();
 			// Revue P1 (M-2) — toute mutation peut changer la transition déjà ouverte (son année, ou
@@ -457,7 +471,7 @@
 				<h2 class="text-lg font-semibold">
 					{i18nMsg('vat-settings-registrations-title', 'Inscriptions au registre de la TVA')}
 				</h2>
-				<Button size="sm" onclick={() => openRegistration(null)} data-testid="vat-settings-registration-new">
+				<Button size="sm" onclick={() => openRegistration(null)} disabled={submitting} data-testid="vat-settings-registration-new">
 					{i18nMsg('vat-settings-registration-new', 'Nouvelle inscription')}
 				</Button>
 			</div>
@@ -489,13 +503,14 @@
 								</td>
 								<td class="py-2 pr-3">{vatNumberDisplay(r.vatNumberFormatted)}</td>
 								<td class="py-2 text-right">
-									<Button variant="outline" size="sm" onclick={() => openRegistration(r)} data-testid="vat-settings-registration-edit">
+									<Button variant="outline" size="sm" onclick={() => openRegistration(r)} disabled={submitting} data-testid="vat-settings-registration-edit">
 										{i18nMsg('common-edit', 'Modifier')}
 									</Button>
 									<Button
 										variant="ghost"
 										size="sm"
 										onclick={() => ouvrir({ kind: 'delete-registration', target: r })}
+										disabled={submitting}
 										data-testid="vat-settings-registration-delete"
 									>
 										{i18nMsg('vat-settings-delete', 'Supprimer')}
@@ -512,12 +527,15 @@
 		     section des années, le tableau restant visible dessous (charte TE5). Hors de la section :
 		     le titre `<h2>` du panneau est au niveau de celui des sections, non imbriqué. -->
 		{#if panneauAnnee}
-			<PagePanel title={titreDialogue(dialogue)} testid="vat-settings-year-panel" onclose={fermer}>
-				{#if warnings === null}
-					{@render champsAnnee()}
-				{:else}
-					{@render etapeAvertissements()}
-				{/if}
+			<PagePanel title={titreDialogue(dialogue)} testid="vat-settings-year-panel" onclose={() => !submitting && fermer()}>
+				<!-- #2328 : une saisie changée pendant l'envoi serait perdue. -->
+				<fieldset class="contents" disabled={submitting}>
+					{#if warnings === null}
+						{@render champsAnnee()}
+					{:else}
+						{@render etapeAvertissements()}
+					{/if}
+				</fieldset>
 				{@render erreurEtPied()}
 			</PagePanel>
 		{/if}
@@ -525,7 +543,7 @@
 		<section class="rounded-lg border p-4">
 			<div class="mb-3 flex items-center justify-between">
 				<h2 class="text-lg font-semibold">{i18nMsg('vat-settings-years-title', 'Années')}</h2>
-				<Button size="sm" onclick={() => openYear(null)} data-testid="vat-settings-year-new">
+				<Button size="sm" onclick={() => openYear(null)} disabled={submitting} data-testid="vat-settings-year-new">
 					{i18nMsg('vat-settings-year-new', 'Régler une année')}
 				</Button>
 			</div>
@@ -572,7 +590,7 @@
 								<td class="py-2 pr-3">{coverageLabel(y.registration)}</td>
 								<!-- Revue P1 (L-7) : les gestes de la ligne sur une seule ligne. -->
 								<td class="py-2 text-right whitespace-nowrap">
-									<Button variant="outline" size="sm" onclick={() => openYear(y)} data-testid="vat-settings-year-edit">
+									<Button variant="outline" size="sm" onclick={() => openYear(y)} disabled={submitting} data-testid="vat-settings-year-edit">
 										{i18nMsg('common-edit', 'Modifier')}
 									</Button>
 									{#if modeChange(y.year)}
@@ -590,6 +608,7 @@
 										variant="ghost"
 										size="sm"
 										onclick={() => ouvrir({ kind: 'delete-year', target: y })}
+										disabled={submitting}
 										data-testid="vat-settings-year-delete"
 									>
 										{i18nMsg('vat-settings-delete', 'Supprimer')}
@@ -781,40 +800,48 @@
 		if (!o) fermer();
 	}}
 >
-	<Dialog.Content class="max-w-2xl" data-testid="vat-settings-dialog">
+	<Dialog.Content
+		class="max-w-2xl"
+		data-testid="vat-settings-dialog"
+		escapeKeydownBehavior={submitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={submitting ? 'ignore' : 'close'}
+		showCloseButton={!submitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{titreDialogue(dialogue)}</Dialog.Title>
 		</Dialog.Header>
 
-		{#if warnings === null}
-			{#if dialogue.kind === 'registration'}
-				<div class="grid gap-3">
-					<label class="grid gap-1">
-						<span class="text-sm">{i18nMsg('vat-settings-field-from', 'Premier jour assujetti')}</span>
-						<Input type="date" bind:value={rFrom} data-testid="vat-settings-registration-from" />
-					</label>
-					<label class="grid gap-1">
-						<span class="text-sm">
-							{i18nMsg('vat-settings-field-to', 'Dernier jour assujetti (vide : en cours)')}
-						</span>
-						<Input type="date" bind:value={rTo} data-testid="vat-settings-registration-to" />
-					</label>
-					<label class="grid gap-1">
-						<span class="text-sm">{i18nMsg('vat-settings-field-number', 'Numéro TVA')}</span>
-						<Input bind:value={rNumber} placeholder="CHE-109.322.551" data-testid="vat-settings-registration-number" />
-					</label>
-				</div>
-			{:else if dialogue.kind === 'delete-registration' || dialogue.kind === 'delete-year'}
-				<p class="text-sm">
-					{i18nMsg(
-						'vat-settings-delete-confirm',
-						'Supprimer ce réglage ? Les dates qu’il couvrait deviennent non assujetties.',
-					)}
-				</p>
+		<fieldset class="contents" disabled={submitting}>
+			{#if warnings === null}
+				{#if dialogue.kind === 'registration'}
+					<div class="grid gap-3">
+						<label class="grid gap-1">
+							<span class="text-sm">{i18nMsg('vat-settings-field-from', 'Premier jour assujetti')}</span>
+							<Input type="date" bind:value={rFrom} data-testid="vat-settings-registration-from" />
+						</label>
+						<label class="grid gap-1">
+							<span class="text-sm">
+								{i18nMsg('vat-settings-field-to', 'Dernier jour assujetti (vide : en cours)')}
+							</span>
+							<Input type="date" bind:value={rTo} data-testid="vat-settings-registration-to" />
+						</label>
+						<label class="grid gap-1">
+							<span class="text-sm">{i18nMsg('vat-settings-field-number', 'Numéro TVA')}</span>
+							<Input bind:value={rNumber} placeholder="CHE-109.322.551" data-testid="vat-settings-registration-number" />
+						</label>
+					</div>
+				{:else if dialogue.kind === 'delete-registration' || dialogue.kind === 'delete-year'}
+					<p class="text-sm">
+						{i18nMsg(
+							'vat-settings-delete-confirm',
+							'Supprimer ce réglage ? Les dates qu’il couvrait deviennent non assujetties.',
+						)}
+					</p>
+				{/if}
+			{:else}
+				{@render etapeAvertissements()}
 			{/if}
-		{:else}
-			{@render etapeAvertissements()}
-		{/if}
+		</fieldset>
 		{@render erreurEtPied()}
 	</Dialog.Content>
 </Dialog.Root>

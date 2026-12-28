@@ -50,7 +50,8 @@ vi.mock('$lib/features/reminders/reminders.api', () => ({
 }));
 
 import Page from './+page.svelte';
-import { listReminders, sendReminderBatch } from '$lib/features/reminders/reminders.api';
+import { getReminderPreview, listReminders, sendReminderBatch } from '$lib/features/reminders/reminders.api';
+import { notifyError } from '$lib/shared/utils/notify';
 import { pinTimeZone } from '$lib/shared/utils/pin-time-zone.test-helper';
 
 afterEach(() => {
@@ -130,4 +131,12 @@ describe('relances — le compte rendu du lot nomme les factures (120-6a, #2292)
 	it('une facture sans numéro garde « #2 », comme dans la liste', async () => {
 		expect(await lot(facture(2, null))).toBe('#2 — Facture non imprimable en PDF');
 	});
+});
+
+it('#644 — aperçu en erreur imprévue : un message, jamais un clic sans effet (mutation : seule l’ApiError traitée)', async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	vi.mocked(getReminderPreview).mockRejectedValueOnce(new Error('boom'));
+	const { findByTestId } = render(Page);
+	await fireEvent.click(await findByTestId('reminder-send-open'));
+	await waitFor(() => expect(notifyError).toHaveBeenCalledWith('Erreur inattendue.'));
 });

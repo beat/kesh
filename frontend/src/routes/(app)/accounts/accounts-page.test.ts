@@ -97,6 +97,7 @@ vi.mock('$app/state', async () => ({
 import Page from './+page.svelte';
 import { pageState } from '$lib/features/accounts/page-url.test-helper.svelte';
 import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
+import { croix, oublierCouches, verifierRetenue } from '$lib/features/reconciliation/close-gestures.test-helper';
 
 function account(overrides: Partial<AccountResponse> = {}): AccountResponse {
 	return {
@@ -1316,5 +1317,69 @@ describe('ouverture sur un compte (`?account=`, #1774)', () => {
 		expect(screen.queryByTestId('accounts-target-missing')).toBeNull();
 		const avis = await screen.findByTestId('accounts-target-missing');
 		expect(avis.textContent?.trim()).toBe('Compte 9999 introuvable dans le plan comptable.');
+	});
+});
+
+// #2328 — le refus ne se lit que dans la fenêtre : elle attend la réponse.
+describe('création et modification — la fenêtre pendant l’envoi (#2328)', () => {
+	const REFUS = { code: 'VALIDATION_ERROR', status: 400, message: 'Refus du serveur.' };
+	/** La fenêtre qui porte l'élément de ce `data-testid`. */
+	const fenetreDe = (testid: string) => () =>
+		screen.queryByTestId(testid)?.closest<HTMLElement>('[role="dialog"]') ?? null;
+
+	it.each(['create', 'edit'])('%s : rien ne la ferme avant la réponse ; le refus s’y lit (mutation : une propriété retirée)', async (geste) => {
+		await oublierCouches();
+		let refuser: (e: unknown) => void = () => {};
+		const envoi = new Promise((_, rej) => (refuser = rej));
+		render(Page);
+		if (geste === 'create') {
+			createAccountMock.mockReturnValueOnce(envoi);
+			await fireEvent.click(await screen.findByTestId('account-create-button'));
+			await fireEvent.input(document.querySelector('#create-number')!, { target: { value: '3200' } });
+			await fireEvent.input(document.querySelector('#create-name')!, { target: { value: 'Ventes B' } });
+			await fireEvent.click(screen.getByTestId('account-create-dialog-submit'));
+		} else {
+			updateAccountMock.mockReturnValueOnce(envoi);
+			await openEditAndSubmit();
+		}
+		const fenetre = fenetreDe(`account-${geste}-dialog-cancel`);
+		await verifierRetenue(fenetre, screen.getByTestId(`account-${geste}-dialog-cancel`));
+		refuser(REFUS);
+		await waitFor(() => expect(fenetre()?.textContent).toContain('Refus du serveur.'));
+		expect(croix(fenetre()!)).not.toBeNull();
+	});
+
+	it('changement de type confirmé : l’avertissement et la modification attendent ; le refus se lit dans la modification', async () => {
+		let refuser: (e: unknown) => void = () => {};
+		updateAccountMock
+			.mockRejectedValueOnce(accountHasEntries(IMPACT))
+			.mockReturnValueOnce(new Promise((_, rej) => (refuser = rej)));
+		render(Page);
+		await openEditAndSubmit();
+		await fireEvent.click(await screen.findByTestId('account-retype-dialog-confirm'));
+		const avertissement = fenetreDe('account-retype-dialog-cancel');
+		const modification = fenetreDe('account-edit-dialog-cancel');
+		await waitFor(() => expect((screen.getByTestId('account-retype-dialog-cancel') as HTMLButtonElement).disabled).toBe(true));
+		await fireEvent.keyDown(avertissement()!, { key: 'Escape' });
+		expect(avertissement()).not.toBeNull();
+		expect(croix(avertissement()!)).toBeNull();
+		expect(croix(modification()!)).toBeNull();
+		refuser(REFUS);
+		await waitFor(() => expect(modification()?.textContent).toContain('Refus du serveur.'));
+	});
+
+	it('rouverte pendant la relecture de la liste, la fenêtre n’est pas retenue (mutation : indicateur levé après la relecture)', async () => {
+		await oublierCouches();
+		render(Page);
+		updateAccountMock.mockResolvedValueOnce(account({ version: 2 }));
+		await screen.findByTestId('account-row-6500-edit-button');
+		fetchAccountsMock.mockReset().mockReturnValue(new Promise(() => {}));
+		await openEditAndSubmit();
+		await waitFor(() => expect(fetchAccountsMock).toHaveBeenCalled());
+		const fenetre = fenetreDe('account-edit-dialog-cancel');
+		await waitFor(() => expect(fenetre()).toBeNull());
+		await fireEvent.click(screen.getByTestId('account-row-6500-edit-button'));
+		await waitFor(() => expect(fenetre()).not.toBeNull());
+		expect(croix(fenetre()!)).not.toBeNull();
 	});
 });

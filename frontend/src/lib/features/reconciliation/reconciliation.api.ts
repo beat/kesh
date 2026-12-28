@@ -233,10 +233,12 @@ export interface GroupCandidatesQuery {
  * `412 BANK_ACCOUNT_NOT_CONFIGURED`.
  *
  * `retry: false` : la recherche se relance à chaque frappe ; un échec est affiché, non rejoué.
+ * `signal` : annule la recherche dépassée (Story 123-1, #1246).
  */
 export async function getGroupCandidates(
 	bankTransactionId: number,
 	query: GroupCandidatesQuery = {},
+	signal?: AbortSignal,
 ): Promise<GroupCandidatesResponse> {
 	const qs = new URLSearchParams();
 	const q = query.q?.trim() ?? '';
@@ -246,7 +248,7 @@ export async function getGroupCandidates(
 	const suffix = qs.toString() === '' ? '' : `?${qs.toString()}`;
 	return apiClient.get<GroupCandidatesResponse>(
 		`/api/v1/reconciliation/transactions/${bankTransactionId}/group-candidates${suffix}`,
-		{ retry: false },
+		{ retry: false, signal },
 	);
 }
 

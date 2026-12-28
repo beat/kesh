@@ -76,6 +76,20 @@ describe('page de connexion — fin de session (Story v0172-session, AC-9)', () 
 		});
 	}
 
+	// Story 123-1 (#2321)
+	it('?reason=logout_unconfirmed ⇒ la déconnexion n’est pas confirmée', () => {
+		at('?reason=logout_unconfirmed');
+		const { getByTestId, queryByText } = render(Page);
+		expect(getByTestId('login-logout-unconfirmed').textContent).toContain(
+			"Le serveur n'a pas confirmé la déconnexion",
+		);
+		expect(queryByText('Votre session a expiré. Veuillez vous reconnecter.')).toBeNull();
+	});
+	it('sans motif ⇒ aucun avis de déconnexion', () => {
+		at('');
+		expect(render(Page).queryByTestId('login-logout-unconfirmed')).toBeNull();
+	});
+
 	it('?reason=session_expired ⇒ inchangé', () => {
 		at('?reason=session_expired');
 		const { queryByTestId, getByText } = render(Page);

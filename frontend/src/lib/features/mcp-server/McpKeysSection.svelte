@@ -15,6 +15,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-error';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { createMcpKey, listMcpKeys, revokeMcpKey, setMcpKeySendValidation } from './mcp-server.api';
 	import { PORTEES_MCP, type McpKey, type McpScope, type McpSendValidation } from './mcp-server.types';
 	import { dateAffichee, dateHeureAffichee, estPasse, finDeJourneeLocale, lendemainLocal } from './mcp-time';
@@ -178,10 +179,17 @@
 			expiration = '';
 			void charger();
 		} catch (err) {
-			erreurFormulaire = errorMessageOf(err);
-			// Hors ApiError, la clé a pu être créée sans que son secret soit montré : la
-			// liste relue la fait paraître, à révoquer (revue de code P1, B2).
-			if (!isApiError(err)) void charger();
+			// #1372 : sans réponse lue, la clé a pu être créée sans que son secret soit montré ; la
+			// liste relue la fait paraître, à révoquer.
+			if (isSettlementOutcomeUnknown(err)) {
+				erreurFormulaire = i18nMsg(
+					'common-key-create-unknown-outcome',
+					'Kesh n’a pas confirmé la création : la clé existe peut-être, et son secret ne se réaffiche pas. Attendez une minute et rechargez la page ; si la clé est dans la liste, révoquez-la avant d’en créer une autre.',
+				);
+				void charger();
+			} else {
+				erreurFormulaire = errorMessageOf(err);
+			}
 		} finally {
 			envoi = false;
 		}

@@ -104,8 +104,8 @@ describe('ContactPersonsManager — le refus de l’ajout dit son motif (#1343)'
 		expect(alerte.textContent).toBe(REFUS);
 	});
 
-	it('une erreur qui n’est pas une ApiError → le repli « Impossible d’ajouter la personne » (filet)', async () => {
-		createMock.mockRejectedValueOnce(new Error('réseau'));
+	it('une ApiError au message blanc → le repli « Impossible d’ajouter la personne » (filet)', async () => {
+		createMock.mockRejectedValueOnce({ code: 'VALIDATION_ERROR', status: 400, message: ' ' });
 		const vue = await ajouter('Anna', 'Muster');
 		const alerte = await vue.findByRole('alert');
 		expect(alerte.textContent).toBe("Impossible d'ajouter la personne");
@@ -142,5 +142,52 @@ describe('ContactPersonsManager — aucun texte coupé en silence (110-8, #1335)
 		expect((await vue.findByRole('alert')).textContent).toBe(REFUS);
 		expect(champ.value).toBe(long);
 		expect(createMock).toHaveBeenCalledWith(7, expect.objectContaining({ firstName: long }));
+	});
+});
+
+// #1372 — ajout sans réponse : la personne existe peut-être ; rien ne l'empêche d'être ajoutée deux fois.
+describe('ContactPersonsManager — ajout sans réponse (#1372)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		listMock.mockResolvedValue([]);
+	});
+
+	async function remplir() {
+		const vue = render(ContactPersonsManager, { contactId: 7 });
+		await vue.findByTestId('contact-persons-empty');
+		await fireEvent.input(vue.getByPlaceholderText('Prénom'), { target: { value: 'Anna' } });
+		await fireEvent.input(vue.getByPlaceholderText('Nom'), { target: { value: 'Muster' } });
+		return vue;
+	}
+
+	it('l’avis reste, et la liste relue montre la personne (mutations : avis effacé par la relecture, relecture retirée)', async () => {
+		const vue = await remplir();
+		createMock.mockRejectedValueOnce({ code: 'NETWORK_ERROR', status: 0, message: 'réseau' });
+		listMock.mockResolvedValueOnce([PERSONNE]);
+		await fireEvent.click(vue.getByTestId('contact-person-add'));
+		expect(await vue.findByTestId('contact-person-delete-31')).toBeTruthy();
+		expect(vue.getByRole('alert').textContent).toContain('Attendez une minute, rechargez la page et vérifiez la liste');
+	});
+
+	it('la relecture échoue aussi : l’avis reste, il ne cède pas la place (mutation : avis écrasé)', async () => {
+		const vue = await remplir();
+		const panne = { code: 'NETWORK_ERROR', status: 0, message: 'réseau' };
+		createMock.mockRejectedValueOnce(panne);
+		listMock.mockRejectedValueOnce(panne);
+		await fireEvent.click(vue.getByTestId('contact-person-add'));
+		await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+		await vi.waitFor(() =>
+			expect(vue.getByRole('alert').textContent).toContain('Impossible de charger les personnes de contact'),
+		);
+		expect(vue.getByRole('alert').textContent).toContain('Attendez une minute, rechargez la page et vérifiez la liste');
+	});
+
+	it('deux clics dans la même image : un seul envoi (mutation : garde synchrone retirée)', async () => {
+		const vue = await remplir();
+		createMock.mockReturnValue(new Promise(() => {}));
+		const bouton = vue.getByTestId('contact-person-add');
+		bouton.click();
+		bouton.click();
+		expect(createMock).toHaveBeenCalledTimes(1);
 	});
 });

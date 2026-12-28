@@ -576,3 +576,22 @@ describe('la politique de validation (AC-13)', () => {
 		expect(lien.getAttribute('href')).toBe('/admin/mcp/sends');
 	});
 });
+
+// #1372 — création sans réponse : la clé existe peut-être, sans que son secret ait été montré.
+describe('création d’une clé MCP sans réponse (#1372)', () => {
+	it.each([
+		['délai dépassé', { code: 'TIMEOUT', status: 0, message: 'délai' }],
+		['500', { code: 'INTERNAL', status: 500, message: 'panne' }],
+		['hors ApiError', new Error('boom')],
+	])('%s : l’avis, et la liste relue montre la clé (mutations : avis retiré, relecture limitée au hors ApiError)', async (_nom, rejet) => {
+		const vue = await monter([]);
+		await ouvrirEtRemplir(vue);
+		mockApi.createMcpKey.mockRejectedValueOnce(rejet);
+		mockApi.listMcpKeys.mockResolvedValueOnce([cle(9, { name: 'agent' })]);
+		await fireEvent.click(vue.getByTestId('mcp-server-form-submit'));
+		const erreur = await vue.findByTestId('mcp-server-form-error');
+		expect(erreur.textContent).toContain('la clé existe peut-être');
+		await waitFor(() => expect(mockApi.listMcpKeys).toHaveBeenCalledTimes(2));
+		expect((vue.getByTestId('mcp-server-form-name') as HTMLInputElement).value).toBe('agent');
+	});
+});

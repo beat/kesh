@@ -2575,6 +2575,7 @@ reconciliation-manual-project-label = Analytical account (optional)
 reconciliation-manual-project-none = — None
 reconciliation-rules-default-project-archived = Analytical account archived
 reconciliation-rules-default-project-none = — None
+reconciliation-rules-error-stale = The rule was changed in the meantime. Note down your input, click “Cancel”, then open the rule again: it will be up to date.
 reconciliation-rules-labels-default-project = Default analytical account
 reconciliation-split-add-line = + Add a line
 reconciliation-split-bank-account-not-configured = The bank account is not configured. Configure the linked ledger account under /bank-accounts.
@@ -3234,6 +3235,7 @@ invoice-pdf-refreeze-restore-first = First restore the file from the backup of t
 invoice-pdf-refreeze-done = Document refrozen.
 invoice-pdf-refreeze-error = The document could not be refrozen.
 invoice-pdf-refreeze-reload-failed = Document refrozen, but the invoice could not be reloaded: please reload the page.
+invoice-reread-failed = The invoice could not be reloaded: please reload the page.
 contact-form-language = Correspondence language
 contact-form-language-inherited = Inherited (document language)
 contact-form-salutation = Salutation
@@ -3308,6 +3310,12 @@ settings-session-remember-help = From { $min } to { $max } days. A “stay signe
 settings-session-remember-days-invalid = Enter a whole number from { $min } to { $max } days.
 login-session-idle = Session closed after { $minutes } minutes of inactivity.
 login-session-idle-one = Session closed after 1 minute of inactivity.
+login-logout-unconfirmed = The server did not confirm that you were logged out: your session may still be open in this browser. Sign in again, then log out.
+# Story 123-1 (#2321) — the screen shown once “Log out” is clicked.
+logout-in-progress = Logging out…
+logout-retry = Retry
+logout-session-closed = Your session is closed.
+logout-open-login = Open the sign-in page
 # Story 2067b (#2073) — the sign-in page checkbox.
 login-remember-device = Stay signed in on this device
 login-remember-device-hint = Only on a device that you alone use. The session ends after the maximum duration set by the administrator.
@@ -3421,7 +3429,8 @@ error-reminder-nothing-due = Nothing is left to claim on this invoice: no remind
 error-reminder-amounts-changed = The amount due has changed since the preview (a payment came in): reopen the preview before sending.
 reminders-error-rate-limited = Send limit reached
 reminders-error-database-error = Technical error
-reminders-error-smtp-failed = E-mail sending failed
+reminders-error-smtp-failed = E-mail sending failed. If the mail server was slow to answer, the message may have been sent: check before sending again.
+reminders-error-not-attempted = Not sent: the batch stopped before this invoice. Send it again.
 reminders-error-sent-but-gone = E-mail sent, but the invoice vanished in the meantime (not recorded)
 reminders-error-sent-not-recorded = E-mail sent, but not recorded (technical error)
 # Story 118-8 (#2272) : lot de rappels, facture dont le rappel n'est pas encore dû.
@@ -3620,7 +3629,6 @@ vat-rates-create-error = Creation failed.
 vat-rates-created = VAT rate created.
 vat-rates-deactivate = Deactivate
 vat-rates-deactivate-confirm = Deactivate this rate? It will no longer be offered for entry but will remain in the history.
-vat-rates-deactivate-error = Deactivation failed.
 vat-rates-deactivated = Rate deactivated.
 vat-rates-empty = No rate configured.
 vat-rates-field-category = Category
@@ -5306,6 +5314,8 @@ common-unsaved-changes-leave-unknown = Leave this page
 common-contact-create-unknown = Kesh did not confirm the creation: this contact may have been created. Wait one minute, then click “Read again” before creating it again.
 common-contact-create-unknown-found = Kesh did not confirm the creation. A contact “{ $name }” is recorded (created on { $date }): check whether it is yours before creating another one.
 common-contact-create-unknown-elsewhere = Kesh did not confirm the creation of “{ $name }”: this contact may have been created. Wait one minute, then check in the address book before creating it again.
+common-key-create-unknown-outcome = Kesh did not confirm the creation: the key may exist, and its secret is not shown again. Wait one minute and reload the page; if the key is in the list, revoke it before creating another one.
+common-create-unknown-outcome = Kesh did not confirm the save: it may have succeeded. Wait one minute, reload the page and check the list before trying again.
 
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = number of cells differs from the header

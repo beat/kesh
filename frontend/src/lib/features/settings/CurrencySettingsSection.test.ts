@@ -329,6 +329,8 @@ describe('CurrencySettingsSection — l’icône « Grand livre » et la garde (
 		resetLinkPeriodCache();
 		resetUnsavedChangesForTests();
 		nav.before.length = 0;
+		// Une session neuve : sans cela, un autre nom ferait quitter la page (#2321).
+		authState.clearSession({ broadcast: false });
 		authState.login({ userId: '1', username: 'a', role: 'Admin', expiresIn: 900 }, { broadcast: false });
 	});
 
@@ -368,6 +370,7 @@ describe('CurrencySettingsSection — l’icône « Grand livre » et la garde (
 	});
 
 	it('hors Administrateur : l’icône est là, sélecteur désactivé', async () => {
+		authState.clearSession({ broadcast: false });
 		authState.login({ userId: '2', username: 'c', role: 'Comptable', expiresIn: 900 }, { broadcast: false });
 		const r = await monter(company({ ...ACTIVE }), false);
 		expect((r.getByTestId('settings-currency-gain') as HTMLSelectElement).disabled).toBe(true);

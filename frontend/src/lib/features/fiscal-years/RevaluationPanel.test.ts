@@ -482,6 +482,36 @@ describe('RevaluationPanel — un cours ou une case modifiés demandent confirma
 		expect(naviguer()).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		['aboutit', false],
+		['échoue', true],
+	])('délai dépassé : l’avis dit que les écritures ont pu passer, l’aperçu se relit (la relecture %s), les cours saisis restent (mutations : message du serveur, relecture retirée)', async (_nom, echec) => {
+		previewMock.mockResolvedValue(deux());
+		postMock.mockRejectedValueOnce({ code: 'TIMEOUT', status: 0, message: 'Réessayez.' });
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		const champ = (await screen.findByTestId('revaluation-rate-input-USD')) as HTMLInputElement;
+		await fireEvent.change(champ, { target: { value: '0.95' } });
+		const envoyer = screen.getByTestId('revaluation-submit') as HTMLButtonElement;
+		await waitFor(() => expect(envoyer.disabled).toBe(false));
+		const lectures = previewMock.mock.calls.length;
+		if (echec) previewMock.mockRejectedValueOnce({ code: 'NETWORK_ERROR', status: 0, message: 'Réseau.' });
+		await fireEvent.click(envoyer);
+		await waitFor(() => expect(previewMock).toHaveBeenCalledTimes(lectures + 1));
+		await waitFor(() => expect(envoyer.disabled).toBe(false));
+		const avis = screen.getByTestId('revaluation-post-error').textContent;
+		expect(avis).toContain('Kesh n’a pas confirmé l’enregistrement : il a peut-être abouti.');
+		expect(champ.value).toBe('0.95');
+	});
+
+	it('refus certain (400) : le message du serveur, sans relecture', async () => {
+		previewMock.mockResolvedValue(deux());
+		postMock.mockRejectedValueOnce({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus du serveur.' });
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		await fireEvent.click(await screen.findByTestId('revaluation-submit'));
+		expect((await screen.findByTestId('revaluation-post-error')).textContent).toBe('Refus du serveur.');
+		expect(previewMock).toHaveBeenCalledTimes(1);
+	});
+
 	it('la réévaluation passée fait tomber la garde, même si la relecture qui suit échoue (mutation : référence non reprise après la passation)', async () => {
 		previewMock.mockResolvedValue(deux());
 		postMock.mockResolvedValue({ entryIds: [91] });

@@ -85,15 +85,15 @@ describe('page des clés d’API — échec imprévu d’une écriture (Story 28
 		listApiKeysMock.mockResolvedValue([cle]);
 	});
 
-	it('B7 — création rejetée hors ApiError → le générique dans le formulaire', async () => {
+	it('B7 — création rejetée hors ApiError → l’avis d’issue inconnue (#1360), jamais le message technique', async () => {
 		createApiKeyMock.mockRejectedValue(new Error('boom'));
 		const r = render(Page);
 		await fireEvent.click(await r.findByTestId('api-keys-create-button'));
 		await fireEvent.input(await r.findByTestId('api-keys-name-input'), { target: { value: 'Export' } });
 		await fireEvent.click(await r.findByTestId('api-keys-submit'));
 		await waitFor(() => expect(createApiKeyMock).toHaveBeenCalledTimes(1));
-		const erreur = await r.findByTestId('api-keys-form-error');
-		expect(erreur.textContent?.trim()).toBe('Erreur inattendue.');
+		const erreur = await r.findByTestId('api-keys-unknown-outcome');
+		expect(erreur.textContent).toContain('la clé existe peut-être');
 		expect(erreur.textContent).not.toContain('boom');
 	});
 
@@ -207,5 +207,54 @@ describe('page des clés d’API — le nom trop long (#1340)', () => {
 	it('témoin : 255 caractères avec un émoji (256 unités UTF-16) partent', async () => {
 		await saisirEtEnvoyer('a'.repeat(254) + '😀');
 		await waitFor(() => expect(createApiKeyMock).toHaveBeenCalledTimes(1));
+	});
+});
+
+// #1360 — création sans réponse : la clé existe peut-être, sans que son secret ait été montré.
+describe('page des clés d’API — création sans réponse (#1360)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		listApiKeysMock.mockResolvedValue([]);
+	});
+
+	async function creer(rejet: unknown) {
+		createApiKeyMock.mockRejectedValueOnce(rejet);
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('api-keys-create-button'));
+		await fireEvent.input(await r.findByTestId('api-keys-name-input'), { target: { value: 'Export' } });
+		await fireEvent.click(await r.findByTestId('api-keys-submit'));
+		return r;
+	}
+
+	it.each([
+		['délai dépassé', { code: 'TIMEOUT', status: 0, message: 'délai' }],
+		['connexion coupée', { code: 'NETWORK_ERROR', status: 0, message: 'réseau' }],
+		['503', { code: 'SERVICE_UNAVAILABLE', status: 503, message: 'panne' }],
+	])('%s : l’avis, le formulaire fermé, la clé relue révocable (mutations : avis retiré, relecture retirée, formulaire laissé ouvert)', async (_nom, rejet) => {
+		listApiKeysMock.mockResolvedValueOnce([]).mockResolvedValue([
+			{ id: 9, name: 'Export', scope: 'read', createdAt: '2026-01-01T00:00:00', lastUsedAt: null, revokedAt: null, expiresAt: null, version: 1 },
+		]);
+		const r = await creer(rejet);
+		const avis = await r.findByTestId('api-keys-unknown-outcome');
+		expect(avis.textContent).toContain('la clé existe peut-être');
+		expect(avis.textContent).toContain('Attendez une minute et rechargez la page');
+		expect(await r.findByTestId('api-keys-revoke-9')).toBeTruthy();
+		expect(r.queryByTestId('api-keys-create-form')).toBeNull();
+		await fireEvent.click(r.getByTestId('api-keys-create-button'));
+		expect(r.queryByTestId('api-keys-unknown-outcome')).toBeNull();
+	});
+
+	it('la relecture échoue aussi : l’avis reste, avec l’erreur de lecture (mutation : avis dans la liste)', async () => {
+		const panne = { code: 'NETWORK_ERROR', status: 0, message: 'réseau' };
+		listApiKeysMock.mockResolvedValueOnce([]).mockRejectedValue(panne);
+		const r = await creer(panne);
+		await r.findByTestId('api-keys-load-error');
+		expect(r.getByTestId('api-keys-unknown-outcome').textContent).toContain('la clé existe peut-être');
+	});
+
+	it('refus certain (400) : le message du serveur, sans relecture', async () => {
+		const r = await creer({ code: 'VALIDATION_ERROR', status: 400, message: 'Nom refusé.' });
+		expect((await r.findByTestId('api-keys-form-error')).textContent?.trim()).toBe('Nom refusé.');
+		expect(listApiKeysMock).toHaveBeenCalledTimes(1);
 	});
 });

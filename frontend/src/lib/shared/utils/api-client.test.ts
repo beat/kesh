@@ -1144,6 +1144,16 @@ describe('apiClient', () => {
 			expect(appels(REGLEMENT)).toHaveLength(1);
 		});
 
+		// Story 123-1 (#2322) — un `/me` muet ne retient plus le renouvellement, déjà acquis.
+		it('2 bis. /auth/me muet : la lecture est abandonnée à 30 s, la session reste', async () => {
+			muettes = new Set(['/api/v1/auth/me']);
+			suivre(apiClient.post(REGLEMENT, { amount: '10.00' }));
+			await avancer(30_000);
+			const signal = (appels('/api/v1/auth/me')[0][1] as RequestInit).signal;
+			expect(signal?.aborted).toBe(true);
+			expect(authState.isAuthenticated).toBe(true);
+		});
+
 		it('3. réussi à 40 s : la requête abandonnée n’est jamais renvoyée ; la suivante aboutit, un seul renouvellement', async () => {
 			const suivi = suivre(apiClient.post(REGLEMENT, { amount: '10.00' }));
 			await avancer(40_000);

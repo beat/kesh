@@ -562,8 +562,8 @@ pub async fn update(
 
     // Story 15-6c (AC5, AC6) — après le 409 (le client voit l'état courant
     // avant qu'on juge son changement), avant le court-circuit no-op : un compte
-    // de créance qui CHANGE ne peut pas être lié à un compte bancaire non
-    // archivé. Le compte débiteurs d'abord, puis le compte créanciers.
+    // de créance qui CHANGE ne peut pas être lié à un compte bancaire, même
+    // archivé (#1695). Le compte débiteurs d'abord, puis le compte créanciers.
     for (requested, current, claim) in [
         (
             changes.default_receivable_account_id,

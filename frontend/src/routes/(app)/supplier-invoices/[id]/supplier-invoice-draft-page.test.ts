@@ -73,6 +73,7 @@ vi.mock('$lib/features/imported-supplier-invoices/imported-supplier-invoices.api
 	listImported: vi.fn(async () => []),
 	fetchImportedSourceDocument: vi.fn(),
 }));
+import { oublierCouches, verifierRetenue } from '$lib/features/reconciliation/close-gestures.test-helper';
 import { pinClock } from '$lib/shared/utils/pin-clock.test-helper';
 
 import Page from './+page.svelte';
@@ -790,5 +791,26 @@ describe('fiche fournisseur — la date du jour et les instants à l’heure sui
 		expect((await v.findByTestId('supplier-invoice-paid-info')).textContent).toContain(
 			'Facture réglée le 04.11.2026.',
 		);
+	});
+});
+
+// #2328 — un geste en vol retient sa fenêtre.
+describe('fiche — la fenêtre pendant l’envoi (#2328)', () => {
+	it.each([
+		['Valider', 'draft', 'validate', validateMock],
+		['Repasser en brouillon', 'open', 'unvalidate', unvalidateMock],
+		['Supprimer le brouillon', 'draft', 'delete', deleteMock],
+	] as const)('%s : rien ne la ferme avant la réponse, qui la ferme (mutation : une propriété retirée)', async (_nom, statut, geste, mock) => {
+		await oublierCouches();
+		const v = await rendered(statut, 'Admin');
+		let refuser: (e: unknown) => void = () => {};
+		mock.mockReturnValueOnce(new Promise((_, rej) => (refuser = rej)));
+		await fireEvent.click(v.getByTestId(`supplier-invoice-${geste}`));
+		const fenetre = await v.findByTestId(`supplier-invoice-${geste}-dialog`);
+		const annuler = [...fenetre.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Annuler');
+		await fireEvent.click(v.getByTestId(`supplier-invoice-${geste}-confirm`));
+		await verifierRetenue(() => v.queryByTestId(`supplier-invoice-${geste}-dialog`), annuler as HTMLElement);
+		refuser({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus du serveur.' });
+		await waitFor(() => expect(v.queryByTestId(`supplier-invoice-${geste}-dialog`)).toBeNull());
 	});
 });

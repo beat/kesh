@@ -491,7 +491,11 @@
 
 <!-- Modale : confirmer la restauration du défaut (action irréversible). -->
 <Dialog.Root bind:open={restoreOpen}>
-	<Dialog.Content>
+	<Dialog.Content
+		escapeKeydownBehavior={restoreSubmitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={restoreSubmitting ? 'ignore' : 'close'}
+		showCloseButton={!restoreSubmitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{isReminderLevel
@@ -514,7 +518,7 @@
 			<p class="text-sm text-red-600" role="alert">{restoreError}</p>
 		{/if}
 		<Dialog.Footer>
-			<Dialog.Close>
+			<Dialog.Close disabled={restoreSubmitting}>
 				<Button variant="outline" type="button" disabled={restoreSubmitting}
 					>{msg('common-cancel', 'Annuler')}</Button
 				>

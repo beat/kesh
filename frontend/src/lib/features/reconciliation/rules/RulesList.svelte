@@ -5,6 +5,8 @@
 -->
 <script lang="ts">
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { isApiError } from '$lib/shared/utils/api-error';
+	import { isUnknownOutcomeOrUnreadable } from '$lib/shared/utils/unknown-outcome';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { deleteRule, updateRule } from './rules.api';
@@ -17,14 +19,17 @@
 		// libellés (le choix se fait dans `RuleFormModal`, qui ne filtre pas les comptes en devise).
 		accounts: AccountResponse[];
 		onEdit: (rule: ReconciliationRule) => void;
-		onRefresh: () => void;
+		/** Relit les règles ; attendue : la ligne reste occupée jusqu'à la version relue (#1373). */
+		onRefresh: () => void | Promise<void>;
 		/** La règle vient d'être archivée : la montrer telle, puis relire. Ne rejette pas. */
 		onArchived: (rule: ReconciliationRule) => Promise<void>;
 		/** #2111 : rôle Comptable+ ; sans lui, ni boutons ni colonne d'actions (le 403 du serveur fait foi). */
 		canWrite: boolean;
+		/** La liste se relit, ou n'a pas pu être relue : *Modifier* rouvrirait une version périmée (#1373). */
+		stale?: boolean;
 	}
 
-	let { rules, accounts, onEdit, onRefresh, onArchived, canWrite }: Props = $props();
+	let { rules, accounts, onEdit, onRefresh, onArchived, canWrite, stale = false }: Props = $props();
 
 	let busyId = $state<number | null>(null);
 	let errorMsg = $state<string | null>(null);
@@ -87,6 +92,16 @@
 		return out;
 	}
 
+	/**
+	 * #1373 — règle changée ailleurs, ou réponse perdue : la version affichée est peut-être périmée. Sans
+	 * relecture, chaque clic suivant serait refusé de même jusqu'au rechargement de la page.
+	 */
+	async function rereadIfStale(e: unknown): Promise<void> {
+		if (isUnknownOutcomeOrUnreadable(e) || (isApiError(e) && e.code === 'OPTIMISTIC_LOCK_CONFLICT')) {
+			await onRefresh();
+		}
+	}
+
 	async function handleToggleActive(rule: ReconciliationRule) {
 		busyId = rule.id;
 		errorMsg = null;
@@ -95,9 +110,10 @@
 				expectedVersion: rule.version,
 				active: !rule.active,
 			});
-			onRefresh();
+			await onRefresh();
 		} catch (e: unknown) {
 			errorMsg = errorMessageOf(e);
+			await rereadIfStale(e);
 		} finally {
 			busyId = null;
 		}
@@ -121,6 +137,7 @@
 			await onArchived(rule);
 		} catch (e: unknown) {
 			errorMsg = errorMessageOf(e);
+			await rereadIfStale(e);
 		} finally {
 			busyId = null;
 		}
@@ -208,7 +225,7 @@
 							type="button"
 							class="rounded border border-border px-2 py-1 text-xs"
 							onclick={() => onEdit(r)}
-							disabled={busyId === r.id}
+							disabled={stale || busyId === r.id}
 							data-testid="edit-button-{r.id}"
 						>
 							{i18nMsg('reconciliation-rules-actions-edit', 'Modifier')}

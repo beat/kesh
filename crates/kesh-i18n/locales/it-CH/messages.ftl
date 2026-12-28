@@ -2575,6 +2575,7 @@ reconciliation-manual-project-label = Conto analitico (facoltativo)
 reconciliation-manual-project-none = — Nessuno
 reconciliation-rules-default-project-archived = Conto analitico archiviato
 reconciliation-rules-default-project-none = — Nessuno
+reconciliation-rules-error-stale = La regola è stata modificata nel frattempo. Annotate i dati inseriti, fate clic su «Annulla», poi riaprite la regola: sarà aggiornata.
 reconciliation-rules-labels-default-project = Conto analitico predefinito
 reconciliation-split-add-line = + Aggiungi una riga
 reconciliation-split-bank-account-not-configured = Il conto bancario non è configurato. Configurare il conto contabile collegato in /bank-accounts.
@@ -3234,6 +3235,7 @@ invoice-pdf-refreeze-restore-first = Ripristinate prima il file dal backup della
 invoice-pdf-refreeze-done = Documento fissato di nuovo.
 invoice-pdf-refreeze-error = Non è stato possibile fissare di nuovo il documento.
 invoice-pdf-refreeze-reload-failed = Documento fissato di nuovo, ma la scheda non ha potuto essere ricaricata: ricaricate la pagina.
+invoice-reread-failed = La fattura non ha potuto essere ricaricata: ricaricate la pagina.
 contact-form-language = Lingua di corrispondenza
 contact-form-language-inherited = Ereditata (lingua dei documenti)
 contact-form-salutation = Titolo
@@ -3301,6 +3303,12 @@ settings-session-remember-help = Da { $min } a { $max } giorni. Una sessione «r
 settings-session-remember-days-invalid = Inserite un numero intero da { $min } a { $max } giorni.
 login-session-idle = Sessione chiusa dopo { $minutes } minuti di inattività.
 login-session-idle-one = Sessione chiusa dopo 1 minuto di inattività.
+login-logout-unconfirmed = Il server non ha confermato la disconnessione: la sessione potrebbe essere ancora aperta in questo browser. Accedete di nuovo, poi uscite.
+# Story 123-1 (#2321) — la schermata mostrata dopo «Esci».
+logout-in-progress = Disconnessione in corso…
+logout-retry = Riprova
+logout-session-closed = La vostra sessione è chiusa.
+logout-open-login = Apri la pagina di accesso
 # Story 2067b (#2073) — la casella della pagina di accesso.
 login-remember-device = Restate connessi su questo dispositivo
 login-remember-device-hint = Solo su un dispositivo che usate soltanto voi. La sessione termina dopo la durata massima impostata dall'amministratore.
@@ -3414,7 +3422,8 @@ error-reminder-nothing-due = Su questa fattura non resta nulla da esigere: nessu
 error-reminder-amounts-changed = L'importo dovuto è cambiato dall'anteprima (è arrivato un pagamento): riaprire l'anteprima prima di inviare.
 reminders-error-rate-limited = Limite di invio raggiunto
 reminders-error-database-error = Errore tecnico
-reminders-error-smtp-failed = Invio e-mail non riuscito
+reminders-error-smtp-failed = Invio e-mail non riuscito. Se il server di invio ha tardato a rispondere, il messaggio potrebbe essere partito: verificate prima di inviare di nuovo.
+reminders-error-not-attempted = Non inviato: l’invio in blocco si è fermato prima di questa fattura. Inviatela di nuovo.
 reminders-error-sent-but-gone = E-mail inviata, ma la fattura è scomparsa nel frattempo (non registrato)
 reminders-error-sent-not-recorded = E-mail inviata, ma non registrata (errore tecnico)
 # Story 118-8 (#2272) : lot de rappels, facture dont le rappel n'est pas encore dû.
@@ -3614,7 +3623,6 @@ vat-rates-create-error = La creazione non è riuscita.
 vat-rates-created = Aliquota IVA creata.
 vat-rates-deactivate = Disattiva
 vat-rates-deactivate-confirm = Disattivare questa aliquota? Non sarà più proposta durante l'inserimento ma resterà nello storico.
-vat-rates-deactivate-error = La disattivazione non è riuscita.
 vat-rates-deactivated = Aliquota disattivata.
 vat-rates-empty = Nessuna aliquota configurata.
 vat-rates-field-category = Categoria
@@ -5301,6 +5309,8 @@ common-unsaved-changes-leave-unknown = Lasciare la pagina
 common-contact-create-unknown = Kesh non ha confermato la creazione: questo contatto potrebbe essere stato creato. Attendere un minuto, poi fare clic su «Rileggere» prima di crearlo di nuovo.
 common-contact-create-unknown-found = Kesh non ha confermato la creazione. Un contatto «{ $name }» è registrato (creato il { $date }): verificare se è il proprio prima di crearne un altro.
 common-contact-create-unknown-elsewhere = Kesh non ha confermato la creazione di «{ $name }»: questo contatto potrebbe essere stato creato. Attendere un minuto, poi verificare nella rubrica prima di crearlo di nuovo.
+common-key-create-unknown-outcome = Kesh non ha confermato la creazione: la chiave potrebbe esistere, e il suo segreto non viene mostrato di nuovo. Attendete un minuto e ricaricate la pagina; se la chiave è nell’elenco, revocatela prima di crearne un’altra.
+common-create-unknown-outcome = Kesh non ha confermato la registrazione: potrebbe essere riuscita. Attendete un minuto, ricaricate la pagina e verificate l’elenco prima di ricominciare.
 
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = numero di celle diverso dall’intestazione

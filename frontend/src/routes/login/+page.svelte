@@ -43,6 +43,9 @@
 			($page.url.searchParams.get('reason') === 'idle' && idleMinutes === null),
 	);
 
+	// Story 123-1 (#2321) — « Se déconnecter » sans confirmation du serveur.
+	const logoutUnconfirmed = $derived($page.url.searchParams.get('reason') === 'logout_unconfirmed');
+
 	async function handleLogin(e: SubmitEvent) {
 		e.preventDefault();
 		if (loading) return;
@@ -139,6 +142,23 @@
 								"Session fermée après { $minutes } minutes d'inactivité.",
 								{ minutes: idleMinutes ?? 0 },
 							)}</span
+				>
+			</div>
+		{/if}
+
+		<!-- Story 123-1 (#2321) — déconnexion non confirmée par le serveur -->
+		{#if logoutUnconfirmed && !errorMessage}
+			<div
+				class="mb-4 flex items-center gap-2 rounded-md border border-warning/30 bg-warning/5 p-3 text-sm text-warning"
+				role="status"
+				data-testid="login-logout-unconfirmed"
+			>
+				<AlertTriangle class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+				<span
+					>{i18nMsg(
+						'login-logout-unconfirmed',
+						"Le serveur n'a pas confirmé la déconnexion : votre session peut être encore ouverte dans ce navigateur. Reconnectez-vous, puis déconnectez-vous de nouveau.",
+					)}</span
 				>
 			</div>
 		{/if}

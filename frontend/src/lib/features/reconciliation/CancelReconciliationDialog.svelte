@@ -65,6 +65,8 @@
 	let loading = $state(false);
 	let submitting = $state(false);
 	let errorMsg = $state('');
+	/** #2328 — pendant l'envoi, la fenêtre attend la réponse ; une relecture, elle, ne la retient pas. */
+	const retenue = $derived(submitting && !loading);
 
 	// Relecture à chaque ouverture : l'état a pu changer depuis la dernière.
 	$effect(() => {
@@ -307,7 +309,12 @@
 </script>
 
 <Dialog.Root {open} onOpenChange={(v) => !v && onClose()}>
-	<Dialog.Content data-testid="reconciliation-cancel-dialog">
+	<Dialog.Content
+		data-testid="reconciliation-cancel-dialog"
+		escapeKeydownBehavior={retenue ? 'ignore' : 'close'}
+		interactOutsideBehavior={retenue ? 'ignore' : 'close'}
+		showCloseButton={!retenue}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{i18nMsg('reconciliation-cancel-button', 'Annuler le rapprochement')}
