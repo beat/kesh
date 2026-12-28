@@ -57,6 +57,8 @@
 //! `connection.detach()` (méthode sur PoolConnection inaccessible via
 //! `&mut Transaction`), `tx_outer.rollback().await` (redondant avec Drop).
 
+use sqlx::Connection;
+
 use crate::errors::ReconciliationError;
 
 /// Acquiert un advisory lock MariaDB sur `(base, company_id, bank_account_id)`,
@@ -163,7 +165,7 @@ where
 
 /// Nom du verrou nommé d'un compte : `reconcile:{base}:{société}:{compte}`.
 async fn account_lock_name(
-    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    conn: &mut sqlx::MySqlConnection,
     company_id: i64,
     bank_account_id: i64,
 ) -> Result<String, ReconciliationError> {
@@ -174,7 +176,7 @@ async fn account_lock_name(
     // base courante : on retombe alors sur l'ancienne clé plutôt que de
     // fabriquer un nom contenant `NULL`.
     let db_name: String = sqlx::query_scalar("SELECT COALESCE(DATABASE(), '')")
-        .fetch_one(&mut **tx)
+        .fetch_one(&mut *conn)
         .await
         .map_err(ReconciliationError::Database)?;
     Ok(format!(
@@ -185,7 +187,7 @@ async fn account_lock_name(
 /// `GET_LOCK(lock_name, timeout_secs)` : `Ok(())` si acquis,
 /// [`ReconciliationError::AccountLocked`] au délai dépassé.
 async fn acquire_account_lock(
-    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    conn: &mut sqlx::MySqlConnection,
     lock_name: &str,
     bank_account_id: i64,
     timeout_secs: u32,
@@ -195,7 +197,7 @@ async fn acquire_account_lock(
     let acquired: Option<i32> = sqlx::query_scalar("SELECT GET_LOCK(?, ?)")
         .bind(lock_name)
         .bind(timeout_secs as i32)
-        .fetch_one(&mut **tx)
+        .fetch_one(&mut *conn)
         .await
         .map_err(ReconciliationError::Database)?;
     match acquired {
@@ -229,8 +231,8 @@ async fn acquire_account_lock(
 /// Story 38-11b (AC-5) — les verrous nommés de **plusieurs** comptes d'une
 /// société, pris par **identifiant croissant** (ids triés et dédoublonnés),
 /// `GET_LOCK` successifs sur la même connexion, puis `f`, puis libérés en ordre
-/// inverse. Sert l'import PayPal, qui écrit sur un compte bancaire par devise,
-/// et l'acceptation de 38-11c2 (partagé avec les Epics 39 et 40).
+/// inverse. Sert l'import d'un prestataire, qui écrit sur un compte bancaire par
+/// devise ; l'acceptation passe par [`with_account_locks_past_commit`].
 ///
 /// L'ordre croissant exclut l'interblocage entre deux appelants qui visent des
 /// ensembles qui se recoupent : chacun attend au plus le verrou suivant de sa
@@ -254,25 +256,7 @@ pub async fn with_account_locks<F, T>(
 where
     F: AsyncFnOnce(&mut sqlx::Transaction<'_, sqlx::MySql>) -> Result<T, ReconciliationError>,
 {
-    let mut ids = bank_account_ids.to_vec();
-    ids.sort_unstable();
-    ids.dedup();
-
-    let mut held: Vec<(i64, String)> = Vec::with_capacity(ids.len());
-    for id in ids {
-        let name = match account_lock_name(tx, company_id, id).await {
-            Ok(name) => name,
-            Err(e) => {
-                release_all(tx, &held).await;
-                return Err(e);
-            }
-        };
-        if let Err(e) = acquire_account_lock(tx, &name, id, timeout_secs).await {
-            release_all(tx, &held).await;
-            return Err(e);
-        }
-        held.push((id, name));
-    }
+    let held = acquire_all(tx, company_id, bank_account_ids, timeout_secs).await?;
 
     let result = f(tx).await;
     let failed = release_all(tx, &held).await;
@@ -286,10 +270,102 @@ where
     }
 }
 
+/// Comme [`with_account_locks`], mais les verrous sont rendus **après** la fin
+/// de la transaction : pris sur la connexion `conn`, puis transaction ouverte
+/// sur cette même connexion, `f`, `COMMIT` (`Ok(Some)`) ou `ROLLBACK`
+/// (`Ok(None)`, `Err`), puis `RELEASE_LOCK`. Celui qui attendait un verrou voit
+/// donc tout ce que `f` a écrit ; avec [`with_account_locks`], il peut lire
+/// avant le commit de l'appelant. Une seule connexion : rien de plus n'est
+/// demandé au pool.
+///
+/// Les verrous sont rendus sur tous les chemins, commit refusé compris. Un
+/// `RELEASE_LOCK` en échec est journalisé et **ne change pas l'issue** : la
+/// transaction a déjà conclu, et le verrou est rendu au retour de la connexion
+/// au pool (#842), comme lorsque la requête est abandonnée en route.
+pub async fn with_account_locks_past_commit<F, T>(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    bank_account_ids: &[i64],
+    timeout_secs: u32,
+    f: F,
+) -> Result<Option<T>, ReconciliationError>
+where
+    F: AsyncFnOnce(
+        &mut sqlx::Transaction<'_, sqlx::MySql>,
+    ) -> Result<Option<T>, ReconciliationError>,
+{
+    let held = acquire_all(conn, company_id, bank_account_ids, timeout_secs).await?;
+    let result = in_transaction(conn, f).await;
+    // Échec journalisé par `release_all`.
+    let _ = release_all(conn, &held).await;
+    result
+}
+
+/// `f` dans une transaction ouverte sur `conn` et conclue ici : commit sur
+/// `Ok(Some)`, annulation sinon.
+async fn in_transaction<F, T>(
+    conn: &mut sqlx::MySqlConnection,
+    f: F,
+) -> Result<Option<T>, ReconciliationError>
+where
+    F: AsyncFnOnce(
+        &mut sqlx::Transaction<'_, sqlx::MySql>,
+    ) -> Result<Option<T>, ReconciliationError>,
+{
+    let mut tx = conn.begin().await.map_err(ReconciliationError::Database)?;
+    match f(&mut tx).await {
+        Ok(Some(value)) => {
+            tx.commit().await.map_err(ReconciliationError::Database)?;
+            Ok(Some(value))
+        }
+        Ok(None) => {
+            tx.rollback().await.map_err(ReconciliationError::Database)?;
+            Ok(None)
+        }
+        Err(e) => {
+            // L'erreur de `f` prime (un interblocage doit rester reconnaissable).
+            if let Err(rollback) = tx.rollback().await {
+                tracing::warn!(error = ?rollback, "ROLLBACK en échec sous les verrous des comptes");
+            }
+            Err(e)
+        }
+    }
+}
+
+/// Prend les verrous des comptes `bank_account_ids` par identifiant croissant ;
+/// au premier échec, rend ceux déjà pris.
+async fn acquire_all(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    bank_account_ids: &[i64],
+    timeout_secs: u32,
+) -> Result<Vec<(i64, String)>, ReconciliationError> {
+    let mut ids = bank_account_ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+
+    let mut held: Vec<(i64, String)> = Vec::with_capacity(ids.len());
+    for id in ids {
+        let name = match account_lock_name(conn, company_id, id).await {
+            Ok(name) => name,
+            Err(e) => {
+                release_all(conn, &held).await;
+                return Err(e);
+            }
+        };
+        if let Err(e) = acquire_account_lock(conn, &name, id, timeout_secs).await {
+            release_all(conn, &held).await;
+            return Err(e);
+        }
+        held.push((id, name));
+    }
+    Ok(held)
+}
+
 /// Rend les verrous `held` en ordre inverse ; rend le premier échec (compte et
 /// cause), après avoir tenté de rendre tous les autres.
 async fn release_all(
-    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    conn: &mut sqlx::MySqlConnection,
     held: &[(i64, String)],
 ) -> Option<(i64, sqlx::Error)> {
     let mut first_failure = None;
@@ -297,7 +373,7 @@ async fn release_all(
         let outcome: Result<Option<i32>, sqlx::Error> =
             sqlx::query_scalar("SELECT RELEASE_LOCK(?)")
                 .bind(name)
-                .fetch_one(&mut **tx)
+                .fetch_one(&mut *conn)
                 .await;
         let failure = match outcome {
             Ok(Some(1)) => None,

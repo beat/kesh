@@ -837,6 +837,76 @@ async fn verrous_de_plusieurs_comptes(pool: MySqlPool) {
     assert_eq!(libre, Some(1), "le verrou 10, pris avant, est rendu");
 }
 
+/// `with_account_locks_past_commit` — celui qui attend le verrou voit ce que la
+/// closure a écrit ; `Ok(None)` et une erreur annulent ; les verrous sont rendus
+/// sur les trois chemins.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn verrous_rendus_apres_le_commit(pool: MySqlPool) {
+    use kesh_reconciliation::ReconciliationError;
+    use kesh_reconciliation::mutex::with_account_locks_past_commit;
+    sqlx::query("CREATE TABLE temoin (n INT PRIMARY KEY) ENGINE=InnoDB")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let base: String = sqlx::query_scalar("SELECT DATABASE()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let nom = format!("reconcile:{base}:1:10");
+    let mut conn = pool.acquire().await.unwrap();
+    for (n, issue) in [(1, "ecrit"), (2, "rien"), (3, "erreur")] {
+        let mut attente = None;
+        let r = with_account_locks_past_commit(&mut conn, 1, &[20, 10], 1, async |tx| {
+            sqlx::query("INSERT INTO temoin (n) VALUES (?)")
+                .bind(n)
+                .execute(&mut **tx)
+                .await
+                .map_err(ReconciliationError::Database)?;
+            let (p, nom) = (pool.clone(), nom.clone());
+            let autre = tokio::spawn(async move {
+                let mut c = p.acquire().await.unwrap();
+                let _: Option<i32> = sqlx::query_scalar("SELECT GET_LOCK(?, 5)")
+                    .bind(&nom)
+                    .fetch_one(&mut *c)
+                    .await
+                    .unwrap();
+                let vues: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM temoin WHERE n = ?")
+                    .bind(n)
+                    .fetch_one(&mut *c)
+                    .await
+                    .unwrap();
+                let _: Option<i32> = sqlx::query_scalar("SELECT RELEASE_LOCK(?)")
+                    .bind(&nom)
+                    .fetch_one(&mut *c)
+                    .await
+                    .unwrap();
+                vues
+            });
+            assert!(
+                attendre_une_requete_en_cours(&pool, &["GET_LOCK"], || autre.is_finished()).await,
+                "le verrou devait faire attendre"
+            );
+            attente = Some(autre);
+            match issue {
+                "ecrit" => Ok(Some(n)),
+                "rien" => Ok(None),
+                _ => Err(ReconciliationError::Database(sqlx::Error::RowNotFound)),
+            }
+        })
+        .await;
+        match issue {
+            "ecrit" => assert_eq!(r.unwrap(), Some(1)),
+            "rien" => assert_eq!(r.unwrap(), None),
+            _ => assert!(matches!(r, Err(ReconciliationError::Database(_))), "{r:?}"),
+        }
+        assert_eq!(
+            attente.unwrap().await.unwrap(),
+            i64::from(issue == "ecrit"),
+            "{issue}"
+        );
+    }
+}
+
 // ============================================================
 // AC-2, AC-3 — les réglages d'un compte PayPal
 // ============================================================

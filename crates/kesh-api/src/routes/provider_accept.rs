@@ -27,9 +27,10 @@
 //!    déclare le prestataire. Un compte lié à la contrepartie **après** le
 //!    pré-vol n'est pas verrouillé : la proposition est périmée sous les
 //!    verrous (`provider_settings_changed`).
-//! 2. **Une tentative** ([`accept_once`]) : une transaction de base,
-//!    `with_account_locks` **sur cette transaction** (identifiants croissants),
-//!    puis, **avant toute lecture ordinaire**, les écritures que désignent les
+//! 2. **Une tentative** ([`accept_once`]) : les verrous nommés (identifiants
+//!    croissants), puis une transaction sur la même connexion, conclue
+//!    **avant** qu'ils soient rendus (`with_account_locks_past_commit`) ; et,
+//!    **avant toute lecture ordinaire**, les écritures que désignent les
 //!    rattachements du lot prises `FOR UPDATE`
 //!    (`reconciliation_link::lock_entries_for_update`, voir
 //!    [`EngineProposal::entries_to_lock`]) : la vue de la transaction naît
@@ -59,7 +60,7 @@
 //! proposition passe donc par [`db_refusal`], qui teste
 //! `kesh_db::retry::is_deadlock_error` **avant** tout `ROLLBACK TO SAVEPOINT`
 //! et la rend [`Refusal::Abort`] ; [`run_batch`] la remonte aussitôt en
-//! `ReconciliationError::Db(DbError::Sqlx(_))`, traverse `with_account_locks`,
+//! `ReconciliationError::Db(DbError::Sqlx(_))`, traverse `with_account_locks_past_commit`,
 //! et [`accept_once`] la rend `AppError::Database(DbError::Sqlx(_))`, que
 //! `is_app_deadlock` reconnaît : l'enveloppe rejoue toute l'opération, verrous
 //! repris ; **jamais** un interblocage dans `failed[]`. Contrepartie : sans le
@@ -117,13 +118,14 @@ use kesh_db::repositories::{
 };
 use kesh_db::retry::is_deadlock_error;
 use kesh_reconciliation::conversion::{ConversionSide, PlanError, SourceRate, plan_conversion};
+use kesh_reconciliation::mutex::with_account_locks_past_commit;
 use kesh_reconciliation::provider_review::{
     ENTRY_DESCRIPTION_MAX_CHARS, EntryKind, FAILED_ALREADY_POSTED, FreeNames, Proposal,
     ProviderAccount, ProviderKind, ProviderSpec, Review, ReviewFinding, ReviewInput,
     ReviewProposal, SaleEntry, SaleMovement, admits_link, admits_rule, build_review,
     conversion_halves, counts, first_naming_entry, names_another, pair_conversion, payment_date,
 };
-use kesh_reconciliation::{ReconciliationError, rule_matches, with_account_locks};
+use kesh_reconciliation::{ReconciliationError, rule_matches};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::MySql;
@@ -1306,40 +1308,23 @@ async fn accept_attempt<P: EngineProposal>(
     spec: &ProviderSpec,
     prepared: &PreparedAccept<P>,
 ) -> Result<Option<BatchOutcome>, AppError> {
-    let mut tx = pool
-        .begin()
+    let mut conn = pool
+        .acquire()
         .await
         .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
-    let locked = with_account_locks(
-        &mut tx,
+    with_account_locks_past_commit(
+        &mut conn,
         prepared.company_id,
         &prepared.lock_ids,
         LOCK_TIMEOUT_SECS,
-        async move |tx_inner| run_batch(tx_inner, spec, prepared).await,
+        async move |tx| run_batch(tx, spec, prepared).await,
     )
-    .await;
-    match locked {
-        Ok(Some(outcome)) => {
-            tx.commit()
-                .await
-                .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
-            Ok(Some(outcome))
-        }
-        Ok(None) => {
-            tx.rollback()
-                .await
-                .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
-            Ok(None)
-        }
-        Err(e) => {
-            drop(tx);
-            Err(lock_error(e))
-        }
-    }
+    .await
+    .map_err(lock_error)
 }
 
-/// L'erreur de la tentative, rendue en `AppError` ; les verrous nommés sont
-/// rendus au retour de la fermeture (ou de la connexion au pool, #842).
+/// L'erreur de la tentative, rendue en `AppError` ; la transaction est annulée
+/// et les verrous nommés rendus.
 fn lock_error(e: ReconciliationError) -> AppError {
     match e {
         ReconciliationError::AccountLocked {
@@ -1349,9 +1334,6 @@ fn lock_error(e: ReconciliationError) -> AppError {
             bank_account_id,
             timeout_secs,
         },
-        ReconciliationError::LockReleaseFailed {
-            bank_account_id, ..
-        } => AppError::ReconciliationLockReleaseFailed { bank_account_id },
         ReconciliationError::Database(e) => AppError::Database(DbError::Sqlx(e)),
         ReconciliationError::Db(e) => AppError::Database(e),
         other => {
@@ -1526,10 +1508,13 @@ async fn ambiguous_sales(
 /// archivage, clôture. Un changement de nom ne compte pas.
 ///
 /// ⛔ **Ordre des verrous** : la ligne du compte bancaire se prend en dernier,
-/// en partagé, comme dans les autres écrivains
-/// (`bank_accounts::recheck_open_locked_in_tx`) ; la prendre avant une écriture
-/// l'inverserait par rapport aux routes de gestion, qui tiennent la société
-/// avant elle. Identifiants croissants (`PreparedAccept::lock_ids`).
+/// en partagé, comme `bank_accounts::recheck_open_locked_in_tx` ; la prendre
+/// avant une écriture l'inverserait par rapport aux routes de gestion, qui
+/// tiennent la société avant elle. Un **cycle** reste avec les écrivains qui
+/// tiennent cette ligne en exclusif avant de demander l'exercice
+/// (`settle_invoice`, `supplier_invoices::pay_in_tx`), que le lot tient déjà :
+/// interblocage, rejoué des deux côtés (`interblocage_rejoue_ligne_de_la_banque`).
+/// Identifiants croissants (`PreparedAccept::lock_ids`).
 async fn accounts_changed(
     tx: &mut sqlx::Transaction<'_, MySql>,
     company_id: i64,
@@ -1725,9 +1710,11 @@ pub async fn rejudge<'a>(
 /// que le lot tient, exclut une acceptation, un rattachement ou une annulation
 /// concurrents sur ce compte ; un geste sur l'autre côté (la réception)
 /// attend aussi, si son compte est lié à la contrepartie que la proposition écrit
-/// (#1851, [`EngineProposal::counterparty_ledgers`]). Restent la fenêtre du
-/// commit (verrou rendu, écriture pas encore visible) et une réception sur un
-/// compte qui n'est pas celui de la contrepartie : angles morts assumés. De
+/// (#1851, [`EngineProposal::counterparty_ledgers`]), et voit l'écriture : le
+/// lot ne rend ses verrous qu'après son commit. Restent un geste de la
+/// réconciliation générique passé **le premier** (il rend le sien avant son
+/// commit, `with_account_lock`) et une réception sur un compte qui n'est pas
+/// celui de la contrepartie : angles morts assumés. De
 /// même pour la paire d'une conversion (autre solde, verrou non tenu par le
 /// lot) : un rattachement ou une annulation concurrents de la paire entre la
 /// présélection et la lecture de ses liens peut changer le nom de l'autre
