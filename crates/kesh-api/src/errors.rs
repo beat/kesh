@@ -2240,6 +2240,7 @@ pub(crate) fn fx_db_refusal(
                 serde_json::json!({ "currencies": currencies }),
             )
         }
+        DbError::FxLine(core) => return fx_line_refusal(core),
         DbError::AccountRequiresCurrency { line } => (
             StatusCode::BAD_REQUEST,
             "ACCOUNT_REQUIRES_CURRENCY",
@@ -8628,6 +8629,7 @@ impl IntoResponse for AppError {
                 // lignes en devise : une table, partagée avec les lots
                 // (`FailedProposal`, AC-5).
                 e @ (DbError::FxMultipleCurrencies { .. }
+                | DbError::FxLine(_)
                 | DbError::AccountRequiresCurrency { .. }
                 | DbError::FxAccountInChf { .. }
                 | DbError::FxCurrencyMismatch { .. }
