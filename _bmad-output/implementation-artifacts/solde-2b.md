@@ -20,7 +20,7 @@ Status: review
 | #2005 | corrigée | Quatre commentaires nommaient encore l'ancien rapport de TVA. Le reste de l'issue était déjà fait : `parse_write_off_vat` a de nouveau un appelant (`routes/invoices.rs`). | — |
 | #2001 | sort du lot | Attend la police incorporée (#943), décision du mainteneur. | — |
 | #2002 | sort du lot | Demande un champ d'API neuf, jusque dans les décomptes déposés ; elle se ferme sans geste, décision du mainteneur. | — |
-| #2019 | corrigée | Les vingt routes de TVA qui lisent une requête refusent un paramètre inconnu et le nomment. | `les_routes_de_tva_refusent_un_parametre_inconnu`, `t25_parametres_comme_vat_returns`, `list_vat_rates_query_param_companyid_refused` |
+| #2019 | corrigée | Les soixante-cinq routes de TVA, lectures et écritures, refusent un paramètre inconnu et le nomment. | `les_routes_de_tva_refusent_un_parametre_inconnu`, `t25_parametres_comme_vat_returns`, `list_vat_rates_query_param_companyid_refused` |
 
 ## Décisions du mainteneur (2026-12-28)
 
@@ -30,12 +30,14 @@ Status: review
 
 ## #2019 : les routes
 
-Retenues, toutes celles d'un fichier `routes/vat*.rs` qui lisent une requête :
+« Toute route de TVA » : les soixante-cinq routes en `/vat-…` ou d'un module `routes::vat*`, relues dans `lib.rs`.
 
-- lectures (quinze) : `vat-rates`, `vat-codes`, `vat-codes/proposal`, `vat-activities`, `vat-activities/shares`, `vat-settings/status`, export et fichier XML d'une période, `vat-returns`, `vat-returns/annual-reconciliation`, `vat-returns/{id}/settlement`, `vat-calendar`, `vat-instalments`, `vat-recoding/lines`, `vat-recoding/pairings` ;
-- écritures (cinq) : les gestes de `vat-settings/registrations` et `vat-settings/years/{year}`, qui lisent `dryRun`.
+- Vingt lisent une requête : elle est typée, ou lue en paires ; un paramètre de plus est refusé.
+- Quarante-cinq n'en lisent aucune : l'extracteur commun `SansRequete` (`extractors.rs`) refuse le premier paramètre reçu, avant le corps et avant toute écriture. Parmi elles, trois sont hors des fichiers `vat*.rs` : `GET /accounts/vat-defaults/proposals`, `POST /accounts/vat-defaults`, `POST /journal-entries/vat-assistant`.
 
-Non retenues : les routes de TVA qui ne lisent aucune requête (détail, lignes et pièces d'un décompte, dépôt, formulaire, concordance d'une période, transitions, recodage appliqué…). Elles ignorent toujours ce qu'on y ajoute, par exemple un `dryRun` qu'elles n'ont pas.
+Le test lit les routes dans `lib.rs` et les appelle toutes : une route neuve qui oublie la règle rougit.
+
+Restent hors de la règle les gestes comptables qui portent de la TVA sans être une route de TVA (écritures, factures, attributs de ligne).
 
 Appels existants relus : l'écran, les E2E, les scripts et le guide n'envoient que des paramètres lus ; aucun outil MCP n'appelle ces routes. Un seul test envoyait un paramètre non lu, avec celui de l'échéancier : `companyId` sur `vat-rates`, retourné.
 
@@ -55,9 +57,22 @@ L'export du formulaire rendait un `400` en texte pour `format` répété ; il es
 
 ## #2260 : le refus
 
-- **Où** : dans la seule écriture codée du solde (`solde_tva::refuser_une_part_sans_base`), pour une vente recodée et pour une facture codée. Un solde qui passait, avec ou sans code, passe de même : une vente non codée au même arrondi s'écrit toujours sans code.
+- **Où** : là où le solde s'écrirait codé (`solde_tva::refuser_une_part_sans_base`), pour une vente recodée et pour une facture codée, même quand toutes les bases s'arrondissent à zéro. Un solde qui passait, avec ou sans code, passe de même : une vente non codée au même arrondi s'écrit toujours sans code.
 - **Code** : `400 INVALID_INPUT`, celui des autres refus de valeur du solde (rien à solder, reste d'arrondi trop grand). Le message nomme la facture et le taux ; aucun champ neuf.
 - **Ensuite** : l'encaissement du reste passe. L'avoir est refusé tant qu'un règlement existe (`409 CREDIT_NOTE_INVOICE_SETTLED`), et le cas suppose toujours un règlement partiel, car la base d'un solde entier ne tombe pas à zéro quand sa TVA ne l'est pas. Il faut donc d'abord annuler les règlements ; l'avoir passe alors. Le message le dit.
+- **Cas limite** : le règlement partiel est dans un exercice clos. Il ne s'annule plus (`FISCAL_YEAR_CLOSED`), l'avoir reste donc refusé. Une perte ne se passe alors qu'en rouvrant l'exercice ; sinon, il reste l'encaissement. Test `solde_d_une_part_sans_base_apres_un_exercice_clos`.
+
+## Passe ciblée du 2026-12-28 : 2 MEDIUM, 5 LOW
+
+| Constat | Geste |
+|---|---|
+| M1, toutes les bases à zéro : solde écrit sans code ni avertissement (#2260) | Refusé aussi, pour une facture codée ou une vente recodée, en année servie. Une vente non codée et une année non servie ne changent pas. |
+| M2, routes sans requête (#2019) | Étendu à toutes les routes de TVA. |
+| L1, l'issue conseillée peut manquer | Cas limite écrit ci-dessus et tenu par un test ; la règle ne change pas. |
+| L2, issues jouées sur la seule vente recodée | Encaissement et avoir joués aussi sur la facture codée. |
+| L3, conseil de `origin_not_coded` | « Codez ou vérifiez ensemble la vente et sa diminution. » Quatre langues. |
+| L4, en-tête de `solde_tva.rs` | Dit le refus. |
+| L5, phrase au-dessus de la liste mêlée (#2263) | « Acomptes non saisis : seule leur échéance légale est connue… » Quatre langues. |
 
 ## Verrous
 
@@ -91,6 +106,12 @@ Essais ciblés, sans gate complet ni E2E : ils se jouent sur la réunion des lot
 - **#2019 et #2260, vert** (`run/2019-2260-vert.log`) : 204 tests, 204 passés. Pas d'essai rouge à part pour #2019 : avant le correctif, les deux tests retournés attendaient `200` à la même requête.
 - **Vitest** : rouge du lien (#2263) : 1 échec attendu sur 23 ; vert : 126 tests, 126 passés (calendrier, avertissements, compteurs de clés). `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert. Clippy, E2E et gate complet non joués.
 
+### Après la passe ciblée
+
+- **Rouge**, M1 et M2 retirés (`run/passe-rouge.log`) : 8 tests, 2 échecs attendus. M1 : le solde passait en `200`. M2 : le test tombait d'abord sur son propre comptage ; corrigé et rejoué seul (`run/passe-rouge-2019.log`), il échoue sur `POST /vat-rates?zzz=1`.
+- **Vert** (`run/passe-vert.log`) : 180 tests, 179 passés ; l'échec est ce comptage. Rejoué après correction, avec tout le binaire `vat_calendar_e2e` (`run/passe-vert-2019.log`) : 13 sur 13. Entre les deux, seule la visibilité de `SansRequete` a changé (45 avertissements du compilateur en moins)
+- **Vitest** (`run/passe-vitest.log`) : 129 tests, 129 passés. `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert. Clippy, E2E et gate complet non joués.
+
 ## Captures à prendre
 
 - Fiche d'une facture client et d'une facture fournisseur, règlement dont un compte est gelé : l'avis à la place du bouton d'annulation.
@@ -103,7 +124,7 @@ Essais ciblés, sans gate complet ni E2E : ils se jouent sur la réunion des lot
 
 ⚠️ **Changement de l'API**
 
-- Les routes de TVA qui lisent une requête refusent un paramètre inconnu (`400 VALIDATION_ERROR`, qui le nomme) au lieu de l'ignorer (#2019).
+- Toutes les routes de TVA, lectures et écritures, refusent un paramètre de requête inconnu (`400 VALIDATION_ERROR`, qui le nomme) au lieu de l'ignorer. Un `?dryRun=true` sur une route qui n'a pas d'essai à blanc n'enregistre plus rien (#2019).
 - `GET /vat-calendar` : sous `instalments.source = "recorded"`, `items` garde les acomptes légaux non saisis, avec `amount` et `instalmentId` à `null`. La liste est donc mêlée (#2263).
 - `POST /invoices/{id}/write-off` refuse (`400 INVALID_INPUT`) l'escompte ou la perte codé dont la base d'une part s'arrondit à zéro alors que sa TVA ne l'est pas, au lieu d'une erreur 500 ou d'un `409 SALE_VAT_NOT_FOUND`. Il y faut une ligne de moins d'un centime, à un taux propre à la société (#2260).
 
