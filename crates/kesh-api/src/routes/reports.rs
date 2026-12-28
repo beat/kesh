@@ -412,7 +412,6 @@ pub async fn account_summary(
     Ok(Json(resume))
 }
 
-/// GET /api/v1/reports/trial-balance
 /// `GET /api/v1/reports/general-ledger` — l'extrait d'un ou plusieurs comptes.
 ///
 /// Répond à la question que ni la balance ni le bilan ne savent traiter : **de

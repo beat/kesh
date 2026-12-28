@@ -2611,6 +2611,70 @@ async fn ac9_d_service_en_echec_aucune_trace(pool: MySqlPool) {
     assert!(traces.is_empty(), "aucune trace attendue : {traces:?}");
 }
 
+/// #738, E4 — la trace échoue (son pool est fermé) : la réponse reste intacte, à
+/// l'affichage comme à l'export, et rien n'est écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn trace_en_echec_reponse_intacte(pool: MySqlPool) {
+    let livres = poser_livres(&pool).await;
+    let lecture = lecture_seule(&pool).await;
+    let ferme = pool_lecture_seule(&pool).await;
+    ferme.close().await;
+    let trace = Trace::new(ferme);
+    let admin = api(&livres, Role::Admin);
+    let p = Params::de(&livres);
+    let repere = repere_audit(&pool).await;
+    let mut echecs = Vec::new();
+    for svc in SERVICES {
+        for usage in std::iter::once(Usg::Affichage).chain(usage_export(svc)) {
+            let fin = Fin::Tracer(&trace);
+            let r = jouer(svc, usage, dem_defaut(svc), &p, &admin, &lecture, fin).await;
+            if r.is_err() {
+                echecs.push(format!("{svc:?} {usage:?} : {}", resume(&r)));
+            }
+        }
+    }
+    let traces = traces_depuis(&pool, livres.user_id(), repere).await;
+    assert!(traces.is_empty(), "témoin : la trace a échoué, {traces:?}");
+    assert!(echecs.is_empty(), "{}", echecs.join("\n"));
+}
+
+/// #738, E3 — l'ordre des contrôles d'un rapport de projet : numéro positif, puis
+/// projet de la société, puis `fiscalYearId`. Chaque cas porte aussi la faute
+/// suivante.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ordre_des_refus_d_un_rapport_de_projet(pool: MySqlPool) {
+    let livres = poser_livres(&pool).await;
+    let lecture = lecture_seule(&pool).await;
+    let admin = api(&livres, Role::Admin);
+    let demande = |project_id| DemandeProjet {
+        project_id,
+        mode: ModeProjet::Exercice,
+        fiscal_year_id: None,
+        period_start: None,
+        period_end: None,
+    };
+    let (zero, absent, sans_exercice) = (
+        rapports::depenses_projet(&admin, &lecture, demande(0), Affichage).await,
+        rapports::depenses_projet(&admin, &lecture, demande(INEXISTANT), Affichage).await,
+        rapports::depenses_projet(&admin, &lecture, demande(livres.projet_id), Affichage).await,
+    );
+    let message = |r: Result<Rapport<_, _>, AppError>| match r {
+        Err(AppError::Validation(m)) => m,
+        Err(e) => format!("autre erreur : {e:?}"),
+        Ok(_) => "aucun refus".into(),
+    };
+    assert_eq!(message(zero), "projectId doit être strictement positif");
+    let absent = message(absent);
+    assert!(
+        absent.starts_with("autre erreur") && absent.contains("NotFound"),
+        "projet inexistant avant exercice manquant : {absent}"
+    );
+    assert_eq!(
+        message(sans_exercice),
+        "fiscalYearId requis en mode fiscal_year"
+    );
+}
+
 // ============================================================
 // Les deux régimes du grand livre (revue de code P1, E1)
 // ============================================================
