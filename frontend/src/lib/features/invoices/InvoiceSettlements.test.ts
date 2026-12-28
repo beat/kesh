@@ -83,6 +83,7 @@ describe('InvoiceSettlements', () => {
 			['LETTERING_ALL_LINES_IN_CLOSED_PERIODS', 'toutes les lignes de ce lettrage'],
 			['MATCHED_BANK_TRANSACTION', 'annulez d\'abord le rapprochement'],
 			['ACCOUNT_ARCHIVED', '(1000)'],
+			['ACCOUNT_FROZEN', '(1000)'],
 			['FISCAL_YEAR_INVALID', 'Aucun exercice ouvert'],
 		];
 		for (const [code, extrait] of cas) {
@@ -94,7 +95,12 @@ describe('InvoiceSettlements', () => {
 				onCancel: vi.fn(),
 			});
 			expect(queryByTestId('invoice-settlement-cancel')).toBeNull();
-			expect(getByTestId('invoice-settlement-cancel-blocked').textContent).toContain(extrait);
+			const motif = getByTestId('invoice-settlement-cancel-blocked');
+			expect(motif.textContent).toContain(extrait);
+			// #1774 : le compte à réactiver ou à dégeler s'ouvre au plan comptable ; aucun autre motif n'a de lien.
+			expect(motif.querySelector('a')?.getAttribute('href') ?? null).toBe(
+				code === 'ACCOUNT_ARCHIVED' || code === 'ACCOUNT_FROZEN' ? '/accounts?account=1000' : null,
+			);
 			cleanup();
 		}
 	});

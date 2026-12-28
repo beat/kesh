@@ -6,6 +6,7 @@
 	import { Notice } from '$lib/components/ui/notice';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { page } from '$app/state';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { toast } from 'svelte-sonner';
 	import { Plus, Pencil, Archive, RotateCcw, FolderTree, Snowflake, LockOpen, Printer, Download } from '@lucide/svelte';
@@ -132,7 +133,12 @@
 	// première lecture ; `loadError` : texte de l'avis de lecture, '' si aucune erreur.
 	let loading = $state(true);
 	let loadError = $state('');
-	let showArchived = $state(false);
+	/**
+	 * #1774 — `?account=<numéro>` : le lien d'un refus ouvre la page sur ce compte. Archivé, il ne se verrait
+	 * pas : la case est cochée dès l'ouverture, avant la première lecture (qui reste seule).
+	 */
+	const compteVise = page.url?.searchParams.get('account') ?? null;
+	let showArchived = $state(compteVise !== null);
 
 	// Create dialog
 	let createOpen = $state(false);
@@ -805,6 +811,14 @@
 		},
 	};
 
+	/** #1774 — amène à l'écran la ligne du compte visé, une fois, quand la première liste la montre. */
+	let compteMontre = false;
+	function montrerLeCompteVise(ligne: HTMLElement, vise: boolean) {
+		if (!vise || compteMontre) return;
+		compteMontre = true;
+		ligne.scrollIntoView?.({ block: 'center' });
+	}
+
 	/**
 	 * Story 56-4 (AC-1, D3) — le lien d'un compte couvre son numéro et son nom ; le conteneur flexible garde
 	 * l'écart entre les deux et la troncature du nom. ⚠️ Chaîne entière : Tailwind ne lit que les classes
@@ -898,9 +912,11 @@
 	<div class="border border-border rounded-lg overflow-hidden" data-testid="account-table">
 		{#each treeAccounts as account (account.id)}
 			<div
-				class="flex items-center justify-between px-4 py-2 border-b border-border last:border-b-0 hover:bg-surface-alt transition-colors {!account.active ? 'opacity-50' : ''}"
+				class="flex items-center justify-between px-4 py-2 border-b border-border last:border-b-0 hover:bg-surface-alt transition-colors {!account.active ? 'opacity-50' : ''} {account.number === compteVise ? 'outline-2 -outline-offset-2 outline-primary' : ''}"
 				style="padding-left: {16 + account.level * 24}px"
 				data-testid="account-row-{account.number}"
+				aria-current={account.number === compteVise ? 'true' : undefined}
+				use:montrerLeCompteVise={account.number === compteVise}
 			>
 				<div class="flex items-center gap-3 min-w-0">
 					<!-- Story 56-4 (AC-1) — numéro et nom ouvrent le grand livre du compte, archivé ou non imputable

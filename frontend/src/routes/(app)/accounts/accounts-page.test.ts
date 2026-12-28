@@ -70,6 +70,10 @@ const vat = vi.hoisted(() => ({ codes: vi.fn(), settings: vi.fn() }));
 vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: (date?: string) => vat.codes(date) }));
 vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({ getVatSettings: () => vat.settings() }));
 
+// #1774 — l'adresse d'un lien vers un compte (`/accounts?account=<numéro>`).
+const adresse = vi.hoisted(() => ({ page: { url: new URL('http://localhost/accounts') } }));
+vi.mock('$app/state', () => adresse);
+
 import Page from './+page.svelte';
 import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
 
@@ -1021,5 +1025,42 @@ describe('impression et export du plan', () => {
 			expect((screen.getByTestId('account-print-pdf-button') as HTMLButtonElement).disabled).toBe(false),
 		);
 		expect(screen.getByTestId('account-row-6500')).toBeTruthy();
+	});
+});
+
+describe('ouverture sur un compte (`?account=`, #1774)', () => {
+	const scroll = vi.fn();
+	const avant = Element.prototype.scrollIntoView;
+	beforeEach(() => {
+		scroll.mockReset();
+		Element.prototype.scrollIntoView = scroll;
+		fetchAccountsMock.mockImplementation(async (archives) =>
+			archives ? [account({ active: false }), account({ id: 43, number: '6600' })] : [account({ id: 43, number: '6600' })],
+		);
+	});
+	afterEach(() => {
+		adresse.page.url = new URL('http://localhost/accounts');
+		Element.prototype.scrollIntoView = avant;
+	});
+
+	it('le compte archivé nommé se voit : archivés affichés, une seule lecture, ligne amenée à l’écran et marquée', async () => {
+		adresse.page.url = new URL('http://localhost/accounts?account=6500');
+		render(Page);
+		const ligne = await screen.findByTestId('account-row-6500');
+		expect(fetchAccountsMock).toHaveBeenCalledTimes(1);
+		expect((screen.getByTestId('account-show-archived-toggle') as HTMLInputElement).checked).toBe(true);
+		expect(ligne.getAttribute('aria-current')).toBe('true');
+		expect(screen.getByTestId('account-row-6600').getAttribute('aria-current')).toBeNull();
+		expect(scroll).toHaveBeenCalledTimes(1);
+		expect(scroll.mock.instances[0]).toBe(ligne);
+	});
+
+	it('sans paramètre : archivés masqués, aucune ligne marquée ni amenée', async () => {
+		render(Page);
+		const ligne = await screen.findByTestId('account-row-6600');
+		expect(screen.queryByTestId('account-row-6500')).toBeNull();
+		expect(ligne.getAttribute('aria-current')).toBeNull();
+		expect((screen.getByTestId('account-show-archived-toggle') as HTMLInputElement).checked).toBe(false);
+		expect(scroll).not.toHaveBeenCalled();
 	});
 });

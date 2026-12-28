@@ -35,6 +35,7 @@
 	} from '$lib/features/supplier-invoices/supplier-invoices.api';
 	import { supplierSettlementCancelMessage } from '$lib/features/supplier-invoices/settlement-cancel';
 	import { todayLocal } from '$lib/shared/utils/local-date';
+	import CancelBlockedMotive from '$lib/shared/components/CancelBlockedMotive.svelte';
 	import { cancelRefusalMessage } from '$lib/shared/utils/settlement-cancel-blocked';
 	import { supplierInvoiceCancelMessage } from '$lib/features/supplier-invoices/invoice-cancel';
 	import {
@@ -1604,10 +1605,11 @@
 				{/if}
 			{:else if invoice.settlementCancelBlockedBy}
 				<p class="text-xs text-text-muted" data-testid="supplier-invoice-settlement-cancel-blocked">
-					{supplierSettlementCancelMessage(
-						invoice.settlementCancelBlockedBy,
-						invoice.settlementCancelBlockedLabel,
-					)}
+					<CancelBlockedMotive
+						code={invoice.settlementCancelBlockedBy}
+						label={invoice.settlementCancelBlockedLabel}
+						message={supplierSettlementCancelMessage}
+					/>
 				</p>
 			{/if}
 			{#if settlementCancelError}
@@ -1653,7 +1655,11 @@
 				{/if}
 			{:else if invoice.cancelBlockedBy && invoice.cancelBlockedBy !== 'SUPPLIER_INVOICE_CANCELLED'}
 				<p class="text-xs text-text-muted" data-testid="supplier-invoice-cancel-blocked">
-					{supplierInvoiceCancelMessage(invoice.cancelBlockedBy, invoice.cancelBlockedLabel)}
+					<CancelBlockedMotive
+						code={invoice.cancelBlockedBy}
+						label={invoice.cancelBlockedLabel}
+						message={supplierInvoiceCancelMessage}
+					/>
 				</p>
 			{/if}
 			{#if cancelError}
