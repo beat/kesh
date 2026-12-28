@@ -1194,6 +1194,205 @@ async fn a_supplier_unreconciliation_waits_for_a_concurrent_close(pool: MySqlPoo
     assert_supplier_link_intact(&pool, &seeded, r, ecritures).await;
 }
 
+/// #838 — **deux dé-rapprochements croisés et deux clôtures en file ne forment
+/// aucun cycle**. Deux comptes bancaires partagent le compte `1100` : le
+/// règlement payé par le second est rapproché d'une transaction du premier, et
+/// l'inverse. Chaque annulation revérifie donc **deux** comptes, en verrou
+/// partagé, dans l'ordre inverse de l'autre ; une clôture en file sur chacun fait
+/// attendre toute demande neuve. Le cycle à quatre exigerait que les deux
+/// annulations tiennent chacune un compte **en même temps**.
+///
+/// Elles ne le peuvent pas, même sur deux exercices : la contre-passation
+/// cherche l'exercice ouvert de sa date par une lecture `FOR UPDATE` qui verrouille
+/// aussi les exercices parcourus avant lui. La seconde annulation attend donc sur
+/// les exercices, avant tout compte bancaire, que la première soit finie.
+///
+/// Montage : deux transactions tiennent les deux comptes en exclusif, le temps
+/// que la première annulation soit vue en attente d'un compte, la seconde d'un
+/// exercice, puis les deux clôtures en file.
+async fn derapprochements_croises(pool: MySqlPool, premier_exercice_d_abord: bool) {
+    use kesh_db::repositories::bank_accounts;
+    use kesh_db::test_fixtures::attendre_des_requetes_en_cours_depuis;
+
+    // Sept connexions à la fois : le pool de test par défaut n'y suffit pas.
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(12)
+        .connect_with((*pool.connect_options()).clone())
+        .await
+        .unwrap();
+    let seeded = seed_accounting_company(&pool).await.unwrap();
+    exercice_2019(&pool, seeded.company_id).await;
+    let premier = preparer(&pool, &seeded).await;
+    let second_id = sqlx::query(
+        "INSERT INTO bank_accounts (company_id, bank_name, iban, is_primary, journal_account_id) \
+         VALUES (?, 'Seconde banque', 'CH5604835012345678009', FALSE, ?)",
+    )
+    .bind(seeded.company_id)
+    .bind(seeded.accounts["1100"])
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let second = fournisseur_rapproche::Fournisseur {
+        bank_account_id: second_id,
+        ..premier
+    };
+    assert!(premier.bank_account_id < second.bank_account_id);
+
+    // (payé par, rapproché sur, jour)
+    let mut transactions = Vec::new();
+    for (numero, paye, rapproche, le) in [
+        ("FF-838-1", second, premier, jour(2019, 6, 3)),
+        ("FF-838-2", premier, second, jour(2026, 6, 3)),
+    ] {
+        let (_, _, reglement) =
+            fournisseur_rapproche::facture_payee(&pool, &seeded, paye, numero, le, dec!(75.50))
+                .await;
+        transactions.push(
+            fournisseur_rapproche::debit_rapproche(
+                &pool,
+                &seeded,
+                rapproche,
+                reglement,
+                le,
+                dec!(75.50),
+            )
+            .await,
+        );
+        // Des écartements : une facture payée, une autre au paiement annulé, pour
+        // que les deux annulations ne se gênent pas déjà par le même intervalle au
+        // bout des index du lettrage et des contre-passations.
+        for suffixe in ["a", "b"] {
+            let (facture, _, _) = fournisseur_rapproche::facture_payee(
+                &pool,
+                &seeded,
+                paye,
+                &format!("{numero}{suffixe}"),
+                le,
+                dec!(10),
+            )
+            .await;
+            if suffixe == "b" {
+                kesh_db::repositories::supplier_invoices::cancel_settlement(
+                    &pool,
+                    seeded.company_id,
+                    facture,
+                    Acteur::utilisateur(seeded.admin_user_id),
+                )
+                .await
+                .unwrap();
+            }
+        }
+    }
+
+    let comptes = [premier.bank_account_id, second.bank_account_id];
+    let mut tenues = Vec::new();
+    for compte in comptes {
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("SELECT id FROM bank_accounts WHERE id = ? FOR UPDATE")
+            .bind(compte)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        tenues.push(tx);
+    }
+
+    let (c, u) = (seeded.company_id, seeded.admin_user_id);
+    let annuler = |bt: i64| {
+        let p = pool.clone();
+        tokio::spawn(async move {
+            reconciliation_cancel::cancel(&p, c, bt, Acteur::utilisateur(u)).await
+        })
+    };
+    if !premier_exercice_d_abord {
+        transactions.reverse();
+    }
+    let premiere = annuler(transactions[0]);
+    let vue = attendre_des_requetes_en_cours_depuis(
+        &pool,
+        &["FROM bank_accounts", "LOCK IN SHARE MODE"],
+        1,
+        100,
+        || premiere.is_finished(),
+    )
+    .await;
+    assert!(vue, "la première annulation devait attendre un compte");
+    let seconde = annuler(transactions[1]);
+    let vue = attendre_des_requetes_en_cours_depuis(
+        &pool,
+        &["fiscal_years", "FOR UPDATE"],
+        1,
+        100,
+        || seconde.is_finished(),
+    )
+    .await;
+    assert!(vue, "la seconde annulation devait attendre un exercice");
+    let annulations = [premiere, seconde];
+
+    let clotures: Vec<_> = comptes
+        .into_iter()
+        .map(|compte| {
+            let p = pool.clone();
+            tokio::spawn(async move {
+                let mut tx = p.begin().await.unwrap();
+                let version: i32 =
+                    sqlx::query_scalar("SELECT version FROM bank_accounts WHERE id = ?")
+                        .bind(compte)
+                        .fetch_one(&p)
+                        .await
+                        .unwrap();
+                let r = bank_accounts::close_in_tx(&mut tx, c, compte, version, jour(2026, 6, 30))
+                    .await;
+                // Le compte reste ouvert : seule la file d'attente est éprouvée.
+                tx.rollback().await.unwrap();
+                r.map(|_| ())
+            })
+        })
+        .collect();
+    let vues = attendre_des_requetes_en_cours_depuis(
+        &pool,
+        &["FROM bank_accounts", "archived = FALSE FOR UPDATE"],
+        2,
+        100,
+        || clotures.iter().any(|a| a.is_finished()),
+    )
+    .await;
+    assert!(
+        vues,
+        "les deux clôtures devaient attendre derrière les annulations"
+    );
+    for tx in tenues {
+        tx.rollback().await.unwrap();
+    }
+
+    let mut issues = Vec::new();
+    for a in annulations {
+        issues.push(
+            a.await
+                .unwrap()
+                .map(|_| ())
+                .map_err(|e| format!("annulation : {e:?}")),
+        );
+    }
+    for a in clotures {
+        issues.push(a.await.unwrap().map_err(|e| format!("clôture : {e:?}")));
+    }
+    assert!(
+        issues.iter().all(Result::is_ok),
+        "aucun interblocage : {issues:?}"
+    );
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn s123_5_derapprochements_croises_exercice_ancien_d_abord(pool: MySqlPool) {
+    derapprochements_croises(pool, true).await;
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn s123_5_derapprochements_croises_exercice_recent_d_abord(pool: MySqlPool) {
+    derapprochements_croises(pool, false).await;
+}
+
 /// #1256 — **le plan de la lecture verrouillante des membres fournisseur**
 /// (`grouped_settlements::locked_supplier_members`, `SELECT … FOR UPDATE`) passe par
 /// l'index de `settlement_journal_entry_id`, comme celui du classement : un parcours par
