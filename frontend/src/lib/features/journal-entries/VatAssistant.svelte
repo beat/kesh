@@ -539,9 +539,10 @@
 							<span class="text-sm" data-testid="vat-assistant-amount-currency">{fxCurrency}</span>
 						{/if}
 					</div>
+					<!-- L'assistant arrondit au centime : « 1.2340 » n'y garderait pas ses trois décimales, d'où le texte à 2. -->
 					{#if amountIssue === 'ambiguous'}
 						<p id="{uid}-amount-issue" role="alert" class="mt-1 text-xs text-destructive" data-testid="vat-assistant-amount-ambiguous">
-							{amountEntryMessage('ambiguous', 4)}
+							{amountEntryMessage('ambiguous', 2)}
 						</p>
 					{:else if amountIssue === 'unreadable'}
 						<p id="{uid}-amount-issue" role="alert" class="mt-1 text-xs text-destructive" data-testid="vat-assistant-amount-unreadable">
@@ -584,7 +585,7 @@
 						</div>
 						{#if invoicedIssue === 'ambiguous'}
 							<p id="{uid}-invoiced-issue" role="alert" class="mt-1 text-xs text-destructive" data-testid="vat-assistant-invoiced-vat-ambiguous">
-								{amountEntryMessage('ambiguous', 4)}
+								{amountEntryMessage('ambiguous', 2)}
 							</p>
 						{:else if invoicedIssue === 'unreadable'}
 							<p id="{uid}-invoiced-issue" role="alert" class="mt-1 text-xs text-destructive" data-testid="vat-assistant-invoiced-vat-unreadable">

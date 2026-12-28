@@ -540,52 +540,6 @@ describe('InvoiceForm — réglages indisponibles (Story 16-1b, passe 1 de revue
 	});
 });
 
-// #1871 — la validation impute une ligne sans compte au défaut du moment, avec le code TVA enregistré : changé
-// pendant la saisie, le défaut laisserait le code proposé pour l'ancien compte, sans que rien ne le dise.
-describe('InvoiceForm — compte par défaut changé pendant la saisie (#1871)', () => {
-	const REGLAGES = { defaultReceivableAccountId: 1100, defaultRevenueAccountId: DEFAULT_REVENUE.id };
-	async function enregistrer(vatCodeId: number | null, relecture: () => void) {
-		getInvoiceSettingsMock.mockResolvedValue(REGLAGES as never);
-		updateInvoiceMock.mockResolvedValue({ id: 7 });
-		const invoice = {
-			...invoiceWith([]),
-			lines: [
-				{ ...line(1, null), vatCodeId },
-				{ ...line(2, SERVICES.id), vatCodeId },
-			],
-		} as unknown as InvoiceResponse;
-		const { getByTestId } = render(InvoiceForm, { invoice });
-		await settle();
-		relecture();
-		await fireEvent.click(getByTestId('create-invoice-button'));
-		await settle();
-		expect(updateInvoiceMock).toHaveBeenCalledTimes(1);
-		return (updateInvoiceMock.mock.calls[0][1] as { lines: { revenueAccountId: number | null }[] }).lines.map(
-			(l) => l.revenueAccountId,
-		);
-	}
-	const autreDefaut = () =>
-		getInvoiceSettingsMock.mockResolvedValue({ ...REGLAGES, defaultRevenueAccountId: SERVICES.id } as never);
-
-	it('une ligne codée garde le compte affiché ; le brouillon part', async () => {
-		expect(await enregistrer(5, autreDefaut)).toEqual([DEFAULT_REVENUE.id, SERVICES.id]);
-	});
-
-	it('une ligne sans code suit toujours le défaut, sans relecture', async () => {
-		expect(await enregistrer(null, autreDefaut)).toEqual([null, SERVICES.id]);
-		expect(getInvoiceSettingsMock).toHaveBeenCalledTimes(1);
-	});
-
-	it('défaut inchangé : la ligne codée suit le défaut', async () => {
-		expect(await enregistrer(5, () => {})).toEqual([null, SERVICES.id]);
-	});
-
-	it('réglages illisibles à l’envoi : le brouillon part quand même', async () => {
-		const lignes = await enregistrer(5, () => getInvoiceSettingsMock.mockRejectedValue(new Error('réseau')));
-		expect(lignes).toEqual([null, SERVICES.id]);
-	});
-});
-
 describe('InvoiceForm — défaut société inutilisable (Story 16-1b, passe 1 de revue)', () => {
 	it('un défaut société archivé est SIGNALÉ, sans bloquer', async () => {
 		// Les lignes à `null` le suivent sans le nommer : elles échappaient au

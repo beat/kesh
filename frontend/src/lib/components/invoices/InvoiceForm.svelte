@@ -1155,24 +1155,6 @@
 		if (field) void tick().then(() => document.getElementById(EXTERNAL_FIELD_IDS[field])?.focus());
 	}
 
-	/**
-	 * #1871 — le compte de produit par défaut que l'écran montrait, s'il a changé depuis l'ouverture ; sinon
-	 * `null`. Une ligne codée sans compte le garde : la validation l'imputerait au nouveau défaut avec le code
-	 * TVA de l'ancien, sans que rien ne le dise. Lecture en échec : `null`, le brouillon part quand même.
-	 */
-	async function defaultAccountToKeep(): Promise<number | null> {
-		const shown = invoiceSettings?.defaultRevenueAccountId ?? null;
-		const concerned = lines.some(
-			(l) => estChiffree(l) && l.revenueAccountId == null && (showVatColumn || l.vatCodeId != null),
-		);
-		if (shown === null || !concerned) return null;
-		try {
-			return (await getInvoiceSettings()).defaultRevenueAccountId === shown ? null : shown;
-		} catch {
-			return null;
-		}
-	}
-
 	async function onSubmit(e: Event) {
 		e.preventDefault();
 		// Story 89-8 (D1-bis) : rien ne part tant que les comptes ne sont pas chargés
@@ -1201,9 +1183,8 @@
 			return;
 		}
 
-		// #1871 — les réglages de facturation ne retiennent pas l'envoi : un brouillon n'écrit rien au
+		// #1871 — les réglages de facturation ne se relisent pas ici : un brouillon n'écrit rien au
 		// journal, et la validation les relit et les contrôle, au serveur, dans sa transaction.
-		const keptAccountId = await defaultAccountToKeep();
 		// Story 85-4b (AC-4) : l'envoi attend les propositions en vol (patron de l'écran d'écriture) —
 		// le code affiché est celui qui part (C-4b-10).
 		if (inflight.size > 0) await Promise.all([...inflight]);
@@ -1245,9 +1226,7 @@
 				submitting = false;
 				return;
 			}
-			const l = lines[i];
-			const revenueAccountId = l.revenueAccountId ?? (l.vatCodeId != null ? keptAccountId : null);
-			payloadLines.push(ligneAEnvoyer({ ...l, unitPrice: prix.payload, revenueAccountId }));
+			payloadLines.push(ligneAEnvoyer({ ...lines[i], unitPrice: prix.payload }));
 		}
 		// Story 75-2 (D3, V2-4) : `payload` se construit avant le `try` — le `catch` de la création
 		// en lit `contactId` (le client ENVOYÉ, D4). `selectedContact` est non nul ici (`validateClient`).
