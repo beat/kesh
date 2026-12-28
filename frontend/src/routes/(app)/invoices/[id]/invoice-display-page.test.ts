@@ -91,8 +91,10 @@ vi.mock("$lib/features/reminders/reminders.api", () => ({
 }));
 // Story 36-16a (revue P1, E-2) — la liste des comptes analytiques peut échouer.
 const listProjectsMock = vi.hoisted(() => vi.fn(async () => [] as unknown[]));
+const reassignMock = vi.hoisted(() => vi.fn());
 vi.mock("$lib/features/projects/projects.api", () => ({
   listProjects: () => listProjectsMock(),
+  reassignInvoiceProject: (...a: unknown[]) => reassignMock(...a),
 }));
 const createCreditNoteMock = vi.hoisted(() => vi.fn());
 vi.mock("$lib/features/credit-notes/credit-notes.api", () => ({
@@ -419,6 +421,33 @@ describe("fiche facture — bouton « Changer le compte analytique » (36-16a)",
     );
     expect(r.queryByTestId("project-reassign-save")).toBeNull();
     expect((r.getByTestId(bouton) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  // Story 124-5 (#1215) — la facture a changé entre-temps : elle est relue, et le second envoi
+  // part avec la version relue, sans recharger la page.
+  it("conflit de version : la facture est relue, le renvoi porte la nouvelle version (mutation : version périmée renvoyée)", async () => {
+    listProjectsMock.mockResolvedValue([COMPTE_3]);
+    getInvoiceMock.mockResolvedValueOnce(invoice({ version: 3 }));
+    const r = render(Page);
+    await ficheReglee(r);
+    getInvoiceMock.mockResolvedValue(invoice({ version: 4 }));
+    reassignMock
+      .mockRejectedValueOnce({ code: "OPTIMISTIC_LOCK_CONFLICT", status: 409, message: "Conflit" })
+      .mockResolvedValueOnce({ invoice: invoice({ version: 5, projectId: 3 }), journalEntryIds: [9] });
+    await fireEvent.click(r.getByTestId(bouton));
+    await fireEvent.change(await r.findByTestId("project-reassign-select-5"), {
+      target: { value: "3" },
+    });
+    await fireEvent.click(r.getByTestId("project-reassign-save"));
+    await waitFor(() =>
+      expect(r.getByTestId("project-reassign-error").textContent).toContain("Elle a été relue"),
+    );
+    await fireEvent.click(r.getByTestId("project-reassign-save"));
+    await waitFor(() => expect(r.queryByTestId("project-reassign-save")).toBeNull());
+    expect(reassignMock.mock.calls).toEqual([
+      [5, 3, 3, false],
+      [5, 3, 4, false],
+    ]);
   });
 
   it("brouillon : pas de bouton", async () => {

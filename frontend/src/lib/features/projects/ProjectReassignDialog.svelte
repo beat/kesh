@@ -9,6 +9,9 @@
   - `projects` : les comptes analytiques, archivés compris (la page les charge) ;
   - `submit(choices, acknowledge)` : l'appel de l'API, fourni par la page, qui
     REPREND l'objet rendu (version comprise) ; il rejette avec l'erreur de l'API ;
+  - `reread()` : au conflit de version (`409 OPTIMISTIC_LOCK_CONFLICT`, Story 124-5, #1215),
+    la page relit la pièce et met `rows` à jour ; elle rejette si la lecture échoue. Le
+    dialogue reste ouvert, garde le choix et redemande l'accusé d'une période close ;
   - `onDone()` : le dialogue est fini — enregistré ou abandonné. La page le monte
     à l'ouverture et le démonte ici.
 
@@ -34,10 +37,11 @@
 		rows: ReassignRow[];
 		projects: ProjectResponse[];
 		submit: (choices: ReassignChoice[], acknowledge: boolean) => Promise<void>;
+		reread: () => Promise<void>;
 		onDone: () => void;
 	};
 
-	let { rows, projects, submit, onDone }: Props = $props();
+	let { rows, projects, submit, reread, onDone }: Props = $props();
 
 	type Warning = { entryCount: number; fiscalYears: string[]; lockedThrough: string | null };
 
@@ -72,6 +76,30 @@
 		};
 	}
 
+	/** Relit la pièce après un conflit de version, et rend la phrase à montrer. */
+	async function rereadAfterConflict(): Promise<string> {
+		const avant = rows;
+		try {
+			await reread();
+		} catch {
+			return i18nMsg(
+				'projects-reassign-conflict-reread-failed',
+				'La pièce a changé entre-temps, et elle n’a pas pu être relue : rechargez la page.',
+			);
+		}
+		// Une rangée que l'utilisateur n'a pas touchée suit la valeur relue.
+		for (const r of rows) {
+			const ancienne = avant.find((a) => a.id === r.id);
+			if (!ancienne || choices[r.id] === ancienne.currentProjectId) {
+				choices[r.id] = r.currentProjectId;
+			}
+		}
+		return i18nMsg(
+			'projects-reassign-conflict-reread',
+			'La pièce a changé entre-temps. Elle a été relue : vérifiez votre choix, puis enregistrez de nouveau.',
+		);
+	}
+
 	async function send(acknowledge: boolean) {
 		// La garde vit ici aussi : un bouton désactivé n'arrête pas tous les clics
 		// (patron de `WriteOffDialog.handleConfirm`).
@@ -87,6 +115,9 @@
 		} catch (err) {
 			if (isApiError(err) && err.code === 'PROJECT_REASSIGNMENT_CLOSED_PERIOD') {
 				warning = readWarning(err.details);
+			} else if (isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
+				warning = null;
+				errorMsg = await rereadAfterConflict();
 			} else {
 				warning = null;
 				errorMsg = isApiError(err)

@@ -805,6 +805,16 @@
 		await rereadAfterGesture();
 	}
 
+	/**
+	 * Story 124-5 (#1215) — conflit de version au changement de compte analytique : la fiche et
+	 * ses règlements sont relus, et le second envoi part avec la version relue. Rejette si la
+	 * facture n'a pas pu être lue.
+	 */
+	async function rereadForReassign() {
+		await rereadInvoiceAndReminders();
+		await loadSettlements();
+	}
+
 	const projectLabel = $derived.by(() => {
 		const pid = invoice?.projectId;
 		if (!pid) return null;
@@ -2935,6 +2945,7 @@
 			]}
 			{projects}
 			submit={submitReassign}
+			reread={rereadForReassign}
 			onDone={() => (reassignOpen = false)}
 		/>
 	{/if}
