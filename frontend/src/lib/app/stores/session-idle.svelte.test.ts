@@ -638,6 +638,74 @@ describe('session-idle — localStorage refusé en cours de session (14 bis)', (
 	});
 });
 
+// Story 123-1 (#904) — un onglet privé de stockage dit son activité aux autres.
+describe('session-idle — activité d’un onglet sans localStorage (#904)', () => {
+	type Recepteur = (e: { data: unknown }) => void;
+	const envois: unknown[] = [];
+	let recepteurs: Recepteur[] = [];
+	class FauxCanal {
+		addEventListener(_type: string, l: Recepteur) {
+			recepteurs.push(l);
+		}
+		postMessage(data: unknown) {
+			envois.push(data);
+		}
+		close() {
+			recepteurs = [];
+		}
+	}
+	const recevoir = (data: unknown) => recepteurs.forEach((l) => l({ data }));
+
+	beforeEach(() => {
+		envois.length = 0;
+		recepteurs = [];
+		vi.stubGlobal('BroadcastChannel', FauxCanal);
+	});
+
+	it('stockage refusé en cours de session : chaque activité est dite aux autres onglets', async () => {
+		startAtLogin();
+		await advance(10_000);
+		fire('keydown');
+		expect(envois, 'avec le stockage, rien à dire').toEqual([]);
+		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+			throw new Error('QuotaExceeded');
+		});
+		await advance(10_000);
+		fire('keydown');
+		expect(envois).toEqual([{ activityAt: 20_000 }]);
+		await advance(5_000);
+		sessionIdle.stayActive();
+		expect(envois).toEqual([{ activityAt: 20_000 }, { activityAt: 25_000 }]);
+	});
+
+	it('l’onglet inactif qui la reçoit ne ferme pas la session ; muette, elle se ferme', async () => {
+		startAtLogin();
+		await advance(W - 10_000);
+		recevoir({ activityAt: Date.now() });
+		await advance(60_000);
+		expect(fetchMock).not.toHaveBeenCalled();
+		await advance(W);
+		expect(replaceMock).toHaveBeenCalledWith(`/login?reason=idle&minutes=${N}`);
+	});
+
+	it('ni valeur illisible, ni passé, ni futur, ni session échue ranimée', async () => {
+		startAtLogin();
+		await advance(30_000);
+		fire('keydown');
+		for (const data of [null, {}, { activityAt: 'x' }, { activityAt: Number.NaN }, { activityAt: 5 }]) {
+			recevoir(data);
+			expect(key(KEY_LAST_ACTIVITY)).toBe(30_000);
+		}
+		await advance(1_000);
+		recevoir({ activityAt: 9_999_999 });
+		expect(key(KEY_LAST_ACTIVITY), 'borné à maintenant').toBe(31_000);
+		// L'échéance est passée, le tic n'a pas encore eu lieu.
+		vi.setSystemTime(31_000 + W);
+		recevoir({ activityAt: 31_000 + W });
+		expect(key(KEY_LAST_ACTIVITY)).toBe(31_000);
+	});
+});
+
 // Revue de code P1 (N-B1/N-E4) — une clé vide ou blanche vaut absente, et une
 // borne non finie de la conciliation aussi.
 describe('session-idle — valeurs vides et non finies (12 ter)', () => {

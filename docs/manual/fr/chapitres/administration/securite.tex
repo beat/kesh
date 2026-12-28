@@ -52,7 +52,7 @@ Kesh utilise un modèle JWT avec rotation de refresh tokens :
 \end{sloppypar}
 
 \begin{sloppypar}
-\textbf{À l'échéance.} Le navigateur \textbf{déconnecte} la session au serveur (il attend la réponse jusqu'à deux secondes), puis affiche la page de connexion avec « Session fermée après N minutes d'inactivité », qui ne rétablit pas la session. Si la déconnexion n'a pas abouti (réseau coupé) et que l'échéance du serveur est plus tardive (écart c), revenir à une autre page de Kesh peut retrouver la session jusqu'à cette échéance. Si le navigateur refuse \texttt{localStorage}, l'activité n'est pas partagée entre onglets~: c'est le serveur qui ferme (message de session expirée), aucun avertissement ne précède la fermeture, et l'écran reste affiché jusqu'à la prochaine action.
+\textbf{À l'échéance.} Le navigateur \textbf{déconnecte} la session au serveur (il attend la réponse jusqu'à deux secondes), puis affiche la page de connexion avec « Session fermée après N minutes d'inactivité », qui ne rétablit pas la session. Si la déconnexion n'a pas abouti (réseau coupé) et que l'échéance du serveur est plus tardive (écart c), revenir à une autre page de Kesh peut retrouver la session jusqu'à cette échéance. Si le navigateur refuse \texttt{localStorage} à un onglet, cet onglet transmet son activité au serveur et aux autres onglets, mais ne ferme rien lui-même~: c'est le serveur qui ferme (message de session expirée), aucun avertissement ne précède la fermeture, et l'écran reste affiché jusqu'à la prochaine action.
 \end{sloppypar}
 
 \begin{sloppypar}

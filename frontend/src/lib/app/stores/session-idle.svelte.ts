@@ -51,7 +51,9 @@
  * Sans `localStorage` (navigateur qui le refuse), le module garde ses trois
  * valeurs en mémoire, **continue d'envoyer le battement** de l'activité de
  * son onglet, mais **ne ferme rien de lui-même** : c'est le serveur qui ferme
- * (C-v0172s-45).
+ * (C-v0172s-45). Il dit aussi son activité aux autres onglets par un
+ * `BroadcastChannel` (Story 123-1, #904) : sans cela, un onglet resté inactif, qui
+ * garde le stockage, fermerait la session de l'onglet où l'on travaille.
  *
  * Story v0174-session-2 (0.17.4, #895) — une minute avant l'échéance (la
  * moitié de N si N = 1), `warningRemainingMs` porte le temps restant : le
@@ -69,6 +71,9 @@ export const KEY_LAST_ACTIVITY = 'kesh:session:lastActivity';
 export const KEY_REPORTED_ACTIVITY = 'kesh:session:reportedActivity';
 /** Clé de l'instant du dernier battement envoyé (ms). */
 export const KEY_HEARTBEAT_AT = 'kesh:session:heartbeatAt';
+
+/** Canal de l'activité d'un onglet privé de `localStorage` (#904) : `{ activityAt: <ms> }`. */
+export const ACTIVITY_CHANNEL = 'kesh:session';
 
 /** Pas de la minuterie (ms). */
 export const TICK_MS = 1_000;
@@ -257,6 +262,31 @@ function concile(now: number, idleExpiresIn: unknown): void {
 // Activité
 // ---------------------------------------------------------------------------
 
+/** Le canal, ouvert de `start()` à `stop()` ; `null` si le navigateur n'en a pas. */
+let channel: BroadcastChannel | null = null;
+
+/** Note une activité de cet onglet ; sans stockage partagé, la dit aux autres (#904). */
+function noteActivity(now: number): void {
+	lastWriteAt = now;
+	writeKey(KEY_LAST_ACTIVITY, now);
+	memLast = now;
+	if (!shared) channel?.postMessage({ activityAt: now });
+}
+
+/**
+ * L'activité d'un onglet privé de stockage (#904), notée comme la sienne. Elle ne ranime pas
+ * une session échue, ne recule jamais l'activité connue et n'est jamais dans le futur.
+ */
+function onPeerActivity(e: MessageEvent): void {
+	const at = (e.data as { activityAt?: unknown } | null)?.activityAt;
+	const now = Date.now();
+	if (!running || !shared || !isFiniteNumber(at) || deadlineReached(now)) return;
+	const seen = Math.min(at, now);
+	if (seen <= currentLast(now)) return;
+	writeKey(KEY_LAST_ACTIVITY, seen);
+	memLast = seen;
+}
+
 function recordActivity(): void {
 	const now = Date.now();
 	// D'abord l'échéance : une activité au-delà ne ranime pas la session. Sous
@@ -266,9 +296,7 @@ function recordActivity(): void {
 		return;
 	}
 	if (now - lastWriteAt < ACTIVITY_WRITE_THROTTLE_MS) return;
-	lastWriteAt = now;
-	writeKey(KEY_LAST_ACTIVITY, now);
-	memLast = now;
+	noteActivity(now);
 }
 
 function onPointerMove(e: Event): void {
@@ -476,6 +504,10 @@ export const sessionIdle = {
 		concile(Date.now(), minutes !== null ? init.idleExpiresIn : null);
 		if (minutes === null) void learnFromMe(gen);
 		addListeners();
+		if (typeof BroadcastChannel !== 'undefined') {
+			channel = new BroadcastChannel(ACTIVITY_CHANNEL);
+			channel.addEventListener('message', onPeerActivity);
+		}
 		timer = setInterval(tick, TICK_MS);
 	},
 
@@ -497,19 +529,19 @@ export const sessionIdle = {
 			if (!authState.restoreHold) void closeSession();
 			return;
 		}
-		lastWriteAt = now;
-		writeKey(KEY_LAST_ACTIVITY, now);
-		memLast = now;
+		noteActivity(now);
 		warningRemainingMs = null;
 	},
 
-	/** Retire écouteurs et minuterie ; n'écrit rien. Idempotente. */
+	/** Retire écouteurs, canal et minuterie ; n'écrit rien. Idempotente. */
 	stop(): void {
 		warningRemainingMs = null;
 		if (!running) return;
 		running = false;
 		generation += 1;
 		removeListeners();
+		channel?.close();
+		channel = null;
 		if (timer !== null) {
 			clearInterval(timer);
 			timer = null;
