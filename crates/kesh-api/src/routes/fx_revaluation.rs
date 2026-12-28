@@ -34,6 +34,7 @@ use axum::extract::{Path, State};
 use axum::response::IntoResponse;
 use axum::{Extension, Json};
 use chrono::NaiveDate;
+use kesh_core::accounting::freezes::FreezeLevel;
 use kesh_core::accounting::fx_revaluation::{
     RevaluationRateKind, RevaluationSide, chf_cents as cents, received_rate_kind, revaluation_side,
     revaluation_totals,
@@ -605,6 +606,32 @@ pub async fn preview_revaluation(
     let company = companies::find_by_id(&state.pool, company_id)
         .await?
         .ok_or(AppError::Database(DbError::NotFound))?;
+    // #2017 — les comptes que la passation écrirait (compte réévalué et sa
+    // contrepartie) gelés à la date de clôture : un blocker par compte, dans
+    // l'ordre du refus — le gel complet avant le verrou de période, le gel des
+    // montants après. Lecture sans verrou : la passation tranche.
+    let ecrits: Vec<i64> = out_lines
+        .iter()
+        .filter(|l| l.selected && l.delta.is_some_and(|d| !d.is_zero()))
+        .flat_map(|l| [Some(l.account_id), l.counterpart_account_id])
+        .flatten()
+        .collect();
+    let (geles_complets, geles_montants): (Vec<_>, Vec<_>) =
+        journal_entries::refus_des_comptes_geles(&mut conn, company_id, fy.end_date, &ecrits)
+            .await?
+            .into_iter()
+            .partition(|e| {
+                matches!(
+                    e,
+                    DbError::AccountFrozen {
+                        level: FreezeLevel::Full,
+                        ..
+                    }
+                )
+            });
+    for e in geles_complets {
+        blockers.push(blocker_de(AppError::Database(e)).await);
+    }
     if let Some(locked_through) = company.books_locked_through
         && fy.end_date <= locked_through
     {
@@ -616,18 +643,7 @@ pub async fn preview_revaluation(
             .await,
         );
     }
-    // #2017 — les comptes que la passation écrirait (compte réévalué et sa
-    // contrepartie) gelés à la date de clôture : un blocker par compte. Lecture
-    // sans verrou : la passation tranche.
-    let ecrits: Vec<i64> = out_lines
-        .iter()
-        .filter(|l| l.selected && l.delta.is_some_and(|d| !d.is_zero()))
-        .flat_map(|l| [Some(l.account_id), l.counterpart_account_id])
-        .flatten()
-        .collect();
-    for e in journal_entries::refus_des_comptes_geles(&mut conn, company_id, fy.end_date, &ecrits)
-        .await?
-    {
+    for e in geles_montants {
         blockers.push(blocker_de(AppError::Database(e)).await);
     }
     // Un compte sélectionné (par `accountIds`) dont la devise n'a pas de

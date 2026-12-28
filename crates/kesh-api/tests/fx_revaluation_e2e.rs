@@ -569,6 +569,35 @@ async fn apercu_annonce_les_comptes_geles(pool: MySqlPool) {
         (409, Some("ACCOUNT_FROZEN")),
         "{e}"
     );
+    // Livres verrouillés en plus : l'aperçu suit l'ordre du refus (gel complet,
+    // verrou de période, gel des montants).
+    sqlx::query("UPDATE companies SET books_locked_through = '2024-12-31' WHERE id = ?")
+        .bind(c)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, v) = apercu(&ctx, &json!({ "accountIds": [ctx.usd] })).await;
+    let ordre: Vec<(&str, Option<&str>)> = v["blockers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| (b["code"].as_str().unwrap(), b["details"]["level"].as_str()))
+        .collect();
+    assert_eq!(
+        ordre,
+        vec![
+            ("ACCOUNT_FROZEN", Some("full")),
+            ("PERIOD_LOCKED", None),
+            ("ACCOUNT_FROZEN", Some("amounts")),
+        ],
+        "{v}"
+    );
+    let (st, e) = passer(&ctx, &json!({ "accountIds": [ctx.usd] })).await;
+    assert_eq!(
+        (st, e["error"]["details"]["level"].as_str()),
+        (409, Some("full")),
+        "{e}"
+    );
 }
 
 /// 499 comptes admissibles : l'aperçu en présélectionne 498 et le signale ;
