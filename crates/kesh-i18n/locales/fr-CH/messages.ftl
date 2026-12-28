@@ -6572,9 +6572,9 @@ vat-xml-finding-duplicate-rate = Deux lignes au taux de { $rate } % : elles doiv
 vat-xml-finding-portal-383-mixed-rates = Le portail ne reçoit qu’une ligne d’impôt sur les acquisitions : les taux { $rates } sont réunis en une ligne à { $rate } %, de base { $turnover } ; écart d’impôt { $difference } franc.
 vat-xml-finding-portal-500-510-false-difference = Le portail de l’AFC peut afficher un avertissement d’écart sur le chiffre 500 ou 510 à l’import de ce fichier. Cet avertissement est connu et faux : le montant du fichier est égal à la somme des chiffres, calculée selon la norme eCH-0217.
 vat-xml-finding-calculation-overflow = Le calcul de l’impôt dépasse les nombres représentables.
-vat-xml-finding-kesh-amount-not-in-cents = { $box ->
-        [none] Ligne au taux de { $rate } % ({ $element })
-       *[other] Chiffre { $box } ({ $element })
+vat-xml-finding-kesh-amount-not-in-cents = { $rate ->
+        [none] Chiffre { $box } ({ $element })
+       *[other] Chiffre { $box }, ligne au taux de { $rate } % ({ $element })
     } : le montant { $value } porte des fractions de centime, que le fichier ne peut pas écrire. Les lignes à quatre décimales se lisent au détail de l’écran du décompte.
 vat-xml-finding-kesh-rate-not-in-hundredths = Le taux de { $rate } % n’est pas un nombre de centièmes de pour cent.
 vat-xml-finding-kesh-uid-format = Le numéro TVA « { $value } » n’a pas la forme d’un numéro IDE (CHE suivi de neuf chiffres).
@@ -7182,10 +7182,10 @@ settlement-cancel-blocked-vat-period-filed = Cette écriture porte de la TVA cod
 settlement-cancel-blocked-vat-period-filed-period = Période déposée : du { $from } au { $till }.
 reconciliation-cancel-blocked-vat-period-filed = L'écriture de ce rapprochement porte de la TVA codée dans une période de TVA déposée : il ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.
 supplier-invoices-cancel-blocked-vat-period-filed = L'écriture d'achat de cette facture porte de la TVA codée dans une période de TVA déposée : elle ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.
-invoices-write-off-vat-note = La TVA corrigée reprend le code TVA de chaque ligne de la facture ; quand ce n’est pas possible, le solde s’écrit sans code et Kesh le signale après l’enregistrement si c’est à vérifier.
 settlement-cancel-blocked-account-frozen = Un compte de cette écriture est gelé à sa date : pour pouvoir l'annuler, un administrateur doit lever ce gel ou le faire reculer avant cette date.
 reconciliation-cancel-blocked-account-frozen = Un compte de l'écriture de ce rapprochement est gelé à sa date : pour pouvoir l'annuler, un administrateur doit lever ce gel ou le faire reculer avant cette date.
 supplier-invoices-cancel-blocked-account-frozen = Un compte de l'écriture d'achat de cette facture est gelé à sa date : pour pouvoir annuler la facture, un administrateur doit lever ce gel ou le faire reculer avant cette date.
+invoices-write-off-vat-note = La TVA corrigée reprend le code TVA de chaque ligne de la facture ; quand ce n’est pas possible, le solde s’écrit sans code et Kesh le signale après l’enregistrement si c’est à vérifier.
 invoices-settlements-vat-share = TVA corrigée
 credit-notes-col-vat-code = Code TVA
 credit-notes-confirm-vat-note = L’avoir reprend la vente à l’identique, codes et taux compris, quand la facture est codée et que la date le permet ; sinon il s’écrit sans code, et Kesh le signale après l’émission quand c’est à vérifier.

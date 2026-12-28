@@ -6470,9 +6470,9 @@ vat-xml-finding-duplicate-rate = Zwei Zeilen zum Satz von { $rate } %: Sie sind 
 vat-xml-finding-portal-383-mixed-rates = Das Portal erhält nur eine Zeile der Bezugsteuer: Die Sätze { $rates } werden in einer Zeile zu { $rate } % mit Basis { $turnover } zusammengefasst; Steuerdifferenz { $difference } Franken.
 vat-xml-finding-portal-500-510-false-difference = Das ESTV-Portal kann beim Import dieser Datei eine Differenzwarnung zu Ziffer 500 oder 510 anzeigen. Diese Warnung ist bekannt und falsch: Der Betrag der Datei entspricht der nach der Norm eCH-0217 berechneten Summe der Ziffern.
 vat-xml-finding-calculation-overflow = Die Steuerberechnung übersteigt die darstellbaren Zahlen.
-vat-xml-finding-kesh-amount-not-in-cents = { $box ->
-        [none] Zeile zum Satz von { $rate } % ({ $element })
-       *[other] Ziffer { $box } ({ $element })
+vat-xml-finding-kesh-amount-not-in-cents = { $rate ->
+        [none] Ziffer { $box } ({ $element })
+       *[other] Ziffer { $box }, Zeile zum Satz von { $rate } % ({ $element })
     }: Der Betrag { $value } enthält Rappenbruchteile, die die Datei nicht schreiben kann. Die Zeilen mit vier Dezimalstellen sind in der Abrechnungsansicht ersichtlich.
 vat-xml-finding-kesh-rate-not-in-hundredths = Der Satz von { $rate } % ist keine Zahl von Hundertstelprozent.
 vat-xml-finding-kesh-uid-format = Die MWST-Nummer « { $value } » hat nicht die Form einer UID (CHE gefolgt von neun Ziffern).
@@ -7079,10 +7079,10 @@ settlement-cancel-blocked-vat-period-filed = Diese Buchung trägt codierte MWST 
 settlement-cancel-blocked-vat-period-filed-period = Eingereichte Periode: vom { $from } bis { $till }.
 reconciliation-cancel-blocked-vat-period-filed = Die Buchung dieses Abgleichs trägt codierte MWST in einer eingereichten MWST-Periode: Er lässt sich nicht stornieren. Korrigieren Sie mit einer Buchung in einer offenen Periode, oder bitten Sie einen Administrator, die Abrechnung wieder zu öffnen.
 supplier-invoices-cancel-blocked-vat-period-filed = Die Einkaufsbuchung dieser Rechnung trägt codierte MWST in einer eingereichten MWST-Periode: Sie lässt sich nicht stornieren. Korrigieren Sie mit einer Buchung in einer offenen Periode, oder bitten Sie einen Administrator, die Abrechnung wieder zu öffnen.
-invoices-write-off-vat-note = Die korrigierte MWST übernimmt den MWST-Code jeder Rechnungszeile; wenn das nicht möglich ist, wird die Ausbuchung ohne Code gebucht, und Kesh weist nach dem Speichern darauf hin, wenn etwas zu prüfen ist.
 settlement-cancel-blocked-account-frozen = Ein Konto dieser Buchung ist an ihrem Datum gesperrt: Um sie stornieren zu können, muss ein Administrator diese Sperre aufheben oder vor dieses Datum zurückverlegen.
 reconciliation-cancel-blocked-account-frozen = Ein Konto der Buchung dieses Abgleichs ist an ihrem Datum gesperrt: Um ihn aufheben zu können, muss ein Administrator diese Sperre aufheben oder vor dieses Datum zurückverlegen.
 supplier-invoices-cancel-blocked-account-frozen = Ein Konto der Einkaufsbuchung dieser Rechnung ist an ihrem Datum gesperrt: Um die Rechnung stornieren zu können, muss ein Administrator diese Sperre aufheben oder vor dieses Datum zurückverlegen.
+invoices-write-off-vat-note = Die korrigierte MWST übernimmt den MWST-Code jeder Rechnungszeile; wenn das nicht möglich ist, wird die Ausbuchung ohne Code gebucht, und Kesh weist nach dem Speichern darauf hin, wenn etwas zu prüfen ist.
 invoices-settlements-vat-share = Korrigierte MWST
 credit-notes-col-vat-code = MWST-Code
 credit-notes-confirm-vat-note = Die Gutschrift übernimmt den Verkauf unverändert, mit Codes und Sätzen, wenn die Rechnung codiert ist und das Datum es erlaubt; sonst wird sie ohne Code gebucht, und Kesh weist nach der Ausstellung darauf hin, wenn etwas zu prüfen ist.

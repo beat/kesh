@@ -6471,9 +6471,9 @@ vat-xml-finding-duplicate-rate = Due righe all'aliquota del { $rate } %: devono 
 vat-xml-finding-portal-383-mixed-rates = Il portale riceve una sola riga d'imposta sugli acquisti: le aliquote { $rates } sono riunite in una riga al { $rate } %, di base { $turnover }; differenza d'imposta { $difference } franchi.
 vat-xml-finding-portal-500-510-false-difference = Il portale dell'AFC può mostrare un avviso di differenza sulla cifra 500 o 510 all'importazione di questo file. Questo avviso è noto e falso: l'importo del file è uguale alla somma delle cifre, calcolata secondo la norma eCH-0217.
 vat-xml-finding-calculation-overflow = Il calcolo dell'imposta supera i numeri rappresentabili.
-vat-xml-finding-kesh-amount-not-in-cents = { $box ->
-        [none] Riga all'aliquota del { $rate } % ({ $element })
-       *[other] Cifra { $box } ({ $element })
+vat-xml-finding-kesh-amount-not-in-cents = { $rate ->
+        [none] Cifra { $box } ({ $element })
+       *[other] Cifra { $box }, riga all'aliquota del { $rate } % ({ $element })
     }: l'importo { $value } porta frazioni di centesimo, che il file non può scrivere. Le righe a quattro decimali si leggono nel dettaglio della schermata del rendiconto.
 vat-xml-finding-kesh-rate-not-in-hundredths = L'aliquota del { $rate } % non è un numero di centesimi di per cento.
 vat-xml-finding-kesh-uid-format = Il numero IVA « { $value } » non ha la forma di un IDI (CHE seguito da nove cifre).
@@ -7080,10 +7080,10 @@ settlement-cancel-blocked-vat-period-filed = Questa scrittura porta IVA codifica
 settlement-cancel-blocked-vat-period-filed-period = Periodo depositato: dal { $from } al { $till }.
 reconciliation-cancel-blocked-vat-period-filed = La scrittura di questa riconciliazione porta IVA codificata in un periodo IVA depositato: non si annulla. Correggete con una scrittura datata in un periodo aperto, oppure chiedete a un amministratore di riaprire il rendiconto.
 supplier-invoices-cancel-blocked-vat-period-filed = La scrittura d'acquisto di questa fattura porta IVA codificata in un periodo IVA depositato: non si annulla. Correggete con una scrittura datata in un periodo aperto, oppure chiedete a un amministratore di riaprire il rendiconto.
-invoices-write-off-vat-note = L’IVA corretta riprende il codice IVA di ogni riga della fattura; quando non è possibile, il saldo si registra senza codice e Kesh lo segnala dopo la registrazione se c’è da verificare.
 settlement-cancel-blocked-account-frozen = Un conto di questa scrittura è bloccato alla sua data: per poterla annullare, un amministratore deve revocare questo blocco o spostarlo prima di questa data.
 reconciliation-cancel-blocked-account-frozen = Un conto della scrittura di questa riconciliazione è bloccato alla sua data: per poterla annullare, un amministratore deve revocare questo blocco o spostarlo prima di questa data.
 supplier-invoices-cancel-blocked-account-frozen = Un conto della scrittura d'acquisto di questa fattura è bloccato alla sua data: per poter annullare la fattura, un amministratore deve revocare questo blocco o spostarlo prima di questa data.
+invoices-write-off-vat-note = L’IVA corretta riprende il codice IVA di ogni riga della fattura; quando non è possibile, il saldo si registra senza codice e Kesh lo segnala dopo la registrazione se c’è da verificare.
 invoices-settlements-vat-share = IVA corretta
 credit-notes-col-vat-code = Codice IVA
 credit-notes-confirm-vat-note = La nota di credito riprende la vendita identica, codici e aliquote compresi, quando la fattura è codificata e la data lo permette; altrimenti si registra senza codice, e Kesh lo segnala dopo l’emissione quando c’è da verificare.

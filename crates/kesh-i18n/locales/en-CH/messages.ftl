@@ -6476,9 +6476,9 @@ vat-xml-finding-duplicate-rate = Two lines at the rate of { $rate } %: they must
 vat-xml-finding-portal-383-mixed-rates = The portal receives a single acquisition tax line: the rates { $rates } are merged into one line at { $rate } %, base { $turnover }; tax difference { $difference } francs.
 vat-xml-finding-portal-500-510-false-difference = The FTA portal may show a difference warning on box 500 or 510 when this file is imported. This warning is known and false: the amount of the file equals the sum of the boxes, calculated according to the eCH-0217 standard.
 vat-xml-finding-calculation-overflow = The tax calculation exceeds the numbers that can be represented.
-vat-xml-finding-kesh-amount-not-in-cents = { $box ->
-        [none] Line at the rate of { $rate } % ({ $element })
-       *[other] Box { $box } ({ $element })
+vat-xml-finding-kesh-amount-not-in-cents = { $rate ->
+        [none] Box { $box } ({ $element })
+       *[other] Box { $box }, line at the rate of { $rate } % ({ $element })
     }: the amount { $value } has fractions of a cent, which the file cannot write. The lines with four decimals are shown in the detail of the VAT return screen.
 vat-xml-finding-kesh-rate-not-in-hundredths = The rate of { $rate } % is not a whole number of hundredths of a percent.
 vat-xml-finding-kesh-uid-format = The VAT number « { $value } » is not a UID (CHE followed by nine digits).
@@ -7085,10 +7085,10 @@ settlement-cancel-blocked-vat-period-filed = This entry carries coded VAT in a f
 settlement-cancel-blocked-vat-period-filed-period = Filed period: from { $from } to { $till }.
 reconciliation-cancel-blocked-vat-period-filed = The entry of this reconciliation carries coded VAT in a filed VAT period: it cannot be cancelled. Correct it with an entry dated in an open period, or ask an administrator to reopen the return.
 supplier-invoices-cancel-blocked-vat-period-filed = The purchase entry of this invoice carries coded VAT in a filed VAT period: it cannot be cancelled. Correct it with an entry dated in an open period, or ask an administrator to reopen the return.
-invoices-write-off-vat-note = The corrected VAT takes the VAT code of each invoice line; when that is not possible, the write-off is posted without a code and Kesh flags it after saving if it needs checking.
 settlement-cancel-blocked-account-frozen = An account of this entry is frozen at its date: before it can be cancelled, an administrator must lift this freeze or move it back before that date.
 reconciliation-cancel-blocked-account-frozen = An account of the entry of this reconciliation is frozen at its date: before it can be cancelled, an administrator must lift this freeze or move it back before that date.
 supplier-invoices-cancel-blocked-account-frozen = An account of this invoice's purchase entry is frozen at its date: before the invoice can be cancelled, an administrator must lift this freeze or move it back before that date.
+invoices-write-off-vat-note = The corrected VAT takes the VAT code of each invoice line; when that is not possible, the write-off is posted without a code and Kesh flags it after saving if it needs checking.
 invoices-settlements-vat-share = Corrected VAT
 credit-notes-col-vat-code = VAT code
 credit-notes-confirm-vat-note = The credit note takes the sale over unchanged, codes and rates included, when the invoice is coded and the date allows it; otherwise it is posted without a code, and Kesh flags it after issue when it needs checking.
