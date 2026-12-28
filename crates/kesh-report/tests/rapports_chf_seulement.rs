@@ -11,10 +11,12 @@
 //! montants CHF (91.00, 45.50).
 
 use chrono::NaiveDate;
+use kesh_db::entities::contact::{ContactType, NewContact, Salutation};
 use kesh_db::entities::{
-    Acteur, ForeignAmount, Journal, NewJournalEntry, NewJournalEntryLine, RateProvenance,
+    Acteur, ForeignAmount, Journal, LineType, NewInvoice, NewInvoiceLine, NewJournalEntry,
+    NewJournalEntryLine, RateProvenance,
 };
-use kesh_db::repositories::journal_entries;
+use kesh_db::repositories::{contacts, invoices, journal_entries};
 use kesh_db::test_fixtures::{SeededCompany, chf_line, seed_accounting_company};
 use kesh_report::period::ReportPeriod;
 use kesh_report::project_report::{
@@ -209,17 +211,91 @@ async fn projets_en_chf(pool: MySqlPool) {
     assert!(!json.contains("urrency"), "{json}");
 }
 
+/// Une facture client validée, sans TVA, de `montant` CHF, échue le 30.04.2026.
+async fn facture_ouverte(pool: &MySqlPool, s: &SeededCompany, montant: Decimal) {
+    let acteur = Acteur::utilisateur(s.admin_user_id);
+    let contact_id = contacts::create(
+        pool,
+        acteur,
+        NewContact {
+            vat_number: None,
+            company_id: s.company_id,
+            contact_type: ContactType::Entreprise,
+            name: "Client Test SA".into(),
+            first_name: None,
+            last_name: None,
+            is_client: true,
+            is_supplier: false,
+            address: None,
+            address_street: None,
+            address_building: None,
+            address_postal_code: None,
+            address_city: None,
+            address_country: None,
+            email: None,
+            phone: None,
+            ide_number: None,
+            client_number: None,
+            default_payment_terms: None,
+            default_payment_terms_days: None,
+            language: None,
+            salutation: Salutation::Neutre,
+        },
+    )
+    .await
+    .expect("contact")
+    .id;
+    let (facture, _) = invoices::create(
+        pool,
+        acteur,
+        NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
+            company_id: s.company_id,
+            contact_id,
+            date: ymd(2026, 3, 31),
+            due_date: Some(ymd(2026, 4, 30)),
+            payment_terms: None,
+            project_id: None,
+            lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
+                revenue_account_id: None,
+                line_type: LineType::Priced,
+                description: "Prestation".into(),
+                quantity: dec!(1),
+                unit_price: montant,
+                vat_rate: Decimal::ZERO,
+            }],
+        },
+    )
+    .await
+    .expect("facture");
+    invoices::validate_invoice(pool, s.company_id, facture.id, acteur)
+        .await
+        .expect("validation");
+}
+
 /// Balance âgée : elle lit les factures (hors périmètre de la devise, D7) ;
-/// les écritures en USD ne l'atteignent pas.
+/// les écritures en USD ne l'atteignent pas. Une facture ouverte de 73.00 CHF
+/// y est seule, à côté des écritures en USD du jeu (#1300 : sans facture, la
+/// balance était vide et le test passait sans rien comparer).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn balance_agee_inchangee(pool: MySqlPool) {
     let j = jeu(&pool).await;
+    facture_ouverte(&pool, &j.s, dec!(73.00)).await;
     let a = kesh_report::aged_receivables::generate(&pool, j.s.company_id, ymd(2026, 12, 31))
         .await
         .unwrap();
-    let json = serde_json::to_string(&a).unwrap();
+    assert_eq!(a.rows.len(), 1, "une facture, un contact");
+    assert_eq!(a.totals.days_over_90, dec!(73.00));
+    assert_eq!(a.totals.total, dec!(73.00));
+    let valeur = serde_json::to_value(&a).unwrap();
+    let mut montants = Vec::new();
+    montants_decimaux(&valeur, &mut montants);
     assert!(
-        !json.contains("urrency") && !json.contains("\"91"),
-        "{json}"
+        montants.iter().all(|m| m.is_zero() || *m == dec!(73)),
+        "aucun autre montant que la facture : {valeur}"
     );
+    assert!(!valeur.to_string().contains("urrency"), "{valeur}");
 }
