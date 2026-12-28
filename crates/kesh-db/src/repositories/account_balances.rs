@@ -39,9 +39,10 @@ pub enum Cote {
 /// Fragment SQL de la somme **en devise** d'un côté, sur les lignes d'alias
 /// `alias` (qui doit projeter `debit`, `credit` et `amount_currency`).
 ///
-/// ⚠️ `alias` et `condition` sont recopiés **tels quels** dans le SQL : ce sont
-/// des littéraux du code appelant, jamais une donnée reçue (les valeurs passent
-/// par les `?` de `condition`, liés par l'appelant).
+/// ⚠️ `alias` et `condition` sont recopiés **tels quels** dans le SQL. Leur type
+/// `&'static str` n'admet que des littéraux du code (#1303) : une chaîne formée
+/// à l'exécution, donc une donnée reçue, ne compile pas. Les valeurs passent par
+/// les `?` de `condition`, liés par l'appelant.
 ///
 /// `condition`, si elle est donnée, est un prédicat SQL ajouté au `CASE`
 /// (avec ses éventuels `?`, à lier par l'appelant **à la place** où le
@@ -66,7 +67,15 @@ pub enum Cote {
 ///      THEN x.amount_currency ELSE 0 END), 0)"
 /// );
 /// ```
-pub fn somme_en_devise(alias: &str, cote: Cote, condition: Option<&str>) -> String {
+///
+/// Une condition formée à l'exécution est refusée à la compilation :
+///
+/// ```compile_fail
+/// use kesh_db::repositories::account_balances::{Cote, somme_en_devise};
+/// let recu = String::from("x.entry_date < ?");
+/// somme_en_devise("x", Cote::Debit, Some(recu.as_str()));
+/// ```
+pub fn somme_en_devise(alias: &'static str, cote: Cote, condition: Option<&'static str>) -> String {
     let colonne = match cote {
         Cote::Debit => "debit",
         Cote::Credit => "credit",
