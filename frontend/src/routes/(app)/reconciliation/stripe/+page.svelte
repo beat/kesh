@@ -47,6 +47,7 @@
 		stripeLineErrorLabel,
 		stripeProposalActionLabel,
 		stripeProposalKindLabel,
+		stripeCategoryLabel,
 		stripeToReviewLabel,
 	} from '$lib/features/stripe/stripe-labels';
 	import {
@@ -185,7 +186,7 @@
 {/snippet}
 
 {#snippet toReviewCells(t: ProviderFinding)}
-	<td class="py-2 pr-4">{t.transaction?.providerType ?? ''}</td>
+	<td class="py-2 pr-4">{stripeCategoryLabel(t.transaction?.providerType)}</td>
 	<td class="py-2 pr-4 font-mono text-xs">{t.transaction?.transactionId ?? ''}</td>
 {/snippet}
 
