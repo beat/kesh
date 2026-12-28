@@ -20,7 +20,7 @@
 	 * page, *Précédent* / *Suivant*, le total) et **se filtre par statut depuis l'adresse** :
 	 * `?status=` (une ou plusieurs valeurs parmi `draft`, `open`, `paid`, `cancelled`, séparées par
 	 * des virgules), `?cancelled=1` (ancien lien : les quatre statuts), `?offset=`, `?limit=`
-	 * (borné à [1, 200], comme le serveur). L'adresse est la **source de vérité**, lue de façon
+	 * (200 au plus ; absent, illisible ou sous 1 : 50). L'adresse est la **source de vérité**, lue de façon
 	 * réactive (`page.url`, `$derived`) : un lien vers `/supplier-invoices` depuis la page filtrée,
 	 * ou le retour arrière, relit la liste. Les gestes (boutons, cases) **naviguent**, ils ne posent
 	 * pas d'état local. Le filtre ne porte que sur le statut : depuis le contrôle de clôture K8, la

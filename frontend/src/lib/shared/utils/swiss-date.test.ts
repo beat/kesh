@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
-import { formatSwissDate, formatSwissDateTime } from './swiss-date';
+import { formatSwissDate, formatSwissDateTime, instantDuServeur } from './swiss-date';
 import * as reportsApi from '$lib/features/reports/reports.api';
 
 describe('swiss-date', () => {
@@ -16,6 +16,17 @@ describe('swiss-date', () => {
 		expect(formatSwissDate('2026-11-03T17:40:45')).toBe('03.11.2026');
 		expect(formatSwissDate('n’importe quoi')).toBe('n’importe quoi');
 		expect(formatSwissDateTime('2026-11-24T23:30:00Z')).toBe('25.11.2026 00:30');
+	});
+
+	// #893 (11, 12) : le décalage écrit est respecté, son absence vaut UTC, et une fraction
+	// jusqu'à neuf décimales se lit.
+	it('instantDuServeur : Z, décalage, sans décalage, fraction longue', () => {
+		const utc = Date.UTC(2026, 10, 24, 23, 30, 0);
+		expect(instantDuServeur('2026-11-24T23:30:00Z')?.getTime()).toBe(utc);
+		expect(instantDuServeur('2026-11-24T23:30:00')?.getTime()).toBe(utc);
+		expect(instantDuServeur('2026-11-25T00:30:00+01:00')?.getTime()).toBe(utc);
+		expect(instantDuServeur('2026-11-24T23:30:00.123456789Z')?.getTime()).toBe(utc + 123);
+		expect(instantDuServeur('24.11.2026')).toBeNull();
 	});
 
 	it('reports.api ré-exporte le même formateur (mutation : une seconde définition dans reports.api)', () => {
