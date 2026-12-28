@@ -38,7 +38,14 @@
 	/** Lit la page de rang `off`, qui ne remplace la page affichée qu'une fois lue. */
 	async function readPage(off: number): Promise<void> {
 		const mySeq = ++seq;
-		const res = await listRules(off / PAGE_SIZE + 1, PAGE_SIZE);
+		let res;
+		try {
+			res = await listRules(off / PAGE_SIZE + 1, PAGE_SIZE);
+		} catch (err) {
+			// L'échec d'une lecture dépassée ne dit rien de la liste affichée.
+			if (mySeq !== seq) return;
+			throw err;
+		}
 		if (mySeq !== seq) return;
 		// La page demandée n'existe plus : lire la dernière qui reste.
 		const last = Math.floor((res.total - 1) / PAGE_SIZE) * PAGE_SIZE;

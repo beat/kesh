@@ -11,6 +11,13 @@ describe('readAllPages (#2326)', () => {
 		expect(lire.mock.calls).toEqual([[0, 200], [200, 200], [400, 200]]);
 	});
 
+	it('le serveur rend cent éléments pour deux cents demandés : aucun ne manque', async () => {
+		const tous = suite(250);
+		const lire = vi.fn(async (offset: number, _limit: number) => ({ items: tous.slice(offset, offset + 100), total: 250 }));
+		expect((await readAllPages(lire)).map((e) => e.id)).toEqual(tous.map((e) => e.id));
+		expect(lire.mock.calls.map((c) => c[0])).toEqual([0, 100, 200]);
+	});
+
 	it('un élément lu deux fois n’est gardé qu’une fois, une page vide arrête', async () => {
 		const lire = vi
 			.fn()

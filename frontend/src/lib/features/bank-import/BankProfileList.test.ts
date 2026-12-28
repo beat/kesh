@@ -136,4 +136,30 @@ describe('BankProfileList — pages (#2326)', () => {
 		await findByText('Banque 1');
 		expect(listMock.mock.calls.map((c) => c[0])).toEqual([1, 2, 2, 1]);
 	});
+
+	it('relecture refusée après une suppression : notifiée, la liste et sa pagination restent', async () => {
+		listMock.mockResolvedValueOnce(page(1, 51)).mockRejectedValueOnce({ code: 'X', message: 'Refus.', status: 500 });
+		const { findByText } = render(BankProfileList, { canWrite: true });
+		await findByText('Banque 1');
+		await fireEvent.click(tid('bank-import-profile-delete-button')!);
+		await vi.waitFor(() => expect(notifyErrorMock).toHaveBeenCalledWith('Refus.'));
+		await findByText('Banque 1');
+		expect(tid('bank-profiles-next')).not.toBeNull();
+	});
+
+	it('l’échec d’une lecture dépassée ne se dit pas', async () => {
+		let refuser!: (e: unknown) => void;
+		listMock
+			.mockResolvedValueOnce(page(1, 51))
+			.mockReturnValueOnce(new Promise((_, ko) => (refuser = ko)))
+			.mockResolvedValueOnce(page(51, 51));
+		const { findByText } = render(BankProfileList, { canWrite: true });
+		await findByText('Banque 1');
+		await fireEvent.click(tid('bank-profiles-next')!);
+		await fireEvent.click(tid('bank-profiles-next')!);
+		await findByText('Banque 51');
+		refuser({ code: 'X', message: 'Refus.', status: 500 });
+		await new Promise((r) => setTimeout(r, 0));
+		expect(notifyErrorMock).not.toHaveBeenCalled();
+	});
 });

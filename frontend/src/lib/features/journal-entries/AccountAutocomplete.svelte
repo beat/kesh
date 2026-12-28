@@ -11,7 +11,7 @@
 	} from '$lib/features/accounts/accounts.types';
 	import { isAccountUnusable } from '$lib/features/accounts/account-validity';
 	import TruncatedListNotice from '$lib/shared/components/TruncatedListNotice.svelte';
-	import { CLASSE_DESIGNEE, CLASSE_LISTE, CLASSE_SURVOL } from './account-autocomplete-classes';
+	import { CLASSE_CADRE, CLASSE_DESIGNEE, CLASSE_SURVOL } from './account-autocomplete-classes';
 
 	interface Props {
 		accounts: AccountResponse[];
@@ -155,7 +155,7 @@
 	const loadFailedMsgId = `account-load-failed-${uid}`;
 	/** Liste des propositions et ses options, désignées par `aria-controls` et `aria-activedescendant` (#1168). */
 	const listboxId = `account-listbox-${uid}`;
-	/** Phrase « liste coupée », en fin de liste (#998). */
+	/** Phrase « liste coupée », sous la liste (#998). */
 	const truncatedMsgId = `account-truncated-${uid}`;
 	const optionId = (accountId: number) => `account-opt-${uid}-${accountId}`;
 
@@ -764,32 +764,36 @@
 	{/if}
 
 	{#if listeVisible}
-		<ul
-			id={listboxId}
-			class={CLASSE_LISTE}
-			role="listbox"
-		>
-			{#each filtered as acc, i (acc.id)}
-				<!--
-					36-1 (#1165) : la désignation se voit (fond `primary` plein), le
-					survol est distinct et ne vaut pas choix ; jetons du thème, cf.
-					`account-autocomplete-classes.ts`.
-				-->
-				<li
-					class={['cursor-pointer px-3 py-2 text-sm', i === highlightIndex ? CLASSE_DESIGNEE : CLASSE_SURVOL]}
-					onmousedown={(e) => {
-						e.preventDefault();
-						handleSelect(acc);
-					}}
-					id={optionId(acc.id)}
-					role="option"
-					aria-selected={i === highlightIndex}
-				>
-					<span class="font-mono text-xs mr-2">{acc.number}</span>
-					<span>{acc.name}</span>
-				</li>
-			{/each}
-			<TruncatedListNotice as="li" id={truncatedMsgId} shown={filtered.length} total={matching.length} />
-		</ul>
+		<!-- `preventDefault` au `mousedown` : un clic sur l'avis ou sur la barre de défilement garde le
+		     focus et la saisie. L'avis est sous la liste, hors d'elle : visible sans défiler (#998). -->
+		<div class={CLASSE_CADRE} role="presentation" onmousedown={(e) => e.preventDefault()}>
+			<ul
+				id={listboxId}
+				class="max-h-60 overflow-auto"
+				role="listbox"
+			>
+				{#each filtered as acc, i (acc.id)}
+					<!--
+						36-1 (#1165) : la désignation se voit (fond `primary` plein), le
+						survol est distinct et ne vaut pas choix ; jetons du thème, cf.
+						`account-autocomplete-classes.ts`.
+					-->
+					<li
+						class={['cursor-pointer px-3 py-2 text-sm', i === highlightIndex ? CLASSE_DESIGNEE : CLASSE_SURVOL]}
+						onmousedown={(e) => {
+							e.preventDefault();
+							handleSelect(acc);
+						}}
+						id={optionId(acc.id)}
+						role="option"
+						aria-selected={i === highlightIndex}
+					>
+						<span class="font-mono text-xs mr-2">{acc.number}</span>
+						<span>{acc.name}</span>
+					</li>
+				{/each}
+			</ul>
+			<TruncatedListNotice id={truncatedMsgId} shown={filtered.length} total={matching.length} />
+		</div>
 	{/if}
 </div>

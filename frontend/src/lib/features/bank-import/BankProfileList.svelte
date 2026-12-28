@@ -31,7 +31,14 @@
 	/** Lit la page de rang `off`, qui ne remplace la page affichée qu'une fois lue. */
 	async function readPage(off: number): Promise<void> {
 		const mySeq = ++seq;
-		const res = await listBankProfiles(off / PAGE_SIZE + 1, PAGE_SIZE);
+		let res;
+		try {
+			res = await listBankProfiles(off / PAGE_SIZE + 1, PAGE_SIZE);
+		} catch (err) {
+			// L'échec d'une lecture dépassée ne dit rien de la liste affichée.
+			if (mySeq !== seq) return;
+			throw err;
+		}
 		if (mySeq !== seq) return;
 		// Des profils supprimés ont vidé la page : lire la dernière qui reste.
 		const last = Math.floor((res.total - 1) / PAGE_SIZE) * PAGE_SIZE;
@@ -50,10 +57,10 @@
 		}
 	}
 
-	async function load(off = 0): Promise<void> {
+	async function load(): Promise<void> {
 		isLoading = true;
 		try {
-			await readPage(off);
+			await readPage(0);
 		} catch (err) {
 			// Story 28-2 (#520) : le message du refus se suffit — un préfixe
 			// en dur n'était ni traduit, ni exact pour une panne réseau.
@@ -72,7 +79,8 @@
 		// `errorMessage`, qui remplacerait toute la liste pour un refus ponctuel.
 		try {
 			await deleteBankProfile(id);
-			await load(offset);
+			// Une relecture refusée se notifie : la liste et sa pagination restent.
+			await goTo(offset);
 		} catch (err) {
 			notifyError(errorMessageOf(err));
 		}

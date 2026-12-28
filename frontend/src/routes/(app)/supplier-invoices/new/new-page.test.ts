@@ -167,17 +167,17 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("page /supplier-invoices/new", () => {
-  it("au-delà de deux cents fournisseurs, le choix les propose tous (même défaut que #2326)", async () => {
+  it("au-delà de cent fournisseurs, le plafond du serveur, le choix les propose tous (même défaut que #2326)", async () => {
     const tous = Array.from({ length: 201 }, (_, i) => ({ id: i + 1, name: `Fournisseur ${i + 1}`, isSupplier: true }));
     listContactsMock.mockImplementation(async (q: { limit: number; offset?: number }) => ({
-      items: tous.slice(q.offset ?? 0, (q.offset ?? 0) + q.limit),
+      items: tous.slice(q.offset ?? 0, (q.offset ?? 0) + Math.min(q.limit, 100)),
       total: 201,
-      limit: q.limit,
+      limit: Math.min(q.limit, 100),
       offset: q.offset ?? 0,
     }));
     const { findByTestId } = render(Page);
     const formulaire = await findByTestId("supplier-invoice-form");
-    expect(formulaire.textContent).toContain("Fournisseur 201");
+    for (const n of [101, 150, 201]) expect(formulaire.textContent).toContain(`Fournisseur ${n}`);
   });
 
   // Story tva1-2b (#395, AC-3) : les taux de la date initiale (le jour même), par le store ;

@@ -67,6 +67,8 @@
 	// crashe au rendu toute page consommant ce composant (#145).
 	const instanceId = $props.id();
 	const listboxId = `contact-picker-list-${instanceId}`;
+	/** Phrase « liste coupée », sous la liste (#998). */
+	const truncatedMsgId = `contact-picker-truncated-${instanceId}`;
 	const optionId = (contactId: number) => `contact-picker-opt-${instanceId}-${contactId}`;
 
 	/**
@@ -355,54 +357,64 @@
 			? optionId(results[highlighted].id)
 			: undefined}
 		role="combobox"
+		aria-describedby={open && !searching && resultsTotal !== undefined && resultsTotal > results.length
+			? truncatedMsgId
+			: undefined}
 		autocomplete="off"
 	/>
 	{#if open}
 		<!-- `preventDefault` au `mousedown` (V2-7) : le champ garde le focus, même
 		     au clic sur la barre de défilement de la liste. -->
-		<ul
-			id={listboxId}
-			role="listbox"
-			class="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border bg-surface shadow"
+		<div
+			class="absolute z-20 mt-1 w-full rounded-md border border-border bg-surface shadow"
+			role="presentation"
 			onmousedown={(e) => e.preventDefault()}
 		>
-			{#if searching}
-				<li class="px-3 py-2 text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</li>
-			{:else if results.length === 0}
-				<li class="px-3 py-2 text-sm text-text-muted">{i18nMsg('invoice-contact-picker-empty', 'Aucun contact')}</li>
-			{:else}
-				{#each results as c, i (c.id)}
-					<li
-						id={optionId(c.id)}
-						role="option"
-						aria-selected={i === highlighted}
-						class={[
-							'group cursor-pointer px-3 py-2 text-sm',
-							i === highlighted ? CLASSE_DESIGNEE : CLASSE_SURVOL
-						]}
-						onmousedown={(e) => {
-							e.preventDefault();
-							// Seul le bouton principal choisit (revue P1, E3).
-							if (e.button !== 0) return;
-							pick(c);
-						}}
-					>
-						<div class="font-medium">{c.name}</div>
-						{#if c.ideNumber}
-							<!-- Lisible dans les deux états (V2-6, P3-5) ; aucune variante
-							     de survol sur l'option désignée (P4-1). -->
-							<div
-								class={i === highlighted
-									? 'text-xs text-primary-foreground'
-									: 'text-xs text-text-muted group-hover:text-text'}
-							>
-								{c.ideNumber}
-							</div>
-						{/if}
-					</li>
-				{/each}
-				<TruncatedListNotice as="li" shown={results.length} total={resultsTotal} />
+			<ul
+				id={listboxId}
+				role="listbox"
+				class="max-h-64 overflow-auto"
+			>
+				{#if searching}
+					<li class="px-3 py-2 text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</li>
+				{:else if results.length === 0}
+					<li class="px-3 py-2 text-sm text-text-muted">{i18nMsg('invoice-contact-picker-empty', 'Aucun contact')}</li>
+				{:else}
+					{#each results as c, i (c.id)}
+						<li
+							id={optionId(c.id)}
+							role="option"
+							aria-selected={i === highlighted}
+							class={[
+								'group cursor-pointer px-3 py-2 text-sm',
+								i === highlighted ? CLASSE_DESIGNEE : CLASSE_SURVOL
+							]}
+							onmousedown={(e) => {
+								e.preventDefault();
+								// Seul le bouton principal choisit (revue P1, E3).
+								if (e.button !== 0) return;
+								pick(c);
+							}}
+						>
+							<div class="font-medium">{c.name}</div>
+							{#if c.ideNumber}
+								<!-- Lisible dans les deux états (V2-6, P3-5) ; aucune variante
+								     de survol sur l'option désignée (P4-1). -->
+								<div
+									class={i === highlighted
+										? 'text-xs text-primary-foreground'
+										: 'text-xs text-text-muted group-hover:text-text'}
+								>
+									{c.ideNumber}
+								</div>
+							{/if}
+						</li>
+					{/each}
+				{/if}
+			</ul>
+			{#if !searching}
+				<TruncatedListNotice id={truncatedMsgId} shown={results.length} total={resultsTotal} />
 			{/if}
-		</ul>
+		</div>
 	{/if}
 </div>

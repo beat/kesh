@@ -29,12 +29,15 @@ const avis = () => document.querySelector('[data-testid="truncated-list-notice"]
 afterEach(() => cleanup());
 
 describe('compte de contrepartie', () => {
-	it('vingt et un comptes : vingt montrés, la fin de la liste le dit, le champ y renvoie', async () => {
+	it('vingt et un comptes : vingt montrés, l’avis est sous la liste, le champ y renvoie', async () => {
 		const { getByRole, getAllByRole } = render(AccountAutocomplete, { accounts: comptes(21), value: null, onSelect: () => {} });
 		await fireEvent.focus(getByRole('textbox'));
 		expect(getAllByRole('option')).toHaveLength(20);
 		expect(avis()?.textContent).toContain('20 résultats affichés sur 21');
 		expect(getByRole('textbox').getAttribute('aria-describedby')).toBe(avis()!.id);
+		expect(getByRole('listbox').contains(avis()), 'hors de la zone qui défile').toBe(false);
+		// Un clic sur l'avis ne prend pas le focus : la liste et la saisie restent.
+		expect(await fireEvent.mouseDown(avis()!)).toBe(false);
 	});
 
 	it('vingt comptes, ou une saisie qui en garde moins : aucun avis', async () => {
@@ -59,6 +62,8 @@ describe('contacts et produits', () => {
 		await fireEvent.focus(getByRole('combobox'));
 		await findByRole('option');
 		expect(avis() !== null).toBe(dit);
+		expect(getByRole('combobox').getAttribute('aria-describedby')).toBe(avis()?.id ?? null);
+		expect(getByRole('listbox').contains(avis())).toBe(false);
 	});
 
 	it.each([
@@ -66,8 +71,10 @@ describe('contacts et produits', () => {
 		[1, false],
 	])('produits, total %i', async (total, dit) => {
 		listProducts.mockResolvedValue({ items: [{ id: 1, name: 'Article A', unitPrice: '1.0000', vatRate: '8.10' }], total });
-		const { findByText } = render(ProductPicker, { open: true, onOpenChange: () => {}, onSelect: () => {} });
+		const { findByText, getByRole } = render(ProductPicker, { open: true, onOpenChange: () => {}, onSelect: () => {} });
 		await findByText('Article A');
 		expect(avis() !== null).toBe(dit);
+		expect(getByRole('searchbox').getAttribute('aria-describedby')).toBe(avis()?.id ?? null);
+		expect(avis()?.closest('.overflow-auto') ?? null).toBeNull();
 	});
 });

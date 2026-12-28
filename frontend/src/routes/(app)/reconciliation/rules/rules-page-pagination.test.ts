@@ -69,4 +69,20 @@ describe('règles d’affectation — pages (#2327)', () => {
 		expect((await findByTestId('rules-page-error')).textContent).toBe('Refus.');
 		expect(tid('rule-row-1')).not.toBeNull();
 	});
+
+	it('l’échec d’une lecture dépassée ne se dit pas', async () => {
+		let refuser!: (e: unknown) => void;
+		listRulesMock
+			.mockResolvedValueOnce(page(1))
+			.mockReturnValueOnce(new Promise((_, ko) => (refuser = ko)))
+			.mockResolvedValueOnce(page(51));
+		const { findByTestId } = render(Page);
+		await findByTestId('rule-row-1');
+		await fireEvent.click(tid('rules-next')!);
+		await fireEvent.click(tid('rules-next')!);
+		await findByTestId('rule-row-51');
+		refuser({ code: 'X', status: 500, message: 'Refus.' });
+		await new Promise((r) => setTimeout(r, 0));
+		expect(tid('rules-page-error')).toBeNull();
+	});
 });

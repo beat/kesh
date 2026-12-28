@@ -1916,6 +1916,47 @@ mod tests {
         cleanup_test_contacts(&pool, company_id).await;
     }
 
+    /// Deux homonymes gardent leur ordre : chacun paraît sur une page et une seule.
+    #[tokio::test]
+    async fn test_list_pages_stables_entre_homonymes() {
+        let pool = test_pool().await;
+        let company_id = get_company_id(&pool).await;
+        let acteur = Acteur::utilisateur(get_admin_user_id(&pool).await);
+        cleanup_test_contacts(&pool, company_id).await;
+        let mut attendus = Vec::new();
+        for _ in 0..4 {
+            let c = create(
+                &pool,
+                acteur,
+                new_contact(company_id, "TestContact Homonyme"),
+            )
+            .await
+            .unwrap();
+            attendus.push(c.id);
+        }
+        let mut lus = Vec::new();
+        for offset in 0..4 {
+            let page = list_by_company_paginated(
+                &pool,
+                company_id,
+                ContactListQuery {
+                    search: Some("TestContact Homonyme".into()),
+                    // Décroissant : sans `id` au tri, la base rend les homonymes à rebours.
+                    sort_by: ContactSortBy::Name,
+                    sort_direction: SortDirection::Desc,
+                    limit: 1,
+                    offset,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            lus.push(page.items[0].id);
+        }
+        cleanup_test_contacts(&pool, company_id).await;
+        assert_eq!(lus, attendus);
+    }
+
     #[tokio::test]
     async fn test_list_sort_order_all_variants() {
         let pool = test_pool().await;

@@ -1,4 +1,7 @@
-/** Le nombre d'éléments demandés à chaque lecture : le plafond des listes du serveur. */
+/**
+ * Le nombre d'éléments demandés à chaque lecture. Le serveur peut en rendre moins : les contacts sont
+ * plafonnés à cent par page. Le rang suivant part donc du nombre **reçu**.
+ */
 const PAGE_SIZE = 200;
 
 /**
@@ -8,6 +11,8 @@ const PAGE_SIZE = 200;
  * Les éléments sont gardés une seule fois par `id` : une modification faite ailleurs entre deux pages
  * décale les rangs, et une même clé deux fois arrêterait un `{#each}`. Un élément peut alors manquer
  * jusqu'à la relecture suivante. Un refus du serveur se propage.
+ *
+ * Les pages se lisent l'une après l'autre, sans borne : pour des listes de quelques centaines d'éléments.
  */
 export async function readAllPages<T extends { id: number }>(
 	read: (offset: number, limit: number) => Promise<{ items: T[]; total: number }>,
