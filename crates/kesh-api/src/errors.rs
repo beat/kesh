@@ -654,6 +654,22 @@ pub enum AppError {
     #[error("Ligne en devise refusée : {0}")]
     FxLine(kesh_core::errors::CoreError),
 
+    /// Le montant CHF d'une ligne en devise en conflit avec un **autre** champ
+    /// que le cours saisi (#1290, #1293) : HTTP 400 `FX_AMOUNT_MISMATCH`, mêmes
+    /// `details` que [`Self::FxLine`] (`{ line, expected, provided }`), message
+    /// propre à la cause.
+    #[error("Ligne {line} : montant CHF refusé ({cause:?})")]
+    FxChfConflict {
+        /// Rang 1-based de la ligne.
+        line: usize,
+        /// Ce qui contredit le montant.
+        cause: FxChfConflict,
+        /// CHF attendu : `foreign.chf`, ou le CHF du cours arrondi.
+        expected: rust_decimal::Decimal,
+        /// CHF fourni : `debit` + `credit`, ou le CHF dont le cours se déduit.
+        provided: rust_decimal::Decimal,
+    },
+
     /// Story 37-2 (AC-5) — `GET /exchange-rates/lookup?kind=day` sans cours
     /// retenu par la société pour ce jour : HTTP 404 `RATE_UNAVAILABLE`, la
     /// forme du cours mensuel (`DbError::RateUnavailable`, `details {currency,
@@ -2111,6 +2127,79 @@ struct ErrorBody {
 struct ErrorDetail {
     code: &'static str,
     message: String,
+}
+
+/// La cause d'un [`AppError::FxChfConflict`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FxChfConflict {
+    /// `foreign.chf` diffère de `debit` + `credit` (#1293).
+    DebitCredit,
+    /// Aucun cours à dix décimales ne redonne le CHF, sans cours saisi (#1290).
+    NoExactRate,
+}
+
+/// Statut, code, message traduit et `details` d'un refus d'une ligne en devise
+/// par `kesh-core` — partagés par [`AppError::FxLine`] et par
+/// [`DbError::FxLine`] (#1294). `None` pour une erreur sans rapport.
+fn fx_line_refusal(
+    core: &kesh_core::errors::CoreError,
+) -> Option<(StatusCode, &'static str, String, serde_json::Value)> {
+    use kesh_core::errors::CoreError;
+    let (message, details) = match core {
+        CoreError::FxValueOutOfRange { line } => (
+            line_message(
+                "error-fx-value-out-of-range",
+                *line,
+                "montant en devise, cours ou montant CHF hors des limites (montant à 4 décimales au plus, cours à 10 décimales et 1 000 000 au plus, montants positifs).",
+            ),
+            serde_json::json!({ "line": line }),
+        ),
+        CoreError::FxLineRoundsToZero { line } => (
+            line_message(
+                "error-fx-line-rounds-to-zero",
+                *line,
+                "le montant en CHF calculé s’arrondit à zéro.",
+            ),
+            serde_json::json!({ "line": line }),
+        ),
+        CoreError::FxAmountMismatch {
+            line,
+            expected,
+            provided,
+        } => {
+            let (expected, provided) = (chf_text(*expected), chf_text(*provided));
+            fx_amounts_refusal(
+                "error-fx-amount-mismatch",
+                &format!(
+                    "Ligne {line} : le montant CHF ({provided}) ne correspond pas au montant en devise multiplié par le cours ({expected})."
+                ),
+                *line,
+                expected,
+                provided,
+            )
+        }
+        _ => return None,
+    };
+    Some((StatusCode::BAD_REQUEST, core.error_code(), message, details))
+}
+
+/// Message (arguments `line`, `expected`, `provided`) et `details` d'un refus
+/// `FX_AMOUNT_MISMATCH`.
+fn fx_amounts_refusal(
+    key: &str,
+    fallback: &str,
+    line: usize,
+    expected: String,
+    provided: String,
+) -> (String, serde_json::Value) {
+    let mut args = FluentArgs::new();
+    args.set("line", line as i64);
+    args.set("expected", expected.clone());
+    args.set("provided", provided.clone());
+    (
+        t_args(key, fallback, &args),
+        serde_json::json!({ "line": line, "expected": expected, "provided": provided }),
+    )
 }
 
 /// Un montant CHF d'un refus `FX_AMOUNT_MISMATCH`, **sans arrondi** : la valeur
@@ -5199,56 +5288,44 @@ impl IntoResponse for AppError {
             ),
 
             // Story 37-3a (AC-3, AC-6) — refus d'une ligne en devise.
-            AppError::FxLine(core) => {
-                use kesh_core::errors::CoreError;
-                let (key, suite, details) = match &core {
-                    CoreError::FxValueOutOfRange { line } => (
-                        "error-fx-value-out-of-range",
-                        "montant en devise, cours ou montant CHF hors des limites (montant à 4 décimales au plus, cours à 10 décimales et 1 000 000 au plus, montants positifs).".to_string(),
-                        serde_json::json!({ "line": line }),
-                    ),
-                    CoreError::FxLineRoundsToZero { line } => (
-                        "error-fx-line-rounds-to-zero",
-                        "le montant en CHF calculé s’arrondit à zéro.".to_string(),
-                        serde_json::json!({ "line": line }),
-                    ),
-                    CoreError::FxAmountMismatch {
-                        line,
-                        expected,
-                        provided,
-                    } => (
-                        "error-fx-amount-mismatch",
+            AppError::FxLine(core) => match fx_line_refusal(&core) {
+                Some((status, code, message, details)) => {
+                    coded_response(status, code, message, details)
+                }
+                None => {
+                    AppError::Internal(format!("AppError::FxLine porte une erreur non FX : {core}"))
+                        .into_response()
+                }
+            },
+
+            // #1290, #1293 — le CHF en conflit avec un autre champ que le cours.
+            AppError::FxChfConflict {
+                line,
+                cause,
+                expected,
+                provided,
+            } => {
+                let (expected, provided) = (chf_text(expected), chf_text(provided));
+                let (key, fallback) = match cause {
+                    FxChfConflict::DebitCredit => (
+                        "error-fx-chf-differs-from-debit-credit",
                         format!(
-                            "le montant CHF ({}) ne correspond pas au montant en devise multiplié par le cours ({}).",
-                            chf_text(*provided),
-                            chf_text(*expected)
+                            "Ligne {line} : le montant CHF ({expected}) diffère du débit ou du crédit de la ligne ({provided})."
                         ),
-                        serde_json::json!({
-                            "line": line,
-                            "expected": chf_text(*expected),
-                            "provided": chf_text(*provided),
-                        }),
                     ),
-                    other => {
-                        return AppError::Internal(format!(
-                            "AppError::FxLine porte une erreur non FX : {other}"
-                        ))
-                        .into_response();
-                    }
+                    FxChfConflict::NoExactRate => (
+                        "error-fx-chf-no-exact-rate",
+                        format!(
+                            "Ligne {line} : aucun cours à dix décimales ne redonne le montant CHF ({provided}) ; le plus proche donne {expected}. Corrigez le montant CHF, ou saisissez le cours."
+                        ),
+                    ),
                 };
-                let line = details["line"].as_u64().unwrap_or(0);
-                let mut args = FluentArgs::new();
-                args.set("line", line as i64);
-                if let Some(e) = details.get("expected").and_then(|v| v.as_str()) {
-                    args.set("expected", e.to_string());
-                }
-                if let Some(p) = details.get("provided").and_then(|v| v.as_str()) {
-                    args.set("provided", p.to_string());
-                }
+                let (message, details) =
+                    fx_amounts_refusal(key, &fallback, line, expected, provided);
                 coded_response(
                     StatusCode::BAD_REQUEST,
-                    core.error_code(),
-                    t_args(key, &format!("Ligne {line} : {suite}"), &args),
+                    "FX_AMOUNT_MISMATCH",
+                    message,
                     details,
                 )
             }

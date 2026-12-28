@@ -41,7 +41,7 @@ use kesh_db::repositories::{
 
 use crate::AppState;
 use crate::dates_recues::borner;
-use crate::errors::AppError;
+use crate::errors::{AppError, FxChfConflict};
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
@@ -1194,11 +1194,12 @@ pub(crate) fn parse_line_amounts(
     if let (Some(c), true) = (chf, fournis)
         && c != somme
     {
-        return Err(AppError::FxLine(CoreError::FxAmountMismatch {
+        return Err(AppError::FxChfConflict {
             line,
+            cause: FxChfConflict::DebitCredit,
             expected: c,
             provided: somme,
-        }));
+        });
     }
     let (rate, rate_derived) = match rate {
         Some(r) => (r, false),
@@ -1206,15 +1207,16 @@ pub(crate) fn parse_line_amounts(
             let c = chf_ref.ok_or_else(|| {
                 AppError::Validation(format!("ligne {line}: cours ou montant CHF requis"))
             })?;
-            let r = rate_from_chf(&amount, &c).map_err(|e| {
-                AppError::FxLine(match e {
-                    RateFromChfError::OutOfRange => CoreError::FxValueOutOfRange { line },
-                    RateFromChfError::Mismatch { expected } => CoreError::FxAmountMismatch {
-                        line,
-                        expected,
-                        provided: c,
-                    },
-                })
+            let r = rate_from_chf(&amount, &c).map_err(|e| match e {
+                RateFromChfError::OutOfRange => {
+                    AppError::FxLine(CoreError::FxValueOutOfRange { line })
+                }
+                RateFromChfError::Mismatch { expected } => AppError::FxChfConflict {
+                    line,
+                    cause: FxChfConflict::NoExactRate,
+                    expected,
+                    provided: c,
+                },
             })?;
             (r, true)
         }

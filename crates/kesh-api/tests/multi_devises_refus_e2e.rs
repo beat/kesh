@@ -198,6 +198,62 @@ async fn ecriture(ctx: &Ctx, mut ligne: Value, contre: &str) -> (u16, Value) {
     envoyer(ctx, "/api/v1/journal-entries", &corps).await
 }
 
+/// #1293 — `foreign.chf` contraire à `debit` : le code ne change pas, le message
+/// parle du débit ou du crédit, non du cours.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn chf_contraire_au_debit_le_message_le_dit(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (st, b) = ecriture(
+        &ctx,
+        json!({ "debit": "90.00", "credit": "0",
+                "foreign": { "amount": "100", "rate": "0.90", "chf": "91.00" } }),
+        "90.00",
+    )
+    .await;
+    assert_eq!((st, code(&b)), (400, "FX_AMOUNT_MISMATCH"), "{b}");
+    assert_eq!(
+        b["error"]["details"],
+        json!({ "line": 1, "expected": "91.00", "provided": "90.00" })
+    );
+    assert!(message(&b).contains("débit"), "{b}");
+    assert!(!message(&b).contains("multiplié"), "{b}");
+
+    // Le CHF contraire au cours garde son message.
+    let (st, b) = ecriture(
+        &ctx,
+        json!({ "debit": "91.00", "credit": "0", "foreign": { "amount": "100", "rate": "0.90" } }),
+        "91.00",
+    )
+    .await;
+    assert_eq!((st, code(&b)), (400, "FX_AMOUNT_MISMATCH"), "{b}");
+    assert!(message(&b).contains("multiplié"), "{b}");
+}
+
+/// #1290 — sans cours saisi, un CHF qu'aucun cours ne redonne : le message
+/// demande de corriger le CHF ou de saisir le cours.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn chf_sans_cours_possible_le_message_demande_le_cours(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let foreign = json!({ "amount": "10000000000000", "chf": "9123456789012.34", "side": "debit" });
+    let (st, b) = ecriture(&ctx, json!({ "foreign": foreign }), "9123456789012.34").await;
+    assert_eq!((st, code(&b)), (400, "FX_AMOUNT_MISMATCH"), "{b}");
+    assert_eq!(b["error"]["details"]["provided"], "9123456789012.34", "{b}");
+    assert!(message(&b).contains("saisissez le cours"), "{b}");
+    assert!(!message(&b).contains("multiplié"), "{b}");
+
+    let (st, b) = envoyer(
+        &ctx,
+        "/api/v1/opening-balances",
+        &json!({ "lines": [
+            { "accountId": ctx.usd, "foreign": foreign },
+            { "accountId": ctx.s.accounts["2000"], "debit": "0", "credit": "9123456789012.34" },
+        ]}),
+    )
+    .await;
+    assert_eq!((st, code(&b)), (400, "FX_AMOUNT_MISMATCH"), "{b}");
+    assert!(message(&b).contains("saisissez le cours"), "{b}");
+}
+
 /// #1281 — comptes de change propres sans devise, à la création : le message
 /// parle du compte, non du mode, que la société a déjà ; code et `details`
 /// inchangés. Une société mono-devise garde le message du mode.
