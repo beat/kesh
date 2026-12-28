@@ -1512,6 +1512,42 @@ async fn les_check_du_schema_refusent_en_sql_brut(pool: MySqlPool) {
 
 const ATTENTE: Duration = Duration::from_secs(20);
 
+/// Le `PUT` qui donne une devise au compte `id`, dans une transaction dont
+/// l'instantané `REPEATABLE READ` est **déjà ouvert** (#1279) : une lecture
+/// ordinaire y verrait la base d'avant la transaction concurrente. Seules les
+/// lectures verrouillantes des gardes voient ce qui a été validé pendant
+/// l'attente ; sans leur `LOCK IN SHARE MODE`, le changement passerait.
+///
+/// La transaction est défaite au retour : seule l'issue compte.
+async fn donner_une_devise_sur_un_instantane_ouvert(
+    pool: &MySqlPool,
+    s: &SeededCompany,
+    id: i64,
+    instantane_ouvert: tokio::sync::oneshot::Sender<()>,
+) -> Result<Account, DbError> {
+    let a = lire(pool, id).await;
+    let mut changes = tel_quel(&a);
+    changes.currency = usd();
+    let mut tx = pool.begin().await.unwrap();
+    let _: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM journal_entry_lines")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    instantane_ouvert.send(()).unwrap();
+    let issue = accounts::update_in_tx(
+        &mut tx,
+        s.company_id,
+        id,
+        a.version,
+        Acteur::utilisateur(s.admin_user_id),
+        changes,
+        false,
+    )
+    .await;
+    tx.rollback().await.unwrap();
+    issue
+}
+
 /// Activation (non commitée, `companies` tenu `FOR UPDATE`) contre création
 /// d'un compte en devise : la création attend `companies` en partage, puis
 /// voit l'activation commitée.
@@ -1605,7 +1641,8 @@ async fn course_designation_contre_archivage_et_retypage(pool: MySqlPool) {
 }
 
 /// Première ligne (non commitée) contre changement de devise : le `PUT`
-/// attend le compte, puis voit la ligne commitée → `ACCOUNT_CURRENCY_LOCKED`.
+/// attend le compte, puis voit la ligne commitée → `ACCOUNT_CURRENCY_LOCKED` —
+/// par la lecture verrouillante de la garde, l'instantané étant antérieur (#1279).
 #[sqlx::test(migrations = "./test-schema")]
 async fn course_changement_de_devise_contre_premiere_ligne(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
@@ -1615,8 +1652,11 @@ async fn course_changement_de_devise_contre_premiere_ligne(pool: MySqlPool) {
     ligne_dans(&mut tx, &s, id).await;
 
     let (pool_b, s_b) = (pool.clone(), s.clone());
-    let geste =
-        tokio::spawn(async move { modifier(&pool_b, &s_b, id, |u| u.currency = usd()).await });
+    let (ouvert, instantane) = tokio::sync::oneshot::channel();
+    let geste = tokio::spawn(async move {
+        donner_une_devise_sur_un_instantane_ouvert(&pool_b, &s_b, id, ouvert).await
+    });
+    instantane.await.unwrap();
     assert!(
         attendre_une_requete_en_cours(&pool, &["FROM accounts WHERE id = ? FOR UPDATE"], || {
             geste.is_finished()
@@ -1635,7 +1675,8 @@ async fn course_changement_de_devise_contre_premiere_ligne(pool: MySqlPool) {
 
 /// Désignation dans les réglages de facturation (non commitée, réglages tenus
 /// `FOR UPDATE`) contre changement de devise : le `PUT` attend les réglages en
-/// partage, puis voit la désignation → `ACCOUNT_CURRENCY_IN_USE`.
+/// partage, sans tenir encore le compte, puis voit la désignation →
+/// `ACCOUNT_CURRENCY_IN_USE`.
 #[sqlx::test(migrations = "./test-schema")]
 async fn course_changement_de_devise_contre_designation_de_facturation(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
@@ -1647,14 +1688,6 @@ async fn course_changement_de_devise_contre_designation_de_facturation(pool: MyS
         .fetch_one(&mut *tx)
         .await
         .unwrap();
-    sqlx::query(
-        "UPDATE company_invoice_settings SET default_bank_fees_account_id = ? WHERE company_id = ?",
-    )
-    .bind(id)
-    .bind(s.company_id)
-    .execute(&mut *tx)
-    .await
-    .unwrap();
 
     let (pool_b, s_b) = (pool.clone(), s.clone());
     let geste =
@@ -1668,6 +1701,26 @@ async fn course_changement_de_devise_contre_designation_de_facturation(pool: MyS
         .await,
         "le PUT doit attendre les réglages"
     );
+    // Le PUT attend les réglages **avant** de tenir le compte (#1279) : pris
+    // dans l'autre ordre, il tiendrait le compte `FOR UPDATE` et la désignation,
+    // qui le relit en partage, s'interbloquerait avec lui.
+    let libre: Result<i64, sqlx::Error> =
+        sqlx::query_scalar("SELECT id FROM accounts WHERE id = ? LOCK IN SHARE MODE NOWAIT")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await;
+    assert!(
+        libre.is_ok(),
+        "le PUT ne doit pas tenir le compte pendant qu'il attend les réglages : {libre:?}"
+    );
+    sqlx::query(
+        "UPDATE company_invoice_settings SET default_bank_fees_account_id = ? WHERE company_id = ?",
+    )
+    .bind(id)
+    .bind(s.company_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
     let err = tokio::time::timeout(ATTENTE, geste)
         .await
@@ -1678,7 +1731,8 @@ async fn course_changement_de_devise_contre_designation_de_facturation(pool: MyS
 }
 
 /// Lien bancaire (non commité : type relu en partage, puis `INSERT`) contre
-/// changement de devise : le `PUT` attend le compte, puis voit le lien.
+/// changement de devise : le `PUT` attend le compte, puis voit le lien — par la
+/// lecture verrouillante de la garde, l'instantané étant antérieur (#1279).
 #[sqlx::test(migrations = "./test-schema")]
 async fn course_changement_de_devise_contre_lien_bancaire(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
@@ -1701,8 +1755,11 @@ async fn course_changement_de_devise_contre_lien_bancaire(pool: MySqlPool) {
     .last_insert_id() as i64;
 
     let (pool_b, s_b) = (pool.clone(), s.clone());
-    let geste =
-        tokio::spawn(async move { modifier(&pool_b, &s_b, id, |u| u.currency = usd()).await });
+    let (ouvert, instantane) = tokio::sync::oneshot::channel();
+    let geste = tokio::spawn(async move {
+        donner_une_devise_sur_un_instantane_ouvert(&pool_b, &s_b, id, ouvert).await
+    });
+    instantane.await.unwrap();
     assert!(
         attendre_une_requete_en_cours(&pool, &["FROM accounts WHERE id = ? FOR UPDATE"], || {
             geste.is_finished()
