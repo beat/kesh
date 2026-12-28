@@ -1922,7 +1922,7 @@ const ATTENDU = {
 	// Story 118-3, revue P1 : **5846** — le message d'une création sans réponse dont le formulaire n'est plus à l'écran.
 	// Réunion des 118-1, 118-7 et 118-8 avec la 118-3 : les deux côtés gardés ; **5852** (5844, plus les huit sites de la 118-3), contrôlé par la garde.
 	// Release du 29.12 : Epic 118 réunie, les deux côtés gardés ; recompté par la garde.
-	// Epic de solde, lot 1C : 5879 + 16 = **5895** — destination non admise (+ 1, #1543), quatorze catégories Stripe et
+	// Epic de solde, lot 1C : 5879 + 17 = **5896** — destination non admise, enregistrée ou choisie (+ 2, #1543), quatorze catégories Stripe et
 	// le remboursement en devise (+ 15, #1537), lignes d'un paiement par carte Wise (+ 1, #1624), le lien « Comptes
 	// bancaires » réuni en une fonction (− 1, #1545).
 	sitesTotal: 5896,

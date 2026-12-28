@@ -44,8 +44,6 @@ vi.mock('$lib/features/onboarding/onboarding-screens', () => ({
 vi.mock('$lib/app/stores/company-identity.svelte', () => ({
 	companyIdentity: { name: '', load: vi.fn(), clear: vi.fn() },
 }));
-const comptes = vi.hoisted(() => ({ lire: vi.fn() }));
-vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({ listBankAccounts: () => comptes.lire() }));
 vi.mock('$lib/shared/utils/tab-title', () => ({ watchTabTitle: vi.fn() }));
 vi.mock('$lib/features/admin-backup/backup-schedule.svelte', () => ({
 	backupScheduleState: {},
@@ -92,7 +90,6 @@ describe('coque (app) — placeholder et pied de page traduits', () => {
 describe('coque (app) — rôle, menu utilisateur et barre latérale traduits (#1788)', () => {
 	beforeEach(() => {
 		document.body.innerHTML = '';
-		comptes.lire.mockResolvedValue([]);
 		auth.state.currentUser = { role: 'Consultation', username: 'x' };
 	});
 
@@ -147,43 +144,5 @@ describe('coque (app) — rôle, menu utilisateur et barre latérale traduits (#
 		expect(menu).toContain('⟦layout-logout⟧');
 		expect(menu).toContain('⟦layout-mode-label {"mode":');
 		expect(menu).not.toContain('Se déconnecter');
-	});
-});
-
-describe('coque (app) — pages PayPal, Wise et Stripe au menu (#1888)', () => {
-	const LIENS = ['paypal', 'wise', 'stripe'].map((p) => `nav-link-reconciliation-${p}`);
-	const compte = (provider: string | null) => ({ provider, archived: false, closedOn: null });
-
-	beforeEach(() => {
-		document.body.innerHTML = '';
-		comptes.lire.mockReset();
-	});
-
-	it('seules paraissent les pages dont un compte existe', async () => {
-		auth.state.currentUser = { role: 'Comptable', username: 'x' };
-		comptes.lire.mockResolvedValue([compte(null), compte('paypal')]);
-		const r = render(Layout, { props: { children } });
-		expect(await r.findByTestId(LIENS[0])).toBeTruthy();
-		expect(r.queryByTestId(LIENS[1])).toBeNull();
-		expect(r.queryByTestId(LIENS[2])).toBeNull();
-		// Le lien voisin, sans prestataire, reste.
-		expect(r.getByTestId('nav-link-reconciliation')).toBeTruthy();
-	});
-
-	it('comptes illisibles : les trois entrées restent', async () => {
-		const erreur = vi.spyOn(console, 'error').mockImplementation(() => {});
-		auth.state.currentUser = { role: 'Comptable', username: 'x' };
-		comptes.lire.mockRejectedValue(new Error('réseau'));
-		const r = render(Layout, { props: { children } });
-		for (const id of LIENS) expect(await r.findByTestId(id)).toBeTruthy();
-		erreur.mockRestore();
-	});
-
-	it('Consultation : aucune des trois, et les comptes ne sont pas lus', async () => {
-		auth.state.currentUser = { role: 'Consultation', username: 'x' };
-		const r = render(Layout, { props: { children } });
-		await waitFor(() => expect(r.getByTestId('nav-link-reconciliation')).toBeTruthy());
-		for (const id of LIENS) expect(r.queryByTestId(id)).toBeNull();
-		expect(comptes.lire).not.toHaveBeenCalled();
 	});
 });

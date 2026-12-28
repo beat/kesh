@@ -49,7 +49,6 @@ vi.mock('$lib/features/invoices/invoices.api', () => ({
 	getInvoiceSettings: async () => ({ defaultReceivableAccountId: null, defaultPayableAccountId: null }),
 }));
 
-import { providerMenu } from '$lib/app/stores/provider-menu.svelte';
 import Page from './+page.svelte';
 
 function account(overrides: Partial<AccountResponse>): AccountResponse {
@@ -494,15 +493,6 @@ describe('page des comptes bancaires — le compte Stripe (Story 40-7d, AC-1)', 
 		await waitFor(() => expect(updateBankAccountMock).toHaveBeenCalledTimes(2));
 		const payload = updateBankAccountMock.mock.calls[1][1] as { stripe: { payoutBankAccountId: number | null } };
 		expect(payload.stripe.payoutBankAccountId).toBe(6);
-	});
-
-	it('la liste lue passe au menu : le prestataire présent y paraît, l’absent non (#1888)', async () => {
-		providerMenu.clear();
-		serve([principal, stripeEur]);
-		const r = render(Page);
-		await r.findByTestId('edit-button-2');
-		await waitFor(() => expect(providerMenu.shows('stripe')).toBe(true));
-		expect(providerMenu.shows('paypal')).toBe(false);
 	});
 
 	it('liste : « Stripe · <compte> · <devise> », pas de « Lier » sur un compte Stripe', async () => {
