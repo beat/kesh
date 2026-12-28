@@ -26,7 +26,7 @@ Prémisses relues au code de `fb5b2a22a`.
 - **Erreurs reliées au champ** : compte d'arrondi du décompte TVA, compte de l'écart d'un groupe.
 - **Clavier** : la première flèche désigne le premier contact, *Entrée* le choisit ; sur un champ non touché, *Entrée* envoie. Un texte gardé dans la facture rouvre ses propositions au retour dans le champ, comme avant.
 - **Recherche en cours** (contacts) : *Entrée* ne choisit rien et n'envoie rien ; les flèches frappées avant la réponse sont rejouées à son arrivée (`lib/shared/utils/designation.ts`), sauf la répétition d'une touche maintenue. Recherche en échec ou sans résultat : une *Entrée* ferme la liste, la suivante envoie le formulaire, une flèche relance. Sans réponse : *Échap* ferme et rend *Entrée* au formulaire.
-- **Comptes** : la liste est locale ; le seul trou était la flèche frappée avant l'arrivée des comptes, traité de même. Sous un texte tapé, la saisie désigne le premier compte à l'arrivée de la liste, comme avant (test *q* de la Story 36-1). **Codes TVA** : liste locale, « aucun code » toujours présent, pas de trou.
+- **Comptes** : la liste est locale ; le seul trou était la flèche frappée avant l'arrivée des comptes, traité de même. Sous un texte tapé, la saisie désigne le premier compte à l'arrivée de la liste, comme avant (test *q* de la Story 36-1) : les flèches frappées avant l'arrivée y sont ignorées, alors que les contacts les rejouent, à partir du premier. **Codes TVA** : liste locale, « aucun code » toujours présent, pas de trou.
 - **Entrée 229** : règle écrite une fois, `lib/shared/utils/composition.ts`, commune aux trois listes (code TVA compris).
 
 ## E2E
@@ -54,6 +54,12 @@ Le champ de compte et le sélecteur de code TVA sont désormais tous deux des `c
 - Rouge, composants de `49d7f9c39` et tests de la relecture : six fichiers, 12 échecs sur 489, tous des tests neufs ou complétés.
 - Vert, 47 fichiers : 1363 réussis, 1 échec (test *q* de la Story 36-1, une flèche sous un texte tapé). Correction dans le champ de compte, puis ses fichiers de test rejoués : 9 fichiers, 429 réussis, aucun échec.
 - `npm run check` et `lint-i18n-ownership` : verts, rejoués après cette correction. Tests Rust des catalogues non joués.
+
+## Passe ciblée
+
+3 LOW : après *Échap* pendant la recherche, une flèche désigne de nouveau le premier contact (C1) ; « Chargement… » et « Aucun contact » sont annoncés par une région `role="status"` permanente (C2) ; différence contacts et comptes dite ci-dessus, code inchangé (C3). Test ajouté pour le refus « client absent » relié au champ.
+
+- Rouge, `ContactPicker` de `f7ad7e5f0` : 2 échecs sur 52 (C1, C2). Vert, 46 fichiers : 1103 réussis, aucun échec. `check` et `lint-i18n-ownership` : verts.
 
 ## Notes de version
 

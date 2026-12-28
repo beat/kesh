@@ -115,9 +115,20 @@
 	 * comme si elle avait été immédiate. Une frappe, *Échap* ou un abandon les oublie.
 	 */
 	let fleches: Fleche[] = [];
+	/**
+	 * *Échap* a annulé la désignation par la saisie : la réponse attendue ne désigne plus le
+	 * premier d'elle-même. Levé par une frappe, *Entrée*, un abandon ou une recherche neuve.
+	 */
+	let saisieAnnulee = false;
 
 	/** Une recherche pour la saisie affichée est encore attendue. */
 	const searching = $derived(pending || loading);
+	/** Ce que dit la liste ouverte quand elle n'a rien à montrer : à l'écran et au lecteur d'écran. */
+	const etat = $derived.by(() => {
+		if (!open) return '';
+		if (searching) return i18nMsg('common-loading', 'Chargement…');
+		return results.length === 0 ? i18nMsg('invoice-contact-picker-empty', 'Aucun contact') : '';
+	});
 
 	// #1238 — l'option désignée reste visible dans la liste bornée (`max-h-64`).
 	// Rien quand rien n'est désigné. `?.` sur la méthode : jsdom n'a pas
@@ -143,6 +154,7 @@
 		}
 		searchSeq++;
 		fleches = [];
+		saisieAnnulee = false;
 		pending = false;
 		loading = false;
 		results = [];
@@ -214,7 +226,7 @@
 		if (open && items.length > 0) {
 			// Désignation par la saisie, sur le brouillon COURANT (V2-4) ; la
 			// recherche du focus (aucun brouillon) ne désigne rien (P5-2).
-			if (!parFleche && draft !== null && draft.trim() !== '') h = 0;
+			if (!parFleche && !saisieAnnulee && draft !== null && draft.trim() !== '') h = 0;
 			for (const f of fleches) h = apresFleche(h, f, items.length);
 		}
 		fleches = [];
@@ -228,6 +240,7 @@
 		// *Entrée* n'agit qu'une fois arrivée la réponse pour le texte affiché.
 		searchSeq++;
 		fleches = [];
+		saisieAnnulee = false;
 		pending = true;
 		highlighted = -1;
 		if (debounceHandle) clearTimeout(debounceHandle);
@@ -303,6 +316,7 @@
 			return;
 		}
 		open = true;
+		saisieAnnulee = false;
 		if (!searching && results.length > 0) highlighted = 0;
 	}
 
@@ -313,7 +327,9 @@
 	function ouvrir() {
 		open = true;
 		highlighted = -1;
-		if (results.length === 0 && !searching) runSearch((draft ?? '').trim());
+		if (results.length > 0 || searching) return;
+		saisieAnnulee = false;
+		runSearch((draft ?? '').trim());
 	}
 
 	function onKeydown(e: KeyboardEvent) {
@@ -331,6 +347,7 @@
 			open = false;
 			highlighted = -1;
 			fleches = [];
+			saisieAnnulee = true;
 			// Retour de focus sur l'input pour que l'utilisateur puisse continuer à taper
 			// sans avoir à cliquer — pattern ARIA combobox standard.
 			inputEl?.focus();
@@ -390,6 +407,8 @@
 		aria-required={ariaRequired}
 		autocomplete="off"
 	/>
+	<!-- Toujours présente, vide sinon : un lecteur d'écran n'annonce qu'un changement de contenu. -->
+	<span class="sr-only" role="status" data-testid="contact-picker-status">{etat}</span>
 	{#if open}
 		<!-- `preventDefault` au `mousedown` (V2-7) : le champ garde le focus, même
 		     au clic sur la barre de défilement de la liste. -->
@@ -399,10 +418,8 @@
 			class="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border bg-surface shadow"
 			onmousedown={(e) => e.preventDefault()}
 		>
-			{#if searching}
-				<li class="px-3 py-2 text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</li>
-			{:else if results.length === 0}
-				<li class="px-3 py-2 text-sm text-text-muted">{i18nMsg('invoice-contact-picker-empty', 'Aucun contact')}</li>
+			{#if etat}
+				<li class="px-3 py-2 text-sm text-text-muted">{etat}</li>
 			{:else}
 				{#each results as c, i (c.id)}
 					<li

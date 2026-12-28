@@ -854,4 +854,41 @@ describe('ContactPicker — la réponse n’est pas encore là (M1)', () => {
 		expect(await entree(input, { keyCode: 229 } as KeyboardEventInit)).toBe(false);
 		expect(onSelect).not.toHaveBeenCalled();
 	});
+
+	it('« Mar », Échap avant la réponse, flèche : le premier est désigné, comme réponse arrivée', async () => {
+		const { input, container } = monter(null);
+		await focus(input);
+		await taper(input, 'Mar');
+		await echap(input);
+		await bas(input);
+		await laisser(ANTI_REBOND);
+		expect(designees(container)).toEqual(['Martin Sàrl']);
+	});
+
+	it('« Mar », Échap, Entrée avant la réponse : la réponse désigne le premier', async () => {
+		const { input, container } = monter(null);
+		await focus(input);
+		await taper(input, 'Mar');
+		await echap(input);
+		expect(await entree(input)).toBe(false);
+		await laisser(ANTI_REBOND);
+		expect(designees(container)).toEqual(['Martin Sàrl']);
+	});
+
+	it('le lecteur d’écran entend l’attente puis « Aucun contact », dans une région toujours présente', async () => {
+		const { input, getByTestId } = monter(null);
+		const region = getByTestId('contact-picker-status');
+		expect(region.getAttribute('role')).toBe('status');
+		expect(region.textContent).toBe('');
+		await focus(input);
+		const m = enVol();
+		await bas(input);
+		expect(region.textContent).toBe('Chargement…');
+		m.tenir([]);
+		await laisser();
+		expect(region.textContent).toBe('Aucun contact');
+		await echap(input);
+		expect(region.textContent).toBe('');
+		expect(getByTestId('contact-picker-status')).toBe(region);
+	});
 });

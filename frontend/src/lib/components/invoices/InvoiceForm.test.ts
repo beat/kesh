@@ -1295,6 +1295,19 @@ describe('InvoiceForm — le client affiché est celui qui part (v0190-correctio
 		expect(champ.hasAttribute('aria-describedby')).toBe(false);
 	});
 
+	it('client absent : le refus est relié au champ client (#2245)', async () => {
+		const { container, getByTestId } = render(InvoiceForm);
+		await settle();
+		const champ = container.querySelector('#invoice-contact') as HTMLInputElement;
+		expect(champ.hasAttribute('aria-invalid')).toBe(false);
+		champ.form!.requestSubmit();
+		await settle();
+		const refus = getByTestId('invoice-form-error');
+		expect(refus.textContent).toContain('Veuillez sélectionner un contact');
+		expect(champ.getAttribute('aria-invalid')).toBe('true');
+		expect(document.getElementById(champ.getAttribute('aria-describedby') ?? '')).toBe(refus);
+	});
+
 	it('AC7 — même refus par la soumission implicite (Entrée dans un autre champ du formulaire)', async () => {
 		const { champ } = await monterFacture();
 		await fireEvent.input(champ, { target: { value: 'zzz' } });
