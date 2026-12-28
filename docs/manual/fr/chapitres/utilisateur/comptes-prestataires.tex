@@ -383,7 +383,7 @@ Kesh peut lire les transactions chez PayPal, sans passer par un fichier. Un admi
     PayPal refuse les identifiants ou le droit de lecture & Kesh n'a pas accès aux données & demandez à l'administrateur de les corriger \\ % R104
     PayPal ne répond pas après six essais & le service est indisponible ou limite les demandes & relancez plus tard \\ % R105
     la réponse du prestataire est illisible, ou les transactions d'un versement Stripe n'en font pas le montant & Kesh importerait faux & relancez plus tard. Le message donne, s'il y a lieu, la période en cause \\ % R106
-    un identifiant PayPal revient dans la période avec un autre montant, d'autres frais ou une autre devise & Kesh ne sait pas quelle ligne garder. Il n'importe rien de la période & importez le fichier CSV de la période (\S\ref{sec:paypal-importer}), qui garde la première ligne. Contrôlez ensuite cette transaction \\ % R1480
+    un identifiant PayPal revient dans la période avec un autre montant, d'autres frais ou une autre devise & Kesh ne sait pas quelle ligne garder. Il n'importe rien de la période & importez le fichier CSV de la période (\S\ref{sec:paypal-importer}), qui garde la première ligne de chaque devise. Contrôlez ensuite cette transaction \\ % R1480
     une devise n'a pas de compte bancaire & ses transactions n'iraient nulle part & créez le compte (\S\ref{sec:prestataire-declarer}) \\ % R107
 \end{keshrefus}
 }

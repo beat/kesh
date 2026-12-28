@@ -2,7 +2,7 @@
 
 Status: review
 
-Lot de dix issues, relues au code à `2e3df367f` (v0.31.0). Ni migration, ni route, ni code d'erreur neuf, ni changement d'écran. Un refus d'API neuf, sous un code existant (#1476).
+Lot de dix issues, relues au code à `2e3df367f` (v0.31.0). Ni migration, ni route, ni code d'erreur neuf. À l'écran, un seul changement : le message d'une acceptation arrêtée parce qu'un compte bancaire a changé pendant qu'elle s'écrivait. Un refus d'API neuf, sous un code existant (#1476).
 
 ## Verdicts
 
@@ -46,7 +46,7 @@ Les verrous nommés de l'acceptation sont pris sur la connexion avant la transac
 
 Les sept gestes de `routes/reconciliation.rs` sous le verrou d'un compte (rapprochement manuel, éclatement, acceptation, rejet, annulation d'un rejet, dé-rapprochement, rattachements) rendent maintenant leur verrou **après** leur commit (`with_account_lock_past_commit`). Une acceptation PayPal, Wise ou Stripe qui attendait voit donc leur écriture. Les imports et la saisie d'un relevé le faisaient déjà (`create_under_account_lock`).
 
-Test : `m1_rapprochement_manuel_d_abord_l_acceptation_voit_l_ecriture`. **Il était déjà vert sans le correctif** (6 manches) : au réveil, l'acceptation fait plusieurs requêtes avant sa première lecture utile, et le commit passait devant. La fenêtre était étroite ; le test tient le comportement, il ne prouve pas la course.
+Test : `m1_rapprochement_manuel_d_abord_l_acceptation_voit_l_ecriture`. **Il était déjà vert sans le correctif** (6 manches) : au réveil, l'acceptation fait plusieurs requêtes avant sa première lecture utile, et le commit passait devant. La fenêtre était étroite ; le test tient le comportement, il ne prouve pas la course. Une garde de source, `verrou_rapprochement_garde.rs`, interdit donc à `routes/reconciliation.rs` les verrous rendus avant le commit.
 
 ## #1476 : un compte employé ne devient pas un compte de prestataire
 
