@@ -419,6 +419,12 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             FormeItem::ModSansCorps,
         ),
         ("kesh-db/src/lib.rs", "mod lexique", FormeItem::ModSansCorps),
+        // #768 : la capture des traces, chargée une seule fois pour les tests unitaires de l'API.
+        (
+            "kesh-api/src/lib.rs",
+            "mod capture_trace",
+            FormeItem::ModSansCorps,
+        ),
         (
             "kesh-core/src/bank_imports/manual.rs",
             "mod tests",
