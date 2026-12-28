@@ -9282,7 +9282,7 @@ impl IntoResponse for AppError {
                             t_args(
                                 "error-account-reactivate-parent-bank-linked",
                                 &format!(
-                                    "Le compte {child} ne peut pas être réactivé : son compte parent {parent_number} est désigné par le compte bancaire « {bank_name} » et reçoit des écritures automatiques ; il ne peut pas redevenir un compte de groupe. Le compte {child} reste archivé."
+                                    "Le compte {child} ne peut pas être réactivé : son compte parent {parent_number} est désigné par le compte bancaire « {bank_name} » et reçoit des écritures automatiques ; il ne peut pas servir de compte de groupe. Le compte {child} reste archivé."
                                 ),
                                 &args,
                             )
@@ -9290,7 +9290,7 @@ impl IntoResponse for AppError {
                         None => t_args(
                             "error-account-parent-bank-linked",
                             &format!(
-                                "Le compte {parent_number} est désigné par le compte bancaire « {bank_name} » : il reçoit des écritures automatiques et ne peut pas devenir un compte de groupe. Choisissez un autre compte de groupe."
+                                "Le compte {parent_number} est désigné par le compte bancaire « {bank_name} » : il reçoit des écritures automatiques et ne peut pas servir de compte de groupe. Choisissez un autre compte de groupe."
                             ),
                             &args,
                         ),
