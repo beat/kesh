@@ -445,8 +445,9 @@ fn l_inventaire_des_ecritures_de_documents_est_clos() {
     // Trente appels à 86-4a (C-4a-17), trente-trois après la reprise de
     // l'Epic 85 (v0.27.0 : décompte TVA et son paiement au rapprochement),
     // trente-quatre avec l'écriture de transition de l'Epic 87, trente-cinq avec
-    // la contre-passation de ses régularisations.
-    assert_eq!(total, 35, "trente-cinq appels de production");
+    // la contre-passation de ses régularisations, trente-quatre depuis la fin
+    // commune des écritures de prestataires (#1619).
+    assert_eq!(total, 34, "trente-quatre appels de production");
 }
 
 #[test]
