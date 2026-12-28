@@ -535,6 +535,51 @@ async fn import_ventile_par_devise_puis_doublons(pool: MySqlPool) {
     assert_eq!(ctx.ecrit().await, (4, 18, 6));
 }
 
+/// #1473 — la trace d'audit d'un import n'enfle pas avec le fichier : la liste
+/// des lignes non terminées y est bornée (nombre et longueur des textes), leur
+/// total donné. La réponse, elle, les rend toutes.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_trace_borne_les_lignes_non_terminees(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    ctx.trois_soldes().await;
+    let chevauchant = String::from_utf8(fichier_chevauchant()).unwrap();
+    let modele = chevauchant.lines().last().unwrap().to_string();
+    let mut fichier = chevauchant;
+    let type_long = "T".repeat(5000);
+    for i in 0..250 {
+        let ligne = modele
+            .replace("0TEST0000000000GR", &format!("0TESTATTENTE{i:03}"))
+            .replace("\"Completed\"", "\"Pending\"")
+            .replace("\"Website Payment\"", &format!("\"{type_long}\""));
+        fichier.push_str(&ligne);
+        fichier.push_str("\r\n");
+    }
+    let (s, b) = ctx.importer(fichier.as_bytes()).await;
+    assert_eq!(s, 201, "{b}");
+    // Les 250, plus les deux de la fixture (`Pending`, `Denied`).
+    let rendues = b["skipped"]["notCompleted"].as_array().unwrap();
+    assert_eq!(rendues.len(), 252);
+    assert_eq!(rendues[251]["type"], type_long);
+
+    let details: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE action = 'paypal_import.created'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let skipped = &details["skipped"];
+    assert_eq!(skipped["notCompletedTotal"], 252);
+    assert_eq!(
+        (&skipped["memo"], &skipped["neutralPairs"]),
+        (&json!(1), &json!(1))
+    );
+    let tracees = skipped["notCompleted"].as_array().unwrap();
+    assert_eq!(tracees.len(), 100);
+    assert_eq!(tracees[0], rendues[0]);
+    assert_eq!(tracees[99]["transactionId"], rendues[99]["transactionId"]);
+    assert_eq!(tracees[99]["type"].as_str().unwrap().chars().count(), 64);
+}
+
 /// AC-4 — une devise sans compte refuse tout l'import en la nommant ; deux
 /// comptes pour une devise (la course de l'AC-2) et un compte clos aussi.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
