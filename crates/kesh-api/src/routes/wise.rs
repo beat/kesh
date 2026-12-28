@@ -75,6 +75,7 @@ use kesh_db::entities::{
 use kesh_db::errors::{DbError, FxAccountField, FxAccountReason};
 use kesh_db::repositories::bank_accounts::BASE_CURRENCY;
 use kesh_db::repositories::bank_imports::DateCoverage;
+use kesh_db::repositories::reconciliation::MAX_IN_CLAUSE_IDS;
 use kesh_db::repositories::reconciliation_link::{EntryCandidate, find_matched_elsewhere};
 use kesh_db::repositories::{
     bank_imports, fiscal_years, journal_entries, projects, provider_review as reads,
@@ -471,8 +472,8 @@ async fn build_wise_review(
         .retain(|g| g.code != kesh_reconciliation::provider_review::GAP_SALE_WITHOUT_RECEIPT);
 
     // 3. Écarts propres (AC-6).
-    let all = reads::transactions_of_accounts(&mut **tx, company_id, &own_ids).await?;
-    for t in wise::fees_without_origin(&loaded.pending, &all) {
+    let origins = fee_origins(tx, company_id, &own_ids, &loaded.pending).await?;
+    for t in wise::fees_without_origin(&loaded.pending, &origins) {
         review.push_gap(ReviewFinding::on(wise::GAP_FEE_WITHOUT_ORIGIN, t));
     }
     let fiscal_year = reads::find_fiscal_year(&mut **tx, company_id, query.fiscal_year_id)
@@ -740,6 +741,33 @@ async fn card_group_blocker<'b>(
             "missingCurrencies": currencies,
         }),
     )))
+}
+
+/// Les transactions des soldes `own_ids` qui portent l'identifiant d'origine
+/// d'une ligne de frais en attente (`FEE-x` → `x`), quand aucune ligne en
+/// attente du même solde ne le porte déjà ; aucune lecture sinon (#1620). La base
+/// compare sans la casse et lit aussi la référence : la comparaison exacte est
+/// refaite par [`wise::fees_without_origin`].
+async fn fee_origins(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    company_id: i64,
+    own_ids: &[i64],
+    pending: &[BankTransaction],
+) -> Result<Vec<BankTransaction>, DbError> {
+    let mut keys: Vec<String> = wise::fees_without_origin(pending, &[])
+        .into_iter()
+        .filter_map(|t| t.transaction_id.as_deref()?.strip_prefix(wise::FEE_PREFIX))
+        .map(str::to_string)
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    // Chaque clé est liée deux fois, après les comptes.
+    let per_chunk = (MAX_IN_CLAUSE_IDS.saturating_sub(own_ids.len()) / 2).max(1);
+    let mut out = Vec::new();
+    for chunk in keys.chunks(per_chunk) {
+        out.extend(reads::transactions_by_keys(&mut **tx, company_id, own_ids, chunk).await?);
+    }
+    Ok(out)
 }
 
 /// Le compte de frais `account` d'un solde de compte du plan `ledger`

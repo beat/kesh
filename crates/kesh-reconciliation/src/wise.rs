@@ -562,7 +562,8 @@ pub fn card_groups(pending: &[BankTransaction]) -> Vec<CardGroup<'_>> {
 
 /// Les lignes de frais `FEE-x` dont aucune transaction (en attente ou
 /// rapprochée) du **même** compte bancaire ne porte l'identifiant `x` (AC-6) :
-/// `pending` les lignes revues, `all` toutes les transactions des comptes.
+/// `pending` les lignes revues, `all` les transactions des comptes qui peuvent
+/// être ces origines (les autres sont sans effet).
 pub fn fees_without_origin<'a>(
     pending: &'a [BankTransaction],
     all: &[BankTransaction],
