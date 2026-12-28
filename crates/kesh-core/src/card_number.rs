@@ -43,7 +43,12 @@
 //! - une lettre collée à un bord (`VISA4111111111111111`, `4111111111111111perso`) ;
 //! - un groupement que la liste n'a pas (American Express par quatre, 4-4-4-3 ;
 //!   Visa 13 groupé) ; Diners en seize chiffres ;
-//! - un numéro coupé entre le nom et la description : chaque champ est contrôlé seul.
+//! - un numéro coupé entre le nom et la description : chaque champ est contrôlé seul ;
+//! - un numéro précédé de deux lettres qui forment avec lui un IBAN valide (#1035) :
+//!   un pays dont l'IBAN a la longueur d'un numéro de carte (DK, FI, FO, GL, NL,
+//!   NO, BE…) et, environ une fois sur 97, une clé MOD-97 juste
+//!   (`DK 3530 1113 3330 0000`). Rien ne distingue ce texte d'un IBAN : le refuser
+//!   refuserait aussi de vrais IBAN danois. Kesh préfère laisser passer.
 
 /// Vrai si `c` sépare deux groupes de chiffres d'une suite candidate.
 fn is_separator(c: char) -> bool {
@@ -320,6 +325,28 @@ mod tests {
         assert!(looks_like_card_number(
             "CH 4826751125328704655 et 4111 1111 1111 1111"
         ));
+    }
+
+    /// #1035, limite assumée — le code d'un pays devant un numéro de carte forme
+    /// parfois un IBAN valide : le texte passe, comme tout IBAN valide. Avec une
+    /// autre clé, ou sans les deux lettres, le même numéro est refusé.
+    #[test]
+    fn limite_un_numero_de_carte_qui_forme_un_iban_valide_passe() {
+        for (pays, carte) in [
+            ("DK", "3530111333300000"),
+            ("DK", "4111110000000146"),
+            ("NO", "4111110000032"),
+        ] {
+            let iban = format!("{pays}{carte}");
+            assert!(crate::types::Iban::new(&iban).is_ok(), "{iban}");
+            assert!(looks_like_card_number(carte), "témoin : {carte} seul");
+            assert!(!looks_like_card_number(&format!("{pays} {carte}")));
+            assert!(
+                looks_like_card_number(&format!("SE {carte}")),
+                "SE {carte} n'est pas un IBAN valide : la garde reprend la main"
+            );
+        }
+        assert!(!looks_like_card_number("DK 3530 1113 3330 0000"));
     }
 
     /// Une suite Luhn-fausse à la forme d'un Visa n'est pas un numéro de carte.
