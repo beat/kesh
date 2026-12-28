@@ -362,11 +362,12 @@
 							/>{:else}<span data-testid="reconciliation-cancel-group-gap-account-link">{gapAccountLabel}</span>{/if}{gapParts.after}{:else}{groupGapText.replaceAll(MARKER, gapAccountLabel)}{/if}</p>
 			{/if}
 			{#if wiseCard && view.cancellable && !view.unlinkOnly}
-				<!-- #1624 — la vue ne dit pas si le paiement a plusieurs lignes : la phrase le suppose. -->
+				<!-- #1624 — le serveur libère les lignes du paiement rapprochées de la même écriture ;
+				     la vue ne dit pas s'il y en a : la phrase est conditionnelle. -->
 				<p class="text-sm" data-testid="reconciliation-cancel-wise-card">
 					{i18nMsg(
 						'reconciliation-cancel-confirm-wise-card',
-						'Si ce paiement par carte Wise réunit plusieurs lignes (autres soldes, frais), elles redeviendront toutes à rapprocher.',
+						"Si d'autres lignes de ce paiement par carte Wise (autres soldes, frais) sont rapprochées de la même écriture, elles redeviendront elles aussi à rapprocher.",
 					)}
 				</p>
 			{/if}

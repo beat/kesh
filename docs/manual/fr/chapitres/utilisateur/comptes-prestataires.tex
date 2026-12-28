@@ -299,7 +299,7 @@ Le geste se fait dans le détail du relevé importé, non sur la page du prestat
     \item Vente rattachée~: rien d'autre n'est rapproché de l'écriture de la boutique. L'annulation la contre-passe donc. Repassez ensuite la vente. % R075
     \item Conversion en une écriture~: annuler un côté ne retire que son lien. Annuler le second contre-passe l'écriture. % R076
     \item Conversion en deux écritures~: annulez chacune des deux transactions. Entre les deux, le compte de conversion n'est pas soldé. % R077
-    \item Paiement par carte converti de Wise~: annuler une ligne libère toutes les lignes du paiement (\S\ref{sec:wise-carte}). La fenêtre le rappelle. % R078
+    \item Paiement par carte converti de Wise~: annuler une ligne libère aussi les autres lignes du paiement rapprochées de la même écriture (\S\ref{sec:wise-carte}). La fenêtre le rappelle. % R078
 \end{itemize}
 
 %%── 5 ──
@@ -505,7 +505,7 @@ Le compte du plan d'un solde Stripe est un \textbf{compte de transit}. Vos vente
     \item C'est le compte où Stripe verse le solde~: une banque ou un compte Wise, dans la devise du solde. Ce n'est jamais un compte Stripe ou PayPal. % R143
     \item Sans lui, les versements vont \emph{À examiner}. % R144
     \item Kesh le contrôle à chaque revue et à chaque acceptation. S'il est archivé, clos ou passé à une autre devise, le versement va \emph{À examiner}. % R145
-    \item Dans \emph{Modifier}, un compte de versement archivé ou clos reste affiché et marqué. Un compte de versement qui n'est plus admis, ou que Kesh ne trouve plus, reste proposé lui aussi. Si vous changez le compte lié, un compte de versement qui ne convient plus se vide~; remettez le compte lié d'avant, il revient. % R146
+    \item Dans \emph{Modifier}, un compte de versement archivé ou clos reste affiché et marqué. Un compte de versement qui n'est plus admis, ou que Kesh ne trouve plus, reste proposé lui aussi. Si vous changez le compte lié, un compte de versement qui ne convient plus se vide~; remettez le compte lié d'avant, il revient. Si le compte de versement que vous venez de choisir n'est plus admis, il reste affiché et marqué~; choisissez-en un autre. % R146
 \end{itemize}
 
 %%── 9 ──

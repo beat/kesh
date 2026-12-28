@@ -78,7 +78,7 @@
 	let withdrawalAccounts = $state<Record<string, number | null>>({});
 	let selectedYearId = $state<number | null>(null);
 	let fiscalYears = $state<FiscalYearResponse[]>([]);
-	// La page commune, pour relire la revue à la fin d’un téléchargement (`reload`, exporté).
+	// La page commune, prévenue à la fin d’un téléchargement (`onDownloaded`) : elle relit la revue.
 	let reviewPage = $state<{ onDownloaded: () => Promise<void> } | null>(null);
 
 	// Téléchargement par l'API (38-12b, AC-1) : l'état du compte choisi, le rôle, la période proposée.

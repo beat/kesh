@@ -79,8 +79,10 @@ describe('CancelReconciliationDialog — paiement par carte Wise (#1624)', () =>
 		});
 	};
 
-	it('les autres lignes redeviendront à rapprocher : dit avant de confirmer', async () => {
-		expect((await ouvrir(true).findByTestId(phrase)).textContent).toContain('elles redeviendront toutes à rapprocher');
+	it('les autres lignes de la même écriture redeviendront à rapprocher : dit avant de confirmer, sous condition', async () => {
+		expect((await ouvrir(true).findByTestId(phrase)).textContent).toContain(
+			'sont rapprochées de la même écriture, elles redeviendront elles aussi à rapprocher',
+		);
 	});
 
 	it.each([

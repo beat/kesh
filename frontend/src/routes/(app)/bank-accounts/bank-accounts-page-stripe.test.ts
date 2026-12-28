@@ -49,6 +49,7 @@ vi.mock('$lib/features/invoices/invoices.api', () => ({
 	getInvoiceSettings: async () => ({ defaultReceivableAccountId: null, defaultPayableAccountId: null }),
 }));
 
+import { providerMenu } from '$lib/app/stores/provider-menu.svelte';
 import Page from './+page.svelte';
 
 function account(overrides: Partial<AccountResponse>): AccountResponse {
@@ -473,6 +474,35 @@ describe('page des comptes bancaires — le compte Stripe (Story 40-7d, AC-1)', 
 		expect(r.getByTestId('edit-payout-missing').textContent).toBe('Destination actuelle (introuvable)');
 		await fireEvent.change(payout, { target: { value: '4' } });
 		await waitFor(() => expect(payout.value).toBe('4'));
+	});
+
+	it('compte choisi archivé par un autre pendant la saisie : après le conflit, affiché « non admise », non remplacé', async () => {
+		const wiseBis = bank({ id: 6, bankName: 'Wise bis', iban: null, provider: 'wise', journalAccountId: WISE_EUR.id });
+		serve([principal, stripeEur, ordinaire, wiseEur, wiseBis]);
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('edit-button-2'));
+		const payout = (await r.findByTestId('edit-payout-account')) as HTMLSelectElement;
+		await waitFor(() => expect(payout.value).toBe('4'));
+		await fireEvent.change(payout, { target: { value: '6' } });
+		serve([principal, { ...stripeEur, version: 5 }, ordinaire, wiseEur, { ...wiseBis, archived: true }]);
+		updateBankAccountMock.mockRejectedValueOnce({ code: 'OPTIMISTIC_LOCK_CONFLICT', message: 'Conflit', status: 409 });
+		await fireEvent.click(r.getByTestId('edit-form-submit'));
+		const option = (await r.findByTestId('edit-payout-pick-refused')) as HTMLOptionElement;
+		expect(option.textContent).toBe('Wise bis (non admise)');
+		expect(payout.value).toBe('6');
+		await fireEvent.click(r.getByTestId('edit-form-submit'));
+		await waitFor(() => expect(updateBankAccountMock).toHaveBeenCalledTimes(2));
+		const payload = updateBankAccountMock.mock.calls[1][1] as { stripe: { payoutBankAccountId: number | null } };
+		expect(payload.stripe.payoutBankAccountId).toBe(6);
+	});
+
+	it('la liste lue passe au menu : le prestataire présent y paraît, l’absent non (#1888)', async () => {
+		providerMenu.clear();
+		serve([principal, stripeEur]);
+		const r = render(Page);
+		await r.findByTestId('edit-button-2');
+		await waitFor(() => expect(providerMenu.shows('stripe')).toBe(true));
+		expect(providerMenu.shows('paypal')).toBe(false);
 	});
 
 	it('liste : « Stripe · <compte> · <devise> », pas de « Lier » sur un compte Stripe', async () => {

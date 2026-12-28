@@ -27,7 +27,8 @@
   leurs notes (`importNotes`) ; un compte rendu propre au prestataire
   (`importReport`) peut remplacer le compte rendu commun ; l'exercice choisi et
   les exercices chargés se lisent (période proposée au téléchargement), et
-  `reload()` relit la revue à la fin d'un téléchargement.
+  `onDownloaded()` relit la revue à la fin d'un téléchargement et efface les
+  comptes rendus précédents.
 
   Story 82-5b (#1605) — le code TVA d'une proposition `fee`, `rule` ou `card_group` : la page
   rend elle-même, une fois pour les trois prestataires, `VatProposalLine` sous la sortie de
@@ -301,7 +302,7 @@
 	});
 
 	/** Relit la revue du compte et de l'exercice choisis ; une réponse périmée est écartée. */
-	export async function reload() {
+	async function reload() {
 		const account = selectedAccount;
 		const yearId = selectedYearId;
 		const myGen = ++reviewGen;
@@ -428,7 +429,7 @@
 		if (bodies.length === 0) return;
 		const batches = chunkProposals(bodies);
 		accepting = true;
-		acceptError = null;
+		clearReports();
 		const report = {
 			accepted: 0,
 			failed: [] as ProviderFailedProposal[],

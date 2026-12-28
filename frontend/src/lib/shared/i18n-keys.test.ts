@@ -1925,7 +1925,7 @@ const ATTENDU = {
 	// Epic de solde, lot 1C : 5879 + 16 = **5895** — destination non admise (+ 1, #1543), quatorze catégories Stripe et
 	// le remboursement en devise (+ 15, #1537), lignes d'un paiement par carte Wise (+ 1, #1624), le lien « Comptes
 	// bancaires » réuni en une fonction (− 1, #1545).
-	sitesTotal: 5895,
+	sitesTotal: 5896,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

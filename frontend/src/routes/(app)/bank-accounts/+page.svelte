@@ -262,8 +262,8 @@
 	);
 	/**
 	 * Story 40-7d (AC-1) — le compte de versement d'un compte Stripe et sa liste : même devise que le
-	 * compte du plan choisi, sans prestataire ou Wise, jamais le compte édité ; règles et valeur
-	 * enregistrée hors liste : `payoutChoice`.
+	 * compte du plan choisi, sans prestataire ou Wise, jamais le compte édité ; règles et
+	 * destinations hors liste : `payoutChoice`.
 	 */
 	let payout = $derived(
 		payoutChoice({
@@ -1573,22 +1573,29 @@
 					data-testid="{prefix}-payout-account"
 				>
 					<option value={null}>{i18nMsg('bank-accounts-labels-not-configured', 'Non configuré')}</option>
-					{#if payout.current}
-						<!-- Story 40-9 (revue P4 de la 40-7d, L1), lot 1C (#1543, #1544) — la destination enregistrée
-						     hors de la liste : absente des comptes lus (« introuvable ») ou lue et écartée (nommée,
-						     « non admise »). Offerte même après un autre choix, gardée telle quelle. -->
-						{#if payout.current.kind === 'missing'}
-							<option value={payout.current.id} data-testid="{prefix}-payout-missing"
+					<!-- Story 40-9 (revue P4 de la 40-7d, L1), lot 1C (#1543, #1544) — les destinations hors de
+					     la liste : absentes des comptes lus (« introuvable ») ou lues et écartées (nommées,
+					     « non admise »). L'enregistrée reste offerte après un autre choix ; un choix devenu
+					     inadmissible reste affiché. -->
+					{#each payout.outside as d (d.id)}
+						{#if d.kind === 'missing'}
+							<option value={d.id} data-testid="{prefix}-payout-missing"
 								>{i18nMsg('bank-accounts-labels-payout-missing', 'Destination actuelle (introuvable)')}</option
 							>
-						{:else}
-							<option value={payout.current.id} data-testid="{prefix}-payout-refused"
+						{:else if d.stored}
+							<option value={d.id} data-testid="{prefix}-payout-refused"
 								>{i18nMsg('bank-accounts-labels-payout-refused', '{ $name } (destination actuelle, non admise)', {
-									name: bankAccountName(payout.current.account),
+									name: bankAccountName(d.account),
+								})}</option
+							>
+						{:else}
+							<option value={d.id} data-testid="{prefix}-payout-pick-refused"
+								>{i18nMsg('bank-accounts-labels-payout-pick-refused', '{ $name } (non admise)', {
+									name: bankAccountName(d.account),
 								})}</option
 							>
 						{/if}
-					{/if}
+					{/each}
 					{#each payout.candidates as b (b.id)}
 						<option value={b.id}
 							>{bankAccountName(b)}{#if b.archived}

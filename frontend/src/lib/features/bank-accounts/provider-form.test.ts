@@ -52,32 +52,58 @@ describe('payoutChoice', () => {
 		const c = payoutChoice(situation({}));
 		expect(c.value).toBe(4);
 		expect(c.candidates.map((b) => b.id)).toEqual([4, 6]);
-		expect(c.current).toBeNull();
+		expect(c.outside).toEqual([]);
 	});
 	it.each([
 		['devenue compte Stripe', { provider: 'stripe' as const }],
 		['compte du plan d’une autre devise', { journalAccountId: CHF.id }],
 	])('%s : gardée, nommée « refused », encore offerte après un autre choix', (_nom, o) => {
 		const bankAccounts = [compte(4, o), compte(6)];
-		expect(payoutChoice(situation({ bankAccounts }))).toMatchObject({ value: 4, current: { kind: 'refused', id: 4 } });
+		expect(payoutChoice(situation({ bankAccounts }))).toMatchObject({ value: 4, outside: [{ kind: 'refused', id: 4, stored: true }] });
 		expect(payoutChoice(situation({ bankAccounts, picked: { id: 6 } }))).toMatchObject({
 			value: 6,
-			current: { kind: 'refused', id: 4 },
+			outside: [{ kind: 'refused', id: 4, stored: true }],
 		});
 		// Compte du plan changé : le serveur la rejugerait, elle n'est plus offerte.
-		expect(payoutChoice(situation({ bankAccounts, atStoredLedger: false }))).toMatchObject({ value: null, current: null });
+		expect(payoutChoice(situation({ bankAccounts, atStoredLedger: false }))).toMatchObject({ value: null, outside: [] });
 	});
 	it('absente des comptes lus : jamais écartée, même compte du plan changé', () => {
 		const bankAccounts = [compte(6)];
 		for (const atStoredLedger of [true, false]) {
 			expect(payoutChoice(situation({ bankAccounts, atStoredLedger }))).toMatchObject({
 				value: 4,
-				current: { kind: 'missing', id: 4 },
+				outside: [{ kind: 'missing', id: 4 }],
 			});
 		}
 	});
 	it('comptes du plan pas encore lus : rien ne s’écarte', () => {
 		expect(payoutChoice(situation({ accounts: [], atStoredLedger: false })).value).toBe(4);
+	});
+	it.each([
+		['archivé', { archived: true }],
+		['clos', { closedOn: '2026-03-31' }],
+		['compte Stripe', { provider: 'stripe' as const }],
+	])('choix devenu %s : reste affiché comme non admis, la destination enregistrée ne le remplace pas', (_nom, o) => {
+		const bankAccounts = [compte(4), compte(6, o)];
+		const picked = { id: 6 };
+		const outside = [{ kind: 'refused', id: 6, stored: false }];
+		expect(payoutChoice(situation({ bankAccounts, picked }))).toMatchObject({ value: 6, outside });
+		expect(payoutChoice(situation({ bankAccounts, picked, stored: null, atStoredLedger: false }))).toMatchObject({
+			value: 6,
+			outside,
+		});
+		// Compte du plan d'une autre devise : c'est la devise qui l'écarte.
+		expect(payoutChoice(situation({ bankAccounts, picked, ledgerCurrency: null })).value).not.toBe(6);
+	});
+	it('destination enregistrée et choix tous deux non admis : les deux sont nommés', () => {
+		const bankAccounts = [compte(4, { provider: 'stripe' }), compte(6, { archived: true })];
+		expect(payoutChoice(situation({ bankAccounts, picked: { id: 6 } }))).toMatchObject({
+			value: 6,
+			outside: [
+				{ kind: 'refused', id: 4, stored: true },
+				{ kind: 'refused', id: 6, stored: false },
+			],
+		});
 	});
 	it('création : le choix écarté par la devise revient avec elle', () => {
 		const s = { stored: null, atStoredLedger: false, picked: { id: 6 } };

@@ -10,7 +10,7 @@
  */
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { BankAccountSummary } from './bank-accounts.api';
-import { payoutAccountCandidates, type ConfigurableProvider } from './provider';
+import { ledgerCurrencyOf, payoutAccountCandidates, type ConfigurableProvider } from './provider';
 
 /** Les libellés de compte saisis, un par prestataire. */
 export type ProviderLabels = Record<ConfigurableProvider, string>;
@@ -55,26 +55,29 @@ export interface PayoutSituation {
 }
 
 /**
- * La destination enregistrée quand elle n'est pas parmi les comptes admis, à nommer dans la liste :
- * `missing` (dans aucun compte lu) ou `refused` (lue, mais plus admise : devenue compte Stripe ou
- * PayPal, compte du plan d'une autre devise).
+ * Une destination hors de la liste des comptes admis, à nommer à part : `missing` (dans aucun
+ * compte lu) ou `refused` (lue, mais plus admise). `stored` dit si c'est la destination
+ * enregistrée ou un choix de l'utilisateur.
  */
-export type CurrentPayout =
+export type OutsidePayout =
 	| { kind: 'missing'; id: number }
-	| { kind: 'refused'; id: number; account: BankAccountSummary };
+	| { kind: 'refused'; id: number; account: BankAccountSummary; stored: boolean };
 
 /** Le compte de versement affiché et envoyé, et ce qu'offre sa liste. */
 export interface PayoutChoice {
 	value: number | null;
 	candidates: BankAccountSummary[];
-	current: CurrentPayout | null;
+	outside: OutsidePayout[];
 }
 
 /**
  * Le compte de versement et sa liste. Une destination absente des comptes lus n'est jamais
- * écartée (on ne retire pas ce qu'on ne voit pas) ; une destination archivée ou close n'est
- * gardée qu'au compte du plan enregistré, comme le juge le serveur (`payout_is_unchanged`). La
- * destination enregistrée reste offerte après qu'on en a choisi une autre.
+ * écartée (on ne retire pas ce qu'on ne voit pas) ; une destination enregistrée, archivée ou
+ * close, n'est gardée qu'au compte du plan enregistré, comme le juge le serveur
+ * (`payout_is_unchanged`), et reste offerte après qu'on en a choisi une autre. Un **choix** de
+ * l'utilisateur ne s'écarte que pour sa devise : devenu inadmissible autrement (archivé, clos,
+ * pris par un prestataire), il reste affiché comme non admis, et le serveur le refuse ; rien ne le
+ * remplace sans avis (relecture P1, L1).
  */
 export function payoutChoice(s: PayoutSituation): PayoutChoice {
 	const candidates = payoutAccountCandidates(
@@ -86,20 +89,23 @@ export function payoutChoice(s: PayoutSituation): PayoutChoice {
 	);
 	const known = (id: number) => s.bankAccounts.find((b) => b.id === id);
 	const isCandidate = (id: number) => candidates.some((b) => b.id === id);
-	const value = effectiveId(
-		s.picked,
-		s.stored,
-		s.atStoredLedger,
-		// Comptes du plan pas encore lus : les devises sont inconnues, rien ne s'écarte.
-		(id) => s.accounts.length === 0 || known(id) === undefined || isCandidate(id),
-	);
-	let current: CurrentPayout | null = null;
-	// À défaut de destination enregistrée hors liste, la valeur choisie que les comptes relus n'ont plus.
-	const id = s.stored !== null && !isCandidate(s.stored) ? s.stored : value;
-	if (id !== null && !isCandidate(id)) {
+	const isKeptPick = (id: number, account: BankAccountSummary) =>
+		s.picked?.id === id &&
+		id !== s.stored &&
+		(account.journalAccountId === null ||
+			ledgerCurrencyOf(account.journalAccountId, s.accounts) === s.ledgerCurrency);
+	const value = effectiveId(s.picked, s.stored, s.atStoredLedger, (id) => {
 		const account = known(id);
-		if (account === undefined) current = { kind: 'missing', id };
-		else if (s.atStoredLedger || id === value) current = { kind: 'refused', id, account };
-	}
-	return { value, candidates, current };
+		// Comptes du plan pas encore lus : les devises sont inconnues, rien ne s'écarte.
+		return s.accounts.length === 0 || account === undefined || isCandidate(id) || isKeptPick(id, account);
+	});
+	// La destination enregistrée, puis la valeur affichée : l'une et l'autre peuvent être hors liste.
+	const outside = [...new Set([s.stored, value])].flatMap((id): OutsidePayout[] => {
+		if (id === null || isCandidate(id)) return [];
+		const account = known(id);
+		if (account === undefined) return [{ kind: 'missing', id }];
+		if (!s.atStoredLedger && id !== value) return [];
+		return [{ kind: 'refused', id, account, stored: id === s.stored }];
+	});
+	return { value, candidates, outside };
 }
