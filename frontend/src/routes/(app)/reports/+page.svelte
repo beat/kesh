@@ -12,6 +12,8 @@
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { notifyError } from '$lib/shared/utils/notify';
 	import { estDateStockable } from '$lib/shared/utils/date-filtre';
+	import { todayInZurich } from '$lib/shared/utils/local-date';
+	import { defaultFiscalYearId } from '$lib/features/provider/provider-review';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import ReportSelector from '$lib/features/reports/ReportSelector.svelte';
 	import BalanceSheetView from '$lib/features/reports/BalanceSheetView.svelte';
@@ -106,10 +108,14 @@
 	}
 	let { data }: { data: PageData } = $props();
 
-	// Story 55-1a (D15, AC-15) — les dates sont toujours remplies : à l'ouverture, les bornes du premier
-	// exercice ; l'exercice (`selectedFiscalYearId`) est DÉDUIT des dates (`etatDuMenu`), et garde sa
-	// dernière valeur quand elles sortent d'un exercice (« Plusieurs », « Hors exercice »).
-	const premierExercice = untrack(() => data.fiscalYears[0] ?? null);
+	// Story 55-1a (D15, AC-15) — les dates sont toujours remplies : à l'ouverture, les bornes de l'exercice
+	// en cours, sinon du plus récent (#995, la règle des liens de compte, 56-1) ; l'exercice
+	// (`selectedFiscalYearId`) est DÉDUIT des dates (`etatDuMenu`), et garde sa dernière valeur quand
+	// elles sortent d'un exercice (« Plusieurs », « Hors exercice »).
+	const premierExercice = untrack(() => {
+		const id = defaultFiscalYearId(data.fiscalYears, todayInZurich());
+		return data.fiscalYears.find((f) => f.id === id) ?? null;
+	});
 	let selectedFiscalYearId = $state<number | null>(premierExercice?.id ?? null);
 	let periodStart = $state(premierExercice?.startDate ?? '');
 	let periodEnd = $state(premierExercice?.endDate ?? '');

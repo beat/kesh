@@ -2440,3 +2440,38 @@ describe('dates changées puis remises : l’adresse suit le rapport affiché', 
 		expect(r.queryByRole('alert')).toBeNull();
 	});
 });
+
+describe('#995 — l’exercice en cours à l’ouverture', () => {
+	const FY27 = { ...FY26, id: 3, name: 'Exercice 2027', startDate: '2027-01-01', endDate: '2027-12-31' };
+	async function ouvrir(jour: string, fiscalYears: unknown[], href = '/reports') {
+		vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${jour}T12:00:00Z`) });
+		onTestFinished(() => void vi.useRealTimers());
+		arriverSur(href);
+		const r = render(Page, { data: { fiscalYears, companyName: 'Test SA', companyId: 7 } as never });
+		await tick();
+		await pause();
+		return r;
+	}
+
+	it.each([
+		['un exercice futur déjà créé : celui du jour', '2026-06-15', [FY27, FY26, FY25], '2026-01-01', '2026-12-31'],
+		['le jour hors de tout exercice : le plus récent', '2028-02-01', [FY27, FY26, FY25], '2027-01-01', '2027-12-31'],
+	])('%s', async (_nom, jour, exercices, debut, fin) => {
+		const r = await ouvrir(jour, exercices);
+		expect(m.getBalanceSheet.mock.calls[0][0]).toMatchObject({ periodStart: debut, periodEnd: fin });
+		expect(du(r).value).toBe(debut);
+		expect(au(r).value).toBe(fin);
+	});
+
+	it('le grand livre et ses dates vides : le même exercice', async () => {
+		const r = await ouvrir('2026-06-15', [FY27, FY26, FY25], '/reports?tab=general-ledger');
+		expect((r.getByTestId('ledger-from') as HTMLInputElement).value).toBe('2026-01-01');
+		expect((r.getByTestId('ledger-to') as HTMLInputElement).value).toBe('2026-12-31');
+	});
+
+	it('sans exercice : aucune demande, aucune erreur', async () => {
+		const r = await ouvrir('2026-06-15', []);
+		expect(appels(m.getBalanceSheet)).toBe(0);
+		expect(r.queryByTestId('reports-error')).toBeNull();
+	});
+});
