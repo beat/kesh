@@ -463,14 +463,14 @@ function partlyReconciledLabel(): string {
 }
 
 /**
- * La phrase d'un paiement groupé dont un solde porte un frais sans compte de frais (motif commun
+ * La phrase d'un paiement groupé dont un solde porte un frais sans compte de frais utilisable (motif commun
  * `fee_account_missing` porté par le groupe, `details.cardId` ; ou refus `PROVIDER_PROPOSAL_STALE` de
  * cette raison) : le frais n'allant jamais à la perte de change, aucun compte n'est deviné.
  */
 function cardGroupFeeAccountMissingLabel(): string {
 	return i18nMsg(
 		'wise-review-card-group-fee-account-missing',
-		'Ce paiement par carte porte un frais, et le compte Wise n’a pas de compte de frais : réglez le compte de frais du compte bancaire, puis rechargez la revue.',
+		'Ce paiement par carte porte un frais, et le compte Wise n’a pas de compte de frais utilisable : réglez le compte de frais du compte bancaire, puis rechargez la revue.',
 	);
 }
 

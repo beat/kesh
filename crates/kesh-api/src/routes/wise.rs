@@ -22,7 +22,8 @@
 //!    `card_group_partly_reconciled` : [`card_group_blocker`] ;
 //!    `fee_account_missing`, le motif commun d'un frais sans compte de frais,
 //!    quand un solde du paiement porte un frais `FEE-CARD` sans compte de
-//!    frais réglé : [`fee_accounts_missing`] ;
+//!    frais réglé, ou dont le compte de frais est inutilisable (#1673) :
+//!    [`fee_accounts_missing`] ;
 //!    `card_group_partly_posted` : une ligne déjà comptabilisée, règle commune
 //!    « écrite une seule fois », la ligne elle-même sous `already_posted`).
 //! 2. **Autre côté déjà passé** (AC-4) — pour un versement Stripe et un
@@ -229,6 +230,20 @@ async fn build_wise_review(
     let grouped: HashSet<i64> = groups.iter().flat_map(|g| g.ids()).collect();
     remove_transactions(&mut review, &grouped);
     let chf_accounts = wise::chf_rule_accounts(&rule_accounts);
+    // #1673 — les soldes dont le compte de frais réglé passerait le contrôle de
+    // l'acceptation : les autres comptent comme sans compte de frais.
+    let mut usable_fee_accounts: HashSet<i64> = HashSet::new();
+    if !groups.is_empty() {
+        for b in &loaded.balances {
+            let Some(fee) = b.account.provider_settings.fee_account_id else {
+                continue;
+            };
+            let account = reads::counterparty_account(&mut **tx, company_id, fee).await?;
+            if account.is_some_and(|a| fee_account_usable(&a, b.account.journal_account_id)) {
+                usable_fee_accounts.insert(b.account.id);
+            }
+        }
+    }
     // Ce que l'écran montre d'une proposition `card_group`, par ligne
     // principale : ses lignes et le montant du marchand (AC-1 de la 39-11d2).
     let mut shown: HashMap<i64, (Vec<TransactionSummary>, String)> = HashMap::new();
@@ -317,6 +332,7 @@ async fn build_wise_review(
                     balances
                         .get(&id)
                         .and_then(|b| b.account.provider_settings.fee_account_id)
+                        .filter(|_| usable_fee_accounts.contains(&id))
                 });
                 if !missing.is_empty() {
                     details["bankAccountIds"] = serde_json::json!(missing);
@@ -726,9 +742,21 @@ async fn card_group_blocker<'b>(
     )))
 }
 
+/// Le compte de frais `account` d'un solde de compte du plan `ledger`
+/// passe-t-il le contrôle de l'acceptation (`provider_accept::check_counterparty`,
+/// `CounterpartyRule::Expense` : actif, imputable, de charge, jamais le compte
+/// du plan du solde) ? Lu par la revue d'un paiement groupé (#1673).
+fn fee_account_usable(account: &reads::CounterpartyAccount, ledger: Option<i64>) -> bool {
+    account.active
+        && account.postable
+        && account.account_type == "Expense"
+        && Some(account.id) != ledger
+}
+
 /// Les soldes d'un paiement groupé qui portent un frais (`FEE-CARD-…`) sans
-/// compte de frais réglé (`fee_account_of`, le réglage du compte bancaire),
-/// triés. Non vide : la revue met le groupe « à examiner » et l'acceptation
+/// compte de frais (`fee_account_of`, le réglage du compte bancaire ; à la
+/// revue, un compte réglé mais inutilisable vaut aucun compte,
+/// [`fee_account_usable`]), triés. Non vide : la revue met le groupe « à examiner » et l'acceptation
 /// le refuse, sous le motif du moteur commun pour un frais isolé sans compte
 /// de frais ([`REVIEW_FEE_ACCOUNT_MISSING`], `details.bankAccountIds`) ; aucun
 /// compte n'est deviné, le frais n'allant jamais à la perte de change.
