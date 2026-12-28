@@ -55,6 +55,7 @@
 		linkEntry,
 		linkTransaction,
 	} from './reconciliation.api';
+	import { createSessionGuard } from './modal-guards';
 	import { reconciliationCancelMessage } from './reconciliation-cancel';
 
 	type Props = {
@@ -81,10 +82,10 @@
 
 	// Garde de génération : une réponse d'un chargement périmé (réouverture, autre
 	// transaction, rechargement plus récent) ne remplace pas les listes courantes.
-	let loadGen = 0;
-	// Garde de session : incrémentée à chaque ouverture, fermeture ou changement de
+	const loads = createSessionGuard();
+	// Garde de session : renouvelée à chaque ouverture, fermeture ou changement de
 	// transaction. Ni `$state` ni lue par l'effet : elle ne déclenche rien.
-	let session = 0;
+	const session = createSessionGuard();
 
 	/** Les refus d'une course : une liste a changé, la modale relit les deux. */
 	const RELIRE_SUR = new Set([
@@ -109,7 +110,7 @@
 	}
 
 	async function loadCandidates(txId: number, credit: boolean): Promise<void> {
-		const myGen = ++loadGen;
+		const myGen = loads.next();
 		loading = true;
 		loadError = '';
 		choose(null);
@@ -118,16 +119,16 @@
 				credit ? getLinkCandidates(txId) : Promise.resolve(null),
 				getEntryCandidates(txId),
 			]);
-			if (myGen !== loadGen) return;
+			if (!loads.isCurrent(myGen)) return;
 			candidates = s?.candidates ?? [];
 			entries = e.candidates;
 		} catch (err) {
-			if (myGen !== loadGen) return;
+			if (!loads.isCurrent(myGen)) return;
 			candidates = [];
 			entries = [];
 			loadError = errorMessageOf(err);
 		} finally {
-			if (myGen === loadGen) loading = false;
+			if (loads.isCurrent(myGen)) loading = false;
 		}
 	}
 
@@ -135,7 +136,7 @@
 	// à l'ouverture, remise à zéro et chargement.
 	$effect(() => {
 		const ouverte = open ? proposal : null;
-		session++;
+		session.next();
 		submitting = false;
 		if (ouverte) {
 			errorMsg = '';
@@ -144,7 +145,7 @@
 			void loadCandidates(ouverte.bankTransactionId, isCredit(ouverte));
 		} else {
 			// Un chargement encore en vol ne s'appliquera plus.
-			loadGen++;
+			loads.next();
 		}
 	});
 
@@ -167,7 +168,7 @@
 		const txId = proposal.bankTransactionId;
 		const credit = isCredit(proposal);
 		const mine = choice;
-		const mySession = session;
+		const mySession = session.current();
 		submitting = true;
 		errorMsg = '';
 		try {
@@ -176,7 +177,7 @@
 			} else {
 				await linkEntry(txId, mine.id);
 			}
-			if (mySession !== session) {
+			if (!session.isCurrent(mySession)) {
 				// La modale a été fermée pendant l'envoi. Le rattachement a eu lieu :
 				// le parent relit sa liste si aucune modale n'est ouverte ; une modale
 				// rouverte entre-temps n'est pas touchée (C-29-8-37).
@@ -186,13 +187,13 @@
 			onSuccess();
 			onOpenChange(false);
 		} catch (e) {
-			if (mySession !== session) return;
+			if (!session.isCurrent(mySession)) return;
 			errorMsg = errorMessageOf(e);
 			if (isApiError(e) && RELIRE_SUR.has(e.code)) {
 				await loadCandidates(txId, credit);
 			}
 		} finally {
-			if (mySession === session) submitting = false;
+			if (session.isCurrent(mySession)) submitting = false;
 		}
 	}
 </script>
