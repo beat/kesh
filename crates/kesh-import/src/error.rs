@@ -311,13 +311,8 @@ pub struct CsvLineError {
     /// Numéro de ligne absolu dans le fichier (1-based, incluant header
     /// et lignes embarquées dans des champs quoted multi-lignes).
     ///
-    /// C'est la ligne **où commence la lecture** de l'enregistrement (le
-    /// lecteur `csv` pose la position avant de lire) : un enregistrement
-    /// **précédé d'une ou de plusieurs lignes vides** est rapporté au
-    /// numéro de la **première** de ces lignes vides, le lecteur ne les
-    /// avalant qu'en lisant l'enregistrement suivant. Tout autre
-    /// enregistrement porte son numéro physique, celui d'un éditeur
-    /// (Story 26-1, AC4 — fixé par test, non corrigé).
+    /// C'est la ligne où commence l'enregistrement, lignes vides comprises :
+    /// le numéro que montre un éditeur de texte (#1611).
     pub line: usize,
     /// Code d'erreur stable (clé i18n via `i18n_key()`).
     pub code: CsvLineErrorCode,

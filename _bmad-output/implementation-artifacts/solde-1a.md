@@ -33,20 +33,22 @@ Status: review
 - **#1480** : pour un identifiant répété à montants différents, faut-il garder la première ligne (comme le CSV) ou celle qui affecte le solde ? Aucun cas réel ne le dit, et se tromper fausserait le solde en silence. Aujourd'hui Kesh refuse la période et nomme l'identifiant.
 - **#1482** : le constat est juste, le remède proposé se discute. Si la première ligne est à zéro et la seconde porte un montant, le remède écarterait la seconde, comptée en doublon ; le code d'aujourd'hui l'importe. À décider avec #1480.
 
-## Hors du lot, constaté
+## Ajout : le CSV bancaire (#1611)
 
-Le lecteur du CSV **bancaire** (`csv/parser.rs`) numérote aussi ses lignes par la position du crate `csv` : même décalage qu'en #1611 après une ligne vide. Non corrigé ici.
+Le lecteur du CSV **bancaire** (`csv/parser.rs`) avait le même décalage après une ligne vide, pour les erreurs de ligne et pour la transaction avalée par les lignes à ignorer. Il compte maintenant par la même fonction (`LineCounter`). Le numéro ne sert qu'à l'affichage : ni clé de doublon, ni tri. Tests : `a_cited_line_is_the_one_of_the_file` (fins de ligne Unix et Windows ; 0, 1 et 3 lignes à ignorer) et `ubs_fixture_header_8_reports_title_row_at_its_line`, qui figeait la limite de la story 26-1 (ligne 9) et attend maintenant la ligne 10. La phrase du manuel utilisateur sur ce numéro est corrigée (`.tex` seul).
 
 ## Essais
 
 - **Rouge** : arbre de #1613 (commité ensuite en `f16e033ad`) avec les tests neufs, sans les autres correctifs. 286 exécutés, 278 verts, 8 rouges : les huit tests neufs de #1611, #1612, #1470 (date) et #1473. Les tests existants des lecteurs y passent : ils couvrent #1613.
 - **Vert**, au commit `25d50fccb`, tests ciblés seulement : 109 verts sur 109 côté `kesh-import` (trois lecteurs et boucle commune) ; 3 verts sur 3 côté `kesh-api` (trace bornée, import et téléchargement PayPal).
+- **CSV bancaire** : les deux tests ci-dessus rouges sur `8fcb36ef0` ; après correctif, 68 verts sur 68 (`csv::parser`).
 - **Front** : Vitest 269 verts (12 fichiers : Wise, PayPal, réglages, garde des clés i18n) ; `npm run check` 0 erreur ; `lint-i18n-ownership` vert.
 - **Non joués ici** : clippy, gate complet, E2E (`wise-import.spec.ts` adaptée), captures. Ils se jouent sur la fusion des lots.
 
 ## Notes de version
 
 - Import PayPal, Wise et Stripe : quand un fichier est refusé, le message cite la bonne ligne, même si le fichier contient des lignes vides, et les erreurs montrées sont celles du début du fichier.
+- Import d'un relevé bancaire CSV : le message d'erreur cite la bonne ligne, même après des lignes vides.
 - Import PayPal : une date impossible (par exemple 02/31) est signalée sur sa ligne, au lieu d'un message sur l'ordre du jour et du mois.
 - Import Wise : quand un relevé a déjà été importé, le message précise qu'il nomme le premier trouvé.
 - Journal d'audit : la trace d'un import PayPal ne grossit plus avec le nombre de lignes non terminées ; elle en donne le total.

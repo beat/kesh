@@ -91,7 +91,7 @@ fn read_records_bytes(bytes: &[u8]) -> RawRecords {
 /// enregistrement **avant** de sauter les fins de ligne qui le précèdent
 /// (lignes vides, `\n` d'un `\r\n`). On part de son octet, on saute ces fins de
 /// ligne, et l'on compte les `\n` jusque-là, en un seul passage sur le fichier.
-struct LineCounter<'a> {
+pub(crate) struct LineCounter<'a> {
     bytes: &'a [u8],
     /// Octet jusqu'où les `\n` sont comptés.
     at: usize,
@@ -100,7 +100,8 @@ struct LineCounter<'a> {
 }
 
 impl<'a> LineCounter<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
+    /// Un compteur en tête de `bytes`, les octets donnés au lecteur `csv`.
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
         Self {
             bytes,
             at: 0,
@@ -110,7 +111,7 @@ impl<'a> LineCounter<'a> {
 
     /// La ligne où commence l'enregistrement posé en `position` ; les
     /// positions se demandent dans l'ordre du fichier.
-    fn line_of(&mut self, position: Option<&csv::Position>) -> usize {
+    pub(crate) fn line_of(&mut self, position: Option<&csv::Position>) -> usize {
         let from = position.map_or(self.at, |p| p.byte() as usize);
         let from = from.clamp(self.at, self.bytes.len());
         let breaks = self.bytes[from..]
