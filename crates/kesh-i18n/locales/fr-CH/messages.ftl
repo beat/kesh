@@ -4949,6 +4949,7 @@ journal-entries-fx-indicator-manual = manuel
 journal-entries-fx-indicator-saisi = cours saisi
 journal-entries-fx-indicator-saisi-source = cours saisi ({ $source })
 journal-entries-fx-keep-manual = Garder les cours comme cours saisis
+journal-entries-changed-while-waiting = Écriture non enregistrée : un cours ou un code TVA lu entre-temps a changé les lignes. Vérifiez-les, puis validez de nouveau.
 journal-entries-fx-keep-rate = Garder mon cours
 journal-entries-fx-manual-required = Aucun cours n’est disponible pour ce mois : saisissez le cours ou le montant CHF.
 journal-entries-fx-rate = Cours

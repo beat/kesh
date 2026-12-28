@@ -832,6 +832,25 @@
 	let rateUnavailable = $state<{ currency: string; month: string } | null>(null);
 	/** Refus FX sans ligne (exercice mono-devise, deux devises…), affiché au pied. */
 	let formRefusal = $state<string | null>(null);
+	/**
+	 * Solde 1E (#1314) — l'envoi abandonné parce que la réponse attendue (cours,
+	 * code TVA) a rendu l'écriture incomplète ou déséquilibrée. Effacé dès que
+	 * l'écriture peut repartir.
+	 */
+	let changedWhileWaiting = $state<string | null>(null);
+	$effect(() => {
+		if (canSubmit) changedWhileWaiting = null;
+	});
+
+	/** Dit que rien n'est parti, au pied du formulaire et en toast (#1314). */
+	function reportChangedWhileWaiting() {
+		formRefusal = null;
+		changedWhileWaiting = i18nMsg(
+			'journal-entries-changed-while-waiting',
+			'Écriture non enregistrée : un cours ou un code TVA lu entre-temps a changé les lignes. Vérifiez-les, puis validez de nouveau.'
+		);
+		toast.error(changedWhileWaiting);
+	}
 
 	function clearLineRefusal(index: number) {
 		if (index in lineRefusals) {
@@ -887,6 +906,10 @@
 		const month = monthOf(missing.month);
 		track(cache.refresh(missing.currency, month), missing.currency, month);
 		await Promise.all([...inflight]);
+		if (!canSubmit) {
+			reportChangedWhileWaiting();
+			return;
+		}
 		await handleSubmit();
 	}
 
@@ -1098,6 +1121,7 @@
 			submitting = false;
 			if (!canSubmit) {
 				if (!isEdit) phase = 'J1';
+				reportChangedWhileWaiting();
 				return;
 			}
 		}
@@ -1993,8 +2017,10 @@
 			)}
 		</p>
 	{/if}
-	{#if formRefusal}
-		<p class="text-sm text-destructive" data-testid="journal-entry-form-refusal">{formRefusal}</p>
+	{#if changedWhileWaiting ?? formRefusal}
+		<p class="text-sm text-destructive" role="alert" data-testid="journal-entry-form-refusal">
+			{changedWhileWaiting ?? formRefusal}
+		</p>
 	{/if}
 	{#if rateUnavailable}
 		<div class="flex flex-wrap gap-2 text-sm" data-testid="journal-entry-rate-unavailable">

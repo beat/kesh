@@ -4869,6 +4869,7 @@ journal-entries-fx-indicator-manual = manual
 journal-entries-fx-indicator-saisi = entered rate
 journal-entries-fx-indicator-saisi-source = entered rate ({ $source })
 journal-entries-fx-keep-manual = Keep the rates as entered rates
+journal-entries-changed-while-waiting = Entry not saved: a rate or VAT code read in the meantime changed the lines. Check them, then post the entry again.
 journal-entries-fx-keep-rate = Keep my rate
 journal-entries-fx-manual-required = No rate is available for this month: enter the rate or the CHF amount.
 journal-entries-fx-rate = Rate

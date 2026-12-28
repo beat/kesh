@@ -4863,6 +4863,7 @@ journal-entries-fx-indicator-manual = manuell
 journal-entries-fx-indicator-saisi = erfasster Kurs
 journal-entries-fx-indicator-saisi-source = erfasster Kurs ({ $source })
 journal-entries-fx-keep-manual = Kurse als erfasste Kurse behalten
+journal-entries-changed-while-waiting = Buchung nicht gespeichert: Ein inzwischen gelesener Kurs oder MWST-Code hat die Zeilen geändert. Prüfen Sie sie und buchen Sie erneut.
 journal-entries-fx-keep-rate = Meinen Kurs behalten
 journal-entries-fx-manual-required = Für diesen Monat ist kein Kurs verfügbar: Erfassen Sie den Kurs oder den CHF-Betrag.
 journal-entries-fx-rate = Kurs

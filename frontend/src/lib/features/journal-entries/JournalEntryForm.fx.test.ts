@@ -168,6 +168,98 @@ describe('JournalEntryForm — multi-devises', () => {
 		expect(createMock.mock.calls[0][0].lines[0].foreign.rateSource).toBe('manual');
 	});
 
+	/** Un cache dont le `lookup` de `month` reste en vol jusqu'à `release`. */
+	function heldCache(month: string, rate: string) {
+		let release = () => {};
+		const wait = new Promise<void>((r) => (release = r));
+		const answer = (currency: string, date: string, effectiveRate: string) => ({
+			currency,
+			kind: 'month',
+			rateDate: date,
+			effectiveRate,
+			source: 'afc',
+			publishedRate: null,
+			publishedUnit: null,
+			sourceDate: null
+		});
+		proposedRate = '0.8846';
+		const rateLookup = createRateLookupCache({
+			lookup: vi.fn(async (currency: string, date: string) => {
+				if (!date.startsWith(month)) return answer(currency, date, '0.8846');
+				await wait;
+				return answer(currency, date, rate);
+			}) as unknown as Parameters<typeof createRateLookupCache>[0]['lookup'],
+			fetch: vi.fn(),
+			canFetch: () => true,
+			today: () => '2026-03-15'
+		});
+		return { rateLookup, release: () => release() };
+	}
+
+	it('#1314 : le cours reçu pendant l’envoi déséquilibre l’écriture → rien ne part, et l’écran le dit', async () => {
+		const { rateLookup, release } = heldCache('2026-02', '0.9');
+		mount(rateLookup);
+		await usdLine('88.46');
+		// Date changée, encore différée : l'envoi la prend tout de suite (`flush`) et attend le cours.
+		await fireEvent.input(document.getElementById('entry-date')!, { target: { value: '2026-02-10' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Valider' }));
+		await tick();
+		expect(createMock).not.toHaveBeenCalled();
+		release();
+		const refusal = await screen.findByTestId('journal-entry-form-refusal');
+		expect(refusal.textContent).toContain('Écriture non enregistrée');
+		expect(refusal.getAttribute('role')).toBe('alert');
+		expect(toastError).toHaveBeenCalledTimes(1);
+		expect(createMock).not.toHaveBeenCalled();
+		expect(val('journal-entry-line-fx-chf-0')).toBe('90.00');
+		// Rééquilibrée, l'écriture peut partir : le message s'efface.
+		const montants = screen.getAllByPlaceholderText('0.00');
+		await fireEvent.input(montants[montants.length - 1], { target: { value: '90' } });
+		await waitFor(() => expect(screen.queryByTestId('journal-entry-form-refusal')).toBeNull());
+	});
+
+	it('#1324 : une date changée juste avant l’envoi part au cours de son mois (`flush`)', async () => {
+		const { rateLookup, release } = heldCache('2026-02', '0.8846');
+		mount(rateLookup);
+		await usdLine('88.46');
+		createMock.mockResolvedValueOnce({});
+		await fireEvent.input(document.getElementById('entry-date')!, { target: { value: '2026-02-10' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Valider' }));
+		await tick();
+		// Sans `flush`, aucune recherche n'est en vol : l'écriture partirait ici, en « manual ».
+		expect(createMock).not.toHaveBeenCalled();
+		release();
+		await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+		const body = createMock.mock.calls[0][0];
+		expect(body.entryDate).toBe('2026-02-10');
+		expect(body.lines[0].foreign.rateSource).toBe('afc');
+	});
+
+	it('#1314 : « Récupérer le mois » rend un autre cours, l’écriture n’est plus équilibrée → l’écran le dit', async () => {
+		const rateLookup = cache();
+		mount(rateLookup);
+		await usdLine('88.46');
+		createMock.mockRejectedValueOnce({
+			code: 'RATE_UNAVAILABLE',
+			status: 409,
+			message: 'serveur',
+			details: { currency: 'USD', month: '2026-03-01' }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Valider' }));
+		await screen.findByTestId('journal-entry-rate-unavailable');
+		toastError.mockReset();
+		vi.spyOn(rateLookup, 'refresh').mockResolvedValue({
+			outcome: { kind: 'rate', rate: { rate: '0.9', source: 'afc', month: '2026-03-01' } },
+			note: null
+		} as unknown as Awaited<ReturnType<typeof rateLookup.refresh>>);
+		await fireEvent.click(screen.getByRole('button', { name: 'Récupérer le mois' }));
+		await waitFor(() =>
+			expect(screen.getByTestId('journal-entry-form-refusal').textContent).toContain('Écriture non enregistrée')
+		);
+		expect(toastError).toHaveBeenCalledTimes(1);
+		expect(createMock).toHaveBeenCalledTimes(1);
+	});
+
 	it('bouton d’écart : un clic ajoute exactement une ligne, aucun appel réseau', async () => {
 		mount();
 		await usdLine('88.40');

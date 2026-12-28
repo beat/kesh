@@ -4864,6 +4864,7 @@ journal-entries-fx-indicator-manual = manuale
 journal-entries-fx-indicator-saisi = tasso inserito
 journal-entries-fx-indicator-saisi-source = tasso inserito ({ $source })
 journal-entries-fx-keep-manual = Tenere i tassi come tassi inseriti
+journal-entries-changed-while-waiting = Registrazione non salvata: un tasso o un codice IVA letto nel frattempo ha modificato le righe. Verificatele, poi contabilizzate di nuovo.
 journal-entries-fx-keep-rate = Tenere il mio tasso
 journal-entries-fx-manual-required = Nessun tasso è disponibile per questo mese: inserite il tasso o l’importo CHF.
 journal-entries-fx-rate = Tasso
