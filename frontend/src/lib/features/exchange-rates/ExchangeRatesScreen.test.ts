@@ -142,6 +142,15 @@ describe('ExchangeRatesScreen — mentions et ↑ (U1, A2, A30)', () => {
 		expect(arrow('USD-month-2025-03-01')).toBeNull();
 	});
 
+	it('#1316 : chaque champ de la ligne USD a un nom distinct', async () => {
+		await monter(gridVarie());
+		const noms = Array.from(
+			screen.getByTestId('exchange-rates-row-USD').querySelectorAll('input[data-testid^="exchange-rates-input-"]'),
+		).map((i) => i.getAttribute('aria-label'));
+		expect(noms.length).toBeGreaterThan(12);
+		expect(new Set(noms).size).toBe(noms.length);
+	});
+
 	it('libellés « cours mensuel AFC » / « cours journalier », jamais « cours moyen »', async () => {
 		await monter(gridVarie());
 		const texte = screen.getByTestId('exchange-rates-screen').textContent ?? '';

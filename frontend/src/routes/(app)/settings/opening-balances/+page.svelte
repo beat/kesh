@@ -612,6 +612,10 @@
 							setRowRate(row, (e.currentTarget as HTMLInputElement).value);
 							clearRefusal(gridOf(prefix), row.account.id);
 						}}
+						aria-label={i18nMsg('opening-balances-fx-rate-for', 'Cours du compte { $number } « { $name } »', {
+							number,
+							name: row.account.name
+						})}
 						data-testid="opening-balances-{prefix}fx-rate-{number}"
 						placeholder="0.0000"
 					/>
@@ -631,6 +635,10 @@
 							clearRefusal(gridOf(prefix), row.account.id);
 						}}
 						onblur={() => commitRowChf(row)}
+						aria-label={i18nMsg('opening-balances-fx-chf-for', 'Montant CHF du compte { $number } « { $name } »', {
+							number,
+							name: row.account.name
+						})}
 						data-testid="opening-balances-{prefix}fx-chf-{number}"
 						placeholder="0.00"
 					/>

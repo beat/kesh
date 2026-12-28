@@ -158,6 +158,17 @@ describe('JournalEntryForm — multi-devises', () => {
 		expect(body.lines[1].foreign).toBeUndefined();
 	});
 
+	it('#1316 : les champs d’une ligne en devise portent son rang et son compte', async () => {
+		mount();
+		await pick(0, '1022');
+		await pick(1, '1022');
+		await waitFor(() => expect(val('journal-entry-line-fx-rate-1')).toBe('0.8846'));
+		const nom = (id: string) => screen.getByTestId(id).getAttribute('aria-label');
+		expect(nom('journal-entry-line-fx-rate-0')).toBe('Cours, ligne 1 (1022 Compte 1022)');
+		expect(nom('journal-entry-line-fx-rate-1')).toBe('Cours, ligne 2 (1022 Compte 1022)');
+		expect(nom('journal-entry-line-fx-chf-1')).toBe('Montant CHF, ligne 2 (1022 Compte 1022)');
+	});
+
 	it('cours saisi par la société (source manual) : proposé, indicateur « cours saisi », envoyé manual', async () => {
 		mount(cache('0.88', 'manual'));
 		await usdLine('88.00');

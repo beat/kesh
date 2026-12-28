@@ -467,8 +467,14 @@
 {#snippet column(side: 'debit' | 'credit')}
 	{@const col = getCol(side)}
 	{@const other = side === 'debit' ? toCurrency : fromCurrency}
-	<section class="space-y-3 rounded-md border border-border p-4" data-testid="conversion-column-{side}">
-		<h2 class="font-semibold">
+	<!-- #1316 : le groupe nomme la colonne ; ses champs portent sinon les mêmes noms que ceux de l'autre. -->
+	<section
+		class="space-y-3 rounded-md border border-border p-4"
+		role="group"
+		aria-labelledby="conversion-{side}-title"
+		data-testid="conversion-column-{side}"
+	>
+		<h2 class="font-semibold" id="conversion-{side}-title">
 			{side === 'debit'
 				? i18nMsg('journal-entries-conversion-debit', 'Débit')
 				: i18nMsg('journal-entries-conversion-credit', 'Crédit')}

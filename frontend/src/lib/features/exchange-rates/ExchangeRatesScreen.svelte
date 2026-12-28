@@ -635,6 +635,7 @@
 											<RateCell
 												{cell}
 												currency={row.currency}
+												column={unitLabel(c.kind, c.rateDate, locale)}
 												testKey={testKey(row.currency, c)}
 												{editable}
 												linkedTo={linkedLabel(c)}

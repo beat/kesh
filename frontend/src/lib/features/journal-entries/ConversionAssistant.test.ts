@@ -432,6 +432,12 @@ describe('ConversionAssistant', () => {
 		expect(conversionMock.mock.calls[1][0].entries[1].lines[0].foreign.rateSource).toBe('afc');
 	});
 
+	it('#1316 : chaque colonne est un groupe nommé', () => {
+		mount();
+		expect(screen.getByRole('group', { name: 'Débit' })).toBe(screen.getByTestId('conversion-column-debit'));
+		expect(screen.getByRole('group', { name: 'Crédit' })).toBe(screen.getByTestId('conversion-column-credit'));
+	});
+
 	// Story 89-8 (#1938, D1-bis) : plan prêt, mais la liste des comptes en échec : rien ne s'envoie.
 	it('89-8 AC5 : plan prêt avec accountsLoadError → bouton désactivé ; la liste revient → actif', async () => {
 		const { rerender } = await fill();

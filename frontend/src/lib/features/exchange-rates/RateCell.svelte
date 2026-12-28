@@ -21,6 +21,8 @@
 	interface Props {
 		cell: Cell;
 		currency: string;
+		/** La date de la colonne (mois ou jour), dans le nom du champ (#1316). */
+		column: string;
 		/** Identifiant des `data-testid` : `<devise>-<emplacement>-<date>`. */
 		testKey: string;
 		editable: boolean;
@@ -39,6 +41,7 @@
 	let {
 		cell,
 		currency,
+		column,
 		testKey,
 		editable,
 		linkedTo = null,
@@ -149,8 +152,9 @@
 					? 'border-error'
 					: 'border-border'}"
 				inputmode="decimal"
-				aria-label={i18nMsg('exchange-rates-input-label', 'Cours { $currency } pour une unité', {
+				aria-label={i18nMsg('exchange-rates-input-label', 'Cours { $currency } pour une unité, { $column }', {
 					currency,
+					column,
 				})}
 				aria-invalid={invalid}
 				disabled={busy}

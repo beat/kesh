@@ -1070,6 +1070,15 @@
 	/** Story 107-2 : intitulés de colonne, réemployés par le nom accessible des champs en devise. */
 	const colDebitLabel = $derived(i18nMsg('journal-entry-form-col-debit', 'Débit'));
 	const colCreditLabel = $derived(i18nMsg('journal-entry-form-col-credit', 'Crédit'));
+	/** Solde 1E (#1316) : « Cours, ligne 2 (1022 Banque USD) », un nom distinct pour chaque champ d'une ligne. */
+	function lineFieldLabel(field: string, i: number): string {
+		const a = accounts.find((x) => x.id === lines[i].accountId);
+		return i18nMsg('journal-entries-line-field-label', '{ $field }, ligne { $line } ({ $account })', {
+			field,
+			line: i + 1,
+			account: a ? `${a.number} ${a.name}` : ''
+		});
+	}
 	/** Story 107-2 : `id` du message de montant refusé de la ligne `i`, désigné par `aria-describedby`. */
 	function amountProblemId(i: number): string {
 		return `journal-entry-line-amount-problem-${i}`;
@@ -1775,6 +1784,7 @@
 										inputmode="decimal"
 										class="w-32 tabular-nums text-right"
 										data-testid="journal-entry-line-fx-rate-{i}"
+										aria-label={lineFieldLabel(i18nMsg('journal-entries-fx-rate', 'Cours'), i)}
 										value={f.rate}
 										disabled={amountsFrozen}
 										oninput={(e) => setForeignRate(i, (e.currentTarget as HTMLInputElement).value)}
@@ -1791,7 +1801,7 @@
 										inputmode="decimal"
 										class="w-32 tabular-nums text-right"
 										data-testid="journal-entry-line-fx-chf-{i}"
-										aria-label={i18nMsg('journal-entries-fx-chf-label', 'Montant CHF')}
+										aria-label={lineFieldLabel(i18nMsg('journal-entries-fx-chf-label', 'Montant CHF'), i)}
 										value={chfFieldValue(i)}
 										disabled={amountsFrozen}
 										oninput={(e) => setForeignChf(i, (e.currentTarget as HTMLInputElement).value)}
@@ -1805,7 +1815,7 @@
 										type="button"
 										class="rounded border border-border px-2 text-xs hover:bg-muted"
 										data-testid="journal-entry-line-fx-adopt-{i}"
-										aria-label={i18nMsg('journal-entries-fx-adopt', 'Reprendre le cours de la société')}
+										aria-label={lineFieldLabel(i18nMsg('journal-entries-fx-adopt', 'Reprendre le cours de la société'), i)}
 										title={i18nMsg('journal-entries-fx-adopt', 'Reprendre le cours de la société')}
 										onclick={() => adoptRate(i, hint.company)}
 									>

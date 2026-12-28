@@ -1078,6 +1078,16 @@ describe('37-3b — soldes en devise (AC-1)', () => {
 		expect(msg.textContent).toContain('Rechargez la page');
 	});
 
+	it('#1316 : « Cours » et « CHF » d’un solde en devise nomment leur compte', async () => {
+		lookupRateMock.mockImplementation(lookupOk('0.8846'));
+		getStatusMock.mockResolvedValue(readyStatus());
+		render(Page);
+		await screen.findByTestId('opening-balances-grid');
+		const nom = (id: string) => screen.getByTestId(id).getAttribute('aria-label');
+		expect(nom('opening-balances-fx-rate-1022')).toContain('Cours du compte');
+		expect(nom('opening-balances-fx-chf-1022')).toContain('Montant CHF du compte');
+	});
+
 	/** Un refus posé sur la ligne du compte 1022, puis la saisie `field` → `value`. */
 	async function refusedThenTyped(field: string, value: string) {
 		lookupRateMock.mockImplementation(lookupOk('0.8846'));
