@@ -4556,6 +4556,7 @@ open-items-state-paid-without-settlement = segnata pagata prima della v0.12.0, s
 open-items-state-nothing-due = documento saldato, abbinamento non posto: periodo chiuso o nota di credito ereditata — niente da fare qui
 open-items-no-checkbox-lettered = già abbinata (codice { $code })
 open-items-no-checkbox-document = il suo abbinamento segue il suo documento e i suoi pagamenti
+open-items-no-checkbox-frozen = un conto della scrittura è completamente bloccato alla sua data
 open-items-letter-too-few = Selezionate almeno due righe.
 open-items-letter-too-many = Al massimo { $max } righe.
 open-items-letter-unbalanced = La selezione non si pareggia: differenza { $difference }.

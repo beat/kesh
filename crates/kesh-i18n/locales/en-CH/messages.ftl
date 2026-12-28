@@ -4561,6 +4561,7 @@ open-items-state-paid-without-settlement = marked paid before v0.12.0, without a
 open-items-state-nothing-due = document settled, matching not set: closed period or inherited credit note — nothing to do here
 open-items-no-checkbox-lettered = already matched (code { $code })
 open-items-no-checkbox-document = its matching follows its document and its settlements
+open-items-no-checkbox-frozen = an account of the entry is fully frozen at its date
 open-items-letter-too-few = Select at least two lines.
 open-items-letter-too-many = { $max } lines at most.
 open-items-letter-unbalanced = The selection does not balance: difference { $difference }.

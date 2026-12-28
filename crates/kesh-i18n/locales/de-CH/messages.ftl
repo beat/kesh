@@ -4555,6 +4555,7 @@ open-items-state-paid-without-settlement = vor v0.12.0 als bezahlt markiert, ohn
 open-items-state-nothing-due = Beleg beglichen, Ausgleich nicht gesetzt: abgeschlossene Periode oder übernommene Gutschrift — hier nichts zu tun
 open-items-no-checkbox-lettered = bereits ausgeglichen (Code { $code })
 open-items-no-checkbox-document = ihr Ausgleich folgt ihrem Beleg und seinen Zahlungen
+open-items-no-checkbox-frozen = ein Konto der Buchung ist an ihrem Datum vollständig gesperrt
 open-items-letter-too-few = Wählen Sie mindestens zwei Zeilen.
 open-items-letter-too-many = Höchstens { $max } Zeilen.
 open-items-letter-unbalanced = Die Auswahl gleicht sich nicht aus: Differenz { $difference }.

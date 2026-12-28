@@ -70,7 +70,7 @@ describe('AC4 — pourquoi pas de case, par cause et dans l’ordre (test 5)', (
 		expect(noCheckboxLabel(i)).toBe(documentStateLabel('nothingDue', null));
 	});
 
-	it('pièce qui bloque : « son lettrage suit sa pièce » ; une transaction bancaire seule, rien', () => {
+	it('pièce qui bloque : « son lettrage suit sa pièce » ; une ligne sans pièce, le gel complet (#2018)', () => {
 		const owned = item({
 			manuallyLetterable: false,
 			document: { type: 'invoice', id: 1, number: 'F-1', internalNumber: null, invoiceId: null, invoiceNumber: null },
@@ -80,14 +80,19 @@ describe('AC4 — pourquoi pas de case, par cause et dans l’ordre (test 5)', (
 			manuallyLetterable: false,
 			document: { type: 'bankTransaction', id: 1, number: null, internalNumber: null, invoiceId: null, invoiceNumber: null },
 		});
-		expect(noCheckboxLabel(bank)).toBe('');
+		expect(noCheckboxLabel(bank)).toBe(
+			"un compte de l'écriture est gelé complètement à sa date",
+		);
+		expect(noCheckboxLabel(item({ manuallyLetterable: true }))).toBe('');
 		// Story tva4b-6 (AC-21) — le lettrage manuel d'une ligne du compte de décompte est permis
 		// (tva4b-1 C-1-8) : « son lettrage suit sa pièce » y serait faux.
 		const decompte = item({
 			manuallyLetterable: false,
 			document: { type: 'vatReturn', id: 12, number: null, internalNumber: null, invoiceId: null, invoiceNumber: null },
 		});
-		expect(noCheckboxLabel(decompte)).toBe('');
+		expect(noCheckboxLabel(decompte)).toBe(
+			"un compte de l'écriture est gelé complètement à sa date",
+		);
 	});
 });
 

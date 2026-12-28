@@ -4641,6 +4641,7 @@ open-items-state-paid-without-settlement = marquée payée avant la v0.12.0, san
 open-items-state-nothing-due = pièce soldée, lettrage non posé : période close ou avoir hérité — rien à faire ici
 open-items-no-checkbox-lettered = déjà lettrée (code { $code })
 open-items-no-checkbox-document = son lettrage suit sa pièce et ses règlements
+open-items-no-checkbox-frozen = un compte de l'écriture est gelé complètement à sa date
 open-items-letter-too-few = Sélectionnez au moins deux lignes.
 open-items-letter-too-many = { $max } lignes au plus.
 open-items-letter-unbalanced = La sélection ne s'équilibre pas : écart { $difference }.

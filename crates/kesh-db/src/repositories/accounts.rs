@@ -4812,11 +4812,11 @@ pub(crate) fn freeze_refusal(by: FrozenBy, attempted: NaiveDate) -> DbError {
     }
 }
 
-/// La première écriture **gelée complètement** d'un ensemble (Story 88-1b,
-/// AC-7, AC-8) : `entries` = `(écriture, date, comptes de toutes ses lignes)`,
-/// dans l'ordre où l'appelant veut le refus. Lit les bornes de l'union des
+/// Les écritures **gelées complètement** d'un ensemble (Story 88-1b, AC-7,
+/// AC-8 ; toutes depuis #2018) : `entries` = `(écriture, date, comptes de toutes ses lignes)`,
+/// rendues dans l'ordre reçu, avec leur identifiant. Lit les bornes de l'union des
 /// comptes en **un** appel à [`freeze_bounds_in_tx`] ; rend le gel et la date
-/// de l'écriture gelée.
+/// de chaque écriture gelée.
 ///
 /// Story 88-2 (AC-4) — la décision est celle d'`edit_permission`, sur le geste
 /// `OtherAttributes` (la réaffectation analytique et le lettrage sont des
@@ -4825,12 +4825,12 @@ pub(crate) fn freeze_refusal(by: FrozenBy, attempted: NaiveDate) -> DbError {
 /// gestes ont leur propre régime d'accusé ou leur règle de période) ; seul un
 /// verdict `Refused` refuse — c'est-à-dire le gel complet. Le gel des montants
 /// (`Allowed`) n'empêche ni le lettrage manuel ni la réaffectation.
-pub(crate) async fn first_full_freeze_in_tx(
+pub(crate) async fn full_freezes_in_tx(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
     entries: &[(i64, NaiveDate, Vec<i64>)],
     lecture: Lecture,
-) -> Result<Option<(FrozenBy, NaiveDate)>, DbError> {
+) -> Result<Vec<(i64, FrozenBy, NaiveDate)>, DbError> {
     let union: Vec<i64> = entries
         .iter()
         .flat_map(|(_, _, comptes)| comptes.iter().copied())
@@ -4839,20 +4839,38 @@ pub(crate) async fn first_full_freeze_in_tx(
         accounts: freeze_bounds_in_tx(conn, company_id, &union, lecture).await?,
         ..freezes::GelFacts::default()
     };
-    Ok(entries.iter().find_map(|(_, date, comptes)| {
-        let gels = freezes::gels_from_facts(
-            &faits,
-            freezes::EtatEcriture {
-                date: *date,
-                account_ids: comptes,
-                coded: false,
-            },
-        );
-        match freezes::edit_permission(&gels).other_attributes {
-            freezes::Verdict::Refused(gel) => gel.frozen_by().map(|by| (by, *date)),
-            _ => None,
-        }
-    }))
+    Ok(entries
+        .iter()
+        .filter_map(|(id, date, comptes)| {
+            let gels = freezes::gels_from_facts(
+                &faits,
+                freezes::EtatEcriture {
+                    date: *date,
+                    account_ids: comptes,
+                    coded: false,
+                },
+            );
+            match freezes::edit_permission(&gels).other_attributes {
+                freezes::Verdict::Refused(gel) => gel.frozen_by().map(|by| (*id, by, *date)),
+                _ => None,
+            }
+        })
+        .collect())
+}
+
+/// La **première** des écritures gelées complètement ([`full_freezes_in_tx`]),
+/// dans l'ordre reçu : celle que nomme le refus d'un geste.
+pub(crate) async fn first_full_freeze_in_tx(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    entries: &[(i64, NaiveDate, Vec<i64>)],
+    lecture: Lecture,
+) -> Result<Option<(FrozenBy, NaiveDate)>, DbError> {
+    Ok(full_freezes_in_tx(conn, company_id, entries, lecture)
+        .await?
+        .into_iter()
+        .next()
+        .map(|(_, by, date)| (by, date)))
 }
 
 /// Story 47-1 — les fonctions pures du compte miroir, sans base.
