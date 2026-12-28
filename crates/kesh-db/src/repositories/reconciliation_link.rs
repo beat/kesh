@@ -294,6 +294,35 @@ pub struct Linked {
     pub settlement_id: i64,
 }
 
+/// Le lien des deux rattachements (#1516) : la transaction devient rapprochée à
+/// l'écriture `journal_entry_id`. Les gardes `status` et `matched_entry_id IS NULL`
+/// sont des défenses en profondeur : l'étape 4.1 de chaque appelant a lu et refusé
+/// ces états sous le verrou de la même ligne, tenu jusqu'au commit, et son étape
+/// 4.3 a relu le compte (`ensure_open_in_tx`).
+async fn write_link(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    bank_transaction_id: i64,
+    journal_entry_id: i64,
+) -> Result<(), DbError> {
+    let result = sqlx::query(
+        "UPDATE bank_transactions \
+         SET status = 'reconciled', matched_entry_id = ?, auto_match_rejected_at = NULL, \
+             updated_at = NOW(3), version = version + 1 \
+         WHERE id = ? AND company_id = ? AND status = 'pending' AND matched_entry_id IS NULL",
+    )
+    .bind(journal_entry_id)
+    .bind(bank_transaction_id)
+    .bind(company_id)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    if result.rows_affected() != 1 {
+        return Err(DbError::OptimisticLockConflict);
+    }
+    Ok(())
+}
+
 /// Rattache la transaction au règlement, **dans une transaction fournie**,
 /// sous le verrou nommé du compte que tient l'appelant (`with_account_lock_past_commit`).
 /// Sans `BEGIN` ni `COMMIT`.
@@ -432,24 +461,14 @@ pub async fn link_in_tx(
         return Ok(Err(LinkRefusal::NotLinkable));
     };
 
-    // 5 — le lien. Les gardes `status` et `matched_entry_id IS NULL` sont des
-    // défenses en profondeur : l'étape 4.1 a lu et refusé ces états sous le
-    // verrou de la même ligne, tenu jusqu'au commit.
-    let result = sqlx::query(
-        "UPDATE bank_transactions \
-         SET status = 'reconciled', matched_entry_id = ?, auto_match_rejected_at = NULL, \
-             updated_at = NOW(3), version = version + 1 \
-         WHERE id = ? AND company_id = ? AND status = 'pending' AND matched_entry_id IS NULL",
+    // 5 — le lien.
+    write_link(
+        tx,
+        req.company_id,
+        req.bank_transaction_id,
+        candidate.journal_entry_id,
     )
-    .bind(candidate.journal_entry_id)
-    .bind(req.bank_transaction_id)
-    .bind(req.company_id)
-    .execute(&mut **tx)
-    .await
-    .map_err(map_db_error)?;
-    if result.rows_affected() != 1 {
-        return Err(DbError::OptimisticLockConflict);
-    }
+    .await?;
 
     // 6 — la trace, dans la même transaction.
     let mut amount = t.amount;
@@ -2150,24 +2169,14 @@ pub async fn link_entry_in_tx(
         return Ok(Err(LinkRefusal::NotLinkable));
     };
 
-    // 5 — le lien. Les gardes `status` et `matched_entry_id IS NULL` sont des
-    // défenses en profondeur : l'étape 4.1 a lu et refusé ces états sous le
-    // verrou de la même ligne, tenu jusqu'au commit.
-    let result = sqlx::query(
-        "UPDATE bank_transactions \
-         SET status = 'reconciled', matched_entry_id = ?, auto_match_rejected_at = NULL, \
-             updated_at = NOW(3), version = version + 1 \
-         WHERE id = ? AND company_id = ? AND status = 'pending' AND matched_entry_id IS NULL",
+    // 5 — le lien.
+    write_link(
+        tx,
+        req.company_id,
+        req.bank_transaction_id,
+        candidate.journal_entry_id,
     )
-    .bind(candidate.journal_entry_id)
-    .bind(req.bank_transaction_id)
-    .bind(req.company_id)
-    .execute(&mut **tx)
-    .await
-    .map_err(map_db_error)?;
-    if result.rows_affected() != 1 {
-        return Err(DbError::OptimisticLockConflict);
-    }
+    .await?;
 
     // 6 — la trace, dans la même transaction.
     let mut amount = t.amount;

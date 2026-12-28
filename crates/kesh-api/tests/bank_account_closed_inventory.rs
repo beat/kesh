@@ -129,7 +129,7 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
         "mark_reconciled_in_tx",
         Statut::Invariant(
             "I1",
-            "transaction pending relue sous le verrou nommé de son compte (UPDATE gardé par status = 'pending' et la version) ; appelants : accept_one_rule (pré-vol R1), accept_one_vat_liability (routes/reconciliation_vat.rs, Story tva4b-4 ; pré-vol R1) et le moteur des prestataires (provider_accept::rejudge refuse un compte clos relu sous les verrous)",
+            "transaction pending relue sous le verrou nommé de son compte (UPDATE gardé par status = 'pending' et la version) ; appelants : link_for_proposal, pour accept_one_split, accept_one_rule et accept_one_vat_liability (routes/reconciliation_vat.rs, Story tva4b-4) — pré-vol R1 —, post_manual_once (pré-vol R3), post_split_once (pré-vol R4) et le moteur des prestataires (provider_accept::rejudge refuse un compte clos relu sous les verrous)",
         ),
     ),
     // --- kesh-api : réconciliation ---------------------------------------
@@ -140,11 +140,6 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
             "I1",
             "transaction pending dans l'état commité jusqu'au commit du lot ; et le pré-vol R1 refuse un compte clos",
         ),
-    ),
-    (
-        "kesh-api/src/routes/reconciliation.rs",
-        "accept_one_split",
-        Statut::Invariant("I1", "transaction pending ; pré-vol R1"),
     ),
     // Story 38-11c2 (AC-8) — l'`UPDATE bank_transactions` d'`accept_one_rule`
     // est extrait dans le dépôt (`reconciliation::mark_reconciled_in_tx`, ligne
@@ -162,16 +157,6 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
         "kesh-api/src/routes/reconciliation.rs",
         "reject_batch",
         Statut::Invariant("I1", "transaction pending ; pré-vol R2"),
-    ),
-    (
-        "kesh-api/src/routes/reconciliation.rs",
-        "post_manual_once",
-        Statut::Invariant("I1", "transaction pending ; pré-vol R3"),
-    ),
-    (
-        "kesh-api/src/routes/reconciliation.rs",
-        "post_split_once",
-        Statut::Invariant("I1", "transaction pending ; pré-vol R4"),
     ),
     (
         "kesh-api/src/routes/reconciliation.rs",
@@ -297,20 +282,12 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
         ),
     ),
     (
-        // Story 29-8 (#670) — le rattachement d'une transaction à un règlement.
+        // Story 29-8 (#670) et Story v017-3a (#671) — le lien des deux
+        // rattachements, à un règlement ou à une écriture déjà passée (#1516).
         "kesh-db/src/repositories/reconciliation_link.rs",
-        "link_in_tx",
+        "write_link",
         Statut::Gardee(
-            "pré-vol (link_preflight) et bank_accounts::ensure_open_in_tx après le verrou de l'écriture, étape 4.3",
-        ),
-    ),
-    (
-        // Story v017-3a (#671) — le rattachement d'une transaction à une écriture
-        // déjà passée.
-        "kesh-db/src/repositories/reconciliation_link.rs",
-        "link_entry_in_tx",
-        Statut::Gardee(
-            "pré-vol (link_preflight) et bank_accounts::ensure_open_in_tx après le verrou de l'écriture, étape 4.3",
+            "par ses deux appelants, link_in_tx et link_entry_in_tx : pré-vol (link_preflight) et bank_accounts::ensure_open_in_tx après le verrou de l'écriture, étape 4.3",
         ),
     ),
     // --- kesh-db : lots de paiement -------------------------------------
@@ -652,7 +629,10 @@ fn every_bank_account_writer_is_classified() {
     // #2015 : 50 → 52 — le classeur commun voit `INSERT` sans `INTO`, donc aussi les deux
     // messages d'invariant « … après INSERT bank_accounts » et « … après INSERT
     // bank_imports », dans des fonctions déjà classées ; aucun écrivain neuf.
-    assert_eq!(sites.len(), 52, "sites vus :\n{}", detail.join("\n"));
+    // #1515, #1516 : 52 → 48 — l'éclatement, le geste manuel et l'éclatement
+    // unitaire passent par `mark_reconciled_in_tx`, et les deux rattachements
+    // partagent `write_link` ; aucun écrivain neuf.
+    assert_eq!(sites.len(), 48, "sites vus :\n{}", detail.join("\n"));
 }
 
 /// Second inventaire (AC8, C-28-4-22) — chaque appelant du créateur de
