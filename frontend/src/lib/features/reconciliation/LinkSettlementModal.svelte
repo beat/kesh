@@ -62,13 +62,15 @@
 		open: boolean;
 		onOpenChange: (v: boolean) => void;
 		proposal: LinkTarget | null;
+		/** #1038 — la réserve de la liste (`sharedLedgerNotice`), redite sous une écriture de virement. */
+		sharedLedgerText?: string | null;
 		onSuccess: () => void;
 	};
 
 	/** Le choix de l'utilisateur : un règlement (29-8) ou une écriture (v017-3a), jamais deux. */
 	type Choice = { kind: 'settlement'; id: number } | { kind: 'entry'; id: number } | null;
 
-	let { open, onOpenChange, proposal, onSuccess }: Props = $props();
+	let { open, onOpenChange, proposal, sharedLedgerText = null, onSuccess }: Props = $props();
 
 	let candidates = $state<LinkCandidate[]>([]);
 	let entries = $state<EntryCandidate[]>([]);
@@ -401,6 +403,14 @@
 						'Cette écriture est celle d’un virement, déjà rapprochée de l’autre côté sur un autre de vos comptes bancaires : la transaction s’y rattache aussi, sans seconde écriture. Aujourd’hui, annuler ce rattachement ne retirerait que son lien ; l’écriture resterait celle de l’autre côté. Si l’autre côté est annulé d’abord, ce rattachement devient le dernier : son annulation contre-passerait l’écriture, et un exercice clôturé l’empêcherait.',
 					)}
 				</p>
+				{#if sharedLedgerText}
+					<p
+						class="mt-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm"
+						data-testid="link-shared-ledger"
+					>
+						{sharedLedgerText}
+					</p>
+				{/if}
 			{:else if selectedEntry && selectedEntry.cancelBlockedBy === null}
 				<p class="mt-2 text-sm" data-testid="entry-cancel-today">
 					{i18nMsg(

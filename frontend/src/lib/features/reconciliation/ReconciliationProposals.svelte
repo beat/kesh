@@ -1569,6 +1569,7 @@
 				}
 			}}
 			proposal={linkProposal}
+			sharedLedgerText={linkProposal ? sharedLedgerNotice(linkProposal, bankLedgerShared) : null}
 			onSuccess={onLinkSuccess}
 		/>
 
