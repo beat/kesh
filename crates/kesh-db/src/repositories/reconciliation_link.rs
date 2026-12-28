@@ -985,6 +985,32 @@ const ENTRY_NOT_REVERSED_NOR_SETTLEMENT: &str = "e.reverses_entry_id IS NULL \
                         AND s.settlement_type = 'bank_transfer' \
                         AND s.settlement_bank_account_id = ?)";
 
+/// Le texte `sql` d'[`entry_sql`] et ses valeurs, dans l'ordre de ses `?` (test
+/// `chaque_point_d_interrogation_a_sa_valeur`, #1573).
+fn entry_query<'q>(
+    sql: &'q str,
+    company_id: i64,
+    t: &'q BankTransaction,
+    bank_ledger_account_id: i64,
+    mode: EntrySqlMode,
+) -> sqlx::query::QueryAs<'q, MySql, EntryCandidateRow, sqlx::mysql::MySqlArguments> {
+    let q = sqlx::query_as::<_, EntryCandidateRow>(sql)
+        .bind(payment_date(t))
+        .bind(bank_ledger_account_id)
+        .bind(company_id)
+        .bind(t.amount)
+        // Condition 4 (`linkable_side`) : compte, devise, devise ; puis
+        // condition 6 : compte.
+        .bind(t.bank_account_id)
+        .bind(&t.currency)
+        .bind(&t.currency)
+        .bind(t.bank_account_id);
+    match mode {
+        EntrySqlMode::One(id) => q.bind(id),
+        _ => q,
+    }
+}
+
 /// Exécute [`entry_sql`] pour `t`, dans le mode demandé (l'écriture de
 /// [`EntrySqlMode::One`] est portée par la variante), le mouvement compté
 /// dans la devise `ledger_currency` du compte du grand livre.
@@ -1000,20 +1026,7 @@ where
     E: sqlx::Executor<'e, Database = MySql>,
 {
     let sql = entry_sql(mode, MovementKind::of(ledger_currency));
-    let mut q = sqlx::query_as::<_, EntryCandidateRow>(&sql)
-        .bind(payment_date(t))
-        .bind(bank_ledger_account_id)
-        .bind(company_id)
-        .bind(t.amount)
-        // Condition 4 (`linkable_side`) : compte, devise, devise ; puis
-        // condition 6 : compte.
-        .bind(t.bank_account_id)
-        .bind(&t.currency)
-        .bind(&t.currency)
-        .bind(t.bank_account_id);
-    if let EntrySqlMode::One(id) = mode {
-        q = q.bind(id);
-    }
+    let q = entry_query(&sql, company_id, t, bank_ledger_account_id, mode);
     let rows = q.fetch_all(executor).await.map_err(map_db_error)?;
     Ok(rows.into_iter().map(EntryCandidate::from).collect())
 }
@@ -1479,6 +1492,76 @@ impl PageEntryRow {
     }
 }
 
+/// Le texte de la lecture par page ([`page_entry_rows`]) pour `amounts`
+/// montants.
+fn page_entry_sql(amounts: usize, kind: MovementKind, usage: PageUse) -> String {
+    let placeholders = vec!["?"; amounts].join(", ");
+    let (candidate, linked, provider_linked, having) = match usage {
+        PageUse::All => (linkable_side(), HAS_LINK, PROVIDER_LINK, ""),
+        PageUse::Posted => (
+            "0".to_string(),
+            "0",
+            "0",
+            "HAVING posted <> 0 OR own_linked = 0",
+        ),
+    };
+    format!(
+        "SELECT e.id, e.entry_date, e.description, m.movement, \
+                CAST(({candidate}) AS SIGNED) AS candidate, \
+                CAST({linked} AS SIGNED) AS linked, \
+                CAST({} AS SIGNED) AS posted, \
+                CAST(EXISTS (SELECT 1 FROM bank_transactions bt \
+                              WHERE bt.matched_entry_id = e.id \
+                                AND bt.bank_account_id + 0 = ?) AS SIGNED) AS own_linked, \
+                CAST({provider_linked} AS SIGNED) AS provider_linked \
+         {} \
+         WHERE e.company_id = ? \
+           AND m.movement IN ({placeholders}) \
+           AND {ENTRY_NOT_REVERSED_NOR_SETTLEMENT} \
+         {having} \
+         ORDER BY e.id",
+        posted_elsewhere_side(),
+        entry_movements(kind),
+    )
+}
+
+/// Le texte `sql` de [`page_entry_sql`] et ses valeurs, dans l'ordre de ses `?`
+/// (test `chaque_point_d_interrogation_a_sa_valeur`, #1573).
+fn page_entry_query<'q>(
+    sql: &'q str,
+    company_id: i64,
+    bank_account_id: i64,
+    bank_ledger_account_id: i64,
+    ledger_currency: &'q str,
+    amounts: &[Decimal],
+    usage: PageUse,
+) -> sqlx::query::QueryAs<'q, MySql, PageEntrySqlRow, sqlx::mysql::MySqlArguments> {
+    // Ordre des `?` dans le texte : condition 4, si elle est lue (compte
+    // bancaire, devise,
+    // devise — la devise des transactions de la page, celle du compte du grand
+    // livre après la condition 1), le lien à l'autre côté (les trois mêmes),
+    // le lien au compte de la page (compte bancaire), `entry_movements` (grand
+    // livre), société, montants, condition 6 (compte bancaire).
+    let mut q = sqlx::query_as::<_, PageEntrySqlRow>(sql);
+    if usage == PageUse::All {
+        q = q
+            .bind(bank_account_id)
+            .bind(ledger_currency)
+            .bind(ledger_currency);
+    }
+    q = q
+        .bind(bank_account_id)
+        .bind(ledger_currency)
+        .bind(ledger_currency)
+        .bind(bank_account_id)
+        .bind(bank_ledger_account_id)
+        .bind(company_id);
+    for amount in amounts {
+        q = q.bind(*amount);
+    }
+    q.bind(bank_account_id)
+}
+
 /// Les écritures dont `M` égale l'un des montants `amounts` (conditions 2, 3,
 /// 5, 6), avec, en colonnes, la condition 4 de la liste ([`linkable_side`]),
 /// le lien existant ([`HAS_LINK`]), le lien à l'autre côté
@@ -1508,62 +1591,19 @@ async fn page_entry_rows<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    let placeholders = vec!["?"; amounts.len()].join(", ");
-    let (candidate, linked, provider_linked, having) = match usage {
-        PageUse::All => (linkable_side(), HAS_LINK, PROVIDER_LINK, ""),
-        PageUse::Posted => (
-            "0".to_string(),
-            "0",
-            "0",
-            "HAVING posted <> 0 OR own_linked = 0",
-        ),
-    };
-    let sql = format!(
-        "SELECT e.id, e.entry_date, e.description, m.movement, \
-                CAST(({candidate}) AS SIGNED) AS candidate, \
-                CAST({linked} AS SIGNED) AS linked, \
-                CAST({} AS SIGNED) AS posted, \
-                CAST(EXISTS (SELECT 1 FROM bank_transactions bt \
-                              WHERE bt.matched_entry_id = e.id \
-                                AND bt.bank_account_id + 0 = ?) AS SIGNED) AS own_linked, \
-                CAST({provider_linked} AS SIGNED) AS provider_linked \
-         {} \
-         WHERE e.company_id = ? \
-           AND m.movement IN ({placeholders}) \
-           AND {ENTRY_NOT_REVERSED_NOR_SETTLEMENT} \
-         {having} \
-         ORDER BY e.id",
-        posted_elsewhere_side(),
-        entry_movements(MovementKind::of(ledger_currency)),
-    );
-    // Ordre des `?` dans le texte : condition 4, si elle est lue (compte
-    // bancaire, devise,
-    // devise — la devise des transactions de la page, celle du compte du grand
-    // livre après la condition 1), le lien à l'autre côté (les trois mêmes),
-    // le lien au compte de la page (compte bancaire), `entry_movements` (grand
-    // livre), société, montants, condition 6 (compte bancaire).
-    let mut q = sqlx::query_as::<_, PageEntrySqlRow>(&sql);
-    if usage == PageUse::All {
-        q = q
-            .bind(bank_account_id)
-            .bind(ledger_currency)
-            .bind(ledger_currency);
-    }
-    q = q
-        .bind(bank_account_id)
-        .bind(ledger_currency)
-        .bind(ledger_currency)
-        .bind(bank_account_id)
-        .bind(bank_ledger_account_id)
-        .bind(company_id);
-    for amount in amounts {
-        q = q.bind(*amount);
-    }
-    let rows = q
-        .bind(bank_account_id)
-        .fetch_all(executor)
-        .await
-        .map_err(map_db_error)?;
+    let sql = page_entry_sql(amounts.len(), MovementKind::of(ledger_currency), usage);
+    let rows = page_entry_query(
+        &sql,
+        company_id,
+        bank_account_id,
+        bank_ledger_account_id,
+        ledger_currency,
+        amounts,
+        usage,
+    )
+    .fetch_all(executor)
+    .await
+    .map_err(map_db_error)?;
     Ok(rows
         .into_iter()
         .map(|r| PageEntryRow {
@@ -2475,6 +2515,43 @@ mod tests {
         );
         assert!(p.contains("s2.company_id = bt.company_id"));
         assert!(p.contains("s2.journal_entry_id = bt.matched_entry_id"));
+    }
+
+    /// #1573 — autant de valeurs liées que de `?` dans le texte, pour chaque
+    /// mode, genre de mouvement et usage : un `?` ajouté sans sa valeur (ou
+    /// l'inverse) échoue ici, sans base. L'ordre des valeurs, lui, n'est
+    /// vérifié que par les tests contre la base.
+    #[test]
+    fn chaque_point_d_interrogation_a_sa_valeur() {
+        use sqlx::{Arguments, Execute};
+        let t = tx("100.00", "EUR");
+        for kind in [MovementKind::Chf, MovementKind::Foreign] {
+            for mode in [
+                EntrySqlMode::List,
+                EntrySqlMode::One(7),
+                EntrySqlMode::MatchedElsewhere,
+                EntrySqlMode::PostedByProvider,
+            ] {
+                let sql = entry_sql(mode, kind);
+                let liees = entry_query(&sql, 1, &t, 2, mode)
+                    .take_arguments()
+                    .unwrap()
+                    .unwrap()
+                    .len();
+                assert_eq!(sql.matches('?').count(), liees, "{sql}");
+            }
+            for usage in [PageUse::All, PageUse::Posted] {
+                for montants in [vec![t.amount], vec![t.amount; 3]] {
+                    let sql = page_entry_sql(montants.len(), kind, usage);
+                    let liees = page_entry_query(&sql, 1, 2, 3, "EUR", &montants, usage)
+                        .take_arguments()
+                        .unwrap()
+                        .unwrap()
+                        .len();
+                    assert_eq!(sql.matches('?').count(), liees, "{sql}");
+                }
+            }
+        }
     }
 
     /// #1043 (a) — la lecture des critères ne dépend pas de la mise en forme :
