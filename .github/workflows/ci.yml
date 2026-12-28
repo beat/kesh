@@ -322,6 +322,11 @@ jobs:
         # -j1 : serialize test binaries to avoid SQLx PoolTimedOut across binaries.
         run: cargo test --workspace -j1 -- --test-threads=1
 
+      # #2144 — les tests qui lisent un PDF avec pdfium, ignorés par l'étape ci-dessus :
+      # la bibliothèque du Dockerfile, à son empreinte. Rien ne se recompile.
+      - name: Tests pdfium (lecture des PDF)
+        run: bash scripts/tests-pdfium.sh
+
       - name: Job summary
         if: always()
         run: |

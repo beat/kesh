@@ -456,6 +456,44 @@ mod tests {
         assert_eq!(borner_texte("aé".into(), 2), "a");
     }
 
+    /// Les pages lues d'un PDF de portail proposent la référence fictive et `montant`.
+    fn verifier_la_proposition(pages: Vec<String>, montant: rust_decimal::Decimal) {
+        use kesh_core::accounting::vat_payment::{
+            BaseDeComparaison, Comparaison, LecturePiece, StatutProposition, proposer,
+        };
+        let p = proposer(
+            &[LecturePiece {
+                document_id: 1,
+                qr: None,
+                pages,
+            }],
+            &[],
+            &Comparaison {
+                basis: BaseDeComparaison::Return,
+                computed_amount_due: montant,
+                period_total: None,
+                instalments_paid: None,
+            },
+        );
+        assert_eq!(p.reference.status, StatutProposition::Proposed);
+        assert_eq!(p.reference.value.unwrap().as_str(), "RF18539007547034");
+        assert_eq!(p.montant.value, Some(montant));
+    }
+
+    /// #2146 — la pièce fictive des tests de bout en bout
+    /// (`vat-return-settlement.spec.ts`) se lit, et propose ce que la spec attend.
+    #[test]
+    #[ignore = "nécessite libpdfium.so (scripts/tests-pdfium.sh)"]
+    fn t17b_la_piece_de_portail_des_e2e_se_lit() {
+        let chemin = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../frontend/tests/e2e/fixtures/portail-tva-fictif.pdf"
+        );
+        let pdf = std::fs::read(chemin).expect("fixture lue");
+        let pages = extract_text_from_pdf_bytes(&pdf, 5).expect("texte lu");
+        verifier_la_proposition(pages, dec!(64.80));
+    }
+
     /// T17 (Story tva4b-3) — un PDF synthétique de trois pages : des chiffres
     /// fictifs en pages 1 et 3, la partie paiement en page 2 ; son texte lu par
     /// pdfium, puis proposé de bout en bout. Aucune donnée réelle. Le montant de
@@ -464,15 +502,11 @@ mod tests {
     /// avant d'être proposée. Les blancs insécables (U+00A0, U+202F) ne sont
     /// **pas** exercés ici : la police intégrée de printpdf (WinAnsi) les
     /// supprime à l'écriture (revue de code P3, M1) ; leur lecture est couverte
-    /// par les tests unitaires de `montants_du_texte`. Joué en local avec la
-    /// bibliothèque (`cargo test -p kesh-api --lib qr_decode::tests::t17
-    /// -- --ignored`, `LD_LIBRARY_PATH` vers libpdfium).
+    /// par les tests unitaires de `montants_du_texte`. Joué par
+    /// `scripts/tests-pdfium.sh`, en CI et en local (#2144).
     #[test]
     #[ignore = "nécessite libpdfium.so (bundlé image Docker, absent hôte CI)"]
     fn t17_texte_du_pdf_du_portail_propose_de_bout_en_bout() {
-        use kesh_core::accounting::vat_payment::{
-            BaseDeComparaison, Comparaison, LecturePiece, StatutProposition, proposer,
-        };
         use printpdf::{BuiltinFont, Mm, PdfDocument};
         for montant in ["1'234.55", "1 234.55"] {
             let (doc, p1, l1) = PdfDocument::new("Portail fictif", Mm(210.0), Mm(297.0), "1");
@@ -509,31 +543,7 @@ mod tests {
                 "le séparateur attendu manque au texte lu : {montant:?} dans {:?}",
                 pages[1]
             );
-            let p = proposer(
-                &[LecturePiece {
-                    document_id: 1,
-                    qr: None,
-                    pages,
-                }],
-                &[],
-                &Comparaison {
-                    basis: BaseDeComparaison::Return,
-                    computed_amount_due: dec!(1234.55),
-                    period_total: None,
-                    instalments_paid: None,
-                },
-            );
-            assert_eq!(
-                p.reference.status,
-                StatutProposition::Proposed,
-                "{montant:?}"
-            );
-            assert_eq!(
-                p.reference.value.unwrap().as_str(),
-                "RF18539007547034",
-                "{montant:?}"
-            );
-            assert_eq!(p.montant.value, Some(dec!(1234.55)), "{montant:?}");
+            verifier_la_proposition(pages, dec!(1234.55));
         }
     }
 
