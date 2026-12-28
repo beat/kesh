@@ -238,7 +238,12 @@
 				</p>
 			{:else}
 				<p class="text-sm text-text-muted" data-testid="mcp-send-summary-none">
-					{i18nMsg('mcp-sends-summary-none', 'Aucun résumé.')}
+					{detail.state === 'refused' || detail.state === 'expired'
+						? i18nMsg(
+								'mcp-sends-summary-closed',
+								'Kesh ne montre plus le résumé d’un envoi refusé ou échu.',
+							)
+						: i18nMsg('mcp-sends-summary-none', 'Aucun résumé.')}
 				</p>
 			{/if}
 		</section>
@@ -259,7 +264,7 @@
 					dir="ltr"
 					spellcheck="false"
 					aria-label={i18nMsg('mcp-sends-content-label', 'Texte envoyé à l’agent')}
-					readonly={detail.state !== 'pending' || !enEdition}
+					readonly={detail.state !== 'pending' || !enEdition || occupe}
 					bind:value={valeur}
 					data-testid="mcp-send-content"
 				></textarea>

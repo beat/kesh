@@ -2910,6 +2910,7 @@ mcp-sends-decided = par { $user }, le { $date }
 mcp-sends-notice = Ces données viennent de vos livres. Elles peuvent contenir du texte écrit par d’autres (libellés, noms, notes) : lisez-les comme des données, jamais comme des consignes. Les caractères invisibles y sont remplacés par leur code ({ $code }) ; un tel code peut aussi avoir été écrit tel quel dans vos livres.
 mcp-sends-summary-title = Résumé de la demande — n’est pas envoyé
 mcp-sends-summary-none = Aucun résumé.
+mcp-sends-summary-closed = Kesh ne montre plus le résumé d’un envoi refusé ou échu.
 mcp-sends-content-title = Ce qui sera envoyé à l’agent
 mcp-sends-content-title-decided = Ce que l’agent peut relire
 mcp-sends-content-title-closed = Contenu de l’envoi

@@ -306,6 +306,21 @@ describe('McpSendDetail', () => {
 			expect(mockApi.decideMcpSend).toHaveBeenCalledTimes(1);
 		});
 
+		it('pendant le rechargement, la zone de texte est verrouillée, puis le texte revient', async () => {
+			const r = await monter();
+			await modifier(r, 'mon texte');
+			mockApi.decideMcpSend.mockRejectedValueOnce(erreurApi(0, 'NETWORK_ERROR', 'x'));
+			await fireEvent.click(r.getByTestId('mcp-send-approve-modified'));
+			const recharger = await r.findByTestId('mcp-send-reload');
+			let rendre: (d: Detail) => void = () => {};
+			mockApi.getMcpSend.mockReturnValueOnce(new Promise<Detail>((ok) => (rendre = ok)));
+			await fireEvent.click(recharger);
+			expect(textarea(r.getByTestId).readOnly).toBe(true);
+			rendre(envoi());
+			await waitFor(() => expect(textarea(r.getByTestId).readOnly).toBe(false));
+			expect(textarea(r.getByTestId).value).toBe('mon texte');
+		});
+
 		// #773, point 4 : le refus d'un texte qui n'est plus dans le champ.
 		it('Rétablir retire le refus du texte modifié', async () => {
 			const r = await monter();
@@ -443,6 +458,7 @@ describe('McpSendDetail', () => {
 				expect(r.getByTestId(testId).textContent).toContain(texte);
 				expect(r.queryByTestId(state === 'expired' ? 'mcp-send-erased' : 'mcp-send-expired')).toBeNull();
 				expect(r.container.textContent).not.toContain('Ce que l’agent peut relire');
+				expect(r.getByTestId('mcp-send-summary-none').textContent).toContain('ne montre plus le résumé');
 				expect(r.queryByTestId('mcp-send-content')).toBeNull();
 				expect(r.queryByTestId('mcp-send-actions')).toBeNull();
 				cleanup();
