@@ -8,7 +8,7 @@ rien n'emploie le compte. La recherche est celle de l'ouverture : la page la lan
 	import { Notice } from '$lib/components/ui/notice';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import type { AccountUsages } from './account-usages';
-	import { activeUsageLines, closedBankLine, incompleteLine } from './account-usage-lines';
+	import { activeUsageLines, closedBankLine, effectLine, incompleteLine } from './account-usage-lines';
 
 	let { search }: { search: Promise<AccountUsages> } = $props();
 </script>
@@ -29,7 +29,7 @@ rien n'emploie le compte. La recherche est celle de l'ouverture : la page la lan
 						<span class="block" data-testid={`account-archive-usages-${line.kind}`}>{line.text}</span>
 					{/each}
 					<span class="block" data-testid="account-archive-usages-effect">
-						{i18nMsg('accounts-archive-usages-effect', 'Choisissez-y un autre compte : toute écriture sur un compte archivé est refusée.')}
+						{effectLine()}
 					</span>
 				{/if}
 				{#if closed}

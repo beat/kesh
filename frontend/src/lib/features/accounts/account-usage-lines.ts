@@ -60,6 +60,14 @@ export function closedBankLine(usages: AccountUsages): UsageLine | null {
 	};
 }
 
+/** Le conseil qui suit les emplois à changer. */
+export function effectLine(): string {
+	return i18nMsg(
+		'accounts-archive-usages-effect',
+		'Choisissez-y un autre compte : toute écriture sur un compte archivé est refusée.',
+	);
+}
+
 /** Le texte d'une recherche dont une lecture a échoué. */
 export function incompleteLine(): string {
 	return i18nMsg(
@@ -70,8 +78,10 @@ export function incompleteLine(): string {
 
 /** Tout ce que la recherche a trouvé, en un texte ; vide s'il n'y a rien à dire. */
 export function usagesText(usages: AccountUsages): string {
+	const active = activeUsageLines(usages);
 	return [
-		...activeUsageLines(usages).map((l) => `${l.text}.`),
+		...active.map((l) => `${l.text}.`),
+		active.length > 0 ? effectLine() : '',
 		closedBankLine(usages)?.text ?? '',
 		usages.incomplete ? incompleteLine() : '',
 	]

@@ -2076,8 +2076,8 @@ const ATTENDU = {
 	// + 1, le conflit de version à l'acceptation d'une revue (#1541) = **6760**.
 	// Story 123-6 : les avis d'archivage, de type et de format = **6774**, relevé par la garde.
 	// Relecture P1 de la Story 123-6 : la recherche en cours, les exercices illisibles = **6776**.
-	// Passe ciblée de la même story : les comptes clos, le message d'après l'archivage = **6778**, relevé par la garde.
-	sitesTotal: 6778,
+	// Passe ciblée de la même story : les comptes clos, le message d'après l'archivage = **6778**, puis le titre affirmatif de ce message = **6779**.
+	sitesTotal: 6779,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

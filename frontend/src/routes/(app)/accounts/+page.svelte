@@ -44,8 +44,8 @@
 	import AccountCurrencyFields from '$lib/features/accounts/AccountCurrencyFields.svelte';
 	import AccountArchiveUsages from '$lib/features/accounts/AccountArchiveUsages.svelte';
 	import { loadAccountUsages, type AccountUsages } from '$lib/features/accounts/account-usages';
-	import { usagesText } from '$lib/features/accounts/account-usage-lines';
-	import { notifyWarning } from '$lib/shared/utils/notify';
+	import { activeUsageLines, closedBankLine, usagesText } from '$lib/features/accounts/account-usage-lines';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import AccountRetypeNotice from '$lib/features/accounts/AccountRetypeNotice.svelte';
 	import AccountMirrorField from '$lib/features/accounts/AccountMirrorField.svelte';
 	import {
@@ -596,13 +596,19 @@
 		}
 	}
 
-	/** L'archivage est parti avant la fin de la recherche : ce qu'elle a trouvé se dit après. */
+	/**
+	 * L'archivage est parti avant la fin de la recherche : ce qu'elle a trouvé se dit après. Le message
+	 * reste jusqu'à sa fermeture : la fenêtre d'un compte archivé ne se rouvre pas.
+	 */
 	function announceUsages(number: string, usages: AccountUsages) {
 		const text = usagesText(usages);
 		if (text === '') return;
-		notifyWarning(
-			i18nMsg('accounts-archive-usages-late', 'Le compte { $number }, archivé, est peut-être encore employé', { number }),
-			text,
+		const found = activeUsageLines(usages).length > 0 || closedBankLine(usages) !== null;
+		toast.warning(
+			found
+				? i18nMsg('accounts-archive-usages-late-found', 'Le compte { $number }, archivé, est encore employé', { number })
+				: i18nMsg('accounts-archive-usages-late', 'Le compte { $number }, archivé, est peut-être encore employé', { number }),
+			{ description: text, duration: Number.POSITIVE_INFINITY, closeButton: true },
 		);
 	}
 
@@ -626,8 +632,12 @@
 			if (archiveTarget?.id === target.id) archiveOpen = false;
 			await loadAccounts();
 		} catch (err) {
-			// La réponse d'une fenêtre refermée : rien n'est archivé, rien à dire dans celle d'un autre.
-			if (opening !== archiveOpening) return;
+			// La fenêtre est refermée, ou rouverte pour un autre compte : rien à y dire. Un refus n'a rien
+			// archivé ; sans réponse sûre, le compte l'est peut-être : la liste relue le montre.
+			if (opening !== archiveOpening || !archiveOpen) {
+				if (isSettlementOutcomeUnknown(err)) await loadAccounts();
+				return;
+			}
 			if (isApiError(err)) {
 				if (err.code === 'ACCOUNT_DESIGNATED_IN_SETTINGS') {
 					// Une question à poser, non une erreur : le dialogue reste ouvert. `details`

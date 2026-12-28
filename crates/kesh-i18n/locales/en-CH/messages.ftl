@@ -325,6 +325,7 @@ accounts-archive-usages-products = Products: { $names }
 accounts-archive-usages-more = { $names } and { $count } more
 accounts-archive-usages-effect = Choose another account there: any entry on an archived account is refused.
 accounts-archive-usages-late = Account { $number }, now archived, may still be in use
+accounts-archive-usages-late-found = Account { $number }, now archived, is still in use
 accounts-archive-usages-incomplete = Kesh could not read all the products, reconciliation rules and bank accounts: this account may still be used there.
 accounts-retype-designated = The invoicing settings designate this account: { $settings }. With this type, Kesh may refuse the documents and payments that use it. Designate another account there, or keep the type.
 accounts-retype-unknown = Kesh could not read the invoicing settings: they may designate this account.

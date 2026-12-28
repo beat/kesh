@@ -73,6 +73,16 @@ Sur `fb3e0b29a` : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW, vérifiés au code et cor
 
 Essais : **rouge** sans les correctifs, 8 échecs sur 157, les tests neufs ou modifiés. **Vert** : 735 sur 736 (51 fichiers) ; le dernier était le compteur des clés (6776 → 6778), mis à jour puis rejoué seul : 11 verts sur 11. `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert.
 
+## Seconde passe ciblée
+
+Sur `411b9d48d` : rien au-dessus de LOW, 3 LOW corrigés.
+
+- **D1** : si l'archivage reste sans réponse sûre alors que sa fenêtre est refermée ou rouverte pour un autre compte, la liste est relue : elle montre si le compte est archivé.
+- **D2** : le message d'après l'archivage reste jusqu'à sa fermeture. Son titre est affirmatif quand des emplois sont trouvés, et il reprend le conseil d'y choisir un autre compte.
+- **D3** : tests ajoutés, archivage refusé pendant la recherche, et refus d'un premier compte (miroir, version) après l'ouverture d'un second. Ils passaient déjà : ils gardent un code juste.
+
+Essais : **rouge** sans le correctif de la page, 2 échecs (D1, D2) ; **vert**, 800 sur 800 (52 fichiers). `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert.
+
 ## Notes de version
 
 - Plan comptable : avant d'archiver un compte, Kesh nomme les comptes bancaires, les règles d'affectation et les articles qui l'emploient encore ; si l'archivage part avant la fin de la recherche, un message le dit ensuite. Un compte bancaire clos est signalé à part.

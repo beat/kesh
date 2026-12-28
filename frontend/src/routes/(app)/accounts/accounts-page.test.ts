@@ -1118,7 +1118,29 @@ describe('archivage — emplois du compte hors des paramètres', () => {
 			unmount();
 		}
 		expect(vi.mocked(toast.warning).mock.calls[0][0]).toContain('6500');
-		expect(vi.mocked(toast.warning).mock.calls[0][1]?.description).toContain("Règles d'affectation : Loyer");
+		expect(vi.mocked(toast.warning).mock.calls[0][0]).toContain('est encore employé');
+		const options = vi.mocked(toast.warning).mock.calls[0][1];
+		expect(options?.description).toContain("Règles d'affectation : Loyer. Choisissez-y un autre compte");
+		expect(options).toMatchObject({ duration: Number.POSITIVE_INFINITY, closeButton: true });
+	});
+
+	it('refusé pendant la recherche : aucun message d’emplois ; recherche incomplète : « peut-être »', async () => {
+		vi.mocked(toast.warning).mockClear();
+		let finir: (u: unknown) => void = () => {};
+		emplois.load.mockReturnValue(new Promise((r) => (finir = r)));
+		archiveAccountMock.mockRejectedValueOnce({ code: 'INTERNAL', message: 'Panne', status: 500 });
+		await open();
+		await fireEvent.click(await screen.findByTestId('account-archive-dialog-confirm'));
+		await screen.findByTestId('account-archive-error');
+		// La seconde tentative réussit, la recherche court toujours : un seul message, celui du succès.
+		archiveAccountMock.mockResolvedValueOnce(account({ active: false }));
+		await fireEvent.click(screen.getByTestId('account-archive-dialog-confirm'));
+		await waitFor(() => expect(screen.queryByTestId('account-archive-dialog-confirm')).toBeNull());
+		finir({ ...aucun, incomplete: true });
+		await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(toast.warning).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(toast.warning).mock.calls[0][0]).toContain('est peut-être encore employé');
 	});
 
 	// Annuler reste actif pendant l'envoi : la réponse de 6500 ne doit rien changer à la fenêtre de 6510.
@@ -1149,6 +1171,20 @@ describe('archivage — emplois du compte hors des paramètres', () => {
 			archiveAccountMock.mockResolvedValueOnce(account({ id: 43, active: false }));
 			await fireEvent.click(screen.getByTestId('account-archive-dialog-confirm'));
 			await waitFor(() => expect(archiveAccountMock).toHaveBeenLastCalledWith(43, { version: 1 }));
+		});
+
+		it.each([
+			['compte miroir', { code: 'ACCOUNT_IS_MIRROR', message: 'x', status: 409 }, 0],
+			['version', { code: 'OPTIMISTIC_LOCK_CONFLICT', message: 'x', status: 409 }, 0],
+			['délai dépassé : la liste relue', { code: 'TIMEOUT', message: 'x', status: 0 }, 1],
+		])('refus ou silence du premier (%s) : rien dans la fenêtre du second', async (_cas, err, relectures) => {
+			const { non } = await versAutreCompte();
+			const avant = fetchAccountsMock.mock.calls.length;
+			non(err);
+			await actif();
+			expect(screen.queryByTestId('account-archive-error')).toBeNull();
+			expect(screen.queryByText('x')).toBeNull();
+			expect(fetchAccountsMock.mock.calls.length - avant).toBe(relectures);
 		});
 
 		it('le succès du premier ne ferme pas la fenêtre du second', async () => {

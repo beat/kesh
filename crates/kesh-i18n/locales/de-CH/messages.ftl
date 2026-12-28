@@ -325,6 +325,7 @@ accounts-archive-usages-products = Artikel: { $names }
 accounts-archive-usages-more = { $names } und { $count } weitere
 accounts-archive-usages-effect = Wählen Sie dort ein anderes Konto: Jede Buchung auf ein archiviertes Konto wird abgelehnt.
 accounts-archive-usages-late = Das archivierte Konto { $number } wird vielleicht noch verwendet
+accounts-archive-usages-late-found = Das archivierte Konto { $number } wird noch verwendet
 accounts-archive-usages-incomplete = Kesh konnte nicht alle Artikel, Zuordnungsregeln und Bankkonten lesen: Dieses Konto wird dort vielleicht noch verwendet.
 accounts-retype-designated = Dieses Konto ist in den Rechnungseinstellungen festgelegt: { $settings }. Mit diesem Kontotyp kann Kesh die Belege und Zahlungen ablehnen, die es verwenden. Legen Sie dort ein anderes Konto fest oder behalten Sie den Kontotyp bei.
 accounts-retype-unknown = Kesh konnte die Rechnungseinstellungen nicht lesen: Dieses Konto ist dort vielleicht festgelegt.

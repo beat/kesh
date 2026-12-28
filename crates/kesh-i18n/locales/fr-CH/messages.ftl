@@ -325,6 +325,7 @@ accounts-archive-usages-products = Articles : { $names }
 accounts-archive-usages-more = { $names } et { $count } de plus
 accounts-archive-usages-effect = Choisissez-y un autre compte : toute écriture sur un compte archivé est refusée.
 accounts-archive-usages-late = Le compte { $number }, archivé, est peut-être encore employé
+accounts-archive-usages-late-found = Le compte { $number }, archivé, est encore employé
 accounts-archive-usages-incomplete = Kesh n'a pas pu lire tous les articles, règles d'affectation et comptes bancaires : ce compte y sert peut-être encore.
 accounts-retype-designated = Les paramètres de facturation désignent ce compte : { $settings }. Avec ce type, Kesh peut refuser les pièces et les règlements qui l’emploient. Désignez-y un autre compte, ou gardez le type.
 accounts-retype-unknown = Kesh n'a pas pu lire les paramètres de facturation : ils désignent peut-être ce compte.
