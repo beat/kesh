@@ -3814,3 +3814,102 @@ async fn s1493_compte_de_frais_change_pendant_l_acceptation(pool: MySqlPool) {
     assert_eq!(ctx.ecritures().await, avant);
     assert_eq!(ctx.etat(t).await, ("pending".into(), None));
 }
+
+/// #1477 — une seconde vente de même identifiant, passée après la revue, périme
+/// le rattachement (la revue la dirait `ambiguous_sale`) ; une vente qui ne
+/// compte pas (contre-passée) ne le périme pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1477_seconde_vente_apres_la_revue_perime_le_rattachement(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let ventes = ctx.ventes().await;
+    let tx_6f = ctx.tx("0TEST00000000006F").await;
+    let v = proposition(&ctx.revue().await, tx_6f);
+    assert_eq!(v["type"], "link_entry", "{v}");
+    let seconde = ctx
+        .vente(
+            "2020-02-15",
+            "Commande 1002 bis TXN 0TEST00000000006F",
+            ctx.chf,
+            "10.00",
+            None,
+        )
+        .await;
+    let (s, b) = ctx.accepter(vec![v.clone()]).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["accepted"], json!([]), "⛔ vente ambiguë : {b}");
+    assert_eq!(
+        b["failed"][0]["errorCode"], "PROVIDER_PROPOSAL_STALE",
+        "{b}"
+    );
+    assert_eq!(b["failed"][0]["details"]["reason"], "entry_changed", "{b}");
+    assert_eq!(ctx.etat(tx_6f).await, ("pending".into(), None));
+
+    // La seconde contre-passée : une seule vente porte l'identifiant.
+    sqlx::query(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description, reverses_entry_id) \
+         SELECT company_id, fiscal_year_id, 999998, entry_date, journal, description, id \
+         FROM journal_entries WHERE id = ?",
+    )
+    .bind(seconde)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    assert_eq!(
+        ctx.etat(tx_6f).await,
+        ("reconciled".into(), Some(ventes["6F"]))
+    );
+}
+
+/// #1477 — un second partenaire possible, arrivé après la revue, périme la
+/// conversion ; hors de l'exercice revu, il ne compte pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1477_second_partenaire_apres_la_revue_perime_la_conversion(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (s, b) = ctx.importer(&fichier_conversion_chf()).await;
+    assert_eq!(s, 201, "{b}");
+    let chf = ctx.tx("0TESTCONVCHF00001").await;
+    let v = proposition(&ctx.revue().await, chf);
+    assert_eq!(v["type"], "conversion", "{v}");
+    let intrus = ctx
+        .transaction_en(
+            "EUR",
+            ctx.ba_eur,
+            "50.00",
+            "2020-03-14",
+            Some("User Initiated Currency Conversion"),
+            Some("0TESTCONVEUR00002"),
+        )
+        .await;
+    sqlx::query("UPDATE bank_transactions SET end_to_end_id = '0TESTCONVEUR00001' WHERE id = ?")
+        .bind(intrus)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.accepter(vec![v.clone()]).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["accepted"], json!([]), "⛔ paire ambiguë : {b}");
+    assert_eq!(
+        b["failed"][0]["errorCode"], "PROVIDER_PROPOSAL_STALE",
+        "{b}"
+    );
+    assert_eq!(
+        b["failed"][0]["details"]["reason"], "conversion_pair_changed",
+        "{b}"
+    );
+    assert_eq!(ctx.ecritures().await, avant);
+
+    // Hors de l'exercice revu, l'intrus ne compte pas : la revue propose la
+    // paire, l'acceptation l'écrit.
+    sqlx::query("UPDATE bank_transactions SET booking_date = '1999-03-14' WHERE id = ?")
+        .bind(intrus)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(proposee(&ctx.revue().await, chf));
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+}

@@ -120,7 +120,7 @@ use kesh_reconciliation::provider_review::{
     ENTRY_DESCRIPTION_MAX_CHARS, EntryKind, FAILED_ALREADY_POSTED, FreeNames, Proposal,
     ProviderAccount, ProviderKind, ProviderSpec, Review, ReviewFinding, ReviewInput,
     ReviewProposal, SaleEntry, SaleMovement, admits_link, admits_rule, build_review,
-    conversion_halves, counts, first_naming_entry, names_another, payment_date,
+    conversion_halves, counts, first_naming_entry, names_another, pair_conversion, payment_date,
 };
 use kesh_reconciliation::{ReconciliationError, rule_matches, with_account_locks};
 use rust_decimal::Decimal;
@@ -2269,9 +2269,10 @@ pub async fn mark_reconciled(
 /// préfixe `TRANSFER` et versement Stripe, 39-11c AC-4 ; PayPal et Stripe n'en
 /// déclarent aucun : un versement Stripe ne se rattache pas côté Stripe, il s'y
 /// propose en `payout`) ; pour un **encaissement**, l'identifiant figure
-/// toujours au libellé de l'écriture et la vente n'est pas déjà rattachée (sinon
-/// périmée). Pour tout genre, l'écriture a été prise `FOR UPDATE` au début
-/// du lot, avant toute lecture ordinaire ([`run_batch`]) : les lectures de ce
+/// toujours au libellé de l'écriture, **une seule** écriture de vente de
+/// l'exercice le porte (#1477, la règle de la revue : plusieurs → à examiner,
+/// jamais proposées) et la vente n'est pas déjà rattachée (sinon périmée). Pour
+/// tout genre, l'écriture a été prise `FOR UPDATE` au début du lot, avant toute lecture ordinaire ([`run_batch`]) : les lectures de ce
 /// rejugement et l'étape 4.4 de `link_entry_in_tx` (mouvement, devise,
 /// contre-passation, liens) voient donc tout ce qui a été commité sur elle
 /// avant, et rien ne peut la changer jusqu'au commit du lot (H1).
@@ -2308,11 +2309,31 @@ pub async fn accept_link_entry(
         let description = reads::entry_description(&mut **tx, ctx.company_id, journal_entry_id)
             .await
             .map_err(|e| db_refusal(bank_transaction_id, e))?;
-        let still = match (key, description) {
-            (Some(k), Some(d)) => (ctx.spec.extract_ids)(&d).contains(&k),
-            _ => false,
+        let Some(key) =
+            key.filter(|k| description.is_some_and(|d| (ctx.spec.extract_ids)(&d).contains(k)))
+        else {
+            return Err(stale(bank_transaction_id, "entry_changed"));
         };
-        if !still {
+        let ledgers: Vec<i64> = ctx
+            .balances
+            .values()
+            .filter_map(|b| b.account.journal_account_id)
+            .collect();
+        let sales = reads::sale_descriptions_with_key(
+            &mut **tx,
+            ctx.company_id,
+            journal_entry_id,
+            &ledgers,
+            &key,
+        )
+        .await
+        .map_err(|e| db_refusal(bank_transaction_id, e))?;
+        if sales
+            .iter()
+            .filter(|d| (ctx.spec.extract_ids)(d).contains(&key))
+            .count()
+            > 1
+        {
             return Err(stale(bank_transaction_id, "entry_changed"));
         }
         let links = reads::entry_link_count(&mut **tx, ctx.company_id, journal_entry_id)
@@ -2664,9 +2685,66 @@ pub async fn accept_withdrawal(
     ))
 }
 
+/// La paire (`debit`, `credit`) est-elle toujours la **seule** possible (#1477) ?
+/// La règle de la revue ([`pair_conversion`]), au même périmètre : les
+/// conversions en attente du compte de prestataire datées dans l'exercice de la
+/// moitié débitée, celles qui sont déjà comptabilisées exceptées. Une conversion
+/// de même clé arrivée après la revue la rend ambiguë : l'utilisateur relit la
+/// revue. Sans exercice à cette date, l'écriture est refusée plus loin.
+async fn still_only_pair(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    ctx: &AcceptContext<'_>,
+    debit: &BankTransaction,
+    credit: &BankTransaction,
+) -> Result<bool, Refusal> {
+    let refuse = |e| db_refusal(debit.id, e);
+    let Some(fiscal_year) =
+        fiscal_years::find_covering_date_in_tx(tx, ctx.company_id, debit.booking_date)
+            .await
+            .map_err(refuse)?
+    else {
+        return Ok(true);
+    };
+    let mut keys: Vec<String> = [debit, credit]
+        .into_iter()
+        .flat_map(|t| [&t.transaction_id, &t.end_to_end_id])
+        .flatten()
+        .map(|k| k.trim().to_string())
+        .filter(|k| !k.is_empty())
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    let own: Vec<i64> = ctx.balances.keys().copied().collect();
+    let others: Vec<BankTransaction> = reads::pending_sharing_keys(
+        &mut **tx,
+        ctx.company_id,
+        &own,
+        fiscal_year.start_date,
+        fiscal_year.end_date,
+        &keys,
+    )
+    .await
+    .map_err(refuse)?
+    .into_iter()
+    .filter(|t| t.id != debit.id && t.id != credit.id)
+    .filter(|t| (ctx.spec.classify)(t) == ProviderKind::Conversion)
+    .collect();
+    if others.is_empty() {
+        return Ok(true);
+    }
+    let balances: Vec<&ProviderBalance> = ctx.balances.values().collect();
+    let posted = already_posted_entries(tx, ctx.company_id, ctx.spec, &balances, &others)
+        .await
+        .map_err(refuse)?;
+    let mut candidates: Vec<&BankTransaction> = vec![debit, credit];
+    candidates.extend(others.iter().filter(|t| !posted.contains_key(&t.id)));
+    Ok(pair_conversion(debit, &candidates, ctx.spec).is_some())
+}
+
 /// `conversion` : les deux moitiés rejugées (pending, genre conversion, du
 /// compte de prestataire, débitée < 0 < créditée, devises différentes,
-/// reconnues par `conversion_halves` ; sinon périmée), plan pur
+/// reconnues par `conversion_halves`, et chacune **seule partenaire** de
+/// l'autre, [`still_only_pair`], #1477 ; sinon périmée), plan pur
 /// (`plan_conversion`), écriture par `create_provider_conversion_in_tx`
 /// (une écriture pointée par les deux transactions si un côté est en CHF ;
 /// deux sinon, chaque transaction sur celle de son compte).
@@ -2692,7 +2770,8 @@ pub async fn accept_conversion(
     let paired = debit.transaction.amount < Decimal::ZERO
         && credit.transaction.amount > Decimal::ZERO
         && debit.balance.currency() != credit.balance.currency()
-        && conversion_halves(&debit.transaction, &credit.transaction, ctx.spec);
+        && conversion_halves(&debit.transaction, &credit.transaction, ctx.spec)
+        && still_only_pair(tx, ctx, &debit.transaction, &credit.transaction).await?;
     if !paired {
         return Err(stale(id, "conversion_pair_changed"));
     }
