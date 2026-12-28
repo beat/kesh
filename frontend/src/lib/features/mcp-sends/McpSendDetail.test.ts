@@ -433,10 +433,16 @@ describe('McpSendDetail', () => {
 			expect(r.getByTestId('mcp-send-state').textContent).toContain('Validé — modifié');
 		});
 
-		it('refusé ou échu : « Contenu effacé », aucune zone de texte', async () => {
-			for (const state of ['refused', 'expired'] as const) {
+		// #773, point 5 : l'échéance ne dit ni « effacé », ni « ce que l'agent peut relire ».
+		it('refusé : « Contenu effacé » ; échu : l’échéance ; aucune zone de texte', async () => {
+			for (const [state, testId, texte] of [
+				['refused', 'mcp-send-erased', 'Contenu effacé.'],
+				['expired', 'mcp-send-expired', 'L’échéance est passée'],
+			] as const) {
 				const r = await monter(envoi({ state, content: null, summary: null }));
-				expect(r.getByTestId('mcp-send-erased').textContent).toContain('Contenu effacé.');
+				expect(r.getByTestId(testId).textContent).toContain(texte);
+				expect(r.queryByTestId(state === 'expired' ? 'mcp-send-erased' : 'mcp-send-expired')).toBeNull();
+				expect(r.container.textContent).not.toContain('Ce que l’agent peut relire');
 				expect(r.queryByTestId('mcp-send-content')).toBeNull();
 				expect(r.queryByTestId('mcp-send-actions')).toBeNull();
 				cleanup();

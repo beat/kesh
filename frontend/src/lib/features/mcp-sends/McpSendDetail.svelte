@@ -204,7 +204,7 @@
 			<dt class="text-text-muted">{i18nMsg('mcp-sends-col-expires', 'Échéance')}</dt>
 			<dd>{dateLocale(detail.expiresAt)}</dd>
 			<dt class="text-text-muted">{i18nMsg('mcp-sends-col-state', 'État')}</dt>
-			<dd data-testid="mcp-send-state">{etatAffiche(detail.state, detail.modified)}</dd>
+			<dd data-testid="mcp-send-state">{etatAffiche(detail)}</dd>
 			{#if detail.decidedAt}
 				<dt class="text-text-muted">{i18nMsg('mcp-sends-decided-label', 'Décidé')}</dt>
 				<dd data-testid="mcp-send-decided">
@@ -247,7 +247,9 @@
 			<h2 class="text-lg font-semibold">
 				{detail.state === 'pending'
 					? i18nMsg('mcp-sends-content-title', 'Ce qui sera envoyé à l’agent')
-					: i18nMsg('mcp-sends-content-title-decided', 'Ce que l’agent peut relire')}
+					: detail.state === 'approved'
+						? i18nMsg('mcp-sends-content-title-decided', 'Ce que l’agent peut relire')
+						: i18nMsg('mcp-sends-content-title-closed', 'Contenu de l’envoi')}
 			</h2>
 
 			{#if detail.state === 'pending' || (detail.state === 'approved' && detail.content !== null)}
@@ -284,7 +286,15 @@
 						? i18nMsg('mcp-sends-sent-modified', 'Modifié avant l’envoi.')
 						: i18nMsg('mcp-sends-sent-as-is', 'Envoyé tel quel.')}
 				</p>
-			{:else if detail.state === 'refused' || detail.state === 'expired' || detail.content === null}
+			{:else if detail.state === 'expired'}
+				<!-- L'API ne dit pas si le contenu est déjà effacé : on ne l'affirme pas (#773, point 5). -->
+				<p class="text-sm text-text-muted" data-testid="mcp-send-expired">
+					{i18nMsg(
+						'mcp-sends-content-expired',
+						'L’échéance est passée : l’agent ne peut pas relire ce contenu, et Kesh ne le montre plus. S’il est encore dans la base, il sera effacé lors d’un prochain envoi.',
+					)}
+				</p>
+			{:else if detail.state === 'refused' || detail.content === null}
 				<p class="text-sm text-text-muted" data-testid="mcp-send-erased">
 					{i18nMsg('mcp-sends-content-erased', 'Contenu effacé.')}
 				</p>

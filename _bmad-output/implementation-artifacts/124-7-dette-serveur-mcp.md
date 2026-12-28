@@ -12,9 +12,9 @@ Trois règles inchangées : le serveur MCP n'écrit rien dans les livres, un env
 | #749 | listes, échéancier | corrigée |
 | #765 | table des envois | corrigée ; quatre points déjà réglés |
 | #783 | prompts en base | corrigée |
-| #773 | écran des envois | corrigée, sauf le point 5, soumis |
-| #781 | outils de lecture | manuel corrigé ; point 1 soumis |
-| #786 | catalogue des prompts | corrigée, sauf le point 4, soumis |
+| #773 | écran des envois | corrigée |
+| #781 | outils de lecture | manuel corrigé ; point 1 gardé, voir *Décisions* |
+| #786 | catalogue des prompts | corrigée ; point 4 gardé, voir *Décisions* |
 | #738 | couche de services | corrigée |
 
 ## Gestes et tests
@@ -31,20 +31,20 @@ Trois règles inchangées : le serveur MCP n'écrit rien dans les livres, un env
 
 **#781, #786, #738.** Manuel ; `portee()` et `arguments()` retirés du catalogue (réponse identique) ; `#[must_use]` sur `Rapport` ; tests de l'ordre des refus et de la trace en échec.
 
-## Questions soumises
+## Décisions (2026-12-28)
 
-1. **#773, point 5** : un envoi validé puis échu s'affiche « Échu » sans dire qu'il a été validé, et « Contenu effacé » avant l'effacement réel.
-2. **#781, point 1** : la consultation d'un rapport est tracée même si la réponse, trop grande, est ensuite refusée.
-3. **#786, point 4** : outils, envois et prompts partagent trois connexions de lecture.
+1. **#773, point 5 : textes corrigés, sans champ d'API.** Un envoi validé puis échu s'affiche « Validé, échu » (ou « Validé — modifié, échu ») : sa date de décision le prouve, un envoi refusé restant « Refusé ». Un envoi échu ne dit plus « Contenu effacé », que l'API ne permet pas d'affirmer, mais que l'échéance est passée. Le titre « Ce que l'agent peut relire » ne coiffe plus que les envois validés en cours.
+2. **#781, point 1 : gardé.** La consultation reste tracée même si la réponse, trop grande, est refusée : le journal en dit trop, jamais trop peu.
+3. **#786, point 4 : gardé.** Outils, envois et prompts partagent trois connexions de lecture ; aucune attente n'a été constatée.
 
 ## Essais
 
-Joués dans l'arbre de travail, avant les commits.
+Joués dans l'arbre de travail, avant les commits. **Les textes du point 5 de #773 sont venus après : non essayés à ce jour.**
 
 - **Rust, sans le correctif de comportement** : 36 tests, 5 rouges, les cinq attendus (dépôt, proposition, vue unique, deux jointures) ; 31 verts, dont les tests qui figent un comportement déjà juste.
 - **Rust, avec le correctif** : 81 tests, 80 verts. Le seul rouge, sur les écritures filtrées par mots, a montré la limite de l'index plein texte. Le test filtre depuis par date : rejoué avec deux voisins, 3 sur 3. Sa variante par date n'a pas été vue rouge pour les écritures.
 - **Front** : 3 rouges sur 49 sans le correctif, puis 49 sur 49. Avec les autres écrans du serveur MCP et une garde de clés : 91 sur 91. `npm run check` : 0 erreur. `npm run lint-i18n-ownership` : vert.
-- **Non joués** : clippy, le gate complet, la suite E2E, la génération des PDF, la garde `sitesTotal` (aucun appel de traduction ajouté).
+- **Non joués** : clippy, le gate complet, la suite E2E, la génération des PDF, la garde `sitesTotal` (portée de 6760 à 6764 : quatre appels ajoutés).
 
 À jouer à l'intégration : `frontend/tests/e2e/mcp-sends.spec.ts` (modifiée). À capturer : le détail d'un envoi pendant un rechargement, boutons inactifs ; puis après *Rétablir*, sans message.
 
@@ -53,3 +53,4 @@ Joués dans l'arbre de travail, avant les commits.
 - Serveur MCP : quand la connexion à la base se coupe au moment d'enregistrer un envoi ou une proposition de prompt, l'agent reçoit le vrai résultat, et le journal d'audit ne porte plus deux entrées pour un même appel.
 - Listes : le total affiché et les lignes de la page viennent du même instant, sauf pour une recherche par mots.
 - Écran des envois : les boutons sont inactifs pendant un rechargement, et *Rétablir* retire le message d'erreur du texte modifié.
+- Écran des envois : un envoi validé puis échu le dit, et « Contenu effacé » ne s'affiche plus que pour un envoi refusé.

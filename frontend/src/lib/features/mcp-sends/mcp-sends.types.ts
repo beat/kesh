@@ -27,7 +27,7 @@ export interface McpSendSummary {
 
 /**
  * Le détail d'un envoi. `summary` et `content` sont nuls pour un envoi refusé
- * ou échu (contenu effacé) ; `content` est la chaîne **exacte** que l'agent
+ * (contenu effacé) ou échu (non montré, effacé au dépôt suivant) ; `content` est la chaîne **exacte** que l'agent
  * relira si l'envoi est validé tel quel.
  */
 export interface McpSendDetail extends McpSendSummary {
