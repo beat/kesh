@@ -14,6 +14,7 @@
 	import { instantDuServeur } from '$lib/shared/utils/swiss-date';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { todayLocal } from '$lib/shared/utils/local-date';
 	import { addDaysIso } from '$lib/features/invoices/invoice-helpers';
 	import { copyToClipboard } from '$lib/shared/utils/clipboard';
@@ -187,7 +188,16 @@
 			await reload();
 			closeForm();
 		} catch (err) {
-			formError = errorMessageOf(err);
+			// #1360 : sans réponse, la clé existe peut-être. L'écran avertit et relit, il ne bloque pas.
+			if (isSettlementOutcomeUnknown(err)) {
+				formError = i18nMsg(
+					'common-key-create-unknown-outcome',
+					'Kesh n’a pas confirmé la création : la clé existe peut-être, et son secret ne se réaffiche pas. Vérifiez la liste ; si elle y figure, révoquez-la avant d’en créer une autre.',
+				);
+				void reload();
+			} else {
+				formError = errorMessageOf(err);
+			}
 		} finally {
 			submitting = false;
 		}

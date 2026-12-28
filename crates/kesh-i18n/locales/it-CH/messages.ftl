@@ -5241,6 +5241,8 @@ common-contact-create-unknown = Kesh non ha confermato la creazione: questo cont
 common-contact-create-unknown-found = Kesh non ha confermato la creazione. Un contatto «{ $name }» è registrato (creato il { $date }): verificare se è il proprio prima di crearne un altro.
 common-contact-create-unknown-elsewhere = Kesh non ha confermato la creazione di «{ $name }»: questo contatto potrebbe essere stato creato. Attendere un minuto, poi verificare nella rubrica prima di crearlo di nuovo.
 
+common-key-create-unknown-outcome = Kesh non ha confermato la creazione: la chiave potrebbe esistere, e il suo segreto non viene mostrato di nuovo. Verificate l’elenco; se vi figura, revocatela prima di crearne un’altra.
+common-create-unknown-outcome = Kesh non ha confermato la registrazione: potrebbe essere riuscita. Verificate l’elenco prima di ricominciare.
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = numero di celle diverso dall’intestazione
 wise-csv-line-date = data illeggibile o fuori formato (atteso GG-MM-AAAA o AAAA-MM-GG)
