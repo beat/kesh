@@ -75,7 +75,7 @@
 	let selectedAccount = $state<string | null>(null);
 	let selectedYearId = $state<number | null>(null);
 	let fiscalYears = $state<FiscalYearResponse[]>([]);
-	let reviewPage = $state<{ reload: () => Promise<void> } | null>(null);
+	let reviewPage = $state<{ onDownloaded: () => Promise<void> } | null>(null);
 	let downloadOpen = $state(false);
 	let downloadApi = $derived(selectedAccount === null ? null : stripeApiStatus(bankAccounts, selectedAccount));
 	let role = $derived(authState.currentUser?.role);
@@ -252,7 +252,7 @@
 		sandbox={downloadApi?.mode === 'sandbox'}
 		defaultPeriod={downloadPeriod}
 		lineLabel={(code) => stripeLineErrorLabel({ code, field: null, value: null })}
-		onDone={() => void reviewPage?.reload()}
+		onDone={() => void reviewPage?.onDownloaded()}
 	>
 		{#snippet report(result: StripeDownloadResult)}
 			<StripeImportReport report={result} testid="stripe-download-report" />

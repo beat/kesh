@@ -344,12 +344,23 @@
 		}
 	}
 
-	async function onSelectionChange() {
+	/** Efface les comptes rendus et refus affichés : seul celui de la dernière opération reste (#1546). */
+	function clearReports() {
 		importReport = null;
 		importErrors = [];
 		importErrorCodeValue = null;
 		acceptReport = null;
+		acceptError = null;
+	}
+
+	async function onSelectionChange() {
+		clearReports();
 		await reload();
+	}
+
+	/** Un téléchargement a réussi (son compte rendu est au dialogue) : les autres s'effacent, la revue se relit. */
+	export async function onDownloaded() {
+		await onSelectionChange();
 	}
 
 	async function onFileChosen(e: Event) {
@@ -358,8 +369,7 @@
 		input.value = '';
 		if (files.length === 0 || selectedAccount === null) return;
 		importing = true;
-		importErrors = [];
-		importErrorCodeValue = null;
+		clearReports();
 		try {
 			// Story 39-11d — plusieurs fichiers d'un geste quand la page les prend (Wise).
 			if (api.importFiles) importReport = await api.importFiles(files, selectedAccount);
@@ -367,7 +377,6 @@
 			else return;
 			await reload();
 		} catch (err) {
-			importReport = null;
 			importErrors = importErrorLines(err);
 			importErrorCodeValue = importErrorCode(err);
 		} finally {

@@ -356,6 +356,37 @@ describe('page Stripe — téléchargement par l’API (Story 40-8b, AC-4)', () 
 		authState.login({ userId: '1', username: 'u', role, expiresIn: 3600 });
 	}
 
+	it('un téléchargement réussi efface le compte rendu de l’import de fichier (#1546)', async () => {
+		await as('Comptable');
+		listBankAccountsMock.mockResolvedValue([configured('live')]);
+		importMock.mockResolvedValue({
+			account: 'Stripe boutique',
+			currencies: [{ currency: 'CHF', bankAccountId: 1, importId: 3, inserted: 8, duplicates: 0 }],
+			payouts: [],
+		});
+		startDownloadMock.mockResolvedValue({ jobId: 3 });
+		getDownloadMock.mockResolvedValue({
+			state: 'done',
+			steps: { done: 1, total: 1 },
+			pausedUntilSeconds: null,
+			result: {
+				account: 'Stripe boutique',
+				currencies: [{ currency: 'CHF', bankAccountId: 1, importId: 4, inserted: 6, duplicates: 0 }],
+				payouts: [],
+				manualPayouts: [],
+			},
+			error: null,
+		});
+		const r = render(Page);
+		const input = (await r.findByTestId('stripe-file-input')) as HTMLInputElement;
+		await fireEvent.change(input, { target: { files: [new File(['x'], 's.csv', { type: 'text/csv' })] } });
+		expect(await r.findByTestId('stripe-import-report-CHF')).toBeTruthy();
+		await fireEvent.click(r.getByTestId('stripe-download-button'));
+		await fireEvent.click(await r.findByTestId('provider-download-start'));
+		expect(await r.findByTestId('stripe-download-report-CHF')).toBeTruthy();
+		await waitFor(() => expect(r.queryByTestId('stripe-import-report-CHF')).toBeNull());
+	});
+
 	it('compte configuré, Comptable : le bouton, le dialogue par versement, le compte rendu et les versements manuels, puis la revue relue', async () => {
 		await as('Comptable');
 		listBankAccountsMock.mockResolvedValue([configured('live')]);
