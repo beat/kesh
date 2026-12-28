@@ -267,6 +267,8 @@
 		erreur = null;
 		saisieConservee = false;
 		const presDeLEditeur = geste === 'enregistrer';
+		// Ce qui part : une frappe pendant l'envoi reste une saisie non enregistrée.
+		const envoye = { description: editeurDescription, texte: editeurTexte };
 		try {
 			try {
 				await ecrire();
@@ -280,7 +282,7 @@
 			fermerDialogues();
 			notifySuccess(succes);
 			saisieAConserver = false;
-			if (presDeLEditeur) prendrePourReference();
+			if (presDeLEditeur) reference = envoye;
 			try {
 				const d = await getMcpPrompt(id);
 				poser(d, saisieModifiee());

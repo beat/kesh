@@ -905,6 +905,19 @@ describe('McpPromptDetail — petits constats (#799)', () => {
 		expect(r.queryByTestId('mcp-prompt-editor-kept')).toBeNull();
 	});
 
+	it('une frappe pendant l’enregistrement reste dans l’éditeur (1)', async () => {
+		const r = await monter(detail([v(1), v(2)], { numeroEnVigueur: 2 }));
+		let repondre: (valeur?: unknown) => void = () => {};
+		mockApi.addMcpPromptVersion.mockReturnValueOnce(new Promise((ok) => (repondre = ok)) as never);
+		await ecrireDansLEditeur(r, 'envoyé');
+		await fireEvent.click(r.getByTestId('mcp-prompt-editor-save'));
+		await ecrireDansLEditeur(r, 'envoyé, puis complété');
+		mockApi.getMcpPrompt.mockResolvedValueOnce(detail([v(1), v(2), v(3)], { numeroEnVigueur: 3 }));
+		repondre();
+		await r.findByTestId('mcp-prompt-editor-kept');
+		expect(texteDe(r)).toBe('envoyé, puis complété');
+	});
+
 	it('une description à plusieurs lignes se lit sur une ligne, et part telle qu’elle se lit (2)', async () => {
 		const r = await monter(detail([v(1, { description: tr('première\r\nseconde') })]));
 		expect((r.getByTestId('mcp-prompt-editor-description') as HTMLInputElement).value).toBe('première seconde');
