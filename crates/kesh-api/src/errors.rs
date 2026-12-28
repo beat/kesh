@@ -2883,7 +2883,7 @@ pub(crate) fn vat_line_db_refusal(
         details["reason"] = REASON_DEFERRED_DOCUMENT.into();
         let message = t(
             "error-vat-line-deferred-document",
-            "Cette facture a été écrite en contre-prestations reçues et sa TVA attend encore son règlement : Kesh ne la règle pas et ne solde pas son reste à une date d’une année au taux de la dette fiscale nette (TDFN) ou au taux forfaitaire. La marche à suivre dépend du mode de cette année, contre-prestations convenues ou reçues : elle est au manuel, « Limites connues des contre-prestations reçues ». Une facture prise dans un lot de paiement en sort d’abord : lot annulé, ou facture libérée par un administrateur.",
+            "Cette facture a été écrite en contre-prestations reçues et sa TVA attend encore son règlement : Kesh ne la règle pas et ne solde pas son reste à une date d’une année au taux de la dette fiscale nette (TDFN) ou au taux forfaitaire. La marche à suivre dépend du mode choisi pour la première année à ce taux, contre-prestations convenues ou reçues : elle est au manuel, « Limites connues des contre-prestations reçues ». Facture fournisseur que la banque a déjà payée : ne la payez pas une seconde fois ; si elle est dans un lot de paiement, un administrateur annule ce lot avec le motif « Le débit de ce lot figure sur mon relevé », sans libérer la facture.",
         );
         return Some((StatusCode::BAD_REQUEST, r.code.as_str(), message, details));
     }
