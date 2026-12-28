@@ -9,7 +9,6 @@
 	import { showIncompleteBanner } from '$lib/features/onboarding/onboarding-screens';
 	import AppBrand from '$lib/shared/components/AppBrand.svelte';
 	import { companyIdentity } from '$lib/app/stores/company-identity.svelte';
-	import { providerMenu } from '$lib/app/stores/provider-menu.svelte';
 	import { watchTabTitle } from '$lib/shared/utils/tab-title';
 	import { untrack } from 'svelte';
 	import DemoBanner from '$lib/shared/components/DemoBanner.svelte';
@@ -36,8 +35,7 @@
 	} from '$lib/shared/utils/sidebar-accordion';
 
 	type NavItem =
-		// `provider` : l'entrée ne paraît que si un compte de ce prestataire existe (#1888).
-		| { i18nKey: string; fallback: string; href: string; provider?: 'paypal' | 'wise' | 'stripe' }
+		| { i18nKey: string; fallback: string; href: string }
 		| { label: string; href: string };
 
 	let { children } = $props();
@@ -86,15 +84,6 @@
 	let isComptablePlus = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
 	);
-
-	// #1888 — les comptes de prestataire, pour les seuls rôles qui voient leurs pages.
-	$effect(() => {
-		if (!isComptablePlus) return;
-		untrack(() => {
-			void providerMenu.load();
-		});
-		return () => providerMenu.clear();
-	});
 
 	// Story v014-1 : sidebar restructurée en 3 groupes (Quotidien / Mensuel / Administration).
 	// 4 pages orphelines pré-v014-1 ajoutées à Administration (Plan comptable, Exercices,
@@ -163,13 +152,14 @@
 				{ i18nKey: 'nav-vat-form', fallback: 'Décompte TVA', href: '/vat' },
 			],
 			// Story 38-11d (AC-3) — la page PayPal, Comptable et plus (la revue et
-			// l'acceptation le sont, 38-11c2). Story 40-7d (AC-2) — la page Stripe, à côté,
-			// mêmes rôles ; Story 39-11d (AC-2) — la page Wise, de même. Lot 1C (#1888, charte
-			// NA5) — chacune seulement si un tel compte existe (`providerMenu`).
+			// l'acceptation le sont, 38-11c2) ; toujours visible pour ces rôles : la page
+			// dit « aucun compte PayPal » quand il n'y en a pas.
+			// Story 40-7d (AC-2) — la page Stripe, à côté, mêmes rôles et même règle ;
+			// Story 39-11d (AC-2) — la page Wise, de même.
 			comptableOnly: [
-				{ i18nKey: 'nav-paypal', fallback: 'PayPal', href: '/reconciliation/paypal', provider: 'paypal' },
-				{ i18nKey: 'nav-wise', fallback: 'Wise', href: '/reconciliation/wise', provider: 'wise' },
-				{ i18nKey: 'nav-stripe', fallback: 'Stripe', href: '/reconciliation/stripe', provider: 'stripe' },
+				{ i18nKey: 'nav-paypal', fallback: 'PayPal', href: '/reconciliation/paypal' },
+				{ i18nKey: 'nav-wise', fallback: 'Wise', href: '/reconciliation/wise' },
+				{ i18nKey: 'nav-stripe', fallback: 'Stripe', href: '/reconciliation/stripe' },
 			],
 		},
 		{
@@ -248,11 +238,6 @@
 			],
 		},
 	];
-
-	/** L'entrée paraît-elle ? Une page de prestataire, seulement si un tel compte existe (#1888). */
-	function isShown(item: NavItem): boolean {
-		return !('provider' in item) || item.provider === undefined || providerMenu.shows(item.provider);
-	}
 
 	function getItemLabel(item: NavItem): string {
 		if ('i18nKey' in item) {
@@ -466,7 +451,7 @@
 							</li>
 						{/each}
 						{#if group.comptableOnly && isComptablePlus}
-							{#each group.comptableOnly.filter(isShown) as item (item.href)}
+							{#each group.comptableOnly as item}
 								<li>
 									<a
 										href={item.href}

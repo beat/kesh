@@ -2,7 +2,7 @@
 
 Status: review
 
-Frontend seulement : formulaire des comptes bancaires, pages PayPal, Wise et Stripe, menu, et les quatre catalogues. Ni migration, ni changement d'API, ni code d'erreur neuf.
+Frontend seulement : formulaire des comptes bancaires, pages PayPal, Wise et Stripe, et les quatre catalogues. Ni migration, ni changement d'API, ni code d'erreur neuf.
 
 `P` = `frontend/src/routes/(app)/bank-accounts/+page.svelte` ; `L` = `frontend/src/lib/features`.
 
@@ -20,9 +20,9 @@ Prémisses relues au code de `2e3df367f` : les onze sont vraies.
 | #1545 | corrigée | même lien, sur les mêmes refus que l'import, au refus du lancement et à l'échec de la tâche | `ProviderDownloadDialog.test.ts` |
 | #1546 | corrigée | un téléchargement, un import ou une acceptation efface les comptes rendus précédents | `stripe-page.test.ts` |
 | #1624 | corrigée | phrase au dialogue d'annulation pour une ligne `CARD-…` ou `FEE-CARD-…` | `CancelReconciliationDialog.test.ts`, `bank-import-detail-page.test.ts` |
-| #1625 | corrigée | codes de ligne et raisons de `WISE_CSV_INVALID` comparés à `kesh-import/src/wise.rs` (la revue l'était déjà) | `wise-labels.test.ts` |
-| #1635 | corrigée | cas de rendu de `card_group_partly_posted` | `wise-page.test.ts` |
-| #1888 | corrigée | le menu ne montre une page de prestataire que si un tel compte existe (charte NA5) | `provider-menu.test.ts`, `layout-i18n.test.ts`, deux specs E2E |
+| #1625 | retirée, traitée dans un autre epic | aucun | aucun |
+| #1635 | retirée, traitée dans un autre epic | aucun | aucun |
+| #1888 | retirée, traitée dans un autre epic | aucun | aucun |
 
 ## Le modèle du formulaire (#1535, #1540, #1543, #1544)
 
@@ -34,7 +34,6 @@ Prémisses relues au code de `2e3df367f` : les onze sont vraies.
 
 ## Choix à relire
 
-- **#1888, compte clos.** Le fichier de l'Epic 119 proposait « clos compris ». La page d'un prestataire ne liste ni compte archivé ni compte clos : un compte clos seul mènerait à la page vide que l'issue décrit. L'entrée paraît donc pour un compte **ni archivé ni clos**. Lecture des comptes en échec : les trois entrées restent.
 - **#1624.** Le serveur libère les lignes du paiement rapprochées de la **même écriture**, et la vue ne dit pas s'il y en a ; la phrase est donc conditionnelle. Elle ne paraît qu'au détail de l'import.
 
 ## Essais joués
@@ -63,6 +62,14 @@ Un MEDIUM, cinq LOW ; prémisses relues au code, toutes vraies, toutes corrigée
 - `sitesTotal` : 5895 → 5896, contrôlé par la garde.
 - Limite de L1 : si c'est la devise du compte **choisi** qui change pendant la saisie, le choix est encore écarté sans avis.
 
+## Retrait de #1888, #1625 et #1635
+
+Un autre epic, qui entre avant ce lot, les traite déjà. Retirées par deux commits neufs : le menu (magasin, coque, essais, deux specs, deux phrases du manuel, appel de *Comptes bancaires*) et les essais Wise. Les fichiers que seul le retrait concerne sont revenus à `2e3df367f`. Les sections « Essais joués » et « Relecture P1 » gardent leurs relevés d'avant le retrait.
+
+Compteurs recomptés par les gardes : `sitesTotal` 5896 ; déclarations candidates 266 (`ecartee` 27, `conforme` 239). Le retrait n'en change aucun.
+
+Essais après le retrait : 262 cas verts (14 fichiers : fichiers touchés et gardes i18n) ; `npm run check` 0 erreur ; `lint-i18n-ownership` vert.
+
 ## Notes de version
 
 - Comptes bancaires : changer de prestataire ne recopie plus le libellé d'un compte dans l'autre.
@@ -71,4 +78,3 @@ Un MEDIUM, cinq LOW ; prémisses relues au code, toutes vraies, toutes corrigée
 - Page Stripe : les catégories s'affichent dans votre langue.
 - Téléchargement PayPal et Stripe : si le refus vient d'un compte bancaire, la fenêtre mène à *Comptes bancaires*. L'ancien compte rendu d'import s'efface après un téléchargement.
 - Annulation d'un paiement par carte Wise : la fenêtre prévient que les autres lignes du paiement, si elles sont rapprochées de la même écriture, reviennent à rapprocher.
-- Menu : PayPal, Wise et Stripe n'apparaissent que si vous avez un compte ouvert de ce type.

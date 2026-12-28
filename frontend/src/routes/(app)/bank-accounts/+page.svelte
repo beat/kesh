@@ -92,7 +92,6 @@
 		type PickedId,
 		type ProviderLabels,
 	} from '$lib/features/bank-accounts/provider-form';
-	import { providerMenu } from '$lib/app/stores/provider-menu.svelte';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { todayLocal } from '$lib/features/open-items/open-items';
 	import {
@@ -374,8 +373,6 @@
 		let listed = false;
 		if (baResult.status === 'fulfilled') {
 			bankAccounts = baResult.value;
-			// #1888 — le menu suit : un prestataire neuf y paraît, le dernier archivé ou clos en sort.
-			providerMenu.set(baResult.value);
 			loadError = null;
 			staleNotice = false;
 			closeOrphanMode();

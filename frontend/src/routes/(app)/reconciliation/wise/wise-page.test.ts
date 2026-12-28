@@ -171,11 +171,6 @@ function review() {
 				details: { lines: [sum(30), sum(31, { transactionId: 'FEE-CARD-5' })], missingCurrencies: ['CHF'] },
 			},
 			{ code: 'card_group_partly_reconciled', transaction: sum(40), details: { journalEntryIds: [77] } },
-			{
-				code: 'card_group_partly_posted',
-				transaction: sum(50, { transactionId: 'CARD-6' }),
-				details: { lines: [sum(50, { transactionId: 'CARD-6' }), sum(51, { transactionId: 'FEE-CARD-6' })], journalEntryIds: [78, 79] },
-			},
 		],
 	};
 }
@@ -344,17 +339,6 @@ describe('page Wise — la revue (Story 39-11d2)', () => {
 		const part = r.getByTestId('wise-to-review-40');
 		expect(part.textContent).toContain('Une part de ce paiement est déjà rapprochée');
 		expect(r.getByTestId('wise-to-review-entry-77').getAttribute('href')).toBe('/journal-entries/77');
-	});
-
-	it('une ligne déjà comptabilisée : la phrase, un lien par écriture, les sous-lignes (#1635)', async () => {
-		const r = render(Page);
-		const ligne = await r.findByTestId('wise-to-review-50');
-		expect(ligne.textContent).toContain('Une ligne de ce paiement est déjà comptabilisée');
-		for (const id of [78, 79]) {
-			expect(r.getByTestId(`wise-to-review-entry-${id}`).getAttribute('href')).toBe(`/journal-entries/${id}`);
-		}
-		expect(r.getByTestId('wise-to-review-line-51').textContent).toContain('FEE-CARD-6');
-		expect(r.getByTestId('wise-link-line-51')).toBeTruthy();
 	});
 
 	it('« Rattacher » d\u2019une sous-ligne ouvre la modale sur SA transaction (31), non sur la ligne principale (30)', async () => {
