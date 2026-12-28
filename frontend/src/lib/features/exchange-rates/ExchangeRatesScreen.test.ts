@@ -108,7 +108,13 @@ describe('ExchangeRatesScreen — mentions et ↑ (U1, A2, A30)', () => {
 		expect(arrow('USD-month-2024-07-01')).toBeNull();
 
 		const corrige = mention('USD-month-2024-08-01');
-		expect(corrige.textContent).toBe('AFC corrigé : 0.8850 (le 03.12.2024)');
+		expect(corrige.textContent).toBe('AFC corrigé : 0.8850');
+		// #1286 : la mention tient sur une ligne, la date sur la suivante.
+		expect(corrige.className).toContain('whitespace-nowrap');
+		expect(screen.getByTestId('exchange-rates-corrected-on-USD-month-2024-08-01').textContent).toBe(
+			'corrigé le 03.12.2024',
+		);
+		expect(screen.queryByTestId('exchange-rates-corrected-on-USD-month-2024-07-01')).toBeNull();
 		expect(corrige.className).toContain('text-error');
 		expect(arrow('USD-month-2024-08-01')?.getAttribute('aria-label')).toBe('Reprendre la valeur corrigée');
 

@@ -15,7 +15,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatSwissDate, formatSwissDateTime } from '$lib/features/reports/reports.api';
 	import { commitDecision, formatRate, mentionOf } from './exchange-rates-grid';
-	import { arrowLabel, mentionText } from './exchange-rates-labels';
+	import { arrowLabel, correctedOnText, mentionText } from './exchange-rates-labels';
 	import type { Cell } from './exchange-rates.types';
 
 	interface Props {
@@ -60,6 +60,7 @@
 	});
 
 	let mention = $derived(mentionOf(cell));
+	let correctedOn = $derived(correctedOnText(mention));
 	let arrowVisible = $derived(editable && linkedTo === null && mention.arrow !== null);
 
 	/** « publié le 28.06.2024 » quand la date de publication diffère du jour du cours. */
@@ -168,7 +169,7 @@
 		{/if}
 		<span class="flex items-center gap-1 text-xs">
 			<span
-				class={mention.kind === 'afc-corrected' ? 'font-medium text-error' : 'text-text-muted'}
+				class={mention.kind === 'afc-corrected' ? 'font-medium whitespace-nowrap text-error' : 'text-text-muted'}
 				data-testid="exchange-rates-mention-{testKey}"
 				data-kind={mention.kind}>{mentionText(mention)}</span
 			>
@@ -185,6 +186,11 @@
 				>
 			{/if}
 		</span>
+	{/if}
+	{#if correctedOn && linkedTo === null}
+		<span class="text-xs whitespace-nowrap text-text-muted" data-testid="exchange-rates-corrected-on-{testKey}"
+			>{correctedOn}</span
+		>
 	{/if}
 	{#if publishedOn}
 		<span class="text-xs text-text-muted" data-testid="exchange-rates-published-on-{testKey}">{publishedOn}</span>
