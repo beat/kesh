@@ -34,7 +34,9 @@
 	import { onDestroy, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '$lib/components/ui/button';
+	import { FormField } from '$lib/components/ui/form-field';
 	import { Input } from '$lib/components/ui/input';
+	import * as Table from '$lib/components/ui/table';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
@@ -969,25 +971,29 @@
 			</p>
 
 			<div class="mt-3">
-				<label class="mb-1 block text-xs text-text-muted" for="group-search-input">
-					{i18nMsg('reconciliation-group-search-label', 'Rechercher une facture')}
-				</label>
-				<Input
+				<FormField
 					id="group-search-input"
-					data-testid="group-search-input"
-					type="search"
-					autocomplete="off"
-					placeholder={i18nMsg(
-						'reconciliation-group-search-placeholder',
-						'Nom du tiers ou numéro de facture',
-					)}
-					value={query}
-					oninput={(e) => {
-						query = e.currentTarget.value;
-						search();
-					}}
-					disabled={submitting || locked}
-				/>
+					label={i18nMsg('reconciliation-group-search-label', 'Rechercher une facture')}
+				>
+					{#snippet children(control)}
+						<Input
+							{...control}
+							data-testid="group-search-input"
+							type="search"
+							autocomplete="off"
+							placeholder={i18nMsg(
+								'reconciliation-group-search-placeholder',
+								'Nom du tiers ou numéro de facture',
+							)}
+							value={query}
+							oninput={(e) => {
+								query = e.currentTarget.value;
+								search();
+							}}
+							disabled={submitting || locked}
+						/>
+					{/snippet}
+				</FormField>
 			</div>
 
 			<section class="mt-2" data-testid="group-results-section" aria-live="polite">
@@ -1032,31 +1038,28 @@
 					</p>
 				{:else if results.length > 0}
 					<div class="max-h-56 overflow-x-auto overflow-y-auto">
-						<table
-							class="w-full table-auto text-sm [&_td]:px-2 [&_td]:py-1 [&_th]:whitespace-nowrap [&_th]:px-2"
-							data-testid="group-results-table"
-						>
-							<thead>
-								<tr>
-									<th class="text-left">{i18nMsg('reconciliation-group-col-invoice', 'Facture')}</th>
-									<th class="text-left">
+						<Table.Root data-testid="group-results-table">
+							<Table.Header>
+								<Table.Row>
+									<Table.Head>{i18nMsg('reconciliation-group-col-invoice', 'Facture')}</Table.Head>
+									<Table.Head>
 										{family === 'client'
 											? i18nMsg('reconciliation-group-col-client', 'Client')
 											: i18nMsg('reconciliation-group-col-supplier', 'Fournisseur')}
-									</th>
-									<th class="text-left">{i18nMsg('reconciliation-group-col-date', 'Date')}</th>
-									<th class="text-right">{i18nMsg('reconciliation-group-col-due', 'Reste dû')}</th>
-									<th><span class="sr-only">{i18nMsg('reconciliation-group-add', 'Ajouter')}</span></th>
-								</tr>
-							</thead>
-							<tbody>
+									</Table.Head>
+									<Table.Head>{i18nMsg('reconciliation-group-col-date', 'Date')}</Table.Head>
+									<Table.Head class="text-right">{i18nMsg('reconciliation-group-col-due', 'Reste dû')}</Table.Head>
+									<Table.Head><span class="sr-only">{i18nMsg('reconciliation-group-add', 'Ajouter')}</span></Table.Head>
+								</Table.Row>
+							</Table.Header>
+							<Table.Body>
 								{#each results as c (`${c.kind}-${c.id}`)}
-									<tr data-testid="group-result-row" data-invoice-id={c.id}>
-										<td class="whitespace-nowrap">{candidateNumber(c)}</td>
-										<td>{c.contactName}</td>
-										<td class="whitespace-nowrap">{formatSwissDate(c.date)}</td>
-										<td class="text-right whitespace-nowrap">{displayDue(c.amountDueRaw)}</td>
-										<td class="text-right">
+									<Table.Row data-testid="group-result-row" data-invoice-id={c.id}>
+										<Table.Cell>{candidateNumber(c)}</Table.Cell>
+										<Table.Cell class="whitespace-normal">{c.contactName}</Table.Cell>
+										<Table.Cell>{formatSwissDate(c.date)}</Table.Cell>
+										<Table.Cell class="text-right">{displayDue(c.amountDueRaw)}</Table.Cell>
+										<Table.Cell class="text-right">
 											<Button
 												size="sm"
 												variant="outline"
@@ -1072,11 +1075,11 @@
 											>
 												{i18nMsg('reconciliation-group-add', 'Ajouter')}
 											</Button>
-										</td>
-									</tr>
+										</Table.Cell>
+									</Table.Row>
 								{/each}
-							</tbody>
-						</table>
+							</Table.Body>
+						</Table.Root>
 					</div>
 				{/if}
 				{#if hasMore && !searching && !searchError}
@@ -1110,32 +1113,29 @@
 						)}
 					</p>
 				{:else}
-					<table
-						class="mt-1 w-full table-auto text-sm [&_td]:px-2 [&_td]:py-1 [&_th]:px-2"
-						data-testid="group-imputed-table"
-					>
+					<Table.Root data-testid="group-imputed-table">
 						<!-- Revue P1 (B-L5) : des colonnes nommées pour un lecteur d'écran. -->
-						<thead class="sr-only">
-							<tr>
-								<th>{i18nMsg('reconciliation-group-col-invoice', 'Facture')}</th>
-								<th>
+						<Table.Header class="sr-only">
+							<Table.Row>
+								<Table.Head>{i18nMsg('reconciliation-group-col-invoice', 'Facture')}</Table.Head>
+								<Table.Head>
 									{family === 'client'
 										? i18nMsg('reconciliation-group-col-client', 'Client')
 										: i18nMsg('reconciliation-group-col-supplier', 'Fournisseur')}
-								</th>
-								<th>{i18nMsg('reconciliation-group-col-due', 'Reste dû')}</th>
-								<th>{i18nMsg('reconciliation-group-remove', 'Retirer')}</th>
-							</tr>
-						</thead>
-						<tbody>
+								</Table.Head>
+								<Table.Head>{i18nMsg('reconciliation-group-col-due', 'Reste dû')}</Table.Head>
+								<Table.Head>{i18nMsg('reconciliation-group-remove', 'Retirer')}</Table.Head>
+							</Table.Row>
+						</Table.Header>
+						<Table.Body>
 							{#each imputed as c (`${c.kind}-${c.id}`)}
-								<tr data-testid="group-imputed-row" data-invoice-id={c.id}>
-									<td class="whitespace-nowrap">{candidateNumber(c)}</td>
-									<td>{c.contactName}</td>
-									<td class="text-right whitespace-nowrap" data-testid="group-imputed-due">
+								<Table.Row data-testid="group-imputed-row" data-invoice-id={c.id}>
+									<Table.Cell>{candidateNumber(c)}</Table.Cell>
+									<Table.Cell class="whitespace-normal">{c.contactName}</Table.Cell>
+									<Table.Cell class="text-right" data-testid="group-imputed-due">
 										{displayDue(c.amountDueRaw)}
-									</td>
-									<td class="text-right">
+									</Table.Cell>
+									<Table.Cell class="text-right">
 										<Button
 											size="sm"
 											variant="ghost"
@@ -1151,11 +1151,11 @@
 										>
 											{i18nMsg('reconciliation-group-remove', 'Retirer')}
 										</Button>
-									</td>
-								</tr>
+									</Table.Cell>
+								</Table.Row>
 							{/each}
-						</tbody>
-					</table>
+						</Table.Body>
+					</Table.Root>
 				{/if}
 			</section>
 

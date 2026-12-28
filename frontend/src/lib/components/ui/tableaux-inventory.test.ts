@@ -49,7 +49,6 @@ const TABLES_A_LA_MAIN: Record<string, number> = {
 	'lib/features/reconciliation/TransactionSplitModal.svelte': 1,
 	'lib/features/reconciliation/rules/RulesList.svelte': 1,
 	'lib/features/reminders/ReminderHistory.svelte': 1,
-	'lib/features/reconciliation/GroupSettlementModal.svelte': 2,
 	'lib/features/reports/AccountBalancesSection.svelte': 1,
 	'lib/features/reports/AgedReceivablesView.svelte': 1,
 	'lib/features/reports/BalanceSheetView.svelte': 1,
