@@ -2086,7 +2086,7 @@ development_status:
 
   # Epic 121 — Nos défauts P3 et P4, vague 1 : prestataires et multi-devises (accord de Guy du 2026-12-28) ; sans migration ;
   # première release où il est prêt après la 0.32.0 ; fichier epic-121-prestataires-et-devises.md
-  epic-121: in-progress  # 45 issues corrigées ; #1476, #1480 et #1482 sorties (décision) ; gate et E2E complets à jouer
+  epic-121: in-progress  # 46 issues corrigées, #1476 comprise (un refus d'API neuf) ; sur décision, #1480 gardée et #1482 fermée sans changement ; gate et E2E complets à jouer
   121-1-prestataires-lecture-et-telechargement: review
   121-2-prestataires-acceptation-et-verrous: review
   121-3-prestataires-ecrans: review
