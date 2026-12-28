@@ -34,6 +34,7 @@ use sqlx::MySqlPool;
 
 use common::capture_trace::CaptureTrace;
 use common::mcp::*;
+use common::relais::{Geste, relais};
 
 const PIEGE_E1: &str = "PIEGE_E1_328";
 const PIEGE_BLOC: &str = "PIEGE_BLOC1_328";
@@ -356,6 +357,80 @@ async fn depot_et_journal_dans_la_meme_transaction(pool: MySqlPool) {
         appels_journalises(&pool).await.is_empty(),
         "aucune ligne nulle part"
     );
+}
+
+// ---------------------------------------------------------------------------
+// #768, point 3 — le `COMMIT` ambigu du dépôt
+// ---------------------------------------------------------------------------
+
+/// La connexion tombe après l'enregistrement, avant la réponse du `COMMIT` :
+/// l'agent reçoit le numéro de son envoi, et le journal ne porte qu'une entrée,
+/// celle du dépôt.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn depot_enregistre_dont_la_reponse_se_perd(pool: MySqlPool) {
+    let l = livres_servis(&pool).await;
+    let (compteur, _) = Compteur::nouveau("compteur", Portee::BooksRead);
+    let r = relais(
+        &pool,
+        &["INSERT INTO mcp_sends", "COMMIT"],
+        Geste::CouperApres,
+    )
+    .await;
+    let b = banc(&r.pool, Registre::vide().avec(Box::new(compteur)));
+    let capture = CaptureTrace::installer();
+    let n = b.deposer(&l.requise.1, "compteur").await;
+    assert!(r.joue(), "témoin : la réponse du COMMIT s'est perdue");
+    capture.exiger("COMMIT en erreur, mais l'écriture est enregistrée");
+    assert_eq!(envois_en_base(&pool).await, 1);
+    let journal = appels_journalises(&pool).await;
+    assert_eq!(journal.len(), 1, "une seule entrée : {journal:?}");
+    assert_eq!(journal[0]["envoi"], n);
+}
+
+/// Contre-preuve : la connexion tombe avant que le `COMMIT` n'arrive. Rien n'est
+/// enregistré, l'agent reçoit une erreur, le journal la dit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn depot_non_enregistre_rend_une_erreur(pool: MySqlPool) {
+    let l = livres_servis(&pool).await;
+    let (compteur, _) = Compteur::nouveau("compteur", Portee::BooksRead);
+    let r = relais(
+        &pool,
+        &["INSERT INTO mcp_sends", "COMMIT"],
+        Geste::CouperAvant,
+    )
+    .await;
+    let b = banc(&r.pool, Registre::vide().avec(Box::new(compteur)));
+    let rendu = b.mcp(&l.requise.1, &appel(1, "compteur", json!({}))).await;
+    assert!(r.joue(), "témoin : le COMMIT n'est pas parti");
+    assert_eq!(
+        rendu.json(),
+        attendu_outil_en_erreur(1, TEXTE_ERREUR_INTERNE)
+    );
+    assert_eq!(envois_en_base(&pool).await, 0);
+    let journal = appels_journalises(&pool).await;
+    assert_eq!(journal.len(), 1, "{journal:?}");
+    assert_eq!(journal[0]["issue"], "erreur");
+}
+
+/// #768, point 7 — la purge des envois échus échoue : elle est sans conséquence
+/// sur le dépôt, qui réussit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn purge_en_echec_le_depot_reussit(pool: MySqlPool) {
+    let l = livres_servis(&pool).await;
+    let b = banc(&pool, Registre::vide().avec(fixe("piege", "texte")));
+    let echu = b.deposer(&l.requise.1, "piege").await;
+    echoir(&pool, echu).await;
+    common::panne_de_base::poser(&pool, "UPDATE", "mcp_sends", "id", &echu.to_string()).await;
+    b.deposer(&l.requise.1, "piege").await;
+    common::panne_de_base::retirer(&pool).await;
+    assert_eq!(
+        contenu_en_base(&pool, echu).await.as_deref(),
+        Some("texte"),
+        "témoin : la purge a échoué"
+    );
+    // Le dépôt suivant purge.
+    b.deposer(&l.requise.1, "piege").await;
+    assert_eq!(contenu_en_base(&pool, echu).await, None);
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -1001,6 +1076,12 @@ async fn contenu_modifie_controle_par_la_route(pool: MySqlPool) {
         let r = b.mcp(&l.requise.1, &lire_envoi(1, n)).await;
         assert_eq!(r.json(), attendu_valide(1, n, true, &admis));
     }
+    // `"content": null` vaut « tel quel » (#768, point 4), comme l'absence.
+    let n = b.deposer(&l.requise.1, "piege").await;
+    let corps = json!({ "version": 1, "decision": "approve", "content": null });
+    assert_eq!(b.decider(&l.jwt, n, corps).await.statut, StatusCode::OK);
+    let r = b.mcp(&l.requise.1, &lire_envoi(1, n)).await;
+    assert_eq!(r.json(), attendu_valide(1, n, false, "texte déposé"));
     // Un refus ne porte pas de contenu.
     let n = b.deposer(&l.requise.1, "piege").await;
     let r = b

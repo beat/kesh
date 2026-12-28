@@ -848,6 +848,142 @@ async fn lire_pour_cle_ecarte_une_ligne_incoherente(pool: MySqlPool) {
     );
 }
 
+/// #768, point 3 — un numéro repris par un autre dépôt de la même clé n'est pas
+/// « le dépôt enregistré » : l'outil et le contenu se comparent. Celui d'une autre
+/// clé ou d'une autre société ne l'est pas non plus.
+#[sqlx::test(migrations = "./test-schema")]
+async fn depot_enregistre_compare_outil_et_contenu(pool: MySqlPool) {
+    let m = montage(&pool, "A").await;
+    let e = envoi(&m, "contenu");
+    let id = deposer(&pool, &e, 20).await.unwrap();
+    let autre_outil = NouvelEnvoi {
+        tool_name: "autre".into(),
+        ..envoi(&m, "contenu")
+    };
+    let autre_cle = NouvelEnvoi {
+        mcp_key_id: key(&pool, m.c, m.u, "seconde").await,
+        ..envoi(&m, "contenu")
+    };
+    let autre_societe = NouvelEnvoi {
+        company_id: company(&pool, "B").await,
+        ..envoi(&m, "contenu")
+    };
+    let mut echecs = Vec::new();
+    for (cas, cherche, attendu) in [
+        ("même dépôt", &e, true),
+        ("autre contenu", &envoi(&m, "Contenu"), false),
+        ("autre outil", &autre_outil, false),
+        ("autre clé", &autre_cle, false),
+        ("autre société", &autre_societe, false),
+    ] {
+        let r = mcp_sends::depot_enregistre(&pool, cherche, id)
+            .await
+            .unwrap();
+        if r != attendu {
+            echecs.push(format!("{cas} : rendu {r}"));
+        }
+    }
+    assert!(echecs.is_empty(), "{}", echecs.join("\n"));
+}
+
+/// #768, point 3 — un dépôt décidé avant la relecture reste enregistré : la
+/// décision a remplacé ou effacé son contenu. L'outil se compare toujours.
+#[sqlx::test(migrations = "./test-schema")]
+async fn depot_enregistre_apres_une_decision(pool: MySqlPool) {
+    let m = montage(&pool, "A").await;
+    let e = envoi(&m, "contenu");
+    for decision in [
+        Decision::Valider {
+            contenu: Some("modifié".into()),
+        },
+        Decision::Refuser,
+    ] {
+        let id = deposer(&pool, &e, 20).await.unwrap();
+        decider(&pool, &m, id, 1, decision).await.expect("décision");
+        assert!(mcp_sends::depot_enregistre(&pool, &e, id).await.unwrap());
+        let autre_outil = NouvelEnvoi {
+            tool_name: "autre".into(),
+            ..envoi(&m, "contenu")
+        };
+        assert!(
+            !mcp_sends::depot_enregistre(&pool, &autre_outil, id)
+                .await
+                .unwrap()
+        );
+    }
+}
+
+/// #765 — une ligne incohérente (la clé de A dans la société B), qu'aucun écran ne
+/// montre, ne compte pas au plafond de la clé.
+#[sqlx::test(migrations = "./test-schema")]
+async fn plafond_sans_les_lignes_d_une_autre_societe(pool: MySqlPool) {
+    let a = montage(&pool, "A").await;
+    let b = montage(&pool, "B").await;
+    brut(
+        &pool,
+        b.c,
+        a.k,
+        "outil",
+        "pending",
+        None,
+        Some("c"),
+        false,
+        3600,
+        None,
+    )
+    .await
+    .expect("montage : ligne incohérente");
+    deposer(&pool, &envoi(&a, "un"), 1)
+        .await
+        .expect("la ligne incohérente ne compte pas");
+    // Témoin : une ligne cohérente compte.
+    assert!(matches!(
+        deposer(&pool, &envoi(&a, "deux"), 1).await,
+        Err(ErreurDepot::TropNombreux)
+    ));
+}
+
+/// #765, point 2 — sur une ligne incohérente, ni la liste ni le détail ne
+/// montrent un nom d'une autre société : un envoi dont la clé est d'ailleurs est
+/// introuvable, un décideur d'ailleurs n'est pas nommé.
+#[sqlx::test(migrations = "./test-schema")]
+async fn liste_et_detail_sans_nom_d_une_autre_societe(pool: MySqlPool) {
+    let a = montage(&pool, "A").await;
+    let b = montage(&pool, "B").await;
+    let ligne = |c: i64, k: i64, decideur: i64| {
+        brut(
+            &pool,
+            c,
+            k,
+            "outil",
+            "approved",
+            None,
+            Some("c"),
+            false,
+            3600,
+            Some(decideur),
+        )
+    };
+    let cle_ailleurs = ligne(b.c, a.k, b.u).await.expect("montage : clé");
+    let decideur_ailleurs = ligne(a.c, a.k, b.u).await.expect("montage : décideur");
+    assert_eq!(
+        mcp_sends::trouver(&pool, b.c, cle_ailleurs).await.unwrap(),
+        None
+    );
+    assert!(mcp_sends::lister(&pool, b.c).await.unwrap().is_empty());
+    let detail = mcp_sends::trouver(&pool, a.c, decideur_ailleurs)
+        .await
+        .unwrap()
+        .expect("l'envoi de la société, clé cohérente");
+    assert_eq!(
+        (
+            detail.resume.mcp_key_name.as_str(),
+            detail.resume.decided_by
+        ),
+        ("cle-A", None)
+    );
+}
+
 #[sqlx::test(migrations = "./test-schema")]
 async fn lire_pour_cle_ne_rend_le_contenu_que_d_un_valide_vivant(pool: MySqlPool) {
     let m = montage(&pool, "A").await;

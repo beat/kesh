@@ -490,6 +490,11 @@ enum DetailsTrace {
 /// résolue, les bornes du grand livre, la date de la balance âgée — calculée une
 /// fois, dans le service —, le mode d'un rapport de projet. Aucune `Lecture`
 /// n'y est portée.
+///
+/// Un `Rapport` abandonné est une lecture sans trace : d'où `#[must_use]` (#738).
+/// ⚠️ La fermeture d'[`Rapport::exporter`] reçoit le contenu : elle le met en
+/// forme, elle ne le copie pas ailleurs — le type ne l'en empêche pas.
+#[must_use = "un rapport abandonné est une lecture sans trace : afficher() ou exporter()"]
 pub struct Rapport<T, U> {
     contenu: T,
     details: DetailsTrace,

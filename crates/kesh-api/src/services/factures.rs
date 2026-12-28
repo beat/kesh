@@ -768,9 +768,21 @@ mod tests {
                 "assertion de montage : un seul appel de {lecteur}"
             );
         }
+        // #749, B4 — la facture se lit avant la transaction, sur le pool ; le
+        // `commit` vient après toutes les lectures.
+        let position = |motif: &str| {
+            corps
+                .find(motif)
+                .unwrap_or_else(|| panic!("{motif} introuvable : {corps}"))
+        };
         assert!(
-            corps.contains("tx.commit()"),
-            "la transaction de lecture se referme par commit (C-32-4b-11) : {corps}"
+            position("find_by_id_with_lines(lecture.pool(),") < position("pool().begin()"),
+            "la facture se lit hors de la transaction : {corps}"
+        );
+        assert!(
+            position("tx.commit()") > position("settlement_cancel_blocker("),
+            "la transaction de lecture se referme par commit, après les lectures \
+             (C-32-4b-11) : {corps}"
         );
     }
 }

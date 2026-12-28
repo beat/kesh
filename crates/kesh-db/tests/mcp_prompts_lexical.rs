@@ -102,7 +102,9 @@ fn litteraux_rust(src: &str) -> Vec<(usize, String)> {
         } else if ch == '\'' {
             // Caractère `'x'`, `'\n'`, `'\u{..}'` — ou durée de vie `'a`.
             if c.get(i + 1) == Some(&'\\') {
-                i += 2;
+                // Le caractère échappé compris : il peut être une apostrophe,
+                // `'\''` (#783, point 9).
+                i += 3;
                 while i < c.len() && c[i] != '\'' {
                     i += 1;
                 }
@@ -313,7 +315,7 @@ fn statement_existant(fichier: &str, marqueur: &str) -> String {
 #[test]
 fn extraction_des_litteraux() {
     let src = "// \"INSERT INTO mcp_prompts\" en prose\n\
-               let c = '\"';\n\
+               let c = ('\"', '\\'','\"');\n\
                let a = \"UPDATE t \\\n        SET x = 1\";\n\
                let b = r#\"DELETE FROM \"u\" WHERE 1\"#;\n\
                /* \"REPLACE INTO v\" */\n";

@@ -192,8 +192,8 @@ impl fmt::Debug for Contenu {
         match self {
             Self::Texte { description, texte } => f
                 .debug_struct("Texte")
-                .field("description", &Masque(&Some(description.clone())))
-                .field("texte", &Masque(&Some(texte.clone())))
+                .field("description", &Masque(Some(description.as_str())))
+                .field("texte", &Masque(Some(texte.as_str())))
                 .finish(),
             Self::Retrait => f.write_str("Retrait"),
         }
@@ -247,8 +247,8 @@ impl fmt::Debug for McpPromptVersion {
             .field("origin", &self.origin)
             .field("state", &self.state)
             .field("nature", &self.nature)
-            .field("description", &Masque(&self.description))
-            .field("body", &Masque(&self.body))
+            .field("description", &Masque(self.description.as_deref()))
+            .field("body", &Masque(self.body.as_deref()))
             .field("author_user_id", &self.author_user_id)
             .field("author_mcp_key_id", &self.author_mcp_key_id)
             .field("decided_by_user_id", &self.decided_by_user_id)
@@ -293,8 +293,8 @@ impl fmt::Debug for VersionEnVigueur {
             .field("nom", &self.nom)
             .field("numero", &self.numero)
             .field("origine", &self.origine)
-            .field("description", &Masque(&Some(self.description.clone())))
-            .field("texte", &Masque(&Some(self.texte.clone())))
+            .field("description", &Masque(Some(self.description.as_str())))
+            .field("texte", &Masque(Some(self.texte.as_str())))
             .field("cle_auteur", &self.cle_auteur)
             .finish()
     }

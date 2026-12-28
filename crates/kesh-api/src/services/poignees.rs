@@ -149,6 +149,10 @@ impl EcritureEnvois {
     /// Dépose `envoi` et écrit l'entrée d'audit que `entree` construit à
     /// partir de son numéro, **dans une seule transaction** : un échec de
     /// l'une annule l'autre. `TropNombreux` n'écrit rien.
+    ///
+    /// Un `COMMIT` en erreur a pu prendre effet (connexion tombée avant sa
+    /// réponse, #768 point 3) : la base le dit (`mcp_sends::depot_enregistre`),
+    /// et un dépôt enregistré rend son numéro. Sans réponse d'elle, l'erreur.
     pub(in crate::services) async fn deposer(
         &self,
         envoi: &NouvelEnvoi,
@@ -159,7 +163,12 @@ impl EcritureEnvois {
         let mut tx = self.0.begin().await.map_err(map_db_error)?;
         let id = mcp_sends::deposer_in_tx(&mut tx, envoi, duree_s, plafond).await?;
         audit_log::insert_in_tx(&mut tx, entree(id)).await?;
-        tx.commit().await.map_err(map_db_error)?;
+        if let Err(e) = tx.commit().await {
+            let relu = mcp_sends::depot_enregistre(&self.0, envoi, id).await;
+            if !commit_rattrape("dépôt d'un envoi MCP", &e, relu) {
+                return Err(map_db_error(e).into());
+            }
+        }
         Ok(id)
     }
 
@@ -167,6 +176,27 @@ impl EcritureEnvois {
     /// (`mcp_sends::purger_echus`).
     pub(in crate::services) async fn purger_echus(&self, company_id: i64) -> Result<u64, DbError> {
         mcp_sends::purger_echus(&self.0, company_id).await
+    }
+}
+
+/// Après un `COMMIT` en erreur : l'écriture a-t-elle pris effet, selon la
+/// relecture `relu` ? Le journal du serveur dit les deux cas que l'erreur seule
+/// tairait — écriture enregistrée malgré elle, ou issue **inconnue** quand la
+/// relecture échoue aussi. Aucun contenu n'y va (#768, point 3).
+fn commit_rattrape(quoi: &str, erreur: &sqlx::Error, relu: Result<bool, DbError>) -> bool {
+    match relu {
+        Ok(true) => {
+            tracing::warn!("{quoi} : COMMIT en erreur, mais l'écriture est enregistrée : {erreur}");
+            true
+        }
+        Ok(false) => false,
+        Err(relecture) => {
+            tracing::error!(
+                "{quoi} : issue inconnue, COMMIT en erreur ({erreur}) puis relecture en échec \
+                 ({relecture}) ; l'écriture a pu être enregistrée"
+            );
+            false
+        }
     }
 }
 
@@ -188,7 +218,9 @@ impl EcriturePrompts {
     /// Écrit la proposition d'un agent (`mcp_prompts::proposer_version_agent_in_tx`)
     /// **et** l'entrée d'audit que `entree` construit, **dans une seule
     /// transaction** : un échec de l'une annule l'autre (AC-iii3), et un refus
-    /// du dépôt (nom réservé, plafond…) n'écrit rien.
+    /// du dépôt (nom réservé, plafond…) n'écrit rien. Un `COMMIT` en erreur qui
+    /// a pris effet rend la version écrite, comme [`EcritureEnvois::deposer`]
+    /// (`mcp_prompts::proposition_enregistree`).
     ///
     /// ⚠️ **Précondition de lecture** (revue de code P1 de la 32-10a-i, #783
     /// point 1) : le plafond (`COUNT`) et la numérotation (`MAX(number) + 1`)
@@ -228,7 +260,14 @@ impl EcriturePrompts {
         )
         .await?;
         audit_log::insert_in_tx(&mut tx, entree(&ecrite)).await?;
-        tx.commit().await.map_err(map_db_error)?;
+        if let Err(e) = tx.commit().await {
+            let relu =
+                mcp_prompts::proposition_enregistree(&self.0, cle_id, &ecrite, description, texte)
+                    .await;
+            if !commit_rattrape("proposition d'un prompt MCP", &e, relu) {
+                return Err(map_db_error(e).into());
+            }
+        }
         Ok(ecrite)
     }
 }
@@ -253,5 +292,38 @@ impl Trace {
     /// qu'aucun autre service ne l'appelle est tenu par la revue.
     pub(in crate::services) fn pool(&self) -> &MySqlPool {
         &self.0
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/common/capture_trace.rs"]
+#[allow(dead_code)] // partagé avec les binaires de test, qui en emploient d'autres fonctions
+mod capture_trace;
+
+#[cfg(test)]
+mod tests {
+    use super::capture_trace::CaptureTrace;
+    use super::*;
+
+    /// #768, point 3 — les trois issues d'une relecture après un `COMMIT` en
+    /// erreur, et ce que le journal du serveur en dit.
+    #[test]
+    fn commit_rattrape_rend_l_issue_et_la_trace() {
+        let essai = |relu| {
+            let capture = CaptureTrace::installer();
+            let rendu = commit_rattrape("essai", &sqlx::Error::PoolTimedOut, relu);
+            (rendu, capture)
+        };
+        let (rendu, capture) = essai(Ok(true));
+        assert!(rendu);
+        capture.exiger_ensemble(&["WARN", "essai", "l'écriture est enregistrée"]);
+
+        let (rendu, capture) = essai(Ok(false));
+        assert!(!rendu);
+        assert!(capture.evenements().is_empty());
+
+        let (rendu, capture) = essai(Err(DbError::Invariant("relecture".into())));
+        assert!(!rendu);
+        capture.exiger_ensemble(&["ERROR", "essai", "issue inconnue"]);
     }
 }

@@ -234,9 +234,9 @@ impl AppState {
 
     /// Story 32-3 — la poignée d'écriture de la **trace** d'audit des lectures.
     ///
-    /// Distincte de la `Lecture` : la lecture seule du MCP (Q11, tranchée le
-    /// 2026-10-24, réalisée par la 32-6a) vise la seule lecture des outils, la
-    /// trace devant écrire ; elle enveloppe `pool`.
+    /// Distincte de la `Lecture` : elle enveloppe `pool`, qui écrit. Le pool en
+    /// lecture seule du MCP (Q11, réalisée par la 32-6a) sert les outils, la
+    /// relecture des envois et les prompts.
     pub fn trace(&self) -> services::poignees::Trace {
         services::poignees::Trace::new(self.pool.clone())
     }

@@ -50,7 +50,7 @@ describe('McpSendsList', () => {
 			ligne(4, { state: 'approved' }),
 			ligne(3, { state: 'approved', modified: true }),
 			ligne(2, { state: 'refused', mcpKeyRevoked: true }),
-			ligne(1, { state: 'expired' }),
+			ligne(1, { state: 'expired', decidedAt: null }),
 		]);
 		const r = render(McpSendsList);
 		await r.findByTestId('mcp-sends-table');
@@ -63,6 +63,18 @@ describe('McpSendsList', () => {
 		expect(r.getByTestId('mcp-sends-row-2').textContent).toContain('révoquée');
 		expect(r.getByTestId('mcp-sends-row-5').textContent).not.toContain('révoquée');
 		expect(r.getByTestId('mcp-sends-open-5').getAttribute('href')).toBe('/admin/mcp/sends/5');
+	});
+
+	it('un envoi validé puis échu dit qu’il a été validé (#773, point 5)', async () => {
+		const decidedAt = '2026-10-26T11:00:00.000';
+		mockApi.listMcpSends.mockResolvedValueOnce([
+			ligne(2, { state: 'expired', decidedAt }),
+			ligne(1, { state: 'expired', decidedAt, modified: true }),
+		]);
+		const r = render(McpSendsList);
+		await r.findByTestId('mcp-sends-table');
+		expect(r.getByTestId('mcp-sends-state-2').textContent?.trim()).toBe('Validé, échu');
+		expect(r.getByTestId('mcp-sends-state-1').textContent?.trim()).toBe('Validé — modifié, échu');
 	});
 
 	it('Actualiser relit la liste', async () => {

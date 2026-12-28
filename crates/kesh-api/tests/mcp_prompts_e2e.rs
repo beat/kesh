@@ -37,6 +37,7 @@ use sqlx::MySqlPool;
 use common::capture_trace::CaptureTrace;
 use common::lecture_seule::pool_lecture_seule;
 use common::mcp::*;
+use common::relais::{Geste, relais};
 
 const PIEGE_ARG: &str = "PIEGE_ARG_3210A";
 const PIEGE_INVALIDE: &str = "PIEGE_INVALIDE_3210A";
@@ -782,6 +783,43 @@ impl Banc {
 // ---------------------------------------------------------------------------
 // AC-iii3 — la proposition, son accusé et son audit
 // ---------------------------------------------------------------------------
+
+/// #768, point 3, côté propositions — la réponse du `COMMIT` se perd : la
+/// proposition enregistrée rend son accusé, avec une seule entrée au journal ;
+/// un `COMMIT` jamais parti rend une erreur et n'écrit aucune version.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn proposition_dont_la_reponse_du_commit_se_perd(pool: MySqlPool) {
+    let e = ecrivain(&pool).await;
+    for (geste, nom, enregistrees) in [
+        (Geste::CouperApres, "reponse-perdue", 1),
+        (Geste::CouperAvant, "jamais-parti", 0),
+    ] {
+        let avant = (
+            versions(&pool).await,
+            journal(&pool, "mcp.tool_called").await.len(),
+        );
+        let r = relais(&pool, &["INSERT INTO mcp_prompt_versions", "COMMIT"], geste).await;
+        let capture = CaptureTrace::installer();
+        let rendu = banc(&r.pool)
+            .proposer(&e.jeton, args(nom, "Description.", "Texte."))
+            .await;
+        assert!(r.joue(), "{geste:?} : témoin");
+        if enregistrees == 1 {
+            capture.exiger("COMMIT en erreur, mais l'écriture est enregistrée");
+        }
+        assert_eq!(versions(&pool).await - avant.0, enregistrees, "{geste:?}");
+        let lignes = journal(&pool, "mcp.tool_called").await;
+        assert_eq!(lignes.len(), avant.1 + 1, "{geste:?} : {lignes:?}");
+        if enregistrees == 1 {
+            assert_eq!(rendu.json(), accuse(nom));
+        } else {
+            assert_eq!(
+                rendu.json(),
+                attendu_outil_en_erreur(1, TEXTE_ERREUR_INTERNE)
+            );
+        }
+    }
+}
 
 /// Une proposition servie, **sous une clé `required`** (la politique ne
 /// s'applique pas, Miii10) : l'accusé, égal ; une version `pending` à la clé,

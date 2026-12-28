@@ -826,14 +826,13 @@ fn code_aplati(source: &str) -> String {
 }
 
 /// Les types pour lesquels une source implémente `McpPrompt`, toutes formes
-/// (générique, chemin qualifié, coupée après `impl`).
+/// (générique, même imbriqué — #786, point 3 —, chemin qualifié, coupée après
+/// `impl`).
 fn impls_de_mcp_prompt(source: &str) -> Vec<String> {
-    let motif = re(
-        r"\bimpl\b\s*(<[^>{]*>)?\s*(?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*McpPrompt\s+for\s+([A-Za-z_][A-Za-z0-9_]*)",
-    );
+    let motif = re(r"\bimpl\b[^{;]*?\bMcpPrompt\s+for\s+([A-Za-z_][A-Za-z0-9_]*)");
     motif
         .captures_iter(&code_aplati(source))
-        .map(|c| c[2].to_string())
+        .map(|c| c[1].to_string())
         .collect()
 }
 
@@ -861,6 +860,7 @@ fn prompts_scelles() {
     for rouge in [
         "impl McpPrompt for Faux {}",
         "impl<T: Send> McpPrompt for Faux<T> {}",
+        "impl<T: Into<String>> McpPrompt for Faux<T> {}",
         "impl prompts::McpPrompt for Faux {}",
         "impl crate::mcp::prompts::McpPrompt for Faux {}",
         "impl\n    McpPrompt for Faux {}",

@@ -5,7 +5,7 @@ import { isApiError } from '$lib/shared/utils/api-client';
 import { errorMessageOf } from '$lib/shared/utils/error-message';
 import { isUnknownOutcomeOrUnreadable } from '$lib/shared/utils/unknown-outcome';
 import { formatInstant } from '$lib/shared/utils/swiss-date';
-import type { McpSendState } from './mcp-sends.types';
+import type { McpSendSummary } from './mcp-sends.types';
 
 /**
  * La taille maximale d'un envoi, en octets UTF-8 — la valeur de
@@ -18,9 +18,8 @@ export const MCP_ENVOI_OCTETS_MAX = 24_576;
 /**
  * La taille d'un texte en **octets UTF-8** — la mesure du serveur (`str::len`),
  * non le nombre de caractères : « é » en compte deux, « ✓ » trois, un emoji
- * quatre. Un texte venu d'une `textarea` n'a jamais de demi-paire de
- * substitution ; `TextEncoder` la compterait trois octets (U+FFFD), le serveur
- * ne la recevrait pas — sans objet ici.
+ * quatre. Une demi-paire de substitution, qu'aucune saisie ordinaire ne
+ * produit, compte trois octets (U+FFFD).
  */
 export function octetsUtf8(texte: string): number {
 	return new TextEncoder().encode(texte).length;
@@ -41,8 +40,16 @@ export function dateLocale(valeur: string | null): string {
 	return formatInstant(valeur, 'dateHeure', i18nLocale()) ?? valeur;
 }
 
-/** Le libellé du badge d'état ; un envoi validé modifié le dit. */
-export function etatAffiche(state: McpSendState, modified: boolean): string {
+/**
+ * Le libellé du badge d'état ; un envoi validé modifié le dit. Un envoi échu dont
+ * une décision est datée avait été **validé** : un envoi refusé reste « refusé »
+ * après l'échéance (#773, point 5).
+ */
+export function etatAffiche({
+	state,
+	modified,
+	decidedAt,
+}: Pick<McpSendSummary, 'state' | 'modified' | 'decidedAt'>): string {
 	switch (state) {
 		case 'pending':
 			return i18nMsg('mcp-sends-state-pending', 'En attente');
@@ -53,6 +60,10 @@ export function etatAffiche(state: McpSendState, modified: boolean): string {
 		case 'refused':
 			return i18nMsg('mcp-sends-state-refused', 'Refusé');
 		case 'expired':
+			if (decidedAt)
+				return modified
+					? i18nMsg('mcp-sends-state-approved-modified-expired', 'Validé — modifié, échu')
+					: i18nMsg('mcp-sends-state-approved-expired', 'Validé, échu');
 			return i18nMsg('mcp-sends-state-expired', 'Échu');
 	}
 }

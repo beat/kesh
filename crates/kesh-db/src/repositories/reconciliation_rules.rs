@@ -124,19 +124,22 @@ pub async fn list_by_company_paginated(
     let count_sql =
         format!("SELECT COUNT(*) FROM reconciliation_rules WHERE company_id = ?{where_active}");
 
+    // Le total et la page se lisent dans une transaction : une seule vue des livres (#749).
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
     let rules = sqlx::query_as::<_, ReconciliationRule>(&select_sql)
         .bind(company_id)
         .bind(per_page)
         .bind(offset)
-        .fetch_all(pool)
+        .fetch_all(&mut *tx)
         .await
         .map_err(map_db_error)?;
 
     let count: i64 = sqlx::query_scalar(&count_sql)
         .bind(company_id)
-        .fetch_one(pool)
+        .fetch_one(&mut *tx)
         .await
         .map_err(map_db_error)?;
+    tx.commit().await.map_err(map_db_error)?;
 
     Ok((rules, count))
 }

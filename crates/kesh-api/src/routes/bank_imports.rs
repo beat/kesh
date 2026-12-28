@@ -1618,18 +1618,8 @@ where
 
 /// `GET /api/v1/bank-imports` — liste paginée multi-tenant (KF-002).
 ///
-/// Review code Pass 1 H5 : `total` retourné via `count_by_company_id`
-/// (au lieu de `0` hardcodé) pour respecter le contrat
-/// `ListResponse<T>.total` honnête vis-à-vis du client TypeScript.
-///
-/// **Review code Pass 2 L5 — race count/items** : les deux requêtes
-/// (`count_by_company_id` puis `find_by_company_id`) ne partagent pas
-/// de transaction. Un INSERT concurrent entre les deux peut faire
-/// diverger légèrement `total` et `items.len()`. Pour v0.1 c'est
-/// acceptable (le frontend recharge périodiquement et l'écart est
-/// borné à 1 par tx concurrente). Si Story 8-3 ajoute une UI
-/// pagination strictement consistante, wrapper les deux queries dans
-/// une `Transaction` `READ COMMITTED`.
+/// `total` est le compte réel, lu dans la même transaction que la page
+/// (`bank_imports::list_by_company_paginated`, #749).
 pub async fn list(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -1638,14 +1628,7 @@ pub async fn list(
     let limit = query.limit.unwrap_or(20).clamp(1, 100);
     let offset = query.offset.unwrap_or(0).max(0);
 
-    let total = bank_imports::count_by_company_id(
-        &state.pool,
-        current_user.company_id,
-        query.bank_account_id,
-    )
-    .await?;
-
-    let imports = bank_imports::find_by_company_id(
+    let (imports, total) = bank_imports::list_by_company_paginated(
         &state.pool,
         current_user.company_id,
         query.bank_account_id,

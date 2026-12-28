@@ -1,6 +1,8 @@
 # Story 32.8 : la validation avant envoi — la poignée
 
-Status: ready-for-dev
+Status: done
+
+*(Annoté le 2026-12-28, #773 : la fiche disait encore `ready-for-dev` ; la fonction est livrée depuis la 0.16.0.)*
 
 *Fiche rédigée le 2026-10-25, en autonomie (Opus 5.5), worktree `kesh-32-8`, branche `story/32-8` partie de `main`
 `fa5b3468` (32-5a, 32-5b et 32-5d fusionnées ; 32-5c en développement). Registre : `epic-32-choix-autonomes-328.md`
@@ -1683,6 +1685,8 @@ la partie qui la fait est entre crochets.
 - **32-8c** : Opus 5.5 (`claude-opus-5-5`), en autonomie, le 2026-10-26, worktree `kesh-32-8a`, branche `story/32-8c`.
 
 ### Statut des parties
+
+*(Annoté le 2026-12-28, #773 : ces statuts valaient au développement ; les quatre parties sont livrées depuis la 0.16.0.)*
 
 - **32-8a** — `review` (2026-10-25) : développement terminé, revue P1 à lancer (`32-8a-review-prompt-p1.md`).
 - **32-8b0** — **`review`** (développée **avant** la 32-8a, sur décision de l'orchestrateur, C-32-8-30) ; revue P1 :

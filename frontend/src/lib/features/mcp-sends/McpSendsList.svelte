@@ -102,7 +102,7 @@
 									class="etat etat-{e.state} inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium"
 									data-testid="mcp-sends-state-{e.id}"
 								>
-									{etatAffiche(e.state, e.modified)}
+									{etatAffiche(e)}
 								</span>
 							</td>
 							<td class="py-2">

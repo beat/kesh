@@ -2091,6 +2091,7 @@ const ATTENDU = {
 	// Story 124-3 (#952) : + 1, le pays sous l'adresse de la société (clé existante) ; relevé par la garde (« expected 6761 to be 6760 »).
 	// Story 124-5 : + 2, la relecture après un conflit de version au changement de compte analytique (#1215) = **6762**.
 	// Relecture P1 : + 3, l'état relu dit exactement (compte déjà enregistré, autre compte, « — Aucun ») = **6765**.
+	// Story 124-7 : + 5, les états, le contenu et le résumé d'un envoi échu (#773) = **6765**, compté sur le changement.
 	sitesTotal: 6790,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.

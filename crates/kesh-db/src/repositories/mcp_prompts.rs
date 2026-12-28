@@ -201,11 +201,15 @@ pub async fn historique(
                 CASE WHEN k.id IS NULL THEN NULL \
                      WHEN k.revoked_at IS NULL THEN 0 ELSE 1 END AS cle_revoquee \
          FROM mcp_prompt_versions v \
-         LEFT JOIN users au ON au.id = v.author_user_id \
-         LEFT JOIN users de ON de.id = v.decided_by_user_id \
-         LEFT JOIN mcp_keys k ON k.id = v.author_mcp_key_id \
+         LEFT JOIN users au ON au.id = v.author_user_id AND au.company_id = ? \
+         LEFT JOIN users de ON de.id = v.decided_by_user_id AND de.company_id = ? \
+         LEFT JOIN mcp_keys k ON k.id = v.author_mcp_key_id AND k.company_id = ? \
          WHERE v.prompt_id = ? ORDER BY v.number"
     ))
+    // Aucun nom d'une autre société, même sur une ligne incohérente (#783, point 4).
+    .bind(company_id)
+    .bind(company_id)
+    .bind(company_id)
     .bind(prompt.id)
     .fetch_all(pool)
     .await
@@ -671,6 +675,35 @@ pub async fn proposer_version_agent_in_tx(
         Nature::Texte,
         Etat::EnAttente,
     ))
+}
+
+/// La proposition `ecrite` de la clé est-elle enregistrée ? À demander quand le
+/// `COMMIT` d'une proposition a rendu une erreur (#768, point 3).
+///
+/// Lecture **verrouillante** : elle attend la fin d'une transaction encore en
+/// cours. Le texte se compare en Rust, sur les octets : après une annulation, le
+/// même numéro a pu revenir à une autre proposition.
+pub async fn proposition_enregistree(
+    pool: &MySqlPool,
+    cle_id: i64,
+    ecrite: &VersionEcrite,
+    description: &str,
+    texte: &str,
+) -> Result<bool, DbError> {
+    let ligne: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT description, body FROM mcp_prompt_versions \
+         WHERE prompt_id = ? AND number = ? AND author_mcp_key_id = ? FOR UPDATE",
+    )
+    .bind(ecrite.prompt_id)
+    .bind(ecrite.numero)
+    .bind(cle_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(map_db_error)?;
+    Ok(
+        ligne
+            .is_some_and(|(d, t)| d.as_deref() == Some(description) && t.as_deref() == Some(texte)),
+    )
 }
 
 /// Décide une proposition d'agent (C-32-10a-20). Ordre des contrôles :

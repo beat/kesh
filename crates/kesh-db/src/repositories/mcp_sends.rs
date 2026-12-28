@@ -7,7 +7,7 @@
 //! garantissant que la société d'une ligne est celle de sa clé.
 //!
 //! **L'horloge est celle de MariaDB** : l'échéance se pose au dépôt
-//! (`NOW(3) + INTERVAL ? SECOND`) et se lit par l'expression unique
+//! (`NOW(3) + INTERVAL ? SECOND`) et se lit par l'expression
 //! [`ETAT_DERIVE_SQL`], employée par toutes les lectures et par la purge. La
 //! table y est toujours désignée par l'alias `s`.
 //!
@@ -39,8 +39,10 @@ pub const LISTE_MAX: u32 = 200;
 /// écrire. Sinon insère l'envoi en attente, non modifié, d'échéance
 /// `NOW(3) + duree_s` secondes à l'horloge de la base.
 ///
-/// Le plafond est **souple** (C-32-8-13) : deux dépôts concurrents d'une même
-/// clé peuvent le dépasser d'une unité, le compte n'étant pas verrouillé.
+/// Le plafond est **souple** (C-32-8-13) : le compte n'étant pas verrouillé,
+/// des dépôts simultanés d'une même clé peuvent le dépasser, au plus de leur
+/// nombre moins un. Le compte est celui de la clé **dans sa société** : une ligne
+/// incohérente, qu'aucun écran ne montre, ne bloque pas la clé.
 pub async fn deposer_in_tx(
     tx: &mut Transaction<'_, MySql>,
     envoi: &NouvelEnvoi,
@@ -49,8 +51,9 @@ pub async fn deposer_in_tx(
 ) -> Result<i64, ErreurDepot> {
     let en_attente: i64 = sqlx::query_scalar(&format!(
         "SELECT COUNT(*) FROM mcp_sends s \
-         WHERE s.mcp_key_id = ? AND ({ETAT_DERIVE_SQL}) = 'pending'"
+         WHERE s.company_id = ? AND s.mcp_key_id = ? AND ({ETAT_DERIVE_SQL}) = 'pending'"
     ))
+    .bind(envoi.company_id)
     .bind(envoi.mcp_key_id)
     .fetch_one(&mut **tx)
     .await
@@ -81,6 +84,36 @@ pub async fn deposer_in_tx(
     i64::try_from(last_id).map_err(|_| {
         DbError::Invariant(format!("last_insert_id {last_id} dépasse i64::MAX")).into()
     })
+}
+
+/// Le dépôt `id` de la clé est-il enregistré ? À demander quand le `COMMIT` d'un
+/// dépôt a rendu une erreur : la connexion a pu tomber après l'enregistrement
+/// (#768, point 3).
+///
+/// Lecture **verrouillante** : elle attend la fin d'une transaction encore en
+/// cours sur la ligne, au lieu de la dire absente. L'outil et le contenu se
+/// comparent aussi, en octets : après un arrêt brutal de la base, le numéro a pu
+/// être repris par un autre dépôt de la même clé. Le contenu ne se compare que
+/// sur un envoi encore `pending` : une décision le remplace ou l'efface.
+pub async fn depot_enregistre(
+    pool: &MySqlPool,
+    envoi: &NouvelEnvoi,
+    id: i64,
+) -> Result<bool, DbError> {
+    let ligne: Option<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT s.tool_name, s.state, s.content FROM mcp_sends s \
+         WHERE s.id = ? AND s.company_id = ? AND s.mcp_key_id = ? FOR UPDATE",
+    )
+    .bind(id)
+    .bind(envoi.company_id)
+    .bind(envoi.mcp_key_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(map_db_error)?;
+    Ok(ligne.is_some_and(|(outil, etat, contenu)| {
+        outil == envoi.tool_name
+            && (etat != "pending" || contenu.as_deref() == Some(&envoi.content))
+    }))
 }
 
 /// Efface contenu et résumé des envois **échus** de la société qui en portent
@@ -161,9 +194,13 @@ fn colonnes_resume() -> String {
     )
 }
 
+/// La clé et l'utilisateur se joignent **dans la société de l'envoi** (#765, point
+/// 2) : aucune clé étrangère ne le garantit. Une ligne incohérente (sauvegarde
+/// forgée) ne montre donc aucun nom d'une autre société : sans clé de sa société,
+/// l'envoi est introuvable, comme pour l'agent ([`lire_pour_cle`]).
 const JOINTURES: &str = "FROM mcp_sends s \
-     JOIN mcp_keys k ON k.id = s.mcp_key_id \
-     LEFT JOIN users u ON u.id = s.decided_by_user_id";
+     JOIN mcp_keys k ON k.id = s.mcp_key_id AND k.company_id = s.company_id \
+     LEFT JOIN users u ON u.id = s.decided_by_user_id AND u.company_id = s.company_id";
 
 #[derive(sqlx::FromRow)]
 struct ResumeRow {

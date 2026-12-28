@@ -1695,9 +1695,13 @@ pub async fn list_by_company_paginated(
         QueryBuilder::new("SELECT COUNT(*) FROM journal_entries");
     push_where_clauses(&mut count_qb, company_id, &query);
 
+    // Le total et la page se lisent dans une transaction : une seule vue des livres
+    // (#749). La recherche par mots y échappe : l'index plein texte ne suit pas
+    // cette vue.
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
     let total: i64 = count_qb
         .build_query_scalar()
-        .fetch_one(pool)
+        .fetch_one(&mut *tx)
         .await
         .map_err(map_db_error)?;
 
@@ -1719,7 +1723,7 @@ pub async fn list_by_company_paginated(
 
     let entries: Vec<JournalEntry> = items_qb
         .build_query_as::<JournalEntry>()
-        .fetch_all(pool)
+        .fetch_all(&mut *tx)
         .await
         .map_err(map_db_error)?;
 
@@ -1728,7 +1732,7 @@ pub async fn list_by_company_paginated(
     for entry in entries {
         let lines = sqlx::query_as::<_, JournalEntryLine>(&lines_of_entry_sql())
             .bind(entry.id)
-            .fetch_all(pool)
+            .fetch_all(&mut *tx)
             .await
             .map_err(map_db_error)?;
         items.push(JournalEntryWithLines {
@@ -1737,6 +1741,7 @@ pub async fn list_by_company_paginated(
             vat_warnings: Vec::new(),
         });
     }
+    tx.commit().await.map_err(map_db_error)?;
 
     Ok(JournalEntryListResult {
         items,

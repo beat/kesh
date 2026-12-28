@@ -1482,9 +1482,13 @@ pub async fn list_by_company_paginated(
         "SELECT COUNT(*) FROM invoices i INNER JOIN contacts c ON c.id = i.contact_id",
     );
     push_where_clauses(&mut count_qb, company_id, &query, aujourd_hui);
+    // Le total et la page se lisent dans une transaction : une seule vue des livres
+    // (#749). La recherche par mots y échappe : l'index plein texte ne suit pas
+    // cette vue.
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
     let total: i64 = count_qb
         .build_query_scalar()
-        .fetch_one(pool)
+        .fetch_one(&mut *tx)
         .await
         .map_err(map_db_error)?;
 
@@ -1511,9 +1515,10 @@ pub async fn list_by_company_paginated(
 
     let items: Vec<InvoiceListItem> = items_qb
         .build_query_as()
-        .fetch_all(pool)
+        .fetch_all(&mut *tx)
         .await
         .map_err(map_db_error)?;
+    tx.commit().await.map_err(map_db_error)?;
 
     Ok(InvoiceListResult {
         items,

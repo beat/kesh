@@ -288,6 +288,62 @@ describe('McpSendDetail', () => {
 			await waitFor(() => expect(r.queryByTestId('mcp-send-edit-not-kept')).toBeNull());
 		});
 
+		// #773, point 2 : une décision ou un second GET pendant la relecture.
+		it('pendant le rechargement, aucun geste n’est possible', async () => {
+			const r = await monter();
+			mockApi.decideMcpSend.mockRejectedValueOnce(erreurApi(0, 'NETWORK_ERROR', 'x'));
+			await fireEvent.click(r.getByTestId('mcp-send-approve'));
+			const recharger = await r.findByTestId('mcp-send-reload');
+			let rendre: (d: Detail) => void = () => {};
+			mockApi.getMcpSend.mockReturnValueOnce(new Promise<Detail>((ok) => (rendre = ok)));
+			await fireEvent.click(recharger);
+			for (const geste of ['mcp-send-approve', 'mcp-send-modify', 'mcp-send-refuse'])
+				expect((r.getByTestId(geste) as HTMLButtonElement).disabled, geste).toBe(true);
+			rendre(envoi());
+			await waitFor(() =>
+				expect((r.getByTestId('mcp-send-approve') as HTMLButtonElement).disabled).toBe(false),
+			);
+			expect(mockApi.decideMcpSend).toHaveBeenCalledTimes(1);
+		});
+
+		it('pendant le rechargement, la zone de texte est verrouillée, puis le texte revient', async () => {
+			const r = await monter();
+			await modifier(r, 'mon texte');
+			mockApi.decideMcpSend.mockRejectedValueOnce(erreurApi(0, 'NETWORK_ERROR', 'x'));
+			await fireEvent.click(r.getByTestId('mcp-send-approve-modified'));
+			const recharger = await r.findByTestId('mcp-send-reload');
+			let rendre: (d: Detail) => void = () => {};
+			mockApi.getMcpSend.mockReturnValueOnce(new Promise<Detail>((ok) => (rendre = ok)));
+			await fireEvent.click(recharger);
+			expect(textarea(r.getByTestId).readOnly).toBe(true);
+			rendre(envoi());
+			await waitFor(() => expect(textarea(r.getByTestId).readOnly).toBe(false));
+			expect(textarea(r.getByTestId).value).toBe('mon texte');
+		});
+
+		// #773, point 4 : le refus d'un texte qui n'est plus dans le champ.
+		it('Rétablir retire le refus du texte modifié', async () => {
+			const r = await monter();
+			await modifier(r, 'mon texte');
+			mockApi.decideMcpSend.mockRejectedValueOnce(
+				erreurApi(400, 'VALIDATION_ERROR', 'Caractère refusé.'),
+			);
+			await fireEvent.click(r.getByTestId('mcp-send-approve-modified'));
+			await r.findByTestId('mcp-send-error');
+			await fireEvent.click(r.getByTestId('mcp-send-restore'));
+			expect(r.queryByTestId('mcp-send-error')).toBeNull();
+		});
+
+		it('Rétablir garde l’avis qui demande de recharger', async () => {
+			const r = await monter();
+			await modifier(r, 'mon texte');
+			mockApi.decideMcpSend.mockRejectedValueOnce(erreurApi(0, 'NETWORK_ERROR', 'x'));
+			await fireEvent.click(r.getByTestId('mcp-send-approve-modified'));
+			await r.findByTestId('mcp-send-reload');
+			await fireEvent.click(r.getByTestId('mcp-send-restore'));
+			expect(r.queryByTestId('mcp-send-reload')).not.toBeNull();
+		});
+
 		it('sans texte modifié, Recharger ne signale rien', async () => {
 			const r = await monter();
 			mockApi.decideMcpSend.mockRejectedValueOnce(erreurApi(0, 'NETWORK_ERROR', 'x'));
@@ -392,15 +448,30 @@ describe('McpSendDetail', () => {
 			expect(r.getByTestId('mcp-send-state').textContent).toContain('Validé — modifié');
 		});
 
-		it('refusé ou échu : « Contenu effacé », aucune zone de texte', async () => {
-			for (const state of ['refused', 'expired'] as const) {
+		// #773, point 5 : l'échéance ne dit ni « effacé », ni « ce que l'agent peut relire ».
+		it('refusé : « Contenu effacé » ; échu : l’échéance ; aucune zone de texte', async () => {
+			for (const [state, testId, texte] of [
+				['refused', 'mcp-send-erased', 'Contenu effacé.'],
+				['expired', 'mcp-send-expired', 'L’échéance est passée'],
+			] as const) {
 				const r = await monter(envoi({ state, content: null, summary: null }));
-				expect(r.getByTestId('mcp-send-erased').textContent).toContain('Contenu effacé.');
+				expect(r.getByTestId(testId).textContent).toContain(texte);
+				expect(r.queryByTestId(state === 'expired' ? 'mcp-send-erased' : 'mcp-send-expired')).toBeNull();
+				expect(r.container.textContent).not.toContain('Ce que l’agent peut relire');
+				expect(r.getByTestId('mcp-send-summary-none').textContent).toContain('ne montre plus le résumé');
 				expect(r.queryByTestId('mcp-send-content')).toBeNull();
 				expect(r.queryByTestId('mcp-send-actions')).toBeNull();
 				cleanup();
 			}
 		});
+	});
+
+	it('sans résumé, en attente ou validé : « Aucun résumé. »', async () => {
+		for (const state of ['pending', 'approved'] as const) {
+			const r = await monter(envoi({ state, summary: null }));
+			expect(r.getByTestId('mcp-send-summary-none').textContent?.trim()).toBe('Aucun résumé.');
+			cleanup();
+		}
 	});
 
 	it('l’avis permanent et le résumé, non envoyé, en texte', async () => {

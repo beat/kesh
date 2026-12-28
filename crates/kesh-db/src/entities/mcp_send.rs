@@ -9,7 +9,7 @@
 //! (`kesh-api/src/mcp/`), ce sont les services qui les traduisent.
 //!
 //! **L'état « échu » n'est jamais écrit** : il se dérive à la lecture, à
-//! l'horloge de MariaDB, par l'expression unique [`ETAT_DERIVE_SQL`].
+//! l'horloge de MariaDB, par l'expression [`ETAT_DERIVE_SQL`].
 //!
 //! **Aucun `Debug` dérivé sur un type qui porte le contenu ou le résumé**
 //! (C-32-8-40) : leur `Debug` est écrit à la main et ne montre que la taille.
@@ -28,8 +28,10 @@ use crate::errors::DbError;
 
 /// L'état dérivé d'un envoi, en SQL : `'expired'` pour un envoi en attente ou
 /// validé dont l'échéance est passée **à l'horloge de la base**, l'état stocké
-/// sinon. **Seule** définition de l'échéance : toutes les lectures du dépôt et
-/// la purge l'emploient, la table étant toujours désignée par l'alias `s`.
+/// sinon. Toutes les lectures du dépôt et la purge l'emploient, la table étant
+/// toujours désignée par l'alias `s`. Une seule exception, de même règle :
+/// `mcp_sends::decider_in_tx`, qui distingue l'envoi échu de l'envoi décidé et
+/// compare donc `expires_at` à `NOW(3)` lui-même.
 pub const ETAT_DERIVE_SQL: &str = "CASE WHEN s.state IN ('pending', 'approved') \
      AND s.expires_at <= NOW(3) THEN 'expired' ELSE s.state END";
 
@@ -100,7 +102,7 @@ impl<'r> Decode<'r, MySql> for EtatEnvoi {
 /// Décrit un texte sans le montrer : sa taille en octets, ou son absence.
 /// Partagé avec les prompts du serveur MCP (`entities::mcp_prompt`, Story
 /// 32-10a-i), dont les textes ne se journalisent pas davantage.
-pub(crate) struct Masque<'a>(pub(crate) &'a Option<String>);
+pub(crate) struct Masque<'a>(pub(crate) Option<&'a str>);
 
 impl fmt::Debug for Masque<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -128,8 +130,8 @@ impl fmt::Debug for NouvelEnvoi {
             .field("company_id", &self.company_id)
             .field("mcp_key_id", &self.mcp_key_id)
             .field("tool_name", &self.tool_name)
-            .field("summary", &Masque(&self.summary))
-            .field("content", &Masque(&Some(self.content.clone())))
+            .field("summary", &Masque(self.summary.as_deref()))
+            .field("content", &Masque(Some(self.content.as_str())))
             .finish()
     }
 }
@@ -149,7 +151,7 @@ impl fmt::Debug for Decision {
         match self {
             Self::Valider { contenu } => f
                 .debug_struct("Valider")
-                .field("contenu", &Masque(contenu))
+                .field("contenu", &Masque(contenu.as_deref()))
                 .finish(),
             Self::Refuser => f.write_str("Refuser"),
         }
@@ -216,7 +218,7 @@ impl fmt::Debug for EnvoiPourCle {
             .field("id", &self.id)
             .field("etat", &self.etat)
             .field("modified", &self.modified)
-            .field("contenu", &Masque(&self.contenu))
+            .field("contenu", &Masque(self.contenu.as_deref()))
             .finish()
     }
 }
@@ -255,8 +257,8 @@ impl fmt::Debug for EnvoiDetail {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("EnvoiDetail")
             .field("resume", &self.resume)
-            .field("summary", &Masque(&self.summary))
-            .field("content", &Masque(&self.content))
+            .field("summary", &Masque(self.summary.as_deref()))
+            .field("content", &Masque(self.content.as_deref()))
             .field("content_bytes", &self.content_bytes)
             .field("version", &self.version)
             .finish()
