@@ -16,26 +16,16 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::net::SocketAddr;
-use std::sync::Arc;
 
-use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
-use jsonwebtoken::{Algorithm, EncodingKey, Header};
-use kesh_api::auth::jwt::Claims;
-use kesh_api::config::Config;
-use kesh_api::{AppState, build_router};
-use kesh_core::accounting::vat_codes::VatMethod;
-use kesh_core::accounting::vat_settings::{ReglageAnnee, VatConsideration, VatPeriodicity};
+use chrono::NaiveDate;
+use common::tva::*;
 use kesh_db::entities::{NewUser, Role, VatRegistrationFields};
 use kesh_db::repositories::{users, vat_settings};
-use kesh_db::test_fixtures::{SeededCompany, mark_onboarding_complete, seed_accounting_company};
 use kesh_report::texte_pdf::lignes;
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
-const TEST_JWT_SECRET: &[u8] = b"test-secret-32-bytes-minimum-test-secret-padding";
-const TEST_ADMIN_PASSWORD: &str = "admin123";
 /// Un instant après la fin de 2025 : les périodes de 2025 sont closes.
 const APRES_2025: &str = "2026-01-15T10:00:00Z";
 /// Un instant du deuxième trimestre 2025 : sa période est provisoire.
@@ -45,255 +35,37 @@ const PENDANT_T2_2025: &str = "2025-05-20T10:00:00Z";
 // Montage
 // ---------------------------------------------------------------------------
 
-struct Ctx {
-    seeded: SeededCompany,
-    base_url: String,
-    client: reqwest::Client,
-    admin: String,
-    tva_due: i64,
-}
-
-fn test_config() -> Config {
-    Config::from_fields_for_test(
-        "mysql://test:test@localhost:3306/test".to_string(),
-        "admin".to_string(),
-        TEST_ADMIN_PASSWORD.to_string(),
-        String::from_utf8(TEST_JWT_SECRET.to_vec()).unwrap(),
-        TimeDelta::minutes(15),
-        TimeDelta::days(30),
-        TimeDelta::minutes(15),
-        100,
-        TimeDelta::minutes(30),
-        12,
-    )
-}
-
-fn instant(s: &str) -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)
-}
-
-fn d(y: i32, m: u32, j: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(y, m, j).unwrap()
-}
-
-/// Un serveur sur la base, horloge arrêtée sur `quand` ; rend son adresse.
-async fn servir(pool: &MySqlPool, quand: &str) -> String {
-    let config = test_config();
-    let rate_limiter = kesh_api::middleware::rate_limit::RateLimiter::new(&config);
-    let i18n = Arc::new(
-        kesh_i18n::I18nBundle::load(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .parent()
-                .unwrap()
-                .join("kesh-i18n/locales")
-                .as_path(),
-        )
-        .expect("load test i18n"),
-    );
-    kesh_api::errors::init_error_i18n(i18n.clone(), config.locale);
-    let state =
-        AppState::new_for_tests(pool.clone(), Arc::new(config), Arc::new(rate_limiter), i18n);
-    let state = common::horloge::avec_horloge(state, instant(quand));
-    let app = build_router(state, "nonexistent-static-dir".to_string());
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr: SocketAddr = listener.local_addr().unwrap();
-    tokio::spawn(async move {
-        axum::serve(
-            listener,
-            app.into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await
-        .unwrap();
-    });
-    format!("http://{addr}")
-}
-
-async fn compte(pool: &MySqlPool, company_id: i64, numero: &str, typ: &str, role: &str) -> i64 {
-    sqlx::query_scalar(
-        "INSERT INTO accounts (company_id, number, name, account_type, role) \
-         VALUES (?, ?, 'Compte fictif', ?, ?) RETURNING id",
-    )
-    .bind(company_id)
-    .bind(numero)
-    .bind(typ)
-    .bind(role)
-    .fetch_one(pool)
-    .await
-    .unwrap()
-}
-
-/// La société semée, un compte de TVA due, un serveur à l'horloge `quand`, et
-/// le jeton de session de l'administrateur.
+/// Le montage commun, l'horloge arrêtée sur `quand`.
 async fn setup(pool: &MySqlPool, quand: &str) -> Ctx {
-    let seeded = seed_accounting_company(pool).await.expect("seed");
-    mark_onboarding_complete(pool).await.expect("onboarding");
-    let tva_due = compte(pool, seeded.company_id, "2200", "Liability", "VatPayable").await;
-    let base_url = servir(pool, quand).await;
-    let client = reqwest::Client::new();
-    let body: Value = client
-        .post(format!("{base_url}/api/v1/auth/login"))
-        .json(&json!({ "username": "admin", "password": TEST_ADMIN_PASSWORD }))
-        .send()
-        .await
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    let admin = body["accessToken"].as_str().expect("jeton").to_string();
-    Ctx {
-        seeded,
-        base_url,
-        client,
-        admin,
-        tva_due,
-    }
+    setup_a(pool, Some(instant(quand))).await
 }
 
 /// Inscrit la société dès `du` et règle 2025 (effective, trimestrielle,
-/// convenues).
+/// convenues), avec le numéro TVA que les exports montrent.
 async fn inscrire(pool: &MySqlPool, company_id: i64, du: NaiveDate) {
-    let mut tx = pool.begin().await.unwrap();
-    vat_settings::create_registration_in_tx(
-        &mut tx,
-        company_id,
-        &VatRegistrationFields {
-            registered_from: du,
-            registered_to: None,
-            vat_number: "CHE109322551".into(),
-        },
-    )
-    .await
-    .unwrap();
-    vat_settings::create_year_in_tx(
-        &mut tx,
-        company_id,
-        &ReglageAnnee {
-            year: 2025,
-            method: VatMethod::Effective,
-            periodicity: VatPeriodicity::Quarterly,
-            consideration: VatConsideration::Agreed,
-            received_authorized_on: None,
-            afc_reference: None,
-            prices_include_vat: false,
-            round_payable_to_5ct: false,
-        },
-    )
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
-}
-
-/// Un code TVA ; rend son identifiant.
-async fn code(
-    pool: &MySqlPool,
-    company_id: i64,
-    (code, juridiction): (&str, &str),
-    kind: &str,
-    form_box: Option<i16>,
-    categorie: Option<&str>,
-) -> i64 {
-    sqlx::query_scalar(
-        "INSERT INTO vat_codes (company_id, jurisdiction, code, label, kind, form_box, \
-         rate_category, valid_effective, valid_net_tax_rate, valid_flat_rate) \
-         VALUES (?, ?, ?, 'Libellé fictif', ?, ?, ?, TRUE, TRUE, TRUE) RETURNING id",
-    )
-    .bind(company_id)
-    .bind(juridiction)
-    .bind(code)
-    .bind(kind)
-    .bind(form_box)
-    .bind(categorie)
-    .fetch_one(pool)
-    .await
-    .unwrap()
-}
-
-fn vat(code_id: i64, role: &str, group: i64) -> Value {
-    json!({ "codeId": code_id, "role": role, "group": group })
-}
-
-/// Saisit une écriture par l'API ; rend son identifiant.
-async fn saisir(c: &Ctx, corps: Value) -> i64 {
-    let resp = c
-        .client
-        .post(format!("{}/api/v1/journal-entries", c.base_url))
-        .bearer_auth(&c.admin)
-        .json(&corps)
-        .send()
+    common::tva::inscrire(pool, company_id, du, &[effective_trimestrielle(2025)]).await;
+    sqlx::query("UPDATE vat_registrations SET vat_number = 'CHE109322551' WHERE company_id = ?")
+        .bind(company_id)
+        .execute(pool)
         .await
         .unwrap();
-    let status = resp.status().as_u16();
-    let body: Value = resp.json().await.unwrap();
-    assert_eq!(status, 201, "saisie refusée : {body}");
-    body["id"].as_i64().unwrap()
-}
-
-/// Une vente CH : débiteur 1100, produit 3000 (base), TVA due (tax).
-fn vente(c: &Ctx, date: &str, x: i64, base: &str, tva: &str) -> Value {
-    let a = &c.seeded.accounts;
-    let total = base.parse::<Decimal>().unwrap() + tva.parse::<Decimal>().unwrap();
-    json!({
-        "entryDate": date,
-        "journal": "OD",
-        "description": format!("vente {date}"),
-        "lines": [
-            { "accountId": a["1100"], "debit": total.to_string(), "credit": "0" },
-            { "accountId": a["3000"], "debit": "0", "credit": base, "vat": vat(x, "base", 1) },
-            { "accountId": c.tva_due, "debit": "0", "credit": tva, "vat": vat(x, "tax", 1) },
-        ],
-    })
 }
 
 /// Une vente de 100 + 8.10 codée `x`, posée par **SQL direct** à `date` (montage
 /// que les contrôles de fond refusent : jour non inscrit, impôt sur un code sans
 /// impôt).
-async fn vente_par_sql(pool: &MySqlPool, c: &Ctx, date: &str, x: i64) {
-    let cid = c.seeded.company_id;
-    let numero: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(MAX(entry_number), 0) + 1000 FROM journal_entries \
-         WHERE company_id = ? AND fiscal_year_id = ?",
-    )
-    .bind(cid)
-    .bind(c.seeded.fiscal_year_id)
-    .fetch_one(pool)
-    .await
-    .unwrap();
-    let e: i64 = sqlx::query_scalar(
-        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
-         journal, description) VALUES (?, ?, ?, ?, 'OD', 'Écriture fictive') RETURNING id",
-    )
-    .bind(cid)
-    .bind(c.seeded.fiscal_year_id)
-    .bind(numero)
-    .bind(date)
-    .fetch_one(pool)
-    .await
-    .unwrap();
+async fn vente_par_sql(c: &Ctx, date: &str, x: i64) {
     let a = &c.seeded.accounts;
-    for (rang, (compte, debit, credit, role)) in [
-        (a["1100"], "108.10", "0", None),
-        (a["3000"], "0", "100.00", Some("base")),
-        (c.tva_due, "0", "8.10", Some("tax")),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        sqlx::query(
-            "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit, \
-             vat_code_id, vat_role, vat_group) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(e)
-        .bind(compte)
-        .bind(rang as i32 + 1)
-        .bind(debit)
-        .bind(credit)
-        .bind(role.map(|_| x))
-        .bind(role)
-        .bind(role.map(|_| 1i16))
-        .execute(pool)
-        .await
-        .unwrap();
-    }
+    poser_sql(
+        c,
+        date.parse().unwrap(),
+        &[
+            (a["1100"], "108.10", "0", None),
+            (a["3000"], "0", "100.00", Some((x, "base", 1))),
+            (c.tva_due, "0", "8.10", Some((x, "tax", 1))),
+        ],
+    )
+    .await;
 }
 
 /// Une réponse : statut, en-têtes utiles, corps brut.
@@ -335,31 +107,6 @@ fn json_de(r: &Reponse) -> Value {
     serde_json::from_slice(&r.corps).unwrap_or(Value::Null)
 }
 
-async fn nombre_de_traces(pool: &MySqlPool) -> i64 {
-    sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
-        .fetch_one(pool)
-        .await
-        .unwrap()
-}
-
-/// La dernière trace : `(action, actor_type, actor_api_key_id, details)`.
-async fn derniere_trace(pool: &MySqlPool) -> (String, String, Option<i64>, Value) {
-    let (action, actor_type, cle, details): (String, String, Option<i64>, Vec<u8>) =
-        sqlx::query_as(
-            "SELECT action, actor_type, actor_api_key_id, details_json FROM audit_log \
-             ORDER BY id DESC LIMIT 1",
-        )
-        .fetch_one(pool)
-        .await
-        .unwrap();
-    (
-        action,
-        actor_type,
-        cle,
-        serde_json::from_slice(&details).unwrap(),
-    )
-}
-
 /// Les enregistrements du CSV (BOM retiré), en-tête compris.
 fn enregistrements(corps: &[u8]) -> Vec<Vec<String>> {
     assert_eq!(&corps[..3], b"\xEF\xBB\xBF", "BOM");
@@ -372,6 +119,8 @@ fn enregistrements(corps: &[u8]) -> Vec<Vec<String>> {
         .collect()
 }
 
+/// Un montant rendu en chaîne ou en nombre (`common::tva::dec_de` n'admet que la
+/// chaîne).
 fn dec_de(v: &Value) -> Decimal {
     v.as_str()
         .map(|s| s.parse().unwrap())
@@ -595,7 +344,7 @@ async fn un_avertissement_bloquant_n_empeche_pas_l_export(pool: MySqlPool) {
     inscrire(&pool, cid, d(2025, 5, 1)).await;
     let normal = code(&pool, cid, ("V", "CH"), "sale", None, Some("normal")).await;
     // Une ligne de TVA d'un jour non inscrit ne se saisit pas par l'API : SQL direct.
-    vente_par_sql(&pool, &c, "2025-04-10", normal).await;
+    vente_par_sql(&c, "2025-04-10", normal).await;
     let (s, f) = {
         let r = export(&c, "/api/v1/vat-periods/2025/2/form").await;
         (r.status, json_de(&r))
@@ -647,7 +396,7 @@ async fn le_csv_redonne_le_formulaire_sans_les_lignes_etrangeres(pool: MySqlPool
         Some("normal"),
     )
     .await;
-    let impot_prealable = compte(&pool, cid, "1170", "Asset", "VatRecoverable").await;
+    let impot_prealable = c.impot_prealable;
     saisir(&c, vente(&c, "2025-04-03", normal, "1000.00", "81.00")).await;
     saisir(&c, vente(&c, "2025-05-03", reduit, "200.00", "5.20")).await;
     let a = &c.seeded.accounts;
@@ -773,23 +522,6 @@ async fn le_csv_redonne_le_formulaire_sans_les_lignes_etrangeres(pool: MySqlPool
 // ---------------------------------------------------------------------------
 // Isolement par société et rôle Consultation
 // ---------------------------------------------------------------------------
-
-fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
-    let now = Utc::now().timestamp();
-    let claims = Claims {
-        sub: user_id.to_string(),
-        role: role.to_string(),
-        company_id,
-        iat: now,
-        exp: now + 3600,
-    };
-    jsonwebtoken::encode(
-        &Header::new(Algorithm::HS256),
-        &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
-    )
-    .unwrap()
-}
 
 /// L'export de la société A ne porte ni le numéro TVA, ni l'écriture, ni la
 /// ligne d'une société B (inscrite, avec une écriture sur la même période) ; un
@@ -1012,7 +744,7 @@ async fn captures_de_la_recette_visuelle(pool: MySqlPool) {
     saisir(&c, vente(&c, "2025-04-03", normal, "12500.00", "1012.50")).await;
     saisir(&c, vente(&c, "2025-05-03", reduit, "800.00", "20.80")).await;
     let a = &c.seeded.accounts;
-    let impot_prealable = compte(&pool, cid, "1170", "Asset", "VatRecoverable").await;
+    let impot_prealable = c.impot_prealable;
     for (nom, cat, tva) in [("AQN", "normal", "8.10"), ("AQR", "reduced", "2.60")] {
         let x = code(&pool, cid, (nom, "CH"), "acquisition", None, Some(cat)).await;
         saisir(
@@ -1045,9 +777,9 @@ async fn captures_de_la_recette_visuelle(pool: MySqlPool) {
     // Période provisoire : un second serveur, horloge dans le trimestre ; une
     // ligne de TVA sur un code sans impôt (exportation), avertie, bloquante.
     let exportation = code(&pool, cid, ("EX", "CH"), "sale", Some(220), None).await;
-    vente_par_sql(&pool, &c, "2025-05-12", exportation).await;
+    vente_par_sql(&c, "2025-05-12", exportation).await;
     let provisoire = Ctx {
-        base_url: servir(&pool, PENDANT_T2_2025).await,
+        base_url: servir(etat(&pool, Some(instant(PENDANT_T2_2025)))).await,
         ..c
     };
     let r = export(&provisoire, &format!("{CHEMIN_T2}?format=pdf")).await;
