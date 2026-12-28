@@ -47,17 +47,20 @@ vi.mock('$lib/features/bank-import/bank-import.api', () => ({
 	deleteBankImport: vi.fn(),
 }));
 const unrejectMock = vi.fn();
+const getTxMock = vi.fn();
+const cancelMock = vi.fn();
 vi.mock('$lib/features/reconciliation/reconciliation.api', () => ({
 	unrejectTransaction: (id: number) => unrejectMock(id),
-	getReconciliationTransaction: vi.fn(),
-	cancelReconciliation: vi.fn(),
+	getReconciliationTransaction: (id: number) => getTxMock(id),
+	cancelReconciliation: (id: number, unlinkOnly: boolean) => cancelMock(id, unlinkOnly),
 }));
 
 import { fireEvent, waitFor } from '@testing-library/svelte';
 import Page from './+page.svelte';
-import { getReconciliationTransaction } from '$lib/features/reconciliation/reconciliation.api';
 import { pinTimeZone } from '$lib/shared/utils/pin-time-zone.test-helper';
 import { expectTableauEspace } from '$lib/shared/utils/colonnes-espacees.test-helper';
+import { notifySuccess } from '$lib/shared/utils/notify';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 function detail(): BankImportDetailResponse {
 	return {
@@ -421,7 +424,7 @@ describe('page détail d’import — annuler le rapprochement d’un paiement p
 			...base,
 			transactions: [{ ...base.transactions[0], transactionId, status: 'reconciled', matchedEntryId: 9 }],
 		});
-		vi.mocked(getReconciliationTransaction).mockResolvedValue({
+		getTxMock.mockResolvedValue({
 			id: 1,
 			status: 'reconciled',
 			kind: 'entry',
@@ -430,10 +433,111 @@ describe('page détail d’import — annuler le rapprochement d’un paiement p
 			unlinkOnly: false,
 			reversalDate: '2026-03-02',
 			reversalFiscalYearName: '2026',
-		} as Awaited<ReturnType<typeof getReconciliationTransaction>>);
+		});
 		const r = render(Page);
 		await fireEvent.click(await r.findByTestId('detail-tx-cancel-reconciliation'));
 		await r.findByTestId('reconciliation-cancel-confirm-text');
 		expect(r.queryByTestId('reconciliation-cancel-wise-card') !== null).toBe(annonce);
+	});
+});
+
+// Story 87-6c (AC-4, AC-8, AC-11) — la notice du dé-rapprochement : les avertissements du différé remis
+// restent affichés jusqu'au geste suivant ; un groupe liste ses pièces sous l'avertissement.
+describe('page détail d’import — l’avertissement du dé-rapprochement (Story 87-6c)', () => {
+	const remis = (tax: string, side: string) => ({
+		code: 'VAT_DEFERRED_RESTORED_AFTER_TRANSITION',
+		details: { tax, year: 2028, period: 1, side },
+	});
+	const vue = (kind: string, extra: Record<string, unknown> = {}) => ({
+		id: 3, status: 'reconciled', amount: '10.00', currency: 'CHF', bookingDate: '2026-03-02', matchedEntryId: 9,
+		kind, invoiceId: null, invoiceNumber: null, supplierInvoiceId: null, supplierInvoiceNumber: null,
+		internalNumber: null, cancellable: true, unlinkOnly: false, cancelBlockedBy: null, cancelBlockedLabel: null,
+		cancelBlockedDocumentId: null, reversalDate: '2026-03-02', reversalFiscalYearName: '2026', ...extra,
+	});
+	const resultat = (kind: string, extra: Record<string, unknown>) => ({
+		bankTransaction: { id: 3, status: 'pending', matchedEntryId: null },
+		reversalJournalEntryId: 12, invoiceId: null, supplierInvoiceId: null, kind, cancelledInvoices: [], ...extra,
+	});
+
+	async function derapprocher(r: { findByTestId: (id: string) => Promise<HTMLElement> }) {
+		await fireEvent.click(await r.findByTestId('detail-tx-cancel-reconciliation'));
+		await fireEvent.click(await r.findByTestId('reconciliation-cancel-submit'));
+	}
+
+	it('unitaire client : la notice, sans nom de côté ni liste (mutation : notice non posée)', async () => {
+		role.value = 'Comptable';
+		getMock.mockResolvedValue(detailTroisLignes());
+		getTxMock.mockResolvedValue(vue('invoice_settlement', { invoiceId: 5, invoiceNumber: 'F-5' }));
+		cancelMock.mockResolvedValue(resultat('invoice_settlement', { invoiceId: 5, warnings: [remis('40.50', 'sale')] }));
+		const r = render(Page);
+		await derapprocher(r);
+		const avis = await r.findByTestId('invoice-warning-VAT_DEFERRED_RESTORED_AFTER_TRANSITION');
+		expect(avis.textContent).toMatch(/^Cette opération porte 40\.50 de TVA au compte différé/);
+		expect(r.queryByTestId('reconciliation-cancel-warning-pieces')).toBeNull();
+		// Persistante : la relecture de la page ne l'efface pas.
+		await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+		expect(r.getByTestId('reconciliation-cancel-warnings')).toBeTruthy();
+	});
+
+	it('paiement fournisseur : le côté nommé (« Impôt préalable — »)', async () => {
+		role.value = 'Comptable';
+		getMock.mockResolvedValue(detailTroisLignes());
+		getTxMock.mockResolvedValue(vue('supplier_settlement', { supplierInvoiceId: 6 }));
+		cancelMock.mockResolvedValue(resultat('supplier_settlement', { supplierInvoiceId: 6, warnings: [remis('81.00', 'purchase')] }));
+		const r = render(Page);
+		await derapprocher(r);
+		const avis = await r.findByTestId('invoice-warning-VAT_DEFERRED_RESTORED_AFTER_TRANSITION');
+		expect(avis.textContent).toMatch(/^Impôt préalable — Cette opération porte 81\.00 de TVA/);
+	});
+
+	it('groupe : un avertissement, la liste des pièces dessous, chacune liée à sa fiche (mutation : liste omise)', async () => {
+		role.value = 'Comptable';
+		getMock.mockResolvedValue(detailTroisLignes());
+		const pieces = [
+			{ kind: 'invoice', id: 7, number: 'F-7' },
+			{ kind: 'invoice', id: 8, number: null },
+		];
+		getTxMock.mockResolvedValue(
+			vue('grouped_settlement', {
+				groupedInvoices: pieces.map((p) => ({ ...p, amount: '10.0000' })),
+				gap: '0.00', differenceAccount: null, cancelBlockedInvoice: null,
+			}),
+		);
+		cancelMock.mockResolvedValue(
+			resultat('grouped_settlement', { cancelledInvoices: pieces, warnings: [remis('121.50', 'sale')] }),
+		);
+		const r = render(Page);
+		await derapprocher(r);
+		expect(await r.findAllByTestId('invoice-warning-VAT_DEFERRED_RESTORED_AFTER_TRANSITION')).toHaveLength(1);
+		const liens = r.getAllByTestId('reconciliation-cancel-warning-piece');
+		expect(liens.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
+			['F-7', '/invoices/7'],
+			['#8', '/invoices/8'],
+		]);
+	});
+
+	it('sans avertissement : aucune notice', async () => {
+		role.value = 'Comptable';
+		getMock.mockResolvedValue(detailTroisLignes());
+		getTxMock.mockResolvedValue(vue('invoice_settlement', { invoiceId: 5 }));
+		cancelMock.mockResolvedValue(resultat('invoice_settlement', { invoiceId: 5, warnings: [] }));
+		const r = render(Page);
+		await derapprocher(r);
+		await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+		expect(r.queryByTestId('reconciliation-cancel-warnings')).toBeNull();
+	});
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('page détail d’import — nom trompeur (Story 120-7a, #2284)', () => {
+	it('l’en-tête, puis la notification de suppression (mutation : `isolateName` retiré)', async () => {
+		role.value = 'Comptable';
+		getMock.mockResolvedValue({ ...detail(), filename: NOM_TROMPEUR });
+		const { findByTestId } = render(Page);
+		expectNomLisible((await findByTestId('detail-filename')).textContent);
+		await fireEvent.click(await findByTestId('bank-import-delete-button'));
+		await fireEvent.click(await findByTestId('bank-import-delete-submit'));
+		await waitFor(() => expect(notifySuccess).toHaveBeenCalledTimes(1));
+		expectNomLisible(vi.mocked(notifySuccess).mock.calls[0][0]);
 	});
 });
