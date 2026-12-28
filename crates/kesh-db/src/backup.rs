@@ -25,6 +25,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
 
+use futures_util::TryStreamExt;
 use serde_json::Value;
 use sqlx::{MySql, MySqlPool, Row, Transaction};
 
@@ -582,6 +583,12 @@ async fn non_generated_columns_in_tx(
 /// Lit dans l'instantané reçu (Story 28-3, #633) : appelée par
 /// [`export_installation`] pour chaque table, elle voit la base au même instant
 /// que les autres tables de la sauvegarde.
+///
+/// Les lignes se lisent **une à une** (`fetch`, Story 123-8, #911) : seul le
+/// NDJSON reste en mémoire, jamais en plus les lignes de la table entière, qui
+/// pesaient plusieurs fois son poids. La requête, l'ordre des lignes et les octets
+/// rendus sont ceux d'avant. Le NDJSON de toutes les tables reste, lui, en mémoire
+/// jusqu'à l'écriture de l'archive, l'instantané étant clos avant elle.
 pub async fn export_table(snap: &mut ReadSnapshot, table: &str) -> Result<TableExport, DbError> {
     let columns = non_generated_columns(snap, table).await?;
     if columns.is_empty() {
@@ -609,20 +616,17 @@ pub async fn export_table(snap: &mut ReadSnapshot, table: &str) -> Result<TableE
         .join(", ");
     let sql = format!("SELECT {select_cols} FROM `{table}`");
 
-    let rows = sqlx::query(&sql)
-        .fetch_all(snap.conn())
-        .await
-        .map_err(map_db_error)?;
-    let row_count = rows.len();
-
+    let mut row_count = 0usize;
     let mut ndjson = Vec::<u8>::new();
-    for row in &rows {
+    let mut lignes = sqlx::query(&sql).fetch(snap.conn());
+    while let Some(row) = lignes.try_next().await.map_err(map_db_error)? {
+        row_count += 1;
         let mut line = String::from("{");
         for (idx, (name, data_type)) in columns.iter().enumerate() {
             if idx > 0 {
                 line.push(',');
             }
-            let value = decode_cell(row, idx, data_type)?;
+            let value = decode_cell(&row, idx, data_type)?;
             // Clé JSON correctement échappée + valeur sérialisée serde_json.
             line.push_str(
                 &serde_json::to_string(name)
@@ -638,6 +642,7 @@ pub async fn export_table(snap: &mut ReadSnapshot, table: &str) -> Result<TableE
         line.push('\n');
         ndjson.extend_from_slice(line.as_bytes());
     }
+    drop(lignes);
 
     Ok(TableExport {
         column_names,
