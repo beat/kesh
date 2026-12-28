@@ -4800,6 +4800,7 @@ error-conversion-same-currency = Beide Buchungen sind in derselben Währung ({ $
 error-fx-screen-account-in-chf = Das Konto dieser Zeile wird in CHF geführt: Es hat keine Fremdwährung mehr. Laden Sie die Seite neu.
 error-fx-screen-currency-mismatch = Das Konto dieser Zeile wird in { $expected } geführt: Seine Währung hat sich seit dem Laden geändert. Laden Sie die Seite neu.
 error-fx-screen-multi-currency-disabled = Dieses Geschäftsjahr ist einwährig (es wurde vor der Aktivierung der Mehrwährung abgeschlossen): Darin ist kein Fremdwährungskonto verwendbar.
+error-fx-screen-multi-currency-company = Die Mehrwährungsbuchhaltung ist nicht aktiviert. Ein Administrator aktiviert sie unter Einstellungen.
 error-fx-screen-rate-not-afc = Dies ist nicht der für diesen Monat übernommene ESTV-Kurs ({ $rate }): Übernehmen Sie diesen Kurs oder behalten Sie Ihren als erfassten Kurs.
 error-fx-screen-rate-not-afc-manual = Die Firma hat für diesen Monat einen eigenen Kurs festgelegt: Es gibt keinen ESTV-Kurs mehr zu übernehmen. Behalten Sie Ihren Kurs als erfassten Kurs.
 error-fx-screen-rate-unavailable = Kein übernommener { $currency }-Kurs für { $month }: Rufen Sie den Monat ab oder behalten Sie die Zeile als erfassten Kurs.

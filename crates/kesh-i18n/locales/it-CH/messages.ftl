@@ -4801,6 +4801,7 @@ error-conversion-same-currency = Le due registrazioni sono nella stessa valuta (
 error-fx-screen-account-in-chf = Il conto di questa riga è tenuto in CHF: non porta più una valuta. Ricaricate la pagina.
 error-fx-screen-currency-mismatch = Il conto di questa riga è tenuto in { $expected }: la sua valuta è cambiata dal caricamento. Ricaricate la pagina.
 error-fx-screen-multi-currency-disabled = Questo esercizio è monovaluta (è stato chiuso prima dell’attivazione della multivaluta): nessun conto in valuta vi è utilizzabile.
+error-fx-screen-multi-currency-company = La contabilità multivaluta non è attivata. Un amministratore la attiva in Impostazioni.
 error-fx-screen-rate-not-afc = Non è il tasso AFC adottato per questo mese ({ $rate }): riprendete questo tasso, oppure tenete il vostro come tasso inserito.
 error-fx-screen-rate-not-afc-manual = La società ha fissato un proprio tasso per questo mese: non c’è più un tasso AFC da riprendere. Tenete il vostro tasso come tasso inserito.
 error-fx-screen-rate-unavailable = Nessun tasso { $currency } adottato per { $month }: recuperate il mese, oppure tenete la riga come tasso inserito.

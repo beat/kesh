@@ -4806,6 +4806,7 @@ error-conversion-same-currency = Both entries are in the same currency ({ $curre
 error-fx-screen-account-in-chf = The account of this line is kept in CHF: it no longer has a foreign currency. Reload the page.
 error-fx-screen-currency-mismatch = The account of this line is kept in { $expected }: its currency has changed since loading. Reload the page.
 error-fx-screen-multi-currency-disabled = This financial year is single-currency (it was closed before multi-currency was activated): no foreign-currency account can be used in it.
+error-fx-screen-multi-currency-company = Multi-currency accounting is not enabled. An administrator enables it in Settings.
 error-fx-screen-rate-not-afc = This is not the FTA rate retained for this month ({ $rate }): take this rate, or keep yours as an entered rate.
 error-fx-screen-rate-not-afc-manual = The company has set its own rate for this month: there is no FTA rate left to take. Keep your rate as an entered rate.
 error-fx-screen-rate-unavailable = No { $currency } rate retained for { $month }: fetch the month, or keep the line as an entered rate.

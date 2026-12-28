@@ -4886,6 +4886,7 @@ error-conversion-same-currency = Les deux écritures sont dans la même devise (
 error-fx-screen-account-in-chf = Le compte de cette ligne est tenu en CHF : il ne porte plus de devise. Rechargez la page.
 error-fx-screen-currency-mismatch = Le compte de cette ligne est tenu en { $expected } : sa devise a changé depuis le chargement. Rechargez la page.
 error-fx-screen-multi-currency-disabled = Cet exercice est mono-devise (il a été clos avant l’activation du multi-devises) : aucun compte en devise n’y est utilisable.
+error-fx-screen-multi-currency-company = La comptabilité multi-devises n’est pas activée. Un administrateur l’active dans Paramètres.
 error-fx-screen-rate-not-afc = Ce n’est pas le cours AFC retenu pour ce mois ({ $rate }) : reprenez ce cours, ou gardez le vôtre comme cours saisi.
 error-fx-screen-rate-not-afc-manual = La société a fixé son propre cours pour ce mois : il n’y a plus de cours AFC à reprendre. Gardez votre cours comme cours saisi.
 error-fx-screen-rate-unavailable = Aucun cours { $currency } retenu pour { $month } : récupérez le mois, ou gardez la ligne comme cours saisi.

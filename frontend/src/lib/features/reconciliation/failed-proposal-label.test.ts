@@ -112,7 +112,7 @@ const EXPECTED_KEYS: Record<string, string> = {
 	ACCOUNT_REQUIRES_CURRENCY: 'reconciliation-failed-account-requires-currency',
 	FX_MULTIPLE_CURRENCIES: 'reconciliation-failed-fx-multiple-currencies',
 	ENTRY_IS_FX_REVALUATION: 'reconciliation-failed-fx-revaluation',
-	MULTI_CURRENCY_DISABLED: 'error-fx-screen-multi-currency-disabled',
+	MULTI_CURRENCY_DISABLED: 'error-fx-screen-multi-currency-company',
 	RATE_UNAVAILABLE: 'error-fx-screen-rate-unavailable',
 	FX_ACCOUNT_IN_CHF: 'error-fx-screen-account-in-chf',
 	FX_CURRENCY_MISMATCH: 'error-fx-screen-currency-mismatch',
