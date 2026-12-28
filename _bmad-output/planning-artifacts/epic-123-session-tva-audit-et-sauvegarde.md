@@ -4,7 +4,7 @@
 
 **Release** : après celle de l'Epic 122, jamais avec lui ; relu et testé en entier à part. **Aucune migration.** Aucun montant ni aucune règle comptable ne change. Ni CHANGELOG ni PDF dans les stories.
 
-**État de la réunion** : trois stories sur huit sont réunies (123-3, 123-4, 123-8). Les 123-1, 123-2, 123-5, 123-6 et 123-7 suivent ; leurs lignes se complètent à leur fusion.
+**État de la réunion** : quatre stories sur huit sont réunies (123-3, 123-4, 123-5, 123-8). Les 123-1, 123-2, 123-6 et 123-7 suivent ; leurs lignes se complètent à leur fusion.
 
 ## ⚠️ Changement de l'API
 
@@ -34,9 +34,10 @@ Solder des défauts anciens, de toute origine : courses entre deux gestes, trace
 |---|---|---|---|---|
 | 123-3 TVA, courses et bornes | #2021, #2142, #2148 | — | #2014 (test ajouté), #2022, #2023 | #2020, #2212 |
 | 123-4 Audit et serveur MCP | #1057, #1130, #1132 | #759 (point 3 mesuré) | #1126 | #1347, #1840, #1841 |
+| 123-5 Rapprochement | #1235 | #1038 | #838 (risque accepté) | #568, #827, #1034, #1842 |
 | 123-8 Sauvegarde et base | #725, #1291, #1380 | #669, #911 | — | #538, #546, #934 |
 
-Soit **9 issues corrigées**, 3 en partie, 4 à fermer sur preuve, 8 sorties : 24 issues.
+Soit **10 issues corrigées**, 4 en partie, 5 à fermer sur preuve ou comme risque accepté, 12 sorties : 31 issues.
 
 La 123-3 réunissait aussi les montages de test de #2145 et #2007. L'Epic 122 les corrige déjà ; ses montages sont gardés, et ces deux issues comptent chez lui.
 
@@ -44,9 +45,14 @@ La 123-3 réunissait aussi les montages de test de #2145 et #2007. L'Epic 122 le
 
 - #669 : Kesh avertit au démarrage, il n'impose aucun réglage au serveur de base de données ;
 - #759 : journaliser un appel jamais commencé, partager les connexions entre clés ;
+- #1038 : l'avertissement dit que deux comptes bancaires partagent le même compte du grand livre ; Kesh ne sait toujours pas duquel vient le virement ;
 - #911 : le texte de toutes les tables reste en mémoire jusqu'à l'écriture de l'archive.
 
-**Sorties, la raison** : #1347, #1840, #1841 (contrat du serveur MCP), #2020 et #2212 (refus neufs), #538 (conception), #546 (effacement de données), #934 (limite admise).
+**Sorties, la raison** : #1347, #1840, #1841 (contrat du serveur MCP), #2020 et #2212 (refus neufs), #538 (conception), #546 (effacement de données), #934 (limite admise), #568 et #1034 (contrat de l'API), #827 (règle de candidature), #1842 (borne de date).
+
+**#838, fermée comme risque accepté.** Texte de fermeture :
+
+> Risque accepté, non corrigé. Un test de course montre que le cycle peut se former : deux annulations de rapprochement croisées sur deux comptes bancaires, deux clôtures de compte en attente, et des exercices dont les noms ne suivent pas l'ordre des dates. La base le rompt et Kesh rejoue le geste ; rien n'est écrit deux fois. Après trois essais, l'utilisateur verrait une erreur interne, sans rien d'écrit, et referait le geste. Changer l'ordre des verrous toucherait toutes les contre-passations : le remède coûterait plus que le risque.
 
 ## Stories attendues
 
@@ -54,7 +60,6 @@ La 123-3 réunissait aussi les montages de test de #2145 et #2007. L'Epic 122 le
 |---|---|
 | 123-1 Session et requêtes | #904, #912, #1180, #1182, #1193, #1246, #2321, #2322 |
 | 123-2 TVA, transitions et changements de méthode | #1763, #2186, #2254, #2256, #2257, #2262 |
-| 123-5 Rapprochement | #568, #827, #838, #1034, #1038, #1235, #1842 |
 | 123-6 Comptes désignés et numérotation | #939, #954, #987, #1046, #1047, #1058, #1116, #1121 |
 | 123-7 Réponses perdues et messages | #644, #1360, #1372, #1373, #1834, #2275, #2328 |
 
@@ -74,12 +79,16 @@ Stories réunies :
 - **#669** : ne pas imposer de réglage au serveur tant que la version de MariaDB ne change pas. Recommandé.
 - **#538** : une seule transaction pour la démonstration, le verrou en premier. Recommandé.
 - **#546** : ne rien effacer maintenant. Recommandé.
+- **#568** : annoncer d'avance qu'un règlement ne s'annule plus quand un exercice postérieur est clos (valeur neuve `LATER_FISCAL_YEAR_CLOSED`). Recommandé.
+- **#827** : avertir au moment de relier un compte bancaire à un autre compte du grand livre. Recommandé.
+- **#1842** : un jour de tolérance partout avant la date de la facture. Recommandé.
+- **#1034** : avertir pour un virement déjà rapproché des deux côtés, à 5 jours au plus (champ d'API additif). Recommandé.
+- **#1038** : s'en tenir à l'avertissement. Recommandé.
 
 Stories attendues :
 
 - **123-1** : #912, garder les limites de l'avertissement de session et fermer.
 - **123-2** : #1763 est accordée ; #2186, #2254, #2256, #2257 et #2262 sont des questions de TVA.
-- **123-5** : #568, #827, #1034, #1038, #1842.
 - **123-6** : #954 (deux changements écrits, à accepter), #987, #1058, #1116.
 - **123-7** : #2275, le délai dépassé dans le compte rendu du lot.
 
