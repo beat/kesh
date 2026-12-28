@@ -311,4 +311,29 @@ describe('ProjectReassignDialog', () => {
 		const r = await enConflit(null, '12');
 		expect(message(r)).toContain('« — Aucun »');
 	});
+
+	it('409 de version, le compte choisi a été archivé entre-temps : il reste affiché (mutation : champ vide)', async () => {
+		const submit = vi.fn(async () => {});
+		submit.mockRejectedValueOnce(conflit());
+		const r = render(ProjectReassignDialog, {
+			props: {
+				rows: [rows[0]],
+				projects,
+				submit,
+				onDone: vi.fn(),
+				reread: async () => {
+					await r.rerender({
+						rows: [{ ...rows[0], currentProjectId: 14 }],
+						projects: [projet(11, 'P'), projet(12, 'Q', true), projet(14, 'X')],
+					});
+				},
+			},
+		});
+		await fireEvent.change(r.getByTestId('project-reassign-select-7'), { target: { value: '12' } });
+		await fireEvent.click(r.getByTestId('project-reassign-save'));
+		await waitFor(() => expect(message(r)).toContain('« X — Compte X »'));
+		const champ = r.getByTestId('project-reassign-select-7') as HTMLSelectElement;
+		expect(champ.value).toBe('12');
+		expect(champ.selectedOptions[0].textContent).toContain('(archivé)');
+	});
 });

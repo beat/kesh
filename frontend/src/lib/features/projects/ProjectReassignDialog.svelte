@@ -57,9 +57,12 @@
 
 	let changed = $derived(rows.some((r) => choices[r.id] !== r.currentProjectId));
 
-	/** Les comptes proposés à une rangée : les non archivés, plus son actuel s'il est archivé. */
+	/**
+	 * Les comptes proposés à une rangée : les non archivés, plus son actuel et le choix fait,
+	 * même archivés. Sans le choix, un compte archivé pendant un conflit viderait le champ.
+	 */
 	function optionsFor(row: ReassignRow): ProjectResponse[] {
-		return projects.filter((p) => !p.archived || p.id === row.currentProjectId);
+		return projects.filter((p) => !p.archived || p.id === row.currentProjectId || p.id === choices[row.id]);
 	}
 
 	function label(p: ProjectResponse): string {

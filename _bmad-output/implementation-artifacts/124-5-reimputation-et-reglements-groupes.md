@@ -30,11 +30,13 @@ Autres écrivains, relus, tous croissants par date : modification et suppression
 
 ## Questions
 
-1. **#1216, l'accusé d'une période close.** Un champ de requête facultatif, l'empreinte des écritures vues, refuserait un état changé ; ou la documentation suffit. *Recommandé : la documentation, déjà écrite.* Le geste est réservé à l'Administrateur et l'audit nomme les écritures changées.
+1. **#1216, l'accusé d'une période close.** L'Administrateur voit « 3 écritures d'une période close changeront » et confirme. Si un exercice est clos entre l'avis et le clic, d'autres écritures changent sans nouvel avis. Options : Kesh compare avec ce qui a été montré et redemande si cela a changé (un champ de requête facultatif) ; ou la documentation suffit. *Recommandé : la documentation, déjà écrite.* L'audit nomme les écritures changées.
 2. **#1217, une facture dont les lignes ne portent pas le compte de la facture.** L'API les réaligne, l'écran non : *Enregistrer* reste inactif. Options : un champ de réponse qui signale l'écart (l'API change), ou un bouton toujours actif (elle ne change pas). *Recommandé : le champ, avec une phrase dans la fenêtre.* D'ici là : choisir un autre compte, puis revenir.
-3. **#1241, le motif d'un refus de contre-passer un règlement.** Côté client, l'écran ne nomme aucune facture, groupe ou non : seul l'identifiant du règlement sort. Côté fournisseur, il n'en nomme qu'une, la plus petite du groupe. Options : porter les factures dans la réponse (l'API change), ou compléter la phrase. L'API donne le même code pour un règlement seul et pour un groupe : la phrase doit donc valoir pour les deux, par exemple « annulez le règlement depuis la fiche de la facture, ou son rapprochement s'il règle un groupe ». *Recommandé : la phrase, sans changement d'API.*
-4. **#1260, `paymentBatchId` manque au refus d'un groupe.** L'ajouter, ou garder l'écart documenté. *Recommandé : l'ajouter ; c'est un champ de plus, déjà rendu pour une facture seule.*
-5. **#1211, le nom donné par le serveur à un rapport cumulé sans date de début.** Il porte deux fois la date de fin (`…-2026-12-28_2026-12-28`) : une période d'un jour, fausse. L'écran garde donc son nom sans période. Un client de l'API reçoit toujours le nom faux. Options : ne mettre que la date de fin dans le nom du serveur (le `Content-Disposition` change), ou laisser. *Recommandé : la date de fin seule.*
+3. **#1241, le motif du refus de contre-passer l'écriture d'un règlement.**
+   - **Facture client** (code `OWNED_BY_SETTLEMENT`, règlement seul ou groupe) : l'écran ne nomme aucune facture. Options : porter les factures dans la réponse (l'API change), ou compléter la phrase : « annulez le règlement depuis la fiche de la facture ; s'il est rapproché d'une transaction bancaire, annulez d'abord le rapprochement ». *Recommandé : la phrase, sans changement d'API.*
+   - **Facture fournisseur** (code `OWNED_BY_SUPPLIER_INVOICE`, qui sert aussi à l'écriture d'achat) : l'écran n'en nomme qu'une, la première enregistrée du groupe. Il renvoie déjà à la fiche de la facture, « qui indique ce qui est possible ». *Recommandé : garder ce texte.*
+4. **#1260, le lot de paiement dans un refus.** Quand une facture fournisseur est déjà dans un lot de paiement, le refus donne l'identifiant du lot si on la règle seule, pas si on la règle avec d'autres. Un client de l'API ne sait donc pas quel lot annuler. Options : ajouter le champ, ou garder l'écart documenté. *Recommandé : l'ajouter.*
+5. **#1211, le nom donné par le serveur à un rapport cumulé sans date de début.** Il porte deux fois la date de fin (`…-2026-12-28_2026-12-28`) : une période d'un jour, fausse. L'écran garde donc son nom sans période. Un client de l'API reçoit toujours le nom faux. Options : ne mettre que la date de fin dans le nom du serveur (le nom reçu par un client de l'API change), ou laisser. *Recommandé : la date de fin seule.*
 
 ## Essais joués
 
@@ -64,6 +66,12 @@ Essais, joués sur l'arbre avant les commits :
 - **Vert, écran** : 1147 sur 1147 (59 fichiers), gardes des textes comprises ; `npm run check` : 0 erreur, 32 avertissements ; `lint-i18n-ownership` vert.
 - **Vert, Rust** : 142 sur 142 (`textes_coherents`, `kesh-i18n`, recherche d'un groupe).
 
+## Passe ciblée
+
+Quatre LOW, tous corrigés : questions #1241, #1216 et #1260 récrites, note de version de #1211 précisée, et le compte choisi reste affiché s'il est archivé pendant un conflit.
+
+Essais, sur l'arbre avant le commit : le test neuf rougit avec la fenêtre de `4d53957cb` (champ vide), 1 échec sur 15 ; puis 26 sur 26 (fenêtre et `i18n-keys`) ; `npm run check` : 0 erreur, 32 avertissements.
+
 ## À jouer sur la réunion des lots
 
 - `project-reassignment.spec.ts`.
@@ -74,5 +82,5 @@ Essais, joués sur l'arbre avant les commits :
 #1218 n'en a pas : l'interblocage était déjà rejoué par le serveur, l'utilisateur ne le voyait pas.
 
 - **Corrigé** : si la facture a changé entre-temps, la fenêtre *Changer le compte analytique* la relit et dit son compte actuel s'il a changé (#1215).
-- **Corrigé** : les exports des rapports portent le nom de fichier donné par le serveur, avec la période. Ce nom est dans la langue de la comptabilité, non dans celle de l'écran (#1211).
+- **Corrigé** : les exports des rapports portent le nom de fichier donné par le serveur, avec la période. Ce nom est dans la langue de la comptabilité, non dans celle de l'écran. Exception : un rapport cumulé d'un compte analytique sans date de début, dont le nom ne porte pas de période et reste dans la langue de l'écran (#1211).
 - **Corrigé** : dans la recherche des factures d'un règlement groupé, un nom à points comme « A.G. » trouve le bon contact (#1259).
