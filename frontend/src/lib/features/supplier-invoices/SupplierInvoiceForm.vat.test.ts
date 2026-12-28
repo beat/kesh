@@ -227,6 +227,21 @@ describe('colonne *Code* et proposition (AC-2, AC-3, AC-4)', () => {
 		expect(proposeMock).not.toHaveBeenCalled();
 	});
 
+	it('liste des codes d’une autre date gardée après un échec : le code reste, sans taux (#2261)', async () => {
+		proposeMock.mockResolvedValue({ vatCodeId: IPI.id, source: 'account', method: 'effective' });
+		const { container } = renderForm();
+		await setDate(container, '2026-06-15');
+		const l = lignes(container)[0];
+		await remplir(l, '100');
+		const champ = () => (l.querySelector('input[role="combobox"]') as HTMLInputElement).value;
+		await waitFor(() => expect(champ()).toContain('8,1 %'));
+		listVatCodesMock.mockRejectedValue(new Error('réseau'));
+		await setDate(container, '2026-07-01');
+		expect(listVatCodesMock).toHaveBeenLastCalledWith('2026-07-01');
+		await waitFor(() => expect(champ()).toContain(IPI.code));
+		expect(champ()).not.toContain('%');
+	});
+
 	it('proposition en contexte d’achat, placée avec sa provenance si le taux égale celui de la ligne', async () => {
 		proposeMock.mockResolvedValue({ vatCodeId: IPI.id, source: 'account', method: 'effective', acquisitionCodeId: APSETRM.id });
 		const { container, onSubmit } = renderForm();

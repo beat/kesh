@@ -149,6 +149,7 @@
 		if (chargement) return;
 		chargement = true;
 		erreur = null;
+		const depart = remise;
 		try {
 			const p = await listRecodingLines({
 				from: filtre.from,
@@ -157,6 +158,9 @@
 				cursor: curseur,
 				limit: filtre.limit,
 			});
+			// Vidé par la coque pendant la lecture (application dans l'autre onglet) : cette page date
+			// d'avant elle, l'onglet reste vide et la phrase « relancez l'affichage » reste juste.
+			if (remise !== depart) return;
 			// Un chargeur par date distincte de la page, lancé ici (script), non au rendu.
 			for (const e of p.entries) ctx.codes.pour(e.entryDate);
 			viderSelection();
@@ -166,6 +170,8 @@
 			limit = filtre.limit;
 			refusBorne = null;
 		} catch (err) {
+			// Échec reçu après l'application de l'autre onglet : périmé, comme la page tardive.
+			if (remise !== depart) return;
 			if (isApiError(err) && err.code === 'VAT_RECODING_BEFORE_FIRST_YEAR') {
 				const y = err.details?.firstAssessedYear;
 				refusBorne = typeof y === 'number' && Number.isInteger(y) ? y : null;
@@ -177,6 +183,7 @@
 			} else {
 				erreur = errorMessageOf(err);
 			}
+			if (!page?.firstAssessedYear) ctx.sansResultat('lignes');
 		} finally {
 			chargement = false;
 		}

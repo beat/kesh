@@ -40,6 +40,7 @@ import {
 	codesDAchat,
 	codeSansImpotPrealable,
 	codesDeVente,
+	codesPourLaDate,
 	etatDuCode,
 	juridictionDe,
 	filtrer,
@@ -292,6 +293,16 @@ describe('tauxCourt (C-1d-6, L-6)', () => {
 		expect(tauxCourt('8.10', 'en-CH')).toBe('8.1');
 		expect(tauxCourt('0.00', 'fr-CH')).toBe('0');
 		expect(tauxCourt('100.00', 'fr-CH')).toBe('100');
+	});
+});
+
+describe('codesPourLaDate (#2261)', () => {
+	it('liste de la date : rendue telle quelle ; liste d’une autre date : libellé sans taux', () => {
+		expect(codesPourLaDate(JEU, '2026-06-15')).toBe(JEU);
+		const autre = codesPourLaDate(JEU, '2026-07-01');
+		expect(autre.map((c) => c.id)).toEqual(JEU.map((c) => c.id));
+		expect(libelleOption(par(JEU, 'TVA'), 'fr-CH')).toContain('%');
+		expect(libelleOption(autre.find((c) => c.code === 'TVA')!, 'fr-CH')).not.toContain('%');
 	});
 });
 

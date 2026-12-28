@@ -92,7 +92,8 @@
 	import VatFormLinesTable, { type ContributionCells } from './VatFormLinesTable.svelte';
 	import VatFormCorrections from './VatFormCorrections.svelte';
 	import { vatFormActivityLineLabel, vatFormBoxLabelFor, vatFormRateLineLabel } from './vat-form-labels';
-	import { sumAmounts } from './vat-form-sum';
+	import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
+	import { opposeDe, sumAmounts } from './vat-form-sum';
 	import type { VatFormLine } from './vat-form.types';
 
 	interface Props {
@@ -167,6 +168,24 @@
 		return sumAmounts(valeurs);
 	}
 
+	/**
+	 * L'excédent du chiffre 235 : quand la somme de ses lignes est négative, le serveur l'arrête à
+	 * zéro (par période) et ajoute l'excédent aux chiffres 200 et 235, sans ligne propre. C'est donc
+	 * l'écart, le même aux deux chiffres, entre le chiffre et ses contributions ; `null` sans report.
+	 */
+	const report = $derived.by<string | null>(() => {
+		if (target?.kind !== 'figure' || (box !== 200 && box !== 235)) return null;
+		const ecart = (b: number): string | null => {
+			const montant = form.figures.find((f) => f.box === b)?.amount;
+			const lignesDuChiffre = sumAmounts(
+				form.lines.flatMap((l) => l.contributions.filter((c) => c.box === b).map((c) => c.amount)),
+			);
+			return montant === undefined || lignesDuChiffre === null ? null : sumAmounts([montant, opposeDe(lignesDuChiffre)]);
+		};
+		const e = ecart(235);
+		return e !== null && !e.startsWith('-') && e !== '0.0000' && e === ecart(200) ? e : null;
+	});
+
 	const totaux = $derived<ContributionCells>(
 		single ? { single: totalDe() } : { base: totalDe('base'), tax: totalDe('tax') },
 	);
@@ -215,5 +234,14 @@
 			totals={totaux}
 			testId="vat-form-detail-table"
 		/>
+	{/if}
+	{#if report !== null && target?.kind === 'figure'}
+		<p class="mt-2 text-sm" data-testid="vat-form-detail-carry" data-value={report}>
+			{i18nMsg(
+				'vat-form-detail-carry',
+				'Le chiffre 235 s’arrête à zéro : l’excédent de { $carry } s’ajoute aux chiffres 200 et 235. Chiffre du décompte : { $amount }.',
+				{ carry: formatExactAmount(report), amount: formatExactAmount(target.amount) },
+			)}
+		</p>
 	{/if}
 </section>

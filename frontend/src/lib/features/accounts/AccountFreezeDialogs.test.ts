@@ -173,6 +173,20 @@ describe('AccountUnfreezeDialog', () => {
 		expect(onConfirm).not.toHaveBeenCalled();
 	});
 
+	it('motif de plus de 500 caractères : refus sous le champ, rien n’est envoyé (#2030)', async () => {
+		const onConfirm = vi.fn();
+		const r = lever(gele, onConfirm);
+		await fireEvent.click(r.getByTestId('account-unfreeze-full-remove'));
+		const motif = r.getByTestId('account-unfreeze-motif');
+		await fireEvent.input(motif, { target: { value: 'é'.repeat(501) } });
+		const confirm = r.getByTestId('account-unfreeze-confirm') as HTMLButtonElement;
+		expect(motif.getAttribute('aria-describedby')).toBe(r.getByTestId('account-unfreeze-motif-error').id);
+		expect(confirm.disabled).toBe(true);
+		await fireEvent.input(motif, { target: { value: ` ${'é'.repeat(500)} ` } });
+		expect(r.queryByTestId('account-unfreeze-motif-error')).toBeNull();
+		expect(confirm.disabled).toBe(false);
+	});
+
 	it('recul hors limites : phrase et confirmation désactivée (mutation : recul à la borne courante envoyé)', async () => {
 		const onConfirm = vi.fn();
 		const r = lever(gele, onConfirm);

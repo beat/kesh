@@ -325,6 +325,16 @@ export function tauxCourt(rate: string, locale: string): string {
 }
 
 /**
+ * Les codes à montrer pour la `date` d'une pièce : sans `atDate` quand la liste tenue est celle d'une
+ * autre date (lecture en cours ou échouée), pour que le sélecteur n'affiche pas le taux d'une autre
+ * date. À passer au seul sélecteur : aucun montant ne se calcule d'ici.
+ */
+export function codesPourLaDate(codes: readonly VatCodeResponse[], date: string): readonly VatCodeResponse[] {
+	const autreDate = (c: VatCodeResponse) => c.atDate !== undefined && c.atDate.date !== date;
+	return codes.some(autreDate) ? codes.map((c) => (autreDate(c) ? { ...c, atDate: undefined } : c)) : codes;
+}
+
+/**
  * Le libellé d'une option (AC-1.3) : « nom clair, taux (CODE · chiffre) », le taux et le
  * chiffre lus dans `code.atDate`. Sans `atDate` (liste lue sans date) : aucun taux, le chiffre
  * posé s'il existe. Un code d'une autre juridiction porte sa juridiction à la place du chiffre

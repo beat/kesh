@@ -22,7 +22,7 @@
 	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
 	import { withoutForeignCurrency, type AccountResponse } from '$lib/features/accounts/accounts.types';
 	import VatCodeSelect from '$lib/features/vat-codes/VatCodeSelect.svelte';
-	import { JURIDICTION_SUISSE, codesDAchat } from '$lib/features/vat-codes/vat-code-select';
+	import { JURIDICTION_SUISSE, codesDAchat, codesPourLaDate } from '$lib/features/vat-codes/vat-code-select';
 	import { codeLabel } from '$lib/features/vat-codes/vat-codes-labels';
 	import { Button } from '$lib/components/ui/button';
 	import { NativeSelect } from '$lib/components/ui/native-select';
@@ -246,7 +246,7 @@
 					idPrefix={base}
 					value={line.vatCodeId}
 					stored={line._codeSource === 'read' ? line.vatCodeId : null}
-					codes={codesOfferts}
+					codes={codesPourLaDate(codesOfferts, invoiceDate)}
 					accountType="Expense"
 					method={vatMethod}
 					jurisdiction={JURIDICTION_SUISSE}

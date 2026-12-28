@@ -249,6 +249,21 @@ describe('InvoiceForm — proposition (AC-4, C-4b-11)', () => {
 	});
 });
 
+describe('InvoiceForm — taux du sélecteur à une autre date (#2261)', () => {
+	it('liste des codes d’une autre date gardée après un échec : le code reste, sans taux', async () => {
+		const { container, getByTestId } = render(InvoiceForm, { invoice: brouillon([{ vatCodeId: TVA.id }]) });
+		await settle();
+		const champ = () => (getByTestId('invoice-line-0-vat-code') as HTMLInputElement).value;
+		expect(champ()).toContain('8,1 %');
+		listVatCodesMock.mockRejectedValue(new Error('réseau'));
+		await fireEvent.input(champDate(container), { target: { value: '2026-07-01' } });
+		await settle();
+		expect(listVatCodesMock).toHaveBeenLastCalledWith('2026-07-01');
+		expect(champ()).toContain('Ventes au taux normal');
+		expect(champ()).not.toContain('%');
+	});
+});
+
 describe('InvoiceForm — ligne depuis un article (AC-4, C-4b-4)', () => {
 	it('le code de l’article n’est PAS recopié : la ligne demande la proposition avec `productId`, qui part', async () => {
 		listProductsMock.mockResolvedValue({

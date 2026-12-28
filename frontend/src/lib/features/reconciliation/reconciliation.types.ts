@@ -35,7 +35,7 @@ export type CandidateType = 'invoice' | 'rule' | 'supplier_invoice' | 'vat_liabi
 
 /**
  * Story tva4b-6 (AC-1) — la cible d'un paiement de TVA (`{ kind, id }`, tva4b-4 AC-2), **générique** :
- * `vat_return` aujourd'hui, l'Epic 87 y ajoute `vat_instalment`. Typée `string` : l'écran ne code
+ * `vat_return` (décompte) ou `vat_instalment` (acompte). Typée `string` : l'écran ne code
  * aucune valeur de `kind` hors du `switch` de `vat-liability-label.ts`.
  */
 export interface VatLiabilityTarget {
