@@ -3158,3 +3158,65 @@ async fn invoice_update_is_replayed_when_it_is_the_deadlock_victim(pool: MySqlPo
     assert_eq!(corps["contactId"], nouveau, "{corps}");
     capture.exiger_un_rejeu("invoices::update");
 }
+
+/// `PUT /accounts/{id}/reactivate`, victime, est **rejouée** (#1280).
+///
+/// Montage : la transaction lourde tient le parent en partage (comme une
+/// écriture qui a lu ce compte) ; la réactivation tient `companies` en partage,
+/// puis attend le `FOR UPDATE` du parent. La transaction demande `companies`
+/// `FOR UPDATE` : cycle ; InnoDB annule la réactivation, plus légère ; la route
+/// rejoue et rend 200.
+///
+/// ⛔ Tue la mutation « appel hors de `retry_app_on_deadlock` » : 500.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn account_reactivation_is_replayed_when_it_is_the_deadlock_victim(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let capture = CaptureRejeu::installer();
+    let company_id = ctx.company_id();
+    let parent = sqlx::query(
+        "INSERT INTO accounts (company_id, number, name, account_type) VALUES (?, '1020', 'Groupe', 'Asset')",
+    )
+    .bind(company_id)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let compte = sqlx::query(
+        "INSERT INTO accounts (company_id, number, name, account_type, parent_id, active) \
+         VALUES (?, '1021', 'Archivé', 'Asset', ?, FALSE)",
+    )
+    .bind(company_id)
+    .bind(parent)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+
+    let mut lourde = transaction_lourde(&pool).await;
+    sqlx::query("SELECT id FROM accounts WHERE id = ? LOCK IN SHARE MODE")
+        .bind(parent)
+        .fetch_one(&mut *lourde)
+        .await
+        .unwrap();
+
+    let route = requete_en_tache(
+        &ctx,
+        reqwest::Method::PUT,
+        &format!("/api/v1/accounts/{compte}/reactivate"),
+        Some(json!({ "version": 1 })),
+    );
+    let (status, corps) = victime(
+        &pool,
+        lourde,
+        route,
+        &["SELECT active, number FROM accounts WHERE id = ? FOR UPDATE"],
+        "SELECT id FROM companies WHERE id = ? FOR UPDATE",
+        company_id,
+    )
+    .await;
+
+    assert_eq!(status, 200, "⛔ l'interblocage doit être rejoué : {corps}");
+    assert_eq!(corps["active"], true);
+    assert_eq!(corps["version"], 2, "une seule réactivation : {corps}");
+    capture.exiger_un_rejeu("accounts::reactivate");
+}
