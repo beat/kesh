@@ -921,7 +921,7 @@ mod tests {
         }
         assert_eq!(
             (a, b, c, d, e),
-            (60, 1, 26, 14, 4),
+            (65, 1, 26, 14, 4),
             "lignes exercées (a, b, c, d, e)"
         );
     }
