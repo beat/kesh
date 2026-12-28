@@ -1922,7 +1922,9 @@ const ATTENDU = {
 	// Story 118-3, revue P1 : **5846** — le message d'une création sans réponse dont le formulaire n'est plus à l'écran.
 	// Réunion des 118-1, 118-7 et 118-8 avec la 118-3 : les deux côtés gardés ; **5852** (5844, plus les huit sites de la 118-3), contrôlé par la garde.
 	// Release du 29.12 : Epic 118 réunie, les deux côtés gardés ; recompté par la garde.
-	sitesTotal: 5879,
+	// 5884 (solde 1E, 2026-12-28 : relevé par la garde après les corrections des écrans en devise ;
+	// le dialogue de correction retiré, #1930, en ôte 7).
+	sitesTotal: 5884,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

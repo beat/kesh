@@ -709,7 +709,8 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // Story 119-2 (#1004) : 261 + 1 (`bankStoredLoadErrorText` de `routes/onboarding/+page.svelte`, par le
 // relais `msg` de `i18nMsg`, aucun littéral rendu) = **262**, `conforme` **236**, relevés par la garde.
 // Fusion de la 119-2 dans la réunion du lot 2 de l’Epic 119 : les deux côtés gardés ; **264**, `conforme` **238**, confirmés par la garde.
-const CANDIDATES_ATTENDUES = 264;
+// Solde 1E (2026-12-28, écrans en devise) : **267**, `conforme` **241**, relevés par la garde (« expected 267 to be 264 »).
+const CANDIDATES_ATTENDUES = 267;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1226,7 +1227,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 238 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 241 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
