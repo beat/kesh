@@ -63,8 +63,11 @@
 	}
 
 	function handleCancel() {
+		// #1373 : après un refus de version ou une réponse perdue, la règle rouverte doit être la règle relue.
+		const modification = editingRule !== null;
 		showForm = false;
 		editingRule = null;
+		if (modification) void loadAll();
 	}
 </script>
 
@@ -104,7 +107,8 @@
 		/>
 	{/if}
 
-	{#if loading}
+	<!-- #1373 : pendant une relecture, la liste reste, avec le motif d'un refus. -->
+	{#if loading && rules.length === 0}
 		<p class="text-text-muted">
 			{i18nMsg('reconciliation-rules-loading', 'Chargement…')}
 		</p>
