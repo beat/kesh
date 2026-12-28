@@ -2115,6 +2115,7 @@ const ATTENDU = {
 	// #1768, + 1) = **6757**, relevé par la garde (« expected 6757 to be 6769 »).
 	// Relecture du même lot : + 2 (conseil des champs à quatre décimales, compte introuvable) = **6759**.
 	// Relecture des réglages rétablie dans le même lot (#1871) : + 2 = **6761**.
+	// Réunion de l'Epic 125 (ses dix lots, sur la tête provisoire de l'Epic 124) : **6812**, relevé par la garde.
 	sitesTotal: 6812,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.

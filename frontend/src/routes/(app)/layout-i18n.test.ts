@@ -47,6 +47,7 @@ vi.mock('$lib/shared/utils/tab-title', () => ({ watchTabTitle: vi.fn() }));
 vi.mock('$lib/features/admin-backup/backup-schedule.svelte', () => ({
 	backupScheduleState: {},
 	refreshBackupScheduleState: vi.fn(),
+	setBackupScheduleState: vi.fn(),
 }));
 vi.mock('$lib/features/exchange-rates/exchange-rates.api', () => ({
 	acknowledgeNotices: vi.fn(),

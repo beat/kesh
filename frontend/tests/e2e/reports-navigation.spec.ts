@@ -38,12 +38,18 @@ async function login(page: Page): Promise<void> {
 	await expect(page).toHaveURL('/');
 }
 
-/** Les bornes de l'exercice par défaut de la société (le plus récent ; le preset le fait large). */
+/** Les bornes de l'exercice que l'écran propose : celui du jour, sinon le dernier terminé, sinon le prochain. */
 async function bornesParDefaut(page: Page): Promise<{ startDate: string; endDate: string }> {
 	const ctx = await authedApiContext(page);
 	try {
 		const fys: Array<{ startDate: string; endDate: string }> = await (await ctx.get('/api/v1/fiscal-years')).json();
-		return fys.sort((x, y) => y.startDate.localeCompare(x.startDate))[0];
+		const jour = todayInZurich();
+		const recents = fys.sort((x, y) => y.startDate.localeCompare(x.startDate));
+		return (
+			recents.find((f) => f.startDate <= jour && jour <= f.endDate) ??
+			recents.find((f) => f.endDate < jour) ??
+			recents[recents.length - 1]
+		);
 	} finally {
 		await disposeContextSafe(ctx);
 	}

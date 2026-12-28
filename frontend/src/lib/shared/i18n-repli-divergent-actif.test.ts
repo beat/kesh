@@ -389,7 +389,8 @@ const PREFIXES_REPLI_EGAL_AU_CATALOGUE: Readonly<Record<string, number>> = {
 	'mcp-server-': 99,
 	// 50 → 55 à la réunion de l'Epic 124, recompté au catalogue.
 	'mcp-sends-': 55,
-	'mcp-prompts-': 94,
+	// 94 → 96 au lot 5I : la demande avant de remplacer une saisie (titre, texte).
+	'mcp-prompts-': 96,
 };
 
 describe('G13 par préfixe — les replis suivent le catalogue fr-CH (Story 32-7)', () => {
