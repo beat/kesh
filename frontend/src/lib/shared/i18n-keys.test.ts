@@ -2081,7 +2081,9 @@ const ATTENDU = {
 	// Lot 2B de l'epic de solde : + 4 (#2016, trois motifs « compte gelé » ; #2018, la ligne sans case) ;
 	// **6738**, relevé par la garde (« expected 6738 to be 6734 »).
 	// Reprise du lot 2B dans l'Epic 122 : les deux côtés gardés, 6765 + 4 = **6769**.
-	sitesTotal: 6769,
+	// Lot de solde 5H : + 2 (#833, l'échec de la relecture de l'assistant ; #839, une liste coupée à 50 lignes) ;
+	// **6771**, relevé par la garde (« expected 6771 to be 6769 »).
+	sitesTotal: 6771,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -2632,7 +2634,7 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'lib/features/reports/reports.api.ts  reports-filename-',
 	'routes/(app)/accounts/+page.svelte  account-type-',
 	'routes/(app)/invoices/due-dates/+page.svelte  due-dates-filter-',
-	'routes/(app)/journal-entries/+page.svelte  journal-',
+	'lib/shared/utils/journal-label.ts  journal-',
 	'lib/shared/utils/vat-category-label.ts  vat-category-',
 	'lib/features/imported-supplier-invoices/error-label.ts  imported-supplier-invoices-error-',
 	'lib/features/bank-import/csv-line-error-label.ts  bank-import-csv-errors-',

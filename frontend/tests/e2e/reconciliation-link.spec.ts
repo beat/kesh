@@ -9,7 +9,7 @@
  *
  * Parcours : facture validée, règlement par virement **depuis la fiche** (par l'API), relevé
  * importé dont la transaction dépasse le règlement de 3 centimes (le cas de la 29-6) ;
- * *Réconciliation* → *Rattacher à un règlement* → aucun choix présélectionné, *Rattacher* grisé →
+ * *Réconciliation* → *Rattacher à une écriture existante* → aucun choix présélectionné, *Rattacher* grisé →
  * choix du règlement → l'avertissement d'écart → *Rattacher* → la ligne quitte la liste,
  * « 1 opération(s) réussie(s). » ; au détail de l'import, la transaction est rapprochée et
  * pointe une écriture.

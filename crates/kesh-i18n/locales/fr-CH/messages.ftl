@@ -2112,6 +2112,7 @@ reconciliation-link-section-settlements = Règlements de factures clients
 reconciliation-link-section-entries = Écritures passées sur le compte de la banque
 reconciliation-link-settlements-empty = Aucun règlement de facture client ne correspond.
 reconciliation-link-entries-empty = Aucune écriture du compte de la banque ne correspond.
+reconciliation-link-list-capped = Kesh montre au plus { $max } lignes, les plus proches de la transaction : il peut en exister d’autres.
 reconciliation-link-entries-empty-debit = Aucune écriture du compte de la banque ne correspond à ce débit. S'il est déjà comptabilisé par un autre chemin, rejetez-le plutôt que de l'affecter.
 reconciliation-link-col-entry-number = N°
 reconciliation-link-col-entry-date = Date de l'écriture

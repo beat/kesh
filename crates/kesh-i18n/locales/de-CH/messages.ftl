@@ -2021,6 +2021,7 @@ reconciliation-link-section-settlements = Zahlungen von Kundenrechnungen
 reconciliation-link-section-entries = Buchungen auf dem Bankkonto im Hauptbuch
 reconciliation-link-settlements-empty = Keine Zahlung einer Kundenrechnung entspricht.
 reconciliation-link-entries-empty = Keine Buchung auf dem Bankkonto im Hauptbuch entspricht.
+reconciliation-link-list-capped = Kesh zeigt höchstens { $max } Zeilen, die der Transaktion am nächsten liegen: Es kann weitere geben.
 reconciliation-link-entries-empty-debit = Keine Buchung auf dem Bankkonto im Hauptbuch entspricht dieser Belastung. Ist sie bereits auf einem anderen Weg gebucht, lehnen Sie sie ab, statt sie zuzuweisen.
 reconciliation-link-col-entry-number = Nr.
 reconciliation-link-col-entry-date = Buchungsdatum

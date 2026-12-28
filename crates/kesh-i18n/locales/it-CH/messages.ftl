@@ -2021,6 +2021,7 @@ reconciliation-link-section-settlements = Pagamenti di fatture clienti
 reconciliation-link-section-entries = Scritture registrate sul conto della banca
 reconciliation-link-settlements-empty = Nessun pagamento di fattura cliente corrisponde.
 reconciliation-link-entries-empty = Nessuna scrittura sul conto della banca corrisponde.
+reconciliation-link-list-capped = Kesh mostra al massimo { $max } righe, le più vicine alla transazione: possono essercene altre.
 reconciliation-link-entries-empty-debit = Nessuna scrittura sul conto della banca corrisponde a questo addebito. Se è già contabilizzato per un'altra via, rifiutatelo invece di assegnarlo.
 reconciliation-link-col-entry-number = N.
 reconciliation-link-col-entry-date = Data della scrittura

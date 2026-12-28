@@ -908,4 +908,5 @@
 	onOpenChange={(v) => (linkOpen = v)}
 	proposal={linkTarget}
 	onSuccess={() => void reload()}
+	onStale={() => void reload()}
 />

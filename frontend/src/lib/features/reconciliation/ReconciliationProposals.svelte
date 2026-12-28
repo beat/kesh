@@ -1568,6 +1568,7 @@
 			}}
 			proposal={linkProposal}
 			onSuccess={onLinkSuccess}
+			onStale={() => void load()}
 		/>
 
 		<GroupSettlementModal

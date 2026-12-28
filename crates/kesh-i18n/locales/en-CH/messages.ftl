@@ -2021,6 +2021,7 @@ reconciliation-link-section-settlements = Client invoice payments
 reconciliation-link-section-entries = Entries posted to the bank's ledger account
 reconciliation-link-settlements-empty = No client invoice payment matches.
 reconciliation-link-entries-empty = No entry on the bank's ledger account matches.
+reconciliation-link-list-capped = Kesh shows at most { $max } rows, those closest to the transaction: there may be others.
 reconciliation-link-entries-empty-debit = No entry on the bank's ledger account matches this debit. If it is already booked another way, reject it rather than assigning it.
 reconciliation-link-col-entry-number = No.
 reconciliation-link-col-entry-date = Entry date
