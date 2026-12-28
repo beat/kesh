@@ -45,7 +45,7 @@ Règle du lot : seulement les tests ajoutés ou modifiés, et ceux qui couvrent 
 
 - **Rouge, sans correctif** : 11 joués, 7 rouges. Six pour la raison attendue (#1564, #1592, #1632, #1633, #1673 et `identifiants_d_un_libelle`) ; `s1574_…` attendait un mauvais motif de refus, corrigé dans le test.
 - **Vert** : au commit `9f7194a9a`, 266 joués, 264 verts. Les deux rouges étaient des tests à accorder (`identifiants_d_un_libelle`, l'inventaire des appels d'écriture). Au commit `74f395d11` : 28 joués, 28 verts (module Wise et inventaire).
-- **Relecture P1** (0/0/0/5, les cinq corrigés) : @R@
+- **Relecture P1** (0/0/0/5, les cinq corrigés) : rouge sur les tests de lecture des identifiants, 24 joués, 3 rouges, chacun pour la raison attendue ; vert au commit `eef83c0f6`, 154 joués, 154 verts (`kesh-reconciliation` entier, trois tests du paiement groupé).
 - **Front** : 2 fichiers Vitest, 65 tests verts ; `npm run check` sans erreur ; `lint-i18n-ownership` vert.
 - Sans rouge préalable : #1572, #1574, #1628 (comportement déjà juste), #1573, #1619, #1620. Les commits intermédiaires n'ont pas été compilés un par un.
 - **Non joués** : clippy, E2E Playwright, gate complet ; ils se jouent sur la fusion des lots.
