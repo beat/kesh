@@ -1158,6 +1158,28 @@ async fn la_devise_du_compte_du_plan_d_un_solde_paypal_ne_change_pas(pool: MySql
         .await
         .unwrap();
     assert_eq!(devise.as_deref(), Some("EUR"));
+    // Dans l'autre sens aussi (#1476) : CHF → EUR.
+    let solde_chf = ctx.solde(ctx.chf, None).await["id"].as_i64().unwrap();
+    let (s, b) = modifier(ctx.chf, json!("EUR")).await;
+    assert_eq!(
+        (s, code(&b)),
+        (409, "ACCOUNT_CURRENCY_PROVIDER_LINKED"),
+        "{b}"
+    );
+    assert_eq!(b["error"]["details"]["bankAccountId"], solde_chf);
+    // Un solde PayPal archivé compte encore (#1476).
+    sqlx::query("UPDATE bank_accounts SET archived = TRUE WHERE id = ?")
+        .bind(solde)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (s, b) = modifier(ctx.eur, Value::Null).await;
+    assert_eq!(
+        (s, code(&b)),
+        (409, "ACCOUNT_CURRENCY_PROVIDER_LINKED"),
+        "{b}"
+    );
+    assert_eq!(b["error"]["details"]["bankAccountId"], solde);
     // Témoin : le compte EUR sans solde PayPal change de devise.
     let (s, b) = modifier(ctx.eur2, Value::Null).await;
     assert_eq!(s, 200, "{b}");
