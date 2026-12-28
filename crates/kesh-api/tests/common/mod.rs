@@ -350,6 +350,10 @@ pub mod panne_de_base;
 /// requête en cours depuis une durée minimale (Story 113-6a, #958).
 pub mod barriere;
 
+/// Un relais devant MariaDB : perdre la réponse d'un `COMMIT`, écrire entre deux
+/// lectures (Story 124-7, #768 et #749).
+pub mod relais;
+
 /// Le marqueur commun des secrets de prestataire (Story 38-12a, socle S9).
 pub mod secrets_prestataire;
 

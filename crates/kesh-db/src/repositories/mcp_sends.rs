@@ -39,8 +39,9 @@ pub const LISTE_MAX: u32 = 200;
 /// écrire. Sinon insère l'envoi en attente, non modifié, d'échéance
 /// `NOW(3) + duree_s` secondes à l'horloge de la base.
 ///
-/// Le plafond est **souple** (C-32-8-13) : deux dépôts concurrents d'une même
-/// clé peuvent le dépasser d'une unité, le compte n'étant pas verrouillé.
+/// Le plafond est **souple** (C-32-8-13) : le compte n'étant pas verrouillé,
+/// des dépôts simultanés d'une même clé peuvent le dépasser, au plus de leur
+/// nombre moins un.
 pub async fn deposer_in_tx(
     tx: &mut Transaction<'_, MySql>,
     envoi: &NouvelEnvoi,
@@ -81,6 +82,30 @@ pub async fn deposer_in_tx(
     i64::try_from(last_id).map_err(|_| {
         DbError::Invariant(format!("last_insert_id {last_id} dépasse i64::MAX")).into()
     })
+}
+
+/// Le dépôt `id` de la clé est-il enregistré ? À demander quand le `COMMIT` d'un
+/// dépôt a rendu une erreur : la connexion a pu tomber après l'enregistrement
+/// (#768, point 3).
+///
+/// Lecture **verrouillante** : elle attend la fin d'une transaction encore en
+/// cours sur la ligne, au lieu de la dire absente.
+pub async fn depot_enregistre(
+    pool: &MySqlPool,
+    envoi: &NouvelEnvoi,
+    id: i64,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar::<_, i64>(
+        "SELECT s.id FROM mcp_sends s \
+         WHERE s.id = ? AND s.company_id = ? AND s.mcp_key_id = ? FOR UPDATE",
+    )
+    .bind(id)
+    .bind(envoi.company_id)
+    .bind(envoi.mcp_key_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(map_db_error)?
+    .is_some())
 }
 
 /// Efface contenu et résumé des envois **échus** de la société qui en portent

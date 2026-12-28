@@ -149,6 +149,10 @@ impl EcritureEnvois {
     /// Dépose `envoi` et écrit l'entrée d'audit que `entree` construit à
     /// partir de son numéro, **dans une seule transaction** : un échec de
     /// l'une annule l'autre. `TropNombreux` n'écrit rien.
+    ///
+    /// Un `COMMIT` en erreur a pu prendre effet (connexion tombée avant sa
+    /// réponse, #768 point 3) : la base le dit (`mcp_sends::depot_enregistre`),
+    /// et un dépôt enregistré rend son numéro. Sans réponse d'elle, l'erreur.
     pub(in crate::services) async fn deposer(
         &self,
         envoi: &NouvelEnvoi,
@@ -159,7 +163,12 @@ impl EcritureEnvois {
         let mut tx = self.0.begin().await.map_err(map_db_error)?;
         let id = mcp_sends::deposer_in_tx(&mut tx, envoi, duree_s, plafond).await?;
         audit_log::insert_in_tx(&mut tx, entree(id)).await?;
-        tx.commit().await.map_err(map_db_error)?;
+        if let Err(e) = tx.commit().await {
+            let enregistre = mcp_sends::depot_enregistre(&self.0, envoi, id).await;
+            if !matches!(enregistre, Ok(true)) {
+                return Err(map_db_error(e).into());
+            }
+        }
         Ok(id)
     }
 
@@ -188,7 +197,9 @@ impl EcriturePrompts {
     /// Écrit la proposition d'un agent (`mcp_prompts::proposer_version_agent_in_tx`)
     /// **et** l'entrée d'audit que `entree` construit, **dans une seule
     /// transaction** : un échec de l'une annule l'autre (AC-iii3), et un refus
-    /// du dépôt (nom réservé, plafond…) n'écrit rien.
+    /// du dépôt (nom réservé, plafond…) n'écrit rien. Un `COMMIT` en erreur qui
+    /// a pris effet rend la version écrite, comme [`EcritureEnvois::deposer`]
+    /// (`mcp_prompts::proposition_enregistree`).
     ///
     /// ⚠️ **Précondition de lecture** (revue de code P1 de la 32-10a-i, #783
     /// point 1) : le plafond (`COUNT`) et la numérotation (`MAX(number) + 1`)
@@ -228,7 +239,14 @@ impl EcriturePrompts {
         )
         .await?;
         audit_log::insert_in_tx(&mut tx, entree(&ecrite)).await?;
-        tx.commit().await.map_err(map_db_error)?;
+        if let Err(e) = tx.commit().await {
+            let enregistree =
+                mcp_prompts::proposition_enregistree(&self.0, cle_id, &ecrite, description, texte)
+                    .await;
+            if !matches!(enregistree, Ok(true)) {
+                return Err(map_db_error(e).into());
+            }
+        }
         Ok(ecrite)
     }
 }

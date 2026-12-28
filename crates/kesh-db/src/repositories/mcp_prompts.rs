@@ -677,6 +677,35 @@ pub async fn proposer_version_agent_in_tx(
 /// prompt de la société, `version` attendue, version existante, origine
 /// `agent`, état `pending` (les états décidés sont **terminaux**), et — pour
 /// l'approbation seulement — version **dernière** du prompt.
+/// La proposition `ecrite` de la clé est-elle enregistrée ? À demander quand le
+/// `COMMIT` d'une proposition a rendu une erreur (#768, point 3).
+///
+/// Lecture **verrouillante** : elle attend la fin d'une transaction encore en
+/// cours. Le texte se compare en Rust, sur les octets : après une annulation, le
+/// même numéro a pu revenir à une autre proposition.
+pub async fn proposition_enregistree(
+    pool: &MySqlPool,
+    cle_id: i64,
+    ecrite: &VersionEcrite,
+    description: &str,
+    texte: &str,
+) -> Result<bool, DbError> {
+    let ligne: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT description, body FROM mcp_prompt_versions \
+         WHERE prompt_id = ? AND number = ? AND author_mcp_key_id = ? FOR UPDATE",
+    )
+    .bind(ecrite.prompt_id)
+    .bind(ecrite.numero)
+    .bind(cle_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(map_db_error)?;
+    Ok(
+        ligne
+            .is_some_and(|(d, t)| d.as_deref() == Some(description) && t.as_deref() == Some(texte)),
+    )
+}
+
 async fn decider(
     tx: &mut Tx<'_>,
     company_id: i64,
