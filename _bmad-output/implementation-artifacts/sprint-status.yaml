@@ -2084,6 +2084,21 @@ development_status:
   119-6-reglages-et-roles: done  # 2026-12-27 close, gate-ci 9983/0 et E2E 887 + 7 KF-029 sur 348b1294c ; 2026-12-27 développée (Opus 5.6), sept issues faites, aucune sortie, revue terminée, gate et E2E communs avec la 119-1 ; 2026-12-27 validation terminée (P1 0/0/0/2, corrigée) ; #2091, #2096, #2135, #1931, #2177, #2181, #940
   epic-119-retrospective: optional
 
+  # Epic 124 — Nos défauts, vague 4 : listes, champs, réimputation, plan comptable, serveur MCP, gardes et E2E ; sans migration ;
+  # une release après l'Epic 123, sur lequel il est posé ; fichier epic-124-ecrans-listes-et-gardes.md
+  epic-124: in-progress  # sept stories réunies sur dix, 31 issues corrigées ; aucun changement d'API ; gate et E2E complets à jouer
+  124-1-e2e-instables: review
+  124-2-listes-bornees-et-recherche: review
+  124-3-champs-adresses-accessibilite: review
+  124-4-qr-facture-et-pdf: backlog  # après la release des loyers
+  124-5-reimputation-et-reglements-groupes: review
+  124-6-plan-comptable-et-lettrage: review
+  124-7-dette-serveur-mcp: review
+  124-8-duplications-du-serveur: backlog
+  124-9-duplications-des-ecrans: backlog
+  124-10-api-et-gardes: review
+  epic-124-retrospective: optional
+
   # Epic 123 — Nos défauts, vague 3 : session, TVA, audit, rapprochement, comptes, messages et sauvegarde ; sans migration ;
   # une release après l'Epic 122, sur lequel il est posé ; fichier epic-123-session-tva-audit-et-sauvegarde.md
   epic-123: in-progress  # cinq stories réunies sur huit, 16 issues corrigées ; quatre changements d'API à accepter (#1057, #1291 et #1380, #954 deux fois) ; gate et E2E complets à jouer
