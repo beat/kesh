@@ -172,8 +172,8 @@ describe('règles d’affectation — ce qui manque reste dit d’une page à l�
 		expect(tid('rules-page-error')?.textContent).toBe('Comptes illisibles.');
 		expect(tid('edit-button-51')!.disabled).toBe(true);
 		await fireEvent.click(tid('rules-retry')!);
-		await vi.waitFor(() => expect(tid('rules-page-error')).toBeNull());
-		expect(tid('edit-button-51')!.disabled).toBe(false);
+		await vi.waitFor(() => expect(tid('edit-button-51')!.disabled).toBe(false));
+		expect(tid('rules-page-error')).toBeNull();
 	});
 
 	it('page suivante pendant une relecture : *Modifier* reste grisé jusqu’à la page lue (mutation : l’état périmé levé par la relecture dépassée)', async () => {
