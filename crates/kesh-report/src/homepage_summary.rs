@@ -36,18 +36,18 @@
 //! Aucune écriture, aucune trace d'audit : l'accueil se charge à chaque visite
 //! (C-e332-11).
 //!
-//! ⚠️ **Limite** : les deux requêtes se suivent sans instantané commun, comme les deux
-//! sections du compte de résultat. Une écriture passée entre elles sépare, pour une
-//! lecture, les barres du camembert ; les totaux, tirés de la seule requête mensuelle,
-//! restent cohérents avec leurs mois, et la lecture suivante rattrape.
+//! Les deux requêtes lisent le **même instantané** ([`ReadSnapshot`], #937) : une écriture
+//! passée entre elles ne sépare pas les barres du camembert. Le choix de l'exercice le
+//! précède ; il ne porte aucun montant.
 
 use chrono::{Datelike, Months, NaiveDate};
 use kesh_db::entities::fiscal_year::FiscalYearStatus;
 use kesh_db::errors::map_db_error;
 use kesh_db::repositories::fiscal_years;
+use kesh_db::snapshot::ReadSnapshot;
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde::Serialize;
-use sqlx::MySqlPool;
+use sqlx::{MySqlConnection, MySqlPool};
 
 use crate::errors::ReportError;
 
@@ -279,7 +279,7 @@ async fn summarize(
         });
     };
 
-    let rows = fetch_months(pool, company_id, fy.id, fy.start_date, fy.end_date).await?;
+    let (rows, balances) = read_movements(pool, company_id, &fy, async {}).await?;
     let months: Vec<MonthlySummary> = calendar_months(fy.start_date, fy.end_date)
         .into_iter()
         .map(|b| {
@@ -296,8 +296,6 @@ async fn summarize(
     let total_revenues = months.iter().map(|m| m.revenues).sum();
     let total_expenses = months.iter().map(|m| m.expenses).sum();
 
-    let balances =
-        fetch_expense_balances(pool, company_id, fy.id, fy.start_date, fy.end_date).await?;
     let ranked = rank_expense_posts(balances);
 
     Ok(HomepageSummary {
@@ -319,9 +317,26 @@ async fn summarize(
     })
 }
 
+/// Les mois et les soldes des charges, lus dans un seul instantané (#937). `between` se
+/// joue entre les deux requêtes : vide en production, une écriture concurrente au test.
+async fn read_movements(
+    pool: &MySqlPool,
+    company_id: i64,
+    fy: &kesh_db::entities::FiscalYear,
+    between: impl Future<Output = ()>,
+) -> Result<(Vec<MonthRow>, Vec<ExpenseBalance>), ReportError> {
+    let mut snap = ReadSnapshot::begin(pool).await?;
+    let (id, start, end) = (fy.id, fy.start_date, fy.end_date);
+    let months = fetch_months(snap.conn(), company_id, id, start, end).await?;
+    between.await;
+    let balances = fetch_expense_balances(snap.conn(), company_id, id, start, end).await?;
+    snap.finish().await?;
+    Ok((months, balances))
+}
+
 /// Revenus et dépenses par mois de `entry_date`, hors paires de l'exercice.
 async fn fetch_months(
-    pool: &MySqlPool,
+    conn: &mut MySqlConnection,
     company_id: i64,
     fiscal_year_id: i64,
     start: NaiveDate,
@@ -354,7 +369,7 @@ async fn fetch_months(
         .bind(end)
         .bind(start)
         .bind(end)
-        .fetch_all(pool)
+        .fetch_all(&mut *conn)
         .await
         .map_err(map_db_error)?;
     Ok(rows)
@@ -364,7 +379,7 @@ async fn fetch_months(
 /// `active` : un compte archivé qui porte des écritures reste un poste, comme au
 /// compte de résultat.
 async fn fetch_expense_balances(
-    pool: &MySqlPool,
+    conn: &mut MySqlConnection,
     company_id: i64,
     fiscal_year_id: i64,
     start: NaiveDate,
@@ -395,7 +410,7 @@ async fn fetch_expense_balances(
         .bind(end)
         .bind(start)
         .bind(end)
-        .fetch_all(pool)
+        .fetch_all(&mut *conn)
         .await
         .map_err(map_db_error)?;
     Ok(rows)
@@ -701,5 +716,62 @@ mod tests {
         assert_eq!(others.to_string(), "12.3");
         let sum: Decimal = r.posts.iter().map(|p| p.share).sum::<Decimal>() + others;
         assert_eq!(sum, dec!(100.3));
+    }
+
+    /// #937 — une écriture passée entre les deux requêtes ne se voit dans aucune : les barres
+    /// et le camembert lisent le même instantané. La lecture suivante la voit dans les deux.
+    #[sqlx::test(migrations = "../kesh-db/test-schema")]
+    async fn months_and_posts_read_one_snapshot(pool: MySqlPool) {
+        use kesh_db::entities::{Acteur, Journal, NewJournalEntry};
+        use kesh_db::repositories::journal_entries;
+        use kesh_db::test_fixtures::{chf_line, seed_accounting_company};
+
+        let s = seed_accounting_company(&pool).await.unwrap();
+        let year = fiscal_years::list_by_company(&pool, s.company_id)
+            .await
+            .unwrap()
+            .remove(0);
+        let (expense, cash) = (s.accounts["4000"], s.accounts["1000"]);
+        let post = |amount: Decimal| {
+            let pool = pool.clone();
+            let (company_id, user, fy_id, date) =
+                (s.company_id, s.admin_user_id, year.id, year.start_date);
+            async move {
+                journal_entries::create(
+                    &pool,
+                    fy_id,
+                    Acteur::utilisateur(user),
+                    NewJournalEntry {
+                        company_id,
+                        entry_date: date,
+                        journal: Journal::OD,
+                        description: "Charge".into(),
+                        project_id: None,
+                        lines: vec![
+                            chf_line(expense, amount, Decimal::ZERO),
+                            chf_line(cash, Decimal::ZERO, amount),
+                        ],
+                    },
+                )
+                .await
+                .expect("écriture");
+            }
+        };
+        let sums = |(months, posts): (Vec<MonthRow>, Vec<ExpenseBalance>)| {
+            (
+                months.iter().map(|m| m.expenses).sum::<Decimal>(),
+                posts.iter().map(|p| p.balance).sum::<Decimal>(),
+            )
+        };
+
+        post(dec!(100)).await;
+        let during = read_movements(&pool, s.company_id, &year, post(dec!(40)))
+            .await
+            .unwrap();
+        assert_eq!(sums(during), (dec!(100), dec!(100)));
+        let after = read_movements(&pool, s.company_id, &year, async {})
+            .await
+            .unwrap();
+        assert_eq!(sums(after), (dec!(140), dec!(140)));
     }
 }
