@@ -1140,9 +1140,10 @@ async fn post_refuses_a_line_not_in_centimes(pool: MySqlPool) {
 }
 
 /// L'état d'une facture tel qu'il est écrit : TTC, lignes, et toutes les lignes
-/// d'écriture de son achat et de son règlement éventuel.
+/// d'écriture de son achat et de son règlement éventuel. Trié ici : un `UNION ALL`
+/// ne promet aucun ordre, et l'état se compare avant et après (#836).
 async fn etat(pool: &MySqlPool, id: i64) -> Vec<String> {
-    sqlx::query_scalar::<_, String>(
+    let mut lignes = sqlx::query_scalar::<_, String>(
         "SELECT CONCAT('facture ', total_amount, ' ', status) FROM supplier_invoices WHERE id = ? \
          UNION ALL SELECT CONCAT('ligne ', quantity, ' ', unit_price, ' ', line_total) \
            FROM supplier_invoice_lines WHERE supplier_invoice_id = ? \
@@ -1156,7 +1157,9 @@ async fn etat(pool: &MySqlPool, id: i64) -> Vec<String> {
     .bind(id)
     .fetch_all(pool)
     .await
-    .unwrap()
+    .unwrap();
+    lignes.sort();
+    lignes
 }
 
 /// La ligne de l'écriture `entry` au compte `account` : (débit, crédit).

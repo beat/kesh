@@ -22,6 +22,7 @@
 	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { journalLabel } from '$lib/shared/utils/journal-label';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import { formatReportAmount } from '$lib/features/reports/reports.api';
@@ -334,7 +335,7 @@
 										testId="vat-concordance-entry-{d.lineId}"
 									/></td
 								>
-								<td class="px-2 py-1">{d.journal}</td>
+								<td class="px-2 py-1">{journalLabel(d.journal)}</td>
 								<td class="px-2 py-1">{d.description}</td>
 								<td class="px-2 py-1">{d.accountNumber} {d.accountName}</td>
 								<td class="px-2 py-1">{d.vatCode ?? ''}</td>

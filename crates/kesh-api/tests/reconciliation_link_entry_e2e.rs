@@ -2011,6 +2011,8 @@ async fn ac22_la_lecture_ne_change_rien(pool: MySqlPool) {
         lire_f().await,
         common::audit_count(&pool).await,
     );
+    // Sans rejet posé, « la marque de rejet inchangée » ne prouverait rien (#839, A-3).
+    assert!(avant_t.2.is_some(), "montage : le rejet est posé");
 
     let (s, b) = ctx
         .get(&format!(

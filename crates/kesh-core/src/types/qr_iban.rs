@@ -146,6 +146,14 @@ mod tests {
         );
     }
 
+    /// #862 — un IBAN suisse bien formé (les lettres y sont admises) dont le
+    /// QR-IID n'est pas un nombre.
+    #[test]
+    fn non_numeric_iid_message() {
+        let err = QrIban::new("CH10 ABCD E012 3456 7890 1").unwrap_err();
+        assert_eq!(err.to_string(), "QR-IBAN invalide : QR-IID non numérique");
+    }
+
     #[test]
     fn iid_below_range_rejected() {
         // IID 29999 is below the QR range

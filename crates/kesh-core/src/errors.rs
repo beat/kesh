@@ -22,7 +22,9 @@ pub enum CoreError {
     #[error("IBAN invalide : {0}")]
     InvalidIban(String),
 
-    /// Le QR-IBAN fourni est invalide (IBAN invalide ou QR-IID hors plage 30000-31999).
+    /// Le QR-IBAN fourni est un IBAN valide, mais ni suisse ni liechtensteinois, ou son QR-IID
+    /// n'est pas numérique ou sort de la plage 30000-31999. Un IBAN mal formé rend
+    /// [`CoreError::InvalidIban`] (`QrIban::new`).
     #[error("QR-IBAN invalide : {0}")]
     InvalidQrIban(String),
 

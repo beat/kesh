@@ -56,6 +56,7 @@
 		linkTransaction,
 	} from './reconciliation.api';
 	import { createSessionGuard } from './modal-guards';
+	import { journalLabel } from '$lib/shared/utils/journal-label';
 	import { reconciliationCancelMessage } from './reconciliation-cancel';
 
 	type Props = {
@@ -65,12 +66,14 @@
 		/** #1038 — la réserve de la liste (`sharedLedgerNotice`), redite sous une écriture de virement. */
 		sharedLedgerText?: string | null;
 		onSuccess: () => void;
+		/** La transaction a été rapprochée ailleurs : à la fermeture, le parent relit sa liste (#839). */
+		onStale?: () => void;
 	};
 
 	/** Le choix de l'utilisateur : un règlement (29-8) ou une écriture (v017-3a), jamais deux. */
 	type Choice = { kind: 'settlement'; id: number } | { kind: 'entry'; id: number } | null;
 
-	let { open, onOpenChange, proposal, sharedLedgerText = null, onSuccess }: Props = $props();
+	let { open, onOpenChange, proposal, sharedLedgerText = null, onSuccess, onStale }: Props = $props();
 
 	let candidates = $state<LinkCandidate[]>([]);
 	let entries = $state<EntryCandidate[]>([]);
@@ -88,6 +91,23 @@
 	// Garde de session : renouvelée à chaque ouverture, fermeture ou changement de
 	// transaction. Ni `$state` ni lue par l'effet : elle ne déclenche rien.
 	const session = createSessionGuard();
+
+	/** Le plafond de chaque liste (`LINK_CANDIDATES_LIMIT`, `ENTRY_CANDIDATES_LIMIT`). */
+	const LIST_LIMIT = 50;
+
+	// La ligne du parent est périmée. Relue à la fermeture seulement : une relecture ouverte
+	// démonterait la modale et son message.
+	let stale = false;
+
+	/** À l'envoi comme à la lecture : la transaction n'attend plus, la ligne du parent est périmée. */
+	function noteStale(err: unknown) {
+		if (isApiError(err) && err.code === 'RECONCILIATION_TRANSACTION_NOT_PENDING') stale = true;
+	}
+
+	function changeOpen(v: boolean) {
+		onOpenChange(v);
+		if (!v && stale) onStale?.();
+	}
 
 	/** Les refus d'une course : une liste a changé, la modale relit les deux. */
 	const RELIRE_SUR = new Set([
@@ -129,6 +149,9 @@
 			candidates = [];
 			entries = [];
 			loadError = errorMessageOf(err);
+			noteStale(err);
+			// Les lectures ne cherchent que la transaction : introuvable, elle a disparu (import supprimé).
+			if (isApiError(err) && err.code === 'NOT_FOUND') stale = true;
 		} finally {
 			if (loads.isCurrent(myGen)) loading = false;
 		}
@@ -142,6 +165,7 @@
 		submitting = false;
 		if (ouverte) {
 			errorMsg = '';
+			stale = false;
 			candidates = [];
 			entries = [];
 			void loadCandidates(ouverte.bankTransactionId, isCredit(ouverte));
@@ -191,6 +215,7 @@
 		} catch (e) {
 			if (!session.isCurrent(mySession)) return;
 			errorMsg = errorMessageOf(e);
+			noteStale(e);
 			if (isApiError(e) && RELIRE_SUR.has(e.code)) {
 				await loadCandidates(txId, credit);
 			}
@@ -200,7 +225,19 @@
 	}
 </script>
 
-<Dialog.Root {open} {onOpenChange}>
+{#snippet listCapped(count: number, testId: string)}
+	{#if count >= LIST_LIMIT}
+		<p class="mt-1 text-sm text-text-muted" data-testid={testId}>
+			{i18nMsg(
+				'reconciliation-link-list-capped',
+				'Kesh montre au plus { $max } lignes, les plus proches de la transaction : il peut en exister d’autres.',
+				{ max: LIST_LIMIT },
+			)}
+		</p>
+	{/if}
+{/snippet}
+
+<Dialog.Root {open} onOpenChange={changeOpen}>
 	<!-- Six colonnes : la largeur par défaut (`sm:max-w-sm`) les écrasait (recette visuelle). -->
 	<!-- Pas de fermeture pendant l'envoi (Échap, clic à côté, croix), comme *Annuler* : une autre
 	     fenêtre ouverte entre-temps serait fermée par la fin de cet envoi (#1412). -->
@@ -316,6 +353,7 @@
 									</tbody>
 								</table>
 							</div>
+							{@render listCapped(candidates.length, 'link-settlements-capped')}
 						{/if}
 					</section>
 				{/if}
@@ -368,7 +406,7 @@
 											</td>
 											<td class="whitespace-nowrap">{e.entryNumber}</td>
 											<td class="whitespace-nowrap">{formatSwissDate(e.entryDate)}</td>
-											<td class="whitespace-nowrap">{e.journal}</td>
+											<td class="whitespace-nowrap">{journalLabel(e.journal)}</td>
 											<td>{e.description}</td>
 											<td class="text-right whitespace-nowrap">{formatAmountString(e.amount)} {proposal.transaction.currency}</td>
 											<td class="text-right">{e.daysApart}</td>
@@ -377,6 +415,7 @@
 								</tbody>
 							</table>
 						</div>
+						{@render listCapped(entries.length, 'link-entries-capped')}
 					{/if}
 				</section>
 			{/if}
@@ -465,7 +504,7 @@
 		<Dialog.Footer>
 			<Button
 				variant="outline"
-				onclick={() => onOpenChange(false)}
+				onclick={() => changeOpen(false)}
 				disabled={submitting}
 				data-testid="link-cancel"
 			>

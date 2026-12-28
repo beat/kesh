@@ -2736,6 +2736,42 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 		await vi.waitFor(() => expect(bilan(view)).toContain('1 opération(s) réussie(s).'));
 	});
 
+	// #839 : le rattachement fermé sur une ligne périmée relit la liste, comme le règlement groupé.
+	it('rattachement, ligne périmée : la liste est relue une fois', async () => {
+		const view = await monter();
+		await fireEvent.click(view.getAllByTestId('link-settlement-button')[0]);
+		await view.findByTestId('stub-link-close-then-stale');
+		const avant = mockApi.getProposals.mock.calls.length;
+		await fireEvent.click(view.getByTestId('stub-link-close-then-stale'));
+		await laisser();
+		await laisser();
+		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);
+	});
+
+	it('rattachement, ligne périmée, règlement en attente : nouveau bilan, pas celui du lot d’avant', async () => {
+		const view = await monter();
+		await fireEvent.click(view.getAllByTestId('tx-checkbox')[0]);
+		await fireEvent.click(view.getAllByTestId('tx-checkbox')[1]);
+		mockApi.acceptProposals.mockResolvedValue({
+			accepted: [1, 2].map((id) => ({
+				bankTransactionId: id,
+				invoiceId: 100 + id,
+				supplierInvoiceId: null,
+				journalEntryId: 9 + id,
+				score: { total: 1, amountScore: 1, referenceScore: 1, contactScore: 0 },
+			})),
+			failed: [],
+		} satisfies AcceptResponse);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		await vi.waitFor(() => expect(bilan(view)).toContain('2 opération(s) réussie(s).'));
+		await fireEvent.click(view.getAllByTestId('link-settlement-button')[0]);
+		await view.findByTestId('stub-link-close-then-stale');
+		await fireEvent.click(view.getByTestId('stub-group-background'));
+		await laisser();
+		await fireEvent.click(view.getByTestId('stub-link-close-then-stale'));
+		await vi.waitFor(() => expect(bilan(view)).toContain('1 opération(s) réussie(s).'));
+	});
+
 	// Reprise de la revue P1 (B4) — deux relectures en vol : la fin d'un envoi survit au démontage
 	// de sa modale (`{#if loading}`), si bien qu'un second règlement peut aboutir pendant la
 	// relecture du premier. La relecture dépassée compte son règlement au bilan sans le rendre à

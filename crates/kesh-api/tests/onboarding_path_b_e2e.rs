@@ -640,6 +640,11 @@ async fn bank_account_validates_iban(pool: MySqlPool) {
             json!({ "bankName": "UBS", "iban": "CH93 0076 2011 6238 5295 7", "qrIban": "CH93 0076 2011 6238 5295 7" }),
             "QR-IBAN invalide : QR-IID 762 hors plage 30000-31999",
         ),
+        // (c, troisième cas) QR-IBAN d'un autre pays, bien formé (#862).
+        (
+            json!({ "bankName": "UBS", "iban": "CH93 0076 2011 6238 5295 7", "qrIban": "DE89 3704 0044 0532 0130 00" }),
+            "QR-IBAN invalide : doit être suisse ou liechtensteinois",
+        ),
     ];
     for (corps, attendu) in cas {
         let resp = app

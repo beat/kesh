@@ -183,7 +183,7 @@ impl Iban {
         // Vérifier checksum MOD-97
         if !Self::validate_mod97(&normalized) {
             return Err(CoreError::InvalidIban(
-                "chiffres de contrôle invalides (MOD-97)".into(),
+                "les chiffres de contrôle (MOD-97) ne correspondent pas".into(),
             ));
         }
 
@@ -339,8 +339,13 @@ mod tests {
     #[test]
     fn invalid_checksum() {
         let result = Iban::new("CH93 0076 2011 6238 5295 0"); // checksum altéré
-        assert!(result.is_err());
-        assert_eq!(result.unwrap_err().error_code(), "INVALID_IBAN");
+        let err = result.unwrap_err();
+        assert_eq!(err.error_code(), "INVALID_IBAN");
+        // Le message dit « invalide » une fois (#862).
+        assert_eq!(
+            err.to_string(),
+            "IBAN invalide : les chiffres de contrôle (MOD-97) ne correspondent pas"
+        );
     }
 
     #[test]

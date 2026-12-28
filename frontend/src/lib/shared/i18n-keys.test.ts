@@ -811,8 +811,8 @@ const ATTENDU = {
 	// fichiers touchés par la branche — `routes/onboarding/+page.svelte` 59 → 60 (+1 S1,
 	// `onboarding-language-error` au lieu du littéral ; +1 indication du pays,
 	// `onboarding-field-country-hint` ; −1 `onboarding-finalize-error`, écrit une fois au lieu
-	// de deux dans `reportFinalizeError`) ; `shared/utils/error-message.ts` 1 → 1. Que des
-	// littéraux : les autres compteurs inchangés.
+	// de deux dans `reportFinalizeError`) ; `shared/utils/error-message.ts` 1 → 2
+	// (écrit « 1 → 1 » jusqu'au 2026-12-28, #833). Que des littéraux : les autres compteurs inchangés.
 	// Story v017-3b (#687, 2026-10-30) : **2619 → 2623** (+4), recompté par le même `grep` aux
 	// deux bornes (`899f564a` → HEAD de la branche), périmètre : les fichiers touchés —
 	// `supplier-invoice-form.ts` 16 → 17 (`-errors-line-not-in-centimes`),
@@ -2108,7 +2108,10 @@ const ATTENDU = {
 	// Lot 5F : + 1, le lien vers chaque facture d'un règlement fournisseur groupé (#1730) = **6770**.
 	// Lot de solde 5G : + 1 (`reports-retry`, #1728) = **6770** ;
 	// + 1, « archivé » au menu des comptes analytiques = **6771**.
-	sitesTotal: 6816,
+	// Lot de solde 5H : + 2 (#833, l'échec de la relecture de l'assistant ; #839, une liste coupée à 50 lignes) ;
+	// **6771**, relevé par la garde (« expected 6771 to be 6769 »). Relecture P1 : + 2 (#862, le titre du
+	// premier écran ; #833, la saisie non enregistrée) ; **6773**, relevé par la garde.
+	sitesTotal: 6820,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -2659,7 +2662,7 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'lib/features/reports/reports.api.ts  reports-filename-',
 	'routes/(app)/accounts/+page.svelte  account-type-',
 	'routes/(app)/invoices/due-dates/+page.svelte  due-dates-filter-',
-	'routes/(app)/journal-entries/+page.svelte  journal-',
+	'lib/shared/utils/journal-label.ts  journal-',
 	'lib/shared/utils/vat-category-label.ts  vat-category-',
 	'lib/features/imported-supplier-invoices/error-label.ts  imported-supplier-invoices-error-',
 	'lib/features/bank-import/csv-line-error-label.ts  bank-import-csv-errors-',

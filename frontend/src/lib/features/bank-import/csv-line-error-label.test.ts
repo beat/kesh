@@ -1,5 +1,6 @@
 // Story 26-1 (AC3-bis) — tests du mapping code d'erreur de ligne CSV → libellé.
 import { describe, expect, it, vi } from 'vitest';
+import { catalogueDe } from '$lib/shared/i18n-repli-catalogue';
 
 // i18nMsg rend la clé demandée : le test vérifie la clé, pas le repli.
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
@@ -27,5 +28,14 @@ describe('csvLineErrorLabel', () => {
 
 	it('rend le code brut pour un code inconnu', () => {
 		expect(csvLineErrorLabel('SOMETHING_NEW')).toBe('SOMETHING_NEW');
+	});
+
+	// #845 (P1-E5) : la table porte les replis hors de portée des gardes par site d'appel.
+	it('chaque repli est la valeur du catalogue français', () => {
+		const fr = catalogueDe('../crates/kesh-i18n/locales', 'fr-CH');
+		expect(Object.keys(CSV_LINE_ERROR_LABELS).length).toBeGreaterThan(0);
+		for (const [suffixe, repli] of Object.values(CSV_LINE_ERROR_LABELS)) {
+			expect(repli, suffixe).toBe(fr.get(`bank-import-csv-errors-${suffixe}`));
+		}
 	});
 });

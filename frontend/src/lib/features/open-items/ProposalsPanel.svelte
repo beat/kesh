@@ -8,6 +8,7 @@
 	// date de la liste, et une ligne d'une paire peut ne pas y figurer — d'où ses
 	// deux lignes affichées en entier, lues dans la paire.
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { journalLabel } from '$lib/shared/utils/journal-label';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import DocumentCell from './DocumentCell.svelte';
 	// Story 56-5 (AC-3) — la référence d'écriture ouvre l'écriture, la ligne surlignée.
@@ -35,7 +36,7 @@
 			label={entryRefLabel(l.fiscalYearName, l.entryNumber)}
 			linkClass="text-primary underline"
 		/>
-		<span>{l.journal}</span>
+		<span>{journalLabel(l.journal)}</span>
 		<span>{l.description}</span>
 		<DocumentCell document={l.document} />
 	</div>

@@ -1195,7 +1195,12 @@ async fn unvalidate_route_redrafts_a_cancelled_invoice_and_names_what_to_undo(po
         avant - 2,
         "achat et contre-passation"
     );
-    let _ = achat;
+    let achat_reste: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE id = ?")
+        .bind(achat)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(achat_reste, 0, "l'écriture d'achat est supprimée");
 
     // SUPPLIER_INVOICE_PAID — règlement non rapproché.
     let (paid, _, _) = fournisseur_rapproche::facture_payee(

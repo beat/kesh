@@ -20,6 +20,7 @@
 	import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { fetchJournalEntries } from '$lib/features/journal-entries/journal-entries.api';
+	import { journalLabel } from '$lib/shared/utils/journal-label';
 	import type {
 		Journal,
 		JournalEntryListQuery,
@@ -445,10 +446,6 @@
 		} catch {
 			return '—';
 		}
-	}
-
-	function journalLabel(j: string): string {
-		return i18nMsg(`journal-${j.toLowerCase()}`, j);
 	}
 
 	function sortIndicator(col: SortBy): string {

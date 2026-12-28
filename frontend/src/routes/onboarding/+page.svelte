@@ -99,12 +99,37 @@
 	// réseau, message vide). La garde `onboarding-catch-guard.test.ts` interdit le
 	// retour d'un `catch` sans liaison dans ce fichier.
 
+	/**
+	 * L'étape a déjà été franchie, dans un autre onglet par exemple (#833, E3) : après le motif
+	 * affiché, l'état est relu, et l'écran passe à l'étape réelle au lieu de rester sur un
+	 * formulaire que le serveur refusera toujours. Les autres refus ne relisent rien.
+	 * `saisie` : l'étape portait un formulaire rempli ; l'écran dit que ce dernier envoi n'est pas enregistré. Un
+	 * envoi précédent, dont la réponse s'est perdue, peut l'être.
+	 */
+	async function relireSiEtapeFranchie(refus: unknown, saisie = false) {
+		if (!isApiError(refus) || refus.code !== 'ONBOARDING_STEP_ALREADY_COMPLETED') return;
+		if (saisie) {
+			toast.error(
+				msg('onboarding-input-not-saved', "Ce dernier envoi n'a pas été enregistré : l'étape l'était déjà. Contrôlez ces données une fois l'installation terminée.")
+			);
+		}
+		try {
+			await onboardingState.fetchState();
+			if (onboardingState.stepCompleted >= 1) await loadI18nMessages();
+		} catch (err) {
+			toast.error(
+				errorMessageOf(err, msg('onboarding-state-load-error', "L'état de la configuration n'a pas pu être lu."))
+			);
+		}
+	}
+
 	async function chooseLanguage(lang: string) {
 		try {
 			await onboardingState.setLanguage(lang);
 			await loadI18nMessages();
 		} catch (err) {
 			toast.error(errorMessageOf(err, msg('onboarding-language-error', 'Erreur lors du choix de langue')));
+			await relireSiEtapeFranchie(err);
 		}
 	}
 
@@ -114,6 +139,7 @@
 			modeState.value = mode;
 		} catch (err) {
 			toast.error(errorMessageOf(err, msg('onboarding-mode-error', 'Erreur lors du choix de mode')));
+			await relireSiEtapeFranchie(err);
 		}
 	}
 
@@ -128,6 +154,7 @@
 			toast.error(
 				errorMessageOf(err, msg('onboarding-demo-load-error', 'Erreur lors du chargement des données de démo'))
 			);
+			await relireSiEtapeFranchie(err);
 			return;
 		} finally {
 			demoLoading = false;
@@ -162,6 +189,7 @@
 			toast.error(
 				errorMessageOf(err, msg('onboarding-setup-start-error', 'Erreur lors du démarrage de la configuration'))
 			);
+			await relireSiEtapeFranchie(err);
 		}
 	}
 
@@ -170,6 +198,7 @@
 			await onboardingState.setOrgType(orgType);
 		} catch (err) {
 			toast.error(errorMessageOf(err, msg('onboarding-org-type-error', 'Erreur lors du choix du type')));
+			await relireSiEtapeFranchie(err);
 		}
 	}
 
@@ -180,6 +209,7 @@
 			toast.error(
 				errorMessageOf(err, msg('onboarding-accounting-lang-error', 'Erreur lors du choix de la langue comptable'))
 			);
+			await relireSiEtapeFranchie(err);
 		}
 	}
 
@@ -235,6 +265,7 @@
 			toast.error(
 				errorMessageOf(err, msg('onboarding-address-save-error', 'Erreur lors de la sauvegarde des coordonnées'))
 			);
+			await relireSiEtapeFranchie(err, true);
 		}
 	}
 
@@ -584,6 +615,7 @@
 			toast.error(
 				errorMessageOf(err, msg('onboarding-bank-save-error', 'Erreur lors de la sauvegarde du compte bancaire'))
 			);
+			await relireSiEtapeFranchie(err, true);
 			return;
 		}
 		await finalizeAfterBankStep();
@@ -604,6 +636,7 @@
 			toast.error(
 				errorMessageOf(err, msg('onboarding-bank-skip-error', 'Erreur lors du saut du compte bancaire'))
 			);
+			await relireSiEtapeFranchie(err);
 			return;
 		}
 		await finalizeAfterBankStep();
@@ -689,7 +722,11 @@
 
 {:else if screen === '0'}
 	<!-- Step 1 : Langue -->
+	<!-- La langue réglée ici est celle des documents ; celle de l'écran vient de l'installation. -->
 	<div data-testid="onboarding-screen-0">
+	<h2 class="mb-6 text-center text-xl font-semibold">
+		{msg('settings-field-instance-language', 'Langue des documents')}
+	</h2>
 	<div class="grid grid-cols-2 gap-4">
 		{#each ONBOARDING_LANGUAGES as [code, label]}
 			<button class={cardClass + " text-center text-lg font-medium"} onclick={() => chooseLanguage(code)} disabled={onboardingState.loading} data-testid={`onboarding-language-${code}`}>

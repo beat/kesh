@@ -568,7 +568,7 @@ async fn c3_an_invalid_key_request_writes_nothing_and_traces_nothing(pool: MySql
 }
 
 /// AC-c3 — le message d'une portée inconnue la nomme et passe par le
-/// catalogue (`fr-CH`, langue de l'instance des tests).
+/// catalogue (`fr-CH`, `KESH_LANG` des tests).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn c3_an_unknown_scope_is_named_in_the_message(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;

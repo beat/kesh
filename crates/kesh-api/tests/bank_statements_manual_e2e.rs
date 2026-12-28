@@ -2041,3 +2041,35 @@ async fn k3_ignores_statements_without_balances(pool: MySqlPool) {
         "le relevé de fin d'exercice sans soldes n'est pas lu — {mixed}"
     );
 }
+
+/// #843 (P2-4) — le verrou du compte tenu au-delà du délai
+/// (`MANUAL_STATEMENT_LOCK_TIMEOUT_SECS`, 5 s) : `409
+/// RECONCILIATION_ACCOUNT_LOCKED`, rien d'écrit ; verrou rendu, le même corps
+/// passe. Le jumeau, côté import de fichier :
+/// `v0172_import_under_a_held_lock_is_refused_409_without_writing`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn create_under_a_held_lock_is_refused_409_without_writing(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let corps = body(c.bank_account_id);
+    let avant = counts(&pool).await;
+
+    let mut held = pool.acquire().await.unwrap();
+    let nom = common::take_account_lock(&mut held, c.company_id, c.bank_account_id).await;
+    let (st, r) = create(&app, &c.jwt, &corps).await;
+    assert_eq!(
+        (st, code(&r)),
+        (409, "RECONCILIATION_ACCOUNT_LOCKED"),
+        "{r}"
+    );
+    assert_eq!(counts(&pool).await, avant, "rien d'écrit");
+
+    let rendu: Option<i32> = sqlx::query_scalar("SELECT RELEASE_LOCK(?)")
+        .bind(&nom)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+    assert_eq!(rendu, Some(1));
+    let (st, r) = create(&app, &c.jwt, &corps).await;
+    assert_eq!(st, 201, "{r}");
+}

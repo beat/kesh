@@ -27,7 +27,7 @@
 	interface Props {
 		/** L'e-mail de la société, qui préremplit l'adresse (vide sans lui). */
 		defaultEmail?: string | null;
-		/** La langue de l'instance, défaut du sélecteur. */
+		/** La langue des documents (*Paramètres*), défaut du sélecteur. */
 		defaultLanguage?: string | null;
 	}
 

@@ -22,6 +22,7 @@
 	import { formatReportAmount } from '$lib/features/reports/reports.api';
 	import { formatSwissAmount } from '$lib/features/journal-entries/balance';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { journalLabel } from '$lib/shared/utils/journal-label';
 	import type { VatFormLine } from './vat-form.types';
 
 	interface Props {
@@ -107,7 +108,7 @@
 							testId="vat-form-line-entry-{l.lineId}"
 						/></td
 					>
-					<td class="px-2 py-1">{l.journal}</td>
+					<td class="px-2 py-1">{journalLabel(l.journal)}</td>
 					<td class="px-2 py-1">{l.accountNumber} {l.accountName}</td>
 					<td class="px-2 py-1">{l.vatCode}</td>
 					<td class="px-2 py-1">{role(l.vatRole)}</td>

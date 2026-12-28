@@ -439,6 +439,11 @@ export function describeManualError(err: unknown, rowMap: readonly number[]): Ma
 			const field = String(d.field ?? '');
 			const reason = String(d.reason ?? '');
 			const row = screenRowOf(rowMap, d.line as number | null | undefined);
+			if (row === null && typeof d.line === 'number') {
+				// Comme `screenRowsOf` : le rang inconnu se dit à la console, l'écran ne désigne
+				// aucune ligne plutôt qu'une fausse (#845).
+				console.error('relevé saisi : rang du serveur hors de la table des rangs', d.line, rowMap);
+			}
 			return row === null ? { kind: 'field', field, reason } : { kind: 'cell', row, field, reason };
 		}
 		case 'BANK_STATEMENT_DUPLICATE_LINES': {

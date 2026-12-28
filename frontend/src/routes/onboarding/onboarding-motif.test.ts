@@ -9,7 +9,7 @@
  * - une `ApiError` à message → ce message, tel quel ;
  * - une valeur qui n'est pas une `ApiError` (`TypeError`) → le message **propre à
  *   l'étape**, et la valeur journalisée ;
- * - une `ApiError` à message blanc (S1, S7, S8) → le message de l'étape.
+ * - une `ApiError` à message blanc → le message de l'étape.
  *
  * La simulation d'`i18nMsg` rend le repli **et** enregistre ses appels : c'est ce qui
  * distingue une clé d'un littéral (mutation M11).
@@ -187,8 +187,6 @@ const SITES: Site[] = [
 	},
 ];
 
-const BLANCS = new Set(['S1 langue', 'S7 coordonnées', 'S8 compte bancaire']);
-
 let consoleError: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
@@ -232,13 +230,81 @@ describe('assistant — le motif du refus (#809, AC-2, AC-3)', () => {
 		}
 	);
 
-	it.each(SITES.filter((s) => BLANCS.has(s.nom)).map((s) => [s.nom, s] as const))(
+	it.each(SITES.map((s) => [s.nom, s] as const))(
 		'%s : une ApiError à message blanc → le message de l’étape',
 		async (_nom, site) => {
 			await jouer(site, { code: 'VALIDATION_ERROR', message: '  ', status: 400 });
 			expect(toastError).toHaveBeenCalledWith(site.repli);
 		}
 	);
+
+	// #833 (E2) : une panne du réseau (statut 0, message traduit par le client) et une erreur
+	// interne (500) suivent la même règle : leur message s'affiche tel quel.
+	it.each([0, 500])('statut %i → le message, tel quel', async (status) => {
+		await jouer(SITES[4], { code: 'PANNE', message: 'MOTIF-PANNE', status });
+		expect(toastError).toHaveBeenCalledWith('MOTIF-PANNE');
+		expect(consoleError).not.toHaveBeenCalled();
+	});
+});
+
+// #862 : les étapes suivantes ont toutes un titre. C'est la langue des documents qui se règle ici.
+it('assistant — le premier écran a son titre, « Langue des documents » (#862)', async () => {
+	await atStep(0);
+	const { unmount } = render(Page);
+	const ecran = screen.getByTestId('onboarding-screen-0');
+	expect(ecran.querySelector('h2')?.textContent?.trim()).toBe('Langue des documents');
+	expect(i18nMsgMock).toHaveBeenCalledWith('settings-field-instance-language', 'Langue des documents');
+	unmount();
+});
+
+// #833 (E3) : l'étape franchie dans un autre onglet. L'écran restait sur un formulaire que le
+// serveur refusait à chaque clic.
+describe('assistant — l’étape déjà franchie : l’écran suit l’état réel (#833)', () => {
+	const DEJA = { code: 'ONBOARDING_STEP_ALREADY_COMPLETED', message: 'MOTIF-DEJA', status: 400 };
+
+	it.each(SITES.map((s) => [s.nom, s] as const))(
+		'%s : le motif s’affiche, puis l’état est relu',
+		async (_nom, site) => {
+			await atStep(site.etape);
+			const lectures = vi.mocked(api.fetchState).mock.calls.length;
+			vi.mocked(api[site.appel] as (...a: unknown[]) => Promise<Etat>).mockRejectedValueOnce(DEJA);
+			const { unmount } = render(Page);
+			vi.mocked(api.fetchState).mockResolvedValueOnce(etat(site.etape === 5 ? 4 : 5));
+			await site.declencher();
+			await vi.waitFor(() =>
+				expect(onboardingState.stepCompleted).toBe(site.etape === 5 ? 4 : 5)
+			);
+			expect(vi.mocked(api.fetchState).mock.calls.length).toBe(lectures + 1);
+			// Le dernier envoi d'un formulaire rempli est refusé : l'écran le dit.
+			const saisie = site.appel === 'setCoordinates' || site.appel === 'setBankAccount';
+			expect(toastError.mock.calls.map((c) => c[0])).toEqual([
+				'MOTIF-DEJA',
+				...(saisie
+					? ["Ce dernier envoi n'a pas été enregistré : l'étape l'était déjà. Contrôlez ces données une fois l'installation terminée."]
+					: [])
+			]);
+			unmount();
+		}
+	);
+
+	it('un autre refus ne relit pas l’état', async () => {
+		await atStep(3);
+		const lectures = vi.mocked(api.fetchState).mock.calls.length;
+		await jouer(SITES[4], { code: 'VALIDATION_ERROR', message: 'M', status: 400 });
+		// `jouer` relit une fois, par `atStep`.
+		expect(vi.mocked(api.fetchState).mock.calls.length).toBe(lectures + 1);
+	});
+
+	it('la relecture échoue : son message suit le motif', async () => {
+		await atStep(3);
+		vi.mocked(api.setOrgType).mockRejectedValueOnce(DEJA);
+		const { unmount } = render(Page);
+		vi.mocked(api.fetchState).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		await SITES[4].declencher();
+		await vi.waitFor(() => expect(toastError).toHaveBeenCalledTimes(2));
+		expect(toastError).toHaveBeenLastCalledWith("L'état de la configuration n'a pas pu être lu.");
+		unmount();
+	});
 });
 
 // Story 36-17 (#1187, D2) : le motif de la finalisation s'affiche À L'ÉCRAN de l'étape 7

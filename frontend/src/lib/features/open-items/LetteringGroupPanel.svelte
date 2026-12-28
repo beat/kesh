@@ -8,6 +8,7 @@
 	// panneau dit le motif **au texte même** du refus du serveur (`error-lettering-*`).
 	// Consultation : ni bouton, ni motif (patron C-15-8-14 de la fiche d'écriture).
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { journalLabel } from '$lib/shared/utils/journal-label';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import DocumentCell from './DocumentCell.svelte';
 	// Story 56-5 (AC-3) — la référence d'écriture ouvre l'écriture, la ligne surlignée.
@@ -129,7 +130,7 @@
 									linkClass="text-primary underline"
 								/>
 							</td>
-							<td class="px-2 py-1">{l.journal}</td>
+							<td class="px-2 py-1">{journalLabel(l.journal)}</td>
 							<td class="px-2 py-1">{l.description}</td>
 							<td class="px-2 py-1"><DocumentCell document={l.document} /></td>
 							<td class="px-2 py-1 text-right font-mono">{amountOrBlank(l.debit)}</td>

@@ -120,10 +120,13 @@ describe('errorMessageOf avec un repli (Story v017-2, #809, AC-1)', () => {
 		expect(consoleError).not.toHaveBeenCalled();
 	});
 
-	it('TypeError → le repli, et la valeur journalisée', () => {
-		const panne = new TypeError('Failed to fetch');
-		expect(errorMessageOf(panne, REPLI)).toBe(REPLI);
-		expect(consoleError).toHaveBeenCalledWith('[errorMessageOf]', panne);
+	it.each([
+		['TypeError', new TypeError('Failed to fetch')],
+		['null', null],
+		['chaîne', 'texte'],
+	])('%s → le repli, et la valeur journalisée', (_nom, valeur) => {
+		expect(errorMessageOf(valeur, REPLI)).toBe(REPLI);
+		expect(consoleError).toHaveBeenCalledWith('[errorMessageOf]', valeur);
 	});
 
 	it.each([

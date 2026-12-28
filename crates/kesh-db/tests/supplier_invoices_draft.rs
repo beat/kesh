@@ -2149,6 +2149,117 @@ async fn cancelled_redraft_refused_when_an_entry_is_reconciled(pool: MySqlPool) 
     }
 }
 
+/// #892 (1) — l'achat **et** la contre-passation rapprochés : la transaction
+/// nommée est celle de l'achat, la première à annuler.
+#[sqlx::test(migrations = "./test-schema")]
+async fn cancelled_redraft_names_the_purchase_match_first(pool: MySqlPool) {
+    let (seeded, f) = decor(&pool).await;
+    let a = annulee(
+        &pool,
+        &seeded,
+        f,
+        "FF-892A",
+        jour(2026, 6, 15),
+        &[(dec!(20), dec!(0))],
+    )
+    .await;
+    // La contre-passation d'abord : un choix par ordre de création rougirait aussi.
+    let sur_cp =
+        fournisseur_rapproche::debit_rapproche(&pool, &seeded, f, a.cp, jour(2026, 7, 3), dec!(20))
+            .await;
+    let sur_achat = fournisseur_rapproche::debit_rapproche(
+        &pool,
+        &seeded,
+        f,
+        a.achat,
+        jour(2026, 7, 2),
+        dec!(20),
+    )
+    .await;
+    assert_ne!(sur_cp, sur_achat, "montage");
+    let err = refus_sans_ecrire(&pool, &seeded, a).await;
+    let (b, doc, hint) = refus(&err);
+    assert_eq!(b, SupplierUnvalidationBlocker::MatchedBankTransaction);
+    assert_eq!(doc, Some(sur_achat));
+    assert_eq!(hint.transaction_date, Some(jour(2026, 7, 2)));
+}
+
+/// #892 (2) — paiement détaché + achat rapproché → le paiement parle.
+#[sqlx::test(migrations = "./test-schema")]
+async fn cancelled_redraft_precedence_detached_payment_before_match(pool: MySqlPool) {
+    let (seeded, f) = decor(&pool).await;
+    let (id, _, reglement) = fournisseur_rapproche::facture_payee(
+        &pool,
+        &seeded,
+        f,
+        "FF-892B",
+        jour(2026, 6, 15),
+        dec!(30),
+    )
+    .await;
+    let a = annuler(&pool, &seeded, id).await;
+    fournisseur_rapproche::debit_rapproche(&pool, &seeded, f, a.achat, jour(2026, 6, 20), dec!(30))
+        .await;
+    let err = refus_sans_ecrire(&pool, &seeded, a).await;
+    let (b, doc, _) = refus(&err);
+    assert_eq!(b, SupplierUnvalidationBlocker::DetachedPayment);
+    assert_eq!(doc, Some(reglement));
+}
+
+/// #892 (3) — l'exercice de la **contre-passation** clos, celui de l'achat
+/// ouvert (état hérité d'avant la v0.21.0) → `FISCAL_YEAR_CLOSED`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn cancelled_redraft_refused_when_reversal_year_closed(pool: MySqlPool) {
+    let (seeded, f) = decor(&pool).await;
+    let x = scinder(&pool, &seeded).await;
+    let a = annulee(
+        &pool,
+        &seeded,
+        f,
+        "FF-892C",
+        jour(x.y - 2, 6, 15),
+        &[(dec!(20), dec!(0))],
+    )
+    .await;
+    datee_du_jour_comme_avant_la_v0210(&pool, &seeded, a).await;
+    clore(&pool, seeded.fiscal_year_id).await;
+    let err = refus_sans_ecrire(&pool, &seeded, a).await;
+    assert!(matches!(err, DbError::FiscalYearClosed), "{err:?}");
+}
+
+/// #892 (4) — une trace d'annulation qui nomme une écriture absente, ou une
+/// valeur illisible, n'empêche rien : la facture repasse en brouillon.
+#[sqlx::test(migrations = "./test-schema")]
+async fn cancelled_redraft_ignores_a_trace_without_an_entry(pool: MySqlPool) {
+    let (seeded, f) = decor(&pool).await;
+    for (numero, valeur) in [("FF-892D", "999999999"), ("FF-892E", "\"illisible\"")] {
+        let (id, _, _) = fournisseur_rapproche::facture_payee(
+            &pool,
+            &seeded,
+            f,
+            numero,
+            jour(2026, 6, 15),
+            dec!(30),
+        )
+        .await;
+        let a = annuler(&pool, &seeded, id).await;
+        let done = sqlx::query(
+            "UPDATE audit_log SET details_json = \
+               JSON_SET(details_json, '$.settlementJournalEntryId', JSON_EXTRACT(?, '$')) \
+             WHERE entity_type = 'supplier_invoice' AND entity_id = ? \
+               AND action = 'supplier_invoice.cancelled'",
+        )
+        .bind(valeur)
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert_eq!(done.rows_affected(), 1, "montage : la trace");
+        repasser(&pool, &seeded, a).await.expect(numero);
+        assert_eq!(etat(&pool, id).await.0, "draft", "{numero}");
+    }
+}
+
 /// T4 P1 (AC-5) — version périmée + paiement détaché → la version parle.
 #[sqlx::test(migrations = "./test-schema")]
 async fn cancelled_redraft_precedence_version_before_detached_payment(pool: MySqlPool) {

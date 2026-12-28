@@ -72,7 +72,7 @@ pub fn validate_iban(raw: &str) -> Result<String, QrBillError> {
     }
     if !mod97_valid(&iban) {
         return Err(QrBillError::InvalidIban(
-            "chiffres de contrôle invalides (MOD-97)".into(),
+            "les chiffres de contrôle (MOD-97) ne correspondent pas".into(),
         ));
     }
     Ok(iban)

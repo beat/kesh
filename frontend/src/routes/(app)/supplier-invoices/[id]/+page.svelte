@@ -567,7 +567,7 @@
 
 	/** Un refus qui dit l'écran périmé : la facture a changé depuis sa lecture. */
 	function isStaleState(err: unknown): boolean {
-		// Revue P1 (B-3, E-3) : `SUPPLIER_INVOICE_PAID` (dévalider une facture payée
+		// Revue P1 (B-3, E-3) : `SUPPLIER_INVOICE_PAID` (repasser en brouillon une facture payée
 		// entre-temps) et `SUPPLIER_INVOICE_MUST_BE_UNVALIDATED_FIRST` (supprimer un
 		// « brouillon » validé entre-temps) disent eux aussi l'écran périmé. Story
 		// v0172-annulees (AC-12) : les deux refus neufs relisent la facture comme

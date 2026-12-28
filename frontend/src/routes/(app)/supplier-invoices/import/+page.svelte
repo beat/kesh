@@ -280,8 +280,10 @@
 				);
 			} else {
 				notifyError(
-					(isApiError(err) && err.message) ||
+					errorMessageOf(
+						err,
 						i18nMsg('imported-supplier-invoices-import-failed', 'Erreur inattendue lors de l’import.'),
+					),
 				);
 			}
 			importing = false;
@@ -355,8 +357,10 @@
 				await safeReloadList();
 			} else {
 				notifyError(
-					(isApiError(err) && err.message) ||
+					errorMessageOf(
+						err,
 						i18nMsg('imported-supplier-invoices-discard-failed', 'Impossible de retirer le document de la liste.'),
+					),
 				);
 			}
 		}
@@ -374,8 +378,10 @@
 				notifyWarning(i18nMsg('imported-supplier-invoices-err-not-found', 'Document introuvable.'));
 			} else {
 				notifyError(
-					(isApiError(err) && err.message) ||
+					errorMessageOf(
+						err,
 						i18nMsg('imported-supplier-invoices-doc-failed', 'Téléchargement impossible.'),
+					),
 				);
 			}
 		}

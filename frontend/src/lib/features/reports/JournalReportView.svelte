@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Story 9-1 — Vue Journaux.
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { journalLabel } from '$lib/shared/utils/journal-label';
 	import { formatRate } from '$lib/features/exchange-rates/exchange-rates-grid';
 	import {
 		formatCurrencyAmount,
@@ -71,7 +72,7 @@
 		{#each dto.journals as section (section.journal)}
 			<details open={section.entries.length > 0} class="rounded border bg-white">
 				<summary class="cursor-pointer border-b bg-gray-50 px-3 py-2 font-semibold">
-					{section.journal} ({section.entries.length})
+					{journalLabel(section.journal)} ({section.entries.length})
 				</summary>
 				<div class="p-3">
 					{#if section.entries.length === 0}

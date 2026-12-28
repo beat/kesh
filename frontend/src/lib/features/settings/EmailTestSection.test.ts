@@ -98,7 +98,7 @@ describe('EmailTestSection (Story 66-1b, AC15)', () => {
 			expect((r.getByTestId('settings-email-test-to') as HTMLInputElement).value).toBe('');
 		});
 
-		it("langue par défaut = langue de l'instance", () => {
+		it('langue par défaut = langue des documents', () => {
 			const r = monter({ defaultEmail: null, defaultLanguage: 'IT' });
 			expect((r.getByTestId('settings-email-test-language') as HTMLSelectElement).value).toBe('IT');
 		});
