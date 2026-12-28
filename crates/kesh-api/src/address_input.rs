@@ -190,14 +190,6 @@ impl StructuredAddressInput {
     }
 }
 
-/// `true` si le pays d'une adresse **lue** est un code ISO 3166-1 alpha-2 connu
-/// (après normalisation : blancs rognés, majuscules), ou s'il n'y a pas de pays
-/// (le défaut est `CH`). Sert au champ `addressCountryKnown` des réponses de
-/// contact (#817) : l'écran signale un code inconnu sans recopier la liste ISO.
-pub fn is_known_country(country: Option<&str>) -> bool {
-    normalize_country(country).is_none_or(|c| kesh_qrbill::is_iso_3166_alpha2(&c))
-}
-
 impl From<&StructuredAddress> for StructuredAddressInput {
     fn from(a: &StructuredAddress) -> Self {
         Self {
@@ -276,22 +268,11 @@ mod tests {
         );
     }
 
-    /// #817 — `addressCountryKnown` : connu, inconnu, absent.
-    #[test]
-    fn known_country_flag_817() {
-        assert!(is_known_country(Some("CH")));
-        assert!(is_known_country(Some(" ch ")));
-        assert!(is_known_country(None));
-        assert!(is_known_country(Some("")));
-        assert!(!is_known_country(Some("SU")));
-        // #923 : `ß` en majuscules Unicode donnerait « SS », un code connu.
-        assert!(!is_known_country(Some("ß")));
-    }
-
     /// AC-2.4 — la forme (deux lettres ASCII) garde son message d'aujourd'hui.
     #[test]
     fn malformed_countries_keep_the_shape_message_817() {
-        for c in ["C1", "CHE"] {
+        // #923 : `ß` en majuscules Unicode donnerait « SS », un code connu.
+        for c in ["C1", "CHE", "ß"] {
             assert_eq!(
                 message(addr(Some(c)).validate_required()),
                 "adresse : le pays doit être un code ISO à 2 lettres (ex. CH)",

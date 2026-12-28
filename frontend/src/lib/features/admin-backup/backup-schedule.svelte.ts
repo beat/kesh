@@ -41,15 +41,17 @@ export function setBackupScheduleState(value: BackupSchedule | null): void {
 
 /**
  * Prend rang au départ d'une lecture, et rend de quoi poser ce qu'elle a lu :
- * sans effet si un état plus récent a été posé entre-temps.
+ * sans effet si un état plus récent a été posé entre-temps. La fonction rend
+ * l'état à montrer : le plus récent des deux.
  */
-export function startBackupScheduleRead(): (value: BackupSchedule) => void {
+export function startBackupScheduleRead(): (value: BackupSchedule) => BackupSchedule {
 	_sequence += 1;
 	const rang = _sequence;
 	return (value) => {
-		if (rang < _posee) return;
+		if (rang < _posee) return _value ?? value;
 		_posee = rang;
 		_value = value;
+		return value;
 	};
 }
 

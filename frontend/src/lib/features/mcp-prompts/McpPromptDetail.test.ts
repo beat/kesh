@@ -398,8 +398,6 @@ describe('McpPromptDetail — l’éditeur, le retrait, le standard (AC-9, AC-10
 		const r = await monter(detail([v(1), v(3), agent(4)], { numeroEnVigueur: 3 }));
 		const t = r.getByTestId('mcp-prompt-editor-text') as HTMLTextAreaElement;
 		expect(t.value).toBe('texte 3');
-		t.value = 'modifié';
-		await fireEvent.input(t);
 		mockApi.approveMcpPromptVersion.mockResolvedValueOnce({ ...ECRITE, numero: 4 });
 		mockApi.getMcpPrompt.mockResolvedValueOnce(
 			detail([v(1), v(3), agent(4, { etat: 'approved' })], { numeroEnVigueur: 4, version: 8 }),
@@ -613,7 +611,7 @@ describe('McpPromptDetail — les erreurs (AC-12)', () => {
 		);
 	});
 
-	it('un 409 d’un geste sans saisie : Recharger remet l’éditeur sur la version en vigueur', async () => {
+	it('un 409 d’un autre geste : Recharger garde la saisie modifiée, et le dit (#799, 1)', async () => {
 		const r = await monter(detail([v(1), agent(2)]));
 		const t = r.getByTestId('mcp-prompt-editor-text') as HTMLTextAreaElement;
 		t.value = 'brouillon';
@@ -624,10 +622,8 @@ describe('McpPromptDetail — les erreurs (AC-12)', () => {
 		await r.findByTestId('mcp-prompt-error');
 		mockApi.getMcpPrompt.mockResolvedValueOnce(detail([v(1), agent(2)], { version: 8 }));
 		await fireEvent.click(r.getByTestId('mcp-prompt-reload'));
-		await waitFor(() =>
-			expect((r.getByTestId('mcp-prompt-editor-text') as HTMLTextAreaElement).value).toBe('texte 1'),
-		);
-		expect(r.queryByTestId('mcp-prompt-editor-kept')).toBeNull();
+		await r.findByTestId('mcp-prompt-editor-kept');
+		expect((r.getByTestId('mcp-prompt-editor-text') as HTMLTextAreaElement).value).toBe('brouillon');
 	});
 });
 
@@ -844,6 +840,69 @@ describe('McpPromptDetail — petits constats (#799)', () => {
 		const description = r.getByTestId('mcp-prompt-editor-description') as HTMLInputElement;
 		expect(description.value).toBe('description 1');
 		await waitFor(() => expect(document.activeElement).toBe(description));
+	});
+
+	async function ecrireDansLEditeur(r: Awaited<ReturnType<typeof monter>>, texte: string) {
+		await fireEvent.input(r.getByTestId('mcp-prompt-editor-text'), { target: { value: texte } });
+	}
+	const texteDe = (r: Awaited<ReturnType<typeof monter>>) =>
+		(r.getByTestId('mcp-prompt-editor-text') as HTMLTextAreaElement).value;
+
+	// Le témoin sans saisie de Reprendre est le premier essai de ce bloc ; celui d'un geste,
+	// `editeur_reinitialise_apres_relecture`.
+	it('Reprendre demande avant de remplacer une saisie modifiée (1)', async () => {
+		const r = await monter(detail([v(1), v(2)], { numeroEnVigueur: 2 }));
+		await ecrireDansLEditeur(r, 'mon brouillon');
+		await fireEvent.click(r.getByTestId('mcp-prompt-history-reuse-1'));
+		await r.findByTestId('mcp-prompt-reuse-dialog');
+		expect(texteDe(r)).toBe('mon brouillon');
+		await fireEvent.click(r.getByTestId('mcp-prompt-reuse-cancel'));
+		await waitFor(() => expect(r.queryByTestId('mcp-prompt-reuse-dialog')).toBeNull());
+		expect(texteDe(r)).toBe('mon brouillon');
+		await fireEvent.click(r.getByTestId('mcp-prompt-history-reuse-1'));
+		await fireEvent.click(await r.findByTestId('mcp-prompt-reuse-confirm'));
+		await waitFor(() => expect(r.queryByTestId('mcp-prompt-reuse-dialog')).toBeNull());
+		expect(texteDe(r)).toBe('texte 1');
+		await waitFor(() =>
+			expect(document.activeElement).toBe(r.getByTestId('mcp-prompt-editor-description')),
+		);
+	});
+
+	for (const [geste, ouvrir, confirmer, appel] of [
+		['Approuver', 'mcp-prompt-approve-2', 'mcp-prompt-approve-confirm', () => mockApi.approveMcpPromptVersion],
+		['Refuser', 'mcp-prompt-refuse-2', 'mcp-prompt-refuse-confirm', () => mockApi.refuseMcpPromptVersion],
+		['Retirer', 'mcp-prompt-withdraw', 'mcp-prompt-withdraw-confirm', () => mockApi.addMcpPromptVersion],
+		[
+			'Revenir au standard',
+			'mcp-prompt-restore-standard',
+			'mcp-prompt-standard-confirm',
+			() => mockApi.restoreMcpPromptStandard,
+		],
+	] as const) {
+		it(`${geste} : la saisie modifiée reste, avec l’avis (1)`, async () => {
+			const d = detail([v(1), agent(2)], { standard: true, standardDiffere: true, standardDuCode: CODE });
+			const r = await monter(d);
+			await ecrireDansLEditeur(r, 'mon brouillon');
+			appel().mockResolvedValueOnce({ ...ECRITE } as never);
+			mockApi.getMcpPrompt.mockResolvedValueOnce({ ...d, version: 8 });
+			await fireEvent.click(r.getByTestId(ouvrir));
+			await fireEvent.click(await r.findByTestId(confirmer));
+			await r.findByTestId('mcp-prompt-editor-kept');
+			expect(texteDe(r)).toBe('mon brouillon');
+		});
+	}
+
+	it('une version enregistrée n’est plus une saisie : l’éditeur suit la version en vigueur (1)', async () => {
+		const r = await monter(detail([v(1)]));
+		await ecrireDansLEditeur(r, 'texte 2');
+		mockApi.addMcpPromptVersion.mockResolvedValueOnce({ ...ECRITE });
+		mockApi.getMcpPrompt.mockRejectedValueOnce(PANNE);
+		vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+		await fireEvent.click(r.getByTestId('mcp-prompt-editor-save'));
+		mockApi.getMcpPrompt.mockResolvedValueOnce(detail([v(1), v(2), v(3)], { numeroEnVigueur: 3, version: 9 }));
+		await fireEvent.click(await r.findByTestId('mcp-prompt-reload'));
+		await waitFor(() => expect(texteDe(r)).toBe('texte 3'));
+		expect(r.queryByTestId('mcp-prompt-editor-kept')).toBeNull();
 	});
 
 	it('une description à plusieurs lignes se lit sur une ligne, et part telle qu’elle se lit (2)', async () => {

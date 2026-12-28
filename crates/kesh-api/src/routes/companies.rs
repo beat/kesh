@@ -84,7 +84,7 @@ impl From<Company> for CompanyJson {
     fn from(c: Company) -> Self {
         let address_structured =
             crate::address_input::StructuredAddressInput::from(&c.structured_address());
-        // Sans la normalisation d'`is_known_country` : le PDF transmet la colonne telle
+        // Sans normalisation : le PDF transmet la colonne telle
         // quelle, et refuse `ch` ; l'avis doit dire la même chose que lui.
         let address_country_known = c.address_country.trim().is_empty()
             || kesh_qrbill::is_iso_3166_alpha2(&c.address_country);

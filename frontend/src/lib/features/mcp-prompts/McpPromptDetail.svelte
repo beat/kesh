@@ -21,9 +21,10 @@
 
   ⛔ **Rien ne s'écrase** : chaque geste ajoute ou décide une version ; après
   toute relecture réussie, l'éditeur est remis sur la version en vigueur —
-  SAUF après un 409 rendu à l'enregistrement d'une nouvelle version : la saisie
-  de l'Administrateur survit au rechargement (amendement de l'AC-12, KF-055
-  #796, C-32-10b-20), et rien n'est renvoyé d'office.
+  SAUF si l'Administrateur y a une saisie non enregistrée : elle survit à tout
+  geste et à tout rechargement (#799, qui étend l'amendement de l'AC-12, KF-055
+  #796, et déroge à l'AC-9), *Reprendre* demande avant de la remplacer, et rien
+  n'est renvoyé d'office.
 
   ⛔ **Un texte non fiable se montre comme du texte** (AC-13) : interpolation
   ou valeur de champ seulement, jamais d'insertion de HTML brut.
@@ -93,6 +94,23 @@
 	let editeurTexte = $state('');
 	let editeurOrigine = $state<Origine | null>(null);
 
+	/** Ce que l'éditeur portait au dernier préremplissage ou enregistrement (#799). */
+	let reference = { description: '', texte: '' };
+
+	function prendrePourReference() {
+		reference = { description: editeurDescription, texte: editeurTexte };
+	}
+
+	/** Vrai si l'éditeur porte une saisie non enregistrée. */
+	function saisieModifiee(): boolean {
+		return editeurDescription !== reference.description || editeurTexte !== reference.texte;
+	}
+
+	/** La version à reprendre, en attente de confirmation : elle remplacerait une saisie. */
+	let aReprendre = $state<Version | null>(null);
+	/** Vrai entre la confirmation et la fermeture du dialogue : le focus va à l'éditeur. */
+	let repriseConfirmee = false;
+
 	let aApprouver = $state<Version | null>(null);
 	let aRefuser = $state<Version | null>(null);
 	let dialogueRetrait = $state(false);
@@ -121,11 +139,34 @@
 			editeurTexte = '';
 			editeurOrigine = null;
 		}
+		prendrePourReference();
 	}
 
 	let editeur = $state<McpPromptEditor | null>(null);
 
-	/** *Reprendre cette version* : son texte remplace la saisie, et l'éditeur vient sous les yeux. */
+	/** *Reprendre cette version* : demande d'abord si une saisie non enregistrée serait perdue. */
+	function demanderReprise(v: Version) {
+		if (saisieModifiee()) aReprendre = v;
+		else void reprendre(v);
+	}
+
+	function confirmerReprise() {
+		if (aReprendre === null) return;
+		const v = aReprendre;
+		aReprendre = null;
+		repriseConfirmee = true;
+		void reprendre(v);
+	}
+
+	/** Le dialogue rendrait le focus au bouton de l'historique : après une reprise, à l'éditeur. */
+	function focusApresDialogue(e: Event) {
+		if (!repriseConfirmee) return;
+		repriseConfirmee = false;
+		e.preventDefault();
+		editeur?.montrer();
+	}
+
+	/** Le texte de la version remplace la saisie, et l'éditeur vient sous les yeux. */
 	async function reprendre(v: Version) {
 		preRemplir(v);
 		saisieConservee = false;
@@ -180,10 +221,10 @@
 		void charger();
 	});
 
-	/** *Recharger*, après un 409 : la saisie survit si le 409 est venu de son enregistrement. */
+	/** *Recharger* : la saisie survit si elle est modifiée, ou si le 409 est venu de son enregistrement. */
 	function recharger() {
 		if (occupe) return;
-		void charger(saisieAConserver);
+		void charger(saisieAConserver || saisieModifiee());
 	}
 
 	/** L'élément de l'erreur affichée, pour l'amener sous les yeux (revue de code P1, E3). */
@@ -239,8 +280,10 @@
 			fermerDialogues();
 			notifySuccess(succes);
 			saisieAConserver = false;
+			if (presDeLEditeur) prendrePourReference();
 			try {
-				poser(await getMcpPrompt(id), false);
+				const d = await getMcpPrompt(id);
+				poser(d, saisieModifiee());
 			} catch (err) {
 				console.error('[mcp-prompts] relecture en échec', err);
 				void afficherErreur(
@@ -542,7 +585,7 @@
 										<Button
 											variant="outline"
 											size="sm"
-											onclick={() => reprendre(v)}
+											onclick={() => demanderReprise(v)}
 											disabled={occupe}
 											data-testid="mcp-prompt-history-reuse-{v.numero}"
 										>
@@ -669,6 +712,31 @@
 							{i18nMsg('mcp-prompts-approve-confirm', 'Approuver la version n° { $numero }', {
 								numero: aApprouver.numero,
 							})}
+						</Button>
+					</Dialog.Footer>
+				{/if}
+			</Dialog.Content>
+		</Dialog.Root>
+
+		<Dialog.Root open={aReprendre !== null} onOpenChange={(o) => { if (!o) aReprendre = null; }}>
+			<Dialog.Content onCloseAutoFocus={focusApresDialogue} data-testid="mcp-prompt-reuse-dialog">
+				{#if aReprendre}
+					<Dialog.Header>
+						<Dialog.Title>{i18nMsg('mcp-prompts-reuse-dialog-title', 'Remplacer votre saisie ?')}</Dialog.Title>
+					</Dialog.Header>
+					<p class="text-sm">
+						{i18nMsg(
+							'mcp-prompts-reuse-dialog-body',
+							'Votre saisie n’est pas enregistrée ; le texte de la version n° { $numero } la remplacera.',
+							{ numero: aReprendre.numero },
+						)}
+					</p>
+					<Dialog.Footer>
+						<Button variant="outline" onclick={() => (aReprendre = null)} data-testid="mcp-prompt-reuse-cancel">
+							{i18nMsg('mcp-prompts-cancel', 'Annuler')}
+						</Button>
+						<Button onclick={confirmerReprise} data-testid="mcp-prompt-reuse-confirm">
+							{i18nMsg('mcp-prompts-reuse', 'Reprendre cette version')}
 						</Button>
 					</Dialog.Footer>
 				{/if}

@@ -267,6 +267,23 @@ async fn a_stored_unknown_country_reads_and_edits_817(pool: MySqlPool) {
     assert_eq!(st, 200, "{fixed}");
     assert_eq!(fixed["addressStructured"]["country"], "CH");
     assert_eq!(fixed["addressCountryKnown"], true);
+
+    // #923 : l'avis dit ce que fera le PDF, qui lit la colonne telle quelle et
+    // refuse `ch`. L'enregistrement suivant la remet en majuscules.
+    sqlx::query("UPDATE contacts SET address_country = 'ch' WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, lower) = send(&app, &token, "GET", &path, Value::Null).await;
+    assert_eq!(lower["addressCountryKnown"], false, "{lower}");
+    let mut body = json!({ "contactType": "Entreprise", "name": "Ancien SU", "isClient": true,
+        "addressStructured": address("ch") });
+    body["version"] = lower["version"].clone();
+    let (st, upper) = send(&app, &token, "PUT", &path, body).await;
+    assert_eq!(st, 200, "{upper}");
+    assert_eq!(upper["addressCountryKnown"], true);
+    assert_eq!(upper["addressStructured"]["country"], "CH");
 }
 
 /// Story v0200-corrections-mineures (#1342, AC6) — le pays d'un contact en base.

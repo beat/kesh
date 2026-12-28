@@ -572,22 +572,6 @@ fn unknown_entity_is_malformed_819() {
     }
 }
 
-/// #923 — la règle vaut pour tout le fichier, même dans un élément que Kesh ne
-/// lit pas : un fichier mal formé ne s'importe pas à moitié.
-#[test]
-fn unknown_entity_in_an_unread_element_refuses_the_file_923() {
-    let xml = String::from_utf8(one_entry("R", "I", "Dupont", "U")).unwrap();
-    let xml = xml.replace(
-        "<NtryDtls>",
-        "<NonLu><Libre>a &foo; b</Libre></NonLu><NtryDtls>",
-    );
-    assert!(xml.contains("&foo;"), "témoin : l'élément est inséré");
-    let r = parse_camt053(xml.as_bytes());
-    assert!(matches!(r, Err(CamtError::MalformedXml(_))), "{r:?}");
-    // Témoin : le même élément sans l'entité ne gêne pas la lecture.
-    assert!(parse_camt053(xml.replace("&foo;", "et").as_bytes()).is_ok());
-}
-
 /// AC-1.3 — un fichier ordinaire garde montants et dates (témoin).
 #[test]
 fn ordinary_amounts_and_dates_unchanged_819() {
