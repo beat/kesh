@@ -45,7 +45,7 @@ use sqlx::{MySql, Transaction};
 
 use crate::AppState;
 use crate::errors::{AppError, t};
-use crate::extractors::impl_validation_extractor;
+use crate::extractors::{SansRequete, impl_validation_extractor};
 use crate::middleware::auth::CurrentUser;
 use crate::retry::retry_app_on_deadlock;
 use crate::services::acces::ContexteAcces;
@@ -308,6 +308,7 @@ async fn creer(
 pub async fn create_vat_instalment(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     CreateVatInstalmentExtractor(body): CreateVatInstalmentExtractor,
 ) -> Result<Response, AppError> {
     let acces = ContexteAcces::depuis_api(&current_user);
@@ -428,6 +429,7 @@ async fn modifier(
 pub async fn update_vat_instalment(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     UpdateVatInstalmentExtractor(body): UpdateVatInstalmentExtractor,
 ) -> Result<Json<AcompteRendu>, AppError> {
@@ -516,6 +518,7 @@ async fn supprimer(
 pub async fn delete_vat_instalment(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     DeleteVatInstalmentExtractor(body): DeleteVatInstalmentExtractor,
 ) -> Result<Response, AppError> {

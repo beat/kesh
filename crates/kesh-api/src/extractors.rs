@@ -16,8 +16,29 @@
 //! et non le `422` natif d'Axum 0.8, statut des refus métier.
 
 use axum::extract::rejection::JsonRejection;
+use axum::extract::{FromRequestParts, Query};
+use axum::http::request::Parts;
 
 use crate::errors::AppError;
+use crate::services::parametres::refuser_les_inconnus;
+
+/// Une route qui ne lit **aucun** paramètre de requête (#2019) : le premier reçu est
+/// refusé en `400 VALIDATION_ERROR` et nommé, avant la lecture du corps et toute
+/// écriture. Un `?dryRun=true` envoyé à une route qui n'a pas d'essai à blanc ne
+/// passe plus en silence. Toute route de TVA porte cet extracteur, ou une requête
+/// typée ; `les_routes_de_tva_refusent_un_parametre_inconnu`
+/// (`vat_calendar_e2e.rs`) les appelle toutes.
+pub struct SansRequete;
+
+impl<S: Send + Sync> FromRequestParts<S> for SansRequete {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, AppError> {
+        let Query(paires) = Query::<Vec<(String, String)>>::try_from_uri(&parts.uri)
+            .map_err(|_| AppError::Validation("paramètre de requête invalide".to_string()))?;
+        refuser_les_inconnus(&paires, &[]).map(|()| Self)
+    }
+}
 
 /// Le message d'un rejet de corps JSON, par les trois bras communs : corps illisible
 /// ou champ requis absent (`JsonDataError`, `JsonSyntaxError`) → `message_corps()`,
@@ -140,6 +161,36 @@ mod tests {
             b = b.header("content-type", ct);
         }
         b.body(Body::from(corps)).unwrap()
+    }
+
+    /// #2019 — le message du refus d'une route sans paramètre, `None` si elle passe.
+    async fn sans_requete(uri: &str) -> Option<String> {
+        let (mut parts, ()) = axum::http::Request::builder()
+            .uri(uri)
+            .body(())
+            .unwrap()
+            .into_parts();
+        match SansRequete::from_request_parts(&mut parts, &()).await {
+            Ok(_) => None,
+            Err(AppError::Validation(m)) => Some(m),
+            Err(e) => panic!("{uri} : {e:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn sans_requete_refuse_et_nomme_le_premier_parametre() {
+        for uri in ["/x", "/x?"] {
+            assert_eq!(sans_requete(uri).await, None, "{uri}");
+        }
+        for (uri, nom) in [
+            ("/x?zzz", "zzz"),
+            ("/x?zzz=1", "zzz"),
+            ("/x?a=1&a=2", "a"),
+            ("/x?ann%C3%A9e=1", "année"),
+        ] {
+            let attendu = format!("paramètre « {nom} » inconnu");
+            assert_eq!(sans_requete(uri).await, Some(attendu), "{uri}");
+        }
     }
 
     /// #829 — bras « corps illisible » : syntaxe JSON fausse, puis champ requis absent.

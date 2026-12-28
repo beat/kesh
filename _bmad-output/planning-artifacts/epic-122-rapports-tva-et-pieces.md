@@ -2,15 +2,21 @@
 
 *Composé le 2026-12-28.* Branche `epic/solde-v2`, posée sur l'Epic 121 (`epic/solde-v1`), lui-même sur l'Epic 120.
 
-**Release** : après celle de l'Epic 121, jamais avec lui ; relu et testé en entier à part. **Ni migration, ni route, ni champ, ni code d'erreur neufs ; aucun montant ni règle comptable changés.** Deux refus neufs (#2019, #2260) et une liste de réponse qui change (#2263), acceptés par le Project Lead le 2026-12-28. Ni CHANGELOG ni PDF dans les stories.
+**Release** : après celle de l'Epic 121, jamais avec lui ; relu et testé en entier à part. **Ni migration, ni route, ni champ, ni code d'erreur neufs ; aucun montant ni règle comptable changés.** Deux refus neufs (#2019, #2260) et une liste de réponse qui change (#2263), acceptés par le Project Lead le 2026-12-28 ; deux refus existants étendus aux comptes bancaires archivés (#1695, sa décision du 2026-11-26, écrite dans l'issue). Ni CHANGELOG ni PDF dans les stories.
 
 ## ⚠️ Changement de l'API
 
 Accepté par le Project Lead le 2026-12-28, à mettre en tête des notes de version :
 
-- **#2019** : les vingt routes de TVA qui lisent une requête refusent un paramètre inconnu et le nomment (`400 VALIDATION_ERROR`) ; rien n'est écrit. Il était ignoré : un `dryrun=true` mal écrit enregistrait pour de bon.
-- **#2260** : `POST /invoices/{id}/write-off` refuse (`400 INVALID_INPUT`) le solde codé dont la base d'une part s'arrondit à 0.00 alors que sa TVA arrondie n'est pas 0.00. Il rendait une erreur 500 ou un `409 SALE_VAT_NOT_FOUND`. Rien n'est écrit. Le reste s'encaisse toujours ; un avoir demande d'annuler d'abord les règlements de la facture, sinon il est refusé (`409 CREDIT_NOTE_INVOICE_SETTLED`).
+- **#2019** : les soixante-cinq routes de TVA, lectures et écritures, refusent un paramètre de requête inconnu et le nomment (`400 VALIDATION_ERROR`) ; rien n'est écrit. Ce sont les routes en `/vat-…`, et `GET /accounts/vat-defaults/proposals`, `POST /accounts/vat-defaults`, `POST /journal-entries/vat-assistant`. Il était ignoré : un `?dryRun=true` sur une route sans essai à blanc enregistrait pour de bon.
+- **#2260** : `POST /invoices/{id}/write-off` refuse (`400 INVALID_INPUT`) le solde codé dont la base d'une part s'arrondit à 0.00 alors que sa TVA arrondie n'est pas 0.00, même quand toutes les bases y tombent. Il rendait une erreur 500 ou un `409 SALE_VAT_NOT_FOUND`, ou, toutes les bases à zéro, passait sans code ni avertissement. Rien n'est écrit. Le reste s'encaisse toujours ; un avoir demande d'annuler d'abord les règlements de la facture, sinon il est refusé (`409 CREDIT_NOTE_INVOICE_SETTLED`). Un règlement d'un exercice clos ne s'annule plus : il reste l'encaissement, ou la réouverture de l'exercice. Les autres issues et la divergence au taux net sont dans la fiche 122-2, « À dire au mainteneur ».
 - **#2263** : `GET /vat-calendar`, sous `instalments.source = "recorded"`, garde dans `items` les acomptes légaux pas encore saisis, `amount` et `instalmentId` à `null`.
+
+### Autres effets pour un client de l'API
+
+- `GET /invoices/{id}/pdf` et `POST /invoices/{id}/send-email` rendent `409 INVOICE_PDF_INTEGRITY` au lieu de `500` quand le fichier du PDF est altéré (#2313).
+- Un compte lié à un compte bancaire **archivé** ne change plus vers un type que ce compte n'admet pas, et ne se désigne plus comme compte débiteurs ou créanciers : refus existants, étendus aux comptes archivés (#1695).
+- Les lectures qui annoncent une annulation empêchée (`cancelBlockedBy`) et l'aperçu de la réévaluation nomment aussi un compte gelé, `ACCOUNT_FROZEN` (#2016, #2017) ; une écriture sous gel complet n'est plus rendue lettrable à la main (#2018).
 
 ## But
 
@@ -34,25 +40,27 @@ Solder les défauts nés de nos epics dans les rapports, la TVA, la revue Wise e
 
 Soit **45 issues corrigées**.
 
-**Déjà réglées, à fermer sur preuve** : #1309 (Story 120-6a), #2153 (Epic 87).
+**Déjà réglées, à fermer sur preuve** :
+
+- #1309, par la Story 120-6a : un nom s'abrège à sa largeur mesurée. Test `a_plat_un_nom_large_ne_recouvre_pas_le_montant` (`kesh-report/src/pdf.rs`).
+- #2153, par l'Epic 87 : le serveur rend `vatReturn` à `null` pour un acompte, et le type de l'écran dit `| null`, avec `periodStart` et `periodEnd`. Un `kind` inconnu se rend neutre à l'écran ; le serveur le refuse toujours comme un corps invalide, à dessein (`reconciliation_vat.rs`).
 
 **En partie, à laisser ouvertes** : #2030 (motif borné à l'écran, non au serveur) et #2187 (le blocage nomme la période, sans lien vers les décomptes).
 
-**Sorties de l'epic** : #1618 (réponse à deux annulations simultanées : décision de produit), #2026 (calcul du serveur, bases de développement seulement). #2001 attend la police incorporée (#943). #2002 demande un champ d'API neuf : à fermer sans changement, sur décision.
+**Sorties de l'epic** :
 
-## Autres effets pour un client de l'API
-
-- `GET /invoices/{id}/pdf` et `POST /invoices/{id}/send-email` rendent `409 INVOICE_PDF_INTEGRITY` au lieu de `500` quand le fichier du PDF est altéré (#2313).
-- Un compte lié à un compte bancaire **archivé** ne change plus vers un type que ce compte n'admet pas, et ne se désigne plus comme compte débiteurs ou créanciers : refus existants, étendus aux comptes archivés (#1695).
-- Les lectures qui annoncent une annulation empêchée (`cancelBlockedBy`) et l'aperçu de la réévaluation nomment aussi un compte gelé, `ACCOUNT_FROZEN` (#2016, #2017) ; une écriture sous gel complet n'est plus rendue lettrable à la main (#2018).
+- #1618 : la réponse à deux annulations simultanées est une décision de produit. Reste ouverte.
+- #2001 : attend la police incorporée (#943). Reste ouverte.
+- #2026 : calcul du serveur, bases de développement seulement. Reste ouverte.
+- #2002 : demande un champ d'API neuf. À fermer sans changement, sur décision.
 
 ## À relire en premier
 
 - **Refus du solde sans base** (`solde_tva.rs`, 122-2). Il ne vaut que pour l'écriture codée ; un solde non codé au même arrondi passe toujours.
-- **Paramètres refusés** (`routes/vat*.rs`, 122-2). Les requêtes des écrans de TVA, ceux de la 122-3 compris, ont été relues à la réunion : toutes n'envoient que des paramètres lus.
+- **Paramètres refusés** (`SansRequete`, 122-2). Les appels des écrans, des E2E, des tests et des scripts, ceux des quatre autres stories compris, ont été relus à la réunion : tous n'envoient que des paramètres lus.
 - **Identifiants Wise** (`wise_ids_in`, 122-4). Ce qui est lu dans un libellé décide si une transaction est déjà comptabilisée, donc si une seconde écriture est possible.
 - **Acceptation des prestataires** (`provider_accept.rs`). La fin commune des écritures (122-4) passe sous les verrous rendus après le commit (121-2).
-- **Adresse des rapports** (`reports/+page.svelte`, 122-1). L'écriture de l'adresse attend la fin d'une navigation, et le lien *Rapports* est annulé quand le Bilan est affiché.
+- **Adresse des rapports** (`reports/+page.svelte`, 122-1). L'écriture de l'adresse attend la fin d'une navigation, elle suit le rapport affiché après une demande en échec, et le lien *Rapports* est annulé quand le Bilan est affiché.
 
 ## Dépendances
 

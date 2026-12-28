@@ -38,11 +38,18 @@ Une relecture indépendante : aucun constat critique ou haut, 2 moyens, 6 bas. T
 - **M1 (#1732).** Une réponse reçue après avoir quitté la page écrivait l'adresse des Rapports sur la page suivante. Au démontage, la demande en vol est périmée.
 - **M2 (#1732).** *Retour* avec une date tapée encore au focus : SvelteKit retire le focus avant de changer la page, la sortie des dates validait et défaisait le retour. Pendant une navigation que la page n'a pas demandée, une sortie des dates ne valide plus rien ; Entrée reste un geste voulu.
 - **L1.** Manuel utilisateur : deux phrases sur le PDF par groupes mises d'accord avec #1643 et #1644.
-- **L2 (#1644).** Un nom ne recouvre plus un montant plus large que la réserve de « -12'345'678.90 » : la largeur réelle du montant compte, à tous les rapports qui abrègent un nom.
+- **L2 (#1644).** Un nom ne recouvre plus un montant plus large que la réserve de « -12'345'678.90 » : la largeur réelle du montant compte, aux rapports qui passent par `nom_qui_tient`. Les journaux n'en sont pas : 27 capitales très larges et un débit de plus d'un milliard s'y recouvriraient d'environ 1,4 mm, un nom ordinaire non.
 - **L3 (#1716).** *Rapports* cliqué pendant une redemande de présentation n'empile plus d'entrée ; l'adresse garde la vue affichée.
 - **L4 (#1720).** Un second appui ne perd plus les dates laissées par le premier ; un clic sur l'onglet actif les valide.
 - **L6.** Des dates changées puis remises avant la réponse : l'adresse revient au rapport affiché, au grand livre aussi.
 - **L5, limite gardée.** `isNilRow` ne voit pas les devises d'un groupe à devises mêlées, que la ligne ne porte pas. Un tel groupe, nul en CHF seulement, est retenu comme fermé à la main : le PDF dit « détail ajusté à la main » sans nécessité. Aucun chiffre faux. Le lever demande un champ de plus à l'API.
+
+Passe ciblée sur ce correctif : rien au-dessus de bas, 5 bas, tous corrigés.
+
+- **C1, C2.** L'adresse suit le rapport affiché : des dates remises après une demande en échec la ramènent et effacent le message, au grand livre aussi ; une présentation jamais affichée n'y entre pas. L'adresse du même rapport n'est pas réécrite, `entryId` reste.
+- **C3.** Guide de l'API : la réserve sur le suffixe « (solde propre) » de la balance retirée (#1644).
+- **C4.** La phrase de L2 ci-dessus bornée aux rapports concernés.
+- **C5.** La validation différée pendant un *Retour* a son test.
 
 **Limite connue, hors lot** : au-delà d'environ un milliard, deux montants voisins de la balance en PDF se touchent, leurs colonnes étant à 26 mm l'une de l'autre.
 
@@ -55,8 +62,9 @@ Une relecture indépendante : aucun constat critique ou haut, 2 moyens, 6 bas. T
 - **PDF rendu** : balance par groupes, relue en texte et en image ; « Banque USD (solde propre) » entier, colonnes à leur place.
 - **Relecture, Rust** : le test neuf du montant large rouge sans le correctif ; puis 158 tests joués, 158 passés.
 - **Relecture, front** : sur la page d'avant, 8 tests neufs en échec (sur 145) ; ensuite 345 joués, 345 passés, `npm run check` 0 erreur, `lint-i18n-ownership` passé.
+- **Passe ciblée, front** : sur la page d'avant (garde de la minuterie retirée pour C5), 6 tests neufs en échec sur 152 ; ensuite 352 joués, 352 passés, `npm run check` 0 erreur.
 - **Non joués ici** : clippy, les trois parcours Playwright ajoutés à `reports-navigation.spec.ts` (#1716, #1720, #1732), la suite complète. #1722 n'est éprouvé que par des événements simulés, sur aucun écran tactile.
-- **Historique** : la page `+page.svelte` ne se construit pas aux commits `953000227` et `e24f38d13` (blocs placés au mauvais endroit au découpage en commits). `6ec3ad48f` la remet juste ; seuls cet arbre et celui de la relecture ont été essayés.
+- **Historique** : la page `+page.svelte` ne se construit pas aux commits `953000227` et `e24f38d13` (blocs placés au mauvais endroit au découpage en commits). `6ec3ad48f` la remet juste ; seuls cet arbre et ceux des deux relectures ont été essayés.
 
 ## Notes de version
 
@@ -65,5 +73,6 @@ Une relecture indépendante : aucun constat critique ou haut, 2 moyens, 6 bas. T
 - Rapports : cliquer sur *Rapports* dans le menu quand le Bilan est affiché n'ajoute plus d'étape au bouton *Retour* du navigateur.
 - Rapports : des dates tapées, puis un appui sur un onglet relâché à côté : le rapport se charge avec ces dates.
 - Rapports : *Retour* du navigateur pendant la saisie d'une date ramène bien à la page précédente.
+- Rapports : des dates remises après un chargement en échec effacent le message, et l'adresse désigne de nouveau le rapport affiché.
 - Rapports : quitter la page pendant un chargement ne modifie plus l'adresse de la page suivante.
 - Rapports, écran tactile : passer des dates à un autre onglet ne charge plus que cet onglet.

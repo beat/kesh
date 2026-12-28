@@ -55,7 +55,7 @@ use super::vat_codes::{
 use super::vat_settings::{annee_du_chemin, est_association};
 use crate::AppState;
 use crate::errors::{AppError, pourcent_deux_decimales};
-use crate::extractors::impl_validation_extractor;
+use crate::extractors::{SansRequete, impl_validation_extractor};
 use crate::middleware::auth::CurrentUser;
 use crate::routes::vat::{assert_onboarding_complete, requete};
 
@@ -729,6 +729,7 @@ pub async fn get_vat_activity_shares(
 pub async fn get_vat_activity(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
 ) -> Result<Json<ActivityResponse>, AppError> {
     let company_id = current_user.company_id;
@@ -745,6 +746,7 @@ pub async fn get_vat_activity(
 pub async fn list_net_rates(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
 ) -> Result<Json<Vec<NetRateWithWarnings>>, AppError> {
     let company_id = current_user.company_id;
@@ -774,6 +776,7 @@ pub async fn list_net_rates(
 pub async fn get_code_proposal(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
 ) -> Result<Json<CodeProposal>, AppError> {
     let company_id = current_user.company_id;
@@ -794,6 +797,7 @@ pub async fn get_code_proposal(
 pub async fn create_vat_activity(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     CreateActivityExtractor(body): CreateActivityExtractor,
 ) -> Result<(StatusCode, Json<CreateActivityResponse>), AppError> {
     let f = champs_activite(
@@ -845,6 +849,7 @@ pub async fn create_vat_activity(
 pub async fn update_vat_activity(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     UpdateActivityExtractor(body): UpdateActivityExtractor,
 ) -> Result<Json<ActivityResponse>, AppError> {
@@ -937,6 +942,7 @@ async fn modifier_activite(
 pub async fn delete_vat_activity(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     VersionExtractor(body): VersionExtractor,
 ) -> Result<StatusCode, AppError> {
@@ -1006,6 +1012,7 @@ fn analyser_taux(b: &PutNetRateBody) -> Result<(Decimal, Option<String>), AppErr
 pub async fn put_net_rate(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path((id, annee)): Path<(i64, String)>,
     PutNetRateExtractor(body): PutNetRateExtractor,
 ) -> Result<(StatusCode, Json<PutNetRateResponse>), AppError> {
@@ -1091,6 +1098,7 @@ pub async fn put_net_rate(
 pub async fn delete_net_rate(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path((id, annee)): Path<(i64, String)>,
     VersionExtractor(body): VersionExtractor,
 ) -> Result<StatusCode, AppError> {
@@ -1141,6 +1149,7 @@ fn de_l_entree(i: usize, e: AppError) -> AppError {
 pub async fn confirm_activity_codes(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     ConfirmCodesExtractor(body): ConfirmCodesExtractor,
 ) -> Result<(StatusCode, Json<ConfirmCodesResponse>), AppError> {

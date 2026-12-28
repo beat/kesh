@@ -25,7 +25,7 @@ use kesh_db::repositories::{accounts, letterings};
 use crate::AppState;
 use crate::dates_recues::borner_opt;
 use crate::errors::AppError;
-use crate::extractors::impl_validation_extractor;
+use crate::extractors::{SansRequete, impl_validation_extractor};
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::services::acces::ContexteAcces;
@@ -1230,6 +1230,7 @@ const NO_MATCHING_CODE: &str = "NO_MATCHING_CODE";
 pub async fn list_vat_default_proposals(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
 ) -> Result<Json<VatDefaultProposalsResponse>, AppError> {
     let company_id = current_user.company_id;
     let mut tx = begin(&state).await?;
@@ -1519,6 +1520,7 @@ async fn apply_vat_defaults_once(
 pub async fn apply_vat_defaults(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     ApplyVatDefaultsBody(req): ApplyVatDefaultsBody,
 ) -> Result<Json<ApplyVatDefaultsResponse>, AppError> {
     if current_user.api_key_id.is_some() {

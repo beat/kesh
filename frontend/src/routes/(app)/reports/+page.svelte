@@ -1414,12 +1414,18 @@
 	}
 
 	/**
-	 * Montre le rapport des champs et remplace l'adresse : si une requête part, ou si celle en vol est
-	 * périmée parce que les champs reviennent au rapport affiché (l'adresse désignait la requête périmée).
+	 * Montre le rapport des champs, et remplace l'adresse si elle en désigne un autre : une requête part, ou
+	 * les champs reviennent au rapport affiché après une demande périmée ou en échec, dont le message
+	 * s'efface alors. L'adresse du même rapport reste telle quelle, `entryId` et présentation compris : c'est
+	 * la réponse qui écrit une présentation neuve (`writeUrlAtResponse`).
 	 */
 	function loadAndWriteUrl(): void {
-		const before = genSeq;
-		if (loadActiveIfNeeded() || genSeq !== before) writeUrl(urlForTab(activeTab), true);
+		const requested = loadActiveIfNeeded();
+		if (fieldsKey(activeTab) === null) return;
+		const url = urlForTab(activeTab, { byClick: true });
+		if (reportPart(lastHandledKey ?? '') === reportPart(url)) return;
+		if (!requested) errorMsg = null;
+		writeUrl(url, true);
 	}
 
 	/** Signale une date de début postérieure à la date de fin (AC-20), sous les dates. */

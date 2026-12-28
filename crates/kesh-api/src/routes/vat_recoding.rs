@@ -37,7 +37,7 @@ use kesh_db::repositories::vat_recoding::{
 
 use crate::AppState;
 use crate::errors::{AppError, details_d_element};
-use crate::extractors::impl_validation_extractor;
+use crate::extractors::{SansRequete, impl_validation_extractor};
 use crate::middleware::auth::CurrentUser;
 use crate::routes::journal_entries::{GestureVerdictResponse, VatLineResponse};
 use crate::routes::vat::requete;
@@ -611,6 +611,7 @@ where
 pub async fn apply_recoding(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     ApplyRecodingBody(req): ApplyRecodingBody,
 ) -> Result<Json<ApplyRecodingResponse<AcceptedRecoding>>, AppError> {
     let acknowledge = req.acknowledge_closed_periods;
@@ -984,6 +985,7 @@ fn elements_d_appariement(req: ApplyPairingsRequest) -> Result<Vec<ElementAppari
 pub async fn apply_pairings(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     ApplyPairingsBody(req): ApplyPairingsBody,
 ) -> Result<Json<ApplyRecodingResponse<AcceptedPairing>>, AppError> {
     let acknowledge = req.acknowledge_closed_periods;
