@@ -8190,7 +8190,8 @@ mod tests {
     /// rend `Ok` **si et seulement si** le rendu réel de la facture
     /// (`generate_qr_bill_pdf_with_date`) rend `Ok` ; quand il refuse, le rendu refuse en
     /// `LigneHorsPage` avec la même ligne, le même besoin et la même place. L'oracle est le
-    /// rendu entier (pages, report, bloc de fin, section), non le seul plan du contrôle.
+    /// rendu entier pour les pièces écrites, le dessin de toutes les pages pour les pièces
+    /// engendrées (`dessin_sans_section` : mêmes gardes, sans QR ni fichier).
     /// Famille : le seuil exact (44 lignes tiennent, 45 non, écrit à la main) d'un commentaire
     /// et d'un titre, sous chaque taille de récapitulatif, puis 600 pièces engendrées (graine
     /// fixe) — 0 à 80 lignes chiffrées, commentaires et titres vides, faits de blancs, sans rien
@@ -8205,6 +8206,27 @@ mod tests {
     /// PDF : 44 rangées acceptées, 45 refusées (`la_capacite_se_garde_par_ligne_de_texte`).
     #[test]
     fn le_controle_et_le_rendu_s_accordent() {
+        /// Le dessin d'une facture par [`dessiner_pages`], sa section de paiement réservée mais
+        /// vide, et rien d'enregistré : tout ce qui peut refuser une ligne ou un bloc de fin.
+        fn dessin_sans_section(inv: &InvoicePdfData, i18n: &QrBillI18n) -> Result<(), QrBillError> {
+            let (doc, p, l) = PdfDocument::new("essai", Mm(PAGE_W), Mm(PAGE_H), "Layer 1");
+            let helv = doc.add_builtin_font(BuiltinFont::Helvetica).unwrap();
+            let gras = doc.add_builtin_font(BuiltinFont::HelveticaBold).unwrap();
+            let premiere = doc.get_page(p).get_layer(l);
+            let notes = lignes_de_note(&inv.lines, i18n);
+            let section = |_: &PdfLayerReference| Ok(());
+            dessiner_pages(
+                &doc,
+                &premiere,
+                inv,
+                i18n,
+                &helv,
+                &gras,
+                &notes,
+                Some(&section),
+            )
+        }
+
         // Ce qu'un commentaire imprime, relu par la fonction du dessin : rien pour un texte
         // sans rien d'imprimable (AC1 (e) de la story en dépend).
         for vide in ["", "   ", "\n\n", "Ω", "\u{200B}", "Ω\nΩ"] {
@@ -8268,7 +8290,9 @@ mod tests {
             }
         }
 
-        let long = "Commentaire assez long pour se couper. ".repeat(26);
+        // Couper un texte est le plus lent de l'essai : des textes longs courts, et rares dans
+        // les désignations, gardent le même nombre de pièces en moins de temps (#1497).
+        let long = "Commentaire assez long pour se couper. ".repeat(8);
         let textes: [&str; 12] = [
             "",
             "   ",
@@ -8280,7 +8304,7 @@ mod tests {
             "un\n\ndeux",
             "\nencadré de blancs\n",
             "Ω\nΩ\nx",
-            &long[..200],
+            &long[..100],
             &long,
         ];
         let arrondis = [
@@ -8290,13 +8314,14 @@ mod tests {
             dec!(0.004),
             dec!(0.005),
         ];
+        let ecrites = famille.len();
         let mut graine = Graine(0x4934_a000_1364);
         for _ in 0..600 {
             let mut lignes = chiffrees(graine.tirer(81));
             // Désignations chiffrées longues (revue P1, B-1) : l'équivalence porte aussi sur
             // elles, pour qu'une désignation sur plusieurs lignes (49-4b) ne la déjoue pas.
             for ligne in lignes.iter_mut() {
-                if graine.tirer(4) == 0 {
+                if graine.tirer(16) == 0 {
                     ligne.description = textes[10 + graine.tirer(2)].to_string();
                 }
             }
@@ -8316,9 +8341,15 @@ mod tests {
         }
 
         let (mut acceptees, mut refusees) = (0, 0);
-        for inv in &famille {
-            match (controle_de(inv), pdf_facture(inv)) {
-                (Ok(()), Ok(_)) => acceptees += 1,
+        let (_, _, i18n) = invoice_fixture();
+        for (rang, inv) in famille.iter().enumerate() {
+            let rendu = if rang < ecrites {
+                pdf_facture(inv).map(|_| ())
+            } else {
+                dessin_sans_section(inv, &i18n)
+            };
+            match (controle_de(inv), rendu) {
+                (Ok(()), Ok(())) => acceptees += 1,
                 (
                     Err(hors),
                     Err(QrBillError::LigneHorsPage {
@@ -8339,9 +8370,8 @@ mod tests {
                     refusees += 1;
                 }
                 (controle, rendu) => panic!(
-                    "le contrôle et le rendu divergent : contrôle {controle:?}, rendu {:?}, \
-                     {} lignes, {} taux, arrondi {}",
-                    rendu.map(|b| b.len()),
+                    "le contrôle et le rendu divergent : contrôle {controle:?}, rendu {rendu:?}, \
+                     pièce {rang}, {} lignes, {} taux, arrondi {}",
                     inv.lines.len(),
                     inv.pied.taux_positifs().count(),
                     inv.pied.arrondi

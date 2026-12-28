@@ -55,7 +55,11 @@
 //! Pièce revenue en **brouillon** après la contre-passation de sa transition :
 //! la facture client n'est plus montrée (règle du statut), le document de la
 //! facture fournisseur l'est encore (seul son propre statut compte). Une pièce
-//! supprimée ne montre rien.
+//! supprimée ne montre rien, et la pièce qui reprend son identifiant après une
+//! restauration non plus (#2314) : elle est plus récente que la trace **et** sa
+//! création suit la trace au journal. Dans le doute, le justificatif reste
+//! montré. Ce filtre ne vaut que pour l'affichage : le dépôt de la TVA lit
+//! toujours la trace entière.
 //!
 //! Une facture **annulée jamais figée** n'a pas de PDF : pas de justificatif.
 //! Une facture **validée non figée** en est un : l'écran la signale « PDF pas
@@ -282,6 +286,18 @@ fn union_des_rattachements(filtre: FiltreEcritures) -> String {
             genre.as_str()
         )
     };
+    // La pièce créée après la trace a repris l'identifiant de celle que la trace nomme
+    // (#2314). Les deux signes ensemble : l'heure seule écarterait une pièce juste si
+    // l'horloge a reculé, l'ordre du journal seul si une sauvegarde a rendu la pièce.
+    let pas_un_identifiant_repris = |piece: &str, entite: &str| {
+        format!(
+            "NOT ({piece}.created_at > al.created_at AND EXISTS ( \
+                 SELECT 1 FROM audit_log cree \
+                 WHERE cree.entity_type = '{entite}' AND cree.entity_id = {piece}.id \
+                   AND cree.action = '{entite}.created' \
+                   AND cree.company_id = je.company_id AND cree.id > al.id))"
+        )
+    };
     [
         // 1. La facture de vente.
         format!(
@@ -349,8 +365,10 @@ fn union_des_rattachements(filtre: FiltreEcritures) -> String {
              STRAIGHT_JOIN invoices i ON i.id = vt.piece_id \
              WHERE je.company_id = ? AND {p} \
                AND i.company_id = je.company_id \
-               AND {REGLE_FACTURE}",
-            transition(GenrePiece::Facture)
+               AND {REGLE_FACTURE} \
+               AND {}",
+            transition(GenrePiece::Facture),
+            pas_un_identifiant_repris("i", "invoice")
         ),
         // 9. Le document de la facture fournisseur d'une transition de TVA.
         format!(
@@ -361,8 +379,10 @@ fn union_des_rattachements(filtre: FiltreEcritures) -> String {
              WHERE je.company_id = ? AND {p} \
                AND si.company_id = je.company_id \
                AND isi.company_id = je.company_id \
-               AND isi.status = 'completed'",
-            transition(GenrePiece::FactureFournisseur)
+               AND isi.status = 'completed' \
+               AND {}",
+            transition(GenrePiece::FactureFournisseur),
+            pas_un_identifiant_repris("si", "supplier_invoice")
         ),
     ]
     .join(" UNION ALL ")
@@ -502,6 +522,7 @@ mod tests {
             (" si.company_id = je.company_id", 3),
             (" isi.company_id = je.company_id", 3),
             (" al.company_id = je.company_id", 2),
+            (" cree.company_id = je.company_id", 2),
         ] {
             assert_eq!(sql.matches(filtre).count(), n, "{filtre}");
         }

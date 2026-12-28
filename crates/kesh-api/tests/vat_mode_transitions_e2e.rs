@@ -9226,15 +9226,14 @@ async fn restaurer_dans_une_installation_neuve(pool: &MySqlPool) {
     tx.commit().await.unwrap();
 }
 
-/// #2314, **défaut connu, non corrigé** : une facture supprimée après la contre-passation de sa
-/// transition, la sauvegarde restaurée dans une installation neuve, et la facture suivante
-/// reprend son identifiant : l'écriture de l'ancienne transition montre alors un document sans
-/// rapport. Les montants restent justes : la facture qui hérite se comporte comme une facture
-/// témoin. Au correctif, les deux listes marquées « défaut » deviennent vides.
+/// #2314 : une facture supprimée après la contre-passation de sa transition, la sauvegarde
+/// restaurée dans une installation neuve, et la facture suivante reprend son identifiant :
+/// l'écriture de l'ancienne transition ne montre pas cette facture sans rapport. Le dépôt de la
+/// TVA lit encore l'ancienne trace (deux écritures) ; pour une pièce de même forme que
+/// l'ancienne, les montants sont ceux d'une facture témoin. Une horloge qui a reculé n'écarte
+/// jamais un justificatif juste.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn identifiant_repris_apres_restauration_le_document_est_faux_les_montants_justes(
-    pool: MySqlPool,
-) {
+async fn identifiant_repris_apres_restauration_ni_document_faux_ni_montant_faux(pool: MySqlPool) {
     use kesh_db::repositories::vat_mode_transitions::sources_de_transition;
     let m = monter(&pool).await;
     let cid = m.c.seeded.company_id;
@@ -9272,15 +9271,9 @@ async fn identifiant_repris_apres_restauration_le_document_est_faux_les_montants
     );
     assert_eq!((herite, herite_f), (id, fid), "identifiants repris");
     document_fournisseur(&m, herite_f).await;
-    // Le défaut : des documents sans rapport avec l'écriture.
-    assert_eq!(
-        justificatifs(&m, client).await,
-        [("invoice".to_string(), herite)]
-    );
-    assert_eq!(
-        justificatifs(&m, fournisseur).await,
-        [("supplierDocument".to_string(), herite_f)]
-    );
+    // Ces documents sont sans rapport avec l'ancienne écriture.
+    assert_eq!(justificatifs(&m, client).await, []);
+    assert_eq!(justificatifs(&m, fournisseur).await, []);
 
     // Les pièces qui héritent ont l'ancienne écriture et sa contre-passation, les témoins rien.
     let mut conn = pool.acquire().await.unwrap();
@@ -9299,6 +9292,29 @@ async fn identifiant_repris_apres_restauration_le_document_est_faux_les_montants
     // règlement encaissé en 2027 transfère le même impôt.
     let passee = transitionner(&m, 2027).await;
     let e = |kind: &str, id: i64| ecriture_de_la_piece(&passee, kind, id);
+    // La nouvelle écriture montre ses pièces, même si l'horloge a reculé depuis leur création.
+    for recul in [false, true] {
+        if recul {
+            for table in ["invoices", "supplier_invoices"] {
+                sqlx::query(&format!(
+                    "UPDATE {table} SET created_at = created_at + INTERVAL 1 DAY"
+                ))
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+        }
+        assert_eq!(
+            justificatifs(&m, e("invoice", herite)).await,
+            [("invoice".to_string(), herite)],
+            "recul {recul}"
+        );
+        assert_eq!(
+            justificatifs(&m, e("supplierInvoice", herite_f)).await,
+            [("supplierDocument".to_string(), herite_f)],
+            "recul {recul}"
+        );
+    }
     for (kind, a, b) in [
         ("invoice", herite, temoin),
         ("supplierInvoice", herite_f, temoin_f),
