@@ -1,5 +1,6 @@
 /**
- * Tests unitaires Vitest pour le helper `authedApiContext` de `test-state.ts`.
+ * Tests unitaires Vitest pour les helpers `authedApiContext` et `clearAuthStorage`
+ * de `test-state.ts`.
  *
  * Story 10-5 refactor : le helper utilise désormais `storageState clone` du
  * browser context (pour propager les cookies HttpOnly) au lieu de lire
@@ -22,7 +23,7 @@ vi.mock('@playwright/test', () => ({
 }));
 
 // Import APRÈS le mock (le module test-state.ts importera la version mockée).
-import { authedApiContext } from './test-state';
+import { authedApiContext, clearAuthStorage } from './test-state';
 
 type FakeBrowserContext = {
 	storageState: ReturnType<typeof vi.fn>;
@@ -133,5 +134,57 @@ describe('authedApiContext (Story 10-5 storageState clone)', () => {
 		// Le throw doit intervenir AVANT l'appel à `newContext` (pas de
 		// création de context inutile + dispose orphelin).
 		expect(newContextMock).not.toHaveBeenCalled();
+	});
+});
+
+describe('clearAuthStorage (KF-077, #2225)', () => {
+	/** Une page factice qui note, dans l'ordre, ce qu'on lui demande. */
+	function pageQuiNote(ordre: string[], goto: () => Promise<void> = async () => {}, fermee = false) {
+		return {
+			goto: vi.fn(async (url: string) => {
+				ordre.push(`goto ${url}`);
+				await goto();
+			}),
+			isClosed: () => fermee,
+			evaluate: vi.fn(async () => {
+				ordre.push('evaluate');
+			}),
+			context: () => ({
+				clearCookies: async () => {
+					ordre.push('clearCookies');
+				},
+			}),
+		};
+	}
+
+	it("quitte l'application AVANT d'effacer les cookies", async () => {
+		const ordre: string[] = [];
+		await clearAuthStorage(pageQuiNote(ordre) as never);
+		expect(ordre).toEqual(['goto about:blank', 'clearCookies']);
+	});
+
+	it('page déjà fermée : les cookies sont effacés quand même, sans exception', async () => {
+		const avis = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const ordre: string[] = [];
+		const page = pageQuiNote(
+			ordre,
+			async () => {
+				throw new Error('Target page has been closed');
+			},
+			true,
+		);
+		await clearAuthStorage(page as never);
+		expect(ordre).toEqual(['goto about:blank', 'clearCookies']);
+		expect(avis).toHaveBeenCalledTimes(1);
+		avis.mockRestore();
+	});
+
+	it("page ouverte qui ne se quitte pas : l'erreur remonte, les cookies restent", async () => {
+		const ordre: string[] = [];
+		const page = pageQuiNote(ordre, async () => {
+			throw new Error('navigation interrompue');
+		});
+		await expect(clearAuthStorage(page as never)).rejects.toThrow('navigation interrompue');
+		expect(ordre).toEqual(['goto about:blank']);
 	});
 });

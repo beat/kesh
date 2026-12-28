@@ -39,9 +39,16 @@ async function capture(page: Page, nom: string): Promise<void> {
 
 const BALANCE = /\/api\/v1\/reports\/trial-balance\?/;
 
-/** Les cellules d'une ligne, espaces resserrés. */
+/**
+ * Les cellules d'une ligne, espaces resserrés.
+ *
+ * Attend la ligne (KF-068, #1867) : `allInnerTexts` n'attend rien. Lue entre l'envoi de la
+ * requête et son affichage, la ligne n'existe pas encore, et la lecture rend une liste vide.
+ */
 async function cellules(page: Page, testId: string): Promise<string[]> {
-	const textes = await page.getByTestId(testId).locator('td').allInnerTexts();
+	const ligne = page.getByTestId(testId);
+	await expect(ligne).toBeVisible();
+	const textes = await ligne.locator('td').allInnerTexts();
 	return textes.map((t) => t.replace(/\s+/g, ' ').trim());
 }
 

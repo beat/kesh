@@ -62,8 +62,7 @@ async function login(page: Page): Promise<void> {
  *
  * ⚠️ Passe par `authedApiContext(page)` et NON par `page.request.*` avec un
  * bearer lu en `localStorage` : depuis la Story 10-5, le JWT vit dans un
- * **cookie HttpOnly** inaccessible au JS, et `readAccessTokenFromStorage` est
- * marqué `@deprecated` — il rend toujours `null` en flux normal. Cette spec
+ * **cookie HttpOnly** inaccessible au JS. Cette spec
  * avait gardé son helper maison et échouait donc au MONTAGE, sur
  * « JWT introuvable post-login », sans jamais atteindre ce qu'elle teste
  * (issue #107, KF-030).

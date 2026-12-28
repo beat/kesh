@@ -49,8 +49,7 @@ async function login(page: Page): Promise<void> {
  *
  * ⚠️ Passe par `authedApiContext(page)` et NON par `page.request.*` avec un
  * bearer lu en `localStorage` : depuis la Story 10-5, le JWT vit dans un
- * **cookie HttpOnly** inaccessible au JS, et `readAccessTokenFromStorage` est
- * marqué `@deprecated` — il rend toujours `null` en flux normal. Cette spec
+ * **cookie HttpOnly** inaccessible au JS. Cette spec
  * avait gardé son helper maison et échouait donc au MONTAGE, sur
  * « JWT introuvable post-login », sans jamais atteindre ce qu'elle teste
  * (issue #107, KF-030).
@@ -110,6 +109,8 @@ test('bank-account journal link end-to-end', async ({ page }) => {
 	// seed, n'est pas proposé (Story 15-6c, AC7) : la désignation traverse la
 	// frontière HTTP (`GET /company/invoice-settings`).
 	const select = page.getByTestId('journal-account-select');
+	// `allTextContents` n'attend rien : la liste des comptes doit être arrivée.
+	await expect(select.locator('option', { hasText: '1000' }).first()).toBeAttached();
 	const options = await select.locator('option').allTextContents();
 	expect(
 		options.some((o) => o.includes('1100')),

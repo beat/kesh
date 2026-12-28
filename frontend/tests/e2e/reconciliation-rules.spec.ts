@@ -52,6 +52,8 @@ test('reconciliation-rules create rule end-to-end', async ({ page }) => {
 
 	// Sélectionner le premier compte Expense disponible.
 	const counterpartySelect = page.getByTestId('rule-form-counterparty');
+	// `allTextContents` n'attend rien : la liste des comptes doit être arrivée.
+	await expect(counterpartySelect.locator('option').nth(1)).toBeAttached();
 	const options = await counterpartySelect.locator('option').allTextContents();
 	const firstExpense = options.find((o) => o && o !== '—');
 	expect(firstExpense, 'Au moins un compte de contrepartie doit être dispo').toBeTruthy();
@@ -96,6 +98,8 @@ test('reconciliation-rules create rule with default analytic project', async ({ 
 	await page.getByTestId('rule-form-match-value').fill('Loyer');
 
 	const counterpartySelect = page.getByTestId('rule-form-counterparty');
+	// `allTextContents` n'attend rien : la liste des comptes doit être arrivée.
+	await expect(counterpartySelect.locator('option').nth(1)).toBeAttached();
 	const options = await counterpartySelect.locator('option').allTextContents();
 	const firstExpense = options.find((o) => o && o !== '—');
 	expect(firstExpense).toBeTruthy();

@@ -40,11 +40,6 @@ export type Preset =
 	// Le frontend `/me` retournera 423 → redirect /setup.
 	| 'setup-required';
 
-// Storage key constants (must match auth.svelte.ts — if keys change there, update here too)
-const STORAGE_KEY_ACCESS_TOKEN = 'kesh:auth:accessToken';
-const STORAGE_KEY_REFRESH_TOKEN = 'kesh:auth:refreshToken';
-const STORAGE_KEY_EXPIRES_IN = 'kesh:auth:expiresIn';
-
 /**
  * Résout et valide l'URL backend (code review P9).
  *
@@ -94,21 +89,6 @@ export async function seedTestState(preset: Preset): Promise<void> {
 }
 
 /**
- * Story 10-5 (T12.3.a) : helper obsolète post-Story 10-5 — le token JWT
- * n'est plus en localStorage, il est en cookie HttpOnly inaccessible JS.
- * Conservé pour rétro-compat documentaire, mais retourne `null` pour signaler
- * aux callers que cette voie ne fonctionne plus.
- *
- * @deprecated Use `authedApiContext(page)` qui clone le storageState
- * (incluant les cookies HttpOnly) du browser context.
- */
-async function readAccessTokenFromStorage(page: Page): Promise<string | null> {
-	// Defensive : check localStorage au cas où un test pré-Story 10-5 setrait
-	// encore manuellement le token. Toujours retourne null en flow normal post-Story.
-	return page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY_ACCESS_TOKEN);
-}
-
-/**
  * Dispose un `APIRequestContext` en swallowing les erreurs de teardown.
  *
  * Motivation (Pass 1 code-review ECH-M1) : si `ctx.dispose()` throw dans un
@@ -116,8 +96,7 @@ async function readAccessTokenFromStorage(page: Page): Promise<string | null> {
  * .toBeTruthy()` qui révèle un 401 ou 400) est silencieusement écrasée par
  * l'erreur de teardown. La cause originelle est perdue → diagnostic E2E très
  * difficile. Le wrapper console.warn préserve l'erreur originelle tout en
- * loggant la défaillance de teardown (cohérent avec le pattern défensif de
- * `clearAuthStorage` lignes ~104-107).
+ * loggant la défaillance de teardown (même choix que `clearAuthStorage`).
  *
  * Utilisation typique :
  * ```
@@ -191,38 +170,34 @@ export async function authedApiContext(page: Page): Promise<APIRequestContext> {
 }
 
 /**
- * Story 10-5 (T12.3.a) : nettoie les cookies HttpOnly d'auth entre tests
- * pour garantir l'isolation de session E2E.
+ * Ferme la session du navigateur : quitte l'application, puis efface les cookies
+ * (les jetons sont en cookies HttpOnly depuis la Story 10-5).
  *
- * Pré-Story 10-5 : effaçait les clés `kesh:auth:*` de localStorage (les
- * tokens y étaient stockés). Post-Story 10-5 : les tokens sont en cookies
- * HttpOnly → `page.context().clearCookies()` est la bonne API. Le clean
- * localStorage est conservé en defensive cleanup pour purger les sessions
- * pre-Story 10-5 d'un browser context qui aurait persisté ces clés.
+ * ⚠️ **L'ordre compte** (KF-077, #2225 ; KF-069, #2013). Tant que l'application
+ * est ouverte, elle a des requêtes en vol et un battement d'activité. Sans
+ * cookies, la première rend 401, le renouvellement échoue, et l'application mène
+ * à `/login?reason=session_expired` : cette navigation interrompait le
+ * `page.goto('/login')` qui suit. Quitter la page annule ces requêtes.
  *
- * @throws {Error} if page context is invalid (logged, not rethrown)
+ * La page est ensuite vide : l'appelant navigue (`login(page)`, `page.goto`).
+ * Page déjà fermée : écrit à la console, sans faire échouer le test. Page encore
+ * ouverte qui ne se quitte pas : l'erreur remonte, et les cookies restent.
  */
 export async function clearAuthStorage(page: Page): Promise<void> {
 	try {
-		// Story 10-5 — clear cookies (où sont les tokens HttpOnly post-Story).
-		await page.context().clearCookies();
+		await page.goto('about:blank');
 	} catch (error) {
+		if (!page.isClosed()) throw error;
 		console.warn(
-			'[test] clearAuthStorage clearCookies failed:',
+			'[test] clearAuthStorage : page déjà fermée :',
 			error instanceof Error ? error.message : String(error),
 		);
 	}
 	try {
-		// Defensive cleanup localStorage (purge sessions pre-Story 10-5).
-		await page.evaluate((keys) => {
-			for (const key of keys) {
-				localStorage.removeItem(key);
-			}
-		}, [STORAGE_KEY_ACCESS_TOKEN, STORAGE_KEY_REFRESH_TOKEN, STORAGE_KEY_EXPIRES_IN]);
+		await page.context().clearCookies();
 	} catch (error) {
-		// If Playwright context is destroyed, log but don't fail test teardown
 		console.warn(
-			'[test] clearAuthStorage localStorage cleanup failed (page context may be destroyed):',
+			'[test] clearAuthStorage : cookies non effacés :',
 			error instanceof Error ? error.message : String(error),
 		);
 	}

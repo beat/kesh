@@ -44,5 +44,13 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# Le hachage des mots de passe, seul optimisé (KF-073, #1490) : sans optimisation,
+# une connexion coûte environ 0,65 s de calcul, et bien plus sur un poste chargé, où
+# les tests E2E dépassent leur délai. Le binaire publié (`--release`) ne change pas.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+
 # `[profile.test]` hérite de `[profile.dev]` : les réglages ci-dessus couvrent
 # `cargo test` et `cargo nextest run` sans avoir à les répéter.
