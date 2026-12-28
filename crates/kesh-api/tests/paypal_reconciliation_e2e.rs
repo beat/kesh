@@ -3711,10 +3711,10 @@ async fn s2302_cout_de_l_acceptation_de_500_regles(pool: MySqlPool) {
     eprintln!("#2302, acceptation de 500 règles face à 600 ventes : {duree:?}");
     assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
     assert_eq!(b["accepted"].as_array().unwrap().len(), 500);
-    // Mesuré : 5 à 6 s seul, 12 s au plus avec d'autres tests. 30 s laissent de
-    // la marge à une machine chargée, et arrêtent une lecture dix fois plus
-    // lente (66 s, vues en développement sans le filtre SQL).
-    assert!(duree < std::time::Duration::from_secs(30), "{duree:?}");
+    // Mesuré : 5 à 6 s sur un poste rapide, 29 à 42 s sur un processeur de
+    // serveur ancien. 60 s laissent passer le second, et arrêtent une lecture dix
+    // fois plus lente (66 s sur le poste rapide, sans le filtre SQL).
+    assert!(duree < std::time::Duration::from_secs(60), "{duree:?}");
 }
 
 // ============================================================
