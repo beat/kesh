@@ -2886,6 +2886,15 @@ mod tests {
         );
     }
 
+    /// Story 123-8 (#911) — l'export lit une table ligne par ligne : `fetch_all`
+    /// garderait en mémoire toutes ses lignes en plus de leur texte.
+    #[test]
+    fn export_table_lit_ligne_par_ligne() {
+        let corps = corps_de_production(include_str!("backup.rs"), "pub async fn export_table(");
+        assert!(corps.contains(".fetch(snap.conn())"), "{corps}");
+        assert!(!corps.contains("fetch_all"), "{corps}");
+    }
+
     /// Revue de code P1 (A-4, E2) — échec du `SET TRANSACTION` : la connexion
     /// est fermée (`close_on_drop`), non rendue au pool. Le `SET` est provoqué
     /// par une transaction brute déjà ouverte sur la connexion (`1568`,
