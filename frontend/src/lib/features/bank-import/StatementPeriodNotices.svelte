@@ -4,7 +4,7 @@
 
   - #837 : la période est déjà couverte, en tout ou en partie, par un relevé saisi à la main
     du même compte (`checkManual`, aperçu d'un fichier seulement : la vérification d'une
-    saisie signale déjà tout chevauchement). Une lecture en échec se dit ;
+    saisie signale déjà tout chevauchement). Une lecture en cours ou en échec se dit ;
   - #841 : la période sort des exercices de la société, signe d'une année mal lue ou mal
     saisie. Une lecture en échec se tait : l'enregistrement a ses propres contrôles.
 
@@ -28,7 +28,8 @@
 	}
 	let { accountId, from, to, checkManual = false }: Props = $props();
 
-	let manual = $state<BankImportResponse[]>([]);
+	/** `null` : la lecture n'a pas encore répondu. */
+	let manual = $state<BankImportResponse[] | null>(null);
 	let manualUnknown = $state(false);
 	let years = $state<FiscalYearResponse[]>([]);
 	const left = $derived(fiscalYearsLeftBy(years, from, to));
@@ -47,7 +48,7 @@
 	});
 </script>
 
-{#if manual.length > 0}
+{#if manual && manual.length > 0}
 	<div
 		class="mt-4 rounded border border-warning bg-warning-soft p-3 text-sm"
 		role="status"
@@ -80,6 +81,10 @@
 			'Kesh n’a pas pu vérifier si cette période est déjà saisie à la main.',
 		)}
 	</p>
+{:else if checkManual && manual === null}
+	<p class="mt-4 text-sm text-text-muted" role="status" data-testid="statement-notice-manual-checking">
+		{i18nMsg('bank-import-warnings-manual-overlap-checking', 'Vérification de la période…')}
+	</p>
 {/if}
 {#if left}
 	<p
@@ -89,7 +94,7 @@
 	>
 		{i18nMsg(
 			'bank-import-warnings-outside-fiscal-years',
-			'Vérifiez les dates : le relevé va du { $from } au { $to }, hors des exercices de la société (du { $first } au { $last }).',
+			'Vérifiez les dates : le relevé va du { $from } au { $to }, hors, en tout ou en partie, des exercices de la société (du { $first } au { $last }).',
 			{
 				from: formatSwissDate(from),
 				to: formatSwissDate(to),

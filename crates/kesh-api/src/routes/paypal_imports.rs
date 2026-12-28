@@ -58,6 +58,7 @@ use crate::routes::provider_imports::{
     ProviderGroup, ProviderLine, TXID_COLUMN_MAX_CHARS, audit_list, bounded, import_lines,
     load_balances, parse_form, truncate_chars,
 };
+use crate::util::hors_du_fil;
 
 /// Suffixe de l'identifiant de la transaction des **frais** d'une ligne
 /// PayPal : `<id>:FEE`, défini avec le classement PayPal qui le lit (Story
@@ -410,7 +411,12 @@ pub async fn create(
     )
     .await?;
 
-    let csv = parse_paypal_csv(&form.file_bytes).map_err(csv_error)?;
+    let octets = form.file_bytes.clone();
+    let csv = hors_du_fil("fichier PayPal : analyse", move || {
+        parse_paypal_csv(&octets)
+    })
+    .await?
+    .map_err(csv_error)?;
     check_transaction_id_lengths(&csv.rows).map_err(csv_error)?;
     let ventilation = ventilate(&csv.rows);
 

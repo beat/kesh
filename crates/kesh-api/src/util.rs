@@ -365,12 +365,23 @@ mod tests {
     #[test]
     fn les_imports_analysent_hors_du_fil() {
         let appel = regex::Regex::new(
-            r"\b(parse_camt053|parse_csv_collect|legacy_0173_aliases|decode_spc_from_\w+)\(",
+            r"\b(parse_camt053|parse_csv_collect|legacy_0173_aliases|parse_(?:paypal|stripe_payout|wise)_csv|decode_spc_from_\w+)\(",
         )
         .unwrap();
         for (nom, source, attendus) in [
             ("bank_imports", include_str!("routes/bank_imports.rs"), 3),
             ("inbox_import", include_str!("inbox_import.rs"), 2),
+            (
+                "paypal_imports",
+                include_str!("routes/paypal_imports.rs"),
+                1,
+            ),
+            (
+                "stripe_imports",
+                include_str!("routes/stripe_imports.rs"),
+                1,
+            ),
+            ("wise_imports", include_str!("routes/wise_imports.rs"), 1),
         ] {
             let production = code(source);
             let mut vus = 0;

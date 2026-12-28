@@ -61,6 +61,7 @@ use crate::routes::provider_imports::{
     NAME_MAX_CHARS, PROVIDER_TYPE_MAX_CHARS, ProviderGroup, ProviderLine, TXID_COLUMN_MAX_CHARS,
     audit_list, import_lines, load_balances, truncate_chars,
 };
+use crate::util::hors_du_fil;
 
 /// Longueur maximale d'un identifiant (transaction de solde, versement) admis
 /// à l'import : l'identifiant des frais (`<id>:FEE`) doit tenir dans la colonne
@@ -393,7 +394,12 @@ pub async fn create(
     )
     .await?;
 
-    let csv = parse_stripe_payout_csv(&form.file_bytes).map_err(csv_error)?;
+    let octets = form.file_bytes.clone();
+    let csv = hors_du_fil("fichier Stripe : analyse", move || {
+        parse_stripe_payout_csv(&octets)
+    })
+    .await?
+    .map_err(csv_error)?;
     check_id_lengths(&csv.rows).map_err(csv_error)?;
 
     let (by_currency, payouts) = groups_by_currency(&csv.rows);

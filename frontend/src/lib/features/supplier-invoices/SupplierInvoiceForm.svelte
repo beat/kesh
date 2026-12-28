@@ -618,12 +618,12 @@
 	 */
 	const expectedAmountProblem = $derived(qrLocked ? null : amountEntryProblem(fExpectedAmount.trim()));
 
-	/** Story v017-4b (#853) — l'échéance précède la date : signalée en direct. */
 	/** #857 — la date suit de loin l'import du document : signalée, sans bloquer. */
 	const importedAt = $derived(document?.createdAt ?? null);
 	const dateAfterImport = $derived(
 		!dateToVerify && importedAt !== null && invoiceDateLongAfterImport(fInvoiceDate, importedAt),
 	);
+	/** Story v017-4b (#853) — l'échéance précède la date : signalée en direct. */
 	const dueBefore = $derived(dueBeforeInvoiceDate(fInvoiceDate, fDueDate));
 	/** Le refus serveur de l'échéance, affiché au même endroit (effacé à la saisie). */
 	let dueServerError = $state('');

@@ -91,6 +91,17 @@ describe('StatementPeriodNotices', () => {
 		expect(queryByTestId('statement-notice-outside-years')).toBeNull();
 	});
 
+	it('dit que la vérification est en cours, puis se tait si rien n’est saisi à la main', async () => {
+		let repondre!: (v: unknown) => void;
+		vi.mocked(listBankImports).mockReturnValue(new Promise((r) => (repondre = r)) as never);
+		const { getByTestId, container } = monter();
+		expect(getByTestId('statement-notice-manual-checking').textContent?.trim()).toBe(
+			'Vérification de la période…',
+		);
+		repondre({ items: [], total: 0 });
+		await vi.waitFor(() => expect(container.querySelector('[data-testid]')).toBeNull());
+	});
+
 	it('dit que la vérification n’a pas pu se faire', async () => {
 		vi.mocked(listBankImports).mockRejectedValue(new Error('panne'));
 		expect(await monter().findByTestId('statement-notice-manual-unknown')).toBeTruthy();
@@ -101,7 +112,7 @@ describe('StatementPeriodNotices', () => {
 			'statement-notice-outside-years',
 		);
 		expect(avis.textContent?.trim()).toBe(
-			'Vérifiez les dates : le relevé va du 01.03.1026 au 31.03.1026, hors des exercices de la société (du 01.01.2026 au 31.12.2026).',
+			'Vérifiez les dates : le relevé va du 01.03.1026 au 31.03.1026, hors, en tout ou en partie, des exercices de la société (du 01.01.2026 au 31.12.2026).',
 		);
 	});
 
