@@ -21,7 +21,9 @@
 //! exige donc un statut au [`APPELANTS_REGLEMENT`], diff dans les deux sens. De
 //! même (Story 48-14, #1255) : l'aide qui défait le lien d'un règlement groupé,
 //! `unlink_group_transaction_in_tx`, n'a pour appelants que ceux de
-//! [`APPELANTS_LIEN_GROUPE`], chacun après son `ensure_open_in_tx`.
+//! [`APPELANTS_LIEN_GROUPE`], chacun après son `ensure_open_in_tx`. Et les aides
+//! qui écrivent le lien d'une transaction (#1515, #1516) n'ont pour appelants que
+//! ceux d'[`APPELANTS_DU_LIEN`], chacun avec l'endroit où il refuse le compte clos.
 //!
 //! Troisième inventaire, **la fenêtre de la clôture** (Story 29-4a, #651,
 //! AC5) : l'ensemble clos des fonctions qui portent une garde non
@@ -631,7 +633,7 @@ fn every_bank_account_writer_is_classified() {
     // bank_imports », dans des fonctions déjà classées ; aucun écrivain neuf.
     // #1515, #1516 : 52 → 48 — l'éclatement, le geste manuel et l'éclatement
     // unitaire passent par `mark_reconciled_in_tx`, et les deux rattachements
-    // partagent `write_link` ; aucun écrivain neuf.
+    // partagent `write_link` ; aucun écrivain neuf, appelants à [`APPELANTS_DU_LIEN`].
     assert_eq!(sites.len(), 48, "sites vus :\n{}", detail.join("\n"));
 }
 
@@ -662,6 +664,305 @@ fn every_invoice_settlement_creator_is_classified() {
     );
     // Story 43-1a (#823) : 3 → 4, le règlement groupé client.
     assert_eq!(couples.len(), 4, "quatre créateurs de règlement connus");
+}
+
+/// Un appelant d'une aide qui écrit le lien d'une transaction à son écriture, et
+/// l'endroit où son chemin refuse un compte clos.
+struct AppelantDuLien {
+    /// L'appel cherché, parenthèse comprise.
+    aide: &'static str,
+    /// `(fichier, fonction)`.
+    appelant: (&'static str, &'static str),
+    /// `(fichier, fonction, jeton)` : le jeton doit figurer dans cette fonction.
+    controle: (&'static str, &'static str, &'static str),
+}
+
+/// #1515, #1516 — ces aides portent l'`UPDATE bank_transactions` à la place de leurs
+/// appelants, que le registre des écrivains ne voit donc plus. Ensemble clos : un
+/// appelant de plus s'inscrit ici, avec son contrôle du compte clos.
+const APPELANTS_DU_LIEN: &[AppelantDuLien] = &[
+    // Le lot : pré-vol R1 de `post_accept`.
+    AppelantDuLien {
+        aide: "link_for_proposal(",
+        appelant: ("kesh-api/src/routes/reconciliation.rs", "accept_one_split"),
+        controle: (
+            "kesh-api/src/routes/reconciliation.rs",
+            "post_accept",
+            ".is_closed()",
+        ),
+    },
+    AppelantDuLien {
+        aide: "link_for_proposal(",
+        appelant: ("kesh-api/src/routes/reconciliation.rs", "accept_one_rule"),
+        controle: (
+            "kesh-api/src/routes/reconciliation.rs",
+            "post_accept",
+            ".is_closed()",
+        ),
+    },
+    AppelantDuLien {
+        aide: "link_for_proposal(",
+        appelant: (
+            "kesh-api/src/routes/reconciliation_vat.rs",
+            "accept_one_vat_liability",
+        ),
+        controle: (
+            "kesh-api/src/routes/reconciliation.rs",
+            "post_accept",
+            ".is_closed()",
+        ),
+    },
+    AppelantDuLien {
+        aide: "mark_reconciled_in_tx(",
+        appelant: ("kesh-api/src/routes/reconciliation.rs", "link_for_proposal"),
+        controle: (
+            "kesh-api/src/routes/reconciliation.rs",
+            "post_accept",
+            ".is_closed()",
+        ),
+    },
+    // Le geste manuel et l'éclatement unitaire : pré-vols R3 et R4.
+    AppelantDuLien {
+        aide: "mark_reconciled_in_tx(",
+        appelant: ("kesh-api/src/routes/reconciliation.rs", "post_manual_once"),
+        controle: (
+            "kesh-api/src/routes/reconciliation.rs",
+            "post_manual",
+            ".is_closed()",
+        ),
+    },
+    AppelantDuLien {
+        aide: "mark_reconciled_in_tx(",
+        appelant: ("kesh-api/src/routes/reconciliation.rs", "post_split_once"),
+        controle: (
+            "kesh-api/src/routes/reconciliation.rs",
+            "post_split",
+            ".is_closed()",
+        ),
+    },
+    // Les prestataires : compte relu sous les verrous du lot, par `rejudge`.
+    AppelantDuLien {
+        aide: "mark_reconciled_in_tx(",
+        appelant: ("kesh-api/src/routes/provider_accept.rs", "mark_reconciled"),
+        controle: (
+            "kesh-api/src/routes/provider_accept.rs",
+            "rejudge",
+            ".is_closed()",
+        ),
+    },
+    AppelantDuLien {
+        aide: "mark_reconciled(",
+        appelant: ("kesh-api/src/routes/provider_accept.rs", "accept_fee"),
+        controle: (
+            "kesh-api/src/routes/provider_accept.rs",
+            "rejudge",
+            ".is_closed()",
+        ),
+    },
+    AppelantDuLien {
+        aide: "mark_reconciled(",
+        appelant: ("kesh-api/src/routes/provider_accept.rs", "accept_rule"),
+        controle: (
+            "kesh-api/src/routes/provider_accept.rs",
+            "rejudge",
+            ".is_closed()",
+        ),
+    },
+    AppelantDuLien {
+        aide: "mark_reconciled(",
+        appelant: (
+            "kesh-api/src/routes/provider_accept.rs",
+            "accept_withdrawal",
+        ),
+        controle: (
+            "kesh-api/src/routes/provider_accept.rs",
+            "rejudge",
+            ".is_closed()",
+        ),
+    },
+    AppelantDuLien {
+        aide: "mark_reconciled(",
+        appelant: (
+            "kesh-api/src/routes/provider_accept.rs",
+            "accept_conversion",
+        ),
+        controle: (
+            "kesh-api/src/routes/provider_accept.rs",
+            "rejudge",
+            ".is_closed()",
+        ),
+    },
+    AppelantDuLien {
+        aide: "mark_reconciled(",
+        appelant: ("kesh-api/src/routes/wise.rs", "accept_card_group"),
+        controle: (
+            "kesh-api/src/routes/provider_accept.rs",
+            "rejudge",
+            ".is_closed()",
+        ),
+    },
+    AppelantDuLien {
+        aide: "mark_reconciled(",
+        appelant: ("kesh-api/src/routes/stripe.rs", "accept_payout"),
+        controle: (
+            "kesh-api/src/routes/provider_accept.rs",
+            "rejudge",
+            ".is_closed()",
+        ),
+    },
+    // Les rattachements : étape 4.3, dans l'appelant lui-même.
+    AppelantDuLien {
+        aide: "write_link(",
+        appelant: (
+            "kesh-db/src/repositories/reconciliation_link.rs",
+            "link_in_tx",
+        ),
+        controle: (
+            "kesh-db/src/repositories/reconciliation_link.rs",
+            "link_in_tx",
+            "bank_accounts::ensure_open_in_tx(",
+        ),
+    },
+    AppelantDuLien {
+        aide: "write_link(",
+        appelant: (
+            "kesh-db/src/repositories/reconciliation_link.rs",
+            "link_entry_in_tx",
+        ),
+        controle: (
+            "kesh-db/src/repositories/reconciliation_link.rs",
+            "link_entry_in_tx",
+            "bank_accounts::ensure_open_in_tx(",
+        ),
+    },
+];
+
+/// Les fautes de cet inventaire : appelant non inscrit, inscrit sans appel, ou
+/// contrôle introuvable. Rend aussi le nombre d'appelants vus (anti-muet).
+///
+/// **Angles morts assumés** : le jeton du contrôle est cherché dans le corps de la
+/// fonction nommée, non son rang ni son exécution (`bank_accounts_closed_e2e.rs`
+/// l'éprouve) ; un `use … as alias` ou une référence sans parenthèse n'est pas vu.
+fn fautes_des_appelants_du_lien_unitaire(
+    sources: &[(String, String)],
+    attendus: &[AppelantDuLien],
+) -> (Vec<String>, usize) {
+    let aides: BTreeSet<&str> = attendus.iter().map(|a| a.aide).collect();
+    let mut vus = BTreeSet::new();
+    let mut controles = BTreeSet::new();
+    for (fichier, source) in sources {
+        let (_, masque) = decouper(source);
+        let tests = blocs_de_test(&masque);
+        let fns = fonctions(&masque);
+        for aide in &aides {
+            for (p, _) in masque.match_indices(aide) {
+                let avant = &masque[..p];
+                if avant.ends_with(|c: char| c.is_alphanumeric() || c == '_')
+                    || avant.trim_end().ends_with("fn")
+                    || tests.iter().any(|(de, a)| p >= *de && p <= *a)
+                {
+                    continue;
+                }
+                let nom = fonction_englobante(&fns, p)
+                    .map_or("<hors fonction>".to_string(), |(nom, _, _)| nom.clone());
+                vus.insert((aide.to_string(), fichier.clone(), nom));
+            }
+        }
+        for a in attendus {
+            let (f, n, jeton) = a.controle;
+            if f == fichier
+                && fns
+                    .iter()
+                    .any(|(nom, de, fin)| nom == n && masque[*de..*fin].contains(jeton))
+            {
+                controles.insert(a.controle);
+            }
+        }
+    }
+    let classes: BTreeSet<(String, String, String)> = attendus
+        .iter()
+        .map(|a| {
+            let (f, n) = a.appelant;
+            (a.aide.to_string(), f.to_string(), n.to_string())
+        })
+        .collect();
+    let mut fautes = Vec::new();
+    for (aide, f, n) in vus.difference(&classes) {
+        fautes.push(format!("{f}::{n} : appelant de {aide} non inscrit"));
+    }
+    for (aide, f, n) in classes.difference(&vus) {
+        fautes.push(format!("{f}::{n} : inscrit sans appel de {aide}"));
+    }
+    for a in attendus {
+        if !controles.contains(&a.controle) {
+            let ((_, appelant), (f, n, jeton)) = (a.appelant, a.controle);
+            fautes.push(format!("{appelant} : contrôle {jeton} absent de {f}::{n}"));
+        }
+    }
+    (fautes, vus.len())
+}
+
+/// #1515, #1516 — chaque appelant d'une aide de lien est inscrit, et le contrôle du
+/// compte clos qu'il nomme existe.
+#[test]
+fn every_transaction_link_caller_is_classified_and_guarded() {
+    let (fautes, vus) = fautes_des_appelants_du_lien_unitaire(&sources_lues(), APPELANTS_DU_LIEN);
+    assert!(
+        fautes.is_empty(),
+        "⛔ lien d'une transaction : un compte clos doit être refusé avant lui \
+         (APPELANTS_DU_LIEN) :\n{}",
+        fautes.join("\n")
+    );
+    assert_eq!(vus, 15, "anti-muet : quinze appelants connus");
+}
+
+/// Sonde synthétique : un appelant de plus, un appel retiré et un contrôle retiré
+/// rougissent ; la définition, un commentaire, un test et une homonyme ne comptent pas.
+#[test]
+fn the_transaction_link_caller_inventory_reports_each_fault_on_built_cases() {
+    const FICHIER: &str = "kesh-db/src/repositories/reconciliation_link.rs";
+    let attendus = [AppelantDuLien {
+        aide: "write_link(",
+        appelant: (FICHIER, "link_in_tx"),
+        controle: (FICHIER, "link_in_tx", "bank_accounts::ensure_open_in_tx("),
+    }];
+    let base = "async fn write_link(tx: T) -> R {\n// write_link( — commentaire\n}\n\
+                pub async fn link_in_tx() {\n\
+                super::bank_accounts::ensure_open_in_tx(tx, c, b).await?;\n\
+                write_link(tx, c, t, e).await?;\n}\n\
+                fn autre() { rewrite_link(x); }\n\
+                #[cfg(test)]\nmod tests { fn t() { write_link(x); } }\n";
+    let jouer = |source: String| {
+        fautes_des_appelants_du_lien_unitaire(&[(FICHIER.to_string(), source)], &attendus).0
+    };
+    assert_eq!(jouer(base.to_string()), Vec::<String>::new(), "contrôle");
+    assert_eq!(
+        jouer(format!(
+            "{base}async fn sixieme_geste() {{ write_link(tx, c, t, e).await?; }}\n"
+        )),
+        vec![format!(
+            "{FICHIER}::sixieme_geste : appelant de write_link( non inscrit"
+        )],
+        "appelant de plus"
+    );
+    assert_eq!(
+        jouer(base.replace("write_link(tx, c, t, e).await?;", "")),
+        vec![format!(
+            "{FICHIER}::link_in_tx : inscrit sans appel de write_link("
+        )],
+        "appel retiré"
+    );
+    assert_eq!(
+        jouer(base.replace(
+            "super::bank_accounts::ensure_open_in_tx(tx, c, b).await?;",
+            ""
+        )),
+        vec![format!(
+            "link_in_tx : contrôle bank_accounts::ensure_open_in_tx( absent de \
+             {FICHIER}::link_in_tx"
+        )],
+        "contrôle retiré"
+    );
 }
 
 /// Story 48-14 (#1255, revue P1 E1/B1) — l'aide qui défait le lien d'un

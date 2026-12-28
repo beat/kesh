@@ -30,7 +30,7 @@ L'éclatement prend aussi `active_bank_ledger_for_proposal`, que la règle et la
 
 **Verrous et rejeu** : aucune aide n'ouvre ni ne conclut de transaction, et l'ordre des appels est celui d'avant. Seul l'exercice est verrouillé, à la même place. Un refus reste un `FailedProposal`.
 
-**Seul écart, au journal du serveur** : lors d'une panne de base, `site` désigne la ligne de l'aide. `context` nomme toujours l'appelant, sauf pour le compte de banque de l'éclatement, qui prend le contexte de l'aide partagée.
+**Seul écart, au journal du serveur** : lors d'une panne de base, `site` désigne la ligne de l'aide. `context` nomme toujours l'appelant, sauf pour le compte de banque de l'éclatement, qui prend le contexte de l'aide partagée. Au lien de l'éclatement, le champ `error` commence maintenant par « Erreur SQLx : ». La réponse est la même.
 
 **Laissé** : la garde du montant nul (huit lignes, deux fois).
 
@@ -38,7 +38,7 @@ L'éclatement prend aussi `active_bank_ledger_for_proposal`, que la règle et la
 
 - `post_manual_once` et `post_split_once` passent par `reconciliation::mark_reconciled_in_tx`, dont la requête est la leur. L'erreur de base reste `DbError::Sqlx` : un interblocage se reconnaît et se rejoue comme avant.
 - Les deux rattachements (à un règlement, à une écriture) partagent `reconciliation_link::write_link`.
-- `bank_account_closed_inventory` : 52 → 48 sites ; les nouveaux appelants et leur pré-vol y sont nommés.
+- `bank_account_closed_inventory` : 52 → 48 sites ; un inventaire clos (`APPELANTS_DU_LIEN`) y nomme les quinze appelants des aides de lien, prestataires compris, et l'endroit où chacun refuse un compte clos.
 
 ## § 3 — #1517 : les imports
 
@@ -74,6 +74,7 @@ Articles et factures refusent en `400` avec les mêmes messages : `routes::limit
 - **Le même échec avant et après**, étranger à ce lot : `arrondi_centime_garde`, famille 1, compte 14 précisions au lieu de 12 dans `kesh-report/src/pdf.rs`. À recompter sur la branche de l'epic.
 - **Complément**, vert : 111 sur 111 (registre de l'audit, noms de fichiers, montant minimum, articles, exports, acteur des clés d'API).
 - **Écran** : 81 sur 81 (six fichiers : `/health`, page racine, bandeau, session, clés de traduction) ; `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert.
+- **Après la relecture** (essais et commentaires seulement), vert : 18 sur 18 (inventaires du compte clos, import CSV forcé, doublons CAMT) ; écran 21 sur 21 (page racine, `/health`).
 - **Non joués** : clippy, E2E, gate complet. L'égalité des requêtes et des refus tient aussi à la relecture du diff : une panne de base au milieu de chaque étape n'a pas d'essai propre.
 
 ## Notes de version

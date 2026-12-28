@@ -156,6 +156,12 @@ describe('layout racine — abonnement du suivi d’activité (Story v0172-sessi
 			// #2069 : la politique revient à 12 même si une assertion a échoué.
 			const { passwordPolicy } = await import('$lib/shared/utils/password-policy.svelte');
 			passwordPolicy.setPasswordMinLength(12);
+			featureFlags.setRememberDeviceEnabled(false);
+			featureFlags.setForgotPasswordEnabled(false);
+			featureFlags.setSmtpConfigured(false);
+			// L'état dégradé (503) ne passe pas à l'essai suivant.
+			const { apiHealth } = await import('$lib/shared/utils/api-health.svelte');
+			apiHealth.clearDegraded();
 		});
 		for (const [nom, valeur] of [
 			['champ absent du simulacre', undefined],
@@ -174,7 +180,8 @@ describe('layout racine — abonnement du suivi d’activité (Story v0172-sessi
 			['200', true, 200],
 			['503', false, 503],
 		] as const) {
-			it(`/health ${nom} : passwordMinLength du corps → store`, async () => {
+			it(`/health ${nom} : les cinq réglages du corps → stores (#1513)`, async () => {
+				const { appVersion } = await import('$lib/shared/utils/app-version.svelte');
 				const { passwordPolicy } = await import('$lib/shared/utils/password-policy.svelte');
 				passwordPolicy.setPasswordMinLength(12);
 				vi.stubGlobal(
@@ -182,11 +189,26 @@ describe('layout racine — abonnement du suivi d’activité (Story v0172-sessi
 					vi.fn().mockResolvedValue({
 						ok,
 						status,
-						json: () => Promise.resolve({ db: ok, passwordMinLength: 8 }),
+						json: () =>
+							Promise.resolve({
+								db: ok,
+								version: `9.8.${status}`,
+								rememberDeviceEnabled: true,
+								forgotPasswordEnabled: true,
+								smtpConfigured: true,
+								passwordMinLength: 8,
+							}),
 					}),
 				);
+				featureFlags.setRememberDeviceEnabled(false);
+				featureFlags.setForgotPasswordEnabled(false);
+				featureFlags.setSmtpConfigured(false);
 				render(Layout, { props: { children } });
 				await vi.waitFor(() => expect(passwordPolicy.passwordMinLength).toBe(8));
+				expect(appVersion.value).toBe(`9.8.${status}`);
+				expect(featureFlags.rememberDeviceEnabled).toBe(true);
+				expect(featureFlags.forgotPasswordEnabled).toBe(true);
+				expect(featureFlags.smtpConfigured).toBe(true);
 			});
 		}
 		it('un nombre ⇒ l’avis est rendu, son bouton appelle stayActive', async () => {

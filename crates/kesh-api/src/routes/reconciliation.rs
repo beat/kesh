@@ -3378,8 +3378,9 @@ async fn accept_one_invoice(
     invoice_id: i64,
     batch_size: i64,
 ) -> Result<AcceptedProposal, FailedProposal> {
-    // Le `context` du journal d'une panne de base (Story 108-1) ; l'étape est
-    // donnée par l'emplacement de l'appel (`#[track_caller]`).
+    // Le `context` du journal d'une panne de base (Story 108-1) ; `site` y désigne
+    // l'appel (`#[track_caller]`), ou l'aide pour les étapes 2 et 4
+    // (`pending_for_proposal`).
     const CONTEXTE: &str = "accept_one_invoice";
     // Step 2 — recharger BankTransaction INSIDE le lock (C2 Pass 1
     // TOCTOU fix). Le snapshot `tx_map` pré-lock peut être caduc si un
