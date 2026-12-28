@@ -5,8 +5,8 @@
 	// P17 (reset dates on FY change), P19 (loading indicator), P20 (race guard).
 
 	import { untrack } from 'svelte';
-	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { navigating, page } from '$app/state';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
@@ -1320,6 +1320,29 @@
 			selectTab(tabs[nextIndex].id, true);
 			const btn = document.getElementById(`reports-tab-${tabs[nextIndex].id}`);
 			btn?.focus();
+	// #1732 — après l'effet de l'adresse, qui applique d'abord celle où la navigation a mené.
+	$effect(() => {
+		if (navigating.type !== null) return;
+		untrack(() => {
+			const waiting = urlAfterNavigation;
+			urlAfterNavigation = null;
+			if (waiting) writeUrlAtResponse(waiting.tab, waiting.requestKey);
+		});
+	});
+
+	// #1716 — *Rapports* du menu (`/reports`, sans recherche), le Bilan de cette adresse déjà affiché : le lien
+	// empilerait une entrée que la page rendrait aussitôt égale à la précédente, et le premier *Retour* ne
+	// quitterait pas la page. Il est annulé, et l'adresse nue appliquée sur place, comme à une arrivée ; dans
+	// une micro-tâche, la navigation annulée une fois rendue.
+	beforeNavigate((navigation) => {
+		const to = navigation.to?.url;
+		if (navigation.type !== 'link' || !to || to.pathname !== page.url.pathname) return;
+		if (to.search !== '' || to.hash !== '') return;
+		if (activeTab !== 'balance-sheet' || page.url.search !== `?${urlForTab('balance-sheet')}`) return;
+		navigation.cancel();
+		queueMicrotask(() => applyUrl(new URLSearchParams()));
+	});
+
 		}
 	}
 

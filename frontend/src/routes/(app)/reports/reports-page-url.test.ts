@@ -38,10 +38,15 @@ const m = vi.hoisted(() => ({
 	notifyError: vi.fn(),
 	listProjects: vi.fn(async () => [] as unknown[]),
 	goto: vi.fn(),
+	/** Les gardes `beforeNavigate` de la page montée. */
+	avantNavigation: [] as ((n: unknown) => void)[],
 }));
 
 vi.mock('$app/state', () => ({ page: pageState, navigating: navigatingState }));
-vi.mock('$app/navigation', () => ({ goto: m.goto }));
+vi.mock('$app/navigation', () => ({
+	goto: m.goto,
+	beforeNavigate: (garde: (n: unknown) => void) => m.avantNavigation.push(garde),
+}));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{ \$(\w+) \}/g, (_m, k) => String(args[k])) : fallback,
@@ -79,12 +84,12 @@ vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
 });
 
 import { authState } from '$lib/app/stores/auth.svelte';
+import { reportPart } from '$lib/features/reports/reports-url';
 import Page from './+page.svelte';
 
 const FY25 = { id: 1, companyId: 7, name: 'Exercice 2025', startDate: '2025-01-01', endDate: '2025-12-31', status: 'Open', multiCurrency: false };
 const FY26 = { id: 2, companyId: 7, name: 'Exercice 2026', startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open', multiCurrency: false };
 // `data.fiscalYears[0]` est l'exercice par défaut : 2026 en tête, comme l'API (le plus récent d'abord).
-import { reportPart } from '$lib/features/reports/reports-url';
 const data = { fiscalYears: [FY26, FY25], companyName: 'Test SA', companyId: 7 } as never;
 
 const URL_BILAN_26 = 'tab=balance-sheet&fy=2&from=2026-01-01&to=2026-12-31';
@@ -143,6 +148,8 @@ async function monter(href = '/reports') {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	m.avantNavigation.length = 0;
+	navigatingState.type = null;
 	localStorage.clear();
 	m.getBalanceSheet.mockImplementation(async (q: ReportQuery) => bilan(q));
 	m.getIncomeStatement.mockImplementation(async (q: ReportQuery) => resultat(q));
@@ -207,13 +214,6 @@ describe('arrivée, rechargement, lien partagé (AC-4, AC-5, D16)', () => {
 		expect(rechercheCourante()).toBe('tab=balance-sheet&fy=2&from=2026-01-01&to=2026-06-30' + PRES);
 	});
 
-	it('balance âgée par son adresse : chargée, 1 requête, 0 goto (AC-7)', async () => {
-		const r = await monter('/reports?tab=aged-receivables');
-		expect(appels(m.getAgedReceivables)).toBe(1);
-		expect(m.goto).not.toHaveBeenCalled();
-		expect(r.queryByRole('button', { name: 'Générer' })).toBeNull();
-	});
-});
 	it('#1734 — les onglets de l’écran, dans l’ordre de REPORT_TABS', async () => {
 		const r = await monter('/reports');
 		expect(r.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual([
@@ -228,6 +228,13 @@ describe('arrivée, rechargement, lien partagé (AC-4, AC-5, D16)', () => {
 		]);
 	});
 
+	it('balance âgée par son adresse : chargée, 1 requête, 0 goto (AC-7)', async () => {
+		const r = await monter('/reports?tab=aged-receivables');
+		expect(appels(m.getAgedReceivables)).toBe(1);
+		expect(m.goto).not.toHaveBeenCalled();
+		expect(r.queryByRole('button', { name: 'Générer' })).toBeNull();
+	});
+});
 
 describe('Retour et Suivant (AC-1, AC-2, AC-13)', () => {
 	it('AC-1 — Retour après un lien de compte : le Bilan, sans requête ; Suivant : le grand livre, sans requête', async () => {
@@ -2030,5 +2037,64 @@ describe('Story 119-5 (#1719) — le rapport reste à l’écran, grisé, pendan
 		await tick();
 		await pause();
 		expect(centrees).toEqual(['2', '900', '2']);
+	});
+});
+
+// =====================================================================================================
+// Epic de solde, lot 2A — historique (#1716, #1723), geste du pointeur sur un onglet (#1720, #1722),
+// adresse écrite pendant une navigation (#1732).
+// =====================================================================================================
+
+/** Un clic sur un lien : la page peut l'annuler (`beforeNavigate`) ; sinon il empile une entrée. */
+function cliquerLien(href: string): void {
+	let annule = false;
+	const url = new URL(href, pageState.url);
+	for (const garde of m.avantNavigation) {
+		garde({ type: 'link', willUnload: false, from: { url: pageState.url }, to: { url }, cancel: () => (annule = true) });
+	}
+	if (!annule) naviguer(href);
+}
+
+describe('#1716 — *Rapports* du menu, le Bilan affiché', () => {
+	it('le Bilan de cette adresse déjà affiché : aucune entrée d’historique, aucune requête', async () => {
+		const r = await monter('/reports');
+		cliquerLien('/reports');
+		await tick();
+		await pause();
+		expect(historique.entrees).toHaveLength(1);
+		expect(rechercheCourante()).toBe(URL_BILAN_26_P);
+		expect(appels(m.getBalanceSheet)).toBe(1);
+		expect(onglet(r, 'Bilan').getAttribute('aria-selected')).toBe('true');
+	});
+
+	it('le Bilan en erreur : le clic le redemande, sans entrée', async () => {
+		m.getBalanceSheet.mockImplementationOnce(async () => {
+			throw new Error('réseau');
+		});
+		const r = await monter('/reports');
+		await r.findByRole('alert');
+		cliquerLien('/reports');
+		await tick();
+		await pause();
+		expect(appels(m.getBalanceSheet)).toBe(2);
+		expect(r.queryByRole('alert')).toBeNull();
+		expect(historique.entrees).toHaveLength(1);
+	});
+
+	it.each([
+		['un autre onglet affiché : le lien', '/reports'],
+		['un lien qui porte sa recherche', '/reports?tab=aged-receivables'],
+		['un lien vers une autre page', '/journal-entries'],
+	])('%s empile son entrée (contre-preuve)', async (_nom, href) => {
+		const r = await monter('/reports');
+		if (href === '/reports') {
+			await fireEvent.click(onglet(r, 'Compte de résultat'));
+			await pause();
+		}
+		const avant = historique.entrees.length;
+		cliquerLien(href);
+		await tick();
+		await pause();
+		expect(historique.entrees).toHaveLength(avant + 1);
 	});
 });

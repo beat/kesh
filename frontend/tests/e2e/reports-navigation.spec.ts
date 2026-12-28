@@ -127,6 +127,25 @@ test('AC-2, AC-22 — clic sur un onglet : une étape d’historique, chargé un
 	expect(n['income-statement']).toBe(1);
 });
 
+test('#1716 — Rapports du menu, le Bilan affiché : aucune étape d’historique, un seul Retour quitte la page', async ({ page }) => {
+	await login(page);
+	const n = compter(page);
+	const menu = page.getByTestId('nav-link-reports');
+	await page.getByTestId('nav-group-mensuel-toggle').click();
+	await menu.click();
+	await expect(page).toHaveURL(/tab=balance-sheet&fy=\d+&from=/);
+	await expect(page.getByTestId('report-period-heading')).toBeVisible({ timeout: 10000 });
+	const avant = await page.evaluate(() => history.length);
+	const adresse = page.url();
+	await menu.click();
+	await expect(page).toHaveURL(adresse);
+	await ongletActif(page, 'balance-sheet');
+	expect(await page.evaluate(() => history.length)).toBe(avant);
+	expect(n['balance-sheet']).toBe(1);
+	await page.goBack();
+	await expect(page).toHaveURL('/');
+});
+
 test('AC-3, AC-20 — dates changées puis quittées : une requête, l’adresse remplacée ; Entrée de même', async ({ page }) => {
 	await login(page);
 	const n = compter(page);
