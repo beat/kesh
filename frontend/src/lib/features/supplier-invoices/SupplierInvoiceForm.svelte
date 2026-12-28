@@ -42,6 +42,7 @@
   sous le champ nommé par `details.field`, les autres en tête (AC16).
 -->
 <script lang="ts">
+	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { notifySuccess, notifyError, notifyWarning } from '$lib/shared/utils/notify';
 	import { isApiError } from '$lib/shared/utils/api-error';
@@ -65,6 +66,7 @@
 		describeSubmitError,
 		dueBeforeInvoiceDate,
 		dueBeforeInvoiceDateMessage,
+		invoiceDateLongAfterImport,
 		emptyLine,
 		firstLineNotInCentimes,
 		firstLineUnitPriceProblem,
@@ -143,7 +145,10 @@
 		| 'creditorPostalCode'
 		| 'creditorTown'
 		| 'creditorCountry'
-	>;
+	> & {
+		/** #857 — l'import du document ; absent à l'édition, où la date n'est plus jugée. */
+		createdAt?: string;
+	};
 
 	interface Props {
 		/** Fournisseurs de la liste déroulante ; un fournisseur retenu ou créé y est ajouté. */
@@ -614,6 +619,11 @@
 	const expectedAmountProblem = $derived(qrLocked ? null : amountEntryProblem(fExpectedAmount.trim()));
 
 	/** Story v017-4b (#853) — l'échéance précède la date : signalée en direct. */
+	/** #857 — la date suit de loin l'import du document : signalée, sans bloquer. */
+	const importedAt = $derived(document?.createdAt ?? null);
+	const dateAfterImport = $derived(
+		!dateToVerify && importedAt !== null && invoiceDateLongAfterImport(fInvoiceDate, importedAt),
+	);
 	const dueBefore = $derived(dueBeforeInvoiceDate(fInvoiceDate, fDueDate));
 	/** Le refus serveur de l'échéance, affiché au même endroit (effacé à la saisie). */
 	let dueServerError = $state('');
@@ -1392,7 +1402,11 @@
 				data-testid="supplier-invoice-date"
 				aria-required="true"
 				aria-invalid={dateError !== ''}
-				aria-describedby={dateToVerify ? 'supplier-invoice-date-to-verify' : undefined}
+				aria-describedby={dateToVerify
+					? 'supplier-invoice-date-to-verify'
+					: dateAfterImport
+						? 'supplier-invoice-date-after-import'
+						: undefined}
 				bind:value={fInvoiceDate}
 				oninput={() => {
 					dateError = '';
@@ -1433,6 +1447,20 @@
 					{i18nMsg(
 						'supplier-invoices-field-date-help',
 						'Date de la facture, telle qu’imprimée sur le document',
+					)}
+				</span>
+			{/if}
+			{#if dateAfterImport && importedAt !== null}
+				<span
+					id="supplier-invoice-date-after-import"
+					class="mt-1 block rounded border border-warning bg-warning/10 px-2 py-1 text-xs"
+					data-testid="supplier-invoice-date-after-import"
+					role="status"
+				>
+					{i18nMsg(
+						'supplier-invoices-date-after-import',
+						'Cette date suit de plus de sept jours l’import du document ({ $date }) : vérifiez-la sur le document.',
+						{ date: formatSwissDate(importedAt) },
 					)}
 				</span>
 			{/if}

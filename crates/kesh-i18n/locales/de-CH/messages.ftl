@@ -3853,6 +3853,7 @@ supplier-invoices-save-draft = Entwurf speichern
 supplier-invoices-field-date-help = Rechnungsdatum, wie auf dem Dokument gedruckt
 supplier-invoices-date-to-verify = Heutiges Datum vorgeschlagen: bitte auf dem Dokument prüfen.
 supplier-invoices-date-confirm = Das Datum stimmt
+supplier-invoices-date-after-import = Dieses Datum liegt mehr als sieben Tage nach dem Import des Dokuments ({ $date }): Prüfen Sie es auf dem Dokument.
 supplier-invoices-err-invoice-date = Geben Sie das Rechnungsdatum ein, wie es auf dem Dokument gedruckt ist.
 supplier-invoices-err-stale = Diese Rechnung wurde inzwischen geändert: Laden Sie die Seite neu und nehmen Sie Ihre Korrektur erneut vor.
 supplier-invoices-unvalidate-batch-warning = Diese Rechnung ist im Zahlungsstapel Nr. { $batch } enthalten, bestätigt am { $date }.

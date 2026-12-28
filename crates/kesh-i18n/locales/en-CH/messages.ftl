@@ -3859,6 +3859,7 @@ supplier-invoices-save-draft = Save the draft
 supplier-invoices-field-date-help = Invoice date, as printed on the document
 supplier-invoices-date-to-verify = Today’s date proposed: check it against the document.
 supplier-invoices-date-confirm = This is the right date
+supplier-invoices-date-after-import = This date is more than seven days after the document was imported ({ $date }): check it on the document.
 supplier-invoices-err-invoice-date = Enter the invoice date, as printed on the document.
 supplier-invoices-err-stale = This invoice has been changed in the meantime: reload the page, then redo your correction.
 supplier-invoices-unvalidate-batch-warning = This invoice is part of payment batch no. { $batch }, confirmed on { $date }.

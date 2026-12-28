@@ -19,10 +19,12 @@ import {
 import { codeSansImpotPrealable, type ProvenanceDuCode } from '$lib/features/vat-codes/vat-code-select';
 import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 import { totauxAchat, type FormeAchat, type LigneMiroir } from './purchase-totals';
-import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
+import { addDaysIso, formatExactAmount } from '$lib/features/invoices/invoice-helpers';
 import { formatSwissDate } from '$lib/features/reports/reports.api';
 import { isApiError } from '$lib/shared/utils/api-error';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { todayInZurich } from '$lib/shared/utils/local-date';
+import { instantDuServeur } from '$lib/shared/utils/swiss-date';
 import {
 	normalizeIban,
 	qrIbanHasValidQrIid,
@@ -493,6 +495,20 @@ export function linesForServer(
 export function dueBeforeInvoiceDate(invoiceDate: string, dueDate: string): boolean {
 	if (!invoiceDate || !dueDate) return false;
 	return dueDate < invoiceDate;
+}
+
+/** Au-delà de ce délai après l'import du document, la date de la facture est signalée. */
+const JOURS_APRES_L_IMPORT = 7;
+
+/**
+ * Epic 125 (#857) — la date de facture est-elle bien postérieure à l'import du document
+ * (`createdAt`, horodatage du serveur) ? Une facture est datée avant d'être reçue : c'est
+ * le signe d'une date de saisie prise pour elle. Signalé, jamais refusé.
+ */
+export function invoiceDateLongAfterImport(invoiceDate: string, createdAt: string): boolean {
+	const importeLe = instantDuServeur(createdAt);
+	if (!importeLe || !/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate)) return false;
+	return invoiceDate > addDaysIso(todayInZurich(importeLe), JOURS_APRES_L_IMPORT);
 }
 
 /**

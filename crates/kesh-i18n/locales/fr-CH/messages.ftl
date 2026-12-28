@@ -3900,6 +3900,7 @@ supplier-invoices-save-draft = Enregistrer le brouillon
 supplier-invoices-field-date-help = Date de la facture, telle qu’imprimée sur le document
 supplier-invoices-date-to-verify = Date du jour proposée : vérifiez-la sur le document.
 supplier-invoices-date-confirm = C’est la bonne date
+supplier-invoices-date-after-import = Cette date suit de plus de sept jours l’import du document ({ $date }) : vérifiez-la sur le document.
 supplier-invoices-err-invoice-date = Saisissez la date de la facture, telle qu’imprimée sur le document.
 supplier-invoices-err-stale = Cette facture a été modifiée entre-temps : rechargez la page, puis refaites votre correction.
 # Story v017-4b, revue P1 (E-2 = A-1, E-4, E-6).

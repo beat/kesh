@@ -3854,6 +3854,7 @@ supplier-invoices-save-draft = Salva la bozza
 supplier-invoices-field-date-help = Data della fattura, come stampata sul documento
 supplier-invoices-date-to-verify = Data odierna proposta: verificatela sul documento.
 supplier-invoices-date-confirm = È la data giusta
+supplier-invoices-date-after-import = Questa data segue di oltre sette giorni l'importazione del documento ({ $date }): verificarla sul documento.
 supplier-invoices-err-invoice-date = Inserisci la data della fattura, come stampata sul documento.
 supplier-invoices-err-stale = Questa fattura è stata modificata nel frattempo: ricarica la pagina, poi rifai la correzione.
 supplier-invoices-unvalidate-batch-warning = Questa fattura figura nel lotto di pagamento n. { $batch }, confermato il { $date }.
