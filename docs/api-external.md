@@ -1505,7 +1505,7 @@ Le PDF d'une facture se **fige** au premier téléchargement après la validatio
 | État de la facture | Réponse avec `freeze=false` |
 |---|---|
 | PDF figé ou d'origine, quel que soit le statut | `200`, les mêmes octets que sans le paramètre |
-| Fichier perdu, altéré | `410 INVOICE_PDF_GONE`, `500` |
+| Fichier perdu, altéré | `410 INVOICE_PDF_GONE`, `409 INVOICE_PDF_INTEGRITY` |
 | Brouillon ou annulée, sans PDF | `400 INVOICE_NOT_VALIDATED` |
 | Validée, émise hors de Kesh, sans son original | `409 INVOICE_ORIGINAL_PDF_MISSING` |
 | Validée, pas encore figée | `409 INVOICE_PDF_NOT_FROZEN` |
@@ -1532,7 +1532,7 @@ curl -X PUT "$KESH_URL/api/v1/invoices/42/original-pdf" \
 - **Gels** : ceux d'une pièce jointe à l'écriture de vente. Pour joindre, seul le gel complet d'un compte de l'écriture refuse (`409 JOURNAL_ENTRY_DOCUMENT_FROZEN`, sa cause dans `details.cause`). Exercice clôturé, période verrouillée et décompte de TVA déposé le permettent.
 - **Ordre des refus** : facture inconnue (`404 NOT_FOUND`), brouillon, gel, puis — après le doublon — facture envoyée par e-mail depuis Kesh (`409 INVOICE_ORIGINAL_PDF_EMAILED`), autre PDF déjà présent sans `replace=true` (`409 INVOICE_ORIGINAL_PDF_DIFFERENT`), gel du remplacement, puis borne de 50 pièces (`409 JOURNAL_ENTRY_DOCUMENT_LIMIT`).
 - **`pdfOrigin`**, dans toute réponse qui rend la facture : `kesh` (le défaut) ou `external` (Kesh ne produit pas le PDF de cette facture : elle a été créée avec `external`, ou un PDF d'origine lui a été joint). `external` ne dit pas que le PDF est là : `pdfFrozenAt` à `null` veut dire qu'il manque. `pdfLanguage` d'un PDF d'origine est la langue du client au moment de joindre, Kesh ne lisant pas le fichier.
-- **Fichier perdu** : `GET /invoices/{id}/pdf` rend `410 INVOICE_PDF_GONE`. Restaurez le fichier, ou joignez de nouveau le même. `POST /invoices/{id}/pdf/refreeze` rend `409 INVOICE_ORIGINAL_PDF_MISSING` : un original ne se refait pas.
+- **Fichier perdu ou altéré** : `GET /invoices/{id}/pdf` rend `410 INVOICE_PDF_GONE` ou `409 INVOICE_PDF_INTEGRITY`. Restaurez le fichier, ou joignez de nouveau le même. `POST /invoices/{id}/pdf/refreeze` rend `409 INVOICE_ORIGINAL_PDF_MISSING` : un original ne se refait pas.
 - **Original détaché par une correction** : § « Dévalider une facture ».
 - La `version` de la facture, son écriture et sa TVA ne changent pas. Le geste s'inscrit au journal d'audit sur l'entité `invoice` : `invoice.original_pdf_attached`, avec le nom, la taille et l'empreinte du fichier — et, au remplacement, l'empreinte et l'origine de l'ancien PDF, et la pièce qui le garde (`replacedDocumentId`).
 
@@ -5351,6 +5351,7 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `INVOICE_ORIGINAL_PDF_EMAILED` | `PUT /invoices/{id}/original-pdf` : Kesh a déjà envoyé la facture par e-mail ; le PDF envoyé reste celui de la facture. Aucun `details`. |
 | `409` | `INVOICE_ORIGINAL_PDF_DIFFERENT` | `PUT /invoices/{id}/original-pdf` : la facture a déjà un autre PDF, et `replace=true` n'est pas donné. Aucun `details`. |
 | `409` | `INVOICE_PDF_NOT_FROZEN` | `GET /invoices/{id}/pdf?freeze=false` *(depuis la v0.32.0)* : la facture validée n'a pas encore de PDF figé, et rien n'a été écrit ; `POST /invoices/{id}/pdf/refreeze` : rien à refiger. Aucun `details`. |
+| `409` | `INVOICE_PDF_INTEGRITY` | `GET /invoices/{id}/pdf`, `POST /invoices/{id}/send-email` *(depuis la prochaine release planifiée ; ces deux routes rendaient `500 INTERNAL_ERROR`)*, `POST /invoices/{id}/pdf/refreeze` : le fichier du PDF de la facture a été altéré ; rien n'est servi, envoyé ni refigé. `message` localisé, destiné à l'utilisateur : il nomme le fichier et dit comment le réparer. Aucun `details`. |
 | `409` | `INVOICE_ORIGINAL_PDF_MISSING` | `POST /invoices/{id}/pdf/refreeze` : le PDF d'origine est perdu et ne se refait pas ; `GET /invoices/{id}/pdf`, `POST /invoices/{id}/send-email` : la facture a été émise hors de Kesh et n'a pas de PDF, ou son original s'est détaché à une correction : joignez-le. Aucun `details`. |
 | `404` | `JOURNAL_ENTRY_DOCUMENT_NOT_FOUND` | `GET` et `DELETE /journal-entry-documents/{docId}`, `POST …/attach` : pièce inconnue ou d'une autre société. `details { documentId }`. *(depuis la v0.32.0.)* |
 | `410` | `JOURNAL_ENTRY_DOCUMENT_GONE` | `GET /journal-entry-documents/{docId}` : le fichier de la pièce est absent du dossier des documents ou n'a plus l'empreinte conservée. `details { documentId }`. *(depuis la v0.32.0.)* |

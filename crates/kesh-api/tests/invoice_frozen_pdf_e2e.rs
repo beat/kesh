@@ -650,7 +650,7 @@ async fn un_fichier_fige_supprime_repond_410(pool: MySqlPool) {
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn un_fichier_fige_altere_repond_500_sans_rien_servir(pool: MySqlPool) {
+async fn un_fichier_fige_altere_dit_comment_le_reparer_sans_rien_servir(pool: MySqlPool) {
     let s = seed(&pool, None).await;
     let id = seed_invoice(&pool, &s, 1).await;
     let app = spawn_app(pool.clone(), MockMailer::new(), unique_dir("documents")).await;
@@ -659,9 +659,28 @@ async fn un_fichier_fige_altere_repond_500_sans_rien_servir(pool: MySqlPool) {
     let inv = invoice(&pool, &s, id).await;
     std::fs::write(frozen_file(&app, &inv), b"%PDF-1.7 altered").unwrap();
 
-    let resp = get_pdf(&app, &token, id).await;
-    assert_eq!(resp.status(), 500);
-    assert!(!resp.bytes().await.unwrap().starts_with(b"%PDF"));
+    // #2313 — validée : restaurer, ou écarter puis refiger ; annulée : restaurer.
+    for (annulee, present, absent) in [
+        (false, "l’écarter de ce répertoire, puis refiger", "annulée"),
+        (true, "Seule sa restauration", "refiger"),
+    ] {
+        if annulee {
+            sqlx::query("UPDATE invoices SET status = 'cancelled' WHERE id = ?")
+                .bind(id)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let resp = get_pdf(&app, &token, id).await;
+        assert_eq!(resp.status(), 409);
+        let body: serde_json::Value = resp.json().await.unwrap();
+        assert_eq!(body["error"]["code"], "INVOICE_PDF_INTEGRITY");
+        let message = body["error"]["message"].as_str().unwrap();
+        let fichier = format!("{}.pdf", inv.pdf_sha256.as_deref().unwrap());
+        assert!(message.contains(&fichier), "{message}");
+        assert!(message.contains(present), "{message}");
+        assert!(!message.contains(absent), "{message}");
+    }
 }
 
 // ============================================================
@@ -1508,7 +1527,7 @@ async fn sans_figer_un_fichier_perdu_ou_altere(pool: MySqlPool) {
     let fichier = frozen_file(&app, &invoice(&pool, &s, id).await);
 
     std::fs::remove_file(&fichier).unwrap();
-    for (statut, code) in [(410, "INVOICE_PDF_GONE"), (500, "INTERNAL_ERROR")] {
+    for (statut, code) in [(410, "INVOICE_PDF_GONE"), (409, "INVOICE_PDF_INTEGRITY")] {
         let avant = empreinte(&pool, &app, &s, id).await;
         let r = lire_pdf(&app, &token, "GET", id, "?freeze=false").await;
         assert_eq!(r.status(), statut);

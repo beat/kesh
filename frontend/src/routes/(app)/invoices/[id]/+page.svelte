@@ -1643,6 +1643,9 @@
 		} catch (err) {
 			// Le 410 nomme le fichier à restaurer et ouvre le refigeage.
 			if (isApiError(err) && err.code === 'INVOICE_PDF_GONE') pdfGone = true;
+			// #2313 — un original altéré se rejoint comme un original perdu ; un PDF de Kesh
+			// altéré, lui, s'écarte d'abord du dossier : « Refiger » serait refusé.
+			if (isApiError(err) && err.code === 'INVOICE_PDF_INTEGRITY' && originalPdf?.external) pdfGone = true;
 			notifyError(pdfErrorMessage(err));
 			// Story 115-2b : l'original a été détaché depuis l'affichage ; les gestes suivent l'état relu.
 			if (isApiError(err) && err.code === 'INVOICE_ORIGINAL_PDF_MISSING') await rereadAfterGesture();

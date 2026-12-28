@@ -349,6 +349,33 @@ impl MotifPdfDisparu {
         args.set("sha256", sha256);
         t_args(key, &fallback, &args)
     }
+
+    /// Le même fichier, présent mais altéré : les mêmes remèdes (#2313).
+    fn message_altere(self, sha256: String) -> String {
+        let (key, fallback) = match self {
+            Self::Refigeable => (
+                "error-invoice-pdf-integrity",
+                format!(
+                    "Le PDF émis de cette facture a été altéré : le fichier {sha256}.pdf du répertoire des documents (KESH_DOCUMENTS_DIR) ne correspond plus à son empreinte. Un administrateur peut le restaurer depuis la sauvegarde de ce répertoire ; à défaut, il peut l’écarter de ce répertoire, puis refiger la facture."
+                ),
+            ),
+            Self::Annulee => (
+                "error-invoice-pdf-integrity-cancelled",
+                format!(
+                    "Le PDF émis de cette facture annulée a été altéré : le fichier {sha256}.pdf du répertoire des documents (KESH_DOCUMENTS_DIR) ne correspond plus à son empreinte. Seule sa restauration depuis la sauvegarde de ce répertoire le répare."
+                ),
+            ),
+            Self::Original => (
+                "error-invoice-pdf-integrity-original",
+                format!(
+                    "Le PDF d’origine de cette facture a été altéré : le fichier {sha256}.pdf du répertoire des documents (KESH_DOCUMENTS_DIR) ne correspond plus à son empreinte. Un administrateur peut le restaurer depuis la sauvegarde ; un comptable ou un administrateur peut aussi joindre de nouveau le même fichier (un brouillon se valide d’abord)."
+                ),
+            ),
+        };
+        let mut args = FluentArgs::new();
+        args.set("sha256", sha256);
+        t_args(key, &fallback, &args)
+    }
 }
 
 /// Le geste refusé par un gel et sa cause (Story 41-4a) : un message par cas,
@@ -831,12 +858,15 @@ pub enum AppError {
     #[error("PDF non figé")]
     InvoicePdfNotFrozen,
 
-    /// Refigeage refusé : le fichier est présent mais son empreinte ne
-    /// correspond plus (409). Un fichier altéré se diagnostique, il ne se
-    /// recouvre pas d'un nouveau document. À la **lecture**, la même
-    /// altération répond 500 (`Internal`), rien n'est servi.
+    /// Le fichier du PDF émis est présent, mais son empreinte ne correspond plus
+    /// (409) : rien n'est servi, ni refigé. Un fichier altéré se diagnostique, il
+    /// ne se recouvre pas d'un nouveau document. Le message dit comment réparer,
+    /// selon `motif` (#2313).
     #[error("PDF figé altéré")]
-    InvoicePdfIntegrity,
+    InvoicePdfIntegrity {
+        sha256: String,
+        motif: MotifPdfDisparu,
+    },
 
     /// Un pré-requis applicatif manque pour générer le PDF : adresse contact,
     /// compte bancaire primary, IBAN invalide, etc. Le `String` contient la
@@ -5803,13 +5833,10 @@ impl IntoResponse for AppError {
                     "Cette facture n'a pas encore de PDF figé : son prochain téléchargement le figera.",
                 ),
             ),
-            AppError::InvoicePdfIntegrity => build_response(
+            AppError::InvoicePdfIntegrity { sha256, motif } => build_response(
                 StatusCode::CONFLICT,
                 "INVOICE_PDF_INTEGRITY",
-                &t(
-                    "error-invoice-pdf-integrity",
-                    "Le fichier du PDF émis a été altéré : son empreinte ne correspond plus. Restaurez-le depuis la sauvegarde, ou écartez-le du répertoire des documents avant de refiger.",
-                ),
+                &motif.message_altere(sha256),
             ),
             AppError::InvoiceTooManyLinesForPdf {
                 ligne,
