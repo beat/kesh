@@ -69,7 +69,7 @@
 
 	// Story 75-2 (#1354) — l'avis d'issue inconnue : le composant de la facture fournisseur,
 	// réemployé tel quel (texte, lien dans un nouvel onglet, boutons passés par l'appelant).
-	import SupplierInvoiceNotice from '$lib/features/supplier-invoices/SupplierInvoiceNotice.svelte';
+	import WarningNotice from '$lib/shared/components/WarningNotice.svelte';
 	import ContactPicker from './ContactPicker.svelte';
 	import ProductPicker from './ProductPicker.svelte';
 	// Story tva1-2b (#395, AC-1) : le chargeur daté et le libellé d'option, par leur fichier
@@ -2110,7 +2110,7 @@
 	</fieldset>
 
 	{#if unknownOutcome && lostExternal}
-		<SupplierInvoiceNotice
+		<WarningNotice
 			testid="invoice-external-unknown-outcome"
 			text={i18nMsg(
 				'invoices-external-unknown-outcome',
@@ -2129,9 +2129,9 @@
 			>
 				{externalPhase === null ? i18nMsg('invoices-external-retry', 'Réessayer') : submitLabel}
 			</Button>
-		</SupplierInvoiceNotice>
+		</WarningNotice>
 	{:else if unknownOutcome}
-		<SupplierInvoiceNotice
+		<WarningNotice
 			testid="invoice-unknown-outcome"
 			text={i18nMsg(
 				'invoice-form-unknown-outcome',
@@ -2154,7 +2154,7 @@
 					'J’ai vérifié, elle n’existe pas — reprendre la saisie',
 				)}
 			</button>
-		</SupplierInvoiceNotice>
+		</WarningNotice>
 	{/if}
 
 	<div class="flex justify-end gap-2">

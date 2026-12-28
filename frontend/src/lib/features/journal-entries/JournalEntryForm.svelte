@@ -9,7 +9,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
-	import SupplierInvoiceNotice from '$lib/features/supplier-invoices/SupplierInvoiceNotice.svelte';
+	import WarningNotice from '$lib/shared/components/WarningNotice.svelte';
 	import { notifyMissingFiscalYearOrFallback } from '$lib/shared/utils/notify';
 	import { todayLocal } from '$lib/shared/utils/local-date';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
@@ -2244,7 +2244,7 @@
 
 	<!-- Story 53-1a — les avis de J5 (doublon probable) et J6 (issue inconnue). -->
 	{#if phase === 'J5' && duplicate !== null}
-		<SupplierInvoiceNotice
+		<WarningNotice
 			testid="journal-entry-probable-duplicate"
 			text={entryDuplicateText()}
 			link={{
@@ -2273,10 +2273,10 @@
 			>
 				{i18nMsg('journal-entries-duplicate-edit', 'Modifier la saisie')}
 			</button>
-		</SupplierInvoiceNotice>
+		</WarningNotice>
 	{/if}
 	{#if phase === 'J6'}
-		<SupplierInvoiceNotice
+		<WarningNotice
 			testid="journal-entry-unknown-outcome"
 			text={i18nMsg(
 				'journal-entries-unknown-outcome',
@@ -2299,7 +2299,7 @@
 					'J’ai vérifié, elle n’existe pas — reprendre la saisie'
 				)}
 			</button>
-		</SupplierInvoiceNotice>
+		</WarningNotice>
 	{/if}
 
 	<div class="flex justify-end gap-2">

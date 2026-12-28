@@ -89,7 +89,7 @@
 		SUPPLIER_DUPLICATE_CODES,
 		type DuplicateRefusal,
 	} from '$lib/features/supplier-invoices/supplier-invoice-form';
-	import SupplierInvoiceNotice from '$lib/features/supplier-invoices/SupplierInvoiceNotice.svelte';
+	import WarningNotice from '$lib/shared/components/WarningNotice.svelte';
 	import AttestationDialog from '$lib/shared/components/AttestationDialog.svelte';
 	import { supplierInvoiceShortLabel } from '$lib/features/supplier-invoices/supplier-invoice-label';
 	// Story 85-7b (AC-11, AC-12, AC-14) — colonnes codées, avertissements retenus, refus de validation.
@@ -1234,7 +1234,7 @@
 	     repassage confirmé. -->
 	{#if shownDuplicateRefusal !== null}
 		<div class="mb-6">
-			<SupplierInvoiceNotice
+			<WarningNotice
 				testid="supplier-invoice-unvalidate-duplicate"
 				text={duplicateRefusalText(shownDuplicateRefusal.code, 'unvalidate')}
 				link={{
@@ -1257,7 +1257,7 @@
 						{i18nMsg('supplier-invoices-unvalidate-anyway', 'Repasser en brouillon malgré tout')}
 					</Button>
 				{/if}
-			</SupplierInvoiceNotice>
+			</WarningNotice>
 		</div>
 	{/if}
 	<!-- Story 34-8 (#938, AC-8, C-e348-1) : l'issue inconnue d'un des sept gestes, en

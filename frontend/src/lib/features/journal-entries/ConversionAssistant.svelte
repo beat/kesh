@@ -25,7 +25,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { todayLocal } from '$lib/shared/utils/local-date';
-	import SupplierInvoiceNotice from '$lib/features/supplier-invoices/SupplierInvoiceNotice.svelte';
+	import WarningNotice from '$lib/shared/components/WarningNotice.svelte';
 	import { accountCurrency, type AccountResponse } from '$lib/features/accounts/accounts.types';
 	import type { CompanyJson } from '$lib/features/settings/settings.types';
 	import { formatSwissAmount } from './balance';
@@ -737,7 +737,7 @@
 		{/if}
 		<!-- Story 53-1b — les avis de K5 (doublon probable) et K6 (issue inconnue). -->
 		{#if phase === 'J5' && duplicate !== null}
-			<SupplierInvoiceNotice
+			<WarningNotice
 				testid="conversion-probable-duplicate"
 				text={duplicate.entry === 1
 					? i18nMsg(
@@ -773,10 +773,10 @@
 				>
 					{i18nMsg('journal-entries-duplicate-edit', 'Modifier la saisie')}
 				</button>
-			</SupplierInvoiceNotice>
+			</WarningNotice>
 		{/if}
 		{#if phase === 'J6'}
-			<SupplierInvoiceNotice
+			<WarningNotice
 				testid="conversion-unknown-outcome"
 				text={i18nMsg(
 					'journal-entries-conversion-unknown-outcome',
@@ -802,7 +802,7 @@
 						'J’ai vérifié, elle n’a pas été passée — reprendre la saisie'
 					)}
 				</button>
-			</SupplierInvoiceNotice>
+			</WarningNotice>
 		{/if}
 		<div class="flex justify-end">
 			{#if showSubmit}

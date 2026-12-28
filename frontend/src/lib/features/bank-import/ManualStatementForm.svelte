@@ -56,7 +56,7 @@
 	import type { BankImportResponse, ManualStatementPreviewResponse } from './bank-import.types';
 	// Story 75-4 (#1366) : l'avis d'issue inconnue et son détecteur sont ceux de la facture
 	// fournisseur (48-12b), réemployés tels quels — renvoi d'un module à l'autre déclaré.
-	import SupplierInvoiceNotice from '$lib/features/supplier-invoices/SupplierInvoiceNotice.svelte';
+	import WarningNotice from '$lib/shared/components/WarningNotice.svelte';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import {
 		buildManualStatementBody,
@@ -677,7 +677,7 @@
 
 	{#if outcomeUnknown}
 		<div class="mt-4">
-			<SupplierInvoiceNotice
+			<WarningNotice
 				testid="bank-import-manual-unknown-outcome"
 				text={i18nMsg(
 					'bank-import-manual-unknown-outcome',
@@ -739,7 +739,7 @@
 						'J’ai vérifié, il n’existe pas — reprendre la saisie',
 					)}
 				</button>
-			</SupplierInvoiceNotice>
+			</WarningNotice>
 		</div>
 	{/if}
 
