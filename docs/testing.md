@@ -514,7 +514,7 @@ fois** lance le serveur (les deux specs ne tournent pas en parallèle sur le mê
 ## Les échecs attendus — la suite ne passe PAS au vert, et il faut le savoir
 
 ⚠️ **`npm run test:e2e` ne passe PAS au vert : le compte attendu est de 7 à 9 échecs, quelle que
-soit l'heure**, plus zéro à deux de la KF-077 dans deux fichiers désignés (formule ci-dessous ; la dépendance à l'heure de la KF-051 a disparu le 2026-10-13,
+soit l'heure** (formule ci-dessous ; la dépendance à l'heure de la KF-051 a disparu le 2026-10-13,
 Story 28-8 — cf. la note historique sous le tableau). Ces échecs sont ATTENDUS.
 Sans cette liste, la règle du `CLAUDE.md` — « la suite complète tourne en local avant tout
 `git push` » — est **invérifiable** : personne ne peut dire « c'est vert », et chacun doit
@@ -528,6 +528,19 @@ Observé deux fois le 2026-09-27 (214 / 19, puis 214 / 20). `/login` rend la pag
 dure ~14,7 min au lieu de ~9. Les specs touchées changent d'un run à l'autre et **passent toutes
 rejouées seules** ; une suite relancée sur base reconstruite revient à la baseline. **Ce n'est pas
 une régression — mais cela ne se conclut qu'après le rejeu isolé, jamais au nombre.**
+
+**La cause, établie le 2026-12-28 (Story 124-1), est hors de Kesh.** Chromium coupe toutes ses
+requêtes en cours (`net::ERR_NETWORK_CHANGED`) quand une interface réseau du poste apparaît ou
+disparaît, même sur `127.0.0.1`. Démarrer ou arrêter un conteneur Docker suffit. Si `/login` est en
+train de se charger, ses fichiers JavaScript manquent et SvelteKit rend sa page d'erreur. Relevé :
+une trace du 2026-12-09 porte 21 fichiers coupés dans les 80 ms qui suivent l'arrêt d'un conteneur ;
+dans la suite du 2026-12-03, les connexions restées sans suite tombent aux mêmes secondes que des
+départs et arrêts de conteneurs.
+
+- **La reconnaître** : `unzip -p <dossier du test>/trace.zip '*.network' | grep -c ERR_NETWORK_CHANGED`
+  rend plus de zéro. Sinon, ce n'est pas elle.
+- **L'éviter** : aucun conteneur ni réseau Docker démarré, arrêté ou construit sur le poste pendant la suite.
+- Ni un délai plus long ni un rechargement automatique : ils cacheraient aussi une vraie panne de `/login`.
 
 [#478]: https://github.com/guycorbaz/kesh/issues/478
 
@@ -549,26 +562,34 @@ passent.
 | `onboarding.spec.ts:77` | KF-029 (#97) |
 | `onboarding.spec.ts:150` | KF-029 (#97) |
 | **un huitième, VARIABLE** | pollution d'état entre specs — voir ci-dessous |
-| `diminutions-codees.spec.ts`, **test VARIABLE** (vu : `:277`) | KF-077 ([#2225]) — intermittente, voir ci-dessous |
-| `supplier-invoice-vat-codes.spec.ts`, **test VARIABLE** (vus : `:239`, `:323`) | KF-077 ([#2225]) — intermittente, voir ci-dessous |
 
 [#2225]: https://github.com/guycorbaz/kesh/issues/2225
 
 *2026-10-13, Story 28-8 : malgré son intitulé, ce tableau est la liste **vivante** des échecs
 attendus — il a reçu des lignes après le 2026-08-26 ; les deux lignes KF-051 (#421, ex-KF-045)
-en sont retirées, le rappel de l'E2E étant daté d'une heure avant l'appel. 2026-11-07, Story 33-9 : la ligne `sidebar-navigation.spec.ts:75` (`:75` à l'époque, `:90` aujourd'hui ; KF-052, #424) en est retirée à son tour, le test attendant désormais l'écriture. 2026-12-24 : les deux lignes KF-077 (#2225) y entrent.*
+en sont retirées, le rappel de l'E2E étant daté d'une heure avant l'appel. 2026-11-07, Story 33-9 : la ligne `sidebar-navigation.spec.ts:75` (`:75` à l'époque, `:90` aujourd'hui ; KF-052, #424) en est retirée à son tour, le test attendant désormais l'écriture. 2026-12-24 : les deux lignes KF-077 (#2225) y entrent. 2026-12-28, Story 124-1 : elles en sortent, la cause étant corrigée.*
 
-⚠️ **La KF-077 ([#2225]) — `page.goto('/login')` interrompu, intermittent, cause non établie.**
-Dans `diminutions-codees.spec.ts` et `supplier-invoice-vat-codes.spec.ts`, le `page.goto('/login')`
-de la fonction `login` est par moments interrompu par une navigation vers
-`/login?reason=session_expired`. Environ un test sur quarante dans ces deux fichiers, et le test
-touché change d'un passage à l'autre (vus : `diminutions-codees.spec.ts:277`,
-`supplier-invoice-vat-codes.spec.ts:239` et `:323`). **Prouvée sur `main`** (`c76a11939`) le
-2026-12-24, par quatre rejeux isolés sur le serveur d'exécution : `main-rejeu-2specs`,
-`main-rejeu-s1` et `main-rejeu-s2` verts, `main-rejeu-s3` rouge (`:323`) ; leurs journaux sont
-hors du dépôt. **La cause n'est pas établie.** Un gate
-peut donc porter **zéro à deux échecs de plus, dans ces deux seuls fichiers**, sur ce message ; un
-rouge ailleurs, ou sur un autre message dans ces fichiers, n'est pas la KF-077.
+⏰ **Note historique — la KF-077 ([#2225]) et la KF-069 (#2013), corrigées par la Story 124-1, le 2026-12-28.**
+Le `page.goto('/login')` d'une spec était par moments interrompu par une navigation vers
+`/login?reason=session_expired` (ou rendait `net::ERR_ABORTED`). **La cause** : `clearAuthStorage`
+effaçait les cookies pendant que l'application était encore ouverte. Sa requête suivante rendait
+401, le renouvellement échouait, et l'application menait d'elle-même à la connexion, en même temps
+que le test. Vue dans quatre specs, toutes connectées de nouveau dans leur `afterEach`. **Le
+correctif** : l'aide quitte l'application (`about:blank`) avant d'effacer les cookies. Le mécanisme
+est rejoué sur une page réduite : 12 navigations interrompues sur 20 avant, aucune sur 20 après.
+Ce message n'est donc **plus attendu** : s'il revient, il se cherche.
+
+⏰ **Note historique — la KF-068 (#1867), corrigée le même jour.** `reports-balance-groupes.spec.ts:62`
+lisait les cellules du groupe 19 par `allInnerTexts()`, qui n'attend rien, juste après l'**envoi** de
+la requête : la ligne n'était pas encore affichée. Le test attend désormais la ligne.
+
+⚠️ **Une connexion qui reste sur `/login` (`toHaveURL('/')`, 5 s) — KF-073 (#1490) et KF-074 (#1791).**
+Le serveur de développement mettait environ 0,65 s de calcul à vérifier un mot de passe, sans
+optimisation, et bien plus sur un poste chargé : `argon2` et `blake2` sont optimisés dans le profil de
+développement depuis la Story 124-1. ⚠️ La ligne « unknown/inactive user » du journal **n'est pas un
+indice** : chaque suite complète en porte deux, qui viennent des tests de mauvais identifiants. Tous
+les cas relevés ne s'expliquent pas par la lenteur : si l'un revient, garder la trace et regarder
+si `POST /api/v1/auth/login` a répondu, puis ce que la page attendait ensuite.
 
 ⏰ **Note historique — la KF-051 (#421, ex-KF-045), corrigée.** Deux tests,
 `invoices.spec.ts` « historique des rappels affiché » et « axe-core sans violations sur la fiche »,
@@ -595,7 +616,7 @@ cause : sur ce test, elle donne deux réponses, et c'est le rejeu qui tranche.*
 ⏰ **Note historique — la KF-056 (#931), corrigée par la Story 36-5, le 2026-11-14.** `backup-restore-new-install.spec.ts:140` (l'assistant) et `:262` (*Administration → Restaurer / Importer*) rougissaient parfois sur le compte rendu de l'import : l'import invalide la session au serveur, un battement d'activité parti avant la réponse rendait 401, le renouvellement échouait, et le client effaçait la session et menait à `/login?reason=session_expired` — un défaut du produit, non de la spec. Elle ne figurait dans aucune liste d'échecs attendus ; qu'elle ait été comptée dans les « 0 à 2 de pollution » ci-dessous est une inférence, que rien au dépôt ne confirme. **La preuve** : un test déterministe à la fin du fichier (« KF-056 », `:381`) retient la réponse de l'import dans la page jusqu'à ce qu'un battement forcé ait reçu son 401 — rouge 3 sur 3 avant le correctif (page partie pour `/login?reason=session_expired`), vert 10 sur 10 après ; journaux `kesh-gate-logs/e36-5/repetition-avant-d5-r3.log` et `repetition-apres-d5-r2.log`. Ce test ne passe **pas** par `page.route` + `route.fetch()` : rejouée par Playwright, la requête multipart de l'import arrive au serveur illisible (400) — les deux premières versions du test rougissaient pour cette raison-là, et non pour la KF-056. ⚠️ **Ce qui n'est pas établi** : la répétition de `:140` et `:262`, 30 passages chacun, n'a donné **aucun** rouge **avant** le correctif (`repetition-avant.log`), ni après (`repetition-apres.log`) : elle ne prouve rien par elle-même, et zéro rouge en trente passages est compatible avec un défaut plus rare. Si l'un de ces tests rougit de nouveau sur le compte rendu, ce n'est donc pas forcément la KF-056.
 
 ⇒ **Le compte attendu est `7 + 0 à 2 de pollution`**, soit **7 à 9** *(7 à 10 jusqu'au 2026-11-07, avec la KF-052 ; relevé daté : ce qui suit ne change pas)* — la borne basse est 7 parce qu'un run sans aucune pollution est observé (registre de
-sprint, 28-4a : « E2E 273 + 7 KF-029 »). *Depuis le 2026-12-24, s'y ajoutent zéro à deux échecs de la KF-077 (#2225), dans `diminutions-codees.spec.ts` et `supplier-invoice-vat-codes.spec.ts` seulement.*
+sprint, 28-4a : « E2E 273 + 7 KF-029 »). *(Du 2026-12-24 au 2026-12-28 s'y ajoutaient zéro à deux échecs de la KF-077, corrigée.)*
 
 **Relevé du 2026-10-13** (Story 28-8, 22:33 UTC, après 12:00 UTC ; base `kesh_e2e_288` reconstruite) :
 **277 passés / 7 échoués / 19 ignorés** — les sept KF-029 seuls, ni KF-052 ni pollution ; `invoices.spec.ts`
