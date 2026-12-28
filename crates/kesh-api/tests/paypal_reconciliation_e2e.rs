@@ -4000,6 +4000,81 @@ async fn s2302_cout_de_la_revue_600_ventes_non_rattachees(pool: MySqlPool) {
     assert!(duree < std::time::Duration::from_secs(10), "{duree:?}");
 }
 
+/// #1571 — la revue de 500 paiements en attente face à 5000 écritures au compte
+/// du plan, dont 2500 déjà rapprochées sur un autre compte bancaire : la lecture
+/// n'a pas de plafond, son coût se mesure ici.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1571_cout_de_la_revue_500_en_attente_5000_ecritures(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let c = ctx.seeded.company_id;
+    let import = ctx
+        .count(&format!(
+            "SELECT MIN(id) FROM bank_imports WHERE bank_account_id = {}",
+            ctx.ba_eur
+        ))
+        .await;
+    // Montants de 1.00 à 500.00 EUR : dix écritures par montant en attente.
+    sqlx::query(
+        "INSERT INTO bank_transactions (company_id, import_id, bank_account_id, booking_date, \
+         amount, currency, details, transaction_id, provider_type, counterparty_name) \
+         SELECT ?, ?, ?, '2020-03-01', seq, 'EUR', '', CONCAT('0ATTENTE', LPAD(seq, 8, '0')), \
+         'General Payment', 'Essai' FROM seq_1_to_500",
+    )
+    .bind(c)
+    .bind(import)
+    .bind(ctx.ba_eur)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) SELECT ?, ?, 100000 + seq, '2020-03-01', 'Ventes', \
+         CONCAT('Vente mesure ', seq) FROM seq_1_to_5000",
+    )
+    .bind(c)
+    .bind(ctx.seeded.fiscal_year_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let montant = "(1 + MOD(e.entry_number, 500))";
+    sqlx::query(&format!(
+        "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit, \
+         amount_currency, exchange_rate, rate_source) \
+         SELECT e.id, ?, 1, {montant}, 0, {montant}, 1, 'manual' FROM journal_entries e \
+         WHERE e.description LIKE 'Vente mesure %' UNION ALL \
+         SELECT e.id, ?, 2, 0, {montant}, NULL, NULL, NULL FROM journal_entries e \
+         WHERE e.description LIKE 'Vente mesure %'"
+    ))
+    .bind(ctx.eur)
+    .bind(ctx.produit)
+    .execute(&pool)
+    .await
+    .unwrap();
+    // La moitié est déjà rapprochée d'une transaction du solde en CHF.
+    sqlx::query(&format!(
+        "INSERT INTO bank_transactions (company_id, import_id, bank_account_id, booking_date, \
+         amount, currency, details, transaction_id, provider_type, status, matched_entry_id) \
+         SELECT ?, (SELECT MIN(id) FROM bank_imports WHERE bank_account_id = ?), ?, '2020-03-01', \
+         {montant}, 'CHF', '', CONCAT('0PASSEE', e.id), 'General Payment', 'reconciled', e.id \
+         FROM journal_entries e WHERE e.description LIKE 'Vente mesure %' AND e.entry_number <= 102500"
+    ))
+    .bind(c)
+    .bind(ctx.ba_chf)
+    .bind(ctx.ba_chf)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let debut = std::time::Instant::now();
+    let revue = ctx.revue().await;
+    let duree = debut.elapsed();
+    eprintln!("#1571, revue de 500 paiements face à 5000 écritures : {duree:?}");
+    assert!(
+        revue["toReview"].as_array().unwrap().len() >= 500,
+        "les 500 paiements sont revus"
+    );
+    assert!(duree < std::time::Duration::from_secs(10), "{duree:?}");
+}
+
 /// AC-14 — l'acceptation d'un lot de 500 règles du même montant, face à 600
 /// ventes non rattachées qui nomment d'autres transactions.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
