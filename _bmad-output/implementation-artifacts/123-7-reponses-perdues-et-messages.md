@@ -82,13 +82,16 @@ Classement de la relecture P1, chaque fenêtre lue :
 
 | Effet d'une fermeture pendant l'envoi | Fenêtres |
 |---|---|
-| refus perdu, sans écriture, argent ni courriel : à ouvrir en issue | `VatReturnDeleteDialog`, comptes (modifier, archiver), exercices (créer, renommer), modèles d'e-mail (rétablir), utilisateurs (créer, réinitialiser le mot de passe) |
+| refus perdu : corrigé ensuite, la fenêtre attend la réponse | *Réévaluer les devises*, `VatReturnDeleteDialog`, exercices (créer, renommer), modèles d'e-mail (rétablir), utilisateurs (créer, réinitialiser le mot de passe) |
+| refus perdu, non traité ici | comptes : *Archiver* a sa règle au lot 3F (sans réponse sûre, la liste se relit) ; *Modifier* reste, la page étant changée par ce lot |
 | refus dit hors de la fenêtre : rien à faire | `SettleInvoiceDialog`, codes TVA, `ExchangeRatesScreen`, articles, contacts, utilisateurs (modifier, désactiver) |
 | retiennent déjà, ou n'envoient rien | `DeletePieceDialog`, `AttachPieceDialog`, `VatReturnFileDialog`, `EntryDocuments` |
 
 `SettleInvoiceDialog` touche l'argent mais reste telle quelle : la story 119-3 permet exprès d'y fermer par Échap et d'ouvrir une autre facture pendant l'envoi, et le refus se notifie.
 
-*Réévaluer les devises* (exercices) n'est pas dans ce classement. Elle passe des écritures, et son refus vit dans `RevaluationPanel` : fermée pendant l'envoi, elle le perd. La fenêtre ne connaît pas l'état du panneau : ce n'est pas la même ligne. À ouvrir en issue.
+*Réévaluer les devises* passe des écritures, et son refus se lit dans `RevaluationPanel`. Le panneau signale maintenant l'envoi à la fenêtre qui le porte (`onPostingChange`) : celle des exercices, et *Préparer la clôture*, où le même panneau paraît dans l'avis des comptes non réévalués.
+
+Le test des modèles d'e-mail qui fermait la fenêtre par Échap pendant la restauration change de niveau sans la fermer : la protection qu'il prouve reste.
 
 ## Essais
 
@@ -116,6 +119,7 @@ Pas d'E2E ni de Rust joués. La spec `invoice-dialog-reopen.spec.ts` ferme *Refi
 - Une règle d'affectation modifiée entre-temps se relit seule dans la liste. Si vous étiez en train de la modifier, Kesh vous dit de noter votre saisie, d'annuler et de rouvrir la règle.
 - *Paramètres TVA* : fermer la fenêtre pendant l'enregistrement ne peut plus annoncer un enregistrement qui n'a pas eu lieu, ni toucher une autre ligne.
 - *Régler des factures*, les gestes d'une facture fournisseur, la clôture et la réouverture d'un exercice attendent aussi la réponse de Kesh.
+- La réévaluation des devises, la création et le renommage d'un exercice, la suppression d'un brouillon de décompte TVA, la restauration d'un modèle d'e-mail, la création d'un utilisateur et la réinitialisation de son mot de passe attendent aussi la réponse de Kesh.
 - Désactiver un taux de TVA modifié entre-temps relit la liste au lieu d'être refusé en boucle.
 
 ## Change Log

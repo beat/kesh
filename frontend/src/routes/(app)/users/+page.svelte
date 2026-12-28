@@ -443,7 +443,11 @@
 
 <!-- Dialog : Créer un utilisateur -->
 <Dialog.Root bind:open={createOpen}>
-	<Dialog.Content>
+	<Dialog.Content
+		escapeKeydownBehavior={createSubmitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={createSubmitting ? 'ignore' : 'close'}
+		showCloseButton={!createSubmitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{i18nMsg('users-new', 'Nouvel utilisateur')}</Dialog.Title>
 			<Dialog.Description>{i18nMsg('users-create-description', 'Créez un nouveau compte utilisateur.')}</Dialog.Description>
@@ -484,8 +488,8 @@
 				<p id="create-error" class="text-sm text-red-600" role="alert">{createError}</p>
 			{/if}
 			<Dialog.Footer>
-				<Dialog.Close>
-					<Button variant="outline" type="button" data-testid="user-create-dialog-cancel">{i18nMsg('common-cancel', 'Annuler')}</Button>
+				<Dialog.Close disabled={createSubmitting}>
+					<Button variant="outline" type="button" disabled={createSubmitting} data-testid="user-create-dialog-cancel">{i18nMsg('common-cancel', 'Annuler')}</Button>
 				</Dialog.Close>
 				<Button type="submit" disabled={createSubmitting} data-testid="user-create-dialog-submit">
 					{createSubmitting ? i18nMsg('common-creating', 'Création…') : i18nMsg('common-create', 'Créer')}
@@ -560,7 +564,11 @@
 
 <!-- Dialog : Réinitialiser le mot de passe -->
 <Dialog.Root bind:open={resetOpen}>
-	<Dialog.Content>
+	<Dialog.Content
+		escapeKeydownBehavior={resetSubmitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={resetSubmitting ? 'ignore' : 'close'}
+		showCloseButton={!resetSubmitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{i18nMsg('users-reset-title', 'Réinitialiser le mot de passe de « { $username } »', { username: resetUser?.username ?? '' })}</Dialog.Title>
 			<Dialog.Description>{i18nMsg('users-reset-description', 'Définissez un nouveau mot de passe pour cet utilisateur.')}</Dialog.Description>
@@ -578,8 +586,8 @@
 				<p id="reset-error" class="text-sm text-red-600" role="alert">{resetError}</p>
 			{/if}
 			<Dialog.Footer>
-				<Dialog.Close>
-					<Button variant="outline" type="button">{i18nMsg('common-cancel', 'Annuler')}</Button>
+				<Dialog.Close disabled={resetSubmitting}>
+					<Button variant="outline" type="button" disabled={resetSubmitting}>{i18nMsg('common-cancel', 'Annuler')}</Button>
 				</Dialog.Close>
 				<Button type="submit" disabled={resetSubmitting}>
 					{resetSubmitting ? i18nMsg('users-resetting', 'Réinitialisation…') : i18nMsg('users-reset-submit', 'Réinitialiser')}

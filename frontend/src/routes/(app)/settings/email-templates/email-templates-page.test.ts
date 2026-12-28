@@ -48,6 +48,7 @@ vi.mock("$lib/features/email-templates", () => ({
 
 import { notifyError, notifySuccess } from "$lib/shared/utils/notify";
 import Page from "./+page.svelte";
+import { oublierCouches, verifierRetenue } from "$lib/features/reconciliation/close-gestures.test-helper";
 
 function tpl(p: Partial<EmailTemplateResponse>): EmailTemplateResponse {
   return {
@@ -398,15 +399,14 @@ describe("Changer d'onglet pendant un envoi : le brouillon affiché reste", () =
   });
 
   // MUTATION : la même, dans la restauration.
-  it("restauration fermée par Échap : le Générique est relu, le brouillon du Rappel 3 intact", async () => {
+  it("restauration, niveau changé malgré tout avant la réponse : le Générique est relu, le brouillon du Rappel 3 intact", async () => {
     let finir!: (v?: unknown) => void;
     restoreMock.mockReturnValueOnce(new Promise((ok) => (finir = ok)));
     serveur({ version: null, isDefault: true, body: "Fourni" });
     const r = await brouillonPuisGenerique();
     await fireEvent.click(r.getByTestId("email-template-restore-button"));
     await fireEvent.click(await r.findByTestId("email-template-restore-confirm"));
-    await fireEvent.keyDown(document.querySelector("[role=dialog]")!, { key: "Escape" });
-    await waitFor(() => expect(document.querySelector("[role=dialog]")).toBeNull());
+    // La fenêtre attend la réponse (#2328) ; `fireEvent` atteint l'onglet dessous, ce qu'un vrai clic ne fait pas.
     await fireEvent.click(r.getByTestId("email-template-level-3"));
     finir();
     await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
@@ -434,4 +434,21 @@ describe("Changer d'onglet pendant un envoi : le brouillon affiché reste", () =
     await new Promise((ok) => setTimeout(ok, 0));
     expect(notifyError).not.toHaveBeenCalled();
   });
+});
+
+// #2328 — le refus ne se lit que dans la fenêtre : elle attend la réponse.
+it("Restaurer : rien ne ferme la fenêtre avant la réponse ; le refus s’y lit (mutation : une propriété retirée)", async () => {
+  await oublierCouches();
+  let refuser: (e: unknown) => void = () => {};
+  restoreMock.mockReturnValueOnce(new Promise((_, rej) => (refuser = rej)));
+  const r = await ouvrir(3);
+  await fireEvent.click(r.getByTestId("email-template-restore-button"));
+  await fireEvent.click(await r.findByTestId("email-template-restore-confirm"));
+  const fenetre = () => document.querySelector<HTMLElement>('[role="dialog"]');
+  const annuler = [...fenetre()!.querySelectorAll("button")]
+    .filter((b) => b.textContent?.trim() === "Annuler")
+    .at(-1);
+  await verifierRetenue(fenetre, annuler as HTMLElement);
+  refuser({ code: "VALIDATION_ERROR", status: 400, message: "Refus du serveur." });
+  await waitFor(() => expect(fenetre()?.textContent).toContain("Refus du serveur."));
 });

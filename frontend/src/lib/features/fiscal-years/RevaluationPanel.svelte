@@ -55,12 +55,14 @@
 		mode: 'full' | 'notice';
 		/** Après une passation réussie (identifiants des écritures). */
 		onPosted?: (entryIds: number[]) => void;
+		/** Des écritures partent, ou la réponse est arrivée : la fenêtre qui porte le panneau attend. */
+		onPostingChange?: (posting: boolean) => void;
 		/** Avis de K9 : après une récupération de cours réussie (relire les contrôles). */
 		onRatesFetched?: () => void;
 		/** Le jour de Zurich (tests à horloge fixée). */
 		today?: string;
 	}
-	let { fiscalYearId, mode, onPosted, onRatesFetched, today = todayInZurich() }: Props =
+	let { fiscalYearId, mode, onPosted, onPostingChange, onRatesFetched, today = todayInZurich() }: Props =
 		$props();
 
 	let preview = $state<RevaluationPreview | null>(null);
@@ -191,7 +193,10 @@
 	async function submit(): Promise<void> {
 		if (!preview || rereading > 0 || loadState === 'loading') return;
 		if (editable && missingSelectedRate(preview, inputs, selected)) return;
+		// Lu avant l'envoi : une passation réussie peut démonter le panneau avant sa fin.
+		const signaler = onPostingChange;
 		posting = true;
+		signaler?.(true);
 		postError = '';
 		try {
 			const r = await postRevaluation(fiscalYearId, postRequest(preview, inputs, selected));
@@ -208,6 +213,7 @@
 			postError = errorMessageOf(err);
 		} finally {
 			posting = false;
+			signaler?.(false);
 		}
 	}
 

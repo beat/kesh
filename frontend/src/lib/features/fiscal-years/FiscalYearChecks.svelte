@@ -48,6 +48,8 @@
 		canRevalue?: boolean;
 		/** Relire les contrôles (après une réévaluation ou une récupération de cours). */
 		onChecksChanged?: () => void;
+		/** La réévaluation de l'avis de K9 part, ou sa réponse est arrivée. */
+		onPostingChange?: (posting: boolean) => void;
 	}
 	let {
 		loadState,
@@ -55,7 +57,8 @@
 		onCreateFiscalYear,
 		canAct = false,
 		canRevalue = false,
-		onChecksChanged
+		onChecksChanged,
+		onPostingChange
 	}: Props = $props();
 
 	function severityClass(c: ClosingCheck): string {
@@ -409,6 +412,7 @@
 											mode="notice"
 											onPosted={() => onChecksChanged?.()}
 											onRatesFetched={() => onChecksChanged?.()}
+											{onPostingChange}
 										/>
 									</div>
 								{/if}

@@ -37,6 +37,7 @@ vi.mock('$lib/shared/utils/api-client', async (importOriginal) => {
 });
 
 import Page from './+page.svelte';
+import { oublierCouches, verifierRetenue } from '$lib/features/reconciliation/close-gestures.test-helper';
 import { passwordPolicy } from '$lib/shared/utils/password-policy.svelte';
 
 const adm = {
@@ -202,5 +203,29 @@ describe('utilisateurs — longueur minimale réglée (#2069)', () => {
 		await tenterReinit('a'.repeat(11));
 		await waitFor(() => expect(document.querySelector('#reset-error')?.textContent).toBe(messageLongueur(12)));
 		expect(putMock).not.toHaveBeenCalled();
+	});
+});
+
+// #2328 — le refus ne se lit que dans la fenêtre : elle attend la réponse.
+describe('utilisateurs — la fenêtre pendant l’envoi (#2328)', () => {
+	const MOT_DE_PASSE = 'un-mot-de-passe-assez-long';
+
+	it.each(['création', 'réinitialisation'])('%s : rien ne la ferme avant la réponse ; le refus s’y lit (mutation : une propriété retirée)', async (geste) => {
+		await oublierCouches();
+		let refuser: (e: unknown) => void = () => {};
+		const envoi = new Promise((_, rej) => (refuser = rej));
+		if (geste === 'création') {
+			postMock.mockReturnValueOnce(envoi);
+			await tenterCreation(await ouvrirCreation(), MOT_DE_PASSE);
+		} else {
+			putMock.mockReturnValueOnce(envoi);
+			await ouvrirReinit();
+			await tenterReinit(MOT_DE_PASSE);
+		}
+		const fenetre = () => document.querySelector<HTMLElement>('[role="dialog"]');
+		const annuler = [...fenetre()!.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Annuler').at(-1);
+		await verifierRetenue(fenetre, annuler as HTMLElement);
+		refuser({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus du serveur.' });
+		await waitFor(() => expect(fenetre()?.textContent).toContain('Refus du serveur.'));
 	});
 });

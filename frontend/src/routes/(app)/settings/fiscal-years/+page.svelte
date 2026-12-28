@@ -99,6 +99,8 @@
 	// Story 37-5 (AC-6) — l'écran de la réévaluation, depuis la ligne d'un exercice
 	// ouvert et multi-devises (Comptable, Administrateur).
 	let revaluationOpen = $state(false);
+	/** #2328 — des écritures partent du panneau : sa fenêtre attend la réponse, qui s'y lit. */
+	let revaluationPosting = $state(false);
 	let revaluationTarget = $state<FiscalYearResponse | null>(null);
 
 	// Reopen dialog (Story 14-2 — Admin only, motif obligatoire)
@@ -652,7 +654,11 @@
 
 <!-- Dialog : créer un exercice -->
 <Dialog.Root bind:open={createOpen}>
-	<Dialog.Content>
+	<Dialog.Content
+		escapeKeydownBehavior={createSubmitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={createSubmitting ? 'ignore' : 'close'}
+		showCloseButton={!createSubmitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{msg('fiscal-year-create-button', 'Nouvel exercice')}</Dialog.Title>
 		</Dialog.Header>
@@ -685,8 +691,8 @@
 				<p class="text-sm text-red-600" role="alert">{createError}</p>
 			{/if}
 			<Dialog.Footer>
-				<Dialog.Close>
-					<Button variant="outline" type="button">
+				<Dialog.Close disabled={createSubmitting}>
+					<Button variant="outline" type="button" disabled={createSubmitting}>
 						{msg('common-cancel', 'Annuler')}
 					</Button>
 				</Dialog.Close>
@@ -702,7 +708,11 @@
 
 <!-- Dialog : renommer un exercice -->
 <Dialog.Root bind:open={renameOpen}>
-	<Dialog.Content>
+	<Dialog.Content
+		escapeKeydownBehavior={renameSubmitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={renameSubmitting ? 'ignore' : 'close'}
+		showCloseButton={!renameSubmitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{msg('fiscal-year-rename-button', 'Renommer')} « {renameTarget?.name ?? ''} »
@@ -741,8 +751,8 @@
 				<p class="text-sm text-red-600" role="alert">{renameError}</p>
 			{/if}
 			<Dialog.Footer>
-				<Dialog.Close>
-					<Button variant="outline" type="button">
+				<Dialog.Close disabled={renameSubmitting}>
+					<Button variant="outline" type="button" disabled={renameSubmitting}>
 						{msg('common-cancel', 'Annuler')}
 					</Button>
 				</Dialog.Close>
@@ -866,7 +876,13 @@
 
 <!-- Dialog : préparer la clôture (Story 29-1a, AC5 — tout rôle, lecture seule) -->
 <Dialog.Root bind:open={checksOpen}>
-	<Dialog.Content class="max-h-[85vh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl" data-testid="fiscal-year-checks-dialog">
+	<Dialog.Content
+		class="max-h-[85vh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl"
+		data-testid="fiscal-year-checks-dialog"
+		escapeKeydownBehavior={revaluationPosting ? 'ignore' : 'close'}
+		interactOutsideBehavior={revaluationPosting ? 'ignore' : 'close'}
+		showCloseButton={!revaluationPosting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{i18nMsg('fiscal-years-checks-title', 'Préparer la clôture — { $name }', {
@@ -881,10 +897,11 @@
 			canAct={canMutate}
 			canRevalue={canMutate}
 			onChecksChanged={reloadChecks}
+			onPostingChange={(v) => (revaluationPosting = v)}
 		/>
 		<Dialog.Footer>
-			<Dialog.Close>
-				<Button variant="outline" type="button" data-testid="fiscal-year-checks-close">
+			<Dialog.Close disabled={revaluationPosting}>
+				<Button variant="outline" type="button" disabled={revaluationPosting} data-testid="fiscal-year-checks-close">
 					{i18nMsg('fiscal-years-checks-close', 'Fermer')}
 				</Button>
 			</Dialog.Close>
@@ -897,6 +914,9 @@
 	<Dialog.Content
 		class="max-h-[90vh] overflow-y-auto sm:max-w-6xl"
 		data-testid="fiscal-year-revaluation-dialog"
+		escapeKeydownBehavior={revaluationPosting ? 'ignore' : 'close'}
+		interactOutsideBehavior={revaluationPosting ? 'ignore' : 'close'}
+		showCloseButton={!revaluationPosting}
 	>
 		<Dialog.Header>
 			<Dialog.Title>
@@ -906,11 +926,11 @@
 			</Dialog.Title>
 		</Dialog.Header>
 		{#if revaluationOpen && revaluationTarget}
-			<RevaluationPanel fiscalYearId={revaluationTarget.id} mode="full" />
+			<RevaluationPanel fiscalYearId={revaluationTarget.id} mode="full" onPostingChange={(v) => (revaluationPosting = v)} />
 		{/if}
 		<Dialog.Footer>
-			<Dialog.Close>
-				<Button variant="outline" type="button" data-testid="fiscal-year-revaluation-close">
+			<Dialog.Close disabled={revaluationPosting}>
+				<Button variant="outline" type="button" disabled={revaluationPosting} data-testid="fiscal-year-revaluation-close">
 					{i18nMsg('fiscal-years-checks-close', 'Fermer')}
 				</Button>
 			</Dialog.Close>
