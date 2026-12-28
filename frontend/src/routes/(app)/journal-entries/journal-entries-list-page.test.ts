@@ -21,7 +21,7 @@ vi.mock('$app/state', () => ({
 		},
 	},
 }));
-vi.mock('$app/navigation', () => ({ goto: gotoMock }));
+vi.mock('$app/navigation', () => ({ goto: gotoMock, beforeNavigate: vi.fn() }));
 vi.mock('$lib/features/onboarding/onboarding.svelte', () => ({
 	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,

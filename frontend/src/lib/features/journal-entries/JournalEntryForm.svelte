@@ -112,6 +112,7 @@
 	import { isVatCodeReferenceRefusal, isVatRefusalCode } from './vat-refusals';
 	import { vatWarningText } from './vat-entry-warnings';
 	import { freezeCauseLabel } from './edit-permission-messages';
+	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 
 	interface Props {
 		accounts: AccountResponse[];
@@ -281,6 +282,27 @@
 	);
 	/* svelte-ignore state_referenced_locally */
 	let version = $state(initialEntry?.version ?? 0);
+	/** Ce que l'utilisateur a saisi, sans les valeurs que Kesh calcule ou lit de lui-même. */
+	function formValues(): string {
+		return JSON.stringify([
+			entryDate,
+			journal,
+			description,
+			lines.map((l) => [
+				l.accountId,
+				l.projectId,
+				l.foreign ? [l.foreign.side, l.foreign.amount, l.foreign.rate] : [l.debit, l.credit],
+				l.vat?.codeId ?? null,
+				l.vat?.baseAmount ?? null
+			])
+		]);
+	}
+	/* svelte-ignore state_referenced_locally */
+	const loadedForm = formValues();
+	// Solde 1E (#1317) — quitter la page (lien « Conversion », menu, *Retour*) avec une saisie
+	// en cours demande confirmation. Une écriture enregistrée (J3) ne retient plus rien.
+	guardUnsavedChanges({ isDirty: () => phase !== 'J3' && formValues() !== loadedForm });
+
 	// Colonne projet affichée si des projets actifs existent — sans projet
 	// défini, le formulaire reste identique à avant (zéro friction). En
 	// édition, une ligne peut porter un tag historique alors que tous les
