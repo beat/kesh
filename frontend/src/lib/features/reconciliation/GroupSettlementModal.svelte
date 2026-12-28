@@ -1249,7 +1249,7 @@
 
 				{#if showAccount}
 					<div class="mt-3" data-testid="group-account-section">
-						<label class="mb-1 block text-xs text-text-muted" for="group-difference-account">
+						<label class="mb-1 block text-sm font-medium" for="group-difference-account">
 							{i18nMsg('reconciliation-group-account-label', 'Compte de l’écart')}
 						</label>
 						<AccountAutocomplete
