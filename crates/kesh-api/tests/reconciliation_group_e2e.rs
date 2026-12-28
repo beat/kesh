@@ -2185,6 +2185,9 @@ async fn la_recherche_reflete_la_retenue_d_un_lot(pool: MySqlPool) {
         ko["errorCode"], "RECONCILIATION_SUPPLIER_PAYMENT_HOLD",
         "{ko}"
     );
+    // #1260 — le refus nomme la facture que tient le lot, comme l'unitaire.
+    assert_eq!(ko["details"]["supplierInvoiceId"], retenue, "{ko}");
+    assert_eq!(ko["details"]["paymentBatchId"], lot, "{ko}");
     // … et la recherche ne l'offre plus, en le disant.
     let (s, body) = ctx.candidats(tx, "").await;
     assert_eq!(s, 200, "{body}");
