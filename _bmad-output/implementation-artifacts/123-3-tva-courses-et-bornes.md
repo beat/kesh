@@ -47,6 +47,8 @@ Lot 3C, branche `story/solde-3c`. Aucune migration, aucun changement de l'écran
 
 #2145 et #2007 ne demandaient aucun test neuf : deux montages en double sont réunis, les tests gardent leurs assertions.
 
+*(À la réunion de l'Epic 123 : l'Epic 122 avait réuni les mêmes montages ; les siens sont gardés, et ces deux issues comptent chez lui.)*
+
 Chaque course se prouve à deux connexions : l'une tient un verrou, l'autre est vue en attente ou terminée dans la liste des requêtes du serveur.
 
 ## Essais joués

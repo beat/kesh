@@ -2084,6 +2084,19 @@ development_status:
   119-6-reglages-et-roles: done  # 2026-12-27 close, gate-ci 9983/0 et E2E 887 + 7 KF-029 sur 348b1294c ; 2026-12-27 développée (Opus 5.6), sept issues faites, aucune sortie, revue terminée, gate et E2E communs avec la 119-1 ; 2026-12-27 validation terminée (P1 0/0/0/2, corrigée) ; #2091, #2096, #2135, #1931, #2177, #2181, #940
   epic-119-retrospective: optional
 
+  # Epic 123 — Nos défauts, vague 3 : session, TVA, audit, rapprochement, comptes, messages et sauvegarde ; sans migration ;
+  # une release après l'Epic 122, sur lequel il est posé ; fichier epic-123-session-tva-audit-et-sauvegarde.md
+  epic-123: in-progress  # trois stories réunies sur huit, 9 issues corrigées ; deux changements d'API à accepter (#1057, #1291 et #1380) ; gate et E2E complets à jouer
+  123-1-session-et-requetes: in-progress
+  123-2-tva-transitions-et-changements: in-progress
+  123-3-tva-courses-et-bornes: review
+  123-4-audit-et-serveur-mcp: review
+  123-5-rapprochement: in-progress
+  123-6-comptes-designes-et-numerotation: in-progress
+  123-7-reponses-perdues-et-messages: in-progress
+  123-8-sauvegarde-et-base: review
+  epic-123-retrospective: optional
+
   # Epic 122 — Nos défauts P3 et P4, vague 2 : rapports, TVA, revues des prestataires et pièces ; sans migration ;
   # une release après l'Epic 121, sur lequel il est posé ; fichier epic-122-rapports-tva-et-pieces.md
   epic-122: in-progress  # 45 issues corrigées, les cinq stories réunies ; trois changements d'API (#2019, #2260, #2263) ; gate et E2E complets à jouer
