@@ -7,7 +7,7 @@
 //! garantissant que la société d'une ligne est celle de sa clé.
 //!
 //! **L'horloge est celle de MariaDB** : l'échéance se pose au dépôt
-//! (`NOW(3) + INTERVAL ? SECOND`) et se lit par l'expression unique
+//! (`NOW(3) + INTERVAL ? SECOND`) et se lit par l'expression
 //! [`ETAT_DERIVE_SQL`], employée par toutes les lectures et par la purge. La
 //! table y est toujours désignée par l'alias `s`.
 //!
@@ -186,9 +186,13 @@ fn colonnes_resume() -> String {
     )
 }
 
+/// La clé et l'utilisateur se joignent **dans la société de l'envoi** (#765, point
+/// 2) : aucune clé étrangère ne le garantit. Une ligne incohérente (sauvegarde
+/// forgée) ne montre donc aucun nom d'une autre société : sans clé de sa société,
+/// l'envoi est introuvable, comme pour l'agent ([`lire_pour_cle`]).
 const JOINTURES: &str = "FROM mcp_sends s \
-     JOIN mcp_keys k ON k.id = s.mcp_key_id \
-     LEFT JOIN users u ON u.id = s.decided_by_user_id";
+     JOIN mcp_keys k ON k.id = s.mcp_key_id AND k.company_id = s.company_id \
+     LEFT JOIN users u ON u.id = s.decided_by_user_id AND u.company_id = s.company_id";
 
 #[derive(sqlx::FromRow)]
 struct ResumeRow {

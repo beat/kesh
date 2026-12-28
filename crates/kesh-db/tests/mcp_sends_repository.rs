@@ -848,6 +848,47 @@ async fn lire_pour_cle_ecarte_une_ligne_incoherente(pool: MySqlPool) {
     );
 }
 
+/// #765, point 2 — sur une ligne incohérente, ni la liste ni le détail ne
+/// montrent un nom d'une autre société : un envoi dont la clé est d'ailleurs est
+/// introuvable, un décideur d'ailleurs n'est pas nommé.
+#[sqlx::test(migrations = "./test-schema")]
+async fn liste_et_detail_sans_nom_d_une_autre_societe(pool: MySqlPool) {
+    let a = montage(&pool, "A").await;
+    let b = montage(&pool, "B").await;
+    let ligne = |c: i64, k: i64, decideur: i64| {
+        brut(
+            &pool,
+            c,
+            k,
+            "outil",
+            "approved",
+            None,
+            Some("c"),
+            false,
+            3600,
+            Some(decideur),
+        )
+    };
+    let cle_ailleurs = ligne(b.c, a.k, b.u).await.expect("montage : clé");
+    let decideur_ailleurs = ligne(a.c, a.k, b.u).await.expect("montage : décideur");
+    assert_eq!(
+        mcp_sends::trouver(&pool, b.c, cle_ailleurs).await.unwrap(),
+        None
+    );
+    assert!(mcp_sends::lister(&pool, b.c).await.unwrap().is_empty());
+    let detail = mcp_sends::trouver(&pool, a.c, decideur_ailleurs)
+        .await
+        .unwrap()
+        .expect("l'envoi de la société, clé cohérente");
+    assert_eq!(
+        (
+            detail.resume.mcp_key_name.as_str(),
+            detail.resume.decided_by
+        ),
+        ("cle-A", None)
+    );
+}
+
 #[sqlx::test(migrations = "./test-schema")]
 async fn lire_pour_cle_ne_rend_le_contenu_que_d_un_valide_vivant(pool: MySqlPool) {
     let m = montage(&pool, "A").await;
