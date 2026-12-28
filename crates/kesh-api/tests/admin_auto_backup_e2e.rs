@@ -1223,7 +1223,7 @@ impl BackupEnv for EnvGele {
 
 /// #725 (1) — une écriture figée ne tient plus le verrou sans limite : le tour finit
 /// en échec enregistré, l'export passe ; tant que la tâche figée vit, un autre tour
-/// échoue sans rien écrire ; au dégel, elle supprime son fichier et tout repart.
+/// échoue sans rien écrire ; au dégel, son archive, lisible, est gardée et tout repart.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn tour_fige_rend_le_verrou(pool: MySqlPool) {
     let i = monter(pool.clone()).await;
@@ -1264,15 +1264,19 @@ async fn tour_fige_rend_le_verrou(pool: MySqlPool) {
     );
     assert_eq!(i.noms_auto(), avant);
 
-    // Dégel : la tâche finit, et ne laisse rien.
+    // Dégel : la tâche finit, et son archive complète reste.
     drop(degel);
+    let tardive = avant[0]
+        .strip_suffix(".partial")
+        .expect("montage : écriture en cours")
+        .to_string();
     for _ in 0..200 {
-        if i.noms_auto().is_empty() {
+        if i.noms_auto() == std::slice::from_ref(&tardive) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert!(i.noms_auto().is_empty(), "{:?}", i.noms_auto());
+    assert_eq!(i.noms_auto(), std::slice::from_ref(&tardive));
     let mut dernier = echec;
     for k in 2..100 {
         dernier = run_once(&i.state, TestEnv::large(), instant(k), Trigger::Schedule)
@@ -1284,7 +1288,12 @@ async fn tour_fige_rend_le_verrou(pool: MySqlPool) {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(dernier, OK, "la sauvegarde suivante réussit");
-    assert_eq!(i.noms_auto().len(), 1);
+    let noms = i.noms_auto();
+    assert_eq!(noms.len(), 2, "{noms:?}");
+    assert!(noms.contains(&tardive), "{noms:?}");
+    let archive = File::open(i.auto().join(&tardive)).unwrap();
+    let mut archive = zip::ZipArchive::new(archive).expect("archive tardive lisible");
+    assert!(archive.by_name("manifest.json").is_ok());
 }
 
 /// #725 (1) — une écriture **lente** mais qui avance n'est jamais abandonnée, même
@@ -1297,7 +1306,7 @@ async fn tour_lent_n_est_pas_abandonne(pool: MySqlPool) {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             if self.1 > 0 {
                 self.1 -= 1;
-                std::thread::sleep(Duration::from_millis(150));
+                std::thread::sleep(Duration::from_millis(270));
             }
             self.0.write(buf)
         }
@@ -1318,7 +1327,7 @@ async fn tour_lent_n_est_pas_abandonne(pool: MySqlPool) {
             Box::new(EcrivainLent(file, 80))
         }
         fn delai_sans_progres(&self) -> Duration {
-            Duration::from_secs(5)
+            Duration::from_secs(10)
         }
     }
     let i = monter(pool.clone()).await;
@@ -1330,7 +1339,7 @@ async fn tour_lent_n_est_pas_abandonne(pool: MySqlPool) {
         OK
     );
     assert!(
-        debut.elapsed() > Duration::from_secs(10),
+        debut.elapsed() > Duration::from_secs(20),
         "montage : l'écriture doit durer plus de deux délais"
     );
     assert_eq!(i.noms_auto().len(), 1);
