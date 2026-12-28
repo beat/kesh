@@ -5083,6 +5083,10 @@ projects-reassign-warning-reports = The analytical reports for this period will 
 projects-reassign-confirm = Confirm
 projects-reassign-done = Analytical account changed.
 projects-reassign-load-error = The analytical accounts could not be read. Try again.
+projects-reassign-conflict-reread = The document has changed in the meantime. It has been read again: check your choice, then save again.
+projects-reassign-conflict-reread-failed = The document has changed in the meantime and could not be read again: reload the page.
+projects-reassign-conflict-already-saved = The document has changed in the meantime. It already has the chosen account: there is nothing to save.
+projects-reassign-conflict-other-account = The document has changed in the meantime. Its analytical account is now “{ $name }”. Save again to replace it with your choice.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
 error-invoice-lines-do-not-fit-pdf = Line { $ligne } of this invoice (“{ $extrait }”) does not fit on one page of its PDF: it needs { $besoin } printed lines, a page offers { $place }. Shorten it, or spread its text over several comment lines. The invoice remains a draft.

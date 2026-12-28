@@ -2089,6 +2089,8 @@ const ATTENDU = {
 	// Passe ciblée de la même story : les comptes clos, le message d'après l'archivage = **6778**, puis le titre affirmatif de ce message = **6779**.
 	// Réunion du lot 3F dans l'Epic 123 : les deux côtés gardés, 6771 + 19 = **6790**.
 	// Story 124-3 (#952) : + 1, le pays sous l'adresse de la société (clé existante) ; relevé par la garde (« expected 6761 to be 6760 »).
+	// Story 124-5 : + 2, la relecture après un conflit de version au changement de compte analytique (#1215) = **6762**.
+	// Relecture P1 : + 3, l'état relu dit exactement (compte déjà enregistré, autre compte, « — Aucun ») = **6765**.
 	sitesTotal: 6790,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.

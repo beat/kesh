@@ -2,7 +2,7 @@
 
 import Big from 'big.js';
 import { apiClient } from '$lib/shared/utils/api-client';
-import { triggerDownload } from '$lib/shared/utils/download';
+import { parseContentDispositionFilename, triggerDownload } from '$lib/shared/utils/download';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { todayLocal } from '$lib/shared/utils/local-date';
 import { formatSwissDate, formatSwissDateTime } from '$lib/shared/utils/swiss-date';
@@ -164,17 +164,34 @@ export function getProjectReportExportUrl(
 	return `/api/v1/reports/${type}/export?${qs}`;
 }
 
-/** Télécharge un export de rapport projet (même mécanique que downloadReport). */
+/**
+ * Story 124-5 (#1211) — enregistre l'export sous le nom que lui donne le serveur
+ * (`Content-Disposition`) : une seule règle de nom, période et société comprises.
+ * `repli` ne sert que si l'en-tête manque ou ne se lit pas.
+ */
+async function enregistrerSousLeNomServi(response: Response, repli: string): Promise<void> {
+	const servi = parseContentDispositionFilename(response.headers.get('content-disposition'));
+	triggerDownload(await response.blob(), servi ?? repli);
+}
+
+/**
+ * Télécharge un export de rapport projet (même mécanique que downloadReport).
+ *
+ * `garderLeNom` : enregistrer sous `filename`, sans lire l'en-tête. Pour un rapport cumulé dont le
+ * compte n'a pas de date de début, le nom du serveur porte deux fois la date de fin : une période
+ * d'un jour, fausse (Story 124-5, relecture P1, M2).
+ */
 export async function downloadProjectReport(
 	type: ProjectReportType,
 	query: ProjectReportQuery,
 	format: 'pdf' | 'csv',
 	filename: string,
+	garderLeNom = false,
 ): Promise<void> {
 	const url = getProjectReportExportUrl(type, query, format);
 	const response = await apiClient.getBlob(url);
-	const blob = await response.blob();
-	triggerDownload(blob, filename);
+	if (garderLeNom) triggerDownload(await response.blob(), filename);
+	else await enregistrerSousLeNomServi(response, filename);
 }
 
 /**
@@ -404,7 +421,7 @@ export function slugify(input: string, fallback: string): string {
  * @param type — Type du rapport (utilisé dans le URL path).
  * @param query — Query params (`fiscalYearId`, période, journal optionnel).
  * @param format — `'pdf'` ou `'csv'`.
- * @param filename — Filename suggéré au browser (construit via `buildExportFilename`).
+ * @param filename — Nom de repli, quand la réponse n'en donne pas (construit via `buildExportFilename`).
  * @param grouping — Story 46-2 : paramètres de groupement du bilan, du compte de
  *   résultat ou de la balance (46-6b) affiché (voir `getReportExportUrl`).
  */
@@ -430,13 +447,12 @@ export async function getAgedReceivables(): Promise<AgedReceivablesDto> {
 
 /**
  * Télécharge le CSV de la balance âgée (réservé Comptable+ côté serveur, D24).
- * Filename `balance-agee-{today}.csv` (patron `onExportCsv` échéancier).
+ * Nom servi par le serveur ; repli `balance-agee-{today}.csv` (patron `onExportCsv` échéancier).
  */
 export async function downloadAgedReceivables(): Promise<void> {
 	const response = await apiClient.getBlob('/api/v1/reports/aged-receivables/export?format=csv');
-	const blob = await response.blob();
 	// #889 : la date du jour du poste, non celle d'UTC (la veille entre minuit et 1 h).
-	triggerDownload(blob, `balance-agee-${todayLocal()}.csv`);
+	await enregistrerSousLeNomServi(response, `balance-agee-${todayLocal()}.csv`);
 }
 
 export async function downloadReport(
@@ -449,8 +465,7 @@ export async function downloadReport(
 	const url = getReportExportUrl(type, query, format, grouping);
 	// On utilise `apiClient.getBlob` pour bénéficier de la gestion 401 + ApiError centralisée.
 	const response = await apiClient.getBlob(url);
-	const blob = await response.blob();
-	triggerDownload(blob, filename);
+	await enregistrerSousLeNomServi(response, filename);
 }
 
 /**
@@ -492,8 +507,7 @@ export async function downloadGeneralLedger(
 		includeZero: query.includeZero ? 'true' : undefined,
 	});
 	const response = await apiClient.getBlob(`/api/v1/reports/general-ledger/export?${qs}`);
-	const blob = await response.blob();
-	triggerDownload(blob, filename);
+	await enregistrerSousLeNomServi(response, filename);
 }
 
 /**

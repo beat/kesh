@@ -9,6 +9,10 @@
   - `projects` : les comptes analytiques, archivés compris (la page les charge) ;
   - `submit(choices, acknowledge)` : l'appel de l'API, fourni par la page, qui
     REPREND l'objet rendu (version comprise) ; il rejette avec l'erreur de l'API ;
+  - `reread()` : au conflit de version (`409 OPTIMISTIC_LOCK_CONFLICT`, Story 124-5, #1215),
+    la page relit la pièce et met `rows` à jour ; elle rejette si la lecture échoue. Le
+    dialogue reste ouvert, garde le choix, redemande l'accusé d'une période close et dit
+    l'état relu : le choix est déjà enregistré, ou un autre compte a été mis, ou ni l'un ni l'autre ;
   - `onDone()` : le dialogue est fini — enregistré ou abandonné. La page le monte
     à l'ouverture et le démonte ici.
 
@@ -34,10 +38,11 @@
 		rows: ReassignRow[];
 		projects: ProjectResponse[];
 		submit: (choices: ReassignChoice[], acknowledge: boolean) => Promise<void>;
+		reread: () => Promise<void>;
 		onDone: () => void;
 	};
 
-	let { rows, projects, submit, onDone }: Props = $props();
+	let { rows, projects, submit, reread, onDone }: Props = $props();
 
 	type Warning = { entryCount: number; fiscalYears: string[]; lockedThrough: string | null };
 
@@ -52,9 +57,12 @@
 
 	let changed = $derived(rows.some((r) => choices[r.id] !== r.currentProjectId));
 
-	/** Les comptes proposés à une rangée : les non archivés, plus son actuel s'il est archivé. */
+	/**
+	 * Les comptes proposés à une rangée : les non archivés, plus son actuel et le choix fait,
+	 * même archivés. Sans le choix, un compte archivé pendant un conflit viderait le champ.
+	 */
 	function optionsFor(row: ReassignRow): ProjectResponse[] {
-		return projects.filter((p) => !p.archived || p.id === row.currentProjectId);
+		return projects.filter((p) => !p.archived || p.id === row.currentProjectId || p.id === choices[row.id]);
 	}
 
 	function label(p: ProjectResponse): string {
@@ -64,12 +72,66 @@
 			: name;
 	}
 
+	/** Le compte d'une rangée, en toutes lettres ; `#id` si la liste ne le connaît pas. */
+	function accountName(id: number | null): string {
+		if (id === null) return i18nMsg('projects-reassign-none', '— Aucun');
+		const p = projects.find((x) => x.id === id);
+		return p ? label(p) : `#${id}`;
+	}
+
 	function readWarning(details: Record<string, unknown> | undefined): Warning {
 		return {
 			entryCount: Number(details?.entryCount ?? 0),
 			fiscalYears: Array.isArray(details?.fiscalYears) ? (details.fiscalYears as string[]) : [],
 			lockedThrough: typeof details?.lockedThrough === 'string' ? details.lockedThrough : null,
 		};
+	}
+
+	/** Relit la pièce après un conflit de version, et rend la phrase à montrer. */
+	async function rereadAfterConflict(): Promise<string> {
+		const avant = rows;
+		try {
+			await reread();
+		} catch {
+			return i18nMsg(
+				'projects-reassign-conflict-reread-failed',
+				'La pièce a changé entre-temps, et elle n’a pas pu être relue : rechargez la page.',
+			);
+		}
+		// Une rangée que l'utilisateur n'a pas touchée suit la valeur relue ; une rangée
+		// touchée dont le compte a changé ailleurs est nommée.
+		const remplacees: string[] = [];
+		for (const r of rows) {
+			const ancienne = avant.find((a) => a.id === r.id);
+			if (!ancienne || choices[r.id] === ancienne.currentProjectId) {
+				choices[r.id] = r.currentProjectId;
+			} else if (
+				r.currentProjectId !== ancienne.currentProjectId &&
+				r.currentProjectId !== choices[r.id]
+			) {
+				const nom = accountName(r.currentProjectId);
+				remplacees.push(rows.length > 1 ? `${r.label} : ${nom}` : nom);
+			}
+		}
+		// `changed` est faux : le choix est déjà enregistré (réponse perdue, ou même choix ailleurs).
+		if (!changed) {
+			return i18nMsg(
+				'projects-reassign-conflict-already-saved',
+				'La pièce a changé entre-temps. Elle porte déjà le compte choisi : il n’y a rien à enregistrer.',
+			);
+		}
+		if (remplacees.length > 0) {
+			const name = remplacees.join(', ');
+			return i18nMsg(
+				'projects-reassign-conflict-other-account',
+				`La pièce a changé entre-temps. Son compte analytique est maintenant « ${name} ». Enregistrez de nouveau pour le remplacer par votre choix.`,
+				{ name },
+			);
+		}
+		return i18nMsg(
+			'projects-reassign-conflict-reread',
+			'La pièce a changé entre-temps. Elle a été relue : vérifiez votre choix, puis enregistrez de nouveau.',
+		);
 	}
 
 	async function send(acknowledge: boolean) {
@@ -87,6 +149,9 @@
 		} catch (err) {
 			if (isApiError(err) && err.code === 'PROJECT_REASSIGNMENT_CLOSED_PERIOD') {
 				warning = readWarning(err.details);
+			} else if (isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
+				warning = null;
+				errorMsg = await rereadAfterConflict();
 			} else {
 				warning = null;
 				errorMsg = isApiError(err)

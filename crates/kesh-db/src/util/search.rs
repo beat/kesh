@@ -66,8 +66,8 @@ const BOOLEAN_FT_OPERATORS: &[char] =
 /// adresse e-mail se retrouve par le `LIKE` sur la colonne, non par ce helper.
 ///
 /// **Caractères PRÉSERVÉS** :
-/// - `_` — non-opérateur `BOOLEAN MODE`, silencieusement ignoré par le
-///   tokenizer InnoDB FULLTEXT (traité comme caractère non-token).
+/// - `_` — non-opérateur `BOOLEAN MODE` ; pour le tokenizer InnoDB FULLTEXT,
+///   il fait partie du mot (`docs/search-patterns.md` § 3.2).
 /// - Caractères regex (`$ ^ [ ] | .`) — non-opérateurs `BOOLEAN MODE`.
 ///   FULLTEXT InnoDB ne supporte pas la regex donc ils passent tels
 ///   quels et seront généralement ignorés par la tokenization.

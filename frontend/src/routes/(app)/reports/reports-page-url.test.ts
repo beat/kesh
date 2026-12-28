@@ -657,8 +657,11 @@ describe('exercice et rapports par compte analytique (R-8, R-10, AC-9)', () => {
 	});
 
 	/** Story 74-5 (#1740) — le rapport des dépenses du compte analytique 5, généré sur l'onglet. */
-	async function rapportAnalytique(mode: 'fiscal_year' | 'cumulative' = 'fiscal_year') {
-		m.listProjects.mockResolvedValue([{ id: 5, code: 'P5', name: 'Projet', parentId: null }]);
+	async function rapportAnalytique(
+		mode: 'fiscal_year' | 'cumulative' = 'fiscal_year',
+		startDate: string | null = null,
+	) {
+		m.listProjects.mockResolvedValue([{ id: 5, code: 'P5', name: 'Projet', parentId: null, startDate }]);
 		m.getProjectExpenses.mockImplementation(async () => ({
 			reportType: 'project-expenses',
 			project: { id: 5, code: 'P5', name: 'Projet' },
@@ -706,6 +709,22 @@ describe('exercice et rapports par compte analytique (R-8, R-10, AC-9)', () => {
 		expect(r.queryByTestId('report-needs-one-fy')).toBeNull();
 		expect(exportsActifs(r)).toEqual([true, true]);
 		expect((m.getProjectExpenses.mock.calls.at(-1) as unknown[])[0]).toMatchObject({ mode: 'cumulative' });
+	});
+
+	it.each([
+		['cumulative', null, true],
+		['cumulative', '2026-03-01', false],
+		['fiscal_year', null, false],
+	] as const)('Story 124-5 (#1211) — export %s, début %s : nom de l’écran gardé = %s (mutation : période d’un jour)', async (mode, debut, garde) => {
+		const r = await rapportAnalytique(mode, debut);
+		await fireEvent.change(r.getByTestId('project-report-mode'), { target: { value: mode } });
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await r.findByTestId('project-expenses-view');
+		await fireEvent.click(r.getByTestId('project-report-export-csv'));
+		await waitFor(() => expect(m.downloadProjectReport).toHaveBeenCalledTimes(1));
+		const appel = m.downloadProjectReport.mock.calls[0] as unknown[];
+		expect(appel[3]).toBe('kesh-depenses-par-compte-analytique-Test-SA.csv');
+		expect(appel[4]).toBe(garde);
 	});
 
 	// Story 74-5 (#1733) — ce test ne tue PAS « `fiscalYearChanged` périme toujours » (`applyUrl` pose la période

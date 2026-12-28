@@ -5163,6 +5163,10 @@ projects-reassign-warning-reports = Les rapports analytiques de cette période c
 projects-reassign-confirm = Confirmer
 projects-reassign-done = Compte analytique changé.
 projects-reassign-load-error = Les comptes analytiques n’ont pas pu être lus. Réessayez.
+projects-reassign-conflict-reread = La pièce a changé entre-temps. Elle a été relue : vérifiez votre choix, puis enregistrez de nouveau.
+projects-reassign-conflict-reread-failed = La pièce a changé entre-temps, et elle n’a pas pu être relue : rechargez la page.
+projects-reassign-conflict-already-saved = La pièce a changé entre-temps. Elle porte déjà le compte choisi : il n’y a rien à enregistrer.
+projects-reassign-conflict-other-account = La pièce a changé entre-temps. Son compte analytique est maintenant « { $name } ». Enregistrez de nouveau pour le remplacer par votre choix.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ; fix-1374 : une ligne plus haute qu'une page ---
 error-invoice-lines-do-not-fit-pdf = La ligne { $ligne } de cette facture (« { $extrait } ») ne tient pas sur une page de son PDF : elle demande { $besoin } lignes imprimées, une page en offre { $place }. Raccourcissez-la, ou répartissez son texte sur plusieurs lignes de commentaire. La facture reste un brouillon.

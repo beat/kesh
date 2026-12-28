@@ -36,7 +36,9 @@ const rows = [
 ];
 
 function open(submit = vi.fn(async () => {}), onDone = vi.fn()) {
-	const r = render(ProjectReassignDialog, { props: { rows, projects, submit, onDone } });
+	const r = render(ProjectReassignDialog, {
+		props: { rows, projects, submit, onDone, reread: vi.fn(async () => {}) },
+	});
 	return { r, submit, onDone };
 }
 
@@ -166,5 +168,172 @@ describe('ProjectReassignDialog', () => {
 		expect(r.queryByTestId('project-reassign-confirm')).toBeNull();
 		expect(r.queryByTestId('project-reassign-warning')).toBeNull();
 		expect(onDone).not.toHaveBeenCalled();
+	});
+
+	// Story 124-5 (#1215) — conflit de version : la pièce est relue, le dialogue le dit.
+	const conflit = () => ({
+		code: 'OPTIMISTIC_LOCK_CONFLICT',
+		message: 'Version périmée',
+		status: 409,
+	});
+
+	it('409 de version : relit, le dit, garde le choix, et se renvoie (mutation : pas de relecture)', async () => {
+		const submit = vi.fn(async () => {});
+		submit.mockRejectedValueOnce(conflit());
+		const onDone = vi.fn();
+		const reread = vi.fn(async () => {});
+		const r = render(ProjectReassignDialog, { props: { rows, projects, submit, onDone, reread } });
+		await fireEvent.change(r.getByTestId('project-reassign-select-7'), { target: { value: '12' } });
+		await fireEvent.click(r.getByTestId('project-reassign-save'));
+		await waitFor(() =>
+			expect(r.getByTestId('project-reassign-error').textContent).toContain('Elle a été relue'),
+		);
+		expect(reread).toHaveBeenCalledTimes(1);
+		expect(onDone).not.toHaveBeenCalled();
+		expect((r.getByTestId('project-reassign-select-7') as HTMLSelectElement).value).toBe('12');
+		await fireEvent.click(r.getByTestId('project-reassign-save'));
+		await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+		expect(submit).toHaveBeenLastCalledWith(expect.anything(), false);
+	});
+
+	it('409 de version, relecture en échec : le dialogue le dit (mutation : « relue » annoncé à tort)', async () => {
+		const submit = vi.fn(async () => {
+			throw conflit();
+		});
+		const reread = vi.fn(async () => {
+			throw new Error('réseau');
+		});
+		const r = render(ProjectReassignDialog, {
+			props: { rows, projects, submit, onDone: vi.fn(), reread },
+		});
+		await fireEvent.change(r.getByTestId('project-reassign-select-7'), { target: { value: '12' } });
+		await fireEvent.click(r.getByTestId('project-reassign-save'));
+		await waitFor(() =>
+			expect(r.getByTestId('project-reassign-error').textContent).toContain('rechargez la page'),
+		);
+	});
+
+	it('409 de version après l’accusé : l’avertissement tombe, l’envoi suivant repart sans accusé (mutation : accusé gardé)', async () => {
+		const submit = vi.fn(async () => {});
+		submit
+			.mockRejectedValueOnce({
+				code: 'PROJECT_REASSIGNMENT_CLOSED_PERIOD',
+				message: 'Période close',
+				status: 409,
+				details: { entryCount: 1, fiscalYears: ['2025'], lockedThrough: null },
+			})
+			.mockRejectedValueOnce(conflit());
+		const reread = vi.fn(async () => {});
+		const r = render(ProjectReassignDialog, {
+			props: { rows, projects, submit, onDone: vi.fn(), reread },
+		});
+		await fireEvent.change(r.getByTestId('project-reassign-select-7'), { target: { value: '12' } });
+		await fireEvent.click(r.getByTestId('project-reassign-save'));
+		await fireEvent.click(await r.findByTestId('project-reassign-confirm'));
+		// Sans la relecture, le message de l'API s'affichait et rien n'était relu : rouge.
+		await waitFor(() =>
+			expect(r.getByTestId('project-reassign-error').textContent).toContain('Elle a été relue'),
+		);
+		expect(reread).toHaveBeenCalledTimes(1);
+		expect(r.queryByTestId('project-reassign-confirm')).toBeNull();
+		await fireEvent.click(r.getByTestId('project-reassign-save'));
+		await waitFor(() => expect(submit).toHaveBeenCalledTimes(3));
+		expect(submit).toHaveBeenLastCalledWith(expect.anything(), false);
+	});
+
+	it('409 de version : une rangée non touchée prend la valeur relue (mutation : ancien compte renvoyé)', async () => {
+		const submit = vi.fn(async () => {});
+		submit.mockRejectedValueOnce(conflit());
+		const r = render(ProjectReassignDialog, {
+			props: {
+				rows,
+				projects,
+				submit,
+				onDone: vi.fn(),
+				reread: async () => {
+					await r.rerender({ rows: [rows[0], { ...rows[1], currentProjectId: 12 }] });
+				},
+			},
+		});
+		await fireEvent.change(r.getByTestId('project-reassign-select-7'), { target: { value: '' } });
+		await fireEvent.click(r.getByTestId('project-reassign-save'));
+		await waitFor(() => expect(r.getByTestId('project-reassign-error')).toBeTruthy());
+		await fireEvent.click(r.getByTestId('project-reassign-save'));
+		await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+		expect(submit).toHaveBeenLastCalledWith(
+			[
+				{ id: 7, projectId: null },
+				{ id: 8, projectId: 12 },
+			],
+			false,
+		);
+	});
+
+	// Relecture P1, M3 — le message dit l'état relu.
+	const enConflit = async (relu: number | null, choix: string) => {
+		const submit = vi.fn(async () => {});
+		submit.mockRejectedValueOnce(conflit());
+		const r = render(ProjectReassignDialog, {
+			props: {
+				rows: [rows[0]],
+				projects,
+				submit,
+				onDone: vi.fn(),
+				reread: async () => {
+					await r.rerender({ rows: [{ ...rows[0], currentProjectId: relu }] });
+				},
+			},
+		});
+		await fireEvent.change(r.getByTestId('project-reassign-select-7'), { target: { value: choix } });
+		await fireEvent.click(r.getByTestId('project-reassign-save'));
+		await waitFor(() => expect(r.getByTestId('project-reassign-error')).toBeTruthy());
+		return r;
+	};
+	const message = (r: Awaited<ReturnType<typeof enConflit>>) =>
+		r.getByTestId('project-reassign-error').textContent;
+	const enregistrer = (r: Awaited<ReturnType<typeof enConflit>>) =>
+		r.getByTestId('project-reassign-save') as HTMLButtonElement;
+
+	it('409 de version, le choix est déjà enregistré : rien à enregistrer (mutation : « enregistrez de nouveau », bouton inactif)', async () => {
+		const r = await enConflit(12, '12');
+		expect(message(r)).toContain('Elle porte déjà le compte choisi');
+		expect(message(r)).not.toContain('nregistrez de nouveau');
+		expect(enregistrer(r).disabled).toBe(true);
+	});
+
+	it('409 de version, un autre compte a été mis : il est nommé (mutation : compte tu)', async () => {
+		const r = await enConflit(12, '');
+		expect(message(r)).toContain('« Q — Compte Q »');
+		expect(enregistrer(r).disabled).toBe(false);
+	});
+
+	it('409 de version, le compte a été retiré : « — Aucun » (mutation : null non nommé)', async () => {
+		const r = await enConflit(null, '12');
+		expect(message(r)).toContain('« — Aucun »');
+	});
+
+	it('409 de version, le compte choisi a été archivé entre-temps : il reste affiché (mutation : champ vide)', async () => {
+		const submit = vi.fn(async () => {});
+		submit.mockRejectedValueOnce(conflit());
+		const r = render(ProjectReassignDialog, {
+			props: {
+				rows: [rows[0]],
+				projects,
+				submit,
+				onDone: vi.fn(),
+				reread: async () => {
+					await r.rerender({
+						rows: [{ ...rows[0], currentProjectId: 14 }],
+						projects: [projet(11, 'P'), projet(12, 'Q', true), projet(14, 'X')],
+					});
+				},
+			},
+		});
+		await fireEvent.change(r.getByTestId('project-reassign-select-7'), { target: { value: '12' } });
+		await fireEvent.click(r.getByTestId('project-reassign-save'));
+		await waitFor(() => expect(message(r)).toContain('« X — Compte X »'));
+		const champ = r.getByTestId('project-reassign-select-7') as HTMLSelectElement;
+		expect(champ.value).toBe('12');
+		expect(champ.selectedOptions[0].textContent).toContain('(archivé)');
 	});
 });

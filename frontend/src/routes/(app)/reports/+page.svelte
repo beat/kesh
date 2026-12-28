@@ -1047,11 +1047,9 @@
 			exporting = true;
 			errorMsg = null;
 			try {
-				// i18n slug, valeur entière du catalogue (non coupée). ⚠️ C'est le SEUL nom
-				// que reçoit le navigateur : `triggerDownload` nomme le blob lui-même et le
-				// `Content-Disposition` du serveur (`kesh-{type}-{société}-{début}_{fin}`)
-				// n'est pas lu ; les deux noms diffèrent (période, forme de la société).
-				// Story 36-15, revue P1 E1-3 — l'alignement est tracé à part.
+				// Nom de repli : le fichier prend celui du serveur (`Content-Disposition`), avec la
+				// période (Story 124-5, #1211). Sauf en cumulé sans date de début, où cette période
+				// serait fausse : le nom d'ici, sans période, est gardé.
 				const slugKey =
 					activeTab === 'project-expenses'
 						? 'reports-filename-project-expenses'
@@ -1063,7 +1061,9 @@
 				const typeSlug = i18nMsg(slugKey, slugFallback);
 				const companySlug = data.companyName.replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 20);
 				const filename = `kesh-${typeSlug}-${companySlug}.${format}`;
-				await downloadProjectReport(activeTab as ProjectReportType, q, format, filename);
+				const debut = projects.find((p) => p.id === q.projectId)?.startDate ?? null;
+				const sansDebut = q.mode === 'cumulative' && debut === null;
+				await downloadProjectReport(activeTab as ProjectReportType, q, format, filename, sansDebut);
 			} catch (e) {
 				exportFailed(tab, e);
 			} finally {

@@ -594,6 +594,52 @@ async fn each_search_field_finds_its_invoice(pool: MySqlPool) {
     assert_eq!(supplier("RF1853").await, vec![sa], "référence RF");
 }
 
+/// Story 124-5 (#1259) — un sigle à points n'a que des jetons d'une lettre pour
+/// l'index : le nom se cherche par `LIKE`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn a_dotted_abbreviation_finds_its_contact(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let ag = contact(&pool, m.s.company_id, "A.G. Muster").await;
+    let autre = contact(&pool, m.s.company_id, "Alpha Conseil").await;
+    let f = facture(&pool, &m, ag, "F-1", dec!(10), jour(6, 1), "validated").await;
+    facture(&pool, &m, autre, "F-2", dec!(10), jour(6, 2), "validated").await;
+    for q in ["A.G.", "Muster"] {
+        assert_eq!(
+            chercher(&pool, &m, CandidateFamily::Client, Some(q), &[]).await,
+            vec![f],
+            "terme {q:?}"
+        );
+    }
+    // Un jeton de trois lettres : plein texte, dont les mots sont facultatifs.
+    let trouvees = chercher(&pool, &m, CandidateFamily::Client, Some("A.G. Muster"), &[]).await;
+    assert!(trouvees.contains(&f), "{trouvees:?}");
+}
+
+/// Story 124-5 (relecture P1, L5) — pour l'index, `_` fait partie du mot :
+/// « a_b » est un jeton de trois caractères. S'il séparait, l'index n'en
+/// garderait rien, et le plein texte ne trouverait pas la facture.
+#[sqlx::test(migrations = "./test-schema")]
+async fn an_underscore_belongs_to_the_word(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let c = contact(&pool, m.s.company_id, "Zed a_b").await;
+    let autre = contact(&pool, m.s.company_id, "Bruno Muster").await;
+    let f = facture(&pool, &m, c, "F-1", dec!(10), jour(6, 1), "validated").await;
+    facture(&pool, &m, autre, "F-2", dec!(10), jour(6, 2), "validated").await;
+    let par_l_index: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM contacts WHERE company_id = ? \
+         AND MATCH(name) AGAINST('a_b' IN BOOLEAN MODE)",
+    )
+    .bind(m.s.company_id)
+    .fetch_all(&pool)
+    .await
+    .expect("plein texte");
+    assert_eq!(par_l_index, vec![c]);
+    assert_eq!(
+        chercher(&pool, &m, CandidateFamily::Client, Some("a_b"), &[]).await,
+        vec![f]
+    );
+}
+
 /// AC5 — injection : les caractères de `LIKE` et des opérateurs booléens ne
 /// rendent ni résultat parasite ni erreur ; un `%` littéral se trouve.
 #[sqlx::test(migrations = "./test-schema")]
