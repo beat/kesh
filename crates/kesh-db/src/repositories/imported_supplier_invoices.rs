@@ -400,6 +400,10 @@ pub struct EntrySourceDocument {
 /// n'appartient à aucune facture fournisseur, ou si celle-ci n'a pas de document
 /// (`completed`, comme [`find_by_supplier_invoice_id_scoped`]).
 ///
+/// Le règlement **groupé** de plusieurs factures n'en rend qu'une : parmi celles qui
+/// ont un document, celle au plus petit identifiant (#1730).
+/// `GET /journal-entries/{id}/documents` rend les documents de toutes.
+///
 /// Lecture **ordinaire**, faite par le détail d'une écriture dans sa transaction
 /// de lecture (exécuteur générique : `&mut *tx`). Un règlement annulé, comme le
 /// règlement d'une facture payée puis annulée, n'est plus rattaché à sa facture

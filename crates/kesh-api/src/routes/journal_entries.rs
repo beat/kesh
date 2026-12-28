@@ -352,7 +352,9 @@ pub struct JournalEntryDetailResponse {
     /// dont cette écriture est l'**achat** ou le **règlement**, `null` sinon
     /// (écriture d'une autre origine, facture sans document). Le détail est le
     /// seul constructeur de cette réponse : `null` veut dire « aucun document »,
-    /// jamais « non calculé ».
+    /// jamais « non calculé ». Un règlement **groupé** n'en montre qu'un, celui de
+    /// la facture au plus petit identifiant qui en a un ; `GET /journal-entries/{id}/documents`
+    /// les rend tous (#1730).
     pub source_document: Option<EntrySourceDocumentResponse>,
     /// Story tva4b-6 (AC-8, C-6-1) — le décompte de TVA dont cette écriture est
     /// l'**écriture de décompte** (`settlement_entry_id`), de la forme de

@@ -2105,7 +2105,8 @@ const ATTENDU = {
 	// Story 125-9 (#801) : − 6 (aide et libellés de la politique de validation écrits une fois) = **6763**.
 	// Même story, relecture : + 5 (la demande avant de remplacer une saisie, quatre ; la réponse perdue
 	// à l'enregistrement du réglage de sauvegarde, une) = **6768**, relevé par la garde.
-	sitesTotal: 6813,
+	// Lot 5F : + 1, le lien vers chaque facture d'un règlement fournisseur groupé (#1730) = **6770**.
+	sitesTotal: 6814,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

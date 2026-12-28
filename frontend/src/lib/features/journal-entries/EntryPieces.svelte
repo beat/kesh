@@ -47,6 +47,7 @@
 	import { entryDocumentFileName, entryDocumentItemLabel } from '$lib/features/reports/entry-documents';
 	import { fetchEntryDocuments } from '$lib/features/reports/reports.api';
 	import type { EntryDocument } from '$lib/features/reports/reports.types';
+	import { supplierInvoiceShortLabel } from '$lib/features/supplier-invoices/supplier-invoice-label';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isolateName } from '$lib/shared/utils/isolate-name';
@@ -312,6 +313,22 @@
 							</Button>
 						{/if}
 					</div>
+					<!-- Un règlement groupé paie plusieurs factures fournisseur : chacune a son lien (#1730). -->
+					{#if doc.kind === 'supplierDocument'}
+						<a
+							class="text-sm underline"
+							href="/supplier-invoices/{doc.id}"
+							data-testid="entry-pieces-supplier-invoice-{doc.id}"
+						>
+							{i18nMsg('journal-entries-supplier-invoice-link', 'Facture fournisseur { $number }', {
+								number: supplierInvoiceShortLabel({
+									id: doc.id,
+									internalNumber: doc.number,
+									supplierInvoiceNumber: null,
+								}),
+							})}
+						</a>
+					{/if}
 					{#if opened}
 						<EntryDocumentsViewer documents={[doc]} />
 					{/if}

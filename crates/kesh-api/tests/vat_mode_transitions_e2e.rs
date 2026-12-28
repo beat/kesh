@@ -9193,6 +9193,158 @@ async fn justificatifs_de_transition_piece_en_brouillon_puis_supprimee(pool: MyS
     assert_eq!(justificatifs(&m, fournisseur).await, []);
 }
 
+/// Restaure les données de l'installation dans des tables dont le compteur est à 1, l'état
+/// d'une installation neuve : les identifiants reviennent tels quels, le compteur repart du
+/// plus grand présent.
+async fn restaurer_dans_une_installation_neuve(pool: &MySqlPool) {
+    use kesh_db::backup::{
+        TableRestore, export_installation, parse_ndjson_rows, restore_tables_in_tx,
+    };
+    let tables = export_installation(pool)
+        .await
+        .unwrap()
+        .tables
+        .into_iter()
+        .map(|(nom, t)| {
+            let rows = parse_ndjson_rows(&t.ndjson, &t.column_names).unwrap();
+            let column_names = t.column_names;
+            (nom, TableRestore { column_names, rows })
+        })
+        .collect();
+    let mut conn = pool.acquire().await.unwrap();
+    for sql in [
+        "SET FOREIGN_KEY_CHECKS = 0",
+        "TRUNCATE TABLE invoices",
+        "TRUNCATE TABLE supplier_invoices",
+        "SET FOREIGN_KEY_CHECKS = 1",
+    ] {
+        sqlx::query(sql).execute(&mut *conn).await.unwrap();
+    }
+    drop(conn);
+    let mut tx = pool.begin().await.unwrap();
+    restore_tables_in_tx(&mut tx, &tables).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// #2314 : une facture supprimée après la contre-passation de sa transition, la sauvegarde
+/// restaurée dans une installation neuve, et la facture suivante reprend son identifiant :
+/// l'écriture de l'ancienne transition ne montre pas cette facture sans rapport. Le dépôt de la
+/// TVA lit encore l'ancienne trace (deux écritures) ; pour une pièce de même forme que
+/// l'ancienne, les montants sont ceux d'une facture témoin. Une horloge qui a reculé n'écarte
+/// jamais un justificatif juste.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn identifiant_repris_apres_restauration_ni_document_faux_ni_montant_faux(pool: MySqlPool) {
+    use kesh_db::repositories::vat_mode_transitions::sources_de_transition;
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    // Deux pièces d'avant restent en base : le compteur repart d'elles.
+    facture_1081(&m, "2026-03-09").await;
+    facture_fournisseur(&m, "2026-05-09").await;
+    let id = facture_1081(&m, "2026-03-10").await;
+    let fid = facture_fournisseur(&m, "2026-05-10").await;
+    let passee = transitionner(&m, 2027).await;
+    let client = ecriture_de_la_piece(&passee, "invoice", id);
+    let fournisseur = ecriture_de_la_piece(&passee, "supplierInvoice", fid);
+    contre_passer_la_transition(&m, &passee).await;
+    assert_eq!(devalider(&m, id).await.0, 200);
+    assert_eq!(brouillon_fournisseur(&m, fid).await.0, 200);
+    for chemin in [
+        format!("/api/v1/invoices/{id}"),
+        format!("/api/v1/supplier-invoices/{fid}"),
+    ] {
+        let (s, r) = envoyer(&m.c, reqwest::Method::DELETE, &chemin, json!({})).await;
+        assert!((200..300).contains(&s), "{chemin} : {s} {r}");
+    }
+
+    restaurer_dans_une_installation_neuve(&pool).await;
+    assert_eq!(justificatifs(&m, client).await, []);
+    assert_eq!(justificatifs(&m, fournisseur).await, []);
+
+    // Les factures suivantes reprennent les identifiants ; les témoins n'héritent de rien.
+    let (herite, temoin) = (
+        facture_1081(&m, "2026-04-10").await,
+        facture_1081(&m, "2026-04-10").await,
+    );
+    let (herite_f, temoin_f) = (
+        facture_fournisseur(&m, "2026-06-10").await,
+        facture_fournisseur(&m, "2026-06-10").await,
+    );
+    assert_eq!((herite, herite_f), (id, fid), "identifiants repris");
+    document_fournisseur(&m, herite_f).await;
+    // Ces documents sont sans rapport avec l'ancienne écriture.
+    assert_eq!(justificatifs(&m, client).await, []);
+    assert_eq!(justificatifs(&m, fournisseur).await, []);
+
+    // Les pièces qui héritent ont l'ancienne écriture et sa contre-passation, les témoins rien.
+    let mut conn = pool.acquire().await.unwrap();
+    for (piece, attendues) in [
+        (PieceRef::Invoice(herite), 2),
+        (PieceRef::Invoice(temoin), 0),
+        (PieceRef::SupplierInvoice(herite_f), 2),
+        (PieceRef::SupplierInvoice(temoin_f), 0),
+    ] {
+        let sources = sources_de_transition(&mut conn, cid, piece).await.unwrap();
+        assert_eq!(sources.len(), attendues, "{piece:?}");
+    }
+    drop(conn);
+
+    // Une transition confirmée de nouveau traite les deux paires au même montant, et un
+    // règlement encaissé en 2027 transfère le même impôt.
+    let passee = transitionner(&m, 2027).await;
+    let e = |kind: &str, id: i64| ecriture_de_la_piece(&passee, kind, id);
+    // La nouvelle écriture montre ses pièces, même si l'horloge a reculé depuis leur création.
+    for recul in [false, true] {
+        if recul {
+            for table in ["invoices", "supplier_invoices"] {
+                sqlx::query(&format!(
+                    "UPDATE {table} SET created_at = created_at + INTERVAL 1 DAY"
+                ))
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+        }
+        assert_eq!(
+            justificatifs(&m, e("invoice", herite)).await,
+            [("invoice".to_string(), herite)],
+            "recul {recul}"
+        );
+        assert_eq!(
+            justificatifs(&m, e("supplierInvoice", herite_f)).await,
+            [("supplierDocument".to_string(), herite_f)],
+            "recul {recul}"
+        );
+    }
+    for (kind, a, b) in [
+        ("invoice", herite, temoin),
+        ("supplierInvoice", herite_f, temoin_f),
+    ] {
+        let (a, b) = (lignes(&m, e(kind, a)).await, lignes(&m, e(kind, b)).await);
+        assert!(!a.is_empty());
+        assert_eq!(a, b, "{kind}");
+    }
+    for (a, b) in [
+        (PieceRef::Invoice(herite), PieceRef::Invoice(temoin)),
+        (
+            PieceRef::SupplierInvoice(herite_f),
+            PieceRef::SupplierInvoice(temoin_f),
+        ),
+    ] {
+        let (a, b) = (restes(&m, a).await, restes(&m, b).await);
+        assert!(a.a_un_reste());
+        assert_eq!(a, b);
+    }
+    let (mut du_reglement, mut apres) = (Vec::new(), Vec::new());
+    for piece in [herite, temoin] {
+        let r = regle(&m, piece, "1081", "2027-08-10").await;
+        du_reglement.push(lignes(&m, r["journalEntryId"].as_i64().unwrap()).await);
+        apres.push(restes(&m, PieceRef::Invoice(piece)).await);
+    }
+    assert_eq!(du_reglement[0], du_reglement[1]);
+    assert!(apres[0].est_nul());
+    assert_eq!(apres[0], apres[1]);
+}
+
 /// Avoir émis sous une transition vivante : l'écriture de transition montre
 /// encore la facture annulée dont le PDF est figé, plus celle qui n'en a pas ;
 /// jamais l'avoir, qui est le justificatif de sa propre écriture.
