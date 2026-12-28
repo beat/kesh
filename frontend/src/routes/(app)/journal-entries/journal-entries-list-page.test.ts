@@ -200,6 +200,7 @@ describe('journal — bornes de montant du filtre (Story 48-10)', () => {
 				const input = await taper(container, id, '1.250');
 				const msg = getByTestId(testid);
 				expect(msg.textContent).toContain('Montant ambigu');
+				expect(msg.textContent).toContain('pour trois décimales, ajoutez un zéro : 1.2340');
 				expect(msg.textContent).toContain(PAS_APPLIQUE);
 				expect(derniereRequete()[cle]).toBeUndefined();
 				await waitFor(() => expect(derniereUrl().searchParams.has(cle)).toBe(false));

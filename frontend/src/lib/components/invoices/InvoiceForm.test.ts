@@ -540,6 +540,52 @@ describe('InvoiceForm — réglages indisponibles (Story 16-1b, passe 1 de revue
 	});
 });
 
+// #1871 — la validation impute une ligne sans compte au défaut du moment, avec le code TVA enregistré : changé
+// pendant la saisie, le défaut laisserait le code proposé pour l'ancien compte, sans que rien ne le dise.
+describe('InvoiceForm — compte par défaut changé pendant la saisie (#1871)', () => {
+	const REGLAGES = { defaultReceivableAccountId: 1100, defaultRevenueAccountId: DEFAULT_REVENUE.id };
+	async function enregistrer(vatCodeId: number | null, relecture: () => void) {
+		getInvoiceSettingsMock.mockResolvedValue(REGLAGES as never);
+		updateInvoiceMock.mockResolvedValue({ id: 7 });
+		const invoice = {
+			...invoiceWith([]),
+			lines: [
+				{ ...line(1, null), vatCodeId },
+				{ ...line(2, SERVICES.id), vatCodeId },
+			],
+		} as unknown as InvoiceResponse;
+		const { getByTestId } = render(InvoiceForm, { invoice });
+		await settle();
+		relecture();
+		await fireEvent.click(getByTestId('create-invoice-button'));
+		await settle();
+		expect(updateInvoiceMock).toHaveBeenCalledTimes(1);
+		return (updateInvoiceMock.mock.calls[0][1] as { lines: { revenueAccountId: number | null }[] }).lines.map(
+			(l) => l.revenueAccountId,
+		);
+	}
+	const autreDefaut = () =>
+		getInvoiceSettingsMock.mockResolvedValue({ ...REGLAGES, defaultRevenueAccountId: SERVICES.id } as never);
+
+	it('une ligne codée garde le compte affiché ; le brouillon part', async () => {
+		expect(await enregistrer(5, autreDefaut)).toEqual([DEFAULT_REVENUE.id, SERVICES.id]);
+	});
+
+	it('une ligne sans code suit toujours le défaut, sans relecture', async () => {
+		expect(await enregistrer(null, autreDefaut)).toEqual([null, SERVICES.id]);
+		expect(getInvoiceSettingsMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('défaut inchangé : la ligne codée suit le défaut', async () => {
+		expect(await enregistrer(5, () => {})).toEqual([null, SERVICES.id]);
+	});
+
+	it('réglages illisibles à l’envoi : le brouillon part quand même', async () => {
+		const lignes = await enregistrer(5, () => getInvoiceSettingsMock.mockRejectedValue(new Error('réseau')));
+		expect(lignes).toEqual([null, SERVICES.id]);
+	});
+});
+
 describe('InvoiceForm — défaut société inutilisable (Story 16-1b, passe 1 de revue)', () => {
 	it('un défaut société archivé est SIGNALÉ, sans bloquer', async () => {
 		// Les lignes à `null` le suivent sans le nommer : elles échappaient au
@@ -1432,7 +1478,7 @@ describe('InvoiceForm — prix unitaire ambigu (36-3b, #1171)', () => {
 			await taper(prix(container), '1.250');
 			const cell = getByTestId('invoice-line-unit-price-ambiguous') as HTMLTableCellElement;
 			// #1202 : le conseil des autres montants.
-			expect(cell.textContent).toContain('ou 1.25 pour un franc vingt-cinq');
+			expect(cell.textContent).toContain('ou 1.25 pour un franc vingt-cinq ; pour trois décimales, ajoutez un zéro : 1.2340');
 			expect(cell.tagName).toBe('TD');
 			expect(cell.colSpan).toBe(7);
 			const enTetes = container.querySelectorAll('[data-testid="invoice-lines-table"] thead th');
@@ -1709,6 +1755,7 @@ describe('InvoiceForm — prix unitaire ambigu (36-3b, #1171)', () => {
 			await enregistrerEtRetaper(container, getByTestId('create-invoice-button'), '1.250');
 			expect(updateInvoiceMock).not.toHaveBeenCalled();
 			expect(container.textContent).toContain(AMBIGU);
+			expect(getByTestId('invoice-form-error').textContent).toContain('pour trois décimales, ajoutez un zéro : 1.2340');
 			expect(isDisabled(getByTestId('create-invoice-button'))).toBe(false);
 		});
 

@@ -213,6 +213,7 @@ settings-company-retry = Réessayer
 # Plan comptable (Story 3.1)
 accounts-title = Plan comptable
 accounts-load-error = Le plan comptable n'a pas pu être chargé.
+accounts-target-missing = Compte { $number } introuvable dans le plan comptable.
 accounts-retry = Réessayer
 accounts-company-load-error = Kesh n'a pas pu lire les réglages de la société : les champs de devise ne sont pas affichés.
 accounts-add = Nouveau compte
@@ -3563,10 +3564,11 @@ common-account-invalid = Compte invalide — non imputable, archivé ou de type 
 common-account-no-match = Aucun compte ne correspond à cette saisie : choisissez un compte dans la liste.
 # Story 36-18a (#1050, #1159, #1172, #1174) — un montant saisi lu comme celui d'une écriture.
 common-amount-ambiguous = Montant ambigu : un point ou une virgule suivis de trois chiffres peuvent séparer les milliers. Écrivez 1'250 pour mille deux cent cinquante, ou 1.25 pour un franc vingt-cinq.
+common-amount-ambiguous-four = Montant ambigu : un point ou une virgule suivis de trois chiffres peuvent séparer les milliers. Écrivez 1'250 pour mille deux cent cinquante, ou 1.25 pour un franc vingt-cinq ; pour trois décimales, ajoutez un zéro : 1.2340.
 common-amount-unreadable = Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1'250), point ou virgule décimale, { $max } décimales au plus.
-common-amount-line = Ligne { $line } : { $message }
-common-line-unit-price-ambiguous = Ligne { $line } : prix unitaire ambigu — écrivez 1'250 pour mille deux cent cinquante francs, ou 1.25 pour un franc vingt-cinq.
-common-line-unit-price-unreadable = Ligne { $line } : prix unitaire illisible — chiffres, apostrophe des milliers (1'250), point ou virgule décimale, quatre décimales au plus.
+common-line-amount-ambiguous = Ligne { $line } : montant ambigu — écrivez 1'250 pour mille deux cent cinquante, ou 1.25 pour un franc vingt-cinq.
+common-line-unit-price-ambiguous = Ligne { $line } : prix unitaire ambigu — écrivez 1'250 pour mille deux cent cinquante francs, ou 1.25 pour un franc vingt-cinq ; pour trois décimales, ajoutez un zéro : 1.2340.
+common-line-unit-price-unreadable = Ligne { $line } : prix unitaire illisible — chiffres sans espace entre eux, apostrophe des milliers (1'250), point ou virgule décimale, quatre décimales au plus.
 invoice-line-col-revenue-account = Compte de produit
 invoice-detail-project-label = Compte analytique
 invoice-field-project = Compte analytique (optionnel)

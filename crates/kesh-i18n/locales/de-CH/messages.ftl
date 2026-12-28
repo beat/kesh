@@ -213,6 +213,7 @@ settings-company-retry = Erneut versuchen
 # Kontenplan (Story 3.1)
 accounts-title = Kontenplan
 accounts-load-error = Der Kontenplan konnte nicht geladen werden.
+accounts-target-missing = Konto { $number } im Kontenplan nicht gefunden.
 accounts-retry = Erneut versuchen
 accounts-company-load-error = Kesh konnte die Einstellungen der Firma nicht lesen: Die Währungsfelder werden nicht angezeigt.
 accounts-add = Neues Konto
@@ -3410,10 +3411,11 @@ common-account-invalid = Ungültiges Konto — nicht buchbar, archiviert oder un
 common-account-no-match = Kein Konto entspricht dieser Eingabe: Wählen Sie ein Konto aus der Liste.
 # Story 36-18a (#1050, #1159, #1172, #1174) — un montant saisi lu comme celui d'une écriture.
 common-amount-ambiguous = Mehrdeutiger Betrag: Ein Punkt oder ein Komma gefolgt von drei Ziffern kann Tausender trennen. Schreiben Sie 1'250 für eintausendzweihundertfünfzig oder 1.25 für einen Franken und 25 Rappen.
+common-amount-ambiguous-four = Mehrdeutiger Betrag: Ein Punkt oder ein Komma gefolgt von drei Ziffern kann Tausender trennen. Schreiben Sie 1'250 für eintausendzweihundertfünfzig oder 1.25 für einen Franken und 25 Rappen; bei drei Nachkommastellen fügen Sie eine Null an: 1.2340.
 common-amount-unreadable = Unlesbarer Betrag: Ziffern ohne Leerzeichen dazwischen, Apostroph als Tausendertrennzeichen (1'250), Punkt oder Komma als Dezimaltrennzeichen, höchstens { $max } Nachkommastellen.
-common-amount-line = Zeile { $line }: { $message }
-common-line-unit-price-ambiguous = Zeile { $line }: mehrdeutiger Einzelpreis — schreiben Sie 1'250 für eintausendzweihundertfünfzig Franken oder 1.25 für einen Franken und 25 Rappen.
-common-line-unit-price-unreadable = Zeile { $line }: unlesbarer Einzelpreis — Ziffern, Apostroph als Tausendertrennzeichen (1'250), Punkt oder Komma als Dezimaltrennzeichen, höchstens vier Nachkommastellen.
+common-line-amount-ambiguous = Zeile { $line }: mehrdeutiger Betrag — schreiben Sie 1'250 für eintausendzweihundertfünfzig oder 1.25 für einen Franken und 25 Rappen.
+common-line-unit-price-ambiguous = Zeile { $line }: mehrdeutiger Einzelpreis — schreiben Sie 1'250 für eintausendzweihundertfünfzig Franken oder 1.25 für einen Franken und 25 Rappen; bei drei Nachkommastellen fügen Sie eine Null an: 1.2340.
+common-line-unit-price-unreadable = Zeile { $line }: unlesbarer Einzelpreis — Ziffern ohne Leerzeichen dazwischen, Apostroph als Tausendertrennzeichen (1'250), Punkt oder Komma als Dezimaltrennzeichen, höchstens vier Nachkommastellen.
 invoice-line-col-revenue-account = Ertragskonto
 invoice-detail-project-label = Analytisches Konto
 invoice-field-project = Analytisches Konto (optional)

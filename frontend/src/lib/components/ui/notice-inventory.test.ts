@@ -34,7 +34,8 @@ const EMPLOIS: Record<string, number> = {
 	// et le même avis sur la fiche d'une écriture.
 	'routes/(app)/journal-entries/+page.svelte': 2,
 	'routes/(app)/journal-entries/[id]/+page.svelte': 1,
-	'routes/(app)/accounts/+page.svelte': 2,
+	// #1774 : le compte nommé par l'adresse, introuvable dans le plan comptable.
+	'routes/(app)/accounts/+page.svelte': 3,
 	// Story 119-6 (#2135) : le plan, et les comptes bancaires non lus.
 	'routes/(app)/accounts/groups/+page.svelte': 2,
 	'routes/(app)/settings/fiscal-years/+page.svelte': 1,

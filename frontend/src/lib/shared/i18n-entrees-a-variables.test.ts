@@ -214,7 +214,7 @@ describe('entrées Fluent à variables', () => {
 			'reconciliation-split-error-imbalance-detail',
 			'reconciliation-split-error-amount-unreadable',
 			// #1202 — le montant ambigu, commun aux écrans, sur la ligne.
-			'common-amount-line',
+			'common-line-amount-ambiguous',
 			'reconciliation-split-error-amount-cents',
 		];
 		expect(attendues.filter((c) => !vues.has(c))).toEqual([]);
@@ -256,7 +256,7 @@ describe('entrées Fluent à variables', () => {
 			['reconciliation-split-balance-incomplete', { expected: '100.00' }],
 			['reconciliation-split-error-imbalance-detail', { expected: '100.00', diff: '-30.00' }],
 			['reconciliation-split-error-amount-unreadable', { line: 3 }],
-			['common-amount-line', { line: 3, message: 'Montant ambigu' }],
+			['common-line-amount-ambiguous', { line: 3 }],
 			['common-line-unit-price-ambiguous', { line: 3 }],
 			['common-line-unit-price-unreadable', { line: 3 }],
 			['reconciliation-split-error-amount-cents', { line: 3 }],

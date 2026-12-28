@@ -213,6 +213,7 @@ settings-company-retry = Riprova
 # Piano dei conti (Story 3.1)
 accounts-title = Piano dei conti
 accounts-load-error = Non è stato possibile caricare il piano dei conti.
+accounts-target-missing = Conto { $number } non trovato nel piano dei conti.
 accounts-retry = Riprova
 accounts-company-load-error = Kesh non ha potuto leggere le impostazioni della società: i campi della valuta non sono visualizzati.
 accounts-add = Nuovo conto
@@ -3408,10 +3409,11 @@ common-account-invalid = Conto non valido — non imputabile, archiviato o di ti
 common-account-no-match = Nessun conto corrisponde a questo inserimento: scegliete un conto dall'elenco.
 # Story 36-18a (#1050, #1159, #1172, #1174) — un montant saisi lu comme celui d'une écriture.
 common-amount-ambiguous = Importo ambiguo: un punto o una virgola seguiti da tre cifre possono separare le migliaia. Scrivete 1'250 per milleduecentocinquanta, o 1.25 per un franco e 25 centesimi.
+common-amount-ambiguous-four = Importo ambiguo: un punto o una virgola seguiti da tre cifre possono separare le migliaia. Scrivete 1'250 per milleduecentocinquanta, o 1.25 per un franco e 25 centesimi; per tre decimali, aggiungete uno zero: 1.2340.
 common-amount-unreadable = Importo illeggibile: cifre senza spazi in mezzo, apostrofo delle migliaia (1'250), punto o virgola decimale, al massimo { $max } decimali.
-common-amount-line = Riga { $line }: { $message }
-common-line-unit-price-ambiguous = Riga { $line }: prezzo unitario ambiguo — scrivete 1'250 per milleduecentocinquanta franchi, o 1.25 per un franco e 25 centesimi.
-common-line-unit-price-unreadable = Riga { $line }: prezzo unitario illeggibile — cifre, apostrofo delle migliaia (1'250), punto o virgola decimale, al massimo quattro decimali.
+common-line-amount-ambiguous = Riga { $line }: importo ambiguo — scrivete 1'250 per milleduecentocinquanta, o 1.25 per un franco e 25 centesimi.
+common-line-unit-price-ambiguous = Riga { $line }: prezzo unitario ambiguo — scrivete 1'250 per milleduecentocinquanta franchi, o 1.25 per un franco e 25 centesimi; per tre decimali, aggiungete uno zero: 1.2340.
+common-line-unit-price-unreadable = Riga { $line }: prezzo unitario illeggibile — cifre senza spazi in mezzo, apostrofo delle migliaia (1'250), punto o virgola decimale, al massimo quattro decimali.
 invoice-line-col-revenue-account = Conto di ricavo
 invoice-detail-project-label = Conto analitico
 invoice-field-project = Conto analitico (facoltativo)

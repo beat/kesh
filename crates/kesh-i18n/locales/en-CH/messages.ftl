@@ -213,6 +213,7 @@ settings-company-retry = Retry
 # Chart of Accounts (Story 3.1)
 accounts-title = Chart of accounts
 accounts-load-error = The chart of accounts could not be loaded.
+accounts-target-missing = Account { $number } not found in the chart of accounts.
 accounts-retry = Retry
 accounts-company-load-error = Kesh could not read the company settings: the currency fields are not shown.
 accounts-add = New account
@@ -3415,10 +3416,11 @@ common-account-invalid = Invalid account — not postable, archived, or unexpect
 common-account-no-match = No account matches this entry: choose an account from the list.
 # Story 36-18a (#1050, #1159, #1172, #1174) — un montant saisi lu comme celui d'une écriture.
 common-amount-ambiguous = Ambiguous amount: a point or a comma followed by three digits may separate thousands. Write 1'250 for one thousand two hundred fifty, or 1.25 for one franc and 25 centimes.
+common-amount-ambiguous-four = Ambiguous amount: a point or a comma followed by three digits may separate thousands. Write 1'250 for one thousand two hundred fifty, or 1.25 for one franc and 25 centimes; for three decimals, add a zero: 1.2340.
 common-amount-unreadable = Unreadable amount: digits with no space between them, apostrophe for thousands (1'250), point or comma for decimals, at most { $max } decimals.
-common-amount-line = Line { $line }: { $message }
-common-line-unit-price-ambiguous = Line { $line }: ambiguous unit price — write 1'250 for one thousand two hundred fifty francs, or 1.25 for one franc and 25 centimes.
-common-line-unit-price-unreadable = Line { $line }: unreadable unit price — digits, apostrophe for thousands (1'250), point or comma for decimals, at most four decimals.
+common-line-amount-ambiguous = Line { $line }: ambiguous amount — write 1'250 for one thousand two hundred fifty, or 1.25 for one franc and 25 centimes.
+common-line-unit-price-ambiguous = Line { $line }: ambiguous unit price — write 1'250 for one thousand two hundred fifty francs, or 1.25 for one franc and 25 centimes; for three decimals, add a zero: 1.2340.
+common-line-unit-price-unreadable = Line { $line }: unreadable unit price — digits with no space between them, apostrophe for thousands (1'250), point or comma for decimals, at most four decimals.
 invoice-line-col-revenue-account = Revenue account
 invoice-detail-project-label = Analytical account
 invoice-field-project = Analytical account (optional)

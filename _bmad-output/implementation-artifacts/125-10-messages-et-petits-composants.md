@@ -11,7 +11,7 @@ Status: review
 | 3 | #1768 | corrigée |
 | 4 | #1790 | corrigée |
 | 5 | #1829 | corrigée |
-| 6 | #1202 | corrigée ; un texte propre reste, voulu |
+| 6 | #1202 | corrigée ; deux textes propres restent, voulus |
 | 7 | #1704 | corrigée par le texte ; la règle ne change pas |
 | 8 | #1707 | corrigée |
 
@@ -24,19 +24,23 @@ Status: review
 - le compte de produit choisi sur une ligne est contrôlé à ces trois gestes (`validate_line_revenue_accounts_in_tx`) ;
 - `validate_invoice` relit les réglages dans sa transaction : comptes absents refusés (`ConfigurationRequired`), comptes désignés verrouillés et contrôlés (`lock_designated_accounts_in_tx`), compte de produit par défaut contrôlé de nouveau.
 
-Un compte par défaut changé pour un autre compte valide est donc suivi à la validation, comme il l'était déjà pour un brouillon enregistré la veille.
+**Ce que le serveur ne garde pas** (relecture P1, L1). `validate_invoice` impute une ligne sans compte au compte par défaut du moment (`l.revenue_account_id.unwrap_or(default_revenue_account_id)`) et garde le code TVA enregistré (`l.vat_code_id`). Ses avertissements portent sur le statut TVA, le montant de TVA, le pays du client, l'autoliquidation et la TVA différée : aucun ne compare le code au compte. Le défaut changé pendant la saisie, la ligne finissait donc au nouveau compte avec le code proposé pour l'ancien, en silence.
 
-**Geste** (`InvoiceForm.svelte`). La relecture et ses deux messages sont retirés. L'attente des lectures de TVA en cours reste, et précède maintenant le contrôle du client : un client, un prix ou un fichier changé pendant cette attente est toujours contrôlé.
+**Geste** (`InvoiceForm.svelte`). Le contrôle et ses deux messages sont retirés. Une ligne **codée** et sans compte garde le compte par défaut que l'écran montrait, si les réglages, relus à l'envoi, en donnent un autre ; sinon elle reste sans compte. Une lecture en échec ne retient pas l'envoi. Une ligne sans code ne fait rien relire. L'attente des lectures de TVA en cours reste, et précède maintenant le contrôle du client : un client, un prix ou un fichier changé pendant cette attente est toujours contrôlé.
 
-**Tests** (`InvoiceForm.test.ts`). Réglages illisibles, puis réglages changés : le brouillon part, les réglages ne sont lus qu'une fois. Les cinq cas « tapé pendant l'attente » portent sur l'attente de la TVA.
+**Tests** (`InvoiceForm.test.ts`). Réglages illisibles ou changés : le brouillon part. Compte par défaut changé pendant la saisie : la ligne codée garde le compte affiché, la ligne sans code suit le défaut. Les cinq cas « tapé pendant l'attente » portent sur l'attente de la TVA.
 
 ## § 2 — #1774 : ouvrir le compte archivé que nomme un refus
 
 **Geste.** Le motif affiché à la place de *Annuler* donne le numéro du compte : ce numéro devient un lien vers `/accounts?account=<numéro>`. Le plan comptable s'ouvre archivés affichés, amène la ligne à l'écran et la marque. Trois endroits, un composant (`shared/components/CancelBlockedMotive.svelte`) : règlement d'une facture client, règlement et annulation d'une facture fournisseur. Un compte **gelé** a le même lien.
 
-L'issue supposait un identifiant de compte dans la réponse. Il n'est pas nécessaire : le numéro est unique par société (`uq_accounts_company_number`). L'API ne change pas.
+L'issue supposait un identifiant de compte dans la réponse. Il n'est pas nécessaire : le numéro est unique par société (`uq_accounts_company_number`). L'API ne change pas. **À dire dans la PR** : c'est un écart à la lettre de l'issue.
 
-**Tests** : `InvoiceSettlements.test.ts` (lien pour les deux motifs, aucun pour les autres), `supplier-settlement-page.test.ts` (les deux motifs), `accounts-page.test.ts` (ouverture sur le compte, une seule lecture ; sans paramètre, rien ne change).
+La marque et les archivés affichés suivent l'adresse : *Plan comptable*, au menu, les retire sans remonter la page. Un numéro absent du plan comptable se dit (`accounts-target-missing`). La ligne d'un compte archivé visé garde un contour net : seul son contenu est estompé. Le manuel (`facturation.tex`, `factures-fournisseurs-et-paiements.tex`) dit que le numéro ouvre le plan comptable ; PDF à la release.
+
+**Captures à prendre** : le motif et son lien (facture client, facture fournisseur) ; la ligne visée, active, puis archivée ; l'avis « introuvable ».
+
+**Tests** : `InvoiceSettlements.test.ts` (lien pour les deux motifs, aucun pour les autres), `supplier-settlement-page.test.ts` (les deux motifs), `accounts-page.test.ts` (ouverture sur le compte, une seule lecture ; sans paramètre, rien ne change ; adresse vidée, case décochée, compte introuvable, contour).
 
 ## § 3 — #1768 : « TVA comprise » sur un solde sans TVA
 
@@ -54,12 +58,13 @@ La fiche d'une facture prend `tooltip-smtp-not-configured`, comme les autres éc
 
 ## § 6 — #1202 : un seul texte par refus de montant
 
-- L'écriture manuelle, l'assistant TVA, la cellule du prix d'une facture client et le solde de départ d'un compte bancaire prennent `common-amount-ambiguous` et `common-amount-unreadable`. Le conseil « 1.2340 » disparaît.
+- L'écriture manuelle, l'assistant TVA, la cellule du prix d'une facture client et le solde de départ d'un compte bancaire prennent `common-amount-ambiguous` et `common-amount-unreadable`. Au solde de départ, seul le cas ambigu change.
+- Un champ à quatre décimales prend `common-amount-ambiguous-four` : le texte commun, et « pour trois décimales, ajoutez un zéro : 1.2340 ». Sans cela, un vrai prix à trois décimales (« 1.855 ») était refusé sans dire comment l'écrire. Les champs au centime gardent `common-amount-ambiguous`.
 - Le texte commun « illisible » reprend « chiffres sans espace entre eux », que l'écriture manuelle était seule à dire.
-- Le prix d'une ligne, client et fournisseur : `common-line-unit-price-ambiguous` et `-unreadable`, au lieu de deux paires.
-- L'éclatement : le montant ambigu prend le texte commun, sur sa ligne (`common-amount-line`).
+- Le prix d'une ligne, client et fournisseur : `common-line-unit-price-ambiguous` et `-unreadable`, au lieu de deux paires ; mêmes conseils, « 1.2340 » et « sans espace entre eux ».
+- L'éclatement : le montant ambigu a sa phrase, qui nomme la ligne (`common-line-amount-ambiguous`).
 
-**Reste voulu** : `reconciliation-split-error-amount-unreadable`, qui dit « sans signe ni espace », règle de ce seul écran.
+**Restent voulus** : `reconciliation-split-error-amount-unreadable`, qui dit « sans signe ni espace », règle de ce seul écran ; `bank-accounts-opening-error-amount-unreadable`, au solde de départ d'un compte bancaire.
 
 **Tests** : `JournalEntryForm.a11y`, `VatAssistant`, `InvoiceForm`, `bank-accounts-page`, `TransactionSplitModal`, `split-i18n`, `i18n-entrees-a-variables`.
 
@@ -80,6 +85,7 @@ Le refus conseillait « Créez plutôt un compte voisin » pour un sous-compte q
 - **Rouge**, sans les correctifs : écran, 12 échecs sur 332 (sept fichiers) ; Rust, 3 échecs sur 3. Le conseil du solde de départ (`bank-accounts-page`), ajouté ensuite, n'a pas été vu rouge.
 - **Vert** : Rust, 98 sur 98 (les refus de compte et `textes_coherents`) ; écran, 6526 sur 6526 (288 fichiers).
 - `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert. `sitesTotal` 6769 → 6757, clés du domaine fournisseur 636 → 634.
+- **Relecture P1** (1 MEDIUM, 7 LOW) : rouge, 24 échecs sur 1105 (30 fichiers d'écran) avant les correctifs. Vert : la suite d'écran entière, 13036 sur 13039, les trois échecs venant de gardes à recompter ou d'une fonction refaite ; puis les dossiers touchés et les gardes, tous verts. `npm run check` : 0 erreur. `sitesTotal` 6757 → 6759. Rust : `textes_coherents`, 89 sur 89.
 - **Non joués** : E2E (une attente de `reconciliation-split.spec.ts` adaptée), clippy, gate complet.
 
 ## Notes de version (à reprendre au CHANGELOG)
@@ -87,10 +93,12 @@ Le refus conseillait « Créez plutôt un compte voisin » pour un sous-compte q
 - Factures : un brouillon s'enregistre même si les paramètres de facturation ont changé depuis l'ouverture du formulaire, ou ne se lisent pas ; Kesh les contrôle à la validation.
 - Annulations refusées pour un compte archivé ou gelé : le numéro du compte ouvre le plan comptable sur sa ligne.
 - Factures : la confirmation d'annulation d'un solde sans TVA ne dit plus « TVA comprise ».
-- Montants refusés : le même texte sur tous les écrans, avec l'exemple 1.25.
+- Montants refusés : le même texte sur tous les écrans, avec l'exemple 1.25 ; un champ à quatre décimales dit aussi comment écrire trois décimales (1.2340).
 - Plan comptable : le refus d'un groupe lié à un compte bancaire et le refus d'une réactivation sous un compte en devise disent ce qui est refusé.
 
 ## Angles morts
 
 - Le dialogue d'annulation d'un rapprochement nomme aussi un compte archivé, sans lien : hors des trois endroits de l'issue.
-- Un numéro qui n'existe plus au plan comptable ouvre la page sans ligne marquée.
+- Compte de produit par défaut changé **entre l'enregistrement du brouillon et la validation** : une ligne sans compte suit le nouveau défaut avec le code TVA enregistré, sans avertissement. C'était déjà le cas avant ce lot ; le dire à la validation demande un avertissement de plus.
+- Le compte gardé par une ligne codée peut avoir été archivé, ou être un groupe (admis seulement comme défaut) : le serveur refuse alors en nommant la ligne et le compte.
+- Le texte « (défaut société) » et l'arrondi aux cinq centimes affichés restent ceux de l'ouverture du formulaire.

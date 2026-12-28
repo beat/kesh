@@ -135,10 +135,18 @@
 	let loadError = $state('');
 	/**
 	 * #1774 — `?account=<numéro>` : le lien d'un refus ouvre la page sur ce compte. Archivé, il ne se verrait
-	 * pas : la case est cochée dès l'ouverture, avant la première lecture (qui reste seule).
+	 * pas : la case est cochée dès l'ouverture, avant la première lecture (qui reste seule). Les deux suivent
+	 * l'adresse : *Plan comptable*, au menu, la vide sans remonter la page. La case se change ensuite à la main.
 	 */
-	const compteVise = page.url?.searchParams.get('account') ?? null;
-	let showArchived = $state(compteVise !== null);
+	const compteVise = $derived(page.url?.searchParams.get('account') ?? null);
+	let showArchived = $derived(compteVise !== null);
+	const compteViseAbsent = $derived(
+		compteVise !== null &&
+			showArchived &&
+			!loading &&
+			loadError === '' &&
+			!accounts.some((a) => a.number === compteVise)
+	);
 
 	// Create dialog
 	let createOpen = $state(false);
@@ -812,11 +820,15 @@
 	};
 
 	/** #1774 — amène à l'écran la ligne du compte visé, une fois, quand la première liste la montre. */
-	let compteMontre = false;
+	let compteMontre: string | null = null;
 	function montrerLeCompteVise(ligne: HTMLElement, vise: boolean) {
-		if (!vise || compteMontre) return;
-		compteMontre = true;
-		ligne.scrollIntoView?.({ block: 'center' });
+		const montrer = (v: boolean) => {
+			if (!v || compteMontre === compteVise) return;
+			compteMontre = compteVise;
+			ligne.scrollIntoView?.({ block: 'center' });
+		};
+		montrer(vise);
+		return { update: montrer };
 	}
 
 	/**
@@ -894,6 +906,16 @@
 	</div>
 {/if}
 
+{#if compteViseAbsent}
+	<div class="mb-4">
+		<Notice tone="attention" data-testid="accounts-target-missing">
+			{i18nMsg('accounts-target-missing', 'Compte { $number } introuvable dans le plan comptable.', {
+				number: compteVise ?? '',
+			})}
+		</Notice>
+	</div>
+{/if}
+
 <!-- Arborescence des comptes -->
 {#if loading && accounts.length === 0}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
@@ -911,8 +933,9 @@
 {:else}
 	<div class="border border-border rounded-lg overflow-hidden" data-testid="account-table">
 		{#each treeAccounts as account (account.id)}
+			<!-- #1774 — une ligne archivée est estompée ; celle du compte visé, dans son contenu seul : son contour reste net. -->
 			<div
-				class="flex items-center justify-between px-4 py-2 border-b border-border last:border-b-0 hover:bg-surface-alt transition-colors {!account.active ? 'opacity-50' : ''} {account.number === compteVise ? 'outline-2 -outline-offset-2 outline-primary' : ''}"
+				class="flex items-center justify-between px-4 py-2 border-b border-border last:border-b-0 hover:bg-surface-alt transition-colors {account.active ? '' : account.number === compteVise ? '*:opacity-50' : 'opacity-50'} {account.number === compteVise ? 'outline-2 -outline-offset-2 outline-primary' : ''}"
 				style="padding-left: {16 + account.level * 24}px"
 				data-testid="account-row-{account.number}"
 				aria-current={account.number === compteVise ? 'true' : undefined}

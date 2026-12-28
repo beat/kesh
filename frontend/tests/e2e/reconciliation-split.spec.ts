@@ -451,7 +451,7 @@ test.describe('R0 — l’éclatement joué depuis l’écran (#1150, #1151)', (
 			['-70.00', 'Ligne 1 : montant illisible', 'signe'],
 			['', 'Ligne 1 : montant > 0 requis', 'vide'],
 			['0,00', 'Ligne 1 : montant > 0 requis', 'zero'],
-			['1.234', 'Ligne 1 : Montant ambigu', 'ambigu'],
+			['1.234', 'Ligne 1 : montant ambigu', 'ambigu'],
 			['0.005', 'Ligne 1 : deux décimales au plus', 'centime'],
 		];
 		await avecEclatement(page, cents, 'R0 (e)', async (t) => {

@@ -26,7 +26,6 @@
 	import { Input } from '$lib/components/ui/input';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-	import { amountEntryMessage } from '$lib/features/journal-entries/amount-entry-message';
 	// v0172-correctifs (#880) : date de la transaction en forme suisse.
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { formatAmountString } from '$lib/features/open-items/open-items-labels';
@@ -262,10 +261,11 @@
 				);
 			}
 			if (lecture.kind === 'ambiguous') {
-				return i18nMsg('common-amount-line', 'Ligne { $line } : { $message }', {
-					line: i + 1,
-					message: amountEntryMessage('ambiguous', 2),
-				});
+				return i18nMsg(
+					'common-line-amount-ambiguous',
+					"Ligne { $line } : montant ambigu — écrivez 1'250 pour mille deux cent cinquante, ou 1.25 pour un franc vingt-cinq.",
+					{ line: i + 1 },
+				);
 			}
 			if (lecture.kind === 'cents') {
 				return i18nMsg(
