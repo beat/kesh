@@ -199,7 +199,7 @@ describe('RulesList — filtres affichés (Story 38-11d, AC-2)', () => {
 			accounts,
 			onEdit: () => {},
 			onRefresh: () => {},
-			onArchived: async () => {},
+			onActiveChanged: async () => {},
 			canWrite: true,
 		});
 		expect((await r.findByTestId('rule-filter-1-0')).textContent).toBe('Type = General Payment');

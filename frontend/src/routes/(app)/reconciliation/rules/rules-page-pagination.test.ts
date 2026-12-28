@@ -133,3 +133,25 @@ describe('règles d’affectation — archiver', () => {
 		expect(tid('rules-page-error')).toBeNull();
 	});
 });
+
+describe('règles d’affectation — désactiver et réactiver', () => {
+	it.each([
+		['désactiver', true, 'La règle est archivée', 'Archivée'],
+		['réactiver', false, 'La règle est de nouveau active', 'Active'],
+	])('%s, relecture refusée : l’état neuf se montre, et le message le dit (mutations : motif brut, ancien état laissé)', async (_geste, avant, attendu, etat) => {
+		const p = page(1);
+		p.items[0].active = avant;
+		listRulesMock.mockResolvedValueOnce(p).mockRejectedValueOnce({ code: 'X', status: 500, message: 'Refus.' });
+		const { findByTestId } = render(Page);
+		await findByTestId('rule-row-1');
+		await fireEvent.click(tid('toggle-active-button-1')!);
+		const message = (await findByTestId('rules-page-error')).textContent;
+		expect(message).toContain(attendu);
+		expect(message).not.toContain('Refus.');
+		expect(tid('rule-row-1')?.textContent).toContain(etat);
+		expect(tid('delete-button-1') !== null).toBe(!avant);
+		// Le geste suivant part à la version que le premier a posée.
+		await fireEvent.click(tid('toggle-active-button-1')!);
+		expect(updateRuleMock).toHaveBeenLastCalledWith(1, { expectedVersion: 2, active: avant });
+	});
+});
