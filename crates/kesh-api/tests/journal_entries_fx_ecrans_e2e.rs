@@ -1540,6 +1540,58 @@ async fn conversion_difference_hors_bornes_rend_400(pool: MySqlPool) {
     assert_eq!(nb_ecritures(&pool, ctx.s.company_id).await, 0);
 }
 
+/// #1310 : deux montants CHF au bord de l'intervalle de `Decimal` se somment
+/// avant `accounting::validate` — sur le compte de conversion, puis sur un autre
+/// compte de l'écriture à compléter. Refus 400, jamais une panique.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn conversion_sommes_qui_debordent_rendent_400(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let max = "79228162514264337593543950335";
+
+    // (a) Le solde du compte de conversion de l'écriture 1.
+    let e1 = ecriture(
+        "2026-03-05",
+        "Débordement (1/2)",
+        vec![
+            chf(ctx.transit, max, "0"),
+            chf(ctx.transit, max, "0"),
+            fx(ctx.eur, "credit", "0.01", "EUR", "0.01", "1"),
+        ],
+    );
+    let (st, body) = envoyer(
+        &ctx,
+        ROUTE,
+        &conversion(e1, ecriture_2(ctx.usd, &ctx), Some(true)),
+    )
+    .await;
+    assert_eq!((st, code(&body)), (400, "VALIDATION_ERROR"), "{body}");
+    assert_eq!(body["error"]["details"]["entry"], 1, "{body}");
+
+    // (b) L'écart de l'écriture à compléter.
+    let e2 = ecriture(
+        "2026-03-06",
+        "Débordement (2/2)",
+        vec![
+            fx(ctx.usd, "debit", "0.01", "USD", "0.01", "1"),
+            chf(ctx.fee_chf, max, "0"),
+            chf(ctx.fee_chf, max, "0"),
+            chf(ctx.transit, "0", "0.01"),
+        ],
+    );
+    let e1 = ecriture(
+        "2026-03-05",
+        "Débordement (1/2)",
+        vec![
+            chf(ctx.transit, "0.01", "0"),
+            fx(ctx.eur, "credit", "0.01", "EUR", "0.01", "1"),
+        ],
+    );
+    let (st, body) = envoyer(&ctx, ROUTE, &conversion(e1, e2, Some(true))).await;
+    assert_eq!((st, code(&body)), (400, "VALIDATION_ERROR"), "{body}");
+    assert_eq!(body["error"]["details"]["entry"], 2, "{body}");
+    assert_eq!(nb_ecritures(&pool, ctx.s.company_id).await, 0);
+}
+
 /// Revue de code P3, 37-3b-CR-P3-2 : un compte inconnu n'est pas lu comme un
 /// compte CHF — le refus « même devise » ne masque pas celui de la création.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

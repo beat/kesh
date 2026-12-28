@@ -7,6 +7,7 @@
 //! depth" décrite dans l'architecture (ARCH-28).
 
 use chrono::NaiveDate;
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use super::fx::{ForeignAmount, FxLineError, check_foreign_line};
@@ -164,11 +165,12 @@ impl BalancedEntry {
 }
 
 /// Somme de montants refusée au débordement de `Decimal` : [`CoreError::EntryTotalOutOfRange`].
-fn somme_bornee(mut montants: impl Iterator<Item = Money>) -> Result<Money, CoreError> {
+///
+/// À employer pour toute somme de montants lus dans une requête : `+` et `.sum()`
+/// paniquent au débordement (#1310).
+pub fn somme_bornee(mut montants: impl Iterator<Item = Decimal>) -> Result<Decimal, CoreError> {
     montants
-        .try_fold(Money::zero(), |acc, m| {
-            acc.amount().checked_add(m.amount()).map(Money::new)
-        })
+        .try_fold(Decimal::ZERO, |acc, m| acc.checked_add(m))
         .ok_or(CoreError::EntryTotalOutOfRange)
 }
 
@@ -218,8 +220,8 @@ pub fn validate(draft: JournalEntryDraft) -> Result<BalancedEntry, CoreError> {
     // Sommes bornées (revue de code P3 de la 37-3a) : `Money::sum` passe par
     // l'addition de `Decimal`, qui panique au débordement ; un total hors de
     // l'intervalle représentable est refusé, non paniqué.
-    let total_debit = somme_bornee(draft.lines.iter().map(|l| l.debit))?;
-    let total_credit = somme_bornee(draft.lines.iter().map(|l| l.credit))?;
+    let total_debit = Money::new(somme_bornee(draft.lines.iter().map(|l| l.debit.amount()))?);
+    let total_credit = Money::new(somme_bornee(draft.lines.iter().map(|l| l.credit.amount()))?);
 
     if total_debit != total_credit {
         return Err(CoreError::EntryUnbalanced {
