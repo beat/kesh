@@ -2098,3 +2098,77 @@ describe('#1716 — *Rapports* du menu, le Bilan affiché', () => {
 		expect(historique.entrees).toHaveLength(avant + 1);
 	});
 });
+
+describe('#1720, #1722 — un appui sur un onglet pendant la saisie des dates', () => {
+	/** Au-delà du délai laissé au clic après le relâchement. */
+	const apresLeDelai = () => new Promise((res) => setTimeout(res, 400));
+
+	it.each(['pointerUp', 'pointerCancel'] as const)(
+		'#1720 — appui sur un autre onglet, relâché ailleurs (%s) : la période tapée est chargée',
+		async (fin) => {
+			const r = await monter('/reports');
+			await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
+			await fireEvent.pointerDown(onglet(r, 'Compte de résultat'));
+			await fireEvent.focusOut(au(r), { relatedTarget: null });
+			expect(appels(m.getBalanceSheet)).toBe(1);
+			await fireEvent[fin](document.body);
+			await apresLeDelai();
+			expect(appels(m.getBalanceSheet)).toBe(2);
+			expect(m.getBalanceSheet.mock.calls[1][0]).toMatchObject({ periodEnd: '2026-06-30' });
+			expect(appels(m.getIncomeStatement)).toBe(0);
+			expect(rechercheCourante()).toContain('to=2026-06-30');
+			expect(historique.entrees).toHaveLength(1);
+		},
+	);
+
+	it('#1720 — de même au grand livre d’un compte', async () => {
+		const r = await monter('/reports?tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31');
+		const fin = r.getByTestId('ledger-to');
+		await fireEvent.input(fin, { target: { value: '2026-06-30' } });
+		await fireEvent.pointerDown(onglet(r, 'Bilan'));
+		await fireEvent.focusOut(fin, { relatedTarget: null });
+		await fireEvent.pointerUp(document.body);
+		await apresLeDelai();
+		expect(appels(m.getGeneralLedger)).toBe(2);
+		expect(m.getGeneralLedger.mock.calls[1][0]).toMatchObject({ to: '2026-06-30' });
+	});
+
+	it('#1720 — une date inversée : le message, sans requête', async () => {
+		const r = await monter('/reports');
+		await fireEvent.input(au(r), { target: { value: '2025-06-30' } });
+		await fireEvent.pointerDown(onglet(r, 'Compte de résultat'));
+		await fireEvent.focusOut(au(r), { relatedTarget: null });
+		await fireEvent.pointerUp(document.body);
+		await apresLeDelai();
+		expect(appels(m.getBalanceSheet)).toBe(1);
+		expect(r.getByTestId('report-period-invalid')).toBeTruthy();
+	});
+
+	it('#1722 — écran tactile (relâchement avant la sortie des dates, puis clic) : seul l’onglet visé se charge', async () => {
+		const r = await monter('/reports');
+		await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
+		const cible = onglet(r, 'Compte de résultat');
+		await fireEvent.pointerDown(cible);
+		await fireEvent.pointerUp(cible);
+		await fireEvent.focusOut(au(r), { relatedTarget: null });
+		await fireEvent.click(cible);
+		await apresLeDelai();
+		expect(appels(m.getBalanceSheet)).toBe(1);
+		expect(appels(m.getIncomeStatement)).toBe(1);
+		expect(m.getIncomeStatement.mock.calls[0][0]).toMatchObject({ periodEnd: '2026-06-30' });
+		expect(historique.entrees).toHaveLength(2);
+	});
+
+	it('page quittée pendant le délai : aucune requête, aucune adresse écrite', async () => {
+		const r = await monter('/reports');
+		await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
+		await fireEvent.pointerDown(onglet(r, 'Compte de résultat'));
+		await fireEvent.focusOut(au(r), { relatedTarget: null });
+		await fireEvent.pointerUp(document.body);
+		m.goto.mockClear();
+		r.unmount();
+		await apresLeDelai();
+		expect(appels(m.getBalanceSheet)).toBe(1);
+		expect(m.goto).not.toHaveBeenCalled();
+	});
+});

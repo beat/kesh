@@ -1367,6 +1367,7 @@
 		const requested =
 			((isClassicTab(next) || next === 'aged-receivables') && loadActiveIfNeeded({ byClick: true })) ||
 			(next === 'general-ledger' && ledgerLoadsItself() && loadActiveIfNeeded());
+		clearPointer();
 		// Story 55-1b — l'adresse est calculée AVANT la règle de la 46-2 : une redemande de présentation
 		// n'entre dans l'URL que par sa réponse (le clic empile la clé affichée).
 		const url = urlForTab(next);
@@ -1429,6 +1430,40 @@
 	 * La sortie des dates va-t-elle à un AUTRE onglet (pointeur posé sur lui, R-19, ou focus reçu par lui) ?
 	 * Story 55-1a2, revue de code P1-1 et P1-2 : vers l'onglet ACTIF — Tab au clavier, qui y mène depuis
 	 * « Au » quand les exports sont désactivés, ou clic sur lui —, la période est validée ici, car
+	/** #1720 — la validation d'une sortie laissée à l'onglet visé ; reprise si aucun clic ne le choisit. */
+	let skippedCommit: (() => void) | null = null;
+	let pointerTimer: ReturnType<typeof setTimeout> | undefined;
+	/**
+	 * Ce que le geste a pour finir après le relâchement, en millisecondes : sur un écran tactile, la sortie
+	 * des dates et le clic n'arrivent qu'APRÈS lui (#1722).
+	 */
+	const CLICK_DELAY_MS = 300;
+
+	/** Un onglet est choisi, ou un nouvel appui commence : le geste précédent est clos, sans validation. */
+	function clearPointer(): void {
+		clearTimeout(pointerTimer);
+		pointerTab = null;
+		skippedCommit = null;
+	}
+
+	/** Appui sur un onglet. */
+	function onTabPointerDown(tab: TabId): void {
+		clearPointer();
+		pointerTab = tab;
+	}
+
+	/** Relâchement, où que ce soit : sans clic dans le délai, la période quittée est validée (#1720). */
+	function onPointerEnd(): void {
+		if (pointerTab === null) return;
+		clearTimeout(pointerTimer);
+		pointerTimer = setTimeout(() => {
+			const commit = skippedCommit;
+			clearPointer();
+			commit?.();
+		}, CLICK_DELAY_MS);
+	}
+	$effect(() => clearPointer); // page quittée pendant le délai : rien ne part
+
 	 * `selectTab` ne fait rien pour l'onglet déjà actif.
 	 */
 	function leavesToTablist(via: 'leave' | 'enter', next?: EventTarget | null): boolean {
@@ -1439,7 +1474,10 @@
 
 	/** Sortie du groupe des dates, ou Entrée. Vers un autre onglet : rien, l'onglet visé se charge (AC-22). */
 	function onPeriodCommit(via: 'leave' | 'enter', next?: EventTarget | null): void {
-		if (leavesToTablist(via, next)) return;
+		if (leavesToTablist(via, next)) {
+			skippedCommit = commitPeriod;
+			return;
+		}
 		commitPeriod();
 	}
 
@@ -1535,7 +1573,10 @@
 
 	/** Sortie du groupe des dates du grand livre, ou Entrée (même règle que les autres onglets, R-19). */
 	function onLedgerPeriodCommit(via: 'leave' | 'enter', next?: EventTarget | null): void {
-		if (leavesToTablist(via, next)) return;
+		if (leavesToTablist(via, next)) {
+			skippedCommit = commitLedger;
+			return;
+		}
 		commitLedger();
 	}
 
@@ -1552,11 +1593,8 @@
 	}
 </script>
 
-<!-- R-19 : le drapeau du `pointerdown` sur un onglet (`pointerTab`) tombe au relâchement, voir `leavesToTablist`. -->
-<svelte:window
-	onpointerup={() => (pointerTab = null)}
-	onpointercancel={() => (pointerTab = null)}
-/>
+<!-- R-19 : le drapeau du `pointerdown` sur un onglet (`pointerTab`) tombe au clic, ou peu après le relâchement. -->
+<svelte:window onpointerup={onPointerEnd} onpointercancel={onPointerEnd} />
 
 <svelte:head>
 	<title>Kesh — Rapports</title>
@@ -1794,7 +1832,7 @@
 				class="border-b-2 px-4 py-2 text-sm font-medium {activeTab === tab.id
 					? 'border-indigo-600 text-indigo-700'
 					: 'border-transparent text-gray-600 hover:text-gray-900'}"
-				onpointerdown={() => (pointerTab = tab.id)}
+				onpointerdown={() => onTabPointerDown(tab.id)}
 				onclick={() => selectTab(tab.id)}
 				onkeydown={(e) => handleTabKeydown(e, idx)}
 			>

@@ -146,6 +146,25 @@ test('#1716 — Rapports du menu, le Bilan affiché : aucune étape d’historiq
 	await expect(page).toHaveURL('/');
 });
 
+test('#1720 — date tapée, appui sur un autre onglet relâché ailleurs : le rapport de l’onglet quitté se charge', async ({ page }) => {
+	await login(page);
+	const fy = await bornesParDefaut(page);
+	const n = compter(page);
+	await page.goto('/reports');
+	await expect(page.getByTestId('report-period-heading')).toBeVisible({ timeout: 10000 });
+	const fin = `${fy.startDate.slice(0, 4)}-12-30`;
+	await page.getByTestId('report-to').fill(fin);
+	const cible = await page.locator('#reports-tab-income-statement').boundingBox();
+	await page.mouse.move(cible!.x + cible!.width / 2, cible!.y + cible!.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(cible!.x + cible!.width / 2, cible!.y + 250);
+	await page.mouse.up();
+	await expect(page).toHaveURL(new RegExp(`tab=balance-sheet&fy=\\d+&from=${fy.startDate}&to=${fin}`));
+	await ongletActif(page, 'balance-sheet');
+	expect(n['balance-sheet']).toBe(2);
+	expect(n['income-statement']).toBeUndefined();
+});
+
 test('AC-3, AC-20 — dates changées puis quittées : une requête, l’adresse remplacée ; Entrée de même', async ({ page }) => {
 	await login(page);
 	const n = compter(page);
