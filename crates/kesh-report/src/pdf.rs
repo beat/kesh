@@ -5851,6 +5851,7 @@ mod tests {
     #[test]
     fn le_code_de_production_de_pdf_ne_contient_que_du_cp1252() {
         let mut fautes = Vec::new();
+        let mut exemptions = EXEMPTIONS_CP1252.to_vec();
         for (nom, source) in [
             ("pdf.rs", include_str!("pdf.rs")),
             ("pdf/vat_form.rs", include_str!("pdf/vat_form.rs")),
@@ -5859,9 +5860,13 @@ mod tests {
                 .find("#[cfg(test)]\nmod tests")
                 .unwrap_or_else(|| panic!("{nom} : borne des tests"));
             assert!(fin > 1000, "{nom} lu à vide");
-            fautes.extend(fautes_cp1252(nom, &source[..fin]));
+            fautes.extend(fautes_cp1252(nom, &source[..fin], &mut exemptions));
         }
         assert!(fautes.is_empty(), "hors WinAnsi : {fautes:#?}");
+        assert!(
+            exemptions.is_empty(),
+            "exemptions sans objet : {exemptions:#?}"
+        );
     }
 
     /// Les seuls échappements `\u{…}` admis dans le code de production du PDF, par
@@ -5871,35 +5876,48 @@ mod tests {
     ///   `couper_en_lignes` le rend en espace ordinaire avant tout rendu, ce que prouve
     ///   `vat_form::tests::l_espace_entre_le_taux_et_son_signe_est_l_octet_0x20_du_flux`.
     ///
-    /// Une exemption ne couvre que sa ligne exacte, dans son fichier : tout autre
+    /// Une exemption ne couvre que sa ligne exacte, dans son fichier, **une fois** ; une
+    /// exemption qui ne sert plus fait rougir la garde (#2154). Tout autre
     /// échappement reste refusé (`la_garde_cp1252_n_exempte_que_la_constante_nommee`).
     const EXEMPTIONS_CP1252: &[(&str, &str)] =
         &[("pdf/vat_form.rs", "const INSECABLE: char = '\\u{a0}';")];
 
     /// #1424 — l'exemption nommée ne couvre que sa ligne, dans son fichier : un autre
-    /// échappement, ou la même ligne dans un autre fichier, reste une faute.
+    /// échappement, ou la même ligne dans un autre fichier, reste une faute. #2154 : elle
+    /// se consomme une fois, et n'excuse ni un commentaire ajouté, ni un caractère.
     #[test]
     fn la_garde_cp1252_n_exempte_que_la_constante_nommee() {
+        let fautes = |nom, source: &str| {
+            let mut exemptions = EXEMPTIONS_CP1252.to_vec();
+            let f = fautes_cp1252(nom, source, &mut exemptions);
+            (f.len(), exemptions.len())
+        };
+        let vat_form = "pdf/vat_form.rs";
         let constante = "const INSECABLE: char = '\\u{a0}';\n";
-        assert!(fautes_cp1252("pdf/vat_form.rs", constante).is_empty());
-        assert_eq!(fautes_cp1252("pdf.rs", constante).len(), 1, "autre fichier");
+        assert_eq!(fautes(vat_form, constante), (0, 0), "consommée");
+        assert_eq!(fautes("pdf.rs", constante), (1, 1), "autre fichier");
+        assert_eq!(fautes(vat_form, &constante.repeat(2)), (1, 0), "deux fois");
+        assert_eq!(fautes(vat_form, "let x = 1;\n"), (0, 1), "sans objet");
+        let commentee = "const INSECABLE: char = '\\u{a0}'; // insécable\n";
+        assert_eq!(
+            fautes(vat_form, commentee),
+            (1, 1),
+            "suivie d'un commentaire"
+        );
+        // L'exemption n'excuse que l'échappement, non un caractère hors cp1252.
+        let fleche = "const F: &str = \"→\\u{a0}\";";
+        let f = fautes_cp1252("x.rs", fleche, &mut vec![("x.rs", fleche)]);
+        assert!(f.len() == 1 && f[0].contains("U+2192"), "{f:?}");
         let ailleurs = "let x = '\\u{a0}';\n";
-        assert_eq!(
-            fautes_cp1252("pdf/vat_form.rs", ailleurs).len(),
-            1,
-            "autre ligne"
-        );
+        assert_eq!(fautes(vat_form, ailleurs), (1, 1), "autre ligne");
         let autre_valeur = "const INSECABLE: char = '\\u{202f}';\n";
-        assert_eq!(
-            fautes_cp1252("pdf/vat_form.rs", autre_valeur).len(),
-            1,
-            "autre valeur"
-        );
+        assert_eq!(fautes(vat_form, autre_valeur), (1, 1), "autre valeur");
     }
 
     /// Les caractères hors cp1252 du code de production `source` (commentaires
-    /// de fin de ligne retirés), nommés `nom:ligne`.
-    fn fautes_cp1252(nom: &str, source: &str) -> Vec<String> {
+    /// de fin de ligne retirés), nommés `nom:ligne`. Retire d'`exemptions` celles qui
+    /// ont servi.
+    fn fautes_cp1252(nom: &str, source: &str, exemptions: &mut Vec<(&str, &str)>) -> Vec<String> {
         let mut fautes = Vec::new();
         for (n, ligne) in source.lines().enumerate() {
             // On retire le commentaire de fin de ligne (un `//` hors guillemets).
@@ -5921,10 +5939,12 @@ mod tests {
                 garde.push(c);
                 prec = c;
             }
-            let exemptee = EXEMPTIONS_CP1252
+            let exemption = exemptions
                 .iter()
-                .any(|(fichier, exemptee)| *fichier == nom && ligne.trim() == *exemptee);
-            if garde.contains("\\u{") && !exemptee {
+                .position(|(fichier, exemptee)| *fichier == nom && ligne.trim() == *exemptee);
+            if let Some(k) = exemption {
+                exemptions.remove(k);
+            } else if garde.contains("\\u{") {
                 fautes.push(format!("{nom}:{} : échappement \\u{{…}}", n + 1));
             }
             for c in garde.chars().filter(|c| !est_cp1252(*c)) {
