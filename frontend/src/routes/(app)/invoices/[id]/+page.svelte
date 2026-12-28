@@ -1884,7 +1884,7 @@
 							{originalPdf?.missing
 								? i18nMsg('invoices-original-pdf-attach-first', 'Joignez d’abord le PDF d’origine.')
 								: i18nMsg(
-										'invoice-send-email-smtp-tooltip',
+										'tooltip-smtp-not-configured',
 										"L'envoi d'e-mails n'est pas configuré (variables KESH_SMTP_*) — voir le manuel administrateur.",
 									)}
 						</Tooltip.Content>

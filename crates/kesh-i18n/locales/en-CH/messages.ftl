@@ -3149,7 +3149,6 @@ error-server-status = Server error ({ $status })
 error-unprocessable = A value you entered was refused, for example a date outside the limits (01.01.1000 to 31.12.9999). Check the form fields.
 invoice-send-email-button = Send by email
 invoice-resend-email-button = Resend by email
-invoice-send-email-smtp-tooltip = Email sending is not configured (KESH_SMTP_* variables) — see the administrator manual.
 invoice-send-email-title = Send the invoice by email
 invoice-send-email-to-label = Recipient
 invoice-send-email-to-missing = The contact has no email address — add it on the contact page.
