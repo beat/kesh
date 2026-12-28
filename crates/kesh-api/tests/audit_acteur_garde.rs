@@ -139,7 +139,7 @@
 //!    mutation** (angle mort assumé).
 //! 9. **La chaîne de `Mcp` s'arrête au premier maillon** (`entree_appel`,
 //!    `entree_prompt` et leurs appelants directs, des outils du serveur MCP) :
-//!    une clé MCP n'est pas une clé REST (#1057).
+//!    une clé MCP n'est pas une clé REST ; la lecture du journal la nomme (#1057).
 //! 10. **Le motif 6 (par signature)** ne voit ni un autre nom que ceux de la
 //!     Story 110-2, ni un autre type (`Option<i64>`, `&i64`, `u64` :
 //!     `invoice_email.rs` porte un `actor_user_id: Option<i64>`), ni un
@@ -187,7 +187,7 @@ enum Raison {
     Restauration,
     /// Ce qui construit un acteur sans être une trace (corps d'un constructeur).
     Definition,
-    /// Le serveur MCP : une clé MCP n'est pas une clé REST (suivi à #1057).
+    /// Le serveur MCP : une clé MCP n'est pas une clé REST (#1057).
     Mcp,
     /// Atteint seulement par `admin_routes` sous `require_not_pat`, ou par un
     /// handler qui refuse une clé (`ensure_not_pat`).

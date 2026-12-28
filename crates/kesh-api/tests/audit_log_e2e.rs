@@ -687,6 +687,85 @@ async fn la_reponse_porte_le_code_de_base_et_jamais_la_societe(pool: MySqlPool) 
     );
 }
 
+/// #1057 — la colonne `actor_type` dit `user` pour une clé du serveur MCP (le
+/// journal est au nom de son créateur) ; la réponse et l'export la nomment
+/// `mcp_key`, d'après l'action ou le détail. Un geste d'administrateur sur une clé
+/// ou un envoi du serveur MCP reste celui d'un utilisateur.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_cle_du_serveur_mcp_est_nommee_dans_la_liste_et_l_export(pool: MySqlPool) {
+    let _verrou = verrou_i18n().await;
+    let ctx = seed_role(&pool, "cle-mcp", Role::Comptable).await;
+    let cas = [
+        ("mcp.tool_called", r#"{"cleMcpId":3}"#, "user", "mcp_key"),
+        ("mcp.prompt_served", r#"{"cleMcpId":3}"#, "user", "mcp_key"),
+        (
+            "report.generated",
+            r#"{"channel":"mcp","mcp_key_id":3}"#,
+            "user",
+            "mcp_key",
+        ),
+        (
+            "report.generated",
+            r#"{"report_type":"journal"}"#,
+            "user",
+            "user",
+        ),
+        ("mcp_send.approved", r#"{"cleMcpId":3}"#, "user", "user"),
+        ("mcp_key.created", "null", "user", "user"),
+        ("contact.created", "null", "api_key", "api_key"),
+    ];
+    for (action, detail, colonne, _) in cas {
+        sqlx::query(
+            "INSERT INTO audit_log (user_id, actor_label, action, entity_type, entity_id, \
+             actor_type, actor_api_key_id, company_id, details_json, created_at) \
+             VALUES (?, 'CI', ?, 'mcp_key', 3, ?, IF(? = 'api_key', 9, NULL), ?, ?, NOW(3))",
+        )
+        .bind(ctx.user_id)
+        .bind(action)
+        .bind(colonne)
+        .bind(colonne)
+        .bind(ctx.company_id)
+        .bind(detail)
+        .execute(&pool)
+        .await
+        .expect("semis");
+    }
+    let app = spawn_app_de(pool).await;
+
+    let corps: Value = app
+        .get("/api/v1/audit-log", &ctx.jeton)
+        .await
+        .json()
+        .await
+        .unwrap();
+    let mut lus: Vec<(i64, String, String)> = corps["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            (
+                e["id"].as_i64().unwrap(),
+                e["action"].as_str().unwrap().to_string(),
+                e["actorType"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    lus.sort();
+    let lus: Vec<(&str, &str)> = lus.iter().map(|(_, a, t)| (&**a, &**t)).collect();
+    let attendus: Vec<(&str, &str)> = cas.iter().map(|(a, _, _, t)| (*a, *t)).collect();
+    assert_eq!(lus, attendus);
+
+    let csv = app
+        .get("/api/v1/audit-log/export.csv", &ctx.jeton)
+        .await
+        .text()
+        .await
+        .unwrap();
+    // Après l'identifiant d'auteur : le type d'entité porte le même libellé.
+    let type_auteur = format!(";{};MCP-Server-Schlüssel;", ctx.user_id);
+    assert_eq!(csv.matches(&type_auteur).count(), 3, "{csv}");
+}
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn les_libelles_suivent_la_langue_de_l_interface_et_non_la_comptable(pool: MySqlPool) {
     let _verrou = verrou_i18n().await;

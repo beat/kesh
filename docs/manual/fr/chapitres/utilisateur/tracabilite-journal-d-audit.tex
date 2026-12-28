@@ -140,7 +140,7 @@ Le fichier a dix colonnes. \emph{Auteur}, \emph{Action} et \emph{Type d'entité}
     \emph{N°} & le numéro de l'entrée du journal \\
     \emph{Date (UTC)} & la date et l'heure en temps universel~: une heure de moins qu'à Zurich, deux en été \\
     \emph{Identifiant d'auteur} & le numéro interne de l'utilisateur \\
-    \emph{Type d'auteur} & \emph{Utilisateur} ou \emph{Clé API} \\
+    \emph{Type d'auteur} & \emph{Utilisateur}, \emph{Clé API} ou \emph{Clé du serveur MCP} \\
     \emph{Identifiant d'entité} & la colonne \emph{N°} de l'écran~; \texttt{0} quand l'écran montre «~—~» \\
     \emph{Clé API} & le numéro de la clé, si l'écran montre «~(clé API)~» \\
     \emph{Détails} & le détail enregistré \\
@@ -168,8 +168,7 @@ Une opération vient d'une personne, d'un programme ou d'un agent IA. Un program
 
 \begin{keshetapes}
     \item Repérez l'entrée dans le journal (\S\ref{sec:tracabilite-consulter}).
-    \item Lisez la colonne \emph{Auteur}~: «~(clé API)~» signale un programme.
-    \item Lisez la colonne \emph{Action}~: «~Outil du serveur MCP appelé~» signale un agent.
+    \item Lisez la colonne \emph{Auteur}~: «~(clé API)~» signale un programme, «~(clé du serveur MCP)~» signale un agent.
     \item Pour lire le numéro de la clé API, exportez le journal en CSV~: la colonne \emph{Clé API} le porte.
     \item Cliquez sur \emph{Afficher} pour lire le numéro de la clé du serveur MCP.
 \end{keshetapes}
@@ -179,7 +178,7 @@ Une opération vient d'une personne, d'un programme ou d'un agent IA. Un program
 \begin{itemize}
     \item Une opération faite par une clé API porte toujours «~(clé API)~» dans la colonne \emph{Auteur}, avec toutes les entrées qu'elle écrit (la facture et son écriture, le règlement et son lettrage, par exemple). Le nom affiché est celui du créateur de la clé~; l'écran n'affiche pas le numéro de la clé.
     \item Les entrées écrites par une clé avant la v0.28.0 peuvent ne pas porter cette marque. Elles ne se corrigent pas~: le journal est inaltérable.
-    \item Celles d'un agent du serveur MCP ne la portent jamais.
+    \item Une entrée écrite par un agent porte «~(clé du serveur MCP)~». Les entrées d'avant cette marque la portent aussi. Seules les consultations de rapport d'avant la v0.17.5 restent sans marque.
     \item Une clé ne libère jamais une facture d'un lot de paiement et n'annule jamais un lot téléchargé. Seul l'\emph{Administrateur} connecté le fait.
 \end{itemize}
 
