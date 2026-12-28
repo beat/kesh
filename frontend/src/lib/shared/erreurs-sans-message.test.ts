@@ -5,11 +5,20 @@
  * laisse l'utilisateur sans rien devant toute autre erreur : un clic sans effet, une page vide.
  * `errorMessageOf` traite les deux cas ; cette garde interdit le retour du motif.
  *
- * **Règle** — la liaison d'erreur est nommée, et TOUTES les instructions du `catch` sont soit une
- * sortie anticipée (`if (…) return;`), soit une chaîne `if (isApiError(x)…) … else if (…)` sans `else`
- * final, dont aucune condition ne reçoit déjà ce qui n'est pas une `ApiError` ({@link HORS_API}).
+ * **Règle** — la liaison d'erreur est nommée, et chaque instruction du `catch` est :
+ * - une sortie anticipée (`if (…) return;`) ou une trace `console.…`, qui ne comptent pas ;
+ * - une chaîne `if (isApiError(x)…) … else if (…)` sans `else` final, dont aucune condition ne reçoit
+ *   déjà ce qui n'est pas une `ApiError` ({@link HORS_API}) ;
+ * - `if (!isApiError(x)) return;`, qui se tait à elle seule ;
+ * - ou l'appel d'une fonction **du même fichier** à qui l'erreur est passée, elle-même muette.
+ *
  * Un seul autre geste (relecture, avis, repli) écarte le site : la garde ne juge pas s'il suffit.
- * Un `catch {}` sans liaison n'est pas vu : il dit déjà qu'il ignore l'erreur.
+ *
+ * **Angles morts** — ce que la garde ne voit pas :
+ * - un `catch {}` sans liaison : il dit déjà qu'il ignore l'erreur ;
+ * - une fonction importée d'un autre fichier, ou passée par son nom (`.catch(traiter)`) ;
+ * - une chaîne muette suivie ou précédée d'un geste sans rapport (`enCours = false;`) ;
+ * - une chaîne dont le `else` final ne dit rien, ou un message posé là où l'écran ne l'affiche pas.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -61,9 +70,70 @@ function chaineSansSuite(s: ts.Statement, nom: string): boolean {
 	return ts.isIfStatement(s) && nommee && courant === undefined;
 }
 
+/** `if (!isApiError(x)) return;` : toute autre erreur repart sans un mot. */
+function sortieMuette(s: ts.Statement, nom: string): boolean {
+	return sortieAnticipee(s) && (s as ts.IfStatement).expression.getText() === `!isApiError(${nom})`;
+}
+
+type Fonction = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
+
+/** Les fonctions nommées du fichier, par leur nom. */
+function fonctionsDe(sf: ts.SourceFile): Map<string, Fonction> {
+	const trouvees = new Map<string, Fonction>();
+	const visiter = (n: ts.Node): void => {
+		if (ts.isFunctionDeclaration(n) && n.name) trouvees.set(n.name.text, n);
+		if (
+			ts.isVariableDeclaration(n) &&
+			ts.isIdentifier(n.name) &&
+			n.initializer &&
+			(ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer))
+		)
+			trouvees.set(n.name.text, n.initializer);
+		ts.forEachChild(n, visiter);
+	};
+	visiter(sf);
+	return trouvees;
+}
+
+/** Un bloc qui reçoit l'erreur `nom` et ne dit rien de celles qui ne sont pas des `ApiError`. */
+function blocMuet(
+	bloc: ts.Block,
+	nom: string,
+	fonctions: Map<string, Fonction>,
+	vues: ReadonlySet<string> = new Set(),
+): boolean {
+	let muet = false;
+	for (const s of bloc.statements) {
+		if (sortieMuette(s, nom)) return true;
+		if (sortieAnticipee(s) || s.getText().startsWith('console.')) continue;
+		if (!chaineSansSuite(s, nom) && !appelMuet(s, nom, fonctions, vues)) return false;
+		muet = true;
+	}
+	return muet;
+}
+
+/** `f(…, x, …);`, `await` ou `void` compris, où `f` est du même fichier et se tait pour `x`. */
+function appelMuet(
+	s: ts.Statement,
+	nom: string,
+	fonctions: Map<string, Fonction>,
+	vues: ReadonlySet<string>,
+): boolean {
+	if (!ts.isExpressionStatement(s)) return false;
+	let e = s.expression;
+	if (ts.isAwaitExpression(e) || ts.isVoidExpression(e)) e = e.expression;
+	if (!ts.isCallExpression(e) || !ts.isIdentifier(e.expression)) return false;
+	const appelee = e.expression.text;
+	const fonction = fonctions.get(appelee);
+	const parametre = fonction?.parameters[e.arguments.findIndex((a) => a.getText() === nom)];
+	if (!fonction?.body || !ts.isBlock(fonction.body) || !parametre || vues.has(appelee)) return false;
+	return blocMuet(fonction.body, parametre.name.getText(), fonctions, new Set([...vues, appelee]));
+}
+
 /** Les lignes des `catch` muets, et le nombre de `catch` lus. */
 function lire(chemin: string, source: string): { muets: number[]; lus: number } {
 	const sf = ts.createSourceFile(chemin, script(chemin, source), ts.ScriptTarget.Latest, true);
+	const fonctions = fonctionsDe(sf);
 	const muets: number[] = [];
 	let lus = 0;
 	const visiter = (n: ts.Node): void => {
@@ -72,24 +142,23 @@ function lire(chemin: string, source: string): { muets: number[]; lus: number } 
 		if (ts.isCatchClause(n) && n.variableDeclaration) {
 			nom = n.variableDeclaration.name.getText();
 			corps = n.block;
-		} else if (
-			ts.isCallExpression(n) &&
-			ts.isPropertyAccessExpression(n.expression) &&
-			n.expression.name.text === 'catch'
-		) {
-			const rappel = n.arguments[0];
-			if (rappel && ts.isArrowFunction(rappel) && rappel.parameters.length === 1) {
+		} else if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)) {
+			// `.catch(ko)` et `.then(ok, ko)`.
+			const rang = { catch: 0, then: 1 }[n.expression.name.text];
+			const rappel = rang === undefined ? undefined : n.arguments[rang];
+			if (
+				rappel &&
+				(ts.isArrowFunction(rappel) || ts.isFunctionExpression(rappel)) &&
+				rappel.parameters.length === 1
+			) {
 				nom = rappel.parameters[0].name.getText();
 				corps = rappel.body;
 			}
 		}
 		if (nom !== null && corps !== null) {
 			lus += 1;
-			if (ts.isBlock(corps)) {
-				const reste = corps.statements.filter((s) => !sortieAnticipee(s));
-				if (reste.length > 0 && reste.every((s) => chaineSansSuite(s, nom as string)))
-					muets.push(sf.getLineAndCharacterOfPosition(n.getStart()).line + 1);
-			}
+			if (ts.isBlock(corps) && blocMuet(corps, nom, fonctions))
+				muets.push(sf.getLineAndCharacterOfPosition(n.getStart()).line + 1);
 		}
 		ts.forEachChild(n, visiter);
 	};
@@ -106,6 +175,14 @@ describe('aucun échec muet : un `catch` ne traite pas les seules ApiError (#644
 		['issue inconnue étroite', 'try { f(); } catch (e) { if (isUnknownOutcome(e)) a(); else if (isApiError(e)) b(); }', 1],
 		['issue inconnue large', 'try { f(); } catch (e) { if (isSettlementOutcomeUnknown(e)) a(); else if (isApiError(e)) b(); }', 0],
 		['avec `else`', 'try { f(); } catch (e) { if (isApiError(e)) m = e.message; else m = repli; }', 0],
+		['fonction appelée, muette', 'async function dire(x) { if (isApiError(x)) m = x.message; } try { f(); } catch (e) { await dire(e); }', 1],
+		['fonction appelée, avec suite', 'const dire = (x) => { if (isApiError(x)) g(); m = errorMessageOf(x); }; try { f(); } catch (e) { dire(e); }', 0],
+		['fonction qui s’appelle elle-même', 'function dire(x) { dire(x); } try { f(); } catch (e) { dire(e); }', 0],
+		['sortie de tout le reste', 'try { f(); } catch (e) { if (!isApiError(e)) return; m = e.message; }', 1],
+		['sortie du reste, après son traitement', 'try { f(); } catch (e) { m = repli; if (!isApiError(e)) return; m = e.message; }', 0],
+		['second argument de `.then`', 'p.then(ok, (e) => { if (isApiError(e)) m = e.message; });', 1],
+		['rappel `function`', 'p.catch(function (e) { if (isApiError(e)) m = e.message; });', 1],
+		['trace en console', 'try { f(); } catch (e) { console.error(e); if (isApiError(e)) m = e.message; }', 1],
 		['un geste de plus', 'try { f(); } catch (e) { if (isApiError(e)) g(); m = errorMessageOf(e); }', 0],
 	])('sonde — %s', (_nom, source, attendu) => {
 		expect(lire('sonde.ts', source).muets).toHaveLength(attendu);

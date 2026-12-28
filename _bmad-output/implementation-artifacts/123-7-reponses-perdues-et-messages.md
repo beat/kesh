@@ -16,10 +16,10 @@ afin de ne rien créer deux fois et de ne jamais rester devant un écran muet.
 |---|---|---|
 | #2328 | P2 | corrigée |
 | #2275 | P3 | corrigée en partie : le délai dépassé, facture par facture, demande un champ d'API |
-| #644 | P3 | corrigée : dix sites muets, et une garde |
+| #644 | P3 | corrigée : dix sites muets, les cinq gestes d'un lot de paiement, et une garde |
 | #1360 | P3 | corrigée : seules les clés d'API créaient un doublon |
 | #1372 | P3 | corrigée : clés MCP, personnes de contact, niveaux de rappel |
-| #1373 | P4 | corrigée : seules les règles d'affectation étaient en défaut |
+| #1373 | P4 | corrigée : règles d'affectation, et *Désactiver* un taux de TVA |
 | #1834 | P3 | sortie du lot : les prix datés (70-1) ne sont pas dans cet arbre |
 
 ## Gestes et tests
@@ -29,6 +29,10 @@ afin de ne rien créer deux fois et de ne jamais rester devant un écran muet.
 *Refiger le document*, *Créer un avoir* et *Annuler le rapprochement* retiennent Échap, le clic à côté, la croix et *Annuler* jusqu'à la réponse, comme les fenêtres de la 120-3. Une relecture du rapprochement après un refus ne retient pas la fenêtre.
 
 Tests : `invoice-dialogs-reopen-page.test.ts` (deux fenêtres), `CancelReconciliationDialog-close-while-sending.test.ts`. Le clic à côté n'est prouvé que pour *Annuler le rapprochement* : la fiche facture emploie le même réglage.
+
+Depuis la relecture P1, retiennent aussi leur fermeture : *Régler des factures* (refus et issue inconnue perdus), *Paramètres TVA*, *Valider*, *Repasser en brouillon* et *Supprimer* une facture fournisseur, *Clôturer* et *Rouvrir* un exercice.
+
+**Paramètres TVA** : l'enregistrement part en deux appels, la simulation puis le réel, et le second relisait l'écran. Fermer entre les deux faisait dire « enregistrés » sans rien enregistrer ; ouvrir *Supprimer* sur une autre ligne la supprimait sans confirmation. La saisie est maintenant figée au premier appel, étape des avertissements comprise ; les autres boutons de la page sont grisés pendant l'envoi d'une année ; si la saisie ouverte a tout de même changé, rien ne s'enregistre. Test : `VatSettingsScreen-close-while-sending.test.ts`.
 
 Les fenêtres *Valider*, *Dévalider* et *Supprimer* émettent aussi une notification : leur refus ne se perd pas, elles restent telles quelles.
 
@@ -49,22 +53,24 @@ Les dix sites passent par `errorMessageOf` (fonction commune). Sur la fiche fact
 | rappels | aperçu, aperçu relu |
 | paiements fournisseurs | relecture après la création d'un lot |
 
-Garde `lib/shared/erreurs-sans-message.test.ts` : lit l'arbre de syntaxe de toutes les sources, avec sondes ; son inventaire est vide. Elle ne juge pas un `catch` qui fait autre chose (relecture, repli) ni un `catch {}` sans variable. Deux replis voulus ne disent rien : `reports/+page.ts` et `rate-lookup.ts`.
+Sur la fiche d'un lot, *Confirmer*, *Annuler*, *Télécharger*, *Libérer* et *Annuler un lot téléchargé* passaient par une fonction commune, elle-même muette : elle emploie aussi `errorMessageOf`.
+
+Garde `lib/shared/erreurs-sans-message.test.ts` : lit l'arbre de syntaxe de toutes les sources, avec sondes, et suit la fonction du même fichier qu'un `catch` appelle. Son inventaire, refait à la relecture P1, a rendu ces cinq gestes et rien d'autre ; il est vide. Ses angles morts sont dans son en-tête : `catch {}` sans variable, fonction importée ou passée par son nom, geste sans rapport à côté d'une chaîne muette, `else` qui ne dit rien. Deux replis voulus ne disent rien : `reports/+page.ts` et `rate-lookup.ts`.
 
 ### #1360, #1372 — un second clic créait un doublon
 
-La base refuse déjà le doublon par une clé unique pour : comptes, articles, projets, exercices, profils d'import, règles d'affectation, taux de TVA, prompts MCP. Un second clic y rend un refus lisible. Quatre écrans n'ont pas cette clé. Ils emploient `isSettlementOutcomeUnknown` (règle commune) : le formulaire reste ouvert, un avis renvoie à la liste, et la liste se relit. Kesh avertit, il ne bloque pas.
+La base refuse déjà le doublon par une clé unique pour : comptes, articles, projets, exercices, profils d'import, règles d'affectation, taux de TVA, prompts MCP. Un second clic y rend un refus lisible. Quatre écrans n'ont pas cette clé. Ils emploient `isSettlementOutcomeUnknown` (règle commune) : un avis demande d'attendre une minute, de recharger la page et de vérifier la liste ; la liste se relit, et l'avis reste si cette relecture échoue aussi. Le formulaire reste ouvert, sauf celui des clés d'API, qui masquait *Révoquer*. Kesh avertit, il ne bloque pas.
 
 | Écran | Avis | En plus |
 |---|---|---|
 | clés d'API, clés MCP | la clé existe peut-être, son secret ne se réaffiche pas : la révoquer | — |
-| personnes de contact, niveaux de rappel | vérifier la liste avant de recommencer | un double clic n'envoie qu'une fois |
+| personnes de contact, niveaux de rappel | attendre, recharger, vérifier la liste | un double clic n'envoie qu'une fois |
 
 Tests : `api-keys-page.test.ts`, `McpKeysSection.test.ts`, `ContactPersonsManager.test.ts`, `dunning-page.test.ts`.
 
 ### #1373 — une version périmée bouclait en refus
 
-Écrans lus : plan comptable, articles, projets, exercices, profils, taux de TVA, niveaux de rappel, modèles d'e-mail, réglages de facturation. Ils relisent après un conflit ou disent de recharger. Seules les **règles d'affectation** gardaient la version périmée. La liste se relit après un conflit ou une réponse perdue, et reste affichée avec son message pendant la relecture ; *Annuler* une modification relit aussi. Test : `rules-page.test.ts`.
+Écrans lus : plan comptable, articles, projets, exercices, profils, taux de TVA, niveaux de rappel, modèles d'e-mail, réglages de facturation. Deux gardaient la version périmée : les **règles d'affectation** et *Désactiver* un **taux de TVA** (vu à la relecture P1 ; la liste se relit et la confirmation se ferme, aussi sur une réponse perdue). La liste se relit après un conflit ou une réponse perdue, et reste affichée avec son message pendant la relecture ; *Annuler* une modification relit aussi. La fenêtre d'une règle garde la saisie et dit comment reprendre : noter, *Annuler*, rouvrir. Tests : `rules-page.test.ts`, `RuleFormModal.test.ts`, `vat-rates-page.test.ts`.
 
 ### #1834 — sortie du lot
 
@@ -72,7 +78,17 @@ Ni table, ni route, ni code des prix datés dans cet arbre : le défaut ne peut 
 
 ## Même symptôme ailleurs, non traité
 
-D'autres fenêtres ne retiennent pas la fermeture pendant l'envoi : `EntryDocuments`, `DeletePieceDialog`, `AttachPieceDialog`, `VatReturnDeleteDialog`, `VatReturnFileDialog`, `GroupSettlementModal`, `SettleInvoiceDialog`, `ExchangeRatesScreen`, `VatSettingsScreen`, et des dialogues de `settings/vat-codes`, `settings/fiscal-years`, `settings/email-templates`, `users`, `contacts`, `supplier-invoices/[id]`, `products`, `accounts`. Relevé par recherche de texte : aucune n'a été lue une à une, certaines notifient peut-être déjà leur refus.
+Classement de la relecture P1, chaque fenêtre lue :
+
+| Effet d'une fermeture pendant l'envoi | Fenêtres |
+|---|---|
+| refus perdu, sans écriture, argent ni courriel : à ouvrir en issue | `VatReturnDeleteDialog`, comptes (modifier, archiver), exercices (créer, renommer), modèles d'e-mail (rétablir), utilisateurs (créer, réinitialiser le mot de passe) |
+| refus dit hors de la fenêtre : rien à faire | `SettleInvoiceDialog`, codes TVA, `ExchangeRatesScreen`, articles, contacts, utilisateurs (modifier, désactiver) |
+| retiennent déjà, ou n'envoient rien | `DeletePieceDialog`, `AttachPieceDialog`, `VatReturnFileDialog`, `EntryDocuments` |
+
+`SettleInvoiceDialog` touche l'argent mais reste telle quelle : la story 119-3 permet exprès d'y fermer par Échap et d'ouvrir une autre facture pendant l'envoi, et le refus se notifie.
+
+*Réévaluer les devises* (exercices) n'est pas dans ce classement. Elle passe des écritures, et son refus vit dans `RevaluationPanel` : fermée pendant l'envoi, elle le perd. La fenêtre ne connaît pas l'état du panneau : ce n'est pas la même ligne. À ouvrir en issue.
 
 ## Essais
 
@@ -83,12 +99,25 @@ Vitest, arbre de la story avant découpage en commits :
 - gardes partagées (`lib/shared`, `components/ui`) : 90 fichiers, 1373 verts, 1 rouge, le compte des appels traduits, porté de 6760 à 6767 ; `i18n-keys.test.ts` rejoué seul ensuite, vert ;
 - `npm run check` : 0 erreur ; `npm run lint-i18n-ownership` : vert.
 
+Relecture P1, corrections :
+
+- **avant** : 148 fichiers, 26 tests rouges, 3160 verts, 1 ignoré. Deux rouges ne prouvaient rien (montage du test) : rejoués dans des fichiers à part, rouges pour la bonne raison ;
+- **sans les retenues de fermeture** (facture fournisseur, exercices, *Paramètres TVA*) : 8 tests rouges, chacun sur le défaut visé ;
+- **après** : 149 fichiers, 3185 verts, 1 ignoré ; clés traduites et inventaires d'écran : 25 fichiers, 288 verts ; `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert.
+
 Pas d'E2E ni de Rust joués. La spec `invoice-dialog-reopen.spec.ts` ferme *Refiger* après le refus : elle reste valable à la lecture. Captures à prendre à l'intégration : compte-rendu d'un lot avec un échec et une facture non tentée ; avis d'une clé d'API, d'une clé MCP, d'une personne et d'un niveau créés sans réponse.
 
 ## Notes de version
 
 - Les fenêtres *Refiger le document*, *Créer un avoir* et *Annuler le rapprochement* attendent la réponse de Kesh : un refus ne se perd plus.
 - Le compte-rendu d'un lot de rappels dit qu'un message en échec a pu partir, et nomme « Non envoyé » les factures que le lot n'a pas tentées.
-- Si Kesh ne confirme pas la création d'une clé d'API, d'une clé MCP, d'une personne de contact ou d'un niveau de rappel, il vous dit de vérifier la liste avant de recommencer.
+- Si Kesh ne confirme pas la création d'une clé d'API, d'une clé MCP, d'une personne de contact ou d'un niveau de rappel, il vous dit d'attendre une minute, de recharger la page et de vérifier la liste avant de recommencer.
 - Une erreur imprévue affiche toujours un message sur les fiches des factures, des avoirs et des paiements, et dans les rappels.
-- Une règle d'affectation modifiée entre-temps se relit seule : vous n'avez plus à recharger la page.
+- Une règle d'affectation modifiée entre-temps se relit seule dans la liste. Si vous étiez en train de la modifier, Kesh vous dit de noter votre saisie, d'annuler et de rouvrir la règle.
+- *Paramètres TVA* : fermer la fenêtre pendant l'enregistrement ne peut plus annoncer un enregistrement qui n'a pas eu lieu, ni toucher une autre ligne.
+- *Régler des factures*, les gestes d'une facture fournisseur, la clôture et la réouverture d'un exercice attendent aussi la réponse de Kesh.
+- Désactiver un taux de TVA modifié entre-temps relit la liste au lieu d'être refusé en boucle.
+
+## Change Log
+
+- Relecture P1 (indépendante) : 0 CRITICAL, 0 HIGH, 6 MEDIUM, 6 LOW, tous vérifiés au code et corrigés en un lot. Une passe ciblée doit suivre.

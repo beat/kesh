@@ -2536,6 +2536,7 @@ reconciliation-manual-project-label = Analytisches Konto (optional)
 reconciliation-manual-project-none = — Keines
 reconciliation-rules-default-project-archived = Analytisches Konto archiviert
 reconciliation-rules-default-project-none = — Keines
+reconciliation-rules-error-stale = Die Regel wurde in der Zwischenzeit geändert. Notieren Sie Ihre Eingaben, klicken Sie auf «Abbrechen» und öffnen Sie die Regel erneut: Sie ist dann aktuell.
 reconciliation-rules-labels-default-project = Analytisches Standardkonto
 reconciliation-split-add-line = + Zeile hinzufügen
 reconciliation-split-bank-account-not-configured = Das Bankkonto ist nicht konfiguriert. Verknüpftes Buchhaltungskonto unter /bank-accounts konfigurieren.
@@ -5240,8 +5241,8 @@ common-unsaved-changes-leave-unknown = Seite verlassen
 common-contact-create-unknown = Kesh hat die Erstellung nicht bestätigt: Dieser Kontakt wurde möglicherweise erstellt. Warten Sie eine Minute und klicken Sie dann auf «Neu lesen», bevor Sie ihn erneut erstellen.
 common-contact-create-unknown-found = Kesh hat die Erstellung nicht bestätigt. Ein Kontakt «{ $name }» ist erfasst (erstellt am { $date }): Prüfen Sie, ob es Ihrer ist, bevor Sie einen weiteren erstellen.
 common-contact-create-unknown-elsewhere = Kesh hat die Erstellung von «{ $name }» nicht bestätigt: Dieser Kontakt wurde möglicherweise erstellt. Warten Sie eine Minute und prüfen Sie dann im Adressbuch, bevor Sie ihn erneut erstellen.
-common-key-create-unknown-outcome = Kesh hat die Erstellung nicht bestätigt: Der Schlüssel existiert möglicherweise, und sein Geheimnis wird nicht erneut angezeigt. Prüfen Sie die Liste; steht er dort, widerrufen Sie ihn, bevor Sie einen neuen erstellen.
-common-create-unknown-outcome = Kesh hat die Speicherung nicht bestätigt: Sie ist möglicherweise erfolgt. Prüfen Sie die Liste, bevor Sie es erneut versuchen.
+common-key-create-unknown-outcome = Kesh hat die Erstellung nicht bestätigt: Der Schlüssel existiert möglicherweise, und sein Geheimnis wird nicht erneut angezeigt. Warten Sie eine Minute und laden Sie die Seite neu; steht der Schlüssel in der Liste, widerrufen Sie ihn, bevor Sie einen neuen erstellen.
+common-create-unknown-outcome = Kesh hat die Speicherung nicht bestätigt: Sie ist möglicherweise erfolgt. Warten Sie eine Minute, laden Sie die Seite neu und prüfen Sie die Liste, bevor Sie es erneut versuchen.
 
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = Zellenzahl weicht von der Kopfzeile ab

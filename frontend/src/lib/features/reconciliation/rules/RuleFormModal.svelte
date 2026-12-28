@@ -6,6 +6,7 @@
   seuls filtres. Au `PATCH`, seuls les filtres changés partent (`changedFilters`).
 -->
 <script lang="ts">
+	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { integerOf, type NumberInputValue } from '$lib/shared/utils/number-input';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -157,7 +158,15 @@
 			}
 			onSuccess();
 		} catch (e: unknown) {
-			errorMsg = errorMessageOf(e);
+			// #1373 : la fenêtre garde la version ouverte, pour ne pas écraser le changement ; elle dit
+			// comment en sortir.
+			errorMsg =
+				isApiError(e) && e.code === 'OPTIMISTIC_LOCK_CONFLICT'
+					? i18nMsg(
+							'reconciliation-rules-error-stale',
+							'La règle a été modifiée entre-temps. Notez votre saisie, cliquez sur « Annuler », puis rouvrez la règle : elle sera à jour.',
+						)
+					: errorMessageOf(e);
 		} finally {
 			submitting = false;
 		}

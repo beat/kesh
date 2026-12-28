@@ -169,7 +169,7 @@
 			if (isSettlementOutcomeUnknown(err)) {
 				erreurFormulaire = i18nMsg(
 					'common-key-create-unknown-outcome',
-					'Kesh n’a pas confirmé la création : la clé existe peut-être, et son secret ne se réaffiche pas. Vérifiez la liste ; si elle y figure, révoquez-la avant d’en créer une autre.',
+					'Kesh n’a pas confirmé la création : la clé existe peut-être, et son secret ne se réaffiche pas. Attendez une minute et rechargez la page ; si la clé est dans la liste, révoquez-la avant d’en créer une autre.',
 				);
 				void charger();
 			} else {

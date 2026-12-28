@@ -304,7 +304,7 @@
 				// #1372 : le numéro suit le dernier niveau ; un second clic en ajouterait un autre.
 				formError = i18nMsg(
 					'common-create-unknown-outcome',
-					'Kesh n’a pas confirmé l’enregistrement : il a peut-être abouti. Vérifiez la liste avant de recommencer.',
+					'Kesh n’a pas confirmé l’enregistrement : il a peut-être abouti. Attendez une minute, rechargez la page et vérifiez la liste avant de recommencer.',
 				);
 				await load();
 			} else {
@@ -390,6 +390,10 @@
 	{#if loading}
 		<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 	{:else if loadError}
+		<!-- #1372 : l'avis d'un ajout sans réponse survit à une relecture en échec. -->
+		{#if formError}
+			<p class="text-sm text-error" data-testid="dunning-form-error" role="alert">{formError}</p>
+		{/if}
 		<p class="text-sm text-error" data-testid="dunning-load-error" role="alert">{loadError}</p>
 	{:else}
 		<!-- Période de grâce -->

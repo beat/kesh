@@ -109,7 +109,7 @@ describe('page des règles — règle changée entre-temps, réponse perdue (#13
 		const r = render(Page);
 		await fireEvent.click(await r.findByTestId('edit-button-1'));
 		await fireEvent.submit(await r.findByTestId('rule-form-modal'));
-		expect((await r.findByTestId('rule-form-error')).textContent).toBe(conflit.message);
+		expect((await r.findByTestId('rule-form-error')).textContent).toContain('modifiée entre-temps');
 		await fireEvent.click(r.getByTestId('rule-form-cancel'));
 		await waitFor(() => expect(listRulesMock).toHaveBeenCalledTimes(2));
 		await new Promise((done) => setTimeout(done, 0));

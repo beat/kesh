@@ -77,7 +77,7 @@
 				await load(
 					i18nMsg(
 						'common-create-unknown-outcome',
-						'Kesh n’a pas confirmé l’enregistrement : il a peut-être abouti. Vérifiez la liste avant de recommencer.',
+						'Kesh n’a pas confirmé l’enregistrement : il a peut-être abouti. Attendez une minute, rechargez la page et vérifiez la liste avant de recommencer.',
 					),
 				);
 				return;

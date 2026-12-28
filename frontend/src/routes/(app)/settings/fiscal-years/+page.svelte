@@ -758,7 +758,11 @@
 
 <!-- Dialog : confirmer clôture -->
 <Dialog.Root bind:open={closeOpen}>
-	<Dialog.Content>
+	<Dialog.Content
+		escapeKeydownBehavior={closeSubmitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={closeSubmitting ? 'ignore' : 'close'}
+		showCloseButton={!closeSubmitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{msg('fiscal-year-close-confirmation-title', "Clôturer l'exercice ?")}
@@ -840,8 +844,8 @@
 			</p>
 		{/if}
 		<Dialog.Footer>
-			<Dialog.Close>
-				<Button variant="outline" type="button">
+			<Dialog.Close disabled={closeSubmitting}>
+				<Button variant="outline" type="button" disabled={closeSubmitting}>
 					{msg('common-cancel', 'Annuler')}
 				</Button>
 			</Dialog.Close>
@@ -916,7 +920,11 @@
 
 <!-- Dialog : confirmer réouverture (Story 14-2 — Admin, motif obligatoire) -->
 <Dialog.Root bind:open={reopenOpen}>
-	<Dialog.Content>
+	<Dialog.Content
+		escapeKeydownBehavior={reopenSubmitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={reopenSubmitting ? 'ignore' : 'close'}
+		showCloseButton={!reopenSubmitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{msg('fiscal-year-reopen-confirmation-title', 'Rouvrir cet exercice ?')}
@@ -969,8 +977,8 @@
 				<p class="text-sm text-red-600" role="alert">{reopenError}</p>
 			{/if}
 			<Dialog.Footer>
-				<Dialog.Close>
-					<Button variant="outline" type="button">
+				<Dialog.Close disabled={reopenSubmitting}>
+					<Button variant="outline" type="button" disabled={reopenSubmitting}>
 						{msg('common-cancel', 'Annuler')}
 					</Button>
 				</Dialog.Close>

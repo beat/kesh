@@ -353,11 +353,21 @@ describe('niveaux de rappel — ajout sans réponse (#1372)', () => {
 		createMock.mockRejectedValueOnce(rejet);
 		listMock.mockResolvedValueOnce([NIVEAU, { ...NIVEAU, id: 9, levelNumber: 2 }]);
 		await enregistrer();
-		await waitFor(() => expect(blocCommun()?.textContent).toContain('Vérifiez la liste avant de recommencer'));
+		await waitFor(() => expect(blocCommun()?.textContent).toContain('Attendez une minute, rechargez la page et vérifiez la liste'));
 		await waitFor(() =>
 			expect(document.querySelectorAll('[data-testid="dunning-level-row"]')).toHaveLength(2),
 		);
 		expect(frais()).not.toBeNull();
+	});
+
+	it('la relecture échoue aussi : l’avis reste, avec l’erreur de lecture (mutation : avis dans le seul formulaire)', async () => {
+		const panne = { code: 'NETWORK_ERROR', status: 0, message: 'réseau' };
+		await ouvrir('create');
+		createMock.mockRejectedValueOnce(panne);
+		listMock.mockRejectedValueOnce(panne);
+		await enregistrer();
+		await waitFor(() => expect(document.querySelector('[data-testid="dunning-load-error"]')).not.toBeNull());
+		expect(blocCommun()?.textContent).toContain('il a peut-être abouti');
 	});
 
 	it('refus certain (400) : le message du serveur, sans relecture', async () => {

@@ -951,6 +951,9 @@
 	<Dialog.Content
 		class="max-h-[90vh] overflow-y-auto sm:max-w-4xl"
 		data-testid="group-settlement-modal"
+		escapeKeydownBehavior={submitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={submitting ? 'ignore' : 'close'}
+		showCloseButton={!submitting}
 	>
 		<Dialog.Header>
 			<Dialog.Title>

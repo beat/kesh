@@ -138,6 +138,9 @@
 		return i18nMsg('api-keys-labels-status-active', 'Active');
 	}
 
+	/** #1360 — création sans réponse : au-dessus de la liste, l'avis survit à une relecture en échec. */
+	let avisCreation = $state<string | null>(null);
+
 	function resetForm() {
 		formName = '';
 		formScope = 'read';
@@ -147,6 +150,7 @@
 
 	function openCreate() {
 		resetForm();
+		avisCreation = null;
 		formMinDate = computeMinDate();
 		mode = { kind: 'create' };
 	}
@@ -188,12 +192,14 @@
 			await reload();
 			closeForm();
 		} catch (err) {
-			// #1360 : sans réponse, la clé existe peut-être. L'écran avertit et relit, il ne bloque pas.
+			// #1360 : sans réponse, la clé existe peut-être. L'écran avertit, relit, et ferme le
+			// formulaire, qui masque *Révoquer*.
 			if (isSettlementOutcomeUnknown(err)) {
-				formError = i18nMsg(
+				avisCreation = i18nMsg(
 					'common-key-create-unknown-outcome',
-					'Kesh n’a pas confirmé la création : la clé existe peut-être, et son secret ne se réaffiche pas. Vérifiez la liste ; si elle y figure, révoquez-la avant d’en créer une autre.',
+					'Kesh n’a pas confirmé la création : la clé existe peut-être, et son secret ne se réaffiche pas. Attendez une minute et rechargez la page ; si la clé est dans la liste, révoquez-la avant d’en créer une autre.',
 				);
+				closeForm();
 				void reload();
 			} else {
 				formError = errorMessageOf(err);
@@ -301,6 +307,12 @@
 			</Button>
 		</div>
 	</div>
+{/if}
+
+{#if avisCreation}
+	<p class="mt-6 text-sm text-red-600" role="alert" data-testid="api-keys-unknown-outcome">
+		{avisCreation}
+	</p>
 {/if}
 
 <div class="mt-6">

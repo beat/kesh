@@ -12,7 +12,7 @@
 	// v0172-correctifs (#880, § 24 bis) : dates de validité en forme suisse.
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { isApiError } from '$lib/shared/utils/api-client';
-	import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
+	import { isUnknownOutcome, isUnknownOutcomeOrUnreadable } from '$lib/shared/utils/unknown-outcome';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { toast } from 'svelte-sonner';
@@ -268,6 +268,11 @@
 					? e.message
 					: i18nMsg('vat-rates-deactivate-error', 'La désactivation a échoué.'),
 			);
+			// #1373 : la version affichée est peut-être périmée ; sans relecture, le refus se répéterait.
+			if (isUnknownOutcomeOrUnreadable(e) || (isApiError(e) && e.code === 'OPTIMISTIC_LOCK_CONFLICT')) {
+				mode = { kind: 'none' };
+				await load();
+			}
 		} finally {
 			resetVatRatesCache();
 			submitting = false;

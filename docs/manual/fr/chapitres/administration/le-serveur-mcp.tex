@@ -88,7 +88,7 @@ Une clé du serveur MCP se crée à l'écran \emph{Serveur MCP}, par l'\textbf{A
 
 \begin{itemize}
     \item Une clé du serveur MCP \textbf{n'ouvre pas} l'API \keshpath{/api/v1} (refus \texttt{401}) ; et \keshpath{/mcp} ne lit que l'en-tête \texttt{Authorization: Bearer} portant une clé du serveur MCP --- ni une clé d'API (\S\ref{sec:api-keys}), ni la session d'un navigateur connecté.
-    \item Si Kesh ne confirme pas la création (réseau coupé, attente trop longue), la clé existe peut-être, sans que son secret ait été montré. Kesh relit la liste : si la clé y figure, révoquez-la, puis créez-en une autre.
+    \item Si Kesh ne confirme pas la création (réseau coupé, attente trop longue), la clé existe peut-être, sans que son secret ait été montré. Attendez une minute et rechargez la page : si la clé est dans la liste, révoquez-la, puis créez-en une autre.
     \item La \textbf{révocation} est immédiate et définitive : l'agent perd l'accès à la requête suivante. Elle est offerte aussi pour une clé expirée.
     \item La colonne \emph{Dernière utilisation} est posée chaque fois que la clé est \textbf{reconnue}, même si l'appel est ensuite refusé ou n'est pas servi (société non servie, origine refusée) : ce n'est pas la date du dernier appel servi.
     \item Une clé n'authentifie que tant que \textbf{son créateur est actif et Administrateur}, relus à chaque requête : désactiver ce compte, ou lui retirer le rôle Administrateur, coupe ses clés sans les révoquer --- Kesh répond à l'agent par le refus d'une clé inconnue, et l'écran \emph{Serveur MCP} les montre toujours actives. Rendre au compte son état ou son rôle rouvre les clés ainsi coupées ; pour les fermer, révoquez-les. L'écran n'affiche pas le créateur d'une clé.

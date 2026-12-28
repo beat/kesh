@@ -6,7 +6,7 @@
 // Le nom du fichier n'est pas `+page.test.ts` : SvelteKit réserve le préfixe `+`.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/svelte';
+import { render, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
 import type { PaymentBatchResponse } from '$lib/features/payment-batches/payment-batches.types';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -17,14 +17,16 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string) => fallback,
 }));
 const getMock = vi.fn();
+const confirmMock = vi.fn();
 vi.mock('$lib/features/payment-batches/payment-batches.api', () => ({
 	getPaymentBatch: (id: number) => getMock(id),
-	confirmPaymentBatch: vi.fn(),
+	confirmPaymentBatch: (...a: unknown[]) => confirmMock(...a),
 	cancelPaymentBatch: vi.fn(),
 	pain001DownloadUrl: (id: number) => `/api/v1/payment-batches/${id}/pain001`,
 }));
 
 import Page from './+page.svelte';
+import { authState } from '$lib/app/stores/auth.svelte';
 import { pinClock } from '$lib/shared/utils/pin-clock.test-helper';
 
 function lot(over: Partial<PaymentBatchResponse> = {}): PaymentBatchResponse {
@@ -101,4 +103,30 @@ it('#644 — lecture du lot en erreur imprévue : un message, jamais une page mu
 	getMock.mockRejectedValue(new Error('boom'));
 	const { findByText } = render(Page);
 	expect(await findByText('Erreur inattendue.')).toBeTruthy();
+});
+
+describe('#644 — un geste sur le lot qui échoue le dit toujours', () => {
+	const generated = () => lot({ status: 'generated', confirmedAt: null, pain001DownloadedAt: null });
+
+	async function confirmer(rejet: unknown) {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		getMock.mockResolvedValue(generated());
+		confirmMock.mockRejectedValueOnce(rejet);
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('payment-batch-confirm'));
+		return r;
+	}
+
+	it('erreur imprévue : un message (mutation : seule l’ApiError traitée)', async () => {
+		const r = await confirmer(new Error('boom'));
+		expect((await r.findByTestId('payment-batch-action-error')).textContent).toBe('Erreur inattendue.');
+		expect(getMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('409 : le message du serveur, et le lot relu', async () => {
+		const r = await confirmer({ code: 'PAYMENT_BATCH_STATE', status: 409, message: 'Lot déjà confirmé.' });
+		expect((await r.findByTestId('payment-batch-action-error')).textContent).toBe('Lot déjà confirmé.');
+		await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+	});
 });

@@ -2536,6 +2536,7 @@ reconciliation-manual-project-label = Analytical account (optional)
 reconciliation-manual-project-none = — None
 reconciliation-rules-default-project-archived = Analytical account archived
 reconciliation-rules-default-project-none = — None
+reconciliation-rules-error-stale = The rule was changed in the meantime. Note down your input, click “Cancel”, then open the rule again: it will be up to date.
 reconciliation-rules-labels-default-project = Default analytical account
 reconciliation-split-add-line = + Add a line
 reconciliation-split-bank-account-not-configured = The bank account is not configured. Configure the linked ledger account under /bank-accounts.
@@ -5246,8 +5247,8 @@ common-unsaved-changes-leave-unknown = Leave this page
 common-contact-create-unknown = Kesh did not confirm the creation: this contact may have been created. Wait one minute, then click “Read again” before creating it again.
 common-contact-create-unknown-found = Kesh did not confirm the creation. A contact “{ $name }” is recorded (created on { $date }): check whether it is yours before creating another one.
 common-contact-create-unknown-elsewhere = Kesh did not confirm the creation of “{ $name }”: this contact may have been created. Wait one minute, then check in the address book before creating it again.
-common-key-create-unknown-outcome = Kesh did not confirm the creation: the key may exist, and its secret is not shown again. Check the list; if it is there, revoke it before creating another one.
-common-create-unknown-outcome = Kesh did not confirm the save: it may have succeeded. Check the list before trying again.
+common-key-create-unknown-outcome = Kesh did not confirm the creation: the key may exist, and its secret is not shown again. Wait one minute and reload the page; if the key is in the list, revoke it before creating another one.
+common-create-unknown-outcome = Kesh did not confirm the save: it may have succeeded. Wait one minute, reload the page and check the list before trying again.
 
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = number of cells differs from the header

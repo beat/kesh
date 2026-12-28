@@ -63,6 +63,7 @@ vi.mock('$lib/features/journal-entries/entry-pieces.api', () => ({
 }));
 
 import Page from './+page.svelte';
+import { oublierCouches, verifierRetenue } from '$lib/features/reconciliation/close-gestures.test-helper';
 import { notifyError } from '$lib/shared/utils/notify';
 import type { ClosingChecksResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 import { closingChecks } from '$lib/features/fiscal-years/closing-checks.test-fixtures';
@@ -883,5 +884,30 @@ describe('modal de réouverture — le motif trop long (#1340)', () => {
 		await fireEvent.input(champ, { target: { value: 'a'.repeat(499) + '😀' } });
 		expect(screen.queryByTestId('fiscal-year-reopen-motif-error')).toBeNull();
 		await waitFor(() => expect(bouton.disabled).toBe(false));
+	});
+});
+
+// #2328 — un geste en vol retient sa fenêtre : le refus s'y lit, le motif reste.
+describe('exercices — la fenêtre pendant l’envoi (#2328)', () => {
+	it.each([
+		['Clôturer', 'Open', 'close', closeFiscalYearMock],
+		['Rouvrir', 'Closed', 'reopen', reopenFiscalYearMock],
+	] as const)('%s : rien ne la ferme avant la réponse ; le refus s’y lit (mutation : une propriété retirée)', async (_nom, status, geste, mock) => {
+		await oublierCouches();
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		listFiscalYearsMock.mockResolvedValue([fy({ id: 7, status })]);
+		let refuser: (e: unknown) => void = () => {};
+		mock.mockReturnValueOnce(new Promise((_, rej) => (refuser = rej)));
+		render(Page);
+		await fireEvent.click(await screen.findByTestId(`fiscal-year-${geste}-7`));
+		const fenetre = await screen.findByRole('dialog');
+		if (geste === 'reopen')
+			await fireEvent.input(screen.getByTestId('fiscal-year-reopen-motif'), { target: { value: 'Oubli' } });
+		const annuler = [...fenetre.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Annuler').at(-1);
+		await fireEvent.click(screen.getByTestId(`fiscal-year-${geste}-confirm`));
+		await waitFor(() => expect(mock).toHaveBeenCalledTimes(1));
+		await verifierRetenue(() => screen.queryByRole('dialog'), annuler as HTMLElement);
+		refuser({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus du serveur.' });
+		await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('Refus du serveur.'));
 	});
 });

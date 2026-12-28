@@ -2628,6 +2628,7 @@ reconciliation-manual-project-label = Compte analytique (optionnel)
 reconciliation-manual-project-none = — Aucun
 reconciliation-rules-default-project-archived = Compte analytique archivé
 reconciliation-rules-default-project-none = — Aucun
+reconciliation-rules-error-stale = La règle a été modifiée entre-temps. Notez votre saisie, cliquez sur « Annuler », puis rouvrez la règle : elle sera à jour.
 reconciliation-rules-labels-default-project = Compte analytique par défaut
 reconciliation-split-add-line = + Ajouter une ligne
 reconciliation-split-bank-account-not-configured = Le compte bancaire n'est pas configuré. Configurer le compte comptable lié dans /bank-accounts.
@@ -5328,8 +5329,8 @@ common-unsaved-changes-leave-unknown = Quitter la page
 common-contact-create-unknown = Kesh n’a pas confirmé la création : ce contact a peut-être été créé. Attendez une minute, puis cliquez sur « Relire » avant de le créer de nouveau.
 common-contact-create-unknown-found = Kesh n’a pas confirmé la création. Un contact « { $name } » est enregistré (créé le { $date }) : vérifiez s’il s’agit du vôtre avant d’en créer un autre.
 common-contact-create-unknown-elsewhere = Kesh n’a pas confirmé la création de « { $name } » : ce contact a peut-être été créé. Attendez une minute, puis vérifiez dans le carnet d’adresses avant de le créer de nouveau.
-common-key-create-unknown-outcome = Kesh n’a pas confirmé la création : la clé existe peut-être, et son secret ne se réaffiche pas. Vérifiez la liste ; si elle y figure, révoquez-la avant d’en créer une autre.
-common-create-unknown-outcome = Kesh n’a pas confirmé l’enregistrement : il a peut-être abouti. Vérifiez la liste avant de recommencer.
+common-key-create-unknown-outcome = Kesh n’a pas confirmé la création : la clé existe peut-être, et son secret ne se réaffiche pas. Attendez une minute et rechargez la page ; si la clé est dans la liste, révoquez-la avant d’en créer une autre.
+common-create-unknown-outcome = Kesh n’a pas confirmé l’enregistrement : il a peut-être abouti. Attendez une minute, rechargez la page et vérifiez la liste avant de recommencer.
 
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = nombre de cellules différent de l’en-tête

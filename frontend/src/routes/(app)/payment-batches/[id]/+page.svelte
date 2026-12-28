@@ -90,10 +90,8 @@
 
 	/** Montre l'erreur d'une action ; un `409` dit que l'état a changé : la fiche se relit. */
 	async function onActionError(err: unknown) {
-		if (isApiError(err)) {
-			actionError = err.message;
-			if (err.status === 409) await reload();
-		}
+		actionError = errorMessageOf(err);
+		if (isApiError(err) && err.status === 409) await reload();
 	}
 
 	async function confirmBatch() {

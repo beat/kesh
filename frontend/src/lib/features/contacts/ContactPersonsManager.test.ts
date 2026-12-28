@@ -166,7 +166,7 @@ describe('ContactPersonsManager — ajout sans réponse (#1372)', () => {
 		listMock.mockResolvedValueOnce([PERSONNE]);
 		await fireEvent.click(vue.getByTestId('contact-person-add'));
 		expect(await vue.findByTestId('contact-person-delete-31')).toBeTruthy();
-		expect(vue.getByRole('alert').textContent).toContain('Vérifiez la liste avant de recommencer');
+		expect(vue.getByRole('alert').textContent).toContain('Attendez une minute, rechargez la page et vérifiez la liste');
 	});
 
 	it('la relecture échoue aussi : l’avis reste, il ne cède pas la place (mutation : avis écrasé)', async () => {
@@ -179,7 +179,7 @@ describe('ContactPersonsManager — ajout sans réponse (#1372)', () => {
 		await vi.waitFor(() =>
 			expect(vue.getByRole('alert').textContent).toContain('Impossible de charger les personnes de contact'),
 		);
-		expect(vue.getByRole('alert').textContent).toContain('Vérifiez la liste avant de recommencer');
+		expect(vue.getByRole('alert').textContent).toContain('Attendez une minute, rechargez la page et vérifiez la liste');
 	});
 
 	it('deux clics dans la même image : un seul envoi (mutation : garde synchrone retirée)', async () => {
