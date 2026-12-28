@@ -1,0 +1,91 @@
+# Epic 125 — Nos défauts, vague 5 : TVA, outillage, imports, multi-devises, prestataires, pièces, rapports et revues de la 0.17
+
+*Composé le 2026-12-28.* Branche `epic/solde-v5`, posée sur l'Epic 124 (`epic/solde-v4`), lui-même sur l'Epic 123.
+
+**Release** : après celle de l'Epic 124, jamais avec lui ; relu et testé en entier à part. **Aucune migration.** Aucun montant ni aucune règle comptable ou de TVA ne change. Ni CHANGELOG ni PDF dans les stories.
+
+**État de la réunion** : les dix stories sont réunies, sur une tête provisoire de l'Epic 124 (`b4090c7fe`). Sa tête finale reste à reprendre, et avec elle les stories de l'Epic 123 qui manquaient. Gate et E2E complets à jouer après cette reprise.
+
+## ⚠️ Changement de l'API
+
+À mettre dans les notes de version. **Le premier point attend l'accord du Project Lead.**
+
+- **#923** : `addressCountryKnown`, sur la fiche d'un contact, rend `false` pour un code pays enregistré en minuscules (`ch`), comme pour tout code inconnu. Il rendait `true`. Kesh range les codes en majuscules : seule une donnée ancienne, ou posée en base à la main, est touchée. Le PDF refuse déjà ce code : l'avis dit maintenant la même chose que lui.
+
+Sans changement de contrat, mais visible d'un client :
+
+- **#1310** : une conversion entre devises ou une ventilation aux montants démesurés rend un refus existant, au lieu d'interrompre la requête.
+- **#1494** : une facture modifiée pendant sa validation est jugée sur ses lignes relues ; le refus du PDF est celui qui existait.
+- **#862, #1704, #1707** : le texte de quelques refus change (IBAN, numéro IDE, compte de groupe, réactivation d'un compte) ; les codes ne changent pas.
+
+## But
+
+Solder des défauts anciens, de toute origine : tests manquants, outillage de release, imports, écrans des rapports, et les constats laissés par les revues de la 0.17.
+
+## Règles
+
+- Une issue est relue au code avant toute correction ; une prémisse fausse ou déjà réglée se ferme sur preuve.
+- Une issue qui demande une migration, une règle comptable ou de TVA, un changement du contrat de l'API ou une décision de produit sort de l'epic, et sa question va au Project Lead.
+- Chaque story ne joue que les tests de ses corrections. Le gate complet et l'E2E complet se jouent une fois, sur la réunion.
+
+## Stories réunies
+
+| Story | Corrigées | En partie, l'issue reste ouverte | À fermer sans correction, avec l'explication de la fiche | Sorties |
+|---|---|---|---|---|
+| 125-1 Tests et avis de la TVA | #2143, #2144, #2146, #2147, #2149, #2151, #2154 | — | #2150 (une phrase au guide de l'API) | — |
+| 125-2 Recette de montée et outillage | #1444, #1445, #1506 | #699, #1968 | #310, #1941 | #1446 |
+| 125-3 Import de pièces et de relevés | #820, #837, #855, #856, #857, #860 | #841 | — | #858 |
+| 125-4 Multi-devises, reste | #1279, #1300, #1310, #1322 | — | #1287, #1304 (mesuré) | #1292, #1379 |
+| 125-5 Prestataires, reste | #1478, #1479, #1494, #1536, #1557, #1571 | — | #1617, #1621 (limite écrite au manuel) | — |
+| 125-6 Pièces et PDF d'origine | #1497, #1730, #2314 | — | #1738 (mesuré) | #2286, #2315, #2316 |
+| 125-7 Accueil, rapports et saisie | #937, #992, #995, #1728, #1729 | — | #1035 (limite écrite), #1070 | — |
+| 125-8 Revues de la 0.17, premier groupe | #833, #836, #839, #843, #845, #862, #892 | #893 | — | — |
+| 125-9 Revues de la 0.17, second groupe | #740, #799, #801, #914 | #919, #921, #923 | — | #788 |
+| 125-10 Messages et petits composants | #1202, #1704, #1707, #1768, #1774, #1790, #1829 | — | #1871 | — |
+
+Soit **52 issues corrigées**, 7 en partie, 11 à fermer sans correction, 8 sorties : 78 issues.
+
+**#1871 se ferme sans changement.** Le contrôle des réglages avant l'envoi d'une facture protège le code TVA d'une ligne sans compte. Il avait été retiré au début de la story ; il est rétabli. Le premier commit de la story (`c3d1f1f9a`) dit encore le contraire : ne pas le reprendre dans les notes de version.
+
+**En partie, ce qui reste** :
+
+- #699, #1968 : recréer le conteneur de développement, ce qui efface toutes ses bases ;
+- #841 : la suite de deux relevés qui partagent un jour (question) ;
+- #893 : le même fichier importé en même temps sur deux comptes (question) ;
+- #919 : la partie navigateur, et l'essai d'un effacement en échec au démarrage ;
+- #921 : une base sans sa table de version (question) ;
+- #923 : `role="status"` et contraste de l'avis du pays, nom et coût du crochet du pool.
+
+**Sorties, la raison** : #1446 (demande des conteneurs), #858 et #2316 (route neuve), #2315 (champ et paramètre d'API), #1292 (code d'erreur rendu), #1379 (refus neuf), #2286 (effacement de fichiers), #788 (point 3, sans lot).
+
+## Questions en attente du Project Lead
+
+- **#923** : le changement de `addressCountryKnown` ci-dessus. Écrit.
+- **#841** : ne rien comparer quand un relevé finit le jour où le suivant commence. Recommandé.
+- **#858** : un bouton « Relire le code QR ». Recommandé.
+- **#893** : garder le verrou d'import par compte. Recommandé.
+- **#921** : refuser de démarrer sur une base qui a des données mais plus sa table de version. Recommandé, dans une story à part.
+- **#1035** : refuser « carte no » suivi d'un numéro de carte, qui passe une fois sur 97 pour un IBAN. Recommandé.
+- **#1292** : rendre partout le refus qui nomme le compte et sa devise. Recommandé, code d'erreur changé.
+- **#1379** : ne pas limiter les demandes de cours. Recommandé.
+- **#1871, en marge** : avertir à la validation quand le compte de produit par défaut a changé depuis l'enregistrement du brouillon. Recommandé.
+- **#2286** : ne rien effacer du disque, et le dire au manuel. Recommandé.
+- **#2315** : une marque et un filtre « Original manquant » dans la liste. Recommandé, champ d'API additif.
+- **#2316** : un bouton pour retirer un PDF d'origine. Recommandé, route neuve.
+
+## À relire en premier
+
+- **Règle de l'exercice proposé** (`defaultFiscalYearId`, 125-7) : celui du jour, sinon le dernier terminé, sinon le prochain. Elle vaut pour les rapports, les liens de compte et la revue des prestataires. La page des cours de change garde sa propre règle (sinon le plus récent des exercices multi-devises).
+- **Lignes relues à la validation d'une facture** (`invoices.rs`, 125-5) : le contrôle du PDF se joue dans la transaction.
+- **Analyse des imports hors du fil du serveur** (`util::hors_du_fil`, 125-3).
+- **Rapports par compte analytique dans l'adresse** (`reports/+page.svelte`, 125-7).
+- **Justificatifs d'une transition de TVA après une restauration** (`kesh-report/src/documents.rs`, 125-6) : un document n'est écarté que sur deux signes ensemble.
+
+## Avant la release
+
+- Jouer la recette de montée depuis une image publiée : son script a changé (125-2) et n'a pas encore tourné en vrai.
+- Vérifier l'étape neuve de la CI, `scripts/tests-pdfium.sh`, au premier passage (125-1).
+
+## Dépendances
+
+La publication de l'Epic 124 : fichiers communs de la TVA, des comptes, du rapprochement, des rapports et des catalogues.
