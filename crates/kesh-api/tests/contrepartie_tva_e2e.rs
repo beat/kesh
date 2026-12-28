@@ -1564,12 +1564,48 @@ async fn banque_un_code_change_pendant_le_lot_le_fait_rejouer(pool: MySqlPool) {
     .await;
     assert_eq!((s, r["failed"].clone()), (200, json!([])), "{r}");
     assert_eq!(r["accepted"].as_array().unwrap().len(), 2, "{r}");
-    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries WHERE company_id = ?")
-        .bind(b.cid())
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(n, 2, "chaque transaction une seule fois");
+    assert_eq!(
+        numeros_d_ecriture(&b).await,
+        [1, 2],
+        "chaque transaction une seule fois, sans trou"
+    );
+}
+
+/// Le code est aussi désactivé : au second passage, la première proposition,
+/// annulée avec le lot, est écrite une seule fois, et la seconde rend son refus.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn banque_un_code_desactive_pendant_le_lot_est_refuse_au_rejeu(pool: MySqlPool) {
+    let b = monter_banque(&pool).await;
+    assujettir(&pool, b.cid(), 2021, &[(2024, VatMethod::Effective)]).await;
+    let vente = b.vente_code().await;
+    let (t1, t2) = (b.achat().await, b.vente().await);
+    let (s, r) = pendant_un_changement_du_code(
+        &pool,
+        "UPDATE vat_codes SET valid_flat_rate = NOT valid_flat_rate, active = FALSE WHERE id = ?",
+        vente,
+        b.accepter(vec![
+            b.proposition(t1, b.regle_achat, b.charge, Some(Value::Null)),
+            b.proposition(t2, b.regle_vente, b.produit, Some(json!(vente))),
+        ]),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["accepted"].as_array().unwrap().len(), 1, "{r}");
+    assert_eq!(r["accepted"][0]["bankTransactionId"], t1, "{r}");
+    assert_eq!(r["failed"].as_array().unwrap().len(), 1, "{r}");
+    assert_eq!(r["failed"][0]["bankTransactionId"], t2, "{r}");
+    assert_eq!(r["failed"][0]["errorCode"], "VAT_CODE_INACTIVE", "{r}");
+    assert_eq!(numeros_d_ecriture(&b).await, [1], "une seule écriture");
+}
+
+async fn numeros_d_ecriture(b: &Banque) -> Vec<i64> {
+    sqlx::query_scalar(
+        "SELECT entry_number FROM journal_entries WHERE company_id = ? ORDER BY entry_number",
+    )
+    .bind(b.cid())
+    .fetch_all(&b.pool)
+    .await
+    .unwrap()
 }
 
 /// Prestataire : même rejeu, par l'interblocage que son lot reconnaît.

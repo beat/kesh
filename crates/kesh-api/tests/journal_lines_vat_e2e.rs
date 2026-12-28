@@ -644,8 +644,9 @@ async fn pendant_un_changement_du_code(
     reponse
 }
 
-/// Création et modification passent au second passage, sans `409` ; un code que
-/// le changement a aussi désactivé rend le refus habituel, et rien n'est écrit.
+/// Création et modification passent au second passage, sans `409`. Un code que le
+/// changement a aussi désactivé rend le refus habituel, et rien n'est écrit :
+/// c'est ce cas qui prouve le rejeu, l'ancien état du code laissant passer.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn un_code_change_pendant_la_saisie_fait_rejouer_l_ecriture(pool: MySqlPool) {
     let c = setup(&pool).await;
@@ -689,18 +690,37 @@ async fn un_code_change_pendant_la_saisie_fait_rejouer_l_ecriture(pool: MySqlPoo
         "une seule modification"
     );
 
+    const CHIFFRE_ET_ARRET: &str =
+        "UPDATE vat_codes SET form_box = 910, active = FALSE WHERE id = ?";
+    let chemin = format!("/api/v1/journal-entries/{id}");
+    let w = code_tva(&pool, c.seeded.company_id, "W").await;
+    let mut corps = codee("modification refusée", w);
+    corps["version"] = m["version"].clone();
+    let (s, r) =
+        pendant_un_changement_du_code(&pool, CHIFFRE_ET_ARRET, w, put(&c, &chemin, corps)).await;
+    assert_eq!((s, code_erreur(&r)), (400, "VAT_CODE_INACTIVE"), "{r}");
+    let (s, relue) = envoyer(&c, reqwest::Method::GET, &chemin, None).await;
+    assert_eq!(s, 200, "{relue}");
+    for champ in ["version", "description", "lines"] {
+        assert_eq!(relue[champ], m[champ], "écriture inchangée : {champ}");
+    }
+
     let z = code_tva(&pool, c.seeded.company_id, "Z").await;
     let (s, r) = pendant_un_changement_du_code(
         &pool,
-        "UPDATE vat_codes SET form_box = 910, active = FALSE WHERE id = ?",
+        CHIFFRE_ET_ARRET,
         z,
         post(&c, "/api/v1/journal-entries", codee("refusée", z)),
     )
     .await;
     assert_eq!((s, code_erreur(&r)), (400, "VAT_CODE_INACTIVE"), "{r}");
-    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(n, 1, "chaque écriture une seule fois");
+    // Les tentatives abandonnées n'ont consommé aucun numéro.
+    let (s, e) = post(&c, "/api/v1/journal-entries", codee("suivante", x)).await;
+    assert_eq!(s, 201, "{e}");
+    let numeros: Vec<i64> =
+        sqlx::query_scalar("SELECT entry_number FROM journal_entries ORDER BY entry_number")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(numeros, [1, 2], "chaque écriture une seule fois, sans trou");
 }

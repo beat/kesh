@@ -489,6 +489,10 @@ pub(crate) async fn verifier_codes_inchanges_in_tx(
             .await
             .map_err(map_db_error)?;
         if juge.as_ref().map(structure) != present.as_ref().map(structure) {
+            tracing::info!(
+                vat_code_id = id,
+                "code TVA changé pendant l'enregistrement d'une écriture : transaction à rejouer"
+            );
             return Err(crate::retry::abandonner_pour_rejeu(tx).await);
         }
     }
