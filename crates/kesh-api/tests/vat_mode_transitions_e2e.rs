@@ -3242,10 +3242,11 @@ async fn en_tdfn_passent_le_convenu_et_la_facture_sans_tva(pool: MySqlPool) {
     }
 }
 
-/// La marche à suivre du refus ci-dessus, au passage de la méthode effective au
-/// reçu (2027) à la TDFN (2028) : le chemin de la fin d'assujettissement, daté du
-/// 31 décembre 2027 — la TVA passe au dernier décompte effectif (81 de TVA due, 81
-/// d'impôt préalable), l'argent de 2028 n'écrit aucune ligne de TVA.
+/// La marche à suivre du refus ci-dessus quand la société passe aussi au convenu
+/// (art. 79 al. 4 let. b OTVA), de la méthode effective au reçu (2027) à la TDFN
+/// (2028) : le chemin de la fin d'assujettissement, daté du 31 décembre 2027 — la
+/// TVA passe au dernier décompte effectif (81 de TVA due, 81 d'impôt préalable),
+/// l'argent de 2028 n'écrit aucune ligne de TVA.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn passage_en_tdfn_le_chemin_par_compte_interne(pool: MySqlPool) {
     let m = monter(&pool).await;

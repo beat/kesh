@@ -1675,14 +1675,15 @@ numérotés à la suite) ; l'écart du groupe ne corrige pas la TVA.
   différé de la vente a été archivé.
 - **Fin de l'assujettissement avec des factures ouvertes** (limite connue) : un encaissement — ou, côté fournisseur, un
   paiement (`POST /supplier-invoices/{id}/pay`) — daté après la fin de l'assujettissement est refusé `400
-  VAT_CODE_NOT_REGISTERED`. Le chemin éprouvé : **avant le dépôt du dernier décompte**, régler chaque facture ouverte
-  **pour tout son reste dû**, `settlementType: "internal_account"`, daté au plus tard du dernier jour assujetti, sur un
-  compte de bilan créé pour cela (une créance pour les factures clients, une dette pour les factures fournisseur) : la
+  VAT_CODE_NOT_REGISTERED`. Le chemin éprouvé : **avant le dépôt du dernier décompte**, régler chaque facture client
+  ouverte **pour tout son reste dû**, `settlementType: "internal_account"`, daté au plus tard du dernier jour assujetti,
+  sur un compte de bilan créé pour cela (une créance) : la
   TVA différée passe dans le dernier décompte, la facture est payée et quitte la balance âgée ; puis, quand l'argent
   arrive ou part, une écriture banque contre ce compte, hors facture, à laquelle se rattache la transaction bancaire.
   Le chemin se ferme par `400 PERIOD_LOCKED` (écritures verrouillées à cette date) et `409 VAT_PERIOD_FILED` (dernier
   décompte déposé : le rectifier). Une créance ainsi réglée et jamais encaissée : Kesh n'écrit aucune perte, et après
-  la fin de l'assujettissement aucune période ne porte la correction — à faire vérifier.
+  la fin de l'assujettissement aucune période ne porte la correction — à faire vérifier. Pour une **facture
+  fournisseur**, le même chemin (une dette) déduirait l'impôt préalable avant le paiement : à faire vérifier d'abord.
 - **TDFN et taux forfaitaire** (limite connue) : pour une facture en attente **qui porte de la TVA**, client ou
   fournisseur, le règlement, le solde du reste (`write-off`) et le paiement datés d'une année en TDFN ou au taux forfaitaire sont refusés, rien n'est écrit : `400 VAT_CODE_NOT_VALID_FOR_METHOD` quand le code n'est pas valable pour
   la méthode (les codes imposables du jeu suisse, valables en méthode effective seulement), `400
@@ -1691,10 +1692,15 @@ numérotés à la suite) ; l'écart du groupe ne corrige pas la TVA.
   (`POST /payment-batches/{id}/confirm`) qui contient une telle facture est refusée **en entier**, avec les mêmes
   `details`, sans nommer la facture. Passent : l'avoir
   de la facture (sans code, `sale_method_differs`), et le règlement ou le solde d'une facture en attente sans TVA
-  (exportation, vente exclue). Le chemin éprouvé est celui de la fin de l'assujettissement : régler pour tout le reste
-  dû, `settlementType: "internal_account"`, au plus tard le 31 décembre de la dernière année en méthode effective, sur
-  un compte de bilan créé pour cela, puis passer l'argent reçu ou payé contre ce compte ; il se ferme de même
-  (`PERIOD_LOCKED`, `VAT_PERIOD_FILED`). Une facture prise dans un lot de paiement en sort d'abord : `cancel` si le
+  (exportation, vente exclue). La marche à suivre dépend du mode de la nouvelle année (art. 79 al. 4 OTVA ; Info TVA 12,
+  ch. 2.2.4). **Contre-prestations convenues** : régler la facture pour tout le reste dû,
+  `settlementType: "internal_account"`, au plus tard le 31 décembre de la dernière année en méthode effective, sur un
+  compte de bilan créé pour cela, puis passer l'argent reçu ou payé contre ce compte ; ce chemin se ferme comme
+  ci-dessus (`PERIOD_LOCKED`, `VAT_PERIOD_FILED`). **Contre-prestations reçues** : ne pas régler la facture au
+  31 décembre, l'AFC ne demande aucune correction ; le paiement se déclare dans sa période, TVA comprise, au taux de la
+  nouvelle méthode, et l'impôt préalable d'une facture fournisseur payée après le passage ne se déduit pas. Kesh ne sait
+  pas encore l'écrire : laisser la facture ouverte, passer l'écriture banque contre un compte de bilan d'attente, sans code
+  TVA, et y rattacher la transaction bancaire. Une facture prise dans un lot de paiement en sort d'abord : `cancel` si le
   fichier n'a jamais été téléchargé, sinon `release` ou `cancel-declared`, par un administrateur en session.
 - **L'audit** : `invoice.paid`, `invoice.partially_settled`, `invoice.written_off`, `reconciliation.accepted` (dans
   l'entrée de chaque facture pour un groupe) portent, **seulement quand un transfert est écrit**, la clé

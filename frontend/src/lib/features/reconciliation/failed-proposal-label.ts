@@ -293,7 +293,7 @@ export function detailString(details: unknown, key: string): string | null {
 function pieceEnAttenteEnTdfn(): string {
 	return i18nMsg(
 		'reconciliation-failed-vat-deferred-document',
-		'Cette facture a été écrite en contre-prestations reçues et sa TVA attend encore son règlement : Kesh ne la règle pas et ne solde pas son reste à une date d’une année au taux de la dette fiscale nette (TDFN) ou au taux forfaitaire. Datez le règlement au plus tard du dernier jour de la dernière année en méthode effective : pour tout le reste dû, par un compte interne de bilan créé pour cela ; l’argent reçu ou payé ensuite se passe contre ce compte. Un escompte ou une perte se date de même. Une facture prise dans un lot de paiement en sort d’abord : lot annulé, ou facture libérée par un administrateur. Voir le manuel, « Limites connues des contre-prestations reçues ».',
+		'Cette facture a été écrite en contre-prestations reçues et sa TVA attend encore son règlement : Kesh ne la règle pas et ne solde pas son reste à une date d’une année au taux de la dette fiscale nette (TDFN) ou au taux forfaitaire. La marche à suivre dépend du mode de cette année, contre-prestations convenues ou reçues : elle est au manuel, « Limites connues des contre-prestations reçues ». Une facture prise dans un lot de paiement en sort d’abord : lot annulé, ou facture libérée par un administrateur.',
 	);
 }
 
