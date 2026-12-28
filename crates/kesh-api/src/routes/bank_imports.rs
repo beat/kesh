@@ -1482,61 +1482,16 @@ async fn create_camt_under_lock(
         "M5 alignement: tx_drafts.len() doit == stmt.transactions.len()"
     );
 
-    let (final_drafts, final_count) =
-        apply_duplicate_lines_filter(tx_drafts, &duplicate_lines, fields.confirm_duplicate_lines);
-    if !duplicate_lines.is_empty() {
-        match fields.confirm_duplicate_lines {
-            ConfirmDuplicateLines::Skip => {
-                modifiers.push("duplicate_lines_skipped");
-                details_extra.insert(
-                    "duplicate_lines_skipped".into(),
-                    serde_json::json!(duplicate_lines.len()),
-                );
-            }
-            ConfirmDuplicateLines::Import => {
-                modifiers.push("duplicate_lines_imported");
-                details_extra.insert(
-                    "duplicate_lines_imported".into(),
-                    serde_json::json!(duplicate_lines.len()),
-                );
-            }
-        }
-    }
+    let (final_drafts, final_count) = apply_duplicate_lines_choice(
+        tx_drafts,
+        &duplicate_lines,
+        fields.confirm_duplicate_lines,
+        &mut modifiers,
+        &mut details_extra,
+    );
 
     // Conversion vers les Inserts kesh-db.
-    let new_import = NewBankImport {
-        company_id: draft.company_id,
-        bank_account_id: draft.bank_account_id,
-        filename: draft.filename,
-        file_hash: draft.file_hash,
-        source_format,
-        statement_id: draft.statement_id,
-        period_from: draft.period_from,
-        period_to: draft.period_to,
-        opening_balance: draft.opening_balance.map(|m| m.amount()),
-        closing_balance: draft.closing_balance.map(|m| m.amount()),
-        transaction_count: final_count,
-        imported_by_user_id: draft.imported_by_user_id,
-    };
-    let new_txs: Vec<NewBankTransaction> = final_drafts
-        .into_iter()
-        .map(|t| NewBankTransaction {
-            company_id: current_user.company_id,
-            bank_account_id: fields.bank_account_id,
-            booking_date: t.booking_date,
-            value_date: t.value_date,
-            amount: t.amount.amount(),
-            currency: t.currency,
-            reference: t.reference,
-            details: t.details,
-            end_to_end_id: t.end_to_end_id,
-            transaction_id: t.transaction_id,
-            counterparty_iban: t.counterparty_iban,
-            counterparty_name: t.counterparty_name,
-            counterparty_email: None,
-            provider_type: None,
-        })
-        .collect();
+    let (new_import, new_txs) = rows_from_drafts(draft, final_drafts, source_format, final_count);
 
     let (mut tx, header) = create_import_or_roll_back(tx, new_import, new_txs).await?;
 
@@ -1918,6 +1873,72 @@ fn apply_duplicate_lines_filter(
         i32::MAX
     });
     (filtered, count)
+}
+
+/// Applique le choix de l'utilisateur sur les lignes déjà importées et le note
+/// pour la trace (#1517 : CAMT et CSV) : modificateur `duplicate_lines_skipped`
+/// ou `duplicate_lines_imported`, et leur nombre sous la même clé. Sans doublon,
+/// rien n'est noté.
+fn apply_duplicate_lines_choice(
+    drafts: Vec<BankTransactionDraft>,
+    duplicate_lines: &[DuplicateLineWarning],
+    mode: ConfirmDuplicateLines,
+    modifiers: &mut Vec<&'static str>,
+    details_extra: &mut serde_json::Map<String, serde_json::Value>,
+) -> (Vec<BankTransactionDraft>, i32) {
+    if !duplicate_lines.is_empty() {
+        let modifier = match mode {
+            ConfirmDuplicateLines::Skip => "duplicate_lines_skipped",
+            ConfirmDuplicateLines::Import => "duplicate_lines_imported",
+        };
+        modifiers.push(modifier);
+        details_extra.insert(modifier.into(), serde_json::json!(duplicate_lines.len()));
+    }
+    apply_duplicate_lines_filter(drafts, duplicate_lines, mode)
+}
+
+/// Les lignes à écrire d'un relevé — son entête et ses transactions, toutes de
+/// la société et du compte de l'entête (#1517 : CAMT, CSV et saisie à la main).
+pub(crate) fn rows_from_drafts(
+    draft: BankImportDraft,
+    transactions: Vec<BankTransactionDraft>,
+    source_format: BankImportSourceFormat,
+    transaction_count: i32,
+) -> (NewBankImport, Vec<NewBankTransaction>) {
+    let new_txs = transactions
+        .into_iter()
+        .map(|t| NewBankTransaction {
+            company_id: draft.company_id,
+            bank_account_id: draft.bank_account_id,
+            booking_date: t.booking_date,
+            value_date: t.value_date,
+            amount: t.amount.amount(),
+            currency: t.currency,
+            reference: t.reference,
+            details: t.details,
+            end_to_end_id: t.end_to_end_id,
+            transaction_id: t.transaction_id,
+            counterparty_iban: t.counterparty_iban,
+            counterparty_name: t.counterparty_name,
+            counterparty_email: None,
+            provider_type: None,
+        })
+        .collect();
+    let new_import = NewBankImport {
+        company_id: draft.company_id,
+        bank_account_id: draft.bank_account_id,
+        filename: draft.filename,
+        file_hash: draft.file_hash,
+        source_format,
+        statement_id: draft.statement_id,
+        period_from: draft.period_from,
+        period_to: draft.period_to,
+        opening_balance: draft.opening_balance.map(|m| m.amount()),
+        closing_balance: draft.closing_balance.map(|m| m.amount()),
+        transaction_count,
+        imported_by_user_id: draft.imported_by_user_id,
+    };
+    (new_import, new_txs)
 }
 
 /// Story 8-3 §audit-log-actions — insère une **action canonique unique**
@@ -2646,60 +2667,21 @@ async fn create_csv_under_lock(
         "M5 alignement: tx_drafts.len() doit == stmt.transactions.len()"
     );
 
-    let (final_drafts, final_count) =
-        apply_duplicate_lines_filter(tx_drafts, &duplicate_lines, fields.confirm_duplicate_lines);
-    if !duplicate_lines.is_empty() {
-        match fields.confirm_duplicate_lines {
-            ConfirmDuplicateLines::Skip => {
-                modifiers.push("duplicate_lines_skipped");
-                details_extra.insert(
-                    "duplicate_lines_skipped".into(),
-                    serde_json::json!(duplicate_lines.len()),
-                );
-            }
-            ConfirmDuplicateLines::Import => {
-                modifiers.push("duplicate_lines_imported");
-                details_extra.insert(
-                    "duplicate_lines_imported".into(),
-                    serde_json::json!(duplicate_lines.len()),
-                );
-            }
-        }
-    }
+    let (final_drafts, final_count) = apply_duplicate_lines_choice(
+        tx_drafts,
+        &duplicate_lines,
+        fields.confirm_duplicate_lines,
+        &mut modifiers,
+        &mut details_extra,
+    );
 
-    let new_import = NewBankImport {
-        company_id: draft.company_id,
-        bank_account_id: draft.bank_account_id,
-        filename: draft.filename,
-        file_hash: draft.file_hash,
-        source_format: BankImportSourceFormat::Csv,
-        statement_id: None,
-        period_from: draft.period_from,
-        period_to: draft.period_to,
-        opening_balance: draft.opening_balance.map(|m| m.amount()),
-        closing_balance: draft.closing_balance.map(|m| m.amount()),
-        transaction_count: final_count,
-        imported_by_user_id: draft.imported_by_user_id,
-    };
-    let new_txs: Vec<NewBankTransaction> = final_drafts
-        .into_iter()
-        .map(|d| NewBankTransaction {
-            company_id: current_user.company_id,
-            bank_account_id: fields.bank_account_id,
-            booking_date: d.booking_date,
-            value_date: d.value_date,
-            amount: d.amount.amount(),
-            currency: d.currency,
-            reference: d.reference,
-            details: d.details,
-            end_to_end_id: d.end_to_end_id,
-            transaction_id: d.transaction_id,
-            counterparty_iban: d.counterparty_iban,
-            counterparty_name: d.counterparty_name,
-            counterparty_email: None,
-            provider_type: None,
-        })
-        .collect();
+    // Conversion vers les Inserts kesh-db.
+    let (new_import, new_txs) = rows_from_drafts(
+        draft,
+        final_drafts,
+        BankImportSourceFormat::Csv,
+        final_count,
+    );
 
     let (mut tx, header) = create_import_or_roll_back(tx, new_import, new_txs).await?;
 

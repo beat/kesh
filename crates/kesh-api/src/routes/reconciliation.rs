@@ -35,6 +35,7 @@ use chrono::NaiveDate;
 use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
 use kesh_db::entities::bank_account::BankAccountKind;
 use kesh_db::entities::bank_transaction::{BankTransaction, BankTransactionStatus};
+use kesh_db::entities::fiscal_year::FiscalYear;
 use kesh_db::entities::invoice::Invoice;
 use kesh_db::errors::{ClaimSide, DbError};
 use kesh_db::repositories::invoice_settlements::{ClaimSubject, GapAccountRole, PaymentAgainstDue};
@@ -3377,46 +3378,23 @@ async fn accept_one_invoice(
     invoice_id: i64,
     batch_size: i64,
 ) -> Result<AcceptedProposal, FailedProposal> {
-    // Le `context` du journal d'une panne de base (Story 108-1) ; l'étape est
-    // donnée par l'emplacement de l'appel (`#[track_caller]`).
+    // Le `context` du journal d'une panne de base (Story 108-1) ; `site` y désigne
+    // l'appel (`#[track_caller]`), ou l'aide pour les étapes 2 et 4
+    // (`pending_for_proposal`).
     const CONTEXTE: &str = "accept_one_invoice";
     // Step 2 — recharger BankTransaction INSIDE le lock (C2 Pass 1
     // TOCTOU fix). Le snapshot `tx_map` pré-lock peut être caduc si un
     // autre flow a updated la transaction entre le pré-flight 0ter et
     // l'acquisition du lock.
-    let bank_transaction = match reconciliation_repo::find_pending_by_id_for_account(
-        &mut **tx,
+    // Elle doit être encore à rapprocher (étape 4).
+    let bank_transaction = pending_for_proposal(
+        tx,
         company_id,
         bank_account_id,
         bank_transaction_id,
+        CONTEXTE,
     )
-    .await
-    {
-        Ok(Some(t)) => t,
-        Ok(None) => {
-            return Err(FailedProposal {
-                bank_transaction_id,
-                error_code: "BANK_TRANSACTION_NOT_FOUND".to_string(),
-                details: None,
-            });
-        }
-        Err(e) => {
-            return Err(database_error_failed_proposal(
-                bank_transaction_id,
-                CONTEXTE,
-                &e,
-            ));
-        }
-    };
-
-    // Step 4 — status pending (post-rechargement inside lock).
-    if bank_transaction.status != BankTransactionStatus::Pending {
-        return Err(FailedProposal {
-            bank_transaction_id,
-            error_code: "RECONCILIATION_ALREADY_RECONCILED".to_string(),
-            details: None,
-        });
-    }
+    .await?;
 
     // Step 4bis — Story 28-6 (#482) : un débit ou un montant nul ne règle
     // jamais une facture client. Sur la transaction rechargée sous le verrou
@@ -4440,36 +4418,20 @@ async fn accept_one_supplier_invoice(
     supplier_invoice_id: i64,
     batch_size: i64,
 ) -> Result<AcceptedProposal, FailedProposal> {
+    const CONTEXTE: &str = "accept_one_supplier_invoice";
     let database_error = |e: &dyn std::fmt::Display| {
-        database_error_failed_proposal(bank_transaction_id, "accept_one_supplier_invoice", e)
+        database_error_failed_proposal(bank_transaction_id, CONTEXTE, e)
     };
 
     // (1) La transaction, rechargée sous le verrou du compte.
-    let bank_transaction = match reconciliation_repo::find_pending_by_id_for_account(
-        &mut **tx,
+    let bank_transaction = pending_for_proposal(
+        tx,
         company_id,
         bank_account_id,
         bank_transaction_id,
+        CONTEXTE,
     )
-    .await
-    {
-        Ok(Some(t)) => t,
-        Ok(None) => {
-            return Err(FailedProposal {
-                bank_transaction_id,
-                error_code: "BANK_TRANSACTION_NOT_FOUND".to_string(),
-                details: None,
-            });
-        }
-        Err(e) => return Err(database_error(&e)),
-    };
-    if bank_transaction.status != BankTransactionStatus::Pending {
-        return Err(FailedProposal {
-            bank_transaction_id,
-            error_code: "RECONCILIATION_ALREADY_RECONCILED".to_string(),
-            details: None,
-        });
-    }
+    .await?;
 
     // (2) Le sens : un débit, jamais un crédit ni un montant nul (#482).
     if let Some(refusal) = refuse_wrong_direction(
@@ -4700,72 +4662,11 @@ async fn accept_one_split(
         }
     }
 
-    // Step b — bank_account.journal_account_id lookup inside lock (H1 Pass 4).
-    // SELECT inline (les helpers `bank_accounts::find_by_id_for_company` et
-    // `accounts::find_by_id_in_company` prennent un `&MySqlPool` pas un
-    // Executor générique — kesh-db extension hors scope 8-5a-bis).
-    let journal_account_row: Option<(Option<i64>,)> = match sqlx::query_as(
-        "SELECT journal_account_id FROM bank_accounts WHERE company_id = ? AND id = ? LIMIT 1",
-    )
-    .bind(company_id)
-    .bind(bank_account_id)
-    .fetch_optional(&mut **tx)
-    .await
-    {
-        Ok(r) => r,
-        Err(e) => {
-            return Err(database_error_failed_proposal(
-                bank_transaction_id,
-                CONTEXTE,
-                &e,
-            ));
-        }
-    };
-    let bank_ledger_account_id = match journal_account_row {
-        Some((Some(id),)) => id,
-        Some((None,)) => {
-            return Err(FailedProposal {
-                bank_transaction_id,
-                error_code: "BANK_ACCOUNT_NOT_CONFIGURED".to_string(),
-                details: Some(serde_json::json!({ "bankAccountId": bank_account_id })),
-            });
-        }
-        None => {
-            return Err(FailedProposal {
-                bank_transaction_id,
-                error_code: "BANK_ACCOUNT_NOT_FOUND".to_string(),
-                details: None,
-            });
-        }
-    };
-
-    // Step c — vérifier que le ledger banque est actif.
-    let ledger_active: Option<(bool,)> =
-        match sqlx::query_as("SELECT active FROM accounts WHERE id = ? AND company_id = ? LIMIT 1")
-            .bind(bank_ledger_account_id)
-            .bind(company_id)
-            .fetch_optional(&mut **tx)
-            .await
-        {
-            Ok(r) => r,
-            Err(e) => {
-                return Err(database_error_failed_proposal(
-                    bank_transaction_id,
-                    CONTEXTE,
-                    &e,
-                ));
-            }
-        };
-    match ledger_active {
-        Some((true,)) => {}
-        _ => {
-            return Err(FailedProposal {
-                bank_transaction_id,
-                error_code: "BANK_ACCOUNT_NOT_CONFIGURED".to_string(),
-                details: Some(serde_json::json!({ "bankAccountId": bank_account_id })),
-            });
-        }
-    }
+    // Steps b et c — le compte du grand livre de la banque, actif (H1 Pass 4 :
+    // lu sous le verrou), par l'aide de la règle et de la TVA.
+    let bank_ledger_account_id =
+        active_bank_ledger_for_proposal(tx, company_id, bank_account_id, bank_transaction_id)
+            .await?;
 
     // P2 (ECH-02) defense-in-depth — counterparty != bank_ledger inside lock.
     // Story 15-6d (AC3) : refus et comparaison partagés avec `accept_one_rule`
@@ -4836,30 +4737,14 @@ async fn accept_one_split(
     }
 
     // Step e — re-fetch tx INSIDE lock (TOCTOU).
-    let bt = match reconciliation_repo::find_strictly_pending_by_id_for_account(
-        &mut **tx,
+    let bt = strictly_pending_for_proposal(
+        tx,
         company_id,
         bank_account_id,
         bank_transaction_id,
+        CONTEXTE,
     )
-    .await
-    {
-        Ok(Some(t)) => t,
-        Ok(None) => {
-            return Err(FailedProposal {
-                bank_transaction_id,
-                error_code: "RECONCILIATION_TRANSACTION_NOT_PENDING".to_string(),
-                details: None,
-            });
-        }
-        Err(e) => {
-            return Err(database_error_failed_proposal(
-                bank_transaction_id,
-                CONTEXTE,
-                &e,
-            ));
-        }
-    };
+    .await?;
 
     // Step f — defense-in-depth tx.amount != 0 (6bis).
     if bt.amount.is_zero() {
@@ -4902,24 +4787,9 @@ async fn accept_one_split(
     }
 
     // Step i — fiscal year.
-    let fiscal_year = match fiscal_years::find_open_covering_date(tx, company_id, entry_date).await
-    {
-        Ok(Some(fy)) => fy,
-        Ok(None) => {
-            return Err(FailedProposal {
-                bank_transaction_id,
-                error_code: "RECONCILIATION_FISCAL_YEAR_CLOSED".to_string(),
-                details: Some(serde_json::json!({ "entryDate": entry_date.to_string() })),
-            });
-        }
-        Err(e) => {
-            return Err(database_error_failed_proposal(
-                bank_transaction_id,
-                CONTEXTE,
-                &e,
-            ));
-        }
-    };
+    let fiscal_year =
+        open_fiscal_year_for_proposal(tx, company_id, entry_date, bank_transaction_id, CONTEXTE)
+            .await?;
 
     // Step j — build_split_journal_entry + create_in_tx.
     // Story 19-5 : chaque ligne de ventilation porte son compte analytique
@@ -4973,30 +4843,16 @@ async fn accept_one_split(
     };
     let journal_entry_id = je.entry.id;
 
-    // Step k — UPDATE bank_transactions optimistic lock + reset auto_match_rejected_at.
-    let bank_tx_version_pre = bt.version;
-    let bank_tx_update = sqlx::query(
-        "UPDATE bank_transactions \
-         SET matched_entry_id = ?, status = 'reconciled', \
-             auto_match_rejected_at = NULL, updated_at = NOW(3), \
-             version = version + 1 \
-         WHERE id = ? AND company_id = ? AND status = 'pending' \
-           AND version = ?",
+    // Step k — le lien.
+    link_for_proposal(
+        tx,
+        company_id,
+        bank_transaction_id,
+        journal_entry_id,
+        bt.version,
+        CONTEXTE,
     )
-    .bind(journal_entry_id)
-    .bind(bank_transaction_id)
-    .bind(company_id)
-    .bind(bank_tx_version_pre)
-    .execute(&mut **tx)
-    .await
-    .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
-    if bank_tx_update.rows_affected() != 1 {
-        return Err(FailedProposal {
-            bank_transaction_id,
-            error_code: "RECONCILIATION_ALREADY_RECONCILED".to_string(),
-            details: Some(serde_json::json!({ "reason": "race_during_update" })),
-        });
-    }
+    .await?;
 
     // Step l — audit log reconciliation.split_applied.
     let was_previously_rejected = bt.auto_match_rejected_at.is_some();
@@ -5141,12 +4997,122 @@ pub(super) fn counterparty_entry_refusal(bank_transaction_id: i64, e: &DbError) 
     )
 }
 
+/// #1515 — la transaction d'une proposition, relue **sous le verrou du compte**
+/// (le pré-vol a pu se périmer) : absente du compte ou de la société,
+/// `BANK_TRANSACTION_NOT_FOUND` ; déjà rapprochée,
+/// `RECONCILIATION_ALREADY_RECONCILED`. Sans verrou de ligne. Partagée par la
+/// facture client, la facture fournisseur et le paiement de TVA. `contexte`
+/// nomme l'appelant au journal d'une panne de base.
+pub(super) async fn pending_for_proposal(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    bank_account_id: i64,
+    bank_transaction_id: i64,
+    contexte: &str,
+) -> Result<BankTransaction, FailedProposal> {
+    let refus = |code: &str| FailedProposal {
+        bank_transaction_id,
+        error_code: code.to_string(),
+        details: None,
+    };
+    let bt = reconciliation_repo::find_pending_by_id_for_account(
+        &mut **tx,
+        company_id,
+        bank_account_id,
+        bank_transaction_id,
+    )
+    .await
+    .map_err(|e| database_error_failed_proposal(bank_transaction_id, contexte, &e))?
+    .ok_or_else(|| refus("BANK_TRANSACTION_NOT_FOUND"))?;
+    if bt.status != BankTransactionStatus::Pending {
+        return Err(refus("RECONCILIATION_ALREADY_RECONCILED"));
+    }
+    Ok(bt)
+}
+
+/// #1515 — comme [`pending_for_proposal`], pour l'éclatement et la règle, qui
+/// ne distinguent pas l'absente de la rapprochée :
+/// `RECONCILIATION_TRANSACTION_NOT_PENDING` dans les deux cas.
+async fn strictly_pending_for_proposal(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    bank_account_id: i64,
+    bank_transaction_id: i64,
+    contexte: &str,
+) -> Result<BankTransaction, FailedProposal> {
+    reconciliation_repo::find_strictly_pending_by_id_for_account(
+        &mut **tx,
+        company_id,
+        bank_account_id,
+        bank_transaction_id,
+    )
+    .await
+    .map_err(|e| database_error_failed_proposal(bank_transaction_id, contexte, &e))?
+    .ok_or_else(|| FailedProposal {
+        bank_transaction_id,
+        error_code: "RECONCILIATION_TRANSACTION_NOT_PENDING".to_string(),
+        details: None,
+    })
+}
+
+/// #1515 — l'exercice **ouvert** qui couvre la date de l'écriture, ou
+/// `RECONCILIATION_FISCAL_YEAR_CLOSED`. Verrouille l'exercice : l'appelant la
+/// place à son rang de verrou.
+pub(super) async fn open_fiscal_year_for_proposal(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    entry_date: NaiveDate,
+    bank_transaction_id: i64,
+    contexte: &str,
+) -> Result<FiscalYear, FailedProposal> {
+    fiscal_years::find_open_covering_date(tx, company_id, entry_date)
+        .await
+        .map_err(|e| database_error_failed_proposal(bank_transaction_id, contexte, &e))?
+        .ok_or_else(|| FailedProposal {
+            bank_transaction_id,
+            error_code: "RECONCILIATION_FISCAL_YEAR_CLOSED".to_string(),
+            details: Some(serde_json::json!({ "entryDate": entry_date.to_string() })),
+        })
+}
+
+/// #1515 — le lien de la transaction à l'écriture que la proposition vient de
+/// passer (`mark_reconciled_in_tx`), à la version lue ; rapprochée entre-temps,
+/// `RECONCILIATION_ALREADY_RECONCILED`. Partagé par l'éclatement, la règle et
+/// le paiement de TVA. Les factures écrivent le leur : il n'efface pas
+/// `auto_match_rejected_at`.
+pub(super) async fn link_for_proposal(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    bank_transaction_id: i64,
+    journal_entry_id: i64,
+    expected_version: i32,
+    contexte: &str,
+) -> Result<(), FailedProposal> {
+    let linked = reconciliation_repo::mark_reconciled_in_tx(
+        tx,
+        company_id,
+        bank_transaction_id,
+        journal_entry_id,
+        expected_version,
+    )
+    .await
+    .map_err(|e| database_error_failed_proposal(bank_transaction_id, contexte, &e))?;
+    if !linked {
+        return Err(FailedProposal {
+            bank_transaction_id,
+            error_code: "RECONCILIATION_ALREADY_RECONCILED".to_string(),
+            details: Some(serde_json::json!({ "reason": "race_during_update" })),
+        });
+    }
+    Ok(())
+}
+
 /// Story tva4b-4 (C-4-8) — les étapes 1 et 1 bis d'`accept_one_rule`,
 /// extraites sans changer un code ni un `details` : le compte du grand livre
 /// de la banque (`bank_accounts.journal_account_id`) — `DATABASE_ERROR`,
 /// `BANK_ACCOUNT_NOT_CONFIGURED`, `BANK_ACCOUNT_NOT_FOUND` —, puis **actif**
-/// (`BANK_ACCOUNT_NOT_CONFIGURED`). Partagée par la règle d'affectation et le
-/// paiement d'une dette de TVA (`reconciliation_vat`).
+/// (`BANK_ACCOUNT_NOT_CONFIGURED`). Partagée par l'éclatement, la règle
+/// d'affectation et le paiement d'une dette de TVA (`reconciliation_vat`).
 pub(super) async fn active_bank_ledger_for_proposal(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
@@ -5371,30 +5337,14 @@ async fn accept_one_rule(
     };
 
     // Step 6 — refetch tx INSIDE lock (TOCTOU, pattern accept_one_split).
-    let bt = match reconciliation_repo::find_strictly_pending_by_id_for_account(
-        &mut **tx,
+    let bt = strictly_pending_for_proposal(
+        tx,
         company_id,
         bank_account_id,
         bank_transaction_id,
+        CONTEXTE,
     )
-    .await
-    {
-        Ok(Some(t)) => t,
-        Ok(None) => {
-            return Err(FailedProposal {
-                bank_transaction_id,
-                error_code: "RECONCILIATION_TRANSACTION_NOT_PENDING".to_string(),
-                details: None,
-            });
-        }
-        Err(e) => {
-            return Err(database_error_failed_proposal(
-                bank_transaction_id,
-                CONTEXTE,
-                &e,
-            ));
-        }
-    };
+    .await?;
 
     // Step 0/6.5 — currency filter CHF (Pass 3 R1 — defense-in-depth, le
     // get_proposals filter aussi côté upstream).
@@ -5458,24 +5408,9 @@ async fn accept_one_rule(
     let entry_date = bt.value_date.unwrap_or(bt.booking_date);
 
     // Step 10 — fiscal_year covering.
-    let fiscal_year = match fiscal_years::find_open_covering_date(tx, company_id, entry_date).await
-    {
-        Ok(Some(fy)) => fy,
-        Ok(None) => {
-            return Err(FailedProposal {
-                bank_transaction_id,
-                error_code: "RECONCILIATION_FISCAL_YEAR_CLOSED".to_string(),
-                details: Some(serde_json::json!({ "entryDate": entry_date.to_string() })),
-            });
-        }
-        Err(e) => {
-            return Err(database_error_failed_proposal(
-                bank_transaction_id,
-                CONTEXTE,
-                &e,
-            ));
-        }
-    };
+    let fiscal_year =
+        open_fiscal_year_for_proposal(tx, company_id, entry_date, bank_transaction_id, CONTEXTE)
+            .await?;
 
     // Step 11 — description handler-side (Pass 2 Q9), UTF-8-safe truncate
     // (`ENTRY_DESCRIPTION_MAX_CHARS`, 200).
@@ -5591,34 +5526,16 @@ async fn accept_one_rule(
         .map(kesh_db::repositories::vat_lines::avertissement_json)
         .collect();
 
-    // Step 13 — UPDATE bank_transactions optimistic lock (pattern accept_one_split).
-    // Story 38-11c2 (AC-8) : l'`UPDATE` vit dans le dépôt
-    // (`reconciliation::mark_reconciled_in_tx`), partagé avec le moteur des
-    // prestataires ; refus inchangés. Une erreur de base passe par
-    // `database_error_failed_proposal` (Story 108-1 : texte au journal,
-    // `details.message` fixe).
-    let updated = reconciliation_repo::mark_reconciled_in_tx(
+    // Step 13 — le lien.
+    link_for_proposal(
         tx,
         company_id,
         bank_transaction_id,
         journal_entry_id,
         bt.version,
+        "accept_one_rule : rapprochement de la transaction (étape 13)",
     )
-    .await
-    .map_err(|e| {
-        database_error_failed_proposal(
-            bank_transaction_id,
-            "accept_one_rule : rapprochement de la transaction (étape 13)",
-            &e,
-        )
-    })?;
-    if !updated {
-        return Err(FailedProposal {
-            bank_transaction_id,
-            error_code: "RECONCILIATION_ALREADY_RECONCILED".to_string(),
-            details: Some(serde_json::json!({ "reason": "race_during_update" })),
-        });
-    }
+    .await?;
 
     // Step 14 — increment_applied_count_in_tx (atomique avec version+1
     // dans le SET — pas de WHERE version=? per Pass 1 ECH-10). Pass 1
@@ -6453,35 +6370,17 @@ async fn post_manual_once(
                 .await?;
             let journal_entry_id = je.entry.id;
 
-            // Step 8 — UPDATE bank_transactions optimistic lock + status
-            // guard + multi-tenant defense (F3'''' Pass 6 Opus complète
-            // cohérent pattern 8-4 ligne 691).
-            let update_result = sqlx::query(
-                "UPDATE bank_transactions \
-                 SET status = 'reconciled', matched_entry_id = ?, \
-                     auto_match_rejected_at = NULL, updated_at = NOW(3), \
-                     version = version + 1 \
-                 WHERE id = ? AND company_id = ? AND status = 'pending' \
-                   AND version = ?",
+            // Step 8 — le lien.
+            if !reconciliation_repo::mark_reconciled_in_tx(
+                tx_inner,
+                company_id,
+                bank_transaction_id,
+                journal_entry_id,
+                bank_tx_version_pre,
             )
-            .bind(journal_entry_id)
-            .bind(bank_transaction_id)
-            .bind(company_id)
-            .bind(bank_tx_version_pre)
-            .execute(&mut **tx_inner)
-            .await
-            // P-M5 Pass 1 code review : cohérence avec le reste de la
-            // closure qui wrap les erreurs sqlx via `Db(DbError::Sqlx(_))`
-            // (variant `From<DbError>` pour `?`). Si step 8 est extrait en
-            // helper kesh-db retournant `DbError`, le `?` continuera à
-            // fonctionner. Le variant `Database(sqlx::Error)` reste pour
-            // compat 8-4 mais n'est plus émis par 8-5a-base.
-            .map_err(|e| ReconciliationError::Db(DbError::Sqlx(e)))?;
-
-            if update_result.rows_affected() != 1 {
-                // Race version OR status `pending → reconciled` par
-                // un autre flow concurrent. Mapper en
-                // `OptimisticLockConflict` → 409.
+            .await?
+            {
+                // Version bougée, ou rapprochée par un autre geste → 409.
                 return Err(ReconciliationError::Db(DbError::OptimisticLockConflict));
             }
 
@@ -6946,25 +6845,17 @@ async fn post_split_once(
                 .await?;
             let journal_entry_id = je.entry.id;
 
-            // Step 12 — UPDATE bank_transactions optimistic lock + status guard
-            // + reset auto_match_rejected_at = NULL (M3 Pass 2).
-            let update_result = sqlx::query(
-                "UPDATE bank_transactions \
-                 SET status = 'reconciled', matched_entry_id = ?, \
-                     auto_match_rejected_at = NULL, updated_at = NOW(3), \
-                     version = version + 1 \
-                 WHERE id = ? AND company_id = ? AND status = 'pending' \
-                   AND version = ?",
+            // Step 12 — le lien.
+            if !reconciliation_repo::mark_reconciled_in_tx(
+                tx_inner,
+                company_id,
+                bank_transaction_id,
+                journal_entry_id,
+                bank_tx_version_pre,
             )
-            .bind(journal_entry_id)
-            .bind(bank_transaction_id)
-            .bind(company_id)
-            .bind(bank_tx_version_pre)
-            .execute(&mut **tx_inner)
-            .await
-            .map_err(|e| ReconciliationError::Db(DbError::Sqlx(e)))?;
-
-            if update_result.rows_affected() != 1 {
+            .await?
+            {
+                // Version bougée, ou rapprochée par un autre geste → 409.
                 return Err(ReconciliationError::Db(DbError::OptimisticLockConflict));
             }
 

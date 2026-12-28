@@ -25,17 +25,16 @@ use std::sync::Arc;
 use crate::services::depots_tva::Notice;
 use chrono::NaiveDate;
 use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
-use kesh_db::entities::bank_transaction::{BankTransaction, BankTransactionStatus};
+use kesh_db::entities::bank_transaction::BankTransaction;
 use kesh_db::repositories::company_invoice_settings::{self, AccountLock};
 use kesh_db::repositories::invoice_settlements::amount_due_to_centime;
-use kesh_db::repositories::reconciliation as reconciliation_repo;
 use kesh_db::repositories::reconciliation::payment_date;
 use kesh_db::repositories::reconciliation_cancel::ReconciliationKind;
 use kesh_db::repositories::vat_liabilities::{
     self, PayableFacts, PayableVatLiability, VatInstalmentRefusal, VatLiabilityRefusal,
     VatLiabilityTarget, VatReturnRefusal,
 };
-use kesh_db::repositories::{audit_log, fiscal_years, journal_entries};
+use kesh_db::repositories::{audit_log, journal_entries};
 use kesh_reconciliation::{
     VatLiabilityProposal, build_journal_entry_for_counterparty, propose_vat_liabilities,
 };
@@ -45,7 +44,8 @@ use serde::{Deserialize, Serialize};
 use super::reconciliation::{
     AcceptedProposal, CandidateType, FailedProposal, ReconciliationCandidate, SettlementDirection,
     active_bank_ledger_for_proposal, counterparty_entry_refusal,
-    counterparty_is_bank_ledger_failed_proposal, refuse_wrong_direction,
+    counterparty_is_bank_ledger_failed_proposal, link_for_proposal, open_fiscal_year_for_proposal,
+    pending_for_proposal, refuse_wrong_direction,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -444,16 +444,15 @@ pub(super) struct VatPaymentGesture {
     pub acteur: Acteur,
 }
 
+/// Le `context` du journal d'une panne de base du paiement de TVA (Story 108-1).
+const CONTEXTE: &str = "accept_one_vat_liability";
+
 /// Une panne de base du paiement d'une dette de TVA : par le constructeur
 /// commun (Story 108-1, #936 : texte au journal, `details.message` fixe) ;
 /// `#[track_caller]` transmet le site de l'appel au journal.
 #[track_caller]
 fn database_error(bank_transaction_id: i64, e: &dyn std::fmt::Display) -> FailedProposal {
-    super::reconciliation::database_error_failed_proposal(
-        bank_transaction_id,
-        "accept_one_vat_liability",
-        e,
-    )
+    super::reconciliation::database_error_failed_proposal(bank_transaction_id, CONTEXTE, e)
 }
 
 /// Le refus d'éligibilité de la cible verrouillée (AC-8.3) ; chaque code est
@@ -534,7 +533,7 @@ fn refusal_failed_proposal(
 /// 7. l'exercice ouvert de la date — `RECONCILIATION_FISCAL_YEAR_CLOSED` ;
 /// 8. l'écriture banque ↔ compte de décompte, au montant de la transaction,
 ///    par `create_in_tx` (mêmes refus que la règle, C-4-8) ;
-/// 9. le lien (`mark_reconciled_in_tx`) ;
+/// 9. le lien (`link_for_proposal`) ;
 /// 10. `payment_entry_id` posé (`mark_paid_in_tx`) ;
 /// 11. l'audit : `vat_return.paid` puis `reconciliation.accepted`
 ///     (`journal_entry.created` est écrit par `create_in_tx`).
@@ -547,31 +546,7 @@ pub(super) async fn accept_one_vat_liability(
     let company_id = g.company_id;
 
     // (1) La transaction, rechargée sous le verrou du compte.
-    let bt = match reconciliation_repo::find_pending_by_id_for_account(
-        &mut **tx,
-        company_id,
-        g.bank_account_id,
-        bt_id,
-    )
-    .await
-    {
-        Ok(Some(t)) => t,
-        Ok(None) => {
-            return Err(FailedProposal {
-                bank_transaction_id: bt_id,
-                error_code: "BANK_TRANSACTION_NOT_FOUND".to_string(),
-                details: None,
-            });
-        }
-        Err(e) => return Err(database_error(bt_id, &e)),
-    };
-    if bt.status != BankTransactionStatus::Pending {
-        return Err(FailedProposal {
-            bank_transaction_id: bt_id,
-            error_code: "RECONCILIATION_ALREADY_RECONCILED".to_string(),
-            details: None,
-        });
-    }
+    let bt = pending_for_proposal(tx, company_id, g.bank_account_id, bt_id, CONTEXTE).await?;
     if bt.currency != "CHF" {
         return Err(FailedProposal {
             bank_transaction_id: bt_id,
@@ -643,18 +618,8 @@ pub(super) async fn accept_one_vat_liability(
     }
 
     // (7) L'exercice ouvert de la date (déjà tenu au rang 3).
-    let fiscal_year = match fiscal_years::find_open_covering_date(tx, company_id, value_date).await
-    {
-        Ok(Some(fy)) => fy,
-        Ok(None) => {
-            return Err(FailedProposal {
-                bank_transaction_id: bt_id,
-                error_code: "RECONCILIATION_FISCAL_YEAR_CLOSED".to_string(),
-                details: Some(serde_json::json!({ "entryDate": value_date.to_string() })),
-            });
-        }
-        Err(e) => return Err(database_error(bt_id, &e)),
-    };
+    let fiscal_year =
+        open_fiscal_year_for_proposal(tx, company_id, value_date, bt_id, CONTEXTE).await?;
 
     // (8) L'écriture : un débit crédite la banque et débite le compte de
     //     décompte (la dette diminue) ; un crédit l'inverse. Aucune ligne codée.
@@ -685,25 +650,15 @@ pub(super) async fn accept_one_vat_liability(
     let journal_entry_id = je.entry.id;
 
     // (9) Le lien.
-    match reconciliation_repo::mark_reconciled_in_tx(
+    link_for_proposal(
         tx,
         company_id,
         bt_id,
         journal_entry_id,
         bt.version,
+        CONTEXTE,
     )
-    .await
-    {
-        Ok(true) => {}
-        Ok(false) => {
-            return Err(FailedProposal {
-                bank_transaction_id: bt_id,
-                error_code: "RECONCILIATION_ALREADY_RECONCILED".to_string(),
-                details: Some(serde_json::json!({ "reason": "race_during_update" })),
-            });
-        }
-        Err(e) => return Err(database_error(bt_id, &e)),
-    }
+    .await?;
 
     // (10) Le paiement posé sur la cible, dans la même transaction.
     if let Err(e) =

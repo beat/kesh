@@ -27,7 +27,7 @@ use crate::errors::AppError;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
-use crate::routes::limits::{MAX_DECIMAL_SCALE, MAX_UNIT_PRICE, scale_within};
+use crate::routes::limits::{MAX_DECIMAL_SCALE, MAX_UNIT_PRICE, decalage, limite, scale_within};
 
 use super::tx::begin;
 
@@ -367,18 +367,8 @@ pub async fn list_products(
     // Validate company exists (defensive: company_id staleness window)
     let _ = get_company_for(&current_user, &state.pool).await?;
 
-    let limit = params.limit.unwrap_or(DEFAULT_LIST_LIMIT);
-    if !(1..=MAX_LIST_LIMIT).contains(&limit) {
-        return Err(AppError::Validation(format!(
-            "limit doit être compris entre 1 et {MAX_LIST_LIMIT}"
-        )));
-    }
-    let offset = params.offset.unwrap_or(0);
-    if offset < 0 {
-        return Err(AppError::Validation(
-            "offset doit être positif ou nul".into(),
-        ));
-    }
+    let limit = limite(params.limit, DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT)?;
+    let offset = decalage(params.offset)?;
 
     // Anti-DoS : plafonner la longueur du filtre LIKE (après trim, cohérent
     // avec le comportement du repository qui trim avant d'exécuter le LIKE).

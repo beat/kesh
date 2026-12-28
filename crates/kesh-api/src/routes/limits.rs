@@ -147,6 +147,33 @@ pub fn line_scale_error(index: usize, field: &str) -> crate::errors::AppError {
     line_scale_error_max(index, field, MAX_DECIMAL_SCALE)
 }
 
+/// La taille de page d'une liste qui **refuse** au lieu d'écrêter (articles,
+/// factures, #1520) : défaut, puis `400` hors de `1..=max`.
+pub(crate) fn limite(
+    limit: Option<i64>,
+    defaut: i64,
+    max: i64,
+) -> Result<i64, crate::errors::AppError> {
+    let limit = limit.unwrap_or(defaut);
+    if !(1..=max).contains(&limit) {
+        return Err(crate::errors::AppError::Validation(format!(
+            "limit doit être compris entre 1 et {max}"
+        )));
+    }
+    Ok(limit)
+}
+
+/// Le décalage de ces mêmes listes : défaut 0, `400` s'il est négatif.
+pub(crate) fn decalage(offset: Option<i64>) -> Result<i64, crate::errors::AppError> {
+    let offset = offset.unwrap_or(0);
+    if offset < 0 {
+        return Err(crate::errors::AppError::Validation(
+            "offset doit être positif ou nul".into(),
+        ));
+    }
+    Ok(offset)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -242,5 +269,26 @@ mod tests {
     #[test]
     fn the_line_total_never_panics() {
         assert!(check_line_total_max(0, Decimal::MAX, Decimal::MAX).is_err());
+    }
+
+    /// #1520 — les deux refus des listes d'articles et de factures : le défaut,
+    /// les bornes admises, un pas au-delà.
+    #[test]
+    fn page_bounds_refuse_and_never_clamp() {
+        assert_eq!(limite(None, 20, 100).unwrap(), 20);
+        assert_eq!(limite(Some(1), 20, 100).unwrap(), 1);
+        assert_eq!(limite(Some(100), 20, 100).unwrap(), 100);
+        for l in [0, -1, 101] {
+            assert_eq!(
+                msg(limite(Some(l), 20, 100).unwrap_err()),
+                "limit doit être compris entre 1 et 100"
+            );
+        }
+        assert_eq!(decalage(None).unwrap(), 0);
+        assert_eq!(decalage(Some(7)).unwrap(), 7);
+        assert_eq!(
+            msg(decalage(Some(-1)).unwrap_err()),
+            "offset doit être positif ou nul"
+        );
     }
 }

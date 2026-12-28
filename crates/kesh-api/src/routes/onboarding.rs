@@ -1678,7 +1678,7 @@ async fn lock_company(tx: &mut Tx<'_>) -> Result<Company, AppError> {
 /// `CompanyUpdate` reconstruit à l'identique depuis la ligne verrouillée :
 /// `companies::update_in_tx` est un full-replace, l'appelant ne change que les
 /// champs qu'il vise (AC 3).
-fn company_update_of(c: &Company) -> CompanyUpdate {
+pub(crate) fn company_update_of(c: &Company) -> CompanyUpdate {
     CompanyUpdate {
         name: c.name.clone(),
         first_name: c.first_name.clone(),

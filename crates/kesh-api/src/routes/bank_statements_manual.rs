@@ -43,9 +43,7 @@ use kesh_core::bank_imports::manual::{
     parse_manual_statement, validate_manual_statement,
 };
 use kesh_core::bank_imports::{BankTransactionDraft, detect_duplicate_lines};
-use kesh_db::entities::{
-    BankAccount, BankImport, BankImportSourceFormat, NewBankImport, NewBankTransaction,
-};
+use kesh_db::entities::{BankAccount, BankImport, BankImportSourceFormat};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::{bank_accounts, bank_imports, bank_transactions};
 
@@ -56,7 +54,7 @@ use crate::middleware::auth::CurrentUser;
 use crate::routes::bank_imports::{
     BankImportResponse, DuplicateFilePayload, ImportAuditAction, compute_sha256_hex,
     create_import_or_roll_back, create_under_account_lock, duplicate_file_payload,
-    existing_dedup_keys, insert_canonical_audit_log,
+    existing_dedup_keys, insert_canonical_audit_log, rows_from_drafts,
 };
 
 impl_validation_extractor!(
@@ -370,39 +368,13 @@ async fn create_under_lock(
         serde_json::json!(input.statement_number),
     );
 
-    let new_import = NewBankImport {
-        company_id: draft.company_id,
-        bank_account_id: draft.bank_account_id,
-        filename: draft.filename,
-        file_hash: draft.file_hash,
-        source_format: BankImportSourceFormat::Manual,
-        statement_id: draft.statement_id,
-        period_from: draft.period_from,
-        period_to: draft.period_to,
-        opening_balance: draft.opening_balance.map(|m| m.amount()),
-        closing_balance: draft.closing_balance.map(|m| m.amount()),
-        transaction_count: draft.transaction_count,
-        imported_by_user_id: draft.imported_by_user_id,
-    };
-    let new_txs: Vec<NewBankTransaction> = tx_drafts
-        .into_iter()
-        .map(|t| NewBankTransaction {
-            company_id,
-            bank_account_id: bank_id,
-            booking_date: t.booking_date,
-            value_date: t.value_date,
-            amount: t.amount.amount(),
-            currency: t.currency,
-            reference: t.reference,
-            details: t.details,
-            end_to_end_id: t.end_to_end_id,
-            transaction_id: t.transaction_id,
-            counterparty_iban: t.counterparty_iban,
-            counterparty_name: t.counterparty_name,
-            counterparty_email: None,
-            provider_type: None,
-        })
-        .collect();
+    let transaction_count = draft.transaction_count;
+    let (new_import, new_txs) = rows_from_drafts(
+        draft,
+        tx_drafts,
+        BankImportSourceFormat::Manual,
+        transaction_count,
+    );
 
     let (mut tx, header) = create_import_or_roll_back(tx, new_import, new_txs).await?;
 

@@ -17,7 +17,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { apiHealth, HEALTH_POLL_INTERVAL_MS } from './api-health.svelte';
+import { apiHealth, applyHealthBody, HEALTH_POLL_INTERVAL_MS } from './api-health.svelte';
+import { appVersion } from './app-version.svelte';
 import { featureFlags } from './feature-flags.svelte';
 import { passwordPolicy as politiqueMotDePasse } from './password-policy.svelte';
 
@@ -153,5 +154,34 @@ describe('apiHealth (Story 10.3)', () => {
 		expect(featureFlags.rememberDeviceEnabled).toBe(true);
 		expect(apiHealth.isDegraded).toBe(false);
 		featureFlags.setRememberDeviceEnabled(false);
+	});
+
+	// #1513 — le démarrage et le ping passent par la même fonction : elle pose les cinq
+	// réglages, et un corps vide (réponse illisible au démarrage) n'en change aucun.
+	it('applyHealthBody pose les cinq réglages', () => {
+		applyHealthBody({
+			version: '9.8.7',
+			rememberDeviceEnabled: true,
+			forgotPasswordEnabled: true,
+			smtpConfigured: true,
+			passwordMinLength: 9,
+		});
+		expect(appVersion.value).toBe('9.8.7');
+		expect(featureFlags.rememberDeviceEnabled).toBe(true);
+		expect(featureFlags.forgotPasswordEnabled).toBe(true);
+		expect(featureFlags.smtpConfigured).toBe(true);
+		expect(politiqueMotDePasse.passwordMinLength).toBe(9);
+
+		applyHealthBody({});
+		expect(featureFlags.rememberDeviceEnabled).toBe(true);
+		expect(featureFlags.forgotPasswordEnabled).toBe(true);
+		expect(featureFlags.smtpConfigured).toBe(true);
+		expect(politiqueMotDePasse.passwordMinLength).toBe(9);
+
+		applyHealthBody({
+			rememberDeviceEnabled: false,
+			forgotPasswordEnabled: false,
+			smtpConfigured: false,
+		});
 	});
 });

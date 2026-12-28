@@ -2086,7 +2086,7 @@ development_status:
 
   # Epic 125 — Nos défauts, vague 5 : TVA, outillage, imports, multi-devises, prestataires, pièces, rapports et revues de la 0.17 ;
   # sans migration ; une release après l'Epic 124, sur lequel il est posé ; fichier epic-125-tva-outillage-imports-et-revues.md
-  epic-125: in-progress  # 52 issues corrigées, les dix stories réunies ; un changement d'API à accepter (#923) ; tête finale de l'Epic 124 à reprendre, gate et E2E complets à jouer
+  epic-125: in-progress  # 59 issues corrigées, onze stories réunies sur douze ; un changement d'API à accepter (#923) ; tête de l'Epic 124 reprise à 56f03a648, gate et E2E complets à jouer
   125-1-tests-et-avis-de-la-tva: review
   125-2-recette-de-montee-et-outillage: review
   125-3-import-de-pieces-et-de-releves: review
@@ -2097,6 +2097,8 @@ development_status:
   125-8-revues-0-17: review
   125-9-revues-0-17-second-groupe: review
   125-10-messages-et-petits-composants: review
+  125-11-duplications-serveur: review
+  125-12-duplications-ecrans: backlog
   epic-125-retrospective: optional
 
   # Epic 124 — Nos défauts, vague 4 : listes, champs, réimputation, plan comptable, serveur MCP, gardes et E2E ; sans migration ;

@@ -1551,6 +1551,8 @@ async fn post_import_csv_combines_three_confirm_flags(pool: MySqlPool) {
         ],
         "modifiers triés alphabétiquement (3 éléments — tri non-trivial)"
     );
+    // #1517 — le nombre de doublons noté : les trois lignes valides du premier import.
+    assert_eq!(detail_obj["duplicate_lines_skipped"], 3, "{detail_obj}");
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

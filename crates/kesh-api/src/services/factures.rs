@@ -34,6 +34,7 @@ use kesh_db::repositories::{
 use rust_decimal::Decimal;
 
 use crate::errors::AppError;
+use crate::routes::limits::{decalage, limite};
 use crate::services::acces::{ContexteAcces, Exigence, Portee};
 use crate::services::poignees::Lecture;
 
@@ -204,28 +205,6 @@ pub struct ReglementFacture {
     pub motif: Option<SettlementCancelHit>,
 }
 
-/// La taille de page : défaut, puis refus hors de `1..=`[`LIMITE_MAX`].
-fn limite(limit: Option<i64>) -> Result<i64, AppError> {
-    let limit = limit.unwrap_or(LIMITE_DEFAUT);
-    if !(1..=LIMITE_MAX).contains(&limit) {
-        return Err(AppError::Validation(format!(
-            "limit doit être compris entre 1 et {LIMITE_MAX}"
-        )));
-    }
-    Ok(limit)
-}
-
-/// Le décalage : défaut 0, refus s'il est négatif.
-fn decalage(offset: Option<i64>) -> Result<i64, AppError> {
-    let offset = offset.unwrap_or(0);
-    if offset < 0 {
-        return Err(AppError::Validation(
-            "offset doit être positif ou nul".into(),
-        ));
-    }
-    Ok(offset)
-}
-
 /// La recherche : rognée, blanche → absente, refusée au-delà de
 /// [`RECHERCHE_MAX`] caractères (cohérent `payment_terms`).
 fn recherche(search: Option<String>) -> Result<Option<String>, AppError> {
@@ -271,7 +250,7 @@ pub async fn lister(
     // Validate company exists (defensive: company_id staleness window)
     crate::helpers::company_for_ids(lecture.pool(), acces.company_id(), acces.user_id()).await?;
 
-    let limit = limite(demande.limit)?;
+    let limit = limite(demande.limit, LIMITE_DEFAUT, LIMITE_MAX)?;
     let offset = decalage(demande.offset)?;
     let search = recherche(demande.search)?;
     if let Some(ref st) = demande.status
@@ -555,7 +534,7 @@ pub async fn detail_sans_fichier(
 /// défaut par échéance ascendante. (L'ancienne construction de l'échéancier du
 /// handler, déplacée avec ses commentaires.)
 pub fn requete_echeances(demande: DemandeEcheances) -> Result<InvoiceListQuery, AppError> {
-    let limit = limite(demande.limit)?;
+    let limit = limite(demande.limit, LIMITE_DEFAUT, LIMITE_MAX)?;
     let offset = decalage(demande.offset)?;
     // B16 (review pass 1 G2 B) : cap raisonnable (cf. list_invoices).
     if offset > OFFSET_MAX_ECHEANCES {

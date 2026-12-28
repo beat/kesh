@@ -1377,15 +1377,17 @@ where
 
 /// Passe la transaction `bank_transaction_id` à `reconciled`, pointée sur
 /// l'écriture `journal_entry_id`, **sous contrôle de version** — Story 38-11c2
-/// (AC-8), extraite de l'étape 13 d'`accept_one_rule` (`kesh-api`), qui
-/// l'appelle désormais, avec le moteur d'acceptation des prestataires
-/// (`routes::provider_accept`).
+/// (AC-8). Appelée par le lot (éclatement, règle et TVA, par
+/// `link_for_proposal`), le geste manuel, l'éclatement unitaire et le moteur
+/// d'acceptation des prestataires (`routes::provider_accept`) ; liste tenue par
+/// `bank_account_closed_inventory` (`APPELANTS_DU_LIEN`).
 ///
 /// L'`UPDATE` ne touche la ligne que si elle est encore `pending` et à la
 /// version `expected_version` lue par l'appelant ; `auto_match_rejected_at`
 /// est effacé, la version incrémentée. Rend `Ok(true)` si **une** ligne a été
-/// mise à jour, `Ok(false)` sinon (rapprochée entre-temps : l'appelant le rend
-/// `RECONCILIATION_ALREADY_RECONCILED`).
+/// mise à jour, `Ok(false)` sinon : rapprochée entre-temps. Un lot le rend
+/// `RECONCILIATION_ALREADY_RECONCILED` ; le geste manuel et l'éclatement
+/// unitaire, `OptimisticLockConflict` (`409`).
 ///
 /// Appelée sous le **verrou nommé du compte** de la transaction, que tient
 /// l'appelant, sur une transaction `pending` relue sous ce verrou

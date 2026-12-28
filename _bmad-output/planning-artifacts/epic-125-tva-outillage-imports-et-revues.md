@@ -4,7 +4,7 @@
 
 **Release** : après celle de l'Epic 124, jamais avec lui ; relu et testé en entier à part. **Aucune migration.** Aucun montant ni aucune règle comptable ou de TVA ne change. Ni CHANGELOG ni PDF dans les stories.
 
-**État de la réunion** : les dix stories sont réunies, sur une tête provisoire de l'Epic 124 (`b4090c7fe`). Sa tête finale reste à reprendre, et avec elle les stories de l'Epic 123 qui manquaient. Gate et E2E complets à jouer après cette reprise.
+**État de la réunion** : onze stories sont réunies, la 125-12 (duplications des écrans) reste à venir. La tête de l'Epic 124 est reprise à `56f03a648`, Epic 123 compris ; un dernier correctif de l'Epic 124 doit suivre. Gate et E2E complets restent à jouer.
 
 ## ⚠️ Changement de l'API
 
@@ -42,8 +42,11 @@ Solder des défauts anciens, de toute origine : tests manquants, outillage de re
 | 125-8 Revues de la 0.17, premier groupe | #833, #836, #839, #843, #845, #862, #892 | #893 | — | — |
 | 125-9 Revues de la 0.17, second groupe | #740, #799, #801, #914 | #919, #921, #923 | — | #788 |
 | 125-10 Messages et petits composants | #1202, #1704, #1707, #1768, #1774, #1790, #1829 | — | #1871 | — |
+| 125-11 Duplications du serveur | #1513, #1515, #1516, #1517, #1522, #1523, #1529 | #1520 | — | — |
 
-Soit **52 issues corrigées**, 7 en partie, 11 à fermer sans correction, 8 sorties : 78 issues.
+Soit **59 issues corrigées**, 8 en partie, 11 à fermer sans correction, 8 sorties : 86 issues.
+
+**125-11** : aucun comportement, texte ni contrat d'API ne change, et rien n'entre dans les notes de version. Les copies laissées, et pourquoi, sont dans sa fiche.
 
 **#1871 se ferme sans changement.** Le contrôle des réglages avant l'envoi d'une facture protège le code TVA d'une ligne sans compte. Il avait été retiré au début de la story ; il est rétabli. Le premier commit de la story (`c3d1f1f9a`) dit encore le contraire : ne pas le reprendre dans les notes de version.
 
@@ -54,6 +57,7 @@ Soit **52 issues corrigées**, 7 en partie, 11 à fermer sans correction, 8 sort
 - #893 : le même fichier importé en même temps sur deux comptes (question) ;
 - #919 : la partie navigateur, et l'essai d'un effacement en échec au démarrage ;
 - #921 : une base sans sa table de version (question) ;
+- #1520 : des règles de pagination différentes d'une liste à l'autre (question) ;
 - #923 : `role="status"` et contraste de l'avis du pays, nom et coût du crochet du pool.
 
 **Sorties, la raison** : #1446 (demande des conteneurs), #858 et #2316 (route neuve), #2315 (champ et paramètre d'API), #1292 (code d'erreur rendu), #1379 (refus neuf), #2286 (effacement de fichiers), #788 (point 3, sans lot).
@@ -73,12 +77,16 @@ Soit **52 issues corrigées**, 7 en partie, 11 à fermer sans correction, 8 sort
 - **#2315** : une marque et un filtre « Original manquant » dans la liste. Recommandé, champ d'API additif.
 - **#2316** : un bouton pour retirer un PDF d'origine. Recommandé, route neuve.
 
+- **125-11, trouvé en route** : une transaction dont le rapprochement avait été rejeté garde la date du rejet quand une facture client, une facture fournisseur ou un versement groupé la rapproche ; les autres gestes l'effacent. L'effacer partout est recommandé.
+- **#1520** : articles et factures refusent une page trop grande (`400`), les autres listes la ramènent au plafond. Ne rien changer et l'écrire au guide de l'API est recommandé.
+
 ## À relire en premier
 
 - **Règle de l'exercice proposé** (`defaultFiscalYearId`, 125-7) : celui du jour, sinon le dernier terminé, sinon le prochain. Elle vaut pour les rapports, les liens de compte et la revue des prestataires. La page des cours de change garde sa propre règle (sinon le plus récent des exercices multi-devises).
 - **Lignes relues à la validation d'une facture** (`invoices.rs`, 125-5) : le contrôle du PDF se joue dans la transaction.
 - **Analyse des imports hors du fil du serveur** (`util::hors_du_fil`, 125-3).
 - **Rapports par compte analytique dans l'adresse** (`reports/+page.svelte`, 125-7).
+- **Contrôles d'une proposition et écriture du lien** (`routes/reconciliation.rs`, `reconciliation_link.rs`, 125-11) : mêmes refus, dans le même ordre, sous les mêmes verrous.
 - **Justificatifs d'une transition de TVA après une restauration** (`kesh-report/src/documents.rs`, 125-6) : un document n'est écarté que sur deux signes ensemble.
 
 ## Avant la release
