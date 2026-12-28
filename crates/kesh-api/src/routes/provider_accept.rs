@@ -126,8 +126,8 @@ use kesh_db::retry::is_deadlock_error;
 use kesh_reconciliation::conversion::{ConversionSide, PlanError, SourceRate, plan_conversion};
 use kesh_reconciliation::mutex::with_account_locks_past_commit;
 use kesh_reconciliation::provider_review::{
-    ENTRY_DESCRIPTION_MAX_CHARS, EntryKind, FAILED_ALREADY_POSTED, FreeNames, Proposal,
-    ProviderAccount, ProviderKind, ProviderSpec, Review, ReviewFinding, ReviewInput,
+    ENTRY_DESCRIPTION_MAX_CHARS, EntryKind, FAILED_ALREADY_POSTED, FreeNames, LinkedByEntry,
+    Proposal, ProviderAccount, ProviderKind, ProviderSpec, Review, ReviewFinding, ReviewInput,
     ReviewProposal, SaleEntry, SaleMovement, admits_link, admits_rule, build_review,
     conversion_halves, counts, first_naming_entry, names_another, pair_conversion, payment_date,
 };
@@ -464,6 +464,8 @@ async fn already_posted_entries(
     entry_ids.sort_unstable();
     entry_ids.dedup();
     let linked = linked_to_entries(tx, company_id, &entry_ids).await?;
+    // Rangées une fois pour toute la page (#1571).
+    let by_entry = LinkedByEntry::new(&linked);
     // `own_keys`, une lecture par compte bancaire (revue de code P1 de la
     // #1660, L-2) : elle ne dépend que du compte de la transaction et de son
     // compte du plan, et une clé de plus, que le compte porte, n'y change
@@ -473,19 +475,16 @@ async fn already_posted_entries(
         if own_by_account.contains_key(&t.bank_account_id) || !(spec.linkable)((spec.classify)(t)) {
             continue;
         }
-        let on_account: Vec<BankTransaction> = linked
+        let entries: HashSet<i64> = found
             .iter()
-            .filter(|p| {
-                found.iter().any(|f| {
-                    f.t.bank_account_id == t.bank_account_id
-                        && f.elsewhere
-                            .iter()
-                            .any(|e| p.matched_entry_id == Some(e.journal_entry_id))
-                })
-            })
-            .cloned()
+            .filter(|f| f.t.bank_account_id == t.bank_account_id)
+            .flat_map(|f| f.elsewhere.iter().map(|e| e.journal_entry_id))
             .collect();
-        let own = own_keys(tx, company_id, spec, t, *ledger, &on_account).await?;
+        let on_account: Vec<&BankTransaction> = linked
+            .iter()
+            .filter(|p| p.matched_entry_id.is_some_and(|id| entries.contains(&id)))
+            .collect();
+        let own = own_keys(tx, company_id, spec, t, *ledger, on_account).await?;
         own_by_account.insert(t.bank_account_id, own);
     }
     let mut out = HashMap::new();
@@ -496,15 +495,6 @@ async fn already_posted_entries(
         ..
     } in found
     {
-        let on_entries: Vec<BankTransaction> = linked
-            .iter()
-            .filter(|p| {
-                elsewhere
-                    .iter()
-                    .any(|e| p.matched_entry_id == Some(e.journal_entry_id))
-            })
-            .cloned()
-            .collect();
         let own = own_by_account
             .get(&t.bank_account_id)
             .map(Vec::as_slice)
@@ -515,7 +505,7 @@ async fn already_posted_entries(
             elsewhere
                 .iter()
                 .map(|e| (e.journal_entry_id, e.description.as_str())),
-            &on_entries,
+            &by_entry,
             own,
             free_named,
         ) {
@@ -539,19 +529,19 @@ async fn already_posted_entries(
 /// n'est pas d'un genre admis au rattachement de l'autre côté
 /// ([`ProviderSpec::linkable`], seul cas où ces clés comptent) ou qu'aucune de
 /// ces transactions n'a de clé. Lectures ordinaires, par tranches.
-pub async fn own_keys(
+pub async fn own_keys<'t>(
     tx: &mut sqlx::Transaction<'_, MySql>,
     company_id: i64,
     spec: &ProviderSpec,
     t: &BankTransaction,
     ledger_account_id: i64,
-    linked: &[BankTransaction],
+    linked: impl IntoIterator<Item = &'t BankTransaction>,
 ) -> Result<Vec<String>, DbError> {
     if !(spec.linkable)((spec.classify)(t)) {
         return Ok(Vec::new());
     }
     let mut keys: Vec<String> = linked
-        .iter()
+        .into_iter()
         .filter(|p| p.bank_account_id != t.bank_account_id)
         .filter_map(|p| (spec.match_key)(p).map(str::to_string))
         .collect();

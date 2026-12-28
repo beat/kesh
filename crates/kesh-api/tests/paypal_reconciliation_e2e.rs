@@ -4100,16 +4100,197 @@ async fn s1571_cout_de_la_revue_500_montants_distincts(pool: MySqlPool) {
     assert!(duree < std::time::Duration::from_secs(10), "{duree:?}");
 }
 
-/// #1571 — le cas le plus lourd : tout au même montant (un abonnement). Mesuré :
-/// 68,5 s, dont 0,9 s en base. Hors de la suite courante tant que le tri en
-/// mémoire de `already_posted_in_review` n'est pas allégé.
+/// #1571 — le cas le plus lourd : tout au même montant (un abonnement). Avant
+/// le rangement des transactions liées par écriture : 61 à 69 s ; après : 8 s.
+/// La borne laisse de la marge à une machine chargée.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-#[ignore = "mesure de plus d'une minute (#1571)"]
 async fn s1571_cout_de_la_revue_500_paiements_du_meme_montant(pool: MySqlPool) {
     let ctx = monter(&pool).await;
     let (lecture, duree) = mesurer_1571(&ctx, 5000, "7", "7").await;
     eprintln!("#1571, même montant, 5000 écritures : lecture {lecture:?}, revue {duree:?}");
-    assert!(duree < std::time::Duration::from_secs(300), "{duree:?}");
+    assert!(duree < std::time::Duration::from_secs(30), "{duree:?}");
+}
+
+/// Le grand livre, la contrepartie, le signe et le montant d'une écriture de
+/// [`Ctx::ecriture_1571`].
+struct Ecriture1571 {
+    libelle: &'static str,
+    date: &'static str,
+    eur: bool,
+    montant: &'static str,
+}
+
+impl Ctx {
+    /// Une écriture qui débite le solde EUR ou CHF, rapprochée de chaque
+    /// transaction de `liees` : (compte bancaire, montant, devise).
+    async fn ecriture_1571(&self, e: Ecriture1571, liees: &[(i64, &str, &str)]) -> i64 {
+        let ledger = if e.eur { self.eur } else { self.chf };
+        let n = self
+            .count("SELECT COALESCE(MAX(entry_number), 0) + 1 FROM journal_entries")
+            .await;
+        let id = sqlx::query(
+            "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+             journal, description) VALUES (?, ?, ?, ?, 'Ventes', ?)",
+        )
+        .bind(self.seeded.company_id)
+        .bind(self.seeded.fiscal_year_id)
+        .bind(n)
+        .bind(e.date)
+        .bind(e.libelle)
+        .execute(&self.pool)
+        .await
+        .unwrap()
+        .last_insert_id() as i64;
+        sqlx::query(
+            "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit, \
+             amount_currency, exchange_rate, rate_source) VALUES \
+             (?, ?, 1, ?, 0, IF(?, ?, NULL), IF(?, 1, NULL), IF(?, 'manual', NULL)), \
+             (?, ?, 2, 0, ?, NULL, NULL, NULL)",
+        )
+        .bind(id)
+        .bind(ledger)
+        .bind(e.montant)
+        .bind(e.eur)
+        .bind(e.montant)
+        .bind(e.eur)
+        .bind(e.eur)
+        .bind(id)
+        .bind(self.produit)
+        .bind(e.montant)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        for (i, (bank, montant, devise)) in liees.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO bank_transactions (company_id, import_id, bank_account_id, \
+                 booking_date, amount, currency, details, transaction_id, provider_type, status, \
+                 matched_entry_id) SELECT ?, MIN(id), ?, ?, ?, ?, '', ?, 'General Payment', \
+                 'reconciled', ? FROM bank_imports",
+            )
+            .bind(self.seeded.company_id)
+            .bind(bank)
+            .bind(e.date)
+            .bind(montant)
+            .bind(devise)
+            .bind(format!("0LIEE{id}X{i}"))
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        }
+        id
+    }
+}
+
+/// #1571 — quelle écriture la revue retient, cas par cas : le rangement des
+/// transactions liées ne change aucune réponse. Joué d'abord sur le code
+/// d'avant, dont il fixe les réponses.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1571_l_ecriture_retenue_reste_la_meme(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let e = |libelle, date, eur, montant| Ecriture1571 {
+        libelle,
+        date,
+        eur,
+        montant,
+    };
+    let ailleurs_10 = [(ctx.ba_chf, "-9.50", "CHF")];
+    // 10 EUR : sans nom à quatre jours, puis à cinq ; nommée, mais lointaine.
+    let proche = ctx
+        .ecriture_1571(
+            e("Vente sans nom", "2020-03-05", true, "10.00"),
+            &ailleurs_10,
+        )
+        .await;
+    ctx.ecriture_1571(
+        e("Vente sans nom", "2020-02-25", true, "10.00"),
+        &ailleurs_10,
+    )
+    .await;
+    let nommee = ctx
+        .ecriture_1571(
+            e("Vente TXN 0TESTEQUIV000002X", "2020-06-01", true, "10.00"),
+            &ailleurs_10,
+        )
+        .await;
+    // Le même jour, jamais retenues : l'une nomme une autre transaction, une
+    // autre a encore son côté PayPal, la dernière n'est liée à rien.
+    ctx.ecriture_1571(
+        e("Vente TXN 0TESTEQUIV000099X", "2020-03-01", true, "10.00"),
+        &ailleurs_10,
+    )
+    .await;
+    ctx.ecriture_1571(
+        e("Vente sans nom", "2020-03-01", true, "10.00"),
+        &[ailleurs_10[0], (ctx.ba_eur, "10.00", "EUR")],
+    )
+    .await;
+    ctx.ecriture_1571(e("Vente sans nom", "2020-03-01", true, "10.00"), &[])
+        .await;
+    // 20 EUR : deux dates à deux jours, la plus ancienne écriture l'emporte.
+    let ailleurs_20 = [(ctx.ba_chf, "-19.00", "CHF")];
+    let egalite = ctx
+        .ecriture_1571(
+            e("Vente sans nom", "2020-03-03", true, "20.00"),
+            &ailleurs_20,
+        )
+        .await;
+    ctx.ecriture_1571(
+        e("Vente sans nom", "2020-02-28", true, "20.00"),
+        &ailleurs_20,
+    )
+    .await;
+    // 30 EUR : liée ailleurs dans le même sens, ce n'est pas l'autre côté.
+    ctx.ecriture_1571(
+        e("Vente sans nom", "2020-03-01", true, "30.00"),
+        &[(ctx.ba_chf, "28.50", "CHF")],
+    )
+    .await;
+    // 10 CHF : même nombre, autre devise, autre solde.
+    let en_chf = ctx
+        .ecriture_1571(
+            e("Vente sans nom", "2020-03-02", false, "10.00"),
+            &[(ctx.ba_banque().await, "-10.00", "CHF")],
+        )
+        .await;
+
+    let mut attendus = Vec::new();
+    for (n, (devise, montant, attendue)) in [
+        ("EUR", "10.00", Some(proche)),
+        ("EUR", "10.00", Some(nommee)),
+        ("EUR", "20.00", Some(egalite)),
+        ("EUR", "30.00", None),
+        ("CHF", "10.00", Some(en_chf)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let bank = if devise == "EUR" {
+            ctx.ba_eur
+        } else {
+            ctx.ba_chf
+        };
+        let id = format!("0TESTEQUIV{:06}X", n + 1);
+        let t = ctx
+            .transaction_en(
+                devise,
+                bank,
+                montant,
+                "2020-03-01",
+                GENERAL,
+                Some(id.as_str()),
+            )
+            .await;
+        attendus.push((t, id, attendue));
+    }
+    let revue = ctx.revue().await;
+    for (t, id, attendue) in &attendus {
+        assert_eq!(
+            deja_comptabilisee(&revue, *t),
+            attendue.map(|e| json!(e)),
+            "{id}"
+        );
+    }
 }
 
 /// AC-14 — l'acceptation d'un lot de 500 règles du même montant, face à 600
