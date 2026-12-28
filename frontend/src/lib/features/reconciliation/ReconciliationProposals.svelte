@@ -130,6 +130,7 @@
 		isAlreadyBooked,
 		isPostedByProvider,
 		postedByProviderNotice,
+		sharedLedgerNotice,
 	} from './already-booked';
 	import { formatAmountString } from '$lib/features/open-items/open-items-labels';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
@@ -412,15 +413,22 @@
 	// des comptes ci-dessus), et si le compte bancaire est absent de la liste (archivé, ou
 	// clos depuis la Story 28-4b : `listBankAccounts()` n'en rend aucun des deux) ou non lié.
 	let bankLedgerAccountId = $state<number | null>(null);
+	// #1038 — un autre compte bancaire ouvert est relié au même compte du grand livre.
+	let bankLedgerShared = $state(false);
 	$effect(() => {
 		const mountedBankAccountId = bankAccountId;
 		void (async () => {
 			try {
 				const list = await listBankAccounts();
-				bankLedgerAccountId =
+				const ledger =
 					list.find((ba) => ba.id === mountedBankAccountId)?.journalAccountId ?? null;
+				bankLedgerAccountId = ledger;
+				bankLedgerShared =
+					ledger !== null &&
+					list.some((ba) => ba.id !== mountedBankAccountId && ba.journalAccountId === ledger);
 			} catch {
 				bankLedgerAccountId = null;
+				bankLedgerShared = false;
 			}
 		})();
 	});
@@ -1019,6 +1027,7 @@
 			<tbody>
 				{#each proposals as p (p.bankTransactionId)}
 					{@const warning = alreadyBookedWarning(p)}
+					{@const sharedLedger = sharedLedgerNotice(p, bankLedgerShared)}
 					<!-- Story 74-2 (#1596, D6) — la réception d'un versement de prestataire déjà
 					     comptabilisée : les gestes d'écriture sont désactivés (le serveur les refuserait). -->
 					{@const postedNotice = postedByProviderNotice(p)}
@@ -1471,7 +1480,7 @@
 									data-testid="already-booked-warning"
 									data-tx-id={p.bankTransactionId}
 								>
-									{warning}
+									{warning}{#if sharedLedger}{' '}{sharedLedger}{/if}
 								</p>
 							</td>
 						</tr>
