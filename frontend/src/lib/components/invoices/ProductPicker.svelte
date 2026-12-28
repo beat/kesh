@@ -32,6 +32,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { notifyError } from '$lib/shared/utils/notify';
 	import { onMount } from 'svelte';
+	import TruncatedListNotice from '$lib/shared/components/TruncatedListNotice.svelte';
 
 	type Props = {
 		open: boolean;
@@ -42,6 +43,8 @@
 
 	let search = $state('');
 	let items = $state<ProductResponse[]>([]);
+	/** Le nombre de produits qui répondent à la recherche ; la liste n'en lit que cinquante. */
+	let total = $state<number | undefined>();
 	let loading = $state(false);
 	let debounceHandle: ReturnType<typeof setTimeout> | null = null;
 	let seq = 0;
@@ -53,6 +56,7 @@
 			const r = await listProducts({ search: q, includeArchived: false, limit: 50 });
 			if (s !== seq) return;
 			items = r.items;
+			total = r.total;
 		} catch (err) {
 			if (s !== seq) return;
 			items = [];
@@ -121,6 +125,7 @@
 						</li>
 					{/each}
 				</ul>
+				<TruncatedListNotice shown={items.length} {total} />
 			{/if}
 		</div>
 		<Dialog.Footer>

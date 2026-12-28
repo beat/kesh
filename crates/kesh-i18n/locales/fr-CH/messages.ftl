@@ -1320,6 +1320,7 @@ common-previous = Précédent
 common-next = Suivant
 common-pagination = Pagination
 common-pagination-range = { $from }–{ $to } sur { $total }
+common-list-truncated = { $shown } résultats affichés sur { $total } : précisez la recherche pour trouver les autres.
 common-cancel = Annuler
 common-back = Retour
 common-error = Erreur inattendue

@@ -10,6 +10,7 @@
 		type AccountType
 	} from '$lib/features/accounts/accounts.types';
 	import { isAccountUnusable } from '$lib/features/accounts/account-validity';
+	import TruncatedListNotice from '$lib/shared/components/TruncatedListNotice.svelte';
 	import { CLASSE_DESIGNEE, CLASSE_LISTE, CLASSE_SURVOL } from './account-autocomplete-classes';
 
 	interface Props {
@@ -154,6 +155,8 @@
 	const loadFailedMsgId = `account-load-failed-${uid}`;
 	/** Liste des propositions et ses options, désignées par `aria-controls` et `aria-activedescendant` (#1168). */
 	const listboxId = `account-listbox-${uid}`;
+	/** Phrase « liste coupée », en fin de liste (#998). */
+	const truncatedMsgId = `account-truncated-${uid}`;
 	const optionId = (accountId: number) => `account-opt-${uid}-${accountId}`;
 
 	// ── LE TEXTE AFFICHÉ EST DÉRIVÉ DE LA VALEUR, PLUS UN ÉTAT MUTABLE ────────
@@ -308,24 +311,29 @@
 		});
 	});
 
-	const filtered = $derived.by(() => {
+	/** Au plus ce nombre de comptes sous le champ ; au-delà, la liste le dit (#998). */
+	const MAX_SHOWN = 20;
+
+	/** Les comptes qui répondent à la saisie, tous. */
+	const matching = $derived.by(() => {
 		if (loadError) return [];
 		const q = query.trim().toLowerCase();
-		if (q === '') return active.slice(0, 20);
-		return active
-			.filter(
-				(a) =>
-					a.number.toLowerCase().startsWith(q) ||
-					a.name.toLowerCase().includes(q) ||
-					// Story 36-1 (revue P1, E1) : un BROUILLON qui reprend le début du
-					// libellé affiché (« 3200 — Honoraires » retapé, « 3200 — Hon »)
-					// désigne ce compte, au lieu d'un faux « aucun compte ne
-					// correspond ». Sans brouillon, `query` est le libellé affiché :
-					// le champ non touché garde sa liste vide (C-36-1-10).
-					(draft !== null && labelOf(a).toLowerCase().startsWith(q))
-			)
-			.slice(0, 20);
+		if (q === '') return active;
+		return active.filter(
+			(a) =>
+				a.number.toLowerCase().startsWith(q) ||
+				a.name.toLowerCase().includes(q) ||
+				// Story 36-1 (revue P1, E1) : un BROUILLON qui reprend le début du
+				// libellé affiché (« 3200 — Honoraires » retapé, « 3200 — Hon »)
+				// désigne ce compte, au lieu d'un faux « aucun compte ne
+				// correspond ». Sans brouillon, `query` est le libellé affiché :
+				// le champ non touché garde sa liste vide (C-36-1-10).
+				(draft !== null && labelOf(a).toLowerCase().startsWith(q))
+		);
 	});
+
+	/** Les comptes montrés : les premiers de `matching`. */
+	const filtered = $derived(matching.slice(0, MAX_SHOWN));
 
 	// ── LA DÉSIGNATION (Story 36-1, #1165, D1 principe ii) ───────────────────
 	//
@@ -652,7 +660,8 @@
 				describedBy,
 				isInvalid ? invalidMsgId : undefined,
 				showNoMatch ? noMatchMsgId : undefined,
-				loadError ? loadFailedMsgId : undefined
+				loadError ? loadFailedMsgId : undefined,
+				listeVisible && matching.length > filtered.length ? truncatedMsgId : undefined
 			]
 				.filter(Boolean)
 				.join(' ') || undefined}
@@ -780,6 +789,7 @@
 					<span>{acc.name}</span>
 				</li>
 			{/each}
+			<TruncatedListNotice as="li" id={truncatedMsgId} shown={filtered.length} total={matching.length} />
 		</ul>
 	{/if}
 </div>

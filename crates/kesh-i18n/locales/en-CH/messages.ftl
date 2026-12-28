@@ -1243,6 +1243,7 @@ common-previous = Previous
 common-next = Next
 common-pagination = Pagination
 common-pagination-range = { $from }–{ $to } of { $total }
+common-list-truncated = { $shown } of { $total } results shown: refine the search to find the others.
 common-cancel = Cancel
 common-back = Back
 common-error = Unexpected error

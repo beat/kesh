@@ -22,6 +22,7 @@
 		CLASSE_SURVOL
 	} from '$lib/features/journal-entries/account-autocomplete-classes';
 	import { onMount, untrack } from 'svelte';
+	import TruncatedListNotice from '$lib/shared/components/TruncatedListNotice.svelte';
 
 	type Props = {
 		selected: ContactResponse | null;
@@ -84,6 +85,8 @@
 	 */
 	let pending = $state(false);
 	let results = $state<ContactResponse[]>([]);
+	/** Le nombre de contacts qui répondent à la recherche ; la liste n'en lit que cinquante. */
+	let resultsTotal = $state<number | undefined>();
 	/**
 	 * Option désignée ; `-1` = aucune (D3). Invariant : `≥ 0` seulement si une
 	 * option a été désignée — par la saisie (brouillon non blanc, à l'arrivée de
@@ -173,10 +176,12 @@
 		const seq = ++searchSeq;
 		loading = true;
 		let items: ContactResponse[];
+		let total: number | undefined;
 		try {
 			const r = await listContacts({ search: q, limit: 50, includeArchived: false });
 			if (seq !== searchSeq) return;
 			items = r.items;
+			total = r.total;
 		} catch {
 			if (seq !== searchSeq) return;
 			// Un échec vaut réponse (V2-4) : « Aucun contact », sans attente fantôme.
@@ -188,6 +193,7 @@
 			}
 		}
 		results = items;
+		resultsTotal = total;
 		// Une réponse arrivée liste fermée (*Échap*) ne désigne rien (P6-4, P7-1).
 		let h = -1;
 		if (open && items.length > 0) {
@@ -395,6 +401,7 @@
 						{/if}
 					</li>
 				{/each}
+				<TruncatedListNotice as="li" shown={results.length} total={resultsTotal} />
 			{/if}
 		</ul>
 	{/if}
