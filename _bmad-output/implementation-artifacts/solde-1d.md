@@ -2,7 +2,7 @@
 
 Status: review
 
-*Lot de l'epic de solde, code lu à `2e3df367f` (`main`, version 0.31.0). Douze issues, toutes retenues. Ni migration, ni route, ni champ, ni code d'erreur nouveau ; `POST /paypal/accept` et `POST /wise/accept` peuvent rendre un code qu'ils ne rendaient pas (Relecture P1, L3).*
+*Lot de l'epic de solde, code lu à `2e3df367f` (`main`, version 0.31.0). Douze issues : onze corrigées, une retirée (traitée dans un autre epic). Ni migration, ni route, ni champ, ni code d'erreur nouveau ; `POST /paypal/accept` et `POST /wise/accept` peuvent rendre un code qu'ils ne rendaient pas (Relecture P1, L3).*
 
 ## Issues et verdicts
 
@@ -18,7 +18,7 @@ Status: review
 | #1307 | corrigée (texte et test) | même fichier |
 | #1308 | corrigée | même fichier |
 | #1311 | corrigée | `kesh-api/src/routes/journal_entries.rs` |
-| #1319 | corrigée (texte) | guide de l'API, fiche 37-3b |
+| #1319 | retirée : traitée dans un autre epic | aucun |
 | #1323 | corrigée | `kesh-api/src/routes/journal_entries.rs` |
 
 ## Geste et test par issue
@@ -32,7 +32,7 @@ Status: review
 - **#1307** — La documentation de `balances_as_of` dit que `None` rend aussi les comptes archivés. Aucun appel de production ne passe `None`. Test : `none_rend_aussi_les_comptes_archives` (vert par nature).
 - **#1308** — Au-delà de 10 000 identifiants, la requête lit tous les comptes de la société, puis filtre. Test : `une_tres_longue_liste_rend_les_memes_soldes`, 70 000 identifiants (rouge : erreur 1390 de MariaDB).
 - **#1311** — Avec `side`, des colonnes `debit` et `credit` à 0 valent des colonnes absentes : le CHF est calculé, à l'écriture, à l'ouverture et au complément. Sans `side`, la ligne reste refusée. Tests : `colonnes_a_zero_avec_un_cote_le_chf_est_calcule`, `colonnes_a_zero_sans_cote_restent_refusees`.
-- **#1319** — Le code est juste. Le guide et l'exigence FR-37-3b-8 disent maintenant quel `FX_ACCOUNT_INVALID` porte `details.entry`.
+- **#1319** — Corrigée ici, puis retirée à la réunion des lots : un autre epic la traite.
 - **#1323** — Message de catalogue, quatre langues. Test : `conversion_sans_deux_ecritures_message_du_catalogue`.
 
 `messages_dans_les_quatre_langues` contrôle les quatre clés ajoutées.

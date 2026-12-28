@@ -2,7 +2,7 @@
 
 Status: review
 
-*Lot de l'epic de solde (défauts P3 et P4 de nos epics), parti de `main` `2e3df367f` (v0.31.0). Neuf issues lues au code avant toute correction : sept corrigées, deux sorties du lot. Ni migration, ni route, ni champ de réponse, ni code d'erreur neufs.*
+*Lot de l'epic de solde (défauts P3 et P4 de nos epics), parti de `main` `2e3df367f` (v0.31.0). Neuf issues lues au code avant toute correction : six corrigées, une retirée (traitée dans un autre epic), deux sorties du lot. Ni migration, ni route, ni champ de réponse, ni code d'erreur neufs.*
 
 ## Issues
 
@@ -14,7 +14,7 @@ Status: review
 | #1470 | P4 | corrigé |
 | #1473 | P3 | corrigé |
 | #1627 | P4 | corrigé |
-| #1630 | P4 | corrigé |
+| #1630 | P4 | retirée : traitée dans un autre epic |
 | #1480 | P3 | sorti : règle à décider |
 | #1482 | P4 | sorti : même décision que #1480 |
 
@@ -26,7 +26,7 @@ Status: review
 - **#1470.** (1) Une date à barre oblique qui n'existe dans aucun ordre (`02/31`, `13/13`) n'est plus un indice d'ordre : elle est une erreur de date sur sa ligne, même si aucune autre date ne dit l'ordre. Test `a_date_in_no_calendar_is_a_line_error_not_an_order_conflict`. (2) La branche `Err` du crate `csv`, inatteignable depuis un texte décodé, est testée sur des octets : `an_unreadable_record_is_malformed_at_its_line_and_reading_goes_on`. (3) Phrase sur le BOM annotée à la fiche 38-11a.
 - **#1473.** Traces `paypal_import.created` et `paypal_download.created` : au plus 100 lignes non terminées, textes coupés (type et statut à 64 caractères), total dans `skipped.notCompletedTotal`. La réponse de l'API les rend toujours toutes. Test `la_trace_borne_les_lignes_non_terminees` ; total relu aussi à l'E2E du téléchargement.
 - **#1627.** La phrase dit « au moins un relevé » et « le premier trouvé », dans les quatre langues ; `docs/api-external.md` le précise. Tests : `wise-labels.test.ts`, `wise-import.spec.ts`.
-- **#1630.** Les deux commentaires nomment `paypal`, `stripe` et `wise`.
+- **#1630.** Corrigée ici, puis retirée à la réunion des lots : un autre epic la traite.
 
 ## Issues sorties du lot
 
