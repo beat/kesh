@@ -108,7 +108,9 @@
 	import GapTreatmentPanel from './GapTreatmentPanel.svelte';
 	import { TriangleAlert } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { EmptyState } from '$lib/components/ui/empty-state';
 	import { Notice } from '$lib/components/ui/notice';
+	import * as Table from '$lib/components/ui/table';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { amountChangedText, formatUnits, reasonWithoutFinalPeriod } from './group-settlement';
 	import {
@@ -935,12 +937,12 @@
 			{/snippet}
 		</Notice>
 	{:else if proposals.length === 0}
-		<p class="text-text-muted" data-testid="reconciliation-empty">
+		<EmptyState data-testid="reconciliation-empty">
 			{i18nMsg(
 				'reconciliation-labels-empty',
 				'Aucune transaction en attente de réconciliation.',
 			)}
-		</p>
+		</EmptyState>
 	{:else}
 		{#if canWrite}
 		<div class="mb-4 flex flex-wrap items-center gap-2">
@@ -1015,21 +1017,21 @@
 			</p>
 		{/if}
 
-		<table class="w-full table-auto text-sm" data-testid="reconciliation-table">
-			<thead>
-				<tr>
-					<th class="pr-4 text-left"></th>
-					<th class="pr-4 text-left">{i18nMsg('reconciliation-cols-tx-date', 'Date')}</th>
-					<th class="pr-4 text-right">{i18nMsg('reconciliation-cols-tx-amount', 'Montant')}</th>
-					<th class="pr-4 text-left">{i18nMsg('reconciliation-cols-tx-counterparty', 'Contrepartie')}</th>
-					<th class="pr-4 text-left">{i18nMsg('reconciliation-cols-candidate', 'Proposition')}</th>
-					<th class="pr-4 text-left">{i18nMsg('reconciliation-cols-score', 'Score')}</th>
-					<th class="text-left" aria-label={i18nMsg('reconciliation-cols-actions', 'Actions')}>
+		<Table.Root data-testid="reconciliation-table">
+			<Table.Header>
+				<Table.Row>
+					<Table.Head></Table.Head>
+					<Table.Head>{i18nMsg('reconciliation-cols-tx-date', 'Date')}</Table.Head>
+					<Table.Head class="text-right">{i18nMsg('reconciliation-cols-tx-amount', 'Montant')}</Table.Head>
+					<Table.Head>{i18nMsg('reconciliation-cols-tx-counterparty', 'Contrepartie')}</Table.Head>
+					<Table.Head>{i18nMsg('reconciliation-cols-candidate', 'Proposition')}</Table.Head>
+					<Table.Head>{i18nMsg('reconciliation-cols-score', 'Score')}</Table.Head>
+					<Table.Head aria-label={i18nMsg('reconciliation-cols-actions', 'Actions')}>
 						<span class="sr-only">{i18nMsg('reconciliation-cols-actions', 'Actions')}</span>
-					</th>
-				</tr>
-			</thead>
-			<tbody>
+					</Table.Head>
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
 				{#each proposals as p (p.bankTransactionId)}
 					{@const warning = alreadyBookedWarning(p)}
 					{@const sharedLedger = sharedLedgerNotice(p, bankLedgerShared)}
@@ -1039,8 +1041,13 @@
 					<!-- Story 101-9c (#2050) — la marque d'une ligne à écart et son traitement retenu. -->
 					{@const gapMark = proposalGap(p)}
 					{@const gapTreatment = treatmentOf(p, treatments)}
-					<tr data-testid="reconciliation-row" data-tx-id={p.bankTransactionId}>
-						<td class="pr-4">
+					<!-- Le filet passe sous la dernière ligne de la transaction : panneau et avertissement lui appartiennent. -->
+					<Table.Row
+						class={openPanelTx === p.bankTransactionId || warning ? 'border-b-0' : undefined}
+						data-testid="reconciliation-row"
+						data-tx-id={p.bankTransactionId}
+					>
+						<Table.Cell class="whitespace-normal">
 							<!-- Story 29-6 (#665, AC10) — une case sur toute ligne, avec ou sans proposition. -->
 							<!-- Story 29-9 (#678, AC11, C-29-9-20, C-29-9-24) — la case nomme sa transaction
 							     par ce que la ligne affiche, tel quel. Deux appels à clé LITTÉRALE : une clé
@@ -1073,15 +1080,15 @@
 								data-testid="tx-checkbox"
 								data-tx-id={p.bankTransactionId}
 							/>
-						</td>
-						<td class="pr-4">{formatSwissDate(p.transaction.bookingDate)}</td>
-						<td class="pr-4 text-right whitespace-nowrap">{formatAmountString(p.transaction.amount)} {p.transaction.currency}</td>
-						<td class="pr-4">{p.transaction.counterpartyName ?? ''}</td>
+						</Table.Cell>
+						<Table.Cell>{formatSwissDate(p.transaction.bookingDate)}</Table.Cell>
+						<Table.Cell class="text-right">{formatAmountString(p.transaction.amount)} {p.transaction.currency}</Table.Cell>
+						<Table.Cell class="whitespace-normal">{p.transaction.counterpartyName ?? ''}</Table.Cell>
 						{#if p.notice}
 							<!-- Story 30-1b (#686, AC-b5, AC-b11) — la ligne ne propose rien, et dit pourquoi. -->
-							<td
-								colspan="2"
-								class="pr-4 text-text-muted"
+							<Table.Cell
+								colspan={2}
+								class="whitespace-normal text-text-muted"
 								data-testid="proposal-notice"
 								data-notice-code={p.notice.code}
 							>
@@ -1142,21 +1149,20 @@
 										)}
 									</p>
 								{/if}
-							</td>
+							</Table.Cell>
 						{:else if p.candidates.length === 0}
-							<td colspan="2" class="pr-4 text-text-muted">
+							<Table.Cell colspan={2} class="whitespace-normal text-text-muted">
 								{i18nMsg('reconciliation-labels-no-candidate', 'Aucune correspondance')}
-							</td>
+							</Table.Cell>
 						{:else}
-							<td class="pr-4">
+							<Table.Cell class="whitespace-normal">
 								{#if p.candidates[0].candidateType === 'rule'}
-									<span
-										class="mr-1 inline-block rounded bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800"
+									<StatusBadge
+										tone="neutral"
+										label={i18nMsg('reconciliation-rules-applied-badge', 'Règle')}
 										data-testid="candidate-rule-badge"
 										data-rule-id={p.candidates[0].ruleId}
-									>
-										{i18nMsg('reconciliation-rules-applied-badge', 'Règle')}
-									</span>
+									/>
 									<span
 										data-testid="candidate-top-1"
 										data-candidate-type="rule"
@@ -1192,12 +1198,11 @@
 									/>
 								{:else if p.candidates[0].candidateType === 'supplier_invoice'}
 									<!-- Story 30-1b (#686, AC-b11) — une facture fournisseur, pour un débit. -->
-									<span
-										class="mr-1 inline-block rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900"
+									<StatusBadge
+										tone="neutral"
+										label={i18nMsg('reconciliation-labels-supplier-invoice-badge', 'Facture fournisseur')}
 										data-testid="candidate-supplier-invoice-badge"
-									>
-										{i18nMsg('reconciliation-labels-supplier-invoice-badge', 'Facture fournisseur')}
-									</span>
+									/>
 									<span
 										data-testid="candidate-top-1"
 										data-candidate-type="supplier_invoice"
@@ -1366,12 +1371,12 @@
 										{/if}
 									{/if}
 								{/if}
-							</td>
-							<td class="pr-4">
+							</Table.Cell>
+							<Table.Cell class="whitespace-normal">
 								<ScoreBadge score={p.candidates[0].score.total} />
-							</td>
+							</Table.Cell>
 						{/if}
-						<td>
+						<Table.Cell class="whitespace-normal">
 							{#if canWrite}
 							<!-- Story 8-5a-base FR45 — bouton « Écriture manuelle » (geste
 							     rebaptisé par la 34-3) disponible sur toutes les rows pending
@@ -1461,14 +1466,14 @@
 								</Tooltip.Root>
 							{/if}
 							{/if}
-						</td>
-					</tr>
+						</Table.Cell>
+					</Table.Row>
 					<!-- Story 101-9c (#2050, AC5) — le panneau de traitement de l'écart, sous la ligne,
 					     un seul ouvert à la fois. -->
 					{#if openPanelTx === p.bankTransactionId}
-						<tr data-testid="gap-panel-row" data-tx-id={p.bankTransactionId}>
-							<td></td>
-							<td colspan="6" class="pb-2">
+						<Table.Row class={warning ? 'border-b-0 hover:bg-transparent' : 'hover:bg-transparent'} data-testid="gap-panel-row" data-tx-id={p.bankTransactionId}>
+							<Table.Cell></Table.Cell>
+							<Table.Cell colspan={6} class="pb-2 whitespace-normal">
 								<GapTreatmentPanel
 									proposal={p}
 									{accounts}
@@ -1477,29 +1482,29 @@
 									onConfirm={(c) => confirmTreatment(p, c)}
 									onCancel={() => (openPanelTx = null)}
 								/>
-							</td>
-						</tr>
+							</Table.Cell>
+						</Table.Row>
 					{/if}
 					<!-- Story 34-4 (#828, AC-5) — sous la ligne, l'avertissement d'une transaction qui
 					     semble déjà comptabilisée ; aucun numéro d'issue, rien pour un compte nul. -->
 					{#if warning}
-						<tr data-testid="already-booked-row" data-tx-id={p.bankTransactionId}>
-							<td></td>
-							<td colspan="6" class="pb-2">
+						<Table.Row class="hover:bg-transparent" data-testid="already-booked-row" data-tx-id={p.bankTransactionId}>
+							<Table.Cell></Table.Cell>
+							<Table.Cell colspan={6} class="pb-2 whitespace-normal">
 								<p
 									id={warningId(p)}
-									class="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900"
+									class="rounded border border-warning bg-warning-soft px-2 py-1 text-xs text-warning"
 									data-testid="already-booked-warning"
 									data-tx-id={p.bankTransactionId}
 								>
 									{warning}{#if sharedLedger}{' '}{sharedLedger}{/if}
 								</p>
-							</td>
-						</tr>
+							</Table.Cell>
+						</Table.Row>
 					{/if}
 				{/each}
-			</tbody>
-		</table>
+			</Table.Body>
+		</Table.Root>
 
 		<!-- Story 29-9 (#649, AC1, AC3) — s'il reste des transactions plus anciennes, l'écran le
 		     dit, immédiatement sous la table et avant les modales. Sous le plafond, un bouton
@@ -1619,7 +1624,7 @@
 	     transaction sortie de la liste) doit encore montrer son bilan. -->
 	{#if failed.length > 0 || lossFailures.length > 0}
 		<div class="mt-4" data-testid="reconciliation-failed">
-			<h3 class="font-semibold text-red-700">
+			<h3 class="font-semibold text-error">
 				{i18nMsg('reconciliation-labels-failed', 'Échecs partiels')}
 			</h3>
 			<ul class="list-disc pl-6 text-sm">

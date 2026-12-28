@@ -10,7 +10,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, cleanup, within, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { expectColonnesEspacees } from '$lib/shared/utils/colonnes-espacees.test-helper';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
@@ -1472,18 +1471,15 @@ describe('ReconciliationProposals — cases nommées et indication annoncée (St
 	});
 });
 
-// Story 58-5 (#1016) — « -1450.00 CHF » ne touche plus « Contrepartie » : l'en-tête et chaque
-// `reconciliation-row` portent `pr-4` sur toutes les colonnes sauf la dernière (Actions), les
-// `td colspan="2"` de la notice et de « Aucune correspondance » compris (ils précèdent Actions).
-// La rangée `already-booked-row` (case vide + un `td colspan="6"`) est hors règle. Mutations :
-// `pr-4` retiré du `td` Montant seul ; du `th` Montant ; de la deuxième colonne ; du `td colspan`
-// de la notice ; du `td colspan` sans candidate.
+// Story 58-5 (#1016) — « -1450.00 CHF » ne touche plus « Contrepartie » : chaque cellule de l'en-tête
+// et des `reconciliation-row` garde le `px-2` de `ui/table` (#2278 ; `pr-4` écrit à la main auparavant).
+// Mutation : `px-0` ou `pr-0` posé sur une cellule.
 describe('ReconciliationProposals — espacement des colonnes (#1016)', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 	});
 
-	it('l’en-tête et chaque rangée (avec candidate, notice, sans candidate) portent pr-4 sauf la dernière colonne', async () => {
+	it('l’en-tête et chaque rangée (avec candidate, notice, sans candidate) gardent l’espacement de ui/table', async () => {
 		mockApi.getProposals.mockResolvedValue({
 			proposals: [
 				makeProposalWithCandidate(1, 101, 1.0),
@@ -1499,8 +1495,10 @@ describe('ReconciliationProposals — espacement des colonnes (#1016)', () => {
 		if (!table) throw new Error('pas de table');
 		const entetes = table.querySelectorAll('thead tr');
 		expect(entetes.length).toBe(1);
-		expectColonnesEspacees(entetes[0], 'réconciliation (en-tête)');
-		rangees.forEach((tr, i) => expectColonnesEspacees(tr, `réconciliation (rangée ${i + 1})`));
+		for (const tr of [entetes[0], ...rangees]) {
+			expect(tr.children.length).toBeGreaterThan(1);
+			for (const c of tr.children) expect(c.classList.contains('px-2'), c.outerHTML.slice(0, 80)).toBe(true);
+		}
 		// Le montant ne passe pas à la ligne à 1280 px (#1016).
 		rangees.forEach((tr) => {
 			const montant = tr.querySelector('td.text-right');
