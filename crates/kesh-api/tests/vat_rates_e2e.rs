@@ -821,7 +821,7 @@ async fn changer_un_taux_clot_et_cree_puis_le_rejeu_est_refuse(pool: MySqlPool) 
 async fn un_changement_refuse_laisse_l_ancien_taux_ouvert(pool: MySqlPool) {
     let b = Banc::monter(pool).await;
     let (id, version) = b.normal().await;
-    // Un taux inactif d'une autre catégorie, au même taux et à la même date que l'un
+    // Un taux d'une autre catégorie, au même taux et à la même date que l'un
     // des essais : la clé (société, juridiction, taux, début) le refuse.
     let (s, r) = b
         .post(
@@ -857,6 +857,32 @@ async fn un_changement_refuse_laisse_l_ancien_taux_ouvert(pool: MySqlPool) {
     let (s, r) = b.changer(id, "8.70", "2031-01-01", version + 1).await;
     assert_eq!(s, 400, "chevauchement : {r}");
     assert_eq!(b.etat().await, avant, "chevauchement : rien n'est écrit");
+}
+
+/// Un taux désactivé se change aussi, comme par `PUT` puis `POST` : il est clos et
+/// reste désactivé, le nouveau taux est actif (`docs/api-external.md`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn changer_un_taux_desactive_le_laisse_desactive(pool: MySqlPool) {
+    let b = Banc::monter(pool).await;
+    let (id, version) = b.normal().await;
+    let r = b
+        .app
+        .client
+        .delete(b.app.url(&format!("/api/v1/vat-rates/{id}")))
+        .bearer_auth(&b.token)
+        .json(&serde_json::json!({ "version": version }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+
+    let (s, r) = b.changer(id, "8.50", "2030-01-01", version + 1).await;
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(r["closed"]["id"], id);
+    assert_eq!(r["closed"]["active"], false, "reste désactivé");
+    assert_eq!(r["closed"]["validTo"], "2030-01-01");
+    assert_eq!(r["created"]["active"], true);
+    assert_eq!(r["created"]["validFrom"], "2030-01-01");
 }
 
 /// Les droits : un comptable est refusé `403`, le taux d'une autre société est

@@ -3292,7 +3292,9 @@ sans fin, le nouveau taux de sa catégorie : tout ou rien. Réponse `201` :
 et mêmes refus que `PUT` puis `POST` (`400 VALIDATION_ERROR`, `404`,
 `409 OPTIMISTIC_LOCK_CONFLICT`, `409 VAT_RATE_FROZEN`, `409` si un taux de même valeur
 et de même début existe) ; un refus laisse l'ancien taux inchangé. L'appel rejoué avec
-la même `version` est refusé (`409`), sans doublon. Les routes existantes ne changent pas.
+la même `version` est refusé (`409`), sans doublon. Un taux désactivé se change aussi :
+il est clos et reste désactivé, le nouveau taux est actif dès `validFrom`. Les routes
+existantes ne changent pas.
 
 ¹ᶜ **Codes TVA** *(depuis la v0.27.0, [#394](https://github.com/guycorbaz/kesh/issues/394))*.
 Un code dit ce qu'est une opération pour le décompte de l'AFC ; le taux en
