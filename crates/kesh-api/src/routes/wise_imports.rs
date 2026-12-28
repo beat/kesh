@@ -82,6 +82,7 @@ use crate::routes::provider_imports::{
     TXID_COLUMN_MAX_CHARS, import_lines, load_balances, truncate_chars,
 };
 pub use crate::routes::provider_imports::{ImportWarning as FileWarning, WARNING_GAP};
+use crate::util::hors_du_fil;
 use crate::zip_read::{
     ZipRefusal, ZipRefusalReason, entry_name, extract_csv_entries, looks_like_zip,
 };
@@ -524,7 +525,9 @@ pub async fn create(
 
     let mut read: Vec<(String, WiseCsv)> = Vec::with_capacity(files.len());
     for file in &files {
-        let csv = parse_wise_csv(&file.bytes)
+        let octets = file.bytes.clone();
+        let csv = hors_du_fil("fichier Wise : analyse", move || parse_wise_csv(&octets))
+            .await?
             .map_err(|e| csv_error(&file.filename, file.archive.as_deref(), e))?;
         read.push((file.filename.clone(), csv));
     }

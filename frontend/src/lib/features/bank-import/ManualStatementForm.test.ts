@@ -17,12 +17,17 @@ vi.mock('./bank-import.api', () => ({
 	listBankImports: vi.fn(),
 }));
 
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({
+	listFiscalYears: vi.fn(async () => []),
+}));
+
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,
 }));
 
 import * as api from './bank-import.api';
+import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
 import ManualStatementForm from './ManualStatementForm.svelte';
 import type { ManualStatementPreviewResponse } from './bank-import.types';
 
@@ -882,5 +887,22 @@ describe('ManualStatementForm — compte de prestataire', () => {
 		const values = Array.from(c.querySelectorAll('select option')).map((o) => o.getAttribute('value'));
 		expect(values).toContain('3');
 		expect(values).not.toContain('9');
+	});
+});
+
+describe('ManualStatementForm — la période hors des exercices (#841)', () => {
+	it('se signale à la vérification, sans bloquer l’enregistrement ni relire la liste des relevés', async () => {
+		vi.mocked(listFiscalYears).mockResolvedValueOnce([
+			{ startDate: '2027-01-01', endDate: '2027-12-31' },
+		] as never);
+		mockApi.listBankImports.mockClear();
+		mockApi.previewManualStatement.mockResolvedValue(previewOk({}));
+		const { container: c } = render(ManualStatementForm, { props: { bankAccounts: ACCOUNTS } });
+		await fill(c);
+		expect(q(c, 'statement-notice-outside-years')).toBeNull();
+		await fireEvent.click(q(c, 'bank-import-manual-verify')!);
+		await vi.waitFor(() => expect(q(c, 'statement-notice-outside-years')).not.toBeNull());
+		expect((q(c, 'bank-import-manual-save') as HTMLButtonElement).disabled).toBe(false);
+		expect(mockApi.listBankImports).not.toHaveBeenCalled();
 	});
 });

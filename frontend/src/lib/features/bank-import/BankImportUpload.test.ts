@@ -17,6 +17,11 @@ const i18nMode = vi.hoisted(() => ({ keys: false }));
 vi.mock('./bank-import.api', () => ({
 	previewBankImport: vi.fn(),
 	createBankImport: vi.fn(),
+	listBankImports: vi.fn(async () => ({ items: [], total: 0, limit: 200, offset: 0 })),
+}));
+
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({
+	listFiscalYears: vi.fn(async () => []),
 }));
 
 vi.mock('./bank-profile.api', () => ({
@@ -34,6 +39,7 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 
 import * as api from './bank-import.api';
 import * as profileApi from './bank-profile.api';
+import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
 import BankImportUpload from './BankImportUpload.svelte';
 import BankImportList from './BankImportList.svelte';
 import type {
@@ -1128,5 +1134,33 @@ describe('BankImportUpload — nom trompeur (Story 120-7a, #2284)', () => {
 			warnings: { duplicateFile: { ...DUPLICATE_FILE.duplicateFile, existingFilename: NOM_TROMPEUR } },
 		});
 		expectNomLisible(get(c, 'warning-duplicate-file-existing-link').textContent);
+	});
+});
+
+describe('BankImportUpload — la période du relevé (#837, #841)', () => {
+	const saisi = { id: 77, sourceFormat: 'MANUAL', periodFrom: '2026-01-31', periodTo: '2026-02-28' };
+
+	it('signale une période déjà saisie à la main et des dates hors des exercices, sans bloquer la confirmation', async () => {
+		mockApi.listBankImports.mockResolvedValueOnce({ items: [saisi], total: 1, limit: 200, offset: 0 } as never);
+		vi.mocked(listFiscalYears).mockResolvedValueOnce([
+			{ startDate: '2027-01-01', endDate: '2027-12-31' },
+		] as never);
+		const { c } = await mount();
+		await previewWithA(c);
+		await vi.waitFor(() => get(c, 'statement-notice-manual-overlap'));
+		expect(mockApi.listBankImports.mock.lastCall?.[0], 'le compte choisi').toBe(1);
+		expect(get(c, 'statement-notice-manual-overlap').textContent).toContain('31.01.2026 → 28.02.2026');
+		get(c, 'statement-notice-outside-years');
+		expect(get<HTMLButtonElement>(c, 'bank-import-confirm').disabled).toBe(false);
+	});
+
+	it('un relevé sans ligne ne juge pas sa période', async () => {
+		mockApi.listBankImports.mockClear();
+		const { c } = await mount();
+		await chooseAccount(c, 1);
+		mockApi.previewBankImport.mockResolvedValueOnce({ ...previewResp(), transactions: [] });
+		await chooseFile(c);
+		expect(q(c, 'bank-import-preview')).not.toBeNull();
+		expect(mockApi.listBankImports).not.toHaveBeenCalled();
 	});
 });

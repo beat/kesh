@@ -683,6 +683,28 @@ describe('SupplierInvoiceForm — la date de facture (#853, AC-24 (b))', () => {
 		expect(without.queryByTestId('supplier-invoice-date-to-verify')).toBeNull();
 	});
 
+	it('une date qui suit de plus de sept jours l’import du document se signale, sans bloquer (#857)', async () => {
+		// Document importé le 15.10.2026 : la date du jour, confirmée ou saisie, est jugée.
+		const { container, getByTestId, queryByTestId, onSubmit } = renderForm({ document: qrDoc() });
+		expect(queryByTestId('supplier-invoice-date-after-import'), 'avis « à vérifier » d’abord').toBeNull();
+		await setDate(container, '2026-10-22');
+		expect(queryByTestId('supplier-invoice-date-after-import'), 'sept jours').toBeNull();
+		await setDate(container, '2026-10-23');
+		expect(getByTestId('supplier-invoice-date-after-import').textContent?.trim()).toBe(
+			'Cette date suit de plus de sept jours l’import du document (15.10.2026) : vérifiez-la sur le document.',
+		);
+		await selectSupplier(container, '1');
+		await fillLine(container, '100.00');
+		await fireEvent.click(getByTestId('supplier-invoice-submit'));
+		await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+	});
+
+	it('sans document, aucune date n’est jugée tardive (#857)', async () => {
+		const { container, queryByTestId } = renderForm({ document: null });
+		await setDate(container, '2999-01-01');
+		expect(queryByTestId('supplier-invoice-date-after-import')).toBeNull();
+	});
+
 	it('une date vide a son propre message, sous le champ, et rien ne part', async () => {
 		const { container, getByTestId, queryByTestId, onSubmit } = renderForm({ document: qrDoc() });
 		await selectSupplier(container, '1');

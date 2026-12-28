@@ -1,7 +1,7 @@
 //! Parseur CAMT.053 ISO 20022 (versions `.04` et `.08`).
 //!
 //! Le point d'entrée [`parse`] détecte la version via le namespace racine
-//! `<Document>` et délègue à [`v04::parse`] ou [`v08::parse`]. Les deux
+//! `<Document>` et délègue au sous-module `v04` ou `v08`. Les deux
 //! versions partagent la même logique de parsing (les sous-modules sont
 //! des wrappers minces autour de [`parse_with_version`]) — le delta v04 → v08
 //! au niveau des tags effectivement extraits par le parseur Kesh est
@@ -23,8 +23,10 @@
 //! sont injectées par `kesh-core::bank_imports::from_imported`. Le
 //! parseur reste ainsi publiable indépendamment (décision archi #7).
 
-pub mod v04;
-pub mod v08;
+// Privés : leur signature porte un type de quick-xml, dont une montée ne doit pas
+// changer l'API publique du crate (#820).
+mod v04;
+mod v08;
 
 use std::str::FromStr;
 

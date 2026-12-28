@@ -76,6 +76,7 @@
 		type ManualLineCell,
 		type ManualStatementInput,
 	} from './manual-statement';
+	import StatementPeriodNotices from './StatementPeriodNotices.svelte';
 	import { manualStatementReasonLabel } from './manual-statement-reason-label';
 	import { withoutProviders, type ProviderSource } from '$lib/features/bank-accounts/provider';
 
@@ -844,6 +845,10 @@
 						{i18nMsg('bank-import-manual-confirm-opening-gap', 'Enregistrer avec ce solde de départ')}
 					</label>
 				</div>
+			{/if}
+			{#if form.bankAccountId !== null}
+				<!-- Epic 125 (#841) — la période hors des exercices de la société. -->
+				<StatementPeriodNotices accountId={form.bankAccountId} from={form.periodFrom} to={form.periodTo} />
 			{/if}
 			{#if warnings.overlappingStatements.length > 0}
 				<p class="rounded border border-border bg-surface p-3 text-sm" data-testid="bank-import-manual-info-overlap">

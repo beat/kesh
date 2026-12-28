@@ -33,6 +33,7 @@
 	import { listBankProfiles } from './bank-profile.api';
 	import { readAllPages } from '$lib/shared/utils/read-all-pages';
 	import BankProfileSelector from './BankProfileSelector.svelte';
+	import StatementPeriodNotices from './StatementPeriodNotices.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isolateName } from '$lib/shared/utils/isolate-name';
@@ -554,6 +555,17 @@
 				<dt>{i18nMsg('bank-import-labels-transaction-count', 'Nombre de transactions')}</dt>
 				<dd data-testid="preview-tx-count">{preview.transactions.length}</dd>
 			</dl>
+
+			<!-- Epic 125 (#837, #841) — la période, déjà saisie à la main ou hors des exercices.
+			     Un relevé sans ligne ne porte pas toujours une vraie période (CSV). -->
+			{#if selectedAccountId !== null && preview.transactions.length > 0}
+				<StatementPeriodNotices
+					accountId={selectedAccountId}
+					from={preview.selectedStatement.periodFrom}
+					to={preview.selectedStatement.periodTo}
+					checkManual
+				/>
+			{/if}
 
 			<!-- Story 8-3 — panneau duplicate file -->
 			{#if preview.warnings.duplicateFile}

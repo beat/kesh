@@ -15,7 +15,8 @@ set -euo pipefail
 FOURNIE=${KESH_PDFIUM_TGZ:+$(realpath "$KESH_PDFIUM_TGZ")}
 cd "$(dirname "$0")/.."
 TESTS=(t17_texte_du_pdf_du_portail_propose_de_bout_en_bout t17b_la_piece_de_portail_des_e2e_se_lit
-  decode_spc_from_pdf_single_page t4_pdfium_scans_synthetiques)
+  decode_spc_from_pdf_single_page t4_pdfium_scans_synthetiques
+  t4_pdfium_page_de_3000_sur_1000_rendue_sans_deformation)
 # Un banc de mesure, joué à la main en `--release`.
 EXEMPTES=(banc_cout)
 

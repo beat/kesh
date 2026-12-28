@@ -2100,7 +2100,8 @@ const ATTENDU = {
 	// Réunion de l'Epic 124 (lots a, b, c, e, f, g, j) : les comptes des lots ci-dessus sont ceux de leur branche ;
 	// **6812**, relevé par la garde après la dernière fusion (« expected 6812 to be 6790 »).
 	// + 1 = **6813** — règle archivée, liste non relue.
-	sitesTotal: 6813,
+	// Story 125-3 : + 5, les avis de période d'un relevé et la date d'une facture après son import.
+	sitesTotal: 6818,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

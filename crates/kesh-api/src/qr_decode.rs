@@ -123,36 +123,31 @@ pub fn render_scale(width_pt: f32, height_pt: f32, max_dimension: u16) -> Option
     )
 }
 
+/// Échelle du **premier** rendu : 1,0 (72 dpi), ou moins pour une page plus grande
+/// que la borne, réduite dans les **mêmes** proportions (#860). Sans facteur
+/// d'échelle, `pdfium-render` ne réduirait que le côté trop grand, et le QR de la
+/// page deviendrait rectangulaire.
+pub(crate) fn echelle_du_premier_temps(width_pt: f32, height_pt: f32, max_dimension: u16) -> f32 {
+    render_scale(width_pt, height_pt, max_dimension).map_or(1.0, |s| s.min(1.0))
+}
+
 /// Échelle du second rendu **s'il apporte une image autre que le premier**
-/// (revue de code P1, E-3 ; C-v017-5-19) : `render_scale`, sauf quand le premier
-/// rendu a déjà donné cette image-là — chaque côté y étant ramené à
-/// `min(1, max_dimension / côté)` (`apply_to_page` de `pdfium-render`, qui ne
-/// garde pas les proportions sans facteur d'échelle), le second redonnerait
-/// exactement le premier quand ces deux facteurs égalent tous deux l'échelle du
-/// second temps (page plus grande que la borne dans les deux sens, aux mêmes
-/// proportions que la borne). Une page plus grande que la borne dans un seul sens,
-/// **déformée** au premier temps, garde son second rendu, sans déformation.
+/// (revue de code P1, E-3 ; C-v017-5-19) : `render_scale`, sauf quand elle ne
+/// dépasse pas 1 — le premier rendu a alors déjà cette échelle
+/// ([`echelle_du_premier_temps`]).
 pub(crate) fn echelle_du_second_temps(
     width_pt: f32,
     height_pt: f32,
     max_dimension: u16,
 ) -> Option<f32> {
-    let s = render_scale(width_pt, height_pt, max_dimension)?;
-    let borne = f32::from(max_dimension);
-    let premier_l = (borne / width_pt).min(1.0);
-    let premier_h = (borne / height_pt).min(1.0);
-    let identique = |a: f32| (a - s).abs() <= 1e-6 * s.max(1.0);
-    if identique(premier_l) && identique(premier_h) {
-        None
-    } else {
-        Some(s)
-    }
+    render_scale(width_pt, height_pt, max_dimension).filter(|s| *s > 1.0)
 }
 
 /// Les deux temps du rendu d'une page PDF (Story v017-5, #854, C-v017-5-2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Temps {
-    /// Le rendu d'avant la story : échelle 1,0 (72 dpi), bornes `max_dimension`.
+    /// Échelle 1,0 (72 dpi), ou celle de la borne `max_dimension` si la page la
+    /// dépasse ([`echelle_du_premier_temps`]).
     Premier,
     /// Le rendu à [`render_scale`], joué seulement si aucune page du document n'a
     /// livré de QR-facture au premier temps.
@@ -317,6 +312,26 @@ pub fn decode_spc_from_image_bytes(bytes: &[u8]) -> Result<Option<ScannedQrBill>
     first_spc(&decode_qr_from_image(&img))
 }
 
+/// La configuration du rendu d'une page à ce temps, sous la borne `max_dimension`
+/// (pixels par côté) ; `None` : rien à rendre au second temps.
+fn config_de_rendu(
+    width_pt: f32,
+    height_pt: f32,
+    max_dimension: u16,
+    temps: Temps,
+) -> Option<pdfium_render::prelude::PdfRenderConfig> {
+    let echelle = match temps {
+        Temps::Premier => echelle_du_premier_temps(width_pt, height_pt, max_dimension),
+        Temps::Second => echelle_du_second_temps(width_pt, height_pt, max_dimension)?,
+    };
+    Some(
+        pdfium_render::prelude::PdfRenderConfig::new()
+            .scale_page_by_factor(echelle)
+            .set_maximum_width(i32::from(max_dimension))
+            .set_maximum_height(i32::from(max_dimension)),
+    )
+}
+
 /// Décode un **PDF** en `ScannedQrBill` : rend chaque page (jusqu'au cap), tente
 /// chaque QR. `None` si aucune page ne porte de QR SPC.
 ///
@@ -356,33 +371,16 @@ pub(crate) fn decode_spc_from_pdf_bytes_observed(
         .load_pdf_from_byte_slice(bytes, None)
         .map_err(|e| DecodeError::PdfRender(format!("chargement PDF: {e}")))?;
 
-    // Premier temps : la configuration d'avant la story, inchangée (échelle 1,0,
-    // soit 72 dpi, bornes `max_dimension`).
-    let bornes = |c: PdfRenderConfig| {
-        c.set_maximum_width(cfg.max_dimension as i32)
-            .set_maximum_height(cfg.max_dimension as i32)
-    };
-
     let pages = document.pages();
     let page_count = pages.len() as usize;
     decode_pages(page_count, cfg.max_pages, |i, temps| {
         on_render(i, temps);
         let page = pages.get(i as u16).map_err(|e| e.to_string())?;
-        let config = match temps {
-            Temps::Premier => bornes(PdfRenderConfig::new()),
-            // Second temps : `render_scale`, sous les mêmes bornes ; pas d'image
-            // quand la page n'a pas de dimension exploitable, ni quand le premier
-            // rendu a déjà donné la même image (`echelle_du_second_temps`).
-            Temps::Second => {
-                match echelle_du_second_temps(
-                    page.width().value,
-                    page.height().value,
-                    cfg.max_dimension,
-                ) {
-                    Some(s) => bornes(PdfRenderConfig::new().scale_page_by_factor(s)),
-                    None => return Ok(None),
-                }
-            }
+        // Pas d'image au second temps quand la page n'a pas de dimension exploitable,
+        // ni quand le premier rendu a déjà donné la même.
+        let (largeur, hauteur) = (page.width().value, page.height().value);
+        let Some(config) = config_de_rendu(largeur, hauteur, cfg.max_dimension, temps) else {
+            return Ok(None);
         };
         page.render_with_config(&config)
             .map(|bitmap| Some(bitmap.as_image()))
@@ -884,12 +882,49 @@ mod tests {
         assert_eq!(echelle_du_second_temps(3000.0, 3000.0, 2000), None);
     }
 
+    /// #860 — une page plus grande que la borne garde ses proportions dès le premier
+    /// rendu ; le second redonnerait la même image.
     #[test]
-    fn second_temps_page_deformee_au_premier_rendu_garde_son_rendu() {
-        // 2500 × 1000 pt : le premier rendu ramène la largeur seule (0,8) et laisse la
-        // hauteur à 1,0 — image déformée ; le second la rend à 0,8 dans les deux sens.
-        let s = echelle_du_second_temps(2500.0, 1000.0, 2000).expect("second rendu utile");
-        assert!(proche(s, 0.8), "échelle {s}");
+    fn premier_temps_page_plus_grande_que_la_borne_garde_ses_proportions() {
+        for (l, h, attendue) in [
+            (3000.0, 1000.0, 2.0 / 3.0),
+            (2500.0, 1000.0, 0.8),
+            (4000.0, 3000.0, 0.5),
+        ] {
+            let s = echelle_du_premier_temps(l, h, 2000);
+            assert!(proche(s, attendue), "{l} × {h} : échelle {s}");
+            assert_eq!(echelle_du_second_temps(l, h, 2000), None, "{l} × {h}");
+        }
+    }
+
+    #[test]
+    fn premier_temps_page_sous_la_borne_a_72_dpi() {
+        assert_eq!(echelle_du_premier_temps(595.276, 841.89, 2000), 1.0);
+        // Sans dimension exploitable : l'échelle 1,0, comme avant.
+        assert_eq!(echelle_du_premier_temps(0.0, 841.89, 2000), 1.0);
+    }
+
+    /// #860 — la même règle, vue sur l'image que pdfium rend.
+    #[test]
+    #[ignore = "nécessite libpdfium.so (LD_LIBRARY_PATH vers la release épinglée)"]
+    fn t4_pdfium_page_de_3000_sur_1000_rendue_sans_deformation() {
+        use pdfium_render::prelude::*;
+        let point = 25.4 / 72.0;
+        let (doc, _, _) = printpdf::PdfDocument::new(
+            "Grande page",
+            printpdf::Mm(3000.0 * point),
+            printpdf::Mm(1000.0 * point),
+            "1",
+        );
+        let octets = doc.save_to_bytes().unwrap();
+        let _g = PDFIUM_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let pdfium = Pdfium::default();
+        let doc = pdfium.load_pdf_from_byte_slice(&octets, None).unwrap();
+        let page = doc.pages().get(0).expect("page 0");
+        let (l, h) = (page.width().value, page.height().value);
+        let config = config_de_rendu(l, h, 2000, Temps::Premier).expect("premier rendu");
+        let image = page.render_with_config(&config).expect("rendu");
+        assert_eq!((image.width(), image.height()), (2000, 667));
     }
 
     #[test]
@@ -898,13 +933,6 @@ mod tests {
         // premier n'a rien réduit ; le second redonnerait la même image.
         assert_eq!(render_scale(2000.0, 1000.0, 2000), Some(1.0));
         assert_eq!(echelle_du_second_temps(2000.0, 1000.0, 2000), None);
-    }
-
-    #[test]
-    fn second_temps_page_de_4000_sur_3000_garde_son_rendu() {
-        // Témoin (#864, P2-1) : 0,5 et 0,667 au premier rendu, image déformée ; 0,5 au second.
-        let s = echelle_du_second_temps(4000.0, 3000.0, 2000).expect("second rendu utile");
-        assert!(proche(s, 0.5), "échelle {s}");
     }
 
     #[test]
