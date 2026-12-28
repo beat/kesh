@@ -1835,5 +1835,18 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 			await fireEvent.click(r.getByTestId('group-cancel'));
 			expect(cb.onSuccess).toHaveBeenCalledTimes(1);
 		});
+
+		it('délai dépassé, puis facture retirée : la fermeture fait tout de même relire la liste (mutation : issue inconnue non retenue)', async () => {
+			mockInvoice.getInvoice.mockResolvedValueOnce({ amountDue: '100.00', version: 3 } as never);
+			mockInvoice.settleInvoice.mockRejectedValue({ status: 0, code: 'TIMEOUT', message: 'délai' });
+			const { r, cb } = await client('99.60');
+			await waitFor(() => expect(submit(r).disabled).toBe(false));
+			await fireEvent.click(submit(r));
+			await r.findByTestId('group-loss-outcome');
+			await fireEvent.click(r.getByTestId('group-remove'));
+			await waitFor(() => expect(r.queryByTestId('group-loss-outcome')).toBeNull());
+			await fireEvent.click(r.getByTestId('group-cancel'));
+			expect(cb.onStale).toHaveBeenCalledTimes(1);
+		});
 	});
 });

@@ -61,6 +61,9 @@
 		onPostingChange
 	}: Props = $props();
 
+	/** La réévaluation part : quitter le panneau perdrait son refus. */
+	let posting = $state(false);
+
 	function severityClass(c: ClosingCheck): string {
 		if (c.status === 'ok') return 'text-success';
 		switch (c.severity) {
@@ -339,7 +342,8 @@
 									{#if onCreateFiscalYear}
 										<button
 											type="button"
-											class="text-xs text-primary underline"
+											class="text-xs text-primary underline disabled:opacity-50"
+											disabled={posting}
 											data-testid="fiscal-year-checks-link-{check.code}"
 											onclick={onCreateFiscalYear}
 										>
@@ -412,7 +416,10 @@
 											mode="notice"
 											onPosted={() => onChecksChanged?.()}
 											onRatesFetched={() => onChecksChanged?.()}
-											{onPostingChange}
+											onPostingChange={(v) => {
+												posting = v;
+												onPostingChange?.(v);
+											}}
 										/>
 									</div>
 								{/if}

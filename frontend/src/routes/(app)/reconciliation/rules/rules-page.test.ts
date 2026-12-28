@@ -139,6 +139,11 @@ describe('page des règles — règle changée entre-temps, réponse perdue (#13
 			echouer(perdue);
 			expect((await r.findByTestId('rules-page-error')).textContent).toBe('Connexion perdue.');
 			expect(bouton().disabled).toBe(true);
+			// L'issue est dite : *Réessayer* relit, et *Modifier* revient.
+			listRulesMock.mockResolvedValueOnce({ items: [regle(4)] });
+			await fireEvent.click(r.getByTestId('rules-retry'));
+			await waitFor(() => expect(bouton().disabled).toBe(false));
+			expect(r.queryByTestId('rules-page-error')).toBeNull();
 		}
 	});
 });

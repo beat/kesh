@@ -25,6 +25,7 @@
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { fetchRates } from '$lib/features/exchange-rates/exchange-rates.api';
 	import { fetchFailureText } from '$lib/features/exchange-rates/exchange-rates-labels';
 	import { formatRate } from '$lib/features/exchange-rates/exchange-rates-grid';
@@ -200,6 +201,8 @@
 		postError = '';
 		try {
 			const r = await postRevaluation(fiscalYearId, postRequest(preview, inputs, selected));
+			// La réponse est là : la fenêtre n'attend pas la relecture de l'aperçu.
+			signaler?.(false);
 			posted = r.entryIds;
 			// Story 56-4 (AC-8) — la réévaluation passée fait tomber la garde : la saisie est enregistrée,
 			// et la garde tombe même si la relecture qui suit échoue. Les deux modes relisent ensuite :
@@ -210,10 +213,22 @@
 			onPosted?.(r.entryIds);
 			await load();
 		} catch (err) {
-			postError = errorMessageOf(err);
+			signaler?.(false);
+			if (isSettlementOutcomeUnknown(err)) {
+				// Les écritures ont pu passer : le dire, et relire l'aperçu en gardant la saisie.
+				const doute = i18nMsg(
+					'common-create-unknown-outcome',
+					'Kesh n’a pas confirmé l’enregistrement : il a peut-être abouti. Attendez une minute, rechargez la page et vérifiez la liste avant de recommencer.',
+				);
+				postError = doute;
+				await reread();
+				// Une relecture échouée pose son propre message : le doute prime.
+				postError = doute;
+			} else {
+				postError = errorMessageOf(err);
+			}
 		} finally {
 			posting = false;
-			signaler?.(false);
 		}
 	}
 

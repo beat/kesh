@@ -10,6 +10,7 @@
 	// fx-filtre-comptes : exempté — passe les comptes à `RuleFormModal`, qui les propose
 	// tous (la devise se juge à l'application de la règle), et à `RulesList` (libellés).
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
+	import { Button } from '$lib/components/ui/button';
 	import RulesList from '$lib/features/reconciliation/rules/RulesList.svelte';
 	import RuleFormModal from '$lib/features/reconciliation/rules/RuleFormModal.svelte';
 	import { listRules } from '$lib/features/reconciliation/rules/rules.api';
@@ -95,7 +96,12 @@
 	</header>
 
 	{#if loadError}
-		<p class="text-error" data-testid="rules-page-error">{loadError}</p>
+		<div class="flex items-center gap-3">
+			<p class="text-error" data-testid="rules-page-error">{loadError}</p>
+			<Button variant="outline" size="sm" onclick={loadAll} data-testid="rules-retry">
+				{i18nMsg('reconciliation-retry', 'Réessayer')}
+			</Button>
+		</div>
 	{/if}
 
 	{#if showForm}

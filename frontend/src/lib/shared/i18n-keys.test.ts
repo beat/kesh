@@ -2077,7 +2077,8 @@ const ATTENDU = {
 	// Story 123-7 : + 7 = **6767**, relevé par la garde — facture non relue (× 2, #644), rappel non tenté (#2275), clé
 	// créée sans réponse (× 2, #1360, #1372), enregistrement sans réponse (× 2, #1372).
 	// Relecture P1 de la 123-7 : + 1, la marche à suivre d'une règle périmée (#1373) = **6768**.
-	sitesTotal: 6768,
+	// Passe finale de la 123-7 : + 2, *Réessayer* des règles, et l'issue inconnue d'une réévaluation = **6770**.
+	sitesTotal: 6770,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

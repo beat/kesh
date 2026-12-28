@@ -825,6 +825,8 @@
 				return;
 			}
 			lossOutcome = out;
+			// Retirer la facture efface cet avis : la fermeture relit la liste tout de même.
+			if (out.status === 'unconfirmed') issueInconnue = true;
 		} finally {
 			if (session.isCurrent(mySession)) submitting = false;
 		}

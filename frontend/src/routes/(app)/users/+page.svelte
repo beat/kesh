@@ -172,7 +172,6 @@
 				i18nMsg('users-toast-created', 'Utilisateur « { $username } » créé.', { username: createUsername.trim() }),
 			);
 			createOpen = false;
-			await loadUsers();
 		} catch (err) {
 			if (isApiError(err)) {
 				if (err.code === 'RESOURCE_CONFLICT') {
@@ -183,9 +182,12 @@
 			} else {
 				createError = i18nMsg('error-unexpected', 'Erreur inattendue.');
 			}
+			return;
 		} finally {
 			createSubmitting = false;
 		}
+		// Hors du `try` : la fenêtre rouverte pendant cette relecture n'est pas retenue.
+		await loadUsers();
 	}
 
 	// --- Edit ---

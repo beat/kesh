@@ -74,7 +74,7 @@ Tests : `api-keys-page.test.ts`, `McpKeysSection.test.ts`, `ContactPersonsManage
 
 ### #1373 — une version périmée bouclait en refus
 
-Écrans lus : plan comptable, articles, projets, exercices, profils, taux de TVA, niveaux de rappel, modèles d'e-mail, réglages de facturation. Deux gardaient la version périmée : les **règles d'affectation** et *Désactiver* un **taux de TVA** (vu à la relecture P1 ; la liste se relit et la confirmation se ferme, aussi sur une réponse perdue, qui se dit « Kesh n'a pas confirmé » et non « a échoué »). La liste se relit après un conflit ou une réponse perdue, et reste affichée avec son message pendant la relecture ; *Annuler* une modification relit aussi. La fenêtre d'une règle garde la saisie et dit comment reprendre : noter, *Annuler*, rouvrir ; *Modifier* reste grisé jusqu'à la liste relue, et tant que la relecture a échoué. Tests : `rules-page.test.ts`, `RuleFormModal.test.ts`, `vat-rates-page.test.ts`.
+Écrans lus : plan comptable, articles, projets, exercices, profils, taux de TVA, niveaux de rappel, modèles d'e-mail, réglages de facturation. Deux gardaient la version périmée : les **règles d'affectation** et *Désactiver* un **taux de TVA** (vu à la relecture P1 ; la liste se relit et la confirmation se ferme, aussi sur une réponse perdue, qui se dit « Kesh n'a pas confirmé » et non « a échoué »). La liste se relit après un conflit ou une réponse perdue, et reste affichée avec son message pendant la relecture ; *Annuler* une modification relit aussi. La fenêtre d'une règle garde la saisie et dit comment reprendre : noter, *Annuler*, rouvrir ; *Modifier* reste grisé jusqu'à la liste relue, et tant que la relecture a échoué ; *Réessayer* la relance. Tests : `rules-page.test.ts`, `RuleFormModal.test.ts`, `vat-rates-page.test.ts`.
 
 ### #1834 — sortie du lot
 
@@ -93,7 +93,7 @@ Classement de la relecture P1, chaque fenêtre lue :
 
 `SettleInvoiceDialog` touche l'argent mais reste telle quelle : la story 119-3 permet exprès dans l'échéancier, d'y fermer par Échap et d'ouvrir une autre facture pendant l'envoi. Sur la fiche d'une facture, dont cette story ne parle pas, rien ne se perd non plus : le refus se notifie, et l'issue inconnue laisse un avis sur la page.
 
-*Réévaluer les devises* passe des écritures, et son refus se lit dans `RevaluationPanel`. Le panneau signale maintenant l'envoi à la fenêtre qui le porte (`onPostingChange`) : celle des exercices, et *Préparer la clôture*, où le même panneau paraît dans l'avis des comptes non réévalués.
+*Réévaluer les devises* passe des écritures, et son refus se lit dans `RevaluationPanel`. Le panneau signale maintenant l'envoi à la fenêtre qui le porte (`onPostingChange`) : celle des exercices, et *Préparer la clôture*, où le même panneau paraît dans l'avis des comptes non réévalués et où « Créer l'exercice suivant » est grisé pendant l'envoi. La fenêtre se libère dès la réponse, sans attendre la relecture de l'aperçu. Sans réponse sûre, le panneau dit que l'enregistrement a peut-être abouti et relit l'aperçu, cours saisis gardés.
 
 Le test des modèles d'e-mail qui fermait la fenêtre par Échap pendant la restauration change de niveau sans la fermer : la protection qu'il prouve reste.
 
@@ -118,6 +118,8 @@ Autres fenêtres, puis passe ciblée (deux commits) :
 - **avant**, passe ciblée, autres fenêtres corrigées : 134 fichiers, 12 rouges, 2773 verts. Onze sont les tests neufs, chacun sur le défaut visé ; le douzième fermait la restauration d'un modèle par Échap, geste désormais retenu : il est adapté ;
 - **après** : 134 fichiers, 2784 verts, 1 rouge, le numéro de ligne d'un libellé de taux dans `i18n-keys.test.ts`, porté de 70 à 71 ; ce fichier rejoué seul, vert ; `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert.
 
+Passe finale : 21 fichiers ; **avant**, 8 tests rouges, 368 verts ; **après**, 376 verts ; `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert.
+
 Pas d'E2E ni de Rust joués. La spec `invoice-dialog-reopen.spec.ts` ferme *Refiger* après le refus : elle reste valable à la lecture. Captures à prendre à l'intégration : compte-rendu d'un lot avec un échec et une facture non tentée ; avis d'une clé d'API, d'une clé MCP, d'une personne et d'un niveau créés sans réponse.
 
 ## Notes de version
@@ -137,4 +139,6 @@ Pas d'E2E ni de Rust joués. La spec `invoice-dialog-reopen.spec.ts` ferme *Refi
 
 - Relecture P1 (indépendante) : 0 CRITICAL, 0 HIGH, 6 MEDIUM, 6 LOW, tous vérifiés au code et corrigés en un lot.
 - Autres fenêtres du même symptôme, dans un commit à part.
-- Passe ciblée sur la relecture P1 : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 7 LOW. Sept points corrigés, avec leurs tests ; la limite du délai (L5) est écrite ci-dessus, le lot 3A la lève. Une dernière passe courte doit suivre.
+- Passe ciblée sur la relecture P1 : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 7 LOW. Sept points corrigés, avec leurs tests ; la limite du délai (L5) est écrite ci-dessus, le lot 3A la lève.
+- Passe finale : 0 CRITICAL, 0 HIGH, 1 MEDIUM (une consigne du manuel), 6 LOW, corrigés en un commit avec leurs tests.
+- À revoir à la réunion avec le lot 3A : « n'est pas bornée à 30 s », au manuel de la réconciliation (*La perte sur débiteur*).

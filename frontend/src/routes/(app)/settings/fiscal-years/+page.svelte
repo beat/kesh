@@ -239,7 +239,6 @@
 			});
 			notifySuccess(msg('fiscal-year-created', 'Exercice créé'));
 			createOpen = false;
-			await loadFiscalYears();
 		} catch (err) {
 			// Code Review Pass 1 F12 — afficher l'erreur uniquement inline dans
 			// le formulaire (qui reste ouvert pour correction). Pas de toast en
@@ -251,9 +250,12 @@
 				createError = msg('error-unexpected', 'Erreur inattendue.');
 				notifyError(createError);
 			}
+			return;
 		} finally {
 			createSubmitting = false;
 		}
+		// Hors du `try` : la fenêtre rouverte pendant cette relecture n'est pas retenue.
+		await loadFiscalYears();
 	}
 
 	// --- Rename ---
