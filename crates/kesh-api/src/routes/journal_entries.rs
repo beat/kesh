@@ -1112,7 +1112,9 @@ fn parse_decimal(line: usize, champ: &str, s: &str) -> Result<Decimal, AppError>
 /// - ligne en devise : `amount` requis ; un `debit`, `credit` ou `chf` négatif
 ///   → `EntryNegativeAmount` avant tout calcul ; un seul de `debit`/`credit`
 ///   fourni vaut l'autre à 0 ; `chf` et `debit`/`credit` fournis doivent
-///   s'égaler (`FX_AMOUNT_MISMATCH`) ; sans `rate`, le cours se déduit du CHF
+///   s'égaler (`FX_AMOUNT_MISMATCH`) ; `debit` et `credit` tous deux nuls (ou
+///   l'un nul et l'autre absent) avec `side` valent des colonnes absentes, le
+///   CHF est calculé (#1311) ; sans `rate`, le cours se déduit du CHF
 ///   de référence (`rate_from_chf`, marqueur `rate_derived`) — ni cours ni CHF
 ///   → 400 ; sans `debit`/`credit`, `side` est requis et reçoit le CHF (fourni,
 ///   ou `round(montant × cours, 2)`) ; avec, `side` doit désigner la seule
@@ -1183,6 +1185,17 @@ pub(crate) fn parse_line_amounts(
     {
         return Err(map_core_error(CoreError::EntryNegativeAmount));
     }
+    // Des colonnes à 0 avec un `side` ne portent aucun CHF : elles valent des
+    // colonnes absentes (#1311). Sans `side`, rien ne dirait où poser le CHF :
+    // la ligne garde son refus.
+    let (debit, credit) = if side.is_some()
+        && debit.unwrap_or_default().is_zero()
+        && credit.unwrap_or_default().is_zero()
+    {
+        (None, None)
+    } else {
+        (debit, credit)
+    };
     let fournis = debit.is_some() || credit.is_some();
     // Somme vérifiée : deux montants proches de la borne de `Decimal` ne
     // doivent pas faire paniquer le handler (revue de code P2).

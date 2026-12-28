@@ -254,6 +254,65 @@ async fn chf_sans_cours_possible_le_message_demande_le_cours(pool: MySqlPool) {
     assert!(message(&b).contains("saisissez le cours"), "{b}");
 }
 
+/// #1311 — `debit` et `credit` à 0 avec un `side` : le CHF est calculé, à
+/// l'ouverture, au complément et à la saisie d'une écriture.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn colonnes_a_zero_avec_un_cote_le_chf_est_calcule(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let ligne = |cote: &str| {
+        json!({ "accountId": ctx.usd, "debit": "0", "credit": "0",
+                "foreign": { "amount": "100", "rate": "0.9", "side": cote } })
+    };
+    let ouverture = json!({ "lines": [
+        ligne("debit"),
+        { "accountId": ctx.s.accounts["2000"], "debit": "0", "credit": "90.00" },
+    ]});
+    let (st, b) = envoyer(&ctx, "/api/v1/opening-balances", &ouverture).await;
+    assert_eq!(st, 201, "{b}");
+    assert_eq!(b["lines"][0]["debit"], "90.0000", "{b}");
+
+    let usd2 = compte(&pool, ctx.s.company_id, "1023", "Asset", Some("USD"), None).await;
+    let mut l = ligne("credit");
+    l["accountId"] = json!(usd2);
+    let (st, b) = envoyer(
+        &ctx,
+        "/api/v1/opening-balances/complete",
+        &json!({ "lines": [l] }),
+    )
+    .await;
+    assert_eq!(st, 201, "{b}");
+    assert_eq!(b["lines"][0]["credit"], "90.0000", "{b}");
+
+    let (st, b) = ecriture(&ctx, ligne("debit"), "90.00").await;
+    assert_eq!(st, 201, "{b}");
+    assert_eq!(b["lines"][0]["debit"], "90.0000", "{b}");
+}
+
+/// #1311 — sans `side`, rien ne dit où poser le CHF : la ligne reste refusée.
+/// Un côté contraire à une colonne remplie l'est toujours aussi.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn colonnes_a_zero_sans_cote_restent_refusees(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    for (ligne, attendu) in [
+        (
+            json!({ "debit": "0", "credit": "0", "foreign": { "amount": "100", "rate": "0.9" } }),
+            "FX_AMOUNT_MISMATCH",
+        ),
+        (
+            json!({ "debit": "90", "credit": "0",
+                    "foreign": { "amount": "100", "rate": "0.9", "side": "credit" } }),
+            "VALIDATION_ERROR",
+        ),
+        (
+            json!({ "debit": "0", "credit": "0", "foreign": { "amount": "100", "side": "debit" } }),
+            "VALIDATION_ERROR",
+        ),
+    ] {
+        let (st, b) = ecriture(&ctx, ligne.clone(), "90.00").await;
+        assert_eq!((st, code(&b)), (400, attendu), "{ligne} : {b}");
+    }
+}
+
 /// #1281 — comptes de change propres sans devise, à la création : le message
 /// parle du compte, non du mode, que la société a déjà ; code et `details`
 /// inchangés. Une société mono-devise garde le message du mode.
