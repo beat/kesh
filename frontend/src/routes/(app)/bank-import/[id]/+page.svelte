@@ -60,6 +60,10 @@
 	}
 
 	let detail = $state<BankImportDetailResponse | null>(null);
+	/** #1624 — une ligne d'un paiement par carte Wise (`CARD-…`, ses frais `FEE-CARD-…`). */
+	let cancelsWiseCard = $derived(
+		/^(FEE-)?CARD-/.test(detail?.transactions.find((t) => t.id === cancelTxId)?.transactionId ?? ''),
+	);
 	let errorMessage = $state<string | null>(null);
 	let loading = $state(true);
 
@@ -218,6 +222,7 @@
 	<CancelReconciliationDialog
 		bankTransactionId={cancelTxId}
 		open={cancelTxId !== null}
+		wiseCard={cancelsWiseCard}
 		onClose={() => (cancelTxId = null)}
 		onSuccess={(result) => {
 			cancelTxId = null;
