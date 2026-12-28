@@ -3138,7 +3138,17 @@ version, et `details.settings` nomme les réglages : `receivable`, `revenue`,
 qui archive un tel compte : la requête aboutissait auparavant. Ordre des refus :
 sous-comptes actifs, désignation, version. `PUT /company/invoice-settings` ne
 refuse plus un compte archivé reconduit à l'identique ; choisir un compte archivé
-reste refusé.
+reste refusé (`400 VALIDATION_ERROR` ; `400 INACTIVE_OR_INVALID_ACCOUNTS` si
+l'archivage survient pendant l'enregistrement, *(depuis la prochaine release
+planifiée)*).
+
+**Archiver un compte déjà archivé n'écrit rien** *(depuis la prochaine release
+planifiée)*. La version est alors jugée la première : à la version courante, `PUT
+/accounts/{id}/archive` rend `200` et le compte tel quel, sans hausse de `version`
+ni nouvelle entrée d'audit, sans demander `confirmDesignated` ; à une version
+périmée, `409 OPTIMISTIC_LOCK_CONFLICT`. ⚠️ **Changement** : chaque appel
+augmentait la version et ajoutait une entrée `account.archived`, et un compte
+désigné rendait `409 ACCOUNT_DESIGNATED_IN_SETTINGS`.
 
 **Ranger un compte sous un autre après sa création** *(depuis la
 v0.19.1 ; changement additif)*. `PUT /accounts/{id}` accepte `parentId`, à

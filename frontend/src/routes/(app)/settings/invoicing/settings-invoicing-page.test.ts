@@ -53,8 +53,13 @@ vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
 
 // Story 56-4 (AC-9) — l'icône « Grand livre » des comptes de TVA (exercice du jour) et la garde des
 // modifications non enregistrées (`beforeNavigate` capturé).
-const fy = vi.hoisted(() => ({ years: [] as unknown[] }));
-vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: async () => fy.years }));
+const fy = vi.hoisted(() => ({ years: [] as unknown[], failed: false }));
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ 
+	listFiscalYears: async () => {
+		if (fy.failed) throw new Error('réseau');
+		return fy.years;
+	},
+}));
 const nav = vi.hoisted(() => ({ before: [] as Array<(n: unknown) => void> }));
 vi.mock('$app/navigation', () => ({
 	beforeNavigate: (fn: (n: unknown) => void) => nav.before.push(fn),
@@ -1094,6 +1099,17 @@ describe('avis d’un format de numérotation', () => {
 		expect((await findByTestId('settings-credit-note-format-warning')).textContent).toContain('à chaque exercice');
 		await fireEvent.submit(container.querySelector('form')!);
 		await waitFor(() => expect(updateInvoiceSettingsMock).toHaveBeenCalledTimes(1));
+	});
+
+	it('exercices illisibles : l’écran le dit', async () => {
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		fy.failed = true;
+		getInvoiceSettingsMock.mockResolvedValue(settings({}));
+		fetchAccountsMock.mockResolvedValue([]);
+		listBankAccountsMock.mockResolvedValue([]);
+		const { findByTestId } = render(Page);
+		expect(await findByTestId('settings-format-years-unknown')).toBeTruthy();
+		fy.failed = false;
 	});
 
 	it('{FY} et un exercice au nom trop long : l’exercice est nommé', async () => {

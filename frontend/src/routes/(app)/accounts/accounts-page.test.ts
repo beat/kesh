@@ -71,8 +71,11 @@ vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: (date?: 
 vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({ getVatSettings: () => vat.settings() }));
 
 // #939, #1047 — les emplois du compte à l'archivage, les réglages au changement de type.
-const emplois = vi.hoisted(() => ({ load: vi.fn(), settings: vi.fn() }));
-vi.mock('$lib/features/accounts/account-usages', () => ({ loadAccountUsages: (a: unknown) => emplois.load(a) }));
+const emplois = vi.hoisted(() => ({
+	load: vi.fn(async (): Promise<unknown> => ({ bankAccounts: [], rules: [], products: [], incomplete: false })),
+	settings: vi.fn(),
+}));
+vi.mock('$lib/features/accounts/account-usages', () => ({ loadAccountUsages: () => emplois.load() }));
 vi.mock('$lib/features/invoices/invoices.api', () => ({ getInvoiceSettings: () => emplois.settings() }));
 
 import Page from './+page.svelte';
@@ -1068,6 +1071,15 @@ describe('archivage — emplois du compte hors des paramètres', () => {
 		expect(screen.queryByTestId('account-archive-usages-incomplete')).toBeNull();
 	});
 
+	it('pendant la recherche, une ligne le dit ; elle part avec la réponse', async () => {
+		let finir: (u: typeof aucun) => void = () => {};
+		emplois.load.mockReturnValue(new Promise((r) => (finir = r)));
+		await open();
+		expect(await screen.findByTestId('account-archive-usages-loading')).toBeTruthy();
+		finir(aucun);
+		await waitFor(() => expect(screen.queryByTestId('account-archive-usages-loading')).toBeNull());
+	});
+
 	it('une lecture en échec se dit', async () => {
 		emplois.load.mockResolvedValue({ ...aucun, incomplete: true });
 		await open();
@@ -1090,5 +1102,11 @@ describe('archivage — emplois du compte hors des paramètres', () => {
 		await waitFor(() =>
 			expect(document.activeElement).toBe(screen.getByTestId('account-archive-dialog-cancel')),
 		);
+		// Le second clic d'un double clic tombe sur le bouton qui a pris la place d'*Archiver*.
+		archiveAccountMock.mockResolvedValueOnce(account({ active: false }));
+		await fireEvent.click(screen.getByTestId('account-archive-dialog-anyway'), { detail: 2 });
+		expect(archiveAccountMock).toHaveBeenCalledTimes(1);
+		await fireEvent.click(screen.getByTestId('account-archive-dialog-anyway'), { detail: 1 });
+		await waitFor(() => expect(archiveAccountMock).toHaveBeenCalledTimes(2));
 	});
 });

@@ -23,7 +23,8 @@ const PRODUCTS_PAGE = 100;
 const RULES_PAGE = 200;
 
 async function bankAccountsUsing(id: number): Promise<string[]> {
-	return (await listBankAccounts())
+	// Les comptes clos aussi : un compte clos se rouvre.
+	return (await listBankAccounts(false, true))
 		.filter((b) =>
 			[
 				b.journalAccountId,
@@ -55,13 +56,13 @@ async function productsUsing(id: number): Promise<string[]> {
 
 /** Lit les emplois du compte ; une lecture qui échoue n'efface pas ce que les autres ont trouvé. */
 export async function loadAccountUsages(
-	account: Pick<AccountResponse, 'id' | 'accountType'>,
+	account: Pick<AccountResponse, 'id'>,
 ): Promise<AccountUsages> {
 	const [bankAccounts, rules, products] = await Promise.allSettled([
 		bankAccountsUsing(account.id),
 		rulesUsing(account.id),
-		// Le compte d'un article est un compte de produit : inutile de lire le catalogue pour un autre.
-		account.accountType === 'Revenue' ? productsUsing(account.id) : Promise.resolve([]),
+		// Quel que soit le type : un compte de produit a pu en changer sans quitter ses articles.
+		productsUsing(account.id),
 	]);
 	const names = (r: PromiseSettledResult<string[]>) => (r.status === 'fulfilled' ? r.value : []);
 	return {

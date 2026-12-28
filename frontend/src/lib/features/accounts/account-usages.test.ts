@@ -2,7 +2,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({ banks: vi.fn(), rules: vi.fn(), products: vi.fn() }));
-vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({ listBankAccounts: () => api.banks() }));
+vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
+	listBankAccounts: (archived: boolean, closed: boolean) => api.banks(archived, closed),
+}));
 vi.mock('$lib/features/reconciliation/rules/rules.api', () => ({
 	listRules: (page: number, perPage: number, active: boolean) => api.rules(page, perPage, active),
 }));
@@ -21,7 +23,7 @@ const bank = (bankName: string, o: object = {}) => ({
 	stripe: null,
 	...o,
 });
-const revenue = { id: 7, accountType: 'Revenue' } as const;
+const compte = { id: 7 };
 
 beforeEach(() => {
 	api.banks.mockReset().mockResolvedValue([]);
@@ -50,30 +52,30 @@ describe('loadAccountUsages', () => {
 			],
 			total: 2,
 		});
-		expect(await loadAccountUsages(revenue)).toEqual({
+		expect(await loadAccountUsages(compte)).toEqual({
 			bankAccounts: ['Banque A', 'PayPal'],
 			rules: ['Loyer'],
 			products: ['Conseil'],
 			incomplete: false,
 		});
 		expect(api.rules).toHaveBeenCalledWith(1, 200, true);
+		// Un compte clos se rouvre : il est lu ; un compte archivé, non.
+		expect(api.banks).toHaveBeenCalledWith(false, true);
 	});
 
-	it('le catalogue se lit page par page, et seulement pour un compte de produit', async () => {
+	it('le catalogue se lit page par page, même pour un compte devenu charge', async () => {
 		api.products.mockImplementation(async ({ offset }: { offset: number }) => ({
 			items: [{ name: `P${offset}`, defaultRevenueAccountId: 7 }],
 			total: 150,
 		}));
-		expect((await loadAccountUsages(revenue)).products).toEqual(['P0', 'P100']);
-		api.products.mockClear();
-		await loadAccountUsages({ id: 7, accountType: 'Expense' });
-		expect(api.products).not.toHaveBeenCalled();
+		const devenuCharge = { id: 7, accountType: 'Expense' };
+		expect((await loadAccountUsages(devenuCharge)).products).toEqual(['P0', 'P100']);
 	});
 
 	it('une lecture en échec : les autres restent, et la liste se dit incomplète', async () => {
 		api.banks.mockResolvedValue([bank('Banque A', { journalAccountId: 7 })]);
 		api.rules.mockRejectedValue(new Error('réseau'));
-		expect(await loadAccountUsages(revenue)).toEqual({
+		expect(await loadAccountUsages(compte)).toEqual({
 			bankAccounts: ['Banque A'],
 			rules: [],
 			products: [],

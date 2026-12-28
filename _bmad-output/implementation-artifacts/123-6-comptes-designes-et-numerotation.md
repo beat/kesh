@@ -2,7 +2,7 @@
 
 Status: review
 
-*Lot de défauts P3 et P4, parti de `fb5b2a22a`. Huit issues lues au code avant toute correction. Ni migration, ni route, ni champ, ni code d'erreur neufs. Règle suivie : avertir, jamais bloquer ; un format de numérotation déjà employé continue de fonctionner.*
+*Lot de défauts P3 et P4, parti de `fb5b2a22a`. Huit issues lues au code avant toute correction. Ni migration, ni route, ni champ neufs ; un code existant, neuf sur la route des réglages (#954, à soumettre). Règle suivie : avertir, jamais bloquer ; un format de numérotation déjà employé continue de fonctionner.*
 
 ## Issues
 
@@ -23,8 +23,8 @@ Status: review
 - **#1047.** Le dialogue de modification avertit dès que le type choisi ne convient plus à un réglage qui désigne le compte. Le compte des frais de rappel n'est pas couvert : lire ces réglages crée leurs valeurs par défaut. Tests : `designated-types.test.ts`, `AccountRetypeNotice.test.ts`.
 - **#1058, #1121, #1046.** Sous le format des factures et celui des avoirs, un avis dit : un format sans année ni exercice, dont les numéros se répéteront ; deux exercices de la même année ; un exercice ouvert dont le nom donne un numéro trop long ou refusé ; pour les factures, un caractère que la QR-facture n'admet pas. L'enregistrement reste permis. Le tiret « – » cité par #1046 n'est plus en cause : le format le refuse, et la QR-facture l'admet depuis #942. Tests : `number-format-warnings.test.ts`, `settings-invoicing-page.test.ts`.
 - **#954, focus.** Quand l'archivage demande une confirmation, le focus va à *Annuler* : une seconde frappe réflexe n'archive plus. Test : `accounts-page.test.ts`.
-- **#954, course (serveur, à soumettre).** L'enregistrement des réglages relit sous verrou que le compte choisi est encore actif ; sinon, `400 INACTIVE_OR_INVALID_ACCOUNTS`, le refus que la route rend déjà hors course. Test : `update_refuses_an_account_archived_in_the_meantime`.
-- **#954, second archivage (serveur, à soumettre).** Archiver un compte déjà archivé le rend tel quel, sans hausse de version ni seconde trace d'audit ; à une version périmée, conflit de version. Test : `archiving_twice_writes_nothing_more`.
+- **#954, course (serveur, à soumettre).** L'enregistrement des réglages relit sous verrou que le compte choisi est encore actif ; sinon, `400 INACTIVE_OR_INVALID_ACCOUNTS`. Ce code existe ailleurs dans l'API, mais il est neuf sur cette route : hors course, elle rend `400 VALIDATION_ERROR`, qui nomme le réglage. Avant, la course rendait `200` et le réglage désignait un compte archivé. Test : `update_refuses_an_account_archived_in_the_meantime`.
+- **#954, second archivage (serveur, à soumettre).** Archiver un compte déjà archivé le rend tel quel, sans hausse de version ni seconde trace d'audit, et sans demander de confirmation s'il est désigné ; à une version périmée, `409 OPTIMISTIC_LOCK_CONFLICT`, jugé en premier. La route est ouverte aux clés d'API `read-write`. Test : `archiving_twice_writes_nothing_more`.
 - **Manuel** (`.tex` seul) : `plan-comptable.tex`, `facturation.tex`.
 
 ## Sorties du lot
@@ -43,9 +43,29 @@ Status: review
 - Les tests d'écran n'ont pas été vus rouges sans leur correctif.
 - **Non joués** : clippy, gate complet, E2E, captures.
 
+## Relecture P1
+
+Passe sur `fb5b2a22a..5154c9736` : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 8 LOW, vérifiés au code.
+
+- **M1, M2, L7** : textes corrigés ci-dessus, au guide de l'API (`docs/api-external.md`, ordre des refus) et au commentaire de la route.
+- **L1** : les comptes bancaires clos sont nommés, car un compte clos se rouvre.
+- **L2** : les articles sont lus quel que soit le type du compte, qui a pu changer.
+- **L3** : le second clic d'un double clic ne confirme plus l'archivage. Le navigateur compte les clics rapprochés (`detail`) : aucun délai n'est ajouté.
+- **L4** : la fenêtre dit que la recherche des emplois est en cours. *Archiver* reste permis pendant ce temps.
+- **L5** : si les exercices sont illisibles, la page des réglages le dit.
+- **L6, limite** : le compte des frais de rappel n'a pas d'avis au changement de type.
+- **L8, limite, à dire à Guy avec les deux commits serveur** : entre le contrôle de la route et le verrou, un compte devenu non imputable ou changé de type passe encore ; seul l'archivage est relu.
+
+Essais de la relecture, écran seul (le Rust n'a changé que d'un commentaire) :
+
+- **Rouge** : les cinq tests neufs ou modifiés échouent sans les correctifs. Un sixième tombe à la suite de l'un d'eux, qui laisse son réglage au suivant.
+- **Vert** : passage sur 115 fichiers, 1791 verts et 17 rouges, tous dans `accounts-page.test.ts`, dont le mock ne rendait rien hors de son bloc. Mock corrigé, ce fichier seul rejoué : 64 verts sur 64. `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert.
+
 ## Notes de version
 
 - Plan comptable : avant d'archiver un compte, Kesh nomme les comptes bancaires, les règles d'affectation et les articles qui l'emploient encore.
 - Plan comptable : quand un changement de type ne convient plus à un réglage qui désigne le compte, Kesh l'annonce avant l'enregistrement.
-- Plan comptable : quand l'archivage demande une confirmation, une seconde frappe sur Entrée n'archive plus le compte.
+- Plan comptable : quand l'archivage demande une confirmation, une seconde frappe sur Entrée ou un double clic n'archive plus le compte.
+- Plan comptable et API : archiver un compte déjà archivé n'écrit plus rien, ni version ni trace au journal d'audit. *(Sous réserve de l'accord sur les commits serveur.)*
+- Réglages de facturation : Kesh refuse un compte archivé par quelqu'un d'autre pendant l'enregistrement. *(Même réserve.)*
 - Réglages de facturation : Kesh avertit quand le format des factures ou des avoirs peut répéter un numéro d'un exercice à l'autre, ou donner un numéro refusé. Le format reste enregistrable.

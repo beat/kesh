@@ -631,6 +631,11 @@
 		}
 	}
 
+	/** #954 — ce bouton prend la place d'*Archiver* : le second clic d'un double clic (`detail` > 1) ne confirme pas. */
+	function confirmArchive(e: MouseEvent) {
+		if (e.detail <= 1) void submitArchive(true);
+	}
+
 	// --- Réactivation (Story 14-3a, #269) ---
 	async function submitReactivate(account: AccountResponse, clearRole = false) {
 		// Réassignation et non mutation : Svelte 5 ne suit pas `Set.add()` in place.
@@ -1357,7 +1362,7 @@
 			{#if archiveMirrorMessage}
 				<!-- Story 47-2 (AC-3) : rien à confirmer, ni « Archiver quand même » ni « Archiver ». -->
 			{:else if archiveDesignated}
-				<Button variant="destructive" disabled={archiveSubmitting} onclick={() => submitArchive(true)} data-testid="account-archive-dialog-anyway">
+				<Button variant="destructive" disabled={archiveSubmitting} onclick={confirmArchive} data-testid="account-archive-dialog-anyway">
 					{archiveSubmitting ? i18nMsg('accounts-archiving', 'Archivage…') : i18nMsg('accounts-archive-anyway', 'Archiver quand même')}
 				</Button>
 			{:else}

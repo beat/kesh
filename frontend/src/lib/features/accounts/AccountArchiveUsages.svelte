@@ -1,7 +1,8 @@
 <!--
 @component
 L'avis du dialogue d'archivage (#939) : ce qui emploie encore le compte, hors des paramètres de
-facturation. Il informe et ne bloque rien ; il se tait si rien n'emploie le compte.
+facturation. Il informe et ne bloque rien ; il dit que la recherche est en cours, puis se tait si rien n'emploie
+le compte.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -36,7 +37,11 @@ facturation. Il informe et ne bloque rien ; il se tait si rien n'emploie le comp
 	}
 </script>
 
-{#if usages && used}
+{#if usages === null}
+	<p class="mt-2 text-sm text-text-muted" role="status" data-testid="account-archive-usages-loading">
+		{i18nMsg('accounts-archive-usages-loading', 'Kesh cherche ce qui emploie encore ce compte…')}
+	</p>
+{:else if used}
 	<div class="mt-2">
 		<Notice tone="attention" data-testid="account-archive-usages">
 			<span class="block">{i18nMsg('accounts-archive-usages-intro', 'Ce compte sert encore :')}</span>

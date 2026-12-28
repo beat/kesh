@@ -261,8 +261,9 @@
 		formatBlocked ? '' : previewInvoiceNumber(format, previewYear, String(previewYear), 1),
 	);
 	// #1046, #1058, #1121 — les avis d'un format admis, qui n'empêchent pas d'enregistrer. Exercices
-	// illisibles : liste vide, seuls restent les avis qui se jugent sur le format lui-même.
+	// illisibles : seuls restent les avis qui se jugent sur le format lui-même, et l'écran le dit.
 	let fiscalYears = $state<FiscalYearResponse[]>([]);
+	let fiscalYearsFailed = $state(false);
 	let formatWarnings = $derived(
 		formatBlocked ? [] : numberFormatWarnings(format, fiscalYears, { qr: true }),
 	);
@@ -333,7 +334,7 @@
 	onMount(async () => {
 		void listFiscalYears().then(
 			(years) => (fiscalYears = years),
-			() => {},
+			() => (fiscalYearsFailed = true),
 		);
 		try {
 			// Story 15-6c (AC8) : lancée avec les deux autres, mais son échec n'est
@@ -571,6 +572,14 @@
 				{:else}
 					<p class="mt-1 text-sm text-destructive" data-testid="settings-format-error">
 						{formatValidation.error}
+					</p>
+				{/if}
+				{#if fiscalYearsFailed}
+					<p class="mt-1 text-sm text-text-muted" role="status" data-testid="settings-format-years-unknown">
+						{i18nMsg(
+							'settings-invoicing-format-years-unknown',
+							"Kesh n'a pas pu lire les exercices : il n'a pas vérifié que leurs noms et leurs dates conviennent aux formats des factures et des avoirs.",
+						)}
 					</p>
 				{/if}
 			</div>
