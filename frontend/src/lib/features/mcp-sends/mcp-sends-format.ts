@@ -18,9 +18,8 @@ export const MCP_ENVOI_OCTETS_MAX = 24_576;
 /**
  * La taille d'un texte en **octets UTF-8** — la mesure du serveur (`str::len`),
  * non le nombre de caractères : « é » en compte deux, « ✓ » trois, un emoji
- * quatre. Un texte venu d'une `textarea` n'a jamais de demi-paire de
- * substitution ; `TextEncoder` la compterait trois octets (U+FFFD), le serveur
- * ne la recevrait pas — sans objet ici.
+ * quatre. Une demi-paire de substitution, qu'aucune saisie ordinaire ne
+ * produit, compte trois octets (U+FFFD).
  */
 export function octetsUtf8(texte: string): number {
 	return new TextEncoder().encode(texte).length;

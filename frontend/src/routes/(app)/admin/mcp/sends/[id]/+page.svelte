@@ -2,15 +2,16 @@
   Story 32-8c (refs #723) — /admin/mcp/sends/[id] : le détail d'un envoi du
   serveur MCP. Page mince : `McpSendDetail` porte la logique ; `{#key}` le
   remonte quand le numéro change. Un numéro illisible est rendu « introuvable »
-  par le composant, sans appel.
+  par le composant, sans appel ; seuls des chiffres décimaux sont lus (`idDeLUrl`,
+  #773, point 6).
 -->
 <script lang="ts">
 	import { page } from '$app/state';
 	import McpSendDetail from '$lib/features/mcp-sends/McpSendDetail.svelte';
-
+	import { idDeLUrl } from '$lib/features/mcp-prompts/mcp-prompts-format';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 
-	const id = $derived(Number(page.params.id));
+	const id = $derived(idDeLUrl(page.params.id ?? ''));
 </script>
 
 <svelte:head>

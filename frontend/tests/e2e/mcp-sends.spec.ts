@@ -73,6 +73,27 @@ async function preparer(page: Page): Promise<string> {
 	}
 }
 
+/** Rend le serveur MCP désactivé, comme l'amorce le laisse (#773, point 12). */
+async function desactiver(page: Page): Promise<void> {
+	const admin = await authedApiContext(page);
+	try {
+		const r = await (await admin.get('/api/v1/admin/mcp/settings')).json();
+		const ecrits = await admin.put('/api/v1/admin/mcp/settings', {
+			data: {
+				enabled: false,
+				addressFilterEnabled: r.addressFilterEnabled,
+				allowedNetworks: r.allowedNetworks,
+				trustedProxies: r.trustedProxies,
+				allowedOrigins: r.allowedOrigins,
+				version: r.version,
+			},
+		});
+		expect(ecrits.status(), `PUT réglages : ${await ecrits.text()}`).toBe(200);
+	} finally {
+		await disposeContextSafe(admin);
+	}
+}
+
 /** Le client MCP : un contexte neuf, sans cookie, la clé seule. */
 async function clientMcp(cle: string): Promise<APIRequestContext> {
 	return playwrightRequest.newContext({
@@ -143,6 +164,7 @@ test.beforeAll(async () => {
 });
 
 test.afterEach(async ({ page }) => {
+	await desactiver(page);
 	await clearAuthStorage(page);
 });
 
@@ -206,6 +228,7 @@ test('la valeur lue dans la page est celle que le client MCP reçoit — modifi�
 		// La liste montre les trois, sans contenu.
 		await page.goto('/admin/mcp/sends');
 		await expect(page.getByTestId(`mcp-sends-row-${x}`)).toBeVisible();
+		await expect(page.getByTestId(`mcp-sends-row-${y}`)).toBeVisible();
 		await expect(page.getByTestId(`mcp-sends-row-${z}`)).toBeVisible();
 		await expect(page.getByTestId('mcp-sends-table')).not.toContainText('E2E_328');
 	} finally {
@@ -232,6 +255,10 @@ test('une modification portant un caractère invisible est refusée par le serve
 		expect(premierTexte(relu)).toBe(
 			`L'envoi n° ${n} attend encore la validation de l'utilisateur dans Kesh. Rien n'est parti.`,
 		);
+		// Aucun envoi laissé en attente (#773, point 12).
+		await page.getByTestId('mcp-send-refuse').click();
+		await page.getByTestId('mcp-send-refuse-confirm').click();
+		await expect(page.getByTestId('mcp-send-erased')).toBeVisible();
 	} finally {
 		await disposeContextSafe(mcp);
 	}

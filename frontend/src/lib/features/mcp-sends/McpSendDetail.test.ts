@@ -288,6 +288,47 @@ describe('McpSendDetail', () => {
 			await waitFor(() => expect(r.queryByTestId('mcp-send-edit-not-kept')).toBeNull());
 		});
 
+		// #773, point 2 : une décision ou un second GET pendant la relecture.
+		it('pendant le rechargement, aucun geste n’est possible', async () => {
+			const r = await monter();
+			mockApi.decideMcpSend.mockRejectedValueOnce(erreurApi(0, 'NETWORK_ERROR', 'x'));
+			await fireEvent.click(r.getByTestId('mcp-send-approve'));
+			const recharger = await r.findByTestId('mcp-send-reload');
+			let rendre: (d: Detail) => void = () => {};
+			mockApi.getMcpSend.mockReturnValueOnce(new Promise<Detail>((ok) => (rendre = ok)));
+			await fireEvent.click(recharger);
+			for (const geste of ['mcp-send-approve', 'mcp-send-modify', 'mcp-send-refuse'])
+				expect((r.getByTestId(geste) as HTMLButtonElement).disabled, geste).toBe(true);
+			rendre(envoi());
+			await waitFor(() =>
+				expect((r.getByTestId('mcp-send-approve') as HTMLButtonElement).disabled).toBe(false),
+			);
+			expect(mockApi.decideMcpSend).toHaveBeenCalledTimes(1);
+		});
+
+		// #773, point 4 : le refus d'un texte qui n'est plus dans le champ.
+		it('Rétablir retire le refus du texte modifié', async () => {
+			const r = await monter();
+			await modifier(r, 'mon texte');
+			mockApi.decideMcpSend.mockRejectedValueOnce(
+				erreurApi(400, 'VALIDATION_ERROR', 'Caractère refusé.'),
+			);
+			await fireEvent.click(r.getByTestId('mcp-send-approve-modified'));
+			await r.findByTestId('mcp-send-error');
+			await fireEvent.click(r.getByTestId('mcp-send-restore'));
+			expect(r.queryByTestId('mcp-send-error')).toBeNull();
+		});
+
+		it('Rétablir garde l’avis qui demande de recharger', async () => {
+			const r = await monter();
+			await modifier(r, 'mon texte');
+			mockApi.decideMcpSend.mockRejectedValueOnce(erreurApi(0, 'NETWORK_ERROR', 'x'));
+			await fireEvent.click(r.getByTestId('mcp-send-approve-modified'));
+			await r.findByTestId('mcp-send-reload');
+			await fireEvent.click(r.getByTestId('mcp-send-restore'));
+			expect(r.queryByTestId('mcp-send-reload')).not.toBeNull();
+		});
+
 		it('sans texte modifié, Recharger ne signale rien', async () => {
 			const r = await monter();
 			mockApi.decideMcpSend.mockRejectedValueOnce(erreurApi(0, 'NETWORK_ERROR', 'x'));

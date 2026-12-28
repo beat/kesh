@@ -203,7 +203,7 @@ Un envoi validé montre son texte en lecture seule, avec « Envoyé tel quel » 
 
 \paragraph{L'échéance et les limites.}
 \begin{itemize}
-    \item Un envoi \textbf{échoit 24~heures après la demande}, à l'horloge de la base, quel que soit son état : passé ce délai, il ne peut plus être validé, et un envoi validé ne peut plus être relu. Rien ne part après l'échéance. Le contenu d'un envoi échu n'est effacé de la base qu'au \textbf{dépôt suivant} de la société.
+    \item Un envoi \textbf{échoit 24~heures après la demande}, à l'horloge de la base, quel que soit son état : passé ce délai, il ne peut plus être validé, et un envoi validé ne peut plus être relu. Rien ne part après l'échéance. Le contenu d'un envoi échu n'est effacé de la base qu'au \textbf{dépôt suivant} de la société --- une demande refusée comme trop volumineuse n'en est pas un ; si l'effacement échoue, le dépôt a lieu quand même et l'effacement est repris au suivant.
     \item Une clé peut avoir au plus \textbf{20 envois en attente} ; au-delà, l'outil répond que trop d'envois attendent, sans rien déposer. Cette limite est souple : deux demandes simultanées peuvent la dépasser.
     \item Un envoi pèse au plus \textbf{24~Kio (24~576 octets)} de texte, codes des caractères invisibles compris, et son résumé 1~Kio. Un résultat plus grand n'est pas déposé : l'outil répond qu'il est trop volumineux. Une version modifiée est soumise à la même borne, comptée en octets UTF-8 --- une lettre accentuée en compte deux, la plupart des symboles trois, un emoji quatre ; le compteur de l'écran le montre, et le serveur refuse une version trop grande avec le même message.
 \end{itemize}
@@ -220,6 +220,7 @@ Un envoi validé montre son texte en lecture seule, avec « Envoyé tel quel » 
     \item La validation est celle du \textbf{serveur MCP} seulement : une \textbf{clé d'API} (\S\ref{sec:api-keys}) donnée au même agent lit l'API sans elle.
     \item Kesh ne distingue pas un humain d'un \textbf{agent qui pilote le navigateur} de l'administrateur (extension, « computer use ») : un tel agent voit l'écran et peut cliquer \emph{Envoyer}. Ne confiez pas une session d'Administrateur à un agent.
     \item La validation est humaine : Kesh garantit que ce qui part est ce qui a été montré et accepté, non que le texte a été lu, ni qu'un caractère \textbf{visible} trompeur (une lettre cyrillique qui ressemble à une latine) a été repéré.
+    \item Deux textes différents peuvent se ressembler à l'écran : des lettres \textbf{de droite à gauche} (arabe, hébreu) peuvent y changer l'ordre d'affichage d'une ligne, chiffres compris, et certains \textbf{blancs} se confondent avec l'espace ordinaire.
 \end{itemize}
 
 \paragraph{Sauvegarde et réinitialisation.} Les envois, contenu compris, entrent dans la \textbf{sauvegarde complète} (le fichier \keshcommand{.keshbackup} est un secret) et sont restaurés avec les clés dont ils dépendent ; ils restent \textbf{hors de l'export global}. La réinitialisation de l'installation les \textbf{efface}.

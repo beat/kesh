@@ -51,6 +51,8 @@
 	let texteNonRepris = $state<string | null>(null);
 
 	const modifiee = $derived(valeur !== recu);
+	/** Aucun geste pendant une décision, ni pendant une relecture (#773, point 2). */
+	const occupe = $derived(envoiEnCours || chargement);
 	const octets = $derived(octetsUtf8(valeur));
 	const tropVolumineux = $derived(octets > MCP_ENVOI_OCTETS_MAX);
 
@@ -63,6 +65,7 @@
 	}
 
 	async function charger() {
+		if (envoiEnCours) return;
 		chargement = true;
 		erreurDeChargement = null;
 		erreur = null;
@@ -115,7 +118,7 @@
 	});
 
 	async function decider(corps: McpSendDecisionBody, avecModification: boolean) {
-		if (!detail || envoiEnCours) return;
+		if (!detail || occupe) return;
 		envoiEnCours = true;
 		erreur = null;
 		try {
@@ -161,6 +164,8 @@
 
 	function retablir() {
 		valeur = recu;
+		// Un refus du texte modifié ne vaut plus ; un avis qui demande de recharger, si (#773, point 4).
+		if (!erreur?.recharger) erreur = null;
 	}
 </script>
 
@@ -322,7 +327,12 @@
 					</p>
 				{/if}
 				{#if erreur.recharger}
-					<Button variant="outline" onclick={charger} data-testid="mcp-send-reload">
+					<Button
+						variant="outline"
+						onclick={charger}
+						disabled={occupe}
+						data-testid="mcp-send-reload"
+					>
 						{i18nMsg('mcp-sends-reload', 'Recharger')}
 					</Button>
 				{/if}
@@ -335,7 +345,7 @@
 					<Button
 						variant="outline"
 						onclick={() => (enEdition = true)}
-						disabled={envoiEnCours}
+						disabled={occupe}
 						data-testid="mcp-send-modify"
 					>
 						{i18nMsg('mcp-sends-modify', 'Modifier')}
@@ -344,25 +354,25 @@
 					<Button
 						variant="outline"
 						onclick={retablir}
-						disabled={envoiEnCours || !modifiee}
+						disabled={occupe || !modifiee}
 						data-testid="mcp-send-restore"
 					>
 						{i18nMsg('mcp-sends-restore', 'Rétablir')}
 					</Button>
 				{/if}
 				{#if modifiee}
-					<Button onclick={envoyer} disabled={envoiEnCours} data-testid="mcp-send-approve-modified">
+					<Button onclick={envoyer} disabled={occupe} data-testid="mcp-send-approve-modified">
 						{i18nMsg('mcp-sends-send-modified', 'Envoyer la version modifiée')}
 					</Button>
 				{:else}
-					<Button onclick={envoyer} disabled={envoiEnCours} data-testid="mcp-send-approve">
+					<Button onclick={envoyer} disabled={occupe} data-testid="mcp-send-approve">
 						{i18nMsg('mcp-sends-send-as-is', 'Envoyer tel quel')}
 					</Button>
 				{/if}
 				<Button
 					variant="destructive"
 					onclick={() => (dialogueRefus = true)}
-					disabled={envoiEnCours}
+					disabled={occupe}
 					data-testid="mcp-send-refuse"
 				>
 					{i18nMsg('mcp-sends-refuse', 'Refuser')}
@@ -388,13 +398,13 @@
 						)}
 					</p>
 					<Dialog.Footer>
-						<Button variant="outline" onclick={() => (dialogueRefus = false)} disabled={envoiEnCours}>
+						<Button variant="outline" onclick={() => (dialogueRefus = false)} disabled={occupe}>
 							{i18nMsg('mcp-sends-cancel', 'Annuler')}
 						</Button>
 						<Button
 							variant="destructive"
 							onclick={confirmerRefus}
-							disabled={envoiEnCours}
+							disabled={occupe}
 							data-testid="mcp-send-refuse-confirm"
 						>
 							{i18nMsg('mcp-sends-refuse-dialog-confirm', 'Refuser l’envoi')}
