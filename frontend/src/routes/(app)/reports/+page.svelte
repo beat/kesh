@@ -656,6 +656,15 @@
 		writeUrl(shown, true);
 	}
 
+	/**
+	 * Une navigation que la page n'a pas demandée est-elle en cours (*Retour*, lien, autre page) ? L'écriture
+	 * de sa propre adresse (`writeUrl`) n'en est pas une.
+	 */
+	function navigationElsewhere(): boolean {
+		if (navigating.type === null) return false;
+		return navigating.type !== 'goto' || navigating.to?.url.search !== `?${lastHandledKey}`;
+	}
+
 	/** L'écriture d'adresse qui attend la fin de la navigation en cours (#1732), `null` sinon. */
 	let urlAfterNavigation: { tab: TabId; requestKey: string } | null = null;
 
@@ -1226,7 +1235,8 @@
 						? withEntry(ledgerFields)
 						: buildReportSearch({ ...p, tab })
 					: buildReportSearch({ ...p, tab })
-				: urlForTab(tab);
+				: // #1716 — sans présentation dans l'adresse, la clé affichée : une redemande en vol l'écrira.
+					urlForTab(tab, { byClick: p.presentation === null });
 		// Règle de la 46-2 (V8-1) : un rapport groupé repris de la mémoire est remis d'accord.
 		if (!requested) resyncActiveGroupedTab();
 		writeUrl(canonical, true);
@@ -1338,7 +1348,7 @@
 		const to = navigation.to?.url;
 		if (navigation.type !== 'link' || !to || to.pathname !== page.url.pathname) return;
 		if (to.search !== '' || to.hash !== '') return;
-		if (activeTab !== 'balance-sheet' || page.url.search !== `?${urlForTab('balance-sheet')}`) return;
+		if (activeTab !== 'balance-sheet' || page.url.search !== `?${urlForTab('balance-sheet', { byClick: true })}`) return;
 		navigation.cancel();
 		queueMicrotask(() => applyUrl(new URLSearchParams()));
 	});
@@ -1367,8 +1377,12 @@
 	 * l'utilisateur), remplacée pour les flèches.
 	 */
 	function selectTab(next: TabId, replace = false): void {
+		const commit = skippedCommit;
 		clearPointer();
-		if (activeTab === next) return;
+		if (activeTab === next) {
+			commit?.(); // des dates laissées à un autre onglet, l'onglet actif finalement cliqué
+			return;
+		}
 		activeTab = next;
 		errorMsg = null;
 		// Story 55-1a2, revue de code P1-5 — des dates quittées vers cet onglet n'ont pas été validées par
@@ -1396,7 +1410,16 @@
 	function commitPeriod(): void {
 		updatePeriodInvalid();
 		if (!isClassicTab(activeTab)) return;
-		if (loadActiveIfNeeded()) writeUrl(urlForTab(activeTab), true);
+		loadAndWriteUrl();
+	}
+
+	/**
+	 * Montre le rapport des champs et remplace l'adresse : si une requête part, ou si celle en vol est
+	 * périmée parce que les champs reviennent au rapport affiché (l'adresse désignait la requête périmée).
+	 */
+	function loadAndWriteUrl(): void {
+		const before = genSeq;
+		if (loadActiveIfNeeded() || genSeq !== before) writeUrl(urlForTab(activeTab), true);
 	}
 
 	/** Signale une date de début postérieure à la date de fin (AC-20), sous les dates. */
@@ -1439,16 +1462,16 @@
 	 */
 	const CLICK_DELAY_MS = 300;
 
-	/** Un onglet est choisi, ou un nouvel appui commence : le geste précédent est clos, sans validation. */
+	/** Un onglet est choisi, ou le délai est passé : le geste est clos. */
 	function clearPointer(): void {
 		clearTimeout(pointerTimer);
 		pointerTab = null;
 		skippedCommit = null;
 	}
 
-	/** Appui sur un onglet. */
+	/** Appui sur un onglet ; une validation laissée par l'appui précédent reste à faire. */
 	function onTabPointerDown(tab: TabId): void {
-		clearPointer();
+		clearTimeout(pointerTimer);
 		pointerTab = tab;
 	}
 
@@ -1459,10 +1482,16 @@
 		pointerTimer = setTimeout(() => {
 			const commit = skippedCommit;
 			clearPointer();
-			commit?.();
+			if (!navigationElsewhere()) commit?.();
 		}, CLICK_DELAY_MS);
 	}
-	$effect(() => clearPointer); // page quittée pendant le délai : rien ne part
+
+	// Page quittée : la validation en attente ne part pas, et la demande en vol est périmée. Sa réponse
+	// écrirait sinon l'adresse des Rapports sur la page suivante (`goto` relatif).
+	$effect(() => () => {
+		clearPointer();
+		invalidateInFlight();
+	});
 
 	let tablistEl = $state<HTMLElement | null>(null);
 
@@ -1485,8 +1514,13 @@
 		return target !== null && target !== activeTab;
 	}
 
-	/** Sortie du groupe des dates, ou Entrée. Vers un autre onglet : rien, l'onglet visé se charge (AC-22). */
+	/**
+	 * Sortie du groupe des dates, ou Entrée. Vers un autre onglet : rien, l'onglet visé se charge (AC-22).
+	 * Pendant une navigation, rien non plus : SvelteKit retire le focus avant de changer la page, et valider
+	 * ici déferait le *Retour* de l'utilisateur.
+	 */
 	function onPeriodCommit(via: 'leave' | 'enter', next?: EventTarget | null): void {
+		if (via === 'leave' && navigationElsewhere()) return;
 		if (leavesToTablist(via, next)) {
 			skippedCommit = commitPeriod;
 			return;
@@ -1557,7 +1591,7 @@
 	function commitLedger(): void {
 		updateLedgerPeriodInvalid();
 		if (!isLedgerTab || !ledgerLoadsItself()) return;
-		if (loadActiveIfNeeded()) writeUrl(urlForTab('general-ledger'), true);
+		loadAndWriteUrl();
 	}
 
 	/** Choix d'un exercice dans le menu du grand livre : ses bornes (raccourci de période), puis le geste. */
@@ -1586,6 +1620,7 @@
 
 	/** Sortie du groupe des dates du grand livre, ou Entrée (même règle que les autres onglets, R-19). */
 	function onLedgerPeriodCommit(via: 'leave' | 'enter', next?: EventTarget | null): void {
+		if (via === 'leave' && navigationElsewhere()) return;
 		if (leavesToTablist(via, next)) {
 			skippedCommit = commitLedger;
 			return;

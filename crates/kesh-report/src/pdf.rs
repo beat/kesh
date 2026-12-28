@@ -506,25 +506,32 @@ const ECART_NOM_MONTANT_MM: f32 = 1.0;
 /// Où un nom écrit à gauche d'une colonne de montant doit finir (#1637) : son départ `x_mm` (retrait
 /// compris) et le bord droit `bord_mm` de la **première** colonne de montant qui le suit, en mm
 /// depuis le bord gauche de la page ; `devise`, le code que porte le montant de cette colonne
-/// (« USD -12'345'678.90 »), `None` s'il n'en porte pas.
+/// (« USD -12'345'678.90 »), `None` s'il n'en porte pas ; `montant`, ce que cette ligne y écrit,
+/// `None` si elle n'y écrit rien.
 #[derive(Debug, Clone, Copy)]
 struct PlaceDuNom<'a> {
     x_mm: f32,
     bord_mm: f32,
     devise: Option<&'a str>,
+    montant: Option<Decimal>,
 }
 
 impl PlaceDuNom<'_> {
     /// La largeur disponible, en mm : jusqu'à [`ECART_NOM_MONTANT_MM`] avant [`PLUS_LONG_MONTANT`],
-    /// dans la graisse de la ligne.
+    /// ou avant le montant de la ligne s'il est plus large encore, dans la graisse de la ligne.
     fn largeur(self, gras: bool) -> f32 {
-        let montant = match self.devise {
-            Some(code) => format!("{code} {PLUS_LONG_MONTANT}"),
-            None => PLUS_LONG_MONTANT.to_string(),
+        let debut = |montant: &str| {
+            let texte = match self.devise {
+                Some(code) => format!("{code} {montant}"),
+                None => montant.to_string(),
+            };
+            right_aligned_x(&texte, FONT_SIZE_PT, gras, self.bord_mm)
         };
-        right_aligned_x(&montant, FONT_SIZE_PT, gras, self.bord_mm)
-            - ECART_NOM_MONTANT_MM
-            - self.x_mm
+        let reserve = debut(PLUS_LONG_MONTANT);
+        let debut = self
+            .montant
+            .map_or(reserve, |m| reserve.min(debut(&format_swiss_amount(m))));
+        debut - ECART_NOM_MONTANT_MM - self.x_mm
     }
 }
 
@@ -991,6 +998,11 @@ fn draw_account_row(builder: &mut PdfBuilder, ab: &AccountBalance) {
                 AMOUNT_RIGHT_MM
             },
             devise: ab.currency.as_deref(),
+            montant: if ab.currency.is_some() {
+                ab.balance_currency
+            } else {
+                Some(ab.balance)
+            },
         },
     );
     layer.use_text(&name, FONT_SIZE_PT, Mm(x_nom), Mm(y), &builder.font);
@@ -1567,6 +1579,13 @@ impl LibelleGroupe {
         } else {
             Some(gabarit.limite(depth, avec_numero))
         };
+        let montant = l.porte_montant(position);
+        // La première colonne de montant : le solde en devise s'il y est écrit, sinon le premier
+        // montant en devise principale.
+        let premier = devise.as_ref().map_or_else(
+            || l.montants().first().copied(),
+            |(_, montants)| montants.first().copied(),
+        );
         let texte = nom_qui_tient(
             &texte,
             suffixe,
@@ -1576,13 +1595,14 @@ impl LibelleGroupe {
                 x_mm: MARGIN_LEFT_MM + x_nom_mm + retrait_mm,
                 bord_mm: gabarit.bord_mm,
                 devise: devise.as_ref().map(|(code, _)| *code),
+                montant: premier.filter(|_| montant),
             },
         );
         Self {
             numero: numero.map(String::from),
             texte,
             gras,
-            montant: l.porte_montant(position),
+            montant,
             retrait_mm,
             x_nom_mm,
         }
@@ -1901,6 +1921,7 @@ fn draw_tb_flat_rows(
                 x_mm: MARGIN_LEFT_MM + TB_COL_X[1],
                 bord_mm: TB_AMOUNT_RIGHT_MM[0],
                 devise: None,
+                montant: Some(row.opening_balance),
             },
         );
         let (opening, debit, credit, closing) = (
@@ -2196,6 +2217,7 @@ fn draw_expense_row(builder: &mut PdfBuilder, row: &crate::project_report::Expen
             x_mm: x_nom,
             bord_mm: AMOUNT_RIGHT_MM,
             devise: None,
+            montant: Some(row.amount),
         },
     );
     layer.use_text(&nom, FONT_SIZE_PT, Mm(x_nom), Mm(y), &builder.font);
@@ -2351,6 +2373,7 @@ fn draw_return_row(
             x_mm: RET_COL_LABEL_X,
             bord_mm: RET_COUT_RIGHT_MM,
             devise: None,
+            montant: Some(cout),
         },
     );
     builder.write_inline(&label, FONT_SIZE_PT, bold, RET_COL_LABEL_X);
@@ -6283,6 +6306,66 @@ mod tests {
         let t = pdf_text(&rendement_de("Rénovation du toit"));
         for attendu in ["P2 Rénovation du toit", "  > P2 Rénovation du toit"] {
             assert!(t.iter().any(|l| l == attendu), "{t:?}");
+        }
+    }
+
+    /// #1644 — un montant plus large que la réserve (dix chiffres, neuf en négatif, et le plus grand
+    /// qu'un compte puisse porter) n'est pas recouvert : c'est lui qui borne alors le nom. À la balance,
+    /// à plat et par groupes, et au bilan, en CHF comme en devise.
+    #[test]
+    fn un_montant_plus_large_que_la_reserve_n_est_pas_recouvert() {
+        use crate::essai_groupes::tb_ligne;
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let nom = "Participations à long terme et titres du groupe";
+        let arbre = chaine_large(nom);
+        let o = options(NiveauDetail::Tous, PositionSousTotal::Titre, &[], &[]);
+        for montant in [
+            dec!(-123456789),
+            dec!(1234567890),
+            dec!(-999999999999999.99),
+        ] {
+            let m = [montant, dec!(0), dec!(0), montant];
+            let lignes = || (1..=8).map(|i| tb_ligne(i, nom, AccountType::Asset, m));
+            let a_plat = balance(lignes().collect());
+            let groupee = AvecGroupes::balance(balance(lignes().collect()), &arbre, &o);
+            let comptes = bilan(vec![
+                ab(1000, &"W".repeat(255), montant, AccountType::Asset),
+                usd(1020, &"W".repeat(255), dec!(1), montant),
+            ]);
+            for (site, bytes) in [
+                (
+                    "balance à plat",
+                    render_trial_balance_pdf(&a_plat, &ctx).unwrap(),
+                ),
+                (
+                    "balance par groupes",
+                    render_grouped_trial_balance_pdf(&groupee, &ctx).unwrap(),
+                ),
+                ("bilan", render_balance_sheet_pdf(&comptes, &ctx).unwrap()),
+            ] {
+                let poses: Vec<Pose> = pdf_poses(&bytes)
+                    .into_iter()
+                    .filter(|p| p.size == FONT_SIZE_PT)
+                    .collect();
+                let mut vus = 0;
+                // Le premier montant d'une ligne s'écrit juste après son nom.
+                for paire in poses.windows(2) {
+                    let texte = relu_winansi(&paire[0].text);
+                    if !(texte.starts_with("Participations") || texte.contains('…')) {
+                        continue;
+                    }
+                    let fin = paire[0].x_mm + largeur_mm(&texte, FONT_SIZE_PT, paire[0].bold);
+                    assert!(
+                        fin < paire[1].x_mm,
+                        "{site}, {montant} : « {texte} » finit à {fin:.1} mm, « {} » commence à \
+                         {:.1} mm",
+                        paire[1].text,
+                        paire[1].x_mm
+                    );
+                    vus += 1;
+                }
+                assert!(vus >= 2, "{site} : {vus} noms lus");
+            }
         }
     }
 

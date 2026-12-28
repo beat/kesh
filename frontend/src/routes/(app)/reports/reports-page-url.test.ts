@@ -17,6 +17,7 @@ import {
 	arriverSur,
 	historique,
 	naviguer,
+	naviguerCommeSvelteKit,
 	pageState,
 	rechercheCourante,
 	retour,
@@ -150,6 +151,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	m.avantNavigation.length = 0;
 	navigatingState.type = null;
+	navigatingState.to = null;
 	localStorage.clear();
 	m.getBalanceSheet.mockImplementation(async (q: ReportQuery) => bilan(q));
 	m.getIncomeStatement.mockImplementation(async (q: ReportQuery) => resultat(q));
@@ -2159,6 +2161,33 @@ describe('#1720, #1722 — un appui sur un onglet pendant la saisie des dates', 
 		expect(historique.entrees).toHaveLength(2);
 	});
 
+	it('#1720 — relâché à côté, puis aussitôt un clic sur l’onglet ACTIF : la période tapée est chargée, une fois', async () => {
+		const r = await monter('/reports');
+		await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
+		await fireEvent.pointerDown(onglet(r, 'Compte de résultat'));
+		await fireEvent.focusOut(au(r), { relatedTarget: null });
+		await fireEvent.pointerUp(document.body);
+		await fireEvent.pointerDown(onglet(r, 'Bilan'));
+		await fireEvent.pointerUp(onglet(r, 'Bilan'));
+		await fireEvent.click(onglet(r, 'Bilan'));
+		await apresLeDelai();
+		expect(appels(m.getBalanceSheet)).toBe(2);
+		expect(rechercheCourante()).toContain('to=2026-06-30');
+	});
+
+	it('#1720 — deux appuis manqués de suite : la période tapée est chargée', async () => {
+		const r = await monter('/reports');
+		await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
+		await fireEvent.pointerDown(onglet(r, 'Compte de résultat'));
+		await fireEvent.focusOut(au(r), { relatedTarget: null });
+		await fireEvent.pointerUp(document.body);
+		await fireEvent.pointerDown(onglet(r, 'Journaux'));
+		await fireEvent.pointerUp(document.body);
+		await apresLeDelai();
+		expect(appels(m.getBalanceSheet)).toBe(2);
+		expect(appels(m.getIncomeStatement)).toBe(0);
+	});
+
 	it('page quittée pendant le délai : aucune requête, aucune adresse écrite', async () => {
 		const r = await monter('/reports');
 		await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
@@ -2248,5 +2277,89 @@ describe('#1723, #1732 — l’adresse et la redemande de présentation', () => 
 		await pause();
 		expect(rechercheCourante()).toBe('tab=aged-receivables');
 		expect(onglet(r, 'Balance âgée').getAttribute('aria-selected')).toBe('true');
+	});
+
+	it('#1716 — *Rapports* cliqué pendant la redemande : aucune entrée, la clé affichée, même si elle échoue', async () => {
+		const { echouer } = await redemandeEnVol();
+		const longueur = historique.entrees.length;
+		cliquerLien('/reports');
+		await tick();
+		await pause();
+		expect(historique.entrees).toHaveLength(longueur);
+		expect(rechercheCourante()).toBe(URL_BILAN_26_P);
+		echouer();
+		await pause();
+		expect(rechercheCourante()).toBe(URL_BILAN_26_P);
+	});
+
+	it('#1732 — réponse reçue après avoir quitté la page : aucun `goto` sur la page suivante', async () => {
+		const { r, finir } = await redemandeEnVol();
+		m.goto.mockClear();
+		await naviguerCommeSvelteKit('link', '/journal-entries', () => r.unmount());
+		finir();
+		await pause();
+		expect(m.goto).not.toHaveBeenCalled();
+	});
+});
+
+describe('#1732 — *Retour*, une date tapée encore au focus', () => {
+	it('vers un autre onglet : ni requête ni adresse de l’onglet quitté, l’historique intact', async () => {
+		const r = await monter('/reports');
+		await fireEvent.click(onglet(r, 'Compte de résultat'));
+		await pause();
+		const entrees = [...historique.entrees];
+		au(r).focus();
+		await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
+		m.goto.mockClear();
+		await naviguerCommeSvelteKit('popstate', entrees[0]);
+		await pause();
+		expect(m.goto).not.toHaveBeenCalled();
+		expect(appels(m.getIncomeStatement)).toBe(1);
+		expect(historique.entrees).toEqual(entrees);
+		expect(onglet(r, 'Bilan').getAttribute('aria-selected')).toBe('true');
+		expect(au(r).value).toBe('2026-12-31');
+	});
+
+	it('au grand livre d’un compte, vers une autre page : ni requête ni adresse', async () => {
+		const r = await monter('/reports?tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31');
+		const fin = r.getByTestId('ledger-to');
+		fin.focus();
+		await fireEvent.input(fin, { target: { value: '2026-06-30' } });
+		m.goto.mockClear();
+		await naviguerCommeSvelteKit('popstate', '/journal-entries', () => r.unmount());
+		await pause();
+		expect(m.goto).not.toHaveBeenCalled();
+		expect(appels(m.getGeneralLedger)).toBe(1);
+	});
+
+	it('la page écrit sa propre adresse : une sortie des dates est validée (contre-preuve)', async () => {
+		const r = await monter('/reports');
+		navigatingState.to = { url: new URL(pageState.url) };
+		navigatingState.type = 'goto';
+		await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
+		await fireEvent.focusOut(au(r), { relatedTarget: null });
+		await pause();
+		expect(appels(m.getBalanceSheet)).toBe(2);
+	});
+});
+
+describe('dates changées puis remises pendant la demande', () => {
+	it.each([
+		['Bilan', '/reports', 'report-to', m.getBalanceSheet, bilan],
+		['grand livre', '/reports?tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31', 'ledger-to', m.getGeneralLedger, livre],
+	] as const)('%s : l’adresse revient au rapport affiché', async (_nom, href, champ, api, faire) => {
+		const r = await monter(href);
+		const adresse = rechercheCourante();
+		const finir = suspendre(api, faire as (q: never) => unknown);
+		for (const fin of ['2026-06-30', '2026-12-31']) {
+			await fireEvent.input(r.getByTestId(champ), { target: { value: fin } });
+			await fireEvent.focusOut(r.getByTestId(champ), { relatedTarget: null });
+			await tick();
+		}
+		expect(rechercheCourante()).toBe(adresse);
+		finir();
+		await pause();
+		expect(rechercheCourante()).toBe(adresse);
+		expect(appels(api)).toBe(2);
 	});
 });

@@ -31,6 +31,21 @@ Status: review
 - **#1732.** Une réponse reçue pendant une navigation attend sa fin pour écrire l'adresse, et rejuge alors ses conditions.
 - **#1734.** `GROUPED_REPORTS` et `REPORT_TABS` sont les seules listes ; types, page et libellés en dérivent. Les tests portent sur le contenu, et importent `reportPart`.
 
+## Relecture
+
+Une relecture indépendante : aucun constat critique ou haut, 2 moyens, 6 bas. Tous lus au code, tous confirmés ; sept corrigés en un lot, un gardé en limite.
+
+- **M1 (#1732).** Une réponse reçue après avoir quitté la page écrivait l'adresse des Rapports sur la page suivante. Au démontage, la demande en vol est périmée.
+- **M2 (#1732).** *Retour* avec une date tapée encore au focus : SvelteKit retire le focus avant de changer la page, la sortie des dates validait et défaisait le retour. Pendant une navigation que la page n'a pas demandée, une sortie des dates ne valide plus rien ; Entrée reste un geste voulu.
+- **L1.** Manuel utilisateur : deux phrases sur le PDF par groupes mises d'accord avec #1643 et #1644.
+- **L2 (#1644).** Un nom ne recouvre plus un montant plus large que la réserve de « -12'345'678.90 » : la largeur réelle du montant compte, à tous les rapports qui abrègent un nom.
+- **L3 (#1716).** *Rapports* cliqué pendant une redemande de présentation n'empile plus d'entrée ; l'adresse garde la vue affichée.
+- **L4 (#1720).** Un second appui ne perd plus les dates laissées par le premier ; un clic sur l'onglet actif les valide.
+- **L6.** Des dates changées puis remises avant la réponse : l'adresse revient au rapport affiché, au grand livre aussi.
+- **L5, limite gardée.** `isNilRow` ne voit pas les devises d'un groupe à devises mêlées, que la ligne ne porte pas. Un tel groupe, nul en CHF seulement, est retenu comme fermé à la main : le PDF dit « détail ajusté à la main » sans nécessité. Aucun chiffre faux. Le lever demande un champ de plus à l'API.
+
+**Limite connue, hors lot** : au-delà d'environ un milliard, deux montants voisins de la balance en PDF se touchent, leurs colonnes étant à 26 mm l'une de l'autre.
+
 ## Essais
 
 - **Rust, rouge** (règle d'avant remise) : 10 tests joués, 3 en échec, les trois de #1644. Le test neuf de #1639 passe sans correctif : il garde, il ne corrige rien.
@@ -38,8 +53,10 @@ Status: review
 - **Front, rouge** (code de production d'avant) : 336 tests, 13 en échec, tous ceux de #1643, #1716, #1720, #1722, #1723 et #1732. Les tests de #1734 y passaient déjà. Deux tests de #1723 et #1732 fautifs ont ensuite été corrigés ; rejoués sur la page d'avant : un test de chaque issue rouge.
 - **Front, vert** (arbre de `6ec3ad48f`) : 336 tests, 336 passés ; `npm run check` 0 erreur, 32 avertissements ; `lint-i18n-ownership` passé.
 - **PDF rendu** : balance par groupes, relue en texte et en image ; « Banque USD (solde propre) » entier, colonnes à leur place.
-- **Non joués ici** : clippy, les deux parcours Playwright ajoutés à `reports-navigation.spec.ts` (#1716, #1720), la suite complète. #1722 n'est éprouvé que par des événements simulés, sur aucun écran tactile.
-- **Historique** : la page `+page.svelte` ne se construit pas aux commits `953000227` et `e24f38d13` (blocs placés au mauvais endroit au découpage en commits). `6ec3ad48f` la remet juste ; seul cet arbre a été essayé.
+- **Relecture, Rust** : le test neuf du montant large rouge sans le correctif ; puis 158 tests joués, 158 passés.
+- **Relecture, front** : sur la page d'avant, 8 tests neufs en échec (sur 145) ; ensuite 345 joués, 345 passés, `npm run check` 0 erreur, `lint-i18n-ownership` passé.
+- **Non joués ici** : clippy, les trois parcours Playwright ajoutés à `reports-navigation.spec.ts` (#1716, #1720, #1732), la suite complète. #1722 n'est éprouvé que par des événements simulés, sur aucun écran tactile.
+- **Historique** : la page `+page.svelte` ne se construit pas aux commits `953000227` et `e24f38d13` (blocs placés au mauvais endroit au découpage en commits). `6ec3ad48f` la remet juste ; seuls cet arbre et celui de la relecture ont été essayés.
 
 ## Notes de version
 
@@ -47,4 +64,6 @@ Status: review
 - Rapports par groupes : un groupe à sous-total nul que l'on referme reste à l'écran, et peut être rouvert.
 - Rapports : cliquer sur *Rapports* dans le menu quand le Bilan est affiché n'ajoute plus d'étape au bouton *Retour* du navigateur.
 - Rapports : des dates tapées, puis un appui sur un onglet relâché à côté : le rapport se charge avec ces dates.
+- Rapports : *Retour* du navigateur pendant la saisie d'une date ramène bien à la page précédente.
+- Rapports : quitter la page pendant un chargement ne modifie plus l'adresse de la page suivante.
 - Rapports, écran tactile : passer des dates à un autre onglet ne charge plus que cet onglet.

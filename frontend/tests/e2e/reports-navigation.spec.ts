@@ -165,6 +165,30 @@ test('#1720 — date tapée, appui sur un autre onglet relâché ailleurs : le r
 	expect(n['income-statement']).toBeUndefined();
 });
 
+test('#1732 — Retour, une date tapée encore au focus : la page d’avant s’affiche, son adresse intacte', async ({ page }) => {
+	await login(page);
+	const fy = await bornesParDefaut(page);
+	const n = compter(page);
+	await page.goto('/reports');
+	await expect(page.getByTestId('report-period-heading')).toBeVisible({ timeout: 10000 });
+	await expect(page).toHaveURL(/tab=balance-sheet&fy=\d+&from=/);
+	const bilan = page.url();
+	await page.locator('#reports-tab-income-statement').click();
+	await ongletActif(page, 'income-statement');
+	await expect(page).toHaveURL(/tab=income-statement/);
+	await page.getByTestId('report-to').fill(`${fy.startDate.slice(0, 4)}-12-30`);
+	await expect(page.getByTestId('report-to')).toBeFocused();
+	await page.goBack();
+	await ongletActif(page, 'balance-sheet');
+	await expect(page.getByTestId('report-to')).toHaveValue(fy.endDate);
+	await page.waitForTimeout(500); // une réécriture tardive de l'adresse se verrait ici
+	await expect(page).toHaveURL(bilan);
+	expect(n['income-statement']).toBe(1);
+	await page.goForward();
+	await ongletActif(page, 'income-statement');
+	await expect(page.getByTestId('report-to')).toHaveValue(fy.endDate);
+});
+
 test('AC-3, AC-20 — dates changées puis quittées : une requête, l’adresse remplacée ; Entrée de même', async ({ page }) => {
 	await login(page);
 	const n = compter(page);

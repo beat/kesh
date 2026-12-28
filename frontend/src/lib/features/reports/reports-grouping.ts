@@ -265,6 +265,8 @@ const AMOUNT_FIELDS: readonly (keyof GroupedRow | keyof TrialBalanceGroupedRow)[
 /**
  * Tous les montants d'une ligne groupée sont-ils nuls ? L'API n'affiche pas un groupe fermé **par le
  * niveau** dont le sous-total l'est (46-1, AC-5) ; ceci ne sert qu'à {@link toggleGroup} (#1643).
+ * Limite : l'API regarde aussi chaque devise ; la ligne d'un groupe à devises mêlées n'en porte aucune,
+ * et passe pour nulle dès que son sous-total en devise principale l'est.
  */
 export function isNilRow<T extends GroupedRowBase>(row: T): boolean {
 	const amounts = row as Partial<Record<(typeof AMOUNT_FIELDS)[number], unknown>>;
