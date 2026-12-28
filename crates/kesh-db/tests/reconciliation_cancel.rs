@@ -1277,3 +1277,75 @@ async fn the_supplier_classification_reads_the_settlement_entry_index(pool: MySq
         "⛔ le classement verrouillerait d'autres factures que la sienne"
     );
 }
+
+/// #2148 — **une création n'attend pas la dernière écriture de l'exercice.**
+/// L'annulation, la contre-passation, la modification et la suppression
+/// tiennent l'écriture, puis demandent l'exercice ; la création tient
+/// l'exercice : si elle attendait la ligne de la dernière écriture, le cycle
+/// serait fermé (1213). Une transaction tient ici la dernière écriture, une
+/// création du même exercice aboutit, et la transaction obtient ensuite
+/// l'exercice.
+#[sqlx::test(migrations = "./test-schema")]
+async fn une_creation_n_attend_pas_la_derniere_ecriture(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let derniere = ecriture_propre(&pool, &s).await;
+
+    let mut geste = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM journal_entries WHERE id = ? FOR UPDATE")
+        .bind(derniere)
+        .fetch_all(&mut *geste)
+        .await
+        .unwrap();
+
+    let p = pool.clone();
+    let (company_id, fy, u) = (s.company_id, s.fiscal_year_id, s.admin_user_id);
+    let (debit, credit) = (s.accounts["1000"], s.accounts["3000"]);
+    let creation = tokio::spawn(async move {
+        let ligne = |account_id, debit, credit| NewJournalEntryLine {
+            account_id,
+            debit,
+            credit,
+            project_id: None,
+            foreign: None,
+            vat: None,
+        };
+        journal_entries::create(
+            &p,
+            fy,
+            Acteur::utilisateur(u),
+            NewJournalEntry {
+                company_id,
+                entry_date: jour(2026, 2, 3),
+                journal: Journal::OD,
+                description: "Saisie pendant une annulation".into(),
+                project_id: None,
+                lines: vec![
+                    ligne(debit, dec!(12.00), dec!(0)),
+                    ligne(credit, dec!(0), dec!(12.00)),
+                ],
+            },
+        )
+        .await
+    });
+    assert!(
+        !attendre_des_requetes_en_cours(&pool, &["MAX(entry_number)", "FOR UPDATE"], 1, || {
+            creation.is_finished()
+        })
+        .await,
+        "la création attend la dernière écriture de l'exercice"
+    );
+    let creee = creation.await.unwrap().expect("création");
+    let numero: i64 = sqlx::query_scalar("SELECT entry_number FROM journal_entries WHERE id = ?")
+        .bind(derniere)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(creee.entry.entry_number, numero + 1);
+    // Le geste poursuit dans l'ordre établi : l'écriture, puis l'exercice.
+    sqlx::query("SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE")
+        .bind(fy)
+        .fetch_all(&mut *geste)
+        .await
+        .expect("aucun interblocage");
+    geste.rollback().await.unwrap();
+}

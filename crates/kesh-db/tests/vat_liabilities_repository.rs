@@ -948,13 +948,11 @@ async fn tiers_tient_l_exercice(
 }
 
 /// Une écriture plus récente que celle qu'on annule, dans le même exercice.
-/// ⚠️ Sans elle, l'écriture annulée serait la dernière de l'exercice, et le
-/// plancher de la numérotation de la création (`SELECT COALESCE(MAX
-/// (entry_number), 0) + 1 … FOR UPDATE`, `next_number_for`) verrouillerait sa
-/// ligne, que l'annulation tient (étape 3 : l'écriture avant l'exercice) — un
-/// cycle **antérieur à la story**, sans rapport avec la sentinelle, observé à
-/// la revue P2 (`SHOW ENGINE INNODB STATUS`). Le cas courant (une écriture qui
-/// n'est pas la dernière de son exercice) est celui qu'on mesure.
+/// L'écriture annulée n'est ainsi pas la dernière de l'exercice, le cas
+/// courant. Jusqu'à #2148, une création verrouillait la dernière écriture et
+/// fermait un cycle avec l'annulation, sans rapport avec la sentinelle ; le cas
+/// de la dernière écriture est éprouvé par
+/// `une_creation_n_attend_pas_la_derniere_ecriture` (`tests/reconciliation_cancel.rs`).
 async fn ecriture_plus_recente(pool: &MySqlPool, s: &SeededCompany) {
     ecriture(pool, s).await;
 }
