@@ -2706,6 +2706,7 @@ async fn ecriture_au_chf_connu(pool: MySqlPool) {
         account: PAYPAL,
         balances: balances.into_iter().map(|b| (b.account.id, b)).collect(),
         locked_entries: Default::default(),
+        ambiguous_sales: Default::default(),
         locked_accounts: &[],
     };
     let entry = provider_accept::write_provider_entry(

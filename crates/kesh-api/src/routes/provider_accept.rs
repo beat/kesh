@@ -1265,6 +1265,10 @@ pub struct AcceptContext<'a> {
     /// ordinaire ([`EngineProposal::entries_to_lock`]) : seules celles-ci se
     /// rattachent ([`accept_link_entry`]).
     pub locked_entries: HashSet<i64>,
+    /// Les ventes dont un identifiant figure au libellé d'une **autre** vente du
+    /// même exercice ([`ambiguous_sales`], #1477) : aucune ne se rattache par
+    /// cet identifiant.
+    pub ambiguous_sales: HashSet<(i64, String)>,
     /// Les comptes bancaires verrouillés pour le lot (ceux des transactions et
     /// les comptes supplémentaires du prestataire, `prepare_accept`) : une
     /// proposition propre qui écrit vers un autre compte bancaire (Stripe : le
@@ -1406,6 +1410,15 @@ async fn run_batch<P: EngineProposal>(
             }
         }
     }
+    let ambiguous_sales = ambiguous_sales(
+        tx,
+        prepared.company_id,
+        spec,
+        &prepared.entries_to_lock,
+        &balances,
+    )
+    .await
+    .map_err(ReconciliationError::Db)?;
     let ctx = AcceptContext {
         spec,
         company_id: prepared.company_id,
@@ -1413,6 +1426,7 @@ async fn run_batch<P: EngineProposal>(
         account: &prepared.account,
         balances: balances.into_iter().map(|b| (b.account.id, b)).collect(),
         locked_entries,
+        ambiguous_sales,
         locked_accounts: &prepared.lock_ids,
     };
     let mut outcome = BatchOutcome::default();
@@ -1473,6 +1487,36 @@ async fn run_batch<P: EngineProposal>(
         return Ok(None);
     }
     Ok(Some(outcome))
+}
+
+/// Les couples (vente, identifiant) dont l'identifiant figure au libellé de
+/// **plusieurs** ventes du même exercice (#1477), parmi les exercices des
+/// écritures `entries` : la règle de la revue. Lu une fois, au début du lot : ce
+/// que le lot écrit ensuite n'est pas une vente de plus.
+async fn ambiguous_sales(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    company_id: i64,
+    spec: &ProviderSpec,
+    entries: &[i64],
+    balances: &[ProviderBalance],
+) -> Result<HashSet<(i64, String)>, DbError> {
+    let ledgers: Vec<i64> = balances
+        .iter()
+        .filter_map(|b| b.account.journal_account_id)
+        .collect();
+    let mut carriers: HashMap<(i64, String), HashSet<i64>> = HashMap::new();
+    for (id, year, description) in
+        reads::sales_of_the_years_of(&mut **tx, company_id, entries, &ledgers).await?
+    {
+        for key in (spec.extract_ids)(&description) {
+            carriers.entry((year, key)).or_default().insert(id);
+        }
+    }
+    Ok(carriers
+        .into_iter()
+        .filter(|(_, ids)| ids.len() > 1)
+        .flat_map(|((_, key), ids)| ids.into_iter().map(move |id| (id, key.clone())))
+        .collect())
 }
 
 /// Un des comptes bancaires `ids` a-t-il changé depuis la vue de la transaction
@@ -2320,26 +2364,7 @@ pub async fn accept_link_entry(
         else {
             return Err(stale(bank_transaction_id, "entry_changed"));
         };
-        let ledgers: Vec<i64> = ctx
-            .balances
-            .values()
-            .filter_map(|b| b.account.journal_account_id)
-            .collect();
-        let sales = reads::sale_descriptions_with_key(
-            &mut **tx,
-            ctx.company_id,
-            journal_entry_id,
-            &ledgers,
-            &key,
-        )
-        .await
-        .map_err(|e| db_refusal(bank_transaction_id, e))?;
-        if sales
-            .iter()
-            .filter(|d| (ctx.spec.extract_ids)(d).contains(&key))
-            .count()
-            > 1
-        {
+        if ctx.ambiguous_sales.contains(&(journal_entry_id, key)) {
             return Err(stale(bank_transaction_id, "entry_changed"));
         }
         let links = reads::entry_link_count(&mut **tx, ctx.company_id, journal_entry_id)

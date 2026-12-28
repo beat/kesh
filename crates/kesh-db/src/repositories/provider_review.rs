@@ -452,41 +452,38 @@ where
     q.fetch_all(executor).await.map_err(map_db_error)
 }
 
-/// Les libellés des écritures de vente candidates — mêmes conditions que
-/// [`sale_entries`], « au débit d'un des comptes du plan `ledger_ids` »
-/// comprise — de l'exercice de l'écriture `journal_entry_id`, dont le libellé
-/// contient `key` (#1477). Présélection : le mot entier et la casse se jugent
-/// chez l'appelant, par l'extraction du prestataire.
-pub async fn sale_descriptions_with_key<'e, E>(
+/// Les écritures de vente candidates — mêmes conditions que [`sale_entries`],
+/// « au débit d'un des comptes du plan `ledger_ids` » comprise — des exercices
+/// des écritures `entry_ids` : identifiant, exercice, libellé (#1477). **Une**
+/// lecture par lot d'acceptation, non une par rattachement.
+pub async fn sales_of_the_years_of<'e, E>(
     executor: E,
     company_id: i64,
-    journal_entry_id: i64,
+    entry_ids: &[i64],
     ledger_ids: &[i64],
-    key: &str,
-) -> Result<Vec<String>, DbError>
+) -> Result<Vec<(i64, i64, String)>, DbError>
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    if ledger_ids.is_empty() {
+    if ledger_ids.is_empty() || entry_ids.is_empty() {
         return Ok(Vec::new());
     }
     let sql = format!(
-        "SELECT e.description FROM journal_entries e \
+        "SELECT e.id, e.fiscal_year_id, e.description FROM journal_entries e \
          WHERE e.company_id = ? \
-           AND e.fiscal_year_id = (SELECT s.fiscal_year_id FROM journal_entries s \
-                                   WHERE s.id = ? AND s.company_id = e.company_id) \
-           AND LOCATE(?, e.description) > 0 \
+           AND e.fiscal_year_id IN (SELECT s.fiscal_year_id FROM journal_entries s \
+                                    WHERE s.company_id = ? AND s.id IN ({})) \
            AND e.reverses_entry_id IS NULL \
            AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reverses_entry_id = e.id) \
            AND EXISTS (SELECT 1 FROM journal_entry_lines l \
                        WHERE l.entry_id = e.id AND l.debit > 0 AND l.account_id IN ({}))",
+        placeholders(entry_ids.len()),
         placeholders(ledger_ids.len())
     );
-    let mut q = sqlx::query_scalar::<_, String>(&sql)
+    let mut q = sqlx::query_as::<_, (i64, i64, String)>(&sql)
         .bind(company_id)
-        .bind(journal_entry_id)
-        .bind(key);
-    for id in ledger_ids {
+        .bind(company_id);
+    for id in entry_ids.iter().chain(ledger_ids) {
         q = q.bind(*id);
     }
     q.fetch_all(executor).await.map_err(map_db_error)

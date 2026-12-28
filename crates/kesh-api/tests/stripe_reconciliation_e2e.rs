@@ -1201,6 +1201,7 @@ async fn destination_non_verrouillee_perime_le_versement(pool: MySqlPool) {
             account: STRIPE,
             balances: balances.into_iter().map(|b| (b.account.id, b)).collect(),
             locked_entries: Default::default(),
+            ambiguous_sales: Default::default(),
             locked_accounts: &verrouilles,
         };
         let r = proposition.accept(&mut tx, &contexte).await;
