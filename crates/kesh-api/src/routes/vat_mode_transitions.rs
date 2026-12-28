@@ -16,7 +16,7 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::errors::AppError;
-use crate::extractors::impl_validation_extractor;
+use crate::extractors::{SansRequete, impl_validation_extractor};
 use crate::middleware::auth::CurrentUser;
 use crate::retry::retry_app_on_deadlock;
 use crate::services::acces::ContexteAcces;
@@ -42,6 +42,7 @@ impl_validation_extractor!(ConfirmExtractor, ConfirmBody, "proposalFingerprint")
 pub async fn get_vat_transition(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(year): Path<String>,
 ) -> Result<Json<VueTransition>, AppError> {
     let year = annee_du_chemin(&year)?;
@@ -57,6 +58,7 @@ pub async fn get_vat_transition(
 pub async fn post_vat_transition(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(year): Path<String>,
     ConfirmExtractor(body): ConfirmExtractor,
 ) -> Result<Response, AppError> {

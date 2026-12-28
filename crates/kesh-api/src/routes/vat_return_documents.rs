@@ -53,6 +53,7 @@ use sqlx::{MySql, Transaction};
 use crate::AppState;
 use crate::document_storage::{self, ContentKind, ReadDocumentError, detect_content_kind};
 use crate::errors::{AppError, t};
+use crate::extractors::SansRequete;
 use crate::middleware::auth::CurrentUser;
 use crate::retry::retry_app_on_deadlock;
 use crate::routes::provider_imports::{FILENAME_MAX_BYTES, truncate_bytes};
@@ -405,6 +406,7 @@ async fn ajouter(
 pub async fn post_document(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
     multipart: Multipart,
 ) -> Result<Response, AppError> {
@@ -469,6 +471,7 @@ pub async fn post_document(
 pub async fn list_documents(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path(id): Path<i64>,
 ) -> Result<Json<Vec<PieceDuDepot>>, AppError> {
     let acces = ContexteAcces::depuis_api(&current_user);
@@ -483,6 +486,7 @@ pub async fn list_documents(
 pub async fn get_document(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
+    _: SansRequete,
     Path((id, document_id)): Path<(i64, i64)>,
 ) -> Result<Response, AppError> {
     let acces = ContexteAcces::depuis_api(&current_user);
