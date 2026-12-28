@@ -21,13 +21,19 @@
 
 import type {
 	DetailLevel,
+	GroupedRow,
+	GroupedRowBase,
 	GroupingEcho,
 	GroupingParams,
 	SubtotalPosition,
+	TrialBalanceGroupedRow,
 } from './reports.types';
 
-/** Les rapports qui ont une vue groupée : le bilan, le compte de résultat et la balance (46-6b). */
-export type GroupedReport = 'balance-sheet' | 'income-statement' | 'trial-balance';
+/** Les rapports qui ont une vue groupée : le bilan, le compte de résultat et la balance (46-6b) — la seule liste. */
+export const GROUPED_REPORTS = ['balance-sheet', 'income-statement', 'trial-balance'] as const;
+
+/** L'identifiant d'un rapport qui a une vue groupée. */
+export type GroupedReport = (typeof GROUPED_REPORTS)[number];
 
 /** Ce que l'utilisateur a choisi pour un rapport. */
 export interface GroupingView {
@@ -242,6 +248,31 @@ function openByLevel(detailLevel: DetailLevel, depth: number): boolean {
 	return detailLevel === 'all' || depth < detailLevel;
 }
 
+/** Les montants d'une ligne groupée, en devise principale et en devise. */
+const AMOUNT_FIELDS: readonly (keyof GroupedRow | keyof TrialBalanceGroupedRow)[] = [
+	'balance',
+	'openingBalance',
+	'totalDebit',
+	'totalCredit',
+	'closingBalance',
+	'balanceCurrency',
+	'openingCurrency',
+	'totalDebitCurrency',
+	'totalCreditCurrency',
+	'closingCurrency',
+];
+
+/**
+ * Tous les montants d'une ligne groupée sont-ils nuls ? L'API n'affiche pas un groupe fermé **par le
+ * niveau** dont le sous-total l'est (46-1, AC-5) ; ceci ne sert qu'à {@link toggleGroup} (#1643).
+ * Limite : l'API regarde aussi chaque devise ; la ligne d'un groupe à devises mêlées n'en porte aucune,
+ * et passe pour nulle dès que son sous-total en devise principale l'est.
+ */
+export function isNilRow<T extends GroupedRowBase>(row: T): boolean {
+	const amounts = row as Partial<Record<(typeof AMOUNT_FIELDS)[number], unknown>>;
+	return AMOUNT_FIELDS.every((f) => amounts[f] === undefined || Number(amounts[f]) === 0);
+}
+
 /**
  * Un clic sur l'accordéon d'un groupe (AC-3) : il prime sur le niveau. Ouvrir un
  * groupe fermé par le niveau l'ajoute à `open` ; fermer un groupe ouvert par le
@@ -250,21 +281,25 @@ function openByLevel(detailLevel: DetailLevel, depth: number): boolean {
  * main, ou l'inverse) le retire des deux listes au lieu de l'y inscrire : sans
  * quoi l'écran, qui montre l'état du niveau, garderait une liste non vide, et le
  * PDF exporté dirait « détail ajusté à la main » (Story 46-7, relevé de la revue
- * d'intégration de l'Epic 46).
+ * d'intégration de l'Epic 46). Une exception (#1643) : un groupe à sous-total nul,
+ * refermé alors que le niveau le ferme aussi, entre dans `closed` — l'API masque un
+ * groupe nul fermé par le niveau, et il disparaîtrait sous le clic.
  *
  * @param isOpen — l'état du groupe tel que l'API l'a rendu (`open` de sa ligne).
  * @param depth — la profondeur de sa ligne (`depth`), qui fixe l'état du niveau.
+ * @param isNil — son sous-total est nul ({@link isNilRow}).
  */
 export function toggleGroup(
 	view: GroupingView,
 	groupId: number,
 	isOpen: boolean,
 	depth: number,
+	isNil = false,
 ): GroupingView {
 	const open = view.open.filter((id) => id !== groupId);
 	const closed = view.closed.filter((id) => id !== groupId);
 	const wanted = !isOpen;
-	if (wanted !== openByLevel(view.detailLevel, depth)) {
+	if (wanted !== openByLevel(view.detailLevel, depth) || (!wanted && isNil)) {
 		if (wanted) open.push(groupId);
 		else closed.push(groupId);
 	}

@@ -2561,7 +2561,7 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 		// Story 83-2b (AC-1) — l'écran Mensuel → Décompte TVA.
 		'vat-form'
 	],
-	// routes/(app)/reports/+page.svelte:628 — table `labelKey` des onglets (Story 83-6 :
+	// routes/(app)/reports/+page.svelte, `TAB_LABELS` — table `labelKey` des onglets (Story 83-6 :
 	// l'onglet TVA retiré, sa clé de libellé avec lui)
 	'reports-': [
 		'balance-sheet', 'income-statement', 'trial-balance', 'journals',

@@ -3,6 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	buildReportSearch,
+	isClassicTab,
+	isGroupedReport,
 	parseReportUrl,
 	reportHref,
 	reportPart,
@@ -116,8 +118,21 @@ describe('reports-url — écriture canonique', () => {
 	});
 
 	it('les huit onglets (Story 83-6 : l’onglet TVA retiré)', () => {
-		expect(REPORT_TABS).toHaveLength(8);
-		expect(REPORT_TABS as readonly string[]).not.toContain('vat');
+		expect(REPORT_TABS).toEqual([
+			'balance-sheet',
+			'income-statement',
+			'trial-balance',
+			'journals',
+			'project-expenses',
+			'project-return',
+			'aged-receivables',
+			'general-ledger',
+		]);
+	});
+
+	it('#1734 — les onglets groupés et les onglets classiques, par leur contenu', () => {
+		expect(REPORT_TABS.filter(isGroupedReport)).toEqual(['balance-sheet', 'income-statement', 'trial-balance']);
+		expect(REPORT_TABS.filter(isClassicTab)).toEqual(['balance-sheet', 'income-statement', 'trial-balance', 'journals']);
 	});
 });
 
