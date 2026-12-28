@@ -166,8 +166,8 @@ impl ReconciliationKind {
 ///   puis contre-passation) y est exposée contre un dépôt, une
 ///   comptabilisation, un `lock_for_payment_in_tx` ou un lot `vat_liability`,
 ///   comme l'annulation d'un paiement de TVA l'est contre une création ; rejoué
-///   des deux côtés (`retry_app_on_deadlock`), sans test pour l'annulation
-///   ordinaire ;
+///   des deux côtés (`retry_app_on_deadlock` ; test `t34e_…`, contre un
+///   `lock_for_payment_in_tx`) ;
 /// - les cycles qui passent par les verrous d'intervalle du classement
 ///   (étape 2) restent possibles, sans test (doc de [`cancel_in_tx`],
 ///   étape 3 zéro).
@@ -933,8 +933,7 @@ pub struct ReconciliationCancellation {
 ///    (étape 3) puis insère la contre-passation, et se trouve donc exposée au
 ///    même cycle contre tout détenteur de la sentinelle qui demande ensuite
 ///    l'exercice (dépôt, comptabilisation, `lock_for_payment_in_tx`, lot
-///    `vat_liability`) ; rejoué des deux côtés, sans test (revue de code P3,
-///    L1). ⚠️ **Cycles du
+///    `vat_liability`) ; rejoué des deux côtés (test `t34e_…`). ⚠️ **Cycles du
 ///    classement, rejoués et non testés** : la lecture verrouillante du
 ///    classement (étape 2) pose, sur une écriture propre, un verrou
 ///    d'intervalle sur l'index de `invoice_settlements` (règlements clients)
