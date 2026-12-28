@@ -41,7 +41,7 @@
 //! ⚠️ **Le verrou est de session, et le pool garde la session** : il survit au
 //! `ROLLBACK` d'une transaction abandonnée. Depuis la 0.17.4 (#842), c'est le
 //! crochet du pool (`kesh_db::pool::avec_remise_a_zero_de_session`, posé par
-//! `main.rs` et `create_pool`) qui le rend **au retour de la connexion au
+//! `main.rs`) qui le rend **au retour de la connexion au
 //! pool** — requête interrompue (future abandonnée avant `RELEASE_LOCK`) ou
 //! `RELEASE_LOCK` raté. Avant, la connexion revenait au pool en le tenant, et le
 //! compte restait bloqué jusqu'à la fermeture de cette connexion.

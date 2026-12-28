@@ -8,7 +8,7 @@ Couche de persistance MariaDB de Kesh. Schéma, entités, repository pattern.
 src/
 ├── lib.rs           # Expose les modules + MIGRATOR
 ├── errors.rs        # DbError enum + map_db_error helper
-├── pool.rs          # create_pool(url, max_conn, timeout)
+├── pool.rs          # Options du pool : remise à zéro de session, réglages contrôlés
 ├── entities/        # Structs de données (Company, User, FiscalYear, ...)
 └── repositories/    # CRUD par entité (companies, users, fiscal_years)
 migrations/          # Migrations SQLx (sqlx migrate run) — audit dans docs/migrations-idempotence-audit.md

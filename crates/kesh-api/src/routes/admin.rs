@@ -418,6 +418,38 @@ struct ImportOutcome {
     files_missing: usize,
 }
 
+/// Story 123-8 (#1291, #1380) — inscrit au journal les données multi-devises
+/// incohérentes et rend leur forme au détail d'audit : `[]` quand tout concorde,
+/// `null` quand le contrôle n'a pas pu se faire (la restauration continue).
+fn signaler_les_incoherences(
+    controle: Result<Vec<kesh_db::coherence_devises::Incoherence>, kesh_db::errors::DbError>,
+) -> serde_json::Value {
+    let liste = match controle {
+        Ok(liste) => liste,
+        Err(e) => {
+            tracing::warn!("restauration : contrôle des données multi-devises en échec : {e}");
+            return serde_json::Value::Null;
+        }
+    };
+    let details = liste.iter().map(|i| {
+        tracing::warn!(
+            code = i.code,
+            table = i.table,
+            nombre = i.nombre,
+            premiers_ids = ?i.ids,
+            "restauration : données multi-devises incohérentes dans la sauvegarde, restaurées \
+             telles quelles"
+        );
+        serde_json::json!({
+            "code": i.code,
+            "table": i.table,
+            "count": i.nombre,
+            "ids": i.ids,
+        })
+    });
+    serde_json::Value::Array(details.collect())
+}
+
 /// Backup pré-import (sans audit) + écriture des pièces + restore
 /// transactionnel + audit in-tx. Reçoit le backup **par valeur** : l'archive
 /// en est déplacée dans la tâche d'écriture des pièces.
@@ -759,6 +791,12 @@ async fn run_backup_and_restore(
             .await
             .map_err(|e| AppError::AdminFullImportFailed(format!("contrôle des pièces : {e}")))?;
 
+    // Story 123-8 (#1291, #1380) — cohérence des données multi-devises, que le
+    // schéma ne tient pas. SIGNALER seulement : ni refus ni correction, et un
+    // contrôle illisible n'annule pas la restauration.
+    let incoherences_de_devise =
+        signaler_les_incoherences(kesh_db::coherence_devises::incoherences(&mut tx).await);
+
     let details = serde_json::json!({
         "source_kesh_version": parsed.manifest.kesh_version,
         "source_instance_id": parsed.manifest.instance_id,
@@ -773,6 +811,9 @@ async fn run_backup_and_restore(
         "audit_entries_already_present": audit_entries_already_present,
         "files_restored": files_restored,
         "files_missing": files_missing,
+        // Story 123-8 — codes stables ; liste vide : rien à signaler ; `null` : le
+        // contrôle n'a pas pu se faire.
+        "currency_inconsistencies": incoherences_de_devise,
         // Story 16-1c — rapport de rejeu. Cette information de diagnostic vit
         // dans l'audit et le journal serveur, que l'exploitant d'un restore
         // consulte de toute façon depuis la machine.
@@ -1200,6 +1241,18 @@ mod tests {
             f.write_all(contenu)
                 .map_err(|e| BackupWriteError::new("test", e))
         }
+    }
+
+    /// Story 123-8 — un contrôle en échec rend `null`, distinct de « rien à signaler ».
+    #[test]
+    fn incoherences_en_echec_rendent_null() {
+        use kesh_db::errors::DbError;
+        let echec = signaler_les_incoherences(Err(DbError::Invariant("essai".into())));
+        assert_eq!(echec, serde_json::Value::Null);
+        assert_eq!(
+            signaler_les_incoherences(Ok(Vec::new())),
+            serde_json::json!([])
+        );
     }
 
     /// Test 11 — `write_backup_file` : fichier en `0600`, contenu identique,

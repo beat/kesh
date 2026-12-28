@@ -7,6 +7,7 @@
 
 pub mod backfill;
 pub mod backup;
+pub mod coherence_devises;
 pub mod entities;
 pub mod errors;
 pub mod pool;
