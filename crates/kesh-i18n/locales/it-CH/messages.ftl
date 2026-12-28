@@ -2421,6 +2421,7 @@ reconciliation-rules-actions-deactivate = Disattiva
 reconciliation-rules-actions-reactivate = Riattiva
 reconciliation-rules-confirm-delete = Archiviare questa regola? Le scritture già applicate sono preservate.
 reconciliation-rules-archived-reread-failed = La regola è stata archiviata, ma non è stato possibile rileggere l’elenco: ricaricate la pagina.
+reconciliation-rules-reactivated-reread-failed = La regola è di nuovo attiva, ma non è stato possibile rileggere l’elenco: ricaricate la pagina.
 reconciliation-rules-error-label-required = Etichetta richiesta
 reconciliation-rules-error-match-value-required = Valore richiesto
 reconciliation-rules-error-counterparty-required = Conto contropartita richiesto

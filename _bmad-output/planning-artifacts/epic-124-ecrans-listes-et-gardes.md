@@ -4,7 +4,7 @@
 
 **Release** : après celle de l'Epic 123, jamais avec lui ; relu et testé en entier à part. **Aucune migration, aucun changement de l'API.** Aucun montant ni aucune règle comptable ou de TVA ne change. Ni CHANGELOG ni PDF dans les stories.
 
-**État de la réunion** : sept stories sur dix sont réunies (124-1, 124-2, 124-3, 124-5, 124-6, 124-7, 124-10). Les 124-8 et 124-9 suivent ; la 124-4 attend la release des loyers. Leurs lignes se complètent à leur fusion.
+**État de la réunion** : les sept stories de l'epic sont réunies (124-1, 124-2, 124-3, 124-5, 124-6, 124-7, 124-10). La 124-4 attend la release des loyers. Les duplications du serveur et des écrans (124-8 et 124-9) passent à l'Epic 125 (125-11 et 125-12).
 
 ## But
 
@@ -41,22 +41,21 @@ Soit **31 issues corrigées**, 4 en partie, 4 sans correctif, 17 sorties : 56 is
 
 - #1239 : *Entrée* sur un clavier virtuel n'a pas été vérifiée sur un appareil Android ;
 - #749 : le total et la page viennent du même instant, sauf pour une recherche par mots ;
-- #1211 : un rapport cumulé sans date de début garde un nom de fichier sans période.
+- #1211 : un rapport cumulé sans date de début garde un nom de fichier sans période ;
+- #2327 : après un changement de page refusé, *Modifier* reste grisé jusqu'à *Réessayer*, alors que la page affichée est juste.
 
 ## Raccords de la réunion
 
-- Page des règles d'affectation : une règle archivée se montre archivée même si la relecture échoue, et le message le dit (même remède que la liste des profils bancaires, 124-2).
+- Page des règles d'affectation : une règle archivée, désactivée ou réactivée montre son état neuf même si la relecture échoue, et le message le dit (même remède que la liste des profils bancaires, 124-2).
 - Champ de contact : la description du champ porte à la fois son erreur (124-3) et l'avis de liste coupée (124-2).
 - Capture des traces des tests de l'API (124-7) : déclarée une seule fois, le même fichier chargé deux fois étant refusé par clippy.
 - Gardes et inventaires relevés après la dernière fusion.
 
-## Stories attendues
+## Story attendue
 
 | Story | Issues du lot |
 |---|---|
 | 124-4 QR-facture et PDF, après la release des loyers | #943, #956, #1203, #1204, #1234, #1428, #2179, #2298 |
-| 124-8 Duplications du serveur | #1513, #1515, #1516, #1517, #1520, #1522, #1523, #1529 |
-| 124-9 Duplications des écrans et charte | #1519, #1526, #1527, #1528, #1532, #2277, #2278, #2280 |
 
 ## Questions en attente du Project Lead
 

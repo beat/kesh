@@ -2421,6 +2421,7 @@ reconciliation-rules-actions-deactivate = Deactivate
 reconciliation-rules-actions-reactivate = Reactivate
 reconciliation-rules-confirm-delete = Archive this rule? Already-applied entries are preserved.
 reconciliation-rules-archived-reread-failed = The rule is archived, but the list could not be read again: reload the page.
+reconciliation-rules-reactivated-reread-failed = The rule is active again, but the list could not be read again: reload the page.
 reconciliation-rules-error-label-required = Label required
 reconciliation-rules-error-match-value-required = Value required
 reconciliation-rules-error-counterparty-required = Counterparty account required

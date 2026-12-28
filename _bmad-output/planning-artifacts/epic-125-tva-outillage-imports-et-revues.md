@@ -4,7 +4,7 @@
 
 **Release** : après celle de l'Epic 124, jamais avec lui ; relu et testé en entier à part. **Aucune migration.** Aucun montant ni aucune règle comptable ou de TVA ne change. Ni CHANGELOG ni PDF dans les stories.
 
-**État de la réunion** : onze stories sont réunies, la 125-12 (duplications des écrans) reste à venir. La tête de l'Epic 124 est reprise à `56f03a648`, Epic 123 compris ; un dernier correctif de l'Epic 124 doit suivre. Gate et E2E complets restent à jouer.
+**État de la réunion** : onze stories sont réunies, la 125-12 (duplications des écrans) reste à venir. La tête de l'Epic 124 est reprise à `d92c4f150`, Epic 123 compris. Gate et E2E complets restent à jouer.
 
 ## ⚠️ Changement de l'API
 

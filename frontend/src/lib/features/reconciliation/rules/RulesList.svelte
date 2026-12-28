@@ -21,15 +21,15 @@
 		onEdit: (rule: ReconciliationRule) => void;
 		/** Relit les règles ; attendue : la ligne reste occupée jusqu'à la version relue (#1373). */
 		onRefresh: () => void | Promise<void>;
-		/** La règle vient d'être archivée : la montrer telle, puis relire. Ne rejette pas. */
-		onArchived: (rule: ReconciliationRule) => Promise<void>;
+		/** La règle vient d'être archivée, désactivée ou réactivée : la montrer telle, puis relire. Ne rejette pas. */
+		onActiveChanged: (rule: ReconciliationRule, active: boolean) => Promise<void>;
 		/** #2111 : rôle Comptable+ ; sans lui, ni boutons ni colonne d'actions (le 403 du serveur fait foi). */
 		canWrite: boolean;
 		/** La liste se relit, ou n'a pas pu être relue : *Modifier* rouvrirait une version périmée (#1373). */
 		stale?: boolean;
 	}
 
-	let { rules, accounts, onEdit, onRefresh, onArchived, canWrite, stale = false }: Props = $props();
+	let { rules, accounts, onEdit, onRefresh, onActiveChanged, canWrite, stale = false }: Props = $props();
 
 	let busyId = $state<number | null>(null);
 	let errorMsg = $state<string | null>(null);
@@ -110,7 +110,7 @@
 				expectedVersion: rule.version,
 				active: !rule.active,
 			});
-			await onRefresh();
+			await onActiveChanged(rule, !rule.active);
 		} catch (e: unknown) {
 			errorMsg = errorMessageOf(e);
 			await rereadIfStale(e);
@@ -134,7 +134,7 @@
 		errorMsg = null;
 		try {
 			await deleteRule(rule.id);
-			await onArchived(rule);
+			await onActiveChanged(rule, false);
 		} catch (e: unknown) {
 			errorMsg = errorMessageOf(e);
 			await rereadIfStale(e);

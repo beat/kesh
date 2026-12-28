@@ -2109,6 +2109,7 @@ const ATTENDU = {
 	// Kesh (`LogoutScreen`) = **6768**, relevé par la garde.
 	// Réunion du lot 3A dans l'Epic 123 : les deux côtés gardés, 6800 + 8 = **6808**.
 	// Reprise de l'Epic 123 dans l'Epic 124 : les deux côtés gardés ; **6831**, relevé par la garde (« expected 6831 to be 6813 »).
+	// + 1 = **6832** — règle réactivée, liste non relue.
 	// Story 125-3 : + 5, les avis de période d'un relevé et la date d'une facture après son import.
 	// Lot 5D de l'epic de solde : − 4 (#1322, l'indicateur du cours écrit une seule fois) = **6765**, relevé par la garde.
 	// Story 125-9 (#801) : − 6 (aide et libellés de la politique de validation écrits une fois) = **6763**.
@@ -2126,7 +2127,8 @@ const ATTENDU = {
 	// Relecture des réglages rétablie dans le même lot (#1871) : + 2 = **6761**.
 	// Réunion de l'Epic 125 (ses dix lots, sur la tête provisoire de l'Epic 124) : **6812**, relevé par la garde.
 	// Reprise de la tête de l'Epic 124 (Epic 123 compris) dans l'Epic 125 : les deux côtés gardés ; 6812 + 18 = **6830**.
-	sitesTotal: 6830,
+	// Dernier correctif de l'Epic 124 : + 1 = **6831**.
+	sitesTotal: 6831,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

@@ -2086,7 +2086,7 @@ development_status:
 
   # Epic 125 — Nos défauts, vague 5 : TVA, outillage, imports, multi-devises, prestataires, pièces, rapports et revues de la 0.17 ;
   # sans migration ; une release après l'Epic 124, sur lequel il est posé ; fichier epic-125-tva-outillage-imports-et-revues.md
-  epic-125: in-progress  # 59 issues corrigées, onze stories réunies sur douze ; un changement d'API à accepter (#923) ; tête de l'Epic 124 reprise à 56f03a648, gate et E2E complets à jouer
+  epic-125: in-progress  # 59 issues corrigées, onze stories réunies sur douze ; un changement d'API à accepter (#923) ; tête de l'Epic 124 reprise à d92c4f150, gate et E2E complets à jouer
   125-1-tests-et-avis-de-la-tva: review
   125-2-recette-de-montee-et-outillage: review
   125-3-import-de-pieces-et-de-releves: review
@@ -2103,7 +2103,7 @@ development_status:
 
   # Epic 124 — Nos défauts, vague 4 : listes, champs, réimputation, plan comptable, serveur MCP, gardes et E2E ; sans migration ;
   # une release après l'Epic 123, sur lequel il est posé ; fichier epic-124-ecrans-listes-et-gardes.md
-  epic-124: in-progress  # sept stories réunies sur dix, 31 issues corrigées ; aucun changement d'API ; gate et E2E complets à jouer
+  epic-124: in-progress  # les sept stories réunies, 31 issues corrigées ; la 124-4 après la release des loyers ; aucun changement d'API ; gate et E2E complets à jouer
   124-1-e2e-instables: review
   124-2-listes-bornees-et-recherche: review
   124-3-champs-adresses-accessibilite: review
@@ -2111,8 +2111,7 @@ development_status:
   124-5-reimputation-et-reglements-groupes: review
   124-6-plan-comptable-et-lettrage: review
   124-7-dette-serveur-mcp: review
-  124-8-duplications-du-serveur: backlog
-  124-9-duplications-des-ecrans: backlog
+  # 124-8 et 124-9 (duplications du serveur et des écrans) : passées à l'Epic 125 (125-11 et 125-12)
   124-10-api-et-gardes: review
   epic-124-retrospective: optional
 

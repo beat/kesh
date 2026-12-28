@@ -67,19 +67,24 @@
 	}
 
 	/**
-	 * La règle est archivée : elle se montre archivée tout de suite, que la relecture réussisse ou non.
-	 * La version est celle que l'archivage pose ; relue ensuite.
+	 * La règle est archivée, désactivée ou réactivée : son état neuf se montre tout de suite, que la
+	 * relecture réussisse ou non. La version est celle que le geste pose ; relue ensuite.
 	 */
-	async function handleArchived(rule: ReconciliationRule): Promise<void> {
-		rules = rules.map((r) => (r.id === rule.id ? { ...r, active: false, version: r.version + 1 } : r));
+	async function handleActiveChanged(rule: ReconciliationRule, active: boolean): Promise<void> {
+		rules = rules.map((r) => (r.id === rule.id ? { ...r, active, version: r.version + 1 } : r));
 		loadError = null;
 		try {
 			await readPage(offset);
 		} catch {
-			loadError = i18nMsg(
-				'reconciliation-rules-archived-reread-failed',
-				'La règle est archivée, mais la liste n’a pas pu être relue : rechargez la page.',
-			);
+			loadError = active
+				? i18nMsg(
+						'reconciliation-rules-reactivated-reread-failed',
+						'La règle est de nouveau active, mais la liste n’a pas pu être relue : rechargez la page.',
+					)
+				: i18nMsg(
+						'reconciliation-rules-archived-reread-failed',
+						'La règle est archivée, mais la liste n’a pas pu être relue : rechargez la page.',
+					);
 		}
 	}
 
@@ -170,7 +175,7 @@
 			{i18nMsg('reconciliation-rules-loading', 'Chargement…')}
 		</p>
 	{:else}
-		<RulesList {rules} {accounts} {canWrite} stale={loading || loadError !== null} onEdit={handleEdit} onRefresh={loadAll} onArchived={handleArchived} />
+		<RulesList {rules} {accounts} {canWrite} stale={loading || loadError !== null} onEdit={handleEdit} onRefresh={loadAll} onActiveChanged={handleActiveChanged} />
 		{#if rules.length > 0}
 			<Pagination
 				{total}
