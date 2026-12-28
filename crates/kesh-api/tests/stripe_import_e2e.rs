@@ -928,6 +928,38 @@ async fn modifier_un_solde_stripe(pool: MySqlPool) {
         .await;
     assert_eq!(s, 200, "{b}");
     assert_eq!(b["provider"], "stripe");
+    // #1475 — un champ inconnu est refusé.
+    let (s, r) = ctx
+        .put(
+            &chemin,
+            json!({ "bankName": "Stripe CHF", "journalAccountId": ctx.chf,
+                "stripe": { "account": STRIPE, "payoutBankAccountID": banque2 }, "version": version(&b) }),
+        )
+        .await;
+    assert_eq!((s, code(&r)), (400, "VALIDATION_ERROR"), "{r}");
+    // #1542 — une carte déjà réglée comme destination : le compte Stripe se
+    // modifie encore sur ses autres champs.
+    sqlx::query("UPDATE bank_accounts SET account_kind = 'credit_card', iban = NULL WHERE id = ?")
+        .bind(banque)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (s, b) = ctx
+        .put(
+            &chemin,
+            json!({ "bankName": "Stripe renommé", "journalAccountId": ctx.chf,
+                "stripe": { "account": STRIPE, "payoutBankAccountId": banque }, "version": version(&b) }),
+        )
+        .await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["stripe"]["payoutBankAccountId"], banque);
+    sqlx::query(
+        "UPDATE bank_accounts SET account_kind = 'bank', iban = 'CH9300762011623852957' WHERE id = ?",
+    )
+    .bind(banque)
+    .execute(&pool)
+    .await
+    .unwrap();
     // Le compte de versement se change, se retire, se repose.
     let (s, b) = ctx
         .put(
