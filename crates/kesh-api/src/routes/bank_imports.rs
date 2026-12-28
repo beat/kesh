@@ -54,6 +54,7 @@ use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
 use crate::routes::bank_statements_manual::MANUAL_STATEMENT_LOCK_TIMEOUT_SECS;
+use crate::util::hors_du_fil;
 
 /// Traduit l'erreur de `bank_imports::create_with_transactions` aux **deux**
 /// appels de la route (CAMT et CSV) — Story 28-4a (#642, AC6-bis, T-a47).
@@ -928,6 +929,26 @@ fn map_camt_error(err: CamtError) -> AppError {
     }
 }
 
+/// Analyse un relevé CAMT.053 hors du fil asynchrone (#820).
+async fn lire_camt(octets: &axum::body::Bytes) -> Result<Vec<ImportedStatement>, AppError> {
+    let octets = octets.clone();
+    hors_du_fil("relevé CAMT : analyse", move || parse_camt053(&octets))
+        .await?
+        .map_err(map_camt_error)
+}
+
+/// Analyse un relevé CSV hors du fil asynchrone (#820).
+async fn lire_csv(
+    octets: &axum::body::Bytes,
+    profil: &kesh_import::CsvProfile,
+) -> Result<ParseCsvOutcome, AppError> {
+    let (octets, profil) = (octets.clone(), profil.clone());
+    hors_du_fil("relevé CSV : analyse", move || {
+        parse_csv_collect(&octets, &profil)
+    })
+    .await
+}
+
 fn money_to_string(m: kesh_core::types::Money) -> String {
     format!("{}", m.amount())
 }
@@ -1100,7 +1121,7 @@ pub async fn preview(
         crate::routes::bank_import_fingerprint::FingerprintFormat::Camt053,
         None,
     );
-    let stmts = parse_camt053(&fields.file_bytes).map_err(map_camt_error)?;
+    let stmts = lire_camt(&fields.file_bytes).await?;
     let selection = select_statement_by_iban(stmts, target_iban)?;
     let stmt = selection.selected;
 
@@ -1151,13 +1172,15 @@ pub async fn preview(
         // par la lecture de la 0.17.3 (hors du verrou du compte : l'aperçu
         // n'en prend pas). Story 33-2 (#922, C-e332-21) : si la relecture échoue,
         // l'aperçu suit l'ordre de la création, « déjà importé » d'abord.
-        let aliases = match legacy_0173_aliases(
+        let aliases = match relire_comme_en_0173(
             &fields.file_bytes,
             target_iban,
             selection.position,
             &stmt.transactions,
             fields.bank_account_id,
-        ) {
+        )
+        .await?
+        {
             Ok(aliases) => aliases,
             Err(failure) => {
                 return Err(match existing_file {
@@ -1360,7 +1383,7 @@ async fn create_camt_under_lock(
 
     // Story 34-11a1 (#972) — refusé déjà par `create` ; relu ici sans `unwrap`.
     let target_iban = camt_target_iban(bank_account)?;
-    let stmts = parse_camt053(&fields.file_bytes).map_err(map_camt_error)?;
+    let stmts = lire_camt(&fields.file_bytes).await?;
     let selection = select_statement_by_iban(stmts, target_iban)?;
     let stmt = selection.selected;
 
@@ -1422,13 +1445,14 @@ async fn create_camt_under_lock(
     // le fichier est lu) : une ligne déjà importée reste reconnue. Story 33-2
     // (#922) : relecture impossible = refus, avant toute écriture, sans
     // confirmation possible ; la transaction s'annule en sortant.
-    let aliases = legacy_0173_aliases(
+    let aliases = relire_comme_en_0173(
         &fields.file_bytes,
         target_iban,
         selection.position,
         &stmt.transactions,
         fields.bank_account_id,
-    )?;
+    )
+    .await??;
     let DetectedLines {
         duplicates: duplicate_lines,
         uncertain,
@@ -2175,6 +2199,22 @@ fn legacy_0173_aliases(
         .collect()
 }
 
+/// [`legacy_0173_aliases`] hors du fil asynchrone (#820) : elle relit tout le fichier.
+/// L'erreur extérieure est celle d'une relecture qui n'a pas pu aller au bout.
+async fn relire_comme_en_0173(
+    file_bytes: &axum::body::Bytes,
+    target_iban: &str,
+    statement_position: usize,
+    new_txs: &[kesh_import::ImportedTransaction],
+    bank_account_id: i64,
+) -> Result<Result<Vec<Option<LegacyLine>>, LegacyRereadFailure>, AppError> {
+    let (octets, iban, lignes) = (file_bytes.clone(), target_iban.to_owned(), new_txs.to_vec());
+    hors_du_fil("relevé CAMT : relecture de la 0.17.3", move || {
+        legacy_0173_aliases(&octets, &iban, statement_position, &lignes, bank_account_id)
+    })
+    .await
+}
+
 pub(crate) fn import_to_response(import: kesh_db::entities::BankImport) -> BankImportResponse {
     BankImportResponse {
         id: import.id,
@@ -2261,7 +2301,7 @@ async fn preview_csv(
         ..Default::default()
     };
 
-    let outcome = parse_csv_collect(&fields.file_bytes, &csv_profile);
+    let outcome = lire_csv(&fields.file_bytes, &csv_profile).await?;
     let (stmt, invalid_lines_payload) = match outcome {
         ParseCsvOutcome::AllValid(s) => (s, None),
         ParseCsvOutcome::PartialFailure {
@@ -2288,7 +2328,7 @@ async fn preview_csv(
             });
             let mut forced = csv_profile.clone();
             forced.encoding = None;
-            match parse_csv_collect(&fields.file_bytes, &forced) {
+            match lire_csv(&fields.file_bytes, &forced).await? {
                 ParseCsvOutcome::AllValid(s) => (s, None),
                 ParseCsvOutcome::PartialFailure {
                     valid,
@@ -2494,7 +2534,7 @@ async fn create_csv_under_lock(
     // Story 8-3 — `parse_csv_collect` retourne `ParseCsvOutcome`. Le
     // partial commit est autorisé via `confirmPartialImport=true`.
     // EncodingMismatch wiring 8-2 H7 préservé.
-    let outcome = parse_csv_collect(&fields.file_bytes, &csv_profile);
+    let outcome = lire_csv(&fields.file_bytes, &csv_profile).await?;
 
     let outcome = match outcome {
         ParseCsvOutcome::HardFailure(kesh_import::CsvError::EncodingMismatch { .. })
@@ -2503,7 +2543,7 @@ async fn create_csv_under_lock(
             modifiers.push("encoding_mismatch");
             let mut forced = csv_profile.clone();
             forced.encoding = None;
-            parse_csv_collect(&fields.file_bytes, &forced)
+            lire_csv(&fields.file_bytes, &forced).await?
         }
         other => other,
     };

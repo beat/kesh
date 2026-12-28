@@ -72,6 +72,7 @@ use crate::config::Config;
 use crate::document_storage::{self, RestoreOutcome, mime_for_ext};
 use crate::errors::AppError;
 use crate::qr_decode::{self, DecodeConfig, DecodeError};
+use crate::util::hors_du_fil;
 use kesh_db::entities::audit_log::NewAuditLogEntry;
 use kesh_db::entities::imported_supplier_invoice::{
     ImportedSupplierInvoice, NewImportedSupplierInvoice, QrColumns, check_scanned_fits_columns,
@@ -712,7 +713,7 @@ async fn process_one_file(
             // réactivée sans décodage ; ses colonnes ne sont jamais réécrites.
             let relu = !existing.has_qr();
             let lecture = if relu {
-                match lire_qr(&ext, &bytes, config) {
+                match lire_qr(&ext, &bytes, config).await? {
                     // Une pièce déjà archivée ne se refuse jamais à la relecture
                     // (`ImageDecode`, impossible à octets égaux sauf changement de
                     // la crate `image`) : réactivée sans QR, rapport `none`.
@@ -810,7 +811,7 @@ async fn process_one_file(
     }
 
     // (6) Décodage (12-5b) : PDF vs image.
-    let decode_result = lire_qr(&ext, &bytes, config);
+    let decode_result = lire_qr(&ext, &bytes, config).await?;
     // (6-bis) Story 30-2a (AC1, AC2) — un document sans QR, ou dont le QR est
     // inexploitable, ENTRE sans ses données QR. Le contrôle pur des colonnes
     // (`check_scanned_fits_columns`) tranche AVANT l'archivage : un QR lisible
@@ -1053,18 +1054,30 @@ fn map_decode_error(e: &DecodeError) -> &'static str {
 
 /// Décode le QR d'un fichier déposé, PDF ou image — la seule lecture, partagée
 /// par l'import et la relecture à la réactivation (Story v017-5, #854, AC-8).
-fn lire_qr(ext: &str, bytes: &[u8], config: &Config) -> Result<Option<ScannedQrBill>, DecodeError> {
-    if ext == "pdf" {
-        qr_decode::decode_spc_from_pdf_bytes(
-            bytes,
-            DecodeConfig {
-                max_pages: config.inbox_max_pdf_pages,
-                ..DecodeConfig::default()
-            },
-        )
-    } else {
-        qr_decode::decode_spc_from_image_bytes(bytes)
-    }
+///
+/// Hors du fil asynchrone (#855) : le rendu d'un PDF de vingt pages prend jusqu'à
+/// une vingtaine de secondes. L'erreur extérieure est celle d'une lecture qui n'a
+/// pas pu aller au bout (panique) : tout l'import s'arrête, et le fichier reste au
+/// dossier d'entrée.
+async fn lire_qr(
+    ext: &str,
+    bytes: &axum::body::Bytes,
+    config: &Config,
+) -> Result<Result<Option<ScannedQrBill>, DecodeError>, AppError> {
+    let est_pdf = ext == "pdf";
+    let octets = bytes.clone();
+    let bornes = DecodeConfig {
+        max_pages: config.inbox_max_pdf_pages,
+        ..DecodeConfig::default()
+    };
+    hors_du_fil("inbox import: lecture du code QR", move || {
+        if est_pdf {
+            qr_decode::decode_spc_from_pdf_bytes(&octets, bornes)
+        } else {
+            qr_decode::decode_spc_from_image_bytes(&octets)
+        }
+    })
+    .await
 }
 
 /// Ce qu'une lecture apporte à la ligne de staging (Story 30-2a ; Story v017-5

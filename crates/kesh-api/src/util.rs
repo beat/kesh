@@ -11,6 +11,7 @@
 //!   vivait dans `routes::reports::load_pdf_context`).
 //! - [`hex_encode`] — encoding hex d'un slice de bytes (Story 8-1b, factorisé
 //!   ici en Story 9-2b pour `exports::metadata::sha256_hex`).
+//! - [`hors_du_fil`] — un calcul long joué hors des fils de l'exécuteur (#820, #855).
 //! - [`refus_qr_iban`] — le refus d'un QR-IBAN saisi, sans mot répété et
 //!   désignant le bon champ (Story v017-6, #832).
 //!
@@ -21,6 +22,22 @@
 use axum::http::HeaderValue;
 
 use crate::errors::AppError;
+
+/// Joue `calcul`, long et synchrone (analyse d'un relevé, lecture d'un code QR),
+/// sur le bassin de fils bloquants de tokio : un fichier lent n'occupe plus un fil
+/// du serveur (#820, #855). Le résultat est rendu tel quel, avec ses erreurs ; un
+/// calcul qui panique rend [`AppError::Internal`], jamais un succès. `quoi` le
+/// nomme au journal, sous l'empan de l'appelant.
+pub(crate) async fn hors_du_fil<T, F>(quoi: &'static str, calcul: F) -> Result<T, AppError>
+where
+    F: FnOnce() -> T + Send + 'static,
+    T: Send + 'static,
+{
+    let empan = tracing::Span::current();
+    tokio::task::spawn_blocking(move || empan.in_scope(calcul))
+        .await
+        .map_err(|e| AppError::Internal(format!("{quoi} : {e}")))
+}
 
 // ===========================================================================
 // Slugify (Story 9-2a, factorisé Story 9-2b)
@@ -320,6 +337,61 @@ mod tests {
     use super::*;
 
     // `csv_sanitize` : tests dans `kesh_core::csv` (Story 37-5).
+
+    // ----- hors_du_fil (#820, #855) -----
+
+    /// Un seul fil d'exécuteur : le calcul attend un signal qu'une autre tâche de ce
+    /// fil lui envoie. Joué sur place, il ne le recevrait jamais.
+    #[tokio::test]
+    async fn hors_du_fil_laisse_travailler_l_executeur() {
+        let (envoi, reception) = std::sync::mpsc::channel();
+        tokio::spawn(async move { envoi.send(()).unwrap() });
+        let recu = hors_du_fil("essai", move || {
+            reception.recv_timeout(std::time::Duration::from_secs(5))
+        })
+        .await
+        .expect("calcul mené au bout");
+        assert_eq!(recu, Ok(()));
+    }
+
+    #[tokio::test]
+    async fn hors_du_fil_rend_une_panique_en_erreur() {
+        let r = hors_du_fil("essai", || -> u8 { panic!("calcul interrompu") }).await;
+        assert!(matches!(r, Err(AppError::Internal(_))), "{r:?}");
+    }
+
+    /// Chaque analyse de relevé et chaque lecture de code QR d'un import est **dans**
+    /// les parenthèses d'un `hors_du_fil(` : l'effet ne s'observe pas par la route.
+    #[test]
+    fn les_imports_analysent_hors_du_fil() {
+        let appel = regex::Regex::new(
+            r"\b(parse_camt053|parse_csv_collect|legacy_0173_aliases|decode_spc_from_\w+)\(",
+        )
+        .unwrap();
+        for (nom, source, attendus) in [
+            ("bank_imports", include_str!("routes/bank_imports.rs"), 3),
+            ("inbox_import", include_str!("inbox_import.rs"), 2),
+        ] {
+            let production = code(source);
+            let mut vus = 0;
+            for m in appel.find_iter(&production) {
+                let avant = &production[..m.start()];
+                if avant.ends_with("fn ") {
+                    continue;
+                }
+                vus += 1;
+                let dedans = avant.rsplit_once("hors_du_fil(").is_some_and(|(_, d)| {
+                    let mut ouvertes = 1;
+                    d.chars().all(|c| {
+                        ouvertes += i32::from(c == '(') - i32::from(c == ')');
+                        ouvertes > 0
+                    })
+                });
+                assert!(dedans, "{nom} : {} sur le fil asynchrone", m.as_str());
+            }
+            assert_eq!(vus, attendus, "{nom} : appels trouvés");
+        }
+    }
 
     // ----- slugify -----
 
