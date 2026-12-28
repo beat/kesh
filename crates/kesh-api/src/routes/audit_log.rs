@@ -90,6 +90,7 @@ pub struct AuditLogEntryResponse {
     /// sérialisation serde d'un `DateTime<Utc>` ne garantit pas.
     pub created_at: String,
     pub actor_label: String,
+    /// `user`, `api_key` ou `mcp_key` ([`audit_labels::actor_type_code`]).
     pub actor_type: String,
     pub actor_api_key_id: Option<i64>,
     pub user_id: i64,
@@ -106,6 +107,7 @@ pub struct AuditLogEntryResponse {
 
 impl AuditLogEntryResponse {
     fn depuis(entree: AuditLogEntry, i18n: &I18nBundle, locale: &Locale) -> Self {
+        let actor_type = audit_labels::actor_type_code(&entree).to_string();
         Self {
             id: entree.id,
             created_at: entree
@@ -113,7 +115,7 @@ impl AuditLogEntryResponse {
                 .format("%Y-%m-%dT%H:%M:%S%.3fZ")
                 .to_string(),
             actor_label: entree.actor_label,
-            actor_type: entree.actor_type.as_str().to_string(),
+            actor_type,
             actor_api_key_id: entree.actor_api_key_id,
             user_id: entree.user_id,
             action_label: audit_labels::action_label(i18n, locale, &entree.action),
@@ -362,6 +364,7 @@ pub async fn export_audit_log_csv(
             .map_err(|e| AppError::Internal(format!("en-tête CSV : {e}")))?;
 
         for entree in lignes {
+            let type_auteur = audit_labels::actor_type_code(&entree);
             // ⛔ TOUTE cellule texte passe par `csv_sanitize` : `actor_label` est
             // choisi par un utilisateur, et le repli d'un libellé est un CODE lu
             // en base. Un champ commençant par `=`, `+`, `-` ou `@` est une
@@ -385,7 +388,7 @@ pub async fn export_audit_log_csv(
                     csv_sanitize(audit_labels::actor_type_label(
                         &state.i18n,
                         &locale,
-                        entree.actor_type.as_str(),
+                        type_auteur,
                     )),
                     csv_sanitize(audit_labels::action_label(
                         &state.i18n,

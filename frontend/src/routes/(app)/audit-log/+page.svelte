@@ -400,6 +400,10 @@
 								<span class="text-xs text-text-muted">
 									({i18nMsg('audit-log-api-key', 'clé API')})
 								</span>
+							{:else if e.actorType === 'mcp_key'}
+								<span class="text-xs text-text-muted">
+									({i18nMsg('audit-log-mcp-key', 'clé du serveur MCP')})
+								</span>
 							{/if}
 						</td>
 						<td class="py-2 pr-4" data-testid="audit-log-row-action">{e.actionLabel}</td>

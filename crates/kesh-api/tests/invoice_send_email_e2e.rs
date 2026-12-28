@@ -1113,8 +1113,7 @@ async fn mark_emailed_survives_cancelled_status(pool: MySqlPool) {
         invoice_id,
         "pia@example.ch",
         "Facture",
-        admin_id,
-        None,
+        Acteur::utilisateur(admin_id),
     )
     .await
     .expect("marquage malgré status cancelled");
@@ -1145,8 +1144,7 @@ async fn mark_emailed_deleted_invoice_returns_not_found(pool: MySqlPool) {
         invoice_id,
         "pia@example.ch",
         "Facture",
-        admin_id,
-        None,
+        Acteur::utilisateur(admin_id),
     )
     .await;
     assert!(
@@ -2009,8 +2007,7 @@ async fn send_reminder_batch_oversized_template_rejected_before_smtp(pool: MySql
         Language::Fr,
         1,
         None,
-        admin_id,
-        None,
+        Acteur::utilisateur(admin_id),
         "Rappel".to_string(),
         "x".repeat(10_001),
     )

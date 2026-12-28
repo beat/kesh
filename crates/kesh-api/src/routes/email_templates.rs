@@ -198,8 +198,7 @@ pub async fn update_email_template(
         language,
         level,
         req.expected_version,
-        current_user.user_id,
-        current_user.api_key_id,
+        current_user.acteur(),
         subject.to_string(),
         body.to_string(),
     )
@@ -227,8 +226,7 @@ pub async fn restore_email_template_default(
         template_type,
         language,
         level,
-        current_user.user_id,
-        current_user.api_key_id,
+        current_user.acteur(),
     )
     .await?;
 

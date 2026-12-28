@@ -723,8 +723,7 @@ pub(super) async fn accept_one_vat_liability(
         gap.to_string()
     });
     let paid = g.target.paid_audit_entry(
-        g.acteur.user_id,
-        g.acteur.api_key_id,
+        g.acteur,
         serde_json::json!({
             "bank_transaction_id": bt_id,
             "bank_account_id": g.bank_account_id,

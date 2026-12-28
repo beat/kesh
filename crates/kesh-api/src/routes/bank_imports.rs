@@ -38,7 +38,7 @@ use kesh_core::bank_imports::{
     dedup_key_from_draft, dedup_key_scalar, detect_duplicate_lines_with_aliases,
 };
 use kesh_db::entities::{
-    BankImport, BankImportSourceFormat, NewAuditLogEntry, NewBankImport, NewBankTransaction,
+    Acteur, BankImport, BankImportSourceFormat, NewAuditLogEntry, NewBankImport, NewBankTransaction,
 };
 use kesh_db::errors::{DbError, map_db_error};
 use kesh_db::repositories::{audit_log, bank_accounts, bank_imports, bank_transactions};
@@ -1518,8 +1518,7 @@ async fn create_camt_under_lock(
     insert_canonical_audit_log(
         &mut tx,
         ImportAuditAction::Created,
-        current_user.user_id,
-        current_user.api_key_id,
+        current_user.acteur(),
         header.id,
         &header.filename,
         header.transaction_count,
@@ -1929,8 +1928,7 @@ fn apply_duplicate_lines_filter(
 pub(crate) async fn insert_canonical_audit_log(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     action: ImportAuditAction,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     import_id: i64,
     filename: &str,
     transaction_count: i32,
@@ -1969,9 +1967,8 @@ pub(crate) async fn insert_canonical_audit_log(
 
     audit_log::insert_in_tx(
         tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             action.code(),
             "bank_imports",
             import_id,
@@ -2685,8 +2682,7 @@ async fn create_csv_under_lock(
     insert_canonical_audit_log(
         &mut tx,
         ImportAuditAction::Created,
-        current_user.user_id,
-        current_user.api_key_id,
+        current_user.acteur(),
         header.id,
         &header.filename,
         header.transaction_count,

@@ -177,6 +177,23 @@ describe('la page', () => {
 		expectTableauEspace(await findByTestId('audit-log-table'), 'journal d’audit');
 	});
 
+	it('nomme la clé du serveur MCP, la clé API, et rien pour une session (#1057)', async () => {
+		listMock.mockResolvedValue(
+			page1([
+				entry({ id: 1, actorType: 'mcp_key' }),
+				entry({ id: 2, actorType: 'api_key', actorApiKeyId: 9 }),
+				entry({ id: 3 }),
+			]),
+		);
+		const { findAllByTestId } = render(Page);
+		const lignes = await findAllByTestId('audit-log-row');
+		expect(lignes.map((l) => l.children[1].textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+			'comptable (clé du serveur MCP)',
+			'comptable (clé API)',
+			'comptable',
+		]);
+	});
+
 	it('état vide', async () => {
 		listMock.mockResolvedValue(page1([]));
 		const { findByTestId } = render(Page);

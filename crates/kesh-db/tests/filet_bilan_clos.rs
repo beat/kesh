@@ -463,8 +463,7 @@ async fn la_facture_envoyee_parle_avant_le_posterieur_clos(pool: MySqlPool) {
         inv,
         "client@example.ch",
         "Facture",
-        s.admin_user_id,
-        None,
+        Acteur::utilisateur(s.admin_user_id),
     )
     .await
     .expect("envoi");

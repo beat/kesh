@@ -72,7 +72,7 @@ use crate::config::Config;
 use crate::document_storage::{self, RestoreOutcome, mime_for_ext};
 use crate::errors::AppError;
 use crate::qr_decode::{self, DecodeConfig, DecodeError};
-use kesh_db::entities::audit_log::NewAuditLogEntry;
+use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
 use kesh_db::entities::imported_supplier_invoice::{
     ImportedSupplierInvoice, NewImportedSupplierInvoice, QrColumns, check_scanned_fits_columns,
 };
@@ -324,8 +324,7 @@ pub async fn run_inbox_import(
     // Story 25-1b — l'acteur descend jusqu'à l'insertion : la chaîne ne
     // transportait que `company_id`, et une pièce entrait dans le système sans
     // que rien ne dise par qui.
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
 ) -> Result<InboxImportReport, AppError> {
     // (1) Connexion dédiée tenue pendant tout le run (GET_LOCK est lié à la
     //     connexion qui l'acquiert — JAMAIS via pool.execute() qui recyclerait
@@ -375,7 +374,7 @@ pub async fn run_inbox_import(
 
     // (2) Traitement : on capture le résultat puis on relâche TOUJOURS le verrou
     //     (succès comme erreur) sur la même connexion avant de la rendre au pool.
-    let result = process_inbox(pool, config, company_id, user_id, actor_api_key_id).await;
+    let result = process_inbox(pool, config, company_id, acteur).await;
 
     let _ = sqlx::query("SELECT RELEASE_LOCK(?)")
         .bind(&lock_key)
@@ -399,8 +398,7 @@ async fn process_inbox(
     pool: &MySqlPool,
     config: &Config,
     company_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
 ) -> Result<InboxImportReport, AppError> {
     let inbox_root = ensure_canonical_dir(&config.inbox_dir)
         .map_err(|e| AppError::Internal(format!("inbox import: racine inbox: {e}")))?;
@@ -457,8 +455,7 @@ async fn process_inbox(
             &documents_root,
             &failed_dir,
             company_id,
-            user_id,
-            actor_api_key_id,
+            acteur,
             &path,
             &file_name,
             &nom,
@@ -490,8 +487,7 @@ async fn process_one_file(
     documents_root: &Path,
     failed_dir: &Path,
     company_id: i64,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     path: &Path,
     file_name: &str,
     nom: &str,
@@ -749,9 +745,8 @@ async fn process_one_file(
             if reactivated {
                 audit_log::insert_in_tx(
                     &mut tx,
-                    NewAuditLogEntry::for_actor(
-                        user_id,
-                        actor_api_key_id,
+                    NewAuditLogEntry::par(
+                        acteur,
                         "imported_supplier_invoice.reactivated",
                         "imported_supplier_invoice",
                         existing.id,
@@ -974,9 +969,8 @@ async fn process_one_file(
     // est celle d'une panne de base, où l'orphelin est le moindre souci.
     audit_log::insert_in_tx(
         &mut tx,
-        NewAuditLogEntry::for_actor(
-            user_id,
-            actor_api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             "imported_supplier_invoice.created",
             "imported_supplier_invoice",
             inserted.id,

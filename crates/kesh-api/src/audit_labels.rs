@@ -14,6 +14,7 @@
 //! `KESH_LANG`), jamais la `accounting_language` de la société : c'est la langue
 //! que l'interface affiche, et le journal se lit à l'écran.
 
+use kesh_db::entities::audit_log::{ActorType, AuditLogEntry};
 use kesh_i18n::{I18nBundle, Locale};
 
 /// Les types d'entité écrits par le code de production, **triés par code**.
@@ -365,14 +366,36 @@ pub fn action_label(i18n: &I18nBundle, locale: &Locale, code: &str) -> String {
     label(i18n, locale, PREFIX_ACTION, ACTIONS, code)
 }
 
-/// Libellé d'un type d'auteur — `user` ou `api_key`, les deux seules valeurs
-/// que la colonne `actor_type` peut porter.
+/// Libellé d'un type d'auteur, d'après le code de [`actor_type_code`].
 pub fn actor_type_label(i18n: &I18nBundle, locale: &Locale, code: &str) -> String {
     label(i18n, locale, PREFIX_ACTOR_TYPE, ACTOR_TYPES, code)
 }
 
-/// Les deux valeurs de la colonne `actor_type`.
-pub const ACTOR_TYPES: &[&str] = &["api_key", "user"];
+/// Les types d'auteur que le journal montre : les deux valeurs de la colonne
+/// `actor_type`, et `mcp_key`, déduit à la lecture ([`actor_type_code`]).
+pub const ACTOR_TYPES: &[&str] = &["api_key", "mcp_key", "user"];
+
+/// Le type d'auteur montré par le journal et son export (#1057).
+///
+/// Une clé du serveur MCP n'a pas de valeur en base : son numéro n'est pas celui
+/// d'une clé d'API, et l'entrée est écrite `user`, au nom du créateur de la clé.
+/// Elle se reconnaît à l'action (appel d'outil, prompt servi) ou, pour un rapport,
+/// au `channel` et au `mcp_key_id` du détail. Les gestes d'un administrateur sur
+/// une clé, un envoi ou un prompt du serveur MCP restent ceux d'un utilisateur.
+pub fn actor_type_code(entree: &AuditLogEntry) -> &'static str {
+    let par_action = matches!(
+        entree.action.as_str(),
+        "mcp.tool_called" | "mcp.prompt_served"
+    );
+    let par_detail = entree
+        .details_json
+        .as_ref()
+        .is_some_and(|d| d["channel"] == "mcp" && d["mcp_key_id"].is_i64());
+    match entree.actor_type {
+        ActorType::User if par_action || par_detail => "mcp_key",
+        autre => autre.as_str(),
+    }
+}
 
 #[cfg(test)]
 mod tests {

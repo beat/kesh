@@ -4444,6 +4444,7 @@ audit-log-action-report-exported = Bericht exportiert
 #
 audit-log-actor-type-user = Benutzer
 audit-log-actor-type-api-key = API-Schlüssel
+audit-log-actor-type-mcp-key = MCP-Server-Schlüssel
 #
 audit-log-csv-header-id = Nr.
 audit-log-csv-header-created-at = Datum (UTC)
@@ -4485,6 +4486,7 @@ audit-log-col-entity-type = Entitätstyp
 audit-log-col-entity-id = Nr.
 audit-log-col-details = Details
 audit-log-api-key = API-Schlüssel
+audit-log-mcp-key = MCP-Server-Schlüssel
 audit-log-details-show = Anzeigen
 audit-log-details-hide = Ausblenden
 audit-log-empty = Keine Einträge für diese Filter.

@@ -26,7 +26,7 @@ use chrono::NaiveDate;
 use sqlx::MySqlPool;
 
 use kesh_db::entities::AUDIT_ENTITY_ID_NONE;
-use kesh_db::entities::audit_log::NewAuditLogEntry;
+use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
 
 use crate::AppState;
 use crate::errors::AppError;
@@ -102,8 +102,7 @@ pub async fn export_global(
     // ne jamais faire échouer le download user-facing).
     emit_global_export_audit(
         &state.pool,
-        current_user.user_id,
-        current_user.api_key_id,
+        current_user.acteur(),
         current_user.company_id,
         meta.byte_size,
         meta.csv_count,
@@ -156,8 +155,7 @@ pub(crate) fn build_global_filename(company_name: &str, export_date: NaiveDate) 
 #[allow(clippy::too_many_arguments)]
 async fn emit_global_export_audit(
     pool: &MySqlPool,
-    user_id: i64,
-    actor_api_key_id: Option<i64>,
+    acteur: Acteur,
     company_id: i64,
     byte_size: usize,
     csv_count: usize,
@@ -171,11 +169,10 @@ async fn emit_global_export_audit(
             // Pass 1 code-review H2 (C1 AA-MEDIUM-03) — clés snake_case pour
             // permettre les SQL JSON paths `details_json->>'$.company_id'`
             // (cohérent AC #23 + AC #29(m) ground-truth spec).
-            // Story 17-2a (DC5 cat ii) — actor_api_key_id threadé. Depuis la 96-7
-            // (#1982) toute clé est refusée avant d'arriver ici : toujours `None`.
-            NewAuditLogEntry::for_actor(
-                user_id,
-                actor_api_key_id,
+            // Depuis la 96-7 (#1982), toute clé est refusée avant d'arriver ici :
+            // l'acteur n'en porte jamais.
+            NewAuditLogEntry::par(
+                acteur,
                 "exports.global",
                 "export",
                 AUDIT_ENTITY_ID_NONE,
@@ -197,7 +194,7 @@ async fn emit_global_export_audit(
     if let Err(e) = result {
         tracing::warn!(
             error = ?e,
-            user_id,
+            user_id = acteur.user_id,
             company_id,
             byte_size,
             csv_count,

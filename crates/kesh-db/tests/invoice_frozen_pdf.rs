@@ -135,8 +135,7 @@ async fn la_pose_fige_sans_toucher_la_version_et_trace_l_acteur(pool: MySqlPool)
         s.invoice_id,
         v,
         &frozen('a'),
-        s.user_id,
-        None,
+        Acteur::utilisateur(s.user_id),
     )
     .await
     .unwrap();
@@ -179,8 +178,7 @@ async fn une_facture_deja_figee_ne_se_refige_pas(pool: MySqlPool) {
             s.invoice_id,
             v,
             &frozen('a'),
-            s.user_id,
-            None
+            Acteur::utilisateur(s.user_id)
         )
         .await
         .unwrap()
@@ -192,8 +190,7 @@ async fn une_facture_deja_figee_ne_se_refige_pas(pool: MySqlPool) {
         s.invoice_id,
         v,
         &frozen('b'),
-        s.user_id,
-        None,
+        Acteur::utilisateur(s.user_id),
     )
     .await
     .unwrap();
@@ -237,8 +234,7 @@ async fn rien_ne_se_fige_sur_un_brouillon(pool: MySqlPool) {
         s.invoice_id,
         v,
         &frozen('a'),
-        s.user_id,
-        None,
+        Acteur::utilisateur(s.user_id),
     )
     .await
     .unwrap();
@@ -289,8 +285,7 @@ async fn un_rendu_perime_ne_se_fige_pas(pool: MySqlPool) {
         s.invoice_id,
         v_rendu,
         &frozen('a'),
-        s.user_id,
-        None,
+        Acteur::utilisateur(s.user_id),
     )
     .await
     .unwrap();
@@ -316,8 +311,7 @@ async fn la_pose_est_scopee_par_societe(pool: MySqlPool) {
         s.invoice_id,
         v,
         &frozen('a'),
-        s.user_id,
-        None,
+        Acteur::utilisateur(s.user_id),
     )
     .await
     .unwrap();
@@ -335,8 +329,7 @@ async fn la_devalidation_detache_le_pdf(pool: MySqlPool) {
         s.invoice_id,
         v,
         &frozen('a'),
-        s.user_id,
-        None,
+        Acteur::utilisateur(s.user_id),
     )
     .await
     .unwrap();
@@ -411,8 +404,7 @@ async fn deux_refigeages_concurrents_un_seul_reussit(pool: MySqlPool) {
         s.invoice_id,
         v,
         &frozen('a'),
-        s.user_id,
-        None,
+        Acteur::utilisateur(s.user_id),
     )
     .await
     .unwrap();
@@ -424,8 +416,7 @@ async fn deux_refigeages_concurrents_un_seul_reussit(pool: MySqlPool) {
         s.invoice_id,
         &old,
         &frozen('b'),
-        s.user_id,
-        None,
+        Acteur::utilisateur(s.user_id),
     )
     .await
     .unwrap();
@@ -435,8 +426,7 @@ async fn deux_refigeages_concurrents_un_seul_reussit(pool: MySqlPool) {
         s.invoice_id,
         &old,
         &frozen('c'),
-        s.user_id,
-        None,
+        Acteur::utilisateur(s.user_id),
     )
     .await
     .unwrap();
@@ -474,8 +464,7 @@ async fn le_refigeage_refuse_une_facture_qui_n_est_plus_validee(pool: MySqlPool)
         s.invoice_id,
         v,
         &frozen('a'),
-        s.user_id,
-        None,
+        Acteur::utilisateur(s.user_id),
     )
     .await
     .unwrap();
@@ -491,8 +480,7 @@ async fn le_refigeage_refuse_une_facture_qui_n_est_plus_validee(pool: MySqlPool)
         s.invoice_id,
         &"a".repeat(64),
         &frozen('b'),
-        s.user_id,
-        None,
+        Acteur::utilisateur(s.user_id),
     )
     .await
     .unwrap();

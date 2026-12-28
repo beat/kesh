@@ -38,7 +38,7 @@ use kesh_core::accounting::vat_settings::VatPeriodicity;
 use rust_decimal::Decimal;
 use sqlx::{MySql, MySqlConnection, Transaction};
 
-use crate::entities::audit_log::NewAuditLogEntry;
+use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::entities::vat_instalment::VatInstalmentRecord;
 use crate::entities::vat_return::VatReturnRecord;
 use crate::errors::{DbError, map_db_error};
@@ -125,15 +125,9 @@ impl VatLiabilityTarget {
 
     /// La trace de l'acceptation du paiement (AC-11) — **seul** site de
     /// construction de cette trace.
-    pub fn paid_audit_entry(
-        self,
-        user_id: i64,
-        api_key_id: Option<i64>,
-        details: serde_json::Value,
-    ) -> NewAuditLogEntry {
-        NewAuditLogEntry::for_actor(
-            user_id,
-            api_key_id,
+    pub fn paid_audit_entry(self, acteur: Acteur, details: serde_json::Value) -> NewAuditLogEntry {
+        NewAuditLogEntry::par(
+            acteur,
             self.paid_action(),
             self.entity_type(),
             self.id(),
@@ -145,13 +139,11 @@ impl VatLiabilityTarget {
     /// site de construction de cette trace.
     pub fn payment_cancelled_audit_entry(
         self,
-        user_id: i64,
-        api_key_id: Option<i64>,
+        acteur: Acteur,
         details: serde_json::Value,
     ) -> NewAuditLogEntry {
-        NewAuditLogEntry::for_actor(
-            user_id,
-            api_key_id,
+        NewAuditLogEntry::par(
+            acteur,
             self.payment_cancelled_action(),
             self.entity_type(),
             self.id(),
