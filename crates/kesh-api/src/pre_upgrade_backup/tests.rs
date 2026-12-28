@@ -33,15 +33,12 @@ use crate::admin_backup::import::{
     ReadLimits, check_schema_compat, parse_and_verify, parse_and_verify_avec_inventaire,
 };
 use crate::auto_backup::WriteSeek;
+use crate::capture_trace;
 use crate::config::test_helpers::make_test_config;
 use crate::errors::AppError;
 
 #[path = "../../../kesh-db/tests/common/mod.rs"]
 mod montage;
-
-#[path = "../../tests/common/capture_trace.rs"]
-#[allow(dead_code)] // partagé avec les binaires de test, qui en emploient d'autres fonctions
-mod capture_trace;
 
 /// La version du binaire sous test.
 const BINAIRE: &str = env!("CARGO_PKG_VERSION");

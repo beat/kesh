@@ -296,14 +296,9 @@ impl Trace {
 }
 
 #[cfg(test)]
-#[path = "../../tests/common/capture_trace.rs"]
-#[allow(dead_code)] // partagé avec les binaires de test, qui en emploient d'autres fonctions
-mod capture_trace;
-
-#[cfg(test)]
 mod tests {
-    use super::capture_trace::CaptureTrace;
     use super::*;
+    use crate::capture_trace::CaptureTrace;
 
     /// #768, point 3 — les trois issues d'une relecture après un `COMMIT` en
     /// erreur, et ce que le journal du serveur en dit.

@@ -17,6 +17,11 @@ pub mod audit;
 pub mod audit_labels;
 pub mod auth;
 pub mod auto_backup;
+// La capture des traces, déclarée une seule fois pour tous les tests de la bibliothèque.
+#[cfg(test)]
+#[path = "../tests/common/capture_trace.rs"]
+#[allow(dead_code)] // partagé avec les binaires de test, qui en emploient d'autres fonctions
+pub(crate) mod capture_trace;
 pub mod config;
 pub mod dates_recues;
 pub mod demarrage;
