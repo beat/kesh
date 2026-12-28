@@ -2303,6 +2303,19 @@ async fn rejeu(
     motifs: &[&str],
     fermeture: (&str, i64),
 ) -> Value {
+    rejeu_du_lot(ctx, vec![proposition], tenue, motifs, fermeture).await
+}
+
+/// [`rejeu`] d'un lot de plusieurs propositions : le verrou qui ferme le cycle
+/// peut être pris par une proposition d'avant celle qui attend.
+async fn rejeu_du_lot(
+    ctx: &Ctx,
+    propositions: Vec<Value>,
+    tenue: (&str, i64),
+    motifs: &[&str],
+    fermeture: (&str, i64),
+) -> Value {
+    let attendues = propositions.len();
     let capture = CaptureRejeu::installer();
     let mut lourde = transaction_lourde(&ctx.pool).await;
     sqlx::query(tenue.0)
@@ -2317,7 +2330,7 @@ async fn rejeu(
             .client
             .post(format!("{}/api/v1/paypal/accept", app.base_url))
             .bearer_auth(jwt)
-            .json(&json!({ "account": PAYPAL, "proposals": [proposition] }))
+            .json(&json!({ "account": PAYPAL, "proposals": propositions }))
             .send()
             .await
             .unwrap();
@@ -2341,7 +2354,11 @@ async fn rejeu(
         json!([]),
         "jamais un interblocage dans failed[] : {corps}"
     );
-    assert_eq!(corps["accepted"].as_array().unwrap().len(), 1, "{corps}");
+    assert_eq!(
+        corps["accepted"].as_array().unwrap().len(),
+        attendues,
+        "{corps}"
+    );
     capture.exiger_un_rejeu("paypal::accept");
     corps
 }
@@ -2481,6 +2498,178 @@ async fn interblocage_rejoue_rattachement(pool: MySqlPool) {
         ctx.etat(id).await,
         ("reconciled".into(), Some(ventes["1A"]))
     );
+}
+
+// ------------------------------------------------------------
+// #1478 — les autres sites qui attendent un verrou de ligne : l'exercice, le
+// numéro d'écriture, la société (compte analytique, conversion entre devises).
+// Le rejugement et les réglages se lisent sans verrou : aucun cycle n'y passe.
+// ------------------------------------------------------------
+
+const TENIR_EXERCICE: &str = "SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE";
+const TENIR_SOCIETE: &str = "SELECT id FROM companies WHERE id = ? FOR UPDATE";
+const TENIR_ECRITURE: &str = "SELECT id FROM journal_entries WHERE id = ? FOR UPDATE";
+const TENIR_COMPTEUR: &str = "SELECT next_number FROM journal_entry_number_sequences \
+     WHERE fiscal_year_id = ? FOR UPDATE";
+
+impl Ctx {
+    /// Le rattachement de la vente 1A (l'écriture que le lot verrouille en
+    /// premier acte), et cette écriture.
+    async fn lien_1a(&self) -> (Value, i64) {
+        let ecriture = self.ventes().await["1A"];
+        let id = self.tx("0TEST00000000001A").await;
+        (
+            json!({ "type": "link_entry", "bankTransactionId": id, "journalEntryId": ecriture }),
+            ecriture,
+        )
+    }
+
+    /// `proposition`, victime d'un interblocage au tirage du numéro d'écriture :
+    /// elle tient l'exercice et attend le compteur que tient le test.
+    async fn rejeu_au_numero(&self, proposition: Value, ecritures: i64) {
+        let exercice = self.seeded.fiscal_year_id;
+        // Le compteur naît à la première écriture de l'exercice : posé ici, pour
+        // que le test tienne une ligne, non un intervalle.
+        sqlx::query(
+            "INSERT IGNORE INTO journal_entry_number_sequences \
+             (company_id, fiscal_year_id, next_number) VALUES (?, ?, 1)",
+        )
+        .bind(self.seeded.company_id)
+        .bind(exercice)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        let avant = self.ecritures().await;
+        rejeu(
+            self,
+            proposition,
+            (TENIR_COMPTEUR, exercice),
+            &["FROM journal_entry_number_sequences", "FOR UPDATE"],
+            (TENIR_EXERCICE, exercice),
+        )
+        .await;
+        assert_eq!(
+            self.ecritures().await,
+            avant + ecritures,
+            "écrites une fois"
+        );
+    }
+}
+
+/// L'exercice (`post_provider_entry`) : le rattachement du lot tient l'écriture
+/// de vente, le frais attend l'exercice.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1478_interblocage_rejoue_a_l_exercice(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (lien, ecriture) = ctx.lien_1a().await;
+    let frais = ctx.tx("0TEST00000000001A:FEE").await;
+    let avant = ctx.ecritures().await;
+    rejeu_du_lot(
+        &ctx,
+        vec![
+            lien,
+            json!({ "type": "fee", "bankTransactionId": frais, "feeAccountId": ctx.frais_eur }),
+        ],
+        (TENIR_EXERCICE, ctx.seeded.fiscal_year_id),
+        &["FROM fiscal_years", "FOR UPDATE"],
+        (TENIR_ECRITURE, ecriture),
+    )
+    .await;
+    assert_eq!(ctx.ecritures().await, avant + 1, "le frais, une fois");
+}
+
+/// Le numéro d'écriture (`create_in_tx`, `entry_refusal`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1478_interblocage_rejoue_au_numero_du_frais(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let id = ctx.tx("0TEST00000000001A:FEE").await;
+    ctx.rejeu_au_numero(
+        json!({ "type": "fee", "bankTransactionId": id, "feeAccountId": ctx.frais_eur }),
+        1,
+    )
+    .await;
+}
+
+/// Le numéro d'écriture d'une conversion (`ConversionErrorKind::Db`), à deux
+/// puis à une écriture.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1478_interblocage_rejoue_au_numero_de_la_conversion(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let conversion = |debit: i64, credit: i64| json!({ "type": "conversion", "debitTransactionId": debit, "creditTransactionId": credit });
+    let (debit, credit) = (
+        ctx.tx("0TEST00000000004D").await,
+        ctx.tx("0TEST00000000005E").await,
+    );
+    ctx.rejeu_au_numero(conversion(debit, credit), 2).await;
+    let (s, b) = ctx.importer(&fichier_conversion_chf()).await;
+    assert_eq!(s, 201, "{b}");
+    let (debit, credit) = (
+        ctx.tx("0TESTCONVCHF00001").await,
+        ctx.tx("0TESTCONVEUR00001").await,
+    );
+    ctx.rejeu_au_numero(conversion(debit, credit), 1).await;
+}
+
+/// La société : une règle à compte analytique (`validate_taggable_in_tx`) la
+/// demande après que le rattachement du lot a pris l'écriture de vente.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1478_interblocage_rejoue_au_compte_analytique_de_la_regle(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let projet =
+        sqlx::query("INSERT INTO projects (company_id, code, name) VALUES (?, 'ESSAI', 'Essai')")
+            .bind(ctx.seeded.company_id)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .last_insert_id() as i64;
+    sqlx::query("UPDATE reconciliation_rules SET default_project_id = ?")
+        .bind(projet)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (lien, ecriture) = ctx.lien_1a().await;
+    let id = ctx.tx("0TEST00000000003C").await;
+    let rule_id = ctx.count("SELECT id FROM reconciliation_rules").await;
+    rejeu_du_lot(
+        &ctx,
+        vec![
+            lien,
+            json!({ "type": "rule", "bankTransactionId": id, "ruleId": rule_id, "counterpartyAccountId": ctx.charge }),
+        ],
+        (TENIR_SOCIETE, ctx.seeded.company_id),
+        &["FROM companies", "FOR UPDATE"],
+        (TENIR_ECRITURE, ecriture),
+    )
+    .await;
+    assert_eq!(
+        ctx.count("SELECT applied_count FROM reconciliation_rules")
+            .await,
+        1,
+        "compteur incrémenté une fois"
+    );
+}
+
+/// La société, en partage : une conversion entre deux devises la lit avant
+/// l'exercice.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1478_interblocage_rejoue_a_la_societe_de_la_conversion(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (lien, ecriture) = ctx.lien_1a().await;
+    let debit = ctx.tx("0TEST00000000004D").await;
+    let credit = ctx.tx("0TEST00000000005E").await;
+    let avant = ctx.ecritures().await;
+    rejeu_du_lot(
+        &ctx,
+        vec![
+            lien,
+            json!({ "type": "conversion", "debitTransactionId": debit, "creditTransactionId": credit }),
+        ],
+        (TENIR_SOCIETE, ctx.seeded.company_id),
+        &["FROM companies", "LOCK IN SHARE MODE"],
+        (TENIR_ECRITURE, ecriture),
+    )
+    .await;
+    assert_eq!(ctx.ecritures().await, avant + 2, "deux écritures, une fois");
 }
 
 // ============================================================
