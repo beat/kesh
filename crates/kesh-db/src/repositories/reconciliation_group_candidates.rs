@@ -134,9 +134,13 @@ pub struct GroupCandidates {
 /// Le terme compte-t-il au moins un jeton que l'index `FULLTEXT` retient ?
 /// Sinon la recherche du nom passe par `LIKE` (`docs/search-patterns.md`
 /// § 3.1) — y compris quand le terme échappé est vide.
+///
+/// Le découpage est celui de l'index : tout ce qui n'est ni lettre, ni chiffre,
+/// ni `_` sépare (`docs/search-patterns.md` § 3.2). « A.G. » n'a donc que des
+/// jetons d'une lettre, absents de l'index (Story 124-5, #1259).
 fn has_fulltext_token(escaped: &str) -> bool {
     escaped
-        .split_whitespace()
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
         .any(|t| t.chars().count() >= FULLTEXT_MIN_TOKEN_CHARS)
 }
 
@@ -281,5 +285,11 @@ mod tests {
         assert!(!has_fulltext_token("BL SA"));
         assert!(has_fulltext_token("BL Holding"));
         assert!(has_fulltext_token("Müh"));
+        // #1259 : l'index coupe aussi sur la ponctuation.
+        assert!(!has_fulltext_token("A.G."));
+        assert!(!has_fulltext_token("S.A"));
+        assert!(!has_fulltext_token("H&M"));
+        assert!(has_fulltext_token("A.G. Muster"));
+        assert!(has_fulltext_token("a_b"));
     }
 }
