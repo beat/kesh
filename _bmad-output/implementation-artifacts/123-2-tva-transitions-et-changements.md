@@ -65,7 +65,8 @@ vise que les sociétés non inscrites, qui n'ont pas de vente codée.
 registre (Q-0-3), non confirmée par le décideur TVA. La loi va dans ce sens (art. 10 al. 2bis LTVA).
 
 - (a) Compter le montant hors TVA que cette ligne déclare. Ne changer ni le choix entre « ventes codées » et « comptes de
-  produits », ni le traitement des escomptes et des pertes : leur part à 0 % baisse déjà le chiffre, leur part soumise à la TVA non.
+  produits », ni le traitement des escomptes et des pertes : en
+  méthode effective, leur part à 0 % baisse déjà le chiffre, leur part soumise à la TVA non ; en TDFN, tout l'escompte le baisse.
 - (b) Garder le calcul, avec la limite écrite au manuel.
 
 *Recommandation : (a).* Le chiffre devient juste dans l'exemple. La part soumise à la TVA d'un escompte est écrite, elle aussi, par
@@ -77,7 +78,8 @@ l'assujetti, factures ou paiements (Info TVA 02, ch. 6.2) ; Kesh le calcule touj
 facturés et 103 000 encaissés, mode « paiements reçus » : Kesh annonce une baisse sous le seuil, le calcul de l'AFC non. Je
 recommande de garder le calcul de la loi et d'ajouter cette réserve au texte de l'avis.
 *Même question en TDFN.* Les ventes s'y écrivent TVA comprise, et Kesh n'en retire pas la TVA : 107 000 facturés s'affichent 107 000,
-pour 98 982 hors TVA à 8,1 %. La loi veut le chiffre hors TVA. Kesh ne connaît pas toujours le taux de chaque vente : je recommande de
+pour 98 982 hors TVA à 8,1 %. La loi veut le chiffre hors TVA. Dans cet exemple, la société est
+sous le seuil et pourrait demander sa sortie, mais Kesh ne le lui dit pas. Kesh ne connaît pas toujours le taux de chaque vente : je recommande de
 le dire à côté du chiffre et au manuel, sans recalculer.
 
 **Q2 — Que faire quand les produits sont virés au bilan le 31 décembre ? (#2262)**
@@ -133,9 +135,12 @@ restée ouverte, et ne corrige pas les pièces de l'ancienne méthode.
 | Avoir en TDFN sur une vente de l'ancienne méthode | diminution non déclarée ; Kesh avertit | chiffre 235 ; taux à appliquer non trouvé |
 
 **Point à regarder d'abord.** Le geste du manuel (régler au 31 décembre par un compte interne) est faux si la société reste aux
-paiements reçus, juste si elle passe aux factures émises (art. 79 al. 4 let. b OTVA ; Info TVA 12, ch. 2.2.4). Kesh le conseille sans
-distinguer, au manuel mais aussi dans son message de refus (quatre langues), au guide de l'API et au manuel d'administration. Les
-textes corrigés sont prêts, dans un commit à part, qui attend votre réponse.
+paiements reçus, juste si elle passe aux factures émises (art. 79 al. 4 let. b OTVA ; Info TVA 12, ch. 2.2.4). Jusqu'ici, Kesh le
+conseillait sans distinguer, au manuel mais aussi dans son message de refus (quatre langues), au guide de l'API et au manuel
+d'administration. Les textes corrigés sont prêts, dans deux commits à part qui se retirent ensemble (`18de13514`, puis `2bd569c18`) et
+attendent votre réponse. Ils disent aussi de ne pas payer deux fois un fournisseur : si la banque a exécuté le lot, il s'annule avec le
+motif « Le débit de ce lot figure sur mon relevé », et la facture reste retenue. L'impôt sur les acquisitions d'une facture
+fournisseur payée après le passage est à voir avec l'AFC : règle non cherchée.
 
 - (a) Ouvrir l'epic sans attendre, factures ouvertes d'abord, et corriger dès maintenant tous ces textes.
 - (b) Le garder pour plus tard, et corriger seulement ces textes.
@@ -163,11 +168,12 @@ paiement (art. 40 al. 2 LTVA) ; or le manuel fait aussi régler ces factures, ce
 - (a) Kesh propose, au dernier jour assujetti, l'écriture qui déclare la TVA des factures client ouvertes (81.00 ; en TDFN à
   6,2 % : 67.02). Leur paiement s'enregistre ensuite sans TVA.
 - (b) Garder le geste du manuel pour les factures client : les régler par un compte interne avant le dernier décompte. En méthode
-  effective, même résultat, à la main. En TDFN selon les paiements reçus, le geste ne déclare rien : Kesh n'a pas ce décompte.
+  effective, même résultat, à la main. En TDFN, le geste ne sert pas : Kesh le refuse pour une facture de l'ancienne méthode, et n'a pas de décompte selon les
+  paiements reçus. Le manuel le dit.
 - (c) Accepter le paiement après la fin, sans TVA, avec un avis : les 81.00 ne seraient jamais déclarés.
 
 *Recommandation : confirmer (1), faire (a) dans l'epic de Q4, garder (b) d'ici là, écarter (c).* Pour les factures fournisseur,
-ne plus conseiller le geste : le manuel dirait « à faire vérifier » (texte prêt, même commit que Q4). Poser cette question et (2) à
+ne plus conseiller le geste : le manuel dirait « à faire vérifier » (texte prêt, mêmes commits que Q4). Poser cette question et (2) à
 l'AFC.
 
 **Q6 — Faut-il un avis de plus quand une facture est validée après le changement de mode ? (#2257)**
@@ -234,8 +240,12 @@ facture de l'ancienne année écrite après le passage (l'art. 106 ne vise que l
   1233 essais sur 1234, le dernier (un sélecteur de l'E2E neuf, figé sur un texte) corrigé puis rejoué avec la page et la
   garde des textes, 40 sur 40.
 - **Après la relecture P1.** `vat_rates_e2e` et `textes_coherents` en entier : 110 essais sur 110. Le code de production n'a pas changé.
-- **Textes de Q4 et Q5, commit à part.** Serveur : `textes_coherents` et les essais du passage à la TDFN et de la fin de
+- **Textes de Q4 et Q5, premier commit.** Serveur : `textes_coherents` et les essais du passage à la TDFN et de la fin de
   l'assujettissement, 94 sur 94. Écran : `src/lib/shared` et `reconciliation`, `npm run check` et la garde des textes, réussis.
+- **Après la seconde passe ciblée.** Essai neuf `en_tdfn_un_lot_execute_annule_garde_la_facture_retenue` : lot téléchargé, confirmation
+  refusée en TDFN et contre-prestations reçues, annulation avec le motif du débit au relevé ; la libération et un autre lot sont
+  refusés, l'écriture banque se rattache. Serveur : `textes_coherents` et les essais choisis des transitions et des lots, 108 sur 108.
+  Écran : `src/lib/shared` et `reconciliation`, 2115 sur 2115.
 - **Non joués** : la suite complète, `clippy`, les essais de bout en bout. Aucune capture prise.
 
 ## Notes de version
@@ -243,3 +253,6 @@ facture de l'ancienne année écrite après le passage (l'art. 106 ne vise que l
 - *Paramètres → Taux de TVA* : *Changer le taux* se fait en entier ou pas du tout. Si le nouveau taux est refusé, l'ancien
   reste en vigueur. Si la réponse se perd, Kesh le dit, et recommencer ne crée pas de doublon.
 - API : `POST /api/v1/vat-rates/{id}/change`, réservée à l'Administrateur en session. Les routes existantes ne changent pas.
+- *Seulement si les textes de Q4 et Q5 sont gardés.* Passage à la TDFN ou au taux forfaitaire avec des factures ouvertes : le message de
+  refus et le manuel distinguent les contre-prestations convenues des reçues, et disent comment ne pas payer deux fois un fournisseur
+  dont la banque a déjà exécuté le lot. À la fin de l'assujettissement, le manuel dit quand régler par compte interne.

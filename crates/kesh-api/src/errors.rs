@@ -2878,7 +2878,7 @@ pub(crate) fn vat_line_db_refusal(
     let mut details = serde_json::json!({ "line": line });
     // Règlement ou solde d'une pièce en attente (contre-prestations reçues) dans
     // une année en TDFN ou au taux forfaitaire : ni le code ni la ligne ne sont du
-    // ressort de l'utilisateur ; le message dit la marche à suivre. Code inchangé.
+    // ressort de l'utilisateur ; le message renvoie au manuel. Code inchangé.
     if r.piece_en_attente {
         details["reason"] = REASON_DEFERRED_DOCUMENT.into();
         let message = t(

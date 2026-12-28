@@ -3154,8 +3154,8 @@ async fn fin_d_assujettissement_le_chemin_par_compte_interne(pool: MySqlPool) {
 
 /// Une pièce **en attente** (écrite en contre-prestations reçues, 2027) face à
 /// 2028 en TDFN : règlement, escompte, perte de la facture client, paiement de la
-/// facture fournisseur refusés, rien d'écrit, et une phrase propre qui dit la
-/// marche à suivre — que les codes soient valables en méthode effective seulement
+/// facture fournisseur refusés, rien d'écrit, et une phrase propre qui
+/// renvoie au manuel — que les codes soient valables en méthode effective seulement
 /// (`VAT_CODE_NOT_VALID_FOR_METHOD`, ceux du jeu suisse) ou pour les trois
 /// méthodes (`VAT_TAX_LINE_NOT_ALLOWED`).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -3275,6 +3275,82 @@ async fn passage_en_tdfn_le_chemin_par_compte_interne(pool: MySqlPool) {
     let (s, k) = get(&m.c, "/api/v1/vat-periods/2027/4/concordance").await;
     assert_eq!(s, 200, "{k}");
     assert_eq!(k["deferredAccounts"]["status"], "balanced", "{k}");
+}
+
+/// Une facture fournisseur en attente, dans un lot que la banque a exécuté en 2028,
+/// année en TDFN et en contre-prestations reçues : le lot ne se confirme pas. Annulé
+/// avec le motif « Le débit de ce lot figure sur mon relevé », il garde la facture
+/// retenue — ni libération, ni autre lot : elle ne part pas deux fois à la banque —,
+/// et l'écriture banque contre un compte d'attente se rattache au débit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn en_tdfn_un_lot_execute_annule_garde_la_facture_retenue(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    let fid = facture_fournisseur(&m, "2027-11-12").await;
+    codes_imposables_en_effective_seule(&pool, cid).await;
+    passer_en_tdfn(&pool, cid, 2028).await;
+    sqlx::query(
+        "UPDATE vat_years SET consideration = 'received', received_authorized_on = '2027-11-01' \
+         WHERE company_id = ? AND year = 2028",
+    )
+    .bind(cid)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (b, grand_livre) = banque(&m, "1020", IBAN).await;
+    let (lot_id, confirmer) = lot(&m, b, &[fid]).await;
+    let (s, r) = get(&m.c, &format!("/api/v1/payment-batches/{lot_id}/pain001")).await;
+    assert_eq!(s, 200, "{r}");
+    let avant = empreinte_des_livres(&m).await;
+    let (s, r) = post(&m.c, &confirmer, json!({ "paymentDate": "2028-02-12" })).await;
+    assert_eq!(s, 400, "{r}");
+    assert_eq!(r["error"]["details"]["reason"], "deferred_document", "{r}");
+    assert_eq!(empreinte_des_livres(&m).await, avant, "rien d'écrit");
+
+    let (s, r) = post(
+        &m.c,
+        &format!("/api/v1/payment-batches/{lot_id}/cancel-declared"),
+        json!({ "declaration": "debit_on_statement", "confirmed": true }),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["status"], "cancelled", "{r}");
+    let (s, r) = post(
+        &m.c,
+        &format!("/api/v1/payment-batches/{lot_id}/items/{fid}/release"),
+        json!({ "confirmed": true }),
+    )
+    .await;
+    assert_eq!(s, 409, "{r}");
+    assert_eq!(r["error"]["details"]["reason"], "debit_on_statement", "{r}");
+    let (_, r) = post(
+        &m.c,
+        "/api/v1/payment-batches",
+        json!({ "bankAccountId": b, "requestedExecutionDate": AUJOURD_HUI,
+            "supplierInvoiceIds": [fid] }),
+    )
+    .await;
+    assert!(r["batch"].is_null(), "{r}");
+    let refus = &r["failed"][0];
+    assert_eq!(
+        refus["errorCode"], "SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH",
+        "{r}"
+    );
+    assert_eq!(refus["details"]["paymentBatchId"], lot_id, "{r}");
+    assert_eq!(refus["details"]["releasable"], false, "{r}");
+
+    // Le débit du relevé, contre un compte d'attente ; la facture reste ouverte.
+    let attente = compte_libre(&m, "2099", "Attente fictive", "Liability").await;
+    let e = ecriture_simple(&m, "2028-02-12", attente, grand_livre, "1081.00").await;
+    let t = transaction_bancaire(&m, b, dec!(-1081.00), "2028-02-12").await;
+    let (s, r) = post(
+        &m.c,
+        &format!("/api/v1/reconciliation/transactions/{t}/link-entry"),
+        json!({ "journalEntryId": e }),
+    )
+    .await;
+    assert!(s == 200 || s == 201, "rattachement : {r}");
+    assert_eq!(statuts(&m, &[fid]).await, ["open"]);
 }
 
 /// AC-9 — les conditions du chemin : le règlement par compte interne au dernier
