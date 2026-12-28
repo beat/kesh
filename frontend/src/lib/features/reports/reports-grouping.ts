@@ -26,8 +26,11 @@ import type {
 	SubtotalPosition,
 } from './reports.types';
 
-/** Les rapports qui ont une vue groupée : le bilan, le compte de résultat et la balance (46-6b). */
-export type GroupedReport = 'balance-sheet' | 'income-statement' | 'trial-balance';
+/** Les rapports qui ont une vue groupée : le bilan, le compte de résultat et la balance (46-6b) — la seule liste. */
+export const GROUPED_REPORTS = ['balance-sheet', 'income-statement', 'trial-balance'] as const;
+
+/** L'identifiant d'un rapport qui a une vue groupée. */
+export type GroupedReport = (typeof GROUPED_REPORTS)[number];
 
 /** Ce que l'utilisateur a choisi pour un rapport. */
 export interface GroupingView {

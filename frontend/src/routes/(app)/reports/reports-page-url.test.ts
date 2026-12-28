@@ -84,6 +84,7 @@ import Page from './+page.svelte';
 const FY25 = { id: 1, companyId: 7, name: 'Exercice 2025', startDate: '2025-01-01', endDate: '2025-12-31', status: 'Open', multiCurrency: false };
 const FY26 = { id: 2, companyId: 7, name: 'Exercice 2026', startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open', multiCurrency: false };
 // `data.fiscalYears[0]` est l'exercice par défaut : 2026 en tête, comme l'API (le plus récent d'abord).
+import { reportPart } from '$lib/features/reports/reports-url';
 const data = { fiscalYears: [FY26, FY25], companyName: 'Test SA', companyId: 7 } as never;
 
 const URL_BILAN_26 = 'tab=balance-sheet&fy=2&from=2026-01-01&to=2026-12-31';
@@ -213,6 +214,20 @@ describe('arrivée, rechargement, lien partagé (AC-4, AC-5, D16)', () => {
 		expect(r.queryByRole('button', { name: 'Générer' })).toBeNull();
 	});
 });
+	it('#1734 — les onglets de l’écran, dans l’ordre de REPORT_TABS', async () => {
+		const r = await monter('/reports');
+		expect(r.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual([
+			'Bilan',
+			'Compte de résultat',
+			'Balance des comptes',
+			'Journaux',
+			'Dépenses par compte analytique',
+			'Rendement par compte analytique',
+			'Balance âgée',
+			'Grand livre',
+		]);
+	});
+
 
 describe('Retour et Suivant (AC-1, AC-2, AC-13)', () => {
 	it('AC-1 — Retour après un lien de compte : le Bilan, sans requête ; Suivant : le grand livre, sans requête', async () => {
@@ -1274,7 +1289,7 @@ describe('la présentation dans l’URL (Story 55-1b)', () => {
 		expect(appels(m.getIncomeStatement)).toBe(resultatsAvant);
 		expect(appels(m.getBalanceSheet)).toBe(bilansAvant);
 		const ici = rechercheCourante();
-		expect(reportPartDe(ici)).toBe(reportPartDe(cible));
+		expect(reportPart(ici)).toBe(reportPart(cible));
 		finir();
 		await pause();
 		expect(rechercheCourante()).toBe(ici);
@@ -1344,13 +1359,6 @@ describe('la présentation dans l’URL (Story 55-1b)', () => {
 		refus.mockRestore();
 	});
 });
-
-/** La partie « rapport » d'une recherche (sans la présentation), pour les tests de la garde R-1. */
-function reportPartDe(s: string): string {
-	const qs = new URLSearchParams(s);
-	for (const n of ['view', 'level', 'subtotals', 'open', 'closed']) qs.delete(n);
-	return qs.toString();
-}
 
 // =====================================================================================================
 // Story 56-1 (D2, D11) — l'écriture surlignée dans l'adresse du grand livre : deux clés (URL et requête),

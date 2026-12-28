@@ -51,7 +51,9 @@
 		buildReportSearch,
 		isClassicTab,
 		parseReportUrl,
+		isGroupedReport,
 		reportPart,
+		REPORT_TABS,
 		resolveClassicPeriod,
 		type ClassicTab,
 		type Presentation,
@@ -319,10 +321,6 @@
 	// Redemande après un changement de présentation : l'écran garde l'affichage
 	// précédent (sans clignotement), marqué `aria-busy` (AC-3).
 	let refreshing = $state(false);
-	/** L'onglet est-il un rapport qui a une vue groupée ? */
-	function isGroupedReport(tab: TabId): tab is GroupedReport {
-		return tab === 'balance-sheet' || tab === 'income-statement' || tab === 'trial-balance';
-	}
 	const isGroupedTab = $derived(isGroupedReport(activeTab));
 	const activeGroupingView = $derived(
 		isGroupedTab ? groupingViews[activeTab as GroupedReport] : null,
@@ -1105,24 +1103,24 @@
 		}
 	}
 
-	const tabs: { id: TabId; labelKey: string; fallback: string }[] = [
-		{ id: 'balance-sheet', labelKey: 'reports-balance-sheet', fallback: 'Bilan' },
-		{ id: 'income-statement', labelKey: 'reports-income-statement', fallback: 'Compte de résultat' },
-		{ id: 'trial-balance', labelKey: 'reports-trial-balance', fallback: 'Balance des comptes' },
-		{ id: 'journals', labelKey: 'reports-journals', fallback: 'Journaux' },
-		{
-			id: 'project-expenses',
+	/** Le libellé de chaque onglet ; la liste et l'ordre des onglets sont ceux de `REPORT_TABS` (#1734). */
+	const TAB_LABELS: Record<TabId, { labelKey: string; fallback: string }> = {
+		'balance-sheet': { labelKey: 'reports-balance-sheet', fallback: 'Bilan' },
+		'income-statement': { labelKey: 'reports-income-statement', fallback: 'Compte de résultat' },
+		'trial-balance': { labelKey: 'reports-trial-balance', fallback: 'Balance des comptes' },
+		journals: { labelKey: 'reports-journals', fallback: 'Journaux' },
+		'project-expenses': {
 			labelKey: 'reports-project-expenses',
 			fallback: 'Dépenses par compte analytique',
 		},
-		{
-			id: 'project-return',
+		'project-return': {
 			labelKey: 'reports-project-return',
 			fallback: 'Rendement par compte analytique',
 		},
-		{ id: 'aged-receivables', labelKey: 'reports-aged-balance', fallback: 'Balance âgée' },
-		{ id: 'general-ledger', labelKey: 'reports-ledger-tab', fallback: 'Grand livre' },
-	];
+		'aged-receivables': { labelKey: 'reports-aged-balance', fallback: 'Balance âgée' },
+		'general-ledger': { labelKey: 'reports-ledger-tab', fallback: 'Grand livre' },
+	};
+	const tabs = REPORT_TABS.map((id) => ({ id, ...TAB_LABELS[id] }));
 
 	/** Le nom d'un onglet, tel qu'il s'affiche. */
 	function tabLabel(tab: (typeof tabs)[number]): string {
