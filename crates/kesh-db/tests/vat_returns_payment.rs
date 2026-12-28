@@ -297,6 +297,10 @@ fn fonction_suivante(reste: &str) -> usize {
 /// (`query("SELECT …`, `QueryBuilder::new("UPDATE …`). Un littéral **ajouté** au
 /// statement en cours (`qb.push(…)`, `concat!`) n'en est pas un : dans le doute,
 /// le statement continue, un faux positif valant mieux qu'un écrivain manqué.
+///
+/// ⚠️ Angle mort : une clause poussée dans un `QueryBuilder` (`qb.push("amount_due = ")`)
+/// **après** l'ouverture d'une autre requête dans la même fonction n'est plus vue. Aucun
+/// code n'a cette forme.
 fn fin_du_statement(reste: &str) -> usize {
     let fin = fonction_suivante(reste);
     ["select ", "insert ", "update ", "delete ", "replace "]

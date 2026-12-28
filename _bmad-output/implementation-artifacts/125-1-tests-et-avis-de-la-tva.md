@@ -19,18 +19,26 @@ Status: review
 
 ## #2150 : question
 
-`settlementPending` vaut vrai pour un rectificatif de mêmes chiffres ou une concordance sans écart, alors que la comptabilisation sera refusée (`VAT_SETTLEMENT_NOTHING_TO_POST`) : l'avis « pas encore comptabilisé » mène à un refus. Le guide de l'API dit pourtant du champ qu'il vaut vrai si la version « peut la recevoir ».
+**Le constat.** Un décompte de TVA déposé peut n'avoir rien à comptabiliser : un trimestre sans mouvement, un rectificatif aux mêmes chiffres que la version déjà comptabilisée, une concordance annuelle sans écart. L'API dit pourtant qu'il attend sa comptabilisation (`settlementPending: true`).
 
-- (a) **recommandé** : le champ vaut faux quand il n'y a rien à comptabiliser. Aucun champ neuf ; la valeur change dans ce seul cas. Le calcul du delta vit dans `kesh-api` : il se ferait dans les deux routes qui rendent le champ.
-- (b) garder le champ et nuancer l'avis des deux écrans, en quatre langues.
-- (c) ne rien changer.
+**Ce que voit l'utilisateur.** Presque toujours, rien de faux. La page du décompte dit « Ce décompte n'est pas encore comptabilisé », puis « rien à comptabiliser », sans bouton. L'avis gênant (« son paiement est proposé, mais le compte ne se soldera qu'après la comptabilisation », avec un lien *Comptabiliser*) ne paraît, sur cette page et au rapprochement, que si un montant à payer ou à recevoir **différent de zéro** a été confirmé. Or le montant calculé est alors zéro : il faut avoir confirmé un montant contraire au calcul. Une exception, lue au code et non essayée : un décompte annuel sans mouvement, dont des acomptes ont été payés et sont à rembourser. Dans tous les cas, le lien mène à la page qui dit « rien à comptabiliser » ; aucun refus ne s'affiche.
+
+**Ce que voit un programme qui emploie l'API.** Il lit `settlementPending: true`, demande la comptabilisation et reçoit un refus, `409 VAT_SETTLEMENT_NOTHING_TO_POST`. Rien n'est écrit. Il peut le savoir d'avance : la lecture de la proposition (`GET /vat-returns/{id}/settlement`) rend `nothingToPost: true`.
+
+**Les choix.**
+
+- (a) `settlementPending` devient faux quand il n'y a rien à comptabiliser. L'avis disparaît des deux écrans. La valeur rendue par l'API change dans ce cas, deux passages du guide sont à récrire, et chaque lecture du champ demande un calcul de plus. La phrase « pas encore comptabilisé » de la page du décompte reste.
+- (b) **recommandé** : ne rien changer au logiciel, et ajouter une phrase au guide de l'API : le champ ne dit pas s'il y a quelque chose à comptabiliser, `nothingToPost` le dit.
+- (c) ne rien changer du tout.
+
+**Pourquoi (b).** L'effet à l'écran est rare et sans conséquence sur les livres, et un programme a déjà la réponse sous la main ; un changement de l'API coûterait plus qu'il ne rapporte. *(La première version de cette question recommandait (a), sur un effet surestimé.)*
 
 Le sous-point du lien sans contrôle du rôle est sans effet : l'écran de rapprochement renvoie le rôle Consultation vers les relevés (`routes/(app)/reconciliation/+page.ts`).
 
 ## Limites
 
 - #2151 : une clause ajoutée à un `QueryBuilder` **après** l'ouverture d'une autre requête dans la même fonction ne serait plus vue. Aucun code n'a cette forme.
-- #2144 : l'étape de CI télécharge pdfium depuis la même adresse que le `Dockerfile` ; une panne de cette adresse rougit le job `backend`, comme elle rougit déjà `docker-build`. Elle n'a pas encore tourné en CI.
+- #2144 : l'étape de CI télécharge pdfium depuis la même adresse que le `Dockerfile` ; une panne de cette adresse rougit le job `backend`, à sa dernière étape, après au plus quatre essais de deux minutes. `docker-build`, lui, ne télécharge pdfium que si sa couche manque au cache. Elle n'a pas encore tourné en CI.
 
 ## Essais
 
@@ -40,7 +48,8 @@ Joués le 2026-12-28 sur `b09db5f22` plus les changements de cette fiche, avant 
 - **Vert groupé**, mutations retirées : 17 tests, 17 passés. T4 et `decode_spc_from_pdf_single_page`, sans changement ici, ont passé dans l'essai rouge.
 - **E2E** `vat-return-settlement.spec.ts` : passé sans pdfium, puis avec (`KESH_E2E_PDFIUM=1`).
 - `npm run check` : 0 erreur. `lint-i18n-ownership` : passé.
-- `scripts/tests-pdfium.sh` : joué avec un faux `cargo` (réussite, test manquant, empreinte fausse). Avec le vrai `cargo`, non joué : les tests qu'il lance l'ont été par nextest.
+- `scripts/tests-pdfium.sh` : joué avec un faux `cargo` (réussite, test non passé, empreinte fausse, test ignoré absent de la liste, archive en chemin relatif). Avec le vrai `cargo`, non joué : les tests qu'il lance l'ont été par nextest.
+- Après la relecture P1 : les tests PDF et ceux du détecteur, 10 passés sur 10 ; le script rejoué avec le faux `cargo`.
 - Clippy, `shellcheck`, gate complet et E2E complet : non joués ici, ils le sont sur l'arbre fusionné.
 
 ## Notes de version

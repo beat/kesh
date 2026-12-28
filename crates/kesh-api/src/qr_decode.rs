@@ -505,7 +505,7 @@ mod tests {
     /// par les tests unitaires de `montants_du_texte`. Joué par
     /// `scripts/tests-pdfium.sh`, en CI et en local (#2144).
     #[test]
-    #[ignore = "nécessite libpdfium.so (bundlé image Docker, absent hôte CI)"]
+    #[ignore = "nécessite libpdfium.so (scripts/tests-pdfium.sh)"]
     fn t17_texte_du_pdf_du_portail_propose_de_bout_en_bout() {
         use printpdf::{BuiltinFont, Mm, PdfDocument};
         for montant in ["1'234.55", "1 234.55"] {
@@ -767,11 +767,10 @@ mod tests {
         assert!(matches!(err, DecodeError::ImageDecode(_)));
     }
 
-    // Les tests PDF nécessitent `libpdfium.so` (binaire natif), absent de l'hôte
-    // CI standard → `#[ignore]`. Exécutés en local/Docker où pdfium est bundlé
-    // (DC1-bis). `cargo test -- --ignored` pour les lancer avec la lib présente.
+    // Les tests PDF demandent `libpdfium.so`, absente du poste et du runner, d'où
+    // `#[ignore]` : `scripts/tests-pdfium.sh` les joue, en CI et en local.
     #[test]
-    #[ignore = "nécessite libpdfium.so (bundlé image Docker, absent hôte CI)"]
+    #[ignore = "nécessite libpdfium.so (scripts/tests-pdfium.sh)"]
     fn decode_spc_from_pdf_single_page() {
         // Story v017-5 (C-v017-5-6) : la fixture d'origine (`qr_invoice.pdf`)
         // n'a jamais existé ; ce test lit le scan synthétique à 300 dpi, par un
@@ -1082,8 +1081,8 @@ mod tests {
         .expect("PDF du témoin vectoriel")
     }
 
-    /// T4 — la preuve par pdfium (AC-2, AC-5), jouée en local avec la bibliothèque
-    /// épinglée :
+    /// T4 — la preuve par pdfium (AC-2, AC-5), jouée par `scripts/tests-pdfium.sh`,
+    /// en CI et en local ; seule, avec ses mesures :
     ///
     /// ```sh
     /// LD_LIBRARY_PATH=<dossier de libpdfium.so> \
@@ -1094,7 +1093,7 @@ mod tests {
     /// uniforme ; (β) les trois scans sont lus, `scan-sans-qr.pdf` rend
     /// `Ok(None)` ; (γ) le témoin vectoriel est lu dès la première passe.
     #[test]
-    #[ignore = "nécessite libpdfium.so (LD_LIBRARY_PATH vers la release épinglée)"]
+    #[ignore = "nécessite libpdfium.so (scripts/tests-pdfium.sh)"]
     fn t4_pdfium_scans_synthetiques() {
         use pdfium_render::prelude::*;
         // (α) La sonde, indépendante de la résolution.

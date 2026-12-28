@@ -6,13 +6,25 @@
 #   scripts/tests-pdfium.sh               télécharge l'archive, contrôle son empreinte, joue les tests
 #   KESH_PDFIUM_TGZ=<archive> scripts/…   la même archive, déjà téléchargée
 #
-# Un test renommé ferait un « 0 passed » vert : le script exige que chaque test nommé ait passé.
+# Un test renommé ferait un « 0 passed » vert : le script exige que chaque test nommé ait passé. Un test neuf
+# dont l'`#[ignore]` nomme libpdfium et qui manque à la liste fait échouer le script.
 
 set -euo pipefail
 
+# Résolu avant de changer de dossier.
+FOURNIE=${KESH_PDFIUM_TGZ:+$(realpath "$KESH_PDFIUM_TGZ")}
 cd "$(dirname "$0")/.."
 TESTS=(t17_texte_du_pdf_du_portail_propose_de_bout_en_bout t17b_la_piece_de_portail_des_e2e_se_lit
   decode_spc_from_pdf_single_page t4_pdfium_scans_synthetiques)
+# Un banc de mesure, joué à la main en `--release`.
+EXEMPTES=(banc_cout)
+
+DECLARES=$(awk '/#\[ignore = ".*libpdfium/ { vu = 1; next }
+  vu && match($0, /fn [a-z0-9_]+/) { print substr($0, RSTART + 3, RLENGTH - 3); vu = 0 }' crates/kesh-api/src/qr_decode.rs | sort)
+if ! diff <(printf '%s\n' "$DECLARES") <(printf '%s\n' "${TESTS[@]}" "${EXEMPTES[@]}" | sort) >&2; then
+  echo "les tests ignorés qui nomment libpdfium (<) et la liste de ce script (>) diffèrent" >&2
+  exit 1
+fi
 
 arg() { sed -n "s/^ARG $1=//p" Dockerfile; }
 VERSION=$(arg PDFIUM_RELEASE)
@@ -21,9 +33,9 @@ EMPREINTE=$(arg PDFIUM_SHA256)
 
 DOSSIER=$(mktemp -d)
 trap 'rm -rf "$DOSSIER"' EXIT
-ARCHIVE=${KESH_PDFIUM_TGZ:-$DOSSIER/pdfium.tgz}
-if [ -z "${KESH_PDFIUM_TGZ:-}" ]; then
-  curl -fsSL --retry 3 -o "$ARCHIVE" \
+ARCHIVE=${FOURNIE:-$DOSSIER/pdfium.tgz}
+if [ -z "$FOURNIE" ]; then
+  curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 120 -o "$ARCHIVE" \
     "https://github.com/bblanchon/pdfium-binaries/releases/download/${VERSION//\//%2F}/pdfium-linux-x64.tgz"
 fi
 echo "$EMPREINTE  $ARCHIVE" | sha256sum -c - >&2
