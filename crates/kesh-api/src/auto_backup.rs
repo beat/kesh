@@ -765,12 +765,13 @@ impl Seek for EcrivainSuivi {
     }
 }
 
-/// Les dossiers `auto/` où une tâche d'écriture vit encore.
+/// Les dossiers `auto/` où une tâche, écriture ou rétention, vit encore.
 static ECRITURES: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Mutex::default);
 
-/// Présence d'une tâche d'écriture dans un dossier, rendue à sa fin, panique
+/// Présence d'une tâche, écriture ou rétention, dans un dossier, rendue à sa fin, panique
 /// comprise. `backup_lock` interdit deux tours à la fois : quand [`run_once`] le
-/// tient et trouve le dossier occupé, c'est par la tâche d'un tour **abandonné**.
+/// tient et trouve le dossier occupé, c'est par une tâche d'un tour précédent, écriture ou
+/// rétention, que ce tour n'a plus attendue.
 /// Créée **avant** la tâche et déplacée dedans : une tâche encore en attente d'un fil
 /// d'exécution compte déjà.
 struct EcritureEnCours(PathBuf);
@@ -994,9 +995,9 @@ pub async fn run_once(
         tracing::error!(
             ?trigger,
             dir = %auto_dir.display(),
-            "sauvegarde automatique en échec : l'écriture d'un tour précédent, figée, n'est \
-             toujours pas finie ; rétablissez le disque de sauvegarde, elle finira seule ; si elle \
-             reste bloquée, redémarrez Kesh"
+            "sauvegarde automatique en échec : une tâche d'un tour précédent, écriture ou \
+             rétention, n'est toujours pas finie ; rétablissez le disque de sauvegarde, elle \
+             finira seule ; si elle reste bloquée une fois le disque rétabli, redémarrez Kesh"
         );
         let statut = RunStatus::Failure(FailureStatus::Failed);
         backup_schedule::record_failure(&state.pool, statut.as_backup_status()).await?;

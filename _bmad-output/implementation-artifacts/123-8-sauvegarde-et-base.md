@@ -27,6 +27,7 @@ Lot de huit issues, relues au code à `fb5b2a22a`. Ni migration, ni route, ni re
   - Si chaque tour est abandonné puis finit, les archives s'ajoutent sans tri, jusqu'au contrôle d'espace libre.
   - La lecture de la base compte pour un seul pas : elle doit tenir en 30 minutes.
   - Le délai de la rétention n'a pas de test.
+  - Le refus d'une archive dont une synchronisation intermédiaire a échoué n'est pas testé de bout en bout : le test unitaire prouve que l'erreur est notée, non que l'écriture la relit et refuse l'archive. De même, la pose de la présence avant la tâche ne se voit qu'à la lecture.
 - **#1291, #1380.** Après une restauration, cinq contrôles cherchent les données multi-devises incohérentes : ligne en devise sur un compte en francs, ligne en francs sur un compte en devise, compte en devise sans le réglage multi-devises, compte de différences de change invalide (société, compte). Rien n'est refusé ni corrigé. Le constat va au journal du serveur et au détail d'audit `currency_inconsistencies` (`[]` : rien ; `null` : contrôle en échec). Reste : une ligne marquée « réévaluation » est crue sur sa marque ; aucune autre donnée ne dit si c'est une vraie réévaluation. Tests : `full_import_signale_les_incoherences_de_devise`, `incoherences_en_echec_rendent_null`.
 - **#669.** L'issue se trompe sur le fuseau : la bibliothèque d'accès pose déjà `+00:00` à chaque connexion. Le mode strict vient bien du seul serveur. `create_pool`, que rien n'appelait et qui aurait remplacé le mode SQL, est retirée. Au démarrage, Kesh écrit un avertissement si le mode strict manque ou si `innodb_snapshot_isolation` est actif. Il ne règle rien. Tests : `les_ecarts_de_reglages_se_disent`, `les_reglages_se_lisent_et_le_fuseau_est_utc`.
 
@@ -47,6 +48,7 @@ Lot de huit issues, relues au code à `fb5b2a22a`. Ni migration, ni route, ni re
 - **Rouge, sans correctif** : 5 joués, 3 rouges, chacun pour la raison attendue. `tour_lent_n_est_pas_abandonne` et la mesure passent aussi sans correctif : le premier garde un comportement déjà juste.
 - **Vert** : 276 joués, 275 verts. Le seul rouge, `une_installation_une_societe`, venait d'une phrase du manuel, reformulée ; `textes_coherents` rejoué en entier ensuite : 87 sur 87. Les commits n'ont pas été compilés un par un.
 - **Remédiation de la relecture P1** : 245 joués, 244 verts. Le seul rouge, `tour_fige_rend_le_verrou`, attendait un mauvais nom de fichier ; test corrigé, puis `admin_auto_backup_e2e` rejoué en entier : 25 sur 25. Clippy vert sur tout le dépôt. Les tests ajoutés n'ont pas été vus rouges sur l'ancien code.
+- **Passe ciblée, quatre LOW** : `admin_auto_backup_e2e` et `textes_coherents`, 112 joués, 112 verts. Clippy non rejoué.
 - **Mémoire de l'export**, 200 000 lignes, 93 Mio de texte, au-dessus d'un repos de 8 Mio : 233 Mio avant, 102 Mio après. Même empreinte SHA-256 du contenu dans les deux états.
 - **Sans rouge préalable** : les deux tests de `pool.rs`, la fonction étant neuve.
 - **Non joués** : E2E, gate complet ; ils se jouent sur la fusion des lots.

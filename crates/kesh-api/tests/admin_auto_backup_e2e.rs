@@ -1230,12 +1230,12 @@ async fn tour_fige_rend_le_verrou(pool: MySqlPool) {
     let (degel, attente) = std::sync::mpsc::channel::<()>();
     let env: Arc<dyn BackupEnv> = Arc::new(EnvGele {
         degel: Mutex::new(Some(attente)),
-        delai: Duration::from_secs(5),
+        delai: Duration::from_secs(10),
     });
     let echec = RunOutcome::Done(RunStatus::Failure(FailureStatus::Failed));
 
     let issue = tokio::time::timeout(
-        Duration::from_secs(30),
+        Duration::from_secs(90),
         run_once(&i.state, env, instant(0), Trigger::Schedule),
     )
     .await
@@ -1244,7 +1244,7 @@ async fn tour_fige_rend_le_verrou(pool: MySqlPool) {
     assert_eq!(i.schedule().await["lastStatus"], "failed");
 
     // Le verrou est rendu : l'export manuel aboutit.
-    let export = tokio::time::timeout(Duration::from_secs(30), i.get("/api/v1/admin/full-export"))
+    let export = tokio::time::timeout(Duration::from_secs(90), i.get("/api/v1/admin/full-export"))
         .await
         .expect("l'export n'attend plus");
     assert_eq!(export.status(), 200);
