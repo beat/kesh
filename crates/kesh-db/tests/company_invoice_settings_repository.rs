@@ -3282,3 +3282,40 @@ async fn the_difference_rounding_threshold_check_bounds_the_column(pool: MySqlPo
         );
     }
 }
+
+/// #954 — un archivage qui passe entre le contrôle de la route et le verrou des
+/// réglages : `update` relit le compte et refuse, rien n'est désigné. Le compte est
+/// archivé ici avant l'appel, l'état que lit le `PUT` perdant la course.
+#[sqlx::test(migrations = "./test-schema")]
+async fn update_refuses_an_account_archived_in_the_meantime(pool: MySqlPool) {
+    let (company_id, user_id, x, _, settings) = claim_setup(&pool).await;
+    sqlx::query("UPDATE accounts SET active = FALSE WHERE id = ?")
+        .bind(x)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let res = company_invoice_settings::update(
+        &pool,
+        company_id,
+        settings.version,
+        user_id,
+        update_with_receivable(&settings, Some(x)),
+    )
+    .await;
+    assert!(
+        matches!(
+            res,
+            Err(kesh_db::errors::DbError::InactiveOrInvalidAccounts)
+        ),
+        "{res:?}"
+    );
+    let after = company_invoice_settings::get_or_create_default(&pool, company_id)
+        .await
+        .unwrap();
+    assert_eq!(after.version, settings.version);
+    assert_eq!(
+        after.default_receivable_account_id,
+        settings.default_receivable_account_id
+    );
+}

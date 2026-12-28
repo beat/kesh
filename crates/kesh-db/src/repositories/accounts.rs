@@ -2351,11 +2351,9 @@ pub async fn archive(
 /// La société est celle du compte, lue ici : aucun appelant ne peut en faire lire
 /// une autre (revue P1, A L-5).
 ///
-/// ⚠️ **Limite assumée (C-e334-45)** : un `PUT` concurrent des paramètres, qui a
-/// validé le compte encore actif, peut le désigner juste après cette lecture. La
-/// verrouiller ne suffirait pas : il faudrait aussi que le `PUT` verrouille le compte
-/// qu'il valide. Le compte reste alors archivé et désigné, et l'écriture qui l'emploie
-/// est refusée : l'écart se voit à l'usage, il n'écrit rien de faux.
+/// **Contre un `PUT` concurrent des paramètres** (#954) : les deux gestes se
+/// sérialisent sur la ligne des réglages, et `company_invoice_settings::update` relit
+/// sous verrou que le compte choisi est encore actif.
 ///
 /// # Compte de différence de change (Story 37-1, AC-4, AC-4 bis)
 ///
