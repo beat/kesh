@@ -21,10 +21,11 @@
 //! - U6 (#2168, AC-14, AC-16) : la contre-passation d'une diminution seule
 //!   dans sa période, au formulaire (235 à zéro, excédent au 200) et au fichier
 //!   XML ;
-//! - B1 à B4 : une facture d'avant les documents codés, à **deux taux sur un seul
+//! - B1 à B6 : une facture d'avant les documents codés, à **deux taux sur un seul
 //!   compte de produit** (une ligne de produit, une ligne de TVA par taux), se
 //!   déclare en codant ses seules lignes de TVA, chacune avec sa base déclarée ;
-//!   de même son avoir et son escompte.
+//!   de même son avoir et son escompte ; codée d'un seul code, ou dans une
+//!   période déposée, voici ce que Kesh dit et comment en sortir.
 
 mod common;
 
@@ -1335,7 +1336,7 @@ async fn u6_contre_passation_d_une_diminution_seule_au_formulaire_et_au_xml(pool
 }
 
 // ---------------------------------------------------------------------------
-// B1 à B4 — deux taux sur un seul compte de produit, écriture d'avant les codes
+// B1 à B6 — deux taux sur un seul compte de produit, écriture d'avant les codes
 // ---------------------------------------------------------------------------
 
 /// 1000.00 à 8,1 % et 500.00 à 2,6 %, tous deux au produit `3000`, du 10 février
@@ -1576,4 +1577,143 @@ async fn b4_l_escompte_passe_apres_le_geste_se_code_taux_par_taux(pool: MySqlPoo
     );
     ventes_du_t2(&m).await;
     les_trois_concordent(&m, 2, "259.60").await;
+}
+
+/// B5 — la même facture codée **d'un seul code** : la ligne de produit et les
+/// deux TVA à 8,1 %. Le grand livre porte 94.00, l'AFC recalculerait 1500 × 8,1 %
+/// = 121.50, soit 27.50 de trop : la concordance et le compte rendu du fichier le
+/// signalent. Le geste de B1, passé ensuite en un seul enregistrement, répare.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn b5_deux_taux_sous_un_seul_code_sont_signales_puis_repares(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (_, vente) = facture_ancienne_a_deux_taux(&m).await;
+    let produit = m.compte("3000");
+    recoder(
+        &m.c,
+        vente,
+        &[
+            (produit, "1500.00", vat(m.normal, "base", 1)),
+            (m.c.tva_due, "81.00", vat(m.normal, "tax", 1)),
+            (m.c.tva_due, "13.00", vat(m.normal, "tax", 1)),
+        ],
+    )
+    .await;
+    let f = formulaire(&m.c, 1).await;
+    assert_eq!(dec_de(&f["totals"]["taxDue"]), dec!(94));
+    let b = concordance(&m.c, 1).await;
+    let ecarts = b["discrepancies"].as_array().unwrap();
+    assert_eq!(ecarts.len(), 1, "{b}");
+    assert_eq!(ecarts[0]["kind"], "TAX_AMOUNT_DEVIATION", "{b}");
+    assert_eq!(dec_de(&ecarts[0]["expected"]), dec!(121.5), "{b}");
+    assert_eq!(dec_de(&ecarts[0]["found"]), dec!(94), "{b}");
+    let r = requete(&m.c, &chemin_xml(2025, 1, "")).await;
+    assert_eq!(r.status, 200, "{}", r.corps);
+    let cr = r.compte_rendu();
+    assert_eq!(cr["ledgerPayable"], "94.00", "{cr}");
+    assert_eq!(cr["payableTax"], "121.50", "{cr}");
+    assert_eq!(
+        r.avertissements(),
+        vec!["VAT_XML_PAYABLE_DIFFERS_FROM_LEDGER"]
+    );
+    assert_eq!(cr["warnings"][0]["params"]["difference"], "27.50", "{cr}");
+
+    // En un seul enregistrement : retirer d'abord le code du produit laisserait
+    // des lignes de TVA sans base, ce que Kesh refuse.
+    let declaree = |code: i64, groupe: i64, base: &str| json!({ "codeId": code, "role": "tax", "group": groupe, "baseAmount": base });
+    recoder(
+        &m.c,
+        vente,
+        &[
+            (produit, "1500.00", Value::Null),
+            (m.c.tva_due, "81.00", declaree(m.normal, 1, "1000.00")),
+            (m.c.tva_due, "13.00", declaree(m.reduit, 2, "500.00")),
+        ],
+    )
+    .await;
+    les_trois_concordent(&m, 1, "94.00").await;
+}
+
+/// `POST /invoices/{id}/<geste>` ; rend `(statut, corps)`.
+async fn geste(m: &M, id: i64, geste: &str, corps: Value) -> (u16, Value) {
+    let chemin = format!("/api/v1/invoices/{id}/{geste}");
+    envoyer(&m.c, Method::POST, &chemin, corps).await
+}
+
+/// B6 — la période est déposée quand on découvre la facture sans code. Le geste
+/// de B1 est refusé ; le retour en brouillon passe (l'écriture n'a pas de code),
+/// mais la validation est refusée à la date de la facture : elle reste en
+/// brouillon, numéro gardé. La réouverture du décompte en sort : la facture se
+/// valide au même numéro et au même jour, codée taux par taux.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn b6_periode_deposee_la_reouverture_debloque_la_facture(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let produit = m.compte("3000");
+    let (id, vente) = facture_ancienne_a_deux_taux(&m).await;
+    let decompte = deposer_initial(&m.c, 1).await;
+
+    let e = ecriture_lue(&m.c, vente).await;
+    let (s, b) = envoyer(
+        &m.c,
+        Method::PATCH,
+        &format!("/api/v1/journal-entries/{vente}/line-attributes"),
+        json!({ "version": e["version"], "lines": [{
+            "lineId": ligne_au_credit(&e, m.c.tva_due, "81.00"),
+            "vat": { "codeId": m.normal, "role": "tax", "group": 1, "baseAmount": "1000.00" } }] }),
+    )
+    .await;
+    assert_eq!((s, code_erreur(&b)), (409, "VAT_PERIOD_FILED"), "{b}");
+
+    let (_, avant) = get(&m.c, &format!("/api/v1/invoices/{id}")).await;
+    let version = json!({ "version": avant["version"] });
+    let (s, f) = geste(&m, id, "unvalidate", version).await;
+    assert_eq!(s, 200, "retour en brouillon : {f}");
+    let (s, b) = geste(&m, id, "validate", json!({})).await;
+    assert_eq!((s, code_erreur(&b)), (400, "VAT_CODE_REQUIRED"), "{b}");
+    let ligne = |prix: &str, taux: &str, code: i64| {
+        json!({ "description": "Prestation fictive", "quantity": "1", "unitPrice": prix,
+            "vatRate": taux, "vatCodeId": code, "revenueAccountId": produit })
+    };
+    let (s, f) = envoyer(
+        &m.c,
+        Method::PUT,
+        &format!("/api/v1/invoices/{id}"),
+        json!({ "contactId": m.client, "date": "2025-02-10", "version": f["version"],
+            "lines": [ligne("1000.00", "8.10", m.normal), ligne("500.00", "2.60", m.reduit)] }),
+    )
+    .await;
+    assert_eq!(s, 200, "codes posés : {f}");
+    let (s, b) = geste(&m, id, "validate", json!({})).await;
+    assert_eq!((s, code_erreur(&b)), (409, "VAT_PERIOD_FILED"), "{b}");
+    let (_, f) = get(&m.c, &format!("/api/v1/invoices/{id}")).await;
+    assert_eq!(f["status"], "draft");
+    assert_eq!(f["invoiceNumber"], avant["invoiceNumber"], "numéro gardé");
+
+    let version = common::decompte_tva::version(&m.c, decompte).await;
+    let (s, b) = envoyer(
+        &m.c,
+        Method::POST,
+        &format!("/api/v1/vat-returns/{decompte}/reopen"),
+        json!({ "version": version, "motif": "Facture ancienne sans code" }),
+    )
+    .await;
+    assert_eq!(s, 200, "réouverture : {b}");
+    let (s, f) = geste(&m, id, "validate", json!({})).await;
+    assert_eq!(s, 200, "validation après la réouverture : {f}");
+    assert_eq!(f["invoiceNumber"], avant["invoiceNumber"]);
+    assert_eq!(f["date"], avant["date"]);
+    let e = ecriture_lue(&m.c, f["journalEntryId"].as_i64().unwrap()).await;
+    let mut codees: Vec<(i64, Decimal, String)> = lignes_de(&e)
+        .into_iter()
+        .filter_map(|(_, _, credit, vat)| vat.map(|v| (v.0, credit, v.1)))
+        .collect();
+    codees.sort();
+    let mut attendues = vec![
+        (m.normal, dec!(1000), "base".to_string()),
+        (m.normal, dec!(81), "tax".to_string()),
+        (m.reduit, dec!(500), "base".to_string()),
+        (m.reduit, dec!(13), "tax".to_string()),
+    ];
+    attendues.sort();
+    assert_eq!(codees, attendues);
+    les_trois_concordent(&m, 1, "94.00").await;
 }
