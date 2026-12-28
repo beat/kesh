@@ -1606,14 +1606,34 @@ pub async fn check_counterparty_account(
     ledger_account_id: i64,
     rule: CounterpartyRule,
 ) -> Result<reads::CounterpartyAccount, Refusal> {
+    let account = reads::counterparty_account(&mut **tx, ctx.company_id, account_id)
+        .await
+        .map_err(|e| db_refusal(bank_transaction_id, e))?;
+    judge_counterparty(
+        bank_transaction_id,
+        account_id,
+        account,
+        ledger_account_id,
+        rule,
+    )
+}
+
+/// Le jugement de [`check_counterparty`] sur le compte **lu** `account`
+/// (`None` : inconnu de la société). Partagé avec la revue Wise, qui range « à
+/// examiner » un paiement groupé dont l'acceptation refuserait le compte de
+/// frais (#1673).
+pub fn judge_counterparty(
+    bank_transaction_id: i64,
+    account_id: i64,
+    account: Option<reads::CounterpartyAccount>,
+    ledger_account_id: i64,
+    rule: CounterpartyRule,
+) -> Result<reads::CounterpartyAccount, Refusal> {
     if account_id == ledger_account_id {
         return Err(Refusal::Failed(
             counterparty_is_bank_ledger_failed_proposal(bank_transaction_id),
         ));
     }
-    let account = reads::counterparty_account(&mut **tx, ctx.company_id, account_id)
-        .await
-        .map_err(|e| db_refusal(bank_transaction_id, e))?;
     let Some(account) = account.filter(|a| a.active) else {
         return Err(failed(
             bank_transaction_id,

@@ -180,7 +180,7 @@ Ce motif passe avant tous les autres. Kesh refuse aussi l'acceptation, sans rien
     \item PayPal~: «~TXN~» ou «~transaction~», un espace, puis l'identifiant de la transaction, par exemple «~Commande 12 TXN 0TEST00000000012A~». Sans ce mot, ou collé à lui, il n'est pas lu. Pour des frais, mettez l'identifiant du paiement~: Kesh distingue les deux par le montant et le sens. % R049
     \item Stripe~: pour un versement, l'identifiant qui commence par \texttt{po\_}, par exemple «~Versement po\_1Exemple~». Pour une charge ou ses frais, celui qui commence par \texttt{ch\_} ou \texttt{py\_}, par exemple «~Frais ch\_3Exemple~». Respectez les majuscules. Celui qui commence par \texttt{txn\_} n'est pas lu. Les frais d'un versement portent son \texttt{po\_}. Une autre ligne n'en a aucun que Kesh reconnaisse. % R050
     \item Wise~: l'identifiant entier, début compris, par exemple «~Repas CARD-90000001~» ou «~Frais FEE-CARD-90000001~». % R051
-    \item L'acceptation met elle-même cet identifiant au libellé. Pour Wise, le nom qu'elle écrit ensuite ne compte jamais comme un identifiant. % R052
+    \item L'acceptation met elle-même cet identifiant au libellé. Pour Wise, dans le nom qu'elle écrit ensuite, seul un mot en majuscules comme \texttt{TRANSFER-9} compte comme un identifiant. % R052
     \item Deux transactions du même montant ne se confondent donc pas~: seule celle que l'écriture nomme est déjà comptabilisée. % R053
 \end{itemize}
 

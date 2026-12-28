@@ -99,8 +99,8 @@ use super::provider_accept::{
     self, AcceptBodyExtractor, AcceptContext, BatchOutcome, CounterpartyRule, EngineProposal,
     FX_RATE_INVALID_MESSAGE, PROVIDER_PROPOSAL_STALE, ProviderAcceptResponse, ProviderAccepted,
     Refusal, ReviewQuery, ReviewResponse, SameAmountReceivedView, check_counterparty,
-    check_counterparty_account, db_refusal, entry_refusal, failed, mark_reconciled, month_rate,
-    post_provider_entry, record_rule_applied, rejudge_writing, stale,
+    check_counterparty_account, db_refusal, entry_refusal, failed, judge_counterparty,
+    mark_reconciled, month_rate, post_provider_entry, record_rule_applied, rejudge_writing, stale,
 };
 use super::reconciliation::{
     counterparty_is_bank_ledger_failed_proposal, project_error_to_failed_proposal,
@@ -228,11 +228,16 @@ async fn build_wise_review(
     let mut usable_fee_accounts: HashSet<i64> = HashSet::new();
     if !groups.is_empty() {
         for b in &loaded.balances {
-            let Some(fee) = b.account.provider_settings.fee_account_id else {
+            let (Some(fee), Some(ledger)) = (
+                b.account.provider_settings.fee_account_id,
+                b.account.journal_account_id,
+            ) else {
                 continue;
             };
             let account = reads::counterparty_account(&mut **tx, company_id, fee).await?;
-            if account.is_some_and(|a| fee_account_usable(&a, b.account.journal_account_id)) {
+            // Seul compte le verdict : le refus, qui nommerait une transaction,
+            // n'est pas rendu.
+            if judge_counterparty(0, fee, account, ledger, CounterpartyRule::Expense).is_ok() {
                 usable_fee_accounts.insert(b.account.id);
             }
         }
@@ -762,21 +767,10 @@ async fn fee_origins(
     Ok(out)
 }
 
-/// Le compte de frais `account` d'un solde de compte du plan `ledger`
-/// passe-t-il le contrôle de l'acceptation (`provider_accept::check_counterparty`,
-/// `CounterpartyRule::Expense` : actif, imputable, de charge, jamais le compte
-/// du plan du solde) ? Lu par la revue d'un paiement groupé (#1673).
-fn fee_account_usable(account: &reads::CounterpartyAccount, ledger: Option<i64>) -> bool {
-    account.active
-        && account.postable
-        && account.account_type == "Expense"
-        && Some(account.id) != ledger
-}
-
 /// Les soldes d'un paiement groupé qui portent un frais (`FEE-CARD-…`) sans
 /// compte de frais (`fee_account_of`, le réglage du compte bancaire ; à la
-/// revue, un compte réglé mais inutilisable vaut aucun compte,
-/// [`fee_account_usable`]), triés. Non vide : la revue met le groupe « à examiner » et l'acceptation
+/// revue, un compte réglé mais refusé par
+/// [`provider_accept::judge_counterparty`] vaut aucun compte), triés. Non vide : la revue met le groupe « à examiner » et l'acceptation
 /// le refuse, sous le motif du moteur commun pour un frais isolé sans compte
 /// de frais ([`REVIEW_FEE_ACCOUNT_MISSING`], `details.bankAccountIds`) ; aucun
 /// compte n'est deviné, le frais n'allant jamais à la perte de change.

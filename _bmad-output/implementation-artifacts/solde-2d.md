@@ -23,21 +23,21 @@ Lot de douze issues, relues au code à `f173cc39c`. Aucune n'était réglée par
 
 ## Gestes et tests
 
-- **#1564.** Une transaction déjà comptabilisée recevait encore une proposition de règle quand son genre admet aussi le rattachement ; l'acceptation la refusait. La revue la range maintenant sous « Déjà comptabilisée ». Test : `s1564_…`.
+- **#1564.** Défaut latent : une transaction déjà comptabilisée recevait encore une proposition de règle si le prestataire admet le genre « Autre » au rattachement. Aucun des trois ne le fait aujourd'hui ; rien ne change à l'écran. Test : `s1564_…`.
 - **#1592.** Une écriture qui ne nomme qu'un versement (`po_…`), comme des frais rendus saisis à la main, n'est plus un écart « Vente sans charge ». Il faut une charge (`ch_…`, `py_…`). Test : `s1592_…`.
-- **#1632.** Un identifiant sans tiret avant le premier chiffre (`TRANSFER123`, `CARD_123`) est lu, pour les quatre genres connus, avec ou sans `FEE-`. `MP3`, un IBAN ou « Salle12 » ne le sont pas. Le genre se compare séparateur compris : le mot « Transfer2 » ne lève pas la prudence pour un virement `TRANSFER-…`. Test : `s1632_…`.
-- **#1633.** Dans un libellé écrit par l'acceptation, le nom de la contrepartie n'est plus lu : « Transfer-2 GmbH » ne désigne pas `TRANSFER-2`. Un identifiant ajouté seul après ` · ` l'est toujours. Un libellé dont le type est abrégé est lu en entier, comme avant. Test : `s1633_…`. Le cas des parenthèses de `identifiants_d_un_libelle` contredisait cette règle (identifiants lus dans le nom) ; il porte maintenant sur un libellé écrit à la main.
-- **#1673.** Un paiement par carte groupé dont le compte de frais est archivé, non imputable, d'un autre type que charge ou égal au compte du solde était proposé, puis refusé. Il est « À examiner », sous le motif existant `fee_account_missing`. L'acceptation garde ses refus. Test : `s1673_…` (quatre cas).
+- **#1632.** Un identifiant sans tiret avant le premier chiffre (`TRANSFER123`, `CARD_123`) est lu, pour les quatre genres connus, en majuscules seulement, avec ou sans `FEE-`. `MP3`, un IBAN ou « Salle12 » ne le sont pas. Le genre se compare séparateur compris : le mot « Transfer2 » ne lève la prudence pour aucun virement, à tiret ou non. Test : `s1632_…`.
+- **#1633.** Dans un libellé écrit par l'acceptation, le nom de la contrepartie n'est plus lu : « Transfer-2 GmbH » ne désigne pas `TRANSFER-2`. Y sont encore lus un identifiant seul après ` · ` et tout mot déjà en majuscules (« Atelier (TRANSFER-9) ») : le doute penche vers la prudence. Un libellé dont le type est abrégé est lu en entier, comme avant. Tests : `s1633_…` et `identifiants_d_un_libelle`, où `conversion_order-12`, en minuscules dans le nom, n'est plus lu.
+- **#1673.** Un paiement par carte groupé dont le compte de frais est archivé, non imputable, d'un autre type que charge ou égal au compte du solde était proposé, puis refusé. Il est « À examiner », sous le motif existant `fee_account_missing`. La revue emploie le jugement même de l'acceptation (`judge_counterparty`). L'acceptation garde ses refus. Test : `s1673_…` (quatre cas).
 - **#1619.** `post_provider_entry` est la fin commune de `write_provider_entry` et du paiement groupé : libellé, exercice, écriture, avertissements de TVA. Comportement inchangé. L'inventaire des appels d'écriture passe de 35 à 34.
-- **#1620.** La revue Wise lisait toutes les transactions des comptes pour trouver l'origine des frais. Elle ne lit que les origines cherchées, et rien s'il n'en manque pas. Couvert par `frais_sans_origine_sur_le_meme_compte` et `ecarts` ; le gain n'est pas mesuré.
+- **#1620.** La revue Wise relisait toutes les transactions des comptes pour trouver l'origine des frais. Cette seconde lecture ne porte plus que sur les origines cherchées, et disparaît s'il n'en manque pas. La première, celle du chargement commun de la revue, reste. Couvert par `frais_sans_origine_sur_le_meme_compte` et `ecarts` ; le gain n'est pas mesuré.
 - **#1573.** Le nombre de `?` est comparé au nombre de valeurs liées, pour chaque mode, genre et usage. L'ordre des valeurs reste aux tests contre la base. Le mode cité par l'issue n'existe plus ; sa lecture par page est couverte.
 - **#1572, #1574, #1628.** Trois chaînes sans test, justes : paiement en devise détaché, jamais réécrit ; conversion à deux écritures annulée d'un seul côté ; versement Stripe rattaché par la revue Wise.
 
 ## Angles morts assumés
 
 - Un frais Wise isolé, PayPal ou Stripe dont le compte de frais est inutilisable reste proposé, puis refusé : #1673 ne porte que sur le paiement groupé.
-- Une contrepartie dont le nom entier a la forme d'un identifiant Wise est encore lue comme tel.
-- Un identifiant ajouté à la main **à l'intérieur** du nom écrit par l'acceptation n'est plus lu. Seul, après ` · `, il l'est.
+- Un nom de contrepartie en majuscules qui a la forme d'un identifiant (« TRANSFER-2 GMBH ») est encore lu : l'autre transaction reste retenue par prudence.
+- Un identifiant ajouté à la main **en minuscules, dans** le nom écrit par l'acceptation n'est plus lu : sa transaction n'est pas reconnue, et une règle peut l'écrire une seconde fois. En majuscules, ou seul après ` · `, il est lu.
 
 ## Essais
 
@@ -45,13 +45,13 @@ Règle du lot : seulement les tests ajoutés ou modifiés, et ceux qui couvrent 
 
 - **Rouge, sans correctif** : 11 joués, 7 rouges. Six pour la raison attendue (#1564, #1592, #1632, #1633, #1673 et `identifiants_d_un_libelle`) ; `s1574_…` attendait un mauvais motif de refus, corrigé dans le test.
 - **Vert** : au commit `9f7194a9a`, 266 joués, 264 verts. Les deux rouges étaient des tests à accorder (`identifiants_d_un_libelle`, l'inventaire des appels d'écriture). Au commit `74f395d11` : 28 joués, 28 verts (module Wise et inventaire).
+- **Relecture P1** (0/0/0/5, les cinq corrigés) : @R@
 - **Front** : 2 fichiers Vitest, 65 tests verts ; `npm run check` sans erreur ; `lint-i18n-ownership` vert.
 - Sans rouge préalable : #1572, #1574, #1628 (comportement déjà juste), #1573, #1619, #1620. Les commits intermédiaires n'ont pas été compilés un par un.
 - **Non joués** : clippy, E2E Playwright, gate complet ; ils se jouent sur la fusion des lots.
 
 ## Notes de version
 
-- Revue PayPal, Stripe et Wise : une transaction déjà comptabilisée n'est plus proposée en règle ; elle paraît « Déjà comptabilisée ».
 - Revue Stripe : des frais saisis à la main avec l'identifiant d'un versement ne sont plus signalés comme une vente sans charge.
 - Revue Wise : un identifiant sans tiret est reconnu au libellé, et le nom d'une contrepartie qui ressemble à un identifiant n'empêche plus de proposer une autre transaction.
 - Revue Wise : un paiement par carte dont le compte de frais est archivé ou inutilisable est « À examiner », au lieu d'être proposé puis refusé.
