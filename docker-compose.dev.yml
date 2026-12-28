@@ -122,8 +122,8 @@ services:
     # signale l'écart ; cf. docs/testing.md § « Base de dev jetable ».
     # `create_host_path: false` (#699) : si ce dossier a disparu, Docker refuse de
     # démarrer le conteneur au lieu de monter un dossier vide. Ne vaut, comme
-    # `command:`, qu'après recréation du conteneur — que le prochain `up` fera de
-    # lui-même, ce fichier ayant changé : toutes ses bases s'effacent alors.
+    # `command:`, qu'après recréation du conteneur — qu'un `up` fait de
+    # lui-même après un changement de ce fichier : toutes ses bases s'effacent alors.
     volumes:
       - type: bind
         source: ./scripts/mariadb-init

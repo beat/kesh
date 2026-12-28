@@ -53,7 +53,8 @@ Sauf autorisation écrite dans le prompt de l'agent :
   lancement, et un worktree supprimé laisse un montage vide (cf. `docs/testing.md` § *Base de dev
   jetable*, point 1 ; le compose refuse désormais un dossier disparu) ;
 - **toute recréation du conteneur par un agent** — `docker compose … up -d --force-recreate
-  mariadb` compris, même depuis le dépôt principal : elle efface les bases de tous les agents ;
+  mariadb` compris, même depuis le dépôt principal : elle efface les bases de tous les agents.
+  Un simple `up -d` est interdit de même : après un changement du compose, il recrée le conteneur ;
   seul l'orchestrateur la fait, hors gate ;
 - tout **`GRANT` ou `REVOKE` manuel** sur le MariaDB de dev partagé : un droit manquant se signale
   à l'orchestrateur. C'est ce geste, répété sans trace, qui a masqué douze jours un montage vide

@@ -170,6 +170,7 @@ git clone https://github.com/guycorbaz/kesh.git && cd kesh
 bash scripts/install-hooks.sh        # refuse les commits directs sur main
 
 # MariaDB de dev (en RAM), depuis le clone principal, jamais depuis un worktree
+# ⚠️ un `up` après un changement du compose recrée le conteneur et efface toutes ses bases
 docker compose -f docker-compose.dev.yml up -d mariadb
 
 # Backend, en natif sur le port 3000

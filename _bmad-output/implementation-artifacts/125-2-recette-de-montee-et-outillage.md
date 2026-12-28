@@ -37,7 +37,7 @@ Après un gate complet, la base partagée ne porte plus ni facture ni écriture 
 
 ## Conteneur de développement (#699, #1968)
 
-Le montage des droits porte `create_host_path: false` : un dossier disparu empêche le démarrage, au lieu d'un dossier vide. Le refus n'est pas éprouvé ; `docker compose config` ne montre pas l'option (il omet la valeur fausse). Le prochain `docker compose up` recrée le conteneur et efface donc toutes ses bases.
+Le montage des droits porte `create_host_path: false` : un dossier disparu empêche le démarrage, au lieu d'un dossier vide. Le refus n'est pas éprouvé ; `docker compose config` ne montre pas l'option (il omet la valeur fausse). Un `up` après un changement du compose recrée le conteneur et efface toutes ses bases : ce sera le cas du prochain.
 
 Mesure de cinq semaines sur deux serveurs aux mêmes options d'annulation (plus `--innodb-purge-threads=32`, `--max-connections=400` et un tampon de 1 ou 2 Go) : `ibdata1` sous 1,3 Go, tmpfs occupé à 82 % au plus en marche ordinaire. Le plafond reste à 8 Go. Il reste à recréer `kesh-mariadb-dev`.
 
@@ -72,6 +72,13 @@ S'y ajoute `--apres` avec le crochet de la release.
 - **L1** : ce même S26a rougit si une table quitte `TABLES_GESTES`. **L2** : l'échec de `ecarts` est relevé (S27).
 - **L3 à L7** : écrits au montage des tests, au compose, à `docs/testing.md` et ci-dessus.
 
+## Passe ciblée (4 LOW)
+
+- **C1** : avant tout effacement, le montage de `journal_entries::tests` refuse un serveur non local ou une base autre que `kesh`, `kesh_*` ou `_sqlx_test*`, jugés sur la connexion ouverte. Un tunnel vers une base réelle nommée `kesh` passerait encore. Le commentaire dit que le nombre effacé ne se voit qu'avec `--no-capture`.
+- **C2** : « un `up` après un changement du compose recrée le conteneur et efface toutes ses bases », écrit aux quatre endroits où la commande se tape ; le simple `up -d` entre dans l'interdit fait aux agents.
+- **C3** : S27 a un témoin, deux empreintes différentes, qui exige le code 0 et le nom de la table.
+- **C4** : la documentation dit qu'un contrôle de nombre du crochet compare les empreintes, non la base.
+
 ## Essais
 
 - Rouge : script d'origine contre le nouveau test, partie 1, 14 assertions en échec ; script amputé d'une table, des lectures d'avoir et de fournisseur et de cinq contrôles de PDF figés, 9 en échec. Test de #310 sans le correctif : `fk_invoices_journal_entry`.
@@ -79,6 +86,7 @@ S'y ajoute `--apres` avec le crochet de la release.
 - Relecture P1, trois parties lancées ensemble, station chargée. Réel : 287, 295 et 390 s avant ; 110, 114 et 125 s après. Processeur : 249, 288 et 390 s avant ; 87, 109 et 119 s après.
 - Relecture P1, rouge : gestes après le crochet, `paid_at` tue, une table retirée des gestes, échec d'`ecarts` non relevé : S26d, S26f, S26a et S27 échouent, chacun pour sa cause.
 - Relecture P1, vert : 69 tests de `kesh-db` (module `journal_entries`, les trois parties), 69 passés ; seul un commentaire du script a changé ensuite.
+- Passe ciblée, vert : 66 tests de `kesh-db` (module `journal_entries`, partie 1 en 124 s), 66 passés ; `fmt` et clippy du workspace. Rouge : `ecarts` définie sous une autre forme, seul le témoin de S27 échoue.
 - **La recette elle-même n'est pas jouée** : à faire avant la release, avec une image publiée. `shellcheck` n'est pas installé : seul `bash -n` a tourné.
 
 ## Notes de version

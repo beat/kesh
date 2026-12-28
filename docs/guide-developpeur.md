@@ -57,6 +57,7 @@ locale nommée mais absente fait échouer sans bruit les dépôts de fichier (`d
 ```sh
 git clone https://github.com/guycorbaz/kesh.git && cd kesh
 bash scripts/install-hooks.sh        # refuse les commits directs sur main, les fichiers générés et les vidages d'environnement
+# ⚠️ un `up` après un changement du compose recrée le conteneur et efface toutes ses bases
 docker compose -f docker-compose.dev.yml up -d mariadb
 ```
 

@@ -965,6 +965,10 @@ esac
 /usr/bin/grep -qF 'SELECT paid_at IS NOT NULL FROM invoices WHERE id = 1' "$FX/docker.log" && ok "S26f état relu : paid_at de F1" || fail "S26f état relu sans paid_at"
 echo "  S27 : deux empreintes non comparées ne se lisent pas « aucun écart »"
 /usr/bin/sed -n '/^ecarts() {/,/^}/p' "$SCRIPT_SRC" > "$WORK/ecarts.sh"
+# Témoin : sans lui, une fonction non extraite (code 127) passerait pour un échec relevé.
+printf 'accounts aa\ninvoices bb\n' > "$WORK/empreinte-temoin-1.md5"; printf 'accounts aa\ninvoices cc\n' > "$WORK/empreinte-temoin-2.md5"
+rc=0; vu=$(bash -c 'set -uo pipefail; L=$1; . "$L/ecarts.sh"; ecarts temoin-1 temoin-2' _ "$WORK" 2>&1) || rc=$?
+[ "$rc" -eq 0 ] && [ "$vu" = invoices ] && ok "S27 témoin : ecarts nomme la table qui diffère" || fail "S27 témoin : ecarts rend « $vu » (code $rc)"
 rc=0; bash -c 'set -uo pipefail; L=$1; . "$L/ecarts.sh"; ecarts absente-1 absente-2' _ "$WORK" >/dev/null 2>&1 || rc=$?
 [ "$rc" -ne 0 ] && ok "S27 ecarts rend un échec sur une empreinte absente (code $rc)" || fail "S27 ecarts muet sur une empreinte absente"
 [ "$(/usr/bin/grep -c '\$(ecarts ' "$SCRIPT_SRC")" -eq 2 ] && ! /usr/bin/grep '\$(ecarts ' "$SCRIPT_SRC" | /usr/bin/grep -qv '|| echec ' \
