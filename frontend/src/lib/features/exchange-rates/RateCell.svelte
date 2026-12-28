@@ -32,8 +32,6 @@
 		fetchError?: string | null;
 		onPut: (rate: string) => Promise<void>;
 		onReset: () => Promise<void>;
-		/** Le clic sur ↑ (défaut : `onReset`) — l'écran peut y ouvrir le dialogue U3. */
-		onArrow?: () => Promise<void>;
 		/** Message d'un refus à l'écran (saisie invalide). */
 		onInvalid: (message: string) => void;
 	}
@@ -48,7 +46,6 @@
 		fetchError = null,
 		onPut,
 		onReset,
-		onArrow,
 		onInvalid,
 	}: Props = $props();
 
@@ -131,7 +128,7 @@
 		if (busy) return;
 		busy = true;
 		try {
-			await (onArrow ?? onReset)();
+			await onReset();
 		} finally {
 			busy = false;
 		}

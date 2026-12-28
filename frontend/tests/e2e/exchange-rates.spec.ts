@@ -248,7 +248,7 @@ test('correction de l’AFC : rouge et bandeau, ↑ direct, puis acquittement', 
 	);
 	await arrow.click();
 	expect((await reset).status()).toBe(200);
-	await expect(page.getByTestId('exchange-rates-correction-dialog')).toHaveCount(0);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(input).toHaveValue('0.8850');
 	await expect(mention).toHaveAttribute('data-kind', 'afc-ok');
 	await expect(page.getByTestId(`exchange-rates-arrow-${key}`)).toHaveCount(0);
