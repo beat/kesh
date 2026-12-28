@@ -105,7 +105,7 @@ services:
     # au-delà de 256 Mo) pour que l'espace se rende entre deux gates (#1457).
     # ⚠️ Elles n'ont d'effet qu'APRÈS RECRÉATION du conteneur, depuis le dépôt
     # principal : un `restart` garde la commande d'origine. Mesuré en cinq semaines
-    # sur deux serveurs aux mêmes options : `ibdata1` sous 1,3 Go, mais un tmpfs
+    # sur deux serveurs aux mêmes options d'annulation : `ibdata1` sous 1,3 Go, mais un tmpfs
     # occupé jusqu'à 82 % (#1968, docs/testing.md) ; le plafond de 8 Go reste, et le
     # restart reste le remède. Le coût du plafond est de la mémoire non recyclable
     # — 8 Go sur les 30 de la station, à garder en tête avant un build lourd.
@@ -122,7 +122,8 @@ services:
     # signale l'écart ; cf. docs/testing.md § « Base de dev jetable ».
     # `create_host_path: false` (#699) : si ce dossier a disparu, Docker refuse de
     # démarrer le conteneur au lieu de monter un dossier vide. Ne vaut, comme
-    # `command:`, qu'après recréation du conteneur.
+    # `command:`, qu'après recréation du conteneur — que le prochain `up` fera de
+    # lui-même, ce fichier ayant changé : toutes ses bases s'effacent alors.
     volumes:
       - type: bind
         source: ./scripts/mariadb-init

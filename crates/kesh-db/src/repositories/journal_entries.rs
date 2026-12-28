@@ -5812,11 +5812,21 @@ mod tests {
         // KF-039 (#310) : une facture qu'un test en échec laisse liée à son écriture
         // ferait échouer l'effacement ci-dessous, et tous les tests de ce module. La
         // société du décor n'a pas de facture ; ses lignes et règlements suivent (CASCADE).
-        sqlx::query("DELETE FROM invoices WHERE company_id = ? AND journal_entry_id IS NOT NULL")
-            .bind(company_id)
-            .execute(pool)
-            .await
-            .expect("factures liées laissées par un autre test");
+        // Le test fautif reste visible : leur nombre s'écrit. ⚠️ Un avoir ou une facture
+        // fournisseur laissés liés, eux, bloquent encore, et le disent par leur contrainte.
+        let laissees = sqlx::query(
+            "DELETE FROM invoices WHERE company_id = ? AND journal_entry_id IS NOT NULL",
+        )
+        .bind(company_id)
+        .execute(pool)
+        .await
+        .expect("factures liées laissées par un autre test")
+        .rows_affected();
+        if laissees > 0 {
+            eprintln!(
+                "KF-039 : {laissees} facture(s) liée(s) laissée(s) par un autre test, effacée(s)"
+            );
+        }
 
         // Nettoyer les écritures existantes pour éviter les interférences.
         delete_all_by_company(pool, company_id).await.unwrap();
