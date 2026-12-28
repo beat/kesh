@@ -2627,6 +2627,7 @@ reports-mirror-of-other = Salden von { $sources }
 # Berichte-Seite — chrome (3 — code review Pass 1 i18n leaks)
 reports-page-title = Buchhaltungsberichte
 reports-loading = Wird geladen…
+reports-retry = Erneut versuchen
 
 # Story 9-2a — Export PDF & CSV (10 Schlüssel)
 reports-export-pdf-button = PDF-Export

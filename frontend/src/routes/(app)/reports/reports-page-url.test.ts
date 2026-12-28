@@ -1897,7 +1897,7 @@ describe('Story 119-5 (#1717) — l’échec d’un export ne s’affiche pas au
 		const echouer = await exporter(r, b);
 		echouer();
 		await pause();
-		expect(r.getByRole('alert').textContent).toBe(GENERIQUE);
+		expect(r.getByRole('alert').textContent?.trim()).toBe(GENERIQUE);
 		expect(m.notifyError).not.toHaveBeenCalled();
 	});
 });
@@ -2473,5 +2473,85 @@ describe('#995 — l’exercice en cours à l’ouverture', () => {
 		const r = await ouvrir('2026-06-15', []);
 		expect(appels(m.getBalanceSheet)).toBe(0);
 		expect(r.queryByTestId('reports-error')).toBeNull();
+	});
+});
+
+describe('#1728 — *Réessayer* après un chargement en échec', () => {
+	const bouton = (r: R) => r.queryByTestId('reports-retry');
+	const echec = () => Promise.reject(new Error('réseau'));
+
+	it('Bilan : la même demande, le message et le bouton partent, l’adresse et l’historique restent', async () => {
+		m.getBalanceSheet.mockImplementationOnce(echec);
+		const r = await monter('/reports');
+		expect(r.getByRole('alert')).toBeTruthy();
+		await fireEvent.click(bouton(r)!);
+		await pause();
+		expect(m.getBalanceSheet.mock.calls[1]).toEqual(m.getBalanceSheet.mock.calls[0]);
+		expect(r.queryByRole('alert')).toBeNull();
+		expect(bouton(r)).toBeNull();
+		expect(r.getByTestId('report-period-heading')).toBeTruthy();
+		expect(rechercheCourante()).toBe(URL_BILAN_26_P);
+		expect(historique.entrees).toHaveLength(1);
+		expect(document.activeElement).toBe(onglet(r, 'Bilan'));
+	});
+
+	it('un second échec garde le bouton', async () => {
+		m.getBalanceSheet.mockImplementationOnce(echec).mockImplementationOnce(echec);
+		const r = await monter('/reports');
+		await fireEvent.click(bouton(r)!);
+		await pause();
+		expect(bouton(r)).not.toBeNull();
+	});
+
+	it('nouvelle période en échec sur un rapport affiché : c’est elle qui est relancée', async () => {
+		const r = await monter('/reports');
+		m.getBalanceSheet.mockImplementationOnce(echec);
+		await fireEvent.change(r.getByRole('combobox', { name: 'Exercice' }), { target: { value: '1' } });
+		await pause();
+		await fireEvent.click(bouton(r)!);
+		await pause();
+		expect(m.getBalanceSheet.mock.calls.at(-1)![0]).toMatchObject({ fiscalYearId: 1 });
+		expect(r.getByTestId('report-period-heading').textContent).toContain('Exercice 2025');
+	});
+
+	it('grand livre de tous les comptes, dates retapées sans *Générer* : la demande en échec, non les champs', async () => {
+		const r = await monter('/reports?tab=general-ledger');
+		m.getGeneralLedger.mockImplementationOnce(echec);
+		await fireEvent.click(r.getByTestId('ledger-generate'));
+		await pause();
+		await fireEvent.input(r.getByTestId('ledger-to'), { target: { value: '2026-06-30' } });
+		await fireEvent.click(bouton(r)!);
+		await pause();
+		expect(m.getGeneralLedger.mock.calls.at(-1)![0]).toMatchObject({ from: '2026-01-01', to: '2026-12-31' });
+		expect(rechercheCourante()).toBe('tab=general-ledger&from=2026-01-01&to=2026-12-31');
+	});
+
+	it('balance âgée : relancée', async () => {
+		m.getAgedReceivables.mockImplementationOnce(echec);
+		const r = await monter('/reports?tab=aged-receivables');
+		await fireEvent.click(bouton(r)!);
+		await pause();
+		expect(appels(m.getAgedReceivables)).toBe(2);
+		expect(r.queryByRole('alert')).toBeNull();
+	});
+
+	it('dates portées sur deux exercices après l’échec : plus de bouton, rien ne pourrait s’afficher', async () => {
+		m.getBalanceSheet.mockImplementationOnce(echec);
+		const r = await monter('/reports');
+		await fireEvent.input(du(r), { target: { value: '2025-06-01' } });
+		await tick();
+		expect(bouton(r)).toBeNull();
+	});
+
+	it('un export en échec, même après un chargement en échec : le message, sans bouton', async () => {
+		m.getBalanceSheet.mockImplementationOnce(echec);
+		const r = await monter('/reports');
+		await fireEvent.click(bouton(r)!);
+		await pause();
+		m.downloadReport.mockImplementationOnce(echec);
+		await fireEvent.click(r.getByRole('button', { name: 'Export CSV' }));
+		await pause();
+		expect(r.getByRole('alert')).toBeTruthy();
+		expect(bouton(r)).toBeNull();
 	});
 });

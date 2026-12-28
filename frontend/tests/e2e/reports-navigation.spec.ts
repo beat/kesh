@@ -79,6 +79,11 @@ async function capture(page: Page, nom: string): Promise<void> {
 	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/55-1a-${nom}.png`, fullPage: true });
 }
 
+async function capture5g(page: Page, nom: string): Promise<void> {
+	if (!process.env.KESH_CAPTURES_DIR) return;
+	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/125-7-${nom}.png`, fullPage: true });
+}
+
 const ongletActif = (page: Page, id: string) =>
 	expect(page.locator(`#reports-tab-${id}`)).toHaveAttribute('aria-selected', 'true');
 
@@ -248,6 +253,21 @@ test('AC-5 — valeurs invalides : ignorées, adresse normalisée sans entrée, 
 	await expect(page).toHaveURL(new RegExp(`tab=general-ledger&to=${ANNEE}-12-31$`));
 	await capture(page, '5-adresse-normalisee');
 	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('#1728 — chargement en échec : *Réessayer* refait la demande, l’adresse reste', async ({ page }) => {
+	await login(page);
+	await page.route('**/api/v1/reports/balance-sheet?**', (r) => r.abort(), { times: 1 });
+	await page.goto('/reports');
+	const reessayer = page.getByTestId('reports-retry');
+	await expect(reessayer).toBeVisible();
+	await capture5g(page, 'erreur-reessayer');
+	const adresse = page.url();
+	await reessayer.click();
+	await expect(page.getByTestId('report-period-heading')).toBeVisible();
+	await expect(page.getByTestId('reports-error')).toHaveCount(0);
+	expect(page.url()).toBe(adresse);
+	await expect(page.locator('#reports-tab-balance-sheet')).toBeFocused();
 });
 
 test('AC-10 — un clic d’onglet garde le défilement ; axe à zéro violation', async ({ page }) => {

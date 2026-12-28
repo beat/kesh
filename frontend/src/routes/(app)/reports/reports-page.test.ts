@@ -70,7 +70,7 @@ describe('page des rapports — erreur d’un rapport (Story 28-2, B15)', () => 
 		const { findByRole } = render(Page, { data });
 		const alerte = await findByRole('alert');
 		expect(getGeneralLedgerMock).toHaveBeenCalledTimes(1);
-		expect(alerte.textContent).toBe('Erreur inattendue.');
+		expect(alerte.querySelector('p')?.textContent).toBe('Erreur inattendue.');
 		expect(alerte.textContent).not.toContain('boom');
 		expect(alerte.textContent).not.toContain('[object Object]');
 	});
@@ -91,7 +91,7 @@ describe('page des rapports — erreur d’un rapport (Story 28-2, B15)', () => 
 	it('ApiError ordinaire → son message', async () => {
 		getGeneralLedgerMock.mockRejectedValue({ code: 'X', message: 'Refus du serveur.', status: 400 });
 		const { findByRole } = render(Page, { data });
-		expect((await findByRole('alert')).textContent).toBe('Refus du serveur.');
+		expect((await findByRole('alert')).querySelector('p')?.textContent).toBe('Refus du serveur.');
 	});
 
 	it('ApiError au message vide → le générique, jamais une alerte vide (revue P1 B-1/A-4)', async () => {
@@ -99,7 +99,7 @@ describe('page des rapports — erreur d’un rapport (Story 28-2, B15)', () => 
 		const { findByRole } = render(Page, { data });
 		const alerte = await findByRole('alert');
 		expect(getGeneralLedgerMock).toHaveBeenCalledTimes(1);
-		expect(alerte.textContent).toBe('Erreur inattendue.');
+		expect(alerte.querySelector('p')?.textContent).toBe('Erreur inattendue.');
 	});
 
 	it('REPORT_PERIOD_OUT_OF_FISCAL_YEAR sans bornes → le message de l’ApiError', async () => {
@@ -109,7 +109,7 @@ describe('page des rapports — erreur d’un rapport (Story 28-2, B15)', () => 
 			status: 400,
 		});
 		const { findByRole } = render(Page, { data });
-		expect((await findByRole('alert')).textContent).toBe('Période hors exercice.');
+		expect((await findByRole('alert')).querySelector('p')?.textContent).toBe('Période hors exercice.');
 	});
 });
 

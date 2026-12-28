@@ -13,6 +13,8 @@
 	import { notifyError } from '$lib/shared/utils/notify';
 	import { estDateStockable } from '$lib/shared/utils/date-filtre';
 	import { todayInZurich } from '$lib/shared/utils/local-date';
+	import { Button } from '$lib/components/ui/button';
+	import { Notice } from '$lib/components/ui/notice';
 	import { defaultFiscalYearId } from '$lib/features/provider/provider-review';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import ReportSelector from '$lib/features/reports/ReportSelector.svelte';
@@ -127,6 +129,8 @@
 	let activeTab = $state<TabId>('balance-sheet');
 	let loading = $state(false);
 	let errorMsg = $state<string | null>(null);
+	/** #1728 — ce que relance *Réessayer* : la demande en échec ; `null` si le message vient d'un autre geste. */
+	let retryLoad = $state<(() => void) | null>(null);
 
 	// Story 19-6a — état du rapport « Dépenses par projet ».
 	let projects = $state<ProjectResponse[]>([]);
@@ -303,9 +307,20 @@
 	 * encore l'onglet actif (Story 55-1a1, revue de code P1-1, AC-10) — un *Retour* ou un clic vers un
 	 * rapport déjà affiché ne périme pas la demande d'un autre onglet, dont l'échec ne doit pas paraître
 	 * au-dessus du rapport atteint. Revenu sur l'onglet, son rapport, absent de la mémoire, est redemandé.
+	 *
+	 * @param retry — #1728 : la même demande, pour *Réessayer*.
 	 */
-	function failureIfCurrent(mySeq: number, myTab: TabId, e: unknown): void {
-		if (mySeq === genSeq && activeTab === myTab) errorMsg = formatError(e);
+	function failureIfCurrent(mySeq: number, myTab: TabId, e: unknown, retry: () => void): void {
+		if (mySeq !== genSeq || activeTab !== myTab) return;
+		errorMsg = formatError(e);
+		retryLoad = retry;
+	}
+
+	/** #1728 — *Réessayer* : le bouton disparaît avec le message, le focus va à l'onglet affiché. */
+	function retryFailedLoad(): void {
+		const retry = retryLoad;
+		document.getElementById(`reports-tab-${activeTab}`)?.focus();
+		retry?.();
 	}
 
 	// Story 46-2 — vue groupée du bilan et du compte de résultat (AC-1 à AC-6, AC-10) ;
@@ -682,14 +697,15 @@
 	 * @param options.keepDisplay — Story 46-2 : l'affichage précédent reste jusqu'à la réponse, grisé
 	 *   (AC-3 ; 55-1a AC-24). Par défaut : vrai si l'onglet affiche déjà un rapport.
 	 * @param options.classicQuery — Story 55-1a : la requête d'un rapport classique ; par défaut, les champs.
+	 * @param options.ledgerQuery — #1728 : celle du grand livre, pour *Réessayer* ; par défaut, les champs.
 	 */
 	async function generate(
-		options: { keepDisplay?: boolean; classicQuery?: ReportQuery } = {},
+		options: { keepDisplay?: boolean; classicQuery?: ReportQuery; ledgerQuery?: LedgerQuery } = {},
 	): Promise<void> {
 		const myTab = activeTab;
 		// Story 24-1 — grand livre : période libre, sans exercice.
 		if (isLedgerTab) {
-			const base = ledgerQuery();
+			const base = options.ledgerQuery ?? ledgerQuery();
 			if (!base) return;
 			// Story 56-1 (AC-11) — la fenêtre autour de l'écriture de l'adresse (grand livre d'un compte).
 			const focus = ledgerFocusFor(ledgerKey(base));
@@ -710,7 +726,7 @@
 					displayedKeys[myTab] = ledgerKey(q);
 				}
 			} catch (e) {
-				failureIfCurrent(mySeq, myTab, e);
+				failureIfCurrent(mySeq, myTab, e, () => void generate({ ledgerQuery: base }));
 			} finally {
 				if (mySeq === genSeq) {
 					loading = false;
@@ -737,7 +753,7 @@
 					displayedKeys[myTab] = buildReportSearch({ tab: myTab });
 				}
 			} catch (e) {
-				failureIfCurrent(mySeq, myTab, e);
+				failureIfCurrent(mySeq, myTab, e, () => void generate());
 			} finally {
 				if (mySeq === genSeq) {
 					loading = false;
@@ -774,7 +790,7 @@
 					}
 				}
 			} catch (e) {
-				failureIfCurrent(mySeq, myTab, e);
+				failureIfCurrent(mySeq, myTab, e, () => void generate());
 			} finally {
 				if (mySeq === genSeq) {
 					loading = false;
@@ -856,7 +872,7 @@
 				}
 			}
 		} catch (e) {
-			failureIfCurrent(mySeq, myTab, e);
+			failureIfCurrent(mySeq, myTab, e, () => void generate({ classicQuery: query }));
 		} finally {
 			if (mySeq === genSeq) {
 				loading = false;
@@ -968,6 +984,10 @@
 			data.fiscalYears.length > 0 &&
 			menu.kind !== 'fy',
 	);
+	// #1728 — *Réessayer* : seulement après un chargement en échec, et si l'onglet peut encore s'afficher.
+	const canRetry = $derived(
+		retryLoad !== null && !hiddenByMenu && (!isProjectTab || projectQuery() !== null),
+	);
 	// Story 55-1b — la présentation n'y entre pas : l'export reprend celle de la réponse affichée
 	// (`displayedGrouping`, 46-2 AC-6), même quand les contrôles en demandent une autre (redemande en erreur).
 	let canExport = $derived.by(() => {
@@ -999,6 +1019,7 @@
 					);
 		if (activeTab === tab) {
 			errorMsg = message;
+			retryLoad = null;
 			return;
 		}
 		const origin = tabs.find((t) => t.id === tab);
@@ -1292,6 +1313,7 @@
 			// resterait au-dessus du rapport neuf, ou d'un autre rapport.
 			if (mySeq === genSeq && generalLedger === shown && !refreshing && activeTab === 'general-ledger') {
 				errorMsg = formatError(e);
+				retryLoad = null;
 			}
 		}
 	}
@@ -1902,7 +1924,12 @@
 	</div>
 
 	{#if errorMsg}
-		<p class="rounded bg-red-50 p-3 text-sm text-red-900" role="alert">{errorMsg}</p>
+		{#snippet retryAction()}
+			<Button variant="outline" size="sm" onclick={retryFailedLoad} data-testid="reports-retry">
+				{i18nMsg('reports-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+		<Notice tone="erreur" action={canRetry ? retryAction : undefined} data-testid="reports-error">{errorMsg}</Notice>
 	{/if}
 
 	<div

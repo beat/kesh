@@ -171,7 +171,7 @@ Avant le détail : ce qui revient sur presque chaque écran, et qu'un composant 
 | `/reports` | `R/reports/+page.svelte:1760,1774` ; `F/reports/ReportSelector.svelte:118-244` | CO1 | environ quarante couleurs brutes (sélecteur et vues) | P3 | — |
 | `/reports` | `F/reports/ReportSelector.svelte` ; vues du grand livre, des comptes analytiques, de la balance âgée | VO2, EP2 | exports : « Export PDF », « PDF », « Exporter CSV », trois styles de bouton | P3 | — |
 | `/reports` | `F/reports/ReportSelector.svelte:157,169` | FO6 | « Du » et « Au » en dates natives | P3 | #1897 |
-| `/reports` | `R/reports/+page.svelte:1773` | TA7 | aucun « Réessayer » après une erreur de chargement | P4 | #1728 |
+| `/reports` | `R/reports/+page.svelte:1773` | TA7 | aucun « Réessayer » après une erreur de chargement (corrigé, Story 125-7) | P4 | #1728 |
 | `/reports` | `R/reports/+page.svelte` (barres d'onglets) | NA6 | trois barres d'onglets faites main | P4 | #1532 |
 | `/accounts` | `R/accounts/+page.svelte:226-232,646-648` | TA7 | erreur de chargement : toast, puis « Aucun élément trouvé. » | P2 | — |
 | `/accounts` | `R/accounts/+page.svelte:767-940` | TE5 | création (six champs) et modification (cinq) en fenêtre | P3 | — |
