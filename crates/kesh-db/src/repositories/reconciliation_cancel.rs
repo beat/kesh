@@ -1334,10 +1334,16 @@ pub async fn cancel_in_tx(
     //     compte bancaire qui partage le compte du grand livre, fiche v017-3a
     //     AC-2.12, angle mort L3) ferait prendre
     //     deux partagés neufs sur deux comptes : la revérification de W25 ne
-    //     serait plus la dernière acquisition, et un cycle à quatre (deux
-    //     annulations croisées, deux clôtures en file) deviendrait possible,
-    //     dont les clôtures, les plus légères, seraient victimes et rejouées
-    //     (raisonné, non joué). Règlement fournisseur (Story 30-1a) : même
+    //     serait plus la dernière acquisition. Un cycle à quatre (deux
+    //     annulations croisées, deux clôtures en file) est alors possible, et
+    //     ACCEPTÉ (#838) : InnoDB le rompt, la victime est rejouée, rien n'est
+    //     écrit deux fois. Le plus souvent, il ne se forme pas : la
+    //     contre-passation cherche l'exercice de sa date `FOR UPDATE` et
+    //     verrouille au passage les exercices parcourus avant lui, si bien que la
+    //     seconde annulation attend là. ⚠️ Ce n'est pas un invariant : la lecture
+    //     n'a pas d'`ORDER BY`, et par l'index des NOMS d'exercice, deux
+    //     annulations de deux exercices peuvent tenir chacune un compte (tests
+    //     `s123_5_derapprochements_croises_*`). Règlement fournisseur (Story 30-1a) : même
     //     limite — la revérification de W29 porte sur
     //     `settlement_bank_account_id`, le compte de l'import pour
     //     l'acceptation de la 30-1b (même construction) ; avant elle, seul un

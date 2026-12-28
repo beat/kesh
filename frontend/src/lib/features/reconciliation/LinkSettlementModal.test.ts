@@ -490,6 +490,30 @@ describe('LinkSettlementModal — écritures existantes (Story v017-3a)', () => 
 		expect(mockApi.linkTransaction).not.toHaveBeenCalled();
 	});
 
+	// #1038 — la réserve de la liste est redite là où l'on rattache, sous l'écriture d'un virement.
+	it.each([
+		['réserve reçue, écriture de virement', 'Réserve', true, true],
+		['aucune réserve, écriture de virement', null, true, false],
+		['réserve reçue, écriture non rapprochée', 'Réserve', false, false],
+	])('#1038 — %s', async (_cas, sharedLedgerText, unlinkOnly, attendue) => {
+		mockApi.getEntryCandidates.mockResolvedValue({
+			bankTransactionId: 42,
+			candidates: [{ ...entry(7, null, null, '500.00'), unlinkOnly }],
+		});
+		const { findByTestId, queryByTestId } = render(LinkSettlementModal, {
+			open: true,
+			onOpenChange: vi.fn(),
+			proposal: proposal(42, '2026-05-31', '2026-05-31', '500.00'),
+			sharedLedgerText,
+			onSuccess: vi.fn(),
+		});
+		await fireEvent.click(await findByTestId('entry-candidate-radio'));
+		await findByTestId(unlinkOnly ? 'entry-cancel-unlink-only' : 'entry-cancel-today');
+		expect(queryByTestId('link-shared-ledger')?.textContent?.trim() ?? null).toBe(
+			attendue ? 'Réserve' : null,
+		);
+	});
+
 	// Story 34-11b (#972, AC-4b, AC-7) — l'écriture d'un virement, déjà rapprochée de l'autre côté.
 	it('l’écriture d’un virement (unlinkOnly) : listée, rien de présélectionné, aucune case à cocher, le texte du retrait seul ; Rattacher appelle linkEntry', async () => {
 		mockApi.getEntryCandidates.mockResolvedValue({

@@ -9,8 +9,8 @@
  * 2. Aucune de ces clés ne porte de sélecteur Fluent (`->`), dans aucune locale : le client
  *    reçoit les messages pré-résolus, un sélecteur y arriverait figé sur sa variante par défaut
  *    (choix C-e342-21).
- * 3. Les quinze clés de `CLES` (dix de la 34-4 et de la 34-11b, trois de la 35-4, deux de la
- *    74-2) existent dans les quatre locales, et chaque `-other` porte `{ $count }`.
+ * 3. Les seize clés de `CLES` (dix de la 34-4 et de la 34-11b, trois de la 35-4, deux de la
+ *    74-2, une de la 123-5) existent dans les quatre locales, et chaque `-other` porte `{ $count }`.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -46,6 +46,8 @@ const CLES = [
 	// Story 74-2 (#1596, D6) : la réception d'un versement de prestataire déjà comptabilisée.
 	'reconciliation-labels-already-booked-provider',
 	'reconciliation-labels-already-booked-provider-other',
+	// Story 123-5 (#1038) : la réserve d'un compte du grand livre partagé.
+	'reconciliation-labels-already-booked-shared-ledger',
 ] as const;
 
 describe('Déjà comptabilisée — catalogues (Story 34-4)', () => {
@@ -56,7 +58,7 @@ describe('Déjà comptabilisée — catalogues (Story 34-4)', () => {
 		for (const cle of CLES) expect(releve.has(cle), cle).toBe(true);
 	});
 
-	it.each(LOCALES)('%s : les quinze clés existent, sans sélecteur Fluent', (locale) => {
+	it.each(LOCALES)('%s : les seize clés existent, sans sélecteur Fluent', (locale) => {
 		const catalogue = catalogueDe(RACINE_FTL, locale);
 		const duPrefixe = [...catalogue.keys()].filter((c) => c.startsWith(PREFIXE)).sort();
 		expect(duPrefixe).toEqual([...CLES].sort());

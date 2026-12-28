@@ -159,6 +159,21 @@ export function alreadyBookedWarning(p: ReconciliationProposal): string | null {
 }
 
 /**
+ * #1038 — la réserve à ajouter au conseil « l'autre côté d'un virement » quand un autre compte
+ * bancaire partage le compte du grand livre de celui-ci (`ledgerShared`) : Kesh ne sait pas alors
+ * duquel des deux comptes est l'autre côté. `null` si rien ne parle d'un virement entre comptes
+ * (aucune écriture déjà rapprochée ailleurs, ou la réception d'un versement de prestataire).
+ */
+export function sharedLedgerNotice(p: ReconciliationProposal, ledgerShared: boolean): string | null {
+	if (!ledgerShared || !p.alreadyBooked || isPostedByProvider(p)) return null;
+	if (p.alreadyBooked.matchedElsewhereCount <= 0) return null;
+	return i18nMsg(
+		'reconciliation-labels-already-booked-shared-ledger',
+		'Un autre de vos comptes bancaires est relié au même compte du grand livre : cette transaction peut être sans rapport avec le virement. Vérifiez la date et le libellé avant de la rattacher.',
+	);
+}
+
+/**
  * La ligne est-elle signalée ? — exactement quand elle porte un avertissement
  * ([`alreadyBookedWarning`]) : c'est elle qui fait demander confirmation (AC-6) — sauf, depuis la
  * Story 74-2, pour les gestes que le serveur refuserait sur une ligne [`isPostedByProvider`] :

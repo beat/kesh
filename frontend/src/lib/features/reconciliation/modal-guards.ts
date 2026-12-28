@@ -19,8 +19,8 @@
  * requête réseau va à son terme ; son résultat est jeté. Le signal est passé à la fonction de
  * chargement, qui pourra le transmettre le jour où le client HTTP le prendra.
  *
- * Employées par `GroupSettlementModal` seulement : `LinkSettlementModal` garde ses propres
- * compteurs en 0.19.0 (dette #1235).
+ * `GroupSettlementModal` emploie les deux ; `LinkSettlementModal`, sans champ de recherche, la
+ * seule garde de session, pour la modale et pour ses chargements (#1235).
  */
 
 /** Le compteur de session d'une modale. Ni `$state` ni lu par un effet : il ne déclenche rien. */

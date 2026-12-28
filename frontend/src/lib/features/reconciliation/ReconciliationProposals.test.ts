@@ -723,6 +723,41 @@ describe('ReconciliationProposals — compte de la banque passé à la modale (S
 		expect(r.value).toBe('42');
 	});
 
+	// #1038 — la réserve ne s'ajoute qu'au conseil « l'autre côté d'un virement », et seulement si
+	// un autre compte bancaire partage le compte du grand livre.
+	it.each([
+		['compte partagé, écriture de virement', 42, 1, true],
+		['compte propre, écriture de virement', 43, 1, false],
+		['compte partagé, écriture non rapprochée', 42, 0, false],
+	])('#1038 — %s : réserve sur le compte partagé', async (_cas, autre, ailleurs, attendue) => {
+		mockBankAccounts.listBankAccounts.mockResolvedValue([
+			bankAccount(18, autre),
+			bankAccount(17, 42),
+		]);
+		mockApi.getProposals.mockResolvedValue({
+			proposals: [
+				{
+					...makeProposalWithoutCandidate(1),
+					alreadyBooked: {
+						settlementCount: 0,
+						entryCount: 1,
+						matchedElsewhereCount: ailleurs,
+						providerPostedCount: 0,
+					},
+				},
+			],
+			hasMore: false,
+		} satisfies GetProposalsResponse);
+		const { findByTestId } = render(ReconciliationProposals, { bankAccountId: 17 });
+		const texte = await findByTestId('already-booked-warning');
+		await vi.waitFor(() => expect(mockBankAccounts.listBankAccounts).toHaveBeenCalled());
+		await new Promise((r) => setTimeout(r, 0));
+		const reserve =
+			'Un autre de vos comptes bancaires est relié au même compte du grand livre : cette transaction peut être sans rapport avec le virement. Vérifiez la date et le libellé avant de la rattacher.';
+		if (attendue) expect(texte.textContent).toContain(reserve);
+		else expect(texte.textContent).not.toContain('même compte du grand livre');
+	});
+
 	it('listBankAccounts en échec → null (aucun filtrage), aucune erreur affichée', async () => {
 		mockBankAccounts.listBankAccounts.mockRejectedValue(new Error('boom'));
 		const r = await ledgerPassedToModal();

@@ -2083,7 +2083,8 @@ const ATTENDU = {
 	// Reprise du lot 2B dans l'Epic 122 : les deux côtés gardés, 6765 + 4 = **6769**.
 	// Story 123-4 : + 1, la marque « clé du serveur MCP » du journal d'audit (#1057) ;
 	// Réunion du lot 3D dans l'Epic 123, au-dessus de l'Epic 122 : 6769 + 1 = **6770**.
-	sitesTotal: 6770,
+	// Lot 3E : + 1, la réserve sur un compte du grand livre partagé (#1038) = **6771**.
+	sitesTotal: 6771,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

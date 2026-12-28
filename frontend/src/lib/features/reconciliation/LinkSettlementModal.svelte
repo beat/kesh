@@ -55,19 +55,22 @@
 		linkEntry,
 		linkTransaction,
 	} from './reconciliation.api';
+	import { createSessionGuard } from './modal-guards';
 	import { reconciliationCancelMessage } from './reconciliation-cancel';
 
 	type Props = {
 		open: boolean;
 		onOpenChange: (v: boolean) => void;
 		proposal: LinkTarget | null;
+		/** #1038 — la réserve de la liste (`sharedLedgerNotice`), redite sous une écriture de virement. */
+		sharedLedgerText?: string | null;
 		onSuccess: () => void;
 	};
 
 	/** Le choix de l'utilisateur : un règlement (29-8) ou une écriture (v017-3a), jamais deux. */
 	type Choice = { kind: 'settlement'; id: number } | { kind: 'entry'; id: number } | null;
 
-	let { open, onOpenChange, proposal, onSuccess }: Props = $props();
+	let { open, onOpenChange, proposal, sharedLedgerText = null, onSuccess }: Props = $props();
 
 	let candidates = $state<LinkCandidate[]>([]);
 	let entries = $state<EntryCandidate[]>([]);
@@ -81,10 +84,10 @@
 
 	// Garde de génération : une réponse d'un chargement périmé (réouverture, autre
 	// transaction, rechargement plus récent) ne remplace pas les listes courantes.
-	let loadGen = 0;
-	// Garde de session : incrémentée à chaque ouverture, fermeture ou changement de
+	const loads = createSessionGuard();
+	// Garde de session : renouvelée à chaque ouverture, fermeture ou changement de
 	// transaction. Ni `$state` ni lue par l'effet : elle ne déclenche rien.
-	let session = 0;
+	const session = createSessionGuard();
 
 	/** Les refus d'une course : une liste a changé, la modale relit les deux. */
 	const RELIRE_SUR = new Set([
@@ -109,7 +112,7 @@
 	}
 
 	async function loadCandidates(txId: number, credit: boolean): Promise<void> {
-		const myGen = ++loadGen;
+		const myGen = loads.next();
 		loading = true;
 		loadError = '';
 		choose(null);
@@ -118,16 +121,16 @@
 				credit ? getLinkCandidates(txId) : Promise.resolve(null),
 				getEntryCandidates(txId),
 			]);
-			if (myGen !== loadGen) return;
+			if (!loads.isCurrent(myGen)) return;
 			candidates = s?.candidates ?? [];
 			entries = e.candidates;
 		} catch (err) {
-			if (myGen !== loadGen) return;
+			if (!loads.isCurrent(myGen)) return;
 			candidates = [];
 			entries = [];
 			loadError = errorMessageOf(err);
 		} finally {
-			if (myGen === loadGen) loading = false;
+			if (loads.isCurrent(myGen)) loading = false;
 		}
 	}
 
@@ -135,7 +138,7 @@
 	// à l'ouverture, remise à zéro et chargement.
 	$effect(() => {
 		const ouverte = open ? proposal : null;
-		session++;
+		session.next();
 		submitting = false;
 		if (ouverte) {
 			errorMsg = '';
@@ -144,7 +147,7 @@
 			void loadCandidates(ouverte.bankTransactionId, isCredit(ouverte));
 		} else {
 			// Un chargement encore en vol ne s'appliquera plus.
-			loadGen++;
+			loads.next();
 		}
 	});
 
@@ -167,7 +170,7 @@
 		const txId = proposal.bankTransactionId;
 		const credit = isCredit(proposal);
 		const mine = choice;
-		const mySession = session;
+		const mySession = session.current();
 		submitting = true;
 		errorMsg = '';
 		try {
@@ -176,7 +179,7 @@
 			} else {
 				await linkEntry(txId, mine.id);
 			}
-			if (mySession !== session) {
+			if (!session.isCurrent(mySession)) {
 				// La modale a été fermée pendant l'envoi. Le rattachement a eu lieu :
 				// le parent relit sa liste si aucune modale n'est ouverte ; une modale
 				// rouverte entre-temps n'est pas touchée (C-29-8-37).
@@ -186,13 +189,13 @@
 			onSuccess();
 			onOpenChange(false);
 		} catch (e) {
-			if (mySession !== session) return;
+			if (!session.isCurrent(mySession)) return;
 			errorMsg = errorMessageOf(e);
 			if (isApiError(e) && RELIRE_SUR.has(e.code)) {
 				await loadCandidates(txId, credit);
 			}
 		} finally {
-			if (mySession === session) submitting = false;
+			if (session.isCurrent(mySession)) submitting = false;
 		}
 	}
 </script>
@@ -400,6 +403,14 @@
 						'Cette écriture est celle d’un virement, déjà rapprochée de l’autre côté sur un autre de vos comptes bancaires : la transaction s’y rattache aussi, sans seconde écriture. Aujourd’hui, annuler ce rattachement ne retirerait que son lien ; l’écriture resterait celle de l’autre côté. Si l’autre côté est annulé d’abord, ce rattachement devient le dernier : son annulation contre-passerait l’écriture, et un exercice clôturé l’empêcherait.',
 					)}
 				</p>
+				{#if sharedLedgerText}
+					<p
+						class="mt-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm"
+						data-testid="link-shared-ledger"
+					>
+						{sharedLedgerText}
+					</p>
+				{/if}
 			{:else if selectedEntry && selectedEntry.cancelBlockedBy === null}
 				<p class="mt-2 text-sm" data-testid="entry-cancel-today">
 					{i18nMsg(
