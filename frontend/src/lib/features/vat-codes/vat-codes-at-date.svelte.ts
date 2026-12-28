@@ -13,7 +13,8 @@
  *
  * - `charger(date)` : seulement pour une date stockable ; **un seul appel par date** — la
  *   date de la liste reçue, ou celle du chargement en vol, ne relance rien (`listVatCodes`
- *   n'a pas le cache du store des taux) ;
+ *   n'a pas le cache du store des taux) ; revenir à la date affichée après l'échec d'une autre
+ *   efface `dernierEchec` ;
  * - `chargerParDefaut()` : à la date du jour de Zurich (`todayInZurich`), seulement si aucune
  *   liste n'est reçue ni en vol. **Écart voulu au patron** : `TauxALaDate` charge alors la
  *   liste sans date ; ici, sans date, aucun `atDate` ni taux au libellé ;
@@ -49,6 +50,8 @@ export class CodesALaDate {
 	#seq = 0;
 	/** La date du chargement le plus récent encore en vol, ou `null`. Non réactif. */
 	#enVol: string | null = null;
+	/** La date du dernier chargement échoué sous une liste affichée. Non réactif. */
+	#dateEchouee: string | null = null;
 
 	/**
 	 * Charge la liste de `date` si elle est stockable et n'est ni chargée ni en vol. Rend la
@@ -59,7 +62,10 @@ export class CodesALaDate {
 		if (!estDateStockable(date)) return null;
 		return untrack(() => {
 			const dejaLa = this.#enVol !== null ? this.#enVol === date : this.etat === 'loaded' && this.date === date;
-			return dejaLa ? null : this.#lancer(date);
+			if (!dejaLa) return this.#lancer(date);
+			// Retour à la date affichée après l'échec d'une autre : la liste est juste, rien n'a échoué.
+			if (this.#enVol === null && this.#dateEchouee !== date) this.dernierEchec = false;
+			return null;
 		});
 	}
 
@@ -93,8 +99,10 @@ export class CodesALaDate {
 			() => {
 				if (seq !== this.#seq) return;
 				this.#enVol = null;
-				if (this.etat === 'loaded') this.dernierEchec = true;
-				else this.etat = 'error';
+				if (this.etat === 'loaded') {
+					this.#dateEchouee = date;
+					this.dernierEchec = true;
+				} else this.etat = 'error';
 			},
 		);
 	}

@@ -108,6 +108,30 @@ describe('CodesALaDate (81-1d, AC-2)', () => {
 		expect(c.dernierEchec).toBe(true);
 	});
 
+	it('retour à la date affichée après l’échec d’une autre : `dernierEchec` effacé, sans relire (#2261)', async () => {
+		listMock.mockResolvedValueOnce([C(1, '2024-03-01')]).mockRejectedValueOnce(new Error('réseau'));
+		const c = new CodesALaDate();
+		c.charger('2024-03-01');
+		await attendre();
+		c.charger('2023-03-01');
+		await attendre();
+		expect(c.dernierEchec).toBe(true);
+		c.charger('2024-03-01');
+		expect(c.dernierEchec).toBe(false);
+		expect(listMock).toHaveBeenCalledTimes(2);
+	});
+
+	it('échec d’une relecture à la date affichée : la redemander garde `dernierEchec`', async () => {
+		listMock.mockResolvedValueOnce([C(1, '2024-03-01')]).mockRejectedValueOnce(new Error('réseau'));
+		const c = new CodesALaDate();
+		c.charger('2024-03-01');
+		await attendre();
+		c.recharger();
+		await attendre();
+		c.charger('2024-03-01');
+		expect(c.dernierEchec).toBe(true);
+	});
+
 	describe('chargerParDefaut — horloge épinglée', () => {
 		pinClock();
 

@@ -415,6 +415,20 @@ describe('taux nets (AC-5, AC-6, AC-7, M5)', () => {
 		await waitFor(() => expect(q('vat-activities-rate-panel')).toBeNull());
 	});
 
+	it('taux enregistré : le tableau « Parts des activités » se relit ; une seule lecture au montage (#2261)', async () => {
+		api.getVatActivityShares.mockClear();
+		await monter();
+		await waitFor(() => expect(api.getVatActivityShares).toHaveBeenCalledTimes(1));
+		await fireEvent.click(q('vat-activities-add-rate')!);
+		await waitFor(() => expect(q('vat-activities-rate-rate')).not.toBeNull());
+		await fireEvent.input(q('vat-activities-rate-year')!, { target: { value: '2026' } });
+		await fireEvent.input(q('vat-activities-rate-rate')!, { target: { value: '7,8' } });
+		api.putNetRate.mockResolvedValue({ netRate: tauxNet(), warnings: [] });
+		expect(api.getVatActivityShares).toHaveBeenCalledTimes(1);
+		await fireEvent.click(q('vat-activities-rate-submit')!);
+		await waitFor(() => expect(api.getVatActivityShares).toHaveBeenCalledTimes(2));
+	});
+
 	it('taux 0 refusé avant l’envoi', async () => {
 		await monter();
 		await fireEvent.click(q('vat-activities-add-rate')!);

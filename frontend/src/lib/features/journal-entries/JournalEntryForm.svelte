@@ -91,6 +91,7 @@
 	} from './entry-submit-state';
 	// Story 81-5a — la ligne d'écriture codée TVA.
 	import VatCodeSelect from '$lib/features/vat-codes/VatCodeSelect.svelte';
+	import { codesPourLaDate } from '$lib/features/vat-codes/vat-code-select';
 	import type { VatCodeProposal, VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
 	import { VatEntry } from './vat-entry.svelte';
@@ -1733,7 +1734,7 @@
 							<VatCodeSelect
 								idPrefix="journal-entry-line-{i}"
 								value={line.vat?.codeId ?? null}
-								codes={selectCodes}
+								codes={codesPourLaDate(selectCodes, entryDate)}
 								accountType={isVatTaxRole(accountRole) ? null : (lineAccount?.accountType ?? null)}
 								method={vatMethod}
 								provenance={line.vat?.source === 'proposed' ? line.vat.provenance : null}

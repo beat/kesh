@@ -1196,6 +1196,26 @@ describe('champ « Activité » d’une ligne d’exportation (86-3b)', () => {
 		expect(screen.queryByTestId('journal-entries-vat-line-0-activity-not-allowed')).not.toBeNull();
 	});
 
+	it('liste des codes d’une autre date gardée après un échec : le sélecteur n’affiche plus de taux (#2261)', async () => {
+		statusMock.mockImplementation(async (date: string) => statut({ date }, 'effective'));
+		mount();
+		await settle();
+		await pick(0, '3200');
+		await choisirCode(0, 'TVA');
+		await settle();
+		const champ = () => champCode(0);
+		expect(champ().value).toContain('%');
+		listMock.mockImplementation(async (date?: string) => {
+			if (date === '2026-05-01') throw new Error('réseau');
+			return date ? aLaDate(JEU, date) : JEU;
+		});
+		await saisir(document.getElementById('entry-date') as HTMLInputElement, '2026-05-01');
+		await new Promise((r) => setTimeout(r, 350));
+		await settle();
+		expect(champ().value).not.toBe('');
+		expect(champ().value).not.toContain('%');
+	});
+
 	it('un code qui n’est pas au chiffre 220 : pas de champ', async () => {
 		mount();
 		await settle();

@@ -95,6 +95,8 @@
 	/** Les taux nets d'une activité ; `null` : non chargés (erreur). */
 	let taux = $state<Record<number, VatNetRateWithWarnings[] | null>>({});
 	let afficherInactives = $state(false);
+	/** Change après chaque enregistrement : le tableau « Parts des activités » se relit. */
+	let revisionParts = $state(0);
 
 	const visibles = $derived(activites.filter((a) => afficherInactives || a.active));
 
@@ -114,6 +116,8 @@
 			activites = [...liste].sort((a, b) =>
 				a.activityNumber < b.activityNumber ? -1 : a.activityNumber > b.activityNumber ? 1 : 0,
 			);
+			// Au montage, le tableau se lit seul.
+			if (etat !== 'loading') revisionParts += 1;
 			etat = 'ok';
 			loadError = null;
 			await Promise.all(activites.map((a) => chargerTaux(a.id)));
@@ -478,6 +482,7 @@
 				afcReference: reference === '' ? null : reference,
 				...(p.rate ? { version: p.rate.version } : {}),
 			});
+			revisionParts += 1;
 			await chargerTaux(p.activity.id);
 			if (r.warnings.length > 0) {
 				// AC-7 : l'enregistrement est fait ; le panneau passe à l'étape d'information.
@@ -749,7 +754,7 @@
 	{/if}
 
 	<!-- C-2-13 : l'emplacement des parts des activités, monté par 86-3. -->
-	<div data-testid="vat-activities-shares-slot"><VatActivitySharesPanel {years} /></div>
+	<div data-testid="vat-activities-shares-slot"><VatActivitySharesPanel {years} revision={revisionParts} /></div>
 </section>
 
 {#snippet tauxDeLActivite(a: VatActivity)}
