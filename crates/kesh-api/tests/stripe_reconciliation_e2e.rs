@@ -2197,6 +2197,60 @@ async fn versement_vers_une_banque_puis_reception_l_ecart_disparait(pool: MySqlP
     assert!(!sans_reception(&revue), "{revue}");
 }
 
+/// #1628 — la chaîne d'un versement Stripe vers un **compte Wise**, jouée par
+/// la revue Wise : versement accepté, l'écart paraît ; la revue Wise propose de
+/// rattacher la réception à son écriture ; acceptée telle quelle, elle n'écrit
+/// rien et l'écart disparaît.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1628_versement_vers_wise_rattache_par_la_revue_wise(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let po = ctx.tx("po_TEST0002").await; // solde EUR, versé sur Wise EUR
+    let v = proposition(&ctx.revue().await, po);
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let versement = b["accepted"][0]["journalEntryIds"][0].as_i64().unwrap();
+    let sans_reception = |revue: &Value| {
+        revue["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["code"] == "payout_without_receipt" && g["transaction"]["id"] == po)
+    };
+    let revue = ctx.revue().await;
+    assert!(sans_reception(&revue), "{revue}");
+
+    let recu = ctx
+        .reception(ctx.ba_wise, "270.30", "EUR", "2020-02-11")
+        .await;
+    let (s, revue_wise) = ctx
+        .req(
+            reqwest::Method::GET,
+            &format!(
+                "/api/v1/wise/review?account=Wise%20fictif&fiscalYearId={}",
+                ctx.seeded.fiscal_year_id
+            ),
+            None,
+            &ctx.jwt,
+        )
+        .await;
+    assert_eq!(s, 200, "{revue_wise}");
+    let lien = proposition(&revue_wise, recu);
+    assert_eq!(lien["type"], "link_entry", "{lien}");
+    assert_eq!(lien["journalEntryId"], versement, "{lien}");
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx
+        .post(
+            "/api/v1/wise/accept",
+            json!({ "account": "Wise fictif", "proposals": [lien] }),
+        )
+        .await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    assert_eq!(ctx.ecritures().await, avant, "le rattachement n'écrit rien");
+    assert_eq!(ctx.etat(recu).await, ("reconciled".into(), Some(versement)));
+    let revue = ctx.revue().await;
+    assert!(!sans_reception(&revue), "{revue}");
+}
+
 // ============================================================
 // Story 74-2 (#1596) — la réception d'un versement n'est pas écrite deux fois
 // par la réconciliation générique
