@@ -1414,8 +1414,8 @@ pub enum AppError {
 
     /// Compte de versement d'un compte Stripe refusé → `400
     /// STRIPE_PAYOUT_ACCOUNT_INVALID`, `details: { bankAccountId, reason }`,
-    /// `reason` ∈ `not_found`, `archived`, `closed`, `stripe`, `paypal`,
-    /// `currency`.
+    /// `reason` ∈ `not_found`, `archived`, `closed`, `credit_card`, `stripe`,
+    /// `paypal`, `currency`.
     #[error("Compte de versement refusé ({reason})")]
     StripePayoutAccountInvalid {
         bank_account_id: i64,

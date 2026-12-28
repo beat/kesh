@@ -970,12 +970,13 @@ async fn check_provider_guards_in_tx(
 
 /// Garde 4-bis — Story 40-7b (AC-2) : le compte de versement d'un compte
 /// Stripe désigne un compte bancaire **de la société**, non archivé ni clos,
-/// **sans prestataire Stripe ni PayPal** (un compte Wise ou une banque
+/// **ni carte de crédit**, sans prestataire Stripe ni PayPal (un compte Wise ou une banque
 /// ordinaire sont des destinations ; un compte Stripe ou PayPal n'en est
 /// jamais une), dont le compte du plan est **dans la devise** du solde Stripe
 /// (`currency`). Un compte qui se désignerait lui-même est un compte Stripe :
 /// refusé comme tel. `400 STRIPE_PAYOUT_ACCOUNT_INVALID`, `reason` ∈
-/// `not_found`, `archived`, `closed`, `stripe`, `paypal`, `currency`. Lecture
+/// `not_found`, `archived`, `closed`, `credit_card`, `stripe`, `paypal`,
+/// `currency`. Lecture
 /// verrouillante partagée (`payout_destination_locked`) : même contrat que les
 /// autres gardes (aucune lecture ordinaire avant l'écriture d'ouverture).
 async fn check_payout_destination_in_tx(

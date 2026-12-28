@@ -2071,9 +2071,16 @@ async fn destination_devenue_inutilisable_rejugee_a_la_revue_et_a_l_acceptation(
             sqlx::query(sql).bind(id).execute(&pool).await.unwrap();
         }
     };
-    let remettre = "UPDATE bank_accounts SET provider = 'wise', archived = FALSE, \
-                    closed_on = NULL WHERE id = ?";
-    let cas: [(&str, &str, (&str, &str)); 5] = [
+    let remettre = "UPDATE bank_accounts SET account_kind = 'bank', provider = 'wise', \
+                    provider_account = 'Wise fictif', archived = FALSE, closed_on = NULL \
+                    WHERE id = ?";
+    let cas: [(&str, &str, (&str, &str)); 6] = [
+        (
+            "UPDATE bank_accounts SET provider = NULL, provider_account = NULL, \
+             account_kind = 'credit_card' WHERE id = ?",
+            "credit_card",
+            ("STRIPE_PAYOUT_ACCOUNT_INVALID", "credit_card"),
+        ),
         (
             "UPDATE bank_accounts SET provider = 'paypal' WHERE id = ?",
             "paypal",

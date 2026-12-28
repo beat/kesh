@@ -36,7 +36,8 @@ use sqlx::mysql::MySqlPool;
 use sqlx::{MySql, Transaction};
 
 use crate::entities::bank_account::{
-    BankAccount, NewBankAccount, PROVIDER_PAYPAL, PROVIDER_STRIPE, bank_account_display_name,
+    BankAccount, BankAccountKind, NewBankAccount, PROVIDER_PAYPAL, PROVIDER_STRIPE,
+    bank_account_display_name,
 };
 use crate::errors::{DbError, map_db_error};
 
@@ -1909,6 +1910,8 @@ pub struct PayoutDestination {
     pub archived: bool,
     /// Le compte est clos (`closed_on` posé).
     pub closed: bool,
+    /// Le compte est une carte de crédit.
+    pub credit_card: bool,
     /// Le prestataire du compte (`None` = compte bancaire ordinaire).
     pub provider: Option<String>,
     /// Devise du compte du plan lié (`None` = CHF ou aucun compte lié).
@@ -1922,6 +1925,9 @@ pub const PAYOUT_DESTINATION_NOT_FOUND: &str = "not_found";
 pub const PAYOUT_DESTINATION_ARCHIVED: &str = "archived";
 /// Motif de refus d'une destination de versement : le compte est clos.
 pub const PAYOUT_DESTINATION_CLOSED: &str = "closed";
+/// Motif de refus d'une destination de versement : c'est une carte de crédit
+/// (#1542 : un passif, dont l'écriture de versement serait toujours refusée).
+pub const PAYOUT_DESTINATION_CREDIT_CARD: &str = "credit_card";
 /// Motif de refus d'une destination de versement : c'est un compte Stripe.
 pub const PAYOUT_DESTINATION_STRIPE: &str = "stripe";
 /// Motif de refus d'une destination de versement : c'est un compte PayPal.
@@ -1936,6 +1942,7 @@ impl PayoutDestination {
         Self {
             archived: account.archived,
             closed: account.is_closed(),
+            credit_card: account.account_kind == BankAccountKind::CreditCard,
             provider: account.provider_settings.provider.clone(),
             ledger_currency,
         }
@@ -1948,8 +1955,8 @@ impl PayoutDestination {
 
     /// **La** règle d'une destination de versement Stripe (Story 40-7b, AC-2 ;
     /// rejugée à la revue et à l'acceptation depuis la revue d'intégration de
-    /// l'Epic 39, M2) : un compte ni archivé, ni clos, ni Stripe, ni PayPal,
-    /// dont le compte du plan est dans la devise `currency` du solde Stripe.
+    /// l'Epic 39, M2) : un compte ni archivé, ni clos, ni une carte de crédit, ni
+    /// Stripe, ni PayPal, dont le compte du plan est dans la devise `currency` du solde Stripe.
     /// Rend le motif du refus (`PAYOUT_DESTINATION_*`, dans cet ordre), ou
     /// `None` si la destination est admise. Seul juge de la règle : le réglage
     /// du compte Stripe (`POST`/`PUT`), la revue et l'acceptation Stripe
@@ -1960,6 +1967,8 @@ impl PayoutDestination {
             Some(PAYOUT_DESTINATION_ARCHIVED)
         } else if self.closed {
             Some(PAYOUT_DESTINATION_CLOSED)
+        } else if self.credit_card {
+            Some(PAYOUT_DESTINATION_CREDIT_CARD)
         } else if self.provider.as_deref() == Some(PROVIDER_STRIPE) {
             Some(PAYOUT_DESTINATION_STRIPE)
         } else if self.provider.as_deref() == Some(PROVIDER_PAYPAL) {

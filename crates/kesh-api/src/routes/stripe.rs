@@ -737,6 +737,13 @@ mod tests {
             assert_eq!(refus(&a, None, "CHF"), motif, "{prestataire}");
         }
         a.provider_settings.provider = None;
+        // Une carte de crédit n'est jamais une destination (#1542).
+        a.account_kind = kesh_db::entities::bank_account::BankAccountKind::CreditCard;
+        assert_eq!(
+            refus(&a, None, "CHF"),
+            Some(ba::PAYOUT_DESTINATION_CREDIT_CARD)
+        );
+        a.account_kind = kesh_db::entities::bank_account::BankAccountKind::Bank;
         a.archived = true;
         assert_eq!(
             refus(&a, None, "CHF"),

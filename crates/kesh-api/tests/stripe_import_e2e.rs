@@ -786,11 +786,30 @@ async fn creer_un_solde_stripe_et_ses_refus(pool: MySqlPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let comptes = comptes + 3;
+    let passif = compte(
+        &pool,
+        ctx.seeded.company_id,
+        "2015",
+        "Liability",
+        None,
+        true,
+    )
+    .await;
+    let (s, carte) = ctx
+        .post(
+            "/api/v1/bank-accounts",
+            json!({ "bankName": "Carte", "accountKind": "credit_card",
+                "journalAccountId": passif }),
+        )
+        .await;
+    assert_eq!(s, 201, "{carte}");
+    let carte = carte["id"].as_i64().unwrap();
+    let comptes = comptes + 4;
     for (cible, raison) in [
         (999_999, "not_found"),
         (archive, "archived"),
         (clos, "closed"),
+        (carte, "credit_card"),
         (stripe_chf, "stripe"),
         (paypal_eur, "paypal"),
         (banque, "currency"),
