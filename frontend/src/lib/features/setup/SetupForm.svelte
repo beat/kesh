@@ -6,12 +6,12 @@
 	import { setupAdmin } from './setup.api';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { isPlausibleEmail } from '$lib/shared/utils/email';
+	import AuthErrorZone from '$lib/shared/components/AuthErrorZone.svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
 		passwordPolicy,
 		isPasswordAcceptable,
 	} from '$lib/shared/utils/password-policy.svelte';
-	import { AlertTriangle, Clock, XCircle } from '@lucide/svelte';
 
 	// Story v011-5 (T4 / AC #15-17) — formulaire création 1er admin.
 	// Composant isolé dans `src/lib/features/setup/` pour que
@@ -117,25 +117,12 @@
 	</p>
 
 	<!-- Zone d'erreur (cohérent /login pattern) -->
-	<div
+	<AuthErrorZone
 		id="setup-error"
-		class="rounded-md text-sm {errorMessage
-			? 'mb-4 flex items-center gap-2 border border-error/30 bg-error/5 p-3 text-error'
-			: ''}"
-		role="alert"
-		aria-live="polite"
-	>
-		{#if errorMessage}
-			{#if errorIcon === 'rate'}
-				<Clock class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-			{:else if errorIcon === 'validation'}
-				<AlertTriangle class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-			{:else}
-				<XCircle class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-			{/if}
-			<span data-testid="setup-error-message">{errorMessage}</span>
-		{/if}
-	</div>
+		message={errorMessage}
+		icon={errorIcon === 'validation' ? 'alert' : errorIcon}
+		testId="setup-error-message"
+	/>
 
 	<form onsubmit={handleSubmit} class="flex flex-col gap-4">
 		<div class="flex flex-col gap-1.5">

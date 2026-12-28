@@ -4,12 +4,13 @@
 	import { LINK_UNDERLINE_CLASS } from '$lib/shared/navigation/link-class';
 	import { resetPassword } from './auth-recovery.api';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import AuthErrorZone from '$lib/shared/components/AuthErrorZone.svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
 		passwordPolicy,
 		isPasswordAcceptable,
 	} from '$lib/shared/utils/password-policy.svelte';
-	import { CheckCircle2, Clock, LinkIcon, WifiOff, XCircle } from '@lucide/svelte';
+	import { CheckCircle2, LinkIcon } from '@lucide/svelte';
 
 	// Story 17-4d (T-D3 / AC18) — formulaire de pose du nouveau mot de passe.
 	// Le `token` vient du query param `?token=` lu par la page wrapper.
@@ -166,25 +167,7 @@
 		</p>
 
 		<!-- Zone d'erreur — toujours dans le DOM pour que aria-live fonctionne. -->
-		<div
-			id={errorZoneId}
-			class="rounded-md text-sm {errorMessage
-				? 'mb-4 flex items-center gap-2 border border-error/30 bg-error/5 p-3 text-error'
-				: ''}"
-			role="alert"
-			aria-live="polite"
-		>
-			{#if errorMessage}
-				{#if errorIcon === 'rate'}
-					<Clock class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-				{:else if errorIcon === 'network'}
-					<WifiOff class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-				{:else}
-					<XCircle class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-				{/if}
-				<span data-testid="reset-error">{errorMessage}</span>
-			{/if}
-		</div>
+		<AuthErrorZone id={errorZoneId} message={errorMessage} icon={errorIcon} testId="reset-error" />
 
 		<form onsubmit={handleSubmit} class="flex flex-col gap-4">
 			<div class="flex flex-col gap-1.5">

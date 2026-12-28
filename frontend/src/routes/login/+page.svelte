@@ -9,8 +9,9 @@
 	import { apiClient, isApiError } from '$lib/shared/utils/api-client';
 	import { appVersion } from '$lib/shared/utils/app-version.svelte';
 	import { featureFlags } from '$lib/shared/utils/feature-flags.svelte';
+	import AuthErrorZone from '$lib/shared/components/AuthErrorZone.svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-	import { AlertTriangle, Clock, WifiOff, XCircle } from '@lucide/svelte';
+	import { Clock } from '@lucide/svelte';
 
 	let username = $state('');
 	let password = $state('');
@@ -155,27 +156,11 @@
 		{/if}
 
 		<!-- Zone d'erreur — toujours dans le DOM pour que aria-live fonctionne -->
-		<div
+		<AuthErrorZone
 			id="login-error"
-			class="rounded-md text-sm {errorMessage
-				? 'mb-4 flex items-center gap-2 border border-error/30 bg-error/5 p-3 text-error'
-				: ''}"
-			role="alert"
-			aria-live="polite"
-		>
-			{#if errorMessage}
-				{#if errorIcon === 'credentials'}
-					<AlertTriangle class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-				{:else if errorIcon === 'rate'}
-					<Clock class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-				{:else if errorIcon === 'network'}
-					<WifiOff class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-				{:else}
-					<XCircle class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-				{/if}
-				<span>{errorMessage}</span>
-			{/if}
-		</div>
+			message={errorMessage}
+			icon={errorIcon === 'credentials' ? 'alert' : errorIcon}
+		/>
 
 		<form onsubmit={handleLogin} class="flex flex-col gap-4">
 			<div class="flex flex-col gap-1.5">
