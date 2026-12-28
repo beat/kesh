@@ -201,7 +201,7 @@ settings-field-accounting-language = Buchhaltungssprache
 layout-footer-disclaimer = Kesh v{ $version } — Freie Software (EUPL 1.2). Die Daten ersetzen keine Treuhänderin oder keinen Treuhänder.
 
 # Misc i18n (Story 2.4 review)
-loading = Laden...
+loading = Laden…
 settings-edit = Bearbeiten
 settings-edit-coming-soon = Bearbeitung bald verfügbar
 settings-manage = Verwalten

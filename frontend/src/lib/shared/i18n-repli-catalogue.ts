@@ -131,7 +131,8 @@ export function formeComparable(texte: string): string {
 /**
  * Fonction pure : **toutes** les clés relevées, sans préfixe, dont le repli n'est pas la
  * valeur du catalogue (#758). `exemptees` est un ensemble **clos** : une clé exemptée qui ne
- * porte plus d'écart est signalée aussi. Rend la liste nommée des fautes.
+ * porte plus d'écart est signalée aussi, comme celle dont aucun repli littéral n'est celui du
+ * catalogue. Rend la liste nommée des fautes.
  */
 export function ecartsDesReplis(
 	parCle: Map<string, Set<string>>,
@@ -145,7 +146,15 @@ export function ecartsDesReplis(
 		if (valeur !== undefined && [...replis].every((r) => formeComparable(r) === formeComparable(valeur)))
 			continue;
 		enEcart.add(cle);
-		if (exemptees.includes(cle)) continue;
+		if (exemptees.includes(cle)) {
+			// Une exemption laisse un repli s'écarter, non tous : l'un reste celui du catalogue.
+			if (
+				!replis.has(REPLI_NON_LITTERAL) &&
+				![...replis].some((r) => valeur !== undefined && formeComparable(r) === formeComparable(valeur))
+			)
+				fautes.push(`${cle} : exemptée, mais aucun repli n’est ${JSON.stringify(valeur)}`);
+			continue;
+		}
 		fautes.push(
 			valeur === undefined
 				? `${cle} : absente du catalogue`

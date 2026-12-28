@@ -6,7 +6,7 @@
 //! garde.
 //!
 //! **Le classeur est celui du dépôt, réemployé** (revue de code P1, M1) :
-//! `kesh_db::sql_lexical` (`split_statements`, `est_ecriture` — premier
+//! `kesh_db::sql_lexical` et `lexique/sql.rs` (`split_statements`, `est_ecriture` — premier
 //! mot-clé `INSERT`, `REPLACE`, `UPDATE`, `DELETE`, `TRUNCATE`, `LOAD`, CTE
 //! comprises — et `tables_nommees` — accents graves, qualificatifs et alias
 //! retirés, tables d'une jointure et d'une liste multi-tables comprises), sur
@@ -58,13 +58,12 @@
 
 use std::collections::BTreeMap;
 
-use kesh_db::sql_lexical::{
-    est_ecriture, premier_mot_cle, retirer_commentaires_de_bloc, split_statements, tables_nommees,
-};
+use kesh_db::sql_lexical::split_statements;
 
 #[path = "../../kesh-db/tests/lexique/mod.rs"]
 mod lexique;
 
+use lexique::sql::{est_ecriture, premier_mot_cle, retirer_commentaires_de_bloc, tables_nommees};
 use lexique::{
     blocs_de_test, decouper, fonction_englobante, fonctions, neutraliser_echappements,
     racine_crates, sources,

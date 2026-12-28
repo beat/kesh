@@ -6,7 +6,7 @@
 //!
 //! Elle ne suit pas les appels : une soixantaine de sites passent leur clé par une
 //! variable (`t(key, fallback)`). Elle part du symptôme : **tout littéral en forme de
-//! clé** (`mots-a-tirets`) du code de production de `kesh-api` et de `kesh-qrbill` est
+//! clé** (`mots-a-tirets`) du code de production des crates est
 //! une clé des quatre catalogues, ou figure à la liste close [`HORS_CATALOGUE`] ; tout
 //! littéral qui **commence** une clé composée figure à [`COMPOSEES`]. S'y ajoutent le
 //! premier argument littéral de `t` et `t_args`, le deuxième de `.format`, quelle que
@@ -15,10 +15,12 @@
 //!
 //! La source est lue par le balayeur commun (`kesh-db/tests/lexique/mod.rs`).
 //!
-//! ⚠️ **Angles morts** : une clé sans tiret passée par une variable (aucune au catalogue
-//! n'est de cette forme parmi celles du serveur) ; les valeurs des clés composées, que
-//! tiennent les gardes nommées à [`COMPOSEES`] ; les autres crates, qui ne traduisent
-//! rien (`kesh-i18n` porte le catalogue).
+//! Toutes les crates sont lues, sauf `kesh-i18n`, qui porte le catalogue : des clés
+//! naissent aussi hors de `kesh-api` (`kesh-core`, les mentions de TVA de la facture ;
+//! `kesh-import`, les erreurs de ligne d'un CSV ; `kesh-db`, les libellés des taux).
+//!
+//! ⚠️ **Angles morts** : une clé sans tiret passée par une variable ; les valeurs des
+//! clés composées, que tiennent les gardes nommées à [`COMPOSEES`].
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,8 +29,8 @@ mod lexique;
 
 use lexique::{code_de_production, decouper, racine_crates, sources};
 
-/// Les crates dont le code appelle le catalogue.
-const CRATES: [&str; 2] = ["kesh-api", "kesh-qrbill"];
+/// La seule crate non lue : elle porte le catalogue.
+const CRATE_DU_CATALOGUE: &str = "kesh-i18n";
 
 const LOCALES: [&str; 4] = ["fr-CH", "de-CH", "it-CH", "en-CH"];
 
@@ -51,6 +53,12 @@ const HORS_CATALOGUE: &[(&str, &str)] = &[
     ("general-ledger", "type de rapport"),
     ("income-statement", "type de rapport"),
     ("kebab-case", "attribut de sérialisation"),
+    ("kesh-assistant", "nom d'un prompt standard"),
+    ("kesh-developpement", "nom d'un prompt standard"),
+    (
+        "kesh-manual-statement-v1",
+        "domaine d'une empreinte de relevé",
+    ),
     ("kesh-qrbill", "producteur du PDF"),
     ("mcp-protocol-version", "en-tête HTTP"),
     ("media-box", "champ de l'empreinte d'un PDF"),
@@ -61,6 +69,7 @@ const HORS_CATALOGUE: &[(&str, &str)] = &[
     ("pre-upgrade", "dossier de sauvegarde"),
     ("project-expenses", "type de rapport"),
     ("project-return", "type de rapport"),
+    ("read-write", "portée d'une clé d'API"),
     ("setup-required", "jeu de données de test"),
     ("source-document", "nom de fichier de repli"),
     ("sous-total", "repère d'une fixture"),
@@ -92,6 +101,10 @@ const COMPOSEES: &[(&str, &str)] = &[
     (
         "reports-filename-",
         "les_types_de_rapport_ont_leur_nom_de_fichier, ci-dessous",
+    ),
+    (
+        "saisie-manuelle-",
+        "Hors catalogue : nom d'un relevé manuel",
     ),
     (
         "vat-category-",
@@ -215,8 +228,11 @@ fn litteraux(source: &str) -> Vec<Litteral> {
 fn sources_lues() -> Vec<(String, Vec<Litteral>)> {
     let racine = racine_crates();
     let mut fichiers = Vec::new();
-    for c in CRATES {
-        sources(&racine.join(c).join("src"), &mut fichiers);
+    for c in std::fs::read_dir(&racine).expect("crates/") {
+        let c = c.expect("crate").path();
+        if c.join("src").is_dir() && !c.ends_with(CRATE_DU_CATALOGUE) {
+            sources(&c.join("src"), &mut fichiers);
+        }
     }
     fichiers.sort();
     fichiers
@@ -378,6 +394,33 @@ fn les_notices_de_tva_ont_leur_cle() {
             let cle = kesh_api::services::depots_tva::cle_de_la_notice(c);
             assert!(cles.contains(&cle), "{cle} absente de {locale}");
         }
+    }
+}
+
+/// Les clés nées hors de `kesh-api` sont lues : ôtées du catalogue, elles rougissent, à
+/// leur fichier.
+#[test]
+fn les_cles_des_autres_crates_sont_lues() {
+    let releve = sources_lues();
+    for (fichier, debut) in [
+        (
+            "kesh-core/src/accounting/mentions_tva.rs",
+            "invoice-pdf-mention-",
+        ),
+        ("kesh-import/src/error.rs", "bank-import-csv-errors-"),
+        ("kesh-db/src/repositories/vat_rates.rs", "product-vat-"),
+        ("kesh-qrbill/src/types.rs", "invoice-pdf-"),
+    ] {
+        let mut catalogues = catalogues();
+        for (_, cles) in &mut catalogues {
+            cles.retain(|c| !c.starts_with(debut));
+        }
+        let f = fautes(&releve, &catalogues, HORS_CATALOGUE, COMPOSEES);
+        assert!(
+            f.iter()
+                .any(|f| f.starts_with(fichier) && f.contains("absente de")),
+            "{fichier} : une clé `{debut}…` absente du catalogue doit rougir : {f:?}"
+        );
     }
 }
 

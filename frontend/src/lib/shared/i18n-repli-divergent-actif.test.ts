@@ -45,7 +45,8 @@ const RACINE = 'src';
 const RACINE_FTL = '../crates/kesh-i18n/locales';
 
 /**
- * Divergences actives tolérées — relevé du 2026-08-22, douze entrées.
+ * Divergences actives tolérées — relevé du 2026-08-22, douze entrées ; neuf depuis #758
+ * (les deux écarts de seule typographie sont corrigés à leur site).
  *
  * ⚠️ **Le critère de tolérance est « imprécision » contre « contresens ».** Une entrée
  * n'est admissible ici que si les deux replis désignent la MÊME chose et que la valeur du
@@ -56,14 +57,6 @@ const RACINE_FTL = '../crates/kesh-i18n/locales';
  * 2026-08-22.
  */
 const TOLEREES: readonly { cle: string; motif: string }[] = [
-	{
-		cle: 'common-loading',
-		motif: "typographie seule — « Chargement... » contre « Chargement… » (U+2026) ; le catalogue porte la forme correcte",
-	},
-	{
-		cle: 'admin-restore-error-invalid',
-		motif: "typographie seule — apostrophe droite contre courbe, même phrase, dans le même fichier",
-	},
 	{
 		cle: 'bank-accounts-actions-link-account',
 		motif: "« Lier » en colonne d'actions contre « Lier au plan comptable » en titre de formulaire ; le catalogue impose la forme longue dans une colonne étroite — gêne de largeur, pas contresens",
@@ -432,6 +425,7 @@ describe('G13 par préfixe — les replis suivent le catalogue fr-CH (Story 32-7
  * - `REPLIS_NON_LITTERAUX`, dont le repli est un gabarit JS ou une constante, que le
  *   lecteur ne compare pas.
  * Une exception qui n'a plus d'écart rougit : le relevé ne peut pas se vider en silence.
+ * Une clé tolérée garde au moins un repli égal au catalogue.
  *
  * Angles morts : une clé composée ou passée par une variable (`i18n-keys.test.ts` tient ces
  * familles) ; un repli porté par un objet (`i18n-replis-objets.test.ts`).
@@ -467,7 +461,11 @@ describe('tout repli suit le catalogue fr-CH (#758)', () => {
 		expect(ecartsDesReplis(releve('b', 'B', 'C'), valeurs, [])).toHaveLength(1);
 		expect(ecartsDesReplis(releve('b', REPLI_NON_LITTERAL), valeurs, [])).toHaveLength(1);
 		expect(ecartsDesReplis(releve('z', 'Z'), valeurs, [])).toEqual(['z : absente du catalogue']);
-		expect(ecartsDesReplis(releve('b', 'C'), valeurs, ['b'])).toEqual([]);
+		expect(ecartsDesReplis(releve('b', 'B', 'C'), valeurs, ['b'])).toEqual([]);
+		expect(ecartsDesReplis(releve('b', REPLI_NON_LITTERAL), valeurs, ['b'])).toEqual([]);
+		expect(ecartsDesReplis(releve('b', 'C', 'D'), valeurs, ['b'])).toEqual([
+			'b : exemptée, mais aucun repli n’est "B"',
+		]);
 		expect(ecartsDesReplis(releve('b', 'B'), valeurs, ['b'])).toEqual(['b : exemptée sans écart']);
 		expect(ecartsDesReplis(new Map(), valeurs, ['b'])).toEqual(['b : exemptée sans écart']);
 	});

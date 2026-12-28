@@ -201,7 +201,7 @@ settings-field-accounting-language = Accounting language
 layout-footer-disclaimer = Kesh v{ $version } — Free software (EUPL 1.2). The data does not replace a fiduciary.
 
 # Misc i18n (Story 2.4 review)
-loading = Loading...
+loading = Loading…
 settings-edit = Edit
 settings-edit-coming-soon = Editing coming soon
 settings-manage = Manage

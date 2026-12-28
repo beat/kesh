@@ -24,6 +24,9 @@
 
 use std::path::{Path, PathBuf};
 
+/// Le classeur SQL des gardes des écritures.
+pub mod sql;
+
 /// Un littéral de chaîne et sa position (octet de début) dans la source.
 pub struct Litteral {
     pub debut: usize,

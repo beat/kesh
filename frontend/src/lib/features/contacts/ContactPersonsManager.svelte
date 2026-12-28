@@ -116,7 +116,7 @@
 	{/if}
 
 	{#if loading}
-		<p class="text-sm text-text-muted">{i18nMsg('loading', 'Chargement...')}</p>
+		<p class="text-sm text-text-muted">{i18nMsg('loading', 'Chargement…')}</p>
 	{:else if persons.length === 0}
 		<p class="mb-2 text-sm text-text-muted" data-testid="contact-persons-empty">
 			{i18nMsg('contact-persons-empty', 'Aucune personne de contact.')}

@@ -270,9 +270,9 @@ const APPELANTS_ATTRIBUTS: &[(&str, &str, &str)] = &[(
 )];
 
 /// Les `(verbe, table)` d'écriture qu'un texte porte sur l'une des [`TABLES`]
-/// (classeur du dépôt, `kesh_db::sql_lexical`, revue de code P1, M2).
+/// (classeur du dépôt, `lexique/sql.rs`, revue de code P1, M2).
 fn ecritures_du_texte(texte: &str) -> Vec<(&'static str, &'static str)> {
-    kesh_db::sql_lexical::ecritures_du_texte(texte, &TABLES)
+    lexique::sql::ecritures_du_texte(texte, &TABLES)
 }
 
 /// Un site d'écriture : `(fichier, fonction, extrait)`.

@@ -202,7 +202,7 @@
 				case 'INVALID_BACKUP_STRUCTURE':
 					return i18nMsg(
 						'admin-restore-error-invalid',
-						'Fichier de sauvegarde invalide ou corrompu. Vérifiez qu’il s’agit bien d’un fichier .keshbackup produit par Kesh.',
+						"Fichier de sauvegarde invalide ou corrompu. Vérifiez qu'il s'agit bien d'un fichier .keshbackup produit par Kesh.",
 					);
 				default:
 					// 413 (taille), 500 (échec restore, état préservé), etc. → message

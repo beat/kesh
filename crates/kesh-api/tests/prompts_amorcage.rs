@@ -9,10 +9,8 @@
 //! d'exécution (`onboarding_audit_e2e.rs`, `test_endpoints_e2e.rs`). Patron
 //! de `auto_backup::tests::lancement_par_main_seulement`.
 //!
-//! ⚠️ **Limite assumée** de [`code`] : lecture ligne à ligne ; seules les
-//! lignes entières commençant par `//` sont écartées, et la lecture s'arrête à
-//! la première ligne `#[cfg(test)]` — `main.rs` n'en porte aucune (assertion
-//! ci-dessous), la troncature y est donc sans effet.
+//! [`code`] est le balayeur commun (`lexique::code_sans_chaines`, #727) : ni
+//! commentaires, ni tests, ni contenu des chaînes.
 
 #[path = "../../kesh-db/tests/lexique/mod.rs"]
 mod lexique;

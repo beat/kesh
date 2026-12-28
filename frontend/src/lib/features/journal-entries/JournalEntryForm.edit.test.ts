@@ -268,6 +268,16 @@ describe('JournalEntryForm — mode édition', () => {
 		expect(screen.queryByRole('dialog')).toBeNull();
 	});
 
+	it('RESOURCE_CONFLICT : le toast nomme le conflit de numéro, le formulaire reste ouvert (#758)', async () => {
+		const { onStale } = await submitWith(apiError('RESOURCE_CONFLICT', 'Ressource déjà existante'));
+		expect(toastError).toHaveBeenCalledWith('Conflit de numérotation — veuillez réessayer');
+		expect(i18nSpy).toHaveBeenCalledWith(
+			'journal-entries-number-conflict',
+			'Conflit de numérotation — veuillez réessayer'
+		);
+		expect(onStale).not.toHaveBeenCalled();
+	});
+
 	it.each(['PERIOD_LOCKED', 'ACCOUNT_NOT_POSTABLE', 'DATE_OUTSIDE_FISCAL_YEAR'])(
 		'%s : toast, le formulaire reste ouvert',
 		async (code) => {

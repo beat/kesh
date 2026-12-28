@@ -8,7 +8,7 @@
 //! `crates/kesh-api/src/` — **hors** blocs `#[cfg(test)]` et **hors**
 //! commentaires —, extrait tout littéral qui porte une instruction d'écriture
 //! (`INSERT`, `REPLACE`, `UPDATE`, `DELETE`, `TRUNCATE`, toutes formes :
-//! `kesh_db::sql_lexical`) visant l'une des sept tables (`bank_imports`, `bank_transactions`, `payment_batches`,
+//! `lexique/sql.rs`) visant l'une des sept tables (`bank_imports`, `bank_transactions`, `payment_batches`,
 //! `payment_batch_items`, `invoice_settlements`, `supplier_invoices`,
 //! `bank_accounts`), la rattache à sa fonction englobante, et exige que chaque
 //! couple `(fichier, fonction)` figure au [`REGISTRE`] avec un statut. Diff
@@ -478,10 +478,10 @@ const APPELANTS_REGLEMENT: &[(&str, &str, Statut)] = &[
 ];
 
 /// Les `(verbe, table)` d'écriture qu'un texte porte sur l'une des [`TABLES`]
-/// (classeur du dépôt, `kesh_db::sql_lexical`, #2015 : `INSERT` sans `INTO`,
+/// (classeur du dépôt, `lexique/sql.rs`, #2015 : `INSERT` sans `INTO`,
 /// `DELETE alias FROM`, `UPDATE … JOIN` et `TRUNCATE` compris).
 fn ecritures_du_texte(texte: &str) -> Vec<(&'static str, &'static str)> {
-    kesh_db::sql_lexical::ecritures_du_texte(texte, &TABLES)
+    lexique::sql::ecritures_du_texte(texte, &TABLES)
 }
 
 /// Un site d'écriture : `(fichier, fonction, extrait)`.

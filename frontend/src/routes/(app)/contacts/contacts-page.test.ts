@@ -1439,7 +1439,7 @@ describe('v0200 — un bouton grisé dit pourquoi, un pays seul est refusé', ()
 		await ouvrirEn('Entreprise');
 		await saisir('form-name', 'Démo SA', 20);
 		await saisir('form-ide', 'CHE-12', 20);
-		grisePour('Numéro IDE suisse invalide (format ou checksum)');
+		grisePour('Numéro IDE suisse invalide (format ou chiffre de contrôle)');
 	});
 
 	it('AC8 : raison sociale de 71 → motif sous le champ seulement, jamais deux fois (M10)', async () => {

@@ -642,7 +642,7 @@
 				'Un pays seul ne fait pas une adresse : saisissez le NPA et la localité, ou videz le pays.'
 			);
 		if (formIde.trim() && !validateIdeFormat(formIde.trim())) {
-			return i18nMsg('contact-error-ide-invalid', 'Numéro IDE suisse invalide (format ou checksum)');
+			return i18nMsg('contact-error-ide-invalid', 'Numéro IDE suisse invalide (format ou chiffre de contrôle)');
 		}
 		if (paymentTermsDaysMsg) return paymentTermsDaysMsg;
 		return '';

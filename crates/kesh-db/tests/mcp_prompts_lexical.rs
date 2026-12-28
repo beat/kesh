@@ -1,7 +1,7 @@
 //! Story 32-10a-i (refs #723) — gardes lexicales des écritures des prompts du
 //! serveur MCP (AC-i14) et liste fermée des créateurs de société (AC-i11).
 //!
-//! Le classeur est celui de P7, réemployé : `kesh_db::sql_lexical`
+//! Le classeur est celui de P7, réemployé : `kesh_db::sql_lexical` et `lexique/sql.rs`
 //! (`split_statements`, le premier mot-clé, les tables nommées). Pour un `.rs`,
 //! la garde extrait d'abord les **littéraux de chaîne**, dans cet ordre (AC-i14,
 //! validation P3 F4) : (1) commentaires `//` retirés (un guillemet en prose
@@ -23,9 +23,13 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use kesh_db::sql_lexical::{
-    colonnes_du_set, est_ecriture, premier_mot_cle, retirer_commentaires_de_bloc, split_statements,
-    tables_nommees,
+use kesh_db::sql_lexical::split_statements;
+
+#[path = "lexique/mod.rs"]
+mod lexique;
+
+use lexique::sql::{
+    colonnes_du_set, est_ecriture, premier_mot_cle, retirer_commentaires_de_bloc, tables_nommees,
 };
 
 // ---------------------------------------------------------------------------

@@ -12,6 +12,10 @@
 #[path = "lexique/mod.rs"]
 mod lexique;
 
+use lexique::sql::{
+    colonnes_du_set, ecritures_du_texte, est_ecriture, premier_mot_cle,
+    retirer_commentaires_de_bloc, tables_nommees,
+};
 use lexique::{
     FormeItem, blocs_de_test, code_de_production, code_sans_chaines, decouper, item_de_test,
     racine_crates, sources,
@@ -704,4 +708,122 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             .any(|(f, _, forme)| f == "kesh-qrbill/src/pdf.rs" && *forme == FormeItem::Fonction),
         "kesh-qrbill/src/pdf.rs : `fn lignes_adresse` sous #[cfg(test)]"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Le classeur SQL (`lexique/sql.rs`)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn premier_mot_et_ecriture() {
+    assert_eq!(
+        premier_mot_cle("  insert ignore into t values (1)"),
+        "INSERT"
+    );
+    for e in [
+        "INSERT INTO t VALUES (1)",
+        "insert low_priority into t values (1)",
+        "REPLACE t (a) VALUES (1)",
+        "UPDATE t SET a = 1",
+        "DELETE QUICK FROM t",
+        "TRUNCATE TABLE t",
+        "LOAD DATA INFILE 'x' INTO TABLE t",
+        "WITH c AS (SELECT 1) UPDATE t SET a = 1",
+        "WITH c AS (SELECT 1), d AS (SELECT 2) DELETE FROM t",
+    ] {
+        assert!(est_ecriture(e), "{e}");
+    }
+    for l in [
+        "SELECT 1",
+        "WITH pieces AS (SELECT 1) SELECT * FROM pieces",
+        "CREATE TABLE t (a INT, FOREIGN KEY (a) REFERENCES u(id) ON DELETE RESTRICT)",
+        "CREATE TABLE t (d DATETIME ON UPDATE CURRENT_TIMESTAMP(3))",
+        "CALL p()",
+        "last_insert_id invalide après INSERT companies",
+    ] {
+        assert!(!est_ecriture(l), "{l}");
+    }
+}
+
+#[test]
+fn tables() {
+    let cas: &[(&str, &[&str])] = &[
+        ("INSERT INTO prompts_x (a, b) VALUES (?, ?)", &["prompts_x"]),
+        ("INSERT prompts_x (a) VALUES (1)", &["prompts_x"]),
+        (
+            "INSERT LOW_PRIORITY INTO `prompts_x` VALUES (1)",
+            &["prompts_x"],
+        ),
+        ("REPLACE INTO kesh.versions_x SELECT 1", &["versions_x"]),
+        (
+            "UPDATE prompts_x p JOIN versions_x v ON v.prompt_id = p.id SET v.body = ?",
+            &["prompts_x", "versions_x"],
+        ),
+        ("UPDATE users t SET t.company_id = ?", &["users"]),
+        (
+            "DELETE v FROM versions_x v WHERE v.id = 1",
+            &["v", "versions_x"],
+        ),
+        ("TRUNCATE TABLE {table}", &["{table}"]),
+        ("UPDATE a, b AS bb SET a.x = 1", &["a", "b"]),
+        (
+            "UPDATE journal_entry_lines jel JOIN journal_entries je ON je.id = jel.entry_id SET jel.k = 1",
+            &["journal_entry_lines", "journal_entries"],
+        ),
+    ];
+    for (sql, attendu) in cas {
+        assert_eq!(tables_nommees(sql), *attendu, "{sql}");
+    }
+}
+
+#[test]
+fn set() {
+    assert_eq!(
+        colonnes_du_set(
+            "UPDATE cles_x SET revoked_at = NOW(3), version = version + 1 WHERE id = ?"
+        ),
+        Some(vec!["revoked_at".into(), "version".into()])
+    );
+    assert_eq!(
+        colonnes_du_set("UPDATE users t SET t.company_id = ? WHERE t.company_id = ?"),
+        Some(vec!["company_id".into()])
+    );
+    assert_eq!(
+        colonnes_du_set("UPDATE x SET a = COALESCE(b, c), d = 1"),
+        Some(vec!["a".into(), "d".into()])
+    );
+    assert_eq!(colonnes_du_set("INSERT INTO t VALUES (1)"), None);
+}
+
+#[test]
+fn ecritures_d_un_texte() {
+    const T: [&str; 2] = ["lots_x", "comptes_x"];
+    for (sql, attendu) in [
+        ("INSERT lots_x (a) VALUES (1)", &[("INSERT", "lots_x")][..]),
+        (
+            "DELETE l FROM lots_x l WHERE l.id = 1",
+            &[("DELETE", "lots_x")],
+        ),
+        (
+            "UPDATE autres_x a JOIN lots_x l ON l.id = a.id SET l.k = 1",
+            &[("UPDATE", "lots_x")],
+        ),
+        ("TRUNCATE TABLE `lots_x`", &[("TRUNCATE", "lots_x")]),
+        (
+            "prose, puis update low_priority COMPTES_X set a = 1",
+            &[("UPDATE", "comptes_x")],
+        ),
+        ("SELECT a FROM lots_x FOR UPDATE", &[]),
+        ("INSERT INTO autres_x SELECT a FROM lots_x", &[]),
+        ("INSERT INTO lots_x_archive VALUES (1)", &[]),
+    ] {
+        assert_eq!(ecritures_du_texte(sql, &T), attendu, "{sql}");
+    }
+}
+
+#[test]
+fn blocs() {
+    assert_eq!(retirer_commentaires_de_bloc("a /* b; */ c"), "a   c");
+    assert_eq!(retirer_commentaires_de_bloc("a /* b"), "a  ");
+    assert_eq!(retirer_commentaires_de_bloc("abc"), "abc");
 }
