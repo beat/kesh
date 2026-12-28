@@ -60,7 +60,7 @@ L'emploient désormais : `auto_backup`, `exchange_rates`, `services/ecritures` (
 
 **Test.** Sondes par famille de sites. Mutations sur une copie : quatre clés ôtées d'un catalogue (une de la QR-facture, une d'erreur, une de notice, une de rapport), trois tests rouges, chaque clé nommée.
 
-**Angle mort.** Une clé sans tiret passée par une variable.
+**Angles morts.** Une clé sans tiret passée par une variable ; une clé composée qui commence par une variable ; une clé qui porte `_`.
 
 ## Tests exécutés
 
@@ -74,7 +74,7 @@ Essais ciblés seulement ; ni gate complet, ni `clippy`, ni E2E (à la réunion 
 ## Notes de version
 
 - **Écritures** : dans le cas très rare où deux écritures reçoivent le même numéro (un compteur verrouillé l'empêche d'ordinaire), le message dit maintenant « Conflit de numérotation — veuillez réessayer », et non plus « Ressource déjà existante » (#758).
-- **Contacts** : le refus d'un numéro IDE dit « chiffre de contrôle », et non plus « checksum » (français et italien).
+- **Numéro IDE, IBAN** : un refus parle de « chiffre de contrôle », et non plus de « checksum », dans l'écran et dans la réponse de l'API (texte seul : ni code ni champ ne change). L'allemand et l'anglais des contacts disent « Prüfziffer » et « check digit ».
 
 ## Relecture P1
 

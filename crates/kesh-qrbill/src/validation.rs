@@ -71,7 +71,9 @@ pub fn validate_iban(raw: &str) -> Result<String, QrBillError> {
         )));
     }
     if !mod97_valid(&iban) {
-        return Err(QrBillError::InvalidIban("checksum mod-97".into()));
+        return Err(QrBillError::InvalidIban(
+            "chiffres de contrôle invalides (MOD-97)".into(),
+        ));
     }
     Ok(iban)
 }
@@ -126,7 +128,7 @@ fn mod97_valid(iban: &str) -> bool {
 pub fn compute_qrr_checksum(digits26: &str) -> Result<u8, QrBillError> {
     if digits26.len() != 26 || !digits26.chars().all(|c| c.is_ascii_digit()) {
         return Err(QrBillError::InvalidQrr(
-            "entrée checksum: attendu 26 chiffres".into(),
+            "chiffre de contrôle : attendu 26 chiffres".into(),
         ));
     }
     // Mod-10 recursive lookup table, row-indexed by running carry.
@@ -168,7 +170,7 @@ pub fn validate_qrr(qrr: &str) -> Result<(), QrBillError> {
         .map_err(|_| QrBillError::InvalidQrr("chiffre de contrôle non numérique".into()))?;
     if expected != actual {
         return Err(QrBillError::InvalidQrr(format!(
-            "checksum attendu {expected}, obtenu {actual}"
+            "chiffre de contrôle attendu {expected}, obtenu {actual}"
         )));
     }
     Ok(())

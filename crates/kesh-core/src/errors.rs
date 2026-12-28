@@ -18,7 +18,7 @@ use thiserror::Error;
 /// préfixe pas une seconde fois (#832).
 #[derive(Debug, Error, Clone, PartialEq)]
 pub enum CoreError {
-    /// L'IBAN fourni est invalide (format, longueur ou checksum incorrect).
+    /// L'IBAN fourni est invalide (format, longueur ou chiffres de contrôle incorrects).
     #[error("IBAN invalide : {0}")]
     InvalidIban(String),
 
@@ -26,7 +26,7 @@ pub enum CoreError {
     #[error("QR-IBAN invalide : {0}")]
     InvalidQrIban(String),
 
-    /// Le numéro IDE (CHE) fourni est invalide (format ou checksum incorrect).
+    /// Le numéro IDE (CHE) fourni est invalide (format ou chiffre de contrôle incorrect).
     #[error("Numéro IDE invalide : {0}")]
     InvalidCheNumber(String),
 
@@ -199,8 +199,8 @@ mod tests {
 
     #[test]
     fn display_messages_contain_detail() {
-        let err = CoreError::InvalidIban("checksum incorrect".into());
-        assert!(err.to_string().contains("checksum incorrect"));
+        let err = CoreError::InvalidIban("chiffre de contrôle incorrect".into());
+        assert!(err.to_string().contains("chiffre de contrôle incorrect"));
     }
 
     #[test]

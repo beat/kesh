@@ -20,7 +20,9 @@
 //! `kesh-import`, les erreurs de ligne d'un CSV ; `kesh-db`, les libellés des taux).
 //!
 //! ⚠️ **Angles morts** : une clé sans tiret passée par une variable ; les valeurs des
-//! clés composées, que tiennent les gardes nommées à [`COMPOSEES`].
+//! clés composées, que tiennent les gardes nommées à [`COMPOSEES`] ; une clé composée qui
+//! **commence** par une variable (`{cle_de_repli}-{}`, `services/vat_xml.rs`, qui retombe
+//! sur la clé de repli) ; une clé qui porte `_` (deux au catalogue, aucune citée ici).
 
 use std::collections::{BTreeMap, BTreeSet};
 
