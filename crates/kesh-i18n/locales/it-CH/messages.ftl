@@ -3255,6 +3255,7 @@ settings-session-remember-help = Da { $min } a { $max } giorni. Una sessione «r
 settings-session-remember-days-invalid = Inserite un numero intero da { $min } a { $max } giorni.
 login-session-idle = Sessione chiusa dopo { $minutes } minuti di inattività.
 login-session-idle-one = Sessione chiusa dopo 1 minuto di inattività.
+login-logout-unconfirmed = Il server non ha confermato la disconnessione: la sessione potrebbe essere ancora aperta in questo browser. Effettuare di nuovo l'accesso, poi uscire.
 # Story 2067b (#2073) — la casella della pagina di accesso.
 login-remember-device = Restate connessi su questo dispositivo
 login-remember-device-hint = Solo su un dispositivo che usate soltanto voi. La sessione termina dopo la durata massima impostata dall'amministratore.

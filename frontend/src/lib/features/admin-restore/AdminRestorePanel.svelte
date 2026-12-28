@@ -55,6 +55,8 @@
 	/** Story 31-1b (AC18b) — le dernier import a fini sans réponse : « Se reconnecter » est proposé. */
 	let unknownOutcome = $state(false);
 
+	/** Story 123-1 (#1193) — le panneau ne lève que le maintien qu'il a posé. */
+	const holdOwner = Symbol('admin-restore');
 	/** Story 36-5 — le panneau a quitté l'écran : une réponse tardive n'arme plus rien. */
 	let destroyed = false;
 	/** Story 36-5 — minuterie de fin de lecture du compte rendu (B), armée au succès seul. */
@@ -73,7 +75,7 @@
 
 	/** Story 36-5 — fin de session comme le chemin 401 ordinaire, maintien levé d'abord. */
 	function endSession(): void {
-		authState.releaseRestoreHold();
+		authState.releaseRestoreHold(holdOwner);
 		expireSession();
 	}
 
@@ -87,7 +89,7 @@
 		if (destroyed || disarmGesture !== null) return;
 		const onGesture = () => {
 			disarmGesture?.();
-			authState.releaseRestoreHold();
+			authState.releaseRestoreHold(holdOwner);
 		};
 		const options = { capture: true };
 		window.addEventListener('pointerdown', onGesture, options);
@@ -110,7 +112,7 @@
 			clearTimeout(readingTimer);
 			readingTimer = null;
 		}
-		authState.releaseRestoreHold();
+		authState.releaseRestoreHold(holdOwner);
 		if (reading && !reconnecting) expireSession();
 	});
 
@@ -232,7 +234,7 @@
 		unknownOutcome = false;
 		// Story 36-5 — le maintien AVANT l'envoi, avant tout `await`.
 		const b = readingMs();
-		authState.holdForRestore(importHoldMs(b));
+		authState.holdForRestore(importHoldMs(b), { owner: holdOwner });
 		/** Vrai quand le maintien ne doit pas être levé au premier geste (succès, 401). */
 		let keepHold = false;
 
@@ -256,7 +258,7 @@
 				readingTimer = null;
 				endSession();
 			}, reading);
-			authState.holdForRestore(reading);
+			authState.holdForRestore(reading, { owner: holdOwner, reading: true });
 			sessionIdle.stop();
 		} catch (err) {
 			if (destroyed) return;
@@ -279,7 +281,7 @@
 				// Story 36-5 — échec certain ou issue inconnue (aussi si le `catch` a jeté) :
 				// l'échéance est ramenée à au plus B à partir de maintenant, jamais allongée
 				// (revue P1, E1-2), et le maintien est levé au premier geste.
-				authState.shortenRestoreHold(readingMs());
+				authState.shortenRestoreHold(readingMs(), holdOwner);
 				armReleaseOnNextGesture();
 			}
 		}

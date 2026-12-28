@@ -3262,6 +3262,7 @@ settings-session-remember-help = From { $min } to { $max } days. A “stay signe
 settings-session-remember-days-invalid = Enter a whole number from { $min } to { $max } days.
 login-session-idle = Session closed after { $minutes } minutes of inactivity.
 login-session-idle-one = Session closed after 1 minute of inactivity.
+login-logout-unconfirmed = The server did not confirm that you were logged out: your session may still be open in this browser. Sign in again, then log out.
 # Story 2067b (#2073) — the sign-in page checkbox.
 login-remember-device = Stay signed in on this device
 login-remember-device-hint = Only on a device that you alone use. The session ends after the maximum duration set by the administrator.

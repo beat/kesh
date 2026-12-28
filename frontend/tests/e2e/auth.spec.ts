@@ -120,6 +120,26 @@ test.describe('Login', () => {
 	});
 });
 
+// Story 123-1 (#2321) — serveur muet à la déconnexion : l'écran n'attend pas sans fin.
+test('« Se déconnecter » sans réponse du serveur → page de connexion, déconnexion non confirmée', async ({
+	page,
+}) => {
+	await page.goto('/login');
+	await page.fill('#username', 'admin');
+	await page.fill('#password', 'admin123');
+	await page.click('button[type="submit"]');
+	await expect(page).toHaveURL('/');
+
+	// La requête part et ne reçoit jamais de réponse.
+	await page.route('**/api/v1/auth/logout', () => {});
+	await page.getByTestId('user-menu-trigger').click();
+	await page.getByTestId('user-menu-logout').click();
+
+	await expect(page).toHaveURL('/login?reason=logout_unconfirmed', { timeout: 20_000 });
+	await expect(page.getByTestId('login-logout-unconfirmed')).toBeVisible();
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test.describe('Accessibilité', () => {
 	test('page login — axe-core sans violations', async ({ page }) => {
 		await page.goto('/login');

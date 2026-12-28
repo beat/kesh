@@ -3257,6 +3257,7 @@ settings-session-remember-help = Von { $min } bis { $max } Tage. Eine Sitzung «
 settings-session-remember-days-invalid = Geben Sie eine ganze Zahl von { $min } bis { $max } Tagen ein.
 login-session-idle = Sitzung nach { $minutes } Minuten Inaktivität beendet.
 login-session-idle-one = Sitzung nach 1 Minute Inaktivität beendet.
+login-logout-unconfirmed = Der Server hat die Abmeldung nicht bestätigt: Ihre Sitzung ist in diesem Browser möglicherweise noch offen. Melden Sie sich wieder an und dann erneut ab.
 # Story 2067b (#2073) — das Kontrollkästchen der Anmeldeseite.
 login-remember-device = Auf diesem Gerät angemeldet bleiben
 login-remember-device-hint = Nur auf einem Gerät, das Sie allein benutzen. Die Sitzung endet nach der vom Administrator eingestellten Höchstdauer.

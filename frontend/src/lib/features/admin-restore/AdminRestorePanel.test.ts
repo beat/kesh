@@ -25,9 +25,9 @@ vi.mock('$lib/shared/utils/api-client', async (orig) => ({
 const shared = vi.hoisted(() => ({
 	minutes: null as number | null,
 	realAuth: null as null | {
-		holdForRestore(ms: number): void;
-		releaseRestoreHold(): void;
-		shortenRestoreHold(ms: number): void;
+		holdForRestore(ms: number, options?: { owner?: symbol; reading?: boolean }): void;
+		releaseRestoreHold(owner?: symbol): void;
+		shortenRestoreHold(ms: number, owner?: symbol): void;
 		readonly restoreHold: boolean;
 	},
 }));
@@ -57,9 +57,11 @@ vi.mock('$lib/app/stores/auth.svelte', () => ({
 		logout: vi.fn().mockResolvedValue(undefined),
 		currentUser: { role: 'Admin' },
 		// Story 36-5 — espions qui délèguent au vrai maintien.
-		holdForRestore: vi.fn((ms: number) => shared.realAuth?.holdForRestore(ms)),
-		releaseRestoreHold: vi.fn(() => shared.realAuth?.releaseRestoreHold()),
-		shortenRestoreHold: vi.fn((ms: number) => shared.realAuth?.shortenRestoreHold(ms)),
+		holdForRestore: vi.fn((ms: number, options?: { owner?: symbol; reading?: boolean }) =>
+			shared.realAuth?.holdForRestore(ms, options),
+		),
+		releaseRestoreHold: vi.fn((owner?: symbol) => shared.realAuth?.releaseRestoreHold(owner)),
+		shortenRestoreHold: vi.fn((ms: number, owner?: symbol) => shared.realAuth?.shortenRestoreHold(ms, owner)),
 		get restoreHold() {
 			return shared.realAuth?.restoreHold ?? false;
 		},
@@ -377,6 +379,8 @@ describe('AdminRestorePanel — Story 36-5 (maintien de session)', () => {
 	});
 
 	afterEach(() => {
+		// Sans propriétaire connu ici : un maintien neuf et anonyme remplace celui du panneau, puis se lève.
+		shared.realAuth?.holdForRestore(0);
 		shared.realAuth?.releaseRestoreHold();
 		vi.useRealTimers();
 	});
@@ -388,8 +392,8 @@ describe('AdminRestorePanel — Story 36-5 (maintien de session)', () => {
 		await findByTestId('admin-restore-files-restored');
 
 		expect(mockAuth.holdForRestore).toHaveBeenCalledTimes(2);
-		expect(mockAuth.holdForRestore).toHaveBeenNthCalledWith(1, PHASE_1);
-		expect(mockAuth.holdForRestore).toHaveBeenNthCalledWith(2, B_DEFAUT);
+		expect(mockAuth.holdForRestore).toHaveBeenNthCalledWith(1, PHASE_1, { owner: expect.any(Symbol) });
+		expect(mockAuth.holdForRestore).toHaveBeenNthCalledWith(2, B_DEFAUT, { owner: expect.any(Symbol), reading: true });
 		expect(mockAuth.holdForRestore.mock.invocationCallOrder[0]).toBeLessThan(
 			mockApi.uploadFullImport.mock.invocationCallOrder[0],
 		);
@@ -402,13 +406,24 @@ describe('AdminRestorePanel — Story 36-5 (maintien de session)', () => {
 		expect(authState.restoreHold).toBe(true);
 	});
 
+	// Story 123-1 (#1193) — le maintien est un état de l'onglet : un panneau ne lève que le sien.
+	it('#1193 : le démontage d’un panneau laisse le maintien posé par un autre', async () => {
+		const autre = Symbol('autre panneau');
+		const { unmount } = render(AdminRestorePanel);
+		shared.realAuth?.holdForRestore(60_000, { owner: autre });
+		unmount();
+		expect(authState.restoreHold).toBe(true);
+		shared.realAuth?.releaseRestoreHold(autre);
+		expect(authState.restoreHold).toBe(false);
+	});
+
 	it('AC5 bis (c) : B = 5 min ⇒ la confirmation pose la borne de la phase 1, le succès B', async () => {
 		shared.minutes = 5;
 		mockApi.uploadFullImport.mockResolvedValue(succes(0, 0));
 		const { getByTestId, findByTestId } = render(AdminRestorePanel);
 		await importer(getByTestId, findByTestId);
 		await findByTestId('admin-restore-success');
-		expect(mockAuth.holdForRestore.mock.calls).toEqual([[PHASE_1], [5 * 60_000]]);
+		expect(mockAuth.holdForRestore.mock.calls.map(([ms]) => [ms])).toEqual([[PHASE_1], [5 * 60_000]]);
 		expect(api.importHoldMs(5 * 60_000)).toBe(PHASE_1);
 	});
 
@@ -426,7 +441,7 @@ describe('AdminRestorePanel — Story 36-5 (maintien de session)', () => {
 		const { getByTestId, findByTestId } = render(AdminRestorePanel);
 		await importer(getByTestId, findByTestId);
 		await findByTestId('admin-restore-success');
-		expect(mockAuth.holdForRestore.mock.calls).toEqual([[PHASE_1], [B_DEFAUT]]);
+		expect(mockAuth.holdForRestore.mock.calls.map(([ms]) => [ms])).toEqual([[PHASE_1], [B_DEFAUT]]);
 	});
 
 	it('AC3 (a) : échec certain (400) ⇒ message, aucune levée avant le geste, puis une seule au premier keydown', async () => {
@@ -640,7 +655,7 @@ describe('AdminRestorePanel — Story 36-5 (maintien de session)', () => {
 		expect(authState.restoreHold).toBe(true);
 		envoi.reject({ code: 'INVALID_BACKUP_STRUCTURE', message: 'x', status: 400 });
 		await findByTestId('admin-restore-error');
-		expect(mockAuth.shortenRestoreHold).toHaveBeenCalledWith(60_000);
+		expect(mockAuth.shortenRestoreHold).toHaveBeenCalledWith(60_000, expect.any(Symbol));
 		await vi.advanceTimersByTimeAsync(59_999);
 		expect(authState.restoreHold).toBe(true);
 		await vi.advanceTimersByTimeAsync(1);
@@ -676,11 +691,11 @@ describe('AdminRestorePanel — Story 36-5 (maintien de session)', () => {
 		mockApi.uploadFullImport.mockReturnValue(envoi.promise);
 		const { getByTestId, findByTestId } = render(AdminRestorePanel);
 		await importer(getByTestId, findByTestId);
-		expect(mockAuth.holdForRestore).toHaveBeenNthCalledWith(1, PHASE_1);
+		expect(mockAuth.holdForRestore).toHaveBeenNthCalledWith(1, PHASE_1, { owner: expect.any(Symbol) });
 		shared.minutes = 1;
 		envoi.resolve(succes(0, 0));
 		await findByTestId('admin-restore-success');
-		expect(mockAuth.holdForRestore).toHaveBeenNthCalledWith(2, 60_000);
+		expect(mockAuth.holdForRestore).toHaveBeenNthCalledWith(2, 60_000, { owner: expect.any(Symbol), reading: true });
 		await vi.advanceTimersByTimeAsync(59_999);
 		expect(mockExpire).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(1);
@@ -696,7 +711,7 @@ describe('AdminRestorePanel — Story 36-5 (maintien de session)', () => {
 		shared.minutes = 1;
 		envoi.reject({ code: 'INVALID_BACKUP_STRUCTURE', message: 'x', status: 400 });
 		await findByTestId('admin-restore-error');
-		expect(mockAuth.shortenRestoreHold).toHaveBeenCalledWith(60_000);
+		expect(mockAuth.shortenRestoreHold).toHaveBeenCalledWith(60_000, expect.any(Symbol));
 	});
 
 	it('revue P2, E2-2 (B1-3) : au succès, la minuterie de lecture est armée AVANT le réarmement du maintien', async () => {

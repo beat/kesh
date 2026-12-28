@@ -104,6 +104,7 @@ describe('authState (Story 10-5)', () => {
 			credentials: 'include',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({}),
+			signal: expect.any(AbortSignal), // l'échéance (#2321)
 		});
 	});
 
@@ -544,7 +545,7 @@ describe('authState — maintien de restauration (Story 36-5)', () => {
 		const enCours = authState.logout();
 		expect(authState.restoreHold).toBe(false);
 		rejeter(new Error('réseau'));
-		await expect(enCours).resolves.toBeUndefined();
+		await expect(enCours).resolves.toBe(false); // non confirmée (#2321)
 		expect(authState.restoreHold).toBe(false);
 	});
 
@@ -705,6 +706,60 @@ describe('authState — message du canal (Story 2067b)', () => {
 			expect(neuf.currentUser).toBeNull();
 			expect(neuf.rememberDevice).toBe(false);
 		}
+	});
+
+	// Story 123-1 (#1180, #1182) — un onglet sous maintien de restauration reçoit `auth-change`.
+	describe('sous maintien de restauration (Story 123-1)', () => {
+		/** Un onglet connecté, sous maintien, dont `/me` rend ensuite `suite`. */
+		async function onglet(reading: boolean, suite: unknown) {
+			vi.stubGlobal('BroadcastChannel', FakeChannel);
+			const fetchMock = vi.fn().mockResolvedValueOnce(meBody(false)).mockResolvedValue(suite);
+			vi.stubGlobal('fetch', fetchMock);
+			vi.resetModules();
+			FakeChannel.fakes = [];
+			const { authState: neuf } = await import('$lib/app/stores/auth.svelte');
+			await neuf.hydrate();
+			neuf.holdForRestore(60_000, { reading });
+			const recevoir = async (data: unknown) => {
+				for (const c of FakeChannel.fakes.filter((f) => f.name === 'kesh:auth')) {
+					for (const l of c.listeners) l({ data });
+				}
+				await new Promise((r) => setTimeout(r, 0));
+			};
+			return { neuf, fetchMock, recevoir };
+		}
+		const refus = { ok: false, status: 401, json: () => Promise.resolve({}) };
+
+		it('#1180 : session expirée ailleurs ⇒ l’identité reste, rien n’est relu', async () => {
+			const { neuf, fetchMock, recevoir } = await onglet(true, refus);
+			await recevoir({ type: 'auth-change', cause: 'expired' });
+			expect(neuf.currentUser?.username).toBe('bob');
+			expect(neuf.restoreHold).toBe(true);
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+		});
+
+		it('une déconnexion voulue ailleurs efface l’identité, maintien ou non', async () => {
+			const { neuf, recevoir } = await onglet(true, refus);
+			await recevoir({ type: 'auth-change', cause: 'logout' });
+			await vi.waitFor(() => expect(neuf.currentUser).toBeNull());
+		});
+
+		it('sans maintien, une session expirée ailleurs efface l’identité', async () => {
+			const { neuf, recevoir } = await onglet(true, refus);
+			neuf.releaseRestoreHold();
+			await recevoir({ type: 'auth-change', cause: 'expired' });
+			await vi.waitFor(() => expect(neuf.currentUser).toBeNull());
+		});
+
+		it.each([
+			['pendant la lecture du compte rendu : levé', true, false],
+			['pendant l’import : gardé', false, true],
+		])('#1182 : connexion ailleurs, maintien %s', async (_nom, reading, attendu) => {
+			const { neuf, fetchMock, recevoir } = await onglet(reading, meBody(false));
+			await recevoir({ type: 'auth-change', cause: 'login' });
+			expect(neuf.restoreHold).toBe(attendu);
+			expect(fetchMock).toHaveBeenCalledTimes(2);
+		});
 	});
 
 	// Story 120-5b (#903, revue P1, LOW-1) — un onglet qui se ferme suit une session ordinaire : une
@@ -880,5 +935,60 @@ describe('authState.logoutAndLeave (113-1)', () => {
 		expect(fetchMock).toHaveBeenCalledWith('/api/v1/auth/logout', expect.objectContaining({ method: 'POST' }));
 		expect(authState.currentUser).toBeNull();
 		expect(replace).toHaveBeenCalledWith('/login');
+	});
+
+	// Story 123-1 (#2321) — un serveur muet ne retient plus l'écran. Mutation : retirer le `signal`.
+	it('serveur muet : à 10 s la session de l’onglet se ferme, et la page de connexion le dit', async () => {
+		vi.useFakeTimers();
+		try {
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(
+					(_url: string, init: RequestInit) =>
+						new Promise((_, rejeter) =>
+							init.signal?.addEventListener('abort', () => rejeter(new DOMException('', 'AbortError'))),
+						),
+				),
+			);
+			const replace = vi.fn();
+			vi.stubGlobal('location', { ...window.location, replace });
+			authState.login({ userId: '7', username: 'c', role: 'Comptable', expiresIn: 900 });
+
+			void authState.logoutAndLeave();
+			await vi.advanceTimersByTimeAsync(9_999);
+			expect(replace).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1);
+			expect(replace).toHaveBeenCalledWith('/login?reason=logout_unconfirmed');
+			expect(authState.currentUser).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it.each([
+		['serveur injoignable', () => Promise.reject(new TypeError('Failed to fetch'))],
+		['refus du serveur (500)', () => Promise.resolve({ ok: false, status: 500 })],
+	])('%s : la déconnexion est dite non confirmée', async (_nom, reponse) => {
+		vi.stubGlobal('fetch', vi.fn(reponse));
+		const replace = vi.fn();
+		vi.stubGlobal('location', { ...window.location, replace });
+		await authState.logoutAndLeave();
+		expect(replace).toHaveBeenCalledWith('/login?reason=logout_unconfirmed');
+	});
+
+	// La session peut vivre encore : `/me` la rendrait à l'écran que l'utilisateur vient de quitter.
+	it('page « déconnexion non confirmée » : aucune requête, aucune identité rétablie', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
+		await authState.logout();
+		const fetchMock = vi.fn();
+		vi.stubGlobal('fetch', fetchMock);
+		vi.stubGlobal('location', {
+			...window.location,
+			pathname: '/login',
+			search: '?reason=logout_unconfirmed',
+		});
+		await authState.hydrate();
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(authState.currentUser).toBeNull();
 	});
 });

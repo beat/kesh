@@ -26,6 +26,28 @@ import { apiHealth } from '$lib/shared/utils/api-health.svelte';
 import { REQUEST_TIMEOUT_MS, tryRefresh } from '$lib/shared/utils/api-client';
 
 /**
+ * Story 123-1 (#2321) — attente de la réponse du serveur à « Se déconnecter ». Au-delà,
+ * la session de l'onglet se ferme quand même, et la page de connexion dit que la
+ * déconnexion n'est pas confirmée.
+ */
+export const LOGOUT_CONFIRM_TIMEOUT_MS = 10_000;
+
+/** La page de connexion après une déconnexion que le serveur n'a pas confirmée (#2321). */
+export const LOGOUT_UNCONFIRMED_URL = '/login?reason=logout_unconfirmed';
+
+/**
+ * Story 123-1 (#1180, #1182) — pourquoi un onglet a émis `auth-change`. Lu seulement par un
+ * onglet sous maintien de restauration ; un message sans cause (onglet resté sur une version
+ * antérieure) est traité comme avant.
+ */
+type AuthChangeCause = 'login' | 'logout' | 'expired';
+
+/** Annonce aux autres onglets que la session a changé. */
+function broadcastAuthChange(cause: AuthChangeCause): void {
+	authBroadcast?.postMessage({ type: 'auth-change', cause });
+}
+
+/**
  * Story 86-2 (C-2-4, #2166) — vide les caches tenus par société : les taux de TVA et le magasin
  * des activités. La société est celle de l'utilisateur (portée par son jeton) : une autre société
  * n'entre dans un onglet que par un changement d'identité — `clearSession()`, `logout()`,
@@ -95,15 +117,16 @@ let _rememberDevice = $state<boolean>(false);
  * de restauration seul (`holdForRestore`) ; levé par `releaseRestoreHold()`,
  * `logout()` et `clearSession()` — **jamais par `login()`**, que le
  * renouvellement réussi appelle (`api-client.ts`, `doRefresh`) : sinon un
- * renouvellement pendant l'import l'effacerait. `hydrate()` ne le lève pas non
- * plus (revue P1, B1-2) : relancé par la diffusion `auth-change` d'un autre
- * onglet, il efface l'identité sans rediriger — le compte rendu reste lu, et le
- * maintien s'éteint par le panneau ou à son échéance (fiche 36-5, *Hors
- * périmètre*). Sous maintien, le chemin 401 du client ne renvoie pas à la
+ * renouvellement pendant l'import l'effacerait. Une connexion faite dans un
+ * **autre onglet** le lève pendant la lecture du compte rendu (#1182) ; une session
+ * expirée dans un autre onglet n'efface pas l'identité affichée ici (#1180). Sous maintien, le chemin 401 du client ne renvoie pas à la
  * connexion et le module de session ne ferme pas au-delà de l'échéance
  * d'inactivité ; il n'étend rien au serveur.
+ *
+ * `owner` (#1193) : le panneau qui l'a posé, seul à pouvoir le lever ou le raccourcir.
+ * `reading` : l'import est fini, le compte rendu se lit.
  */
-let _restoreHoldUntil: number | null = null;
+let _restoreHold: { until: number; owner?: symbol; reading: boolean } | null = null;
 
 /**
  * Story 120-5b (#903) — la fermeture pour inactivité est en cours dans cet onglet
@@ -154,13 +177,14 @@ export interface LoginPayload {
 	rememberDevice?: boolean;
 }
 
-/** Le marqueur d'une fermeture pour inactivité : `/login?reason=idle`. */
-function isIdleClosurePage(): boolean {
-	if (typeof window === 'undefined') return false;
-	return (
-		window.location.pathname === '/login' &&
-		new URLSearchParams(window.location.search).get('reason') === 'idle'
-	);
+/**
+ * La page de connexion après une fermeture voulue : pour inactivité (`reason=idle`), ou après
+ * « Se déconnecter » sans réponse du serveur (`reason=logout_unconfirmed`, #2321).
+ */
+function isClosedSessionPage(): boolean {
+	if (typeof window === 'undefined' || window.location.pathname !== '/login') return false;
+	const reason = new URLSearchParams(window.location.search).get('reason');
+	return reason === 'idle' || reason === 'logout_unconfirmed';
 }
 
 export const authState = {
@@ -193,27 +217,32 @@ export const authState = {
 
 	/** Story 36-5 (#931) — vrai tant que le maintien de restauration n'est ni levé ni échu. */
 	get restoreHold(): boolean {
-		return _restoreHoldUntil !== null && Date.now() < _restoreHoldUntil;
+		return _restoreHold !== null && Date.now() < _restoreHold.until;
 	},
 	/**
 	 * Story 36-5 (#931) — pose ou réarme le maintien pour `durationMs` à partir de
 	 * maintenant ; **remplace** toute échéance précédente, plus longue ou plus courte.
+	 * `reading` : vrai une fois l'import réussi, pendant la lecture du compte rendu.
 	 */
-	holdForRestore(durationMs: number): void {
-		_restoreHoldUntil = Date.now() + durationMs;
+	holdForRestore(durationMs: number, options?: { owner?: symbol; reading?: boolean }): void {
+		_restoreHold = {
+			until: Date.now() + durationMs,
+			owner: options?.owner,
+			reading: options?.reading === true,
+		};
 	},
 	/**
 	 * Story 36-5 (#931, revue P1, E1-2) — ramène l'échéance du maintien à au plus
 	 * `durationMs` à partir de maintenant ; ne l'allonge jamais, et ne pose rien
-	 * sans maintien.
+	 * sans maintien, ni sur celui d'un autre (#1193).
 	 */
-	shortenRestoreHold(durationMs: number): void {
-		if (_restoreHoldUntil === null) return;
-		_restoreHoldUntil = Math.min(_restoreHoldUntil, Date.now() + durationMs);
+	shortenRestoreHold(durationMs: number, owner?: symbol): void {
+		if (_restoreHold === null || _restoreHold.owner !== owner) return;
+		_restoreHold.until = Math.min(_restoreHold.until, Date.now() + durationMs);
 	},
-	/** Story 36-5 (#931) — lève le maintien. Idempotente. */
-	releaseRestoreHold(): void {
-		_restoreHoldUntil = null;
+	/** Story 36-5 (#931) — lève le maintien que `owner` a posé (#1193). Idempotente. */
+	releaseRestoreHold(owner?: symbol): void {
+		if (_restoreHold?.owner === owner) _restoreHold = null;
 	},
 
 	/** Story 120-5b (#903) — vrai pendant la fermeture pour inactivité de cet onglet. */
@@ -258,9 +287,7 @@ export const authState = {
 		// une autre tab → broadcast → cette tab re-hydrate via login()).
 		_setupRequired = false;
 		_hydrated = true;
-		if (options?.broadcast !== false) {
-			authBroadcast?.postMessage({ type: 'auth-change' });
-		}
+		if (options?.broadcast !== false) broadcastAuthChange('login');
 	},
 
 	/**
@@ -284,7 +311,7 @@ export const authState = {
 	 * appelée à nouveau si l'app détecte un état desynchronisé.
 	 */
 	clearSession(options?: { broadcast?: boolean }) {
-		_restoreHoldUntil = null; // Story 36-5
+		_restoreHold = null; // Story 36-5
 		_expiresIn = null;
 		_currentUser = null;
 		_idleTimeoutMinutes = undefined;
@@ -301,23 +328,34 @@ export const authState = {
 		// Story 86-2 (#2166) : les taux de TVA et les activités de la société.
 		viderCachesDeSociete();
 		// CR Pass 3 ECH3-M4 : broadcast cross-tab pour resync les autres tabs.
-		if (options?.broadcast !== false) {
-			authBroadcast?.postMessage({ type: 'auth-change' });
-		}
+		if (options?.broadcast !== false) broadcastAuthChange('expired');
 	},
 
-	async logout() {
-		// Story 36-5 — le maintien est levé AVANT la requête : elle n'a pas de délai
-		// d'abandon, et une déconnexion pendue ou en échec ne doit pas le laisser posé.
-		_restoreHoldUntil = null;
+	/**
+	 * Déconnecte au serveur, puis efface la session de l'onglet, quelle que soit la réponse.
+	 * Rend `true` si le serveur a confirmé ; `false` s'il a refusé, s'il est injoignable ou s'il
+	 * n'a pas répondu en `LOGOUT_CONFIRM_TIMEOUT_MS` (Story 123-1, #2321) : la session peut
+	 * alors vivre encore, cookies compris, que le JavaScript ne peut pas effacer.
+	 */
+	async logout(): Promise<boolean> {
+		// Story 36-5 — le maintien est levé AVANT la requête : une déconnexion lente ou en
+		// échec ne doit pas le laisser posé.
+		_restoreHold = null;
+		const controller = new AbortController();
+		const deadline = setTimeout(() => controller.abort(), LOGOUT_CONFIRM_TIMEOUT_MS);
 		// POST /api/v1/auth/logout avec credentials: 'include' — le browser
 		// envoie automatiquement le cookie HttpOnly. Pas de body refresh_token.
-		await fetch('/api/v1/auth/logout', {
+		const confirmed = await fetch('/api/v1/auth/logout', {
 			method: 'POST',
 			credentials: 'include',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({}),
-		}).catch(() => {});
+			signal: controller.signal,
+		}).then(
+			(res) => res.ok,
+			() => false,
+		);
+		clearTimeout(deadline);
 		_expiresIn = null;
 		_currentUser = null;
 		_idleTimeoutMinutes = undefined;
@@ -333,7 +371,8 @@ export const authState = {
 		// Story 86-2 (#2166) : les taux de TVA et les activités de la société.
 		viderCachesDeSociete();
 		// CR Pass 3 ECH3-M4 : broadcast cross-tab pour resync les autres tabs.
-		authBroadcast?.postMessage({ type: 'auth-change' });
+		broadcastAuthChange('logout');
+		return confirmed;
 	},
 
 	/**
@@ -341,11 +380,12 @@ export const authState = {
 	 * chargement complet (`location.replace` : la page quittée ne reste pas dans
 	 * l'historique, et aucun état de la session ne survit dans la SPA). Geste du
 	 * bouton « Se déconnecter » du menu de l'application et de l'écran neutre de
-	 * l'assistant (Story 113-1, #2072).
+	 * l'assistant (Story 113-1, #2072). Déconnexion non confirmée : la page de connexion le
+	 * dit (Story 123-1, #2321).
 	 */
 	async logoutAndLeave() {
-		await authState.logout();
-		window.location.replace('/login');
+		const confirmed = await authState.logout();
+		window.location.replace(confirmed ? '/login' : LOGOUT_UNCONFIRMED_URL);
 	},
 
 	/**
@@ -394,8 +434,9 @@ export const authState = {
 		// Story v0172-session (0.17.3, C-v0172s-48) — sur la page de fermeture
 		// pour inactivité, AUCUNE requête : ni `/me`, ni renouvellement. Un
 		// rechargement de cette page ne rétablit rien, même si la déconnexion au
-		// serveur n'était pas arrivée.
-		if (isIdleClosurePage()) {
+		// serveur n'était pas arrivée. De même après une déconnexion non confirmée
+		// (Story 123-1, #2321) : `/me` rendrait la session que l'utilisateur a quittée.
+		if (isClosedSessionPage()) {
 			_currentUser = null;
 			_expiresIn = null;
 			_rememberDevice = false; // Story 2067b
@@ -545,6 +586,15 @@ authBroadcast?.addEventListener('message', (event) => {
 		// Story 86-2 (C-2-4, #2166) : l'identité a pu changer dans l'autre onglet — `hydrate()` lit
 		// `/me` sans passer par `clearSession()` ni `login()`, d'où la remise à zéro ici.
 		viderCachesDeSociete();
+		// Story 123-1 — l'onglet lit le compte rendu d'une restauration (ou l'attend). Sa session
+		// est morte au serveur : la dire expirée ailleurs n'apprend rien, et relire `/me`
+		// effacerait l'identité autour du compte rendu (#1180). Une **déconnexion** voulue, elle,
+		// s'applique ici comme partout.
+		const cause: unknown = event.data.cause;
+		if (cause === 'expired' && authState.restoreHold) return;
+		// #1182 — une session neuve ne vit pas sous le maintien de l'ancienne. Pendant l'import,
+		// il reste : cette session-là s'éteindra avec la restauration.
+		if (cause === 'login' && _restoreHold?.reading) _restoreHold = null;
 		_hydrated = false;
 		// Re-déclenche hydrate asynchroniquement — pas besoin d'await ici,
 		// l'API reactive Svelte propagera la mise à jour du state aux callers.
