@@ -73,7 +73,7 @@ Le premier commit de #1695 ne compile pas seul : une ligne y était mal placée,
 - L1, L2, L3 : guide de l'API, deux chapitres du manuel, un commentaire.
 - L4 : essai de l'envoi par e-mail d'un PDF altéré, `409`, rien d'envoyé.
 - L5 : G25 voit l'expression coupée dans un littéral continué.
-- L6 : la garde des comptes en devise lit aussi `const x = await fetchAccounts(…)` et une prop écrite sur une ligne.
+- L6 : la garde des comptes en devise lit aussi `const x = await fetchAccounts(…)` et une prop écrite sur une ligne. À la réunion des lots, une telle prop suffit à faire juger le fichier ; le banc de test `AccountMirrorFieldHarness.svelte`, seul de cette forme, porte une exemption.
 
 Essais après ce lot : Rust 91 sur 91 verts (`textes_coherents` entière et trois essais du PDF altéré) ; Vitest 365 sur 365 verts dans 16 fichiers ; `npm run check` vert. Seule la garde des comptes en devise prouve ses cas rouges dans son propre essai, comme G25 ; les autres corrections n'ont pas été revues rouges.
 

@@ -36,7 +36,7 @@ Lot de douze issues, relues au code à `f173cc39c`. Aucune n'était réglée par
 ## Angles morts assumés
 
 - Un frais Wise isolé, PayPal ou Stripe dont le compte de frais est inutilisable reste proposé, puis refusé : #1673 ne porte que sur le paiement groupé.
-- Un nom de contrepartie en majuscules qui a la forme d'un identifiant (« TRANSFER-2 GMBH ») est encore lu : l'autre transaction reste retenue par prudence.
+- Un nom de contrepartie en majuscules qui a la forme d'un identifiant (« TRANSFER-2 GMBH ») est encore lu : l'autre transaction reste retenue par prudence. De même un nom fait d'un seul identifiant, quelle que soit la casse (« Transfer-2 ») : à montant égal, l'autre virement peut passer à tort pour « déjà comptabilisé ».
 - Un identifiant ajouté à la main **en minuscules, dans** le nom écrit par l'acceptation n'est plus lu : sa transaction n'est pas reconnue, et une règle peut l'écrire une seconde fois. En majuscules, ou seul après ` · `, il est lu.
 
 ## Essais

@@ -623,15 +623,20 @@ describe('sélection, envoi, accusé, compte rendu (AC-4)', () => {
 	it('échec reçu après l’application de l’autre onglet : ignoré, la phrase reste seule — dans les deux sens', async () => {
 		let refuser!: (e: unknown) => void;
 		const enAttente = () => new Promise((_r, rejeter) => (refuser = rejeter));
-		recodageApi.listRecodingLines.mockReturnValueOnce(enAttente());
+		// Un premier affichage refusé pour sa borne : l'application de l'autre onglet efface ce refus.
+		const horsBorne = () => erreur('VAT_RECODING_BEFORE_FIRST_YEAR', 400, { firstAssessedYear: 2030 });
+		recodageApi.listRecodingLines.mockRejectedValueOnce(horsBorne()).mockReturnValueOnce(enAttente());
 		render(VatRecodingScreen);
 		await afficher();
+		await fireEvent.click(screen.getByTestId('vat-recoding-show'));
+		await screen.findByTestId('vat-recoding-bound');
 		await fireEvent.click(screen.getByTestId('vat-recoding-show'));
 		await apparierPuisOuvrirLignes();
 		refuser(erreur('INTERNAL', 500));
 		const lignes = screen.getByTestId('vat-recoding-show') as HTMLButtonElement;
 		await waitFor(() => expect(lignes.disabled).toBe(false));
 		expect(screen.getByTestId('vat-recoding-panel-lignes').querySelector('[role="alert"]')).toBeNull();
+		expect(screen.queryByTestId('vat-recoding-bound')).toBeNull();
 		expect(screen.queryByTestId('vat-recoding-stale-lignes')).not.toBeNull();
 
 		// Sens inverse : l'appariement attend sa page pendant que l'autre onglet applique.
@@ -656,8 +661,10 @@ describe('sélection, envoi, accusé, compte rendu (AC-4)', () => {
 		const c = (await screen.findByTestId('vat-recoding-line-check-4601')) as HTMLInputElement;
 		await waitFor(() => expect(c.disabled).toBe(false));
 		await fireEvent.click(c);
-		api.listVatPairings.mockReturnValueOnce(enAttente());
+		api.listVatPairings.mockRejectedValueOnce(horsBorne()).mockReturnValueOnce(enAttente());
 		const paires = screen.getByTestId('vat-recoding-pairing-show') as HTMLButtonElement;
+		await fireEvent.click(paires);
+		await screen.findByTestId('vat-recoding-pairing-bound');
 		await fireEvent.click(paires);
 		const lectures = recodageApi.listRecodingLines.mock.calls.length;
 		await fireEvent.click(screen.getByTestId('vat-recoding-apply'));
@@ -665,6 +672,7 @@ describe('sélection, envoi, accusé, compte rendu (AC-4)', () => {
 		refuser(erreur('INTERNAL', 500));
 		await waitFor(() => expect(paires.disabled).toBe(false));
 		expect(screen.getByTestId('vat-recoding-panel-appariement').querySelector('[role="alert"]')).toBeNull();
+		expect(screen.queryByTestId('vat-recoding-pairing-bound')).toBeNull();
 		adresse.url.searchParams.set('vue', 'appariement');
 		await waitFor(() => expect(screen.queryByTestId('vat-recoding-stale-appariement')).not.toBeNull());
 	});

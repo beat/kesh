@@ -128,6 +128,8 @@
 			page = null;
 			pile = [];
 			filtreAffiche = null;
+			// Le refus de borne d'une période d'avant : à relire avec l'affichage.
+			refusBorne = null;
 			viderSelection();
 		}
 	});

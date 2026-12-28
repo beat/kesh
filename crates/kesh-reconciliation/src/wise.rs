@@ -270,8 +270,7 @@ fn is_wise_id(word: &str) -> bool {
 /// un **nom** : « Transfer-2 GmbH » n'y nomme pas `TRANSFER-2` (#1633). N'y sont
 /// lus qu'un mot déjà en majuscules (« (TRANSFER-9) », ajouté à la main) et un
 /// élément fait d'un seul identifiant (` · card-9`). Un nom en majuscules est
-/// donc encore lu : le doute penche vers la prudence, jamais vers une seconde
-/// écriture.
+/// donc encore lu : le doute penche vers la prudence.
 /// Tout autre libellé est lu en entier.
 ///
 /// C'est ce qui fait **nommer** une transaction Wise par l'écriture de son

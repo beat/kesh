@@ -48,7 +48,7 @@ Chaque constat a été vérifié au code ; aucun n'est réfuté.
 - **M1**, corrigé : le sélecteur de l'assistant TVA n'affiche plus le taux d'une autre date.
 - **M2**, corrigé : revenir à la date affichée pendant la lecture d'une autre ne relit rien ; la réponse tardive est ignorée. Exception : si la dernière lecture de cette date a échoué, elle est relue.
 - **L1, L2** : #2030 et #2187 restent en partie ouvertes, voir ci-dessus.
-- **L3**, corrigé dans les deux onglets : un échec reçu après l'application de l'autre onglet est ignoré.
+- **L3**, corrigé dans les deux onglets : un échec reçu après l'application de l'autre onglet est ignoré. Passe ciblée, corrigée à la réunion des lots : un ancien refus de borne s'efface lui aussi.
 - **L4**, corrigé : commentaire de `JournalEntryForm.svelte`.
 - **L5**, corrigé pour les tests des deux factures ; les captures des états neufs manquent toujours.
 

@@ -37,6 +37,8 @@ const ROOT = join(process.cwd(), 'src');
 
 const IMPORT_RE = /import\s[^;]*\b(fetchAccounts|AccountAutocomplete|linkableLedgerAccounts)\b[^;]*from\s/;
 const PROP_RE = /^\s*\w+\??\s*:\s*(readonly\s+)?AccountResponse\[\]\s*;/m;
+/** La même prop écrite sur une ligne : `let { a }: { a: AccountResponse[] } = $props()`. */
+const INLINE_PROP_RE = /\{[^}]*\b\w+\??\s*:\s*(readonly\s+)?AccountResponse\[\][^}]*\}\s*=\s*\$props\(/;
 const MARKS = [
 	'withoutForeignCurrency',
 	'isForeignCurrencyAccount',
@@ -52,7 +54,7 @@ const LIST_RES = [
 	/^\s*let\s+\w+\s*=\s*\$state(\.raw)?<\s*(readonly\s+)?AccountResponse\[\]/,
 	/^\s*(let|const)\s+\w+\s*:\s*(readonly\s+)?AccountResponse\[\][^=]*=(?!\s*\$derived)/,
 	/^\s*\w+\??\s*:\s*(readonly\s+)?AccountResponse\[\](\s*\|\s*(null|undefined))?\s*;/,
-	/\{[^}]*\b\w+\??\s*:\s*(readonly\s+)?AccountResponse\[\][^}]*\}\s*=\s*\$props\(/,
+	INLINE_PROP_RE,
 	/^\s*(const|let)\s+\w+\s*=\s*(await\s+)?fetchAccounts\(/,
 ];
 const FETCH_CALL_RE = /\bfetchAccounts\(/;
@@ -71,7 +73,7 @@ export function isTestFile(path: string): boolean {
 export function isCandidate(path: string, source: string): boolean {
 	if (isTestFile(path)) return false;
 	if (!/\.(svelte|ts)$/.test(path)) return false;
-	return IMPORT_RE.test(source) || (path.endsWith('.svelte') && PROP_RE.test(source));
+	return IMPORT_RE.test(source) || (path.endsWith('.svelte') && (PROP_RE.test(source) || INLINE_PROP_RE.test(source)));
 }
 
 type Verdict = 'unmarked' | 'disabled-without-exemption' | 'orphan-exemption' | null;
@@ -162,6 +164,10 @@ describe('garde des sélecteurs de comptes en devise (AC-4)', () => {
 		expect(isCandidate('src/x/A.svelte', 'let { accounts }: Props;\n\taccounts: readonly AccountResponse[];')).toBe(
 			true,
 		);
+		// La prop écrite sur une ligne fait relever le fichier de la garde (#2012).
+		const surUneLigne = '\tlet { accounts }: { accounts: AccountResponse[] } = $props();\n<select></select>';
+		expect(isCandidate('src/x/B.svelte', surUneLigne)).toBe(true);
+		expect(verdict(surUneLigne)).toBe('unmarked');
 		expect(isCandidate('src/x/Host.test.svelte', "import AccountAutocomplete from './A.svelte';")).toBe(false);
 		expect(isCandidate('src/x/a.test.ts', "import { fetchAccounts } from './api';")).toBe(false);
 		// Une aide `.ts` qui PREND un `AccountResponse[]` en paramètre ne déclare pas de prop.
