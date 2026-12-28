@@ -2971,7 +2971,7 @@ pub async fn validate_invoice(
     invoice_id: i64,
     acteur: Acteur,
 ) -> Result<ValidatedInvoice, DbError> {
-    validate_invoice_confirmed(pool, company_id, invoice_id, acteur, None).await
+    validate_invoice_confirmed(pool, company_id, invoice_id, acteur, None, |_, _| Ok(())).await
 }
 
 /// [`validate_invoice`], avec l'accord de l'appelant sur le statut TVA (Story 87-8,
@@ -2980,12 +2980,18 @@ pub async fn validate_invoice(
 /// [`DbError::VatStatusToConfirm`] s'il y a lieu, rien n'est écrit ; `Some(true)` →
 /// validée, l'accord à l'audit ; `None` → validée et avertie. Sans effet quand rien
 /// n'est à confirmer.
+///
+/// `controle` (#1494) juge le brouillon et ses lignes **lus sous le verrou de la
+/// facture**, juste après le contrôle du statut : son refus annule la transaction,
+/// rien n'est écrit. Un changement du brouillon fait entre-temps par un autre
+/// appelant est donc toujours vu.
 pub async fn validate_invoice_confirmed(
     pool: &MySqlPool,
     company_id: i64,
     invoice_id: i64,
     acteur: Acteur,
     accord_statut_tva: Option<bool>,
+    controle: impl Fn(&Invoice, &[InvoiceLine]) -> Result<(), DbError>,
 ) -> Result<ValidatedInvoice, DbError> {
     use crate::entities::{Journal, NewJournalEntry};
     use crate::repositories::{
@@ -3016,6 +3022,7 @@ pub async fn validate_invoice_confirmed(
         };
 
         let mut lines_before = fetch_lines(&mut tx, invoice_id).await?;
+        controle(&invoice_before, &lines_before)?;
 
         // (1 bis) Story 19-4 — re-validation du compte analytique AU POSTING :
         // le projet peut avoir été archivé entre le brouillon et la validation,
