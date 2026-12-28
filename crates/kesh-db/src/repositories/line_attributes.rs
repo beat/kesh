@@ -13,7 +13,7 @@
 //!
 //! La réaffectation analytique d'une facture (Story 36-16a,
 //! [`super::project_reassignment`]) : sentinelle de société, écritures puis
-//! lignes `FOR UPDATE` par `id` croissant, exercices `FOR UPDATE` par
+//! lignes `FOR UPDATE`, exercices `FOR UPDATE` par
 //! `start_date`, refus de l'exposition, puis seulement les `UPDATE`.
 //!
 //! # Ordre des verrous et des refus (AC-3)
@@ -21,8 +21,8 @@
 //! 1. sentinelle `companies … FOR UPDATE`, qui rend `books_locked_through` lue
 //!    sous ce verrou — prise par l'**appelant** ([`apply_one`] pour la route,
 //!    la route de lot du recodage pour elle) et passée dans [`Ctx`] ;
-//! 2. en-têtes puis lignes des écritures de l'appel `FOR UPDATE`, par `id`
-//!    croissant (lignes **sans jointure** : une jointure sur `accounts`
+//! 2. en-têtes `FOR UPDATE` par `id` croissant, puis lignes des écritures de
+//!    l'appel `FOR UPDATE`, par écriture puis par rang (lignes **sans jointure** : une jointure sur `accounts`
 //!    verrouillerait les comptes) ; écriture absente ou d'une autre société →
 //!    `404` ; **`version`** périmée → `409 OPTIMISTIC_LOCK_CONFLICT` ; `lineId`
 //!    qui n'est pas une ligne de l'écriture →
@@ -361,10 +361,16 @@ fn placeholders(n: usize) -> String {
 }
 
 /// Les en-têtes des écritures `ids` (triés) et leurs lignes, **`FOR UPDATE`**,
-/// par `id` croissant ; les lignes sans jointure (leur devise de compte est lue
+/// rendus par `id` croissant (les verrous des lignes se prennent par écriture,
+/// puis par rang) ; les lignes sans jointure (leur devise de compte est lue
 /// à part, ordinairement : un compte qui porte des lignes a sa devise
 /// verrouillée, Story 37-1). Une écriture absente (inconnue ou d'une autre
 /// société) → `Err(id)`.
+///
+/// `FORCE INDEX` sur les lignes, comme `project_reassignment::lock_entries_and_lines_in_tx`
+/// (#602) : quand ces écritures portent une grande part des lignes de la table,
+/// `ORDER BY id` fait parcourir toute la clé primaire, et le `FOR UPDATE` prend
+/// aussi les lignes des autres écritures.
 ///
 /// Visible du crate (Story 82-3b, AC-4 pas 1) : le recodage lit sous ce même
 /// verrou l'état sur lequel il attribue les groupes, avant d'appeler
@@ -390,7 +396,8 @@ pub(crate) async fn lock_full_in_tx(
 
     let sql = format!(
         "SELECT {LINE_OWN_COLUMNS}, CAST(NULL AS CHAR(3)) AS account_currency \
-         FROM journal_entry_lines jel WHERE jel.entry_id IN ({}) ORDER BY jel.id FOR UPDATE",
+         FROM journal_entry_lines jel FORCE INDEX (uq_jel_entry_order) \
+         WHERE jel.entry_id IN ({}) ORDER BY jel.id FOR UPDATE",
         placeholders(ids.len())
     );
     let mut q = sqlx::query_as::<_, JournalEntryLine>(&sql);

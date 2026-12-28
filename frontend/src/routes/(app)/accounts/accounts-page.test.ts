@@ -86,6 +86,9 @@ const emplois = vi.hoisted(() => ({
 vi.mock('$lib/features/accounts/account-usages', () => ({ loadAccountUsages: (a: { id: number }) => emplois.load(a) }));
 vi.mock('$lib/features/invoices/invoices.api', () => ({ getInvoiceSettings: () => emplois.settings() }));
 
+// #1706 — l'avis des groupes à corriger lit les comptes bancaires.
+vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({ listBankAccounts: () => Promise.resolve([]) }));
+
 import Page from './+page.svelte';
 import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
 
@@ -1223,5 +1226,16 @@ describe('archivage — emplois du compte hors des paramètres', () => {
 		expect(archiveAccountMock).toHaveBeenCalledTimes(1);
 		await fireEvent.click(screen.getByTestId('account-archive-dialog-anyway'), { detail: 1 });
 		await waitFor(() => expect(archiveAccountMock).toHaveBeenCalledTimes(2));
+	});
+});
+
+describe('groupes à corriger (#1706)', () => {
+	it('un groupe resté postable est nommé au-dessus du plan', async () => {
+		fetchAccountsMock.mockResolvedValue([
+			account({ id: 1, number: '65', name: 'Administration' }),
+			account({ id: 2, number: '6500', parentId: 1 }),
+		]);
+		render(Page);
+		expect((await screen.findByTestId('accounts-plan-anomalies')).textContent).toContain('65 Administration est resté postable');
 	});
 });

@@ -47,6 +47,7 @@
 	import { activeUsageLines, closedBankLine, usagesText } from '$lib/features/accounts/account-usage-lines';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import AccountRetypeNotice from '$lib/features/accounts/AccountRetypeNotice.svelte';
+	import AccountPlanAnomalies from '$lib/features/accounts/AccountPlanAnomalies.svelte';
 	import AccountMirrorField from '$lib/features/accounts/AccountMirrorField.svelte';
 	import {
 		mirrorFieldErrorOf,
@@ -945,6 +946,7 @@
 {:else if treeAccounts.length === 0}
 	<p class="text-sm text-text-muted">{i18nMsg('common-empty', 'Aucun élément trouvé.')}</p>
 {:else}
+	<AccountPlanAnomalies {accounts} />
 	<div class="border border-border rounded-lg overflow-hidden" data-testid="account-table">
 		{#each treeAccounts as account (account.id)}
 			<div

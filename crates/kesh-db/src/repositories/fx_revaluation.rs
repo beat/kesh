@@ -806,12 +806,15 @@ async fn post_in_tx(
     .await?
     .ok_or(DbError::NotFound)?;
 
-    // (3) Les comptes sélectionnés, en partage, par numéro.
+    // (3) Les comptes sélectionnés, en partage, rendus par numéro. `FORCE INDEX
+    // (PRIMARY)` (#1591) : sur un petit plan, l'optimiseur lisait toute la table et
+    // verrouillait aussi les autres comptes ; les verrous se prennent par `id`.
     let placeholders = std::iter::repeat_n("?", request.account_ids.len())
         .collect::<Vec<_>>()
         .join(",");
     let sql = format!(
-        "SELECT {ACCOUNT_COLUMNS} FROM accounts a WHERE a.company_id = ? AND a.id IN ({placeholders}) \
+        "SELECT {ACCOUNT_COLUMNS} FROM accounts a FORCE INDEX (PRIMARY) \
+         WHERE a.company_id = ? AND a.id IN ({placeholders}) \
          ORDER BY a.number ASC, a.id ASC LOCK IN SHARE MODE"
     );
     let mut q = sqlx::query_as::<_, RevaluationAccount>(&sql).bind(company_id);

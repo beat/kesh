@@ -2568,3 +2568,97 @@ async fn group_detail_of_an_account_no_longer_letterable(pool: MySqlPool) {
         .await
         .expect("204");
 }
+
+// ---------------------------------------------------------------------------
+// #602 — l'acte 1 ne verrouille que les lignes et les en-têtes du groupe
+// ---------------------------------------------------------------------------
+
+/// Trois écritures en base, statistiques fraîches : l'état où l'optimiseur, laissé
+/// libre, lisait en entier les en-têtes (`EXPLAIN` : `ALL` sur `journal_entries`).
+/// Rend `(a, b, écriture étrangère au groupe)`.
+async fn base_a_trois_ecritures(pool: &MySqlPool, m: &Monde) -> (i64, i64, i64) {
+    let (a, b) = paire(pool, m, (m.fy26, d(2026, 2, 1)), (m.fy26, d(2026, 2, 2))).await;
+    let (autre, _) = ligne(
+        pool,
+        m,
+        m.s.accounts["1000"],
+        m.fy26,
+        d(2026, 2, 3),
+        dec!(7),
+    )
+    .await;
+    sqlx::query("ANALYZE TABLE journal_entries, journal_entry_lines")
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    (a, b, autre)
+}
+
+/// L'en-tête `entry` se verrouille-t-il sans attendre, depuis une autre connexion ?
+async fn en_tete_libre(pool: &MySqlPool, entry: i64) -> bool {
+    let mut autre = pool.begin().await.unwrap();
+    let r = sqlx::query("SELECT id FROM journal_entries WHERE id = ? FOR UPDATE NOWAIT")
+        .bind(entry)
+        .fetch_one(&mut *autre)
+        .await;
+    autre.rollback().await.unwrap();
+    r.is_ok()
+}
+
+async fn en_tete_de(pool: &MySqlPool, line: i64) -> i64 {
+    sqlx::query_scalar("SELECT entry_id FROM journal_entry_lines WHERE id = ?")
+        .bind(line)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn lettering_locks_only_the_headers_of_its_lines(pool: MySqlPool) {
+    let m = monde(&pool).await;
+    let (a, b, autre) = base_a_trois_ecritures(&pool, &m).await;
+    let entete_a = en_tete_de(&pool, a).await;
+
+    let mut tx = pool.begin().await.unwrap();
+    letterings::create_group_in_tx(
+        &mut tx,
+        m.company(),
+        &[a, b],
+        Origin::Manual,
+        Mode::Manual,
+        m.actor(),
+    )
+    .await
+    .expect("lettré");
+    assert!(
+        !en_tete_libre(&pool, entete_a).await,
+        "sonde positive : l'en-tête d'une ligne lettrée est tenu"
+    );
+    assert!(
+        en_tete_libre(&pool, autre).await,
+        "le lettrage verrouille une écriture étrangère au groupe (#602)"
+    );
+    tx.rollback().await.unwrap();
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn dissolution_locks_only_the_headers_of_its_group(pool: MySqlPool) {
+    let m = monde(&pool).await;
+    let (a, b, autre) = base_a_trois_ecritures(&pool, &m).await;
+    let entete_a = en_tete_de(&pool, a).await;
+    let g = lettrer(&pool, &m, &[a, b]).await.expect("lettré");
+
+    let mut tx = pool.begin().await.unwrap();
+    letterings::dissolve_group_in_tx(&mut tx, m.company(), g.key, Mode::Manual, m.actor())
+        .await
+        .expect("délettré");
+    assert!(
+        !en_tete_libre(&pool, entete_a).await,
+        "sonde positive : l'en-tête d'une ligne du groupe est tenu"
+    );
+    assert!(
+        en_tete_libre(&pool, autre).await,
+        "le délettrage verrouille une écriture étrangère au groupe (#602)"
+    );
+    tx.rollback().await.unwrap();
+}
