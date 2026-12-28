@@ -5826,6 +5826,59 @@ mod tests {
         MySqlPool::connect(&url).await.expect("DB connect failed")
     }
 
+    /// Règle de nom du montage : un serveur local, et une base de test — `kesh`,
+    /// `kesh_*` ou celle que crée `#[sqlx::test]` (`_sqlx_test*`).
+    fn est_base_de_test(hote: &str, base: &str) -> bool {
+        matches!(hote, "127.0.0.1" | "localhost" | "::1" | "[::1]")
+            && (base == "kesh" || base.starts_with("kesh_") || base.starts_with("_sqlx_test"))
+    }
+
+    /// Arrête le montage avant son premier `DELETE` si la base ouverte n'est pas une
+    /// base de test : il efface les factures liées et toutes les écritures. ⚠️ Un
+    /// tunnel vers une base réelle nommée `kesh` passerait.
+    async fn refuser_une_autre_base(pool: &MySqlPool) {
+        let base: Option<String> = sqlx::query_scalar("SELECT DATABASE()")
+            .fetch_one(pool)
+            .await
+            .expect("nom de la base ouverte");
+        let base = base.unwrap_or_default();
+        let options = pool.connect_options();
+        let hote = options.get_host();
+        assert!(
+            est_base_de_test(hote, &base),
+            "montage refusé, rien n'est effacé : « {base} » sur « {hote} » n'est pas une base \
+             de test. Ces tests effacent factures et écritures : DATABASE_URL doit viser \
+             127.0.0.1 ou localhost, et une base kesh, kesh_* ou _sqlx_test*."
+        );
+    }
+
+    /// Le montage juge la base ouverte : `information_schema`, toujours lisible et
+    /// sans rien à effacer, est refusée.
+    #[tokio::test]
+    #[should_panic(expected = "montage refusé, rien n'est effacé : « information_schema »")]
+    async fn le_montage_refuse_une_base_qui_n_est_pas_de_test() {
+        let options = (*test_pool().await.connect_options())
+            .clone()
+            .database("information_schema");
+        let pool = MySqlPool::connect_with(options).await.expect("connexion");
+        setup(&pool).await;
+    }
+
+    #[test]
+    fn le_montage_n_admet_que_les_bases_de_test_locales() {
+        for hote in ["127.0.0.1", "localhost", "::1", "[::1]"] {
+            for base in ["kesh", "kesh_e2e", "kesh_ci_nominal", "_sqlx_test_1a2b"] {
+                assert!(est_base_de_test(hote, base), "{base} sur {hote}");
+            }
+            for base in ["", "keshprod", "compta", "autre_kesh", "sqlx_test", "mysql"] {
+                assert!(!est_base_de_test(hote, base), "{base} sur {hote}");
+            }
+        }
+        for hote in ["", "mariadb", "192.0.2.10", "localhost.invalid"] {
+            assert!(!est_base_de_test(hote, "kesh"), "kesh sur {hote}");
+        }
+    }
+
     /// Nettoie les écritures de test puis retourne
     /// `(company_id, fiscal_year_id, admin_user_id, jour)`.
     ///
@@ -5840,11 +5893,33 @@ mod tests {
     /// suivante. Ce module ne lit pas `KESH_TEST_INSTANT` (`kesh-db` reçoit la
     /// date de ses appelants) : sa sûreté de nuit tient à ce seul jour.
     async fn setup(pool: &MySqlPool) -> (i64, i64, i64, NaiveDate) {
+        refuser_une_autre_base(pool).await;
+
         // Récupérer la première company (créée par seed_demo).
         let company_id: i64 = sqlx::query_scalar("SELECT id FROM companies LIMIT 1")
             .fetch_one(pool)
             .await
             .expect("need at least one company in DB for tests (run seed-demo)");
+
+        // KF-039 (#310) : une facture qu'un test en échec laisse liée à son écriture
+        // ferait échouer l'effacement ci-dessous, et tous les tests de ce module. La
+        // société du décor n'a pas de facture ; ses lignes et règlements suivent (CASCADE).
+        // Leur nombre s'écrit, mais ne se voit sur un test vert qu'avec `--no-capture`.
+        // ⚠️ Un avoir ou une facture fournisseur laissés liés, eux, bloquent encore, et le
+        // disent par leur contrainte.
+        let laissees = sqlx::query(
+            "DELETE FROM invoices WHERE company_id = ? AND journal_entry_id IS NOT NULL",
+        )
+        .bind(company_id)
+        .execute(pool)
+        .await
+        .expect("factures liées laissées par un autre test")
+        .rows_affected();
+        if laissees > 0 {
+            eprintln!(
+                "KF-039 : {laissees} facture(s) liée(s) laissée(s) par un autre test, effacée(s)"
+            );
+        }
 
         // Nettoyer les écritures existantes pour éviter les interférences.
         delete_all_by_company(pool, company_id).await.unwrap();
@@ -6084,6 +6159,78 @@ mod tests {
         assert_eq!(created.lines[1].line_order, 2);
         assert_eq!(created.lines[0].debit, dec!(100));
         assert_eq!(created.lines[1].credit, dec!(100));
+    }
+
+    /// KF-039 (#310) : le montage passe sur une facture validée qu'un autre test a laissée.
+    #[tokio::test]
+    async fn le_montage_efface_une_facture_liee_laissee_par_un_autre_test() {
+        let pool = test_pool().await;
+        let (company_id, fy_id, admin_user_id, today) = setup(&pool).await;
+        let (a1, a2) = two_accounts(&pool, company_id).await;
+        let ligne = |account_id, debit, credit| NewJournalEntryLine {
+            account_id,
+            debit,
+            credit,
+            project_id: None,
+            foreign: None,
+            vat: None,
+        };
+        let je = create(
+            &pool,
+            fy_id,
+            Acteur::utilisateur(admin_user_id),
+            mk_entry(
+                company_id,
+                today,
+                vec![ligne(a1, dec!(10), dec!(0)), ligne(a2, dec!(0), dec!(10))],
+            ),
+        )
+        .await
+        .unwrap()
+        .entry
+        .id;
+        let contact_id = sqlx::query(
+            "INSERT INTO contacts (company_id, contact_type, name) VALUES (?, 'Entreprise', 'KF-039')",
+        )
+        .bind(company_id)
+        .execute(&pool)
+        .await
+        .unwrap()
+        .last_insert_id();
+        let invoice_id = sqlx::query(
+            "INSERT INTO invoices (company_id, contact_id, status, date, journal_entry_id) \
+             VALUES (?, ?, 'validated', ?, ?)",
+        )
+        .bind(company_id)
+        .bind(contact_id)
+        .bind(today)
+        .bind(je)
+        .execute(&pool)
+        .await
+        .unwrap()
+        .last_insert_id();
+
+        let montage = tokio::spawn({
+            let pool = pool.clone();
+            async move { setup(&pool).await }
+        })
+        .await;
+
+        // Le ménage d'abord : ce test ne doit pas laisser le résidu qu'il pose.
+        let restait = sqlx::query("DELETE FROM invoices WHERE id = ?")
+            .bind(invoice_id)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .rows_affected();
+        sqlx::query("DELETE FROM contacts WHERE id = ?")
+            .bind(contact_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        delete_all_by_company(&pool, company_id).await.unwrap();
+        assert!(montage.is_ok(), "le montage échoue sur une facture liée");
+        assert_eq!(restait, 0, "le montage a effacé la facture liée");
     }
 
     #[tokio::test]

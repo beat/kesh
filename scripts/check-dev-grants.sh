@@ -50,7 +50,8 @@
 #         vérifiée : un conteneur monté depuis un worktree encore présent, au
 #         fichier identique, passe ; le garde rougit quand l'égalité des droits
 #         est rompue (typiquement après suppression du worktree et redémarrage),
-#         non au moment de la violation. Prévention : issue #699.
+#         non au moment de la violation. Prévention : `create_host_path: false`
+#         au compose, qui fait refuser un dossier disparu (#699).
 #
 # Limites de l'extraction (revue de code P1, écrites plutôt que traitées) : le
 # fichier de droits doit être écrit à la FORME CANONIQUE que rend le serveur
