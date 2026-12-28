@@ -362,10 +362,10 @@ fn periode_de_l_echeancier(
     })
 }
 
-/// Les acomptes de l'année (Story 87-5a, AC-15) : les acomptes saisis
-/// (`source: "recorded"`) dès qu'il y en a un, quelle que soit la périodicité ;
-/// sinon les acomptes légaux d'une année annuelle (`source: "legal"`) ; `None`
-/// s'il n'y a ni l'un ni l'autre — par [`vat_calendar::acomptes_de_l_echeancier`].
+/// Les acomptes de l'année (Story 87-5a, AC-15 ; #2263) : dès qu'un acompte est
+/// saisi, quelle que soit la périodicité, `source: "recorded"`, les acomptes
+/// saisis et les acomptes légaux non saisis ; sinon les seuls acomptes légaux
+/// d'une année annuelle (`source: "legal"`) ; `None` s'il n'y a ni l'un ni l'autre — par [`vat_calendar::acomptes_de_l_echeancier`].
 fn acomptes_servis(
     reglage: Option<&ReglageAnnee>,
     inscriptions: &[Inscription],

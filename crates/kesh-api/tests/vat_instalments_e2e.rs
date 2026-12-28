@@ -1086,6 +1086,16 @@ async fn t26_trop_verse_et_rectificatif(pool: MySqlPool) {
     // période sur le même reste négatif — un remboursement.
     let (s, cal) = get(c, "/api/v1/vat-calendar?year=2026").await;
     assert_eq!(s, 200, "{cal}");
+    // #2263 — un seul acompte saisi : les deux autres acomptes légaux restent.
+    assert_eq!(cal["instalments"]["source"], "recorded", "{cal}");
+    let items = cal["instalments"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 3, "{cal}");
+    assert_eq!(items[0]["instalmentId"], a1);
+    for (rang, echeance) in [(1, "2026-08-30"), (2, "2026-11-30")] {
+        assert_eq!(items[rang]["instalmentId"], Value::Null, "{cal}");
+        assert_eq!(items[rang]["dueDate"], echeance, "{cal}");
+        assert_eq!(items[rang]["status"], "expected", "{cal}");
+    }
     let paiement = &cal["periods"][0]["payment"];
     assert_eq!(paiement["direction"], "refund", "{cal}");
     assert_eq!(

@@ -5065,8 +5065,11 @@ paramètre inconnu est ignoré.
   `null`, `status: "expected"` (un acompte légal n'est
   jamais en retard : Kesh ne sait pas si l'AFC l'a facturé). *Depuis la
   v0.32.0*, dès qu'un acompte est saisi pour l'année — quelle que soit sa périodicité —, `source:
-  "recorded"` et les **seuls** acomptes saisis (`instalmentId`, `amount`, `share: null`,
-  `status` `open`, `paid` ou `overdue` et `interestFrom` jugés sur leur échéance) ; le paiement
+  "recorded"` et les acomptes saisis (`instalmentId`, `amount`, `share: null`,
+  `status` `open`, `paid` ou `overdue` et `interestFrom` jugés sur leur échéance), chacun à la
+  place de l'acompte légal de même `sequence` ; les acomptes légaux non saisis restent dans
+  `items`, sous leur forme ci-dessus *(depuis la prochaine release planifiée ; auparavant, ils
+  en disparaissaient)* ; le paiement
   de la version initiale retenue d'une année annuelle suit le reste à payer (§ « Le décompte
   annuel avec acomptes »).
 - `turnover` : le **chiffre d'affaires approché** de l'année et le seuil de libération
