@@ -309,7 +309,7 @@ describe('wise-labels — une phrase par motif et par écart', () => {
 		expect(wiseToReviewLabel({ code: 'fee_account_missing' })).toContain('compte de frais');
 		// Porté par un paiement groupé (`cardId`) : la phrase du groupe, non celle d'un frais isolé.
 		expect(wiseToReviewLabel({ code: 'fee_account_missing', details: { cardId: 'CARD-1' } })).toBe(
-			'Ce paiement par carte porte un frais, et le compte Wise n’a pas de compte de frais : réglez le compte de frais du compte bancaire, puis rechargez la revue.',
+			'Ce paiement par carte porte un frais, et le compte Wise n’a pas de compte de frais utilisable : réglez le compte de frais du compte bancaire, puis rechargez la revue.',
 		);
 		expect(wiseToReviewLabel({ code: 'fee_account_missing' })).not.toContain('paiement par carte');
 		expect(wiseGapLabel({ code: 'balance_gap', details: { currency: 'CHF', expected: '0.00', found: '1000.00', date: '2020-05-01' } })).toBe(
@@ -339,7 +339,7 @@ describe('wise-labels — refus de l’acceptation', () => {
 			'Une part de ce paiement est déjà rapprochée',
 		);
 		expect(wiseFailedLabel('PROVIDER_PROPOSAL_STALE', { reason: 'fee_account_missing', bankAccountIds: [4] })).toContain(
-			'le compte Wise n’a pas de compte de frais',
+			'le compte Wise n’a pas de compte de frais utilisable',
 		);
 	});
 

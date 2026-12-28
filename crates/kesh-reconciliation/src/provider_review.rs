@@ -786,7 +786,7 @@ pub fn build_review(input: &ReviewInput<'_>, spec: &ProviderSpec) -> Review {
         // déjà comptabilisée ne se montre jamais sous « aucune règle » ou
         // « compte de frais non réglé », qui conseillent d'écrire de nouveau.
         if let Some(entry_id) = input.already_posted.get(&t.id).copied()
-            && writes(spec, *kind)
+            && writes(*kind)
         {
             review.push_to_review(ReviewFinding::already_posted(t, entry_id));
             continue;
@@ -885,19 +885,20 @@ pub fn build_review(input: &ReviewInput<'_>, spec: &ProviderSpec) -> Review {
 }
 
 /// Le genre `kind` **écrit-il** à l'acceptation ? Frais, conversion, retrait,
-/// autre (règle) — sauf un genre que le prestataire admet au **rattachement**
-/// ([`admits_link`] : l'encaissement, et ce qu'il déclare par
-/// [`ProviderSpec::linkable`]) : sa proposition rattache à une écriture déjà
-/// passée, ce que la règle [`REVIEW_ALREADY_POSTED`] ne doit pas empêcher.
-/// Les genres propres ([`ProviderKind::Specific`]) restent au prestataire.
-fn writes(spec: &ProviderSpec, kind: ProviderKind) -> bool {
+/// autre (règle) — y compris un `Other` que le prestataire admet au
+/// rattachement ([`ProviderSpec::linkable`]) : la revue commune ne lui propose
+/// qu'une règle, que l'acceptation refuse s'il est déjà comptabilisé (#1564).
+/// L'encaissement, dont la proposition rattache à une écriture déjà passée,
+/// n'écrit pas. Les genres propres ([`ProviderKind::Specific`]) restent au
+/// prestataire.
+fn writes(kind: ProviderKind) -> bool {
     matches!(
         kind,
         ProviderKind::Fee
             | ProviderKind::Conversion
             | ProviderKind::Withdrawal
             | ProviderKind::Other
-    ) && !admits_link(spec, kind)
+    )
 }
 
 /// La première règle qui correspond à `t`, de contrepartie admise — en CHF ou
@@ -2012,6 +2013,30 @@ mod tests {
             ),
             None
         );
+    }
+
+    /// #1564 — un genre `Other` que le prestataire admet au rattachement
+    /// reçoit quand même une **règle**, qui écrit : déjà comptabilisé, il est à
+    /// examiner, comme l'acceptation le refuse (`rejudge_writing`).
+    #[test]
+    fn s1564_autre_genre_admis_au_rattachement_deja_comptabilise() {
+        let spec = ProviderSpec {
+            linkable: |k| matches!(k, ProviderKind::Other),
+            ..SPEC
+        };
+        let mut f = Fixture::new();
+        let mut achat = typed(tx(3, 10, "-20.00", "USD"), "Express Checkout Payment", "A1");
+        achat.counterparty_name = Some("Hostpoint AG".into());
+        f.pending.push(achat);
+        f.rules.push(rule(1, "hostpoint", 6500));
+        // Témoin : rien de déjà comptabilisé, la règle est proposée.
+        let r = f.review(&spec);
+        assert_eq!(r.proposals.len(), 1);
+        assert_eq!(r.proposals[0].proposal.kind(), "rule");
+        f.posted.insert(3, 903);
+        let r = f.review(&spec);
+        assert!(r.proposals.is_empty(), "{:?}", r.proposals);
+        assert_eq!(codes(&r.to_review), [REVIEW_ALREADY_POSTED]);
     }
 
     /// Correctif « écrite une seule fois » : une transaction déjà

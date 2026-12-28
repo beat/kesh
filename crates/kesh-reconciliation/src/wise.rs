@@ -210,13 +210,42 @@ fn is_wise_id_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_' || c == '-'
 }
 
+/// Ce qui précède le premier chiffre d'un identifiant Wise, séparateur compris
+/// (`TRANSFER-`, `CARD_`) ; l'identifiant entier sans chiffre.
+fn raw_genre(id: &str) -> &str {
+    let end = id.find(|c: char| c.is_ascii_digit()).unwrap_or(id.len());
+    &id[..end]
+}
+
 /// Le **genre** d'un identifiant Wise : ce qui précède son premier chiffre,
 /// sans tiret final (`TRANSFER`, `CARD`, `BALANCE`, `CONVERSION_ORDER`,
-/// `FEE-TRANSFER`…) — la règle du `provider_type` que pose l'import
-/// (`id_prefix` de `kesh_import::wise`). Vide pour un jeton sans chiffre.
+/// `FEE-TRANSFER`…), l'identifiant entier sans chiffre — la règle du
+/// `provider_type` que pose l'import (`id_prefix` de `kesh_import::wise`).
 pub fn key_genre(id: &str) -> &str {
-    let end = id.find(|c: char| c.is_ascii_digit()).unwrap_or(0);
-    id[..end].trim_end_matches('-')
+    raw_genre(id).trim_end_matches('-')
+}
+
+/// Les genres que Kesh connaît, lus au libellé même sans tiret avant le
+/// premier chiffre (`TRANSFER123`, `CARD_123`, #1632).
+const KNOWN_GENRES: [&str; 4] = [
+    "CARD",
+    TRANSFER_PREFIX,
+    CONVERSION_PREFIXES[0],
+    CONVERSION_PREFIXES[1],
+];
+
+/// Le mot `word` (fait de `[A-Za-z0-9_-]`) est-il un identifiant Wise ? Sans
+/// tiret avant le premier chiffre, en majuscules seulement : « Transfer2 » est
+/// un mot, et ne doit pas lever le repli prudent. Voir [`wise_ids_in`].
+fn is_wise_id(word: &str) -> bool {
+    if !word.starts_with(|c: char| c.is_ascii_alphabetic())
+        || !word.contains(|c: char| c.is_ascii_digit())
+    {
+        return false;
+    }
+    let head = raw_genre(word);
+    let genre = head.strip_prefix(FEE_PREFIX).unwrap_or(head);
+    head.ends_with('-') || KNOWN_GENRES.contains(&genre.trim_end_matches('_'))
 }
 
 /// Les identifiants Wise d'un libellé, en forme comparable à la clé d'une
@@ -225,12 +254,25 @@ pub fn key_genre(id: &str) -> &str {
 /// (borné par le début, la fin ou un autre caractère : ` · `, une espace,
 /// une ponctuation), qui commence par une lettre et dont le premier chiffre
 /// suit un tiret (`TRANSFER-70000001`, `FEE-CARD-90000020`,
-/// `CONVERSION_ORDER-90000011`) ; rendu en majuscules (l'import les y met : un
-/// identifiant recopié à la main en minuscules nomme la même transaction) ;
+/// `CONVERSION_ORDER-90000011`) ou, sans tiret, un genre connu
+/// en majuscules ([`KNOWN_GENRES`], avec ou sans `FEE-` : `TRANSFER123`,
+/// `CARD_123`) ; rendu en majuscules (l'import les y met : un identifiant à
+/// tiret recopié à la main en minuscules nomme la même transaction) ;
 /// sans doublon, dans l'ordre du libellé. Ne sont pas des identifiants : une
 /// date (`2020-02-13`), une référence qui commence par un chiffre
-/// (`2020-001`), un IBAN (sans tiret), un mot dont le chiffre ne suit pas un
-/// tiret (`MP3`).
+/// (`2020-001`), un IBAN, un autre mot dont le chiffre ne suit pas un
+/// tiret (`MP3`). **Limite** : un identifiant sans chiffre, ou d'un genre
+/// inconnu sans tiret, ne se distingue pas d'un mot ; sa transaction reste au
+/// repli prudent.
+///
+/// Dans un libellé écrit par l'acceptation ([`entry_label`] : « Wise <compte> ·
+/// <type> · <identifiant> · <contrepartie> »), ce qui suit l'identifiant est
+/// un **nom** : « Transfer-2 GmbH » n'y nomme pas `TRANSFER-2` (#1633). N'y sont
+/// lus qu'un mot déjà en majuscules (« (TRANSFER-9) », ajouté à la main) et un
+/// élément fait d'un seul identifiant (` · card-9`). Un nom en majuscules est
+/// donc encore lu : le doute penche vers la prudence, jamais vers une seconde
+/// écriture.
+/// Tout autre libellé est lu en entier.
 ///
 /// C'est ce qui fait **nommer** une transaction Wise par l'écriture de son
 /// acceptation : [`entry_label`] y écrit son identifiant (« Wise <compte> ·
@@ -238,17 +280,24 @@ pub fn key_genre(id: &str) -> &str {
 /// commune « une transaction de prestataire n'est écrite qu'une fois »
 /// ([`crate::provider_review::first_naming_entry`]).
 pub fn wise_ids_in(text: &str) -> Vec<String> {
+    let whole_id = |e: &str| e.chars().all(is_wise_id_char) && is_wise_id(e);
+    let elements: Vec<&str> = text.split(" · ").collect();
+    // La place de l'identifiant écrit par l'acceptation : après son type.
+    let written = text
+        .starts_with("Wise ")
+        .then(|| {
+            (2..elements.len())
+                .find(|&i| whole_id(elements[i]) && elements[i - 1] == key_genre(elements[i]))
+        })
+        .flatten();
     let mut out: Vec<String> = Vec::new();
-    for word in text.split(|c: char| !is_wise_id_char(c)) {
-        let Some(digit) = word.find(|c: char| c.is_ascii_digit()) else {
-            continue;
-        };
-        let is_id = word.starts_with(|c: char| c.is_ascii_alphabetic())
-            && word[..digit].ends_with('-')
-            && !key_genre(word).is_empty();
-        let id = word.to_ascii_uppercase();
-        if is_id && !out.contains(&id) {
-            out.push(id);
+    for (i, element) in elements.iter().enumerate() {
+        let in_name = written.is_some_and(|w| i > w) && !whole_id(element);
+        for word in element.split(|c: char| !is_wise_id_char(c)) {
+            let id = word.to_ascii_uppercase();
+            if is_wise_id(word) && (!in_name || word == id) && !out.contains(&id) {
+                out.push(id);
+            }
         }
     }
     out
@@ -256,15 +305,17 @@ pub fn wise_ids_in(text: &str) -> Vec<String> {
 
 /// Un identifiant cité dans un libellé fait-il de l'écriture celle d'**une
 /// autre** transaction que `t` ([`crate::provider_review::unnamed_and_free`]) ?
-/// Seulement s'il est du **même genre** que la clé de `t` ([`key_genre`]) :
+/// Seulement s'il est du **même genre** que la clé de `t`, séparateur compris
+/// ([`raw_genre`] : le mot « Transfer2 » ne lève pas la prudence pour un
+/// virement `TRANSFER-…`, #1632) :
 /// une carte (`CARD-…`) citée au libellé d'une écriture de virement ne fait
 /// pas d'elle l'écriture d'un autre virement, et l'écriture reste au repli
 /// prudent. Une transaction sans identifiant : aucun identifiant ne compte (le
 /// repli prudent, jamais une seconde écriture).
 fn same_key_kind(t: &BankTransaction, id: &str) -> bool {
     match match_key(t).map(str::trim).map(str::to_ascii_uppercase) {
-        Some(key) if !key_genre(&key).is_empty() => key_genre(&key) == key_genre(id),
-        _ => false,
+        Some(key) => is_wise_id(&key) && raw_genre(&key) == raw_genre(id),
+        None => false,
     }
 }
 
@@ -521,7 +572,8 @@ pub fn card_groups(pending: &[BankTransaction]) -> Vec<CardGroup<'_>> {
 
 /// Les lignes de frais `FEE-x` dont aucune transaction (en attente ou
 /// rapprochée) du **même** compte bancaire ne porte l'identifiant `x` (AC-6) :
-/// `pending` les lignes revues, `all` toutes les transactions des comptes.
+/// `pending` les lignes revues, `all` les transactions des comptes qui peuvent
+/// être ces origines (les autres sont sans effet).
 pub fn fees_without_origin<'a>(
     pending: &'a [BankTransaction],
     all: &[BankTransaction],
@@ -1108,10 +1160,16 @@ mod tests {
     #[test]
     fn identifiants_d_un_libelle() {
         assert_eq!(
+            wise_ids_in("Virement · TRANSFER-70000001 · Atelier (FEE-CARD-9, conversion_order-12)"),
+            ["TRANSFER-70000001", "FEE-CARD-9", "CONVERSION_ORDER-12"]
+        );
+        // Libellé de l'acceptation complété à la main dans le nom : le mot en
+        // majuscules est lu, celui en minuscules non (#1633).
+        assert_eq!(
             wise_ids_in(
                 "Wise Pro · TRANSFER · TRANSFER-70000001 · Atelier (FEE-CARD-9, conversion_order-12)"
             ),
-            ["TRANSFER-70000001", "FEE-CARD-9", "CONVERSION_ORDER-12"]
+            ["TRANSFER-70000001", "FEE-CARD-9"]
         );
         // Dates, références numériques, IBAN, mots sans tiret avant le
         // chiffre, et doublons : aucun.
@@ -1126,7 +1184,93 @@ mod tests {
         );
         assert_eq!(key_genre("FEE-TRANSFER-4"), "FEE-TRANSFER");
         assert_eq!(key_genre("CONVERSION_ORDER-9"), "CONVERSION_ORDER");
-        assert_eq!(key_genre("TRANSFER"), "");
+        // Sans chiffre : l'identifiant entier, comme le `provider_type` de
+        // l'import (`id_prefix`).
+        assert_eq!(key_genre("TRANSFER"), "TRANSFER");
+    }
+
+    /// #1632 — l'import admet un identifiant sans tiret avant son premier
+    /// chiffre (`CARD_123`, `TRANSFER123`) : l'écriture de son acceptation le
+    /// nomme, pour les genres que Kesh connaît. Un mot de cette forme
+    /// (« Transfer2 ») ne fait pas d'une écriture celle d'un autre virement
+    /// **à tiret**, qui reste au repli prudent.
+    #[test]
+    fn s1632_identifiants_sans_tiret_avant_le_chiffre() {
+        use crate::provider_review::{entry_names, first_naming_entry, names_another};
+        for id in ["TRANSFER123", "CARD_123", "BALANCE7", "CONVERSION_ORDER_9"] {
+            let t = tx(1, 1, id, "-120.00", "CHF");
+            let label = entry_label(EntryKind::Rule, "Pro", &t);
+            assert_eq!(wise_ids_in(&label), [id], "{label}");
+            assert!(entry_names(&SPEC, &t, &label, &[]), "{label}");
+        }
+        let frais = tx(1, 1, "FEE-CARD_123", "-1.20", "CHF");
+        assert_eq!(
+            wise_ids_in(&entry_label(EntryKind::Fee, "Pro", &frais)),
+            ["FEE-CARD_123"]
+        );
+        // Un autre virement de la même forme, de même montant : pas le sien.
+        let autre = tx(2, 1, "TRANSFER124", "-120.00", "CHF");
+        let label = "Wise Pro · TRANSFER · TRANSFER123";
+        assert!(names_another(&SPEC, &autre, label, &[], &[]));
+        assert_eq!(
+            first_naming_entry(&SPEC, &autre, [(901, label)], &[], &[], None),
+            None
+        );
+        // Un virement à tiret : le mot « Transfer2 » n'en nomme pas un autre.
+        let tiret = tx(3, 1, "TRANSFER-70000001", "-120.00", "CHF");
+        let main = "Transfer2 vers la banque";
+        assert!(!names_another(&SPEC, &tiret, main, &[], &[]));
+        assert_eq!(
+            first_naming_entry(&SPEC, &tiret, [(902, main)], &[], &[], None),
+            Some(902)
+        );
+        // Ni un virement sans tiret : la forme sans tiret ne se lit qu'en
+        // majuscules, un simple mot laisse l'écriture au repli prudent.
+        let sans_tiret = tx(4, 1, "TRANSFER123", "-120.00", "CHF");
+        assert!(!names_another(&SPEC, &sans_tiret, main, &[], &[]));
+        assert_eq!(
+            first_naming_entry(&SPEC, &sans_tiret, [(902, main)], &[], &[], None),
+            Some(902)
+        );
+        // Un genre inconnu sans tiret n'est pas lu, ni un mot en minuscules.
+        assert!(wise_ids_in("MP3 CH9300762011623852957 Salle12 card4321 Card_9").is_empty());
+    }
+
+    /// #1633 — le nom de la contrepartie, que l'acceptation écrit après
+    /// l'identifiant, n'est pas lu comme un identifiant ; un identifiant ajouté
+    /// à la suite, seul entre deux séparateurs, l'est ; un libellé écrit à la
+    /// main reste lu en entier.
+    #[test]
+    fn s1633_un_nom_de_contrepartie_n_est_pas_un_identifiant() {
+        use crate::provider_review::{entry_names, first_naming_entry};
+        let un = named(tx(1, 1, "TRANSFER-1", "-120.00", "CHF"), "Transfer-2 GmbH");
+        let deux = tx(2, 1, "TRANSFER-2", "-120.00", "CHF");
+        let label = entry_label(EntryKind::Rule, "Pro", &un);
+        assert_eq!(wise_ids_in(&label), ["TRANSFER-1"], "{label}");
+        assert!(entry_names(&SPEC, &un, &label, &[]));
+        assert!(!entry_names(&SPEC, &deux, &label, &[]));
+        assert_eq!(
+            first_naming_entry(&SPEC, &deux, [(901, label.as_str())], &[], &[], None),
+            None
+        );
+        assert_eq!(
+            wise_ids_in(&format!("{label} · CARD-9")),
+            ["TRANSFER-1", "CARD-9"]
+        );
+        // Ajouté à la main dans l'élément du nom : l'écriture nomme les deux
+        // virements, aucun ne s'écrit une seconde fois.
+        let ajoute = format!("{label} (TRANSFER-9)");
+        let neuf = tx(9, 1, "TRANSFER-9", "-120.00", "CHF");
+        assert_eq!(wise_ids_in(&ajoute), ["TRANSFER-1", "TRANSFER-9"]);
+        assert_eq!(
+            first_naming_entry(&SPEC, &neuf, [(901, ajoute.as_str())], &[], &[], None),
+            Some(901)
+        );
+        assert_eq!(
+            wise_ids_in("Virement TRANSFER-1 · Transfer-2 GmbH"),
+            ["TRANSFER-1", "TRANSFER-2"],
+            "libellé écrit à la main"
+        );
     }
 
     /// Le genre de clé : seul un identifiant du préfixe de la transaction

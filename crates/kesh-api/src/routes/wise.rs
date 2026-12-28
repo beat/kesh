@@ -22,7 +22,8 @@
 //!    `card_group_partly_reconciled` : [`card_group_blocker`] ;
 //!    `fee_account_missing`, le motif commun d'un frais sans compte de frais,
 //!    quand un solde du paiement porte un frais `FEE-CARD` sans compte de
-//!    frais réglé : [`fee_accounts_missing`] ;
+//!    frais réglé, ou dont le compte de frais est inutilisable (#1673) :
+//!    [`fee_accounts_missing`] ;
 //!    `card_group_partly_posted` : une ligne déjà comptabilisée, règle commune
 //!    « écrite une seule fois », la ligne elle-même sous `already_posted`).
 //! 2. **Autre côté déjà passé** (AC-4) — pour un versement Stripe et un
@@ -68,21 +69,19 @@ use std::pin::Pin;
 use axum::extract::{Query, State};
 use axum::{Extension, Json};
 use kesh_db::entities::bank_transaction::BankTransaction;
-use kesh_db::entities::{
-    ForeignAmount, Journal, NewJournalEntry, NewJournalEntryLine, ReconciliationRule,
-};
+use kesh_db::entities::{ForeignAmount, NewJournalEntryLine, ReconciliationRule};
 use kesh_db::errors::{DbError, FxAccountField, FxAccountReason};
 use kesh_db::repositories::bank_accounts::BASE_CURRENCY;
 use kesh_db::repositories::bank_imports::DateCoverage;
+use kesh_db::repositories::reconciliation::MAX_IN_CLAUSE_IDS;
 use kesh_db::repositories::reconciliation_link::{EntryCandidate, find_matched_elsewhere};
 use kesh_db::repositories::{
-    bank_imports, fiscal_years, journal_entries, projects, provider_review as reads,
-    reconciliation_rules,
+    bank_imports, projects, provider_review as reads, reconciliation_rules,
 };
 use kesh_reconciliation::provider_review::{
-    ENTRY_DESCRIPTION_MAX_CHARS, EntryKind, EntrySummary, Proposal, ProviderKind,
-    REVIEW_FEE_ACCOUNT_MISSING, REVIEW_NO_RULE, Review, ReviewFinding, ReviewProposal,
-    TransactionSummary, matching_rule, names_another, payment_date,
+    EntryKind, EntrySummary, Proposal, ProviderKind, REVIEW_FEE_ACCOUNT_MISSING, REVIEW_NO_RULE,
+    Review, ReviewFinding, ReviewProposal, TransactionSummary, matching_rule, names_another,
+    payment_date,
 };
 use kesh_reconciliation::rule_matches;
 use kesh_reconciliation::wise::{
@@ -100,8 +99,8 @@ use super::provider_accept::{
     self, AcceptBodyExtractor, AcceptContext, BatchOutcome, CounterpartyRule, EngineProposal,
     FX_RATE_INVALID_MESSAGE, PROVIDER_PROPOSAL_STALE, ProviderAcceptResponse, ProviderAccepted,
     Refusal, ReviewQuery, ReviewResponse, SameAmountReceivedView, check_counterparty,
-    check_counterparty_account, db_refusal, entry_refusal, failed, mark_reconciled, month_rate,
-    record_rule_applied, rejudge_writing, stale,
+    check_counterparty_account, db_refusal, entry_refusal, failed, judge_counterparty,
+    mark_reconciled, month_rate, post_provider_entry, record_rule_applied, rejudge_writing, stale,
 };
 use super::reconciliation::{
     counterparty_is_bank_ledger_failed_proposal, project_error_to_failed_proposal,
@@ -109,11 +108,6 @@ use super::reconciliation::{
 use crate::AppState;
 use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
-use kesh_db::repositories::vat_lines::avertissement_json;
-
-/// Borne du libellé d'une écriture, en caractères : celle du moteur commun
-/// (revue d'intégration de l'Epic 39, L1 : une seule définition).
-const DESCRIPTION_MAX_CHARS: usize = ENTRY_DESCRIPTION_MAX_CHARS;
 
 // ---------------------------------------------------------------------------
 // Revue
@@ -229,6 +223,25 @@ async fn build_wise_review(
     let grouped: HashSet<i64> = groups.iter().flat_map(|g| g.ids()).collect();
     remove_transactions(&mut review, &grouped);
     let chf_accounts = wise::chf_rule_accounts(&rule_accounts);
+    // #1673 — les soldes dont le compte de frais réglé passerait le contrôle de
+    // l'acceptation : les autres comptent comme sans compte de frais.
+    let mut usable_fee_accounts: HashSet<i64> = HashSet::new();
+    if !groups.is_empty() {
+        for b in &loaded.balances {
+            let (Some(fee), Some(ledger)) = (
+                b.account.provider_settings.fee_account_id,
+                b.account.journal_account_id,
+            ) else {
+                continue;
+            };
+            let account = reads::counterparty_account(&mut **tx, company_id, fee).await?;
+            // Seul compte le verdict : le refus, qui nommerait une transaction,
+            // n'est pas rendu.
+            if judge_counterparty(0, fee, account, ledger, CounterpartyRule::Expense).is_ok() {
+                usable_fee_accounts.insert(b.account.id);
+            }
+        }
+    }
     // Ce que l'écran montre d'une proposition `card_group`, par ligne
     // principale : ses lignes et le montant du marchand (AC-1 de la 39-11d2).
     let mut shown: HashMap<i64, (Vec<TransactionSummary>, String)> = HashMap::new();
@@ -317,6 +330,7 @@ async fn build_wise_review(
                     balances
                         .get(&id)
                         .and_then(|b| b.account.provider_settings.fee_account_id)
+                        .filter(|_| usable_fee_accounts.contains(&id))
                 });
                 if !missing.is_empty() {
                     details["bankAccountIds"] = serde_json::json!(missing);
@@ -455,8 +469,8 @@ async fn build_wise_review(
         .retain(|g| g.code != kesh_reconciliation::provider_review::GAP_SALE_WITHOUT_RECEIPT);
 
     // 3. Écarts propres (AC-6).
-    let all = reads::transactions_of_accounts(&mut **tx, company_id, &own_ids).await?;
-    for t in wise::fees_without_origin(&loaded.pending, &all) {
+    let origins = fee_origins(tx, company_id, &own_ids, &loaded.pending).await?;
+    for t in wise::fees_without_origin(&loaded.pending, &origins) {
         review.push_gap(ReviewFinding::on(wise::GAP_FEE_WITHOUT_ORIGIN, t));
     }
     let fiscal_year = reads::find_fiscal_year(&mut **tx, company_id, query.fiscal_year_id)
@@ -726,9 +740,37 @@ async fn card_group_blocker<'b>(
     )))
 }
 
+/// Les transactions des soldes `own_ids` qui portent l'identifiant d'origine
+/// d'une ligne de frais en attente (`FEE-x` → `x`), quand aucune ligne en
+/// attente du même solde ne le porte déjà ; aucune lecture sinon (#1620). La base
+/// compare sans la casse et lit aussi la référence : la comparaison exacte est
+/// refaite par [`wise::fees_without_origin`].
+async fn fee_origins(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    company_id: i64,
+    own_ids: &[i64],
+    pending: &[BankTransaction],
+) -> Result<Vec<BankTransaction>, DbError> {
+    let mut keys: Vec<String> = wise::fees_without_origin(pending, &[])
+        .into_iter()
+        .filter_map(|t| t.transaction_id.as_deref()?.strip_prefix(wise::FEE_PREFIX))
+        .map(str::to_string)
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    // Chaque clé est liée deux fois, après les comptes.
+    let per_chunk = (MAX_IN_CLAUSE_IDS.saturating_sub(own_ids.len()) / 2).max(1);
+    let mut out = Vec::new();
+    for chunk in keys.chunks(per_chunk) {
+        out.extend(reads::transactions_by_keys(&mut **tx, company_id, own_ids, chunk).await?);
+    }
+    Ok(out)
+}
+
 /// Les soldes d'un paiement groupé qui portent un frais (`FEE-CARD-…`) sans
-/// compte de frais réglé (`fee_account_of`, le réglage du compte bancaire),
-/// triés. Non vide : la revue met le groupe « à examiner » et l'acceptation
+/// compte de frais (`fee_account_of`, le réglage du compte bancaire ; à la
+/// revue, un compte réglé mais refusé par
+/// [`provider_accept::judge_counterparty`] vaut aucun compte), triés. Non vide : la revue met le groupe « à examiner » et l'acceptation
 /// le refuse, sous le motif du moteur commun pour un frais isolé sans compte
 /// de frais ([`REVIEW_FEE_ACCOUNT_MISSING`], `details.bankAccountIds`) ; aucun
 /// compte n'est deviné, le frais n'allant jamais à la perte de change.
@@ -1205,35 +1247,17 @@ async fn accept_card_group(
         provider_accept::codage_de_contrepartie(tx, ctx, primary, &compte, date, choix).await?;
     appliquer_codage(&mut entry_lines, 0, &mut codage, 1)
         .map_err(|r| provider_accept::refus_de_codage(primary, r))?;
-    let description: String = (ctx.spec.entry_label)(EntryKind::Rule, ctx.account, principal)
-        .chars()
-        .take(DESCRIPTION_MAX_CHARS)
-        .collect();
-    let new = NewJournalEntry {
-        company_id: ctx.company_id,
-        entry_date: date,
-        journal: Journal::Banque,
-        description,
-        project_id: rule.default_project_id,
-        lines: entry_lines,
-    };
-    let fiscal_year = fiscal_years::find_open_covering_date(tx, ctx.company_id, date)
-        .await
-        .map_err(|e| db_refusal(primary, e))?;
-    let Some(fiscal_year) = fiscal_year else {
-        return Err(failed(
-            primary,
-            "RECONCILIATION_FISCAL_YEAR_CLOSED",
-            serde_json::json!({ "entryDate": date.to_string() }),
-        ));
-    };
-    // Flux de rapprochement : garde de postabilité désactivée (14-3b, D-A0),
-    // la contrepartie est contrôlée avant.
-    let ecrite = journal_entries::create_in_tx(tx, fiscal_year.id, ctx.acteur, new, false)
-        .await
-        .map_err(|e| entry_refusal(primary, e))?;
-    let entry_id = ecrite.entry.id;
-    codage.avertissements = ecrite.vat_warnings.iter().map(avertissement_json).collect();
+    let entry_id = post_provider_entry(
+        tx,
+        ctx,
+        primary,
+        EntryKind::Rule,
+        principal,
+        rule.default_project_id,
+        entry_lines,
+        Some(&mut codage),
+    )
+    .await?;
     for t in &group.lines {
         mark_reconciled(tx, ctx, t, entry_id)
             .await

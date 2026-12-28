@@ -181,7 +181,7 @@ Ce motif passe avant tous les autres. Kesh refuse aussi l'acceptation, sans rien
     \item PayPal~: «~TXN~» ou «~transaction~», un espace, puis l'identifiant de la transaction, par exemple «~Commande 12 TXN 0TEST00000000012A~». Sans ce mot, ou collé à lui, il n'est pas lu. Pour des frais, mettez l'identifiant du paiement~: Kesh distingue les deux par le montant et le sens. % R049
     \item Stripe~: pour un versement, l'identifiant qui commence par \texttt{po\_}, par exemple «~Versement po\_1Exemple~». Pour une charge ou ses frais, celui qui commence par \texttt{ch\_} ou \texttt{py\_}, par exemple «~Frais ch\_3Exemple~». Respectez les majuscules. Celui qui commence par \texttt{txn\_} n'est pas lu. Les frais d'un versement portent son \texttt{po\_}. Une autre ligne n'en a aucun que Kesh reconnaisse. % R050
     \item Wise~: l'identifiant entier, début compris, par exemple «~Repas CARD-90000001~» ou «~Frais FEE-CARD-90000001~». % R051
-    \item L'acceptation met elle-même cet identifiant au libellé. % R052
+    \item L'acceptation met elle-même cet identifiant au libellé. Pour Wise, dans le nom qu'elle écrit ensuite, seul un mot en majuscules comme \texttt{TRANSFER-9} compte comme un identifiant. % R052
     \item Deux transactions du même montant ne se confondent donc pas~: seule celle que l'écriture nomme est déjà comptabilisée. % R053
 \end{itemize}
 
@@ -572,7 +572,7 @@ Suivez les étapes de la \S\ref{sec:prestataire-revue}. Dans \emph{Genre}, vous 
 {\renewcommand{\keshtitrerefus}{Écart}%
 \begin{keshrefus}
     \emph{Charge sans vente} & aucune écriture ne porte l'identifiant & importez les ventes de la boutique, ou passez la vente. Si elle est déjà passée, voyez la \S\ref{sec:prestataire-une-fois} \\ % R162
-    \emph{Vente sans charge} & une vente porte un identifiant absent de Stripe & importez le rapport manquant, ou corrigez la vente \\ % R163
+    \emph{Vente sans charge} & une vente porte l'identifiant d'une charge absente de Stripe & importez le rapport manquant, ou corrigez la vente \\ % R163
     \emph{Montant ou devise différents} & la vente ne concorde pas. La ligne donne l'attendu et le trouvé & corrigez l'écriture de la vente \\ % R164
     \emph{Vente déjà rattachée à une autre charge} & la vente a été importée deux fois, ou rattachée à la main & contrôlez l'autre rattachement \\ % R165
     «~Versement incomplet~» & les lignes importées ne font pas le montant du versement & importez le rapport complet de ce versement \\ % R166
@@ -745,7 +745,7 @@ Un achat coûte 80.00 CHF. Wise prend 50.00 CHF sur un solde et 32.00 EUR sur l'
 {\renewcommand{\keshtitrerefus}{À examiner}%
 \begin{keshrefus}
     aucune règle ne donne un compte en CHF & Kesh ne connaît pas la charge & créez la règle. La ligne donne le montant \\ % R223
-    un frais sans compte de frais & Kesh n'en devine aucun & réglez le compte de frais du solde, puis rechargez la page \\ % R224
+    un frais sans compte de frais utilisable & le compte manque, est archivé, n'est pas postable ou n'est pas de charge. Kesh n'en devine aucun & réglez le compte de frais du solde, puis rechargez la page \\ % R224
     une ligne du paiement peut manquer & le relevé d'un solde ne couvre pas cette date & importez-le, ou traitez les lignes à la main \\ % R225
     une part est déjà rapprochée & le paiement aurait deux écritures & annulez ce rapprochement (\S\ref{sec:prestataire-annuler}), ou finissez à la main \\ % R226
     une ligne est déjà comptabilisée & une écriture la porte & rattachez-la. Voyez ce que l'écriture couvre avant de traiter les autres lignes \\ % R227
