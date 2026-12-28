@@ -78,7 +78,7 @@ Le refus conseillait « Créez plutôt un compte voisin » pour un sous-compte q
 ## Essais joués
 
 - **Rouge**, sans les correctifs : écran, 12 échecs sur 332 (sept fichiers) ; Rust, 3 échecs sur 3. Le conseil du solde de départ (`bank-accounts-page`), ajouté ensuite, n'a pas été vu rouge.
-- **Vert** : Rust, 98 sur 98 (les refus de compte et `textes_coherents`) ; écran, 6526 passed (6526) (288 passed (288) fichiers).
+- **Vert** : Rust, 98 sur 98 (les refus de compte et `textes_coherents`) ; écran, 6526 sur 6526 (288 fichiers).
 - `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert. `sitesTotal` 6769 → 6757, clés du domaine fournisseur 636 → 634.
 - **Non joués** : E2E (une attente de `reconciliation-split.spec.ts` adaptée), clippy, gate complet.
 
