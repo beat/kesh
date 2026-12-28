@@ -1085,6 +1085,12 @@
 							</div>
 						</dd>
 					{/if}
+					<!-- #952 : le texte de l'adresse ne porte pas le pays, enregistré à part. -->
+					{#if data.company.addressStructured?.country}
+						<dd data-testid="settings-company-address-country">
+							{msg('field-country', 'Pays')} : {data.company.addressStructured.country}
+						</dd>
+					{/if}
 					{#if data.company.addressCountryKnown === false}
 						<dd class="mt-1 text-xs text-warning" data-testid="settings-company-address-country-unknown">
 							{msg(

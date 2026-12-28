@@ -577,6 +577,14 @@ describe('page Paramètres — adresse de la société (Story 33-5)', () => {
 		});
 	}
 
+	it('le pays se lit sous l’adresse (#952)', async () => {
+		connecter('Consultation');
+		fetchCompanyCurrentMock.mockResolvedValue(societe({ addressCountryKnown: true }));
+		const { findByTestId } = render(Page);
+		expect((await findByTestId('settings-company-address-country')).textContent?.trim()).toBe('Pays : SU');
+		authState.clearSession({ broadcast: false });
+	});
+
 	it("l'avis suit le jugement du serveur, et rien d'autre", async () => {
 		connecter('Admin');
 		fetchCompanyCurrentMock.mockResolvedValue(societe({ addressCountryKnown: true }));
