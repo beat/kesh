@@ -4,7 +4,7 @@
 //
 // Le nom du fichier n'est pas `+page.test.ts` : SvelteKit réserve le préfixe `+`.
 
-import { onTestFinished, beforeEach, describe, expect, it, vi } from 'vitest';
+import { onTestFinished, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import type {
@@ -32,6 +32,7 @@ const m = vi.hoisted(() => ({
 	getGeneralLedger: vi.fn(),
 	getAgedReceivables: vi.fn(),
 	getProjectExpenses: vi.fn(),
+	getProjectReturn: vi.fn(),
 	downloadReport: vi.fn(async () => {}),
 	downloadProjectReport: vi.fn(async () => {}),
 	downloadGeneralLedger: vi.fn(async () => {}),
@@ -77,6 +78,7 @@ vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
 		getGeneralLedger: m.getGeneralLedger,
 		getAgedReceivables: m.getAgedReceivables,
 		getProjectExpenses: m.getProjectExpenses,
+		getProjectReturn: m.getProjectReturn,
 		downloadReport: m.downloadReport,
 		downloadProjectReport: m.downloadProjectReport,
 		downloadGeneralLedger: m.downloadGeneralLedger,
@@ -2553,5 +2555,176 @@ describe('#1728 — *Réessayer* après un chargement en échec', () => {
 		await pause();
 		expect(r.getByRole('alert')).toBeTruthy();
 		expect(bouton(r)).toBeNull();
+	});
+});
+
+describe('#1729 — le rapport par compte analytique dans l’adresse', () => {
+	const K5 = 'project=5&mode=fiscal_year&fy=2&from=2026-01-01&to=2026-12-31';
+	beforeEach(() => {
+		m.listProjects.mockResolvedValue([
+			{ id: 5, code: 'P5', name: 'Projet 5', parentId: null },
+			{ id: 6, code: 'P6', name: 'Projet 6', parentId: null },
+		]);
+		m.getProjectExpenses.mockImplementation(async (q: { projectId: number; mode: string }) => ({
+			reportType: 'project-expenses',
+			project: { id: q.projectId, code: `P${q.projectId}`, name: 'Projet' },
+			mode: q.mode,
+			periodLabel: '2026',
+			sections: [],
+			grandTotal: '0',
+		}));
+		m.getProjectReturn.mockImplementation(async () => {
+			throw new Error('non servi');
+		});
+	});
+	afterEach(() => void m.listProjects.mockResolvedValue([]));
+	const compte = (r: R) => r.getByTestId('project-report-project') as HTMLSelectElement;
+	const mode = (r: R) => r.getByTestId('project-report-mode') as HTMLSelectElement;
+	const choisir = (r: R, id: string) => fireEvent.change(compte(r), { target: { value: id } });
+	const generer = async (r: R) => {
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await pause();
+	};
+
+	it('*Générer* écrit compte, mode et période, sans entrée ; un choix seul n’écrit rien', async () => {
+		const r = await monter('/reports?tab=project-expenses');
+		await choisir(r, '5');
+		expect(rechercheCourante()).toBe('tab=project-expenses');
+		await generer(r);
+		expect(rechercheCourante()).toBe(`tab=project-expenses&${K5}`);
+		expect(historique.entrees).toHaveLength(1);
+		expect(appels(m.getProjectExpenses)).toBe(1);
+	});
+
+	it('adresse copiée ou rechargée : le compte, le mode, la période et le rapport, sans clic', async () => {
+		const r = await monter('/reports?tab=project-expenses&project=6&mode=fiscal_year&fy=1&from=2025-02-01&to=2025-03-31');
+		expect(m.getProjectExpenses.mock.calls).toHaveLength(1);
+		expect(m.getProjectExpenses.mock.calls[0][0]).toEqual({
+			projectId: 6, mode: 'fiscal_year', fiscalYearId: 1, periodStart: '2025-02-01', periodEnd: '2025-03-31',
+		});
+		expect(compte(r).value).toBe('6');
+		expect(mode(r).value).toBe('fiscal_year');
+		expect(du(r).value).toBe('2025-02-01');
+		expect(r.getByTestId('project-expenses-view')).toBeTruthy();
+		expect(m.goto).not.toHaveBeenCalled();
+	});
+
+	it('mode cumulé : aucune période dans l’adresse, celle des champs reste', async () => {
+		const r = await monter('/reports?tab=project-expenses&project=5&mode=cumulative');
+		expect(m.getProjectExpenses.mock.calls[0][0]).toMatchObject({ projectId: 5, mode: 'cumulative' });
+		expect(mode(r).value).toBe('cumulative');
+		expect(rechercheCourante()).toBe('tab=project-expenses&project=5&mode=cumulative');
+		await fireEvent.click(onglet(r, 'Bilan'));
+		await pause();
+		expect(m.getBalanceSheet.mock.calls[0][0]).toMatchObject({ periodStart: '2026-01-01', periodEnd: '2026-12-31' });
+	});
+
+	it('*Retour* vers le rapport affiché : sans requête ; après un autre compte : redemandé', async () => {
+		const r = await monter('/reports?tab=project-expenses');
+		await choisir(r, '5');
+		await generer(r);
+		await fireEvent.click(onglet(r, 'Bilan'));
+		await pause();
+		retour();
+		await pause();
+		expect(appels(m.getProjectExpenses)).toBe(1);
+		expect(r.getByTestId('project-expenses-view')).toBeTruthy();
+		// une adresse d'un autre compte, puis Retour
+		naviguer('/reports?tab=project-expenses&project=6&mode=cumulative');
+		await pause();
+		expect(compte(r).value).toBe('6');
+		retour();
+		await pause();
+		expect(compte(r).value).toBe('5');
+		expect(mode(r).value).toBe('fiscal_year');
+		expect(m.getProjectExpenses.mock.calls.map((c) => (c[0] as { projectId: number }).projectId)).toEqual([5, 6, 5]);
+	});
+
+	it('un autre compte, un autre mode ou un autre exercice : le rapport part, l’adresse redevient celle de l’onglet', async () => {
+		const r = await monter('/reports?tab=project-expenses');
+		for (const geste of [
+			() => choisir(r, '6'),
+			() => fireEvent.change(mode(r), { target: { value: 'cumulative' } }),
+			() => fireEvent.change(r.getByRole('combobox', { name: 'Exercice' }), { target: { value: '1' } }),
+		]) {
+			await fireEvent.change(mode(r), { target: { value: 'fiscal_year' } });
+			await choisir(r, '5');
+			await generer(r);
+			expect(rechercheCourante()).toContain('&project=5&mode=fiscal_year');
+			await geste();
+			await tick();
+			expect(r.queryByTestId('project-expenses-view')).toBeNull();
+			expect(rechercheCourante()).toBe('tab=project-expenses');
+		}
+		expect(historique.entrees).toHaveLength(1);
+	});
+
+	it('d’autres dates du même exercice, sans *Générer* : le rapport et son adresse restent', async () => {
+		const r = await monter(`/reports?tab=project-expenses&${K5}`);
+		await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
+		await fireEvent.keyDown(au(r), { key: 'Enter' });
+		await pause();
+		expect(r.getByTestId('project-expenses-view')).toBeTruthy();
+		expect(rechercheCourante()).toBe(`tab=project-expenses&${K5}`);
+		expect(appels(m.getProjectExpenses)).toBe(1);
+		await generer(r);
+		expect(rechercheCourante()).toContain('&to=2026-06-30');
+	});
+
+	it('la réponse d’un compte quitté ne s’affiche pas sous le suivant (19-6a)', async () => {
+		const repondre = suspendre(m.getProjectExpenses, () => ({
+			reportType: 'project-expenses', project: { id: 5, code: 'P5', name: 'Projet' }, mode: 'fiscal_year',
+			periodLabel: '2026', sections: [], grandTotal: '0',
+		}));
+		const r = await monter('/reports?tab=project-expenses');
+		await choisir(r, '5');
+		await generer(r);
+		await choisir(r, '6');
+		repondre();
+		await pause();
+		expect(r.queryByTestId('project-expenses-view')).toBeNull();
+		expect(r.queryByTestId('report-loading')).toBeNull();
+		expect(rechercheCourante()).toBe('tab=project-expenses');
+	});
+
+	it('parti sur un autre onglet pendant la demande, puis revenu : l’adresse du rapport en vol', async () => {
+		const r = await monter('/reports');
+		await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
+		await choisir(r, '5');
+		const repondre = suspendre(m.getProjectExpenses, () => ({
+			reportType: 'project-expenses', project: { id: 5, code: 'P5', name: 'Projet' }, mode: 'fiscal_year',
+			periodLabel: '2026', sections: [], grandTotal: '0',
+		}));
+		await generer(r);
+		await fireEvent.click(onglet(r, 'Bilan'));
+		await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
+		repondre();
+		await pause();
+		expect(r.getByTestId('project-expenses-view')).toBeTruthy();
+		expect(rechercheCourante()).toBe(`tab=project-expenses&${K5}`);
+	});
+
+	it.each([
+		'tab=project-expenses&project=5',
+		'tab=project-expenses&project=5&mode=fiscal_year',
+	])('adresse incomplète (%s) : aucun champ touché, aucune requête', async (s) => {
+		const r = await monter(`/reports?${s}`);
+		expect(appels(m.getProjectExpenses)).toBe(0);
+		expect(compte(r).selectedIndex).toBe(0);
+		expect(rechercheCourante()).toBe(s);
+	});
+
+	it('en échec : l’adresse garde la demande, *Réessayer* la relance ; l’autre onglet a son propre rapport', async () => {
+		m.getProjectExpenses.mockImplementationOnce(() => Promise.reject(new Error('réseau')));
+		const r = await monter(`/reports?tab=project-expenses&${K5}`);
+		expect(rechercheCourante()).toBe(`tab=project-expenses&${K5}`);
+		await fireEvent.click(r.getByTestId('reports-retry'));
+		await pause();
+		expect(r.getByTestId('project-expenses-view')).toBeTruthy();
+		await fireEvent.click(onglet(r, 'Rendement par compte analytique'));
+		await pause();
+		expect(rechercheCourante()).toBe('tab=project-return');
+		expect(compte(r).value).toBe('5');
+		expect(appels(m.getProjectReturn)).toBe(0);
 	});
 });

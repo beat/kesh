@@ -4,7 +4,7 @@
  * onglet classique déduite de l'URL, l'exercice qui contient une date). Aucun état, aucun `goto` : la
  * page appelle ces fonctions, et seulement elle.
  *
- * **Ordre canonique** : `tab`, `fy`, `accountId`, `from`, `to`, `includeZero`, puis, sur les onglets
+ * **Ordre canonique** : `tab`, `project` et `mode` (rapports par compte analytique, #1729), `fy`, `accountId`, `from`, `to`, `includeZero`, puis, sur les onglets
  * groupés (Story 55-1b), la présentation `view`, `level`, `subtotals`, `open`, `closed`, et, en dernier,
  * l'écriture surlignée `entryId` du grand livre d'un compte (Story 56-1, D2) ; forme de
  * `URLSearchParams.toString()` (la virgule des listes s'écrit `%2C`, la lecture accepte aussi la virgule brute). Pour le grand livre, il rend exactement la sortie historique de
@@ -15,7 +15,7 @@ import { estDateStockable } from '$lib/shared/utils/date-filtre';
 import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 import { parsePositiveSafeInt } from '$lib/shared/navigation/positive-int';
 import { GROUPED_REPORTS, groupingFromParams, type GroupedReport } from './reports-grouping';
-import type { GroupingParams } from './reports.types';
+import type { GroupingParams, ProjectReportMode, ProjectReportType } from './reports.types';
 
 /**
  * Les huit onglets de la page des Rapports, dans l'ordre de l'écran (Story 83-6 : l'onglet TVA est retiré, le
@@ -64,6 +64,11 @@ export function isClassicTab(tab: TabId): tab is ClassicTab {
 	return CLASSIC.includes(tab);
 }
 
+/** Vrai pour un rapport par compte analytique. */
+export function isProjectReport(tab: TabId): tab is ProjectReportType {
+	return tab === 'project-expenses' || tab === 'project-return';
+}
+
 /** Ce que les règles lisent d'un exercice. */
 export type ExerciceBornes = Pick<FiscalYearResponse, 'id' | 'name' | 'startDate' | 'endDate'>;
 
@@ -79,9 +84,13 @@ export function exerciceDe(
 export interface ReportUrlParams {
 	/** L'onglet, `null` s'il manque ou est inconnu. */
 	tab: TabId | null;
-	/** L'exercice (onglets classiques), un identifiant connu ; `null` sinon. */
+	/** #1729 — le compte analytique d'un rapport par compte analytique ; `null` sinon. */
+	project: number | null;
+	/** #1729 — son mode ; `null` s'il manque, s'il est inconnu, ou sans `project`. */
+	mode: ProjectReportMode | null;
+	/** L'exercice (onglets classiques, rapports par compte analytique en mode *Exercice*), un identifiant connu ; `null` sinon. */
 	fy: number | null;
-	/** Les dates (onglets classiques et grand livre), `estDateStockable` ; `null` sinon. */
+	/** Les dates (mêmes onglets, et grand livre), `estDateStockable` ; `null` sinon. */
 	from: string | null;
 	to: string | null;
 	/** Le compte du grand livre ; `null` sinon. */
@@ -115,9 +124,12 @@ export function parseReportUrl(
 ): ReportUrlParams {
 	const raw = search.get('tab');
 	const tab = isTabId(raw) ? raw : null;
-	const datee = tab !== null && (isClassicTab(tab) || tab === 'general-ledger');
+	const project = tab !== null && isProjectReport(tab) ? entier(search.get('project')) : null;
+	const mode = project !== null ? modeOf(search.get('mode')) : null;
 	const ledger = tab === 'general-ledger';
-	const fy = tab !== null && isClassicTab(tab) ? entier(search.get('fy')) : null;
+	const unExercice = tab !== null && (isClassicTab(tab) || mode === 'fiscal_year');
+	const datee = unExercice || ledger;
+	const fy = unExercice ? entier(search.get('fy')) : null;
 	const rawFrom = search.get('from');
 	const rawTo = search.get('to');
 	const from = datee && estDateStockable(rawFrom) ? rawFrom : null;
@@ -125,6 +137,8 @@ export function parseReportUrl(
 	const accountId = ledger ? entier(search.get('accountId')) : null;
 	return {
 		tab,
+		project,
+		mode,
 		fy: fy !== null && fiscalYearIds.includes(fy) ? fy : null,
 		from,
 		to,
@@ -134,6 +148,11 @@ export function parseReportUrl(
 		// Story 56-1 (AC-1) — `get` rend la première valeur d'un paramètre répété.
 		entryId: accountId !== null && from !== null && to !== null ? entier(search.get('entryId')) : null,
 	};
+}
+
+/** Le mode d'un rapport par compte analytique, ou `null`. */
+function modeOf(value: string | null): ProjectReportMode | null {
+	return value === 'fiscal_year' || value === 'cumulative' ? value : null;
 }
 
 /** La présentation d'une adresse (règles de `reports-grouping.ts`, aucune copie ici). */
@@ -160,7 +179,10 @@ function idList(ids: readonly number[]): string {
  */
 export function buildReportSearch(p: Partial<ReportUrlParams> & { tab: TabId }): string {
 	const qs = new URLSearchParams({ tab: p.tab });
-	const classic = isClassicTab(p.tab);
+	const project = isProjectReport(p.tab) && p.project != null;
+	if (project) qs.set('project', String(p.project));
+	if (project && p.mode != null) qs.set('mode', p.mode);
+	const classic = isClassicTab(p.tab) || (project && p.mode === 'fiscal_year');
 	const ledger = p.tab === 'general-ledger';
 	if (classic && p.fy != null) qs.set('fy', String(p.fy));
 	if (ledger && p.accountId != null) qs.set('accountId', String(p.accountId));
@@ -220,7 +242,7 @@ export interface ClassicPeriod {
 }
 
 /**
- * La période d'un onglet classique d'après l'URL (AC-15) : les dates décident ; une date absente prend
+ * La période d'un onglet classique, ou d'un rapport par compte analytique, d'après l'URL (AC-15) : les dates décident ; une date absente prend
  * la borne de `fy` ; sans date ni `fy` valide, `null` (aucun champ n'est modifié). Un `fy` qui contredit
  * les dates est remplacé par l'exercice des dates.
  */

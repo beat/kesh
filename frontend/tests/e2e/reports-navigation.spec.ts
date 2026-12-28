@@ -270,6 +270,40 @@ test('#1728 — chargement en échec : *Réessayer* refait la demande, l’adres
 	await expect(page.locator('#reports-tab-balance-sheet')).toBeFocused();
 });
 
+test('#1729 — rapport par compte analytique : adresse écrite par *Générer*, rouverte au rechargement et par Retour', async ({ page }) => {
+	await login(page);
+	const ctx = await authedApiContext(page);
+	let id: number;
+	try {
+		const code = `NAV${String(Date.now()).slice(-7)}`;
+		const res = await ctx.post('/api/v1/projects', { data: { parentId: null, code, name: 'Compte analytique de navigation', description: null, startDate: null, endDate: null } });
+		expect(res.ok(), `compte analytique : ${res.status()}`).toBeTruthy();
+		id = (await res.json()).id;
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+	await page.goto('/reports?tab=project-expenses');
+	await page.getByTestId('project-report-project').selectOption(String(id));
+	await expect(page).toHaveURL(/\?tab=project-expenses$/);
+	await page.getByTestId('project-report-generate').click();
+	await expect(page).toHaveURL(new RegExp(`tab=project-expenses&project=${id}&mode=fiscal_year&fy=\\d+&from=`));
+	await expect(page.getByTestId('project-expenses-view')).toBeVisible();
+
+	const adresse = page.url();
+	await page.reload();
+	await expect(page.getByTestId('project-expenses-view')).toBeVisible();
+	await expect(page.getByTestId('project-report-project')).toHaveValue(String(id));
+	expect(page.url()).toBe(adresse);
+
+	await page.locator('#reports-tab-balance-sheet').click();
+	await expect(page.getByTestId('report-period-heading')).toBeVisible();
+	const requetes = compter(page);
+	await page.goBack();
+	await expect(page).toHaveURL(adresse);
+	await expect(page.getByTestId('project-expenses-view')).toBeVisible();
+	expect(requetes['project-expenses'] ?? 0).toBe(0);
+});
+
 test('AC-10 — un clic d’onglet garde le défilement ; axe à zéro violation', async ({ page }) => {
 	// Hauteur 300 : la page doit rester assez haute pour défiler de 120 px avant ET après le clic.
 	// Avec le menu en accordéon (66-2), la barre latérale ne tient plus la page à plus de 1000 px
