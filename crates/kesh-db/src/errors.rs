@@ -74,6 +74,11 @@ pub enum FxAccountReason {
     Missing,
     /// Identifiant posé alors que la société reste mono-devise.
     Unexpected,
+    /// Comptes propres donnés à la **création** d'un compte sans devise, dans
+    /// une société multi-devises (#1281). Même code d'API que
+    /// [`Self::Unexpected`] (`unexpected`) : seul le message diffère, celui du
+    /// mode mono-devise y serait faux.
+    UnexpectedOnCreate,
     /// Compte introuvable ou d'une autre société (non distingués, anti-IDOR).
     Unknown,
     /// Compte archivé.
@@ -96,7 +101,7 @@ impl FxAccountReason {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Missing => "missing",
-            Self::Unexpected => "unexpected",
+            Self::Unexpected | Self::UnexpectedOnCreate => "unexpected",
             Self::Unknown => "unknown",
             Self::Archived => "archived",
             Self::NotPostable => "notPostable",
@@ -108,6 +113,8 @@ impl FxAccountReason {
 
     /// La liste close, dans l'ordre où les gardes d'un compte sont jugées
     /// (après `missing` et `unexpected`, qui portent sur la forme du corps).
+    /// [`Self::UnexpectedOnCreate`] n'y figure pas : elle partage le code
+    /// `unexpected`.
     pub const ALL: [Self; 8] = [
         Self::Missing,
         Self::Unexpected,

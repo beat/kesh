@@ -406,6 +406,15 @@ pub async fn create_in_tx(
         }
     }
 
+    // #1281 : dans une société multi-devises, le refus parle du compte sans
+    // devise, non du mode mono-devise.
+    if new.own_fx_accounts.is_some() && new.currency.is_none() && state.multi_currency_enabled {
+        return Err(DbError::FxAccountInvalid {
+            field: FxAccountField::Gain,
+            reason: FxAccountReason::UnexpectedOnCreate,
+            holder_account_id: None,
+        });
+    }
     check_own_fx_accounts_in_tx(
         tx,
         new.company_id,

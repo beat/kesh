@@ -1368,6 +1368,7 @@ error-fx-account-subject-transit = Il conto di conversione
 error-fx-account-missing = { $subject } è obbligatorio in modalità multivaluta.
 error-fx-account-unexpected = { $subject } si designa solo in modalità multivaluta.
 error-fx-account-unexpected-own = { $subject } proprio si designa solo su un conto in valuta estera: rimuovete insieme la valuta e i conti propri.
+error-fx-account-unexpected-create = { $subject } proprio si designa solo su un conto in valuta estera: date una valuta al conto, o rimuovete i suoi conti propri.
 error-fx-account-unknown = { $subject } è introvabile o non appartiene a questa società.
 error-fx-account-archived = { $subject } è archiviato.
 error-fx-account-not-postable = { $subject } non è imputabile.

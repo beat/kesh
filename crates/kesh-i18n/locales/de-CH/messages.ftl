@@ -1368,6 +1368,7 @@ error-fx-account-subject-transit = Das Umrechnungskonto
 error-fx-account-missing = { $subject } ist in der Mehrwährungsbuchhaltung erforderlich.
 error-fx-account-unexpected = { $subject } wird nur in der Mehrwährungsbuchhaltung festgelegt.
 error-fx-account-unexpected-own = { $subject } als eigenes Konto wird nur bei einem Fremdwährungskonto festgelegt: Entfernen Sie die Währung und die eigenen Konten gemeinsam.
+error-fx-account-unexpected-create = { $subject } als eigenes Konto wird nur bei einem Fremdwährungskonto festgelegt: Geben Sie dem Konto eine Währung, oder entfernen Sie seine eigenen Konten.
 error-fx-account-unknown = { $subject } wurde nicht gefunden oder gehört nicht zu diesem Unternehmen.
 error-fx-account-archived = { $subject } ist archiviert.
 error-fx-account-not-postable = { $subject } ist nicht bebuchbar.

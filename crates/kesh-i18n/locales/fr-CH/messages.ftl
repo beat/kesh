@@ -1445,6 +1445,7 @@ error-fx-account-subject-transit = Le compte de conversion
 error-fx-account-missing = { $subject } est obligatoire en mode multi-devises.
 error-fx-account-unexpected = { $subject } ne se désigne qu’en mode multi-devises.
 error-fx-account-unexpected-own = { $subject } propre ne se désigne que sur un compte en devise : retirez la devise et les comptes propres ensemble.
+error-fx-account-unexpected-create = { $subject } propre ne se désigne que sur un compte en devise : donnez une devise au compte, ou retirez ses comptes propres.
 error-fx-account-unknown = { $subject } est introuvable ou n’appartient pas à cette société.
 error-fx-account-archived = { $subject } est archivé.
 error-fx-account-not-postable = { $subject } n’est pas imputable.

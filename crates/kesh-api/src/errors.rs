@@ -3651,6 +3651,13 @@ fn fx_account_invalid_response(
                 "{subject} propre ne se désigne que sur un compte en devise : retirez la devise et les comptes propres ensemble."
             ),
         ),
+        // #1281 : la création n'a pas de détenteur à nommer.
+        FxAccountReason::UnexpectedOnCreate => (
+            "error-fx-account-unexpected-create",
+            format!(
+                "{subject} propre ne se désigne que sur un compte en devise : donnez une devise au compte, ou retirez ses comptes propres."
+            ),
+        ),
         FxAccountReason::Unexpected => (
             "error-fx-account-unexpected",
             format!("{subject} ne se désigne qu’en mode multi-devises."),

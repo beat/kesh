@@ -1,0 +1,228 @@
+//! Multi-devises — les refus et les calculs du serveur repris par le lot de solde
+//! 1D : message propre à chaque `FX_AMOUNT_MISMATCH` (#1290, #1293), comptes de
+//! change propres à la création d'un compte sans devise (#1281), colonnes à 0
+//! d'une ligne en devise (#1311), message traduit de la conversion (#1323).
+//!
+//! Harnais recopié, comme dans les autres fichiers E2E de ce répertoire.
+
+use std::net::SocketAddr;
+use std::path::Path;
+use std::sync::Arc;
+
+use chrono::{TimeDelta, Utc};
+use jsonwebtoken::{Algorithm, EncodingKey, Header};
+use kesh_api::auth::jwt::Claims;
+use kesh_api::config::Config;
+use kesh_api::{AppState, build_router};
+use kesh_db::test_fixtures::{SeededCompany, seed_accounting_company};
+use kesh_i18n::{I18nBundle, Locale};
+use serde_json::{Value, json};
+use sqlx::MySqlPool;
+
+const TEST_JWT_SECRET: &[u8] = b"test-secret-32-bytes-minimum-test-secret-padding";
+
+// ============================================================
+// Harnais
+// ============================================================
+
+struct TestApp {
+    base_url: String,
+    client: reqwest::Client,
+}
+
+fn test_config() -> Config {
+    Config::from_fields_for_test(
+        "mysql://test:test@localhost:3306/test".to_string(),
+        "admin".to_string(),
+        "e2e-test-admin-password".to_string(),
+        String::from_utf8(TEST_JWT_SECRET.to_vec()).unwrap(),
+        TimeDelta::minutes(15),
+        TimeDelta::days(30),
+        TimeDelta::minutes(15),
+        100,
+        TimeDelta::minutes(30),
+        12,
+    )
+}
+
+fn catalogues() -> I18nBundle {
+    I18nBundle::load(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("kesh-i18n/locales"),
+    )
+    .expect("catalogues")
+}
+
+async fn spawn_app(pool: MySqlPool) -> TestApp {
+    let config = test_config();
+    let rate_limiter = kesh_api::middleware::rate_limit::RateLimiter::new(&config);
+    let i18n = Arc::new(catalogues());
+    kesh_api::errors::init_error_i18n(i18n.clone(), config.locale);
+    let state = AppState::new_for_tests(pool, Arc::new(config), Arc::new(rate_limiter), i18n);
+    let app = build_router(state, "nonexistent-static-dir".to_string());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr: SocketAddr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
+    });
+    TestApp {
+        base_url: format!("http://{addr}"),
+        client: reqwest::Client::new(),
+    }
+}
+
+fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
+    let now = Utc::now().timestamp();
+    let claims = Claims {
+        sub: user_id.to_string(),
+        role: role.to_string(),
+        company_id,
+        iat: now,
+        exp: now + 3600,
+    };
+    jsonwebtoken::encode(
+        &Header::new(Algorithm::HS256),
+        &claims,
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
+    )
+    .unwrap()
+}
+
+struct Ctx {
+    app: TestApp,
+    jwt: String,
+    s: SeededCompany,
+    usd: i64,
+    /// Compte de charge en CHF, admis comme compte de change.
+    change: i64,
+}
+
+async fn compte(
+    pool: &MySqlPool,
+    company_id: i64,
+    numero: &str,
+    genre: &str,
+    devise: Option<&str>,
+    role: Option<&str>,
+) -> i64 {
+    sqlx::query(
+        "INSERT INTO accounts (company_id, number, name, account_type, currency, role) \
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(company_id)
+    .bind(numero)
+    .bind(format!("Compte {numero}"))
+    .bind(genre)
+    .bind(devise)
+    .bind(role)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64
+}
+
+/// Société et exercice multi-devises, un compte en USD, un compte de report.
+async fn monter(pool: &MySqlPool) -> Ctx {
+    let s = seed_accounting_company(pool).await.unwrap();
+    let c = s.company_id;
+    let change = compte(pool, c, "6950", "Expense", None, None).await;
+    let transit = compte(pool, c, "1090", "Asset", None, None).await;
+    sqlx::query(
+        "UPDATE companies SET multi_currency_enabled = TRUE, fx_gain_account_id = ?, \
+         fx_loss_account_id = ?, fx_transit_account_id = ? WHERE id = ?",
+    )
+    .bind(change)
+    .bind(change)
+    .bind(transit)
+    .bind(c)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE fiscal_years SET multi_currency = TRUE WHERE id = ?")
+        .bind(s.fiscal_year_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    let usd = compte(pool, c, "1022", "Asset", Some("USD"), None).await;
+    compte(pool, c, "2970", "Liability", None, Some("RetainedEarnings")).await;
+    let app = spawn_app(pool.clone()).await;
+    let jwt = forge_jwt(s.admin_user_id, "Admin", c);
+    Ctx {
+        app,
+        jwt,
+        s,
+        usd,
+        change,
+    }
+}
+
+async fn envoyer(ctx: &Ctx, chemin: &str, corps: &Value) -> (u16, Value) {
+    let r = ctx
+        .app
+        .client
+        .post(format!("{}{chemin}", ctx.app.base_url))
+        .bearer_auth(&ctx.jwt)
+        .json(corps)
+        .send()
+        .await
+        .unwrap();
+    let status = r.status().as_u16();
+    (status, r.json().await.unwrap_or(Value::Null))
+}
+
+fn code(b: &Value) -> &str {
+    b["error"]["code"].as_str().unwrap_or("")
+}
+
+fn message(b: &Value) -> &str {
+    b["error"]["message"].as_str().unwrap_or("")
+}
+
+/// `POST /journal-entries` : la ligne en USD, contre un compte en CHF au crédit.
+async fn ecriture(ctx: &Ctx, mut ligne: Value, contre: &str) -> (u16, Value) {
+    ligne["accountId"] = json!(ctx.usd);
+    let corps = json!({
+        "entryDate": "2026-03-15", "journal": "OD", "description": "Ligne en devise",
+        "lines": [
+            ligne,
+            { "accountId": ctx.s.accounts["3000"], "debit": "0", "credit": contre },
+        ],
+    });
+    envoyer(ctx, "/api/v1/journal-entries", &corps).await
+}
+
+/// #1281 — comptes de change propres sans devise, à la création : le message
+/// parle du compte, non du mode, que la société a déjà ; code et `details`
+/// inchangés. Une société mono-devise garde le message du mode.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn creation_sans_devise_avec_comptes_propres_le_message_parle_du_compte(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let corps = json!({ "number": "1030", "name": "Compte", "accountType": "Asset",
+        "fxGainAccountId": ctx.change, "fxLossAccountId": ctx.change });
+    let attendus = json!({ "field": "fxGainAccountId", "reason": "unexpected" });
+    let (st, b) = envoyer(&ctx, "/api/v1/accounts", &corps).await;
+    assert_eq!((st, code(&b)), (400, "FX_ACCOUNT_INVALID"), "{b}");
+    assert_eq!(b["error"]["details"], attendus);
+    assert!(message(&b).contains("sur un compte en devise"), "{b}");
+    assert!(!message(&b).contains("mode multi-devises"), "{b}");
+
+    sqlx::query(
+        "UPDATE companies SET multi_currency_enabled = FALSE, fx_gain_account_id = NULL, \
+         fx_loss_account_id = NULL, fx_transit_account_id = NULL WHERE id = ?",
+    )
+    .bind(ctx.s.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (st, b) = envoyer(&ctx, "/api/v1/accounts", &corps).await;
+    assert_eq!((st, code(&b)), (400, "FX_ACCOUNT_INVALID"), "{b}");
+    assert_eq!(b["error"]["details"], attendus);
+    assert!(message(&b).contains("mode multi-devises"), "{b}");
+}

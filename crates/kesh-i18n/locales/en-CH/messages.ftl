@@ -1368,6 +1368,7 @@ error-fx-account-subject-transit = The conversion account
 error-fx-account-missing = { $subject } is required in multi-currency mode.
 error-fx-account-unexpected = { $subject } can only be set in multi-currency mode.
 error-fx-account-unexpected-own = { $subject } of its own can only be set on a foreign-currency account: remove the currency and the own accounts together.
+error-fx-account-unexpected-create = { $subject } of its own can only be set on a foreign-currency account: give the account a currency, or remove its own accounts.
 error-fx-account-unknown = { $subject } cannot be found or does not belong to this company.
 error-fx-account-archived = { $subject } is archived.
 error-fx-account-not-postable = { $subject } is not postable.
