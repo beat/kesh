@@ -20,6 +20,7 @@ use crate::dates_recues::{borner, borner_opt};
 use crate::errors::AppError;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
+use crate::routes::onboarding::company_update_of;
 
 /// Réponse JSON pour la company courante + comptes bancaires.
 #[derive(Debug, Serialize)]
@@ -124,6 +125,51 @@ pub struct UpdateCompanyEmailRequest {
     pub version: i32,
 }
 
+/// L'enregistrement des cinq gestes de *Paramètres* sur la société (#1522) :
+/// `update_in_tx` à la version reçue, puis la trace `company.updated`, dans la
+/// même transaction. `update_in_tx` remplace la ligne entière : `changes` part de
+/// [`company_update_of`], qui reporte à l'identique ce que la route ne change pas.
+///
+/// `before` et `after` ne portent **que** les champs de la route (25-1b, AC 4, 8,
+/// 9) : complets, ils diraient quinze champs changés quand un seul a bougé. Une
+/// clé absente vaut `null` et efface ; la trace est alors la seule à le dire.
+async fn save_company(
+    state: &AppState,
+    current_user: &CurrentUser,
+    company: &Company,
+    version: i32,
+    changes: CompanyUpdate,
+    before: serde_json::Value,
+    after: fn(&Company) -> serde_json::Value,
+) -> Result<Json<CompanyJson>, AppError> {
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(|e| AppError::Database(map_db_error(e)))?;
+    let updated = companies::update_in_tx(&mut tx, company.id, version, changes).await?;
+    // Le dépôt court-circuite le no-op sans incrémenter `version` (KF-004).
+    if updated.version != company.version {
+        audit_log::insert_in_tx(
+            &mut tx,
+            // `::user` est sûr : les cinq routes sont dans `admin_routes`, seul
+            // bloc porteur de `require_not_pat`.
+            NewAuditLogEntry::user(
+                current_user.user_id,
+                "company.updated",
+                "company",
+                company.id,
+                Some(serde_json::json!({ "before": before, "after": after(&updated) })),
+            ),
+        )
+        .await?;
+    }
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Database(map_db_error(e)))?;
+    Ok(Json(CompanyJson::from(updated)))
+}
+
 /// PUT /api/v1/companies/current/email — met à jour l'e-mail de contact de
 /// la société (Admin-only, Story 20-3b1). Endpoint dédié minimal : il
 /// n'existe aucune route générique d'update company (seul l'onboarding
@@ -162,60 +208,19 @@ pub async fn update_company_email(
     };
 
     let changes = CompanyUpdate {
-        name: company.name.clone(),
-        first_name: company.first_name.clone(),
-        last_name: company.last_name.clone(),
-        address_structured: company.structured_address(),
-        ide_number: company.ide_number.clone(),
-        org_type: company.org_type,
-        accounting_language: company.accounting_language,
-        instance_language: company.instance_language,
         email,
-        // Story 16-3a (#151) — report à l'identique : cette route ne change
-        // QUE l'e-mail, et `companies::update` est un full-replace. Omettre ces
-        // deux lignes effacerait silencieusement le téléphone et le site web à
-        // chaque modification d'e-mail.
-        phone: company.phone.clone(),
-        website: company.website.clone(),
+        ..company_update_of(&company)
     };
-
-    // Story 25-1b (AC 4, 8, 9) — `details_json` ne porte QUE les champs que cette
-    // route touche : `companies::update` est un full-replace et les handlers
-    // reconstruisent tous les champs depuis l'état courant, si bien qu'un
-    // `{before, after}` complet dirait que quinze champs ont changé quand un seul
-    // a bougé.
-    //
-    // ⚠️ C'est ici que la trace vaut le plus : une clé absente vaut `null` et
-    // EFFACE. Un effacement par omission ne laissait aucune trace.
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Database(map_db_error(e)))?;
-    let updated = companies::update_in_tx(&mut tx, company.id, req.version, changes).await?;
-    // AC 8 — le repository court-circuite le no-op sans incrémenter `version`.
-    if updated.version != company.version {
-        audit_log::insert_in_tx(
-            &mut tx,
-            // `::user` est sûr : la route est dans `admin_routes`, seul bloc
-            // porteur de `require_not_pat`.
-            NewAuditLogEntry::user(
-                current_user.user_id,
-                "company.updated",
-                "company",
-                company.id,
-                Some(serde_json::json!({
-                    "before": { "email": company.email },
-                    "after": { "email": updated.email },
-                })),
-            ),
-        )
-        .await?;
-    }
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Database(map_db_error(e)))?;
-    Ok(Json(CompanyJson::from(updated)))
+    save_company(
+        &state,
+        &current_user,
+        &company,
+        req.version,
+        changes,
+        serde_json::json!({ "email": company.email }),
+        |c| serde_json::json!({ "email": c.email }),
+    )
+    .await
 }
 
 /// Longueurs maximales — alignées sur le schéma (`VARCHAR(50)` / `VARCHAR(255)`),
@@ -300,57 +305,20 @@ pub async fn update_company_contact_details(
     )?;
 
     let changes = CompanyUpdate {
-        name: company.name.clone(),
-        first_name: company.first_name.clone(),
-        last_name: company.last_name.clone(),
-        address_structured: company.structured_address(),
-        ide_number: company.ide_number.clone(),
-        org_type: company.org_type,
-        accounting_language: company.accounting_language,
-        instance_language: company.instance_language,
-        // Reporté à l'identique — cette route ne touche PAS l'e-mail.
-        email: company.email.clone(),
         phone,
         website,
+        ..company_update_of(&company)
     };
-
-    // Story 25-1b (AC 4, 8, 9) — `details_json` ne porte QUE les champs que cette
-    // route touche : `companies::update` est un full-replace et les handlers
-    // reconstruisent tous les champs depuis l'état courant, si bien qu'un
-    // `{before, after}` complet dirait que quinze champs ont changé quand un seul
-    // a bougé.
-    //
-    // ⚠️ C'est ici que la trace vaut le plus : une clé absente vaut `null` et
-    // EFFACE. Un effacement par omission ne laissait aucune trace.
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Database(map_db_error(e)))?;
-    let updated = companies::update_in_tx(&mut tx, company.id, req.version, changes).await?;
-    // AC 8 — le repository court-circuite le no-op sans incrémenter `version`.
-    if updated.version != company.version {
-        audit_log::insert_in_tx(
-            &mut tx,
-            // `::user` est sûr : la route est dans `admin_routes`, seul bloc
-            // porteur de `require_not_pat`.
-            NewAuditLogEntry::user(
-                current_user.user_id,
-                "company.updated",
-                "company",
-                company.id,
-                Some(serde_json::json!({
-                    "before": { "phone": company.phone, "website": company.website },
-                    "after": { "phone": updated.phone, "website": updated.website },
-                })),
-            ),
-        )
-        .await?;
-    }
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Database(map_db_error(e)))?;
-    Ok(Json(CompanyJson::from(updated)))
+    save_company(
+        &state,
+        &current_user,
+        &company,
+        req.version,
+        changes,
+        serde_json::json!({ "phone": company.phone, "website": company.website }),
+        |c| serde_json::json!({ "phone": c.phone, "website": c.website }),
+    )
+    .await
 }
 
 /// Payload de `PUT /api/v1/companies/current/address` (Story 33-5, #909).
@@ -382,60 +350,32 @@ pub async fn update_company_address(
     let address = req.address.validate_required_for_qr()?;
 
     let changes = CompanyUpdate {
-        name: company.name.clone(),
-        first_name: company.first_name.clone(),
-        last_name: company.last_name.clone(),
         address_structured: address,
-        ide_number: company.ide_number.clone(),
-        org_type: company.org_type,
-        accounting_language: company.accounting_language,
-        instance_language: company.instance_language,
-        // Reportés à l'identique : `update_in_tx` est un full-replace.
-        email: company.email.clone(),
-        phone: company.phone.clone(),
-        website: company.website.clone(),
+        ..company_update_of(&company)
     };
-
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Database(map_db_error(e)))?;
-    let updated = companies::update_in_tx(&mut tx, company.id, req.version, changes).await?;
-    // Le repository court-circuite le no-op sans incrémenter `version` (KF-004).
-    if updated.version != company.version {
-        // Les cinq composants (25-1b, AC 4, 8, 9) ; plus l'ancien texte quand ils ne
-        // le redonnent pas : c'est le cas d'une société d'avant les composants, dont
-        // la route écrase la seule source de l'adresse.
-        let mut before = serde_json::json!(crate::address_input::StructuredAddressInput::from(
-            &company.structured_address()
-        ));
-        if company.address != company.structured_address().combined() {
-            before["address"] = serde_json::json!(company.address);
-        }
-        audit_log::insert_in_tx(
-            &mut tx,
-            // `::user` est sûr : la route est dans `admin_routes`, seul bloc
-            // porteur de `require_not_pat`.
-            NewAuditLogEntry::user(
-                current_user.user_id,
-                "company.updated",
-                "company",
-                company.id,
-                Some(serde_json::json!({
-                    "before": before,
-                    "after": crate::address_input::StructuredAddressInput::from(
-                        &updated.structured_address()
-                    ),
-                })),
-            ),
-        )
-        .await?;
+    // Les cinq composants (25-1b, AC 4, 8, 9) ; plus l'ancien texte quand ils ne
+    // le redonnent pas : c'est le cas d'une société d'avant les composants, dont
+    // la route écrase la seule source de l'adresse.
+    let mut before = serde_json::json!(crate::address_input::StructuredAddressInput::from(
+        &company.structured_address()
+    ));
+    if company.address != company.structured_address().combined() {
+        before["address"] = serde_json::json!(company.address);
     }
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Database(map_db_error(e)))?;
-    Ok(Json(CompanyJson::from(updated)))
+    save_company(
+        &state,
+        &current_user,
+        &company,
+        req.version,
+        changes,
+        before,
+        |c| {
+            serde_json::json!(crate::address_input::StructuredAddressInput::from(
+                &c.structured_address()
+            ))
+        },
+    )
+    .await
 }
 
 /// Payload de `PUT /api/v1/companies/current/currency-settings` (Story 37-1,
@@ -559,48 +499,18 @@ pub async fn update_company_name(
 
     let changes = CompanyUpdate {
         name,
-        first_name: company.first_name.clone(),
-        last_name: company.last_name.clone(),
-        address_structured: company.structured_address(),
-        ide_number: company.ide_number.clone(),
-        org_type: company.org_type,
-        accounting_language: company.accounting_language,
-        instance_language: company.instance_language,
-        // Reportés à l'identique : `update_in_tx` est un full-replace.
-        email: company.email.clone(),
-        phone: company.phone.clone(),
-        website: company.website.clone(),
+        ..company_update_of(&company)
     };
-
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Database(map_db_error(e)))?;
-    let updated = companies::update_in_tx(&mut tx, company.id, req.version, changes).await?;
-    // Le repository court-circuite le no-op sans incrémenter `version` (KF-004).
-    if updated.version != company.version {
-        audit_log::insert_in_tx(
-            &mut tx,
-            // `::user` est sûr : la route est dans `admin_routes`, seul bloc
-            // porteur de `require_not_pat`.
-            NewAuditLogEntry::user(
-                current_user.user_id,
-                "company.updated",
-                "company",
-                company.id,
-                Some(serde_json::json!({
-                    "before": { "name": company.name },
-                    "after": { "name": updated.name },
-                })),
-            ),
-        )
-        .await?;
-    }
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Database(map_db_error(e)))?;
-    Ok(Json(CompanyJson::from(updated)))
+    save_company(
+        &state,
+        &current_user,
+        &company,
+        req.version,
+        changes,
+        serde_json::json!({ "name": company.name }),
+        |c| serde_json::json!({ "name": c.name }),
+    )
+    .await
 }
 
 /// Payload de `PUT /api/v1/companies/current/ide` (Story 96-6, #1959).
@@ -654,49 +564,19 @@ pub async fn update_company_ide(
     let company = get_company_for(&current_user, &state.pool).await?;
 
     let changes = CompanyUpdate {
-        name: company.name.clone(),
-        first_name: company.first_name.clone(),
-        last_name: company.last_name.clone(),
-        address_structured: company.structured_address(),
         ide_number,
-        org_type: company.org_type,
-        accounting_language: company.accounting_language,
-        instance_language: company.instance_language,
-        // Reportés à l'identique : `update_in_tx` est un full-replace.
-        email: company.email.clone(),
-        phone: company.phone.clone(),
-        website: company.website.clone(),
+        ..company_update_of(&company)
     };
-
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Database(map_db_error(e)))?;
-    let updated = companies::update_in_tx(&mut tx, company.id, req.version, changes).await?;
-    // Le repository court-circuite le no-op sans incrémenter `version` (KF-004).
-    if updated.version != company.version {
-        audit_log::insert_in_tx(
-            &mut tx,
-            // `::user` est sûr : la route est dans `admin_routes`, seul bloc
-            // porteur de `require_not_pat`.
-            NewAuditLogEntry::user(
-                current_user.user_id,
-                "company.updated",
-                "company",
-                company.id,
-                Some(serde_json::json!({
-                    "before": { "ide_number": company.ide_number },
-                    "after": { "ide_number": updated.ide_number },
-                })),
-            ),
-        )
-        .await?;
-    }
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Database(map_db_error(e)))?;
-    Ok(Json(CompanyJson::from(updated)))
+    save_company(
+        &state,
+        &current_user,
+        &company,
+        req.version,
+        changes,
+        serde_json::json!({ "ide_number": company.ide_number }),
+        |c| serde_json::json!({ "ide_number": c.ide_number }),
+    )
+    .await
 }
 
 #[derive(Debug, Serialize)]
