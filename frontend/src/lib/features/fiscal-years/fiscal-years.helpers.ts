@@ -115,3 +115,15 @@ export function outOfOrderState(fiscalYears: FiscalYearResponse[]): OutOfOrderSt
 export function pointsToVerify(checks: ClosingChecksResponse): ClosingCheck[] {
 	return checks.checks.filter((c) => c.status === 'attention');
 }
+
+/**
+ * L'exercice proposé par défaut : celui qui contient `today` (`AAAA-MM-JJ`), sinon le dernier
+ * terminé, sinon le prochain ; `null` sans exercice. La règle de l'accueil (`default_fiscal_year`,
+ * `kesh-report`), qui, elle, n'affiche rien quand aucun exercice n'a commencé (#995).
+ */
+export function defaultFiscalYearId(years: readonly FiscalYearResponse[], today: string): number | null {
+	const current = years.find((y) => y.startDate <= today && today <= y.endDate);
+	if (current) return current.id;
+	const sorted = [...years].sort((a, b) => b.startDate.localeCompare(a.startDate));
+	return (sorted.find((y) => y.endDate < today) ?? sorted.at(-1))?.id ?? null;
+}

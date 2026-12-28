@@ -52,6 +52,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-error';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { defaultFiscalYearId } from '$lib/features/fiscal-years/fiscal-years.helpers';
 	import { todayInZurich } from '$lib/shared/utils/local-date';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { listBankAccounts, type BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
@@ -74,7 +75,6 @@
 	import { chunkProposals } from './provider-review.api';
 	import { alreadyPostedEntryId, bankAccountsLinkLabel } from './provider-labels';
 	import {
-		defaultFiscalYearId,
 		findingDate,
 		importErrorCode,
 		importErrorConcernsAccounts,

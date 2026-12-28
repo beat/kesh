@@ -257,7 +257,12 @@ test('AC-5 — valeurs invalides : ignorées, adresse normalisée sans entrée, 
 
 test('#1728 — chargement en échec : *Réessayer* refait la demande, l’adresse reste', async ({ page }) => {
 	await login(page);
-	await page.route('**/api/v1/reports/balance-sheet?**', (r) => r.abort(), { times: 1 });
+	// Un 500, non une coupure : le client rejoue seul un GET coupé, l'erreur ne paraîtrait qu'après ses délais.
+	await page.route(
+		'**/api/v1/reports/balance-sheet?**',
+		(r) => r.fulfill({ status: 500, json: { error: { code: 'INTERNAL_ERROR', message: 'Erreur interne' } } }),
+		{ times: 1 },
+	);
 	await page.goto('/reports');
 	const reessayer = page.getByTestId('reports-retry');
 	await expect(reessayer).toBeVisible();

@@ -15,7 +15,7 @@
 	import { todayInZurich } from '$lib/shared/utils/local-date';
 	import { Button } from '$lib/components/ui/button';
 	import { Notice } from '$lib/components/ui/notice';
-	import { defaultFiscalYearId } from '$lib/features/provider/provider-review';
+	import { defaultFiscalYearId } from '$lib/features/fiscal-years/fiscal-years.helpers';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import ReportSelector from '$lib/features/reports/ReportSelector.svelte';
 	import BalanceSheetView from '$lib/features/reports/BalanceSheetView.svelte';
@@ -112,7 +112,7 @@
 	let { data }: { data: PageData } = $props();
 
 	// Story 55-1a (D15, AC-15) — les dates sont toujours remplies : à l'ouverture, les bornes de l'exercice
-	// en cours, sinon du plus récent (#995, la règle des liens de compte, 56-1) ; l'exercice
+	// en cours, sinon du dernier terminé (#995, la règle des liens de compte, 56-1) ; l'exercice
 	// (`selectedFiscalYearId`) est DÉDUIT des dates (`etatDuMenu`), et garde sa dernière valeur quand
 	// elles sortent d'un exercice (« Plusieurs », « Hors exercice »).
 	const premierExercice = untrack(() => {
@@ -168,6 +168,10 @@
 	let ledgerTarget = $state<{ key: string; entryId: number } | null>(null);
 	// fx-filtre-comptes : exempté — rapports (consultation, comptes en devise compris).
 	let accounts = $state<AccountResponse[]>([]);
+	/** Le libellé d'un compte analytique dans le menu, « (archivé) » s'il l'est, comme au grand livre. */
+	function projectLabel(p: ProjectResponse): string {
+		return `${p.code} — ${p.name}${p.archived ? ` (${i18nMsg('reports-ledger-archived', 'archivé')})` : ''}`;
+	}
 	// Export CSV réservé Comptable+ (D24) — inutile d'afficher un bouton qui prendra 403.
 	const canManage = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
@@ -177,7 +181,8 @@
 		activeTab === 'project-return' ? projectReturn !== null : projectExpenses !== null,
 	);
 	$effect(() => {
-		listProjects()
+		// Archivés compris (#1729) : une adresse peut en désigner un, et son historique reste lisible.
+		listProjects(true)
 			.then((p) => (projects = p))
 			.catch(() => (projects = []));
 	});
@@ -506,12 +511,15 @@
 
 	/**
 	 * #1729 — l'adresse d'un rapport par compte analytique vidé (autre compte, mode ou exercice) redevient
-	 * celle de l'onglet seul ; un rapport encore affiché ou demandé garde la sienne.
+	 * celle de l'onglet seul ; un rapport encore affiché ou demandé garde la sienne. Le message d'une
+	 * demande en échec que les champs ne désignent plus s'efface avec son adresse.
 	 */
 	function dropProjectUrl(): void {
 		if (!isProjectReport(activeTab) || lastHandledKey === fieldsKey(activeTab)) return;
 		const key = urlForTab(activeTab);
-		if (key !== lastHandledKey) writeUrl(key, true);
+		if (key === lastHandledKey) return;
+		errorMsg = null;
+		writeUrl(key, true);
 	}
 
 	/** Remet l'état du menu d'accord avec les dates ; l'exercice suit (AC-15). */
@@ -1874,9 +1882,9 @@
 						>
 							<option value={null}>{i18nMsg('reports-project-selector-placeholder', '— Choisir un compte analytique')}</option>
 							{#each projects.filter((p) => p.parentId === null) as root (root.id)}
-								<option value={root.id}>{root.code} — {root.name}</option>
+								<option value={root.id}>{projectLabel(root)}</option>
 								{#each projects.filter((c) => c.parentId === root.id) as child (child.id)}
-									<option value={child.id}>&nbsp;&nbsp;↳ {child.code} — {child.name}</option>
+									<option value={child.id}>&nbsp;&nbsp;↳ {projectLabel(child)}</option>
 								{/each}
 							{/each}
 						</select>

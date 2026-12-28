@@ -2457,7 +2457,9 @@ describe('#995 — l’exercice en cours à l’ouverture', () => {
 
 	it.each([
 		['un exercice futur déjà créé : celui du jour', '2026-06-15', [FY27, FY26, FY25], '2026-01-01', '2026-12-31'],
-		['le jour hors de tout exercice : le plus récent', '2028-02-01', [FY27, FY26, FY25], '2027-01-01', '2027-12-31'],
+		['le jour entre deux exercices : le dernier terminé, non le suivant', '2026-06-15', [FY27, FY25], '2025-01-01', '2025-12-31'],
+		['aucun exercice commencé : le prochain', '2024-06-15', [FY27, FY26], '2026-01-01', '2026-12-31'],
+		['tous terminés : le dernier', '2028-02-01', [FY27, FY26, FY25], '2027-01-01', '2027-12-31'],
 	])('%s', async (_nom, jour, exercices, debut, fin) => {
 		const r = await ouvrir(jour, exercices);
 		expect(m.getBalanceSheet.mock.calls[0][0]).toMatchObject({ periodStart: debut, periodEnd: fin });
@@ -2669,6 +2671,42 @@ describe('#1729 — le rapport par compte analytique dans l’adresse', () => {
 		expect(appels(m.getProjectExpenses)).toBe(1);
 		await generer(r);
 		expect(rechercheCourante()).toContain('&to=2026-06-30');
+	});
+
+	it('dates en échec, puis celles du rapport affiché, Entrée : message et bouton effacés', async () => {
+		const r = await monter(`/reports?tab=project-expenses&${K5}`);
+		m.getProjectExpenses.mockImplementationOnce(() => Promise.reject(new Error('réseau')));
+		await fireEvent.input(au(r), { target: { value: '2026-06-30' } });
+		await generer(r);
+		expect(r.getByTestId('reports-retry')).toBeTruthy();
+		await fireEvent.input(au(r), { target: { value: '2026-12-31' } });
+		await fireEvent.keyDown(au(r), { key: 'Enter' });
+		await pause();
+		expect(r.queryByTestId('reports-error')).toBeNull();
+		expect(r.getByTestId('project-expenses-view')).toBeTruthy();
+		expect(rechercheCourante()).toBe(`tab=project-expenses&${K5}`);
+	});
+
+	it('échec, puis un autre exercice : le message part avec la demande', async () => {
+		m.getProjectExpenses.mockImplementationOnce(() => Promise.reject(new Error('réseau')));
+		const r = await monter(`/reports?tab=project-expenses&${K5}`);
+		expect(r.getByTestId('reports-error')).toBeTruthy();
+		await fireEvent.change(r.getByRole('combobox', { name: 'Exercice' }), { target: { value: '1' } });
+		await pause();
+		expect(r.queryByTestId('reports-error')).toBeNull();
+		expect(rechercheCourante()).toBe('tab=project-expenses');
+	});
+
+	it('compte archivé : lu, marqué, choisi par son adresse', async () => {
+		m.listProjects.mockImplementation(async (archives?: boolean) => [
+			{ id: 5, code: 'P5', name: 'Projet 5', parentId: null, archived: false },
+			...(archives ? [{ id: 8, code: 'P8', name: 'Ancien', parentId: 5, archived: true }] : []),
+		]);
+		const r = await monter('/reports?tab=project-expenses&project=8&mode=cumulative');
+		expect(compte(r).value).toBe('8');
+		expect(compte(r).selectedOptions[0].textContent).toContain('P8 — Ancien (archivé)');
+		expect([...compte(r).options].filter((o) => o.textContent?.includes('archivé'))).toHaveLength(1);
+		expect(r.getByTestId('project-expenses-view')).toBeTruthy();
 	});
 
 	it('la réponse d’un compte quitté ne s’affiche pas sous le suivant (19-6a)', async () => {

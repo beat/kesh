@@ -495,6 +495,8 @@ describe('page Paramètres — adresse de la société (Story 33-5)', () => {
 		const country = getByTestId('settings-company-address-country-input') as HTMLInputElement;
 		expect(country.value).toBe('SU');
 		await fireEvent.input(country, { target: { value: 'CH' } });
+		// #992 : U+FEFF, que le serveur garde, ne part pas avec l'adresse.
+		await fireEvent.input(postal, { target: { value: '\ufeff1000 ' } });
 		await fireEvent.click(getByTestId('settings-company-address-save'));
 
 		await vi.waitFor(() => expect(updateCompanyAddressMock).toHaveBeenCalledTimes(1));

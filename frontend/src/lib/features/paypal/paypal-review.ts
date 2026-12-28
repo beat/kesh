@@ -5,7 +5,8 @@
  */
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
-import { defaultFiscalYearId, selectedInDateOrder } from '$lib/features/provider/provider-review';
+import { defaultFiscalYearId } from '$lib/features/fiscal-years/fiscal-years.helpers';
+import { selectedInDateOrder } from '$lib/features/provider/provider-review';
 import { accountNumberName } from '$lib/features/provider/provider-labels';
 import { bodyVatCodeId } from '$lib/features/provider/vat-proposal';
 import type { PaypalAcceptProposal, PaypalProposal } from './paypal.types';

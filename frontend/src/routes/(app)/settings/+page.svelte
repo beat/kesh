@@ -715,7 +715,13 @@
 		const seq = nextSeq();
 		try {
 			const updated = await updateCompanyAddress({
-				address: { ...addressForm },
+				address: {
+					street: normalizeCompanyValue(addressForm.street),
+					building: normalizeCompanyValue(addressForm.building),
+					postalCode: normalizeCompanyValue(addressForm.postalCode),
+					city: normalizeCompanyValue(addressForm.city),
+					country: normalizeCompanyValue(addressForm.country),
+				},
 				version: addressVersion,
 			});
 			closeAddressEdit();

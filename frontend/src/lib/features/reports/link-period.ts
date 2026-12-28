@@ -17,7 +17,7 @@
 import { authState } from '$lib/app/stores/auth.svelte';
 import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
 import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
-import { defaultFiscalYearId } from '$lib/features/provider/provider-review';
+import { defaultFiscalYearId } from '$lib/features/fiscal-years/fiscal-years.helpers';
 
 /** La référence d'une période, telle que la passe la page hôte (`AccountLink`, propriété `at`). */
 export type LinkPeriodAt = { fiscalYearId: number } | { date: string } | { today: true };
@@ -36,7 +36,7 @@ export const LINK_PERIOD_CACHE_MS = 60_000;
 
 /**
  * Les bornes de l'exercice désigné par `ref`, ou `null`.
- * - `{ today }` : l'exercice qui contient le jour, sinon le plus récent (`defaultFiscalYearId`) ; `null`
+ * - `{ today }` : l'exercice qui contient le jour, sinon le dernier terminé (`defaultFiscalYearId`) ; `null`
  *   seulement si la liste est vide ;
  * - `{ fiscalYearId }` : `null` si l'identifiant est inconnu ;
  * - `{ date }` : `null` si aucun exercice ne contient la date.
