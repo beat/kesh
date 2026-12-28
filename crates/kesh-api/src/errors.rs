@@ -10643,11 +10643,10 @@ impl IntoResponse for AppError {
                 // message nomme les deux montants, au centime.
                 DbError::InvoiceBelowMinimum { total, minimum } => {
                     let money = |d: rust_decimal::Decimal| {
-                        d.round_dp_with_strategy(
-                            2,
-                            rust_decimal::RoundingStrategy::MidpointAwayFromZero,
-                        )
-                        .to_string()
+                        kesh_core::types::Money::new(d)
+                            .round_to_centimes()
+                            .amount()
+                            .to_string()
                     };
                     let fallback = format!(
                         "Le total de cette facture, CHF {}, est inférieur au montant minimum fixé dans Administration → Facturation, CHF {}.",

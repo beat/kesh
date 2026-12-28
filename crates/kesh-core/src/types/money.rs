@@ -184,6 +184,40 @@ impl<'a> Sum<&'a Money> for Money {
 
 #[cfg(test)]
 mod tests {
+    /// #1529 — `round_to_centimes` est l'arrondi commercial tel quel : même mode, même
+    /// signe et même échelle, donc même texte. Une échelle plus courte n'est pas
+    /// complétée (`5` reste `5`), au contraire de `format_two_decimals`.
+    #[test]
+    fn round_to_centimes_garde_signe_et_echelle() {
+        for raw in [
+            "5",
+            "5.0",
+            "5.00",
+            "4.995",
+            "4.994",
+            "10.0050",
+            "10.0150",
+            "-10.0050",
+            "-0.0040",
+            "0",
+            "0.0000",
+            "1234.5678",
+        ] {
+            let d: Decimal = raw.parse().unwrap();
+            let direct = d.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+            let commun = Money::new(d).round_to_centimes().amount();
+            assert_eq!(commun.to_string(), direct.to_string(), "{raw}");
+            assert_eq!(commun.scale(), direct.scale(), "{raw}");
+        }
+        let texte = |raw: &str| {
+            let d: Decimal = raw.parse().unwrap();
+            Money::new(d).round_to_centimes().amount().to_string()
+        };
+        assert_eq!(texte("5"), "5");
+        assert_eq!(texte("10.0050"), "10.01");
+        assert_eq!(texte("-10.0050"), "-10.01");
+    }
+
     /// AC1 (Story 48-11) : l'équidistant s'éloigne de zéro, le zéro est sans signe.
     #[test]
     fn format_two_decimals_arrondit_au_demi_loin_de_zero() {
