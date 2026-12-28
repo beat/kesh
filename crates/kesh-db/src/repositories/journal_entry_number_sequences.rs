@@ -133,6 +133,15 @@ pub async fn next_number_for(
     // Le candidat n'est pris que si une écriture arrivée hors du compteur a été
     // validée après la naissance de l'instantané. Le plancher se relit alors en
     // verrouillant, comme avant : `le_plancher_voit_une_ecriture_validee_pendant_la_transaction`.
+    //
+    // ⚠️ **Deux limites, sans doublon.** Seul le candidat se lit à l'état courant :
+    // - une écriture arrivée hors du compteur après l'instantané, à un numéro
+    //   **non contigu**, n'est pas vue : compteur à 11, écriture n° 50, la
+    //   création prend 11, la suivante 51 ;
+    // - une restauration **en vol** (angle mort écrit au module `fiscal_years`)
+    //   laisse lire l'ancien plus grand numéro : la numérotation peut sauter.
+    // ⛔ Ne pas remplacer l'égalité par `entry_number >= ? … FOR UPDATE` : le
+    // parcours verrouillerait aussi la première écriture de l'exercice voisin.
     let plancher: i64 = sqlx::query_scalar(
         "SELECT COALESCE(MAX(entry_number), 0) + 1 FROM journal_entries \
          WHERE company_id = ? AND fiscal_year_id = ?",
