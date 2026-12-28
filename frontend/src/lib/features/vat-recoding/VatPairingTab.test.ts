@@ -38,6 +38,7 @@ vi.mock('$lib/features/vat-settings/vat-settings.api', () => reglagesApi);
 const codesApi = vi.hoisted(() => ({ listVatCodes: vi.fn() }));
 vi.mock('$lib/features/vat-codes/vat-codes.api', () => codesApi);
 
+import { SvelteURL } from 'svelte/reactivity';
 import VatRecodingScreen from './VatRecodingScreen.svelte';
 import { authState } from '$lib/app/stores/auth.svelte';
 import { i18nLocale } from '$lib/shared/utils/i18n.svelte';
@@ -106,7 +107,7 @@ function connecter(role: 'Admin' | 'Comptable') {
 }
 
 beforeEach(() => {
-	adresse.url = new URL('http://localhost/journal-entries/vat-recoding?vue=appariement');
+	adresse.url = new SvelteURL('http://localhost/journal-entries/vat-recoding?vue=appariement');
 	connecter('Admin');
 	comptesApi.fetchAccounts.mockResolvedValue([]);
 	reglagesApi.getVatSettings.mockResolvedValue({ registrations: [], years: [{ year: 2024, method: 'effective' }], rules: {} });
@@ -556,8 +557,9 @@ describe('sélection, envoi, accusé, compte rendu (AC-4)', () => {
 		await fireEvent.click(c);
 		await fireEvent.click(screen.getByTestId('vat-recoding-apply'));
 		await waitFor(() => expect(screen.queryByTestId('vat-recoding-pairing-total')).toBeNull());
-		const panneauAppariement = screen.getByTestId('vat-recoding-panel-appariement');
-		expect(within(panneauAppariement).getByTestId('vat-recoding-stale-appariement').textContent).toContain(
+		const vivante = screen.getByTestId('vat-recoding-stale-live');
+		expect(vivante.getAttribute('role')).toBe('status');
+		expect(within(vivante).getByTestId('vat-recoding-stale-appariement').textContent).toContain(
 			'relancez l’affichage',
 		);
 		// L'onglet qui vient d'appliquer n'est pas périmé.
@@ -572,8 +574,10 @@ describe('sélection, envoi, accusé, compte rendu (AC-4)', () => {
 		await fireEvent.click(caseDe(4012));
 		await fireEvent.click(screen.getByTestId('vat-recoding-pairing-apply'));
 		await waitFor(() => expect(screen.queryByTestId('vat-recoding-total')).toBeNull());
-		const panneauLignes = screen.getByTestId('vat-recoding-panel-lignes');
-		expect(within(panneauLignes).getByTestId('vat-recoding-stale-lignes').textContent).toContain('relancez l’affichage');
+		// L'onglet caché ne dit rien ; à son ouverture, la phrase entre dans la région vivante.
+		expect(vivante.textContent?.trim()).toBe('');
+		adresse.url.searchParams.set('vue', 'lignes');
+		await waitFor(() => expect(within(vivante).getByTestId('vat-recoding-stale-lignes').textContent).toContain('relancez l’affichage'));
 		expect(screen.queryByTestId('vat-recoding-stale-appariement')).toBeNull();
 		// « Afficher » dans l'onglet périmé : la phrase tombe ; aucun appel automatique avant.
 		const appelsLignes = recodageApi.listRecodingLines.mock.calls.length;
@@ -581,6 +585,39 @@ describe('sélection, envoi, accusé, compte rendu (AC-4)', () => {
 		await waitFor(() => expect(screen.queryByTestId('vat-recoding-total')).not.toBeNull());
 		expect(recodageApi.listRecodingLines).toHaveBeenCalledTimes(appelsLignes + 1);
 		expect(screen.queryByTestId('vat-recoding-stale-lignes')).toBeNull();
+	});
+
+	/** L'onglet de l'appariement applique ; celui des lignes, resté sans page, s'ouvre ensuite. */
+	async function apparierPuisOuvrirLignes(): Promise<void> {
+		await fireEvent.click(caseDe(4012));
+		await fireEvent.click(screen.getByTestId('vat-recoding-pairing-apply'));
+		await waitFor(() => expect(api.listVatPairings).toHaveBeenCalledTimes(2));
+		adresse.url.searchParams.set('vue', 'lignes');
+		await waitFor(() => expect(screen.getByTestId('vat-recoding-panel-lignes').hidden).toBe(false));
+	}
+
+	it('onglet dont l’affichage a échoué : rien à relancer après une application dans l’autre', async () => {
+		render(VatRecodingScreen);
+		await afficher();
+		recodageApi.listRecodingLines.mockRejectedValueOnce(erreur('INTERNAL', 500));
+		await fireEvent.click(screen.getByTestId('vat-recoding-show'));
+		await waitFor(() => expect(screen.getByTestId('vat-recoding-panel-lignes').querySelector('[role="alert"]')).not.toBeNull());
+		await apparierPuisOuvrirLignes();
+		expect(screen.queryByTestId('vat-recoding-stale-lignes')).toBeNull();
+	});
+
+	it('page reçue après l’application de l’autre onglet : ignorée, la phrase reste', async () => {
+		let rendre!: (p: unknown) => void;
+		recodageApi.listRecodingLines.mockReturnValueOnce(new Promise((r) => (rendre = r)));
+		render(VatRecodingScreen);
+		await afficher();
+		await fireEvent.click(screen.getByTestId('vat-recoding-show'));
+		await apparierPuisOuvrirLignes();
+		rendre({ firstAssessedYear: 2024, totals: { linesWithoutCode: 1 }, entries: [], nextCursor: null });
+		const bouton = screen.getByTestId('vat-recoding-show') as HTMLButtonElement;
+		await waitFor(() => expect(bouton.disabled).toBe(false));
+		expect(screen.queryByTestId('vat-recoding-total')).toBeNull();
+		expect(screen.queryByTestId('vat-recoding-stale-lignes')).not.toBeNull();
 	});
 
 	it('onglet jamais affiché : vidé sans phrase après une application dans l’autre', async () => {

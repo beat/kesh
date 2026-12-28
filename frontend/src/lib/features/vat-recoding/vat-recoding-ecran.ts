@@ -86,6 +86,8 @@ export interface ContexteRecodage {
 	readonly envoiEnCours: boolean;
 	/** Envoie la sélection d'un onglet : accusé, lots, compte rendu, relecture. */
 	appliquer: <C extends CorpsLot>(onglet: string, demande: DemandeApplication<C>) => Promise<void>;
+	/** L'affichage demandé n'a rien rendu (échec, refus de borne) : l'onglet ne montre rien. */
+	sansResultat: (onglet: string) => void;
 }
 
 /** Les propriétés d'un composant d'onglet. */
