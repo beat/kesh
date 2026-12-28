@@ -5009,6 +5009,7 @@ bank-accounts-labels-payout-account = Payout bank account
 bank-accounts-labels-payout-missing = Current destination (not found)
 bank-accounts-help-stripe = One bank account per Stripe account and currency: its Stripe report is imported and reconciled on the Stripe page, not through the bank import.
 bank-accounts-help-stripe-account = The same label for the accounts of each currency of the same Stripe account.
+bank-accounts-labels-payout-refused = { $name } (current destination, not allowed)
 bank-accounts-help-stripe-ledger = Required: the chart account of the Stripe balance, in its currency (a foreign-currency account requires multi-currency).
 bank-accounts-help-payout-account = The bank account Stripe pays out to, in the currency of the chart account (a bank or Wise, never a Stripe or PayPal account). Without a payout account, payouts go to “To review”.
 bank-accounts-error-stripe-account = Enter the label of the Stripe account (1 to 120 characters), for example “Stripe boutique”.

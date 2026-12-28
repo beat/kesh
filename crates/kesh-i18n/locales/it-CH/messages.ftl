@@ -5004,6 +5004,7 @@ bank-accounts-labels-payout-account = Conto bancario di versamento
 bank-accounts-labels-payout-missing = Destinazione attuale (non trovata)
 bank-accounts-help-stripe = Un conto bancario per conto Stripe e per valuta: il suo rapporto Stripe si importa e si riconcilia dalla pagina Stripe, non dall’importazione bancaria.
 bank-accounts-help-stripe-account = La stessa denominazione per i conti di ogni valuta di uno stesso conto Stripe.
+bank-accounts-labels-payout-refused = { $name } (destinazione attuale, non ammessa)
 bank-accounts-help-stripe-ledger = Obbligatorio: il conto del piano del saldo Stripe, nella sua valuta (un conto in valuta estera richiede la multivaluta).
 bank-accounts-help-payout-account = Il conto bancario su cui Stripe versa, nella valuta del conto del piano (una banca o Wise, mai un conto Stripe o PayPal). Senza conto di versamento, i versamenti vanno « da esaminare ».
 bank-accounts-error-stripe-account = Inserite la denominazione del conto Stripe (da 1 a 120 caratteri), per esempio « Stripe boutique ».

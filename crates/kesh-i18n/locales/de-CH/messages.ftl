@@ -5003,6 +5003,7 @@ bank-accounts-labels-payout-account = Bankkonto für Auszahlungen
 bank-accounts-labels-payout-missing = Aktuelles Ziel (nicht gefunden)
 bank-accounts-help-stripe = Ein Bankkonto pro Stripe-Konto und Währung: Sein Stripe-Bericht wird über die Stripe-Seite importiert und abgeglichen, nicht über den Bankimport.
 bank-accounts-help-stripe-account = Dieselbe Bezeichnung für die Konten jeder Währung desselben Stripe-Kontos.
+bank-accounts-labels-payout-refused = { $name } (aktuelles Ziel, nicht zulässig)
 bank-accounts-help-stripe-ledger = Pflicht: das Konto des Kontenplans für den Stripe-Saldo, in seiner Währung (ein Fremdwährungskonto erfordert die Mehrwährung).
 bank-accounts-help-payout-account = Das Bankkonto, auf das Stripe auszahlt, in der Währung des Kontos des Kontenplans (eine Bank oder Wise, nie ein Stripe- oder PayPal-Konto). Ohne Auszahlungskonto gehen die Auszahlungen zu « Zu prüfen ».
 bank-accounts-error-stripe-account = Geben Sie die Bezeichnung des Stripe-Kontos ein (1 bis 120 Zeichen), zum Beispiel « Stripe boutique ».

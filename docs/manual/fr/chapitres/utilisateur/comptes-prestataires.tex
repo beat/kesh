@@ -33,7 +33,7 @@ Répétez ces étapes pour chaque devise~:
     \item Sans compte déclaré, la page le dit et mène à \emph{Comptes bancaires}. % R004
     \item Le libellé tient sur une ligne et compte 1 à 120 caractères, sans caractère invisible~; le refus nomme le caractère et sa place. La casse et les accents ne distinguent pas deux libellés. Le champ propose ceux que vous avez déjà saisis. % R005
     \item Chez un prestataire, un libellé n'a qu'un compte bancaire non archivé par devise. % R006
-    \item Un compte bancaire sert à un seul prestataire~: cocher une case décoche les deux autres. % R007
+    \item Un compte bancaire sert à un seul prestataire~: cocher une case décoche les deux autres. Un libellé saisi reste avec sa case. % R007
     \item Le compte lié est obligatoire. Un compte en devise demande la comptabilité multi-devises (\S\ref{sec:multi-devises}). Sa devise se règle au plan comptable (\S\ref{sec:devise-compte}). % R008
     \item Le compte de frais est un compte de charge, actif et postable. Il est en CHF ou dans la devise du solde. Un même compte en CHF peut servir à tous vos prestataires. % R009
     \item Le compte de frais est facultatif. Sans lui, Kesh n'écrit aucun frais (\S\ref{sec:prestataire-revue}). % R010
@@ -505,7 +505,7 @@ Le compte du plan d'un solde Stripe est un \textbf{compte de transit}. Vos vente
     \item C'est le compte où Stripe verse le solde~: une banque ou un compte Wise, dans la devise du solde. Ce n'est jamais un compte Stripe ou PayPal. % R143
     \item Sans lui, les versements vont \emph{À examiner}. % R144
     \item Kesh le contrôle à chaque revue et à chaque acceptation. S'il est archivé, clos ou passé à une autre devise, le versement va \emph{À examiner}. % R145
-    \item Dans \emph{Modifier}, un compte de versement archivé ou clos reste affiché et marqué. Il se vide si vous changez le compte lié. % R146
+    \item Dans \emph{Modifier}, un compte de versement archivé ou clos reste affiché et marqué. Un compte de versement qui n'est plus admis, ou que Kesh ne trouve plus, reste proposé lui aussi. Si vous changez le compte lié, un compte de versement qui ne convient plus se vide~; remettez le compte lié d'avant, il revient. % R146
 \end{itemize}
 
 %%── 9 ──

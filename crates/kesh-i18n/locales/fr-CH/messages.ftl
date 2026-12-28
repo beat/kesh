@@ -5091,6 +5091,7 @@ bank-accounts-labels-payout-account = Compte bancaire de versement
 bank-accounts-labels-payout-missing = Destination actuelle (introuvable)
 bank-accounts-help-stripe = Un compte bancaire par compte Stripe et par devise : son rapport Stripe s’importe et se rapproche par la page Stripe, non par l’import bancaire.
 bank-accounts-help-stripe-account = Le même libellé pour les comptes de chaque devise d’un même compte Stripe.
+bank-accounts-labels-payout-refused = { $name } (destination actuelle, non admise)
 bank-accounts-help-stripe-ledger = Obligatoire : le compte du plan du solde Stripe, dans sa devise (un compte en devise exige le multi-devises).
 bank-accounts-help-payout-account = Le compte bancaire où Stripe verse, dans la devise du compte du plan (une banque ou Wise, jamais un compte Stripe ni PayPal). Sans compte de versement, les versements vont « à examiner ».
 bank-accounts-error-stripe-account = Saisissez le libellé du compte Stripe (1 à 120 caractères), par exemple « Stripe boutique ».
