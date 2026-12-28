@@ -253,7 +253,7 @@
 			open = true;
 			highlight = n === 0 ? -1 : highlight < 0 ? n - 1 : Math.max(highlight - 1, 0);
 		} else if (e.key === 'Enter') {
-			if (entreeDeComposition(e, draft !== null)) return;
+			if (entreeDeComposition(e, draft !== null || designe !== undefined)) return;
 			e.preventDefault();
 			if (designe) activer(designe);
 			else open = true;

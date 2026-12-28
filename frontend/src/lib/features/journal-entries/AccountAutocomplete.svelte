@@ -10,6 +10,8 @@
 		type AccountType
 	} from '$lib/features/accounts/accounts.types';
 	import { entreeDeComposition } from '$lib/shared/utils/composition';
+	import { apresFleche, type Fleche } from '$lib/shared/utils/designation';
+	import { untrack } from 'svelte';
 	import { isAccountUnusable } from '$lib/features/accounts/account-validity';
 	import { CLASSE_DESIGNEE, CLASSE_LISTE, CLASSE_SURVOL } from './account-autocomplete-classes';
 
@@ -228,6 +230,11 @@
 	let draft = $state<string | null>(null);
 	let open = $state(false);
 	/**
+	 * Flèches frappées pendant que la liste des comptes est vide (chargement) : rejouées à
+	 * son arrivée. *Entrée* ne laisse pas partir le formulaire sur elles (`handleEnter`).
+	 */
+	let fleches: Fleche[] = [];
+	/**
 	 * Brouillon refusé par *Entrée* faute de compte correspondant (36-1, D2) :
 	 * le message « aucun compte ne correspond » se dérive de lui (`showNoMatch`).
 	 */
@@ -264,6 +271,7 @@
 			draft = null;
 			highlightIndex = -1;
 			noMatchDraft = null;
+			fleches = [];
 		}
 	});
 
@@ -383,6 +391,29 @@
 
 	let highlightIndex = $derived(indexParDefaut(draft, filteredIds, valeurLue));
 
+	$effect(() => {
+		if (accounts.length === 0) return;
+		// L'arrivée de la liste remet l'index à son défaut : les flèches repartent de là.
+		const n = filteredIds === '' ? 0 : filtered.length;
+		untrack(() => {
+			if (fleches.length === 0) return;
+			if (open) highlightIndex = fleches.reduce((h, f) => apresFleche(h, f, n), highlightIndex);
+			fleches = [];
+		});
+	});
+
+	/** Une flèche : ouvre la liste et désigne, ou attend les comptes. */
+	function onArrow(e: KeyboardEvent, fleche: Fleche) {
+		e.preventDefault();
+		open = true;
+		if (accounts.length === 0) {
+			// Sous un texte tapé, la saisie désigne déjà le premier compte à l'arrivée de la liste.
+			if (!e.repeat && draft === null) fleches.push(fleche);
+			return;
+		}
+		highlightIndex = apresFleche(highlightIndex, fleche, filtered.length);
+	}
+
 	/**
 	 * Message « aucun compte ne correspond » (D2) : visible tant que le champ
 	 * montre exactement le brouillon refusé par *Entrée* et que rien ne lui
@@ -441,6 +472,7 @@
 		const target = e.target as HTMLInputElement;
 		draft = target.value;
 		open = true;
+		fleches = [];
 		// Retaper le texte refusé ne fait pas reparaître le message sans *Entrée*.
 		noMatchDraft = null;
 	}
@@ -456,27 +488,9 @@
 		if (loadError) return;
 
 		if (e.key === 'ArrowDown') {
-			e.preventDefault();
-			open = true;
-			// Depuis « rien de désigné », la première flèche désigne le PREMIER
-			// compte (36-1 : l'index partait de 0 et sautait au deuxième).
-			highlightIndex =
-				filtered.length === 0
-					? -1
-					: highlightIndex < 0
-						? 0
-						: Math.min(highlightIndex + 1, filtered.length - 1);
+			onArrow(e, 'down');
 		} else if (e.key === 'ArrowUp') {
-			e.preventDefault();
-			// Ouvre la liste ; depuis « rien de désigné », sur le DERNIER compte
-			// (patron du combobox ARIA).
-			open = true;
-			highlightIndex =
-				filtered.length === 0
-					? -1
-					: highlightIndex < 0
-						? filtered.length - 1
-						: Math.max(highlightIndex - 1, 0);
+			onArrow(e, 'up');
 		} else if (e.key === 'Enter') {
 			handleEnter(e);
 		} else if (e.key === 'Escape') {
@@ -493,6 +507,7 @@
 			}
 			open = false;
 			highlightIndex = -1;
+			fleches = [];
 		}
 	}
 
@@ -517,7 +532,7 @@
 		// composition arrive après `compositionend`, `isComposing` déjà faux.
 		// (Le mode dégradé, l'autre cas E0, est écarté par `handleKeydown`.)
 		// Le 229 d'un clavier virtuel, hors composition, ne laisse pas partir un brouillon (#1239).
-		if (entreeDeComposition(e, draft !== null)) return;
+		if (entreeDeComposition(e, draft !== null || optionDesignee !== undefined || fleches.length > 0)) return;
 		// E0-bis — touche maintenue : un seul geste ; les répétitions n'envoient
 		// pas un formulaire dont l'utilisateur n'a pas vu l'état.
 		if (e.repeat) {
@@ -533,7 +548,16 @@
 		}
 		// E2 — aucun brouillon : le champ montre ce qui partira (le compte, ou
 		// vide = défaut société) ; l'événement suit son cours.
-		if (draft === null) return;
+		if (draft === null) {
+			// E2-bis — une flèche attend la liste des comptes : l'utilisateur choisissait.
+			// Le champ se ferme sans envoyer ; l'*Entrée* suivante envoie ce qu'il montre.
+			if (fleches.length > 0) {
+				e.preventDefault();
+				fleches = [];
+				open = false;
+			}
+			return;
+		}
 
 		// Un brouillon est affiché : jamais d'envoi.
 		e.preventDefault();
@@ -577,6 +601,7 @@
 		open = false;
 		highlightIndex = -1;
 		noMatchDraft = null;
+		fleches = [];
 
 		// Mode dégradé (89-8) : champ en lecture seule, aucun brouillon, la valeur
 		// posée reste telle quelle.

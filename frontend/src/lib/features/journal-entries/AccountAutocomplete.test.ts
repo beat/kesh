@@ -1469,3 +1469,44 @@ describe('AccountAutocomplete — sous FormField (#2247)', () => {
 		}
 	});
 });
+
+// Relecture P1 du lot 4C (M1, L1).
+describe('AccountAutocomplete — flèche et Entrée avant l’arrivée des comptes', () => {
+	const COMPTES = [
+		acc({ id: 1, number: '1000', name: 'Caisse', active: true, postable: true }),
+		acc({ id: 2, number: '1020', name: 'Banque', active: true, postable: true }),
+	];
+	async function monter(accounts: AccountResponse[]) {
+		const onSelect = vi.fn();
+		const r = render(AccountAutocomplete, { accounts, value: null, onSelect });
+		const input = r.getByRole('combobox');
+		await fireEvent.focus(input);
+		return { ...r, input, onSelect };
+	}
+
+	it('une Entrée ferme sans envoyer, la suivante envoie : personne n’est bloqué', async () => {
+		const { input, onSelect } = await monter([]);
+		await fireEvent.keyDown(input, { key: 'ArrowDown' });
+		expect(await fireEvent.keyDown(input, { key: 'Enter' })).toBe(false);
+		expect(onSelect).not.toHaveBeenCalled();
+		expect(await fireEvent.keyDown(input, { key: 'Enter' })).toBe(true);
+	});
+
+	it('les flèches frappées avant la liste comptent à son arrivée', async () => {
+		const { input, container, rerender, onSelect } = await monter([]);
+		await fireEvent.keyDown(input, { key: 'ArrowDown' });
+		await fireEvent.keyDown(input, { key: 'ArrowDown' });
+		await rerender({ accounts: COMPTES });
+		await tick();
+		expect(container.querySelector('[aria-selected="true"]')?.textContent).toContain('1020');
+		expect(await fireEvent.keyDown(input, { key: 'Enter' })).toBe(false);
+		expect(onSelect).toHaveBeenCalledWith(2);
+	});
+
+	it('(L1) keyCode 229 sur un compte désigné à la flèche : le formulaire ne part pas', async () => {
+		const { input, onSelect } = await monter(COMPTES);
+		await fireEvent.keyDown(input, { key: 'ArrowDown' });
+		expect(await fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })).toBe(false);
+		expect(onSelect).not.toHaveBeenCalled();
+	});
+});

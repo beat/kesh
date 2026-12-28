@@ -146,6 +146,12 @@ describe('SupplierCreatePanel — nom trop long (#2297)', () => {
 		expect(createContactMock).not.toHaveBeenCalled();
 	});
 
+	it('une Entrée de fin de composition (keyCode 229) ne crée rien et n’envoie pas le formulaire', async () => {
+		const { getByTestId } = monter('Démo');
+		expect(await fireEvent.keyDown(getByTestId('supplier-new-name'), { key: 'Enter', keyCode: 229 })).toBe(false);
+		expect(createContactMock).not.toHaveBeenCalled();
+	});
+
 	it('personne : prénom et nom ensemble, un seul message', async () => {
 		const { getByTestId, getByLabelText, getAllByTestId } = monter('');
 		await fireEvent.change(getByTestId('supplier-new-type'), { target: { value: 'Personne' } });

@@ -434,4 +434,11 @@ describe('VatCodeSelect — Entrée en keyCode 229 (#1239)', () => {
 		expect(await fireEvent.keyDown(champ(), { key: 'Enter', keyCode: 229 })).toBe(false);
 		expect(choix()).toEqual([]);
 	});
+
+	it('une option désignée à la flèche, sans texte tapé : idem', async () => {
+		render(Harness, { codes: JEU });
+		await touche('ArrowDown');
+		expect(await fireEvent.keyDown(champ(), { key: 'Enter', keyCode: 229 })).toBe(false);
+		expect(choix()).toEqual([]);
+	});
 });

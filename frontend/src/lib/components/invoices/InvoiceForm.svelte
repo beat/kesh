@@ -219,6 +219,9 @@
 	function contactUnresolvedMessage(): string {
 		return i18nMsg('invoice-contact-unresolved-error', 'Choisissez le client dans la liste');
 	}
+	function contactRequiredMessage(): string {
+		return i18nMsg('invoice-error-contact-required', 'Veuillez sélectionner un contact');
+	}
 
 	/**
 	 * Rappel `onDraftChange` du champ client. Quand le texte tapé tombe (choix, champ
@@ -1059,7 +1062,7 @@
 		if (problem) return problem.message;
 		// D4 (v0190-correction) : avant tout, le client montré doit être celui qui part.
 		if (contactUnresolved) return contactUnresolvedMessage();
-		if (!selectedContact) return i18nMsg('invoice-error-contact-required', 'Veuillez sélectionner un contact');
+		if (!selectedContact) return contactRequiredMessage();
 		if (!date) return i18nMsg('invoice-form-error-date-required', 'La date est obligatoire');
 		// #245 : comparaison lexicographique valide sur ISO YYYY-MM-DD.
 		if (dueDate && dueDate < date) {
@@ -1148,6 +1151,9 @@
 		errorMsg = fresh ?? '';
 		clientErrorShown = fresh;
 	});
+	/** Le bandeau porte sur le client : le champ l'annonce (#2245). */
+	const contactEnErreur = $derived(errorMsg === contactUnresolvedMessage() || errorMsg === contactRequiredMessage());
+
 	/** Pose un bandeau né d'un contrôle du client (recalculé à la correction, D4). */
 	function showClientError(message: string) {
 		errorMsg = message;
@@ -1560,6 +1566,7 @@
 		<!-- `data-testid` : l'E2E ne vise pas un libellé traduit (garde KF-043). -->
 		<div
 			class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+			id="invoice-form-error"
 			data-testid="invoice-form-error"
 			role="alert"
 			tabindex="-1"
@@ -1630,6 +1637,8 @@
 				onSelect={onContactSelect}
 				keepDraftOnBlur
 				onDraftChange={onContactDraftChange}
+				aria-invalid={contactEnErreur ? 'true' : undefined}
+				aria-describedby={contactEnErreur ? 'invoice-form-error' : undefined}
 			/>
 		</div>
 		<div>

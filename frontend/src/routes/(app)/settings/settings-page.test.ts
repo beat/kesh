@@ -585,6 +585,17 @@ describe('page Paramètres — adresse de la société (Story 33-5)', () => {
 		authState.clearSession({ broadcast: false });
 	});
 
+	it('pendant la modification, le pays enregistré reste avec l’adresse, avant les champs (#952)', async () => {
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValue(societe({ addressCountryKnown: true }));
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-company-address-edit'));
+		const pays = getByTestId('settings-company-address-country');
+		const champ = getByTestId('settings-company-address-street-input');
+		expect(pays.compareDocumentPosition(champ) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		authState.clearSession({ broadcast: false });
+	});
+
 	it("l'avis suit le jugement du serveur, et rien d'autre", async () => {
 		connecter('Admin');
 		fetchCompanyCurrentMock.mockResolvedValue(societe({ addressCountryKnown: true }));
