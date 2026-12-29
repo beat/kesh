@@ -1146,6 +1146,15 @@ impl BatchItemError {
         }
     }
 
+    /// L'envoi a atteint l'échéance de Kesh : le message a pu partir. `details.timeout` le dit
+    /// au client (#2275), et le lot s'arrête.
+    fn envoi_sans_reponse() -> Self {
+        Self {
+            timeout: true,
+            ..Self::failed_with("SMTP_SEND_FAILED", serde_json::json!({ "timeout": true }))
+        }
+    }
+
     /// Le code d'erreur porté, pour les tests.
     #[cfg(test)]
     fn code(&self) -> &str {
@@ -1604,9 +1613,11 @@ async fn send_one_batch_reminder(
         // (review Pass 3). Le code reste per-facture — AC 12 l'impose.
         if let Err(e) = etat.mailer.send_email(&email).await {
             tracing::error!(invoice_id, error = %e, "échec SMTP en cours de lot");
-            let mut item = BatchItemError::failed("SMTP_SEND_FAILED");
-            item.timeout = matches!(e, AppError::SmtpSendTimeout(_));
-            return Err(item);
+            return Err(if matches!(e, AppError::SmtpSendTimeout(_)) {
+                BatchItemError::envoi_sans_reponse()
+            } else {
+                BatchItemError::failed("SMTP_SEND_FAILED")
+            });
         }
 
         // (c) Enregistrement best-effort post-SMTP.

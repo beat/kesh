@@ -2023,6 +2023,8 @@ async fn send_reminder_batch_smtp_failure_is_per_invoice(pool: MySqlPool) {
     assert_eq!(failed.len(), 2, "les 2 factures échouent individuellement");
     for f in failed {
         assert_eq!(f["errorCode"], "SMTP_SEND_FAILED");
+        // #2275 : un refus certain n'annonce pas de délai dépassé.
+        assert!(f["details"].is_null(), "{f}");
     }
     // Aucun e-mail parti → aucune trace, cohérent avec l'unitaire.
     assert_eq!(reminder_count(&pool, a).await, 0);
@@ -3030,6 +3032,8 @@ async fn lot_serveur_muet_une_tentative_puis_les_autres_non_tentees(pool: MySqlP
     let e = echecs(&body);
     assert_eq!(e.len(), 3, "les trois factures sont en failed[] : {body}");
     assert!(e.iter().all(|(_, code, _)| code == "SMTP_SEND_FAILED"));
+    // #2275 : la seule tentée dit que son envoi est resté sans réponse.
+    assert_eq!(body["failed"][0]["details"], json!({ "timeout": true }));
     assert_eq!(
         e.iter().filter(|(_, _, skipped)| *skipped).count(),
         2,

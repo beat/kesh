@@ -131,14 +131,22 @@ describe('reminderFailureText — rappel pas encore dû (118-8)', () => {
 	});
 });
 
-// #2275 — un envoi du lot en échec : le message a pu partir ; une facture non tentée le dit.
+// #2275 — un envoi du lot sans réponse : le message a pu partir ; un échec ou une facture non tentée, non.
 describe('reminderFailureText — envoi en échec, facture non tentée (#2275)', () => {
 	const errorCode = 'SMTP_SEND_FAILED';
 
-	it('envoi en échec : dit que le message a pu partir (mutation : ancien libellé)', () => {
-		const texte = reminderFailureText({ errorCode, details: null });
+	it('`timeout` : dit que le message a pu partir et qu’il faut vérifier (mutation : `timeout` ignoré)', () => {
+		const texte = reminderFailureText({ errorCode, details: { timeout: true } });
 		expect(texte).toContain('le message a pu partir');
-		expect(texte).toContain('vérifiez avant de renvoyer');
+		expect(texte).toContain('avant de renvoyer');
+	});
+
+	it('échec sans délai dépassé : le libellé seul, sans « a pu partir »', () => {
+		for (const details of [null, {}, { timeout: false }, { timeout: 'oui' }]) {
+			const texte = reminderFailureText({ errorCode, details });
+			expect(texte).toContain('Échec de l’envoi e-mail');
+			expect(texte).not.toContain('a pu partir');
+		}
 	});
 
 	it('`skipped` : non envoyé, à renvoyer, sans « a pu partir » (mutation : `skipped` ignoré)', () => {
@@ -149,6 +157,6 @@ describe('reminderFailureText — envoi en échec, facture non tentée (#2275)',
 
 	it('`skipped` d’un autre code, ou qui ne vaut pas `true`, n’est pas lu', () => {
 		expect(reminderFailureText({ errorCode: 'DATABASE_ERROR', details: { skipped: true } })).toBe('Erreur technique');
-		expect(reminderFailureText({ errorCode, details: { skipped: 'non' } })).toContain('a pu partir');
+		expect(reminderFailureText({ errorCode, details: { skipped: 'non' } })).toContain('Échec de l’envoi');
 	});
 });
