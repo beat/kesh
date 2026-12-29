@@ -103,10 +103,22 @@ impl<T: Serialize> IntoResponse for Json<T> {
 
 /// Le message traduit d'un rejet de corps JSON : `Content-Type` absent, corps trop
 /// volumineux, JSON illisible, ou champ refusé ([`message_du_champ`]). Le texte de
-/// serde et d'hyper, en anglais, ne passe jamais au client : il va au journal, avec
-/// le nom de l'`extracteur` et les champs `attendus`.
+/// serde et d'hyper, en anglais, ne passe ni au client ni au journal : il cite la
+/// valeur refusée, un mot de passe par exemple. Le journal reçoit ce message, le statut
+/// d'Axum, le nom de l'`extracteur` et les champs `attendus`.
 pub(crate) fn message_de_rejet(rej: &JsonRejection, extracteur: &str, attendus: &str) -> String {
-    tracing::debug!(rejet = %rej.body_text(), extracteur, attendus, "corps JSON refusé");
+    let message = message_du_rejet(rej);
+    tracing::debug!(
+        refus = %message,
+        rejet = rej.status().as_u16(),
+        extracteur,
+        attendus,
+        "corps JSON refusé"
+    );
+    message
+}
+
+fn message_du_rejet(rej: &JsonRejection) -> String {
     match rej {
         JsonRejection::JsonDataError(e) => message_du_champ(&e.body_text()),
         JsonRejection::MissingJsonContentType(_) => t(
@@ -344,6 +356,22 @@ mod tests {
             let attendu = format!("paramètre « {nom} » inconnu");
             assert_eq!(sans_requete(uri).await, Some(attendu), "{uri}");
         }
+    }
+
+    /// #2156 — le journal, même au niveau `debug`, ne porte pas la valeur refusée.
+    #[tokio::test]
+    async fn la_valeur_refusee_ne_va_pas_au_journal() {
+        let rej = rejet(requete(Some("application/json"), "{\"a\": \"secret-42\"}")).await;
+        assert!(rej.body_text().contains("secret-42"), "témoin");
+        let (_, journal) =
+            crate::config::tests::LogCapture::au_niveau(tracing::Level::DEBUG, || {
+                message_de_rejet(&rej, "Essai", "")
+            });
+        assert!(
+            journal.contains("Valeur refusée au champ « a »."),
+            "{journal}"
+        );
+        assert!(!journal.contains("secret-42"), "{journal}");
     }
 
     /// #2156 — un corps qui n'est pas du JSON, puis un champ requis absent.
