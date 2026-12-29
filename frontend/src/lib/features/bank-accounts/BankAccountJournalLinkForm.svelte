@@ -19,6 +19,7 @@
 		bankAccountOptionLabel,
 		linkableLedgerAccounts,
 	} from '$lib/features/bank-accounts/format';
+	import LedgerChangeNotice from './LedgerChangeNotice.svelte';
 	import {
 		updateBankAccountJournalLink,
 		type BankAccountSummary,
@@ -148,7 +149,7 @@
 			notifySuccess(
 				i18nMsg(
 					'bank-accounts-toast-unlink-success',
-					'Compte bancaire délié du plan comptable.',
+					'Compte bancaire délié du plan comptable. Les paiements déjà passés sur l’ancien compte ne seront plus proposés à la réconciliation.',
 				),
 			);
 			onSuccess(updated);
@@ -192,6 +193,7 @@
 				</option>
 			{/each}
 		</select>
+		<LedgerChangeNotice stored={bankAccount.journalAccountId} selected={selectedAccountId} />
 	</div>
 
 	{#if errorMessage}

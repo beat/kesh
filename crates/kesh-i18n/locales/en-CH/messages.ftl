@@ -2194,6 +2194,7 @@ bank-accounts-conflict-reload-failed = Version conflict and reload impossible �
 bank-accounts-conflict-reloaded = Version conflict: the account was read again, save again.
 # Story 119-2 (#1361) — Lier et Délier relisent le compte sur un conflit de version.
 bank-accounts-link-conflict-reloaded = Version conflict: the account has been read again. The list shows the saved link; make your choice again if necessary.
+bank-accounts-ledger-change-notice = Payments already posted to the old account will no longer be suggested in reconciliation. First reconcile the pending transactions of this bank account.
 # Story 119-2 (#1359) — création dont la réponse n'est pas parvenue.
 bank-accounts-create-unknown-outcome = The server's response did not arrive: the account may have been created. Check the list below before trying again.
 bank-accounts-create-unknown-reread-failed = The server's response did not arrive: the account may have been created. Reload the page to check before trying again.
@@ -2361,7 +2362,7 @@ homepage-bank-unavailable = Bank accounts are unavailable right now.
 settings-bank-manage = Manage in Administration → Bank accounts
 settings-bank-manage-hint = To add, edit, close or archive a bank account, use the dedicated page Administration → Bank accounts.
 bank-accounts-toast-link-success = Bank account successfully linked to chart of accounts.
-bank-accounts-toast-unlink-success = Bank account unlinked from chart of accounts.
+bank-accounts-toast-unlink-success = Bank account unlinked from chart of accounts. Payments already posted to the old account will no longer be suggested in reconciliation.
 
 # Story 34-2 (#533) — opening balance entered with the bank account.
 bank-accounts-opening-entry-description = Opening balance — { $account }

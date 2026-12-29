@@ -2194,6 +2194,7 @@ bank-accounts-conflict-reload-failed = Versionskonflikt, und das erneute Laden i
 bank-accounts-conflict-reloaded = Versionskonflikt: Das Konto wurde neu geladen, speichern Sie erneut.
 # Story 119-2 (#1361) — Lier et Délier relisent le compte sur un conflit de version.
 bank-accounts-link-conflict-reloaded = Versionskonflikt: Das Konto wurde neu gelesen. Die Liste zeigt die gespeicherte Verknüpfung; treffen Sie Ihre Auswahl bei Bedarf erneut.
+bank-accounts-ledger-change-notice = Bereits auf dem alten Konto verbuchte Zahlungen werden bei der Abstimmung nicht mehr vorgeschlagen. Stimmen Sie zuerst die offenen Transaktionen dieses Bankkontos ab.
 # Story 119-2 (#1359) — création dont la réponse n'est pas parvenue.
 bank-accounts-create-unknown-outcome = Die Antwort des Servers ist nicht angekommen: Das Konto wurde möglicherweise erstellt. Prüfen Sie die Liste unten, bevor Sie es erneut versuchen.
 bank-accounts-create-unknown-reread-failed = Die Antwort des Servers ist nicht angekommen: Das Konto wurde möglicherweise erstellt. Laden Sie die Seite neu, um dies zu prüfen, bevor Sie es erneut versuchen.
@@ -2361,7 +2362,7 @@ homepage-bank-unavailable = Bankkonten derzeit nicht verfügbar.
 settings-bank-manage = In Administration → Bankkonten verwalten
 settings-bank-manage-hint = Um ein Bankkonto hinzuzufügen, zu ändern, aufzulösen oder zu archivieren, nutzen Sie die spezielle Seite Administration → Bankkonten.
 bank-accounts-toast-link-success = Bankkonto erfolgreich mit dem Kontorahmen verbunden.
-bank-accounts-toast-unlink-success = Bankkonto vom Kontorahmen getrennt.
+bank-accounts-toast-unlink-success = Bankkonto vom Kontorahmen getrennt. Bereits auf dem alten Konto verbuchte Zahlungen werden bei der Abstimmung nicht mehr vorgeschlagen.
 
 # Story 34-2 (#533) — Eröffnungssaldo mit dem Bankkonto erfasst.
 bank-accounts-opening-entry-description = Eröffnungssaldo — { $account }

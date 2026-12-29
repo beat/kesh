@@ -2291,6 +2291,7 @@ bank-accounts-conflict-reload-failed = Conflit de version et relecture impossibl
 bank-accounts-conflict-reloaded = Conflit de version : le compte a été relu, enregistrez de nouveau.
 # Story 119-2 (#1361) — Lier et Délier relisent le compte sur un conflit de version.
 bank-accounts-link-conflict-reloaded = Conflit de version : le compte a été relu. La liste montre le lien enregistré ; refaites votre choix si nécessaire.
+bank-accounts-ledger-change-notice = Les paiements déjà passés sur l’ancien compte ne seront plus proposés à la réconciliation. Rapprochez d’abord les transactions en attente de ce compte bancaire.
 # Story 119-2 (#1359) — création dont la réponse n'est pas parvenue.
 bank-accounts-create-unknown-outcome = La réponse du serveur n'est pas parvenue : le compte a peut-être été créé. Vérifiez la liste ci-dessous avant de recommencer.
 bank-accounts-create-unknown-reread-failed = La réponse du serveur n'est pas parvenue : le compte a peut-être été créé. Rechargez la page pour vérifier avant de recommencer.
@@ -2459,7 +2460,7 @@ homepage-bank-unavailable = Comptes bancaires indisponibles pour le moment.
 settings-bank-manage = Gérer dans Administration → Comptes bancaires
 settings-bank-manage-hint = Pour ajouter, modifier, clore ou archiver un compte bancaire, utilisez la page dédiée Administration → Comptes bancaires.
 bank-accounts-toast-link-success = Compte bancaire lié avec succès au plan comptable.
-bank-accounts-toast-unlink-success = Compte bancaire délié du plan comptable.
+bank-accounts-toast-unlink-success = Compte bancaire délié du plan comptable. Les paiements déjà passés sur l’ancien compte ne seront plus proposés à la réconciliation.
 
 # Story 34-2 (#533) — solde d'ouverture saisi avec le compte bancaire.
 bank-accounts-opening-entry-description = Solde d'ouverture — { $account }
