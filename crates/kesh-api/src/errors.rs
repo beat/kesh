@@ -11620,7 +11620,7 @@ fn supplier_invoice_cancel_blocked_text(
         // repli gardés (issue #1759).
         SettlementCancelBlocker::NoOpenFiscalYearToday => (
             "supplier-invoices-cancel-blocked-no-fiscal-year",
-            "Aucun exercice ouvert ne couvre la date de l'achat : faites rouvrir l'exercice de cette date pour pouvoir annuler cette facture.",
+            "Aucun exercice ouvert ne couvre la date de l'achat : créez-le pour pouvoir annuler cette facture.",
         ),
         // Story 63-1 (#1754, D5) — la clé de l'écran. ⚠️ Inatteignable ICI : la
         // liste fermée de `cancel_in_tx` ne l'admet pas, et c'est le SOCLE qui
