@@ -6,8 +6,8 @@
 #       horodatage, `processlist`, ID, USER, DB, HOST, COMMAND, TIME, STATE, INFO (200 premiers caractères), CLIENT ;
 #   - `information_schema.innodb_trx`   : les transactions ouvertes ;
 #   - `Threads_connected`               : le nombre de connexions du serveur.
-# Et, côté poste, par `ss` (#2211) : une ligne `client` par connexion ouverte vers la base — port local, adresse jointe,
-# processus (`nom/pid`). CLIENT est ce processus, retrouvé par le port source de HOST ; `?` s'il ne se retrouve pas. Il ne se
+# Et, côté poste, par `ss` (#2211) : une ligne `client` par connexion ouverte vers la base — adresse et port locaux, adresse jointe,
+# processus (`nom/pid`). CLIENT est ce processus, retrouvé par l'adresse et le port de HOST ; `?` s'il ne se retrouve pas. Il ne se
 # retrouve PAS quand le client passe par le port publié d'un conteneur : MariaDB voit alors le port du relais de Docker. Les
 # lignes `client` disent dans ce cas combien de connexions tient chaque processus, sans dire lesquelles (`docs/testing.md`).
 # Elle n'écrit rien dans la base (ses requêtes sont des SELECT), ne touche à aucun code de Kesh, et ne fait QUE lire. Son seul but :
@@ -91,29 +91,30 @@ if [ -n "$CONTENEUR" ] && [ -z "${KESH_VEILLE_CLIENT:-}" ]; then
   PORTS="$PORTS $(timeout "$BORNE" docker port "$CONTENEUR" 3306/tcp 2>/dev/null | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p' | tr '\n' ' ' || true)"
 fi
 
-# Les connexions du poste vers la base : « port local <tab> adresse jointe <tab> nom/pid », une par ligne.
+# Les connexions du poste vers la base : « adresse:port locaux <tab> adresse jointe <tab> nom/pid », une par ligne.
 # Un processus d'un autre compte (le relais de Docker) n'est pas lisible : `?`.
 connexions_du_poste() {
   command -v "$SS" >/dev/null 2>&1 || return 0
   timeout "$BORNE" "$SS" -tnpH 2>/dev/null | awk -v ports="$PORTS" '
     BEGIN { n = split(ports, p, " "); for (i = 1; i <= n; i++) voulu[p[i]] = 1 }
     $1 == "ESTAB" {
-      port_local = $4; sub(/.*:/, "", port_local); port_joint = $5; sub(/.*:/, "", port_joint)
+      locale = $4; gsub(/\[|\]|::ffff:/, "", locale); port_joint = $5; sub(/.*:/, "", port_joint)
       if (!(port_joint in voulu)) next
       qui = "?"
       if (match($0, /\(\("[^"]*",pid=[0-9]+/)) {
         qui = substr($0, RSTART + 3, RLENGTH - 3); sub(/",pid=/, "/", qui)
       }
-      printf "%s\t%s\t%s\n", port_local, $5, qui
+      printf "%s\t%s\t%s\n", locale, $5, qui
     }' || true
 }
 
-# Ajoute aux lignes `processlist` (HOST en 5e colonne) le processus dont le port local est celui de HOST.
+# Ajoute aux lignes `processlist` (HOST en 5e colonne) le processus dont l'adresse et le port
+# locaux sont ceux de HOST. Le port seul ne suffit pas : le même sert vers deux adresses différentes.
 nommer_les_clients() {
   awk -F '\t' -v OFS='\t' -v connexions="$1" '
     BEGIN { n = split(connexions, l, "\n"); for (i = 1; i <= n; i++) { split(l[i], c, "\t"); if (c[3] != "") qui[c[1]] = c[3] } }
     $1 != "processlist" { print; next }
-    { port = $5; sub(/.*:/, "", port); print $0, (port in qui) ? qui[port] : "?" }'
+    { print $0, ($5 in qui) ? qui[$5] : "?" }'
 }
 
 MOTIF="signal"
