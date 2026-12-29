@@ -1478,7 +1478,7 @@ pub async fn validate_invoice_handler(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path(id): Path<i64>,
-    body: axum::body::Bytes,
+    crate::extractors::CorpsBrut(body): crate::extractors::CorpsBrut,
 ) -> Result<Json<InvoiceResponse>, AppError> {
     let accord = super::reconciliation::booleen_facultatif_du_corps(&body, "acknowledgeVatStatus")?;
     let company = get_company_for(&current_user, &state.pool).await?;

@@ -7185,7 +7185,7 @@ pub async fn post_cancel_reconciliation(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     axum::extract::Path(id): axum::extract::Path<i64>,
-    body: axum::body::Bytes,
+    crate::extractors::CorpsBrut(body): crate::extractors::CorpsBrut,
 ) -> Result<Json<CancelReconciliationResponse>, AppError> {
     let company_id = current_user.company_id;
     // Story 36-4 (#1131) : l'acteur de la requête, clé d'API comprise, passé

@@ -850,7 +850,7 @@ pub async fn reverse_journal_entry(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path(id): Path<i64>,
-    body: axum::body::Bytes,
+    crate::extractors::CorpsBrut(body): crate::extractors::CorpsBrut,
 ) -> Result<(StatusCode, Json<JournalEntryResponse>), AppError> {
     let confirmee =
         super::reconciliation::booleen_facultatif_du_corps(&body, "acknowledgeSettledTransition")?

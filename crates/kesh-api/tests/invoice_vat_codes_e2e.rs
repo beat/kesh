@@ -1904,6 +1904,51 @@ async fn le_statut_tva_se_confirme_avant_la_validation(pool: MySqlPool) {
     }
 }
 
+/// #2156 — les cinq routes qui lisent leur corps en octets : un corps trop volumineux
+/// rend le même `400` JSON que partout ; sans `Content-Type`, le corps est lu.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_corps_en_octets_trop_gros_rend_400_en_json(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let trop = " ".repeat(2 * 1024 * 1024 + 1);
+    for route in [
+        "invoices/999999/validate",
+        "journal-entries/999999/reverse",
+        "reconciliation/transactions/999999/cancel",
+        "paypal-downloads",
+        "stripe-downloads",
+    ] {
+        let r =
+            m.c.client
+                .post(format!("{}/api/v1/{route}", m.c.base_url))
+                .bearer_auth(&m.c.admin)
+                .header("content-type", "application/json")
+                .body(trop.clone())
+                .send()
+                .await
+                .unwrap();
+        let s = r.status().as_u16();
+        let texte = r.text().await.unwrap();
+        let v: Value = serde_json::from_str(&texte).unwrap_or_default();
+        assert_eq!(
+            (s, code_erreur(&v)),
+            (400, "VALIDATION_ERROR"),
+            "{route} : {texte}"
+        );
+        assert!(texte.contains("trop volumineux"), "{route} : {texte}");
+    }
+    desinscrire(&m).await;
+    let id = brouillon(&m, "2025-03-10", "8.1", None).await;
+    let r =
+        m.c.client
+            .post(format!("{}/api/v1/invoices/{id}/validate", m.c.base_url))
+            .bearer_auth(&m.c.admin)
+            .body(A_CONFIRMER.unwrap())
+            .send()
+            .await
+            .unwrap();
+    assert_eq!(r.status(), 409, "sans Content-Type, le corps est lu");
+}
+
 /// AC-2, AC-4 — sans le booléen, rien n'est refusé : la facture se valide comme avant,
 /// par une clé d'API aussi ; l'avis est à la réponse et à l'audit, sans accord.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

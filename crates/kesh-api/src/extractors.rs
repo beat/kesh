@@ -18,6 +18,7 @@
 //! (`DefaultBodyLimit`) — rend `400 VALIDATION_ERROR` (`AppError::Validation`),
 //! et non le `422` natif d'Axum 0.8, statut des refus métier.
 
+use axum::body::Bytes;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRequest, FromRequestParts, OptionalFromRequest, Query, Request};
 use axum::http::StatusCode;
@@ -87,7 +88,24 @@ where
     }
 }
 
-/// Un corps JSON déjà lu (`Bytes`), pour une route qui doit refuser avant de le
+/// Le corps **en octets** d'une route qui doit juger avant de le lire, ou dont le corps
+/// est facultatif. Un corps trop volumineux y rend le même `400 VALIDATION_ERROR`
+/// qu'avec [`Json`] ; le `Content-Type` n'est pas contrôlé. `corps_json_garde.rs` tient
+/// la liste close de ces routes et refuse `Bytes` nu.
+pub struct CorpsBrut(pub Bytes);
+
+impl<S: Send + Sync> FromRequest<S> for CorpsBrut {
+    type Rejection = AppError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, AppError> {
+        match Bytes::from_request(req, state).await {
+            Ok(octets) => Ok(Self(octets)),
+            Err(rej) => Err(rejet_json(&rej.into(), "CorpsBrut", "")),
+        }
+    }
+}
+
+/// Un corps JSON déjà lu ([`CorpsBrut`]), pour une route qui doit refuser avant de le
 /// juger ; mêmes refus que [`Json`], hors `Content-Type`, non contrôlé.
 pub(crate) fn lire_corps<T: DeserializeOwned>(octets: &[u8]) -> Result<T, AppError> {
     axum::Json::<T>::from_bytes(octets)
