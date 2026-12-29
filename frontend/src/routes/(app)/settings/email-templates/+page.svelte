@@ -118,6 +118,8 @@
 
 	/** Flèches gauche et droite : la langue voisine, avec le focus ; les autres onglets sont hors de la tabulation. */
 	function clavierLangues(e: KeyboardEvent): void {
+		// Avec Alt, Ctrl ou Meta, la touche appartient au navigateur (Alt+flèche : Retour).
+		if (e.altKey || e.ctrlKey || e.metaKey) return;
 		if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
 		e.preventDefault();
 		const n = EMAIL_TEMPLATE_LANGUAGES.length;

@@ -41,7 +41,7 @@ Restent à part : factures et échéancier (valeurs par défaut et branches diff
 
 ## #1532 : les onglets
 
-Kesh n'a pas de composant d'onglets : quatre barres sont écrites à la main, avec quatre comportements. La charte prévoit `NavTabs`. Aux modèles d'e-mail, les langues non choisies ne s'atteignaient pas au clavier : les flèches gauche et droite les choisissent, avec le focus. Chaque langue garde son brouillon. Une aide commune aux trois barres serait plus longue que la copie.
+Kesh n'a pas de composant d'onglets : quatre barres sont écrites à la main, avec quatre comportements. La charte prévoit `NavTabs`. Aux modèles d'e-mail, les langues non choisies ne s'atteignaient pas au clavier : les flèches gauche et droite les choisissent, avec le focus. Chaque langue garde son brouillon. Les trois barres aux flèches (langues d'e-mail, revue de la TVA, rapports) laissent la touche au navigateur quand Alt, Ctrl ou Meta est tenu : Alt+flèche est son Retour. Une aide commune aux trois barres serait plus longue que la copie.
 
 ## #2277 : la fenêtre de règlement
 

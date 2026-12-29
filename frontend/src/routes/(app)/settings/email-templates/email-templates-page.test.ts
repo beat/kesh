@@ -480,6 +480,15 @@ describe("Onglets de langue au clavier (#1532)", () => {
     expect(document.activeElement).toBe(onglet(r, attendu));
   });
 
+  // Alt+flèche est le Retour du navigateur.
+  it.each([{ altKey: true }, { ctrlKey: true }, { metaKey: true }])("flèche avec %o : laissée au navigateur", async (touche) => {
+    const r = await ouvrir(1);
+    const e = new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true, ...touche });
+    await fireEvent(onglet(r, "FR"), e);
+    expect(e.defaultPrevented).toBe(false);
+    expect(onglet(r, "FR").getAttribute("aria-selected")).toBe("true");
+  });
+
   it("une autre touche ne change rien", async () => {
     const r = await ouvrir(1);
     await fireEvent.keyDown(onglet(r, "FR"), { key: "a" });

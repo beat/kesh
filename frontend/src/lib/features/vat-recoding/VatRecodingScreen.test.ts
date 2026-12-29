@@ -180,6 +180,21 @@ describe('coque à onglets (AC-1 bis)', () => {
 		expect(String(gotoMock.mock.calls[0][0])).toContain('vue=faux');
 	});
 
+	// Alt+flèche est le Retour du navigateur.
+	it.each([{ altKey: true }, { ctrlKey: true }, { metaKey: true }])('flèche avec %o : laissée au navigateur', async (touche) => {
+		render(VatRecodingScreen, {
+			onglets: [
+				{ id: 'lignes', libelle: () => 'Lignes', composant: VatRecodingLinesTab },
+				{ id: 'faux', libelle: () => 'Faux', composant: FauxOnglet },
+			],
+		});
+		gotoMock.mockClear();
+		const e = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true, ...touche });
+		await fireEvent(screen.getAllByRole('tab')[0], e);
+		expect(e.defaultPrevented).toBe(false);
+		expect(gotoMock).not.toHaveBeenCalled();
+	});
+
 	it('après une application, la coque vide les résultats de l’autre onglet — dans les deux sens', async () => {
 		api.applyRecoding.mockResolvedValue({ accepted: [{ entryId: 401, version: 4, lines: [] }], failed: [] });
 		render(VatRecodingScreen, {

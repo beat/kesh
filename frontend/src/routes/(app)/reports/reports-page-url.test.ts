@@ -302,6 +302,18 @@ describe('Retour et Suivant (AC-1, AC-2, AC-13)', () => {
 		expect(historique.entrees).toHaveLength(2);
 	});
 
+	// Alt+flèche est le Retour du navigateur.
+	it.each([{ altKey: true }, { ctrlKey: true }, { metaKey: true }])('flèche avec %o : laissée au navigateur', async (touche) => {
+		const r = await monter('/reports');
+		m.goto.mockClear();
+		const e = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true, ...touche });
+		await fireEvent(onglet(r, 'Bilan'), e);
+		await pause();
+		expect(e.defaultPrevented).toBe(false);
+		expect(m.goto).not.toHaveBeenCalled();
+		expect(onglet(r, 'Bilan').getAttribute('aria-selected')).toBe('true');
+	});
+
 	it('AC-10 — échec sur le Compte de résultat, puis Retour au Bilan : aucun message', async () => {
 		m.getIncomeStatement.mockImplementationOnce(async () => {
 			throw new Error('réseau');

@@ -98,6 +98,8 @@
 	}
 
 	function clavierOnglets(e: KeyboardEvent) {
+		// Avec Alt, Ctrl ou Meta, la touche appartient au navigateur (Alt+flèche : Retour).
+		if (e.altKey || e.ctrlKey || e.metaKey) return;
 		if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
 		e.preventDefault();
 		const i = onglets.findIndex((o) => o.id === actif.id);

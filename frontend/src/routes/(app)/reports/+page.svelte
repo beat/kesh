@@ -1432,6 +1432,8 @@
 
 	// P6 — ARIA tabs : keyboard navigation (ArrowLeft/Right/Home/End).
 	function handleTabKeydown(event: KeyboardEvent, index: number): void {
+		// Avec Alt, Ctrl ou Meta, la touche appartient au navigateur (Alt+flèche : Retour).
+		if (event.altKey || event.ctrlKey || event.metaKey) return;
 		let nextIndex: number | null = null;
 		if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
 		else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
