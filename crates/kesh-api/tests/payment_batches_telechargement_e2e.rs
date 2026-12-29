@@ -2252,6 +2252,34 @@ async fn le_telechargement_d_un_compte_devenu_a_qr_iban_rend_le_fichier(pool: My
     le_telechargement_rend_le_fichier_apres_changement_d_iban(&pool, "CH4431999123000889012").await;
 }
 
+/// #2319 — un nom de fournisseur en cyrillique : le lot est créé, la réponse nomme le
+/// fournisseur et les signes ; un nom latin n'avertit de rien.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_nom_hors_de_l_alphabet_latin_avertit_sans_bloquer(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let latin = creer_lot(&m, &m.compta, &[m.f1]).await;
+    assert_eq!(latin["warnings"], json!([]), "{latin}");
+
+    sqlx::query("UPDATE contacts SET name = 'Мир SA' WHERE id = ?")
+        .bind(m.supplier)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let body = creer_lot(&m, &m.compta, &[m.f2]).await;
+    assert!(body["batch"]["id"].as_i64().is_some(), "{body}");
+    assert_eq!(
+        body["warnings"],
+        json!([{
+            "field": "creditorName",
+            "supplierInvoiceId": m.f2,
+            "contactId": m.supplier,
+            "contactName": "Мир SA",
+            "characters": "Мир",
+        }]),
+        "{body}"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // #2297 — un nom trop long pour la banque : `409` nommé, jamais `500`
 // ---------------------------------------------------------------------------

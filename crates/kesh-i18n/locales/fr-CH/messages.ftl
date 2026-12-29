@@ -57,6 +57,9 @@ error-supplier-invoice-unvalidate-blocked-paid-reconciled = Cette facture fourni
 error-supplier-invoice-unvalidate-blocked-detached-payment = Cette facture a été annulée alors qu'elle était payée : son paiement (écriture n° { $entry } du { $entryDate }) reste au grand livre. Si ce paiement n'a pas eu lieu, contre-passez-le d'abord depuis sa fiche, puis repassez la facture en brouillon.
 error-supplier-invoice-unvalidate-blocked-detached-payment-reconciled = Cette facture a été annulée alors qu'elle était payée : son paiement (écriture n° { $entry } du { $entryDate }) est rapproché de la transaction bancaire du { $date }. Si ce paiement n'a pas eu lieu, annulez d'abord ce rapprochement, depuis le détail de l'import bancaire — il contre-passera le paiement —, puis repassez la facture en brouillon.
 error-supplier-invoice-due-before-invoice-date = L'échéance ({ $dueDate }) précède la date de la facture ({ $invoiceDate }).
+error-supplier-invoice-line-not-positive = Ligne { $line } : la quantité et le prix unitaire doivent être plus grands que zéro. Corrigez la ligne ou retirez-la.
+error-supplier-invoice-contact-not-supplier = Le contact de cette facture n'est pas un fournisseur. Cochez « Fournisseur » sur sa fiche du carnet d'adresses, ou choisissez un autre contact.
+error-supplier-invoice-project-archived = Le compte analytique de cette facture est archivé. Choisissez-en un autre ou aucun, ou désarchivez-le.
 # Story 48-12a (#975) — refus d'une facture fournisseur en double ; un seul texte par refus, partagé avec l'écran (48-12b).
 error-supplier-invoice-duplicate = Une facture de ce fournisseur porte déjà ce numéro pour la même année. Si c’est la même facture, ne l’enregistrez pas une seconde fois. Si le fournisseur a recommencé sa numérotation en cours d’année, ajoutez un caractère au numéro, par exemple « 15-b ».
 error-supplier-invoice-probable-duplicate = Une facture de ce fournisseur porte déjà la même date et le même montant. Si c’est la même facture, ne l’enregistrez pas une seconde fois ; sinon, confirmez que ce n’est pas un doublon.
@@ -2399,7 +2402,7 @@ bank-accounts-errors-closed = Ce compte bancaire est clos : il est en lecture se
 bank-accounts-errors-not-closed = Ce compte bancaire n'est pas clos.
 bank-accounts-errors-cannot-close-primary = Le compte principal ne peut pas être clos : désignez d'abord un autre compte comme principal (c'est lui que porte la QR-facture).
 bank-accounts-errors-has-pending-transactions = Ce compte porte des transactions de relevés, importés ou saisis, qui ne sont pas rapprochées. Rapprochez-les, ou supprimez le relevé s'il ne contient aucune transaction rapprochée, avant de clore le compte.
-bank-accounts-errors-has-open-payment-batches = Un lot de paiement généré sur ce compte n'est ni confirmé ni annulé. Confirmez-le, ou annulez-le s'il n'a pas été téléchargé (sinon, un administrateur libère ses factures ou l'annule), avant de clore le compte.
+bank-accounts-errors-has-open-payment-batches = Un lot de paiement généré sur ce compte n'est ni confirmé ni annulé. Confirmez-le, ou annulez-le s'il n'a pas été téléchargé (sinon, un administrateur libère ses factures ou l'annule), avant de clore ou d'archiver le compte.
 bank-accounts-errors-onboarding-not-complete = L'onboarding doit être terminé (étape 7 complétée) avant de pouvoir gérer les comptes bancaires.
 # Story v014-1 — CRUD UI labels & actions
 bank-accounts-actions-create = Nouveau compte bancaire
@@ -3720,6 +3723,7 @@ imported-supplier-invoices-import-running = Un import est déjà en cours. Rées
 imported-supplier-invoices-importing = Import en cours…
 imported-supplier-invoices-no-source-doc = Cette facture n’a pas de document.
 imported-supplier-invoices-reference = Réf. :
+imported-supplier-invoices-qr-iban-without-reference = Ce document porte un QR-IBAN sans référence QR, ce que la norme suisse n'admet pas : Kesh ne pourra pas en créer la facture. Demandez une QR-facture corrigée au fournisseur.
 imported-supplier-invoices-reload-failed = La liste n’a pas pu être rechargée — actualisez la page.
 # Story 34-9 (#969, #974) — le rapport nomme chaque fichier. Résumé composé par l'écran,
 # segment par segment (aucun sélecteur : le client reçoit les messages pré-résolus).
@@ -3809,12 +3813,18 @@ supplier-invoices-cancel-blocked-fiscal-year-closed = Cette facture appartient �
 supplier-invoices-cancel-blocked-lettering-closed = Cette facture est lettrée avec son paiement, et toutes les lignes de ce lettrage sont dans une période close : il est figé. Pour pouvoir l'annuler, prenez la date la plus récente du lettrage (en général celle du paiement) : si elle est sous le verrou de période, un administrateur doit faire reculer le verrou avant elle ; et si son exercice est suivi d'un exercice clôturé, ou clôturé lui-même, il doit rouvrir les exercices clôturés jusqu'à celui-ci, en commençant par le plus récent.
 supplier-invoices-cancel-blocked-bank-match = L'écriture d'achat de cette facture est rapprochée d'une transaction bancaire : annulez d'abord ce rapprochement.
 supplier-invoices-cancel-blocked-account-archived = Un compte de l'écriture d'achat de cette facture a été archivé : réactivez-le pour pouvoir annuler la facture.
-supplier-invoices-cancel-blocked-no-fiscal-year = Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler cette facture.
+supplier-invoices-cancel-blocked-no-fiscal-year = Aucun exercice ouvert ne couvre la date de l'achat : créez-le pour pouvoir annuler cette facture.
 # Story 63-1 (#1754) — l'annulation est datée de l'achat : sous la borne du verrou, la fiche l'annonce.
 supplier-invoices-cancel-blocked-period-locked = L'écriture d'achat de cette facture est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.
 supplier-invoices-cancel-blocked-in-payment-batch = Cette facture figure dans un lot de paiement en cours : annulez d'abord le lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot.
 supplier-invoices-pay-in-batch = En attente de paiement dans le lot n° { $batch } (exécution le { $date }). Pour la payer seule, annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot. Si la banque l'a exécuté, confirmez le lot.
 supplier-invoices-pay-in-batch-link = Ouvrir le lot n° { $batch }
+supplier-invoices-held-cancelled-batch = Le lot de paiement n° { $batch }, annulé, retient encore cette facture : la banque a pu recevoir son fichier. Vérifiez votre e-banking et votre relevé avant de payer la facture ou de changer son montant.
+supplier-invoices-held-cancelled-batch-debited = Le lot de paiement n° { $batch }, annulé, retient encore cette facture : son débit figure sur votre relevé. Ne la payez pas une seconde fois : réglez-la par la réconciliation bancaire.
+supplier-invoices-held-cancelled-batch-unknown = Kesh n'a pas pu contrôler si un lot de paiement annulé retient cette facture. Avant de la payer, vérifiez vos lots de paiement et votre relevé.
+supplier-invoices-held-cancelled-batch-reconcile = Ouvrir la réconciliation
+supplier-invoices-held-cancelled-batch-checking = Kesh contrôle si un lot de paiement annulé retient cette facture. Attendez le résultat avant de payer.
+supplier-invoices-held-cancelled-batch-release = Si la banque n'a pas exécuté ce paiement, un administrateur peut libérer la facture depuis la fiche du lot.
 
 ## Story 25-3-a-2 (#414) — annuler un règlement fournisseur
 supplier-invoices-settlement-cancel-button = Annuler le règlement
@@ -3921,7 +3931,7 @@ supplier-invoices-validate-confirm-title = Valider la facture ?
 supplier-invoices-validate-confirm-body = L’écriture d’achat sera passée au journal, datée du jour de la facture. Validée, la facture peut être payée ; pour la corriger ensuite, il faudra la repasser en brouillon.
 supplier-invoices-unvalidate-confirm-title = Repasser la facture en brouillon ?
 supplier-invoices-unvalidate-confirm-body = Son écriture d’achat sera supprimée du journal, et la numérotation des écritures gardera un trou. La facture redeviendra un brouillon modifiable, à valider de nouveau.
-supplier-invoices-unvalidate-confirm-body-cancelled = Son écriture d’achat et sa contre-passation seront supprimées du journal, et la numérotation des écritures gardera deux trous ; le journal d’audit garde les deux écritures. Les totaux de la période de l’achat et de celle de l’annulation changeront, TVA comprise : si l’une a déjà été déclarée, faites d’abord verrouiller la période. La facture redeviendra un brouillon modifiable — à valider de nouveau, ou à supprimer.
+supplier-invoices-unvalidate-confirm-body-cancelled = Son écriture d’achat et sa contre-passation seront supprimées du journal, et la numérotation des écritures gardera deux trous ; le journal d’audit garde les deux écritures. Les totaux de la période de l’achat changeront, TVA comprise, et ceux de la période de l’annulation si elle porte une autre date : si l’une a déjà été déclarée, faites d’abord verrouiller la période. La facture redeviendra un brouillon modifiable — à valider de nouveau, ou à supprimer.
 supplier-invoices-delete-confirm-title = Supprimer le brouillon ?
 supplier-invoices-delete-confirm-body = Ce brouillon sera supprimé définitivement. S’il a un document, celui-ci reviendra dans les documents à traiter.
 supplier-invoices-delete-confirm-number = Le numéro { $number } sera perdu. Kesh ne le reprendra pas, hors les cas dits au manuel (sauvegarde restaurée, réinitialisation).
@@ -4122,7 +4132,7 @@ payment-batches-failed-supplier-invoice-not-found = Facture introuvable
 payment-batches-failed-supplier-invoice-not-open = Facture qui n’est pas à payer (brouillon, payée ou annulée)
 payment-batches-failed-held-by-payment-batch = Retenue par le lot de paiement n° { $batch } : un administrateur doit d'abord la libérer
 payment-batches-failed-held-by-payment-batch-final = Retenue par le lot de paiement n° { $batch } définitivement : réglez-la par la réconciliation
-payment-batches-failed-supplier-invoice-total-not-at-centime = Total de { $amount } : plus de deux décimales (facture saisie avant la version 0.17.0). Repassez-la en brouillon, corrigez-la au centime, puis revalidez-la avant de la mettre dans un lot.
+payment-batches-failed-supplier-invoice-total-not-at-centime = Total de { $amount } : plus de deux décimales. Repassez-la en brouillon, corrigez-la au centime, puis revalidez-la avant de la mettre dans un lot.
 payment-batches-failed-creditor-name-too-long = Le nom du fournisseur « { $name } » est trop long pour la banque ({ $count } caractères, 70 au plus) : raccourcissez-le dans le carnet d'adresses.
 payment-batches-status-cancelled = Annulé
 payment-batches-status-confirmed = Confirmé
@@ -4277,6 +4287,10 @@ payment-batches-open = ouvrir et télécharger le fichier
 payment-batches-payment-date = Date de règlement effective
 payment-batches-rejected = Factures non incluses :
 payment-batches-none-created-name-too-long = Aucun lot n'a été créé. Raccourcissez d'abord chaque nom signalé ci-dessous, puis créez le lot.
+payment-batches-warnings-intro = La banque n'admet que l'alphabet latin : elle peut refuser le fichier de ce lot à cause des signes ci-dessous. Annulez le lot sans télécharger son fichier, corrigez ces textes, puis créez un nouveau lot.
+payment-batches-warning-creditor-name = Nom du fournisseur « { $name } » : { $signs }
+payment-batches-warning-reference = Référence de la facture { $invoice } : { $signs }
+payment-batches-warning-company-name = Nom de votre société : { $signs }
 payment-batches-select-invoices = Factures à régler par virement
 # Story 89-1 (#1873, #1913) — le fichier téléchargé, la libération, l'annulation par un administrateur.
 payment-batches-file-state-downloaded = Fichier téléchargé le { $date }. Kesh ne sait pas s’il a été transmis à votre banque.
@@ -7946,7 +7960,7 @@ invoices-validate-activity-missing-admin = Le code TVA « { $code } » n’a pas
 invoices-validate-activity-missing-other = Le code TVA « { $code } » n’a pas d’activité. Choisissez sur la ligne un code d’activité ; s’il manque, demandez à l’administrateur de le créer.
 invoices-validate-option-not-allowed = Le code TVA « { $code } » est une vente imposée par option, que Kesh n’admet pas sous la méthode de l’année ; choisissez un code sans option.
 supplier-invoices-vat-only-note-tdfn = La TVA d’importation payée entre dans la charge.
-supplier-invoices-acquisition-note-tdfn = Acquisition à l’étranger : aucune écriture de TVA dans cette méthode (traitement au décompte à confirmer).
+supplier-invoices-acquisition-note-tdfn = Acquisition à l’étranger : aucune écriture de TVA dans cette méthode ; le décompte de TVA calcule lui-même l’impôt sur les acquisitions.
 supplier-invoices-total-vat-informative = TVA facturée (informative) : { $amount }
 supplier-invoices-sum-gross-charge = Charge (brut) :
 supplier-invoices-detail-col-gross-charge = Charge (brut)

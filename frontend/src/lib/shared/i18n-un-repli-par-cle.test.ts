@@ -393,7 +393,8 @@ const PREFIXES = [
 // Lot 5J de l'epic de solde (#1202) : **634**, relevé par la garde (« expected 634 to be 636 ») — le prix
 // d'une ligne ambigu ou illisible prend les clés communes.
 // Réunion de l'Epic 125 (5J) : 638 − 2 = **636**.
-const CLES_RELEVEES = 636;
+// Story 126-3 : + 9, puis + 2 à sa revue = **647**, relevé par la garde.
+const CLES_RELEVEES = 647;
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
 function replisParCle(): Map<string, Map<string, string[]>> {

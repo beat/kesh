@@ -958,6 +958,103 @@ async fn delete_bank_account_with_transactions_returns_412(pool: MySqlPool) {
     assert_eq!(body["error"]["details"]["transactionCount"], 1);
 }
 
+/// #2347 — un compte qui porte un lot en cours ne s'archive pas : sans lui, le
+/// lot ne se confirmerait plus. Une fois le lot annulé, l'archivage passe.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn delete_bank_account_with_open_payment_batch_returns_412(pool: MySqlPool) {
+    complete_onboarding(&pool).await;
+    let ctx = setup_full(&pool, "Acme", "CH4431999123000889012", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    sqlx::query(
+        "INSERT INTO payment_batches (company_id, bank_account_id, status, \
+         requested_execution_date, msg_id, payment_info_id) \
+         VALUES (?, ?, 'generated', '2026-02-01', 'M', 'P')",
+    )
+    .bind(ctx.company_id)
+    .bind(ctx.bank_account_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let version = read_bank_account_version(&pool, ctx.bank_account_id).await;
+    let archiver = || async {
+        let resp = app
+            .client
+            .delete(app.url(&format!("/api/v1/bank-accounts/{}", ctx.bank_account_id)))
+            .bearer_auth(&ctx.jwt)
+            .json(&json!({ "version": version }))
+            .send()
+            .await
+            .unwrap();
+        let status = resp.status().as_u16();
+        (status, resp.json::<Value>().await.unwrap())
+    };
+    let (status, body) = archiver().await;
+    assert_eq!(status, 412, "{body}");
+    assert_eq!(
+        body["error"]["code"],
+        "BANK_ACCOUNT_HAS_OPEN_PAYMENT_BATCHES"
+    );
+    assert_eq!(body["error"]["details"]["batchCount"], 1);
+
+    sqlx::query("UPDATE payment_batches SET status = 'cancelled'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, body) = archiver().await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["archived"], true);
+}
+
+/// #2347 — la course : un lot s'écrit, sans être encore validé en base, quand l'archivage
+/// arrive. L'archivage attend son verrou, puis compte le lot et refuse. Un décompte fait
+/// avant le verrou ne le verrait pas. L'autre sens, un lot commencé après l'archivage, est
+/// gardé par `a_batch_started_before_the_archiving_is_refused` (`kesh-db`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn archiving_waits_for_a_batch_being_written_then_sees_it(pool: MySqlPool) {
+    complete_onboarding(&pool).await;
+    let ctx = setup_full(&pool, "Acme", "CH4431999123000889012", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    let version = read_bank_account_version(&pool, ctx.bank_account_id).await;
+
+    let mut lot = pool.begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO payment_batches (company_id, bank_account_id, status, \
+         requested_execution_date, msg_id, payment_info_id) \
+         VALUES (?, ?, 'generated', '2026-02-01', 'M', 'P')",
+    )
+    .bind(ctx.company_id)
+    .bind(ctx.bank_account_id)
+    .execute(&mut *lot)
+    .await
+    .unwrap();
+
+    let requete = app
+        .client
+        .delete(app.url(&format!("/api/v1/bank-accounts/{}", ctx.bank_account_id)))
+        .bearer_auth(&ctx.jwt)
+        .json(&json!({ "version": version }));
+    let archivage = tokio::spawn(async move {
+        let resp = requete.send().await.unwrap();
+        let status = resp.status().as_u16();
+        (status, resp.json::<Value>().await.unwrap())
+    });
+    let attend =
+        kesh_db::test_fixtures::attendre_une_requete_en_cours(&pool, &["FOR UPDATE"], || {
+            archivage.is_finished()
+        })
+        .await;
+    lot.commit().await.unwrap();
+    let (status, body) = archivage.await.unwrap();
+    assert!(attend, "l'archivage devait attendre le lot : {body}");
+    assert_eq!(status, 412, "{body}");
+    assert_eq!(
+        body["error"]["code"],
+        "BANK_ACCOUNT_HAS_OPEN_PAYMENT_BATCHES"
+    );
+    assert_eq!(body["error"]["details"]["batchCount"], 1);
+}
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn delete_primary_with_other_active_returns_412(pool: MySqlPool) {
     complete_onboarding(&pool).await;

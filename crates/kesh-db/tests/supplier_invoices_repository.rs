@@ -589,7 +589,7 @@ async fn create_form_of_later_line_wins_over_non_postable_account(pool: MySqlPoo
     .await
     .unwrap_err();
     assert!(
-        matches!(err, DbError::IllegalStateTransition(_)),
+        matches!(err, DbError::SupplierInvoiceRefused(_)),
         "got {err:?}"
     );
 }
@@ -615,7 +615,7 @@ async fn create_form_of_later_line_wins_over_archived_account(pool: MySqlPool) {
     .await
     .unwrap_err();
     assert!(
-        matches!(err, DbError::IllegalStateTransition(_)),
+        matches!(err, DbError::SupplierInvoiceRefused(_)),
         "got {err:?}"
     );
 }
@@ -929,7 +929,9 @@ async fn create_non_supplier_contact_rejected(pool: MySqlPool) {
     )
     .await
     .unwrap_err();
-    assert!(matches!(err, DbError::IllegalStateTransition(_)));
+    assert!(
+        matches!(err, DbError::SupplierInvoiceRefused(kesh_db::errors::SupplierInvoiceRefusal::ContactNotSupplier { contact_id }) if contact_id == client_id)
+    );
 }
 
 #[sqlx::test(migrations = "./test-schema")]
@@ -1116,8 +1118,13 @@ async fn create_with_archived_project_is_rejected(pool: MySqlPool) {
     .await
     .unwrap_err();
     assert!(
-        matches!(err, kesh_db::errors::DbError::IllegalStateTransition(_)),
-        "projet archivé → IllegalStateTransition, got {err:?}"
+        matches!(
+            err,
+            DbError::SupplierInvoiceRefused(
+                kesh_db::errors::SupplierInvoiceRefusal::ProjectArchived { .. }
+            )
+        ),
+        "projet archivé → ProjectArchived, got {err:?}"
     );
 }
 
@@ -3662,9 +3669,9 @@ async fn create_judges_positivity_before_the_centime(pool: MySqlPool) {
         .await
         .expect_err("ligne négative");
         match err {
-            DbError::IllegalStateTransition(m) => {
-                assert!(m.contains("strictement positifs"), "{m}")
-            }
+            DbError::SupplierInvoiceRefused(
+                kesh_db::errors::SupplierInvoiceRefusal::LineNotPositive { line },
+            ) => assert_eq!(line, 1),
             other => panic!("attendu le refus de positivité pour {q} × {p}, reçu {other:?}"),
         }
     }
@@ -3748,7 +3755,7 @@ fn purchase_lines_form_orders_its_refusals() {
     // Positivité avant le centime.
     assert!(matches!(
         supplier_invoices::purchase_lines_form(&[l(dec!(-1), dec!(33.3333), dec!(0))], false),
-        Err(DbError::IllegalStateTransition(_))
+        Err(DbError::SupplierInvoiceRefused(_))
     ));
 }
 

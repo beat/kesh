@@ -81,6 +81,19 @@ export interface CreatePaymentBatchResponse {
 	 */
 	batch: PaymentBatchResponse | null;
 	failed: PaymentBatchFailedItemResponse[];
+	/** #2319 — les textes du lot créé que la banque peut refuser ; vide sinon. */
+	warnings: PaymentBatchWarningResponse[];
+}
+
+/** #2319 — un texte du lot écrit avec des signes que la banque n'admet pas. Le lot est créé. */
+export interface PaymentBatchWarningResponse {
+	field: 'creditorName' | 'reference' | 'companyName';
+	/** `null`, comme les deux champs suivants, pour le nom de la société. */
+	supplierInvoiceId: number | null;
+	contactId: number | null;
+	contactName: string | null;
+	/** Les signes en cause, chacun une fois. */
+	characters: string;
 }
 
 export interface ConfirmPaymentBatchRequest {

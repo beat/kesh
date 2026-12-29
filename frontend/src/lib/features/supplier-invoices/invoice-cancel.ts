@@ -126,7 +126,7 @@ export function supplierInvoiceCancelMessage(
     case "FISCAL_YEAR_INVALID":
       return i18nMsg(
         "supplier-invoices-cancel-blocked-no-fiscal-year",
-        "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler cette facture.",
+        "Aucun exercice ouvert ne couvre la date de l'achat : créez-le pour pouvoir annuler cette facture.",
       );
     case "SUPPLIER_INVOICE_IN_PAYMENT_BATCH":
       return i18nMsg(

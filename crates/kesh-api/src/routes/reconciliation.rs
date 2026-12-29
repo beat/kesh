@@ -4335,6 +4335,7 @@ fn supplier_payment_error_to_failed_proposal(
         },
         DbError::NotFound
         | DbError::IllegalStateTransition(_)
+        | DbError::SupplierInvoiceRefused(_)
         | DbError::Invariant(_)
         | DbError::LetteringConcurrentChange
         | DbError::LetteringLineAlreadyLettered { .. }

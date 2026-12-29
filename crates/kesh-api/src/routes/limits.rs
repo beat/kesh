@@ -129,6 +129,21 @@ pub fn check_line_total_max(
     }
 }
 
+/// Plafond de la base déclarée d'une ligne de TVA d'importation (#2212) : celui du
+/// total de ligne, [`MAX_LINE_TOTAL`] (inclus). Une ligne sans base passe.
+pub fn check_declared_base_max(
+    index: usize,
+    declared_base: Option<Decimal>,
+) -> Result<(), crate::errors::AppError> {
+    if declared_base.is_some_and(|b| b > *MAX_LINE_TOTAL) {
+        return Err(crate::errors::AppError::Validation(format!(
+            "Ligne {} : base déclarée trop élevée",
+            index + 1
+        )));
+    }
+    Ok(())
+}
+
 /// Le refus d'une valeur de ligne à plus de `max` décimales — `field` est le nom
 /// du champ, article compris (« la quantité », « le taux de TVA »), `index` le rang
 /// **0-based** de la ligne, `max` la borne annoncée dans le message

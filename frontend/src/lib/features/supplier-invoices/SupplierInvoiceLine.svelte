@@ -444,7 +444,7 @@
 				<p data-testid="supplier-line-acquisition-note">
 					{i18nMsg(
 						'supplier-invoices-acquisition-note-tdfn',
-						'Acquisition à l’étranger : aucune écriture de TVA dans cette méthode (traitement au décompte à confirmer).',
+						'Acquisition à l’étranger : aucune écriture de TVA dans cette méthode ; le décompte de TVA calcule lui-même l’impôt sur les acquisitions.',
 					)}
 				</p>
 			{:else}

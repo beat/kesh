@@ -2136,7 +2136,9 @@ const ATTENDU = {
 	// Captures de l’Epic 125 : + 2 (« archivé » au bilan, facture déjà payée) = **6828**, relevé par la garde.
 	// Story 126-5 : + 5 (parent d'une autre classe, rôle de fonds propres à l'actif, groupe d'une autre classe,
 	// signe refusé par la QR-facture, description trop longue) = **6833**, relevé par la garde.
-	sitesTotal: 6833,
+	// Story 126-3 : + 9 (signes refusés par la banque 4, lot annulé qui retient 4, QR-IBAN sans référence 1) = 6837 ; revue : + 2 (contrôle en cours, libération) = **6839**, relevés par la garde.
+	// Réunion des lots de l’Epic 126 : les deux côtés gardés.
+	sitesTotal: 6844,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

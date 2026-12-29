@@ -33,7 +33,7 @@ use crate::entities::{
     Acteur, NewAuditLogEntry, NewJournalEntryLine, NewSupplierInvoice, SettlementChoice,
     SupplierInvoice, SupplierInvoiceLine,
 };
-use crate::errors::{ClaimSide, DbError, NonPostableAccount, map_db_error};
+use crate::errors::{ClaimSide, DbError, NonPostableAccount, SupplierInvoiceRefusal, map_db_error};
 use crate::repositories::company_invoice_settings::{DesignatedRole, GeneratedLines};
 use crate::repositories::invoice_settlements::{self, ClaimSubject};
 use crate::repositories::payment_batches::OPEN_BATCH_LINE_SQL;
@@ -485,7 +485,7 @@ fn checked_line_product(
 /// (#687, D9) : pure, sans I/O ni verrou.
 ///
 /// Pour chaque ligne, **dans cet ordre** : positivité de la quantité, du prix et
-/// du produit (`IllegalStateTransition`, « strictement positifs ») ; puis le
+/// du produit ([`SupplierInvoiceRefusal::LineNotPositive`]) ; puis le
 /// montant au centime ([`kesh_core::accounting::purchase_line_total`],
 /// [`DbError::SupplierLineNotInCentimes`] avec le rang 1-based) ; puis les bornes
 /// du taux de TVA. Le premier refus l'emporte, ligne par ligne. Rend les
@@ -496,7 +496,7 @@ fn checked_line_product(
 /// ses propres refus 400, les planchers (quantité, prix), les plafonds de ligne
 /// et le taux de TVA (0 à 100) — ce que cette passe en retrouve n'est atteint que
 /// par un appel direct, ou, pour le **prix nul**, que la route accepte : le
-/// dépôt le refuse ici en `IllegalStateTransition` (409, existant). Un produit
+/// dépôt le refuse ici en `SUPPLIER_INVOICE_LINE_NOT_POSITIVE` (409). Un produit
 /// que `Decimal` ne représente pas est [`DbError::SupplierLineOutOfRange`]
 /// (400), jamais une panique.
 ///
@@ -521,14 +521,14 @@ pub fn purchase_lines_form(
         //     Le produit se calcule par `checked_mul` (Story 111-1, #825) : un
         //     débordement est un refus 400, jamais une panique.
         if line.quantity <= Decimal::ZERO || line.unit_price <= Decimal::ZERO {
-            return Err(DbError::IllegalStateTransition(
-                "chaque ligne doit avoir une quantité et un prix strictement positifs".into(),
+            return Err(DbError::SupplierInvoiceRefused(
+                SupplierInvoiceRefusal::LineNotPositive { line: index + 1 },
             ));
         }
         let product = checked_line_product(index, line)?;
         if product <= Decimal::ZERO {
-            return Err(DbError::IllegalStateTransition(
-                "chaque ligne doit avoir une quantité et un prix strictement positifs".into(),
+            return Err(DbError::SupplierInvoiceRefused(
+                SupplierInvoiceRefusal::LineNotPositive { line: index + 1 },
             ));
         }
         // (b) Le centime — la seule définition de la règle (kesh-core).
@@ -984,8 +984,8 @@ async fn check_draft_input_in_tx(
         match archived {
             None => return Err(DbError::NotFound),
             Some(true) => {
-                return Err(DbError::IllegalStateTransition(
-                    "le compte analytique est archivé".into(),
+                return Err(DbError::SupplierInvoiceRefused(
+                    SupplierInvoiceRefusal::ProjectArchived { project_id: pid },
                 ));
             }
             Some(false) => {}
@@ -1003,8 +1003,10 @@ async fn check_draft_input_in_tx(
     .map_err(map_db_error)?;
     let (est_fournisseur, pays_du_fournisseur) = supplier.ok_or(DbError::NotFound)?;
     if !est_fournisseur {
-        return Err(DbError::IllegalStateTransition(
-            "le contact n'est pas un fournisseur".into(),
+        return Err(DbError::SupplierInvoiceRefused(
+            SupplierInvoiceRefusal::ContactNotSupplier {
+                contact_id: new.contact_id,
+            },
         ));
     }
     let line_totals = purchase_lines_form(&new.lines, new.prices_include_vat)?;
@@ -2590,7 +2592,18 @@ pub async fn validate_in_tx_avec_avertissements(
     // d'archivage concurrent. Extrait en helper
     // partagé en Story 19-2 (réutilisé par le tag par-ligne des écritures manuelles).
     if let Some(pid) = project_id {
-        super::projects::validate_taggable_in_tx(tx, company_id, &[pid]).await?;
+        // #2337 : le seul `IllegalStateTransition` du helper est le compte archivé ;
+        // ici, un seul compte est jugé, donc c'est lui.
+        super::projects::validate_taggable_in_tx(tx, company_id, &[pid])
+            .await
+            .map_err(|e| match e {
+                DbError::IllegalStateTransition(_) => {
+                    DbError::SupplierInvoiceRefused(SupplierInvoiceRefusal::ProjectArchived {
+                        project_id: pid,
+                    })
+                }
+                autre => autre,
+            })?;
     }
 
     // (1) Fournisseur valide (existe, company-scoped, is_supplier).
@@ -2607,8 +2620,8 @@ pub async fn validate_in_tx_avec_avertissements(
     .map_err(map_db_error)?;
     let (contact_name, is_supplier, pays_du_fournisseur) = supplier.ok_or(DbError::NotFound)?;
     if !is_supplier {
-        return Err(DbError::IllegalStateTransition(
-            "le contact n'est pas un fournisseur".into(),
+        return Err(DbError::SupplierInvoiceRefused(
+            SupplierInvoiceRefusal::ContactNotSupplier { contact_id },
         ));
     }
 

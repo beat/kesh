@@ -2298,9 +2298,11 @@ pub enum AppError {
     )]
     BankAccountHasPendingTransactions { pending_count: i64 },
 
-    /// Clôture d'un compte qui porte un lot de paiement généré, ni confirmé ni
-    /// annulé → `412 BANK_ACCOUNT_HAS_OPEN_PAYMENT_BATCHES`, `details.batchCount`.
-    #[error("Compte bancaire avec {batch_count} lot(s) de paiement ouvert(s) — clôture refusée")]
+    /// Clôture ou archivage (#2347) d'un compte qui porte un lot de paiement
+    /// généré, ni confirmé ni annulé → `412 BANK_ACCOUNT_HAS_OPEN_PAYMENT_BATCHES`, `details.batchCount`.
+    #[error(
+        "Compte bancaire avec {batch_count} lot(s) de paiement ouvert(s) — clôture ou archivage refusé"
+    )]
     BankAccountHasOpenPaymentBatches { batch_count: i64 },
 
     /// Tentative d'utiliser le CRUD `/api/v1/bank-accounts` pendant
@@ -8265,7 +8267,7 @@ impl IntoResponse for AppError {
                     "bank-accounts-errors-has-open-payment-batches",
                     "Un lot de paiement généré sur ce compte n'est ni confirmé ni \
                      annulé. Confirmez-le, ou annulez-le s'il n'a pas été téléchargé (sinon, \
-                     un administrateur libère ses factures ou l'annule), avant de clore le compte.",
+                     un administrateur libère ses factures ou l'annule), avant de clore ou d'archiver le compte.",
                 );
                 let body = serde_json::json!({
                     "error": {
@@ -10587,6 +10589,7 @@ impl IntoResponse for AppError {
                 // relue par `supplier_invoice_duplicate_response`. Un seul texte
                 // par refus, partagé avec l'écran (48-12b) ; la dévalidation a le
                 // sien, sans contournement ni promesse.
+                DbError::SupplierInvoiceRefused(refus) => supplier_invoice_refused_response(refus),
                 DbError::SupplierInvoiceDuplicate { existing, gesture } => {
                     supplier_invoice_duplicate_response(
                         &existing,
@@ -11617,7 +11620,7 @@ fn supplier_invoice_cancel_blocked_text(
         // repli gardés (issue #1759).
         SettlementCancelBlocker::NoOpenFiscalYearToday => (
             "supplier-invoices-cancel-blocked-no-fiscal-year",
-            "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler cette facture.",
+            "Aucun exercice ouvert ne couvre la date de l'achat : créez-le pour pouvoir annuler cette facture.",
         ),
         // Story 63-1 (#1754, D5) — la clé de l'écran. ⚠️ Inatteignable ICI : la
         // liste fermée de `cancel_in_tx` ne l'admet pas, et c'est le SOCLE qui
@@ -11685,6 +11688,47 @@ const SUPPLIER_INVOICE_PROBABLE_DUPLICATE_FR: &str = "Une facture de ce fourniss
 /// (Story 48-12a, D6bis, D7) : sans contournement, sans promesse de
 /// suppression.
 const SUPPLIER_INVOICE_DUPLICATE_UNVALIDATE_FR: &str = "Une facture équivalente non annulée existe. Repasser celle-ci en brouillon en ferait un doublon : ne le faites que pour la retirer ou la corriger ensuite.";
+
+/// La réponse **409** d'une facture fournisseur refusée pour une cause nommée
+/// (#2337) : un code par cause, un message qui dit le geste, et dans `details`
+/// la ligne, le contact ou le compte analytique en cause.
+fn supplier_invoice_refused_response(refus: kesh_db::errors::SupplierInvoiceRefusal) -> Response {
+    use kesh_db::errors::SupplierInvoiceRefusal as R;
+    let (message, details) = match refus {
+        R::LineNotPositive { line } => {
+            let mut args = FluentArgs::new();
+            args.set("line", line as i64);
+            (
+                t_args(
+                    "error-supplier-invoice-line-not-positive",
+                    &format!(
+                        "Ligne {line} : la quantité et le prix unitaire doivent être plus grands que zéro. Corrigez la ligne ou retirez-la."
+                    ),
+                    &args,
+                ),
+                serde_json::json!({ "line": line }),
+            )
+        }
+        R::ContactNotSupplier { contact_id } => (
+            t(
+                "error-supplier-invoice-contact-not-supplier",
+                "Le contact de cette facture n'est pas un fournisseur. Cochez « Fournisseur » sur sa fiche du carnet d'adresses, ou choisissez un autre contact.",
+            ),
+            serde_json::json!({ "contactId": contact_id }),
+        ),
+        R::ProjectArchived { project_id } => (
+            t(
+                "error-supplier-invoice-project-archived",
+                "Le compte analytique de cette facture est archivé. Choisissez-en un autre ou aucun, ou désarchivez-le.",
+            ),
+            serde_json::json!({ "projectId": project_id }),
+        ),
+    };
+    let body = serde_json::json!({
+        "error": { "code": refus.code(), "message": message, "details": details }
+    });
+    (StatusCode::CONFLICT, Json(body)).into_response()
+}
 
 /// La réponse **409** d'un refus de doublon de facture fournisseur (Story
 /// 48-12a, #975, D1, D7) : `details : { supplierInvoiceId, internalNumber,

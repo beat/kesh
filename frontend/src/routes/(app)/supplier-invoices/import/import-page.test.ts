@@ -135,6 +135,24 @@ describe('Documents à traiter', () => {
 		expect(getAllByTestId('imported-discard')[0].textContent).toMatch(/Retirer de la liste/);
 	});
 
+	// #1811 — signalé dès la liste, jamais refusé.
+	it('un QR-IBAN sans référence QR est signalé ; les autres combinaisons ne le sont pas', async () => {
+		const qr = (id: number, isQrIban: boolean, referenceType: string) =>
+			row({ ...AVEC_QR, id, isQrIban, referenceType });
+		listImportedMock.mockResolvedValue([
+			qr(1, true, 'NON'),
+			qr(2, true, 'SCOR'),
+			qr(3, true, 'QRR'),
+			qr(4, false, 'NON'),
+			SANS_QR,
+		]);
+		const { findAllByTestId } = render(Page);
+		const rows = await findAllByTestId('imported-row');
+		const avis = rows.map((r) => r.querySelector('[data-testid="imported-qr-iban-without-reference"]'));
+		expect(avis.map((a) => a !== null)).toEqual([true, true, false, false, false]);
+		expect(avis[0]?.textContent).toContain('QR-IBAN sans référence QR');
+	});
+
 	it('« Aperçu » affiche le document sous sa ligne, puis se referme', async () => {
 		listImportedMock.mockResolvedValue([SANS_QR]);
 		fetchDocMock.mockResolvedValue(new Blob(['x'], { type: 'image/png' }));

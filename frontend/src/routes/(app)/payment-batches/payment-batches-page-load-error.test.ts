@@ -29,6 +29,12 @@ vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
 }));
 
 import Page from './+page.svelte';
+import { authState } from '$lib/app/stores/auth.svelte';
+
+// #2343 — les gestes des lots ne s'offrent qu'à qui peut les faire.
+beforeEach(() => {
+	authState.login({ userId: '1', username: 'compta', role: 'Comptable', expiresIn: 3600 }, { broadcast: false });
+});
 
 const lot = (id: number) => ({
 	id,
