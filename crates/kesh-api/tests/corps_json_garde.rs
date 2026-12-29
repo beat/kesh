@@ -13,7 +13,9 @@
 //!   `extractors::champs_aplatis`, sans quoi le refus ne nomme plus le champ.
 //!
 //! ⚠️ **Ce que la garde ne voit pas** : `Json` renommé par un module intermédiaire ; un
-//! corps reçu par `String`, `Form` ou `Request`.
+//! corps reçu par `String`, `Form` ou `Request` ; un corps aplati déclaré hors de `routes/`
+//! ou sous deux `#[derive]` ; une énumération à étiquette (`tag`, `untagged`), dont le refus
+//! ne nomme que l'élément de la liste (`proposals[0]`).
 
 #[path = "common/source_assainie.rs"]
 mod assainissement;
@@ -153,7 +155,7 @@ fn les_corps_en_octets_sont_une_liste_close() {
     );
 }
 
-/// Vrai si une structure **reçue** aplatit des champs sans `deserialize_with`. Le
+/// Vrai si une structure **reçue** aplatit des champs sans `champs_aplatis`. Le
 /// ramassage des champs inconnus (`BTreeMap<String, Value>`) ne lit aucun champ : admis.
 fn aplati_sans_chemin(source: &str) -> bool {
     serre(source).split("#[derive(").skip(1).any(|bloc| {
@@ -165,7 +167,8 @@ fn aplati_sans_chemin(source: &str) -> bool {
                 .filter_map(|a| a.split_once(")]"))
                 .any(|(attribut, champ)| {
                     attribut.split(',').any(|m| m == "flatten")
-                        && !attribut.contains("deserialize_with=")
+                        && !attribut
+                            .contains(r#"deserialize_with="crate::extractors::champs_aplatis""#)
                         && !champ.split_once(':').is_some_and(|(_, t)| {
                             t.starts_with("std::collections::BTreeMap<String,")
                         })
@@ -210,9 +213,14 @@ fn les_sondes_des_corps_aplatis() {
         !aplati_sans_chemin(&corps("Debug, Serialize", "flatten", "A")),
         "réponse"
     );
-    assert!(!aplati_sans_chemin(&corps(
+    assert!(aplati_sans_chemin(&corps(
         "Deserialize",
         "flatten, deserialize_with = \"x\"",
+        "A"
+    )));
+    assert!(!aplati_sans_chemin(&corps(
+        "Deserialize",
+        "flatten, deserialize_with = \"crate::extractors::champs_aplatis\"",
         "A"
     )));
     assert!(!aplati_sans_chemin(&corps(
