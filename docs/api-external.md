@@ -129,6 +129,8 @@ Une expiration de clé se lit en UTC et a la même borne haute (`9999-12-31T23:5
 
 ⚠️ **Changement de contrat : un corps JSON refusé rend partout `400 VALIDATION_ERROR`, en JSON** *(depuis la prochaine release planifiée, [#2156](https://github.com/guycorbaz/kesh/issues/2156))*. JSON illisible, champ obligatoire absent, champ d'un autre type, valeur inconnue d'une énumération, `Content-Type` absent, corps trop volumineux : chaque route rend le même code, avec un `message` dans la langue de l'installation, et rien n'est écrit. Auparavant, une partie des routes rendait un texte en anglais, au statut `422`, `400`, `415` ou `413`. Le message nomme le champ par son chemin dans le corps (`Champ « version » manquant.`, `Valeur refusée au champ « lines[0].quantity ».`) quand Kesh le connaît ; il s'adresse à une personne, ne le lisez pas par machine. Un `422` ne vient donc plus que d'un refus métier, qui a son propre code. Les refus d'un paramètre de requête ou d'un identifiant de l'URL mal formés ne changent pas.
 
+⚠️ **Changement de contrat : une route inexistante sous `/api/` rend `404 NOT_FOUND`, en JSON** *(depuis la prochaine release planifiée, [#2000](https://github.com/guycorbaz/kesh/issues/2000))*, pour toute méthode. Une adresse mal écrite ou une route retirée rendait auparavant, là où Kesh sert l'application (l'image publiée), la page de l'application en `200` `text/html` sur un `GET`, et un `405` sans corps sur une autre méthode. Une méthode qu'une route existante n'a pas rend toujours `405`.
+
 ⚠️ **Un paramètre de requête inconnu est refusé par les routes de TVA** *(depuis la prochaine release planifiée ; ignoré en silence auparavant)* : `400` JSON `VALIDATION_ERROR`, message « paramètre « x » inconnu », rien n'est écrit. Toutes sont concernées, lectures et écritures : les routes en `/vat-…` (taux, codes, activités, réglages, périodes, décomptes et leurs pièces, échéancier, acomptes, recodage, transitions), et `GET /accounts/vat-defaults/proposals`, `POST /accounts/vat-defaults`, `POST /journal-entries/vat-assistant`. Celles qui n'ont aucun paramètre refusent le premier reçu : un `?dryRun=true` n'y vaut pas un essai à blanc, qui n'existe que sur `/vat-settings/registrations…` et `/vat-settings/years/{year}`. Les autres routes de l'API ignorent toujours un paramètre qu'elles ne lisent pas.
 
 ---
@@ -4239,10 +4241,9 @@ curl -OJ -D - -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
 ```
 
 ⚠️ **Changement de contrat — l'ancien rapport de TVA par taux est retiré** *(depuis la v0.27.0)*. `GET /reports/vat` et `GET /reports/vat/export` n'existent
-plus, sans période de transition ni `/api/v2` : la route absente rend `404`, ou, là où
-Kesh sert l'application (l'image publiée), **la page de l'application en `200`
-`text/html`** — un client doit lire le corps (et son `Content-Type`), non le seul code
-d'état. L'ancien rapport calculait la TVA due depuis les factures validées ; il ne se
+plus, sans période de transition ni `/api/v2` : la route absente rend `404 NOT_FOUND`
+*(depuis la prochaine release planifiée ; auparavant, là où Kesh sert l'application, la
+page de l'application en `200` `text/html`)*. L'ancien rapport calculait la TVA due depuis les factures validées ; il ne se
 reproduisait pas depuis le grand livre
 ([#390](https://github.com/guycorbaz/kesh/issues/390)) et perdait les avoirs d'une
 période déjà passée ([#391](https://github.com/guycorbaz/kesh/issues/391)). Le décompte
