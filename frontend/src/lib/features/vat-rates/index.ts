@@ -6,6 +6,8 @@ export type {
 	VatRateResponse,
 	NewVatRatePayload,
 	UpdateVatRatePayload,
+	ChangeVatRatePayload,
+	ChangeVatRateResponse,
 } from './vat-rates.types';
-export { listVatRates, createVatRate, updateVatRate, deactivateVatRate } from './vat-rates.api';
+export { listVatRates, createVatRate, updateVatRate, changeVatRate, deactivateVatRate } from './vat-rates.api';
 export { getVatRates, resetVatRatesCache } from './vat-rates.store.svelte';

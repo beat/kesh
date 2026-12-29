@@ -224,3 +224,45 @@ pub async fn revenue_movement(
     .map_err(map_db_error)?;
     Ok(somme.unwrap_or(Decimal::ZERO))
 }
+
+/// #2262 — le dernier jour, de `from` à `to`, où une écriture a **soldé des
+/// comptes de produits** en fin d'exercice ; `None` sans une telle écriture. Le
+/// mouvement de [`revenue_movement`] n'est alors plus un chiffre d'affaires.
+///
+/// Kesh n'a pas de marque pour une écriture de clôture : elle se reconnaît à sa
+/// forme. Datée du dernier jour de son exercice, elle débite un compte de
+/// produits, dont le solde de l'exercice devient nul, et crédite un compte d'un
+/// autre type (le bilan, ou un compte de clôture que la société a typé en charge).
+/// Une contre-passation n'en est pas une.
+pub async fn produits_soldes_en_fin_d_exercice(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<Option<NaiveDate>, DbError> {
+    let produit = crate::entities::AccountType::Revenue.as_str();
+    sqlx::query_scalar(
+        "SELECT MAX(e.entry_date) \
+         FROM journal_entries e \
+         INNER JOIN fiscal_years f ON f.id = e.fiscal_year_id AND f.end_date = e.entry_date \
+         INNER JOIN journal_entry_lines l ON l.entry_id = e.id AND l.debit > 0 \
+         INNER JOIN accounts a ON a.id = l.account_id AND a.account_type = ? \
+         WHERE e.company_id = ? AND e.entry_date BETWEEN ? AND ? \
+           AND e.reverses_entry_id IS NULL \
+           AND EXISTS (SELECT 1 FROM journal_entry_lines c \
+               INNER JOIN accounts b ON b.id = c.account_id \
+               WHERE c.entry_id = e.id AND c.credit > 0 AND b.account_type <> ?) \
+           AND (SELECT SUM(x.credit) - SUM(x.debit) FROM journal_entry_lines x \
+               INNER JOIN journal_entries y ON y.id = x.entry_id \
+               WHERE x.account_id = l.account_id \
+                 AND y.fiscal_year_id = e.fiscal_year_id) = 0",
+    )
+    .bind(produit)
+    .bind(company_id)
+    .bind(from)
+    .bind(to)
+    .bind(produit)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(map_db_error)
+}

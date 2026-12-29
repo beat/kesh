@@ -2803,7 +2803,6 @@ async fn differe_remis_apres_transition_in(
     settled_on: NaiveDate,
 ) -> Result<Vec<DiffereRemis>, DbError> {
     use chrono::Datelike;
-    use kesh_core::accounting::vat_mode_transition::sens_de_la_transition;
 
     let annees: BTreeSet<i32> = transitions_nommees(conn, company_id, None)
         .await?
@@ -2845,6 +2844,36 @@ async fn differe_remis_apres_transition_in(
     if remises.is_empty() {
         return Ok(Vec::new());
     }
+    let Some(year) =
+        premiere_transition_active_in(conn, company_id, &annees, SensTransition::RecuVersConvenu)
+            .await?
+    else {
+        return Ok(Vec::new());
+    };
+    Ok(remises
+        .into_iter()
+        .map(|(side, mut tax)| {
+            tax.rescale(2);
+            DiffereRemis {
+                tax,
+                year,
+                period: 1,
+                side,
+            }
+        })
+        .collect())
+}
+
+/// La première des `annees` dont la transition va dans le `sens` donné et porte une
+/// écriture vivante.
+async fn premiere_transition_active_in(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    annees: &BTreeSet<i32>,
+    sens: SensTransition,
+) -> Result<Option<i32>, DbError> {
+    use kesh_core::accounting::vat_mode_transition::sens_de_la_transition;
+
     let (_, reglees) = super::vat_settings::load_for_company_on(conn, company_id).await?;
     let reglage = |y: i32| {
         reglees
@@ -2852,28 +2881,122 @@ async fn differe_remis_apres_transition_in(
             .find(|a| i32::from(a.year) == y)
             .and_then(|a| a.reglage())
     };
-    for year in annees {
-        let sens = sens_de_la_transition(year, reglage(year - 1).as_ref(), reglage(year).as_ref());
-        if sens == Ok(SensTransition::RecuVersConvenu)
+    for &year in annees {
+        if sens_de_la_transition(year, reglage(year - 1).as_ref(), reglage(year).as_ref())
+            == Ok(sens)
             && transition_active_in(conn, company_id, year)
                 .await?
                 .is_some()
         {
-            return Ok(remises
-                .into_iter()
-                .map(|(side, mut tax)| {
-                    tax.rescale(2);
-                    DiffereRemis {
-                        tax,
-                        year,
-                        period: 1,
-                        side,
-                    }
-                })
-                .collect());
+            return Ok(Some(year));
         }
     }
-    Ok(Vec::new())
+    Ok(None)
+}
+
+/// Ce que la validation d'une pièce datée `date`, d'écriture d'origine `entry_id`,
+/// dit d'une transition de mode déjà confirmée : la TVA qu'elle porte au différé
+/// après un passage vers le convenu ([`signaler_differe_remis_in`]), ou celle qu'elle
+/// déclare à sa propre date alors que le passage vers les contre-prestations reçues,
+/// confirmé avant elle, ne l'a pas reprise (#2257). Les entrées de `warnings`, sans
+/// échec : une lecture impossible laisse une trace et n'avertit de rien.
+pub async fn avis_de_la_validation_in(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    cotes: &[Cote],
+    entry_id: i64,
+    date: NaiveDate,
+) -> Vec<serde_json::Value> {
+    let mut avis: Vec<serde_json::Value> =
+        signaler_differe_remis_in(conn, company_id, cotes, &[entry_id], date)
+            .await
+            .iter()
+            .map(DiffereRemis::avertissement)
+            .collect();
+    match declaree_avant_transition_in(conn, company_id, cotes, entry_id, date).await {
+        Ok(hors) => avis.extend(hors),
+        Err(erreur) => tracing::warn!(
+            company_id,
+            entry_id,
+            %erreur,
+            "pièce validée après une transition : lecture impossible, aucun avertissement"
+        ),
+    }
+    avis
+}
+
+/// #2257 — une pièce écrite au convenu, validée après la transition convenu → reçu
+/// d'une année suivante : par côté, l'avis [`WARNING_TRANSITION_TO_RECONFIRM`],
+/// `details { year, tax, side, reason: "validated_after" }`. La TVA d'importation,
+/// jamais différée, n'en fait pas partie : la transition ne la reprend pas.
+async fn declaree_avant_transition_in(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    cotes: &[Cote],
+    entry_id: i64,
+    date: NaiveDate,
+) -> Result<Vec<serde_json::Value>, DbError> {
+    use chrono::Datelike;
+
+    let annees: BTreeSet<i32> = transitions_nommees(conn, company_id, None)
+        .await?
+        .iter()
+        .filter_map(|t| i32::try_from(t.year).ok())
+        .filter(|y| *y > date.year())
+        .collect();
+    if annees.is_empty() {
+        return Ok(Vec::new());
+    }
+    let lignes: Vec<(Option<String>, Decimal, Decimal)> = sqlx::query_as(
+        "SELECT a.role, jel.debit, jel.credit FROM journal_entry_lines jel \
+         JOIN journal_entries je ON je.id = jel.entry_id \
+         JOIN accounts a ON a.id = jel.account_id AND a.company_id = je.company_id \
+         WHERE je.company_id = ? AND je.id = ? AND jel.vat_role = 'tax' \
+           AND jel.vat_base_amount IS NULL",
+    )
+    .bind(company_id)
+    .bind(entry_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    let declarees: Vec<(Cote, Decimal)> = cotes
+        .iter()
+        .map(|&cote| {
+            let role = match cote {
+                Cote::Vente => AccountRole::VatPayable,
+                Cote::Achat => AccountRole::VatRecoverable,
+            };
+            let tax: Decimal = lignes
+                .iter()
+                .filter(|(r, _, _)| r.as_deref() == Some(role.as_str()))
+                .map(|(_, debit, credit)| dans_le_sens(cote, *debit, *credit))
+                .sum();
+            (cote, tax)
+        })
+        .filter(|(_, tax)| *tax > Decimal::ZERO)
+        .collect();
+    if declarees.is_empty() {
+        return Ok(Vec::new());
+    }
+    let annee =
+        premiere_transition_active_in(conn, company_id, &annees, SensTransition::ConvenuVersRecu)
+            .await?;
+    Ok(annee
+        .into_iter()
+        .flat_map(|year| {
+            declarees.iter().map(move |(side, tax)| {
+                let mut tax = *tax;
+                tax.rescale(2);
+                serde_json::json!({
+                    "code": WARNING_TRANSITION_TO_RECONFIRM,
+                    "details": {
+                        "year": year, "tax": tax.to_string(), "side": side.as_str(),
+                        "reason": "validated_after"
+                    },
+                })
+            })
+        })
+        .collect())
 }
 
 /// Story 87-6a1 (revue P1, M-3) — `true` si l'année de `as_of` est en

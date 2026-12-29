@@ -1797,6 +1797,28 @@ champ_corps!(
     }
 );
 
+// #1763 — le changement d'un taux.
+champ_corps!(
+    c_tva_changement,
+    "POST vat-rates/{id}/change validFrom",
+    B,
+    "2031-01-01",
+    |m, v| {
+        let r = m
+        .post(
+            "/api/v1/vat-rates",
+            json!({"category": format!("cat{}", seq()), "rate": taux(), "validFrom": "2030-01-01"}),
+        )
+        .await;
+        let (id, version) = Monde::id_version(&r, "taux");
+        m.post(
+            &format!("/api/v1/vat-rates/{id}/change"),
+            avec(json!({"rate": taux(), "version": version}), "validFrom", v),
+        )
+        .await
+    }
+);
+
 // Story tva1-3 (AC-12) — les réglages TVA, classe B.
 champ_corps!(
     c_tva_inscription_debut,

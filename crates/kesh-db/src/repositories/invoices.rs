@@ -3604,18 +3604,17 @@ pub async fn validate_invoice_confirmed(
         .await?;
         warnings.extend(case.avertissements);
         // Story 87-6a1 (revue P2, M-1) : la TVA que cette écriture porte au différé
-        // alors que la transition vers le convenu est passée — jamais un refus.
+        // alors que la transition vers le convenu est passée, ou, dans l'autre sens
+        // (#2257), qu'elle déclare hors de la transition — jamais un refus.
         warnings.extend(
-            super::vat_mode_transitions::signaler_differe_remis_in(
+            super::vat_mode_transitions::avis_de_la_validation_in(
                 &mut tx,
                 company_id,
                 super::vat_mode_transitions::COTES_CLIENT,
-                &[je.entry.id],
+                je.entry.id,
                 invoice_before.date,
             )
-            .await
-            .iter()
-            .map(|r| r.avertissement()),
+            .await,
         );
 
         // (8) UPDATE invoices → validated.
