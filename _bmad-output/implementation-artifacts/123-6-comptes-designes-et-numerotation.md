@@ -2,7 +2,7 @@
 
 Status: review
 
-*Lot de défauts P3 et P4, parti de `fb5b2a22a`. Huit issues lues au code avant toute correction. Ni migration, ni route, ni champ neufs ; un code existant, neuf sur la route des réglages (#954, à soumettre). Règle suivie : avertir, jamais bloquer ; un format de numérotation déjà employé continue de fonctionner.*
+*Lot de défauts P3 et P4, parti de `fb5b2a22a`. Huit issues lues au code avant toute correction. Ni migration, ni route, ni champ neufs ; un code existant, neuf sur la route des réglages (#954, accordé). Règle suivie : avertir, jamais bloquer ; un format de numérotation déjà employé continue de fonctionner.*
 
 ## Issues
 
