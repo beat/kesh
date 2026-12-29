@@ -60,6 +60,21 @@ afterEach(() => {
 });
 
 describe('corps de la réponse interrompu (#2322)', () => {
+	// Chromium rend un flux vide pour une 204, là où Node rend `null` : sans ce montage, une
+	// suppression aboutie paraissait échouer, et seule la suite du navigateur le montrait.
+	it.each([
+		['delete', () => apiClient.delete(URL_TEST)],
+		['getBlob', () => apiClient.getBlob(URL_TEST)],
+	])('%s : réponse 204 à flux vide, comme dans Chromium ⇒ réussite', async (_nom, appeler) => {
+		const res = new Response(null, { status: 204 });
+		Object.defineProperty(res, 'body', { value: new ReadableStream({ start: (c) => c.close() }) });
+		mockFetch.mockResolvedValue(res);
+		const suivi = suivre(appeler());
+		await avancer(10);
+		expect(suivi.etat).toBe('rendu');
+		expect(sante.setDegraded).not.toHaveBeenCalled();
+	});
+
 	it.each([
 		['post', () => apiClient.post(URL_TEST, {})],
 		['getBlob', () => apiClient.getBlob(URL_TEST)],

@@ -40,10 +40,9 @@
 //!   [`DELAI_SANS_PROGRES`], elle est abandonnée même si elle avance.
 //! - Une archive dont l'état n'a pas été enregistré (tour abandonné puis fini, base
 //!   en erreur) n'est connue que par son fichier : la rétention la compte comme les
-//!   autres et ne la protège pas aux tours suivants. Des échecs répétés
-//!   d'enregistrement remplacent donc les anciennes archives au rythme des reprises,
-//!   sauf la dernière complète connue. Des tours tous abandonnés, eux, n'appliquent
-//!   aucune rétention : leurs archives s'ajoutent jusqu'au seuil d'espace libre.
+//!   autres et ne la protège pas aux tours suivants. Un tour abandonné ou dont l'état
+//!   n'est pas noté n'applique aucune rétention : si cela se répète, les archives
+//!   s'ajoutent jusqu'au seuil d'espace libre.
 //! - La sauvegarde ne tourne que si Kesh tourne ; une tâche morte se voit au
 //!   bandeau « aucune sauvegarde réussie depuis … » ([`is_overdue`]), pas
 //!   autrement. La cadence (5 min, `Skip`) et l'isolation d'une panique dans
@@ -1060,13 +1059,16 @@ pub async fn run_once(
             };
             let enregistrement =
                 en_deux_essais(|| backup_schedule::record_success(&state.pool, &succes)).await;
-            if let Err(e) = &enregistrement {
+            // État non noté : aucun ménage. La base ne connaît pas cette archive, et des
+            // échecs répétés remplaceraient les anciennes au rythme des reprises.
+            if let Err(e) = enregistrement {
                 tracing::error!(
                     ?trigger,
                     file = %nom,
                     "sauvegarde automatique écrite et gardée, mais son état n'a pas pu être \
-                     enregistré : {e}"
+                     enregistré ; aucune ancienne archive n'est effacée : {e}"
                 );
+                return Err(e);
             }
             let statut = if manquantes == 0 {
                 tracing::info!(?trigger, file = %nom, bytes = meta.byte_size, "sauvegarde automatique écrite");
@@ -1084,11 +1086,6 @@ pub async fn run_once(
                 SuccessStatus::Ok => Some(nom.clone()),
                 SuccessStatus::Partial => reglage.last_complete_file.clone(),
             };
-            // Un succès non enregistré laisse en base l'ancienne dernière complète.
-            let connue = enregistrement
-                .is_err()
-                .then(|| reglage.last_complete_file.clone())
-                .flatten();
             let garder = usize::try_from(reglage.retention_count).unwrap_or(1).max(1);
             // Bornée elle aussi : un disque qui gèle ici ne tient pas le verrou. La
             // présence, déplacée dans la tâche, arrête les tours suivants.
@@ -1097,7 +1094,6 @@ pub async fn run_once(
                 let _presence = presence;
                 let mut proteges = vec![nom.as_str()];
                 proteges.extend(complete.as_deref());
-                proteges.extend(connue.as_deref());
                 appliquer_la_retention(&auto_dir, garder, &proteges)
             });
             let supprimees = match tokio::time::timeout(delai, retention).await {
@@ -1118,7 +1114,6 @@ pub async fn run_once(
             if supprimees > 0 {
                 tracing::info!(supprimees, "rétention des sauvegardes automatiques");
             }
-            enregistrement?;
             RunStatus::Success(statut)
         }
     };
