@@ -49,7 +49,7 @@ pub enum VersionError {
     RowMissing,
 
     /// #921 — la table `_kesh_version` manque alors que la migration qui la crée
-    /// ([`MIGRATION_KESH_VERSION`]) est notée appliquée : la base n'est pas neuve,
+    /// ([`MIGRATION_KESH_VERSION`]), ou une suivante, est notée appliquée : la base n'est pas neuve,
     /// et rien ne dit plus quelle version de Kesh elle exige. Démarrer passerait
     /// outre la protection contre un binaire trop ancien.
     #[error(
