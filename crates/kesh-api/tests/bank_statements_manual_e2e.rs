@@ -836,6 +836,48 @@ async fn opening_balance_gap_needs_confirmation(pool: MySqlPool) {
     assert_eq!(d["statement_id"], Value::Null);
 }
 
+/// #841 — le relevé précédent finit le jour où commence le relevé saisi : ses
+/// soldes se comparent, à l'aperçu comme à l'enregistrement ; l'écart se confirme.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s126_4_opening_gap_reads_a_statement_ending_that_day(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let (s, sept) = create(&app, &c.jwt, &body(c.bank_account_id)).await;
+    assert_eq!(s, 201);
+
+    let jointif = |opening: &str, closing: &str| {
+        let mut b = october(c.bank_account_id, opening, closing);
+        b["periodFrom"] = json!("2026-09-30");
+        b
+    };
+    let ecart = json!({ "expected": "729.75", "entered": "700.00",
+                        "previousImportId": sept["id"], "previousPeriodTo": "2026-09-30" });
+    let gap = jointif("700.00", "800.00");
+    let (s, r) = preview(&app, &c.jwt, &gap).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["warnings"]["openingBalanceGap"], ecart);
+
+    let before = counts(&pool).await;
+    let (s, r) = create(&app, &c.jwt, &gap).await;
+    assert_eq!(
+        (s, code(&r)),
+        (422, "BANK_STATEMENT_OPENING_BALANCE_GAP"),
+        "{r}"
+    );
+    assert_eq!(r["error"]["details"], ecart);
+    assert_eq!(counts(&pool).await, before);
+
+    // Les soldes se suivent : rien à confirmer.
+    let (s, r) = preview(&app, &c.jwt, &jointif("729.75", "829.75")).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["warnings"]["openingBalanceGap"], Value::Null);
+
+    let mut gap = gap;
+    gap["confirmOpeningBalanceGap"] = json!(true);
+    let (s, r) = create(&app, &c.jwt, &gap).await;
+    assert_eq!(s, 201, "{r}");
+}
+
 // ---------------------------------------------------------------------------
 // AC-12 — l'aperçu n'écrit rien et rend ses avertissements
 // ---------------------------------------------------------------------------

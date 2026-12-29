@@ -506,6 +506,11 @@ struct Gap {
     previous_period_to: chrono::NaiveDate,
 }
 
+/// #841 — le relevé précédent peut finir **le jour même** où commence le relevé
+/// saisi : ses soldes se comparent aussi (la borne de la lecture est stricte, d'où
+/// le lendemain). Un mouvement de ce jour présent dans les deux relevés donne un
+/// écart, qui se confirme. L'import Wise garde sa propre règle
+/// (`bank_imports::continuity_gap`).
 async fn opening_gap<'e, E>(
     executor: E,
     company_id: i64,
@@ -522,7 +527,7 @@ where
         executor,
         company_id,
         bank_account_id,
-        input.period_from,
+        input.period_from.succ_opt().unwrap_or(input.period_from),
     )
     .await?;
     Ok(previous.and_then(|(id, period_to, closing)| {
