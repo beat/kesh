@@ -1258,7 +1258,7 @@ describe('produits — pied des fenêtres (#1526)', () => {
 		render(Page);
 		await settle();
 		await fireEvent.click(document.querySelector('[data-testid="product-list-archive"]') as HTMLElement);
-		await settle(20);
+		await settle();
 		expect(boutonsDuPied()).toEqual(['Annuler', 'Archiver']);
 
 		await fireEvent.click([...pied()!.querySelectorAll('button')][1]);
