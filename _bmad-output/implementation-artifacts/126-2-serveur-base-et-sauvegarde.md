@@ -48,6 +48,12 @@ afin de ne pas envoyer deux fois, ni travailler sur une base incomplète.
 - **Rouge** : 2 échecs Rust (L1, rejeu du marquage), 2 à l'écran (M1, M2), 3 contrôles de la veille (L6).
 - **Vert** : 272 tests Rust sur 273 (envoi d'e-mails, version et démarrage, chargement de démonstration, gardes de textes) ; le 273e, la garde qui recense les fonctions rejouées, demandait d'y inscrire le marquage : inscrit, puis son fichier rejoué entier et passé. 185 à l'écran sur 185 ; veille du pool, 36 contrôles. `npm run check` et `clippy` non rejoués.
 
+## Revue de code P2, ciblée
+
+0 constat au-dessus de LOW ; 4 LOW de texte, corrigés : réserve de l'envoi seul (quatre langues, manuel), guide de l'API, second import au manuel, commentaire de `TableMissing`.
+
+Ajout demandé à la suite de la remarque hors du diff : l'enregistrement d'un rappel envoyé, seul ou par lot, est rejoué sur interblocage (`record_reminder_email`) ; l'envoi reste hors du rejeu. Essai `enregistrement_d_un_rappel_rejoue_sans_renvoyer_l_e_mail`, rouge puis vert : un e-mail, un rappel et une trace par facture. Essais touchés : 190 sur 190.
+
 ## Captures à prendre
 
 - Facture validée : avis durable « e-mail envoyé, non enregistré » (spec d'envoi d'e-mail, réponse `409` simulée).

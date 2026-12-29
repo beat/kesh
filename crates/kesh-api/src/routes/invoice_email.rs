@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use kesh_db::entities::contact::{Contact, ContactType, Salutation};
 use kesh_db::entities::email_template::EmailTemplateType;
 use kesh_db::entities::{Company, Language};
-use kesh_db::errors::DbError;
+use kesh_db::errors::{DbError, map_db_error};
 use kesh_db::repositories::{
     company_dunning_settings, contacts, dunning_eligibility, dunning_levels, email_templates,
     invoice_reminders, invoices,
@@ -696,8 +696,42 @@ async fn envoyer_un_rappel(
     }
 }
 
+/// Enregistre un rappel **déjà parti**, rejoué sur interblocage (#2332) : chaque tentative est une
+/// transaction neuve ([`enregistrer_rappel_une_fois`]). L'envoi, chez l'appelant, n'est jamais
+/// rejoué.
+#[allow(clippy::too_many_arguments)]
+async fn record_reminder_email(
+    state: &AppState,
+    current_user: &CurrentUser,
+    company_id: i64,
+    invoice_id: i64,
+    level_number: i16,
+    fee_amount: &rust_decimal::Decimal,
+    level_fee: &rust_decimal::Decimal,
+    to: &str,
+    subject: &str,
+    body: &str,
+) -> Result<crate::routes::dunning_reminders::ReminderResponse, AppError> {
+    crate::retry::retry_app_on_deadlock("invoice_reminders::record_sent", || {
+        enregistrer_rappel_une_fois(
+            state,
+            current_user,
+            company_id,
+            invoice_id,
+            level_number,
+            fee_amount,
+            level_fee,
+            to,
+            subject,
+            body,
+        )
+    })
+    .await
+}
+
 /// Enregistre un rappel `channel='email'` + audit `invoice.reminder_sent` dans une tx
-/// (unitaire et lot, après le SMTP).
+/// (unitaire et lot, après le SMTP) — **une** tentative, que [`record_reminder_email`] rejoue.
+/// Les erreurs sqlx y restent des `DbError` : converties en `Internal`, elles échapperaient au rejeu.
 ///
 /// Story 67-1a (M-P3-1) : **verrou de la facture en première instruction** (ordre
 /// facture puis rappels, celui du règlement et de l'annulation d'un rappel), lecture
@@ -711,7 +745,7 @@ async fn envoyer_un_rappel(
 /// `jour_suisse` est croissante), et un refus après le SMTP laisserait un e-mail
 /// parti sans trace.
 #[allow(clippy::too_many_arguments)]
-async fn record_reminder_email(
+async fn enregistrer_rappel_une_fois(
     state: &AppState,
     current_user: &CurrentUser,
     company_id: i64,
@@ -727,11 +761,7 @@ async fn record_reminder_email(
     use kesh_db::entities::audit_log::NewAuditLogEntry;
     use kesh_db::entities::{NewInvoiceReminder, ReminderChannel};
 
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("tx: {e}")))?;
+    let mut tx = state.pool.begin().await.map_err(map_db_error)?;
     invoices::find_scoped_for_update_in_tx(&mut tx, company_id, invoice_id)
         .await?
         .ok_or(AppError::Database(DbError::NotFound))?;
@@ -780,9 +810,7 @@ async fn record_reminder_email(
         ),
     )
     .await?;
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("tx: {e}")))?;
+    tx.commit().await.map_err(map_db_error)?;
     Ok(created.into())
 }
 

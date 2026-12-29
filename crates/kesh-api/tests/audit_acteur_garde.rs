@@ -140,8 +140,7 @@
 //!     Story 110-2, ni un autre type (`Option<i64>`, `&i64`, `u64` :
 //!     `invoice_email.rs` porte un `actor_user_id: Option<i64>`), ni un
 //!     identifiant porté par un champ de structure, une variante d'énumération ou
-//!     un n-uplet (`LinkRequest`, `RepairTrigger::Restore { actor_user_id, … }`,
-//!     `DemoFacts.actor`), ni un paramètre de closure, ni un appel par un import
+//!     un n-uplet (`LinkRequest`, `RepairTrigger::Restore { actor_user_id, … }`), ni un paramètre de closure, ni un appel par un import
 //!     renommé (`E::for_actor`). Une entrée construite par l'appelant et passée
 //!     toute faite est vue là où elle se construit, par les motifs 1 à 5.
 

@@ -183,7 +183,11 @@
 //!   (Story 126-2, #2332 : + 1, `invoice_email::send_invoice_email`, par
 //!   `envoyer_une_facture`, enveloppe `DbError` `retry_on_deadlock`, opération
 //!   `invoices::mark_emailed` — le marquage seul, l'envoi reste hors de l'enveloppe ;
-//!   tenue par `marquage_rejoue_sur_interblocage_sans_renvoyer_l_e_mail` ;
+//!   tenue par `marquage_rejoue_sur_interblocage_sans_renvoyer_l_e_mail` ; + 2,
+//!   `invoice_email::send_reminder` et `::send_reminder_batch`, par
+//!   `record_reminder_email`, enveloppe `AppError` `retry_app_on_deadlock`, opération
+//!   `invoice_reminders::record_sent` — l'enregistrement seul, tenue par
+//!   `enregistrement_d_un_rappel_rejoue_sans_renvoyer_l_e_mail` ;
 //!   Story 87-5a : + 3, `vat_instalments::create_vat_instalment`,
 //!   `::update_vat_instalment` et `::delete_vat_instalment`, enveloppe
 //!   `AppError`, opérations `vat_instalments::create`, `::update`, `::delete` —
@@ -2107,6 +2111,9 @@ fn les_appelantes_d_enveloppe_hors_registre_sont_ecrites() {
         // `POST /invoices/{id}/send-email` (`invoice_email::send_invoice_email`) :
         // le marquage seul, après l'envoi (#2332).
         "invoice_email::envoyer_une_facture",
+        // `POST /invoices/{id}/reminders/send` et `POST /dunning/reminders/send-batch` :
+        // l'enregistrement seul, après l'envoi (#2332).
+        "invoice_email::record_reminder_email",
         // `GET /payment-batches/{id}/pain001` : route de lecture, hors registre.
         "payment_batches::get_payment_batch_pain001",
         // `POST /paypal-imports`, `/wise-imports`, `/stripe-imports`, et la

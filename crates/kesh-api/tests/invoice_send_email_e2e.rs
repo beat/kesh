@@ -1584,6 +1584,68 @@ async fn send_reminder_is_dated_by_the_app_clock(pool: MySqlPool) {
     assert_eq!(sent_at, instant.naive_utc());
 }
 
+/// #2332 — un interblocage pendant l'enregistrement d'un rappel envoyé, seul puis par lot : seul
+/// l'**enregistrement** est rejoué. Un e-mail, un rappel, une trace par facture. Le déclencheur
+/// lève une 1213 à la première trace de chaque facture, donc **après** l'insertion du rappel
+/// (compteur MyISAM, que l'annulation n'efface pas).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn enregistrement_d_un_rappel_rejoue_sans_renvoyer_l_e_mail(pool: MySqlPool) {
+    let ids = seed_lot_de_trois(&pool).await;
+    let mock = MockMailer::new();
+    let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
+    sqlx::raw_sql(
+        "CREATE TABLE t_rappel (id BIGINT PRIMARY KEY) ENGINE = MyISAM; \
+         CREATE TRIGGER t_rappel_interblocage BEFORE INSERT ON audit_log FOR EACH ROW \
+         BEGIN IF NEW.action = 'invoice.reminder_sent' \
+                   AND NOT EXISTS (SELECT 1 FROM t_rappel WHERE id = NEW.entity_id) THEN \
+         INSERT INTO t_rappel VALUES (NEW.entity_id); \
+         SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213, MESSAGE_TEXT = 'interblocage simulé'; \
+         END IF; END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/invoices/{}/reminders/send", ids[0])))
+        .bearer_auth(&token)
+        .json(&json!({ "levelNumber": 1, "subject": "x", "body": "y" }))
+        .send()
+        .await
+        .unwrap();
+    let statut = resp.status();
+    let seul: serde_json::Value = resp.json().await.unwrap();
+    let par_lot = lot(&app, &token, &ids[1..]).await;
+    assert_eq!(statut, 201, "{seul}");
+    assert_eq!(
+        par_lot["accepted"].as_array().unwrap().len(),
+        2,
+        "{par_lot}"
+    );
+
+    let levees: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM t_rappel")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(levees, 3, "une 1213 levée par facture");
+    assert_eq!(mock.sent_emails().len(), 3, "un seul e-mail par facture");
+    for id in &ids {
+        assert_eq!(reminder_count(&pool, *id).await, 1);
+        let traces: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM audit_log \
+             WHERE action = 'invoice.reminder_sent' AND entity_id = ?",
+        )
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(traces, 1, "une seule trace");
+    }
+}
+
 /// Gardes unitaire : facture suspendue → 422 DUNNING_PAUSED, AUCUN e-mail parti (C1).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn send_reminder_paused_rejected_before_smtp(pool: MySqlPool) {
