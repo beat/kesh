@@ -577,7 +577,9 @@ journal-entries-reverse-confirm = Contre-passer
 journal-entries-reverse-cancel = Annuler
 journal-entries-reverse-success = Écriture contre-passée
 journal-entries-reverses-link = Contre-passe l'écriture n° { $number }
+journal-entries-reverses-link-unnumbered = Contre-passe une autre écriture
 journal-entries-reversed-by-link = Contre-passée par l'écriture n° { $number }
+journal-entries-reversed-by-link-unnumbered = Contre-passée par une autre écriture
 # Story 30-2c (#685, AC21) — l'écriture d'une facture fournisseur montre son document.
 journal-entries-supplier-invoice-link = Facture fournisseur { $number }
 journal-entries-column-lettering = Lettrage

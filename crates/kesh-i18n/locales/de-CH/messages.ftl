@@ -583,7 +583,9 @@ journal-entries-reverse-confirm = Stornieren
 journal-entries-reverse-cancel = Abbrechen
 journal-entries-reverse-success = Buchung storniert
 journal-entries-reverses-link = Storniert Buchung Nr. { $number }
+journal-entries-reverses-link-unnumbered = Storniert eine andere Buchung
 journal-entries-reversed-by-link = Storniert durch Buchung Nr. { $number }
+journal-entries-reversed-by-link-unnumbered = Storniert durch eine andere Buchung
 # Story 30-2c (#685, AC21) — die Buchung einer Lieferantenrechnung zeigt ihr Dokument.
 journal-entries-supplier-invoice-link = Lieferantenrechnung { $number }
 journal-entries-column-lettering = Ausgleich

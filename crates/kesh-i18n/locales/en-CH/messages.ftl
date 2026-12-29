@@ -583,7 +583,9 @@ journal-entries-reverse-confirm = Reverse
 journal-entries-reverse-cancel = Cancel
 journal-entries-reverse-success = Entry reversed
 journal-entries-reverses-link = Reverses entry no. { $number }
+journal-entries-reverses-link-unnumbered = Reverses another entry
 journal-entries-reversed-by-link = Reversed by entry no. { $number }
+journal-entries-reversed-by-link-unnumbered = Reversed by another entry
 # Story 30-2c (#685, AC21) — the entry of a supplier invoice shows its document.
 journal-entries-supplier-invoice-link = Supplier invoice { $number }
 journal-entries-column-lettering = Matching

@@ -583,7 +583,9 @@ journal-entries-reverse-confirm = Stornare
 journal-entries-reverse-cancel = Annulla
 journal-entries-reverse-success = Scrittura stornata
 journal-entries-reverses-link = Storna la scrittura n. { $number }
+journal-entries-reverses-link-unnumbered = Storna un'altra scrittura
 journal-entries-reversed-by-link = Stornata dalla scrittura n. { $number }
+journal-entries-reversed-by-link-unnumbered = Stornata da un'altra scrittura
 # Story 30-2c (#685, AC21) — la scrittura di una fattura fornitore mostra il suo documento.
 journal-entries-supplier-invoice-link = Fattura fornitore { $number }
 journal-entries-column-lettering = Abbinamento

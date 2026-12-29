@@ -120,6 +120,34 @@
 	let nextYear = $derived<NextYearReversal>(
 		entry ? nextYearReversal(fiscalYears, entry.fiscalYearId) : { kind: 'loading' }
 	);
+	/**
+	 * #2339 — l'écriture liée par la contre-passation (celle que celle-ci contre-passe, à défaut celle qui la
+	 * contre-passe) : la fiche ne rend que son identifiant, son numéro se lit sur elle. `null` tant qu'elle
+	 * n'est pas lue, ou si elle ne se lit pas : le lien reste, sans numéro.
+	 */
+	let linkedEntry = $state<JournalEntryDetailResponse | null>(null);
+
+	/** Lit l'écriture liée, sans retarder la fiche ; la réponse tardive d'une écriture quittée est écartée. */
+	function loadLinkedEntry(from: JournalEntryDetailResponse) {
+		const linkedId = from.reversesEntryId ?? from.reversedByEntryId;
+		if (!linkedId) return;
+		getJournalEntry(linkedId).then(
+			(linked) => {
+				if (entry?.id === from.id) linkedEntry = linked;
+			},
+			() => {}
+		);
+	}
+
+	/** Le numéro au journal de l'écriture liée, suivi de son exercice s'il diffère ; `null` si inconnu. */
+	const linkedNumber = $derived.by(() => {
+		if (!entry || !linkedEntry) return null;
+		const number = String(linkedEntry.entryNumber);
+		const yearId = linkedEntry.fiscalYearId;
+		if (yearId === entry.fiscalYearId) return number;
+		const year = Array.isArray(fiscalYears) ? fiscalYears.find((y) => y.id === yearId) : undefined;
+		return `${number} (${year?.name ?? formatSwissDate(linkedEntry.entryDate)})`;
+	});
 	/** Story 15-8b (#532) — suppression, dans le cadre de la modification. */
 	let showDeleteConfirm = $state(false);
 	let deleting = $state(false);
@@ -319,6 +347,7 @@
 	async function loadEntry(id: number) {
 		loading = true;
 		entry = null;
+		linkedEntry = null;
 		errorMsg = '';
 		// Revue P1 de la 29-1b (B-1) — une confirmation ouverte ne survit pas à la
 		// relecture : naviguer (historique) vers une autre écriture la rouvrirait
@@ -360,6 +389,7 @@
 				return;
 			}
 			entry = entryResult.value;
+			loadLinkedEntry(entryResult.value);
 			if (accountsResult.status === 'fulfilled') {
 				accounts = accountsResult.value;
 				accountsLoadError = false;
@@ -932,20 +962,22 @@
 	{#if entry.reversesEntryId}
 		<p class="mb-4 text-sm" data-testid="reverses-link">
 			<a class="underline" href="/journal-entries/{entry.reversesEntryId}">
-				{i18nMsg('journal-entries-reverses-link', "Contre-passe l'écriture n° { $number }", {
-					number: entry.reversesEntryId
-				})}
+				{linkedNumber === null
+					? i18nMsg('journal-entries-reverses-link-unnumbered', 'Contre-passe une autre écriture')
+					: i18nMsg('journal-entries-reverses-link', "Contre-passe l'écriture n° { $number }", {
+							number: linkedNumber
+						})}
 			</a>
 		</p>
 	{/if}
 	{#if entry.reversedByEntryId}
 		<p class="mb-4 text-sm" data-testid="reversed-by-link">
 			<a class="underline" href="/journal-entries/{entry.reversedByEntryId}">
-				{i18nMsg(
-					'journal-entries-reversed-by-link',
-					'Contre-passée par l\'écriture n° { $number }',
-					{ number: entry.reversedByEntryId }
-				)}
+				{linkedNumber === null
+					? i18nMsg('journal-entries-reversed-by-link-unnumbered', 'Contre-passée par une autre écriture')
+					: i18nMsg('journal-entries-reversed-by-link', "Contre-passée par l'écriture n° { $number }", {
+							number: linkedNumber
+						})}
 			</a>
 		</p>
 	{/if}
