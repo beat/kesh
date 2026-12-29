@@ -1303,7 +1303,8 @@ async fn multi_societe_et_garde_d_invariant(pool: MySqlPool) {
 
 /// Reprise de la revue d'intégration de 87-1a (L1) — l'échéancier (87-4) compte
 /// le chiffre d'affaires du seuil sur les lignes `Base` et `BaseDeferred` des
-/// ventes codées ; il ne lit pas une ligne de TVA à base déclarée. Une vente en
+/// ventes codées, et sur la base déclarée d'une vente dont seule la ligne de TVA
+/// porte un code (#2262) — jamais celle du transfert d'un règlement. Une vente en
 /// reçu (100 imposé, 30 d'exportation), validée puis réglée en entier (transfert
 /// et reclassement écrits), donne un chiffre égal à la base de la vente, comptée
 /// **une seule fois** : le transfert n'a pas de ligne de base, le reclassement
@@ -1327,6 +1328,23 @@ async fn l_echeancier_compte_la_base_une_seule_fois(pool: MySqlPool) {
     assert_eq!(s, 200, "{apres}");
     assert_eq!(apres["turnover"]["amount"], "130.00", "{apres}");
     assert_eq!(apres["turnover"]["basis"], "vat_codes", "{apres}");
+    // #2262 : une vente saisie avec sa seule ligne de TVA s'ajoute par sa base.
+    let a = &m.c.seeded.accounts;
+    saisir(
+        &m.c,
+        ecriture(
+            "2027-04-20",
+            "vente fictive",
+            json!([
+                { "accountId": a["1100"], "debit": "12972", "credit": "0" },
+                { "accountId": a["3000"], "debit": "0", "credit": "12000" },
+                tva_declaree(m.c.tva_due, m.normal, ("0", "972"), "12000"),
+            ]),
+        ),
+    )
+    .await;
+    let (_, apres) = get(&m.c, "/api/v1/vat-calendar?year=2027").await;
+    assert_eq!(apres["turnover"]["amount"], "12130.00", "{apres}");
 }
 
 // ---------------------------------------------------------------------------

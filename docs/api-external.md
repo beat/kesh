@@ -5131,25 +5131,30 @@ paramètre inconnu est refusé (§ 5, *depuis la prochaine release planifiée* ;
   (100 000 CHF, art. 10 al. 2 let. a LTVA) ; `null` sans vente codée ni mouvement des produits.
   `basis: "vat_codes"` dès qu'une vente codée existe dans l'année : somme (crédit − débit) des
   bases de vente (rôles `base` et `base_deferred`, codes de genre `sale`), hors chiffre 230
-  (prestations exclues), hors TVA ; y comptent les ventes au chiffre 221 (prestations à
+  (prestations exclues), hors TVA — sauf en TDFN et au taux forfaitaire, où les bases sont écrites et
+  comptées **TVA comprise** ; y comptent les ventes au chiffre 221 (prestations à
   l'étranger, autoliquidation comprise) et un code de vente au chiffre 280. Sinon
   `basis: "revenue_accounts"` quand ce mouvement est positif : le mouvement net des comptes de
   produits de l'année (y entrent les produits financiers et exceptionnels, et la TVA si les produits
-  sont saisis TVA comprise ; une écriture manuelle qui virerait les produits à un autre compte au
-  31.12 le diminuerait — Kesh n'en passe aucune d'office). Approximations assumées : le seuil des
-  organisations sans but lucratif n'est pas servi ; la prévision à douze mois n'est pas calculée ;
-  une vente codée **par sa seule ligne de TVA** (base déclarée, sans ligne de base) n'est pas
-  comptée, car le règlement d'une vente en mode reçu écrit une telle ligne pour une base déjà comptée
-  à la validation ; les deux ne se distinguent pas ligne à ligne, mais par groupe (un groupe
-  `tax_deferred` + `tax` sans base au règlement, un groupe `tax` seul pour la vente), lecture que Kesh
-  ne fait pas encore. Il ne remplace pas votre propre
+  sont saisis TVA comprise ; une écriture manuelle qui solde les produits en fin d'exercice le
+  fausse — Kesh n'en passe aucune d'office — et la notice `VAT_CALENDAR_TURNOVER_UNRELIABLE` le dit).
+  *(Depuis la prochaine release planifiée)* une vente codée **par sa seule ligne de TVA** (`tax` de
+  genre `sale`, `baseAmount` déclaré, sans ligne de base) s'ajoute aux ventes codées par sa base ; le
+  règlement d'une vente en mode reçu, qui écrit une telle ligne à côté de `tax_deferred`, ne compte
+  pas une seconde fois ; un débit hors contre-passation (escompte, perte, avoir) ne diminue rien ; une
+  telle vente ne change pas `basis` à elle seule. Approximations assumées : le seuil des
+  organisations sans but lucratif n'est pas servi ; la prévision à douze mois n'est pas calculée. Il ne remplace pas votre propre
   calcul.
 - `notices` : liste close, dans cet ordre, `{ code, params, message }`, `message` dans la langue
   de l'installation : `VAT_CALENDAR_THRESHOLD_REACHED` (société non inscrite, chiffre approché
   ≥ seuil : l'assujettissement s'annonce dans les 30 jours, art. 14 al. 3 et 66 LTVA ;
   `params { year, turnover, threshold, basis }`), `VAT_CALENDAR_BELOW_THRESHOLD` (société
   inscrite, année terminée, chiffre approché **et** mouvement des produits sous le seuil : une
-  baisse s'annonce, art. 14 al. 5 ; mêmes `params`), `VAT_CALENDAR_YEAR_NOT_SET` (société inscrite,
+  baisse s'annonce, art. 14 al. 5 ; mêmes `params`), `VAT_CALENDAR_TURNOVER_UNRELIABLE` *(depuis la
+  prochaine release planifiée)* (année sans vente codée, où une écriture du dernier jour de l'exercice
+  a soldé des comptes de produits : le chiffre n'est pas fiable, `turnover` peut valoir `null`, et
+  `VAT_CALENDAR_BELOW_THRESHOLD` n'est pas rendue ; `params { year, closedOn, threshold }`),
+  `VAT_CALENDAR_YEAR_NOT_SET` (société inscrite,
   année non réglée ; `{ year }`), `VAT_CALENDAR_PERIODICITY_ASSUMED` (société inscrite, un délai de
   correction dont la périodicité est supposée ; `{ year, fiscalYearName, periodicity }` : `year` est
   l'année de la **période de dépôt**, non l'année demandée ; `fiscalYearName` vaut `null` pour une
