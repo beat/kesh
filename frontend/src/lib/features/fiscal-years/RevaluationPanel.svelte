@@ -29,6 +29,8 @@
 	import { fetchRates } from '$lib/features/exchange-rates/exchange-rates.api';
 	import { fetchFailureText } from '$lib/features/exchange-rates/exchange-rates-labels';
 	import { formatRate } from '$lib/features/exchange-rates/exchange-rates-grid';
+	import { formatForeignAmount } from '$lib/features/journal-entries/fx-display';
+	import { getJournalEntry } from '$lib/features/journal-entries/journal-entries.api';
 	import { postRevaluation, previewRevaluation } from './fiscal-years.api';
 	import {
 		canFetchDay,
@@ -253,6 +255,30 @@
 	// svelte-ignore state_referenced_locally
 	if (mode === 'full') guardUnsavedChanges({ isDirty });
 
+	/**
+	 * #2339 — le numéro au journal des écritures nommées : l'aperçu ne rend que leur identifiant, chacune se
+	 * lit une fois. Celle qui ne se lit pas garde son lien, sans numéro.
+	 */
+	let entryNumbers = $state<Record<number, number>>({});
+	const entriesRead = new Set<number>();
+	$effect(() => {
+		for (const id of [...(preview?.lines.flatMap((l) => l.previousEntryIds) ?? []), ...posted]) {
+			if (entriesRead.has(id)) continue;
+			entriesRead.add(id);
+			getJournalEntry(id).then(
+				(e) => (entryNumbers[id] = e.entryNumber),
+				() => {}
+			);
+		}
+	});
+
+	function entryText(id: number): string {
+		const number = entryNumbers[id];
+		return number === undefined
+			? i18nMsg('fiscal-years-revaluation-entry-link-unnumbered', 'Écriture')
+			: i18nMsg('fiscal-years-revaluation-entry-link', 'Écriture n° { $number }', { number });
+	}
+
 	function chf(v: string | null): string {
 		return v === null ? '—' : formatChfBalance(v);
 	}
@@ -459,7 +485,7 @@
 									</span>
 								{/if}
 							</td>
-							<td class="p-1 text-right">{naturalAmount(line, line.deviseNet)} {line.currency}</td>
+							<td class="p-1 text-right">{formatForeignAmount(naturalAmount(line, line.deviseNet))} {line.currency}</td>
 							<td class="p-1 text-right">{chf(naturalAmount(line, line.chfNet))}</td>
 							<td class="p-1 text-right">{line.rate === null ? '—' : formatRate(line.rate)}</td>
 							<td class="p-1 text-right">
@@ -472,7 +498,7 @@
 										class="ml-1 underline"
 										href="/journal-entries/{entryId}"
 										data-testid="revaluation-previous-entry-{entryId}"
-									>#{entryId}</a>
+									>{entryText(entryId)}</a>
 								{/each}
 							</td>
 							<td class="p-1 text-right" data-testid="revaluation-after-{line.accountId}">
@@ -533,7 +559,7 @@
 					count: posted.length
 				})}
 				{#each posted as entryId (entryId)}
-					<a class="ml-1 underline" href="/journal-entries/{entryId}">#{entryId}</a>
+					<a class="ml-1 underline" href="/journal-entries/{entryId}">{entryText(entryId)}</a>
 				{/each}
 			</p>
 		{/if}

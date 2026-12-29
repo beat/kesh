@@ -393,7 +393,6 @@ journal-entries-title = Écritures comptables
 journal-entries-new = Nouvelle écriture
 journal-entries-empty-list = Aucune écriture saisie pour l'instant
 journal-entries-empty-filtered = Aucune écriture ne correspond à ces filtres.
-journal-entries-filter-clear = Effacer les filtres
 journal-entries-load-error = Les écritures n'ont pas pu être chargées.
 journal-entries-retry = Réessayer
 journal-entries-company-load-error = Kesh n'a pas pu lire les réglages de la société : il ne peut pas dire si les livres sont verrouillés.
@@ -671,7 +670,7 @@ tooltip-debit-technical = Débit — colonne de gauche
 tooltip-credit-natural = L'argent sort de ce compte
 tooltip-credit-technical = Crédit — colonne de droite
 tooltip-journal-natural = Registre où sont groupées les écritures similaires
-tooltip-journal-technical = Journal comptable (Achats, Ventes, Banque, Caisse, OD)
+tooltip-journal-technical = Journal comptable (Achats, Ventes, Banque, Caisse, Opérations diverses)
 tooltip-balanced-natural = Le total des entrées égale le total des sorties
 tooltip-balanced-technical = Équilibre partie double (débit = crédit)
 
@@ -1508,6 +1507,8 @@ fiscal-years-revaluation-origin-company = réglage de la société
 fiscal-years-revaluation-totals = Gains : { $gains } — Pertes : { $losses }
 fiscal-years-revaluation-append-only = Chaque passation ajoute ses écritures, sans modifier les précédentes ; une réévaluation se corrige par suppression de son écriture ou par un nouveau passage.
 fiscal-years-revaluation-posted = { $count } écriture(s) passée(s) :
+fiscal-years-revaluation-entry-link = Écriture n° { $number }
+fiscal-years-revaluation-entry-link-unnumbered = Écriture
 fiscal-years-revaluation-submit = Passer les écritures
 fiscal-years-revaluation-submit-notice = Réévaluer
 fiscal-years-checks-k8-more = … et { $n } autre(s), dans la liste des factures fournisseurs.
@@ -7926,7 +7927,6 @@ reconciliation-failed-supplier-vat-deferred-inconsistent-negative-remaining = Le
 reconciliation-failed-supplier-vat-deferred-inconsistent-tax-without-base = Il reste de l'impôt préalable différé sans base différée sur cette facture fournisseur (code { $code }) : Kesh ne peut pas écrire l'impôt préalable de ce paiement. Si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.
 reconciliation-failed-supplier-vat-deferred-inconsistent-base-without-tax = Il reste une base différée sans impôt préalable différé sur cette facture fournisseur (code { $code }) : Kesh ne peut pas écrire l'impôt préalable de ce paiement. Si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.
 reconciliation-failed-supplier-vat-deferred-inconsistent-several-deferred-accounts = L'impôt préalable différé de cette facture fournisseur (code { $code }) est porté par plusieurs comptes qui ont le rôle « Impôt préalable sur dettes ouvertes » : Kesh ne sait pas lequel solder. Dans le Plan comptable (champ Rôle du compte), gardez ce rôle au compte qui porte l'impôt préalable différé de vos autres factures fournisseur et retirez-le aux autres comptes ; puis, si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon et revalidez-la : Kesh réécrit ses lignes différées sur ce compte. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.
-# AC-4 — l'en-tête de la fenêtre des attributs d'une écriture de transition.
 # AC-6 — le résumé des acomptes d'un décompte initial remplacé.
 vat-instalments-summary-superseded-note = Ce décompte initial est remplacé par un rectificatif : la différence du rectificatif se paie à part.
 

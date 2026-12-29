@@ -393,7 +393,6 @@ journal-entries-title = Buchungen
 journal-entries-new = Neue Buchung
 journal-entries-empty-list = Noch keine Buchungen erfasst
 journal-entries-empty-filtered = Keine Buchung entspricht diesen Filtern.
-journal-entries-filter-clear = Filter löschen
 journal-entries-load-error = Die Buchungen konnten nicht geladen werden.
 journal-entries-retry = Erneut versuchen
 journal-entries-company-load-error = Kesh konnte die Einstellungen der Firma nicht lesen: Es kann nicht angeben, ob die Bücher gesperrt sind.
@@ -1425,6 +1424,8 @@ fiscal-years-revaluation-origin-company = Einstellung der Firma
 fiscal-years-revaluation-totals = Gewinne: { $gains } — Verluste: { $losses }
 fiscal-years-revaluation-append-only = Jede Buchung fügt ihre Buchungssätze hinzu, ohne die früheren zu ändern; eine Bewertung wird durch Löschen ihres Buchungssatzes oder durch eine neue Buchung korrigiert.
 fiscal-years-revaluation-posted = { $count } Buchung(en) gebucht:
+fiscal-years-revaluation-entry-link = Buchung Nr. { $number }
+fiscal-years-revaluation-entry-link-unnumbered = Buchung
 fiscal-years-revaluation-submit = Buchen
 fiscal-years-revaluation-submit-notice = Bewerten
 fiscal-years-checks-k8-more = … und { $n } weitere, in der Liste der Lieferantenrechnungen.
@@ -7821,7 +7822,6 @@ reconciliation-failed-supplier-vat-deferred-inconsistent-negative-remaining = Di
 reconciliation-failed-supplier-vat-deferred-inconsistent-tax-without-base = Auf dieser Lieferantenrechnung bleibt aufgeschobene Vorsteuer ohne aufgeschobene Bemessungsgrundlage (Code { $code }): Kesh kann die Vorsteuer dieser Zahlung nicht buchen. Ist die Rechnung weder in einem Zahlungslauf noch mit einer Banktransaktion abgeglichen, hat kein Wechsel zwischen vereinbarten und vereinnahmten Entgelten sie erfasst, und liegt ihre Buchung weder in einem abgeschlossenen oder vor einem abgeschlossenen Geschäftsjahr noch in einer gesperrten oder in der MWST-Abrechnung eingereichten Periode, setzen Sie sie in den Entwurf zurück und geben Sie sie erneut frei: Kesh schreibt ihre aufgeschobenen Zeilen neu. Andernfalls, oder wenn Kesh diesen Schritt ablehnt, lassen Sie diesen Punkt prüfen, bevor Sie sie bezahlen.
 reconciliation-failed-supplier-vat-deferred-inconsistent-base-without-tax = Auf dieser Lieferantenrechnung bleibt eine aufgeschobene Bemessungsgrundlage ohne aufgeschobene Vorsteuer (Code { $code }): Kesh kann die Vorsteuer dieser Zahlung nicht buchen. Ist die Rechnung weder in einem Zahlungslauf noch mit einer Banktransaktion abgeglichen, hat kein Wechsel zwischen vereinbarten und vereinnahmten Entgelten sie erfasst, und liegt ihre Buchung weder in einem abgeschlossenen oder vor einem abgeschlossenen Geschäftsjahr noch in einer gesperrten oder in der MWST-Abrechnung eingereichten Periode, setzen Sie sie in den Entwurf zurück und geben Sie sie erneut frei: Kesh schreibt ihre aufgeschobenen Zeilen neu. Andernfalls, oder wenn Kesh diesen Schritt ablehnt, lassen Sie diesen Punkt prüfen, bevor Sie sie bezahlen.
 reconciliation-failed-supplier-vat-deferred-inconsistent-several-deferred-accounts = Die aufgeschobene Vorsteuer dieser Lieferantenrechnung (Code { $code }) liegt auf mehreren Konten mit der Rolle «Vorsteuer auf offenen Verbindlichkeiten»: Kesh weiss nicht, welches auszugleichen ist. Lassen Sie diese Rolle im Kontenrahmen (Feld Rolle des Kontos) dem Konto, das die aufgeschobene Vorsteuer Ihrer anderen Lieferantenrechnungen trägt, und entziehen Sie sie den anderen Konten; ist die Rechnung dann weder in einem Zahlungslauf noch mit einer Banktransaktion abgeglichen, hat kein Wechsel zwischen vereinbarten und vereinnahmten Entgelten sie erfasst, und liegt ihre Buchung weder in einem abgeschlossenen oder vor einem abgeschlossenen Geschäftsjahr noch in einer gesperrten oder in der MWST-Abrechnung eingereichten Periode, setzen Sie sie in den Entwurf zurück und geben Sie sie erneut frei: Kesh schreibt ihre aufgeschobenen Zeilen auf dieses Konto. Andernfalls, oder wenn Kesh diesen Schritt ablehnt, lassen Sie diesen Punkt prüfen, bevor Sie sie bezahlen.
-# AC-4 — l'en-tête de la fenêtre des attributs d'une écriture de transition.
 # AC-6 — le résumé des acomptes d'un décompte initial remplacé.
 vat-instalments-summary-superseded-note = Diese ursprüngliche Abrechnung ist durch eine Korrekturabrechnung ersetzt: Die Differenz der Korrekturabrechnung wird separat bezahlt.
 

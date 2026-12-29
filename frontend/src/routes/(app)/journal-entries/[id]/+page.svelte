@@ -126,6 +126,10 @@
 	 * n'est pas lue, ou si elle ne se lit pas : le lien reste, sans numéro.
 	 */
 	let linkedEntry = $state<JournalEntryDetailResponse | null>(null);
+	/** Vrai dès que la lecture de l'écriture liée a répondu ou échoué. */
+	let linkedSettled = $state(false);
+	/** L'origine d'une contre-passation n'est pas encore lue : est-ce une transition TVA (#2345) ? */
+	const originPending = $derived(!!entry?.reversesEntryId && !linkedSettled);
 
 	/** Lit l'écriture liée, sans retarder la fiche ; la réponse tardive d'une écriture quittée est écartée. */
 	function loadLinkedEntry(from: JournalEntryDetailResponse) {
@@ -133,9 +137,13 @@
 		if (!linkedId) return;
 		getJournalEntry(linkedId).then(
 			(linked) => {
-				if (entry?.id === from.id) linkedEntry = linked;
+				if (entry?.id !== from.id) return;
+				linkedEntry = linked;
+				linkedSettled = true;
 			},
-			() => {}
+			() => {
+				if (entry?.id === from.id) linkedSettled = true;
+			}
 		);
 	}
 
@@ -348,6 +356,7 @@
 		loading = true;
 		entry = null;
 		linkedEntry = null;
+		linkedSettled = false;
 		errorMsg = '';
 		// Revue P1 de la 29-1b (B-1) — une confirmation ouverte ne survit pas à la
 		// relecture : naviguer (historique) vers une autre écriture la rouvrirait
@@ -514,7 +523,7 @@
 	const lineAttributesRole = $derived(authState.currentUser?.role ?? null);
 	const needsEntryVatStatus = $derived(
 		!!entry &&
-			lineAttributesNeedsVatStatus({ entry, linkedEntry, role: lineAttributesRole, vatCodes })
+			lineAttributesNeedsVatStatus({ entry, linkedEntry, originPending, role: lineAttributesRole, vatCodes })
 	);
 	$effect(() => {
 		const e = entry;
@@ -540,6 +549,7 @@
 			lineAttributesOffered({
 				entry,
 				linkedEntry,
+				originPending,
 				role: lineAttributesRole,
 				vatCodes,
 				registration: registrationOfStatus(

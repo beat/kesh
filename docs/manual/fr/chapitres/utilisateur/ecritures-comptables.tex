@@ -629,7 +629,8 @@ concernés désactivés, et ne peut pas enregistrer.
 
 \paragraph{Les cas que l'écran ne reconnaît pas d'avance.} Une réévaluation des comptes en devise
 ou un paiement détaché d'une facture fournisseur annulée, d'un exercice clôturé ou d'une période
-verrouillée~: le bouton s'offre, et Kesh refuse l'enregistrement avec son motif, affiché dans le
+verrouillée, ou la contre-passation d'une écriture de transition TVA dont l'écriture d'origine n'a
+pas pu être lue~: le bouton s'offre, et Kesh refuse l'enregistrement avec son motif, affiché dans le
 dialogue. Si l'écriture a été modifiée entre-temps, le dialogue se ferme, la fiche se recharge et
 un message le dit~: reprenez sur l'état présent.
 
@@ -1066,7 +1067,7 @@ exigerait de renuméroter des écritures existantes, ce qu'une comptabilité ne 
     \item Journal (Achats, Ventes, Banque, Caisse, Opérations diverses, ou \emph{Tous}). % R1731
 \end{itemize}
 
-Si les filtres ne laissent aucune écriture, la liste le dit et offre \emph{Effacer les filtres}.
+Si les filtres ne laissent aucune écriture, la liste le dit~; \emph{Réinitialiser} les efface.
 
 \textbf{Le numéro ouvre l'écriture.} Dans la liste, le numéro de chaque écriture est un lien vers sa
 fiche, comme la flèche en fin de ligne~; la fiche s'ouvre en lecture, avec son bouton \emph{Modifier} pour

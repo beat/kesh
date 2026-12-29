@@ -197,18 +197,15 @@
 		}
 	}
 
-	/** #2341 — un filtre appliqué ; une borne de montant refusée, non envoyée, n'en est pas un. */
-	const filtered = $derived(
-		!!(
-			description ||
-			amountBound(amountMin) ||
-			amountBound(amountMax) ||
-			dateFrom ||
-			dateTo ||
-			journalFilter ||
-			accountFilter !== null
-		)
-	);
+	/**
+	 * #2341 — la liste affichée vient d'une demande filtrée. Posé avec la réponse, non lu sur la saisie en
+	 * cours ; une borne de montant refusée, non envoyée, n'est pas un filtre.
+	 */
+	let filtered = $state(false);
+
+	function isFiltered(q: JournalEntryListQuery): boolean {
+		return !!(q.description || q.amountMin || q.amountMax || q.dateFrom || q.dateTo || q.journal || q.accountId);
+	}
 
 	async function loadFiltered() {
 		loadError = '';
@@ -226,8 +223,15 @@
 			if (seq !== loadSeq) return;
 
 			if (entriesResult.status === 'fulfilled') {
-				entries = entriesResult.value.items;
-				total = entriesResult.value.total;
+				const { items, total: count } = entriesResult.value;
+				if (items.length === 0 && count > 0 && offset >= count) {
+					// La page demandée est au-delà de la fin (adresse gardée, écritures supprimées) : la dernière.
+					offset = Math.floor((count - 1) / limit) * limit;
+					return await loadFiltered();
+				}
+				entries = items;
+				total = count;
+				filtered = isFiltered(query);
 				// P5 : ne PAS écraser offset/limit depuis la réponse serveur.
 				// Le client reste source de vérité — si le serveur a clampé
 				// silencieusement, on conserve la valeur saisie côté UI pour
@@ -755,14 +759,9 @@
 			</Notice>
 		{:else if entries.length === 0 && filtered}
 			<!-- #2341 — des écritures existent peut-être : c'est le filtre qui n'en laisse aucune. -->
-			<div class="flex flex-wrap items-center gap-3" data-testid="journal-entries-empty-filtered">
-				<p class="text-sm text-muted-foreground">
-					{i18nMsg('journal-entries-empty-filtered', 'Aucune écriture ne correspond à ces filtres.')}
-				</p>
-				<Button type="button" variant="outline" size="sm" onclick={resetFilters}>
-					{i18nMsg('journal-entries-filter-clear', 'Effacer les filtres')}
-				</Button>
-			</div>
+			<p class="text-sm text-muted-foreground" data-testid="journal-entries-empty-filtered">
+				{i18nMsg('journal-entries-empty-filtered', 'Aucune écriture ne correspond à ces filtres.')}
+			</p>
 		{:else if entries.length === 0}
 			<p class="text-sm text-muted-foreground">
 				{i18nMsg('journal-entries-empty-list', "Aucune écriture saisie pour l'instant")}

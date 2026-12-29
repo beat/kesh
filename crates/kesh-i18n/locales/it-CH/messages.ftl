@@ -393,7 +393,6 @@ journal-entries-title = Scritture contabili
 journal-entries-new = Nuova scrittura
 journal-entries-empty-list = Nessuna scrittura inserita
 journal-entries-empty-filtered = Nessuna scrittura corrisponde a questi filtri.
-journal-entries-filter-clear = Cancella i filtri
 journal-entries-load-error = Non è stato possibile caricare le scritture.
 journal-entries-retry = Riprova
 journal-entries-company-load-error = Kesh non ha potuto leggere le impostazioni della società: non può indicare se i libri sono bloccati.
@@ -1425,6 +1424,8 @@ fiscal-years-revaluation-origin-company = impostazione della società
 fiscal-years-revaluation-totals = Utili: { $gains } — Perdite: { $losses }
 fiscal-years-revaluation-append-only = Ogni registrazione aggiunge le sue scritture senza modificare le precedenti; una rivalutazione si corregge eliminando la sua scrittura o con una nuova registrazione.
 fiscal-years-revaluation-posted = { $count } scrittura/e registrata/e:
+fiscal-years-revaluation-entry-link = Scrittura n. { $number }
+fiscal-years-revaluation-entry-link-unnumbered = Scrittura
 fiscal-years-revaluation-submit = Contabilizza le scritture
 fiscal-years-revaluation-submit-notice = Rivaluta
 fiscal-years-checks-k8-more = … e { $n } altra/e, nell’elenco delle fatture fornitori.
@@ -7822,7 +7823,6 @@ reconciliation-failed-supplier-vat-deferred-inconsistent-negative-remaining = L'
 reconciliation-failed-supplier-vat-deferred-inconsistent-tax-without-base = Su questa fattura fornitore resta imposta precedente differita senza base differita (codice { $code }): Kesh non può registrare l'imposta precedente di questo pagamento. Se la fattura non è né trattenuta da un lotto di pagamento, né riconciliata con una transazione bancaria, nessun passaggio tra controprestazioni convenute e ricevute l'ha ripresa, e la sua registrazione non è né in un esercizio chiuso o anteriore a un esercizio chiuso, né in un periodo bloccato o depositato nel rendiconto IVA, riportatela in bozza e convalidatela di nuovo: Kesh riscrive le sue righe differite. Altrimenti, o se Kesh rifiuta questa operazione, fate verificare questo punto prima di pagarla.
 reconciliation-failed-supplier-vat-deferred-inconsistent-base-without-tax = Su questa fattura fornitore resta una base differita senza imposta precedente differita (codice { $code }): Kesh non può registrare l'imposta precedente di questo pagamento. Se la fattura non è né trattenuta da un lotto di pagamento, né riconciliata con una transazione bancaria, nessun passaggio tra controprestazioni convenute e ricevute l'ha ripresa, e la sua registrazione non è né in un esercizio chiuso o anteriore a un esercizio chiuso, né in un periodo bloccato o depositato nel rendiconto IVA, riportatela in bozza e convalidatela di nuovo: Kesh riscrive le sue righe differite. Altrimenti, o se Kesh rifiuta questa operazione, fate verificare questo punto prima di pagarla.
 reconciliation-failed-supplier-vat-deferred-inconsistent-several-deferred-accounts = L'imposta precedente differita di questa fattura fornitore (codice { $code }) è portata da più conti con il ruolo «Imposta precedente su debiti aperti»: Kesh non sa quale saldare. Nel Piano dei conti (campo Ruolo del conto), lasciate questo ruolo al conto che porta l'imposta precedente differita delle altre fatture fornitore e toglietelo agli altri conti; poi, se la fattura non è né trattenuta da un lotto di pagamento, né riconciliata con una transazione bancaria, nessun passaggio tra controprestazioni convenute e ricevute l'ha ripresa, e la sua registrazione non è né in un esercizio chiuso o anteriore a un esercizio chiuso, né in un periodo bloccato o depositato nel rendiconto IVA, riportatela in bozza e convalidatela di nuovo: Kesh riscrive le sue righe differite su quel conto. Altrimenti, o se Kesh rifiuta questa operazione, fate verificare questo punto prima di pagarla.
-# AC-4 — l'en-tête de la fenêtre des attributs d'une écriture de transition.
 # AC-6 — le résumé des acomptes d'un décompte initial remplacé.
 vat-instalments-summary-superseded-note = Questo rendiconto iniziale è sostituito da un rendiconto correttivo: la differenza del correttivo si paga a parte.
 

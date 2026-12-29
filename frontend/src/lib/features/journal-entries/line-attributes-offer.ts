@@ -31,6 +31,8 @@ export interface LineAttributesOfferInput {
 	entry: LineAttributesEntry;
 	/** L'écriture liée par la contre-passation, si elle est lue : elle dit si l'origine est une transition. */
 	linkedEntry?: Pick<LineAttributesEntry, 'vatTransitionDate'> | null;
+	/** Vrai tant que se lit l'écriture que celle-ci contre-passe : pas de bouton avant la réponse. */
+	originPending?: boolean;
 	/** Le rôle de l'utilisateur (`authState.currentUser?.role`). */
 	role: string | null | undefined;
 	/** Les codes de la société (liste de la fiche) : seul `active` est lu. */
@@ -125,7 +127,7 @@ function preliminary(i: Omit<LineAttributesOfferInput, 'registration'>): { vatOp
 	const { entry } = i;
 	const permission = entry.editPermission;
 	if (!canWrite(i.role) || !permission || isRevaluation(entry) || isVatSettlementEntry(entry)) return null;
-	if (isVatTransitionEntry(entry, i.linkedEntry)) return null;
+	if (i.originPending || isVatTransitionEntry(entry, i.linkedEntry)) return null;
 	// Le `PUT` couvre le besoin : le formulaire existant est le seul chemin.
 	if (entry.modifiable && permission.amounts.verdict === 'allowed') return null;
 	return {

@@ -2204,11 +2204,17 @@ describe('fiche d’écriture — le numéro de l’écriture liée par la contr
 
 // #2345 — le serveur refuse tout attribut d'une écriture de transition TVA : ni bouton ni renvoi vers lui.
 describe('fiche d’écriture — transition TVA, sans « Modifier les attributs » (#2345)', () => {
+	const ACTIF = { id: 1, code: 'X', label: 'x', kind: 'sale', formBox: null, rateCategory: 'normal', methods: ['effective'], deductiblePct: '100.00', active: true, version: 1, inUse: false, equivalences: [] };
+	const CONTRE = { modifiable: false, modificationBlockedBy: 'IS_A_REVERSAL', reversalBlockedBy: 'IS_A_REVERSAL', reversable: false, reversesEntryId: 5 } as const;
+	beforeEach(() => {
+		listVatCodesMock.mockResolvedValue([ACTIF]);
+		getVatStatusMock.mockResolvedValue(vatStatus(true, null));
+	});
+
 	it.each([
 		['la transition', { modificationBlockedBy: 'VAT_TRANSITION_ENTRY', vatTransitionDate: '2026-01-01' }, null],
 		['sa contre-passation', { modificationBlockedBy: 'IS_A_REVERSAL', reversalBlockedBy: 'IS_A_REVERSAL', reversable: false, reversesEntryId: 5 }, '2026-01-01']
 	] as const)('%s', async (_n, over, origine) => {
-		getVatStatusMock.mockResolvedValue(vatStatus(true, null));
 		const e = entry({ modifiable: false, ...over });
 		getJournalEntryMock.mockImplementation((id) =>
 			Promise.resolve(id === 5 ? entry({ id: 5, vatTransitionDate: origine }) : e)
@@ -2218,5 +2224,28 @@ describe('fiche d’écriture — transition TVA, sans « Modifier les attributs
 		await new Promise((r) => setTimeout(r, 0));
 		expect(screen.queryByTestId('line-attributes-open')).toBeNull();
 		expect(document.body.textContent).not.toContain('Modifier les attributs');
+	});
+
+	it('contre-passation : pas de bouton tant que l’origine n’est pas lue, puis selon elle ; en échec, offert', async () => {
+		for (const [reponse, offert] of [
+			[() => Promise.resolve(entry({ id: 5, vatTransitionDate: null })), true],
+			[() => Promise.resolve(entry({ id: 5, vatTransitionDate: '2026-01-01' })), false],
+			[() => Promise.reject(new Error('réseau')), true]
+		] as const) {
+			let repondre!: () => void;
+			const attente = new Promise<void>((r) => (repondre = r));
+			getJournalEntryMock.mockImplementation((id) =>
+				id === 5 ? attente.then(reponse) : Promise.resolve(entry(CONTRE))
+			);
+			render(Page);
+			await waitFor(() => expect(screen.getByText('Écriture n° 12')).toBeTruthy());
+			await new Promise((r) => setTimeout(r, 0));
+			expect(screen.queryByTestId('line-attributes-open')).toBeNull();
+			repondre();
+			await new Promise((r) => setTimeout(r, 0));
+			if (offert) await screen.findByTestId('line-attributes-open');
+			else expect(screen.queryByTestId('line-attributes-open')).toBeNull();
+			cleanup();
+		}
 	});
 });

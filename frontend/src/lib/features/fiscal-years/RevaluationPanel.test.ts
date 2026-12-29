@@ -24,6 +24,11 @@ vi.mock('$lib/features/exchange-rates/exchange-rates.api', () => ({
 	fetchRates: (...a: unknown[]) => fetchMock(...a)
 }));
 
+const entryMock = vi.fn();
+vi.mock('$lib/features/journal-entries/journal-entries.api', () => ({
+	getJournalEntry: (id: number) => entryMock(id)
+}));
+
 // Story 56-4 (AC-8) — la garde des modifications non enregistrées : `beforeNavigate` capturé, chaque
 // navigation simulée passée à tous les rappels.
 const nav = vi.hoisted(() => ({ before: [] as Array<(n: unknown) => void> }));
@@ -74,6 +79,8 @@ beforeEach(() => {
 	previewMock.mockReset();
 	postMock.mockReset();
 	fetchMock.mockReset();
+	entryMock.mockReset();
+	entryMock.mockImplementation((id: number) => Promise.resolve({ id, entryNumber: id - 70 }));
 	nav.before.length = 0;
 	resetUnsavedChangesForTests();
 });
@@ -110,6 +117,29 @@ describe('RevaluationPanel — écran complet', () => {
 		);
 		expect(screen.getByTestId('revaluation-rate-source-USD').textContent).toMatch(/AFC/);
 		expect(previewMock).toHaveBeenCalledWith(1, {});
+	});
+
+	it('écritures déjà passées : leur numéro, lu une fois ; illisible, le lien sans numéro (#2339)', async () => {
+		previewMock.mockResolvedValue(preview({ lines: [line({ previousEntryIds: [77, 78] })] }));
+		entryMock.mockImplementation((id: number) =>
+			id === 77 ? Promise.resolve({ id, entryNumber: 12 }) : Promise.reject(new Error('réseau'))
+		);
+		postMock.mockResolvedValue({ entryIds: [77] });
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		await waitFor(() =>
+			expect(screen.getByTestId('revaluation-previous-entry-77').textContent).toBe('Écriture n° 12')
+		);
+		expect(screen.getByTestId('revaluation-previous-entry-78').textContent).toBe('Écriture');
+		await fireEvent.click(screen.getByTestId('revaluation-submit'));
+		await screen.findByTestId('revaluation-posted');
+		expect(entryMock.mock.calls).toEqual([[77], [78]]);
+	});
+
+	it('le solde en devise porte l’apostrophe des milliers', async () => {
+		previewMock.mockResolvedValue(preview({ lines: [line({ deviseNet: '1001100.0000' })] }));
+		const { container } = render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		await screen.findByTestId('revaluation-delta-10');
+		expect(container.textContent).toContain('1\u2019001\u2019100.00 USD');
 	});
 
 	// Story 94-10 (#1953, AC-4) — les colonnes CHF (`chf`) au-dessus de mille : apostrophe, jamais l'espace fine.
@@ -179,7 +209,10 @@ describe('RevaluationPanel — écran complet', () => {
 				rates: { USD: '0.9119300000', EUR: '0.9400000000' }
 			})
 		);
-		expect((await screen.findByTestId('revaluation-posted')).textContent).toMatch(/#91/);
+		// #2339 — le numéro au journal, non l'identifiant.
+		const passees = await screen.findByTestId('revaluation-posted');
+		await waitFor(() => expect(passees.textContent).toMatch(/Écriture n° 21\s*Écriture n° 22/));
+		expect(passees.querySelector('a')?.getAttribute('href')).toBe('/journal-entries/91');
 	});
 
 	it('sélection vide (devise sans cours) : le cours récupéré recharge l\u2019aperçu entier (37-5-CR-P2-1)', async () => {

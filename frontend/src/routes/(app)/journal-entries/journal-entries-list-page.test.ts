@@ -652,12 +652,15 @@ describe('liste du journal — liste vidée par un filtre (#2341)', () => {
 	});
 
 	it.each(['description=loyer', 'amountMin=10', 'dateTo=2026-01-31', 'journal=OD', 'accountId=10'])(
-		'%s : le message du filtre ; « Effacer les filtres » rend la liste',
+		'%s : le message du filtre ; un seul geste, « Réinitialiser », rend la liste',
 		async (filtre) => {
 			adresse.url = new URL(`http://localhost/journal-entries?${filtre}`);
 			fetchEntriesMock.mockResolvedValueOnce(vide);
-			const { container, findByText } = render(Page);
-			const effacer = await findByText('Effacer les filtres');
+			const { container, findByTestId, getAllByText } = render(Page);
+			await findByTestId('journal-entries-empty-filtered');
+			expect(container.textContent).not.toContain('Effacer les filtres');
+			const [effacer, ...autres] = getAllByText('Réinitialiser');
+			expect(autres).toEqual([]);
 			expect(container.textContent).toContain('Aucune écriture ne correspond à ces filtres.');
 			expect(container.textContent).not.toContain(SAISIE);
 			await fireEvent.click(effacer);
@@ -676,6 +679,29 @@ describe('liste du journal — liste vidée par un filtre (#2341)', () => {
 			expect(container.textContent).not.toContain('ne correspond à ces filtres');
 			cleanup();
 		}
+	});
+
+	it('filtre effacé à la main : le message reste jusqu’à la réponse, jamais « aucune écriture saisie »', async () => {
+		adresse.url = new URL('http://localhost/journal-entries?description=loyer');
+		fetchEntriesMock.mockResolvedValueOnce(vide);
+		const { container, findByTestId } = render(Page);
+		await findByTestId('journal-entries-empty-filtered');
+		const champ = container.querySelector<HTMLInputElement>('#filter-description')!;
+		await fireEvent.input(champ, { target: { value: '' } });
+		expect(container.textContent).not.toContain(SAISIE);
+		expect(container.textContent).toContain('ne correspond à ces filtres');
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+	});
+
+	it('une page au-delà de la fin : la dernière page se lit, non un message de liste vide', async () => {
+		adresse.url = new URL('http://localhost/journal-entries?offset=100&limit=50');
+		fetchEntriesMock.mockReset();
+		fetchEntriesMock.mockResolvedValueOnce({ items: [], total: 52, offset: 100, limit: 50 });
+		fetchEntriesMock.mockResolvedValueOnce({ items: [entry(51, '2026-01-29'), entry(52, '2026-03-02')], total: 52, offset: 50, limit: 50 });
+		const { container } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 52'));
+		expect(fetchEntriesMock.mock.calls.map(([q]) => (q as { offset: number }).offset)).toEqual([100, 50]);
+		expect(container.textContent).not.toContain(SAISIE);
 	});
 });
 

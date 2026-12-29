@@ -393,7 +393,6 @@ journal-entries-title = Journal entries
 journal-entries-new = New entry
 journal-entries-empty-list = No entries yet
 journal-entries-empty-filtered = No entry matches these filters.
-journal-entries-filter-clear = Clear the filters
 journal-entries-load-error = The journal entries could not be loaded.
 journal-entries-retry = Retry
 journal-entries-company-load-error = Kesh could not read the company settings: it cannot tell whether the books are locked.
@@ -1425,6 +1424,8 @@ fiscal-years-revaluation-origin-company = company setting
 fiscal-years-revaluation-totals = Gains: { $gains } — Losses: { $losses }
 fiscal-years-revaluation-append-only = Each posting adds its entries without changing the earlier ones; a revaluation is corrected by deleting its entry or by a new posting.
 fiscal-years-revaluation-posted = { $count } entry/entries posted:
+fiscal-years-revaluation-entry-link = Entry No. { $number }
+fiscal-years-revaluation-entry-link-unnumbered = Entry
 fiscal-years-revaluation-submit = Post entries
 fiscal-years-revaluation-submit-notice = Revalue
 fiscal-years-checks-k8-more = … and { $n } more, in the supplier invoice list.
@@ -7827,7 +7828,6 @@ reconciliation-failed-supplier-vat-deferred-inconsistent-negative-remaining = Th
 reconciliation-failed-supplier-vat-deferred-inconsistent-tax-without-base = Deferred input tax without a deferred base remains on this supplier invoice (code { $code }): Kesh cannot post the input tax of this payment. If the invoice is neither held by a payment batch nor reconciled with a bank transaction, no switch between agreed and received consideration has covered it, and its entry is neither in a fiscal year that is closed or precedes a closed one, nor in a period that is locked or filed in a VAT return, return it to draft and validate it again: Kesh rewrites its deferred lines. Otherwise, or if Kesh refuses this step, have this point checked before paying it.
 reconciliation-failed-supplier-vat-deferred-inconsistent-base-without-tax = A deferred base without deferred input tax remains on this supplier invoice (code { $code }): Kesh cannot post the input tax of this payment. If the invoice is neither held by a payment batch nor reconciled with a bank transaction, no switch between agreed and received consideration has covered it, and its entry is neither in a fiscal year that is closed or precedes a closed one, nor in a period that is locked or filed in a VAT return, return it to draft and validate it again: Kesh rewrites its deferred lines. Otherwise, or if Kesh refuses this step, have this point checked before paying it.
 reconciliation-failed-supplier-vat-deferred-inconsistent-several-deferred-accounts = This supplier invoice's deferred input tax (code { $code }) is carried by several accounts with the role “Input tax on open payables”: Kesh does not know which one to clear. In the Chart of accounts (the account's Role field), keep this role on the account that carries the deferred input tax of your other supplier invoices and remove it from the others; then, if the invoice is neither held by a payment batch nor reconciled with a bank transaction, no switch between agreed and received consideration has covered it, and its entry is neither in a fiscal year that is closed or precedes a closed one, nor in a period that is locked or filed in a VAT return, return it to draft and validate it again: Kesh rewrites its deferred lines on that account. Otherwise, or if Kesh refuses this step, have this point checked before paying it.
-# AC-4 — l'en-tête de la fenêtre des attributs d'une écriture de transition.
 # AC-6 — le résumé des acomptes d'un décompte initial remplacé.
 vat-instalments-summary-superseded-note = This initial return is replaced by a correction: the difference of the correction is paid separately.
 
