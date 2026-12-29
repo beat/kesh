@@ -390,7 +390,7 @@ fn les_notices_de_tva_ont_leur_cle() {
             }
         }
     }
-    assert_eq!(codes.len(), 30, "codes de notice lus : {codes:?}");
+    assert_eq!(codes.len(), 31, "codes de notice lus : {codes:?}");
     for (locale, cles) in catalogues() {
         for c in &codes {
             let cle = kesh_api::services::depots_tva::cle_de_la_notice(c);
