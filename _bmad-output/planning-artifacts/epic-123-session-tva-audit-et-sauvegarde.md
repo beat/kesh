@@ -2,18 +2,23 @@
 
 *Composé le 2026-12-28.* Branche `epic/solde-v3`, posée sur l'Epic 122 (`epic/solde-v2`), lui-même sur l'Epic 121.
 
-**Release** : après celle de l'Epic 122, jamais avec lui ; relu et testé en entier à part. **Aucune migration.** Aucun montant ni aucune règle comptable ne change. Ni CHANGELOG ni PDF dans les stories.
+**Release** : après celle de l'Epic 122, jamais avec lui ; relu et testé en entier à part. **Aucune migration.** Aucune TVA due ne change. La 123-2 corrige trois points, accordés par le Project Lead : la part à 0 % d'un escompte ou d'une perte entre au décompte (#2186), le chiffre d'affaires de l'échéancier (#2262), et une facture sans TVA arrondie vers le bas se solde de nouveau. Ni CHANGELOG ni PDF dans les stories.
 
-**État de la réunion** : sept stories sur huit sont réunies (123-1 et 123-3 à 123-8). La 123-2 suit ; sa ligne se complète à sa fusion.
+**État de la réunion** : les huit stories sont réunies ; la 123-2, la dernière, l'est depuis le 2026-12-29, et les Epics 124 à 126 la reprennent.
 
 ## ⚠️ Changement de l'API
 
-À mettre en tête des notes de version. **Ces quatre points attendent l'accord du Project Lead** ; chacun est seul dans son commit.
+À mettre en tête des notes de version. **Ces quatre points sont accordés par le Project Lead depuis le 2026-12-29** ; chacun est seul dans son commit.
 
 - **#1057** : `GET /api/v1/audit-log` peut rendre `actorType: "mcp_key"`, valeur neuve, pour un geste d'un agent du serveur MCP. Il rendait `user`. La route est fermée aux clés d'API ; l'export CSV du journal nomme aussi ce type. La base ne change pas, et l'export de souveraineté garde `user`.
 - **#1291, #1380** : le détail de l'entrée d'audit `admin.full_import` porte une clé de plus, `currency_inconsistencies` (`[]` : rien à signaler ; `null` : contrôle en échec). La réponse de la restauration ne change pas.
 - **#954, second archivage** : `PUT /accounts/{id}/archive` sur un compte déjà archivé rend `200` et le compte tel quel, sans hausse de version, sans trace d'audit et sans demander `confirmDesignated` ; à une version périmée, `409 OPTIMISTIC_LOCK_CONFLICT`, jugé en premier. Il écrivait à chaque appel, et un compte désigné rendait `409 ACCOUNT_DESIGNATED_IN_SETTINGS`.
-- **#954, course** : `PUT /company/invoice-settings` rend `400 INACTIVE_OR_INVALID_ACCOUNTS`, code neuf sur cette route, si le compte choisi est archivé pendant l'enregistrement. Il rendait `200` et désignait un compte archivé.
+- **#954, course** : `PUT /company/invoice-settings` rend `400 INACTIVE_OR_INVALID_ACCOUNTS`, code neuf sur cette route, si le compte choisi est archivé pendant l'enregistrement. Il rendait `200` et désignait un compte archivé. Limite écrite au guide de l'API, comme demandé : un compte devenu non imputable, ou changé de type, au même instant passe encore.
+
+Ajouts de la 123-2, sans rupture, accordés :
+
+- **#1763** : route neuve `POST /vat-rates/{id}/change`, réservée à l'Administrateur en session.
+- **#2262** : avis `VAT_CALENDAR_TURNOVER_UNRELIABLE` ; **#2186** : raison `untaxed_part_undecided` ; **#2257** : raison `validated_after`.
 
 Sans changement de contrat, mais visible d'un client :
 
@@ -35,6 +40,7 @@ Solder des défauts anciens, de toute origine : courses entre deux gestes, trace
 | Story | Corrigées | En partie, l'issue reste ouverte | Sans défaut ou déjà réglées, à fermer sur preuve | Sorties |
 |---|---|---|---|---|
 | 123-1 Session et requêtes | #904, #1180, #1182, #1193, #1246, #2321, #2322 | — | — | #912 |
+| 123-2 TVA, transitions et changements | #1763, #2186, #2257, #2262 | #2254, #2256 | — | — |
 | 123-3 TVA, courses et bornes | #2021, #2142, #2148 | — | #2014 (test ajouté), #2022, #2023 | #2020, #2212 |
 | 123-4 Audit et serveur MCP | #1057, #1130, #1132 | #759 (point 3 mesuré) | #1126 | #1347, #1840, #1841 |
 | 123-5 Rapprochement | #1235 | #1038 | #838 (risque accepté) | #568, #827, #1034, #1842 |
@@ -42,16 +48,20 @@ Solder des défauts anciens, de toute origine : courses entre deux gestes, trace
 | 123-7 Réponses perdues et messages | #644, #1360, #1372, #1373, #2328 | #2275 | — | #1834 |
 | 123-8 Sauvegarde et base | #725, #1291, #1380 | #669, #911 | — | #538, #546, #934 |
 
-Soit **28 issues corrigées**, 5 en partie, 5 à fermer sur preuve ou comme risque accepté, 16 sorties : 54 issues.
+Soit **32 issues corrigées**, 7 en partie, 5 à fermer sur preuve ou comme risque accepté, 16 sorties : 60 issues.
+
+**À ne pas fermer à la livraison**, sur réponse du Project Lead : #725 et #954, corrigées ici mais gardées ouvertes.
 
 La 123-3 réunissait aussi les montages de test de #2145 et #2007. L'Epic 122 les corrige déjà ; ses montages sont gardés, et ces deux issues comptent chez lui.
 
 **En partie, ce qui reste** :
 
+- #2254 : les textes sont corrigés ; le changement de méthode lui-même va à un epic dédié ;
+- #2256 : de même ; l'écriture proposée par Kesh à la fin de l'assujettissement va au même epic ;
 - #669 : Kesh avertit au démarrage, il n'impose aucun réglage au serveur de base de données ;
 - #759 : journaliser un appel jamais commencé, partager les connexions entre clés ;
 - #1038 : l'avertissement dit que deux comptes bancaires partagent le même compte du grand livre ; Kesh ne sait toujours pas duquel vient le virement ;
-- #2275 : le compte rendu d'un lot ne dit pas quelle facture a dépassé le délai, ce qui demande un champ d'API ;
+- #2275 : le compte rendu d'un lot ne dit pas quelle facture a dépassé le délai, ce qui demande un champ d'API (écrit par la 126-2) ;
 - #911 : le texte de toutes les tables reste en mémoire jusqu'à l'écriture de l'archive.
 
 **Corrigées avec une limite** (123-6) :
@@ -67,42 +77,44 @@ La 123-3 réunissait aussi les montages de test de #2145 et #2007. L'Epic 122 le
 
 > Risque accepté, non corrigé. Un test de course montre que le cycle peut se former : deux annulations de rapprochement croisées sur deux comptes bancaires, deux clôtures de compte en attente, et des exercices dont les noms ne suivent pas l'ordre des dates. La base le rompt et Kesh rejoue le geste ; rien n'est écrit deux fois. Après trois essais, l'utilisateur verrait une erreur interne, sans rien d'écrit, et referait le geste. Changer l'ordre des verrous toucherait toutes les contre-passations : le remède coûterait plus que le risque.
 
-## Story attendue
+## Réponses du Project Lead (2026-12-29)
 
-| Story | Issues du lot |
-|---|---|
-| 123-2 TVA, transitions et changements de méthode | #1763, #2186, #2254, #2256, #2257, #2262 |
+**Accordées, écrites dans cet epic**
 
-## Questions en attente du Project Lead
+- **#1057** (`mcp_key`), **#1291 et #1380** (clé `currency_inconsistencies` ; journal et audit, sans écran), **#954** (les deux changements de l'API, limite écrite au guide).
+- **#669** : avertir au démarrage, ne rien imposer.
+- **#1763**, et les six points de TVA de la 123-2 (#2186, #2254, #2256, #2257, #2262).
 
-Stories réunies :
+**Accordées, écrites dans une story suivante**
 
-- **#912** : garder les limites de l'avertissement avant fermeture, écrites au manuel d'administration, et fermer. Recommandé.
-- **#1057** : la valeur `mcp_key` au journal d'audit. Écrite, retirable seule.
-- **#1291, #1380** : la clé `currency_inconsistencies`. Écrite. Recommandation : rester au journal et à l'audit, sans champ dans la réponse de la restauration.
-- **#2020** : refuser `1_000.50` partout, comme les cours de change. Recommandé, refus neuf.
-- **#2212** : plafonner la base déclarée à 1 000 000 000 000, avec un message par ligne. Recommandé, refus neuf : des bases plus grandes sont acceptées aujourd'hui.
-- **#1840** : rendre le refus d'une version MCP non servie en JSON-RPC (`-32600`). Recommandé, après un essai du repli d'un client réel.
-- **#1841** : ne rien changer à l'`id` des erreurs. Recommandé.
-- **#1347** : `limit` et `offset` facultatifs sur les lignes de `kesh_facture`. Recommandé.
-- **#725** : un délai pour un export ou un import figé. Recommandé, dans une story à part.
-- **#669** : ne pas imposer de réglage au serveur tant que la version de MariaDB ne change pas. Recommandé.
-- **#538** : une seule transaction pour la démonstration, le verrou en premier. Recommandé.
-- **#546** : ne rien effacer maintenant. Recommandé.
-- **#568** : annoncer d'avance qu'un règlement ne s'annule plus quand un exercice postérieur est clos (valeur neuve `LATER_FISCAL_YEAR_CLOSED`). Recommandé.
-- **#827** : avertir au moment de relier un compte bancaire à un autre compte du grand livre. Recommandé.
-- **#1842** : un jour de tolérance partout avant la date de la facture. Recommandé.
-- **#1034** : avertir pour un virement déjà rapproché des deux côtés, à 5 jours au plus (champ d'API additif). Recommandé.
-- **#1038** : s'en tenir à l'avertissement. Recommandé.
-- **#954** : les deux changements de l'API ci-dessus. Écrits, retirables séparément.
-- **#2275** : rendre `details: { "timeout": true }` pour une facture du lot dont l'envoi a dépassé le délai (champ d'API additif). À décider.
-- **#987** : un avis à l'écran quand un rôle est posé sur un compte lié à une banque. Recommandé, plutôt qu'un refus.
-- **#1116** : juger la version avant le format, ce qui rend `409 OPTIMISTIC_LOCK_CONFLICT` au lieu de `400`. Recommandé.
-- **#1058** : garder l'avis, sans exiger `{YEAR}` ou `{FY}` ni compteur par société. Recommandé.
+| Issue | Réponse | Story |
+|---|---|---|
+| #725 | un délai, puis `409 BACKUP_IN_PROGRESS` ; l'issue reste ouverte | 126-2 |
+| #538 | une seule transaction pour la démonstration | 126-2 |
+| #2275 | `details.timeout` au lot de rappels | 126-2 |
+| #2212 | plafond de la base déclarée ⚠️ | 126-3 |
+| #827 | avertir au changement du compte lié | 126-4 |
+| #1034 | avertir, à 5 jours au plus | 126-4 |
+| #1842 | un jour de tolérance, factures clients | 126-4 |
 
-Story attendue :
+**Accordée, pas encore écrite** : #1840, refus d'une version MCP en JSON-RPC (`-32600`), après essai d'un client réel. Aucune story ne la porte.
 
-- **123-2** : #1763 est accordée ; #2186, #2254, #2256, #2257 et #2262 sont des questions de TVA.
+**Refusées**
+
+- **#2020** : ne rien refuser, l'écrire au guide de l'API. Écrit par la 126-1.
+- **#1116**, **#1347** : rien ne change.
+- **#568** : à fermer sans changement.
+
+**À fermer** : #838, #1841 ; #912, dont les limites sont écrites au manuel par la 127-3 ; #987, déjà corrigée depuis la v0.18.0 (preuve à la fiche 126-5).
+
+**Avis jugés suffisants, rien de plus à écrire** : #1038, #1058.
+
+**Reste ouverte sans changement** : #546.
+
+**Encore sans réponse**
+
+- **#725** : une règle de rétention pour une sauvegarde automatique dont l'état ne se note jamais en base. Recommandé, à part.
+- **#2262** : une année dont la seule ligne codée est une diminution doit-elle compter « d'après les ventes codées » ? (question Q7 de la fiche 123-2.) Recommandé : non.
 
 ## À relire en premier
 
