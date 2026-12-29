@@ -1224,7 +1224,13 @@
 		}
 		// Story 85-4b (AC-4) : l'envoi attend les propositions en vol (patron de l'écran d'écriture) —
 		// le code affiché est celui qui part (C-4b-10).
-		if (inflight.size > 0) await Promise.all([...inflight]);
+		// #1190 : une date changée pendant l'attente relance des lectures en chaîne (codes, puis proposition) :
+		// on attend jusqu'à ce qu'il n'en reste aucune. `tick` laisse partir celles qu'un effet lance.
+		await tick();
+		while (inflight.size > 0) {
+			await Promise.all([...inflight]);
+			await tick();
+		}
 		// #1190 : les champs sont restés éditables pendant les attentes. Tout se contrôle de nouveau : le client,
 		// une date, une description, une quantité, un prix, un fichier choisi entre-temps.
 		const errApresAttente = validateClient();
