@@ -459,6 +459,13 @@ function isIdempotentMethod(method: string | undefined): boolean {
 /** Sursis avant d'abandonner un corps muet (ms). */
 const BODY_GRACE_MS = 1_000;
 
+/**
+ * Rien à relire : statut sans corps, ou corps absent. Chromium donne un flux même à une
+ * 204, et refuse ensuite d'en construire une autre `Response` : le statut décide d'abord.
+ */
+const sansCorps = (res: Response): boolean =>
+	[204, 205, 304].includes(res.status) || !(res.body instanceof ReadableStream);
+
 /** Les réponses dont le corps s'est interrompu en route, avec l'erreur de lecture (#2322). */
 const lostBodies = new WeakMap<Response, unknown>();
 
@@ -474,7 +481,7 @@ const lostBodies = new WeakMap<Response, unknown>();
  * passer avant un morceau déjà reçu.
  */
 function withBodyDeadline(res: Response, controller: AbortController, timeoutMs: number): Response {
-	if (!(res.body instanceof ReadableStream)) return res;
+	if (sansCorps(res)) return res;
 	const reader = (res.body as ReadableStream<Uint8Array<ArrayBuffer>>).getReader();
 	const body = new ReadableStream<Uint8Array<ArrayBuffer>>(
 		{
@@ -838,7 +845,7 @@ async function requestRaw(
 		throw await parseErrorResponse(res);
 	}
 
-	if (!(res.body instanceof ReadableStream)) return res;
+	if (sansCorps(res)) return res;
 	try {
 		const content = await res.blob();
 		return new Response(content, {
