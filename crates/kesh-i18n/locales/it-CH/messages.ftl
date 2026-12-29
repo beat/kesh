@@ -2281,6 +2281,7 @@ bank-accounts-labels-card-ledger = Conto di debito collegato
 bank-accounts-help-card-ledger = Obbligatorio: un conto del passivo, il debito della carta (ad esempio un sottoconto di 2100 Debiti bancari a breve termine).
 bank-accounts-help-kind-fixed = Il tipo di un conto non si cambia dopo la sua creazione.
 bank-accounts-error-card-last4 = Inserisca esattamente quattro cifre, o lasci vuoto il campo.
+bank-accounts-error-description-too-long = La descrizione è troppo lunga (al massimo 60 caratteri).
 bank-accounts-error-card-ledger-required = Scelga il conto del passivo collegato alla carta.
 bank-accounts-labels-is-paypal = Conto PayPal
 bank-accounts-help-paypal = Un conto bancario per conto PayPal e per valuta: il suo estratto PayPal si importa e si riconcilia dalla pagina PayPal, non dall’importazione bancaria.

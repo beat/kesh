@@ -2378,6 +2378,7 @@ bank-accounts-labels-card-ledger = Compte de dette lié
 bank-accounts-help-card-ledger = Obligatoire : un compte de passif, la dette de la carte (par exemple un sous-compte de 2100 Dettes bancaires à court terme).
 bank-accounts-help-kind-fixed = Le type d'un compte ne se change pas après sa création.
 bank-accounts-error-card-last4 = Saisissez exactement quatre chiffres, ou laissez le champ vide.
+bank-accounts-error-description-too-long = La description est trop longue (60 caractères au plus).
 bank-accounts-error-card-ledger-required = Choisissez le compte de passif lié à la carte.
 bank-accounts-labels-is-paypal = Compte PayPal
 bank-accounts-help-paypal = Un compte bancaire par compte PayPal et par devise : son relevé PayPal s’importe et se rapproche par la page PayPal, non par l’import bancaire.

@@ -222,7 +222,8 @@ test.describe('Bank accounts — description (Story 26-2)', () => {
 
 		await page.click('[data-testid="create-bank-account-button"]');
 		const description = page.locator('[data-testid="form-description"]');
-		await expect(description).toHaveAttribute('maxlength', '60');
+		// #1005 : la borne se dit à l'envoi ; un `maxlength` coupait en silence un texte collé.
+		await expect(description).not.toHaveAttribute('maxlength');
 		await page.fill('[data-testid="form-bank-name"]', 'UBS E2E');
 		await description.fill('Épargne E2E');
 		await page.fill('[data-testid="form-iban"]', DESCRIBED_IBAN);
@@ -244,7 +245,6 @@ test.describe('Bank accounts — description (Story 26-2)', () => {
 		await page.click(`[data-testid="edit-button-${id}"]`);
 		const editDescription = page.locator('[data-testid="edit-description"]');
 		await expect(editDescription).toHaveValue('Épargne E2E');
-		await expect(editDescription).toHaveAttribute('maxlength', '60');
 		await editDescription.fill('');
 		await page.click('[data-testid="edit-form-submit"]');
 		await expect(page.locator('[data-testid="edit-bank-account-form"]')).toHaveCount(0, {

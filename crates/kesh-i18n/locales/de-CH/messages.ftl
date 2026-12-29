@@ -2281,6 +2281,7 @@ bank-accounts-labels-card-ledger = Verknüpftes Schuldkonto
 bank-accounts-help-card-ledger = Pflichtfeld: ein Passivkonto, die Schuld der Karte (zum Beispiel ein Unterkonto von 2100 Kurzfristige Bankverbindlichkeiten).
 bank-accounts-help-kind-fixed = Der Typ eines Kontos lässt sich nach der Erstellung nicht ändern.
 bank-accounts-error-card-last4 = Geben Sie genau vier Ziffern ein oder lassen Sie das Feld leer.
+bank-accounts-error-description-too-long = Die Beschreibung ist zu lang (höchstens 60 Zeichen).
 bank-accounts-error-card-ledger-required = Wählen Sie das mit der Karte verknüpfte Passivkonto.
 bank-accounts-labels-is-paypal = PayPal-Konto
 bank-accounts-help-paypal = Ein Bankkonto pro PayPal-Konto und Währung: Sein PayPal-Auszug wird über die PayPal-Seite importiert und abgeglichen, nicht über den Bankimport.

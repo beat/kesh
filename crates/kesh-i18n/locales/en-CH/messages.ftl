@@ -2281,6 +2281,7 @@ bank-accounts-labels-card-ledger = Linked debt account
 bank-accounts-help-card-ledger = Required: a liability account, the card's debt (for example a sub-account of 2100 Short-term bank debt).
 bank-accounts-help-kind-fixed = An account's type cannot be changed after it is created.
 bank-accounts-error-card-last4 = Enter exactly four digits, or leave the field empty.
+bank-accounts-error-description-too-long = The description is too long (60 characters at most).
 bank-accounts-error-card-ledger-required = Choose the liability account linked to the card.
 bank-accounts-labels-is-paypal = PayPal account
 bank-accounts-help-paypal = One bank account per PayPal account and per currency: its PayPal statement is imported and reconciled on the PayPal page, not through the bank import.

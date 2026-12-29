@@ -11,7 +11,7 @@
 // `+` dans `src/routes/` (patron des autres tests de page, `accounts-page.test.ts`).
 
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
-import { render, fireEvent, waitFor } from '@testing-library/svelte';
+import { cleanup, render, fireEvent, waitFor } from '@testing-library/svelte';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
 
@@ -264,10 +264,28 @@ describe('page des comptes bancaires — description (Story 26-2a, AC7)', () => 
 		expect(payload.description).toBeNull();
 	});
 
-	it('le champ de création borne la saisie à 60 caractères et porte son aide', async () => {
+	// #1005 — la borne compte en caractères, comme le serveur : `maxlength` comptait en UTF-16.
+	it('soixante caractères hors du plan de base partent entiers ; soixante et un sont refusés, la saisie reste', async () => {
+		const payload = await openCreateAndFill('🏦'.repeat(60));
+		expect(payload.description).toBe('🏦'.repeat(60));
+		cleanup();
+		createBankAccountMock.mockClear();
+
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('create-bank-account-button'));
+		await fill(await r.findByTestId('form-bank-name'), 'UBS');
+		await fill(await r.findByTestId('form-description'), 'é'.repeat(61));
+		await fill(await r.findByTestId('form-iban'), 'CH3908704016075473007');
+		await fireEvent.click(await r.findByTestId('form-submit'));
+		expect((await r.findByTestId('form-error')).textContent).toContain('60 caractères au plus');
+		expect(createBankAccountMock).not.toHaveBeenCalled();
+		expect((r.getByTestId('form-description') as HTMLInputElement).value).toBe('é'.repeat(61));
+	});
+
+	it('le champ de création ne coupe rien et porte son aide', async () => {
 		const { findByTestId } = render(Page);
 		await fireEvent.click(await findByTestId('create-bank-account-button'));
-		expect((await findByTestId('form-description')).getAttribute('maxlength')).toBe('60');
+		expect((await findByTestId('form-description')).hasAttribute('maxlength')).toBe(false);
 		expect((await findByTestId('form-description-help')).textContent).toContain(
 			'60 caractères au plus',
 		);
@@ -279,7 +297,11 @@ describe('page des comptes bancaires — description (Story 26-2a, AC7)', () => 
 		await fireEvent.click(await findByTestId('edit-button-5'));
 		const input = (await findByTestId('edit-description')) as HTMLInputElement;
 		expect(input.value).toBe('Personnel');
-		expect(input.getAttribute('maxlength')).toBe('60');
+		expect(input.hasAttribute('maxlength')).toBe(false);
+		await fill(input, 'x'.repeat(61));
+		await fireEvent.click(await findByTestId('edit-form-submit'));
+		expect((await findByTestId('edit-form-error')).textContent).toContain('60 caractères au plus');
+		expect(updateBankAccountMock).not.toHaveBeenCalled();
 		await fill(input, '');
 		await fireEvent.click(await findByTestId('edit-form-submit'));
 		await waitFor(() => expect(updateBankAccountMock).toHaveBeenCalledTimes(1));
