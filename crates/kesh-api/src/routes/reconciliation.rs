@@ -3017,28 +3017,16 @@ fn claim_account_failed_proposal(
     err: DbError,
     bank_account_id: Option<i64>,
 ) -> FailedProposal {
-    match &err {
-        DbError::SettlementCounterpartyIsClaimAccount {
-            account_id,
-            account_number,
-            claim,
-            role,
-            ..
-        } => FailedProposal {
+    match err.claim_account_refusal_details(bank_account_id) {
+        Some(details) => FailedProposal {
             bank_transaction_id,
             error_code: err.error_code().to_string(),
-            details: Some(invoice_settlements::claim_account_refusal_details(
-                *account_id,
-                account_number.as_deref(),
-                *claim,
-                *role,
-                bank_account_id,
-            )),
+            details: Some(details),
         },
-        other => database_error_failed_proposal(
+        None => database_error_failed_proposal(
             bank_transaction_id,
             "rapprochement : contrôle du compte de créance",
-            &other,
+            &err,
         ),
     }
 }

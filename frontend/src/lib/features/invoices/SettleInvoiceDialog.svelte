@@ -440,7 +440,7 @@
 						<p class="text-xs text-error" data-testid="settle-no-eligible-bank">
 							{i18nMsg(
 								'invoices-settle-no-eligible-bank-account',
-								'Aucun compte bancaire utilisable : le seul compte lié est le compte débiteurs de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.',
+								'Aucun compte bancaire utilisable : chacun de ceux qui sont reliés au plan comptable l’est au compte débiteurs de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.',
 							)}
 						</p>
 					{/if}

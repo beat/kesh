@@ -1539,7 +1539,7 @@
 					<p class="-mt-2 mb-3 text-xs text-destructive" data-testid="pay-no-eligible-bank">
 						{i18nMsg(
 							'supplier-invoices-pay-no-eligible-bank-account',
-							'Aucun compte bancaire utilisable : le seul compte lié est le compte créanciers de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.',
+							'Aucun compte bancaire utilisable : chacun de ceux qui sont reliés au plan comptable l’est au compte créanciers de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.',
 						)}
 					</p>
 				{/if}

@@ -3987,6 +3987,34 @@ impl DbError {
                 || message.ends_with(&format!(".{constraint}'")))
     }
 
+    /// Les `details` du refus [`DbError::SettlementCounterpartyIsClaimAccount`],
+    /// `None` pour toute autre erreur — l'extraction que partagent le
+    /// rapprochement et la création d'un lot (#579).
+    pub fn claim_account_refusal_details(
+        &self,
+        bank_account_id: Option<i64>,
+    ) -> Option<serde_json::Value> {
+        let Self::SettlementCounterpartyIsClaimAccount {
+            account_id,
+            account_number,
+            claim,
+            role,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        Some(
+            crate::repositories::invoice_settlements::claim_account_refusal_details(
+                *account_id,
+                account_number.as_deref(),
+                *claim,
+                *role,
+                bank_account_id,
+            ),
+        )
+    }
+
     /// Code d'erreur structuré pour le mapping API (utilisé par `kesh-api`
     /// pour construire les réponses d'erreur JSON).
     pub fn error_code(&self) -> &'static str {
@@ -4370,7 +4398,18 @@ mod tests {
                 batch: None,
             };
             assert_eq!(err.error_code(), "SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT");
+            // #579 (B-6) — l'extraction partagée ; `None` pour une autre erreur.
+            assert_eq!(
+                err.claim_account_refusal_details(Some(2)).unwrap(),
+                serde_json::json!({ "accountId": 1, "accountNumber": "1100",
+                    "claim": "receivable", "role": role.as_str(), "bankAccountId": 2 })
+            );
         }
+        assert!(
+            DbError::NotFound
+                .claim_account_refusal_details(None)
+                .is_none()
+        );
     }
 
     /// Story 15-6c (#474) — les deux refus de configuration, un code chacun.

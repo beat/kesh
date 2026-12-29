@@ -11868,14 +11868,14 @@ fn settlement_counterparty_message(
             None => (
                 "error-settlement-counterparty-is-payable",
                 format!(
-                    "Le compte {account} est le compte créanciers de cette facture : un règlement doit éteindre la dette par un autre compte (banque, caisse, compensation…)."
+                    "Le compte {account} est le compte créanciers de cette facture : un règlement doit éteindre la dette par un autre compte (banque, caisse, compensation…). Si c’est celui du compte bancaire choisi, reliez ce compte bancaire à son propre compte de banque."
                 ),
             ),
         },
         (SettlementAccountRole::Counterparty, ClaimSide::Receivable) => (
             "error-settlement-counterparty-is-receivable",
             format!(
-                "Le compte {account} est le compte débiteurs de cette facture : un règlement doit faire sortir la créance vers un autre compte (banque, caisse, compensation…)."
+                "Le compte {account} est le compte débiteurs de cette facture : un règlement doit faire sortir la créance vers un autre compte (banque, caisse, compensation…). Si c’est celui du compte bancaire choisi, reliez ce compte bancaire à son propre compte de banque."
             ),
         ),
         (SettlementAccountRole::Rounding, _) => (
@@ -13750,6 +13750,11 @@ mod tests {
         );
         let msg = body["error"]["message"].as_str().unwrap();
         assert!(msg.contains("1100") && msg.contains("débiteurs"), "{msg}");
+        // #579 (B-2) : le remède du compte bancaire mal relié.
+        assert!(
+            msg.contains("reliez ce compte bancaire à son propre compte"),
+            "{msg}"
+        );
         assert!(!msg.contains('$'), "gabarit non résolu : {msg}");
     }
 
@@ -14013,6 +14018,10 @@ mod tests {
         assert_eq!(body["error"]["details"]["claim"], "payable");
         let msg = body["error"]["message"].as_str().unwrap();
         assert!(msg.contains("créanciers"), "{msg}");
+        assert!(
+            msg.contains("reliez ce compte bancaire à son propre compte"),
+            "{msg}"
+        );
     }
 
     /// Story 15-6b (AC2, AC6) — à la confirmation d'un lot, le message dit les
