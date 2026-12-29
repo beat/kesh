@@ -18,7 +18,7 @@ Sept petits changements accordés par le mainteneur. Code lu à `bcdb0527c`. Un 
 
 La facture client, la facture fournisseur et le règlement groupé des deux familles gardaient `auto_match_rejected_at`. Ils l'effacent maintenant, comme l'éclatement, la règle, l'écriture manuelle et le rattachement.
 
-L'acceptation refuse d'abord une transaction rejetée. La date ne restait donc, pour une facture seule, que si le rejet arrivait entre ce contrôle et le verrou du compte. Les deux tests de la route jouent ce cas.
+L'acceptation refuse d'abord une transaction rejetée, pour une facture seule comme pour un groupe. La date ne restait donc que si le rejet arrivait entre ce contrôle et le verrou du compte. Les dates déjà gardées par des rapprochements passés restent jusqu'à leur dé-rapprochement : elles n'ont aucun effet sur les livres, et rien ne les reprend. Les deux tests de la route jouent ce cas.
 
 **Au dé-rapprochement**, rien ne change : il efface la date depuis toujours. Une transaction rejetée, rapprochée, puis dé-rapprochée redevient donc proposable, et le rejet se refait au besoin. Son audit (`wasPreviouslyRejected`) dit désormais « non » dans ce cas, comme pour les autres gestes. L'audit de l'acceptation d'une facture et du règlement groupé ne dit pas qu'il y avait un rejet, au contraire des autres gestes : ce n'était pas demandé.
 
@@ -28,7 +28,7 @@ Tests : `accepting_an_invoice_clears_a_rejection_made_meanwhile`, `accepting_a_s
 
 Relevé au code, liste par liste, et écrit au § 5 de `docs/api-external.md`. La règle « articles et factures refusent, les autres ramènent » a **une exception de plus** : `GET /vat-recoding/lines` et `/vat-recoding/pairings` refusent aussi. Le guide le dit. `GET /invoices/due-dates` refuse comme les factures.
 
-Test : `une_page_trop_grande_est_refusee_ou_ramenee_comme_le_dit_le_guide` (`services_rollout`), quatorze listes. Il décrit le code existant : il n'a pas de rouge.
+Test : `une_page_trop_grande_est_refusee_ou_ramenee_comme_le_dit_le_guide` (`services_rollout`), seize listes. Il ne couvre pas les propositions de la réconciliation, les candidates du règlement groupé ni le grand livre, dont la réponse ne porte pas `limit` : leurs bornes ont déjà leurs tests. Il décrit le code existant : il n'a pas de rouge.
 
 ## c. Les montants du règlement groupé
 
@@ -40,7 +40,7 @@ Le composant commun existait (`Dialog.Footer`). Les fenêtres d'archivage et de 
 
 ## e. Le compte archivé
 
-Le compte de résultat grise et nomme un compte archivé, à plat et par groupes. Les exports du bilan ne le marquent pas : ceux du compte de résultat non plus. Aux capitaux propres du bilan, un compte archivé est grisé sans être nommé : ce défaut existait, il n'est pas traité ici. Tests : `IncomeStatementView.test.ts`, `AccountBalancesSection.test.ts`.
+Le compte de résultat grise et nomme un compte archivé, à plat et par groupes. Les exports du bilan ne le marquent pas : ceux du compte de résultat non plus. Aux capitaux propres du bilan, un compte archivé était grisé sans être nommé : il l'est aussi. Un espace réel sépare l'intitulé de la mention, pour un lecteur d'écran. Tests : `IncomeStatementView.test.ts`, `BalanceSheetView.test.ts`, `AccountBalancesSection.test.ts`.
 
 ## h. La bannière de démonstration
 
@@ -53,6 +53,7 @@ L'état de l'assistant porte `resetEnabled`, vrai si `KESH_PRODUCTION_RESET` est
 - Rust, premier essai groupé : 233 tests, 231 verts. Deux rouges, corrigés dans les tests seuls : la liste des lectures de l'environnement (`configuration_transmise`), et la place du `limit` dans le compte d'un client. Second essai sur ces deux seuls points : tous verts.
 - Rouge sans le correctif : joué à l'écran pour c, d, e et h (la bannière) ; **non joué au serveur** pour a et h.
 - Écran : tests des dossiers touchés verts, `npm run check` sans erreur, `lint-i18n-ownership` vert, `i18n-keys` vert sans changer de compteur.
+- Après la relecture : écran 303 verts sur les sept fichiers touchés ou voisins, dont trois rouges sans le correctif ; test de la taille de page rejoué, vert ; `npm run check` sans erreur.
 - Suite complète, clippy et E2E : non lancés.
 
 ## Captures à prendre
@@ -64,9 +65,9 @@ L'état de l'assistant porte `resetEnabled`, vrai si `KESH_PRODUCTION_RESET` est
 
 ## Notes de version
 
-- Une transaction rejetée, puis rapprochée d'une facture ou d'un règlement groupé, ne garde plus la date du rejet.
+- Une transaction rejetée pendant qu'on la rapproche d'une facture ou d'un groupe de factures ne garde plus la date du rejet.
 - L'écran du règlement groupé écrit les montants avec l'apostrophe des milliers : « 1’234.50 ». (#1519)
 - Les fenêtres d'archivage et de conflit des contacts et des produits ont le même pied que les autres fenêtres. (#1526)
-- Le compte de résultat grise un compte archivé et le marque « archivé », comme le bilan. (#1527)
+- Le compte de résultat grise un compte archivé et le marque « archivé », comme le bilan ; le bilan le marque aussi aux capitaux propres. (#1527)
 - La bannière de démonstration ne montre plus le bouton de réinitialisation quand le serveur le refuserait (réglage `KESH_PRODUCTION_RESET` absent).
 - API : l'état de l'assistant porte `resetEnabled` (ajout). Le guide dit quelles listes refusent une taille de page trop grande et lesquelles la ramènent au maximum.

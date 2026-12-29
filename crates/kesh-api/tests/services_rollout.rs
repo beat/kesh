@@ -551,7 +551,10 @@ async fn ac10_c_bornes_et_refus_par_la_route(pool: MySqlPool) {
 }
 
 /// Story 125-15 (b) — ce que `docs/api-external.md` dit d'une taille de page trop grande, liste
-/// par liste : refusée (`None`) ou ramenée au maximum.
+/// par liste : refusée (`None`) ou ramenée au maximum. Sans trois listes, dont la réponse ne
+/// porte pas `limit`, et que leurs propres tests bornent : les propositions
+/// (`reconciliation_e2e`), les candidates du règlement groupé (`effective_limit`) et le grand
+/// livre (`general_ledger`).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn une_page_trop_grande_est_refusee_ou_ramenee_comme_le_dit_le_guide(pool: MySqlPool) {
     let l = poser_livres(&pool).await;
@@ -568,6 +571,14 @@ async fn une_page_trop_grande_est_refusee_ou_ramenee_comme_le_dit_le_guide(pool:
         (
             "/vat-recoding/lines?from=2026-01-01&to=2026-12-31&limit=100000".to_string(),
             None,
+        ),
+        (
+            "/vat-recoding/pairings?from=2026-01-01&to=2026-12-31&limit=100000".to_string(),
+            None,
+        ),
+        (
+            format!("/accounts/{compte}/lettering-proposals?limit=100000"),
+            Some(500),
         ),
         ("/contacts?limit=100000".to_string(), Some(100)),
         ("/bank-imports?limit=100000".to_string(), Some(100)),
